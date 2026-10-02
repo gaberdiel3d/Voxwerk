@@ -74,3 +74,49 @@ nach Rueckfrage").
 | `pymeshfix` auf conda-forge | 0.18.1, win-64, Python 3.11-3.14. |
 | `pyamg` auf conda-forge | 5.3.0, win-64. |
 | Miniforge3 ueber winget | `CondaForge.Miniforge3`, Version 26.7.2-0 verfuegbar. |
+
+## Blocker: Smart App Control (02.10.2026)
+
+Auf dem Zielrechner ist **Smart App Control (SAC) aktiv und im Erzwingen-Modus**
+(`HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy\VerifiedAndReputablePolicyState = 1`).
+SAC laesst nur Programmdateien zu, die signiert sind oder bei Microsofts
+Reputationsdienst als vertrauenswuerdig gelten. Einzelne Dateien lassen sich **nicht**
+ausnehmen (Microsoft-FAQ: "There is currently no way to bypass Smart App Control
+protection for individual apps").
+
+### Was tatsaechlich blockiert wird
+
+Aus dem Protokoll `Microsoft-Windows-CodeIntegrity/Operational` (143 Ereignisse,
+Kennungen 3033/3077), eindeutige Dateien:
+
+- `miniforge3\envs\so\Library\bin\libblas.dll`  <- **der Blocker**
+- `...\gdk-pixbuf-2.0\...\pixbufloader-ani.dll` (fuer uns ohne Bedeutung)
+
+Es ist also **nur die BLAS-Bibliothek von conda-forge**. Alles andere aus der
+conda-Umgebung laeuft: `pythonocc-core` 8.0.1 importiert, `python-gmsh` 4.15.2
+importiert und `gmsh.initialize()` laeuft, `manifold3d` importiert, `pyyaml`,
+`scikit-image`, `pytest` ebenso.
+
+Betroffen sind damit alle, die `libblas.dll` laden:
+numpy, scipy, trimesh, shapely, pymeshfix, pyamg, pyMOTO -- und **`ccx.exe`**
+(CalculiX laedt dieselbe DLL; der Aufruf liefert keine Ausgabe).
+
+### Gegenprobe mit PyPI-Wheels
+
+In einem reinen venv mit dem System-Python 3.12 (ohne conda):
+
+```
+numpy 2.5.3  scipy 1.18.1
+linalg det: 1.0
+sparse solve: [0.5 0.5 0.5]
+BLAS und LAPACK laufen.
+```
+
+PyPI-Wheels bringen ihre eigene OpenBLAS mit, die SAC durchlaesst. Die
+conda-forge-Variante nicht. Der Unterschied ist Reputation, nicht Technik.
+
+### Folge
+
+Der im Konzept vorgesehene Weg "eine conda-Umgebung aus conda-forge fuer alles"
+funktioniert auf diesem Rechner **nicht**, solange SAC laeuft. Die Entscheidung
+darueber steht aus; Optionen und Abwaegung siehe unten, sobald getroffen.
