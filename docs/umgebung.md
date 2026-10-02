@@ -120,3 +120,83 @@ conda-forge-Variante nicht. Der Unterschied ist Reputation, nicht Technik.
 Der im Konzept vorgesehene Weg "eine conda-Umgebung aus conda-forge fuer alles"
 funktioniert auf diesem Rechner **nicht**, solange SAC laeuft. Die Entscheidung
 darueber steht aus; Optionen und Abwaegung siehe unten, sobald getroffen.
+
+### Loesung: Smart App Control bleibt an (02.10.2026)
+
+Statt SAC abzuschalten wurde die Umgebung so umgestellt, dass sie durchkommt.
+Zwei Eingriffe reichen.
+
+**1. BLAS-Variante tauschen.** Die Umgebung hatte die MKL-Variante
+(`libblas 3.11.0 11_*_mkl`, dazu Intels MKL 2026.1.0). Blockiert wurde nicht
+Intels MKL -- die ist signiert -- sondern conda-forges unsignierter
+Weiterleitungs-Shim davor: `libblas.dll`, 0,1 MB. Nach
+
+```powershell
+conda install -n so -c conda-forge "libblas=*=*openblas"
+```
+
+laufen numpy und, wichtiger, **`ccx.exe`**. Gemessen:
+
+| Variante | numpy | ccx -v |
+|---|---|---|
+| `libblas=*=*mkl` (Ausgangszustand) | blockiert | keine Ausgabe, Rueckgabe 3236495362 |
+| `libblas=*=*openblas` | laeuft | `This is Version 2.23` |
+
+Die `netlib`-Variante wurde nicht mehr geprueft: Das verbleibende Problem lag
+danach nicht mehr an einer BLAS-Bibliothek, sondern an Erweiterungsmodulen der
+Pakete selbst, und die aendern sich durch einen BLAS-Wechsel nicht.
+
+**2. Drei Pakete aus PyPI statt aus conda-forge.** Uebrig blieben drei von
+conda-forge gebaute Erweiterungsmodule ohne Reputation. Dieselben Pakete als
+PyPI-Wheel kommen durch:
+
+| Paket | blockierte Datei | Abhilfe |
+|---|---|---|
+| scipy | `scipy/linalg/_flapack.cp312-win_amd64.pyd` | PyPI-Wheel 1.18.1 |
+| matplotlib | `matplotlib/ft2font...pyd` (zieht pyMOTO nach) | PyPI-Wheel 3.11.2 |
+| pyamg | `pyamg/amg_core/air...pyd` | PyPI-Wheel 5.3.0 |
+
+```powershell
+conda run -n so python -m pip install --force-reinstall --no-deps scipy matplotlib pyamg
+```
+
+`--force-reinstall` ist noetig, weil pip die conda-Fassung sonst als erfuellt
+ansieht; `--no-deps`, damit die uebrigen conda-Pakete unangetastet bleiben.
+
+**Reproduzierbar** ueber `scripts/umgebung_einrichten.ps1`. Dort stehen beide
+Eingriffe als feste Schritte, danach laeuft die Pruefung.
+
+### Ergebnis der Pruefung
+
+`python spikes/umgebung_pruefen.py` -- **alle 23 Pruefungen bestanden**:
+
+```
+numpy 2.5.3 (conda) | scipy 1.18.1 (pip) | pyyaml 6.0.3 | scikit-image 0.26.0
+trimesh 5.1.0 | shapely 2.1.2 | pymeshfix 0.18.1 | pythonocc-core 8.0.1
+python-gmsh 4.15.2 | pyamg 5.3.0 (pip) | matplotlib 3.11.2 (pip)
+pytest 9.1.1 | pyMOTO 2.0.1 | manifold3d 3.5.4
+
+Rechnung: numpy LAPACK          Abweichung 0.00e+00
+Rechnung: scipy duenn besetzt   Restfehler 9.09e-13
+Rechnung: pyamg AMG             Restfehler 9.72e-11
+pyMOTO: Bausteine               AssembleGeneral, MMA, OverhangFilter, DensityFilter vorhanden
+CalculiX: Ort                   ...\envs\so\Library\bin\ccx.EXE
+CalculiX: Aufruf                This is Version 2.23
+Gmsh: Python-Modul              Version 4.15.2, initialize() laeuft
+OpenCASCADE: STEP-Leser         STEPControl_Reader erzeugbar
+Pfad mit Leerzeichen            Datei angelegt und gelesen
+```
+
+### Was daraus fuer das Projekt folgt
+
+- **Neue Abhaengigkeiten immer gegen Smart App Control pruefen.** Ein Paket, das
+  anderswo laeuft, kann hier blockiert sein. `spikes/umgebung_pruefen.py` ist
+  dafuer der Platz; neue Pakete gehoeren in die Tabelle `PAKETE`.
+- **Vorsicht bei Spike A.** PyPardiso braucht MKL. Intels MKL selbst ist
+  signiert, der conda-forge-Shim davor nicht. Ob PyPardiso hier laeuft, ist
+  offen und wird in Spike A gemessen -- es kann sein, dass diese Loeservariante
+  auf diesem Rechner entfaellt. AMG und die direkten SciPy-Loeser stehen bereit.
+- **Die Umgebung ist nicht mehr rein conda.** Drei Pakete kommen aus PyPI. Das
+  ist dokumentiert und wird von der Pruefung ueberwacht: Sie vergleicht je Paket
+  die tatsaechliche Herkunft (conda oder pip) mit der erwarteten und meldet
+  Abweichungen.

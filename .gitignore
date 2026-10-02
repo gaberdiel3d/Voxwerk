@@ -26,3 +26,6 @@ ergebnisse/
 .idea/
 Thumbs.db
 desktop.ini
+
+# conda-Artefakte
+condaenv.*.requirements.txt
