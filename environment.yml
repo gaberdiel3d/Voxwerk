@@ -1,0 +1,45 @@
+# conda-Umgebung fuer den Strukturoptimierer (Zielsystem Windows win-64).
+# Anlegen:   conda env create -f environment.yml
+# Aktivieren: conda activate so
+# Danach:    pip install -e ".[export,test,dev]"
+#
+# Alle Eintraege wurden am 02.10.2026 auf Verfuegbarkeit fuer win-64 + Python 3.12
+# geprueft; die Befunde stehen in docs/umgebung.md.
+name: so
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  # --- Kern ---
+  - numpy>=2.0          # pyMOTO 2.0.1 verlangt numpy >= 2
+  - scipy>=1.11
+  - pyyaml              # Leser fuer das Konfigurationsformat
+  # --- Geometrie und Netz ---
+  - scikit-image        # Marching Cubes
+  - trimesh             # STL, Schnitte, Taubin-Glaettung
+  - shapely             # Schichtpruefung (Vergroessern, Differenz, Hauptachsen)
+  - pymeshfix           # Netzreparatur
+  - pythonocc-core=8.0  # STEP-Leser und Booleans (OpenCASCADE)
+  # --- Nachweis ---
+  - calculix=2.23       # liefert ccx.exe; Aufruf per subprocess
+  - python-gmsh         # ACHTUNG: zieht das Binaerpaket 'gmsh' nach.
+                        # 'gmsh' allein waere nur das Programm ohne Python-Modul.
+  # --- Loeser ---
+  - pyamg               # AMG fuer Spike A
+  # --- Entwicklung ---
+  - pytest
+  - ruff
+  - mypy
+  - pip
+  - pip:
+      - pymoto==2.0.1   # MIT; nicht auf conda-forge
+      - manifold3d      # nicht auf conda-forge (nur PyPI-Wheel)
+
+# Nicht enthalten, bewusst:
+#   pypardiso + mkl -> wird erst in Spike A dazugenommen und dort gemessen.
+#     Das Konzept nennt es "optional, unter Windows ungeprueft"; der pip-Weg
+#     wuerde eine zweite MKL neben der von conda ziehen. Vorgehen in Spike A:
+#       conda install -c conda-forge mkl
+#       pip install --no-deps pypardiso
+#   pyvista, pyvistaqt, PySide6 -> erst fuer M8 (Oberflaeche).
+#   pint -> siehe docs/umgebung.md, derzeit ohne erkennbaren Nutzen.

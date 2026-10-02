@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "strukturoptimierer"
+version = "0.0.0"
+description = "3D-Topologieoptimierung (SIMP) fuer FDM-Bauteile mit anisotropem Material"
+readme = "README.md"
+# Obergrenze 3.13: pythonocc-core und manifold3d haben dafuer keine Windows-Pakete.
+requires-python = ">=3.11,<3.13"
+license = { text = "Proprietary" }
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.11",
+    "pyyaml>=6.0",
+    "pymoto==2.0.1",
+]
+
+# Nicht ueber pip installierbar und deshalb nicht hier aufgefuehrt
+# (kommen aus conda-forge, siehe environment.yml):
+#   pythonocc-core  -- STEP-Leser
+#   calculix        -- ccx.exe fuer den Nachweis
+
+[project.optional-dependencies]
+export = [
+    "scikit-image>=0.22",
+    "trimesh>=4.0",
+    "shapely>=2.0",
+    "pymeshfix>=0.17",
+    "manifold3d>=3.0",
+    "gmsh>=4.15",
+]
+solvers = ["pyamg>=5.0"]
+test = ["pytest>=8.0"]
+dev = ["ruff>=0.6", "mypy>=1.11"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "NPY"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["strukturoptimierer"]
+strict = true
