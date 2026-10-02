@@ -50,3 +50,27 @@ Im Text werden darueber hinaus gebraucht:
 
 Diese Punkte sind offen und brauchen eine Entscheidung (Regel: "Neue Abhaengigkeiten nur
 nach Rueckfrage").
+
+## Entscheidung (02.10.2026)
+
+- **Weg:** Miniforge + conda-forge, wie im Konzept vorgeschlagen.
+- **Python 3.12.** Das Konzept nennt 3.11 ausdruecklich nur als Vorschlag [A] mit der
+  Auflage, dass M0 prueft, ob alle Pakete dazu passen. Die Pruefung oben ist diese
+  Pruefung: 3.11 und 3.12 gehen beide, 3.13 nicht. Gewaehlt ist 3.12.
+- **Umgebung:** `environment.yml` im Projektstamm, Umgebungsname `so`.
+- **Zusatzpakete aufgenommen:** `pyyaml`, `pymeshfix`, `manifold3d`, `pyamg`,
+  `ruff`, `mypy`.
+- **Nicht aufgenommen:** `pint` (die Konfigurationsdatei traegt die Einheiten im
+  Feldnamen; sobald ein Fall auftaucht, in dem der Nutzer eine freie Einheit
+  eingeben koennen soll, kommt pint dazu). `pypardiso` erst in Spike A.
+  `pyvista`/`pyvistaqt`/`PySide6` erst in M8.
+
+## Weitere gepruefte Punkte (02.10.2026)
+
+| Punkt | Befund |
+|---|---|
+| `gmsh` auf conda-forge | Das Paket `gmsh` ist **nur das Programm**. Das Python-Modul kommt aus `python-gmsh` (noarch), das `gmsh` nachzieht. Die Installationsliste im Konzept nennt nur `gmsh` -- damit waere `import gmsh` fehlgeschlagen. |
+| `manifold3d` auf conda-forge | existiert dort **nicht**; kommt als PyPI-Wheel (win_amd64, cp311/cp312). |
+| `pymeshfix` auf conda-forge | 0.18.1, win-64, Python 3.11-3.14. |
+| `pyamg` auf conda-forge | 5.3.0, win-64. |
+| Miniforge3 ueber winget | `CondaForge.Miniforge3`, Version 26.7.2-0 verfuegbar. |
