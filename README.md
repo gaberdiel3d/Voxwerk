@@ -12,10 +12,10 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 | Spike | Stand |
 |---|---|
-| A Loeser | offen |
+| A Loeser | offen -- **der kritische Spike**, siehe Zeitmessung in Spike E |
 | C CalculiX und orthotropes Material | **bestanden**, Abweichung 0,0000 % (Grenze 1 %) |
 | D Netz | offen |
-| E pyMOTO als Geruest | teilweise: Bausteine vorhanden, 3D-Lauf steht aus |
+| E pyMOTO als Geruest | **bestanden**, feste und leere Zonen gehen, Gradiententest 0/178 ausserhalb der Toleranz |
 
 Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 

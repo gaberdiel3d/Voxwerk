@@ -102,7 +102,8 @@ Abweichungen gegenueber dem Konzept, jeweils mit Grund:
 
 ### Spike A -- Loeser
 
-Noch nicht gelaufen.
+Noch nicht gelaufen. Eine Vorabmessung steht weiter unten; sie ist nach dem
+Ergebnis von Spike E entstanden und ersetzt den Spike nicht.
 
 ### Spike C -- CalculiX und orthotropes Material
 
@@ -239,6 +240,55 @@ Loeser ist bei rund 16.000 Elementen Schluss, und das ist fuer ein 3D-Bauteil
 sehr grob (etwa 40x20x20 Voxel). **Spike A ist damit der kritische Spike des
 Projekts**, nicht eine Formalie. Gute Nachricht: pyMOTO bringt dafuer schon
 mit, was gebraucht wird (siehe unten).
+
+### Spike A -- Loeser: Vorabmessung
+
+**Noch nicht der Spike selbst**, aber eine Vorabmessung, die nach dem Ergebnis
+von Spike E noetig war: Mit dem direkten Loeser waere das Projekt auf sehr grobe
+Gitter begrenzt. Die vollstaendige Messreihe nach Konzept (Jacobi-CG, PARDISO,
+AMG mit Nullraum, drei Groessen, Speicherbedarf) steht weiter aus.
+
+Kragbalken, 40x20x20 = 16.000 Elemente, 54.243 Freiheitsgrade, Last mittig auf
+der freien Stirnflaeche. Drei Dichtefelder: voll, gleichmaessig 0,3, und ein
+zentraler Balken aus Material mit E_min = 1e-9 im Rest (der schlecht
+konditionierte Fall).
+
+| Dichtefeld | direkt (SuperLU) | CG + Mehrgitter | CG + Jacobi |
+|---|---|---|---|
+| voll | 45,04 s | **1,14 s** | 1,28 s |
+| gleichmaessig 0,3 | 44,63 s | **1,14 s** | 1,27 s |
+| Balken mit Hohlraum | 44,87 s | **1,29 s** | 2,15 s |
+
+Geprueft wurde jede Loesung ueber das echte Residuum ||K u - f|| / ||f||:
+direkt 2e-13 bis 5e-12, CG mit Mehrgitter rund 1e-11, CG mit Jacobi rund 1e-10.
+Die Nachgiebigkeit stimmt bei allen dreien auf acht Stellen ueberein.
+
+**Folgerung:** rund Faktor 35 gegenueber dem direkten Loeser, bei gleichem
+Ergebnis. Im schlecht konditionierten Fall mit Hohlraeumen zieht Mehrgitter an
+Jacobi vorbei (1,29 s gegen 2,15 s), wie zu erwarten war -- und genau dieser
+Fall tritt in der Optimierung auf, sobald Material verschwindet. Damit ist die
+groesste im Konzept genannte Unsicherheit ("der Rechenaufwand auf dem
+Voxelgitter") entschaerft, aber nicht erledigt: Spike A muss die Messreihe
+sauber zu Ende fuehren, einschliesslich Speicherbedarf und grosser Gitter.
+
+#### Eine erste Messung war falsch, und warum
+
+Der erste Anlauf meldete 0,11 s fuer CG mit Jacobi, also Faktor 400. Das war ein
+Artefakt: Die Last sass in einem Element mit E_min, die Verschiebung dort war
+riesig (Nachgiebigkeit 3,6e9), und damit war das **relative** Abbruchkriterium
+des CG trivial erfuellt, lange bevor die Loesung brauchbar war. Erst die
+Nachpruefung ueber das echte Residuum und eine Last auf tragendem Material
+ergab die Zahlen oben.
+
+Festhalten fuer Spike A und fuer die Engine:
+
+- Ein iterativer Loeser braucht eine **Pruefung am echten Residuum**, nicht nur
+  die Meldung des Loesers. Das Konzept verlangt ohnehin "Pruefung nach jeder
+  Loesung: Summe der Reaktionskraefte gleich Summe der Lasten" -- diese Pruefung
+  deckt denselben Fehler ab und gehoert damit auch aus Loesersicht hinein.
+- Lasten duerfen nicht in leeren Elementen sitzen. Das Konzept faengt das
+  bereits ab ("jede Auswahl trifft Material (Entwurfsraum oder geschuetzten
+  Bereich)"), und diese Pruefregel ist wichtiger als sie aussieht.
 
 ---
 
