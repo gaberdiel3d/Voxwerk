@@ -1,0 +1,831 @@
+# 3D-Topologieoptimierer für den 3D-Druck – Konzept
+
+Sep 30, 2026 · @Louis
+
+Dieses Dokument ist der gültige Stand. Ziel ist reine 3D-Topologieoptimierung beliebiger Bauteile mit Dichtemethode (SIMP), mit Ergebnissen wie in deinen Beispielbildern (Stil von Fusion 360, Siemens NX oder Altair): glatte, rippenartige Kontinuumsformen, keine Fachwerke und keine Unterkategorien wie 2.5D. Belegstufen im Text: \[L\] Literatur, meist nur Kurzfassung gelesen; \[R\] eigene Rechnung oder Messung mit Annahmen; \[A\] Annahme oder Begründung.
+
+## Ziel und Abgrenzung
+
+Ziel ist ein glattes, druckbares Bauteil, erzeugt aus Bauraum, Lasten, Lagern, geschützten Bereichen und unabhängig nachgerechnet. Die Anwendung reicht von Winkeln und Haltern an der Wand über Drohnenrahmen bis zu Halterungen für Maschinenteile, alle als volles 3D ohne Sondermodi.
+
+**Verfahren.** Dichtemethode (SIMP): Jedem Volumenelement wird eine Dichte zugeordnet, die Optimierung verteilt das Material so, dass die Nachgiebigkeit bei vorgegebener Masse minimal wird und die Festigkeit in jedem Lastfall hält. Welche Verfahren Altair, NX und Fusion 360 intern nutzen, ist nicht geprüft; die Beispielbilder zeigen die erwartete Ergebnisform.
+
+**Was FDM ändert.** Druckrichtung, Überhang, Mindeststrukturgröße und die schwache Schichtfestigkeit kommen zur normalen Topologieoptimierung dazu. Die Anisotropie steckt vor allem in der Festigkeit, kaum in der Steifigkeit (Abschnitt „FDM-Physik und Material“).
+
+**Erwartung.** Massenreduktionen von 20 % bis 70 % gelten bei Topologieoptimierung als üblich (Angabe aus dem früheren Konzept, nicht geprüft) \[A\].
+
+Nicht im Umfang:
+
+- Ermüdung und Schwingung; Kriechen erst in Version 2 (PLA kriecht unter Dauerlast \[A\], bis dahin Material und Sicherheitsfaktor entsprechend wählen)
+- Multi-Material, Fräsrestriktionen, Mehrachsen-Druck
+
+## Architektur
+
+Eigenständiges Python-Programm, kein CAD-Plugin; die Geometrie kommt als STEP aus Fusion, FreeCAD oder SolidWorks. Die Konfigurationsdatei mit Versionsnummer ist das Dateiformat, die spätere GUI schreibt und liest sie nur. Damit ist der Kern ohne Oberfläche testbar und jeder Lauf reproduzierbar.
+
+- `core`: Datenmodell (Entwurfsraum, Zonen, Lasten, Lager, Lastfälle, Ergebnisse), Einheiten
+- `config`: Konfigurations- und Materialdateien lesen und prüfen
+- `material`: Konstitutivmatrix und Versagensindex; eine Quelle für Optimierung und Nachweis
+- `geometry_in`: STEP oder STL laden, Auswahlobjekte in Zonen, Lager und Lasten übersetzen, ins Druckkoordinatensystem drehen, voxelisieren
+- `fem`: Hexaeder-FE auf dem Voxelgitter, Löser, Lasteinleitung
+- `design`: Dichtefilter, Projektion, Zonenmaske
+- `manufacturing`: Überhang- und Brückenfilter, Brückenprüfung, Messung des Mindestdurchmessers
+- `optimize`: Funktionale, MMA (OC als Vergleich), Optimierungsschleife
+- `strength`: Spannungen, Versagensindex, Festigkeitsbedingung (P-Norm, Adjungierte), Prüfung und Vorschlag
+- `postprocess`: Isofläche, Glättung, Bohrungen einsetzen, STL
+- `validation` (Gmsh, CalculiX), `report`, `gui`
+
+**Einheiten** intern mm-t-s-N-MPa (Dichte in t/mm³), Eingabe beliebig über `pint`.
+
+**Externe Bausteine.** NumPy und SciPy; pyMOTO als Gerüst (MMA, OC, Dichtefilter, Überhangfilter als Referenz); MMA aus pyMOTO (MIT) ist der Optimierer der Engine, `mmapy` (GPL-3) dient nur als Vergleich; CalculiX 2.23 nur für den Nachweis; Gmsh; PyVista; für STEP und Booleans OpenCASCADE und manifold3d; für die Schichtprüfung shapely. pythonocc wird offiziell nur über conda-forge verteilt, inoffizielle pip-Wheels sind experimentell; OCP (CadQuery) hat PyPI-Wheels mit Python-Versionsgrenzen \[L\]. Zielsystem ist Windows (win-64). Auf conda-forge gibt es dafür CalculiX 2.23, Gmsh 4.15 und pythonocc-core 7.9 \[L\]. Vorschlag: eine conda-Umgebung aus conda-forge für alles, Test in M0. Unter Windows ungeprüft sind pyMOTO mit PyPardiso (braucht die MKL-Bibliothek), manifold3d und der Aufruf der CalculiX-Programmdatei (Name und Ort im conda-Ordner; Spike C prüft das).
+
+**Unabhängigkeit des Nachweises.** Das eigene Voxel-FE hat Treppenränder, der Nachweis läuft auf einem glatten Tetraedernetz in CalculiX. Beide nutzen dasselbe Festigkeitsmodell. Der Nachweis prüft damit Diskretisierung und Glättung, nicht das Festigkeitsmodell; das prüft nur ein Versuch am gedruckten Teil; den macht der Nutzer bei Bedarf selbst, das Programm verlangt ihn nicht.
+
+## Werkzeugwahl: Wie andere es machen
+
+Es gibt mehrere offene Projekte, die denselben Kern lösen (SIMP, Filter, Optimierer). Wir bauen nicht nach, was dort fertig ist, und schreiben nur das selbst, was für FDM, geschützte Zonen und Nutzerführung fehlt. Alle Aussagen unten stammen aus Projektbeschreibungen, nicht aus eigenen Läufen.
+
+| Projekt | Prinzip | Folgerung für uns |
+| --- | --- | --- |
+| pyMOTO (MIT, TU Delft, Version 2.0.1, getestet) | Module und Signale; Sensitivitäten werden per Rückwärtsableitung automatisch verkettet; 2D und 3D; OC, MMA, GCMMA; Dichtefilter, FE-Aufbau, Löser; Überhangfilter nach Langelaar | Gerüst für Dichtekette und Optimierer. Unsere `DesignChain` ist genau dieses Prinzip. |
+| torch-fem (MIT) | GPU-fähig, differenzierbar durch den ganzen FE-Löser; 3D-Hexaeder und -Tetraeder; orthotrope Elastizität eingebaut; MMA-Beispiele, darunter ein 3D-Halter und Topologie mit Faserorientierung | Alternative, wenn eine NVIDIA-GPU vorhanden ist oder die Festigkeitsbedingung per Autodiff gerechnet werden soll. |
+| FEniTop (FEniCSx) | Ein Eingabeskript plus sechs austauschbare Module; MPI-parallel; strukturierte und unstrukturierte Netze; automatische Glättung und STL-Export | Vorbild für die Modulaufteilung und den Export. Die FEniCSx-Installation ist vermutlich aufwendig \[A\]. |
+| PyTopo3D | Einfaches 3D-SIMP; Bauraum und Hindernisse aus STL über eine Voxelgröße; STL-Export mit Laplace-Glättung | Referenz für STL-Eingabe und einen minimalen Lauf. |
+| xeltofab (MIT) | Pipeline Schwelle, Morphologie, Marching Cubes (scikit-image), Taubin-Glättung (trimesh) zu druckfertigen Netzen | Vorbild für unsere Nachbearbeitung. |
+
+**Entscheidung (Vorschlag): pyMOTO als Gerüst, eigene Module darum herum.** Selbst geschrieben werden Voxelisierung mit Zonen, das orthotrope Elementgesetz, die Lasteinleitung über verteilte Knotenkräfte, der schichtweise Überhangfilter mit Brückenterm (pyMOTO nur als Referenz), die Festigkeitsbedingung und -prüfung, die Druckausrichtung, die Nachbearbeitung und der Nachweis. Gründe: MIT-Lizenz, die modulare Struktur passt zu unserer Schichtung, Optimierer und Überhangfilter sind vorhanden, reines NumPy und SciPy ohne GPU. Risiken: Die Entwickler nennen SciPys LU-Löser langsam und empfehlen PyPardiso (braucht die MKL-Bibliothek); eigene orthotrope Elementmatrizen lassen sich einhängen (vorab geprüft, siehe unten); ob feste und leere Zonen sauber gehen, ist ungeprüft. Spike E in M0 klärt den Rest. Fallback ist torch-fem (mit GPU) oder ein eigener Kern nach dem Abschnitt „Code-Architektur“. Vorab geprüft (Spike E, Teil 1, in pyMOTO 2.0.1): Die Funktion \`AssembleGeneral\` nimmt eine eigene Elementmatrix an. Mit unserer orthotropen 24×24-Matrix und denselben Dichten stimmt die Steifigkeitsmatrix bis auf Rundungsfehler mit einer unabhängigen Assemblierung überein, und Knoten- und Elementnummerierung sind identisch \[R\]. Die pyMOTO-Nummerierung: Knoten und Elemente x am schnellsten, dann y, dann z; lokale Hexaeder-Knoten in derselben Reihenfolge.
+
+**Was andere zusätzlich vorleben:**
+
+- Eine Modulkette mit automatisch verketteten Ableitungen statt einer von Hand hergeleiteten Gesamt-Sensitivität.
+- Ein Eingabeskript und austauschbare Module statt eines festen Programmablaufs.
+- Nachbearbeitung als eigene Pipeline: Schwelle, Glättung des Feldes, Marching Cubes, Taubin-Glättung (weniger Schrumpfung als Laplace-Glättung), Netzreparatur mit pymeshfix \[L\].
+- Der Bauraum kommt aus einer STL-Datei, die Voxelgröße ist ein Parameter.
+- Bekannte Referenzfälle (MBB-Balken, Halter) dienen als Tests.
+
+Kein offenes Projekt, das ich gefunden habe, verbindet FDM-Festigkeit, Überhangfilter, geschützte Zonen und Nachweis. Das bleibt unsere Eigenleistung; die Suche war nicht erschöpfend.
+
+### Weitere Verfahren und Grundlagen im Überblick
+
+| Verfahren oder Baustein | Idee | Einschätzung für uns |
+| --- | --- | --- |
+| SIMP (Dichtemethode) | Dichte je Element, Strafexponent, Filter | Gehört laut Übersichtsarbeit zu den am weitesten verbreiteten Verfahren \[L\]. **Kern.** |
+| BESO und ESO | Elemente werden schrittweise entfernt oder hinzugefügt | Harte BESO-Varianten konvergieren laut Vergleichsstudie nicht \[L\]; kein Vorteil gegenüber SIMP erkennbar \[A\]. |
+| Level-Set | Rand als Nullniveau einer Funktion; saubere Ränder ohne Graubereich | Mehr Aufwand, weniger fertige Bibliotheken \[A\]. Möglicher späterer Ersatz, falls Glättung Probleme macht. |
+| Topologische Ableitung, Phasenfeld, VARTOP | weitere Verfahrensfamilien aus Vergleichsstudien | Keine fertigen Baukästen gefunden. |
+| MMC und MMV | Geometrie aus beweglichen Komponenten, MMA als Optimierer | Explizit und passend zu Mindestgrößen, aber weniger freie Formen; Ergebnis hängt laut Quelle von erfahrungsbasierten Parametern ab \[L\]. |
+| Maschinelles Lernen (CNN, GAN, DL4TO) | Netze sagen Ergebnisse voraus oder beschleunigen SIMP | Braucht Trainingsdaten; ich habe keinen Beleg für anisotrope FDM-Festigkeit gefunden. Nur Forschungsrand \[A\]. |
+| Differenzierbare FE-Codes (JAX-FEM, FEAX, torch-fem) | Gradienten per Autodiff, GPU-fähig | Interessant für die Festigkeitsbedingung (M6), falls die Ableitungen von Hand zu fehleranfällig werden \[A\]. |
+| GPU, matrixfrei, Multigrid (GPUTopOpt in Julia mit CUDA; PETSc-Umsetzung) | sehr große Probleme | Braucht NVIDIA-GPU und Julia oder C++ statt Python \[L\]. |
+| Unstrukturierte Netze in Python (Scikit-Topt, Dezember 2025; FEniTop) | Tetraeder, Bohrungen genau abgebildet, scikit-fem und PyAMG | Der Überhangfilter braucht strukturierte Schichten \[A\]. Scikit-Topt kennt nur OC und eine Variante davon. |
+
+**FE-Löser für den Nachweis:** CalculiX (2.23 vom Oktober 2025, jährliche Releases) bleibt die Wahl. Code\_Aster, Elmer und FEniCSx kenne ich als Alternativen, geprüft habe ich sie hier nicht.
+
+**Folgerung:** Der Kern bleibt SIMP auf dem Voxelgitter. Beobachten wir: Autodiff-FE für die Festigkeitsbedingung und unstrukturierte Netze, falls die Treppenränder an Bohrungen stören. Scikit-Topt ist das neueste Projekt, das ich gefunden habe (Dezember 2025), und taugt als Vergleichsprojekt.
+
+## Code-Architektur und Schnittstellen
+
+Der Aufbau trennt, was sich ändern darf (Löser, Filter, Optimierer, Material), von dem, was fest bleibt (Datenmodell, Ablauf). Die Numerik besteht aus reinen Funktionen ohne globalen Zustand; Außenwelt (STEP, CalculiX, Gmsh, GUI) hängt über Adapter am Rand und enthält keine Rechenlogik.
+
+### Datenfluss
+
+Konfiguration → `Problem` → `Discretization` → `FEOperator` → `DesignChain` → `Functionals` → `Optimizer` → `Result` → Nachbearbeitung → Geometrie → Nachweis → Bericht.
+
+- **`Problem`:** unveränderlich und validiert; Bauraum, Zonen, Lasten, Lager, Material und Drucker im Druckkoordinatensystem und in internen Einheiten. Hier bricht der Lauf ab, wenn Angaben widersprüchlich sind.
+- **`Discretization`:** Gitter, Elementklassen (aktiv; fest vorgegeben für geschützte Zonen; leer), gesperrte Freiheitsgrade, Lastvektoren. Alle Indexlisten entstehen hier, einmal.
+- **`FEOperator`:** `assemble(`scale), factorize(K`)`, `element_energy(u)`. Die Matrix wird aus einem festen Nichtnullmuster und einem neuen Wertevektor gebildet.
+- **`DesignChain`:** Liste von Stufen (Dichtefilter, Projektion, Überhang- und Brückenfilter, Maske für feste und leere Elemente), jede mit `forward(x)` und `backward(y, g)`.
+- **`Functionals`:** Nachgiebigkeit, Volumen, Verformung an einem Punkt, Festigkeits-Aggregat, jedes mit `value` und `gradient`.
+- **`Result`:** Dichtefeld, Verlauf je Iteration, Konfigurations-Hash, Versionen der Bibliotheken.
+
+### Austauschbare Schnittstellen
+
+- **`LinearSolver`:** `factorize(K)` und `solve(rhs)`. Implementierungen: direkter Sparse-Löser, vorkonditioniertes CG, Multigrid, später GPU. Die Wahl richtet sich nach Größe und Speicher; was auf deinem Rechner gewinnt, entscheidet M0.
+- **`DesignStage`:** siehe oben. Neue Filter ändern nichts am Rest.
+- **`Optimizer`:** `update(x, Werte, Gradienten, Bedingungen)`. OC und MMA teilen sich die Schnittstelle.
+- **`MaterialModel`:** liefert Konstitutivmatrix und Versagensindex; Optimierung und Nachweis rufen dieselbe Funktion.
+
+### Regeln für die Numerik
+
+- Felder sind `float64`-Arrays; Schleifen über Elemente werden vektorisiert. Indexlisten und Nichtnullmuster werden einmal aufgebaut.
+- Mehrere Lastfälle teilen sich Faktorisierung oder Vorkonditionierer.
+- Vor jedem Lauf schätzt ein Planer Elementzahl, Freiheitsgrade, Speicher und Zeit; die Zeitschätzung wird aus einem kurzen Kalibrierlauf auf dem Rechner abgeleitet, nicht aus Annahmen.
+- Optimierung auf grobem Gitter; Feinheit kommt aus Glättung und den exakten CAD-Teilen. Mehrfachauflösung (grob zu fein) ist eine spätere Option.
+- Checkpoints: Dichtefeld und Zustand werden regelmäßig gespeichert, ein Lauf lässt sich fortsetzen.
+- Keine stillen Annahmen bei Nutzereingaben: Fehlende oder widersprüchliche Angaben führen zu einer klaren Meldung und zu Abbruch, nicht zu einem Standardwert. Interne Programmkonstanten sind im Konzept dokumentiert und stehen im Bericht.
+
+### Tests
+
+1. **Einheitentests je Stufe:** Filter erhält ein konstantes Feld, Gewichte summieren zu eins, Projektion in den Grenzfällen.
+2. **Gradiententests:** jede Stufe und die ganze Kette gegen einen Differenzenquotienten; Adjungierten-Test ⟨Ay, z⟩ gleich ⟨y, Aᵀz⟩.
+3. **FE-Tests:** Patchtest, Starrkörperbewegung ohne Energie, Symmetrie, Reaktionsgleichgewicht, Vergleich mit CalculiX auf demselben Modell.
+4. **Regressionstest:** ein kleiner fester Fall mit festem Ergebnis (Hash des Dichtefelds).
+5. **Systemtest:** Beispielbauteil von STEP bis Nachweisbericht.
+
+### Reproduzierbarkeit
+
+Deterministische Läufe, Konfigurations-Hash im Ergebnis, Protokoll als JSON-Zeilen, Versionsnummer im Konfigurationsformat mit Migration älterer Dateien.
+
+### Externe Bausteine hinter Adaptern
+
+CalculiX (Eingabedatei schreiben, Ergebnisdatei lesen), Gmsh (Netz), STEP-Leser, Marching Cubes und Booleans. Jeder Adapter bekommt einen Test mit einer Beispieldatei. Ohne diese Bausteine läuft der Kern weiter.
+
+### Projektstruktur
+
+```text
+strukturoptimierer/
+  pyproject.toml        Paketbeschreibung und Abhängigkeiten
+  src/strukturoptimierer/
+    config/  core/  geometry_in/  material/  fem/
+    design/  optimize/  manufacturing/  strength/  postprocess/
+    validation/  report/  gui/
+  tests/                Tests je Modul
+  examples/             Beispielbauteile (STEP, Konfiguration)
+  docs/                 dieses Konzept, Versionshinweise
+```
+
+## Eingaben und Zielvorgabe
+
+Der Nutzer gibt nur das Folgende an. Jede weitere Größe ist eine Programmkonstante; sie steht im Bericht und lässt sich nur im Expertenfeld der Konfigurationsdatei ändern. Das Bauteil kommt als STEP oder STL aus dem CAD und ist der **Entwurfsraum**. Was im CAD ausgespart ist (Freiräume für Schraubenköpfe und Werkzeug, Sperrräume), bleibt leer und wird nicht gesondert markiert. Geometrie, Lasten und Lager stehen in der Konfigurationsdatei, bis zur GUI als YAML.
+
+| Gruppe | Eingabe | Einheit |
+| --- | --- | --- |
+| Drucken | Schichthöhe | mm |
+| Drucken | Maximaler Überhangwinkel | Grad von der Senkrechten |
+| Drucken | Maximale Brückenlänge | mm |
+| Drucken | Kleinster Durchmesser in der XY-Ebene (senkrecht zur Druckrichtung), für die Schichthaftung | mm |
+| Drucken | Druckrichtung: eine oder mehrere Bettflächen als Kandidaten | Auswahl im Modell |
+| Material | Material aus einer Profilliste; Steifigkeit, Festigkeit, Dichte und Sicherheitsfaktor stehen im Profil | Auswahl |
+| Rechnung | Voxelgröße (zugleich die Rechengenauigkeit: kleiner heißt genauer, aber langsamer) | mm |
+| Ziel | Gewichtsreduktion | Prozent, Gramm oder Kilogramm |
+| Markieren | Kräfte (Ort, Richtung, Betrag, Lastfall) und Lager | Auswahl im Modell |
+| Markieren | Geschützte Bereiche, die nicht optimiert werden | Auswahl im Modell |
+
+**Druckrichtung.** Der Nutzer legt sie fest. Gibt er mehr als eine Bettfläche als Kandidaten an, kann nach dem Eintragen von Kräften und Lagern eine Kurzsimulation die am besten passende wählen (Abschnitt „Zusatzfunktion“). Sie wählt nur unter den genannten Kandidaten; bei genau einer Bettfläche entfällt sie. Bahnen, Wände und Füllung sind in Version 1 keine Eingaben; sie kommen in Version 2 bis 3.
+
+**Markieren.** Kräfte, Lager und geschützte Bereiche werden geometrisch ausgewählt: Zylinder (Bohrung: Mittelpunkt, Achse, Radius), Hohlzylinder (Wandung um eine Bohrung), Quader, Ebene oder eine Marker-Datei (STL der Fläche). In der GUI später durch Anklicken im 3D-Fenster; Bohrungen erkennt das Programm dann aus den Zylinderflächen der STEP-Datei und bietet sie zur Markierung an. Die Last wird als verteilte Knotenkräfte auf die markierte Fläche gebracht, nicht als Punktlast. Dieselbe Bohrung kann in mehreren Lastfällen verschieden belastet werden (mehrere Einträge mit verschiedenen Lastfall-Nummern); alle Fälle gelten als möglich, die Nachgiebigkeit wird gewichtet summiert, der Festigkeitsnachweis prüft jeden Fall einzeln.
+
+**Rechengenauigkeit.** Die Voxelgröße ist die einzige Genauigkeitsangabe: kleiner heißt genauer, aber langsamer und speicherhungriger. Iterationsgrenze, Abbruchtoleranz, Stufen der β-Fortsetzung und Löser-Toleranz sind interne Konstanten und stehen im Bericht. Startwerte \[A\], M2 stimmt sie ab: höchstens 150 Iterationen, β bis 8, Abbruchtoleranz 1e-3 für die Änderung der Entwurfsvariablen.
+
+**Zielvorgabe.** Es gibt eine Zielvorgabe: maximale Steifigkeit bei der angegebenen Gewichtsreduktion, unter der Bedingung, dass in jedem Lastfall die Festigkeit mit dem Sicherheitsfaktor eingehalten wird. Die Reduktion bezieht sich auf die Masse des vollständig gefüllten Entwurfsraums ohne die geschützten Bereiche und wird als Prozent oder als absolute Masse (Gramm oder Kilogramm, die entfernt werden soll) eingegeben; aus der Dichte des Materials entsteht die Zielmasse. Sind Reduktion und Festigkeit zusammen nicht erreichbar, meldet das Programm das und schlägt die höchste erreichbare Reduktion vor.
+
+**Masse.** Angezeigt werden die Masse des gefüllten Entwurfsraums, die Zielmasse (nur Entwurfsraum) und getrennt davon die Masse der geschützten Zonen. Die Gesamtmasse des Bauteils ist Zielmasse plus geschützte Masse; die Zielvorgabe gilt nur für den optimierbaren Teil. Die Zielmasse bezieht sich auf das Voxelmodell; die Masse des fertigen Netzes weicht etwas ab (Teilfüllung am Rand, Glättung, wieder eingesetzte Bohrungen) und wird im Bericht mit der Abweichung ausgewiesen.
+
+**Prüfungen vor dem Rechnen.** Der Mindestdurchmesser in der XY-Ebene und die Voxelgröße müssen zusammenpassen; als Faustregel gilt die dreifache Elementkante (ungeprüft \[A\], M2 misst es). Mindestdurchmesser, Überhangwinkel und Brückenlänge können sich widersprechen; das Programm meldet welche, statt eine still zu verletzen. **Mehrere Lastfälle:** Die Nachgiebigkeit wird gewichtet summiert, der Festigkeitsnachweis gilt je Lastfall einzeln.
+
+## Ablauf
+
+Acht Schritte; Schritt 4 und 5 können sich wiederholen.
+
+1. **Eingaben prüfen.** Widersprüche zwischen Mindestdurchmesser, Voxelgröße, Überhangwinkel und Brückenlänge, unlösbare Vorgaben: melden statt rechnen.
+2. **Voxelisieren.** Das Modell wird ins Druckkoordinatensystem gedreht (Druckrichtung gleich z) und in ein Voxelgitter zerlegt. Der Entwurfsraum wird aktiv, geschützte Zonen werden fest vorgegeben (nicht optimiert), im CAD Ausgespartes bleibt leer. Die Voxelisierung verfälscht Bohrungsdurchmesser; Bohrungen werden am Ende aus dem CAD wieder eingesetzt.
+3. **FE-Modell.** Hexaeder, orthotrope Konstitutivmatrix konstant je Element, Lager als gesperrte Freiheitsgrade, Lasten als verteilte Knotenkräfte, eine Lösung je Lastfall.
+4. **SIMP-Schleife.** Nachgiebigkeit und Sensitivität, Dichtefilter (Mindestgröße), Heaviside-Projektion mit Fortsetzung, Überhang- und Brückenfilter entlang der Druckrichtung, Festigkeitsbedingung je Lastfall (P-Norm des Versagensindex, adjungierte Lösung), MMA unter Volumen- und Festigkeitsbedingungen. Abbruch bei kleiner Dichteänderung, zusätzlich Iterationslimit. Je Iteration werden Nachgiebigkeit, Volumen und Grauanteil protokolliert.
+5. **Festigkeitsprüfung** am binarisierten Ergebnis: Versagensindex je Element und Lastfall, mit niedrigem, mittlerem und hohem Wert für Z-Festigkeit, Schubfestigkeit und G13 (aus der Streuung im Profil). Die Prüfung bestätigt die Bedingung aus der Schleife, weil die P-Norm das Maximum nur annähert. Liegt der bewertete Index (Abschnitt „Festigkeit“) trotzdem über der Grenze oder war die Bedingung nicht erfüllbar, rechnet das Programm bis zu dreimal mit geringerer Gewichtsreduktion neu (Warmstart) und schlägt dem Nutzer die höchste Reduktion vor, die hält. Der erste Lauf bleibt gespeichert, das Ziel wird nie still geändert. Spitzen an Voxel-Treppenstufen sind numerisch und werden geglättet bewertet \[A\]. Der Index in geschützten Zonen löst keine Nachbesserung aus und wird nur als Hinweis auf die Lasteinleitung berichtet.
+6. **Geometrie.** Isofläche, Glättung, Netzprüfung (Mindestdurchmesser in XY, Brückenlänge), Bohrungen und Anschlussflächen aus dem CAD einsetzen, STL.
+7. **Nachweis.** Gmsh und CalculiX am geglätteten Endnetz.
+8. **Bericht** mit Bereichen statt Einzelwerten: Masse, Steifigkeit, Auslastung, Warnungen.
+
+## Mathematische Festlegungen
+
+**SIMP-Problem.** Nachgiebigkeit minimieren bei vorgegebenem Volumen und Festigkeitsbedingung je Lastfall (G\_k, Abschnitt „Festigkeit“), mit der Entwurfsvariablen x, der gefilterten Dichte ρ̃ und der physikalischen Dichte ρ̄ (bis M4 die projizierte Dichte, ab M5 die gedruckte Dichte ξ aus dem Überhang- und Brückenfilter; feste Elemente 1, leere 0):
+
+```latex
+\min_{x}\; c = F^{T}u \quad \text{s.t.} \quad K(\bar\rho)\,u = F,\quad \sum_e v_e\,\bar\rho_e \le V^{*},\quad G_k(\bar\rho, u_k) \le 1\ \forall k,\quad 0 \le x_e \le 1
+```
+
+```latex
+C_e(\bar\rho_e) = C_{min} + \bar\rho_e^{\,p}\,(C_{ortho} - C_{min}),\quad C_{min} = E_{min}\,C_{ortho},\qquad p = 3\ [A]
+```
+
+**Orthotrope Konstitutivmatrix.** Transversal isotrop um die Druckrichtung z. Eingaben E1 = E2, E3, ν12, ν13, G13; G12 = E1 / (2(1 + ν12)); ν31 = ν13·E3/E1 aus der Symmetrie der Nachgiebigkeitsmatrix S; C = S⁻¹. Die Nachgiebigkeitsmatrix muss positiv definit sein; für die Beispielwerte (E1 = 3500, E3 = 3300, ν = 0,36, G13 = 1250 MPa) ist sie es \[R\]. Die Konvention von ν13 (Kontraktion in 3 bei Zug in 1) wird einmal festgeschrieben.
+
+**Modul in beliebiger Richtung** (Test für den Würfel und für geneigte Druckrichtungen), α = Winkel zur z-Achse:
+
+```latex
+\frac{1}{E(\alpha)} = \frac{\sin^4\alpha}{E_1} + \left(\frac{1}{G_{13}} - \frac{2\nu_{13}}{E_1}\right)\sin^2\alpha\cos^2\alpha + \frac{\cos^4\alpha}{E_3}
+```
+
+Die Formel stimmt mit einer Tensor-Rotation überein \[R\]. Im Beispiel liegt E(α) nur zwischen 3300 und 3500 MPa; ±30 % auf G13 ändern E(45°) um −22 % bzw. +18 % \[R\].
+
+**Versagensindex je Element** (Spannungen im Druckkoordinatensystem, Maximalspannungs-Moden, X in der Schichtebene, Z quer dazu, S Zwischenschichtschub):
+
+```latex
+f = \max\left(\frac{\sigma_{zz}^{+}}{Z_t},\ \frac{\sigma_{zz}^{-}}{Z_c},\ \frac{\sqrt{\tau_{xz}^2+\tau_{yz}^2}}{S},\ \frac{\sigma_{\parallel}^{+}}{X_t},\ \frac{\sigma_{\parallel}^{-}}{X_c}\right) \le \frac{1}{SF}
+```
+
+σ∥⁺ ist der positive Teil der größten, σ∥⁻ der Betrag des negativen Teils der kleinsten Hauptspannung in der Schichtebene (aus σxx, σyy, τxy); σzz⁺ und σzz⁻ entsprechend für σzz. Das Kriterium ignoriert Wechselwirkungen. In der Literatur weichen klassische Kriterien (Maximalspannung, Tsai-Hill, Tsai-Wu, Hashin) bei mittleren Winkeln am stärksten von Versuchen ab \[L\]; Tsai-Wu oder Hoffman kommen dazu, wenn Messungen des Nutzers eine Wechselwirkung zeigen.
+
+**Überhang.** Der Überhangfilter wirkt entlang der Druckrichtung auf die Dichte (nach Langelaar, Aufbau im Abschnitt „Numerische Methode“); Brücken bis zur maximalen Brückenlänge gelten als gestützt.
+
+**Mindestgröße.** Eingabe ist der kleinste Durchmesser in der XY-Ebene (Schichthaftung). Daraus entsteht ein anisotroper Dichtefilter mit Radius R\_xy in der Schichtebene und R\_z in Druckrichtung; das Gewicht ist w = max(0, 1 − √((dx² + dy²)/R\_xy² + dz²/R\_z²)). R\_z ist eine interne Konstante (1,5-fache Voxelgröße \[A\]). Startwert: Bei Projektion mit η = 0,5 überlebt eine isolierte Wand der Breite b nur, wenn der gefilterte Wert in ihrer Mitte mindestens 0,5 beträgt. Für den Kegelfilter heißt das b ≥ (2 − √2) · R ≈ 0,59 · R; ein runder Stab braucht d ≥ R (eigene Herleitung für den kontinuierlichen Fall \[A\]). Damit auch Wände den Mindestdurchmesser einhalten, ist R\_xy = d\_min / 0,59 ≈ 1,7 · d\_min. An Verzweigungen können Engstellen entstehen. M2 prüft die Herleitung als Test mit dem implementierten Filter, misst am Ergebnis und darf R\_xy einmal anpassen.
+
+## Numerische Methode
+
+Hier steht, wie jede Rechnung aufgebaut ist. Werte in Klammern sind Startwerte, die M2 abstimmt.
+
+### Annahmen
+
+- Linear-elastisch, kleine Verformungen, statisch. Jeder Lastfall ist ein linearer Gleichungssatz K u = f. Eigengewicht ist als Volumenlast nur im Expertenfeld einschaltbar, standardmäßig aus.
+- Material homogen transversal isotrop je Element; die Schichten sind abgebildet, Bahnen, Wände und Füllung nicht (Version 2 bis 3).
+- **Druckkoordinatensystem:** Modell, Lasten und Lager werden einmal so gedreht, dass z die Druckrichtung ist. Materialmatrix, Filter und Ergebnisse liegen in diesem System, zurückgedreht wird erst beim Export. Damit sind alle Filter achsparallel. Grundsatz: Überhänge, Brücken, Schichten, Mindestdurchmesser und Schichtfestigkeit beziehen sich immer auf die gewählte Druckrichtung. „Senkrecht“ heißt parallel zur Druckrichtung, also rechtwinklig zum Druckbett (nach oben); „waagerecht“ heißt in der Schichtebene, also parallel zum Druckbett. Der Überhangwinkel wird von der Senkrechten gemessen: 0° ist eine senkrechte Wand, 90° eine waagerechte Fläche. Wird eine andere Druckrichtung gewählt, werden Gitter, Filter, Materialausrichtung und Prüfungen für diese Richtung neu aufgebaut; nichts davon wird aus einer anderen Richtung übernommen.
+
+### Voxelisierung und Auswahlobjekte
+
+- **Einlesen:** STEP oder STL. Die Längeneinheit wird aus der Datei gelesen und nach mm umgerechnet; ist sie unbekannt, bricht der Lauf ab.
+- **Drehen:** Die Normale der gewählten Bettfläche wird auf +z gedreht, die Bettebene liegt bei z = 0. Das Gitter ist ein Quader um den Entwurfsraum mit Kantenlänge h und Gitterebenen bei Vielfachen von h ab der Bettebene.
+- **Klassifizieren:** Ein Element gehört zum Entwurfsraum, wenn mindestens die Hälfte seines Volumens im Körper liegt (Startwert, gegen die exakten Werte von Quader und Zylinder geprüft \[A\]). Das Voxelvolumen weicht vom CAD-Volumen ab; die Abweichung steht im Bericht.
+- **Auswahlobjekte** (Zylinder, Hohlzylinder, Quader, Ebene, Marker-Datei) liefern Elementmengen (geschützte Bereiche) oder Knotenmengen (Lager, Kraftflächen). Flächenauswahlen (Zylinder, Ebene, Marker-Datei) nehmen die Knoten materieller Elemente (fest oder aktiv) im Abstand von höchstens einer Voxelkante zur Fläche; Volumenauswahlen (Hohlzylinder, Quader) nehmen die Elemente, deren Mittelpunkt innen liegt \[A\]. Zylinder haben eine Länge, damit keine anderen Bohrungen auf derselben Achse mitgenommen werden.
+- **Lager:** Alle drei Freiheitsgrade der Knoten der Auswahl sind gesperrt.
+- **Prüfung:** Jede Auswahl muss mindestens einen Knoten oder ein Element treffen, sonst Abbruch mit dem Namen der Auswahl.
+
+### FE-Diskretisierung
+
+- Regelmäßiges Gitter der Kantenlänge h, trilineares Hexaeder (H8) mit 2×2×2 Gauß-Punkten. Bei kubischen Elementen und fester Konstitutivmatrix ist K\_e proportional zu h (B ∝ 1/h, Volumen ∝ h³); die Einheitsmatrix wird einmal berechnet \[A\].
+- K = Σ ρ\_e^p K\_e,0 plus der Anteil für E\_min. Nichtnullmuster und Indexlisten entstehen einmal, je Iteration wird nur der Wertevektor neu gebildet. Gesperrte Freiheitsgrade werden eliminiert.
+- **Bekannter Nachteil:** Voll integrierte H8 überschätzen die Biegesteifigkeit dünner Rippen (Schublocking). Gegenmittel: Mindestgröße mit mindestens drei Elementen über die Dicke und Nachweis auf Tetraedern, der den Fehler zeigt \[A\].
+- Leere Elemente bekommen E\_min als festes Verhältnis zu E\_0 (etwa 1e-9), damit K regulär bleibt. Das verschlechtert die Konditionierung und bestimmt die Löserwahl.
+
+### Lager und Lasten
+
+- Lager sind gesperrte Freiheitsgrade an der gesamten ausgewählten Fläche (zum Beispiel einer Bohrungswandung), nicht an einzelnen Knoten.
+- Kräfte und Momente werden als statisch äquivalente Knotenkräfte auf die Knoten der Auswahl verteilt; das entspricht der Lastverteilung einer RBE3-Kopplung und braucht keinen zusätzlichen Freiheitsgrad \[A\]. Die Kraft wird gleichmäßig oder für Bolzenpressung kosinusförmig verteilt, ein Moment als Kräftepaar f\_i = a · (m × r\_i) mit a = |M| / Σ|r\_i,⊥|² (m Richtung des Moments, r\_i Abstand vom Schwerpunkt der Knotenmenge, ⊥ senkrecht zu m; gültig für symmetrische Knotenmengen) \[A\]. Prüfung: Die Summe der Knotenkräfte und ihr Moment stimmen mit der Eingabe überein. Die Kraft wirkt im Schwerpunkt der Knotenmenge; ein Hebelarm wird als Moment angegeben. Eine starre Kopplung würde das Loch künstlich versteifen und wird nicht verwendet.
+- Prüfung nach jeder Lösung: Summe der Reaktionskräfte gleich Summe der Lasten.
+- Mehrere Lastfälle: gewichtete Summe der Nachgiebigkeiten Σ w\_k c\_k, jeder Lastfall eine eigene Lösung. Alle Gewichte w\_k sind 1; sie sind in Version 1 nicht einstellbar.
+
+### Dichtekette und Sensitivitäten
+
+Die Entwurfsvariable x\_e liegt in \[0, 1\] und existiert nur für aktive Elemente. Die Kette läuft: Dichtefilter, Heaviside-Projektion, Überhang- und Brückenfilter (ab M5; er kennt feste Elemente bereits als stützend und leere als Lücke), Setzen der festen Elemente (geschützte Zonen, Dichte 1) und der leeren Elemente (Dichte 0), die keine Entwurfsvariablen sind, SIMP-Interpolation.
+
+```latex
+\tilde\rho = W x,\qquad \bar\rho = \frac{\tanh(\beta\eta)+\tanh(\beta(\tilde\rho-\eta))}{\tanh(\beta\eta)+\tanh(\beta(1-\eta))},\qquad \frac{\partial c}{\partial \rho_e} = -p\,\rho_e^{\,p-1}\,u_e^{T}\left(K_{e,0}-K_{e,min}\right)u_e
+```
+
+```latex
+\frac{\partial c}{\partial x} = W^{T}\left(\frac{\partial \bar\rho}{\partial \tilde\rho}\odot O^{T}\,\frac{\partial c}{\partial \rho}\right)
+```
+
+W ist die zeilennormierte, anisotrope Kegelgewichtung (Radien R\_xy und R\_z) (Normierung am Rand des Entwurfsraums; feste und leere Elemente sind nicht Teil des Filters). O^T ist die adjungierte Wirkung des Überhangfilters. Die Nachgiebigkeit ist selbstadjungiert, es braucht keine zusätzliche Adjungierten-Lösung; die Festigkeitsbedingung braucht je Lastfall eine adjungierte Lösung mit derselben Faktorisierung. Jede Stufe liefert `forward` und `backward`, ihre Konsistenz wird einzeln getestet. Das Volumen wird auf der letzten Dichte der Kette vor dem Setzen der festen und leeren Elemente gebildet (ohne Überhangfilter ρ̄, mit Überhangfilter dessen Ausgabe): V = Σ v\_e ρ\_e; Volumen und Zielmasse zählen nur aktive Elemente; die geschützte Masse wird erst im Bericht addiert. Feste Elemente tragen zur Steifigkeitsmatrix bei, haben aber keine Sensitivität.
+
+### Optimierer
+
+- Engine: MMA (pyMOTO) mit Volumenbedingung und je Lastfall einer Festigkeitsbedingung. OC nur in M2 als Vergleich für den Fall ohne Festigkeitsbedingung. Zielfunktion auf den Startwert normiert (c/c₀); Bedingungen als V/V\* − 1 ≤ 0 und G\_k − 1 ≤ 0; Bewegungsgrenze 0,2 \[A\].
+- Fortsetzung: p von 1 auf 3, β von 1 aufwärts in Stufen (Startwerte). Abbruch bei kleiner Änderung von x und kleinem Grauanteil, dazu ein Iterationslimit. Je Iteration werden Nachgiebigkeit, Volumen, Festigkeitswert G\_k je Lastfall, Grauanteil und maximale Änderung protokolliert.
+- Startwert ist der Volumenanteil, kein Zufall; der Lauf ist deterministisch.
+
+### Überhangfilter
+
+Die Formulierung von Langelaar (2016, 2017) läuft Schicht für Schicht entlang der Druckrichtung: Für jedes Element wird die maximal druckbare Dichte als glattes Maximum der stützenden Elemente der Schicht darunter gebildet, die gedruckte Dichte ist das glatte Minimum aus gewünschter und maximal druckbarer Dichte. Die Referenzimplementierung (pyMOTO) arbeitet auf strukturierten Gittern mit Richtungen entlang der Koordinatenachsen, was durch das Druckkoordinatensystem immer gilt \[L\]. Parameter der Referenz (pyMOTO OverhangFilter): overhang\_angle in Grad, gemessen von der Druckrichtung (Standard 45), p = 40, ξ₀ = 0,5, ε = 1e-4, nsampling = 8; die Standard-Druckrichtung dort ist y, bei uns direction = (0, 0, 1) \[L\]. Im Original von Langelaar hängt der Winkel am Gitter (45° bei Würfeln) und ist nur über das Seitenverhältnis der Elemente einstellbar \[L\]; ob pyMOTO andere Winkel auf Würfelgittern richtig umsetzt, prüft M5 am Testkörper. Das Druckbett gilt als vollständig stützend. Feste Elemente (geschützte Zonen) gehen als gedruckt und stützend ein (ξ = 1), leere als nicht stützend (ξ = 0); gefiltert werden nur aktive Elemente. Material auf einer geschützten Zone gilt damit als gestützt; Überhänge der geschützten Zonen selbst meldet die Prüfung am Netz. Die Sensitivität läuft rückwärts durch die Schichten. Die Originalarbeit ist nicht im Volltext gelesen. Löcher quer zur Druckrichtung haben oben einen Überhang, den der Filter an den geschützten Bohrungswandungen nicht entfernt; das ist ein offener Punkt.
+
+**Winkel auf dem Würfelgitter.** Der Stützbereich ergibt sich aus den Nachbarabständen in der Schicht darunter (0, h, √2·h, 2·h, √5·h …); exakt darstellbar sind damit nur die Winkel 0°, 45°, 54,7°, 63,4°, 65,9° und so weiter \[R\]. Die Engine rundet den eingegebenen Winkel auf den nächsten darstellbaren Wert nach unten (sichere Seite) und zeigt den wirksamen Winkel in Prüfansicht und Bericht. Winkel unter 45° wirken deshalb wie 0°, also nur senkrechte Wände. Ob die Abtastung in pyMOTO (nsampling) Zwischenwinkel sauber abbildet, prüft M5; wenn ja, wird sie übernommen \[A\].
+
+**Brückenlänge (Brückenterm im Überhangfilter).** Der schichtweise Filter wird selbst implementiert und um Brücken erweitert; der pyMOTO-Filter dient nur als Referenz für den Fall ohne Brücken. Schicht k, Element p in der Schicht, Entwurfsdichte ρ (Ausgabe der Projektion), gedruckte Dichte ξ, Voxelkante h, Überhangwinkel θ, Brückenlänge L:
+
+- **Stützung von unten:** Stütz(p) = smax der gedruckten Dichten ξ der Schicht k − 1 im Stützbereich (Elemente, deren Mitte horizontal höchstens h · tan θ entfernt ist, mindestens das Element direkt darunter).
+- **Anker:** Anker(p) = smin(ρ(p), Stütz(p)), also Material, das von unten gestützt druckbar ist; feste Elemente gelten als Anker (Anker = 1), leere nicht (0).
+- **Brückenstützung:** Für jede der vier Richtungen d in der Schicht (x, y und die beiden Diagonalen) und alle Abstandspaare a, b ≥ 1 mit (a + b) · |d| · h ≤ L: Brücke(p, d) = smax über (a, b) von smin(Anker(p − a·d), Anker(p + b·d), ρ aller Elemente dazwischen). Brücke(p) = smax über die vier Richtungen.
+- **Gedruckte Dichte:** ξ(p) = smin(ρ(p), smax(Stütz(p), Brücke(p))). Die erste Schicht auf dem Bett gilt als voll gestützt.
+
+Eigenschaften: Die Anker hängen nur von ρ und der Schicht darunter ab, nicht von ξ derselben Schicht. Die Rechnung läuft damit explizit Schicht für Schicht, ohne implizite Gleichung. smin und smax sind monoton steigend; die Sensitivitäten der Nachgiebigkeit bleiben negativ (Voraussetzung für den OC-Vergleich in M2). Mit L = 0 entfällt der Brückenterm, und der Filter ist genau der von Langelaar. Eine Brücke muss durchgehend Material haben und an beiden Enden auf gestütztem Material enden, wie beim Drucken. Die Sensitivitäten laufen rückwärts durch die Schichten, innerhalb einer Schicht von ξ über Brücke und Stütz zu Anker und ρ. Aufwand je Element: vier Richtungen mal höchstens (L/h)² Paare, vektorisiert je Schicht.
+
+Herkunft: eigene Formulierung auf Basis von Langelaar (2017) \[A\]. Wu und Xiao (2022, offen zugänglich, nur 2D) bauen die Überhanglänge ähnlich als Term in derselben Schicht ein; ihre Fassung mittelt Stützung von unten und von der Seite im smin, nutzt eine nicht differenzierbare Schaltmatrix und erzeugt eine implizite Gleichung in derselben Schicht \[L\]. Diese drei Punkte vermeidet die Formulierung oben. Zhang, Cheng und Wang (2022) lösen das Problem über lokale Volumenbedingungen mit MMA \[L, nur Kurzfassung\]. Grenzen der eigenen Formulierung: nur vier Richtungen, Durchhängen langer Brücken nicht modelliert (dafür ist L die Nutzereingabe), Länge zwischen Elementmitten gemessen. Am fertigen Netz prüft die Engine die Brücken zusätzlich so, wie es die Slicer tun (nächster Absatz).
+
+**Prüfung am Netz wie im Slicer.** Grundlage ist der Quellcode von PrusaSlicer (Stand 21.09.2026) und OrcaSlicer (Stand 02.10.2026). Nach dem Wiedereinsetzen der CAD-Teile wird das Netz im Druckkoordinatensystem in Schichten der eingegebenen Schichthöhe h\_s geschnitten, also in Ebenen senkrecht zur Druckrichtung (Polygone je Schicht). Je Schicht:
+
+- **Ungestützte Fläche:** Schnittfläche minus die um h\_s · tan θ\_w vergrößerte Schnittfläche der Schicht darunter (θ\_w wirksamer Überhangwinkel). Die erste Schicht liegt auf dem Bett. Eine Mindestlänge gibt es nicht; auch die Slicer behandeln jede Fläche, die in der Luft hängt, als Brückenfläche \[Q\].
+- **Brückenrichtung** wie in PrusaSlicer: Ist die Fläche rundum verankert, quer zur längeren Hauptachse (kürzeste Brückenlinien); sonst die Richtung mit den wenigsten Linienenden in der Luft \[Q\].
+- **Verankerung** wie in OrcaSlicer: Testlinien in Brückenrichtung im Abstand einer halben Voxelkante müssen an beiden Enden auf gestütztem Material der Schicht darunter liegen. Ist nur ein Ende gestützt, ist es ein Überhang, keine Brücke \[Q\].
+- **Länge** wie in OrcaSlicer („Max bridge length“, dort Standard 10 mm): Eine Brücke ist zulässig, wenn ihr umschließendes Rechteck in beiden Achsrichtungen kürzer als L ist \[Q\].
+- **Meldungen** mit Schicht und Ort: zu lange Brücken und ungestützte Flächen ohne zweite Verankerung (brauchen Stützmaterial).
+
+Werkzeuge: trimesh zum Schneiden, shapely für Vergrößern, Differenz und Hauptachsen \[A\]. Dieser Schritt ist nicht ableitbar und dient nur der Kontrolle; in der Optimierung wirkt der Brückenterm. \[Q\] heißt: im Quellcode der Slicer nachgelesen.
+
+### Mindestgröße
+
+Start: anisotroper Dichtefilter mit Projektion (Gewicht siehe „Mathematische Festlegungen“); der Filterradius in der Schichtebene ist die Stellgröße und folgt aus dem Mindestdurchmesser. Ein Mindestabstand zwischen Strukturen ist keine Nutzereingabe. Ausbau: robuste Formulierung mit erodiertem, mittlerem und dilatiertem Entwurf, die Mindestgröße von Material und Hohlraum sowie Höchstgröße und Mindestabstand gemeinsam vorgibt (Fernández et al. 2020) \[L\].
+
+### Festigkeit
+
+- Spannungen werden im Druckkoordinatensystem aus σ\_e = C\_0 B u am Elementmittelpunkt gebildet; der Versagensindex steht im Abschnitt „Mathematische Festlegungen“.
+- Im Nachweisschritt gilt das binarisierte Ergebnis (Dichte über der Schwelle gleich 1). Zwischendichten werden dort nicht bewertet. Bewertet wird das Maximum des Index aus geglätteten Spannungen (Mittel über das Element und seine Nachbarn) außerhalb der Lasteinleitungszonen; Lasteinleitungszone sind die Elemente der Lager- und Kraftauswahl plus zwei Elementlagen darum \[A\]. Entschieden wird mit dem mittleren Materialwert und dem Sicherheitsfaktor; überschreitet der Index mit dem niedrigen Wert die Grenze, erscheint eine Warnung \[A\].
+- In der Schleife (Teil der Engine): Spannung je Element σ\_e = ρ\_e^q · C0 B u\_e mit gedruckter Dichte ρ\_e und q < p (Startwert q = 0,5 bei p = 3), damit leere Elemente keine Scheinspannungen erzeugen \[L\]. Die Moden des Versagensindex werden geglättet: positiver Teil max(s, 0) ≈ ½(s + √(s² + ε²)), Wurzeln mit + ε², größte und kleinste Hauptspannung in der Schichtebene über die geschlossene 2×2-Formel (ε = 1e-3 der jeweiligen Festigkeit \[A\]). Je Lastfall k gilt eine Bedingung G\_k = c\_k · (Σ\_e Σ\_m g\_e,m^P)^(1/P) ≤ 1 mit P = 8 über alle aktiven Elemente außerhalb der Lasteinleitungszonen; g ist Spannung durch zulässige Festigkeit (mittlerer Materialwert geteilt durch den Sicherheitsfaktor). c\_k ist die adaptive Normierung nach Le et al. (2010): Sie wird je Iteration gedämpft (α = 0,5) so nachgeführt, dass G\_k dem Maximum entspricht \[L\]. In der Ableitung gilt c\_k als Konstante \[L\]. Sensitivität: je Lastfall eine adjungierte Lösung K λ\_k = −∂G\_k/∂u mit derselben Faktorisierung; dG\_k/dρ\_e = ∂G\_k/∂ρ\_e (über ρ\_e^q) + λ\_kᵀ (∂K/∂ρ\_e) u\_k. Optimierer ist MMA mit Volumen- und Festigkeitsbedingungen. Die Bedingung gilt ab der ersten Iteration; β wird wie sonst fortgesetzt \[A\].
+
+### Nachbearbeitung
+
+Schwelle per Bisektion so, dass das Netzvolumen dem Zielvolumen plus dem Voxelvolumen der geschützten Zonen entspricht (das Dichtefeld enthält die festen Elemente mit Dichte 1). Isofläche per Marching Cubes (scikit-image), Taubin-Glättung (trimesh; weniger Schrumpfung als Laplace-Glättung \[L\]), Reparatur (pymeshfix), Netzprüfung (wasserdicht, Mindestdurchmesser je Schicht per 2D-Distanztransformation: Merkmale, deren größter Innenkreis unter dem Mindestdurchmesser liegt, werden mit Ort gemeldet), Boolean mit dem CAD: Ergebnis = (Netz ∪ (CAD-Körper ∩ geschützte Bereiche)) ∩ CAD-Körper \[A\]; so bleiben Bohrungen, Aussparungen und Außenkanten exakt, Masse aus dem fertigen Netz.
+
+### Numerische Fallstricke
+
+- Schachbrettmuster und Netzabhängigkeit: der Filter ist Pflicht, nicht Option.
+- Graue Bereiche und lokale Minima: Fortsetzung von p und β, kein Sprung.
+- Filter am Rand des Entwurfsraums normieren, sonst entsteht ein Randeffekt; geschützte Zonen sind nicht Teil des Filters.
+- Einheiten nur an den Schnittstellen umrechnen; intern überall mm-t-s-N-MPa.
+
+## FDM-Physik und Material
+
+**Die Anisotropie steckt in der Festigkeit.** Die Steifigkeit ändert sich mit der Richtung im Beispiel nur um rund 6 % \[R\], und gedruckte Teile zeigen teils nahezu isotrope Steifigkeit bei stark richtungsabhängiger Festigkeit \[L\]. Eine orthotrope Steifigkeit allein verändert die Form deshalb kaum; die Schichtschwäche wirkt über die Festigkeitsbedingung in der Optimierung, die Prüfung am Ergebnis und die Druckausrichtung. Festigkeitsbasierte Topologieoptimierung mit Tsai-Wu oder Hoffman existiert in der Literatur, auch kombiniert mit Baurichtung \[L\]; eine Masterarbeit mit aggregiertem Tsai-Wu-Index fand bei einfachen Testfällen keinen Vorteil gegenüber steifigkeitsbasierter Optimierung, wohl aber bei scharfen Ecken \[L\].
+
+**Überhang.** Der maximale Überhangwinkel ist eine Nutzereingabe; welcher Winkel auf dem eigenen Drucker geht, legt der Nutzer fest. Die Endkontrolle übernimmt der Slicer am fertigen STL.
+
+**Weitere Punkte.**
+
+- PLA ist in Zug steifer, in Druck fester; der Festigkeitsnachweis nutzt getrennte Zug- und Druckwerte \[L\].
+- Der kleinste Durchmesser in XY ist eine Fertigungsgrenze, keine Festigkeitsgrenze; der Nutzer legt ihn fest.
+- Innerhalb einer Schicht gilt das Material als richtungsunabhängig. Eine Studie findet die Anisotropie zwischen den Schichten stärker als innerhalb der Schicht \[L\]; das stützt diese Vereinfachung. Bahnen, Wände und Füllung kommen in Version 2 bis 3.
+- Eigenspannungen, Verzug und Kriechen sind nicht Teil des Modells.
+
+### Material
+
+Profildatei je Material; der Nutzer legt sie selbst an.
+
+- **Steifigkeit:** E1 = E2, E3, ν12, ν13, G13. G13 muss gemessen werden.
+- **Festigkeit:** X\_t, X\_c (Schichtebene), Z\_t, Z\_c (quer zu den Schichten), S (Zwischenschichtschub). S besser per Scherprobe als aus Z\_t ableiten: Z-Zugproben streuen stark und versagen oft schlecht \[L\].
+- **Z-Festigkeit:** Hersteller nennen 86 bis 89 % der XY-Festigkeit (Bestwerte unter Herstellerbedingungen), unabhängige Literatur 50 bis 55 % (schwach belegt). Ein früheres PETG-Datenblatt nannte 47, 50 und 30 MPa in x, y, z \[L\]. Maßgeblich sind eigene Messwerte des Nutzers.
+- **Datenblattwerte** stammen oft aus Spritzgussproben; belastbar sind nur Werte aus Druckproben mit denselben Druckeinstellungen wie das spätere Teil \[L\]. Dazu Dichte, Schichthöhe der Prüfkörper und Datenqualität in drei Stufen.
+- **Sicherheitsfaktor:** wird im Materialprofil eingestellt (Voreinstellung 2,0 \[A\]; Profildatei oder Material-Dialog der GUI), gehört nicht zu den Eingaben der Studie und wird in der Prüfansicht und im Bericht ausgewiesen. Intern zählt nur die zulässige Spannung. Die Struktur wird mit niedrigem, mittlerem und hohem Wert für Z-Festigkeit, Schubfestigkeit und G13 nachgerechnet; niedriger und hoher Wert ergeben sich aus der Streuung im Profil, die Auslastung erscheint als Bereich.
+
+## Geometrie-Ausgabe
+
+Die Dichte wird über einen Schwellwert (passend zur Zielmasse) zur Isofläche, geglättet und als Netz geprüft. Anschließend werden Bohrungen und Anschlussflächen aus dem CAD wieder eingesetzt, weil die Voxelisierung ihre Durchmesser verfälscht. Ausgabe ist ein STL zum Drucken.
+
+- **Isofläche:** Marching Cubes (etwa in scikit-image). `manifold3d` wirbt mit einer Level-Set-Funktion, die Marching Cubes deutlich verbessert, und mit garantiert manifold Ausgabe \[L, Herstellerangabe\]; ob das für dein Dichtefeld gilt, klärt Spike D in M0.
+- **Netzprüfung:** Mindestdurchmesser in der XY-Ebene und Brückenlänge werden am Netz gemessen, nicht an der Dichte. Dünne Stege, Löcher im Netz und Treppenflächen sind die erwarteten Fehler.
+- **STEP:** Aus einem Netz entsteht kein brauchbares CAD-Modell. Für die Weiterarbeit im CAD wird das Netz importiert; Fusion 360 kann Netze einlesen \[A\].
+- **Masse** und Volumen stammen aus dem fertigen Netz.
+
+## Nachweis
+
+Drei Ebenen:
+
+| Ebene | Inhalt | Zweck |
+| --- | --- | --- |
+| 1 analytisch | Kragbalken F·L³/(3EI), Hexaeder-Patchtest, MBB-Benchmark | Entwicklungstests bei jeder Änderung |
+| 2 eigenes Voxel-FE | Vergleich mit CalculiX auf demselben Modell (Würfel, Kragbalken, Bauraumblock mit Last) | Verifikation des eigenen Lösers |
+| 3 Volumen-FEM | Gmsh-Tetraedernetz des geglätteten Endnetzes, CalculiX 2.23 | Nachweis am tatsächlichen Bauteil |
+
+**Ebene 3.** Alle Lastfälle, Lasteinleitung über verteilende Kopplung (\*DISTRIBUTING COUPLING) oder kosinusförmige Bolzenpressung, mit derselben Verteilung wie im eigenen FE. Material über `*ELASTIC, TYPE=ENGINEERING CONSTANTS` mit der Reihenfolge E1, E2, E3, ν12, ν13, ν23, G12, G13 / G23 sowie `*ORIENTATION`. `TYPE=ORTHO` erwartet dagegen Steifigkeitsterme (D1111, D1122, …); eine Verwechslung wirft keinen Fehler und liefert falsche Ergebnisse. Im Forum endete ein Lauf mit dem Abaqus-Schlüsselwort `TYPE=ORTHOTROPIC` ohne Meldung und ohne Ergebnisdatei \[L\]. Gegenprobe (Spike C): ein Würfel mit E1 = E2 = E3 reproduziert das isotrope Ergebnis.
+
+**Auswertung.** Dieselbe Festigkeitsformel wie in der Optimierung, aus dem Spannungstensor je Element. Die Maximalspannung an Bohrung und Kante hängt vom Netz ab; deshalb gilt eine feste Auswertevorschrift (Mittelung oder Abstand zur Singularität). Beulen mit `*BUCKLE`: Die lineare Analyse überschätzt die Tragfähigkeit und bekommt denselben Abschlag wie die Festigkeiten.
+
+Bei Grenzwertüberschreitung im Nachweis meldet das Programm Auslastung und Abweichung zum Voxel-FE; das Ziel ändert es nicht. Lochleibung und Randabstand der gedruckten Bohrungen sind nicht Teil des Nachweises.
+
+## Bericht und Ausgabedateien
+
+Pro Lauf entsteht ein Ordner mit Zeitstempel:
+
+- `ergebnis.stl`: das druckbare Netz
+- `bericht.html`: der Bericht (Inhalt unten)
+- `konfiguration.yaml`: Kopie der Eingaben mit Hash
+- `dichtefeld.npz`: das Dichtefeld, damit sich ein Lauf fortsetzen oder neu auswerten lässt
+- `verlauf.jsonl`: Nachgiebigkeit, Volumen, G\_k je Lastfall, Grauanteil und Änderung je Iteration
+
+Der Bericht enthält:
+
+- **Eingaben:** alle Nutzereingaben, das Materialprofil mit Sicherheitsfaktor, Datenqualität und Probenprofil, die internen Konstanten.
+- **Massen:** Entwurfsraum gefüllt, Zielmasse, erreichte Masse des fertigen Netzes, geschützte Masse, Gesamtmasse und die Abweichung zwischen Voxelmodell und CAD.
+- **Steifigkeit:** Nachgiebigkeit vorher und nachher je Lastfall.
+- **Festigkeit:** Auslastung als Bereich (niedriger, mittlerer, hoher Materialwert), Ort der höchsten Auslastung, Zahl der Neuberechnungen mit geringerer Reduktion und die vorgeschlagene Reduktion.
+- **Fertigung:** erreichter kleinster Durchmesser in XY, Brückenflächen mit Länge und Verankerung aus der Prüfung am Netz, Überhänge über dem Filterwinkel.
+- **Nachweis:** Abweichung des CalculiX-Ergebnisses vom eigenen Voxel-FE.
+- **Warnungen** und Meldungen des Laufs.
+
+## Meilensteine
+
+Neun Meilensteine (M0 bis M8); M0 bis M7 bauen die Engine, M8 die Oberfläche; jeder mit einem messbaren Abnahmekriterium; er gilt erst als erledigt, wenn sein Test läuft. Toleranzen sind Vorschläge und werden im jeweiligen Test festgelegt.
+
+1. **M0 Grundlagen und Spike-Tests.** Konfigurationsformat mit Versionsnummer, Einheiten mm-t-s-N-MPa. *Spike A:* Löser auf deiner Hardware messen (Jacobi-CG, PARDISO, AMG mit Nullraum) bei rund 16.000, 57.000 und 150.000 Elementen mit Hohlräumen, dazu Speicherbedarf. *Spike C:* CalculiX-Würfel mit `ENGINEERING CONSTANTS` gegen die E(α)-Formel, dazu der isotrope Sonderfall. *Spike D:* Dichtefeld zu Isofläche (Marching Cubes und manifold3d), Glättung, Bohrung per Boolean wieder einsetzen. Spike E: Framework-Prüfung mit pyMOTO: 3D-Beispiel laufen lassen, feste und leere Zonen setzen, Zeit auf deinem Rechner messen (die orthotrope Elementmatrix ist vorab geprüft); bei Misserfolg torch-fem oder eigener Kern. *Abnahme:* alle vier Spikes (A, C, D, E) dokumentiert, Framework, Löser und Gittergröße entschieden.
+2. **M1 Isotroper 3D-Kern.** Eigenes Hexaeder-FE, geschützte (feste) und leere Zonen außerhalb der Optimierung, mehrere Lastfälle, Lasteinleitung an markierten Flächen. Aufbau auf dem in Spike E gewählten Gerüst; PyTopo3D dient als Vergleichsrechnung. *Abnahme:* Kragbalken stimmt mit der Handrechnung, Patchtest, Starrkörper- und Gleichgewichtsprüfung, Gradiententest gegen Differenzenquotient, Vergleich mit CalculiX auf demselben Modell.
+3. **M2 Filter, Projektion, Mindestgröße, Zielmasse.** Dichtefilter, Heaviside-Projektion mit Fortsetzung, MMA (pyMOTO) unter der Volumenbedingung, OC als Vergleich. Die internen Konstanten für Iterationsgrenze, Abbruchtoleranz und β-Fortsetzung werden hier festgelegt. *Abnahme:* Mindestgröße am binarisierten Ergebnis gemessen, Verhältnis von Filterradius zu Voxelkante ermittelt (die Faustregel „dreifach“ wird geprüft), Zielmasse getroffen; MBB-Balken gegen den Literaturwert; MMA und OC erreichen dort vergleichbare Nachgiebigkeit.
+4. **M3 Geometrie-Ausgabe und Nachweis.** Isofläche, Glättung, Bohrungen einsetzen, STL, Gmsh, CalculiX. *Abnahme:* Netz wasserdicht, Steifigkeit des geglätteten Netzes gegenüber dem Voxelmodell berichtet, Auswertevorschrift für Spitzenspannungen festgelegt.
+5. **M4 Orthotrope Steifigkeit.** Material aus dem Profil des Nutzers, Konstitutivmatrix je Element konstant. *Abnahme:* isotroper Würfel reproduziert, E(α) gegen die CalculiX-Gegenprobe, Sensitivitäten gegen Differenzenquotient geprüft.
+6. **M5 Überhang- und Brückenfilter.** Zuerst die Formulierung lesen (Langelaar 2016, 2017). *Abnahme:* Testkörper zeigt im Slicer keine Überhänge über dem Filterwinkel; Kosten in Masse und Steifigkeit berichtet; Brücken bis zur Brückenlänge bleiben erhalten, längere verschwinden; mit Brückenlänge 0 stimmt der Filter mit pyMOTO überein; die Prüfung am Netz wie im Slicer meldet zu lange und einseitig gestützte Flächen richtig.
+7. **M6 Festigkeit.** Spannungen und Versagensindex, Festigkeitsbedingung in der Optimierung (Spannungsrelaxierung, geglättete Moden, P-Norm mit adaptiver Normierung, adjungierte Lösung, MMA), Prüfung am binarisierten Ergebnis, Vorschlag bei Unerfüllbarkeit. *Abnahme:* Gradiententest der Festigkeitsbedingung gegen den Differenzenquotienten; Index stimmt mit der CalculiX-Nachrechnung überein; an drei Testteilen hält das Ergebnis die Grenze, oder das Programm meldet die Unerfüllbarkeit mit Vorschlag.
+8. **M**7 Druckausrichtung aus Nutzerflächen (Abschnitt „Zusatzfunktion“), Teil der Engine.
+9. **M8 Oberfläche.** GUI, Prüfansicht, Profile, Berichtsexport.
+
+## Zusatzfunktion: Druckausrichtung aus Nutzerflächen (M7, Teil der Engine)
+
+Die Kurzrechnung gehört zur Engine und wird nach der Festigkeit (M6) gebaut, weil sie den Versagensindex braucht. Sie rechnet kurz aus, in welcher der vom Nutzer genannten Ausrichtungen das Teil für die anliegenden Lasten am besten druckbar ist; die Topologieoptimierung läuft nur einmal, in der gewählten Ausrichtung. Es gibt keine Optimierung je Richtung.
+
+1. **Richtungen nennen.** Der Nutzer trägt zuerst Kräfte und Lager ein und nennt mindestens zwei mögliche Druckrichtungen (ebene Bettflächen). Das Programm wählt nie eine Richtung, die der Nutzer nicht genannt hat; bei nur einer Richtung läuft keine Kurzrechnung.
+2. **Kurzrechnung je Fläche.** Die Druckrichtung z ist die nach innen zeigende Flächennormale. Je Ausrichtung wird das Modell neu voxelisiert (grob) und einmal linear gerechnet, am vollen Bauraum mit den orthotropen Materialwerten. Bewertet wird der Versagensindex der Zwischenschicht (Normal- und Schubanteil): Anteil des belasteten Volumens über einem Schwellwert und ein aggregierter Wert statt des Maximums, weil das Maximum an Lasteinleitungen vom Netz abhängt \[A\].
+3. **Zusatzkriterien** ohne Gewichte, der Reihe nach: Liegen Kandidaten beim Zwischenschicht-Index innerhalb von 10 % des besten, entscheidet der Stützbedarf (Anteil der nach unten zeigenden Oberfläche des Entwurfsraums, deren Neigung gegen die Senkrechte größer ist als der Überhangwinkel), danach die Größe der Bettfläche. Das Band von 10 % ist eine Annahme, M7 stimmt es ab. Aggregiert wird mit dem P-Mittel (p = 8), also (Mittelwert von f^p)^(1/p), über alle Elemente außerhalb der Lasteinleitungszonen, damit verschiedene Elementzahlen je Ausrichtung vergleichbar bleiben \[A\]. Gegenüberliegende Seiten sind sonst kaum unterscheidbar.
+4. **Vorschlag.** Mit Zahlen (Kennwert je Ausrichtung, Abstand zur zweiten Wahl, Überhang-Aufschlag). Bei knapper Entscheidung sagt das Programm das. Der Nutzer bestätigt oder legt die Ausrichtung selbst fest.
+
+**Offen.** Der Versagensindex am vollen Bauraum ist nicht der Index am optimierten Bauteil. Die Rangfolge kann sich nach der Optimierung ändern. Abnahmekriterium für M7: Bei drei bis fünf Testteilen stimmt die vorhergesagte beste Ausrichtung mit dem Ergebnis eines vollen Optimierungslaufs je Ausrichtung überein, oder die Abweichung wird dokumentiert. Schräge Flächen sind kein Sonderfall, weil das Modell je Ausrichtung ins Druckkoordinatensystem gedreht wird.
+
+## Oberfläche (zuletzt, M8)
+
+Die GUI schreibt und liest nur die Konfigurationsdatei. Vorbild für die Eingabe ist der Dialog „Generate Study“ in Solid Edge: ein schmaler Dialog mit einem Schieber für die Rechenqualität samt ungefährer Rechenzeit, einem Schieber für die Massenreduktion von 5 % bis 95 %, den Feldern Ausgangsmasse und Zielmasse und den Knöpfen Generieren, Schließen und Hilfe. Das Prinzip wird übernommen:
+
+- **Voxelgröße** als Schieber (kleiner heißt genauer), darunter die geschätzte Rechenzeit aus dem Kalibrierlauf des Planers.
+- **Gewichtsreduktion** als Schieber von 5 % bis 95 % oder als Eingabe in Gramm oder Kilogramm. Ausgangsmasse (Entwurfsraum) und Zielmasse stehen daneben und ändern sich sofort mit; eine Eingabe der Zielmasse stellt den Prozentwert um.
+- Die übrigen Eingaben stehen im selben Fenster in aufklappbaren Bereichen: Drucker (Schichthöhe, Überhangwinkel, Brückenlänge mit Startwert 10 mm wie in OrcaSlicer, kleinster Durchmesser in XY), Material und Optimierung (Voxelgröße, Gewichtsreduktion). Material und Druckerprofil sind Auswahlmenüs (Dropdown) mit gespeicherten Profilen, deren Werte sich überschreiben lassen (beim Material auch der Sicherheitsfaktor); eingeklappt zeigt jeder Bereich seine wichtigsten Werte. Die Druckrichtungen werden im 3D-Fenster markiert.
+- **Modellansicht:** 3D-Fenster, in dem Kräfte, Lager, geschützte Bereiche und Bettflächen durch Anklicken markiert werden.
+- **Prüfansicht** vor dem Start (nur lesen) mit den abgeleiteten Größen, internen Konstanten und Warnungen; sie wird mit dem Ergebnis gespeichert.
+- **Ergebnis:** 3D-Ansicht, Kennzahlen vorher und nachher (Masse, Steifigkeit, Auslastungsbereich), Warnungen, STL-Export.
+
+Technik: PySide6 und pyvistaqt für die eingebettete 3D-Ansicht \[A\].
+
+## Version 2 und 3 (nach M8, nicht Teil der ersten Fassung)
+
+Diese Punkte werden erst gebaut, wenn das Programm fertig ist. Die Hinweise im Bericht dazu entfallen in Version 1, weil das Programm sie nicht berechnet.
+
+- **Kriechen:** braucht ein zeitabhängiges Materialmodell (Kriechmodul über der Zeit) und Messwerte dazu. Beides liegt in Version 1 nicht vor.
+- **Mehrere Lastfälle an einer Bohrung** sind schon in Version 1 möglich (siehe „Markieren“). In Version 2 kommt die Optimierung des schlechtesten Lastfalls statt der gewichteten Summe der Nachgiebigkeiten dazu. Für die Festigkeit gilt jeder Lastfall schon in Version 1 einzeln.
+
+* **Druckpfad (Version 2 bis 3):** Bahnen, Wände, Füllung und Muster im Material- und Festigkeitsmodell, dazu die passenden Eingaben (Düse, Linienbreite, Wandanzahl, Füllung). Der Einfluss ist groß: Eine Studie fand bei gleicher Geometrie bis zu 426 % Unterschied in der Versagenslast zwischen Infill-Mustern \[L\]. Version 1 rechnet deshalb mit Materialwerten, die mit den späteren Druckeinstellungen gemessen sind.
+
+## Umsetzung in VS Code: Einrichtung und Arbeitsweise
+
+Dieses Dokument ist als Auftrag an einen KI-Code-Assistenten in VS Code gedacht. Du arbeitest Meilenstein für Meilenstein; der Assistent schreibt Tests und Code, die Tests entscheiden, ob ein Meilenstein fertig ist. Der Code selbst gehört nicht in dieses Dokument.
+
+**Einrichtung (einmalig):**
+
+1. Miniforge (conda-forge) installieren, VS Code mit der Python-Erweiterung und dem Assistenten deiner Wahl.
+2. Ordner `strukturoptimierer` anlegen, darin `git init`.
+3. Umgebung mit fester Python-Version, in der Miniforge Prompt: `conda create -n so -c conda-forge python=3.11`, dann `conda activate so` (3.11 ist ein Vorschlag \[A\]; ob alle Pakete dazu passen, prüft M0). Pakete aus conda-forge: `numpy scipy scikit-image trimesh shapely pytest calculix gmsh pythonocc-core`; per pip: `pymoto`, optional `pypardiso` (braucht die MKL-Bibliothek, unter Windows ungeprüft).
+4. Den Block aus dem Abschnitt „Projektanweisungen“ als Datei im Projektstamm anlegen. VS Code erkennt `.github/copilot-instructions.md` automatisch und unterstützt auch `AGENTS.md` (experimentell) und `CLAUDE.md` (für Claude Code und andere Claude-Werkzeuge) \[L\]. Eine Datei genügt; der Inhalt ist derselbe.
+5. Dieses Konzept als `docs/konzept.md` ablegen (Export des Dokuments als Markdown), damit der Assistent es lesen kann.
+
+**Arbeitsweise je Meilenstein:**
+
+1. Den Arbeitsauftrag des Meilensteins (Abschnitt „Arbeitsaufträge“) in den Assistenten kopieren.
+2. Der Assistent schreibt zuerst die Tests, dann den Code. Er fragt nach, wenn etwas im Konzept fehlt oder widersprüchlich ist.
+3. `python -m pytest` muss grün sein, das Abnahmekriterium wird geprüft, dann `git commit`.
+4. Nach jedem Meilenstein trägst du Messwerte und Abweichungen in dieses Dokument ein (Abschnitt „Grenzen und offene Punkte“).
+
+**Was du selbst beiträgst:** Beispielläufe ausführen, Fehlermeldungen an den Assistenten weitergeben, Hardware-Messungen (Spike A), Materialwerte für die Profile selbst bestimmen, Slicer-Kontrollen und eigene Testteile nach Bedarf.
+
+## Projektanweisungen für den Code-Assistenten
+
+Diesen Block unverändert in die Anweisungsdatei kopieren (siehe oben):
+
+```markdown
+# Strukturoptimierer: Projektanweisungen
+
+## Ziel
+3D-Topologieoptimierung (SIMP) für FDM-Bauteile mit anisotropem Material. Python-Programm,
+keine CAD-Erweiterung. Verbindliche Quelle ist docs/konzept.md. Formeln, Konventionen und
+Meilensteine dort nicht eigenmächtig ändern; Abweichungen zuerst mit Begründung vorschlagen.
+
+## Konventionen (verbindlich)
+- Druckkoordinatensystem: z = Druckrichtung. Modell, Lasten und Lager werden einmal gedreht,
+  zurückgedreht wird erst beim Export.
+- Einheiten intern mm, t, s, N, MPa (Dichte in t/mm^3). Umrechnung nur an Ein- und Ausgabe.
+- Voigt-Reihenfolge (xx, yy, zz, yz, xz, xy), Schub als Ingenieurs-Scherung.
+- Nummerierung von Knoten und Elementen: x am schnellsten, dann y, dann z. Lokale Hexaeder-
+  Knoten in derselben Reihenfolge (identisch zu pyMOTO). Freiheitsgrad = 3*Knoten + Richtung.
+- nu13: Kontraktion in z bei Zug in x, also S[2,0] = -nu13/E1.
+- Zonen: aktiv = Entwurfsvariable. fest (geschützt) = bleibt im FE-Modell mit Dichte 1, ist
+  keine Variable, zählt nicht zum Volumen und nicht zum Filter. leer = Dichte 0, keine Variable.
+
+## Code-Regeln
+- Python 3.11, Typannotationen, NumPy vektorisiert. Keine Schleifen über Elemente in der
+  Optimierungsschleife.
+- Reine Funktionen, kein globaler Zustand, Zufall nur mit festem Seed.
+- Nichtnullmuster und Indexlisten einmal aufbauen, je Iteration nur den Wertevektor neu bilden.
+- float64. Keine stillen Standardwerte: fehlende oder widersprüchliche Eingaben ergeben eine
+  klare deutsche Fehlermeldung und Abbruch. Interne Programmkonstanten stehen im Konzept und im Bericht.
+- Jede Stufe der Entwurfskette hat forward und backward und einen Gradiententest.
+- Neue Abhängigkeiten nur nach Rückfrage.
+- Zielsystem ist Windows (PowerShell). Pfade mit pathlib, keine festen Trennzeichen. Programme (ccx, gmsh) per subprocess mit Argumentliste aufrufen, nicht als Befehlstext. Befehle für PowerShell angeben.
+
+## Tests
+- Zuerst Tests, dann Code. `python -m pytest` muss grün sein, bevor ein Meilenstein als
+  fertig gilt. Pflichttests stehen im Konzept (Abschnitt Tests und Arbeitsaufträge).
+
+## Vorgehen
+- Ein Meilenstein pro Auftrag, kleine Commits, nach jedem Schritt das Testergebnis berichten.
+- Bei Unklarheit fragen, nicht raten. Aussagen mit [A] im Konzept sind Annahmen; sie werden
+  durch Tests oder Messungen geprüft, nicht vorausgesetzt.
+
+## Befehle
+- Installation: pip install -e ".[export,test]" (Anführungszeichen für PowerShell)
+- Tests: python -m pytest
+
+## Ordner
+src/strukturoptimierer/{config,core,geometry_in,material,fem,design,optimize,manufacturing,strength,
+postprocess,validation,report,gui}, tests/, examples/, docs/
+```
+
+## Schnittstellen (nur Signaturen)
+
+Diese Signaturen legen fest, was die Module einander anbieten. Die Rümpfe schreibt der Assistent; Namen dürfen sich mit Begründung ändern, die Aufgaben nicht.
+
+```python
+# core/problem.py
+@dataclass(frozen=True)
+class Problem:
+    grid: GridSpec                  # nelx, nely, nelz, h in mm
+    material: MaterialModel
+    zones: Zones                    # bool-Masken (nel,): active, solid (geschützt), void
+    supports: np.ndarray            # gesperrte Freiheitsgrade
+    load_cases: list[LoadCase]      # Kraftvektor (ndof,) + Gewicht
+    printer: PrinterSpec            # Schichthöhe, Überhangwinkel, Brückenlänge, Mindestdurchmesser XY
+    objective: Objective            # Gewichtsreduktion in Prozent oder Masse
+
+# material/model.py
+class MaterialModel(Protocol):
+    def stiffness(self) -> np.ndarray: ...                           # C, 6x6
+    def failure_index(self, stress: np.ndarray) -> np.ndarray: ...   # je Element, Prüfung
+    def failure_modes(self, stress: np.ndarray, eps: float) -> tuple[np.ndarray, np.ndarray]: ...  # geglättete Moden g (nel, 5) und dg/dσ (nel, 5, 6) für die Festigkeitsbedingung
+
+# fem/operator.py
+class FEOperator(Protocol):
+    def assemble(self, scale: np.ndarray) -> spmatrix: ...
+    def factorize(self, K: spmatrix) -> Solver: ...                  # Solver.solve(rhs)
+    def element_energy(self, u: np.ndarray) -> np.ndarray: ...       # u_e^T KE0 u_e
+
+# design/stages.py
+class DesignStage(Protocol):
+    def forward(self, x: np.ndarray) -> np.ndarray: ...
+    def backward(self, x: np.ndarray, g: np.ndarray) -> np.ndarray: ...   # Rückwärtsableitung
+
+# optimize/functionals.py
+class Functional(Protocol):
+    def value(self, state: State) -> float: ...
+    def gradient(self, state: State) -> np.ndarray: ...
+
+# optimize/optimizers.py
+class Optimizer(Protocol):
+    def update(self, x, f0, df0, g, dg) -> np.ndarray: ...         # g, dg: Bedingungen
+
+# fem/solvers.py
+class LinearSolver(Protocol):
+    def factorize(self, K: spmatrix) -> Solver: ...                # direkt, CG, Multigrid
+
+# postprocess/mesh.py
+def density_to_mesh(grid: np.ndarray, h: float, threshold: float, smooth_iterations: int) -> Mesh: ...
+def threshold_for_mesh_volume(grid, h, target_volume, smooth_iterations) -> float: ...
+```
+
+**Regeln für alle Schnittstellen:** Arrays haben die Form (nel,) oder (ndof,); Rückgaben sind neue Arrays, keine Veränderung der Eingabe; Fehler werden als `ValueError` mit deutscher Meldung geworfen. `backward` liefert die Ableitung an dem Punkt, an dem `forward` ausgewertet wurde, und wird gegen Differenzenquotienten getestet.
+
+## Konfigurationsdatei (Entwurf)
+
+Eine YAML-Datei beschreibt einen Lauf vollständig. Die GUI schreibt und liest sie später nur.
+
+```yaml
+version: 1
+# Alle Koordinaten und Richtungen im CAD-Koordinatensystem; das Programm dreht sie mit.
+# Mittelpunkt eines Zylinders = Mitte seiner Länge; Normale der Bettfläche zeigt ins Bauteil.
+bauraum:
+  datei: bauteil.step             # Entwurfsraum; im CAD Ausgespartes bleibt leer
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45        # maximal, von der Senkrechten
+  bruecken_laenge_mm: 10          # maximal
+  min_durchmesser_xy_mm: 3.0      # kleinster Durchmesser senkrecht zur Druckrichtung
+  druckrichtungen:                # eine oder mehrere Bettflächen als Kandidaten
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}
+  richtung_wahl: kurzsimulation   # oder ein Name aus der Liste, zum Beispiel flach
+material: pla_basic               # Profil aus materials/
+voxelgroesse_mm: 2.0              # zugleich die Rechengenauigkeit
+ziel:
+  gewichtsreduktion: {prozent: 60}   # oder {gramm: 50} oder {kilogramm: 0.05}
+lager:
+  - name: schraubenloch_links
+    auswahl:
+      zylinder: {mittelpunkt_mm: [10, 20, 5], achse: [0, 1, 0], radius_mm: 2.6, laenge_mm: 10}
+kraefte:
+  - name: last_rechts
+    lastfall: 1
+    auswahl:
+      zylinder: {mittelpunkt_mm: [90, 20, 5], achse: [0, 1, 0], radius_mm: 2.6, laenge_mm: 10}
+    kraft_N: [0, 0, -120]
+    moment_Nmm: [0, 0, 0]          # um den Schwerpunkt der Auswahl
+geschuetzt:
+  - name: wandung_links
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [10, 20, 5], achse: [0, 1, 0], innen_radius_mm: 2.6, aussen_radius_mm: 5.6, laenge_mm: 10}
+  - name: wandung_rechts
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [90, 20, 5], achse: [0, 1, 0], innen_radius_mm: 2.6, aussen_radius_mm: 5.6, laenge_mm: 10}
+experte: {}                       # optional: Filterradius in z, p, beta, Iterationen, Bewegungsgrenze, Löser
+```
+
+**Prüfregeln beim Einlesen** (jede Verletzung ergibt eine Meldung mit Feldnamen, keinen Standardwert):
+
+- `version` bekannt; unbekannte Felder werden gemeldet.
+- Mindestens ein Lager und eine Kraft; Lastfälle sind fortlaufend nummeriert; jede Auswahl trifft Material (Entwurfsraum oder geschützten Bereich).
+- Alle Maße positiv; Überhangwinkel zwischen 0 und 90 Grad, bei 90 ist der Filter aus (Stützen nötig); Winkel unter 45° wirken auf dem Würfelgitter wie 0° (Warnung, Abschnitt „Überhangfilter“); Brückenlänge 0 heißt keine Brücken, unter zwei Voxelkanten sind Brücken nicht darstellbar (Hinweis); jede Bettfläche hat eine Normale ungleich Null (wird normiert), berührt den Entwurfsraum, und der ganze Entwurfsraum liegt auf der Seite der Normale (Toleranz eine halbe Voxelkante); die Kurzsimulation braucht mindestens zwei Kandidaten, und \`richtung\_wahl\` ist \`kurzsimulation\` oder ein vorhandener Name.
+- Voxelgröße größer als ein Drittel des Mindestdurchmessers: Warnung (Faustregel ungeprüft \[A\], M2 misst).
+- Genau eine Angabe bei der Gewichtsreduktion (Prozent, Gramm oder Kilogramm); Prozent zwischen 5 und 95 (wie im Solid-Edge-Dialog) \[A\]; eine absolute Reduktion muss ebenfalls 5 bis 95 % der Masse des Entwurfsraums entsprechen. Nicht erreichbare Ziele werden gemeldet.
+- Geschützte Bereiche und Lager überlappen den Entwurfsraum; Auswahlen im CAD-Ausgesparten werden gemeldet.
+- Material existiert; Konstitutivmatrix positiv definit (sonst Meldung mit den beteiligten Kennwerten); Sicherheitsfaktor im Profil mindestens 1.
+
+### Materialprofil (Entwurf)
+
+Jedes Material ist eine eigene Datei. Die allgemeinen Profile (PLA, ABS, PETG, ASA und weitere) legt der Nutzer selbst an; mitgeliefert wird nur das Beispielprofil. Der Sicherheitsfaktor wird hier eingestellt. Die Zahlen sind Beispielwerte, keine Messwerte.
+
+```yaml
+name: PLA Basic
+steifigkeit:
+  E1_MPa: 3500          # in der Schichtebene (E1 = E2)
+  E3_MPa: 3300          # quer zu den Schichten
+  nu12: 0.36
+  nu13: 0.36            # Kontraktion in z bei Zug in x
+  G13_MPa: 1250
+festigkeit:
+  Xt_MPa: 50            # Zug in der Schichtebene
+  Xc_MPa: 55            # Druck in der Schichtebene
+  Zt_MPa: 25            # Zug quer zu den Schichten
+  Zc_MPa: 40            # Druck quer zu den Schichten
+  S_MPa: 20             # Zwischenschichtschub
+streuung:               # ± Anteil für niedrigen und hohen Wert [A]
+  Zt: 0.2
+  S: 0.2
+  G13: 0.3
+dichte_t_mm3: 1.24e-9
+sicherheitsfaktor: 2.0  # zulässig ist Festigkeit geteilt durch diesen Wert
+datenqualitaet: 1       # 1 Datenblatt oder Beispiel, 2 teilweise gemessen, 3 gemessen
+probenprofil: ""         # Text: wie die Proben gedruckt wurden; erscheint im Bericht
+```
+
+## Arbeitsaufträge je Meilenstein
+
+Jeder Auftrag wird einzeln in den Assistenten kopiert, zusammen mit den Abschnitten „Numerische Methode“ und „Code-Architektur“. Vorlage am Anfang jedes Auftrags: „Lies docs/konzept.md. Setze Meilenstein Mx um. Schreibe zuerst die Tests. Frage nach, wenn etwas fehlt.“ Fertig ist ein Meilenstein, wenn alle Tests grün sind, das Abnahmekriterium gemessen ist und die Messwerte im Dokument stehen.
+
+### M0 Spikes
+
+- **Spike A, Löser** (`spikes/loeser_messung.py`): Quader mit zentralem Balken aus 30 % Material, Rest mit E\_min = 1e-9 · E0, Festeinspannung an einer Seite, Last an der Stirnseite. Löser: SciPy-LU, CG mit Jacobi-Vorkonditionierer, PARDISO (nur mit MKL), AMG mit Starrkörpermoden als Nahnullraum. Größen etwa 16.000, 57.000 und 150.000 Elemente. Ausgabe: Tabelle mit Zeit je Lösung, Iterationen und Spitzenspeicher.
+- **Spike C, CalculiX:** Würfel mit `*ELASTIC, TYPE=ENGINEERING CONSTANTS` (Reihenfolge E1, E2, E3, ν12, ν13, ν23, G12, G13 / G23; Transversalisotropie: ν23 = ν13, G23 = G13) und `*ORIENTATION`. Zug in x, in z und um 45° gedreht. Vergleich mit der Formel für E(α); isotroper Sonderfall als Gegenprobe. Zuerst Name und Ort der CalculiX-Programmdatei in der conda-Umgebung ermitteln und den Aufruf aus Python testen (Windows). *Abnahme:* Abweichung höchstens 1 % (Vorschlag).
+- **Spike D, Netz:** Dichtefeld aus einem Beispiel, Isofläche per Marching Cubes, Taubin-Glättung, Bohrung als Zylinder per Boolean (manifold3d oder OpenCASCADE) wieder einsetzen. *Abnahme:* Netz wasserdicht, Bohrungsdurchmesser stimmt.
+- **Spike E, Rest:** pyMOTO-Beispiel laufen lassen, feste und leere Zonen setzen, Zeit messen.
+
+### M1 Isotroper 3D-Kern
+
+- **Dateien:** `config/` (YAML lesen, Prüfregeln aus dem Abschnitt Konfiguration), `material/`, `fem/`, `core/problem.py`, geometry\_in/ (STL zuerst über trimesh, STEP sobald M0 die Installation geklärt hat; Drehen ins Druckkoordinatensystem; Voxelisieren; Auswahlobjekte).
+- **Vorgaben:** H8 mit 2×2×2 Gauß-Punkten; Elementsteifigkeit proportional zu h; Muster einmal aufbauen; `assemble(scale)`, `factorize`, `element_energy`; Lager als gesperrte Freiheitsgrade der Auswahl; Lastvektor als statisch äquivalente Knotenkräfte.
+- **Tests:** Symmetrie und Rang 18 der Elementmatrix; Starrkörperbewegung ohne Energie; Skalierung mit h; Patchtest bei konstanter Dehnung; Reaktionsgleichgewicht; Kragbalken nähert sich bei Verfeinerung der Timoshenko-Lösung; E(α) gegen Formel; ν-Konvention; pyMOTO-Gegenprobe (übersprungen, wenn pyMOTO fehlt); Voxelvolumen von Quader und Zylinder gegen die exakten Werte und Konvergenz mit der Voxelgröße; Auswahlobjekte treffen die erwarteten Knoten; Knotenkräfte aus Kraft und Moment haben dieselbe Resultierende und dasselbe Moment; die Drehung bringt die Normale der Bettfläche auf +z.
+- **Abnahme:** wie im Meilenstein; Kragbalken-Verhältnis steigt mit der Verfeinerung auf nahe 1.
+
+### M2 Filter, Projektion, Optimierer
+
+- **Dateien:** `design/` (Filter, Projektion), `optimize/` (Funktionale, MMA aus pyMOTO, OC als Vergleich).
+- **Ablauf einer Iteration (verbindlich):**
+  1. ρ̃ = W x (nur aktive Elemente), ρ̄ = Projektion(ρ̃).
+  2. Volle Dichte: aktiv = ρ̄, fest = 1, leer = 0.
+  3. s = E\_min + ρ^p (1 − E\_min); K = Σ s\_e KE0 (nur Werte neu).
+  4. Je Lastfall: u = K⁻¹ f, c\_k = fᵀu, ce\_k = u\_eᵀ KE0 u\_e.
+  5. c = Σ w\_k c\_k; ∂c/∂ρ\_e = −p ρ^(p−1) (1 − E\_min) Σ w\_k ce\_k.
+  6. Rückwärts: ∂c/∂ρ der aktiven Elemente, mal dρ̄/dρ̃, dann Wᵀ.
+  7. Volumen V = Mittelwert von ρ̄ (aktiv), ∂V/∂x = Wᵀ (dρ̄/dρ̃ / n\_aktiv). Ab M5 wird das Volumen auf der Ausgabe des Überhangfilters gebildet und seine Ableitung durch den Filter zurückgeführt.
+  8. MMA aus pyMOTO (Normierung und Bewegungsgrenze nach Abschnitt „Optimierer“); OC-Update mit Bisektion auf V (Bewegungsgrenze 0,2, Dämpfung 0,5) als Vergleich; Fortsetzung von β; Abbruch; Protokoll; Checkpoint.
+- **Tests:** Filter erhält konstantes Feld; Zeilensumme eins; Adjungierten-Test; Radius unter Voxelkante ergibt Identität; Projektion in den Grenzfällen mit Ableitung; Gesamtgradient gegen Differenzenquotient mit festen und leeren Zonen und orthotrop; MMA und OC treffen das Volumen; Nachgiebigkeit sinkt; geschützte Elemente sind keine Variablen und zählen nicht zum Volumen.
+- **Abnahme:** wie im Meilenstein; dazu Verhältnis von Filterradius zu gemessener Mindestgröße.
+
+### M3 Netz, Nachweis
+
+- **Dateien:** `postprocess/`, `validation/` (Gmsh, CalculiX-Eingabe und Ergebnis lesen) sowie report/ (Bericht und Ausgabedateien).
+- **Vorgaben:** Schwelle per Bisektion auf das geglättete Netzvolumen (Marching Cubes interpoliert zwischen Elementmitten, deshalb nicht auf die Voxelzahl); Polster um das Feld; Flächen nach außen; Taubin; Bohrungen aus dem CAD wieder einsetzen; Tetraedernetz mit Gmsh; Material über `ENGINEERING CONSTANTS`.
+- **Tests:** Netz wasserdicht, Volumen innerhalb von 0,3 % des Ziels; Kragbalken in CalculiX gegen das eigene FE; Auswertevorschrift für Spitzenspannungen.
+
+### M4 Orthotrope Steifigkeit
+
+- **Vorgaben:** Materialprofil lesen, C aus dem Profil, sonst unverändert (die Konstitutivmatrix ist je Element konstant, weil das Modell ins Druckkoordinatensystem gedreht ist).
+- **Tests:** isotroper Würfel reproduziert das isotrope Ergebnis; Gesamtgradient orthotrop; Vergleich mit CalculiX. Erwartung: Die Form ändert sich nur wenig, weil die Steifigkeitsanisotropie klein ist \[R\].
+
+### M5 Überhang- und Brückenfilter
+
+- **Vorgaben:** Langelaar (2016, 2017) zuerst lesen. Stufe zwischen Projektion und Setzen der festen und leeren Elemente; feste Elemente gehen als gedruckt und stützend (ξ = 1), leere als nicht stützend (ξ = 0) in die Stützung ein; Schicht für Schicht entlang z; glattes Maximum der Stützelemente, glattes Minimum mit der gewünschten Dichte; Bett gilt als gestützt; Sensitivität rückwärts durch die Schichten; Parameter: Überhangwinkel, Exponent, ξ₀, ε. Brückenterm nach dem Abschnitt „Überhangfilter“ (Anker, Brückenstützung in vier Richtungen, gedruckte Dichte); eigene Implementierung, pyMOTO nur als Referenz für Brückenlänge 0; dazu die Prüfung am Netz wie im Slicer (Abschnitt „Überhangfilter“).
+- **Tests:** Gradiententest, auch mit Brückenterm; Monotonie (mehr ρ ergibt nie weniger ξ); Material auf einer geschützten Zone gilt als gestützt; Brücke kürzer als L bleibt, längere und unterbrochene Brücken verschwinden; Prüfung am Netz: Brücke von 8 mm bei L = 10 mm zulässig, 12 mm gemeldet, einseitig gestützte Platte als Überhang gemeldet; Testkörper im Slicer ohne Überhänge über dem Filterwinkel; Vergleich mit dem Überhangfilter von pyMOTO bei gleichen Parametern; Winkel 30°, 45° und 60° am Testkörper (wirksamer Winkel richtig gerundet und angezeigt); in pyMOTO direction = (0, 0, 1) setzen.
+
+* **Dateien:** `manufacturing/` (Überhang- und Brückenfilter als Stufe der Entwurfskette, Prüfschritt für Spannen).
+
+### M6 Festigkeit
+
+- **Vorgaben:** Spannung am Elementmittelpunkt im Druckkoordinatensystem; Versagensindex nach dem Abschnitt „Mathematische Festlegungen“; Bewertung am binarisierten Ergebnis; Materialbereich mit niedrigem, mittlerem und hohem Wert; Festigkeitsbedingung in der Schleife nach dem Abschnitt „Festigkeit“ (σ = ρ^q C0 B u, geglättete Moden, P-Norm mit adaptiver Normierung je Lastfall, adjungierte Lösung mit derselben Faktorisierung, MMA). Prüfung am Ergebnis nach demselben Abschnitt (geglättetes Maximum außerhalb der Lasteinleitungszonen, mittlerer Materialwert). Neuberechnung mit V\_neu = V · (1 + 0,5 · (r − 1)), r = Index geteilt durch die Grenze, mit Warmstart, höchstens drei Durchläufe. Das Ergebnis ist ein Vorschlag an den Nutzer, das Ziel wird nicht still geändert. Heuristik ohne Konvergenzgarantie \[A\].
+- **Tests:** Gradiententest der Festigkeitsbedingung mit der ganzen Dichtekette (Filter, Projektion, Überhang und Brücken); Kragbalken: Bedingung im Ergebnis eingehalten; Index bei einachsigem Zug in mehreren Winkeln gegen die Handrechnung; die Neuberechnung bricht nach drei Durchläufen kontrolliert ab; der Index in geschützten Zonen und Lasteinleitungszonen löst keine Neuberechnung aus; das Ziel des Nutzers wird nicht überschrieben.
+
+* **Dateien:** `strength/` (Spannungen, Versagensindex, Festigkeitsbedingung, Prüfung, Vorschlag), Anbindung der Bedingung in `optimize/`.
+
+### M7 und M8
+
+**M7 Druckausrichtung**
+
+- **Dateien:** `manufacturing/orientation.py`.
+- **Vorgaben:** Abschnitt „Zusatzfunktion“. Je Kandidat drehen, mit doppelter Voxelgröße voxelisieren \[A\], je Lastfall eine lineare Lösung am vollen Bauraum mit orthotropem Material; Zwischenschicht-Index aus σzz⁺/Z\_t und Schub/S; P-Mittel (p = 8) und Anteil über 0,5 außerhalb der Lasteinleitungszonen \[A\]; Rangfolge der Reihe nach ohne Gewichte; Ausgabe als Tabelle mit Abstand zur zweiten Wahl.
+- **Tests:** nur Kandidaten des Nutzers werden bewertet; bei einer Richtung keine Rechnung; ein spiegelsymmetrisches Bauteil mit gespiegelten Kandidaten ergibt gleiche Werte; Zugstab: Last in der Schichtebene schlägt Last quer zu den Schichten.
+- **Abnahme:** nach dem Abschnitt „Zusatzfunktion“ (drei bis fünf Testteile).
+
+**M8 Oberfläche:** Abschnitt „Oberfläche“.
+
+## Typische Fehler (für Assistent und Prüfung)
+
+Diese Punkte sind aus der Planung bekannt und führen zu stillen, falschen Ergebnissen. Jeder hat einen Test oder eine Kontrolle.
+
+- **Reihenfolge der lokalen Knoten oder der Freiheitsgrade vertauscht:** die Steifigkeitsmatrix bleibt symmetrisch, aber falsch. Kontrolle: Starrkörper-, Patch- und Gegenprobe-Test.
+- **Ingenieurs- und Tensor-Scherung verwechselt:** Faktor 2 in den Schubtermen, besonders in `E(α)` und im Spannungsvektor. Kontrolle: `E(α)` gegen die Formel.
+- **ν13-Konvention:** die Nachgiebigkeitsmatrix wird unsymmetrisch oder falsch. Kontrolle: positiv definit und symmetrisch.
+- **Einheiten gemischt** (g, mm, N): Dichte in t/mm³, Spannungen in MPa. Umrechnung nur an Ein- und Ausgabe.
+- **Filter nicht normiert oder passive Elemente im Filter:** Randeffekt, falsche Dichten. Kontrolle: konstantes Feld bleibt konstant.
+- **Volumen auf x statt auf der projizierten Dichte gerechnet:** Optimierer trifft die Zielmasse nicht. Kontrolle: Volumentest des Optimierers.
+- **Vorzeichen der Sensitivität:** ∂c/∂ρ ist negativ (mehr Material macht steifer). Kontrolle: Gradiententest.
+- **Feste Elemente zählen zum Volumen oder zur Zielmasse:** gilt nur für den Entwurfsraum. Kontrolle: Test „geschützte Elemente sind keine Variablen“.
+- **Matrix jede Iteration neu aufgebaut statt nur die Werte:** Laufzeit steigt stark.
+- **Schleifen über Elemente in der Optimierung:** vektorisieren.
+- **Marching Cubes auf die Voxelzahl abgestimmt:** das Netz wird zu klein, weil zwischen Elementmitten interpoliert wird. Schwelle auf das Netzvolumen abstimmen.
+- **Netz ohne Polster am Rand:** die Fläche ist nicht geschlossen.
+- **Negatives Netzvolumen:** Flächen zeigen nach innen; Orientierung prüfen.
+- **Starre Kopplung am Bolzenloch:** versteift das Loch künstlich. Verteilte Knotenkräfte verwenden.
+- **H8 mit nur ein bis zwei Elementen über der Rippendicke:** Biegesteifigkeit zu hoch (Schublocking); Mindestgröße einhalten.
+- **Sprünge bei der Fortsetzung von p und β:** Optimierer verklemmt; schrittweise erhöhen.
+- **Zufall ohne Seed, globale Zustände:** Läufe nicht reproduzierbar.
+
+* **STEP-Einheit nicht gelesen** (Zoll statt mm): Das Bauteil ist falsch skaliert. Kontrolle: Abmessungen im Bericht gegen das CAD.
+* **Normale der Bettfläche zeigt nach außen statt ins Bauteil:** Das Bauteil steht auf dem Kopf. Kontrolle: Test der Drehung.
+* **Randvoxel falsch gezählt:** Voxelvolumen und CAD-Volumen weichen stark ab. Kontrolle: Test mit Quader und Zylinder.
+
+- **Pfade mit Leerzeichen oder Umlauten** beim Aufruf von CalculiX und Gmsh: Der Aufruf scheitert oder liest eine falsche Datei. Kontrolle: Aufruf mit Argumentliste, Test mit einem Ordner mit Leerzeichen im Namen.
+
+* **Brückenterm mit der gedruckten Dichte derselben Schicht gebildet:** Es entsteht eine implizite Gleichung, die Ableitungen stimmen nicht mehr. Kontrolle: Anker nur aus ρ und der Schicht darunter; Gradiententest.
+
+- **Geschützte Zonen im Überhangfilter vergessen:** Material auf ihnen gilt als ungestützt und verschwindet. Kontrolle: Test mit Material auf einer geschützten Zone.
+
+* **Spannung mit ρ^p statt ρ^q oder in leeren Elementen ausgewertet:** Scheinspannungen in leeren Bereichen, der Optimierer bleibt hängen. Kontrolle: Test mit einem leeren Element in einem belasteten Balken.
+
+## Grenzen und offene Punkte
+
+Die größte Unsicherheit ist der Rechenaufwand auf dem Voxelgitter, danach die Materialwerte und die Festigkeitsbedingung. Die Laufzeit auf dem Voxelgitter ist nicht geklärt; M0 misst sie auf deiner Hardware.
+
+Entwurfsentscheidungen dazu: Der Löser ist austauschbar (Abschnitt „Code-Architektur“), optimiert wird auf grobem Gitter, und ein Planer schätzt vor jedem Lauf Speicher und Zeit. Die Lösungszeit wächst mit der Elementzahl und verschlechtert sich durch Hohlräume (E\_min); Feinheit kommt aus Glättung und den exakten CAD-Teilen.
+
+- **Treppenränder und Glättung:** Das Voxelmodell und das geglättete Netz haben verschiedene Steifigkeiten; M3 berichtet die Abweichung. Spitzenspannungen an Treppenstufen sind numerisch.
+- **Mindestgröße:** Die Faustregel „dreifache Elementkante“ ist ungeprüft \[A\]. M2 misst sie.
+- **Organische Formen und FDM:** Wie dünn eine Rippe gedruckt werden kann, legt der Nutzer mit dem kleinsten Durchmesser fest, nicht die Rechnung.
+- **Überhangfilter:** Die Originalarbeit von Langelaar ist nicht im Volltext gelesen (Aufbau aus der pyMOTO-Dokumentation und aus Wu und Xiao 2022); Wechselwirkung mit dem Mindestdurchmesser ist ungetestet.
+- **Festigkeitsbedingung:** Das Maximalspannungs-Kriterium ignoriert Wechselwirkungen; der Vorschlag einer geringeren Reduktion ist eine Heuristik ohne Konvergenzgarantie. Die Festigkeitsbedingung in der Schleife ist Teil der Engine; sie gilt als numerisch schwierig, und die globale Aggregation kontrolliert lokale Spannungen nur näherungsweise \[L\], deshalb folgt die Prüfung am Ergebnis. Sie verdoppelt etwa die Zahl der Gleichungslösungen je Iteration (eine adjungierte Lösung je Lastfall) \[A\].
+- **Bohrungen:** Lochleibung und Randabstand gedruckter Bohrungen sind nicht im Modell; die Last wird als verteilte Knotenkräfte aufgebracht, reale Spitzen zeigt nur der Nachweis.
+- **Material:** G13, Z-Festigkeit und Schubfestigkeit müssen gemessen werden; Literaturwerte streuen stark \[L\]. Kriechen, Temperatur und Eigenspannungen sind nicht im Modell.
+- **Werkzeuge:** Was Altair, NX und Fusion 360 intern tun, ist nicht geprüft. Alle Aussagen zu pyMOTO, torch-fem, FEniTop und PyTopo3D stammen aus Projektbeschreibungen, nicht aus eigenen Läufen; die Eignung klärt Spike E.
+- **Installation:** Unter Windows gibt es CalculiX, Gmsh und pythonocc-core auf conda-forge \[L\]; PyPardiso, manifold3d und der Aufruf von CalculiX sind ungeprüft; Test in M0.
+
+* **Geschützte Zonen:** Sie sind im FE-Modell steif, aber nicht Teil von Zielmasse, Filter und Optimierung. Die Lastübertragung hängt an ihrer Dicke im Voxelgitter (eine Wandung von ein bis zwei Elementen). Die Alternative, Lasten direkt an der Grenzfläche des Entwurfsraums ohne feste Elemente anzusetzen, würde Kräfte auf leere Elemente wirken lassen und ist deshalb nicht vorgesehen \[A\]. Ob die Dicke reicht, zeigt M1 im Vergleich mit CalculiX.
+
+- **Brückenlänge:** Der Brückenterm ist eine eigene Formulierung auf Basis von Langelaar \[A\]; geprüft wird er durch die Tests in M5. Durchhängen langer Brücken ist nicht modelliert, Brücken gibt es nur in vier Richtungen.
+- **Mindestdurchmesser:** anisotroper Filter; R\_z ist eine interne Konstante \[A\]. Der Wert gilt für Material, nicht für Hohlräume.
+- **Homogenes Material:** Bahnen, Wände und Füllung sind in Version 1 nicht abgebildet. Die Festigkeitswerte gelten für die Druckeinstellungen, mit denen die Materialwerte gemessen wurden; das Materialprofil hat dafür ein Textfeld, das der Bericht anzeigt.
+
+## Quellen
+
+Nur aus Suchergebnissen und Kurzfassungen, nicht im Volltext geöffnet (Stand 01.10.2026):
+
+- [PyTopo3D: 3D-SIMP in Python mit STL-Ein- und -Ausgabe](https://arxiv.org/abs/2504.05604v1)
+- FEniTop (FEniCSx, Struct. Multidisc. Optim. 67, 2024), nur aus einer Literaturliste bekannt: doi:10.1007/s00158-024-03818-7
+- [Mirzendehdel et al.: festigkeitsbasierte Topologieoptimierung mit Tsai-Wu für FDM](https://ersl.wisc.edu/publications/2018/AnisotropicStress.pdf)
+- [Trivers: Tsai-Wu in dichtebasierter Optimierung (Masterarbeit)](https://qspace.library.queensu.ca/items/4a28f61d-0cf6-4083-8577-e24378aced22)
+- [Anisotrope Festigkeit mit Hoffman-Kriterium in SIMP](https://academic.oup.com/jcde/article/10/2/892/7110403)
+- [Zweistufige anisotrope festigkeitsbasierte Optimierung (NSF)](https://par.nsf.gov/servlets/purl/10492196)
+- [MIT: Anisotropie von FDM-Teilen, Topologieoptimierung](https://dspace.mit.edu/bitstream/1721.1/116338/1/Additive%20manufacturing.pdf)
+- [Yao et al.: getrennte Versagensmoden bei FDM-PLA](https://pure.nwpu.edu.cn/en/publications/tensile-failure-strength-and-separation-angle-of-fdm-3d-printing-/)
+- [UTS: räumliche Orthotropie gedruckter PLA-Proben](https://opus.lib.uts.edu.au/bitstream/10453/186075/2/1-s2.0-S026382312400243X-main.pdf)
+- [Politecnico di Torino: gedrucktes PLA, Zug gegen Druck](https://iris.polito.it/handle/11583/2840444)
+- [AON3D: Z-Festigkeit, Zug- gegen Scherprobe](https://canadamakes.ca/case-studies/leading-the-development-of-am-standards-with-z-direction-strength-characterization-aon3d-2022-06-02)
+- [Weibull-Analyse Zwischenschichtfestigkeit (Beispiel PETG-Datenblatt)](https://espace2.etsmtl.ca/32374/1/83%20-%20Weibull%20analysis%20of%20the%20effect%20of%20d.pdf)
+- [CalculiX-Forum: ENGINEERING CONSTANTS und Zeilenreihenfolge](https://calculix.discourse.group/t/silent-termination-in-orthotropic-material-analysis/3883)
+- [CalculiX 2.23 (Freigabedaten)](https://prepomax.discourse.group/t/calculix-2-23-has-released/3626)
+- [manifold3d-Bibliothek](https://github.com/elalish/manifold)
+- [pythonocc-core-wheels (inoffizielle pip-Pakete, Hinweis zu conda-forge)](https://pypi.org/project/pythonocc-core-wheels/)
+- [CadQuery: Installation mit OCP](https://cadquery.readthedocs.io/en/latest/installation.html)
+- [mmapy: MMA-Optimierer für Python](https://pypi.org/project/mmapy/)
+
+* [pyMOTO: Überhangfilter nach Langelaar (Beschreibung und Parameter)](https://pymoto.readthedocs.io/en/stable/stubs/pymoto.OverhangFilter.html)
+* [Langelaar 2017: Additive-Manufacturing-Filter für druckfertige Entwürfe](https://link.springer.com/doi/10.1007/s00158-016-1522-2)
+* [Fernández et al. 2020: Mindest- und Höchstgröße, Mindestabstand](https://arxiv.org/abs/2003.00263v1)
+* [Kumar, Fernández: Längenmaß, Überhang und Baurichtung](https://ar5iv.labs.arxiv.org/html/2204.07333)
+
+- [pyMOTO: modulares Framework (PyPI)](https://pypi.org/project/pyMOTO)
+- [pyMOTO-Dokumentation](https://pymoto.readthedocs.io/en/stable/)
+- [torch-fem: GPU-fähiges, differenzierbares FEM](https://pypi.org/project/torch-fem)
+- [FEniTop: FEniCSx-Topologieoptimierung mit STL-Export](https://link.springer.com/article/10.1007/s00158-024-03818-7)
+- [PyTopo3D (PyPI)](https://pypi.org/project/pytopo3d/0.2.0/)
+- [xeltofab: Dichtefeld zu druckfertigem Netz](https://pypi.org/project/xeltofab/)
+- [Netzaufbereitung mit Marching Cubes, Taubin und pymeshfix](https://spectralbrain.readthedocs.io/en/latest/api/_autosummary/spectralbrain.io.meshing.html)
+- [Taubin- gegen Laplace-Glättung (Beschreibung)](https://www.pypi.org/project/phenotastic/)
+
+* [VS Code: Anweisungsdateien für den Assistenten (copilot-instructions.md, AGENTS.md, CLAUDE.md)](https://code.visualstudio.com/docs/copilot/customization/custom-instructions)
+* [Scikit-Topt: Python-Bibliothek für Topologieoptimierung auf Tetraedernetzen (JOSS 2025)](https://joss.theoj.org/papers/10.21105/joss.09092.pdf)
+
+- [Zhang, Cheng, Wang 2022: Überhangwinkel mit Überhanglängen-Relaxierung](https://link.springer.com/article/10.1007/s11431-021-1996-y)
+- [conda-forge: CalculiX 2.23 für Windows, Linux und macOS](https://anaconda.org/conda-forge/calculix)
+
+* [conda-forge: Gmsh 4.15 für Windows, Linux und macOS](https://anaconda.org/conda-forge/gmsh)
+* [conda-forge: pythonocc-core 7.9 für Windows, Linux und macOS](https://anaconda.org/conda-forge/pythonocc-core)
+
+- [pyMOTO: OverhangFilter (Parameter und Richtung)](https://pymoto.readthedocs.io/en/latest/stubs/pymoto.OverhangFilter.html)
+- [Vergleich schichtweiser und kontinuierlicher Überhangfilter (Winkel an das Gitter gebunden)](https://link.springer.com/article/10.1007/s00158-021-02887-2)
+
+* [PrusaSlicer, Quellcode (Brückenerkennung in BridgeDetector, LayerRegion, PrintObject)](https://github.com/prusa3d/PrusaSlicer)
+* [OrcaSlicer, Quellcode (Max bridge length, remove\_bridges\_from\_contacts in PrintObject)](https://github.com/SoftFever/OrcaSlicer)
+
+- [Wu, Xiao 2022: schichtweiser Filter mit Überhangwinkel und Überhanglänge (offen zugänglich, 2D; im Volltext gelesen)](https://academic.oup.com/jcde/article/9/2/364/6537182)
+
+* Le, Norato, Bruns, Ha, Tortorelli 2010: Stress-based topology optimization for continua (Struct. Multidisc. Optim.), Spannungsrelaxierung und adaptive P-Norm; nicht im Volltext geöffnet
+
+- [Compton et al.: Infill-Muster bei topologieoptimierten FDM-Teilen](https://par.nsf.gov/biblio/10291825)
+- [Überhangfilter mit Strafterm](https://link.springer.com/10.1007/s00158-019-02194-x)

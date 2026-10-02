@@ -1,0 +1,21 @@
+name: PLA Basic
+steifigkeit:
+  E1_MPa: 3500          # in der Schichtebene (E1 = E2)
+  E3_MPa: 3300          # quer zu den Schichten
+  nu12: 0.36
+  nu13: 0.36            # Kontraktion in z bei Zug in x
+  G13_MPa: 1250
+festigkeit:
+  Xt_MPa: 50            # Zug in der Schichtebene
+  Xc_MPa: 55            # Druck in der Schichtebene
+  Zt_MPa: 25            # Zug quer zu den Schichten
+  Zc_MPa: 40            # Druck quer zu den Schichten
+  S_MPa: 20             # Zwischenschichtschub
+streuung:               # ± Anteil für niedrigen und hohen Wert [A]
+  Zt: 0.2
+  S: 0.2
+  G13: 0.3
+dichte_t_mm3: 1.24e-9
+sicherheitsfaktor: 2.0  # zulässig ist Festigkeit geteilt durch diesen Wert
+datenqualitaet: 1       # 1 Datenblatt oder Beispiel, 2 teilweise gemessen, 3 gemessen
+probenprofil: ""         # Text: wie die Proben gedruckt wurden; erscheint im Bericht

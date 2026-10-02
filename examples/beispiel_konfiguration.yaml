@@ -1,0 +1,39 @@
+version: 1
+# Alle Koordinaten und Richtungen im CAD-Koordinatensystem; das Programm dreht sie mit.
+# Mittelpunkt eines Zylinders = Mitte seiner Länge; Normale der Bettfläche zeigt ins Bauteil.
+bauraum:
+  datei: bauteil.step             # Entwurfsraum; im CAD Ausgespartes bleibt leer
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45        # maximal, von der Senkrechten
+  bruecken_laenge_mm: 10          # maximal
+  min_durchmesser_xy_mm: 3.0      # kleinster Durchmesser senkrecht zur Druckrichtung
+  druckrichtungen:                # eine oder mehrere Bettflächen als Kandidaten
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}
+  richtung_wahl: kurzsimulation   # oder ein Name aus der Liste, zum Beispiel flach
+material: pla_basic               # Profil aus materials/
+voxelgroesse_mm: 2.0              # zugleich die Rechengenauigkeit
+ziel:
+  gewichtsreduktion: {prozent: 60}   # oder {gramm: 50} oder {kilogramm: 0.05}
+lager:
+  - name: schraubenloch_links
+    auswahl:
+      zylinder: {mittelpunkt_mm: [10, 20, 5], achse: [0, 1, 0], radius_mm: 2.6, laenge_mm: 10}
+kraefte:
+  - name: last_rechts
+    lastfall: 1
+    auswahl:
+      zylinder: {mittelpunkt_mm: [90, 20, 5], achse: [0, 1, 0], radius_mm: 2.6, laenge_mm: 10}
+    kraft_N: [0, 0, -120]
+    moment_Nmm: [0, 0, 0]          # um den Schwerpunkt der Auswahl
+geschuetzt:
+  - name: wandung_links
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [10, 20, 5], achse: [0, 1, 0], innen_radius_mm: 2.6, aussen_radius_mm: 5.6, laenge_mm: 10}
+  - name: wandung_rechts
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [90, 20, 5], achse: [0, 1, 0], innen_radius_mm: 2.6, aussen_radius_mm: 5.6, laenge_mm: 10}
+experte: {}                       # optional: Filterradius in z, p, beta, Iterationen, Bewegungsgrenze, Löser

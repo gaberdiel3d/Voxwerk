@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Laeufe und Ergebnisse
+ergebnisse/
+*.npz
+*.stl
+*.frd
+*.dat
+*.inp
+*.msh
+!examples/**/*.stl
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
