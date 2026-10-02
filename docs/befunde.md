@@ -184,7 +184,86 @@ Noch nicht gelaufen.
 
 ### Spike E -- pyMOTO als Geruest
 
-Teilweise erledigt. pyMOTO 2.0.1 ist installiert und stellt die vom Konzept
-genannten Bausteine bereit: `AssembleGeneral`, `MMA`, `OverhangFilter`,
-`DensityFilter`. Der eigentliche Spike (3D-Beispiel, feste und leere Zonen,
-Zeitmessung) steht aus.
+**Bestanden** (02.10.2026). Empfehlung: **pyMOTO wird das Geruest.**
+`spikes/spike_e_pymoto.py`, in der Testsuite als `tests/test_spike_e_pymoto.py`.
+
+Die orthotrope Elementmatrix war laut Konzept schon vorab geprueft und wurde
+hier nicht erneut nachgerechnet.
+
+#### Feste und leere Zonen gehen sauber
+
+Das war die offene Frage des Konzepts ("ob feste und leere Zonen sauber gehen,
+ist ungeprueft"). Antwort: ja, ueber ein eigenes Modul `ZonenMaske`, das die
+Entwurfsvariablen der aktiven Elemente in das volle Dichtefeld streut und dabei
+fest = 1 und leer = 0 setzt. Alle Pruefungen bestanden:
+
+| Pruefung | Ergebnis |
+|---|---|
+| Entwurfsvariablen nur fuer aktive Elemente | 3399 Variablen bei 3399 aktiven Elementen |
+| feste Elemente haben Dichte 1 | kleinster Wert 1,000000 |
+| leere Elemente haben Dichte 0 | groesster Wert 0,000000 |
+| Volumen zaehlt nur aktive Elemente | Volumenanteil 0,300000 |
+| feste und leere Elemente haben keine Sensitivitaet | 3399 Ableitungen bei 3399 aktiven Elementen |
+| alle Sensitivitaeten negativ | groesster Wert -7,0e-05 |
+
+**Gradiententest ueber die ganze Kette, mit Zonen:** 0 von 178 Werten ausserhalb
+der Toleranz (1e-4). Damit ist belegt, dass sich eigene Stufen mit eigener
+Rueckwaertsableitung in die Kette von pyMOTO einhaengen lassen -- die
+Voraussetzung fuer `DesignChain`, Ueberhangfilter und Festigkeitsbedingung.
+
+#### Kurzer MMA-Lauf mit Zonen
+
+20 Iterationen, 24x12x12 = 3456 Elemente:
+Nachgiebigkeit 130,6 -> 11,57; Volumenanteil 0,2998 bei Vorgabe 0,3;
+feste Elemente weiterhin 1, leere weiterhin 0; Grauanteil 4*rho*(1-rho) im
+Mittel 0,0062. 1,35 s je Iteration.
+
+#### Zeitmessung -- und der wichtigste Befund des Spikes
+
+Kragbalken, SIMP, direkter Loeser von SciPy (SuperLU), wie pyMOTO ihn
+standardmaessig waehlt:
+
+| Elemente | Freiheitsgrade | je Iteration | hochgerechnet auf 150 Iterationen |
+|---|---|---|---|
+| 2.000 | 7.623 | 0,55 s | 1,4 min |
+| 6.750 | 23.808 | 5,98 s | 15,0 min |
+| 16.000 | 54.243 | 45,00 s | **112,5 min** |
+| 54.000 | 172.000 | -- | **abgebrochen**: ueber 11,8 GB Arbeitsspeicher, nach 10 min nicht fertig |
+
+Die Ableitung kostet praktisch nichts (0,03 s), weil die Nachgiebigkeit
+selbstadjungiert ist -- wie im Konzept beschrieben. Die gesamte Zeit steckt im
+Loesen.
+
+Das Wachstum ist steil: 2,4-fache Elementzahl, 7,5-fache Zeit. Mit dem direkten
+Loeser ist bei rund 16.000 Elementen Schluss, und das ist fuer ein 3D-Bauteil
+sehr grob (etwa 40x20x20 Voxel). **Spike A ist damit der kritische Spike des
+Projekts**, nicht eine Formalie. Gute Nachricht: pyMOTO bringt dafuer schon
+mit, was gebraucht wird (siehe unten).
+
+---
+
+## Was pyMOTO mitbringt (Bestandsaufnahme 02.10.2026)
+
+Beim Bauen von Spike E durchgesehen. Mehreres davon nimmt spaeteren
+Meilensteinen Arbeit ab oder entschaerft offene Punkte.
+
+| Baustein | Bedeutung fuer uns |
+|---|---|
+| `AssembleGeneral(domain, element_matrix, bc=..., add_constant=..., reuse_sparsity=True)` | Nimmt eine eigene Elementmatrix. `reuse_sparsity` entspricht der Konzeptregel "Nichtnullmuster einmal aufbauen". |
+| `FilterConv(domain, weights=..., *_bc=...)` | Faltungsbasierter Filter **mit frei waehlbaren Gewichten**. Damit laesst sich der anisotrope Kegelfilter (R_xy, R_z) matrixfrei umsetzen -- genau die Abhilfe zu **OP-3**. |
+| `DensityFilter(domain, radius, nonpadding=...)` | Der matrixbasierte Filter, mit Randbehandlung. |
+| `OverhangFilter(domain, direction, overhang_angle, xi_0, p, eps, nsampling)` | Langelaar, mit genau den Parametern, die das Konzept nennt. Referenz fuer M5. |
+| `CG`, `GeometricMultigrid`, `DampedJacobi`, `SOR`, `ILU`, `SolverSparsePardiso` | Iterative Loeser **samt geometrischem Mehrgitter** auf dem strukturierten Gitter. Fuer Spike A. |
+| `LDAWrapper` | "Linear dependency aware solver": nutzt fruehere Loesungen wieder. In einer Optimierungsschleife mit langsam veraenderlicher Matrix potenziell ein grosser Hebel. |
+| `VoxelDomain.get_rigid_body_modes()` | Starrkoerpermoden fuer den Nahnullraum von AMG -- Spike A verlangt genau das. |
+| `VoxelDomain.create_for_mesh()` und `.voxelize()` | pyMOTO kann aus einem Netz selbst voxelisieren. Fuer M1 (`geometry_in`) pruefen, ob es die Regel "mindestens halbes Volumen im Koerper" trifft. |
+| `Stress`, `Strain`, `PNorm`, `KSFunction`, `AggScaling`, `SoftMinMax` | Bausteine fuer die Festigkeitsbedingung in M6, einschliesslich P-Norm und Aggregationsskalierung. |
+| `finite_difference(...)` | Eingebauter Gradiententest ueber ein ganzes Netzwerk. Wird in unseren Tests benutzt. |
+
+Zwei Hinweise fuer spaeter:
+
+- `MathGeneral` heisst inzwischen `MathExpression`, `DomainDefinition` heisst
+  `VoxelDomain`; die alten Namen verschwinden nach Version 2.2.
+- Die Voreinstellung der Bewegungsgrenze in `MMA` ist 0,1, das Konzept nennt 0,2.
+  Muss beim Aufruf gesetzt werden.
+
