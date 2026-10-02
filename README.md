@@ -8,7 +8,16 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-Projekt neu angelegt. Noch kein Code. Naechster Schritt: M0 (Grundlagen und Spike-Tests).
+**M0 laeuft.** Umgebung eingerichtet und geprueft, Spike C bestanden.
+
+| Spike | Stand |
+|---|---|
+| A Loeser | offen |
+| C CalculiX und orthotropes Material | **bestanden**, Abweichung 0,0000 % (Grenze 1 %) |
+| D Netz | offen |
+| E pyMOTO als Geruest | teilweise: Bausteine vorhanden, 3D-Lauf steht aus |
+
+Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 
 Meilensteine: M0 Spikes - M1 isotroper 3D-Kern - M2 Filter/Optimierer -
 M3 Netz/Nachweis - M4 orthotrope Steifigkeit - M5 Ueberhang-/Brueckenfilter -

@@ -106,9 +106,77 @@ Noch nicht gelaufen.
 
 ### Spike C -- CalculiX und orthotropes Material
 
-Laeuft gerade. Erster Teil erledigt: Ort und Aufruf der Programmdatei.
-`C:\Users\<user>\miniforge3\envs\so\Library\bin\ccx.EXE`, meldet
-"This is Version 2.23".
+**Bestanden** (02.10.2026). Abnahmekriterium war hoechstens 1 Prozent Abweichung.
+
+Programmdatei: `C:\Users\<user>\miniforge3\envs\so\Library\bin\ccx.EXE`,
+meldet "This is Version 2.23".
+
+Aufbau: Wuerfel 10 mm, 2x2x2 C3D8, einachsiger Zug 10 MPa in globaler
+x-Richtung. Gedreht wird nicht das Modell, sondern das Material ueber
+`*ORIENTATION`; alpha ist der Winkel zwischen Zugrichtung und Werkstoffachse 3.
+Gerechnet mit `*ELASTIC, TYPE=ENGINEERING CONSTANTS`.
+
+| Fall | alpha | Formel E(alpha) | CalculiX | Abweichung | nu quer |
+|---|---|---|---|---|---|
+| ortho | 0 Grad | 3300,00 MPa | 3300,00 MPa | 0,0000 % | 0,3394 |
+| ortho | 15 Grad | 3308,88 MPa | 3308,88 MPa | 0,0000 % | 0,3403 |
+| ortho | 30 Grad | 3336,22 MPa | 3336,22 MPa | 0,0000 % | 0,3432 |
+| ortho | 45 Grad | 3381,15 MPa | 3381,15 MPa | 0,0000 % | 0,3478 |
+| ortho | 60 Grad | 3435,46 MPa | 3435,45 MPa | 0,0000 % | 0,3534 |
+| ortho | 75 Grad | 3481,64 MPa | 3481,64 MPa | 0,0000 % | 0,3581 |
+| ortho | 90 Grad | 3500,00 MPa | 3500,00 MPa | 0,0000 % | 0,3600 |
+| isotrop | 0/45/90 Grad | 3500,00 MPa | 3500,00 MPa | 0,0000 % | 0,3600 |
+
+Isotrope Gegenprobe: Spanne ueber alle Winkel 9,5e-12 MPa (erwartet 0),
+Querkontraktion 0,3600 wie eingegeben.
+
+Damit sind bestaetigt: die E(alpha)-Formel des Konzepts, die Voigt-Reihenfolge
+samt Ingenieurs-Scherung, die nu13-Konvention, die Reihenfolge der
+`ENGINEERING CONSTANTS` und der Umgang mit `*ORIENTATION`.
+
+Zusaetzlich unabhaengig geprueft, ohne CalculiX, in
+`tests/test_material_orthotrop.py`: E(alpha) ueber eine vollstaendige Drehung
+des Nachgiebigkeitstensors vierter Stufe, an sieben Winkeln, Uebereinstimmung
+auf 1e-10 relativ. Dieser Test faellt sofort auf, wenn Ingenieurs- und
+Tensor-Scherung verwechselt werden -- einer der im Konzept genannten typischen
+Fehler.
+
+Nebenbei bestaetigt (beides `[R]`-Angaben im Konzept):
+E(alpha) liegt im Beispiel zwischen 3300 und 3500 MPa; plus/minus 30 Prozent
+auf G13 verschieben E(45 Grad) um -22 bzw. +18 Prozent.
+
+#### Drei Fallen, die beim Bauen aufgefallen sind
+
+Sie gehoeren in den spaeteren Adapter unter `validation/`, nicht nur in den Spike.
+
+1. **`ccx.exe` findet seine DLLs nicht, wenn die Umgebung nicht aktiviert ist.**
+   Rueckgabewert 3221225781 (0xC0000135), keine Ausgabe, keine Ergebnisdatei.
+   Die Engine darf nicht voraussetzen, dass jemand vorher `conda activate`
+   getippt hat. Abhilfe: Beim Aufruf `PATH` um `<Umgebung>/Library/bin` und
+   Nachbarordner ergaenzen (`umgebung_mit_bibliothekspfad` in `spikes/_hilfen.py`).
+   Aus demselben Grund sucht `finde_programm` ueber `sys.prefix` und nicht nur
+   ueber `CONDA_PREFIX` -- letzteres ist ohne Aktivierung gar nicht gesetzt.
+
+2. **Last nur auf einer Stirnflaeche ergibt Unsinn.** Bei minimaler Lagerung
+   (sechs Freiheitsgrade gegen Starrkoerperbewegung) laeuft die gesamte
+   Laengskraft ueber diese wenigen Knoten ab. Gemessen wurden Spannungen von
+   -20 bis +78 MPa statt gleichmaessiger 10 MPa. Richtig ist gleich grosser Zug
+   auf **beiden** Stirnflaechen: Die Belastung ist dann in sich im Gleichgewicht,
+   die Lagerung traegt nichts, der Zustand ist wirklich einachsig.
+   Symmetrierandbedingungen auf ganzen Flaechen waeren hier **falsch**, weil bei
+   schraegem Material Zug mit Schub koppelt und eine gesperrte Flaeche diese
+   Schiebung behindern wuerde -- der Modul kaeme zu steif heraus.
+
+3. **Mit `*ORIENTATION` gibt CalculiX Spannungen und Dehnungen im
+   Werkstoffsystem aus, nicht im globalen**, und haengt den Namen des Systems
+   ("OR1") an jede Zeile. Verschiebungen bleiben global. Fuer die Auswertung
+   werden deshalb Verschiebungen genommen. Der Leser der .dat-Datei muss
+   ausserdem mit der angehaengten Zeichenkette umgehen koennen.
+
+**In der Testsuite:** `tests/test_spike_c_calculix.py` rechnet sechs dieser
+Faelle bei jedem Testlauf nach (rund 30 ms je CalculiX-Lauf) und ueberspringt
+sie, wenn ccx fehlt. Der Arbeitsordner hat absichtlich Leerzeichen und Umlaute
+im Namen.
 
 ### Spike D -- Netz
 
