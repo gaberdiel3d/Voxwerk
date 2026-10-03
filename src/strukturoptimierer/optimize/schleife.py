@@ -1,0 +1,361 @@
+"""Die Optimierungsschleife samt Fortsetzung, Abbruch, Protokoll und Checkpoint.
+
+Konzept, M2, Schritt 8: "MMA aus pyMOTO (Normierung und Bewegungsgrenze nach
+Abschnitt 'Optimierer'); OC-Update mit Bisektion auf V (Bewegungsgrenze 0,2,
+Daempfung 0,5) als Vergleich; Fortsetzung von beta; Abbruch; Protokoll;
+Checkpoint."
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from strukturoptimierer.design.stufen import HeavisideProjektion
+from strukturoptimierer.optimize.funktionale import Funktionale
+from strukturoptimierer.optimize.optimierer import (
+    BEWEGUNGSGRENZE,
+    OC_DAEMPFUNG,
+    X_MAX,
+    X_MIN,
+    MmaOptimierer,
+    OcOptimierer,
+    Optimierer,
+)
+
+
+@dataclass(frozen=True)
+class Konstanten:
+    """Die internen Konstanten der Schleife.
+
+    Konzept, "Rechengenauigkeit": "Die Voxelgroesse ist die einzige
+    Genauigkeitsangabe ... Iterationsgrenze, Abbruchtoleranz, Stufen der
+    beta-Fortsetzung und Loeser-Toleranz sind interne Konstanten und stehen im
+    Bericht. Startwerte [A], M2 stimmt sie ab: hoechstens 150 Iterationen,
+    beta bis 8, Abbruchtoleranz 1e-3 fuer die Aenderung der
+    Entwurfsvariablen."
+
+    Die Stufenweite der Fortsetzung steht nicht im Konzept und ist hier
+    festgelegt: p steigt alle 10 Iterationen um 0,5 und ist nach 40
+    Iterationen bei 3; beta verdoppelt sich alle 25 Iterationen und ist nach
+    75 bei 8. Danach bleiben 75 der 150 Iterationen, um mit den Endwerten
+    auszukonvergieren.
+    """
+
+    max_iterationen: int = 150
+    abbruch_aenderung: float = 1e-3
+    abbruch_grauanteil: float = 0.05
+
+    bewegungsgrenze: float = BEWEGUNGSGRENZE
+    oc_daempfung: float = OC_DAEMPFUNG
+    x_min: float = X_MIN
+    x_max: float = X_MAX
+
+    strafexponent_start: float = 1.0
+    strafexponent_ende: float = 3.0
+    strafexponent_schritt: float = 0.5
+    strafexponent_alle: int = 10
+
+    beta_start: float = 1.0
+    beta_ende: float = 8.0
+    beta_faktor: float = 2.0
+    beta_alle: int = 25
+
+    def __post_init__(self) -> None:
+        if self.max_iterationen < 1:
+            raise ValueError(
+                f"Es braucht mindestens eine Iteration, angegeben sind {self.max_iterationen}."
+            )
+        if self.abbruch_aenderung <= 0.0 or self.abbruch_grauanteil <= 0.0:
+            raise ValueError("Die Abbruchschwellen muessen positiv sein.")
+        if not 0.0 < self.strafexponent_start <= self.strafexponent_ende:
+            raise ValueError(
+                f"Der Strafexponent muss von klein nach gross laufen, angegeben sind "
+                f"{self.strafexponent_start} bis {self.strafexponent_ende}."
+            )
+        if self.strafexponent_schritt <= 0.0 or self.strafexponent_alle < 1:
+            raise ValueError("Die Stufen des Strafexponenten muessen positiv sein.")
+        if not 0.0 < self.beta_start <= self.beta_ende:
+            raise ValueError(
+                f"beta muss von klein nach gross laufen, angegeben sind {self.beta_start} "
+                f"bis {self.beta_ende}."
+            )
+        if self.beta_faktor <= 1.0 or self.beta_alle < 1:
+            raise ValueError("Die Stufen von beta muessen groesser als eins sein.")
+
+    def strafexponent(self, iteration: int) -> float:
+        """p in dieser Iteration."""
+        stufen = iteration // self.strafexponent_alle
+        return min(
+            self.strafexponent_ende,
+            self.strafexponent_start + self.strafexponent_schritt * stufen,
+        )
+
+    def beta(self, iteration: int) -> float:
+        """beta in dieser Iteration."""
+        stufen = iteration // self.beta_alle
+        return min(self.beta_ende, self.beta_start * self.beta_faktor**stufen)
+
+    @property
+    def fortsetzung_fertig_ab(self) -> int:
+        """Ab welcher Iteration p und beta ihre Endwerte haben.
+
+        Vorher wird nicht abgebrochen -- sonst bliebe der Lauf bei weichem p
+        und flachem beta stehen und das Ergebnis waere grau.
+        """
+        fertig = 0
+        for grenze, schritte in (
+            (self.strafexponent_ende, self.strafexponent),
+            (self.beta_ende, self.beta),
+        ):
+            i = 0
+            while schritte(i) < grenze and i <= 100_000:
+                i += 1
+            fertig = max(fertig, i)
+        return fertig
+
+
+@dataclass(frozen=True)
+class Protokollzeile:
+    """Eine Zeile des Verlaufs.
+
+    Konzept: "Je Iteration werden Nachgiebigkeit, Volumen, Festigkeitswert G_k
+    je Lastfall, Grauanteil und maximale Aenderung protokolliert." G_k kommt
+    mit M6 dazu.
+    """
+
+    iteration: int
+    nachgiebigkeit: float
+    volumenanteil: float
+    grauanteil: float
+    aenderung: float
+    strafexponent: float
+    beta: float
+    sekunden: float
+
+    def als_json(self) -> str:
+        """Die Zeile als JSON, wie sie in `verlauf.jsonl` steht."""
+        return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
+
+
+@dataclass
+class Ergebnis:
+    """Was ein Lauf hinterlaesst."""
+
+    x: np.ndarray
+    dichte: np.ndarray
+    nachgiebigkeit: float
+    volumenanteil: float
+    grauanteil: float
+    iterationen: int
+    abbruchgrund: str
+    protokoll: list[Protokollzeile] = field(default_factory=list)
+
+
+def schreibe_checkpoint(datei: Path | str, x: np.ndarray, iteration: int) -> None:
+    """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann."""
+    pfad = Path(datei)
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(pfad, x=np.asarray(x, dtype=np.float64), iteration=np.int64(iteration))
+
+
+def lies_checkpoint(datei: Path | str) -> tuple[np.ndarray, int]:
+    """Liest einen Checkpoint zurueck."""
+    pfad = Path(datei)
+    if not pfad.exists():
+        raise FileNotFoundError(f"Der Checkpoint {pfad} ist nicht vorhanden.")
+    with np.load(pfad) as daten:
+        return np.array(daten["x"], dtype=np.float64), int(daten["iteration"])
+
+
+def _finde_projektion(funktionale: Funktionale) -> HeavisideProjektion | None:
+    """Die Projektionsstufe der Kette, deren beta fortgesetzt wird."""
+    for stufe in funktionale.kette.stufen:
+        if isinstance(stufe, HeavisideProjektion):
+            return stufe
+    return None
+
+
+def _baue_optimierer(
+    name: str, funktionale: Funktionale, ziel: float, konstanten: Konstanten
+) -> Optimierer:
+    kurz = name.strip().lower()
+    if kurz == "mma":
+        return MmaOptimierer(
+            anzahl_variablen=funktionale.n_aktiv,
+            anzahl_bedingungen=1,
+            bewegungsgrenze=konstanten.bewegungsgrenze,
+            x_min=konstanten.x_min,
+            x_max=konstanten.x_max,
+        )
+    if kurz == "oc":
+        return OcOptimierer(
+            ziel_volumenanteil=ziel,
+            volumen=funktionale.volumenanteil,
+            bewegungsgrenze=konstanten.bewegungsgrenze,
+            daempfung=konstanten.oc_daempfung,
+            x_min=konstanten.x_min,
+            x_max=konstanten.x_max,
+        )
+    raise ValueError(f"Unbekannter Optimierer '{name}'. Zur Wahl stehen 'mma' und 'oc'.")
+
+
+def optimiere(
+    funktionale: Funktionale,
+    ziel_volumenanteil: float,
+    *,
+    optimierer: str = "mma",
+    konstanten: Konstanten | None = None,
+    start: np.ndarray | None = None,
+    erste_iteration: int = 0,
+    protokoll_datei: Path | str | None = None,
+    checkpoint_datei: Path | str | None = None,
+    checkpoint_alle: int = 10,
+    rueckmeldung: Callable[[Protokollzeile], None] | None = None,
+) -> Ergebnis:
+    """Faehrt die SIMP-Schleife, bis sie konvergiert oder die Grenze erreicht.
+
+    Args:
+        funktionale: Entwurfskette und FE-Modell.
+        ziel_volumenanteil: V*, der Anteil der aktiven Elemente, der stehen
+            bleiben soll. Entspricht `Zielvorgabe.verbleibender_anteil`.
+        optimierer: "mma" (Engine) oder "oc" (Vergleich in M2).
+        konstanten: Die internen Konstanten.
+        start: Startentwurf. Ohne Angabe gleichmaessig `ziel_volumenanteil` --
+            dann ist die Volumenbedingung von Beginn an erfuellt.
+        erste_iteration: Zaehlerstand beim Fortsetzen aus einem Checkpoint.
+            Steuert, wo die Fortsetzung von p und beta wieder einsetzt.
+        protokoll_datei: Ziel fuer `verlauf.jsonl`, eine JSON-Zeile je Iteration.
+        checkpoint_datei: Ziel fuer den Zustand.
+        checkpoint_alle: Wie oft der Checkpoint geschrieben wird.
+        rueckmeldung: Wird nach jeder Iteration mit der Protokollzeile gerufen
+            -- fuer Fortschrittsanzeigen.
+    """
+    k = konstanten if konstanten is not None else Konstanten()
+    if not 0.0 < ziel_volumenanteil <= 1.0:
+        raise ValueError(
+            f"Der Zielvolumenanteil muss zwischen 0 und 1 liegen, angegeben ist "
+            f"{ziel_volumenanteil}."
+        )
+    treiber = _baue_optimierer(optimierer, funktionale, ziel_volumenanteil, k)
+    projektion = _finde_projektion(funktionale)
+
+    if erste_iteration >= k.max_iterationen:
+        raise ValueError(
+            f"Der Lauf setzt bei Iteration {erste_iteration} ein, die Grenze liegt aber bei "
+            f"{k.max_iterationen}. Es bliebe nichts zu rechnen."
+        )
+
+    if start is None:
+        # Der Lauf soll zulaessig beginnen, also muss **rho_quer** den
+        # Zielvolumenanteil treffen, nicht x. Der Filter erhaelt konstante
+        # Felder, die Projektion nicht -- deshalb wird sie umgekehrt.
+        x = np.full(funktionale.n_aktiv, float(ziel_volumenanteil))
+        if projektion is not None:
+            projektion.beta = k.beta(erste_iteration)
+            x = np.full(
+                funktionale.n_aktiv,
+                float(projektion.umkehrung(np.array([ziel_volumenanteil]))[0]),
+            )
+    else:
+        x = np.asarray(start, dtype=np.float64).copy()
+        if x.shape != (funktionale.n_aktiv,):
+            raise ValueError(
+                f"Der Startentwurf muss die Form ({funktionale.n_aktiv},) haben, angegeben "
+                f"ist {x.shape}."
+            )
+    x = np.clip(x, k.x_min, k.x_max)
+
+    protokoll: list[Protokollzeile] = []
+    schreiber = None
+    if protokoll_datei is not None:
+        pfad = Path(protokoll_datei)
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        schreiber = pfad.open("w", encoding="utf-8")
+
+    bezug: float | None = None
+    werte = None
+    abbruchgrund = "iterationsgrenze"
+    geschafft = 0
+    try:
+        for iteration in range(erste_iteration, k.max_iterationen):
+            beginn = time.perf_counter()
+
+            p = k.strafexponent(iteration)
+            if projektion is not None:
+                projektion.beta = k.beta(iteration)
+
+            werte = funktionale.auswerten(x, strafexponent=p)
+            if bezug is None:
+                # Konzept: "Zielfunktion auf den Startwert normiert (c/c0)".
+                bezug = werte.nachgiebigkeit if werte.nachgiebigkeit > 0.0 else 1.0
+
+            neu = treiber.schritt(
+                x,
+                werte.nachgiebigkeit / bezug,
+                werte.d_nachgiebigkeit / bezug,
+                np.array([werte.volumenanteil / ziel_volumenanteil - 1.0]),
+                (werte.d_volumenanteil / ziel_volumenanteil)[None, :],
+            )
+            aenderung = float(np.abs(neu - x).max())
+            x = neu
+            geschafft = iteration - erste_iteration + 1
+
+            zeile = Protokollzeile(
+                iteration=iteration,
+                nachgiebigkeit=werte.nachgiebigkeit,
+                volumenanteil=werte.volumenanteil,
+                grauanteil=werte.grauanteil,
+                aenderung=aenderung,
+                strafexponent=p,
+                beta=k.beta(iteration),
+                sekunden=time.perf_counter() - beginn,
+            )
+            protokoll.append(zeile)
+            if schreiber is not None:
+                schreiber.write(zeile.als_json() + "\n")
+                schreiber.flush()
+            if rueckmeldung is not None:
+                rueckmeldung(zeile)
+            if checkpoint_datei is not None and geschafft % checkpoint_alle == 0:
+                schreibe_checkpoint(checkpoint_datei, x, iteration + 1)
+
+            # Abbruch erst, wenn die Fortsetzung durch ist -- sonst bliebe der
+            # Lauf bei weichem p und flachem beta stehen.
+            fertig = iteration + 1 >= k.fortsetzung_fertig_ab
+            if (
+                fertig
+                and aenderung <= k.abbruch_aenderung
+                and (werte.grauanteil <= k.abbruch_grauanteil)
+            ):
+                abbruchgrund = "konvergiert"
+                break
+    finally:
+        if schreiber is not None:
+            schreiber.close()
+
+    if checkpoint_datei is not None:
+        schreibe_checkpoint(checkpoint_datei, x, erste_iteration + geschafft)
+
+    # Der zurueckgegebene Zustand gehoert zum letzten Entwurf, nicht zum
+    # vorletzten: einmal mit den Endwerten nachrechnen.
+    letzte = erste_iteration + max(geschafft - 1, 0)
+    if projektion is not None:
+        projektion.beta = k.beta(letzte)
+    werte = funktionale.auswerten(x, strafexponent=k.strafexponent(letzte))
+
+    return Ergebnis(
+        x=x,
+        dichte=werte.dichte,
+        nachgiebigkeit=werte.nachgiebigkeit,
+        volumenanteil=werte.volumenanteil,
+        grauanteil=werte.grauanteil,
+        iterationen=geschafft,
+        abbruchgrund=abbruchgrund,
+        protokoll=protokoll,
+    )

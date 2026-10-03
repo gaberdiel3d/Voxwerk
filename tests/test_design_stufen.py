@@ -369,6 +369,34 @@ class TestHeavisideProjektion:
         assert p.beta == 8.0
         assert p.forward(np.array([0.7]))[0] > vorher
 
+    @pytest.mark.parametrize("beta", [0.0, 0.5, 1.0, 4.0, 8.0, 32.0])
+    def test_umkehrung_macht_die_projektion_rueckgaengig(self, beta):
+        """Die Umkehrung liefert das rho~ zu einem gewuenschten rho_quer."""
+        p = HeavisideProjektion(beta=beta)
+        y = np.linspace(0.01, 0.99, 50)
+        assert np.allclose(p.forward(p.umkehrung(y)), y, atol=1e-10)
+
+    def test_umkehrung_zeigt_wie_weit_x_und_rho_quer_auseinanderliegen(self):
+        """Der Grund, warum es sie gibt: Bei grossem beta ist der Abstand gross.
+
+        Mit beta = 8 ergibt ein gleichmaessiges x = 0,35 einen Volumenanteil
+        von nur 0,083 -- weniger als ein Viertel. Wer bei V* = 0,35 zulaessig
+        starten will, muss x deutlich hoeher setzen.
+        """
+        beta, eta, x = 8.0, 0.5, 0.35
+        p = HeavisideProjektion(beta=beta, eta=eta)
+        erwartet = (np.tanh(beta * eta) + np.tanh(beta * (x - eta))) / (
+            np.tanh(beta * eta) + np.tanh(beta * (1.0 - eta))
+        )
+        assert p.forward(np.array([x]))[0] == pytest.approx(erwartet)
+        assert erwartet == pytest.approx(0.0829, abs=1e-4)
+        assert p.umkehrung(np.array([x]))[0] > 0.4
+
+    @pytest.mark.parametrize("wert", [-0.1, 1.5])
+    def test_umkehrung_ausserhalb_von_null_bis_eins_wird_abgelehnt(self, wert):
+        with pytest.raises(ValueError, match="zwischen 0 und 1"):
+            HeavisideProjektion(beta=2.0).umkehrung(np.array([wert]))
+
     @pytest.mark.parametrize("beta", [-1.0, float("nan")])
     def test_unbrauchbares_beta_wird_abgelehnt(self, beta):
         with pytest.raises(ValueError, match="beta"):

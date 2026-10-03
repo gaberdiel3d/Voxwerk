@@ -262,6 +262,29 @@ class HeavisideProjektion(Entwurfsstufe):
         """Rueckwaertsableitung."""
         return np.asarray(g, dtype=np.float64) * self.ableitung(x)
 
+    def umkehrung(self, y: np.ndarray) -> np.ndarray:
+        """Welches rho~ ergibt das angegebene rho_quer?
+
+        Die Projektion ist streng monoton und laesst sich geschlossen
+        umkehren:
+
+            rho~ = eta + artanh(rho_quer * N - tanh(beta*eta)) / beta
+
+        mit N = tanh(beta*eta) + tanh(beta*(1 - eta)).
+
+        Gebraucht fuer den Startentwurf: Soll die Optimierung beim
+        Zielvolumenanteil beginnen, muss **rho_quer** diesen Wert haben, nicht
+        x. Bei grossem beta liegen die beiden weit auseinander -- aus x = 0,35
+        wird bei beta = 8 ein rho_quer von rund 0,12.
+        """
+        werte = np.asarray(y, dtype=np.float64)
+        if np.any(werte < 0.0) or np.any(werte > 1.0):
+            raise ValueError("Die Umkehrung ist nur fuer Werte zwischen 0 und 1 definiert.")
+        if self._beta < self.KLEIN:
+            return werte.copy()
+        inneres = werte * self._nenner() - math.tanh(self._beta * self.eta)
+        return self.eta + np.arctanh(np.clip(inneres, -1.0 + 1e-15, 1.0 - 1e-15)) / self._beta
+
 
 # --------------------------------------------------------------------------- #
 # Zonenmaske
@@ -325,8 +348,15 @@ class Entwurfskette:
             self._zwischenwerte.append(wert)
         return wert
 
-    def backward(self, g: np.ndarray) -> np.ndarray:
+    def backward(self, g: np.ndarray, von_stufe: int | None = None) -> np.ndarray:
         """Fuehrt eine Ableitung rueckwaerts durch die Kette.
+
+        Args:
+            g: Die Ableitung nach der Ausgabe der Stufe `von_stufe`.
+            von_stufe: Bei welcher Stufe die Ableitung einsteigt. Ohne Angabe
+                am Ende der Kette. Gebraucht fuer das Volumen: Es haengt laut
+                Konzept an der Dichte "vor dem Setzen der festen und leeren
+                Elemente", also nicht am Ende der Kette.
 
         Raises:
             RuntimeError: wenn vorher kein `forward` gelaufen ist. Die
@@ -338,8 +368,13 @@ class Entwurfskette:
                 "Vor `backward` muss `forward` gelaufen sein -- die Ableitung gilt an der "
                 "Stelle, an der vorwaerts ausgewertet wurde."
             )
+        letzte = len(self.stufen) - 1 if von_stufe is None else int(von_stufe)
+        if not 0 <= letzte < len(self.stufen):
+            raise ValueError(
+                f"Die Kette hat {len(self.stufen)} Stufen, angegeben ist Stufe {letzte}."
+            )
         ableitung = np.asarray(g, dtype=np.float64)
-        for i in range(len(self.stufen) - 1, -1, -1):
+        for i in range(letzte, -1, -1):
             ableitung = self.stufen[i].backward(self._zwischenwerte[i], ableitung)
         return ableitung
 
