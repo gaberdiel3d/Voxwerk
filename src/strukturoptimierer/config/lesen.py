@@ -45,6 +45,7 @@ from strukturoptimierer.geometry_in.auswahl import (
     Quader,
     Zylinder,
 )
+from strukturoptimierer.geometry_in.laden import einheit_faktor
 from strukturoptimierer.material import Werkstoffprofil
 
 BEKANNTE_VERSIONEN = (1,)
@@ -61,7 +62,7 @@ FELDER_OBEN = (
     "geschuetzt",
     "experte",
 )
-FELDER_BAURAUM = ("datei",)
+FELDER_BAURAUM = ("datei", "einheit")
 FELDER_DRUCK = (
     "schichthoehe_mm",
     "ueberhangwinkel_grad",
@@ -279,6 +280,7 @@ class Konfiguration:
 
     version: int
     bauraum_datei: Path
+    bauraum_einheit: str | None
     drucker: DruckerVorgaben
     bettflaechen: tuple[Bettflaeche, ...]
     richtung_wahl: str
@@ -567,6 +569,16 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     if not bauraum_datei.is_absolute():
         bauraum_datei = (pfad.parent / bauraum_datei).resolve()
 
+    # Ergaenzung gegenueber dem Entwurf im Konzept (OP-8): STL und verwandte
+    # Formate tragen keine Laengeneinheit. Ohne Angabe bricht das Einlesen ab,
+    # statt stillschweigend Millimeter anzunehmen. Bei STEP steht die Einheit
+    # in der Datei; eine Angabe hier wird dann dagegen geprueft.
+    bauraum_einheit = bauraum.get("einheit")
+    if bauraum_einheit is not None:
+        if not isinstance(bauraum_einheit, str):
+            raise ValueError(f"Das Feld 'bauraum.einheit' in {wo} muss ein Text sein.")
+        einheit_faktor(bauraum_einheit)  # prueft den Namen
+
     drucker, bettflaechen, richtung_wahl = _lies_druck(abschnitt(daten, "druck", wo), wo)
     voxelgroesse = positive_zahl(daten, "voxelgroesse_mm", wo)
     ziel = _lies_ziel(abschnitt(daten, "ziel", wo), wo)
@@ -584,6 +596,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     return Konfiguration(
         version=version,
         bauraum_datei=bauraum_datei,
+        bauraum_einheit=bauraum_einheit,
         drucker=drucker,
         bettflaechen=bettflaechen,
         richtung_wahl=richtung_wahl,

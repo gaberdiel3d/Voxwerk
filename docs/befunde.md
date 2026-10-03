@@ -770,3 +770,48 @@ Ausgleichsproblem mit sechs Nebenbedingungen (Kraft und Moment) und kleinster
 Norm -- das traefe jede Knotenmenge exakt und entspraeche einer RBE3-Kopplung
 noch genauer. Nicht jetzt, weil das Konzept die Formel vorgibt und sie in den
 ueblichen Faellen exakt ist.
+
+### OP-8 STL traegt keine Laengeneinheit
+
+**Stand:** 03.10.2026, entschieden -- die Konfigurationsdatei bekommt ein Feld.
+
+Das Konzept schreibt: "Die Laengeneinheit wird aus der Datei gelesen und nach
+mm umgerechnet; ist sie unbekannt, bricht der Lauf ab." Bei STEP geht das
+(`SI_UNIT(.MILLI., .METRE.)` oder ein `CONVERSION_BASED_UNIT` fuer Zoll).
+**STL enthaelt keine Einheit** -- die Datei besteht nur aus Zahlen. Dasselbe
+gilt fuer OBJ und PLY.
+
+Wortgetreu befolgt waere STL damit unbenutzbar, obwohl das Konzept es
+ausdruecklich vorsieht ("STL zuerst ueber trimesh"). Stillschweigend Millimeter
+anzunehmen widerspraeche der Regel "keine stillen Standardwerte".
+
+**Loesung:** Der Abschnitt `bauraum` bekommt ein optionales Feld `einheit`:
+
+```yaml
+bauraum:
+  datei: bauteil.stl
+  einheit: mm          # noetig bei STL; bei STEP wird gegen die Datei geprueft
+```
+
+- Bei STL **noetig**. Ohne Angabe bricht das Einlesen mit einer Meldung ab, die
+  erklaert warum.
+- Bei STEP **optional**. Steht etwas da und die Datei sagt etwas anderes,
+  bricht der Lauf ab -- eine der beiden Angaben ist dann falsch, und
+  weiterrechnen hiesse das Bauteil um einen Faktor daneben zu legen.
+
+Erlaubt sind mm, cm, m, Zoll und Fuss.
+
+### Wie die STEP-Einheit gelesen wird
+
+Zweimal, mit Absicht:
+
+1. **OpenCASCADE rechnet um.** Gmsh bekommt `Geometry.OCCTargetUnit = "MM"`
+   gesetzt und liefert das Bauteil in Millimetern. Nachgemessen an einem
+   Quader 10 x 6 x 4 mm: Volumen 240,0000 mm^3, Abmessungen exakt.
+2. **Der Dateitext wird zusaetzlich gelesen.** Nicht zum Skalieren -- das hat
+   Schritt 1 schon getan -- sondern um die Einheit im Bericht nennen zu koennen
+   und um abzubrechen, wenn keine zu finden ist. Genau das verlangt das
+   Konzept.
+
+Gegenprobe zur Umrechnung: Dieselbe Platte als STL mit `einheit: zoll`
+eingelesen ergibt 254,0 mm statt 10,0 mm Laenge.
