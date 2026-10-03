@@ -1088,9 +1088,56 @@ nennenswert:
 
 Der duennste Steg bleibt bei rund 6,2 mm, egal was gefordert wird. Das Optimum
 dieser Aufgabe will schlicht keine duenneren Streben; begrenzend ist der
-Bauraum, nicht der Filter. Fuer die eigentliche Frage -- haelt
-R_xy = d_min / 0,59 den Mindestdurchmesser ein, wenn er wirklich bindet? --
-braucht es eine schlanke Aufgabe mit niedrigem Volumenanteil.
+Bauraum, nicht der Filter.
+
+### Haelt R_xy = d_min / 0,59 den Mindestdurchmesser ein?
+
+Das ist die Frage, die das Konzept ausdruecklich an M2 stellt: "M2 prueft die
+Herleitung als Test mit dem implementierten Filter, misst am Ergebnis und darf
+R_xy einmal anpassen."
+
+Es brauchte drei Anlaeufe. Der erste (oben) mass an einer Aufgabe, in der der
+Filter gar nicht band. Der zweite (schlanker Kragarm 60 x 20 mm,
+Volumenanteil 0,15) pendelte in drei von vier Faellen und mass ausserdem
+Bruchstuecke statt Stege. Der dritte sitzt richtig:
+
+**Kragarm 60 x 30 mm, zwei Schichten, Volumenanteil 0,2, d_min = 2 mm,
+h = 0,5 mm, Kruemelgrenze vier Voxel.**
+
+| R_xy | R_xy/d_min | 0,59*R_xy | tragend gemessen | gemessen / 0,59R | gemessen / d_min | Kruemel | konvergiert |
+|---|---|---|---|---|---|---|---|
+| 1,20 | 0,60 | 0,703 | 2,885 | 4,10 | 1,44 | 0 | ja |
+| 2,00 | 1,00 | 1,172 | 2,875 | 2,45 | 1,44 | 0 | nein |
+| **3,40** | **1,70** | **1,992** | **5,029** | **2,52** | **2,51** | **0** | **ja** |
+| 5,00 | 2,50 | 2,929 | 5,131 | 1,75 | 2,57 | 0 | nein |
+
+**Drei Ergebnisse:**
+
+1. **Der Mindestdurchmesser wird in jedem Fall eingehalten**, mit Faktor 1,44
+   bis 2,57. Beim Wert des Konzepts, R_xy = 1,7 * d_min, ist es Faktor 2,51.
+   Die Abnahme ist damit erfuellt.
+2. **Der Filter wirkt nachweislich.** Von R_xy = 1,2 auf 3,4 steigt der
+   duennste tragende Steg von 2,885 auf 5,029 mm. Er verdickt die Streben
+   also wirklich und ist nicht nur Dekoration.
+3. **Die Herleitung 0,59 * R_xy ist eine untere Schranke, keine Vorhersage.**
+   Der gemessene Steg liegt stets um Faktor 1,75 bis 4,10 darueber. Das passt
+   zur Herleitung: Sie sagt, wie duenn eine isolierte Wand *hoechstens* sein
+   darf, um die Projektion zu ueberleben -- nicht, wie duenn die Optimierung
+   sie tatsaechlich macht. Je groesser R_xy wird, desto naeher kommt das
+   Ergebnis der Schranke (Faktor 4,10 -> 2,45 -> 2,52 -> 1,75), was ebenfalls
+   zur Herleitung passt.
+
+**R_xy bleibt bei d_min / 0,59.** Das Konzept erlaubt, den Wert einmal
+anzupassen; die Messung gibt dafuer keinen Anlass. Kleiner zu werden waere
+verlockend -- selbst R_xy = 0,6 * d_min hielt hier den Mindestdurchmesser --
+aber nur, weil diese Aufgabe von sich aus keine duenneren Streben wollte. In
+einer Aufgabe, in der der Filter die einzige Schranke ist, faellt genau diese
+Sicherheit weg. Der Preis des Konzeptwerts sind etwas dickere Streben als
+noetig; das ist der richtige Preis fuer eine Zusage, die immer gilt.
+
+**Nebenbefund zur Konvergenz:** Zwei der vier Laeufe pendelten, und zwar bei
+R_xy/Hoehe von 6,7 % und 16,7 %. Das stuetzt den Befund weiter unten, dass ein
+einfaches Verhaeltnis "bis x Prozent geht es" nicht reicht.
 
 **Nebenbefund:** Der Grauanteil waechst mit dem Filterradius (0,155 bei
 R_xy = 3,41 bis 0,424 bei 6,83). Der Filter hinterlaesst eine Uebergangszone
@@ -1099,6 +1146,8 @@ darin. Das ist der Grund, warum eine feste Abbruchschwelle fuer den Grauanteil
 nicht zu klein sein darf.
 
 ### Konvergenz: wann ein Lauf noch pendelt
+
+Kragarm 30 x 15 mm, Volumenanteil 0,35, Standardkonstanten:
 
 | Filterradius / Bauteilhoehe | MMA: Spanne der Nachgiebigkeit ueber 20 Iterationen | OC |
 |---|---|---|
@@ -1110,6 +1159,22 @@ Bei einem Filterradius von einem Drittel der Bauteilhoehe konvergiert der Lauf
 nicht mehr: Es bleiben zu wenige unabhaengige Freiheitsgrade. `optimiere` gibt
 in diesem Fall eine Warnung mit zurueck, statt das Ergebnis stillschweigend
 abzuliefern.
+
+**Das Verhaeltnis allein entscheidet aber nicht.** Weitere Laeufe zeigen, dass
+ein niedriger Volumenanteil die Grenze deutlich nach unten zieht:
+
+| Bauteil | Volumenanteil | R / Hoehe | konvergiert? |
+|---|---|---|---|
+| 30 x 15 | 0,35 | 10 %, 17 % | ja |
+| 30 x 15 | 0,35 | 34 % | nein |
+| 60 x 30 | 0,20 | 4 % | ja |
+| 60 x 30 | 0,20 | 6,7 % | nein |
+| 60 x 20 | 0,15 | 6 % | ja |
+| 60 x 20 | 0,15 | 10 %, 17 %, 25 % | nein |
+
+Je duenner das Bauteil werden soll, desto empfindlicher reagiert die Schleife
+auf den Filterradius. Eine einfache Regel "bis x Prozent geht es" gibt es
+nicht; deshalb misst die Engine am Ergebnis nach, statt vorher zu urteilen.
 
 Die **Bewegungsgrenze** taugt nicht als Anzeichen. Der erste Versuch meldete,
 wenn sie in den letzten Iterationen noch ausgeschoepft wurde -- das traf auf

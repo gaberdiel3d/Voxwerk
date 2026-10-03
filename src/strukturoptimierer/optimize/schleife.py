@@ -227,14 +227,18 @@ def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tup
     stiller Annahme, die das Konzept verbietet. Geprueft werden zwei Dinge
     ueber die letzten Iterationen:
 
-    Geprueft wird, ob die **Nachgiebigkeit noch pendelt**. Gemessen an einem
-    Kragarm: Bei einem Filterradius bis etwa 17 % der Bauteilhoehe schwankt
-    sie ueber die letzten 20 Iterationen um 0,0 bis 0,3 %; bei 34 % sind es
-    5,7 % (MMA) bis 22,4 % (OC). Die Grenze liegt dazwischen bei 1 %.
+    Geprueft wird, ob die **Nachgiebigkeit noch pendelt**. An einem Kragarm
+    mit Volumenanteil 0,35 gemessen: Bei einem Filterradius bis etwa 17 % der
+    Bauteilhoehe schwankt sie ueber die letzten 20 Iterationen um 0,0 bis
+    0,3 %, bei 34 % um 5,7 % (MMA) bis 22,4 % (OC). Die Grenze liegt
+    dazwischen bei 1 %.
 
-    Die haeufigste Ursache ist ein Filterradius, der gegenueber dem
-    Entwurfsraum zu gross ist -- dann bleiben zu wenige unabhaengige
-    Freiheitsgrade uebrig. Deshalb steht das in der Meldung.
+    Ein grosser Filterradius gegenueber dem Entwurfsraum ist die haeufigste
+    Ursache -- dann bleiben zu wenige unabhaengige Freiheitsgrade uebrig.
+    Deshalb steht er in der Meldung. **Er ist aber nicht die einzige:** Bei
+    niedrigem Volumenanteil pendeln Laeufe schon bei deutlich kleinerem
+    Radius (gemessen: Volumenanteil 0,2 und 6,7 % der Hoehe). Die Meldung
+    nennt die Ursache deshalb als haeufigste, nicht als einzige.
 
     **Nicht** geprueft wird, ob die Bewegungsgrenze noch ausgeschoepft wird.
     Das war der erste Versuch und erzeugte Fehlalarme: Auch in einem sauber

@@ -178,9 +178,14 @@ class TestMindestgroesse:
     def test_der_filter_haelt_den_mindestdurchmesser_ein(self):
         """R_xy = d_min / 0,59 soll Merkmale unter d_min verhindern.
 
-        Das Konzept nennt die Herleitung ausdruecklich als Startwert und
-        laesst zu, R_xy nach der Messung einmal anzupassen. Der gemessene
-        Wert steht in `docs/befunde.md`.
+        Das Konzept nennt die Herleitung als Startwert und laesst zu, R_xy
+        nach der Messung einmal anzupassen. Gemessen wurde (Kragarm
+        60 x 30 mm, Volumenanteil 0,2, d_min = 2 mm): Der duennste tragende
+        Steg liegt beim Konzeptwert beim 2,51-fachen von d_min, bei kleinerem
+        R_xy immer noch beim 1,44-fachen. Der Mindestdurchmesser wird also
+        eingehalten, und **R_xy bleibt beim Konzeptwert** -- die Messung gibt
+        keinen Anlass, ihn zu aendern. Die ganze Messreihe steht in
+        `docs/befunde.md`, der Spike dazu ist `spikes/m2_mindestgroesse.py`.
         """
         d_min = 3.0
         h = d_min / 4.0

@@ -69,7 +69,7 @@ pyMOTO, AMG, bis etwa 150.000 Elemente (speicherbegrenzt).
 **M1 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
 Konzepts sind erfuellt.
 
-### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- fast fertig
+### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- abgeschlossen
 
 **Fertig:**
 
@@ -108,12 +108,21 @@ Konzepts sind erfuellt.
       drei Voxelkanten aendert sich nichts Wesentliches mehr
 - [x] Zielmasse getroffen -- OC exakt, MMA auf 0,03 % bei genug Nachlauf
 - [x] Abnahmetests in `tests/test_m2_abnahme.py`
-- [ ] Die Herleitung R_xy = d_min / 0,59 am Ergebnis pruefen. Der erste Anlauf
-      hat nichts gezeigt, weil in jener Aufgabe der Filter gar nicht band --
-      der duennste Steg lag bei 6,2 mm, unabhaengig von d_min und R_xy.
-      Messreihe mit schlanker Aufgabe und niedrigem Volumenanteil laeuft
-- [ ] Lauf im Literaturaufbau 300 x 100 fuer T1 laeuft noch (nachrangig, die
-      Abnahme steht schon ueber T3)
+- [x] Lauf im Literaturaufbau 300 x 100 fuer T1: 225,2 (MMA) und 229,0 (OC)
+      gegenueber 252,7, also -10,9 % und -9,4 %. Der Abstand bleibt auch ohne
+      Gitterunterschied; er bleibt als Beobachtung stehen
+- [x] Mindestgroessenmessung trennt jetzt zu duenne Stege von abgesprengten
+      Bruchstuecken. Ohne die Trennung misst sie die Voxelkante
+- [x] Die Herleitung R_xy = d_min / 0,59 am Ergebnis geprueft -- im dritten
+      Anlauf. Der Mindestdurchmesser wird in jedem Fall eingehalten, beim
+      Konzeptwert mit Faktor 2,51. Der Filter wirkt nachweislich (von
+      R_xy = 1,2 auf 3,4 steigt der duennste Steg von 2,885 auf 5,029 mm).
+      Die Herleitung 0,59 * R_xy ist eine untere Schranke, keine Vorhersage.
+      **R_xy bleibt beim Konzeptwert**; die erlaubte einmalige Anpassung wird
+      nicht genutzt, Begruendung in `befunde.md`
+
+**M2 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
+Konzepts sind erfuellt.
 
 ### M3 bis M8 -- noch nicht begonnen
 
@@ -154,6 +163,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 27 | Mindestgroesse an einer Aufgabe gemessen, in der der Filter gar nicht bindet -- drei Messreihen ohne Aussagekraft | die Zahlen aenderten sich nicht, obwohl d_min sich verdoppelte |
 | 28 | MBB-Balken zuerst gegen T1 der Quelle verglichen, die Variante ohne Fortsetzung, obwohl die Engine T3 umsetzt. Daraus wurden 13 % "Abweichung", die keine war | beim Nachlesen des Aufbaus in der Quelle |
 | 29 | Die Mindestgroessen-Messreihe mit 28.800 Elementen je Fall angesetzt; Bauteildicke kostet Rechenzeit, aendert an der Messung in der Schichtebene aber nichts | Lauf wurde unvertretbar lang |
+| 30 | Die Mindestgroessenmessung warf zwei verschiedene Maengel in eine Zahl: zu duenne Stege und abgesprengte Bruchstuecke. Gemeldet wurden 0,375 mm bei d_min = 2 mm -- das war die Voxelkante, nicht die Stegbreite | Blick ins Dichtefeld: vier Gebiete je Schicht mit 1, 2, 7 und 730 Voxeln |
 
 ### Was ich daraus mitnehme
 
@@ -199,6 +209,10 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 13. **Beim Vergleich mit Literatur zuerst klaeren, welche Variante die eigene
     ist.** Fehler 28. Eine Stunde Fehlersuche an einer Abweichung, die aus dem
     Vergleich mit der falschen Zeile der Tabelle kam.
+14. **Eine auffaellige Messzahl im Rohmaterial nachsehen, bevor man sie
+    deutet.** Fehler 30. Die 0,375 mm sahen nach einem Versagen des Filters
+    aus. Ein Blick auf die Zusammenhangsgebiete und die Dichtewerte ringsum
+    zeigte in zwei Minuten, dass die Messung selbst das Problem war.
 
 ---
 
@@ -214,13 +228,17 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Gmsh als Programm statt als Modul aufrufen | **vor M3** | GPL: als Modul im selben Prozess faerbt die Lizenz ab |
 | Beulanalyse als Eigenwertproblem in scikit-fem | M6, falls gebraucht | `*BUCKLE` entfaellt mit CalculiX als Normalweg |
 | Auslieferung: signiertes Paket | nach M8 | OP-7; das Programm soll auf anderen Rechnern laufen |
+| Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
+| `xold1` und `xold2` von MMA in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau |
+| Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung kaeme besser vor dem Lauf als danach |
 
 ---
 
 ## Laufende Kennzahlen
 
-Stand 03.10.2026, nach dem Aufbauschritt:
+Stand 04.10.2026, nach M2:
 
-- 292 Tests, alle gruen; Laufzeit rund 40 s
+- 474 Tests, alle gruen; Laufzeit rund 107 s
 - ruff sauber (`check` und `format`)
 - 24 Umgebungspruefungen bestanden
+- Dichtefilter bei 153.600 Elementen: 28 MB, 8,8 ms je Richtung

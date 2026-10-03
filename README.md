@@ -8,7 +8,7 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-**M2 laeuft.** M0 und M1 sind abgeschlossen.
+**M2 abgeschlossen.** Als Naechstes M3: Netz und Nachweis.
 
 | Spike aus M0 | Stand |
 |---|---|
@@ -23,8 +23,8 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 |---|---|
 | M0 Spikes | **abgeschlossen** |
 | M1 isotroper 3D-Kern | **abgeschlossen** |
-| M2 Filter, Projektion, Optimierer | **laeuft** |
-| M3 Netz und Nachweis | offen |
+| M2 Filter, Projektion, Optimierer | **abgeschlossen** |
+| M3 Netz und Nachweis | als Naechstes |
 | M4 orthotrope Steifigkeit | offen |
 | M5 Ueberhang- und Brueckenfilter | offen |
 | M6 Festigkeit | offen |
