@@ -80,6 +80,29 @@ L = 10 mm und h = 1 mm rund 4.000 Operationen je Element und Iteration,
 rueckwaerts nochmals. Ueber gleitende Fenster deutlich zu druecken, will aber
 geplant sein. In M5 Zeit dafuer einplanen.
 
+### OP-6 Paket `rtree` fehlt, trimesh braucht es
+
+**Stand:** 03.10.2026, offen, Entscheidung noetig vor M1.
+
+`trimesh` laedt `rtree` nach fuer `Trimesh.contains()` (Punkt-in-Koerper, also
+Voxelisierung) und fuer `Path2D.polygons_full` (Verschachtelung von Umrissen im
+Schnitt, also Schichtpruefung). Ohne das Paket brechen beide mit
+`ModuleNotFoundError` ab. In Spike D liess sich beides umgehen, in M1 und M3
+nicht mehr.
+
+Moeglichkeiten:
+
+1. `rtree` aufnehmen (conda-forge, win-64 vorhanden). Muss gegen Smart App
+   Control geprueft werden, es bringt eine C++-Bibliothek mit.
+2. Fuer die Voxelisierung stattdessen `VoxelDomain.voxelize()` von pyMOTO
+   nehmen -- das Geruest ist ohnehin gesetzt. Zu pruefen ist, ob es die Regel
+   des Konzepts trifft ("mindestens die Haelfte seines Volumens im Koerper").
+3. Fuer die Schichtpruefung shapely selbst rechnen lassen, wie in Spike D.
+   Kostet wenige Zeilen und spart die Abhaengigkeit.
+
+Vorschlag: 2 und 3, also ohne `rtree`. Erst wenn sich das als zu umstaendlich
+erweist, Punkt 1 -- dann aber mit Pruefung gegen Smart App Control.
+
 ---
 
 ## M0 Grundlagen und Spike-Tests
@@ -181,7 +204,74 @@ im Namen.
 
 ### Spike D -- Netz
 
-Noch nicht gelaufen.
+**Bestanden** (03.10.2026), alle zehn Pruefungen. `spikes/spike_d_netz.py`,
+in der Testsuite als `tests/test_spike_d_netz.py`.
+
+Testkoerper: Quader 40 x 24 x 12 mm mit durchgehender Bohrung 6 mm,
+Voxelkante 1 mm. Die Bohrung ist also nur sechs Voxel breit -- genau der Fall,
+den das Konzept meint. Das Dichtefeld traegt je Voxel den Volumenanteil
+(3x3x3 Stuetzstellen), damit es wie ein SIMP-Ergebnis einen Graubereich hat.
+
+| Schritt | Bohrungsdurchmesser | Abweichung von 6,000 mm |
+|---|---|---|
+| CAD-Koerper (256-Eck-Zylinder) | 5,9997 mm | -0,0003 mm |
+| nach Marching Cubes | 5,9516 mm | **-0,0484 mm** |
+| nach Taubin-Glaettung | 5,9690 mm | -0,0310 mm |
+| nach Boolean mit dem CAD | **6,0042 mm** | +0,0042 mm |
+
+Gemessen wird nicht die Breite an einer Stelle, sondern der flaechengleiche
+Durchmesser des Innenrings im Schnitt -- das ist unempfindlich gegen die
+Treppenstufen des Voxelrandes.
+
+Das Volumen des Dichtefelds weicht um -0,019 % vom CAD-Volumen ab.
+
+#### Taubin gegen Laplace, mit Zahl
+
+Das Konzept fuehrt "Taubin-Glaettung (weniger Schrumpfung als Laplace-Glaettung)"
+als `[L]`. Nachgemessen, 10 Durchgaenge, lamb = 0,5:
+
+| Glaettung | Volumenaenderung |
+|---|---|
+| Taubin (nu = 0,53) | **+0,120 %** |
+| Laplace | **-4,239 %** |
+| Laplace mit Volumenkorrektur von trimesh | -0,000 % |
+
+**Falle:** `trimesh.smoothing.filter_laplacian` hat `volume_constraint=True`
+voreingestellt und rechnet das Volumen hinterher wieder hoch. Der erste
+Vergleich fiel dadurch auf -0,000 % gegen +0,120 % aus und haette Taubin zu
+Unrecht schlechter dastehen lassen. Fuer einen Vergleich der Schrumpfung muss
+`volume_constraint=False` gesetzt werden.
+
+#### Weitere bestaetigte Punkte aus "Typische Fehler"
+
+| Punkt | Ergebnis |
+|---|---|
+| "Netz ohne Polster am Rand: die Flaeche ist nicht geschlossen" | bestaetigt: ohne Polster nicht wasserdicht, mit Polster wasserdicht |
+| "Negatives Netzvolumen: Flaechen zeigen nach innen" | `gradient_direction="descent"` liefert nach aussen zeigende Flaechen; Volumen positiv, Wicklung einheitlich |
+| "Marching Cubes interpoliert zwischen Elementmitten" | beruecksichtigt: die Ecken werden um eine halbe Voxelkante versetzt |
+| Endnetz nach Boolean | wasserdicht, genau ein Koerper, ragt nicht ueber das CAD hinaus |
+
+Der Boolean laeuft ueber die Manifold-Maschine von trimesh
+(`trimesh.boolean.intersection([...], engine="manifold")`). Die Level-Set-Funktion
+von manifold3d, die das Konzept als moegliche Verbesserung gegenueber Marching
+Cubes nennt, wurde nicht geprueft: Marching Cubes liefert hier bereits ein
+wasserdichtes Netz mit einheitlicher Wicklung, und der Boolean mit dem CAD holt
+die Bohrung ohnehin exakt zurueck. Falls die Treppenraender spaeter stoeren,
+bleibt sie als Option offen.
+
+#### Offener Punkt: `rtree` fehlt
+
+`trimesh` braucht das Paket `rtree` fuer zwei Dinge, die beide auf dem Weg
+liegen:
+
+- `Trimesh.contains(punkte)` -- Punkt-in-Koerper-Abfrage, also **Voxelisierung**
+  (M1, `geometry_in`)
+- `Path2D.polygons_full` -- Verschachtelung von Umrissen im Schnitt, also die
+  **Schichtpruefung** (M5) und die Messung des Mindestdurchmessers (M3)
+
+Beides liess sich im Spike umgehen: Das Dichtefeld wird analytisch gebildet
+(der Testkoerper ist dafuer einfach genug), und die Verschachtelung uebernimmt
+shapely selbst. Fuer M1 und M3 ist das keine Loesung mehr. Siehe OP-6.
 
 ### Spike E -- pyMOTO als Geruest
 

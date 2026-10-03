@@ -14,7 +14,7 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 |---|---|
 | A Loeser | offen -- **der kritische Spike**, siehe Zeitmessung in Spike E |
 | C CalculiX und orthotropes Material | **bestanden**, Abweichung 0,0000 % (Grenze 1 %) |
-| D Netz | offen |
+| D Netz | **bestanden**, Netz wasserdicht, Bohrung nach Boolean 6,0042 mm bei 6,000 mm Soll |
 | E pyMOTO als Geruest | **bestanden**, feste und leere Zonen gehen, Gradiententest 0/178 ausserhalb der Toleranz |
 
 Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
