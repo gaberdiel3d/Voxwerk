@@ -3,13 +3,15 @@
 # NICHT mit "conda env create -f environment.yml" allein anlegen -- das reicht
 # nicht. Auf dem Zielrechner laeuft Smart App Control und blockiert mehrere von
 # conda-forge gebaute Erweiterungsmodule. Der vollstaendige, geprueft
-# funktionierende Ablauf steht in scripts/umgebung_einrichten.ps1; dort werden
-# nach dem conda-Schritt drei Pakete gegen ihre PyPI-Fassung getauscht.
-# Begruendung und Messprotokoll: docs/umgebung.md.
+# funktionierende Ablauf steht in scripts/umgebung_einrichten.ps1.
+# Begruendung und Messprotokoll: docs/umgebung.md und docs/befunde.md (OP-7).
 #
 #   powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1
 #
-# Alle Eintraege wurden am 02.10.2026 auf win-64 + Python 3.12 geprueft.
+# Grundregel aus den Messungen: **Was Binaerdateien mitbringt, kommt aus PyPI.**
+# Dieselben Pakete aus conda-forge werden blockiert, weil ihnen bei Microsofts
+# Reputationsdienst das Profil fehlt. Aus conda kommt nur noch, was es auf PyPI
+# nicht gibt oder was ohne eigene Binaerdateien auskommt.
 name: so
 channels:
   - conda-forge
@@ -19,8 +21,7 @@ dependencies:
   # --- BLAS ---
   # Muss OpenBLAS sein. Die MKL-Variante stellt einen unsignierten
   # Weiterleitungs-Shim (libblas.dll, 0,1 MB) vor Intels MKL; Smart App Control
-  # blockiert genau diesen Shim, und daran scheitern numpy, scipy und ccx.exe.
-  # Die OpenBLAS-Variante kommt durch. Nicht ohne Messung aendern.
+  # blockiert genau diesen Shim. Nicht ohne Messung aendern.
   - libblas=*=*openblas
 
   # --- Kern ---
@@ -32,14 +33,14 @@ dependencies:
   - trimesh             # STL, Schnitte, Taubin-Glaettung
   - shapely             # Schichtpruefung (Vergroessern, Differenz, Hauptachsen)
   - pymeshfix           # Netzreparatur
-  - pythonocc-core=8.0  # STEP-Leser und Booleans (OpenCASCADE)
-  - rtree               # braucht trimesh fuer contains() und polygons_full;
-                        # gegen Smart App Control geprueft, siehe docs/befunde.md OP-6
+  - rtree               # braucht trimesh fuer contains() und polygons_full
 
-  # --- Nachweis ---
-  - calculix=2.23       # liefert ccx.exe; Aufruf per subprocess
-  - python-gmsh         # ACHTUNG: zieht das Binaerpaket 'gmsh' nach.
-                        # 'gmsh' allein waere nur das Programm ohne Python-Modul.
+  # --- Nachweis, optional ---
+  # CalculiX ist seit dem 03.10.2026 von Smart App Control blockiert (es laedt
+  # libgfortran-5.dll). Der Nachweis laeuft deshalb standardmaessig ueber
+  # scikit-fem; CalculiX bleibt als zusaetzliche, vollstaendig unabhaengige
+  # Gegenprobe, wo es verfuegbar ist. Die Engine darf es nicht voraussetzen.
+  - calculix=2.23
 
   # --- Entwicklung ---
   - pytest
@@ -47,19 +48,28 @@ dependencies:
   - mypy
   - pip
   - pip:
+      # Alles mit eigenen Binaerdateien kommt von hier (siehe Grundregel oben).
       - pymoto==2.0.1   # MIT; nicht auf conda-forge
-      - manifold3d      # nicht auf conda-forge (nur PyPI-Wheel)
+      - manifold3d      # nicht auf conda-forge
+      - gmsh>=4.15      # Vernetzung UND STEP-Leser; die conda-Fassung ist blockiert
+      - scikit-fem>=12  # Nachweis auf Tetraedern; reines Python, kein Binaercode
 
-# Die folgenden Pakete zieht conda als Abhaengigkeit mit herein, ihre
-# conda-forge-Fassung wird aber von Smart App Control blockiert. Sie werden
-# danach von scripts/umgebung_einrichten.ps1 gegen die PyPI-Fassung getauscht:
+# Was danach noch getauscht wird (scripts/umgebung_einrichten.ps1, Schritt 2):
+# conda zieht diese drei als Abhaengigkeit mit herein, ihre conda-forge-Fassung
+# wird aber blockiert:
 #
 #   scipy       blockiert: scipy/linalg/_flapack.cp312-win_amd64.pyd
 #   matplotlib  blockiert: matplotlib/ft2font...pyd   (von pyMOTO gebraucht)
 #   pyamg       blockiert: pyamg/amg_core/air...pyd
 #
+# Nicht mehr enthalten:
+#   pythonocc-core -> blockiert, und Gmsh bringt OpenCASCADE selbst mit und
+#     liest STEP (gemessen: Volumen exakt auf 2,2e-16). Siehe OP-7.
+#   python-gmsh -> ersetzt durch das PyPI-Wheel; beide zugleich wuerden sich
+#     in die Quere kommen.
+#
 # Nicht enthalten, bewusst:
-#   pypardiso + mkl -> erst in Spike A, dort wird es gemessen. Vorsicht: Intels
-#     MKL ist signiert, der conda-forge-Shim davor nicht (siehe oben).
+#   pypardiso + mkl -> OP-2: laeuft nur mit Intels PyPI-MKL, und als direkter
+#     Loeser bringt es gegenueber AMG nichts. Begruendung in docs/befunde.md.
 #   pyvista, pyvistaqt, PySide6 -> erst fuer M8 (Oberflaeche).
 #   pint -> siehe docs/umgebung.md, derzeit ohne erkennbaren Nutzen.

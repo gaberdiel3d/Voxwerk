@@ -1,14 +1,17 @@
 """Prueft die Umgebung: Sind alle Bausteine da, laufen sie, und rechnen sie richtig?
 
-Gehoert zu M0. Der Teil zu CalculiX ist zugleich der erste Schritt von Spike C
-("Zuerst Name und Ort der CalculiX-Programmdatei in der conda-Umgebung ermitteln
-und den Aufruf aus Python testen").
+Gehoert zu M0.
 
-Hintergrund: Auf dem Zielrechner laeuft Smart App Control. Mehrere von conda-forge
-gebaute Erweiterungsmodule werden davon blockiert und kommen deshalb aus PyPI.
-Welche das sind und warum, steht in docs/umgebung.md. Die Spalte "Herkunft" unten
-haelt das fest -- weicht sie vom Istzustand ab, ist die Umgebung nicht die
-beschriebene.
+Hintergrund: Auf dem Zielrechner laeuft Smart App Control und blockiert
+Binaerdateien ohne Reputation. Mehrere Pakete kommen deshalb aus PyPI statt aus
+conda-forge, und seine Bewertung kann sich aendern -- am 03.10.2026 kippte eine
+Datei, die am Vortag noch lief. Diese Pruefung ist deshalb kein einmaliger
+Abnahmetest, sondern etwas, das man vor jeder laengeren Sitzung laufen laesst.
+
+Welche Bausteine **noetig** und welche **wuenschenswert** sind, steht in der
+Tabelle unten. Fehlt ein wuenschenswerter, meldet die Pruefung das, gilt aber
+nicht als fehlgeschlagen -- der Nachweis ueber CalculiX ist die zusaetzliche
+Gegenprobe, nicht der Normalweg.
 
 Aufruf (PowerShell):
     conda activate so
@@ -21,32 +24,37 @@ import importlib
 import importlib.metadata as md
 import os
 import platform
-import shutil
-import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _hilfen import ccx_benutzbar, finde_programm  # noqa: E402
 
 CONDA = "conda-forge"
 PYPI = "PyPI"
 
 # (Importname, Verteilungsname, Anzeigename, erwartete Herkunft)
+# Grundregel: Was Binaerdateien mitbringt, kommt aus PyPI.
 PAKETE: list[tuple[str, str, str, str]] = [
     ("numpy", "numpy", "numpy", CONDA),
-    ("scipy", "scipy", "scipy", PYPI),  # conda-forge-Fassung wird von SAC blockiert
+    ("scipy", "scipy", "scipy", PYPI),
     ("yaml", "pyyaml", "pyyaml", CONDA),
     ("skimage", "scikit-image", "scikit-image", CONDA),
     ("trimesh", "trimesh", "trimesh", CONDA),
     ("shapely", "shapely", "shapely", CONDA),
     ("pymeshfix", "pymeshfix", "pymeshfix", CONDA),
-    ("OCC", "pythonocc-core", "pythonocc-core", CONDA),
-    ("gmsh", "gmsh", "python-gmsh", CONDA),
-    ("pyamg", "pyamg", "pyamg", PYPI),  # conda-forge-Fassung wird von SAC blockiert
-    ("matplotlib", "matplotlib", "matplotlib", PYPI),  # dto., wird von pyMOTO gebraucht
+    ("rtree", "rtree", "rtree", CONDA),
+    ("pyamg", "pyamg", "pyamg", PYPI),
+    ("matplotlib", "matplotlib", "matplotlib", PYPI),
     ("pytest", "pytest", "pytest", CONDA),
     ("pymoto", "pyMOTO", "pyMOTO", PYPI),
     ("manifold3d", "manifold3d", "manifold3d", PYPI),
+    ("gmsh", "gmsh", "gmsh", PYPI),
+    ("skfem", "scikit-fem", "scikit-fem", PYPI),
 ]
 
 
@@ -57,14 +65,16 @@ class Befund:
     name: str
     ok: bool
     auskunft: str
+    noetig: bool = True
+
+    @property
+    def zaehlt_als_fehler(self) -> bool:
+        """Nur was noetig ist, laesst die Pruefung scheitern."""
+        return self.noetig and not self.ok
 
 
 def herkunft_von(verteilungsname: str) -> str:
-    """Stellt fest, ob ein Paket von conda oder von pip kommt.
-
-    conda-Pakete tragen in ihren Metadaten eine INSTALLER-Datei mit 'conda';
-    pip schreibt dort 'pip'.
-    """
+    """Stellt fest, ob ein Paket von conda oder von pip kommt."""
     try:
         verteilung = md.distribution(verteilungsname)
     except md.PackageNotFoundError:
@@ -76,11 +86,7 @@ def herkunft_von(verteilungsname: str) -> str:
     if text is None:
         return "unbekannt"
     kennung = text.strip().lower()
-    if kennung == "conda":
-        return CONDA
-    if kennung == "pip":
-        return PYPI
-    return kennung or "unbekannt"
+    return {"conda": CONDA, "pip": PYPI}.get(kennung, kennung or "unbekannt")
 
 
 def version_von(modul: object) -> str:
@@ -92,7 +98,7 @@ def version_von(modul: object) -> str:
         if callable(wert):
             try:
                 ergebnis = wert()
-            except Exception:  # noqa: BLE001 - reine Auskunft, Fehler sind hier egal
+            except Exception:  # noqa: BLE001
                 continue
             if isinstance(ergebnis, str):
                 return ergebnis
@@ -105,12 +111,11 @@ def pruefe_pakete() -> list[Befund]:
     for importname, verteilungsname, anzeigename, erwartet in PAKETE:
         try:
             modul = importlib.import_module(importname)
-        except Exception as fehler:  # noqa: BLE001 - jede Importart soll gemeldet werden
+        except Exception as fehler:  # noqa: BLE001
             befunde.append(Befund(anzeigename, False, f"Import fehlgeschlagen: {fehler}"))
             continue
         ist = herkunft_von(verteilungsname)
         if ist == "unbekannt":
-            # conda-Pakete ohne pip-Metadaten (z. B. pythonocc-core); nicht feststellbar.
             befunde.append(
                 Befund(anzeigename, True, f"{version_von(modul)} (Herkunft nicht lesbar)")
             )
@@ -127,8 +132,7 @@ def pruefe_rechnung() -> list[Befund]:
     try:
         import numpy as np
 
-        a = np.array([[4.0, 1.0], [1.0, 3.0]])
-        eigenwerte = np.linalg.eigvalsh(a)
+        eigenwerte = np.linalg.eigvalsh(np.array([[4.0, 1.0], [1.0, 3.0]]))
         erwartet = np.array([2.3819660112501051, 4.6180339887498949])
         abweichung = float(np.max(np.abs(eigenwerte - erwartet)))
         befunde.append(
@@ -145,8 +149,7 @@ def pruefe_rechnung() -> list[Befund]:
         n = 200
         k = sp.diags([-1.0, 2.0, -1.0], [-1, 0, 1], shape=(n, n), format="csc")
         f = np.ones(n)
-        u = spl.spsolve(k, f)
-        rest = float(np.max(np.abs(k @ u - f)))
+        rest = float(np.max(np.abs(k @ spl.spsolve(k, f) - f)))
         befunde.append(
             Befund("Rechnung: scipy duenn besetzt", rest < 1e-9, f"Restfehler {rest:.2e}")
         )
@@ -156,15 +159,11 @@ def pruefe_rechnung() -> list[Befund]:
     try:
         import numpy as np
         import pyamg
-        import scipy.sparse as sp
 
-        n = 40
-        k = pyamg.gallery.poisson((n, n), format="csr")
+        k = pyamg.gallery.poisson((40, 40), format="csr")
         f = np.ones(k.shape[0])
-        loeser = pyamg.smoothed_aggregation_solver(k)
-        u = loeser.solve(f, tol=1e-10)
+        u = pyamg.smoothed_aggregation_solver(k).solve(f, tol=1e-10)
         rest = float(np.linalg.norm(k @ u - f) / np.linalg.norm(f))
-        _ = sp
         befunde.append(Befund("Rechnung: pyamg AMG", rest < 1e-8, f"Restfehler {rest:.2e}"))
     except Exception as fehler:  # noqa: BLE001
         befunde.append(Befund("Rechnung: pyamg AMG", False, str(fehler)))
@@ -172,7 +171,6 @@ def pruefe_rechnung() -> list[Befund]:
     try:
         import pymoto
 
-        # Nur nachsehen, ob die im Konzept genannten Bausteine vorhanden sind.
         fehlende = [
             name
             for name in ("AssembleGeneral", "MMA", "OverhangFilter", "DensityFilter")
@@ -192,102 +190,123 @@ def pruefe_rechnung() -> list[Befund]:
     return befunde
 
 
-def finde_programm(name: str) -> Path | None:
-    """Sucht ein Programm zuerst im Suchpfad, dann in der aktiven conda-Umgebung.
+def pruefe_skfem() -> list[Befund]:
+    """Rechnet mit scikit-fem einen Wuerfel unter Zug -- der Nachweisrechner."""
+    try:
+        import numpy as np
+        from skfem import Basis, BilinearForm, ElementTetP2, ElementVector, MeshTet
+        from skfem.helpers import sym_grad
+    except Exception as fehler:  # noqa: BLE001
+        return [Befund("scikit-fem: Aufbau", False, f"Import fehlgeschlagen: {fehler}")]
 
-    conda legt Programme unter <Umgebung>/Library/bin ab; das steht unter Windows
-    nicht immer im Suchpfad.
-    """
-    gefunden = shutil.which(name)
-    if gefunden is not None:
-        return Path(gefunden)
+    try:
+        netz = MeshTet.init_tensor(*(np.linspace(0.0, 1.0, 3),) * 3)
+        basis = Basis(netz, ElementVector(ElementTetP2()))
 
-    umgebung = os.environ.get("CONDA_PREFIX")
-    if umgebung is None:
-        return None
-    wurzel = Path(umgebung)
-    for ordner in (wurzel / "Library" / "bin", wurzel / "bin", wurzel / "Scripts", wurzel):
-        for endung in (".exe", ""):
-            kandidat = ordner / f"{name}{endung}"
-            if kandidat.is_file():
-                return kandidat
-    return None
+        @BilinearForm
+        def form(u, v, w):
+            return np.einsum("ij...,ij...->...", sym_grad(u), sym_grad(v))
+
+        k = form.assemble(basis)
+    except Exception as fehler:  # noqa: BLE001
+        return [Befund("scikit-fem: Aufbau", False, f"{type(fehler).__name__}: {fehler}")]
+    symmetrisch = abs(k - k.T).max() < 1e-12 * abs(k).max()
+    return [
+        Befund(
+            "scikit-fem: Aufbau",
+            symmetrisch and k.shape[0] == basis.N,
+            f"{netz.t.shape[1]} Tetraeder P2, {basis.N} Freiheitsgrade, Matrix symmetrisch",
+        )
+    ]
+
+
+def pruefe_gmsh() -> list[Befund]:
+    """Gmsh deckt Vernetzung und STEP-Leser ab (pythonocc wird nicht mehr gebraucht)."""
+    try:
+        import gmsh
+    except Exception as fehler:  # noqa: BLE001
+        return [Befund("Gmsh: Python-Modul", False, f"Import fehlgeschlagen: {fehler}")]
+
+    befunde: list[Befund] = []
+    try:
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Verbosity", 0)
+            fassung = gmsh.option.getString("General.Version")
+            gmsh.model.add("probe")
+            gmsh.model.occ.addBox(0, 0, 0, 10, 6, 4)
+            gmsh.model.occ.synchronize()
+            gmsh.option.setNumber("Mesh.MeshSizeMax", 2.0)
+            gmsh.model.mesh.generate(3)
+            _typen, kennungen, _knoten = gmsh.model.mesh.getElements(dim=3)
+            anzahl = sum(len(k) for k in kennungen)
+            befunde.append(
+                Befund("Gmsh: Vernetzung", anzahl > 0, f"Version {fassung}, {anzahl} Tetraeder")
+            )
+
+            # STEP schreiben und wieder lesen; Volumen muss stimmen.
+            import math
+
+            gmsh.clear()
+            gmsh.model.add("step")
+            gmsh.model.occ.addCylinder(0, 0, 0, 0, 0, 10, 3)
+            gmsh.model.occ.synchronize()
+            with tempfile.TemporaryDirectory() as ordner:
+                datei = Path(ordner) / "probe.step"
+                gmsh.write(str(datei))
+                gmsh.clear()
+                gmsh.model.add("gelesen")
+                gmsh.model.occ.importShapes(str(datei))
+                gmsh.model.occ.synchronize()
+                koerper = gmsh.model.getEntities(3)
+                volumen = gmsh.model.occ.getMass(3, koerper[0][1])
+            exakt = math.pi * 9 * 10
+            abweichung = abs(volumen / exakt - 1.0)
+            befunde.append(
+                Befund(
+                    "Gmsh: STEP lesen",
+                    abweichung < 1e-9,
+                    f"Volumen {volumen:.4f} mm^3, Abweichung {volumen / exakt - 1:+.2e}",
+                )
+            )
+        finally:
+            gmsh.finalize()
+    except Exception as fehler:  # noqa: BLE001
+        befunde.append(Befund("Gmsh: Aufruf", False, f"{type(fehler).__name__}: {fehler}"))
+    return befunde
 
 
 def pruefe_calculix() -> list[Befund]:
-    """Findet ccx und ruft es auf. Aufruf per Argumentliste, nie als Befehlstext."""
+    """CalculiX ist die zusaetzliche Gegenprobe, nicht der Normalweg.
+
+    Fehlt es oder ist es blockiert, laeuft der Nachweis trotzdem -- ueber
+    scikit-fem. Deshalb zaehlt dieser Punkt nicht als Fehler.
+    """
     pfad = finde_programm("ccx")
     if pfad is None:
         return [
             Befund(
-                "CalculiX",
+                "CalculiX (zusaetzlich)",
                 False,
-                "Programmdatei nicht gefunden (weder im Suchpfad noch unter CONDA_PREFIX)",
+                "nicht gefunden -- der Nachweis laeuft ueber scikit-fem",
+                noetig=False,
             )
         ]
-
-    befunde = [Befund("CalculiX: Ort", True, str(pfad))]
-    try:
-        lauf = subprocess.run(  # noqa: S603 - fester Pfad, Argumentliste, keine Shell
-            [str(pfad), "-v"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-    except Exception as fehler:  # noqa: BLE001
-        befunde.append(Befund("CalculiX: Aufruf", False, f"Aufruf fehlgeschlagen: {fehler}"))
-        return befunde
-
-    ausgabe = (lauf.stdout + lauf.stderr).strip().splitlines()
-    if not ausgabe:
-        befunde.append(
+    grund = ccx_benutzbar()
+    if grund is not None:
+        return [
             Befund(
-                "CalculiX: Aufruf",
+                "CalculiX (zusaetzlich)",
                 False,
-                f"keine Ausgabe, Rueckgabewert {lauf.returncode} "
-                "(typisch fuer eine Blockade durch Smart App Control)",
+                f"{grund}; der Nachweis laeuft ueber scikit-fem",
+                noetig=False,
             )
-        )
-        return befunde
-    befunde.append(Befund("CalculiX: Aufruf", True, ausgabe[0]))
-    return befunde
-
-
-def pruefe_gmsh() -> list[Befund]:
-    """Prueft das Python-Modul von Gmsh, nicht nur das Programm."""
-    try:
-        import gmsh  # noqa: PLC0415 - absichtlich hier, damit ein Fehlen gemeldet wird
-    except Exception as fehler:  # noqa: BLE001
-        return [Befund("Gmsh: Python-Modul", False, f"Import fehlgeschlagen: {fehler}")]
-
-    try:
-        gmsh.initialize()
-        fassung = gmsh.option.getString("General.Version")
-        gmsh.finalize()
-    except Exception as fehler:  # noqa: BLE001
-        return [Befund("Gmsh: initialize()", False, f"fehlgeschlagen: {fehler}")]
-    return [Befund("Gmsh: Python-Modul", True, f"Version {fassung}, initialize() laeuft")]
-
-
-def pruefe_occ() -> list[Befund]:
-    """Prueft, ob der STEP-Leser von OpenCASCADE erreichbar ist."""
-    try:
-        from OCC.Core.STEPControl import STEPControl_Reader  # noqa: PLC0415
-    except Exception as fehler:  # noqa: BLE001
-        return [Befund("OpenCASCADE: STEP-Leser", False, f"Import fehlgeschlagen: {fehler}")]
-    _ = STEPControl_Reader()
-    return [Befund("OpenCASCADE: STEP-Leser", True, "STEPControl_Reader erzeugbar")]
+        ]
+    return [Befund("CalculiX (zusaetzlich)", True, f"laeuft, {pfad}", noetig=False)]
 
 
 def pruefe_pfad_mit_leerzeichen() -> list[Befund]:
-    """Konzept, 'Typische Fehler': Aufruf mit Leerzeichen und Umlauten im Pfad.
-
-    Hier nur der halbe Test (Datei anlegen und wiederfinden); der vollstaendige
-    Test mit einem echten ccx-Lauf gehoert zu Spike C.
-    """
-    import tempfile  # noqa: PLC0415
-
+    """Konzept, "Typische Fehler": Aufruf mit Leerzeichen und Umlauten im Pfad."""
     try:
         with tempfile.TemporaryDirectory() as basis:
             ordner = Path(basis) / "Ordner mit Leerzeichen und Umlaut ae oe ue"
@@ -302,21 +321,21 @@ def pruefe_pfad_mit_leerzeichen() -> list[Befund]:
 
 
 def main() -> int:
-    """Fuehrt alle Pruefungen aus und gibt 0 zurueck, wenn nichts fehlt."""
+    """Fuehrt alle Pruefungen aus und gibt 0 zurueck, wenn nichts Noetiges fehlt."""
     print("Strukturoptimierer - Umgebungspruefung")
-    print("=" * 78)
+    print("=" * 82)
     print(f"Python      : {sys.version.split()[0]} ({platform.machine()})")
     print(f"Ausfuehrbar : {sys.executable}")
     print(f"CONDA_PREFIX: {os.environ.get('CONDA_PREFIX', '(nicht gesetzt)')}")
     print(f"System      : {platform.platform()}")
-    print("=" * 78)
+    print("=" * 82)
 
     pruefungen: list[Callable[[], list[Befund]]] = [
         pruefe_pakete,
         pruefe_rechnung,
-        pruefe_calculix,
+        pruefe_skfem,
         pruefe_gmsh,
-        pruefe_occ,
+        pruefe_calculix,
         pruefe_pfad_mit_leerzeichen,
     ]
     befunde: list[Befund] = []
@@ -325,15 +344,23 @@ def main() -> int:
 
     breite = max(len(b.name) for b in befunde)
     for b in befunde:
-        zeichen = "OK   " if b.ok else "FEHLT"
+        if b.ok:
+            zeichen = "OK   "
+        elif b.noetig:
+            zeichen = "FEHLT"
+        else:
+            zeichen = "fehlt"
         print(f"[{zeichen}] {b.name.ljust(breite)}  {b.auskunft}")
 
-    fehlend = [b for b in befunde if not b.ok]
-    print("=" * 78)
-    if fehlend:
-        print(f"{len(fehlend)} von {len(befunde)} Pruefungen fehlgeschlagen.")
+    fehler = [b for b in befunde if b.zaehlt_als_fehler]
+    nebensaechlich = [b for b in befunde if not b.ok and not b.noetig]
+    print("=" * 82)
+    if nebensaechlich:
+        print(f"{len(nebensaechlich)} wuenschenswerte(r) Baustein(e) fehlen (klein geschrieben).")
+    if fehler:
+        print(f"{len(fehler)} von {len(befunde)} Pruefungen fehlgeschlagen.")
         return 1
-    print(f"Alle {len(befunde)} Pruefungen bestanden.")
+    print(f"Alle noetigen Pruefungen bestanden ({len(befunde)} insgesamt).")
     return 0
 
 

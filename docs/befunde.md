@@ -682,3 +682,48 @@ Der Nutzer will das Programm spaeter auf anderen Rechnern laufen lassen.
 
 **Offen und zu entscheiden:** ob CalculiX durch scikit-fem ersetzt wird, und ob
 Gmsh als Modul oder als Programm angebunden wird.
+
+### Entscheidung zu OP-7 (03.10.2026)
+
+**Der Nachweis laeuft ueber scikit-fem mit quadratischen Tetraedern. CalculiX
+bleibt als zusaetzliche, vollstaendig unabhaengige Gegenprobe, wo es verfuegbar
+ist.** Die Engine darf CalculiX nicht voraussetzen.
+
+Begruendung: Der Normalweg muss ueberall funktionieren -- auch auf einem
+spaeteren Zielrechner mit Smart App Control, und das Programm soll laut Nutzer
+spaeter auf anderen Rechnern laufen. Wo CalculiX laeuft, ist seine
+Unabhaengigkeit ein echter Gewinn, den man nicht verschenken muss; dafuer sieht
+das Konzept unter `validation/` ohnehin eine Adapterschicht vor.
+
+Was das fuer den Code heisst:
+
+- `validation/` bekommt **zwei Umsetzungen** hinter einer Schnittstelle:
+  `NachweisSkfem` (immer da) und `NachweisCalculix` (wenn vorhanden).
+- Die Pruefung der Umgebung unterscheidet jetzt **noetig** und
+  **wuenschenswert**. Ein fehlendes CalculiX laesst sie nicht scheitern.
+- Beulen (`*BUCKLE`) ist mit scikit-fem nicht fertig vorhanden. Wenn es
+  gebraucht wird, ist es ein Eigenwertproblem, das wir selbst formulieren --
+  oder es laeuft nur dort, wo CalculiX verfuegbar ist. Entscheidung vertagt
+  bis M6.
+- **Fuer den Nachweis sind quadratische Tetraeder Pflicht.** Lineare waeren
+  schlechter als das Voxelmodell, das sie pruefen sollen -- der Nachweis
+  wuerde dann das Falsche zeigen. Das gehoert als Pruefung in `validation/`.
+
+### Umstellung der Werkzeugkette
+
+| Aufgabe | vorher | jetzt |
+|---|---|---|
+| STEP lesen | `pythonocc-core` (conda) | **`gmsh`** (PyPI) |
+| Vernetzen | `python-gmsh` (conda) | **`gmsh`** (PyPI) |
+| Nachweis | `calculix` (conda) | **`scikit-fem`** (PyPI), CalculiX optional |
+
+Grundregel, die sich aus allen Messungen ergibt und jetzt in `environment.yml`
+steht: **Was Binaerdateien mitbringt, kommt aus PyPI.** Aus conda-forge kommt
+nur noch, was es auf PyPI nicht gibt oder was ohne eigene Binaerdateien
+auskommt.
+
+Noch offen (M3): **Gmsh steht unter GPL.** Als Python-Modul im selben Prozess
+eingebunden faerbt die Lizenz auf das Programm ab, als eigenstaendiges Programm
+per subprocess nicht. Das PyPI-Paket bringt beides mit. Die Entscheidung
+bestimmt die Schnittstelle des Adapters und sollte fallen, bevor `validation/`
+geschrieben wird.

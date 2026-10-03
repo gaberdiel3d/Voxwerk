@@ -253,3 +253,28 @@ uebersprungen statt rot -- der Fehler liegt nicht im Code. Dasselbe Muster
 gehoert spaeter in den Adapter unter `validation/`.
 
 Die Entscheidung, wie es weitergeht, steht aus.
+
+### Nachtrag: die Bewertung kippte am selben Tag zurueck (03.10.2026, 18:20)
+
+Rund zwei Stunden nach den Blockaden lief CalculiX wieder. Geprueft:
+
+- `libgfortran-5.dll` traegt weiterhin den Zeitstempel 25.09.2026 -- **dieselbe
+  Datei**, unveraendert.
+- Der conda-Abgleich dazwischen hat nur `python-gmsh`, `gmsh` und
+  `pythonocc-core` **entfernt** und `libgfortran` nicht angefasst.
+- Seitdem keine neuen Blockaden im Protokoll.
+
+Damit ist belegt: Microsofts Reputationsdienst aendert seine Einschaetzung
+**in beide Richtungen**, innerhalb von Stunden, ohne dass sich an der Datei
+etwas aendert.
+
+**Das ist kein Grund zur Entwarnung, sondern die Begruendung fuer die
+Architektur.** Ein Werkzeug, dessen Verfuegbarkeit tagesformabhaengig ist, darf
+nicht im Normalweg liegen. Deshalb laeuft der Nachweis ueber scikit-fem (reines
+Python, nichts zu blockieren) und CalculiX nur als zusaetzliche Gegenprobe --
+siehe OP-7 in `befunde.md`.
+
+Fuer die Pruefung heisst das: `spikes/umgebung_pruefen.py` unterscheidet jetzt
+**noetige** und **wuenschenswerte** Bausteine. Ein fehlendes CalculiX laesst sie
+nicht scheitern, und die davon abhaengigen Tests ueberspringen statt rot zu
+werden.

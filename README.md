@@ -41,6 +41,9 @@ conda activate so
 Das Skript legt die conda-Umgebung `so` an, tauscht drei Pakete gegen ihre
 PyPI-Fassung und prueft anschliessend jeden Baustein einzeln.
 
+Grundregel der Umgebung: **Was Binaerdateien mitbringt, kommt aus PyPI.**
+Dieselben Pakete aus conda-forge werden von Smart App Control blockiert.
+
 **Der Tausch ist kein Schoenheitsfehler, sondern noetig:** Auf dem Zielrechner
 laeuft Smart App Control und blockiert mehrere von conda-forge gebaute
 Binaerdateien, darunter die, an der numpy, scipy und `ccx.exe` haengen.
