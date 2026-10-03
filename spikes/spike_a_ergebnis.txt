@@ -1,0 +1,38 @@
+﻿
+Spike A: Loesermessung
+System: Windows-11-10.0.26200-SP0, Python 3.12.14
+Aufgabe: Quader mit zentralem Balken aus 30% Material, Rest E_min = 1e-09, links eingespannt, Last an der Stirnseite.
+CG-Toleranz 1e-08, Zeitgrenze je Messung 900 s
+============================================================================================
+16000 Elemente (40x20x20)
+  Loeser                  Zeit Iter.   Speicher   Residuum   Urteil
+  ----------------------------------------------------------------------------------------
+  direkt_lu            44.66 s     -    1973 MB   1.7e-12   ok
+  cg_jacobi             1.05 s   231     943 MB   9.7e-09   ok
+  cg_mehrgitter         1.15 s     8     943 MB   3.2e-09   ok
+  amg_starrkoerper      1.59 s    15     943 MB   5.5e-09   ok
+  pardiso                  - s     -       - MB         -   nicht verfuegbar: ImportError: Intel MKL Pardiso solver 
+(mkl) cannot be found. 
+57344 Elemente (56x32x32)
+  Loeser                  Zeit Iter.   Speicher   Residuum   Urteil
+  ----------------------------------------------------------------------------------------
+  direkt_lu                -     -          -         -   uebersprungen
+  cg_jacobi             5.55 s   329    2939 MB   9.3e-09   ok
+  cg_mehrgitter        17.99 s     7    2940 MB   4.9e-09   ok
+  amg_starrkoerper      6.57 s    19    2939 MB   9.0e-09   ok
+  pardiso                  - s     -       - MB         -   nicht verfuegbar: ImportError: Intel MKL Pardiso solver 
+(mkl) cannot be found. 
+153600 Elemente (96x40x40)
+  Loeser                  Zeit Iter.   Speicher   Residuum   Urteil
+  ----------------------------------------------------------------------------------------
+  direkt_lu                -     -          -         -   uebersprungen
+  cg_jacobi            21.22 s   500    7540 MB   9.6e-09   ok
+  cg_mehrgitter       160.86 s     7    7540 MB   4.7e-09   ok
+  amg_starrkoerper     18.24 s    18    7540 MB   4.6e-09   ok
+  pardiso                  - s     -       - MB         -   nicht verfuegbar: ImportError: Intel MKL Pardiso solver 
+(mkl) cannot be found. 
+============================================================================================
+Schnellster brauchbarer Loeser bei 153600 Elementen: amg_starrkoerper mit 18.24 s und 7540 MB.
+Hochgerechnet auf 150 Iterationen: 45.6 min je Optimierungslauf (eine Loesung je Iteration, ein Lastfall).
+
+

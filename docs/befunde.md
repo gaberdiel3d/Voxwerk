@@ -38,13 +38,33 @@ gross ausfaellt, ist das ein Kandidat fuer Version 2.
 
 ### OP-2 PyPardiso unter Smart App Control
 
-**Stand:** 02.10.2026, offen, wird in Spike A gemessen.
+**Stand:** 03.10.2026, geklaert. Es laeuft -- aber nur ueber PyPI, nicht ueber
+conda-forge. Aufnahme in die Umgebung trotzdem **nicht empfohlen**.
 
-PyPardiso braucht Intels MKL. Intels MKL ist signiert, der Weiterleitungs-Shim
-von conda-forge davor nicht -- und genau der wird auf diesem Rechner blockiert
-(siehe `umgebung.md`). Ob PyPardiso trotzdem laeuft, ist offen. Faellt es aus,
-bleiben AMG (pyamg) und die direkten SciPy-Loeser; eine Luecke entstuende nicht,
-aber Spike A haette eine Loeservariante weniger zu vergleichen.
+Zwei getrennte Befunde:
+
+1. **In der Umgebung `so` nicht verfuegbar.** Spike A meldet
+   `ImportError: Intel MKL Pardiso solver (mkl) cannot be found`. Ursache ist
+   der blockierte conda-forge-Shim, nicht Intels MKL selbst.
+2. **Mit den MKL-Wheels von PyPI laeuft es.** In einem eigenen venv geprueft
+   (numpy, scipy, pypardiso aus PyPI): 64.000 Unbekannte in 2,08 s, Residuum
+   3,8e-14. Intels PyPI-Wheels kommen durch Smart App Control, weil sie von
+   Intel signiert sind.
+
+**Empfehlung: nicht aufnehmen.** Gruende:
+
+- PARDISO ist ein **direkter** Loeser. Er waere schneller als SuperLU, haette
+  aber denselben Speicherverlauf -- und der Speicher ist laut Spike A die
+  eigentliche Grenze, nicht die Zeit. Bei 153.600 Elementen liegen schon
+  7,5 GB allein im Zusammenbau.
+- AMG mit Starrkoerpermoden loest dieselbe Aufgabe in 18 s mit flacher
+  Iterationszahl. Ein direkter Loeser bringt dort nichts mehr.
+- Es hiesse, zwei MKL-Quellen in einer Umgebung zu mischen (conda-forge hat
+  `mkl 2026.1.0` noch liegen). Das ist genau die Art von Gemisch, die spaeter
+  schwer auffindbare Fehler macht.
+
+Wenn die Zahl fuer die Vollstaendigkeit von Spike A gebraucht wird, laesst sie
+sich in einem eigenen venv nachmessen, ohne `so` anzufassen.
 
 ### OP-3 Groesse der Filtermatrix
 
@@ -125,8 +145,88 @@ Abweichungen gegenueber dem Konzept, jeweils mit Grund:
 
 ### Spike A -- Loeser
 
-Noch nicht gelaufen. Eine Vorabmessung steht weiter unten; sie ist nach dem
-Ergebnis von Spike E entstanden und ersetzt den Spike nicht.
+**Gelaufen** (03.10.2026). `spikes/spike_a_loeser.py`, Rohausgabe in
+`spikes/spike_a_ergebnis.txt`.
+
+Aufgabe nach Konzept: Quader mit zentralem Balken aus 30 % Material, Rest mit
+E_min = 1e-9, links eingespannt, Last an der Stirnseite -- **auf dem Balken**,
+nicht im Hohlraum. CG-Toleranz 1e-8. Jede Messung laeuft in einem eigenen
+Prozess (sonst verfaelscht der Hoechststand des ersten Laufs den Spitzenspeicher
+aller weiteren, und ein Loeser, der den Speicher sprengt, reisst die Messreihe
+mit). Jede Loesung wird ueber das echte Residuum ||K u - f|| / ||f|| geprueft.
+
+| Elemente | Loeser | Zeit | Iterationen | Spitzenspeicher | Residuum |
+|---|---|---|---|---|---|
+| 16.000 | direkt (SuperLU) | 44,66 s | -- | 1.973 MB | 1,7e-12 |
+| 16.000 | CG + Jacobi | **1,05 s** | 231 | 943 MB | 9,7e-09 |
+| 16.000 | CG + Mehrgitter | 1,15 s | 8 | 943 MB | 3,2e-09 |
+| 16.000 | AMG + Starrkoerpermoden | 1,59 s | 15 | 943 MB | 5,5e-09 |
+| 57.344 | direkt (SuperLU) | uebersprungen | | | |
+| 57.344 | CG + Jacobi | **5,55 s** | 329 | 2.939 MB | 9,3e-09 |
+| 57.344 | CG + Mehrgitter | 17,99 s | 7 | 2.940 MB | 4,9e-09 |
+| 57.344 | AMG + Starrkoerpermoden | 6,57 s | 19 | 2.939 MB | 9,0e-09 |
+| 153.600 | direkt (SuperLU) | uebersprungen | | | |
+| 153.600 | CG + Jacobi | 21,22 s | 500 | 7.540 MB | 9,6e-09 |
+| 153.600 | CG + Mehrgitter | 160,86 s | 7 | 7.540 MB | 4,7e-09 |
+| 153.600 | AMG + Starrkoerpermoden | **18,24 s** | 18 | 7.540 MB | 4,6e-09 |
+
+Der direkte Loeser wurde nach der ersten Groesse uebersprungen: 44,7 s und
+knapp 2 GB bei 16.000 Elementen, und ein frueherer Versuch bei 54.000 Elementen
+belegte ueber 11,8 GB, ohne in zehn Minuten fertig zu werden.
+
+#### Was die Zahlen sagen
+
+**Die Zeit ist nicht der Punkt, die Iterationszahl ist es.** Bei neunfacher
+Elementzahl:
+
+| Loeser | Iterationen 16k -> 154k | Verhalten |
+|---|---|---|
+| AMG + Starrkoerpermoden | 15 -> 19 -> 18 | **bleibt flach** |
+| CG + Mehrgitter | 8 -> 7 -> 7 | bleibt flach |
+| CG + Jacobi | 231 -> 329 -> 500 | waechst mit der Groesse |
+
+Eine flache Iterationszahl ist das Kennzeichen eines skalierenden
+Vorkonditionierers: Der Aufwand waechst dann linear mit der Elementzahl. Jacobi
+tut das nicht; es gewinnt bei 16.000 Elementen knapp, faellt bei 154.000 schon
+zurueck und wird bei groesseren oder schlechter konditionierten Aufgaben weiter
+abfallen. Genau das passiert in der Optimierung, wenn Material verschwindet.
+
+**Das geometrische Mehrgitter von pyMOTO braucht die wenigsten Iterationen, aber
+jede ist sehr teuer**: 160,86 s fuer sieben Iterationen sind rund 23 s je
+Anwendung. In der jetzigen Einstellung (V-Zyklus, `smooth_steps=5`) ist es bei
+dieser Groesse nicht brauchbar. Es laesst sich vermutlich abstimmen; das ist
+eine Option, kein Hindernis.
+
+**Der Speicher haengt nicht am Loeser.** Alle drei iterativen Verfahren liegen
+bei derselben Zahl (943 / 2.939 / 7.540 MB). Der Verbrauch entsteht beim
+Zusammenbau der Steifigkeitsmatrix, nicht beim Loesen. Bei 153.600 Elementen
+sind 7,5 GB von 24 GB belegt -- damit ist der Speicher und nicht die Rechenzeit
+die eigentliche Grenze. Fuer groessere Gitter muesste der Zusammenbau sparsamer
+werden.
+
+#### Falle: Mehrgitter verlangt gerade Gitterabmessungen
+
+Ein erster Anlauf verwendete 60x31x31 und 85x42x42. Das geometrische Mehrgitter
+bricht dann mit `AssertionError: Domain sizes must be divisible by 2` ab, weil
+es das Gitter vergroebern muss -- und genau der Loeser fehlte dadurch in der
+Messreihe. Die Groessen sind jetzt durch 8 teilbar. **Fuer die Engine heisst
+das:** Wenn das Mehrgitter benutzt wird, darf die Gittergroesse nicht frei aus
+der Voxelgroesse folgen, sondern muss aufgerundet werden. Das gehoert in die
+Pruefungen vor dem Rechnen.
+
+#### Vorschlag zur Entscheidung (Abnahme M0)
+
+- **Loeser: AMG (pyamg, smoothed aggregation) mit den Starrkoerpermoden als
+  Nahnullraum, beschleunigt mit CG.** Nicht weil es bei jeder Groesse das
+  schnellste ist, sondern weil seine Iterationszahl flach bleibt. Bei der
+  groessten gemessenen Aufgabe ist es ohnehin das schnellste.
+- **CG + Jacobi bleibt als zweite Umsetzung** hinter derselben Schnittstelle
+  `LinearSolver`; bei kleinen Aufgaben ist es schneller und braucht keinen
+  Aufbau.
+- **Der direkte Loeser bleibt** fuer kleine Faelle und als Gegenprobe in Tests.
+- **Gittergroesse: bis etwa 150.000 Elemente** auf diesem Rechner. Begrenzend
+  ist der Speicher (7,5 GB von 24 GB), nicht die Zeit. Ein Lauf mit 150
+  Iterationen und einem Lastfall dauert dann rund **46 Minuten**.
 
 ### Spike C -- CalculiX und orthotropes Material
 

@@ -12,7 +12,7 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 | Spike | Stand |
 |---|---|
-| A Loeser | offen -- **der kritische Spike**, siehe Zeitmessung in Spike E |
+| A Loeser | **gelaufen**: AMG mit Starrkoerpermoden gewinnt, 18 s bei 153.600 Elementen |
 | C CalculiX und orthotropes Material | **bestanden**, Abweichung 0,0000 % (Grenze 1 %) |
 | D Netz | **bestanden**, Netz wasserdicht, Bohrung nach Boolean 6,0042 mm bei 6,000 mm Soll |
 | E pyMOTO als Geruest | **bestanden**, feste und leere Zonen gehen, Gradiententest 0/178 ausserhalb der Toleranz |
