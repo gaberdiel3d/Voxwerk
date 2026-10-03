@@ -25,7 +25,11 @@ from strukturoptimierer.fem.loeser import (
     starrkoerpermoden,
     waehle_loeser,
 )
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
+from strukturoptimierer.fem.operator import (
+    FEOperator,
+    nachgiebigkeit_und_ableitung,
+    simp_skalierung,
+)
 
 __all__ = [
     "ANZAHL_FREIHEITSGRADE",
@@ -42,6 +46,7 @@ __all__ = [
     "in_kraftvektor",
     "knotenkraefte",
     "moment_als_kraeftepaar",
+    "nachgiebigkeit_und_ableitung",
     "pruefe_resultierende",
     "elementsteifigkeit",
     "elementvolumen",

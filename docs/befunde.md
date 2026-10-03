@@ -12,7 +12,8 @@ erweist, gehoert spaeter ins Konzept zurueck.
 
 ### OP-1 Lager starr, Lasteinleitung weich
 
-**Stand:** 02.10.2026, entschieden -- Konzept bleibt, Wirkung wird gemessen.
+**Stand:** 03.10.2026, **beziffert und abgeschlossen**. Konzept bleibt; die
+Wirkung ist gemessen und steht im Bericht.
 
 Das Konzept begruendet ausfuehrlich, warum die Kraft **nicht** ueber eine starre
 Kopplung eingeleitet wird ("Eine starre Kopplung wuerde das Loch kuenstlich
@@ -30,11 +31,54 @@ konservativ einfache Variante, es gibt keine zusaetzlichen Freiheitsgrade, und
 eine nachgiebige Lagerung braucht Annahmen (Bolzensteifigkeit, Spiel), die in
 Version 1 niemand belegen kann.
 
-**Zu tun in M1:** Beim Vergleich mit CalculiX wird die Wirkung beziffert --
-Nachgiebigkeit und Spannung in Lagernaehe, einmal mit voll gesperrter Wandung
-und einmal mit einer nachgiebigeren Lagerung als Gegenprobe. Das Ergebnis wird
-hier eingetragen und erscheint als Hinweis im Bericht. Wenn der Unterschied
-gross ausfaellt, ist das ein Kandidat fuer Version 2.
+**Beziffert am 03.10.2026** (`spikes/op1_lagerung.py`). Platte 40 x 20 x 6 mm,
+zwei Bohrungen r = 3 mm, Voxelkante 1 mm, Last 200 N als Bolzenpressung an der
+rechten Bohrung, gelagert an der linken. Verglichen wurden drei Lagerungen:
+
+| Fall | gesperrte Freiheitsgrade | Nachgiebigkeit | ggue. A | Energie im Ring (max) | ggue. A |
+|---|---|---|---|---|---|
+| **A** ganze Wandung, alle drei Richtungen (**so steht es im Konzept**) | 588 | 38,28 | -- | 8,57e-2 | -- |
+| **B** nur die tragende Haelfte, alle drei Richtungen | 336 | 60,24 | **+57,4 %** | 4,07e-1 | **+375 %** |
+| **C** nur die tragende Haelfte, nur quer zur Bohrung | 227 | 60,29 | +57,5 % | 4,08e-1 | +376 % |
+
+Die Elementenergie `u_e^T K_e,0 u_e` steht hier fuer die oertliche
+Beanspruchung; richtige Spannungen kommen mit M6.
+
+**Was die Zahlen sagen:**
+
+1. **Der Unterschied ist gross.** Die starre Wandung macht das Bauteil um
+   36 Prozent steifer (38,28 statt 60,24) und zeigt am Lager nur ein Fuenftel
+   der Beanspruchung. Die Sorge war also berechtigt.
+2. **Es liegt an "ganze gegen halbe Wandung", nicht an der Richtungswahl.**
+   B und C unterscheiden sich um 0,1 Prozent. Ob die Wandung entlang der
+   Bohrung gleiten darf, ist nahezu gleichgueltig; dass ein Bolzen nur
+   druecken und nicht ziehen kann, ist der ganze Effekt.
+3. **B ist nicht "die Wahrheit".** Eine wirkliche Schraubverbindung liegt
+   zwischen A und B -- Vorspannung, Reibung und Lochspiel entscheiden, wie
+   viel von der Wandung traegt. Die Zahl sagt also nicht "das Konzept liegt um
+   57 Prozent daneben", sondern "diese Modellierungsentscheidung ist 57
+   Prozent wert".
+
+**Folgen, und warum das Konzept trotzdem tragfaehig bleibt:**
+
+- Fuer die **Festigkeit** faengt das Konzept den Fehler selbst ab: Der
+  Versagensindex wird "ausserhalb der Lasteinleitungszonen" bewertet, und
+  "Lasteinleitungszone sind die Elemente der Lager- und Kraftauswahl plus zwei
+  Elementlagen darum". Genau der Bereich, in dem die Lagerung den Unterschied
+  macht, wird also ohnehin nicht bewertet. Das ist keine nachtraegliche
+  Rechtfertigung -- es steht so im Konzept und ist jetzt mit einer Zahl
+  unterlegt.
+- Fuer die **Optimierung** bleibt ein Einfluss: Die Nachgiebigkeit ist die
+  Zielfunktion, und ein um 36 Prozent zu steifes Lager verschiebt Material vom
+  Lager weg. Wie stark sich die Topologie dadurch aendert, laesst sich erst an
+  einem vollen Lauf sagen -- vorgemerkt fuer M2.
+- Fuer den **Bericht** gehoert ein Hinweis dazu: Die Lagerung ist starr
+  modelliert; die Nachgiebigkeit ist damit eine untere Schranke, die
+  Beanspruchung am Lager eine untere Schranke.
+
+**Kandidat fuer Version 2:** eine nachgiebige Lagerung mit Bolzensteifigkeit
+und Lochspiel als Eingaben. In Version 1 fehlen dafuer die Messwerte, und das
+Konzept schliesst sie ausdruecklich aus.
 
 ### OP-2 PyPardiso unter Smart App Control
 

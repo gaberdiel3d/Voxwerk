@@ -179,3 +179,78 @@ def simp_skalierung(
     if not (0.0 < e_min < 1.0):
         raise ValueError(f"E_min muss zwischen 0 und 1 liegen, angegeben ist {e_min}.")
     return e_min + np.clip(rho, 0.0, 1.0) ** strafexponent * (1.0 - e_min)
+
+
+def nachgiebigkeit_und_ableitung(
+    operator: FEOperator,
+    dichte: np.ndarray,
+    kraefte: list[np.ndarray] | tuple[np.ndarray, ...],
+    gewichte: np.ndarray | None = None,
+    e_min: float = 1e-9,
+    strafexponent: float = 3.0,
+    verfahren: str = "automatisch",
+) -> tuple[float, np.ndarray]:
+    """Nachgiebigkeit und ihre Ableitung nach der Dichte.
+
+    Konzept, M2, "Ablauf einer Iteration (verbindlich)", Schritte 3 bis 5:
+
+        s = E_min + rho^p (1 - E_min);  K = Summe s_e KE0
+        je Lastfall: u = K^-1 f,  c_k = f^T u,  ce_k = u_e^T KE0 u_e
+        c = Summe w_k c_k
+        dc/drho_e = -p rho^(p-1) (1 - E_min) Summe w_k ce_k
+
+    Mehrere Lastfaelle teilen sich eine Faktorisierung, wie das Konzept es
+    unter "Regeln fuer die Numerik" verlangt.
+
+    Die Nachgiebigkeit ist selbstadjungiert -- es braucht keine zusaetzliche
+    Loesung fuer die Ableitung. Das Vorzeichen ist negativ: Mehr Material macht
+    steifer.
+
+    Args:
+        operator: Der FE-Operator.
+        dichte: Volle Dichte je Element, Form (nel,), Werte in [0, 1].
+        kraefte: Ein Kraftvektor je Lastfall.
+        gewichte: Gewichte der Lastfaelle. Ohne Angabe alle 1, wie im Konzept
+            fuer Version 1 festgelegt.
+        e_min: Steifigkeit leerer Elemente als Anteil.
+        strafexponent: Der SIMP-Exponent p.
+        verfahren: Loeserwahl, siehe `waehle_loeser`.
+
+    Returns:
+        Die gewichtete Nachgiebigkeit und ihre Ableitung nach der Dichte,
+        Form (nel,).
+    """
+    rho = np.asarray(dichte, dtype=np.float64)
+    if rho.shape != (operator.nel,):
+        raise ValueError(
+            f"Die Dichte muss die Form ({operator.nel},) haben, angegeben ist {rho.shape}."
+        )
+    lastfaelle = [np.asarray(f, dtype=np.float64) for f in kraefte]
+    if not lastfaelle:
+        raise ValueError("Es wurde kein Lastfall uebergeben.")
+    w = (
+        np.ones(len(lastfaelle))
+        if gewichte is None
+        else np.asarray(gewichte, dtype=np.float64).ravel()
+    )
+    if w.size != len(lastfaelle):
+        raise ValueError(f"Es gibt {len(lastfaelle)} Lastfaelle, aber {w.size} Gewichte.")
+
+    skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
+    k = operator.zusammenbauen(skalierung)
+    loeser = operator.faktorisieren(k, verfahren)
+
+    nachgiebigkeit = 0.0
+    energie = np.zeros(operator.nel, dtype=np.float64)
+    for gewicht, f in zip(w, lastfaelle, strict=True):
+        u = loeser.solve(f)
+        nachgiebigkeit += float(gewicht) * float(f @ u)
+        energie += float(gewicht) * operator.elementenergie(u)
+
+    # d s / d rho = p rho^(p-1) (1 - E_min); die Kette ergibt das Minuszeichen.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ableitung_der_skalierung = strafexponent * rho ** (strafexponent - 1.0) * (1.0 - e_min)
+    ableitung_der_skalierung = np.where(
+        np.isfinite(ableitung_der_skalierung), ableitung_der_skalierung, 0.0
+    )
+    return nachgiebigkeit, -ableitung_der_skalierung * energie

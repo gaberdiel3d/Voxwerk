@@ -19,9 +19,23 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 
-Meilensteine: M0 Spikes - M1 isotroper 3D-Kern - M2 Filter/Optimierer -
-M3 Netz/Nachweis - M4 orthotrope Steifigkeit - M5 Ueberhang-/Brueckenfilter -
-M6 Festigkeit - M7 Druckausrichtung - M8 Oberflaeche.
+| Meilenstein | Stand |
+|---|---|
+| M0 Spikes | **abgeschlossen** |
+| M1 isotroper 3D-Kern | **abgeschlossen** |
+| M2 Filter, Projektion, Optimierer | als Naechstes |
+| M3 Netz und Nachweis | offen |
+| M4 orthotrope Steifigkeit | offen |
+| M5 Ueberhang- und Brueckenfilter | offen |
+| M6 Festigkeit | offen |
+| M7 Druckausrichtung | offen |
+| M8 Oberflaeche | offen |
+
+Mit M1 laeuft der Weg von der Konfigurationsdatei bis zur geloesten
+Verschiebung: Geometrie einlesen, ins Druckkoordinatensystem drehen,
+voxelisieren, Auswahlobjekte in Zonen, Lager und Lasten uebersetzen, loesen.
+
+Arbeitsstand und offene Punkte: [docs/arbeitsstand.md](docs/arbeitsstand.md).
 
 ## Umgebung einrichten
 

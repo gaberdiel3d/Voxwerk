@@ -33,7 +33,7 @@ gemeldet, obwohl fuenf offen waren -- das war der Anlass fuer dieses Dokument.
 Abnahme verlangte "Framework, Loeser und Gittergroesse entschieden":
 pyMOTO, AMG, bis etwa 150.000 Elemente (speicherbegrenzt).
 
-### M1 Isotroper 3D-Kern -- in Arbeit
+### M1 Isotroper 3D-Kern -- abgeschlossen
 
 **Fertig:**
 
@@ -57,14 +57,33 @@ pyMOTO, AMG, bis etwa 150.000 Elemente (speicherbegrenzt).
       `Aufgabe`, mit den Pruefregeln, die Geometrie brauchen. **Der erste
       vollstaendige Lauf von der YAML-Datei bis zur geloesten Verschiebung
       laeuft** (`test_die_aufgabe_laesst_sich_loesen`)
-- [ ] Kragbalken gegen Timoshenko **als Test** (Zahlen liegen vor: -13,95 % bei
-      351 Freiheitsgraden, -4,93 % bei 1.875; nur noch nicht im Repo)
-- [ ] Gradiententest gegen Differenzenquotient fuer unseren eigenen Operator
-      (fuer die pyMOTO-Kette gibt es ihn schon, Spike E)
-- [ ] Abnahme: Vergleich mit CalculiX auf demselben Modell
-- [ ] Dabei **OP-1 beziffern**: Lager starr gegen nachgiebig
+- [x] Kragbalken gegen Timoshenko als Test: Verhaeltnis 0,8605 -> 0,9507 ->
+      0,9781 bei 351 / 1.875 / 11.907 Freiheitsgraden
+- [x] Gradiententest gegen Differenzenquotient, isotrop und orthotrop, mit und
+      ohne Zonen; dafuer `nachgiebigkeit_und_ableitung` im Operator
+- [x] Vergleich mit CalculiX auf demselben Modell: Abweichung 1,3e-7, das ist
+      die Druckgenauigkeit der .dat-Datei. Adapter in `validation/calculix.py`
+- [x] **OP-1 beziffert**: starre Wandung macht das Bauteil 36 % steifer und
+      zeigt am Lager ein Fuenftel der Beanspruchung
 
-### M2 bis M8 -- noch nicht begonnen
+**M1 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
+Konzepts sind erfuellt.
+
+### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- als Naechstes
+
+Was schon bereitsteht:
+
+- `nachgiebigkeit_und_ableitung` setzt die Schritte 3 bis 5 des verbindlichen
+  Iterationsablaufs um
+- Spike E hat Zonenmaske, Volumenbedingung und MMA-Lauf schon einmal gebaut --
+  als Spike, nicht als Engine
+- `FilterConv` von pyMOTO nimmt eigene Gewichte und loest damit OP-3
+
+Zu tun: `design/` (Dichtefilter mit R_xy und R_z, Heaviside-Projektion mit
+Fortsetzung), `optimize/` (Funktionale, MMA, OC als Vergleich), die internen
+Konstanten festlegen, Mindestgroesse am binarisierten Ergebnis messen.
+
+### M3 bis M8 -- noch nicht begonnen
 
 Vorgemerkt fuer M2: `FilterConv` von pyMOTO nimmt eigene Gewichte und loest
 damit OP-3 (Groesse der Filtermatrix).
