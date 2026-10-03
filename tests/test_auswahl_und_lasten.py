@@ -186,7 +186,7 @@ def test_ebene_trifft_eine_flaeche(gitter: Gitter) -> None:
 
 
 def test_quader_trifft_elemente(gitter: Gitter) -> None:
-    auswahl = Quader(name="block", unten_mm=[0, 0, 0], oben_mm=[5, 5, 5])
+    auswahl = Quader.aus_ecken("block", unten_mm=[0, 0, 0], oben_mm=[5, 5, 5])
     maske = auswahl.elemente(gitter)
     mitten = gitter.elementmittelpunkte()[maske]
     assert np.all(mitten <= 5.0)
@@ -195,7 +195,7 @@ def test_quader_trifft_elemente(gitter: Gitter) -> None:
 
 def test_quader_ohne_ausdehnung_wird_abgewiesen() -> None:
     with pytest.raises(ValueError, match="keine positive Ausdehnung"):
-        Quader(name="platt", unten_mm=[0, 0, 0], oben_mm=[5, 0, 5])
+        Quader.aus_ecken("platt", unten_mm=[0, 0, 0], oben_mm=[5, 0, 5])
 
 
 def test_hohlzylinder_trifft_die_wandung(gitter: Gitter) -> None:
@@ -226,7 +226,7 @@ def test_hohlzylinder_mit_falschen_radien_wird_abgewiesen() -> None:
 
 
 def test_quader_ausserhalb_des_gitters_wird_gemeldet(gitter: Gitter) -> None:
-    auswahl = Quader(name="weit weg", unten_mm=[100, 100, 100], oben_mm=[105, 105, 105])
+    auswahl = Quader.aus_ecken("weit weg", unten_mm=[100, 100, 100], oben_mm=[105, 105, 105])
     with pytest.raises(ValueError, match="weit weg"):
         auswahl.elemente(gitter)
 

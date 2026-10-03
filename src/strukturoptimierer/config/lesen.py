@@ -1,0 +1,624 @@
+"""Die Konfigurationsdatei lesen und pruefen.
+
+Konzept, "Konfigurationsdatei (Entwurf)" samt der Liste "Pruefregeln beim
+Einlesen". Grundsatz: "jede Verletzung ergibt eine Meldung mit Feldnamen,
+keinen Standardwert".
+
+Was hier herauskommt, ist noch **keine** fertige Aufgabe: Alle Koordinaten
+stehen weiterhin im CAD-Koordinatensystem, und alles, was Geometrie braucht
+(beruehrt die Bettflaeche den Entwurfsraum? trifft eine Auswahl Material?),
+wird erst beim Aufbau geprueft. Hier wird geprueft, was sich ohne das Bauteil
+pruefen laesst.
+
+Eine Ergaenzung gegenueber dem Entwurf im Konzept ist gekennzeichnet: das Feld
+`verteilung` bei Kraeften. Der Konzepttext nennt die Moeglichkeit
+("gleichmaessig oder fuer Bolzenpressung kosinusfoermig verteilt"), der
+YAML-Entwurf hat aber kein Feld dafuer. Es ist optional und steht ohne Angabe
+auf `gleichmaessig`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+
+from strukturoptimierer.config.material import finde_profil
+from strukturoptimierer.config.pruefung import (
+    abschnitt,
+    lies_yaml,
+    liste,
+    name_von,
+    positive_zahl,
+    pruefe_felder,
+    pruefe_namen_eindeutig,
+    vektor,
+    zahl,
+)
+from strukturoptimierer.core.problem import DruckerVorgaben, Zielvorgabe
+from strukturoptimierer.geometry_in.auswahl import (
+    Auswahl,
+    Ebene,
+    Hohlzylinder,
+    Quader,
+    Zylinder,
+)
+from strukturoptimierer.material import Werkstoffprofil
+
+BEKANNTE_VERSIONEN = (1,)
+
+FELDER_OBEN = (
+    "version",
+    "bauraum",
+    "druck",
+    "material",
+    "voxelgroesse_mm",
+    "ziel",
+    "lager",
+    "kraefte",
+    "geschuetzt",
+    "experte",
+)
+FELDER_BAURAUM = ("datei",)
+FELDER_DRUCK = (
+    "schichthoehe_mm",
+    "ueberhangwinkel_grad",
+    "bruecken_laenge_mm",
+    "min_durchmesser_xy_mm",
+    "druckrichtungen",
+    "richtung_wahl",
+)
+FELDER_RICHTUNG = ("name", "ebene")
+FELDER_EBENE = ("punkt_mm", "normale")
+FELDER_ZIEL = ("gewichtsreduktion",)
+FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
+FELDER_LAGER = ("name", "auswahl")
+FELDER_KRAFT = ("name", "lastfall", "auswahl", "kraft_N", "moment_Nmm", "verteilung")
+FELDER_GESCHUETZT = ("name", "auswahl")
+
+VERTEILUNGEN = ("gleichmaessig", "bolzenpressung")
+
+KURZSIMULATION = "kurzsimulation"
+
+
+# --------------------------------------------------------------------------- #
+# Kleine Helfer fuer die Pruefung
+# --------------------------------------------------------------------------- #
+
+
+# --------------------------------------------------------------------------- #
+# Auswahlangaben: noch im CAD-System, werden beim Aufbau gedreht
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class AuswahlAngabe:
+    """Eine Auswahl, wie sie in der Datei steht -- im CAD-Koordinatensystem.
+
+    Erst beim Aufbau wird daraus ein Auswahlobjekt im Druckkoordinatensystem.
+    Das muss so sein: Die Datei sagt ausdruecklich "Alle Koordinaten und
+    Richtungen im CAD-Koordinatensystem; das Programm dreht sie mit".
+    """
+
+    art: Literal["zylinder", "hohlzylinder", "quader", "ebene", "markerdatei"]
+    werte: dict[str, Any]
+
+    def erzeuge(self, name: str, drehmatrix: np.ndarray, verschiebung: np.ndarray) -> Auswahl:
+        """Baut das Auswahlobjekt im Druckkoordinatensystem."""
+        r = np.asarray(drehmatrix, dtype=np.float64)
+        v = np.asarray(verschiebung, dtype=np.float64)
+
+        def punkt(p) -> np.ndarray:
+            return r @ np.asarray(p, dtype=np.float64) + v
+
+        def richtung(d) -> np.ndarray:
+            return r @ np.asarray(d, dtype=np.float64)
+
+        w = self.werte
+        if self.art == "zylinder":
+            return Zylinder(
+                name=name,
+                mittelpunkt_mm=punkt(w["mittelpunkt_mm"]),
+                achse=richtung(w["achse"]),
+                radius_mm=w["radius_mm"],
+                laenge_mm=w["laenge_mm"],
+            )
+        if self.art == "hohlzylinder":
+            return Hohlzylinder(
+                name=name,
+                mittelpunkt_mm=punkt(w["mittelpunkt_mm"]),
+                achse=richtung(w["achse"]),
+                innen_radius_mm=w["innen_radius_mm"],
+                aussen_radius_mm=w["aussen_radius_mm"],
+                laenge_mm=w["laenge_mm"],
+            )
+        if self.art == "quader":
+            return Quader.aus_ecken(name, w["unten_mm"], w["oben_mm"]).gedreht(r, v)
+        if self.art == "ebene":
+            return Ebene(name=name, punkt_mm=punkt(w["punkt_mm"]), normale=richtung(w["normale"]))
+        raise ValueError(
+            f"Die Auswahlart '{self.art}' wird beim Aufbau noch nicht unterstuetzt "
+            "(Markerdateien folgen mit dem Einlesen der Geometrie)."
+        )
+
+
+_AUSWAHL_FELDER: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    # art: (Pflichtfelder als Zahl/Vektor, alle erlaubten Felder)
+    "zylinder": (("mittelpunkt_mm", "achse", "radius_mm", "laenge_mm"), ()),
+    "hohlzylinder": (
+        ("mittelpunkt_mm", "achse", "innen_radius_mm", "aussen_radius_mm", "laenge_mm"),
+        (),
+    ),
+    "quader": (("unten_mm", "oben_mm"), ()),
+    "ebene": (("punkt_mm", "normale"), ()),
+    "markerdatei": (("datei",), ()),
+}
+_VEKTORFELDER = {
+    "mittelpunkt_mm",
+    "achse",
+    "unten_mm",
+    "oben_mm",
+    "punkt_mm",
+    "normale",
+}
+
+
+def lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
+    """Liest den Abschnitt 'auswahl' und prueft ihn."""
+    if not isinstance(daten, dict) or len(daten) != 1:
+        raise ValueError(
+            f"Der Abschnitt 'auswahl' in {wo} muss genau eine Auswahlart enthalten "
+            f"({', '.join(sorted(_AUSWAHL_FELDER))}), angegeben ist {daten!r}."
+        )
+    art = next(iter(daten))
+    if art not in _AUSWAHL_FELDER:
+        raise ValueError(
+            f"Unbekannte Auswahlart '{art}' in {wo}. Moeglich sind: "
+            f"{', '.join(sorted(_AUSWAHL_FELDER))}."
+        )
+    werte = daten[art]
+    if not isinstance(werte, dict):
+        raise ValueError(f"Die Auswahl '{art}' in {wo} muss eine Zuordnung von Feldern sein.")
+
+    pflicht, _ = _AUSWAHL_FELDER[art]
+    pruefe_felder(werte, pflicht, f"{wo}, Auswahl '{art}'")
+
+    geprueft: dict[str, Any] = {}
+    for feld in pflicht:
+        if feld in _VEKTORFELDER:
+            geprueft[feld] = vektor(werte, feld, f"{wo}, Auswahl '{art}'")
+        elif feld == "datei":
+            if "datei" not in werte or not isinstance(werte["datei"], str):
+                raise ValueError(f"Das Feld 'datei' in {wo} muss ein Dateiname sein.")
+            geprueft[feld] = werte["datei"]
+        else:
+            geprueft[feld] = positive_zahl(werte, feld, f"{wo}, Auswahl '{art}'")
+
+    # Fruehe Probe: Die Auswahlobjekte pruefen ihre Werte selbst. Besser jetzt
+    # abbrechen als beim Aufbau, wenn die Geometrie schon geladen ist.
+    angabe = AuswahlAngabe(art=art, werte=geprueft)  # type: ignore[arg-type]
+    if art != "markerdatei":
+        angabe.erzeuge(f"Probe ({wo})", np.eye(3), np.zeros(3))
+    return angabe
+
+
+# --------------------------------------------------------------------------- #
+# Die Teile der Konfiguration
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class Bettflaeche:
+    """Ein Kandidat fuer die Druckrichtung. Die Normale zeigt ins Bauteil."""
+
+    name: str
+    punkt_mm: np.ndarray
+    normale: np.ndarray
+
+    def __post_init__(self) -> None:
+        laenge = float(np.linalg.norm(self.normale))
+        if laenge < 1e-12:
+            raise ValueError(
+                f"Die Normale der Bettflaeche '{self.name}' darf nicht der Nullvektor sein."
+            )
+        object.__setattr__(self, "normale", np.asarray(self.normale, dtype=np.float64) / laenge)
+
+
+@dataclass(frozen=True)
+class LagerAngabe:
+    """Ein Lager: alle drei Freiheitsgrade der Auswahl werden gesperrt."""
+
+    name: str
+    auswahl: AuswahlAngabe
+
+
+@dataclass(frozen=True)
+class KraftAngabe:
+    """Eine Last auf einer Auswahl, einem Lastfall zugeordnet."""
+
+    name: str
+    lastfall: int
+    auswahl: AuswahlAngabe
+    kraft_N: np.ndarray
+    moment_Nmm: np.ndarray
+    verteilung: str = "gleichmaessig"
+
+
+@dataclass(frozen=True)
+class GeschuetztAngabe:
+    """Ein geschuetzter Bereich, der nicht optimiert wird."""
+
+    name: str
+    auswahl: AuswahlAngabe
+
+
+@dataclass(frozen=True)
+class ZielAngabe:
+    """Die Gewichtsreduktion, noch nicht in Prozent umgerechnet.
+
+    Eine Angabe in Gramm oder Kilogramm laesst sich erst umrechnen, wenn die
+    Masse des Entwurfsraums bekannt ist -- und die haengt an der Voxelisierung.
+    """
+
+    einheit: Literal["prozent", "gramm", "kilogramm"]
+    wert: float
+
+    def zu_zielvorgabe(self, entwurfsraum_masse_t: float) -> Zielvorgabe:
+        """Rechnet in eine geprueft gueltige Zielvorgabe um."""
+        if self.einheit == "prozent":
+            return Zielvorgabe(self.wert, herkunft="prozent")
+        faktor = 1e-6 if self.einheit == "gramm" else 1e-3  # g bzw. kg in Tonnen
+        return Zielvorgabe.aus_masse(self.wert * faktor, entwurfsraum_masse_t, self.einheit)
+
+
+@dataclass(frozen=True)
+class Konfiguration:
+    """Eine gelesene und soweit wie moeglich gepruefte Konfigurationsdatei."""
+
+    version: int
+    bauraum_datei: Path
+    drucker: DruckerVorgaben
+    bettflaechen: tuple[Bettflaeche, ...]
+    richtung_wahl: str
+    material: Werkstoffprofil
+    voxelgroesse_mm: float
+    ziel: ZielAngabe
+    lager: tuple[LagerAngabe, ...]
+    kraefte: tuple[KraftAngabe, ...]
+    geschuetzt: tuple[GeschuetztAngabe, ...]
+    experte: dict[str, Any] = field(default_factory=dict)
+    warnungen: tuple[str, ...] = ()
+    quelle: Path | None = None
+
+    @property
+    def lastfaelle(self) -> tuple[int, ...]:
+        """Die vorkommenden Lastfallnummern, aufsteigend."""
+        return tuple(sorted({k.lastfall for k in self.kraefte}))
+
+    def gewaehlte_bettflaeche(self) -> Bettflaeche | None:
+        """Die festgelegte Bettflaeche, oder None bei Kurzsimulation."""
+        if self.richtung_wahl == KURZSIMULATION:
+            return None
+        for flaeche in self.bettflaechen:
+            if flaeche.name == self.richtung_wahl:
+                return flaeche
+        # Kann nicht vorkommen: `lies_konfiguration` prueft den Namen bereits.
+        raise ValueError(f"Die Bettflaeche '{self.richtung_wahl}' gibt es nicht.")
+
+
+# --------------------------------------------------------------------------- #
+# Lesen
+# --------------------------------------------------------------------------- #
+
+
+def _lies_druck(
+    daten: dict[str, Any], wo: str
+) -> tuple[DruckerVorgaben, tuple[Bettflaeche, ...], str]:
+    pruefe_felder(daten, FELDER_DRUCK, f"{wo}, Abschnitt 'druck'")
+
+    winkel = zahl(daten, "ueberhangwinkel_grad", f"{wo}, 'druck'")
+    assert winkel is not None
+    bruecke = zahl(daten, "bruecken_laenge_mm", f"{wo}, 'druck'")
+    assert bruecke is not None
+    if bruecke < 0.0:
+        raise ValueError(
+            f"'bruecken_laenge_mm' in {wo} darf nicht negativ sein (0 heisst: keine "
+            f"Bruecken), angegeben ist {bruecke}."
+        )
+    drucker = DruckerVorgaben(
+        schichthoehe_mm=positive_zahl(daten, "schichthoehe_mm", f"{wo}, 'druck'"),
+        ueberhangwinkel_grad=winkel,
+        bruecken_laenge_mm=bruecke,
+        min_durchmesser_xy_mm=positive_zahl(daten, "min_durchmesser_xy_mm", f"{wo}, 'druck'"),
+    )
+
+    roh = liste(daten, "druckrichtungen", f"{wo}, 'druck'")
+    if not roh:
+        raise ValueError(
+            f"In {wo} ist keine Druckrichtung angegeben. Mindestens eine Bettflaeche ist noetig."
+        )
+    flaechen: list[Bettflaeche] = []
+    for i, eintrag in enumerate(roh):
+        stelle = f"{wo}, Druckrichtung {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_RICHTUNG, stelle)
+        name = name_von(eintrag, stelle)
+        ebene = abschnitt(eintrag, "ebene", stelle)
+        pruefe_felder(ebene, FELDER_EBENE, f"{stelle}, 'ebene'")
+        flaechen.append(
+            Bettflaeche(
+                name=name,
+                punkt_mm=vektor(ebene, "punkt_mm", f"{stelle}, 'ebene'"),
+                normale=vektor(ebene, "normale", f"{stelle}, 'ebene'"),
+            )
+        )
+    pruefe_namen_eindeutig([f.name for f in flaechen], f"{wo}, 'druckrichtungen'")
+
+    if "richtung_wahl" not in daten:
+        raise ValueError(
+            f"Das Feld 'richtung_wahl' fehlt in {wo}, 'druck'. Moeglich sind "
+            f"'{KURZSIMULATION}' oder einer der Namen: "
+            f"{', '.join(f.name for f in flaechen)}."
+        )
+    wahl = daten["richtung_wahl"]
+    if not isinstance(wahl, str):
+        raise ValueError(f"'richtung_wahl' in {wo} muss ein Text sein.")
+    namen = [f.name for f in flaechen]
+    if wahl != KURZSIMULATION and wahl not in namen:
+        raise ValueError(
+            f"'richtung_wahl' ist '{wahl}', das ist weder '{KURZSIMULATION}' noch einer der "
+            f"angegebenen Namen ({', '.join(namen)})."
+        )
+    if wahl == KURZSIMULATION and len(flaechen) < 2:
+        raise ValueError(
+            "Die Kurzsimulation braucht mindestens zwei Kandidaten; angegeben ist nur "
+            f"'{namen[0]}'. Entweder einen zweiten hinzufuegen oder 'richtung_wahl' auf "
+            f"'{namen[0]}' setzen."
+        )
+    return drucker, tuple(flaechen), wahl
+
+
+def _lies_ziel(daten: dict[str, Any], wo: str) -> ZielAngabe:
+    pruefe_felder(daten, FELDER_ZIEL, f"{wo}, Abschnitt 'ziel'")
+    reduktion = abschnitt(daten, "gewichtsreduktion", f"{wo}, 'ziel'")
+    pruefe_felder(reduktion, FELDER_REDUKTION, f"{wo}, 'gewichtsreduktion'")
+
+    angegeben = [f for f in FELDER_REDUKTION if f in reduktion]
+    if len(angegeben) != 1:
+        raise ValueError(
+            "Bei der Gewichtsreduktion muss genau eine Angabe stehen (prozent, gramm oder "
+            f"kilogramm), angegeben sind {len(angegeben)}"
+            + (f": {', '.join(angegeben)}" if angegeben else "")
+            + "."
+        )
+    einheit = angegeben[0]
+    wert = positive_zahl(reduktion, einheit, f"{wo}, 'gewichtsreduktion'")
+    angabe = ZielAngabe(einheit=einheit, wert=wert)  # type: ignore[arg-type]
+    if einheit == "prozent":
+        # Fruehe Probe: Grenzen 5 bis 95 Prozent.
+        angabe.zu_zielvorgabe(1.0)
+    return angabe
+
+
+def _lies_lasten(
+    daten: dict[str, Any], wo: str
+) -> tuple[tuple[LagerAngabe, ...], tuple[KraftAngabe, ...], tuple[GeschuetztAngabe, ...]]:
+    lager: list[LagerAngabe] = []
+    for i, eintrag in enumerate(liste(daten, "lager", wo)):
+        stelle = f"{wo}, Lager {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_LAGER, stelle)
+        name = name_von(eintrag, stelle)
+        lager.append(
+            LagerAngabe(
+                name=name,
+                auswahl=lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Lager '{name}'"),
+            )
+        )
+    if not lager:
+        raise ValueError(
+            f"In {wo} ist kein Lager angegeben. Ohne Lager ist das Gleichungssystem nicht loesbar."
+        )
+    pruefe_namen_eindeutig([x.name for x in lager], f"{wo}, 'lager'")
+
+    kraefte: list[KraftAngabe] = []
+    for i, eintrag in enumerate(liste(daten, "kraefte", wo)):
+        stelle = f"{wo}, Kraft {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_KRAFT, stelle)
+        name = name_von(eintrag, stelle)
+        nummer = eintrag.get("lastfall")
+        if isinstance(nummer, bool) or not isinstance(nummer, int) or nummer < 1:
+            raise ValueError(
+                f"Das Feld 'lastfall' in {stelle} muss eine ganze Zahl ab 1 sein, angegeben "
+                f"ist {nummer!r}."
+            )
+        kraft = vektor(eintrag, "kraft_N", stelle)
+        moment = vektor(eintrag, "moment_Nmm", stelle) if "moment_Nmm" in eintrag else np.zeros(3)
+        if not np.any(kraft) and not np.any(moment):
+            raise ValueError(
+                f"{stelle} ('{name}') hat weder Kraft noch Moment. Eine Last ohne Betrag "
+                "ergibt keine Rechnung."
+            )
+        verteilung = eintrag.get("verteilung", "gleichmaessig")
+        if verteilung not in VERTEILUNGEN:
+            raise ValueError(
+                f"Das Feld 'verteilung' in {stelle} muss '{VERTEILUNGEN[0]}' oder "
+                f"'{VERTEILUNGEN[1]}' sein, angegeben ist {verteilung!r}."
+            )
+        auswahl = lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Kraft '{name}'")
+        if verteilung == "bolzenpressung" and auswahl.art != "zylinder":
+            raise ValueError(
+                f"{stelle} ('{name}') verlangt eine Bolzenpressung, die Auswahl ist aber "
+                f"'{auswahl.art}'. Eine Bolzenpressung setzt eine Bohrungswandung voraus, "
+                "also eine Zylinderauswahl."
+            )
+        kraefte.append(
+            KraftAngabe(
+                name=name,
+                lastfall=nummer,
+                auswahl=auswahl,
+                kraft_N=kraft,
+                moment_Nmm=moment,
+                verteilung=verteilung,
+            )
+        )
+    if not kraefte:
+        raise ValueError(f"In {wo} ist keine Kraft angegeben. Mindestens eine ist noetig.")
+    pruefe_namen_eindeutig([x.name for x in kraefte], f"{wo}, 'kraefte'")
+
+    # Konzept: "Lastfaelle sind fortlaufend nummeriert".
+    nummern = sorted({k.lastfall for k in kraefte})
+    if nummern != list(range(1, len(nummern) + 1)):
+        raise ValueError(
+            f"Die Lastfaelle muessen fortlaufend ab 1 nummeriert sein, vorhanden sind {nummern}."
+        )
+
+    geschuetzt: list[GeschuetztAngabe] = []
+    for i, eintrag in enumerate(daten.get("geschuetzt") or []):
+        stelle = f"{wo}, geschuetzter Bereich {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_GESCHUETZT, stelle)
+        name = name_von(eintrag, stelle)
+        geschuetzt.append(
+            GeschuetztAngabe(
+                name=name,
+                auswahl=lies_auswahl(
+                    abschnitt(eintrag, "auswahl", stelle), f"geschuetzter Bereich '{name}'"
+                ),
+            )
+        )
+    pruefe_namen_eindeutig([x.name for x in geschuetzt], f"{wo}, 'geschuetzt'")
+    return tuple(lager), tuple(kraefte), tuple(geschuetzt)
+
+
+def _warnungen(
+    drucker: DruckerVorgaben, voxelgroesse_mm: float, bettflaechen: tuple[Bettflaeche, ...]
+) -> tuple[str, ...]:
+    """Die Hinweise, die das Konzept als Warnung und nicht als Abbruch fuehrt."""
+    hinweise: list[str] = []
+    if voxelgroesse_mm > drucker.min_durchmesser_xy_mm / 3.0:
+        hinweise.append(
+            f"Die Voxelgroesse {voxelgroesse_mm:.3g} mm ist groesser als ein Drittel des "
+            f"kleinsten Durchmessers {drucker.min_durchmesser_xy_mm:.3g} mm. Die Faustregel "
+            "verlangt mindestens drei Elemente ueber die Dicke."
+        )
+    if 0.0 < drucker.ueberhangwinkel_grad < 45.0:
+        hinweise.append(
+            f"Der Ueberhangwinkel {drucker.ueberhangwinkel_grad:.3g} Grad liegt unter 45 Grad. "
+            "Auf einem Wuerfelgitter wirkt er wie 0 Grad -- es sind dann ueberhaupt keine "
+            "Ueberhaenge erlaubt, nur senkrechte Waende."
+        )
+    if drucker.ueberhangwinkel_grad >= 90.0:
+        hinweise.append(
+            "Der Ueberhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das Ergebnis "
+            "kann Stuetzmaterial brauchen."
+        )
+    if 0.0 < drucker.bruecken_laenge_mm < 2.0 * voxelgroesse_mm:
+        hinweise.append(
+            f"Die Brueckenlaenge {drucker.bruecken_laenge_mm:.3g} mm ist kleiner als zwei "
+            f"Voxelkanten ({2 * voxelgroesse_mm:.3g} mm). Bruecken sind damit nicht "
+            "darstellbar und der Brueckenterm bleibt wirkungslos."
+        )
+    if len(bettflaechen) == 1:
+        hinweise.append(
+            f"Es ist nur eine Bettflaeche angegeben ('{bettflaechen[0].name}'). Die "
+            "Kurzsimulation zur Druckausrichtung entfaellt damit."
+        )
+    return tuple(hinweise)
+
+
+def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = None) -> Konfiguration:
+    """Liest eine Konfigurationsdatei und prueft sie, soweit es ohne Geometrie geht.
+
+    Args:
+        pfad: Die YAML-Datei.
+        materialordner: Wo die Materialprofile liegen. Ohne Angabe wird
+            `materials/` neben der Konfigurationsdatei und darueber gesucht.
+
+    Raises:
+        ValueError: bei jeder Verletzung der Pruefregeln, mit Feldnamen.
+    """
+    pfad = Path(pfad)
+    wo = f"'{pfad.name}'"
+    daten = lies_yaml(pfad)
+    pruefe_felder(daten, FELDER_OBEN, wo)
+
+    if "version" not in daten:
+        raise ValueError(f"Das Feld 'version' fehlt in {wo}.")
+    version = daten["version"]
+    if version not in BEKANNTE_VERSIONEN:
+        raise ValueError(
+            f"Unbekannte Version {version!r} in {wo}. Bekannt sind: "
+            f"{', '.join(str(v) for v in BEKANNTE_VERSIONEN)}."
+        )
+
+    bauraum = abschnitt(daten, "bauraum", wo)
+    pruefe_felder(bauraum, FELDER_BAURAUM, f"{wo}, Abschnitt 'bauraum'")
+    if "datei" not in bauraum or not isinstance(bauraum["datei"], str):
+        raise ValueError(f"Das Feld 'bauraum.datei' in {wo} muss ein Dateiname sein.")
+    bauraum_datei = Path(bauraum["datei"])
+    if not bauraum_datei.is_absolute():
+        bauraum_datei = (pfad.parent / bauraum_datei).resolve()
+
+    drucker, bettflaechen, richtung_wahl = _lies_druck(abschnitt(daten, "druck", wo), wo)
+    voxelgroesse = positive_zahl(daten, "voxelgroesse_mm", wo)
+    ziel = _lies_ziel(abschnitt(daten, "ziel", wo), wo)
+    lager, kraefte, geschuetzt = _lies_lasten(daten, wo)
+
+    if "material" not in daten or not isinstance(daten["material"], str):
+        raise ValueError(f"Das Feld 'material' in {wo} muss der Name eines Profils sein.")
+    ordner = Path(materialordner) if materialordner is not None else _finde_materialordner(pfad)
+    material = finde_profil(daten["material"], ordner)
+
+    experte = daten.get("experte") or {}
+    if not isinstance(experte, dict):
+        raise ValueError(f"Der Abschnitt 'experte' in {wo} muss eine Zuordnung sein.")
+
+    return Konfiguration(
+        version=version,
+        bauraum_datei=bauraum_datei,
+        drucker=drucker,
+        bettflaechen=bettflaechen,
+        richtung_wahl=richtung_wahl,
+        material=material,
+        voxelgroesse_mm=voxelgroesse,
+        ziel=ziel,
+        lager=lager,
+        kraefte=kraefte,
+        geschuetzt=geschuetzt,
+        experte=experte,
+        warnungen=_warnungen(drucker, voxelgroesse, bettflaechen),
+        quelle=pfad,
+    )
+
+
+def _finde_materialordner(konfiguration: Path) -> Path:
+    """Sucht `materials/` neben der Konfigurationsdatei und in den Elternordnern."""
+    for ordner in [konfiguration.parent, *konfiguration.parent.parents]:
+        kandidat = ordner / "materials"
+        if kandidat.is_dir():
+            return kandidat
+    raise ValueError(
+        f"Neben '{konfiguration}' und darueber wurde kein Ordner 'materials' gefunden. "
+        "Gib ihn mit dem Argument `materialordner` an."
+    )
+
+
+def schreibe_konfiguration_hash(pfad: str | Path) -> str:
+    """Hash der Konfigurationsdatei, fuer den Bericht.
+
+    Konzept, "Reproduzierbarkeit": "Konfigurations-Hash im Ergebnis". Der Hash
+    wird ueber den **Text** gebildet und ist damit ueber Rechner und Versionen
+    hinweg stabil -- anders als ein Hash ueber Fliesskommawerte.
+    """
+    import hashlib
+
+    text = Path(pfad).read_text(encoding="utf-8")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

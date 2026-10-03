@@ -1,0 +1,139 @@
+"""Gemeinsame Helfer zum Pruefen gelesener YAML-Daten.
+
+Konzept, "Regeln fuer die Numerik": "Keine stillen Annahmen bei Nutzereingaben:
+Fehlende oder widersprüchliche Angaben fuehren zu einer klaren Meldung und zu
+Abbruch, nicht zu einem Standardwert."
+
+Jede Meldung nennt das Feld und den Ort, damit man weiss, wo man nachsehen
+muss -- das Konzept verlangt ausdruecklich "eine Meldung mit Feldnamen".
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import yaml
+
+
+def lies_yaml(pfad: Path) -> dict[str, Any]:
+    """Liest eine YAML-Datei und prueft, dass oben eine Zuordnung steht."""
+    if not pfad.is_file():
+        raise ValueError(f"Die Datei '{pfad}' gibt es nicht.")
+    try:
+        inhalt = yaml.safe_load(pfad.read_text(encoding="utf-8"))
+    except yaml.YAMLError as fehler:
+        raise ValueError(f"Die Datei '{pfad}' ist kein gueltiges YAML: {fehler}") from fehler
+    if not isinstance(inhalt, dict):
+        raise ValueError(
+            f"Die Datei '{pfad}' muss oben eine Zuordnung von Feldern enthalten, gelesen "
+            f"wurde {type(inhalt).__name__}."
+        )
+    return inhalt
+
+
+def pruefe_felder(daten: dict[str, Any], bekannt: tuple[str, ...], wo: str) -> None:
+    """Meldet unbekannte Felder.
+
+    Konzept, Pruefregeln: "unbekannte Felder werden gemeldet". Ein Tippfehler
+    im Feldnamen wuerde sonst dazu fuehren, dass der Wert stillschweigend
+    ignoriert und mit etwas anderem gerechnet wird.
+    """
+    unbekannt = sorted(set(daten) - set(bekannt))
+    if unbekannt:
+        raise ValueError(
+            f"Unbekannte Felder in {wo}: {', '.join(unbekannt)}. "
+            f"Erlaubt sind: {', '.join(sorted(bekannt))}."
+        )
+
+
+def zahl(daten: dict[str, Any], feld: str, wo: str, pflicht: bool = True) -> float | None:
+    """Holt eine endliche Zahl. Wahrheitswerte gelten nicht als Zahl."""
+    if feld not in daten:
+        if pflicht:
+            raise ValueError(f"Das Feld '{feld}' fehlt in {wo}.")
+        return None
+    wert = daten[feld]
+    if isinstance(wert, bool) or not isinstance(wert, int | float):
+        raise ValueError(
+            f"Das Feld '{feld}' in {wo} muss eine Zahl sein, angegeben ist "
+            f"{wert!r} ({type(wert).__name__})."
+        )
+    if not math.isfinite(float(wert)):
+        raise ValueError(f"Das Feld '{feld}' in {wo} ist keine endliche Zahl.")
+    return float(wert)
+
+
+def positive_zahl(daten: dict[str, Any], feld: str, wo: str) -> float:
+    """Konzept, Pruefregeln: "Alle Masse positiv"."""
+    wert = zahl(daten, feld, wo)
+    assert wert is not None
+    if wert <= 0.0:
+        raise ValueError(f"Das Feld '{feld}' in {wo} muss positiv sein, angegeben ist {wert}.")
+    return wert
+
+
+def vektor(daten: dict[str, Any], feld: str, wo: str) -> np.ndarray:
+    """Holt eine Liste aus genau drei Zahlen."""
+    if feld not in daten:
+        raise ValueError(f"Das Feld '{feld}' fehlt in {wo}.")
+    wert = daten[feld]
+    if not isinstance(wert, list | tuple) or len(wert) != 3:
+        raise ValueError(
+            f"Das Feld '{feld}' in {wo} muss eine Liste aus drei Zahlen sein, angegeben ist "
+            f"{wert!r}."
+        )
+    for einzeln in wert:
+        if isinstance(einzeln, bool) or not isinstance(einzeln, int | float):
+            raise ValueError(f"Das Feld '{feld}' in {wo} enthaelt etwas, das keine Zahl ist.")
+    werte = np.array(wert, dtype=np.float64)
+    if not np.all(np.isfinite(werte)):
+        raise ValueError(f"Das Feld '{feld}' in {wo} enthaelt Werte, die keine Zahlen sind.")
+    return werte
+
+
+def abschnitt(daten: dict[str, Any], feld: str, wo: str) -> dict[str, Any]:
+    """Holt einen Unterabschnitt."""
+    if feld not in daten:
+        raise ValueError(f"Der Abschnitt '{feld}' fehlt in {wo}.")
+    wert = daten[feld]
+    if not isinstance(wert, dict):
+        raise ValueError(
+            f"Der Abschnitt '{feld}' in {wo} muss eine Zuordnung sein, angegeben ist "
+            f"{type(wert).__name__}."
+        )
+    return wert
+
+
+def liste(daten: dict[str, Any], feld: str, wo: str) -> list[Any]:
+    """Holt eine Liste."""
+    if feld not in daten:
+        raise ValueError(f"Die Liste '{feld}' fehlt in {wo}.")
+    wert = daten[feld]
+    if not isinstance(wert, list):
+        raise ValueError(
+            f"'{feld}' in {wo} muss eine Liste sein, angegeben ist {type(wert).__name__}."
+        )
+    return wert
+
+
+def name_von(daten: dict[str, Any], wo: str) -> str:
+    """Holt das Feld 'name'. Namen erscheinen in Fehlermeldungen und im Bericht."""
+    if "name" not in daten:
+        raise ValueError(f"Das Feld 'name' fehlt in {wo}. Namen stehen in Fehlermeldungen.")
+    wert = daten["name"]
+    if not isinstance(wert, str) or not wert.strip():
+        raise ValueError(f"Das Feld 'name' in {wo} muss ein nicht leerer Text sein.")
+    return wert
+
+
+def pruefe_namen_eindeutig(namen: list[str], wo: str) -> None:
+    """Doppelte Namen machen Fehlermeldungen unbrauchbar."""
+    doppelt = sorted({n for n in namen if namen.count(n) > 1})
+    if doppelt:
+        raise ValueError(
+            f"Doppelte Namen in {wo}: {', '.join(doppelt)}. Namen muessen eindeutig sein, "
+            "sonst sind Meldungen und Berichtszeilen nicht zuzuordnen."
+        )

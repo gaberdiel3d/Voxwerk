@@ -1,0 +1,505 @@
+"""Tests zum Lesen von Konfigurations- und Materialdateien.
+
+Schwerpunkt sind die "Pruefregeln beim Einlesen" aus dem Konzept. Dort steht:
+"jede Verletzung ergibt eine Meldung mit Feldnamen, keinen Standardwert".
+Jede Regel bekommt deshalb einen Test, der belegt, dass sie greift -- und dass
+die Meldung das Feld nennt.
+"""
+
+from __future__ import annotations
+
+import textwrap
+from pathlib import Path
+
+import pytest
+import yaml
+
+from strukturoptimierer.config import (
+    finde_profil,
+    lies_konfiguration,
+    lies_profil,
+    schreibe_konfiguration_hash,
+)
+
+PROJEKT = Path(__file__).resolve().parents[1]
+
+MATERIAL = """
+name: Pruefmaterial
+steifigkeit:
+  E1_MPa: 3500
+  E3_MPa: 3300
+  nu12: 0.36
+  nu13: 0.36
+  G13_MPa: 1250
+festigkeit:
+  Xt_MPa: 50
+  Xc_MPa: 55
+  Zt_MPa: 25
+  Zc_MPa: 40
+  S_MPa: 20
+dichte_t_mm3: 1.24e-9
+sicherheitsfaktor: 2.0
+"""
+
+KONFIGURATION = """
+version: 1
+bauraum:
+  datei: bauteil.stl
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45
+  bruecken_laenge_mm: 10
+  min_durchmesser_xy_mm: 3.0
+  druckrichtungen:
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}
+  richtung_wahl: flach
+material: pruefmaterial
+voxelgroesse_mm: 1.0
+ziel:
+  gewichtsreduktion: {prozent: 60}
+lager:
+  - name: schraubenloch
+    auswahl:
+      zylinder: {mittelpunkt_mm: [10, 20, 5], achse: [0, 1, 0], radius_mm: 2.6, laenge_mm: 10}
+kraefte:
+  - name: last
+    lastfall: 1
+    auswahl:
+      zylinder: {mittelpunkt_mm: [90, 20, 5], achse: [0, 1, 0], radius_mm: 2.6, laenge_mm: 10}
+    kraft_N: [0, 0, -120]
+geschuetzt:
+  - name: wandung
+    auswahl:
+      hohlzylinder:
+        {mittelpunkt_mm: [10, 20, 5], achse: [0, 1, 0], innen_radius_mm: 2.6,
+         aussen_radius_mm: 5.6, laenge_mm: 10}
+experte: {}
+"""
+
+
+@pytest.fixture
+def ordner(tmp_path: Path) -> Path:
+    """Ein Projektordner mit Material und Konfiguration."""
+    (tmp_path / "materials").mkdir()
+    (tmp_path / "materials" / "pruefmaterial.yaml").write_text(MATERIAL, encoding="utf-8")
+    (tmp_path / "lauf.yaml").write_text(KONFIGURATION, encoding="utf-8")
+    (tmp_path / "bauteil.stl").write_text("", encoding="utf-8")
+    return tmp_path
+
+
+def schreibe(ordner: Path, aenderung) -> Path:
+    """Schreibt eine abgewandelte Konfiguration und gibt ihren Pfad zurueck."""
+    daten = yaml.safe_load(KONFIGURATION)
+    aenderung(daten)
+    pfad = ordner / "abgewandelt.yaml"
+    pfad.write_text(yaml.safe_dump(daten, allow_unicode=True), encoding="utf-8")
+    return pfad
+
+
+# --------------------------------------------------------------------------- #
+# Materialprofil
+# --------------------------------------------------------------------------- #
+
+
+def test_mitgeliefertes_profil_laesst_sich_lesen() -> None:
+    """Das Beispielprofil aus dem Konzept muss durchgehen."""
+    profil = lies_profil(PROJEKT / "materials" / "pla_basic.yaml")
+    assert profil.name == "PLA Basic"
+    assert profil.steifigkeit.E1_MPa == 3500.0
+    assert profil.festigkeit.Zt_MPa == 25.0
+    assert profil.dichte_t_mm3 == pytest.approx(1.24e-9)
+    assert profil.sicherheitsfaktor == 2.0
+    assert profil.streuung.G13 == pytest.approx(0.3)
+
+
+def test_profil_wird_nach_namen_gefunden(ordner: Path) -> None:
+    assert finde_profil("pruefmaterial", ordner / "materials").name == "Pruefmaterial"
+
+
+def test_fehlendes_profil_nennt_die_vorhandenen(ordner: Path) -> None:
+    with pytest.raises(ValueError, match="pruefmaterial"):
+        finde_profil("gibtsnicht", ordner / "materials")
+
+
+def test_unbekanntes_feld_im_profil_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "unbekannte Felder werden gemeldet"."""
+    pfad = ordner / "materials" / "tippfehler.yaml"
+    pfad.write_text(MATERIAL + "\nsicherheitfaktor: 3.0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="sicherheitfaktor"):
+        lies_profil(pfad)
+
+
+def test_fehlendes_pflichtfeld_im_profil_wird_gemeldet(ordner: Path) -> None:
+    daten = yaml.safe_load(MATERIAL)
+    del daten["dichte_t_mm3"]
+    pfad = ordner / "materials" / "ohne_dichte.yaml"
+    pfad.write_text(yaml.safe_dump(daten), encoding="utf-8")
+    with pytest.raises(ValueError, match="dichte_t_mm3"):
+        lies_profil(pfad)
+
+
+def test_text_statt_zahl_im_profil_wird_gemeldet(ordner: Path) -> None:
+    daten = yaml.safe_load(MATERIAL)
+    daten["steifigkeit"]["E1_MPa"] = "dreitausend"
+    pfad = ordner / "materials" / "text.yaml"
+    pfad.write_text(yaml.safe_dump(daten), encoding="utf-8")
+    with pytest.raises(ValueError, match="E1_MPa"):
+        lies_profil(pfad)
+
+
+def test_sicherheitsfaktor_unter_eins_wird_gemeldet(ordner: Path) -> None:
+    """Konzept, Pruefregeln: "Sicherheitsfaktor im Profil mindestens 1"."""
+    daten = yaml.safe_load(MATERIAL)
+    daten["sicherheitsfaktor"] = 0.5
+    pfad = ordner / "materials" / "unsicher.yaml"
+    pfad.write_text(yaml.safe_dump(daten), encoding="utf-8")
+    with pytest.raises(ValueError, match="Sicherheitsfaktor"):
+        lies_profil(pfad)
+
+
+def test_nicht_positiv_definite_kennwerte_werden_gemeldet(ordner: Path) -> None:
+    """Konzept: "Konstitutivmatrix positiv definit (sonst Meldung mit den
+    beteiligten Kennwerten)".
+    """
+    daten = yaml.safe_load(MATERIAL)
+    daten["steifigkeit"]["nu13"] = 0.95
+    pfad = ordner / "materials" / "indefinit.yaml"
+    pfad.write_text(yaml.safe_dump(daten), encoding="utf-8")
+    with pytest.raises(ValueError, match="positiv definit"):
+        lies_profil(pfad)
+
+
+# --------------------------------------------------------------------------- #
+# Konfiguration: der gute Fall
+# --------------------------------------------------------------------------- #
+
+
+def test_beispiel_aus_dem_konzept_laesst_sich_lesen() -> None:
+    """Die Beispieldatei des Konzepts muss durchgehen."""
+    k = lies_konfiguration(
+        PROJEKT / "examples" / "beispiel_konfiguration.yaml", PROJEKT / "materials"
+    )
+    assert k.version == 1
+    assert [b.name for b in k.bettflaechen] == ["flach", "hochkant"]
+    assert k.richtung_wahl == "kurzsimulation"
+    assert k.lastfaelle == (1,)
+    assert k.material.name == "PLA Basic"
+
+
+def test_beispiel_aus_dem_konzept_warnt_vor_der_voxelgroesse() -> None:
+    """Das Beispiel des Konzepts verletzt seine eigene Faustregel.
+
+    Voxelgroesse 2 mm bei Mindestdurchmesser 3 mm: Erlaubt waere hoechstens
+    1 mm (dreifache Elementkante). Das ist kein Fehler im Beispiel, sondern
+    genau der Fall, fuer den die Warnung da ist.
+    """
+    k = lies_konfiguration(
+        PROJEKT / "examples" / "beispiel_konfiguration.yaml", PROJEKT / "materials"
+    )
+    assert any("Drittel" in w for w in k.warnungen)
+
+
+def test_vollstaendige_konfiguration(ordner: Path) -> None:
+    k = lies_konfiguration(ordner / "lauf.yaml")
+    assert k.bauraum_datei == (ordner / "bauteil.stl").resolve()
+    assert k.drucker.schichthoehe_mm == 0.2
+    assert k.richtung_wahl == "flach"
+    assert k.gewaehlte_bettflaeche().name == "flach"
+    assert len(k.lager) == 1
+    assert len(k.kraefte) == 1
+    assert len(k.geschuetzt) == 1
+    assert k.kraefte[0].verteilung == "gleichmaessig"
+    assert k.warnungen == ()
+
+
+def test_auswahl_wird_ins_druckkoordinatensystem_gedreht(ordner: Path) -> None:
+    """Konzept: "Alle Koordinaten ... im CAD-Koordinatensystem; das Programm dreht sie mit"."""
+    import numpy as np
+
+    from strukturoptimierer.geometry_in.druckkoordinaten import drehmatrix_auf_z
+
+    k = lies_konfiguration(ordner / "lauf.yaml")
+    # Bettflaeche "hochkant": Normale [0, 1, 0] -> die CAD-y-Achse wird zu z.
+    r = drehmatrix_auf_z([0, 1, 0])
+    auswahl = k.lager[0].auswahl.erzeuge("lager", r, np.zeros(3))
+    assert np.allclose(auswahl.mittelpunkt_mm, r @ np.array([10.0, 20.0, 5.0]))
+    assert np.allclose(auswahl.achse, r @ np.array([0.0, 1.0, 0.0]))
+    assert auswahl.radius_mm == 2.6  # Laengen aendern sich bei einer Drehung nicht
+
+
+def test_konfigurations_hash_ist_stabil(ordner: Path) -> None:
+    """Konzept, "Reproduzierbarkeit": Konfigurations-Hash im Ergebnis."""
+    erst = schreibe_konfiguration_hash(ordner / "lauf.yaml")
+    nochmal = schreibe_konfiguration_hash(ordner / "lauf.yaml")
+    assert erst == nochmal
+    assert len(erst) == 64
+    (ordner / "lauf.yaml").write_text(KONFIGURATION + "\n# Kommentar\n", encoding="utf-8")
+    assert schreibe_konfiguration_hash(ordner / "lauf.yaml") != erst
+
+
+# --------------------------------------------------------------------------- #
+# Konfiguration: die Pruefregeln
+# --------------------------------------------------------------------------- #
+
+
+def test_unbekannte_version_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "version bekannt"."""
+    pfad = schreibe(ordner, lambda d: d.update(version=99))
+    with pytest.raises(ValueError, match="Version"):
+        lies_konfiguration(pfad)
+
+
+def test_unbekanntes_feld_wird_gemeldet(ordner: Path) -> None:
+    pfad = schreibe(ordner, lambda d: d.update(voxelgroese_mm=1.0))
+    with pytest.raises(ValueError, match="voxelgroese_mm"):
+        lies_konfiguration(pfad)
+
+
+def test_fehlendes_lager_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "Mindestens ein Lager und eine Kraft"."""
+    pfad = schreibe(ordner, lambda d: d.update(lager=[]))
+    with pytest.raises(ValueError, match="kein Lager"):
+        lies_konfiguration(pfad)
+
+
+def test_fehlende_kraft_wird_gemeldet(ordner: Path) -> None:
+    pfad = schreibe(ordner, lambda d: d.update(kraefte=[]))
+    with pytest.raises(ValueError, match="keine Kraft"):
+        lies_konfiguration(pfad)
+
+
+def test_luecke_in_den_lastfaellen_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "Lastfaelle sind fortlaufend nummeriert"."""
+
+    def aendern(d):
+        zweite = yaml.safe_load(yaml.safe_dump(d["kraefte"][0]))
+        zweite["name"] = "zweite"
+        zweite["lastfall"] = 3
+        d["kraefte"].append(zweite)
+
+    with pytest.raises(ValueError, match="fortlaufend"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_doppelte_namen_werden_gemeldet(ordner: Path) -> None:
+    def aendern(d):
+        d["lager"].append(yaml.safe_load(yaml.safe_dump(d["lager"][0])))
+
+    with pytest.raises(ValueError, match="Doppelte Namen"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_negative_masse_werden_gemeldet(ordner: Path) -> None:
+    """Konzept: "Alle Masse positiv"."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(schichthoehe_mm=-0.2))
+    with pytest.raises(ValueError, match="schichthoehe_mm"):
+        lies_konfiguration(pfad)
+
+
+def test_ueberhangwinkel_ausserhalb_der_grenzen_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "Ueberhangwinkel zwischen 0 und 90 Grad"."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=120))
+    with pytest.raises(ValueError, match="Ueberhangwinkel"):
+        lies_konfiguration(pfad)
+
+
+def test_negative_brueckenlaenge_wird_gemeldet(ordner: Path) -> None:
+    pfad = schreibe(ordner, lambda d: d["druck"].update(bruecken_laenge_mm=-1))
+    with pytest.raises(ValueError, match="bruecken_laenge_mm"):
+        lies_konfiguration(pfad)
+
+
+def test_nullnormale_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "jede Bettflaeche hat eine Normale ungleich Null"."""
+
+    def aendern(d):
+        d["druck"]["druckrichtungen"][0]["ebene"]["normale"] = [0, 0, 0]
+
+    with pytest.raises(ValueError, match="Nullvektor"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_unbekannte_richtungswahl_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "richtung_wahl ist kurzsimulation oder ein vorhandener Name"."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(richtung_wahl="schraeg"))
+    with pytest.raises(ValueError, match="schraeg"):
+        lies_konfiguration(pfad)
+
+
+def test_kurzsimulation_mit_nur_einer_richtung_wird_gemeldet(ordner: Path) -> None:
+    """Konzept: "die Kurzsimulation braucht mindestens zwei Kandidaten"."""
+
+    def aendern(d):
+        d["druck"]["druckrichtungen"] = d["druck"]["druckrichtungen"][:1]
+        d["druck"]["richtung_wahl"] = "kurzsimulation"
+
+    with pytest.raises(ValueError, match="mindestens zwei Kandidaten"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_eine_richtung_ohne_kurzsimulation_ist_erlaubt(ordner: Path) -> None:
+    def aendern(d):
+        d["druck"]["druckrichtungen"] = d["druck"]["druckrichtungen"][:1]
+        d["druck"]["richtung_wahl"] = "flach"
+
+    k = lies_konfiguration(schreibe(ordner, aendern))
+    assert k.gewaehlte_bettflaeche().name == "flach"
+    assert any("nur eine Bettflaeche" in w for w in k.warnungen)
+
+
+@pytest.mark.parametrize("reduktion", [{}, {"prozent": 60, "gramm": 50}])
+def test_gewichtsreduktion_braucht_genau_eine_angabe(ordner: Path, reduktion: dict) -> None:
+    """Konzept: "Genau eine Angabe bei der Gewichtsreduktion"."""
+    pfad = schreibe(ordner, lambda d: d["ziel"].update(gewichtsreduktion=reduktion))
+    with pytest.raises(ValueError, match="genau eine Angabe"):
+        lies_konfiguration(pfad)
+
+
+@pytest.mark.parametrize("prozent", [3, 97])
+def test_gewichtsreduktion_ausserhalb_5_bis_95_wird_gemeldet(ordner: Path, prozent: int) -> None:
+    """Konzept: "Prozent zwischen 5 und 95"."""
+    pfad = schreibe(ordner, lambda d: d["ziel"].update(gewichtsreduktion={"prozent": prozent}))
+    with pytest.raises(ValueError, match="Gewichtsreduktion"):
+        lies_konfiguration(pfad)
+
+
+def test_angabe_in_gramm_wird_erst_spaeter_umgerechnet(ordner: Path) -> None:
+    """Eine absolute Reduktion braucht die Masse des Entwurfsraums."""
+    pfad = schreibe(ordner, lambda d: d["ziel"].update(gewichtsreduktion={"gramm": 50}))
+    k = lies_konfiguration(pfad)
+    assert k.ziel.einheit == "gramm"
+    # 50 g von 100 g sind 50 Prozent.
+    assert k.ziel.zu_zielvorgabe(100e-6).gewichtsreduktion_prozent == pytest.approx(50.0)
+    # 50 g von 51 g waeren ueber 95 Prozent und damit unzulaessig.
+    with pytest.raises(ValueError, match="gramm"):
+        k.ziel.zu_zielvorgabe(51e-6)
+
+
+def test_unbekannte_auswahlart_wird_gemeldet(ordner: Path) -> None:
+    def aendern(d):
+        d["lager"][0]["auswahl"] = {"kugel": {"mittelpunkt_mm": [0, 0, 0], "radius_mm": 1}}
+
+    with pytest.raises(ValueError, match="kugel"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_zwei_auswahlarten_zugleich_werden_gemeldet(ordner: Path) -> None:
+    def aendern(d):
+        d["lager"][0]["auswahl"]["ebene"] = {"punkt_mm": [0, 0, 0], "normale": [0, 0, 1]}
+
+    with pytest.raises(ValueError, match="genau eine Auswahlart"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_fehlendes_feld_in_der_auswahl_wird_gemeldet(ordner: Path) -> None:
+    def aendern(d):
+        del d["lager"][0]["auswahl"]["zylinder"]["radius_mm"]
+
+    with pytest.raises(ValueError, match="radius_mm"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_last_ohne_betrag_wird_gemeldet(ordner: Path) -> None:
+    def aendern(d):
+        d["kraefte"][0]["kraft_N"] = [0, 0, 0]
+
+    with pytest.raises(ValueError, match="weder Kraft noch Moment"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_bolzenpressung_ohne_zylinder_wird_gemeldet(ordner: Path) -> None:
+    """Eine Bolzenpressung setzt eine Bohrungswandung voraus."""
+
+    def aendern(d):
+        d["kraefte"][0]["verteilung"] = "bolzenpressung"
+        d["kraefte"][0]["auswahl"] = {"ebene": {"punkt_mm": [0, 0, 0], "normale": [0, 0, 1]}}
+
+    with pytest.raises(ValueError, match="Bolzenpressung"):
+        lies_konfiguration(schreibe(ordner, aendern))
+
+
+def test_bolzenpressung_mit_zylinder_ist_erlaubt(ordner: Path) -> None:
+    pfad = schreibe(ordner, lambda d: d["kraefte"][0].update(verteilung="bolzenpressung"))
+    assert lies_konfiguration(pfad).kraefte[0].verteilung == "bolzenpressung"
+
+
+def test_fehlendes_material_wird_gemeldet(ordner: Path) -> None:
+    pfad = schreibe(ordner, lambda d: d.update(material="gibtsnicht"))
+    with pytest.raises(ValueError, match="gibtsnicht"):
+        lies_konfiguration(pfad)
+
+
+def test_fehlende_datei_wird_gemeldet(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="gibt es nicht"):
+        lies_konfiguration(tmp_path / "nichtda.yaml")
+
+
+def test_kaputtes_yaml_wird_gemeldet(tmp_path: Path) -> None:
+    pfad = tmp_path / "kaputt.yaml"
+    pfad.write_text("version: 1\n  falsch eingerueckt: [\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="gueltiges YAML"):
+        lies_konfiguration(pfad)
+
+
+def test_leere_datei_wird_gemeldet(tmp_path: Path) -> None:
+    pfad = tmp_path / "leer.yaml"
+    pfad.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="Zuordnung"):
+        lies_konfiguration(pfad)
+
+
+def test_fehlender_materialordner_wird_gemeldet(tmp_path: Path) -> None:
+    pfad = tmp_path / "lauf.yaml"
+    pfad.write_text(KONFIGURATION, encoding="utf-8")
+    with pytest.raises(ValueError, match="Materialordner"):
+        lies_konfiguration(pfad, materialordner=tmp_path / "gibtsnicht")
+
+
+# --------------------------------------------------------------------------- #
+# Warnungen statt Abbruch
+# --------------------------------------------------------------------------- #
+
+
+def test_warnung_bei_zu_grober_voxelgroesse(ordner: Path) -> None:
+    pfad = schreibe(ordner, lambda d: d.update(voxelgroesse_mm=2.0))
+    assert any("Drittel" in w for w in lies_konfiguration(pfad).warnungen)
+
+
+def test_warnung_bei_winkel_unter_45_grad(ordner: Path) -> None:
+    """Konzept: "Winkel unter 45 Grad wirken auf dem Wuerfelgitter wie 0 Grad (Warnung)"."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=30))
+    assert any("45 Grad" in w for w in lies_konfiguration(pfad).warnungen)
+
+
+def test_warnung_bei_winkel_von_90_grad(ordner: Path) -> None:
+    """Konzept: "bei 90 ist der Filter aus (Stuetzen noetig)"."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=90))
+    assert any("Ueberhangfilter ist damit aus" in w for w in lies_konfiguration(pfad).warnungen)
+
+
+def test_warnung_bei_zu_kurzer_brueckenlaenge(ordner: Path) -> None:
+    """Konzept: "unter zwei Voxelkanten sind Bruecken nicht darstellbar (Hinweis)"."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(bruecken_laenge_mm=1.5))
+    assert any("Voxelkanten" in w for w in lies_konfiguration(pfad).warnungen)
+
+
+def test_brueckenlaenge_null_ist_kein_hinweis(ordner: Path) -> None:
+    """Konzept: "Brueckenlaenge 0 heisst keine Bruecken" -- das ist Absicht, kein Fehler."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(bruecken_laenge_mm=0))
+    assert not any("Voxelkanten" in w for w in lies_konfiguration(pfad).warnungen)
+
+
+def test_experte_bleibt_erhalten(ordner: Path) -> None:
+    """Das Expertenfeld traegt interne Konstanten und muss unveraendert durchkommen."""
+    pfad = schreibe(ordner, lambda d: d.update(experte={"beta_max": 8, "loeser": "amg"}))
+    assert lies_konfiguration(pfad).experte == {"beta_max": 8, "loeser": "amg"}
+
+
+def test_textdarstellung_der_beispieldatei_ist_unveraendert() -> None:
+    """Die mitgelieferte Beispieldatei stammt woertlich aus dem Konzept."""
+    text = (PROJEKT / "examples" / "beispiel_konfiguration.yaml").read_text(encoding="utf-8")
+    assert text.startswith("version: 1")
+    assert "richtung_wahl: kurzsimulation" in textwrap.dedent(text)

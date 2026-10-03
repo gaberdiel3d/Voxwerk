@@ -309,25 +309,80 @@ class Hohlzylinder(Volumenauswahl):
 
 @dataclass(frozen=True)
 class Quader(Volumenauswahl):
-    """Ein achsparalleler Quader im Druckkoordinatensystem."""
+    """Ein Quader mit eigener Ausrichtung.
+
+    Er ist bewusst **nicht** achsparallel festgelegt: Die Angaben in der
+    Konfigurationsdatei stehen im CAD-Koordinatensystem und werden ins
+    Druckkoordinatensystem gedreht. Ein achsparalleler Quader waere danach
+    schief, und eine achsparallele Darstellung wuerde ihn stillschweigend
+    vergroessern.
+
+    Args:
+        mittelpunkt_mm: Mitte des Quaders.
+        achsen: Drei Einheitsvektoren als Zeilen, die seine Kantenrichtungen
+            angeben.
+        halbe_kanten_mm: Halbe Kantenlaenge je Achse.
+    """
 
     name: str
-    unten_mm: np.ndarray
-    oben_mm: np.ndarray
+    mittelpunkt_mm: np.ndarray
+    achsen: np.ndarray
+    halbe_kanten_mm: np.ndarray
 
     def __post_init__(self) -> None:
-        unten = _punkt(self.unten_mm, "unten_mm")
-        oben = _punkt(self.oben_mm, "oben_mm")
+        object.__setattr__(self, "mittelpunkt_mm", _punkt(self.mittelpunkt_mm, "mittelpunkt_mm"))
+
+        achsen = np.asarray(self.achsen, dtype=np.float64)
+        if achsen.shape != (3, 3):
+            raise ValueError(
+                f"Die Achsen muessen die Form (3, 3) haben, angegeben ist {achsen.shape}."
+            )
+        if not np.allclose(achsen @ achsen.T, np.eye(3), atol=1e-9):
+            raise ValueError(
+                "Die drei Achsen des Quaders muessen paarweise senkrecht und auf eins "
+                "normiert sein."
+            )
+        object.__setattr__(self, "achsen", achsen)
+
+        kanten = np.asarray(self.halbe_kanten_mm, dtype=np.float64).ravel()
+        if kanten.size != 3 or not np.all(np.isfinite(kanten)) or np.any(kanten <= 0.0):
+            raise ValueError(
+                f"Die halben Kantenlaengen muessen drei positive Zahlen sein, angegeben ist "
+                f"{kanten}."
+            )
+        object.__setattr__(self, "halbe_kanten_mm", kanten)
+
+    @classmethod
+    def aus_ecken(cls, name: str, unten_mm, oben_mm) -> Quader:
+        """Baut einen achsparallelen Quader aus zwei gegenueberliegenden Ecken."""
+        unten = _punkt(unten_mm, "unten_mm")
+        oben = _punkt(oben_mm, "oben_mm")
         if np.any(oben <= unten):
             raise ValueError(
                 f"Der Quader hat keine positive Ausdehnung: unten {unten}, oben {oben}."
             )
-        object.__setattr__(self, "unten_mm", unten)
-        object.__setattr__(self, "oben_mm", oben)
+        return cls(
+            name=name,
+            mittelpunkt_mm=0.5 * (unten + oben),
+            achsen=np.eye(3),
+            halbe_kanten_mm=0.5 * (oben - unten),
+        )
+
+    def gedreht(self, drehmatrix: np.ndarray, verschiebung: np.ndarray) -> Quader:
+        """Derselbe Quader im gedrehten System. Die Kantenlaengen bleiben gleich."""
+        r = np.asarray(drehmatrix, dtype=np.float64)
+        return Quader(
+            name=self.name,
+            mittelpunkt_mm=r @ self.mittelpunkt_mm + np.asarray(verschiebung, dtype=np.float64),
+            achsen=self.achsen @ r.T,
+            halbe_kanten_mm=self.halbe_kanten_mm,
+        )
 
     def _beschreibung(self) -> str:
-        return f"Quader von {self.unten_mm} bis {self.oben_mm}"
+        kanten = 2.0 * self.halbe_kanten_mm
+        return f"Quader um {self.mittelpunkt_mm} mit Kanten {kanten}"
 
     def enthaelt(self, punkte: np.ndarray) -> np.ndarray:
-        p = np.atleast_2d(np.asarray(punkte, dtype=np.float64))
-        return np.all((p >= self.unten_mm) & (p <= self.oben_mm), axis=1)
+        p = np.atleast_2d(np.asarray(punkte, dtype=np.float64)) - self.mittelpunkt_mm
+        entlang = np.abs(p @ self.achsen.T)  # Abstand entlang jeder Kantenrichtung
+        return np.all(entlang <= self.halbe_kanten_mm + 1e-12, axis=1)
