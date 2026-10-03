@@ -219,9 +219,7 @@ PRUEFFENSTER = 20
 PENDELGRENZE = 0.01
 
 
-def pruefe_konvergenz(
-    protokoll: list[Protokollzeile], abbruchgrund: str, bewegungsgrenze: float
-) -> tuple[str, ...]:
+def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tuple[str, ...]:
     """Sucht nach Anzeichen, dass der Lauf nicht auskonvergiert ist.
 
     Ein Lauf, der an der Iterationsgrenze endet, kann trotzdem fertig sein --
@@ -229,16 +227,21 @@ def pruefe_konvergenz(
     stiller Annahme, die das Konzept verbietet. Geprueft werden zwei Dinge
     ueber die letzten Iterationen:
 
-    1. **Pendelt die Nachgiebigkeit?** Gemessen an einem Kragarm: Bei einem
-       Filterradius bis etwa 17 % der Bauteilhoehe schwankt sie ueber die
-       letzten 20 Iterationen um 0,0 bis 0,3 %; bei 34 % sind es 5,7 % (MMA)
-       bis 22,4 % (OC). Die Grenze liegt dazwischen bei 1 %.
-    2. **Haengt die Bewegungsgrenze noch am Anschlag?** Dann begrenzt nicht
-       die Aufgabe den Schritt, sondern die Schrittweite.
+    Geprueft wird, ob die **Nachgiebigkeit noch pendelt**. Gemessen an einem
+    Kragarm: Bei einem Filterradius bis etwa 17 % der Bauteilhoehe schwankt
+    sie ueber die letzten 20 Iterationen um 0,0 bis 0,3 %; bei 34 % sind es
+    5,7 % (MMA) bis 22,4 % (OC). Die Grenze liegt dazwischen bei 1 %.
 
     Die haeufigste Ursache ist ein Filterradius, der gegenueber dem
     Entwurfsraum zu gross ist -- dann bleiben zu wenige unabhaengige
     Freiheitsgrade uebrig. Deshalb steht das in der Meldung.
+
+    **Nicht** geprueft wird, ob die Bewegungsgrenze noch ausgeschoepft wird.
+    Das war der erste Versuch und erzeugte Fehlalarme: Auch in einem sauber
+    auskonvergierten Lauf springen einzelne Elemente am Rand des Bauteils
+    weiter hin und her und schoepfen dabei die volle Schrittweite aus, ohne
+    dass sich an der Nachgiebigkeit noch etwas aendert. Am MBB-Balken trat das
+    in fuenf von sechs ansonsten einwandfreien Laeufen auf.
     """
     if abbruchgrund != "iterationsgrenze" or len(protokoll) < PRUEFFENSTER:
         return ()
@@ -253,12 +256,6 @@ def pruefe_konvergenz(
             f"{max(werte) / kleinste - 1.0:.1%}. Das Ergebnis ist nicht auskonvergiert. "
             "Haeufigste Ursache ist ein Mindestdurchmesser, der gegenueber dem "
             "Entwurfsraum zu gross ist; sonst hilft eine hoehere Iterationsgrenze."
-        )
-    if max(z.aenderung for z in fenster) >= 0.95 * bewegungsgrenze:
-        warnungen.append(
-            f"Die Bewegungsgrenze {bewegungsgrenze} ist in den letzten "
-            f"{PRUEFFENSTER} Iterationen noch ausgeschoepft worden. Der Entwurf "
-            "bewegt sich am Ende des Laufs also noch so weit, wie er darf."
         )
     return tuple(warnungen)
 
@@ -416,5 +413,5 @@ def optimiere(
         iterationen=geschafft,
         abbruchgrund=abbruchgrund,
         protokoll=protokoll,
-        warnungen=pruefe_konvergenz(protokoll, abbruchgrund, k.bewegungsgrenze),
+        warnungen=pruefe_konvergenz(protokoll, abbruchgrund),
     )

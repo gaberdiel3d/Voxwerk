@@ -202,3 +202,58 @@ class TestMindestgroesse:
         """Konzept: h <= d_min / 3, also mindestens drei Voxelkanten."""
         assert faustregel_voxelkante(3.0, 1.0) == pytest.approx(3.0)
         assert faustregel_voxelkante(3.0, 0.75) == pytest.approx(4.0)
+
+
+class TestMbbBalken:
+    """Konzept, Abnahme: "MBB-Balken gegen den Literaturwert".
+
+    Der Literaturwert ist Testfall **T3** aus Ferrari und Sigmund (2020),
+    Tabelle 2: halber MBB-Balken 300 x 100, Volumenanteil 0,5, r_min = 8,75,
+    E0 = 1, nu = 0,3, Last 1, Dichtefilter **und** Projektion mit Fortsetzung
+    von beta und p, OC, bis zu 2500 Iterationen -> c = 199,6.
+
+    T3 ist die Variante, die dem Normalbetrieb der Engine entspricht. Die
+    Quelle rechnet daneben T1 ohne jede Fortsetzung (c = 252,7); dort landet
+    die Engine 13 % darunter, siehe `docs/befunde.md`.
+
+    Hier laeuft ein grobes Gitter, damit der Test schnell bleibt. Die
+    ausfuehrliche Messreihe steht in `spikes/m2_mbb.py`.
+    """
+
+    LITERATUR_C = 199.6
+
+    def test_der_mbb_balken_trifft_den_literaturwert(self):
+        mbb = pytest.importorskip("m2_mbb")
+        nelx, nely = 60, 20
+        r_min = mbb.LITERATUR_RMIN * nely / mbb.LITERATUR_GITTER[1]
+
+        ergebnisse = {}
+        for name in ("mma", "oc"):
+            aufbau = mbb.baue(nelx, nely)
+            f = mbb.funktionale(aufbau, r_min, "t3")
+            ergebnisse[name] = optimiere(
+                f,
+                ziel_volumenanteil=mbb.LITERATUR_VOLUMENANTEIL,
+                optimierer=name,
+                konstanten=mbb.konstanten(80, "t3"),
+            )
+
+        for name, ergebnis in ergebnisse.items():
+            abweichung = ergebnis.nachgiebigkeit / self.LITERATUR_C - 1.0
+            # Gemessen: -2,8 % (MMA) und -1,7 % (OC) auf diesem Gitter, -3,9 %
+            # bis -0,3 % auf feineren. Die Schranke 10 % laesst Raum fuer die
+            # verbleibenden Unterschiede -- raeumliche Scheibe statt ebener
+            # Rechnung, grobes Gitter, 80 statt 2500 Iterationen -- und faengt
+            # trotzdem jeden groben Rueckschritt ab.
+            assert abs(abweichung) < 0.10, (
+                f"{name}: c = {ergebnis.nachgiebigkeit:.3f}, das sind "
+                f"{abweichung:+.2%} gegenueber dem Literaturwert {self.LITERATUR_C}"
+            )
+            assert ergebnis.volumenanteil == pytest.approx(mbb.LITERATUR_VOLUMENANTEIL, abs=2e-3), (
+                name
+            )
+
+        # "MMA und OC erreichen dort vergleichbare Nachgiebigkeit."
+        c_mma = ergebnisse["mma"].nachgiebigkeit
+        c_oc = ergebnisse["oc"].nachgiebigkeit
+        assert abs(c_oc / c_mma - 1.0) < 0.05, f"MMA {c_mma:.3f}, OC {c_oc:.3f}"

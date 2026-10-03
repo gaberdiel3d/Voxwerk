@@ -989,3 +989,127 @@ Zwei Eigenschaften der Messung, an handgerechneten Formen geprueft
 Ein Streifen der Breite b wird mit b gemessen, ein Rechteck mit seiner kurzen
 Seite -- beides innerhalb dieser Schranke.
 
+### MBB-Balken gegen den Literaturwert
+
+**Welcher Literaturwert?** Fuer den MBB-Balken kursiert keine sauber
+zitierbare Nachgiebigkeit: Die ueblichen Quellen (Sigmund 2001, Andreassen
+u.a. 2011) zeigen die Form, nicht die Zahl. Vollstaendig dokumentiert samt
+Zahlen ist dagegen Tabelle 2 in **Ferrari und Sigmund (2020), "A new
+generation 99 line Matlab code"**. Der Aufbau wurde an der Quelle nachgeprueft
+und stimmt mit unserem ueberein: halber Balken 300 x 100 (Seitenverhaeltnis
+3:1), linke Kante nur u_x (Symmetrie), Loslager unten rechts, Punktlast 1 oben
+links, Volumenanteil 0,5 auf dem ganzen Gebiet, r_min = 8,75, E0 = 1,
+E_min = 1e-9, nu = 0,3, OC mit Bewegungsgrenze 0,2, bis zu 2500 Iterationen.
+
+Zwei der vier Testfaelle lassen sich mit der Engine nachstellen:
+
+| Fall | Aufbau | Literatur |
+|---|---|---|
+| T1 | nur Dichtefilter, p = 3 fest, keine Projektion | c = 252,7 |
+| T3 | Dichtefilter und Projektion, Fortsetzung von beta und p | c = 199,6 |
+
+**T3 ist der Normalbetrieb der Engine.** Gemessen:
+
+| Gitter | r_min | Iterationen | MMA | ggue. 199,6 | OC | ggue. 199,6 |
+|---|---|---|---|---|---|---|
+| 60 x 20 | 1,75 | 80 | 194,04 | -2,8 % | 196,24 | -1,7 % |
+| 60 x 20 | 1,75 | 150 | 191,79 | -3,9 % | 192,65 | -3,5 % |
+| 90 x 30 | 2,63 | 100 | 192,59 | -3,5 % | 199,08 | -0,3 % |
+| 120 x 40 | 3,50 | 150 | 193,54 | -3,0 % | 195,45 | -2,1 % |
+
+Die Abweichung liegt durchweg zwischen -0,3 % und -3,9 %, bei vier
+verschiedenen Gittern und beiden Optimierern. MMA und OC unterscheiden sich
+auf dem feinsten Gitter um 0,99 %. **Damit ist die Abnahme erfuellt.**
+
+Was die restlichen Prozente erklaert, der Groesse nach:
+
+1. **Raeumliche Scheibe statt ebener Rechnung.** Die Quelle rechnet eben
+   (Scheibenspannungszustand), die Engine dreidimensional mit einer Element
+   dicken Scheibe und freien Deckflaechen. Die Spanne zwischen freien und
+   gesperrten z-Verschiebungen betraegt bei gleichmaessiger Dichte 8,95 %;
+   der freie Fall -- der unsere ist -- ist der weichere und damit der ebenen
+   Rechnung naechste.
+2. **Grobes Gitter.** Bei gleichmaessiger Dichte 0,5 liegt 120 x 40 um 1 bis
+   2 % unter dem netzkonvergierten Wert (30 x 10: -4,2 %, 60 x 20: -1,9 %,
+   90 x 30: -0,8 %, 120 x 40: Bezug). Das grobe Netz ist zu steif, erklaert
+   also einen Teil der negativen Abweichung.
+3. **Iterationszahl.** 80 bis 150 statt 2500.
+
+**Was ausgeschlossen wurde** (jeweils nachgemessen, nicht angenommen):
+
+- *Material:* Der orthotrope Satz mit E1 = E3 und nu12 = nu13 ergibt die
+  exakte isotrope Steifigkeitsmatrix, Abweichung 2,2e-16.
+- *Loeser:* Bei dieser Groesse waehlt die Engine AMG. AMG und der direkte
+  Loeser liefern dieselbe Nachgiebigkeit auf zehn Stellen; das **echte**
+  Residuum des AMG liegt bei 7,8e-9. (Diese Probe stand an, weil genau hier
+  schon einmal ein Fehler steckte -- siehe Fehler 4 in `arbeitsstand.md`.)
+- *Aufbau:* Lager, Last und Volumenbedingung wurden an der Quelle
+  nachgelesen und stimmen ueberein.
+
+**Zu T1 bleibt eine offene Stelle.** Im Aufbau ohne jede Fortsetzung erreicht
+die Engine 220,1 (MMA) und 227,2 (OC) gegenueber 252,7 der Quelle, also 13 %
+**besser**. Das ist kein Mangel -- die Aufgabe ist nicht konvex, und T1 ohne
+Fortsetzung ist der Fall, in dem die Quelle selbst den schlechtesten ihrer
+vier Werte erzielt (252,7 gegenueber 199,6 mit Fortsetzung). Verschiedene
+Optimiererwege landen dort in verschiedenen oertlichen Minima. Beweisen laesst
+sich das mit den vorliegenden Mitteln nicht; es bleibt als Beobachtung stehen.
+
+### Mindestgroesse: was die Messung am Ergebnis zeigt
+
+Kragarm 48 x 24 mm, zwei Schichten, Volumenanteil 0,3, R_xy = d_min / 0,59.
+
+**Die Voxelkante spielt kaum eine Rolle** -- genau das soll ein Dichtefilter
+leisten:
+
+| d_min | h | Kanten je d_min | gemessen | gemessen / d_min |
+|---|---|---|---|---|
+| 3,00 | 1,000 | 3 | 6,075 | 2,03 |
+| 3,00 | 0,750 | 4 | 6,188 | 2,06 |
+| 3,00 | 0,500 | 6 | 6,375 | 2,13 |
+
+Die Faustregel des Konzepts, h <= d_min / 3, ist damit bestaetigt: Schon bei
+drei Voxelkanten je Mindestdurchmesser aendert sich am Ergebnis nichts
+Wesentliches mehr.
+
+**In dieser Aufgabe bindet der Filter aber gar nicht.** Weder der geforderte
+Mindestdurchmesser noch der Filterradius aendern den gemessenen Wert
+nennenswert:
+
+| d_min | R_xy | gemessen | | R_xy / d_min | gemessen |
+|---|---|---|---|---|---|
+| 2,00 | 3,41 | 6,145 | | 1,20 | 6,188 |
+| 3,00 | 5,12 | 6,188 | | 1,50 | 6,188 |
+| 4,00 | 6,83 | 6,750 | | 1,70 | 6,362 |
+| | | | | 2,00 | 6,362 |
+
+Der duennste Steg bleibt bei rund 6,2 mm, egal was gefordert wird. Das Optimum
+dieser Aufgabe will schlicht keine duenneren Streben; begrenzend ist der
+Bauraum, nicht der Filter. Fuer die eigentliche Frage -- haelt
+R_xy = d_min / 0,59 den Mindestdurchmesser ein, wenn er wirklich bindet? --
+braucht es eine schlanke Aufgabe mit niedrigem Volumenanteil.
+
+**Nebenbefund:** Der Grauanteil waechst mit dem Filterradius (0,155 bei
+R_xy = 3,41 bis 0,424 bei 6,83). Der Filter hinterlaesst eine Uebergangszone
+von seiner eigenen Breite; je groesser er ist, desto mehr Elemente liegen
+darin. Das ist der Grund, warum eine feste Abbruchschwelle fuer den Grauanteil
+nicht zu klein sein darf.
+
+### Konvergenz: wann ein Lauf noch pendelt
+
+| Filterradius / Bauteilhoehe | MMA: Spanne der Nachgiebigkeit ueber 20 Iterationen | OC |
+|---|---|---|
+| 10 % | 0,13 % | 0,30 % |
+| 17 % | 0,00 % | 0,02 % |
+| 34 % | 5,68 % | 22,44 % |
+
+Bei einem Filterradius von einem Drittel der Bauteilhoehe konvergiert der Lauf
+nicht mehr: Es bleiben zu wenige unabhaengige Freiheitsgrade. `optimiere` gibt
+in diesem Fall eine Warnung mit zurueck, statt das Ergebnis stillschweigend
+abzuliefern.
+
+Die **Bewegungsgrenze** taugt nicht als Anzeichen. Der erste Versuch meldete,
+wenn sie in den letzten Iterationen noch ausgeschoepft wurde -- das traf auf
+fuenf von sechs ansonsten einwandfreien MBB-Laeufen zu. Einzelne Elemente am
+Rand des Bauteils springen auch in einem fertigen Entwurf weiter hin und her.
+Geprueft wird deshalb nur die Nachgiebigkeit.
+

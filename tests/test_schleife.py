@@ -119,25 +119,26 @@ class TestKonvergenzpruefung:
 
     def test_ruhiger_lauf_erzeugt_keine_warnung(self):
         zeilen = self.zeilen([100.0] * 25)
-        assert pruefe_konvergenz(zeilen, "iterationsgrenze", 0.2) == ()
+        assert pruefe_konvergenz(zeilen, "iterationsgrenze") == ()
 
     def test_pendeln_wird_gemeldet(self):
         zeilen = self.zeilen([100.0 + 10.0 * (i % 2) for i in range(25)])
-        warnungen = pruefe_konvergenz(zeilen, "iterationsgrenze", 0.2)
+        warnungen = pruefe_konvergenz(zeilen, "iterationsgrenze")
         assert any("pendelt" in w for w in warnungen)
 
-    def test_ausgeschoepfte_bewegungsgrenze_wird_gemeldet(self):
+    def test_ausgeschoepfte_bewegungsgrenze_allein_ist_kein_alarm(self):
+        """Fehlalarm aus dem ersten Versuch: Auch ein fertiger Lauf schoepft
+        die Schrittweite aus, weil einzelne Randelemente weiter springen."""
         zeilen = self.zeilen([100.0] * 25, aenderung=0.2)
-        warnungen = pruefe_konvergenz(zeilen, "iterationsgrenze", 0.2)
-        assert any("Bewegungsgrenze" in w for w in warnungen)
+        assert pruefe_konvergenz(zeilen, "iterationsgrenze") == ()
 
     def test_konvergierter_lauf_wird_nicht_geprueft(self):
         """Wer sauber abgebrochen hat, braucht die Warnung nicht."""
         zeilen = self.zeilen([100.0 + 10.0 * (i % 2) for i in range(25)], aenderung=0.2)
-        assert pruefe_konvergenz(zeilen, "konvergiert", 0.2) == ()
+        assert pruefe_konvergenz(zeilen, "konvergiert") == ()
 
     def test_zu_kurzer_lauf_wird_nicht_geprueft(self):
-        assert pruefe_konvergenz(self.zeilen([100.0] * 5), "iterationsgrenze", 0.2) == ()
+        assert pruefe_konvergenz(self.zeilen([100.0] * 5), "iterationsgrenze") == ()
 
 
 class TestProtokollzeile:

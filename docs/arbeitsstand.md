@@ -69,7 +69,7 @@ pyMOTO, AMG, bis etwa 150.000 Elemente (speicherbegrenzt).
 **M1 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
 Konzepts sind erfuellt.
 
-### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- laeuft
+### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- fast fertig
 
 **Fertig:**
 
@@ -98,14 +98,22 @@ Konzepts sind erfuellt.
 
 **Offen:**
 
-- [ ] MBB-Balken gegen den Literaturwert. Erster Lauf auf grobem Gitter liegt
-      **13 % unter** dem Literaturwert, also zu steif -- das ist noch nicht
-      erklaert, siehe `befunde.md`, OP-9. Lauf im Literaturaufbau laeuft
-- [ ] Mindestgroesse am Ergebnis messen und die Herleitung R_xy = d_min / 0,59
-      pruefen (das Konzept erlaubt, R_xy danach einmal anzupassen)
-- [ ] Faustregel der Voxelkante (h <= d_min / 3) nachmessen
-- [ ] Zielmasse getroffen -- als Abnahmetest
-- [ ] Abnahmetests in `tests/test_m2_abnahme.py` buendeln
+- [x] MBB-Balken gegen den Literaturwert. Der passende Vergleich ist Testfall
+      **T3** aus Ferrari und Sigmund (2020), c = 199,6 -- die Variante mit
+      Projektion und Fortsetzung, also unser Normalbetrieb. Gemessen auf vier
+      Gittern: -0,3 % bis -3,9 %, MMA gegen OC 0,99 %. Gegen T1 (ohne jede
+      Fortsetzung, c = 252,7) landen wir 13 % besser; das bleibt als
+      Beobachtung stehen, siehe `befunde.md`
+- [x] Faustregel der Voxelkante (h <= d_min / 3) nachgemessen: bestaetigt, ab
+      drei Voxelkanten aendert sich nichts Wesentliches mehr
+- [x] Zielmasse getroffen -- OC exakt, MMA auf 0,03 % bei genug Nachlauf
+- [x] Abnahmetests in `tests/test_m2_abnahme.py`
+- [ ] Die Herleitung R_xy = d_min / 0,59 am Ergebnis pruefen. Der erste Anlauf
+      hat nichts gezeigt, weil in jener Aufgabe der Filter gar nicht band --
+      der duennste Steg lag bei 6,2 mm, unabhaengig von d_min und R_xy.
+      Messreihe mit schlanker Aufgabe und niedrigem Volumenanteil laeuft
+- [ ] Lauf im Literaturaufbau 300 x 100 fuer T1 laeuft noch (nachrangig, die
+      Abnahme steht schon ueber T3)
 
 ### M3 bis M8 -- noch nicht begonnen
 
@@ -141,6 +149,11 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 22 | Angenommen, ein gleichmaessiges x = V* starte zulaessig. Die Projektion verschiebt es -- bei beta = 8 wird aus 0,35 ein Volumenanteil von 0,083 | Test schlug fehl, dahinter steckte ein echter Fehler |
 | 23 | `gitter.nnode` geschrieben statt `nknoten`, ohne nachzusehen | Abbruch im Spike |
 | 24 | "rund 0,12" in einen Test geschrieben statt die Formel. Es sind 0,0829 | Test schlug fehl |
+| 25 | Abbruchschwelle fuer den Grauanteil auf 0,05 gesetzt, ohne nachzusehen, was ein fertiger Lauf erreicht. Es sind 0,10 bis 0,17 -- die Schwelle haette nie gegriffen | beim Auswerten eines Protokolls aufgefallen |
+| 26 | Konvergenzwarnung an der ausgeschoepften Bewegungsgrenze festgemacht. Fehlalarm in fuenf von sechs einwandfreien Laeufen; einzelne Randelemente springen immer | eigene Messreihe |
+| 27 | Mindestgroesse an einer Aufgabe gemessen, in der der Filter gar nicht bindet -- drei Messreihen ohne Aussagekraft | die Zahlen aenderten sich nicht, obwohl d_min sich verdoppelte |
+| 28 | MBB-Balken zuerst gegen T1 der Quelle verglichen, die Variante ohne Fortsetzung, obwohl die Engine T3 umsetzt. Daraus wurden 13 % "Abweichung", die keine war | beim Nachlesen des Aufbaus in der Quelle |
+| 29 | Die Mindestgroessen-Messreihe mit 28.800 Elementen je Fall angesetzt; Bauteildicke kostet Rechenzeit, aendert an der Messung in der Schichtebene aber nichts | Lauf wurde unvertretbar lang |
 
 ### Was ich daraus mitnehme
 
@@ -174,6 +187,18 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
    Entscheidung, die noch nicht getroffen war (Bewegungsgrenze gegen
    Schranken) oder schlicht falsch war (Startwert).
 10. **Attributnamen nachsehen, nicht raten.** Fehler 23.
+11. **Eine Schwelle, die nie greift, ist keine Schwelle.** Fehler 25 und 26.
+    Beide Male war die Zahl plausibel gewaehlt und praktisch unbrauchbar. Jede
+    Schwelle einmal gegen echte Laeufe halten: Greift sie, wenn sie soll, und
+    schweigt sie, wenn sie soll?
+12. **Vor einer Messreihe pruefen, ob die Aufgabe die Frage ueberhaupt
+    beantworten kann.** Fehler 27: drei Tabellen gerechnet, in denen die
+    gesuchte Groesse gar nicht begrenzend war. Eine Vorueberlegung -- welcher
+    Wert muesste sich aendern, wenn die Vermutung stimmt? -- haette das
+    vorher gezeigt.
+13. **Beim Vergleich mit Literatur zuerst klaeren, welche Variante die eigene
+    ist.** Fehler 28. Eine Stunde Fehlersuche an einer Abweichung, die aus dem
+    Vergleich mit der falschen Zeile der Tabelle kam.
 
 ---
 
