@@ -557,3 +557,128 @@ Zwei Hinweise fuer spaeter:
 - Die Voreinstellung der Bewegungsgrenze in `MMA` ist 0,1, das Konzept nennt 0,2.
   Muss beim Aufruf gesetzt werden.
 
+
+---
+
+## OP-7 Alternativen zu den blockierten Werkzeugen (03.10.2026)
+
+Nachdem Smart App Control CalculiX, Gmsh und OpenCASCADE blockiert hat, wurden
+Alternativen gesucht und **gemessen**, nicht geschaetzt. Pruefumgebung: ein
+eigenes venv mit dem System-Python 3.12, damit die Umgebung `so` unberuehrt
+bleibt.
+
+### Kommen sie durch Smart App Control?
+
+Jeder Test macht etwas Echtes, nicht nur einen Import -- manche Pakete laden
+ihre Binaerdateien erst beim ersten Aufruf.
+
+| Werkzeug | Ergebnis |
+|---|---|
+| `scikit-fem` 12.0.2 | **laeuft** (reines Python, py3-none-any, kein kompilierter Code) |
+| `trimesh` 5.1.1 | **laeuft** |
+| `gmsh` 4.15.2 von PyPI | **laeuft** -- Quader vernetzt, 940 Tetraeder |
+| `gmsh` als STEP-Leser | **laeuft** -- STEP geschrieben und gelesen, Volumen exakt auf 2,2e-16 |
+| `cadquery-ocp` 8.0.1 | **blockiert** (`ImportError` beim Laden von OCP) |
+| `ngsolve` / Netgen 6.2.2608 | **blockiert** (`WinError 4551`) |
+
+**Der wichtigste Einzelbefund:** Gmsh aus PyPI bringt OpenCASCADE mit und kann
+STEP selbst lesen (`gmsh.model.occ.importShapes`). Damit loest ein Paket zwei
+Probleme -- Vernetzung **und** STEP-Leser -- und `pythonocc-core` wird nicht
+mehr gebraucht.
+
+### Ist scikit-fem so genau wie CalculiX?
+
+**Erster Test: gleichfoermiger Zug.** Nachgebaut wurde genau der Versuch aus
+Spike C -- Wuerfel unter einachsigem Zug, Werkstoffachse 3 um alpha gegen die
+Zugrichtung gedreht, diesmal auf Tetraedern statt Hexaedern.
+
+| alpha | Formel E(alpha) | CalculiX (02.10.) | scikit-fem | eigenes H8 |
+|---|---|---|---|---|
+| 0 Grad | 3300,00 | 3300,00 | 3300,00 | 3300,00 |
+| 15 Grad | 3308,88 | 3308,88 | 3308,88 | 3308,88 |
+| 30 Grad | 3336,22 | 3336,22 | 3336,22 | 3336,22 |
+| 45 Grad | 3381,15 | 3381,15 | 3381,15 | 3381,15 |
+| 60 Grad | 3435,46 | 3435,45 | 3435,46 | 3435,46 |
+| 75 Grad | 3481,64 | 3481,64 | 3481,64 | 3481,64 |
+| 90 Grad | 3500,00 | 3500,00 | 3500,00 | 3500,00 |
+
+Groesste Abweichung **0,0000 %**; Spike C erlaubte 1 %. Die Querkontraktion
+stimmt ebenfalls (0,3394 bis 0,3600).
+
+**Zweiter Test: Biegung.** Der erste sagt wenig aus -- bei gleichfoermiger
+Spannung rechnet jedes brauchbare Element exakt. Beim Nachweis geht es um
+Biegung und Spannungsspitzen, und dort sind lineare Tetraeder beruechtigt
+steif. Kragbalken 60 x 10 x 10 mm, E = 3500 MPa, F = 100 N, Timoshenko-Loesung
+mit Schubanteil 2,522057 mm:
+
+| Freiheitsgrade | H8 (eigenes) | Tetraeder P1 | Tetraeder P2 |
+|---|---|---|---|
+| 351 | -13,95 % | -49,49 % | **-4,07 %** |
+| 1.875 | -4,93 % | -21,65 % | **-1,84 %** |
+| 11.907 | -- | -- | **-1,33 %** |
+
+- **Lineare Tetraeder (P1) sind unbrauchbar.** Bei gleicher Freiheitsgradzahl
+  fast viermal so ungenau wie unsere Hexaeder. Das ist das Locking, vor dem das
+  Konzept bei duennen Rippen warnt -- bei Tetraedern erster Ordnung noch
+  deutlich schlimmer.
+- **Quadratische Tetraeder (P2) sind besser als unsere Hexaeder**, bei gleicher
+  Freiheitsgradzahl rund dreimal genauer. Genau das will man vom Nachweis: Er
+  soll den Fehler der eigenen Diskretisierung zeigen, also selbst genauer sein.
+- Die verbleibenden -1,3 % sind kein Fehler des Loesers: Ein 3D-Modell mit
+  eingespannter Stirnflaeche ist steifer als die Balkentheorie, weil die
+  Einspannung die Querschnittsverwoelbung behindert. Die Folge 4,07 / 1,84 /
+  1,33 laeuft gegen einen Grenzwert um -1 %.
+
+Aufwand: 4,2 s fuer 11.907 Freiheitsgrade mit P2. Fuer einen einmaligen
+Nachweis je Lauf unbedenklich.
+
+#### Ein Fehler im ersten Anlauf, der hier hingehoert
+
+Der erste Durchlauf meldete fuer H8 bei der groebsten Stufe -94,4 % und danach
+einen Sprung auf -14 %. Das sah nach Locking aus, war aber ein Fehler im
+Versuchsaufbau: Eine Abfrage `max(2, ...)` erzwang bei 10 mm Voxelkante zwei
+Elemente ueber die Breite und damit einen Querschnitt von 20 x 20 statt
+10 x 10 mm -- sechzehnfach steifer in der Biegung. Merkposten: Wenn eine
+Elementzahl aus einer Kantenlaenge abgeleitet wird, muss geprueft werden, dass
+die Abmessung aufgeht. Sonst rechnet man unbemerkt ein anderes Bauteil.
+
+### Was daraus folgt
+
+Eine vollstaendige Werkzeugkette, die unter Smart App Control laeuft, ist
+moeglich:
+
+| Aufgabe | bisher | moeglich |
+|---|---|---|
+| Kern (Rechnen) | numpy, scipy, pyamg, pyMOTO aus PyPI | unveraendert, laeuft |
+| Geometrie, Netz | trimesh, manifold3d, scikit-image, shapely | unveraendert, laeuft |
+| STEP lesen | pythonocc-core (blockiert) | **Gmsh** (laeuft) |
+| Vernetzen | Gmsh aus conda-forge (blockiert) | **Gmsh aus PyPI** (laeuft) |
+| Nachweis | CalculiX (blockiert) | **scikit-fem mit P2-Tetraedern** (laeuft) |
+
+### Was ein Verzicht auf CalculiX kosten wuerde
+
+- **Weniger Unabhaengigkeit.** CalculiX ist seit 1998 im Einsatz und von einem
+  fremden Team geschrieben. scikit-fem ist eine Bibliothek, mit der **wir** den
+  Nachweis selbst formulieren wuerden -- anderes Netz, andere Elemente, andere
+  Assemblierung, aber unsere Hand. Das Konzept verlangt ausdruecklich nur die
+  Unabhaengigkeit der **Diskretisierung** ("Der Nachweis prueft damit
+  Diskretisierung und Glaettung, nicht das Festigkeitsmodell"), und die bleibt.
+- **`*BUCKLE` entfaellt als fertiger Schalter.** Die lineare Beulanalyse, die
+  das Konzept am Rand nennt, muessten wir selbst bauen (Eigenwertproblem).
+- **Die Gegenprobe des Materialmodells ist bereits erbracht** (Spike C,
+  0,0000 %) und geht nicht verloren.
+
+### Lizenzen, mit Blick auf die spaetere Weitergabe
+
+Der Nutzer will das Programm spaeter auf anderen Rechnern laufen lassen.
+
+| Werkzeug | Lizenz | Beim Mitliefern |
+|---|---|---|
+| scikit-fem | BSD-3 | unproblematisch |
+| trimesh, numpy, scipy, pyamg, pyMOTO | BSD/MIT | unproblematisch |
+| **Gmsh** | **GPL-2+** | Als Python-Modul im selben Prozess eingebunden faerbt die GPL ab. Als eigenstaendiges Programm per subprocess aufgerufen nicht -- und das PyPI-Paket bringt beides mit. **Diese Entscheidung sollte frueh fallen**, weil sie die Schnittstelle bestimmt. |
+| CalculiX | GPL | dto., wird ohnehin per subprocess gerufen |
+| TetGen (Alternative) | **AGPL** | strenger, fuer ein verteiltes Werkzeug heikel |
+
+**Offen und zu entscheiden:** ob CalculiX durch scikit-fem ersetzt wird, und ob
+Gmsh als Modul oder als Programm angebunden wird.
