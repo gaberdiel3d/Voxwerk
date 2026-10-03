@@ -200,3 +200,56 @@ Pfad mit Leerzeichen            Datei angelegt und gelesen
   ist dokumentiert und wird von der Pruefung ueberwacht: Sie vergleicht je Paket
   die tatsaechliche Herkunft (conda oder pip) mit der erwarteten und meldet
   Abweichungen.
+
+## Smart App Control aendert seine Bewertung nachtraeglich (03.10.2026)
+
+**Das ist der wichtigste Eintrag in diesem Dokument.** Die am 02.10. gefundene
+Loesung hat nicht gehalten.
+
+### Was passiert ist
+
+Am 02.10. liefen alle 23 Pruefungen, einschliesslich CalculiX, Gmsh und
+OpenCASCADE. Damit wurden Spike C und Spike A gerechnet. Am 03.10. ab
+**16:36 Uhr** meldet das Protokoll `Microsoft-Windows-CodeIntegrity/Operational`
+neue Blockaden:
+
+| Blockierte Datei | Ereignisse | Betrifft |
+|---|---|---|
+| `Library\bin\libgfortran-5.dll` | 76 | CalculiX und Gmsh |
+| `Library\bin\TKG3d.dll` | 6 | OpenCASCADE (STEP-Leser) |
+| `Library\bin\TKGeomBase.dll` | 2 | OpenCASCADE |
+
+### Es liegt nicht an einer Aenderung der Dateien
+
+Geprueft:
+
+- `libgfortran-5.dll` traegt den Zeitstempel 25.09.2026, also aelter als die
+  Umgebung (angelegt 02.10.2026 16:18). Die Datei wurde nie ersetzt.
+- Die conda-Historie der Umgebung zeigt vier Eingriffe (Anlegen, BLAS-Tausch,
+  Abgleich, `rtree`). Keiner davon hat `libgfortran` beruehrt.
+- Smart App Control steht unveraendert auf 1 (Erzwingen).
+
+Es ist also **dieselbe Datei, die gestern lief und heute blockiert wird**.
+Smart App Control bewertet ueber Microsofts Reputationsdienst, und dieser
+Dienst aendert seine Einschaetzung im Lauf der Zeit.
+
+### Was daraus folgt
+
+Die Vorgehensweise vom 02.10. -- jedes blockierte Paket einzeln durch seine
+PyPI-Fassung ersetzen -- hat damals funktioniert, ist aber **kein stabiler
+Zustand**. Was heute laeuft, kann morgen blockiert sein, ohne dass sich am
+Projekt etwas geaendert hat. Fuer CalculiX gibt es ausserdem gar keine
+PyPI-Fassung.
+
+Betroffen sind die Werkzeuge der Aussenwelt, nicht der Kern: numpy, scipy,
+pyamg, pyMOTO und manifold3d laufen weiter (alle aus PyPI). Blockiert sind
+CalculiX (Nachweis, M3 und M6), Gmsh (Vernetzung, M3) und der STEP-Leser (M1).
+
+### Zwischenstand im Code
+
+`spikes/_hilfen.ccx_benutzbar()` prueft jetzt, ob CalculiX tatsaechlich
+antwortet, nicht nur ob die Datei da ist. Die davon abhaengigen Tests werden
+uebersprungen statt rot -- der Fehler liegt nicht im Code. Dasselbe Muster
+gehoert spaeter in den Adapter unter `validation/`.
+
+Die Entscheidung, wie es weitergeht, steht aus.

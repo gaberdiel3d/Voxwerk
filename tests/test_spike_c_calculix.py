@@ -12,13 +12,14 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from _hilfen import finde_programm
+from _hilfen import ccx_benutzbar
 
 spike_c = pytest.importorskip("spike_c_calculix")
 
+_ccx_grund = ccx_benutzbar()
 ohne_ccx = pytest.mark.skipif(
-    finde_programm("ccx") is None,
-    reason="CalculiX (ccx) ist nicht verfuegbar; siehe docs/umgebung.md",
+    _ccx_grund is not None,
+    reason=f"{_ccx_grund}" if _ccx_grund else "",
 )
 
 

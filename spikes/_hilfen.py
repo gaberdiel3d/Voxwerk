@@ -6,6 +6,7 @@ Kein Teil der Engine. Was sich hier bewaehrt, wandert spaeter nach
 
 from __future__ import annotations
 
+import functools
 import os
 import shutil
 import subprocess
@@ -66,6 +67,42 @@ def umgebung_mit_bibliothekspfad(programm: Path) -> dict[str, str]:
     vorher = umgebung.get("PATH", "")
     umgebung["PATH"] = os.pathsep.join([str(o) for o in ordner] + ([vorher] if vorher else []))
     return umgebung
+
+
+@functools.lru_cache(maxsize=1)
+def ccx_benutzbar() -> str | None:
+    """Prueft, ob CalculiX wirklich laeuft. Gibt den Grund zurueck, wenn nicht.
+
+    Vorhanden ist nicht dasselbe wie benutzbar: Auf diesem Rechner blockiert
+    Smart App Control zeitweise Bibliotheken, die `ccx.exe` laedt. Das Programm
+    liegt dann an seinem Platz, bricht aber mit Rueckgabewert 3236495362 und
+    ohne jede Ausgabe ab. Tests sollen in diesem Fall uebersprungen werden und
+    nicht fehlschlagen -- der Fehler liegt nicht im Code.
+
+    Returns:
+        None, wenn ccx laeuft; sonst eine kurze Begruendung.
+    """
+    pfad = finde_programm("ccx")
+    if pfad is None:
+        return "CalculiX (ccx) wurde nicht gefunden"
+    try:
+        lauf = subprocess.run(  # noqa: S603 - fester Pfad, Argumentliste, keine Shell
+            [str(pfad), "-v"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+            env=umgebung_mit_bibliothekspfad(pfad),
+        )
+    except Exception as fehler:  # noqa: BLE001
+        return f"CalculiX liess sich nicht aufrufen: {type(fehler).__name__}: {fehler}"
+    if not (lauf.stdout + lauf.stderr).strip():
+        return (
+            f"CalculiX antwortet nicht (Rueckgabewert {lauf.returncode}). "
+            "Das ist auf diesem Rechner das Muster einer Blockade durch Smart App Control; "
+            "siehe docs/umgebung.md"
+        )
+    return None
 
 
 @dataclass(frozen=True)
