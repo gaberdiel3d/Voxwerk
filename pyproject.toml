@@ -45,6 +45,9 @@ addopts = "-ra"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# konzept.md ist die verbindliche Quelle und bleibt wortgetreu, wie der Nutzer
+# sie uebergeben hat. ruff formatiert sonst die Code-Bloecke darin um.
+extend-exclude = ["docs/konzept.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "NPY"]

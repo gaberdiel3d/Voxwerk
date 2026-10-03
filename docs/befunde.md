@@ -112,17 +112,43 @@ sich in einem eigenen venv nachmessen, ohne `so` anzufassen.
 
 ### OP-3 Groesse der Filtermatrix
 
-**Stand:** 02.10.2026, offen, betrifft M2.
+**Stand:** 03.10.2026, **erledigt** in M2.
 
 Aus den Vorgaben des Konzepts folgt R_xy = 1,7 * d_min und h <= d_min/3, also
 R_xy >= 5,1 Voxelkanten. Der anisotrope Kegelfilter hat dann rund 170 Nachbarn
 je Element. Bei 150.000 Elementen sind das etwa 26 Millionen Eintraege, grob
 300 MB allein fuer W. Machbar, aber schlecht skalierend.
 
-**Vorschlag:** Die Schnittstelle `DesignStage` so schneiden, dass der Filter
-wahlweise matrixfrei als Faltung laufen kann -- gleicher forward/backward-Vertrag,
-gleicher Gradiententest. Die Entscheidung kann bis M2 warten, die Schnittstelle
-nicht.
+**Geloest als Faltung, ohne Matrix.** Gesucht ist
+
+    rho~_i = Summe_j (w_ij a_j x_j) / Summe_j (w_ij a_j)
+
+mit der Maske `a` der aktiven Elemente. Zaehler und Nenner sind beides
+Faltungen mit demselben Kegelkern -- der Zaehler von `a*x`, der Nenner von `a`
+allein. Der Nenner ist zugleich die Zeilennormierung; weil er nur ueber aktive
+Elemente laeuft, fallen feste und leere Elemente von selbst aus dem Filter und
+der Rand ist richtig normiert. Beides verlangt das Konzept ausdruecklich.
+Rueckwaerts ist es wegen w_ij = w_ji wieder dieselbe Faltung, angewandt auf
+`g/s`.
+
+Gemessen am Zielgitter aus Spike A (80 x 60 x 32 = 153.600 Elemente, davon
+144.640 aktiv, d_min = 2 mm, also R_xy = 3,414 mm):
+
+| Groesse | Faltung | Matrix (gerechnet) |
+|---|---|---|
+| Speicher | 28 MB | 255 MB |
+| `forward` | 8,8 ms | -- |
+| `backward` | 8,8 ms | -- |
+| Aufbau | 1,3 s, einmalig | -- |
+
+Geprueft wird die Faltung in `tests/test_design_stufen.py` gegen die
+**ausgeschriebene Matrix** aus der Konzeptformel -- zwei unabhaengige Wege zur
+selben Zahl, bis auf 1e-12 gleich, auch mit festen und leeren Zonen.
+
+**pyMOTOs `FilterConv` wird dafuer nicht gebraucht.** Es war als Abhilfe
+vorgemerkt, kennt aber keine Teilmenge aktiver Elemente; die Zonenbehandlung
+haette man ihm ohnehin umbauen muessen. Eine Faltung aus `scipy.ndimage`
+reicht und bringt keine weitere Abhaengigkeit ins Spiel.
 
 ### OP-4 Regressionstest ueber einen Hash
 
