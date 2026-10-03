@@ -1031,8 +1031,9 @@ Was die restlichen Prozente erklaert, der Groesse nach:
    Rechnung naechste.
 2. **Grobes Gitter.** Bei gleichmaessiger Dichte 0,5 liegt 120 x 40 um 1 bis
    2 % unter dem netzkonvergierten Wert (30 x 10: -4,2 %, 60 x 20: -1,9 %,
-   90 x 30: -0,8 %, 120 x 40: Bezug). Das grobe Netz ist zu steif, erklaert
-   also einen Teil der negativen Abweichung.
+   90 x 30: -0,8 %, 120 x 40: Bezug). Gegengeprueft am vollen Gitter: 300 x 100
+   ergibt 1051,4 gegenueber 1026,1 bei 120 x 40, also 2,5 % weicher. Das grobe
+   Netz ist zu steif und erklaert einen Teil der negativen Abweichung.
 3. **Iterationszahl.** 80 bis 150 statt 2500.
 
 **Was ausgeschlossen wurde** (jeweils nachgemessen, nicht angenommen):
@@ -1047,8 +1048,11 @@ Was die restlichen Prozente erklaert, der Groesse nach:
   nachgelesen und stimmen ueberein.
 
 **Zu T1 bleibt eine offene Stelle.** Im Aufbau ohne jede Fortsetzung erreicht
-die Engine 220,1 (MMA) und 227,2 (OC) gegenueber 252,7 der Quelle, also 13 %
-**besser**. Das ist kein Mangel -- die Aufgabe ist nicht konvex, und T1 ohne
+die Engine auf dem groben Gitter 220,1 (MMA) und 227,2 (OC) gegenueber 252,7
+der Quelle. Im **exakten Literaturaufbau 300 x 100 mit r_min = 8,75** sind es
+225,2 (MMA) und 229,0 (OC), also -10,9 % und -9,4 %. Die Engine ist dort rund
+10 % **besser** als die Quelle, und der Abstand bleibt auch bestehen, wenn das
+Gitter gar nicht mehr abweicht. Das ist kein Mangel -- die Aufgabe ist nicht konvex, und T1 ohne
 Fortsetzung ist der Fall, in dem die Quelle selbst den schlechtesten ihrer
 vier Werte erzielt (252,7 gegenueber 199,6 mit Fortsetzung). Verschiedene
 Optimiererwege landen dort in verschiedenen oertlichen Minima. Beweisen laesst

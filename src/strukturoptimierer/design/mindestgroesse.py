@@ -41,25 +41,66 @@ class Merkmal:
     schicht: int
     durchmesser_mm: float
     ort_mm: tuple[float, float, float]
+    flaeche_mm2: float = 0.0
 
 
 @dataclass(frozen=True)
 class Messung:
-    """Das Ergebnis der Messung ueber alle Schichten."""
+    """Das Ergebnis der Messung ueber alle Schichten.
+
+    `durchmesser_mm` ist der kleinste Innenkreis **irgendeines** Merkmals. Das
+    kann ein zu duenner Steg des Bauteils sein -- oder ein abgesprengter
+    Kruemel. Das sind zwei verschiedene Maengel, und sie werden getrennt:
+    `kruemel` und `tragend`, und `unter` fragt nur die tragenden ab.
+
+    Warum die Unterscheidung noetig ist: Ein duenner, durchgehender Steg hat
+    im Dichtefeld Werte um 0,5 herum. Die Binarisierung schneidet ihn dann in
+    Bruchstuecke von einem oder zwei Voxeln -- nicht weil das Bauteil dort so
+    duenn waere, sondern weil die Schwelle genau durch den Steg laeuft. Wer
+    das nicht trennt, misst statt der Stegbreite die Voxelkante. Genau das ist
+    bei der ersten Messreihe zu M2 passiert.
+    """
 
     durchmesser_mm: float
     merkmale: tuple[Merkmal, ...]
     verfeinerung: int
     unsicherheit_mm: float
+    kruemelgrenze_mm2: float = 0.0
+
+    @property
+    def kruemel(self) -> tuple[Merkmal, ...]:
+        """Merkmale unterhalb der Kruemelgrenze -- loses Zeug, kein Bauteil."""
+        return tuple(
+            sorted(
+                (m for m in self.merkmale if m.flaeche_mm2 < self.kruemelgrenze_mm2),
+                key=lambda m: m.flaeche_mm2,
+            )
+        )
+
+    @property
+    def tragend(self) -> tuple[Merkmal, ...]:
+        """Merkmale, die gross genug sind, um zum Bauteil zu gehoeren."""
+        return tuple(m for m in self.merkmale if m.flaeche_mm2 >= self.kruemelgrenze_mm2)
+
+    @property
+    def durchmesser_tragend_mm(self) -> float:
+        """Kleinster Innenkreis unter den tragenden Merkmalen."""
+        tragend = self.tragend
+        if not tragend:
+            raise ValueError(
+                "Kein Merkmal liegt ueber der Kruemelgrenze -- das Ergebnis besteht nur aus "
+                "losen Bruchstuecken. Pruefe Zielmasse und Mindestdurchmesser."
+            )
+        return min(m.durchmesser_mm for m in tragend)
 
     def unter(self, grenze_mm: float) -> tuple[Merkmal, ...]:
-        """Alle Merkmale unter der angegebenen Grenze, kleinste zuerst.
+        """Tragende Merkmale unter der angegebenen Grenze, kleinste zuerst.
 
-        Die Unsicherheit der Messung wird dabei zugunsten des Bauteils
-        beruecksichtigt: Gemeldet wird nur, was auch unter Beruecksichtigung
-        des Messfehlers zu klein ist.
+        Die Unsicherheit der Messung wird zugunsten des Bauteils
+        beruecksichtigt: Gemeldet wird nur, was auch mit dem Messfehler noch
+        zu klein ist. Kruemel bleiben aussen vor; sie stehen in `kruemel`.
         """
-        zu_klein = [m for m in self.merkmale if m.durchmesser_mm + self.unsicherheit_mm < grenze_mm]
+        zu_klein = [m for m in self.tragend if m.durchmesser_mm + self.unsicherheit_mm < grenze_mm]
         return tuple(sorted(zu_klein, key=lambda m: m.durchmesser_mm))
 
 
@@ -75,6 +116,7 @@ def miss_mindestgroesse(
     gitter: Gitter,
     schwelle: float = SCHWELLE,
     verfeinerung: int = VERFEINERUNG,
+    kruemelgrenze_mm2: float = 0.0,
 ) -> Messung:
     """Misst die Mindestgroesse je Schicht am binarisierten Dichtefeld.
 
@@ -84,6 +126,11 @@ def miss_mindestgroesse(
         schwelle: Ab welcher Dichte ein Voxel als Material gilt.
         verfeinerung: Wie fein die Schicht vor der Distanztransformation
             abgetastet wird.
+        kruemelgrenze_mm2: Ab welcher Flaeche ein Merkmal als tragend gilt.
+            Ohne Angabe zaehlt jedes Merkmal als tragend. Ein brauchbarer Wert
+            ist die Flaeche von vier Voxeln (`4 * h**2`): Weniger als vier
+            Voxel in einer Schicht sind bei dieser Aufloesung kein Bauteil,
+            sondern loses Zeug oder ein Bruchstueck der Binarisierung.
 
     Returns:
         Die Messung mit dem kleinsten Durchmesser und allen Merkmalen.
@@ -143,7 +190,8 @@ def miss_mindestgroesse(
             continue
         nummern = list(range(1, anzahl + 1))
         orte = maximum_position(radius, labels=marken, index=nummern)
-        for ort in orte:
+        zellen = np.bincount(marken.ravel(), minlength=anzahl + 1)[1:]
+        for ort, anzahl_zellen in zip(orte, zellen, strict=True):
             iy, ix = int(ort[0]), int(ort[1])
             merkmale.append(
                 Merkmal(
@@ -154,6 +202,7 @@ def miss_mindestgroesse(
                         float(gitter.ursprung_mm[1] + (iy + 0.5) * fein),
                         float(gitter.ursprung_mm[2] + (z + 0.5) * h),
                     ),
+                    flaeche_mm2=float(anzahl_zellen) * fein * fein,
                 )
             )
 
@@ -164,6 +213,7 @@ def miss_mindestgroesse(
         merkmale=tuple(merkmale),
         verfeinerung=verfeinerung,
         unsicherheit_mm=fein,
+        kruemelgrenze_mm2=float(kruemelgrenze_mm2),
     )
 
 

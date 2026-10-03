@@ -168,6 +168,66 @@ class TestMessung:
         assert abs(fein - 4.0) < abs(grob - 4.0)
 
 
+class TestKruemelUndTragend:
+    """Zu duenne Stege und abgesprengte Kruemel sind verschiedene Maengel.
+
+    Der Anlass ist eine echte Fehlmessung aus M2: Ein durchgehender, duenner
+    Steg hat im Dichtefeld Werte um 0,5; die Binarisierung schneidet ihn in
+    Bruchstuecke von einem oder zwei Voxeln. Gemessen wurde dann die
+    Voxelkante statt der Stegbreite. Siehe `docs/befunde.md`.
+    """
+
+    def feld_mit_kruemeln(self) -> tuple[Gitter, np.ndarray]:
+        gitter = Gitter(20, 12, 1, h_mm=1.0)
+        d = feld(gitter)
+        d[0, 3:9, 2:18] = 1.0  # tragender Block, 6 breit
+        d[0, 11, 1] = 1.0  # ein einzelner Kruemel
+        d[0, 0, 18] = 1.0  # noch einer
+        return gitter, d
+
+    def test_ohne_grenze_zaehlt_alles_als_tragend(self):
+        """Voreinstellung aendert das bisherige Verhalten nicht."""
+        gitter, d = self.feld_mit_kruemeln()
+        m = miss_mindestgroesse(d, gitter, verfeinerung=8)
+        assert m.kruemel == ()
+        assert len(m.tragend) == len(m.merkmale) == 3
+
+    def test_mit_grenze_werden_die_kruemel_abgetrennt(self):
+        gitter, d = self.feld_mit_kruemeln()
+        m = miss_mindestgroesse(d, gitter, verfeinerung=8, kruemelgrenze_mm2=4.0)
+        assert len(m.kruemel) == 2
+        assert len(m.tragend) == 1
+        assert all(k.flaeche_mm2 == pytest.approx(1.0) for k in m.kruemel)
+
+    def test_der_tragende_durchmesser_laesst_die_kruemel_weg(self):
+        """Ohne die Trennung waere das Ergebnis 1 mm statt 6 mm."""
+        gitter, d = self.feld_mit_kruemeln()
+        m = miss_mindestgroesse(d, gitter, verfeinerung=8, kruemelgrenze_mm2=4.0)
+        assert m.durchmesser_mm == pytest.approx(1.0, abs=0.126)
+        assert m.durchmesser_tragend_mm == pytest.approx(6.0, abs=0.126)
+
+    def test_unter_meldet_keine_kruemel(self):
+        gitter, d = self.feld_mit_kruemeln()
+        m = miss_mindestgroesse(d, gitter, verfeinerung=8, kruemelgrenze_mm2=4.0)
+        assert m.unter(4.0) == ()
+        assert len(m.unter(8.0)) == 1  # der tragende Block mit 6 mm
+
+    def test_flaeche_wird_richtig_gerechnet(self):
+        gitter = Gitter(10, 10, 1, h_mm=0.5)
+        d = feld(gitter)
+        d[0, 2:6, 2:8] = 1.0  # 4 x 6 Voxel zu je 0,25 mm2
+        m = miss_mindestgroesse(d, gitter, verfeinerung=4)
+        assert m.merkmale[0].flaeche_mm2 == pytest.approx(24 * 0.25)
+
+    def test_nur_kruemel_wird_gemeldet_statt_ersetzt(self):
+        gitter = Gitter(10, 10, 1, h_mm=1.0)
+        d = feld(gitter)
+        d[0, 2, 2] = 1.0
+        m = miss_mindestgroesse(d, gitter, verfeinerung=4, kruemelgrenze_mm2=4.0)
+        with pytest.raises(ValueError, match="Bruchstuecke"):
+            _ = m.durchmesser_tragend_mm
+
+
 class TestFaustregel:
     """Konzept: h <= d_min / 3, also mindestens drei Voxelkanten."""
 

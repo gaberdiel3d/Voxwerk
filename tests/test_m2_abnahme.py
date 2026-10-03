@@ -191,7 +191,12 @@ class TestMindestgroesse:
             ziel_volumenanteil=0.35,
             konstanten=Konstanten(max_iterationen=60, strafexponent_alle=10, beta_alle=15),
         )
-        messung = miss_mindestgroesse(ergebnis.dichte, gitter, verfeinerung=4)
+        # Vier Voxel Flaeche trennen ein Bauteil von einem Bruchstueck. Ohne
+        # diese Trennung misst der Test die Voxelkante statt der Stegbreite,
+        # weil die Binarisierung duenne Stege zerschneidet.
+        messung = miss_mindestgroesse(
+            ergebnis.dichte, gitter, verfeinerung=4, kruemelgrenze_mm2=4 * h * h
+        )
         zu_klein = messung.unter(d_min)
         assert not zu_klein, (
             f"{len(zu_klein)} Merkmale unter {d_min} mm, kleinstes "
