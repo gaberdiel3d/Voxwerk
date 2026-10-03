@@ -10,6 +10,14 @@ from strukturoptimierer.fem.hexaeder import (
     elementvolumen,
     knotenkoordinaten,
 )
+from strukturoptimierer.fem.lasten import (
+    bolzenpressung,
+    gleichmaessige_kraft,
+    in_kraftvektor,
+    knotenkraefte,
+    moment_als_kraeftepaar,
+    pruefe_resultierende,
+)
 from strukturoptimierer.fem.loeser import (
     AmgLoeser,
     DirekterLoeser,
@@ -29,6 +37,12 @@ __all__ = [
     "FEOperator",
     "Loeser",
     "b_matrizen",
+    "bolzenpressung",
+    "gleichmaessige_kraft",
+    "in_kraftvektor",
+    "knotenkraefte",
+    "moment_als_kraeftepaar",
+    "pruefe_resultierende",
     "elementsteifigkeit",
     "elementvolumen",
     "knotenkoordinaten",

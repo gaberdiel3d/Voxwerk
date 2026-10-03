@@ -727,3 +727,46 @@ eingebunden faerbt die Lizenz auf das Programm ab, als eigenstaendiges Programm
 per subprocess nicht. Das PyPI-Paket bringt beides mit. Die Entscheidung
 bestimmt die Schnittstelle des Adapters und sollte fallen, bevor `validation/`
 geschrieben wird.
+
+---
+
+## Momentenformel: die Einschraenkung des Konzepts ist enger als noetig (03.10.2026)
+
+Das Konzept gibt das Moment als Kraeftepaar an, `f_i = a (m x r_i)` mit
+`a = |M| / Summe |r_i,senkrecht|^2`, und setzt dazu "gueltig fuer symmetrische
+Knotenmengen". Beim Schreiben der Tests nachgemessen:
+
+| Knotenmenge | relativer Momentenfehler |
+|---|---|
+| voller Kranz, Moment senkrecht zur Ebene | 0 |
+| **halber** Kranz (eben, unsymmetrisch) | 2,8e-16 -- exakt |
+| voller Kranz, Moment in der Ebene | 0 |
+| Zylinderwand, symmetrisch | 4,3e-16 -- exakt |
+| Zylinderwand, einseitig verlaengert | **3,7 Prozent** |
+| beliebige Punktwolke | **13 Prozent** |
+
+Der Grund: Das Moment der verteilten Kraefte ist
+
+    Summe r_i x f_i = a [ m * Summe |r_i,senkrecht|^2 - Summe r_i,senkrecht * (r_i . m) ]
+
+Der zweite Term faellt weg, sobald `r_i . m` fuer alle Knoten gleich ist --
+also wenn die Knoten in einer Ebene senkrecht zu m liegen -- oder sobald er
+sich paarweise aufhebt, also bei Symmetrie entlang m. **Unsymmetrie quer dazu
+schadet nicht.**
+
+Praktisch heisst das: Die beiden haeufigsten Faelle, eine ebene Lastflaeche und
+eine ringsum getroffene Bohrungswandung, sind exakt. Gefaehrlich wird es bei
+raeumlich schiefen Auswahlen -- und dort um Betraege, die ein Ergebnis
+unbrauchbar machen, ohne beim Hinsehen aufzufallen.
+
+**Umsetzung:** `fem/lasten.py` rechnet Resultierende und Moment nach jedem
+Aufbau nach (`pruefe_resultierende`) und bricht mit einer Meldung ab, die sagt,
+woran es liegt. Das Konzept verlangt diese Probe ohnehin ("Die Summe der
+Knotenkraefte und ihr Moment stimmen mit der Eingabe ueberein") -- sie ist hier
+nicht Formsache, sondern faengt einen echten Fehlerfall.
+
+Moegliche Verbesserung fuer spaeter: Statt der geschlossenen Formel ein
+Ausgleichsproblem mit sechs Nebenbedingungen (Kraft und Moment) und kleinster
+Norm -- das traefe jede Knotenmenge exakt und entspraeche einer RBE3-Kopplung
+noch genauer. Nicht jetzt, weil das Konzept die Formel vorgibt und sie in den
+ueblichen Faellen exakt ist.

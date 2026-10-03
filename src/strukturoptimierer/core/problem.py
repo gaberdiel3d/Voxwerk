@@ -137,6 +137,44 @@ class Gitter:
             axis=1,
         )
 
+    def elementknoten(self) -> np.ndarray:
+        """Die acht Knoten je Element, Form (nel, 8).
+
+        Reihenfolge der lokalen Knoten wie im Element: x am schnellsten, dann
+        y, dann z -- identisch zu pyMOTO.
+        """
+        i, j, k = self.elementindizes()
+        versatz = (
+            (0, 0, 0),
+            (1, 0, 0),
+            (0, 1, 0),
+            (1, 1, 0),
+            (0, 0, 1),
+            (1, 0, 1),
+            (0, 1, 1),
+            (1, 1, 1),
+        )
+        return np.stack(
+            [self.knotennummer(i + di, j + dj, k + dk) for di, dj, dk in versatz], axis=1
+        )
+
+    def materielle_knoten(self, materiell: np.ndarray) -> np.ndarray:
+        """Boolesche Maske (nknoten,): Knoten, die an einem materiellen Element haengen.
+
+        Konzept, "Voxelisierung und Auswahlobjekte": Flaechenauswahlen nehmen
+        "die Knoten materieller Elemente (fest oder aktiv)". Knoten, die nur an
+        leeren Elementen haengen, duerfen keine Last und kein Lager bekommen --
+        dort wuerde die Kraft ins Nichts greifen.
+        """
+        maske = np.asarray(materiell, dtype=bool)
+        if maske.shape != (self.nel,):
+            raise ValueError(
+                f"Die Maske muss die Form ({self.nel},) haben, angegeben ist {maske.shape}."
+            )
+        knoten = np.zeros(self.nknoten, dtype=bool)
+        knoten[self.elementknoten()[maske].ravel()] = True
+        return knoten
+
     def knotenkoordinaten(self) -> np.ndarray:
         """Koordinaten aller Knoten, Form (nknoten, 3), in mm."""
         k, j, i = np.meshgrid(
