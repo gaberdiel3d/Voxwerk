@@ -20,6 +20,7 @@ from strukturoptimierer.optimize.schleife import (
     Protokollzeile,
     lies_checkpoint,
     optimiere,
+    pruefe_konvergenz,
     schreibe_checkpoint,
 )
 
@@ -39,5 +40,6 @@ __all__ = [
     "grauanteil",
     "lies_checkpoint",
     "optimiere",
+    "pruefe_konvergenz",
     "schreibe_checkpoint",
 ]

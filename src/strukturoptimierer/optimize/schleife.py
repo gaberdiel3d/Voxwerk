@@ -45,11 +45,18 @@ class Konstanten:
     Iterationen bei 3; beta verdoppelt sich alle 25 Iterationen und ist nach
     75 bei 8. Danach bleiben 75 der 150 Iterationen, um mit den Endwerten
     auszukonvergieren.
+
+    `abbruch_grauanteil` ist nachgemessen und nicht geschaetzt. Zu Beginn liegt
+    der Grauanteil bei rund 0,9, in der Mitte des Laufs bei 0,6 bis 0,75, und
+    ein auskonvergierter Entwurf mit beta = 8 erreicht 0,10 bis 0,17 -- unter
+    0,05 kommt er nicht, weil der Filter eine Uebergangszone von der Breite
+    des Filterradius hinterlaesst. Die Schwelle 0,25 trennt den
+    auskonvergierten Fall sauber vom noch breiigen ab.
     """
 
     max_iterationen: int = 150
     abbruch_aenderung: float = 1e-3
-    abbruch_grauanteil: float = 0.05
+    abbruch_grauanteil: float = 0.25
 
     bewegungsgrenze: float = BEWEGUNGSGRENZE
     oc_daempfung: float = OC_DAEMPFUNG
@@ -155,6 +162,7 @@ class Ergebnis:
     iterationen: int
     abbruchgrund: str
     protokoll: list[Protokollzeile] = field(default_factory=list)
+    warnungen: tuple[str, ...] = ()
 
 
 def schreibe_checkpoint(datei: Path | str, x: np.ndarray, iteration: int) -> None:
@@ -203,6 +211,56 @@ def _baue_optimierer(
             x_max=konstanten.x_max,
         )
     raise ValueError(f"Unbekannter Optimierer '{name}'. Zur Wahl stehen 'mma' und 'oc'.")
+
+
+# Fenster, ueber das der Lauf am Ende auf Pendeln geprueft wird.
+PRUEFFENSTER = 20
+# Darueber gilt die Nachgiebigkeit als noch pendelnd.
+PENDELGRENZE = 0.01
+
+
+def pruefe_konvergenz(
+    protokoll: list[Protokollzeile], abbruchgrund: str, bewegungsgrenze: float
+) -> tuple[str, ...]:
+    """Sucht nach Anzeichen, dass der Lauf nicht auskonvergiert ist.
+
+    Ein Lauf, der an der Iterationsgrenze endet, kann trotzdem fertig sein --
+    oder er pendelt. Das stillschweigend zurueckzugeben waere genau die Art
+    stiller Annahme, die das Konzept verbietet. Geprueft werden zwei Dinge
+    ueber die letzten Iterationen:
+
+    1. **Pendelt die Nachgiebigkeit?** Gemessen an einem Kragarm: Bei einem
+       Filterradius bis etwa 17 % der Bauteilhoehe schwankt sie ueber die
+       letzten 20 Iterationen um 0,0 bis 0,3 %; bei 34 % sind es 5,7 % (MMA)
+       bis 22,4 % (OC). Die Grenze liegt dazwischen bei 1 %.
+    2. **Haengt die Bewegungsgrenze noch am Anschlag?** Dann begrenzt nicht
+       die Aufgabe den Schritt, sondern die Schrittweite.
+
+    Die haeufigste Ursache ist ein Filterradius, der gegenueber dem
+    Entwurfsraum zu gross ist -- dann bleiben zu wenige unabhaengige
+    Freiheitsgrade uebrig. Deshalb steht das in der Meldung.
+    """
+    if abbruchgrund != "iterationsgrenze" or len(protokoll) < PRUEFFENSTER:
+        return ()
+    fenster = protokoll[-PRUEFFENSTER:]
+    werte = [z.nachgiebigkeit for z in fenster]
+    kleinste = min(werte)
+    warnungen: list[str] = []
+    if kleinste > 0.0 and max(werte) / kleinste - 1.0 > PENDELGRENZE:
+        warnungen.append(
+            f"Der Lauf hat die Iterationsgrenze erreicht und pendelt noch: Die "
+            f"Nachgiebigkeit schwankt ueber die letzten {PRUEFFENSTER} Iterationen um "
+            f"{max(werte) / kleinste - 1.0:.1%}. Das Ergebnis ist nicht auskonvergiert. "
+            "Haeufigste Ursache ist ein Mindestdurchmesser, der gegenueber dem "
+            "Entwurfsraum zu gross ist; sonst hilft eine hoehere Iterationsgrenze."
+        )
+    if max(z.aenderung for z in fenster) >= 0.95 * bewegungsgrenze:
+        warnungen.append(
+            f"Die Bewegungsgrenze {bewegungsgrenze} ist in den letzten "
+            f"{PRUEFFENSTER} Iterationen noch ausgeschoepft worden. Der Entwurf "
+            "bewegt sich am Ende des Laufs also noch so weit, wie er darf."
+        )
+    return tuple(warnungen)
 
 
 def optimiere(
@@ -358,4 +416,5 @@ def optimiere(
         iterationen=geschafft,
         abbruchgrund=abbruchgrund,
         protokoll=protokoll,
+        warnungen=pruefe_konvergenz(protokoll, abbruchgrund, k.bewegungsgrenze),
     )

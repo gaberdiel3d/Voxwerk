@@ -69,24 +69,45 @@ pyMOTO, AMG, bis etwa 150.000 Elemente (speicherbegrenzt).
 **M1 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
 Konzepts sind erfuellt.
 
-### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- als Naechstes
+### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- laeuft
 
-Was schon bereitsteht:
+**Fertig:**
 
-- `nachgiebigkeit_und_ableitung` setzt die Schritte 3 bis 5 des verbindlichen
-  Iterationsablaufs um
-- Spike E hat Zonenmaske, Volumenbedingung und MMA-Lauf schon einmal gebaut --
-  als Spike, nicht als Engine
-- `FilterConv` von pyMOTO nimmt eigene Gewichte und loest damit OP-3
+- [x] `design/stufen.py`: Dichtefilter (anisotroper Kegel), Heaviside-Projektion
+      mit Fortsetzung, Zonenmaske, Entwurfskette -- jede Stufe mit
+      `forward`/`backward` und eigenem Gradiententest
+- [x] **OP-3 erledigt**: Der Filter laeuft als Faltung statt als Matrix.
+      28 MB statt 255 MB, 8,8 ms je Richtung bei 153.600 Elementen. Geprueft
+      gegen die ausgeschriebene Matrix aus der Konzeptformel (1e-12).
+      `FilterConv` von pyMOTO wird dafuer nicht gebraucht
+- [x] `design/mindestgroesse.py`: Messung je Schicht per Distanztransformation,
+      gegen handgerechnete Formen geprueft; Fehler einseitig nach unten und
+      hoechstens h geteilt durch die Verfeinerung
+- [x] `optimize/funktionale.py`: Nachgiebigkeit und Volumen samt Ableitungen
+      nach den Entwurfsvariablen (Schritte 6 und 7 des Konzepts)
+- [x] `optimize/optimierer.py`: MMA aus pyMOTO ueber `step(x, g, dg)`, OC mit
+      Bisektion auf das echte Volumen. Beide gegen eine Aufgabe mit
+      geschlossener Loesung geprueft (1e-6)
+- [x] `optimize/schleife.py`: Fortsetzung von p und beta, Abbruch, Protokoll
+      als JSON-Zeilen, Checkpoints. Fortsetzen ist mit OC bitgenau, mit MMA
+      auf 0,034 genau (Asymptoten-Gedaechtnis)
+- [x] Interne Konstanten festgelegt: 150 Iterationen, Abbruch bei 1e-3,
+      Grauanteil 0,05, Bewegungsgrenze 0,2, OC-Daempfung 0,5, x_min 1e-3,
+      p von 1 auf 3 in Schritten von 0,5 alle 10 Iterationen (fertig bei 40),
+      beta von 1 auf 8 durch Verdopplung alle 25 Iterationen (fertig bei 75)
 
-Zu tun: `design/` (Dichtefilter mit R_xy und R_z, Heaviside-Projektion mit
-Fortsetzung), `optimize/` (Funktionale, MMA, OC als Vergleich), die internen
-Konstanten festlegen, Mindestgroesse am binarisierten Ergebnis messen.
+**Offen:**
+
+- [ ] MBB-Balken gegen den Literaturwert. Erster Lauf auf grobem Gitter liegt
+      **13 % unter** dem Literaturwert, also zu steif -- das ist noch nicht
+      erklaert, siehe `befunde.md`, OP-9. Lauf im Literaturaufbau laeuft
+- [ ] Mindestgroesse am Ergebnis messen und die Herleitung R_xy = d_min / 0,59
+      pruefen (das Konzept erlaubt, R_xy danach einmal anzupassen)
+- [ ] Faustregel der Voxelkante (h <= d_min / 3) nachmessen
+- [ ] Zielmasse getroffen -- als Abnahmetest
+- [ ] Abnahmetests in `tests/test_m2_abnahme.py` buendeln
 
 ### M3 bis M8 -- noch nicht begonnen
-
-Vorgemerkt fuer M2: `FilterConv` von pyMOTO nimmt eigene Gewichte und loest
-damit OP-3 (Groesse der Filtermatrix).
 
 ---
 
@@ -111,6 +132,15 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 13 | Fortschritt aus dem Gedaechtnis gemeldet, zwei von fuenf offenen Punkten genannt | **Der Nutzer hat es bemerkt** |
 | 14 | Ersetzungsskript: `_zahl(` -> `zahl(` lief vor `_positive_zahl(` und machte daraus `_positivezahl(` | ruff |
 | 15 | Bei `core/problem.py` zuerst den Code geschrieben, dann die Tests -- das Konzept verlangt die andere Reihenfolge | selbst bemerkt |
+| 16 | Bei `design/stufen.py` **wieder** zuerst den Code geschrieben. Lehre 7 stand da schon im Dokument | selbst bemerkt, beim Nachlesen dieses Dokuments |
+| 17 | Test behauptete, die Projektion liege bei beta = 64 und x = 0,45 unter 1e-3. Hergeleitet sind es 1,66e-3 | Test schlug fehl |
+| 18 | Test behauptete, die Projektion bilde eta immer auf 0,5 ab. Das gilt nur fuer eta = 0,5 | Test schlug fehl |
+| 19 | Test fuer ein unerreichbares Volumen nutzte V* = 2,0 -- das wird schon beim Erzeugen abgelehnt. Die eigentliche Frage (Bewegungsgrenze gegen Schranken) kam erst durch den Fehlschlag ans Licht | Test schlug fehl |
+| 20 | Angenommen, `maximum_position` liefere bei einem einzigen Merkmal keine Liste. Tut es doch | Test schlug fehl |
+| 21 | Checkpoint-Toleranz 0,15 geraten. Nachgemessen: MMA 0,034, OC 1,4e-13 | selbst nachgemessen |
+| 22 | Angenommen, ein gleichmaessiges x = V* starte zulaessig. Die Projektion verschiebt es -- bei beta = 8 wird aus 0,35 ein Volumenanteil von 0,083 | Test schlug fehl, dahinter steckte ein echter Fehler |
+| 23 | `gitter.nnode` geschrieben statt `nknoten`, ohne nachzusehen | Abbruch im Spike |
+| 24 | "rund 0,12" in einen Test geschrieben statt die Formel. Es sind 0,0829 | Test schlug fehl |
 
 ### Was ich daraus mitnehme
 
@@ -131,7 +161,19 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
    `CONDA_PREFIX`, kein aktiviertes conda, kein Suchpfad. Das gilt doppelt,
    weil das Programm spaeter gepackt weitergegeben werden soll.
 6. **Fortschritt aus diesem Dokument melden, nicht aus dem Kopf.** Fehler 13.
-7. **Tests zuerst.** Fehler 15.
+7. **Tests zuerst.** Fehler 15 -- und Fehler 16, derselbe Fehler noch einmal,
+   obwohl die Lehre schon hier stand. Das Aufschreiben allein reicht
+   offenbar nicht; der Blick ins Dokument muss **vor** dem ersten Schreiben
+   passieren, nicht erst bei der Meldung.
+8. **Keine Zahl in einen Test schreiben, die ich nicht hergeleitet habe.**
+   Fehler 17, 18, 21 und 24 sind alle derselbe Griff: eine Schranke oder einen
+   Erwartungswert geschaetzt, statt die Formel hinzuschreiben. Seitdem steht
+   in jedem solchen Test die Rechnung, und der Test vergleicht gegen sie.
+9. **Ein fehlgeschlagener Test kann auf etwas Groesseres zeigen.** Fehler 19
+   und 22 sahen nach Testfehlern aus; dahinter steckte beide Male eine
+   Entscheidung, die noch nicht getroffen war (Bewegungsgrenze gegen
+   Schranken) oder schlicht falsch war (Startwert).
+10. **Attributnamen nachsehen, nicht raten.** Fehler 23.
 
 ---
 
@@ -143,7 +185,6 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 |---|---|---|
 | Momentenverteilung als Ausgleichsproblem mit sechs Nebenbedingungen statt der geschlossenen Formel | wenn eine raeumlich schiefe Auswahl gebraucht wird | traefe jede Knotenmenge exakt, naeher an RBE3 |
 | Punkt-in-Koerper schneller machen (Strahl je Gitterlinie statt je Punkt, wie pyMOTOs `voxelize`) | wenn die Voxelisierung stoert | derzeit rund 6.000 Punkte je Sekunde; bei 150.000 Voxeln und feinem Netz Minuten |
-| Filter matrixfrei ueber `FilterConv` | M2 | OP-3, rund 300 MB fuer die Filtermatrix bei 150.000 Elementen |
 | Regressionstest ueber ein abgelegtes Referenzfeld statt ueber einen Hash | wenn der erste Regressionstest kommt | OP-4, bitgenaue Hashes sind nicht stabil |
 | Gmsh als Programm statt als Modul aufrufen | **vor M3** | GPL: als Modul im selben Prozess faerbt die Lizenz ab |
 | Beulanalyse als Eigenwertproblem in scikit-fem | M6, falls gebraucht | `*BUCKLE` entfaellt mit CalculiX als Normalweg |

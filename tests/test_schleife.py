@@ -20,6 +20,7 @@ from strukturoptimierer.optimize import (
     Protokollzeile,
     lies_checkpoint,
     optimiere,
+    pruefe_konvergenz,
 )
 from tests.test_optimize import kragbalken
 
@@ -36,6 +37,9 @@ class TestKonstanten:
         assert k.max_iterationen == 150
         assert k.beta_ende == 8.0
         assert k.abbruch_aenderung == 1e-3
+        # Nachgemessen, nicht geschaetzt: ein auskonvergierter Entwurf mit
+        # beta = 8 erreicht 0,10 bis 0,17, unter 0,05 kommt er nicht.
+        assert k.abbruch_grauanteil == 0.25
         assert k.bewegungsgrenze == 0.2
         assert k.oc_daempfung == 0.5
         assert k.strafexponent_start == 1.0
@@ -88,6 +92,52 @@ class TestKonstanten:
             Konstanten(beta_start=8.0, beta_ende=1.0)
         with pytest.raises(ValueError, match="Strafexponent"):
             Konstanten(strafexponent_start=3.0, strafexponent_ende=1.0)
+
+
+class TestKonvergenzpruefung:
+    """Ein Lauf an der Iterationsgrenze darf nicht stillschweigend durchgehen.
+
+    Die Schwellen sind nachgemessen: Bei einem Filterradius bis etwa 17 % der
+    Bauteilhoehe schwankt die Nachgiebigkeit ueber die letzten 20 Iterationen
+    um 0,0 bis 0,3 %, bei 34 % um 5,7 % (MMA) bis 22,4 % (OC).
+    """
+
+    def zeilen(self, werte, aenderung=0.001):
+        return [
+            Protokollzeile(
+                iteration=i,
+                nachgiebigkeit=c,
+                volumenanteil=0.4,
+                grauanteil=0.1,
+                aenderung=aenderung,
+                strafexponent=3.0,
+                beta=8.0,
+                sekunden=0.1,
+            )
+            for i, c in enumerate(werte)
+        ]
+
+    def test_ruhiger_lauf_erzeugt_keine_warnung(self):
+        zeilen = self.zeilen([100.0] * 25)
+        assert pruefe_konvergenz(zeilen, "iterationsgrenze", 0.2) == ()
+
+    def test_pendeln_wird_gemeldet(self):
+        zeilen = self.zeilen([100.0 + 10.0 * (i % 2) for i in range(25)])
+        warnungen = pruefe_konvergenz(zeilen, "iterationsgrenze", 0.2)
+        assert any("pendelt" in w for w in warnungen)
+
+    def test_ausgeschoepfte_bewegungsgrenze_wird_gemeldet(self):
+        zeilen = self.zeilen([100.0] * 25, aenderung=0.2)
+        warnungen = pruefe_konvergenz(zeilen, "iterationsgrenze", 0.2)
+        assert any("Bewegungsgrenze" in w for w in warnungen)
+
+    def test_konvergierter_lauf_wird_nicht_geprueft(self):
+        """Wer sauber abgebrochen hat, braucht die Warnung nicht."""
+        zeilen = self.zeilen([100.0 + 10.0 * (i % 2) for i in range(25)], aenderung=0.2)
+        assert pruefe_konvergenz(zeilen, "konvergiert", 0.2) == ()
+
+    def test_zu_kurzer_lauf_wird_nicht_geprueft(self):
+        assert pruefe_konvergenz(self.zeilen([100.0] * 5), "iterationsgrenze", 0.2) == ()
 
 
 class TestProtokollzeile:

@@ -885,3 +885,107 @@ Zweimal, mit Absicht:
 
 Gegenprobe zur Umrechnung: Dieselbe Platte als STL mit `einheit: zoll`
 eingelesen ergibt 254,0 mm statt 10,0 mm Laenge.
+
+---
+
+## M2 Filter, Projektion, Optimierer (03.10.2026)
+
+### Wie genau treffen MMA und OC die Zielmasse?
+
+Die beiden Optimierer treffen das Zielvolumen verschieden genau, und das hat
+einen sachlichen Grund: **OC** bestimmt seinen Multiplikator je Schritt durch
+Bisektion auf das echte Volumen und liegt deshalb exakt auf dem Ziel. **MMA**
+erfuellt die Bedingung nur im Grenzwert; nach jedem Sprung von beta ist sie
+kurz verletzt und braucht Nachlauf.
+
+Gemessen am Kragarm 24 x 12 x 2 mm, Zielanteil 0,35:
+
+| Optimierer | Iterationen nach dem letzten beta-Sprung | Volumen erreicht | Fehler |
+|---|---|---|---|
+| OC | 4 | 0,350000 | 0,000 % |
+| OC | 15 | 0,350000 | 0,000 % |
+| MMA | 4 | 0,345036 | -1,42 % |
+| MMA | 15 | 0,349899 | -0,03 % |
+| MMA | 0 (beta schon fertig) | 0,349965 | -0,01 % |
+
+**Folge fuer die Konstanten.** Die beta-Fortsetzung muss deutlich vor dem
+Iterationslimit fertig sein. Mit den festgelegten Werten -- beta verdoppelt
+sich alle 25 Iterationen und ist nach 75 bei 8, das Limit liegt bei 150 --
+bleiben 75 Iterationen Nachlauf. Das ist reichlich.
+
+### Die internen Konstanten, die M2 festlegt
+
+Konzept: "Interne Programmkonstanten sind im Konzept dokumentiert und stehen
+im Bericht." Die Startwerte aus dem Konzept sind uebernommen, die Stufenweite
+der Fortsetzung stand dort noch nicht.
+
+| Groesse | Wert | Herkunft |
+|---|---|---|
+| Iterationsgrenze | 150 | Konzept |
+| Abbruch, Aenderung von x | 1e-3 | Konzept |
+| Abbruch, Grauanteil | 0,05 | hier festgelegt |
+| beta | 1 bis 8 | Konzept |
+| beta-Stufe | Verdopplung alle 25 Iterationen, fertig bei 75 | hier festgelegt |
+| p | 1 bis 3 | Konzept |
+| p-Stufe | +0,5 alle 10 Iterationen, fertig bei 40 | hier festgelegt |
+| Bewegungsgrenze | 0,2 | Konzept |
+| OC-Daempfung | 0,5 | Konzept |
+| x_min | 1e-3 | hier festgelegt |
+| R_z | 1,5 Voxelkanten | Konzept |
+| eta der Projektion | 0,5 | Konzept |
+
+Der **Grauanteil** ist im Konzept verlangt, aber nicht definiert. Gewaehlt ist
+das uebliche Mass der Nichtdiskretheit, Mittelwert von 4 rho (1 - rho): null
+bei einem binaeren Feld, eins wenn alles 0,5 ist.
+
+### Startwert: x = V* startet nicht zulaessig
+
+Ein gleichmaessiges x in Hoehe des Zielvolumenanteils ergibt **nicht** den
+Volumenanteil V*, weil die Projektion dazwischensteht. Bei beta = 8 wird aus
+x = 0,35 ein Volumenanteil von 0,0829 -- weniger als ein Viertel. Der Lauf
+begaenne also grob unzulaessig, und bei einem Fortsetzen aus einem Checkpoint
+mit grossem beta waere es noch schlimmer.
+
+Die Projektion ist geschlossen umkehrbar:
+
+    rho~ = eta + artanh(rho_quer * N - tanh(beta*eta)) / beta,
+    N = tanh(beta*eta) + tanh(beta*(1 - eta))
+
+Der Startwert laeuft seitdem darueber. Die erste Iteration trifft das
+Zielvolumen damit auf 1e-9 genau, bei jedem beta.
+
+### Fortsetzen aus einem Checkpoint
+
+| Optimierer | groesster Dichteunterschied gegenueber dem durchgelaufenen Fall |
+|---|---|
+| OC | 1,4e-13 |
+| MMA | 0,034 |
+
+OC traegt keinen Zustand ueber die Iteration hinaus, der Checkpoint ist also
+vollstaendig. MMA merkt sich die letzten beiden Entwuerfe, um seine Asymptoten
+nachzufuehren; dieses Gedaechtnis steht nicht im Checkpoint. Das ist hinnehmbar
+-- ein fortgesetzter Lauf konvergiert gegen dasselbe Ergebnis -- aber kein
+bitgenaues Fortsetzen. Wenn Bitgenauigkeit spaeter gebraucht wird, muessten
+`xold1` und `xold2` mitgespeichert werden.
+
+### Mindestgroesse: wie sie gemessen wird
+
+Gemessen wird je Druckschicht per Distanztransformation, so wie es das Konzept
+fuer M7 am fertigen Netz vorsieht. Fuer jedes zusammenhaengende Merkmal einer
+Schicht wird der groesste Innenkreis bestimmt; sein Durchmesser ist die Groesse
+des Merkmals.
+
+Zwei Eigenschaften der Messung, an handgerechneten Formen geprueft
+(`tests/test_mindestgroesse.py`):
+
+1. **Der Fehler zeigt immer nach unten.** Die Distanztransformation tastet
+   Zellmittelpunkte ab; liegt der Mittelpunkt des groessten Innenkreises
+   zwischen zwei Zellen, wird er nicht getroffen. Gemessen wird also eher zu
+   klein -- die sichere Richtung.
+2. **Der Fehler ist hoechstens eine Voxelkante geteilt durch die
+   Verfeinerung.** Mit der Standardverfeinerung 4 sind das 0,25 Voxelkanten,
+   mit 8 noch 0,125.
+
+Ein Streifen der Breite b wird mit b gemessen, ein Rechteck mit seiner kurzen
+Seite -- beides innerhalb dieser Schranke.
+

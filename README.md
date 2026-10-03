@@ -8,9 +8,9 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-**M0 laeuft.** Umgebung eingerichtet und geprueft, Spike C bestanden.
+**M2 laeuft.** M0 und M1 sind abgeschlossen.
 
-| Spike | Stand |
+| Spike aus M0 | Stand |
 |---|---|
 | A Loeser | **gelaufen**: AMG mit Starrkoerpermoden gewinnt, 18 s bei 153.600 Elementen |
 | C CalculiX und orthotropes Material | **bestanden**, Abweichung 0,0000 % (Grenze 1 %) |
@@ -23,7 +23,7 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 |---|---|
 | M0 Spikes | **abgeschlossen** |
 | M1 isotroper 3D-Kern | **abgeschlossen** |
-| M2 Filter, Projektion, Optimierer | als Naechstes |
+| M2 Filter, Projektion, Optimierer | **laeuft** |
 | M3 Netz und Nachweis | offen |
 | M4 orthotrope Steifigkeit | offen |
 | M5 Ueberhang- und Brueckenfilter | offen |
@@ -34,6 +34,11 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 Mit M1 laeuft der Weg von der Konfigurationsdatei bis zur geloesten
 Verschiebung: Geometrie einlesen, ins Druckkoordinatensystem drehen,
 voxelisieren, Auswahlobjekte in Zonen, Lager und Lasten uebersetzen, loesen.
+
+Mit M2 kommt die Optimierung dazu: anisotroper Dichtefilter, Heaviside-Projektion
+mit Fortsetzung, MMA und OC unter der Volumenbedingung, Protokoll und
+Checkpoints. Der Dichtefilter laeuft als Faltung statt als Matrix und braucht
+damit 28 MB statt 255 MB bei 153.600 Elementen.
 
 Arbeitsstand und offene Punkte: [docs/arbeitsstand.md](docs/arbeitsstand.md).
 
