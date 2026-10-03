@@ -102,7 +102,10 @@ geplant sein. In M5 Zeit dafuer einplanen.
 
 ### OP-6 Paket `rtree` fehlt, trimesh braucht es
 
-**Stand:** 03.10.2026, offen, Entscheidung noetig vor M1.
+**Stand:** 03.10.2026, **geklaert und entschieden**: `rtree` wird aufgenommen,
+und die Voxelisierung nimmt den Mittelpunkttest. Messung siehe unten.
+
+**Stand davor:** 03.10.2026, offen, Entscheidung noetig vor M1.
 
 `trimesh` laedt `rtree` nach fuer `Trimesh.contains()` (Punkt-in-Koerper, also
 Voxelisierung) und fuer `Path2D.polygons_full` (Verschachtelung von Umrissen im
@@ -120,8 +123,55 @@ Moeglichkeiten:
 3. Fuer die Schichtpruefung shapely selbst rechnen lassen, wie in Spike D.
    Kostet wenige Zeilen und spart die Abhaengigkeit.
 
-Vorschlag: 2 und 3, also ohne `rtree`. Erst wenn sich das als zu umstaendlich
-erweist, Punkt 1 -- dann aber mit Pruefung gegen Smart App Control.
+#### Messung (03.10.2026)
+
+**rtree laeuft unter Smart App Control.** conda-forge `rtree 1.4.1` mit
+`libspatialindex 2.1.0`: Import geht, ein Index laesst sich anlegen und abfragen.
+Die Sorge war unbegruendet.
+
+**Die teure Voxelisierung bringt nichts.** Verglichen wurden die Konzeptregel
+("mindestens die Haelfte des Volumens im Koerper", genaehert ueber 3x3x3
+Stuetzstellen je Voxel) und ein reiner Mittelpunkttest. Voxelkante 1 mm:
+
+| Fall | exaktes Volumen | Regel >= 0,5 | Mittelpunkt | Zeit Anteil / Mittelpunkt |
+|---|---|---|---|---|
+| Quader 20x12x8 | 1920,00 mm^3 | 1920,00 (0,00 %) | 1920,00 (0,00 %) | 1,75 s / 0,06 s |
+| Zylinder r=7, h=10 | 1539,38 mm^3 | 1560,00 (+1,34 %) | 1560,00 (+1,34 %) | 19,62 s / 0,72 s |
+| 96x40x40 = 153.600 Voxel, 1292 Dreiecke | -- | 146.392 Voxel | 146.392 Voxel | **722 s / 27 s** |
+
+In allen drei Faellen **dieselbe Klassifikation**, bei 27-fachem Aufwand. Das ist
+kein Zufall: Bei einer glatten Berandung liegt der Mittelpunkt eines Voxels
+genau dann im Koerper, wenn mehr als die Haelfte seines Volumens drin liegt. Die
+Regel des Konzepts ist richtig, und der Mittelpunkttest ist ihre guenstige
+Umsetzung.
+
+Nebenbei gemessen: Die Abweichung vom exakten Zylindervolumen betraegt bei
+1 mm Voxelkante +1,34 %. Das Konzept verlangt in M1 ohnehin "Voxelvolumen von
+Quader und Zylinder gegen die exakten Werte und Konvergenz mit der Voxelgroesse";
+der Wert ist damit schon einmal belegt und wird dort als Test festgeschrieben.
+
+**pyMOTOs `VoxelDomain.voxelize()` wurde nicht genommen.** Es arbeitet ebenfalls
+ueber Strahlverfolgung durch Zellmittelpunkte, erwartet aber ein Netz im Format
+von numpy-stl (`v0`, `v1`, `v2`, `min_`, `max_`) statt eines trimesh-Netzes. Das
+waere ein Zwischenstueck mehr, ohne Gewinn gegenueber `trimesh.contains` -- und
+das Konzept sieht die Voxelisierung mit Zonen ohnehin als Eigenleistung vor.
+
+#### Entscheidung
+
+1. **`rtree` wird aufgenommen** (conda-forge). Es ist gemessen vertraeglich mit
+   Smart App Control und macht `trimesh.contains` und `Path2D.polygons_full`
+   nutzbar.
+2. **Die Voxelisierung nimmt den Mittelpunkttest.** Die Regel des Konzepts
+   ("mindestens die Haelfte des Volumens") bleibt die Definition; der
+   Mittelpunkttest ist ihre Umsetzung, und der Test in M1 vergleicht beide gegen
+   die exakten Werte von Quader und Zylinder. Taucht ein Fall auf, in dem sie
+   sich merklich unterscheiden, wird das hier nachgetragen.
+
+**Offen bleibt die Laufzeit:** 27 s fuer 153.600 Voxel bei einem Netz mit nur
+1292 Dreiecken. Der Aufwand waechst mit Dreiecken mal Voxeln; ein aus STEP
+abgeleitetes Netz hat leicht das Hundertfache an Dreiecken. Das ist ein
+einmaliger Aufwand je Lauf (gegenueber rund 46 Minuten Optimierung) und
+vorerst hinnehmbar, gehoert aber im Auge behalten.
 
 ---
 

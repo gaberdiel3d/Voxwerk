@@ -33,6 +33,8 @@ dependencies:
   - shapely             # Schichtpruefung (Vergroessern, Differenz, Hauptachsen)
   - pymeshfix           # Netzreparatur
   - pythonocc-core=8.0  # STEP-Leser und Booleans (OpenCASCADE)
+  - rtree               # braucht trimesh fuer contains() und polygons_full;
+                        # gegen Smart App Control geprueft, siehe docs/befunde.md OP-6
 
   # --- Nachweis ---
   - calculix=2.23       # liefert ccx.exe; Aufruf per subprocess
