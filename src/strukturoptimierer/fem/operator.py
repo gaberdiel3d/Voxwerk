@@ -1,0 +1,181 @@
+"""Zusammenbau der Steifigkeitsmatrix auf dem Voxelgitter.
+
+Konzept, "Code-Architektur": "`FEOperator`: `assemble(scale)`, `factorize(K)`,
+`element_energy(u)`. Die Matrix wird aus einem festen Nichtnullmuster und einem
+neuen Wertevektor gebildet."
+
+Der Zusammenbau laeuft ueber `AssembleGeneral` von pyMOTO. Das ist kein
+Zufallsgriff: Spike E hat gezeigt, dass pyMOTOs Nummerierung mit unserer
+uebereinstimmt, und `tests/test_fem_operator.py` rechnet den Zusammenbau
+zusaetzlich unabhaengig nach. `reuse_sparsity=True` setzt die Konzeptregel um,
+dass Nichtnullmuster und Indexlisten nur einmal entstehen und je Iteration nur
+der Wertevektor neu gebildet wird.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import scipy.sparse as sp
+
+from strukturoptimierer.core.problem import Gitter
+from strukturoptimierer.fem.hexaeder import elementsteifigkeit
+from strukturoptimierer.fem.loeser import Loeser, waehle_loeser
+
+
+class FEOperator:
+    """Baut die Steifigkeitsmatrix und wertet Elementgroessen aus.
+
+    Args:
+        gitter: Das Voxelgitter.
+        konstitutivmatrix: C (6, 6) in Voigt-Reihenfolge, in MPa.
+        gesperrte_dofs: Die Freiheitsgrade der Lager.
+    """
+
+    def __init__(
+        self,
+        gitter: Gitter,
+        konstitutivmatrix: np.ndarray,
+        gesperrte_dofs: np.ndarray,
+    ) -> None:
+        import pymoto as pym  # noqa: PLC0415
+
+        self.gitter = gitter
+        self.elementmatrix = elementsteifigkeit(konstitutivmatrix, gitter.h_mm)
+        self.gesperrte_dofs = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
+        if self.gesperrte_dofs.size and (
+            self.gesperrte_dofs.min() < 0 or self.gesperrte_dofs.max() >= gitter.ndof
+        ):
+            raise ValueError(
+                f"Gesperrte Freiheitsgrade liegen ausserhalb von 0 bis {gitter.ndof - 1}."
+            )
+
+        self._domain = pym.VoxelDomain(
+            gitter.nelx,
+            gitter.nely,
+            gitter.nelz,
+            unitx=gitter.h_mm,
+            unity=gitter.h_mm,
+            unitz=gitter.h_mm,
+        )
+        if self._domain.nel != gitter.nel or self._domain.nnodes * 3 != gitter.ndof:
+            raise ValueError(
+                "Das Gitter von pyMOTO passt nicht zu unserem: "
+                f"{self._domain.nel} gegen {gitter.nel} Elemente."
+            )
+
+        self._mit_lagern = pym.AssembleGeneral(
+            self._domain, self.elementmatrix, bc=self.gesperrte_dofs, reuse_sparsity=True
+        )
+        self._ohne_lager = pym.AssembleGeneral(
+            self._domain, self.elementmatrix, reuse_sparsity=True
+        )
+        self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
+
+    @property
+    def nel(self) -> int:
+        """Zahl der Elemente."""
+        return self.gitter.nel
+
+    @property
+    def ndof(self) -> int:
+        """Zahl der Freiheitsgrade."""
+        return self.gitter.ndof
+
+    @property
+    def dofzuordnung(self) -> np.ndarray:
+        """Die 24 Freiheitsgrade je Element, Form (nel, 24)."""
+        return self._dofzuordnung
+
+    def _pruefe_skalierung(self, skalierung: np.ndarray) -> np.ndarray:
+        werte = np.asarray(skalierung, dtype=np.float64)
+        if werte.shape != (self.nel,):
+            raise ValueError(
+                f"Die Skalierung muss die Form ({self.nel},) haben, angegeben ist {werte.shape}."
+            )
+        if not np.all(np.isfinite(werte)):
+            raise ValueError("Die Skalierung enthaelt Werte, die keine Zahlen sind.")
+        if np.any(werte <= 0.0):
+            raise ValueError(
+                "Die Skalierung enthaelt Werte kleiner oder gleich null. Leere Elemente "
+                "brauchen E_min (etwa 1e-9), sonst wird die Matrix singulaer."
+            )
+        return werte
+
+    def zusammenbauen(self, skalierung: np.ndarray) -> sp.csr_matrix:
+        """Steifigkeitsmatrix mit eingebauten Lagern: K = Summe s_e K_e."""
+        return self._mit_lagern(self._pruefe_skalierung(skalierung))
+
+    def zusammenbauen_ohne_lager(self, skalierung: np.ndarray) -> sp.csr_matrix:
+        """Dieselbe Matrix ohne Lager.
+
+        Gebraucht fuer die Probe "Summe der Reaktionskraefte gleich Summe der
+        Lasten", die das Konzept nach jeder Loesung verlangt. Mit eingebauten
+        Lagern waeren die Reaktionen nicht mehr ablesbar, weil Zeile und Spalte
+        dort genullt sind.
+        """
+        return self._ohne_lager(self._pruefe_skalierung(skalierung))
+
+    def faktorisieren(self, k: sp.spmatrix, verfahren: str = "automatisch") -> Loeser:
+        """Bereitet einen Loeser fuer die Matrix vor."""
+        return waehle_loeser(k, self.gitter.knotenkoordinaten(), verfahren)
+
+    def elementenergie(self, u: np.ndarray) -> np.ndarray:
+        """u_e^T K_e,0 u_e je Element, Form (nel,).
+
+        Das ist die Groesse, aus der die Sensitivitaet der Nachgiebigkeit folgt;
+        K_e,0 ist die Elementmatrix ohne Dichteskalierung.
+        """
+        verschiebung = np.asarray(u, dtype=np.float64)
+        if verschiebung.shape != (self.ndof,):
+            raise ValueError(
+                f"Der Verschiebungsvektor muss die Form ({self.ndof},) haben, angegeben "
+                f"ist {verschiebung.shape}."
+            )
+        ue = verschiebung[self._dofzuordnung]  # (nel, 24)
+        return np.einsum("ij,jk,ik->i", ue, self.elementmatrix, ue, optimize=True)
+
+    def reaktionskraefte(self, skalierung: np.ndarray, u: np.ndarray) -> np.ndarray:
+        """Knotenkraefte aus der Verschiebung, ohne Lager gerechnet: K u."""
+        k_ohne = self.zusammenbauen_ohne_lager(skalierung)
+        return np.asarray(k_ohne @ np.asarray(u, dtype=np.float64))
+
+    def loese(
+        self, skalierung: np.ndarray, kraft: np.ndarray, verfahren: str = "automatisch"
+    ) -> np.ndarray:
+        """Baut, faktorisiert und loest in einem Schritt.
+
+        Fuer Tests und einzelne Rechnungen. In der Optimierungsschleife werden
+        Zusammenbau, Faktorisierung und Loesen getrennt aufgerufen, damit sich
+        mehrere Lastfaelle eine Faktorisierung teilen.
+        """
+        kraftvektor = np.asarray(kraft, dtype=np.float64)
+        if kraftvektor.shape != (self.ndof,):
+            raise ValueError(
+                f"Der Kraftvektor muss die Form ({self.ndof},) haben, angegeben ist "
+                f"{kraftvektor.shape}."
+            )
+        if np.any(kraftvektor[self.gesperrte_dofs] != 0.0):
+            raise ValueError(
+                "Es greifen Kraefte an gesperrten Freiheitsgraden an. Dort laufen sie "
+                "unmittelbar ins Lager und bleiben wirkungslos."
+            )
+        k = self.zusammenbauen(skalierung)
+        return self.faktorisieren(k, verfahren).solve(kraftvektor)
+
+
+def simp_skalierung(
+    dichte: np.ndarray, e_min: float = 1e-9, strafexponent: float = 3.0
+) -> np.ndarray:
+    """SIMP-Interpolation: s = E_min + rho^p (1 - E_min).
+
+    Konzept, M2, Ablauf einer Iteration: "s = E_min + rho^p (1 - E_min)".
+    """
+    rho = np.asarray(dichte, dtype=np.float64)
+    if np.any(rho < -1e-12) or np.any(rho > 1.0 + 1e-12):
+        raise ValueError(
+            f"Die Dichte muss zwischen 0 und 1 liegen, angegeben ist der Bereich "
+            f"{rho.min():.4g} bis {rho.max():.4g}."
+        )
+    if not (0.0 < e_min < 1.0):
+        raise ValueError(f"E_min muss zwischen 0 und 1 liegen, angegeben ist {e_min}.")
+    return e_min + np.clip(rho, 0.0, 1.0) ** strafexponent * (1.0 - e_min)
