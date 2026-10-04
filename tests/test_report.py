@@ -1,0 +1,255 @@
+"""Tests der Ausgabedateien und des Berichts.
+
+Konzept, "Ausgabe": `ergebnis.stl`, `bericht.html`, `konfiguration.yaml`,
+`dichtefeld.npz`, `verlauf.jsonl`.
+
+Zwei Dinge stehen hier im Mittelpunkt:
+
+1. **Was geschrieben wird, laesst sich wieder lesen.** Ein Dichtefeld ohne
+   sein Gitter waere nur eine Zahlenreihe ohne Massstab.
+2. **Ein Abschnitt, der noch nicht gerechnet ist, wird als solcher
+   ausgewiesen** und nicht weggelassen. Ein Bericht ohne Abschnitt sieht aus
+   wie ein Bericht ohne Befund.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+trimesh = pytest.importorskip("trimesh")
+
+from strukturoptimierer.core import Gitter  # noqa: E402
+from strukturoptimierer.optimize import Protokollzeile  # noqa: E402
+from strukturoptimierer.report.ausgabe import (  # noqa: E402
+    BERICHT_HTML,
+    DICHTEFELD_NPZ,
+    ERGEBNIS_STL,
+    VERLAUF_JSONL,
+    kopiere_konfiguration,
+    lies_dichtefeld,
+    lies_verlauf,
+    schreibe_dichtefeld,
+    schreibe_stl,
+    schreibe_verlauf,
+)
+from strukturoptimierer.report.bericht import (  # noqa: E402
+    NOCH_NICHT,
+    Abschnitt,
+    Bericht,
+    Zeile,
+    als_html,
+    baue_bericht,
+    schreibe_bericht,
+)
+
+
+def protokoll(anzahl: int = 3) -> list[Protokollzeile]:
+    return [
+        Protokollzeile(
+            iteration=i,
+            nachgiebigkeit=10.0 - i,
+            volumenanteil=0.4,
+            grauanteil=0.3 - 0.05 * i,
+            aenderung=0.1 / (i + 1),
+            strafexponent=3.0,
+            beta=8.0,
+            sekunden=0.5,
+        )
+        for i in range(anzahl)
+    ]
+
+
+class TestDateinamen:
+    def test_die_namen_stehen_so_im_konzept(self):
+        assert ERGEBNIS_STL == "ergebnis.stl"
+        assert BERICHT_HTML == "bericht.html"
+        assert DICHTEFELD_NPZ == "dichtefeld.npz"
+        assert VERLAUF_JSONL == "verlauf.jsonl"
+
+
+class TestStl:
+    def test_das_netz_wird_geschrieben_und_geprueft(self, tmp_path):
+        netz = trimesh.creation.box(extents=(10, 4, 6))
+        befund = schreibe_stl(netz, tmp_path / ERGEBNIS_STL)
+        assert (tmp_path / ERGEBNIS_STL).is_file()
+        assert befund.in_ordnung
+        gelesen = trimesh.load_mesh(str(tmp_path / ERGEBNIS_STL))
+        assert gelesen.volume == pytest.approx(240.0, rel=1e-9)
+
+    def test_ein_mangelhaftes_netz_wird_geschrieben_aber_gemeldet(self, tmp_path):
+        """Verschweigen waere schlimmer als melden: Man will es ansehen koennen."""
+        a = trimesh.creation.box(extents=(2, 2, 2))
+        b = trimesh.creation.box(extents=(2, 2, 2))
+        b.apply_translation([10.0, 0.0, 0.0])
+        befund = schreibe_stl(trimesh.util.concatenate([a, b]), tmp_path / ERGEBNIS_STL)
+        assert (tmp_path / ERGEBNIS_STL).is_file()
+        assert not befund.in_ordnung
+        assert befund.anzahl_koerper == 2
+
+    def test_ein_leeres_netz_wird_abgelehnt(self, tmp_path):
+        leer = trimesh.Trimesh(vertices=np.zeros((0, 3)), faces=np.zeros((0, 3), dtype=int))
+        with pytest.raises(ValueError, match="keine Dreiecke"):
+            schreibe_stl(leer, tmp_path / ERGEBNIS_STL)
+
+    def test_fehlende_ordner_werden_angelegt(self, tmp_path):
+        netz = trimesh.creation.box(extents=(2, 2, 2))
+        ziel = tmp_path / "tief" / "drin" / ERGEBNIS_STL
+        schreibe_stl(netz, ziel)
+        assert ziel.is_file()
+
+
+class TestDichtefeld:
+    def test_geschrieben_und_wieder_gelesen(self, tmp_path):
+        gitter = Gitter(6, 5, 4, h_mm=0.75, ursprung_mm=(1.0, -2.0, 3.5))
+        dichte = np.linspace(0.0, 1.0, gitter.nel)
+        schreibe_dichtefeld(tmp_path / DICHTEFELD_NPZ, dichte, gitter)
+
+        zurueck, gelesen = lies_dichtefeld(tmp_path / DICHTEFELD_NPZ)
+        assert np.allclose(zurueck, dichte)
+        assert (gelesen.nelx, gelesen.nely, gelesen.nelz) == (6, 5, 4)
+        assert gelesen.h_mm == pytest.approx(0.75)
+        assert gelesen.ursprung_mm == pytest.approx((1.0, -2.0, 3.5))
+
+    def test_falsche_laenge_wird_abgelehnt(self, tmp_path):
+        gitter = Gitter(4, 4, 4, h_mm=1.0)
+        with pytest.raises(ValueError, match="Werte"):
+            schreibe_dichtefeld(tmp_path / DICHTEFELD_NPZ, np.zeros(5), gitter)
+
+    def test_fehlende_datei_wird_gemeldet(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="nicht vorhanden"):
+            lies_dichtefeld(tmp_path / "gibtsnicht.npz")
+
+    def test_eine_fremde_datei_wird_gemeldet(self, tmp_path):
+        pfad = tmp_path / "fremd.npz"
+        np.savez(pfad, irgendwas=np.zeros(3))
+        with pytest.raises(ValueError, match="fehlen die Angaben"):
+            lies_dichtefeld(pfad)
+
+
+class TestVerlauf:
+    def test_geschrieben_und_wieder_gelesen(self, tmp_path):
+        schreibe_verlauf(tmp_path / VERLAUF_JSONL, protokoll(4))
+        zeilen = lies_verlauf(tmp_path / VERLAUF_JSONL)
+        assert len(zeilen) == 4
+        assert [z["iteration"] for z in zeilen] == [0, 1, 2, 3]
+        assert zeilen[0]["nachgiebigkeit"] == pytest.approx(10.0)
+
+    def test_kaputte_zeile_wird_mit_nummer_gemeldet(self, tmp_path):
+        pfad = tmp_path / VERLAUF_JSONL
+        pfad.write_text('{"a": 1}\nkein json\n', encoding="utf-8")
+        with pytest.raises(ValueError, match="Zeile 2"):
+            lies_verlauf(pfad)
+
+
+class TestKonfiguration:
+    def test_kopie_und_hash(self, tmp_path):
+        quelle = tmp_path / "eingabe.yaml"
+        quelle.write_text("version: 1\nname: Halter\n", encoding="utf-8")
+        ziel, hashwert = kopiere_konfiguration(quelle, tmp_path / "aus" / "konfiguration.yaml")
+        assert ziel.is_file()
+        assert ziel.read_text(encoding="utf-8") == quelle.read_text(encoding="utf-8")
+        assert len(hashwert) == 64
+
+    def test_derselbe_text_gibt_denselben_hash(self, tmp_path):
+        a, b = tmp_path / "a.yaml", tmp_path / "b.yaml"
+        a.write_text("x: 1\n", encoding="utf-8")
+        b.write_text("x: 1\n", encoding="utf-8")
+        _p1, h1 = kopiere_konfiguration(a, tmp_path / "1.yaml")
+        _p2, h2 = kopiere_konfiguration(b, tmp_path / "2.yaml")
+        assert h1 == h2
+
+    def test_fehlende_datei_wird_gemeldet(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="nicht vorhanden"):
+            kopiere_konfiguration(tmp_path / "weg.yaml", tmp_path / "ziel.yaml")
+
+
+class TestBerichtHtml:
+    def test_die_seite_steht_fuer_sich(self, tmp_path):
+        """Keine Verweise nach aussen -- der Bericht soll weitergebbar sein."""
+        bericht = Bericht(titel="Probe", erzeugt="01.01.2026 12:00")
+        bericht.abschnitt("Massen").zeilen.append(Zeile("Zielmasse", "12,3 g"))
+        text = als_html(bericht)
+        assert text.startswith("<!doctype html>")
+        assert 'lang="de"' in text
+        assert "<link" not in text
+        assert "<script" not in text
+        assert "Zielmasse" in text
+
+    def test_nutzertext_wird_entschaerft(self):
+        """Ein Bauteilname aus der Konfiguration darf keine Seite kapern."""
+        bericht = Bericht(titel="<script>alarm()</script>")
+        bericht.abschnitt("Eingaben").zeilen.append(Zeile("Name", "<img src=x onerror=alarm()>"))
+        text = als_html(bericht)
+        assert "<script>alarm()" not in text
+        assert "&lt;script&gt;" in text
+        assert "onerror" not in text or "&lt;img" in text
+
+    def test_ein_offener_abschnitt_wird_ausgewiesen(self):
+        bericht = Bericht(titel="Probe")
+        bericht.abschnitte.append(Abschnitt(titel="Festigkeit", offen=True))
+        text = als_html(bericht)
+        assert "Festigkeit" in text
+        assert NOCH_NICHT in text
+
+    def test_warnungen_stehen_oben(self):
+        bericht = Bericht(titel="Probe", warnungen=["Der Lauf pendelt noch."])
+        text = als_html(bericht)
+        assert "Der Lauf pendelt noch." in text
+        assert text.index("Warnungen") < text.index("</body>")
+
+    def test_die_datei_wird_geschrieben(self, tmp_path):
+        ziel = schreibe_bericht(tmp_path / BERICHT_HTML, Bericht(titel="Probe"))
+        assert ziel.is_file()
+        assert "Probe" in ziel.read_text(encoding="utf-8")
+
+
+class TestBaueBericht:
+    def test_der_bericht_enthaelt_alle_abschnitte_des_konzepts(self):
+        bericht = baue_bericht()
+        titel = [a.titel for a in bericht.abschnitte]
+        for erwartet in ("Eingaben", "Massen", "Steifigkeit", "Netz", "Fertigung", "Festigkeit"):
+            assert any(erwartet in t for t in titel), erwartet
+
+    def test_noch_nicht_gerechnetes_wird_ausgewiesen_statt_weggelassen(self):
+        """Ein fehlender Abschnitt saehe aus wie ein Abschnitt ohne Befund."""
+        bericht = baue_bericht()
+        festigkeit = bericht.abschnitt("Festigkeit")
+        assert festigkeit.offen
+        assert "M6" in festigkeit.hinweis
+        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        assert bruecken.offen
+        assert "M5" in bruecken.hinweis
+
+    def test_massen_erscheinen_in_gramm(self):
+        """Intern wird in Tonnen gerechnet; im Bericht sind Gramm lesbar."""
+        bericht = baue_bericht(massen={"Zielmasse": 12.5e-6})
+        werte = [z.wert for z in bericht.abschnitt("Massen").zeilen]
+        assert werte == ["12,500 g"]
+
+    def test_der_netzbefund_wird_zur_warnung(self, tmp_path):
+        a = trimesh.creation.box(extents=(2, 2, 2))
+        b = trimesh.creation.box(extents=(2, 2, 2))
+        b.apply_translation([10.0, 0.0, 0.0])
+        befund = schreibe_stl(trimesh.util.concatenate([a, b]), tmp_path / ERGEBNIS_STL)
+        bericht = baue_bericht(netzbefund=befund)
+        assert bericht.warnungen
+        assert any("Teile" in w for w in bericht.warnungen)
+
+    def test_zu_duenne_stellen_werden_mit_ort_aufgefuehrt(self):
+        from strukturoptimierer.manufacturing import DuenneStelle
+
+        stellen = (DuenneStelle(schicht=3, z_mm=0.7, flaeche_mm2=12.5, ort_mm=(1.0, 2.0, 0.7)),)
+        bericht = baue_bericht(
+            duenne_stellen=stellen, mindestdurchmesser_mm=3.0, kleinster_durchmesser_mm=1.4
+        )
+        text = als_html(bericht)
+        assert "zu duenne Stellen" in text
+        assert "Schicht 3" in text
+        assert "1.00, 2.00, 0.70" in text
+
+    def test_interne_konstanten_stehen_im_bericht(self):
+        """Konzept: Interne Programmkonstanten stehen im Bericht."""
+        bericht = baue_bericht(konstanten={"Iterationsgrenze": "150", "beta": "1 bis 8"})
+        abschnitt = bericht.abschnitt("Interne Konstanten")
+        assert [z.name for z in abschnitt.zeilen] == ["Iterationsgrenze", "beta"]

@@ -1,0 +1,292 @@
+"""Der Bericht als HTML.
+
+Konzept, "Ausgabe": Der Bericht enthaelt Eingaben, Massen, Steifigkeit,
+Festigkeit, Fertigung, Nachweis und Warnungen.
+
+**Stand M3.** Die Abschnitte Festigkeit (M6) und die Bruecken- und
+Ueberhangangaben der Fertigung (M5) gibt es noch nicht. Sie werden deshalb
+**ausgewiesen als noch nicht gerechnet** und nicht weggelassen: Ein Bericht,
+in dem ein Abschnitt fehlt, sieht aus wie ein Bericht ohne Befund. Das ist
+dieselbe Regel wie ueberall im Programm -- nichts stillschweigend annehmen.
+
+Der Bericht ist eine einzelne Datei ohne Verweise nach aussen. Er soll sich
+weitergeben lassen, ohne dass ein Ordner mitwandert.
+"""
+
+from __future__ import annotations
+
+import html
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+# Was ein Abschnitt sagt, der auf einen spaeteren Meilenstein wartet.
+NOCH_NICHT = "noch nicht gerechnet"
+
+
+@dataclass(frozen=True)
+class Zeile:
+    """Eine Zeile im Bericht: Bezeichnung, Wert, Anmerkung."""
+
+    name: str
+    wert: str
+    anmerkung: str = ""
+
+
+@dataclass
+class Abschnitt:
+    """Ein Abschnitt des Berichts."""
+
+    titel: str
+    zeilen: list[Zeile] = field(default_factory=list)
+    hinweis: str = ""
+    offen: bool = False
+    """True heisst: Dieser Abschnitt braucht einen spaeteren Meilenstein."""
+
+
+@dataclass
+class Bericht:
+    """Der ganze Bericht."""
+
+    titel: str
+    abschnitte: list[Abschnitt] = field(default_factory=list)
+    warnungen: list[str] = field(default_factory=list)
+    erzeugt: str = ""
+
+    def abschnitt(self, titel: str) -> Abschnitt:
+        """Gibt den Abschnitt mit diesem Titel, oder legt ihn an."""
+        for vorhanden in self.abschnitte:
+            if vorhanden.titel == titel:
+                return vorhanden
+        neu = Abschnitt(titel=titel)
+        self.abschnitte.append(neu)
+        return neu
+
+
+_STIL = """
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0 auto;
+       max-width: 52rem; padding: 2rem 1rem; }
+h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
+h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #8884;
+     padding-bottom: 0.3rem; }
+.erzeugt { color: #7a7a7a; font-size: 0.9rem; margin-top: 0; }
+table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
+td, th { text-align: left; padding: 0.35rem 0.6rem; vertical-align: top;
+         border-bottom: 1px solid #8882; }
+th { font-weight: 600; width: 34%; }
+td.wert { font-variant-numeric: tabular-nums; width: 26%; }
+td.anmerkung { color: #7a7a7a; }
+.offen { color: #7a7a7a; font-style: italic; }
+.warnung { background: #ffb3; border-left: 4px solid #e8a33d;
+           padding: 0.6rem 0.9rem; margin: 0.5rem 0; }
+.hinweis { color: #7a7a7a; margin: 0.3rem 0 0; }
+"""
+
+
+def _tabelle(zeilen: list[Zeile]) -> str:
+    if not zeilen:
+        return ""
+    teile = ["<table>"]
+    for zeile in zeilen:
+        anmerkung = (
+            f'<td class="anmerkung">{html.escape(zeile.anmerkung)}</td>'
+            if zeile.anmerkung
+            else "<td></td>"
+        )
+        teile.append(
+            f"<tr><th>{html.escape(zeile.name)}</th>"
+            f'<td class="wert">{html.escape(zeile.wert)}</td>{anmerkung}</tr>'
+        )
+    teile.append("</table>")
+    return "\n".join(teile)
+
+
+def als_html(bericht: Bericht) -> str:
+    """Baut den Bericht als eigenstaendige HTML-Seite."""
+    erzeugt = bericht.erzeugt or datetime.now().strftime("%d.%m.%Y %H:%M")
+    teile = [
+        "<!doctype html>",
+        '<html lang="de">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{html.escape(bericht.titel)}</title>",
+        f"<style>{_STIL}</style>",
+        "</head>",
+        "<body>",
+        f"<h1>{html.escape(bericht.titel)}</h1>",
+        f'<p class="erzeugt">Erzeugt am {html.escape(erzeugt)}</p>',
+    ]
+
+    if bericht.warnungen:
+        teile.append("<h2>Warnungen</h2>")
+        for warnung in bericht.warnungen:
+            teile.append(f'<div class="warnung">{html.escape(warnung)}</div>')
+
+    for abschnitt in bericht.abschnitte:
+        teile.append(f"<h2>{html.escape(abschnitt.titel)}</h2>")
+        if abschnitt.offen:
+            teile.append(f'<p class="offen">{html.escape(abschnitt.hinweis or NOCH_NICHT)}</p>')
+        elif abschnitt.hinweis:
+            teile.append(f'<p class="hinweis">{html.escape(abschnitt.hinweis)}</p>')
+        teile.append(_tabelle(abschnitt.zeilen))
+
+    teile.extend(["</body>", "</html>", ""])
+    return "\n".join(teile)
+
+
+def schreibe_bericht(pfad: Path | str, bericht: Bericht) -> Path:
+    """Schreibt den Bericht als HTML-Datei."""
+    ziel = Path(pfad)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    ziel.write_text(als_html(bericht), encoding="utf-8")
+    return ziel
+
+
+# --------------------------------------------------------------------------- #
+# Die Abschnitte, die es im Stand von M3 gibt
+# --------------------------------------------------------------------------- #
+
+
+def _zahl(wert: float, stellen: int = 3, einheit: str = "") -> str:
+    """Eine Zahl mit deutschem Dezimalkomma."""
+    text = f"{wert:,.{stellen}f}".replace(",", " ").replace(".", ",")
+    return f"{text} {einheit}".strip()
+
+
+def _anteil(wert: float) -> str:
+    return f"{wert * 100:+.2f} %".replace(".", ",")
+
+
+def baue_bericht(
+    titel: str = "Strukturoptimierer -- Bericht",
+    eingaben: dict[str, str] | None = None,
+    konstanten: dict[str, str] | None = None,
+    massen: dict[str, float] | None = None,
+    netzbefund=None,
+    vergleich=None,
+    kleinster_durchmesser_mm: float | None = None,
+    duenne_stellen=(),
+    mindestdurchmesser_mm: float | None = None,
+    warnungen=(),
+) -> Bericht:
+    """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
+
+    Abschnitte, die einen spaeteren Meilenstein brauchen, werden als offen
+    ausgewiesen statt weggelassen.
+    """
+    bericht = Bericht(titel=titel, warnungen=list(warnungen))
+
+    # Jeder Abschnitt, den das Konzept nennt, erscheint -- auch ohne Daten.
+    # Ein fehlender Abschnitt saehe aus wie ein Abschnitt ohne Befund.
+    eingabe = bericht.abschnitt("Eingaben")
+    for name, wert in (eingaben or {}).items():
+        eingabe.zeilen.append(Zeile(name, str(wert)))
+    eingabe.offen = not eingabe.zeilen
+
+    intern = bericht.abschnitt("Interne Konstanten")
+    intern.hinweis = (
+        "Konzept: Interne Programmkonstanten stehen im Bericht, damit ein Ergebnis "
+        "nachvollziehbar bleibt."
+    )
+    for name, wert in (konstanten or {}).items():
+        intern.zeilen.append(Zeile(name, str(wert)))
+    if not intern.zeilen:
+        intern.offen = True
+        intern.hinweis = f"{NOCH_NICHT} -- keine Konstanten uebergeben"
+
+    abschnitt = bericht.abschnitt("Massen")
+    for name, wert in (massen or {}).items():
+        # Intern wird in Tonnen gerechnet; im Bericht sind Gramm lesbarer.
+        abschnitt.zeilen.append(Zeile(name, _zahl(wert * 1e6, 3, "g")))
+    abschnitt.offen = not abschnitt.zeilen
+
+    steifigkeit = bericht.abschnitt("Steifigkeit")
+    if vergleich is not None:
+        steifigkeit.zeilen.extend(
+            [
+                Zeile(
+                    "Nachgiebigkeit Voxelmodell",
+                    _zahl(vergleich.nachgiebigkeit_voxel, 4, "N*mm"),
+                ),
+                Zeile(
+                    "Nachgiebigkeit fertiges Netz",
+                    _zahl(vergleich.nachgiebigkeit_netz, 4, "N*mm"),
+                    "positiv heisst: das fertige Netz ist weicher",
+                ),
+                Zeile("Abweichung", _anteil(vergleich.abweichung)),
+                Zeile("Volumenabweichung", _anteil(vergleich.volumenabweichung)),
+                Zeile(
+                    "Freiheitsgrade",
+                    f"{vergleich.ndof_voxel} / {vergleich.ndof_netz}",
+                    f"Voxel / Netz, {vergleich.anzahl_tetraeder} Tetraeder",
+                ),
+            ]
+        )
+        steifigkeit.hinweis = (
+            "Der Unterschied faellt ungefaehr linear mit der Voxelkante; er stammt aus der "
+            "Treppenform der Voxelisierung, der Kantenfase der Isoflaeche und der Glaettung."
+        )
+    else:
+        steifigkeit.offen = True
+        steifigkeit.hinweis = "kein Nachweis gerechnet"
+
+    netz = bericht.abschnitt("Netz")
+    if netzbefund is not None:
+        netz.zeilen.extend(
+            [
+                Zeile("wasserdicht", "ja" if netzbefund.wasserdicht else "nein"),
+                Zeile("Teile", str(netzbefund.anzahl_koerper)),
+                Zeile("Dreiecke", str(netzbefund.anzahl_dreiecke)),
+                Zeile("Volumen", _zahl(netzbefund.volumen_mm3, 3, "mm3")),
+                Zeile("Oberflaeche", _zahl(netzbefund.flaeche_mm2, 3, "mm2")),
+            ]
+        )
+        bericht.warnungen.extend(netzbefund.maengel)
+    else:
+        netz.offen = True
+
+    fertigung = bericht.abschnitt("Fertigung")
+    if kleinster_durchmesser_mm is None and mindestdurchmesser_mm is None and not duenne_stellen:
+        fertigung.offen = True
+        fertigung.hinweis = f"{NOCH_NICHT} -- keine Messung am Netz uebergeben"
+    else:
+        if kleinster_durchmesser_mm is not None:
+            fertigung.zeilen.append(
+                Zeile(
+                    "kleinster Durchmesser in XY",
+                    _zahl(kleinster_durchmesser_mm, 3, "mm"),
+                    "groesster Innenkreis des duennsten Merkmals",
+                )
+            )
+        if mindestdurchmesser_mm is not None:
+            fertigung.zeilen.append(Zeile("gefordert", _zahl(mindestdurchmesser_mm, 3, "mm")))
+        fertigung.zeilen.append(
+            Zeile(
+                "zu duenne Stellen",
+                str(len(duenne_stellen)),
+                "ueber die morphologische Oeffnung gefunden",
+            )
+        )
+        for stelle in list(duenne_stellen)[:10]:
+            x, y, z = stelle.ort_mm
+            fertigung.zeilen.append(
+                Zeile(
+                    f"  Schicht {stelle.schicht}",
+                    _zahl(stelle.flaeche_mm2, 3, "mm2"),
+                    f"bei ({x:.2f}, {y:.2f}, {z:.2f}) mm",
+                )
+            )
+        if len(duenne_stellen) > 10:
+            fertigung.zeilen.append(Zeile("  ...", f"{len(duenne_stellen) - 10} weitere", ""))
+
+    bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+    bruecken.offen = True
+    bruecken.hinweis = f"{NOCH_NICHT} -- kommt mit M5"
+
+    festigkeit = bericht.abschnitt("Festigkeit")
+    festigkeit.offen = True
+    festigkeit.hinweis = f"{NOCH_NICHT} -- kommt mit M6"
+
+    return bericht

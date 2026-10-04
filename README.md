@@ -8,7 +8,7 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-**M2 abgeschlossen.** Als Naechstes M3: Netz und Nachweis.
+**M3 abgeschlossen.** Als Naechstes M4: orthotrope Steifigkeit.
 
 | Spike aus M0 | Stand |
 |---|---|
@@ -24,8 +24,8 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 | M0 Spikes | **abgeschlossen** |
 | M1 isotroper 3D-Kern | **abgeschlossen** |
 | M2 Filter, Projektion, Optimierer | **abgeschlossen** |
-| M3 Netz und Nachweis | als Naechstes |
-| M4 orthotrope Steifigkeit | offen |
+| M3 Netz und Nachweis | **abgeschlossen** |
+| M4 orthotrope Steifigkeit | als Naechstes |
 | M5 Ueberhang- und Brueckenfilter | offen |
 | M6 Festigkeit | offen |
 | M7 Druckausrichtung | offen |
@@ -39,6 +39,15 @@ Mit M2 kommt die Optimierung dazu: anisotroper Dichtefilter, Heaviside-Projektio
 mit Fortsetzung, MMA und OC unter der Volumenbedingung, Protokoll und
 Checkpoints. Der Dichtefilter laeuft als Faltung statt als Matrix und braucht
 damit 28 MB statt 255 MB bei 153.600 Elementen.
+
+Mit M3 wird aus dem Dichtefeld ein druckbares Teil: Isoflaeche, Glaettung,
+Bohrungen aus dem CAD wieder einsetzen, STL. Dazu der Nachweis auf einem
+Tetraedernetz mit scikit-fem, der die Steifigkeit des fertigen Netzes gegen
+das Voxelmodell stellt, die Pruefung des Mindestdurchmessers je Schicht und
+der Bericht.
+
+**Gmsh laeuft als eigenes Programm, nicht als Modul** -- sonst faerbt seine
+GPL auf das ganze Programm ab. Ein Test prueft das am Syntaxbaum.
 
 Arbeitsstand und offene Punkte: [docs/arbeitsstand.md](docs/arbeitsstand.md).
 

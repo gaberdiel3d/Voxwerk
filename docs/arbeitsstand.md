@@ -124,7 +124,7 @@ Konzepts sind erfuellt.
 **M2 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
 Konzepts sind erfuellt.
 
-### M3 Netz und Nachweis -- laeuft
+### M3 Netz und Nachweis -- abgeschlossen
 
 **Fertig:**
 
@@ -137,16 +137,28 @@ Konzepts sind erfuellt.
 - [x] STEP-Import, Testvorrichtungen und Umgebungspruefung auf den Adapter
       umgestellt -- im ganzen Projekt gibt es kein `import gmsh` mehr
 
-**Offen:**
+- [x] `postprocess/netz.py`: Marching Cubes mit Polster, Flaechen nach aussen,
+      Taubin, Bisektion auf das geglaettete Netzvolumen, Dichtheitspruefung
+- [x] `postprocess/boolean.py`: Bohrungen und Aussenkanten aus dem CAD wieder
+      einsetzen, nach der Formel des Konzepts
+- [x] `validation/tetraeder_fe.py`: Nachweisrechner, scikit-fem auf
+      quadratischen Tetraedern mit derselben orthotropen Matrix wie die
+      Optimierung
+- [x] `validation/nachweis.py`: Steifigkeit des fertigen Netzes gegen das
+      Voxelmodell. Beim Zugstab stimmen beide auf 0,08 % ueberein; die
+      Abweichung am echten Bauteil faellt linear mit der Voxelkante
+      (4,97 / 1,57 / 0,97 % bei h = 1,0 / 0,5 / 0,375 mm)
+- [x] `manufacturing/mindestdurchmesser.py`: Innenkreis je Schicht ueber
+      shapely (exakt) **und** zu duenne Stellen ueber die morphologische
+      Oeffnung -- die Vorschrift des Konzepts allein findet duenne Streben an
+      dicken Knoten nicht
+- [x] `strength/auswertung.py`: Auswertevorschrift fuer Spitzenspannungen --
+      glaetten, Lasteinleitungszone ausnehmen, Maximum mit Ort
+- [x] `report/`: Ausgabedateien (STL, Dichtefeld, Verlauf, Konfiguration mit
+      Hash) und der Bericht als eigenstaendige HTML-Seite
 
-- [ ] `postprocess/`: Schwelle per Bisektion auf das Netzvolumen, Marching
-      Cubes mit Polster, Taubin-Glaettung, Dichtheitspruefung
-- [ ] Bohrungen aus dem CAD wieder einsetzen (Boolean mit manifold3d)
-- [ ] Mindestdurchmesser am fertigen Netz statt am Voxelgitter
-- [ ] Nachweis: Tetraedernetz rechnen und die Steifigkeit gegen das
-      Voxelmodell berichten
-- [ ] Auswertevorschrift fuer Spitzenspannungen festlegen
-- [ ] `report/`: Bericht und Ausgabedateien
+**M3 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
+Konzepts sind erfuellt.
 
 ### M4 bis M8 -- noch nicht begonnen
 
@@ -188,6 +200,13 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 28 | MBB-Balken zuerst gegen T1 der Quelle verglichen, die Variante ohne Fortsetzung, obwohl die Engine T3 umsetzt. Daraus wurden 13 % "Abweichung", die keine war | beim Nachlesen des Aufbaus in der Quelle |
 | 29 | Die Mindestgroessen-Messreihe mit 28.800 Elementen je Fall angesetzt; Bauteildicke kostet Rechenzeit, aendert an der Messung in der Schichtebene aber nichts | Lauf wurde unvertretbar lang |
 | 30 | Die Mindestgroessenmessung warf zwei verschiedene Maengel in eine Zahl: zu duenne Stege und abgesprengte Bruchstuecke. Gemeldet wurden 0,375 mm bei d_min = 2 mm -- das war die Voxelkante, nicht die Stegbreite | Blick ins Dichtefeld: vier Gebiete je Schicht mit 1, 2, 7 und 730 Voxeln |
+| 31 | Gmsh ohne Dimensionsoption aufgerufen: Es oeffnet dann seine Oberflaeche und wartet. Der Lauf hing minutenlang mit 4 % Prozessorlast | Prozessliste angesehen, statt weiter zu warten |
+| 32 | Erwartet, dass Marching Cubes aus einem 0/1-Feld einen scharfen Quader macht. Es fast jede Kante ab, bei 10x8x6 um 11,3 von 480 | Test schlug fehl |
+| 33 | Taubin gegen Laplace verglichen, ohne zu bemerken, dass `filter_laplacian` von trimesh das Volumen per Voreinstellung festhaelt. So gemessen aenderte Laplace 1e-13 und sah besser aus als Taubin -- der genau falsche Schluss | Laplace aenderte gar nichts, das war zu gut |
+| 34 | Gleich grosse Knotenkraefte als Flaechenlast verwendet. Bei quadratischen Tetraedern tragen Eck- und Seitenmittenknoten verschiedene Anteile; gemessen wurden 2887 statt 3000 MPa | Zugversuch gegen den bekannten Modul |
+| 35 | Die Querkontraktion ueber die Lastflaeche gemittelt. Ihr Nullpunkt liegt an der gelagerten Kante, also kam genau die Haelfte heraus | 0,18 statt 0,36 ist zu glatt fuer einen Zufall |
+| 36 | Im Steifigkeitsvergleich die Flaechenspannung vorgegeben statt der Gesamtkraft. Das geglaettete Netz hat eine kleinere Lastflaeche und trug dadurch 250 statt 360 N -- verglichen wurden zwei verschiedene Lastfaelle | Nachgiebigkeit fiel auf die Haelfte, das passte zu keiner Erklaerung |
+| 37 | Angenommen, der groesste Innenkreis finde duenne Stellen. An einem dicken Koerper tut er das nicht: L-Profil mit 3-mm-Schenkel meldet 5,05 mm | Test schlug fehl, und der Grund war interessanter als der Test |
 
 ### Was ich daraus mitnehme
 
@@ -237,6 +256,18 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     deutet.** Fehler 30. Die 0,375 mm sahen nach einem Versagen des Filters
     aus. Ein Blick auf die Zusammenhangsgebiete und die Dichtewerte ringsum
     zeigte in zwei Minuten, dass die Messung selbst das Problem war.
+15. **Voreinstellungen fremder Bibliotheken nachlesen, bevor man mit ihnen
+    vergleicht.** Fehler 33 war der gefaehrlichste des ganzen Projekts: Die
+    Messung haette zu dem Schluss gefuehrt, dass Laplace besser ist als
+    Taubin, also genau zum Gegenteil der Wahrheit -- und sie haette plausibel
+    ausgesehen. Auffaellig war nur, dass Laplace **gar nichts** aenderte.
+16. **Zwei Modelle vergleicht man bei gleicher Last, nicht bei gleicher
+    Randbedingung.** Fehler 36. Dieselbe Flaechenspannung auf verschieden
+    grossen Flaechen sind verschiedene Lastfaelle.
+17. **Wenn ein Test fehlschlaegt, erst fragen, ob die Erwartung stimmt.**
+    Fehler 32, 35 und 37 waren alle keine Fehler im Code. Bei Fehler 37 war
+    der Grund sogar wichtiger als der Test: Die Vorschrift des Konzepts
+    findet einen ganzen Fehlertyp nicht.
 
 ---
 
@@ -259,9 +290,9 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 ## Laufende Kennzahlen
 
-Stand 04.10.2026, nach M2:
+Stand 04.10.2026, nach M3:
 
-- 474 Tests, alle gruen; Laufzeit rund 107 s
+- 636 Tests, alle gruen; Laufzeit rund 164 s
 - ruff sauber (`check` und `format`)
-- 24 Umgebungspruefungen bestanden
+- 25 Umgebungspruefungen bestanden
 - Dichtefilter bei 153.600 Elementen: 28 MB, 8,8 ms je Richtung
