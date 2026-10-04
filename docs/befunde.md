@@ -753,6 +753,53 @@ Der Nutzer will das Programm spaeter auf anderen Rechnern laufen lassen.
 **Offen und zu entscheiden:** ob CalculiX durch scikit-fem ersetzt wird, und ob
 Gmsh als Modul oder als Programm angebunden wird.
 
+### Entscheidung zu Gmsh und zur Netzreparatur (04.10.2026)
+
+Vor M3 faellig, weil beide die Schnittstelle bestimmen. Der Nutzer hat
+entschieden:
+
+**Gmsh wird als eigenes Programm aufgerufen.** Die Lizenzausnahme von Gmsh
+erlaubt nur die Verbindung mit Netgen, METIS, OpenCASCADE und ParaView, nicht
+mit beliebigem eigenem Code. Als Modul im selben Prozess eingebunden waere die
+Engine ein abgeleitetes Werk und muesste beim Weitergeben unter die GPL. Zwei
+Programme, die Dateien austauschen, sind das nicht.
+
+Nachgemessen, bevor entschieden wurde:
+
+| Frage | Befund |
+|---|---|
+| Bringt das PyPI-Paket ein eigenstaendiges Programm mit? | Kein `gmsh.exe`, aber den Starter, den Gmsh selbst ausliefert: ein kurzes Python-Skript unter `Scripts/`, dazu eine 89-MB-DLL |
+| Reicht die Kommandozeile fuer alles, was gebraucht wird? | Ja. STEP lesen, Oberflaeche vernetzen, Tetraeder fuellen -- alles ueber Optionen und `.geo`-Skripte |
+| Bleibt das **exakte** CAD-Volumen erreichbar? | Ja, ueber `Mass Volume` in einem `.geo`. Gemessen 240,000000 gegen 240 beim Quader und -2,9e-13 beim Zylinder -- derselbe Wert wie ueber das Modul |
+| Behaelt das Tetraedernetz das Volumen der Oberflaeche? | Ja, auf 0,0000 % genau (2358 Tetraeder) |
+
+Ein `.geo` ist Eingabedatei fuer Gmsh, kein gelinkter Code -- so wie eine
+Konfigurationsdatei. Der Adapter steht in `validation/gmsh.py`; ein Test
+prueft **am Syntaxbaum**, dass dort kein `import gmsh` steht.
+
+Zwei Stolpersteine, die beim Messen auffielen und jetzt im Adapter stehen:
+
+1. **Ohne Dimensionsoption oeffnet Gmsh seine Oberflaeche** und wartet auf den
+   Nutzer. Der erste Versuch lief deshalb minutenlang mit 4 % Prozessorlast,
+   ohne etwas zu tun. Jeder Aufruf braucht `-0`, `-2` oder `-3`.
+2. **Die mitgelieferte `gmsh.bat` ruft `python` aus dem Suchpfad auf** -- nicht
+   zwangslaeufig das Python der Umgebung. In der Testsuite schlug das mit
+   "No module named 'gmsh'" fehl. Der Adapter startet deshalb das Skript
+   selbst mit `sys.executable` und bevorzugt, falls vorhanden, ein echtes
+   `gmsh.exe`.
+
+**pymeshfix wird nicht benutzt.** Es steht unter **AGPL-3** -- strenger als
+GPL und dieselbe Lizenzfamilie, die das Konzept bei TetGen schon als "heikel
+fuer ein verteiltes Werkzeug" einstuft. Gebraucht wird es voraussichtlich
+nicht: Marching Cubes liefert mit Polster ein geschlossenes Netz, und
+manifold3d (Apache-2) sichert das auch nach dem Boolean zu. Statt stillem
+Flicken prueft ein Test die Dichtheit -- das verlangt das Konzept fuer M3
+ohnehin. Zeigen sich doch Loecher, meldet die Engine das.
+
+Damit sind die Abhaengigkeiten der Netzkette: scikit-image (BSD), trimesh
+(MIT), manifold3d (Apache-2), shapely (BSD) im Prozess; Gmsh (GPL) und
+CalculiX (GPL) als eigene Programme.
+
 ### Entscheidung zu OP-7 (03.10.2026)
 
 **Der Nachweis laeuft ueber scikit-fem mit quadratischen Tetraedern. CalculiX

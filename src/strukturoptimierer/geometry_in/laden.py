@@ -20,6 +20,9 @@ Absicht:
    schon getan -- sondern um sie im Bericht nennen zu koennen und um
    abzubrechen, wenn keine zu finden ist. Genau das verlangt das Konzept.
 
+Gmsh wird dabei **als eigenes Programm** aufgerufen, nicht als Modul
+eingebunden -- aus Lizenzgruenden, siehe `validation/gmsh.py`.
+
 **STL kennt keine Einheit.** Die Datei besteht nur aus Zahlen. Die Regel "ist
 sie unbekannt, bricht der Lauf ab" wuerde STL damit unbenutzbar machen -- und
 stillschweigend Millimeter anzunehmen widerspraeche der Regel "keine stillen
@@ -30,8 +33,8 @@ docs/befunde.md: Der Konfigurationsdatei fehlt dafuer ein Feld.
 
 from __future__ import annotations
 
-import contextlib
 import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -161,19 +164,6 @@ def lies_step_einheit(pfad: Path) -> tuple[str, float]:
     )
 
 
-@contextlib.contextmanager
-def _gmsh_sitzung():
-    """Gmsh ist ein einzelner globaler Zustand; initialize und finalize gehoeren zusammen."""
-    import gmsh
-
-    gmsh.initialize()
-    try:
-        gmsh.option.setNumber("General.Verbosity", 0)
-        yield gmsh
-    finally:
-        gmsh.finalize()
-
-
 def _lade_stl(pfad: Path, einheit: str | None) -> GeladeneGeometrie:
     """Laedt ein Dreiecksnetz. Die Einheit muss angegeben sein."""
     import trimesh
@@ -208,53 +198,35 @@ def _lade_stl(pfad: Path, einheit: str | None) -> GeladeneGeometrie:
 
 
 def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
-    """Laedt eine STEP-Datei ueber Gmsh und vernetzt die Oberflaeche."""
+    """Laedt eine STEP-Datei ueber Gmsh und vernetzt die Oberflaeche.
+
+    Gmsh laeuft als eigener Prozess: Erst werden die Kenndaten des CAD-Kerns
+    abgefragt (genaues Volumen, Begrenzungsquader), dann wird die Oberflaeche
+    in eine STL vernetzt und die wieder eingelesen.
+    """
     import trimesh
+
+    from strukturoptimierer.validation.gmsh import (
+        lies_step_kenndaten,
+        vernetze_step_oberflaeche,
+    )
 
     # Zuerst die Einheit aus dem Dateitext; das bricht ab, wenn keine da ist.
     einheit, _faktor = lies_step_einheit(pfad)
 
-    with _gmsh_sitzung() as gmsh:
-        # OpenCASCADE rechnet beim Einlesen auf Millimeter um. Deshalb wird der
-        # oben gelesene Faktor **nicht** noch einmal angewendet.
-        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
-        gmsh.model.add("bauteil")
-        gmsh.model.occ.importShapes(str(pfad))
-        gmsh.model.occ.synchronize()
+    # Das Volumen kommt aus dem CAD-Kern und ist damit genau -- nicht aus dem
+    # Netz, das durch die Facettierung schon abweicht.
+    kenndaten = lies_step_kenndaten(pfad)
+    if netzfeinheit_mm is None:
+        netzfeinheit_mm = kenndaten.diagonale_mm / 50.0
 
-        koerper = gmsh.model.getEntities(3)
-        if not koerper:
-            raise ValueError(
-                f"'{pfad.name}' enthaelt keinen Volumenkoerper, nur Flaechen oder Kurven. "
-                "Der Entwurfsraum muss ein geschlossener Koerper sein."
-            )
-        cad_volumen = float(sum(gmsh.model.occ.getMass(3, tag) for _dim, tag in koerper))
+    with tempfile.TemporaryDirectory(prefix="so_step_") as ordner:
+        stl = Path(ordner) / "flaeche.stl"
+        vernetze_step_oberflaeche(pfad, stl, netzfeinheit_mm)
+        netz = trimesh.load_mesh(str(stl), process=True)
 
-        if netzfeinheit_mm is None:
-            unten = np.array(gmsh.model.getBoundingBox(-1, -1)[:3])
-            oben = np.array(gmsh.model.getBoundingBox(-1, -1)[3:])
-            netzfeinheit_mm = float(np.linalg.norm(oben - unten)) / 50.0
-        gmsh.option.setNumber("Mesh.MeshSizeMax", netzfeinheit_mm)
-        gmsh.option.setNumber("Mesh.MeshSizeMin", netzfeinheit_mm / 10.0)
-        gmsh.model.mesh.generate(2)
-
-        knotenkennungen, koordinaten, _parameter = gmsh.model.mesh.getNodes()
-        punkte = np.asarray(koordinaten, dtype=np.float64).reshape(-1, 3)
-        # Die Kennungen sind nicht zwangslaeufig fortlaufend; Zuordnung aufbauen.
-        zuordnung = {int(k): i for i, k in enumerate(knotenkennungen)}
-
-        typen, _kennungen, knoten_je_element = gmsh.model.mesh.getElements(dim=2)
-        dreiecke: list[np.ndarray] = []
-        for typ, knoten in zip(typen, knoten_je_element, strict=True):
-            if typ != 2:  # 2 = Dreieck erster Ordnung
-                continue
-            roh = np.asarray(knoten, dtype=np.int64).reshape(-1, 3)
-            dreiecke.append(np.vectorize(zuordnung.__getitem__)(roh))
-        if not dreiecke:
-            raise ValueError(f"Die Vernetzung von '{pfad.name}' ergab keine Dreiecke.")
-        flaechen = np.vstack(dreiecke)
-
-    netz = trimesh.Trimesh(vertices=punkte, faces=flaechen, process=True)
+    if not isinstance(netz, trimesh.Trimesh) or len(netz.faces) == 0:
+        raise ValueError(f"Die Vernetzung von '{pfad.name}' ergab keine Dreiecke.")
     netz.remove_unreferenced_vertices()
     if netz.volume < 0:
         netz.invert()
@@ -263,7 +235,7 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
         datei=pfad,
         einheit=einheit,
         einheit_quelle="aus der Datei gelesen",
-        cad_volumen_mm3=cad_volumen,
+        cad_volumen_mm3=kenndaten.volumen_mm3,
     )
 
 

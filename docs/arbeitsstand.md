@@ -124,7 +124,31 @@ Konzepts sind erfuellt.
 **M2 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
 Konzepts sind erfuellt.
 
-### M3 bis M8 -- noch nicht begonnen
+### M3 Netz und Nachweis -- laeuft
+
+**Fertig:**
+
+- [x] Lizenzfragen vor M3 geklaert und entschieden (siehe `befunde.md`):
+      Gmsh laeuft als eigenes Programm, pymeshfix (AGPL) wird nicht benutzt
+- [x] `validation/gmsh.py`: Adapter ueber die Kommandozeile und `.geo`-Skripte.
+      STEP-Kenndaten mit exaktem CAD-Volumen, Oberflaechenvernetzung,
+      Tetraedernetz, MSH-Leser. Ein Test prueft am Syntaxbaum, dass kein
+      `import gmsh` darin steht
+- [x] STEP-Import, Testvorrichtungen und Umgebungspruefung auf den Adapter
+      umgestellt -- im ganzen Projekt gibt es kein `import gmsh` mehr
+
+**Offen:**
+
+- [ ] `postprocess/`: Schwelle per Bisektion auf das Netzvolumen, Marching
+      Cubes mit Polster, Taubin-Glaettung, Dichtheitspruefung
+- [ ] Bohrungen aus dem CAD wieder einsetzen (Boolean mit manifold3d)
+- [ ] Mindestdurchmesser am fertigen Netz statt am Voxelgitter
+- [ ] Nachweis: Tetraedernetz rechnen und die Steifigkeit gegen das
+      Voxelmodell berichten
+- [ ] Auswertevorschrift fuer Spitzenspannungen festlegen
+- [ ] `report/`: Bericht und Ausgabedateien
+
+### M4 bis M8 -- noch nicht begonnen
 
 ---
 
@@ -225,7 +249,6 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Momentenverteilung als Ausgleichsproblem mit sechs Nebenbedingungen statt der geschlossenen Formel | wenn eine raeumlich schiefe Auswahl gebraucht wird | traefe jede Knotenmenge exakt, naeher an RBE3 |
 | Punkt-in-Koerper schneller machen (Strahl je Gitterlinie statt je Punkt, wie pyMOTOs `voxelize`) | wenn die Voxelisierung stoert | derzeit rund 6.000 Punkte je Sekunde; bei 150.000 Voxeln und feinem Netz Minuten |
 | Regressionstest ueber ein abgelegtes Referenzfeld statt ueber einen Hash | wenn der erste Regressionstest kommt | OP-4, bitgenaue Hashes sind nicht stabil |
-| Gmsh als Programm statt als Modul aufrufen | **vor M3** | GPL: als Modul im selben Prozess faerbt die Lizenz ab |
 | Beulanalyse als Eigenwertproblem in scikit-fem | M6, falls gebraucht | `*BUCKLE` entfaellt mit CalculiX als Normalweg |
 | Auslieferung: signiertes Paket | nach M8 | OP-7; das Programm soll auf anderen Rechnern laufen |
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |

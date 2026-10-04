@@ -221,56 +221,82 @@ def pruefe_skfem() -> list[Befund]:
 
 
 def pruefe_gmsh() -> list[Befund]:
-    """Gmsh deckt Vernetzung und STEP-Leser ab (pythonocc wird nicht mehr gebraucht)."""
-    try:
-        import gmsh
-    except Exception as fehler:  # noqa: BLE001
-        return [Befund("Gmsh: Python-Modul", False, f"Import fehlgeschlagen: {fehler}")]
+    """Gmsh deckt Vernetzung und STEP-Leser ab (pythonocc wird nicht mehr gebraucht).
 
-    befunde: list[Befund] = []
+    Geprueft wird das **Programm**, nicht das Python-Modul: Seit dem
+    04.10.2026 ruft die Engine Gmsh als eigenen Prozess auf, damit die GPL
+    nicht auf das Programm abfaerbt. Ob das Modul daneben noch installiert
+    ist, spielt fuer sie keine Rolle mehr.
+    """
+    import math
+
+    from strukturoptimierer.validation.gmsh import (
+        finde_gmsh,
+        gmsh_benutzbar,
+        lies_msh_tetraeder,
+        lies_step_kenndaten,
+        rufe_gmsh,
+        vernetze_tetraeder,
+    )
+
+    grund = gmsh_benutzbar()
+    if grund is not None:
+        return [Befund("Gmsh: Programm", False, grund)]
+
+    befunde = [Befund("Gmsh: Programm", True, f"gefunden unter {finde_gmsh()}")]
     try:
-        gmsh.initialize()
-        try:
-            gmsh.option.setNumber("General.Verbosity", 0)
-            fassung = gmsh.option.getString("General.Version")
-            gmsh.model.add("probe")
-            gmsh.model.occ.addBox(0, 0, 0, 10, 6, 4)
-            gmsh.model.occ.synchronize()
-            gmsh.option.setNumber("Mesh.MeshSizeMax", 2.0)
-            gmsh.model.mesh.generate(3)
-            _typen, kennungen, _knoten = gmsh.model.mesh.getElements(dim=3)
-            anzahl = sum(len(k) for k in kennungen)
-            befunde.append(
-                Befund("Gmsh: Vernetzung", anzahl > 0, f"Version {fassung}, {anzahl} Tetraeder")
+        with tempfile.TemporaryDirectory(prefix="so_pruefung_") as ordner:
+            pfad = Path(ordner)
+            step = pfad / "probe.step"
+            skript = pfad / "probe.geo"
+            skript.write_text(
+                "\n".join(
+                    [
+                        'SetFactory("OpenCASCADE");',
+                        "Cylinder(1) = {0,0,0, 0,0,10, 3};",
+                        f'Save "{step.as_posix()}";',
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
             )
+            rufe_gmsh([str(skript), "-0", "-v", "0"], pfad)
 
-            # STEP schreiben und wieder lesen; Volumen muss stimmen.
-            import math
-
-            gmsh.clear()
-            gmsh.model.add("step")
-            gmsh.model.occ.addCylinder(0, 0, 0, 0, 0, 10, 3)
-            gmsh.model.occ.synchronize()
-            with tempfile.TemporaryDirectory() as ordner:
-                datei = Path(ordner) / "probe.step"
-                gmsh.write(str(datei))
-                gmsh.clear()
-                gmsh.model.add("gelesen")
-                gmsh.model.occ.importShapes(str(datei))
-                gmsh.model.occ.synchronize()
-                koerper = gmsh.model.getEntities(3)
-                volumen = gmsh.model.occ.getMass(3, koerper[0][1])
+            # STEP wieder lesen; das Volumen muss exakt stimmen.
+            kenndaten = lies_step_kenndaten(step)
             exakt = math.pi * 9 * 10
-            abweichung = abs(volumen / exakt - 1.0)
             befunde.append(
                 Befund(
                     "Gmsh: STEP lesen",
-                    abweichung < 1e-9,
-                    f"Volumen {volumen:.4f} mm^3, Abweichung {volumen / exakt - 1:+.2e}",
+                    abs(kenndaten.volumen_mm3 / exakt - 1.0) < 1e-9,
+                    f"Volumen {kenndaten.volumen_mm3:.4f} mm^3, Abweichung "
+                    f"{kenndaten.volumen_mm3 / exakt - 1:+.2e}",
                 )
             )
-        finally:
-            gmsh.finalize()
+
+            # Vernetzen: Oberflaeche und daraus Tetraeder.
+            stl = pfad / "probe.stl"
+            flaeche = pfad / "flaeche.geo"
+            flaeche.write_text(
+                "\n".join(
+                    [
+                        'SetFactory("OpenCASCADE");',
+                        f'Merge "{step.as_posix()}";',
+                        "Mesh.MeshSizeMax = 2.0;",
+                        "Mesh 2;",
+                        f'Save "{stl.as_posix()}";',
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            rufe_gmsh([str(flaeche), "-0", "-v", "0"], pfad)
+            msh = pfad / "probe.msh"
+            vernetze_tetraeder(stl, msh, elementgroesse_mm=2.0)
+            _knoten, tetraeder = lies_msh_tetraeder(msh)
+            befunde.append(
+                Befund("Gmsh: Vernetzung", len(tetraeder) > 0, f"{len(tetraeder)} Tetraeder")
+            )
     except Exception as fehler:  # noqa: BLE001
         befunde.append(Befund("Gmsh: Aufruf", False, f"{type(fehler).__name__}: {fehler}"))
     return befunde

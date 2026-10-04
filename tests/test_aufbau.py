@@ -178,19 +178,37 @@ def test_fehlende_datei_wird_gemeldet(projekt: Path) -> None:
         lade_geometrie(projekt / "gibtsnicht.stl")
 
 
+def baue_step_quader(ziel: Path, laenge: float, breite: float, hoehe: float) -> Path:
+    """Erzeugt eine STEP-Datei -- mit Gmsh als eigenem Programm.
+
+    Auch die Tests kommen ohne `import gmsh` aus. Sonst haengt die Testsuite
+    an genau dem Modul, das die Engine aus Lizenzgruenden meidet, und bricht,
+    sobald jemand es aus der Umgebung nimmt.
+    """
+    from strukturoptimierer.validation.gmsh import gmsh_benutzbar, rufe_gmsh
+
+    grund = gmsh_benutzbar()
+    if grund is not None:
+        pytest.skip(f"Gmsh antwortet nicht: {grund}")
+    skript = ziel.with_suffix(".geo")
+    skript.write_text(
+        "\n".join(
+            [
+                'SetFactory("OpenCASCADE");',
+                f"Box(1) = {{0,0,0, {laenge},{breite},{hoehe}}};",
+                f'Save "{ziel.as_posix()}";',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    rufe_gmsh([str(skript), "-0", "-v", "0"], ziel.parent)
+    return ziel
+
+
 def test_step_einheit_wird_aus_der_datei_gelesen(projekt: Path) -> None:
     """Konzept: "Die Laengeneinheit wird aus der Datei gelesen"."""
-    gmsh = pytest.importorskip("gmsh")
-    step = projekt / "quader.step"
-    gmsh.initialize()
-    try:
-        gmsh.option.setNumber("General.Verbosity", 0)
-        gmsh.model.add("q")
-        gmsh.model.occ.addBox(0, 0, 0, 10, 6, 4)
-        gmsh.model.occ.synchronize()
-        gmsh.write(str(step))
-    finally:
-        gmsh.finalize()
+    step = baue_step_quader(projekt / "quader.step", 10, 6, 4)
 
     name, faktor = lies_step_einheit(step)
     assert (name, faktor) == ("mm", 1.0)
@@ -203,17 +221,7 @@ def test_step_einheit_wird_aus_der_datei_gelesen(projekt: Path) -> None:
 
 def test_widerspruechliche_einheit_wird_gemeldet(projekt: Path) -> None:
     """Steht in der Datei etwas anderes als in der Konfiguration, ist eines falsch."""
-    gmsh = pytest.importorskip("gmsh")
-    step = projekt / "quader2.step"
-    gmsh.initialize()
-    try:
-        gmsh.option.setNumber("General.Verbosity", 0)
-        gmsh.model.add("q2")
-        gmsh.model.occ.addBox(0, 0, 0, 10, 6, 4)
-        gmsh.model.occ.synchronize()
-        gmsh.write(str(step))
-    finally:
-        gmsh.finalize()
+    step = baue_step_quader(projekt / "quader2.step", 10, 6, 4)
     with pytest.raises(ValueError, match="Eine der beiden Angaben ist falsch"):
         lade_geometrie(step, einheit="zoll", netzfeinheit_mm=1.0)
 
