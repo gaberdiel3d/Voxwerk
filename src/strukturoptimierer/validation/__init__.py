@@ -25,6 +25,13 @@ from strukturoptimierer.validation.gmsh import (
     vernetze_step_oberflaeche,
     vernetze_tetraeder,
 )
+from strukturoptimierer.validation.nachweis import (
+    Nachweisfall,
+    Steifigkeitsvergleich,
+    nachgiebigkeit_netzmodell,
+    nachgiebigkeit_voxelmodell,
+    vergleiche_steifigkeit,
+)
 from strukturoptimierer.validation.tetraeder_fe import (
     TetErgebnis,
     baue_basis,
@@ -39,7 +46,9 @@ from strukturoptimierer.validation.tetraeder_fe import (
 
 __all__ = [
     "GmshFehlt",
+    "Nachweisfall",
     "StepKenndaten",
+    "Steifigkeitsvergleich",
     "TetErgebnis",
     "baue_basis",
     "ccx_benutzbar",
@@ -55,6 +64,8 @@ __all__ = [
     "lies_step_kenndaten",
     "loese_mit_calculix",
     "loese_tetraeder",
+    "nachgiebigkeit_netzmodell",
+    "nachgiebigkeit_voxelmodell",
     "quadernetz",
     "rufe_ccx",
     "rufe_gmsh",
@@ -62,5 +73,6 @@ __all__ = [
     "steifigkeitsmatrix",
     "tetraedervolumen",
     "vernetze_step_oberflaeche",
+    "vergleiche_steifigkeit",
     "vernetze_tetraeder",
 ]

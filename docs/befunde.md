@@ -1277,3 +1277,52 @@ gemessen aendert Laplace das Volumen um 1e-13 und sieht besser aus als
 Taubin. Wer das nicht bemerkt, zieht den genau falschen Schluss. Verglichen
 wird deshalb mit dem ungefesselten Filter.
 
+### Das fertige Netz gegen das Voxelmodell
+
+Die Abnahme von M3 verlangt, die "Steifigkeit des geglaetteten Netzes
+gegenueber dem Voxelmodell" zu berichten. Zwischen beiden liegen die
+Treppenstufen der Voxelisierung, die Kantenfase von Marching Cubes und die
+Glaettung.
+
+**Erst der Massstab.** Beim einachsigen Zug an einem vollen Quader ist die
+Loesung in beiden Diskretisierungen exakt; dort muessen beide Modelle
+dasselbe sagen. Gemessen: 12,098 gegen 12,108 N*mm, also 0,08 % auseinander.
+Erst damit sagen die Zahlen am echten Bauteil etwas aus.
+
+**Dann die Verfeinerung.** Voller Quader 24 x 6 x 6 mm unter 360 N Zug, ohne
+Glaettung:
+
+| Voxelkante | Elemente | Volumen | Nachgiebigkeit Voxel | fertiges Netz | Abweichung |
+|---|---|---|---|---|---|
+| 1,000 mm | 864 | -2,01 % | 24,441 | 25,655 | **+4,97 %** |
+| 0,500 mm | 6.912 | -0,51 % | 24,466 | 24,850 | **+1,57 %** |
+| 0,375 mm | 16.384 | -0,29 % | 24,472 | 24,709 | **+0,97 %** |
+
+Der Unterschied ist also ein Diskretisierungseffekt und kein bleibender
+Fehler; er faellt ungefaehr linear mit der Voxelkante. **Die Lesart fuer den
+Nutzer:** Die Voxelgroesse bestimmt nicht nur, wie genau gerechnet wird,
+sondern auch, wie nah das gedruckte Teil an der Rechnung liegt. Das
+Vorzeichen ist immer dasselbe -- das fertige Netz hat weniger Material und
+ist deshalb weicher.
+
+Mit Glaettung wird der Unterschied groesser (am 12-mm-Quader bei h = 1 mm von
++8,5 % auf +18,3 %), weil die Glaettung zusaetzlich Material abtraegt. Auch
+das faellt mit der Voxelkante.
+
+### Drei Fallen, die beim Aufbau des Vergleichs aufgefallen sind
+
+1. **Gleich grosse Knotenkraefte sind keine Flaechenlast.** Weder beim
+   Hexaeder noch beim quadratischen Tetraeder. Beim Tetraeder mass der erste
+   Anlauf dadurch einen Modul von 2887 statt 3000 MPa. Es gibt jetzt auf
+   beiden Seiten eine Flaechenlast, die ueber die Flaeche integriert.
+2. **Die Flaechenspannung darf nicht vorgegeben werden, sondern die
+   Gesamtkraft.** Das geglaettete Netz hat durch die Kantenfase eine kleinere
+   Lastflaeche -- beim Quader 5 x 5 statt 6 x 6 mm. Bei vorgegebener Spannung
+   traegt es nur 250 statt 360 N, und die Nachgiebigkeit faellt auf die
+   Haelfte. Verglichen wuerden dann zwei verschiedene Lastfaelle.
+3. **Nach der Glaettung gibt es keine ebene Stirnflaeche mehr.** Taubin rundet
+   sie ab; dann liegt kein Knoten mehr genau auf der Lagerebene, und der
+   Nachweis findet kein Lager. Das ist kein Mangel, sondern genau der Grund,
+   warum das Konzept den Boolean mit dem CAD vorsieht: Er holt die ebenen
+   Flaechen zurueck. Die Fehlermeldung sagt das jetzt.
+

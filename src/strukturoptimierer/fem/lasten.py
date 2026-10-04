@@ -298,3 +298,73 @@ def in_kraftvektor(
     for richtung in range(3):
         np.add.at(vektor, nummern * 3 + richtung, werte[:, richtung])
     return vektor
+
+
+def flaechenlast_auf_ebene(
+    gitter,
+    materiell: np.ndarray,
+    achse: int,
+    ebene_mm: float,
+    spannung_mpa,
+) -> np.ndarray:
+    """Konsistente Knotenkraefte fuer eine gleichmaessige Flaechenlast.
+
+    **Warum nicht `gleichmaessige_kraft`.** Eine ebene Last gleich auf alle
+    Knoten der Flaeche zu verteilen ist nicht dasselbe wie eine gleichmaessige
+    Flaechenlast: Ein Knoten mitten in der Flaeche traegt die Flaeche einer
+    ganzen Voxelkante im Quadrat, ein Randknoten die Haelfte, ein Eckknoten
+    ein Viertel. Wer das uebergeht, erzeugt am Rand der Lastflaeche
+    Spannungsspitzen, die es nicht gibt.
+
+    Fuer das trilineare Hexaeder ist die Rechnung exakt: Eine gleichmaessige
+    Last auf einer quadratischen Elementflaeche verteilt sich zu gleichen
+    Vierteln auf deren vier Knoten. Ein Knoten bekommt also so viele Viertel,
+    wie belastete Elementflaechen an ihm haengen.
+
+    Args:
+        gitter: Das Voxelgitter.
+        materiell: Welche Elemente Material tragen, Form (nel,).
+        achse: 0, 1 oder 2 -- die Normale der Lastflaeche.
+        ebene_mm: Die Lage der Ebene auf dieser Achse.
+        spannung_mpa: Der Spannungsvektor (t_x, t_y, t_z) in MPa.
+
+    Returns:
+        Der Kraftvektor ueber alle Freiheitsgrade, Form (ndof,).
+
+    Raises:
+        ValueError: wenn die Ebene keine Elementflaeche trifft. Eine Last, die
+            nirgends angreift, wird nicht stillschweigend uebergangen.
+    """
+    if achse not in (0, 1, 2):
+        raise ValueError(f"Die Achse muss 0, 1 oder 2 sein, angegeben ist {achse}.")
+    spannung = np.asarray(spannung_mpa, dtype=np.float64).ravel()
+    if spannung.size != 3 or not np.all(np.isfinite(spannung)):
+        raise ValueError(f"Die Spannung braucht drei Zahlen, angegeben ist {spannung_mpa}.")
+    maske = np.asarray(materiell, dtype=bool)
+    if maske.shape != (gitter.nel,):
+        raise ValueError(
+            f"Die Materialmaske muss die Form ({gitter.nel},) haben, angegeben ist {maske.shape}."
+        )
+
+    h = gitter.h_mm
+    tol = 1e-9 * max(h, 1.0)
+    koordinaten = gitter.knotenkoordinaten()
+    je_element = gitter.elementknoten()
+
+    # Elemente, von denen eine Flaeche auf der Ebene liegt.
+    mitten = gitter.elementmittelpunkte()
+    beruehrt = maske & (np.abs(np.abs(mitten[:, achse] - ebene_mm) - 0.5 * h) < tol)
+    if not np.any(beruehrt):
+        raise ValueError(
+            f"Auf der Ebene {achse} = {ebene_mm} liegt keine Flaeche eines materiellen "
+            "Elements. Pruefe die Lage der Lastflaeche."
+        )
+
+    knoten_der_elemente = je_element[beruehrt]
+    auf_ebene = np.abs(koordinaten[knoten_der_elemente, achse] - ebene_mm) < tol
+    gewicht = np.zeros(gitter.nknoten, dtype=np.float64)
+    np.add.at(gewicht, knoten_der_elemente[auf_ebene], 1.0)
+
+    kraefte = np.outer(gewicht * 0.25 * h * h, spannung)
+    knoten = np.flatnonzero(gewicht > 0.0)
+    return in_kraftvektor(gitter.ndof, knoten, kraefte[knoten])
