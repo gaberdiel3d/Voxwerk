@@ -1229,3 +1229,51 @@ fuenf von sechs ansonsten einwandfreien MBB-Laeufen zu. Einzelne Elemente am
 Rand des Bauteils springen auch in einem fertigen Entwurf weiter hin und her.
 Geprueft wird deshalb nur die Nachgiebigkeit.
 
+---
+
+## M3 Netz und Nachweis (04.10.2026)
+
+### Marching Cubes fast jede Kante ab
+
+Ein scharfes 0/1-Dichtefeld ergibt **keinen** scharfen Quader. Der Algorithmus
+schneidet linear zwischen den Abtastpunkten, und an jeder konvexen Kante
+entsteht dadurch eine Fase. Nachgemessen an sechs Quadergroessen, Abweichung
+exakt null:
+
+    V = a*b*c  -  L/8  +  2/3        (in Einheiten von h^3)
+
+mit der Gesamtkantenlaenge L = 4*(a+b+c) in Zellen. Der Abzug sind die zwoelf
+Kantenfasen, der Zuschlag die acht Ecken.
+
+| Quader | exakt | gemessen | Modell |
+|---|---|---|---|
+| 10 x 8 x 6 | 480 | 468,6667 | 468,6667 |
+| 6 x 5 x 4 | 120 | 113,1667 | 113,1667 |
+| 4 x 4 x 4 | 64 | 58,6667 | 58,6667 |
+| 12 x 3 x 3 | 108 | 99,6667 | 99,6667 |
+| 20 x 10 x 2 | 400 | 384,6667 | 384,6667 |
+| 5 x 5 x 5 | 125 | 118,1667 | 118,1667 |
+
+Bei einem Bauteil von 40 x 20 x 10 Voxeln macht die Fase rund 3 % aus. Das ist
+genau der Grund, warum das Konzept die Schwelle "auf das geglaettete
+Netzvolumen" sucht und ausdruecklich **nicht** auf die Voxelzahl.
+
+### Taubin gegen Laplace: der Unterschied ist gross
+
+Das Konzept begruendet Taubin mit "weniger Schrumpfung als
+Laplace-Glaettung". Nachgemessen an einem Quader, 20 Schritte:
+
+| Filter | Volumen | Aenderung |
+|---|---|---|
+| ungeglaettet | 468,67 | -- |
+| Taubin | 475,26 | +1,4 % |
+| Laplace | 255,95 | **-45,4 %** |
+
+Die Begruendung des Konzepts ist damit nicht nur richtig, sondern deutlich.
+
+**Eine Falle beim Vergleichen:** `filter_laplacian` von trimesh haelt das
+Volumen per Voreinstellung kuenstlich fest (`volume_constraint=True`). So
+gemessen aendert Laplace das Volumen um 1e-13 und sieht besser aus als
+Taubin. Wer das nicht bemerkt, zieht den genau falschen Schluss. Verglichen
+wird deshalb mit dem ungefesselten Filter.
+
