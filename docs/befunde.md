@@ -1491,3 +1491,57 @@ sein. Der Grund war, dass die Testvorrichtung `verfahren="direkt"` erzwingt
 aufgedeckt. Eine Messung, die den gepruefen Weg gar nicht nimmt, sieht
 genauso aus wie eine bestandene.
 
+---
+
+## Wie andere Programme mit unvollstaendigen Werkstoffdaten umgehen (04.10.2026)
+
+Anlass: Herstellerdatenblaetter nennen fast nur E in der Schichtebene und in
+Aufbaurichtung sowie die Zugfestigkeiten. Querkontraktionszahl und
+Schubmodul fehlen. Die Frage war, ob das Programm damit ueberhaupt benutzbar
+ist -- und wie es andere halten.
+
+| Programm | orthotrop moeglich? | Umgang mit fehlenden Werten |
+|---|---|---|
+| **Fusion 360** (Simulation und Generatives Design) | **nein**, nur isotrop und hyperelastisch | Empfohlener Behelf: den Werkstoff isotrop mit den Kennwerten der **schwaechsten** Achse rechnen |
+| **FreeCAD FEM** | **nein** ueber die Oberflaeche | Nur durch Handarbeit: Eingabedatei fuer CalculiX ausgeben, `*ELASTIC, TYPE=ENGINEERING CONSTANTS` von Hand eintragen, ausserhalb rechnen |
+| **SolidWorks Simulation** | ja, neun Konstanten | Rechnet einen fehlenden Schubmodul selbst aus; fuer nicht angegebene Querkontraktionszahlen soll 0 angenommen werden |
+| **Solid Edge Simulation** (Femap, NX Nastran) | ja, ueber die Nastran-Werkstoffkarten | -- |
+| **CalculiX** (unser Nachweis) | ja, neun Konstanten | Keine Vorgabewerte; fehlt etwas, bricht der Lauf ab |
+
+*Belegt:* Fusion und FreeCAD aus deren eigenen Foren und der FreeCAD-Ausgabe
+zum Thema. *Unbelegt:* Das Verhalten von SolidWorks bei leeren Feldern
+stammt aus Suchergebnissen; die Primaerseite war nicht erreichbar. Vor einer
+Entscheidung, die darauf aufbaut, muesste es nachgeschlagen werden.
+
+### Drei Muster, und warum keines ganz passt
+
+1. **Gar nicht anbieten** (Fusion, FreeCAD-Oberflaeche). Ehrlich und
+   konservativ. Fuer uns scheidet es aus: Die Anisotropie ist der Grund,
+   warum es dieses Programm gibt.
+2. **Alles verlangen** (CalculiX, und bisher auch wir). Nichts wird geraten.
+   Macht das Programm aber mit Herstellerdaten unbenutzbar -- und Nutzer, die
+   nicht messen koennen, tragen dann irgendeine Zahl ein, die niemand mehr als
+   Schaetzung erkennt. Die Strenge verlagert das Problem, statt es zu loesen.
+3. **Luecken still fuellen** (SolidWorks). Bequem und gefaehrlich. Eine
+   Querkontraktionszahl von 0 ist keine kleine Abweichung, sondern ein
+   anderer Werkstoff -- und nichts im Ergebnis weist darauf hin.
+
+### Was daraus fuer uns folgt
+
+Ein viertes Muster: **Luecken fuellen, aber die Annahme aussprechen.** Der
+Grundsatz des Konzepts heisst "keine **stillen** Annahmen" -- eine erklaerte,
+im Bericht ausgewiesene Annahme verstoesst nicht dagegen. Das Konzept haelt
+dafuer schon zwei Felder bereit, `datenqualitaet` und `streuung`.
+
+Bemerkenswert ist dabei der Behelf von Fusion -- "nimm die schwaechste
+Achse". Die Messung an einem echten Datenblatt stuetzt ihn: Dort betraegt die
+Anisotropie der **Steifigkeit** 0,65 % (1882 gegen 1869,7 MPa), waehrend die
+Messstreuung des Datenblatts selbst bei 7,5 % liegt -- elfmal mehr. Fuer die
+Steifigkeit ist die Anisotropie also nicht einmal aufloesbar.
+
+Dass Fusion damit durchkommt, hat also einen sachlichen Grund. Die Luecke,
+die es laesst, ist die **Festigkeit**: Dasselbe Datenblatt nennt 20,9 gegen
+18,0 MPa und, viel deutlicher, eine Bruchdehnung von 34,5 % gegen 2,51 % --
+Faktor vierzehn. Genau dort setzt dieses Konzept an, und genau dort kann
+Fusion nichts anbieten, weil es gar kein anisotropes Material kennt.
+

@@ -1,0 +1,175 @@
+"""Aus einer geprueften Aufgabe einen Optimierungslauf machen.
+
+Bis hierher gab es beide Enden: `geometry_in.baue_aufgabe` liefert eine
+vollstaendige, geprueefte `Aufgabe`, und `optimize.optimiere` faehrt eine
+SIMP-Schleife. Dazwischen fehlte das Stueck, das aus der Aufgabe die
+Entwurfskette und die Funktionale baut -- und damit das Materialprofil des
+Nutzers ueberhaupt erst in die Rechnung bringt. Das ist der Inhalt von M4.
+
+Konzept, M4: "Materialprofil lesen, C aus dem Profil, sonst unveraendert (die
+Konstitutivmatrix ist je Element konstant, weil das Modell ins
+Druckkoordinatensystem gedreht ist)."
+
+Der Klammersatz ist der Grund, warum M4 so klein ausfaellt: Weil das Bauteil
+schon in `geometry_in` ins Druckkoordinatensystem gedreht wurde, zeigt die
+Werkstoffachse 3 ueberall in dieselbe Richtung. Es braucht also **keine**
+Drehung je Element und keine zweite Konstitutivmatrix -- dieselbe 6x6-Matrix
+gilt fuer jedes Element. Haette man das Bauteil stattdessen im
+CAD-Koordinatensystem gelassen, waere an dieser Stelle eine Drehung je
+Element noetig geworden, mit allen Folgen fuer Speicher und Ableitungen.
+
+Hier werden drei Dinge zusammengefuehrt, die bisher einzeln dastanden:
+
+* **Das Material.** C kommt aus dem Profil des Nutzers, nicht aus einer
+  Annahme im Code.
+* **Der Filterradius.** Er folgt aus dem Mindestdurchmesser des Druckers,
+  R_xy = d_min / 0,59, wie in M2 nachgemessen.
+* **Das Ziel.** Der Volumenanteil folgt aus der Gewichtsreduktion.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from strukturoptimierer.core.problem import Aufgabe
+from strukturoptimierer.design.stufen import (
+    Dichtefilter,
+    Entwurfskette,
+    HeavisideProjektion,
+    Zonenmaske,
+    radius_aus_mindestdurchmesser,
+)
+from strukturoptimierer.fem.operator import FEOperator
+from strukturoptimierer.material import steifigkeit
+from strukturoptimierer.optimize.funktionale import Funktionale
+from strukturoptimierer.optimize.schleife import Ergebnis, Konstanten, optimiere
+
+
+@dataclass(frozen=True)
+class Laufergebnis:
+    """Was ein vollstaendiger Lauf hinterlaesst -- mit Bezug auf die Aufgabe."""
+
+    aufgabe: Aufgabe
+    ergebnis: Ergebnis
+    kette: Entwurfskette
+    funktionale: Funktionale
+    r_xy_mm: float
+
+    @property
+    def dichte(self) -> np.ndarray:
+        """Das volle Dichtefeld, feste Elemente mit 1 und leere mit 0."""
+        return self.ergebnis.dichte
+
+    @property
+    def erreichte_masse_t(self) -> float:
+        """Masse des Entwurfsraums nach der Optimierung, ohne geschuetzte Zonen.
+
+        Gerechnet auf dem Voxelmodell. Die Masse des fertigen Netzes weicht
+        davon ab; das Konzept verlangt, beides im Bericht auszuweisen.
+        """
+        anteil = float(self.ergebnis.dichte[self.aufgabe.zonen.aktiv].sum())
+        return self.aufgabe.material.masse_t(anteil * self.aufgabe.gitter.elementvolumen_mm3)
+
+    @property
+    def gesamtmasse_t(self) -> float:
+        """Erreichte Masse des Entwurfsraums plus die der geschuetzten Zonen."""
+        return self.erreichte_masse_t + self.aufgabe.geschuetzte_masse_t()
+
+    @property
+    def massenabweichung(self) -> float:
+        """Relative Abweichung der erreichten Masse von der Zielmasse."""
+        ziel = self.aufgabe.zielmasse_t()
+        return self.erreichte_masse_t / ziel - 1.0
+
+    @property
+    def warnungen(self) -> tuple[str, ...]:
+        """Warnungen der Aufgabe und des Laufs zusammen."""
+        return tuple(self.aufgabe.warnungen) + tuple(self.ergebnis.warnungen)
+
+
+def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Entwurfskette:
+    """Die Entwurfskette zu einer Aufgabe: Dichtefilter, Projektion, Zonenmaske.
+
+    Der Filterradius folgt aus dem Mindestdurchmesser des Druckers. In M2
+    wurde nachgemessen, dass R_xy = d_min / 0,59 den Mindestdurchmesser
+    einhaelt, und zwar mit Faktor 2,5 Sicherheitsabstand; der Wert des
+    Konzepts bleibt deshalb stehen.
+    """
+    r_xy = radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm)
+    anfang = Konstanten().beta_start if beta_start is None else beta_start
+    return Entwurfskette(
+        Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy),
+        HeavisideProjektion(beta=anfang),
+        Zonenmaske(aufgabe.zonen),
+    )
+
+
+def baue_funktionale(
+    aufgabe: Aufgabe,
+    kette: Entwurfskette | None = None,
+    verfahren: str = "automatisch",
+    e_min: float = 1e-9,
+) -> Funktionale:
+    """Entwurfskette und FE-Modell zu den Groessen der Optimierung verbinden.
+
+    **Hier kommt das Materialprofil des Nutzers in die Rechnung.** Die
+    Konstitutivmatrix entsteht aus seinen Kennwerten und gilt unveraendert
+    fuer jedes Element -- das Bauteil ist bereits ins Druckkoordinatensystem
+    gedreht.
+    """
+    c = steifigkeit(aufgabe.material.steifigkeit)
+    operator = FEOperator(aufgabe.gitter, c, aufgabe.gesperrte_dofs)
+    return Funktionale(
+        aufgabe.zonen,
+        kette if kette is not None else baue_entwurfskette(aufgabe),
+        operator,
+        list(aufgabe.lastfaelle),
+        e_min=e_min,
+        verfahren=verfahren,
+    )
+
+
+def fuehre_lauf_aus(
+    aufgabe: Aufgabe,
+    optimierer: str = "mma",
+    konstanten: Konstanten | None = None,
+    verfahren: str = "automatisch",
+    start: np.ndarray | None = None,
+    erste_iteration: int = 0,
+    protokoll_datei: Path | str | None = None,
+    checkpoint_datei: Path | str | None = None,
+    checkpoint_alle: int = 10,
+    rueckmeldung: Callable | None = None,
+) -> Laufergebnis:
+    """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
+
+    Der Zielvolumenanteil folgt aus der Gewichtsreduktion des Nutzers; er
+    wird hier **nicht** noch einmal frei gesetzt. Das Konzept verlangt, dass
+    das Ziel des Nutzers nicht still geaendert wird.
+    """
+    k = konstanten if konstanten is not None else Konstanten()
+    kette = baue_entwurfskette(aufgabe, beta_start=k.beta(erste_iteration))
+    funktionale = baue_funktionale(aufgabe, kette, verfahren=verfahren)
+    ergebnis = optimiere(
+        funktionale,
+        ziel_volumenanteil=aufgabe.ziel.verbleibender_anteil,
+        optimierer=optimierer,
+        konstanten=k,
+        start=start,
+        erste_iteration=erste_iteration,
+        protokoll_datei=protokoll_datei,
+        checkpoint_datei=checkpoint_datei,
+        checkpoint_alle=checkpoint_alle,
+        rueckmeldung=rueckmeldung,
+    )
+    return Laufergebnis(
+        aufgabe=aufgabe,
+        ergebnis=ergebnis,
+        kette=kette,
+        funktionale=funktionale,
+        r_xy_mm=radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm),
+    )

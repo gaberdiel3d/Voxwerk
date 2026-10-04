@@ -5,6 +5,12 @@ from strukturoptimierer.optimize.funktionale import (
     Iterationswerte,
     grauanteil,
 )
+from strukturoptimierer.optimize.lauf import (
+    Laufergebnis,
+    baue_entwurfskette,
+    baue_funktionale,
+    fuehre_lauf_aus,
+)
 from strukturoptimierer.optimize.optimierer import (
     BEWEGUNGSGRENZE,
     OC_DAEMPFUNG,
@@ -33,10 +39,14 @@ __all__ = [
     "Funktionale",
     "Iterationswerte",
     "Konstanten",
+    "Laufergebnis",
     "MmaOptimierer",
     "OcOptimierer",
     "Optimierer",
     "Protokollzeile",
+    "baue_entwurfskette",
+    "baue_funktionale",
+    "fuehre_lauf_aus",
     "grauanteil",
     "lies_checkpoint",
     "optimiere",
