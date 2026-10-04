@@ -1375,3 +1375,119 @@ irrt um bis zu eine Voxelkante geteilt durch die Verfeinerung; hier liegt ein
 Polygon vor, und `shapely` rechnet den Innenkreis exakt. Am Rechteck 20 x 4 mm
 kommen 4,000000 mm heraus.
 
+---
+
+## Durchsicht des Codes nach M3 (04.10.2026)
+
+Ein eigener Durchgang durch alles bisher Gebaute, mit Schwerpunkt auf
+Verhalten, das **still falsch rechnet**. Gemessen statt vermutet; drei von
+sechs Verdachtspunkten haben sich nicht bestaetigt und wurden deshalb auch
+nicht "repariert".
+
+### Gefunden und behoben
+
+**1. Der AMG-Loeser meldete eine nicht konvergierte Loesung nicht.**
+Ein iterativer Loeser an seiner Iterationsgrenze gibt zurueck, was er hat --
+ohne Fehler. Nachgemessen an einem Kragbalken:
+
+| Iterationsgrenze | Iterationen | echtes Residuum | Nachgiebigkeit | exakt |
+|---|---|---|---|---|
+| 2000 | 13 | 5,2e-09 | 10,570004 | 10,570004 |
+| 3 | 3 | 6,7e-02 | 10,569353 | 10,570004 |
+| 1 | 1 | 1,0e+00 | 10,135099 | 10,570004 |
+
+Vier Prozent daneben, kommentarlos. In einer Optimierungsschleife waeren
+damit auch alle Ableitungen falsch und der ganze Lauf wertlos. Das ist
+dieselbe Fehlerart wie Fehler 4 im Arbeitsstand: ein Abbruchkriterium des
+Loesers fuer das echte Residuum gehalten.
+
+`AmgLoeser.solve` prueft jetzt nach jeder Loesung das **echte** Residuum
+||K u - b|| / ||b|| und bricht ab, wenn es die Toleranz um mehr als den Faktor
+zehn verfehlt. Die Meldung nennt die haeufigsten Ursachen. Kosten: ein
+Matrix-Vektor-Produkt je Loesung, also unter einem Prozent.
+
+**2. Der FE-Operator belegte doppelt so viel Speicher wie noetig.**
+Er baute beide Zusammenbauer sofort -- den mit Lagern und den ohne, der nur
+fuer die Reaktionskraftprobe gebraucht wird. Gemessen bei 153.600 Elementen,
+der in M0 festgelegten Zielgroesse:
+
+| | Speicher |
+|---|---|
+| vorher | 2212 MB |
+| nachher | 1166 MB |
+| Reaktionsprobe bei Bedarf | +1046 MB |
+
+Die Probe laeuft nicht in der Schleife. Bei einer Aufgabe, deren Groesse
+ohnehin vom Speicher begrenzt ist, ist ein Gigabyte der Unterschied zwischen
+zwei machbaren Bauteilgroessen.
+
+**3. `ruff` kam aus conda und wurde von Smart App Control blockiert.**
+Mitten in der Durchsicht, mit `OSError: [WinError 4551]`. Das verletzt die
+Grundregel der Umgebung -- "was Binaerdateien mitbringt, kommt aus PyPI" --
+und war schlicht uebersehen worden. Jetzt aus PyPI, und die
+Umgebungspruefung prueft die Herkunft mit.
+
+**4. `pymeshfix` war noch als noetiges Paket eingetragen.**
+Obwohl am 04.10. entschieden wurde, es wegen seiner AGPL nicht zu benutzen.
+Wer das Programm gepackt haette, haette es mitgeliefert. Aus `environment.yml`
+und aus der Umgebungspruefung entfernt, mit Begruendung an Ort und Stelle.
+
+### Geprueft und in Ordnung -- deshalb nichts geaendert
+
+**Starrkoerpermoden um den Ursprung.** Vermutung: Ein Bauteil weit weg vom
+Ursprung macht die Drehmoden gegenueber den Verschiebungen riesig und
+verschlechtert den Nahnullraum. Gemessen: 13 AMG-Iterationen und dasselbe
+Residuum bei Ursprung 0, 100, 1.000 und 10.000 mm. Kein Handlungsbedarf.
+
+**Kraefte an gesperrten Freiheitsgraden.** `FEOperator.loese` faengt das ab,
+der Weg ueber die Optimierungsschleife geht aber nicht darueber. Nachgesehen:
+`Aufgabe.__post_init__` prueft es schon beim Aufbau, also ist der Hauptweg
+abgedeckt. Kein zweiter Wachposten noetig.
+
+**NaN unter den Entwurfsvariablen.** Der Dichtefilter nimmt sie
+widerspruchslos an. Verfolgt: Sie werden eine Ebene tiefer in
+`_pruefe_skalierung` abgefangen, bevor irgendetwas gerechnet wird. Kein
+stiller Pfad.
+
+**Zwischenspeicher fuer die Gitterhilfen.** `knotenkoordinaten` und
+`elementmittelpunkte` rechnen bei jedem Aufruf neu. Gemessen bei 153.600
+Elementen: 3,7 und 4,1 ms. Zu billig, um dafuer Zustand einzufuehren.
+
+### OP-10 Bitgenaue Reproduzierbarkeit mit dem AMG
+
+**Stand:** 04.10.2026, offen, betrifft die Reproduzierbarkeit.
+
+Das Konzept verlangt "deterministische Laeufe". Nachgemessen:
+
+* **Mit dem direkten Loeser bitgenau.** Zwei Laeufe liefern dasselbe
+  Dichtefeld Bit fuer Bit.
+* **Mit dem AMG nicht.** Eine neu aufgebaute Hierarchie weicht auf derselben
+  Matrix um rund 1e-14 in der Verschiebung ab; derselbe Loeser zweimal
+  gefragt liefert dagegen bitgleich. Der Aufbau der Aggregation in pyamg ist
+  also nicht bitreproduzierbar. Es liegt **nicht** an der Zahl der
+  Rechenkerne -- einkernig ist es genauso.
+
+Entscheidend ist, dass es sich nicht aufschaukelt:
+
+| Iterationen | relativer Abstand der Nachgiebigkeit | groesstes drho |
+|---|---|---|
+| 5 | 3,9e-11 | 7,3e-12 |
+| 15 | 9,6e-13 | 2,5e-10 |
+| 40 | 9,6e-13 | 4,5e-11 |
+| 80 | 5,0e-11 | 3,2e-09 |
+
+Zwei Laeufe stimmen auf rund zehn Stellen ueberein, also weit unter jeder
+technischen Bedeutung und weit unter dem, was im Bericht steht.
+
+**Vorschlag:** So lassen und im Bericht benennen -- "reproduzierbar bis auf
+Loesertoleranz" statt "bitgenau". Wer Bitgenauigkeit braucht, kann den
+direkten Loeser erzwingen; das kostet bei grossen Aufgaben allerdings zu
+viel. Die Ursache in pyamg zu suchen lohnt den Aufwand nicht, solange der
+Abstand zehn Groessenordnungen unter der Anzeige liegt.
+
+**Nebenbefund zur Vorsicht:** Beim ersten Anlauf schien der AMG bitgenau zu
+sein. Der Grund war, dass die Testvorrichtung `verfahren="direkt"` erzwingt
+-- der AMG lief ueberhaupt nicht. Erst der geschriebene Test hat das
+aufgedeckt. Eine Messung, die den gepruefen Weg gar nicht nimmt, sieht
+genauso aus wie eine bestandene.
+

@@ -28,6 +28,14 @@ GRENZE_DIREKT_NDOF = 12_000
 STANDARD_TOLERANZ = 1e-8
 STANDARD_MAXIT = 2000
 
+# Um wie viel das **echte** Residuum die angeforderte Toleranz ueberschreiten
+# darf, bevor die Loesung verworfen wird. Gemessen an einem Kragbalken mit
+# 20x10x10 Elementen erreicht der AMG bei einer Toleranz von 1e-8 ein echtes
+# Residuum von 5,2e-9, liegt also schon von sich aus darunter. Der Faktor
+# zehn laesst Luft fuer schlechter konditionierte Aufgaben, ohne eine
+# unbrauchbare Loesung durchzulassen.
+RESIDUUM_FAKTOR = 10.0
+
 
 class Loeser(Protocol):
     """Ein faktorisierter oder vorbereiteter Loeser fuer eine feste Matrix."""
@@ -81,23 +89,59 @@ class AmgLoeser:
                 f"Die Starrkoerpermoden muessen die Form ({k.shape[0]}, 6) haben, "
                 f"angegeben ist {moden.shape}."
             )
-        self._hierarchie = pyamg.smoothed_aggregation_solver(sp.csr_matrix(k), B=moden)
+        self._matrix = sp.csr_matrix(k)
+        self._hierarchie = pyamg.smoothed_aggregation_solver(self._matrix, B=moden)
         self._toleranz = toleranz
         self._maxit = maxit
         self.iterationen: int | None = None
+        self.residuum: float | None = None
+        """Das echte Residuum der letzten Loesung, ||K u - b|| / ||b||."""
 
     def solve(self, rechte_seite: np.ndarray) -> np.ndarray:
-        """Loest K u = rechte_seite."""
+        """Loest K u = rechte_seite und prueft das Ergebnis nach.
+
+        **Die Nachpruefung ist kein Zierrat.** Ein iterativer Loeser, der seine
+        Iterationsgrenze erreicht, gibt zurueck, was er bis dahin hat -- ohne
+        Fehler. Nachgemessen an einem Kragbalken: Mit einer Grenze von einer
+        einzigen Iteration liefert er eine Nachgiebigkeit von 10,135 statt
+        10,570, also 4 % daneben, und sagt nichts. In einer
+        Optimierungsschleife wuerde das nicht nur den Zielwert verfaelschen,
+        sondern auch alle Ableitungen, und der ganze Lauf waere wertlos.
+
+        Geprueft wird am **echten** Residuum ||K u - b|| / ||b||, nicht am
+        Abbruchkriterium des Loesers. Genau diese Verwechslung hat in M0 schon
+        einmal zu einer um Faktor 400 falschen Zeitmessung gefuehrt (Fehler 4
+        in `docs/arbeitsstand.md`).
+
+        Raises:
+            RuntimeError: wenn das Residuum die Toleranz um mehr als den
+                Faktor `RESIDUUM_FAKTOR` verfehlt.
+        """
+        b = np.asarray(rechte_seite, dtype=np.float64)
         verlauf: list[float] = []
-        u = self._hierarchie.solve(
-            np.asarray(rechte_seite, dtype=np.float64),
-            tol=self._toleranz,
-            accel="cg",
-            residuals=verlauf,
-            maxiter=self._maxit,
+        u = np.asarray(
+            self._hierarchie.solve(
+                b, tol=self._toleranz, accel="cg", residuals=verlauf, maxiter=self._maxit
+            )
         )
         self.iterationen = max(len(verlauf) - 1, 0)
-        return np.asarray(u)
+
+        norm_b = float(np.linalg.norm(b))
+        if norm_b == 0.0:
+            self.residuum = 0.0
+            return u
+        self.residuum = float(np.linalg.norm(self._matrix @ u - b) / norm_b)
+        grenze = RESIDUUM_FAKTOR * self._toleranz
+        if self.residuum > grenze:
+            raise RuntimeError(
+                f"Der AMG-Loeser hat nach {self.iterationen} Iterationen ein Residuum von "
+                f"{self.residuum:.3e} statt der geforderten {grenze:.3e}. Die Loesung ist "
+                "unbrauchbar und wird nicht zurueckgegeben. "
+                "Haeufige Ursachen: freischwebende Materialinseln ohne Anbindung an ein "
+                "Lager, eine zu niedrige Iterationsgrenze, oder ein E_min, das zu klein "
+                "fuer die Kondition der Aufgabe ist."
+            )
+        return u
 
 
 def starrkoerpermoden(knotenkoordinaten: np.ndarray) -> np.ndarray:

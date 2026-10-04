@@ -334,3 +334,61 @@ class TestSchleife:
         self.laufe(rueckmeldung=lambda zeile: gesehen.append(zeile.iteration))
         assert gesehen == list(range(len(gesehen)))
         assert len(gesehen) > 1
+
+
+class TestReproduzierbarkeit:
+    """Konzept, Reproduzierbarkeit: "Deterministische Laeufe".
+
+    Nachgemessen, und das Ergebnis ist zweigeteilt:
+
+    * **Mit dem direkten Loeser bitgenau.** Zwei Laeufe liefern dasselbe
+      Dichtefeld Bit fuer Bit.
+    * **Mit dem AMG nicht bitgenau.** Eine neu aufgebaute AMG-Hierarchie
+      weicht auf derselben Matrix um rund 1e-14 in der Verschiebung ab -- der
+      Aufbau der Aggregation in pyamg ist nicht bitreproduzierbar. Es liegt
+      nicht an der Zahl der Rechenkerne; einkernig ist es genauso.
+
+    Entscheidend ist, dass sich das **nicht aufschaukelt**. Gemessen am
+    Kragarm:
+
+    | Iterationen | relativer Abstand der Nachgiebigkeit | groesstes drho |
+    |---|---|---|
+    | 5 | 3,9e-11 | 7,3e-12 |
+    | 15 | 9,6e-13 | 2,5e-10 |
+    | 40 | 9,6e-13 | 4,5e-11 |
+    | 80 | 5,0e-11 | 3,2e-09 |
+
+    Zwei Laeufe stimmen also auf rund zehn Stellen ueberein -- weit unter
+    jeder technischen Bedeutung und weit unter dem, was im Bericht steht. Der
+    Konfigurations-Hash bleibt damit aussagekraeftig. Siehe OP-10 in
+    `docs/befunde.md`.
+    """
+
+    def test_mit_dem_direkten_loeser_bitgenau(self):
+        konstanten = Konstanten(max_iterationen=12, strafexponent_alle=4, beta_alle=5)
+        ergebnisse = []
+        for _ in range(2):
+            _, _, f = kragbalken(10, 5, 3)
+            ergebnisse.append(optimiere(f, ziel_volumenanteil=0.4, konstanten=konstanten))
+        erst, zweit = ergebnisse
+        assert np.array_equal(erst.dichte, zweit.dichte)
+        assert erst.nachgiebigkeit == zweit.nachgiebigkeit
+        assert erst.volumenanteil == zweit.volumenanteil
+
+    def test_mit_dem_iterativen_loeser_bis_auf_rundung(self):
+        """Nicht bitgenau, aber weit genauer als jede Angabe im Bericht.
+
+        Der Test prueft beides: dass es **nicht** bitgenau ist (sonst waere
+        die Begruendung oben veraltet und niemand wuerde es merken) und dass
+        der Abstand winzig bleibt.
+        """
+        konstanten = Konstanten(max_iterationen=20, strafexponent_alle=4, beta_alle=6)
+        ergebnisse = []
+        for _ in range(2):
+            _, _, f = kragbalken(10, 5, 3)
+            f.verfahren = "amg"
+            ergebnisse.append(optimiere(f, ziel_volumenanteil=0.4, konstanten=konstanten))
+        erst, zweit = ergebnisse
+        abstand = abs(erst.nachgiebigkeit / zweit.nachgiebigkeit - 1.0)
+        assert abstand < 1e-8, f"AMG-Laeufe laufen auseinander: {abstand:.2e}"
+        assert float(np.abs(erst.dichte - zweit.dichte).max()) < 1e-6

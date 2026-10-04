@@ -46,7 +46,6 @@ PAKETE: list[tuple[str, str, str, str]] = [
     ("skimage", "scikit-image", "scikit-image", CONDA),
     ("trimesh", "trimesh", "trimesh", CONDA),
     ("shapely", "shapely", "shapely", CONDA),
-    ("pymeshfix", "pymeshfix", "pymeshfix", CONDA),
     ("rtree", "rtree", "rtree", CONDA),
     ("pyamg", "pyamg", "pyamg", PYPI),
     ("matplotlib", "matplotlib", "matplotlib", PYPI),
@@ -55,6 +54,10 @@ PAKETE: list[tuple[str, str, str, str]] = [
     ("manifold3d", "manifold3d", "manifold3d", PYPI),
     ("gmsh", "gmsh", "gmsh", PYPI),
     ("skfem", "scikit-fem", "scikit-fem", PYPI),
+    # Werkzeug, kein Baustein der Engine -- aber es bringt eine eigene
+    # Programmdatei mit, und die conda-Fassung wurde am 04.10.2026 von
+    # Smart App Control blockiert.
+    ("ruff", "ruff", "ruff", PYPI),
 ]
 
 

@@ -66,9 +66,13 @@ class FEOperator:
         self._mit_lagern = pym.AssembleGeneral(
             self._domain, self.elementmatrix, bc=self.gesperrte_dofs, reuse_sparsity=True
         )
-        self._ohne_lager = pym.AssembleGeneral(
-            self._domain, self.elementmatrix, reuse_sparsity=True
-        )
+        # Der Zusammenbauer ohne Lager entsteht erst, wenn er gebraucht wird.
+        # Er kostet bei 153.600 Elementen rund 1 GB -- genauso viel wie der
+        # erste -- und wird nur fuer die Reaktionskraftprobe benoetigt, also
+        # nicht in der Optimierungsschleife. Bei einer Aufgabe, deren Groesse
+        # ohnehin vom Speicher begrenzt ist, ist das der Unterschied zwischen
+        # 2,2 und 1,2 GB fuer den Operator allein.
+        self._ohne_lager = None
         self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
 
     @property
@@ -112,7 +116,16 @@ class FEOperator:
         Lasten", die das Konzept nach jeder Loesung verlangt. Mit eingebauten
         Lagern waeren die Reaktionen nicht mehr ablesbar, weil Zeile und Spalte
         dort genullt sind.
+
+        Der Zusammenbauer dafuer entsteht beim ersten Aufruf und nicht schon
+        beim Erzeugen des Operators -- siehe die Begruendung dort.
         """
+        if self._ohne_lager is None:
+            import pymoto as pym  # noqa: PLC0415
+
+            self._ohne_lager = pym.AssembleGeneral(
+                self._domain, self.elementmatrix, reuse_sparsity=True
+            )
         return self._ohne_lager(self._pruefe_skalierung(skalierung))
 
     def faktorisieren(self, k: sp.spmatrix, verfahren: str = "automatisch") -> Loeser:

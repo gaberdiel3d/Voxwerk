@@ -168,6 +168,36 @@ def test_nachgiebigkeit_sinkt_wenn_material_dazukommt() -> None:
     assert float(kraft @ viel) < float(kraft @ wenig)
 
 
+def test_der_zusammenbauer_ohne_lager_entsteht_erst_bei_bedarf() -> None:
+    """Er kostet so viel Speicher wie der erste und wird selten gebraucht.
+
+    Gemessen bei 153.600 Elementen, also der in M0 festgelegten Zielgroesse:
+    Mit beiden Zusammenbauern belegt der Operator 2212 MB, mit einem 1166 MB.
+    Die Reaktionskraftprobe laeuft nicht in der Optimierungsschleife, sondern
+    einmal zur Kontrolle -- und bei einer Aufgabe, deren Groesse ohnehin vom
+    Speicher begrenzt ist, ist ein Gigabyte der Unterschied zwischen zwei
+    machbaren Bauteilgroessen.
+    """
+    gitter = Gitter(3, 3, 3, h_mm=1.0)
+    op = FEOperator(gitter, C_ISO, einspannung_links(gitter))
+    assert op._ohne_lager is None
+
+    op.zusammenbauen_ohne_lager(np.ones(gitter.nel))
+    assert op._ohne_lager is not None
+
+
+def test_die_reaktionsprobe_stimmt_auch_mit_dem_spaeten_zusammenbauer() -> None:
+    """Das Verschieben darf an der Sache nichts aendern."""
+    gitter, op, kraft = kragbalken(4, 3, 3, 1.0, C_ISO)
+    skalierung = simp_skalierung(np.ones(gitter.nel))
+    u = op.loese(skalierung, kraft, verfahren="direkt")
+    reaktion = op.reaktionskraefte(skalierung, u)
+
+    frei = np.setdiff1d(np.arange(gitter.ndof), op.gesperrte_dofs)
+    # Ausserhalb der Lager traegt jeder Freiheitsgrad genau seine Last.
+    assert np.allclose(reaktion[frei], kraft[frei], atol=1e-8 * np.abs(kraft).max())
+
+
 # --------------------------------------------------------------------------- #
 # Loeser
 # --------------------------------------------------------------------------- #
@@ -186,6 +216,54 @@ def test_amg_liefert_dasselbe_wie_der_direkte_loeser() -> None:
     assert np.max(np.abs(u_amg - u_direkt)) < 1e-6 * bezug
     rest = float(np.linalg.norm(k @ u_amg - kraft) / np.linalg.norm(kraft))
     assert rest < 1e-7
+
+
+def test_amg_meldet_eine_nicht_konvergierte_loesung() -> None:
+    """Ein iterativer Loeser an seiner Grenze gibt zurueck, was er hat.
+
+    Ohne Nachpruefung faellt das nicht auf. Nachgemessen am selben Balken:
+    Mit einer einzigen erlaubten Iteration liefert der AMG eine
+    Nachgiebigkeit von 10,135 statt 10,570 -- 4 % daneben, ohne eine Meldung.
+    In einer Optimierungsschleife waeren damit auch alle Ableitungen falsch
+    und der ganze Lauf wertlos.
+
+    Das ist dieselbe Fehlerart wie Fehler 4 in `docs/arbeitsstand.md`: ein
+    Abbruchkriterium des Loesers fuer das echte Residuum gehalten.
+    """
+    from strukturoptimierer.fem.loeser import AmgLoeser, starrkoerpermoden
+
+    gitter, op, kraft = kragbalken(6, 4, 4, 1.0, C_ISO)
+    k = op.zusammenbauen(simp_skalierung(np.full(gitter.nel, 0.5)))
+    moden = starrkoerpermoden(gitter.knotenkoordinaten())
+
+    with pytest.raises(RuntimeError, match="Residuum"):
+        AmgLoeser(k, moden, maxit=1).solve(kraft)
+
+
+def test_amg_meldet_das_echte_residuum() -> None:
+    """Nach einer gelungenen Loesung steht es zum Nachsehen bereit."""
+    from strukturoptimierer.fem.loeser import AmgLoeser, starrkoerpermoden
+
+    gitter, op, kraft = kragbalken(6, 4, 4, 1.0, C_ISO)
+    k = op.zusammenbauen(simp_skalierung(np.full(gitter.nel, 0.5)))
+    loeser = AmgLoeser(k, starrkoerpermoden(gitter.knotenkoordinaten()))
+    u = loeser.solve(kraft)
+
+    gerechnet = float(np.linalg.norm(k @ u - kraft) / np.linalg.norm(kraft))
+    assert loeser.residuum == pytest.approx(gerechnet, rel=1e-12)
+    assert loeser.residuum < 1e-7
+
+
+def test_amg_kommt_mit_einer_lastfreien_rechten_seite_zurecht() -> None:
+    """Ohne Last ist das Residuum nicht auf die Last beziehbar."""
+    from strukturoptimierer.fem.loeser import AmgLoeser, starrkoerpermoden
+
+    gitter, op, _kraft = kragbalken(4, 3, 3, 1.0, C_ISO)
+    k = op.zusammenbauen(simp_skalierung(np.full(gitter.nel, 0.5)))
+    loeser = AmgLoeser(k, starrkoerpermoden(gitter.knotenkoordinaten()))
+    u = loeser.solve(np.zeros(gitter.ndof))
+    assert np.allclose(u, 0.0)
+    assert loeser.residuum == 0.0
 
 
 def test_automatische_loeserwahl_folgt_der_messung() -> None:

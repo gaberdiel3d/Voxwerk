@@ -207,6 +207,10 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 35 | Die Querkontraktion ueber die Lastflaeche gemittelt. Ihr Nullpunkt liegt an der gelagerten Kante, also kam genau die Haelfte heraus | 0,18 statt 0,36 ist zu glatt fuer einen Zufall |
 | 36 | Im Steifigkeitsvergleich die Flaechenspannung vorgegeben statt der Gesamtkraft. Das geglaettete Netz hat eine kleinere Lastflaeche und trug dadurch 250 statt 360 N -- verglichen wurden zwei verschiedene Lastfaelle | Nachgiebigkeit fiel auf die Haelfte, das passte zu keiner Erklaerung |
 | 37 | Angenommen, der groesste Innenkreis finde duenne Stellen. An einem dicken Koerper tut er das nicht: L-Profil mit 3-mm-Schenkel meldet 5,05 mm | Test schlug fehl, und der Grund war interessanter als der Test |
+| 38 | Der AMG-Loeser meldete eine nicht konvergierte Loesung nicht. Bei einer Iteration liefert er 10,135 statt 10,570, also 4 % daneben, kommentarlos | eigene Durchsicht nach M3 |
+| 39 | `ruff` aus conda installiert statt aus PyPI -- gegen die eigene Grundregel der Umgebung. Smart App Control hat es mitten in der Durchsicht blockiert | WinError 4551 |
+| 40 | `pymeshfix` (AGPL) blieb als noetiges Paket eingetragen, obwohl die Entscheidung dagegen gefallen war. Wer gepackt haette, haette es mitgeliefert | eigene Durchsicht |
+| 41 | "Mit AMG ist der Lauf bitgenau reproduzierbar" gemessen -- die Testvorrichtung erzwingt aber `verfahren="direkt"`, der AMG lief gar nicht | der danach geschriebene Test schlug fehl |
 
 ### Was ich daraus mitnehme
 
@@ -268,6 +272,14 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Fehler 32, 35 und 37 waren alle keine Fehler im Code. Bei Fehler 37 war
     der Grund sogar wichtiger als der Test: Die Vorschrift des Konzepts
     findet einen ganzen Fehlertyp nicht.
+18. **Pruefen, ob die Messung den gemeinten Weg ueberhaupt nimmt.** Fehler
+    41. Eine Messung, die am Pruefgegenstand vorbeilaeuft, sieht genauso aus
+    wie eine bestandene. Hilfsmittel aus Tests bringen Voreinstellungen mit
+    (hier `verfahren="direkt"`), die der Messung die Grundlage entziehen.
+19. **Entscheidungen auch in der Umgebung nachziehen.** Fehler 40: Die
+    Entscheidung gegen pymeshfix stand im Dokument, aber das Paket blieb
+    installiert und als noetig eingetragen. Eine Entscheidung, die nur im
+    Text steht, ist keine.
 
 ---
 
@@ -282,6 +294,8 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Regressionstest ueber ein abgelegtes Referenzfeld statt ueber einen Hash | wenn der erste Regressionstest kommt | OP-4, bitgenaue Hashes sind nicht stabil |
 | Beulanalyse als Eigenwertproblem in scikit-fem | M6, falls gebraucht | `*BUCKLE` entfaellt mit CalculiX als Normalweg |
 | Auslieferung: signiertes Paket | nach M8 | OP-7; das Programm soll auf anderen Rechnern laufen |
+| Im Bericht "reproduzierbar bis auf Loesertoleranz" schreiben statt "deterministisch" | M8 | OP-10; mit AMG stimmen zwei Laeufe auf rund zehn Stellen ueberein, aber nicht bitgenau |
+| Die doppelte Kruemel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr wuerde das verwischen |
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
 | `xold1` und `xold2` von MMA in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau |
 | Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung kaeme besser vor dem Lauf als danach |
@@ -292,7 +306,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 Stand 04.10.2026, nach M3:
 
-- 636 Tests, alle gruen; Laufzeit rund 164 s
+- 643 Tests, alle gruen; Laufzeit rund 163 s
 - ruff sauber (`check` und `format`)
 - 25 Umgebungspruefungen bestanden
 - Dichtefilter bei 153.600 Elementen: 28 MB, 8,8 ms je Richtung
