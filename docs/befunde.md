@@ -1326,3 +1326,52 @@ das faellt mit der Voxelkante.
    warum das Konzept den Boolean mit dem CAD vorsieht: Er holt die ebenen
    Flaechen zurueck. Die Fehlermeldung sagt das jetzt.
 
+### Mindestdurchmesser am fertigen Netz: die Vorschrift des Konzepts reicht nicht
+
+Das Konzept sagt: "Mindestdurchmesser je Schicht per 2D-Distanztransformation:
+Merkmale, deren groesster Innenkreis unter dem Mindestdurchmesser liegt,
+werden mit Ort gemeldet."
+
+Woertlich genommen findet diese Vorschrift **duenne Stellen an einem dicken
+Koerper nicht**. Ein L-Profil aus einem 20 x 5 mm Schenkel und einem nur 3 mm
+breiten zweiten Schenkel meldet einen groessten Innenkreis von 5,05 mm -- der
+sitzt in der Ecke, wo beide zusammenkommen. Die 3 mm tauchen nirgends auf.
+
+Fuer Optimierungsergebnisse ist das der Normalfall: duenne Streben an dicken
+Knoten, alles **ein** Zusammenhangsgebiet. Nachgemessen an einem runden Knoten
+(Durchmesser 12 mm) mit einer 1,6 mm breiten Strebe: Der Innenkreis meldet
+12 mm und keine Beanstandung.
+
+**Abhilfe: morphologische Oeffnung.** Was eine Scheibe vom Durchmesser d_min
+beim Darueberrollen nicht erreicht, ist duenner als d_min. Das findet die
+Strebe sofort.
+
+**Dabei kommt es auf die Form der Ecken an.** Weitet man nach der Erosion mit
+runden Ecken wieder auf, bleibt auch an einer ausreichend dicken Wand etwas
+stehen -- die abgerundeten Enden. Es braeuchte dann eine Flaechenschranke, um
+echte Engstellen davon zu trennen, und die waere geraten. Mit scharfen Ecken
+bleibt in genau denselben Faellen nichts stehen:
+
+| Streifenbreite (d_min = 3 mm) | runde Ecken | scharfe Ecken | richtig |
+|---|---|---|---|
+| 4,0 mm | 1,93 mm^2 | **0,00 mm^2** | in Ordnung |
+| 3,2 mm | 1,93 mm^2 | **0,00 mm^2** | in Ordnung |
+| 3,0 mm | 1,93 mm^2 | **0,00 mm^2** | in Ordnung |
+| 2,9 mm | 116,00 mm^2 | 116,00 mm^2 | zu duenn |
+| 2,0 mm | 80,00 mm^2 | 80,00 mm^2 | zu duenn |
+
+Die Trennung ist damit exakt statt nur deutlich, und es braucht keine
+geratene Schranke.
+
+**Beides bleibt im Programm.** `miss_am_netz` liefert den groessten
+Innenkreis je Merkmal -- das ist die Angabe des Konzepts und beschreibt die
+Groesse eines Merkmals. `finde_duenne_stellen` beantwortet die andere Frage:
+Wo ist das Bauteil zu duenn? Beide melden den Ort, wie das Konzept es
+verlangt.
+
+**Nebenbei:** Die Messung am fertigen Netz ist deutlich genauer als die am
+Voxelgitter. Dort tastet die Distanztransformation Zellmittelpunkte ab und
+irrt um bis zu eine Voxelkante geteilt durch die Verfeinerung; hier liegt ein
+Polygon vor, und `shapely` rechnet den Innenkreis exakt. Am Rechteck 20 x 4 mm
+kommen 4,000000 mm heraus.
+

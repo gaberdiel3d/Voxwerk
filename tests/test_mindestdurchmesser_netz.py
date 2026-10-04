@@ -1,0 +1,256 @@
+"""Tests der Mindestdurchmessermessung am fertigen Netz.
+
+Konzept: "Mindestdurchmesser je Schicht ...: Merkmale, deren groesster
+Innenkreis unter dem Mindestdurchmesser liegt, werden mit Ort gemeldet."
+
+Gemessen wird an Koerpern, deren Innenkreis von Hand bekannt ist: ein Quader
+(kurze Seite), ein Zylinder (Durchmesser), ein Rohr (Wandstaerke), ein
+L-Profil (der schmalere Schenkel). Anders als die Messung am Voxelgitter ist
+diese hier **exakt** -- es gibt keine Abtastung, sondern ein Polygon.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+trimesh = pytest.importorskip("trimesh")
+pytest.importorskip("shapely")
+
+from strukturoptimierer.manufacturing.mindestdurchmesser import (  # noqa: E402
+    Schichtmessung,
+    finde_duenne_stellen,
+    miss_am_netz,
+)
+
+SCHICHT = 0.2
+
+
+class TestFormenMitBekanntemInnenkreis:
+    def test_quader_wird_an_der_kurzen_seite_gemessen(self):
+        netz = trimesh.creation.box(extents=(20.0, 4.0, 6.0))
+        messung = miss_am_netz(netz, SCHICHT)
+        assert messung.durchmesser_mm == pytest.approx(4.0, rel=1e-6)
+
+    def test_zylinder_wird_mit_seinem_durchmesser_gemessen(self):
+        """Senkrechter Zylinder: jede Schicht ist ein Kreis."""
+        netz = trimesh.creation.cylinder(radius=3.0, height=8.0, sections=256)
+        messung = miss_am_netz(netz, SCHICHT)
+        # Das Vieleck liegt knapp innerhalb des Kreises, misst also minimal
+        # weniger als 6 mm.
+        assert messung.durchmesser_mm == pytest.approx(6.0, rel=1e-3)
+        assert messung.durchmesser_mm <= 6.0
+
+    def test_rohr_wird_an_der_wandstaerke_gemessen(self):
+        """Der Innenkreis einer Ringflaeche hat den Durchmesser der Wand.
+
+        Das ist der Fall, bei dem eine Messung ohne Loecher danebenliegt: Wer
+        nur die Aussenkontur betrachtet, misst 20 statt 4 mm.
+        """
+        aussen = trimesh.creation.cylinder(radius=10.0, height=8.0, sections=256)
+        innen = trimesh.creation.cylinder(radius=8.0, height=12.0, sections=256)
+        messung = miss_am_netz(aussen.difference(innen), SCHICHT)
+        assert messung.durchmesser_mm == pytest.approx(2.0, rel=5e-3)
+
+    def test_der_innenkreis_findet_eine_duenne_stelle_am_dicken_koerper_nicht(self):
+        """Eine Grenze der Vorschrift, die das Konzept woertlich nennt.
+
+        Das L-Profil hat einen nur 3 mm breiten Schenkel. Der groesste
+        Innenkreis des Zusammenhangsgebiets misst aber 5,05 mm -- er sitzt in
+        der Ecke, wo beide Schenkel zusammenkommen, und ist dort sogar etwas
+        groesser als die halbe Breite des dicken Schenkels.
+
+        Fuer Optimierungsergebnisse ist das der Normalfall: duenne Streben an
+        dicken Knoten, alles ein Zusammenhangsgebiet. Deshalb gibt es
+        zusaetzlich `finde_duenne_stellen`.
+        """
+        waagerecht = trimesh.creation.box(extents=(20.0, 5.0, 6.0))
+        waagerecht.apply_translation([10.0, 2.5, 3.0])
+        senkrecht = trimesh.creation.box(extents=(3.0, 15.0, 6.0))
+        senkrecht.apply_translation([1.5, 7.5, 3.0])
+        messung = miss_am_netz(waagerecht.union(senkrecht), SCHICHT)
+        assert messung.durchmesser_mm > 5.0
+        assert messung.durchmesser_mm == pytest.approx(5.045, abs=5e-3)
+
+    def test_die_messung_ist_genauer_als_am_voxelgitter(self):
+        """Am Polygon gibt es keine Abtastung, also auch keinen Rasterfehler.
+
+        Die Messung am Voxelgitter traegt eine Unsicherheit von bis zu einer
+        Voxelkante geteilt durch die Verfeinerung; hier sind es 1e-6.
+        """
+        netz = trimesh.creation.box(extents=(20.0, 4.0, 6.0))
+        messung = miss_am_netz(netz, SCHICHT)
+        assert abs(messung.durchmesser_mm - 4.0) < 1e-6
+
+
+class TestSchichten:
+    def test_jede_schicht_wird_einzeln_gemessen(self):
+        """Ein Koerper, der nach oben duenner wird."""
+        unten = trimesh.creation.box(extents=(20.0, 8.0, 4.0))
+        unten.apply_translation([0.0, 0.0, 2.0])
+        oben = trimesh.creation.box(extents=(20.0, 3.0, 4.0))
+        oben.apply_translation([0.0, 0.0, 6.0])
+        messung = miss_am_netz(unten.union(oben), schichthoehe_mm=1.0)
+        assert messung.anzahl_schichten == 8
+        duennstes = min(messung.merkmale, key=lambda m: m.durchmesser_mm)
+        assert duennstes.durchmesser_mm == pytest.approx(3.0, rel=1e-6)
+        assert duennstes.z_mm > 4.0  # im oberen Teil
+
+    def test_der_ort_wird_mitgeliefert(self):
+        """Konzept: Merkmale werden "mit Ort gemeldet"."""
+        netz = trimesh.creation.box(extents=(20.0, 4.0, 6.0))
+        netz.apply_translation([50.0, 20.0, 3.0])
+        messung = miss_am_netz(netz, SCHICHT)
+        ort = messung.merkmale[0].ort_mm
+        assert 40.0 <= ort[0] <= 60.0
+        assert 18.0 <= ort[1] <= 22.0
+        assert 0.0 <= ort[2] <= 6.0
+
+    def test_zwei_getrennte_koerper_werden_getrennt_gemessen(self):
+        dick = trimesh.creation.box(extents=(10.0, 8.0, 4.0))
+        duenn = trimesh.creation.box(extents=(10.0, 2.0, 4.0))
+        duenn.apply_translation([0.0, 20.0, 0.0])
+        messung = miss_am_netz(trimesh.util.concatenate([dick, duenn]), schichthoehe_mm=1.0)
+        je_schicht = [m for m in messung.merkmale if m.schicht == 0]
+        assert len(je_schicht) == 2
+        assert messung.durchmesser_mm == pytest.approx(2.0, rel=1e-6)
+
+
+class TestKruemelUndMeldung:
+    def baue(self):
+        tragend = trimesh.creation.box(extents=(10.0, 6.0, 4.0))
+        kruemel = trimesh.creation.box(extents=(0.3, 0.3, 4.0))
+        kruemel.apply_translation([20.0, 0.0, 0.0])
+        return trimesh.util.concatenate([tragend, kruemel])
+
+    def test_ohne_grenze_zaehlt_alles_als_tragend(self):
+        messung = miss_am_netz(self.baue(), schichthoehe_mm=1.0)
+        assert messung.kruemel == ()
+        assert messung.durchmesser_mm == pytest.approx(0.3, rel=1e-6)
+
+    def test_mit_grenze_wird_der_kruemel_abgetrennt(self):
+        messung = miss_am_netz(self.baue(), schichthoehe_mm=1.0, kruemelgrenze_mm2=1.0)
+        assert len(messung.kruemel) > 0
+        assert messung.durchmesser_tragend_mm == pytest.approx(6.0, rel=1e-6)
+
+    def test_unter_meldet_die_zu_kleinen_mit_ort(self):
+        duenn = trimesh.creation.box(extents=(10.0, 1.5, 4.0))
+        duenn.apply_translation([0.0, 20.0, 0.0])
+        dick = trimesh.creation.box(extents=(10.0, 8.0, 4.0))
+        messung = miss_am_netz(trimesh.util.concatenate([dick, duenn]), schichthoehe_mm=1.0)
+        gemeldet = messung.unter(3.0)
+        assert gemeldet
+        assert gemeldet[0].durchmesser_mm == pytest.approx(1.5, rel=1e-6)
+        assert gemeldet[0].ort_mm[1] > 15.0
+        assert messung.unter(1.0) == ()
+
+    def test_nur_kruemel_wird_gemeldet_statt_ersetzt(self):
+        kruemel = trimesh.creation.box(extents=(0.3, 0.3, 4.0))
+        messung = miss_am_netz(kruemel, schichthoehe_mm=1.0, kruemelgrenze_mm2=1.0)
+        with pytest.raises(ValueError, match="Bruchstuecke"):
+            _ = messung.durchmesser_tragend_mm
+
+
+class TestFehlerbehandlung:
+    @pytest.mark.parametrize("hoehe", [0.0, -0.1, float("nan")])
+    def test_unbrauchbare_schichthoehe_wird_abgelehnt(self, hoehe):
+        netz = trimesh.creation.box(extents=(4, 4, 4))
+        with pytest.raises(ValueError, match="Schichthoehe"):
+            miss_am_netz(netz, hoehe)
+
+    def test_leeres_netz_wird_gemeldet(self):
+        leer = trimesh.Trimesh(vertices=np.zeros((0, 3)), faces=np.zeros((0, 3), dtype=int))
+        with pytest.raises(ValueError, match="keine Dreiecke"):
+            miss_am_netz(leer, SCHICHT)
+
+    def test_das_ergebnis_ist_eine_schichtmessung(self):
+        messung = miss_am_netz(trimesh.creation.box(extents=(4, 4, 4)), SCHICHT)
+        assert isinstance(messung, Schichtmessung)
+        assert messung.schichthoehe_mm == pytest.approx(SCHICHT)
+
+
+def streifen(breite_mm: float, laenge_mm: float = 40.0):
+    """Ein langer, flacher Streifen -- Breite in y, Druckrichtung z."""
+    return trimesh.creation.box(extents=(laenge_mm, breite_mm, 6.0))
+
+
+def l_profil(schenkel_mm: float):
+    """L-Profil: dicker Schenkel 20 x 5 mm, duenner Schenkel schenkel_mm breit."""
+    waagerecht = trimesh.creation.box(extents=(20.0, 5.0, 6.0))
+    waagerecht.apply_translation([10.0, 2.5, 3.0])
+    senkrecht = trimesh.creation.box(extents=(schenkel_mm, 15.0, 6.0))
+    senkrecht.apply_translation([schenkel_mm / 2, 7.5, 3.0])
+    return waagerecht.union(senkrecht)
+
+
+class TestDuenneStellen:
+    """Die morphologische Oeffnung findet, was der Innenkreis uebersieht.
+
+    Nachgemessen an einem 40 mm langen Streifen bei d_min = 3 mm: ab einer
+    Breite von 3,0 mm bleiben nur die 1,9 mm^2 der abgerundeten Ecken uebrig,
+    bei 2,9 mm dagegen 116 mm^2. Die Trennung ist also deutlich und nicht
+    knapp.
+    """
+
+    def test_eine_wand_von_genau_dem_mindestmass_wird_nicht_gemeldet(self):
+        """Sie haelt das Mass ein -- ein Fehlalarm waere hier besonders laestig."""
+        assert finde_duenne_stellen(streifen(3.0), SCHICHT, min_durchmesser_mm=3.0) == ()
+
+    def test_eine_breitere_wand_wird_nicht_gemeldet(self):
+        assert finde_duenne_stellen(streifen(4.0), SCHICHT, min_durchmesser_mm=3.0) == ()
+
+    @pytest.mark.parametrize("breite", [2.9, 2.0, 1.0])
+    def test_eine_zu_duenne_wand_wird_gemeldet(self, breite):
+        stellen = finde_duenne_stellen(streifen(breite), SCHICHT, min_durchmesser_mm=3.0)
+        assert stellen
+        # Fast der ganze Streifen ist zu duenn.
+        assert stellen[0].flaeche_mm2 > 0.5 * 40.0 * breite
+
+    def test_die_duenne_stelle_am_l_profil_wird_gefunden(self):
+        """Genau der Fall, den der Innenkreis uebersieht."""
+        stellen = finde_duenne_stellen(l_profil(2.5), SCHICHT, min_durchmesser_mm=3.0)
+        assert stellen
+        # Sie liegt im schmalen Schenkel, also bei kleinem x und grossem y.
+        ort = stellen[0].ort_mm
+        assert ort[0] < 3.0
+        assert ort[1] > 5.0
+
+    def test_ein_ausreichend_breiter_schenkel_wird_nicht_gemeldet(self):
+        assert finde_duenne_stellen(l_profil(3.5), SCHICHT, min_durchmesser_mm=3.0) == ()
+
+    def test_duenne_strebe_an_dickem_knoten(self):
+        """Die Gestalt, die eine Topologieoptimierung erzeugt."""
+        knoten = trimesh.creation.cylinder(radius=6.0, height=6.0, sections=64)
+        strebe = trimesh.creation.box(extents=(30.0, 1.6, 6.0))
+        strebe.apply_translation([15.0, 0.0, 0.0])
+        bauteil = knoten.union(strebe)
+
+        messung = miss_am_netz(bauteil, SCHICHT)
+        stellen = finde_duenne_stellen(bauteil, SCHICHT, min_durchmesser_mm=3.0)
+
+        # Der Innenkreis sieht nur den dicken Knoten ...
+        assert messung.durchmesser_mm == pytest.approx(12.0, rel=1e-2)
+        assert messung.unter(3.0) == ()
+        # ... die Oeffnung findet die Strebe.
+        assert stellen
+        assert stellen[0].ort_mm[0] > 6.0
+
+    def test_die_flaechen_sind_nach_groesse_geordnet(self):
+        duenn = trimesh.creation.box(extents=(30.0, 1.5, 6.0))
+        duenner = trimesh.creation.box(extents=(8.0, 1.0, 6.0))
+        duenner.apply_translation([0.0, 20.0, 0.0])
+        stellen = finde_duenne_stellen(
+            trimesh.util.concatenate([duenn, duenner]), SCHICHT, min_durchmesser_mm=3.0
+        )
+        assert len(stellen) >= 2
+        flaechen = [s.flaeche_mm2 for s in stellen]
+        assert flaechen == sorted(flaechen, reverse=True)
+
+    @pytest.mark.parametrize("d", [0.0, -1.0])
+    def test_unbrauchbarer_mindestdurchmesser_wird_abgelehnt(self, d):
+        with pytest.raises(ValueError, match="Mindestdurchmesser"):
+            finde_duenne_stellen(streifen(3.0), SCHICHT, min_durchmesser_mm=d)
+
+    def test_unbrauchbare_schichthoehe_wird_abgelehnt(self):
+        with pytest.raises(ValueError, match="Schichthoehe"):
+            finde_duenne_stellen(streifen(3.0), 0.0, min_durchmesser_mm=3.0)
