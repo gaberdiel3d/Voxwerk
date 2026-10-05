@@ -2436,3 +2436,122 @@ sondern danach, was ein Ergebnis veraendert:
   Punkt des Konzepts statt als neue Grenze.
 * Zweistab-Rahmen (Punkt 12) und volumenerhaltendes Heaviside (Neu 3):
   vorgemerkt, nicht eingeplant.
+
+---
+
+## beta_ende: die beiden fehlenden Messungen (05.10.2026)
+
+Die Zweitdurchsicht ergab, dass unser Grauanteil mit `beta_ende = 8` dort
+liegt, wo Langelaar **ohne** Heaviside-Projektion landet, und dass ein
+schaerferes beta nicht nur den Grauanteil senkt, sondern auch die
+Nachgiebigkeit. Bevor daraus eine Aenderung der Vorgabe wird, fehlten zwei
+Zahlen. Gemessen mit `spikes/beta_ende.py`, sechs Laeufe, **alle ohne eine
+einzige Warnung der Schleife**.
+
+### Der Aufbau, und warum er zwei Aufgaben braucht
+
+Keine einzelne Aufgabe kann beide Fragen beantworten:
+
+* `fein` ist der Kragarm aus `m4_anisotropie.py` (40 x 20 x 10 mm, d_min
+  1,5 mm). Vergleichbar mit den vorhandenen Zahlen, aber seine Voxelkante ist
+  groesser als d_min/3 -- die Mindestgroesse ist dort **nicht aufgeloest** und
+  wurde deshalb gar nicht erst gemessen (Lehre aus Fehler 30).
+* `aufgeloest` (60 x 40 x 8 mm, d_min 3,0 mm) erfuellt beide Bedingungen
+  zugleich: Voxelkante genau d_min/3, und der Filterradius liegt bei 12,8 % der
+  Bauteilhoehe, also im nachweislich konvergierenden Bereich (Fehler 42).
+
+**Ein Stoerfaktor war vorher zu entschaerfen.** beta verdoppelt sich alle 25
+Iterationen ab 1, erreicht 32 also erst bei Iteration 125. Bei den ueblichen
+150 blieben dem schaerfsten Fall 25 Iterationen zum Einschwingen, dem
+mildesten 75 -- ein Vorteil fuer beta = 8. Mit 200 Iterationen bekommt jeder
+Fall mindestens 75 (125 / 100 / 75).
+
+### Frage 1: Konvergenz -- unbedenklich
+
+| Fall | beta_ende | Mnd | c | Restschwankung | Abbruchgrund |
+|---|---|---|---|---|---|
+| fein | 8 | 9,86 % | 93,3079 | 0,0112 % | iterationsgrenze |
+| fein | 16 | 2,74 % | 88,6995 | 0,0031 % | iterationsgrenze |
+| fein | 32 | 0,35 % | 87,5224 | 0,0488 % | iterationsgrenze |
+| aufgeloest | 8 | 9,94 % | 65,7507 | 0,0054 % | iterationsgrenze |
+| aufgeloest | 16 | 4,43 % | 62,8573 | 0,0146 % | iterationsgrenze |
+| aufgeloest | 32 | 1,64 % | 61,6464 | 0,0186 % | iterationsgrenze |
+
+Keine Warnung in sechs Laeufen. Die Restschwankung der Nachgiebigkeit ueber
+die letzten 20 Iterationen liegt zwischen 0,003 und 0,049 Prozent, also
+zwanzig- bis dreihundertfach unter der Schwelle von 1 Prozent, ab der die
+Engine Pendeln meldet. Die Sorge, eine schaerfere Projektion mache die Aufgabe
+zu nichtlinear, bestaetigt sich bei diesen Aufgaben nicht.
+
+Der Steifigkeitsgewinn haelt der faireren Iterationszahl stand: 93,31 auf
+87,52 beim feinen Fall (-6,2 %) und 65,75 auf 61,65 beim aufgeloesten
+(-6,2 %). Zweimal derselbe Wert an zwei verschiedenen Aufgaben.
+
+### Frage 2: Mindestdurchmesser -- unveraendert
+
+Beim aufgeloesten Fall ergibt die Messung in **allen drei** Laeufen denselben
+kleinsten tragenden Durchmesser: **4,750 mm bei vorgegebenen 3,0 mm**, null
+Merkmale darunter, null Kruemel. Der Filter ist also mit Faktor 1,58
+konservativ, was zur M2-Messung passt (dort Faktor 1,44 bis 2,57).
+
+Dreimal derselbe Wert ist auffaellig, deshalb nachgesehen statt gedeutet:
+
+**Die Messaufloesung betraegt 0,25 mm** (Voxelkante geteilt durch
+`VERFEINERUNG = 4`), und 4,750 ist 19 mal 0,25. Die drei Werte liegen also im
+selben Messfach; Unterschiede unter 0,25 mm koennte diese Messung nicht sehen.
+
+**Es gibt aber auch einen Mechanismus dafuer**, und der ist exakt. Mit
+`eta = 0,5` bildet die tanh-Projektion den Wert 0,5 auf 0,5 ab, und zwar bei
+jedem beta -- nachgerechnet auf zwoelf Stellen. Da die Abbildung streng monoton
+ist, liegt jeder Wert nach der Projektion auf derselben Seite der
+Binarisierungsschwelle wie davor. **beta kann die Binarisierung eines gegebenen
+gefilterten Feldes also gar nicht verschieben.** Die Mindestbreite setzt allein
+der Dichtefilter, und den aendert beta nicht.
+
+### Warum das Langelaars Warnung nicht widerspricht
+
+Langelaar schreibt, dass weder der AM-Filter noch die Heaviside-Projektion die
+Laengenskala erhalten, und beobachtet Merkmale unter der Filterlaengenskala.
+Das scheint der Messung oben zu widersprechen. Tut es nicht, und der Grund
+ist eine Zeile in seinem Aufbau:
+
+Er benutzt die **volumenerhaltende** Fassung und zieht `eta` bei jedem
+beta-Schritt so nach, dass die Volumenbedingung erfuellt bleibt. Und `eta` ist
+genau der Parameter, der die Schwelle verschiebt. Nachgerechnet:
+
+| eta | wo die Binarisierungsschwelle wirklich liegt | Wirkung |
+|---|---|---|
+| 0,4 | rho~ = 0,400 | dilatiert, Merkmale werden dicker |
+| 0,5 | rho~ = 0,500 | neutral |
+| 0,6 | rho~ = 0,600 | **erodiert, Merkmale werden duenner** |
+
+Das gilt unabhaengig von beta. **Nicht beta verschiebt die Schwelle, sondern
+eta.** Sein Laengenskalenverlust kommt also aus der Volumenerhaltung, nicht aus
+der Schaerfe.
+
+**Das aendert die Bewertung einer Vormerkung.** "eta im Lauf nachziehen" stand
+als harmlose Verbesserung fuer ruhigere Konvergenz da. Tatsaechlich wuerde sie
+genau den Laengenskalenverlust einhandeln, den wir mit festem eta nicht haben
+-- und damit die Abnahme von M2 beruehren. Wer sie umsetzt, muss die
+Mindestgroessenmessung mitlaufen lassen.
+
+### Was daraus folgt
+
+Beide Vorbehalte gegen ein schaerferes beta sind ausgeraeumt: Die Laeufe
+konvergieren sauber, und der Mindestdurchmesser bleibt unberuehrt. Dafuer
+sinkt der Grauanteil um den Faktor sechs bis achtundzwanzig und die
+Nachgiebigkeit um 6,2 Prozent.
+
+Was die Messung **nicht** hergibt, und das gehoert dazu:
+
+* Zwei Aufgaben, beide Kragarme, beide isotrop. Kein Beleg, dass es fuer jede
+  Aufgabe gilt.
+* Ohne Ueberhangfilter gemessen. Sobald der in der Kette haengt, ist zu
+  erwarten, dass ein schaerferes beta **noch** mehr bringt -- der Filter kommt
+  mit Zwischendichten am schlechtesten zurecht --, aber gemessen ist das nicht.
+* `beta_ende = 32` braucht 125 Iterationen allein fuer die Fortsetzung. Bei
+  der Vorgabe von 150 bliebe wenig uebrig; wer beta anhebt, muss die
+  Iterationszahl mit anheben oder die Fortsetzung beschleunigen.
+
+Die Entscheidung ueber `beta_ende` liegt damit beim Nutzer; die Zahlen sind
+vollstaendig.
