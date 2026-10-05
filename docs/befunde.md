@@ -1927,11 +1927,11 @@ hingenommen und erst bei der Auswertung abgeschnitten.
 
 ---
 
-## Drei Arbeiten vom Nutzer, gegen das Programm gehalten (05.10.2026)
+## Vier Arbeiten vom Nutzer, gegen das Programm gehalten (05.10.2026)
 
-Der Nutzer hat drei Veroeffentlichungen beigesteuert. Hier steht, was jede
-davon fuer dieses Programm hergibt -- einschliesslich der einen, die nichts
-hergibt. **Eingebaut ist davon noch nichts**; das ist ausdruecklich der
+Der Nutzer hat vier Veroeffentlichungen beigesteuert (in fuenf Sendungen;
+Langelaar 2017 kam zweimal). Hier steht, was jede davon fuer dieses Programm
+hergibt -- einschliesslich der beiden, die wir nicht brauchen. **Eingebaut ist davon noch nichts**; das ist ausdruecklich der
 naechste Schritt nach dieser Durchsicht.
 
 ### 1. Langelaar (2017) im Volltext: die Umsetzung stimmt
@@ -2117,6 +2117,95 @@ Versaeumnis erscheint.
 Ein Nebenbefund am Rande: Auch diese Gruppe rechnet ihre FE-Analysen mit
 CalculiX. Das stuetzt unsere Wahl, es als Gegenprobe zu fuehren.
 
+### 4. Wang, Wang und Guo (2003): schliesst eine offene Annahme des Konzepts
+
+"A level set method for structural topology optimization", CMAME 192, 227-246.
+Die Gruendungsarbeit der Level-Set-Topologieoptimierung: Der Bauteilrand ist
+die Nullmenge einer skalaren Funktion, und die Optimierung bewegt diesen Rand
+ueber eine Hamilton-Jacobi-Gleichung.
+
+#### Der entscheidende Vergleich mit Langelaar
+
+Das Konzept fuehrt Level-Set in seiner Verfahrensuebersicht und bewertet es mit
+"Mehr Aufwand, weniger fertige Bibliotheken \[A\]. Moeglicher spaeterer Ersatz,
+falls Glaettung Probleme macht." Das war eine Annahme. **Jetzt gibt es dafuer
+ein hartes Argument, und es kommt aus Langelaar.**
+
+Der AM-Filter ist auf einem **regelmaessigen Dichtegitter** formuliert und
+arbeitet Schicht fuer Schicht ueber Nachbarschaftsbeziehungen zwischen
+Elementen. Langelaar nennt das selbst als Einschraenkung: der Filter ist fuer
+ein regelmaessiges Netz definiert, in dem das Bauteil in einer Hauptrichtung
+liegt. Bei Wang et al. gibt es dagegen gar kein Dichtefeld, an dem der Filter
+ansetzen koennte -- nur eine implizite Funktion und ihre Nullmenge, die sich
+nach einer Geschwindigkeitsfunktion bewegt.
+
+**Ein Wechsel auf Level-Set hiesse also, den Ueberhangfilter aufzugeben** --
+und damit den Kern von M5, der Druckbarkeit ueberhaupt erst erzwingt. Was das
+Konzept als "moeglichen spaeteren Ersatz" offen gelassen hat, ist damit ab M5
+keine freie Option mehr. Das ist festzuhalten, solange der Grund noch frisch
+ist; spaeter saehe es nach einer willkuerlichen Festlegung aus.
+
+Die urspruengliche Sorge des Konzepts -- "falls Glaettung Probleme macht" --
+hat sich ausserdem nicht bewahrheitet. In M3 wurde gemessen: Taubin-Glaettung
+veraendert das Volumen um 1,4 Prozent, und der Abstand zwischen Voxelmodell und
+Netzmodell faellt linear mit der Voxelkante (4,97 / 1,57 / 0,97 Prozent bei
+h = 1,0 / 0,5 / 0,375 mm). Der Anlass fuer einen Wechsel ist also nicht
+eingetreten.
+
+#### Was wir aus der Arbeit mitnehmen
+
+**(a) Eine unabhaengige Bestaetigung unseres Wertes fuer leere Elemente.** Wang
+et al. setzen die Steifigkeit im Leerraum auf `alpha = 1e-9` der vollen
+Steifigkeit, "to ensure that the numerical stiffness is nonsingular". Unser
+`e_min` steht auf genau 1e-9. Das ist keine Ueberraschung -- derselbe Wert
+steht auch im 88-Zeilen-Code -- aber es ist eine zweite, voneinander
+unabhaengige Quelle fuer eine Zahl, die sonst nur Gewohnheit waere.
+
+**(b) Ein Argument fuer das Abbruchkriterium, das zu unserem Befund passt.**
+Ihre Abbruchbedingung ist ein **Integral** ueber den Rand, nicht ein Maximum:
+Der Lauf endet, wenn die aufsummierte Randgeschwindigkeit unter eine Schranke
+faellt. Und ihre Optimalitaetsbedingung (Proposition 2) lautet, dass die
+Randempfindlichkeit im Optimum **ueberall gleich** ist -- auch das eine Aussage
+ueber die Verteilung, nicht ueber einen Einzelwert.
+
+Das ist kein Beweis fuer unseren Fall, die Verfahren sind zu verschieden. Es
+ist aber ein drittes Indiz in dieselbe Richtung wie die eigene Messung
+(max abs(drho) bleibt bei 0,14 bis 0,20, waehrend c schon steht) und wie
+Langelaars Praxis: Eine Maximumsnorm ueber alle Entwurfsvariablen ist als
+Abbruchmass schlecht geeignet, weil ein einziges Randelement sie offen haelt.
+
+**(c) Ein moeglicher Pruefstein mit bekannter Loesung.** Ihr erstes Beispiel
+ist ein Zweistab-Rahmen: Gebiet 2000 x 1000 mm, 40 kN in der Mitte der rechten
+Kante, Volumenanteil 30 Prozent. Dessen Optimum ist **analytisch bekannt** --
+zwei Staebe unter 45 Grad zur Einspannung. Alle unsere bisherigen Vergleiche
+laufen gegen *gerechnete* Werte anderer (Ferrari und Sigmund, Langelaar); hier
+gaebe es einen gegen eine *geschlossene* Loesung.
+
+Ehrlich eingeordnet: **Wir brauchen ihn nicht.** M2 ist mit dem MBB-Vergleich
+abgenommen, und ein qualitativer Formvergleich ("kommen zwei Staebe unter
+45 Grad heraus?") sagt weniger als die gemessenen -0,3 bis -3,9 Prozent
+Abweichung dort. Der Fall ist vorgemerkt, nicht eingeplant.
+
+**(d) Was wir ausdruecklich nicht uebernehmen.** Die geglaettete
+Heaviside- und Dirac-Naeherung ueber eine Bandbreite, das Aufwaertsschema von
+Osher und Sethian, die CFL-Bedingung, das schmale Band und die
+Signed-Distance-Initialisierung sind Werkzeuge der Level-Set-Rechnung. Sie
+haben in einer Dichtemethode kein Gegenstueck.
+
+#### Ein Nebenbefund, der unsere Wahl stuetzt
+
+Wang et al. berichten, dass die Ausgangsform den **Weg** stark beeinflusst, das
+**Ergebnis** aber kaum: Aus einem vollen Block brauchte der Lauf rund 500
+Iterationen, aus einem von vierzig Loechern durchsetzten Block nur rund 80.
+Der Grund ist, dass ein Level-Set-Rand neue Loecher nur schwer von selbst
+bildet.
+
+Dieses Problem hat eine Dichtemethode nicht: Jedes Element kann unabhaengig
+Material verlieren oder gewinnen, Loecher entstehen von selbst. Unsere Laeufe
+starten deshalb gleichmaessig mit x = V\* und brauchen keine kuenstlich
+eingebrachten Loecher. Das ist ein sachlicher Vorteil, der in der
+Verfahrensuebersicht des Konzepts bisher nicht stand.
+
 ### Was wir daraus uebernehmen
 
 | Nr. | Was | Woher | Wann |
@@ -2131,3 +2220,5 @@ CalculiX. Das stuetzt unsere Wahl, es als Gegenprobe zu fuehren.
 | 8 | Eingeschlossene Hohlraeume bleiben ungeloest -- als Grenze ausweisen | Langelaar 4 | M8 |
 | 9 | eps bleibt bei 1e-4; kleineres eps verschlechtert die Konvergenz | Langelaar 3.4.2 | entschieden, keine Arbeit |
 | 10 | Keine Parameterstudie zu P und eps noetig (7,5 % Spanne) | Langelaar 3.4.2 | entschieden, keine Arbeit |
+| 11 | Level-Set ist ab M5 kein Ersatzverfahren mehr -- der AM-Filter braucht ein Dichtegitter | Wang 2003 gegen Langelaar 2.1 | entschieden, im Konzept nachzutragen |
+| 12 | Zweistab-Rahmen mit analytisch bekanntem Optimum als zusaetzlicher Pruefstein | Wang 2003, 8.1 | vorgemerkt, nicht eingeplant |

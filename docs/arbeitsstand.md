@@ -191,8 +191,16 @@ Erledigt:
       Entwurfskette, mit adjungierter Rueckwaertsrechnung ueber die Schichten.
       37 Tests, darunter bitgenaue Uebereinstimmung mit pyMOTO bei gleicher
       Einstellung
-- [x] Drei weitere Arbeiten des Nutzers durchgesehen und entschieden, was davon
-      gebraucht wird (siehe `befunde.md`, "Drei Arbeiten vom Nutzer")
+- [x] Vier Arbeiten des Nutzers durchgesehen und entschieden, was davon
+      gebraucht wird (siehe `befunde.md`, "Vier Arbeiten vom Nutzer"). Zwei davon
+      brauchen wir nicht, und das ist begruendet festgehalten
+- [x] Eine offene Annahme des Konzepts geschlossen: Level-Set steht dort als
+      "moeglicher spaeterer Ersatz, falls Glaettung Probleme macht \[A\]". Ab M5
+      ist das keine freie Option mehr, weil der AM-Filter ein regelmaessiges
+      Dichtegitter braucht und ein Level-Set-Modell keines hat. **Das Konzept
+      selbst wurde nicht geaendert** -- es ist der verbindliche Text des Nutzers;
+      die Begruendung steht in `befunde.md` und waere beim naechsten Durchgang
+      mit ihm abzustimmen
 
 Offen, in dieser Reihenfolge:
 
