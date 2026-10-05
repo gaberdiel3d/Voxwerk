@@ -1545,3 +1545,185 @@ die es laesst, ist die **Festigkeit**: Dasselbe Datenblatt nennt 20,9 gegen
 Faktor vierzehn. Genau dort setzt dieses Konzept an, und genau dort kann
 Fusion nichts anbieten, weil es gar kein anisotropes Material kennt.
 
+
+---
+
+## M4 Materialprofil in der Rechnung (05.10.2026)
+
+Gemessen mit `spikes/m4_anisotropie.py`. Kragarm 40 x 20 x 10 mm, Voxelkante
+1,0 mm (8.000 Elemente), links eingespannt, 200 N unten rechts nach unten,
+Gewichtsreduktion 60 %, Mindestdurchmesser 1,5 mm (Filterradius 2,561 mm =
+12,8 % der Bauteilhoehe).
+
+PLA gedruckt: E1 = 3500 MPa, E3 = 2400 MPa, nu12 = 0,36, nu13 = 0,33,
+G13 = 950 MPa. Der isotrope Vergleichsfall nimmt die Steifigkeit der
+Schichtebene in alle Richtungen, G12 = E1 / (2 (1 + nu12)).
+
+### Vorfrage: Der Betrag des E-Moduls aendert die Form nicht
+
+Hergeleitet war es: K ist proportional zu E, also sind u und c proportional
+zu 1/E; die Schleife normiert die Zielfunktion auf ihren Startwert, der Faktor
+kuerzt sich heraus, und die Volumenbedingung enthaelt E ueberhaupt nicht.
+Nachgemessen mit drei Laeufen, in denen alle Steifigkeiten gemeinsam skaliert
+wurden:
+
+| Steifigkeit | Nachgiebigkeit c | c * Faktor | Abstand zum Bezugsfeld |
+|---|---|---|---|
+| E | 98,0764 | 98,0764 | -- (Bezug) |
+| E / 2 | 196,1527 | 98,0764 | max abs(drho) = 5,14e-09 |
+| 2 E | 49,0382 | 49,0382 * 2 = 98,0764 | max abs(drho) = 4,67e-09 |
+
+`c * Faktor` ist ueber sechs Stellen konstant, und die Dichtefelder
+unterscheiden sich um hoechstens 5e-9. **Bitgleich sind sie nicht** -- das
+Skalieren verschiebt die letzten Stellen im Loeser, und die Schleife traegt
+den Unterschied mit. Fuer die Form ist er ohne Bedeutung: 5e-9 liegt sechs
+Groessenordnungen unter der Entscheidungsschwelle 0,5.
+
+**Folge fuer den Nutzer:** Ein falscher Betrag des E-Moduls verfaelscht die
+berechnete Verformung, aber nicht die Form, die herauskommt. Entscheidend ist
+allein das **Verhaeltnis** E3/E1 -- und genau das nennen Datenblaetter am
+seltensten.
+
+### Dass der Filterradius die Messung kippen kann, ist hier belegt
+
+Der erste Anlauf lief mit demselben Aufbau, aber Mindestdurchmesser 3,0 mm,
+also Filterradius 5,085 mm = 25,4 % der Bauteilhoehe. Beide Laeufe endeten an
+der Iterationsgrenze, und der "Preis des Irrtums" kam mit **-0,858 %**
+negativ heraus. Das ist unmoeglich: Der orthotrope Lauf durchsucht denselben
+Entwurfsraum, in dem der isotrope Entwurf liegt, er muesste ihn also finden
+oder etwas Besseres. Ein negativer Preis beweist, dass mindestens einer der
+beiden Laeufe nicht im Optimum stand.
+
+Damit ist der Befund "ueber etwa 17 % konvergiert die Schleife nicht mehr"
+(siehe M2, "Konvergenz: wann ein Lauf noch pendelt") ein zweites Mal
+bestaetigt, diesmal an einer anderen Aufgabe und mit einer Folge, die man
+ohne Plausibilitaetspruefung fuer ein Ergebnis gehalten haette. Der Spike
+prueft das Vorzeichen jetzt selbst.
+
+### Hauptbefund: die Anisotropie zu uebergehen kostet unter 1 %
+
+Gemessen wurden **zwei Lagen** desselben Kragarms. Das war noetig, und zwar aus
+einem Grund, der schon einmal eine Messreihe wertlos gemacht hat (Fehler 27):
+
+* `liegend` -- Balkenachse x, Last in -y. Die Biegespannung ist sigma_xx, liegt
+  also in der Schichtebene. Die Aufbaurichtung z ist nur die Dicke.
+  **In diesem Lastfall kommt E3 kaum vor.**
+* `stehend` -- Balkenachse z, Last in -y. Jetzt ist die Biegespannung sigma_zz
+  und wird von E3 getragen. Das ist der kritische Fall und der realistische
+  fuer ein hochkant gedrucktes Teil.
+
+Beide haben 8.000 Elemente, dieselbe Biegehoehe (20 mm) und dieselbe Dicke
+(10 mm); unterschieden wird nur, welche Achse die Balkenachse ist.
+
+**Vorab am Vollmaterial geprueft, ob die Lagen die Anisotropie ueberhaupt
+verschieden belasten** (keine Optimierung, x = 1, p = 1):
+
+| Lage | c isotrop | c orthotrop | Einfluss der Anisotropie |
+|---|---|---|---|
+| liegend | 49,68275 | 50,27710 | +1,20 % |
+| stehend | 49,68275 | 70,33780 | **+41,57 %** |
+
+Der Unterschied ist also 35-fach -- die Sorge war berechtigt. Nebenbei
+bestaetigt die Zeile die Konstruktion: `c isotrop` ist in beiden Lagen
+**bitgleich**, wie es sein muss, wenn die stehende Aufgabe eine echte Drehung
+derselben Aufgabe ist und der Werkstoff richtungsunabhaengig gerechnet wird.
+
+**Das Ergebnis der Optimierung:**
+
+| | liegend | stehend |
+|---|---|---|
+| c, isotrop optimiert und isotrop gerechnet | 93,4071 | 97,2179 |
+| c, orthotrop optimiert und orthotrop gerechnet | 94,9504 | 137,1523 |
+| c, orthotrop gerechnet, aber isotrop optimiert | 95,2498 | 138,4449 |
+| Elemente mit anderer Entscheidung | 532 von 8.000 = 6,65 % | 548 von 8.000 = 6,85 % |
+| bezogen auf das Material | 15,38 % | 15,81 % |
+| **Preis des Irrtums** | **+0,315 %** | **+0,942 %** |
+| Restschwankung von c (letzte 20 Iterationen) | 0,0357 % | 0,0654 % |
+| Signal zu Restschwankung | 9-fach | 14-fach |
+
+Die Zahlen reproduzieren sich bei Wiederholung bitgleich.
+
+### Was daraus folgt
+
+**Die Erwartung des Konzepts trifft im Ergebnis zu, aber nicht in der
+Begruendung.** Das Konzept schreibt: "Die Form aendert sich nur wenig, weil die
+Steifigkeitsanisotropie klein ist [R]." Gemessen aendert sich die Form
+durchaus merklich -- 6,7 bis 6,9 % aller Elemente, auf das Material bezogen
+15,4 bis 15,8 % -- und die Anisotropie ist in der stehenden Lage mit 41,6 %
+alles andere als klein. Was klein ist, ist der **Preis**: Die Zielfunktion ist
+flach, verschiedene Formen sind also fast gleich gut.
+
+Noch deutlicher: Die Formabweichung ist in beiden Lagen praktisch gleich gross
+(6,65 gegen 6,85 %), obwohl die Anisotropie 35-fach verschieden stark wirkt.
+**Wie verschieden die Bilder aussehen, sagt also nichts darueber, wie wichtig
+die Anisotropie ist.** Nur der Preis sagt das.
+
+**Die praktische Folge ist eine Trennung, die fuer die Eingabe der
+Werkstoffdaten entscheidend ist:**
+
+| Frage | Empfindlichkeit gegen falsche Werkstoffdaten |
+|---|---|
+| Welche Form kommt heraus? | gering -- Betrag von E gar nicht (siehe Vorfrage), Anisotropie unter 1 % |
+| Wie steif ist das Teil? | hoch -- in der stehenden Lage 41,6 % |
+
+Mit ungenauen Kennwerten zu **optimieren** ist also vertretbar. Mit ungenauen
+Kennwerten eine **Verformung vorherzusagen** ist es nicht. Das ist auch die
+Antwort auf die Frage, ob Datenblattwerte reichen: fuer die Form ja, fuer die
+Steifigkeitsangabe im Bericht nur mit ausgewiesener Unsicherheit.
+
+### Was dieser Befund nicht abdeckt
+
+* **Eine Geometrie, ein Lastfall je Lage, ein Werkstoffpaar.** Der Preis haengt
+  an der Aufgabe. Belastbar ist die Aussage "in diesen beiden Faellen unter
+  1 %", nicht "immer unter 1 %".
+* **Die Voxelkante 1,0 mm ist groesser als ein Drittel des Mindestdurchmessers
+  1,5 mm**; die Laeufe melden das selbst als Warnung. Die Einhaltung des
+  Mindestdurchmessers ist bei dieser Aufloesung also nicht aufgeloest. Fuer den
+  Vergleich ist das ohne Belang, weil beide Laeufe auf **demselben** Gitter
+  rechnen und der Gitterfehler sich heraushebt.
+* **Die Festigkeit ist nicht geprueft.** Alles hier betrifft die Steifigkeit.
+  Dasselbe Datenblatt, das bei der Steifigkeit 0,65 % Anisotropie zeigt, zeigt
+  bei der Bruchdehnung Faktor vierzehn (siehe "Wie andere Programme mit
+  unvollstaendigen Werkstoffdaten umgehen"). Von "die Anisotropie kostet unter
+  1 %" darf **nicht** auf die Festigkeit geschlossen werden; das ist der
+  Gegenstand von M6.
+
+### Nebenbefund: das Abbruchkriterium greift in der Praxis nie
+
+Beide M4-Laeufe endeten an der Iterationsgrenze, obwohl die Nachgiebigkeit
+langst stand. Der Grund liegt in der gemessenen Groesse:
+
+| | isotrop | orthotrop |
+|---|---|---|
+| max abs(drho) bei Iteration 150 | 0,1407 | 0,1985 |
+| Schwelle `abbruch_aenderung` | 0,001 | 0,001 |
+| Spanne von c ueber die letzten 20 Iterationen | 0,0357 % | 0,0159 % |
+
+`abbruch_aenderung` prueft **max abs(drho) ueber alle Elemente**. Die
+Bewegungsgrenze liegt bei 0,2, und am Ende schoepft sie immer noch fast ein
+Element voll aus -- genau das Verhalten, das in Fehler 26 schon einmal zu
+Fehlalarmen gefuehrt hat: Einzelne Randelemente springen auch in einem fertigen
+Entwurf weiter hin und her. Eine Maximumsnorm sieht dieses eine Element und
+nicht die 7.999 ruhigen.
+
+Damit ist die Schwelle 1e-3 praktisch unerreichbar. Alle neun bisherigen
+M4-Laeufe endeten mit `iterationsgrenze`. Der einzige Test, der
+`abbruchgrund == "konvergiert"` beobachtet
+(`test_konvergenz_wird_als_grund_gemeldet`), setzt `abbruch_aenderung=0.2`,
+also das Zweihundertfache, und nennt das selbst "grosszuegige Schwellen". Er
+belegt, dass der **Mechanismus** funktioniert, nicht dass die **Voreinstellung**
+je greift.
+
+Bemerkenswert ist die Haelfte, die es schon richtig macht: `pruefe_konvergenz`
+hat die Lehre aus Fehler 26 gezogen und prueft die Nachgiebigkeit statt der
+Bewegungsgrenze. Das Abbruchkriterium selbst hat sie nicht gezogen. Die beiden
+Stellen widersprechen sich also -- die Warnung sagt "dieser Lauf ist in
+Ordnung", waehrend der Abbruchgrund "Iterationsgrenze" meldet.
+
+**Folgen, solange das so bleibt:** Jeder Lauf laeuft die vollen 150 Iterationen,
+auch wenn er nach 90 fertig ist; und `abbruchgrund` taugt nicht als Guetesiegel,
+weil er immer dasselbe sagt. Ein Vergleich zweier Laeufe muss sich deshalb an
+der Restschwankung von c messen, nicht am Abbruchgrund.
+
+Was daraus folgen **koennte**, ist eine Entscheidung und steht noch aus; sie ist
+in `arbeitsstand.md` vorgemerkt.

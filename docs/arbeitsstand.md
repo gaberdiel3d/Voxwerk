@@ -160,7 +160,25 @@ Konzepts sind erfuellt.
 **M3 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
 Konzepts sind erfuellt.
 
-### M4 bis M8 -- noch nicht begonnen
+### M4 Materialprofil in der Rechnung -- abgeschlossen (05.10.2026)
+
+- [x] `optimize/lauf.py`: das fehlende Stueck zwischen `geometry_in.baue_aufgabe`
+      und der SIMP-Schleife. C kommt aus dem Profil des Nutzers, der
+      Filterradius aus dem Mindestdurchmesser des Druckers, der Zielvolumenanteil
+      aus der Gewichtsreduktion. Keine Drehung je Element, weil das Bauteil schon
+      im Druckkoordinatensystem liegt
+- [x] Abnahme `[R]` "Die Form aendert sich nur wenig": nachgemessen in zwei
+      Lagen, siehe `befunde.md`. **Die Erwartung trifft im Ergebnis zu, nicht in
+      der Begruendung** -- die Form aendert sich merklich (6,7 bis 6,9 % der
+      Elemente), aber der Preis liegt unter 1 %
+- [x] Vorfrage: Der Betrag des E-Moduls aendert die Form gar nicht; nur das
+      Verhaeltnis E3/E1 zaehlt
+
+Offen geblieben, als Entscheidung des Nutzers vorgemerkt: das Abbruchkriterium
+der Schleife (siehe Nebenbefund in `befunde.md`) und die dreistufige
+Werkstoffeingabe.
+
+### M5 bis M8 -- noch nicht begonnen
 
 ---
 
@@ -211,6 +229,8 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 39 | `ruff` aus conda installiert statt aus PyPI -- gegen die eigene Grundregel der Umgebung. Smart App Control hat es mitten in der Durchsicht blockiert | WinError 4551 |
 | 40 | `pymeshfix` (AGPL) blieb als noetiges Paket eingetragen, obwohl die Entscheidung dagegen gefallen war. Wer gepackt haette, haette es mitgeliefert | eigene Durchsicht |
 | 41 | "Mit AMG ist der Lauf bitgenau reproduzierbar" gemessen -- die Testvorrichtung erzwingt aber `verfahren="direkt"`, der AMG lief gar nicht | der danach geschriebene Test schlug fehl |
+| 42 | M4-Spike billiger gemacht: Voxelkante 0,5 -> 1,0 mm, aber `min_durchmesser_xy_mm = 3.0 * VOXEL` stehen gelassen. Damit verdoppelte sich der Filterradius auf 25,4 % der Bauteilhoehe -- in den Bereich, von dem in `befunde.md` steht, dass die Schleife dort nicht mehr konvergiert. Beide Laeufe endeten an der Iterationsgrenze, der "Preis des Irrtums" kam negativ heraus | die Zahl war unmoeglich: ein negativer Preis heisst, der orthotrope Lauf haette einen Entwurf uebersehen, der in seinem eigenen Suchraum liegt |
+| 43 | `spikes/m4_anisotropie.py` unformatiert committet (a5eee8e) und im Arbeitsstand trotzdem "ruff sauber" vermerkt. ruff war zu diesem Zeitpunkt von Smart App Control blockiert, geprueft wurde nur die Syntax mit `ast.parse` | `ruff format --check` nach dem Abschalten von SAC |
 
 ### Was ich daraus mitnehme
 
@@ -276,6 +296,18 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     41. Eine Messung, die am Pruefgegenstand vorbeilaeuft, sieht genauso aus
     wie eine bestandene. Hilfsmittel aus Tests bringen Voreinstellungen mit
     (hier `verfahren="direkt"`), die der Messung die Grundlage entziehen.
+20. **Beim Vereinfachen einer Messung pruefen, was mitskaliert.** Fehler 42.
+    Verkleinert wurde die Aufloesung, mitgewandert ist eine Druckervorgabe --
+    und damit ein Verhaeltnis, von dem die Konvergenz abhaengt. Was in
+    Millimetern gegeben ist, darf nicht an der Rechenaufloesung haengen; und
+    eine Kennzahl, die ueber Gelingen oder Scheitern entscheidet, gehoert in
+    den Kopf der Ausgabe, nicht in eine Fussnote. Der Spike prueft das jetzt
+    selbst und bricht mit "UNGUELTIG" ab, statt eine Zahl anzubieten.
+21. **Wenn eine Pruefung nicht laufen kann, das in den Commit schreiben.**
+    Fehler 43. "ruff sauber" stand im Dokument, waehrend ruff blockiert war.
+    Ein nicht ausgefuehrter Test ist kein bestandener, und ein Vermerk, der
+    das verwischt, ist schlimmer als keiner.
+
 19. **Entscheidungen auch in der Umgebung nachziehen.** Fehler 40: Die
     Entscheidung gegen pymeshfix stand im Dokument, aber das Paket blieb
     installiert und als noetig eingetragen. Eine Entscheidung, die nur im
@@ -298,15 +330,18 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Die doppelte Kruemel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr wuerde das verwischen |
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
 | `xold1` und `xold2` von MMA in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau |
+| Abbruchkriterium auf die Nachgiebigkeit umstellen statt auf max abs(drho) | **Entscheidung des Nutzers steht aus** | Die Schwelle 1e-3 auf die Maximumsnorm ist unerreichbar: Einzelne Randelemente springen immer (Fehler 26), gemessen 0,14 bis 0,20 bei Iteration 150, waehrend c nur noch um 0,02 bis 0,04 % schwankt. Jeder Lauf laeuft deshalb die vollen 150 Iterationen, und `abbruchgrund` sagt immer dasselbe. `pruefe_konvergenz` misst die richtige Groesse schon -- die beiden Stellen widersprechen sich. Die neue Schwelle muesste an mehreren Aufgaben gemessen werden, ist also keine Zeile Arbeit |
 | Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung kaeme besser vor dem Lauf als danach |
 
 ---
 
 ## Laufende Kennzahlen
 
-Stand 04.10.2026, nach M3:
+Stand 05.10.2026, nach M4:
 
-- 643 Tests, alle gruen; Laufzeit rund 163 s
+- 660 Tests, alle gruen; Laufzeit rund 190 s. **Kein uebersprungener Test
+  mehr** -- die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch,
+  weil Smart App Control das Programm blockierte (siehe `umgebung.md`)
 - ruff sauber (`check` und `format`)
 - 25 Umgebungspruefungen bestanden
 - Dichtefilter bei 153.600 Elementen: 28 MB, 8,8 ms je Richtung
