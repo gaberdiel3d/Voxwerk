@@ -56,13 +56,31 @@ ISOTROP = OrthotropeKennwerte(
 FESTIGKEIT = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)
 
 LAENGE, HOEHE, BREITE = 40.0, 20.0, 10.0
-VOXEL = 0.5
+# 1,0 mm ergibt 40 x 20 x 10 = 8.000 Elemente. Der erste Anlauf lief mit
+# 0,5 mm, also 64.000 Elementen; der isotrope Fall brauchte dafuer so lange,
+# dass der orthotrope beim Beenden der Sitzung mitgerissen wurde. Fuer die
+# Frage "wie stark aendert die Anisotropie das Ergebnis" reicht die groebere
+# Aufloesung: Verglichen werden zwei Laeufe **auf demselben Gitter**, der
+# Gitterfehler faellt also heraus.
+#
+# Die Kante muss in allen drei Abmessungen aufgehen -- 0,8 mm taete das nicht
+# (10 / 0,8 = 12,5), und der Quader waere stillschweigend 9,6 statt 10 mm
+# breit. Eine Zusicherung in `baue` faengt das ab.
+VOXEL = 1.0
 REDUKTION = 60.0
 
 
 def baue(kennwerte: OrthotropeKennwerte, name: str) -> Aufgabe:
     """Kragarm, links eingespannt, Last unten rechts nach unten."""
-    gitter = Gitter(int(LAENGE / VOXEL), int(HOEHE / VOXEL), int(BREITE / VOXEL), h_mm=VOXEL)
+    for was, mass in (("Laenge", LAENGE), ("Hoehe", HOEHE), ("Breite", BREITE)):
+        if abs(round(mass / VOXEL) * VOXEL - mass) > 1e-9:
+            raise ValueError(
+                f"{was} {mass} mm geht nicht in der Voxelkante {VOXEL} mm auf. Der Quader "
+                "waere sonst stillschweigend kleiner als angegeben."
+            )
+    gitter = Gitter(
+        round(LAENGE / VOXEL), round(HOEHE / VOXEL), round(BREITE / VOXEL), h_mm=VOXEL
+    )
     nel = gitter.nel
     knoten = gitter.knotenkoordinaten()
     kraft = np.zeros(gitter.ndof)
@@ -84,7 +102,9 @@ def baue(kennwerte: OrthotropeKennwerte, name: str) -> Aufgabe:
             schichthoehe_mm=0.2,
             ueberhangwinkel_grad=45.0,
             bruecken_laenge_mm=5.0,
-            min_durchmesser_xy_mm=1.5,
+            # Drei Voxelkanten -- genau die Faustregel des Konzepts, damit die
+            # Warnung zur Voxelgroesse die Ausgabe nicht verdeckt.
+            min_durchmesser_xy_mm=3.0 * VOXEL,
         ),
         ziel=Zielvorgabe(gewichtsreduktion_prozent=REDUKTION),
     )
@@ -117,6 +137,37 @@ def main() -> int:
     print("=" * 78)
 
     konstanten = Konstanten()
+
+    print("Vorfrage: Haengt die Form ueberhaupt vom Betrag des E-Moduls ab?")
+    print(
+        "  Hergeleitet nein -- K ist proportional zu E, also u und c proportional\n"
+        "  zu 1/E, und die Schleife normiert die Zielfunktion auf ihren Startwert.\n"
+        "  Der Faktor kuerzt sich heraus, die Volumenbedingung enthaelt E gar nicht.\n"
+        "  Hier wird es nachgemessen, weil eine Herleitung kein Beleg ist."
+    )
+    bezug = None
+    for faktor in (1.0, 0.5, 2.0):
+        skaliert = OrthotropeKennwerte(
+            E1_MPa=ISOTROP.E1_MPa * faktor,
+            E3_MPa=ISOTROP.E3_MPa * faktor,
+            nu12=ISOTROP.nu12,
+            nu13=ISOTROP.nu13,
+            G13_MPa=ISOTROP.G13_MPa * faktor,
+        )
+        lauf = fuehre_lauf_aus(baue(skaliert, f"E x {faktor}"), konstanten=konstanten)
+        if bezug is None:
+            bezug = lauf
+            gleich = "-- (Bezug)"
+        else:
+            abstand = float(np.abs(lauf.ergebnis.dichte - bezug.ergebnis.dichte).max())
+            bitgleich = np.array_equal(lauf.ergebnis.dichte, bezug.ergebnis.dichte)
+            gleich = f"max |drho| = {abstand:.2e}, bitgleich: {bitgleich}"
+        print(
+            f"  E x {faktor:<4}: c = {lauf.ergebnis.nachgiebigkeit:10.4f}, "
+            f"c * Faktor = {lauf.ergebnis.nachgiebigkeit * faktor:10.4f}   {gleich}"
+        )
+    print()
+
     laeufe = {}
     for name, kennwerte in (("isotrop", ISOTROP), ("orthotrop", ORTHOTROP)):
         aufgabe = baue(kennwerte, name)
