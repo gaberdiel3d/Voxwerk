@@ -1801,17 +1801,34 @@ Der Fehler daraus ist klein. Bei lauter Einsen liefert das glatte Maximum
 dasselbe. Festzuhalten ist die Doppelzaehlung trotzdem, weil sie den Filter
 **weniger** streng macht: Mehr Beitraege heissen mehr Stuetzung.
 
-**2. Der Filter kann ueber 1 hinausgehen, und das liegt an der Formulierung,
-nicht an der Referenz.** Ein Vollmaterialblock (x = 1 ueberall) kommt mit
-xi = 1,0047 heraus. Grund: Das glatte Maximum von n gleichen Werten 1,0 ist
-`n^(1/q) > 1`, weil es bei `xi_0 = 0,5` kalibriert ist und nicht bei 1. Das
-glatte Minimum holt das Ergebnis fast zurueck, aber nicht ganz. `xi_0 = 1` waere
-kein Ausweg, denn dann ist `ln(xi_0) = 0` und q nicht definiert.
+**2. Der Filter geht ueber 1 hinaus, und zwar genau um sqrt(eps)/2.** Ein
+Vollmaterialblock (x = 1 ueberall) kommt mit xi = 1,0047 heraus.
 
-Das ist eine **offene Entscheidung fuer die eigene Umsetzung**: Entweder xi auf
-[0, 1] begrenzen (und die Ableitung mitfuehren, mit einem Knick) oder den
-Ueberschwinger von 0,5 % hinnehmen und ausweisen. Ungeprueft ist, was die
-Originalarbeit dazu sagt.
+Der erste Verdacht war das glatte Maximum: Von n gleichen Werten 1,0 liefert es
+`n^(1/q) = 1,0718`, weil es bei `xi_0 = 0,5` kalibriert ist und nicht bei 1. Das
+ist richtig, erklaert den Ueberschwinger aber **nicht** -- das glatte Minimum
+holt genau das wieder zurueck. Ursache ist der Regularisierungsterm des glatten
+Minimums selbst: Er addiert `(sqrt(eps) - (sqrt(r^2 + eps) - |r|)) / 2`, bei
+`|r| >> sqrt(eps)` also rund `sqrt(eps)/2`. Nachgemessen am Vollmaterialblock:
+
+| eps | xi max | Ueberschwinger | sqrt(eps)/2 |
+|---|---|---|---|
+| 1e-4 | 1,00467742 | 4,68e-03 | 5,00e-03 |
+| 1e-5 | 1,00154718 | 1,55e-03 | 1,58e-03 |
+| 1e-6 | 1,00049655 | 4,97e-04 | 5,00e-04 |
+| 1e-8 | 1,00004997 | 5,00e-05 | 5,00e-05 |
+| 0 | 1,00000000 | 0 | 0 |
+
+Die Uebereinstimmung mit `sqrt(eps)/2` reicht ueber vier Groessenordnungen, und
+mit `eps = 0` bleibt genau 1,0.
+
+Das aendert die **offene Entscheidung fuer die eigene Umsetzung**: Der Hebel ist
+`eps`, nicht eine Begrenzung auf [0, 1]. Mit `eps = 1e-6` statt `1e-4` sinkt der
+Ueberschwinger von 0,47 % auf 0,05 %, zum Preis geringerer Glaettung -- und
+`eps = 0` waere das harte Minimum mit Knick. Was die Originalarbeit dazu
+empfiehlt, ist ungeprueft. Der Zusammenhang ist aber geschlossen bekannt, die
+Entscheidung also eine Abwaegung zwischen Ueberschwinger und Glattheit und keine
+Unbekannte.
 
 **3. `nsampling = 0` ist defekt.** `np.log(0)` ergibt minus unendlich, damit
 q = unendlich und `xsum^(1/q) = 1`. Gemessen: Ein Vollmaterialblock kommt mit
