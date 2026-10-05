@@ -1727,3 +1727,102 @@ der Restschwankung von c messen, nicht am Abbruchgrund.
 
 Was daraus folgen **koennte**, ist eine Entscheidung und steht noch aus; sie ist
 in `arbeitsstand.md` vorgemerkt.
+
+---
+
+## M5 Grundlage: die Formulierung des Ueberhangfilters (05.10.2026)
+
+### Die Originalarbeiten waren nicht zu beschaffen
+
+Das Konzept verlangt "Langelaar (2016, 2017) zuerst lesen". Das ist nicht
+gelungen: Beide Arbeiten liegen hinter einer Bezahlschranke (Springer,
+Elsevier), die freie Zweitquelle bei MDPI (app11010238), die den Filter in 3D
+benutzt, weist automatisierte Abrufe mit HTTP 403 ab, und die Datei im
+TU-Delft-Repositorium antwortet mit 404.
+
+**Was stattdessen geschehen ist:** Die Formulierung wurde aus der
+Referenzimplementierung gelesen, die das Konzept selbst als Referenz benennt
+(pyMOTO 2.0.1, `pymoto/modules/filter.py`), und jede Eigenschaft, die sonst
+geglaubt werden muesste, wurde nachgerechnet oder gemessen. Das ist in diesem
+Fall sogar belastbarer als der Text, weil am Ende die Implementierung
+verglichen wird, nicht die Prosa. Fremdbestaetigt ist die zentrale
+Einschraenkung: Der Ueberhangwinkel haengt an der Diskretisierung, und die
+Druckrichtung muss achsparallel sein -- so beschreibt es eine
+Literaturuebersicht der Universitaet Lund.
+
+### Die Formulierung
+
+Je Schicht entlang der Druckrichtung, mit den **gedruckten** Dichten xi der
+Schicht darunter (nicht den gewuenschten):
+
+1. Glattes Maximum der Stuetzwerte: `xsum = Summe (xi_i + shift)^p`,
+   dann `s = xsum^(1/q) - backshift`
+2. Glattes Minimum mit der gewuenschten Dichte:
+   `xi = (x + s - sqrt((x - s)^2 + eps) + sqrt(eps)) / 2`
+
+mit `q = p + ln(n) / ln(xi_0)`, `shift = 100 * tiny^(1/p)` und
+`backshift = n^(1/q) * shift^(p/q) * 0,95`. Das Bett wird als Schicht mit
+Dichte 1 angefuegt.
+
+**Die Wahl von q ist hergeleitet, nicht uebernommen.** Fuer n gleiche
+Stuetzwerte v ist `s = n^(1/q) * v^(p/q)`. Soll das bei `v = xi_0` genau `xi_0`
+ergeben, folgt `n = xi_0^(q-p)` und daraus `q = p + ln(n)/ln(xi_0)` -- genau die
+Formel der Referenz. `xi_0` ist also der Dichtewert, bei dem das glatte Maximum
+exakt ist.
+
+### Der Stuetzbereich auf dem Wuerfelgitter, gemessen
+
+Aus `setup_cone` ausgelesen, Druckrichtung z, Kantenlaenge 1 mm:
+
+| Winkel | direkte Stuetzen | relative Lagen (dx, dy, dz) |
+|---|---|---|
+| 30 Grad | 1 | nur (0, 0, -1) |
+| 45 Grad | 5 | (0,0,-1) und die vier Seitennachbarn |
+| 54,7 Grad | 5 | unveraendert, Fenster waechst auf 5x5 |
+| 60 Grad | 9 | der ganze 3x3-Block darunter |
+| 63,4 Grad | 9 | unveraendert |
+
+Damit ist die Aussage des Konzepts gemessen bestaetigt: Winkel unter 45 Grad
+wirken wie 0 Grad, und 54,7 bzw. 63,4 runden nach unten, weil die exakt
+darstellbaren Werte atan(sqrt(2)) = 54,7356 Grad und atan(2) = 63,4349 Grad
+sind.
+
+### Drei Eigenschaften der Referenz, die die Abnahme betreffen
+
+**1. Bei 45 Grad rechnet die Referenz mit 13 Beitraegen, nicht mit 5.** Zu den
+fuenf direkten Stuetzen kommen acht Abtastpunkte auf dem Kegelrand. Vier davon
+liegen genau auf den Seitennachbarn (Gewicht 1,0) und **zaehlen diese doppelt**,
+vier liegen auf den Diagonalen und verteilen sich mit den Gewichten 0,0858 /
+0,2071 / 0,2071 / 0,5 auf vier Elemente. `q` wird aber aus `nsampling = 8`
+gebildet, nicht aus den wirklichen 13 Beitraegen: q = 37,0 statt 36,2996.
+
+Der Fehler daraus ist klein. Bei lauter Einsen liefert das glatte Maximum
+`13^(1/37) = 1,0718` gegenueber `1,0732` mit dem passenden q -- also praktisch
+dasselbe. Festzuhalten ist die Doppelzaehlung trotzdem, weil sie den Filter
+**weniger** streng macht: Mehr Beitraege heissen mehr Stuetzung.
+
+**2. Der Filter kann ueber 1 hinausgehen, und das liegt an der Formulierung,
+nicht an der Referenz.** Ein Vollmaterialblock (x = 1 ueberall) kommt mit
+xi = 1,0047 heraus. Grund: Das glatte Maximum von n gleichen Werten 1,0 ist
+`n^(1/q) > 1`, weil es bei `xi_0 = 0,5` kalibriert ist und nicht bei 1. Das
+glatte Minimum holt das Ergebnis fast zurueck, aber nicht ganz. `xi_0 = 1` waere
+kein Ausweg, denn dann ist `ln(xi_0) = 0` und q nicht definiert.
+
+Das ist eine **offene Entscheidung fuer die eigene Umsetzung**: Entweder xi auf
+[0, 1] begrenzen (und die Ableitung mitfuehren, mit einem Knick) oder den
+Ueberschwinger von 0,5 % hinnehmen und ausweisen. Ungeprueft ist, was die
+Originalarbeit dazu sagt.
+
+**3. `nsampling = 0` ist defekt.** `np.log(0)` ergibt minus unendlich, damit
+q = unendlich und `xsum^(1/q) = 1`. Gemessen: Ein Vollmaterialblock kommt mit
+xi = 0,055 heraus, unabhaengig von der Eingabe. Das trifft die geplante Abnahme,
+denn "Vergleich mit dem Ueberhangfilter von pyMOTO bei gleichen Parametern"
+sollte gegen den reinen Fuenf-Element-Stuetzbereich laufen -- und genau diese
+Einstellung laeuft nicht. Der Vergleich muss deshalb bei `nsampling >= 1`
+stattfinden, und die eigene Umsetzung braucht die Moeglichkeit, den Kegel und q
+der Referenz nachzubilden, ohne deren Doppelzaehlung in den Normalweg zu
+uebernehmen.
+
+**Nebenbei:** `setup_cone` enthaelt in Zeile 573 ein vergessenes
+`print(fl.coords)` und schreibt bei jedem Aufbau auf stdout. Fuer uns nur
+laestig, weil der Filter dort nur als Referenz vorkommt.
