@@ -341,15 +341,58 @@ eingeschaltet sein, und der Nutzer eines fertigen Programms wird es nicht fuer
 uns abschalten. Das Abschalten hier raeumt ein Hindernis fuer die Entwicklung
 weg, nicht die Anforderung an das Ergebnis.
 
-### Offen bis zum Neustart
+### Ergebnis nach dem Abschalten (05.10.2026)
 
-Nach dem Abschalten und einem Neustart in dieser Reihenfolge nachzuholen:
+`VerifiedAndReputablePolicyState` steht auf **0**. Gemessen, in dieser
+Reihenfolge:
 
-1. `python spikes/umgebung_pruefen.py` -- laeuft wieder alles, **einschliesslich
-   CalculiX**?
-2. Volle Testsuite -- ist durch die Blockade nichts kaputtgegangen?
-3. numpy von conda auf das PyPI-Wheel umstellen (der Versuch am 04.10.
-   scheiterte, weil `pip` keine Netzverbindung mehr aufbauen konnte).
-4. `spikes/m4_anisotropie.py` -- die ausstehende M4-Messung.
+1. **Umgebungspruefung: 25 von 25 bestanden**, CalculiX eingeschlossen
+   (`Library/bin/ccx.exe` antwortet). Gmsh liest STEP und vernetzt, pyamg
+   erreicht einen Restfehler von 9,6e-11.
+2. **Volle Testsuite: 660 Tests gruen in 208 s, kein einziger uebersprungen.**
+   Das ist der eigentliche Gewinn: Die CalculiX-Tests liefen bisher als
+   `skip` durch, waren also seit dem 03.10. ungeprueft. Durch die Blockade
+   ist nichts kaputtgegangen.
 
-Die Ergebnisse gehoeren hier hinein; bis dahin ist dieser Abschnitt unvollstaendig.
+### Schritt 3 entfaellt -- und die Begruendung dafuer korrigiert eine Annahme
+
+Geplant war, numpy von conda-forge auf das PyPI-Wheel umzustellen. Der Grund
+dafuer war allein Smart App Control, und der ist weg. Beim Nachsehen stellte
+sich ausserdem heraus, dass die Erwartung an den spaeteren Vergleich falsch
+war. Gemessen ueber `__config__` und die geladenen DLLs:
+
+| Paket | Quelle | BLAS |
+|---|---|---|
+| numpy 2.5.3 | conda-forge | `openblas.dll` der Umgebung, ueber `libblas`/`liblapack` |
+| scipy 1.18.1 | PyPI | `libscipy_openblas-*.dll`, im Wheel mitgeliefert |
+
+**In der Umgebung steckt kein MKL.** Der vorgemerkte Vergleich hiess
+"conda/MKL gegen PyPI/OpenBLAS" -- aber conda-forge liefert hier OpenBLAS, der
+BLAS-Tausch in der conda-Historie ging offenbar genau dorthin. Es waere also
+OpenBLAS gegen OpenBLAS verglichen worden, und der erhoffte MKL-Vorsprung
+existiert gar nicht. Der vorgemerkte Punkt ist damit in seiner alten Form
+gegenstandslos.
+
+Was bleibt, ist eine Beobachtung ohne belegte Folge: Der Prozess laedt **zwei
+OpenBLAS-Kopien**, eine je Paket. Beide haben einen eigenen Threadpool, aber
+nie gleichzeitig: Ein numpy-Aufruf beschaeftigt den einen, ein scipy-Aufruf den
+anderen. Das kostet Speicher und Ladezeit, nicht Rechenzeit. Ob es messbar
+stoert, ist **nicht geprueft** -- es waere mit `threadpoolctl` zu messen, und
+das ist ein neues Paket.
+
+Eine homogene Umgebung wuerde das aufloesen, aber nicht in Richtung PyPI:
+numpy- und scipy-Wheels bringen **jeweils ihr eigenes** OpenBLAS mit, es blieben
+also auch dann zwei. Nur ein durchgehend conda-forge-Satz teilt sich eine
+Bibliothek. Diese Frage gehoert an die Auslieferungsform (OP-7) und damit
+hinter M8; vorher entscheidet man sie ohne Grundlage. Bis dahin bleibt die
+Umgebung, wie sie ist -- sie ist gemessen in Ordnung.
+
+### Der Plan und was daraus wurde
+
+1. Umgebungspruefung -- **erledigt**, 25 von 25, CalculiX laeuft wieder.
+2. Volle Testsuite -- **erledigt**, 660 gruen, nichts uebersprungen.
+3. numpy auf das PyPI-Wheel umstellen -- **entfaellt**, Grund weggefallen, siehe oben.
+4. M4-Anisotropiemessung -- laeuft; das Ergebnis gehoert nach `befunde.md`, nicht hierher.
+
+Damit ist die Umgebungsfrage abgeschlossen. Was offen bleibt, ist nicht dieser
+Rechner, sondern die Auslieferung auf fremde Rechner -- OP-7.
