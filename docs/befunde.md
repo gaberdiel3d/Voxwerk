@@ -2222,3 +2222,217 @@ Verfahrensuebersicht des Konzepts bisher nicht stand.
 | 10 | Keine Parameterstudie zu P und eps noetig (7,5 % Spanne) | Langelaar 3.4.2 | entschieden, keine Arbeit |
 | 11 | Level-Set ist ab M5 kein Ersatzverfahren mehr -- der AM-Filter braucht ein Dichtegitter | Wang 2003 gegen Langelaar 2.1 | entschieden, im Konzept nachzutragen |
 | 12 | Zweistab-Rahmen mit analytisch bekanntem Optimum als zusaetzlicher Pruefstein | Wang 2003, 8.1 | vorgemerkt, nicht eingeplant |
+
+---
+
+## Zweite Durchsicht der vier Arbeiten (05.10.2026)
+
+Die erste Durchsicht sammelte, was in den Arbeiten steht. Diese zweite haelt
+jeden Punkt gegen den **eigenen Code** und fragt, ob er wirklich traegt. Dabei
+sind zwei Punkte zu berichtigen, und vier neue sind dazugekommen -- darunter
+der wichtigste Befund des ganzen Durchgangs.
+
+### Berichtigung 1: Eingeschlossene Hohlraeume sind beim FDM kaum ein Problem
+
+Im ersten Durchgang stand: "Beim FDM heisst das eingeschlossene Fuellung oder
+Stuetzmaterial, das nicht mehr herauskommt." Das ist zu scharf formuliert und
+in der Begruendung falsch.
+
+Beim Pulverbett ist ein geschlossener Hohlraum ein echter Mangel, weil loses
+Pulver darin bleibt und nicht mehr entfernt werden kann. Beim FDM gibt es
+nichts zu entfernen: Was nicht gedruckt wird, ist Luft. Und **wenn der
+Ueberhangfilter wirkt, ist auch die Decke des Hohlraums selbsttragend** -- es
+wird also gar kein Stuetzmaterial erzeugt, das eingeschlossen werden koennte.
+
+Was bleibt, ist ein kleineres und genauer benennbares Restrisiko: An
+**geschuetzten Zonen** wirkt der Filter nicht, dort kann eine Decke ueber dem
+Winkel liegen. Genau diesen Fall nennt das Konzept bereits als offenen Punkt
+(Bohrungen quer zur Druckrichtung). Der Punkt wandert damit von "Grenze des
+Verfahrens" zu "bereits bekannter offener Punkt" und braucht nichts Neues.
+
+### Berichtigung 2: Die Bewegungsgrenze -- die Zahlen genauer gelesen
+
+Im ersten Durchgang stand "unsere 0,2 gegen ihre 0,01 bei OC", als sei 0,05 der
+Normalwert. Die Arbeit sagt etwas Praeziseres. Im Anhang steht die Anweisung,
+die Bewegungsgrenze des 88-Zeilen-Codes **wegen des AM-Filters** auf etwa 0,05
+zu senken -- und die Vorgabe jenes Codes ist 0,2, also genau unsere. In
+Abschnitt 3.3 kam dann noch einmal eine Senkung auf 0,01 dazu, und zwar fuer
+den Fall xi_0 = 0,5, den wir ebenfalls fahren.
+
+Die Kette lautet also: **0,2 ohne Filter, 0,05 mit Filter, 0,01 mit Filter und
+xi_0 = 0,5** -- ein Faktor 20 gegenueber unserer Vorgabe, und zwar fuer genau
+die Einstellung, die wir benutzen. Das betrifft allerdings **nur OC**; fuer MMA
+berichtet die Arbeit, dass die Standardeinstellungen reichten, und MMA ist
+unsere Vorgabe. Der Punkt ist damit kleiner als zuerst gedacht, aber schaerfer:
+Nicht "die Bewegungsgrenze pruefen", sondern "der OC-Pfad braucht mit Filter
+voraussichtlich ein Zwanzigstel".
+
+### Neu 1: Unser Grauanteil liegt dort, wo Langelaar **ohne** Heaviside landet
+
+Das ist der wichtigste Befund dieser Durchsicht, und er war im ersten Durchgang
+nicht zu sehen, weil die Groessen erst zusammengebracht werden mussten.
+
+Unser `grauanteil` ist der Mittelwert von 4 rho (1 - rho). **Das ist genau
+Sigmunds Mnd**, das Langelaar unter jedem einzelnen Entwurf angibt. Die Zahlen
+sind also unmittelbar vergleichbar, und der Vergleich faellt unangenehm aus:
+
+| | Mnd |
+|---|---|
+| Langelaar, nur Dichtefilter (180 x 60, R = 2,0) | 12,7 bis 21,7 % |
+| Langelaar, **mit Heaviside** (360 x 120, beta_ende = 16) | **1,1 bis 3,3 %** |
+| **Unsere M4-Laeufe** (beta_ende = 8) | **9,8 bis 12,9 %** |
+
+Wir fahren eine Heaviside-Projektion und landen trotzdem im Bereich, den er
+**ohne** Projektion erreicht. Die Filterradien sind dabei vergleichbar (bei uns
+2,56 Voxel, bei ihm 2,0), die Aufgabe ist eine andere -- aber eine Spanne von
+Faktor drei bis zehn erklaert das nicht.
+
+Der Unterschied liegt nicht am Fahrplan, sondern am Endwert: Er verdoppelt beta
+alle 125 Iterationen von 2 auf 16, wir alle 25 von 1 auf 8. Wir sind also
+**schneller fertig mit der Fortsetzung, aber bei der Haelfte seines beta**.
+
+Warum das zaehlt, und zwar gerade jetzt: Zwischendichten sind genau das, womit
+der Ueberhangfilter am schlechtesten umgeht. Mit Q < P verblassen Saeulen
+mittlerer Dichte nach oben (gemessen: 0,5 wird ueber acht Schichten zu 0,381),
+und der Optimierer kann einen Dichteverlauf in Aufbaurichtung ausnutzen, statt
+richtige Stuetzen zu bauen -- genau das Problem, gegen das die
+xi_0-Fortsetzung erfunden wurde. **Ein zu weicher Entwurf macht den
+Ueberhangfilter also schlechter, nicht nur das Bild unschaerfer.**
+
+**Nachgemessen am isotropen M4-Fall**, damit die Vermutung nicht stehen bleibt:
+
+| beta_ende | Mnd | Nachgiebigkeit c | Anteil 0,1 < rho < 0,9 |
+|---|---|---|---|
+| 8 (unsere Vorgabe) | 9,8 % | 93,4071 | 10,5 % |
+| 16 (Langelaars Wert) | 2,8 % | 88,7056 | 2,1 % |
+| 32 | 0,4 % | 87,5582 | 0,0 % |
+
+**Schaerfer ist nicht teurer, sondern besser.** Von beta = 8 auf 32 faellt die
+Nachgiebigkeit um 6,3 Prozent, und der Volumenanteil wird in allen drei Faellen
+exakt eingehalten (0,40000). Das war nicht zu erwarten -- die uebliche
+Erzaehlung ist, dass eine schaerfere Projektion Steifigkeit kostet. Langelaar
+berichtet aber genau dasselbe und erklaert es auch: Heaviside erlaubt
+vollstaendig feste Entwuerfe, waehrend ein reiner Dichtefilter die Loesung auf
+Strukturen mit Zwischendichte am Rand festlegt, und die sind beim Minimieren
+der Nachgiebigkeit weniger wirksam. Mit SIMP und p = 3 ist graues Material
+teuer bezahlt: Es kostet Volumen und traegt wenig.
+
+Der Wert beta_ende = 8 ist eine Festlegung der Engine, nicht des Konzepts; das
+Konzept gibt nur die tanh-Formel vor und fuehrt beta unter "experte" als
+einstellbar. Eine Aenderung ist also moeglich, aber sie ist eine Entscheidung
+und keine Fehlerbehebung.
+
+**Was vor einer Aenderung noch zu messen ist** -- beides mit vorhandenen
+Werkzeugen und keine neue Entwicklung:
+
+1. **Konvergenz.** Eine schaerfere Projektion macht die Aufgabe nichtlinearer.
+   Die Probe oben hat die Abbruchgruende und Warnungen nicht protokolliert; ob
+   die Nachgiebigkeit bei beta = 32 am Ende noch pendelt, ist damit offen.
+   `pruefe_konvergenz` misst genau das bereits.
+2. **Mindestdurchmesser.** Das ist der eigentliche Preis, nicht die
+   Steifigkeit. Langelaar schreibt ausdruecklich, dass weder der AM-Filter noch
+   die Heaviside-Projektion die Laengenskala erhalten. Mit beta = 32 koennen
+   Merkmale duenner werden als der vorgegebene Mindestdurchmesser -- und das
+   traefe die Abnahme von M2. `design/mindestgroesse.py` misst es.
+
+Erst wenn beides vorliegt, ist die Frage entscheidbar. Dass sie gestellt werden
+muss, steht aber fest: Eine Vorgabe, die zehnmal mehr Graubereich hinterlaesst
+als noetig und dabei auch noch Steifigkeit verschenkt, kann nicht bleiben, ohne
+dass es jemand begruendet hat.
+
+### Neu 2: Der Mustertest ist uebertragbar, aber nicht zahlengleich
+
+Langelaars Mustertest ist 2D, unsere Engine kennt nur H8 in 3D. Die
+naheliegende Uebertragung ist eine Scheibe von einem Element Dicke, mit dem
+Muster in der x-z-Ebene. Dann liegen zwei der fuenf Stuetzen staendig
+ausserhalb des Gebiets, und es bleiben die drei, die auch Langelaars 2D-Fall
+hat.
+
+**Numerisch gleich ist das aber nicht**, und zwar aus einem Grund, der leicht zu
+uebersehen waere: Q wird bei uns aus n_S = 5 gebildet (37,678), bei ihm in 2D
+aus n_S = 3 (38,415). Nachgemessen an einer solchen Scheibe mit gleichmaessiger
+Dichte 0,5 kommt bei uns 0,49561 heraus statt der exakten 0,5. Die Eigenschaft
+"kein Ueberschwingen bei xi_0" geht in der duennen Scheibe also verloren.
+
+Fuer den Mustertest ist das unerheblich -- er ist qualitativ, das Sollbild zeigt,
+**welche** Merkmale verschwinden, nicht mit welchen Nachkommastellen. Es gehoert
+aber in die Beschreibung des Tests, sonst sieht spaeter jemand die 0,49561 und
+sucht einen Fehler, wo keiner ist.
+
+Langelaar selbst laesst am Rand Elemente aus der Maximumsbildung weg und
+aendert Q dabei nicht ("this special consideration is omitted for clarity").
+Unsere Null-Fuellung ist dasselbe. In der duennen Scheibe ist das allerdings
+kein Randfall mehr, sondern betrifft jedes Element -- deshalb faellt es hier
+auf und sonst nicht.
+
+### Neu 3: Volumenerhaltendes Heaviside -- ein Werkzeug, das wir schon fast haben
+
+Langelaar nutzt fuer die Projektion die volumenerhaltende Fassung (Xu et al.
+2010, Wang et al. 2011): Beim Erhoehen von beta wird **eta so nachgezogen, dass
+die Volumenbedingung erfuellt bleibt**, was den Sprung fuer den Optimierer
+weniger stoerend macht.
+
+Unsere `HeavisideProjektion` hat eta bereits als Parameter (Vorgabe 0,5); nur
+die Schleife zieht ihn nicht nach. Das ist genau die Stelle, an der Fehler 22
+entstand: Ein gleichmaessiges x = V\* startet **nicht** zulaessig, weil die
+Projektion das Volumen verschiebt (aus 0,35 wurden bei beta = 8 ganze 0,083).
+Damals wurde das mit `umkehrung()` behandelt, also durch Umrechnen des
+Startwerts. Ein nachgezogenes eta wuerde dasselbe Problem bei **jedem**
+beta-Schritt loesen, nicht nur am Anfang.
+
+Vorgemerkt, nicht dringend: MMA behandelt die Volumenbedingung ohnehin
+explizit und faengt die Verschiebung in wenigen Iterationen wieder ein. Der
+Gewinn waere ruhigere Konvergenz, kein anderes Ergebnis.
+
+### Neu 4: Der MBB-Vergleich hat drei Abweichungen, die vorher zu nennen sind
+
+Der Vergleich gegen 111/101/106/100,0 Prozent bleibt der wertvollste
+quantitative Pruefstein fuer die Filterstufe. Beim Nachsehen im eigenen Code
+zeigen sich aber drei Unterschiede, die das Ergebnis verschieben werden und die
+**vor** dem Lauf festzuhalten sind, damit sie hinterher nicht als Erklaerung
+herhalten muessen:
+
+1. **2D gegen 3D.** Seine Rechnung ist ebener Spannungszustand, unsere ist H8
+   in 3D. Ein Gitter 180 x 60 x 1 kommt dem nahe, ist es aber nicht.
+   Vergleichbar ist deshalb nur das Verhaeltnis C/C_ref je Lage.
+2. **Unser Dichtefilter ist anisotrop.** `R_Z_FAKTOR = 1,5` setzt den Radius in
+   Aufbaurichtung auf 1,5 Voxel, waehrend er in der Ebene aus dem
+   Mindestdurchmesser folgt. Langelaars Filter ist isotrop mit R = 2,0.
+   Unsere `Dichtefilter` nimmt `r_z_mm` ausdruecklich entgegen, der Lauf muss
+   ihn also gleichsetzen.
+3. **Wir setzen den Strafexponenten fort, er nicht.** Bei ihm ist p fest 3,0,
+   bei uns laeuft es von 1 auf 3. Das kann in ein anderes lokales Optimum
+   fuehren -- bei einer Aufgabe, von der er selbst sagt, dass die Ergebnisse
+   stark vom Startpunkt abhaengen.
+
+### Was von den zwoelf Punkten uebrig bleibt
+
+Nach dieser Durchsicht sortiert sich die Liste anders. Nicht nach Fundstelle,
+sondern danach, was ein Ergebnis veraendert:
+
+**Erste Reihe -- veraendert das Ergebnis:**
+
+* Grauanteil und beta_ende (Neu 1). Betrifft jeden Lauf, nicht nur M5.
+* Mustertest (Punkt 1), weil er der einzige Test ist, der **qualitativ**
+  prueft, ob der Filter das Richtige tut.
+* Abnahme am Netz neu formulieren (Punkt 6), weil "null Ueberhangfacetten"
+  nicht erreichbar ist und ein unerreichbares Kriterium schlimmer ist als
+  keines.
+
+**Zweite Reihe -- noetig, sobald der Filter in der Schleife haengt:**
+
+* xi_0-Fortsetzung (Punkt 4), aber **erst messen, dann bauen**: Der Effekt
+  haengt an der Zahl der Schichten, und ob er bei unseren Aufloesungen stoert,
+  ist offen.
+* Bewegungsgrenze im OC-Pfad (Punkt 5, berichtigt).
+* MBB-Vergleich (Punkt 3) mit den drei Abweichungen oben.
+
+**Dritte Reihe -- festgehalten, keine Arbeit:**
+
+* eps bleibt 1e-4 (Punkt 9), keine Parameterstudie (Punkt 10), Dichtefilter ist
+  Pflicht (Punkt 5 der ersten Liste, bei uns schon erfuellt), Level-Set
+  entschieden (Punkt 11), besserer Wert mit Filter ist kein Fehler (Punkt 7).
+* Eingeschlossene Hohlraeume (Punkt 8), jetzt als bereits bekannter offener
+  Punkt des Konzepts statt als neue Grenze.
+* Zweistab-Rahmen (Punkt 12) und volumenerhaltendes Heaviside (Neu 3):
+  vorgemerkt, nicht eingeplant.
