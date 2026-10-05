@@ -123,6 +123,10 @@ darueber steht aus; Optionen und Abwaegung siehe unten, sobald getroffen.
 
 ### Loesung: Smart App Control bleibt an (02.10.2026)
 
+> **Ueberholt.** Diese Loesung hat nicht gehalten; siehe den Abschnitt
+> "Eskalation und Entscheidung" am Ende der Datei. Der Abschnitt bleibt
+> als Protokoll stehen, ist aber keine Anleitung mehr.
+
 Statt SAC abzuschalten wurde die Umgebung so umgestellt, dass sie durchkommt.
 Zwei Eingriffe reichen.
 
@@ -278,3 +282,74 @@ Fuer die Pruefung heisst das: `spikes/umgebung_pruefen.py` unterscheidet jetzt
 **noetige** und **wuenschenswerte** Bausteine. Ein fehlendes CalculiX laesst sie
 nicht scheitern, und die davon abhaengigen Tests ueberspringen statt rot zu
 werden.
+
+---
+
+## Eskalation und Entscheidung: Smart App Control wird abgeschaltet (04./05.10.2026)
+
+Der Abschnitt "Loesung: Smart App Control bleibt an (02.10.2026)" weiter oben
+bleibt als Protokoll stehen, gilt aber nicht mehr. Er ist durch das Folgende
+ueberholt.
+
+### Warum die Loesung vom 02.10. nicht gehalten hat
+
+Sie beruhte auf zwei Annahmen, und beide sind gefallen:
+
+1. *Nur conda-Binaries werden blockiert, PyPI-Wheels kommen durch.* Am 04.10.
+   blockierte Smart App Control `numpy\linalg\_umath_linalg` -- **aus einem
+   PyPI-Wheel**. Damit trifft es den Kern, nicht mehr nur die Werkzeuge der
+   Aussenwelt.
+2. *Im Zweifel laedt man die blockierte Datei einfach neu.* Kurz darauf
+   blockierte es `_socket`, `_ssl`, `_ctypes` und `select` -- Erweiterungs-
+   module der **Standardbibliothek**. Damit kam `pip` nicht mehr ins Netz. Der
+   Fluchtweg selbst war zu.
+
+Ein Umgehen von innen ist also nicht mehr moeglich: Das Werkzeug, mit dem man
+die Blockade behandelt haette, wird mitblockiert.
+
+### Stand der Messung (05.10.2026)
+
+- `HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy`,
+  `VerifiedAndReputablePolicyState` = **1** (Erzwingen).
+- `import numpy` bricht weiter ab: "An Application Control policy has blocked
+  this file."
+
+### Entscheidung (Nutzer)
+
+Smart App Control wird **abgeschaltet und nicht wieder eingeschaltet**.
+
+Begruendung des Nutzers: Vor Windows 11 gab es diese Funktion nicht und mit
+ihr auch das Problem nicht; die Entwicklung auf diesem Rechner ist ohne sie
+moeglich, mit ihr nicht zuverlaessig.
+
+Zur Umkehrbarkeit: Nach Microsofts Dokumentation laesst sich Smart App Control
+nach dem Abschalten wieder einschalten, ohne Windows neu zu installieren
+(geprueft am 04.10.2026). Das war die eigentliche Sorge und ist damit
+ausgeraeumt -- die Entscheidung ist also keine Einbahnstrasse, auch wenn sie
+so gemeint ist.
+
+### Was sich dadurch am Projekt **nicht** aendert
+
+Die Architekturentscheidung aus OP-7 bleibt unberuehrt: scikit-fem ist der
+Normalweg, CalculiX nur die zusaetzliche Gegenprobe, und
+`spikes/umgebung_pruefen.py` unterscheidet noetige von wuenschenswerten
+Bausteinen.
+
+Der Grund dafuer ist nicht dieser Rechner, sondern die Vorgabe, dass das
+Programm **auf anderen Rechnern laufen** muss. Dort kann Smart App Control
+eingeschaltet sein, und der Nutzer eines fertigen Programms wird es nicht fuer
+uns abschalten. Das Abschalten hier raeumt ein Hindernis fuer die Entwicklung
+weg, nicht die Anforderung an das Ergebnis.
+
+### Offen bis zum Neustart
+
+Nach dem Abschalten und einem Neustart in dieser Reihenfolge nachzuholen:
+
+1. `python spikes/umgebung_pruefen.py` -- laeuft wieder alles, **einschliesslich
+   CalculiX**?
+2. Volle Testsuite -- ist durch die Blockade nichts kaputtgegangen?
+3. numpy von conda auf das PyPI-Wheel umstellen (der Versuch am 04.10.
+   scheiterte, weil `pip` keine Netzverbindung mehr aufbauen konnte).
+4. `spikes/m4_anisotropie.py` -- die ausstehende M4-Messung.
+
+Die Ergebnisse gehoeren hier hinein; bis dahin ist dieser Abschnitt unvollstaendig.
