@@ -1904,6 +1904,22 @@ statt 0,05, und MMA wird ausdruecklich empfohlen. Unsere Voreinstellung steht
 bei 0,2 -- dem Zwanzigfachen des dortigen OC-Werts. Wir rechnen zwar
 vorgabemaessig mit MMA, aber ob 0,2 mit dem Filter noch traegt, ist zu messen.
 
+**Eine dritte Abweichung der Referenz, beim Bau der eigenen Stufe gefunden.**
+Die Arbeit ist beim Bett eindeutig: "At the first layer, we define
+xi_1 = s_1 = x_1" -- die unterste Schicht geht unveraendert durch. pyMOTO legt
+stattdessen eine gedachte Schicht der Dichte 1 unter das Bauteil und wendet
+auch dort das glatte Minimum an. Damit entsteht in Schicht 0 genau der
+Ueberschwinger sqrt(eps)/2, den die Arbeit an dieser Stelle vermeidet;
+gemessen sind es die vollen 5e-3 bei eps = 1e-4.
+
+Beim Nachbilden fiel noch eine Feinheit auf: pyMOTOs Bett reicht **ueber die
+Grundflaeche hinaus**. `np.pad` fuellt die Achsen nacheinander und die
+Druckrichtung zuletzt, sodass die Bettschicht auch neben dem Bauteil mit 1
+belegt ist. Randelemente der untersten Schicht haben damit genauso viele
+Stuetzen wie innere. Das ist sachlich richtig -- die Druckplatte endet nicht an
+der Grundflaeche -- und war der letzte Unterschied zwischen den beiden
+Umsetzungen: Mit ihm stimmen sie auf 1e-9 ueberein.
+
 Nicht uebersehen werden sollte auch: Die Arbeit begrenzt die Dichten fuer ihren
 Parametervergleich **nachtraeglich auf 1** ("all densities have been capped
 exactly at 1 in a post-processing step"). Der Ueberschwinger wird dort also
