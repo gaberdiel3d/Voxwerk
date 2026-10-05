@@ -178,7 +178,38 @@ Offen geblieben, als Entscheidung des Nutzers vorgemerkt: das Abbruchkriterium
 der Schleife (siehe Nebenbefund in `befunde.md`) und die dreistufige
 Werkstoffeingabe.
 
-### M5 bis M8 -- noch nicht begonnen
+### M5 Ueberhang- und Brueckenfilter -- angefangen
+
+Erledigt:
+
+- [x] Die Formulierung gelesen. Langelaar (2017) liegt im Volltext vor und
+      bestaetigt die Umsetzung Gleichung fuer Gleichung; die drei Abweichungen
+      der Referenzimplementierung sind damit belegt statt vermutet. Langelaar
+      (2016), der 3D-Teil, fehlt weiterhin -- die 2017er nennt fuer 3D aber
+      ausdruecklich "5 or 9 elements", was zum Bauen reicht
+- [x] `manufacturing/ueberhang.py`: der Ueberhangfilter als Stufe der
+      Entwurfskette, mit adjungierter Rueckwaertsrechnung ueber die Schichten.
+      37 Tests, darunter bitgenaue Uebereinstimmung mit pyMOTO bei gleicher
+      Einstellung
+- [x] Drei weitere Arbeiten des Nutzers durchgesehen und entschieden, was davon
+      gebraucht wird (siehe `befunde.md`, "Drei Arbeiten vom Nutzer")
+
+Offen, in dieser Reihenfolge:
+
+1. Mustertest nach Langelaar 3.1 als Abnahmetest des reinen Ueberhangfilters
+2. Brueckenterm -- eigene Formulierung, in der Literatur gibt es dafuer kein
+   Gegenstueck; der Mustertest mit Brueckenlaenge groesser null zeigt genau den
+   Unterschied
+3. Pruefschritt am Netz. **Die Abnahme ist neu zu formulieren:** nicht "null
+   Ueberhangfacetten", sondern "keine ausser denen der Netzerzeugung", und
+   dieser Anteil ist zu messen (Ranjan et al. fanden 248 mm2 an einem
+   Entwurf, der solche Facetten gar nicht enthalten kann)
+4. Den Filter in die Entwurfskette und die Schleife haengen, dazu die
+   Fortsetzung auf xi_0
+5. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent
+6. Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen
+
+### M6 bis M8 -- noch nicht begonnen
 
 ---
 

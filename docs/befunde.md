@@ -1924,3 +1924,210 @@ Nicht uebersehen werden sollte auch: Die Arbeit begrenzt die Dichten fuer ihren
 Parametervergleich **nachtraeglich auf 1** ("all densities have been capped
 exactly at 1 in a post-processing step"). Der Ueberschwinger wird dort also
 hingenommen und erst bei der Auswertung abgeschnitten.
+
+---
+
+## Drei Arbeiten vom Nutzer, gegen das Programm gehalten (05.10.2026)
+
+Der Nutzer hat drei Veroeffentlichungen beigesteuert. Hier steht, was jede
+davon fuer dieses Programm hergibt -- einschliesslich der einen, die nichts
+hergibt. **Eingebaut ist davon noch nichts**; das ist ausdruecklich der
+naechste Schritt nach dieser Durchsicht.
+
+### 1. Langelaar (2017) im Volltext: die Umsetzung stimmt
+
+Die Arbeit lag zuvor nur in Auszuegen vor, jetzt vollstaendig. Alles, was aus
+der Referenzimplementierung erschlossen und nachgerechnet wurde, steht so im
+Text:
+
+| Was | Fundstelle | Stimmt mit unserer Stufe |
+|---|---|---|
+| Stuetzbereich: Element darunter und dessen direkte Nachbarn; 2D n_S = 3, 3D "5 or 9 elements" | Abschnitt 2.1, Abb. 1 | ja |
+| smin, Gleichung (3) | Abschnitt 2.1 | ja |
+| smax mit 1/Q, Gleichung (5) | Abschnitt 2.1 | ja |
+| Q = P + log(n_S)/log(xi_0), Gleichung (6) | Abschnitt 2.1 | ja, mit dem **wirklichen** n_S |
+| Bett: xi_1 = s_1 = x_1, und damit ds_1/dx_1 = I | Abschnitt 2.2 | ja |
+| Adjungierte Rekursion von oben nach unten, Gleichung (13) | Abschnitt 2.2 | ja |
+| dXi/dxi, Gleichung (14) -- **ohne shift** | Abschnitt 2.2 | ja, shift ist vorgabemaessig null |
+| P = 40, xi_0 = 0,5, eps = 1e-4 | Abschnitt 3 | ja |
+| Der AM-Filter soll die letzte Stufe der Kette sein | Abschnitt 2.3 | ja, als Test zugesichert |
+
+Damit ist belegt, dass alle drei Abweichungen von pyMOTO wirklich Abweichungen
+sind und keine Auslegungsfrage: Q aus `nsampling` statt aus n_S, die
+Abtastpunkte (kommen im Text nicht vor), und das Bett ueber das glatte Minimum
+statt unveraendert.
+
+**Eine Feinheit zum Rand**, die jetzt geklaert ist: Am Gebietsrand besteht der
+Stuetzbereich laut Arbeit nur aus zwei Elementen, das aussen liegende wird
+**weggelassen**. Wir **fuellen mit null** -- rechnerisch dasselbe, weil ein
+Beitrag 0^P nichts zur Summe beitraegt. Q bleibt in beiden Faellen aus dem
+vollen n_S gebildet; die Arbeit aendert es am Rand ebenfalls nicht.
+
+**Nachgemessen an unserer Stufe, weil die Arbeit es beschreibt:** Mit Q < P ist
+`smax(a, 0, 0) = a^(P/Q)` und damit fuer a < 1 **kleiner als a**. Eine
+senkrechte Saeule aus Vollmaterial bleibt deshalb exakt erhalten, eine aus
+Zwischendichte verblasst nach oben:
+
+| Dichte der Saeule | Schicht 0 bis 7 der gedruckten Dichte |
+|---|---|
+| 1,0 | 1,0 durchgaengig |
+| 0,8 | 0,800 0,792 0,785 0,777 0,769 0,761 0,753 0,745 |
+| 0,5 | 0,500 0,483 0,466 0,449 0,432 0,415 0,398 0,381 |
+| 0,3 | 0,300 0,282 0,266 0,249 0,234 0,218 0,203 0,189 |
+
+Das ist Abbildung 4b der Arbeit, reproduziert. Die zweite Schicht liegt mit
+0,48296 dicht an a^(P/Q) = 0,47909; der Unterschied ist der eps-Term des
+glatten Minimums. Gewollt ist das so: Da in den meisten Anwendungen ein
+Ergebnis aus Vollmaterial und Leere gesucht ist, kommt es vor allem darauf an,
+dass der Filter fuer **volle** Dichte exakt ist.
+
+#### Was neu ist und wir brauchen koennen
+
+**(a) Der Mustertest, Abschnitt 3.1.** Die Arbeit prueft den Filter zuerst an
+einem Muster statt an einer Optimierung: senkrechte Linien verschiedener Dichte
+(teils mit dem Bett verbunden, teils nicht), Zickzacklinien, ein nur einseitig
+gestuetztes Portal, eng stehende waagerechte Linien und ein schwebender Block.
+Das Sollergebnis steht als Bild daneben. **Das ist ein fertiger Abnahmetest**,
+qualitativ und ohne Zahlen aus einem Lauf -- genau das, was unserem M5 noch
+fehlt.
+
+Fuer uns mit einer Besonderheit: Die eng stehenden waagerechten Linien
+verschwinden bei Langelaar vollstaendig. Beim FDM sind das **Bruecken**, und
+unser Brueckenterm soll sie bis zur Brueckenlaenge stehen lassen. Der Mustertest
+prueft damit zweierlei: mit Brueckenlaenge 0 die Uebereinstimmung mit der
+Arbeit, und mit Brueckenlaenge groesser null genau den Unterschied, den unsere
+Erweiterung ausmacht.
+
+**(b) Ein quantitativer Vergleichswert.** MBB-Balken, 180 x 60, Filterradius
+2,0 Elemente, 300 MMA-Iterationen, Nachgiebigkeit bezogen auf den Lauf ohne
+AM-Filter: N 111 %, E 101 %, S 106 %, W 100,0 %. Mit Heaviside-Projektion bei
+360 x 120 und R = 4,0: N 106 %, E 102 %, S 102 %, W 99,9 %. Das ist derselbe
+Typ Vergleichswert wie Ferrari und Sigmund in M2 -- **ein Mass dafuer, ob
+unsere Filterstufe richtig wirkt**, nicht nur ob sie rechnet.
+
+Vorbehalt, der dazugehoert: Die Werte sind 2D. Unsere Engine kennt nur H8 in
+3D. Ein Gitter 180 x 60 x 1 kommt dem ebenen Spannungszustand nahe, ist ihm
+aber nicht gleich. Vergleichbar ist deshalb das **Verhaeltnis** C/C_ref je
+Lage, nicht der Absolutwert, und auch das nur mit ausgewiesener Unsicherheit.
+
+**(c) Die Fortsetzung auf xi_0, mit Begruendung und Zahlen.** Nicht nur
+"Faktor 1,15 bei 150, 225, 300", sondern auch wogegen: Bei 360 x 120 entstand
+ein Stab mit Dichteverlauf in Aufbaurichtung, den der Optimierer baut, weil er
+mit wenig Material stuetzt. Nach der Fortsetzung war er weg. Unsere Messung
+(0,004491 statt 0,004434 bei fuenf Schichten) ist der Anfang desselben Effekts.
+
+**(d) Die Parameter sind unkritisch.** Ein Durchlauf ueber P von 20 bis 80 und
+eps von 1e-6 bis 1e-3 ergab zwischen bestem und schlechtestem Fall nur 7,5 %
+Unterschied in der Nachgiebigkeit; die Arbeit haelt fest, dass es keine klar
+besten Werte gibt und die Ergebnisse gegen diese Parameter unempfindlich sind.
+Das entlastet uns von einer Parameterstudie. **Gegenlaeufig** ist dabei:
+groesseres eps gibt **bessere** Nachgiebigkeit, weil kleineres eps die Aufgabe
+staerker nichtlinear und nichtkonvex macht. Die Ueberlegung, eps zu
+verkleinern, um den Ueberschwinger zu druecken, haette also die Konvergenz
+verschlechtert. Der Vorgabewert 1e-4 bleibt.
+
+**(e) Der Dichtefilter ist Pflicht, nicht Kuer.** Schachbrettmuster sind nach
+der Fabrikationsregel sauber gestuetzt und werden vom AM-Filter **nicht**
+entfernt; die Arbeit empfiehlt deshalb ausdruecklich die Kombination mit einem
+Dichtefilter. Unsere Kette hat ihn an der richtigen Stelle; das ist jetzt eine
+belegte Anforderung und keine Geschmacksfrage.
+
+**(f) Bewegungsgrenze und Optimierer.** OC brauchte 0,01 statt 0,05 und mehr
+Iterationen; MMA wird empfohlen und braucht ausserdem nur einen Filteraufruf je
+Iteration, waehrend OC ihn in seiner inneren Schleife wiederholt. Unsere
+Voreinstellung ist MMA, aber die Bewegungsgrenze steht bei 0,2.
+
+**(g) Was der Filter ausdruecklich nicht kann.** Eingeschlossene Hohlraeume
+verhindert er nicht. Beim FDM heisst das eingeschlossene Fuellung oder
+Stuetzmaterial, das nicht mehr herauskommt. Das Konzept nennt den verwandten
+Fall (Bohrungen quer zur Druckrichtung) schon als offenen Punkt.
+
+### 2. Ranjan et al. (2023): betrifft Metall -- liefert aber einen Befund fuer unsere Abnahme
+
+Die Arbeit entwickelt eine Topologieoptimierung mit Waermebedingung
+("hotspot TO"), die lokale Ueberhitzung beim Laserschmelzen von Metall
+vermeidet, und vergleicht sie experimentell gegen Langelaars AM-Filter.
+
+**Fuer unser Verfahren brauchen wir sie nicht**, und die Arbeit sagt selbst
+warum: Beim extrusionsbasierten Polymerdruck fehlt dem Ueberhang die Stuetze
+gegen die Schwerkraft, waehrend beim Pulverbett das lose Pulver darunter sehr
+wohl traegt -- dort ist das Problem die schlechte Waermeabfuhr des Pulvers.
+
+Beim Pulverbett ist der Ueberhang also gar kein Stuetzproblem, sondern ein
+Waermeproblem, und deshalb trifft eine rein geometrische Regel dort daneben.
+**Beim FDM ist es umgekehrt**: Unter dem Ueberhang ist Luft, die geometrische
+Regel greift genau den richtigen Mechanismus. Die Arbeit ist damit eher ein
+Argument **fuer** unseren Weg als gegen ihn.
+
+Drei Dinge sind trotzdem verwertbar:
+
+**(a) Der Befund, der unser Abnahmekriterium aendert.** Das Konzept verlangt
+fuer M5: "Testkoerper zeigt im Slicer keine Ueberhaenge ueber dem
+Filterwinkel." Ranjan et al. haben genau das nachgemessen und fanden am
+AM-Filter-Entwurf **248 mm2 an STL-Facetten unter 45 Grad** -- bei einem
+Verfahren, das solche Facetten strikt verbietet. Ihre Erklaerung: Alle diese
+Facetten liegen nahe der Bauplatte und duerften von der Iso-Flaechen-Extraktion
+stammen, da der AM-Filter sie ausschliesst.
+
+Das deckt sich mit unserem Fehler 32: Marching Cubes fast jede Kante ab. **Die
+Abnahme kann also nicht "null Ueberhangfacetten" lauten.** Sie muss lauten:
+keine Ueberhangfacetten ausser denen, die die Netzerzeugung selbst macht -- und
+dieser Anteil ist zu messen und auszuweisen, statt ihn als Toleranz zu raten.
+Zum Groessenvergleich: 248 mm2 an einem Bauteil von 120 x 40 x 40 mm.
+
+**(b) Der AM-Filter kann die Nachgiebigkeit sogar verbessern.** Ihr
+AM-Filter-Entwurf kam auf C = 0,92 C_ref, war also **steifer** als der Lauf
+ohne Filter. Die Arbeit fuehrt das auf ein besseres lokales Optimum und auf
+weniger Zwischendichte an den Raendern zurueck. Wichtig fuer unsere
+Erwartungshaltung: Wird unser gefilterter Lauf besser statt schlechter, ist das
+kein Anzeichen fuer einen Fehler.
+
+**(c) Ein 3D-Vergleichsfall.** Kragarm 120 x 40 x 40 mm, 40 N gleichmaessig
+ueber die untere Vorderkante, Rueckseite fest, 120 x 40 x 40 Elemente,
+Volumenanteil 0,3, Dichtefilter R = 2 mm, SIMP-Exponent 3, MMA. Das ist in 3D
+und damit naeher an uns als der MBB-Balken. Verwertbar ist aber nur die
+**relative** Zahl 0,92 C_ref, weil kein Absolutwert genannt wird.
+
+### 3. Bujny et al. (2016): brauchen wir nicht
+
+Die Arbeit verbindet einen geometrischen Level-Set-Ansatz (bewegliche
+Balkenkomponenten nach Guo) mit Evolutionsstrategien und speist Gradienten als
+lokale Verbesserung ein (GHES, CHES, HCMA-ES).
+
+**Das loest ein Problem, das wir nicht haben.** Ihre Begruendung ist, dass bei
+Materialnichtlinearitaet, Kontakt oder Werkstoffversagen keine analytischen
+Ableitungen vorliegen und deshalb stochastische Verfahren noetig werden. Unser
+Konzept ist durchgehend gradientenbasiert, und fuer jede Groesse -- Filter,
+Projektion, Ueberhangfilter, Nachgiebigkeit, ab M6 die Festigkeit -- gibt es
+eine analytische Ableitung, jede einzeln gegen den Differenzenquotienten
+geprueft. Evolutionsstrategien kosten hier nur Rechenzeit.
+
+Dazu kommt der Massstab: Die Arbeit rechnet in 2D mit 5.000 Schalenelementen
+und 30 Laeufen je Verfahren. Bei 150.000 Elementen in 3D waere das keine
+Option. Selbst ihr sparsamstes Hybridverfahren braucht rund 20 % mehr
+Auswertungen als die reine Evolutionsstrategie, und die liegt um
+Groessenordnungen ueber einem Gradientenverfahren.
+
+**Wann sie doch wichtig wuerde:** Falls einmal ein Ziel dazukaeme, das keine
+Ableitung hat -- Kontakt, Versagen, Crash. Das steht im Konzept nicht, und
+solange es nicht dort steht, ist es kein Thema. Festgehalten ist sie hier,
+damit die Entscheidung dagegen nachvollziehbar bleibt und nicht spaeter als
+Versaeumnis erscheint.
+
+Ein Nebenbefund am Rande: Auch diese Gruppe rechnet ihre FE-Analysen mit
+CalculiX. Das stuetzt unsere Wahl, es als Gegenprobe zu fuehren.
+
+### Was wir daraus uebernehmen
+
+| Nr. | Was | Woher | Wann |
+|---|---|---|---|
+| 1 | Mustertest als Abnahmetest des Filters, mit dem Sollbild der Arbeit | Langelaar 3.1 | M5, vor dem Brueckenterm |
+| 2 | Derselbe Mustertest mit Brueckenlaenge groesser null als Nachweis, was unsere Erweiterung aendert | eigene Folgerung | M5, mit dem Brueckenterm |
+| 3 | MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 % | Langelaar 3.4.1 | M5, mit dem Vorbehalt 2D gegen 3D |
+| 4 | Fortsetzung auf xi_0 (Faktor 1,15 bei 150/225/300) | Langelaar 3.4.3 | M5, sobald der Filter in der Schleife haengt |
+| 5 | Bewegungsgrenze mit Filter messen (unsere 0,2 gegen ihre 0,01 bei OC) | Langelaar 3.3 | M5 |
+| 6 | Abnahme am Netz neu formulieren: Ueberhangfacetten aus der Netzerzeugung messen und ausweisen, nicht null fordern | Ranjan 6 | M5, Pruefschritt am Netz |
+| 7 | Im Bericht festhalten, dass ein besserer Wert mit Filter kein Fehler ist | Ranjan 3.2.2 | M8 |
+| 8 | Eingeschlossene Hohlraeume bleiben ungeloest -- als Grenze ausweisen | Langelaar 4 | M8 |
+| 9 | eps bleibt bei 1e-4; kleineres eps verschlechtert die Konvergenz | Langelaar 3.4.2 | entschieden, keine Arbeit |
+| 10 | Keine Parameterstudie zu P und eps noetig (7,5 % Spanne) | Langelaar 3.4.2 | entschieden, keine Arbeit |
