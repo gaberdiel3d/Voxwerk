@@ -1732,7 +1732,17 @@ in `arbeitsstand.md` vorgemerkt.
 
 ## M5 Grundlage: die Formulierung des Ueberhangfilters (05.10.2026)
 
-### Die Originalarbeiten waren nicht zu beschaffen
+### Nachtrag vom selben Tag: die Arbeit von 2017 liegt vor
+
+Der Nutzer hat Langelaar (2017) beigesteuert -- die Arbeit ist tatsaechlich
+Open Access, nur ueber die automatisierten Wege nicht erreichbar gewesen. Der
+folgende Abschnitt bleibt stehen, weil er beschreibt, wie die Formulierung ohne
+sie erarbeitet wurde; **die Messungen haben sich samt und sonders bestaetigt**.
+Was die Arbeit darueber hinaus beitraegt, steht am Ende dieses Kapitels unter
+"Was die Arbeit von 2017 zusaetzlich sagt". Die Arbeit von 2016 (der 3D-Teil)
+fehlt weiterhin.
+
+### Die Originalarbeiten waren zunaechst nicht zu beschaffen
 
 Das Konzept verlangt "Langelaar (2016, 2017) zuerst lesen". Das ist nicht
 gelungen: Beide Arbeiten liegen hinter einer Bezahlschranke (Springer,
@@ -1843,3 +1853,58 @@ uebernehmen.
 **Nebenbei:** `setup_cone` enthaelt in Zeile 573 ein vergessenes
 `print(fl.coords)` und schreibt bei jedem Aufbau auf stdout. Fuer uns nur
 laestig, weil der Filter dort nur als Referenz vorkommt.
+
+### Was die Arbeit von 2017 zusaetzlich sagt
+
+**Bestaetigt** sind: der Stuetzbereich als "Element darunter und dessen direkte
+Nachbarn", in 2D n_S = 3 und in 3D "5 oder 9 Elemente"; die Formeln fuer smin
+und smax; die Vorgabewerte P = 40, xi_0 = 0,5, eps = 1e-4; und die
+Einschraenkung "The overhang angle is fixed at 45 degrees, although this can be
+adjusted by changing the element aspect ratios".
+
+Die Richtigstellung zum Ueberschwinger steht woertlich in der Arbeit: "For
+eps > 0 the smin operator gives exact results for equal inputs, i.e.
+smin(a, a) = a. For dissimilar inputs however the true minimum is slightly
+overestimated." Und zu eps = 1e-4: "maximum density overshoot remaining below
+0,5 %" -- gemessen hatten wir 0,47 %.
+
+**Die Abweichung von pyMOTO ist damit belegt, nicht nur vermutet.** Gleichung
+(6) lautet `Q = P + log n_S / log xi_0`, wobei `n_S` die Zahl der Elemente im
+Stuetzbereich ist -- dieselbe Zahl, ueber die Gleichung (5) summiert. pyMOTO
+setzt dort `nsampling` ein und summiert ueber 13 Beitraege. `shift`,
+`backshift` und die Abtastpunkte kommen in der Arbeit nicht vor; `shift` ist
+erkennbar ein Schutz gegen die Division durch null in Gleichung (14), wenn alle
+Stuetzwerte null sind.
+
+Vier Punkte aus der Arbeit, die im Konzept fehlen:
+
+**1. Der AM-Filter soll die letzte Stufe der Kette sein.** Woertlich: "the AM
+filter should typically be the last filter in the chain, otherwise subsequent
+filtering operations could result in unprintable geometries". Unsere Kette setzt
+danach noch die festen Elemente auf 1 und die leeren auf 0. Das Konzept hat den
+Fall mitgedacht -- der Filter kennt feste Elemente schon als stuetzend und leere
+als Luecke --, aber damit wird es zu einer **pruefbaren Zusicherung**: Das Setzen
+nach dem Filter darf nichts mehr aendern. Das gehoert als Test in M5.
+
+**2. Fortsetzung auf xi_0.** Bei feinen Gittern sammeln sich die Fehler der
+glatten Operatoren zu einem sichtbaren Dichteanstieg in Aufbaurichtung; der
+Optimierer nutzt das aus und baut Stuetzen mit Dichteverlauf statt voller Dichte.
+Das Gegenmittel der Arbeit ist, xi_0 im Lauf zu erhoehen (Faktor 1,15 bei
+Iteration 150, 225, 300). Unsere Schleife kennt Fortsetzung fuer p und beta,
+aber nicht fuer xi_0.
+
+**3. Die Laengenskala bleibt nicht erhalten.** "Neither the AM filter nor the
+Heaviside projection preserve length scale." Das trifft die Zusicherung zum
+Mindestdurchmesser aus M2: Sobald der Ueberhangfilter in der Kette haengt, gilt
+die dort gemessene Einhaltung nicht mehr unbesehen. Die Messung muss mit Filter
+wiederholt werden.
+
+**4. Die Bewegungsgrenze.** Mit dem AM-Filter brauchte OC in der Arbeit 0,01
+statt 0,05, und MMA wird ausdruecklich empfohlen. Unsere Voreinstellung steht
+bei 0,2 -- dem Zwanzigfachen des dortigen OC-Werts. Wir rechnen zwar
+vorgabemaessig mit MMA, aber ob 0,2 mit dem Filter noch traegt, ist zu messen.
+
+Nicht uebersehen werden sollte auch: Die Arbeit begrenzt die Dichten fuer ihren
+Parametervergleich **nachtraeglich auf 1** ("all densities have been capped
+exactly at 1 in a post-processing step"). Der Ueberschwinger wird dort also
+hingenommen und erst bei der Auswertung abgeschnitten.
