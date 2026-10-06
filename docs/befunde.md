@@ -1600,7 +1600,7 @@ bestaetigt, diesmal an einer anderen Aufgabe und mit einer Folge, die man
 ohne Plausibilitaetspruefung fuer ein Ergebnis gehalten haette. Der Spike
 prueft das Vorzeichen jetzt selbst.
 
-### Hauptbefund: die Anisotropie zu uebergehen kostet unter 1 %
+### Hauptbefund: die Anisotropie zu uebergehen kostet rund ein halbes bis ein Prozent
 
 Gemessen wurden **zwei Lagen** desselben Kragarms. Das war noetig, und zwar aus
 einem Grund, der schon einmal eine Messreihe wertlos gemacht hat (Fehler 27):
@@ -1670,6 +1670,36 @@ Mit ungenauen Kennwerten zu **optimieren** ist also vertretbar. Mit ungenauen
 Kennwerten eine **Verformung vorherzusagen** ist es nicht. Das ist auch die
 Antwort auf die Frage, ob Datenblattwerte reichen: fuer die Form ja, fuer die
 Steifigkeitsangabe im Bericht nur mit ausgewiesener Unsicherheit.
+
+### Nachgerechnet mit beta_ende = 16 (06.10.2026)
+
+Die Zahlen oben stammen aus Laeufen mit `beta_ende = 8`, also aus Entwuerfen
+mit rund 10 Prozent Graubereich. Nachdem die Vorgabe auf 16 geaendert wurde,
+war nachzurechnen, ob die Aussage haelt -- eine abgeschlossene
+Meilensteinaussage soll nicht stillschweigend auf einer ueberholten
+Einstellung stehen.
+
+| | liegend, beta 8 | liegend, beta 16 | stehend, beta 8 | stehend, beta 16 |
+|---|---|---|---|---|
+| c, isotrop optimiert | 93,4071 | 88,7055 | 97,2179 | 90,5776 |
+| c, orthotrop optimiert | 94,9504 | 90,0048 | 137,1523 | 127,7535 |
+| **Preis des Irrtums** | +0,315 % | **+0,504 %** | +0,942 % | **+1,042 %** |
+| Form anders entschieden | 6,65 % | 6,60 % | 6,85 % | 6,12 % |
+| Signal zu Restschwankung | 9-fach | **18-fach** | 14-fach | **34-fach** |
+
+**Die Aussage haelt, und sie wird schaerfer.** Der Preis steigt leicht, die
+Formabweichung bleibt praktisch gleich, und das Verhaeltnis von Signal zu
+Restschwankung verdoppelt sich -- weil schaerfere Entwuerfe ruhiger
+auskonvergieren. Die Messung ist mit beta = 16 also belastbarer als vorher.
+
+**Eine Zahl ist aber zu berichtigen:** Die Ueberschrift lautete "kostet unter
+1 Prozent". Stehend sind es jetzt 1,042 Prozent, also knapp darueber. Die
+Groessenordnung bleibt, die runde Aussage nicht -- richtig ist "ein halbes bis
+ein Prozent".
+
+Unveraendert bleibt die Lesart, auf die es ankommt: Die Form aendert sich
+merklich, der Preis bleibt klein, und die stehende Lage kostet rund das
+Doppelte der liegenden.
 
 ### Was dieser Befund nicht abdeckt
 

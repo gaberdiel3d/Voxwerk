@@ -169,8 +169,12 @@ Konzepts sind erfuellt.
       im Druckkoordinatensystem liegt
 - [x] Abnahme `[R]` "Die Form aendert sich nur wenig": nachgemessen in zwei
       Lagen, siehe `befunde.md`. **Die Erwartung trifft im Ergebnis zu, nicht in
-      der Begruendung** -- die Form aendert sich merklich (6,7 bis 6,9 % der
-      Elemente), aber der Preis liegt unter 1 %
+      der Begruendung** -- die Form aendert sich merklich (rund 6 % der
+      Elemente), aber der Preis liegt bei 0,5 bis 1,0 %
+- [x] Nach der Umstellung auf `beta_ende = 16` nachgerechnet: Die Aussage haelt
+      und wird schaerfer (Signal zu Restschwankung verdoppelt sich). Berichtigt
+      werden musste nur die runde Zahl -- stehend sind es jetzt 1,042 statt
+      0,942 Prozent, also knapp ueber statt knapp unter eins
 - [x] Vorfrage: Der Betrag des E-Moduls aendert die Form gar nicht; nur das
       Verhaeltnis E3/E1 zaehlt
 
