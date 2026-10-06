@@ -2555,3 +2555,79 @@ Was die Messung **nicht** hergibt, und das gehoert dazu:
 
 Die Entscheidung ueber `beta_ende` liegt damit beim Nutzer; die Zahlen sind
 vollstaendig.
+
+---
+
+## Der beta-Fahrplan: der naheliegende Weg war der falsche (06.10.2026)
+
+Die Messung zu `beta_ende` lief mit 200 Iterationen, das Konzept nennt aber
+"hoechstens 150". Der naheliegende Ausweg war, die Fortsetzung zu
+beschleunigen: beta alle 15 statt alle 25 Iterationen verdoppeln, dann ist 16
+schon bei Iteration 60 erreicht und es bleiben 90 zum Einschwingen statt 75 wie
+heute. Gemessen mit `spikes/beta_fahrplan.py`, alle Laeufe mit 150 Iterationen.
+
+### Die kleine Aufgabe sagt das eine
+
+| Fahrplan (fein, 8.000 Elemente) | Mnd | c | Restschwankung |
+|---|---|---|---|
+| heute: beta 8, alle 25 | 9,83 % | 93,4071 | 0,0357 % |
+| langsam: beta 16, alle 25 | 2,75 % | 88,7055 | 0,0252 % |
+| schnell: beta 16, alle 15 | 2,93 % | 88,7737 | 0,0070 % |
+
+Danach sieht der schnelle Fahrplan sogar am besten aus: dieselbe
+Nachgiebigkeit wie der langsame und die ruhigste Konvergenz von allen.
+
+### Die groessere Aufgabe sagt das Gegenteil
+
+| Fahrplan (aufgeloest, 19.200 Elemente) | Mnd | c | Restschwankung | kleinster Ø | Kruemel |
+|---|---|---|---|---|---|
+| langsam: beta 16, alle 25 | 4,48 % | 62,8871 | 0,0389 % | 4,750 mm | 0 |
+| schnell: beta 16, alle 15 | 6,55 % | 65,6675 | 0,0557 % | 3,655 mm | 2 |
+
+Hier ist der schnelle Fahrplan in **jeder** Hinsicht schlechter: 4,4 Prozent
+weichere Nachgiebigkeit, mehr Graubereich, unruhigere Konvergenz, duennere
+Stellen und erstmals Kruemel. Der Mindestdurchmesser haelt zwar noch (3,655
+gegen vorgegebene 3,0), aber der Abstand schrumpft von Faktor 1,58 auf 1,22.
+
+Das Konzept hatte recht. Unter "typische Fehler" steht: "Spruenge bei der
+Fortsetzung von p und beta: Optimierer verklemmt; schrittweise erhoehen." Die
+Sprunghoehe ist in beiden Fahrplaenen dieselbe (immer Faktor 2), aber auf der
+groesseren Aufgabe fehlt dem Optimierer die Erholung dazwischen.
+
+**Festzuhalten ist auch, wie knapp das an einer Fehlentscheidung vorbeiging.**
+Der schnelle Fahrplan war meine eigene Idee, und auf der ersten Aufgabe sah er
+gut aus. Haette der Spike nur den feinen Fall gerechnet, waere er eingebaut
+worden.
+
+### Der unveraenderte Fahrplan reicht
+
+Die eigentliche Sorge -- dass 50 Iterationen nach dem Endwert zu wenig sind --
+ist unbegruendet:
+
+| beta 16, alle 25 | Mnd | c |
+|---|---|---|
+| mit 200 Iterationen | 4,43 % | 62,8573 |
+| mit 150 Iterationen | 4,48 % | 62,8871 |
+
+Ein Unterschied von 0,047 Prozent in der Nachgiebigkeit. Die 50 Iterationen
+genuegen.
+
+### Empfehlung
+
+**`beta_ende` von 8 auf 16, sonst nichts.** Kein neuer Fahrplan, keine
+zusaetzlichen Iterationen, keine Abweichung vom Konzept -- es aendert sich
+genau eine Konstante.
+
+Was das bringt, an beiden Aufgaben gemessen:
+
+| | fein | aufgeloest |
+|---|---|---|
+| Mnd | 9,83 -> 2,75 % | 9,94 -> 4,48 % |
+| Nachgiebigkeit | -5,0 % | -4,4 % |
+| kleinster tragender Durchmesser | nicht aufgeloest | 4,750 mm, unveraendert |
+| Restschwankung | 0,0357 -> 0,0252 % | unter 0,04 % |
+
+Und was dabei **nicht** passiert: Der Mindestdurchmesser bleibt, weil die
+Projektion mit eta = 0,5 die Binarisierungsschwelle nicht verschieben kann;
+die Laeufe bleiben innerhalb der 150 Iterationen des Konzepts; und keiner der
+neun Laeufe aus beiden Spikes hat eine Warnung geworfen.
