@@ -1,0 +1,212 @@
+"""Tests der Brueckenpruefung am fertigen Netz.
+
+Konzept, "Pruefung am Netz wie im Slicer": Nach dem Wiedereinsetzen der
+CAD-Teile wird das Netz in Schichten der eingegebenen Schichthoehe
+geschnitten. Je Schicht ist die **ungestuetzte Flaeche** die Schnittflaeche
+minus die um `h_s * tan(theta_w)` vergroesserte Schnittflaeche der Schicht
+darunter. Eine ungestuetzte Flaeche ist eine **Bruecke**, wenn Testlinien in
+Brueckenrichtung an beiden Enden auf gestuetztem Material landen; ist nur ein
+Ende gestuetzt, ist es ein **Ueberhang** und braucht Stuetzmaterial.
+
+Dieser Schritt ist nicht ableitbar und wirkt nicht in der Optimierung -- dort
+wirkt der Brueckenterm. Er ist die Kontrolle hinterher, mit denselben Regeln,
+nach denen ein Slicer entscheidet.
+
+Die Pflichttests des Konzepts, M5: "Bruecke von 8 mm bei L = 10 mm zulaessig,
+12 mm gemeldet, einseitig gestuetzte Platte als Ueberhang gemeldet."
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+trimesh = pytest.importorskip("trimesh")
+
+from strukturoptimierer.manufacturing import pruefe_bruecken  # noqa: E402
+
+SCHICHTHOEHE = 1.0
+WINKEL = 45.0
+LAENGE = 10.0
+
+# --------------------------------------------------------------------------- #
+# Testkoerper
+# --------------------------------------------------------------------------- #
+
+
+def _quader(laenge, breite, hoehe, mitte):
+    return trimesh.creation.box(
+        extents=(laenge, breite, hoehe),
+        transform=trimesh.transformations.translation_matrix(mitte),
+    )
+
+
+def zwei_pfeiler_mit_platte(spalt_mm: float):
+    """Zwei Pfeiler, darueber eine durchgehende Platte.
+
+    Der Spalt zwischen den Pfeilern ist die Brueckenlaenge. Die Platte liegt
+    auf beiden Pfeilern auf, ist also an beiden Enden verankert.
+    """
+    # Die Tiefe ist bewusst kleiner als die erlaubte Brueckenlaenge. Die Regel
+    # des Konzepts prueft das umschliessende Rechteck in **beiden**
+    # Achsrichtungen; bei einer Tiefe von 10 mm schluege jede Bruecke schon
+    # wegen der Tiefe an, und der Test wuerde nichts ueber den Spalt aussagen.
+    tiefe = 6.0
+    pfeiler_breite, hoehe, dicke = 10.0, 20.0, 2.0
+    versatz = spalt_mm / 2.0 + pfeiler_breite / 2.0
+    gesamt = spalt_mm + 2.0 * pfeiler_breite
+    teile = [
+        _quader(pfeiler_breite, tiefe, hoehe, (-versatz, 0.0, hoehe / 2)),
+        _quader(pfeiler_breite, tiefe, hoehe, (+versatz, 0.0, hoehe / 2)),
+        _quader(gesamt, tiefe, dicke, (0.0, 0.0, hoehe + dicke / 2)),
+    ]
+    return trimesh.boolean.union(teile)
+
+
+def einseitige_platte():
+    """Ein Pfeiler, daneben eine frei auskragende Platte."""
+    hoehe, dicke = 20.0, 2.0
+    teile = [
+        _quader(10.0, 6.0, hoehe, (0.0, 0.0, hoehe / 2)),
+        _quader(30.0, 6.0, dicke, (10.0, 0.0, hoehe + dicke / 2)),
+    ]
+    return trimesh.boolean.union(teile)
+
+
+# **Die gemeldete Laenge ist nicht der Spalt.** Gemessen wird die ungestuetzte
+# Flaeche, und die ist auf jeder Seite um `h_s * tan(theta)` kuerzer als der
+# Ankerabstand -- bei h_s = 1 mm und 45 Grad also um insgesamt 2 mm. Ein Spalt
+# von 8 mm ergibt 6 mm Meldelaenge, einer von 16 mm ergibt 14 mm. Das ist
+# richtig so: Der Slicer bewertet die Brueckenflaeche, nicht den Ankerabstand.
+# In der Praxis faellt es kaum ins Gewicht, weil h_s dort 0,2 mm betraegt.
+VERKUERZUNG = 2.0 * SCHICHTHOEHE * np.tan(np.radians(WINKEL))
+
+
+def meldelaenge(spalt_mm: float) -> float:
+    """Was die Pruefung bei diesem Spalt als Laenge ausweisen muss."""
+    return spalt_mm - VERKUERZUNG
+
+
+def pruefe(netz, laenge_mm: float = LAENGE):
+    return pruefe_bruecken(
+        netz,
+        schichthoehe_mm=SCHICHTHOEHE,
+        winkel_grad=WINKEL,
+        bruecken_laenge_mm=laenge_mm,
+        linienabstand_mm=0.5,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Was keine Meldung ergeben darf
+# --------------------------------------------------------------------------- #
+
+
+class TestOhneBefund:
+    def test_ein_voller_quader_meldet_nichts(self):
+        befund = pruefe(_quader(20.0, 20.0, 20.0, (0.0, 0.0, 10.0)))
+        assert befund.in_ordnung, befund.meldungen
+        assert befund.ungestuetzte_flaeche_mm2 == pytest.approx(0.0, abs=1e-6)
+
+    def test_ein_kegel_unter_dem_winkel_meldet_nichts(self):
+        """Nach oben einziehend, also durchgehend selbsttragend."""
+        kegel = trimesh.creation.cone(radius=5.0, height=20.0, sections=48)
+        befund = pruefe(kegel)
+        assert befund.in_ordnung, befund.meldungen
+
+    def test_die_erste_schicht_liegt_auf_dem_bett(self):
+        """Sonst waere jedes Bauteil in seiner untersten Schicht ungestuetzt."""
+        befund = pruefe(_quader(20.0, 20.0, 5.0, (0.0, 0.0, 2.5)))
+        assert befund.schichten >= 4
+        assert befund.in_ordnung, befund.meldungen
+
+
+# --------------------------------------------------------------------------- #
+# Die Pflichttests des Konzepts
+# --------------------------------------------------------------------------- #
+
+
+class TestPflichtfaelle:
+    def test_acht_millimeter_bei_zehn_sind_zulaessig(self):
+        assert meldelaenge(8.0) < 10.0  # 6 mm, klar darunter
+        befund = pruefe(zwei_pfeiler_mit_platte(8.0), laenge_mm=10.0)
+        zu_lang = [m for m in befund.meldungen if m.art == "zu_lang"]
+        assert not zu_lang, f"8 mm bei L = 10 mm gemeldet: {zu_lang}"
+
+    def test_sechzehn_millimeter_bei_zehn_werden_gemeldet(self):
+        """Das Konzept nennt 12 mm. Mit h_s = 1 mm waeren das 10 mm Meldelaenge
+        und damit genau die Grenze -- ein Test auf der Kante sagt nichts ueber
+        die Regel. Geprueft wird deshalb mit klarem Abstand."""
+        assert meldelaenge(16.0) > 10.0  # 14 mm, klar darueber
+        befund = pruefe(zwei_pfeiler_mit_platte(16.0), laenge_mm=10.0)
+        zu_lang = [m for m in befund.meldungen if m.art == "zu_lang"]
+        assert zu_lang, "16 mm bei L = 10 mm nicht gemeldet"
+        assert all(m.laenge_mm >= 10.0 for m in zu_lang)
+
+    def test_eine_einseitig_gestuetzte_platte_ist_ein_ueberhang(self):
+        befund = pruefe(einseitige_platte())
+        ohne = [m for m in befund.meldungen if m.art == "ohne_zweite_verankerung"]
+        assert ohne, f"einseitige Platte nicht gemeldet: {befund.meldungen}"
+        assert all(m.flaeche_mm2 > 0.0 for m in ohne)
+
+    def test_eine_zulaessige_bruecke_wird_als_bruecke_erkannt_nicht_als_ueberhang(self):
+        """Der Unterschied ist der Punkt: beidseitig verankert heisst Bruecke."""
+        befund = pruefe(zwei_pfeiler_mit_platte(8.0), laenge_mm=10.0)
+        assert not [m for m in befund.meldungen if m.art == "ohne_zweite_verankerung"]
+        assert befund.ungestuetzte_flaeche_mm2 > 0.0  # ungestuetzt ist sie trotzdem
+
+
+# --------------------------------------------------------------------------- #
+# Die Schwelle liegt dort, wo sie soll
+# --------------------------------------------------------------------------- #
+
+
+class TestSchwelle:
+    @pytest.mark.parametrize("spalt", [4.0, 8.0, 9.0])
+    def test_unter_der_grenze_keine_meldung(self, spalt):
+        befund = pruefe(zwei_pfeiler_mit_platte(spalt), laenge_mm=10.0)
+        assert not [m for m in befund.meldungen if m.art == "zu_lang"], f"Spalt {spalt}"
+
+    @pytest.mark.parametrize("spalt", [14.0, 20.0])
+    def test_ueber_der_grenze_wird_gemeldet(self, spalt):
+        befund = pruefe(zwei_pfeiler_mit_platte(spalt), laenge_mm=10.0)
+        assert [m for m in befund.meldungen if m.art == "zu_lang"], f"Spalt {spalt}"
+
+    def test_dieselbe_bruecke_bei_groesserer_erlaubter_laenge(self):
+        """Dasselbe Teil, nur eine andere Vorgabe -- und die Meldung verschwindet."""
+        netz = zwei_pfeiler_mit_platte(16.0)
+        assert [m for m in pruefe(netz, laenge_mm=10.0).meldungen if m.art == "zu_lang"]
+        assert not [m for m in pruefe(netz, laenge_mm=20.0).meldungen if m.art == "zu_lang"]
+
+
+# --------------------------------------------------------------------------- #
+# Was der Befund ausweist
+# --------------------------------------------------------------------------- #
+
+
+class TestBefund:
+    def test_jede_meldung_nennt_schicht_hoehe_und_ort(self):
+        befund = pruefe(zwei_pfeiler_mit_platte(16.0), laenge_mm=10.0)
+        assert befund.meldungen
+        for m in befund.meldungen:
+            assert m.schicht >= 0
+            assert m.hoehe_mm > 0.0
+            assert len(m.ort_mm) == 2
+            assert np.all(np.isfinite(m.ort_mm))
+
+    def test_die_ungestuetzte_flaeche_wird_beziffert(self):
+        """Ranjan et al. (2023) zeigen, warum: Die Netzerzeugung selbst macht
+        Ueberhangfacetten, auch wenn der Entwurf keine hat. Eine Abnahme kann
+        deshalb nicht "null" fordern, sondern nur eine gemessene Flaeche
+        ausweisen.
+        """
+        befund = pruefe(zwei_pfeiler_mit_platte(8.0), laenge_mm=10.0)
+        # Hergeleitet: (8 - 2) mm breit, 6 mm tief, eine Schicht.
+        assert befund.ungestuetzte_flaeche_mm2 == pytest.approx(meldelaenge(8.0) * 6.0)
+
+    def test_ein_groesserer_winkel_laesst_mehr_durchgehen(self):
+        """Mit steilerem erlaubten Ueberhang wird weniger als ungestuetzt gezaehlt."""
+        netz = zwei_pfeiler_mit_platte(8.0)
+        eng = pruefe_bruecken(netz, SCHICHTHOEHE, 30.0, LAENGE, linienabstand_mm=0.5)
+        weit = pruefe_bruecken(netz, SCHICHTHOEHE, 60.0, LAENGE, linienabstand_mm=0.5)
+        assert weit.ungestuetzte_flaeche_mm2 < eng.ungestuetzte_flaeche_mm2

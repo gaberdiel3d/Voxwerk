@@ -232,10 +232,24 @@ Offen, in dieser Reihenfolge:
 2. Brueckenterm -- eigene Formulierung, in der Literatur gibt es dafuer kein
    Gegenstueck; der Mustertest mit Brueckenlaenge groesser null zeigt genau den
    Unterschied
-3. Pruefschritt am Netz. **Die Abnahme ist neu zu formulieren:** nicht "null
-   Ueberhangfacetten", sondern "keine ausser denen der Netzerzeugung", und
-   dieser Anteil ist zu messen (Ranjan et al. fanden 248 mm2 an einem
-   Entwurf, der solche Facetten gar nicht enthalten kann)
+3. ~~Pruefschritt am Netz~~ **erledigt** (`manufacturing/brueckenpruefung.py`,
+   16 Tests). Der Befund **beziffert** die ungestuetzte Flaeche, statt sie zu
+   bewerten -- genau wie es nach Ranjan et al. noetig ist, die 248 mm2 an einem
+   Entwurf fanden, der solche Facetten gar nicht enthalten kann.
+
+   **Eine Frage ist dabei offen und gehoert dem Nutzer.** Das Konzept sagt zur
+   Laenge: "Eine Bruecke ist zulaessig, wenn ihr umschliessendes Rechteck in
+   **beiden** Achsrichtungen kuerzer als L ist \[Q\]." Woertlich umgesetzt
+   heisst das: Eine Bruecke, die nur 6 mm weit spannt, aber 12 mm **entlang**
+   ihrer Auflager breit ist, gilt als zu lang -- obwohl das Filament nur 6 mm
+   frei liegt. Physikalisch zaehlt die Spannweite, nicht die Breite.
+
+   Umgesetzt ist die woertliche Fassung, weil das Konzept verbindlich ist und
+   sich auf den Quellcode von OrcaSlicer beruft. Die Alternative waere, nur
+   entlang der ermittelten Brueckenrichtung zu messen; die Richtung wird
+   ohnehin berechnet. Beim Testen musste die Bauteiltiefe eigens kleiner als L
+   gewaehlt werden, sonst haette jede Bruecke schon wegen der Tiefe
+   angeschlagen -- das ist ein Hinweis darauf, dass die Frage praktisch wird.
 4. Den Filter in die Entwurfskette und die Schleife haengen, dazu die
    Fortsetzung auf xi_0
 5. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent

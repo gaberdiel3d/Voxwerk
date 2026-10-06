@@ -1,5 +1,10 @@
 """Fertigungsgerechtheit: Ueberhang, Bruecken, Mindestdurchmesser."""
 
+from strukturoptimierer.manufacturing.brueckenpruefung import (
+    Brueckenbefund,
+    Meldung,
+    pruefe_bruecken,
+)
 from strukturoptimierer.manufacturing.mindestdurchmesser import (
     DuenneStelle,
     Schichtmerkmal,
@@ -21,13 +26,16 @@ __all__ = [
     "EPSILON",
     "STRAFEXPONENT",
     "XI_0",
+    "Brueckenbefund",
     "DuenneStelle",
+    "Meldung",
     "Schichtmerkmal",
     "Schichtmessung",
     "finde_duenne_stellen",
     "Ueberhangfilter",
     "darstellbare_winkel",
     "miss_am_netz",
+    "pruefe_bruecken",
     "stuetzversaetze",
     "wirksamer_winkel",
 ]
