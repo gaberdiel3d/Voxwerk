@@ -38,6 +38,9 @@ in `befunde.md` begruendet sind:
 
 from __future__ import annotations
 
+import math
+from typing import NamedTuple
+
 import numpy as np
 
 from strukturoptimierer.core import Gitter, Zonen
@@ -113,6 +116,35 @@ def stuetzversaetze(winkel_grad: float) -> np.ndarray:
     return np.array(sorted(versaetze), dtype=np.int64)
 
 
+# Die vier Richtungen in der Schicht, in denen das Konzept Bruecken zulaesst:
+# x, y und die beiden Diagonalen. Als (dy, dx), weil die Schicht so indiziert
+# ist. Die Gegenrichtungen fehlen mit Absicht -- eine Bruecke hat zwei Enden,
+# und (a, b) laeuft ohnehin ueber beide Seiten.
+BRUECKENRICHTUNGEN = ((0, 1), (1, 0), (1, 1), (1, -1))
+
+
+def _brueckenpaare(laenge_mm: float, h_mm: float) -> tuple[tuple[int, int, int, int], ...]:
+    """Alle (dy, dx, a, b), die in die Brueckenlaenge passen.
+
+    Konzept: "Fuer jede der vier Richtungen d in der Schicht und alle
+    Abstandspaare a, b >= 1 mit (a + b) * |d| * h <= L". Gemessen wird also von
+    **Ankermitte zu Ankermitte**; frei haengen a + b - 1 Elemente.
+
+    Bei `laenge_mm = 0` kommt eine leere Liste heraus, und der Brueckenterm
+    entfaellt damit vollstaendig -- so verlangt es das Konzept, und so bleibt
+    der Filter genau der von Langelaar.
+    """
+    if laenge_mm <= 0.0:
+        return ()
+    paare: list[tuple[int, int, int, int]] = []
+    for dy, dx in BRUECKENRICHTUNGEN:
+        je_schritt = math.hypot(dy, dx) * h_mm
+        schritte = int(laenge_mm / je_schritt + 1e-9)
+        for ganz in range(2, schritte + 1):
+            paare.extend((dy, dx, a, ganz - a) for a in range(1, ganz))
+    return tuple(paare)
+
+
 def _versetzt(feld: np.ndarray, dy: int, dx: int) -> np.ndarray:
     """`aus[y, x] = feld[y + dy, x + dx]`, ausserhalb des Gitters null.
 
@@ -140,6 +172,24 @@ def _versetzt_zurueck(wert: np.ndarray, dy: int, dx: int) -> np.ndarray:
     return aus
 
 
+class Durchlauf(NamedTuple):
+    """Was ein Schichtdurchlauf hinterlaesst.
+
+    Die Rueckwaertsrechnung braucht dieselben Zwischenwerte, die der
+    Vorwaertslauf erzeugt hat; ein zweites Mal rechnen waere Verschwendung und
+    eine Fehlerquelle. Die Brueckenkandidaten selbst stehen bewusst **nicht**
+    darin: Bei vier Richtungen und (L/h)^2 Paaren waeren das Hunderte Felder je
+    Schicht. Sie werden rueckwaerts aus `anker` und der Dichte neu gerechnet.
+    """
+
+    xi: np.ndarray
+    gross_xis: list[np.ndarray | None]
+    summen: list[np.ndarray | None]
+    anker: list[np.ndarray | None]
+    bruecken: list[np.ndarray | None]
+    traeger: list[np.ndarray | None]
+
+
 class Ueberhangfilter(Entwurfsstufe):
     """Macht aus der gewuenschten Dichte die gedruckte.
 
@@ -158,6 +208,7 @@ class Ueberhangfilter(Entwurfsstufe):
         eps: float = EPSILON,
         shift: float = 0.0,
         bett_als_schicht: bool = False,
+        bruecken_laenge_mm: float = 0.0,
     ):
         if zonen.nel != gitter.nel:
             raise ValueError(
@@ -177,6 +228,12 @@ class Ueberhangfilter(Entwurfsstufe):
             raise ValueError(f"Der Strafexponent P muss groesser als 1 sein, angegeben ist {p}.")
         if eps < 0.0 or shift < 0.0:
             raise ValueError("eps und shift duerfen nicht negativ sein.")
+        if bruecken_laenge_mm < 0.0:
+            raise ValueError(
+                f"Die Brueckenlaenge darf nicht negativ sein, angegeben ist "
+                f"{bruecken_laenge_mm}. Null heisst: keine Bruecken, der Filter ist dann "
+                "genau der von Langelaar."
+            )
 
         self.gitter = gitter
         self.zonen = zonen
@@ -204,6 +261,9 @@ class Ueberhangfilter(Entwurfsstufe):
             if self.shift > 0.0
             else 0.0
         )
+
+        self.bruecken_laenge_mm = float(bruecken_laenge_mm)
+        self.brueckenpaare = _brueckenpaare(self.bruecken_laenge_mm, gitter.h_mm)
 
         self._form = (gitter.nelz, gitter.nely, gitter.nelx)
         self._fest = zonen.fest.reshape(self._form)
@@ -234,6 +294,66 @@ class Ueberhangfilter(Entwurfsstufe):
         r = x - gross_xi
         return (x + gross_xi - np.sqrt(r * r + self.eps) + np.sqrt(self.eps)) / 2.0
 
+    def smin_ueber_viele(self, werte: np.ndarray, achse: int = 0) -> np.ndarray:
+        """Glattes Minimum ueber **viele** Werte: `1 - smax(1 - werte)`.
+
+        Langelaar erklaert `smin` nur fuer zwei Argumente. Eine Brueckenspanne
+        braucht das Minimum ueber die beiden Anker und alles dazwischen.
+
+        Den Zweierfall zu verschachteln waere naheliegend und falsch: Das
+        Ergebnis haengt dann von der **Reihenfolge** ab. Nachgemessen streuen
+        dieselben acht Werte ueber 2,9e-2, je nachdem wie man sie anordnet --
+        fuer das schwaechste Glied einer Bruecke offensichtlich unbrauchbar.
+
+        Deshalb hier das Komplement des glatten Maximums, das in der Stufe
+        ohnehin steckt. Es ist in allen Argumenten gleichberechtigt, liefert
+        fuer lauter Einsen exakt 1 und fuer eine einzige Null exakt 0 -- genau
+        die beiden Faelle, auf die es bei einer Bruecke ankommt.
+        """
+        werte = np.asarray(werte, dtype=np.float64)
+        n = werte.shape[achse]
+        q = self.p + np.log(n) / np.log(self.xi_0)
+        summe = ((1.0 - werte) ** self.p).sum(axis=achse)
+        return 1.0 - summe ** (1.0 / q)
+
+    def _brueckenkandidat(
+        self, anker: np.ndarray, rho: np.ndarray, dy: int, dx: int, a: int, b: int
+    ) -> tuple[np.ndarray, np.ndarray, float]:
+        """Wie gut ein einzelnes Ankerpaar (a, b) in Richtung (dy, dx) traegt.
+
+        Konzept: `smin(Anker(p - a d), Anker(p + b d), rho aller Elemente
+        dazwischen)`. Gerechnet als Komplement des glatten Maximums, also ueber
+        die Summe der `(1 - Wert)^P`. Zurueck kommen ausser dem Wert auch diese
+        Summe und ihr Exponent -- die Rueckwaertsrechnung braucht beide, und
+        zweimal rechnen waere eine Fehlerquelle.
+
+        Reicht eine Spanne aus dem Gebiet heraus, liefert `_versetzt` dort
+        null; der Beitrag `(1 - 0)^P = 1` macht die Summe gross und den
+        Kandidaten null. Solche Spannen fallen damit von selbst aus.
+        """
+        summe = (1.0 - _versetzt(anker, -a * dy, -a * dx)) ** self.p
+        summe = summe + (1.0 - _versetzt(anker, b * dy, b * dx)) ** self.p
+        for versatz in range(-(a - 1), b):
+            summe = summe + (1.0 - _versetzt(rho, versatz * dy, versatz * dx)) ** self.p
+        q = self.p + np.log(a + b + 1) / np.log(self.xi_0)
+        return np.clip(1.0 - summe ** (1.0 / q), 0.0, None), summe, q
+
+    def _bruecke(self, anker: np.ndarray, rho: np.ndarray) -> np.ndarray:
+        """Glattes Maximum ueber alle Ankerpaare und alle vier Richtungen.
+
+        Hier **ohne** die xi_0-Eichung, also mit Q = P. Der uebliche Fall ist
+        "ein Paar traegt, alle anderen nicht", und fuer `smax(a, 0, ..., 0)`
+        ist die reine P-Norm exakt -- Langelaar hebt genau das hervor. Mit der
+        geeichten Fassung wuerde stattdessen jeder einzelne Beitrag
+        geschrumpft, und ein Element ohne jede Bruecke bekaeme am Ende weniger
+        Stuetzung als ohne Brueckenterm. Das waere offensichtlich falsch.
+        """
+        summe = np.zeros_like(rho)
+        for dy, dx, a, b in self.brueckenpaare:
+            kandidat, _, _ = self._brueckenkandidat(anker, rho, dy, dx, a, b)
+            summe = summe + kandidat**self.p
+        return summe ** (1.0 / self.p)
+
     # ----------------------------------------------------------------- #
     # Vorwaerts
     # ----------------------------------------------------------------- #
@@ -262,7 +382,7 @@ class Ueberhangfilter(Entwurfsstufe):
         operations could result in unprintable geometries"); dass das Setzen
         danach wirkungslos bleibt, ist genau die Bedingung dafuer.
         """
-        return self._durchlauf(self._volles_feld(x))[0].ravel()
+        return self._durchlauf(self._volles_feld(x)).xi.ravel()
 
     def _zonen_setzen(self, schicht: np.ndarray, nummer: int) -> np.ndarray:
         """Feste Elemente auf 1, leere auf 0 -- **in** der Schicht, nicht danach.
@@ -274,9 +394,7 @@ class Ueberhangfilter(Entwurfsstufe):
         schicht = np.where(self._fest[nummer], 1.0, schicht)
         return np.where(self._leer[nummer], 0.0, schicht)
 
-    def _durchlauf(
-        self, feld: np.ndarray
-    ) -> tuple[np.ndarray, list[np.ndarray | None], list[np.ndarray | None]]:
+    def _durchlauf(self, feld: np.ndarray) -> Durchlauf:
         """Schicht fuer Schicht nach oben.
 
         Gibt die gedruckte Dichte zurueck und, je Schicht, die maximal
@@ -287,6 +405,9 @@ class Ueberhangfilter(Entwurfsstufe):
         xi = np.zeros_like(feld)
         gross_xis: list[np.ndarray | None] = [None]
         summen: list[np.ndarray | None] = [None]
+        anker_liste: list[np.ndarray | None] = [None]
+        bruecken_liste: list[np.ndarray | None] = [None]
+        traeger_liste: list[np.ndarray | None] = [None]
 
         # Schicht 0 liegt auf dem Bett. Langelaar: "all elements supported by
         # the base plate (i = 1) can be printed", also xi_1 = x_1 -- nicht
@@ -306,11 +427,23 @@ class Ueberhangfilter(Entwurfsstufe):
 
         for schicht in range(1, self._form[0]):
             gross_xi, summe = self._smax(xi[schicht - 1])
-            xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], gross_xi), schicht)
+            if self.brueckenpaare:
+                # Anker: Material, das von unten gestuetzt druckbar waere. Das
+                # ist genau die gedruckte Dichte ohne Brueckenterm -- deshalb
+                # kommt der Brueckenterm obendrauf und ersetzt nichts.
+                anker = self._zonen_setzen(self._smin(feld[schicht], gross_xi), schicht)
+                bruecke = self._bruecke(anker, feld[schicht])
+                traeger = (gross_xi**self.p + bruecke**self.p) ** (1.0 / self.p)
+            else:
+                anker, bruecke, traeger = None, None, gross_xi
+            xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], traeger), schicht)
             gross_xis.append(gross_xi)
             summen.append(summe)
+            anker_liste.append(anker)
+            bruecken_liste.append(bruecke)
+            traeger_liste.append(traeger)
 
-        return xi, gross_xis, summen
+        return Durchlauf(xi, gross_xis, summen, anker_liste, bruecken_liste, traeger_liste)
 
     def forward(self, x: np.ndarray) -> np.ndarray:
         """Gedruckte Dichte der aktiven Elemente, Form (n_aktiv,)."""
@@ -319,6 +452,80 @@ class Ueberhangfilter(Entwurfsstufe):
     # ----------------------------------------------------------------- #
     # Rueckwaerts
     # ----------------------------------------------------------------- #
+
+    def _bruecken_rueckwaerts(
+        self,
+        schicht: int,
+        feld: np.ndarray,
+        lauf: Durchlauf,
+        nach_traeger: np.ndarray,
+        nach_x: np.ndarray,
+    ) -> np.ndarray:
+        """Die Ableitung durch den Brueckenterm, zurueck bis auf Stuetz und rho.
+
+        Innerhalb einer Schicht geht die Dichte auf **drei** Wegen in die
+        gedruckte Dichte ein: unmittelbar ueber das aeussere glatte Minimum,
+        ueber die Anker an den Brueckenenden und ueber die Spanne dazwischen.
+        Alle drei werden hier aufgesammelt; `nach_x` waechst dabei weiter, und
+        zurueckgegeben wird nur der Anteil, der auf die Schicht darunter
+        weiterlaeuft.
+
+        Die Kandidaten werden neu gerechnet statt gespeichert -- bei vier
+        Richtungen und (L/h)^2 Paaren waeren das Hunderte Felder je Schicht.
+        """
+        gross_xi = lauf.gross_xis[schicht]
+        anker = lauf.anker[schicht]
+        bruecke = lauf.bruecken[schicht]
+        rho = feld[schicht]
+
+        # traeger = (Stuetz^P + Bruecke^P)^(1/P)
+        basis = gross_xi**self.p + bruecke**self.p
+        vor = np.zeros_like(basis)
+        np.divide(1.0, basis ** (1.0 - 1.0 / self.p), out=vor, where=basis > 0.0)
+        nach_gross_xi = nach_traeger * gross_xi ** (self.p - 1.0) * vor
+        nach_bruecke = nach_traeger * bruecke ** (self.p - 1.0) * vor
+
+        # Bruecke = (Summe der Kandidaten^P)^(1/P)
+        vor_b = np.zeros_like(bruecke)
+        np.divide(1.0, bruecke ** (self.p - 1.0), out=vor_b, where=bruecke > 0.0)
+
+        nach_anker = np.zeros_like(anker)
+        for dy, dx, a, b in self.brueckenpaare:
+            kandidat, s_summe, q_k = self._brueckenkandidat(anker, rho, dy, dx, a, b)
+            nach_k = nach_bruecke * kandidat ** (self.p - 1.0) * vor_b
+
+            # kandidat = 1 - s^(1/q), s = Summe (1 - u)^P. Zusammengezogen ist
+            # d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1). Einzeln
+            # gerechnet waere das bei s = 0 unendlich mal null; der Grenzwert
+            # ist null, deshalb steht dort die Null.
+            faktor = np.zeros_like(s_summe)
+            np.divide(
+                nach_k * self.p,
+                q_k * s_summe ** (1.0 - 1.0 / q_k),
+                out=faktor,
+                where=(s_summe > 0.0) & (kandidat > 0.0),
+            )
+
+            links = _versetzt(anker, -a * dy, -a * dx)
+            nach_anker += _versetzt_zurueck(
+                faktor * (1.0 - links) ** (self.p - 1.0), -a * dy, -a * dx
+            )
+            rechts = _versetzt(anker, b * dy, b * dx)
+            nach_anker += _versetzt_zurueck(
+                faktor * (1.0 - rechts) ** (self.p - 1.0), b * dy, b * dx
+            )
+            for versatz in range(-(a - 1), b):
+                dazwischen = _versetzt(rho, versatz * dy, versatz * dx)
+                nach_x[schicht] += _versetzt_zurueck(
+                    faktor * (1.0 - dazwischen) ** (self.p - 1.0), versatz * dy, versatz * dx
+                )
+
+        # Anker = smin(rho, Stuetz), mit denselben Zonen wie die gedruckte Dichte
+        nach_anker = np.where(self._fest[schicht] | self._leer[schicht], 0.0, nach_anker)
+        r_a = rho - gross_xi
+        wurzel_a = np.sqrt(r_a * r_a + self.eps)
+        nach_x[schicht] += nach_anker * 0.5 * (1.0 - r_a / wurzel_a)
+        return nach_gross_xi + nach_anker * 0.5 * (1.0 + r_a / wurzel_a)
 
     def backward(self, x: np.ndarray, g: np.ndarray) -> np.ndarray:
         """Rueckwaertsableitung, Gleichung (13): von der obersten Schicht nach unten.
@@ -336,7 +543,8 @@ class Ueberhangfilter(Entwurfsstufe):
                 f"{ableitung.shape}."
             )
         feld = self._volles_feld(x)
-        xi, gross_xis, summen = self._durchlauf(feld)
+        lauf = self._durchlauf(feld)
+        xi, gross_xis, summen = lauf.xi, lauf.gross_xis, lauf.summen
 
         voll = np.zeros(self.gitter.nel, dtype=np.float64)
         voll[self.zonen.aktiv] = ableitung
@@ -362,12 +570,21 @@ class Ueberhangfilter(Entwurfsstufe):
                     nach_x[0] = lam
                 break
 
-            gross_xi, summe = gross_xis[schicht], summen[schicht]
-            r = feld[schicht] - gross_xi
-            wurzel = np.sqrt(r * r + self.eps)
+            summe = summen[schicht]
+            traeger = lauf.traeger[schicht]
 
+            # 1) xi = smin(rho, traeger)
+            r = feld[schicht] - traeger
+            wurzel = np.sqrt(r * r + self.eps)
             nach_x[schicht] = lam * 0.5 * (1.0 - r / wurzel)
-            nach_gross_xi = lam * 0.5 * (1.0 + r / wurzel)
+            nach_traeger = lam * 0.5 * (1.0 + r / wurzel)
+
+            if not self.brueckenpaare:
+                nach_gross_xi = nach_traeger
+            else:
+                nach_gross_xi = self._bruecken_rueckwaerts(
+                    schicht, feld, lauf, nach_traeger, nach_x
+                )
 
             # Gleichung (14), zurueck auf die Stuetzelemente verteilt.
             vorfaktor = np.zeros_like(summe)

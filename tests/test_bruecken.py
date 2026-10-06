@@ -1,0 +1,364 @@
+"""Tests des Brueckenterms im Ueberhangfilter.
+
+Konzept, Abschnitt "Brueckenlaenge": Der Ueberhangfilter allein loescht jede
+waagerechte Flaeche, die nicht von unten getragen wird. Beim Metall-Pulverbett,
+fuer das Langelaars Filter gedacht ist, stimmt das -- dort gibt es keine
+Bruecken, weil das Pulver traegt. Beim FDM schafft ein Drucker eine
+freitragende Strecke zwischen zwei Stuetzpunkten sehr wohl, bis zu einer
+Laenge, die der Nutzer vorgibt.
+
+Die Formulierung stammt aus dem Konzept und ist dort vollstaendig angegeben:
+
+    Stuetz(p) = smax der gedruckten Dichten der Schicht darunter im Stuetzbereich
+    Anker(p)  = smin(rho(p), Stuetz(p))
+    Bruecke(p, d) = smax ueber alle (a, b) mit (a+b)*|d|*h <= L von
+                    smin(Anker(p - a d), Anker(p + b d), rho dazwischen)
+    Bruecke(p)    = smax ueber die vier Richtungen
+    xi(p)     = smin(rho(p), smax(Stuetz(p), Bruecke(p)))
+
+**Zwei Dinge sind an der Laengenmessung leicht zu uebersehen** und stehen
+deshalb hier:
+
+1. Gemessen wird von **Ankermitte zu Ankermitte**, nicht ueber die freie
+   Strecke. `(a+b)*h` ist der Abstand der beiden Anker; frei haengen `a+b-1`
+   Elemente.
+2. Der Ueberhangfilter selbst reicht schon **ein Element ueber jeden Pfeiler
+   hinaus** (die 45-Grad-Regel). Die Anker liegen deshalb nicht auf den
+   Pfeilern, sondern einen Schritt weiter innen. Jede Erwartung in diesen
+   Tests ist daraus hergeleitet und nicht aus einem Lauf abgelesen.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from strukturoptimierer.core import Gitter, Zonen
+from strukturoptimierer.manufacturing import Ueberhangfilter
+
+SCHWELLE = 0.5
+
+# --------------------------------------------------------------------------- #
+# Hilfen
+# --------------------------------------------------------------------------- #
+
+
+def aufbau(nelx: int, nely: int, nelz: int, laenge_mm: float = 0.0) -> Ueberhangfilter:
+    """Filter auf einem Wuerfelgitter mit Kantenlaenge 1 mm."""
+    gitter = Gitter(nelx, nely, nelz, h_mm=1.0)
+    nel = gitter.nel
+    zonen = Zonen(
+        aktiv=np.ones(nel, dtype=bool),
+        fest=np.zeros(nel, dtype=bool),
+        leer=np.zeros(nel, dtype=bool),
+    )
+    return Ueberhangfilter(gitter, zonen, winkel_grad=45.0, bruecken_laenge_mm=laenge_mm)
+
+
+def drucke(filter_: Ueberhangfilter, feld: np.ndarray) -> np.ndarray:
+    """Gedruckte Dichte als Feld in der Form (z, y, x)."""
+    form = (filter_.gitter.nelz, filter_.gitter.nely, filter_.gitter.nelx)
+    return filter_.gedruckte_dichte(feld.ravel()).reshape(form)
+
+
+# --------------------------------------------------------------------------- #
+# Der Aufbau, an dem sich alles nachrechnen laesst
+# --------------------------------------------------------------------------- #
+
+# Zwei Pfeiler in einer Scheibe, darueber eine waagerechte Strebe.
+#
+#   z=3   . . # # # # # # # . . . . . .     <- die Bruecke, x = 2 bis 8
+#   z=2   . . # . . . . . # . . . . . .
+#   z=1   . . # . . . . . # . . . . . .
+#   z=0   . . # . . . . . # . . . . . .     <- Bett
+#         0 1 2 3 4 5 6 7 8 9
+#
+# In Schicht 3 traegt die 45-Grad-Regel bis ein Element neben jeden Pfeiler.
+# Anker sind damit x = 2, 3 (links) und 7, 8 (rechts); frei haengen x = 4, 5, 6.
+# Fuer jedes freie Element ist das guenstigste Ankerpaar vier Schritte
+# auseinander: x = 4 ueber (a=1, b=3), x = 5 ueber (2, 2), x = 6 ueber (3, 1).
+# Die Bruecke braucht also L >= 4 mm und faellt bei L < 4 mm ganz aus.
+
+BREITE, DICKE, HOEHE = 15, 1, 4
+LINKS, RECHTS = 2, 8
+BRUECKE_Z = 3
+FREI = (4, 5, 6)
+NOETIGE_LAENGE = 4.0
+
+
+def muster(luecke_bei: int | None = None, nur_links: bool = False) -> np.ndarray:
+    feld = np.zeros((HOEHE, DICKE, BREITE), dtype=np.float64)
+    feld[:BRUECKE_Z, 0, LINKS] = 1.0
+    if not nur_links:
+        feld[:BRUECKE_Z, 0, RECHTS] = 1.0
+    feld[BRUECKE_Z, 0, LINKS : RECHTS + 1] = 1.0
+    if luecke_bei is not None:
+        feld[BRUECKE_Z, 0, luecke_bei] = 0.0
+    return feld
+
+
+# --------------------------------------------------------------------------- #
+# Ohne Brueckenterm bleibt alles wie bisher
+# --------------------------------------------------------------------------- #
+
+
+class TestOhneBruecken:
+    def test_die_vorgabe_ist_null(self):
+        """Wer nichts angibt, bekommt genau Langelaars Filter."""
+        f = aufbau(6, 1, 6)
+        assert f.bruecken_laenge_mm == 0.0
+
+    def test_mit_laenge_null_haengt_die_strebe_durch(self):
+        """Der Ueberhangfilter allein traegt nur ein Element weit."""
+        f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=0.0)
+        xi = drucke(f, muster())
+        assert xi[BRUECKE_Z, 0, LINKS] >= SCHWELLE
+        assert xi[BRUECKE_Z, 0, LINKS + 1] >= SCHWELLE  # 45 Grad, ein Element weit
+        for x in FREI:
+            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} haette wegfallen muessen"
+
+    def test_eine_negative_laenge_wird_abgelehnt(self):
+        gitter = Gitter(4, 1, 4, h_mm=1.0)
+        nel = gitter.nel
+        zonen = Zonen(
+            aktiv=np.ones(nel, dtype=bool),
+            fest=np.zeros(nel, dtype=bool),
+            leer=np.zeros(nel, dtype=bool),
+        )
+        with pytest.raises(ValueError, match="Brueckenlaenge"):
+            Ueberhangfilter(gitter, zonen, bruecken_laenge_mm=-1.0)
+
+
+# --------------------------------------------------------------------------- #
+# Die Laenge entscheidet
+# --------------------------------------------------------------------------- #
+
+
+class TestLaenge:
+    def test_kurz_genug_bleibt_die_bruecke_ganz(self):
+        f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=NOETIGE_LAENGE)
+        xi = drucke(f, muster())
+        strebe = xi[BRUECKE_Z, 0, LINKS : RECHTS + 1]
+        assert np.all(strebe >= SCHWELLE), f"Strebe: {np.round(strebe, 3)}"
+
+    def test_ein_millimeter_zu_kurz_und_sie_faellt_aus(self):
+        """Die Schwelle ist hergeleitet: das guenstigste Ankerpaar liegt
+        vier Schritte auseinander, also braucht es L >= 4 mm."""
+        f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=NOETIGE_LAENGE - 1.0)
+        xi = drucke(f, muster())
+        for x in FREI:
+            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} haette wegfallen muessen"
+
+    def test_eine_sehr_grosse_laenge_traegt_nicht_ins_Nichts(self):
+        """Auch mit L = 20 mm entsteht kein Material ausserhalb der Strebe."""
+        f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=20.0)
+        xi = drucke(f, muster())
+        assert np.all(xi[BRUECKE_Z, 0, RECHTS + 2 :] < SCHWELLE)
+        assert np.all(xi[BRUECKE_Z, 0, : LINKS - 1] < SCHWELLE)
+
+
+# --------------------------------------------------------------------------- #
+# Eine Bruecke braucht durchgehend Material und zwei Enden
+# --------------------------------------------------------------------------- #
+
+
+class TestBedingungen:
+    def test_eine_unterbrochene_bruecke_faellt_ganz_aus(self):
+        """Konzept: "Eine Bruecke muss durchgehend Material haben."
+
+        Fehlt in der Mitte ein Element, enthaelt **jedes** Ankerpaar der freien
+        Elemente die Luecke -- es gibt also kein tragendes Paar mehr.
+        """
+        f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=10.0)
+        xi = drucke(f, muster(luecke_bei=5))
+        for x in FREI:
+            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} trotz Luecke bei 5"
+
+    def test_einseitig_verankert_traegt_nicht(self):
+        """Konzept: "an beiden Enden auf gestuetztem Material enden"."""
+        f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=10.0)
+        xi = drucke(f, muster(nur_links=True))
+        for x in FREI:
+            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} ohne rechten Anker"
+        assert xi[BRUECKE_Z, 0, LINKS + 1] >= SCHWELLE  # die 45 Grad bleiben
+
+    def test_der_anker_muss_selbst_getragen_sein(self):
+        """Zwei schwebende Enden tragen keine Bruecke.
+
+        Dieselbe Strebe, aber die Pfeiler beginnen erst eine Schicht ueber dem
+        Bett. Dann ist nichts davon druckbar, auch die Enden nicht -- und ohne
+        Anker auch die Bruecke nicht.
+        """
+        feld = muster()
+        feld[0, 0, :] = 0.0  # Bettkontakt wegnehmen
+        f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=10.0)
+        xi = drucke(f, feld)
+        assert np.all(xi[BRUECKE_Z, 0, LINKS : RECHTS + 1] < SCHWELLE)
+
+
+# --------------------------------------------------------------------------- #
+# Alle vier Richtungen
+# --------------------------------------------------------------------------- #
+
+
+class TestRichtungen:
+    """Konzept: vier Richtungen in der Schicht -- x, y und die beiden Diagonalen."""
+
+    @staticmethod
+    def zwei_pfeiler(richtung: tuple[int, int], abstand: int, kante: int = 11):
+        """Zwei Pfeiler, um `abstand` Elemente in `richtung` versetzt."""
+        feld = np.zeros((HOEHE, kante, kante), dtype=np.float64)
+        mitte = kante // 2
+        dy, dx = richtung
+        enden = []
+        for vorzeichen in (-1, +1):
+            y = mitte + vorzeichen * (abstand // 2) * dy
+            x = mitte + vorzeichen * (abstand // 2) * dx
+            feld[:BRUECKE_Z, y, x] = 1.0
+            enden.append((y, x))
+        # die Strebe dazwischen, in Schicht BRUECKE_Z
+        for schritt in range(-(abstand // 2), abstand // 2 + 1):
+            feld[BRUECKE_Z, mitte + schritt * dy, mitte + schritt * dx] = 1.0
+        return feld, mitte, enden
+
+    # Wie weit die Anker auseinanderliegen, haengt von der Richtung ab -- und
+    # das ist nicht offensichtlich. Der Stuetzbereich bei 45 Grad ist ein
+    # **Kreuz** aus fuenf Elementen, kein Block: Er reicht nach x und y, aber
+    # nicht in die Diagonale. Ueber einem Pfeiler wandert der Anker in der
+    # Schicht darueber deshalb entlang x und y um ein Element nach innen, in
+    # der Diagonalen nicht. Bei sechs Elementen Pfeilerabstand sind das:
+    #
+    #   x und y:   6 - 2 = 4 Schritte, also L >= 4 mm
+    #   Diagonale: 6 Schritte, also L >= 6 * sqrt(2) = 8,49 mm
+    #
+    # Die Asymmetrie verschwindet erst ab 54,7 Grad, wo der Stuetzbereich zum
+    # vollen 3x3-Block wird.
+    @pytest.mark.parametrize(
+        ("name", "richtung", "schritte", "je_schritt"),
+        [
+            ("x", (0, 1), 4, 1.0),
+            ("y", (1, 0), 4, 1.0),
+            ("Diagonale", (1, 1), 6, np.sqrt(2.0)),
+        ],
+    )
+    def test_die_bruecke_traegt_in_jeder_richtung(self, name, richtung, schritte, je_schritt):
+        kante = 11
+        feld, mitte, _ = self.zwei_pfeiler(richtung, abstand=6, kante=kante)
+        noetig = schritte * je_schritt
+
+        knapp = aufbau(kante, kante, HOEHE, laenge_mm=noetig - 0.01)
+        reicht = aufbau(kante, kante, HOEHE, laenge_mm=noetig + 0.01)
+        assert drucke(knapp, feld)[BRUECKE_Z, mitte, mitte] < SCHWELLE, (
+            f"{name}: zu kurz, traegt aber"
+        )
+        assert drucke(reicht, feld)[BRUECKE_Z, mitte, mitte] >= SCHWELLE, (
+            f"{name}: lang genug, traegt nicht"
+        )
+
+    def test_die_diagonale_wird_mit_wurzel_zwei_gemessen(self):
+        """Sechs Schritte diagonal sind 8,49 mm, nicht 6 mm.
+
+        Geprueft wird mit genau der Laenge, die fuer sechs **gerade** Schritte
+        reichen wuerde. Faellt der Test, wird die Diagonale wie eine Gerade
+        gerechnet -- eine Bruecke waere dann um den Faktor 1,41 zu lang
+        zugelassen.
+        """
+        kante = 11
+        feld, mitte, _ = self.zwei_pfeiler((1, 1), abstand=6, kante=kante)
+        f = aufbau(kante, kante, HOEHE, laenge_mm=6.0)
+        assert drucke(f, feld)[BRUECKE_Z, mitte, mitte] < SCHWELLE
+
+
+# --------------------------------------------------------------------------- #
+# Die Eigenschaften, die das Konzept zusichert
+# --------------------------------------------------------------------------- #
+
+
+class TestEigenschaften:
+    def test_mehr_dichte_ergibt_nie_weniger_gedruckte_dichte(self):
+        """Konzept: smin und smax sind monoton steigend."""
+        rng = np.random.default_rng(17)
+        f = aufbau(10, 3, 6, laenge_mm=5.0)
+        n = f.n_aktiv
+        for _ in range(5):
+            x = rng.random(n)
+            mehr = np.clip(x + rng.random(n) * 0.3, 0.0, 1.0)
+            assert np.all(f.forward(mehr) >= f.forward(x) - 1e-12)
+
+    def test_gradient_stimmt_mit_dem_differenzenquotienten(self):
+        """Pflichttest des Konzepts: Gradiententest, auch mit Brueckenterm."""
+        rng = np.random.default_rng(19)
+        f = aufbau(7, 3, 5, laenge_mm=4.0)
+        n = f.n_aktiv
+        x = rng.uniform(0.2, 0.8, n)
+        w = rng.standard_normal(n)
+
+        analytisch = f.backward(x, w)
+        h = 1e-6
+        numerisch = np.zeros_like(x)
+        for k in range(n):
+            auf, ab = x.copy(), x.copy()
+            auf[k] += h
+            ab[k] -= h
+            numerisch[k] = float(w @ (f.forward(auf) - f.forward(ab))) / (2 * h)
+        assert analytisch == pytest.approx(numerisch, rel=1e-5, abs=1e-8)
+
+    def test_der_gradient_ist_nie_negativ(self):
+        rng = np.random.default_rng(23)
+        f = aufbau(7, 3, 5, laenge_mm=4.0)
+        x = rng.uniform(0.2, 0.8, f.n_aktiv)
+        assert np.all(f.backward(x, np.ones(f.n_aktiv)) >= -1e-12)
+
+    def test_eine_laengere_bruecke_nimmt_nie_material_weg(self):
+        """Mehr erlaubte Laenge darf nur mehr stehen lassen, nie weniger."""
+        rng = np.random.default_rng(29)
+        gitter_x, gitter_y, gitter_z = 10, 3, 6
+        x = rng.random(gitter_x * gitter_y * gitter_z)
+        vorher = None
+        for laenge in (0.0, 2.0, 4.0, 8.0):
+            f = aufbau(gitter_x, gitter_y, gitter_z, laenge_mm=laenge)
+            xi = f.forward(x)
+            if vorher is not None:
+                assert np.all(xi >= vorher - 1e-12), f"L = {laenge} nimmt Material weg"
+            vorher = xi
+
+
+# --------------------------------------------------------------------------- #
+# Das vielfache glatte Minimum
+# --------------------------------------------------------------------------- #
+
+
+class TestGlattesMinimumUeberViele:
+    """Warum die Spanne nicht mit verschachteltem smin gerechnet wird.
+
+    Langelaar erklaert `smin` nur fuer zwei Argumente. Fuer eine Brueckenspanne
+    braucht es das Minimum ueber viele. Verschachtelt man den Zweierfall, haengt
+    das Ergebnis von der **Reihenfolge** ab -- nachgemessen streuen dieselben
+    acht Werte ueber 2,9e-2, je nachdem wie man sie anordnet. Fuer das
+    schwaechste Glied einer Bruecke waere das offensichtlich falsch.
+
+    Gerechnet wird deshalb ueber das Komplement des glatten Maximums, das in
+    der Stufe ohnehin steckt: `smin(v) = 1 - smax(1 - v)`.
+    """
+
+    def test_die_reihenfolge_ist_egal(self):
+        rng = np.random.default_rng(31)
+        f = aufbau(4, 1, 4, laenge_mm=2.0)
+        werte = np.array([0.95, 0.88, 0.62, 0.99, 0.74, 0.91, 0.83, 0.70])
+        ergebnisse = {
+            float(f.smin_ueber_viele(rng.permutation(werte)[None, :], achse=1)[0])
+            for _ in range(50)
+        }
+        assert max(ergebnisse) - min(ergebnisse) < 1e-12
+
+    def test_lauter_einsen_bleiben_eins(self):
+        f = aufbau(4, 1, 4, laenge_mm=2.0)
+        for n in (2, 5, 12):
+            werte = np.ones((1, n))
+            assert float(f.smin_ueber_viele(werte, achse=1)[0]) == pytest.approx(1.0)
+
+    def test_eine_einzige_luecke_bricht_die_spanne(self):
+        f = aufbau(4, 1, 4, laenge_mm=2.0)
+        werte = np.ones((1, 8))
+        werte[0, 3] = 0.0
+        assert float(f.smin_ueber_viele(werte, achse=1)[0]) == pytest.approx(0.0, abs=1e-12)

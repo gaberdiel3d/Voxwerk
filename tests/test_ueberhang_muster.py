@@ -226,11 +226,14 @@ class TestMusterMerkmale:
     def test_die_waagerechten_linien_verschwinden(self, probe: Probe):
         """Sie haengen frei.
 
-        Beim FDM waeren das **Bruecken**, die ein Drucker bis zu einer gewissen
-        Laenge sehr wohl schafft -- der Ueberhangfilter allein kennt sie nicht.
-        Genau hier wird der Brueckenterm spaeter den Unterschied machen, und
-        dieser Test wird dann zu zeigen haben, dass kurze Bruecken stehen
-        bleiben und lange nicht.
+        Beim FDM waeren das **Bruecken** -- aber nur, wenn sie an beiden Enden
+        auf etwas stehen. Diese hier stehen auf nichts, also faellt auch der
+        Brueckenterm nicht darauf herein: Er verlangt zwei Anker, und Anker
+        muessen selbst von unten getragen sein. Der Test gilt deshalb
+        unveraendert weiter, auch mit Brueckenlaenge groesser null.
+
+        Wie sich eine richtig verankerte Bruecke verhaelt, steht in
+        `test_bruecken.py`.
         """
         for z in WAAGERECHT_SCHICHTEN:
             linie = probe.xi[z, 0, WAAGERECHT[0] : WAAGERECHT[1]]
