@@ -202,6 +202,26 @@ Erledigt:
       die Begruendung steht in `befunde.md` und waere beim naechsten Durchgang
       mit ihm abzustimmen
 
+Vom Nutzer beigesteuert und noch nicht benutzt:
+
+- **Testteil `examples/Test 1.step`** (06.10.2026). Quader 150 x 25 x 75 mm mit
+  drei Bohrungen durch die 25 mm Dicke; ein Koerper, 275.850 mm3. Die fehlenden
+  5.400 mm3 gegenueber dem vollen Quader sind genau ein Loch von 15 mm und zwei
+  von 5 mm -- die Geometrie ist also verstanden, ohne sie oeffnen zu muessen.
+  **Randbedingungen laut Nutzer:** die beiden 5-mm-Loecher sind feste Lager, auf
+  dem 15-mm-Loch liegt eine Kraft von oben.
+
+  Das ist das erste Teil mit **echter CAD-Geometrie und Bohrungen als
+  geschuetzte Zonen** -- bisher wurde nur an Quadern gerechnet. Es gehoert
+  deshalb an das Ende von M5 als Abnahmefall, wenn Ueberhangfilter und
+  Brueckenterm in der Kette haengen, und nicht vorher: Bei 98 Prozent
+  Fuellgrad ist viel wegzunehmen, und mit Bohrungen kommt der im Konzept
+  genannte offene Punkt dazu (Loecher quer zur Druckrichtung haben oben einen
+  Ueberhang, den der Filter an geschuetzten Waenden nicht entfernt).
+
+  Die Kopie in `examples/` ist noetig, weil das Original unter `ergebnisse/`
+  liegt und das Verzeichnis in `.gitignore` steht.
+
 Offen, in dieser Reihenfolge:
 
 1. Mustertest nach Langelaar 3.1 als Abnahmetest des reinen Ueberhangfilters
