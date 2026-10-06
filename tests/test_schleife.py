@@ -35,10 +35,15 @@ class TestKonstanten:
     def test_die_startwerte_des_konzepts_sind_eingetragen(self):
         k = Konstanten()
         assert k.max_iterationen == 150
-        assert k.beta_ende == 8.0
+        # Das Konzept nennt 8, aber mit Belegstufe [A] und dem Auftrag an M2,
+        # den Wert abzustimmen. Nachgeholt in spikes/beta_ende.py: Mit 16 faellt
+        # der Grauanteil von 9,8 auf 2,8 Prozent und die Nachgiebigkeit
+        # gleichzeitig um 5 Prozent, ohne dass Konvergenz oder
+        # Mindestdurchmesser leiden.
+        assert k.beta_ende == 16.0
         assert k.abbruch_aenderung == 1e-3
-        # Nachgemessen, nicht geschaetzt: ein auskonvergierter Entwurf mit
-        # beta = 8 erreicht 0,10 bis 0,17, unter 0,05 kommt er nicht.
+        # Nachgemessen, nicht geschaetzt: ein auskonvergierter Entwurf erreicht
+        # mit beta = 16 noch 0,027 bis 0,045, mit beta = 8 waren es 0,10 bis 0,17.
         assert k.abbruch_grauanteil == 0.25
         assert k.bewegungsgrenze == 0.2
         assert k.oc_daempfung == 0.5
@@ -51,10 +56,26 @@ class TestKonstanten:
         assert k.strafexponent(0) == pytest.approx(1.0)
         assert k.strafexponent(k.max_iterationen) == pytest.approx(3.0)
 
-    def test_beta_steigt_von_eins_auf_acht(self):
+    def test_beta_steigt_vom_startwert_auf_den_endwert(self):
+        """Geprueft wird die Eigenschaft, nicht die Zahl.
+
+        Den Zahlenwert sichert `test_die_startwerte_des_konzepts_sind_eingetragen`
+        ab; hier geht es darum, dass die Fortsetzung ueberhaupt von unten nach
+        oben laeuft und rechtzeitig ankommt.
+        """
         k = Konstanten()
-        assert k.beta(0) == pytest.approx(1.0)
-        assert k.beta(k.max_iterationen) == pytest.approx(8.0)
+        assert k.beta(0) == pytest.approx(k.beta_start)
+        assert k.beta(k.max_iterationen) == pytest.approx(k.beta_ende)
+
+    def test_der_endwert_ist_rechtzeitig_erreicht(self):
+        """Nach dem letzten Sprung muss Zeit zum Auskonvergieren bleiben.
+
+        Gemessen in `spikes/beta_ende.py`: 50 Iterationen genuegen -- mit 200
+        statt 150 Iterationen aendert sich die Nachgiebigkeit um 0,047 Prozent.
+        Weniger als 50 waere nicht belegt, deshalb steht die Schranke hier.
+        """
+        k = Konstanten()
+        assert k.beta(k.max_iterationen - 50) == pytest.approx(k.beta_ende)
 
     def test_beide_steigen_monoton_und_ueberschiessen_nicht(self):
         k = Konstanten()

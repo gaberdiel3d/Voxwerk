@@ -40,18 +40,46 @@ class Konstanten:
     beta bis 8, Abbruchtoleranz 1e-3 fuer die Aenderung der
     Entwurfsvariablen."
 
+    **`beta_ende` steht auf 16, nicht auf 8.** Das Konzept nennt 8 als
+    Startwert mit Belegstufe [A] und traegt M2 auf, ihn abzustimmen -- fuer den
+    Filterradius und die Grauanteilsschwelle ist das dort geschehen, fuer beta
+    nicht. Nachgeholt mit `spikes/beta_ende.py` und `spikes/beta_fahrplan.py`:
+
+    Unser `grauanteil` ist der Mittelwert von 4 rho (1 - rho) und damit genau
+    das Mass, das Langelaar (2017) unter jedem Entwurf angibt. Mit beta = 8
+    lagen wir bei 9,8 bis 12,9 Prozent -- dort, wo er **ohne**
+    Heaviside-Projektion landet, waehrend er mit ihr 1,1 bis 3,3 erreicht. Mit
+    beta = 16 sind es 2,8 bis 4,5 Prozent, und die Nachgiebigkeit sinkt dabei
+    **mit**, an zwei Aufgaben um dieselben 4,4 bis 5,0 Prozent. Schaerfer ist
+    hier also nicht teurer, sondern besser: Graues Material kostet mit p = 3
+    volles Gewicht und traegt wenig.
+
+    Beide Vorbehalte sind gemessen und ausgeraeumt. Konvergenz: neun Laeufe
+    ohne eine Warnung, Restschwankung der Nachgiebigkeit zwischen 0,003 und
+    0,056 Prozent. Mindestdurchmesser: unveraendert, weil die Projektion mit
+    eta = 0,5 den Wert 0,5 auf 0,5 abbildet und die Binarisierungsschwelle
+    damit gar nicht verschieben kann -- das taete nur ein veraendertes eta.
+
     Die Stufenweite der Fortsetzung steht nicht im Konzept und ist hier
     festgelegt: p steigt alle 10 Iterationen um 0,5 und ist nach 40
     Iterationen bei 3; beta verdoppelt sich alle 25 Iterationen und ist nach
-    75 bei 8. Danach bleiben 75 der 150 Iterationen, um mit den Endwerten
-    auszukonvergieren.
+    100 bei 16. Danach bleiben 50 der 150 Iterationen, um mit den Endwerten
+    auszukonvergieren. **Das genuegt**: Mit 200 Iterationen statt 150 aendert
+    sich die Nachgiebigkeit um 0,047 Prozent.
+
+    Die Fortsetzung zu beschleunigen, um mehr Einschwingzeit zu gewinnen, waere
+    ein Fehler gewesen. Alle 15 Iterationen zu verdoppeln sah auf der kleinen
+    Aufgabe am besten aus, war auf der groesseren aber in jeder Hinsicht
+    schlechter -- 4,4 Prozent weichere Nachgiebigkeit, mehr Graubereich, und
+    der kleinste tragende Durchmesser fiel von 4,75 auf 3,66 mm. Das Konzept
+    warnt unter "typische Fehler" genau davor.
 
     `abbruch_grauanteil` ist nachgemessen und nicht geschaetzt. Zu Beginn liegt
-    der Grauanteil bei rund 0,9, in der Mitte des Laufs bei 0,6 bis 0,75, und
-    ein auskonvergierter Entwurf mit beta = 8 erreicht 0,10 bis 0,17 -- unter
-    0,05 kommt er nicht, weil der Filter eine Uebergangszone von der Breite
-    des Filterradius hinterlaesst. Die Schwelle 0,25 trennt den
-    auskonvergierten Fall sauber vom noch breiigen ab.
+    der Grauanteil bei rund 0,9 und in der Mitte des Laufs bei 0,6 bis 0,75.
+    Ein auskonvergierter Entwurf erreichte mit beta = 8 noch 0,10 bis 0,17; mit
+    beta = 16 sind es 0,027 bis 0,045. Die Schwelle 0,25 trennt den
+    auskonvergierten Fall also weiterhin sauber vom noch breiigen ab, nur mit
+    groesserem Abstand als frueher.
     """
 
     max_iterationen: int = 150
@@ -69,7 +97,7 @@ class Konstanten:
     strafexponent_alle: int = 10
 
     beta_start: float = 1.0
-    beta_ende: float = 8.0
+    beta_ende: float = 16.0
     beta_faktor: float = 2.0
     beta_alle: int = 25
 
