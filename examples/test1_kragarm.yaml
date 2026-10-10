@@ -1,0 +1,70 @@
+version: 1
+# Testteil des Nutzers, M5-Abnahmefall. Erstes Bauteil mit echter
+# CAD-Geometrie und Loechern als geschuetzte Zonen.
+#
+# Das Teil ist 150 x 25 x 75 mm. Die drei Zylinder stehen exakt in der
+# STEP-Datei und sind von dort gelesen, nicht geschaetzt:
+#   zwei 5-mm-Loecher  (r = 2,5) bei (10, *, 15) und (10, *, 60), Achse +y
+#   ein  15-mm-Loch    (r = 7,5) bei (135, *, 60),                Achse +y
+# Alle Achsen laufen in y, die Loecher gehen also durch die 25 mm Dicke.
+# `mittelpunkt_mm` ist die Mitte der Zylinderlaenge, deshalb y = 12,5.
+#
+# Damit ist es ein Kragarm: links durch zwei Schrauben uebereinander
+# gehalten, rechts am grossen Loch belastet. "Kraft von oben" ist -z.
+#
+# ANGENOMMEN, weil nicht angegeben: der Betrag der Kraft, hier 100 N. Fuer
+# die Topologie ist er ohne Belang -- bei einem einzigen Lastfall skaliert
+# die Nachgiebigkeit mit ihm und der beste Entwurf bleibt derselbe. Nur der
+# Festigkeitsnachweis haengt daran, und der ist mit einer falschen Last
+# wertlos. Also bitte nachtragen, sobald die Last bekannt ist.
+bauraum:
+  datei: Test 1.step
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45
+  bruecken_laenge_mm: 10
+  min_durchmesser_xy_mm: 6.0      # drei Voxel, der Faustregel entsprechend
+  druckrichtungen:
+    # Gewaehlt: flach. Das Teil ist so nur 25 mm hoch, die Lochachsen stehen
+    # senkrecht (die Loecher drucken als saubere Zylinder, keine Bruecke im
+    # Loch), und die Biegespannung sigma_xx liegt in der Schichtebene, also
+    # in der festen Richtung des Werkstoffs.
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}
+    # Zum Vergleich, sobald die Kurzsimulation da ist (M7): 75 mm hoch, und
+    # das 15-mm-Loch waere eine 15-mm-Bruecke -- mehr als die erlaubten 10.
+    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+  richtung_wahl: flach
+material: pla_basic
+voxelgroesse_mm: 2.0
+ziel:
+  gewichtsreduktion: {prozent: 60}
+lager:
+  - name: schraubenloch_unten
+    auswahl:
+      zylinder: {mittelpunkt_mm: [10, 12.5, 15], achse: [0, 1, 0], radius_mm: 2.5, laenge_mm: 25}
+  - name: schraubenloch_oben
+    auswahl:
+      zylinder: {mittelpunkt_mm: [10, 12.5, 60], achse: [0, 1, 0], radius_mm: 2.5, laenge_mm: 25}
+kraefte:
+  - name: last_am_grossen_loch
+    lastfall: 1
+    auswahl:
+      zylinder: {mittelpunkt_mm: [135, 12.5, 60], achse: [0, 1, 0], radius_mm: 7.5, laenge_mm: 25}
+    kraft_N: [0, 0, -100]
+    moment_Nmm: [0, 0, 0]
+geschuetzt:
+  # Die Wandungen um alle drei Loecher. Ohne sie frisst der Optimierer die
+  # Augen auf, denn Material neben einem Loch tut fuer die Nachgiebigkeit
+  # weniger als Material im Lastpfad.
+  - name: wandung_schraubenloch_unten
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [10, 12.5, 15], achse: [0, 1, 0], innen_radius_mm: 2.5, aussen_radius_mm: 5.5, laenge_mm: 25}
+  - name: wandung_schraubenloch_oben
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [10, 12.5, 60], achse: [0, 1, 0], innen_radius_mm: 2.5, aussen_radius_mm: 5.5, laenge_mm: 25}
+  - name: wandung_grosses_loch
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [135, 12.5, 60], achse: [0, 1, 0], innen_radius_mm: 7.5, aussen_radius_mm: 10.5, laenge_mm: 25}
+experte: {}

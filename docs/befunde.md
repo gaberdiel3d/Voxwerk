@@ -2926,3 +2926,74 @@ Unabhaengig davon steht ein eigener Befund fest, der nichts mit der Quelle zu
 tun hat: **Der Optimierer findet in Lage W einen um 14 Prozent schlechteren
 Entwurf als einen, den wir hinschreiben koennen.** Das ist unser Problem,
 nicht seines, und es ist als eigener Punkt vorgemerkt.
+
+---
+
+## Erstes Bauteil mit echter CAD-Geometrie: zwei Befunde vor dem ersten Lauf (10.10.2026)
+
+Das Testteil des Nutzers (`examples/Test 1.step`, 150 x 25 x 75 mm,
+wasserdicht, ein Koerper) ist der M5-Abnahmefall. Die Konfiguration steht in
+`examples/test1_kragarm.yaml` und geht ueber denselben Weg, den ein Nutzer
+geht.
+
+**Die Geometrie ist gelesen, nicht geschaetzt.** Die drei Zylinder stehen
+exakt als `CYLINDRICAL_SURFACE` in der STEP-Datei: zwei mit r = 2,5 bei
+(10, *, 15) und (10, *, 60), einer mit r = 7,5 bei (135, *, 60), alle Achsen
+in +y. Damit ist es ein Kragarm -- links durch zwei Schrauben uebereinander
+gehalten, rechts am grossen Loch belastet, "Kraft von oben" also -z.
+
+### Befund 1: Die Punkt-im-Koerper-Abfrage forderte 11,2 GiB in einem Stueck
+
+Beim Aufbau der Lage "hochkant" brach `netz.contains` mit einem
+Speicherfehler ab: 250.722.310 Strahl-Dreieck-Paare, 11,2 GiB in einem Feld.
+**Dieselbe Datei flach liegend laeuft durch.** Es haengt daran, wie das
+Gitter zur Vernetzung liegt, also an einer Angabe in der Konfiguration -- ein
+Nutzer haette den Absturz beim **Drehen** des Bauteils bekommen, nicht beim
+Einlesen. Das ist die unangenehmste Art Fehler: Er sieht aus wie ein Problem
+des Bauteils, ist aber eines der Einstellung.
+
+Behoben blockweise. Nachgemessen, warum die Blockgroesse aus der
+Dreieckszahl folgen muss und nicht aus einer Faustregel: Man koennte annehmen,
+der rtree-Vorfilter siebe die Dreiecke weitgehend aus und es seien wenige je
+Strahl. Am Testteil kreuzte jeder Strahl **6.776 von 8.486** Dreiecken -- bei
+einem langen, flachen Bauteil liegen fast alle Dreiecksquader auf der
+Strahlrichtung.
+
+### Befund 2: Dieselbe Elementzahl, 6,5-mal die Laufzeit
+
+| Lage | Gitter | Elemente | Schichten | Voxelisierung |
+|---|---|---|---|---|
+| flach | 78 x 40 x 15 | 46.800 | 15 | 300 s |
+| hochkant | 78 x 15 x 40 | 46.800 | 40 | **1937 s** |
+
+Gleiche Elementzahl, gleiche Blockgroesse, 6,5-mal so lange. Der Unterschied
+ist allein die Strahlrichtung relativ zum Bauteil, aus demselben Grund wie in
+Befund 1. 32 Minuten nur fuer die Voxelisierung sieht ein Nutzer als Haenger;
+als Leistungspunkt vorgemerkt, mit zwei Wegen, von denen einer ohne neue
+Abhaengigkeit auskommt (bei achsparalleler Bettnormale ist die Drehung eine
+reine Achsvertauschung).
+
+### Warum beide Lagen gerechnet werden
+
+Die Abnahme laeuft in **zwei** Lagen, und das ist keine Gruendlichkeit um
+ihrer selbst willen:
+
+* `flach` ist die Lage, in der man das Teil drucken wuerde -- 25 mm hoch,
+  Lochachsen senkrecht, Biegespannung in der Schichtebene. Fuer den
+  Ueberhangfilter ist sie aber ein **schwacher** Pruefstein: 15 Schichten,
+  und bei so wenigen kann sich die Selbststuetzbedingung kaum verketten (wie
+  die xi_0-Messung gezeigt hat).
+* `hochkant` beansprucht genau das, was M5 bringt: 40 Schichten, und das
+  15-mm-Loch wird zu einer 15-mm-Bruecke und liegt damit **ueber** der
+  erlaubten Laenge von 10 mm. Der Brueckenterm muss es abweisen, nicht
+  durchlassen.
+
+Die bequeme Lage allein abzunehmen haette M5 bestaetigt, ohne es zu pruefen.
+
+### Eine Annahme, die markiert bleibt
+
+Der **Betrag** der Kraft ist nicht angegeben; angesetzt sind 100 N. Fuer die
+Topologie ist das ohne Belang -- bei einem einzigen Lastfall skaliert die
+Nachgiebigkeit mit der Last und der beste Entwurf bleibt derselbe. Nur der
+Festigkeitsnachweis haengt daran, und mit einer falschen Last waere er
+wertlos. Steht als Hinweis in der Konfiguration.
