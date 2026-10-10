@@ -134,16 +134,63 @@ def baue_gitter(netz, voxelgroesse_mm: float, rand_voxel: int = 1) -> Gitter:
     )
 
 
+# Speicherbudget fuer einen Block der Punkt-in-Koerper-Abfrage. trimesh legt
+# dafuer intern je Strahl-Dreieck-Paar ein (2, 3)-Feld aus float64 ab.
+PAARBUDGET_BYTE = 256 * 1024 * 1024
+BYTE_JE_PAAR = 2 * 3 * 8
+
+
+def blockgroesse(netz) -> int:
+    """Wie viele Punkte die Punkt-in-Koerper-Abfrage auf einmal nehmen darf.
+
+    Die Zahl folgt aus dem Dreiecksnetz, nicht aus einer Faustregel. Man
+    koennte annehmen, der rtree-Vorfilter von trimesh siebe die Dreiecke
+    weitgehend aus, und mit wenigen Dreiecken je Strahl rechnen. Am Testteil
+    nachgemessen stimmt das nicht: Dort kreuzte jeder Strahl 6.776 von 8.486
+    Dreiecken -- bei einem langen, flachen Bauteil liegen fast alle
+    Dreiecksquader auf der Strahlrichtung. Gerechnet wird deshalb mit der
+    Dreieckszahl als oberer Schranke.
+    """
+    je_punkt = max(1, len(netz.faces)) * BYTE_JE_PAAR
+    return max(1, PAARBUDGET_BYTE // je_punkt)
+
+
 def _im_netz(netz, punkte: np.ndarray) -> np.ndarray:
-    """Punkt-in-Koerper-Abfrage mit trimesh. Braucht rtree (siehe OP-6)."""
-    try:
-        return np.asarray(netz.contains(punkte), dtype=bool)
-    except ModuleNotFoundError as fehler:  # pragma: no cover - haengt an der Umgebung
-        raise RuntimeError(
-            "Die Punkt-in-Koerper-Abfrage von trimesh braucht das Paket 'rtree'. "
-            "Umgebung neu einrichten: "
-            "powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1"
-        ) from fehler
+    """Punkt-in-Koerper-Abfrage mit trimesh, blockweise. Braucht rtree (OP-6).
+
+    Alles auf einmal abzufragen ist der naheliegende Weg und sprengt den
+    Arbeitsspeicher: Bei der Lage "hochkant" des Testteils wollte trimesh
+    **11,2 GiB in einem Stueck** -- 250.722.310 Strahl-Dreieck-Paare. Dass die
+    Lage "flach" desselben Teils durchlief, macht es noch tueckischer: Es
+    haengt daran, wie das Gitter zur Vernetzung liegt, also an einer Angabe
+    in der Konfiguration.
+
+    Die Blockgroesse begrenzt das, **ohne das Ergebnis zu aendern** -- es ist
+    dieselbe Abfrage, nur portionsweise. Geht eine Schaetzung trotzdem
+    daneben, wird der Block kleiner und derselbe Abschnitt erneut versucht;
+    `numpy` meldet zu grosse Felder als `MemoryError`.
+    """
+    punkte = np.asarray(punkte, dtype=np.float64)
+    ergebnis = np.zeros(len(punkte), dtype=bool)
+    block = min(blockgroesse(netz), max(1, len(punkte)))
+    anfang = 0
+    while anfang < len(punkte):
+        ende = min(anfang + block, len(punkte))
+        try:
+            ergebnis[anfang:ende] = np.asarray(netz.contains(punkte[anfang:ende]), dtype=bool)
+        except ModuleNotFoundError as fehler:  # pragma: no cover - haengt an der Umgebung
+            raise RuntimeError(
+                "Die Punkt-in-Koerper-Abfrage von trimesh braucht das Paket 'rtree'. "
+                "Umgebung neu einrichten: "
+                "powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1"
+            ) from fehler
+        except MemoryError:
+            if block == 1:
+                raise
+            block = max(1, block // 4)
+            continue
+        anfang = ende
+    return ergebnis
 
 
 def randelemente(maske: np.ndarray, gitter: Gitter) -> np.ndarray:

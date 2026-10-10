@@ -23,6 +23,7 @@ import pytest
 trimesh = pytest.importorskip("trimesh")
 
 from strukturoptimierer.core import Gitter  # noqa: E402
+from strukturoptimierer.geometry_in import voxel as voxel_modul  # noqa: E402
 from strukturoptimierer.geometry_in.druckkoordinaten import (  # noqa: E402
     Druckkoordinatensystem,
     drehmatrix_auf_z,
@@ -373,3 +374,53 @@ def test_leeres_ergebnis_wird_abgewiesen() -> None:
     daneben = Gitter(2, 2, 2, h_mm=1.0, ursprung_mm=(1000.0, 1000.0, 1000.0))
     with pytest.raises(ValueError, match="Kein einziges Voxel"):
         voxelisiere(netz, daneben)
+
+
+# --------------------------------------------------------------------------- #
+# Die Punkt-in-Koerper-Abfrage in Blocken
+# --------------------------------------------------------------------------- #
+
+
+def test_blockweise_abfrage_liefert_dasselbe_wie_eine_einzige():
+    """Die Blockgroesse begrenzt den Speicher, nicht das Ergebnis.
+
+    trimesh bildet fuer `contains` intern alle Strahl-Dreieck-Paare auf
+    einmal. Beim Testteil des Nutzers in der Lage "hochkant" wollte es dafuer
+    11,2 GiB in einem Stueck -- 250.722.310 Paare, weil jeder Strahl 6.776
+    von 8.486 Dreiecken kreuzte. Dieselbe Datei in der Lage "flach" lief
+    durch; es haengt also daran, wie das Gitter zur Vernetzung liegt, und
+    damit an einer Angabe in der Konfiguration.
+    """
+    netz, _ = pruefzylinder()
+    rng = np.random.default_rng(5)
+    unten, oben = netz.bounds
+    punkte = rng.uniform(unten - 1.0, oben + 1.0, size=(400, 3))
+
+    assert np.array_equal(voxel_modul._im_netz(netz, punkte), netz.contains(punkte))
+
+
+def test_auch_ein_punkt_je_block_liefert_dasselbe(monkeypatch):
+    """Der aeusserste Fall, und er muss durchlaufen.
+
+    Bei einem sehr feinen Netz kann die Schaetzung auf einen Punkt je Block
+    fuehren. Das ist langsam, aber es darf nicht falsch sein -- sonst waere
+    die Richtigkeit von der Netzfeinheit abhaengig.
+    """
+    netz = quader()
+    rng = np.random.default_rng(7)
+    unten, oben = netz.bounds
+    punkte = rng.uniform(unten - 1.0, oben + 1.0, size=(60, 3))
+    erwartet = netz.contains(punkte)
+
+    monkeypatch.setattr(voxel_modul, "PAARBUDGET_BYTE", 1)
+    assert voxel_modul.blockgroesse(netz) == 1
+    assert np.array_equal(voxel_modul._im_netz(netz, punkte), erwartet)
+
+
+def test_die_blockgroesse_faellt_mit_der_dreieckszahl():
+    """Sie folgt aus dem Netz, nicht aus einer Faustregel."""
+    grob = trimesh.creation.cylinder(radius=3.0, height=4.0, sections=12)
+    fein = trimesh.creation.cylinder(radius=3.0, height=4.0, sections=512)
+    assert len(fein.faces) > len(grob.faces)
+    assert voxel_modul.blockgroesse(fein) < voxel_modul.blockgroesse(grob)
+    assert voxel_modul.blockgroesse(fein) >= 1
