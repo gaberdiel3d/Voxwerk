@@ -137,6 +137,33 @@ class TestBeideModelleStimmenUeberein:
         # Stirnflaeche, wo die Querkontraktion behindert ist.
         assert c_netz == pytest.approx(c_voxel, rel=2e-3)
 
+    def test_ein_graues_feld_wird_wie_sein_binarisiertes_gerechnet(self):
+        """Beide Seiten des Nachweises muessen dieselbe Geometrie meinen.
+
+        Vorher bildete die Funktion Lastflaeche und Volumen aus rho > 0,5, die
+        Steifigkeit aber aus dem vollen Feld -- mit einem grauen Feld waren das
+        zwei verschiedene Bauteile, nachgemessen bis 2,0 Prozent Unterschied.
+        Hinweis aus einer Durchsicht von aussen.
+        """
+        rng = np.random.default_rng(41)
+        gitter = Gitter(16, 5, 5, h_mm=VOXEL)
+        fall = Nachweisfall(
+            lager_achse=0,
+            lager_ebene_mm=0.0,
+            last_achse=0,
+            last_ebene_mm=16.0 * VOXEL,
+            kraft_N=(100.0, 0.0, 0.0),
+        )
+        basis = (rng.random(gitter.nel) > 0.25).astype(float)
+        grau = np.clip(basis + rng.uniform(-0.4, 0.4, gitter.nel), 0.0, 1.0)
+        binaer = (grau > 0.5).astype(float)
+        assert np.any((grau > 0.1) & (grau < 0.9)), "das Feld ist gar nicht grau"
+
+        c_grau, _n, v_grau = nachgiebigkeit_voxelmodell(grau, gitter, steifigkeit(PLA), fall)
+        c_bin, _m, v_bin = nachgiebigkeit_voxelmodell(binaer, gitter, steifigkeit(PLA), fall)
+        assert c_grau == pytest.approx(c_bin, rel=1e-12)
+        assert v_grau == pytest.approx(v_bin)
+
     def test_die_nachgiebigkeit_liegt_knapp_unter_der_handrechnung(self):
         """c = F * u = F * (F/A) / E * L -- fuer den frei querkontrahierenden Stab.
 

@@ -145,7 +145,11 @@ def nachgiebigkeit_voxelmodell(
 
     Der Strafexponent ist hier **1**: Nachgerechnet wird das Bauteil, wie es
     dasteht, nicht die Zwischenstufe der Optimierung. Graues Material gaebe es
-    im fertigen Bauteil ohnehin nicht mehr.
+    im fertigen Bauteil ohnehin nicht mehr -- **und die Funktion verlaesst sich
+    nicht mehr darauf**, sondern binarisiert selbst bei 0,5. Vorher bildete sie
+    Lastflaeche und Volumen binaer, die Steifigkeit aber aus dem vollen Feld;
+    mit einem grauen Feld verglich der Nachweis damit zwei verschiedene
+    Geometrien.
 
     Returns:
         Nachgiebigkeit, Zahl der Freiheitsgrade und Materialvolumen.
@@ -170,7 +174,15 @@ def nachgiebigkeit_voxelmodell(
         gitter, materiell, fall.last_achse, fall.last_ebene_mm, (1.0, 1.0, 1.0)
     )
     kraft = _auf_gesamtkraft(roh, fall.kraft_N)
-    skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
+    # **Beide Seiten aus derselben Geometrie.** Lastflaeche und Volumen folgen
+    # schon aus `materiell`; die Steifigkeit muss es auch, sonst vergleicht der
+    # Nachweis ein graues Voxelmodell gegen ein binaeres Netz. Bei binaerer
+    # Eingabe -- so laufen alle Messungen -- aendert das nichts; mit einem
+    # grauen Feld sind es bis zu 2,0 Prozent Unterschied bei exakt gleichem
+    # Volumen. Hinweis aus einer Durchsicht von aussen, nachgemessen.
+    skalierung = simp_skalierung(
+        materiell.astype(np.float64), e_min=e_min, strafexponent=strafexponent
+    )
     u = operator.loese(skalierung, kraft, verfahren=verfahren)
     volumen = float(np.count_nonzero(materiell)) * gitter.elementvolumen_mm3
     return float(kraft @ u), int(gitter.ndof), volumen
