@@ -2822,3 +2822,107 @@ der Filter steht hinter der Projektion und aendert nicht, wie scharf sie wird
 -- aber ungemessen. Als vorgemerkter Punkt aufgenommen, neben
 Mindestdurchmesser und Bewegungsgrenze, die aus demselben Grund schon
 dortstehen.
+
+---
+
+## MBB in vier Baurichtungen: N stimmt, E und W nicht (10.10.2026)
+
+Langelaar (2017), 3.4.1: MBB-Balken 180 x 60, R = 2,0 Elemente, 300
+MMA-Iterationen, p fest 3,0, keine Projektion, Nachgiebigkeit bezogen auf den
+Lauf ohne AM-Filter -- N 111 %, E 101 %, S 106 %, W 100,0 %.
+
+Nachgestellt in `spikes/m5_mbb_richtungen.py`. Die Baurichtung ist bei uns
+immer +z; eine andere Richtung entsteht deshalb nicht am Filter, sondern
+daran, **wie der Balken im Gitter liegt**.
+
+| Richtung | Baurichtung | c | c/c_ref | Langelaar | Abweichung |
+|---|---|---|---|---|---|
+| N | Hoehe + | 212,29 | 107,2 % | 111,0 % | -3,8 |
+| S | Hoehe - | 227,35 | 114,8 % | 106,0 % | +8,8 |
+| E | Laenge + | 320,26 | 161,7 % | 101,0 % | +60,7 |
+| W | Laenge - | 373,90 | 188,7 % | 100,0 % | +88,7 |
+
+**N stimmt auf 3,8 Punkte. E und W stimmen nicht, um 61 und 89 Punkte.** Der
+Vergleich ist damit **nicht** bestanden und M5 ist durch ihn nicht
+abgenommen.
+
+### Was dafuer nicht die Ursache ist -- gemessen, nicht argumentiert
+
+* **Kein Etikettenproblem.** Keine Zuordnung der vier Himmelsrichtungen
+  bringt E/W in die Naehe; das teure Paar bleibt in jeder Zuordnung 50 bis 83
+  Punkte zu hoch.
+* **Kein Aufbaufehler.** Die zwei Bezugslaeufe ohne AM-Filter geben bei
+  transponierten Gittern ((180,1,60) und (60,1,180)) **exakt** dieselbe
+  Nachgiebigkeit 198,1056. Der isotrop gesetzte Dichtefilter zeichnet also
+  keine Richtung aus, und alle vier Lagen rechnen dieselbe Aufgabe.
+* **Kein Fehler im Filter vorwaerts.** In beiden Gitterformen bleiben
+  "alles voll", eine Saeule in Baurichtung und eine 45-Grad-Treppe exakt
+  erhalten (1,000000), ueber 180 Schichten so gut wie ueber 60. Dazu ist der
+  Filter bitgenau gegen pyMOTO geprueft.
+* **Kein Fehler im Gradienten.** Differenzenquotient-Probe in beiden
+  Gitterformen bei gleicher Elementzahl und 10 gegen 30 bzw. 20 gegen 60
+  Schichten: groesste relative Fehler 1,3e-6 bis 3,3e-5, Median 5e-10 bis
+  3e-7 -- Rauschen des Differenzenquotienten.
+* **Nicht in erster Linie der Optimierer.** Gegenprobe bei 120 x 40: dem
+  optimierten Ergebnis wird der unbeschraenkte Entwurf gegenuebergestellt,
+  nachtraeglich durch den Filter gerechnet.
+
+  | Lage | (a) mit Filter optimiert | (b) unbeschraenkt, nachgefiltert | (a)/(b) |
+  |---|---|---|---|
+  | N | 219,02 | 5128,61 | 0,04x |
+  | S | 237,37 | 11314,09 | 0,02x |
+  | E | 237,32 | 249,07 | 0,95x |
+  | W | 280,79 | 245,97 | **1,14x** |
+
+  In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg --
+  er tut, was er soll. **In W findet er etwas 14 Prozent Schlechteres als
+  einen nachweislich zulaessigen Entwurf.** Das ist ein echter Mangel, aber
+  er erklaert 14 Punkte, nicht 89.
+
+### Was dabei eine eigene Fehlannahme widerlegt hat
+
+Zwischenzeitlich habe ich gemessen, wie viel Material der Filter einem
+unbeschraenkten Entwurf je Lage wegnimmt: N 19,6 %, S 26,3 %, E 4,3 %,
+W 5,8 %. Daraus habe ich geschlossen, E und W **muessten** billig sein, und
+das als Bestaetigung ausgegeben.
+
+Die Gegenprobe darueber widerlegt den Schluss: In N nimmt der Filter 19,6
+Prozent weg und die Nachgiebigkeit wird 25-mal schlechter, in E nimmt er 4,3
+Prozent weg und sie wird 1,22-mal schlechter. **Der Materialanteil ist kein
+Mass fuer die Nachgiebigkeitskosten** -- es kommt darauf an, *wo* das Material
+fehlt, und 4 Prozent an einer Anbindung wiegen mehr als 20 Prozent im
+Vollmaterial. Die Richtung meines Arguments stuetzt die Messung, die
+Groessenordnung nicht, und ich hatte sie fuer beides genommen (Fehler 50).
+
+### Eine Beobachtung, die bleibt
+
+Bei 120 x 40 lauten die Verhaeltnisse 107,3 / 116,3 / 116,3 / 137,6 Prozent,
+bei 180 x 60 dann 107,2 / 114,8 / 161,7 / 188,7. **N und S bleiben stabil, E
+und W werden mit dem feineren Gitter deutlich teurer.** Beide Lagen haben
+dreimal so viele Schichten wie N und S; dass die Selbststuetzbedingung sich
+ueber mehr Schichten staerker verkettet, ist zu erwarten -- bei ihm zeigt es
+sich aber nicht, obwohl seine Schichtzahlen dieselben sind (60 gegen 180).
+
+### Was offen bleibt und was es klaeren wuerde
+
+Drei Dinge am Aufbau sind **erschlossen, nicht nachgelesen** -- die Arbeit lag
+beim Nachstellen nicht mehr vor:
+
+1. Dass 180 x 60 ein eigenstaendiges Gebiet mit MBB-Randbedingungen ist und
+   nicht der halbe Balken einer Symmetrierechnung. Geschlossen daraus, dass E
+   und W sich bei ihm unterscheiden (101 gegen 100,0) -- bei einem
+   symmetrischen Vollbalken waeren sie Spiegelbilder und muessten gleich sein.
+2. Wie seine Himmelsrichtungen zu den Balkenachsen liegen, also auf welcher
+   Seite er die Symmetriekante zeichnet.
+3. Sein Volumenanteil. Angenommen ist 0,5, der uebliche Wert fuer den
+   MBB-Balken.
+
+Klaeren wuerde das die Abbildung zu seinem Abschnitt 3.4.1 (Gebietsskizze mit
+den vier Baurichtungen) samt der Parameterliste. **Bis dahin bleibt der
+Vergleich offen.** Die Etiketten passend zu drehen, bis die Reihenfolge
+stimmt, waere genau die Art Erklaerung, die wir vorher ausgeschlossen haben.
+
+Unabhaengig davon steht ein eigener Befund fest, der nichts mit der Quelle zu
+tun hat: **Der Optimierer findet in Lage W einen um 14 Prozent schlechteren
+Entwurf als einen, den wir hinschreiben koennen.** Das ist unser Problem,
+nicht seines, und es ist als eigener Punkt vorgemerkt.

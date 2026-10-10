@@ -289,7 +289,12 @@ Offen, in dieser Reihenfolge:
    Grauanteil, und den misst Mnd schon. Einschraenkung: gemessen ist ein Fall
    bei 50 Schichten; wer deutlich feiner rechnet, laesst
    `spikes/dichteanstieg_folgen.py` zuerst nochmal laufen
-6. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent
+6. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent -- **gerechnet,
+   nicht bestanden** (10.10.2026): N stimmt auf 3,8 Punkte, E und W liegen
+   61 und 89 Punkte zu hoch. Filter vorwaerts, Gradient, Aufbau und
+   Etikettenzuordnung sind als Ursache ausgeschlossen (Messungen in
+   `befunde.md`). Offen, weil drei Dinge am Aufbau erschlossen und nicht
+   nachgelesen sind; es klaert die Abbildung zu Langelaars Abschnitt 3.4.1
 6. Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen
 
 ### M6 bis M8 -- noch nicht begonnen
@@ -351,6 +356,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 47 | Die xi_0-Messung ausgewertet, indem ich das **Ende** der Ausgabe gelesen habe. Dort stand der Fall "mit Bruecken", der den Effekt nicht zeigt; daraufhin gesagt, die xi_0-Fortsetzung brauche es nicht. Der Fall "ohne Bruecken" weiter oben zeigt ihn deutlich: 62,3 % steigende Graupaare, Zwischendichte 0,164 unten gegen 0,666 oben. Dazu kam, dass gerade der entlastende Fall mit dem NaN-Gradienten aus Fehler 46 gerechnet war -- die Zahl, auf die ich mich stuetzte, war die unzuverlaessigste der ganzen Messung | eigene Durchsicht beim Nachlesen der vollen Datei, wenige Minuten nach der Aussage. **Wiederholung von Fehler 44** |
 | 48 | Nach der Korrektur von Fehler 46 gesagt, der NaN sei weg -- er war es nicht. Dieselbe Fehlerklasse stand zwei Zeilen weiter noch zweimal da, und meine Begruendung, warum *jene* Stelle sicher sei, war falsch gerechnet: Geprueft hatte ich, ob der Nenner exakt null wird; ueberlaufen tut die Division aber schon, sobald er unter die kleinste **normale** Zahl faellt. Beim Umbau dann der naechste Fehlschluss: auf den groessten Term normiert, obwohl die Terme `1 - rho` negativ sein koennen -- die gedruckte Dichte darf 1 um sqrt(eps)/2 ueberschiessen. Ein winziger positiver Teiler blies die negativen Terme auf, bis ihre vierzigste Potenz ueberlief. Normiert wird auf den groessten **Betrag** | der naechste Messlauf warnte wieder, eine Zeile hoeher; der zweite Fehlschluss fiel im eigenen Suchskript auf, das daraufhin 27 statt 2 Treffer meldete |
 | 49 | Im Kettentest `sqrt(eps)/2` als Schranke fuer die Bewegung beim Nachfiltern behauptet -- **obwohl ich genau diese Schranke im Mustertest schon einmal als falsch erkannt und durch den Fixpunkt ersetzt hatte**. Sie gilt nur fuer die erste ungestuetzte Schicht; danach geht der Rest einer Schicht als Stuetzwert in die naechste ein und waechst in einen Fixpunkt (0,0319 bei fuenf wirksamen Stuetzen). Gehalten hat die Behauptung nur, weil das Gitter dort vier Schichten hoch ist. Die Schranke stand damit zweimal im Code, einmal richtig hergeleitet und einmal falsch behauptet -- und war selbst nirgends geprueft | eine Messung mit 50 Schichten: Bewegung 1,2e-2 gegen die behauptete Schranke 5,0e-3 |
+| 50 | Beim MBB-Vergleich gemessen, wie viel Material der Filter je Baurichtung wegnimmt (N 19,6 %, E 4,3 %), und daraus geschlossen, E muesse billig sein -- als **Bestaetigung** meiner Begruendung ausgegeben. Die Gegenprobe widerlegt den Schluss: In N nimmt der Filter 19,6 Prozent weg und die Nachgiebigkeit wird 25-mal schlechter, in E 4,3 Prozent und sie wird 1,22-mal schlechter. Der Materialanteil ist kein Mass fuer die Nachgiebigkeitskosten -- es kommt darauf an, **wo** das Material fehlt | die naechste Messung derselben Reihe, zehn Minuten spaeter |
 
 ### Was ich daraus mitnehme
 
@@ -438,6 +444,14 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     lesen und jeden Fall einzeln hinschreiben, bevor irgendeine Folgerung
     faellt.
 
+28. **Ein naheliegendes Mass ist nicht das gesuchte Mass.** Fehler 50.
+    Gefragt war, was eine Baurichtung an **Nachgiebigkeit** kostet;
+    gemessen habe ich, was sie an **Material** kostet, weil das leichter
+    zu messen war. Beides klingt nach demselben und ist es nicht: Vier
+    Prozent an einer Anbindung wiegen mehr als zwanzig im Vollmaterial.
+    Wenn ein Ersatzmass einspringt, gehoert dazugesagt, dass es eins ist
+    -- und am Ende die Groesse gemessen, um die es ging.
+
 27. **Eine hergeleitete Groesse gehoert an eine Stelle, und sie gehoert
     geprueft.** Fehler 49. Dieselbe Schranke stand zweimal im Code: im
     Mustertest richtig hergeleitet, im Kettentest falsch behauptet. Dass die
@@ -501,6 +515,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Die doppelte Kruemel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr wuerde das verwischen |
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
 | `xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau. **Von aussen kam der Hinweis auf c0**, und der wiegt schwerer als xold: Die Zielfunktion wird auf ihren Startwert normiert, und beim Fortsetzen wird dieser Wert aus dem **fortgesetzten** Entwurf neu gebildet statt aus dem urspruenglichen Start. MMA sieht danach eine anders skalierte Aufgabe -- das erklaert die 0,034 womoeglich besser als der fehlende MMA-Zustand |
+| Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
 | ~~Fortsetzung auf xi_0 im Ueberhangfilter~~ | **erledigt 10.10.2026: gemessen, wird nicht gebaut** | Der Effekt tritt auf, kostet aber keine Druckbarkeit -- kein Element wechselt beim Nachfiltern die Schwelle. Siehe `befunde.md`, "Stoert der Dichteanstieg?". Dieselbe Messung hat `sqrt(eps)/2` als falsche Schranke im Kettentest aufgedeckt |
 | beta_ende = 16 und den beta-Fahrplan mit Filter in der Kette nachpruefen | **vor der M5-Abnahme**, zusammen mit Mindestdurchmesser und Bewegungsgrenze | Beide Entscheidungen sind am 05.10. gemessen worden, der Ueberhangfilter kam am 10.10. in die Kette (62846d7). Die Zahlen gelten also fuer eine andere Kette als die, die wir jetzt rechnen. Dass sie uebertragen, ist plausibel -- der Filter steht hinter der Projektion und aendert nicht, wie scharf sie wird -- aber ungemessen. Dieselbe Begruendung steht schon hinter den beiden Zeilen darunter; hier fehlte sie noch |
 | Mindestdurchmesser mit Ueberhangfilter neu messen | M5, sobald der Filter in der Kette haengt | Langelaar (2017), Abschnitt 3.4.4: 'Neither the AM filter nor the Heaviside projection preserve length scale.' Die Einhaltung aus M2 wurde ohne den Filter gemessen und gilt damit nicht unbesehen weiter |
