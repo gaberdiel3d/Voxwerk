@@ -341,6 +341,8 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 43 | `spikes/m4_anisotropie.py` unformatiert committet (a5eee8e) und im Arbeitsstand trotzdem "ruff sauber" vermerkt. ruff war zu diesem Zeitpunkt von Smart App Control blockiert, geprueft wurde nur die Syntax mit `ast.parse` | `ruff format --check` nach dem Abschalten von SAC |
 | 44 | Aus dem halben Messlauf geschlossen: "Das engere beta-Raster schadet nicht, es beruhigt sogar" -- gesagt, waehrend die zweite Aufgabe noch rechnete. Sie ergab das Gegenteil: 4,4 % weichere Nachgiebigkeit, mehr Graubereich, duennere Stellen, erstmals Kruemel | die zweite Aufgabe desselben Spikes, zwanzig Minuten spaeter |
 | 45 | Die Verlaufsdatei wurde immer mit "w" geoeffnet, auch beim Fortsetzen -- alle Iterationen vor dem Checkpoint waren damit weg. Ausgerechnet der Verlauf, fuer den die Datei da ist | **Durchsicht von aussen (GPT)**, nicht von mir und nicht von den Tests |
+| 46 | Im Rueckwaertsgang des Brueckenterms standen `Bruecke^(P-1)` und sein Kehrwert direkt nebeneinander. Bei winziger, aber **positiver** Bruecke laeuft `Bruecke^39` unter die kleinste normale Zahl, der Kehrwert wird unendlich -- die Bedingung `Bruecke > 0` traf weiter zu und schuetzte nicht. Unendlich mal die untergelaufene Null daneben ergab NaN mitten im Gradienten. Der Faktor kuerzt sich analytisch heraus und haette nie einzeln dastehen duerfen | **RuntimeWarnings in einem Messlauf.** 765 Tests liefen gruen: ihre Gitter waren zu flach, um das Fenster (Bruecke unter etwa 1,25e-8) zu treffen |
+| 47 | Die xi_0-Messung ausgewertet, indem ich das **Ende** der Ausgabe gelesen habe. Dort stand der Fall "mit Bruecken", der den Effekt nicht zeigt; daraufhin gesagt, die xi_0-Fortsetzung brauche es nicht. Der Fall "ohne Bruecken" weiter oben zeigt ihn deutlich: 62,3 % steigende Graupaare, Zwischendichte 0,164 unten gegen 0,666 oben. Dazu kam, dass gerade der entlastende Fall mit dem NaN-Gradienten aus Fehler 46 gerechnet war -- die Zahl, auf die ich mich stuetzte, war die unzuverlaessigste der ganzen Messung | eigene Durchsicht beim Nachlesen der vollen Datei, wenige Minuten nach der Aussage. **Wiederholung von Fehler 44** |
 
 ### Was ich daraus mitnehme
 
@@ -418,6 +420,24 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     sagte, er sei der schlechteste. Dass der Spike zwei Aufgaben rechnet, war
     genau dafuer gebaut -- und dann habe ich nach der ersten geschlossen. Ein
     Zwischenstand darf Zahlen nennen, aber keine Folgerung.
+
+23. **`tail` ist kein Auswerten.** Fehler 47, und damit Fehler 44 zum zweiten
+    Mal -- dieselbe Lehre hat beim ersten Mal offenbar nicht gegriffen, weil
+    sie als "nicht zu frueh schliessen" gemerkt war. Der Kern ist aber nicht
+    der Zeitpunkt, sondern die **Vollstaendigkeit**: ein Spike, der zwei
+    Faelle rechnet, hat zwei Ergebnisse, und wer eines davon sieht, hat keines.
+    Konkret: bei einer Messung mit mehreren Faellen die Ausgabe von **oben**
+    lesen und jeden Fall einzeln hinschreiben, bevor irgendeine Folgerung
+    faellt.
+
+24. **RuntimeWarnings sind Befunde, keine Begleitmusik.** Fehler 46. Eine
+    Warnung aus **eigenem** Quelltext ist ein Fehler, bis das Gegenteil
+    gezeigt ist. Und sie wiegt mehr als eine gruene Suite: Tests pruefen die
+    Faelle, die man sich vorgestellt hat, Warnungen melden die, die wirklich
+    vorkamen. Beim Nachstellen `np.seterr(invalid="raise", divide="raise",
+    over="raise", under="ignore")` setzen, nicht `all="raise"` -- der
+    harmlose Unterlauf kommt sonst zuerst und verdeckt die Stelle, die man
+    sucht. Genau das ist hier beim ersten Versuch passiert.
 
 21. **Wenn eine Pruefung nicht laufen kann, das in den Commit schreiben.**
     Fehler 43. "ruff sauber" stand im Dokument, waehrend ruff blockiert war.
