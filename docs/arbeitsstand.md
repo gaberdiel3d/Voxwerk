@@ -343,6 +343,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 45 | Die Verlaufsdatei wurde immer mit "w" geoeffnet, auch beim Fortsetzen -- alle Iterationen vor dem Checkpoint waren damit weg. Ausgerechnet der Verlauf, fuer den die Datei da ist | **Durchsicht von aussen (GPT)**, nicht von mir und nicht von den Tests |
 | 46 | Im Rueckwaertsgang des Brueckenterms standen `Bruecke^(P-1)` und sein Kehrwert direkt nebeneinander. Bei winziger, aber **positiver** Bruecke laeuft `Bruecke^39` unter die kleinste normale Zahl, der Kehrwert wird unendlich -- die Bedingung `Bruecke > 0` traf weiter zu und schuetzte nicht. Unendlich mal die untergelaufene Null daneben ergab NaN mitten im Gradienten. Der Faktor kuerzt sich analytisch heraus und haette nie einzeln dastehen duerfen | **RuntimeWarnings in einem Messlauf.** 765 Tests liefen gruen: ihre Gitter waren zu flach, um das Fenster (Bruecke unter etwa 1,25e-8) zu treffen |
 | 47 | Die xi_0-Messung ausgewertet, indem ich das **Ende** der Ausgabe gelesen habe. Dort stand der Fall "mit Bruecken", der den Effekt nicht zeigt; daraufhin gesagt, die xi_0-Fortsetzung brauche es nicht. Der Fall "ohne Bruecken" weiter oben zeigt ihn deutlich: 62,3 % steigende Graupaare, Zwischendichte 0,164 unten gegen 0,666 oben. Dazu kam, dass gerade der entlastende Fall mit dem NaN-Gradienten aus Fehler 46 gerechnet war -- die Zahl, auf die ich mich stuetzte, war die unzuverlaessigste der ganzen Messung | eigene Durchsicht beim Nachlesen der vollen Datei, wenige Minuten nach der Aussage. **Wiederholung von Fehler 44** |
+| 48 | Nach der Korrektur von Fehler 46 gesagt, der NaN sei weg -- er war es nicht. Dieselbe Fehlerklasse stand zwei Zeilen weiter noch zweimal da, und meine Begruendung, warum *jene* Stelle sicher sei, war falsch gerechnet: Geprueft hatte ich, ob der Nenner exakt null wird; ueberlaufen tut die Division aber schon, sobald er unter die kleinste **normale** Zahl faellt. Beim Umbau dann der naechste Fehlschluss: auf den groessten Term normiert, obwohl die Terme `1 - rho` negativ sein koennen -- die gedruckte Dichte darf 1 um sqrt(eps)/2 ueberschiessen. Ein winziger positiver Teiler blies die negativen Terme auf, bis ihre vierzigste Potenz ueberlief. Normiert wird auf den groessten **Betrag** | der naechste Messlauf warnte wieder, eine Zeile hoeher; der zweite Fehlschluss fiel im eigenen Suchskript auf, das daraufhin 27 statt 2 Treffer meldete |
 
 ### Was ich daraus mitnehme
 
@@ -429,6 +430,22 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Konkret: bei einer Messung mit mehreren Faellen die Ausgabe von **oben**
     lesen und jeden Fall einzeln hinschreiben, bevor irgendeine Folgerung
     faellt.
+
+25. **Eine Fehlerklasse nicht an einer Stelle beheben.** Fehler 48. Der
+    kritische Ausdruck stand dreimal im Rueckwaertsgang; ich habe die
+    gemeldete Stelle behoben und die Meldung fuer erledigt erklaert, statt zu
+    fragen, wo derselbe Ausdruck noch steht. Danach reicht es auch nicht, den
+    Test zu schreiben, der den behobenen Fall deckt -- erst dieselbe Suche
+    noch einmal, **breiter**, zeigt, ob die Klasse erledigt ist. Und wenn
+    dieselbe Rechnung an mehreren Stellen steht, gehoert sie an **eine**;
+    dann kann sie nur einmal falsch sein.
+
+26. **Eine Schranke gilt fuer den Wertebereich, den sie annimmt.** Zweite
+    Haelfte von Fehler 48. "Auf den groessten Term normiert ist alles in
+    [0, 1]" stimmt nur fuer nicht negative Terme. Dass die gedruckte Dichte
+    1 ueberschiesst, steht seit Wochen in diesem Dokument -- und `1 - rho`
+    wird dadurch negativ. Beim Herleiten einer Schranke die Vorzeichen
+    mitnehmen, nicht nur die Groessenordnungen.
 
 24. **RuntimeWarnings sind Befunde, keine Begleitmusik.** Fehler 46. Eine
     Warnung aus **eigenem** Quelltext ist ein Fehler, bis das Gegenteil
