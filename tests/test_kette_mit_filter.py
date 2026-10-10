@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen import gesaettigter_rest
 
 from strukturoptimierer.core import (
     Aufgabe,
@@ -175,10 +176,19 @@ class TestLauf:
         """Der eigentliche Zweck von M5.
 
         Geprueft wird nicht, ob sich die Dichte beim nochmaligen Filtern
-        bewegt -- das tut sie immer um `sqrt(eps)/2`, weil das glatte Minimum
-        bei ungleichen Eingaben einen Rest laesst. Geprueft wird, ob dabei ein
-        Element die **Entscheidungsschwelle** wechselt. Genau das hiesse, dass
-        der Entwurf nicht druckbar ist, sondern nur gefiltert wurde.
+        bewegt -- das tut sie immer, weil das glatte Minimum bei ungleichen
+        Eingaben einen Rest laesst. Geprueft wird, ob dabei ein Element die
+        **Entscheidungsschwelle** wechselt. Genau das hiesse, dass der Entwurf
+        nicht druckbar ist, sondern nur gefiltert wurde.
+
+        Die Bewegung selbst wird gegen den gesaettigten Rest geprueft, nicht
+        gegen `sqrt(eps)/2`. Hier stand `sqrt(eps)/2`, und das war falsch:
+        Diese Schranke gilt nur fuer die erste ungestuetzte Schicht, danach
+        waechst der Rest von Schicht zu Schicht. Gehalten hat die Behauptung
+        nur, weil dieses Gitter vier Schichten hoch ist. Aufgefallen ist sie
+        bei einer Messung mit 50 Schichten, wo die Bewegung 1,2e-2 erreichte
+        -- mehr als das Doppelte der alten Schranke und immer noch klar unter
+        dem Fixpunkt 0,0319.
         """
         a = aufgabe(nelx=14, nely=10, nelz=4)
         lauf = fuehre_lauf_aus(
@@ -192,8 +202,11 @@ class TestLauf:
 
         gewechselt = int(np.count_nonzero((nochmal >= 0.5) != (dichte >= 0.5)))
         assert gewechselt == 0, f"{gewechselt} Elemente waren doch nicht druckbar"
-        # Und die Bewegung bleibt in der hergeleiteten Schranke.
-        assert np.abs(nochmal - dichte).max() <= np.sqrt(filter_.eps) / 2.0 + 1e-9
+        # Und die Bewegung bleibt in der hergeleiteten Schranke. Im vollen
+        # Gitter werden fuenf Stuetzen wirksam, nicht drei wie in einer
+        # Scheibe von einem Element Dicke.
+        schranke = gesaettigter_rest(filter_, n_stuetzen=len(filter_.stuetzversaetze))
+        assert np.abs(nochmal - dichte).max() <= schranke + 1e-9
 
     def test_der_lauf_trifft_das_zielvolumen_trotz_filter(self):
         """Der Filter nimmt Material weg -- der Optimierer muss nachlegen."""

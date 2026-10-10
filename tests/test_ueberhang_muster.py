@@ -32,6 +32,7 @@ from typing import NamedTuple
 
 import numpy as np
 import pytest
+from hilfen import gesaettigter_rest
 
 from strukturoptimierer.core import Gitter, Zonen
 from strukturoptimierer.manufacturing import Ueberhangfilter
@@ -87,40 +88,6 @@ def muster() -> np.ndarray:
 # --------------------------------------------------------------------------- #
 
 
-def gesaettigter_rest(filter_: Ueberhangfilter, n_stuetzen: int = 3) -> float:
-    """Obere Schranke fuer alles, was der Filter entfernt haben sollte.
-
-    `sqrt(eps)/2` gilt nur fuer die **erste** ungestuetzte Schicht. Danach geht
-    der Rest einer Schicht als Stuetzwert in die naechste ein und waechst:
-    gemessen 0,0050, dann 0,0087, 0,0116, 0,0141 und so fort. Die Folge
-
-        r_neu = smin(1, smax(r, r, r))
-
-    laeuft aber in einen Fixpunkt, weil `smax` mit Q < P kleine Werte
-    schrumpfen laesst und das glatte Minimum nur `sqrt(eps)/2` wieder
-    hinzufuegt. Mit den Vorgabewerten liegt er bei 0,0288, also bei knapp
-    6 % der Entscheidungsschwelle.
-
-    **Das ist eine echte obere Schranke, keine Faustregel:** Liegen alle drei
-    Stuetzen eines Elements auf dem Fixpunkt, kommt genau er wieder heraus.
-    Per Induktion kann damit kein Element darueber steigen, dessen Blaupause
-    hoechstens 1 ist.
-
-    In der Scheibe von einem Element Dicke sind drei Stuetzen wirksam; Q kommt
-    unveraendert aus n_S = 5, wie es die Arbeit am Gebietsrand auch haelt.
-    """
-    r = 0.0
-    for _ in range(1000):
-        gross_xi = (n_stuetzen * r**filter_.p) ** (1.0 / filter_.q)
-        neu = (
-            1.0 + gross_xi - np.sqrt((1.0 - gross_xi) ** 2 + filter_.eps) + np.sqrt(filter_.eps)
-        ) / 2.0
-        if abs(neu - r) < 1e-15:
-            return float(neu)
-        r = neu
-    raise AssertionError("Der Rest laeuft nicht in einen Fixpunkt -- Formel pruefen.")
-
-
 class Probe(NamedTuple):
     """Blaupause, gedrucktes Feld und die beiden Schranken."""
 
@@ -145,7 +112,7 @@ def probe() -> Probe:
     return Probe(
         feld=feld,
         xi=xi,
-        weg=gesaettigter_rest(filter_),
+        weg=gesaettigter_rest(filter_, n_stuetzen=3),
         voll=1.0 - float(np.sqrt(filter_.eps)) / 2.0,
     )
 
@@ -362,3 +329,92 @@ class TestGegenprobe:
         )
         entfernt = int(np.count_nonzero((probe.feld > SCHWELLE) & (probe.xi < SCHWELLE)))
         assert entfernt >= mindestens, f"nur {entfernt} entfernt, mindestens {mindestens} erwartet"
+
+
+# --------------------------------------------------------------------------- #
+# Die Schranke selbst
+# --------------------------------------------------------------------------- #
+
+
+class TestGesaettigterRest:
+    """Prueft `hilfen.gesaettigter_rest` gegen den Filter, nicht gegen sich selbst.
+
+    Die Funktion rechnet eine Folge nach, die der Filter erzeugen soll. Ob er
+    sie wirklich erzeugt, stand nirgends -- sie war Schranke in zwei
+    Testreihen und selbst ungeprueft. Genau in dieser Luecke hat ueberdauert,
+    dass im Kettentest `sqrt(eps)/2` als Schranke stand: Dort ist das Gitter
+    vier Schichten hoch, und so weit stimmt es ungefaehr.
+    """
+
+    HOCH = 30
+
+    @staticmethod
+    def schwebende_saeule(hoch: int) -> tuple[Ueberhangfilter, list[float]]:
+        """Nichts auf dem Bett, darueber alles -- der Rest haeuft sich auf.
+
+        Ein breites Gitter, damit die inneren Elemente alle fuenf Stuetzen
+        haben; am Rand sind es weniger, und das Maximum je Schicht soll den
+        inneren Fall zeigen.
+        """
+        gitter = Gitter(9, 9, hoch, h_mm=1.0)
+        nel = gitter.nel
+        zonen = Zonen(
+            aktiv=np.ones(nel, dtype=bool),
+            fest=np.zeros(nel, dtype=bool),
+            leer=np.zeros(nel, dtype=bool),
+        )
+        filter_ = Ueberhangfilter(gitter, zonen, winkel_grad=45.0)
+
+        blaupause = np.ones((hoch, 9, 9))
+        blaupause[0] = 0.0
+        gedruckt = filter_.gedruckte_dichte(blaupause.ravel()).reshape((hoch, 9, 9))
+        return filter_, [float(gedruckt[k].max()) for k in range(hoch)]
+
+    def test_auf_dem_bett_bleibt_nichts_stehen(self):
+        _, hoch = self.schwebende_saeule(self.HOCH)
+        assert hoch[0] == pytest.approx(0.0)
+
+    def test_die_erste_schicht_ist_das_glatte_minimum_aus_eins_und_null(self):
+        """Nicht `sqrt(eps)/2`, sondern der genaue Wert von `smin(1, 0)`.
+
+        `sqrt(eps)/2` ist der Rest, den das glatte Minimum bei **gleichen**
+        Eingaben laesst. Hier sind sie maximal ungleich, und dann steht
+        `(1 - sqrt(1 + eps) + sqrt(eps)) / 2` da -- 0,004975 statt 0,005000.
+        """
+        filter_, hoch = self.schwebende_saeule(self.HOCH)
+        genau = (1.0 - np.sqrt(1.0 + filter_.eps) + np.sqrt(filter_.eps)) / 2.0
+        assert hoch[1] == pytest.approx(genau, rel=1e-12)
+
+    def test_der_rest_waechst_von_schicht_zu_schicht(self):
+        _, hoch = self.schwebende_saeule(self.HOCH)
+        for k in range(1, self.HOCH - 1):
+            assert hoch[k + 1] >= hoch[k] - 1e-15, f"Schicht {k + 1} faellt gegen {k}"
+
+    def test_sqrt_eps_halbe_ist_keine_schranke(self):
+        """Der Fehler, der im Kettentest ueberdauert hat, als Behauptung.
+
+        Schon die zweite getragene Schicht liegt darueber. Wer diese Schranke
+        irgendwo wieder einsetzt, soll hier scheitern.
+        """
+        filter_, hoch = self.schwebende_saeule(self.HOCH)
+        zu_klein = np.sqrt(filter_.eps) / 2.0
+        darueber = [k for k in range(1, self.HOCH) if hoch[k] > zu_klein + 1e-12]
+        assert darueber and darueber[0] == 2, (
+            f"erwartet war Schicht 2, ueberschritten wird ab {darueber[:1]}"
+        )
+        assert hoch[-1] > 2.0 * zu_klein
+
+    def test_der_fixpunkt_ist_eine_echte_obere_schranke(self):
+        filter_, hoch = self.schwebende_saeule(self.HOCH)
+        schranke = gesaettigter_rest(filter_, n_stuetzen=5)
+        assert max(hoch) <= schranke + 1e-12
+
+    def test_der_rest_laeuft_in_den_fixpunkt(self):
+        """Nicht nur darunter bleiben -- auch hinkommen.
+
+        Sonst waere die Schranke beliebig gross und trotzdem "echt". Nach 30
+        Schichten sind es ueber 96 Prozent.
+        """
+        filter_, hoch = self.schwebende_saeule(self.HOCH)
+        schranke = gesaettigter_rest(filter_, n_stuetzen=5)
+        assert hoch[-1] >= 0.95 * schranke
