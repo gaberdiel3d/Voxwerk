@@ -363,7 +363,10 @@ def optimiere(
     if protokoll_datei is not None:
         pfad = Path(protokoll_datei)
         pfad.parent.mkdir(parents=True, exist_ok=True)
-        schreiber = pfad.open("w", encoding="utf-8")
+        # Ein fortgesetzter Lauf **haengt an**. Mit "w" waere der Verlauf der
+        # Iterationen vor dem Checkpoint beim Fortsetzen verloren -- und genau
+        # dieser Verlauf ist der Grund, warum es die Datei gibt.
+        schreiber = pfad.open("a" if erste_iteration > 0 else "w", encoding="utf-8")
 
     bezug: float | None = None
     werte = None

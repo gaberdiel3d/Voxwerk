@@ -258,6 +258,26 @@ class TestSchleife:
         assert ergebnis.abbruchgrund == "konvergiert"
         assert ergebnis.iterationen < 60
 
+    def test_ein_fortgesetzter_lauf_behaelt_den_bisherigen_verlauf(self, tmp_path):
+        """Sonst waere die Verlaufsdatei nach dem Fortsetzen wertlos.
+
+        Gefunden bei einer Durchsicht von aussen: Die Datei wurde immer mit
+        "w" geoeffnet, auch beim Fortsetzen -- die Iterationen vor dem
+        Checkpoint waren damit weg. Genau sie sind der Grund, warum es die
+        Datei ueberhaupt gibt.
+        """
+        datei = tmp_path / "verlauf.jsonl"
+        k = Konstanten(max_iterationen=4, strafexponent_alle=1, beta_alle=1)
+        _, erster = self.laufe(konstanten=k, protokoll_datei=datei)
+        vorher = datei.read_text(encoding="utf-8").splitlines()
+        assert len(vorher) == erster.iterationen
+
+        weiter = Konstanten(max_iterationen=7, strafexponent_alle=1, beta_alle=1)
+        self.laufe(konstanten=weiter, erste_iteration=4, protokoll_datei=datei)
+        nachher = datei.read_text(encoding="utf-8").splitlines()
+        assert nachher[: len(vorher)] == vorher, "der bisherige Verlauf wurde ueberschrieben"
+        assert len(nachher) > len(vorher), "der fortgesetzte Lauf hat nichts angehaengt"
+
     def test_vor_dem_ende_der_fortsetzung_wird_nicht_abgebrochen(self):
         """Sonst bliebe der Lauf bei p = 1 und beta = 1 stehen."""
         konstanten = Konstanten(

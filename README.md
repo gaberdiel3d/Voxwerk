@@ -8,7 +8,9 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-**M3 abgeschlossen.** Als Naechstes M4: orthotrope Steifigkeit.
+**M4 abgeschlossen, M5 laeuft.** Der Ueberhangfilter mit Brueckenterm und die
+Pruefung am Netz stehen; offen ist, beides in die Entwurfskette und die
+Optimierungsschleife zu haengen. Den genauen Stand fuehrt `docs/arbeitsstand.md`.
 
 | Spike aus M0 | Stand |
 |---|---|
