@@ -14,8 +14,11 @@ Je Schicht gilt:
 * **Verankerung** wie in OrcaSlicer: Testlinien in Brueckenrichtung muessen an
   beiden Enden auf gestuetztem Material der Schicht darunter liegen. Ist nur
   ein Ende gestuetzt, ist es ein Ueberhang, keine Bruecke.
-* **Laenge** wie in OrcaSlicer: Eine Bruecke ist zulaessig, wenn ihr
-  umschliessendes Rechteck in beiden Achsrichtungen kuerzer als L ist.
+* **Laenge**: die freie Spannweite entlang der Brueckenrichtung. Das Konzept
+  nennt hier das umschliessende Rechteck "in beiden Achsrichtungen"; davon
+  weicht diese Umsetzung bewusst ab, weil woertlich genommen eine Bruecke als
+  zu lang gaelte, die nur kurz spannt und bloss breit ist. Entschieden vom
+  Nutzer am 10.10.2026.
 
 **Dieser Schritt ist nicht ableitbar und wirkt nicht in der Optimierung** --
 dort wirkt der Brueckenterm im Ueberhangfilter. Er ist die Kontrolle hinterher.
@@ -254,8 +257,20 @@ def pruefe_bruecken(
                 continue
             ungestuetzt_gesamt += teil.area
             _, offen, abschnitte = _brueckenrichtung(teil, stuetzflaeche, abstand)
-            x0, y0, x1, y1 = teil.bounds
-            laenge = max(x1 - x0, y1 - y0)
+            # **Gemessen wird entlang der Brueckenrichtung, nicht am
+            # umschliessenden Rechteck.** Das Konzept nennt das Rechteck "in
+            # beiden Achsrichtungen", und so stand es hier zuerst. Woertlich
+            # genommen gilt damit aber eine Bruecke als zu lang, die nur 6 mm
+            # spannt und 12 mm **entlang** ihrer Auflager breit ist -- das
+            # Filament liegt dort nur 6 mm frei. Entschieden am 10.10.2026.
+            #
+            # Die Testlinien liefern das ohne Zusatzaufwand: Sie laufen in
+            # Brueckenrichtung und sind auf die ungestuetzte Flaeche
+            # zugeschnitten, ihre Laenge **ist** die freie Spannweite. Die
+            # laengste von ihnen entscheidet. Mit dem Linienabstand als
+            # Raster kann sie das wahre Maximum knapp unterschreiten; der
+            # Abstand ist deshalb eine halbe Voxelkante.
+            laenge = max((s.length for s in abschnitte), default=0.0)
             ort = (float(teil.centroid.x), float(teil.centroid.y))
 
             if offen > 0:

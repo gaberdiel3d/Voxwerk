@@ -41,7 +41,7 @@ def _quader(laenge, breite, hoehe, mitte):
     )
 
 
-def zwei_pfeiler_mit_platte(spalt_mm: float):
+def zwei_pfeiler_mit_platte(spalt_mm: float, tiefe_mm: float | None = None):
     """Zwei Pfeiler, darueber eine durchgehende Platte.
 
     Der Spalt zwischen den Pfeilern ist die Brueckenlaenge. Die Platte liegt
@@ -51,7 +51,7 @@ def zwei_pfeiler_mit_platte(spalt_mm: float):
     # des Konzepts prueft das umschliessende Rechteck in **beiden**
     # Achsrichtungen; bei einer Tiefe von 10 mm schluege jede Bruecke schon
     # wegen der Tiefe an, und der Test wuerde nichts ueber den Spalt aussagen.
-    tiefe = 6.0
+    tiefe = 6.0 if tiefe_mm is None else tiefe_mm
     pfeiler_breite, hoehe, dicke = 10.0, 20.0, 2.0
     versatz = spalt_mm / 2.0 + pfeiler_breite / 2.0
     gesamt = spalt_mm + 2.0 * pfeiler_breite
@@ -171,6 +171,22 @@ class TestSchwelle:
     def test_ueber_der_grenze_wird_gemeldet(self, spalt):
         befund = pruefe(zwei_pfeiler_mit_platte(spalt), laenge_mm=10.0)
         assert [m for m in befund.meldungen if m.art == "zu_lang"], f"Spalt {spalt}"
+
+    def test_eine_breite_aber_kurz_spannende_bruecke_ist_zulaessig(self):
+        """Der Fall, der die Entscheidung vom 10.10.2026 ausmacht.
+
+        Das Bauteil ist 24 mm tief, also mehr als doppelt so breit wie die
+        erlaubten 10 mm -- aber der Spalt betraegt nur 6 mm. Das Filament
+        liegt nirgends laenger als 4 mm frei. Nach dem umschliessenden
+        Rechteck waere das zu lang, nach der Spannweite nicht. Gemessen wird
+        die Spannweite.
+        """
+        tief = zwei_pfeiler_mit_platte(6.0, tiefe_mm=24.0)
+        befund = pruefe(tief, laenge_mm=10.0)
+        zu_lang = [m for m in befund.meldungen if m.art == "zu_lang"]
+        assert not zu_lang, f"breit, aber kurz spannend -- und doch gemeldet: {zu_lang}"
+        # Die Flaeche ist trotzdem gross: (6 - 2) mal 24 mm.
+        assert befund.ungestuetzte_flaeche_mm2 == pytest.approx(meldelaenge(6.0) * 24.0)
 
     def test_dieselbe_bruecke_bei_groesserer_erlaubter_laenge(self):
         """Dasselbe Teil, nur eine andere Vorgabe -- und die Meldung verschwindet."""
