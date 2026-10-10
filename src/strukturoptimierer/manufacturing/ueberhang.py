@@ -172,6 +172,21 @@ def _versetzt_zurueck(wert: np.ndarray, dy: int, dx: int) -> np.ndarray:
     return aus
 
 
+class Kandidat(NamedTuple):
+    """Ein Ankerpaar und was die Rueckwaertsrechnung davon braucht.
+
+    `terme` sind die `1 - Wert` der ganzen Spanne, in der Reihenfolge, in der
+    die Summe gebildet wurde. Die Rueckwaertsrechnung braucht sie, weil ihr
+    groesster die Normierung festlegt -- siehe `_normierter_anteil`. Gespeichert
+    wird ein Kandidat trotzdem nicht: Er lebt nur innerhalb einer
+    Schleifenrunde.
+    """
+
+    wert: np.ndarray
+    q: float
+    terme: list[np.ndarray]
+
+
 class Durchlauf(NamedTuple):
     """Was ein Schichtdurchlauf hinterlaesst.
 
@@ -184,7 +199,6 @@ class Durchlauf(NamedTuple):
 
     xi: np.ndarray
     gross_xis: list[np.ndarray | None]
-    summen: list[np.ndarray | None]
     anker: list[np.ndarray | None]
     bruecken: list[np.ndarray | None]
     traeger: list[np.ndarray | None]
@@ -278,21 +292,84 @@ class Ueberhangfilter(Entwurfsstufe):
     # Die beiden glatten Operatoren
     # ----------------------------------------------------------------- #
 
-    def _smax(self, unten: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _stuetzterme(self, unten: np.ndarray) -> list[np.ndarray]:
+        """Die Terme `xi + shift` ueber den Stuetzbereich, einer je Versatz."""
+        return [_versetzt(unten, int(dy), int(dx)) + self.shift for dy, dx in self.stuetzversaetze]
+
+    def _smax(self, unten: np.ndarray) -> np.ndarray:
         """Glattes Maximum ueber den Stuetzbereich, Gleichung (5).
 
-        Gibt ausser dem Ergebnis auch die Summe zurueck -- die Ableitung
-        (Gleichung 14) braucht sie, und zweimal rechnen waere Verschwendung.
+        Die Summe wird **nicht** mit zurueckgegeben, obwohl Gleichung (14) sie
+        braucht: Dort wird nicht die rohe Summe gebraucht, sondern ihre auf den
+        groessten Term normierte Fassung (siehe `_normierter_anteil`). Die
+        Rueckwaertsrechnung bildet sie aus `_stuetzterme` neu -- fuenf
+        Verschiebungen je Schicht, und dafuer eine Stelle weniger, an der zwei
+        Groessen auseinanderlaufen koennen.
         """
         summe = np.zeros_like(unten)
-        for dy, dx in self.stuetzversaetze:
-            summe += (_versetzt(unten, int(dy), int(dx)) + self.shift) ** self.p
-        return summe ** (1.0 / self.q) - self.backshift, summe
+        for term in self._stuetzterme(unten):
+            summe += term**self.p
+        return summe ** (1.0 / self.q) - self.backshift
 
     def _smin(self, x: np.ndarray, gross_xi: np.ndarray) -> np.ndarray:
         """Glattes Minimum aus gewuenschter und maximal druckbarer Dichte, Gl. (3)."""
         r = x - gross_xi
         return (x + gross_xi - np.sqrt(r * r + self.eps) + np.sqrt(self.eps)) / 2.0
+
+    def _normierter_anteil(
+        self, terme: list[np.ndarray], q: float
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Der beschraenkte Teil von `t_i^(P-1) * (Summe t^P)^(1/q - 1)`.
+
+        Dieser Ausdruck kommt im Rueckwaertsgang dreimal vor: in Gleichung
+        (14), im Brueckenterm und in jedem Brueckenkandidaten. Die beiden
+        Faktoren **einzeln** zu rechnen ist nicht tragfaehig, auch wenn das
+        Ergebnis harmlos aussieht: `Summe t^P` wird subnormal, sobald alle
+        Terme klein sind -- `1e-8` hoch 40 ist `1e-320` --, und ein negativer
+        Exponent darauf laeuft ueber. Die naheliegende Bedingung `Summe > 0`
+        schuetzt nicht, denn subnormal ist nicht null. Aus dem entstandenen
+        Unendlich und der untergelaufenen Null daneben wurde NaN mitten im
+        Gradienten (Fehler 46 und 48).
+
+        Auf den groessten Term `M` normiert ist derselbe Ausdruck beschraenkt:
+
+            t_i^(P-1) * (Summe t^P)^(1/q - 1)
+                = M^(P/q - 1) * (t_i/M)^(P-1) * S^(1/q - 1)
+
+        mit `S = Summe (t_j/M)^P`. `S` ist mindestens eins, weil ein Term
+        genau `M` ist, und `P/q` ist mindestens eins, weil
+        `q = P + ln(n)/ln(xi_0)` mit `xi_0 < 1` nicht ueber `P` liegt. Beide
+        Potenzen bleiben damit in Groessen, die ein `float64` traegt -- und
+        zwar unabhaengig davon, wie klein die Terme sind.
+
+        Zurueck kommen der Vorfaktor ohne `i` und der Teiler `M`, mit dem die
+        aufrufende Stelle ihren eigenen Term normiert. Sind alle Terme null,
+        ist der Vorfaktor null; das ist auch der Grenzwert der Ableitung.
+        """
+        # Der groesste **Betrag**, nicht der groesste Wert: Die gedruckte
+        # Dichte darf 1 um bis zu sqrt(eps)/2 ueberschiessen, also wird
+        # `1 - rho` negativ. Waere das Maximum dann ein winziger positiver
+        # Term, blaehte die Division die negativen auf, bis ihre vierzigste
+        # Potenz ueberlaeuft -- einmal mehr ein Nenner, der nicht null ist und
+        # trotzdem nicht traegt. Mit dem Betrag bleibt jedes `t_j/M` in
+        # [-1, 1]. Die Identitaet gilt unveraendert: P ist gerade, die Summe
+        # also vorzeichenfrei, und P-1 ist ungerade, das Vorzeichen von `t_i`
+        # bleibt damit in `(t_i/M)^(P-1)` erhalten.
+        groesster = np.abs(terme[0])
+        for weiterer in terme[1:]:
+            groesster = np.maximum(groesster, np.abs(weiterer))
+
+        gilt = groesster > 0.0
+        teiler = np.where(gilt, groesster, 1.0)
+        normiert = np.zeros_like(groesster)
+        for term in terme:
+            normiert = normiert + (term / teiler) ** self.p
+
+        # Wo alle Terme null sind, ist auch die normierte Summe null; der
+        # negative Exponent darf sie dort nicht sehen.
+        sicher = np.where(gilt, normiert, 1.0)
+        vorfaktor = np.where(gilt, teiler ** (self.p / q - 1.0) * sicher ** (1.0 / q - 1.0), 0.0)
+        return vorfaktor, teiler
 
     def smin_ueber_viele(self, werte: np.ndarray, achse: int = 0) -> np.ndarray:
         """Glattes Minimum ueber **viele** Werte: `1 - smax(1 - werte)`.
@@ -318,25 +395,34 @@ class Ueberhangfilter(Entwurfsstufe):
 
     def _brueckenkandidat(
         self, anker: np.ndarray, rho: np.ndarray, dy: int, dx: int, a: int, b: int
-    ) -> tuple[np.ndarray, np.ndarray, float]:
+    ) -> Kandidat:
         """Wie gut ein einzelnes Ankerpaar (a, b) in Richtung (dy, dx) traegt.
 
         Konzept: `smin(Anker(p - a d), Anker(p + b d), rho aller Elemente
         dazwischen)`. Gerechnet als Komplement des glatten Maximums, also ueber
-        die Summe der `(1 - Wert)^P`. Zurueck kommen ausser dem Wert auch diese
-        Summe und ihr Exponent -- die Rueckwaertsrechnung braucht beide, und
-        zweimal rechnen waere eine Fehlerquelle.
+        die Summe der `(1 - Wert)^P`. Zurueck kommen ausser dem Wert auch die
+        Terme selbst und ihr Exponent -- die Rueckwaertsrechnung braucht beide,
+        und zweimal rechnen waere eine Fehlerquelle.
 
         Reicht eine Spanne aus dem Gebiet heraus, liefert `_versetzt` dort
         null; der Beitrag `(1 - 0)^P = 1` macht die Summe gross und den
         Kandidaten null. Solche Spannen fallen damit von selbst aus.
         """
-        summe = (1.0 - _versetzt(anker, -a * dy, -a * dx)) ** self.p
-        summe = summe + (1.0 - _versetzt(anker, b * dy, b * dx)) ** self.p
-        for versatz in range(-(a - 1), b):
-            summe = summe + (1.0 - _versetzt(rho, versatz * dy, versatz * dx)) ** self.p
+        terme = [
+            1.0 - _versetzt(anker, -a * dy, -a * dx),
+            1.0 - _versetzt(anker, b * dy, b * dx),
+        ]
+        terme += [1.0 - _versetzt(rho, v * dy, v * dx) for v in range(-(a - 1), b)]
+
+        # Vorwaerts ist der Exponent 1/q positiv -- eine subnormale Summe gibt
+        # hier eine kleine Zahl, keinen Ueberlauf. Die Summe darf deshalb roh
+        # stehen bleiben; nur rueckwaerts braucht es die Normierung.
+        summe = terme[0] ** self.p
+        for weiterer in terme[1:]:
+            summe = summe + weiterer**self.p
+
         q = self.p + np.log(a + b + 1) / np.log(self.xi_0)
-        return np.clip(1.0 - summe ** (1.0 / q), 0.0, None), summe, q
+        return Kandidat(np.clip(1.0 - summe ** (1.0 / q), 0.0, None), q, terme)
 
     def _bruecke(self, anker: np.ndarray, rho: np.ndarray) -> np.ndarray:
         """Glattes Maximum ueber alle Ankerpaare und alle vier Richtungen.
@@ -350,8 +436,7 @@ class Ueberhangfilter(Entwurfsstufe):
         """
         summe = np.zeros_like(rho)
         for dy, dx, a, b in self.brueckenpaare:
-            kandidat, _, _ = self._brueckenkandidat(anker, rho, dy, dx, a, b)
-            summe = summe + kandidat**self.p
+            summe = summe + self._brueckenkandidat(anker, rho, dy, dx, a, b).wert ** self.p
         return summe ** (1.0 / self.p)
 
     # ----------------------------------------------------------------- #
@@ -404,7 +489,6 @@ class Ueberhangfilter(Entwurfsstufe):
         """
         xi = np.zeros_like(feld)
         gross_xis: list[np.ndarray | None] = [None]
-        summen: list[np.ndarray | None] = [None]
         anker_liste: list[np.ndarray | None] = [None]
         bruecken_liste: list[np.ndarray | None] = [None]
         traeger_liste: list[np.ndarray | None] = [None]
@@ -421,12 +505,12 @@ class Ueberhangfilter(Entwurfsstufe):
             summe = np.full_like(feld[0], n_s * (1.0 + self.shift) ** self.p)
             gross_xi = summe ** (1.0 / self.q) - self.backshift
             xi[0] = self._zonen_setzen(self._smin(feld[0], gross_xi), 0)
-            gross_xis[0], summen[0] = gross_xi, summe
+            gross_xis[0] = gross_xi
         else:
             xi[0] = self._zonen_setzen(feld[0], 0)
 
         for schicht in range(1, self._form[0]):
-            gross_xi, summe = self._smax(xi[schicht - 1])
+            gross_xi = self._smax(xi[schicht - 1])
             if self.brueckenpaare:
                 # Anker: Material, das von unten gestuetzt druckbar waere. Das
                 # ist genau die gedruckte Dichte ohne Brueckenterm -- deshalb
@@ -438,12 +522,11 @@ class Ueberhangfilter(Entwurfsstufe):
                 anker, bruecke, traeger = None, None, gross_xi
             xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], traeger), schicht)
             gross_xis.append(gross_xi)
-            summen.append(summe)
             anker_liste.append(anker)
             bruecken_liste.append(bruecke)
             traeger_liste.append(traeger)
 
-        return Durchlauf(xi, gross_xis, summen, anker_liste, bruecken_liste, traeger_liste)
+        return Durchlauf(xi, gross_xis, anker_liste, bruecken_liste, traeger_liste)
 
     def forward(self, x: np.ndarray) -> np.ndarray:
         """Gedruckte Dichte der aktiven Elemente, Form (n_aktiv,)."""
@@ -478,47 +561,43 @@ class Ueberhangfilter(Entwurfsstufe):
         bruecke = lauf.bruecken[schicht]
         rho = feld[schicht]
 
-        # traeger = (Stuetz^P + Bruecke^P)^(1/P)
-        basis = gross_xi**self.p + bruecke**self.p
-        vor = np.zeros_like(basis)
-        np.divide(1.0, basis ** (1.0 - 1.0 / self.p), out=vor, where=basis > 0.0)
-        nach_gross_xi = nach_traeger * gross_xi ** (self.p - 1.0) * vor
-
-        # Bruecke = (Summe der Kandidaten^P)^(1/P), also ist
-        #   d Bruecke / d Kandidat = Kandidat^(P-1) / Bruecke^(P-1).
-        # Zusammen mit d traeger / d Bruecke = Bruecke^(P-1) * vor kuerzt sich
-        # Bruecke^(P-1) exakt heraus. Beide Faktoren einzeln zu rechnen war
-        # genau der Fehler: bei winziger, aber positiver Bruecke laeuft
-        # Bruecke^(P-1) auf null unter, waehrend die Bedingung Bruecke > 0 noch
-        # zutrifft. Dann ist 1/0 unendlich, und unendlich mal die
-        # untergelaufene Null im Faktor daneben ergibt NaN. Gekuerzt ist der
-        # Weg nicht nur kuerzer, sondern tragfaehig.
+        # traeger = (Stuetz^P + Bruecke^P)^(1/P), hier mit q = P. Die
+        # Ableitung nach einem Kandidaten laeuft ueber zwei Stufen:
+        #   d traeger / d Bruecke  = Bruecke^(P-1)  * basis^(1/P - 1)
+        #   d Bruecke / d Kandidat = Kandidat^(P-1) / Bruecke^(P-1)
+        # Bruecke^(P-1) kuerzt sich dabei exakt heraus und steht deshalb gar
+        # nicht erst da -- einzeln gerechnet war es die erste Haelfte von
+        # Fehler 46. Was bleibt, ist genau die Form aus
+        # `_normierter_anteil`, einmal mit dem Stuetzterm und einmal mit dem
+        # jeweiligen Kandidaten als `t_i`.
+        vor, teiler = self._normierter_anteil([gross_xi, bruecke], self.p)
+        nach_gross_xi = nach_traeger * (gross_xi / teiler) ** (self.p - 1.0) * vor
 
         nach_anker = np.zeros_like(anker)
         for dy, dx, a, b in self.brueckenpaare:
-            kandidat, s_summe, q_k = self._brueckenkandidat(anker, rho, dy, dx, a, b)
-            nach_k = nach_traeger * vor * kandidat ** (self.p - 1.0)
+            k = self._brueckenkandidat(anker, rho, dy, dx, a, b)
+            nach_k = nach_traeger * vor * (k.wert / teiler) ** (self.p - 1.0)
 
-            # kandidat = 1 - s^(1/q), s = Summe (1 - u)^P. Zusammengezogen ist
-            # d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1). Einzeln
-            # gerechnet waere das bei s = 0 unendlich mal null; der Grenzwert
-            # ist null, deshalb steht dort die Null.
-            gilt = (s_summe > 0.0) & (kandidat > 0.0)
-            sicher = np.where(gilt, s_summe, 1.0)
-            faktor = np.where(gilt, nach_k * self.p / (q_k * sicher ** (1.0 - 1.0 / q_k)), 0.0)
+            # kandidat = 1 - s^(1/q) mit s = Summe (1 - u)^P, also
+            #   d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1).
+            # Dieselbe Form, diesmal mit den Termen der Spanne.
+            vor_k, teiler_k = self._normierter_anteil(k.terme, k.q)
+            faktor = nach_k * self.p / k.q * vor_k
 
             links = _versetzt(anker, -a * dy, -a * dx)
             nach_anker += _versetzt_zurueck(
-                faktor * (1.0 - links) ** (self.p - 1.0), -a * dy, -a * dx
+                faktor * ((1.0 - links) / teiler_k) ** (self.p - 1.0), -a * dy, -a * dx
             )
             rechts = _versetzt(anker, b * dy, b * dx)
             nach_anker += _versetzt_zurueck(
-                faktor * (1.0 - rechts) ** (self.p - 1.0), b * dy, b * dx
+                faktor * ((1.0 - rechts) / teiler_k) ** (self.p - 1.0), b * dy, b * dx
             )
             for versatz in range(-(a - 1), b):
                 dazwischen = _versetzt(rho, versatz * dy, versatz * dx)
                 nach_x[schicht] += _versetzt_zurueck(
-                    faktor * (1.0 - dazwischen) ** (self.p - 1.0), versatz * dy, versatz * dx
+                    faktor * ((1.0 - dazwischen) / teiler_k) ** (self.p - 1.0),
+                    versatz * dy,
+                    versatz * dx,
                 )
 
         # Anker = smin(rho, Stuetz), mit denselben Zonen wie die gedruckte Dichte
@@ -545,7 +624,7 @@ class Ueberhangfilter(Entwurfsstufe):
             )
         feld = self._volles_feld(x)
         lauf = self._durchlauf(feld)
-        xi, gross_xis, summen = lauf.xi, lauf.gross_xis, lauf.summen
+        xi, gross_xis = lauf.xi, lauf.gross_xis
 
         voll = np.zeros(self.gitter.nel, dtype=np.float64)
         voll[self.zonen.aktiv] = ableitung
@@ -571,7 +650,6 @@ class Ueberhangfilter(Entwurfsstufe):
                     nach_x[0] = lam
                 break
 
-            summe = summen[schicht]
             traeger = lauf.traeger[schicht]
 
             # 1) xi = smin(rho, traeger)
@@ -587,17 +665,17 @@ class Ueberhangfilter(Entwurfsstufe):
                     schicht, feld, lauf, nach_traeger, nach_x
                 )
 
-            # Gleichung (14), zurueck auf die Stuetzelemente verteilt.
-            # `where=` verwirft das Ergebnis zwar, numpy rechnet den Ausdruck
-            # aber trotzdem fuer alle Elemente -- `0 ** negativ` gibt dann
-            # unendlich und warnt. Deshalb wird die Null vorher ersetzt.
-            gilt = summe > 0.0
-            sicher = np.where(gilt, summe, 1.0)
-            vorfaktor = np.where(gilt, self.p * sicher ** (1.0 / self.q - 1.0) / self.q, 0.0)
-            unten = xi[schicht - 1]
+            # Gleichung (14), zurueck auf die Stuetzelemente verteilt --
+            # dieselbe Form wie im Brueckenterm, nur mit q statt P und den
+            # Stuetztermen als `t_i`.
+            terme = self._stuetzterme(xi[schicht - 1])
+            vorfaktor, teiler = self._normierter_anteil(terme, self.q)
+            gewicht = nach_gross_xi * self.p / self.q * vorfaktor
+
             lam = np.zeros_like(lam)
-            for dy, dx in self.stuetzversaetze:
-                anteil = (_versetzt(unten, int(dy), int(dx)) + self.shift) ** (self.p - 1.0)
-                lam += _versetzt_zurueck(nach_gross_xi * vorfaktor * anteil, int(dy), int(dx))
+            for (dy, dx), term in zip(self.stuetzversaetze, terme, strict=True):
+                lam += _versetzt_zurueck(
+                    gewicht * (term / teiler) ** (self.p - 1.0), int(dy), int(dx)
+                )
 
         return nach_x.ravel()[self.zonen.aktiv]

@@ -363,6 +363,86 @@ class TestEigenschaften:
             ableitung = f.backward(feld, np.ones(f.n_aktiv))
         assert np.all(np.isfinite(ableitung))
 
+    # Die beiden Felder, die nachweisbar je eine Stelle zum Ueberlaufen
+    # gebracht haben, dazu drei, die die Raender allgemein abklopfen. Wer hier
+    # etwas aendert, soll wissen, was er aufgibt: die ersten beiden sind
+    # gesucht und gefunden, nicht geraten. Welche Zeile sie trafen, steht im
+    # Namen -- gegen die alte Fassung nachgestellt, nicht vermutet.
+    EXTREMFELDER = [
+        (
+            "Projektion beta=64 -- Nenner im Brueckenterm",
+            lambda n: HeavisideProjektion(beta=64.0).forward(np.random.default_rng(4).random(n)),
+        ),
+        (
+            "x hoch 256 -- Nenner in Gleichung 14",
+            lambda n: np.random.default_rng(2).random(n) ** 256,
+        ),
+        ("x hoch 64", lambda n: np.random.default_rng(0).random(n) ** 64),
+        ("ueberall 1 - 1e-15", lambda n: np.full(n, 1.0 - 1e-15)),
+        (
+            "nur 1-1e-12 und 1e-12",
+            lambda n: np.where(np.random.default_rng(41).random(n) > 0.5, 1.0 - 1e-12, 1e-12),
+        ),
+    ]
+
+    @pytest.mark.parametrize("name,bauen", EXTREMFELDER, ids=[n for n, _ in EXTREMFELDER])
+    def test_kein_nenner_laeuft_ueber(self, name, bauen):
+        """Regression: im Rueckwaertsgang stand ein Nenner, der null werden
+        konnte, ohne null zu sein.
+
+        Der Ausdruck `t^(P-1) * (Summe t^P)^(1/q - 1)` kommt an drei Stellen
+        vor: im Brueckenterm, in jedem Kandidaten und in Gleichung (14).
+        Einzeln gerechnet wird `Summe t^P` subnormal, sobald alle Terme klein
+        sind -- 1e-8 hoch 40 ist 1e-320 --, und der negative Exponent darauf
+        laeuft ueber. Die Bedingung `Summe > 0` sah richtig aus und half
+        nicht, denn subnormal ist nicht null. Aus unendlich mal der
+        untergelaufenen Null daneben wurde NaN mitten im Gradienten.
+
+        Zwei der drei Stellen sind damit nachweislich uebergelaufen; die
+        ersten beiden Faelle unten sind die gefundenen Ausloeser. Fuer die
+        dritte -- den Kandidaten -- gibt es keinen: sie braeuchte einen
+        groessten Spannenterm im Band von etwa 1e-8,1 bis 1e-7,7, und in 150
+        Versuchen kam der nicht vor. Umgebaut ist sie trotzdem, weil alle drei
+        jetzt denselben Weg nehmen; eine Stelle, die rechnerisch dieselbe ist,
+        soll nicht in einer eigenen Fassung daliegen.
+
+        Gefunden hat das keine Testreihe, sondern RuntimeWarnings in einem
+        Messlauf -- und zwar in einem, aus dem ich schon eine Folgerung
+        gezogen hatte (Fehler 46 bis 48). Deshalb steht die Suche hier
+        dauerhaft.
+
+        Unterlauf ist erlaubt und richtig -- winzig hoch 40 **ist** null. Nur
+        NaN, Division durch null und Ueberlauf duerfen nicht vorkommen.
+        """
+        f = aufbau(20, 8, 20, laenge_mm=5.0)
+        feld = bauen(f.n_aktiv)
+        with np.errstate(invalid="raise", divide="raise", over="raise", under="ignore"):
+            ableitung = f.backward(feld, np.ones(f.n_aktiv))
+        assert np.all(np.isfinite(ableitung)), name
+
+    def test_die_normierung_aendert_die_ableitung_nicht(self):
+        """Die normierte Fassung ist dieselbe Rechnung, nur tragfaehig.
+
+        Geprueft am Differenzenquotienten bei Dichten, die weit von den
+        kritischen Raendern liegen -- dort war die alte Fassung in Ordnung,
+        und genau dort muss die neue dasselbe liefern.
+        """
+        rng = np.random.default_rng(43)
+        f = aufbau(8, 4, 6, laenge_mm=5.0)
+        n = f.n_aktiv
+        x = rng.uniform(0.25, 0.75, n)
+        w = rng.standard_normal(n)
+
+        analytisch = f.backward(x, w)
+        h = 1e-6
+        numerisch = np.zeros_like(x)
+        for k in range(n):
+            auf, ab = x.copy(), x.copy()
+            auf[k] += h
+            ab[k] -= h
+            numerisch[k] = float(w @ (f.forward(auf) - f.forward(ab))) / (2 * h)
+        assert analytisch == pytest.approx(numerisch, rel=1e-5, abs=1e-8)
+
 
 # --------------------------------------------------------------------------- #
 # Das vielfache glatte Minimum
