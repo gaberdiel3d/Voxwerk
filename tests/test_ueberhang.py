@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen import rest_nach_schichten
 
 from strukturoptimierer.core import Gitter, Zonen
 from strukturoptimierer.design import Zonenmaske
@@ -534,3 +535,130 @@ class TestGegenPyMOTO:
         unterschied = np.abs(eigen - fremd)
         assert unterschied[0].min() > 0.9 * rest(f.eps)
         assert unterschied[0].max() <= rest(f.eps) + 1e-12
+
+
+# --------------------------------------------------------------------------- #
+# Welche Gitterschicht auf dem Bett liegt
+# --------------------------------------------------------------------------- #
+
+
+class TestBettschicht:
+    """Das Bett ist die unterste Schicht mit Entwurfsraum, nicht Schicht 0.
+
+    `baue_gitter` legt rings um das Bauteil eine Randlage, auch **darunter**.
+    Schicht 0 als Bett zu nehmen hiess, das Bauteil schwebe eine Voxellage
+    ueber der Druckplatte: Die unterste echte Schicht bekam eine Stuetzschicht
+    aus Nullen, `smin(rho, 0)` ergab sqrt(eps)/2, und alles darueber erbte den
+    Rest. Am Testteil des Nutzers blieben von 40 Prozent Zielvolumen 7 uebrig.
+
+    Gefunden hat das keiner der 780 Tests, und der Grund ist lehrreich: Alle
+    Filtertests und alle Spikes bauen ihr Gitter **direkt**, dort fuellt das
+    Bauteil die Schicht 0. Nur der Weg ueber echte CAD-Geometrie legt eine
+    Randlage darunter. Die Luecke war nicht im Filter, sondern zwischen zwei
+    Bausteinen, die jeder fuer sich geprueft waren.
+    """
+
+    @staticmethod
+    def mit_randlagen(unten: int, oben: int, hoch: int = 5, breit: int = 6):
+        """Ein voller Block mit `unten` leeren Lagen darunter und `oben` darueber."""
+        g = gitter(breit, breit, unten + hoch + oben)
+        leer = leeres_feld(g).astype(bool)
+        if unten:
+            leer[:unten] = True
+        if oben:
+            leer[-oben:] = True
+        z = zonen_aus(g, leer=leer)
+        return g, z, Ueberhangfilter(g, z, winkel_grad=45.0)
+
+    def test_ohne_randlage_ist_es_die_nullte(self):
+        _, _, f = self.mit_randlagen(unten=0, oben=0)
+        assert f.bettschicht == 0
+
+    @pytest.mark.parametrize("unten", [1, 2, 3])
+    def test_mit_randlagen_ist_es_die_erste_mit_entwurfsraum(self, unten):
+        _, _, f = self.mit_randlagen(unten=unten, oben=2)
+        assert f.bettschicht == unten
+
+    def test_ein_block_auf_einer_randlage_bleibt_vollstaendig(self):
+        """Der Kern der Sache: Die Randlage darf nichts kosten.
+
+        Geprueft wird gegen dasselbe Bauteil **ohne** Randlage. Beide muessen
+        dieselbe gedruckte Dichte liefern -- eine Rechenhilfe am Gitterrand
+        darf das Ergebnis nicht veraendern.
+        """
+        _, z_ohne, f_ohne = self.mit_randlagen(unten=0, oben=0)
+        g_mit, z_mit, f_mit = self.mit_randlagen(unten=2, oben=2)
+
+        ohne = f_ohne.forward(np.ones(f_ohne.n_aktiv))
+        mit = f_mit.forward(np.ones(f_mit.n_aktiv))
+        assert mit == pytest.approx(ohne, abs=1e-12)
+        assert float(mit.min()) > 0.99, "die Randlage kostet Dichte"
+
+    def test_ohne_die_korrektur_waere_die_unterste_schicht_leer(self):
+        """Was der Fehler angerichtet hat, als Behauptung festgehalten.
+
+        Setzt man das Bett auf Schicht 0 zurueck, bleibt von der untersten
+        echten Schicht genau `sqrt(eps)/2` -- und das ist weit unter der
+        Entscheidungsschwelle. Der Test haelt die Groessenordnung fest, damit
+        klar bleibt, wovon hier die Rede ist.
+        """
+        g, z, f = self.mit_randlagen(unten=2, oben=0)
+        f.bettschicht = 0  # der alte, falsche Zustand
+        gedruckt = f.gedruckte_dichte(np.ones(f.n_aktiv)).reshape((g.nelz, g.nely, g.nelx))
+        # Eine getragene Schicht ueber dem (falsch angenommenen) Bett.
+        erwartet = rest_nach_schichten(f, n_stuetzen=5, schichten=1)
+        assert float(gedruckt[2].max()) == pytest.approx(erwartet, rel=1e-9)
+        assert erwartet < 0.05, "weit unter der Entscheidungsschwelle -- das war der Schaden"
+
+    def test_eine_leere_schicht_im_bauteil_bleibt_eine_luecke(self):
+        """Die Unterscheidung, auf der die Korrektur beruht.
+
+        Gesucht ist die unterste Schicht mit Entwurfsraum, **nicht** die
+        unterste mit Material. Eine ganz leere Schicht mitten im Bauteil ist
+        eine echte Luecke; was darueber liegt, schwebt wirklich, und der
+        Filter soll es weiter entfernen. Waere stattdessen "die unterste
+        Schicht mit Material" gesucht, wuerde der schwebende Teil zu einem
+        zweiten Bett und bliebe stehen.
+        """
+        g = gitter(6, 6, 7)
+        z = zonen_aus(g)
+        f = Ueberhangfilter(g, z, winkel_grad=45.0)
+        assert f.bettschicht == 0
+
+        feld = leeres_feld(g)
+        feld[0] = 1.0  # auf dem Bett
+        feld[1] = 0.0  # die Luecke
+        feld[2:] = 1.0  # schwebt
+        gedruckt = f.gedruckte_dichte(aktive_werte(feld, z)).reshape((g.nelz, g.nely, g.nelx))
+        assert float(gedruckt[0].min()) > 0.99, "das Bett traegt nicht mehr"
+
+        # Geprueft wird, was dieser Test behauptet: Was ueber der Luecke
+        # liegt, bleibt weit unter der Entscheidungsschwelle, und der Rest
+        # pflanzt sich nach oben fort statt zu verschwinden. Die **exakte**
+        # Zahl steht hier bewusst nicht: Die Luecke liegt ueber vollem
+        # Material, ihr Stuetzwert ist also 5^(1/Q) = 1,0433 und nicht null,
+        # und damit ist es eine andere Folge als die in
+        # `rest_nach_schichten`. Festgenagelt ist die Folge in
+        # `TestGesaettigterRest`; hier waere dieselbe Zahl ein zweites Mal
+        # hingeschrieben -- genau das war Fehler 49.
+        assert float(gedruckt[1].max()) < 0.05
+        assert float(gedruckt[2].max()) < 0.05
+        assert float(gedruckt[2].max()) > float(gedruckt[1].max())
+
+    def test_gradient_stimmt_auch_mit_randlagen(self):
+        """Pflichttest: Die Rekursion endet jetzt woanders, also neu pruefen."""
+        rng = np.random.default_rng(101)
+        g, z, f = self.mit_randlagen(unten=2, oben=1, hoch=4, breit=4)
+        n = f.n_aktiv
+        x = rng.uniform(0.3, 0.7, n)
+        w = rng.standard_normal(n)
+
+        analytisch = f.backward(x, w)
+        h = 1e-6
+        numerisch = np.zeros_like(x)
+        for k in range(n):
+            auf, ab = x.copy(), x.copy()
+            auf[k] += h
+            ab[k] -= h
+            numerisch[k] = float(w @ (f.forward(auf) - f.forward(ab))) / (2 * h)
+        assert analytisch == pytest.approx(numerisch, rel=1e-5, abs=1e-8)

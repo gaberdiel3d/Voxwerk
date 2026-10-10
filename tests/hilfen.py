@@ -14,6 +14,35 @@ import numpy as np
 from strukturoptimierer.manufacturing import Ueberhangfilter
 
 
+def _ein_schritt(filter_: Ueberhangfilter, r: float, n_stuetzen: int) -> float:
+    """Eine Schicht weiter: `r_neu = smin(1, smax(r, ..., r))`."""
+    gross_xi = (n_stuetzen * r**filter_.p) ** (1.0 / filter_.q)
+    return float(
+        (1.0 + gross_xi - np.sqrt((1.0 - gross_xi) ** 2 + filter_.eps) + np.sqrt(filter_.eps)) / 2.0
+    )
+
+
+def rest_nach_schichten(filter_: Ueberhangfilter, n_stuetzen: int, schichten: int) -> float:
+    """Was nach `schichten` ungestuetzten Schichten ueber dem Bett stehen bleibt.
+
+    `sqrt(eps)/2` ist **nicht** diese Zahl, auch nicht fuer die erste Schicht.
+    Es ist der Rest, den das glatte Minimum bei **gleichen** Eingaben laesst;
+    bei maximal ungleichen -- `smin(1, 0)` -- steht dort
+    `(1 - sqrt(1 + eps) + sqrt(eps))/2`, also 0,004975 statt 0,005000. Danach
+    waechst der Rest: 0,008720, 0,011769, 0,014316 und so fort, dem Fixpunkt
+    aus `gesaettigter_rest` entgegen.
+
+    Diese Naeherung hat an einem Tag dreimal zugeschlagen (Fehler 49 und 52).
+    Deshalb steht hier die Folge selbst und nicht ihr Grenzwert.
+    """
+    if schichten < 0:
+        raise ValueError(f"Die Schichtzahl darf nicht negativ sein, angegeben ist {schichten}.")
+    r = 0.0
+    for _ in range(schichten):
+        r = _ein_schritt(filter_, r, n_stuetzen)
+    return r
+
+
 def gesaettigter_rest(filter_: Ueberhangfilter, n_stuetzen: int) -> float:
     """Obere Schranke fuer alles, was der Filter entfernt haben sollte.
 
@@ -45,11 +74,8 @@ def gesaettigter_rest(filter_: Ueberhangfilter, n_stuetzen: int) -> float:
     """
     r = 0.0
     for _ in range(1000):
-        gross_xi = (n_stuetzen * r**filter_.p) ** (1.0 / filter_.q)
-        neu = (
-            1.0 + gross_xi - np.sqrt((1.0 - gross_xi) ** 2 + filter_.eps) + np.sqrt(filter_.eps)
-        ) / 2.0
-        if abs(neu - r) < 1e-15:
-            return float(neu)
-        r = neu
+        weiter = _ein_schritt(filter_, r, n_stuetzen)
+        if abs(weiter - r) < 1e-15:
+            return weiter
+        r = weiter
     raise AssertionError("Der Rest laeuft nicht in einen Fixpunkt -- Formel pruefen.")

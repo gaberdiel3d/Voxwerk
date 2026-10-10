@@ -357,6 +357,8 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 48 | Nach der Korrektur von Fehler 46 gesagt, der NaN sei weg -- er war es nicht. Dieselbe Fehlerklasse stand zwei Zeilen weiter noch zweimal da, und meine Begruendung, warum *jene* Stelle sicher sei, war falsch gerechnet: Geprueft hatte ich, ob der Nenner exakt null wird; ueberlaufen tut die Division aber schon, sobald er unter die kleinste **normale** Zahl faellt. Beim Umbau dann der naechste Fehlschluss: auf den groessten Term normiert, obwohl die Terme `1 - rho` negativ sein koennen -- die gedruckte Dichte darf 1 um sqrt(eps)/2 ueberschiessen. Ein winziger positiver Teiler blies die negativen Terme auf, bis ihre vierzigste Potenz ueberlief. Normiert wird auf den groessten **Betrag** | der naechste Messlauf warnte wieder, eine Zeile hoeher; der zweite Fehlschluss fiel im eigenen Suchskript auf, das daraufhin 27 statt 2 Treffer meldete |
 | 49 | Im Kettentest `sqrt(eps)/2` als Schranke fuer die Bewegung beim Nachfiltern behauptet -- **obwohl ich genau diese Schranke im Mustertest schon einmal als falsch erkannt und durch den Fixpunkt ersetzt hatte**. Sie gilt nur fuer die erste ungestuetzte Schicht; danach geht der Rest einer Schicht als Stuetzwert in die naechste ein und waechst in einen Fixpunkt (0,0319 bei fuenf wirksamen Stuetzen). Gehalten hat die Behauptung nur, weil das Gitter dort vier Schichten hoch ist. Die Schranke stand damit zweimal im Code, einmal richtig hergeleitet und einmal falsch behauptet -- und war selbst nirgends geprueft | eine Messung mit 50 Schichten: Bewegung 1,2e-2 gegen die behauptete Schranke 5,0e-3 |
 | 50 | Beim MBB-Vergleich gemessen, wie viel Material der Filter je Baurichtung wegnimmt (N 19,6 %, E 4,3 %), und daraus geschlossen, E muesse billig sein -- als **Bestaetigung** meiner Begruendung ausgegeben. Die Gegenprobe widerlegt den Schluss: In N nimmt der Filter 19,6 Prozent weg und die Nachgiebigkeit wird 25-mal schlechter, in E 4,3 Prozent und sie wird 1,22-mal schlechter. Der Materialanteil ist kein Mass fuer die Nachgiebigkeitskosten -- es kommt darauf an, **wo** das Material fehlt | die naechste Messung derselben Reihe, zehn Minuten spaeter |
+| 51 | **Der Ueberhangfilter hielt jedes CAD-Bauteil fuer schwebend.** `baue_gitter` legt rings um das Bauteil eine Randlage, auch darunter; der Filter nahm aber Gitterschicht 0 als Bett. Die unterste echte Schicht bekam damit eine Stuetzschicht aus Nullen, `smin(rho, 0)` ergab 0,005, und alles darueber erbte den Rest. Am Testteil blieben von 40 Prozent Zielvolumen **7** uebrig, und das Ziel war bei keinem gleichmaessigen Entwurf erreichbar -- selbst bei x = 0,99 nur 16 Prozent. Jeder Lauf auf echter Geometrie seit dem 10.10. war damit falsch | der M5-Abnahmefall. **Keiner der 780 Tests**: Alle Filtertests und Spikes bauen ihr Gitter direkt, dort fuellt das Bauteil die Schicht 0. Die Luecke lag nicht im Filter, sondern zwischen zwei Bausteinen, die jeder fuer sich geprueft waren |
+| 52 | `sqrt(eps)/2` zum **dritten** Mal an einem Tag als Zahl hingeschrieben, diesmal in den neuen Tests zur Bettschicht -- obwohl ich dieselbe Naeherung am Morgen in `test_kette_mit_filter.py` korrigiert und eigens eine Hilfsdatei dafuer angelegt hatte. Richtig sind 0,004975 fuer die erste getragene Schicht und 0,008720 fuer die zweite | die beiden eigenen neuen Tests, beim ersten Lauf |
 
 ### Was ich daraus mitnehme
 
@@ -443,6 +445,26 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Konkret: bei einer Messung mit mehreren Faellen die Ausgabe von **oben**
     lesen und jeden Fall einzeln hinschreiben, bevor irgendeine Folgerung
     faellt.
+
+29. **Bausteine, die jeder fuer sich geprueft sind, sind nicht
+    zusammen geprueft.** Fehler 51 -- der schwerste des Tages. Der
+    Ueberhangfilter war bitgenau gegen eine fremde Umsetzung geprueft,
+    das Gitter war geprueft, die Voxelisierung war geprueft. Falsch war,
+    was keiner von beiden gehoerte: dass die Randlage des einen die
+    Bettschicht des anderen verschiebt. Solche Fehler findet kein
+    Einheitentest, sondern nur ein Lauf durch die **ganze** Kette auf
+    Eingaben, wie sie wirklich vorkommen. Deshalb war der Abnahmefall
+    mit echter CAD-Geometrie seinen Preis wert, und deshalb gehoert so
+    einer in jede Version.
+
+30. **Eine Naeherung, die einmal zugeschlagen hat, schlaegt wieder zu.**
+    Fehler 52. `sqrt(eps)/2` dreimal an einem Tag, und zwar nachdem ich
+    eigens eine Hilfsdatei angelegt hatte, damit es nicht wieder
+    passiert. Die Datei allein genuegt nicht -- die naheliegende Zahl
+    schreibt sich von selbst hin. Was hilft: die Hilfsfunktion **statt**
+    der Zahl aufrufen, auch wenn man die Zahl zu kennen glaubt, und wo
+    die exakte Zahl nicht der Gegenstand des Tests ist, sie gar nicht
+    behaupten.
 
 28. **Ein naheliegendes Mass ist nicht das gesuchte Mass.** Fehler 50.
     Gefragt war, was eine Baurichtung an **Nachgiebigkeit** kostet;

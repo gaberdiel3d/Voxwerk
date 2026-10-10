@@ -209,7 +209,11 @@ class Ueberhangfilter(Entwurfsstufe):
 
     Die Stufe arbeitet wie die anderen auf dem Vektor der aktiven Elemente und
     streut intern in das Gitter `(nelz, nely, nelx)`. Die Druckrichtung ist z,
-    also die erste Achse dieses Feldes; Schicht 0 liegt auf dem Bett.
+    also die erste Achse dieses Feldes.
+
+    Auf dem Bett liegt `bettschicht` -- die unterste Schicht mit
+    Entwurfsraum, nicht zwangslaeufig die Nullte. Warum das zu unterscheiden
+    ist, steht im Konstruktor.
     """
 
     def __init__(
@@ -282,6 +286,23 @@ class Ueberhangfilter(Entwurfsstufe):
         self._form = (gitter.nelz, gitter.nely, gitter.nelx)
         self._fest = zonen.fest.reshape(self._form)
         self._leer = zonen.leer.reshape(self._form)
+
+        # Welche Gitterschicht auf dem Bett liegt -- **nicht** zwangslaeufig
+        # Schicht 0. `baue_gitter` legt rings um das Bauteil eine Randlage,
+        # auch darunter, und die ist vollstaendig leer. Schicht 0 als Bett zu
+        # nehmen hiesse dann, das Bauteil schwebe eine Voxellage ueber der
+        # Druckplatte: Die unterste echte Schicht bekaeme eine Stuetzschicht
+        # aus Nullen, `smin(rho, 0)` ergaebe sqrt(eps)/2, und alles darueber
+        # erbte diesen Rest. Genau so hat der Filter es behandelt, und
+        # gemessen am Testteil des Nutzers blieben von 40 Prozent
+        # Zielvolumen 7 uebrig (siehe `befunde.md`, 11.10.2026).
+        #
+        # Gesucht ist die unterste Schicht, die **Entwurfsraum** enthaelt.
+        # Nicht "die unterste Schicht mit Material": Eine ganz leere Schicht
+        # **innerhalb** des Bauteils ist eine echte Luecke, und was darueber
+        # liegt, schwebt wirklich -- das soll der Filter weiter sehen.
+        entwurfsraum = ~self._leer.reshape(self._form[0], -1).all(axis=1)
+        self.bettschicht = int(np.argmax(entwurfsraum)) if entwurfsraum.any() else 0
 
     @property
     def n_aktiv(self) -> int:
@@ -488,28 +509,33 @@ class Ueberhangfilter(Entwurfsstufe):
         eine Fehlerquelle, weil es genau dieselben Werte sein muessen.
         """
         xi = np.zeros_like(feld)
-        gross_xis: list[np.ndarray | None] = [None]
-        anker_liste: list[np.ndarray | None] = [None]
-        bruecken_liste: list[np.ndarray | None] = [None]
-        traeger_liste: list[np.ndarray | None] = [None]
+        # Nach Schichtnummer angelegt, nicht angehaengt: Die Bettschicht ist
+        # nicht immer die Nullte, und ein Versatz zwischen Liste und
+        # Schichtnummer waere ein Fehler, den niemand mehr findet.
+        schichten = self._form[0]
+        gross_xis: list[np.ndarray | None] = [None] * schichten
+        anker_liste: list[np.ndarray | None] = [None] * schichten
+        bruecken_liste: list[np.ndarray | None] = [None] * schichten
+        traeger_liste: list[np.ndarray | None] = [None] * schichten
 
-        # Schicht 0 liegt auf dem Bett. Langelaar: "all elements supported by
-        # the base plate (i = 1) can be printed", also xi_1 = x_1 -- nicht
-        # ueber das glatte Minimum, das hier einen Rest hinterlassen wuerde.
+        # Die Bettschicht liegt auf der Druckplatte. Langelaar: "all elements
+        # supported by the base plate (i = 1) can be printed", also xi = x --
+        # nicht ueber das glatte Minimum, das hier einen Rest liesse.
+        bett = self.bettschicht
         if self.bett_als_schicht:
             # Das Bett ist ueberall 1, auch neben dem Bauteil -- die
             # Druckplatte endet nicht an der Grundflaeche. Randelemente haben
             # damit genauso viele Stuetzen wie innere, und das glatte Maximum
             # ist fuer jedes Element dieselbe Zahl.
             n_s = len(self.stuetzversaetze)
-            summe = np.full_like(feld[0], n_s * (1.0 + self.shift) ** self.p)
+            summe = np.full_like(feld[bett], n_s * (1.0 + self.shift) ** self.p)
             gross_xi = summe ** (1.0 / self.q) - self.backshift
-            xi[0] = self._zonen_setzen(self._smin(feld[0], gross_xi), 0)
-            gross_xis[0] = gross_xi
+            xi[bett] = self._zonen_setzen(self._smin(feld[bett], gross_xi), bett)
+            gross_xis[bett] = gross_xi
         else:
-            xi[0] = self._zonen_setzen(feld[0], 0)
+            xi[bett] = self._zonen_setzen(feld[bett], bett)
 
-        for schicht in range(1, self._form[0]):
+        for schicht in range(bett + 1, self._form[0]):
             gross_xi = self._smax(xi[schicht - 1])
             if self.brueckenpaare:
                 # Anker: Material, das von unten gestuetzt druckbar waere. Das
@@ -521,10 +547,10 @@ class Ueberhangfilter(Entwurfsstufe):
             else:
                 anker, bruecke, traeger = None, None, gross_xi
             xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], traeger), schicht)
-            gross_xis.append(gross_xi)
-            anker_liste.append(anker)
-            bruecken_liste.append(bruecke)
-            traeger_liste.append(traeger)
+            gross_xis[schicht] = gross_xi
+            anker_liste[schicht] = anker
+            bruecken_liste[schicht] = bruecke
+            traeger_liste[schicht] = traeger
 
         return Durchlauf(xi, gross_xis, anker_liste, bruecken_liste, traeger_liste)
 
@@ -639,15 +665,15 @@ class Ueberhangfilter(Entwurfsstufe):
             # gedruckte Dichte haengt von nichts ab, also endet der Weg hier.
             lam = np.where(self._fest[schicht] | self._leer[schicht], 0.0, lam)
 
-            if schicht == 0:
+            if schicht == self.bettschicht:
                 if self.bett_als_schicht:
                     # Das Bett ist eine Vorgabe, keine Entwurfsvariable: Es
                     # bleibt nur die Ableitung des glatten Minimums nach x.
-                    r = feld[0] - gross_xis[0]
-                    nach_x[0] = lam * 0.5 * (1.0 - r / np.sqrt(r * r + self.eps))
+                    r = feld[schicht] - gross_xis[schicht]
+                    nach_x[schicht] = lam * 0.5 * (1.0 - r / np.sqrt(r * r + self.eps))
                 else:
-                    # xi_0 = x_0, die Ableitung ist die Eins.
-                    nach_x[0] = lam
+                    # xi = x auf dem Bett, die Ableitung ist die Eins.
+                    nach_x[schicht] = lam
                 break
 
             traeger = lauf.traeger[schicht]

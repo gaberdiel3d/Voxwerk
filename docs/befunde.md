@@ -2997,3 +2997,89 @@ Topologie ist das ohne Belang -- bei einem einzigen Lastfall skaliert die
 Nachgiebigkeit mit der Last und der beste Entwurf bleibt derselbe. Nur der
 Festigkeitsnachweis haengt daran, und mit einer falschen Last waere er
 wertlos. Steht als Hinweis in der Konfiguration.
+
+---
+
+## Der Filter hielt jedes CAD-Bauteil fuer schwebend (11.10.2026)
+
+Der schwerste Fehler des Projekts bis jetzt, gefunden vom M5-Abnahmefall.
+
+### Was los war
+
+`baue_gitter` legt rings um das Bauteil eine Randlage (`rand_voxel=1`) -- auch
+**darunter**. Der Ueberhangfilter nahm aber Gitterschicht 0 als Bett. Am
+Testteil sah das so aus:
+
+| Schicht | aktiv | fest | leer |
+|---|---|---|---|
+| 0 | 0 | 0 | 1431 |
+| 1 | 1198 | 32 | 201 |
+| ... | ... | ... | ... |
+| 8 | 1198 | 32 | 201 |
+| 9 | 0 | 0 | 1431 |
+| 10 | 0 | 0 | 1431 |
+
+Die unterste echte Schicht (1) bekam als Stuetzschicht die leere Schicht 0,
+also lauter Nullen. `smin(rho, 0)` ergibt 0,004975, und alles darueber erbte
+diesen Rest und baute ihn nur langsam wieder auf. **Der Filter hielt den
+ganzen Kragarm fuer ein Bauteil, das eine Voxellage ueber der Druckplatte
+schwebt.**
+
+### Woran es auffiel, und woran nicht
+
+Der Lauf brach mit einer Loeserdivergenz ab (Residuum 2,6e+33). Die Spur
+dorthin war laenger als noetig, weil ich zwei Fehlschluesse gezogen habe:
+
+1. Aus der leeren Ausgabe geschlossen, es sei die **erste** Auswertung --
+   die Schleife gibt ohne Protokolldatei aber gar keine Iterationszeilen aus.
+2. Vermutet, AMG sei auf Hohlraumgebieten unzuverlaessig. Nachgemessen
+   stimmen AMG und der direkte Loeser **exakt** ueberein, bei 3,0 mm
+   (136,373601), 2,5 mm (109,813068) und 2,0 mm Voxeln (110,336258) -- AMG
+   ist dabei 11- bis 50-mal schneller. Der Loeser war unschuldig.
+
+Gefunden hat es erst die Kettenspur:
+
+    nach HeavisideProjektion : min 0,400000  max 0,400000  Mittel 0,400000
+    nach Ueberhangfilter     : min 0,004938  max 0,404960  Mittel 0,078026
+
+80 Prozent des Volumens weg, und das Minimum genau bei `sqrt(eps)/2`. Die
+Bestaetigung kam aus einer Messung, die meine naechste Vermutung widerlegte:
+beta von 1 auf 64 anzuheben aenderte das erreichbare Volumen bei x = 0,99
+von 0,1603 auf 0,1616 -- **nichts**. Es war also nicht die Projektion.
+
+**Keiner der 780 Tests hat es gesehen**, und der Grund ist die eigentliche
+Lehre: Alle Filtertests und alle Spikes bauen ihr Gitter **direkt**, dort
+fuellt das Bauteil die Schicht 0. Nur der Weg ueber echte CAD-Geometrie legt
+eine Randlage darunter. Der Filter war bitgenau gegen pyMOTO geprueft, das
+Gitter war geprueft, die Voxelisierung war geprueft -- falsch war, was keinem
+von beiden gehoerte.
+
+### Die Korrektur
+
+Der Filter bestimmt seine `bettschicht` selbst: die unterste Schicht, die
+**Entwurfsraum** enthaelt. Nicht "die unterste Schicht mit Material" -- eine
+ganz leere Schicht *innerhalb* des Bauteils ist eine echte Luecke, und was
+darueber liegt, schwebt wirklich. Genau diese Unterscheidung haelt ein Test
+fest.
+
+Wirkung am Testteil:
+
+| | vorher | nachher | Ziel |
+|---|---|---|---|
+| flach, Startwert | 0,0708 | **0,40303** | 0,400 |
+| hochkant, Startwert | 0,1258 | **0,40305** | 0,400 |
+| flach, x = 0,99 | 0,1603 | 0,99550 | -- |
+| hochkant, x = 0,99 | 0,2999 | 0,99587 | -- |
+
+Der Start trifft jetzt das Zielvolumen, wie die Umkehrung der Projektion es
+beabsichtigt, und ein praktisch voller Entwurf ergibt ein praktisch volles
+Bauteil.
+
+### Was sonst noch dabei herauskam
+
+`sqrt(eps)/2` hat an diesem Tag **dreimal** zugeschlagen: im Kettentest
+(Fehler 49), und dann noch zweimal in den neuen Tests zur Bettschicht
+(Fehler 52) -- nachdem ich eigens `tests/hilfen.py` angelegt hatte, damit das
+nicht wieder passiert. Die Hilfsdatei hat jetzt `rest_nach_schichten`, also
+die Folge selbst und nicht nur ihren Grenzwert. Und wo die exakte Zahl nicht
+der Gegenstand eines Tests ist, behauptet er sie gar nicht mehr.
