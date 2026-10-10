@@ -498,13 +498,9 @@ class Ueberhangfilter(Entwurfsstufe):
             # d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1). Einzeln
             # gerechnet waere das bei s = 0 unendlich mal null; der Grenzwert
             # ist null, deshalb steht dort die Null.
-            faktor = np.zeros_like(s_summe)
-            np.divide(
-                nach_k * self.p,
-                q_k * s_summe ** (1.0 - 1.0 / q_k),
-                out=faktor,
-                where=(s_summe > 0.0) & (kandidat > 0.0),
-            )
+            gilt = (s_summe > 0.0) & (kandidat > 0.0)
+            sicher = np.where(gilt, s_summe, 1.0)
+            faktor = np.where(gilt, nach_k * self.p / (q_k * sicher ** (1.0 - 1.0 / q_k)), 0.0)
 
             links = _versetzt(anker, -a * dy, -a * dx)
             nach_anker += _versetzt_zurueck(
@@ -587,13 +583,12 @@ class Ueberhangfilter(Entwurfsstufe):
                 )
 
             # Gleichung (14), zurueck auf die Stuetzelemente verteilt.
-            vorfaktor = np.zeros_like(summe)
-            np.divide(
-                self.p * summe ** (1.0 / self.q - 1.0),
-                self.q,
-                out=vorfaktor,
-                where=summe > 0.0,
-            )
+            # `where=` verwirft das Ergebnis zwar, numpy rechnet den Ausdruck
+            # aber trotzdem fuer alle Elemente -- `0 ** negativ` gibt dann
+            # unendlich und warnt. Deshalb wird die Null vorher ersetzt.
+            gilt = summe > 0.0
+            sicher = np.where(gilt, summe, 1.0)
+            vorfaktor = np.where(gilt, self.p * sicher ** (1.0 / self.q - 1.0) / self.q, 0.0)
             unten = xi[schicht - 1]
             lam = np.zeros_like(lam)
             for dy, dx in self.stuetzversaetze:

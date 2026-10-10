@@ -44,6 +44,7 @@ from strukturoptimierer.design.stufen import (
     radius_aus_mindestdurchmesser,
 )
 from strukturoptimierer.fem.operator import FEOperator
+from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import steifigkeit
 from strukturoptimierer.optimize.funktionale import Funktionale
 from strukturoptimierer.optimize.schleife import Ergebnis, Konstanten, optimiere
@@ -92,18 +93,36 @@ class Laufergebnis:
 
 
 def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Entwurfskette:
-    """Die Entwurfskette zu einer Aufgabe: Dichtefilter, Projektion, Zonenmaske.
+    """Die Entwurfskette zu einer Aufgabe.
+
+    Konzept, "Dichtekette": "Dichtefilter, Heaviside-Projektion, Ueberhang-
+    und Brueckenfilter (ab M5; er kennt feste Elemente bereits als stuetzend
+    und leere als Luecke), Setzen der festen und der leeren Elemente,
+    SIMP-Interpolation."
 
     Der Filterradius folgt aus dem Mindestdurchmesser des Druckers. In M2
     wurde nachgemessen, dass R_xy = d_min / 0,59 den Mindestdurchmesser
     einhaelt, und zwar mit Faktor 2,5 Sicherheitsabstand; der Wert des
     Konzepts bleibt deshalb stehen.
+
+    **Der Ueberhangfilter steht vor der Zonenmaske, nicht danach.** Langelaar
+    verlangt, dass der AM-Filter die letzte Stufe ist, "otherwise subsequent
+    filtering operations could result in unprintable geometries". Das Setzen
+    der Zonen danach ist trotzdem zulaessig, weil der Filter sie waehrend des
+    Schichtdurchlaufs schon beruecksichtigt -- es aendert nichts mehr, und
+    genau das sichert ein Test zu.
     """
     r_xy = radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm)
     anfang = Konstanten().beta_start if beta_start is None else beta_start
     return Entwurfskette(
         Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy),
         HeavisideProjektion(beta=anfang),
+        Ueberhangfilter(
+            aufgabe.gitter,
+            aufgabe.zonen,
+            winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
+            bruecken_laenge_mm=aufgabe.drucker.bruecken_laenge_mm,
+        ),
         Zonenmaske(aufgabe.zonen),
     )
 

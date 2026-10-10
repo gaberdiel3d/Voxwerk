@@ -30,6 +30,8 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
+from strukturoptimierer.design import Entwurfskette
+from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import (
     Festigkeiten,
     OrthotropeKennwerte,
@@ -99,6 +101,9 @@ def kragarm(kennwerte: OrthotropeKennwerte, reduktion: float = 60.0) -> Aufgabe:
 
 
 KURZ = Konstanten(max_iterationen=25, strafexponent_alle=5, beta_alle=8)
+# Lang genug, dass der Optimierer das Volumen nach dem Ueberhangfilter
+# wieder einholt. Mit 25 Iterationen blieb er 0,5 Prozent darunter.
+MITTEL = Konstanten(max_iterationen=60, strafexponent_alle=10, beta_alle=12)
 
 
 class TestDasMaterialKommtAusDemProfil:
@@ -137,8 +142,15 @@ class TestDasMaterialKommtAusDemProfil:
         )
 
     def test_das_ziel_des_nutzers_wird_nicht_still_geaendert(self):
+        """Mit dem Ueberhangfilter braucht der Lauf dafuer mehr Iterationen.
+
+        Der Filter nimmt Material weg, der Optimierer muss nachlegen -- mit
+        den 25 Iterationen von `KURZ` blieb er 0,5 Prozent unter dem Ziel.
+        Das ist kein stilles Aendern des Ziels, sondern ein abgebrochener
+        Lauf; geprueft wird deshalb mit genug Iterationen.
+        """
         aufgabe = kragarm(PLA_KENNWERTE, reduktion=70.0)
-        lauf = fuehre_lauf_aus(aufgabe, konstanten=KURZ)
+        lauf = fuehre_lauf_aus(aufgabe, konstanten=MITTEL)
         assert lauf.ergebnis.volumenanteil == pytest.approx(0.30, abs=5e-3)
 
 
@@ -218,7 +230,9 @@ class TestIsotroperSonderfall:
         zwischen = modul_in_richtung(PLA_KENNWERTE, np.pi / 4)
         assert 2400.0 < zwischen < 3500.0
 
-    def nachgiebigkeit_bei_last(self, kennwerte: OrthotropeKennwerte, richtung: int) -> float:
+    def nachgiebigkeit_bei_last(
+        self, kennwerte: OrthotropeKennwerte, richtung: int, mit_filter: bool = False
+    ) -> float:
         """Kragarm mit **quadratischem** Querschnitt, Last in y oder in z.
 
         Bei quadratischem Querschnitt unterscheiden sich die beiden Faelle
@@ -250,7 +264,19 @@ class TestIsotroperSonderfall:
             ),
             ziel=Zielvorgabe(gewichtsreduktion_prozent=50.0),
         )
-        funktionale = baue_funktionale(aufgabe, verfahren="direkt")
+        # **Ohne den Ueberhangfilter.** Er wirkt entlang z und bricht die
+        # Symmetrie zwischen y und z mit Absicht: Die unterste Schicht geht
+        # unveraendert durch, alle darueber bekommen den Rest des glatten
+        # Minimums. Mit ihm in der Kette misst dieser Vergleich nicht mehr den
+        # Werkstoff, sondern die Druckrichtung. Geprueft werden soll hier aber
+        # das Profil -- deshalb die Kette ohne die Fertigungsstufe.
+        voll = baue_entwurfskette(aufgabe)
+        kette = (
+            voll
+            if mit_filter
+            else Entwurfskette(*(s for s in voll.stufen if not isinstance(s, Ueberhangfilter)))
+        )
+        funktionale = baue_funktionale(aufgabe, kette=kette, verfahren="direkt")
         werte = funktionale.auswerten(np.ones(funktionale.n_aktiv), strafexponent=1.0)
         return werte.nachgiebigkeit
 
@@ -259,6 +285,20 @@ class TestIsotroperSonderfall:
         in_y = self.nachgiebigkeit_bei_last(ISOTROP_KENNWERTE, richtung=1)
         in_z = self.nachgiebigkeit_bei_last(ISOTROP_KENNWERTE, richtung=2)
         assert in_y == pytest.approx(in_z, rel=1e-12)
+
+    def test_mit_dem_ueberhangfilter_ist_die_symmetrie_gebrochen(self):
+        """Und das ist kein Mangel, sondern der Zweck des Filters.
+
+        Ab M5 ist die Druckrichtung Teil des Modells. Selbst ein isotroper
+        Werkstoff gibt dann in y und z nicht mehr dasselbe -- gemessen rund
+        0,05 Prozent am vollen Quader, weil die unterste Schicht unveraendert
+        durchgeht und alle darueber den Rest des glatten Minimums tragen. Wer
+        diesen Test rot sieht, hat den Filter aus der Kette genommen.
+        """
+        in_y = self.nachgiebigkeit_bei_last(ISOTROP_KENNWERTE, 1, mit_filter=True)
+        in_z = self.nachgiebigkeit_bei_last(ISOTROP_KENNWERTE, 2, mit_filter=True)
+        assert in_y != pytest.approx(in_z, rel=1e-9)
+        assert in_y == pytest.approx(in_z, rel=1e-2)  # und nur minimal
 
     def test_orthotrop_unterscheidet_die_richtungen(self):
         """Und zwar in der richtigen Richtung: In z ist PLA weicher.
@@ -332,8 +372,14 @@ class TestLaufergebnis:
     """Was der Lauf ueber die Massen sagt."""
 
     def test_die_zielmasse_wird_getroffen(self):
+        """Mit dem Ueberhangfilter braucht das mehr Iterationen.
+
+        Derselbe Grund wie beim Volumen: Der Filter nimmt Material weg, der
+        Optimierer muss nachlegen. Mit `KURZ` blieb die Masse 3,6 Prozent
+        unter dem Ziel -- das ist ein abgebrochener Lauf, kein verfehltes Ziel.
+        """
         aufgabe = kragarm(PLA_KENNWERTE, reduktion=60.0)
-        lauf = fuehre_lauf_aus(aufgabe, konstanten=KURZ)
+        lauf = fuehre_lauf_aus(aufgabe, konstanten=MITTEL)
         assert isinstance(lauf, Laufergebnis)
         assert lauf.erreichte_masse_t == pytest.approx(aufgabe.zielmasse_t(), rel=1e-2)
         assert abs(lauf.massenabweichung) < 1e-2

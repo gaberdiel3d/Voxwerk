@@ -176,6 +176,25 @@ class FEOperator:
         return self.faktorisieren(k, verfahren).solve(kraftvektor)
 
 
+# Der Ueberhangfilter liefert Dichten, die **knapp ueber 1** liegen koennen.
+# Das ist kein Fehler, sondern der Formulierung eigen: Das glatte Minimum
+# laesst bei ungleichen Eingaben `sqrt(eps)/2` stehen, mit dem Vorgabewert
+# eps = 1e-4 also 0,005. Langelaar (2017) nennt dieselbe Schranke ("maximum
+# density overshoot remaining below 0,5 %") und begrenzt die Dichten erst bei
+# der Auswertung.
+#
+# **Abschneiden waere hier falsch.** Ein volles Element kommt mit 1,0044 aus
+# dem Filter; auf 1 gekappt waere seine Ableitung exakt null, und der
+# Optimierer koennte genau die vollen Elemente nie mehr veraendern. Deshalb
+# laeuft der Ueberschwinger durch, Wert und Ableitung bleiben zueinander
+# konsistent, und der Fehler ist beziffert: 0,5 % in der Dichte sind mit p = 3
+# rund 1,5 % in der Steifigkeit, und nur fuer Elemente an der Schranke.
+#
+# Der Spielraum ist doppelt so gross wie die Schranke. Wird eps veraendert,
+# gehoert er nachgezogen.
+DICHTE_SPIELRAUM = 0.01
+
+
 def simp_skalierung(
     dichte: np.ndarray, e_min: float = 1e-9, strafexponent: float = 3.0
 ) -> np.ndarray:
@@ -184,14 +203,14 @@ def simp_skalierung(
     Konzept, M2, Ablauf einer Iteration: "s = E_min + rho^p (1 - E_min)".
     """
     rho = np.asarray(dichte, dtype=np.float64)
-    if np.any(rho < -1e-12) or np.any(rho > 1.0 + 1e-12):
+    if np.any(rho < -1e-12) or np.any(rho > 1.0 + DICHTE_SPIELRAUM):
         raise ValueError(
-            f"Die Dichte muss zwischen 0 und 1 liegen, angegeben ist der Bereich "
-            f"{rho.min():.4g} bis {rho.max():.4g}."
+            f"Die Dichte muss zwischen 0 und {1.0 + DICHTE_SPIELRAUM} liegen, angegeben ist "
+            f"der Bereich {rho.min():.4g} bis {rho.max():.4g}."
         )
     if not (0.0 < e_min < 1.0):
         raise ValueError(f"E_min muss zwischen 0 und 1 liegen, angegeben ist {e_min}.")
-    return e_min + np.clip(rho, 0.0, 1.0) ** strafexponent * (1.0 - e_min)
+    return e_min + np.clip(rho, 0.0, None) ** strafexponent * (1.0 - e_min)
 
 
 def nachgiebigkeit_und_ableitung(

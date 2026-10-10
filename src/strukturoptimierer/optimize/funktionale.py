@@ -26,11 +26,21 @@ from strukturoptimierer.core.problem import Lastfall, Zonen
 from strukturoptimierer.design.stufen import Entwurfskette
 from strukturoptimierer.fem.operator import FEOperator, nachgiebigkeit_und_ableitung
 
-# Die Stufe der Kette, deren Ausgabe das Volumen traegt: die projizierte
-# Dichte rho_quer, also vor dem Setzen der festen und leeren Elemente.
-# Konzept: "Das Volumen wird auf der letzten Dichte der Kette vor dem Setzen
-# der festen und leeren Elemente gebildet."
-STUFE_VOLUMEN = 1
+
+# Die Stufe der Kette, deren Ausgabe das Volumen traegt: die letzte Dichte vor
+# dem Setzen der festen und leeren Elemente. Konzept: "Das Volumen wird auf der
+# letzten Dichte der Kette vor dem Setzen der festen und leeren Elemente
+# gebildet" -- und ab M5: "auf der Ausgabe des Ueberhangfilters".
+#
+# **Das ist bewusst keine feste Zahl mehr.** Bis M4 war die Zonenmaske die
+# dritte von drei Stufen, die gesuchte Ausgabe also die mit Nummer 1. Mit dem
+# Ueberhangfilter sind es vier, und eine festgeschriebene 1 haette das Volumen
+# weiter vor dem Filter gebildet -- der Optimierer haette Material mitgezaehlt,
+# das der Drucker gar nicht ablegen kann. Genau diesen stillen Fehler fuehrt
+# das Konzept unter "typische Fehler" auf.
+def stufe_volumen(kette: Entwurfskette) -> int:
+    """Die vorletzte Stufe: die letzte Dichte vor der Zonenmaske."""
+    return len(kette.stufen) - 2
 
 
 def grauanteil(dichte: np.ndarray) -> float:
@@ -93,6 +103,7 @@ class Funktionale:
         self.operator = operator
         self.lastfaelle = list(lastfaelle)
         self.e_min = float(e_min)
+        self._stufe_volumen = stufe_volumen(kette)
         self.verfahren = verfahren
 
     @property
@@ -116,7 +127,7 @@ class Funktionale:
         FE-Loesung dafuer waere Verschwendung.
         """
         self.kette.forward(self._pruefe(x))
-        return float(self.kette.zwischenwert(STUFE_VOLUMEN).mean())
+        return float(self.kette.zwischenwert(self._stufe_volumen).mean())
 
     def auswerten(self, x: np.ndarray, strafexponent: float) -> Iterationswerte:
         """Eine vollstaendige Auswertung: Schritte 1 bis 7 des Konzepts."""
@@ -124,7 +135,7 @@ class Funktionale:
 
         # Schritte 1 und 2.
         dichte = self.kette.forward(werte)
-        rho_quer = self.kette.zwischenwert(STUFE_VOLUMEN)
+        rho_quer = self.kette.zwischenwert(self._stufe_volumen)
 
         # Schritte 3 bis 5, je Lastfall mit derselben Faktorisierung.
         nachgiebigkeit, d_dichte = nachgiebigkeit_und_ableitung(
@@ -142,7 +153,7 @@ class Funktionale:
         # Schritt 7: Das Volumen haengt an rho_quer, also faellt die Zonenmaske
         # aus der Rueckwaertsrechnung heraus.
         d_volumenanteil = self.kette.backward(
-            np.full(self.n_aktiv, 1.0 / self.n_aktiv), von_stufe=STUFE_VOLUMEN
+            np.full(self.n_aktiv, 1.0 / self.n_aktiv), von_stufe=self._stufe_volumen
         )
 
         return Iterationswerte(

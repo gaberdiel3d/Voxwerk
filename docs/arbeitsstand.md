@@ -250,8 +250,39 @@ Offen, in dieser Reihenfolge:
    ohnehin berechnet. Beim Testen musste die Bauteiltiefe eigens kleiner als L
    gewaehlt werden, sonst haette jede Bruecke schon wegen der Tiefe
    angeschlagen -- das ist ein Hinweis darauf, dass die Frage praktisch wird.
-4. Den Filter in die Entwurfskette und die Schleife haengen, dazu die
-   Fortsetzung auf xi_0
+4. ~~Den Filter in die Entwurfskette und die Schleife haengen~~ **erledigt**
+   (9 Tests in `test_kette_mit_filter.py`). Die Kette lautet jetzt
+   Dichtefilter, Projektion, Ueberhang- und Brueckenfilter, Zonenmaske.
+
+   Drei Dinge kamen dabei ans Licht, die ohne den Einbau verborgen geblieben
+   waeren:
+
+   * **Die Volumenstufe war festgeschrieben.** `STUFE_VOLUMEN = 1` zeigte auf
+     die Projektion. Mit dem Filter dazwischen waere das Volumen **vor** dem
+     Filter gebildet worden -- der Optimierer haette Material mitgezaehlt, das
+     der Drucker nicht ablegen kann. Genau der stille Fehler, den das Konzept
+     unter "typische Fehler" auffuehrt. Die Stufe wird jetzt aus der Kette
+     abgeleitet.
+   * **Die gedruckte Dichte geht ueber 1 hinaus**, um die bekannten
+     `sqrt(eps)/2 = 0,005`. Der FE-Operator wies das zurueck. Abschneiden
+     waere falsch gewesen: Ein volles Element kommt mit 1,0044 heraus, auf 1
+     gekappt waere seine Ableitung null und der Optimierer koennte gerade die
+     vollen Elemente nie mehr veraendern. Es gibt jetzt einen bezifferten
+     Spielraum, und Wert und Ableitung bleiben zueinander konsistent.
+   * **Die Druckrichtung bricht die Symmetrie, auch bei isotropem Werkstoff.**
+     Der Abnahmetest "isotrop gibt in y und z dieselbe Steifigkeit" konnte mit
+     dem Filter nicht mehr bestehen -- rund 0,05 Prozent Unterschied, weil die
+     unterste Schicht unveraendert durchgeht. Er prueft jetzt ohne die
+     Fertigungsstufe, und ein zweiter Test haelt die gebrochene Symmetrie
+     ausdruecklich fest.
+
+   Ausserdem brauchen zwei M4-Tests jetzt mehr Iterationen: Der Filter nimmt
+   Material weg, der Optimierer muss nachlegen. Mit 25 Iterationen blieb die
+   Masse 3,6 Prozent unter dem Ziel -- ein abgebrochener Lauf, kein verfehltes
+   Ziel.
+
+5. Fortsetzung auf xi_0 -- **erst messen, dann bauen**: ob der Dichteanstieg in
+   Aufbaurichtung bei unseren Aufloesungen ueberhaupt stoert, ist offen
 5. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent
 6. Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen
 
