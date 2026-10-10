@@ -2661,3 +2661,82 @@ Und was dabei **nicht** passiert: Der Mindestdurchmesser bleibt, weil die
 Projektion mit eta = 0,5 die Binarisierungsschwelle nicht verschieben kann;
 die Laeufe bleiben innerhalb der 150 Iterationen des Konzepts; und keiner der
 neun Laeufe aus beiden Spikes hat eine Warnung geworfen.
+
+---
+
+## Der Dichteanstieg in Aufbaurichtung: tritt auf (10.10.2026)
+
+Langelaar (2017), Abschnitt 3.4.3, beschreibt ein Schlupfloch des AM-Filters:
+Bei feinen Gittern sammeln sich die Fehler der glatten Operatoren zu einem
+sichtbaren Dichteanstieg in Aufbaurichtung. Der Optimierer nutzt das aus und
+baut Stuetzen mit Dichteverlauf statt voller Dichte -- billiger als eine
+richtige Stuetze und trotzdem tragend, weil der Filter sie durchlaesst. Sein
+Gegenmittel ist, `xi_0` im Lauf zu erhoehen.
+
+Im Arbeitsstand stand dazu: *"erst messen, dann bauen -- ob der Dichteanstieg
+in Aufbaurichtung bei unseren Aufloesungen ueberhaupt stoert, ist offen"*.
+Seine Beobachtung stammt von 360 x 120 Elementen; unsere bisherigen Faelle
+hatten acht bis zehn Schichten in Druckrichtung, und bei so wenigen kann sich
+nichts aufschaukeln.
+
+**Der Aufbau.** Ein stehender Kragarm, 20 x 8 x 50 mm bei 1 mm Voxelkante,
+unten eingespannt, oben eine Querkraft -- 50 Schichten in Druckrichtung statt
+der bisherigen acht bis zehn. Gemessen wird unter den Elementen mit
+Zwischendichte, wie viele dichter sind als das Element direkt darunter. Ohne
+den Effekt ist das eine Muenze, also rund die Haelfte. Gezaehlt werden nur
+Paare, bei denen **beide** Elemente im Graubereich liegen: An der Grenze
+zwischen Material und Luft steigt die Dichte ohnehin, das waere kein Befund.
+
+**Das Ergebnis.**
+
+| | ohne Brueckenterm | mit Brueckenterm (L = 5 mm) |
+|---|---|---|
+| Nachgiebigkeit | 260,13 | 252,51 |
+| Mnd | 7,36 % | 4,50 % |
+| Graupaare | 212 | 40 |
+| davon steigend | **62,3 %** | **80,0 %** |
+| Zwischendichte unterste zehn Schichten | 0,164 | 0,484 |
+| Zwischendichte oberste zehn Schichten | **0,666** | 0,512 |
+
+**Der Effekt tritt auf.** Ohne Brueckenterm ist er unmissverstaendlich: 62,3
+Prozent statt 50, und die mittlere Zwischendichte vervierfacht sich von unten
+nach oben. Das ist genau die Treppe, die Langelaar beschreibt.
+
+Der Brueckenterm draengt ihn stark zurueck -- der Grauanteil faellt von 7,36
+auf 4,50 Prozent, die Zahl der Graupaare von 212 auf 40, und der Anstieg im
+Niveau verschwindet fast (0,484 gegen 0,512 statt 0,164 gegen 0,666). Das ist
+plausibel: Wer Luecken legitim ueberspannen darf, braucht die Dichtetreppe
+nicht. Beseitigt ist der Effekt damit nicht; die 80 Prozent liegen bei 40
+Paaren noch 3,8 Standardabweichungen ueber der Muenze.
+
+### Was an dieser Messung dreimal schiefging
+
+Sie ist dreimal gelaufen, und die ersten beiden Durchgaenge waren unbrauchbar
+-- es ist wert, das hier stehen zu lassen.
+
+Der **erste** Durchgang hatte im Brueckenfall einen Gradienten mit NaN
+(Fehler 46 und 48). Er meldete fuer diesen Fall `c = 254,2501`, `Mnd = 5,25
+%`, 46,2 Prozent steigend und -- besonders irrefuehrend -- `konvergiert`.
+Nach der Korrektur steht dort `c = 252,5117`, `Mnd = 4,50 %`, 80,0 Prozent
+steigend und `iterationsgrenze`. Der defekte Gradient hat also nicht nur das
+Ergebnis verschlechtert, sondern eine **falsche Konvergenzmeldung** erzeugt.
+Warum, ist offen; nachtraeglich am kaputten Lauf zu forschen lohnt nicht.
+
+Der **zweite** Durchgang war rechnerisch in Ordnung, aber ich habe ihn
+ausgewertet, indem ich das Ende der Ausgabe gelesen habe (Fehler 47). Dort
+stand der Brueckenfall, der den Effekt nicht zeigte, und ich habe daraus
+geschlossen, die `xi_0`-Fortsetzung brauche es nicht. Der entlastende Fall war
+ausgerechnet der mit dem defekten Gradienten.
+
+Erst der **dritte** Durchgang lief mit `-W error::RuntimeWarning`, damit er
+abbricht statt stillschweigend weiterzurechnen. Er lief ohne Warnung durch.
+Der Fall ohne Bruecken ist in allen drei Durchgaengen bitgleich -- er nimmt
+den Brueckenpfad nicht, und das ist eine brauchbare Probe darauf, dass der
+Umbau nur das geaendert hat, was er aendern sollte.
+
+### Was daraus folgt
+
+Die vorgemerkte Frage war nicht, ob der Effekt **auftritt**, sondern ob er
+**stoert**. Das entscheidet sich nicht am Grauanteil, sondern daran, ob der
+fertige Entwurf druckbar ist -- und diese Frage hat der Spike oben nicht
+gestellt. `spikes/dichteanstieg_folgen.py` stellt sie nach.
