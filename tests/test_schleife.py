@@ -258,6 +258,30 @@ class TestSchleife:
         assert ergebnis.abbruchgrund == "konvergiert"
         assert ergebnis.iterationen < 60
 
+    def test_der_bezugswert_wandert_in_den_checkpoint(self, tmp_path):
+        """Sonst sieht MMA nach dem Fortsetzen eine anders skalierte Aufgabe.
+
+        Die Schleife normiert die Zielfunktion auf ihren Startwert. Wird der
+        beim Fortsetzen aus dem fortgesetzten Entwurf neu gebildet, ist es
+        nicht mehr dieselbe Aufgabe. Geprueft wird, dass der gespeicherte Wert
+        wirklich der des **ersten** Laufs ist und nicht neu entsteht.
+        """
+        datei = tmp_path / "stand.npz"
+        k = Konstanten(max_iterationen=3, strafexponent_alle=1, beta_alle=1)
+        # Der Start wird hier vorgegeben, nicht geraten: Die Schleife rechnet
+        # ihn sonst durch die Projektion zurueck (Fehler 22), und der Test
+        # wuesste dann nicht, wogegen er vergleicht.
+        zonen, _, vorab = kragbalken(12, 6, 3)
+        start = np.full(vorab.n_aktiv, 0.4)
+        f, _ = self.laufe(konstanten=k, checkpoint_datei=datei, checkpoint_alle=1, start=start)
+        _x, _it, bezug = lies_checkpoint(datei)
+
+        # Die Kette ist zustandsbehaftet: Nach dem Lauf steht beta auf dem
+        # Endwert. Fuer den Vergleich muss der Startzustand her.
+        f.kette.stufen[1].beta = k.beta(0)
+        am_start = f.auswerten(start, strafexponent=k.strafexponent(0))
+        assert bezug == pytest.approx(am_start.nachgiebigkeit)
+
     def test_ein_fortgesetzter_lauf_behaelt_den_bisherigen_verlauf(self, tmp_path):
         """Sonst waere die Verlaufsdatei nach dem Fortsetzen wertlos.
 
@@ -320,9 +344,10 @@ class TestSchleife:
             assert teil.iterationen == 3
             assert datei.exists()
 
-            x, iteration = lies_checkpoint(datei)
+            x, iteration, bezug = lies_checkpoint(datei)
             assert iteration == 3
             assert np.allclose(x, teil.x)
+            assert bezug is not None and bezug > 0.0
 
             weiter = optimiere(
                 f,
@@ -331,6 +356,7 @@ class TestSchleife:
                 optimierer=name,
                 start=x,
                 erste_iteration=iteration,
+                bezug=bezug,
             )
             assert weiter.iterationen == 3
             assert np.abs(weiter.dichte - ganz.dichte).max() < schranke, (

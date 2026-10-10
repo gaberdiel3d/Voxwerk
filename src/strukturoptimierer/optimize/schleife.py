@@ -9,6 +9,7 @@ Checkpoint."
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -193,20 +194,45 @@ class Ergebnis:
     warnungen: tuple[str, ...] = ()
 
 
-def schreibe_checkpoint(datei: Path | str, x: np.ndarray, iteration: int) -> None:
-    """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann."""
+def schreibe_checkpoint(
+    datei: Path | str, x: np.ndarray, iteration: int, bezug: float | None = None
+) -> None:
+    """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann.
+
+    **Der Bezugswert gehoert dazu.** Die Schleife normiert die Zielfunktion auf
+    ihren Startwert (Konzept: "Zielfunktion auf den Startwert normiert,
+    c/c0"). Wird er beim Fortsetzen aus dem **fortgesetzten** Entwurf neu
+    gebildet, sieht MMA eine anders skalierte Aufgabe als vorher -- und
+    reagiert entsprechend anders. Der Hinweis kam aus einer Durchsicht von
+    aussen; er erklaert die gemessene Abweichung von 0,034 womoeglich besser
+    als der fehlende MMA-Zustand, an den wir zuerst gedacht hatten.
+    """
     pfad = Path(datei)
     pfad.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(pfad, x=np.asarray(x, dtype=np.float64), iteration=np.int64(iteration))
+    np.savez(
+        pfad,
+        x=np.asarray(x, dtype=np.float64),
+        iteration=np.int64(iteration),
+        bezug=np.float64(np.nan if bezug is None else bezug),
+    )
 
 
-def lies_checkpoint(datei: Path | str) -> tuple[np.ndarray, int]:
-    """Liest einen Checkpoint zurueck."""
+def lies_checkpoint(datei: Path | str) -> tuple[np.ndarray, int, float | None]:
+    """Liest einen Checkpoint zurueck: Entwurf, Iteration und Bezugswert.
+
+    Aeltere Dateien ohne Bezugswert liefern `None`; der Lauf bildet ihn dann
+    neu, wie bisher.
+    """
     pfad = Path(datei)
     if not pfad.exists():
         raise FileNotFoundError(f"Der Checkpoint {pfad} ist nicht vorhanden.")
     with np.load(pfad) as daten:
-        return np.array(daten["x"], dtype=np.float64), int(daten["iteration"])
+        roh = float(daten["bezug"]) if "bezug" in daten else float("nan")
+        return (
+            np.array(daten["x"], dtype=np.float64),
+            int(daten["iteration"]),
+            None if math.isnan(roh) else roh,
+        )
 
 
 def _finde_projektion(funktionale: Funktionale) -> HeavisideProjektion | None:
@@ -300,6 +326,7 @@ def optimiere(
     konstanten: Konstanten | None = None,
     start: np.ndarray | None = None,
     erste_iteration: int = 0,
+    bezug: float | None = None,
     protokoll_datei: Path | str | None = None,
     checkpoint_datei: Path | str | None = None,
     checkpoint_alle: int = 10,
@@ -368,7 +395,6 @@ def optimiere(
         # dieser Verlauf ist der Grund, warum es die Datei gibt.
         schreiber = pfad.open("a" if erste_iteration > 0 else "w", encoding="utf-8")
 
-    bezug: float | None = None
     werte = None
     abbruchgrund = "iterationsgrenze"
     geschafft = 0
@@ -413,7 +439,7 @@ def optimiere(
             if rueckmeldung is not None:
                 rueckmeldung(zeile)
             if checkpoint_datei is not None and geschafft % checkpoint_alle == 0:
-                schreibe_checkpoint(checkpoint_datei, x, iteration + 1)
+                schreibe_checkpoint(checkpoint_datei, x, iteration + 1, bezug)
 
             # Abbruch erst, wenn die Fortsetzung durch ist -- sonst bliebe der
             # Lauf bei weichem p und flachem beta stehen.
@@ -430,7 +456,7 @@ def optimiere(
             schreiber.close()
 
     if checkpoint_datei is not None:
-        schreibe_checkpoint(checkpoint_datei, x, erste_iteration + geschafft)
+        schreibe_checkpoint(checkpoint_datei, x, erste_iteration + geschafft, bezug)
 
     # Der zurueckgegebene Zustand gehoert zum letzten Entwurf, nicht zum
     # vorletzten: einmal mit den Endwerten nachrechnen.
