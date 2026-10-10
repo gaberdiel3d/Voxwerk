@@ -2740,3 +2740,66 @@ Die vorgemerkte Frage war nicht, ob der Effekt **auftritt**, sondern ob er
 **stoert**. Das entscheidet sich nicht am Grauanteil, sondern daran, ob der
 fertige Entwurf druckbar ist -- und diese Frage hat der Spike oben nicht
 gestellt. `spikes/dichteanstieg_folgen.py` stellt sie nach.
+
+---
+
+## Stoert der Dichteanstieg? Nein -- aber die Messung fand einen anderen Fehler (10.10.2026)
+
+Die Vormessung zeigte, **dass** der Anstieg auftritt. Die vorgemerkte Frage
+war aber, ob er **stoert**, und das entscheidet sich nicht am Grauanteil,
+sondern an der Druckbarkeit: Wechselt beim nochmaligen Filtern ein Element die
+Entscheidungsschwelle 0,5, dann ist der Entwurf nicht druckbar, sondern sieht
+nur gefiltert aus. `spikes/dichteanstieg_folgen.py` prueft genau das, an
+demselben Kragarm mit 50 Schichten.
+
+| | ohne Brueckenterm | mit Brueckenterm (L = 5 mm) |
+|---|---|---|
+| Elemente, die die Schwelle 0,5 wechseln | **0** | **0** |
+| groesste Bewegung beim Nachfiltern | 7,379e-3 | 1,202e-2 |
+
+**Der Anstieg stoert nicht.** Kein einziges Element wechselt die Schwelle, in
+keinem der beiden Faelle. Der Entwurf ist selbsttragend; was der Anstieg
+kostet, ist Grauanteil, und den misst `Mnd` bereits (7,36 gegen 4,50 Prozent).
+Langelaars `xi_0`-Fortsetzung waere damit Arbeit gegen ein Problem, das wir
+nicht haben -- und diesmal steht diese Folgerung auf der Frage, die vorgemerkt
+war, und auf beiden Faellen.
+
+**Der Punkt ist damit abgeschlossen, mit einer Einschraenkung:** gemessen ist
+ein Fall bei 50 Schichten. Langelaars Beobachtung stammt von 360 x 120
+Elementen. Wer spaeter deutlich feiner rechnet, soll diesen Spike zuerst
+nochmal laufen lassen; er kostet zehn Minuten und beantwortet die Frage
+selbst.
+
+### Nebenbefund: `sqrt(eps)/2` war nie eine Schranke
+
+Die Bewegung beim Nachfiltern ueberschreitet `sqrt(eps)/2 = 5,0e-3` in beiden
+Faellen, um Faktor 1,5 und 2,4. Genau diese Schranke stand aber in
+`tests/test_kette_mit_filter.py` als Behauptung:
+
+    assert np.abs(nochmal - dichte).max() <= np.sqrt(filter_.eps) / 2.0 + 1e-9
+
+Sie ist falsch, und sie hat nur gehalten, weil das Gitter dort vier Schichten
+hoch ist. In `test_ueberhang_muster.py` steht die richtige Herleitung seit M5:
+`sqrt(eps)/2` gilt nur fuer die erste ungestuetzte Schicht, danach geht der
+Rest einer Schicht als Stuetzwert in die naechste ein und waechst in einen
+Fixpunkt. Gemessen an einer schwebenden Saeule ueber 30 Schichten:
+
+| Schicht | 1 | 2 | 3 | 4 | 5 | 9 | 14 | 19 | 24 | 29 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| groesste gedruckte Dichte | 0,004975 | 0,008720 | 0,011769 | 0,014316 | 0,016475 | 0,022515 | 0,026672 | 0,028916 | 0,030160 | 0,030860 |
+
+Der Fixpunkt liegt bei fuenf wirksamen Stuetzen bei 0,031882, bei drei (in
+einer Scheibe von einem Element Dicke) bei 0,028832. Nach 30 Schichten sind
+96,8 Prozent davon erreicht.
+
+Die Schranke stand also in zwei Testreihen -- einmal richtig hergeleitet,
+einmal falsch behauptet -- und war selbst nirgends geprueft. Sie liegt jetzt in
+`tests/hilfen.py`, und `TestGesaettigterRest` prueft sie gegen den Filter
+statt gegen sich selbst. Dazu gehoert ein Test, der eigens behauptet, dass
+`sqrt(eps)/2` **keine** Schranke ist: Wer sie irgendwo wieder einsetzt, soll
+dort scheitern.
+
+Noch ein Detail, das dabei auffiel: Die erste getragene Schicht liegt nicht
+bei `sqrt(eps)/2 = 0,005000`, sondern bei 0,004975. `sqrt(eps)/2` ist der
+Rest, den das glatte Minimum bei **gleichen** Eingaben laesst; hier sind sie
+maximal ungleich, und dann steht `(1 - sqrt(1 + eps) + sqrt(eps)) / 2` da.

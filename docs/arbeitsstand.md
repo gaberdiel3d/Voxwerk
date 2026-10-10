@@ -281,9 +281,15 @@ Offen, in dieser Reihenfolge:
    Masse 3,6 Prozent unter dem Ziel -- ein abgebrochener Lauf, kein verfehltes
    Ziel.
 
-5. Fortsetzung auf xi_0 -- **erst messen, dann bauen**: ob der Dichteanstieg in
-   Aufbaurichtung bei unseren Aufloesungen ueberhaupt stoert, ist offen
-5. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent
+5. ~~Fortsetzung auf xi_0~~ -- **gemessen, wird nicht gebaut** (10.10.2026).
+   Der Dichteanstieg tritt bei 50 Schichten auf (62,3 Prozent steigende
+   Graupaare ohne Brueckenterm, Zwischendichte 0,164 unten gegen 0,666 oben),
+   kostet aber keine Druckbarkeit: Beim Nachfiltern wechselt **kein** Element
+   die Entscheidungsschwelle, in keinem der beiden Faelle. Was er kostet, ist
+   Grauanteil, und den misst Mnd schon. Einschraenkung: gemessen ist ein Fall
+   bei 50 Schichten; wer deutlich feiner rechnet, laesst
+   `spikes/dichteanstieg_folgen.py` zuerst nochmal laufen
+6. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent
 6. Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen
 
 ### M6 bis M8 -- noch nicht begonnen
@@ -344,6 +350,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 46 | Im Rueckwaertsgang des Brueckenterms standen `Bruecke^(P-1)` und sein Kehrwert direkt nebeneinander. Bei winziger, aber **positiver** Bruecke laeuft `Bruecke^39` unter die kleinste normale Zahl, der Kehrwert wird unendlich -- die Bedingung `Bruecke > 0` traf weiter zu und schuetzte nicht. Unendlich mal die untergelaufene Null daneben ergab NaN mitten im Gradienten. Der Faktor kuerzt sich analytisch heraus und haette nie einzeln dastehen duerfen | **RuntimeWarnings in einem Messlauf.** 765 Tests liefen gruen: ihre Gitter waren zu flach, um das Fenster (Bruecke unter etwa 1,25e-8) zu treffen |
 | 47 | Die xi_0-Messung ausgewertet, indem ich das **Ende** der Ausgabe gelesen habe. Dort stand der Fall "mit Bruecken", der den Effekt nicht zeigt; daraufhin gesagt, die xi_0-Fortsetzung brauche es nicht. Der Fall "ohne Bruecken" weiter oben zeigt ihn deutlich: 62,3 % steigende Graupaare, Zwischendichte 0,164 unten gegen 0,666 oben. Dazu kam, dass gerade der entlastende Fall mit dem NaN-Gradienten aus Fehler 46 gerechnet war -- die Zahl, auf die ich mich stuetzte, war die unzuverlaessigste der ganzen Messung | eigene Durchsicht beim Nachlesen der vollen Datei, wenige Minuten nach der Aussage. **Wiederholung von Fehler 44** |
 | 48 | Nach der Korrektur von Fehler 46 gesagt, der NaN sei weg -- er war es nicht. Dieselbe Fehlerklasse stand zwei Zeilen weiter noch zweimal da, und meine Begruendung, warum *jene* Stelle sicher sei, war falsch gerechnet: Geprueft hatte ich, ob der Nenner exakt null wird; ueberlaufen tut die Division aber schon, sobald er unter die kleinste **normale** Zahl faellt. Beim Umbau dann der naechste Fehlschluss: auf den groessten Term normiert, obwohl die Terme `1 - rho` negativ sein koennen -- die gedruckte Dichte darf 1 um sqrt(eps)/2 ueberschiessen. Ein winziger positiver Teiler blies die negativen Terme auf, bis ihre vierzigste Potenz ueberlief. Normiert wird auf den groessten **Betrag** | der naechste Messlauf warnte wieder, eine Zeile hoeher; der zweite Fehlschluss fiel im eigenen Suchskript auf, das daraufhin 27 statt 2 Treffer meldete |
+| 49 | Im Kettentest `sqrt(eps)/2` als Schranke fuer die Bewegung beim Nachfiltern behauptet -- **obwohl ich genau diese Schranke im Mustertest schon einmal als falsch erkannt und durch den Fixpunkt ersetzt hatte**. Sie gilt nur fuer die erste ungestuetzte Schicht; danach geht der Rest einer Schicht als Stuetzwert in die naechste ein und waechst in einen Fixpunkt (0,0319 bei fuenf wirksamen Stuetzen). Gehalten hat die Behauptung nur, weil das Gitter dort vier Schichten hoch ist. Die Schranke stand damit zweimal im Code, einmal richtig hergeleitet und einmal falsch behauptet -- und war selbst nirgends geprueft | eine Messung mit 50 Schichten: Bewegung 1,2e-2 gegen die behauptete Schranke 5,0e-3 |
 
 ### Was ich daraus mitnehme
 
@@ -431,6 +438,17 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     lesen und jeden Fall einzeln hinschreiben, bevor irgendeine Folgerung
     faellt.
 
+27. **Eine hergeleitete Groesse gehoert an eine Stelle, und sie gehoert
+    geprueft.** Fehler 49. Dieselbe Schranke stand zweimal im Code: im
+    Mustertest richtig hergeleitet, im Kettentest falsch behauptet. Dass die
+    falsche Fassung ueberdauert hat, lag nicht am Nichtwissen -- ich hatte sie
+    Wochen vorher selbst korrigiert -- sondern daran, dass sie an zwei Stellen
+    stand. Und sie war selbst nirgends geprueft: Sie war Schranke in zwei
+    Testreihen, aber kein Test fragte, ob der Filter die Folge, die sie
+    nachrechnet, ueberhaupt erzeugt. Wer eine Schranke hinschreibt, schreibt
+    den Test dazu, der sie gegen die Sache prueft statt gegen sich selbst --
+    und einen, der behauptet, was **nicht** gilt.
+
 25. **Eine Fehlerklasse nicht an einer Stelle beheben.** Fehler 48. Der
     kritische Ausdruck stand dreimal im Rueckwaertsgang; ich habe die
     gemeldete Stelle behoben und die Meldung fuer erledigt erklaert, statt zu
@@ -483,7 +501,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Die doppelte Kruemel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr wuerde das verwischen |
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
 | `xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau. **Von aussen kam der Hinweis auf c0**, und der wiegt schwerer als xold: Die Zielfunktion wird auf ihren Startwert normiert, und beim Fortsetzen wird dieser Wert aus dem **fortgesetzten** Entwurf neu gebildet statt aus dem urspruenglichen Start. MMA sieht danach eine anders skalierte Aufgabe -- das erklaert die 0,034 womoeglich besser als der fehlende MMA-Zustand |
-| Fortsetzung auf xi_0 im Ueberhangfilter | M5, nach der ersten Filterstufe | Langelaar (2017), Abschnitt 3.4.3: Bei feinen Gittern sammeln sich die Fehler der glatten Operatoren zu einem Dichteanstieg in Aufbaurichtung, und der Optimierer nutzt das aus. Gegenmittel ist xi_0 im Lauf zu erhoehen (Faktor 1,15 bei Iteration 150, 225, 300). Unsere Schleife kennt Fortsetzung nur fuer p und beta |
+| ~~Fortsetzung auf xi_0 im Ueberhangfilter~~ | **erledigt 10.10.2026: gemessen, wird nicht gebaut** | Der Effekt tritt auf, kostet aber keine Druckbarkeit -- kein Element wechselt beim Nachfiltern die Schwelle. Siehe `befunde.md`, "Stoert der Dichteanstieg?". Dieselbe Messung hat `sqrt(eps)/2` als falsche Schranke im Kettentest aufgedeckt |
 | Mindestdurchmesser mit Ueberhangfilter neu messen | M5, sobald der Filter in der Kette haengt | Langelaar (2017), Abschnitt 3.4.4: 'Neither the AM filter nor the Heaviside projection preserve length scale.' Die Einhaltung aus M2 wurde ohne den Filter gemessen und gilt damit nicht unbesehen weiter |
 | Bewegungsgrenze mit Ueberhangfilter pruefen | M5 | In der Arbeit brauchte OC mit dem Filter 0,01 statt 0,05. Unsere Voreinstellung ist 0,2; wir rechnen zwar mit MMA, aber ob das traegt, ist ungemessen |
 | beta_ende von 8 auf 16 anheben, sonst nichts | **Entscheidung des Nutzers**, Zahlen vollstaendig | Gemessen am isotropen M4-Fall: Mnd faellt von 9,8 auf 2,8 bzw. 0,4 Prozent und die Nachgiebigkeit **zugleich** von 93,41 auf 88,71 bzw. 87,56 -- schaerfer ist also nicht teurer, sondern besser. Mit beta_ende = 8 liegen wir im Grauanteil dort, wo Langelaar ganz ohne Heaviside landet. Beide Vorbehalte sind ausgeraeumt (siehe `befunde.md`, "beta_ende: die beiden fehlenden Messungen"): sechs Laeufe ohne Warnung, Restschwankung 0,003 bis 0,049 Prozent, und der kleinste tragende Durchmesser bleibt in allen Faellen bei 4,750 mm -- weil die Projektion mit eta = 0,5 die Binarisierungsschwelle gar nicht verschieben kann. Wer beta anhebt, muss die Iterationszahl mitanheben: 32 braucht 125 Iterationen allein fuer die Fortsetzung |
