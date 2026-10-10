@@ -483,16 +483,21 @@ class Ueberhangfilter(Entwurfsstufe):
         vor = np.zeros_like(basis)
         np.divide(1.0, basis ** (1.0 - 1.0 / self.p), out=vor, where=basis > 0.0)
         nach_gross_xi = nach_traeger * gross_xi ** (self.p - 1.0) * vor
-        nach_bruecke = nach_traeger * bruecke ** (self.p - 1.0) * vor
 
-        # Bruecke = (Summe der Kandidaten^P)^(1/P)
-        vor_b = np.zeros_like(bruecke)
-        np.divide(1.0, bruecke ** (self.p - 1.0), out=vor_b, where=bruecke > 0.0)
+        # Bruecke = (Summe der Kandidaten^P)^(1/P), also ist
+        #   d Bruecke / d Kandidat = Kandidat^(P-1) / Bruecke^(P-1).
+        # Zusammen mit d traeger / d Bruecke = Bruecke^(P-1) * vor kuerzt sich
+        # Bruecke^(P-1) exakt heraus. Beide Faktoren einzeln zu rechnen war
+        # genau der Fehler: bei winziger, aber positiver Bruecke laeuft
+        # Bruecke^(P-1) auf null unter, waehrend die Bedingung Bruecke > 0 noch
+        # zutrifft. Dann ist 1/0 unendlich, und unendlich mal die
+        # untergelaufene Null im Faktor daneben ergibt NaN. Gekuerzt ist der
+        # Weg nicht nur kuerzer, sondern tragfaehig.
 
         nach_anker = np.zeros_like(anker)
         for dy, dx, a, b in self.brueckenpaare:
             kandidat, s_summe, q_k = self._brueckenkandidat(anker, rho, dy, dx, a, b)
-            nach_k = nach_bruecke * kandidat ** (self.p - 1.0) * vor_b
+            nach_k = nach_traeger * vor * kandidat ** (self.p - 1.0)
 
             # kandidat = 1 - s^(1/q), s = Summe (1 - u)^P. Zusammengezogen ist
             # d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1). Einzeln

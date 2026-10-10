@@ -34,6 +34,7 @@ import numpy as np
 import pytest
 
 from strukturoptimierer.core import Gitter, Zonen
+from strukturoptimierer.design import HeavisideProjektion
 from strukturoptimierer.manufacturing import Ueberhangfilter
 
 SCHWELLE = 0.5
@@ -321,6 +322,46 @@ class TestEigenschaften:
             if vorher is not None:
                 assert np.all(xi >= vorher - 1e-12), f"L = {laenge} nimmt Material weg"
             vorher = xi
+
+    def test_eine_winzige_bruecke_ergibt_keine_unendliche_ableitung(self):
+        """Regression: der Kehrwert von Bruecke^(P-1) lief ueber.
+
+        Der Rueckwaertsgang rechnete d traeger / d Bruecke = Bruecke^(P-1) * vor
+        und unmittelbar danach d Bruecke / d Kandidat = Kandidat^(P-1) /
+        Bruecke^(P-1). Bei winziger, aber **positiver** Bruecke laeuft
+        Bruecke^39 so weit unter, dass der Kehrwert unendlich wird -- die
+        Bedingung Bruecke > 0 traf dabei weiter zu und schuetzte nicht. Das
+        Unendlich traf den untergelaufenen Faktor daneben, und aus
+        unendlich mal null wurde NaN mitten im Gradienten.
+
+        Aufgefallen ist es nicht an einem Test, sondern an RuntimeWarnings in
+        einem Messlauf -- die Suite lief gruen, weil ihre Gitter zu flach
+        waren, um das schmale Fenster zu treffen.
+
+        Jetzt kuerzt sich Bruecke^(P-1) analytisch heraus und kommt gar nicht
+        mehr vor. Geprueft wird mit dem Feld, das gewarnt hat: eine hart
+        projizierte Dichte, deren kleine Werte viele Groessenordnungen
+        auseinanderliegen.
+        """
+        f = aufbau(20, 8, 20, laenge_mm=5.0)
+        feld = HeavisideProjektion(beta=16.0).forward(np.random.default_rng(0).random(f.n_aktiv))
+
+        # Erst nachweisen, dass das Feld das kritische Fenster trifft --
+        # sonst prueft der Test unbemerkt nichts mehr. Ueberlaufen kann der
+        # Kehrwert, sobald Bruecke^(P-1) unter die kleinste normale Zahl
+        # faellt, also ab etwa 1,25e-8.
+        bruecken = f._durchlauf(feld.reshape(f._form)).bruecken[1:]
+        kleinste = min(b[b > 0.0].min() for b in bruecken if np.any(b > 0.0))
+        assert 0.0 < kleinste < 1.25e-8, (
+            f"kleinste positive Bruecke {kleinste:.3e} liegt ausserhalb des "
+            "kritischen Fensters -- der Test hat seine Zaehne verloren"
+        )
+
+        # Unterlauf ist erlaubt und richtig: winzig hoch 39 ist null. Nur NaN,
+        # Division durch null und Ueberlauf duerfen nicht vorkommen.
+        with np.errstate(invalid="raise", divide="raise", over="raise", under="ignore"):
+            ableitung = f.backward(feld, np.ones(f.n_aktiv))
+        assert np.all(np.isfinite(ableitung))
 
 
 # --------------------------------------------------------------------------- #
