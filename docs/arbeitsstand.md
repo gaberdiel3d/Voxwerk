@@ -502,6 +502,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
 | `xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau. **Von aussen kam der Hinweis auf c0**, und der wiegt schwerer als xold: Die Zielfunktion wird auf ihren Startwert normiert, und beim Fortsetzen wird dieser Wert aus dem **fortgesetzten** Entwurf neu gebildet statt aus dem urspruenglichen Start. MMA sieht danach eine anders skalierte Aufgabe -- das erklaert die 0,034 womoeglich besser als der fehlende MMA-Zustand |
 | ~~Fortsetzung auf xi_0 im Ueberhangfilter~~ | **erledigt 10.10.2026: gemessen, wird nicht gebaut** | Der Effekt tritt auf, kostet aber keine Druckbarkeit -- kein Element wechselt beim Nachfiltern die Schwelle. Siehe `befunde.md`, "Stoert der Dichteanstieg?". Dieselbe Messung hat `sqrt(eps)/2` als falsche Schranke im Kettentest aufgedeckt |
+| beta_ende = 16 und den beta-Fahrplan mit Filter in der Kette nachpruefen | **vor der M5-Abnahme**, zusammen mit Mindestdurchmesser und Bewegungsgrenze | Beide Entscheidungen sind am 05.10. gemessen worden, der Ueberhangfilter kam am 10.10. in die Kette (62846d7). Die Zahlen gelten also fuer eine andere Kette als die, die wir jetzt rechnen. Dass sie uebertragen, ist plausibel -- der Filter steht hinter der Projektion und aendert nicht, wie scharf sie wird -- aber ungemessen. Dieselbe Begruendung steht schon hinter den beiden Zeilen darunter; hier fehlte sie noch |
 | Mindestdurchmesser mit Ueberhangfilter neu messen | M5, sobald der Filter in der Kette haengt | Langelaar (2017), Abschnitt 3.4.4: 'Neither the AM filter nor the Heaviside projection preserve length scale.' Die Einhaltung aus M2 wurde ohne den Filter gemessen und gilt damit nicht unbesehen weiter |
 | Bewegungsgrenze mit Ueberhangfilter pruefen | M5 | In der Arbeit brauchte OC mit dem Filter 0,01 statt 0,05. Unsere Voreinstellung ist 0,2; wir rechnen zwar mit MMA, aber ob das traegt, ist ungemessen |
 | beta_ende von 8 auf 16 anheben, sonst nichts | **Entscheidung des Nutzers**, Zahlen vollstaendig | Gemessen am isotropen M4-Fall: Mnd faellt von 9,8 auf 2,8 bzw. 0,4 Prozent und die Nachgiebigkeit **zugleich** von 93,41 auf 88,71 bzw. 87,56 -- schaerfer ist also nicht teurer, sondern besser. Mit beta_ende = 8 liegen wir im Grauanteil dort, wo Langelaar ganz ohne Heaviside landet. Beide Vorbehalte sind ausgeraeumt (siehe `befunde.md`, "beta_ende: die beiden fehlenden Messungen"): sechs Laeufe ohne Warnung, Restschwankung 0,003 bis 0,049 Prozent, und der kleinste tragende Durchmesser bleibt in allen Faellen bei 4,750 mm -- weil die Projektion mit eta = 0,5 die Binarisierungsschwelle gar nicht verschieben kann. Wer beta anhebt, muss die Iterationszahl mitanheben: 32 braucht 125 Iterationen allein fuer die Fortsetzung |
@@ -514,11 +515,12 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 ## Laufende Kennzahlen
 
-Stand 05.10.2026, nach M4:
+Stand 10.10.2026, in M5:
 
-- 660 Tests, alle gruen; Laufzeit rund 190 s. **Kein uebersprungener Test
-  mehr** -- die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch,
-  weil Smart App Control das Programm blockierte (siehe `umgebung.md`)
-- ruff sauber (`check` und `format`)
+- 777 Tests, alle gruen; Laufzeit rund 346 s. **Kein uebersprungener Test** --
+  die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch, weil Smart
+  App Control das Programm blockierte (siehe `umgebung.md`)
+- ruff sauber (`check` und `format`), beides nach dem Abschalten von SAC
+  wirklich ausgefuehrt und nicht nur behauptet (Fehler 43)
 - 25 Umgebungspruefungen bestanden
 - Dichtefilter bei 153.600 Elementen: 28 MB, 8,8 ms je Richtung

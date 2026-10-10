@@ -2803,3 +2803,22 @@ Noch ein Detail, das dabei auffiel: Die erste getragene Schicht liegt nicht
 bei `sqrt(eps)/2 = 0,005000`, sondern bei 0,004975. `sqrt(eps)/2` ist der
 Rest, den das glatte Minimum bei **gleichen** Eingaben laesst; hier sind sie
 maximal ungleich, und dann steht `(1 - sqrt(1 + eps) + sqrt(eps)) / 2` da.
+
+### Welche frueheren Messungen der NaN-Gradient betrifft: keine
+
+Der Brueckenterm ist Teil des Ueberhangfilters, und der kam erst am
+10.10.2026 in die Entwurfskette (Commit 62846d7). `spikes/beta_ende.py` und
+`spikes/m4_anisotropie.py` setzen zwar `bruecken_laenge_mm = 5.0`, liefen aber
+am 05.10. -- die Kette war damals Dichtefilter, Heaviside-Projektion,
+Zonenmaske. Der Wert lag brach, es gab keinen Brueckenpfad und damit keinen
+NaN. Betroffen war allein die `xi_0`-Messung, und die ist neu gerechnet.
+
+Geprueft, nicht angenommen: `git log -S'Ueberhangfilter(' -- optimize/lauf.py`
+gegen die Commitdaten der beiden Spikes.
+
+**Was daraus aber folgt:** `beta_ende = 16` und der beta-Fahrplan sind an einer
+Kette **ohne** Filter gemessen. Dass die Zahlen uebertragen, ist plausibel --
+der Filter steht hinter der Projektion und aendert nicht, wie scharf sie wird
+-- aber ungemessen. Als vorgemerkter Punkt aufgenommen, neben
+Mindestdurchmesser und Bewegungsgrenze, die aus demselben Grund schon
+dortstehen.
