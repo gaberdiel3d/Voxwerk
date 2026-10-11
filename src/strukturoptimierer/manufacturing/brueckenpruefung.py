@@ -44,6 +44,20 @@ import numpy as np
 # treffen, und grob genug, um bezahlbar zu bleiben.
 WINKELSCHRITT_GRAD = 15.0
 
+# Unterhalb dieser Spanne wird nicht gemeldet. Was weniger weit frei liegt als
+# zwei Schichthoehen, zieht der Perimeter beim Drucken selbst mit. Die Zahl
+# ist gemessen und nicht geraten: Am Testteil des Nutzers lagen 843 von 985
+# Meldungen darunter, mit einer Medianspanne von 0,13 mm -- Facetten der
+# Netzextraktion, keine Ueberhaenge. Richtiger waere die Duesenbreite, die
+# aber nicht im Druckerprofil steht; dass sie dorthin gehoert, ist im
+# Arbeitsstand vorgemerkt.
+SPANNE_UNTERGRENZE_SCHICHTEN = 2.0
+
+# Eine Bruecke wird zwischen zwei Auflagen gespannt und traegt sich dabei
+# selbst; ein einseitiger Ueberhang haengt durch. Fuer ihn gilt deshalb die
+# halbe erlaubte Laenge. Entscheidung des Nutzers vom 11.10.2026.
+EINSEITIG_ANTEIL = 0.5
+
 
 # Flaechen darunter sind Reste des Schneidens, keine Brueckenflaechen. Eine
 # halbe Schichthoehe im Quadrat ist kleiner als jede Flaeche, die ein Slicer
@@ -58,7 +72,7 @@ class Meldung:
 
     schicht: int
     hoehe_mm: float
-    art: str  # "zu_lang" oder "ohne_zweite_verankerung"
+    art: str  # "zu_lang" oder "einseitig_zu_weit"
     flaeche_mm2: float
     laenge_mm: float
     ort_mm: tuple[float, float]
@@ -354,18 +368,27 @@ def pruefe_bruecken(
             )
             ort = (float(teil.centroid.x), float(teil.centroid.y))
 
+            # Was zu kurz spannt, um dem Drucker etwas abzuverlangen, wird
+            # nicht gemeldet. Die Flaeche zaehlt trotzdem mit -- sie ist eine
+            # Auskunft, kein Urteil.
+            if laenge < SPANNE_UNTERGRENZE_SCHICHTEN * schichthoehe_mm:
+                continue
+
+            # Beidseitig verankert ist eine Bruecke, einseitig ein Ueberhang.
+            # Der haengt durch, also gilt fuer ihn die halbe Laenge.
             if offen > 0:
-                meldungen.append(
-                    Meldung(
-                        nummer,
-                        float(hoehe),
-                        "ohne_zweite_verankerung",
-                        float(teil.area),
-                        float(laenge),
-                        ort,
+                if laenge > EINSEITIG_ANTEIL * bruecken_laenge_mm:
+                    meldungen.append(
+                        Meldung(
+                            nummer,
+                            float(hoehe),
+                            "einseitig_zu_weit",
+                            float(teil.area),
+                            float(laenge),
+                            ort,
+                        )
                     )
-                )
-            elif laenge >= bruecken_laenge_mm:
+            elif laenge > bruecken_laenge_mm:
                 meldungen.append(
                     Meldung(nummer, float(hoehe), "zu_lang", float(teil.area), float(laenge), ort)
                 )

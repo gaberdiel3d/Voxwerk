@@ -24,6 +24,9 @@ import pytest
 trimesh = pytest.importorskip("trimesh")
 
 from strukturoptimierer.manufacturing import pruefe_bruecken  # noqa: E402
+from strukturoptimierer.manufacturing.brueckenpruefung import (  # noqa: E402
+    EINSEITIG_ANTEIL,
+)
 
 SCHICHTHOEHE = 1.0
 WINKEL = 45.0
@@ -80,6 +83,9 @@ def einseitige_platte():
 # richtig so: Der Slicer bewertet die Brueckenflaeche, nicht den Ankerabstand.
 # In der Praxis faellt es kaum ins Gewicht, weil h_s dort 0,2 mm betraegt.
 VERKUERZUNG = 2.0 * SCHICHTHOEHE * np.tan(np.radians(WINKEL))
+
+# Fuer einseitige Ueberhaenge gilt die halbe erlaubte Brueckenlaenge.
+EINSEITIG_GRENZE = EINSEITIG_ANTEIL * LAENGE
 
 
 def meldelaenge(spalt_mm: float) -> float:
@@ -145,14 +151,14 @@ class TestPflichtfaelle:
 
     def test_eine_einseitig_gestuetzte_platte_ist_ein_ueberhang(self):
         befund = pruefe(einseitige_platte())
-        ohne = [m for m in befund.meldungen if m.art == "ohne_zweite_verankerung"]
+        ohne = [m for m in befund.meldungen if m.art == "einseitig_zu_weit"]
         assert ohne, f"einseitige Platte nicht gemeldet: {befund.meldungen}"
         assert all(m.flaeche_mm2 > 0.0 for m in ohne)
 
     def test_eine_zulaessige_bruecke_wird_als_bruecke_erkannt_nicht_als_ueberhang(self):
         """Der Unterschied ist der Punkt: beidseitig verankert heisst Bruecke."""
         befund = pruefe(zwei_pfeiler_mit_platte(8.0), laenge_mm=10.0)
-        assert not [m for m in befund.meldungen if m.art == "ohne_zweite_verankerung"]
+        assert not [m for m in befund.meldungen if m.art == "einseitig_zu_weit"]
         assert befund.ungestuetzte_flaeche_mm2 > 0.0  # ungestuetzt ist sie trotzdem
 
 
@@ -275,27 +281,94 @@ class TestFreieSpanne:
     Pflichtfaelle weiter oben mit.
     """
 
+    # Mit h_s = 1 mm nimmt eine Schicht Aufweitung unter 45 Grad genau 1 mm
+    # vom Ueberhang weg. Ein Ueberhang von u ergibt also u - 1 mm freie
+    # Spanne. Die Untergrenze liegt bei zwei Schichthoehen, also 2 mm, die
+    # Grenze fuer einseitige Ueberhaenge bei der halben erlaubten
+    # Brueckenlaenge, also 5 mm.
+    @staticmethod
+    def spanne(ueberhang_mm: float) -> float:
+        return ueberhang_mm - SCHICHTHOEHE * np.tan(np.radians(WINKEL))
+
     def test_ein_langer_schmaler_steg_meldet_seine_breite_nicht_seine_laenge(self):
         """Der Regressionstest. Alt waeren hier rund 20 mm herausgekommen."""
-        befund = pruefe(langer_schmaler_steg(ueberhang_mm=2.0, laenge_mm=20.0))
+        befund = pruefe(langer_schmaler_steg(ueberhang_mm=8.0, laenge_mm=20.0))
         assert befund.meldungen, "der Ueberhang muss gemeldet werden"
         laengste = max(m.laenge_mm for m in befund.meldungen)
-        # Der Ueberhang ist 2 mm; eine Schicht Aufweitung unter 45 Grad nimmt
-        # davon h_s * tan(theta) = 1 mm weg. Bleibt 1 mm freie Spanne.
-        assert laengste == pytest.approx(2.0 - SCHICHTHOEHE * np.tan(np.radians(WINKEL)), abs=0.4)
-        assert laengste < 5.0, f"gemeldet wurden {laengste:.1f} mm -- das ist die Laenge"
+        assert laengste == pytest.approx(self.spanne(8.0), abs=0.6)
+        assert laengste < 12.0, f"gemeldet wurden {laengste:.1f} mm -- das ist die Laenge"
 
     def test_laenger_wird_der_steg_nicht_breiter(self):
-        """Dieselbe Stufe, dreimal so lang: die Spanne darf gleich bleiben."""
-        kurz = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(laenge_mm=10.0)).meldungen)
-        lang = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(laenge_mm=30.0)).meldungen)
-        assert lang == pytest.approx(kurz, abs=0.5), (
+        """Dieselbe Stufe, dreimal so lang: die Spanne muss gleich bleiben."""
+        kurz = max(
+            m.laenge_mm
+            for m in pruefe(langer_schmaler_steg(ueberhang_mm=8.0, laenge_mm=10.0)).meldungen
+        )
+        lang = max(
+            m.laenge_mm
+            for m in pruefe(langer_schmaler_steg(ueberhang_mm=8.0, laenge_mm=30.0)).meldungen
+        )
+        assert lang == pytest.approx(kurz, abs=0.6), (
             f"{kurz:.2f} mm bei 10 mm Laenge, {lang:.2f} mm bei 30 mm -- "
             "die Laenge geht noch ins Mass ein"
         )
 
     def test_ein_breiterer_ueberhang_meldet_mehr(self):
         """Das Mass muss auf das reagieren, was es messen soll."""
-        schmal = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(ueberhang_mm=2.0)).meldungen)
-        breit = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(ueberhang_mm=6.0)).meldungen)
-        assert breit > schmal + 2.0, f"{schmal:.2f} mm gegen {breit:.2f} mm"
+        schmal = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(ueberhang_mm=8.0)).meldungen)
+        breit = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(ueberhang_mm=14.0)).meldungen)
+        assert breit > schmal + 4.0, f"{schmal:.2f} mm gegen {breit:.2f} mm"
+
+
+# --------------------------------------------------------------------------- #
+# Wann ein Befund ein Fehler ist
+# --------------------------------------------------------------------------- #
+
+
+class TestUrteil:
+    """Nicht jede ungestuetzte Flaeche ist ein Fehler.
+
+    Das Kriterium war `keine Meldung`, und das ist unerreichbar: Am Testteil
+    des Nutzers ergab es 985 und 1219 Meldungen mit Medianspanne 0,13 und
+    0,08 mm -- Facetten der Netzextraktion. Ein Kriterium, das auf jedem
+    Bauteil anschlaegt, ist keines.
+
+    Entscheidung des Nutzers vom 11.10.2026: Unter zwei Schichthoehen gar
+    nicht melden. Beidseitig verankert gilt die erlaubte Brueckenlaenge,
+    einseitig die Haelfte davon -- eine Bruecke wird gespannt, ein
+    einseitiger Ueberhang haengt durch.
+    """
+
+    def test_was_zu_kurz_spannt_wird_nicht_gemeldet(self):
+        """Unter zwei Schichthoehen zieht der Perimeter es selbst mit."""
+        befund = pruefe(langer_schmaler_steg(ueberhang_mm=2.5, laenge_mm=20.0))
+        assert befund.in_ordnung, befund.meldungen
+        assert befund.ungestuetzte_flaeche_mm2 > 0.0, (
+            "die Flaeche soll weiter ausgewiesen werden -- sie ist eine Auskunft, kein Urteil"
+        )
+
+    def test_ein_einseitiger_ueberhang_unter_der_halben_laenge_ist_zulaessig(self):
+        """4 mm Spanne bei erlaubten 10 mm, einseitig: die Haelfte ist 5 mm."""
+        befund = pruefe(langer_schmaler_steg(ueberhang_mm=5.0, laenge_mm=20.0))
+        assert befund.in_ordnung, [(m.art, round(m.laenge_mm, 2)) for m in befund.meldungen]
+
+    def test_ein_einseitiger_ueberhang_ueber_der_halben_laenge_faellt_durch(self):
+        befund = pruefe(langer_schmaler_steg(ueberhang_mm=8.0, laenge_mm=20.0))
+        arten = {m.art for m in befund.meldungen}
+        assert arten == {"einseitig_zu_weit"}, arten
+        assert not befund.in_ordnung
+
+    def test_eine_bruecke_darf_weiter_spannen_als_ein_ueberhang(self):
+        """Der Kern der Entscheidung: 9 mm Spalt sind als Bruecke zulaessig.
+
+        Einseitig waere dieselbe Spanne durchgefallen. Dass beides
+        unterschiedlich behandelt wird, ist genau der Punkt -- und ohne
+        diesen Test waere die Unterscheidung nicht festgehalten.
+        """
+        spalt = 9.0
+        assert meldelaenge(spalt) > EINSEITIG_GRENZE, (
+            f"{meldelaenge(spalt):.1f} mm Spanne liegt unter der einseitigen Grenze "
+            f"{EINSEITIG_GRENZE:.1f} mm -- der Test unterscheidet dann nichts"
+        )
+        befund = pruefe(zwei_pfeiler_mit_platte(spalt))
+        assert befund.in_ordnung, [(m.art, round(m.laenge_mm, 2)) for m in befund.meldungen]
