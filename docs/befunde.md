@@ -3579,3 +3579,66 @@ harte Grenze.
 
 Dass FDM ueberbruecken darf, ist handwerkliches Allgemeinwissen und steht in
 jedem Slicer als Einstellung. In der Optimierung nutzt es niemand.
+
+---
+
+## M5-Abnahme am Testteil: Ergebnis (11.10.2026)
+
+Nach allen vier Korrekturen des Tages (Bettschicht im Filter, Bettebene im
+Netz, richtungsfreie Spanne, Anker braucht selbst Stuetzung) und der
+Mindestbreite.
+
+| Abnahmepunkt | flach | hochkant |
+|---|---|---|
+| 1 laeuft durch | 25,1 min | 27,7 min |
+| 2 geschuetzte Zonen, kleinste Dichte | **1,000000** | **1,000000** |
+| 3 ungestuetzt binarisiert, strenge Regel | 305 von 13.583 (2,245 %) | 312 von 13.574 (2,299 %) |
+| 4 Zielmasse | **-0,008 Pp** | **-0,002 Pp** |
+| 5 Netz geschlossen, ein Koerper | ja | ja |
+| 5 Brueckenpruefung | **0 Meldungen** | **1 Meldung** |
+| Nachgiebigkeit | 6,4477 | 7,1976 |
+| Mnd | 6,36 % | 5,31 % |
+
+**Lage "flach" ist in allen fuenf Punkten abgenommen.**
+
+**Lage "hochkant" faellt an genau einem Punkt durch, und zwar zu Recht:**
+eine Flaeche von 33,9 mm^2, 2,87 mm breit, mit 11,8 mm freier Spanne bei
+z = 56,1 mm. Das ist der untere Rand des oberen Schraubenlochs -- eine
+**geschuetzte Zone**, die in dieser Lage schwebt. Der Optimierer kann daran
+nichts aendern, denn sie ist eine Vorgabe des Nutzers. Das Bauteil braucht
+dort Stuetzmaterial, oder es wird flach gedruckt.
+
+Damit tut das Kriterium, was es soll: Es sagt nicht "das Bauteil ist
+kaputt", sondern benennt eine Entscheidung, die dem Nutzer gehoert.
+
+### Die Mindestbreite, und warum sie nicht geraten ist
+
+Vor der Mindestbreite meldete "hochkant" drei Punkte. Zwei davon waren
+Flaechen von je 0,2 mm^2 mit 26,1 mm Spanne -- also **0,008 mm Breite**, ein
+Zweihundertfuenfzigstel einer Voxelkante.
+
+Das Spannweitenmass ist dabei **nicht** falsch: Eine 26 mm lange Nadel, die
+nur an einem Ende haengt, hat wirklich 26 mm freie Spanne. Falsch war, eine
+Flaeche zu melden, deren **Breite** physikalisch unmoeglich ist. Die Grenze
+liegt bei einer Druckschichthoehe: Schmaler kann eine Flaeche nicht
+entstehen, was darunter liegt, kommt aus der Isoflaechenextraktion.
+
+Der Nutzer hatte diese Grenze bewusst offen gelassen ("erst ansehen, dann
+entscheiden"), und das Ansehen hat sie gestuetzt. Die Gegenprobe gehoert zum
+Test: Dieselbe Gestalt in 6 mm Breite wird weiter gemeldet -- eine Grenze,
+die etwas Echtes verschluckt, waere schlimmer als zu viele Meldungen.
+
+Beim Bau des Tests ist der erste Anlauf gescheitert, und lehrreich: Ich habe
+eine in **z** duenne Lamelle gebaut. Die liegt zwischen den Schnittebenen und
+wird gar nicht geschnitten. Die Splitter am Testteil sind nicht duenn in z,
+sondern lang und schmal **in der Schicht** -- die Gestalt musste also eine
+Zunge in der Schnittebene sein.
+
+### Was in M5 noch offen ist
+
+* **MBB-Vergleich mit n_S = 3.** Die Ursache der Abweichung ist gefunden
+  (Q-Eichung in der ein Element dicken Scheibe), die Nachrechnung fehlt. Sie
+  ist jetzt billig, weil die Voxelisierung nicht mehr je Lage anfaellt.
+* **Bewegungsgrenze und Mindestdurchmesser** mit dem Filter in der Kette neu
+  messen. Beides war schon vorgemerkt; fuer die Bewegungsgrenze gibt es
+  inzwischen eine belegte Vorlage (beta-abhaengig, Kumar und Fernandez).

@@ -372,3 +372,80 @@ class TestUrteil:
         )
         befund = pruefe(zwei_pfeiler_mit_platte(spalt))
         assert befund.in_ordnung, [(m.art, round(m.laenge_mm, 2)) for m in befund.meldungen]
+
+
+# --------------------------------------------------------------------------- #
+# Entartete Splitter
+# --------------------------------------------------------------------------- #
+
+
+class TestMindestbreite:
+    """Eine Flaeche, die schmaler ist als eine Druckschicht, gibt es nicht.
+
+    Am Testteil des Nutzers meldete die Pruefung in der Lage "hochkant" zwei
+    Flaechen von je 0,2 mm^2 mit 26,1 mm Spanne -- also **0,008 mm** Breite,
+    ein Zweihundertfuenfzigstel einer Voxelkante. Das ist keine Geometrie,
+    sondern ein entarteter Splitter aus der Isoflaechenextraktion.
+
+    Das Spannweitenmass ist dabei nicht falsch: Eine 26 mm lange Nadel, die
+    nur an einem Ende haengt, hat wirklich 26 mm freie Spanne. Falsch ist,
+    eine Flaeche zu melden, deren **Breite** physikalisch unmoeglich ist.
+
+    Gemessen wird die mittlere Breite als Flaeche durch Spanne. Fuer den
+    Zweck -- entartete Splitter aussieben -- genuegt das; die Unterscheidung
+    zwischen mittlerer und kleinster Breite faengt erst bei verwinkelten
+    Flaechen an, und die sind hier nicht das Problem.
+    """
+
+    # Die Untergrenze ist eine Schichthoehe. Schmaler als eine einzige
+    # Druckschicht kann eine Flaeche nicht entstehen; was darunter liegt,
+    # kommt aus der Netzextraktion.
+    MINDESTBREITE = SCHICHTHOEHE
+
+    @staticmethod
+    def zunge_am_rand(breite_mm: float, laenge_mm: float = 20.0):
+        """Ein Pfeiler mit einer Zunge, die in der **Schnittebene** duenn ist.
+
+        Darauf kommt es an: Die Splitter am Testteil waren nicht duenn in z,
+        sondern lang und schmal **in der Schicht**. Eine in z duenne Lamelle
+        liegt zwischen den Schnittebenen und wird gar nicht geschnitten --
+        der erste Anlauf dieses Tests ist daran gescheitert.
+        """
+        hoehe, dicke = 10.0, 2.0
+        teile = [
+            _quader(10.0, 6.0, hoehe, (0.0, 0.0, hoehe / 2)),
+            _quader(
+                laenge_mm,
+                breite_mm,
+                dicke,
+                (laenge_mm / 2.0, 0.0, hoehe + dicke / 2),
+            ),
+        ]
+        return trimesh.boolean.union(teile)
+
+    def test_eine_schmale_zunge_wird_nicht_gemeldet(self):
+        befund = pruefe(self.zunge_am_rand(breite_mm=0.05))
+        schmal = [
+            m
+            for m in befund.meldungen
+            if m.flaeche_mm2 / max(m.laenge_mm, 1e-9) < self.MINDESTBREITE
+        ]
+        assert not schmal, [(round(m.flaeche_mm2, 3), round(m.laenge_mm, 2)) for m in schmal]
+
+    def test_eine_breite_zunge_wird_weiter_gemeldet(self):
+        """Die Gegenprobe: Die Mindestbreite darf nichts Echtes verschlucken.
+
+        Dieselbe Gestalt, nur breit. Waere die Grenze zu grob, verschwaende
+        auch dieser Ueberhang -- und das waere schlimmer als zu viele
+        Meldungen.
+        """
+        befund = pruefe(self.zunge_am_rand(breite_mm=6.0))
+        assert befund.meldungen, "der echte Ueberhang ist verschwunden"
+        assert all(
+            m.flaeche_mm2 / max(m.laenge_mm, 1e-9) >= self.MINDESTBREITE for m in befund.meldungen
+        )
+
+    def test_die_flaeche_wird_weiter_ausgewiesen(self):
+        """Ausgesiebt heisst nicht verschwiegen -- die Flaeche bleibt in der Auskunft."""
+        befund = pruefe(self.zunge_am_rand(breite_mm=0.05))
+        assert befund.ungestuetzte_flaeche_mm2 > 0.0

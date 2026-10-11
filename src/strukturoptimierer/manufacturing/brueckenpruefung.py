@@ -53,6 +53,17 @@ WINKELSCHRITT_GRAD = 15.0
 # Arbeitsstand vorgemerkt.
 SPANNE_UNTERGRENZE_SCHICHTEN = 2.0
 
+# Schmaler als eine einzige Druckschicht kann eine Flaeche nicht entstehen.
+# Was darunter liegt, kommt aus der Netzextraktion und nicht aus dem Bauteil:
+# Am Testteil des Nutzers wurden in der Lage "hochkant" zwei Flaechen von je
+# 0,2 mm^2 mit 26,1 mm Spanne gemeldet -- also 0,008 mm Breite, ein
+# Zweihundertfuenfzigstel einer Voxelkante.
+#
+# Das Spannweitenmass ist dabei **nicht** falsch: Eine 26 mm lange Nadel, die
+# nur an einem Ende haengt, hat wirklich 26 mm freie Spanne. Falsch ist, eine
+# Flaeche zu melden, deren Breite es nicht geben kann.
+BREITE_UNTERGRENZE_SCHICHTEN = 1.0
+
 # Eine Bruecke wird zwischen zwei Auflagen gespannt und traegt sich dabei
 # selbst; ein einseitiger Ueberhang haengt durch. Fuer ihn gilt deshalb die
 # halbe erlaubte Laenge. Entscheidung des Nutzers vom 11.10.2026.
@@ -372,6 +383,13 @@ def pruefe_bruecken(
             # nicht gemeldet. Die Flaeche zaehlt trotzdem mit -- sie ist eine
             # Auskunft, kein Urteil.
             if laenge < SPANNE_UNTERGRENZE_SCHICHTEN * schichthoehe_mm:
+                continue
+
+            # Entartete Splitter aussieben. Gemessen wird die mittlere Breite
+            # als Flaeche durch Spanne; fuer diesen Zweck genuegt das, und die
+            # Unterscheidung zur kleinsten Breite faengt erst bei verwinkelten
+            # Flaechen an.
+            if teil.area / laenge < BREITE_UNTERGRENZE_SCHICHTEN * schichthoehe_mm:
                 continue
 
             # Beidseitig verankert ist eine Bruecke, einseitig ein Ueberhang.
