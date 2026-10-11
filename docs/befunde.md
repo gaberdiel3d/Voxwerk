@@ -3393,3 +3393,91 @@ case" sind aus einer Sekundaerquelle bestaetigt, der Aufbau (halber Balken
 oder nicht, Volumenanteil, Himmelsrichtungen) nicht. Die 3D-Arbeit benennt
 ihre Lagen uebrigens klarer: xmin, xmax, ymin, ymax, zmin, zmax -- Bett an
 der Min- oder Max-Flaeche der genannten Achse.
+
+---
+
+## Was andere bei FDM rechnen, und wo wir dazwischen stehen (11.10.2026)
+
+Durchsicht des aktuellen Stands, auf Wunsch des Nutzers. Zwei Arbeiten im
+Volltext gelesen, dazu Suchen zu den Jahren 2023 bis 2026.
+
+### Der Befund: die Literatur zerfaellt in zwei Lager, die sich nicht treffen
+
+| Suchwort | Zhang u.a. 2023 (Anisotropie, Festigkeit) | Langelaar 2016 (Druckbarkeit) |
+|---|---|---|
+| overhang | **0 Treffer** | das ganze Thema |
+| printability | **0 Treffer** | das ganze Thema |
+| anisotrop | das ganze Thema | **0 Treffer** |
+| Tsai / strength | das ganze Thema | **0 / 0 Treffer** |
+
+**Lager A, Druckbarkeit.** Langelaars Schichtfilter, Verfahren auf
+Niveauflaechen, gradientenbasierte Kantenverfahren. Rechnen fast immer mit
+**isotropem** Material und minimieren die Nachgiebigkeit. Festigkeit kommt
+nicht vor.
+
+**Lager B, Anisotropie und Festigkeit.** Zhang u.a. (Additive Manufacturing
+2023) optimieren Geometrie **und Fuellrichtung gleichzeitig**, mit Tsai-Wu
+fuer die anisotrope und von Mises fuer die isotrope Phase, und richten die
+Fuellung an den Spannungspfaden aus. Druckbarkeit kommt nicht vor.
+
+**Wir machen beides** -- transversal isotropes Material mit
+Festigkeitsnachweis **und** den Ueberhangfilter -- und dazu den
+Brueckenterm, den niemand macht. Das ist die Lage, in der wir stehen: nicht
+hinter dem Stand, sondern an einer Stelle, die in der Literatur nicht besetzt
+ist. Der Preis dafuer ist, dass es fuer den Brueckenterm keine Quelle gibt,
+gegen die wir pruefen koennten.
+
+### Wo andere weiter sind als wir
+
+**Fuellrichtung als Entwurfsgroesse.** Zhang u.a. machen den Rasterwinkel zur
+Variablen und richten ihn an den Spannungspfaden aus; das verbessert die
+Tragfaehigkeit deutlich. Unsere Materialrichtung ist durch die Aufbaurichtung
+festgelegt, und wir lassen damit Leistung liegen. Fuer einen Standarddruck
+mit ueblicher Fuellung ist unsere Annahme richtig; wer die Fuellung steuern
+kann, hat mehr.
+
+**Mehrere Baurichtungen in einer Nebenbedingung.** Kumar und Fernandez
+(arXiv 2204.07333) bewerten m Kandidatenrichtungen in jeder Iteration und
+fassen sie mit einer r-Norm zusammen, so dass die Optimierung "the least
+restrictive printing orientation" verfolgt. Der Trick: Der Bildgradient wird
+**einmal** berechnet, weil er sich bei Drehung der Druckrichtung nicht
+aendert -- nur die billigen Teile werden m-mal ausgewertet. Fuer unser M7
+(Wahl der Bauteillage) ist das die bessere Idee als m vollstaendige
+Kurzsimulationen.
+
+**Bewegungsgrenze mit der Projektion mitfuehren.** Dieselbe Arbeit nutzt eine
+**beta-abhaengige** Bewegungsgrenze, die mit steigender Schaerfe kleiner
+wird, ausdruecklich gegen die wachsende Nichtlinearitaet. Unsere
+Voreinstellung ist die feste 0,2. Das war schon als offener Punkt
+vermerkt -- hier ist eine belegte Vorlage dafuer.
+
+**Freie Vorphase.** Dieselbe Arbeit laesst die Optimierung erst eine Weile
+**ohne** Ueberhangbedingung laufen und schaltet sie dann zu. Wir filtern ab
+der ersten Iteration. Welcher Weg besser ist, ist offen -- aber es ist ein
+Hebel, den wir nicht kennen.
+
+Ihr Fahrplan zum Vergleich: p ab 1,0 um 0,125 je 40 Iterationen, beta ab 1,0
+mal 1,5 je 40 Iterationen, hoechstens 340 Iterationen. Unser Fahrplan ist
+kuerzer (150 Iterationen, beta bis 16).
+
+### Wo wir weiter sind
+
+* **3D und echte CAD-Geometrie.** Viele der aktuellen Arbeiten rechnen 2D
+  oder an Quadern. Wir lesen STEP, voxelisieren, setzen Lager, Kraefte und
+  geschuetzte Zonen aus einer Konfiguration.
+* **Pruefung am Netz.** Langelaar misst Facettenwinkel; wir schneiden das
+  Netz in Druckschichten und messen freie Spannweiten. Das ist naeher daran,
+  was der Drucker tatsaechlich macht.
+* **Der Brueckenterm.** FDM darf ueberbruecken, Metallverfahren nicht.
+  Die gesamte Literatur behandelt den Ueberhangwinkel als harte Grenze; dass
+  eine kurze freie Spanne zulaessig ist, nutzt niemand aus. Das ist unser
+  eigener Beitrag -- und unser groesstes Risiko.
+
+### Was das fuer uns heisst
+
+Nichts davon stellt unser Verfahren in Frage. Zwei Punkte sind als
+Verbesserung vorzumerken (Bewegungsgrenze nach beta, mehrere Baurichtungen in
+einer Nebenbedingung statt m Kurzsimulationen), und einer ist eine
+Grundsatzfrage fuer spaeter: ob die Fuellrichtung eine Entwurfsgroesse werden
+soll. Das waere ein eigener Meilenstein und setzt voraus, dass der Nutzer die
+Fuellung im Slicer steuern kann.
