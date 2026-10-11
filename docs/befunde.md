@@ -3481,3 +3481,101 @@ einer Nebenbedingung statt m Kurzsimulationen), und einer ist eine
 Grundsatzfrage fuer spaeter: ob die Fuellrichtung eine Entwurfsgroesse werden
 soll. Das waere ein eigener Meilenstein und setzt voraus, dass der Nutzer die
 Fuellung im Slicer steuern kann.
+
+---
+
+## Andere Programme: was dokumentiert ist und was nicht (11.10.2026)
+
+### Offene Forschungscodes -- vollstaendig nachpruefbar
+
+| Code | Was er ist | nutzen wir |
+|---|---|---|
+| 88-Zeilen-Code (Andreassen u.a. 2011) | der Standard-SIMP-Code in MATLAB | Vorbild der Elementsteifigkeit |
+| 99-Zeilen-Code (Ferrari und Sigmund 2020) | Nachfolger, mit dokumentierten Pruefzahlen | **Testfall T1 ist unser M2-Vergleichswert** (c = 252,7) |
+| `AMfilter.m` (Langelaar 2017) | der Ueberhangfilter als MATLAB-Datei, zum Einhaengen in den 88-Zeilen-Code | nicht gefunden, liegt als Zusatzmaterial hinter Springer |
+| pyMOTO | Python-Rahmen mit `OverhangFilter` | **unser Vergleichstest**, Quelltext hier lesbar |
+
+Nur diese Ebene taugt zum Pruefen. Die Zahlen sind veroeffentlicht, die
+Formeln stehen da, und bei pyMOTO laesst sich der Quelltext lesen.
+
+### pyMOTOs Innenleben, heute gelesen
+
+Zwei Dinge, die unsere eigene Lage einordnen.
+
+**Die Eichung von Q laeuft dort genauso wie bei uns.** Im Quelltext steht
+`self.q = self.p + np.log(1.0 * self.nsampling) / np.log(self.xi_0)`, also
+aus einer **nominellen** Zahl und nicht aus der tatsaechlich im Gebiet
+liegenden. Das heisst: Unser heutiger Befund zur Q-Eichung in duennen
+Gebieten ist **keine Abweichung von der Referenz**, sondern eine Eigenschaft
+des veroeffentlichten Verfahrens, so wie es ueberall umgesetzt ist. Langelaar
+nennt den Randeffekt und laesst ihn liegen, pyMOTO ebenso.
+
+Damit ist die Folgerung fuer den MBB-Vergleich praeziser zu fassen als
+zuerst formuliert: Nicht "unser Q ist falsch", sondern **unser
+Vergleichsaufbau war falsch**. Eine ein Element dicke Scheibe mit n_S = 5
+stellt den ebenen Fall nicht nach; der ebene Fall hat drei Stuetzen und ein Q
+aus drei. Die Berichtigung ist, fuer den Vergleich n_S = 3 zu setzen -- das
+ist **treu zu seiner 2D-Rechnung**, keine Erfindung. Fuer echte 3D-Bauteile
+ab drei Elementen Dicke bleibt alles, wie es ist.
+
+**pyMOTO nutzt eine andere Schablone als Langelaar.** Statt des
+Fuenf-Element-Kreuzes tastet es den Stuetzkegel mit `nsampling` Punkten auf
+dem Kegelrand ab (Vorgabe 8), nach Delissen u.a. 2022. Das verallgemeinert
+den Filter auf beliebige Ueberhangwinkel. Unser Vergleichstest setzt deshalb
+`nsampling = 0` und die Eichung von Hand -- er vergleicht die
+Schichtrekursion, nicht die Schablone. Das stand schon richtig im Docstring
+des Tests.
+
+### Kommerzielle Programme -- Verfahrensfamilie dokumentiert, Formeln nicht
+
+nTops Dokumentation nennt SIMP als Verfahren und listet neun
+Nebenbedingungen: Design Response, Passive Region, Extrusion, Planar
+Symmetry, **Overhang**, Min Feature Size, Max Feature Size, Demold, Pattern
+Repetition.
+
+Zur Ueberhangbedingung steht dort nur, sie begrenze den groessten
+Ueberhangwinkel. **Keine Formel, kein Richtungsparameter, keine Angabe zum
+Verfahren.** Fuer keine der neun Bedingungen gibt es eine mathematische
+Formulierung. Bei Altair ist es dieselbe Ebene: Die Verhaeltnisregel
+Mindestgroesse zu Elementgroesse (Faktor 3, ausgerichtet 2) steht im User
+Guide, die Formulierung nicht.
+
+**Folgerung: Kommerzielle Programme taugen nicht als Pruefreferenz.** Man
+kann sie nachahmen, aber nicht gegen sie rechnen. Das ist kein Vorwurf, nur
+eine Einordnung -- und ein Grund, warum der 99-Zeilen-Code und pyMOTO fuer
+uns wertvoller sind als jedes Werkzeugkasten-Programm.
+
+Ein Detail am Rande, das zu unserem Fehler 53 passt: nTops Passive Region
+heisst "Keeps the topology in a specified FE region unchanged at density 1.
+These elements still count in the calculations." Wie sie mit der
+Ueberhangbedingung zusammenwirkt, steht nicht da -- dieselbe Luecke, die wir
+heute selbst gefunden haben.
+
+### Was andere Programme haben und wir nicht
+
+Aus nTops Liste, nach Nutzen fuer uns sortiert:
+
+* **Planar Symmetry.** Spiegelsymmetrie erzwingen. Bei symmetrischen
+  Bauteilen fast immer gewuenscht, und billig zu bauen: die Dichte beider
+  Seiten koppeln. Wir haben es nicht, und ohne es liefert die Optimierung bei
+  symmetrischer Aufgabe unsymmetrische Entwuerfe -- lokale Optima sind nicht
+  symmetrisch.
+* **Max Feature Size.** Obergrenze fuer die Dicke eines Stabes. Wir haben
+  nur die Untergrenze. Bei FDM hat das einen handfesten Grund, den nTop nicht
+  nennt: Dicke Stellen kuehlen langsamer und verziehen sich. Die Formulierung
+  steht bei Fernandez u.a. 2020, die wir schon in den Quellen fuehren.
+* **Extrusion.** Gleichbleibendes Profil entlang einer Kurve -- fuer Teile,
+  die gefraest oder stranggepresst werden. Fuer uns zweitrangig.
+* **Pattern Repetition** und **Demold**: fuer unseren Anwendungsfall nicht
+  einschlaegig (Demold ist fuer Guss und Spritzguss).
+
+### Und wieder: Brueckenzugabe gibt es nirgends
+
+nTops Dokumentation nennt keine freitragende Spannweite, keine
+Brueckenlaenge, keine Mindestverankerung. Das ist die **vierte** unabhaengige
+Bestaetigung an diesem Tag -- nach drei Literatursuchen mit verschiedenen
+Formulierungen. Die gesamte Werkzeugwelt behandelt den Ueberhangwinkel als
+harte Grenze.
+
+Dass FDM ueberbruecken darf, ist handwerkliches Allgemeinwissen und steht in
+jedem Slicer als Einstellung. In der Optimierung nutzt es niemand.
