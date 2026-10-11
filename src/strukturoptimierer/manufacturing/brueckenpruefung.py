@@ -242,9 +242,34 @@ def pruefe_bruecken(
     meldungen: list[Meldung] = []
     ungestuetzt_gesamt = 0.0
 
+    # Welche Schicht auf dem Bett liegt: die erste mit Flaeche, **nicht** die
+    # mit dem Index 0. Die Schnitte liegen bei `z_unten + h/2 + k*h`, und bei
+    # einem glatten Quader trifft schon der nullte das Bauteil -- dann sind
+    # beide Zaehlweisen gleich. Bei einem Netz, dessen unterste Ebene keinen
+    # geschlossenen Umriss ergibt, nicht: Die erste **echte** Schicht fand
+    # eine leere unter sich, und ueber `getragen.is_empty` galt sie ganz als
+    # ungestuetzt.
+    #
+    # Ein wirklich schwebendes Stueck weiter oben bleibt davon unberuehrt:
+    # Unter ihm liegt eine nicht leere Schicht, naemlich der Hauptkoerper,
+    # und die traegt es nicht -- es wird also weiter gemeldet.
+    #
+    # ACHTUNG, das deckt die Dellen einer geglaetteten Unterseite **nicht**
+    # ab, und genau die haben am Testteil die Meldungen erzeugt: Das Netz
+    # reichte bis z = -0,205 mm, der nullte Schnitt bei z = -0,105 erwischte
+    # nur 121 mm^2 Dellen, der erste bei z = +0,095 dann die volle Flaeche
+    # von 3439 mm^2 -- und die galt gegenueber 121 mm^2 als Ueberhang.
+    # Ursache ist die Taubin-Glaettung, die die Unterseite wellig macht und
+    # unter die Bettebene zieht. Das ist in `befunde.md` (11.10.2026) als
+    # offener Punkt festgehalten, weil die Loesung in `zu_netz` liegt und
+    # nicht hier.
+    bett = next((nummer for nummer, f in enumerate(flaechen) if not f.is_empty), None)
+    if bett is None:
+        return Brueckenbefund(meldungen=(), schichten=len(flaechen), ungestuetzte_flaeche_mm2=0.0)
+
     for nummer, (hoehe, flaeche) in enumerate(zip(hoehen, flaechen, strict=True)):
-        if nummer == 0 or flaeche.is_empty:
-            continue  # die erste Schicht liegt auf dem Bett
+        if nummer <= bett or flaeche.is_empty:
+            continue
         getragen = flaechen[nummer - 1]
         stuetzflaeche = getragen.buffer(wachstum) if not getragen.is_empty else getragen
         ungestuetzt = flaeche if getragen.is_empty else flaeche.difference(stuetzflaeche)

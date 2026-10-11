@@ -3083,3 +3083,88 @@ Bauteil.
 nicht wieder passiert. Die Hilfsdatei hat jetzt `rest_nach_schichten`, also
 die Folge selbst und nicht nur ihren Grenzwert. Und wo die exakte Zahl nicht
 der Gegenstand eines Tests ist, behauptet er sie gar nicht mehr.
+
+---
+
+## Die Netzpruefung taugt auf voxelerzeugten Netzen noch nicht als Abnahme (11.10.2026)
+
+Am M5-Abnahmefall zum ersten Mal auf einem echten Ergebnis angewandt. Sie
+meldet 1001 (flach) und 1220 (hochkant) Punkte und setzt `in_ordnung` auf
+falsch. Nachgerechnet steckt darin **kein** Befund am Bauteil, sondern drei
+Eigenschaften der Messkette.
+
+### 1. Die geglaettete Unterseite erzeugt einen Phantom-Ueberhang
+
+Das Netz reicht bis z = -0,205 mm: Die Taubin-Glaettung macht die Unterseite
+wellig und zieht sie unter die Bettebene. Der nullte Schnitt bei z = -0,105
+erwischt nur die Dellen (121,4 mm^2), der erste bei z = +0,095 dann die volle
+Flaeche (3438,9 mm^2) -- und die gilt gegenueber 121 mm^2 als Ueberhang.
+
+Das sind **3268 von 5197 mm^2 (63 Prozent)** bei flach und 1296 von 2941
+(44 Prozent) bei hochkant, in 5 bzw. einer einzigen Meldung.
+
+Die Loesung liegt in `zu_netz`, nicht in der Pruefung: Was auf der
+Druckplatte liegt, muss dort flach sein. Offen.
+
+### 2. `zu_lang` war null, weil der Laengentest nie lief
+
+Erst gesagt: "keine einzige Bruecke ist zu lang". Das war irreführend. Die
+Einordnung fragt die Verankerung **zuerst** ab -- `if offen > 0` ergibt
+"ohne_zweite_verankerung", und nur beidseitig verankerte Flaechen erreichen
+ueberhaupt den Laengentest. Alle 2221 Meldungen sind von der ersten Art, es
+wurde also nichts als Bruecke eingeordnet, und das Laengenkriterium kam nie
+zur Anwendung. Freie Spannweiten ueber 10 mm gibt es durchaus: 11 bei flach
+(bis 38,63 mm) und 47 bei hochkant (bis 21,46 mm).
+
+### 3. Die gemeldete Spanne ist bei Splittern die falsche Groesse
+
+Die grossen Spannweiten halten der Nachrechnung nicht stand:
+
+| | flach | hochkant |
+|---|---|---|
+| Meldungen mit Spanne ab 10 mm | 11 | 47 |
+| davon schmaler als eine Voxelkante (2,0 mm) | **9 von 11** | **45 von 47** |
+| mittlere Breite, Median | 0,57 mm | **0,15 mm** |
+
+38,63 mm Spanne bei 49,4 mm^2 Flaeche sind 1,28 mm mittlere Breite; bei
+hochkant liegt der Median der Breite bei 0,15 mm, also unter einer
+Druckschichthoehe. Das sind **Treppenstufen**, keine Bruecken, und
+`_brueckenrichtung` waehlt bei ihnen die Richtung **entlang** der Stufe statt
+quer. Gemeldet wird damit die Laenge der Stufe und nicht, was das Filament
+ueberbruecken muss.
+
+Das ist das Spiegelbild der Entscheidung vom 10.10.2026 ("entlang der
+Brueckenrichtung statt umschliessendes Rechteck"): Sie verhindert, dass eine
+breite, kurz spannende Bruecke als zu lang gilt -- und laesst jetzt einen
+langen, schmalen Splitter als zu lang gelten.
+
+Nach Abzug der Splitter bleiben 2 Meldungen bei flach (die groesste mit
+8,82 mm Breite und 284,3 mm^2) und 2 bei hochkant. Die sind einzeln
+anzusehen.
+
+### 4. Der Groessenordnungsunterschied: 2 mm gegen 0,2 mm
+
+Der Ueberhangfilter garantiert Selbststuetzung auf den **Voxelschichten**,
+hier 2,0 mm. Gedruckt wird mit 0,2 mm. Eine 45-Grad-Treppe im Voxelgitter hat
+Stufen von einer Voxelkante, und die sind auf Druckschichtebene ein 2-mm-
+Ueberhang ueber zehn Lagen. Die Zahlen bestaetigen das: Der Median der
+gemeldeten Spanne liegt bei 0,92 mm (flach) und 0,33 mm (hochkant), und 516
+von 996 bzw. 898 von 1219 Meldungen liegen unter 1 mm -- zusammen 86 bzw.
+84 mm^2, also nichts.
+
+Die Kruemelgrenze `(h_s/2)^2 = 0,01 mm^2` ist fuer ein voxelerzeugtes Netz
+viel zu klein. Sie muesste sich an der **Voxelkante** orientieren, nicht an
+der Schichthoehe.
+
+### Was davon gesichert ist
+
+Vier der fuenf Abnahmepunkte sind erfuellt, und zwar deutlich: Es laeuft
+durch, die geschuetzten Zonen haben kleinste Dichte **genau** 1,000000, die
+Zielmasse stimmt auf 0,005 (flach) und 0,020 Prozentpunkte (hochkant), und
+die Nachgiebigkeit liegt bei 6,4493 gegen 7,2329 -- flach ist 11 Prozent
+steifer, was zur in der Schichtebene liegenden Biegespannung passt.
+
+Punkt 5 ist **keine Aussage**, solange 1 bis 4 oben nicht entschieden sind.
+Ein Kriterium, das auf jedem Bauteil anschlaegt, ist keines -- das stand als
+vorgemerkter Punkt schon im Arbeitsstand ("Abnahme am Netz neu formulieren,
+weil null Ueberhangfacetten nicht erreichbar ist") und ist jetzt beziffert.
