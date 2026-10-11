@@ -3242,3 +3242,154 @@ Als Verbesserung vorgemerkt: Dass eine geschuetzte Zone in der gewaehlten
 Lage schwebt, sollte schon der **Aufbau** sagen und nicht erst die
 Netzpruefung am Ende. Die Angabe steht in den Zonen, die Baurichtung steht in
 der Konfiguration -- es braucht keinen Lauf dafuer.
+
+---
+
+## Durchsicht gegen die Primaerliteratur (11.10.2026)
+
+Anlass: der Nutzer wollte, waehrend der Abnahmelauf rechnet, geprueft haben,
+ob das Verfahren richtig ist. Die 3D-Arbeit Langelaars liegt bei der TU Delft
+im Volltext vor (Revised_AMfilter3D_v3_clean.pdf, 35 Seiten) -- die
+2D-Arbeit von 2017 nicht, sie ist hinter Springer.
+
+### Bestaetigt, woertlich
+
+Unser Filter stimmt mit der Quelle in allen Einzelheiten ueberein:
+
+| Punkt | Quelle | bei uns |
+|---|---|---|
+| Stuetzbereich 3D | "the element directly below the considered element, and the 4 direct neighbors thereof" | 5 Versaetze |
+| Parameter | "eps = 10^-4, P = 40, Q = P + log(5)/log(p_0), p_0 = 0.5" | identisch |
+| `smin` | `0,5*(b + p + ... )`, Gleichung (2) | zeichenweise gleich |
+| `smax` | `(Summe p^P)^(1/Q)`, Gleichung (3) | zeichenweise gleich |
+| Bettschicht | "all elements supported by the baseplate (k = 1) can be printed" | Bettschicht frei |
+| Gebietsrand | "supporting regions contain fewer than 5 elements, but this is disregarded" | ebenso -- **aber siehe unten** |
+
+Auch der Grund fuer `p_0 = 0.5` steht da: Er "prevents overestimation of the
+support capacity of densities below p_0, which effectively suppresses the
+formation of 'porous' support structures". Das ist genau der Effekt, den
+unsere `xi_0`-Messung untersucht hat.
+
+### Bestaetigt: Restueberhang ist normal, nicht ein Fehler
+
+Die Arbeit misst ihn selbst. Beim Greifer: "the well-performing x_max design
+shows a relatively high **2,3 % surface fraction**" infeasibler Facetten, und
+"When relaxing the critical angle to 44,9 Grad, the area fraction of
+infeasible facets reduces to only **0,21 %**. The slight deviation from 45 Grad
+may have been caused by the **isosurface extraction** post-processing step,
+but for all practical purposes this does not negatively affect the utility."
+
+Ueber alle Lagen des Balkenbeispiels: "Fractions range from **0,02 % to
+0,92 %**".
+
+Und die Bildunterschrift seiner Facettenauswertung sagt: "**Surfaces in
+contact with the baseplate are excluded.**" Genau das macht unser Abschneiden
+an der Bettebene, und zwar aus demselben Grund.
+
+Damit sind zwei Entscheidungen des Nutzers vom 11.10. unabhaengig gestuetzt:
+dass die Netzpruefung nicht "null Meldungen" verlangen darf, und dass die
+Bettflaeche nicht mitgemessen wird.
+
+### Bestaetigt: Abweichungen in der Nachgiebigkeit gehen in beide Richtungen
+
+"in most orientations, designs reach compliance values near or even
+**slightly superior** to (i.e. lower than) the reference performance. ... we
+can conclude that the obtained reference design is a **local optimum**. ...
+Convergence to local optima is practically a certainty in 3D topology
+optimization." Nur bei zwei Lagen "a noticeable 7 % compliance
+deterioration".
+
+Seine Streuung liegt also bei einigen Prozent. Unsere MBB-Abweichung von 61
+und 89 Punkten ist damit **nicht** erklaert -- und die Ursache hat die
+Durchsicht gefunden.
+
+### NEU GEFUNDEN: Q ist in duennen Gebieten falsch geeicht
+
+`Q = P + ln(n_S)/ln(p_0)` ist so gewaehlt, dass eine gleichmaessige Schicht
+der Dichte `p_0` **exakt** reproduziert wird. Das gilt aber nur, wenn
+tatsaechlich `n_S` Stuetzen beitragen. Unser Code nimmt immer
+`n_S = len(stuetzversaetze) = 5`.
+
+In einer Scheibe von **einem** Element Dicke liegen nur 3 Versaetze je im
+Gebiet -- die beiden in y fallen hinaus. Dann stimmt die Eichung nicht mehr:
+
+| wirksame Stuetzen | Q geeicht auf | `smax` einer 0,5-Schicht |
+|---|---|---|
+| 3 | 5 (unser Fall) | 0,493267 |
+| 3 | 3 (richtig) | 0,500000 |
+
+Am Filter gemessen, gleichmaessiges Feld der Dichte 0,5:
+
+| Dicke | 10 Schichten | 60 Schichten | 180 Schichten |
+|---|---|---|---|
+| **1 Element** | 0,4665 | **0,1081** | **0,0286** |
+| 3 Elemente | 0,4985 | 0,4983 | 0,4983 |
+| 9 Elemente | 0,5000 | 0,4999 | 0,4999 |
+
+Graues Material bricht in einer Scheibe also zusammen; Vollmaterial bleibt
+unberuehrt (1,0296 gegen 1,0290). Ab drei Elementen Dicke ist der Fehler
+0,3 Prozent und harmlos, weil die inneren Elemente alle fuenf Stuetzen haben.
+
+**Das erklaert den MBB-Vergleich.** Der Spike rechnet 180x1x60 und 60x1x180
+-- eine Scheibe, um den ebenen Fall nachzustellen. Die graue Phase der
+Optimierung ist dort lahmgelegt, und bei den 180-Schicht-Lagen (E und W)
+dreimal so stark wie bei den 60-Schicht-Lagen (N und S). Richtung und
+Rangfolge der Abweichung passen.
+
+Langelaar nennt den Randeffekt und laesst ihn liegen -- zu Recht, denn in
+seinen Gebieten ist der Rand ein kleiner Anteil. In einer Scheibe von einem
+Element Dicke ist **jedes** Element Rand.
+
+**Das Testteil des Nutzers ist nicht betroffen**: Es ist 13 bis 15 Voxel dick
+und liegt damit im Bereich, in dem die Eichung stimmt. Auch die
+`xi_0`-Messung (8 dick) und die M4-Spikes sind es nicht. Betroffen ist allein
+der MBB-Vergleich.
+
+### Berichtigung zu einer eigenen Aussage
+
+Ich habe mehrfach gesagt, der Filter sei "bitgenau gegen pyMOTO geprueft".
+Das ist richtig, aber enger als es klang: Der Test setzt `nsampling = 0` und
+**ueberschreibt dann** `q` und `backshift` von Hand nach Gleichung (6) mit
+n_S = 5, auf beiden Seiten gleich. Verglichen wird damit die
+**Schichtrekursion** zweier unabhaengiger Umsetzungen -- nicht die Eichung
+von Q. Waere unser `n_S` falsch gewesen, haette der Test es nicht gemerkt.
+Genau diese Luecke hat die Durchsicht gefunden. Im Test steht das uebrigens
+korrekt im Docstring; falsch war meine Zusammenfassung davon.
+
+### Ungeprueft, weil es dazu keine Literatur gibt: der Brueckenterm
+
+Eine Suche nach Brueckenzugaben in der Topologieoptimierung bleibt leer. Die
+Literatur kennt den Ueberhangwinkel, die Mindestgroesse und die
+Mindesthohlraumgroesse als Vorgaben; eine erlaubte **freitragende Spannweite**
+kommt nicht vor. Langelaars Arbeiten haben keinen Brueckenterm.
+
+Der Brueckenterm ist damit vollstaendig unsere Erweiterung, und seine einzige
+Absicherung sind unsere eigenen Tests. Das ist der Teil des Verfahrens mit dem
+hoechsten Risiko, und es ist auch der Teil, in dem heute zwei echte Fehler
+steckten (NaN im Gradienten, schwebender Anker). Dass "Anker = smin(rho,
+Stuetz)" im **Konzept** steht, heisst nicht, dass es in der Literatur steht.
+
+Zur Groessenordnung der erlaubten Spannweite gibt es keine belastbare Quelle:
+Eine Uebersicht nennt 12 mm als typischen Ausfallpunkt, einzelne Nutzer
+berichten von 50 bis 80 mm mit abgestimmten Einstellungen, und die
+Slicer-Foren verweisen auf einen eigenen Brueckentest mit dem eigenen
+Material. Unsere 10 mm sind damit plausibel, aber eine Einstellung und keine
+Konstante -- so steht sie auch in der Konfiguration.
+
+### Bestaetigt: das Materialmodell
+
+Transversale Isotropie um die Aufbaurichtung ist die uebliche Annahme fuer
+FDM. Eine Messung an PLA von 2024 findet "the anisotropy induced by
+interlayer bond was more pronounced than that within layer", was genau unsere
+Richtungsstruktur ist. Einen allgemein gueltigen Zahlenwert fuer das
+Verhaeltnis gibt es nicht -- deshalb ist das Materialprofil der richtige Ort
+dafuer und keine eingebaute Konstante.
+
+### Was die Durchsicht nicht geprueft hat
+
+Die 2D-Arbeit von 2017 ist nicht frei zugaenglich. Die Zahlen 111/101/106/
+100,0 Prozent und der Satz "Clearly the W orientation is preferred in this
+case" sind aus einer Sekundaerquelle bestaetigt, der Aufbau (halber Balken
+oder nicht, Volumenanteil, Himmelsrichtungen) nicht. Die 3D-Arbeit benennt
+ihre Lagen uebrigens klarer: xmin, xmax, ymin, ymax, zmin, zmax -- Bett an
+der Min- oder Max-Flaeche der genannten Achse.
