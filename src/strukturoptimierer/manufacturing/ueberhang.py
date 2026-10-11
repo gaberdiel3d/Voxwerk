@@ -500,6 +500,32 @@ class Ueberhangfilter(Entwurfsstufe):
         schicht = np.where(self._fest[nummer], 1.0, schicht)
         return np.where(self._leer[nummer], 0.0, schicht)
 
+    def _ankerzonen(self, schicht: np.ndarray, nummer: int) -> np.ndarray:
+        """Leere Elemente auf 0 -- feste **nicht** auf 1.
+
+        Das Konzept definiert `Anker = smin(rho, Stuetz)`: Der Anker **ist**
+        die stuetzungsbegrenzte Dichte. Hier stand `_zonen_setzen`, und damit
+        wurde ein geschuetztes Element zum Anker, auch wenn es selbst schwebt.
+
+        Das ist nicht gleichgueltig, denn Anker und Bruecke liegen in
+        **derselben** Schicht und werden im selben Zug gedruckt. Woran die
+        Bruecke haengt, muss zu diesem Zeitpunkt schon tragen. Eine
+        geschuetzte Zone, die schwebt, traegt nichts -- sie braucht selbst
+        Stuetzmaterial.
+
+        Am Testteil des Nutzers hat das zugeschlagen: Der untere Rand des
+        oberen Schraubenlochs liegt in der Lage "hochkant" in einer Schicht,
+        unter der nichts steht; daran hing eine Bruecke von genau 10 mm, 60
+        Elemente und 217,7 mm^2. Die Gegenprobe ohne Schutz liess von den 60
+        nur 12 uebrig (siehe `befunde.md`, 11.10.2026).
+
+        Dass die geschuetzte Zone die Schicht **ueber** sich weiter stuetzt,
+        bleibt richtig und bleibt so -- dort wird das Material stehen,
+        notfalls auf Stuetzmaterial gedruckt. Deshalb aendert sich nur der
+        Anker, nicht `xi`.
+        """
+        return np.where(self._leer[nummer], 0.0, schicht)
+
     def _durchlauf(self, feld: np.ndarray) -> Durchlauf:
         """Schicht fuer Schicht nach oben.
 
@@ -541,7 +567,7 @@ class Ueberhangfilter(Entwurfsstufe):
                 # Anker: Material, das von unten gestuetzt druckbar waere. Das
                 # ist genau die gedruckte Dichte ohne Brueckenterm -- deshalb
                 # kommt der Brueckenterm obendrauf und ersetzt nichts.
-                anker = self._zonen_setzen(self._smin(feld[schicht], gross_xi), schicht)
+                anker = self._ankerzonen(self._smin(feld[schicht], gross_xi), schicht)
                 bruecke = self._bruecke(anker, feld[schicht])
                 traeger = (gross_xi**self.p + bruecke**self.p) ** (1.0 / self.p)
             else:
@@ -626,8 +652,13 @@ class Ueberhangfilter(Entwurfsstufe):
                     versatz * dx,
                 )
 
-        # Anker = smin(rho, Stuetz), mit denselben Zonen wie die gedruckte Dichte
-        nach_anker = np.where(self._fest[schicht] | self._leer[schicht], 0.0, nach_anker)
+        # Anker = smin(rho, Stuetz), nur die leeren Elemente gesetzt. An einem
+        # **leeren** Element ist der Anker die feste Null, der Weg endet dort.
+        # An einem **festen** nicht: Sein Anker haengt seit der Korrektur von
+        # der Stuetzung darunter ab (siehe `_ankerzonen`), und dieser Weg muss
+        # offen bleiben. Der Beitrag zu `nach_x` an festen und leeren Stellen
+        # wird ohnehin verworfen -- `backward` gibt nur die aktiven zurueck.
+        nach_anker = np.where(self._leer[schicht], 0.0, nach_anker)
         r_a = rho - gross_xi
         wurzel_a = np.sqrt(r_a * r_a + self.eps)
         nach_x[schicht] += nach_anker * 0.5 * (1.0 - r_a / wurzel_a)

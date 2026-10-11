@@ -3168,3 +3168,77 @@ Punkt 5 ist **keine Aussage**, solange 1 bis 4 oben nicht entschieden sind.
 Ein Kriterium, das auf jedem Bauteil anschlaegt, ist keines -- das stand als
 vorgemerkter Punkt schon im Arbeitsstand ("Abnahme am Netz neu formulieren,
 weil null Ueberhangfacetten nicht erreichbar ist") und ist jetzt beziffert.
+
+---
+
+## Eine schwebende geschuetzte Zone verankerte eine Bruecke (11.10.2026)
+
+Gefunden beim Nachsehen der drei Reststellen, die die Netzpruefung am
+Testteil in der Lage "hochkant" noch meldete. Die groesste von ihnen -- 217,7
+mm^2, 29,4 mm breit, 7,40 mm freie Spanne -- liess sich im Voxelfeld
+lokalisieren:
+
+    Schicht 27:  --...........############     Material ab x = 13
+    Schicht 28:  --....FF##########.......     F = geschuetzt, Material ab x = 6
+
+Das Material springt von einer Voxelschicht zur naechsten sieben Voxel weit
+heraus, also 14 mm bei 2-mm-Voxeln. Weit jenseits von 45 Grad.
+
+### Der Mechanismus
+
+Nachgerechnet passt es genau: Bei x = 12 reicht die 45-Grad-Stuetze von
+Schicht 27 bei x = 13 noch hin. Bei x = 6 und 7 liegt der untere Rand des
+oberen Schraubenlochs, und der ist **geschuetzt**. Zwischen den beiden
+Ankern x = 7 und x = 12 liegen fuenf Elemente, also genau 10 mm -- die
+erlaubte Brueckenlaenge. Der Filter hat also eine zulaessige Bruecke gebaut.
+
+Nur: Ihr einer Anker schwebt selbst. Unter x = 6 und 7 steht in Schicht 27
+nichts.
+
+Die Gegenprobe, am gespeicherten Dichtefeld gerechnet:
+
+| | Boss x = 6..7 | Bruecke x = 8..12 ueber 0,5 |
+|---|---|---|
+| wie gerechnet (Ring geschuetzt) | 1,0000 | **60 von 60** |
+| Ring **nicht** geschuetzt | 0,0050 | **12 von 60** |
+
+Ohne den Schutz faellt der Boss auf 0,0050 -- den Rest der ersten
+ungestuetzten Schicht -- und mit ihm 48 der 60 Brueckenelemente. **Der
+geschuetzte Ring ist genau das, was die Bruecke verankert.**
+
+### Warum das ein Fehler ist und nicht eine Entwurfsfrage
+
+Das Konzept definiert `Anker = smin(rho, Stuetz)`: Der Anker **ist** die
+stuetzungsbegrenzte Dichte. Der Code setzte danach noch `_zonen_setzen`, also
+`fest -> 1`, und damit wurde ein schwebendes geschuetztes Element zum
+tragfaehigen Anker.
+
+Das ist nicht gleichgueltig, denn Anker und Bruecke liegen in **derselben**
+Schicht und werden im selben Zug gedruckt. Woran die Bruecke haengt, muss zu
+diesem Zeitpunkt schon tragen.
+
+Korrigiert ist deshalb nur der Anker: Er setzt leere Elemente auf null, feste
+aber nicht auf eins. Dass eine geschuetzte Zone die Schicht **ueber** sich
+weiter stuetzt, bleibt richtig und bleibt so -- dort wird das Material
+stehen, notfalls auf Stuetzmaterial gedruckt. Nur `xi` behaelt deshalb die
+alte Regel.
+
+Im Rueckwaertsgang musste eine zweite Stelle mit: Der Anker an einem festen
+Element war vorher die Konstante eins, sein Ableitungsweg wurde darum
+abgeschnitten. Jetzt haengt er von der Stuetzung darunter ab, und dieser Weg
+muss offen bleiben.
+
+### Was davon bleibt -- und was der Nutzer wissen muss
+
+Der Fehler erklaert die Bruecke, nicht den schwebenden Ring. Der bleibt:
+**In der Lage "hochkant" schwebt der untere Rand des oberen Schraubenlochs,
+und daran kann der Optimierer nichts aendern** -- eine geschuetzte Zone ist
+eine Vorgabe. Das Bauteil braucht dort Stuetzmaterial, oder es wird anders
+herum gedruckt. Genau das ist die Art Befund, die die Wahl der Bauteillage
+(M7) entscheiden soll, und die Netzpruefung ist die Stelle, an der sie
+auffaellt.
+
+Als Verbesserung vorgemerkt: Dass eine geschuetzte Zone in der gewaehlten
+Lage schwebt, sollte schon der **Aufbau** sagen und nicht erst die
+Netzpruefung am Ende. Die Angabe steht in den Zonen, die Baurichtung steht in
+der Konfiguration -- es braucht keinen Lauf dafuer.

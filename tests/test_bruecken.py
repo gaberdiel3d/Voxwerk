@@ -483,3 +483,125 @@ class TestGlattesMinimumUeberViele:
         werte = np.ones((1, 8))
         werte[0, 3] = 0.0
         assert float(f.smin_ueber_viele(werte, achse=1)[0]) == pytest.approx(0.0, abs=1e-12)
+
+
+# --------------------------------------------------------------------------- #
+# Ein Anker muss selbst druckbar sein
+# --------------------------------------------------------------------------- #
+
+
+class TestAnkerBrauchtSelbstStuetzung:
+    """Eine geschuetzte Zone, die schwebt, darf keine Bruecke verankern.
+
+    Das Konzept definiert `Anker = smin(rho, Stuetz)` -- der Anker **ist** die
+    stuetzungsbegrenzte Dichte. Der Code setzte danach noch `fest -> 1`, und
+    damit wurde ein schwebendes geschuetztes Element zum tragfaehigen Anker.
+
+    Am Testteil des Nutzers hat das zugeschlagen: Der untere Rand des oberen
+    Schraubenlochs liegt in der Lage "hochkant" in einer Schicht, unter der
+    nichts steht. Der Optimierer hat daran eine Bruecke von genau 10 mm
+    aufgehaengt -- 60 Elemente, 217,7 mm^2. Die Gegenprobe ohne Schutz liess
+    von den 60 nur 12 uebrig und den Ring selbst auf 0,005 zusammenfallen
+    (siehe `befunde.md`, 11.10.2026).
+
+    Dass die geschuetzte Zone die Schicht **ueber** sich weiter stuetzt,
+    bleibt richtig und bleibt so: Das Material wird dort stehen, notfalls auf
+    Stuetzmaterial gedruckt. Nur als Anker **in derselben Schicht** taugt es
+    nicht, denn dort wird es im selben Zug gedruckt wie die Bruecke.
+    """
+
+    @staticmethod
+    def aufbau_mit_schwebendem_anker(anker_getragen: bool):
+        """Ein getragener Rand, eine Luecke, und ein geschuetzter Anker.
+
+        Der geschuetzte Block sitzt in der Pruefschicht am linken Rand. Mit
+        `anker_getragen` steht darunter eine Saeule, ohne schwebt er.
+        """
+        nelx, nely, nelz = 16, 3, 4
+        g = Gitter(nelx, nely, nelz, h_mm=1.0)
+        fest = np.zeros((nelz, nely, nelx), dtype=bool)
+        fest[2, :, 1] = True  # der Anker, in der Pruefschicht
+        feld = np.zeros((nelz, nely, nelx))
+        feld[0] = 0.0
+        feld[1, :, 8:] = 1.0  # getragener Rand rechts, waechst vom Bett
+        feld[0, :, 8:] = 1.0
+        if anker_getragen:
+            feld[0, :, 1] = 1.0
+            feld[1, :, 1] = 1.0
+        feld[2, :, 1:9] = 1.0  # Anker, Luecke und Anschluss in einer Schicht
+        zonen = Zonen(aktiv=~fest.ravel(), fest=fest.ravel(), leer=np.zeros(g.nel, dtype=bool))
+        # Brueckenlaenge 8 mm: Anker bei x=1, getragen ab x=8, dazwischen
+        # sechs Elemente -- (a+b) = 7 waere zu lang, 8 mm erlauben a+b = 8.
+        f = Ueberhangfilter(g, zonen, winkel_grad=45.0, bruecken_laenge_mm=8.0)
+        gedruckt = f.gedruckte_dichte(feld.ravel()[zonen.aktiv]).reshape(nelz, nely, nelx)
+        return gedruckt
+
+    # Die freie Spanne sind x = 2 bis 6. Nicht bis 7: Das Element bei x = 7
+    # ist von Schicht 1 bei x = 8 echt gestuetzt, die 45-Grad-Stuetze reicht
+    # ein Element seitwaerts. Es in die Spanne zu nehmen war der erste Anlauf
+    # dieses Tests, und er schlug auch nach der Korrektur fehl -- zu Recht.
+    SPANNE = slice(2, 7)
+
+    def test_ein_getragener_anker_traegt_die_bruecke(self):
+        """Die Gegenprobe: So soll es sein, und so muss es bleiben."""
+        gedruckt = self.aufbau_mit_schwebendem_anker(anker_getragen=True)
+        spanne = gedruckt[2, :, self.SPANNE]
+        assert float(spanne.min()) > 0.5, (
+            f"die Bruecke traegt nicht, kleinste Dichte {spanne.min():.4f}"
+        )
+
+    def test_ein_schwebender_anker_traegt_nicht(self):
+        """Der eigentliche Test. Vorher trug er, weil `fest` auf 1 gesetzt wurde."""
+        gedruckt = self.aufbau_mit_schwebendem_anker(anker_getragen=False)
+        spanne = gedruckt[2, :, self.SPANNE]
+        assert float(spanne.max()) < 0.5, (
+            f"die Bruecke haengt an einem schwebenden Anker, groesste Dichte {spanne.max():.4f}"
+        )
+
+    def test_echt_gestuetztes_material_bleibt_auch_bei_schwebendem_anker(self):
+        """Die Korrektur darf nicht ueber ihr Ziel hinausschiessen.
+
+        Bei x = 7 und x = 8 steht Material, das von Schicht 1 bei x = 8
+        getragen wird -- mit dem Brueckenterm hat es nichts zu tun. Es muss
+        stehen bleiben, sonst waere aus der Korrektur ein neuer Fehler
+        geworden.
+        """
+        gedruckt = self.aufbau_mit_schwebendem_anker(anker_getragen=False)
+        assert float(gedruckt[2, :, 7:9].min()) > 0.5
+
+    def test_die_geschuetzte_zone_selbst_bleibt_stehen(self):
+        """Der Schutz gilt weiter -- nur als Anker taugt er nicht.
+
+        Sonst waere aus der Korrektur ein zweiter Fehler geworden: Eine
+        geschuetzte Zone ist eine Vorgabe des Nutzers und wird nicht entfernt,
+        auch wenn sie schwebt. Dass sie dann Stuetzmaterial braucht, sagt die
+        Netzpruefung.
+        """
+        for getragen in (True, False):
+            gedruckt = self.aufbau_mit_schwebendem_anker(anker_getragen=getragen)
+            assert float(gedruckt[2, :, 1].min()) == pytest.approx(1.0), (
+                f"geschuetzte Zone entfernt (anker_getragen={getragen})"
+            )
+
+    def test_gradient_stimmt_weiter(self):
+        """Der Vorwaertsweg hat sich geaendert, also neu pruefen."""
+        rng = np.random.default_rng(211)
+        nelx, nely, nelz = 8, 3, 5
+        g = Gitter(nelx, nely, nelz, h_mm=1.0)
+        fest = np.zeros((nelz, nely, nelx), dtype=bool)
+        fest[2, :, 1] = True
+        zonen = Zonen(aktiv=~fest.ravel(), fest=fest.ravel(), leer=np.zeros(g.nel, dtype=bool))
+        f = Ueberhangfilter(g, zonen, winkel_grad=45.0, bruecken_laenge_mm=4.0)
+        n = f.n_aktiv
+        x = rng.uniform(0.3, 0.7, n)
+        w = rng.standard_normal(n)
+
+        analytisch = f.backward(x, w)
+        h = 1e-6
+        numerisch = np.zeros_like(x)
+        for k in range(n):
+            auf, ab = x.copy(), x.copy()
+            auf[k] += h
+            ab[k] -= h
+            numerisch[k] = float(w @ (f.forward(auf) - f.forward(ab))) / (2 * h)
+        assert analytisch == pytest.approx(numerisch, rel=1e-5, abs=1e-8)
