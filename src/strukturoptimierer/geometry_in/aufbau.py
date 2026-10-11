@@ -23,8 +23,13 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from strukturoptimierer.config.lesen import KURZSIMULATION, Bettflaeche, Konfiguration
-from strukturoptimierer.core.problem import Aufgabe, Lastfall, Zonen
+from strukturoptimierer.core.problem import Aufgabe, Gitter, Lastfall, Zonen
 from strukturoptimierer.fem.lasten import in_kraftvektor, knotenkraefte
+from strukturoptimierer.geometry_in.achsvertauschung import (
+    abbildung_zwischen,
+    kuerzeste_achse,
+    vertausche,
+)
 from strukturoptimierer.geometry_in.auswahl import Flaechenauswahl, Volumenauswahl
 from strukturoptimierer.geometry_in.druckkoordinaten import (
     Druckkoordinatensystem,
@@ -119,10 +124,107 @@ def _verschiebung(system: Druckkoordinatensystem) -> np.ndarray:
     return system.punkt_hin(np.zeros(3))
 
 
+@dataclass(frozen=True)
+class Referenzvoxelisierung:
+    """Eine Voxelisierung in der billigsten Lage, fuer weitere wiederverwendbar.
+
+    Wer mehrere Bauteillagen desselben Teils aufbaut -- die Wahl der
+    Druckausrichtung tut das, und Messreihen tun es auch -- rechnet die
+    Voxelisierung sonst jedes Mal neu, obwohl sie sich nur umsortieren muesste.
+
+    Bewusst **ausdruecklich** und nicht als stiller Zwischenspeicher: Ein
+    Speicher, den niemand sieht, trifft irgendwann daneben und liefert dann
+    falsche Zonen, ohne dass es auffaellt. Hier entscheidet der Aufrufer, und
+    `_pruefe_passend` prueft, dass die Referenz zum Bauteil gehoert.
+    """
+
+    system: Druckkoordinatensystem
+    gitter: Gitter
+    voxel: Voxelisierung
+
+    def _pruefe_passend(self, netz, h: float) -> None:
+        """Gehoert diese Referenz zu diesem Bauteil und dieser Voxelkante?
+
+        Das Netzvolumen ist ein billiger, aber scharfer Fingerabdruck: Zwei
+        verschiedene Bauteile haben praktisch nie dasselbe.
+        """
+        if abs(self.gitter.h_mm - h) > 1e-12:
+            raise ValueError(
+                f"Die Referenzvoxelisierung ist fuer die Voxelkante {self.gitter.h_mm} mm "
+                f"gerechnet, verlangt ist {h} mm."
+            )
+        volumen = float(netz.volume)
+        if abs(self.voxel.netzvolumen_mm3 - volumen) > 1e-6 * max(abs(volumen), 1.0):
+            raise ValueError(
+                f"Die Referenzvoxelisierung gehoert zu einem Netz mit "
+                f"{self.voxel.netzvolumen_mm3:.6g} mm^3, das Bauteil hat {volumen:.6g} mm^3. "
+                "Sie gehoert zu einem anderen Bauteil."
+            )
+
+
+def referenzvoxelisierung(netz, h: float) -> Referenzvoxelisierung:
+    """Voxelisiert einmal in der Lage, in der das Bauteil in z am kuerzesten ist.
+
+    Das Ergebnis kann an `baue_aufgabe` weitergegeben werden und deckt damit
+    **jede** achsparallele Bauteillage ab. Warum diese Lage die billigste ist,
+    steht bei `_voxelisiere_guenstig`.
+    """
+    achse = kuerzeste_achse(netz)
+    normale = np.zeros(3)
+    normale[achse] = 1.0
+    # Bettpunkt an der unteren Flaeche dieser Achse, damit das Bauteil im
+    # Referenzsystem bei z >= 0 liegt -- wie es die Kette sonst auch haelt.
+    punkt = np.asarray(netz.bounds[0], dtype=np.float64)
+    system = Druckkoordinatensystem.aus_bettflaeche(punkt, normale, "intern")
+    gedreht = system.netz_hin(netz)
+    gitter = baue_gitter(gedreht, h, rand_voxel=1)
+    return Referenzvoxelisierung(system, gitter, voxelisiere(gedreht, gitter))
+
+
+def _voxelisiere_guenstig(
+    netz, system, h: float, referenz: Referenzvoxelisierung | None = None
+) -> tuple[Gitter, Voxelisierung]:
+    """Voxelisiert in der billigsten Lage und sortiert ins Zielsystem um.
+
+    trimesh schiesst seine Strahlen entlang z, und die Kosten wachsen mit dem
+    Weg durch das Bauteil. Am Testteil des Nutzers gemessen, bei **gleicher**
+    Elementzahl: 12,5 s bei 25 mm Ausdehnung in z, 51,5 s bei 75 mm und
+    113,6 s bei 150 mm. Fuer zwei Bauteillagen desselben Teils waren das 300
+    und 1937 Sekunden -- ein Nutzer sieht die 32 Minuten als Haenger.
+
+    Gerechnet wird deshalb in der Lage, in der das Bauteil in z am kuerzesten
+    ist. Bei achsparalleler Bettnormale ist der Weg von dort ins Zielsystem
+    eine reine Achsvertauschung, das Umsortieren also **exakt** -- siehe
+    `achsvertauschung`, wo auch steht, warum das Zielgitter dafuer nicht neu
+    gerastet werden darf.
+
+    Ist die Bettnormale **nicht** achsparallel, wird direkt im Zielsystem
+    gerechnet. Langsamer, aber richtig; geraten wird nicht.
+    """
+    if referenz is None:
+        referenz = referenzvoxelisierung(netz, h)
+    else:
+        referenz._pruefe_passend(netz, h)
+
+    abbildung = abbildung_zwischen(referenz.system, system)
+    if abbildung is None:
+        gedreht = system.netz_hin(netz)
+        gitter = baue_gitter(gedreht, h, rand_voxel=1)
+        return gitter, voxelisiere(gedreht, gitter)
+
+    gitter, im_koerper = vertausche(referenz.gitter, referenz.voxel.im_koerper, abbildung)
+    return gitter, Voxelisierung(
+        gitter=gitter,
+        im_koerper=im_koerper,
+        netzvolumen_mm3=referenz.voxel.netzvolumen_mm3,
+    )
+
+
 def baue_aufgabe(
     konfiguration: Konfiguration,
     bettflaeche: str | None = None,
     netzfeinheit_mm: float | None = None,
+    referenz: Referenzvoxelisierung | None = None,
 ) -> Aufbau:
     """Baut aus einer gelesenen Konfiguration die fertige, geprueft gueltige Aufgabe.
 
@@ -131,6 +233,10 @@ def baue_aufgabe(
         bettflaeche: Name der Bettflaeche. Ohne Angabe wird `richtung_wahl`
             aus der Konfiguration genommen; steht dort `kurzsimulation`, bricht
             der Aufbau ab (das ist M7).
+        referenz: Eine Voxelisierung aus `referenzvoxelisierung`, die fuer
+            dieses Bauteil und diese Voxelkante gerechnet wurde. Wer mehrere
+            Lagen aufbaut, spart damit die Voxelisierung je Lage. Ohne Angabe
+            wird sie je Aufruf neu gerechnet.
         netzfeinheit_mm: Wie fein die STEP-Oberflaeche vernetzt wird. Ohne
             Angabe die halbe Voxelkante -- feiner als das Gitter, damit die
             Voxelisierung nicht an der Facettierung scheitert.
@@ -149,10 +255,7 @@ def baue_aufgabe(
 
     flaeche = _waehle_bettflaeche(konfiguration, bettflaeche)
     system = pruefe_bettflaeche(geometrie.netz, flaeche.punkt_mm, flaeche.normale, h, flaeche.name)
-    gedreht = system.netz_hin(geometrie.netz)
-
-    gitter = baue_gitter(gedreht, h, rand_voxel=1)
-    voxel = voxelisiere(gedreht, gitter)
+    gitter, voxel = _voxelisiere_guenstig(geometrie.netz, system, h, referenz)
     im_koerper = voxel.im_koerper
 
     # --- Zonen ---------------------------------------------------------- #

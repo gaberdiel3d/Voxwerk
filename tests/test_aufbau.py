@@ -21,8 +21,14 @@ trimesh = pytest.importorskip("trimesh")
 
 from strukturoptimierer.config import lies_konfiguration  # noqa: E402
 from strukturoptimierer.fem.operator import FEOperator, simp_skalierung  # noqa: E402
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe  # noqa: E402
-from strukturoptimierer.geometry_in.laden import lade_geometrie, lies_step_einheit  # noqa: E402
+from strukturoptimierer.geometry_in.aufbau import (  # noqa: E402
+    baue_aufgabe,
+    referenzvoxelisierung,
+)
+from strukturoptimierer.geometry_in.laden import (  # noqa: E402
+    lade_geometrie,
+    lies_step_einheit,
+)
 from strukturoptimierer.material import steifigkeit  # noqa: E402
 
 # Pruefkoerper: Platte mit zwei durchgehenden Bohrungen, wie im Beispiel des
@@ -477,3 +483,47 @@ def test_unbekannte_bettflaeche_wird_gemeldet(projekt: Path) -> None:
     konfiguration = lies_konfiguration(projekt / "lauf.yaml")
     with pytest.raises(ValueError, match="schraeg"):
         baue_aufgabe(konfiguration, bettflaeche="schraeg")
+
+
+# --------------------------------------------------------------------------- #
+# Eine Voxelisierung fuer mehrere Bauteillagen
+# --------------------------------------------------------------------------- #
+
+
+def test_eine_wiederverwendete_referenz_liefert_dasselbe(projekt: Path) -> None:
+    """Der Zweck der Sache: schneller, aber nicht anders.
+
+    Die Voxelisierung kostet je Bauteillage Minuten (am Testteil des Nutzers
+    5 bis 32). Bei achsparalleler Bettnormale laesst sie sich umsortieren
+    statt neu rechnen -- und muss dabei auf das Element dasselbe ergeben.
+    """
+    konfiguration = lies_konfiguration(projekt / "lauf.yaml")
+    netz = lade_geometrie(konfiguration.bauraum_datei, einheit=konfiguration.bauraum_einheit).netz
+    referenz = referenzvoxelisierung(netz, konfiguration.voxelgroesse_mm)
+
+    ohne = baue_aufgabe(konfiguration)
+    mit = baue_aufgabe(konfiguration, referenz=referenz)
+
+    assert mit.aufgabe.gitter == ohne.aufgabe.gitter
+    assert np.array_equal(mit.aufgabe.zonen.aktiv, ohne.aufgabe.zonen.aktiv)
+    assert np.array_equal(mit.aufgabe.zonen.fest, ohne.aufgabe.zonen.fest)
+    assert np.array_equal(mit.aufgabe.zonen.leer, ohne.aufgabe.zonen.leer)
+    assert np.array_equal(mit.aufgabe.gesperrte_dofs, ohne.aufgabe.gesperrte_dofs)
+
+
+def test_eine_referenz_mit_falscher_voxelkante_wird_abgelehnt(projekt: Path) -> None:
+    """Kein stilles falsches Ergebnis: Die Zonen haengen am Gitter."""
+    konfiguration = lies_konfiguration(projekt / "lauf.yaml")
+    netz = lade_geometrie(konfiguration.bauraum_datei, einheit=konfiguration.bauraum_einheit).netz
+    falsch = referenzvoxelisierung(netz, konfiguration.voxelgroesse_mm * 2.0)
+    with pytest.raises(ValueError, match="Voxelkante"):
+        baue_aufgabe(konfiguration, referenz=falsch)
+
+
+def test_eine_referenz_von_einem_anderen_bauteil_wird_abgelehnt(projekt: Path) -> None:
+    """Das Netzvolumen ist der Fingerabdruck -- billig, aber scharf."""
+    konfiguration = lies_konfiguration(projekt / "lauf.yaml")
+    fremd = trimesh.creation.box(extents=(7.0, 11.0, 13.0))
+    falsch = referenzvoxelisierung(fremd, konfiguration.voxelgroesse_mm)
+    with pytest.raises(ValueError, match="anderen Bauteil"):
+        baue_aufgabe(konfiguration, referenz=falsch)
