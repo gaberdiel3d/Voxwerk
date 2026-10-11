@@ -74,11 +74,68 @@ def _feld_in_gitterform(dichte: np.ndarray, gitter: Gitter) -> np.ndarray:
     return werte
 
 
+def bettebene_aus_feld(feld: np.ndarray, gitter: Gitter, schwelle: float) -> float:
+    """Die Unterkante der untersten Schicht mit Material, in Millimetern.
+
+    Dort liegt das Bauteil auf der Druckplatte. Marching Cubes legt die
+    Isoflaeche zwischen die leere Schicht darunter und die erste volle, also
+    genau auf diese Kante -- der Wert ist damit die Hoehe, auf der das Netz
+    unten plan sein muss.
+    """
+    hat_material = np.any(feld >= schwelle, axis=(1, 2))
+    return float(gitter.ursprung_mm[2] + int(np.argmax(hat_material)) * gitter.h_mm)
+
+
+def _unten_abschneiden(netz, bettebene_mm: float, trimesh):
+    """Schneidet alles unter der Bettebene weg und setzt einen Deckel darauf.
+
+    Die Taubin-Glaettung macht die Unterseite wellig und zieht sie unter die
+    Bettebene -- am Testteil des Nutzers bis 0,205 mm bei 2-mm-Voxeln. Was auf
+    der Druckplatte liegt, ist dort aber plan, und eine wellige Unterseite ist
+    keine Eigenschaft des Bauteils, sondern der Glaettung.
+
+    Die Brueckenpruefung hat das sichtbar gemacht: Sie schnitt ihre erste
+    Ebene durch die Dellen, fand 121 mm^2 statt 3439 und meldete die naechste
+    Schicht als Ueberhang -- 63 Prozent ihrer gesamten ungestuetzten Flaeche
+    waren dieses Phantom. Behoben wird es hier und nicht dort, weil jeder
+    andere Nutzer des Netzes den Fehler sonst erbt (Entscheidung des Nutzers,
+    11.10.2026).
+    """
+    if float(netz.bounds[1][2]) <= bettebene_mm:
+        raise ValueError(
+            f"Die Bettebene {bettebene_mm:.6g} mm liegt nicht unter dem Bauteil, dessen "
+            f"Oberkante bei {float(netz.bounds[1][2]):.6g} mm liegt. Abgeschnitten bliebe "
+            "nichts uebrig."
+        )
+    if float(netz.bounds[0][2]) >= bettebene_mm - 1e-12:
+        return netz  # nichts haengt darunter, nichts abzuschneiden
+
+    geschnitten = trimesh.intersections.slice_mesh_plane(
+        netz,
+        plane_normal=np.array([0.0, 0.0, 1.0]),
+        plane_origin=np.array([0.0, 0.0, bettebene_mm]),
+        cap=True,
+    )
+    if geschnitten is None or len(geschnitten.faces) == 0:
+        raise ValueError(
+            f"Das Abschneiden an der Bettebene {bettebene_mm:.6g} mm hat kein Netz "
+            "uebrig gelassen. Pruefe Dichtefeld und Schwelle."
+        )
+    if not geschnitten.is_watertight:
+        raise ValueError(
+            f"Das Netz ist nach dem Abschneiden an der Bettebene {bettebene_mm:.6g} mm "
+            "nicht geschlossen. Ohne geschlossenes Netz sind Volumen und "
+            "Fertigungsausgabe nicht brauchbar."
+        )
+    return geschnitten
+
+
 def zu_netz(
     dichte: np.ndarray,
     gitter: Gitter,
     schwelle: float = 0.5,
     glaettungsschritte: int = GLAETTUNGSSCHRITTE,
+    bettebene_mm: float | None = None,
 ):
     """Erzeugt aus dem Dichtefeld ein geschlossenes, geglaettetes Dreiecksnetz.
 
@@ -88,6 +145,9 @@ def zu_netz(
         schwelle: Ab welcher Dichte Material beginnt.
         glaettungsschritte: Zahl der Taubin-Schritte; 0 laesst die Isoflaeche
             unberuehrt.
+        bettebene_mm: Hoehe, auf der das Netz unten plan abgeschnitten wird.
+            Ohne Angabe die Unterkante der untersten Schicht mit Material --
+            dort liegt das Bauteil auf der Druckplatte.
 
     Returns:
         Ein `trimesh.Trimesh` in Millimetern, im Koordinatensystem des
@@ -136,7 +196,9 @@ def zu_netz(
         trimesh.smoothing.filter_taubin(
             netz, lamb=TAUBIN_LAMBDA, nu=TAUBIN_NU, iterations=glaettungsschritte
         )
-    return netz
+
+    bett = bettebene_aus_feld(feld, gitter, schwelle) if bettebene_mm is None else bettebene_mm
+    return _unten_abschneiden(netz, float(bett), trimesh)
 
 
 def schwelle_fuer_volumen(

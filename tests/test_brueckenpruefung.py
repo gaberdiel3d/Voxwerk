@@ -226,3 +226,76 @@ class TestBefund:
         eng = pruefe_bruecken(netz, SCHICHTHOEHE, 30.0, LAENGE, linienabstand_mm=0.5)
         weit = pruefe_bruecken(netz, SCHICHTHOEHE, 60.0, LAENGE, linienabstand_mm=0.5)
         assert weit.ungestuetzte_flaeche_mm2 < eng.ungestuetzte_flaeche_mm2
+
+
+# --------------------------------------------------------------------------- #
+# Wie die freie Spanne gemessen wird
+# --------------------------------------------------------------------------- #
+
+
+def langer_schmaler_steg(ueberhang_mm: float = 2.0, laenge_mm: float = 20.0):
+    """Eine Wand mit einem schmalen Flansch, der einseitig auskragt.
+
+    Der Flansch ragt `ueberhang_mm` weit heraus und ist `laenge_mm` lang. Was
+    das Filament ueberbruecken muss, ist der **Ueberhang**; die Laenge laeuft
+    entlang der Auflage und kostet nichts.
+    """
+    wand_dicke, hoehe, flansch_dicke = 2.0, 10.0, 1.0
+    teile = [
+        _quader(laenge_mm, wand_dicke, hoehe, (0.0, 0.0, hoehe / 2)),
+        _quader(
+            laenge_mm,
+            wand_dicke / 2 + ueberhang_mm,
+            flansch_dicke,
+            (0.0, ueberhang_mm / 2, hoehe + flansch_dicke / 2),
+        ),
+    ]
+    return trimesh.boolean.union(teile)
+
+
+class TestFreieSpanne:
+    """Gemessen wird der Abstand zur Stuetze, nicht eine Laenge in einer Richtung.
+
+    Vorgeschichte in zwei Schritten. Zuerst stand hier das umschliessende
+    Rechteck in beiden Achsrichtungen, wie im Konzept; damit galt eine
+    Bruecke als zu lang, die nur 6 mm spannte und 24 mm **entlang** ihrer
+    Auflager breit war. Entschieden wurde am 10.10.2026, statt dessen die
+    laengste Testlinie in Brueckenrichtung zu nehmen.
+
+    Am Abnahmefall zeigte sich das Spiegelbild: Treppenstufen von 0,15 mm
+    Breite und 21 mm Laenge wurden als 21-mm-Bruecken gemeldet, weil die
+    geschaetzte Richtung bei einem Splitter **entlang** laeuft statt quer.
+    45 von 47 Meldungen mit Spanne ab 10 mm waren schmaler als eine
+    Voxelkante.
+
+    Beide Faelle loest ein richtungsfreies Mass: die Spanne ist der Abstand
+    des entferntesten Punktes der ungestuetzten Flaeche zur gestuetzten
+    Flaeche, bei beidseitiger Verankerung verdoppelt. Fuer eine rechteckige
+    Bruecke kommt dabei genau dasselbe heraus wie vorher -- das pruefen die
+    Pflichtfaelle weiter oben mit.
+    """
+
+    def test_ein_langer_schmaler_steg_meldet_seine_breite_nicht_seine_laenge(self):
+        """Der Regressionstest. Alt waeren hier rund 20 mm herausgekommen."""
+        befund = pruefe(langer_schmaler_steg(ueberhang_mm=2.0, laenge_mm=20.0))
+        assert befund.meldungen, "der Ueberhang muss gemeldet werden"
+        laengste = max(m.laenge_mm for m in befund.meldungen)
+        # Der Ueberhang ist 2 mm; eine Schicht Aufweitung unter 45 Grad nimmt
+        # davon h_s * tan(theta) = 1 mm weg. Bleibt 1 mm freie Spanne.
+        assert laengste == pytest.approx(2.0 - SCHICHTHOEHE * np.tan(np.radians(WINKEL)), abs=0.4)
+        assert laengste < 5.0, f"gemeldet wurden {laengste:.1f} mm -- das ist die Laenge"
+
+    def test_laenger_wird_der_steg_nicht_breiter(self):
+        """Dieselbe Stufe, dreimal so lang: die Spanne darf gleich bleiben."""
+        kurz = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(laenge_mm=10.0)).meldungen)
+        lang = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(laenge_mm=30.0)).meldungen)
+        assert lang == pytest.approx(kurz, abs=0.5), (
+            f"{kurz:.2f} mm bei 10 mm Laenge, {lang:.2f} mm bei 30 mm -- "
+            "die Laenge geht noch ins Mass ein"
+        )
+
+    def test_ein_breiterer_ueberhang_meldet_mehr(self):
+        """Das Mass muss auf das reagieren, was es messen soll."""
+        schmal = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(ueberhang_mm=2.0)).meldungen)
+        breit = max(m.laenge_mm for m in pruefe(langer_schmaler_steg(ueberhang_mm=6.0)).meldungen)
+        assert breit > schmal + 2.0, f"{schmal:.2f} mm gegen {breit:.2f} mm"

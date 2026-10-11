@@ -163,13 +163,17 @@ def _enden_in_der_luft(abschnitte, stuetzflaeche) -> int:
     return offen
 
 
-def _brueckenrichtung(flaeche, stuetzflaeche, abstand_mm: float) -> tuple[float, int, list]:
-    """Richtung, offene Enden und Abschnitte -- nach der Regel von PrusaSlicer.
+def _offene_enden(flaeche, stuetzflaeche, abstand_mm: float) -> int:
+    """Wie viele Linienenden in der besten Richtung noch in der Luft haengen.
 
-    Rundum verankert heisst: Es gibt eine Richtung, in der **kein** Linienende
-    in der Luft haengt. Dann entscheidet die laengere Hauptachse, und die
-    Bruecke laeuft quer dazu, weil das die kuerzesten Linien gibt. Sonst
-    gewinnt die Richtung mit den wenigsten offenen Enden.
+    Null heisst: Es gibt eine Richtung, in der **kein** Ende in der Luft
+    haengt -- die Flaeche ist in dieser Richtung beidseitig verankert, also
+    eine Bruecke. Das ist die Regel von PrusaSlicer.
+
+    Die Richtung selbst wird nicht mehr zurueckgegeben: Die freie Spanne wird
+    seit dem 11.10.2026 richtungsfrei gemessen (siehe `_freie_spanne`), und
+    eine Richtung, die niemand mehr braucht, soll auch niemand bekommen.
+    Gebraucht wird sie nur noch **hier**, um die Verankerung zu entscheiden.
     """
     winkel = np.arange(0.0, 180.0, WINKELSCHRITT_GRAD)
     bewertet = []
@@ -192,8 +196,68 @@ def _brueckenrichtung(flaeche, stuetzflaeche, abstand_mm: float) -> tuple[float,
         lang = kanten[int(np.argmax(laengen))]
         quer = math.degrees(math.atan2(lang[1], lang[0])) + 90.0
         gewaehlt = min(bewertet, key=lambda b: abs(((b[0] - quer + 90.0) % 180.0) - 90.0))
-        return gewaehlt
-    return min(bewertet, key=lambda b: b[1])
+        return gewaehlt[1]
+    return min(bewertet, key=lambda b: b[1])[1]
+
+
+def _freie_spanne(teil, stuetzflaeche, beidseitig: bool, genauigkeit_mm: float) -> float:
+    """Die freie Spanne: wie weit das Filament ohne Auflage kommen muss.
+
+    Gemessen wird der Abstand des **entferntesten** Punktes der ungestuetzten
+    Flaeche zur gestuetzten Flaeche. Bei beidseitiger Verankerung wird er
+    verdoppelt: Der entfernteste Punkt einer Bruecke liegt in ihrer Mitte,
+    also eine halbe Spannweite von jeder Seite.
+
+    Das Mass ist **richtungsfrei**, und das ist der Punkt. Zwei Fehler hat es
+    hinter sich:
+
+    * Zuerst stand hier das umschliessende Rechteck in beiden Achsrichtungen,
+      wie im Konzept. Damit galt eine Bruecke als zu lang, die nur 6 mm
+      spannte und 24 mm **entlang** ihrer Auflager breit war.
+    * Dann die laengste Testlinie in der geschaetzten Brueckenrichtung
+      (Entscheidung vom 10.10.2026). Am Abnahmefall zeigte sich das
+      Spiegelbild: Treppenstufen von 0,15 mm Breite und 21 mm Laenge wurden
+      als 21-mm-Bruecken gemeldet, weil die Richtung bei einem Splitter
+      **entlang** laeuft statt quer -- 45 von 47 Meldungen mit Spanne ab
+      10 mm waren schmaler als eine Voxelkante.
+
+    Fuer eine rechteckige Bruecke liefert das neue Mass genau dasselbe wie
+    das alte: Der Mittelpunkt eines `s` breiten Streifens ist `s/2` von jeder
+    Seite entfernt, verdoppelt also `s`. Die Pflichtfaelle pruefen das mit.
+
+    Gerechnet wird durch Einschachtelung: Gesucht ist der kleinste Radius, um
+    den die Stuetzflaeche wachsen muss, um die ungestuetzte ganz zu decken.
+    Als gedeckt gilt, was bis auf ein Zehntausendstel der Flaeche verschwunden
+    ist -- exakt null waere ein Jagen auf numerische Splitter.
+    """
+    if stuetzflaeche.is_empty:
+        # Ohne Stuetze haengt alles frei; ein Abstand dazu ist nicht
+        # definiert. Als Mass bleibt der groesste Durchmesser der Flaeche.
+        minx, miny, maxx, maxy = teil.bounds
+        return float(math.hypot(maxx - minx, maxy - miny))
+
+    def gedeckt(radius: float) -> bool:
+        return teil.difference(stuetzflaeche.buffer(radius)).area <= teil.area * 1e-4
+
+    minx, miny, maxx, maxy = teil.bounds
+    hoch = float(math.hypot(maxx - minx, maxy - miny))
+    for _ in range(12):
+        if gedeckt(hoch):
+            break
+        hoch *= 2.0
+    else:
+        # Sollte nicht vorkommen: Der Durchmesser der Flaeche ist eine obere
+        # Schranke fuer jeden Abstand darin. Dann ist die Schranke das Mass.
+        return hoch
+
+    tief = 0.0
+    while hoch - tief > genauigkeit_mm:
+        mitte = 0.5 * (tief + hoch)
+        if gedeckt(mitte):
+            hoch = mitte
+        else:
+            tief = mitte
+    return (2.0 if beidseitig else 1.0) * hoch
 
 
 def pruefe_bruecken(
@@ -281,21 +345,13 @@ def pruefe_bruecken(
             if not isinstance(teil, Polygon) or teil.area <= grenze:
                 continue
             ungestuetzt_gesamt += teil.area
-            _, offen, abschnitte = _brueckenrichtung(teil, stuetzflaeche, abstand)
-            # **Gemessen wird entlang der Brueckenrichtung, nicht am
-            # umschliessenden Rechteck.** Das Konzept nennt das Rechteck "in
-            # beiden Achsrichtungen", und so stand es hier zuerst. Woertlich
-            # genommen gilt damit aber eine Bruecke als zu lang, die nur 6 mm
-            # spannt und 12 mm **entlang** ihrer Auflager breit ist -- das
-            # Filament liegt dort nur 6 mm frei. Entschieden am 10.10.2026.
-            #
-            # Die Testlinien liefern das ohne Zusatzaufwand: Sie laufen in
-            # Brueckenrichtung und sind auf die ungestuetzte Flaeche
-            # zugeschnitten, ihre Laenge **ist** die freie Spannweite. Die
-            # laengste von ihnen entscheidet. Mit dem Linienabstand als
-            # Raster kann sie das wahre Maximum knapp unterschreiten; der
-            # Abstand ist deshalb eine halbe Voxelkante.
-            laenge = max((s.length for s in abschnitte), default=0.0)
+            offen = _offene_enden(teil, stuetzflaeche, abstand)
+            # **Richtungsfrei gemessen, siehe `_freie_spanne`.** Dort steht
+            # auch, welche beiden Fassungen davor standen und woran jede
+            # gescheitert ist.
+            laenge = _freie_spanne(
+                teil, stuetzflaeche, beidseitig=offen == 0, genauigkeit_mm=abstand
+            )
             ort = (float(teil.centroid.x), float(teil.centroid.y))
 
             if offen > 0:
@@ -313,7 +369,6 @@ def pruefe_bruecken(
                 meldungen.append(
                     Meldung(nummer, float(hoehe), "zu_lang", float(teil.area), float(laenge), ort)
                 )
-            del abschnitte
 
     return Brueckenbefund(
         meldungen=tuple(meldungen),

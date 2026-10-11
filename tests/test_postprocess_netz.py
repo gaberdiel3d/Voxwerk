@@ -281,3 +281,99 @@ class TestPruefeNetz:
         assert befund.anzahl_koerper == 2
         assert not befund.in_ordnung
         assert any("Teil" in m for m in befund.maengel)
+
+
+# --------------------------------------------------------------------------- #
+# Unten plan an der Bettebene
+# --------------------------------------------------------------------------- #
+
+
+class TestBettebene:
+    """Das Netz muss unten plan sein, wo es auf der Druckplatte liegt.
+
+    Die Taubin-Glaettung macht die Unterseite wellig und zieht sie unter die
+    Bettebene. Gemessen am Testteil des Nutzers reichte das Netz bis
+    z = -0,205 mm bei 2-mm-Voxeln. Die Brueckenpruefung schneidet dann ihre
+    erste Ebene durch die Dellen, findet dort 121 mm^2 statt 3439 und meldet
+    die naechste Schicht als Ueberhang -- 63 Prozent ihrer gesamten
+    ungestuetzten Flaeche waren dieses Phantom (siehe `befunde.md`,
+    11.10.2026). Entscheidung des Nutzers: im Netz beheben, nicht in der
+    Pruefung, weil jeder andere Nutzer des Netzes den Fehler sonst erbt.
+    """
+
+    @staticmethod
+    def feld_mit_randlage(gitter: Gitter, unten: int):
+        """Ein Quader, der `unten` Lagen ueber dem Gitterboden beginnt."""
+        return quaderfeld(
+            gitter, (1, 1, unten), (gitter.nelx - 1, gitter.nely - 1, gitter.nelz - 1)
+        )
+
+    @pytest.mark.parametrize("unten", [0, 1, 2])
+    def test_die_unterseite_liegt_auf_der_bettebene(self, unten):
+        gitter = Gitter(8, 8, 8, h_mm=1.0)
+        netz = zu_netz(self.feld_mit_randlage(gitter, unten), gitter)
+        erwartet = gitter.ursprung_mm[2] + unten * gitter.h_mm
+        assert float(netz.bounds[0][2]) == pytest.approx(erwartet, abs=1e-9)
+
+    def test_die_unterseite_ist_eine_ebene_flaeche(self):
+        """Nicht nur das Minimum stimmt -- es muss eine plane Flaeche entstehen.
+
+        Das Minimum allein pruefte zu wenig: Es stimmt auch, wenn eine einzige
+        Delle genau bis zur Bettebene reicht und der Rest darueber wellt.
+        Geprueft wird deshalb zweierlei: kein Knoten liegt unter der Ebene,
+        und es gibt Dreiecke, die **ganz** in ihr liegen -- der Deckel des
+        Schnitts -- mit nennenswerter Flaeche.
+
+        Nicht geprueft wird, dass alle Knoten nahe der Ebene in ihr liegen:
+        Die Seitenwand hat dort zu Recht Knoten kurz darueber.
+        """
+        gitter = Gitter(10, 10, 6, h_mm=1.0)
+        netz = zu_netz(self.feld_mit_randlage(gitter, 1), gitter)
+        z_bett = gitter.ursprung_mm[2] + gitter.h_mm
+
+        assert float(netz.vertices[:, 2].min()) >= z_bett - 1e-9, "Knoten unter der Bettebene"
+
+        in_der_ebene = np.all(np.abs(netz.vertices[netz.faces][:, :, 2] - z_bett) < 1e-9, axis=1)
+        deckelflaeche = float(netz.area_faces[in_der_ebene].sum())
+        # Der Quader deckt 8 x 8 Elemente ab, also 64 mm^2 Grundflaeche; die
+        # Glaettung zieht den Rand ein. Ein Drittel davon ist eine Flaeche
+        # und keine einzelne Delle.
+        assert deckelflaeche > 64.0 / 3.0, f"Deckel nur {deckelflaeche:.1f} mm^2"
+
+    def test_das_netz_bleibt_geschlossen(self):
+        """Abschneiden ohne Deckel liesse ein offenes Netz zurueck."""
+        gitter = Gitter(10, 10, 6, h_mm=1.0)
+        netz = zu_netz(self.feld_mit_randlage(gitter, 1), gitter)
+        assert netz.is_watertight
+        assert netz.body_count == 1
+        assert netz.volume > 0.0
+
+    def test_ohne_glaettung_aendert_das_abschneiden_fast_nichts(self):
+        """Gegenprobe: Ohne Glaettung liegt die Unterseite schon plan.
+
+        Der Schnitt darf dann kein Volumen kosten -- sonst schneidet er nicht
+        die Dellen weg, sondern ins Bauteil.
+        """
+        gitter = Gitter(10, 10, 6, h_mm=1.0)
+        feld = self.feld_mit_randlage(gitter, 1)
+        ohne = zu_netz(feld, gitter, glaettungsschritte=0)
+        assert ohne.volume > 0.0
+        z_bett = gitter.ursprung_mm[2] + gitter.h_mm
+        assert float(ohne.bounds[0][2]) == pytest.approx(z_bett, abs=1e-9)
+
+    def test_eine_vorgegebene_bettebene_wird_genommen(self):
+        """Wer es besser weiss, soll es sagen koennen."""
+        gitter = Gitter(10, 10, 8, h_mm=1.0)
+        feld = self.feld_mit_randlage(gitter, 1)
+        hoeher = gitter.ursprung_mm[2] + 3.0 * gitter.h_mm
+        netz = zu_netz(feld, gitter, bettebene_mm=hoeher)
+        assert float(netz.bounds[0][2]) == pytest.approx(hoeher, abs=1e-9)
+        assert netz.is_watertight
+
+    def test_eine_bettebene_ueber_dem_bauteil_wird_abgelehnt(self):
+        """Kein stilles Nichts: Daraus wuerde ein leeres Netz."""
+        gitter = Gitter(8, 8, 8, h_mm=1.0)
+        feld = self.feld_mit_randlage(gitter, 1)
+        zu_hoch = gitter.ursprung_mm[2] + 100.0
+        with pytest.raises(ValueError, match="Bettebene"):
+            zu_netz(feld, gitter, bettebene_mm=zu_hoch)
