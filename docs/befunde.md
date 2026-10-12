@@ -3642,3 +3642,71 @@ Zunge in der Schnittebene sein.
 * **Bewegungsgrenze und Mindestdurchmesser** mit dem Filter in der Kette neu
   messen. Beides war schon vorgemerkt; fuer die Bewegungsgrenze gibt es
   inzwischen eine belegte Vorlage (beta-abhaengig, Kumar und Fernandez).
+
+---
+
+## MBB-Vergleich, zweiter Anlauf: die Eichung war die Ursache (12.10.2026)
+
+Der erste Anlauf (10.10.) ging bei E und W um 61 und 89 Punkte daneben. Die
+Durchsicht der Primaerliteratur fand die Ursache: `Q` war in der ein Element
+dicken Scheibe auf fuenf Stuetzen geeicht, wirksam sind dort drei. Nachgerechnet
+mit der Eichung auf drei:
+
+| Richtung | erster Anlauf | **jetzt** | Langelaar | Abweichung |
+|---|---|---|---|---|
+| N | 107,2 % | 103,8 % | 111,0 % | -7,2 |
+| S | 114,8 % | 108,8 % | 106,0 % | +2,8 |
+| E | **161,7 %** | **99,8 %** | 101,0 % | **-1,2** |
+| W | **188,7 %** | **100,1 %** | 100,0 % | **+0,1** |
+
+Beide Bezugslaeufe geben wieder exakt 198,1056, auch untereinander -- der
+Bezug hat keinen AM-Filter, die Eichung darf ihn nicht anfassen, und sie tut
+es nicht.
+
+### Was damit belegt ist
+
+**Die Eichung war die Ursache.** E und W sind die beiden Lagen mit 180
+Schichten, also die, die der falsch geeichte Q dreimal so stark traf wie N
+und S mit 60. Genau sie springen von 161,7 und 188,7 auf 99,8 und 100,1
+Prozent -- auf 1,2 und 0,1 Punkte an seine Zahlen. Das ist keine
+Nachjustierung, sondern eine Vorhersage, die eingetroffen ist: Die Ursache
+wurde aus der Literatur erschlossen, die Groessenordnung vorher gemessen
+(graues Feld 0,5 bricht auf 0,029 nach 180 Schichten), und die Nachrechnung
+hat sie bestaetigt.
+
+**Das Laengenpaar E/W ist damit abgenommen.** Es ist auch das aussagekraeftige
+Paar: E und W unterscheiden sich nur darin, welches Ende der Laenge am Bett
+liegt, und beide stimmen -- unabhaengig davon, wie die Himmelsrichtungen
+benannt sind.
+
+### Was offen bleibt, und was nicht behauptet wird
+
+N und S liegen im **Niveau** richtig: unsere 103,8 und 108,8 gegen seine
+106,0 und 111,0. Welche der beiden aber teurer ist, ist vertauscht -- bei ihm
+N, bei uns S.
+
+Kreuzweise zugeordnet waeren beide Abweichungen **genau -2,2 Punkte**
+(108,8 gegen 111,0 und 103,8 gegen 106,0). Das sieht nach einer
+Konventionsfrage aus: Welche Seite "Norden" heisst, haengt daran, wie er den
+Balken zeichnet, und das steht in unseren Notizen nicht.
+
+**Behauptet wird das hier nicht.** Die Etiketten zu drehen, bis die
+Reihenfolge stimmt, waere genau die Art Erklaerung, die beim ersten Anlauf
+ausgeschlossen wurde. Festgehalten ist die Beobachtung; geklaert wuerde sie
+von der Abbildung zu seinem Abschnitt 3.4.1, und die 2D-Arbeit ist nicht frei
+zugaenglich.
+
+Zur Einordnung der Groessenordnung: Langelaar schreibt in der 3D-Arbeit, die
+Konvergenz in lokale Optima sei "practically a certainty", berichtet
+Abweichungen in **beide** Richtungen und einmal "a noticeable 7 % compliance
+deterioration". Unsere -7,2 und +2,8 Punkte liegen in diesem Rahmen; die
+Eichungsabweichung von 61 und 89 Punkten lag weit darueber, und genau das war
+der Hinweis, dass dort etwas anderes im Spiel war.
+
+### Eine eigene Messung stuetzt unsere Benennung
+
+Unabhaengig davon wurde am 10.10. gemessen, wie viel Material der Filter
+einem unbeschraenkten Entwurf je Lage wegnimmt: N 19,6 %, S 26,3 %. Bei uns
+nimmt S also mehr weg, und entsprechend ist S bei uns teurer (108,8 gegen
+103,8). Unsere Benennung ist damit **in sich** schluessig. Ob sie seiner
+entspricht, ist die offene Frage -- nicht, ob sie konsistent ist.

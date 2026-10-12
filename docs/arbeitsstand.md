@@ -289,17 +289,19 @@ Offen, in dieser Reihenfolge:
    Grauanteil, und den misst Mnd schon. Einschraenkung: gemessen ist ein Fall
    bei 50 Schichten; wer deutlich feiner rechnet, laesst
    `spikes/dichteanstieg_folgen.py` zuerst nochmal laufen
-6. MBB-Vergleich N/E/S/W gegen 111/101/106/100,0 Prozent -- **gerechnet,
-   nicht bestanden** (10.10.2026): N stimmt auf 3,8 Punkte, E und W liegen
-   61 und 89 Punkte zu hoch. Filter vorwaerts, Gradient, Aufbau und
-   Etikettenzuordnung sind als Ursache ausgeschlossen (Messungen in
-   `befunde.md`). Offen, weil drei Dinge am Aufbau erschlossen und nicht
-   nachgelesen sind; es klaert die Abbildung zu Langelaars Abschnitt 3.4.1.
-   **Ursache gefunden (11.10.2026):** Q ist in der ein Element dicken
-   Scheibe falsch geeicht, und der Fehler sammelt sich ueber die
-   Schichten -- bei E und W mit 180 Schichten dreimal so stark wie bei N
-   und S mit 60. Vor einer Wiederholung des Vergleichs ist darueber zu
-   entscheiden
+6. ~~MBB-Vergleich N/E/S/W~~ -- **gerechnet und im Wesentlichen bestanden**
+   (12.10.2026). Der erste Anlauf ging bei E und W um 61 und 89 Punkte
+   daneben; Ursache war die Eichung von Q auf fuenf Stuetzen in der ein
+   Element dicken Scheibe, wirksam sind dort drei. Mit der Eichung auf drei:
+   E 99,8 gegen 101,0 Prozent und W 100,1 gegen 100,0 -- also auf 1,2 und
+   0,1 Punkte. Das **Laengenpaar E/W ist abgenommen**, und es ist das
+   aussagekraeftige, weil die beiden sich nur im Ende unterscheiden, das am
+   Bett liegt. N und S liegen im Niveau richtig (103,8 und 108,8 gegen 106,0
+   und 111,0), aber welche teurer ist, ist vertauscht; kreuzweise waeren
+   beide Abweichungen genau -2,2 Punkte. Das sieht nach einer Konvention aus
+   und wird **nicht** behauptet -- klaeren wuerde es die Abbildung zu seinem
+   Abschnitt 3.4.1, und die 2D-Arbeit ist nicht frei zugaenglich. Siehe
+   `befunde.md`, "MBB-Vergleich, zweiter Anlauf"
 6. Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen
 
 ### M6 bis M8 -- noch nicht begonnen
@@ -548,7 +550,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Bewegungsgrenze an beta koppeln statt fest 0,2 | zusammen mit der ohnehin vorgemerkten Pruefung der Bewegungsgrenze | Kumar und Fernandez (arXiv 2204.07333) nutzen eine beta-abhaengige Bewegungsgrenze, die mit steigender Schaerfe kleiner wird -- ausdruecklich gegen die wachsende Nichtlinearitaet der Projektion. Belegte Vorlage fuer eine Frage, die bei uns offen war |
 | Mehrere Baurichtungen in **einer** Nebenbedingung statt m Kurzsimulationen | M7, bevor die Kurzsimulation gebaut wird | Dieselbe Arbeit bewertet m Kandidatenrichtungen je Iteration und fasst sie mit einer r-Norm zusammen, so dass die Optimierung der am wenigsten einschraenkenden Richtung folgt. Der teure Teil wird nur einmal gerechnet. Billiger und besser als m vollstaendige Laeufe |
 | Fuellrichtung als Entwurfsgroesse | **eigener Meilenstein, wenn ueberhaupt** | Zhang u.a. (Additive Manufacturing 2023) optimieren Geometrie und Rasterwinkel gleichzeitig und richten die Fuellung an den Spannungspfaden aus. Unsere Materialrichtung ist durch die Aufbaurichtung festgelegt; wir lassen damit Tragfaehigkeit liegen. Setzt voraus, dass der Nutzer die Fuellung im Slicer steuern kann -- also eine Entscheidung ueber den Anwendungsfall, nicht nur ueber Rechenverfahren |
-| MBB-Vergleich mit n_S = 3 rechnen; Q je Element bleibt offen | **n_S = 3 ist eine Berichtigung, keine Entscheidung** -- Q je Element waere eine | `Q = P + ln(n_S)/ln(p_0)` reproduziert eine gleichmaessige Schicht der Dichte p_0 nur dann exakt, wenn wirklich n_S Stuetzen beitragen. In einer Scheibe von einem Element Dicke sind es drei, nicht fuenf, und ein graues Feld der Dichte 0,5 bricht dort auf 0,108 (60 Schichten) bzw. 0,029 (180 Schichten) zusammen. Ab drei Elementen Dicke ist der Fehler 0,3 Prozent. **Das erklaert den MBB-Vergleich**; das Testteil ist mit 13 bis 15 Voxel Dicke nicht betroffen. Langelaar nennt den Randeffekt und laesst ihn liegen -- in einer Scheibe ist aber jedes Element Rand. **pyMOTO rechnet Q genauso aus einer nominellen Zahl** (aus `nsampling`), der Randeffekt ist also eine Eigenschaft des veroeffentlichten Verfahrens und keine Abweichung von uns. Damit ist nicht unser Q falsch, sondern der **Vergleichsaufbau**: Eine ein Element dicke Scheibe mit n_S = 5 stellt den ebenen Fall nicht nach, der hat drei Stuetzen. Fuer den Vergleich n_S = 3 zu setzen ist treu zu seiner 2D-Rechnung. Eine Eichung **je Element** waere darueber hinaus exakt, waere aber eine echte Abweichung von Quelle und Referenz und braechte den bitgenauen Vergleichstest. Siehe `befunde.md`, "Durchsicht gegen die Primaerliteratur" |
+| ~~MBB-Vergleich mit n_S = 3 rechnen~~; **Q je Element bleibt offen** | gerechnet 12.10.2026, Rest ist eine Entscheidung des Nutzers | Mit der Eichung auf drei stimmen E und W auf 1,2 und 0,1 Punkte (vorher 61 und 89 daneben). Offen bleibt, ob Q **je Element** aus der wirklich im Gebiet liegenden Stuetzenzahl geeicht werden soll: exakt ueberall, aber eine echte Abweichung von Quelle und pyMOTO, und der bitgenaue Vergleichstest braeche. Betrifft nur Gebiete, die seitlich duenn sind -- ab drei Elementen Dicke ist der Fehler 0,3 Prozent |
 | Warnen, wenn eine geschuetzte Zone in der gewaehlten Lage schwebt | vor der M5-Abnahme, es ist wenig Arbeit | Am Testteil schwebt in der Lage "hochkant" der untere Rand des oberen Schraubenlochs. Der Optimierer kann daran nichts aendern -- eine geschuetzte Zone ist eine Vorgabe -- und gemerkt hat es erst die Netzpruefung nach 27 Minuten Rechnen. Die Zonen und die Baurichtung stehen beide vor dem Lauf fest; die Pruefung braucht keinen Lauf. Siehe `befunde.md`, "Eine schwebende geschuetzte Zone verankerte eine Bruecke" |
 | Duesenbreite ins Druckerprofil | wenn die Netzpruefung ernst wird | Die Untergrenze, unter der die Netzpruefung nicht meldet, steht als Vielfaches der Schichthoehe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Groesse als ein stiller Vorgabewert -- aber die richtige Groesse waere besser |
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
