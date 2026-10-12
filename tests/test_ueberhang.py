@@ -662,3 +662,114 @@ class TestBettschicht:
             ab[k] -= h
             numerisch[k] = float(w @ (f.forward(auf) - f.forward(ab))) / (2 * h)
         assert analytisch == pytest.approx(numerisch, rel=1e-5, abs=1e-8)
+
+
+# --------------------------------------------------------------------------- #
+# Die Eichung von Q
+# --------------------------------------------------------------------------- #
+
+
+class TestEichung:
+    """`Q = P + ln(n_S)/ln(xi_0)` stimmt nur, wenn n_S Stuetzen beitragen.
+
+    Die Eichung ist so gewaehlt, dass eine gleichmaessige Schicht der Dichte
+    `xi_0` **exakt** reproduziert wird -- das ist ihr ganzer Zweck, und
+    Langelaar begruendet damit, warum `xi_0 = 0,5` poroese Scheinstuetzen
+    unterdrueckt.
+
+    Sie setzt aber voraus, dass wirklich `n_S` Stuetzen beitragen. In einer
+    Scheibe von **einem** Element Dicke liegen nur drei der fuenf Versaetze
+    im Gebiet, und dann bricht ein graues Feld zusammen: gemessen 0,108 nach
+    60 Schichten und 0,029 nach 180, statt 0,5 zu bleiben.
+
+    Langelaar nennt den Randeffekt und laesst ihn liegen -- zu Recht, denn in
+    seinen Gebieten ist der Rand ein kleiner Anteil. In einer Scheibe ist
+    **jedes** Element Rand. pyMOTO rechnet Q uebrigens genauso aus einer
+    nominellen Zahl; es ist also eine Eigenschaft des veroeffentlichten
+    Verfahrens und keine Abweichung.
+
+    Der Stellknopf sagt der Eichung, wie viele Stuetzen wirklich beitragen.
+    Er aendert die **Schablone nicht** -- nur die Zahl, mit der Q gerechnet
+    wird. Gebraucht wird er, um Langelaars ebene Rechnungen nachzustellen.
+    """
+
+    def test_ohne_angabe_kommt_q_aus_der_schablone(self):
+        g = gitter(5, 5, 5)
+        f = Ueberhangfilter(g, zonen_aus(g))
+        n_s = len(f.stuetzversaetze)
+        assert n_s == 5
+        assert f.q == pytest.approx(f.p + np.log(n_s) / np.log(f.xi_0))
+
+    def test_mit_angabe_kommt_q_aus_der_angabe(self):
+        g = gitter(5, 5, 5)
+        f = Ueberhangfilter(g, zonen_aus(g), n_stuetzen=3)
+        assert f.q == pytest.approx(f.p + np.log(3) / np.log(f.xi_0))
+
+    def test_die_schablone_bleibt_unberuehrt(self):
+        """Der Knopf eicht, er schneidet nicht. Sonst waere es ein anderer Filter."""
+        g = gitter(5, 5, 5)
+        ohne = Ueberhangfilter(g, zonen_aus(g))
+        mit = Ueberhangfilter(g, zonen_aus(g), n_stuetzen=3)
+        assert np.array_equal(mit.stuetzversaetze, ohne.stuetzversaetze)
+        assert mit.n_stuetzen == 3
+        assert ohne.n_stuetzen == len(ohne.stuetzversaetze)
+
+    @pytest.mark.parametrize("schichten", [10, 60, 180])
+    def test_in_der_scheibe_bleibt_ein_graues_feld_mit_drei_stehen(self, schichten):
+        """Der Zweck der Sache, und die Gegenprobe zum Fehler.
+
+        Eine Scheibe von einem Element Dicke hat drei wirksame Stuetzen. Mit
+        der Eichung auf drei bleibt ein gleichmaessiges Feld der Dichte 0,5
+        dort; mit der Eichung auf fuenf bricht es ein -- gemessen 0,4665
+        (10 Schichten), 0,1081 (60) und 0,0286 (180).
+
+        Die Schranke ist 1e-4 und nicht null: Am **seitlichen** Gebietsrand
+        wirken nur zwei der drei Stuetzen, und dieser Einfluss reicht nach
+        innen. Er saettigt aber -- gemessen bleibt die Mitte einer nur zwoelf
+        Elemente breiten Scheibe bei 0,499996, und zwar unabhaengig von der
+        Schichtzahl. Das ist ein eigener Randeffekt, kein Rest des hier
+        geprueften.
+        """
+        g = gitter(12, 1, schichten)
+        z = zonen_aus(g)
+        feld = np.full(g.nel, 0.5)
+        mitte = (schichten - 1, 0, 6)
+
+        richtig = Ueberhangfilter(g, z, n_stuetzen=3)
+        oben = float(richtig.gedruckte_dichte(feld).reshape((schichten, 1, 12))[mitte])
+        assert oben == pytest.approx(0.5, abs=1e-4), f"{oben:.6f} statt 0,5"
+
+        falsch = Ueberhangfilter(g, z)
+        eingebrochen = float(falsch.gedruckte_dichte(feld).reshape((schichten, 1, 12))[mitte])
+        assert eingebrochen < oben - 1e-3, "die Gegenprobe zeigt keinen Unterschied"
+        if schichten >= 60:
+            assert eingebrochen < 0.2, f"erwartet war ein Einbruch, gemessen {eingebrochen:.6f}"
+
+    def test_in_einer_breiten_scheibe_bleibt_es_exakt(self):
+        """Ohne den seitlichen Randeinfluss ist es die exakte Null.
+
+        Vierhundert Elemente breit: Dann erreicht der Rand die Mitte nicht
+        mehr, und die Eichung auf drei reproduziert 0,5 auf die letzte
+        Stelle. Damit ist belegt, dass die 1e-4 im Test darueber wirklich
+        vom Seitenrand kommen und nicht von der Eichung.
+        """
+        g = gitter(400, 1, 180)
+        z = zonen_aus(g)
+        feld = np.full(g.nel, 0.5)
+        f = Ueberhangfilter(g, z, n_stuetzen=3)
+        oben = float(f.gedruckte_dichte(feld).reshape((180, 1, 400))[179, 0, 200])
+        assert oben == pytest.approx(0.5, abs=1e-12)
+
+    def test_im_vollen_gitter_aendert_die_eichung_auf_fuenf_nichts(self):
+        """Gegenprobe: Wo fuenf Stuetzen wirken, war die Vorgabe schon richtig."""
+        g = gitter(41, 41, 20)
+        z = zonen_aus(g)
+        f = Ueberhangfilter(g, z)
+        oben = float(f.gedruckte_dichte(np.full(g.nel, 0.5)).reshape((20, 41, 41))[19, 20, 20])
+        assert oben == pytest.approx(0.5, abs=1e-9)
+
+    @pytest.mark.parametrize("falsch", [0, -1, 2.5])
+    def test_unsinnige_angaben_werden_abgelehnt(self, falsch):
+        g = gitter(4, 4, 4)
+        with pytest.raises(ValueError, match="Stuetzen"):
+            Ueberhangfilter(g, zonen_aus(g), n_stuetzen=falsch)

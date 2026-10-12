@@ -227,6 +227,7 @@ class Ueberhangfilter(Entwurfsstufe):
         shift: float = 0.0,
         bett_als_schicht: bool = False,
         bruecken_laenge_mm: float = 0.0,
+        n_stuetzen: int | None = None,
     ):
         if zonen.nel != gitter.nel:
             raise ValueError(
@@ -272,7 +273,37 @@ class Ueberhangfilter(Entwurfsstufe):
         self.bett_als_schicht = bool(bett_als_schicht)
 
         # Gleichung (6): Q so, dass das glatte Maximum bei xi_0 exakt ist.
-        n_s = len(self.stuetzversaetze)
+        #
+        # "Exakt" gilt aber nur, wenn wirklich `n_s` Stuetzen beitragen. In
+        # einer Scheibe von **einem** Element Dicke liegen nur drei der fuenf
+        # Versaetze im Gebiet, und dann bricht ein graues Feld zusammen:
+        # gemessen 0,108 nach 60 Schichten und 0,029 nach 180, statt 0,5 zu
+        # bleiben. Langelaar nennt den Randeffekt und laesst ihn liegen -- in
+        # seinen Gebieten ist der Rand ein kleiner Anteil, in einer Scheibe
+        # ist **jedes** Element Rand. pyMOTO rechnet Q genauso aus einer
+        # nominellen Zahl; es ist also eine Eigenschaft des veroeffentlichten
+        # Verfahrens und keine Abweichung von uns.
+        #
+        # `n_stuetzen` sagt der Eichung, wie viele Stuetzen wirklich
+        # beitragen. Es aendert die **Schablone nicht** -- nur die Zahl, mit
+        # der Q gerechnet wird. Gebraucht wird es, um Langelaars ebene
+        # Rechnungen nachzustellen (dort sind es drei).
+        if n_stuetzen is None:
+            n_s = len(self.stuetzversaetze)
+        elif isinstance(n_stuetzen, bool) or not isinstance(n_stuetzen, int | np.integer):
+            raise ValueError(
+                f"Die Zahl der wirksamen Stuetzen muss eine ganze Zahl sein, angegeben ist "
+                f"{n_stuetzen!r}."
+            )
+        elif n_stuetzen < 1:
+            raise ValueError(
+                f"Die Zahl der wirksamen Stuetzen muss mindestens eins sein, angegeben ist "
+                f"{n_stuetzen}. Bei null waere log(0) nicht definiert."
+            )
+        else:
+            n_s = int(n_stuetzen)
+        self.n_stuetzen = n_s
+        """Zahl der Stuetzen, auf die Q geeicht ist -- nicht zwangslaeufig die Schablone."""
         self.q = self.p + np.log(n_s) / np.log(self.xi_0)
         self.backshift = (
             n_s ** (1.0 / self.q) * self.shift ** (self.p / self.q) * 0.95

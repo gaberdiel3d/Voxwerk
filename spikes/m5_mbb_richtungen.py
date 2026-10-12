@@ -26,7 +26,10 @@ hinterher nicht als Erklaerung herhalten muss:
    `R_Z_FAKTOR = 1,5` an. Dieser Lauf gibt `r_z_mm` ausdruecklich gleich
    `r_xy_mm` vor, damit der Filter nicht selbst eine Richtung auszeichnet --
    sonst messen wir ihn mit, nicht den Ueberhangfilter.
-3. **Welches Gebiet 180 x 60 ist**, steht in unseren Notizen nicht: der halbe
+3. **Die Eichung von Q** gehoert in der ein Element dicken Scheibe auf
+   drei und nicht auf fuenf -- siehe `STUETZEN_EBEN`. Der erste Anlauf dieses
+   Vergleichs hatte sie auf fuenf und war damit unbrauchbar.
+4. **Welches Gebiet 180 x 60 ist**, steht in unseren Notizen nicht: der halbe
    Balken mit Symmetrieebene oder ein eigenstaendiges Gebiet. Erschlossen aus
    seinen eigenen Zahlen: Bei einem symmetrischen Vollbalken waeren E und W
    Spiegelbilder und muessten gleich herauskommen; sie unterscheiden sich
@@ -77,6 +80,19 @@ LANGELAAR = {"N": 111.0, "E": 101.0, "S": 106.0, "W": 100.0}
 LAENGE, HOEHE = 180, 60  # Elemente, wie in der Arbeit
 R_MIN = 2.0  # Filterradius in Elementen, isotrop
 ITERATIONEN = 300
+
+# **Die Eichung von Q gehoert auf drei, nicht auf fuenf.** Dieses Gitter ist
+# ein Element dick, um den ebenen Fall nachzustellen; dort liegen nur drei der
+# fuenf Stuetzversaetze im Gebiet. Mit der Vorgabe (fuenf) bricht ein graues
+# Feld der Dichte 0,5 ueber die Schichten zusammen -- gemessen 0,108 nach 60
+# Schichten und 0,029 nach 180 -- und die graue Phase der Optimierung ist
+# lahmgelegt. Das traf E und W mit 180 Schichten dreimal so stark wie N und S
+# mit 60, und genau das war die Ursache der ersten, misslungenen Rechnung
+# (161,7 und 188,7 statt 101 und 100,0 Prozent).
+#
+# Drei ist damit keine Erfindung, sondern **treu zu seiner 2D-Rechnung**:
+# Q = P + log(3)/log(xi_0), wie in der Ebene.
+STUETZEN_EBEN = 3
 VOLUMENANTEIL = 0.5
 
 
@@ -196,7 +212,9 @@ def funktionale(aufbau: Aufbau, r_min: float, mit_filter: bool) -> Funktionale:
         HeavisideProjektion(beta=1e-9),
     ]
     if mit_filter:
-        stufen.append(Ueberhangfilter(aufbau.gitter, aufbau.zonen, winkel_grad=45.0))
+        stufen.append(
+            Ueberhangfilter(aufbau.gitter, aufbau.zonen, winkel_grad=45.0, n_stuetzen=STUETZEN_EBEN)
+        )
     stufen.append(Zonenmaske(aufbau.zonen))
     return Funktionale(aufbau.zonen, Entwurfskette(*stufen), aufbau.operator, [aufbau.lastfall])
 
