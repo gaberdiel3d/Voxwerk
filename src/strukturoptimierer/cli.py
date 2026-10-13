@@ -206,24 +206,16 @@ def rechne(args) -> int:
     # Optimierungsergebnisse aus: duenne Streben an dicken Knoten, alles ein
     # Zusammenhangsgebiet. Die Begruendung steht bei `finde_duenne_stellen`.
     gefordert = aufgabe.drucker.min_durchmesser_xy_mm
-    duenne_stellen = finde_duenne_stellen(
+    duennebefund = finde_duenne_stellen(
         netz,
         schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
         min_durchmesser_mm=gefordert,
     )
-    kleinster: float | None
-    try:
-        messung = miss_am_netz(
-            netz,
-            schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
-            kruemelgrenze_mm2=KRUEMEL_VOXEL * aufgabe.gitter.h_mm**2,
-        )
-        kleinster = messung.durchmesser_tragend_mm
-    except ValueError as fehler:
-        # Kein Ersatzwert: Der Bericht laesst die Zeile dann weg und nennt den
-        # Grund als Warnung. Eine erfundene Zahl waere schlimmer als keine.
-        kleinster = None
-        warnungen.append(f"Der kleinste Durchmesser war nicht messbar: {fehler}")
+    mindestmessung = miss_am_netz(
+        netz,
+        schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
+        kruemelgrenze_mm2=KRUEMEL_VOXEL * aufgabe.gitter.h_mm**2,
+    )
 
     bericht = baue_bericht(
         eingaben={
@@ -252,8 +244,8 @@ def rechne(args) -> int:
             "mit geschuetzten Zonen": lauf.gesamtmasse_t,
         },
         netzbefund=netzbefund,
-        kleinster_durchmesser_mm=kleinster,
-        duenne_stellen=duenne_stellen,
+        mindestmessung=mindestmessung,
+        duennebefund=duennebefund,
         mindestdurchmesser_mm=gefordert,
         brueckenbefund=brueckenbefund,
         warnungen=warnungen,
@@ -270,10 +262,14 @@ def rechne(args) -> int:
             f"Die Netzpruefung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
             "Einzelheiten im Bericht."
         )
-    if duenne_stellen:
+    if not duennebefund.in_ordnung:
+        # Der Anteil zuerst, die Anzahl danach: Die Anzahl waechst mit der Zahl
+        # der Schnitte und sagt damit etwas ueber die Abtastung, nicht ueber
+        # das Bauteil. Begruendung bei `Duennebefund`.
         print(
-            f"{len(duenne_stellen)} Stelle(n) sind duenner als die geforderten "
-            f"{gefordert:.3g} mm -- Einzelheiten im Bericht."
+            f"{duennebefund.anteil:.2%} der geschnittenen Flaeche ist duenner als die "
+            f"geforderten {gefordert:.3g} mm ({len(duennebefund.stellen)} Stellen in "
+            f"{duennebefund.schichten} Schichten) -- Einzelheiten im Bericht."
         )
     return 0
 

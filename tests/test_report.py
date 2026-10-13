@@ -240,17 +240,89 @@ class TestBaueBericht:
         assert bericht.warnungen
         assert any("Teile" in w for w in bericht.warnungen)
 
+    def _befund(self, *stellen):
+        from strukturoptimierer.manufacturing import Duennebefund
+
+        return Duennebefund(
+            stellen=stellen,
+            schichten=4,
+            schnitt_flaeche_mm2=1000.0,
+            min_durchmesser_mm=3.0,
+            mindestflaeche_mm2=0.48,
+        )
+
+    def _messung(self, *durchmesser, flaeche=100.0):
+        from strukturoptimierer.manufacturing import Schichtmerkmal, Schichtmessung
+
+        merkmale = tuple(
+            Schichtmerkmal(
+                schicht=i,
+                z_mm=0.2 * i,
+                durchmesser_mm=d,
+                ort_mm=(1.0, 2.0, 0.2 * i),
+                flaeche_mm2=flaeche,
+            )
+            for i, d in enumerate(durchmesser)
+        )
+        return Schichtmessung(
+            durchmesser_mm=min(durchmesser),
+            merkmale=merkmale,
+            schichthoehe_mm=0.2,
+            kruemelgrenze_mm2=1.0,
+        )
+
     def test_zu_duenne_stellen_werden_mit_ort_aufgefuehrt(self):
         from strukturoptimierer.manufacturing import DuenneStelle
 
-        stellen = (DuenneStelle(schicht=3, z_mm=0.7, flaeche_mm2=12.5, ort_mm=(1.0, 2.0, 0.7)),)
+        stelle = DuenneStelle(schicht=3, z_mm=0.7, flaeche_mm2=12.5, ort_mm=(1.0, 2.0, 0.7))
         bericht = baue_bericht(
-            duenne_stellen=stellen, mindestdurchmesser_mm=3.0, kleinster_durchmesser_mm=1.4
+            duennebefund=self._befund(stelle),
+            mindestdurchmesser_mm=3.0,
+            mindestmessung=self._messung(1.4),
         )
         text = als_html(bericht)
         assert "zu duenne Stellen" in text
         assert "Schicht 3" in text
         assert "1.00, 2.00, 0.70" in text
+
+    def test_der_flaechenanteil_steht_vor_der_anzahl(self):
+        """Die Anzahl haengt an der Schichthoehe, der Anteil nicht.
+
+        Am Testteil waren es 932 Meldungen bei 0,2 mm Schichthoehe und 85 bei
+        2,0 mm -- dieselbe Geometrie. Wer nur die Anzahl liest, liest eine
+        Eigenschaft der Abtastung.
+        """
+        from strukturoptimierer.manufacturing import DuenneStelle
+
+        stelle = DuenneStelle(schicht=1, z_mm=0.2, flaeche_mm2=25.0, ort_mm=(0.0, 0.0, 0.2))
+        bericht = baue_bericht(duennebefund=self._befund(stelle), mindestdurchmesser_mm=3.0)
+        abschnitt = bericht.abschnitt("Fertigung")
+        namen = [z.name for z in abschnitt.zeilen]
+        assert namen.index("zu duenne Flaeche") < namen.index("zu duenne Stellen")
+        anteil = next(z for z in abschnitt.zeilen if z.name == "zu duenne Flaeche")
+        assert anteil.wert == "2,50 %"
+        anzahl = next(z for z in abschnitt.zeilen if z.name == "zu duenne Stellen")
+        assert "haengt an der Schichthoehe" in anzahl.anmerkung
+
+    def test_die_verteilung_wird_mitgenannt(self):
+        """Ein Einzelwert ohne Verteilung laedt zu einem falschen Schluss ein."""
+        bericht = baue_bericht(
+            mindestmessung=self._messung(1.7, 6.5, 22.8, 30.0, 40.0),
+            mindestdurchmesser_mm=6.0,
+        )
+        zeilen = {z.name: z for z in bericht.abschnitt("Fertigung").zeilen}
+        assert zeilen["kleinster Durchmesser in XY"].wert == "1,700 mm"
+        assert zeilen["Median der Merkmale"].wert == "22,800 mm"
+        assert zeilen["unter der Vorgabe"].wert == "1 von 5"
+
+    def test_ohne_messbares_merkmal_steht_kein_wert_da(self):
+        """Kein Ersatzwert: Eine erfundene Zahl waere schlimmer als keine."""
+        bericht = baue_bericht(
+            mindestmessung=self._messung(0.5, flaeche=0.5), mindestdurchmesser_mm=6.0
+        )
+        zeilen = {z.name: z for z in bericht.abschnitt("Fertigung").zeilen}
+        assert zeilen["kleinster Durchmesser in XY"].wert == "nicht messbar"
+        assert zeilen["Kruemel"].wert == "1"
 
     def test_interne_konstanten_stehen_im_bericht(self):
         """Konzept: Interne Programmkonstanten stehen im Bericht."""

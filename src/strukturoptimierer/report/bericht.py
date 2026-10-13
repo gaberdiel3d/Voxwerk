@@ -171,8 +171,8 @@ def baue_bericht(
     massen: dict[str, float] | None = None,
     netzbefund=None,
     vergleich=None,
-    kleinster_durchmesser_mm: float | None = None,
-    duenne_stellen=(),
+    mindestmessung=None,
+    duennebefund=None,
     mindestdurchmesser_mm: float | None = None,
     brueckenbefund=None,
     warnungen=(),
@@ -254,38 +254,95 @@ def baue_bericht(
         netz.offen = True
 
     fertigung = bericht.abschnitt("Fertigung")
-    if kleinster_durchmesser_mm is None and mindestdurchmesser_mm is None and not duenne_stellen:
+    if mindestmessung is None and duennebefund is None and mindestdurchmesser_mm is None:
         fertigung.offen = True
         fertigung.hinweis = f"{NOCH_NICHT} -- keine Messung am Netz uebergeben"
     else:
-        if kleinster_durchmesser_mm is not None:
-            fertigung.zeilen.append(
-                Zeile(
-                    "kleinster Durchmesser in XY",
-                    _zahl(kleinster_durchmesser_mm, 3, "mm"),
-                    "groesster Innenkreis des duennsten Merkmals",
-                )
-            )
         if mindestdurchmesser_mm is not None:
             fertigung.zeilen.append(Zeile("gefordert", _zahl(mindestdurchmesser_mm, 3, "mm")))
-        fertigung.zeilen.append(
-            Zeile(
-                "zu duenne Stellen",
-                str(len(duenne_stellen)),
-                "ueber die morphologische Oeffnung gefunden",
-            )
-        )
-        for stelle in list(duenne_stellen)[:10]:
-            x, y, z = stelle.ort_mm
+
+        # **Die Einordnung gehoert dazu, nicht nur der kleinste Wert.** Am
+        # Testteil stand "1,727 mm" neben "gefordert 6,000 mm" -- beides
+        # richtig, und zusammen irrefuehrend: 169 der 178 Merkmale hielten die
+        # Vorgabe ein, der Median lag bei 22,8 mm, und die beiden kleinsten
+        # Werte kamen aus den obersten Schichten, wo die geglaettete
+        # Isoflaeche auslaeuft. Ein Einzelwert ohne Verteilung laedt zu einem
+        # falschen Schluss ein.
+        if mindestmessung is not None:
+            tragend = mindestmessung.tragend
+            if tragend:
+                masse = sorted(m.durchmesser_mm for m in tragend)
+                mitte = masse[len(masse) // 2]
+                fertigung.zeilen.append(
+                    Zeile(
+                        "kleinster Durchmesser in XY",
+                        _zahl(masse[0], 3, "mm"),
+                        "groesster Innenkreis des duennsten Merkmals",
+                    )
+                )
+                fertigung.zeilen.append(
+                    Zeile("Median der Merkmale", _zahl(mitte, 3, "mm"), f"{len(tragend)} Merkmale")
+                )
+                if mindestdurchmesser_mm is not None:
+                    darunter = sum(1 for m in tragend if m.durchmesser_mm < mindestdurchmesser_mm)
+                    fertigung.zeilen.append(
+                        Zeile(
+                            "unter der Vorgabe",
+                            f"{darunter} von {len(tragend)}",
+                            "je Druckschicht und Zusammenhangsgebiet gezaehlt",
+                        )
+                    )
+            else:
+                fertigung.zeilen.append(
+                    Zeile(
+                        "kleinster Durchmesser in XY",
+                        "nicht messbar",
+                        "kein Merkmal liegt ueber der Kruemelgrenze",
+                    )
+                )
+            if mindestmessung.kruemel:
+                fertigung.zeilen.append(
+                    Zeile(
+                        "Kruemel",
+                        str(len(mindestmessung.kruemel)),
+                        "unter der Kruemelgrenze, als loses Zeug nicht mitgezaehlt",
+                    )
+                )
+
+        # **Der Anteil steht vor der Anzahl.** Die Anzahl waechst wie die Zahl
+        # der Schnitte -- am Testteil 932 Meldungen bei 0,2 mm Schichthoehe,
+        # 177 bei 1,0 mm, 85 bei 2,0 mm. Sie sagt damit etwas ueber die
+        # Abtastung und nichts ueber das Bauteil; der Flaechenanteil haengt
+        # nicht an der Schichthoehe.
+        if duennebefund is not None:
+            stellen = duennebefund.stellen
             fertigung.zeilen.append(
                 Zeile(
-                    f"  Schicht {stelle.schicht}",
-                    _zahl(stelle.flaeche_mm2, 3, "mm2"),
-                    f"bei ({x:.2f}, {y:.2f}, {z:.2f}) mm",
+                    "zu duenne Flaeche",
+                    _zahl(duennebefund.anteil * 100.0, 2, "%"),
+                    f"{_zahl(duennebefund.flaeche_mm2, 1, 'mm2')} von "
+                    f"{_zahl(duennebefund.schnitt_flaeche_mm2, 1, 'mm2')} geschnitten",
                 )
             )
-        if len(duenne_stellen) > 10:
-            fertigung.zeilen.append(Zeile("  ...", f"{len(duenne_stellen) - 10} weitere", ""))
+            fertigung.zeilen.append(
+                Zeile(
+                    "zu duenne Stellen",
+                    str(len(stellen)),
+                    f"ueber die morphologische Oeffnung in {duennebefund.schichten} "
+                    "Schichten; die Anzahl haengt an der Schichthoehe",
+                )
+            )
+            for stelle in list(stellen)[:10]:
+                x, y, z = stelle.ort_mm
+                fertigung.zeilen.append(
+                    Zeile(
+                        f"  Schicht {stelle.schicht}",
+                        _zahl(stelle.flaeche_mm2, 3, "mm2"),
+                        f"bei ({x:.2f}, {y:.2f}, {z:.2f}) mm",
+                    )
+                )
+            if len(stellen) > 10:
+                fertigung.zeilen.append(Zeile("  ...", f"{len(stellen) - 10} weitere", ""))
 
     bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
     if brueckenbefund is None:
