@@ -272,7 +272,11 @@ def baue_bericht(
             tragend = mindestmessung.tragend
             if tragend:
                 masse = sorted(m.durchmesser_mm for m in tragend)
-                mitte = masse[len(masse) // 2]
+                # Bei gerader Anzahl das Mittel der beiden mittleren Werte --
+                # sonst steht "Median" ueber dem oberen von beiden, und das ist
+                # keiner. Am Testteil waere der Unterschied 22,765 statt
+                # 22,758 mm: belanglos in der Sache, falsch in der Beschriftung.
+                mitte = 0.5 * (masse[(len(masse) - 1) // 2] + masse[len(masse) // 2])
                 fertigung.zeilen.append(
                     Zeile(
                         "kleinster Durchmesser in XY",

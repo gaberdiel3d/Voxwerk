@@ -315,6 +315,16 @@ class TestBaueBericht:
         assert zeilen["Median der Merkmale"].wert == "22,800 mm"
         assert zeilen["unter der Vorgabe"].wert == "1 von 5"
 
+    def test_bei_gerader_anzahl_ist_der_median_das_mittel_der_beiden_mittleren(self):
+        """Sonst steht "Median" ueber dem oberen von beiden, und das ist keiner.
+
+        Am Testteil mit 178 Merkmalen waere der Unterschied 22,765 statt
+        22,758 mm -- belanglos in der Sache und falsch in der Beschriftung.
+        """
+        bericht = baue_bericht(mindestmessung=self._messung(2.0, 4.0, 6.0, 20.0))
+        zeilen = {z.name: z for z in bericht.abschnitt("Fertigung").zeilen}
+        assert zeilen["Median der Merkmale"].wert == "5,000 mm"
+
     def test_ohne_messbares_merkmal_steht_kein_wert_da(self):
         """Kein Ersatzwert: Eine erfundene Zahl waere schlimmer als keine."""
         bericht = baue_bericht(
