@@ -11,11 +11,13 @@ diese hier **exakt** -- es gibt keine Abtastung, sondern ein Polygon.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
 trimesh = pytest.importorskip("trimesh")
-pytest.importorskip("shapely")
+shapely = pytest.importorskip("shapely")
 
 from strukturoptimierer.manufacturing.mindestdurchmesser import (  # noqa: E402
     Schichtmessung,
@@ -187,36 +189,38 @@ class TestDuenneStellen:
     """Die morphologische Oeffnung findet, was der Innenkreis uebersieht.
 
     Nachgemessen an einem 40 mm langen Streifen bei d_min = 3 mm: ab einer
-    Breite von 3,0 mm bleiben nur die 1,9 mm^2 der abgerundeten Ecken uebrig,
-    bei 2,9 mm dagegen 116 mm^2. Die Trennung ist also deutlich und nicht
-    knapp.
+    Breite von 3,0 mm wird nichts gemeldet, bei 2,9 mm dagegen 116 mm^2. Die
+    Trennung ist also deutlich und nicht knapp. Die 1,93 mm^2, die an den vier
+    rechtwinkligen Ecken eines ausreichend breiten Streifens stehen bleiben,
+    sind nicht weggerechnet, sondern liegen unter der Meldeschranke -- siehe
+    `TestOeffnungGegenGeschlosseneLoesung`.
     """
 
     def test_eine_wand_von_genau_dem_mindestmass_wird_nicht_gemeldet(self):
         """Sie haelt das Mass ein -- ein Fehlalarm waere hier besonders laestig."""
-        assert finde_duenne_stellen(streifen(3.0), SCHICHT, min_durchmesser_mm=3.0) == ()
+        assert finde_duenne_stellen(streifen(3.0), SCHICHT, min_durchmesser_mm=3.0).stellen == ()
 
     def test_eine_breitere_wand_wird_nicht_gemeldet(self):
-        assert finde_duenne_stellen(streifen(4.0), SCHICHT, min_durchmesser_mm=3.0) == ()
+        assert finde_duenne_stellen(streifen(4.0), SCHICHT, min_durchmesser_mm=3.0).stellen == ()
 
     @pytest.mark.parametrize("breite", [2.9, 2.0, 1.0])
     def test_eine_zu_duenne_wand_wird_gemeldet(self, breite):
-        stellen = finde_duenne_stellen(streifen(breite), SCHICHT, min_durchmesser_mm=3.0)
-        assert stellen
+        befund = finde_duenne_stellen(streifen(breite), SCHICHT, min_durchmesser_mm=3.0)
+        assert befund.stellen
         # Fast der ganze Streifen ist zu duenn.
-        assert stellen[0].flaeche_mm2 > 0.5 * 40.0 * breite
+        assert befund.stellen[0].flaeche_mm2 > 0.5 * 40.0 * breite
 
     def test_die_duenne_stelle_am_l_profil_wird_gefunden(self):
         """Genau der Fall, den der Innenkreis uebersieht."""
-        stellen = finde_duenne_stellen(l_profil(2.5), SCHICHT, min_durchmesser_mm=3.0)
-        assert stellen
+        befund = finde_duenne_stellen(l_profil(2.5), SCHICHT, min_durchmesser_mm=3.0)
+        assert befund.stellen
         # Sie liegt im schmalen Schenkel, also bei kleinem x und grossem y.
-        ort = stellen[0].ort_mm
+        ort = befund.stellen[0].ort_mm
         assert ort[0] < 3.0
         assert ort[1] > 5.0
 
     def test_ein_ausreichend_breiter_schenkel_wird_nicht_gemeldet(self):
-        assert finde_duenne_stellen(l_profil(3.5), SCHICHT, min_durchmesser_mm=3.0) == ()
+        assert finde_duenne_stellen(l_profil(3.5), SCHICHT, min_durchmesser_mm=3.0).stellen == ()
 
     def test_duenne_strebe_an_dickem_knoten(self):
         """Die Gestalt, die eine Topologieoptimierung erzeugt."""
@@ -226,24 +230,24 @@ class TestDuenneStellen:
         bauteil = knoten.union(strebe)
 
         messung = miss_am_netz(bauteil, SCHICHT)
-        stellen = finde_duenne_stellen(bauteil, SCHICHT, min_durchmesser_mm=3.0)
+        befund = finde_duenne_stellen(bauteil, SCHICHT, min_durchmesser_mm=3.0)
 
         # Der Innenkreis sieht nur den dicken Knoten ...
         assert messung.durchmesser_mm == pytest.approx(12.0, rel=1e-2)
         assert messung.unter(3.0) == ()
         # ... die Oeffnung findet die Strebe.
-        assert stellen
-        assert stellen[0].ort_mm[0] > 6.0
+        assert befund.stellen
+        assert befund.stellen[0].ort_mm[0] > 6.0
 
     def test_die_flaechen_sind_nach_groesse_geordnet(self):
         duenn = trimesh.creation.box(extents=(30.0, 1.5, 6.0))
         duenner = trimesh.creation.box(extents=(8.0, 1.0, 6.0))
         duenner.apply_translation([0.0, 20.0, 0.0])
-        stellen = finde_duenne_stellen(
+        befund = finde_duenne_stellen(
             trimesh.util.concatenate([duenn, duenner]), SCHICHT, min_durchmesser_mm=3.0
         )
-        assert len(stellen) >= 2
-        flaechen = [s.flaeche_mm2 for s in stellen]
+        assert len(befund.stellen) >= 2
+        flaechen = [s.flaeche_mm2 for s in befund.stellen]
         assert flaechen == sorted(flaechen, reverse=True)
 
     @pytest.mark.parametrize("d", [0.0, -1.0])
@@ -254,3 +258,119 @@ class TestDuenneStellen:
     def test_unbrauchbare_schichthoehe_wird_abgelehnt(self):
         with pytest.raises(ValueError, match="Schichthoehe"):
             finde_duenne_stellen(streifen(3.0), 0.0, min_durchmesser_mm=3.0)
+
+
+class TestOeffnungGegenGeschlosseneLoesung:
+    """Die Oeffnung gegen Gestalten, deren Restflaeche man ausrechnen kann.
+
+    Diese Pruefung hat gefehlt, und ihr Fehlen hat einen Fehler ueberleben
+    lassen: Bis zum 13.10.2026 wurde mit spitzen Ecken (`mitre`, Grenze 8)
+    geoeffnet, und damit entfernte die Erosion Punkte, die weiter vom Rand weg
+    waren als der Erosionshalbmesser. Am Testteil waren das 3,219 mm bei einem
+    Halbmesser von 2,997 mm. Gegen die eigenen Tests fiel das nicht auf, weil
+    alle nur Streifen und L-Profile pruefen -- und dort unterdrueckt `mitre`
+    genau den Rest, den man nicht sehen will.
+
+    Die Restflaeche an einer rechtwinkligen Ecke ist `(1 - pi/4) * R^2`: Das
+    Eckquadrat mit der Seite R enthaelt den Viertelkreis, und was dazwischen
+    liegt, erreicht keine Scheibe mit Halbmesser R, die ganz im Koerper liegt.
+    """
+
+    ECKE = 1.0 - math.pi / 4.0
+
+    def oeffne(self, gestalt, r):
+        form = {"quad_segs": 64, "join_style": "round"}
+        return gestalt.difference(gestalt.buffer(-r, **form).buffer(r, **form)).area
+
+    @pytest.mark.parametrize(
+        ("name", "breite", "hoehe", "ecken"),
+        [("lang", 40.0, 20.0, 4), ("knapp", 8.0, 8.0, 4)],
+    )
+    def test_ein_rechteck_laesst_genau_seine_vier_ecken_stehen(self, name, breite, hoehe, ecken):
+        r = 3.0
+        rechteck = shapely.geometry.box(0.0, 0.0, breite, hoehe)
+        erwartet = ecken * self.ECKE * r**2
+        assert self.oeffne(rechteck, r) == pytest.approx(erwartet, rel=2e-3)
+
+    def test_eine_scheibe_laesst_nichts_stehen(self):
+        """Eine Scheibe ist die Gestalt, die die Oeffnung genau reproduziert."""
+        scheibe = shapely.geometry.Point(0.0, 0.0).buffer(5.0, quad_segs=256)
+        assert self.oeffne(scheibe, 3.0) == pytest.approx(0.0, abs=1e-2)
+
+    def test_ein_l_profil_laesst_seine_fuenf_konvexen_ecken_stehen(self):
+        """Die einspringende Ecke laesst nichts stehen -- dort passt die Scheibe hin."""
+        r = 3.0
+        ell = shapely.geometry.Polygon([(0, 0), (40, 0), (40, 20), (20, 20), (20, 40), (0, 40)])
+        assert self.oeffne(ell, r) == pytest.approx(5 * self.ECKE * r**2, rel=2e-3)
+
+    def test_kein_rest_enthaelt_eine_ganze_scheibe(self):
+        """Der Satz, an dem der alte Eckenstil gescheitert ist.
+
+        Ein Punkt im Abstand `r >= R` vom Rand ueberlebt die Erosion, und die
+        Dilatation legt die ganze Scheibe um ihn zurueck. Also kann kein Rest
+        der Oeffnung einen Innenkreis mit Halbmesser `>= R` haben. Geprueft an
+        einer gezackten Gestalt mit konvexen und einspringenden Ecken.
+        """
+        r = 3.0
+        gezackt = shapely.geometry.Polygon(
+            [(0, 0), (30, 0), (30, 8), (18, 8), (18, 2), (12, 2), (12, 14), (0, 14)]
+        )
+        form = {"quad_segs": 64, "join_style": "round"}
+        rest = gezackt.difference(gezackt.buffer(-r, **form).buffer(r, **form))
+        teile = getattr(rest, "geoms", [rest])
+        for teil in teile:
+            if teil.area < 1e-6:
+                continue
+            kreis = shapely.maximum_inscribed_circle(teil, tolerance=1e-4)
+            assert kreis.length < r, f"Rest mit {teil.area:.3f} mm2 enthaelt eine Scheibe"
+
+
+class TestDuennebefund:
+    """Der Befund traegt den Flaechenanteil, nicht nur die Anzahl.
+
+    Begruendung aus dem ersten Lauf am echten Teil: Die Zahl der Meldungen
+    waechst wie die Zahl der Schnitte (932 bei 0,2 mm Schichthoehe, 177 bei
+    1,0 mm, 85 bei 2,0 mm). Eine absolute Anzahl sagt damit etwas ueber die
+    Abtastung und nichts ueber das Bauteil.
+    """
+
+    def test_ein_dicker_koerper_ist_in_ordnung(self):
+        befund = finde_duenne_stellen(streifen(6.0), SCHICHT, min_durchmesser_mm=3.0)
+        assert befund.in_ordnung
+        assert befund.flaeche_mm2 == 0.0
+        assert befund.anteil == 0.0
+        assert befund.schnitt_flaeche_mm2 == pytest.approx(befund.schichten * 40.0 * 6.0)
+
+    def test_ein_ganz_zu_duenner_koerper_hat_anteil_eins(self):
+        befund = finde_duenne_stellen(streifen(2.0), SCHICHT, min_durchmesser_mm=3.0)
+        assert not befund.in_ordnung
+        assert befund.anteil == pytest.approx(1.0, rel=1e-3)
+
+    @pytest.mark.parametrize("hoehe", [0.5, 1.0, 2.0])
+    def test_der_anteil_haengt_nicht_an_der_schichthoehe(self, hoehe):
+        """Die Anzahl tut es, der Anteil nicht -- genau darum steht er im Bericht."""
+        befund = finde_duenne_stellen(streifen(2.0), hoehe, min_durchmesser_mm=3.0)
+        assert befund.anteil == pytest.approx(1.0, rel=1e-3)
+        assert len(befund.stellen) == befund.schichten
+
+    def test_die_schranke_ist_der_rest_eines_rechtwinkligen_endes(self):
+        """Hergeleitet, nicht geraten: vier Ecken mit `(1 - pi/4) * R^2`."""
+        befund = finde_duenne_stellen(streifen(6.0), SCHICHT, min_durchmesser_mm=3.0)
+        r = 1.5 * (1.0 - 1e-3)
+        assert befund.mindestflaeche_mm2 == pytest.approx(4 * (1 - math.pi / 4) * r**2)
+
+    def test_eine_kleine_schranke_zeigt_die_ecken(self):
+        """Gegenprobe: Die Ecken sind da, sie liegen nur unter der Schranke."""
+        befund = finde_duenne_stellen(
+            streifen(6.0), SCHICHT, min_durchmesser_mm=3.0, mindestflaeche_mm2=1e-4
+        )
+        assert not befund.in_ordnung
+        r = 1.5 * (1.0 - 1e-3)
+        je_schicht = befund.flaeche_mm2 / befund.schichten
+        assert je_schicht == pytest.approx(4 * (1 - math.pi / 4) * r**2, rel=1e-2)
+
+    def test_eine_negative_schranke_wird_abgelehnt(self):
+        with pytest.raises(ValueError, match="Mindestflaeche"):
+            finde_duenne_stellen(
+                streifen(3.0), SCHICHT, min_durchmesser_mm=3.0, mindestflaeche_mm2=-1.0
+            )

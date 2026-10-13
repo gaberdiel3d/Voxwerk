@@ -182,30 +182,54 @@ def miss_am_netz(
 OEFFNUNG_TOLERANZ = 1e-3
 
 # Wie fein die Scheibe als Vieleck angenaehert wird (Segmente je Viertelkreis).
+# Bei 32 Segmenten weicht die Restflaeche an Gestalten mit geschlossener
+# Loesung um 0,04 Prozent ab -- das ist die Vieleck-Naeherung der Boegen.
 OEFFNUNG_SEGMENTE = 32
 
-# **Scharfe statt runder Ecken beim Aufweiten.** Mit runden Ecken laesst die
-# Oeffnung auch an einem dicken Koerper etwas stehen -- an einem 40 mm langen
-# Streifen von 3 mm Breite waren das 1,9 mm^2 an den abgerundeten Enden, und
-# das bei einer Wand, die das Mass genau einhaelt. Es braeuchte dann eine
-# Flaechenschranke, um echte Engstellen von diesen Resten zu trennen, und die
-# waere geraten. Mit scharfen Ecken bleibt in genau denselben Faellen
-# **nichts** stehen:
+# **Runde Ecken, nicht spitze -- das ist die Definition, keine Einstellung.**
+# Die Oeffnung ist die Vereinigung aller Scheiben mit Halbmesser R, die ganz im
+# Koerper liegen; sie entsteht als Erosion und dann Dilatation. An einer
+# **konvexen** Ecke des Koerpers treffen sich die nach innen versetzten Kanten
+# in einem Punkt -- da sind rund und spitz gleich. An einer **einspringenden**
+# Ecke laufen sie auseinander: Der Rand der Erosion ist dort ein Kreisbogen mit
+# Halbmesser R um die Ecke. Das leistet `round`, und `mitre` leistet es nicht.
 #
-#   Streifenbreite   runde Ecken   scharfe Ecken
-#            4,0 mm     1,93 mm^2       0,00 mm^2
-#            3,0 mm     1,93 mm^2       0,00 mm^2
-#            2,9 mm   116,00 mm^2     116,00 mm^2
-#            2,0 mm    80,00 mm^2      80,00 mm^2
+# Hier stand bis zum 13.10.2026 `mitre` mit Grenze 8, mit der Begruendung, dass
+# dann an einer ausreichend dicken Wand **nichts** stehen bleibt. Das Ziel war
+# richtig gedacht und das Mittel falsch. Nachgerechnet gegen Gestalten mit
+# geschlossener Loesung (R = 3 mm, 64 Segmente), Restflaeche in mm^2:
 #
-# Die Trennung ist damit exakt statt nur deutlich.
-OEFFNUNG_ECKEN = "mitre"
-OEFFNUNG_ECKENGRENZE = 8.0
+#   Gestalt                          erwartet      rund     spitz
+#   Rechteck 40 x 20                   7,7257    7,7285    0,0000
+#   Rechteck 8 x 8                     7,7257    7,7285    0,0000
+#   Scheibe r = 5                      0,0000    0,0003    0,0000
+#   Streifen 40 x 5,9                236,0000  236,0000  236,0000
+#   L-Profil, Schenkel 20 mm           9,6571    9,6606    0,0000
+#
+# `mitre` laesst den **richtigen** Eckenrest verschwinden und erzeugt dafuer an
+# anderer Stelle einen falschen: Am Testteil entfernte die Erosion damit einen
+# Punkt, der 3,219 mm vom Rand weg war, obwohl mit 2,997 mm erodiert wurde. Das
+# darf eine Erosion nicht. Einzelheiten in `befunde.md`, "Der erste Lauf mit
+# dem neuen Befehl".
+OEFFNUNG_ECKEN = "round"
 
-# Nur noch gegen Rundungsreste: Ein aus einem Dreiecksnetz geschnittenes
-# Polygon hat viele fast gerade Ecken, an denen Splitter von Bruchteilen eines
-# Quadratmillimeters entstehen koennen.
-SPLITTERANTEIL = 1e-3
+# **Der Eckenrest ist keine Stoerung, sondern die Einheit der Schranke.** An
+# einer rechtwinkligen Ecke erreicht keine Scheibe mit Halbmesser R, die ganz
+# im Koerper liegt, das Eckquadrat vollstaendig; es bleiben `(1 - pi/4) * R^2`
+# stehen. Das ist richtig und nicht zu vermeiden -- eine scharfe Ecke **ist**
+# schmaler als d_min. Jedes aus einem Dreiecksnetz geschnittene Polygon hat
+# davon unzaehlige, und ohne Schranke stehen sie alle im Bericht.
+#
+# Die Voreinstellung ist deshalb der Rest eines **ganzen** rechtwinkligen
+# Endes, also vier Ecken. Eine einzelne Ecke liegt damit um den Faktor vier
+# darunter und wird nicht gemeldet, eine echte Engstelle liegt darueber. Die
+# Zahl ist hergeleitet und nicht geraten -- und sie ist genau die 1,93 mm^2,
+# die in der alten Begruendung fuer die spitzen Ecken als Stoerung auftauchte
+# (vier Ecken bei R = 1,5 mm).
+#
+# **Es bleibt eine Meldeschranke und ist keine Aussage ueber Richtigkeit.** Wer
+# jede Ecke sehen will, setzt `mindestflaeche_mm2` klein.
+ECKENREST_ANTEIL = 1.0 - math.pi / 4.0
 
 
 @dataclass(frozen=True)
@@ -218,12 +242,51 @@ class DuenneStelle:
     ort_mm: tuple[float, float, float]
 
 
+@dataclass(frozen=True)
+class Duennebefund:
+    """Was die Suche ueber das ganze Netz sagt.
+
+    **Warum die geschnittene Flaeche mitkommt und nicht nur die Stellen.** Die
+    Zahl der Meldungen waechst mit der Zahl der Schnitte: Am Testteil waren es
+    932 bei 0,2 mm Schichthoehe, 177 bei 1,0 mm und 85 bei 2,0 mm. Eine
+    absolute Anzahl sagt damit etwas ueber die Abtastung und nichts ueber das
+    Bauteil. Der **Anteil** der zu duennen Flaeche an der geschnittenen Flaeche
+    haengt nicht an der Schichthoehe und gehoert deshalb in den Bericht.
+    """
+
+    stellen: tuple[DuenneStelle, ...]
+    schichten: int
+    schnitt_flaeche_mm2: float
+    min_durchmesser_mm: float
+    mindestflaeche_mm2: float
+
+    @property
+    def in_ordnung(self) -> bool:
+        """Keine gemeldete Stelle."""
+        return not self.stellen
+
+    @property
+    def flaeche_mm2(self) -> float:
+        """Gemeldete zu duenne Flaeche, ueber alle Schichten summiert."""
+        return sum(s.flaeche_mm2 for s in self.stellen)
+
+    @property
+    def anteil(self) -> float:
+        """Gemeldete Flaeche an der geschnittenen Flaeche.
+
+        Null heisst: Keine Stelle liegt ueber der Meldeschranke.
+        """
+        if self.schnitt_flaeche_mm2 <= 0.0:
+            return 0.0
+        return self.flaeche_mm2 / self.schnitt_flaeche_mm2
+
+
 def finde_duenne_stellen(
     netz,
     schichthoehe_mm: float,
     min_durchmesser_mm: float,
     mindestflaeche_mm2: float | None = None,
-) -> tuple[DuenneStelle, ...]:
+) -> Duennebefund:
     """Sucht je Schicht die Gebiete, die duenner sind als der Mindestdurchmesser.
 
     **Warum das nicht dasselbe ist wie `miss_am_netz`.** Dort wird je
@@ -235,25 +298,29 @@ def finde_duenne_stellen(
     genau so sehen Optimierungsergebnisse aus -- duenne Streben an dicken
     Knoten, alles ein Zusammenhangsgebiet.
 
-    Gesucht wird deshalb mit der **morphologischen Oeffnung**: Was eine
-    Scheibe vom Durchmesser d_min beim Darueberrollen nicht erreicht, ist
-    duenner als d_min. Nachgemessen an einem 40 mm langen Streifen bei
-    d_min = 3 mm: Ab einer Breite von 3,0 mm bleibt **nichts** stehen, bei
-    2,9 mm dagegen 116 mm^2 -- die Trennung ist exakt, nicht nur deutlich.
-    Warum dafuer scharfe Ecken noetig sind, steht bei `OEFFNUNG_ECKEN`.
+    Gesucht wird mit der **morphologischen Oeffnung**: Was eine Scheibe vom
+    Durchmesser d_min beim Darueberrollen nicht erreicht, ist duenner als
+    d_min. Nachgemessen an einem 40 mm langen Streifen bei d_min = 3 mm: Ab
+    einer Breite von 3,0 mm wird **nichts** gemeldet, bei 2,9 mm dagegen
+    116 mm^2 -- die Trennung ist exakt, nicht nur deutlich. Warum die Ecken
+    rund sein muessen und was die Schranke damit zu tun hat, steht bei
+    `OEFFNUNG_ECKEN` und `ECKENREST_ANTEIL`.
 
     Args:
         netz: Das fertige Bauteil als `trimesh.Trimesh`, z ist Druckrichtung.
         schichthoehe_mm: Die Schichthoehe des Druckers.
         min_durchmesser_mm: Der geforderte kleinste Durchmesser.
-        mindestflaeche_mm2: Ab welcher Flaeche ein Rest gemeldet wird. Ohne
-            Angabe ein Tausendstel von d_min^2 -- das faengt nur
-            Rundungssplitter ab, denn mit scharfen Ecken bleibt an einer
-            ausreichend dicken Wand gar nichts stehen.
+        mindestflaeche_mm2: Ab welcher Flaeche eine Stelle gemeldet wird. Ohne
+            Angabe der Rest eines ganzen rechtwinkligen Endes,
+            `4 * (1 - pi/4) * R^2` -- siehe `ECKENREST_ANTEIL`.
 
     Returns:
-        Die zu duennen Stellen, groesste zuerst. Leer heisst: Das Bauteil
-        haelt den Mindestdurchmesser ueberall ein.
+        Der Befund: die Stellen, groesste zuerst, dazu die geschnittene Flaeche
+        fuer den Anteil. `in_ordnung` heisst: Das Bauteil haelt den
+        Mindestdurchmesser ueberall ein, soweit die Schranke reicht.
+
+    Raises:
+        ValueError: bei unsinnigen Vorgaben.
     """
     import numpy as _np
 
@@ -266,21 +333,22 @@ def finde_duenne_stellen(
     if len(netz.faces) == 0:
         raise ValueError("Das Netz hat keine Dreiecke -- da ist nichts zu messen.")
 
-    grenze = (
-        mindestflaeche_mm2
-        if mindestflaeche_mm2 is not None
-        else SPLITTERANTEIL * min_durchmesser_mm**2
-    )
     halbmesser = 0.5 * min_durchmesser_mm * (1.0 - OEFFNUNG_TOLERANZ)
-    form = {
-        "quad_segs": OEFFNUNG_SEGMENTE,
-        "join_style": OEFFNUNG_ECKEN,
-        "mitre_limit": OEFFNUNG_ECKENGRENZE,
-    }
+    if mindestflaeche_mm2 is None:
+        grenze = 4.0 * ECKENREST_ANTEIL * halbmesser**2
+    elif not math.isfinite(mindestflaeche_mm2) or mindestflaeche_mm2 < 0.0:
+        raise ValueError(
+            f"Die Mindestflaeche darf nicht negativ sein, angegeben ist {mindestflaeche_mm2}."
+        )
+    else:
+        grenze = float(mindestflaeche_mm2)
+    form = {"quad_segs": OEFFNUNG_SEGMENTE, "join_style": OEFFNUNG_ECKEN}
 
     unten, oben = float(netz.bounds[0][2]), float(netz.bounds[1][2])
     anzahl = max(1, int(math.floor((oben - unten) / schichthoehe_mm)))
     stellen: list[DuenneStelle] = []
+    geschnitten = 0.0
+    schichten = 0
 
     for i in range(anzahl):
         z = unten + (i + 0.5) * schichthoehe_mm
@@ -288,15 +356,17 @@ def finde_duenne_stellen(
         if schnitt is None:
             continue
         eben, nach_3d = schnitt.to_2D()
+        getroffen = False
         for polygon in eben.polygons_full:
             if polygon.is_empty or polygon.area <= 0.0:
                 continue
+            getroffen = True
+            geschnitten += float(polygon.area)
             geoeffnet = polygon.buffer(-halbmesser, **form).buffer(halbmesser, **form)
             rest = polygon.difference(geoeffnet)
             if rest.is_empty:
                 continue
-            teile = getattr(rest, "geoms", [rest])
-            for teil in teile:
+            for teil in getattr(rest, "geoms", [rest]):
                 if teil.is_empty or teil.area < grenze:
                     continue
                 mitte = teil.representative_point()
@@ -309,4 +379,12 @@ def finde_duenne_stellen(
                         ort_mm=(float(ort[0]), float(ort[1]), float(ort[2])),
                     )
                 )
-    return tuple(sorted(stellen, key=lambda s: -s.flaeche_mm2))
+        schichten += int(getroffen)
+
+    return Duennebefund(
+        stellen=tuple(sorted(stellen, key=lambda s: -s.flaeche_mm2)),
+        schichten=schichten,
+        schnitt_flaeche_mm2=geschnitten,
+        min_durchmesser_mm=float(min_durchmesser_mm),
+        mindestflaeche_mm2=grenze,
+    )

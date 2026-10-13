@@ -6,6 +6,7 @@ from strukturoptimierer.manufacturing.brueckenpruefung import (
     pruefe_bruecken,
 )
 from strukturoptimierer.manufacturing.mindestdurchmesser import (
+    Duennebefund,
     DuenneStelle,
     Schichtmerkmal,
     Schichtmessung,
@@ -28,6 +29,7 @@ __all__ = [
     "XI_0",
     "Brueckenbefund",
     "DuenneStelle",
+    "Duennebefund",
     "Meldung",
     "Schichtmerkmal",
     "Schichtmessung",
