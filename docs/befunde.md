@@ -4257,3 +4257,91 @@ behoben). Zwei verschiedene Dinge:
 Die neue Warnung ersetzt die alte Behebung also nicht; sie deckt einen
 anderen Fall ab. Eine Notiz, die beides vermischt, haette beim naechsten Mal
 zu der Annahme gefuehrt, der Fall sei schon erledigt.
+
+---
+
+## Bitgenaues Fortsetzen: `offset` war das fehlende Feld (13.10.2026)
+
+Vorgemerkt stand seit M2: "`xold1`, `xold2` **und der Bezugswert c0** in den
+Checkpoint. Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab."
+Der Bezugswert war inzwischen drin, die Abweichung blieb. Gemessen am
+**Optimierer allein**, ohne FE und ohne Entwurfskette -- zehn Schritte
+durchgehend gegen fuenf Schritte, Zustand sichern, neuen Optimierer bauen,
+Zustand zuruecklegen, fuenf weitere Schritte:
+
+| gesicherte Felder | max. Abweichung im Entwurf |
+|---|---|
+| `xold1`, `xold2` | 1,780e-02 |
+| `xold1`, `xold2`, `low`, `upp` | 1,780e-02 |
+| **`xold1`, `xold2`, `offset`** | **0,000e+00** |
+| alle von `step` geaenderten | 0,000e+00 |
+
+**`offset` war das entscheidende Feld, und es stand auf keiner Liste.** Es ist
+der Asymptoten-Faktor je Variable: `shift = offset * dx`, daraus
+`low = x - shift` und `upp = x + shift`. Nach jedem Schritt prueft MMA je
+Variable das Vorzeichen von `(x - xold1) * (xold1 - xold2)` -- schwingt sie
+nicht, waechst `offset` um 1,2, schwingt sie, faellt es um 0,7, begrenzt auf
+`[1/asybound^2, asybound]`. Das ist die Vorgeschichte, die MMA "beweglich"
+macht.
+
+`low` und `upp` werden daraus in jedem Schritt **neu** gebildet und sind
+deshalb kein Zustand -- genau das zeigt die zweite Zeile der Tabelle: Sie
+mitzusichern aendert nichts.
+
+Warum das zu uebersehen war: `offset` steht schon beim Erzeugen da
+(`asyinit`, also 0,5 ueberall) und bewegt sich erst ab dem dritten Schritt.
+Es sieht wie ein Parameter aus und ist ein Gedaechtnis. `xold1` und `xold2`
+dagegen sind anfangs `None` und fallen als Zustand sofort ins Auge.
+
+### Die zweite Lücke: ein Checkpoint passt auch auf die falsche Lage
+
+Beim Bauen des Unterbefehls aufgefallen, bevor es jemand gemerkt haette:
+Dasselbe Bauteil in zwei Bauteillagen hat **dieselbe Elementzahl**. Am
+Testteil sind es in beiden Lagen 46 800 Elemente, davon 31 668 aktiv --
+nur die Gitterform unterscheidet sich (78x40x15 gegen 78x15x40). Eine
+Pruefung ueber die Laengen der Zustandsfelder merkt davon nichts, und
+Fortsetzen mit der falschen Lage waere ein stilles, falsches Ergebnis nach
+einer halben Stunde Rechnen.
+
+Der Checkpoint traegt deshalb eine **Kennung**: Konfigurations-Hash,
+Bauteillage, Gitterform und Zahl der aktiven Elemente. Der Befehl vergleicht
+sie und bricht mit Angabe der Abweichung ab. Welche Angaben darin stehen,
+legt der Aufrufer fest -- die Schleife speichert und vergleicht nur.
+
+Am Testteil bestaetigt, und zwar **ohne eine einzige Iteration zu rechnen**:
+
+    RUECKGABEWERT: 1
+    0                      <- Zahl der gerechneten Iterationen
+    Fehler: Der Checkpoint gehoert nicht zu dieser Aufgabe: bauteillage: im
+    Checkpoint 'flach', jetzt 'hochkant'; gitter: im Checkpoint '78x40x15',
+    jetzt '78x15x40'. Fortsetzen wuerde ein falsches Ergebnis liefern.
+
+**Genau genommen** haette hier schon die Gitterform allein genuegt, weil die
+beiden Lagen die Achsen tauschen (78x40x15 gegen 78x15x40). Sie genuegt aber
+nicht allgemein: Bei einem Bauteil, dessen Kandidatenlagen auf dieselbe
+Gitterform fuehren -- zwei entgegengesetzte Bettnormalen etwa, oder ein in x
+und y gleich grosses Teil --, unterscheidet nur der **Name der Lage**. Die
+Zahl der aktiven Elemente unterscheidet in keinem dieser Faelle etwas.
+
+### Bestaetigt am echten Teil
+
+Vier Iterationen rechnen, abbrechen, fortsetzen bis sieben:
+
+    Checkpoint aus Iteration 4 gelesen.
+    Lauf, Iteration 4 bis hoechstens 7:
+           4  c =       5.8356  ...
+           5  c =       5.7729  ...
+           6  c =       5.7391  ...
+      Nachgiebigkeit 5.7176 N*mm
+
+Der durchgehende Lauf von 150 Iterationen hatte bei Iteration 7 **dieselbe
+5,7176**. Im Test wird es scharf geprueft: `np.array_equal` auf dem
+Dichtefeld, nicht `allclose` -- durch den ganzen Befehl hindurch, nicht nur
+durch die Schleife.
+
+### Was daraus als Arbeit folgt
+
+Der Zustand steht jetzt auch im `Ergebnis` und nicht nur in der Datei. Das ist
+kein Beiwerk: **M6 braucht genau das.** Die Neuberechnung mit `V_neu` setzt
+den Lauf als Warmstart fort, hoechstens dreimal -- im selben Prozess, ohne
+Umweg ueber die Platte.

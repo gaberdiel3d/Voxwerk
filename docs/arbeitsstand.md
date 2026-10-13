@@ -447,6 +447,31 @@ nicht schwebt (0 von 240). Richtig ist das grosse Loch. Einzelheiten und die
 Unterscheidung der beiden Faelle in `befunde.md`, "Zwei Pruefungen, die vor dem
 Lauf greifen".
 
+### Fortsetzen, bitgenau (13.10.2026)
+
+Vor M6 gebaut, weil M6 die Zahl der Gleichungsloesungen je Iteration
+verdoppelt: Aus dem halbstuendigen Lauf am Testteil werden dann rund drei
+Viertel, und ein Lauf, den man nicht fortsetzen kann, kostet bei jedem
+Abbruch alles.
+
+* **`Optimierer.zustand()` und `.zustand_setzen()`** kapseln, was sich ein
+  Optimierer merkt. OC merkt sich nichts, MMA drei Felder. Vorher griff
+  niemand auf pyMOTOs Interna zu, und so bleibt es.
+* **Der Checkpoint traegt Zustand und Kennung.** `lies_checkpoint` gibt
+  jetzt einen benannten Verbund `Checkpoint` zurueck und kein Tupel mehr --
+  mit M6 kommt der Zustand der Festigkeitsbedingung dazu, und ein Aufrufer,
+  der `.x` schreibt, bricht daran nicht.
+* **Unterbefehl `fortsetze`**, der die Kennung prueft und bei Abweichung
+  abbricht, statt still weiterzurechnen.
+* **`Ergebnis` traegt `bezug` und `optimiererzustand`.** Damit laesst sich
+  ein Lauf ohne Datei fortsetzen -- was M6 fuer den Warmstart der
+  Neuberechnung braucht.
+
+Zwei Dinge, die dabei herauskamen: `offset` als das fehlende Zustandsfeld
+(die Notiz nannte es nicht) und die Erkenntnis, dass ein Checkpoint
+zahlenmaessig auch auf die falsche Bauteillage passt. Einzelheiten in
+`befunde.md`, "Bitgenaues Fortsetzen: `offset` war das fehlende Feld".
+
 ### M6 bis M8 -- noch nicht begonnen
 
 ---
@@ -738,7 +763,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Im Bericht "reproduzierbar bis auf Loesertoleranz" schreiben statt "deterministisch" | M8 | OP-10; mit AMG stimmen zwei Laeufe auf rund zehn Stellen ueberein, aber nicht bitgenau |
 | Die doppelte Kruemel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr wuerde das verwischen |
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
-| `xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau. **Von aussen kam der Hinweis auf c0**, und der wiegt schwerer als xold: Die Zielfunktion wird auf ihren Startwert normiert, und beim Fortsetzen wird dieser Wert aus dem **fortgesetzten** Entwurf neu gebildet statt aus dem urspruenglichen Start. MMA sieht danach eine anders skalierte Aufgabe -- das erklaert die 0,034 womoeglich besser als der fehlende MMA-Zustand |
+| ~~`xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint~~ | **erledigt 13.10.2026** | Bitgenau, geprueft mit `np.array_equal` durch den ganzen Befehl. **Das entscheidende Feld war `offset`** und stand auf keiner Liste: der Asymptoten-Faktor je Variable (`shift = offset * dx`). Mit `xold1`, `xold2` und c0 allein blieb die Abweichung bei 1,78e-02; `low` und `upp` mitzusichern aendert nichts, weil sie daraus neu gebildet werden. Dazu eine **Kennung** im Checkpoint, weil dasselbe Bauteil in zwei Lagen dieselbe Elementzahl hat und eine Laengenpruefung das nicht merkt. Siehe `befunde.md`, "Bitgenaues Fortsetzen" |
 | Kruemelgrenze an der **Dicke** messen, nicht an der Flaeche | vor der naechsten Mindestgroessenmessung | Angestossen von einer Frage des Nutzers (13.10.2026): Er schlug vor, je Schicht mindestens `n^2` Voxel je Gruppe zu verlangen. Nachgerechnet begrenzt ein Flaechenmass die Breite **nicht** -- ein Band von 1 x 16 Voxeln hat 16 Voxel und 0,75 mm Durchmesser. Unsere Kruemelgrenze `4*h^2` ist genau so ein Flaechenmass und laesst damit ein ein Voxel breites Band als tragend durchgehen. Das richtige Mass haben wir schon: den Innenkreis aus der Distanztransformation. Betrifft die **Messung**, nicht die Optimierung |
 | Mindestgroesse als Nebenbedingung statt als Nachpruefung | eigener Schritt, nach v1 | Die differenzierbare Fassung derselben Idee steht bei Fernandez u.a. 2020 (erodierte und dilatierte projizierte Felder, Integralmasse) -- die Quelle fuehren wir schon. Damit wuerde aus "wir hoffen, der Filterradius genuegt" ein "wir erzwingen es". Voxelzaehlen taugt nicht: nicht differenzierbar, und es arbeitet am binarisierten Feld, das waehrend des Laufs nicht existiert |
 | Spiegelsymmetrie als Nebenbedingung | wenn ein Nutzer sie braucht | nTop hat sie (Planar Symmetry), wir nicht. Bei symmetrischen Bauteilen fast immer gewuenscht und billig zu bauen: die Dichte beider Seiten koppeln. Ohne sie liefert die Optimierung bei symmetrischer Aufgabe unsymmetrische Entwuerfe, weil lokale Optima nicht symmetrisch sind |
