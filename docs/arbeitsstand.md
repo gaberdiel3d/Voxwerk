@@ -426,6 +426,27 @@ Darstellung:
   Eckenstil **exakt** -- der Rasterweg haette ein exaktes Verfahren durch ein
   genaehertes ersetzt. Dem Nutzer gemeldet, gebaut ist der exakte Weg.
 
+### Zwei Pruefungen vor dem Lauf (13.10.2026)
+
+Angestossen von der Frage des Nutzers, ob die Voxelgroesse nicht mindestens so
+klein sein muss wie die Schichthoehe. Antwort: nein -- und die Frage hat eine
+fehlende Pruefung in der **anderen** Richtung aufgedeckt. Die Schichthoehe
+kommt in der Optimierung ueberhaupt nicht vor; sie begrenzt die Voxelgroesse
+nach unten (eine Voxelschicht duenner als eine Druckschicht kann der Drucker
+nicht erzeugen), nicht nach oben. Beides steht jetzt als Warnung mit
+Begruendung da.
+
+Dazu die zweite, laengst vorgemerkte Pruefung: `unerreichbare_elemente` sagt
+vor dem Lauf, ob eine geschuetzte Zone in der gewaehlten Lage schwebt. Am
+Testteil in "hochkant" sind das zwoelf Elemente, und es sind die einzigen des
+ganzen Bauteils, die nie gestuetzt werden koennen.
+
+Beim Messen dafuer ist eine **falsche Angabe in meiner eigenen Notiz**
+aufgefallen: Sie nannte das obere Schraubenloch, dessen Wandung gemessen gar
+nicht schwebt (0 von 240). Richtig ist das grosse Loch. Einzelheiten und die
+Unterscheidung der beiden Faelle in `befunde.md`, "Zwei Pruefungen, die vor dem
+Lauf greifen".
+
 ### M6 bis M8 -- noch nicht begonnen
 
 ---
@@ -726,7 +747,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Mehrere Baurichtungen in **einer** Nebenbedingung statt m Kurzsimulationen | M7, bevor die Kurzsimulation gebaut wird | Dieselbe Arbeit bewertet m Kandidatenrichtungen je Iteration und fasst sie mit einer r-Norm zusammen, so dass die Optimierung der am wenigsten einschraenkenden Richtung folgt. Der teure Teil wird nur einmal gerechnet. Billiger und besser als m vollstaendige Laeufe |
 | Fuellrichtung als Entwurfsgroesse | **eigener Meilenstein, wenn ueberhaupt** | Zhang u.a. (Additive Manufacturing 2023) optimieren Geometrie und Rasterwinkel gleichzeitig und richten die Fuellung an den Spannungspfaden aus. Unsere Materialrichtung ist durch die Aufbaurichtung festgelegt; wir lassen damit Tragfaehigkeit liegen. Setzt voraus, dass der Nutzer die Fuellung im Slicer steuern kann -- also eine Entscheidung ueber den Anwendungsfall, nicht nur ueber Rechenverfahren |
 | ~~MBB-Vergleich mit n_S = 3 rechnen~~; **Q je Element bleibt offen** | gerechnet 12.10.2026, Rest ist eine Entscheidung des Nutzers | Mit der Eichung auf drei stimmen E und W auf 1,2 und 0,1 Punkte (vorher 61 und 89 daneben). Offen bleibt, ob Q **je Element** aus der wirklich im Gebiet liegenden Stuetzenzahl geeicht werden soll: exakt ueberall, aber eine echte Abweichung von Quelle und pyMOTO, und der bitgenaue Vergleichstest braeche. Betrifft nur Gebiete, die seitlich duenn sind -- ab drei Elementen Dicke ist der Fehler 0,3 Prozent |
-| Warnen, wenn eine geschuetzte Zone in der gewaehlten Lage schwebt | vor der M5-Abnahme, es ist wenig Arbeit | Am Testteil schwebt in der Lage "hochkant" der untere Rand des oberen Schraubenlochs. Der Optimierer kann daran nichts aendern -- eine geschuetzte Zone ist eine Vorgabe -- und gemerkt hat es erst die Netzpruefung nach 27 Minuten Rechnen. Die Zonen und die Baurichtung stehen beide vor dem Lauf fest; die Pruefung braucht keinen Lauf. Siehe `befunde.md`, "Eine schwebende geschuetzte Zone verankerte eine Bruecke" |
+| ~~Warnen, wenn eine geschuetzte Zone in der gewaehlten Lage schwebt~~ | **erledigt 13.10.2026** | `unerreichbare_elemente` rechnet auf dem vollen Entwurfsraum und `baue_aufgabe` warnt mit Namen der Zone. Am Testteil in der Lage 'hochkant' sind die einzigen nie stuetzbaren Elemente des ganzen Bauteils genau die zwoelf in einer geschuetzten Zone. **Die Notiz nannte den falschen Ort:** nicht das obere Schraubenloch (gemessen 0 von 240), sondern die Wandung des grossen Lochs -- 5 mm Loch sind 2,5 Voxel und werden von der 45-Grad-Treppe ueberbrueckt, 15 mm sind 7,5 Voxel und nicht. Der Befund vom 11.10. betraf ausserdem einen **anderen** Fall: dort hatte der Optimierer leergeraeumt, nicht die Geometrie |
 | Duesenbreite ins Druckerprofil | wenn die Netzpruefung ernst wird | Die Untergrenze, unter der die Netzpruefung nicht meldet, steht als Vielfaches der Schichthoehe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Groesse als ein stiller Vorgabewert -- aber die richtige Groesse waere besser |
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
 | Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
@@ -736,7 +757,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Bewegungsgrenze mit Ueberhangfilter pruefen | M5 | In der Arbeit brauchte OC mit dem Filter 0,01 statt 0,05. Unsere Voreinstellung ist 0,2; wir rechnen zwar mit MMA, aber ob das traegt, ist ungemessen |
 | beta_ende von 8 auf 16 anheben, sonst nichts | **Entscheidung des Nutzers**, Zahlen vollstaendig | Gemessen am isotropen M4-Fall: Mnd faellt von 9,8 auf 2,8 bzw. 0,4 Prozent und die Nachgiebigkeit **zugleich** von 93,41 auf 88,71 bzw. 87,56 -- schaerfer ist also nicht teurer, sondern besser. Mit beta_ende = 8 liegen wir im Grauanteil dort, wo Langelaar ganz ohne Heaviside landet. Beide Vorbehalte sind ausgeraeumt (siehe `befunde.md`, "beta_ende: die beiden fehlenden Messungen"): sechs Laeufe ohne Warnung, Restschwankung 0,003 bis 0,049 Prozent, und der kleinste tragende Durchmesser bleibt in allen Faellen bei 4,750 mm -- weil die Projektion mit eta = 0,5 die Binarisierungsschwelle gar nicht verschieben kann. Wer beta anhebt, muss die Iterationszahl mitanheben: 32 braucht 125 Iterationen allein fuer die Fortsetzung |
 | eta im Lauf nachziehen (volumenerhaltendes Heaviside) | **nur mit Mindestgroessenmessung**, wenn ueberhaupt | Langelaar zieht eta bei jedem beta-Schritt so nach, dass die Volumenbedingung erfuellt bleibt. Unsere Projektion hat eta schon als Parameter, nur die Schleife nutzt es nicht. Das ist dieselbe Stelle, an der Fehler 22 entstand -- nur dort einmalig am Start behandelt statt bei jedem Schritt. **Nachgerechnet hat das aber einen Preis:** eta ist genau der Parameter, der die Binarisierungsschwelle verschiebt (eta = 0,6 erodiert, 0,4 dilatiert). Genau daher kommt Langelaars Laengenskalenverlust, den wir mit festem eta nicht haben |
-| Im Nachweis dieselbe Geometrie auf beiden Seiten | vor der naechsten M3-Messung mit echtem Optimierungsergebnis | `nachgiebigkeit_voxelmodell` bildet Lastflaeche und Volumen aus `rho > 0,5`, die Steifigkeit aber aus dem vollen Dichtefeld. Bei binaerer Eingabe -- so laufen alle bisherigen Messungen -- ist das dasselbe. Mit einem grauen Feld nicht: nachgemessen bis **2,0 % Abweichung** bei 36 % Graubereich, bei exakt gleichem Volumen. Der Docstring sagt schon, dass binarisiert gemeint ist; dann soll die Funktion es auch erzwingen, statt sich darauf zu verlassen. Hinweis aus einer Durchsicht von aussen (GPT) |
+| ~~Im Nachweis dieselbe Geometrie auf beiden Seiten~~ | **erledigt, Eintrag war ueberholt** | `nachgiebigkeit_voxelmodell` binarisiert selbst bei 0,5 und bildet Lastflaeche, Volumen **und** Steifigkeit aus derselben Maske; der Docstring sagt es ausdruecklich. Der Eintrag stand trotzdem noch als offen da und ist beim Durchsehen am 13.10.2026 aufgefallen -- eine erledigte Zeile, die offen aussieht, kostet beim naechsten Mal dieselbe Pruefung noch einmal |
 | Abbruchkriterium auf die Nachgiebigkeit umstellen statt auf max abs(drho) | **Entscheidung des Nutzers steht aus** | Die Schwelle 1e-3 auf die Maximumsnorm ist unerreichbar: Einzelne Randelemente springen immer (Fehler 26), gemessen 0,14 bis 0,20 bei Iteration 150, waehrend c nur noch um 0,02 bis 0,04 % schwankt. Jeder Lauf laeuft deshalb die vollen 150 Iterationen, und `abbruchgrund` sagt immer dasselbe. `pruefe_konvergenz` misst die richtige Groesse schon -- die beiden Stellen widersprechen sich. Die neue Schwelle muesste an mehreren Aufgaben gemessen werden, ist also keine Zeile Arbeit |
 | Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung kaeme besser vor dem Lauf als danach |
 | Unterbefehl `fortsetze` fuer die Kommandozeile | zusammen mit dem MMA-Zustand im Checkpoint | Die Schleife kann Checkpoints schreiben und lesen; der Befehl nutzt beides nicht. Einen Checkpoint zu schreiben, ohne fortsetzen zu koennen, waere eine halbe Sache -- und bitgenau fortsetzen geht erst, wenn `xold1`, `xold2` und c0 darin stehen (Zeile weiter oben). Bei einem halbstuendigen Lauf am echten Teil ist das kein Luxus |
@@ -747,7 +768,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 Stand 13.10.2026, nach M5 und dem Kommandozeilenbefehl:
 
-- 892 Tests, alle gruen; Laufzeit rund 380 s. **Kein uebersprungener Test** --
+- 904 Tests, alle gruen; Laufzeit rund 380 s. **Kein uebersprungener Test** --
   die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch, weil Smart
   App Control das Programm blockierte (siehe `umgebung.md`)
 - ruff sauber (`check` und `format`), beides nach dem Abschalten von SAC

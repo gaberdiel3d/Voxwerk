@@ -492,6 +492,22 @@ class Aufgabe:
                 "45 Grad. Auf einem Wuerfelgitter wirkt er wie 0 Grad, es sind dann also "
                 "ueberhaupt keine Ueberhaenge erlaubt, nur senkrechte Waende."
             )
+        # **Die Schichthoehe begrenzt die Voxelgroesse nach unten, nicht nach
+        # oben.** Eine Voxelkante groesser als die Schichthoehe ist der
+        # Normalfall und harmlos: Der Drucker fuellt eine Voxelschicht mit
+        # mehreren Druckschichten. Umgekehrt wird es unmoeglich -- eine
+        # Voxelschicht duenner als eine Druckschicht kann er nicht erzeugen, und
+        # die Optimierung formt dann Gestalt in Druckrichtung, die niemand
+        # drucken kann. Was die Voxelgroesse wirklich bindet, ist der
+        # Mindestdurchmesser (Warnung darueber), nicht die Schichthoehe.
+        if self.gitter.h_mm < self.drucker.schichthoehe_mm:
+            warnungen.append(
+                f"Die Voxelgroesse {self.gitter.h_mm:.3g} mm ist kleiner als die Schichthoehe "
+                f"{self.drucker.schichthoehe_mm:.3g} mm. Eine Voxelschicht ist damit duenner "
+                "als eine Druckschicht: Die Optimierung formt Gestalt in Druckrichtung, die der "
+                "Drucker nicht erzeugen kann. Umgekehrt ist unbedenklich -- eine groessere "
+                "Voxelkante wird mit mehreren Druckschichten gefuellt."
+            )
         if 0.0 < self.drucker.bruecken_laenge_mm < 2.0 * self.gitter.h_mm:
             warnungen.append(
                 f"Die Brueckenlaenge {self.drucker.bruecken_laenge_mm:.3g} mm ist kleiner als "

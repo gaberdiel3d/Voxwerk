@@ -37,6 +37,7 @@ from strukturoptimierer.geometry_in.druckkoordinaten import (
 )
 from strukturoptimierer.geometry_in.laden import GeladeneGeometrie, lade_geometrie
 from strukturoptimierer.geometry_in.voxel import Voxelisierung, baue_gitter, voxelisiere
+from strukturoptimierer.manufacturing.ueberhang import unerreichbare_elemente
 
 
 @dataclass(frozen=True)
@@ -260,6 +261,7 @@ def baue_aufgabe(
 
     # --- Zonen ---------------------------------------------------------- #
     fest = np.zeros(gitter.nel, dtype=bool)
+    masken: list[tuple[str, np.ndarray]] = []
     for angabe in konfiguration.geschuetzt:
         auswahl = _volumenauswahl(angabe.auswahl, angabe.name, system)
         getroffen = auswahl.elemente(gitter)  # wirft, wenn nichts getroffen wird
@@ -278,6 +280,30 @@ def baue_aufgabe(
                 "und bleiben leer."
             )
         fest |= im_material
+        masken.append((angabe.name, im_material))
+
+    # **Schwebt eine geschuetzte Zone in dieser Lage?** Das steht vor dem Lauf
+    # fest und braucht keinen: Gerechnet wird auf dem vollen Entwurfsraum, und
+    # mehr Material als das kann die Optimierung nicht aufbringen. Eine
+    # geschuetzte Zone ist eine Vorgabe -- der Optimierer kann daran nichts
+    # aendern, also ist die Aufgabe in diesem Punkt unerfuellbar. Am Testteil
+    # ist genau das passiert, und gemerkt hat es erst die Netzpruefung nach 27
+    # Minuten Rechnen.
+    if masken:
+        unerreichbar = unerreichbare_elemente(
+            gitter, im_koerper, konfiguration.drucker.ueberhangwinkel_grad
+        )
+        for name, maske in masken:
+            schwebend = int(np.count_nonzero(maske & unerreichbar))
+            if schwebend:
+                warnungen.append(
+                    f"Der geschuetzte Bereich '{name}' schwebt in der Lage "
+                    f"'{flaeche.name}': {schwebend} von {int(np.count_nonzero(maske))} "
+                    "Elementen koennen vom Bett aus nicht gestuetzt werden, auch wenn der "
+                    "ganze Entwurfsraum gefuellt waere. Der Optimierer kann daran nichts "
+                    "aendern -- eine geschuetzte Zone ist eine Vorgabe. Entweder eine andere "
+                    "Bauteillage waehlen oder im Druck Stuetzmaterial einplanen."
+                )
 
     zonen = Zonen(aktiv=im_koerper & ~fest, fest=fest, leer=~im_koerper)
 

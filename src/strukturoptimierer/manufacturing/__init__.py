@@ -20,6 +20,7 @@ from strukturoptimierer.manufacturing.ueberhang import (
     Ueberhangfilter,
     darstellbare_winkel,
     stuetzversaetze,
+    unerreichbare_elemente,
     wirksamer_winkel,
 )
 
@@ -39,5 +40,6 @@ __all__ = [
     "miss_am_netz",
     "pruefe_bruecken",
     "stuetzversaetze",
+    "unerreichbare_elemente",
     "wirksamer_winkel",
 ]

@@ -33,6 +33,7 @@ from strukturoptimierer.design import Zonenmaske
 from strukturoptimierer.manufacturing import (
     Ueberhangfilter,
     darstellbare_winkel,
+    unerreichbare_elemente,
     wirksamer_winkel,
 )
 
@@ -773,3 +774,73 @@ class TestEichung:
         g = gitter(4, 4, 4)
         with pytest.raises(ValueError, match="Stuetzen"):
             Ueberhangfilter(g, zonen_aus(g), n_stuetzen=falsch)
+
+
+class TestUnerreichbareElemente:
+    """Was vom Bett aus nicht gestuetzt werden kann, steht vor dem Lauf fest.
+
+    Gerechnet wird auf dem **vollen** Entwurfsraum: Mehr Material als das kann
+    die Optimierung nicht aufbringen, also ist das Ergebnis eine Eigenschaft
+    von Geometrie und Bauteillage und kein Ergebnis eines Laufs.
+    """
+
+    def test_ein_voller_quader_ist_ueberall_erreichbar(self):
+        g = gitter(3, 3, 4)
+        assert not unerreichbare_elemente(g, np.ones(g.nel, dtype=bool), 45.0).any()
+
+    def test_leere_elemente_sind_nie_unerreichbar(self):
+        """Dort ist nichts zu stuetzen -- eine Meldung waere ein Fehlalarm."""
+        g = gitter(3, 3, 3)
+        koerper = np.zeros((3, 3, 3), dtype=bool)
+        koerper[0, 1, 1] = True
+        assert int(unerreichbare_elemente(g, koerper, 45.0).sum()) == 0
+
+    def test_eine_insel_ueber_einer_luecke_ist_unerreichbar(self):
+        """Der Fall, um den es geht: oben Material, darunter nichts."""
+        g = gitter(3, 3, 4)
+        koerper = np.zeros((4, 3, 3), dtype=bool)
+        koerper[0] = True  # Sockel auf dem Bett
+        koerper[3, 1, 1] = True  # schwebt zwei Schichten darueber
+        unerreichbar = unerreichbare_elemente(g, koerper, 45.0).reshape(4, 3, 3)
+        assert unerreichbar[3, 1, 1]
+        assert not unerreichbar[0].any()
+        assert int(unerreichbar.sum()) == 1
+
+    def test_eine_treppe_von_45_grad_bleibt_erreichbar(self):
+        """Genau der Versatz, den ein Wuerfelgitter darstellen kann."""
+        g = gitter(3, 1, 3)
+        koerper = np.zeros((3, 1, 3), dtype=bool)
+        for schicht in range(3):
+            koerper[schicht, 0, schicht] = True
+        assert not unerreichbare_elemente(g, koerper, 45.0).any()
+
+    def test_zwei_elemente_versatz_braucht_den_groesseren_winkel(self):
+        """Der Winkel geht ueber `stuetzversaetze` ein und ist nicht nachgebildet.
+
+        Zwei Elemente Versatz je Schicht sind `atan(2) = 63,4` Grad. Bei 45
+        Grad ist das nicht gestuetzt, bei 63,5 Grad schon -- und dazwischen
+        gibt es auf einem Wuerfelgitter nichts.
+        """
+        g = gitter(3, 1, 2)
+        koerper = np.zeros((2, 1, 3), dtype=bool)
+        koerper[0, 0, 0] = True
+        koerper[1, 0, 2] = True
+        assert unerreichbare_elemente(g, koerper, 45.0).reshape(2, 1, 3)[1, 0, 2]
+        assert not unerreichbare_elemente(g, koerper, 63.5).any()
+
+    def test_das_bett_ist_die_unterste_schicht_mit_material(self):
+        """Nicht Schicht 0 -- die ist bei voxelisierter CAD-Geometrie leer.
+
+        Dieselbe Festlegung wie `Ueberhangfilter.bettschicht`. Ohne sie waere
+        jedes voxelisierte Bauteil schwebend, denn der Aufbau legt ringsum eine
+        Voxelschicht Rand.
+        """
+        g = gitter(3, 3, 3)
+        koerper = np.zeros((3, 3, 3), dtype=bool)
+        koerper[1:] = True
+        assert not unerreichbare_elemente(g, koerper, 45.0).any()
+
+    def test_eine_falsche_form_wird_abgelehnt(self):
+        g = gitter(3, 3, 3)
+        with pytest.raises(ValueError, match="Form"):
+            unerreichbare_elemente(g, np.ones(5, dtype=bool), 45.0)

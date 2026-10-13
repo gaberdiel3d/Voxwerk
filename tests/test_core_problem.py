@@ -315,6 +315,31 @@ def test_warnung_bei_zu_kurzer_brueckenlaenge() -> None:
     assert any("Voxelkanten" in w for w in aufgabe.warnungen)
 
 
+def test_warnung_wenn_das_voxel_duenner_ist_als_eine_druckschicht() -> None:
+    """Die Schichthoehe begrenzt die Voxelgroesse nach **unten**, nicht nach oben.
+
+    Eine Voxelschicht duenner als eine Druckschicht kann der Drucker nicht
+    erzeugen: Die Optimierung formt dann Gestalt in Druckrichtung, die niemand
+    drucken kann. Frage des Nutzers vom 13.10.2026 -- die Pruefung fehlte.
+    """
+    aufgabe = baue_aufgabe(
+        gitter=Gitter(4, 3, 2, h_mm=0.1), drucker=DruckerVorgaben(0.2, 45.0, 10.0, 0.3)
+    )
+    assert any("Schichthoehe" in w for w in aufgabe.warnungen), aufgabe.warnungen
+
+
+def test_keine_warnung_wenn_das_voxel_groesser_ist_als_die_schichthoehe() -> None:
+    """Der Normalfall -- der Drucker fuellt eine Voxelschicht mit mehreren Bahnen.
+
+    Ohne diese Gegenprobe wuerde der Test oben auch bei umgekehrtem Vergleich
+    bestehen.
+    """
+    aufgabe = baue_aufgabe(
+        gitter=Gitter(4, 3, 2, h_mm=1.0), drucker=DruckerVorgaben(0.2, 45.0, 10.0, 3.0)
+    )
+    assert not any("Schichthoehe" in w for w in aufgabe.warnungen), aufgabe.warnungen
+
+
 def test_keine_warnung_bei_sauberen_eingaben() -> None:
     aufgabe = baue_aufgabe(gitter=Gitter(4, 3, 2, h_mm=1.0))
     assert aufgabe.warnungen == ()

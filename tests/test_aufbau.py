@@ -479,6 +479,77 @@ def test_kurzsimulation_bricht_mit_hinweis_auf_m7_ab(projekt: Path) -> None:
     assert baue_aufgabe(konfiguration, bettflaeche="flach").bettflaeche.name == "flach"
 
 
+def test_schwebende_geschuetzte_zone_wird_vor_dem_lauf_gemeldet(projekt: Path) -> None:
+    """Eine Vorgabe, die der Optimierer nicht erfuellen kann, soll er nicht erst
+    nach einem Lauf erfahren.
+
+    Gebraucht wird dafuer ein Loch, das die 45-Grad-Treppe **nicht** mehr
+    ueberbruecken kann. Nachgemessen an gestellten Loechern, Zahl der
+    unerreichbaren Elemente:
+
+        Lochbreite   0 Grad   45 Grad
+          2 Voxel       87        0
+          3 Voxel       81        3
+          9 Voxel      180       12
+
+    Bei 45 Grad springt die Treppe je Schicht ein Voxel nach innen und schliesst
+    eine zwei Voxel breite Luecke vollstaendig -- deshalb schwebt an den
+    2,67 Voxel breiten Loechern der uebrigen Tests nichts. Hier steht deshalb
+    ein Loch von 10 mm bei 1,5 mm Voxelkante.
+
+    Am Testteil des Nutzers ist genau das passiert, und gemerkt hat es erst die
+    Netzpruefung nach 27 Minuten Rechnen (siehe `befunde.md`, "Eine schwebende
+    geschuetzte Zone verankerte eine Bruecke").
+    """
+    mitte = (PLATTE[0] / 2, PLATTE[1] / 2)
+    platte = trimesh.creation.box(extents=PLATTE)
+    platte.apply_translation([PLATTE[0] / 2, PLATTE[1] / 2, PLATTE[2] / 2])
+    loch = trimesh.creation.cylinder(radius=5.0, height=PLATTE[2] * 3, sections=64)
+    loch.apply_translation([*mitte, PLATTE[2] / 2])
+    netz = trimesh.boolean.difference([platte, loch], engine="manifold")
+    netz.export(projekt / "grossloch.stl")
+
+    pfad = projekt / "schwebend.yaml"
+    pfad.write_text(
+        konfigurationstext(
+            **{
+                "bauraum.datei": "grossloch.stl",
+                "druck.druckrichtungen": [
+                    {"name": "hochkant", "ebene": {"punkt_mm": [0, 0, 0], "normale": [0, 1, 0]}}
+                ],
+                "druck.richtung_wahl": "hochkant",
+                "geschuetzt": [
+                    {
+                        "name": "wandung_grossloch",
+                        "auswahl": {
+                            "hohlzylinder": {
+                                "mittelpunkt_mm": [*mitte, PLATTE[2] / 2],
+                                "achse": [0, 0, 1],
+                                "innen_radius_mm": 5.0,
+                                "aussen_radius_mm": 6.5,
+                                "laenge_mm": PLATTE[2],
+                            }
+                        },
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    aufbau = baue_aufgabe(lies_konfiguration(pfad))
+    schwebt = [w for w in aufbau.warnungen if "schwebt" in w]
+    assert schwebt, aufbau.warnungen
+    assert "wandung_grossloch" in schwebt[0]
+    assert "hochkant" in schwebt[0]
+
+
+def test_liegend_schwebt_nichts(projekt: Path) -> None:
+    """Gegenprobe. Ohne sie wuerde der Test oben auch bei einer Warnung
+    bestehen, die immer kommt."""
+    aufbau = baue_aufgabe(lies_konfiguration(projekt / "lauf.yaml"))
+    assert not [w for w in aufbau.warnungen if "schwebt" in w], aufbau.warnungen
+
+
 def test_unbekannte_bettflaeche_wird_gemeldet(projekt: Path) -> None:
     konfiguration = lies_konfiguration(projekt / "lauf.yaml")
     with pytest.raises(ValueError, match="schraeg"):

@@ -4160,3 +4160,100 @@ nicht sehen will. Neu dazu sind zwei Arten von Pruefung:
 
 Die zweite ist die wertvollere: Sie prueft keine Zahl, sondern eine
 Eigenschaft, die unabhaengig von der Gestalt gelten muss.
+
+---
+
+## Zwei Pruefungen, die vor dem Lauf greifen (13.10.2026)
+
+Angestossen von einer Frage des Nutzers: **Muss die Voxelgroesse nicht
+mindestens so klein sein wie die Schichthoehe?** Die Antwort ist nein, und die
+Frage hat eine fehlende Pruefung aufgedeckt -- in der anderen Richtung.
+
+### [1] Die Schichthoehe begrenzt die Voxelgroesse nach unten, nicht nach oben
+
+Gesucht und nachgesehen: Die Schichthoehe kommt in der **Optimierung
+ueberhaupt nicht vor**. Sie steht in `DruckerVorgaben`, wird auf positiv
+geprueft und danach nur von den Netzpruefungen benutzt
+(`pruefe_bruecken`, `miss_am_netz`, `finde_duenne_stellen`). Der
+Ueberhangfilter rechnet in **Voxelschichten**, nicht in Druckschichten.
+
+Daraus folgt beides:
+
+* **Voxel groesser als die Schichthoehe ist der Normalfall.** Am Testteil ist
+  die Voxelkante 2,0 mm und die Schichthoehe 0,2 mm, also zehn Druckschichten
+  je Voxelschicht. Der Drucker fuellt eine Voxelschicht mit mehreren Bahnen;
+  es gibt nichts zu beanstanden.
+* **Voxel kleiner als die Schichthoehe ist unmoeglich.** Eine Voxelschicht
+  duenner als eine Druckschicht kann der Drucker nicht erzeugen. Die
+  Optimierung formt dann Gestalt in Druckrichtung, die niemand drucken kann.
+  Dafuer gab es **keine Pruefung** -- jetzt gibt es eine Warnung.
+
+Was die Voxelgroesse wirklich bindet, ist der Mindestdurchmesser in XY
+(`h <= d_min/3`, Warnung stand schon da) und der Rechenaufwand. Nicht die
+Schichthoehe: Bei 0,2 mm Voxelkante waere das Testteil 750 x 125 x 375 =
+35 Millionen Elemente gegen die heutigen 46 800 -- rund 750-mal mehr, bei
+derzeit 10 s je Iteration.
+
+**Eine Nebenwirkung, die zum heutigen Fehler 58 passt:** Das Netz stammt aus
+einem 2-mm-Voxelfeld, wird aber alle 0,2 mm geschnitten. Zehn aufeinander
+folgende Schnitte durch dieselbe Voxelschicht sind fast gleich -- daher kam
+die zehnfach aufgeblaehte Zahl der Meldungen. Physikalisch ist die
+Druckschicht die richtige Schnittweite (der Drucker legt wirklich 0,2 mm
+hin); nur darf die **Anzahl** der Funde dann nicht die Kennzahl sein.
+
+### [2] Schwebt eine geschuetzte Zone, steht das vor dem Lauf fest
+
+`unerreichbare_elemente` rechnet auf dem **vollen** Entwurfsraum: Was schon
+dann keine Stuetze unter sich hat, kann auch keine bekommen, denn mehr
+Material als den ganzen Entwurfsraum kann die Optimierung nicht aufbringen.
+Der Stuetzbereich kommt aus `stuetzversaetze`, ist also derselbe, mit dem der
+Filter rechnet, einschliesslich der Rundung des Winkels.
+
+Am Testteil, gemessen in beiden Lagen:
+
+| Lage | unerreichbar im Koerper | davon geschuetzt | Schraubenloecher | grosses Loch |
+|---|---|---|---|---|
+| flach | **0** von 32 652 | 0 | 0 von 240 | 0 von 504 |
+| hochkant | **12** von 32 652 | **12** | 0 von 240 | **12** von 504 |
+
+In der Lage "hochkant" sind die einzigen Elemente des ganzen Bauteils, die
+nie gestuetzt werden koennen, **genau die zwoelf in einer geschuetzten Zone**
+-- die Warnung trifft also nichts anderes. Die Pruefung braucht Sekunden statt
+der 27 Minuten, nach denen es damals die Netzpruefung gemerkt hat.
+
+**Wie breit eine Luecke sein darf, ehe etwas schwebt** -- gemessen an
+gestellten Loechern, Zahl der unerreichbaren Elemente:
+
+| Lochbreite | 0 Grad | 45 Grad |
+|---|---|---|
+| 2 Voxel | 87 | **0** |
+| 3 Voxel | 81 | 3 |
+| 9 Voxel | 180 | 12 |
+
+Bei 45 Grad springt die Treppe je Schicht genau ein Voxel nach innen und
+schliesst damit eine zwei Voxel breite Luecke vollstaendig. Deshalb schweben
+die Wandungen der Schraubenloecher **nicht**: 5 mm Durchmesser bei 2 mm
+Voxelkante sind 2,5 Voxel.
+
+### Eine Berichtigung an meiner eigenen Notiz
+
+Der vorgemerkte Punkt lautete: "Am Testteil schwebt in der Lage 'hochkant'
+der untere Rand des oberen Schraubenlochs." **Das ist falsch, und zwar
+gemessen: 0 von 240 Elementen.** Richtig ist die Wandung des grossen Lochs
+(15 mm = 7,5 Voxel).
+
+Die Verwechslung hat einen Grund, und der ist der Sache wichtiger als die
+Zahl: Der Befund vom 11.10. beschreibt etwas **anderes**. Dort war das
+Material unter der geschuetzten Zone nicht durch die Geometrie weg, sondern
+weil der **Optimierer** es entfernt hatte -- und der Filter nahm die
+schwebende geschuetzte Zone trotzdem als Anker (Fehler 53, an der Wurzel
+behoben). Zwei verschiedene Dinge:
+
+* **Unerfuellbar durch Geometrie und Lage** -- steht vor dem Lauf fest, das
+  prueft die neue Warnung.
+* **Vom Optimierer leergeraeumt** -- entsteht erst im Lauf, dagegen wirkt die
+  Berichtigung des Ankers.
+
+Die neue Warnung ersetzt die alte Behebung also nicht; sie deckt einen
+anderen Fall ab. Eine Notiz, die beides vermischt, haette beim naechsten Mal
+zu der Annahme gefuehrt, der Fall sei schon erledigt.

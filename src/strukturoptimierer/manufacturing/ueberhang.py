@@ -172,6 +172,71 @@ def _versetzt_zurueck(wert: np.ndarray, dy: int, dx: int) -> np.ndarray:
     return aus
 
 
+def unerreichbare_elemente(
+    gitter: Gitter, im_koerper: np.ndarray, winkel_grad: float
+) -> np.ndarray:
+    """Welche Elemente des Bauteils vom Bett aus **nie** gestuetzt werden koennen.
+
+    Gerechnet wird auf dem **vollen** Entwurfsraum, also auf dem Bauteil, wie es
+    aus dem CAD kommt. Was schon dann keine Stuetze unter sich hat, kann auch
+    keine bekommen: Mehr Material als den ganzen Entwurfsraum kann die
+    Optimierung nicht aufbringen. Das Ergebnis ist damit eine Eigenschaft von
+    Geometrie und Bauteillage -- es steht vor dem Lauf fest und braucht keinen.
+
+    **Wozu das gut ist.** Eine geschuetzte Zone ist eine Vorgabe des Nutzers,
+    und der Optimierer kann daran nichts aendern. Schwebt sie in der gewaehlten
+    Lage, dann ist die Aufgabe in diesem Punkt unerfuellbar -- und das soll der
+    Nutzer vorher erfahren und nicht nach einer halben Stunde Rechnen. Am
+    Testteil war genau das der Fall: In der Lage "hochkant" schwebt der untere
+    Rand des oberen Schraubenlochs, und gemerkt hat es erst die Netzpruefung
+    nach 27 Minuten (siehe `befunde.md`, "Eine schwebende geschuetzte Zone
+    verankerte eine Bruecke").
+
+    Der Stuetzbereich kommt aus `stuetzversaetze` und ist damit derselbe, mit
+    dem der Filter rechnet -- einschliesslich der Rundung des Winkels auf einen
+    darstellbaren Wert. Eine eigene Nachbildung waere eine zweite Wahrheit.
+
+    Args:
+        gitter: Das Voxelgitter.
+        im_koerper: Boolesche Maske der Elemente im Entwurfsraum, Form (nel,)
+            oder (nelz, nely, nelx).
+        winkel_grad: Der Ueberhangwinkel, von der Druckrichtung gemessen.
+
+    Returns:
+        Boolesche Maske der Form (nel,): `True` fuer Elemente, die im Koerper
+        liegen und vom Bett aus nicht gestuetzt werden koennen. Leere Elemente
+        sind immer `False` -- dort ist nichts zu stuetzen.
+    """
+    form = (gitter.nelz, gitter.nely, gitter.nelx)
+    koerper = np.asarray(im_koerper, dtype=bool)
+    if koerper.shape == (gitter.nel,):
+        koerper = koerper.reshape(form)
+    elif koerper.shape != form:
+        raise ValueError(
+            f"Die Maske muss die Form ({gitter.nel},) oder {form} haben, "
+            f"angegeben ist {koerper.shape}."
+        )
+
+    versaetze = stuetzversaetze(winkel_grad)
+    erreichbar = np.zeros(form, dtype=bool)
+
+    # Die unterste Schicht mit Material liegt auf dem Bett und ist getragen --
+    # dieselbe Festlegung wie `Ueberhangfilter.bettschicht`.
+    mit_material = koerper.reshape(form[0], -1).any(axis=1)
+    if not mit_material.any():
+        return np.zeros(gitter.nel, dtype=bool)
+    bett = int(np.argmax(mit_material))
+    erreichbar[bett] = koerper[bett]
+
+    for schicht in range(bett + 1, form[0]):
+        getragen = np.zeros(form[1:], dtype=bool)
+        for dy, dx in versaetze:
+            getragen |= _versetzt(erreichbar[schicht - 1], int(dy), int(dx))
+        erreichbar[schicht] = koerper[schicht] & getragen
+
+    return (koerper & ~erreichbar).reshape(gitter.nel)
+
+
 class Kandidat(NamedTuple):
     """Ein Ankerpaar und was die Rueckwaertsrechnung davon braucht.
 
