@@ -302,7 +302,14 @@ Offen, in dieser Reihenfolge:
    und wird **nicht** behauptet -- klaeren wuerde es die Abbildung zu seinem
    Abschnitt 3.4.1, und die 2D-Arbeit ist nicht frei zugaenglich. Siehe
    `befunde.md`, "MBB-Vergleich, zweiter Anlauf"
-6. Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen
+7. ~~Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen~~ --
+   **gemessen 13.10.2026**. Die Bewegungsgrenze 0,2 traegt mit dem Filter
+   in der Kette (kein Pendeln); bei 0,4 pendelt der Lauf, der Rand liegt
+   also knapp darueber, und 0,1 ist 1,4 Prozent besser. Der Filter bricht
+   die Laengenskala **nicht**: mit und ohne ergibt sich dieselbe
+   gemessene Mindestgroesse. Am echten Abnahmeteil ist die Vorgabe in der
+   Lage "flach" eingehalten (6,571 gegen 6,0 mm). Siehe `befunde.md`,
+   "Die zwei Nachmessungen von M5"
 
 ### M6 bis M8 -- noch nicht begonnen
 
@@ -367,6 +374,8 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 51 | **Der Ueberhangfilter hielt jedes CAD-Bauteil fuer schwebend.** `baue_gitter` legt rings um das Bauteil eine Randlage, auch darunter; der Filter nahm aber Gitterschicht 0 als Bett. Die unterste echte Schicht bekam damit eine Stuetzschicht aus Nullen, `smin(rho, 0)` ergab 0,005, und alles darueber erbte den Rest. Am Testteil blieben von 40 Prozent Zielvolumen **7** uebrig, und das Ziel war bei keinem gleichmaessigen Entwurf erreichbar -- selbst bei x = 0,99 nur 16 Prozent. Jeder Lauf auf echter Geometrie seit dem 10.10. war damit falsch | der M5-Abnahmefall. **Keiner der 780 Tests**: Alle Filtertests und Spikes bauen ihr Gitter direkt, dort fuellt das Bauteil die Schicht 0. Die Luecke lag nicht im Filter, sondern zwischen zwei Bausteinen, die jeder fuer sich geprueft waren |
 | 52 | `sqrt(eps)/2` zum **dritten** Mal an einem Tag als Zahl hingeschrieben, diesmal in den neuen Tests zur Bettschicht -- obwohl ich dieselbe Naeherung am Morgen in `test_kette_mit_filter.py` korrigiert und eigens eine Hilfsdatei dafuer angelegt hatte. Richtig sind 0,004975 fuer die erste getragene Schicht und 0,008720 fuer die zweite | die beiden eigenen neuen Tests, beim ersten Lauf |
 | 53 | Der Brueckenterm nahm ein **schwebendes** geschuetztes Element als tragfaehigen Anker. Das Konzept definiert `Anker = smin(rho, Stuetz)`; der Code setzte danach `fest -> 1`, und damit verankerte der untere Rand eines Schraubenlochs, unter dem nichts stand, eine Bruecke von genau 10 mm -- 60 Elemente, 217,7 mm^2. Anker und Bruecke liegen in derselben Schicht und werden im selben Zug gedruckt; woran die Bruecke haengt, muss zu diesem Zeitpunkt schon tragen | die Netzpruefung am M5-Abnahmefall, und zwar erst, nachdem drei Messfehler in ihr selbst behoben waren |
+| 54 | Fuer die Nachmessung der Mindestgroesse `d_min = 4,0 mm` bei 1,0 mm Voxelkante gewaehlt, um die Faustregel `h <= d_min/3` zu erfuellen -- und **nicht nachgerechnet, was daraus fuer den Filterradius folgt**: `R_xy = 4,0/0,59 = 6,78 mm` auf einem 24 mm breiten Balken, also 28 Prozent. Alle vier Laeufe pendelten, die Messung war unbrauchbar. Dasselbe Muster wie Fehler 42, nur anders herum: damals die Voxelkante geaendert und den Durchmesser stehen gelassen, diesmal den Durchmesser gewaehlt und den Radius nicht gerechnet. In `befunde.md` steht ausserdem ausdruecklich, dass es **keine** einfache Prozentregel gibt -- und ich habe nach einer gegriffen | die Pendel-Warnung in allen vier Laeufen, und ein Grauanteil von 23 Prozent statt der sonst ueblichen 5 |
+| 55 | Den Ueberhangfilter fuer den Vergleichsfall ueber einen **Ueberhangwinkel von 89 Grad** abschalten wollen, in der Annahme, dann sei jede Lage gestuetzt und der Filter wirkungslos. Falsch: Bei 89 Grad ist der Stuetzbereich riesig, Q wird aus hunderten Versaetzen geeicht, und es kam `c = 31.821.785` statt 113 heraus. 89 Grad ist keine Abschaltung, sondern ein anderer Filter. Eine Stufe schaltet man ab, indem man sie **weglaesst** | die Zahl war unmoeglich -- 280.000-fache Nachgiebigkeit |
 
 ### Was ich daraus mitnehme
 
@@ -453,6 +462,22 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Konkret: bei einer Messung mit mehreren Faellen die Ausgabe von **oben**
     lesen und jeden Fall einzeln hinschreiben, bevor irgendeine Folgerung
     faellt.
+
+31. **Einen Parameter nie nach einer Regel allein waehlen.** Fehler 54.
+    `d_min` musste die Faustregel erfuellen -- und bestimmt gleichzeitig
+    den Filterradius, fuer den eine **andere** Einschraenkung gilt. Wer
+    nur die eine prueft, erfuellt sie und verletzt die andere. Beim
+    Festlegen eines Parameters also aufschreiben, welche Groessen von ihm
+    abhaengen, und jede gegen ihre eigene Schranke halten. Und: Wenn im
+    eigenen Befund steht, dass es keine einfache Regel gibt, dann nicht
+    nach einer greifen.
+
+32. **Eine Stufe schaltet man ab, indem man sie weglaesst.** Fehler 55.
+    Einen Parameter auf einen Extremwert zu stellen sieht nach Abschalten
+    aus und ist es nicht -- bei 89 Grad wurde aus dem Filter ein anderer
+    Filter, nicht gar keiner. Wenn ein Vergleich die Wirkung **einer**
+    Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
+    weg. Derselbe Codeweg, eine Stufe Unterschied.
 
 29. **Bausteine, die jeder fuer sich geprueft sind, sind nicht
     zusammen geprueft.** Fehler 51 -- der schwerste des Tages. Der
@@ -545,6 +570,8 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Die doppelte Kruemel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr wuerde das verwischen |
 | Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
 | `xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint | wenn bitgenaues Fortsetzen gebraucht wird | Ohne sie weicht ein fortgesetzter Lauf um 0,034 in der Dichte ab; OC ist schon bitgenau. **Von aussen kam der Hinweis auf c0**, und der wiegt schwerer als xold: Die Zielfunktion wird auf ihren Startwert normiert, und beim Fortsetzen wird dieser Wert aus dem **fortgesetzten** Entwurf neu gebildet statt aus dem urspruenglichen Start. MMA sieht danach eine anders skalierte Aufgabe -- das erklaert die 0,034 womoeglich besser als der fehlende MMA-Zustand |
+| Kruemelgrenze an der **Dicke** messen, nicht an der Flaeche | vor der naechsten Mindestgroessenmessung | Angestossen von einer Frage des Nutzers (13.10.2026): Er schlug vor, je Schicht mindestens `n^2` Voxel je Gruppe zu verlangen. Nachgerechnet begrenzt ein Flaechenmass die Breite **nicht** -- ein Band von 1 x 16 Voxeln hat 16 Voxel und 0,75 mm Durchmesser. Unsere Kruemelgrenze `4*h^2` ist genau so ein Flaechenmass und laesst damit ein ein Voxel breites Band als tragend durchgehen. Das richtige Mass haben wir schon: den Innenkreis aus der Distanztransformation. Betrifft die **Messung**, nicht die Optimierung |
+| Mindestgroesse als Nebenbedingung statt als Nachpruefung | eigener Schritt, nach v1 | Die differenzierbare Fassung derselben Idee steht bei Fernandez u.a. 2020 (erodierte und dilatierte projizierte Felder, Integralmasse) -- die Quelle fuehren wir schon. Damit wuerde aus "wir hoffen, der Filterradius genuegt" ein "wir erzwingen es". Voxelzaehlen taugt nicht: nicht differenzierbar, und es arbeitet am binarisierten Feld, das waehrend des Laufs nicht existiert |
 | Spiegelsymmetrie als Nebenbedingung | wenn ein Nutzer sie braucht | nTop hat sie (Planar Symmetry), wir nicht. Bei symmetrischen Bauteilen fast immer gewuenscht und billig zu bauen: die Dichte beider Seiten koppeln. Ohne sie liefert die Optimierung bei symmetrischer Aufgabe unsymmetrische Entwuerfe, weil lokale Optima nicht symmetrisch sind |
 | Hoechstdicke als Nebenbedingung | nach v1 | nTop hat sie (Max Feature Size), wir nur die Mindestdicke. Bei FDM hat sie einen handfesten Grund, den nTop nicht nennt: Dicke Stellen kuehlen langsamer und verziehen sich. Die Formulierung steht bei Fernandez u.a. 2020, die schon in den Quellen stehen |
 | Bewegungsgrenze an beta koppeln statt fest 0,2 | zusammen mit der ohnehin vorgemerkten Pruefung der Bewegungsgrenze | Kumar und Fernandez (arXiv 2204.07333) nutzen eine beta-abhaengige Bewegungsgrenze, die mit steigender Schaerfe kleiner wird -- ausdruecklich gegen die wachsende Nichtlinearitaet der Projektion. Belegte Vorlage fuer eine Frage, die bei uns offen war |

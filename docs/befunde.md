@@ -3710,3 +3710,107 @@ einem unbeschraenkten Entwurf je Lage wegnimmt: N 19,6 %, S 26,3 %. Bei uns
 nimmt S also mehr weg, und entsprechend ist S bei uns teurer (108,8 gegen
 103,8). Unsere Benennung ist damit **in sich** schluessig. Ob sie seiner
 entspricht, ist die offene Frage -- nicht, ob sie konsistent ist.
+
+---
+
+## Die zwei Nachmessungen von M5 (13.10.2026)
+
+Stehender Kragarm 52 x 10 x 30 mm, Voxel 1,0 mm, 30 Schichten, `d_min = 3,0`
+(Faustregel genau erfuellt), `R_xy = 5,08 mm` = 9,8 % der Biegehoehe,
+Volumenanteil 0,40. Die Kette wird von Hand gebaut, einmal mit und einmal
+ohne die Filterstufe -- derselbe Codeweg, eine Stufe Unterschied.
+
+### [2] Die Bewegungsgrenze traegt
+
+| Grenze | c | Mnd | pendelt |
+|---|---|---|---|
+| 0,05 | 12,6633 | 6,28 % | nein |
+| 0,10 | **12,6243** | 6,62 % | nein |
+| 0,20 (Vorgabe) | 12,8058 | 6,28 % | nein |
+| 0,40 | 12,9441 | 7,18 % | **ja** |
+
+**Die Voreinstellung 0,2 traegt mit dem Filter in der Kette** -- kein
+Pendeln. Bei 0,4 pendelt der Lauf, der Rand liegt also knapp oberhalb der
+Vorgabe. 0,1 ist 1,4 Prozent besser in der Nachgiebigkeit; das ist dieselbe
+Richtung, in die Kumar und Fernandez mit ihrer beta-abhaengigen Grenze
+zeigen, aber ein Fall und 1,4 Prozent sind kein Grund, eine Voreinstellung zu
+aendern. Als Verbesserung bleibt es vorgemerkt.
+
+### [1] Der Filter bricht die Laengenskala nicht
+
+| Fall | c | Mnd | d_min gemessen | Kruemel |
+|---|---|---|---|---|
+| mit Filter | 12,8058 | 6,28 % | 0,750 mm | 0 |
+| ohne Filter | 12,3416 | 5,22 % | 0,750 mm | 32 |
+
+**Beide unterschreiten die Vorgabe von 3,0 mm gleich stark.** Damit ist die
+Frage von M5 beantwortet: Der Ueberhangfilter ist **nicht** die Ursache.
+Langelaars Satz "Neither the AM filter nor the Heaviside projection preserve
+length scale" trifft zu -- aber was wir hier sehen, bringt der Filter nicht
+mit.
+
+### Woher die 0,750 mm kommen, und was das ueber unsere Messung sagt
+
+0,750 mm ist bei 1,0 mm Voxelkante der Wert, den ein **ein Voxel breites
+Band** ergibt. Nachgerechnet an gestellten Gestalten, mit `d_min = 4` und
+damit `n^2 = 16`:
+
+| Gestalt | Voxel | >= n^2 | gemessener d |
+|---|---|---|---|
+| Quadrat 4 x 4 | 16 | ja | 3,75 mm |
+| **Band 1 x 16** | 16 | **ja** | **0,75 mm** |
+| Band 1 x 24 | 24 | ja | 0,75 mm |
+| Band 2 x 8 | 16 | ja | 1,75 mm |
+| Kreuz, 1 breit | 31 | ja | 1,16 mm |
+
+Daraus folgt zweierlei.
+
+**Erstens: Flaeche begrenzt Breite nicht.** Unsere Kruemelgrenze
+(`4 * h^2`) ist ein **Flaechen**kriterium und laesst damit ein Band von einem
+Voxel Breite als "tragend" durchgehen, sobald es vier Voxel lang ist. Genau
+das ist am Kragarm passiert: Er ist nur zehn Voxel tief, der Filterradius
+5,08 mm also die halbe Tiefe, und dann entstehen Baender von einem Voxel
+Breite und zehn Laenge -- 10 mm^2, also tragend. (Die Zuordnung ist aus der
+Geometrie erschlossen; das Dichtefeld war nicht gesichert. Der Spike sichert
+es jetzt.)
+
+Die Lage ist damit: Die Kruemelgrenze trennt richtig, **was ein Merkmal ist**,
+aber nicht, **ob es dick genug ist**. Fuer ihren eigentlichen Zweck -- lose
+Bruchstuecke der Binarisierung aussortieren -- ist sie trotzdem das falsche
+Mass, denn ein Bruchstueck eines duennen Stegs ist typischerweise lang und
+schmal, nicht klein.
+
+**Zweitens: am echten Bauteil tritt es nicht auf.** Dieselbe Messung an den
+Abnahmeergebnissen (Voxel 2,0 mm, `d_min = 6,0`):
+
+| | flach | hochkant |
+|---|---|---|
+| tragende Merkmale | 17 | 93 |
+| kleinster Durchmesser | **6,571 mm** (Vorgabe 6,0) | 1,500 mm |
+| Flaeche in Merkmalen ab 9 mm | 99,4 % | 96,3 % |
+| Merkmale schmaler als eine Voxelkante | **0** | **0** |
+
+In der Lage "flach" ist die Vorgabe **eingehalten**. Bei "hochkant" liegen
+zwei Merkmale zwischen 1,5 und 3 mm, zusammen 0,1 Prozent der Flaeche. Kein
+einziges Merkmal ist schmaler als eine Voxelkante.
+
+Die 0,750 mm sind also eine Eigenschaft des duennen Kragarms im Spike und
+keine allgemeine. Fuer die Frage von M5 aendert das nichts -- mit und ohne
+Filter dieselbe Zahl --, aber es ordnet die Groesse ein.
+
+### Was daraus als Arbeit folgt
+
+* **Die Kruemelgrenze sollte die Dicke beruecksichtigen, nicht nur die
+  Flaeche.** Angestossen von einer Frage des Nutzers: Er schlug vor, pro
+  Schicht mindestens `n^2` Voxel je Gruppe zu verlangen, wenn `n` der
+  Mindestdurchmesser in Voxeln ist. Die Zahlen oben zeigen, dass ein
+  Flaechenmass die Breite nicht begrenzt -- aber sie zeigen auch, dass die
+  **Frage** richtig ist. Das richtige Mass haben wir schon: den Innenkreis
+  aus der Distanztransformation.
+* **Mindestgroesse als Nebenbedingung statt als Nachpruefung.** Die
+  differenzierbare Fassung dessen, was der Nutzer vorschlug, steht bei
+  Fernandez u.a. 2020 (erodierte und dilatierte projizierte Felder,
+  Integralmasse). Damit wuerde aus "wir hoffen, der Filterradius genuegt" ein
+  "wir erzwingen es". Voxelzaehlen selbst taugt nicht: nicht
+  differenzierbar, und es arbeitet am binarisierten Feld, das waehrend des
+  Laufs nicht existiert.
