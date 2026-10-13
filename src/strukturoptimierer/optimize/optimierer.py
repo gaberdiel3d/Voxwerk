@@ -64,6 +64,25 @@ class Optimierer(ABC):
             Die neuen Entwurfsvariablen, Form (n,).
         """
 
+    def zustand(self) -> dict[str, np.ndarray]:
+        """Was der Optimierer sich zwischen zwei Schritten merkt.
+
+        Nur damit laesst sich ein Lauf **bitgenau** fortsetzen. Ohne ihn
+        beginnt der Optimierer wieder wie beim ersten Schritt, und das ist
+        keine Fortsetzung, sondern ein neuer Lauf vom gegebenen Entwurf aus.
+
+        OC merkt sich nichts und gibt deshalb ein leeres Verzeichnis zurueck.
+        """
+        return {}
+
+    def zustand_setzen(self, zustand: dict[str, np.ndarray]) -> None:
+        """Legt einen Zustand aus `zustand()` zurueck. Leer heisst: nichts tun."""
+        if zustand:
+            raise ValueError(
+                f"{type(self).__name__} kennt keinen Zustand, uebergeben wurden aber "
+                f"{sorted(zustand)}."
+            )
+
 
 def _pruefe_grenzen(bewegungsgrenze: float, x_min: float, x_max: float) -> None:
     if not math.isfinite(bewegungsgrenze) or bewegungsgrenze <= 0.0:
@@ -263,3 +282,59 @@ class MmaOptimierer(Optimierer):
         ableitungen = np.vstack([np.asarray(d_ziel, dtype=np.float64).ravel(), dg])
         neu, _, _ = self._mma.step(werte, antworten, ableitungen)
         return np.clip(np.asarray(neu, dtype=np.float64).ravel(), self.x_min, self.x_max)
+
+    # **Welche Felder das sind, ist gemessen und nicht geraten.** Geprueft am
+    # Optimierer allein: zehn Schritte durchgehend gegen fuenf Schritte,
+    # Zustand sichern, neuen Optimierer bauen, Zustand zuruecklegen, fuenf
+    # weitere Schritte. Maximale Abweichung im Entwurf:
+    #
+    #   xold1, xold2                      1,78e-02
+    #   xold1, xold2, low, upp            1,78e-02
+    #   xold1, xold2, offset              0,00e+00   <- bitgenau
+    #
+    # `offset` war das entscheidende Feld, und es stand auf keiner Liste: Die
+    # Notiz im Arbeitsstand nannte `xold1`, `xold2` und den Bezugswert c0.
+    # `offset` ist der Asymptoten-Faktor je Variable (`shift = offset * dx`,
+    # `low/upp = x -+ shift`); er waechst um 1,2, wo eine Variable nicht
+    # schwingt, und faellt um 0,7, wo sie schwingt. Das ist die
+    # Vorgeschichte, die MMA "beweglich" macht. `low` und `upp` werden daraus
+    # in jedem Schritt neu gebildet und sind deshalb kein Zustand -- genau
+    # das zeigt die zweite Zeile der Messung.
+    ZUSTANDSFELDER = ("xold1", "xold2", "offset")
+
+    def zustand(self) -> dict[str, np.ndarray]:
+        """Die Vorgeschichte, mit der ein Lauf bitgenau fortsetzt.
+
+        Vor dem zweiten Schritt gibt es `xold2` noch nicht; dann fehlt der
+        Schluessel. Ein Checkpoint aus der ersten Iteration traegt also
+        weniger -- das ist richtig so und kein Mangel.
+        """
+        heraus: dict[str, np.ndarray] = {}
+        for name in self.ZUSTANDSFELDER:
+            wert = getattr(self._mma, name, None)
+            if wert is not None:
+                heraus[name] = np.array(wert, dtype=np.float64)
+        return heraus
+
+    def zustand_setzen(self, zustand: dict[str, np.ndarray]) -> None:
+        """Legt einen Zustand aus `zustand()` zurueck.
+
+        Raises:
+            ValueError: bei unbekanntem Schluessel oder falscher Laenge. Ein
+                Zustand aus einem Lauf mit anderer Elementzahl waere der
+                sicherste Weg zu einem stillen, falschen Ergebnis.
+        """
+        for name, wert in zustand.items():
+            if name not in self.ZUSTANDSFELDER:
+                raise ValueError(
+                    f"Der Optimiererzustand kennt das Feld '{name}' nicht. Erwartet werden "
+                    f"{', '.join(self.ZUSTANDSFELDER)}."
+                )
+            feld = np.asarray(wert, dtype=np.float64).ravel()
+            if feld.shape != (self.anzahl_variablen,):
+                raise ValueError(
+                    f"Das Feld '{name}' des Optimiererzustands hat {feld.size} Werte, das "
+                    f"Problem hat aber {self.anzahl_variablen} Entwurfsvariablen. Gehoert der "
+                    "Checkpoint zu dieser Aufgabe?"
+                )
+            setattr(self._mma, name, feld)

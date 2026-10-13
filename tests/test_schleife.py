@@ -17,10 +17,13 @@ import pytest
 
 from strukturoptimierer.optimize import (
     Konstanten,
+    MmaOptimierer,
+    OcOptimierer,
     Protokollzeile,
     lies_checkpoint,
     optimiere,
     pruefe_konvergenz,
+    schreibe_checkpoint,
 )
 from tests.test_optimize import kragbalken
 
@@ -274,7 +277,7 @@ class TestSchleife:
         zonen, _, vorab = kragbalken(12, 6, 3)
         start = np.full(vorab.n_aktiv, 0.4)
         f, _ = self.laufe(konstanten=k, checkpoint_datei=datei, checkpoint_alle=1, start=start)
-        _x, _it, bezug = lies_checkpoint(datei)
+        bezug = lies_checkpoint(datei).bezug
 
         # Die Kette ist zustandsbehaftet: Nach dem Lauf steht beta auf dem
         # Endwert. Fuer den Vergleich muss der Startzustand her.
@@ -315,23 +318,28 @@ class TestSchleife:
         assert ergebnis.iterationen >= konstanten.fortsetzung_fertig_ab
 
     def test_checkpoint_wird_geschrieben_und_laesst_sich_fortsetzen(self, tmp_path):
-        """Konzept: "ein Lauf laesst sich fortsetzen".
+        """Konzept: "ein Lauf laesst sich fortsetzen" -- und zwar **bitgenau**.
 
-        Mit OC muss das **bitgenau** stimmen: Der Optimierer traegt keinen
-        Zustand ueber die Iteration hinaus, also ist der Checkpoint
-        vollstaendig. Gemessen bleibt der Unterschied unter 1e-12.
+        Mit OC war das immer so: Der Optimierer traegt keinen Zustand ueber die
+        Iteration hinaus, also war der Checkpoint vollstaendig.
 
-        Mit MMA bleibt ein kleiner Unterschied -- es merkt sich die letzten
-        beiden Entwuerfe, um seine Asymptoten nachzufuehren, und dieses
-        Gedaechtnis steht im Checkpoint nicht. Gemessen sind das 0,034 in der
-        Dichte; die Schranke 0,05 ist daran festgemacht, nicht geraten.
+        Mit MMA blieb bis zum 13.10.2026 ein Unterschied von 0,034 in der
+        Dichte, und die Schranke stand auf 0,05. Jetzt traegt der Checkpoint
+        den Optimiererzustand: die beiden vorigen Entwuerfe und den
+        Asymptoten-Faktor je Variable. **`offset` war das entscheidende
+        Feld** -- mit `xold1` und `xold2` allein bleibt die Abweichung
+        (gemessen am Optimierer allein: 1,78e-02 ohne, 0,00 mit).
+
+        Die Schranke ist deshalb fuer beide Optimierer dieselbe und steht auf
+        null. Eine Fortsetzung, die nicht bitgenau ist, ist keine
+        Fortsetzung, sondern ein neuer Lauf vom gegebenen Entwurf aus.
         """
         datei = tmp_path / "checkpoint.npz"
         ganze = Konstanten(max_iterationen=6, strafexponent_alle=2, beta_alle=2)
         halbe = Konstanten(max_iterationen=3, strafexponent_alle=2, beta_alle=2)
         _, _, f = kragbalken(10, 5, 2)
 
-        for name, schranke in (("oc", 1e-12), ("mma", 0.05)):
+        for name, schranke in (("oc", 0.0), ("mma", 0.0)):
             ganz = optimiere(f, ziel_volumenanteil=0.4, konstanten=ganze, optimierer=name)
             teil = optimiere(
                 f,
@@ -344,23 +352,27 @@ class TestSchleife:
             assert teil.iterationen == 3
             assert datei.exists()
 
-            x, iteration, bezug = lies_checkpoint(datei)
-            assert iteration == 3
-            assert np.allclose(x, teil.x)
-            assert bezug is not None and bezug > 0.0
+            stand = lies_checkpoint(datei)
+            assert stand.iteration == 3
+            assert np.allclose(stand.x, teil.x)
+            assert stand.bezug is not None and stand.bezug > 0.0
+            # OC merkt sich nichts, MMA drei Felder -- das unterscheidet die
+            # beiden, und genau daran lag die alte Abweichung.
+            assert sorted(stand.zustand) == ([] if name == "oc" else ["offset", "xold1", "xold2"])
 
             weiter = optimiere(
                 f,
                 ziel_volumenanteil=0.4,
                 konstanten=ganze,
                 optimierer=name,
-                start=x,
-                erste_iteration=iteration,
-                bezug=bezug,
+                start=stand.x,
+                erste_iteration=stand.iteration,
+                bezug=stand.bezug,
+                optimiererzustand=stand.zustand,
             )
             assert weiter.iterationen == 3
-            assert np.abs(weiter.dichte - ganz.dichte).max() < schranke, (
-                f"{name}: Fortsetzen weicht zu stark ab"
+            assert np.abs(weiter.dichte - ganz.dichte).max() <= schranke, (
+                f"{name}: Fortsetzen weicht ab"
             )
 
     def test_fortsetzen_hinter_der_grenze_wird_abgelehnt(self):
@@ -459,3 +471,165 @@ class TestReproduzierbarkeit:
         abstand = abs(erst.nachgiebigkeit / zweit.nachgiebigkeit - 1.0)
         assert abstand < 1e-8, f"AMG-Laeufe laufen auseinander: {abstand:.2e}"
         assert float(np.abs(erst.dichte - zweit.dichte).max()) < 1e-6
+
+
+class TestOptimiererzustand:
+    """Was MMA sich merkt, und warum der Checkpoint es braucht.
+
+    Gemessen am Optimierer allein, ohne FE -- so ist die Frage von der
+    Entwurfskette getrennt. Zehn Schritte durchgehend gegen fuenf Schritte,
+    Zustand sichern, neuen Optimierer bauen, Zustand zuruecklegen, fuenf
+    weitere Schritte.
+    """
+
+    N = 12
+
+    def ziel(self, x):
+        return float(np.sum((x - 0.3) ** 2)), 2.0 * (x - 0.3)
+
+    def bedingung(self, x):
+        return np.array([float(x.mean()) - 0.4]), np.full((1, x.size), 1.0 / x.size)
+
+    def lauf(self, o, x, schritte):
+        for _ in range(schritte):
+            f, df = self.ziel(x)
+            g, dg = self.bedingung(x)
+            x = o.schritt(x, f, df, g, dg)
+        return x
+
+    def test_mma_setzt_bitgenau_fort(self):
+        start = np.full(self.N, 0.5)
+        durch = self.lauf(MmaOptimierer(self.N, 1), start.copy(), 10)
+
+        quelle = MmaOptimierer(self.N, 1)
+        halbzeit = self.lauf(quelle, start.copy(), 5)
+        neu = MmaOptimierer(self.N, 1)
+        neu.zustand_setzen(quelle.zustand())
+        fort = self.lauf(neu, halbzeit.copy(), 5)
+
+        assert np.array_equal(fort, durch)
+
+    def test_ohne_offset_bleibt_eine_abweichung(self):
+        """Die Gegenprobe, die zeigt, dass `offset` nicht nur mitgenommen wird.
+
+        Ohne diesen Test koennte jemand `offset` fuer ueberfluessig halten und
+        aus dem Checkpoint nehmen -- die Abweichung waere klein und faende
+        sich erst in einem langen Lauf wieder.
+        """
+        start = np.full(self.N, 0.5)
+        durch = self.lauf(MmaOptimierer(self.N, 1), start.copy(), 10)
+
+        quelle = MmaOptimierer(self.N, 1)
+        halbzeit = self.lauf(quelle, start.copy(), 5)
+        ohne = {k: v for k, v in quelle.zustand().items() if k != "offset"}
+        neu = MmaOptimierer(self.N, 1)
+        neu.zustand_setzen(ohne)
+        fort = self.lauf(neu, halbzeit.copy(), 5)
+
+        assert not np.array_equal(fort, durch)
+
+    def oc(self):
+        return OcOptimierer(ziel_volumenanteil=0.4, volumen=lambda x: float(x.mean()))
+
+    def test_oc_merkt_sich_nichts(self):
+        o = self.oc()
+        assert o.zustand() == {}
+        o.zustand_setzen({})  # darf nicht werfen
+
+    def test_oc_weist_einen_fremden_zustand_ab(self):
+        o = self.oc()
+        with pytest.raises(ValueError, match="keinen Zustand"):
+            o.zustand_setzen({"xold1": np.zeros(self.N)})
+
+    def test_ein_unbekanntes_feld_wird_abgewiesen(self):
+        o = MmaOptimierer(self.N, 1)
+        with pytest.raises(ValueError, match="kennt das Feld"):
+            o.zustand_setzen({"erfunden": np.zeros(self.N)})
+
+    def test_eine_falsche_laenge_wird_abgewiesen(self):
+        """Ein Checkpoint aus einem Lauf mit anderer Elementzahl waere der
+        sicherste Weg zu einem stillen, falschen Ergebnis."""
+        o = MmaOptimierer(self.N, 1)
+        with pytest.raises(ValueError, match="Entwurfsvariablen"):
+            o.zustand_setzen({"xold1": np.zeros(self.N + 3)})
+
+    def test_die_vorgeschichte_waechst_erst_mit_den_schritten(self):
+        """Vor dem zweiten Schritt gibt es `xold2` nicht -- dann fehlt der
+        Schluessel, und das ist richtig und kein Mangel.
+
+        `offset` dagegen steht schon beim Erzeugen da (`asyinit`, also 0,5
+        ueberall). Es ist kein Gedaechtnis, sondern ein Anfangswert, der sich
+        erst ab dem dritten Schritt bewegt -- und genau deshalb ist er leicht
+        zu uebersehen.
+        """
+        o = MmaOptimierer(self.N, 1)
+        assert sorted(o.zustand()) == ["offset"]
+        assert np.array_equal(o.zustand()["offset"], np.full(self.N, 0.5))
+
+        self.lauf(o, np.full(self.N, 0.5), 1)
+        assert sorted(o.zustand()) == ["offset", "xold1"]
+        self.lauf(o, np.full(self.N, 0.5), 1)
+        assert sorted(o.zustand()) == ["offset", "xold1", "xold2"]
+
+    def test_der_zustand_kommt_durch_den_checkpoint(self, tmp_path):
+        datei = tmp_path / "zustand.npz"
+        o = MmaOptimierer(self.N, 1)
+        x = self.lauf(o, np.full(self.N, 0.5), 5)
+        schreibe_checkpoint(datei, x, 5, 1.25, o.zustand())
+
+        stand = lies_checkpoint(datei)
+        assert stand.bezug == pytest.approx(1.25)
+        assert sorted(stand.zustand) == ["offset", "xold1", "xold2"]
+        for name, wert in o.zustand().items():
+            assert np.array_equal(stand.zustand[name], wert)
+
+
+class TestKennung:
+    """Die Kennung sagt, zu welcher Aufgabe ein Checkpoint gehoert.
+
+    Eine Pruefung ueber die Laengen der Felder genuegt nicht: Dasselbe Bauteil
+    in zwei Bauteillagen hat dieselbe Elementzahl -- am Testteil 46 800
+    Elemente, davon 31 668 aktiv, in **beiden** Lagen. Fortsetzen mit der
+    falschen Lage waere damit ein stilles, falsches Ergebnis nach einer halben
+    Stunde Rechnen.
+    """
+
+    def schreibe(self, datei, kennung):
+        schreibe_checkpoint(datei, np.full(5, 0.4), 7, 1.0, {}, kennung)
+        return lies_checkpoint(datei)
+
+    def test_eine_gleiche_kennung_passt(self, tmp_path):
+        kennung = {"lage": "flach", "hash": "abc", "gitter": "78x40x15"}
+        assert self.schreibe(tmp_path / "c.npz", kennung).passt_zu(kennung) == []
+
+    def test_eine_andere_lage_wird_gemeldet(self, tmp_path):
+        stand = self.schreibe(tmp_path / "c.npz", {"lage": "flach"})
+        abweichungen = stand.passt_zu({"lage": "hochkant"})
+        assert len(abweichungen) == 1
+        assert "flach" in abweichungen[0] and "hochkant" in abweichungen[0]
+
+    def test_jede_abweichung_wird_einzeln_genannt(self, tmp_path):
+        """Eine Meldung "passt nicht" liesse den Nutzer raten, was nicht passt."""
+        stand = self.schreibe(tmp_path / "c.npz", {"lage": "flach", "hash": "abc"})
+        assert len(stand.passt_zu({"lage": "hochkant", "hash": "xyz"})) == 2
+
+    def test_ein_checkpoint_ohne_kennung_gilt_nicht_als_abweichend(self, tmp_path):
+        """Sonst waere jede aeltere Datei unbrauchbar."""
+        datei = tmp_path / "c.npz"
+        np.savez(datei, x=np.full(5, 0.4), iteration=np.int64(7), bezug=np.float64(1.0))
+        stand = lies_checkpoint(datei)
+        assert stand.kennung == {}
+        assert stand.passt_zu({"lage": "flach"}) == []
+
+    def test_die_kennung_kommt_aus_der_schleife_in_die_datei(self, tmp_path):
+        datei = tmp_path / "c.npz"
+        _, _, f = kragbalken(8, 4, 2)
+        optimiere(
+            f,
+            ziel_volumenanteil=0.4,
+            konstanten=Konstanten(max_iterationen=2),
+            checkpoint_datei=datei,
+            checkpoint_alle=1,
+            kennung={"lage": "flach"},
+        )
+        assert lies_checkpoint(datei).kennung == {"lage": "flach"}

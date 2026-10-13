@@ -21,6 +21,7 @@ from strukturoptimierer.optimize.optimierer import (
     Optimierer,
 )
 from strukturoptimierer.optimize.schleife import (
+    Checkpoint,
     Ergebnis,
     Konstanten,
     Protokollzeile,
@@ -35,6 +36,7 @@ __all__ = [
     "OC_DAEMPFUNG",
     "X_MAX",
     "X_MIN",
+    "Checkpoint",
     "Ergebnis",
     "Funktionale",
     "Iterationswerte",

@@ -87,6 +87,16 @@ class Laufergebnis:
         return self.erreichte_masse_t / ziel - 1.0
 
     @property
+    def bezug(self) -> float | None:
+        """Der Bezugswert der Normierung -- fuer eine Fortsetzung."""
+        return self.ergebnis.bezug
+
+    @property
+    def optimiererzustand(self) -> dict[str, np.ndarray]:
+        """Der Zustand des Optimierers -- fuer eine bitgenaue Fortsetzung."""
+        return self.ergebnis.optimiererzustand
+
+    @property
     def warnungen(self) -> tuple[str, ...]:
         """Warnungen der Aufgabe und des Laufs zusammen."""
         return tuple(self.aufgabe.warnungen) + tuple(self.ergebnis.warnungen)
@@ -160,9 +170,11 @@ def fuehre_lauf_aus(
     start: np.ndarray | None = None,
     erste_iteration: int = 0,
     bezug: float | None = None,
+    optimiererzustand: dict[str, np.ndarray] | None = None,
     protokoll_datei: Path | str | None = None,
     checkpoint_datei: Path | str | None = None,
     checkpoint_alle: int = 10,
+    kennung: dict[str, str] | None = None,
     rueckmeldung: Callable | None = None,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
@@ -182,9 +194,11 @@ def fuehre_lauf_aus(
         start=start,
         erste_iteration=erste_iteration,
         bezug=bezug,
+        optimiererzustand=optimiererzustand,
         protokoll_datei=protokoll_datei,
         checkpoint_datei=checkpoint_datei,
         checkpoint_alle=checkpoint_alle,
+        kennung=kennung,
         rueckmeldung=rueckmeldung,
     )
     return Laufergebnis(

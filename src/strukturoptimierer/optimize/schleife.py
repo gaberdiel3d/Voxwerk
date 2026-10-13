@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -193,45 +194,121 @@ class Ergebnis:
     protokoll: list[Protokollzeile] = field(default_factory=list)
     warnungen: tuple[str, ...] = ()
 
+    # **Damit sich ein Lauf auch ohne Datei fortsetzen laesst.** Der Checkpoint
+    # legt genau diese beiden Groessen ab; wer im selben Prozess weiterrechnet,
+    # braucht sie ohne den Umweg ueber die Platte. Mit M6 ist das der
+    # Normalfall: Die Neuberechnung mit `V_neu` setzt den Lauf als Warmstart
+    # fort, hoechstens dreimal.
+    bezug: float | None = None
+    optimiererzustand: dict[str, np.ndarray] = field(default_factory=dict)
+
+
+# Vorsilbe fuer die Felder des Optimiererzustands in der Datei. Ohne sie waere
+# ein Feld namens "x" oder "bezug" im Zustand nicht von den eigenen Feldern zu
+# unterscheiden.
+ZUSTAND_VORSILBE = "opt_"
+
+
+class Checkpoint(NamedTuple):
+    """Der abgelegte Zustand eines Laufs.
+
+    Als benannter Verbund und nicht als Tupel, weil er wachsen wird: Mit M6
+    kommt der Zustand der Festigkeitsbedingung dazu. Wer `.x` schreibt, bricht
+    dann nicht; wer `x, iteration, bezug = ...` schreibt, schon.
+    """
+
+    x: np.ndarray
+    iteration: int
+    bezug: float | None
+    zustand: dict[str, np.ndarray]
+    kennung: dict[str, str]
+
+    def passt_zu(self, kennung: dict[str, str]) -> list[str]:
+        """Welche Angaben der Kennung nicht uebereinstimmen.
+
+        Leer heisst: Der Checkpoint gehoert zu dieser Aufgabe, soweit die
+        Kennung reicht. Angaben, die der Checkpoint nicht traegt (aeltere
+        Dateien), gelten nicht als Abweichung -- sonst waere jede alte Datei
+        unbrauchbar.
+        """
+        return [
+            f"{name}: im Checkpoint '{self.kennung[name]}', jetzt '{wert}'"
+            for name, wert in kennung.items()
+            if name in self.kennung and self.kennung[name] != wert
+        ]
+
 
 def schreibe_checkpoint(
-    datei: Path | str, x: np.ndarray, iteration: int, bezug: float | None = None
+    datei: Path | str,
+    x: np.ndarray,
+    iteration: int,
+    bezug: float | None = None,
+    zustand: dict[str, np.ndarray] | None = None,
+    kennung: dict[str, str] | None = None,
 ) -> None:
     """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann.
 
     **Der Bezugswert gehoert dazu.** Die Schleife normiert die Zielfunktion auf
     ihren Startwert (Konzept: "Zielfunktion auf den Startwert normiert,
     c/c0"). Wird er beim Fortsetzen aus dem **fortgesetzten** Entwurf neu
-    gebildet, sieht MMA eine anders skalierte Aufgabe als vorher -- und
-    reagiert entsprechend anders. Der Hinweis kam aus einer Durchsicht von
-    aussen; er erklaert die gemessene Abweichung von 0,034 womoeglich besser
-    als der fehlende MMA-Zustand, an den wir zuerst gedacht hatten.
+    gebildet, sieht MMA eine anders skalierte Aufgabe als vorher. Der Hinweis
+    kam aus einer Durchsicht von aussen.
+
+    **Der Optimiererzustand gehoert ebenfalls dazu**, und er war der zweite
+    Teil der Erklaerung fuer die gemessene Abweichung von 0,034. MMA merkt sich
+    die beiden vorigen Entwuerfe und einen Asymptoten-Faktor je Variable; ohne
+    sie beginnt es wieder wie beim ersten Schritt. Welche Felder noetig sind,
+    ist gemessen -- siehe `MmaOptimierer.ZUSTANDSFELDER`. OC merkt sich nichts.
+
+    **Die Kennung ist kein Beiwerk.** Sie beschreibt die Aufgabe, zu der der
+    Checkpoint gehoert; was darin steht, legt der Aufrufer fest. Der Grund ist
+    handfest: Dasselbe Bauteil in zwei Bauteillagen hat dieselbe Elementzahl --
+    am Testteil 46 800 Elemente, davon 31 668 aktiv, in **beiden** Lagen. Eine
+    Pruefung ueber die Laengen der Felder merkt davon nichts. Ohne Kennung
+    waere Fortsetzen mit der falschen Lage ein stilles, falsches Ergebnis nach
+    einer halben Stunde Rechnen.
     """
     pfad = Path(datei)
     pfad.parent.mkdir(parents=True, exist_ok=True)
+    felder = {
+        f"{ZUSTAND_VORSILBE}{name}": np.asarray(wert, dtype=np.float64)
+        for name, wert in (zustand or {}).items()
+    }
     np.savez(
         pfad,
         x=np.asarray(x, dtype=np.float64),
         iteration=np.int64(iteration),
         bezug=np.float64(np.nan if bezug is None else bezug),
+        kennung=np.array(json.dumps(kennung or {}, ensure_ascii=False, sort_keys=True)),
+        **felder,
     )
 
 
-def lies_checkpoint(datei: Path | str) -> tuple[np.ndarray, int, float | None]:
-    """Liest einen Checkpoint zurueck: Entwurf, Iteration und Bezugswert.
+def lies_checkpoint(datei: Path | str) -> Checkpoint:
+    """Liest einen Checkpoint zurueck.
 
-    Aeltere Dateien ohne Bezugswert liefern `None`; der Lauf bildet ihn dann
-    neu, wie bisher.
+    Aeltere Dateien ohne Bezugswert liefern `None`, solche ohne
+    Optimiererzustand oder Kennung ein leeres Verzeichnis. Der Lauf bildet
+    beides dann neu, wie bisher -- nur eben nicht bitgenau, und ohne Pruefung
+    der Aufgabe.
     """
     pfad = Path(datei)
     if not pfad.exists():
         raise FileNotFoundError(f"Der Checkpoint {pfad} ist nicht vorhanden.")
     with np.load(pfad) as daten:
-        roh = float(daten["bezug"]) if "bezug" in daten else float("nan")
-        return (
-            np.array(daten["x"], dtype=np.float64),
-            int(daten["iteration"]),
-            None if math.isnan(roh) else roh,
+        roh = float(daten["bezug"]) if "bezug" in daten.files else float("nan")
+        zustand = {
+            name[len(ZUSTAND_VORSILBE) :]: np.array(daten[name], dtype=np.float64)
+            for name in daten.files
+            if name.startswith(ZUSTAND_VORSILBE)
+        }
+        kennung = json.loads(str(daten["kennung"])) if "kennung" in daten.files else {}
+        return Checkpoint(
+            x=np.array(daten["x"], dtype=np.float64),
+            iteration=int(daten["iteration"]),
+            bezug=None if math.isnan(roh) else roh,
+            zustand=zustand,
+            kennung=kennung,
         )
 
 
@@ -327,9 +404,11 @@ def optimiere(
     start: np.ndarray | None = None,
     erste_iteration: int = 0,
     bezug: float | None = None,
+    optimiererzustand: dict[str, np.ndarray] | None = None,
     protokoll_datei: Path | str | None = None,
     checkpoint_datei: Path | str | None = None,
     checkpoint_alle: int = 10,
+    kennung: dict[str, str] | None = None,
     rueckmeldung: Callable[[Protokollzeile], None] | None = None,
 ) -> Ergebnis:
     """Faehrt die SIMP-Schleife, bis sie konvergiert oder die Grenze erreicht.
@@ -357,6 +436,11 @@ def optimiere(
             f"{ziel_volumenanteil}."
         )
     treiber = _baue_optimierer(optimierer, funktionale, ziel_volumenanteil, k)
+    if optimiererzustand:
+        # **Vor dem ersten Schritt, nicht danach.** Der Zustand ist die
+        # Vorgeschichte, aus der MMA seine Asymptoten bildet; spaeter
+        # gesetzt haette der erste Schritt sie schon ohne sie gebildet.
+        treiber.zustand_setzen(optimiererzustand)
     projektion = _finde_projektion(funktionale)
 
     if erste_iteration >= k.max_iterationen:
@@ -439,7 +523,9 @@ def optimiere(
             if rueckmeldung is not None:
                 rueckmeldung(zeile)
             if checkpoint_datei is not None and geschafft % checkpoint_alle == 0:
-                schreibe_checkpoint(checkpoint_datei, x, iteration + 1, bezug)
+                schreibe_checkpoint(
+                    checkpoint_datei, x, iteration + 1, bezug, treiber.zustand(), kennung
+                )
 
             # Abbruch erst, wenn die Fortsetzung durch ist -- sonst bliebe der
             # Lauf bei weichem p und flachem beta stehen.
@@ -456,7 +542,14 @@ def optimiere(
             schreiber.close()
 
     if checkpoint_datei is not None:
-        schreibe_checkpoint(checkpoint_datei, x, erste_iteration + geschafft, bezug)
+        schreibe_checkpoint(
+            checkpoint_datei,
+            x,
+            erste_iteration + geschafft,
+            bezug,
+            treiber.zustand(),
+            kennung,
+        )
 
     # Der zurueckgegebene Zustand gehoert zum letzten Entwurf, nicht zum
     # vorletzten: einmal mit den Endwerten nachrechnen.
@@ -475,4 +568,6 @@ def optimiere(
         abbruchgrund=abbruchgrund,
         protokoll=protokoll,
         warnungen=pruefe_konvergenz(protokoll, abbruchgrund),
+        bezug=bezug,
+        optimiererzustand=treiber.zustand(),
     )

@@ -77,6 +77,7 @@ experte: {}
 
 def _lege_projekt_an(ordner: Path) -> Path:
     """Legt Geometrie, Konfiguration und Werkstoff an, wie ein Nutzer es tut."""
+    ordner.mkdir(parents=True, exist_ok=True)
     netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
     netz.apply_translation([12.0, 6.0, 3.0])
     netz.export(ordner / "bauteil.stl")
@@ -280,3 +281,85 @@ class TestAufruf:
         )
         assert fertig.returncode == 0, fertig.stderr
         assert "14 x 8 x 5" in fertig.stdout
+
+
+class TestFortsetze:
+    """Ein unterbrochener Lauf muss dem durchgehenden gleichen.
+
+    Das ist der Test, auf den es ankommt: Alles andere an der Fortsetzung
+    (Checkpoint, Optimiererzustand, Bezugswert) ist nur Mittel dazu. Gerechnet
+    wird durch den **ganzen** Befehl, nicht nur durch die Schleife -- der
+    Befehl ist die Stelle, an der die Teile zusammenkommen.
+    """
+
+    def dichte(self, ordner: Path):
+        from strukturoptimierer.report.ausgabe import lies_dichtefeld
+
+        return lies_dichtefeld(ordner / "dichtefeld.npz")[0]
+
+    def test_unterbrochen_ergibt_dasselbe_wie_durchgehend(self, tmp_path):
+        durch = _lege_projekt_an(tmp_path / "durch")
+        geteilt = _lege_projekt_an(tmp_path / "geteilt")
+
+        assert haupt(["rechne", str(durch / "lauf.yaml"), "--iterationen", "8", "--still"]) == 0
+        assert haupt(["rechne", str(geteilt / "lauf.yaml"), "--iterationen", "4", "--still"]) == 0
+        assert (
+            haupt(["fortsetze", str(geteilt / "lauf.yaml"), "--iterationen", "8", "--still"]) == 0
+        )
+
+        a = self.dichte(durch / "ergebnis")
+        b = self.dichte(geteilt / "ergebnis")
+        assert np.array_equal(a, b), f"max. Abweichung {np.abs(a - b).max():.3e}"
+
+    def test_der_verlauf_wird_fortgeschrieben_und_nicht_ueberschrieben(self, tmp_path):
+        """Sonst waere der Verlauf der ersten Iterationen verloren -- und genau
+        dafuer gibt es die Datei."""
+        from strukturoptimierer.report.ausgabe import lies_verlauf
+
+        projekt = _lege_projekt_an(tmp_path / "p")
+        haupt(["rechne", str(projekt / "lauf.yaml"), "--iterationen", "4", "--still"])
+        haupt(["fortsetze", str(projekt / "lauf.yaml"), "--iterationen", "7", "--still"])
+        zeilen = lies_verlauf(projekt / "ergebnis" / "verlauf.jsonl")
+        assert [z["iteration"] for z in zeilen] == list(range(7))
+
+    def test_ein_fehlender_checkpoint_wird_gemeldet(self, projekt, capsys):
+        assert haupt(["fortsetze", str(projekt / "lauf.yaml")]) != 0
+        assert "checkpoint.npz" in capsys.readouterr().err
+
+    def test_eine_andere_bauteillage_wird_abgewiesen(self, tmp_path, capsys):
+        """Der Fall, den eine Pruefung der Elementzahl nicht faengt.
+
+        Dieselbe Geometrie in zwei Lagen hat dieselbe Elementzahl. Ohne die
+        Kennung wuerde hier still weitergerechnet und ein falsches Ergebnis
+        herauskommen.
+        """
+        projekt = _lege_projekt_an(tmp_path / "p")
+        zeilen = KONFIGURATION.splitlines()
+        stelle = zeilen.index("  richtung_wahl: flach")
+        zeilen[stelle:stelle] = [
+            "    - name: hochkant",
+            "      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}",
+        ]
+        (projekt / "lauf.yaml").write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+        haupt(["rechne", str(projekt / "lauf.yaml"), "--iterationen", "3", "--still"])
+        code = haupt(
+            [
+                "fortsetze",
+                str(projekt / "lauf.yaml"),
+                "--lage",
+                "hochkant",
+                "--iterationen",
+                "6",
+                "--still",
+            ]
+        )
+        assert code != 0
+        fehler = capsys.readouterr().err
+        assert "bauteillage" in fehler and "hochkant" in fehler
+
+    def test_ein_erschoepfter_checkpoint_wird_gemeldet(self, tmp_path, capsys):
+        """Ohne Meldung saehe es aus wie ein Lauf, der nichts geaendert hat."""
+        projekt = _lege_projekt_an(tmp_path / "p")
+        haupt(["rechne", str(projekt / "lauf.yaml"), "--iterationen", "4", "--still"])
+        assert haupt(["fortsetze", str(projekt / "lauf.yaml"), "--iterationen", "4"]) != 0
+        assert "nichts mehr zu rechnen" in capsys.readouterr().err

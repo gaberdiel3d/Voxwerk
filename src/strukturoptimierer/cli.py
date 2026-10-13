@@ -11,10 +11,14 @@ Zwei Unterbefehle:
 
     python -m strukturoptimierer pruefe lauf.yaml
     python -m strukturoptimierer rechne lauf.yaml
+    python -m strukturoptimierer fortsetze lauf.yaml
 
 `pruefe` liest die Konfiguration und baut die Aufgabe, **ohne** zu rechnen --
 Sekunden statt einer halben Stunde, und es faengt Tippfehler, bevor sie
-Rechenzeit kosten. `rechne` zieht den ganzen Weg durch.
+Rechenzeit kosten. `rechne` zieht den ganzen Weg durch. `fortsetze` nimmt
+einen abgebrochenen Lauf aus dem Checkpoint wieder auf, und zwar **bitgenau**:
+Der Checkpoint traegt den Bezugswert der Normierung und den Zustand des
+Optimierers.
 
 **Was dieser Stand nicht kann.** Ohne M6 gibt es keinen
 Festigkeitsnachweis. Ein Ergebnis, das steif ist und die Zielmasse trifft,
@@ -34,14 +38,23 @@ import sys
 import time
 from pathlib import Path
 
-from strukturoptimierer.config.lesen import KURZSIMULATION, lies_konfiguration
+from strukturoptimierer.config.lesen import (
+    KURZSIMULATION,
+    lies_konfiguration,
+    schreibe_konfiguration_hash,
+)
 from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
 from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken
 from strukturoptimierer.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
 )
-from strukturoptimierer.optimize import Konstanten, fuehre_lauf_aus
+from strukturoptimierer.optimize import (
+    Checkpoint,
+    Konstanten,
+    fuehre_lauf_aus,
+    lies_checkpoint,
+)
 from strukturoptimierer.postprocess.netz import zu_netz
 from strukturoptimierer.report import (
     BERICHT_HTML,
@@ -66,6 +79,8 @@ from strukturoptimierer.report import (
 # Kruemelgrenze trennt richtig, *was* ein Merkmal ist, nur nicht, *ob es dick
 # genug ist*. Dafuer ist `finde_duenne_stellen` da.
 KRUEMEL_VOXEL = 4.0
+
+CHECKPOINT_NPZ = "checkpoint.npz"
 
 FEHLT_NOCH = (
     "Dieser Stand rechnet KEINEN Festigkeitsnachweis -- der Abschnitt Festigkeit "
@@ -148,31 +163,112 @@ def pruefe(args) -> int:
     return 0
 
 
+def _ausgabeordner(args, pfad: Path) -> Path:
+    return Path(args.ausgabe) if args.ausgabe else pfad.parent / "ergebnis"
+
+
+def _kennung(pfad: Path, aufbau) -> dict[str, str]:
+    """Woran ein Checkpoint erkennt, ob er zu dieser Aufgabe gehoert.
+
+    Die Elementzahl allein genuegt nicht: Dasselbe Bauteil in zwei
+    Bauteillagen hat dieselbe -- am Testteil 46 800 Elemente, davon 31 668
+    aktiv, in beiden Lagen. Deshalb stehen hier Lage und Konfigurations-Hash
+    mit drin.
+    """
+    gitter = aufbau.aufgabe.gitter
+    return {
+        "konfiguration": schreibe_konfiguration_hash(pfad),
+        "bauteillage": aufbau.bettflaeche.name,
+        "gitter": f"{gitter.nelx}x{gitter.nely}x{gitter.nelz}",
+        "aktive_elemente": str(aufbau.aufgabe.zonen.n_aktiv),
+    }
+
+
 def rechne(args) -> int:
+    return _durchlauf(args, None)
+
+
+def fortsetze(args) -> int:
+    """Setzt einen Lauf aus dem Checkpoint fort.
+
+    Mit M6 verdoppelt sich die Zahl der Gleichungsloesungen je Iteration, und
+    aus einer halben Stunde werden rund drei Viertel. Dann ist es keine
+    Bequemlichkeit mehr, einen Lauf fortsetzen zu koennen.
+    """
+    pfad = Path(args.konfiguration)
+    datei = _ausgabeordner(args, pfad) / CHECKPOINT_NPZ
+    if not datei.is_file():
+        raise FileNotFoundError(
+            f"Im Ordner '{datei.parent}' liegt kein '{CHECKPOINT_NPZ}'. Entweder ist dort kein "
+            "Lauf gerechnet worden, oder der Ordner stimmt nicht -- er laesst sich mit "
+            "--ausgabe angeben."
+        )
+    stand = lies_checkpoint(datei)
+    print(f"Checkpoint aus Iteration {stand.iteration} gelesen.")
+    return _durchlauf(args, stand)
+
+
+def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
     pfad = Path(args.konfiguration)
     konfiguration = _lies(pfad)
     print(f"Konfiguration '{pfad.name}' gelesen und geprueft.")
     _pruefe_lage(konfiguration, args.lage)
 
-    ziel = Path(args.ausgabe) if args.ausgabe else pfad.parent / "ergebnis"
+    ziel = _ausgabeordner(args, pfad)
     ziel.mkdir(parents=True, exist_ok=True)
 
     aufbau = baue_aufgabe(konfiguration, bettflaeche=args.lage)
     _zeige_aufbau(aufbau)
     aufgabe = aufbau.aufgabe
+    kennung = _kennung(pfad, aufbau)
+
+    if fortsetzung is not None:
+        # **Lieber abbrechen als still weiterrechnen.** Ein Checkpoint aus
+        # einer anderen Lage passt zahlenmaessig, und das Ergebnis waere nach
+        # einer halben Stunde falsch, ohne dass es jemand merkt.
+        abweichungen = fortsetzung.passt_zu(kennung)
+        if abweichungen:
+            raise ValueError(
+                "Der Checkpoint gehoert nicht zu dieser Aufgabe: "
+                + "; ".join(abweichungen)
+                + ". Fortsetzen wuerde ein falsches Ergebnis liefern."
+            )
+        if not fortsetzung.zustand:
+            print(
+                "  Hinweis:       Der Checkpoint traegt keinen Optimiererzustand (aeltere "
+                "Datei). Der Lauf setzt fort, aber nicht bitgenau."
+            )
 
     konstanten = (
         Konstanten() if args.iterationen is None else Konstanten(max_iterationen=args.iterationen)
     )
-    print(f"\nLauf, hoechstens {konstanten.max_iterationen} Iterationen:")
+    ab = 0 if fortsetzung is None else fortsetzung.iteration
+    if ab >= konstanten.max_iterationen:
+        raise ValueError(
+            f"Der Checkpoint steht bei Iteration {ab}, die Obergrenze ist "
+            f"{konstanten.max_iterationen}. Es ist nichts mehr zu rechnen -- setze die "
+            "Obergrenze mit --iterationen hoeher; sie zaehlt vom Anfang, nicht ab hier."
+        )
+    print(
+        f"\nLauf, Iteration {ab} bis hoechstens {konstanten.max_iterationen}:"
+        if ab
+        else f"\nLauf, hoechstens {konstanten.max_iterationen} Iterationen:"
+    )
     begonnen = time.perf_counter()
     # Der Verlauf wird waehrend des Laufs geschrieben, nicht danach: Bricht ein
-    # langer Lauf ab, ist er dann trotzdem da.
+    # langer Lauf ab, ist er dann trotzdem da. Dasselbe gilt fuer den
+    # Checkpoint -- ohne ihn waere die Rechenzeit verloren.
     lauf = fuehre_lauf_aus(
         aufgabe,
         konstanten=konstanten,
         protokoll_datei=ziel / VERLAUF_JSONL,
+        checkpoint_datei=ziel / CHECKPOINT_NPZ,
+        kennung=kennung,
         rueckmeldung=_fortschritt if args.fortschritt else None,
+        start=None if fortsetzung is None else fortsetzung.x,
+        erste_iteration=ab,
+        bezug=None if fortsetzung is None else fortsetzung.bezug,
+        optimiererzustand=None if fortsetzung is None else fortsetzung.zustand,
     )
     dauer = time.perf_counter() - begonnen
     ergebnis = lauf.ergebnis
@@ -253,7 +349,14 @@ def rechne(args) -> int:
     schreibe_bericht(ziel / BERICHT_HTML, bericht)
 
     print(f"\nGeschrieben nach '{ziel}':")
-    for name in (BERICHT_HTML, ERGEBNIS_STL, DICHTEFELD_NPZ, VERLAUF_JSONL, KONFIGURATION_YAML):
+    for name in (
+        BERICHT_HTML,
+        ERGEBNIS_STL,
+        DICHTEFELD_NPZ,
+        VERLAUF_JSONL,
+        KONFIGURATION_YAML,
+        CHECKPOINT_NPZ,
+    ):
         print(f"  {name}")
 
     print(f"\nACHTUNG: {FEHLT_NOCH}")
@@ -319,6 +422,32 @@ def haupt(argumente: list[str] | None = None) -> int:
         help="keine Zeile je Iteration ausgeben",
     )
     r.set_defaults(fkt=rechne, fortschritt=True)
+
+    fs = unter.add_parser(
+        "fortsetze",
+        parents=[gemeinsam],
+        help="einen abgebrochenen Lauf aus dem Checkpoint fortsetzen",
+    )
+    fs.add_argument(
+        "--ausgabe",
+        default=None,
+        metavar="ORDNER",
+        help="Ordner mit dem Checkpoint; ohne Angabe 'ergebnis' neben der Konfiguration",
+    )
+    fs.add_argument(
+        "--iterationen",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Obergrenze der Iterationen, vom Anfang gezaehlt -- nicht die Zahl der weiteren",
+    )
+    fs.add_argument(
+        "--still",
+        dest="fortschritt",
+        action="store_false",
+        help="keine Zeile je Iteration ausgeben",
+    )
+    fs.set_defaults(fkt=fortsetze, fortschritt=True)
 
     args = zerleger.parse_args(argumente)
     try:

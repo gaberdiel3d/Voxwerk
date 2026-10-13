@@ -29,3 +29,6 @@ desktop.ini
 
 # conda-Artefakte
 condaenv.*.requirements.txt
+
+# Arbeitsordner der Spikes (Zwischenergebnisse, keine Quellen)
+spikes/_*/
