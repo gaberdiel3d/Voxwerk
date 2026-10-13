@@ -4345,3 +4345,92 @@ Der Zustand steht jetzt auch im `Ergebnis` und nicht nur in der Datei. Das ist
 kein Beiwerk: **M6 braucht genau das.** Die Neuberechnung mit `V_neu` setzt
 den Lauf als Warmstart fort, hoechstens dreimal -- im selben Prozess, ohne
 Umweg ueber die Platte.
+
+---
+
+## 150 Iterationen genuegen -- auch mit dem Ueberhangfilter (13.10.2026)
+
+Zwei Fragen, eine Messung, und auf dem Weg dorthin ein eigener Fehler.
+
+### Was gemessen werden sollte
+
+Seit M5 vorgemerkt: "`beta_ende = 16` und der beta-Fahrplan sind an einer Kette
+**ohne** Filter gemessen." Der Ueberhangfilter kam am 10.10.2026 dazu (62846d7),
+alle beta-Messungen sind vom 06.10. Dass die Zahlen uebertragen, war plausibel
+und ungemessen.
+
+Gemessen an den etablierten Faellen aus `beta_ende.py`, deren Bemassung
+geprueft ist, mit der Frage, die zaehlt: **Aendert sich das gedruckte Bauteil,
+wenn man laenger rechnen laesst?**
+
+| Fall | Budget | c | grau | Nachlauf/10it | Spanne/20it | d_min | Kruemel |
+|---|---|---|---|---|---|---|---|
+| fein, 8 000 Elemente | 150 | 90,2548 | 2,61 % | 0,006 % | 0,026 % | -- | -- |
+| fein | 250 | 90,2411 | 2,59 % | 0,000 % | 0,001 % | -- | -- |
+| aufgeloest, 19 200 | 150 | 66,5417 | 5,12 % | 0,024 % | 0,055 % | 3,750 mm | 0 |
+| aufgeloest | 250 | 66,4914 | 5,05 % | 0,006 % | 0,006 % | 3,750 mm | 0 |
+
+**Unterschied im Bauteil von 150 auf 250 Iterationen: 0,00 Prozent und 0,36
+Prozent der Elemente.** Das liegt im Rauschboden, den zwei aufeinanderfolgende
+spaete Iterationen ohnehin erzeugen (0,02 bis 0,46 Prozent). Die
+Nachgiebigkeit gewinnt 0,015 bzw. 0,076 Prozent, der kleinste Durchmesser
+bleibt bei 3,750 mm, es gibt keine Kruemel und keine Warnung.
+
+**Damit ist der vorgemerkte Punkt geschlossen:** Die Zahlen vom 06.10.
+uebertragen sich auf die Kette mit Filter. 150 Iterationen genuegen.
+
+### Fehler 59: eine Messung an falsch bemassten Aufgaben
+
+Am selben Tag hatte ich das Gegenteil gemessen und berichtet: "Die Laeufe sind
+bei 150 Iterationen nicht auskonvergiert, die Nachgiebigkeit faellt am Limit
+noch um 0,2 bis 0,6 Prozent je zehn Iterationen." Daraus folgte der Verdacht,
+der beta-Fahrplan sei zu langsam -- und daraus beinahe eine Messung, die es
+schon gab.
+
+Nachgerechnet, was ich vorher haette rechnen muessen:
+
+| Fall | R_xy | kleinste xy-Kante | Anteil |
+|---|---|---|---|
+| balken 24x12x6 (meiner) | 5,12 mm | 12 mm | **42,7 %** |
+| balken 40x10x10 (meiner) | 5,12 mm | 10 mm | **51,2 %** |
+| platte 30x30x4 (meiner) | 5,12 mm | 30 mm | **17,1 %** |
+| aufgeloest (etabliert) | 5,12 mm | 40 mm | 12,8 % |
+
+Dokumentiert steht in den Verbesserungen: "Ueber etwa 17 Prozent der
+Bauteilhoehe konvergiert die Schleife nicht mehr." Alle drei meiner Aufgaben
+lagen an oder weit ueber dieser Grenze. Gemessen habe ich also die **bekannte
+Ueberlastung des Filters** und sie fuer ein Problem des Iterationsbudgets
+gehalten.
+
+Der Vergleich zeigt die Groessenordnung des Irrtums: Nachlauf je zehn
+Iterationen 0,19 bis 0,62 Prozent bei den ueberlasteten Aufgaben, 0,006 bis
+0,024 Prozent bei den bemassten. Faktor zehn bis hundert.
+
+**Es ist genau Fehler 54 noch einmal**, und Lehre 31 nennt ihn wortwoertlich:
+"Wenn eine Groesse von einer anderen abhaengt, rechne die abhaengige aus, ehe
+du die unabhaengige waehlst." Ich habe `d_min = 3,0` gewaehlt und nicht
+nachgerechnet, was daraus fuer den Filterradius dieser kleinen Quader folgt.
+
+Dass es auffiel, lag nicht an einem Test, sondern daran, dass der naechste
+Schritt eine Messung gewesen waere, die schon im Verzeichnis lag
+(`spikes/beta_fahrplan.py`, 06.10.). Beim Lesen des alten Befundes stand dort
+die Gegenaussage -- und zwei Messungen, die sich widersprechen, sind ein
+Grund, beide Aufbauten zu pruefen, nicht die neuere zu glauben.
+
+### Was vom ersten Durchgang bleibt
+
+Nicht alles war falsch. Zwei Befunde haengen nicht an der Bemassung:
+
+* **`max|dx| <= 1e-3` ist unerreichbar.** Einzelne Randelemente springen
+  immer; am Testteil stand bei Iteration 149 `max|dx| = 0,1696`. Das gilt
+  unabhaengig vom Filterradius, und das Konzept nennt die **Groesse**
+  ("Aenderung der Entwurfsvariablen"), nicht das **Mass** -- ein anderes Mass
+  derselben Groesse bleibt also innerhalb des Konzepts.
+* **Das Fenster muss hinter dem letzten beta-Sprung liegen.** Bei lockerer
+  Schwelle feuerte das Kriterium genau bei `fortsetzung_fertig_ab`, weil das
+  Fenster die Ebene **vor** dem letzten Sprung sah; danach aenderte sich der
+  Entwurf noch um 11 bis 19 Prozent in c. Die Bedingung lautet deshalb
+  `fortsetzung_fertig_ab + W`, nicht `fortsetzung_fertig_ab`.
+
+Mit diesen beiden Einsichten und richtig bemassten Aufgaben wird die Messung
+wiederholt.

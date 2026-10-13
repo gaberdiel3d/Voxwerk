@@ -540,6 +540,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 56 | Dem Bericht die **falsche Messung** uebergeben: `duenne_stellen` meint `DuenneStelle` aus `finde_duenne_stellen` (morphologische Oeffnung am Netz), ich habe `Merkmal` aus der Voxelmessung uebergeben. Es lief fehlerfrei durch, weil beide Typen `schicht`, `ort_mm` und `flaeche_mm2` heissen -- und war trotzdem die andere Groesse: Die Voxelmessung gibt die Groesse eines Merkmals, die Netzmessung findet eine duenne Stelle **an** einem dicken Koerper. Genau so sehen Optimierungsergebnisse aus: duenne Streben an dicken Knoten, alles ein Zusammenhangsgebiet | **kein Test** -- beim Nachlesen, was der Bericht in dieser Zeile behauptet ('ueber die morphologische Oeffnung gefunden') |
 | 57 | Die morphologische Oeffnung mit `join_style="mitre"` gerechnet. Damit entfernt die Erosion Punkte, die **weiter vom Rand weg sind als der Erosionshalbmesser** -- am Testteil 3,219 mm bei einem Halbmesser von 2,997 mm. Runde Ecken sind keine Einstellung, sondern die Definition: Die Erosion ist die Menge der Mittelpunkte aller Scheiben mit Halbmesser R im Koerper, und an einer einspringenden Ecke ist ihr Rand ein Kreisbogen. Gewaehlt worden war `mitre`, damit an einer ausreichend dicken Wand nichts stehen bleibt -- das Ziel war richtig, das Mittel falsch: Der Eckenrest ist richtig und `(1-pi/4)*R^2` gross, also die hergeleitete Schranke, die damals gefehlt hat | der erste Lauf am echten Teil: ein Rest der Oeffnung enthielt eine **ganze Scheibe**, was unmoeglich ist |
 | 58 | Im Bericht eine **absolute Anzahl** gemeldet, die mit der Zahl der Schnitte waechst: 932 zu duenne Stellen bei 0,2 mm Schichthoehe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe Geometrie. Dazu "kleinster Durchmesser 1,727 mm" neben "gefordert 6,000 mm" ohne die Verteilung (Median 22,758 mm, 169 von 178 Merkmalen ueber der Vorgabe) | beim Nachmessen derselben Geometrie mit anderer Schichthoehe |
+| 59 | Das Iterationsbudget an **falsch bemassten** Aufgaben gemessen: Filterradius 17 bis 51 Prozent der kleinsten Kante in der Schichtebene, bei einer dokumentierten Grenze von etwa 17 Prozent. Gemessen wurde damit die bekannte Ueberlastung des Filters, und ich habe sie fuer ein Problem des Budgets gehalten -- Nachlauf 0,19 bis 0,62 Prozent je zehn Iterationen gegen 0,006 bis 0,024 Prozent bei bemassten Aufgaben, also Faktor zehn bis hundert. Daraus folgte ein Vorschlag an den Nutzer, den beta-Fahrplan zu messen -- eine Messung, die seit dem 06.10. im Verzeichnis liegt und das Gegenteil sagt. Genau Fehler 54 noch einmal, und Lehre 31 nennt ihn wortwoertlich | beim Lesen des alten Befundes, bevor ich die Messung wiederholt habe; kein Test konnte das finden |
 
 ### Was ich daraus mitnehme
 
@@ -642,6 +643,39 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Filter, nicht gar keiner. Wenn ein Vergleich die Wirkung **einer**
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
+
+36. **Zwei Messungen, die sich widersprechen, sind ein Grund, beide
+    Aufbauten zu pruefen -- nicht die neuere zu glauben.** Fehler 59. Meine
+    frische Messung sagte "nicht auskonvergiert", ein Befund vom 06.10. sagte
+    das Gegenteil mit klaren Zahlen. Die neuere war falsch, weil ihre
+    Aufgaben falsch bemasst waren. Haette ich sie geglaubt, waere eine
+    Messung wiederholt worden, die im Verzeichnis lag, und am Ende
+    vielleicht eine Konstante geaendert worden, die richtig war.
+    **Der Reflex muss sein: erst im eigenen Befundverzeichnis nachsehen, ob
+    die Frage schon beantwortet ist**, und bei Widerspruch die Aufbauten
+    vergleichen, nicht die Daten.
+
+35. **Wenn eine Messung eine Aussage ueber das Programm machen soll, muss
+    ihre Aufgabe im gueltigen Bereich liegen.** Fehler 59, dieselbe Klasse
+    wie 42 und 54. Ich habe drei kleine Quader gewaehlt, ohne nachzurechnen,
+    dass der Filterradius darin 17 bis 51 Prozent der kleinsten Kante
+    einnimmt -- weit jenseits der eigenen dokumentierten Grenze von 17
+    Prozent. Was ich dann gemessen habe, war der Filter am Anschlag und
+    nicht die Frage, die ich gestellt hatte. Vor jeder Messreihe gehoert
+    deshalb eine Zeile dazu, die die Bemassung der Aufgabe gegen die
+    bekannten Grenzen stellt.
+
+    **Und gleich noch ein Rueckfall, im ersten Entwurf dieser Lehre:** Dort
+    stand, eine Warnung des Programms haette zwei der drei Aufgaben
+    gefangen. Das waere genau die Regel "bis x Prozent geht es", von der der
+    eigene Befund vom 05.10. sagt, dass es sie **nicht** gibt -- bei
+    Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 traegt 17
+    Prozent. Lehre 31 nennt das wortwoertlich: "Wenn im eigenen Befund
+    steht, dass es keine einfache Regel gibt, dann nicht nach einer
+    greifen." Richtig ist deshalb nicht eine Warnung mit Schwelle, sondern
+    das Verhaeltnis als **Auskunft** im Bericht -- so wie die ungestuetzte
+    Flaeche dort als Auskunft steht und nicht als Urteil. Geurteilt wird am
+    Ergebnis, und das tut `pruefe_konvergenz` schon.
 
 34. **Pruefe eine Rechnung gegen eine Eigenschaft, die unabhaengig von der
     Gestalt gelten muss -- nicht nur gegen Beispiele.** Fehler 57. Alle
@@ -777,7 +811,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
 | Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
 | ~~Fortsetzung auf xi_0 im Ueberhangfilter~~ | **erledigt 10.10.2026: gemessen, wird nicht gebaut** | Der Effekt tritt auf, kostet aber keine Druckbarkeit -- kein Element wechselt beim Nachfiltern die Schwelle. Siehe `befunde.md`, "Stoert der Dichteanstieg?". Dieselbe Messung hat `sqrt(eps)/2` als falsche Schranke im Kettentest aufgedeckt |
-| beta_ende = 16 und den beta-Fahrplan mit Filter in der Kette nachpruefen | **vor der M5-Abnahme**, zusammen mit Mindestdurchmesser und Bewegungsgrenze | Beide Entscheidungen sind am 05.10. gemessen worden, der Ueberhangfilter kam am 10.10. in die Kette (62846d7). Die Zahlen gelten also fuer eine andere Kette als die, die wir jetzt rechnen. Dass sie uebertragen, ist plausibel -- der Filter steht hinter der Projektion und aendert nicht, wie scharf sie wird -- aber ungemessen. Dieselbe Begruendung steht schon hinter den beiden Zeilen darunter; hier fehlte sie noch |
+| ~~beta_ende = 16 und den beta-Fahrplan mit Filter in der Kette nachpruefen~~ | **erledigt 13.10.2026** | Gemessen an den etablierten Faellen aus `beta_ende.py`: Von 150 auf 250 Iterationen wechseln **0,00 und 0,36 Prozent** der Elemente die Binarisierung -- im Rauschboden. c gewinnt 0,015 bzw. 0,076 Prozent, der kleinste Durchmesser bleibt bei 3,750 mm, keine Kruemel, keine Warnung. Die Zahlen vom 06.10. uebertragen sich auf die Kette mit Filter; 150 Iterationen genuegen. Siehe `befunde.md`, "150 Iterationen genuegen" |
 | Mindestdurchmesser mit Ueberhangfilter neu messen | M5, sobald der Filter in der Kette haengt | Langelaar (2017), Abschnitt 3.4.4: 'Neither the AM filter nor the Heaviside projection preserve length scale.' Die Einhaltung aus M2 wurde ohne den Filter gemessen und gilt damit nicht unbesehen weiter |
 | Bewegungsgrenze mit Ueberhangfilter pruefen | M5 | In der Arbeit brauchte OC mit dem Filter 0,01 statt 0,05. Unsere Voreinstellung ist 0,2; wir rechnen zwar mit MMA, aber ob das traegt, ist ungemessen |
 | beta_ende von 8 auf 16 anheben, sonst nichts | **Entscheidung des Nutzers**, Zahlen vollstaendig | Gemessen am isotropen M4-Fall: Mnd faellt von 9,8 auf 2,8 bzw. 0,4 Prozent und die Nachgiebigkeit **zugleich** von 93,41 auf 88,71 bzw. 87,56 -- schaerfer ist also nicht teurer, sondern besser. Mit beta_ende = 8 liegen wir im Grauanteil dort, wo Langelaar ganz ohne Heaviside landet. Beide Vorbehalte sind ausgeraeumt (siehe `befunde.md`, "beta_ende: die beiden fehlenden Messungen"): sechs Laeufe ohne Warnung, Restschwankung 0,003 bis 0,049 Prozent, und der kleinste tragende Durchmesser bleibt in allen Faellen bei 4,750 mm -- weil die Projektion mit eta = 0,5 die Binarisierungsschwelle gar nicht verschieben kann. Wer beta anhebt, muss die Iterationszahl mitanheben: 32 braucht 125 Iterationen allein fuer die Fortsetzung |
