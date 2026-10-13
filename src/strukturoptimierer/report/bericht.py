@@ -3,11 +3,16 @@
 Konzept, "Ausgabe": Der Bericht enthaelt Eingaben, Massen, Steifigkeit,
 Festigkeit, Fertigung, Nachweis und Warnungen.
 
-**Stand M3.** Die Abschnitte Festigkeit (M6) und die Bruecken- und
-Ueberhangangaben der Fertigung (M5) gibt es noch nicht. Sie werden deshalb
-**ausgewiesen als noch nicht gerechnet** und nicht weggelassen: Ein Bericht,
-in dem ein Abschnitt fehlt, sieht aus wie ein Bericht ohne Befund. Das ist
-dieselbe Regel wie ueberall im Programm -- nichts stillschweigend annehmen.
+**Stand M5.** Der Abschnitt Festigkeit (M6) gibt es noch nicht und wird
+deshalb **ausgewiesen als noch nicht gerechnet** und nicht weggelassen: Ein
+Bericht, in dem ein Abschnitt fehlt, sieht aus wie ein Bericht ohne Befund.
+Das ist dieselbe Regel wie ueberall im Programm -- nichts stillschweigend
+annehmen.
+
+Die Bruecken- und Ueberhangangaben kamen mit M5 und stehen jetzt da. Wer
+keine Netzpruefung uebergibt, bekommt den Abschnitt weiter als offen
+ausgewiesen -- aber mit dem richtigen Grund, naemlich "keine Netzpruefung
+uebergeben" und nicht mehr "kommt mit M5".
 
 Der Bericht ist eine einzelne Datei ohne Verweise nach aussen. Er soll sich
 weitergeben lassen, ohne dass ein Ordner mitwandert.
@@ -169,6 +174,7 @@ def baue_bericht(
     kleinster_durchmesser_mm: float | None = None,
     duenne_stellen=(),
     mindestdurchmesser_mm: float | None = None,
+    brueckenbefund=None,
     warnungen=(),
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
@@ -282,8 +288,50 @@ def baue_bericht(
             fertigung.zeilen.append(Zeile("  ...", f"{len(duenne_stellen) - 10} weitere", ""))
 
     bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
-    bruecken.offen = True
-    bruecken.hinweis = f"{NOCH_NICHT} -- kommt mit M5"
+    if brueckenbefund is None:
+        bruecken.offen = True
+        bruecken.hinweis = f"{NOCH_NICHT} -- keine Netzpruefung uebergeben"
+    else:
+        bruecken.zeilen.extend(
+            [
+                Zeile(
+                    "Urteil",
+                    "in Ordnung" if brueckenbefund.in_ordnung else "beanstandet",
+                    "keine Meldung" if brueckenbefund.in_ordnung else "siehe unten",
+                ),
+                Zeile("gepruefte Druckschichten", str(brueckenbefund.schichten)),
+                Zeile(
+                    "ungestuetzte Flaeche",
+                    _zahl(brueckenbefund.ungestuetzte_flaeche_mm2, 1, "mm2"),
+                    "Auskunft, kein Urteil -- kurze Spannen werden nicht gemeldet",
+                ),
+                Zeile("Meldungen", str(len(brueckenbefund.meldungen))),
+            ]
+        )
+        # Zehn und dann eine Zahl, wie bei den duennen Stellen. Ein Bericht
+        # mit tausend Zeilen wird nicht gelesen -- und genau das kam am
+        # Testteil heraus, bevor die Mindestbreite da war (1001 Meldungen).
+        for meldung in list(brueckenbefund.meldungen)[:10]:
+            x, y = meldung.ort_mm
+            bruecken.zeilen.append(
+                Zeile(
+                    f"  Schicht {meldung.schicht}",
+                    f"{meldung.art}, Spanne {_zahl(meldung.laenge_mm, 2, 'mm')}",
+                    f"{_zahl(meldung.flaeche_mm2, 1, 'mm2')} bei "
+                    f"({x:.1f}, {y:.1f}) mm, z = {meldung.hoehe_mm:.2f} mm",
+                )
+            )
+        if len(brueckenbefund.meldungen) > 10:
+            bruecken.zeilen.append(
+                Zeile("  ...", f"{len(brueckenbefund.meldungen) - 10} weitere", "")
+            )
+        if brueckenbefund.meldungen:
+            arten = sorted({m.art for m in brueckenbefund.meldungen})
+            bericht.warnungen.append(
+                f"Die Netzpruefung beanstandet {len(brueckenbefund.meldungen)} Stelle(n): "
+                f"{', '.join(arten)}. Das Bauteil braucht dort Stuetzmaterial, oder es wird "
+                "anders herum gedruckt."
+            )
 
     festigkeit = bericht.abschnitt("Festigkeit")
     festigkeit.offen = True

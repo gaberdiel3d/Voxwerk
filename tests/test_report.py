@@ -217,9 +217,13 @@ class TestBaueBericht:
         festigkeit = bericht.abschnitt("Festigkeit")
         assert festigkeit.offen
         assert "M6" in festigkeit.hinweis
+        # Bruecken und Ueberhaenge bleiben ohne Netzpruefung offen -- aber
+        # der Grund ist nicht mehr "kommt mit M5". M5 ist erledigt, und ein
+        # Hinweis auf einen fertigen Meilenstein schickt den Leser auf eine
+        # falsche Spur. Hier stand genau das, bis die Durchsicht es fand.
         bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
         assert bruecken.offen
-        assert "M5" in bruecken.hinweis
+        assert "M5" not in bruecken.hinweis
 
     def test_massen_erscheinen_in_gramm(self):
         """Intern wird in Tonnen gerechnet; im Bericht sind Gramm lesbar."""
@@ -253,3 +257,89 @@ class TestBaueBericht:
         bericht = baue_bericht(konstanten={"Iterationsgrenze": "150", "beta": "1 bis 8"})
         abschnitt = bericht.abschnitt("Interne Konstanten")
         assert [z.name for z in abschnitt.zeilen] == ["Iterationsgrenze", "beta"]
+
+
+class TestBrueckenabschnitt:
+    """Der Abschnitt "Bruecken und Ueberhaenge" ist mit M5 faellig geworden.
+
+    Vorher stand dort "kommt mit M5". Das war richtig und ist es nicht mehr --
+    ein Hinweis, der auf einen erledigten Meilenstein verweist, ist schlimmer
+    als keiner, weil er den Leser auf eine falsche Spur schickt.
+    """
+
+    @staticmethod
+    def befund(meldungen=(), flaeche=0.0, schichten=120):
+        from strukturoptimierer.manufacturing.brueckenpruefung import Brueckenbefund
+
+        return Brueckenbefund(
+            meldungen=tuple(meldungen),
+            schichten=schichten,
+            ungestuetzte_flaeche_mm2=flaeche,
+        )
+
+    def test_ohne_pruefung_bleibt_er_offen_aber_ohne_m5_hinweis(self):
+        bericht = baue_bericht()
+        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        assert bruecken.offen
+        assert "M5" not in bruecken.hinweis, bruecken.hinweis
+
+    def test_ein_befund_ohne_meldung_wird_als_in_ordnung_ausgewiesen(self):
+        bericht = baue_bericht(brueckenbefund=self.befund(flaeche=1925.8))
+        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        assert not bruecken.offen
+        werte = {z.name: z.wert for z in bruecken.zeilen}
+        assert werte["Urteil"] == "in Ordnung"
+        # Der Formatierer trennt Tausender mit einem Schmalleerzeichen und
+        # schreibt das Komma deutsch: "1 925,8 mm2". Verglichen wird deshalb
+        # nur, was Ziffer oder Komma ist -- sonst prueft der Test die
+        # Zeichensetzung mit, und die ist nicht sein Gegenstand. Die Einheit
+        # muss vorher weg: "mm2" enthaelt selbst eine Ziffer, und die zaehlte
+        # beim ersten Anlauf mit ("1925,82").
+        ohne_einheit = werte["ungestuetzte Flaeche"].replace("mm2", "")
+        nur_zahl = "".join(c for c in ohne_einheit if c.isdigit() or c == ",")
+        assert nur_zahl == "1925,8"
+
+    def test_meldungen_erscheinen_mit_schicht_art_und_spanne(self):
+        from strukturoptimierer.manufacturing.brueckenpruefung import Meldung
+
+        meldung = Meldung(
+            schicht=270,
+            hoehe_mm=56.1,
+            art="einseitig_zu_weit",
+            flaeche_mm2=33.9,
+            laenge_mm=11.82,
+            ort_mm=(24.0, 14.0),
+        )
+        bericht = baue_bericht(brueckenbefund=self.befund([meldung], flaeche=1596.2))
+        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        assert not bruecken.offen
+        text = als_html(bericht)
+        assert "Schicht 270" in text
+        assert "einseitig_zu_weit" in text
+        assert "11,82" in text or "11.82" in text
+        assert bericht.warnungen, "eine Meldung gehoert in die Warnungen"
+
+    def test_viele_meldungen_werden_gekuerzt(self):
+        """Wie bei den duennen Stellen: zehn und dann eine Zahl.
+
+        Ein Bericht mit tausend Zeilen wird nicht gelesen, und genau das kam
+        am Testteil vor der Mindestbreite heraus (1001 Meldungen).
+        """
+        from strukturoptimierer.manufacturing.brueckenpruefung import Meldung
+
+        viele = [
+            Meldung(
+                schicht=k,
+                hoehe_mm=0.2 * k,
+                art="zu_lang",
+                flaeche_mm2=1.0,
+                laenge_mm=12.0,
+                ort_mm=(0.0, 0.0),
+            )
+            for k in range(25)
+        ]
+        bericht = baue_bericht(brueckenbefund=self.befund(viele))
+        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        kurz = [z for z in bruecken.zeilen if z.name.strip().startswith("...")]
+        assert kurz, "die Kuerzung fehlt"
+        assert "15 weitere" in kurz[0].wert
