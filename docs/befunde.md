@@ -4434,3 +4434,111 @@ Nicht alles war falsch. Zwei Befunde haengen nicht an der Bemassung:
 
 Mit diesen beiden Einsichten und richtig bemassten Aufgaben wird die Messung
 wiederholt.
+
+---
+
+## Das Abbruchkriterium: dieselbe Groesse, ein anderes Mass (13.10.2026)
+
+Das Konzept nennt "Abbruchtoleranz 1e-3 fuer die **Aenderung der
+Entwurfsvariablen**", mit Belegstufe [A] und dem Auftrag "M2 stimmt sie ab".
+Es nennt die **Groesse**, nicht das **Mass**. Dass daraus das Maximum wurde,
+war eine Entscheidung der Umsetzung -- und genau sie machte die Schwelle
+unerreichbar: Einzelne Randelemente springen immer (Fehler 26), am Testteil
+stand bei Iteration 149 `max|dx| = 0,1696`, waehrend die Nachgiebigkeit ueber
+sechs Iterationen nur um 0,034 Prozent schwankte. Jeder Lauf fuhr die vollen
+150 Iterationen, und `abbruchgrund` sagte immer dasselbe. Die Schleife
+widersprach sich damit selbst: `pruefe_konvergenz` misst schon die richtige
+Groesse.
+
+### Fuenf Masse, zwei Aufgaben, Iteration fuer Iteration
+
+Gemessen an den etablierten Faellen aus `beta_ende.py` (Filterradius 12,8
+Prozent der Hoehe), mit `spikes/aenderungsmass.py`. Der Lauf wird in
+Abschnitten von **einer** Iteration gefahren und dazwischen fortgesetzt -- seit
+heute bitgenau, also dieselbe Bahn wie ein durchgehender Lauf.
+
+| Mass, Schwelle | feuert (fein / aufgeloest) | spart | Bauteil anders | dc |
+|---|---|---|---|---|
+| `max` <= 0,1 | **100** / 135 | 49 / 14 | 0,20 % / 0,12 % | **0,48 %** / 0,03 % |
+| `rms` <= 1e-2 | 109 / 111 | 40 / 38 | 0,07 % / **0,49 %** | 0,15 % / 0,15 % |
+| **`rms` <= 5e-3** | **137 / 128** | **12 / 21** | **0,00 % / 0,21 %** | 0,01 % / 0,05 % |
+| `q99` <= 2e-2 | 137 / 128 | 12 / 21 | 0,00 % / 0,21 % | 0,01 % / 0,05 % |
+| `anteil>0,01` <= 2e-2 | 138 / 130 | 11 / 19 | 0,00 % / 0,18 % | 0,01 % / 0,05 % |
+
+"Bauteil anders" ist der Anteil der Elemente, deren **Binarisierung** sich
+gegen den langen Lauf unterscheidet -- also das gedruckte Bauteil. Nicht
+`max|drho|`: Dieses Mass leidet an genau dem Fehler, um den es hier geht, und
+im ersten Durchgang habe ich es trotzdem benutzt.
+
+### Drei Gruende fuer `rms <= 5e-3`
+
+**Der Maszstab ist nicht null, sondern das, was ohnehin hingenommen wird.** Ein
+Lauf mit 150 Iterationen unterscheidet sich selbst um **0,36 Prozent** von
+einem mit 250 (gemessen, siehe "150 Iterationen genuegen"). Ein Halt bei 128
+weicht um 0,21 Prozent ab, also **weniger als die Ungenauigkeit, die heute
+stillschweigend akzeptiert wird**.
+
+**Ein x-Mass kann den beta-Sprung nicht mit Konvergenz verwechseln.** Beim
+letzten Sprung (Iteration 100) springt `rms` auf 0,039 bzw. 0,040, weit ueber
+jede Schwelle -- der Sprung bewegt x, und das Mass sieht es. Ein Fenster ueber
+die **Nachgiebigkeit** sah dort die Ebene **vor** dem Sprung und feuerte genau
+bei 100, mit 11 bis 19 Prozent Abweichung im Entwurf. Das Maximum feuert dort
+ebenfalls (Fall "fein": bei 100, mit 0,48 Prozent dc). Das ist der sachliche
+Grund, beim x-Mass zu bleiben, unabhaengig vom Konzept.
+
+**Die Fehlerrichtungen sind nicht gleich teuer.** Ein zu strenges Kriterium
+kostet **nichts**: Der Lauf laeuft bis zur Grenze, wie bisher. Ein zu lockeres
+kostet Qualitaet. Von zwei gleichwertigen Schwellen also die strengere. `rms`,
+`q99` und der Anteil bewegter Elemente leisten dasselbe; `rms` ist die
+einfachste und steht ohnehin in jedem Lehrbuch.
+
+### Was eingebaut ist
+
+* `Konstanten.abbruch_aenderung = 5e-3`, und es gilt fuer die rms.
+* `Protokollzeile` traegt **beide** Masse: `aenderung` (das Maximum, weil das
+  Konzept es im Protokoll ausdruecklich nennt) und `aenderung_rms` (woran
+  abgebrochen wird). Wer den Verlauf liest, sieht beides.
+* Die Regel steht als `darf_abbrechen(zeile, konstanten)` an **einer** Stelle
+  und nicht in der Schleife -- eine Regel in einer Schleife ist nur ueber
+  einen ganzen Lauf pruefbar, und ein Lauf, der wirklich konvergiert, braucht
+  ueber hundert Iterationen. Jetzt ist sie in Millisekunden pruefbar, und
+  sechs Tests halten sie fest. Der wichtigste: Ein Maximum von 0,2 -- die
+  Bewegungsgrenze, also der Wert, der in jedem Lauf auftritt -- haelt den
+  Abbruch nicht mehr auf.
+
+### Am echten Teil bestaetigt
+
+Erster vollstaendiger Lauf am Testteil mit dem neuen Kriterium:
+
+    konvergiert nach 141 Iterationen, 23.8 min
+    letzte Protokollzeile: max|dx| = 0,1447   rms|dx| = 0,00462   grau = 6,38 %
+
+Diese eine Zeile ist die ganze Sache: Das **Maximum** liegt bei 0,1447, also
+beim 145-fachen der alten Schwelle von 1e-3 -- es haette nie ausgeloest. Die
+**rms** liegt bei 0,00462 und loest aus.
+
+Was der Abbruch kostet, gegen den frueheren Lauf desselben Bauteils ueber die
+vollen 150 Iterationen:
+
+| | 150 Iterationen | Abbruch bei 141 |
+|---|---|---|
+| Nachgiebigkeit | 6,4469 | 6,4511 (+0,065 %) |
+| Materialanteil | 0,2902 | 0,2904 |
+| Grauanteil | 6,36 % | 6,37 % |
+| zu duenne Flaeche | 7,07 % | 7,08 % |
+| **Bauteil anders** | -- | **0,10 % der Elemente** |
+
+0,10 Prozent gegen die 0,36 Prozent, um die sich ein 150er-Lauf ohnehin von
+einem 250er unterscheidet. Gespart sind neun Iterationen, also rund anderthalb
+von 23,8 Minuten -- wenig, und genau so viel, wie die Messung vorhergesagt
+hat.
+
+### Was offen bleibt
+
+`rms` liegt am Ende eines Laufs bei 0,004 bis 0,005, die Schwelle also **im
+Bereich der eigenen Schwankung** des Masses. Das macht den Feuerpunkt
+empfindlich: Eine etwas strengere Schwelle feuert spaeter oder nie. Weil die
+Fehlerrichtung guenstig ist (nicht feuern = heutiges Verhalten), ist das kein
+Mangel, aber es heisst: **Die gesparten 12 bis 21 Iterationen sind keine
+Zusage.** Wer sie verlaesslich will, braeuchte die Bedingung ueber mehrere
+Iterationen hinweg -- ungemessen und vorgemerkt.

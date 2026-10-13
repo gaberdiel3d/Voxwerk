@@ -76,6 +76,44 @@ class Konstanten:
     der kleinste tragende Durchmesser fiel von 4,75 auf 3,66 mm. Das Konzept
     warnt unter "typische Fehler" genau davor.
 
+    **`abbruch_aenderung` gilt fuer die Wurzel aus dem Mittel der Quadrate von
+    `|dx|`, nicht fuer das Maximum.** Das Konzept nennt die **Groesse**
+    ("Abbruchtoleranz 1e-3 fuer die Aenderung der Entwurfsvariablen", mit [A]
+    als Annahme gekennzeichnet und "M2 stimmt sie ab"), nicht das **Mass**.
+    Dass daraus das Maximum wurde, war eine Entscheidung der Umsetzung -- und
+    genau sie machte die Schwelle unerreichbar: Einzelne Randelemente springen
+    immer (Fehler 26), am Testteil stand bei Iteration 149 `max|dx| = 0,1696`,
+    waehrend die Nachgiebigkeit ueber sechs Iterationen nur um 0,034 Prozent
+    schwankte. Jeder Lauf fuhr deshalb die vollen 150 Iterationen, und
+    `abbruchgrund` sagte immer dasselbe.
+
+    Gemessen an den beiden Faellen aus `beta_ende.py`, Iteration fuer Iteration
+    (`spikes/aenderungsmass.py`):
+
+    | Mass, Schwelle | feuert (fein / aufgeloest) | Bauteil anders | dc |
+    |---|---|---|---|
+    | max <= 0,1 | **100** / 135 | 0,20 % / 0,12 % | 0,48 % / 0,03 % |
+    | **rms <= 5e-3** | **137 / 128** | **0,00 % / 0,21 %** | 0,01 % / 0,05 % |
+    | q99 <= 2e-2 | 137 / 128 | 0,00 % / 0,21 % | 0,01 % / 0,05 % |
+
+    Drei Gruende fuer dieses Mass und diese Schwelle:
+
+    1. **Der Maszstab ist nicht null**, sondern das, was ohnehin hingenommen
+       wird: Der 150-Iterationen-Lauf unterscheidet sich selbst um 0,36 Prozent
+       vom 250er. Ein Halt bei 128 weicht um 0,21 Prozent ab, also weniger.
+    2. **Ein x-Mass kann den beta-Sprung nicht mit Konvergenz verwechseln.**
+       Beim letzten Sprung (Iteration 100) springt `rms` auf 0,039 bzw. 0,040,
+       weit ueber jede Schwelle. Ein Fenster ueber die **Nachgiebigkeit** sah
+       dort die Ebene **vor** dem Sprung und feuerte bei 100 -- mit 11 bis 19
+       Prozent Abweichung im Entwurf. Das Maximum feuert dort ebenfalls.
+    3. **Die Fehlerrichtungen sind nicht gleich teuer.** Ein zu strenges
+       Kriterium kostet nichts -- der Lauf geht bis zur Grenze, wie bisher. Ein
+       zu lockeres kostet Qualität. Deshalb die strengere von zwei
+       gleichwertigen Schwellen.
+
+    Das Maximum bleibt im Protokoll (`aenderung`), weil das Konzept es dort
+    ausdruecklich nennt; der Abbruch sieht auf `aenderung_rms`.
+
     `abbruch_grauanteil` ist nachgemessen und nicht geschaetzt. Zu Beginn liegt
     der Grauanteil bei rund 0,9 und in der Mitte des Laufs bei 0,6 bis 0,75.
     Ein auskonvergierter Entwurf erreichte mit beta = 8 noch 0,10 bis 0,17; mit
@@ -85,7 +123,7 @@ class Konstanten:
     """
 
     max_iterationen: int = 150
-    abbruch_aenderung: float = 1e-3
+    abbruch_aenderung: float = 5e-3
     abbruch_grauanteil: float = 0.25
 
     bewegungsgrenze: float = BEWEGUNGSGRENZE
@@ -164,6 +202,13 @@ class Protokollzeile:
     Konzept: "Je Iteration werden Nachgiebigkeit, Volumen, Festigkeitswert G_k
     je Lastfall, Grauanteil und maximale Aenderung protokolliert." G_k kommt
     mit M6 dazu.
+
+    **Zwei Masse fuer die Aenderung, und beide gehoeren hierher.** Das Konzept
+    verlangt die **maximale** Aenderung im Protokoll -- die steht in
+    `aenderung`. Der Abbruch sieht dagegen auf `aenderung_rms`, weil das
+    Maximum von einzelnen springenden Randelementen bestimmt wird und nie
+    klein wird (Begruendung bei `Konstanten`). Wer den Verlauf liest, soll
+    beides sehen: woran abgebrochen wird und was das Konzept nennt.
     """
 
     iteration: int
@@ -171,6 +216,7 @@ class Protokollzeile:
     volumenanteil: float
     grauanteil: float
     aenderung: float
+    aenderung_rms: float
     strafexponent: float
     beta: float
     sekunden: float
@@ -350,6 +396,34 @@ PRUEFFENSTER = 20
 PENDELGRENZE = 0.01
 
 
+def darf_abbrechen(zeile: Protokollzeile, k: Konstanten) -> bool:
+    """Ist der Lauf fertig? Die Abbruchregel an einer Stelle, nicht in der Schleife.
+
+    Konzept: "Abbruch bei kleiner Aenderung von x und kleinem Grauanteil, dazu
+    ein Iterationslimit."
+
+    Drei Bedingungen, alle noetig:
+
+    1. **Die Fortsetzung ist durch** (`fortsetzung_fertig_ab`). Vorher stehen p
+       und beta noch nicht auf ihren Endwerten; ein Abbruch liesse den Lauf bei
+       weichem Material und flacher Projektion stehen.
+    2. **Die Aenderung der Entwurfsvariablen ist klein** -- gemessen an der
+       Wurzel aus dem Mittel der Quadrate, nicht am Maximum. Warum, steht bei
+       `Konstanten.abbruch_aenderung`.
+    3. **Der Grauanteil ist klein.** Ein Entwurf, der noch breiig ist, ist
+       nicht fertig, auch wenn er sich kaum noch bewegt.
+
+    Als eigene Funktion, weil eine Regel, die in einer Schleife steht, nur
+    ueber einen ganzen Lauf pruefbar ist -- und ein Lauf, der wirklich
+    konvergiert, braucht ueber hundert Iterationen.
+    """
+    return (
+        zeile.iteration + 1 >= k.fortsetzung_fertig_ab
+        and zeile.aenderung_rms <= k.abbruch_aenderung
+        and zeile.grauanteil <= k.abbruch_grauanteil
+    )
+
+
 def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tuple[str, ...]:
     """Sucht nach Anzeichen, dass der Lauf nicht auskonvergiert ist.
 
@@ -502,7 +576,11 @@ def optimiere(
                 np.array([werte.volumenanteil / ziel_volumenanteil - 1.0]),
                 (werte.d_volumenanteil / ziel_volumenanteil)[None, :],
             )
-            aenderung = float(np.abs(neu - x).max())
+            abstand = np.abs(neu - x)
+            aenderung = float(abstand.max())
+            # Die Wurzel aus dem Mittel der Quadrate: Sie faellt mit dem ganzen
+            # Feld und nicht mit dem lautesten Element darin.
+            aenderung_rms = float(np.sqrt(np.mean(abstand**2)))
             x = neu
             geschafft = iteration - erste_iteration + 1
 
@@ -512,6 +590,7 @@ def optimiere(
                 volumenanteil=werte.volumenanteil,
                 grauanteil=werte.grauanteil,
                 aenderung=aenderung,
+                aenderung_rms=aenderung_rms,
                 strafexponent=p,
                 beta=k.beta(iteration),
                 sekunden=time.perf_counter() - beginn,
@@ -527,14 +606,7 @@ def optimiere(
                     checkpoint_datei, x, iteration + 1, bezug, treiber.zustand(), kennung
                 )
 
-            # Abbruch erst, wenn die Fortsetzung durch ist -- sonst bliebe der
-            # Lauf bei weichem p und flachem beta stehen.
-            fertig = iteration + 1 >= k.fortsetzung_fertig_ab
-            if (
-                fertig
-                and aenderung <= k.abbruch_aenderung
-                and (werte.grauanteil <= k.abbruch_grauanteil)
-            ):
+            if darf_abbrechen(zeile, k):
                 abbruchgrund = "konvergiert"
                 break
     finally:

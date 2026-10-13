@@ -52,6 +52,7 @@ def protokoll(anzahl: int = 3) -> list[Protokollzeile]:
             volumenanteil=0.4,
             grauanteil=0.3 - 0.05 * i,
             aenderung=0.1 / (i + 1),
+            aenderung_rms=0.01 / (i + 1),
             strafexponent=3.0,
             beta=8.0,
             sekunden=0.5,

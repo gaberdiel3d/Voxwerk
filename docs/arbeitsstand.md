@@ -472,6 +472,28 @@ Zwei Dinge, die dabei herauskamen: `offset` als das fehlende Zustandsfeld
 zahlenmaessig auch auf die falsche Bauteillage passt. Einzelheiten in
 `befunde.md`, "Bitgenaues Fortsetzen: `offset` war das fehlende Feld".
 
+### Das Abbruchkriterium greift jetzt (13.10.2026)
+
+Der zweite der beiden Vorlaeufe vor M6. Seit M2 stand `max|dx| <= 1e-3` in der
+Schleife, und seit M2 war es unerreichbar: Jeder Lauf fuhr die vollen 150
+Iterationen, `abbruchgrund` sagte immer "iterationsgrenze".
+
+Umgestellt auf **dieselbe Groesse mit einem robusten Mass** -- die Wurzel aus
+dem Mittel der Quadrate von `|dx|`, Schwelle 5e-3. Das Konzept nennt die
+Groesse ("Aenderung der Entwurfsvariablen") mit Belegstufe [A] und dem Auftrag
+an M2, sie abzustimmen; das Mass nennt es nicht. Es ist also keine Abweichung,
+sondern die Abstimmung, die vorgesehen war -- derselbe Weg, auf dem `beta_ende`
+von 8 auf 16 ging.
+
+Nebenbei ist die Regel aus der Schleife in `darf_abbrechen` gewandert und
+damit erstmals pruefbar: sechs Tests, darunter der entscheidende, dass ein
+Maximum in Hoehe der Bewegungsgrenze den Abbruch nicht mehr aufhaelt.
+
+Offen und vorgemerkt: Die Schwelle liegt im Bereich der eigenen Schwankung von
+`rms` (0,004 bis 0,005 am Laufende). Die gesparten 12 bis 21 Iterationen sind
+deshalb keine Zusage. Verlaesslich waere die Bedingung ueber mehrere
+Iterationen -- ungemessen.
+
 ### M6 bis M8 -- noch nicht begonnen
 
 ---
@@ -817,8 +839,10 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | beta_ende von 8 auf 16 anheben, sonst nichts | **Entscheidung des Nutzers**, Zahlen vollstaendig | Gemessen am isotropen M4-Fall: Mnd faellt von 9,8 auf 2,8 bzw. 0,4 Prozent und die Nachgiebigkeit **zugleich** von 93,41 auf 88,71 bzw. 87,56 -- schaerfer ist also nicht teurer, sondern besser. Mit beta_ende = 8 liegen wir im Grauanteil dort, wo Langelaar ganz ohne Heaviside landet. Beide Vorbehalte sind ausgeraeumt (siehe `befunde.md`, "beta_ende: die beiden fehlenden Messungen"): sechs Laeufe ohne Warnung, Restschwankung 0,003 bis 0,049 Prozent, und der kleinste tragende Durchmesser bleibt in allen Faellen bei 4,750 mm -- weil die Projektion mit eta = 0,5 die Binarisierungsschwelle gar nicht verschieben kann. Wer beta anhebt, muss die Iterationszahl mitanheben: 32 braucht 125 Iterationen allein fuer die Fortsetzung |
 | eta im Lauf nachziehen (volumenerhaltendes Heaviside) | **nur mit Mindestgroessenmessung**, wenn ueberhaupt | Langelaar zieht eta bei jedem beta-Schritt so nach, dass die Volumenbedingung erfuellt bleibt. Unsere Projektion hat eta schon als Parameter, nur die Schleife nutzt es nicht. Das ist dieselbe Stelle, an der Fehler 22 entstand -- nur dort einmalig am Start behandelt statt bei jedem Schritt. **Nachgerechnet hat das aber einen Preis:** eta ist genau der Parameter, der die Binarisierungsschwelle verschiebt (eta = 0,6 erodiert, 0,4 dilatiert). Genau daher kommt Langelaars Laengenskalenverlust, den wir mit festem eta nicht haben |
 | ~~Im Nachweis dieselbe Geometrie auf beiden Seiten~~ | **erledigt, Eintrag war ueberholt** | `nachgiebigkeit_voxelmodell` binarisiert selbst bei 0,5 und bildet Lastflaeche, Volumen **und** Steifigkeit aus derselben Maske; der Docstring sagt es ausdruecklich. Der Eintrag stand trotzdem noch als offen da und ist beim Durchsehen am 13.10.2026 aufgefallen -- eine erledigte Zeile, die offen aussieht, kostet beim naechsten Mal dieselbe Pruefung noch einmal |
-| Abbruchkriterium auf die Nachgiebigkeit umstellen statt auf max abs(drho) | **Entscheidung des Nutzers steht aus** | Die Schwelle 1e-3 auf die Maximumsnorm ist unerreichbar: Einzelne Randelemente springen immer (Fehler 26), gemessen 0,14 bis 0,20 bei Iteration 150, waehrend c nur noch um 0,02 bis 0,04 % schwankt. Jeder Lauf laeuft deshalb die vollen 150 Iterationen, und `abbruchgrund` sagt immer dasselbe. `pruefe_konvergenz` misst die richtige Groesse schon -- die beiden Stellen widersprechen sich. Die neue Schwelle muesste an mehreren Aufgaben gemessen werden, ist also keine Zeile Arbeit |
+| ~~Abbruchkriterium auf die Nachgiebigkeit umstellen statt auf max abs(drho)~~ | **erledigt 13.10.2026, aber anders als vorgeschlagen** | Nicht auf die Nachgiebigkeit -- die verwechselt die Ebene **vor** dem letzten beta-Sprung mit Konvergenz und feuert genau bei `fortsetzung_fertig_ab`, mit 11 bis 19 Prozent Abweichung im Entwurf. Stattdessen dieselbe **Groesse** wie im Konzept (Aenderung von x) mit einem robusten **Mass**: die Wurzel aus dem Mittel der Quadrate, Schwelle 5e-3. Damit bleibt es innerhalb des Konzepts, das die Abstimmung in M2 ohnehin vorsieht. Gemessen: feuert bei 137 und 128, Bauteil weicht um 0,00 und 0,21 Prozent ab -- weniger als die 0,36 Prozent zwischen einem 150er- und einem 250er-Lauf. Siehe `befunde.md`, "Das Abbruchkriterium" |
 | Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung kaeme besser vor dem Lauf als danach |
+| Abbruchbedingung ueber mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert spaeter oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
+| Das Verhaeltnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der naechsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdruecklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 traegt 17). Als Zahl ohne Urteil haette sie mir Fehler 59 erspart: Ich haette 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
 | Unterbefehl `fortsetze` fuer die Kommandozeile | zusammen mit dem MMA-Zustand im Checkpoint | Die Schleife kann Checkpoints schreiben und lesen; der Befehl nutzt beides nicht. Einen Checkpoint zu schreiben, ohne fortsetzen zu koennen, waere eine halbe Sache -- und bitgenau fortsetzen geht erst, wenn `xold1`, `xold2` und c0 darin stehen (Zeile weiter oben). Bei einem halbstuendigen Lauf am echten Teil ist das kein Luxus |
 
 ---
@@ -827,7 +851,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 Stand 13.10.2026, nach M5 und dem Kommandozeilenbefehl:
 
-- 904 Tests, alle gruen; Laufzeit rund 380 s. **Kein uebersprungener Test** --
+- 930 Tests, alle gruen; Laufzeit rund 407 s. **Kein uebersprungener Test** --
   die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch, weil Smart
   App Control das Programm blockierte (siehe `umgebung.md`)
 - ruff sauber (`check` und `format`), beides nach dem Abschalten von SAC

@@ -20,6 +20,7 @@ from strukturoptimierer.optimize import (
     MmaOptimierer,
     OcOptimierer,
     Protokollzeile,
+    darf_abbrechen,
     lies_checkpoint,
     optimiere,
     pruefe_konvergenz,
@@ -32,7 +33,10 @@ class TestKonstanten:
     """Die internen Konstanten und die Fortsetzung.
 
     Konzept, "Rechengenauigkeit": "hoechstens 150 Iterationen, beta bis 8,
-    Abbruchtoleranz 1e-3 fuer die Aenderung der Entwurfsvariablen."
+    Abbruchtoleranz 1e-3 fuer die Aenderung der Entwurfsvariablen" -- mit
+    Belegstufe [A] und dem Auftrag "M2 stimmt sie ab". Zwei der drei Werte sind
+    inzwischen abgestimmt; **jede Abweichung steht hier mit ihrer Messung**,
+    damit sie nicht unbemerkt eintritt.
     """
 
     def test_die_startwerte_des_konzepts_sind_eingetragen(self):
@@ -44,7 +48,17 @@ class TestKonstanten:
         # gleichzeitig um 5 Prozent, ohne dass Konvergenz oder
         # Mindestdurchmesser leiden.
         assert k.beta_ende == 16.0
-        assert k.abbruch_aenderung == 1e-3
+        # Dieselbe Belegstufe [A] und derselbe Auftrag an M2 wie bei beta: Das
+        # Konzept nennt 1e-3 und die **Groesse** ("Aenderung der
+        # Entwurfsvariablen"), nicht das **Mass**. Dass daraus das Maximum
+        # wurde, machte die Schwelle unerreichbar -- einzelne Randelemente
+        # springen immer, am Testteil stand bei Iteration 149 max|dx| = 0,1696.
+        # Nachgeholt in spikes/aenderungsmass.py: Die Schwelle gilt jetzt fuer
+        # die Wurzel aus dem Mittel der Quadrate und steht auf 5e-3. Damit
+        # feuert der Abbruch bei Iteration 137 und 128, und das Bauteil weicht
+        # um 0,00 bzw. 0,21 Prozent ab -- weniger als die 0,36 Prozent, um die
+        # sich ein 150er-Lauf ohnehin von einem 250er unterscheidet.
+        assert k.abbruch_aenderung == 5e-3
         # Nachgemessen, nicht geschaetzt: ein auskonvergierter Entwurf erreicht
         # mit beta = 16 noch 0,027 bis 0,045, mit beta = 8 waren es 0,10 bis 0,17.
         assert k.abbruch_grauanteil == 0.25
@@ -126,7 +140,7 @@ class TestKonvergenzpruefung:
     um 0,0 bis 0,3 %, bei 34 % um 5,7 % (MMA) bis 22,4 % (OC).
     """
 
-    def zeilen(self, werte, aenderung=0.001):
+    def zeilen(self, werte, aenderung=0.001, aenderung_rms=0.0001):
         return [
             Protokollzeile(
                 iteration=i,
@@ -134,6 +148,7 @@ class TestKonvergenzpruefung:
                 volumenanteil=0.4,
                 grauanteil=0.1,
                 aenderung=aenderung,
+                aenderung_rms=aenderung_rms,
                 strafexponent=3.0,
                 beta=8.0,
                 sekunden=0.1,
@@ -175,6 +190,7 @@ class TestProtokollzeile:
             volumenanteil=0.4,
             grauanteil=0.3,
             aenderung=0.02,
+            aenderung_rms=0.002,
             strafexponent=2.0,
             beta=2.0,
             sekunden=0.5,
@@ -633,3 +649,88 @@ class TestKennung:
             kennung={"lage": "flach"},
         )
         assert lies_checkpoint(datei).kennung == {"lage": "flach"}
+
+
+class TestDarfAbbrechen:
+    """Die Abbruchregel. Drei Bedingungen, und alle drei muessen her.
+
+    Die Regel steht als eigene Funktion da, weil eine Regel in einer Schleife
+    nur ueber einen ganzen Lauf pruefbar waere -- und ein Lauf, der wirklich
+    konvergiert, braucht ueber hundert Iterationen. So ist sie in
+    Millisekunden pruefbar.
+    """
+
+    def zeile(self, **ersetzungen):
+        werte = {
+            "iteration": 149,
+            "nachgiebigkeit": 10.0,
+            "volumenanteil": 0.4,
+            "grauanteil": 0.05,
+            "aenderung": 0.2,
+            "aenderung_rms": 0.001,
+            "strafexponent": 3.0,
+            "beta": 16.0,
+            "sekunden": 0.1,
+        }
+        werte.update(ersetzungen)
+        return Protokollzeile(**werte)
+
+    def test_ein_fertiger_lauf_darf_abbrechen(self):
+        assert darf_abbrechen(self.zeile(), Konstanten())
+
+    def test_das_maximum_haelt_den_abbruch_nicht_auf(self):
+        """Der Kern der Umstellung vom 13.10.2026.
+
+        `max|dx| = 0,2` ist die Bewegungsgrenze -- so gross wird das Maximum
+        in jedem Lauf, weil einzelne Randelemente immer springen. Vorher hat
+        genau das den Abbruch verhindert, in **jedem** Lauf.
+        """
+        assert darf_abbrechen(self.zeile(aenderung=0.2, aenderung_rms=0.001), Konstanten())
+
+    def test_eine_grosse_rms_aenderung_haelt_ihn_auf(self):
+        """Die Gegenprobe: Bewegt sich das ganze Feld, ist der Lauf nicht fertig."""
+        assert not darf_abbrechen(self.zeile(aenderung_rms=0.05), Konstanten())
+
+    def test_vor_dem_ende_der_fortsetzung_wird_nicht_abgebrochen(self):
+        """Sonst bliebe der Lauf bei weichem p und flachem beta stehen."""
+        k = Konstanten()
+        frueh = k.fortsetzung_fertig_ab - 2
+        assert not darf_abbrechen(self.zeile(iteration=frueh), k)
+        assert darf_abbrechen(self.zeile(iteration=k.fortsetzung_fertig_ab - 1), k)
+
+    def test_ein_breiiger_entwurf_ist_nicht_fertig(self):
+        """Auch wenn er sich kaum noch bewegt."""
+        assert not darf_abbrechen(self.zeile(grauanteil=0.5), Konstanten())
+
+    def test_die_schwelle_gilt_fuer_die_rms_und_ist_gemessen(self):
+        """5e-3, gemessen an den Faellen aus `beta_ende.py`.
+
+        Bei dieser Schwelle feuert das Kriterium bei Iteration 137 und 128 und
+        laesst das Bauteil um 0,00 bzw. 0,21 Prozent abweichen -- weniger als
+        die 0,36 Prozent, um die sich der 150-Iterationen-Lauf ohnehin vom
+        250er unterscheidet. Siehe `befunde.md`.
+        """
+        assert Konstanten().abbruch_aenderung == 5e-3
+        k = Konstanten()
+        assert darf_abbrechen(self.zeile(aenderung_rms=5e-3), k)
+        assert not darf_abbrechen(self.zeile(aenderung_rms=5.1e-3), k)
+
+
+class TestAenderungsmasse:
+    """Beide Masse stehen im Protokoll, und sie sind nicht dasselbe."""
+
+    def test_der_lauf_protokolliert_maximum_und_rms(self):
+        _, _, f = kragbalken(8, 4, 2)
+        ergebnis = optimiere(f, ziel_volumenanteil=0.4, konstanten=Konstanten(max_iterationen=3))
+        for zeile in ergebnis.protokoll:
+            # Die rms kann nie groesser sein als das Maximum -- und ist bei
+            # einem Feld, in dem einzelne Elemente springen, deutlich kleiner.
+            assert 0.0 <= zeile.aenderung_rms <= zeile.aenderung
+
+    def test_beide_stehen_im_json(self):
+        """Der Verlauf soll beides zeigen: woran abgebrochen wird und was das
+        Konzept nennt."""
+        _, _, f = kragbalken(8, 4, 2)
+        ergebnis = optimiere(f, ziel_volumenanteil=0.4, konstanten=Konstanten(max_iterationen=2))
+        daten = json.loads(ergebnis.protokoll[0].als_json())
+        assert "aenderung" in daten and "aenderung_rms" in daten
