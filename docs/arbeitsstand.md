@@ -325,6 +325,71 @@ Offen, in dieser Reihenfolge:
    Lage "flach" eingehalten (6,571 gegen 6,0 mm). Siehe `befunde.md`,
    "Die zwei Nachmessungen von M5"
 
+### Kommandozeilenbefehl -- **gebaut** (13.10.2026), zwischen M5 und M6
+
+Kein Meilenstein des Konzepts, sondern ein Zwischenschritt auf Wunsch des
+Nutzers: Er soll seine eigenen Teile rechnen koennen, bevor die GUI (M8)
+kommt. Der Anlass ist gemessen und nicht erfunden -- der Abnahmefall mit
+echter CAD-Geometrie hat vier Fehler gefunden, die 800 Einheitentests nicht
+gefunden hatten. Alle vier lagen **zwischen** gepruefen Bausteinen. Wer selbst
+rechnen kann, findet mehr davon; das ist der ganze Zweck.
+
+`src/strukturoptimierer/cli.py`, zwei Unterbefehle:
+
+```
+python -m strukturoptimierer pruefe lauf.yaml
+python -m strukturoptimierer rechne lauf.yaml
+```
+
+`pruefe` liest die Konfiguration und baut die Aufgabe, **ohne** zu rechnen.
+Am Testteil sind das Sekunden gegen eine halbe Stunde, und es faengt
+Tippfehler, bevor sie Rechenzeit kosten. Die Lage wird dabei **vor** dem Laden
+der CAD-Datei geprueft -- `baue_aufgabe` prueft denselben Namen auch, aber
+erst danach, und das Laden samt Vernetzen kostet bei einem echten Bauteil eine
+Minute.
+
+Drei Entscheidungen, die ich getroffen habe:
+
+* **Der Verlauf wird waehrend des Laufs geschrieben, nicht danach.** Die
+  Schleife kann `verlauf.jsonl` selbst fuehren; bricht ein langer Lauf ab, ist
+  er dann trotzdem da. Eine Zeile je Iteration geht zugleich auf die Konsole
+  (`--still` schaltet sie ab) -- ein halbstuendiger Lauf ohne Lebenszeichen
+  laesst den Nutzer raten, ob das Programm rechnet oder haengt.
+* **Gemessen wird am fertigen Netz, nicht am Voxelfeld.** Das Netz ist, was
+  der Nutzer druckt, und alles andere im Bericht (Netzbefund, Brueckenpruefung)
+  steht ohnehin am Netz.
+* **Kein Ersatzwert, wenn eine Messung nicht geht.** Laesst sich der kleinste
+  Durchmesser nicht messen, bleibt die Zeile im Bericht leer und der Grund
+  steht als Warnung darin. Eine erfundene Zahl waere schlimmer als keine.
+
+**Dieser Stand rechnet keinen Festigkeitsnachweis.** Der Bericht weist den
+Abschnitt als offen aus -- und der Befehl sagt es zusaetzlich am Ende jedes
+Laufs auf der Konsole. Wer den Bericht nicht oeffnet, muss es trotzdem
+erfahren: Ein Ergebnis, das steif ist und die Zielmasse trifft, sieht fertig
+aus und ist es nicht.
+
+Ein Fehler, den ich beim Bauen gemacht habe, ist es wert, hier zu stehen: Ich
+habe dem Bericht die **falsche Messung** uebergeben. `duenne_stellen` meint
+`DuenneStelle` aus `finde_duenne_stellen` (morphologische Oeffnung am Netz),
+ich habe `Merkmal` aus der Voxelmessung uebergeben. Es lief fehlerfrei, weil
+beide Typen `schicht`, `ort_mm` und `flaeche_mm2` heissen -- und es war
+trotzdem die andere Groesse: Die Voxelmessung gibt die Groesse eines Merkmals,
+die Netzmessung findet eine duenne Stelle **an** einem dicken Koerper. Genau
+so sehen Optimierungsergebnisse aus. Gefunden habe ich es nicht durch einen
+Test, sondern beim Nachlesen, was der Bericht in dieser Zeile behauptet
+("ueber die morphologische Oeffnung gefunden"). Lehre: Gleiche Feldnamen sind
+kein Beleg fuer dieselbe Bedeutung, und ein Durchlauf ohne Ausnahme ist kein
+Beleg dafuer, dass das Richtige gerechnet wurde.
+
+19 Tests, darunter einer, der den Befehl als eigenen Prozess ueber
+`python -m` aufruft -- alle anderen rufen `haupt` direkt und wuerden einen
+Fehler in `__main__.py` oder im Rueckgabewert nicht bemerken.
+
+Vorgemerkt, nicht gebaut: ein Unterbefehl `fortsetze`. Die Schleife kann
+Checkpoints schreiben und lesen, aber der MMA-Zustand fehlt darin (steht schon
+in den Verbesserungen). Einen Checkpoint zu schreiben, ohne fortsetzen zu
+koennen, waere eine halbe Sache.
+
 ### M6 bis M8 -- noch nicht begonnen
 
 ---
@@ -390,6 +455,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 53 | Der Brueckenterm nahm ein **schwebendes** geschuetztes Element als tragfaehigen Anker. Das Konzept definiert `Anker = smin(rho, Stuetz)`; der Code setzte danach `fest -> 1`, und damit verankerte der untere Rand eines Schraubenlochs, unter dem nichts stand, eine Bruecke von genau 10 mm -- 60 Elemente, 217,7 mm^2. Anker und Bruecke liegen in derselben Schicht und werden im selben Zug gedruckt; woran die Bruecke haengt, muss zu diesem Zeitpunkt schon tragen | die Netzpruefung am M5-Abnahmefall, und zwar erst, nachdem drei Messfehler in ihr selbst behoben waren |
 | 54 | Fuer die Nachmessung der Mindestgroesse `d_min = 4,0 mm` bei 1,0 mm Voxelkante gewaehlt, um die Faustregel `h <= d_min/3` zu erfuellen -- und **nicht nachgerechnet, was daraus fuer den Filterradius folgt**: `R_xy = 4,0/0,59 = 6,78 mm` auf einem 24 mm breiten Balken, also 28 Prozent. Alle vier Laeufe pendelten, die Messung war unbrauchbar. Dasselbe Muster wie Fehler 42, nur anders herum: damals die Voxelkante geaendert und den Durchmesser stehen gelassen, diesmal den Durchmesser gewaehlt und den Radius nicht gerechnet. In `befunde.md` steht ausserdem ausdruecklich, dass es **keine** einfache Prozentregel gibt -- und ich habe nach einer gegriffen | die Pendel-Warnung in allen vier Laeufen, und ein Grauanteil von 23 Prozent statt der sonst ueblichen 5 |
 | 55 | Den Ueberhangfilter fuer den Vergleichsfall ueber einen **Ueberhangwinkel von 89 Grad** abschalten wollen, in der Annahme, dann sei jede Lage gestuetzt und der Filter wirkungslos. Falsch: Bei 89 Grad ist der Stuetzbereich riesig, Q wird aus hunderten Versaetzen geeicht, und es kam `c = 31.821.785` statt 113 heraus. 89 Grad ist keine Abschaltung, sondern ein anderer Filter. Eine Stufe schaltet man ab, indem man sie **weglaesst** | die Zahl war unmoeglich -- 280.000-fache Nachgiebigkeit |
+| 56 | Dem Bericht die **falsche Messung** uebergeben: `duenne_stellen` meint `DuenneStelle` aus `finde_duenne_stellen` (morphologische Oeffnung am Netz), ich habe `Merkmal` aus der Voxelmessung uebergeben. Es lief fehlerfrei durch, weil beide Typen `schicht`, `ort_mm` und `flaeche_mm2` heissen -- und war trotzdem die andere Groesse: Die Voxelmessung gibt die Groesse eines Merkmals, die Netzmessung findet eine duenne Stelle **an** einem dicken Koerper. Genau so sehen Optimierungsergebnisse aus: duenne Streben an dicken Knoten, alles ein Zusammenhangsgebiet | **kein Test** -- beim Nachlesen, was der Bericht in dieser Zeile behauptet ('ueber die morphologische Oeffnung gefunden') |
 
 ### Was ich daraus mitnehme
 
@@ -492,6 +558,15 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Filter, nicht gar keiner. Wenn ein Vergleich die Wirkung **einer**
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
+
+33. **Gleiche Feldnamen sind kein Beleg fuer dieselbe Bedeutung.** Fehler 56.
+    Zwei Datentypen mit `schicht`, `ort_mm` und `flaeche_mm2` passen
+    syntaktisch in dieselbe Schnittstelle und messen trotzdem Verschiedenes.
+    Ein Durchlauf ohne Ausnahme belegt nicht, dass das Richtige gerechnet
+    wurde -- bei entenartigen Typen belegt er gar nichts. Was eine
+    Schnittstelle **bedeutet**, steht im Docstring und in der
+    Beschriftung der Ausgabe; beides lesen, bevor man etwas hineingibt.
+    Die Beschriftung hat den Fehler gefunden, nicht der Typ.
 
 29. **Bausteine, die jeder fuer sich geprueft sind, sind nicht
     zusammen geprueft.** Fehler 51 -- der schwerste des Tages. Der
@@ -605,14 +680,15 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Im Nachweis dieselbe Geometrie auf beiden Seiten | vor der naechsten M3-Messung mit echtem Optimierungsergebnis | `nachgiebigkeit_voxelmodell` bildet Lastflaeche und Volumen aus `rho > 0,5`, die Steifigkeit aber aus dem vollen Dichtefeld. Bei binaerer Eingabe -- so laufen alle bisherigen Messungen -- ist das dasselbe. Mit einem grauen Feld nicht: nachgemessen bis **2,0 % Abweichung** bei 36 % Graubereich, bei exakt gleichem Volumen. Der Docstring sagt schon, dass binarisiert gemeint ist; dann soll die Funktion es auch erzwingen, statt sich darauf zu verlassen. Hinweis aus einer Durchsicht von aussen (GPT) |
 | Abbruchkriterium auf die Nachgiebigkeit umstellen statt auf max abs(drho) | **Entscheidung des Nutzers steht aus** | Die Schwelle 1e-3 auf die Maximumsnorm ist unerreichbar: Einzelne Randelemente springen immer (Fehler 26), gemessen 0,14 bis 0,20 bei Iteration 150, waehrend c nur noch um 0,02 bis 0,04 % schwankt. Jeder Lauf laeuft deshalb die vollen 150 Iterationen, und `abbruchgrund` sagt immer dasselbe. `pruefe_konvergenz` misst die richtige Groesse schon -- die beiden Stellen widersprechen sich. Die neue Schwelle muesste an mehreren Aufgaben gemessen werden, ist also keine Zeile Arbeit |
 | Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung kaeme besser vor dem Lauf als danach |
+| Unterbefehl `fortsetze` fuer die Kommandozeile | zusammen mit dem MMA-Zustand im Checkpoint | Die Schleife kann Checkpoints schreiben und lesen; der Befehl nutzt beides nicht. Einen Checkpoint zu schreiben, ohne fortsetzen zu koennen, waere eine halbe Sache -- und bitgenau fortsetzen geht erst, wenn `xold1`, `xold2` und c0 darin stehen (Zeile weiter oben). Bei einem halbstuendigen Lauf am echten Teil ist das kein Luxus |
 
 ---
 
 ## Laufende Kennzahlen
 
-Stand 10.10.2026, in M5:
+Stand 13.10.2026, nach M5 und dem Kommandozeilenbefehl:
 
-- 777 Tests, alle gruen; Laufzeit rund 346 s. **Kein uebersprungener Test** --
+- 876 Tests, alle gruen; Laufzeit rund 389 s. **Kein uebersprungener Test** --
   die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch, weil Smart
   App Control das Programm blockierte (siehe `umgebung.md`)
 - ruff sauber (`check` und `format`), beides nach dem Abschalten von SAC
