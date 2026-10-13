@@ -377,9 +377,13 @@ class TestGesaettigterRest:
     def test_die_erste_schicht_ist_das_glatte_minimum_aus_eins_und_null(self):
         """Nicht `sqrt(eps)/2`, sondern der genaue Wert von `smin(1, 0)`.
 
-        `sqrt(eps)/2` ist der Rest, den das glatte Minimum bei **gleichen**
-        Eingaben laesst. Hier sind sie maximal ungleich, und dann steht
-        `(1 - sqrt(1 + eps) + sqrt(eps)) / 2` da -- 0,004975 statt 0,005000.
+        `sqrt(eps)/2` ist der **Grenzwert** des Ueberschusses fuer weit
+        auseinanderliegende Eingaben, nicht der Wert selbst: Bei `smin(1, 0)`
+        steht `(1 - sqrt(1 + eps) + sqrt(eps)) / 2` da, also 0,004975 statt
+        0,005000. Bei **gleichen** Eingaben ist `smin` dagegen exakt und
+        laesst gar nichts stehen; der Ueberschuss waechst mit dem Unterschied
+        der Eingaben. Umgekehrt stand es hier zuerst -- die Durchsicht nach
+        M5 hat es gefunden.
         """
         filter_, hoch = self.schwebende_saeule(self.HOCH)
         genau = (1.0 - np.sqrt(1.0 + filter_.eps) + np.sqrt(filter_.eps)) / 2.0

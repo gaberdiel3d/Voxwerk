@@ -166,7 +166,7 @@ _VEKTORFELDER = {
 }
 
 
-def lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
+def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
     """Liest den Abschnitt 'auswahl' und prueft ihn."""
     if not isinstance(daten, dict) or len(daten) != 1:
         raise ValueError(
@@ -418,7 +418,7 @@ def _lies_lasten(
         lager.append(
             LagerAngabe(
                 name=name,
-                auswahl=lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Lager '{name}'"),
+                auswahl=_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Lager '{name}'"),
             )
         )
     if not lager:
@@ -453,7 +453,7 @@ def _lies_lasten(
                 f"Das Feld 'verteilung' in {stelle} muss '{VERTEILUNGEN[0]}' oder "
                 f"'{VERTEILUNGEN[1]}' sein, angegeben ist {verteilung!r}."
             )
-        auswahl = lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Kraft '{name}'")
+        auswahl = _lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Kraft '{name}'")
         if verteilung == "bolzenpressung" and auswahl.art != "zylinder":
             raise ValueError(
                 f"{stelle} ('{name}') verlangt eine Bolzenpressung, die Auswahl ist aber "
@@ -491,7 +491,7 @@ def _lies_lasten(
         geschuetzt.append(
             GeschuetztAngabe(
                 name=name,
-                auswahl=lies_auswahl(
+                auswahl=_lies_auswahl(
                     abschnitt(eintrag, "auswahl", stelle), f"geschuetzter Bereich '{name}'"
                 ),
             )

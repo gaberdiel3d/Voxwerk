@@ -26,11 +26,21 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.design import Dichtefilter, HeavisideProjektion, Zonenmaske
+from strukturoptimierer.design import (
+    Dichtefilter,
+    Entwurfskette,
+    HeavisideProjektion,
+    Zonenmaske,
+)
 from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
 from strukturoptimierer.optimize import Konstanten
-from strukturoptimierer.optimize.lauf import baue_entwurfskette, baue_funktionale, fuehre_lauf_aus
+from strukturoptimierer.optimize.funktionale import stufe_volumen
+from strukturoptimierer.optimize.lauf import (
+    baue_entwurfskette,
+    baue_funktionale,
+    fuehre_lauf_aus,
+)
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)
@@ -217,3 +227,39 @@ class TestLauf:
             verfahren="direkt",
         )
         assert lauf.ergebnis.volumenanteil == pytest.approx(a.ziel.verbleibender_anteil, abs=5e-3)
+
+
+class TestStufeVolumen:
+    """Welche Kettenstufe das Volumen liefert, wird hergeleitet statt gezaehlt.
+
+    Hier stand einmal die Konstante 1 -- richtig, solange die Kette aus
+    Dichtefilter, Projektion und Zonenmaske bestand. Mit dem Ueberhangfilter
+    waere das Volumen auf der Projektion gebildet worden und nicht auf seiner
+    Ausgabe; das Konzept fuehrt genau das unter "typische Fehler".
+
+    `stufe_volumen` leitet es ab: die **vorletzte** Stufe, also die letzte
+    Dichte vor der Zonenmaske. Bei der Durchsicht nach M5 war das eine
+    Herleitung ohne eigenen Test -- geprueft war nur ihre Wirkung.
+    """
+
+    def test_es_ist_die_vorletzte_stufe(self):
+        kette = baue_entwurfskette(aufgabe())
+        assert stufe_volumen(kette) == len(kette.stufen) - 2
+
+    def test_bei_dieser_kette_ist_es_der_ueberhangfilter(self):
+        kette = baue_entwurfskette(aufgabe())
+        assert isinstance(kette.stufen[stufe_volumen(kette)], Ueberhangfilter)
+
+    def test_ohne_ueberhangfilter_waere_es_die_projektion(self):
+        """Die Herleitung muss auch fuer eine andere Kette stimmen.
+
+        Sonst waere sie nur eine andere Schreibweise fuer die Konstante 1.
+        """
+        a = aufgabe()
+        kette = Entwurfskette(
+            Dichtefilter(a.gitter, a.zonen, r_xy_mm=1.5),
+            HeavisideProjektion(beta=1.0),
+            Zonenmaske(a.zonen),
+        )
+        assert stufe_volumen(kette) == 1
+        assert isinstance(kette.stufen[stufe_volumen(kette)], HeavisideProjektion)

@@ -22,6 +22,7 @@ from strukturoptimierer.core import Gitter  # noqa: E402
 from strukturoptimierer.postprocess.netz import (  # noqa: E402
     GLAETTUNGSSCHRITTE,
     Netzbefund,
+    bettebene_aus_feld,
     pruefe_netz,
     schwelle_fuer_volumen,
     zu_netz,
@@ -377,3 +378,34 @@ class TestBettebene:
         zu_hoch = gitter.ursprung_mm[2] + 100.0
         with pytest.raises(ValueError, match="Bettebene"):
             zu_netz(feld, gitter, bettebene_mm=zu_hoch)
+
+
+def test_die_bettebene_folgt_aus_der_untersten_schicht_mit_material():
+    """Die Herleitung einzeln geprueft, nicht nur durch `zu_netz` hindurch.
+
+    `bettebene_aus_feld` war bei der Durchsicht nach M5 eine Herleitung ohne
+    eigenen Test -- geprueft war nur ihre Wirkung. Marching Cubes legt die
+    Isoflaeche zwischen die leere Schicht darunter und die erste volle, also
+    genau auf die Unterkante der ersten Schicht mit Material; der Wert ist
+    damit `ursprung_z + k_min * h`.
+    """
+    gitter = Gitter(6, 6, 7, h_mm=2.0)
+    for unten in (0, 1, 3):
+        feld = quaderfeld(gitter, (1, 1, unten), (5, 5, 7))
+        erwartet = gitter.ursprung_mm[2] + unten * gitter.h_mm
+        assert bettebene_aus_feld(
+            feld.reshape((gitter.nelz, gitter.nely, gitter.nelx)), gitter, 0.5
+        ) == pytest.approx(erwartet, abs=1e-12)
+
+
+def test_die_bettebene_richtet_sich_nach_der_schwelle():
+    """Graues Material unter der Schwelle zaehlt nicht als Bauteil."""
+    gitter = Gitter(4, 4, 5, h_mm=1.0)
+    feld = np.zeros((gitter.nelz, gitter.nely, gitter.nelx))
+    feld[0] = 0.3  # unter der Schwelle
+    feld[2:] = 1.0
+    assert bettebene_aus_feld(feld, gitter, 0.5) == pytest.approx(
+        gitter.ursprung_mm[2] + 2.0 * gitter.h_mm, abs=1e-12
+    )
+    # Mit einer niedrigeren Schwelle zaehlt die graue Schicht mit.
+    assert bettebene_aus_feld(feld, gitter, 0.2) == pytest.approx(gitter.ursprung_mm[2], abs=1e-12)

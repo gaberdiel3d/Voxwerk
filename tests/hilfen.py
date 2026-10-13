@@ -25,10 +25,15 @@ def _ein_schritt(filter_: Ueberhangfilter, r: float, n_stuetzen: int) -> float:
 def rest_nach_schichten(filter_: Ueberhangfilter, n_stuetzen: int, schichten: int) -> float:
     """Was nach `schichten` ungestuetzten Schichten ueber dem Bett stehen bleibt.
 
-    `sqrt(eps)/2` ist **nicht** diese Zahl, auch nicht fuer die erste Schicht.
-    Es ist der Rest, den das glatte Minimum bei **gleichen** Eingaben laesst;
-    bei maximal ungleichen -- `smin(1, 0)` -- steht dort
-    `(1 - sqrt(1 + eps) + sqrt(eps))/2`, also 0,004975 statt 0,005000. Danach
+    `sqrt(eps)/2` ist nicht diese Zahl. Es ist der Rest, den das glatte Minimum
+    bei **maximal ungleichen** Eingaben laesst -- der Ueberschuss waechst mit
+    dem Unterschied der Eingaben und strebt gegen `sqrt(eps)/2`; bei
+    **gleichen** Eingaben ist `smin` dagegen **exakt**. Nachgerechnet mit
+    eps = 1e-4: `smin(0,5, 0,5)` laesst 0,000000, `smin(0,5, 0,499)` laesst
+    0,000475, `smin(1, 0)` laesst 0,004975, und der Grenzwert ist 0,005000.
+
+    Fuer die erste ungestuetzte Schicht steht deshalb `smin(1, 0)`, also
+    0,004975 und nicht 0,005000. Danach
     waechst der Rest: 0,008720, 0,011769, 0,014316 und so fort, dem Fixpunkt
     aus `gesaettigter_rest` entgegen.
 

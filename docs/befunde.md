@@ -2801,8 +2801,18 @@ dort scheitern.
 
 Noch ein Detail, das dabei auffiel: Die erste getragene Schicht liegt nicht
 bei `sqrt(eps)/2 = 0,005000`, sondern bei 0,004975. `sqrt(eps)/2` ist der
-Rest, den das glatte Minimum bei **gleichen** Eingaben laesst; hier sind sie
-maximal ungleich, und dann steht `(1 - sqrt(1 + eps) + sqrt(eps)) / 2` da.
+**Grenzwert** des Ueberschusses fuer weit auseinanderliegende Eingaben, nicht
+der Wert selbst: Bei `smin(1, 0)` steht `(1 - sqrt(1 + eps) + sqrt(eps))/2`
+da. Bei **gleichen** Eingaben ist `smin` exakt und laesst gar nichts stehen.
+
+**Berichtigung (13.10.2026):** An dieser Stelle, in `tests/hilfen.py` und im
+Mustertest stand es zuerst umgekehrt -- "der Rest bei gleichen Eingaben".
+Das ist falsch, und die Durchsicht nach M5 hat es gefunden. Nachgerechnet mit
+eps = 1e-4: `smin(0,5, 0,5)` laesst 0,000000, `smin(0,5, 0,499)` laesst
+0,000475, `smin(1, 0)` laesst 0,004975, Grenzwert 0,005000. Die **Zahlen** in
+den Befunden waren richtig, die **Erklaerung** war verdreht -- und eine
+verdrehte Erklaerung ist schlimmer als keine, weil der naechste Leser damit
+rechnet.
 
 ### Welche frueheren Messungen der NaN-Gradient betrifft: keine
 
@@ -3586,7 +3596,9 @@ jedem Slicer als Einstellung. In der Optimierung nutzt es niemand.
 
 Nach allen vier Korrekturen des Tages (Bettschicht im Filter, Bettebene im
 Netz, richtungsfreie Spanne, Anker braucht selbst Stuetzung) und der
-Mindestbreite.
+Mindestbreite. Gemessen mit `spikes/m5_abnahme_testteil.py`; die Dichtefelder
+liegen als `ergebnisse/m5_abnahme_{flach,hochkant}.npy`, `--aus-datei` rechnet
+nicht neu.
 
 | Abnahmepunkt | flach | hochkant |
 |---|---|---|
@@ -3715,6 +3727,9 @@ entspricht, ist die offene Frage -- nicht, ob sie konsistent ist.
 
 ## Die zwei Nachmessungen von M5 (13.10.2026)
 
+Gemessen mit `spikes/m5_nachmessungen.py`; die Dichtefelder liegen als
+`ergebnisse/m5_nachmessung_*.npy`.
+
 Stehender Kragarm 52 x 10 x 30 mm, Voxel 1,0 mm, 30 Schichten, `d_min = 3,0`
 (Faustregel genau erfuellt), `R_xy = 5,08 mm` = 9,8 % der Biegehoehe,
 Volumenanteil 0,40. Die Kette wird von Hand gebaut, einmal mit und einmal
@@ -3814,3 +3829,136 @@ Filter dieselbe Zahl --, aber es ordnet die Groesse ein.
   "wir erzwingen es". Voxelzaehlen selbst taugt nicht: nicht
   differenzierbar, und es arbeitet am binarisierten Feld, das waehrend des
   Laufs nicht existiert.
+
+---
+
+## Durchsicht nach M5 (13.10.2026)
+
+Die erste Durchsicht nach dem neuen Verfahren aus `CLAUDE.md`. Sie hat zwei
+echte Fehler und drei Unordnungen gefunden; das rechtfertigt den Schritt.
+
+### 1. Analyse: was ist gemessen, was angenommen
+
+**Gemessen und damit belastbar:**
+
+| Aussage | Zahl |
+|---|---|
+| Filter stimmt mit der Quelle ueberein | Stuetzbereich 5, eps 1e-4, P 40, Q-Formel, beide Glaettungsformeln -- gegen den Volltext geprueft |
+| Schichtrekursion stimmt mit pyMOTO | bitgenau, bei von Hand gleichgesetzter Eichung |
+| Gradient durch die ganze Kette | Differenzenquotient, rel. Fehler 1e-5 bis 1e-9 |
+| Dichteanstieg tritt auf, stoert aber nicht | 62,3 % steigende Graupaare; **kein** Element wechselt beim Nachfiltern die Schwelle |
+| Brueckenterm bringt Steifigkeit | c 260,13 -> 252,51 bei gleichem Volumen, also 2,93 % |
+| MBB, Laengenpaar | E 99,8 gegen 101,0 und W 100,1 gegen 100,0 Prozent |
+| Bewegungsgrenze 0,2 traegt | kein Pendeln; bei 0,4 pendelt es |
+| Filter bricht die Laengenskala nicht | mit und ohne Filter dieselbe gemessene Mindestgroesse |
+| Abnahme am Testteil, Lage flach | alle fuenf Punkte, Mindestgroesse 6,571 gegen 6,0 mm |
+
+**Angenommen und als Annahme vermerkt:**
+
+* Die Benennung der Himmelsrichtungen bei N und S -- unsere stimmt in sich
+  (S nimmt mehr Material weg und ist teurer), ob sie Langelaars entspricht,
+  ist offen. Die 2D-Arbeit ist nicht frei zugaenglich.
+* Dass 180 x 60 bei ihm ein eigenstaendiges Gebiet ist. Erschlossen daraus,
+  dass E und W sich bei ihm unterscheiden.
+* Sein Volumenanteil. Angenommen 0,5.
+* Die Brueckenlaenge von 10 mm ist eine Einstellung, keine Konstante: Zu
+  ihrer Groessenordnung gibt es keine belastbare Quelle.
+
+**Frueherer Befund, der nicht unbesehen weitergilt:** `beta_ende = 16` und
+der beta-Fahrplan sind an einer Kette **ohne** Filter gemessen. Vorgemerkt.
+
+### 2. Aufraeumen
+
+**Toter Code: keiner.** Fuenf oeffentliche Namen kommen nur in ihrer eigenen
+Datei vor; alle fuenf werden dort benutzt. Drei sind oeffentliche
+Rueckgabetypen (`Achsenabbildung`, `Referenzvoxelisierung`) -- das ist
+richtig so. Zwei waren Herleitungen **ohne eigenen Test** und haben jetzt
+einen: `stufe_volumen` (welche Kettenstufe das Volumen liefert) und
+`bettebene_aus_feld`. Der Test fuer `stufe_volumen` prueft auch eine Kette
+**ohne** Ueberhangfilter -- sonst waere die Herleitung nur eine andere
+Schreibweise fuer die Konstante 1.
+
+`lies_auswahl` hiess oeffentlich, ist aber ein modulinterner Helfer und
+heisst jetzt `_lies_auswahl`.
+
+**Ueberholte Dokumentation, zwei Stellen:**
+
+* `quellen_und_primaerliteratur.md` fuehrte Langelaar als "nur Kurzfassung;
+  Volltext noetig, falls du den Filter implementierst". Wir haben ihn
+  implementiert, und der 3D-Volltext ist gelesen. Die Zeile sagt jetzt, was
+  geprueft ist und was nicht -- und benennt die Folge: Weil die 2D-Arbeit
+  fehlt, bleibt bei N und S die Benennung offen.
+* Die beiden neuen Spikes (`m5_abnahme_testteil.py`, `m5_nachmessungen.py`)
+  waren in `befunde.md` nirgends genannt, obwohl jeder andere Befund seinen
+  Spike nennt. Ohne das kann niemand nachrechnen, woher die Abnahmezahlen
+  kommen.
+
+### 3. Optimierung: 3,8-mal schneller, zweimal gemessen
+
+Gemessen, wo die Zeit steckt -- nicht geraten:
+
+| | Zeit |
+|---|---|
+| Netz erzeugen | 1,1 s |
+| Schnitte je Druckschicht | 1,5 s |
+| **Brueckenpruefung** | **198,8 s** |
+
+Innerhalb der Pruefung:
+
+| | Zeit | Anteil |
+|---|---|---|
+| `_offene_enden` (12-Winkel-Scan) | 190,3 s | **97 %** |
+| `_abstand_zur_stuetze` (Einschachtelung) | 6,1 s | 3 % |
+
+Damit war mein Verdacht widerlegt: Die Einschachtelung, die ich fuer den
+Zeitfresser hielt, kostet 3 Prozent.
+
+**Eine erste Idee ist an der Messung gescheitert:** Die Diagonale des
+umschliessenden Rechtecks als billige obere Schranke fuer die Spanne siebt nur
+**9 von 1379** Flaechen aus (0,7 Prozent) -- ein langer schmaler Splitter hat
+eine grosse Diagonale bei winziger Spanne.
+
+**Was traegt:** Der Abstand zur Stuetze braucht die Verankerung nicht, und es
+gilt `r <= Spanne <= 2r`. Liegt schon `2r` unter der Untergrenze, kann keine
+Meldung entstehen -- dann faellt der teure Verankerungstest weg. Das trifft
+86,2 Prozent der Flaechen.
+
+| | vorher | nachher |
+|---|---|---|
+| hochkant | 198,8 s | **51,7 s** |
+| Ergebnis | 1 Meldung, 1596,2 mm^2 | **unveraendert** |
+
+### 4. Richtigkeit: ein echter Fehler in der eigenen Dokumentation
+
+853 Tests gruen, ruff sauber. Die gezielte Durchsicht gegen die Quellen hat
+etwas gefunden, das kein Test treffen konnte, weil es in Prosa stand:
+
+**`sqrt(eps)/2` war verdreht erklaert.** An drei Stellen stand, es sei "der
+Rest, den das glatte Minimum bei **gleichen** Eingaben laesst". Das ist
+falsch. Nachgerechnet mit eps = 1e-4:
+
+| | Ueberschuss ueber das wahre Minimum |
+|---|---|
+| `smin(0,5, 0,5)` -- gleiche Eingaben | **0,000000** |
+| `smin(0,5, 0,499)` | 0,000475 |
+| `smin(1, 0)` -- maximal ungleich | 0,004975 |
+| Grenzwert | 0,005000 |
+
+Der Ueberschuss **waechst mit dem Unterschied der Eingaben** und strebt gegen
+`sqrt(eps)/2`; bei gleichen Eingaben ist `smin` **exakt**. Die aelteren
+Stellen im Code (`fem/operator.py`, `test_ueberhang.py`) hatten es richtig --
+verdreht war es nur dort, wo ich es am 11. und 12.10. neu geschrieben habe.
+
+Die **Zahlen** in allen Befunden waren richtig, die **Erklaerung** war falsch.
+Das ist nicht harmlos: Eine verdrehte Erklaerung ist schlimmer als keine, weil
+der naechste Leser damit rechnet -- und sie ist genau der Grund, warum
+`sqrt(eps)/2` an einem Tag dreimal als falsche Zahl hingeschrieben wurde
+(Fehler 49 und 52). Die Ursache war nicht Unachtsamkeit, sondern ein falsches
+Modell im Kopf.
+
+### Was die Durchsicht wert war
+
+Zwei Fehler, die kein Test gefunden haette (die verdrehte Erklaerung, die
+ueberholte Quellenangabe), zwei Herleitungen ohne Test, ein irrefuehrender
+Name, zwei fehlende Spike-Verweise, und eine Beschleunigung um 3,8 -- bei der
+die erste Idee an der Messung gescheitert ist und die zweite getragen hat.

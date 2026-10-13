@@ -225,13 +225,16 @@ def _offene_enden(flaeche, stuetzflaeche, abstand_mm: float) -> int:
     return min(bewertet, key=lambda b: b[1])[1]
 
 
-def _freie_spanne(teil, stuetzflaeche, beidseitig: bool, genauigkeit_mm: float) -> float:
-    """Die freie Spanne: wie weit das Filament ohne Auflage kommen muss.
+def _abstand_zur_stuetze(teil, stuetzflaeche, genauigkeit_mm: float) -> float:
+    """Der Abstand des entferntesten Punktes der Flaeche zur gestuetzten Flaeche.
 
-    Gemessen wird der Abstand des **entferntesten** Punktes der ungestuetzten
-    Flaeche zur gestuetzten Flaeche. Bei beidseitiger Verankerung wird er
-    verdoppelt: Der entfernteste Punkt einer Bruecke liegt in ihrer Mitte,
-    also eine halbe Spannweite von jeder Seite.
+    Das ist die halbe freie Spanne einer Bruecke und die ganze eines
+    einseitigen Ueberhangs -- verdoppelt wird deshalb erst beim Aufrufer, der
+    die Verankerung kennt. **Dass hier nicht verdoppelt wird, ist kein
+    Detail:** Ohne die Verankerung zu kennen, gilt `r <= Spanne <= 2r`, und
+    damit laesst sich eine Flaeche schon verwerfen, bevor die teure
+    Verankerungspruefung laeuft. Gemessen am Testteil kostete die 190 von
+    196 Sekunden, und 86 Prozent der Flaechen fallen vorher weg.
 
     Das Mass ist **richtungsfrei**, und das ist der Punkt. Zwei Fehler hat es
     hinter sich:
@@ -282,7 +285,7 @@ def _freie_spanne(teil, stuetzflaeche, beidseitig: bool, genauigkeit_mm: float) 
             hoch = mitte
         else:
             tief = mitte
-    return (2.0 if beidseitig else 1.0) * hoch
+    return hoch
 
 
 def pruefe_bruecken(
@@ -370,13 +373,23 @@ def pruefe_bruecken(
             if not isinstance(teil, Polygon) or teil.area <= grenze:
                 continue
             ungestuetzt_gesamt += teil.area
-            offen = _offene_enden(teil, stuetzflaeche, abstand)
-            # **Richtungsfrei gemessen, siehe `_freie_spanne`.** Dort steht
+            # **Zuerst das Billige.** Der Abstand zur Stuetze braucht die
+            # Verankerung nicht, und es gilt `r <= Spanne <= 2r`. Liegt schon
+            # `2r` unter der Untergrenze, kann keine Meldung mehr entstehen --
+            # dann faellt der Verankerungstest weg, und der kostete gemessen
+            # 190 von 196 Sekunden, waehrend die Einschachtelung hier 6
+            # kostet. 86 Prozent der Flaechen fallen so vorher weg.
+            r = _abstand_zur_stuetze(teil, stuetzflaeche, abstand)
+            if 2.0 * r < SPANNE_UNTERGRENZE_SCHICHTEN * schichthoehe_mm:
+                continue
+
+            # Richtungsfrei gemessen, siehe `_abstand_zur_stuetze`. Dort steht
             # auch, welche beiden Fassungen davor standen und woran jede
-            # gescheitert ist.
-            laenge = _freie_spanne(
-                teil, stuetzflaeche, beidseitig=offen == 0, genauigkeit_mm=abstand
-            )
+            # gescheitert ist. Verdoppelt wird bei beidseitiger Verankerung:
+            # Der entfernteste Punkt einer Bruecke liegt in ihrer Mitte, also
+            # eine halbe Spannweite von jeder Seite.
+            offen = _offene_enden(teil, stuetzflaeche, abstand)
+            laenge = r if offen > 0 else 2.0 * r
             ort = (float(teil.centroid.x), float(teil.centroid.y))
 
             # Was zu kurz spannt, um dem Drucker etwas abzuverlangen, wird

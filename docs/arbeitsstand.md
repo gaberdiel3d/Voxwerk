@@ -182,7 +182,21 @@ Offen geblieben, als Entscheidung des Nutzers vorgemerkt: das Abbruchkriterium
 der Schleife (siehe Nebenbefund in `befunde.md`) und die dreistufige
 Werkstoffeingabe.
 
-### M5 Ueberhang- und Brueckenfilter -- angefangen
+### M5 Ueberhang- und Brueckenfilter -- **abgeschlossen** (13.10.2026)
+
+Alle sieben Punkte erledigt, Durchsicht nach dem Verfahren aus `CLAUDE.md`
+gelaufen. Sie hat zwei echte Fehler gefunden, die kein Test haette finden
+koennen -- eine verdrehte Erklaerung von `sqrt(eps)/2` in drei Dateien und
+eine ueberholte Quellenangabe --, dazu zwei Herleitungen ohne eigenen Test,
+einen irrefuehrenden Namen, zwei fehlende Spike-Verweise und eine
+Beschleunigung der Netzpruefung um 3,8 (198,8 auf 51,7 s, Ergebnis
+unveraendert). Einzelheiten in `befunde.md`, "Durchsicht nach M5".
+
+Offen geblieben und vorgemerkt: die Benennung von N und S im MBB-Vergleich
+(braucht die 2D-Arbeit), `beta_ende` mit Filter in der Kette, die
+Kruemelgrenze an der Dicke statt an der Flaeche, und die Mindestgroesse als
+differenzierbare Nebenbedingung.
+
 
 Erledigt:
 
