@@ -36,6 +36,25 @@ Meilensteine dort nicht eigenmächtig ändern; Abweichungen zuerst mit Begründu
 - Bei Unklarheit fragen, nicht raten. Aussagen mit [A] im Konzept sind Annahmen; sie werden
   durch Tests oder Messungen geprüft, nicht vorausgesetzt.
 
+## Nach jedem Meilenstein: Durchsicht (verbindlich)
+
+Ein Meilenstein ist erst abgeschlossen, wenn diese vier Schritte gelaufen sind und ihr
+Ergebnis in `docs/arbeitsstand.md` steht. Der nächste Punkt beginnt danach.
+
+1. **Analyse.** Was hat der Meilenstein geändert, und was ist davon *gemessen* und was
+   *angenommen*? Jede Annahme, die stehen bleibt, wird als solche benannt und vorgemerkt.
+   Dazu: Welche früheren Befunde gelten durch die Änderungen nicht mehr unbesehen?
+2. **Aufräumen.** Toter Code, nicht mehr genutzte Ausgänge, doppelte Herleitungen, überholte
+   Abschnitte in den Dokumenten, Spikes, die eine Frage beantwortet haben und nun nur noch
+   Rechenzeit kosten. Eine Herleitung gehört an **eine** Stelle; steht sie zweimal, wird sie
+   zusammengeführt (Lektion 27).
+3. **Optimierung.** Nur gemessen, nie geraten: zuerst die Laufzeit oder den Speicher messen,
+   dann die Stelle ändern, dann erneut messen. Ohne Vorher-Nachher-Zahl keine Optimierung.
+4. **Richtigkeit.** `python -m pytest` grün, `ruff check` und `ruff format --check` sauber,
+   und eine gezielte Durchsicht des neuen Codes gegen das Konzept und die Primärquellen --
+   nicht nur gegen die eigenen Tests. Tests prüfen, was man sich vorgestellt hat; die
+   Durchsicht fragt, was man sich nicht vorgestellt hat (Lektion 29).
+
 ## Befehle
 - Installation: pip install -e ".[export,test]" (Anführungszeichen für PowerShell)
 - Tests: python -m pytest
