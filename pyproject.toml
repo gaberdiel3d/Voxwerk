@@ -22,6 +22,9 @@ dependencies = [
 #   pythonocc-core  -- STEP-Leser
 #   calculix        -- ccx.exe fuer den Nachweis
 
+[project.scripts]
+strukturoptimierer = "strukturoptimierer.cli:haupt"
+
 [project.optional-dependencies]
 export = [
     "scikit-image>=0.22",

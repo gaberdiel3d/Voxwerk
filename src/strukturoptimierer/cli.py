@@ -1,0 +1,339 @@
+"""Der Befehl, mit dem ein Bauteil aus einer Konfigurationsdatei gerechnet wird.
+
+Bis hierher fuehrte der Weg nur ueber ein eigenes Python-Skript. Der Anlass
+ist gemessen: Der Abnahmefall mit echter CAD-Geometrie hat vier Fehler
+gefunden, die 800 Einheitentests nicht gefunden haben. Alle vier treten nur
+bei echter Geometrie auf, und keiner davon war an einem Baustein zu sehen --
+sie lagen zwischen den gepruefen Bausteinen. Wer selbst rechnen kann, findet
+mehr davon.
+
+Zwei Unterbefehle:
+
+    python -m strukturoptimierer pruefe lauf.yaml
+    python -m strukturoptimierer rechne lauf.yaml
+
+`pruefe` liest die Konfiguration und baut die Aufgabe, **ohne** zu rechnen --
+Sekunden statt einer halben Stunde, und es faengt Tippfehler, bevor sie
+Rechenzeit kosten. `rechne` zieht den ganzen Weg durch.
+
+**Was dieser Stand nicht kann.** Ohne M6 gibt es keinen
+Festigkeitsnachweis. Ein Ergebnis, das steif ist und die Zielmasse trifft,
+sieht fertig aus und ist es nicht. Der Bericht weist den Abschnitt als offen
+aus, und dieser Befehl sagt es zusaetzlich auf der Konsole -- wer den Bericht
+nicht oeffnet, muss es trotzdem erfahren.
+
+Fehler gehen nach stderr und ergeben einen Rueckgabewert ungleich null; die
+Meldungen sind deutsch und nennen die Stelle. Eine Abbruchspur waere fuer
+einen Nutzer keine Auskunft, sondern eine Zumutung.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+from strukturoptimierer.config.lesen import KURZSIMULATION, lies_konfiguration
+from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken
+from strukturoptimierer.manufacturing.mindestdurchmesser import (
+    finde_duenne_stellen,
+    miss_am_netz,
+)
+from strukturoptimierer.optimize import Konstanten, fuehre_lauf_aus
+from strukturoptimierer.postprocess.netz import zu_netz
+from strukturoptimierer.report import (
+    BERICHT_HTML,
+    DICHTEFELD_NPZ,
+    ERGEBNIS_STL,
+    KONFIGURATION_YAML,
+    VERLAUF_JSONL,
+    baue_bericht,
+    kopiere_konfiguration,
+    schreibe_bericht,
+    schreibe_dichtefeld,
+    schreibe_stl,
+)
+
+# Vier Voxel in einer Schicht sind bei dieser Aufloesung kein Bauteil, sondern
+# ein Bruchstueck der Binarisierung. Begruendung in `design.mindestgroesse`.
+#
+# Dass eine *Flaeche* die Breite nicht begrenzt, ist bekannt und gemessen: Ein
+# Band von einer Voxelkante Breite und vier Laenge kommt damit als "tragend"
+# durch. Vorgemerkt in `docs/arbeitsstand.md`; das richtige Mass waere die
+# Dicke. Die beiden Zahlen hier zu verschweigen waere schlimmer -- die
+# Kruemelgrenze trennt richtig, *was* ein Merkmal ist, nur nicht, *ob es dick
+# genug ist*. Dafuer ist `finde_duenne_stellen` da.
+KRUEMEL_VOXEL = 4.0
+
+FEHLT_NOCH = (
+    "Dieser Stand rechnet KEINEN Festigkeitsnachweis -- der Abschnitt Festigkeit "
+    "kommt mit M6. Das Ergebnis ist steif und trifft die Zielmasse; ob es haelt, "
+    "ist damit nicht gesagt."
+)
+
+
+def _lies(pfad: Path):
+    """Konfiguration lesen, mit einer klaren Meldung statt einer Spur."""
+    if not pfad.is_file():
+        raise FileNotFoundError(f"Die Konfigurationsdatei '{pfad}' gibt es nicht.")
+    return lies_konfiguration(pfad)
+
+
+def _pruefe_lage(konfiguration, gewaehlt: str | None) -> None:
+    """Prueft die Lage, **bevor** die Geometrie geladen wird.
+
+    `baue_aufgabe` prueft denselben Namen noch einmal -- aber erst, nachdem es
+    die CAD-Datei geladen und vernetzt hat. Bei einem echten Bauteil ist das
+    eine Minute, die ein Tippfehler nicht kosten muss. Die Pruefung hier
+    ersetzt die dortige nicht, sie kommt ihr nur zuvor.
+    """
+    namen = [flaeche.name for flaeche in konfiguration.bettflaechen]
+    if gewaehlt is not None:
+        if gewaehlt not in namen:
+            raise ValueError(
+                f"Die Bauteillage '{gewaehlt}' steht nicht in der Konfiguration. "
+                f"Angegeben sind: {', '.join(namen)}."
+            )
+        return
+    if konfiguration.richtung_wahl == KURZSIMULATION:
+        raise ValueError(
+            "In der Konfiguration steht 'richtung_wahl: kurzsimulation'. Die Kurzrechnung, "
+            "die unter den Kandidaten waehlt, gehoert zu M7 und ist noch nicht gebaut. "
+            f"Gib die Lage mit --lage an ({', '.join(namen)}) oder setze 'richtung_wahl' "
+            "auf einen dieser Namen."
+        )
+
+
+def _zeige_aufbau(aufbau) -> None:
+    """Was ein Nutzer sehen muss, um zu erkennen, ob er das Richtige rechnet."""
+    gitter = aufbau.aufgabe.gitter
+    zonen = aufbau.aufgabe.zonen
+    print(f"  Bauteillage:   {aufbau.bettflaeche.name}")
+    print(
+        f"  Gitter:        {gitter.nelx} x {gitter.nely} x {gitter.nelz} "
+        f"= {gitter.nel} Elemente, Voxelkante {gitter.h_mm:.3g} mm"
+    )
+    print(
+        f"  Zonen:         {zonen.n_aktiv} aktiv, {int(zonen.fest.sum())} geschuetzt, "
+        f"{int(zonen.leer.sum())} leer"
+    )
+    print(f"  Zielmasse:     {aufbau.aufgabe.zielmasse_t() * 1e6:.3f} g")
+    print(f"  Voxelvolumen:  {aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen")
+    for warnung in aufbau.warnungen:
+        print(f"  Warnung:       {warnung}")
+
+
+def _fortschritt(zeile) -> None:
+    """Eine Zeile je Iteration. Ein halbstuendiger Lauf ohne Lebenszeichen
+    laesst den Nutzer raten, ob das Programm noch rechnet oder haengt."""
+    print(
+        f"    {zeile.iteration:4d}  c = {zeile.nachgiebigkeit:12.4f}  "
+        f"V = {zeile.volumenanteil:.4f}  grau {zeile.grauanteil:6.2%}  "
+        f"dx = {zeile.aenderung:.4f}  p = {zeile.strafexponent:.1f}  "
+        f"beta = {zeile.beta:4.1f}  {zeile.sekunden:5.1f} s",
+        flush=True,
+    )
+
+
+def pruefe(args) -> int:
+    pfad = Path(args.konfiguration)
+    konfiguration = _lies(pfad)
+    print(f"Konfiguration '{pfad.name}' gelesen und geprueft.")
+    _pruefe_lage(konfiguration, args.lage)
+    aufbau = baue_aufgabe(konfiguration, bettflaeche=args.lage)
+    _zeige_aufbau(aufbau)
+    print("\nGerechnet wurde nichts -- dafuer ist 'rechne' da.")
+    return 0
+
+
+def rechne(args) -> int:
+    pfad = Path(args.konfiguration)
+    konfiguration = _lies(pfad)
+    print(f"Konfiguration '{pfad.name}' gelesen und geprueft.")
+    _pruefe_lage(konfiguration, args.lage)
+
+    ziel = Path(args.ausgabe) if args.ausgabe else pfad.parent / "ergebnis"
+    ziel.mkdir(parents=True, exist_ok=True)
+
+    aufbau = baue_aufgabe(konfiguration, bettflaeche=args.lage)
+    _zeige_aufbau(aufbau)
+    aufgabe = aufbau.aufgabe
+
+    konstanten = (
+        Konstanten() if args.iterationen is None else Konstanten(max_iterationen=args.iterationen)
+    )
+    print(f"\nLauf, hoechstens {konstanten.max_iterationen} Iterationen:")
+    begonnen = time.perf_counter()
+    # Der Verlauf wird waehrend des Laufs geschrieben, nicht danach: Bricht ein
+    # langer Lauf ab, ist er dann trotzdem da.
+    lauf = fuehre_lauf_aus(
+        aufgabe,
+        konstanten=konstanten,
+        protokoll_datei=ziel / VERLAUF_JSONL,
+        rueckmeldung=_fortschritt if args.fortschritt else None,
+    )
+    dauer = time.perf_counter() - begonnen
+    ergebnis = lauf.ergebnis
+    print(
+        f"  {ergebnis.abbruchgrund} nach {ergebnis.iterationen} Iterationen, {dauer / 60:.1f} min"
+    )
+    print(
+        f"  Nachgiebigkeit {ergebnis.nachgiebigkeit:.4f} N*mm, Grauanteil "
+        f"{ergebnis.grauanteil:.2%}, Masse {lauf.erreichte_masse_t * 1e6:.3f} g "
+        f"({lauf.massenabweichung:+.2%} gegen das Ziel)"
+    )
+
+    # --- Ausgaben ------------------------------------------------------- #
+    warnungen = list(lauf.warnungen)
+    netz = zu_netz(ergebnis.dichte, aufgabe.gitter)
+    netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
+    schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, ergebnis.dichte, aufgabe.gitter)
+    _, hash_ = kopiere_konfiguration(pfad, ziel / KONFIGURATION_YAML)
+
+    brueckenbefund = pruefe_bruecken(
+        netz,
+        schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
+        winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
+        bruecken_laenge_mm=aufgabe.drucker.bruecken_laenge_mm,
+    )
+
+    # Gemessen wird am **fertigen Netz**, nicht am Voxelfeld: Das Netz ist, was
+    # der Nutzer druckt. Zwei verschiedene Messungen, beide noetig --
+    # `miss_am_netz` gibt die Groesse eines Merkmals, `finde_duenne_stellen`
+    # findet eine duenne Stelle *an* einem dicken Koerper. Genau so sehen
+    # Optimierungsergebnisse aus: duenne Streben an dicken Knoten, alles ein
+    # Zusammenhangsgebiet. Die Begruendung steht bei `finde_duenne_stellen`.
+    gefordert = aufgabe.drucker.min_durchmesser_xy_mm
+    duenne_stellen = finde_duenne_stellen(
+        netz,
+        schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
+        min_durchmesser_mm=gefordert,
+    )
+    kleinster: float | None
+    try:
+        messung = miss_am_netz(
+            netz,
+            schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
+            kruemelgrenze_mm2=KRUEMEL_VOXEL * aufgabe.gitter.h_mm**2,
+        )
+        kleinster = messung.durchmesser_tragend_mm
+    except ValueError as fehler:
+        # Kein Ersatzwert: Der Bericht laesst die Zeile dann weg und nennt den
+        # Grund als Warnung. Eine erfundene Zahl waere schlimmer als keine.
+        kleinster = None
+        warnungen.append(f"Der kleinste Durchmesser war nicht messbar: {fehler}")
+
+    bericht = baue_bericht(
+        eingaben={
+            "Konfiguration": pfad.name,
+            "Konfigurations-Hash": hash_,
+            "Bauteil": konfiguration.bauraum_datei.name,
+            "Bauteillage": aufbau.bettflaeche.name,
+            "Voxelkante": f"{aufgabe.gitter.h_mm:.3g} mm",
+            "Elemente": f"{aufgabe.gitter.nel} ({aufgabe.zonen.n_aktiv} aktiv)",
+            "Werkstoff": aufgabe.material.name,
+        },
+        konstanten={
+            "Iterationen (hoechstens)": str(konstanten.max_iterationen),
+            "gerechnete Iterationen": str(ergebnis.iterationen),
+            "Bewegungsgrenze": f"{konstanten.bewegungsgrenze:.3g}",
+            "Strafexponent p": f"{konstanten.strafexponent_start:.3g} bis "
+            f"{konstanten.strafexponent_ende:.3g}",
+            "Projektionsschaerfe beta": f"{konstanten.beta_start:.3g} bis "
+            f"{konstanten.beta_ende:.3g}",
+            "Filterradius R_xy": f"{lauf.r_xy_mm:.3g} mm",
+            "Abbruchgrund": ergebnis.abbruchgrund,
+        },
+        massen={
+            "Zielmasse": aufgabe.zielmasse_t(),
+            "erreichte Masse": lauf.erreichte_masse_t,
+            "mit geschuetzten Zonen": lauf.gesamtmasse_t,
+        },
+        netzbefund=netzbefund,
+        kleinster_durchmesser_mm=kleinster,
+        duenne_stellen=duenne_stellen,
+        mindestdurchmesser_mm=gefordert,
+        brueckenbefund=brueckenbefund,
+        warnungen=warnungen,
+    )
+    schreibe_bericht(ziel / BERICHT_HTML, bericht)
+
+    print(f"\nGeschrieben nach '{ziel}':")
+    for name in (BERICHT_HTML, ERGEBNIS_STL, DICHTEFELD_NPZ, VERLAUF_JSONL, KONFIGURATION_YAML):
+        print(f"  {name}")
+
+    print(f"\nACHTUNG: {FEHLT_NOCH}")
+    if not brueckenbefund.in_ordnung:
+        print(
+            f"Die Netzpruefung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
+            "Einzelheiten im Bericht."
+        )
+    if duenne_stellen:
+        print(
+            f"{len(duenne_stellen)} Stelle(n) sind duenner als die geforderten "
+            f"{gefordert:.3g} mm -- Einzelheiten im Bericht."
+        )
+    return 0
+
+
+def haupt(argumente: list[str] | None = None) -> int:
+    """Einstiegspunkt. Gibt den Rueckgabewert zurueck, statt zu beenden."""
+    zerleger = argparse.ArgumentParser(
+        prog="strukturoptimierer",
+        description="Topologieoptimierung fuer FDM-Bauteile aus einer Konfigurationsdatei.",
+    )
+    unter = zerleger.add_subparsers(dest="befehl", required=True)
+
+    gemeinsam = argparse.ArgumentParser(add_help=False)
+    gemeinsam.add_argument("konfiguration", help="die YAML-Datei mit der Aufgabe")
+    gemeinsam.add_argument(
+        "--lage",
+        default=None,
+        metavar="NAME",
+        help="Name der Bauteillage aus der Konfiguration; ohne Angabe gilt 'richtung_wahl'",
+    )
+
+    p = unter.add_parser(
+        "pruefe",
+        parents=[gemeinsam],
+        help="Konfiguration und Aufbau pruefen, ohne zu rechnen",
+    )
+    p.set_defaults(fkt=pruefe)
+
+    r = unter.add_parser("rechne", parents=[gemeinsam], help="den ganzen Lauf rechnen")
+    r.add_argument(
+        "--ausgabe",
+        default=None,
+        metavar="ORDNER",
+        help="Ordner fuer die Ergebnisse; ohne Angabe 'ergebnis' neben der Konfiguration",
+    )
+    r.add_argument(
+        "--iterationen",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Obergrenze der Iterationen statt der Voreinstellung",
+    )
+    r.add_argument(
+        "--still",
+        dest="fortschritt",
+        action="store_false",
+        help="keine Zeile je Iteration ausgeben",
+    )
+    r.set_defaults(fkt=rechne, fortschritt=True)
+
+    args = zerleger.parse_args(argumente)
+    try:
+        return int(args.fkt(args))
+    except (ValueError, FileNotFoundError, RuntimeError, MemoryError) as fehler:
+        # Eine Abbruchspur waere fuer einen Nutzer keine Auskunft. Die Meldungen
+        # des Programms nennen die Stelle und sind deutsch; mehr braucht es
+        # hier nicht, und weniger waere zu wenig.
+        print(f"Fehler: {fehler}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(haupt())
