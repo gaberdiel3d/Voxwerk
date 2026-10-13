@@ -390,6 +390,42 @@ Checkpoints schreiben und lesen, aber der MMA-Zustand fehlt darin (steht schon
 in den Verbesserungen). Einen Checkpoint zu schreiben, ohne fortsetzen zu
 koennen, waere eine halbe Sache.
 
+### Erster Lauf am echten Teil -- Fehler 57 und 58 (13.10.2026)
+
+Der Befehl hat beim ersten vollstaendigen Lauf am Testteil (24,6 min,
+`c = 6,4467`, Masse 0,01 Prozent unter dem Ziel) getan, wozu es ihn gibt: Er
+hat zwei Fehler in einer Messung aufgedeckt, die seit M3 im Programm steht.
+Beide sind behoben, Einzelheiten in `befunde.md`, "Der erste Lauf mit dem
+neuen Befehl".
+
+**Fehler 57: Die Oeffnung rechnete mit spitzen Ecken keine Erosion.** Mit
+`join_style="mitre"` entfernte sie Punkte, die weiter vom Rand weg waren als
+der Erosionshalbmesser -- am Testteil 3,219 mm bei einem Halbmesser von
+2,997 mm. Runde Ecken sind nicht eine Einstellung, sondern die Definition: An
+einer einspringenden Ecke ist der Rand der Erosion ein Kreisbogen. Gegen
+geschlossene Loesungen trifft `round` auf 0,04 Prozent, `mitre` unterdrueckt
+den richtigen Eckenrest ganz.
+
+**Fehler 58: Die gemeldete Anzahl war eine Eigenschaft der Abtastung.** 932
+Meldungen bei 0,2 mm Schichthoehe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe
+Geometrie. Der Bericht nennt jetzt den **Flaechenanteil** zuerst; der ist
+gemessen stabil (7,07 / 7,06 / 7,03 / 6,92 Prozent).
+
+Dazu zwei Dinge, die keine Fehler im Code waren, aber Fehler in der
+Darstellung:
+
+* Der Bericht stellte "kleinster Durchmesser 1,727 mm" neben "gefordert
+  6,000 mm". Beides richtig, zusammen irrefuehrend: 169 der 178 Merkmale
+  hielten die Vorgabe ein, der Median lag bei 22,758 mm, und die beiden
+  kleinsten Werte stammen aus den obersten Schichten, wo die geglaettete
+  Isoflaeche auslaeuft. Der Abschnitt nennt jetzt Median, Anzahl und "N von M
+  unter der Vorgabe".
+* **Mein eigener Vorschlag war der schlechtere.** Ich hatte dem Nutzer den
+  Rasterweg mit der Distanztransformation empfohlen und den runden Eckenstil
+  als "nur die kleinste Aenderung" dargestellt. Beim Nachrechnen ist der runde
+  Eckenstil **exakt** -- der Rasterweg haette ein exaktes Verfahren durch ein
+  genaehertes ersetzt. Dem Nutzer gemeldet, gebaut ist der exakte Weg.
+
 ### M6 bis M8 -- noch nicht begonnen
 
 ---
@@ -456,6 +492,8 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 54 | Fuer die Nachmessung der Mindestgroesse `d_min = 4,0 mm` bei 1,0 mm Voxelkante gewaehlt, um die Faustregel `h <= d_min/3` zu erfuellen -- und **nicht nachgerechnet, was daraus fuer den Filterradius folgt**: `R_xy = 4,0/0,59 = 6,78 mm` auf einem 24 mm breiten Balken, also 28 Prozent. Alle vier Laeufe pendelten, die Messung war unbrauchbar. Dasselbe Muster wie Fehler 42, nur anders herum: damals die Voxelkante geaendert und den Durchmesser stehen gelassen, diesmal den Durchmesser gewaehlt und den Radius nicht gerechnet. In `befunde.md` steht ausserdem ausdruecklich, dass es **keine** einfache Prozentregel gibt -- und ich habe nach einer gegriffen | die Pendel-Warnung in allen vier Laeufen, und ein Grauanteil von 23 Prozent statt der sonst ueblichen 5 |
 | 55 | Den Ueberhangfilter fuer den Vergleichsfall ueber einen **Ueberhangwinkel von 89 Grad** abschalten wollen, in der Annahme, dann sei jede Lage gestuetzt und der Filter wirkungslos. Falsch: Bei 89 Grad ist der Stuetzbereich riesig, Q wird aus hunderten Versaetzen geeicht, und es kam `c = 31.821.785` statt 113 heraus. 89 Grad ist keine Abschaltung, sondern ein anderer Filter. Eine Stufe schaltet man ab, indem man sie **weglaesst** | die Zahl war unmoeglich -- 280.000-fache Nachgiebigkeit |
 | 56 | Dem Bericht die **falsche Messung** uebergeben: `duenne_stellen` meint `DuenneStelle` aus `finde_duenne_stellen` (morphologische Oeffnung am Netz), ich habe `Merkmal` aus der Voxelmessung uebergeben. Es lief fehlerfrei durch, weil beide Typen `schicht`, `ort_mm` und `flaeche_mm2` heissen -- und war trotzdem die andere Groesse: Die Voxelmessung gibt die Groesse eines Merkmals, die Netzmessung findet eine duenne Stelle **an** einem dicken Koerper. Genau so sehen Optimierungsergebnisse aus: duenne Streben an dicken Knoten, alles ein Zusammenhangsgebiet | **kein Test** -- beim Nachlesen, was der Bericht in dieser Zeile behauptet ('ueber die morphologische Oeffnung gefunden') |
+| 57 | Die morphologische Oeffnung mit `join_style="mitre"` gerechnet. Damit entfernt die Erosion Punkte, die **weiter vom Rand weg sind als der Erosionshalbmesser** -- am Testteil 3,219 mm bei einem Halbmesser von 2,997 mm. Runde Ecken sind keine Einstellung, sondern die Definition: Die Erosion ist die Menge der Mittelpunkte aller Scheiben mit Halbmesser R im Koerper, und an einer einspringenden Ecke ist ihr Rand ein Kreisbogen. Gewaehlt worden war `mitre`, damit an einer ausreichend dicken Wand nichts stehen bleibt -- das Ziel war richtig, das Mittel falsch: Der Eckenrest ist richtig und `(1-pi/4)*R^2` gross, also die hergeleitete Schranke, die damals gefehlt hat | der erste Lauf am echten Teil: ein Rest der Oeffnung enthielt eine **ganze Scheibe**, was unmoeglich ist |
+| 58 | Im Bericht eine **absolute Anzahl** gemeldet, die mit der Zahl der Schnitte waechst: 932 zu duenne Stellen bei 0,2 mm Schichthoehe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe Geometrie. Dazu "kleinster Durchmesser 1,727 mm" neben "gefordert 6,000 mm" ohne die Verteilung (Median 22,758 mm, 169 von 178 Merkmalen ueber der Vorgabe) | beim Nachmessen derselben Geometrie mit anderer Schichthoehe |
 
 ### Was ich daraus mitnehme
 
@@ -558,6 +596,27 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Filter, nicht gar keiner. Wenn ein Vergleich die Wirkung **einer**
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
+
+34. **Pruefe eine Rechnung gegen eine Eigenschaft, die unabhaengig von der
+    Gestalt gelten muss -- nicht nur gegen Beispiele.** Fehler 57. Alle
+    Tests der Oeffnung prueften Streifen und L-Profile, und genau dort
+    verdeckt der falsche Eckenstil sich selbst. Was den Fehler gefunden
+    hat, war der Satz: Kein Rest einer Oeffnung kann eine ganze Scheibe
+    enthalten. Solche Saetze sind die besseren Tests, weil sie fuer jede
+    Eingabe gelten -- und weil man sie hinschreiben kann, ohne die
+    richtige Antwort vorher zu kennen. Dazu gehoert der zweite Teil:
+    **gegen geschlossene Loesungen rechnen**, wo es sie gibt. Die Ecke
+    eines Rechtecks laesst `(1-pi/4)*R^2` stehen; das kann man ausrechnen,
+    statt es zu messen und zu glauben.
+
+35. **Eine Zahl, die sich mit der Abtastung aendert, ist keine Aussage
+    ueber das Bauteil.** Fehler 58. 932 Meldungen bei 0,2 mm und 85 bei
+    2,0 mm Schichthoehe -- dieselbe Geometrie. Vor dem Melden einer
+    Kennzahl die Frage stellen: Was passiert mit ihr, wenn ich die
+    Aufloesung verdopple? Bleibt sie gleich, ist sie eine Eigenschaft des
+    Bauteils; waechst sie mit, ist sie eine des Verfahrens. Und ein
+    Einzelwert ohne Verteilung ist derselbe Fehler in anderer Gestalt: Er
+    laedt zu einem Schluss ein, den die restlichen Werte nicht tragen.
 
 33. **Gleiche Feldnamen sind kein Beleg fuer dieselbe Bedeutung.** Fehler 56.
     Zwei Datentypen mit `schicht`, `ort_mm` und `flaeche_mm2` passen
@@ -688,7 +747,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 Stand 13.10.2026, nach M5 und dem Kommandozeilenbefehl:
 
-- 876 Tests, alle gruen; Laufzeit rund 389 s. **Kein uebersprungener Test** --
+- 892 Tests, alle gruen; Laufzeit rund 380 s. **Kein uebersprungener Test** --
   die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch, weil Smart
   App Control das Programm blockierte (siehe `umgebung.md`)
 - ruff sauber (`check` und `format`), beides nach dem Abschalten von SAC

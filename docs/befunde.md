@@ -3962,3 +3962,201 @@ Zwei Fehler, die kein Test gefunden haette (die verdrehte Erklaerung, die
 ueberholte Quellenangabe), zwei Herleitungen ohne Test, ein irrefuehrender
 Name, zwei fehlende Spike-Verweise, und eine Beschleunigung um 3,8 -- bei der
 die erste Idee an der Messung gescheitert ist und die zweite getragen hat.
+
+---
+
+## Der erste Lauf mit dem neuen Befehl -- drei Befunde an der Mindestdicke (13.10.2026)
+
+Der Kommandozeilenbefehl ist gebaut, 876 Tests sind gruen, und der erste
+vollstaendige Lauf am Testteil (Lage "flach", 150 Iterationen, 24,6 min,
+`c = 6,4467`, Masse 125,651 g bei 125,659 g Ziel) hat genau das getan, wozu es
+ihn gibt: Er hat drei Dinge an einer Messung aufgedeckt, die seit M3 im Code
+steht und 876 Tests ueberlebt hat.
+
+Der Bericht sagte: **kleinster Durchmesser 1,727 mm, 932 zu duenne Stellen**
+bei 6,0 mm Forderung. In der M5-Abnahme war dieselbe Lage mit **6,571 mm** als
+eingehalten gemessen. Zwei Messungen, zwei Aussagen -- nachgemessen am
+gesicherten Dichtefeld desselben Laufs.
+
+### [1] Die Oeffnung mit spitzen Ecken rechnet keine Erosion
+
+`finde_duenne_stellen` oeffnet mit `join_style="mitre"` und `mitre_limit=8`.
+Damit entfernt die Erosion Punkte, die **weiter vom Rand weg sind als der
+Erosionsradius**. Das darf eine Erosion nicht: Ein Punkt im Abstand `r >= R`
+muss sie behalten, und die Dilatation legt dann die ganze Scheibe zurueck.
+
+Gemessen in einer Schicht in halber Hoehe (z = 12,10 mm, Schnittflaeche
+6453,2 mm2, R = 2,997 mm):
+
+| Eckenstil | Rest | Teile | groesster Rest | sein Innenkreis-r | Mitte in erodiert? |
+|---|---|---|---|---|---|
+| spitz (mitre 8) | 233,2 mm2 | 4 | 184,22 mm2 | **3,219 mm** | **nein** |
+| rund | 243,3 mm2 | 11 | 109,19 mm2 | 2,003 mm | nein |
+
+Mit spitzen Ecken enthaelt der groesste Rest eine **ganze Scheibe** von
+3,219 mm Radius -- bei einem Erosionsradius von 2,997 mm ist das unmoeglich.
+Mit runden Ecken bleibt kein einziger Rest ueber dem Radius, so wie es sein
+muss. Folge: Einzelne Meldungen sind zu gross und schliessen Material ein,
+das die Vorgabe einhaelt.
+
+Zwei Erklaerungen habe ich vorher geprueft und **verworfen**, statt sie zu
+glauben:
+
+* *Die Oeffnung wird je Polygon statt auf der Vereinigung gerechnet, und an
+  einer gemeinsamen Kante bleibt ein Band stehen.* Gemessen ueber zehn
+  Schichten: je Polygon 2627,5 mm2, Vereinigung 2627,5 mm2, Unterschied
+  0,0 Prozent, und in keiner Schicht beruehren sich zwei Polygone. Widerlegt.
+* *Der 40-mm-Streifen laesst bei genau 6,0 mm Breite alles stehen, also ist
+  die Trennung nicht exakt.* Das war **mein** Fehler in der Nachbildung: Der
+  Code erodiert mit `0,5*d*(1-1e-3) = 2,997`, ich mit genau 3,0. Genau dafuer
+  ist die Toleranz da. Der Code ist an dieser Stelle richtig.
+
+**Warum die spitzen Ecken ueberhaupt da sind, und warum das Argument nicht
+traegt.** Sie wurden gewaehlt, damit ein ausreichend dicker Rechteckbereich
+**nichts** stehen laesst. Nachgerechnet ist aber genau das falsch: Die Ecke
+eines Rechtecks wird von keiner Scheibe mit Radius R erreicht, die ganz im
+Rechteck liegt -- der Rest an einer rechtwinkligen Ecke ist
+`(4-pi)/4 * R^2 = 0,215 R^2`, bei R = 3 also 1,93 mm2, und er ist **richtig**.
+Die spitzen Ecken haben diesen richtigen Rest unterdrueckt und dafuer an
+anderen Stellen einen falschen erzeugt.
+
+### [2] Die gemeldete Zahl ist keine Eigenschaft des Bauteils
+
+Dieselbe Geometrie, nur andere Schichthoehe:
+
+| Schichthoehe | Stellen | Restflaeche | kleinster Durchmesser |
+|---|---|---|---|
+| 0,2 mm (Drucker) | 932 | 28 655,1 mm2 | 1,727 mm |
+| 1,0 mm | 177 | 5 633,1 mm2 | 6,645 mm |
+| 2,0 mm | 85 | 2 663,4 mm2 | 8,014 mm |
+
+Die Zahl der Meldungen waechst **wie die Zahl der Schnitte** -- halbe
+Schichthoehe, doppelt so viele Meldungen. Eine absolute Anzahl ist damit
+keine Aussage ueber das Bauteil, sondern ueber die Abtastung. Die
+maszstabsfreie Groesse ist der **Flaechenanteil**: in der Schicht bei
+z = 12,10 mm sind es 233,3 von 6453,2 mm2, also 3,6 Prozent.
+
+Ohne Glaettung bei 0,2 mm: 1029 Stellen und 5,466 mm statt 1,727 mm. Die
+Glaettung traegt also zum kleinsten Durchmesser bei, nicht aber zur Anzahl.
+
+### [3] Die 1,727 mm sind richtig gemessen und falsch eingeordnet
+
+Sie sind **kein** Messfehler. Bei 0,2 mm Schichthoehe gibt es am Testteil
+wirklich einen Schnitt mit 24,34 mm2 und einem Innenkreis von 1,727 mm --
+bei z = 22,10 mm, also nahe der Oberkante (Bauhoehe 23,9 mm). Die Verteilung
+ueber alle 178 tragenden Merkmale in 120 Schichten:
+
+| | Wert |
+|---|---|
+| kleinster Durchmesser | 1,727 mm |
+| 5-Prozent-Quantil | 6,191 mm |
+| **Median** | **22,758 mm** |
+| unter 6,0 mm | **9 von 178 (5,1 %)** |
+
+Von den neun liegen drei in den obersten fuenf Prozent der Bauhoehe; die
+beiden kleinsten (1,727 und 1,901 mm) sitzen bei z = 22,10 und z = 23,90 mm,
+die zweite ist die **oberste Schicht ueberhaupt**. Dort laeuft die geglaettete
+Isoflaeche aus, und ein 0,2 mm hoher Schnitt durch eine auslaufende Kuppe ist
+schmal -- das ist Geometrie, kein Mangel. Vier weitere liegen bei z = 5,7 bis
+6,3 mm mit 5,67 bis 5,86 mm, also knapp unter der Vorgabe und ueber vier
+Schichten durchgehend; das ist der einzige Fund, der eine echte Engstelle
+sein koennte.
+
+Bei 1,0 mm Schichthoehe ist **keines** der 34 Merkmale unter 6,0 mm.
+
+Der Widerspruch zur Voxelmessung (6,571 mm, 0 Merkmale unter 6,0) ist damit
+aufgeloest: Sie misst je **Voxelschicht** (2,0 mm), die Netzmessung je
+**Druckschicht** (0,2 mm). Beide Zahlen sind richtig; sie beantworten
+verschiedene Fragen. Der Bericht stellt die eine davon neben "gefordert
+6,000 mm" und legt damit eine Lesart nahe ("das Bauteil haelt die Vorgabe
+nicht ein"), die die 169 von 178 Merkmalen ueber der Vorgabe nicht erwaehnt.
+
+### Was daraus folgt
+
+Der Fund gehoert in dieselbe Reihe wie die Kruemelgrenze aus M5: **ein
+Flaechenmass begrenzt keine Breite, und eine absolute Anzahl haengt an der
+Abtastung.** Die Entscheidung, wie die Mindestdicke kuenftig gemessen und
+gemeldet wird, liegt beim Nutzer; die Zahlen dafuer stehen hier.
+
+### Behoben -- und mein eigener Vorschlag war der schlechtere
+
+Ich hatte dem Nutzer zwei Wege vorgelegt und den **Rasterweg** mit der
+Distanztransformation empfohlen; er hat ihn gewaehlt. Beim Nachrechnen stellte
+sich mein Vergleich als falsch heraus: Ich hatte den zweiten Weg als "nur die
+kleinste Aenderung" dargestellt, dabei ist er **exakt**.
+
+Der runde Eckenstil ist nicht eine Einstellung unter mehreren, sondern die
+Definition. Die Erosion ist die Menge der Mittelpunkte aller Scheiben mit
+Halbmesser R, die ganz im Koerper liegen; an einer einspringenden Ecke ist ihr
+Rand deshalb ein **Kreisbogen** um die Ecke. Gegen Gestalten mit geschlossener
+Loesung (R = 3 mm, 64 Segmente), Restflaeche in mm^2:
+
+| Gestalt | erwartet | rund | spitz |
+|---|---|---|---|
+| Rechteck 40 x 20 | 7,7257 | 7,7285 (+0,04 %) | **0,0000** |
+| Rechteck 8 x 8 | 7,7257 | 7,7285 (+0,04 %) | **0,0000** |
+| Scheibe r = 5 | 0,0000 | 0,0003 | 0,0000 |
+| Streifen 40 x 5,9 | 236,0000 | 236,0000 | 236,0000 |
+| L-Profil, Schenkel 20 mm | 9,6571 | 9,6606 (+0,04 %) | **0,0000** |
+
+Die 0,04 Prozent sind die Vieleck-Naeherung der Boegen. Der Rasterweg haette
+also ein exaktes Verfahren durch ein genaehertes ersetzt -- und haette einen
+Polygon-Rasterer gebraucht, den das Programm nicht hat und der neuen Code mit
+eigenen Fehlerquellen bedeutet. Gebaut ist deshalb der runde Eckenstil; dem
+Nutzer ist die Berichtigung gemeldet.
+
+**Die Schranke ist jetzt hergeleitet statt geraten.** Der Eckenrest, der in
+der alten Begruendung als Stoerung auftauchte ("1,9 mm^2 an den abgerundeten
+Enden"), ist genau `4 * (1 - pi/4) * R^2` -- vier rechte Winkel. Bei
+R = 1,5 mm sind das die 1,93 mm^2 von damals. Diese Zahl ist jetzt die
+Voreinstellung der Meldeschranke: Eine einzelne Ecke liegt um den Faktor vier
+darunter, eine echte Engstelle darueber.
+
+**Was sich am Testteil aendert** (dasselbe Dichtefeld, dieselben Eingaben):
+
+| | vorher (spitz) | nachher (rund) |
+|---|---|---|
+| Meldeschranke | 0,036 mm2 (geraten) | 7,710 mm2 (hergeleitet) |
+| Meldungen | 932 | 616 |
+| zu duenne Flaeche | 28 655 mm2 | **38 296 mm2 = 7,07 %** |
+| kleinster Durchmesser | 1,727 mm | 1,727 mm (unveraendert) |
+
+Bemerkenswert ist die Richtung: Die spitzen Ecken haben die **Gesamtflaeche
+unterschaetzt** und einzelne Meldungen gleichzeitig **ueberschaetzt** -- beide
+Fehlerrichtungen zugleich, genau wie die Tabelle oben es erwarten laesst.
+
+**Der Anteil haengt nicht an der Schichthoehe, die Anzahl schon.** Das war die
+Begruendung dafuer, den Anteil in den Bericht zu nehmen, und sie ist jetzt
+gemessen:
+
+| Schichthoehe | Meldungen | Anteil |
+|---|---|---|
+| 0,2 mm | 616 | 7,07 % |
+| 0,5 mm | 244 | 7,06 % |
+| 1,0 mm | 124 | 7,03 % |
+| 2,0 mm | 60 | 6,92 % |
+
+**Was die 7,07 Prozent nicht sagen.** Sie sind eine **obere** Schranke fuer
+"Material zu duenn". Ein geglaetteter Koerper hat ueberall konvex gekruemmte
+Kanten, und jede Kante, deren Kruemmungshalbmesser unter R liegt, wird von
+keiner Scheibe mit Halbmesser R erreicht -- richtig gerechnet und trotzdem
+kein tragender Mangel. Die Zahl trennt nicht zwischen gerundeter Kante und
+duenner Strebe. Das zu trennen ist die differenzierbare Mindestgroesse
+(Fernandez u.a. 2020), die als eigener Schritt vorgemerkt ist.
+
+### Der Test, der gefehlt hat
+
+Der Fehler hat 876 Tests ueberlebt, weil alle Tests der Oeffnung nur Streifen
+und L-Profile pruefen -- und `mitre` unterdrueckt dort genau den Rest, den man
+nicht sehen will. Neu dazu sind zwei Arten von Pruefung:
+
+* **Gegen geschlossene Loesungen**: Rechteck, Scheibe, L-Profil mit
+  ausgerechneter Restflaeche.
+* **Gegen den Satz selbst**: Kein Rest der Oeffnung darf einen Innenkreis mit
+  Halbmesser `>= R` enthalten, denn ein Punkt im Abstand `r >= R` ueberlebt die
+  Erosion und bekommt die ganze Scheibe zurueck. Genau daran ist der alte
+  Eckenstil gescheitert (3,219 mm bei R = 2,997 mm), und genau das prueft jetzt
+  ein Test an einer gezackten Gestalt.
+
+Die zweite ist die wertvollere: Sie prueft keine Zahl, sondern eine
+Eigenschaft, die unabhaengig von der Gestalt gelten muss.
