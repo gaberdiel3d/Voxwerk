@@ -1,5 +1,12 @@
 """Festigkeit: Spannungen, Versagensindex, Auswertung.
 
+**Zwei Fassungen desselben Index, und das ist Absicht.** `versagen.py` hat
+die harte (`max`, mit Knick) fuer den Nachweisschritt, `geglaettet.py` die
+abgerundete samt Ableitung fuer die Optimierungsschleife. Der Nachweis muss
+nichts ableiten und soll deshalb auch nicht runden; die Schleife braucht eine
+Ableitung und kann mit einem Knick nichts anfangen. Ein Test haelt die
+Entsprechung fest: Fuer `eps -> 0` laeuft die glatte gegen die harte Fassung.
+
 Die **Auswertevorschrift** fuer Spitzenspannungen steht seit M3 hier
 (`auswertung.py`): glaetten ueber die Nachbarn, Lasteinleitungszonen
 ausnehmen. Mit M6 kommen die Groessen dazu, die sie bewertet -- die Spannung
@@ -12,6 +19,13 @@ from strukturoptimierer.strength.auswertung import (
     bewerte_spitzen,
     glaette_elementwerte,
     lasteinleitungszone,
+)
+from strukturoptimierer.strength.geglaettet import (
+    EPS_ANTEIL,
+    geglaettete_auslastung,
+    geglaettete_auslastung_ableitung,
+    geglaettete_moden,
+    geglaettete_moden_ableitung,
 )
 from strukturoptimierer.strength.pruefung import (
     GRENZE,
@@ -35,6 +49,7 @@ from strukturoptimierer.strength.versagen import (
 )
 
 __all__ = [
+    "EPS_ANTEIL",
     "GRENZE",
     "MODEN",
     "MODENNAMEN",
@@ -48,6 +63,10 @@ __all__ = [
     "bewerte_spitzen",
     "elementspannungen",
     "fuehrende_mode",
+    "geglaettete_auslastung",
+    "geglaettete_auslastung_ableitung",
+    "geglaettete_moden",
+    "geglaettete_moden_ableitung",
     "glaette_elementwerte",
     "lasteinleitungszone",
     "pruefe_festigkeit",
