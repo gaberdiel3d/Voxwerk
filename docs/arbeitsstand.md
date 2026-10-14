@@ -723,6 +723,27 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
 
+38. **Eine Lehre, in die man dreimal zurueckfaellt, ist keine Lehre, sondern
+    eine fehlende Pruefung.** Fehler 61, und wortwoertlich derselbe wie 54 und
+    59. Lektion 35 endet mit dem Satz: "Vor jeder Messreihe gehoert deshalb
+    eine Zeile dazu, die die Bemassung der Aufgabe gegen die bekannten
+    Grenzen stellt." Ich habe sie geschrieben, und beim naechsten Mal wieder
+    nicht gemacht -- weil die Testaufgabe schon dalag und "klein und schnell"
+    aussah.
+
+    Der Unterschied zu einer Lehre, die traegt: Die Bemassungsregeln sind
+    **ausrechenbar**. `h <= d_min/3` und `R_xy = 1,707 * d_min <= 0,17 * Hoehe`
+    sind zwei Zeilen Code, kein Erinnerungsvermoegen. Was dreimal vergessen
+    wurde, gehoert in eine Funktion, die es von selbst meldet -- siehe die
+    Verbesserung "Bemassung einer Messaufgabe maschinell pruefen".
+
+    **Und eine Zeitangabe wird abgelesen, nicht geschaetzt.** Im selben
+    Durchgang habe ich die Laufzeit eines haengenden Prozesses dreimal
+    berichtet ("25 Minuten", "ueber eine Stunde") -- gemessen waren es 17.
+    Geschaetzt hatte ich sie an der Zahl der Arbeitsschritte seitdem, und die
+    sagt ueber die Uhr nichts. Eine Zahl, die in einen Befund oder an den
+    Nutzer geht, kommt aus einer Messung; sonst steht da keine Zahl.
+
 37. **Bevor du eine Ursache annimmst, frage, wo die Zeit hingeht.**
     Fehler 60. Eine Verlangsamung hat immer eine naheliegende Erklaerung --
     naemlich das, was man zuletzt gebaut hat. `pytest --durations` oder eine
@@ -899,6 +920,8 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Fuellrichtung als Entwurfsgroesse | **eigener Meilenstein, wenn ueberhaupt** | Zhang u.a. (Additive Manufacturing 2023) optimieren Geometrie und Rasterwinkel gleichzeitig und richten die Fuellung an den Spannungspfaden aus. Unsere Materialrichtung ist durch die Aufbaurichtung festgelegt; wir lassen damit Tragfaehigkeit liegen. Setzt voraus, dass der Nutzer die Fuellung im Slicer steuern kann -- also eine Entscheidung ueber den Anwendungsfall, nicht nur ueber Rechenverfahren |
 | ~~MBB-Vergleich mit n_S = 3 rechnen~~; **Q je Element bleibt offen** | gerechnet 12.10.2026, Rest ist eine Entscheidung des Nutzers | Mit der Eichung auf drei stimmen E und W auf 1,2 und 0,1 Punkte (vorher 61 und 89 daneben). Offen bleibt, ob Q **je Element** aus der wirklich im Gebiet liegenden Stuetzenzahl geeicht werden soll: exakt ueberall, aber eine echte Abweichung von Quelle und pyMOTO, und der bitgenaue Vergleichstest braeche. Betrifft nur Gebiete, die seitlich duenn sind -- ab drei Elementen Dicke ist der Fehler 0,3 Prozent |
 | ~~Warnen, wenn eine geschuetzte Zone in der gewaehlten Lage schwebt~~ | **erledigt 13.10.2026** | `unerreichbare_elemente` rechnet auf dem vollen Entwurfsraum und `baue_aufgabe` warnt mit Namen der Zone. Am Testteil in der Lage 'hochkant' sind die einzigen nie stuetzbaren Elemente des ganzen Bauteils genau die zwoelf in einer geschuetzten Zone. **Die Notiz nannte den falschen Ort:** nicht das obere Schraubenloch (gemessen 0 von 240), sondern die Wandung des grossen Lochs -- 5 mm Loch sind 2,5 Voxel und werden von der 45-Grad-Treppe ueberbrueckt, 15 mm sind 7,5 Voxel und nicht. Der Befund vom 11.10. betraf ausserdem einen **anderen** Fall: dort hatte der Optimierer leergeraeumt, nicht die Geometrie |
+| ~~Bemassung einer Messaufgabe maschinell pruefen~~ | **erledigt 14.10.2026**, `spikes/_bemassung.py` | `h <= d_min/3` und `R_xy = 1,707 * d_min <= 0,17 * Hoehe` sind ausrechenbar. Dreimal (Fehler 54, 59, 61) habe ich sie nicht nachgerechnet und etwas anderes gemessen als die gestellte Frage. Eine Funktion, die beide Verhaeltnisse zurueckgibt und bei Ueberschreitung meldet, kostet zwanzig Zeilen und ersetzt die Disziplin. **Beim Hinschreiben kam heraus:** Beide Regeln zusammen ergeben `Hoehe >= 30,1 * h` -- h kuerzt sich heraus, eine zu kleine Aufgabe ist durch feinere Voxel nicht zu retten, sie braucht mindestens rund 31 Elemente ueber die Bauteilhoehe. **Nebenbefund:** Die Standardaufgabe in `tests/test_kette_mit_filter.py` (12 x 8 x 5, h = 1,0, d_min = 1,5) verletzt beide Regeln deutlich (h ist das Dreifache des Erlaubten, R_xy/Hoehe = 32 %). Fuer Gradiententests ist das gleichgueltig -- sie pruefen Ableitungen, keine Konvergenz -- fuer jede Aussage ueber das Laufverhalten nicht |
+| MMAs Teilloeser als Anzeichen fuer ein unerfuellbares Ziel | M6, Schritt 5 | Auf beiden unerfuellbaren Aufgaben (G = 1,423 und 3,459) meldete pyMOTOs Teilloeser `MMA Subsolver: itt = 400, at epsi = 1.000e-08` -- er lief in seine Iterationsgrenze. Auf den erfuellbaren Faellen kam die Meldung nicht. Wenn das traegt, waere es ein Anzeichen **waehrend** des Laufs statt erst am Ergebnis, und die Nachrechnung koennte frueher greifen. **Ungemessen** -- zwei Faelle sind kein Befund, und die Meldung kommt aus einer fremden Bibliothek, deren Verhalten sich mit einer neuen Fassung aendern kann |
 | Duesenbreite ins Druckerprofil | wenn die Netzpruefung ernst wird | Die Untergrenze, unter der die Netzpruefung nicht meldet, steht als Vielfaches der Schichthoehe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Groesse als ein stiller Vorgabewert -- aber die richtige Groesse waere besser |
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
 | Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
@@ -919,9 +942,13 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 ## Laufende Kennzahlen
 
-Stand 13.10.2026, nach M5 und dem Kommandozeilenbefehl:
+Stand 14.10.2026, nach M6 Schritt 4:
 
-- 1011 Tests, alle gruen; Laufzeit rund 424 s ohne Fremdlast auf der Maschine
+- 1101 Tests, alle gruen; Laufzeit 413 s. **Der Abnahmelauf der
+  Festigkeitsbedingung kostet davon 10,7 s** (zwei Laeufe ueber 150
+  Iterationen, einmal gerechnet und fuer die vier Tests zwischengespeichert;
+  ohne den Zwischenspeicher waeren es 31,8 s)
+- Vorher, Stand 13.10.2026 nach M5: 1011 Tests, rund 424 s ohne Fremdlast
   (mit einem laufenden Spiel waren es 683 s -- siehe Fehler 60). **Kein uebersprungener Test** --
   die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch, weil Smart
   App Control das Programm blockierte (siehe `umgebung.md`)

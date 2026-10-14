@@ -4630,3 +4630,111 @@ Die eigentliche Lehre ist aber eine andere: **Bevor man eine Ursache annimmt,
 fragt man, wo die Zeit hingeht.** Ein Lauf mit `--durations` haette die ganze
 Runde erspart -- und haette auch verhindert, dass ich dem Nutzer eine falsche
 Aussage ueber die Kosten seines Programms schreibe.
+
+## Die Festigkeitsbedingung in der Schleife (M6, Schritt 4)
+
+Stand 14.10.2026. Gemessen mit `spikes/festigkeitsbedingung.py`; die Zahlen
+unten stammen noch von der **kleinen, filterueberlasteten** Aufgabe --
+siehe "Was hier noch fehlt" am Ende.
+
+### Zwei Messfehler, bevor eine Zahl stimmte
+
+**Erstens: das Iterationsbudget.** Der erste Vergleich lief mit 40 Iterationen
+und `beta_alle = 8`. Beta erreicht seinen Endwert damit bei Iteration 32; die
+acht danach genuegen nicht. Das Ergebnis sah so aus:
+
+| Last | harte Auslastung ohne | mit | Nachgiebigkeit ohne | mit |
+|---|---|---|---|---|
+| 20 | 0,363 | 0,363 | 3,105 | 3,132 |
+| 30 | 0,544 | **0,589** | 6,987 | 7,360 |
+| 40 | 0,726 | **0,781** | 12,421 | **18,269** |
+
+Daraus haette man geschlossen, die Bedingung verschlechtere den Entwurf in
+beiden Hinsichten. Mit 150 Iterationen dreht sich das Vorzeichen:
+
+| Last | harte Auslastung ohne | mit | Nachgiebigkeit ohne | mit |
+|---|---|---|---|---|
+| 30 | 0,536 | **0,522** | 5,997 | 6,013 |
+| 40 | 0,714 | **0,682** | 10,662 | 10,923 |
+
+Gemessen war also der Einschwingvorgang, nicht die Bedingung. Das Budget war
+aus Testgeschwindigkeit gewaehlt -- genau der Fehler, den Lektion 35 meint.
+
+**Zweitens: `G` ist zwischen zwei Laeufen keine Vergleichsgroesse.** `G_k =
+c_k * pnorm`, und die adaptive Normierung `c_k` entwickelt sich in jedem Lauf
+anders. Ein erster Vergleich hielt "G ohne Bedingung" (dort war `c = 1`, weil
+nie nachgefuehrt wurde) gegen "G mit Bedingung" (mit angepasstem `c`) -- zwei
+verschiedene Massstaebe. Verglichen wird seither `hoechste`, die groesste
+geglaettete Auslastung eines einzelnen Elements. Sie traegt keine Normierung
+und haengt nur am Entwurf. Dafuer gibt es jetzt `schleifenauslastung` im
+Paket, neben `pruefe_festigkeit`, damit der Unterschied im Code steht.
+
+### Drei Bereiche, und nur der mittlere taugt zur Abnahme
+
+Kragarm 10 x 6 x 3, `d_min` 1,5, Zielanteil 0,40, 150 Iterationen:
+
+| Last | Schleifenmass ohne | mit | hart ohne | hart mit | c ohne | c mit | G mit |
+|---|---|---|---|---|---|---|---|
+| 40 | 1,093 | 1,004 | 0,714 | 0,682 | 10,66 | 10,92 | 1,002 |
+| 50 | 1,366 | **0,999** | 0,893 | 0,915 | 16,66 | 30,36 | **1,000** |
+| 60 | 1,639 | 1,059 | 1,072 | 1,216 | 23,99 | **285,02** | **1,067** |
+
+* **Unterhalb (Last 30):** `G` bleibt bei 0,817, die Bedingung ist inaktiv.
+  Der Entwurf aendert sich trotzdem leicht (0,536 auf 0,522 bei 0,3 Prozent
+  Nachgiebigkeit) -- MMA geht mit einer zusaetzlichen Zeile einen etwas
+  anderen Weg. Das ist Rauschen, keine Wirkung.
+* **Aktiv und erfuellbar (Last 40 und 50):** Die Bedingung greift und haelt.
+  `G` sitzt auf seiner Schranke (1,002 und 1,000). Bei Last 50 kostet das
+  82 Prozent Nachgiebigkeit -- der Preis steigt steil, je naeher die Aufgabe
+  an ihre Grenze kommt.
+* **Unerfuellbar (Last 60):** `G` bleibt bei 1,067 ueber der Grenze, und die
+  Nachgiebigkeit steigt auf das Zwoelffache. MMA verletzt dann beide
+  Bedingungen zugleich. Genau diesen Fall nennt das Konzept: "oder war die
+  Bedingung nicht erfuellbar" -- er gehoert in die Volumen-Nachrechnung
+  (Schritt 5), nicht in die Schleife.
+
+**Fuer die Abnahme taugt nur der mittlere Bereich.** Darunter prueft der Test
+nichts, darueber prueft er Schritt 5. Der Abnahmetest misst deshalb zuerst
+den unbeschraenkten Lauf und sagt es, wenn die Bedingung auch ohne Zutun
+eingehalten waere.
+
+### Schleife und Nachweis zeigen nicht in dieselbe Richtung
+
+Bei Last 50 faellt das Schleifenmass von 1,366 auf 0,999 -- die harte
+Auslastung steigt dabei von 0,893 auf 0,915. Das ist kein Fehler, sondern der
+Unterschied zweier Groessen:
+
+| | Schleife | Nachweis |
+|---|---|---|
+| Dichtefeld | grau, wie es ist | binarisiert bei 0,5, Material mit 1 |
+| Spannung | mit `rho^q` relaxiert (q = 0,5) | ohne Relaxation |
+| Werkstoff | mittlerer Wert | niedrig, mittel **und** hoch |
+| Index | geglaettet | hart (`max`) |
+
+Beides steht so im Konzept. Es sagt auch, was daraus folgt: "Die Pruefung
+bestaetigt die Bedingung aus der Schleife, weil die P-Norm das Maximum nur
+annaehert. Liegt der bewertete Index trotzdem ueber der Grenze ..., rechnet
+das Programm bis zu dreimal mit geringerer Gewichtsreduktion neu." Die
+Schleifenbedingung ist also **kein Nachweis**, und ein Abnahmetest, der sie
+dafuer haelt, prueft die falsche Zahl.
+
+### Was hier noch fehlt
+
+Alle Zahlen oben stammen von einer Aufgabe mit `R_xy / Hoehe = 42,7 Prozent`
+bei einer dokumentierten Grenze von 17 (Fehler 61). Fuer den **Mechanismus**
+-- Bedingung kommt bei MMA an, Adjungierte laeuft mit, `G` sitzt am Ende auf
+seiner Schranke -- sind sie brauchbar; ueber Konvergenzguete und ueber die
+Hoehe des Steifigkeitspreises sagen sie nichts Verlaessliches.
+
+Eine bemasste Aufgabe braucht mindestens rund 31 Elemente ueber die
+Bauteilhoehe (`spikes/_bemassung.py` rechnet es aus): `h <= d_min/3` und
+`R_xy = 1,707 * d_min <= 0,17 * Hoehe` ergeben zusammen `Hoehe >= 30,1 * h`,
+und `h` kuerzt sich heraus. Das sind ab 11 500 Elementen aufwaerts.
+
+**Nebenbefund zum Loeser:** Ein solcher Lauf mit `verfahren="direkt"`
+(SciPys LU) brauchte **1136 s** und 4,3 GB Arbeitsspeicher fuer 128
+Iterationen -- rund 8,9 s je Iteration bei 11 532 Elementen, und das mit
+Festigkeitsbedingung, also zwei Loesungen je Iteration.
+Die Messreihe laeuft deshalb mit dem Standardloeser. Das Konzept nennt den
+Punkt vorab: "Die Entwickler nennen SciPys LU-Loeser langsam und empfehlen
+PyPardiso."
