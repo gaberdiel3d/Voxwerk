@@ -14,6 +14,8 @@ Dichte gerechnet: Optimierer trifft die Zielmasse nicht."
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 import pytest
 from hilfen import gesaettigter_rest
@@ -41,6 +43,7 @@ from strukturoptimierer.optimize.lauf import (
     baue_funktionale,
     fuehre_lauf_aus,
 )
+from strukturoptimierer.strength import schleifenauslastung
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)
@@ -53,6 +56,7 @@ def aufgabe(
     winkel: float = 45.0,
     bruecke: float = 0.0,
     d_min: float = 1.5,
+    last_N: float = 100.0,
 ) -> Aufgabe:
     """Kragarm, links eingespannt, Last unten rechts."""
     gitter = Gitter(nelx, nely, nelz, h_mm=1.0)
@@ -60,7 +64,7 @@ def aufgabe(
     knoten = gitter.knotenkoordinaten()
     kraft = np.zeros(gitter.ndof)
     angriff = np.flatnonzero((knoten[:, 0] > nelx - 1e-9) & (knoten[:, 1] < 1e-9))
-    kraft[angriff * 3 + 1] = -100.0 / angriff.size
+    kraft[angriff * 3 + 1] = -last_N / angriff.size
     return Aufgabe(
         gitter=gitter,
         material=Werkstoffprofil(
@@ -334,3 +338,140 @@ class TestFestigkeitDurchDieGanzeKette:
         assert len(werte.festigkeit) == len(a.lastfaelle)
         assert len(werte.d_festigkeit) == len(a.lastfaelle)
         assert werte.hoechste_auslastung > 0.0
+
+
+@lru_cache(maxsize=1)
+def _abnahmelaeufe():
+    """Die beiden Laeufe der Abnahme, einmal je Testlauf.
+
+    Vier Tests fragen dasselbe Paar ab. Ohne den Zwischenspeicher rechnet
+    jeder es neu -- gemessen 31,8 Sekunden statt 10,7, bei einer Suite von
+    rund sieben Minuten. Zwischengespeichert werden darf es, weil kein Test die
+    Ergebnisse veraendert; sie sind nur Lesestoff.
+    """
+    a = aufgabe(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=TestLaufMitFestigkeitsbedingung.LAST_N)
+    k = Konstanten(max_iterationen=150)
+    ohne = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt").ergebnis
+    mit = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt", mit_festigkeit=True).ergebnis
+    return a, ohne, mit
+
+
+class TestLaufMitFestigkeitsbedingung:
+    """Pflichttest aus M6: "Kragbalken: Bedingung im Ergebnis eingehalten."
+
+    Hier laeuft die ganze Kette **mit** der Bedingung in MMA: geglaettete
+    Moden, P-Norm mit adaptiver Normierung, adjungierte Loesung, zwei
+    Bedingungen im Optimierer.
+
+    **Diese Aufgabe ist filterueberlastet, und zwar wissentlich.** R_xy
+    betraegt 42,7 Prozent der Bauteilhoehe; die dokumentierte Grenze liegt bei
+    17 (Befund "Konvergenz: wann ein Lauf noch pendelt"). Geprueft wird
+    deshalb der **Mechanismus** -- dass die Bedingung bei MMA ankommt, dass
+    die Adjungierte mitlaeuft, dass `G` am Ende auf seiner Schranke sitzt und
+    die Volumenbedingung daneben bestehen bleibt. Ueber Konvergenzguete sagt
+    der Test nichts.
+
+    Eine bemasste Aufgabe ginge nicht: `h <= d_min/3` und
+    `R_xy = 1,707 * d_min <= 0,17 * Hoehe` verlangen zusammen mindestens rund
+    31 Elemente ueber die Bauteilhoehe -- `h` kuerzt sich heraus, eine feinere
+    Voxelgroesse hilft also nicht. Das sind Minuten je Lauf. Die Messung auf
+    einer bemassten Aufgabe steht in `spikes/festigkeitsbedingung.py`, die
+    Bemassungsregeln rechnet `spikes/_bemassung.py` aus.
+
+    **Das volle Iterationsbudget ist noetig.** Mit 40 Iterationen und
+    `beta_alle = 8` erreicht beta seinen Endwert erst bei 32; die acht
+    Iterationen danach genuegen nicht. Gemessen sah die Bedingung dort so aus,
+    als verschlechtere sie den Entwurf (harte Auslastung 0,544 auf 0,589,
+    Nachgiebigkeit plus 47 Prozent). Mit 150 dreht sich das Vorzeichen
+    (0,536 auf 0,522, plus 0,3 Prozent). Wer das Budget hier kuerzt, misst
+    wieder den Einschwingvorgang.
+    """
+
+    # MMA laesst eine Bedingung am Ende knapp verletzt stehen; das ist der
+    # Verfahrensfehler, nicht ein Fehler der Bedingung. Gemessen lag `G` bei
+    # 1,000 bis 1,002. Ein Prozent ist die Schranke, unter der das als
+    # "eingehalten" gilt -- und zugleich eng genug, dass eine wirklich
+    # verletzte Bedingung (bei Last 60 gemessen: 1,067) auffaellt.
+    TOLERANZ = 0.01
+
+    # Bei dieser Last ist die Bedingung aktiv **und** erfuellbar. Darunter
+    # (Last 30) ist sie wirkungslos, darueber (Last 60) unerfuellbar -- dann
+    # verletzt MMA beide Bedingungen zugleich, und das ist der Fall, den die
+    # Volumen-Nachrechnung behandelt (Schritt 5), nicht dieser Test.
+    LAST_N = 50.0
+
+    @staticmethod
+    def _laeufe():
+        return _abnahmelaeufe()
+
+    def test_ein_lauf_haelt_die_bedingung_ein(self):
+        """Der eigentliche Pflichttest.
+
+        **Der Pruefkoerper wird mitgeprueft.** Waere die Bedingung schon ohne
+        Zutun eingehalten, pruefte der Test nichts -- dann taugt die Last
+        nicht, und der Test sagt das, statt gruen zu sein.
+
+        Gemessen wird an `schleifenauslastung`, nicht an `G`: `G` traegt die
+        adaptive Normierung `c_k`, die sich in jedem Lauf anders entwickelt,
+        und ist zwischen zwei Laeufen nicht vergleichbar. Und nicht an
+        `funktionale.auswerten(ergebnis.x, ...)`: Eine frisch gebaute Kette
+        steht bei beta = 1, der Lauf endete bei beta = 16 -- das waere ein
+        ganz anderes Dichtefeld als das, das der Lauf abgeliefert hat.
+        """
+        a, ohne, mit = self._laeufe()
+
+        unbeschraenkt = schleifenauslastung(a, ohne.dichte)
+        assert unbeschraenkt > 1.0, (
+            "Der Pruefkoerper ist zu schwach belastet: Die Bedingung waere auch "
+            f"ohne Zutun eingehalten ({unbeschraenkt:.3f})."
+        )
+
+        erreicht = max(w.wert for w in mit.festigkeit)
+        assert erreicht <= 1.0 + self.TOLERANZ, (
+            f"Die Bedingung ist am Ende verletzt: G = {erreicht:.3f}"
+        )
+        assert schleifenauslastung(a, mit.dichte) <= 1.0 + self.TOLERANZ, (
+            "G haelt, aber die Groesse, die es annaehert, nicht -- dann hat die "
+            "P-Norm das Maximum verfehlt."
+        )
+
+    def test_die_volumenbedingung_bleibt_daneben_bestehen(self):
+        """Zwei Bedingungen, nicht eine statt der anderen.
+
+        Wenn MMA die Festigkeit nicht erreichen kann, verletzt es **beide**
+        zugleich -- an diesem Verhalten haengt die Unterscheidung zwischen
+        "aktiv" und "unerfuellbar", die Schritt 5 braucht.
+        """
+        a, _ohne, mit = self._laeufe()
+        ziel = 1.0 - a.ziel.gewichtsreduktion_prozent / 100.0
+        assert mit.volumenanteil <= ziel + 1e-3, (
+            f"Volumen {mit.volumenanteil:.4f} ueber dem Ziel {ziel:.4f}"
+        )
+
+    def test_die_bedingung_kostet_steifigkeit(self):
+        """Eine zusaetzliche Bedingung kann das Ergebnis nur verschlechtern --
+        und wenn nicht, war sie wirkungslos."""
+        _a, ohne, mit = self._laeufe()
+        assert mit.nachgiebigkeit >= ohne.nachgiebigkeit
+
+    def test_ohne_bedingung_bleibt_das_ergebnisfeld_leer(self):
+        """`Ergebnis.festigkeit` sagt, ob mit Bedingung gerechnet wurde.
+
+        Ein Bericht, der das verwechselt, behauptet eine Optimierung, die
+        nicht stattgefunden hat.
+        """
+        _a, ohne, mit = self._laeufe()
+        assert ohne.festigkeit == ()
+        assert len(mit.festigkeit) == 1
+
+    def test_oc_weist_festigkeitsbedingungen_ab(self):
+        """OC kann nur das Volumen -- das Konzept sieht dafuer MMA vor."""
+        a = aufgabe(nelx=6, nely=5, nelz=3)
+        with pytest.raises(ValueError, match="OC kann nur die Volumenbedingung"):
+            fuehre_lauf_aus(
+                a,
+                optimierer="oc",
+                konstanten=Konstanten(max_iterationen=2),
+                verfahren="direkt",
+                mit_festigkeit=True,
+            )

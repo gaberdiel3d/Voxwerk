@@ -199,16 +199,29 @@ def fuehre_lauf_aus(
     checkpoint_alle: int = 10,
     kennung: dict[str, str] | None = None,
     rueckmeldung: Callable | None = None,
+    mit_festigkeit: bool = False,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
     Der Zielvolumenanteil folgt aus der Gewichtsreduktion des Nutzers; er
     wird hier **nicht** noch einmal frei gesetzt. Das Konzept verlangt, dass
     das Ziel des Nutzers nicht still geaendert wird.
+
+    Args:
+        mit_festigkeit: Ob MMA je Lastfall eine Festigkeitsbedingung
+            bekommt. Voreinstellung `False`, bis die Volumen-Nachrechnung
+            steht: Ist die Bedingung beim gewaehlten Zielvolumen
+            unerfuellbar, verletzt MMA Volumen **und** Festigkeit zugleich.
+            Gemessen stieg die Nachgiebigkeit dabei auf das Zwoelffache
+            (siehe `befunde.md`, "Die Festigkeitsbedingung in der Schleife").
+            Die uebrigen Argumente stehen bei den Funktionen, an die sie
+            durchgereicht werden.
     """
     k = konstanten if konstanten is not None else Konstanten()
     kette = baue_entwurfskette(aufgabe, beta_start=k.beta(erste_iteration))
-    funktionale = baue_funktionale(aufgabe, kette, verfahren=verfahren)
+    funktionale = baue_funktionale(
+        aufgabe, kette, verfahren=verfahren, mit_festigkeit=mit_festigkeit
+    )
     ergebnis = optimiere(
         funktionale,
         ziel_volumenanteil=aufgabe.ziel.verbleibender_anteil,

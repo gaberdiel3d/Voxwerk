@@ -19,7 +19,7 @@ from typing import NamedTuple
 import numpy as np
 
 from strukturoptimierer.design.stufen import HeavisideProjektion
-from strukturoptimierer.optimize.funktionale import Funktionale
+from strukturoptimierer.optimize.funktionale import Funktionale, Iterationswerte
 from strukturoptimierer.optimize.optimierer import (
     BEWEGUNGSGRENZE,
     OC_DAEMPFUNG,
@@ -248,6 +248,9 @@ class Ergebnis:
     bezug: float | None = None
     optimiererzustand: dict[str, np.ndarray] = field(default_factory=dict)
 
+    # Eine je Lastfall, leer wenn ohne Festigkeitsbedingung gerechnet wurde.
+    festigkeit: tuple = ()
+
 
 # Vorsilbe fuer die Felder des Optimiererzustands in der Datei. Ohne sie waere
 # ein Feld namens "x" oder "bezug" im Zustand nicht von den eigenen Feldern zu
@@ -366,19 +369,72 @@ def _finde_projektion(funktionale: Funktionale) -> HeavisideProjektion | None:
     return None
 
 
+def nebenbedingungen(
+    werte: Iterationswerte, ziel_volumenanteil: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Alle Nebenbedingungen in Negativ-Null-Form, samt Ableitungen nach x.
+
+    Konzept: "Optimierer ist MMA mit Volumen- und Festigkeitsbedingungen."
+    Erfuellt heisst `<= 0`.
+
+    Die Reihenfolge ist **Volumen, dann ein Lastfall nach dem anderen**. Sie
+    steht hier fest, weil MMA die Zeilen nur als Zahlen sieht: Wer sie
+    vertauscht, normiert die falsche.
+
+    Zwei Dinge, die leicht verwechselt werden:
+
+    * Das **Volumen** wird auf den Zielanteil normiert (`V/V* - 1`), damit die
+      Bedingung dimensionslos und von der Groesse der Aufgabe unabhaengig ist.
+    * Die **Festigkeit** wird **nicht** normiert. `G_k` ist bereits
+      dimensionslos und auf 1 bezogen -- der Sicherheitsfaktor steckt in der
+      Auslastung. Wer hier noch einmal teilt, skaliert die Bedingung weg.
+
+    Als eigene Funktion und nicht in der Schleife, aus demselben Grund wie bei
+    `darf_abbrechen`: In der Schleife waere sie nur ueber einen ganzen Lauf
+    pruefbar, hier in Millisekunden.
+    """
+    if not np.isfinite(ziel_volumenanteil) or not 0.0 < ziel_volumenanteil <= 1.0:
+        raise ValueError(
+            f"Der Zielvolumenanteil muss zwischen 0 und 1 liegen, angegeben ist "
+            f"{ziel_volumenanteil}."
+        )
+    if len(werte.festigkeit) != len(werte.d_festigkeit):
+        raise ValueError(
+            f"Es gibt {len(werte.festigkeit)} Festigkeitswerte, aber "
+            f"{len(werte.d_festigkeit)} Ableitungen."
+        )
+    g = [werte.volumenanteil / ziel_volumenanteil - 1.0]
+    dg = [werte.d_volumenanteil / ziel_volumenanteil]
+    for bedingung, ableitung in zip(werte.festigkeit, werte.d_festigkeit, strict=True):
+        g.append(bedingung.wert - 1.0)
+        dg.append(ableitung)
+    return np.array(g, dtype=np.float64), np.vstack(dg)
+
+
 def _baue_optimierer(
     name: str, funktionale: Funktionale, ziel: float, konstanten: Konstanten
 ) -> Optimierer:
     kurz = name.strip().lower()
+    # Eine Bedingung fuer das Volumen, dazu eine je Lastfall fuer die
+    # Festigkeit -- dieselbe Reihenfolge wie in `nebenbedingungen`.
+    anzahl = 1 + len(funktionale.bedingungen)
     if kurz == "mma":
         return MmaOptimierer(
             anzahl_variablen=funktionale.n_aktiv,
-            anzahl_bedingungen=1,
+            anzahl_bedingungen=anzahl,
             bewegungsgrenze=konstanten.bewegungsgrenze,
             x_min=konstanten.x_min,
             x_max=konstanten.x_max,
         )
     if kurz == "oc":
+        if funktionale.bedingungen:
+            raise ValueError(
+                "OC kann nur die Volumenbedingung. Es wurden aber "
+                f"{len(funktionale.bedingungen)} Festigkeitsbedingungen gestellt -- das "
+                "Konzept sieht dafuer MMA vor ('Optimierer ist MMA mit Volumen- und "
+                "Festigkeitsbedingungen'). OC bleibt der Vergleichsoptimierer fuer die "
+                "reine Volumenaufgabe."
+            )
         return OcOptimierer(
             ziel_volumenanteil=ziel,
             volumen=funktionale.volumenanteil,
@@ -569,12 +625,13 @@ def optimiere(
                 # Konzept: "Zielfunktion auf den Startwert normiert (c/c0)".
                 bezug = werte.nachgiebigkeit if werte.nachgiebigkeit > 0.0 else 1.0
 
+            g, dg = nebenbedingungen(werte, ziel_volumenanteil)
             neu = treiber.schritt(
                 x,
                 werte.nachgiebigkeit / bezug,
                 werte.d_nachgiebigkeit / bezug,
-                np.array([werte.volumenanteil / ziel_volumenanteil - 1.0]),
-                (werte.d_volumenanteil / ziel_volumenanteil)[None, :],
+                g,
+                dg,
             )
             abstand = np.abs(neu - x)
             aenderung = float(abstand.max())
@@ -642,4 +699,5 @@ def optimiere(
         warnungen=pruefe_konvergenz(protokoll, abbruchgrund),
         bezug=bezug,
         optimiererzustand=treiber.zustand(),
+        festigkeit=werte.festigkeit,
     )
