@@ -3,16 +3,19 @@
 Konzept, "Ausgabe": Der Bericht enthaelt Eingaben, Massen, Steifigkeit,
 Festigkeit, Fertigung, Nachweis und Warnungen.
 
-**Stand M5.** Der Abschnitt Festigkeit (M6) gibt es noch nicht und wird
-deshalb **ausgewiesen als noch nicht gerechnet** und nicht weggelassen: Ein
-Bericht, in dem ein Abschnitt fehlt, sieht aus wie ein Bericht ohne Befund.
-Das ist dieselbe Regel wie ueberall im Programm -- nichts stillschweigend
-annehmen.
+**Jeder Abschnitt erscheint, auch ohne Daten** -- ein Bericht, in dem ein
+Abschnitt fehlt, sieht aus wie ein Bericht ohne Befund. Wer etwas nicht
+uebergibt, bekommt den Abschnitt als offen ausgewiesen, und zwar **mit dem
+Grund, der wirklich gilt**: "keine Netzpruefung uebergeben" und nicht "kommt
+mit M5". Ein Hinweis auf einen fertigen Meilenstein schickt den Leser auf eine
+falsche Spur; genau das stand hier, bis die Durchsicht nach M5 es fand.
 
-Die Bruecken- und Ueberhangangaben kamen mit M5 und stehen jetzt da. Wer
-keine Netzpruefung uebergibt, bekommt den Abschnitt weiter als offen
-ausgewiesen -- aber mit dem richtigen Grund, naemlich "keine Netzpruefung
-uebergeben" und nicht mehr "kommt mit M5".
+**Stand M6, erste Haelfte.** Der Abschnitt Festigkeit traegt die Pruefung am
+binarisierten Ergebnis: Auslastung als Bereich ueber die drei Materialwerte,
+Ort und fuehrende Mode der hoechsten Auslastung. Was noch fehlt, sagt der
+Abschnitt selbst -- die Bedingung war **nicht Teil der Optimierung**, und eine
+Neuberechnung mit geringerer Reduktion gibt es noch nicht. Ohne diesen Satz
+laese sich ein "haelt" wie ein Ergebnis, auf das hin optimiert wurde.
 
 Der Bericht ist eine einzelne Datei ohne Verweise nach aussen. Er soll sich
 weitergeben lassen, ohne dass ein Ordner mitwandert.
@@ -175,6 +178,7 @@ def baue_bericht(
     duennebefund=None,
     mindestdurchmesser_mm: float | None = None,
     brueckenbefund=None,
+    festigkeitspruefung=None,
     warnungen=(),
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
@@ -395,7 +399,75 @@ def baue_bericht(
             )
 
     festigkeit = bericht.abschnitt("Festigkeit")
-    festigkeit.offen = True
-    festigkeit.hinweis = f"{NOCH_NICHT} -- kommt mit M6"
+    if festigkeitspruefung is None:
+        festigkeit.offen = True
+        festigkeit.hinweis = f"{NOCH_NICHT} -- keine Festigkeitspruefung uebergeben"
+    else:
+        from strukturoptimierer.strength.versagen import MODENNAMEN
+
+        schlimm = festigkeitspruefung.schlimmster
+        niedrig, mittel, hoch = festigkeitspruefung.bereich
+        festigkeit.zeilen.append(
+            Zeile(
+                "Urteil",
+                "haelt" if festigkeitspruefung.in_ordnung else "ueberschritten",
+                "entschieden mit dem mittleren Materialwert, Grenze 1,0",
+            )
+        )
+        # **Die Grenze ist 1 und nicht 1/SF.** Der Sicherheitsfaktor steckt in
+        # der Auslastung; wer ihn hier noch einmal anwendet, rechnet ihn
+        # zweimal (siehe `strength/versagen.py`).
+        festigkeit.zeilen.append(
+            Zeile(
+                "Auslastung",
+                _zahl(mittel, 3),
+                f"Bereich {_zahl(niedrig, 3)} (niedriger Materialwert) bis "
+                f"{_zahl(hoch, 3)} (hoher); Sicherheitsfaktor eingerechnet",
+            )
+        )
+        x, y, z = schlimm.spitze.ort_mm
+        festigkeit.zeilen.append(
+            Zeile(
+                "hoechste Auslastung",
+                f"Lastfall {schlimm.lastfall}, Element {schlimm.spitze.element}",
+                f"bei ({x:.2f}, {y:.2f}, {z:.2f}) mm",
+            )
+        )
+        festigkeit.zeilen.append(
+            Zeile(
+                "fuehrende Mode",
+                MODENNAMEN.get(schlimm.mode, schlimm.mode),
+                "danach richtet sich die Massnahme: anders ausrichten oder mehr Material",
+            )
+        )
+        festigkeit.zeilen.append(
+            Zeile(
+                "bewertete Elemente",
+                str(schlimm.spitze.anzahl_bewertet),
+                f"{schlimm.spitze.anzahl_ausgenommen} lagen in der Lasteinleitungszone "
+                "oder in einer geschuetzten Zone",
+            )
+        )
+        if schlimm.in_geschuetzt > 0.0:
+            festigkeit.zeilen.append(
+                Zeile(
+                    "in geschuetzten Zonen",
+                    _zahl(schlimm.in_geschuetzt, 3),
+                    "Auskunft, kein Urteil -- geschuetzte Zonen sind eine Vorgabe und "
+                    "loesen keine Nachbesserung aus",
+                )
+            )
+        # **Der wichtigste Satz des Abschnitts.** Ein Bericht, der "haelt"
+        # sagt, liest sich wie ein Ergebnis, auf das hin optimiert wurde. Das
+        # ist es nicht: Die Bedingung in der Schleife fehlt noch, die Pruefung
+        # sagt also nur, ob es ohne ihr Zutun haelt.
+        festigkeit.hinweis = (
+            "Die Festigkeitsbedingung war **nicht Teil der Optimierung** (kommt mit dem "
+            "naechsten Schritt von M6). Gerechnet ist die Pruefung am binarisierten "
+            "Ergebnis; sie sagt, ob es haelt, hat es aber nicht herbeigefuehrt. Auch die "
+            "Neuberechnung mit geringerer Gewichtsreduktion gibt es noch nicht -- bei "
+            "einer Ueberschreitung schlaegt das Programm noch keine Reduktion vor."
+        )
+        bericht.warnungen.extend(festigkeitspruefung.warnungen)
 
     return bericht

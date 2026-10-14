@@ -494,6 +494,62 @@ Offen und vorgemerkt: Die Schwelle liegt im Bereich der eigenen Schwankung von
 deshalb keine Zusage. Verlaesslich waere die Bedingung ueber mehrere
 Iterationen -- ungemessen.
 
+### M6 Festigkeit -- erste Haelfte (14.10.2026)
+
+Drei Bausteine, Tests zuerst, jeder fuer sich pruefbar.
+
+**Spannungen und Versagensindex.** Die B-Matrix am Elementmittelpunkt (das
+Konzept bewertet dort, und der Mittelpunkt ist keiner der acht Gauss-Punkte),
+`sigma_e = rho^q C_0 B u_e` mit `q = 0,5`, und der Index aus fuenf Moden.
+Pflichttest erfuellt: einachsiger Zug in sieben Winkeln gegen die
+Handrechnung, und zwar scharf, weil die **fuehrende Mode mit dem Winkel
+wechselt** (0 Grad Querzug, 45 Grad Schub, 90 Grad Zug in der Ebene).
+
+Zwei Entscheidungen zur Sauberkeit: Die B-Matrix im Mittelpunkt wird gegen das
+**Mittel der acht Gauss-Matrizen** geprueft (hergeleitet, nicht abgelesen --
+die gemischten Glieder heben sich ueber die symmetrischen Punkte weg), und die
+Spannungsrechnung nimmt den **Operator** statt des Gitters, weil die Zuordnung
+der 24 Freiheitsgrade aus pyMOTO kommt und eine Nachbildung eine zweite
+Wahrheit waere.
+
+**Pruefung am binarisierten Ergebnis.** Fuehrt die Auswertevorschrift aus M3
+mit dem neuen Index zusammen. Drei Materialwerte, und zwar als drei
+**Rechnungen**: Die Streuung betrifft Zt, S und G13, und G13 ist ein
+Steifigkeitswert -- ein anderes G13 ergibt ein anderes Verschiebungsfeld. Wer
+nur die Festigkeiten tauscht, bekommt als Unterschied genau deren Verhaeltnis.
+Ein Test laesst **nur** G13 streuen und verlangt, dass sich die Stufen
+unterscheiden.
+
+Ausgenommen wird zweierlei, aus zwei Gruenden: die Lasteinleitungszone (die
+Spannung dort ist ein Ergebnis der Modellannahme) und die geschuetzten Zonen
+(sie sind eine Vorgabe). Berichtet wird ihr Index trotzdem. Damit ist der
+Pflichttest erfuellt, dass beide keine Neuberechnung ausloesen.
+
+**Bericht und Befehl.** Der Abschnitt Festigkeit traegt Urteil, Auslastung als
+Bereich, Ort, Lastfall und fuehrende Mode im Klartext. Dazu der Satz, auf den
+es ankommt: **"Die Festigkeitsbedingung war nicht Teil der Optimierung."** Ein
+Bericht, der "haelt" sagt, liest sich sonst wie ein Ergebnis, auf das hin
+optimiert wurde -- er sagt aber nur, ob es ohne Zutun haelt. Ein Test bewacht
+genau diesen Satz.
+
+Beim Testen gelernt und als Kommentar festgehalten: Die Lasteinleitungszone
+frisst von **jeder** Seite drei Elementlagen (die getroffene plus zwei
+Nachbarlagen). Bei sieben Lagen Hoehe bleibt genau eine zum Bewerten uebrig.
+
+**Am echten Teil gerechnet, und von Hand nachgeprueft.** Auslastung 0,024 --
+rund vierzigfache Reserve. Die Biegeformel am vollen Quader (25 x 75 mm,
+150 mm Hebel, 100 N) gibt 0,0256; gemessen wurde 0,0240 am Bauteil mit
+halbiertem Material, Verhaeltnis 0,94. Das bestaetigt die ganze Kette gegen
+eine Lehrbuchrechnung. Die Pruefung kostet 4,4 Iterationen, also 3,1 Prozent
+eines Laufs.
+
+Daraus eine Auskunft fuer den Nutzer, die vorher fehlte: Bei 50 Prozent
+Gewichtsreduktion ist die Festigkeit weit von der Grenze entfernt.
+
+Offen: die Bedingung in der Schleife (geglaettete Moden, P-Norm mit adaptiver
+Normierung, adjungierte Loesung, MMA mit zwei Bedingungen) und die
+Neuberechnung mit `V_neu` und Warmstart.
+
 ### M6 bis M8 -- noch nicht begonnen
 
 ---
@@ -563,6 +619,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 57 | Die morphologische Oeffnung mit `join_style="mitre"` gerechnet. Damit entfernt die Erosion Punkte, die **weiter vom Rand weg sind als der Erosionshalbmesser** -- am Testteil 3,219 mm bei einem Halbmesser von 2,997 mm. Runde Ecken sind keine Einstellung, sondern die Definition: Die Erosion ist die Menge der Mittelpunkte aller Scheiben mit Halbmesser R im Koerper, und an einer einspringenden Ecke ist ihr Rand ein Kreisbogen. Gewaehlt worden war `mitre`, damit an einer ausreichend dicken Wand nichts stehen bleibt -- das Ziel war richtig, das Mittel falsch: Der Eckenrest ist richtig und `(1-pi/4)*R^2` gross, also die hergeleitete Schranke, die damals gefehlt hat | der erste Lauf am echten Teil: ein Rest der Oeffnung enthielt eine **ganze Scheibe**, was unmoeglich ist |
 | 58 | Im Bericht eine **absolute Anzahl** gemeldet, die mit der Zahl der Schnitte waechst: 932 zu duenne Stellen bei 0,2 mm Schichthoehe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe Geometrie. Dazu "kleinster Durchmesser 1,727 mm" neben "gefordert 6,000 mm" ohne die Verteilung (Median 22,758 mm, 169 von 178 Merkmalen ueber der Vorgabe) | beim Nachmessen derselben Geometrie mit anderer Schichthoehe |
 | 59 | Das Iterationsbudget an **falsch bemassten** Aufgaben gemessen: Filterradius 17 bis 51 Prozent der kleinsten Kante in der Schichtebene, bei einer dokumentierten Grenze von etwa 17 Prozent. Gemessen wurde damit die bekannte Ueberlastung des Filters, und ich habe sie fuer ein Problem des Budgets gehalten -- Nachlauf 0,19 bis 0,62 Prozent je zehn Iterationen gegen 0,006 bis 0,024 Prozent bei bemassten Aufgaben, also Faktor zehn bis hundert. Daraus folgte ein Vorschlag an den Nutzer, den beta-Fahrplan zu messen -- eine Messung, die seit dem 06.10. im Verzeichnis liegt und das Gegenteil sagt. Genau Fehler 54 noch einmal, und Lehre 31 nennt ihn wortwoertlich | beim Lesen des alten Befundes, bevor ich die Messung wiederholt habe; kein Test konnte das finden |
+| 60 | Eine Verlangsamung der Testsuite (424 auf 683 s) der neuen Festigkeitspruefung zugeschrieben, **ohne zu messen, wo die Zeit hingeht** -- dem Nutzer geschrieben "deine Laeufe zahlen sie mit" und eine Optimierung gebaut. `--durations=20` zeigt in den zwanzig langsamsten Tests keinen einzigen der Festigkeit; die Ursache war ein Spiel auf derselben Maschine (6,9 GB, 12 668 s CPU). Die Begruendung der Optimierung war zusaetzlich falsch: Die Voreinstellung der Datenklasse `Streuung` ist null, das ausgelieferte Profil hat aber `G13: 0,3`. Gemessener Gewinn: keiner (683 gegen 695 s). Die echten Kosten der Pruefung: 4,4 Iterationen, also 3,1 Prozent eines Laufs | die eigene Regel "ohne Vorher-Nachher-Zahl keine Optimierung" -- sie hat die wirkungslose Aenderung aus dem Code gehalten, die falsche Ursache aber erst `--durations` |
 
 ### Was ich daraus mitnehme
 
@@ -665,6 +722,19 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Filter, nicht gar keiner. Wenn ein Vergleich die Wirkung **einer**
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
+
+37. **Bevor du eine Ursache annimmst, frage, wo die Zeit hingeht.**
+    Fehler 60. Eine Verlangsamung hat immer eine naheliegende Erklaerung --
+    naemlich das, was man zuletzt gebaut hat. `pytest --durations` oder eine
+    Messung je Abschnitt kostet einen Lauf und beantwortet die Frage; eine
+    Vermutung kostet eine Optimierung, die nichts bringt, und im schlimmeren
+    Fall eine falsche Aussage an den Nutzer ueber die Kosten seines
+    Programms. Dasselbe gilt fuer jede Zahl, die sich veraendert hat: Erst
+    **wo**, dann **warum**.
+
+    Und: Eine gleichmaessige Verschlechterung ueber die ganze Suite kommt
+    selten aus einer einzelnen neuen Stelle. Dann lohnt der Blick auf die
+    Maschine, bevor man den Code verdaechtigt.
 
 36. **Zwei Messungen, die sich widersprechen, sind ein Grund, beide
     Aufbauten zu pruefen -- nicht die neuere zu glauben.** Fehler 59. Meine
@@ -851,7 +921,8 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 Stand 13.10.2026, nach M5 und dem Kommandozeilenbefehl:
 
-- 930 Tests, alle gruen; Laufzeit rund 407 s. **Kein uebersprungener Test** --
+- 1011 Tests, alle gruen; Laufzeit rund 424 s ohne Fremdlast auf der Maschine
+  (mit einem laufenden Spiel waren es 683 s -- siehe Fehler 60). **Kein uebersprungener Test** --
   die CalculiX-Tests liefen vom 03. bis 05.10. als `skip` durch, weil Smart
   App Control das Programm blockierte (siehe `umgebung.md`)
 - ruff sauber (`check` und `format`), beides nach dem Abschalten von SAC

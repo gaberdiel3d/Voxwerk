@@ -217,7 +217,7 @@ class TestBaueBericht:
         bericht = baue_bericht()
         festigkeit = bericht.abschnitt("Festigkeit")
         assert festigkeit.offen
-        assert "M6" in festigkeit.hinweis
+        assert "keine Festigkeitspruefung" in festigkeit.hinweis
         # Bruecken und Ueberhaenge bleiben ohne Netzpruefung offen -- aber
         # der Grund ist nicht mehr "kommt mit M5". M5 ist erledigt, und ein
         # Hinweis auf einen fertigen Meilenstein schickt den Leser auf eine
@@ -426,3 +426,97 @@ class TestBrueckenabschnitt:
         kurz = [z for z in bruecken.zeilen if z.name.strip().startswith("...")]
         assert kurz, "die Kuerzung fehlt"
         assert "15 weitere" in kurz[0].wert
+
+
+class TestAbschnittFestigkeit:
+    """Konzept, "Bericht": "Festigkeit: Auslastung als Bereich (niedriger,
+    mittlerer, hoher Materialwert), Ort der hoechsten Auslastung, Zahl der
+    Neuberechnungen mit geringerer Reduktion und die vorgeschlagene
+    Reduktion."
+
+    Die letzten zwei gibt es noch nicht -- sie bleiben als offener Punkt im
+    Abschnitt stehen, mit dem richtigen Grund.
+    """
+
+    def pruefung(self, mittel: float, niedrig: float | None = None, geschuetzt: float = 0.0):
+        """Eine gestellte Pruefung, ohne zu rechnen.
+
+        Der Bericht soll sich gegen den **Befund** pruefen lassen und nicht
+        gegen einen FE-Lauf; so bleibt dieser Test schnell und zeigt bei einem
+        Fehlschlag auf den Bericht und nicht auf die Physik.
+        """
+        from strukturoptimierer.strength import Festigkeitspruefung, Spitzenbefund, Stufenbefund
+
+        def stufe(name, wert):
+            return Stufenbefund(
+                stufe=name,
+                lastfall=1,
+                spitze=Spitzenbefund(
+                    wert=wert,
+                    element=42,
+                    ort_mm=(1.5, 2.5, 3.5),
+                    anzahl_bewertet=100,
+                    anzahl_ausgenommen=28,
+                ),
+                mode="zug_quer",
+                in_geschuetzt=geschuetzt,
+            )
+
+        return Festigkeitspruefung(
+            befunde=(
+                stufe("niedrig", mittel if niedrig is None else niedrig),
+                stufe("mittel", mittel),
+                stufe("hoch", 0.5 * mittel),
+            ),
+            schwelle=0.5,
+        )
+
+    def test_die_auslastung_steht_als_bereich_da(self):
+        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8, niedrig=1.1))
+        zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
+        assert zeilen["Auslastung"].wert == "0,800"
+        assert "1,100" in zeilen["Auslastung"].anmerkung
+        assert "0,400" in zeilen["Auslastung"].anmerkung
+
+    def test_das_urteil_faellt_mit_dem_mittleren_wert(self):
+        haelt = baue_bericht(festigkeitspruefung=self.pruefung(0.8, niedrig=1.1))
+        assert haelt.abschnitt("Festigkeit").zeilen[0].wert == "haelt"
+        nicht = baue_bericht(festigkeitspruefung=self.pruefung(1.2))
+        assert nicht.abschnitt("Festigkeit").zeilen[0].wert == "ueberschritten"
+
+    def test_ort_lastfall_und_mode_stehen_drin(self):
+        """Fuer den Nutzer sind Querzug und Schub verschiedene Massnahmen."""
+        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8))
+        text = als_html(bericht)
+        assert "1.50, 2.50, 3.50" in text
+        assert "Zug quer zur Schicht" in text
+
+    def test_eine_ueberschreitung_wird_zur_warnung(self):
+        bericht = baue_bericht(festigkeitspruefung=self.pruefung(1.2))
+        assert any("Festigkeit" in w for w in bericht.warnungen)
+
+    def test_der_niedrige_wert_warnt_auch_wenn_mittel_haelt(self):
+        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.9, niedrig=1.05))
+        assert any("niedrigen Materialwert" in w for w in bericht.warnungen)
+
+    def test_geschuetzte_zonen_erscheinen_als_auskunft(self):
+        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8, geschuetzt=1.4))
+        zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
+        assert "1,400" in zeilen["in geschuetzten Zonen"].wert
+        assert "kein Urteil" in zeilen["in geschuetzten Zonen"].anmerkung
+
+    def test_der_abschnitt_sagt_dass_die_bedingung_nicht_optimiert_wurde(self):
+        """Der wichtigste Satz des Abschnitts, solange die Bedingung fehlt.
+
+        Ein Bericht, der "haelt" sagt, liest sich wie ein Ergebnis, auf das
+        hin optimiert wurde. Das war es nicht -- die Pruefung sagt nur, ob es
+        zufaellig haelt.
+        """
+        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8))
+        hinweis = bericht.abschnitt("Festigkeit").hinweis
+        assert "nicht Teil der Optimierung" in hinweis
+
+    def test_ohne_pruefung_bleibt_der_abschnitt_offen(self):
+        festigkeit = baue_bericht().abschnitt("Festigkeit")
+        assert festigkeit.offen
+        assert "keine Festigkeitspruefung" in festigkeit.hinweis

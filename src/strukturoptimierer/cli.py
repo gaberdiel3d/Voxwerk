@@ -68,6 +68,7 @@ from strukturoptimierer.report import (
     schreibe_dichtefeld,
     schreibe_stl,
 )
+from strukturoptimierer.strength import MODENNAMEN, pruefe_festigkeit
 
 # Vier Voxel in einer Schicht sind bei dieser Aufloesung kein Bauteil, sondern
 # ein Bruchstueck der Binarisierung. Begruendung in `design.mindestgroesse`.
@@ -83,9 +84,9 @@ KRUEMEL_VOXEL = 4.0
 CHECKPOINT_NPZ = "checkpoint.npz"
 
 FEHLT_NOCH = (
-    "Dieser Stand rechnet KEINEN Festigkeitsnachweis -- der Abschnitt Festigkeit "
-    "kommt mit M6. Das Ergebnis ist steif und trifft die Zielmasse; ob es haelt, "
-    "ist damit nicht gesagt."
+    "Die Festigkeit wird **geprueft**, war aber nicht Teil der Optimierung -- die "
+    "Bedingung in der Schleife kommt mit dem naechsten Schritt von M6. Bei einer "
+    "Ueberschreitung schlaegt das Programm noch keine geringere Gewichtsreduktion vor."
 )
 
 
@@ -295,6 +296,24 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         bruecken_laenge_mm=aufgabe.drucker.bruecken_laenge_mm,
     )
 
+    # **Am binarisierten Ergebnis, mit drei Materialwerten.** Das kostet drei
+    # Faktorisierungen je Lastfall -- am Testteil rund eine Minute gegen 24
+    # Minuten Optimierung. Dafuer erfaehrt der Nutzer, ob sein Teil haelt;
+    # ohne die Pruefung saehe ein steifes Ergebnis fertig aus und waere es
+    # nicht.
+    print("\nFestigkeitspruefung am binarisierten Ergebnis ...")
+    festigkeit = pruefe_festigkeit(aufgabe, ergebnis.dichte)
+    niedrig, mittel, hoch = festigkeit.bereich
+    print(
+        f"  Auslastung {mittel:.3f} ({'haelt' if festigkeit.in_ordnung else 'UEBERSCHRITTEN'}), "
+        f"Bereich {niedrig:.3f} bis {hoch:.3f} ueber die drei Materialwerte"
+    )
+    print(
+        f"  hoechste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
+        f"fuehrende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
+    )
+    warnungen.extend(festigkeit.warnungen)
+
     # Gemessen wird am **fertigen Netz**, nicht am Voxelfeld: Das Netz ist, was
     # der Nutzer druckt. Zwei verschiedene Messungen, beide noetig --
     # `miss_am_netz` gibt die Groesse eines Merkmals, `finde_duenne_stellen`
@@ -344,6 +363,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         duennebefund=duennebefund,
         mindestdurchmesser_mm=gefordert,
         brueckenbefund=brueckenbefund,
+        festigkeitspruefung=festigkeit,
         warnungen=warnungen,
     )
     schreibe_bericht(ziel / BERICHT_HTML, bericht)

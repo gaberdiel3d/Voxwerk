@@ -162,18 +162,30 @@ class TestRechne:
         _code, ziel = gerechnet
         assert (ziel / "konfiguration.yaml").read_text(encoding="utf-8") == KONFIGURATION
 
-    def test_der_bericht_weist_die_fehlende_festigkeit_aus(self, gerechnet):
+    def test_der_bericht_weist_die_festigkeit_mit_ihren_grenzen_aus(self, gerechnet):
         """Der wichtigste Test hier.
 
         Ein Ergebnis, das steif ist und die Zielmasse trifft, sieht fertig
-        aus. Ohne M6 ist es das nicht, und das darf der Bericht nicht
-        verschweigen.
+        aus. Seit der ersten Haelfte von M6 **prueft** das Programm die
+        Festigkeit -- aber die Bedingung war nicht Teil der Optimierung, und
+        eine Neuberechnung mit geringerer Reduktion gibt es noch nicht.
+        Genau diese Einschraenkung darf der Bericht nicht verschweigen, sonst
+        liest sich ein "haelt" wie ein Ergebnis, auf das hin optimiert wurde.
         """
         _code, ziel = gerechnet
         text = (ziel / "bericht.html").read_text(encoding="utf-8")
         assert "Festigkeit" in text
-        assert "noch nicht gerechnet" in text
-        assert "M6" in text
+        assert "Auslastung" in text
+        assert "nicht Teil der Optimierung" in text
+        assert "Neuberechnung" in text
+
+    def test_der_bericht_nennt_die_auslastung_als_bereich(self, gerechnet):
+        """Konzept: "Auslastung als Bereich (niedriger, mittlerer, hoher
+        Materialwert)"."""
+        _code, ziel = gerechnet
+        text = (ziel / "bericht.html").read_text(encoding="utf-8")
+        assert "niedriger Materialwert" in text
+        assert "Sicherheitsfaktor eingerechnet" in text
 
     def test_der_befehl_sagt_es_auch_auf_der_konsole(self, projekt, capsys, tmp_path):
         """Wer den Bericht nicht oeffnet, muss es trotzdem erfahren."""

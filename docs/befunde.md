@@ -4542,3 +4542,91 @@ Fehlerrichtung guenstig ist (nicht feuern = heutiges Verhalten), ist das kein
 Mangel, aber es heisst: **Die gesparten 12 bis 21 Iterationen sind keine
 Zusage.** Wer sie verlaesslich will, braeuchte die Bedingung ueber mehrere
 Iterationen hinweg -- ungemessen und vorgemerkt.
+
+---
+
+## Die erste Festigkeitspruefung am echten Teil (14.10.2026)
+
+Gerechnet am gesicherten Dichtefeld des Abnahmelaufs: Testteil, Lage "flach",
+46 800 Elemente, ein Lastfall, 100 N am grossen Loch (die 100 N sind eine
+Annahme des Nutzers und als solche vermerkt).
+
+### Was es kostet
+
+| | Zeit |
+|---|---|
+| Aufbau (Geometrie laden, voxelisieren) | 551,8 s |
+| **Festigkeitspruefung** (3 Materialstufen) | **71,6 s** |
+| Optimierung, je Iteration | 16,4 s |
+
+Die Pruefung kostet **4,4 Iterationen**, also 3,1 Prozent eines Laufs mit 141
+Iterationen. (Auf dem Rechner lief dabei ein Spiel mit 6,9 GB und 12 668 s
+CPU-Zeit; die absoluten Zahlen sind dadurch um etwa Faktor 1,6 nach oben
+verzerrt, das Verhaeltnis nicht.)
+
+### Das Ergebnis, und eine Gegenprobe von Hand
+
+    Auslastung 0,024 (haelt), Bereich 0,024 bis 0,024
+    fuehrende Mode: Zug in der Schichtebene (Xt), Lastfall 1
+
+**Das Teil ist zu 2,4 Prozent ausgelastet** -- rund vierzigfache Reserve.
+Nachgerechnet mit der Biegeformel, voller Quader 25 x 75 mm, 150 mm Hebel:
+
+| | |
+|---|---|
+| Biegemoment | 15 000 N*mm |
+| Widerstandsmoment | 23 438 mm^3 |
+| Randspannung | 0,640 MPa |
+| zulaessig (Xt/SF) | 25,0 MPa |
+| **Auslastung von Hand** | **0,0256** |
+
+Gemessen am Bauteil mit **halbiertem** Material: 0,0240, also Verhaeltnis
+0,94. Das ist eine unabhaengige Bestaetigung der ganzen Kette -- Loeser,
+Spannung am Elementmittelpunkt, Versagensindex, Sicherheitsfaktor -- gegen
+eine Lehrbuchrechnung. Dass die halbe Masse fast dieselbe Spitzenspannung
+traegt, ist kein Widerspruch: Der Optimierer legt das Material dorthin, wo das
+Biegemoment es braucht.
+
+**Warum die drei Materialstufen auf drei Stellen gleich sind.** Die fuehrende
+Mode ist der Zug in der Schichtebene, also `Xt` -- und `Xt` streut im Profil
+**nicht**: Die Streuung betrifft Zt, S und G13. Der Entscheidungswert ist hier
+also von der Streuung unberuehrt. Erklaerbar und richtig, kein Befund gegen die
+Rechnung; G13 aendert ueber die Schubsteifigkeit nur Anteile, die in einem
+biegedominierten Teil klein sind.
+
+### Was das fuer den Nutzer heisst
+
+Bei 50 Prozent Gewichtsreduktion ist die Festigkeit **weit** von der Grenze
+entfernt. Entweder liesse sich erheblich mehr Material entfernen, oder die
+angenommenen 100 N sind niedrig. Beides ist eine Entscheidung des Nutzers --
+aber jetzt steht die Zahl im Bericht, statt dass sie fehlt.
+
+### Fehler 60: eine Verlangsamung einer Ursache zugeschrieben, ohne sie zu messen
+
+Die Testsuite war von 424 auf 683 Sekunden gestiegen, nachdem die Pruefung in
+`rechne` eingehaengt war. Ich habe daraus geschlossen, die drei Loesungen der
+Pruefung seien die Ursache, dem Nutzer geschrieben "deine Laeufe zahlen sie
+mit" und eine Optimierung gebaut: eine Loesung je **Steifigkeit** statt je
+Stufe, mit der Begruendung, die Streuung sei ja voreingestellt null.
+
+Drei Dinge daran waren falsch:
+
+1. **Die Ursache.** `pytest --durations=20` zeigt in den zwanzig langsamsten
+   Tests **keinen einzigen** der Festigkeit -- dort stehen die Abnahmetests
+   von M4 (230 s), M2 (75 s) und der Nachweis (48 s), alle aelter als M6. Die
+   Verlangsamung war gleichmaessig ueber die ganze Suite und kam von einem
+   Spiel auf derselben Maschine.
+2. **Die Begruendung.** Die Voreinstellung der Datenklasse `Streuung` ist
+   null, das ausgelieferte Profil `pla_basic.yaml` hat aber `G13: 0,3`. G13
+   streut also in jedem realen Lauf, drei Loesungen sind wirklich noetig, und
+   die Gruppierung aendert nichts.
+3. **Der Gewinn.** Gemessen 683 s vorher, 695 s nachher -- kein Unterschied.
+
+Die Aenderung ist zurueckgenommen. Dass sie nicht im Code geblieben ist, liegt
+allein an der Regel aus `CLAUDE.md`: "Nur gemessen, nie geraten. Ohne
+Vorher-Nachher-Zahl keine Optimierung."
+
+Die eigentliche Lehre ist aber eine andere: **Bevor man eine Ursache annimmt,
+fragt man, wo die Zeit hingeht.** Ein Lauf mit `--durations` haette die ganze
+Runde erspart -- und haette auch verhindert, dass ich dem Nutzer eine falsche
+Aussage ueber die Kosten seines Programms schreibe.
