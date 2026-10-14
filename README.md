@@ -8,11 +8,21 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-**M5 abgeschlossen.** Der Weg von der Konfigurationsdatei bis zum STL und
-zum Bericht laeuft durch, und es gibt einen Kommandozeilenbefehl dafuer (siehe
-"Ein Bauteil rechnen"). Was fehlt, fehlt sichtbar: **ohne M6 gibt es keinen
-Festigkeitsnachweis**, und der Bericht weist den Abschnitt als offen aus. Den
-genauen Stand fuehrt `docs/arbeitsstand.md`.
+**M5 abgeschlossen, M6 zur Haelfte.** Der Weg von der Konfigurationsdatei
+bis zum STL und zum Bericht laeuft durch, und es gibt einen
+Kommandozeilenbefehl dafuer (siehe "Ein Bauteil rechnen").
+
+Die Festigkeit wird seit M6 **geprueft**: Spannung am Elementmittelpunkt,
+Versagensindex aus fuenf Moden, Auswertung am binarisierten Ergebnis mit
+niedrigem, mittlerem und hohem Materialwert. Der Bericht nennt Auslastung,
+Ort und fuehrende Mode.
+
+Was fehlt, fehlt sichtbar: Die Festigkeit ist **nicht Teil der Optimierung**
+-- die Bedingung in der Schleife und die Neuberechnung mit geringerer
+Gewichtsreduktion kommen mit der zweiten Haelfte von M6. Ein Ergebnis kann
+also die Grenze ueberschreiten, und das Programm sagt es dann, schlaegt aber
+noch keine geringere Reduktion vor. Den genauen Stand fuehrt
+`docs/arbeitsstand.md`.
 
 | Spike aus M0 | Stand |
 |---|---|
@@ -31,7 +41,7 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 | M3 Netz und Nachweis | **abgeschlossen** |
 | M4 orthotrope Steifigkeit | **abgeschlossen** |
 | M5 Ueberhang- und Brueckenfilter | **abgeschlossen** |
-| M6 Festigkeit | als Naechstes |
+| M6 Festigkeit | **Pruefung fertig**, Bedingung in der Schleife offen |
 | M7 Druckausrichtung | offen |
 | M8 Oberflaeche | offen |
 
@@ -78,15 +88,24 @@ python -m strukturoptimierer rechne examples/test1_kragarm.yaml
 vom CAD-Volumen. Es faengt Tippfehler, bevor sie Rechenzeit kosten -- und es
 rechnet nichts.
 
-`rechne` legt im Ordner `ergebnis` neben der Konfiguration ab:
+`rechne` rechnet den Lauf, erzeugt das Netz, prueft Bruecken, Mindestdicke
+und Festigkeit und legt im Ordner `ergebnis` neben der Konfiguration ab:
 `bericht.html`, `ergebnis.stl`, `dichtefeld.npz`, `verlauf.jsonl` (waehrend
 des Laufs geschrieben) und eine Kopie der Konfiguration. Nuetzliche Schalter:
 `--lage NAME` waehlt die Bauteillage, `--iterationen N` setzt die Obergrenze,
 `--ausgabe ORDNER` das Ziel, `--still` schaltet die Zeile je Iteration ab.
 
-**Der Bericht ist kein Festigkeitsnachweis.** Ein Ergebnis, das steif ist und
-die Zielmasse trifft, sieht fertig aus und ist es nicht -- der Nachweis kommt
-mit M6. Der Befehl sagt das am Ende jedes Laufs noch einmal auf der Konsole.
+**Die Festigkeit wird geprueft, aber nicht optimiert.** Der Bericht nennt die
+Auslastung als Bereich ueber die drei Materialwerte, den Ort der hoechsten
+Auslastung und die fuehrende Mode -- er sagt also, **ob** das Ergebnis haelt.
+Er sagt nicht, dass darauf hin optimiert wurde: Die Bedingung in der Schleife
+fehlt noch, und bei einer Ueberschreitung schlaegt das Programm noch keine
+geringere Gewichtsreduktion vor. Der Befehl sagt das am Ende jedes Laufs noch
+einmal auf der Konsole.
+
+Fuer den unabhaengigen Nachweis am fertigen Netz (Tetraedernetz, CalculiX)
+gibt es `validation/` -- er gehoert nicht zum Lauf, sondern wird eigens
+gerechnet.
 
 ## Umgebung einrichten
 
