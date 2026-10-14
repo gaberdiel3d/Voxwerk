@@ -113,6 +113,52 @@ def b_matrizen(h: float) -> np.ndarray:
     return _b_matrizen_einheit() / h
 
 
+@lru_cache(maxsize=1)
+def _b_matrix_mitte_einheit() -> np.ndarray:
+    """Die B-Matrix im Elementmittelpunkt (xi = eta = zeta = 0), Kante 1.
+
+    **Warum nicht einer der Gauss-Punkte.** Das Konzept bewertet die Spannung
+    "am Elementmittelpunkt" (Abschnitt "Festigkeit"), und der Mittelpunkt ist
+    keiner der acht Gauss-Punkte. Im Mittelpunkt sind die
+    Formfunktionsableitungen am einfachsten: Von
+    `dN_n/dx = 1/4 * xi_n * (1 + eta_n eta)(1 + zeta_n zeta)` bleibt bei
+    (0, 0, 0) genau `xi_n / 4` uebrig.
+
+    Nebenbei ist diese Matrix auch das Mittel der acht Gauss-Matrizen -- die
+    gemischten Glieder heben sich ueber die symmetrisch liegenden Punkte weg.
+    Ein Test prueft das: Stimmen die beiden Wege nicht ueberein, ist eine der
+    beiden Rechnungen falsch.
+    """
+    b = np.zeros((6, ANZAHL_FREIHEITSGRADE), dtype=np.float64)
+    vorzeichen = LOKALE_KNOTEN.astype(np.float64)  # (8, 3)
+    # Jacobi-Matrix eines Wuerfels der Kante 1: J = (1/2) I, also d/dx = 2 d/dxi.
+    dn = 2.0 * 0.125 * vorzeichen  # (8, 3), Ableitungen nach x, y, z
+
+    for knoten in range(ANZAHL_KNOTEN):
+        dx, dy, dz = dn[knoten]
+        spalte = 3 * knoten
+        b[0, spalte + 0] = dx
+        b[1, spalte + 1] = dy
+        b[2, spalte + 2] = dz
+        # Schub als Ingenieurs-Scherung: gamma_yz = du_y/dz + du_z/dy usw.
+        b[3, spalte + 1] = dz
+        b[3, spalte + 2] = dy
+        b[4, spalte + 0] = dz
+        b[4, spalte + 2] = dx
+        b[5, spalte + 0] = dy
+        b[5, spalte + 1] = dx
+    return b
+
+
+def b_matrix_mitte(h: float) -> np.ndarray:
+    """Die B-Matrix im Mittelpunkt eines Wuerfels der Kantenlaenge h, Form (6, 24).
+
+    Wie bei `b_matrizen` gilt `B(h) = B(1) / h`.
+    """
+    _pruefe_kantenlaenge(h)
+    return _b_matrix_mitte_einheit() / h
+
+
 def elementsteifigkeit(c: np.ndarray, h: float) -> np.ndarray:
     """Elementsteifigkeitsmatrix (24, 24) eines Wuerfels der Kantenlaenge h.
 

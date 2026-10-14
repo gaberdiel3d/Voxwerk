@@ -315,3 +315,14 @@ def test_simp_an_den_raendern() -> None:
 def test_simp_weist_dichten_ausserhalb_null_bis_eins_ab() -> None:
     with pytest.raises(ValueError, match="zwischen 0 und 1"):
         simp_skalierung(np.array([1.5]))
+
+
+def test_ein_modell_ohne_lager_wird_mit_klarer_meldung_abgelehnt() -> None:
+    """Ohne Lager ist die Matrix singulaer -- und pyMOTO meldet es unverstaendlich.
+
+    `AssembleGeneral` bildet `(idx1 - idx0).max()` ueber die Lagerindizes und
+    scheitert bei einer leeren Liste mit "zero-size array to reduction
+    operation maximum". Das ist fuer einen Nutzer keine Auskunft.
+    """
+    with pytest.raises(ValueError, match="mindestens einen gesperrten Freiheitsgrad"):
+        FEOperator(Gitter(2, 2, 2, h_mm=1.0), C_ISO, np.array([], dtype=np.int64))

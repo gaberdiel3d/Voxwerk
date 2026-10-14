@@ -40,11 +40,24 @@ class FEOperator:
         import pymoto as pym  # noqa: PLC0415
 
         self.gitter = gitter
+        # Die Konstitutivmatrix des **vollen** Werkstoffs. Sie steht hier, weil
+        # der Operator genau durch (Gitter, C, Lager) festgelegt ist -- und
+        # weil die Spannungsrechnung sie braucht (`strength/spannung.py`). Sie
+        # ein zweites Mal durchzureichen waere eine zweite Wahrheit.
+        self.konstitutivmatrix = np.asarray(konstitutivmatrix, dtype=np.float64)
         self.elementmatrix = elementsteifigkeit(konstitutivmatrix, gitter.h_mm)
         self.gesperrte_dofs = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
-        if self.gesperrte_dofs.size and (
-            self.gesperrte_dofs.min() < 0 or self.gesperrte_dofs.max() >= gitter.ndof
-        ):
+        if self.gesperrte_dofs.size == 0:
+            # pyMOTOs `AssembleGeneral` bildet `(idx1 - idx0).max()` ueber die
+            # Lagerindizes und scheitert bei einer leeren Liste mit
+            # "zero-size array to reduction operation maximum". Das ist keine
+            # Auskunft -- und ohne Lager ist die Aufgabe ohnehin nicht loesbar.
+            raise ValueError(
+                "Das FE-Modell braucht mindestens einen gesperrten Freiheitsgrad. Ohne Lager "
+                "ist die Steifigkeitsmatrix singulaer, und der Zusammenbauer von pyMOTO kommt "
+                "mit einer leeren Lagerliste nicht zurecht."
+            )
+        if self.gesperrte_dofs.min() < 0 or self.gesperrte_dofs.max() >= gitter.ndof:
             raise ValueError(
                 f"Gesperrte Freiheitsgrade liegen ausserhalb von 0 bis {gitter.ndof - 1}."
             )

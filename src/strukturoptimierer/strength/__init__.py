@@ -1,8 +1,9 @@
 """Festigkeit: Spannungen, Versagensindex, Auswertung.
 
-In M3 steht hier zunaechst nur die **Auswertevorschrift** fuer
-Spitzenspannungen. Spannungen und Versagensindex kommen mit M6 und werden
-dann mit denselben Funktionen bewertet.
+Die **Auswertevorschrift** fuer Spitzenspannungen steht seit M3 hier
+(`auswertung.py`): glaetten ueber die Nachbarn, Lasteinleitungszonen
+ausnehmen. Mit M6 kommen die Groessen dazu, die sie bewertet -- die Spannung
+je Element (`spannung.py`) und der Versagensindex (`versagen.py`).
 """
 
 from strukturoptimierer.strength.auswertung import (
@@ -12,11 +13,33 @@ from strukturoptimierer.strength.auswertung import (
     glaette_elementwerte,
     lasteinleitungszone,
 )
+from strukturoptimierer.strength.spannung import (
+    SPANNUNGSEXPONENT,
+    elementspannungen,
+    spannungsskalierung,
+)
+from strukturoptimierer.strength.versagen import (
+    MODEN,
+    MODENNAMEN,
+    auslastung,
+    fuehrende_mode,
+    versagensindex,
+    versagensmoden,
+)
 
 __all__ = [
+    "MODEN",
+    "MODENNAMEN",
     "NACHBARLAGEN",
+    "SPANNUNGSEXPONENT",
     "Spitzenbefund",
+    "auslastung",
     "bewerte_spitzen",
+    "elementspannungen",
+    "fuehrende_mode",
     "glaette_elementwerte",
     "lasteinleitungszone",
+    "spannungsskalierung",
+    "versagensindex",
+    "versagensmoden",
 ]
