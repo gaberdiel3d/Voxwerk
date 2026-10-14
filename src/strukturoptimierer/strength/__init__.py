@@ -39,6 +39,7 @@ from strukturoptimierer.strength.pruefung import (
     Festigkeitspruefung,
     Stufenbefund,
     pruefe_festigkeit,
+    schleifenauslastung,
 )
 from strukturoptimierer.strength.spannung import (
     SPANNUNGSEXPONENT,
@@ -80,6 +81,7 @@ __all__ = [
     "glaette_elementwerte",
     "lasteinleitungszone",
     "pruefe_festigkeit",
+    "schleifenauslastung",
     "spannungsskalierung",
     "versagensindex",
     "versagensmoden",

@@ -47,7 +47,8 @@ from strukturoptimierer.strength.auswertung import (
     glaette_elementwerte,
     lasteinleitungszone_der_aufgabe,
 )
-from strukturoptimierer.strength.spannung import elementspannungen
+from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
+from strukturoptimierer.strength.spannung import elementspannungen, spannungsskalierung
 from strukturoptimierer.strength.versagen import MODEN, auslastung, fuehrende_mode
 
 # Die drei Materialstufen aus der Streuung im Profil. Entschieden wird mit
@@ -154,6 +155,74 @@ class Festigkeitspruefung:
                     "trotzdem: Die Wandung koennte zu duenn sein."
                 )
         return tuple(meldungen)
+
+
+def schleifenauslastung(
+    aufgabe: Aufgabe,
+    dichte: np.ndarray,
+    e_min: float = 1e-9,
+    verfahren: str = "automatisch",
+) -> float:
+    """Die hoechste geglaettete Auslastung, so wie die Schleife sie sieht.
+
+    **Nicht zu verwechseln mit `pruefe_festigkeit`.** Die beiden messen
+    verschiedene Dinge, und das ist Absicht:
+
+    | | `schleifenauslastung` | `pruefe_festigkeit` |
+    |---|---|---|
+    | Dichtefeld | grau, wie es ist | binarisiert bei 0,5, Material mit 1 |
+    | Spannung | mit `rho^q` relaxiert | ohne Relaxation |
+    | Werkstoff | mittlerer Wert | niedrig, mittel **und** hoch |
+    | Index | geglaettet | hart (`max`) |
+
+    Das Konzept trennt sie ausdruecklich: Die Schleife rechnet mit dem
+    "mittleren Materialwert geteilt durch den Sicherheitsfaktor", der Nachweis
+    "mit niedrigem, mittlerem und hohem Wert". Und: "Die Pruefung bestaetigt
+    die Bedingung aus der Schleife, weil die P-Norm das Maximum nur annaehert."
+    Beide Zahlen duerfen auseinanderliegen; liegt der Nachweis darueber, ist
+    das der Fall, den die Volumen-Nachrechnung behandelt.
+
+    **Wozu es sie gibt.** `G_k` taugt nicht zum Vergleich zweier Laeufe: Es
+    traegt die adaptive Normierung `c_k`, die sich in jedem Lauf anders
+    entwickelt. `hoechste` haengt nur am Entwurf. Zwei Fehlmessungen sind
+    daraus entstanden, dass "G ohne Bedingung" (mit `c = 1`) gegen "G mit
+    Bedingung" (mit angepasstem `c`) gehalten wurde.
+
+    Nur der erste Lastfall wird ausgewertet, wenn nichts anderes gesagt ist --
+    fuer mehrere gibt es `Funktionale`, das sie ohnehin alle rechnet.
+
+    Args:
+        aufgabe: Die Aufgabe mit Gitter, Zonen, Lastfaellen und Werkstoff.
+        dichte: Das Dichtefeld, Form (nel,) -- **nicht** binarisiert.
+        e_min: Reststeifigkeit leerer Elemente.
+        verfahren: Loeserwahl, wie bei `FEOperator.loese`.
+
+    Returns:
+        Die hoechste geglaettete Auslastung ueber die bewerteten Elemente.
+
+    Raises:
+        ValueError: bei falscher Feldlaenge.
+    """
+    rho = np.asarray(dichte, dtype=np.float64).ravel()
+    if rho.size != aufgabe.gitter.nel:
+        raise ValueError(
+            f"Das Dichtefeld braucht {aufgabe.gitter.nel} Elemente, angegeben sind {rho.size}."
+        )
+    operator = FEOperator(
+        aufgabe.gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs
+    )
+    u = operator.loese(
+        simp_skalierung(rho, e_min=e_min), aufgabe.lastfaelle[0].kraft_N, verfahren=verfahren
+    )
+    spannungen = elementspannungen(operator, u, spannungsskalierung(rho))
+    bedingung = Festigkeitsbedingung(
+        zonen=aufgabe.zonen,
+        ausgenommen=lasteinleitungszone_der_aufgabe(aufgabe),
+        profil=aufgabe.material,
+    )
+    # `nachfuehren=False`: Eine Messung soll nichts veraendern. Fuer
+    # `hoechste` ist `c_k` ohnehin gleichgueltig.
+    return bedingung.auswerten(spannungen, nachfuehren=False).hoechste
 
 
 def pruefe_festigkeit(
