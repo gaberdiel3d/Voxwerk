@@ -1,0 +1,253 @@
+"""Festigkeitspruefung am binarisierten Ergebnis.
+
+Konzept, "Festigkeit": "Im Nachweisschritt gilt das binarisierte Ergebnis
+(Dichte ueber der Schwelle gleich 1). Zwischendichten werden dort nicht
+bewertet. Bewertet wird das Maximum des Index aus geglaetteten Spannungen
+(Mittel ueber das Element und seine Nachbarn) ausserhalb der
+Lasteinleitungszonen ... Entschieden wird mit dem mittleren Materialwert und
+dem Sicherheitsfaktor; ueberschreitet der Index mit dem niedrigen Wert die
+Grenze, erscheint eine Warnung."
+
+**Wozu die Pruefung, wenn die Schleife die Bedingung schon haelt.** Weil die
+Schleife mit der P-Norm rechnet, und die naehert das Maximum nur an. Das
+Konzept sagt es ausdruecklich: "Die Pruefung bestaetigt die Bedingung aus der
+Schleife, weil die P-Norm das Maximum nur annaehert." Dazu rechnet die
+Schleife mit Zwischendichten und `rho^q`, die Pruefung am binarisierten
+Ergebnis -- das ist nicht dasselbe Bauteil.
+
+**Warum drei Rechnungen und nicht eine Division.** Die Streuung im Profil
+betrifft Zt, S **und G13** -- und G13 ist ein Steifigkeitswert. Ein anderes
+G13 ergibt ein anderes Verschiebungsfeld und damit andere Spannungen. Wer nur
+die Festigkeiten tauscht, bekommt als Unterschied genau deren Verhaeltnis und
+verfehlt den Teil, der aus der Steifigkeit kommt. Jede Stufe ist deshalb eine
+vollstaendige Rechnung.
+
+**Was ausgenommen wird, und warum zweierlei.** Die Lasteinleitungszone, weil
+die Spannung dort ein Ergebnis der Modellannahme ist und nicht des Bauteils
+(Begruendung bei `auswertung.lasteinleitungszone`). Und die geschuetzten
+Zonen, weil sie eine Vorgabe des Nutzers sind: "Der Index in geschuetzten
+Zonen loest keine Nachbesserung aus und wird nur als Hinweis auf die
+Lasteinleitung berichtet." Berichtet wird er trotzdem -- ein ueberlasteter
+Bohrungsrand ist eine Auskunft, auch wenn der Optimierer nichts dagegen tun
+kann.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from strukturoptimierer.core.problem import Aufgabe
+from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
+from strukturoptimierer.material import steifigkeit
+from strukturoptimierer.strength.auswertung import (
+    Spitzenbefund,
+    bewerte_spitzen,
+    glaette_elementwerte,
+    lasteinleitungszone,
+)
+from strukturoptimierer.strength.spannung import elementspannungen
+from strukturoptimierer.strength.versagen import MODEN, auslastung, fuehrende_mode
+
+# Die drei Materialstufen aus der Streuung im Profil. Entschieden wird mit
+# "mittel", gewarnt wird mit "niedrig" -- so steht es im Konzept.
+STUFEN: tuple[str, ...] = ("niedrig", "mittel", "hoch")
+ENTSCHEIDENDE_STUFE = "mittel"
+WARNSTUFE = "niedrig"
+
+# Die Grenze der Auslastung. Sie ist 1, weil der Sicherheitsfaktor in der
+# Auslastung schon steckt (siehe `versagen.auslastung`).
+GRENZE = 1.0
+
+SCHWELLE = 0.5
+
+
+@dataclass(frozen=True)
+class Stufenbefund:
+    """Die Auslastung einer Materialstufe unter einem Lastfall."""
+
+    stufe: str
+    lastfall: int
+    spitze: Spitzenbefund
+    mode: str
+    in_geschuetzt: float
+
+    @property
+    def wert(self) -> float:
+        """Die hoechste geglaettete Auslastung ausserhalb der ausgenommenen Zonen."""
+        return self.spitze.wert
+
+    @property
+    def haelt(self) -> bool:
+        return self.wert <= GRENZE
+
+
+@dataclass(frozen=True)
+class Festigkeitspruefung:
+    """Was die Pruefung ueber das ganze Bauteil sagt."""
+
+    befunde: tuple[Stufenbefund, ...]
+    schwelle: float
+
+    def auslastung(self, stufe: str = ENTSCHEIDENDE_STUFE) -> float:
+        """Die hoechste Auslastung dieser Stufe ueber alle Lastfaelle.
+
+        Raises:
+            ValueError: bei unbekannter Stufe. Ein Tippfehler darf nicht
+                stillschweigend 0 ergeben.
+        """
+        if stufe not in STUFEN:
+            raise ValueError(
+                f"Die Stufe muss eine von {', '.join(STUFEN)} sein, angegeben ist '{stufe}'."
+            )
+        werte = [b.wert for b in self.befunde if b.stufe == stufe]
+        return max(werte) if werte else 0.0
+
+    @property
+    def bereich(self) -> tuple[float, float, float]:
+        """Die Auslastung als Bereich: niedrig, mittel, hoch.
+
+        Konzept: "die Auslastung erscheint als Bereich".
+        """
+        return tuple(self.auslastung(s) for s in STUFEN)  # type: ignore[return-value]
+
+    @property
+    def in_ordnung(self) -> bool:
+        """Entschieden wird mit dem **mittleren** Materialwert."""
+        return self.auslastung(ENTSCHEIDENDE_STUFE) <= GRENZE
+
+    @property
+    def schlimmster(self) -> Stufenbefund:
+        """Der Befund der entscheidenden Stufe mit der hoechsten Auslastung."""
+        kandidaten = [b for b in self.befunde if b.stufe == ENTSCHEIDENDE_STUFE]
+        return max(kandidaten, key=lambda b: b.wert)
+
+    @property
+    def warnungen(self) -> tuple[str, ...]:
+        """Was dem Nutzer gesagt werden muss, auch wenn die Pruefung haelt."""
+        meldungen: list[str] = []
+        schlimm = self.schlimmster
+        if not self.in_ordnung:
+            x, y, z = schlimm.spitze.ort_mm
+            meldungen.append(
+                f"Die Festigkeit ist ueberschritten: Auslastung {schlimm.wert:.3f} im "
+                f"Lastfall {schlimm.lastfall} bei ({x:.2f}, {y:.2f}, {z:.2f}) mm, "
+                f"fuehrende Mode {schlimm.mode}. Die Grenze ist 1,0 (Sicherheitsfaktor "
+                "bereits eingerechnet)."
+            )
+        niedrig = self.auslastung(WARNSTUFE)
+        if niedrig > GRENZE >= self.auslastung(ENTSCHEIDENDE_STUFE):
+            meldungen.append(
+                f"Mit dem niedrigen Materialwert liegt die Auslastung bei {niedrig:.3f} und "
+                "damit ueber der Grenze; mit dem mittleren haelt sie. Entschieden wird nach "
+                "dem Konzept mit dem mittleren Wert -- die Streuung des Werkstoffs ist hier "
+                "aber entscheidend, und die Festigkeitswerte sollten gemessen sein."
+            )
+        for b in self.befunde:
+            if b.stufe == ENTSCHEIDENDE_STUFE and b.in_geschuetzt > GRENZE:
+                meldungen.append(
+                    f"In einer geschuetzten Zone liegt die Auslastung bei "
+                    f"{b.in_geschuetzt:.3f} (Lastfall {b.lastfall}). Das loest keine "
+                    "Nachbesserung aus -- geschuetzte Zonen sind eine Vorgabe, und die "
+                    "Spannung dort haengt an der Lasteinleitung. Ein Hinweis ist es "
+                    "trotzdem: Die Wandung koennte zu duenn sein."
+                )
+        return tuple(meldungen)
+
+
+def _knoten_der_lasteinleitung(aufgabe: Aufgabe) -> list[np.ndarray]:
+    """Die Knoten der Lager- und Kraftauswahl, aus der Aufgabe erschlossen.
+
+    Die Auswahlobjekte selbst stehen in der Aufgabe nicht mehr -- sie sind beim
+    Aufbau zu Freiheitsgraden und Kraftvektoren geworden. Beides laesst sich
+    zurueckrechnen: Ein gesperrter Freiheitsgrad gehoert zum Knoten
+    `dof // 3`, und eine Kraft wirkt genau dort, wo der Vektor nicht null ist.
+    Das ist dieselbe Knotenmenge, aus der die Auswahl sie gebildet hat.
+    """
+    mengen = [np.unique(aufgabe.gesperrte_dofs // 3)]
+    for lastfall in aufgabe.lastfaelle:
+        getroffen = np.flatnonzero(lastfall.kraft_N != 0.0)
+        if getroffen.size:
+            mengen.append(np.unique(getroffen // 3))
+    return mengen
+
+
+def pruefe_festigkeit(
+    aufgabe: Aufgabe,
+    dichte: np.ndarray,
+    schwelle: float = SCHWELLE,
+    e_min: float = 1e-9,
+    verfahren: str = "automatisch",
+) -> Festigkeitspruefung:
+    """Prueft das binarisierte Ergebnis auf Festigkeit, je Lastfall und Stufe.
+
+    Args:
+        aufgabe: Die Aufgabe mit Gitter, Zonen, Lastfaellen und Werkstoff.
+        dichte: Das volle Dichtefeld, Form (nel,).
+        schwelle: Ab welcher Dichte ein Element als Material gilt.
+        e_min: Reststeifigkeit leerer Elemente, damit die Matrix nicht
+            singulaer wird.
+        verfahren: Loeserwahl, wie bei `FEOperator.loese`.
+
+    Returns:
+        Die Pruefung mit einem Befund je Stufe und Lastfall.
+
+    Raises:
+        ValueError: bei falscher Feldlaenge, unbrauchbarer Schwelle, leerem
+            Bauteil oder wenn nach dem Ausnehmen der Zonen nichts zu bewerten
+            bleibt.
+    """
+    gitter = aufgabe.gitter
+    rho = np.asarray(dichte, dtype=np.float64).ravel()
+    if rho.size != gitter.nel:
+        raise ValueError(
+            f"Das Dichtefeld braucht {gitter.nel} Elemente, angegeben sind {rho.size}."
+        )
+    if not 0.0 < schwelle < 1.0:
+        raise ValueError(f"Die Schwelle muss zwischen 0 und 1 liegen, angegeben ist {schwelle}.")
+
+    # **Binarisiert, nicht grau.** Die geschuetzten Zonen tragen immer
+    # Material -- sie stehen im Dichtefeld mit 1, aber ein graues Feld aus
+    # einem abgebrochenen Lauf koennte sie verfehlen.
+    materiell = (rho > schwelle) | aufgabe.zonen.fest
+    if not np.any(materiell):
+        raise ValueError(
+            f"Nach der Binarisierung bei {schwelle:g} ist kein Material uebrig. "
+            "Da ist nichts zu pruefen."
+        )
+
+    ausgenommen = lasteinleitungszone(gitter, _knoten_der_lasteinleitung(aufgabe))
+    # Geschuetzte Zonen kommen dazu: Sie sind eine Vorgabe und loesen keine
+    # Nachbesserung aus. Berichtet werden sie trotzdem, weiter unten.
+    nicht_bewerten = ausgenommen | aufgabe.zonen.fest
+    skalierung = simp_skalierung(materiell.astype(np.float64), e_min=e_min)
+
+    befunde: list[Stufenbefund] = []
+    for stufe in STUFEN:
+        werkstoff = aufgabe.material.mit_streuung(stufe)
+        # Eigener Operator je Stufe: G13 streut mit, also ist die
+        # Konstitutivmatrix -- und damit das Verschiebungsfeld -- anders.
+        operator = FEOperator(gitter, steifigkeit(werkstoff.steifigkeit), aufgabe.gesperrte_dofs)
+        for lastfall in aufgabe.lastfaelle:
+            u = operator.loese(skalierung, lastfall.kraft_N, verfahren=verfahren)
+            # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
+            spannungen = elementspannungen(operator, u)
+            g = auslastung(spannungen, werkstoff) * materiell
+            spitze = bewerte_spitzen(g, gitter, materiell, nicht_bewerten)
+            moden = fuehrende_mode(spannungen, werkstoff.festigkeit)
+
+            geglaettet = glaette_elementwerte(g, gitter, materiell)
+            geschuetzt = aufgabe.zonen.fest & materiell
+            befunde.append(
+                Stufenbefund(
+                    stufe=stufe,
+                    lastfall=lastfall.nummer,
+                    spitze=spitze,
+                    mode=MODEN[int(moden[spitze.element])],
+                    in_geschuetzt=(
+                        float(geglaettet[geschuetzt].max()) if np.any(geschuetzt) else 0.0
+                    ),
+                )
+            )
+    return Festigkeitspruefung(befunde=tuple(befunde), schwelle=float(schwelle))

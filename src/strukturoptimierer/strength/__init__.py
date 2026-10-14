@@ -13,6 +13,13 @@ from strukturoptimierer.strength.auswertung import (
     glaette_elementwerte,
     lasteinleitungszone,
 )
+from strukturoptimierer.strength.pruefung import (
+    GRENZE,
+    STUFEN,
+    Festigkeitspruefung,
+    Stufenbefund,
+    pruefe_festigkeit,
+)
 from strukturoptimierer.strength.spannung import (
     SPANNUNGSEXPONENT,
     elementspannungen,
@@ -28,17 +35,22 @@ from strukturoptimierer.strength.versagen import (
 )
 
 __all__ = [
+    "GRENZE",
     "MODEN",
     "MODENNAMEN",
     "NACHBARLAGEN",
     "SPANNUNGSEXPONENT",
+    "STUFEN",
+    "Festigkeitspruefung",
     "Spitzenbefund",
+    "Stufenbefund",
     "auslastung",
     "bewerte_spitzen",
     "elementspannungen",
     "fuehrende_mode",
     "glaette_elementwerte",
     "lasteinleitungszone",
+    "pruefe_festigkeit",
     "spannungsskalierung",
     "versagensindex",
     "versagensmoden",
