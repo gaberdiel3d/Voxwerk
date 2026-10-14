@@ -83,10 +83,21 @@ KRUEMEL_VOXEL = 4.0
 
 CHECKPOINT_NPZ = "checkpoint.npz"
 
+# **Warum die Bedingung hier noch nicht eingeschaltet ist.** Sie ist gebaut
+# und geprueft, aber ohne die Volumen-Nachrechnung fehlt ihr das Netz: Ist sie
+# beim gewaehlten Zielvolumen unerfuellbar, verletzt MMA Volumen **und**
+# Festigkeit zugleich und liefert einen Entwurf, dessen Nachgiebigkeit
+# gemessen auf das Zwoelffache steigt (siehe `befunde.md`). Das waere
+# schlechter als der heutige Zustand, in dem wenigstens das Volumen haelt und
+# der Nachweisschritt die Ueberschreitung meldet. Eingeschaltet wird sie
+# zusammen mit Schritt 5.
 FEHLT_NOCH = (
-    "Die Festigkeit wird **geprueft**, war aber nicht Teil der Optimierung -- die "
-    "Bedingung in der Schleife kommt mit dem naechsten Schritt von M6. Bei einer "
-    "Ueberschreitung schlaegt das Programm noch keine geringere Gewichtsreduktion vor."
+    "Die Festigkeit wird **geprueft**, war aber nicht Teil der Optimierung. Die "
+    "Bedingung fuer die Schleife ist fertig, wird aber erst zusammen mit der "
+    "Volumen-Nachrechnung eingeschaltet (M6, Schritt 5) -- ohne sie koennte ein "
+    "unerfuellbares Ziel "
+    "einen deutlich schlechteren Entwurf liefern. Bei einer Ueberschreitung schlaegt "
+    "das Programm deshalb noch keine geringere Gewichtsreduktion vor."
 )
 
 
