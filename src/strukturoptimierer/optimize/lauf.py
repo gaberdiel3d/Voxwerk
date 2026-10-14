@@ -48,6 +48,8 @@ from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import steifigkeit
 from strukturoptimierer.optimize.funktionale import Funktionale
 from strukturoptimierer.optimize.schleife import Ergebnis, Konstanten, optimiere
+from strukturoptimierer.strength.auswertung import lasteinleitungszone_der_aufgabe
+from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
 
 
 @dataclass(frozen=True)
@@ -137,11 +139,26 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     )
 
 
+def baue_festigkeitsbedingungen(aufgabe: Aufgabe) -> list[Festigkeitsbedingung]:
+    """Eine Bedingung je Lastfall, mit der Lasteinleitungszone der Aufgabe.
+
+    Je Lastfall eine eigene, weil jede ihre adaptive Normierung ueber die
+    Iterationen traegt -- eine gemeinsame waere die Normierung des
+    schlimmsten Lastfalls fuer alle.
+    """
+    ausgenommen = lasteinleitungszone_der_aufgabe(aufgabe)
+    return [
+        Festigkeitsbedingung(zonen=aufgabe.zonen, ausgenommen=ausgenommen, profil=aufgabe.material)
+        for _ in aufgabe.lastfaelle
+    ]
+
+
 def baue_funktionale(
     aufgabe: Aufgabe,
     kette: Entwurfskette | None = None,
     verfahren: str = "automatisch",
     e_min: float = 1e-9,
+    mit_festigkeit: bool = False,
 ) -> Funktionale:
     """Entwurfskette und FE-Modell zu den Groessen der Optimierung verbinden.
 
@@ -159,6 +176,12 @@ def baue_funktionale(
         list(aufgabe.lastfaelle),
         e_min=e_min,
         verfahren=verfahren,
+        # **Vorerst abgeschaltet.** Die Bedingung ist gerechnet und geprueft,
+        # aber MMA bekommt sie noch nicht als Nebenbedingung (Schritt 4 von
+        # M6). Sie einzuschalten wuerde Rechenzeit kosten, ohne etwas zu
+        # bewirken -- und ein Lauf saehe aus, als waere auf Festigkeit
+        # optimiert worden.
+        bedingungen=baue_festigkeitsbedingungen(aufgabe) if mit_festigkeit else None,
     )
 
 

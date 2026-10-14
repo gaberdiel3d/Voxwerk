@@ -263,3 +263,74 @@ class TestStufeVolumen:
         )
         assert stufe_volumen(kette) == 1
         assert isinstance(kette.stufen[stufe_volumen(kette)], HeavisideProjektion)
+
+
+class TestFestigkeitDurchDieGanzeKette:
+    """Der Pflichttest aus M6: "Gradiententest der Festigkeitsbedingung mit der
+    ganzen Dichtekette (Filter, Projektion, Ueberhang und Bruecken)."
+
+    Das ist die Stelle, an der sich zeigt, ob die adjungierte Rechnung stimmt.
+    Alles davor ist einzeln geprueft -- die geglaetteten Moden gegen ihre
+    Formel, die Ableitung der Moden gegen den Differenzenquotienten, die
+    Sensitivitaet nach der **Dichte** gegen den Differenzenquotienten. Hier
+    kommt die Kette dazu, und mit ihr der Ueberhangfilter, dessen
+    Rueckwaertsrechnung ueber die Schichten laeuft.
+    """
+
+    def funktionale(self, a):
+        return baue_funktionale(a, verfahren="direkt", mit_festigkeit=True)
+
+    def test_der_gradient_der_bedingung_stimmt(self):
+        rng = np.random.default_rng(23)
+        a = aufgabe(nelx=6, nely=5, nelz=3, bruecke=3.0)
+        f = self.funktionale(a)
+        n = a.zonen.n_aktiv
+        x = rng.uniform(0.3, 0.7, n)
+
+        # Einmal nachfuehren, damit die Normierung ungleich 1 ist -- sonst
+        # prueft der Test den einfachsten Fall.
+        f.auswerten(x, strafexponent=3.0)
+        for bedingung in f.bedingungen:
+            assert bedingung.normierung != 1.0
+
+        # Ab hier darf sich die Normierung nicht mehr aendern, sonst messen
+        # Test und Rechnung Verschiedenes. Das Konzept behandelt c_k in der
+        # Ableitung ohnehin als Konstante. Der erste Entwurf dieses Tests hat
+        # das vergessen -- und die eingebaute Pruefung am Ende hat es gefunden.
+        eingefroren = [b.normierung for b in f.bedingungen]
+
+        werte = f.auswerten(x, strafexponent=3.0, nachfuehren=False)
+        analytisch = werte.d_festigkeit[0]
+
+        h = 1e-6
+        numerisch = np.zeros(n)
+        for k in range(n):
+            auf, ab = x.copy(), x.copy()
+            auf[k] += h
+            ab[k] -= h
+            numerisch[k] = (
+                f.auswerten(auf, 3.0, nachfuehren=False).festigkeit[0].wert
+                - f.auswerten(ab, 3.0, nachfuehren=False).festigkeit[0].wert
+            ) / (2 * h)
+
+        assert [b.normierung for b in f.bedingungen] == eingefroren
+        skala = max(np.abs(numerisch).max(), 1e-30)
+        assert np.abs(analytisch - numerisch).max() / skala < 2e-4, (
+            f"groesste Abweichung {np.abs(analytisch - numerisch).max():.3e} bei Skala {skala:.3e}"
+        )
+
+    def test_ohne_bedingung_bleibt_alles_wie_vorher(self):
+        """Die Voreinstellung schaltet sie ab, solange MMA sie nicht bekommt."""
+        a = aufgabe(nelx=6, nely=5, nelz=3)
+        f = baue_funktionale(a, verfahren="direkt")
+        werte = f.auswerten(np.full(a.zonen.n_aktiv, 0.5), strafexponent=3.0)
+        assert werte.festigkeit == ()
+        assert werte.hoechste_auslastung == 0.0
+
+    def test_mit_bedingung_kommt_ein_wert_je_lastfall(self):
+        a = aufgabe(nelx=6, nely=5, nelz=3)
+        f = self.funktionale(a)
+        werte = f.auswerten(np.full(a.zonen.n_aktiv, 0.5), strafexponent=3.0)
+        assert len(werte.festigkeit) == len(a.lastfaelle)
+        assert len(werte.d_festigkeit) == len(a.lastfaelle)
+        assert werte.hoechste_auslastung > 0.0

@@ -24,7 +24,13 @@ import numpy as np
 
 from strukturoptimierer.core.problem import Lastfall, Zonen
 from strukturoptimierer.design.stufen import Entwurfskette
-from strukturoptimierer.fem.operator import FEOperator, nachgiebigkeit_und_ableitung
+from strukturoptimierer.fem.operator import (
+    FEOperator,
+    nachgiebigkeit_aus_loesungen,
+    simp_skalierung,
+)
+from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
+from strukturoptimierer.strength.sensitivitaet import festigkeit_und_ableitung
 
 
 # Die Stufe der Kette, deren Ausgabe das Volumen traegt: die letzte Dichte vor
@@ -73,6 +79,17 @@ class Iterationswerte:
     dichte: np.ndarray
     grauanteil: float
 
+    # Eine Bedingung je Lastfall, leer solange keine gestellt ist. Die
+    # Ableitungen sind wie die uebrigen nach x gebildet, die Kette ist also
+    # schon zurueckgerechnet.
+    festigkeit: tuple = ()
+    d_festigkeit: tuple = ()
+
+    @property
+    def hoechste_auslastung(self) -> float:
+        """Der groesste Bedingungswert ueber alle Lastfaelle, 0 ohne Bedingung."""
+        return max((w.wert for w in self.festigkeit), default=0.0)
+
 
 class Funktionale:
     """Bindet Entwurfskette und FE-Modell zu den Groessen der Optimierung."""
@@ -85,6 +102,7 @@ class Funktionale:
         lastfaelle: Sequence[Lastfall],
         e_min: float = 1e-9,
         verfahren: str = "automatisch",
+        bedingungen: Sequence[Festigkeitsbedingung] | None = None,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall uebergeben.")
@@ -105,6 +123,15 @@ class Funktionale:
         self.e_min = float(e_min)
         self._stufe_volumen = stufe_volumen(kette)
         self.verfahren = verfahren
+        # **Je Lastfall genau eine Bedingung.** Jede traegt ihre eigene
+        # adaptive Normierung ueber die Iterationen; eine gemeinsame waere die
+        # Normierung des schlimmsten Lastfalls fuer alle.
+        if bedingungen is not None and len(bedingungen) != len(self.lastfaelle):
+            raise ValueError(
+                f"Es gibt {len(self.lastfaelle)} Lastfaelle, aber {len(bedingungen)} "
+                "Festigkeitsbedingungen -- je Lastfall gehoert genau eine dazu."
+            )
+        self.bedingungen = list(bedingungen) if bedingungen is not None else []
 
     @property
     def n_aktiv(self) -> int:
@@ -129,26 +156,69 @@ class Funktionale:
         self.kette.forward(self._pruefe(x))
         return float(self.kette.zwischenwert(self._stufe_volumen).mean())
 
-    def auswerten(self, x: np.ndarray, strafexponent: float) -> Iterationswerte:
-        """Eine vollstaendige Auswertung: Schritte 1 bis 7 des Konzepts."""
+    def auswerten(
+        self, x: np.ndarray, strafexponent: float, nachfuehren: bool = True
+    ) -> Iterationswerte:
+        """Eine vollstaendige Auswertung: Schritte 1 bis 7 des Konzepts.
+
+        Args:
+            x: Die Entwurfsvariablen.
+            strafexponent: Der SIMP-Exponent p dieser Iteration.
+            nachfuehren: Ob die adaptive Normierung der Festigkeitsbedingungen
+                nachgefuehrt wird. In der Schleife ja, einmal je Iteration.
+                **Fuer einen Differenzenquotienten nein** -- sonst aendert sich
+                die Normierung zwischen den Auswertungen, und gemessen wird
+                etwas anderes als gerechnet. Das Konzept behandelt `c_k` in der
+                Ableitung ohnehin als Konstante.
+        """
         werte = self._pruefe(x)
 
         # Schritte 1 und 2.
         dichte = self.kette.forward(werte)
         rho_quer = self.kette.zwischenwert(self._stufe_volumen)
 
-        # Schritte 3 bis 5, je Lastfall mit derselben Faktorisierung.
-        nachgiebigkeit, d_dichte = nachgiebigkeit_und_ableitung(
+        # Schritte 3 bis 5. **Eine Faktorisierung fuer alles**: Zustand,
+        # Nachgiebigkeit und die adjungierten Loesungen der
+        # Festigkeitsbedingung. Das Konzept verlangt es ausdruecklich, und die
+        # Faktorisierung ist der teure Teil der Iteration.
+        kraefte = [lastfall.kraft_N for lastfall in self.lastfaelle]
+        gewichte = np.array([lastfall.gewicht for lastfall in self.lastfaelle])
+        skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
+        loeser = self.operator.faktorisieren(
+            self.operator.zusammenbauen(skalierung), self.verfahren
+        )
+        loesungen = [loeser.solve(f) for f in kraefte]
+
+        nachgiebigkeit, d_dichte = nachgiebigkeit_aus_loesungen(
             self.operator,
             dichte,
-            [lastfall.kraft_N for lastfall in self.lastfaelle],
-            gewichte=np.array([lastfall.gewicht for lastfall in self.lastfaelle]),
+            kraefte,
+            loesungen,
+            gewichte=gewichte,
             e_min=self.e_min,
             strafexponent=strafexponent,
-            verfahren=self.verfahren,
         )
         # Schritt 6: durch die ganze Kette zurueck.
         d_nachgiebigkeit = self.kette.backward(d_dichte)
+
+        festigkeit: tuple = ()
+        d_festigkeit: tuple = ()
+        if self.bedingungen:
+            werte, ableitungen = festigkeit_und_ableitung(
+                self.operator,
+                dichte,
+                kraefte,
+                self.bedingungen,
+                e_min=self.e_min,
+                strafexponent=strafexponent,
+                loeser=loeser,
+                loesungen=loesungen,
+                nachfuehren=nachfuehren,
+            )
+            festigkeit = tuple(werte)
+            # Jede Bedingung einzeln durch die Kette zurueck: MMA bekommt sie
+            # als eigene Nebenbedingungen und nicht als Summe.
+            d_festigkeit = tuple(self.kette.backward(a) for a in ableitungen)
 
         # Schritt 7: Das Volumen haengt an rho_quer, also faellt die Zonenmaske
         # aus der Rueckwaertsrechnung heraus.
@@ -163,4 +233,6 @@ class Funktionale:
             d_volumenanteil=d_volumenanteil,
             dichte=dichte,
             grauanteil=grauanteil(rho_quer),
+            festigkeit=festigkeit,
+            d_festigkeit=d_festigkeit,
         )

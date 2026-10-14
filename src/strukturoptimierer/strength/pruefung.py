@@ -45,7 +45,7 @@ from strukturoptimierer.strength.auswertung import (
     Spitzenbefund,
     bewerte_spitzen,
     glaette_elementwerte,
-    lasteinleitungszone,
+    lasteinleitungszone_der_aufgabe,
 )
 from strukturoptimierer.strength.spannung import elementspannungen
 from strukturoptimierer.strength.versagen import MODEN, auslastung, fuehrende_mode
@@ -156,23 +156,6 @@ class Festigkeitspruefung:
         return tuple(meldungen)
 
 
-def _knoten_der_lasteinleitung(aufgabe: Aufgabe) -> list[np.ndarray]:
-    """Die Knoten der Lager- und Kraftauswahl, aus der Aufgabe erschlossen.
-
-    Die Auswahlobjekte selbst stehen in der Aufgabe nicht mehr -- sie sind beim
-    Aufbau zu Freiheitsgraden und Kraftvektoren geworden. Beides laesst sich
-    zurueckrechnen: Ein gesperrter Freiheitsgrad gehoert zum Knoten
-    `dof // 3`, und eine Kraft wirkt genau dort, wo der Vektor nicht null ist.
-    Das ist dieselbe Knotenmenge, aus der die Auswahl sie gebildet hat.
-    """
-    mengen = [np.unique(aufgabe.gesperrte_dofs // 3)]
-    for lastfall in aufgabe.lastfaelle:
-        getroffen = np.flatnonzero(lastfall.kraft_N != 0.0)
-        if getroffen.size:
-            mengen.append(np.unique(getroffen // 3))
-    return mengen
-
-
 def pruefe_festigkeit(
     aufgabe: Aufgabe,
     dichte: np.ndarray,
@@ -217,7 +200,7 @@ def pruefe_festigkeit(
             "Da ist nichts zu pruefen."
         )
 
-    ausgenommen = lasteinleitungszone(gitter, _knoten_der_lasteinleitung(aufgabe))
+    ausgenommen = lasteinleitungszone_der_aufgabe(aufgabe)
     # Geschuetzte Zonen kommen dazu: Sie sind eine Vorgabe und loesen keine
     # Nachbesserung aus. Berichtet werden sie trotzdem, weiter unten.
     nicht_bewerten = ausgenommen | aufgabe.zonen.fest

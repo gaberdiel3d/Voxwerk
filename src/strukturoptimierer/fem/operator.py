@@ -14,6 +14,8 @@ der Wertevektor neu gebildet wird.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -145,11 +147,16 @@ class FEOperator:
         """Bereitet einen Loeser fuer die Matrix vor."""
         return waehle_loeser(k, self.gitter.knotenkoordinaten(), verfahren)
 
-    def elementenergie(self, u: np.ndarray) -> np.ndarray:
-        """u_e^T K_e,0 u_e je Element, Form (nel,).
+    def elementenergie(self, u: np.ndarray, zweite: np.ndarray | None = None) -> np.ndarray:
+        """`u_e^T K_e,0 v_e` je Element, Form (nel,). Ohne `zweite` ist `v = u`.
 
         Das ist die Groesse, aus der die Sensitivitaet der Nachgiebigkeit folgt;
         K_e,0 ist die Elementmatrix ohne Dichteskalierung.
+
+        **Mit `zweite` wird daraus die Kreuzenergie** `lambda_e^T K_e,0 u_e`,
+        die jede adjungierte Sensitivitaet braucht: Nur die Nachgiebigkeit ist
+        selbstadjungiert und kommt mit `v = u` aus. Die Festigkeitsbedingung
+        hat ihr eigenes `lambda` (siehe `strength/sensitivitaet.py`).
         """
         verschiebung = np.asarray(u, dtype=np.float64)
         if verschiebung.shape != (self.ndof,):
@@ -158,7 +165,17 @@ class FEOperator:
                 f"ist {verschiebung.shape}."
             )
         ue = verschiebung[self._dofzuordnung]  # (nel, 24)
-        return np.einsum("ij,jk,ik->i", ue, self.elementmatrix, ue, optimize=True)
+        if zweite is None:
+            ve = ue
+        else:
+            anderer = np.asarray(zweite, dtype=np.float64)
+            if anderer.shape != (self.ndof,):
+                raise ValueError(
+                    f"Der zweite Vektor muss die Form ({self.ndof},) haben, angegeben "
+                    f"ist {anderer.shape}."
+                )
+            ve = anderer[self._dofzuordnung]
+        return np.einsum("ij,jk,ik->i", ue, self.elementmatrix, ve, optimize=True)
 
     def reaktionskraefte(self, skalierung: np.ndarray, u: np.ndarray) -> np.ndarray:
         """Knotenkraefte aus der Verschiebung, ohne Lager gerechnet: K u."""
@@ -284,12 +301,47 @@ def nachgiebigkeit_und_ableitung(
     skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
     k = operator.zusammenbauen(skalierung)
     loeser = operator.faktorisieren(k, verfahren)
+    loesungen = [loeser.solve(f) for f in lastfaelle]
+    return nachgiebigkeit_aus_loesungen(
+        operator,
+        rho,
+        lastfaelle,
+        loesungen,
+        gewichte=w,
+        e_min=e_min,
+        strafexponent=strafexponent,
+    )
 
+
+def nachgiebigkeit_aus_loesungen(
+    operator: FEOperator,
+    dichte: np.ndarray,
+    kraefte: Sequence[np.ndarray],
+    loesungen: Sequence[np.ndarray],
+    gewichte: np.ndarray | None = None,
+    e_min: float = 1e-9,
+    strafexponent: float = 3.0,
+) -> tuple[float, np.ndarray]:
+    """Nachgiebigkeit und Ableitung aus **fertigen** Loesungen.
+
+    **Warum getrennt.** Die Faktorisierung ist der teure Teil einer Iteration,
+    und das Konzept verlangt, dass die adjungierte Loesung der
+    Festigkeitsbedingung dieselbe benutzt. Wer beide Groessen braucht, baut
+    einmal zusammen, faktorisiert einmal, loest einmal je Lastfall und ruft
+    dann diese Funktion und `strength.sensitivitaet.festigkeit_und_ableitung`
+    mit denselben Loesungen. `nachgiebigkeit_und_ableitung` bleibt die bequeme
+    Fassung fuer Tests und einzelne Rechnungen.
+    """
+    rho = np.asarray(dichte, dtype=np.float64)
+    w = (
+        np.ones(len(loesungen))
+        if gewichte is None
+        else np.asarray(gewichte, dtype=np.float64).ravel()
+    )
     nachgiebigkeit = 0.0
     energie = np.zeros(operator.nel, dtype=np.float64)
-    for gewicht, f in zip(w, lastfaelle, strict=True):
-        u = loeser.solve(f)
-        nachgiebigkeit += float(gewicht) * float(f @ u)
+    for gewicht, f, u in zip(w, kraefte, loesungen, strict=True):
+        nachgiebigkeit += float(gewicht) * float(np.asarray(f) @ u)
         energie += float(gewicht) * operator.elementenergie(u)
 
     # d s / d rho = p rho^(p-1) (1 - E_min); die Kette ergibt das Minuszeichen.

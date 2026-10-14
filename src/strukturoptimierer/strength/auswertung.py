@@ -93,6 +93,28 @@ def lasteinleitungszone(
     return gewachsen.ravel()
 
 
+def lasteinleitungszone_der_aufgabe(aufgabe, lagen: int = NACHBARLAGEN) -> np.ndarray:
+    """Die Lasteinleitungszone, aus der Aufgabe erschlossen.
+
+    Die Auswahlobjekte selbst stehen in der Aufgabe nicht mehr -- sie sind beim
+    Aufbau zu Freiheitsgraden und Kraftvektoren geworden. Beides laesst sich
+    zurueckrechnen: Ein gesperrter Freiheitsgrad gehoert zum Knoten `dof // 3`,
+    und eine Kraft wirkt genau dort, wo ihr Vektor nicht null ist. Das ist
+    dieselbe Knotenmenge, aus der die Auswahl sie gebildet hat.
+
+    **Sie steht hier und nicht zweimal.** Gebraucht wird sie im
+    Nachweisschritt und in der Festigkeitsbedingung der Schleife; liefen beide
+    Herleitungen auseinander, wuerde der Nachweis etwas anderes pruefen, als
+    die Schleife optimiert hat.
+    """
+    mengen = [np.unique(np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3)]
+    for lastfall in aufgabe.lastfaelle:
+        getroffen = np.flatnonzero(np.asarray(lastfall.kraft_N) != 0.0)
+        if getroffen.size:
+            mengen.append(np.unique(getroffen // 3))
+    return lasteinleitungszone(aufgabe.gitter, mengen, lagen=lagen)
+
+
 def glaette_elementwerte(
     werte: np.ndarray, gitter: Gitter, material: np.ndarray | None = None
 ) -> np.ndarray:
