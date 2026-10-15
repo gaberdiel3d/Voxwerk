@@ -723,6 +723,32 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
 
+39. **Eine Suche braucht ein Ziel, das die Suchvariable bewegen kann.**
+    Die Volumen-Nachrechnung sucht ein Volumen, bei dem die Festigkeit
+    haelt. Mein erster Entwurf nahm als Ziel `max(Nachweisindex, G)`, weil
+    das Konzept zwei Ausloeser nennt -- und das war falsch, nicht knapp,
+    sondern grundsaetzlich: `G` rechnet am grauen Feld mit `rho^(q-p)` und
+    der Exponent ist negativ, also kann mehr Material `G` **anheben**.
+    Gemessen am Kragarm bei 80 N stieg `G` von 1,073 auf 1,119, waehrend
+    der Nachweis bei 0,85 blieb. Das Programm haette drei Durchlaeufe
+    verbraucht und dann "haelt nicht" gemeldet -- fuer ein Bauteil, das
+    haelt.
+
+    Die Pruefung, die ich nicht gemacht habe, ist eine Zeile: **Bewegt sich
+    die Zielgroesse monoton mit der Suchvariablen?** Steht das nicht fest,
+    ist es kein Suchziel, sondern hoechstens eine Auskunft. Dasselbe gilt
+    fuer jede Schrittweitenformel: Sie unterstellt, dass ihre Eingangsgroesse
+    ein Mass fuer den Abstand zum Ziel ist. Ein zerstoerter Entwurf (Index
+    14,655 statt 1,224) verletzt diese Unterstellung, und die Formel rechnete
+    auf das Dreifache des Entwurfsraums.
+
+    **Und: Zwei Aussagen desselben Programms duerfen sich nicht
+    widersprechen.** Die Nachrechnung meldete "mehr Material, als der
+    Entwurfsraum hergibt", nachdem ihre eigene Vorabpruefung festgestellt
+    hatte, dass der volle Raum haelt. Beide Stellen waren einzeln
+    verteidigbar; zusammen ergaben sie Unsinn. Wo ein Programm eine Grenze
+    kennt, muss jede Meldung daran gemessen sein.
+
 38. **Eine Lehre, in die man dreimal zurueckfaellt, ist keine Lehre, sondern
     eine fehlende Pruefung.** Fehler 61, und wortwoertlich derselbe wie 54 und
     59. Lektion 35 endet mit dem Satz: "Vor jeder Messreihe gehoert deshalb
@@ -922,6 +948,9 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | ~~Warnen, wenn eine geschuetzte Zone in der gewaehlten Lage schwebt~~ | **erledigt 13.10.2026** | `unerreichbare_elemente` rechnet auf dem vollen Entwurfsraum und `baue_aufgabe` warnt mit Namen der Zone. Am Testteil in der Lage 'hochkant' sind die einzigen nie stuetzbaren Elemente des ganzen Bauteils genau die zwoelf in einer geschuetzten Zone. **Die Notiz nannte den falschen Ort:** nicht das obere Schraubenloch (gemessen 0 von 240), sondern die Wandung des grossen Lochs -- 5 mm Loch sind 2,5 Voxel und werden von der 45-Grad-Treppe ueberbrueckt, 15 mm sind 7,5 Voxel und nicht. Der Befund vom 11.10. betraf ausserdem einen **anderen** Fall: dort hatte der Optimierer leergeraeumt, nicht die Geometrie |
 | ~~Bemassung einer Messaufgabe maschinell pruefen~~ | **erledigt 14.10.2026**, `spikes/_bemassung.py` | `h <= d_min/3` und `R_xy = 1,707 * d_min <= 0,17 * Hoehe` sind ausrechenbar. Dreimal (Fehler 54, 59, 61) habe ich sie nicht nachgerechnet und etwas anderes gemessen als die gestellte Frage. Eine Funktion, die beide Verhaeltnisse zurueckgibt und bei Ueberschreitung meldet, kostet zwanzig Zeilen und ersetzt die Disziplin. **Beim Hinschreiben kam heraus:** Beide Regeln zusammen ergeben `Hoehe >= 30,1 * h` -- h kuerzt sich heraus, eine zu kleine Aufgabe ist durch feinere Voxel nicht zu retten, sie braucht mindestens rund 31 Elemente ueber die Bauteilhoehe. **Nebenbefund:** Die Standardaufgabe in `tests/test_kette_mit_filter.py` (12 x 8 x 5, h = 1,0, d_min = 1,5) verletzt beide Regeln deutlich (h ist das Dreifache des Erlaubten, R_xy/Hoehe = 32 %). Fuer Gradiententests ist das gleichgueltig -- sie pruefen Ableitungen, keine Konvergenz -- fuer jede Aussage ueber das Laufverhalten nicht |
 | MMAs Teilloeser als Anzeichen fuer ein unerfuellbares Ziel | M6, Schritt 5 | Auf beiden unerfuellbaren Aufgaben (G = 1,423 und 3,459) meldete pyMOTOs Teilloeser `MMA Subsolver: itt = 400, at epsi = 1.000e-08` -- er lief in seine Iterationsgrenze. Auf den erfuellbaren Faellen kam die Meldung nicht. Wenn das traegt, waere es ein Anzeichen **waehrend** des Laufs statt erst am Ergebnis, und die Nachrechnung koennte frueher greifen. **Ungemessen** -- zwei Faelle sind kein Befund, und die Meldung kommt aus einer fremden Bibliothek, deren Verhalten sich mit einer neuen Fassung aendern kann |
+| Warmstart der Nachrechnung aus einem zerstoerten Entwurf | wenn die Nachrechnung am echten Teil laeuft | Jeder Durchlauf setzt auf dem vorigen auf. War die Bedingung im vorigen unerfuellbar, ist dessen Entwurf zerstoert (Nachweis 14,655 gegen 1,224 ohne Bedingung) -- der Warmstart erbt ihn. Ob ein Start vom **unbeschraenkten** Entwurf schneller zum haltenden Volumen fuehrt, ist **ungemessen**; es waere ein Lauf mehr je Durchlauf. Siehe `befunde.md`, 'Nachtrag: dieselbe Messung auf einer bemassten Aufgabe' |
+| Iterationsbudget eines Warmstarts beziffern | vor dem naechsten Schritt | `baue_laeufer` gibt jedem Durchlauf voreingestellt das **volle** Budget eines frischen Laufs obendrauf. Bewusst grosszuegig, weil der Fehler in dieser Richtung nur Rechenzeit kostet. Ein Warmstart beginnt aber bei beta = 16 und einem fertigen Entwurf und duerfte deutlich weniger brauchen -- **nicht gemessen**. Am kleinen Pruefkoerper genuegten 80 Iterationen fuer den Fall bei 99 N, was nichts beweist |
+| Die Einschachtelung am echten Teil nachsehen | wenn die Nachrechnung am echten Teil laeuft | Dass die Formel ueberschiesst, ist am Stellvertreter belegt (r = 14,655 aus der bemassten Messung, eingesetzt in die Regel). **Ein vollstaendiger Lauf, in dem die Einschachtelung wirklich greift, fehlt** -- er kostet auf der bemassten Aufgabe vier Durchlaeufe zu je rund 300 s |
 | Duesenbreite ins Druckerprofil | wenn die Netzpruefung ernst wird | Die Untergrenze, unter der die Netzpruefung nicht meldet, steht als Vielfaches der Schichthoehe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Groesse als ein stiller Vorgabewert -- aber die richtige Groesse waere besser |
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
 | Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
@@ -942,9 +971,12 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 ## Laufende Kennzahlen
 
-Stand 14.10.2026, nach M6 Schritt 4:
+Stand 15.10.2026, nach M6 Schritt 5:
 
-- 1101 Tests, alle gruen; Laufzeit 413 s. **Der Abnahmelauf der
+- 1160 Tests, alle gruen; Laufzeit 468 s. Die 59 Tests der
+  Volumen-Nachrechnung kosten davon 8,6 s -- zwei gehen durch die echte
+  Kette, die uebrigen pruefen die Regeln an Attrappen
+- Vorher, Stand 14.10.2026 nach M6 Schritt 4: 1101 Tests, 413 s. **Der Abnahmelauf der
   Festigkeitsbedingung kostet davon 10,7 s** (zwei Laeufe ueber 150
   Iterationen, einmal gerechnet und fuer die vier Tests zwischengespeichert;
   ohne den Zwischenspeicher waeren es 31,8 s)

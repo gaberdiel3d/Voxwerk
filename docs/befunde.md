@@ -4718,7 +4718,7 @@ das Programm bis zu dreimal mit geringerer Gewichtsreduktion neu." Die
 Schleifenbedingung ist also **kein Nachweis**, und ein Abnahmetest, der sie
 dafuer haelt, prueft die falsche Zahl.
 
-### Was hier noch fehlt
+### Was den Zahlen oben fehlte -- nachgetragen am 15.10.2026
 
 Alle Zahlen oben stammen von einer Aufgabe mit `R_xy / Hoehe = 42,7 Prozent`
 bei einer dokumentierten Grenze von 17 (Fehler 61). Fuer den **Mechanismus**
@@ -4738,3 +4738,107 @@ Festigkeitsbedingung, also zwei Loesungen je Iteration.
 Die Messreihe laeuft deshalb mit dem Standardloeser. Das Konzept nennt den
 Punkt vorab: "Die Entwickler nennen SciPys LU-Loeser langsam und empfehlen
 PyPardiso."
+
+### Nachtrag: dieselbe Messung auf einer bemassten Aufgabe
+
+Kragarm 62 x 31 x 6 bei h = 0,5 mm, `d_min` 1,5 mm -- 11 532 Elemente,
+R_xy/Hoehe = 16,5 Prozent, Voxelregel genau erfuellt. Die Last ist
+**eingemessen** statt geraten: Ein unbeschraenkter Lauf bei 100 N ergibt ein
+Schleifenmass von 1,726, daraus die Lasten fuer die Zielwerte 1,1 / 1,3 / 1,6.
+Standardloeser, 150 Iterationen, rund 300 s je Lauf.
+
+| Last N | Schleife ohne | mit | Nachweis ohne | mit | c ohne | c mit | Aufpreis | G mit |
+|---|---|---|---|---|---|---|---|---|
+| 63,7 | 1,100 | 1,001 | 1,036 | **0,966** | 33,4 | 34,2 | 2,4 % | 1,001 |
+| 75,3 | 1,300 | 1,176 | 1,224 | **14,655** | 46,7 | 91,5 | 95,9 % | 1,168 |
+| 92,7 | 1,600 | 1,382 | 1,507 | **21,140** | 70,8 | 177,6 | 151,0 % | 1,357 |
+
+**Bei 63,7 N wirkt die Bedingung genau wie beabsichtigt:** Der Nachweis geht
+von 1,036 auf 0,966, also von "haelt nicht" auf "haelt", und kostet 2,4
+Prozent Steifigkeit. Das ist der Beleg, der auf der kleinen, ueberlasteten
+Aufgabe nicht zu haben war.
+
+**Bei 75,3 und 92,7 N zerstoert sie das Bauteil.** Der Nachweisindex des
+abgelieferten Entwurfs springt auf 14,655 und 21,140 -- gegen 1,224 und 1,507
+ohne Bedingung. Nicht "etwas schlechter", sondern das Zehnfache.
+
+### Die Untergrenze: der vollstaendig gefuellte Entwurfsraum
+
+Mehr als voll geht nicht, also ist der Nachweis am vollen Raum die Grenze
+dessen, was mehr Material erreichen kann. Eine einzige Loesung, kein Lauf:
+
+| Last N | Nachweis voll | Schleife voll |
+|---|---|---|
+| 63,7 | 0,796 | 0,929 |
+| 75,3 | **0,941** | 1,098 |
+| 92,7 | 1,159 | 1,351 |
+
+Damit ist der Fall bei 75,3 N klar: Die Aufgabe ist **loesbar** (voll gefuellt
+0,941), und trotzdem liefert die eingeschaltete Bedingung bei V = 0,40 einen
+Entwurf mit Index 14,655. Die Zerstoerung ist also kein Anzeichen einer
+unmoeglichen Aufgabe, sondern eine Eigenschaft des Laufs, dessen Bedingung
+unerfuellbar war. **Daraus folgt unmittelbar, dass die Kommandozeile die
+Bedingung nicht ohne die Nachrechnung einschalten darf** -- ohne sie kaeme
+ein Bauteil heraus, das nach dem Nachweis zehnmal schlechter ist als eines
+ohne Bedingung.
+
+Am kleinen Pruefkoerper (10 x 6 x 3) dieselben Zahlen zum Vergleich: voll
+gefuellt 0,495 bei 50 N, 0,793 bei 80 N, 1,189 bei 120 N.
+
+### Was "haelt" heisst -- zwei Ausloeser, eine Annahmebedingung
+
+Das Konzept nennt zwei Ausloeser fuer die Nachrechnung ("Index ueber der
+Grenze **oder** die Bedingung war nicht erfuellbar"), aber nur eine
+Annahmebedingung ("die hoechste Reduktion, die **haelt**"). Der erste Entwurf
+legte `r = max(Nachweis, G)` fest und war damit nachweislich falsch. Gemessen
+am kleinen Kragarm bei 80 N:
+
+| V-Ziel | Nachweis | G |
+|---|---|---|
+| 0,400 | 0,852 | 1,073 |
+| 0,415 | 0,855 | 1,108 |
+| 0,437 | 0,846 | 1,119 |
+| 0,463 | 0,847 | 1,114 |
+
+Der Nachweis haelt durchgehend -- das Bauteil ist in Ordnung. `G` haelt nicht
+und **steigt** mit mehr Volumen, statt zu fallen. Mit `max(...)` haette das
+Programm drei Durchlaeufe verbraucht und dann "haelt nicht" gemeldet, fuer
+ein Bauteil, das haelt.
+
+Der Grund ist bekannt und an anderer Stelle hergeleitet: `G` rechnet am
+grauen Feld mit `rho^(q-p)`, der Exponent ist negativ, also kann ein graues
+Feld schlechter aussehen als dasselbe Feld voll. **Eine Groesse, die sich mit
+der Suchvariablen nicht verlaesslich in die gewuenschte Richtung bewegt, taugt
+nicht als Suchziel.**
+
+Festgelegt (Entscheidung des Nutzers, 15.10.2026): Angenommen wird am
+**Nachweisschritt**; ein unerfuelltes `G` wird als Warnung berichtet, weil der
+Entwurf dann weit vom Erreichbaren entfernt sein kann.
+
+### Wenn die Schrittformel ueberschiesst
+
+Mit dem gemessenen Index 14,655 rechnet `V_neu = V * (1 + 0,5 * (r - 1))` auf
+**3,131** -- das Dreifache des Entwurfsraums. Die Nachrechnung gab daraufhin
+auf und meldete "mehr Material, als der Entwurfsraum hergibt", obwohl ihre
+eigene Vorabpruefung gerade festgestellt hatte, dass der volle Raum haelt
+(0,941). Zwei Aussagen desselben Programms, die sich widersprechen, und der
+Nutzer bekam die falsche.
+
+Festgelegt (Entscheidung des Nutzers, 15.10.2026): In diesem Fall wird
+**eingeschachtelt**. Bekannt ist, dass das aktuelle Volumen nicht haelt und
+der volle Raum haelt; die Mitte ist der beste naechste Versuch. Drei
+Durchlaeufe engen das Intervall auf ein Achtel ein -- bei Start 0,40 auf
+0,075 Breite. In dieser Spur wird **nach** einem Treffer weitergesucht, weil
+er irgendwo in der oberen Haelfte eines breiten Intervalls liegt; in der
+Formelspur bleibt es beim Abbruch nach dem ersten Treffer, weil die gedaempfte
+Formel sich von unten annaehert.
+
+### Die Nachrechnung an drei Faellen, von Hand nachgesehen
+
+Kleiner Pruefkoerper, 150 Iterationen, 80 je Nachrechnung:
+
+| Last N | voll | Verhalten |
+|---|---|---|
+| 80 | 0,793 | Erster Lauf haelt (0,852). Vorschlag: die bestellten 60 Prozent, dazu die Warnung zu `G` = 1,073 |
+| 99 | 0,981 | Erster Lauf 1,017 haelt nicht, **eine** Nachrechnung auf V = 0,403 ergibt 0,984. Vorschlag: 59,7 Prozent |
+| 120 | 1,189 | Vorabpruefung schlaegt sofort an, kein Lauf verschwendet |
