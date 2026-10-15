@@ -4842,3 +4842,155 @@ Kleiner Pruefkoerper, 150 Iterationen, 80 je Nachrechnung:
 | 80 | 0,793 | Erster Lauf haelt (0,852). Vorschlag: die bestellten 60 Prozent, dazu die Warnung zu `G` = 1,073 |
 | 99 | 0,981 | Erster Lauf 1,017 haelt nicht, **eine** Nachrechnung auf V = 0,403 ergibt 0,984. Vorschlag: 59,7 Prozent |
 | 120 | 1,189 | Vorabpruefung schlaegt sofort an, kein Lauf verschwendet |
+
+## Durchsicht nach M6
+
+Stand 15.10.2026, nach dem Verfahren aus `CLAUDE.md`.
+
+### 1. Analyse -- gemessen gegen angenommen
+
+**Gemessen** (Einzelheiten in den Abschnitten zur Festigkeitsbedingung):
+
+* Die Bedingung wirkt. Auf einer bemassten Aufgabe senkt sie den
+  Nachweisindex von 1,036 auf 0,966 -- von "haelt nicht" auf "haelt" -- fuer
+  2,4 Prozent Steifigkeit.
+* Ist sie beim bestellten Volumen unerfuellbar, **zerstoert** sie den
+  Entwurf: Index 14,655 und 21,140 gegen 1,224 und 1,507 ohne sie, bei einer
+  Aufgabe, die loesbar ist (voll gefuellt 0,941).
+* Der vollstaendig gefuellte Entwurfsraum ist die Untergrenze und kostet eine
+  Loesung statt dreier Laeufe.
+* `G` steigt mit mehr Volumen und taugt deshalb nicht als Suchziel.
+* Der Glaettungsaufschlag stimmt auf zwoelf Stellen mit dem geschlossenen
+  Ausdruck, die Relaxation am grauen Feld exakt mit `rho^(q-p)`.
+* Loeser: 1136 s mit `verfahren="direkt"` gegen 299 s mit dem Standardloeser,
+  bei 11 532 Elementen und 128 Iterationen.
+* Die Nachrechnung an drei Faellen von Hand nachgesehen (80, 99, 120 N).
+
+**Angenommen, und zwar bewusst** -- jedes einzeln in den Verbesserungen
+vorgemerkt:
+
+* Das Iterationsbudget eines Warmstarts. Voreingestellt ist das **volle**
+  Budget eines frischen Laufs, bewusst grosszuegig: Der Fehler in dieser
+  Richtung kostet Rechenzeit, in der anderen liefert er einen Vorschlag, der
+  nicht auskonvergiert ist.
+* Der Warmstart aus einem **verworfenen** Entwurf. Jeder Durchlauf setzt auf
+  dem vorigen auf; war dessen Bedingung unerfuellbar, erbt er einen
+  zerstoerten Entwurf. Ob ein Start vom unbeschraenkten Entwurf schneller zum
+  haltenden Volumen fuehrt, ist nicht gemessen.
+* Die Einschachtelung ist in **keinem** vollstaendigen Lauf aufgetreten.
+  Belegt ist sie mit dem gemessenen `r` = 14,655 als Stellvertreter, in die
+  Regel eingesetzt.
+* Die Schranke von einem Prozent fuer `G` stuetzt sich auf zwei Messwerte
+  (1,001 und 1,002).
+* `P = 8`, `q = 0,5`, `eps = 1e-3 der jeweiligen Festigkeit` und
+  `alpha = 0,5` stehen so im Konzept und sind nicht eigens nachgemessen.
+* **Le et al. (2010) ist nicht im Volltext zugaenglich.** Zwei Suchen
+  bestaetigen den Mechanismus -- Neuskalierung anhand des echten und des
+  genaeherten Spannungsmaximums, P-Norm als Aggregat --, nicht aber die
+  genaue Mischungsform. Gebaut ist
+  `c <- alpha * (max/pnorm) + (1 - alpha) * c`. Der Unterschied aendert die
+  Einschwinggeschwindigkeit, nicht den Fixpunkt; belegt ist er nicht.
+* Das Konzept nennt die Nachrechnung selbst "Heuristik ohne
+  Konvergenzgarantie".
+
+**Welche frueheren Befunde nicht mehr unbesehen gelten.** "150 Iterationen
+genuegen" (13.10.), die Abbruchschwelle `rms|dx| <= 5e-3` (13.10.) und
+`beta_ende = 16` (06.10.) sind alle **ohne** Festigkeitsbedingung gemessen;
+mit zwei Bedingungen geht MMA einen anderen Weg. Ein einzelner Datenpunkt
+spricht dafuer, dass es weiter traegt: Ein beschraenkter Lauf auf der
+bemassten Aufgabe brach nach 128 von 150 Iterationen als konvergiert ab. Die
+Abnahmen von M2 und M4 beschreiben weiter den Lauf **ohne** Bedingung -- das
+ist die Voreinstellung von `fuehre_lauf_aus` --, aber nicht mehr, was die
+Kommandozeile tut.
+
+### 2. Aufraeumen -- sechs Stellen
+
+* **Zwei Protokolle hiessen `Laeufer`** und bedeuteten Verschiedenes: eines
+  liefert einen rohen Lauf und nimmt einen Schalter, das andere einen
+  bewerteten `Durchlauf`. Das zweite heisst jetzt `Durchlaeufer` -- der Name
+  sagt, was zurueckkommt.
+* **Die Begruendung der Voreinstellung in `fuehre_lauf_aus` war ueberholt**
+  ("bis die Volumen-Nachrechnung steht"). Sie steht jetzt, und der Grund ist
+  ein anderer: Ein einzelner Lauf braucht den Rahmen aus `ablauf.py`.
+* **Der Satz "Die Festigkeitsbedingung war nicht Teil der Optimierung"** galt
+  im Arbeitsstand unbedingt. Er gilt nur noch, wenn wirklich ohne Bedingung
+  gerechnet wurde.
+* **Die Zeile "Offen: die Bedingung in der Schleife ..."** und die
+  Ueberschrift "M6 bis M8 -- noch nicht begonnen" waren beide falsch.
+* **Ein `pragma: no cover`** sass auf einem Zweig, der durch Konstruktion
+  nicht ausloesbar ist (das Intervall der Einschachtelung kann nicht auf null
+  fallen). Ein `pragma` behauptet "nicht messen"; jetzt steht die Invariante
+  da, und die Zeile bleibt als Schutz gegen Rundung bei sehr engen Grenzen.
+* **Der Hinweis am Ende eines Laufs** nannte die Festigkeitsbedingung als
+  fehlend. Jetzt nennt er, was wirklich fehlt: den unabhaengigen Nachweis auf
+  einem Tetraedernetz (M7).
+
+Keine doppelte Herleitung gefunden: Die Relaxation `rho^(q-p)` ist an **einer**
+Stelle hergeleitet (am Zugblock, exakt), die beiden anderen Fundstellen zeigen
+dorthin.
+
+### 3. Optimierung -- gemessen, und nichts geaendert
+
+**Wo die Zeit der Suite hingeht.** `pytest --durations=15`: Die fuenf
+langsamsten Tests gehoeren zu `test_m4_abnahme.py` und machen zusammen 154,6
+von 450 s. Der Abnahmelauf der Festigkeitsbedingung liegt mit 7,97 s auf Platz
+11, die Tests der Volumen-Nachrechnung kommen in den ersten funfzehn nicht vor.
+Die Vermutung, die neuen Tests seien der Zeitfresser, ist damit widerlegt --
+die Suite waechst von 413 s (1101 Tests) auf 450 s (1183 Tests), und das meiste
+davon sind nicht die neuen Tests, sondern die Kommandozeilentests, die jetzt
+mit Bedingung rechnen.
+
+**Was die Bedingung einen Lauf kostet** -- die Zahl, die der Nutzer bei jedem
+`rechne` zahlt:
+
+| Elemente | ohne | mit | Aufpreis |
+|---|---|---|---|
+| 2250 | 464 ms/It | 481 ms/It | +3,7 % |
+| 2250, Reihenfolge getauscht | 450 ms/It | 470 ms/It | +4,4 % |
+| 5808 | 995 ms/It | 1355 ms/It | **+36 %** |
+
+Der Aufpreis waechst mit der Groesse, und das passt: Die zusaetzliche Arbeit
+ist je Lastfall eine adjungierte Loesung -- deren Kosten wachsen schneller als
+linear -- dazu Spannungen und Ableitungen je Element, linear. Bei 2250
+Elementen ist die Loesung billig und der uebrige Aufwand je Iteration
+(Filter, Kette) ueberwiegt.
+
+**Geaendert wurde nichts, und das mit Absicht.** Der Aufpreis ist der vom
+Konzept vorgesehene Aufwand, und die eine Stelle, an der er sich druecken
+liesse, ist schon gedrueckt: Das Konzept verlangt "je Lastfall eine
+adjungierte Loesung **mit derselben Faktorisierung**", und genau so ist es
+gebaut -- eine Faktorisierung traegt Zustand, Nachgiebigkeit und Adjungierte.
+Ohne eine Stelle, die billiger werden kann, gibt es keine Optimierung; eine
+Vorher-Nachher-Zahl ohne Aenderung waere keine.
+
+**Wie diese Zahl zustande kam, steht in Lektion 38.** Drei Anlaeufe gaben
+einen *negativen* Aufpreis -- die Bedingung sei schneller -- was bei
+zusaetzlicher Arbeit je Iteration nicht sein kann. Erst Gesamtzeiten von
+Laeufen mit verschiedener Abbruchiteration, dann der erste Lauf des Prozesses
+gegen den zweiten (Aufwaermen kostet hier 17 Prozent, mehr als der gesuchte
+Effekt). Belastbar wurde es erst mit Vorlauf und in **beiden** Reihenfolgen.
+
+### 4. Richtigkeit -- was die Durchsicht gefunden hat, was Tests nicht fanden
+
+`python -m pytest`: 1183 Tests gruen in 450 s. `ruff check` und
+`ruff format --check` sauber.
+
+Gegen das Konzept gelesen, Punkt fuer Punkt bestaetigt: bewertet werden alle
+**aktiven** Elemente ausserhalb der Lasteinleitungszonen; die Schleife rechnet
+mit dem **mittleren** Materialwert, der Nachweis mit niedrig, mittel und hoch;
+`c_k` gilt in der Ableitung als Konstante; je Lastfall eine eigene Bedingung
+und eine eigene adjungierte Loesung mit derselben Faktorisierung; die Bedingung
+gilt ab der ersten Iteration.
+
+Zwei Dinge, die kein Test geprueft hat:
+
+* **Die Zeitangabe nach einem verworfenen Lauf** nannte die Dauer **beider**
+  Laeufe, aber die Iterationszahl nur des abgelieferten. Es sah aus, als
+  haette dieser Lauf doppelt so lange gebraucht. Jetzt steht "(beide Laeufe)"
+  dabei.
+* **Die Behauptung "geschuetzte Zonen sind nicht aktiv"** stand als Kommentar
+  in der Festigkeitsbedingung und begruendete, dass sie ohnehin ausgenommen
+  sind. Nachgesehen: `Zonen.__post_init__` erzwingt, dass aktiv, fest und leer
+  sich ausschliessen und zusammen alles abdecken. Die Begruendung ist also
+  keine Annahme, sondern validiert -- das war vorher nicht belegt, nur
+  behauptet.

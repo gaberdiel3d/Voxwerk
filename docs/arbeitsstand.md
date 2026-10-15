@@ -527,10 +527,13 @@ Pflichttest erfuellt, dass beide keine Neuberechnung ausloesen.
 
 **Bericht und Befehl.** Der Abschnitt Festigkeit traegt Urteil, Auslastung als
 Bereich, Ort, Lastfall und fuehrende Mode im Klartext. Dazu der Satz, auf den
-es ankommt: **"Die Festigkeitsbedingung war nicht Teil der Optimierung."** Ein
-Bericht, der "haelt" sagt, liest sich sonst wie ein Ergebnis, auf das hin
-optimiert wurde -- er sagt aber nur, ob es ohne Zutun haelt. Ein Test bewacht
-genau diesen Satz.
+es zu diesem Zeitpunkt ankam: **"Die Festigkeitsbedingung war nicht Teil der
+Optimierung."** Ein Bericht, der "haelt" sagt, liest sich sonst wie ein
+Ergebnis, auf das hin optimiert wurde -- er sagte aber nur, ob es ohne Zutun
+haelt. **Seit dem Abschluss von M6 steht dieser Satz nur noch dann da, wenn
+wirklich ohne Bedingung gerechnet wurde**; mit Bedingung tritt der Hinweis an
+seine Stelle, dass die Pruefung der Nachweis ist und eine vorgeschlagene
+Reduktion ein Vorschlag bleibt. Ein Test bewacht beide Faelle.
 
 Beim Testen gelernt und als Kommentar festgehalten: Die Lasteinleitungszone
 frisst von **jeder** Seite drei Elementlagen (die getroffene plus zwei
@@ -546,11 +549,51 @@ eines Laufs.
 Daraus eine Auskunft fuer den Nutzer, die vorher fehlte: Bei 50 Prozent
 Gewichtsreduktion ist die Festigkeit weit von der Grenze entfernt.
 
-Offen: die Bedingung in der Schleife (geglaettete Moden, P-Norm mit adaptiver
-Normierung, adjungierte Loesung, MMA mit zwei Bedingungen) und die
-Neuberechnung mit `V_neu` und Warmstart.
+Damals offen und seither erledigt: die Bedingung in der Schleife (geglaettete
+Moden, P-Norm mit adaptiver Normierung, adjungierte Loesung, MMA mit zwei
+Bedingungen) und die Neuberechnung mit `V_neu` und Warmstart -- siehe den
+Abschnitt darunter.
 
-### M6 bis M8 -- noch nicht begonnen
+### M6 Festigkeit -- **abgeschlossen** (15.10.2026)
+
+Alle fuenf Schritte gerechnet und verdrahtet, Durchsicht nach dem Verfahren
+aus `CLAUDE.md` gelaufen. Einzelheiten der Messungen in `befunde.md` ("Die
+Festigkeitsbedingung in der Schleife" und der Nachtrag dazu), Einzelheiten der
+Durchsicht in `befunde.md`, "Durchsicht nach M6".
+
+**Was gemessen ist.** Auf einer bemassten Aufgabe (62 x 31 x 6 bei h = 0,5 mm,
+11 532 Elemente, R_xy/Hoehe = 16,5 Prozent) senkt die Bedingung den
+Nachweisindex von 1,036 auf 0,966 -- von "haelt nicht" auf "haelt" -- und
+kostet 2,4 Prozent Steifigkeit. Ist sie beim bestellten Volumen unerfuellbar,
+**zerstoert** sie den Entwurf: Index 14,655 und 21,140 gegen 1,224 und 1,507
+ohne sie, und das bei einer Aufgabe, die loesbar ist (voll gefuellt 0,941).
+Deshalb erkennt `optimize/ablauf.py` einen solchen Lauf an `G` und verwirft
+ihn. Die Volumen-Nachrechnung wurde an drei Faellen von Hand nachgesehen: bei
+80 N wird das Bestellte angenommen und zu `G` gewarnt, bei 99 N findet **eine**
+Nachrechnung 59,7 statt 60 Prozent, bei 120 N schlaegt die Vorabpruefung am
+vollen Entwurfsraum sofort an.
+
+**Was angenommen bleibt** (jedes einzeln vorgemerkt): das Iterationsbudget
+eines Warmstarts (voreingestellt das volle, bewusst grosszuegig), der Warmstart
+aus einem verworfenen Entwurf, und dass die Einschachtelung in einem
+vollstaendigen Lauf greift -- belegt ist sie mit dem gemessenen `r` als
+Stellvertreter, nicht am ganzen Lauf. Die Schranke von einem Prozent fuer `G`
+stuetzt sich auf zwei Messwerte (1,001 und 1,002). `P = 8`, `q = 0,5`,
+`eps = 1e-3` und `alpha = 0,5` stehen so im Konzept und sind nicht eigens
+nachgemessen. Das Konzept nennt die Nachrechnung selbst "Heuristik ohne
+Konvergenzgarantie".
+
+**Welche frueheren Befunde nicht mehr unbesehen gelten.** "150 Iterationen
+genuegen" und die Abbruchschwelle `rms|dx| <= 5e-3` sind **ohne**
+Festigkeitsbedingung gemessen; mit zwei Bedingungen geht MMA einen anderen Weg.
+Ein einzelner Datenpunkt spricht dafuer, dass es weiter traegt: Ein
+beschraenkter Lauf auf der bemassten Aufgabe brach nach 128 von 150 Iterationen
+als konvergiert ab. Dasselbe gilt fuer `beta_ende = 16`. Und die Abnahmen von
+M2 und M4 beschreiben weiter den Lauf **ohne** Bedingung -- das ist die
+Voreinstellung von `fuehre_lauf_aus` --, aber nicht mehr, was die
+Kommandozeile tut.
+
+### M7 und M8 -- noch nicht begonnen
 
 ---
 
@@ -763,6 +806,30 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     wurde, gehoert in eine Funktion, die es von selbst meldet -- siehe die
     Verbesserung "Bemassung einer Messaufgabe maschinell pruefen".
 
+    **Eine Gesamtzeit ist kein Preis, wenn die Laeufe verschieden lang
+    sind.** In der Durchsicht nach M6 wollte ich wissen, was die
+    Festigkeitsbedingung einen Lauf kostet, und bekam dreimal eine Antwort,
+    die nicht sein kann -- die Bedingung sei **schneller**:
+
+    1. Gesamtzeiten verglichen; die beiden Laeufe brachen aber an
+       verschiedenen Punkten ab. Durch die Iterationszahl geteilt waren es
+       immer noch minus 11 Prozent.
+    2. Gemessen hatte ich den **ersten** Lauf des Prozesses gegen den
+       zweiten. Ein Aufwaermlauf kostet hier 545 ms je Iteration gegen 464 ms
+       warm, also 17 Prozent -- mehr als der gesuchte Effekt.
+    3. Erst mit Vorlauf **und** in beiden Reihenfolgen gemessen stand das
+       Vorzeichen fest: plus 3,7 Prozent ("ohne, dann mit") und plus 4,4
+       Prozent ("mit, dann ohne") bei 2250 Elementen, **plus 36 Prozent bei
+       5808**. Dass beide Reihenfolgen dasselbe Vorzeichen geben, ist der
+       eigentliche Beleg -- eine einzelne Reihenfolge haette den
+       Aufwaermeffekt wieder mitgemessen.
+
+    Die Lehre ist nicht "mehr messen", sondern: Ein Ergebnis, das physikalisch
+    nicht sein kann, ist ein Befund ueber den **Aufbau**. Bei zusaetzlicher
+    Arbeit je Iteration kann nichts schneller werden; also war dreimal die
+    Messung falsch und nie der Code. Wer das Vorzeichen fuer moeglich haelt,
+    sucht am falschen Ende.
+
     **Und eine Zeitangabe wird abgelesen, nicht geschaetzt.** Im selben
     Durchgang habe ich die Laufzeit eines haengenden Prozesses dreimal
     berichtet ("25 Minuten", "ueber eine Stunde") -- gemessen waren es 17.
@@ -951,6 +1018,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Warmstart der Nachrechnung aus einem zerstoerten Entwurf | wenn die Nachrechnung am echten Teil laeuft | Jeder Durchlauf setzt auf dem vorigen auf. War die Bedingung im vorigen unerfuellbar, ist dessen Entwurf zerstoert (Nachweis 14,655 gegen 1,224 ohne Bedingung) -- der Warmstart erbt ihn. Ob ein Start vom **unbeschraenkten** Entwurf schneller zum haltenden Volumen fuehrt, ist **ungemessen**; es waere ein Lauf mehr je Durchlauf. Siehe `befunde.md`, 'Nachtrag: dieselbe Messung auf einer bemassten Aufgabe' |
 | Iterationsbudget eines Warmstarts beziffern | vor dem naechsten Schritt | `baue_laeufer` gibt jedem Durchlauf voreingestellt das **volle** Budget eines frischen Laufs obendrauf. Bewusst grosszuegig, weil der Fehler in dieser Richtung nur Rechenzeit kostet. Ein Warmstart beginnt aber bei beta = 16 und einem fertigen Entwurf und duerfte deutlich weniger brauchen -- **nicht gemessen**. Am kleinen Pruefkoerper genuegten 80 Iterationen fuer den Fall bei 99 N, was nichts beweist |
 | Die Einschachtelung am echten Teil nachsehen | wenn die Nachrechnung am echten Teil laeuft | Dass die Formel ueberschiesst, ist am Stellvertreter belegt (r = 14,655 aus der bemassten Messung, eingesetzt in die Regel). **Ein vollstaendiger Lauf, in dem die Einschachtelung wirklich greift, fehlt** -- er kostet auf der bemassten Aufgabe vier Durchlaeufe zu je rund 300 s |
+| Le et al. (2010) im Volltext lesen | wenn die Nachrechnung am echten Teil laeuft | Die adaptive Normierung `c_k` ist nach der Beschreibung im Konzept gebaut; das Konzept selbst vermerkt zur Quelle 'nicht im Volltext geoeffnet'. Zwei Suchen bestaetigen den **Mechanismus** (Neuskalierung anhand des echten und des genaeherten Spannungsmaximums, P-Norm als Aggregat), nicht aber die genaue Mischungsform -- ob die Daempfung auf `c` oder auf das Verhaeltnis `max/pnorm` wirkt. Gebaut ist `c <- alpha * (max/pnorm) + (1 - alpha) * c`. Der Unterschied aendert die Einschwinggeschwindigkeit, nicht den Fixpunkt; belegt ist er trotzdem nicht |
 | Duesenbreite ins Druckerprofil | wenn die Netzpruefung ernst wird | Die Untergrenze, unter der die Netzpruefung nicht meldet, steht als Vielfaches der Schichthoehe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Groesse als ein stiller Vorgabewert -- aber die richtige Groesse waere besser |
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
 | Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
@@ -971,12 +1039,18 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 ## Laufende Kennzahlen
 
-Stand 15.10.2026, nach M6 Schritt 5:
+Stand 15.10.2026, nach M6 und der Durchsicht:
 
-- 1160 Tests, alle gruen; Laufzeit 468 s. Die 59 Tests der
-  Volumen-Nachrechnung kosten davon 8,6 s -- zwei gehen durch die echte
-  Kette, die uebrigen pruefen die Regeln an Attrappen
-- Vorher, Stand 14.10.2026 nach M6 Schritt 4: 1101 Tests, 413 s. **Der Abnahmelauf der
+- 1183 Tests, alle gruen; Laufzeit 450 s. **Gemessen, wo die Zeit hingeht**
+  (`--durations=15`): Die fuenf langsamsten gehoeren zu `test_m4_abnahme.py`
+  und machen zusammen 154,6 s. Der Abnahmelauf der Festigkeitsbedingung liegt
+  mit 7,97 s auf Platz 11, die Tests der Volumen-Nachrechnung kommen in den
+  ersten funfzehn nicht vor
+- **Die Festigkeitsbedingung kostet je Iteration 3,7 bis 4,4 Prozent bei 2250
+  Elementen und 36 Prozent bei 5808** -- eine adjungierte Loesung je Lastfall,
+  mit derselben Faktorisierung wie der Zustand
+- Vorher: 1160 Tests / 468 s nach Schritt 5, 1101 Tests / 413 s nach
+  Schritt 4. **Der Abnahmelauf der
   Festigkeitsbedingung kostet davon 10,7 s** (zwei Laeufe ueber 150
   Iterationen, einmal gerechnet und fuer die vier Tests zwischengespeichert;
   ohne den Zwischenspeicher waeren es 31,8 s)

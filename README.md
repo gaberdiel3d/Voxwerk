@@ -8,20 +8,27 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-**M5 abgeschlossen, M6 zur Haelfte.** Der Weg von der Konfigurationsdatei
-bis zum STL und zum Bericht laeuft durch, und es gibt einen
-Kommandozeilenbefehl dafuer (siehe "Ein Bauteil rechnen").
+**M6 abgeschlossen.** Der Weg von der Konfigurationsdatei bis zum STL und
+zum Bericht laeuft durch, und es gibt einen Kommandozeilenbefehl dafuer
+(siehe "Ein Bauteil rechnen").
 
-Die Festigkeit wird seit M6 **geprueft**: Spannung am Elementmittelpunkt,
-Versagensindex aus fuenf Moden, Auswertung am binarisierten Ergebnis mit
-niedrigem, mittlerem und hohem Materialwert. Der Bericht nennt Auslastung,
-Ort und fuehrende Mode.
+Die Festigkeit ist **Teil der Optimierung**: Je Lastfall eine Bedingung aus
+der geglaetteten P-Norm des Versagensindex, mit adjungierter Loesung und
+adaptiver Normierung, und MMA rechnet mit Volumen- und
+Festigkeitsbedingungen. Danach der Nachweis am binarisierten Ergebnis mit
+niedrigem, mittlerem und hohem Materialwert; er entscheidet. Haelt er nicht,
+rechnet das Programm bis zu dreimal mit geringerer Gewichtsreduktion neu und
+**schlaegt** die hoechste vor, die haelt -- das Ziel der Konfiguration wird
+nie still geaendert.
 
-Was fehlt, fehlt sichtbar: Die Festigkeit ist **nicht Teil der Optimierung**
--- die Bedingung in der Schleife und die Neuberechnung mit geringerer
-Gewichtsreduktion kommen mit der zweiten Haelfte von M6. Ein Ergebnis kann
-also die Grenze ueberschreiten, und das Programm sagt es dann, schlaegt aber
-noch keine geringere Reduktion vor. Den genauen Stand fuehrt
+Gemessen an einem Kragarm mit 11 532 Elementen senkt die Bedingung den
+Nachweisindex von 1,036 auf 0,966 -- von "haelt nicht" auf "haelt" -- und
+kostet 2,4 Prozent Steifigkeit.
+
+Was fehlt, fehlt sichtbar: Der **unabhaengige** Nachweis auf einem
+Tetraedernetz (CalculiX, M7) steht noch aus. Bis dahin prueft das Programm mit
+demselben Verfahren, mit dem es optimiert hat, und bestaetigt damit
+Diskretisierung und Glaettung nicht. Den genauen Stand fuehrt
 `docs/arbeitsstand.md`.
 
 | Spike aus M0 | Stand |
@@ -41,7 +48,7 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 | M3 Netz und Nachweis | **abgeschlossen** |
 | M4 orthotrope Steifigkeit | **abgeschlossen** |
 | M5 Ueberhang- und Brueckenfilter | **abgeschlossen** |
-| M6 Festigkeit | **Pruefung fertig**, Bedingung in der Schleife offen |
+| M6 Festigkeit | **abgeschlossen** |
 | M7 Druckausrichtung | offen |
 | M8 Oberflaeche | offen |
 
