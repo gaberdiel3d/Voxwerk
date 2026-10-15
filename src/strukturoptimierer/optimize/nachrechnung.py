@@ -241,8 +241,14 @@ class Durchlauf:
         return 100.0 * (1.0 - self.volumenanteil)
 
 
-class Laeufer(Protocol):
+class Durchlaeufer(Protocol):
     """Was die Nachrechnung zum Rechnen braucht -- und sonst nichts.
+
+    **Der Name sagt, was zurueckkommt:** ein `Durchlauf`, also ein Lauf samt
+    Nachweis und Bewertung. `optimize/ablauf.py` hat ein anderes Protokoll,
+    das einen rohen Lauf liefert und einen Schalter nimmt; beide hiessen
+    zuerst `Laeufer`, und zwei gleiche Namen fuer Verschiedenes sind eine
+    Einladung zum Verwechseln.
 
     Als Protokoll und nicht als fester Aufruf von `fuehre_lauf_aus`, damit die
     Entscheidungslogik ohne 150 Iterationen pruefbar ist. Ein Durchlauf kostet
@@ -355,7 +361,7 @@ class Vorschlag:
 def rechne_nach(
     aufgabe: Aufgabe,
     erster: Durchlauf,
-    laeufer: Laeufer,
+    laeufer: Durchlaeufer,
     hoechstens: int = HOECHSTENS_DURCHLAEUFE,
     auslastung_voll: float | None = None,
 ) -> Vorschlag:
@@ -437,7 +443,15 @@ def rechne_nach(
         else:
             unten = max(unten, anteil)
 
-        if oben - unten <= 0.0:  # pragma: no cover -- vorsorglich
+        # **Durch Konstruktion unerreichbar, und bleibt trotzdem stehen.**
+        # Die Mitte zweier verschiedener Zahlen liegt echt zwischen ihnen,
+        # also kann das Intervall nicht auf null fallen -- ausser durch
+        # Rundung bei sehr engen Grenzen. Ohne diese Zeile wuerde
+        # `naechster_schritt` im naechsten Durchgang mit "Das Intervall ist
+        # leer" abbrechen, und aus einer Rundung wuerde ein Absturz statt
+        # eines Ergebnisses. Kein `pragma`: Die Zeile ist nicht vom Messen
+        # ausgenommen, sie ist nur nicht ausloesbar.
+        if oben - unten <= 0.0:
             break
 
     if eingeschachtelt and any(d.haelt for d in durchlaeufe):
@@ -502,7 +516,7 @@ def baue_laeufer(
     verfahren: str = "automatisch",
     mit_festigkeit: bool = True,
     iterationen_je_durchlauf: int | None = None,
-) -> Laeufer:
+) -> Durchlaeufer:
     """Ein Laeufer, der wirklich rechnet -- mit Warmstart.
 
     **Zum Iterationsbudget.** `Konstanten.max_iterationen` ist eine

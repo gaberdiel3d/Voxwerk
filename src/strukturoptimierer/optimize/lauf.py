@@ -210,13 +210,20 @@ def fuehre_lauf_aus(
 
     Args:
         mit_festigkeit: Ob MMA je Lastfall eine Festigkeitsbedingung
-            bekommt. Voreinstellung `False`, bis die Volumen-Nachrechnung
-            steht: Ist die Bedingung beim gewaehlten Zielvolumen
-            unerfuellbar, verletzt MMA Volumen **und** Festigkeit zugleich.
-            Gemessen stieg die Nachgiebigkeit dabei auf das Zwoelffache
-            (siehe `befunde.md`, "Die Festigkeitsbedingung in der Schleife").
-            Die uebrigen Argumente stehen bei den Funktionen, an die sie
-            durchgereicht werden.
+            bekommt. Voreinstellung `False`, weil dieser Aufruf ein
+            **einzelner** Lauf ist und die Bedingung einen Rahmen braucht:
+            Ist sie beim gewaehlten Zielvolumen unerfuellbar, liefert sie
+            einen unbrauchbaren Entwurf (gemessen Nachweisindex 14,655 gegen
+            1,224 ohne Bedingung). Wer die Bedingung will, geht ueber
+            `optimize/ablauf.py` -- dort wird ein solcher Lauf erkannt und
+            verworfen -- und ueber `optimize/nachrechnung.py` fuer den
+            Vorschlag. Siehe `befunde.md`, "Nachtrag: dieselbe Messung auf
+            einer bemassten Aufgabe".
+        normierungen: Je Festigkeitsbedingung ihr `c_k` beim Fortsetzen; ohne
+            Angabe beginnt jede bei 1 und der Lauf ist nicht bitgenau.
+
+        Die uebrigen Argumente stehen bei den Funktionen, an die sie
+        durchgereicht werden.
     """
     k = konstanten if konstanten is not None else Konstanten()
     kette = baue_entwurfskette(aufgabe, beta_start=k.beta(erste_iteration))

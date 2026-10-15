@@ -306,8 +306,14 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
             f"(G = {ablauf.verworfenes_g:.3f}, Grenze 1,0). Abgeliefert ist der Entwurf "
             "ohne Bedingung."
         )
+    # **Die Zeit gilt fuer alles, was gerechnet wurde.** Wurde ein Lauf
+    # verworfen, stecken zwei darin, die Iterationszahl gehoert aber zum
+    # abgelieferten. Ohne den Zusatz saehe es aus, als haette dieser Lauf
+    # doppelt so lange gebraucht.
+    umfang = " (beide Laeufe)" if ablauf.verworfen is not None else ""
     print(
-        f"  {ergebnis.abbruchgrund} nach {ergebnis.iterationen} Iterationen, {dauer / 60:.1f} min"
+        f"  {ergebnis.abbruchgrund} nach {ergebnis.iterationen} Iterationen, "
+        f"{dauer / 60:.1f} min{umfang}"
     )
     print(
         f"  Nachgiebigkeit {ergebnis.nachgiebigkeit:.4f} N*mm, Grauanteil "
