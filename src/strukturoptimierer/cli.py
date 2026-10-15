@@ -55,6 +55,12 @@ from strukturoptimierer.optimize import (
     fuehre_lauf_aus,
     lies_checkpoint,
 )
+from strukturoptimierer.optimize.ablauf import fuehre_festigkeitslauf_aus
+from strukturoptimierer.optimize.nachrechnung import (
+    baue_laeufer,
+    beurteile,
+    rechne_nach,
+)
 from strukturoptimierer.postprocess.netz import zu_netz
 from strukturoptimierer.report import (
     BERICHT_HTML,
@@ -83,21 +89,16 @@ KRUEMEL_VOXEL = 4.0
 
 CHECKPOINT_NPZ = "checkpoint.npz"
 
-# **Warum die Bedingung hier noch nicht eingeschaltet ist.** Sie ist gebaut
-# und geprueft, aber ohne die Volumen-Nachrechnung fehlt ihr das Netz: Ist sie
-# beim gewaehlten Zielvolumen unerfuellbar, verletzt MMA Volumen **und**
-# Festigkeit zugleich und liefert einen Entwurf, dessen Nachgiebigkeit
-# gemessen auf das Zwoelffache steigt (siehe `befunde.md`). Das waere
-# schlechter als der heutige Zustand, in dem wenigstens das Volumen haelt und
-# der Nachweisschritt die Ueberschreitung meldet. Eingeschaltet wird sie
-# zusammen mit Schritt 5.
+# **Was am Ende eines Laufs noch nicht gesagt werden kann.** M6 ist beisammen
+# -- Bedingung, Nachweis und Nachrechnung laufen --, aber der unabhaengige
+# Nachweis auf einem Tetraedernetz (M7) fehlt. Solange steht das eigene
+# Voxel-FE gegen sich selbst: Treppenraender und Glaettung sind in Pruefung
+# und Optimierung dieselben, ein Fehler darin faellt also in beiden gleich aus.
 FEHLT_NOCH = (
-    "Die Festigkeit wird **geprueft**, war aber nicht Teil der Optimierung. Die "
-    "Bedingung fuer die Schleife ist fertig, wird aber erst zusammen mit der "
-    "Volumen-Nachrechnung eingeschaltet (M6, Schritt 5) -- ohne sie koennte ein "
-    "unerfuellbares Ziel "
-    "einen deutlich schlechteren Entwurf liefern. Bei einer Ueberschreitung schlaegt "
-    "das Programm deshalb noch keine geringere Gewichtsreduktion vor."
+    "Die Festigkeit lief in der Optimierung mit und ist am binarisierten Ergebnis "
+    "nachgewiesen. Der **unabhaengige** Nachweis auf einem Tetraedernetz (CalculiX) "
+    "fehlt noch -- bis dahin prueft das Programm mit demselben Verfahren, mit dem es "
+    "optimiert hat, und bestaetigt damit Diskretisierung und Glaettung nicht."
 )
 
 
@@ -267,23 +268,44 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         else f"\nLauf, hoechstens {konstanten.max_iterationen} Iterationen:"
     )
     begonnen = time.perf_counter()
+
     # Der Verlauf wird waehrend des Laufs geschrieben, nicht danach: Bricht ein
     # langer Lauf ab, ist er dann trotzdem da. Dasselbe gilt fuer den
-    # Checkpoint -- ohne ihn waere die Rechenzeit verloren.
-    lauf = fuehre_lauf_aus(
-        aufgabe,
-        konstanten=konstanten,
-        protokoll_datei=ziel / VERLAUF_JSONL,
-        checkpoint_datei=ziel / CHECKPOINT_NPZ,
-        kennung=kennung,
-        rueckmeldung=_fortschritt if args.fortschritt else None,
-        start=None if fortsetzung is None else fortsetzung.x,
-        erste_iteration=ab,
-        bezug=None if fortsetzung is None else fortsetzung.bezug,
-        optimiererzustand=None if fortsetzung is None else fortsetzung.zustand,
-    )
+    # Checkpoint -- ohne ihn waere die Rechenzeit verloren. Wird ein Lauf
+    # verworfen, ueberschreibt der zweite diese Dateien; sie beschreiben also
+    # immer den **abgelieferten** Lauf.
+    def _laufe(mit_festigkeit: bool):
+        if not mit_festigkeit:
+            print("  Lauf verworfen, rechne ohne Festigkeitsbedingung neu ...")
+        return fuehre_lauf_aus(
+            aufgabe,
+            konstanten=konstanten,
+            protokoll_datei=ziel / VERLAUF_JSONL,
+            checkpoint_datei=ziel / CHECKPOINT_NPZ,
+            kennung=kennung,
+            rueckmeldung=_fortschritt if args.fortschritt else None,
+            start=None if fortsetzung is None else fortsetzung.x,
+            erste_iteration=ab,
+            bezug=None if fortsetzung is None else fortsetzung.bezug,
+            optimiererzustand=None if fortsetzung is None else fortsetzung.zustand,
+            # Nur mit Bedingung: Ein unbeschraenkter Lauf hat keine, und die
+            # Normierungen eines Checkpoints wuerden dann nicht passen.
+            normierungen=(
+                fortsetzung.normierungen if mit_festigkeit and fortsetzung is not None else None
+            ),
+            mit_festigkeit=mit_festigkeit,
+        )
+
+    ablauf = fuehre_festigkeitslauf_aus(_laufe)
+    lauf = ablauf.lauf
     dauer = time.perf_counter() - begonnen
     ergebnis = lauf.ergebnis
+    if ablauf.verworfen is not None:
+        print(
+            f"  Die Festigkeitsbedingung war beim bestellten Volumen nicht einzuhalten "
+            f"(G = {ablauf.verworfenes_g:.3f}, Grenze 1,0). Abgeliefert ist der Entwurf "
+            "ohne Bedingung."
+        )
     print(
         f"  {ergebnis.abbruchgrund} nach {ergebnis.iterationen} Iterationen, {dauer / 60:.1f} min"
     )
@@ -324,6 +346,37 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         f"fuehrende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
     )
     warnungen.extend(festigkeit.warnungen)
+
+    # **Die Nachrechnung.** Konzept: "Liegt der bewertete Index trotzdem ueber
+    # der Grenze ..., rechnet das Programm bis zu dreimal mit geringerer
+    # Gewichtsreduktion neu (Warmstart) und schlaegt dem Nutzer die hoechste
+    # Reduktion vor, die haelt." Sie kostet im schlimmsten Fall drei weitere
+    # Laeufe; `--keine-nachrechnung` schaltet sie ab, damit ein langer Lauf
+    # nicht unversehens vervierfacht wird.
+    vorschlag = None
+    if not festigkeit.in_ordnung and not args.keine_nachrechnung:
+        print("\nDie Festigkeit haelt nicht. Nachrechnung mit geringerer Reduktion ...")
+        erster = beurteile(aufgabe, ergebnis)
+        vorschlag = rechne_nach(
+            aufgabe,
+            erster,
+            baue_laeufer(konstanten=konstanten, verfahren="automatisch"),
+        )
+        print(f"  {vorschlag.grund}")
+        for nummer, d in enumerate(vorschlag.durchlaeufe[1:], start=1):
+            print(
+                f"  Durchlauf {nummer}: {d.gewichtsreduktion_prozent:.1f} % Reduktion, "
+                f"Auslastung {d.auslastung:.3f} -- {'haelt' if d.haelt else 'ueberschritten'}"
+            )
+        if vorschlag.empfohlen is not None:
+            print(
+                f"  Vorschlag: {vorschlag.empfohlen.gewichtsreduktion_prozent:.1f} % "
+                f"Gewichtsreduktion statt der bestellten "
+                f"{aufgabe.ziel.gewichtsreduktion_prozent:.1f} %. Das Ziel der "
+                "Konfiguration bleibt unveraendert."
+            )
+    elif not festigkeit.in_ordnung:
+        print("  Nachrechnung abgeschaltet (--keine-nachrechnung).")
 
     # Gemessen wird am **fertigen Netz**, nicht am Voxelfeld: Das Netz ist, was
     # der Nutzer druckt. Zwei verschiedene Messungen, beide noetig --
@@ -375,6 +428,8 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         mindestdurchmesser_mm=gefordert,
         brueckenbefund=brueckenbefund,
         festigkeitspruefung=festigkeit,
+        vorschlag=vorschlag,
+        verworfenes_g=ablauf.verworfenes_g,
         warnungen=warnungen,
     )
     schreibe_bericht(ziel / BERICHT_HTML, bericht)
@@ -452,7 +507,14 @@ def haupt(argumente: list[str] | None = None) -> int:
         action="store_false",
         help="keine Zeile je Iteration ausgeben",
     )
-    r.set_defaults(fkt=rechne, fortschritt=True)
+    r.add_argument(
+        "--keine-nachrechnung",
+        dest="keine_nachrechnung",
+        action="store_true",
+        help="bei ueberschrittener Festigkeit keine geringere Reduktion vorschlagen "
+        "(spart bis zu drei weitere Laeufe)",
+    )
+    r.set_defaults(fkt=rechne, fortschritt=True, keine_nachrechnung=False)
 
     fs = unter.add_parser(
         "fortsetze",

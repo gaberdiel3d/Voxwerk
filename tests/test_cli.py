@@ -201,7 +201,39 @@ class TestRechne:
         )
         ausgabe = capsys.readouterr().out
         assert "Festigkeit" in ausgabe
-        assert "M6" in ausgabe
+        # Der Hinweis nennt, **was** noch fehlt. Seit M6 ist das nicht mehr die
+        # Bedingung in der Schleife, sondern der unabhaengige Nachweis auf
+        # einem Tetraedernetz (M7). Ein Test, der auf "M6" prueft, waere
+        # gruen geblieben, nachdem der Satz inhaltlich falsch geworden war --
+        # deshalb prueft er jetzt die Sache und nicht die Nummer.
+        assert "unabhaengige" in ausgabe
+        assert "CalculiX" in ausgabe
+
+    def test_der_schalter_gegen_die_nachrechnung_wird_angenommen(self, projekt, tmp_path):
+        """Die Nachrechnung kostet bis zu drei weitere Laeufe. Wer einen
+        langen Lauf fuer eine Pruefung anstoesst, soll das abschalten koennen,
+        ohne dass die Rechenzeit unversehens vervierfacht wird.
+
+        Geprueft wird, dass der Schalter angenommen wird und der Lauf
+        durchlaeuft -- ob die Nachrechnung ausbleibt, haengt daran, ob die
+        Festigkeit des Pruefprojekts ueberhaupt ueberschritten ist, und das
+        soll dieser Test nicht erzwingen. Die Regel selbst prueft
+        `test_nachrechnung.py`.
+        """
+        code = haupt(
+            [
+                "rechne",
+                str(projekt / "lauf.yaml"),
+                "--ausgabe",
+                str(tmp_path / "aus"),
+                "--iterationen",
+                "4",
+                "--still",
+                "--keine-nachrechnung",
+            ]
+        )
+        assert code == 0
+        assert (tmp_path / "aus" / "bericht.html").is_file()
 
     def test_das_dichtefeld_laesst_sich_wieder_lesen(self, gerechnet):
         from strukturoptimierer.report.ausgabe import lies_dichtefeld

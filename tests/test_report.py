@@ -505,12 +505,10 @@ class TestAbschnittFestigkeit:
         assert "1,400" in zeilen["in geschuetzten Zonen"].wert
         assert "kein Urteil" in zeilen["in geschuetzten Zonen"].anmerkung
 
-    def test_der_abschnitt_sagt_dass_die_bedingung_nicht_optimiert_wurde(self):
-        """Der wichtigste Satz des Abschnitts, solange die Bedingung fehlt.
-
-        Ein Bericht, der "haelt" sagt, liest sich wie ein Ergebnis, auf das
-        hin optimiert wurde. Das war es nicht -- die Pruefung sagt nur, ob es
-        zufaellig haelt.
+    def test_ohne_vorschlag_sagt_der_abschnitt_dass_nicht_optimiert_wurde(self):
+        """Ein Bericht, der "haelt" sagt, liest sich wie ein Ergebnis, auf das
+        hin optimiert wurde. Ohne Bedingung im Lauf war es das nicht -- die
+        Pruefung sagt dann nur, ob es ohne ihr Zutun haelt.
         """
         bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8))
         hinweis = bericht.abschnitt("Festigkeit").hinweis
@@ -520,3 +518,107 @@ class TestAbschnittFestigkeit:
         festigkeit = baue_bericht().abschnitt("Festigkeit")
         assert festigkeit.offen
         assert "keine Festigkeitspruefung" in festigkeit.hinweis
+
+
+class TestAbschnittFestigkeitMitVorschlag:
+    """Konzept, "Bericht": "... Zahl der Neuberechnungen mit geringerer
+    Reduktion und die vorgeschlagene Reduktion."
+
+    Das war der offene Punkt des Abschnitts, solange es die
+    Volumen-Nachrechnung nicht gab.
+    """
+
+    def pruefung(self, mittel: float):
+        return TestAbschnittFestigkeit().pruefung(mittel)
+
+    def durchlauf(self, anteil: float, index: float, g: float | None = None):
+        from strukturoptimierer.optimize.nachrechnung import Durchlauf
+
+        return Durchlauf(
+            volumenanteil=anteil,
+            ergebnis=object(),
+            pruefung=self.pruefung(index),
+            auslastung=index,
+            g_max=g,
+            r=index,
+        )
+
+    def vorschlag(self, *durchlaeufe, grund: str = "Grund"):
+        from strukturoptimierer.optimize.nachrechnung import Vorschlag
+
+        return Vorschlag(tuple(durchlaeufe), grund)
+
+    def test_die_zahl_der_neuberechnungen_steht_da(self):
+        v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 0.9))
+        zeilen = {
+            z.name: z
+            for z in baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
+            .abschnitt("Festigkeit")
+            .zeilen
+        }
+        assert zeilen["Neuberechnungen"].wert == "1"
+
+    def test_die_vorgeschlagene_reduktion_steht_da(self):
+        """Nicht das Volumen, sondern die **Reduktion** -- das ist die
+        Groesse, die der Nutzer eingegeben hat."""
+        v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 0.9))
+        zeilen = {
+            z.name: z
+            for z in baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
+            .abschnitt("Festigkeit")
+            .zeilen
+        }
+        assert "56" in zeilen["vorgeschlagene Reduktion"].wert
+
+    def test_jeder_durchlauf_wird_aufgefuehrt(self):
+        """Damit der Nutzer den Weg sieht und nicht nur das Ziel."""
+        v = self.vorschlag(
+            self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 1.05), self.durchlauf(0.49, 0.95)
+        )
+        text = als_html(baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v))
+        for anteil in ("60", "56", "51"):
+            assert anteil in text
+
+    def test_haelt_keiner_wird_das_gesagt_und_nicht_verschwiegen(self):
+        v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 1.1), grund="Schluss")
+        bericht = baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
+        zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
+        assert "keine" in zeilen["vorgeschlagene Reduktion"].wert.lower()
+        assert any("Schluss" in w for w in bericht.warnungen)
+
+    def test_der_grund_steht_im_bericht(self):
+        v = self.vorschlag(self.durchlauf(0.40, 0.9), grund="Der erste Lauf haelt.")
+        text = als_html(baue_bericht(festigkeitspruefung=self.pruefung(0.9), vorschlag=v))
+        assert "Der erste Lauf haelt." in text
+
+    def test_mit_vorschlag_faellt_der_satz_ueber_die_fehlende_bedingung_weg(self):
+        """Sie fehlt dann nicht mehr. Stehen zu lassen waere falsch."""
+        v = self.vorschlag(self.durchlauf(0.40, 0.9))
+        hinweis = (
+            baue_bericht(festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
+            .abschnitt("Festigkeit")
+            .hinweis
+        )
+        assert "nicht Teil der Optimierung" not in hinweis
+
+    def test_ein_verworfener_lauf_wird_berichtet(self):
+        """Sonst sieht ein Lauf mit eingeschalteter Bedingung aus wie einer
+        ohne -- und der Nutzer erfaehrt nicht, dass die Bedingung bei seinem
+        Zielvolumen nicht einzuhalten war."""
+        v = self.vorschlag(self.durchlauf(0.40, 1.2))
+        bericht = baue_bericht(
+            festigkeitspruefung=self.pruefung(1.2), vorschlag=v, verworfenes_g=1.168
+        )
+        zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
+        assert "1,168" in zeilen["verworfener Lauf"].anmerkung
+        assert any("verworfen" in w.lower() for w in bericht.warnungen)
+
+    def test_ohne_verworfenen_lauf_fehlt_die_zeile(self):
+        v = self.vorschlag(self.durchlauf(0.40, 0.9))
+        zeilen = {
+            z.name
+            for z in baue_bericht(festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
+            .abschnitt("Festigkeit")
+            .zeilen
+        }
+        assert "verworfener Lauf" not in zeilen

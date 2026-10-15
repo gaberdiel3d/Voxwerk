@@ -179,6 +179,8 @@ def baue_bericht(
     mindestdurchmesser_mm: float | None = None,
     brueckenbefund=None,
     festigkeitspruefung=None,
+    vorschlag=None,
+    verworfenes_g: float | None = None,
     warnungen=(),
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
@@ -457,17 +459,95 @@ def baue_bericht(
                     "loesen keine Nachbesserung aus",
                 )
             )
-        # **Der wichtigste Satz des Abschnitts.** Ein Bericht, der "haelt"
-        # sagt, liest sich wie ein Ergebnis, auf das hin optimiert wurde. Das
-        # ist es nicht: Die Bedingung in der Schleife fehlt noch, die Pruefung
-        # sagt also nur, ob es ohne ihr Zutun haelt.
-        festigkeit.hinweis = (
-            "Die Festigkeitsbedingung war **nicht Teil der Optimierung** (kommt mit dem "
-            "naechsten Schritt von M6). Gerechnet ist die Pruefung am binarisierten "
-            "Ergebnis; sie sagt, ob es haelt, hat es aber nicht herbeigefuehrt. Auch die "
-            "Neuberechnung mit geringerer Gewichtsreduktion gibt es noch nicht -- bei "
-            "einer Ueberschreitung schlaegt das Programm noch keine Reduktion vor."
-        )
+        if vorschlag is None:
+            # **Der wichtigste Satz des Abschnitts, solange kein Vorschlag
+            # dabei ist.** Ein Bericht, der "haelt" sagt, liest sich wie ein
+            # Ergebnis, auf das hin optimiert wurde. Ohne Bedingung im Lauf war
+            # es das nicht: Die Pruefung sagt nur, ob es ohne ihr Zutun haelt.
+            festigkeit.hinweis = (
+                "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet "
+                "ist die Pruefung am binarisierten Ergebnis; sie sagt, ob es haelt, hat "
+                "es aber nicht herbeigefuehrt. Auch eine Neuberechnung mit geringerer "
+                "Gewichtsreduktion hat nicht stattgefunden."
+            )
+        else:
+            _vorschlag_in_abschnitt(bericht, festigkeit, vorschlag, verworfenes_g)
         bericht.warnungen.extend(festigkeitspruefung.warnungen)
 
     return bericht
+
+
+def _vorschlag_in_abschnitt(bericht, festigkeit, vorschlag, verworfenes_g) -> None:
+    """Die Nachrechnung in den Festigkeitsabschnitt.
+
+    Konzept, "Bericht": "... Zahl der Neuberechnungen mit geringerer Reduktion
+    und die vorgeschlagene Reduktion." Beides war der offene Punkt des
+    Abschnitts, solange es die Volumen-Nachrechnung nicht gab.
+
+    **Berichtet wird die Reduktion, nicht der Volumenanteil.** Die Reduktion
+    ist die Groesse, die der Nutzer eingegeben hat; ein Volumenanteil waere
+    eine Zahl, die er erst umrechnen muesste.
+    """
+    empfohlen = vorschlag.empfohlen
+    festigkeit.zeilen.append(
+        Zeile(
+            "Neuberechnungen",
+            str(vorschlag.nachgerechnet),
+            vorschlag.grund,
+        )
+    )
+    festigkeit.zeilen.append(
+        Zeile(
+            "vorgeschlagene Reduktion",
+            f"{_zahl(empfohlen.gewichtsreduktion_prozent, 1)} %"
+            if empfohlen is not None
+            else "keine -- es haelt keiner der gerechneten Durchlaeufe",
+            "ein **Vorschlag**; das Ziel der Konfiguration bleibt unveraendert"
+            if empfohlen is not None
+            else "das Ziel der Konfiguration bleibt unveraendert",
+        )
+    )
+    if vorschlag.nachgerechnet > 0:
+        for nummer, d in enumerate(vorschlag.durchlaeufe):
+            festigkeit.zeilen.append(
+                Zeile(
+                    f"Durchlauf {nummer}" if nummer else "Durchlauf 0 (bestellt)",
+                    f"{_zahl(d.gewichtsreduktion_prozent, 1)} % Reduktion",
+                    f"Auslastung {_zahl(d.auslastung, 3)} -- "
+                    f"{'haelt' if d.haelt else 'ueberschritten'}",
+                )
+            )
+    if verworfenes_g is not None:
+        # **Ohne diese Zeile sieht ein Lauf mit eingeschalteter Bedingung aus
+        # wie einer ohne.** Der Nutzer erfuehre nicht, dass die Bedingung bei
+        # seinem Zielvolumen nicht einzuhalten war -- und dass der
+        # abgelieferte Entwurf deshalb aus einem unbeschraenkten Lauf stammt.
+        festigkeit.zeilen.append(
+            Zeile(
+                "verworfener Lauf",
+                "einer",
+                f"Die Festigkeitsbedingung war beim bestellten Volumen nicht einzuhalten "
+                f"(G = {_zahl(verworfenes_g, 3)}, Grenze 1,0). Der Entwurf eines solchen "
+                "Laufs ist unbrauchbar -- gemessen bis zum Zehnfachen der Auslastung --, "
+                "deshalb wurde einmal ohne Bedingung nachgerechnet und dieser Entwurf "
+                "abgeliefert.",
+            )
+        )
+        bericht.warnungen.append(
+            f"Der Lauf mit Festigkeitsbedingung wurde verworfen (G = "
+            f"{_zahl(verworfenes_g, 3)} bei einer Grenze von 1,0): Beim bestellten "
+            "Volumen war die Bedingung nicht einzuhalten. Abgeliefert ist ein Entwurf "
+            "ohne Bedingung; die vorgeschlagene Reduktion steht im Abschnitt Festigkeit."
+        )
+    if empfohlen is None:
+        bericht.warnungen.append(
+            f"Die Festigkeit haelt in keinem der gerechneten Durchlaeufe. {vorschlag.grund}"
+        )
+    for w in vorschlag.warnungen:
+        bericht.warnungen.append(w)
+    festigkeit.hinweis = (
+        "Die Festigkeitsbedingung lief in der Optimierung mit; die Pruefung hier ist der "
+        "Nachweis am binarisierten Ergebnis und entscheidet. Eine vorgeschlagene "
+        "Reduktion ist ein Vorschlag -- das Ziel der Konfiguration wird nie still "
+        "geaendert."
+    )
