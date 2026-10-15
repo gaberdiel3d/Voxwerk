@@ -261,9 +261,9 @@ ZUSTAND_VORSILBE = "opt_"
 class Checkpoint(NamedTuple):
     """Der abgelegte Zustand eines Laufs.
 
-    Als benannter Verbund und nicht als Tupel, weil er wachsen wird: Mit M6
-    kommt der Zustand der Festigkeitsbedingung dazu. Wer `.x` schreibt, bricht
-    dann nicht; wer `x, iteration, bezug = ...` schreibt, schon.
+    Als benannter Verbund und nicht als Tupel, weil er wachsen wird -- und das
+    ist mit M6 eingetreten: Der Zustand der Festigkeitsbedingung ist
+    dazugekommen, ohne dass ein Aufrufer bricht.
     """
 
     x: np.ndarray
@@ -271,6 +271,13 @@ class Checkpoint(NamedTuple):
     bezug: float | None
     zustand: dict[str, np.ndarray]
     kennung: dict[str, str]
+    normierungen: np.ndarray | None = None
+    """Je Festigkeitsbedingung ihr `c_k`, oder `None` ohne Bedingung.
+
+    `None` und nicht ein leeres Feld: Der Unterschied zwischen "ohne
+    Festigkeitsbedingung gerechnet" und "mit Bedingung, aber Zustand
+    unbekannt" (aeltere Datei) muss erkennbar bleiben.
+    """
 
     def passt_zu(self, kennung: dict[str, str]) -> list[str]:
         """Welche Angaben der Kennung nicht uebereinstimmen.
@@ -294,6 +301,7 @@ def schreibe_checkpoint(
     bezug: float | None = None,
     zustand: dict[str, np.ndarray] | None = None,
     kennung: dict[str, str] | None = None,
+    normierungen: np.ndarray | None = None,
 ) -> None:
     """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann.
 
@@ -316,6 +324,14 @@ def schreibe_checkpoint(
     Pruefung ueber die Laengen der Felder merkt davon nichts. Ohne Kennung
     waere Fortsetzen mit der falschen Lage ein stilles, falsches Ergebnis nach
     einer halben Stunde Rechnen.
+
+    **Die Normierungen der Festigkeitsbedingung gehoeren dazu**, und zwar aus
+    demselben Grund wie der Bezugswert: `c_k` ist gedaempft nachgefuehrt, also
+    ein Mittel ueber die bisherigen Iterationen. Beginnt es beim Fortsetzen
+    wieder bei 1, sieht MMA eine anders skalierte Bedingung als vorher.
+    Gefunden hat die Luecke der Fortsetzungstest der Kommandozeile: Nachdem
+    `rechne` die Bedingung einschaltete, wichen ein durchgehender und ein
+    geteilter Lauf um 9,55e-11 voneinander ab.
     """
     pfad = Path(datei)
     pfad.parent.mkdir(parents=True, exist_ok=True)
@@ -323,6 +339,8 @@ def schreibe_checkpoint(
         f"{ZUSTAND_VORSILBE}{name}": np.asarray(wert, dtype=np.float64)
         for name, wert in (zustand or {}).items()
     }
+    if normierungen is not None:
+        felder["normierungen"] = np.asarray(normierungen, dtype=np.float64)
     np.savez(
         pfad,
         x=np.asarray(x, dtype=np.float64),
@@ -337,9 +355,10 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
     """Liest einen Checkpoint zurueck.
 
     Aeltere Dateien ohne Bezugswert liefern `None`, solche ohne
-    Optimiererzustand oder Kennung ein leeres Verzeichnis. Der Lauf bildet
-    beides dann neu, wie bisher -- nur eben nicht bitgenau, und ohne Pruefung
-    der Aufgabe.
+    Optimiererzustand oder Kennung ein leeres Verzeichnis, solche ohne die
+    Normierungen der Festigkeitsbedingung ebenfalls `None`. Der Lauf bildet
+    das dann neu, wie bisher -- nur eben nicht bitgenau, und ohne Pruefung der
+    Aufgabe.
     """
     pfad = Path(datei)
     if not pfad.exists():
@@ -352,13 +371,51 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
             if name.startswith(ZUSTAND_VORSILBE)
         }
         kennung = json.loads(str(daten["kennung"])) if "kennung" in daten.files else {}
+        normierungen = (
+            np.array(daten["normierungen"], dtype=np.float64)
+            if "normierungen" in daten.files
+            else None
+        )
         return Checkpoint(
             x=np.array(daten["x"], dtype=np.float64),
             iteration=int(daten["iteration"]),
             bezug=None if math.isnan(roh) else roh,
             zustand=zustand,
             kennung=kennung,
+            normierungen=normierungen,
         )
+
+
+def _setze_normierungen(funktionale: Funktionale, normierungen: np.ndarray) -> None:
+    """Setzt `c_k` je Festigkeitsbedingung aus einem Checkpoint.
+
+    Die Laengen muessen stimmen: Eine Datei mit zwei Normierungen und eine
+    Aufgabe mit einem Lastfall gehoeren nicht zusammen, und stillschweigend
+    die erste zu nehmen waere ein falsch skalierter Lauf nach halbstuendigem
+    Rechnen.
+    """
+    werte = np.asarray(normierungen, dtype=np.float64).ravel()
+    if werte.size != len(funktionale.bedingungen):
+        raise ValueError(
+            f"Der Checkpoint traegt {werte.size} Normierungen, die Aufgabe hat aber "
+            f"{len(funktionale.bedingungen)} Festigkeitsbedingungen. Der Checkpoint "
+            "gehoert zu einer anderen Aufgabe -- oder die Bedingung war damals "
+            "abgeschaltet."
+        )
+    if np.any(~np.isfinite(werte)) or np.any(werte <= 0.0):
+        raise ValueError(
+            f"Die Normierungen im Checkpoint sind unbrauchbar: {werte}. Jede muss eine "
+            "positive Zahl sein."
+        )
+    for bedingung, wert in zip(funktionale.bedingungen, werte, strict=True):
+        bedingung.normierung = float(wert)
+
+
+def _normierungen_von(funktionale: Funktionale) -> np.ndarray | None:
+    """Die aktuellen `c_k`, oder `None` ohne Festigkeitsbedingung."""
+    if not funktionale.bedingungen:
+        return None
+    return np.array([b.normierung for b in funktionale.bedingungen], dtype=np.float64)
 
 
 def _finde_projektion(funktionale: Funktionale) -> HeavisideProjektion | None:
@@ -535,6 +592,7 @@ def optimiere(
     erste_iteration: int = 0,
     bezug: float | None = None,
     optimiererzustand: dict[str, np.ndarray] | None = None,
+    normierungen: np.ndarray | None = None,
     protokoll_datei: Path | str | None = None,
     checkpoint_datei: Path | str | None = None,
     checkpoint_alle: int = 10,
@@ -553,6 +611,10 @@ def optimiere(
             dann ist die Volumenbedingung von Beginn an erfuellt.
         erste_iteration: Zaehlerstand beim Fortsetzen aus einem Checkpoint.
             Steuert, wo die Fortsetzung von p und beta wieder einsetzt.
+        normierungen: Je Festigkeitsbedingung ihr `c_k` beim Fortsetzen. Ohne
+            Angabe beginnt jede Bedingung bei 1 -- dann ist der fortgesetzte
+            Lauf **nicht** bitgenau, weil `c_k` ein gedaempftes Mittel ueber
+            die bisherigen Iterationen ist.
         protokoll_datei: Ziel fuer `verlauf.jsonl`, eine JSON-Zeile je Iteration.
         checkpoint_datei: Ziel fuer den Zustand.
         checkpoint_alle: Wie oft der Checkpoint geschrieben wird.
@@ -571,6 +633,10 @@ def optimiere(
         # Vorgeschichte, aus der MMA seine Asymptoten bildet; spaeter
         # gesetzt haette der erste Schritt sie schon ohne sie gebildet.
         treiber.zustand_setzen(optimiererzustand)
+    if normierungen is not None:
+        # Aus demselben Grund vor dem ersten Schritt: `c_k` geht in die erste
+        # Auswertung der Bedingung ein.
+        _setze_normierungen(funktionale, normierungen)
     projektion = _finde_projektion(funktionale)
 
     if erste_iteration >= k.max_iterationen:
@@ -660,7 +726,13 @@ def optimiere(
                 rueckmeldung(zeile)
             if checkpoint_datei is not None and geschafft % checkpoint_alle == 0:
                 schreibe_checkpoint(
-                    checkpoint_datei, x, iteration + 1, bezug, treiber.zustand(), kennung
+                    checkpoint_datei,
+                    x,
+                    iteration + 1,
+                    bezug,
+                    treiber.zustand(),
+                    kennung,
+                    _normierungen_von(funktionale),
                 )
 
             if darf_abbrechen(zeile, k):
@@ -678,14 +750,24 @@ def optimiere(
             bezug,
             treiber.zustand(),
             kennung,
+            _normierungen_von(funktionale),
         )
 
     # Der zurueckgegebene Zustand gehoert zum letzten Entwurf, nicht zum
     # vorletzten: einmal mit den Endwerten nachrechnen.
+    #
+    # **`nachfuehren=False`, und das ist keine Feinheit.** Diese Auswertung
+    # dient dem Berichten, nicht dem Rechnen. Mit Nachfuehrung bekaeme `c_k`
+    # eine weitere gedaempfte Stufe, und das berichtete `G` gehoerte damit zu
+    # einem Zustand, den keine Iteration je benutzt hat -- gemessen 0,791
+    # gegen 0,786. Auf diesem `G` beruht aber die Entscheidung, ob der Lauf
+    # verworfen wird (`optimize/ablauf.py`), und der Checkpoint traegt den
+    # Zustand der letzten Iteration. Berichtet wird deshalb, was die Schleife
+    # wirklich gerechnet hat.
     letzte = erste_iteration + max(geschafft - 1, 0)
     if projektion is not None:
         projektion.beta = k.beta(letzte)
-    werte = funktionale.auswerten(x, strafexponent=k.strafexponent(letzte))
+    werte = funktionale.auswerten(x, strafexponent=k.strafexponent(letzte), nachfuehren=False)
 
     return Ergebnis(
         x=x,

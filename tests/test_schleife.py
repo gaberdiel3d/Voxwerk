@@ -734,3 +734,85 @@ class TestAenderungsmasse:
         ergebnis = optimiere(f, ziel_volumenanteil=0.4, konstanten=Konstanten(max_iterationen=2))
         daten = json.loads(ergebnis.protokoll[0].als_json())
         assert "aenderung" in daten and "aenderung_rms" in daten
+
+
+class TestNormierungenImCheckpoint:
+    """Der Zustand der Festigkeitsbedingung gehoert in den Checkpoint.
+
+    **Warum.** `c_k` ist gedaempft nachgefuehrt, also ein Mittel ueber die
+    bisherigen Iterationen. Beginnt es beim Fortsetzen wieder bei 1, sieht MMA
+    eine anders skalierte Bedingung als vorher -- dieselbe Klasse von Fehler
+    wie beim Bezugswert und beim Optimiererzustand, die beide schon gemessen
+    worden sind. `Checkpoint` war ausdruecklich dafuer als benannter Verbund
+    angelegt ("weil er wachsen wird: Mit M6 kommt der Zustand der
+    Festigkeitsbedingung dazu").
+
+    Gefunden hat die Luecke der Fortsetzungstest der Kommandozeile: Nachdem
+    `rechne` die Bedingung einschaltete, wichen ein durchgehender und ein
+    geteilter Lauf um 9,55e-11 voneinander ab.
+    """
+
+    def test_sie_gehen_hin_und_zurueck(self, tmp_path):
+        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+
+        datei = tmp_path / "c.npz"
+        schreibe_checkpoint(
+            datei, np.full(5, 0.4), 7, bezug=1.0, normierungen=np.array([0.81, 0.93])
+        )
+        zurueck = lies_checkpoint(datei)
+        assert np.array_equal(zurueck.normierungen, np.array([0.81, 0.93]))
+
+    def test_ohne_bedingung_steht_nichts_darin(self, tmp_path):
+        """Ein Lauf ohne Festigkeitsbedingung hat keine Normierung. `None` und
+        nicht ein leeres Feld -- der Unterschied zwischen "keine Bedingung"
+        und "eine Bedingung mit unbekanntem Zustand" muss erkennbar bleiben.
+        """
+        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+
+        datei = tmp_path / "c.npz"
+        schreibe_checkpoint(datei, np.full(5, 0.4), 7, bezug=1.0)
+        assert lies_checkpoint(datei).normierungen is None
+
+    def test_eine_aeltere_datei_bleibt_lesbar(self, tmp_path):
+        """Dateien von vor M6 tragen das Feld nicht. Sie muessen lesbar
+        bleiben -- sonst waere jeder alte Checkpoint unbrauchbar."""
+        from strukturoptimierer.optimize.schleife import lies_checkpoint
+
+        datei = tmp_path / "alt.npz"
+        np.savez(
+            datei,
+            x=np.full(5, 0.4),
+            iteration=np.int64(3),
+            bezug=np.float64(1.0),
+        )
+        zurueck = lies_checkpoint(datei)
+        assert zurueck.normierungen is None
+        assert zurueck.iteration == 3
+
+    def test_der_lauf_legt_sie_ab_und_nimmt_sie_wieder_auf(self, tmp_path):
+        """Durch die ganze Kette: rechnen, ablegen, fortsetzen.
+
+        Geprueft wird, dass die abgelegte Normierung die des **letzten**
+        Zustands ist und dass ein fortgesetzter Lauf sie annimmt -- nicht,
+        dass sie einen bestimmten Wert hat.
+        """
+        from test_kette_mit_filter import aufgabe as kragarm
+
+        from strukturoptimierer.optimize import Konstanten
+        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+        from strukturoptimierer.optimize.schleife import lies_checkpoint
+
+        a = kragarm(nelx=8, nely=5, nelz=3, d_min=1.5, last_N=60.0)
+        datei = tmp_path / "c.npz"
+        lauf = fuehre_lauf_aus(
+            a,
+            konstanten=Konstanten(max_iterationen=6),
+            verfahren="direkt",
+            mit_festigkeit=True,
+            checkpoint_datei=datei,
+        )
+        abgelegt = lies_checkpoint(datei).normierungen
+        assert abgelegt is not None
+        assert abgelegt.shape == (1,)
+        gerechnet = np.array([b.normierung for b in lauf.funktionale.bedingungen])
+        assert np.array_equal(abgelegt, gerechnet)
