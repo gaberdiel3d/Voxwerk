@@ -1,0 +1,420 @@
+"""Druckausrichtung aus den Flaechen, die der Nutzer genannt hat (M7).
+
+Konzept, "Zusatzfunktion: Druckausrichtung aus Nutzerflaechen": Die
+Kurzrechnung "rechnet kurz aus, in welcher der vom Nutzer genannten
+Ausrichtungen das Teil fuer die anliegenden Lasten am besten druckbar ist;
+die Topologieoptimierung laeuft nur einmal, in der gewaehlten Ausrichtung. Es
+gibt keine Optimierung je Richtung."
+
+**Das Programm waehlt nie eine Richtung, die der Nutzer nicht genannt hat**,
+und bei nur einer Richtung laeuft gar keine Rechnung. Beides steht so im
+Konzept und ist hier erzwungen, nicht nur dokumentiert.
+
+**Die Rangfolge, der Reihe nach und ohne Gewichte:**
+
+1. Der **Zwischenschicht-Index** -- aggregiert, nicht als Maximum, "weil das
+   Maximum an Lasteinleitungen vom Netz abhaengt".
+2. Liegen Kandidaten innerhalb von 10 Prozent des besten, entscheidet der
+   **Stuetzbedarf**.
+3. Danach die **Groesse der Bettflaeche**.
+
+Das Band von 10 Prozent ist laut Konzept eine Annahme ("M7 stimmt es ab") und
+deshalb ein Parameter, kein Festwert im Rumpf.
+
+**Warum ein P-Mittel und keine P-Norm.** Die Festigkeitsbedingung der
+Schleife nutzt die P-**Norm**, `(Summe f^p)^(1/p)`; die waechst mit der Zahl
+der Elemente. Hier werden Ausrichtungen verglichen, die nach dem Drehen
+**verschieden viele** Elemente haben -- eine Norm wuerde die feiner
+getroffene Ausrichtung bestrafen. Das Konzept schreibt deshalb das P-Mittel
+vor, `(Mittelwert f^p)^(1/p)`, das bei einem konstanten Feld genau dessen
+Wert liefert, unabhaengig von der Elementzahl.
+
+**Warum nur zwei der fuenf Moden.** Gesucht ist, wie gut sich das Teil in
+dieser Lage **drucken** laesst, und die Schwaeche von FDM liegt zwischen den
+Schichten. Das Konzept nennt dafuer `sigma_zz+/Z_t` und `Schub/S` -- Zug quer
+zur Schicht und Zwischenschichtschub. Zug und Druck in der Schichtebene
+bleiben aussen vor: Dort ist das Material stark, und die Mode wechselt beim
+Drehen ohnehin ihre Bedeutung nicht. Gerechnet wird mit `versagensmoden`,
+damit die Formel an **einer** Stelle steht (Lektion 27).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+from strukturoptimierer.material import Festigkeiten
+from strukturoptimierer.strength.versagen import MODEN, versagensmoden
+
+# Konzept: "Aggregiert wird mit dem P-Mittel (p = 8)".
+P_MITTEL = 8
+
+# Konzept: "Anteil ueber 0,5 ausserhalb der Lasteinleitungszonen".
+SCHWELLE = 0.5
+
+# Konzept: "Liegen Kandidaten beim Zwischenschicht-Index innerhalb von 10 %
+# des besten ...". Ausdruecklich eine Annahme -- "Das Band von 10 % ist eine
+# Annahme, M7 stimmt es ab".
+BAND = 0.10
+
+# Konzept: "nennt mindestens zwei moegliche Druckrichtungen".
+MINDESTKANDIDATEN = 2
+
+# Die beiden Moden, die zwischen den Schichten wirken. Ihre Reihenfolge in
+# `MODEN` ist festgelegt; hier wird sie nachgeschlagen statt gezaehlt, damit
+# ein Umsortieren dort nicht still die falschen Spalten zieht.
+ZWISCHENSCHICHT_MODEN = ("zug_quer", "schub")
+
+
+def zwischenschichtindex(spannungen: np.ndarray, festigkeit: Festigkeiten) -> np.ndarray:
+    """Der Versagensindex zwischen den Schichten, je Element.
+
+    `max(sigma_zz+/Z_t, sqrt(txz^2 + tyz^2)/S)` -- ohne Sicherheitsfaktor, wie
+    das Konzept es schreibt. Der Faktor waere fuer einen **Vergleich** von
+    Ausrichtungen ohnehin ein gemeinsamer Faktor; er wuerde aber die Schwelle
+    von 0,5 verschieben, und die ist als Index gemeint, nicht als Auslastung.
+
+    Args:
+        spannungen: (n, 6) in Voigt-Reihenfolge, MPa.
+        festigkeit: Die Kennwerte des Werkstoffs.
+
+    Returns:
+        Ein Index je Element, Form (n,).
+    """
+    moden = versagensmoden(spannungen, festigkeit)
+    spalten = [MODEN.index(name) for name in ZWISCHENSCHICHT_MODEN]
+    return moden[:, spalten].max(axis=1)
+
+
+def p_mittel(werte: np.ndarray, p: int = P_MITTEL) -> float:
+    """`(Mittelwert von f^p)^(1/p)`.
+
+    **Mittel, nicht Norm.** Bei einem konstanten Feld kommt genau dessen Wert
+    heraus, gleich wie viele Elemente es hat -- das ist der Grund, warum das
+    Konzept hier das Mittel vorschreibt und nicht die P-Norm der
+    Festigkeitsbedingung.
+
+    Gerechnet wird auf das Maximum skaliert, damit `f^p` bei p = 8 nicht aus
+    dem Zahlenbereich laeuft -- dieselbe Vorsichtsmassnahme wie in
+    `strength/bedingung.py`.
+
+    Raises:
+        ValueError: wenn kein Element zu bewerten ist.
+    """
+    f = np.asarray(werte, dtype=np.float64).ravel()
+    if f.size == 0:
+        raise ValueError(
+            "Es ist kein Element zu bewerten -- in dieser Ausrichtung liegt alles in "
+            "einer Lasteinleitungszone. Dann sagt die Kurzrechnung nichts; das Bauteil "
+            "ist zu klein gegenueber den Auswahlen."
+        )
+    groesste = float(f.max())
+    if groesste <= 0.0:
+        return 0.0
+    return groesste * float(((f / groesste) ** p).mean()) ** (1.0 / p)
+
+
+@dataclass(frozen=True)
+class Ausrichtungsbefund:
+    """Was die Kurzrechnung ueber eine Ausrichtung sagt."""
+
+    name: str
+    """Der Name der Bettflaeche, wie der Nutzer sie genannt hat."""
+
+    zwischenschicht: float
+    """Das P-Mittel des Zwischenschicht-Index -- das erste Kriterium."""
+
+    anteil_ueber_schwelle: float
+    """Anteil der bewerteten Elemente ueber `SCHWELLE`.
+
+    Auskunft, kein Kriterium: Das Konzept nennt beides nebeneinander, die
+    Rangfolge haengt aber am aggregierten Wert.
+    """
+
+    stuetzbedarf: float
+    """Anteil der nach unten zeigenden Oberflaeche steiler als der
+    Ueberhangwinkel -- das zweite Kriterium."""
+
+    bettflaeche_mm2: float
+    """Die Groesse der Bettflaeche -- das dritte Kriterium."""
+
+    bewertete_elemente: int
+
+
+@dataclass(frozen=True)
+class Ausrichtungsvorschlag:
+    """Die Rangfolge samt Abstand und der Auskunft, ob es knapp war."""
+
+    befunde: tuple[Ausrichtungsbefund, ...]
+    """Nach dem Zwischenschicht-Index geordnet, bester zuerst."""
+
+    empfohlen: Ausrichtungsbefund
+    """Die Empfehlung nach allen drei Kriterien -- nicht zwangslaeufig der
+    erste Eintrag in `befunde`, weil innerhalb des Bandes der Stuetzbedarf
+    entscheidet."""
+
+    knapp: bool
+    """Ob mehr als ein Kandidat im Band lag. Konzept: 'Bei knapper
+    Entscheidung sagt das Programm das.'"""
+
+    band: float
+
+    @property
+    def abstand(self) -> float:
+        """Relativer Abstand des besten Index zur zweiten Wahl.
+
+        Konzept: "Ausgabe als Tabelle mit Abstand zur zweiten Wahl."
+        """
+        bester, zweiter = self.befunde[0].zwischenschicht, self.befunde[1].zwischenschicht
+        if bester <= 0.0:
+            return math.inf
+        return zweiter / bester - 1.0
+
+    def __str__(self) -> str:
+        zeilen = [
+            f"  {'>' if b is self.empfohlen else ' '} {b.name:<20}"
+            f"Zwischenschicht {b.zwischenschicht:7.3f}   "
+            f"ueber {SCHWELLE:g}: {b.anteil_ueber_schwelle:6.1%}   "
+            f"Stuetzbedarf {b.stuetzbedarf:6.1%}   "
+            f"Bett {b.bettflaeche_mm2:8.1f} mm^2"
+            for b in self.befunde
+        ]
+        kopf = (
+            f"Druckausrichtung -- Vorschlag: '{self.empfohlen.name}', "
+            f"Abstand zur zweiten Wahl {self.abstand:+.1%}"
+        )
+        if self.knapp:
+            kopf += (
+                f"\n  Knappe Entscheidung: mehrere Ausrichtungen liegen innerhalb von "
+                f"{self.band:.0%} beim Zwischenschicht-Index. Dann hat der Stuetzbedarf "
+                "entschieden, danach die Bettflaeche."
+            )
+        return "\n".join([kopf, *zeilen])
+
+
+def rangfolge(befunde: Sequence[Ausrichtungsbefund], band: float = BAND) -> Ausrichtungsvorschlag:
+    """Ordnet die Ausrichtungen und waehlt eine aus.
+
+    Die drei Kriterien **der Reihe nach, ohne Gewichte**: erst der
+    Zwischenschicht-Index; unter den Kandidaten innerhalb von `band` der
+    geringste Stuetzbedarf; bei gleichem Stuetzbedarf die groessere
+    Bettflaeche.
+
+    Dass das dritte Kriterium nur bei einem exakten Gleichstand im zweiten
+    greift, steht so im Konzept -- es nennt ein Band nur fuer das erste. In
+    der Praxis entscheidet deshalb meist der Stuetzbedarf; die Bettflaeche ist
+    der Stichentscheid, etwa bei zwei gegenueberliegenden ebenen Seiten.
+
+    Raises:
+        ValueError: bei weniger als zwei Kandidaten. Konzept: "bei nur einer
+            Richtung laeuft keine Kurzrechnung" -- dann gibt es nichts zu
+            vergleichen, und eine Empfehlung waere nur eine Umbenennung der
+            einzigen Moeglichkeit.
+    """
+    if len(befunde) < MINDESTKANDIDATEN:
+        raise ValueError(
+            f"Die Kurzrechnung braucht mindestens zwei Ausrichtungen, angegeben sind "
+            f"{len(befunde)}. Bei nur einer Richtung gibt es nichts zu vergleichen."
+        )
+    if not math.isfinite(band) or band < 0.0:
+        raise ValueError(f"Das Band muss eine Zahl von mindestens 0 sein, angegeben ist {band}.")
+
+    geordnet = tuple(sorted(befunde, key=lambda b: b.zwischenschicht))
+    bester = geordnet[0].zwischenschicht
+    # **Das Band gilt relativ zum besten Index.** Bei einem Index von null --
+    # ein Teil, das in dieser Lage zwischen den Schichten gar nicht belastet
+    # wird -- waere jedes Verhaeltnis unendlich; dann zaehlt nur, wer selbst
+    # bei null liegt.
+    grenze = bester * (1.0 + band) if bester > 0.0 else 0.0
+    im_band = [b for b in geordnet if b.zwischenschicht <= grenze]
+
+    empfohlen = min(im_band, key=lambda b: (b.stuetzbedarf, -b.bettflaeche_mm2))
+    return Ausrichtungsvorschlag(
+        befunde=geordnet,
+        empfohlen=empfohlen,
+        knapp=len(im_band) > 1,
+        band=band,
+    )
+
+
+@dataclass(frozen=True)
+class Festigkeitsbefund:
+    """Was die lineare Rechnung einer Ausrichtung ueber die Festigkeit sagt."""
+
+    zwischenschicht: float
+    anteil_ueber_schwelle: float
+    bewertete_elemente: int
+    schlimmster_lastfall: int
+
+
+def bewerte_festigkeit(
+    aufgabe,
+    schwelle: float = SCHWELLE,
+    p: int = P_MITTEL,
+    verfahren: str = "automatisch",
+) -> Festigkeitsbefund:
+    """Eine lineare Loesung je Lastfall am **vollen** Bauraum.
+
+    Konzept: "Je Ausrichtung wird das Modell neu voxelisiert (grob) und
+    einmal linear gerechnet, am vollen Bauraum mit den orthotropen
+    Materialwerten."
+
+    **Voll heisst voll.** Gerechnet wird mit Dichte 1 ueberall ausser in
+    leeren Zonen -- es gibt hier noch kein optimiertes Bauteil, und genau das
+    ist die bekannte Schwaeche dieser Kurzrechnung: Das Konzept haelt
+    ausdruecklich fest, "Der Versagensindex am vollen Bauraum ist nicht der
+    Index am optimierten Bauteil. Die Rangfolge kann sich nach der
+    Optimierung aendern." Ohne `rho^q` also, und ohne Relaxation: Beide
+    gehoeren zur Optimierung, nicht hierher.
+
+    **Der schlimmste Lastfall entscheidet** -- das Konzept legt es fuer die
+    Kurzrechnung nicht fest, aber eine Ausrichtung, die in einem Lastfall
+    schlecht druckbar ist, ist schlecht druckbar. Ein Mittel ueber die
+    Lastfaelle wuerde einen schlechten durch einen guten verdecken. Fuer den
+    Nachweis schreibt das Konzept dieselbe Haltung vor ("prueft jeden Fall
+    einzeln").
+
+    Args:
+        aufgabe: Die fertige Aufgabe dieser Ausrichtung.
+        schwelle: Ab welchem Index ein Element als belastet gilt.
+        p: Der Exponent des P-Mittels.
+        verfahren: Loeserwahl, wie bei `FEOperator.loese`.
+
+    Returns:
+        Das P-Mittel, der Anteil ueber der Schwelle und die Zahl der
+        bewerteten Elemente -- alles zum schlimmsten Lastfall.
+    """
+    from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
+    from strukturoptimierer.material import steifigkeit
+    from strukturoptimierer.strength.auswertung import lasteinleitungszone_der_aufgabe
+    from strukturoptimierer.strength.spannung import elementspannungen
+
+    gitter = aufgabe.gitter
+    voll = np.where(aufgabe.zonen.leer, 0.0, 1.0)
+    bewertbar = ~aufgabe.zonen.leer & ~lasteinleitungszone_der_aufgabe(aufgabe)
+    if not np.any(bewertbar):
+        raise ValueError(
+            "In dieser Ausrichtung liegt jedes Element in einer Lasteinleitungszone "
+            "oder in einer leeren Zone. Die Kurzrechnung kann sie nicht bewerten -- "
+            "das Bauteil ist zu klein gegenueber den Auswahlen."
+        )
+
+    operator = FEOperator(gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs)
+    skalierung = simp_skalierung(voll)
+    bester: Festigkeitsbefund | None = None
+    for lastfall in aufgabe.lastfaelle:
+        u = operator.loese(skalierung, lastfall.kraft_N, verfahren=verfahren)
+        index = zwischenschichtindex(elementspannungen(operator, u), aufgabe.material.festigkeit)[
+            bewertbar
+        ]
+        befund = Festigkeitsbefund(
+            zwischenschicht=p_mittel(index, p=p),
+            anteil_ueber_schwelle=float((index > schwelle).mean()),
+            bewertete_elemente=int(bewertbar.sum()),
+            schlimmster_lastfall=lastfall.nummer,
+        )
+        if bester is None or befund.zwischenschicht > bester.zwischenschicht:
+            bester = befund
+    return bester
+
+
+def stuetzbedarf(netz, winkel_grad: float) -> float:
+    """Anteil der Oberflaeche, der in dieser Lage gestuetzt werden muss.
+
+    Konzept, Zeile 231: "Der Ueberhangwinkel wird **von der Senkrechten**
+    gemessen: 0 Grad ist eine senkrechte Wand, 90 Grad eine waagerechte
+    Flaeche." Fuer eine nach unten zeigende Flaeche mit Normale `n` ist die
+    Neigung damit `arcsin(-n_z)`: eine senkrechte Wand (`n_z = 0`) gibt 0,
+    eine Decke (`n_z = -1`) gibt 90 Grad.
+
+    **Bei 45 Grad stimmen beide denkbaren Konventionen ueberein** -- von der
+    Senkrechten oder vom Bett gemessen --, und 45 Grad ist die
+    Voreinstellung. Ein Vorzeichenfehler hier faellt deshalb am
+    Standardfall nicht auf; die Tests pruefen mit 30 und 60 Grad.
+
+    **Bezogen wird auf die gesamte Oberflaeche**, nicht auf die nach unten
+    zeigende. Das Konzept laesst beides zu ("Anteil der nach unten zeigenden
+    Oberflaeche ..., deren Neigung groesser ist als der Ueberhangwinkel").
+    Verglichen werden aber Ausrichtungen **desselben** Bauteils: Die
+    Gesamtflaeche ist in allen gleich, die nach unten zeigende nicht. Mit ihr
+    als Nenner bekaeme ein Teil mit winziger, aber waagerechter Unterseite
+    100 Prozent und waere schlechter bewertet als eines mit grosser, teils
+    geneigter Unterseite.
+
+    Args:
+        netz: Ein Dreiecksnetz **im Druckkoordinatensystem** mit
+            `face_normals` und `area_faces` (trimesh). Wer ein Netz im
+            CAD-System hat, dreht es vorher mit
+            `Druckkoordinatensystem.netz_hin`.
+        winkel_grad: Der zulaessige Ueberhangwinkel, von der Senkrechten.
+
+    Returns:
+        Der Anteil zwischen 0 und 1.
+
+    Raises:
+        ValueError: bei einem Netz ohne Oberflaeche oder unbrauchbarem Winkel.
+    """
+    if not 0.0 <= winkel_grad < 90.0:
+        raise ValueError(
+            f"Der Ueberhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist {winkel_grad}."
+        )
+    normalen = np.asarray(netz.face_normals, dtype=np.float64)
+    flaechen = np.asarray(netz.area_faces, dtype=np.float64)
+    gesamt = float(flaechen.sum())
+    if gesamt <= 0.0:
+        raise ValueError(
+            "Das Netz hat keine Oberflaeche. Ohne sie laesst sich kein Stuetzbedarf bestimmen."
+        )
+    nach_unten = normalen[:, 2] < 0.0
+    neigung = np.degrees(np.arcsin(np.clip(-normalen[:, 2], 0.0, 1.0)))
+    ueberhaengend = nach_unten & (neigung > winkel_grad)
+    return float(flaechen[ueberhaengend].sum() / gesamt)
+
+
+# Wie weit ein Dreieck ueber der tiefsten Stelle liegen darf und noch als
+# aufliegend gilt. Ein reales Netz liegt nicht exakt in einer Ebene --
+# Facettierung und Rundung versetzen es um Bruchteile eines Millimeters.
+BETT_TOLERANZ_MM = 0.05
+
+# Ab wann eine Flaeche als waagerecht gilt. cos(8 Grad) rund 0,99: Eine
+# Flaeche, die um mehr als acht Grad kippt, liegt nicht auf dem Bett auf,
+# sondern beruehrt es an einer Kante.
+BETT_NORMALE = 0.99
+
+
+def bettflaeche_mm2(
+    netz, toleranz_mm: float = BETT_TOLERANZ_MM, mindestnormale: float = BETT_NORMALE
+) -> float:
+    """Wie gross das Teil in dieser Lage auf dem Bett aufliegt.
+
+    Das dritte Kriterium der Rangfolge -- und der seltenste: Es greift erst,
+    wenn Zwischenschicht-Index und Stuetzbedarf beide nicht entschieden
+    haben, etwa bei zwei gegenueberliegenden ebenen Seiten.
+
+    Gezaehlt wird, was **unten** liegt und **waagerecht** ist. Beides ist
+    noetig: Die Oberseite eines flachen Teils liegt auch tief, beruehrt das
+    Bett aber nicht, und eine senkrechte Wand reicht bis ans Bett, liegt aber
+    nicht darauf.
+
+    Args:
+        netz: Ein Dreiecksnetz **im Druckkoordinatensystem** mit `triangles`,
+            `face_normals` und `area_faces` (trimesh).
+        toleranz_mm: Wie weit ein Dreieck ueber der tiefsten Stelle liegen
+            darf und noch als aufliegend gilt.
+        mindestnormale: Wie waagerecht es sein muss (`-n_z` mindestens).
+
+    Returns:
+        Die aufliegende Flaeche in mm^2.
+    """
+    dreiecke = np.asarray(netz.triangles, dtype=np.float64)
+    if dreiecke.size == 0:
+        return 0.0
+    normalen = np.asarray(netz.face_normals, dtype=np.float64)
+    flaechen = np.asarray(netz.area_faces, dtype=np.float64)
+    hoehen = dreiecke[:, :, 2].max(axis=1)
+    boden = float(dreiecke[:, :, 2].min())
+    liegt_auf = (hoehen <= boden + toleranz_mm) & (-normalen[:, 2] >= mindestnormale)
+    return float(flaechen[liegt_auf].sum())
