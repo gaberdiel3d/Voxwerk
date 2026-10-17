@@ -818,11 +818,30 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
        zweiten. Ein Aufwaermlauf kostet hier 545 ms je Iteration gegen 464 ms
        warm, also 17 Prozent -- mehr als der gesuchte Effekt.
     3. Erst mit Vorlauf **und** in beiden Reihenfolgen gemessen stand das
-       Vorzeichen fest: plus 3,7 Prozent ("ohne, dann mit") und plus 4,4
-       Prozent ("mit, dann ohne") bei 2250 Elementen, **plus 36 Prozent bei
-       5808**. Dass beide Reihenfolgen dasselbe Vorzeichen geben, ist der
-       eigentliche Beleg -- eine einzelne Reihenfolge haette den
+       Vorzeichen fest: plus 3,0 Prozent bei 2250 Elementen, die beiden
+       Reihenfolgen 0,5 Prozent auseinander. Dass beide dasselbe Vorzeichen
+       geben, ist der eigentliche Beleg -- eine einzelne haette den
        Aufwaermeffekt wieder mitgemessen.
+    4. **Ein vierter, den erst der Helfer gefunden hat.** Fuer 5808 Elemente
+       hatte ich "plus 36 Prozent" notiert und veroeffentlicht -- aus einer
+       **einzigen** Reihenfolge. `_messung` meldete denselben Fall als
+       strittig.
+    5. **Und ein fuenfter, diesmal im Helfer.** Fuenf gleiche Laeufe bei 5808
+       Elementen: 1368,7 -- 1111,9 -- 930,8 -- 946,1 -- 944,6 ms je Iteration.
+       Der Prozess laeuft sich erst ab dem **dritten** Durchgang ein; der
+       Helfer verwarf nur einen Vorlauf. Seither laeuft er vor, bis sich zwei
+       Runden auf 5 Prozent gleichen. Damit kommt plus **35,4** Prozent
+       heraus, Reihenfolgen 1,6 bis 2,7 Prozent auseinander.
+
+    **Die Zahl aus Anlauf 3 war also richtig, ihr Beleg nicht**, und das ist
+    der unangenehmste Teil der Geschichte. Die drei Fehlmessungen davor hatten
+    ein *unmoegliches* Vorzeichen und fielen deshalb auf. Diese hatte ein
+    plausibles, traf sogar auf ein halbes Prozent genau, und kam trotzdem aus
+    einem Aufbau, der nichts belegte. **Eine unbelegte Zahl ist manchmal
+    richtig; dann lernt man aus ihr gar nichts, und beim naechsten Mal ist sie
+    falsch.** Dazwischen stand sie einen halben Tag lang als "Rauschen" in den
+    Dokumenten -- eine Ueberkorrektur, die genauso unbelegt war wie die Zahl
+    selbst.
 
     Die Lehre ist nicht "mehr messen", sondern: Ein Ergebnis, das physikalisch
     nicht sein kann, ist ein Befund ueber den **Aufbau**. Bei zusaetzlicher
@@ -1041,14 +1060,18 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 Stand 15.10.2026, nach M6 und der Durchsicht:
 
-- 1183 Tests, alle gruen; Laufzeit 450 s. **Gemessen, wo die Zeit hingeht**
+- 1199 Tests, alle gruen; Laufzeit 437 s (davon 16 Tests zum Messaufbau in
+  0,07 s -- sie rechnen mit einer gestellten Uhr). **Gemessen, wo die Zeit
+  hingeht**
   (`--durations=15`): Die fuenf langsamsten gehoeren zu `test_m4_abnahme.py`
   und machen zusammen 154,6 s. Der Abnahmelauf der Festigkeitsbedingung liegt
   mit 7,97 s auf Platz 11, die Tests der Volumen-Nachrechnung kommen in den
   ersten funfzehn nicht vor
-- **Die Festigkeitsbedingung kostet je Iteration 3,7 bis 4,4 Prozent bei 2250
-  Elementen und 36 Prozent bei 5808** -- eine adjungierte Loesung je Lastfall,
-  mit derselben Faktorisierung wie der Zustand
+- **Die Festigkeitsbedingung kostet je Iteration 3,5 Prozent bei 2250 und
+  35,4 Prozent bei 5808 Elementen** -- eine adjungierte Loesung je Lastfall,
+  mit derselben Faktorisierung wie der Zustand. Gemessen mit
+  `spikes/kosten_der_bedingung.py` ueber `_messung`, Reihenfolgen 0,5 bis
+  2,7 Prozent auseinander
 - Vorher: 1160 Tests / 468 s nach Schritt 5, 1101 Tests / 413 s nach
   Schritt 4. **Der Abnahmelauf der
   Festigkeitsbedingung kostet davon 10,7 s** (zwei Laeufe ueber 150

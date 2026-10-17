@@ -4943,17 +4943,52 @@ mit Bedingung rechnen.
 **Was die Bedingung einen Lauf kostet** -- die Zahl, die der Nutzer bei jedem
 `rechne` zahlt:
 
-| Elemente | ohne | mit | Aufpreis |
-|---|---|---|---|
-| 2250 | 464 ms/It | 481 ms/It | +3,7 % |
-| 2250, Reihenfolge getauscht | 450 ms/It | 470 ms/It | +4,4 % |
-| 5808 | 995 ms/It | 1355 ms/It | **+36 %** |
+| Elemente | ohne | mit | Aufpreis | Reihenfolgen |
+|---|---|---|---|---|
+| 2250 | 447,9 ms/It | 463,4 ms/It | **+3,5 %** | 0,5 und 1,2 % auseinander |
+| 5808 | 942,2 ms/It | 1275,8 ms/It | **+35,4 %** | 2,7 und 1,6 % auseinander |
 
 Der Aufpreis waechst mit der Groesse, und das passt: Die zusaetzliche Arbeit
 ist je Lastfall eine adjungierte Loesung -- deren Kosten wachsen schneller als
 linear -- dazu Spannungen und Ableitungen je Element, linear. Bei 2250
 Elementen ist die Loesung billig und der uebrige Aufwand je Iteration
-(Filter, Kette) ueberwiegt.
+(Filter, Kette) ueberwiegt. Reproduzierbar in
+`spikes/kosten_der_bedingung.py`.
+
+### Wie diese zwei Zeilen zustande kamen -- fuenf Anlaeufe
+
+Es hat fuenf Versuche gebraucht, und der Weg ist lehrreicher als das
+Ergebnis.
+
+1. **Gesamtzeiten verglichen.** Die beiden Laeufe brachen an verschiedenen
+   Punkten ab (40 gegen 34 Iterationen). Ergebnis: die Bedingung sei
+   10 Prozent **schneller**.
+2. **Je Iteration gerechnet, aber den ersten Lauf des Prozesses gegen den
+   zweiten gehalten.** Ergebnis: 11 Prozent schneller.
+3. **Mit Vorlauf und in beiden Reihenfolgen von Hand**: plus 3,7 und plus
+   4,4 Prozent bei 2250 Elementen -- und, aus einer **einzigen**
+   Reihenfolge, "plus 36 Prozent" bei 5808. Die ersten beiden Zahlen waren
+   belegt, die dritte nicht; veroeffentlicht wurden alle drei.
+4. **`spikes/_messung.py` gebaut und angesetzt.** Es meldete den 5808er-Fall
+   als **strittig**: Reihenfolgen 67 bis 70 Prozent auseinander. Daraufhin
+   habe ich die "plus 36 Prozent" aus den Dokumenten genommen und notiert,
+   der Aufpreis sei bei dieser Groesse nicht gemessen.
+5. **Die Nachforschung fand einen Fehler im Helfer selbst.** Fuenf gleiche
+   Laeufe bei 5808 Elementen: 1368,7 -- 1111,9 -- 930,8 -- 946,1 -- 944,6 ms
+   je Iteration. Der Prozess laeuft sich erst ab dem **dritten** Durchgang
+   ein; der Helfer verwarf nur **einen** Vorlauf, seine beiden ersten
+   Messungen lagen also noch in der Aufwaermphase. Seither laeuft er vor, bis
+   sich zwei Runden auf 5 Prozent gleichen -- und eine Runde ist je ein Lauf
+   **aller** Kandidaten, sonst waermt man nur den einen Codeweg. Damit
+   liegen die Reihenfolgen bei 1,6 bis 2,7 Prozent, und heraus kommt plus
+   35,4 Prozent.
+
+**Die Zahl aus Anlauf 3 war also richtig, ihr Beleg nicht** -- und das ist
+der unangenehmste Teil. Die drei Fehlmessungen davor hatten ein *unmoegliches*
+Vorzeichen und fielen deshalb auf. Diese hatte ein plausibles, traf sogar auf
+ein halbes Prozent, und kam trotzdem aus einem Aufbau, der nichts belegte.
+Eine unbelegte Zahl ist manchmal richtig; dann lernt man aus ihr gar nichts,
+und beim naechsten Mal ist sie falsch.
 
 **Geaendert wurde nichts, und das mit Absicht.** Der Aufpreis ist der vom
 Konzept vorgesehene Aufwand, und die eine Stelle, an der er sich druecken
