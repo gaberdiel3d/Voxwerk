@@ -55,10 +55,26 @@ P_MITTEL = 8
 # Konzept: "Anteil ueber 0,5 ausserhalb der Lasteinleitungszonen".
 SCHWELLE = 0.5
 
-# Konzept: "Liegen Kandidaten beim Zwischenschicht-Index innerhalb von 10 %
-# des besten ...". Ausdruecklich eine Annahme -- "Das Band von 10 % ist eine
-# Annahme, M7 stimmt es ab".
-BAND = 0.10
+# **Das 10-Prozent-Band des Konzepts ist gestrichen** (Entscheidung des
+# Nutzers, 18.10.2026), weil die Abnahme gezeigt hat, dass es seinen Zweck
+# nicht erfuellt. Es sollte erkennen, wann die Festigkeit nicht entscheidet
+# und der Stuetzbedarf uebernehmen muss. Gemessen an drei Teilen:
+#
+#   Teil               Verhaeltnis Kurzrechnung   nach der Optimierung
+#   kragarm_biegung                       2,40                   1,81
+#   kragarm_zug                           9,45                   1,76
+#   balken_quer                           3,44                  1,004
+#
+# Bei `balken_quer` meldete die Kurzrechnung 244 Prozent Abstand; nach der
+# Optimierung lagen die Ausrichtungen 0,39 Prozent auseinander -- ein
+# praktischer Gleichstand, den das Band als eindeutig einstufte. Der Abstand
+# der Kurzrechnung uebersetzt nicht in den Abstand danach, also taugt keine
+# Schwelle darauf. Siehe `befunde.md`, "Die Abnahme von M7".
+#
+# Was bleibt: Die Reihenfolge nach dem Zwischenschicht-Index trifft
+# zuverlaessig (dreimal von dreimal). Empfohlen wird danach, und die beiden
+# anderen Kennwerte stehen **daneben** statt in einer Stufenfolge -- die
+# Abwaegung bleibt beim Nutzer, wie das Konzept es ohnehin vorsieht.
 
 # Konzept: "nennt mindestens zwei moegliche Druckrichtungen".
 MINDESTKANDIDATEN = 2
@@ -157,7 +173,7 @@ class Ausrichtungsbefund:
 
 @dataclass(frozen=True)
 class Ausrichtungsvorschlag:
-    """Die Rangfolge samt Abstand und der Auskunft, ob es knapp war."""
+    """Die Rangfolge samt Abstand zur zweiten Wahl."""
 
     befunde: tuple[Ausrichtungsbefund, ...]
     """Nach dem Zwischenschicht-Index geordnet, bester zuerst."""
@@ -166,12 +182,6 @@ class Ausrichtungsvorschlag:
     """Die Empfehlung nach allen drei Kriterien -- nicht zwangslaeufig der
     erste Eintrag in `befunde`, weil innerhalb des Bandes der Stuetzbedarf
     entscheidet."""
-
-    knapp: bool
-    """Ob mehr als ein Kandidat im Band lag. Konzept: 'Bei knapper
-    Entscheidung sagt das Programm das.'"""
-
-    band: float
 
     @property
     def abstand(self) -> float:
@@ -197,58 +207,48 @@ class Ausrichtungsvorschlag:
             f"Druckausrichtung -- Vorschlag: '{self.empfohlen.name}', "
             f"Abstand zur zweiten Wahl {self.abstand:+.1%}"
         )
-        if self.knapp:
-            kopf += (
-                f"\n  Knappe Entscheidung: mehrere Ausrichtungen liegen innerhalb von "
-                f"{self.band:.0%} beim Zwischenschicht-Index. Dann hat der Stuetzbedarf "
-                "entschieden, danach die Bettflaeche."
-            )
+        kopf += (
+            "\n  Der Abstand sagt **nicht**, wie viel besser das Ergebnis wird: An drei "
+            "Teilen gemessen entsprachen Verhaeltnisse von 2,4 bis 9,5 in der "
+            "Kurzrechnung nach der Optimierung nur 1,004 bis 1,8. Stuetzbedarf und "
+            "Bettflaeche stehen daneben, damit du sie abwaegen kannst."
+        )
         return "\n".join([kopf, *zeilen])
 
 
-def rangfolge(befunde: Sequence[Ausrichtungsbefund], band: float = BAND) -> Ausrichtungsvorschlag:
-    """Ordnet die Ausrichtungen und waehlt eine aus.
+def rangfolge(befunde: Sequence[Ausrichtungsbefund]) -> Ausrichtungsvorschlag:
+    """Ordnet die Ausrichtungen nach dem Zwischenschicht-Index.
 
-    Die drei Kriterien **der Reihe nach, ohne Gewichte**: erst der
-    Zwischenschicht-Index; unter den Kandidaten innerhalb von `band` der
-    geringste Stuetzbedarf; bei gleichem Stuetzbedarf die groessere
-    Bettflaeche.
+    **Ohne Schwelle und ohne Stufenfolge.** Das Konzept sah ein Band von 10
+    Prozent vor, innerhalb dessen der Stuetzbedarf entscheidet. Die Abnahme
+    hat gezeigt, dass der Abstand der Kurzrechnung nicht in den Abstand nach
+    der Optimierung uebersetzt -- eine Schwelle darauf findet die Faelle
+    nicht, fuer die sie gedacht war (siehe Kopf dieser Datei).
 
-    Dass das dritte Kriterium nur bei einem exakten Gleichstand im zweiten
-    greift, steht so im Konzept -- es nennt ein Band nur fuer das erste. In
-    der Praxis entscheidet deshalb meist der Stuetzbedarf; die Bettflaeche ist
-    der Stichentscheid, etwa bei zwei gegenueberliegenden ebenen Seiten.
+    Empfohlen wird deshalb die beste Ausrichtung nach dem
+    Zwischenschicht-Index; das ist die Ordnung, die sich als zuverlaessig
+    erwiesen hat -- dreimal von dreimal. Stuetzbedarf und Bettflaeche werden
+    **berichtet**, nicht verrechnet.
+
+    **Bei exakter Gleichheit entscheiden sie trotzdem**, und das ist keine
+    Schwelle, sondern Bestimmtheit: Liegen zwei Indizes bis auf die letzte
+    Stelle gleich -- etwa bei einem spiegelsymmetrischen Teil --, soll nicht
+    die Reihenfolge im Verzeichnis entscheiden, sondern der geringere
+    Stuetzbedarf und danach die groessere Bettflaeche.
 
     Raises:
         ValueError: bei weniger als zwei Kandidaten. Konzept: "bei nur einer
-            Richtung laeuft keine Kurzrechnung" -- dann gibt es nichts zu
-            vergleichen, und eine Empfehlung waere nur eine Umbenennung der
-            einzigen Moeglichkeit.
+            Richtung laeuft keine Kurzrechnung".
     """
     if len(befunde) < MINDESTKANDIDATEN:
         raise ValueError(
             f"Die Kurzrechnung braucht mindestens zwei Ausrichtungen, angegeben sind "
             f"{len(befunde)}. Bei nur einer Richtung gibt es nichts zu vergleichen."
         )
-    if not math.isfinite(band) or band < 0.0:
-        raise ValueError(f"Das Band muss eine Zahl von mindestens 0 sein, angegeben ist {band}.")
-
-    geordnet = tuple(sorted(befunde, key=lambda b: b.zwischenschicht))
-    bester = geordnet[0].zwischenschicht
-    # **Das Band gilt relativ zum besten Index.** Bei einem Index von null --
-    # ein Teil, das in dieser Lage zwischen den Schichten gar nicht belastet
-    # wird -- waere jedes Verhaeltnis unendlich; dann zaehlt nur, wer selbst
-    # bei null liegt.
-    grenze = bester * (1.0 + band) if bester > 0.0 else 0.0
-    im_band = [b for b in geordnet if b.zwischenschicht <= grenze]
-
-    empfohlen = min(im_band, key=lambda b: (b.stuetzbedarf, -b.bettflaeche_mm2))
-    return Ausrichtungsvorschlag(
-        befunde=geordnet,
-        empfohlen=empfohlen,
-        knapp=len(im_band) > 1,
-        band=band,
+    geordnet = tuple(
+        sorted(befunde, key=lambda b: (b.zwischenschicht, b.stuetzbedarf, -b.bettflaeche_mm2))
     )
+    return Ausrichtungsvorschlag(befunde=geordnet, empfohlen=geordnet[0])
 
 
 @dataclass(frozen=True)
@@ -456,7 +456,6 @@ GROBFAKTOR = 2.0
 def kurzrechnung(
     konfiguration,
     grobfaktor: float = GROBFAKTOR,
-    band: float = BAND,
     verfahren: str = "automatisch",
     rueckmeldung=None,
 ) -> Ausrichtungsvorschlag:
@@ -485,7 +484,6 @@ def kurzrechnung(
     Args:
         konfiguration: Die gelesene Konfigurationsdatei.
         grobfaktor: Um wie viel groeber als die Entwurfsvoxel gerechnet wird.
-        band: Das Band fuer das erste Kriterium, siehe `rangfolge`.
         verfahren: Loeserwahl, wie bei `FEOperator.loese`.
         rueckmeldung: Wird je Kandidat mit seinem Namen gerufen -- fuer eine
             Fortschrittsanzeige, weil die Rechnung Sekunden bis Minuten
@@ -537,4 +535,4 @@ def kurzrechnung(
                 bewertete_elemente=fest.bewertete_elemente,
             )
         )
-    return rangfolge(befunde, band=band)
+    return rangfolge(befunde)

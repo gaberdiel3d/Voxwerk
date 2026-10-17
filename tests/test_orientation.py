@@ -34,7 +34,6 @@ import pytest
 from test_festigkeitspruefung import PLA_FEST
 
 from strukturoptimierer.manufacturing.orientation import (
-    BAND,
     P_MITTEL,
     SCHWELLE,
     Ausrichtungsbefund,
@@ -168,47 +167,45 @@ class TestDieRangfolge:
         v = rangfolge([befund("a", 0.5), befund("b", 0.4)])
         assert v.abstand == pytest.approx(0.25)
 
-    def test_innerhalb_des_bandes_entscheidet_der_stuetzbedarf(self):
-        """b ist beim Index knapp besser, a braucht aber viel weniger
-        Stuetzen -- und liegt innerhalb der 10 Prozent."""
+    def test_der_stuetzbedarf_verschiebt_die_reihenfolge_nicht(self):
+        """**Das 10-Prozent-Band ist gestrichen**, und mit ihm die
+        Stufenfolge. Es sollte praktische Gleichstaende erkennen; die Abnahme
+        hat gezeigt, dass es genau den einen vorliegenden verfehlte: 244
+        Prozent gemeldet, 0,39 Prozent nach der Optimierung.
+
+        Hier ist b beim Index besser und braucht viel mehr Stuetzen. Frueher
+        haette das Band a empfohlen; jetzt gilt der Index, und der
+        Stuetzbedarf steht daneben.
+        """
         v = rangfolge([befund("a", 0.42, stuetzbedarf=0.05), befund("b", 0.40, stuetzbedarf=0.60)])
-        assert v.empfohlen.name == "a"
-        assert v.knapp
-
-    def test_ausserhalb_des_bandes_entscheidet_der_stuetzbedarf_nicht(self):
-        """Der Stuetzbedarf ist ein Zusatzkriterium, kein Gewicht. Liegt der
-        Index weit auseinander, zaehlt er nicht."""
-        v = rangfolge([befund("a", 0.80, stuetzbedarf=0.05), befund("b", 0.40, stuetzbedarf=0.60)])
         assert v.empfohlen.name == "b"
-        assert not v.knapp
 
-    def test_bei_gleichem_stuetzbedarf_entscheidet_die_bettflaeche(self):
+    def test_bei_exakt_gleichem_index_entscheidet_der_stuetzbedarf(self):
+        """Das ist keine Schwelle, sondern Bestimmtheit: Bei zwei bis auf die
+        letzte Stelle gleichen Indizes -- etwa an einem spiegelsymmetrischen
+        Teil -- soll nicht die Reihenfolge im Verzeichnis entscheiden.
+        """
+        v = rangfolge(
+            [befund("viel", 0.40, stuetzbedarf=0.60), befund("wenig", 0.40, stuetzbedarf=0.05)]
+        )
+        assert v.empfohlen.name == "wenig"
+
+    def test_bei_gleichem_index_und_stuetzbedarf_entscheidet_die_bettflaeche(self):
         """Groesser ist besser -- das Teil steht stabiler."""
         v = rangfolge(
             [
                 befund("klein", 0.40, stuetzbedarf=0.1, bettflaeche_mm2=100.0),
-                befund("gross", 0.41, stuetzbedarf=0.1, bettflaeche_mm2=400.0),
+                befund("gross", 0.40, stuetzbedarf=0.1, bettflaeche_mm2=400.0),
             ]
         )
         assert v.empfohlen.name == "gross"
 
-    def test_das_band_steht_auf_zehn_prozent(self):
-        assert BAND == pytest.approx(0.10)
-
-    def test_das_band_ist_eine_annahme_und_laesst_sich_setzen(self):
-        """Konzept: 'Das Band von 10 % ist eine Annahme, M7 stimmt es ab.'
-        Solange es nicht abgestimmt ist, muss es wenigstens beweglich sein."""
-        kandidaten = [
-            befund("a", 0.42, stuetzbedarf=0.05),
-            befund("b", 0.40, stuetzbedarf=0.60),
-        ]
-        assert rangfolge(kandidaten, band=0.10).empfohlen.name == "a"
-        assert rangfolge(kandidaten, band=0.01).empfohlen.name == "b"
-
-    def test_knapp_wird_gesagt(self):
-        """Konzept: 'Bei knapper Entscheidung sagt das Programm das.'"""
-        assert rangfolge([befund("a", 0.40), befund("b", 0.42)]).knapp
-        assert not rangfolge([befund("a", 0.40), befund("b", 0.90)]).knapp
+    def test_der_text_warnt_vor_dem_abstand(self):
+        """Der Abstand ordnet, aber er misst nicht -- und das muss dabeistehen,
+        sonst liest der Nutzer ihn als "um so viel besser"."""
+        text = str(rangfolge([befund("a", 0.40), befund("b", 0.90)]))
+        assert "nicht" in text.lower()
+        assert "1,004" in text or "1.004" in text
 
     def test_der_text_nennt_jede_ausrichtung(self):
         v = rangfolge([befund("flach", 0.40), befund("hochkant", 0.90)])

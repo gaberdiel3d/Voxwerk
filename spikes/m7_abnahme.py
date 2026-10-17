@@ -18,11 +18,12 @@ bestellten Volumen unerfuellbar ist (gemessen Nachweisindex 14,655 statt
 1,224 ohne sie). **Ein Teil laeuft zusaetzlich mit Bedingung**, als
 Gegenprobe darauf, ob sie die Rangfolge ueberhaupt dreht.
 
-**Das 10-Prozent-Band wird erhoben, nicht geeicht.** Es greift nur bei einem
-Beinahe-Gleichstand; ob die Teile einen hergeben, steht vorher nicht fest.
-Die Abstaende werden deshalb berichtet, und wenn keiner knapp ausgeht, heisst
-das Ergebnis "an dieser Messreihe nicht abstimmbar" -- und nicht eine Zahl,
-die aus einem Kunstfall stammt.
+**Das 10-Prozent-Band wurde hier erhoben und ist daran gescheitert.** Es
+sollte Beinahe-Gleichstaende erkennen; bei `balken_quer` meldete die
+Kurzrechnung 244 Prozent Abstand, nach der Optimierung waren es 0,39. Das
+Band ist seither gestrichen (die Begruendung steht im Kopf von
+`manufacturing/orientation.py`), und dieser Spike berichtet die Abstaende
+nur noch als Zahlen, ohne Urteil.
 
 **Die Teile sind bemasst.** `_bemassung` verlangt mindestens rund 31 Elemente
 ueber die Bauteilhoehe, damit die Optimierungslaeufe etwas aussagen; die
@@ -226,7 +227,7 @@ def rechne_teil(
     dauer_kurz = time.perf_counter() - t0
     schreibe(
         f"  Kurzrechnung ({dauer_kurz:.1f} s): {vorhersage.empfohlen.name}, "
-        f"Abstand {vorhersage.abstand:+.1%}, knapp={vorhersage.knapp}"
+        f"Abstand {vorhersage.abstand:+.1%}"
     )
     for b in vorhersage.befunde:
         schreibe(
@@ -283,7 +284,6 @@ def rechne_teil(
             "mit_festigkeit": mit_festigkeit,
             "vorhergesagt": vorhersage.empfohlen.name,
             "abstand_kurzrechnung": vorhersage.abstand,
-            "knapp": vorhersage.knapp,
             "voll": ergebnisse,
             "bester_voll": None,
             "getroffen": None,
@@ -300,7 +300,6 @@ def rechne_teil(
         "mit_festigkeit": mit_festigkeit,
         "vorhergesagt": vorhersage.empfohlen.name,
         "abstand_kurzrechnung": vorhersage.abstand,
-        "knapp": vorhersage.knapp,
         "kurzrechnung": {
             b.name: {
                 "zwischenschicht": b.zwischenschicht,
@@ -350,12 +349,12 @@ def main() -> None:
         f"\n{treffer} von {len(bewertbar)} bewertbaren Vorhersagen getroffen "
         f"({len(zeilen) - len(bewertbar)} Teile ohne Urteil)."
     )
-    knapp = [z for z in zeilen if z["knapp"]]
+    eng = [z for z in zeilen if abs(z["abstand_kurzrechnung"]) < 0.10]
     print(
-        f"Beinahe-Gleichstaende (innerhalb des Bandes): {len(knapp)}. "
+        f"Abstaende unter 10 Prozent: {len(eng)}. "
         + (
             "Das Band laesst sich an dieser Messreihe also nicht abstimmen."
-            if not knapp
+            if not eng
             else "An ihnen laesst sich das Band pruefen."
         )
     )

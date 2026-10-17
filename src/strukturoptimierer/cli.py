@@ -187,9 +187,14 @@ def ausrichtung(args) -> int:
     """Die Kurzrechnung: welche der genannten Druckrichtungen traegt am besten.
 
     Konzept: "Vorschlag. Mit Zahlen (Kennwert je Ausrichtung, Abstand zur
-    zweiten Wahl, Ueberhang-Aufschlag). Bei knapper Entscheidung sagt das
-    Programm das. **Der Nutzer bestaetigt oder legt die Ausrichtung selbst
-    fest.**"
+    zweiten Wahl, Ueberhang-Aufschlag). ... **Der Nutzer bestaetigt oder legt
+    die Ausrichtung selbst fest.**"
+
+    Das 10-Prozent-Band des Konzepts ist nach der Abnahme gestrichen -- es
+    fand den einen vorliegenden Gleichstand nicht (244 Prozent gemeldet, 0,39
+    nach der Optimierung). Ausgewiesen werden jetzt alle drei Kennwerte
+    nebeneinander; die Begruendung steht im Kopf von
+    `manufacturing/orientation.py`.
 
     Deshalb schreibt dieser Befehl die Konfiguration **nicht** um. Er rechnet,
     legt die Zahlen vor und sagt, was zu tun ist -- die Wahl bleibt beim
