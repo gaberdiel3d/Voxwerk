@@ -201,13 +201,15 @@ class TestRechne:
         )
         ausgabe = capsys.readouterr().out
         assert "Festigkeit" in ausgabe
-        # Der Hinweis nennt, **was** noch fehlt. Seit M6 ist das nicht mehr die
-        # Bedingung in der Schleife, sondern der unabhaengige Nachweis auf
-        # einem Tetraedernetz (M7). Ein Test, der auf "M6" prueft, waere
-        # gruen geblieben, nachdem der Satz inhaltlich falsch geworden war --
-        # deshalb prueft er jetzt die Sache und nicht die Nummer.
-        assert "unabhaengige" in ausgabe
-        assert "CalculiX" in ausgabe
+        # Der Hinweis nennt, **was** noch fehlt, und das hat sich zweimal
+        # geaendert: erst die Bedingung in der Schleife (bis M6), dann --
+        # falsch -- "der unabhaengige Nachweis", den es seit M3 gibt. Richtig
+        # ist: Auf dem Tetraedernetz werden bisher nur Nachgiebigkeit und
+        # Volumen verglichen, die **Festigkeit** dort fehlt. Ein Test auf eine
+        # Meilensteinnummer waere bei beiden Wechseln gruen geblieben.
+        assert "Tetraedernetz" in ausgabe
+        assert "Nachgiebigkeit und Volumen" in ausgabe
+        assert "Festigkeit" in ausgabe
 
     def test_der_schalter_gegen_die_nachrechnung_wird_angenommen(self, projekt, tmp_path):
         """Die Nachrechnung kostet bis zu drei weitere Laeufe. Wer einen

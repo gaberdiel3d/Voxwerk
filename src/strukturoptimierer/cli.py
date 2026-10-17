@@ -90,15 +90,20 @@ KRUEMEL_VOXEL = 4.0
 CHECKPOINT_NPZ = "checkpoint.npz"
 
 # **Was am Ende eines Laufs noch nicht gesagt werden kann.** M6 ist beisammen
-# -- Bedingung, Nachweis und Nachrechnung laufen --, aber der unabhaengige
-# Nachweis auf einem Tetraedernetz (M7) fehlt. Solange steht das eigene
-# Voxel-FE gegen sich selbst: Treppenraender und Glaettung sind in Pruefung
-# und Optimierung dieselben, ein Fehler darin faellt also in beiden gleich aus.
+# -- Bedingung, Nachweis und Nachrechnung laufen --, und der unabhaengige
+# Nachweis auf dem Tetraedernetz gibt es seit M3. Er vergleicht aber nur
+# **Nachgiebigkeit und Volumen**. Die Festigkeit auf diesem Netz verlangt das
+# Konzept ebenfalls ("Dieselbe Festigkeitsformel wie in der Optimierung, aus
+# dem Spannungstensor je Element"), und sie fehlt. Solange steht fuer die
+# Festigkeit das eigene Voxel-FE gegen sich selbst: Treppenraender und
+# Glaettung sind in Pruefung und Optimierung dieselben, ein Fehler darin
+# faellt also in beiden gleich aus.
 FEHLT_NOCH = (
-    "Die Festigkeit lief in der Optimierung mit und ist am binarisierten Ergebnis "
-    "nachgewiesen. Der **unabhaengige** Nachweis auf einem Tetraedernetz (CalculiX) "
-    "fehlt noch -- bis dahin prueft das Programm mit demselben Verfahren, mit dem es "
-    "optimiert hat, und bestaetigt damit Diskretisierung und Glaettung nicht."
+    "Die Festigkeit lief in der Optimierung mit und ist am binarisierten Voxelmodell "
+    "nachgewiesen. Auf dem geglaetteten Tetraedernetz (CalculiX) vergleicht das "
+    "Programm bisher nur Nachgiebigkeit und Volumen -- die **Festigkeit** dort fehlt "
+    "noch. Fuer sie prueft das Programm also mit demselben Verfahren, mit dem es "
+    "optimiert hat, und bestaetigt Diskretisierung und Glaettung nicht."
 )
 
 
