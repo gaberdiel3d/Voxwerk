@@ -457,8 +457,16 @@ def test_volumenauswahl_als_lager_wird_gemeldet(projekt: Path) -> None:
         baue_aufgabe(lies_konfiguration(pfad))
 
 
-def test_kurzsimulation_bricht_mit_hinweis_auf_m7_ab(projekt: Path) -> None:
-    """Geraten wird nicht -- die Kurzrechnung gehoert zu M7."""
+def test_kurzsimulation_verweist_auf_die_kurzrechnung(projekt: Path) -> None:
+    """Geraten wird nicht -- der Aufbau waehlt keine Druckrichtung.
+
+    **Der Test hiess einmal `..._mit_hinweis_auf_m7_ab` und pruefte auf den
+    Text "M7".** Solange die Kurzrechnung fehlte, stimmte das. Seit es sie
+    gibt, nennt die Meldung sie beim Namen -- und ein Test auf die
+    Meilensteinnummer waere gruen geblieben, waehrend der Satz inhaltlich
+    falsch wurde. Geprueft wird deshalb die Sache: dass der Aufbau auf die
+    Kurzrechnung verweist und die Wahl beim Nutzer laesst.
+    """
     pfad = projekt / "kurzsim.yaml"
     pfad.write_text(
         konfigurationstext(
@@ -473,8 +481,13 @@ def test_kurzsimulation_bricht_mit_hinweis_auf_m7_ab(projekt: Path) -> None:
         encoding="utf-8",
     )
     konfiguration = lies_konfiguration(pfad)
-    with pytest.raises(ValueError, match="M7"):
+    with pytest.raises(ValueError, match="Kurzrechnung") as fehler:
         baue_aufgabe(konfiguration)
+    # Die Meldung muss sagen, **was zu tun ist**, und beide Namen nennen.
+    text = str(fehler.value)
+    assert "ausrichtung" in text
+    assert "flach" in text and "hochkant" in text
+    assert "M7" not in text
     # Mit ausdruecklich genannter Flaeche geht es.
     assert baue_aufgabe(konfiguration, bettflaeche="flach").bettflaeche.name == "flach"
 

@@ -86,10 +86,12 @@ def _waehle_bettflaeche(konfiguration: Konfiguration, vorgabe: str | None) -> Be
     if konfiguration.richtung_wahl == KURZSIMULATION:
         namen = ", ".join(f.name for f in konfiguration.bettflaechen)
         raise ValueError(
-            "In der Konfiguration steht 'richtung_wahl: kurzsimulation'. Die Kurzrechnung, "
-            "die unter den Kandidaten waehlt, gehoert zu M7 und ist noch nicht gebaut. "
-            f"Setze 'richtung_wahl' auf einen der Namen ({namen}) oder gib die Flaeche beim "
-            "Aufbau mit."
+            "In der Konfiguration steht 'richtung_wahl: kurzsimulation'. Welche Lage das "
+            "ist, rechnet die Kurzrechnung aus (`manufacturing.orientation.kurzrechnung`, "
+            "auf der Kommandozeile der Befehl 'ausrichtung'). Ihr Ergebnis ist ein "
+            "**Vorschlag**: Setze danach 'richtung_wahl' auf einen der Namen "
+            f"({namen}) oder gib die Flaeche beim Aufbau mit. Der Aufbau waehlt nicht "
+            "selbst -- das Konzept laesst die Wahl beim Nutzer."
         )
     gewaehlt = konfiguration.gewaehlte_bettflaeche()
     assert gewaehlt is not None

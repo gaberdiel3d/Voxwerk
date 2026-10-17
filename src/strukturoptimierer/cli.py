@@ -49,6 +49,7 @@ from strukturoptimierer.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
 )
+from strukturoptimierer.manufacturing.orientation import GROBFAKTOR, kurzrechnung
 from strukturoptimierer.optimize import (
     Checkpoint,
     Konstanten,
@@ -132,10 +133,11 @@ def _pruefe_lage(konfiguration, gewaehlt: str | None) -> None:
         return
     if konfiguration.richtung_wahl == KURZSIMULATION:
         raise ValueError(
-            "In der Konfiguration steht 'richtung_wahl: kurzsimulation'. Die Kurzrechnung, "
-            "die unter den Kandidaten waehlt, gehoert zu M7 und ist noch nicht gebaut. "
-            f"Gib die Lage mit --lage an ({', '.join(namen)}) oder setze 'richtung_wahl' "
-            "auf einen dieser Namen."
+            "In der Konfiguration steht 'richtung_wahl: kurzsimulation'. Welche Lage das "
+            "ist, sagt der Befehl 'ausrichtung' -- er rechnet die Kandidaten durch und "
+            "legt die Zahlen vor. Danach die Lage mit --lage angeben "
+            f"({', '.join(namen)}) oder 'richtung_wahl' auf einen dieser Namen setzen. "
+            "Die Wahl bleibt beim Nutzer; das Programm setzt sie nicht selbst ein."
         )
 
 
@@ -178,6 +180,51 @@ def pruefe(args) -> int:
     aufbau = baue_aufgabe(konfiguration, bettflaeche=args.lage)
     _zeige_aufbau(aufbau)
     print("\nGerechnet wurde nichts -- dafuer ist 'rechne' da.")
+    return 0
+
+
+def ausrichtung(args) -> int:
+    """Die Kurzrechnung: welche der genannten Druckrichtungen traegt am besten.
+
+    Konzept: "Vorschlag. Mit Zahlen (Kennwert je Ausrichtung, Abstand zur
+    zweiten Wahl, Ueberhang-Aufschlag). Bei knapper Entscheidung sagt das
+    Programm das. **Der Nutzer bestaetigt oder legt die Ausrichtung selbst
+    fest.**"
+
+    Deshalb schreibt dieser Befehl die Konfiguration **nicht** um. Er rechnet,
+    legt die Zahlen vor und sagt, was zu tun ist -- die Wahl bleibt beim
+    Nutzer. Ein Programm, das die Druckrichtung still einsetzt, nimmt ihm eine
+    Entscheidung ab, die er besser treffen kann: Er kennt die Oberflaechen,
+    auf die es ankommt, und die Maschine, auf der gedruckt wird.
+    """
+    pfad = Path(args.konfiguration)
+    konfiguration = _lies(pfad)
+    print(f"Konfiguration '{pfad.name}' gelesen und geprueft.")
+    namen = [f.name for f in konfiguration.bettflaechen]
+    print(f"  Kandidaten:    {', '.join(namen)}")
+    print(
+        f"  Voxelkante:    {konfiguration.voxelgroesse_mm:.3g} mm, fuer die Kurzrechnung "
+        f"{konfiguration.voxelgroesse_mm * GROBFAKTOR:.3g} mm"
+    )
+
+    print("\nKurzrechnung je Ausrichtung ...")
+    begonnen = time.perf_counter()
+    vorschlag = kurzrechnung(
+        konfiguration, rueckmeldung=lambda name: print(f"  {name} ...", flush=True)
+    )
+    print(f"  {time.perf_counter() - begonnen:.1f} s\n")
+    print(vorschlag)
+
+    print(
+        f"\nUm damit zu rechnen: 'richtung_wahl: {vorschlag.empfohlen.name}' in "
+        f"'{pfad.name}' eintragen, oder 'rechne ... --lage {vorschlag.empfohlen.name}'. "
+        "Geaendert wurde nichts -- die Wahl bleibt bei dir."
+    )
+    print(
+        "\nACHTUNG: Die Kurzrechnung bewertet den **vollen** Bauraum, nicht das "
+        "optimierte Bauteil. Das Konzept haelt fest, dass sich die Rangfolge nach der "
+        "Optimierung aendern kann."
+    )
     return 0
 
 
@@ -497,6 +544,13 @@ def haupt(argumente: list[str] | None = None) -> int:
         help="Konfiguration und Aufbau pruefen, ohne zu rechnen",
     )
     p.set_defaults(fkt=pruefe)
+
+    a = unter.add_parser(
+        "ausrichtung",
+        parents=[gemeinsam],
+        help="die genannten Druckrichtungen kurz durchrechnen und eine vorschlagen",
+    )
+    a.set_defaults(fkt=ausrichtung)
 
     r = unter.add_parser("rechne", parents=[gemeinsam], help="den ganzen Lauf rechnen")
     r.add_argument(

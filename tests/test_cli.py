@@ -409,3 +409,98 @@ class TestFortsetze:
         haupt(["rechne", str(projekt / "lauf.yaml"), "--iterationen", "4", "--still"])
         assert haupt(["fortsetze", str(projekt / "lauf.yaml"), "--iterationen", "4"]) != 0
         assert "nichts mehr zu rechnen" in capsys.readouterr().err
+
+
+# Dieselbe Geometrie wie oben, aber mit zwei Druckrichtungen und
+# 'richtung_wahl: kurzsimulation'. Der Quader ist groesser als der der
+# uebrigen Tests: Die Kurzrechnung vergroebert auf die doppelte Voxelkante
+# und nimmt dann die Lasteinleitungszonen aus -- bei 6 mm Dicke und 4 mm
+# Voxeln bliebe nichts uebrig (siehe `befunde.md`, "Die Kurzrechnung zur
+# Druckausrichtung").
+ZWEI_RICHTUNGEN = KONFIGURATION.replace(
+    """    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+  richtung_wahl: flach""",
+    """    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [1, 0, 0]}
+  richtung_wahl: kurzsimulation""",
+).replace("punkt_mm: [24, 0, 0]", "punkt_mm: [48, 0, 0]")
+
+
+@pytest.fixture
+def projekt_zwei_richtungen(tmp_path: Path) -> Path:
+    ordner = tmp_path / "zwei"
+    ordner.mkdir(parents=True, exist_ok=True)
+    netz = trimesh.creation.box(extents=(48.0, 32.0, 24.0))
+    netz.apply_translation([24.0, 16.0, 12.0])
+    netz.export(ordner / "bauteil.stl")
+    (ordner / "lauf.yaml").write_text(ZWEI_RICHTUNGEN, encoding="utf-8")
+    quelle = Path(__file__).resolve().parents[1] / "materials" / "pla_basic.yaml"
+    (ordner / "materials").mkdir()
+    (ordner / "materials" / "pla_basic.yaml").write_text(
+        quelle.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    return ordner
+
+
+class TestAusrichtung:
+    """Der Befehl zur Kurzrechnung (M7).
+
+    Konzept: "Vorschlag. Mit Zahlen (Kennwert je Ausrichtung, Abstand zur
+    zweiten Wahl, Ueberhang-Aufschlag). Bei knapper Entscheidung sagt das
+    Programm das. **Der Nutzer bestaetigt oder legt die Ausrichtung selbst
+    fest.**"
+    """
+
+    def test_der_befehl_laeuft_und_schlaegt_eine_lage_vor(self, projekt_zwei_richtungen, capsys):
+        code = haupt(["ausrichtung", str(projekt_zwei_richtungen / "lauf.yaml")])
+        ausgabe = capsys.readouterr().out
+        assert code == 0
+        assert "Vorschlag" in ausgabe
+        assert "flach" in ausgabe and "hochkant" in ausgabe
+
+    def test_er_nennt_die_zahlen_je_ausrichtung(self, projekt_zwei_richtungen, capsys):
+        haupt(["ausrichtung", str(projekt_zwei_richtungen / "lauf.yaml")])
+        ausgabe = capsys.readouterr().out
+        assert "Zwischenschicht" in ausgabe
+        assert "Stuetzbedarf" in ausgabe
+        assert "Bett" in ausgabe
+        assert "Abstand zur zweiten Wahl" in ausgabe
+
+    def test_er_waehlt_nicht_fuer_den_nutzer(self, projekt_zwei_richtungen, capsys):
+        """Der Vorschlag bleibt ein Vorschlag: Das Programm schreibt die
+        Konfiguration nicht um, sondern sagt, was zu tun ist."""
+        vorher = (projekt_zwei_richtungen / "lauf.yaml").read_text(encoding="utf-8")
+        haupt(["ausrichtung", str(projekt_zwei_richtungen / "lauf.yaml")])
+        assert (projekt_zwei_richtungen / "lauf.yaml").read_text(encoding="utf-8") == vorher
+        assert "richtung_wahl" in capsys.readouterr().out
+
+    def test_bei_einer_einzigen_richtung_sagt_er_das(self, projekt, capsys):
+        """Das Pruefprojekt nennt nur eine Richtung."""
+        code = haupt(["ausrichtung", str(projekt / "lauf.yaml")])
+        # 1 ist der Code fuer eine gemeldete, erwartbare Fehlbedienung --
+        # dieselbe Konvention wie fuer alle anderen Meldungen des Programms.
+        assert code == 1
+        assert "mindestens zwei" in capsys.readouterr().err
+
+    def test_rechne_verweist_auf_den_befehl_statt_auf_einen_meilenstein(
+        self, projekt_zwei_richtungen, capsys, tmp_path
+    ):
+        """Vorher stand da "gehoert zu M7 und ist noch nicht gebaut". Jetzt
+        gibt es den Befehl, und die Meldung muss ihn nennen."""
+        code = haupt(
+            [
+                "rechne",
+                str(projekt_zwei_richtungen / "lauf.yaml"),
+                "--ausgabe",
+                str(tmp_path / "aus"),
+                "--iterationen",
+                "2",
+            ]
+        )
+        assert code == 1
+        fehler = capsys.readouterr().err
+        assert "ausrichtung" in fehler
+        assert "M7" not in fehler
