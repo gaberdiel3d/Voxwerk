@@ -5029,3 +5029,100 @@ Zwei Dinge, die kein Test geprueft hat:
   sich ausschliessen und zusammen alles abdecken. Die Begruendung ist also
   keine Annahme, sondern validiert -- das war vorher nicht belegt, nur
   behauptet.
+
+## Die Kurzrechnung zur Druckausrichtung (M7)
+
+Stand 17.10.2026. Der Kern steht: Bewertung je Ausrichtung, Rangfolge und
+Orchestrierung ueber die genannten Kandidaten. Es fehlen die Verdrahtung in
+die Kommandozeile, das Abstimmen des 10-Prozent-Bands und die Abnahme an drei
+bis fuenf Testteilen.
+
+### Die Lasteinleitungszone zaehlt Elementlagen, nicht Millimeter
+
+Das Konzept schreibt fuer die Kurzrechnung zweierlei vor, und beides zusammen
+geht nicht immer auf: "mit **doppelter Voxelgroesse** voxelisieren" und
+aggregieren "ueber alle Elemente **ausserhalb der Lasteinleitungszonen**".
+Die Zone ist aber in **Elementlagen** definiert -- die getroffene plus zwei
+Nachbarlagen. Beim Vergroebern verdoppelt sich damit ihre *physikalische*
+Reichweite, waehrend das Bauteil gleich gross bleibt. Vergroebern bestraft
+also doppelt: weniger Elemente und ein groesseres Loch.
+
+Gemessen an einem Quader von 24 x 12 x 6 mm mit Lager und Last an den beiden
+Stirnflaechen:
+
+| h (mm) | Gitter | Material | davon Zone | bewertbar |
+|---|---|---|---|---|
+| 2,0 (Entwurf) | 14 x 8 x 5 | 216 | 144 | 72 |
+| 3,0 | 10 x 6 x 4 | 64 | 64 | **0** |
+| 4,0 (doppelt) | 8 x 5 x 4 | 18 | 18 | **0** |
+
+Schon bei anderthalbfacher Kante bleibt nichts uebrig. Bei 6 mm Dicke und
+4 mm Voxeln ist das Teil anderthalb Voxel dick -- dann **kann** nach dem
+Ausnehmen nichts uebrig bleiben, und keine Zonenregel aendert das.
+
+**Daraus folgt eine Anforderung an die Aufgabe**, nicht ein Fehler der
+Rechnung: Die Kurzrechnung braucht ein Bauteil, das nach dem Vergroebern in
+jeder Richtung mit einer Auswahl noch mehr als `2 * (2 * Lagen + 1)` Voxel
+misst. Die Funktion meldet es im Klartext ("das Bauteil ist zu klein
+gegenueber den Auswahlen"), statt eine Zahl aus nichts zu bilden. Der Testfall
+ist deshalb auf 48 x 32 x 24 mm vergroessert -- dieselbe Klasse von Pruefung
+wie bei `spikes/_bemassung.py`, nur fuer eine andere Methode.
+
+**Offen und vorgemerkt:** Ob die Zone fuer die Kurzrechnung in Millimetern
+statt in Lagen gemessen werden sollte. Physikalisch spricht einiges dafuer --
+sie existiert wegen Saint-Venant, also wegen eines Abstands, nicht wegen
+einer Elementzahl. Geaendert ist nichts, weil dieselbe Funktion den
+Festigkeitsnachweis aus M6 traegt; eine Aenderung dort waere eine Aenderung
+am Nachweis.
+
+### Das Druckbett stuetzt selbst
+
+**Gefunden an der ersten echten Kurzrechnung**, nicht von einem Test. Der
+Quader bekam 22,2 Prozent Stuetzbedarf in der Lage "flach" und 11,1 in
+"hochkant". Das sind genau seine beiden Bettflaechen: 1536 und 768 von
+6912 mm^2 Gesamtflaeche.
+
+Die aufliegende Flaeche zeigt nach unten und ist waagerecht, faellt also
+unter jedes Ueberhangkriterium -- sie ruht aber auf dem Druckbett und braucht
+keine Stuetze. Die Folge waere handfest gewesen: **Kriterium 2 haette die
+Ausrichtung bestraft, die besser aufliegt, und Kriterium 3 sie belohnt.** Zwei
+Kriterien derselben Rangfolge, die sich widersprechen, und beide haetten
+einzeln verteidigt werden koennen.
+
+Die Pruefung "liegt auf dem Bett" steht jetzt an **einer** Stelle
+(`_liegt_auf_dem_bett`) und wird von beiden Kriterien benutzt. Nach der
+Korrektur: 0,0 Prozent Stuetzbedarf in beiden Lagen -- richtig fuer einen
+Quader, dessen Flaechen entweder senkrecht, nach oben oder Bettkontakt sind.
+
+### Was die Kurzrechnung am Quader sagt
+
+Kragarm 48 x 32 x 24 mm, eingespannt bei x = 0, Last 50 N nach unten bei
+x = 48, Voxelkante 2 mm (Kurzrechnung also 4 mm):
+
+| Ausrichtung | Zwischenschicht | ueber 0,5 | Stuetzbedarf | Bettflaeche |
+|---|---|---|---|---|
+| **flach** | 0,004 | 0,0 % | 0,0 % | 1536 mm^2 |
+| hochkant | 0,010 | 0,0 % | 0,0 % | 768 mm^2 |
+
+"Flach" gewinnt mit 148 Prozent Abstand, also weit ausserhalb des Bandes --
+die Zusatzkriterien kommen nicht zum Zug. Das Ergebnis ist physikalisch
+richtig und war mir nicht sofort klar: In der Lage "hochkant" ist die
+Druckrichtung die **Balkenachse**, und die Biegespannung des Kragarms laeuft
+damit senkrecht durch jede Schichtgrenze. In der Lage "flach" liegen die
+Schichtgrenzen parallel zur Biegespannung, und nur der Querkraftschub kreuzt
+sie.
+
+### Was das P-Mittel mit der Elementzahl macht
+
+`(Mittelwert f^p)^(1/p)` ist bei einem **konstanten** Feld exakt dessen Wert,
+unabhaengig von der Elementzahl -- genau dafuer hat das Konzept es gewaehlt.
+Bei einer **einzelnen Spitze** unter n Elementen liefert es dagegen exakt
+`max * n^(-1/p)`: bei n = 10 000 und p = 8 nur 32 Prozent der Spitze.
+
+Fuer den Vergleich zweier Ausrichtungen ist das trotzdem unkritisch. Die
+Empfindlichkeit gegen die Elementzahl ist `d(ln f)/d(ln n) = -1/p = -1/8`:
+Ein Unterschied von delta in der Elementzahl verschiebt den Kennwert um
+delta/8. Damit das Band von 10 Prozent aufgezehrt waere, muessten sich die
+Elementzahlen zweier Ausrichtungen um **80 Prozent** unterscheiden -- bei
+demselben Bauteil sind es wenige Prozent aus der Treppenstufung. Die Wahl des
+Konzepts traegt also, und jetzt steht auch da, warum.
