@@ -593,12 +593,16 @@ M2 und M4 beschreiben weiter den Lauf **ohne** Bedingung -- das ist die
 Voreinstellung von `fuehre_lauf_aus` --, aber nicht mehr, was die
 Kommandozeile tut.
 
-### M7 Druckausrichtung -- Rechenteil fertig, Abnahme bestanden (17.10.2026)
+### M7 Druckausrichtung -- **abgeschlossen** (18.10.2026)
 
 Die Kurzrechnung waehlt unter den vom Nutzer genannten Druckrichtungen,
 `manufacturing/orientation.py`, auf der Kommandozeile der Befehl
 `ausrichtung`. Alle vier Pflichttests bestehen, die Abnahme an drei Teilen
 ebenfalls. **Das 10-Prozent-Band ist gestrichen** -- dazu unten.
+Durchsicht nach dem Verfahren aus CLAUDE.md gelaufen; Einzelheiten in
+`befunde.md`, "Durchsicht nach M7". Sie hat vier ueberholte Stellen und
+einen Fehler gefunden, den kein Test hatte: Die Kurzrechnung verwarf **jede**
+Warnung des Aufbaus, weil eine davon erwartet ist.
 
 **Was gemessen ist.** Die Abnahme traf dreimal von dreimal die richtige
 Ausrichtung, und die Gegenprobe mit Festigkeitsbedingung dreht die Rangfolge
@@ -1178,9 +1182,9 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 Stand 15.10.2026, nach M6 und der Durchsicht:
 
-- 1199 Tests, alle gruen; Laufzeit 437 s (davon 16 Tests zum Messaufbau in
-  0,07 s -- sie rechnen mit einer gestellten Uhr). **Gemessen, wo die Zeit
-  hingeht**
+- 1277 Tests, alle gruen; Laufzeit 444 s. Die 62 Tests zur Druckausrichtung
+  kosten davon 5,7 s, die 16 zum Messaufbau 0,07 s (gestellte Uhr).
+  **Gemessen, wo die Zeit hingeht**
   (`--durations=15`): Die fuenf langsamsten gehoeren zu `test_m4_abnahme.py`
   und machen zusammen 154,6 s. Der Abnahmelauf der Festigkeitsbedingung liegt
   mit 7,97 s auf Platz 11, die Tests der Volumen-Nachrechnung kommen in den

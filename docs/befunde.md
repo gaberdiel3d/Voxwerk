@@ -5204,3 +5204,106 @@ von Faktor fuenf sieht er nur so aus. **Ein an kleinen Aufgaben angepasstes
 Kostenmodell gilt nicht fuer grosse** -- und drei Punkte, die flach
 aussehen, sind kein Beleg fuer Linearitaet, sondern fuer einen zu kleinen
 Messbereich.
+
+## Durchsicht nach M7
+
+Stand 18.10.2026, nach dem Verfahren aus `CLAUDE.md`.
+
+### 1. Analyse -- gemessen gegen angenommen
+
+**Gemessen:**
+
+* Die Kurzrechnung trifft die Reihenfolge dreimal von dreimal, und die
+  Gegenprobe mit Festigkeitsbedingung dreht sie nicht.
+* Der Zugstab-Pflichttest zeigt Faktor 86 zwischen Last in der Schichtebene
+  (0,0092) und quer dazu (0,7890).
+* Die Spiegelsymmetrie stimmt auf neun Stellen.
+* Der Abstand der Kurzrechnung uebersetzt **nicht** in den Abstand nach der
+  Optimierung (2,40/9,45/3,44 gegen 1,81/1,76/1,004). Daraufhin ist das
+  10-Prozent-Band gestrichen.
+* Das P-Mittel daempft eine einzelne Spitze exakt mit `n^(-1/p)`; die
+  Empfindlichkeit gegen die Elementzahl ist damit `-1/8`.
+* Der Glaettungsaufschlag und die Relaxation `rho^(q-p)` sind geschlossen
+  belegt (aus M6, hier mitbenutzt).
+
+**Angenommen, und als solches benannt:**
+
+* **Die doppelte Voxelkante** (`GROBFAKTOR = 2`) steht so im Konzept und ist
+  mit `[A]` gekennzeichnet. Ob eine andere Groebe die Vorhersage aendert,
+  ist nicht gemessen -- die Abnahme lief nur mit dieser.
+* **Die Schwelle 0,5** fuer den Anteil belasteter Elemente ebenso. Sie geht
+  in keine Entscheidung ein, nur in den Bericht; falsch waere sie also
+  irrefuehrend, nicht folgenreich.
+* **Der schlimmste Lastfall entscheidet.** Das Konzept legt fuer die
+  Kurzrechnung nicht fest, wie mehrere Lastfaelle zusammenkommen. Alle
+  Abnahmeteile hatten **einen**; die Regel ist also unbenutzt geprueft.
+* **Die Bettflaeche** wird ueber zwei Schwellen bestimmt (0,05 mm Hoehe,
+  Normale ueber 0,99). Beide sind hergeleitet, keine gemessen.
+* Dass der Stuetzbedarf auf die **gesamte** Oberflaeche bezogen wird, ist
+  eine Lesart des Konzepts, keine Vorgabe.
+
+**Welche frueheren Befunde nicht mehr unbesehen gelten.** Keine. M7 fasst
+nichts an, worauf frueherer Befund beruht; die Kurzrechnung ist ein
+zusaetzlicher Weg neben der Optimierung, kein Eingriff in sie. Die
+Bemassungsregel aus `_bemassung` bekommt allerdings eine **Erweiterung**: Fuer
+einen Vergleich zweier Ausrichtungen muss die kleinste Kante die Regel
+erfuellen, nicht die kleinste in der Ebene.
+
+### 2. Aufraeumen -- vier Stellen
+
+* **Das README trug dieselbe falsche Aussage, die in der Kommandozeile schon
+  berichtigt war**: der unabhaengige Nachweis auf dem Tetraedernetz "steht
+  noch aus (M7)". Er gibt es seit M3 fuer Nachgiebigkeit und Volumen; was
+  fehlt, ist die Festigkeit dort, und kein Meilenstein beansprucht sie. Dazu
+  fuehrte das README M7 als offen.
+* **`Festigkeitsbefund.schlimmster_lastfall`** wurde berechnet und nie
+  gelesen -- entfernt. Mit mehreren Lastfaellen waere die Auskunft
+  interessant; dann wird sie bewusst wieder eingebaut und auch ausgegeben.
+* **Der Docstring von `empfohlen`** sprach nach dem Streichen weiter vom
+  Band ("weil innerhalb des Bandes der Stuetzbedarf entscheidet").
+* **`kurzrechnung` verwarf alle Warnungen** von `baue_aufgabe` -- siehe
+  Schritt 4.
+
+### 3. Optimierung -- gemessen, nichts geaendert
+
+`pytest --durations=10`: Keiner der M7-Tests steht unter den zehn
+langsamsten. `tests/test_orientation.py` braucht insgesamt 5,7 s; der
+Zeitfresser der Suite ist unveraendert `test_m4_abnahme.py` mit 158 von
+463 s. Die Kurzrechnung selbst laeuft am Pruefkoerper in 3,3 s.
+
+Geaendert wurde nichts. Eine Vorher-Nachher-Zahl ohne Aenderung waere keine
+-- und es gibt keine Stelle, die erkennbar billiger werden kann: Die
+Kurzrechnung ist eine lineare Loesung je Ausrichtung, und genau das ist ihr
+Zweck.
+
+**Vorgemerkt, nicht gemessen:** `baue_aufgabe` laedt die Geometrie je
+Kandidat neu. Bei einem STEP-Teil kommt die Vernetzung dazu. Die teure
+Voxelisierung ist ueber die Referenz schon geteilt, das Laden nicht.
+
+### 4. Richtigkeit -- was die Durchsicht gefunden hat
+
+`python -m pytest` gruen, `ruff check` und `ruff format --check` sauber.
+
+Gegen das Konzept gelesen und bestaetigt: Es werden nur die genannten
+Bettflaechen bewertet; gerechnet wird am vollen Bauraum mit den orthotropen
+Werten und ohne Relaxation; der Zwischenschicht-Index nimmt genau die beiden
+Moden, die das Konzept nennt, und zieht sie aus `versagensmoden` statt sie
+nachzubilden; das P-Mittel ist ein Mittel und keine Norm; die
+Lasteinleitungszonen sind ausgenommen.
+
+**Ein Fund, den kein Test hatte:** `kurzrechnung` verwarf **jede** Warnung,
+die `baue_aufgabe` liefert -- weil **eine** davon erwartet ist, naemlich die
+zur groberen Voxelkante. Eine schwebende geschuetzte Zone, ein zu kleiner
+Ueberhangwinkel oder jede andere Beanstandung waere damit stillschweigend
+untergegangen, und der Nutzer haette ein Ergebnis bekommen, das er nicht
+haette erklaeren koennen. Jetzt geht alles durch ausser der einen, die als
+benannte Konstante `ERWARTETE_WARNUNG` dasteht und begruendet ist.
+
+**Und eine Pruefung, die aus einem Muster entstanden ist.** Zweimal an einem
+Tag stand dieselbe Aussage an zwei Orten und ich habe nur eine gepflegt --
+erst der Satz zum fehlenden Nachweis (Kommandozeile berichtigt, README
+nicht), dann der Stand von M7 (README "abgeschlossen", Arbeitsstand
+"Rechenteil fertig"). `tests/test_dokumente.py` prueft seither, dass README
+und Arbeitsstand sich ueber jeden Meilenstein einig sind, und dass der
+Hinweistext der Kommandozeile **keine** Meilensteinnummer nennt. Beim ersten
+Lauf hat der Test die zweite Abweichung sofort gefunden.

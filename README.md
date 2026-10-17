@@ -8,9 +8,9 @@ Die Projektanweisungen fuer den Code-Assistenten stehen in [CLAUDE.md](CLAUDE.md
 
 ## Stand
 
-**M6 abgeschlossen.** Der Weg von der Konfigurationsdatei bis zum STL und
-zum Bericht laeuft durch, und es gibt einen Kommandozeilenbefehl dafuer
-(siehe "Ein Bauteil rechnen").
+**M7 abgeschlossen.** Der Weg von der Konfigurationsdatei bis zum STL und
+zum Bericht laeuft durch, und es gibt Kommandozeilenbefehle dafuer (siehe
+"Ein Bauteil rechnen").
 
 Die Festigkeit ist **Teil der Optimierung**: Je Lastfall eine Bedingung aus
 der geglaetteten P-Norm des Versagensindex, mit adjungierter Loesung und
@@ -25,11 +25,22 @@ Gemessen an einem Kragarm mit 11 532 Elementen senkt die Bedingung den
 Nachweisindex von 1,036 auf 0,966 -- von "haelt nicht" auf "haelt" -- und
 kostet 2,4 Prozent Steifigkeit.
 
-Was fehlt, fehlt sichtbar: Der **unabhaengige** Nachweis auf einem
-Tetraedernetz (CalculiX, M7) steht noch aus. Bis dahin prueft das Programm mit
-demselben Verfahren, mit dem es optimiert hat, und bestaetigt damit
-Diskretisierung und Glaettung nicht. Den genauen Stand fuehrt
-`docs/arbeitsstand.md`.
+**Die Druckausrichtung schlaegt das Programm vor** (Befehl `ausrichtung`):
+Es rechnet die vom Nutzer genannten Richtungen kurz durch -- je eine lineare
+Loesung am vollen Bauraum -- und ordnet sie nach dem Versagensindex zwischen
+den Schichten. Gewaehlt wird nie eine Richtung, die der Nutzer nicht genannt
+hat, und die Konfiguration wird nicht umgeschrieben. An drei Teilen
+nachgerechnet traf die Vorhersage dreimal von dreimal; **der Abstand sagt
+dabei nichts darueber, wie viel besser das Ergebnis wird**, und die Ausgabe
+sagt das dazu.
+
+Was fehlt, fehlt sichtbar: Auf dem geglaetteten Tetraedernetz (CalculiX)
+vergleicht das Programm bisher nur **Nachgiebigkeit und Volumen** -- die
+**Festigkeit** dort fehlt, obwohl das Konzept sie verlangt. Fuer sie prueft
+das Programm also mit demselben Verfahren, mit dem es optimiert hat, und
+bestaetigt Diskretisierung und Glaettung nicht. Kein Meilenstein beansprucht
+diese Arbeit; sie steht als Luecke in `docs/arbeitsstand.md`, wo auch der
+genaue Stand gefuehrt wird.
 
 | Spike aus M0 | Stand |
 |---|---|
@@ -49,7 +60,7 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 | M4 orthotrope Steifigkeit | **abgeschlossen** |
 | M5 Ueberhang- und Brueckenfilter | **abgeschlossen** |
 | M6 Festigkeit | **abgeschlossen** |
-| M7 Druckausrichtung | offen |
+| M7 Druckausrichtung | **abgeschlossen** |
 | M8 Oberflaeche | offen |
 
 Mit M1 laeuft der Weg von der Konfigurationsdatei bis zur geloesten
