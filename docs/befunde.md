@@ -5126,3 +5126,81 @@ delta/8. Damit das Band von 10 Prozent aufgezehrt waere, muessten sich die
 Elementzahlen zweier Ausrichtungen um **80 Prozent** unterscheiden -- bei
 demselben Bauteil sind es wenige Prozent aus der Treppenstufung. Die Wahl des
 Konzepts traegt also, und jetzt steht auch da, warum.
+
+## Die Abnahme von M7: bestanden, mit einem Vorbehalt
+
+Stand 17.10.2026, gerechnet mit `spikes/m7_abnahme.py`, 150 Iterationen je
+Lauf, drei wuerfelnahe Teile zu je zwei Ausrichtungen plus eine Gegenprobe
+mit Festigkeitsbedingung. Alle sechs Ausrichtungen vorab als bemasst
+geprueft (R_xy/Hoehe 14,2 und 15,1 Prozent).
+
+### Die Reihenfolge stimmt dreimal von dreimal
+
+| Teil | Kurzrechnung | voller Lauf | Urteil |
+|---|---|---|---|
+| kragarm_biegung | flach | flach (0,2127 gegen 0,3858) | getroffen |
+| kragarm_zug | flach | flach (0,0906 gegen 0,1591) | getroffen |
+| balken_quer | flach | flach (0,1584 gegen 0,1590) | getroffen |
+| kragarm_biegung, mit Bedingung | flach | flach (0,2094 gegen 0,3854) | getroffen |
+
+Das Abnahmekriterium des Konzepts ist damit erfuellt. **Die Gegenprobe zeigt
+ausserdem, dass die Festigkeitsbedingung die Rangfolge nicht dreht**: Mit ihr
+kommen 0,2094 und 0,3854 heraus statt 0,2127 und 0,3858 -- dieselbe Ordnung,
+praktisch dieselben Zahlen.
+
+### Der Abstand der Kurzrechnung ist kein Mass fuer den Abstand danach
+
+Das ist der Vorbehalt, und er wiegt schwerer als die Trefferquote:
+
+| Teil | Verhaeltnis Kurzrechnung | Verhaeltnis nach der Optimierung |
+|---|---|---|
+| kragarm_biegung | **2,40** | 1,81 |
+| kragarm_zug | **9,45** | 1,76 |
+| balken_quer | **3,44** | **1,004** |
+
+Die Reihenfolge trifft die Kurzrechnung jedes Mal. Der Abstand kein einziges
+Mal. Bei `balken_quer` meldet sie 244 Prozent Vorsprung, und nach der
+Optimierung liegen die beiden Ausrichtungen **0,39 Prozent** auseinander --
+ein praktischer Gleichstand.
+
+Der Grund ist der, den das Konzept selbst nennt: "Der Versagensindex am
+vollen Bauraum ist nicht der Index am optimierten Bauteil." Am **vollen**
+Block laeuft die Last dort, wo die Geometrie sie zwingt; nach der
+Optimierung hat der Optimierer das Material umverteilt und einen grossen
+Teil des Unterschieds weggearbeitet. Die Kurzrechnung sieht also, **wo** es
+schwierig wird, nicht **wie viel** es am Ende ausmacht.
+
+### Was das fuer das 10-Prozent-Band heisst
+
+Das Band soll erkennen, wann die Festigkeit nicht entscheidet und der
+Stuetzbedarf uebernehmen muss. **Genau dieser Fall lag vor** -- `balken_quer`
+ist nach der Optimierung ein Gleichstand -- **und das Band hat ihn nicht
+erkannt**, weil die Kurzrechnung 244 Prozent meldete.
+
+Damit ist die Vorgabe "M7 stimmt es ab" beantwortet, nur mit einem negativen
+Ergebnis: Ein Band auf dem Abstand der Kurzrechnung taugt nicht, um
+praktische Gleichstaende zu finden, weil dieser Abstand nicht in den Abstand
+nach der Optimierung uebersetzt. Drei Teile reichen nicht, um eine
+Umrechnung zu schaetzen -- aber sie reichen, um zu zeigen, dass das
+Instrument das Falsche misst. Ein Band von 10 Prozent waere jedenfalls viel
+zu eng; bei diesen drei Teilen haette es **nie** gegriffen.
+
+Beinahe-Gleichstaende im Sinne des Bandes: **null**. Wie vorab erwartet
+laesst sich das Band an dieser Messreihe nicht eichen; anders als erwartet
+liegt das nicht an der Auswahl der Teile, sondern am Band selbst.
+
+### Nebenbefund: ein Kostenmodell fuenffach ueber seinen Messbereich hinaus
+
+Geschaetzt hatte ich 3,6 Stunden, gebraucht hat der Durchgang **5,2** (18 667
+Sekunden). Das ist die dritte zu niedrige Schaetzung in Folge, und diesmal
+ist die Ursache sauber zu benennen: Ich hatte die Kosten je Element und
+Iteration an 2 250, 5 808 und 11 532 Elementen gemessen -- dort 0,198, 0,162
+und 0,173 ms, also scheinbar konstant -- und das auf 58 000 Elemente
+**hochgerechnet**. Gemessen sind dort 0,230 bis 0,335 ms ohne und 0,338 bis
+0,400 ms mit Festigkeitsbedingung.
+
+Der Loeser waechst eben nicht linear mit der Elementzahl; ueber einen Bereich
+von Faktor fuenf sieht er nur so aus. **Ein an kleinen Aufgaben angepasstes
+Kostenmodell gilt nicht fuer grosse** -- und drei Punkte, die flach
+aussehen, sind kein Beleg fuer Linearitaet, sondern fuer einen zu kleinen
+Messbereich.

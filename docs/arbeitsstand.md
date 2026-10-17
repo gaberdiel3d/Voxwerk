@@ -593,7 +593,63 @@ M2 und M4 beschreiben weiter den Lauf **ohne** Bedingung -- das ist die
 Voreinstellung von `fuehre_lauf_aus` --, aber nicht mehr, was die
 Kommandozeile tut.
 
-### M7 und M8 -- noch nicht begonnen
+### M7 Druckausrichtung -- Rechenteil fertig, Abnahme bestanden (17.10.2026)
+
+Die Kurzrechnung waehlt unter den vom Nutzer genannten Druckrichtungen,
+`manufacturing/orientation.py`, auf der Kommandozeile der Befehl
+`ausrichtung`. Alle vier Pflichttests bestehen, die Abnahme an drei Teilen
+ebenfalls. **Das 10-Prozent-Band ist gestrichen** -- dazu unten.
+
+**Was gemessen ist.** Die Abnahme traf dreimal von dreimal die richtige
+Ausrichtung, und die Gegenprobe mit Festigkeitsbedingung dreht die Rangfolge
+nicht (0,2094 gegen 0,3854 statt 0,2127 gegen 0,3858). Der Zugstab-Pflichttest
+zeigt Faktor 86 zwischen Last in der Schichtebene und quer dazu. Einzelheiten
+in `befunde.md`, "Die Abnahme von M7".
+
+**Der Vorbehalt, der schwerer wiegt als die Trefferquote.** Die Kurzrechnung
+trifft die **Reihenfolge** jedes Mal, den **Abstand** kein einziges Mal:
+
+| Teil | Verhaeltnis Kurzrechnung | nach der Optimierung |
+|---|---|---|
+| kragarm_biegung | 2,40 | 1,81 |
+| kragarm_zug | 9,45 | 1,76 |
+| balken_quer | 3,44 | **1,004** |
+
+Bei `balken_quer` meldet sie 244 Prozent Vorsprung; nach der Optimierung sind
+es 0,39 Prozent. Der Optimierer arbeitet den Unterschied weg, den die
+Kurzrechnung am vollen Block sieht -- genau das, was das Konzept als offenen
+Punkt benannt hatte.
+
+**Damit ist "M7 stimmt das Band ab" beantwortet, und zwar negativ.** Das Band
+sollte erkennen, wann die Festigkeit nicht entscheidet und der Stuetzbedarf
+uebernehmen muss. Genau dieser Fall lag vor, und das Band hat ihn nicht
+erkannt. Es misst eine Groesse, die nicht in die entscheidende uebersetzt.
+
+**Entscheidung des Nutzers (18.10.2026): Das Band ist gestrichen.** Die
+Kurzrechnung ordnet weiter nach dem Zwischenschicht-Index -- diese Ordnung
+hat sich als zuverlaessig erwiesen -- und weist Stuetzbedarf und Bettflaeche
+**daneben** aus, statt sie ueber eine Schwelle einzurechnen. Die Ausgabe
+sagt dazu, dass der Abstand nicht in den Abstand nach der Optimierung
+uebersetzt, mit den gemessenen Zahlen. Bei exakt gleichem Index entscheiden
+Stuetzbedarf und Bettflaeche weiterhin -- das ist keine Schwelle, sondern
+Bestimmtheit, damit nicht die Reihenfolge im Verzeichnis den Ausschlag gibt.
+
+Das ist eine **Abweichung vom Konzept**, die dort als Moeglichkeit angelegt
+war: "Das Band von 10 % ist eine Annahme, M7 stimmt es ab." Abgestimmt ist es
+jetzt -- auf null.
+
+**Zwei Befunde ueber die Methode**, beide in `befunde.md`:
+
+* Die Lasteinleitungszone zaehlt Elementlagen, nicht Millimeter. Beim
+  Vergroebern auf die doppelte Voxelkante verdoppelt sich ihre physikalische
+  Reichweite; an einem 24 x 12 x 6 mm Quader bleibt dann **kein** Element zu
+  bewerten.
+* Fuer einen **Vergleich** zweier Ausrichtungen muss das Teil in beiden
+  bemasst sein, also mindestens rund 30 Voxel in **allen drei** Richtungen.
+  Gerade bei flachen Teilen, wo die Ausrichtungsfrage am interessantesten
+  ist, ist eine der Lagen nicht sauber zu rechnen.
+
+### M8 -- noch nicht begonnen
 
 ---
 
@@ -765,6 +821,64 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Filter, nicht gar keiner. Wenn ein Vergleich die Wirkung **einer**
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
+
+42. **Ein Skript, das Code ersetzt, prueft nach, was es nicht anfassen
+    wollte.** Beim Streichen des 10-Prozent-Bands habe ich dreimal
+    hintereinander Schaden angerichtet, und keiner davon haette eine
+    Fehlermeldung erzeugt:
+
+    * Ein Schnitt "von `def rangfolge(` bis zur naechsten Marke" nahm auch
+      `bewerte_festigkeit`, `stuetzbedarf` und `bettflaeche_mm2` mit -- sie
+      lagen dazwischen. Gemerkt habe ich es erst, weil `ruff` hinterher drei
+      undefinierte Namen meldete.
+    * Beim zweiten Mal habe ich **dasselbe kaputte Skript noch einmal
+      ausgefuehrt**, nachdem ich den ersten Schaden zurueckgesetzt hatte.
+    * Ein Dateipfad in Backticks wurde von bash als Befehlsersetzung
+      ausgefuehrt und hinterliess "siehe ." samt einem falsch stehenden
+      Anfuehrungszeichen mitten im Docstring.
+
+    Zwei Regeln, die daraus folgen. **Erstens:** Eine Funktion wird ueber
+    ihre **eigene** Grenze bestimmt (bis zur naechsten Definition), nicht
+    ueber eine Marke irgendwo weiter unten -- was dazwischenliegt, kennt man
+    nicht. **Zweitens:** Am Ende des Skripts steht eine Liste dessen, was
+    noch da sein muss, und eine Zusicherung darauf. Beides kostet fuenf
+    Zeilen; der Schaden kostete zwei Durchgaenge und waere ohne das
+    nachtraegliche `grep` in einen Commit gewandert.
+
+    Und zur dritten Zeile: Das ist dieselbe Ursache wie in der Notiz zu
+    Heredocs. **Laengere Texte und Patches gehoeren in eine Datei**, nicht in
+    eine Befehlszeile -- Backticks, Anfuehrungszeichen und
+    Rueckwaertsschraegstriche werden dort zweimal gelesen.
+
+41. **Die Reihenfolge kann stimmen und der Abstand trotzdem nichts
+    bedeuten.** Die Kurzrechnung von M7 waehlte dreimal von dreimal die
+    richtige Ausrichtung -- und gab dabei Abstaende von 2,4 bis 9,5 an, wo
+    nach der Optimierung 1,004 bis 1,8 herauskamen. Bei einem Teil: 244
+    Prozent gemeldet, 0,39 Prozent gemessen.
+
+    Eine Groesse, die **ordnet**, ist deshalb noch keine, die **misst**. Wer
+    auf ihren Abstand eine Schwelle setzt -- hier das 10-Prozent-Band --,
+    baut eine Entscheidung auf eine Zahl, die er nicht geprueft hat. Die
+    Pruefung ist dieselbe wie in Lektion 39, nur eine Stufe spaeter: Dort
+    ging es darum, ob die Suchvariable das Ziel bewegt; hier darum, ob der
+    Kennwert die Groesse abbildet, auf die es ankommt. **Trefferquote
+    beantwortet das nicht** -- sie war hier 100 Prozent, und das Band ist
+    trotzdem untauglich.
+
+40. **Ein Kostenmodell gilt nur in seinem Messbereich.** Ich hatte die
+    Rechenzeit je Element an 2 250, 5 808 und 11 532 Elementen gemessen --
+    0,198, 0,162 und 0,173 ms, also scheinbar konstant -- und daraus die
+    Kosten fuer 58 000 Elemente hochgerechnet. Gemessen sind dort 0,230 bis
+    0,335 ms; der Durchgang kostete 5,2 statt der geschaetzten 3,6 Stunden.
+
+    Drei Punkte, die flach aussehen, sind kein Beleg fuer Linearitaet,
+    sondern fuer einen zu kleinen Messbereich -- der Loeser waechst
+    schneller als linear, ueber Faktor fuenf sieht man es nur nicht. Das war
+    die **dritte** zu niedrige Schaetzung in Folge (78 bis 131 min, dann
+    2,7 h, dann 3,6 h). Die beiden davor kamen daher, dass ich mit einer
+    angenommenen Teilegroesse statt mit den gebauten Teilen gerechnet hatte;
+    diese kommt daher, dass ich ueber den Messbereich hinaus extrapoliert
+    habe. **Wer eine Laufzeit nennt, nennt dazu, woran sie gemessen ist.**
 
 39. **Eine Suche braucht ein Ziel, das die Suchvariable bewegen kann.**
     Die Volumen-Nachrechnung sucht ein Volumen, bei dem die Festigkeit
@@ -1041,6 +1155,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Festigkeit auf dem Tetraedernetz nachrechnen | **Luecke im Meilensteinplan** | Das Konzept verlangt sie in Ebene 3 ausdruecklich: 'Dieselbe Festigkeitsformel wie in der Optimierung, aus dem Spannungstensor je Element', und 'Bei Grenzwertueberschreitung im Nachweis meldet das Programm Auslastung und Abweichung zum Voxel-FE'. Gebaut ist bisher nur der Vergleich von **Nachgiebigkeit und Volumen** (M3, `validation/nachweis.py`). M6 hat die Festigkeit im Voxelmodell gebaut, M7 ist laut Konzept nur die Druckausrichtung -- **kein Meilenstein beansprucht diese Arbeit**. Solange prueft das Programm die Festigkeit mit demselben Verfahren, mit dem es optimiert hat; Treppenraender und Glaettung bestaetigt es damit nicht |
 | Lasteinleitungszone fuer die Kurzrechnung in Millimetern statt in Lagen | **ungemessen**, wenn die Kurzrechnung am echten Teil laeuft | Die Zone ist in Elementlagen definiert (getroffene plus zwei). Vergroebert die Kurzrechnung auf die doppelte Voxelkante, verdoppelt sich ihre **physikalische** Reichweite, waehrend das Bauteil gleich gross bleibt. Gemessen an einem 24 x 12 x 6 mm Quader bleibt schon bei 1,5-facher Kante **kein** Element mehr zu bewerten. Physikalisch spricht einiges fuer Millimeter -- die Zone gibt es wegen Saint-Venant, also wegen eines Abstands. Nicht geaendert, weil dieselbe Funktion den Festigkeitsnachweis aus M6 traegt; das waere eine Aenderung am Nachweis |
 | Geometrie je Kandidat neu laden | wenn die Kurzrechnung an einem STEP-Teil laeuft | `kurzrechnung` ruft `baue_aufgabe` je Ausrichtung, und das laedt die Datei jedes Mal neu -- bei STEP samt Vernetzung. Die teure Voxelisierung ist ueber die Referenzvoxelisierung schon geteilt, das Laden nicht. Ein Parameter `geometrie=` an `baue_aufgabe` waere die Entsprechung zu `referenz=`. **Ungemessen**, ob es ins Gewicht faellt; am STL-Testteil nicht |
+| ~~Das 10-Prozent-Band ersetzen oder streichen~~ | **erledigt 18.10.2026: gestrichen** | Die Abnahme hat gezeigt, dass es seinen Zweck nicht erfuellt: Bei `balken_quer` meldete die Kurzrechnung 244 Prozent Abstand, nach der Optimierung waren es 0,39 -- ein praktischer Gleichstand, den das Band als eindeutig einstufte. Der Abstand der Kurzrechnung uebersetzt nicht in den Abstand danach (Verhaeltnisse 2,40/9,45/3,44 gegen 1,81/1,76/1,004). Drei Moeglichkeiten: das Band deutlich weiten (ungeeicht, drei Punkte reichen nicht), es streichen und **immer** alle drei Kriterien ausweisen statt eines zu waehlen, oder die Stufenfolge durch eine Darstellung ersetzen, die dem Nutzer die Abwaegung laesst. Siehe `befunde.md`, 'Die Abnahme von M7' |
 | Duesenbreite ins Druckerprofil | wenn die Netzpruefung ernst wird | Die Untergrenze, unter der die Netzpruefung nicht meldet, steht als Vielfaches der Schichthoehe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Groesse als ein stiller Vorgabewert -- aber die richtige Groesse waere besser |
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
 | Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
