@@ -63,6 +63,17 @@ BAND = 0.10
 # Konzept: "nennt mindestens zwei moegliche Druckrichtungen".
 MINDESTKANDIDATEN = 2
 
+# Wie weit ein Dreieck ueber der tiefsten Stelle liegen darf und noch als
+# aufliegend gilt. Ein reales Netz liegt nicht exakt in einer Ebene --
+# Facettierung und Rundung versetzen es um Bruchteile eines Millimeters.
+BETT_TOLERANZ_MM = 0.05
+
+# Ab wann eine Flaeche als waagerecht gilt. cos(8 Grad) rund 0,99: Eine
+# Flaeche, die um mehr als acht Grad kippt, liegt nicht auf dem Bett auf,
+# sondern beruehrt es an einer Kante.
+BETT_NORMALE = 0.99
+
+
 # Die beiden Moden, die zwischen den Schichten wirken. Ihre Reihenfolge in
 # `MODEN` ist festgelegt; hier wird sie nachgeschlagen statt gezaehlt, damit
 # ein Umsortieren dort nicht still die falschen Spalten zieht.
@@ -321,7 +332,26 @@ def bewerte_festigkeit(
     return bester
 
 
-def stuetzbedarf(netz, winkel_grad: float) -> float:
+def _liegt_auf_dem_bett(
+    netz, toleranz_mm: float = BETT_TOLERANZ_MM, mindestnormale: float = BETT_NORMALE
+) -> np.ndarray:
+    """Welche Dreiecke auf dem Druckbett aufliegen.
+
+    An **einer** Stelle, weil zwei Kriterien der Rangfolge davon abhaengen:
+    Die Bettflaeche zaehlt sie als Vorteil, der Stuetzbedarf muss sie
+    auslassen. Liefen die beiden Herleitungen auseinander, wuerde dieselbe
+    Flaeche zugleich belohnt und bestraft (Lektion 27).
+    """
+    dreiecke = np.asarray(netz.triangles, dtype=np.float64)
+    if dreiecke.size == 0:
+        return np.zeros(0, dtype=bool)
+    normalen = np.asarray(netz.face_normals, dtype=np.float64)
+    hoehen = dreiecke[:, :, 2].max(axis=1)
+    boden = float(dreiecke[:, :, 2].min())
+    return (hoehen <= boden + toleranz_mm) & (-normalen[:, 2] >= mindestnormale)
+
+
+def stuetzbedarf(netz, winkel_grad: float, bett_toleranz_mm: float = BETT_TOLERANZ_MM) -> float:
     """Anteil der Oberflaeche, der in dieser Lage gestuetzt werden muss.
 
     Konzept, Zeile 231: "Der Ueberhangwinkel wird **von der Senkrechten**
@@ -370,19 +400,20 @@ def stuetzbedarf(netz, winkel_grad: float) -> float:
         )
     nach_unten = normalen[:, 2] < 0.0
     neigung = np.degrees(np.arcsin(np.clip(-normalen[:, 2], 0.0, 1.0)))
-    ueberhaengend = nach_unten & (neigung > winkel_grad)
+    # **Was auf dem Bett aufliegt, braucht keine Stuetze.** Es zeigt nach
+    # unten und ist waagerecht, faellt also unter jedes Ueberhangkriterium --
+    # ruht aber auf dem Druckbett. Ohne diese Zeile zaehlt dieselbe Flaeche
+    # beim Stuetzbedarf als Nachteil und bei der Bettflaeche als Vorteil, und
+    # die Rangfolge bestraft die Ausrichtung, die besser aufliegt. Gefunden an
+    # der ersten echten Kurzrechnung: ein Quader bekam 22,2 Prozent
+    # Stuetzbedarf in der Lage "flach" -- genau seine Bettflaeche.
+    auf_dem_bett = (
+        _liegt_auf_dem_bett(netz, bett_toleranz_mm)
+        if hasattr(netz, "triangles") and np.asarray(netz.triangles).size
+        else np.zeros(len(flaechen), dtype=bool)
+    )
+    ueberhaengend = nach_unten & (neigung > winkel_grad) & ~auf_dem_bett
     return float(flaechen[ueberhaengend].sum() / gesamt)
-
-
-# Wie weit ein Dreieck ueber der tiefsten Stelle liegen darf und noch als
-# aufliegend gilt. Ein reales Netz liegt nicht exakt in einer Ebene --
-# Facettierung und Rundung versetzen es um Bruchteile eines Millimeters.
-BETT_TOLERANZ_MM = 0.05
-
-# Ab wann eine Flaeche als waagerecht gilt. cos(8 Grad) rund 0,99: Eine
-# Flaeche, die um mehr als acht Grad kippt, liegt nicht auf dem Bett auf,
-# sondern beruehrt es an einer Kante.
-BETT_NORMALE = 0.99
 
 
 def bettflaeche_mm2(
@@ -409,12 +440,101 @@ def bettflaeche_mm2(
     Returns:
         Die aufliegende Flaeche in mm^2.
     """
-    dreiecke = np.asarray(netz.triangles, dtype=np.float64)
-    if dreiecke.size == 0:
+    if np.asarray(netz.triangles).size == 0:
         return 0.0
-    normalen = np.asarray(netz.face_normals, dtype=np.float64)
-    flaechen = np.asarray(netz.area_faces, dtype=np.float64)
-    hoehen = dreiecke[:, :, 2].max(axis=1)
-    boden = float(dreiecke[:, :, 2].min())
-    liegt_auf = (hoehen <= boden + toleranz_mm) & (-normalen[:, 2] >= mindestnormale)
-    return float(flaechen[liegt_auf].sum())
+    liegt_auf = _liegt_auf_dem_bett(netz, toleranz_mm, mindestnormale)
+    return float(np.asarray(netz.area_faces, dtype=np.float64)[liegt_auf].sum())
+
+
+# Konzept, M7-Vorgaben: "Je Kandidat drehen, mit doppelter Voxelgroesse
+# voxelisieren [A]". Die Kurzrechnung soll kurz sein; ein Achtel der
+# Elemente genuegt, um Ausrichtungen zu **vergleichen**, auch wenn es fuer
+# einen Entwurf zu grob waere.
+GROBFAKTOR = 2.0
+
+
+def kurzrechnung(
+    konfiguration,
+    grobfaktor: float = GROBFAKTOR,
+    band: float = BAND,
+    verfahren: str = "automatisch",
+    rueckmeldung=None,
+) -> Ausrichtungsvorschlag:
+    """Bewertet die vom Nutzer genannten Druckrichtungen und schlaegt eine vor.
+
+    Konzept: "Der Nutzer traegt zuerst Kraefte und Lager ein und nennt
+    mindestens zwei moegliche Druckrichtungen (ebene Bettflaechen). Das
+    Programm waehlt nie eine Richtung, die der Nutzer nicht genannt hat; bei
+    nur einer Richtung laeuft keine Kurzrechnung."
+
+    **Einmal voxelisieren statt je Kandidat.** Die Referenzvoxelisierung
+    deckt jede achsparallele Bettnormale ab; fuer sie ist der Weg ins
+    Zielsystem eine reine Achsvertauschung. Am Testteil des Nutzers hat das
+    zwei Lagen von 1937 auf 316 Sekunden gebracht (siehe
+    `_voxelisiere_guenstig`). Bei einer schraegen Bettnormale faellt der
+    Aufbau von selbst auf direktes Voxelisieren zurueck -- langsamer, aber
+    richtig.
+
+    **Die Warnung zur Voxelgroesse gehoert hier nicht her.** Mit doppelter
+    Kante reisst die Faustregel "mindestens drei Elemente ueber die Dicke"
+    fast sicher. Sie zielt auf den Entwurf -- duenne Stege, die zu steif
+    herauskommen --, und hier wird kein Entwurf gerechnet, sondern der volle
+    Bauraum einmal linear geloest. Die Warnung wird deshalb nicht
+    weitergereicht.
+
+    Args:
+        konfiguration: Die gelesene Konfigurationsdatei.
+        grobfaktor: Um wie viel groeber als die Entwurfsvoxel gerechnet wird.
+        band: Das Band fuer das erste Kriterium, siehe `rangfolge`.
+        verfahren: Loeserwahl, wie bei `FEOperator.loese`.
+        rueckmeldung: Wird je Kandidat mit seinem Namen gerufen -- fuer eine
+            Fortschrittsanzeige, weil die Rechnung Sekunden bis Minuten
+            dauert.
+
+    Returns:
+        Die Rangfolge samt Empfehlung.
+
+    Raises:
+        ValueError: bei weniger als zwei genannten Richtungen.
+    """
+    from dataclasses import replace
+
+    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe, referenzvoxelisierung
+    from strukturoptimierer.geometry_in.laden import lade_geometrie
+
+    flaechen = konfiguration.bettflaechen
+    if len(flaechen) < MINDESTKANDIDATEN:
+        raise ValueError(
+            f"Die Kurzrechnung braucht mindestens zwei Druckrichtungen, genannt ist "
+            f"{len(flaechen)}. Bei nur einer Richtung gibt es nichts zu vergleichen."
+        )
+    if grobfaktor <= 0.0 or not math.isfinite(grobfaktor):
+        raise ValueError(f"Der Grobfaktor muss positiv sein, angegeben ist {grobfaktor}.")
+
+    h_grob = konfiguration.voxelgroesse_mm * grobfaktor
+    grob = replace(konfiguration, voxelgroesse_mm=h_grob)
+    geometrie = lade_geometrie(
+        konfiguration.bauraum_datei,
+        einheit=konfiguration.bauraum_einheit,
+        netzfeinheit_mm=h_grob / 2.0,
+    )
+    referenz = referenzvoxelisierung(geometrie.netz, h_grob)
+
+    befunde = []
+    for flaeche in flaechen:
+        if rueckmeldung is not None:
+            rueckmeldung(flaeche.name)
+        aufbau = baue_aufgabe(grob, bettflaeche=flaeche.name, referenz=referenz)
+        fest = bewerte_festigkeit(aufbau.aufgabe, verfahren=verfahren)
+        gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
+        befunde.append(
+            Ausrichtungsbefund(
+                name=flaeche.name,
+                zwischenschicht=fest.zwischenschicht,
+                anteil_ueber_schwelle=fest.anteil_ueber_schwelle,
+                stuetzbedarf=stuetzbedarf(gedreht, konfiguration.drucker.ueberhangwinkel_grad),
+                bettflaeche_mm2=bettflaeche_mm2(gedreht),
+                bewertete_elemente=fest.bewertete_elemente,
+            )
+        )
+    return rangfolge(befunde, band=band)

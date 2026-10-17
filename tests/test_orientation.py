@@ -27,6 +27,7 @@ aber an gestellten Quadern statt an einer STEP-Datei.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -510,3 +511,207 @@ class TestDieBettflaeche:
         hoch = [[(0, 0, 7.0), (2, 0, 7.0), (0, 2, 7.0)]]
         netz = self.netz(hoch, [(0, 0, -1)])
         assert bettflaeche_mm2(netz, toleranz_mm=0.01) == pytest.approx(2.0)
+
+
+# --------------------------------------------------------------------------
+# Die Orchestrierung ueber die Kandidaten. Sie baut je Ausrichtung eine
+# Aufgabe auf und braucht deshalb Geometrie und Konfiguration -- hier ein
+# Quader als STL, wie ihn ein Nutzer ablegen wuerde.
+# --------------------------------------------------------------------------
+
+# **Der Quader ist mit Absicht gross.** Die Kurzrechnung vergroebert auf die
+# doppelte Voxelkante und nimmt dann die Lasteinleitungszonen aus -- und die
+# sind in **Elementlagen** definiert, nicht in Millimetern. Gemessen am
+# 24 x 12 x 6 mm grossen Quader der uebrigen Tests:
+#
+#   h (mm)    Gitter   Material   Zone   bewertbar
+#      2,0   14x8x5         216    144          72
+#      3,0   10x6x4          64     64           0
+#      4,0    8x5x4          18     18           0
+#
+# Bei 6 mm Dicke und 4 mm Voxeln ist das Teil anderthalb Voxel dick; dann
+# bleibt nach dem Ausnehmen nichts. Das ist kein Fehler der Rechnung, sondern
+# eine Anforderung an die Aufgabe -- dieselbe Klasse wie bei `_bemassung`.
+ZWEI_RICHTUNGEN = """version: 1
+bauraum:
+  datei: bauteil.stl
+  einheit: mm
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45
+  bruecken_laenge_mm: 6
+  min_durchmesser_xy_mm: 6.0
+  druckrichtungen:
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [1, 0, 0]}
+  richtung_wahl: kurzsimulation
+material: pla_basic
+voxelgroesse_mm: 2.0
+ziel:
+  gewichtsreduktion: {prozent: 50}
+lager:
+  - name: links
+    auswahl:
+      ebene: {punkt_mm: [0, 0, 0], normale: [-1, 0, 0]}
+kraefte:
+  - name: rechts
+    lastfall: 1
+    auswahl:
+      ebene: {punkt_mm: [48, 0, 0], normale: [1, 0, 0]}
+    kraft_N: [0, 0, -50]
+experte: {}
+"""
+
+
+def lege_projekt_an(ordner, text: str):
+    """Geometrie, Konfiguration und Werkstoff, wie ein Nutzer sie ablegt."""
+    import trimesh
+
+    ordner.mkdir(parents=True, exist_ok=True)
+    netz = trimesh.creation.box(extents=(48.0, 32.0, 24.0))
+    netz.apply_translation([24.0, 16.0, 12.0])
+    netz.export(ordner / "bauteil.stl")
+    (ordner / "lauf.yaml").write_text(text, encoding="utf-8")
+    quelle = Path(__file__).resolve().parents[1] / "materials" / "pla_basic.yaml"
+    (ordner / "materials").mkdir(exist_ok=True)
+    (ordner / "materials" / "pla_basic.yaml").write_text(
+        quelle.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    return ordner / "lauf.yaml"
+
+
+@pytest.fixture(scope="module")
+def zwei_richtungen(tmp_path_factory):
+    from strukturoptimierer.config.lesen import lies_konfiguration
+
+    pfad = lege_projekt_an(tmp_path_factory.mktemp("ausrichtung"), ZWEI_RICHTUNGEN)
+    return lies_konfiguration(pfad)
+
+
+@pytest.fixture(scope="module")
+def gerechnet(zwei_richtungen):
+    """Eine Kurzrechnung fuer alle Pruefungen daran -- sie kostet Sekunden."""
+    from strukturoptimierer.manufacturing.orientation import kurzrechnung
+
+    return kurzrechnung(zwei_richtungen, verfahren="direkt")
+
+
+class TestDieKurzrechnung:
+    def test_nur_die_genannten_kandidaten_werden_bewertet(self, gerechnet, zwei_richtungen):
+        """Pflichttest: "nur Kandidaten des Nutzers werden bewertet."
+
+        Konzept: "Das Programm waehlt nie eine Richtung, die der Nutzer nicht
+        genannt hat." Der Quader haette sechs ebene Seiten; bewertet werden
+        genau die zwei, die in der Datei stehen.
+        """
+        genannt = {f.name for f in zwei_richtungen.bettflaechen}
+        assert {b.name for b in gerechnet.befunde} == genannt
+        assert gerechnet.empfohlen.name in genannt
+
+    def test_bei_einer_einzigen_richtung_wird_nicht_gerechnet(self, tmp_path):
+        """Pflichttest: "bei einer Richtung keine Rechnung."
+
+        Geprueft wird, dass gar nicht erst gerechnet wird -- nicht nur, dass
+        am Ende dieselbe Richtung herauskommt. Eine Kurzrechnung, die eine
+        Minute laeuft, um die einzige Moeglichkeit zu bestaetigen, waere
+        verschenkte Zeit.
+        """
+        from strukturoptimierer.config.lesen import lies_konfiguration
+        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+
+        eine = ZWEI_RICHTUNGEN.replace(
+            """    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [1, 0, 0]}
+""",
+            "",
+        ).replace("richtung_wahl: kurzsimulation", "richtung_wahl: flach")
+        pfad = lege_projekt_an(tmp_path / "eine", eine)
+        with pytest.raises(ValueError, match="mindestens zwei"):
+            kurzrechnung(lies_konfiguration(pfad), verfahren="direkt")
+
+    def test_gerechnet_wird_mit_doppelter_voxelgroesse(self, gerechnet, zwei_richtungen):
+        """Konzept: "Je Kandidat drehen, mit doppelter Voxelgroesse
+        voxelisieren." Die Kurzrechnung soll kurz sein."""
+        from strukturoptimierer.manufacturing.orientation import GROBFAKTOR
+
+        assert GROBFAKTOR == 2.0
+        # Bei doppelter Kante hat das Gitter rund ein Achtel der Elemente.
+        assert all(b.bewertete_elemente > 0 for b in gerechnet.befunde)
+
+    def test_jede_ausrichtung_bekommt_alle_drei_kennwerte(self, gerechnet):
+        for b in gerechnet.befunde:
+            assert b.zwischenschicht > 0.0
+            assert 0.0 <= b.anteil_ueber_schwelle <= 1.0
+            assert 0.0 <= b.stuetzbedarf <= 1.0
+            assert b.bettflaeche_mm2 > 0.0
+
+    def test_der_quader_liegt_flach_mit_groesserer_bettflaeche_auf(self, gerechnet):
+        """48 x 32 gegen 32 x 24 -- das ist Geometrie und haengt an keiner
+        Rechnung."""
+        flaechen = {b.name: b.bettflaeche_mm2 for b in gerechnet.befunde}
+        assert flaechen["flach"] > flaechen["hochkant"]
+
+    def test_das_ergebnis_laesst_sich_vorlesen(self, gerechnet):
+        text = str(gerechnet)
+        assert "flach" in text and "hochkant" in text
+        assert "Vorschlag" in text
+
+
+class TestDasBettStuetztSelbst:
+    """Was auf dem Bett aufliegt, braucht keine Stuetze.
+
+    **Gefunden an der ersten echten Kurzrechnung.** Der Quader bekam
+    22,2 Prozent Stuetzbedarf in der Lage "flach" und 11,1 in "hochkant" --
+    das sind genau die beiden Bettflaechen (1536 und 768 von 6912 mm^2). Die
+    aufliegende Flaeche zeigt nach unten und ist waagerecht, faellt also
+    unter jedes Ueberhangkriterium; sie ruht aber auf dem Druckbett.
+
+    Die Folge waere handfest: Kriterium 2 haette die Ausrichtung bestraft,
+    die besser aufliegt, und Kriterium 3 sie belohnt. Zwei Kriterien
+    derselben Rangfolge, die sich widersprechen.
+    """
+
+    def netz(self, dreiecke, normalen):
+        d = np.array(dreiecke, dtype=np.float64)
+
+        class Netz:
+            triangles = d
+            face_normals = np.array(normalen, dtype=np.float64)
+            area_faces = np.array(
+                [0.5 * np.linalg.norm(np.cross(t[1] - t[0], t[2] - t[0])) for t in d]
+            )
+
+        return Netz()
+
+    def test_die_aufliegende_flaeche_zaehlt_nicht_als_ueberhang(self):
+        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+
+        nur_bett = [[(0, 0, 0), (2, 0, 0), (0, 2, 0)]]
+        assert stuetzbedarf(self.netz(nur_bett, [(0, 0, -1)]), winkel_grad=45.0) == 0.0
+
+    def test_eine_decke_darueber_zaehlt_sehr_wohl(self):
+        """Der Unterschied ist die Hoehe: Das eine liegt auf, das andere
+        haengt."""
+        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+
+        dreiecke = [
+            [(0, 0, 0), (2, 0, 0), (0, 2, 0)],
+            [(0, 0, 9), (2, 0, 9), (0, 2, 9)],
+        ]
+        netz = self.netz(dreiecke, [(0, 0, -1), (0, 0, -1)])
+        assert stuetzbedarf(netz, winkel_grad=45.0) == pytest.approx(0.5)
+
+    def test_bettflaeche_und_stuetzbedarf_widersprechen_sich_nicht(self):
+        """Dieselbe Flaeche darf nicht zugleich als Vorteil (Bettflaeche) und
+        als Nachteil (Stuetzbedarf) zaehlen."""
+        from strukturoptimierer.manufacturing.orientation import (
+            bettflaeche_mm2,
+            stuetzbedarf,
+        )
+
+        nur_bett = [[(0, 0, 0), (2, 0, 0), (0, 2, 0)]]
+        netz = self.netz(nur_bett, [(0, 0, -1)])
+        assert bettflaeche_mm2(netz) == pytest.approx(2.0)
+        assert stuetzbedarf(netz, winkel_grad=45.0) == 0.0
