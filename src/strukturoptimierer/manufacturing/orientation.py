@@ -79,6 +79,15 @@ SCHWELLE = 0.5
 # Konzept: "nennt mindestens zwei moegliche Druckrichtungen".
 MINDESTKANDIDATEN = 2
 
+# **Die eine Warnung, die hier erwartet ist und nicht weitergereicht wird.**
+# Mit doppelter Voxelkante reisst die Faustregel "mindestens drei Elemente
+# ueber die Dicke" fast sicher. Sie zielt auf den Entwurf -- duenne Stege,
+# die zu steif herauskommen --, und hier wird kein Entwurf gerechnet, sondern
+# der volle Bauraum einmal linear geloest. **Alle anderen Warnungen gehen
+# durch**: Eine schwebende geschuetzte Zone etwa betrifft das Modell und
+# damit auch die Kurzrechnung.
+ERWARTETE_WARNUNG = "ist groesser als ein Drittel des kleinsten Durchmessers"
+
 # Wie weit ein Dreieck ueber der tiefsten Stelle liegen darf und noch als
 # aufliegend gilt. Ein reales Netz liegt nicht exakt in einer Ebene --
 # Facettierung und Rundung versetzen es um Bruchteile eines Millimeters.
@@ -179,9 +188,21 @@ class Ausrichtungsvorschlag:
     """Nach dem Zwischenschicht-Index geordnet, bester zuerst."""
 
     empfohlen: Ausrichtungsbefund
-    """Die Empfehlung nach allen drei Kriterien -- nicht zwangslaeufig der
-    erste Eintrag in `befunde`, weil innerhalb des Bandes der Stuetzbedarf
-    entscheidet."""
+    """Die Empfehlung -- der erste Eintrag in `befunde`.
+
+    Seit das 10-Prozent-Band gestrichen ist, faellt beides zusammen: Es gibt
+    keine Stufenfolge mehr, die einen spaeteren Eintrag nach vorn holen
+    koennte. Das Feld bleibt trotzdem, weil es den **Zweck** benennt -- eine
+    Liste ist eine Ordnung, eine Empfehlung ist eine Aussage.
+    """
+
+    warnungen: tuple[str, ...] = ()
+    """Was beim Aufbau der Ausrichtungen aufgefallen ist, mit Namen davor.
+
+    Die erwartete Warnung zur groberen Voxelkante ist herausgenommen -- sie
+    gehoert zur Methode. Alles andere geht durch; eine Warnung, die bei der
+    Kurzrechnung verschwindet, waere eine, die der Nutzer nie sieht.
+    """
 
     @property
     def abstand(self) -> float:
@@ -213,10 +234,15 @@ class Ausrichtungsvorschlag:
             "Kurzrechnung nach der Optimierung nur 1,004 bis 1,8. Stuetzbedarf und "
             "Bettflaeche stehen daneben, damit du sie abwaegen kannst."
         )
+        if self.warnungen:
+            zeilen.append("  Warnungen:")
+            zeilen.extend(f"    {w}" for w in self.warnungen)
         return "\n".join([kopf, *zeilen])
 
 
-def rangfolge(befunde: Sequence[Ausrichtungsbefund]) -> Ausrichtungsvorschlag:
+def rangfolge(
+    befunde: Sequence[Ausrichtungsbefund], warnungen: Sequence[str] = ()
+) -> Ausrichtungsvorschlag:
     """Ordnet die Ausrichtungen nach dem Zwischenschicht-Index.
 
     **Ohne Schwelle und ohne Stufenfolge.** Das Konzept sah ein Band von 10
@@ -248,7 +274,9 @@ def rangfolge(befunde: Sequence[Ausrichtungsbefund]) -> Ausrichtungsvorschlag:
     geordnet = tuple(
         sorted(befunde, key=lambda b: (b.zwischenschicht, b.stuetzbedarf, -b.bettflaeche_mm2))
     )
-    return Ausrichtungsvorschlag(befunde=geordnet, empfohlen=geordnet[0])
+    return Ausrichtungsvorschlag(
+        befunde=geordnet, empfohlen=geordnet[0], warnungen=tuple(warnungen)
+    )
 
 
 @dataclass(frozen=True)
@@ -258,7 +286,6 @@ class Festigkeitsbefund:
     zwischenschicht: float
     anteil_ueber_schwelle: float
     bewertete_elemente: int
-    schlimmster_lastfall: int
 
 
 def bewerte_festigkeit(
@@ -325,7 +352,6 @@ def bewerte_festigkeit(
             zwischenschicht=p_mittel(index, p=p),
             anteil_ueber_schwelle=float((index > schwelle).mean()),
             bewertete_elemente=int(bewertbar.sum()),
-            schlimmster_lastfall=lastfall.nummer,
         )
         if bester is None or befund.zwischenschicht > bester.zwischenschicht:
             bester = befund
@@ -519,10 +545,16 @@ def kurzrechnung(
     referenz = referenzvoxelisierung(geometrie.netz, h_grob)
 
     befunde = []
+    warnungen: list[str] = []
     for flaeche in flaechen:
         if rueckmeldung is not None:
             rueckmeldung(flaeche.name)
         aufbau = baue_aufgabe(grob, bettflaeche=flaeche.name, referenz=referenz)
+        warnungen.extend(
+            f"{flaeche.name}: {w}"
+            for w in (*aufbau.warnungen, *aufbau.aufgabe.warnungen)
+            if ERWARTETE_WARNUNG not in w
+        )
         fest = bewerte_festigkeit(aufbau.aufgabe, verfahren=verfahren)
         gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
         befunde.append(
@@ -535,4 +567,4 @@ def kurzrechnung(
                 bewertete_elemente=fest.bewertete_elemente,
             )
         )
-    return rangfolge(befunde)
+    return rangfolge(befunde, warnungen=warnungen)

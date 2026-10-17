@@ -712,3 +712,38 @@ class TestDasBettStuetztSelbst:
         netz = self.netz(nur_bett, [(0, 0, -1)])
         assert bettflaeche_mm2(netz) == pytest.approx(2.0)
         assert stuetzbedarf(netz, winkel_grad=45.0) == 0.0
+
+
+class TestWarnungenGehenDurch:
+    """Eine Warnung, die bei der Kurzrechnung verschwindet, sieht der Nutzer nie.
+
+    **Gefunden bei der Durchsicht nach M7**, nicht von einem Test: Die
+    Kurzrechnung verwarf **alle** Warnungen von `baue_aufgabe`, weil eine
+    davon -- die zur groberen Voxelkante -- erwartet ist. Eine schwebende
+    geschuetzte Zone waere damit stillschweigend untergegangen.
+    """
+
+    def test_die_erwartete_warnung_zur_voxelkante_geht_nicht_durch(self, gerechnet):
+        """Sie gehoert zur Methode: Die Kurzrechnung vergroebert absichtlich,
+        und die Faustregel 'drei Elemente ueber die Dicke' zielt auf den
+        Entwurf, nicht auf eine einzelne lineare Loesung."""
+        from strukturoptimierer.manufacturing.orientation import ERWARTETE_WARNUNG
+
+        assert all(ERWARTETE_WARNUNG not in w for w in gerechnet.warnungen)
+
+    def test_jede_andere_warnung_wird_mit_ausrichtung_genannt(self):
+        from strukturoptimierer.manufacturing.orientation import rangfolge
+
+        v = rangfolge(
+            [befund("a", 0.4), befund("b", 0.9)],
+            warnungen=("hochkant: eine geschuetzte Zone schwebt",),
+        )
+        assert v.warnungen == ("hochkant: eine geschuetzte Zone schwebt",)
+        assert "schwebt" in str(v)
+
+    def test_ohne_warnungen_steht_nichts_davon_da(self):
+        from strukturoptimierer.manufacturing.orientation import rangfolge
+
+        v = rangfolge([befund("a", 0.4), befund("b", 0.9)])
+        assert v.warnungen == ()
+        assert "Warnungen" not in str(v)
