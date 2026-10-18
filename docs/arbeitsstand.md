@@ -653,6 +653,50 @@ jetzt -- auf null.
   Gerade bei flachen Teilen, wo die Ausrichtungsfrage am interessantesten
   ist, ist eine der Lagen nicht sauber zu rechnen.
 
+### Planer -- **gebaut** (18.10.2026), Vorbedingung fuer M8
+
+Das Konzept verlangt ihn unter "Regeln fuer die Numerik": "Vor jedem Lauf
+schaetzt ein Planer Elementzahl, Freiheitsgrade, Speicher und Zeit." Gebaut
+war davon nichts, und der Voxelschieber aus M8 haengt daran -- er soll die
+geschaetzte Rechenzeit anzeigen.
+
+`optimize/planer.py` trennt, was das Konzept trennt. Elementzahl, Knoten,
+Freiheitsgrade und die Nichtnullen der Matrix sind **ausgerechnet**: fuer die
+Matrix gibt es die geschlossene Formel `9 * Produkt(3 * (n_d + 1) - 2)`,
+geprueft gegen die wirklich zusammengebaute Matrix bei fuenf Gitterformen.
+Zeit und Speicher sind **gemessen**; der Speicher wird dabei gezaehlt (die
+Felder, die der Loeser haelt) statt am Prozess gemessen, weil die gezaehlte
+Zahl wiederholbar ist.
+
+**Der Befund, der die Bauart geaendert hat:** Der Anlauf eines Laufs ist
+billiger als der Lauf. Gemessen am Kragarm mit 9.920 Elementen
+(`spikes/planer_abweichung.py`): die ersten vier Iterationen 1,225 s, der
+Median ueber alle 137 gefahrenen 1,638 s -- **34 Prozent mehr**. Grund ist,
+was das Konzept selbst nennt: Hohlraeume verschlechtern die Kondition, und
+sie entstehen erst im Lauf.
+
+Daraus folgte zweierlei. Die Schaetzung traegt eine Warnung mit der
+gemessenen Groessenordnung und sagt, dass sie eine untere Schranke ist --
+**verrechnet** wird der Faktor nicht, eine Messung an einer Aufgabe ist kein
+Gesetz. Und die Kommandozeile rechnet gar nicht mehr vorab: Sie nimmt die
+Zeiten, die die Schleife ohnehin protokolliert, und fuehrt die Hochrechnung
+alle 25 Iterationen nach. Damit wird sie von selbst richtig, und der Lauf
+zahlt nichts dafuer -- ein eigener Kalibrierlauf haette rund drei Prozent
+Rechenzeit gekostet.
+
+Die Pruefansicht (`pruefe`) nennt jetzt die Groesse des Gleichungssystems. Am
+Beispielteil: 154.146 freie Freiheitsgrade, 11.772.090 Matrixeintraege,
+134,7 MB allein fuer die Matrix.
+
+Nebenbei faellt eine alte Entscheidung in Zahlen: Spike A hatte den AMG
+gewaehlt, weil der direkte Loeser bei 16.000 Elementen 45 s und 2 GB
+brauchte. Jetzt laesst sich das an jeder Groesse nachrechnen, und ein Test
+haelt fest, dass die AMG-Hierarchie schon bei 6 x 5 x 5 Elementen unter der
+Fuellung von L und U liegt.
+
+Einzelheiten in `befunde.md`, "Der Planer, und warum der Anlauf eines Laufs
+luegt".
+
 ### M8 -- noch nicht begonnen
 
 ---
@@ -825,6 +869,33 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Filter, nicht gar keiner. Wenn ein Vergleich die Wirkung **einer**
     Stufe messen soll, baue die Kette zweimal und lass die Stufe einmal
     weg. Derselbe Codeweg, eine Stufe Unterschied.
+
+43. **Eine Aussage, die an zwei Orten steht, muss an einem erzeugt
+    werden -- Pflegen reicht nicht.** `tests/test_dokumente.py` ist
+    entstanden, weil der Satz "welcher Nachweis fehlt noch" in `cli.py` und
+    im README auseinandergelaufen war, zweimal. Der Test hat den Stand der
+    Meilensteine abgesichert, die **Luecke** aber nur darauf geprueft, dass
+    sie keine Meilensteinnummer nennt. Am 18.10. ist sie zum dritten Mal
+    veraltet: Die Festigkeit auf dem Tetraedernetz war gebaut, und beide
+    Dokumente behaupteten weiter, sie fehle.
+
+    Beim Nachsehen kam ein **vierter** Fall heraus, der seit M6 falsch
+    stand: Das README schrieb "Die Festigkeit wird geprueft, aber nicht
+    optimiert. Die Bedingung in der Schleife fehlt noch" -- zu diesem
+    Zeitpunkt lief sie seit drei Tagen, samt Verwerfen unerfuellbarer
+    Laeufe und Nachrechnung des Volumens.
+
+    Dass ich beim Berichtigen einer veralteten Stelle eine zweite fand, ist
+    kein Zufall: Prosa veraltet still. Eine Zahl, die nicht mehr stimmt,
+    faellt beim naechsten Messen auf; ein Satz, der nicht mehr stimmt,
+    faellt nur auf, wenn ihn jemand liest.
+
+    **Die Abhilfe ist nicht mehr Sorgfalt, sondern eine Quelle.** Das README
+    zitiert den Satz jetzt wortgleich aus `FEHLT_NOCH`, und ein Test
+    vergleicht beide Zeichen fuer Zeichen. Wer eine Aussage dupliziert,
+    schuldet dem naechsten Leser entweder einen Verweis oder einen Test --
+    das ist Lektion 27 (eine Herleitung an **eine** Stelle), angewandt auf
+    Statusaussagen.
 
 42. **Ein Skript, das Code ersetzt, prueft nach, was es nicht anfassen
     wollte.** Beim Streichen des 10-Prozent-Bands habe ich dreimal
@@ -1168,6 +1239,9 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Iterationsbudget eines Warmstarts beziffern | vor dem naechsten Schritt | `baue_laeufer` gibt jedem Durchlauf voreingestellt das **volle** Budget eines frischen Laufs obendrauf. Bewusst grosszuegig, weil der Fehler in dieser Richtung nur Rechenzeit kostet. Ein Warmstart beginnt aber bei beta = 16 und einem fertigen Entwurf und duerfte deutlich weniger brauchen -- **nicht gemessen**. Am kleinen Pruefkoerper genuegten 80 Iterationen fuer den Fall bei 99 N, was nichts beweist |
 | Die Einschachtelung am echten Teil nachsehen | wenn die Nachrechnung am echten Teil laeuft | Dass die Formel ueberschiesst, ist am Stellvertreter belegt (r = 14,655 aus der bemassten Messung, eingesetzt in die Regel). **Ein vollstaendiger Lauf, in dem die Einschachtelung wirklich greift, fehlt** -- er kostet auf der bemassten Aufgabe vier Durchlaeufe zu je rund 300 s |
 | Le et al. (2010) im Volltext lesen | wenn die Nachrechnung am echten Teil laeuft | Die adaptive Normierung `c_k` ist nach der Beschreibung im Konzept gebaut; das Konzept selbst vermerkt zur Quelle 'nicht im Volltext geoeffnet'. Zwei Suchen bestaetigen den **Mechanismus** (Neuskalierung anhand des echten und des genaeherten Spannungsmaximums, P-Norm als Aggregat), nicht aber die genaue Mischungsform -- ob die Daempfung auf `c` oder auf das Verhaeltnis `max/pnorm` wirkt. Gebaut ist `c <- alpha * (max/pnorm) + (1 - alpha) * c`. Der Unterschied aendert die Einschwinggeschwindigkeit, nicht den Fixpunkt; belegt ist er trotzdem nicht |
+| Den Anlaufeffekt an mehreren Teilen messen | bevor aus den 34 Prozent eine Korrektur wird | Gemessen ist **ein** Kragarm (9.920 Elemente, 60 Prozent Reduktion): Der Anlauf kostete 1,225 s je Iteration, der ganze Lauf im Median 1,638 s. Ob das mit der Elementzahl, dem Volumenanteil oder der Form zusammenhaengt, ist offen. Solange steht die Zahl in einer Warnung und nicht in einer Formel -- aus einer Messung einen Faktor zu machen waere Fehler 40 mit umgekehrtem Vorzeichen |
+| Das Potenzgesetz ueber Voxelgroessen nachmessen | mit dem Voxelschieber in M8 | `schaetze` passt bei mehreren Messpunkten `t = a * n^b` an. Der Weg ist getestet (ein bekanntes Gesetz wird auf neun Stellen zurueckgewonnen), aber **an keiner echten Aufgabe nachgemessen**. Gebraucht wird er erst, wenn die Oberflaeche die Zeit vor dem Start anzeigen soll; dort gehoert eine Reihe ueber drei Voxelkanten dazu |
+| Gezaehlten Speicher gegen den Prozessspeicher halten | wenn die Frage 'passt das in den Arbeitsspeicher' gestellt wird | `speicher_bytes` zaehlt die Felder des Loesers -- wiederholbar und nachrechenbar, aber nicht der ganze Prozess. Am Beispielteil sind allein die Matrixeintraege 134,7 MB. Wie weit die gezaehlte Zahl vom wirklich belegten Speicher abweicht, ist **nicht bestimmt**; fuer eine Warnung vor dem Auslagern waere genau das noetig |
 | ~~Festigkeit auf dem Tetraedernetz nachrechnen~~ | **erledigt 18.10.2026** | Das Konzept verlangt sie in Ebene 3 ausdruecklich: 'Dieselbe Festigkeitsformel wie in der Optimierung, aus dem Spannungstensor je Element', und 'Bei Grenzwertueberschreitung im Nachweis meldet das Programm Auslastung und Abweichung zum Voxel-FE'. Gebaut ist bisher nur der Vergleich von **Nachgiebigkeit und Volumen** (M3, `validation/nachweis.py`). M6 hat die Festigkeit im Voxelmodell gebaut, M7 ist laut Konzept nur die Druckausrichtung -- **kein Meilenstein beansprucht diese Arbeit**. Solange prueft das Programm die Festigkeit mit demselben Verfahren, mit dem es optimiert hat; Treppenraender und Glaettung bestaetigt es damit nicht |
 | Lasteinleitungszone fuer die Kurzrechnung in Millimetern statt in Lagen | **ungemessen**, wenn die Kurzrechnung am echten Teil laeuft | Die Zone ist in Elementlagen definiert (getroffene plus zwei). Vergroebert die Kurzrechnung auf die doppelte Voxelkante, verdoppelt sich ihre **physikalische** Reichweite, waehrend das Bauteil gleich gross bleibt. Gemessen an einem 24 x 12 x 6 mm Quader bleibt schon bei 1,5-facher Kante **kein** Element mehr zu bewerten. Physikalisch spricht einiges fuer Millimeter -- die Zone gibt es wegen Saint-Venant, also wegen eines Abstands. Nicht geaendert, weil dieselbe Funktion den Festigkeitsnachweis aus M6 traegt; das waere eine Aenderung am Nachweis |
 | Geometrie je Kandidat neu laden | wenn die Kurzrechnung an einem STEP-Teil laeuft | `kurzrechnung` ruft `baue_aufgabe` je Ausrichtung, und das laedt die Datei jedes Mal neu -- bei STEP samt Vernetzung. Die teure Voxelisierung ist ueber die Referenzvoxelisierung schon geteilt, das Laden nicht. Ein Parameter `geometrie=` an `baue_aufgabe` waere die Entsprechung zu `referenz=`. **Ungemessen**, ob es ins Gewicht faellt; am STL-Testteil nicht |

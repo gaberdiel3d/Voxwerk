@@ -34,13 +34,20 @@ nachgerechnet traf die Vorhersage dreimal von dreimal; **der Abstand sagt
 dabei nichts darueber, wie viel besser das Ergebnis wird**, und die Ausgabe
 sagt das dazu.
 
-Was fehlt, fehlt sichtbar: Auf dem geglaetteten Tetraedernetz (CalculiX)
-vergleicht das Programm bisher nur **Nachgiebigkeit und Volumen** -- die
-**Festigkeit** dort fehlt, obwohl das Konzept sie verlangt. Fuer sie prueft
-das Programm also mit demselben Verfahren, mit dem es optimiert hat, und
-bestaetigt Diskretisierung und Glaettung nicht. Kein Meilenstein beansprucht
-diese Arbeit; sie steht als Luecke in `docs/arbeitsstand.md`, wo auch der
-genaue Stand gefuehrt wird.
+Was fehlt, fehlt sichtbar. Derselbe Satz steht in der Kommandozeile und wird
+am Ende jedes Laufs ausgegeben; ein Test haelt beide Stellen zusammen:
+
+> Der Nachweis am geglaetteten Tetraedernetz laeuft nicht aus diesem Programm
+> heraus. Gebaut und gemessen ist er -- Nachgiebigkeit, Volumen und seit dem
+> 18.10.2026 auch die Festigkeit --, aber als Bibliotheksfunktion fuer Tests
+> und Spikes, nicht als Schritt dieses Ablaufs. Was Sie hier sehen, ist also
+> mit demselben Verfahren geprueft, mit dem gerechnet wurde; Diskretisierung
+> und Glaettung sind damit nicht bestaetigt. Zur Groessenordnung: Am Zugstab
+> lag die Auslastung auf dem Netz 12,5 Prozent **hoeher** als auf dem
+> Voxelmodell.
+
+Kein Meilenstein beansprucht diese Arbeit; sie steht als Luecke in
+`docs/arbeitsstand.md`, wo auch der genaue Stand gefuehrt wird.
 
 | Spike aus M0 | Stand |
 |---|---|
@@ -113,13 +120,16 @@ des Laufs geschrieben) und eine Kopie der Konfiguration. Nuetzliche Schalter:
 `--lage NAME` waehlt die Bauteillage, `--iterationen N` setzt die Obergrenze,
 `--ausgabe ORDNER` das Ziel, `--still` schaltet die Zeile je Iteration ab.
 
-**Die Festigkeit wird geprueft, aber nicht optimiert.** Der Bericht nennt die
+**Die Festigkeit wird geprueft und mitoptimiert.** Der Bericht nennt die
 Auslastung als Bereich ueber die drei Materialwerte, den Ort der hoechsten
-Auslastung und die fuehrende Mode -- er sagt also, **ob** das Ergebnis haelt.
-Er sagt nicht, dass darauf hin optimiert wurde: Die Bedingung in der Schleife
-fehlt noch, und bei einer Ueberschreitung schlaegt das Programm noch keine
-geringere Gewichtsreduktion vor. Der Befehl sagt das am Ende jedes Laufs noch
-einmal auf der Konsole.
+Auslastung und die fuehrende Mode. In der Schleife laeuft je Lastfall eine
+Festigkeitsbedingung mit; ist sie beim bestellten Volumen nicht einzuhalten,
+wird der Lauf **verworfen** und ohne Bedingung neu gerechnet -- ein Entwurf
+unter einer unerfuellbaren Bedingung ist gemessen schlechter als gar keine
+(Nachweisindex 14,655 gegen 1,224). Bei einer Ueberschreitung schlaegt das
+Programm danach eine geringere Gewichtsreduktion vor, rechnet sie mit
+Warmstart nach und legt sie als **Vorschlag** vor; das Ziel des Nutzers wird
+nicht still geaendert. `--keine-nachrechnung` schaltet das ab.
 
 Fuer den unabhaengigen Nachweis am fertigen Netz (Tetraedernetz, CalculiX)
 gibt es `validation/` -- er gehoert nicht zum Lauf, sondern wird eigens

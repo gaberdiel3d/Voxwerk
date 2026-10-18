@@ -98,3 +98,33 @@ class TestKeinMeilensteinWirdFalschZugeordnet:
             f"Der Hinweis nennt eine Meilensteinnummer: {FEHLT_NOCH!r}. Sie veraltet "
             "still -- besser die Sache benennen."
         )
+
+
+def _ohne_umbrueche(text: str) -> str:
+    """Zusammengezogen auf einfache Leerzeichen, ohne Zitatzeichen."""
+    return " ".join(text.replace("\n>", " ").replace(">", " ").split())
+
+
+class TestDieLueckeStehtNurEinmal:
+    """Der Satz, welcher Nachweis fehlt, steht in `cli.py` **und** im README.
+
+    Genau diese Verdopplung ist schon zweimal auseinandergelaufen: einmal
+    nannte sie den falschen Meilenstein, einmal behauptete sie, den Nachweis
+    gebe es gar nicht -- berichtigt wurde jeweils nur die Kommandozeile. Ein
+    dritter Fall kam am 18.10.2026 dazu: Nachdem die Festigkeit auf dem
+    Tetraedernetz gebaut war, stand in beiden Dokumenten weiter, sie fehle.
+
+    Statt beide Stellen zu pflegen, traegt das README den Satz **wortgleich**
+    als Zitat, und dieser Test prueft es. Wer `FEHLT_NOCH` aendert und das
+    README vergisst, bekommt es hier gesagt.
+    """
+
+    def test_das_readme_zitiert_den_hinweis_wortgleich(self):
+        from strukturoptimierer.cli import FEHLT_NOCH
+
+        readme = _ohne_umbrueche(README.read_text(encoding="utf-8"))
+        assert _ohne_umbrueche(FEHLT_NOCH) in readme, (
+            "Das README zitiert den Hinweis der Kommandozeile nicht mehr wortgleich. "
+            "Wurde FEHLT_NOCH geaendert? Dann gehoert das Zitat im Abschnitt "
+            "'Was fehlt, fehlt sichtbar' mitgeaendert."
+        )

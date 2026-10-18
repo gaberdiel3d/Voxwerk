@@ -5421,3 +5421,96 @@ Vorschrift. Zwei Tests halten beide Richtungen fest, auch das Artefakt.
   Tetraeder-FE ueber scikit-fem. Das Konzept nennt CalculiX fuer Ebene 3;
   der Adapter ist da (`validation/calculix.py`), die Spannungsauswertung
   darueber nicht.
+
+## Der Planer, und warum der Anlauf eines Laufs luegt
+
+Stand 18.10.2026. Das Konzept verlangt ihn unter "Regeln fuer die Numerik":
+"Vor jedem Lauf schaetzt ein Planer Elementzahl, Freiheitsgrade, Speicher und
+Zeit; die Zeitschaetzung wird aus einem kurzen Kalibrierlauf auf dem Rechner
+abgeleitet, nicht aus Annahmen." Gebaut war davon **nichts**; die Oberflaeche
+(M8) braucht ihn fuer den Voxelschieber, der die Rechenzeit anzeigen soll.
+
+### Zwei Arten von Zahlen, und sie gehoeren getrennt
+
+Elementzahl, Knoten, Freiheitsgrade und die Zahl der Nichtnullen der
+Systemmatrix sind **ausrechenbar**. Fuer die Matrix gibt es eine geschlossene
+Formel: Ein Knoten koppelt an jeden, mit dem er sich ein Element teilt, je
+Richtung also an bis zu drei; das ergibt `9 * Produkt(3 * (n_d + 1) - 2)`.
+Geprueft ist sie nicht gegen die eigene Herleitung, sondern gegen die
+wirklich zusammengebaute Matrix, bei fuenf Gitterformen vom Einzelelement an.
+Am Beispielteil (78 x 40 x 15) sind das 11.772.090 Eintraege oder 134,7 MB --
+eine Zahl, die der Nutzer vor dem Start kennen sollte.
+
+Zeit und Speicher sind **gemessen**. Beim Speicher mit einer Entscheidung
+dahinter: Gezaehlt werden die Felder, die der Loeser haelt, nicht der
+Prozessspeicher. Der Prozessspeicher ist die ehrlichere Groesse, aber er
+haengt an der Speicherbereinigung und an allem, was vorher lief; zweimal
+dieselbe Aufgabe ergibt zwei Zahlen. Das Zaehlen ist wiederholbar und
+nachrechenbar, und ein Test haelt genau das fest.
+
+**Nebenbefund, der eine alte Entscheidung in Zahlen fasst:** Spike A hat den
+AMG gewaehlt, weil der direkte Loeser bei 16.000 Elementen 45 s und 2 GB
+brauchte. Jetzt laesst sich das an jeder Groesse nachrechnen -- bei 6 x 5 x 5
+Elementen liegt die AMG-Hierarchie bereits unter der Fuellung von L und U,
+und ein Test haelt es fest.
+
+### Der Befund: der Anlauf ist 34 Prozent billiger als der Lauf
+
+Die naheliegende Bauart waere, ein paar Iterationen zu messen und auf die
+geplante Iterationszahl hochzurechnen. Gemessen am Kragarm mit 9.920
+Elementen (bemasst nach `_bemassung`: R_xy/Hoehe = 16,5 %, h/(d_min/3) = 1,00;
+150 Iterationen angesetzt, 137 gefahren):
+
+| Iterationen | Median (s) |
+|---|---|
+| 1-25 | 1,314 |
+| 26-50 | 1,666 |
+| 51-75 | **1,794** |
+| 76-100 | 1,753 |
+| 101-125 | 1,585 |
+| 126-137 | 1,614 |
+
+Aus den ersten vier Iterationen folgt 1,225 s; der Median ueber den ganzen
+Lauf ist 1,638 s. **Die Schaetzung aus dem Anlauf liegt 34 Prozent zu
+niedrig.** Hochgerechnet waren es 184 s, gebraucht wurden 222 s -- und das
+bei 137 statt 150 Iterationen.
+
+Der Grund steht im Konzept selbst, nur eben nicht beziffert: Die Loesungszeit
+"verschlechtert sich durch Hohlraeume (E_min)" -- und Hohlraeume entstehen
+erst im Lauf. Dazu steigt beta in Stufen und der Entwurf wird schwarz-weiss.
+
+**Was daraus folgt, und was ausdruecklich nicht.** Die Schaetzung traegt
+seither eine Warnung, die die 34 Prozent nennt und sagt, dass die Zahl eine
+untere Schranke ist. Sie wird **nicht** als Korrekturfaktor verrechnet: Eine
+Messung an einer Aufgabe ist kein Gesetz, und aus 34 Prozent einen Faktor zu
+machen hiesse, Fehler 40 mit umgekehrtem Vorzeichen zu wiederholen.
+
+In der Kommandozeile ist das Problem dagegen ganz verschwunden, und zwar
+umsonst: Die Hochrechnung laeuft nicht aus einem eigenen Kalibrierlauf,
+sondern aus den Zeiten, die die Schleife ohnehin protokolliert, und sie wird
+alle 25 Iterationen nachgefuehrt. Mit jedem Nachfuehren deckt die Messung
+mehr vom Lauf ab und die Schaetzung wird von selbst richtig. Ein eigener
+Kalibrierlauf haette bei 150 Iterationen rund drei Prozent Rechenzeit
+gekostet -- fuer eine Zahl, die schon da war.
+
+### Drei Tests, die aus diesem Befund entstanden sind
+
+Der erste Entwurf behauptete, eine Messung an der Zielgroesse sei
+warnungsfrei, und drei Tests hielten das fest. Die Messung hat es widerlegt;
+die Tests sagen jetzt das Gegenteil. Das ist der Zweck des Spikes gewesen:
+Er war gelaufen, **bevor** entschieden war, ob die Warnung hineingehoert.
+
+### Was offen bleibt
+
+* **Ein Teil, eine Groesse.** Die 34 Prozent stammen von einem Kragarm mit
+  9.920 Elementen bei 60 Prozent Reduktion. Ob der Anlaufeffekt mit der
+  Elementzahl, mit dem Volumenanteil oder mit der Form zusammenhaengt, ist
+  **ungemessen**. Deshalb steht die Zahl in einer Warnung und nicht in einer
+  Formel.
+* **Die Streckung ueber Groessen ist ungeprueft.** `schaetze` passt ein
+  Potenzgesetz an, wenn mehrere Messpunkte vorliegen; dass der Exponent an
+  dieser Aufgabe traegt, ist nicht nachgemessen. Gebraucht wird der Weg erst
+  fuer den Voxelschieber in M8, und dort wird er zu pruefen sein.
+* **Der Speicher ist gezaehlt, nicht gemessen.** Wie weit die gezaehlte Zahl
+  vom Prozessspeicher abweicht, ist nicht bestimmt. Fuer die Frage "passt das
+  in den Arbeitsspeicher" waere das der eigentlich interessante Vergleich.
