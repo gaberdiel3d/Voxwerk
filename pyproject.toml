@@ -33,6 +33,13 @@ export = [
     "pymeshfix>=0.17",
     "manifold3d>=3.0",
     "gmsh>=4.15",
+    # Der schnelle Strahlkern fuer die Punkt-in-Koerper-Abfrage. trimesh
+    # nimmt ihn von selbst, am Code aendert sich nichts. Gemessen am
+    # Beispielteil: Aufbau der Aufgabe 336,24 s -> 8,78 s, Faktor 38, bei
+    # **bis aufs Element gleichem** Ergebnis (tests/test_strahlkern.py).
+    # Lizenz: BSD-artig (Wrapper), die mitgelieferten Embree-Binaerdateien
+    # Apache-2 -- beides permissiv.
+    "embreex>=4.4",
 ]
 solvers = ["pyamg>=5.0"]
 # Die Oberflaeche (M8). Eigene Gruppe, damit die Engine ohne Qt lauffaehig

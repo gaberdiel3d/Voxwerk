@@ -65,6 +65,12 @@ dependencies:
       - manifold3d      # nicht auf conda-forge
       - gmsh>=4.15      # Vernetzung UND STEP-Leser; die conda-Fassung ist blockiert
       - scikit-fem>=12  # Nachweis auf Tetraedern; reines Python, kein Binaercode
+      # Der schnelle Strahlkern fuer die Punkt-in-Koerper-Abfrage von
+      # trimesh. Ohne ihn laeuft der reine Python-Rueckfall: Aufbau des
+      # Beispielteils 336,24 s statt 8,78 s (Faktor 38), bei bis aufs
+      # Element gleichem Ergebnis. Lizenz BSD-artig, die mitgelieferten
+      # Embree-Binaerdateien Apache-2.
+      - embreex>=4.4
       - ruff            # eigene Programmdatei; die conda-Fassung wurde blockiert
 
       # --- Oberflaeche (M8) ---

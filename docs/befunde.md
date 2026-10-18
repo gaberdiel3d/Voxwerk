@@ -5565,3 +5565,88 @@ gelingen, wenn die Markierung sichtbar ist.
   Zehntausende; wie schnell dann gepickt und neu gefaerbt wird, ist offen.
 * **Der Dauerbetrieb.** Ein Fenster, das einmal auf- und zugeht, ist kein
   Beweis fuer eine Sitzung mit Drehen, Zoomen und vielen Markierungen.
+
+## Der Aufbau einer Aufgabe war 38-mal langsamer als noetig (18.10.2026)
+
+Gefunden beim Zuschnitt von M8, nicht gesucht. Das Konzept verlangt fuer die
+Oberflaeche einen Schieber fuer die Voxelgroesse "samt ungefaehrer
+Rechenzeit" -- also wollte ich wissen, was ein Wechsel der Voxelgroesse
+kostet.
+
+**Gemessen am Beispielteil (150 x 25 x 75 mm, `examples/test1_kragarm.yaml`):**
+
+| | Zeit |
+|---|---|
+| Konfiguration lesen | 0,02 s |
+| `baue_aufgabe`, h = 2,0 (46.800 Elemente) | **336,24 s** |
+| `baue_aufgabe`, h = 3,0 (15.741 Elemente) | 68,53 s |
+
+Zum Vergleich: Der ganze Optimierungslauf dauert bei dieser Groessenordnung
+rund drei Minuten. **Der Aufbau war teurer als die Rechnung** -- und ein
+Schieber, der je Zug fuenfeinhalb Minuten braucht, ist kein Schieber.
+
+### Wo die Zeit war
+
+`cProfile` auf dem Fall h = 3,0, 90,5 s gesamt:
+
+| Stelle | kumulativ |
+|---|---|
+| `_voxelisiere_guenstig` | 86,2 s |
+| davon `volumenanteil` (27 Stuetzstellen je Randelement) | 79,6 s |
+| `trimesh.ray.ray_triangle.ray_triangle_id` | 84,6 s |
+| davon `ray_triangle_candidates` (rtree-Suche) | 60,8 s |
+
+Also **nicht** unsere Schleifen, sondern der reine Python-Strahlkern von
+trimesh. Er wird genommen, wenn Intel Embree fehlt -- und es fehlte. Die
+Voxelisierung selbst war bereits einmal optimiert (sie rechnet in der Lage,
+in der das Bauteil in z am kuerzesten ist: 12,5 s statt 113,6 s, siehe
+`_voxelisiere_guenstig`); der Rest war fremder Code.
+
+### Nachher
+
+`embreex` aufgenommen, am Code nichts geaendert -- trimesh nimmt den Kern von
+selbst:
+
+| | vorher | nachher | Faktor |
+|---|---|---|---|
+| h = 3,0 (Median aus drei Laeufen) | 68,53 s | **3,13 s** | 21,9 |
+| h = 2,0 | 336,24 s | **8,78 s** | **38,3** |
+
+### Und die wichtigere Frage: kommt dasselbe heraus?
+
+Ein schnellerer Strahlkern mitten in der Voxelisierung entscheidet, **welche
+Elemente es ueberhaupt gibt**. Waeren die beiden Kerne an Kanten und Ecken
+uneinig, haette derselbe Lauf auf zwei Rechnern zwei Ergebnisse, und niemand
+saehe warum.
+
+Verglichen wurde deshalb am Beispielteil, beide Kerne, dieselbe Aufgabe:
+
+| | mit Embree | ohne |
+|---|---|---|
+| Elemente | 15.741 | 15.741 |
+| Zone aktiv / fest / leer | 9.584 / 256 / 5.901 | gleich, **0 Elemente anders** |
+| Volumenabweichung | -3,686922 % | -3,686922 % |
+| Entwurfsraummasse | 320,872320 g | 320,872320 g |
+
+**Bis aufs Element und auf sechs Nachkommastellen gleich.**
+`tests/test_strahlkern.py` haelt das fest -- an Quader, Kugel und Zylinder,
+fuer die Mittelpunktabfrage **und** die 27 Stuetzstellen, auf Gleichheit und
+nicht auf Naehe. Der Quader ist dabei der heikle Fall: Seine Flaechen fallen
+mit Voxelgrenzen zusammen, und genau dort entscheidet sich, ob ein Punkt als
+innen gilt. Fehlt Embree, wird der Test uebersprungen -- dann gibt es nichts
+zu vergleichen.
+
+### Lizenz
+
+Der Wrapper steht unter einer BSD-artigen Lizenz, die mitgelieferten
+Embree-Binaerdateien unter Apache-2. Beides permissiv und damit anders als
+pymeshfix, das am 04.10. wegen AGPL-3 ausgeschlossen wurde.
+
+### Was offen bleibt
+
+* **Ein Teil, eine Geometrie.** Gemessen ist der Kragarm mit drei Bohrungen.
+  Ein Teil mit vielen kleinen Rundungen hat mehr Dreiecke, und davon haengt
+  der Kandidatensuchaufwand ab -- der Faktor kann dort anders ausfallen.
+* **Ohne Embree bleibt es langsam.** Der Rueckfall ist weiter da und weiter
+  richtig; er dauert nur das 38-fache. Auf einem Rechner ohne das Paket ist
+  die Oberflaeche also immer noch zaeh, und der Schieber bliebe unbrauchbar.
