@@ -35,6 +35,10 @@ export = [
     "gmsh>=4.15",
 ]
 solvers = ["pyamg>=5.0"]
+# Die Oberflaeche (M8). Eigene Gruppe, damit die Engine ohne Qt lauffaehig
+# bleibt: Alles Rechnende der GUI liegt in qt-freien Modulen, Qt haelt nur die
+# Verdrahtung. Das Konzept nennt PySide6 und pyvistaqt namentlich.
+gui = ["PySide6>=6.7", "pyvistaqt>=0.11", "pyvista>=0.44"]
 test = ["pytest>=8.0"]
 dev = ["ruff>=0.6", "mypy>=1.11"]
 

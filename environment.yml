@@ -58,6 +58,15 @@ dependencies:
       - scikit-fem>=12  # Nachweis auf Tetraedern; reines Python, kein Binaercode
       - ruff            # eigene Programmdatei; die conda-Fassung wurde blockiert
 
+      # --- Oberflaeche (M8) ---
+      # Aus PyPI, nach der Grundregel oben: PySide6 und VTK bringen viele
+      # eigene Binaerdateien mit, und genau die werden aus conda-forge
+      # blockiert. Das Konzept nennt beide namentlich ("PySide6 und pyvistaqt
+      # fuer die eingebettete 3D-Ansicht").
+      - PySide6>=6.7
+      - pyvistaqt>=0.11
+      - pyvista>=0.44
+
 # Was danach noch getauscht wird (scripts/umgebung_einrichten.ps1, Schritt 2):
 # conda zieht diese drei als Abhaengigkeit mit herein, ihre conda-forge-Fassung
 # wird aber blockiert:
@@ -75,5 +84,4 @@ dependencies:
 # Nicht enthalten, bewusst:
 #   pypardiso + mkl -> OP-2: laeuft nur mit Intels PyPI-MKL, und als direkter
 #     Loeser bringt es gegenueber AMG nichts. Begruendung in docs/befunde.md.
-#   pyvista, pyvistaqt, PySide6 -> erst fuer M8 (Oberflaeche).
 #   pint -> siehe docs/umgebung.md, derzeit ohne erkennbaren Nutzen.
