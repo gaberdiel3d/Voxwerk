@@ -5307,3 +5307,117 @@ nicht), dann der Stand von M7 (README "abgeschlossen", Arbeitsstand
 und Arbeitsstand sich ueber jeden Meilenstein einig sind, und dass der
 Hinweistext der Kommandozeile **keine** Meilensteinnummer nennt. Beim ersten
 Lauf hat der Test die zweite Abweichung sofort gefunden.
+
+## Die Festigkeit auf dem Tetraedernetz
+
+Stand 18.10.2026. Das Konzept verlangt sie in Ebene 3 der Validierung --
+"Dieselbe Festigkeitsformel wie in der Optimierung, aus dem Spannungstensor
+je Element", und "Bei Grenzwertueberschreitung im Nachweis meldet das
+Programm Auslastung und Abweichung zum Voxel-FE". Gebaut war bisher nur der
+Vergleich von Nachgiebigkeit und Volumen (M3); **kein Meilenstein hatte die
+Festigkeit dort beansprucht.**
+
+### Erst die Spannungen, und zwar misstrauisch geprueft
+
+Das eigene Tetraeder-FE lieferte Verschiebung und Nachgiebigkeit, keine
+Spannungen. `tetspannungen` schliesst das; die Ingenieursscherung wird mit
+**demselben** Code gebildet wie in der Steifigkeitsmatrix, weil das Konzept
+die Verwechslung mit der Tensor-Scherung unter "typische Fehler" fuehrt --
+sie laesst die Normalspannungen in Ruhe und verdoppelt nur den Schub, also
+genau eine der fuenf Moden.
+
+Geprueft gegen die Definition statt gegen sich selbst: Fuer eine
+aufgepraegte Verschiebung `u = (gamma * y, 0, 0)` muss `tau_xy = G_12 *
+gamma` herauskommen, und das trifft auf **neun Stellen**. Dazu einachsiger
+Zug in jeder der drei Achsen, und derselbe Fall noch einmal mit Hexaedern
+aus `fem/` -- beide treffen die Handrechnung, obwohl sie nur die
+Konstitutivmatrix teilen.
+
+### Am Quader: 0,02 Prozent
+
+Ein Quader ist in beiden Modellen exakt darstellbar, es gibt keinen
+Treppenrand. Auslastung 0,4126 am Voxelmodell gegen 0,4127 am Tetraedernetz
+-- **0,02 Prozent** auseinander. Beide liegen 3,2 Prozent ueber der idealen
+Handrechnung (0,4000), und zwar aus demselben Grund: Die volle Einspannung
+behindert die Querkontraktion. Das zeigt, dass die Formel dieselbe ist --
+mehr nicht.
+
+### Am geglaetteten Netz: die Festigkeit weicht staerker ab als die Steifigkeit
+
+Erst mit der Kantenfase von Marching Cubes hat der Vergleich einen
+Gegenstand. Zugstab 12 x 6 x 6 mm, h = 1,0:
+
+| | Voxelmodell | fertiges Netz | Abweichung |
+|---|---|---|---|
+| Auslastung | 0,4118 | 0,4632 | **+12,50 %** |
+| Nachgiebigkeit | | | +8,57 % |
+| Volumen | | | -2,62 % |
+
+**Die Festigkeit weicht staerker ab als die Steifigkeit**, und in die
+unangenehme Richtung: Das gedruckte Teil ist hoeher ausgelastet, als die
+Optimierung geglaubt hat. Der Grund ist plausibel und war vorher nicht
+beziffert: Die Auslastung haengt an der **lokalen** Spitze, die
+Nachgiebigkeit ist ein Integral ueber alles. Lokale Groessen reagieren
+empfindlicher auf die Darstellung des Randes.
+
+Fuer den Nutzer heisst das: Ein Bauteil, das der Nachweisschritt aus M6 bei
+0,95 sieht, kann gedruckt ueber 1 liegen. Der Sicherheitsfaktor faengt das
+ab, solange man nicht bis an die Grenze geht.
+
+### Der Befund, der die eigene Vorschrift korrigiert hat
+
+Eine Zahl aus einem Netz ist kein Befund. Gemessen ueber drei Voxelkanten,
+mit Zone und Glaettungsradius an `h` gekoppelt (`3 * h` und `h`):
+
+| h (mm) | Festigkeit | Steifigkeit | Volumen |
+|---|---|---|---|
+| 1,50 | 7,77 % | 17,12 % | -5,73 % |
+| 1,00 | 12,50 % | 8,57 % | -2,62 % |
+| 0,75 | **15,04 %** | 5,30 % | -1,50 % |
+
+Die Steifigkeitsabweichung **faellt** mit feinerer Kante, die
+Festigkeitsabweichung **steigt**. Ein Diskretisierungsfehler, der mit
+Verfeinerung waechst, ist keiner -- also stimmte etwas am Aufbau.
+
+Gegenprobe mit **absolut** festgehaltener Zone (4,5 mm) und Radius (1,5 mm):
+
+| h (mm) | Festigkeit |
+|---|---|
+| 1,50 | 7,77 % |
+| 1,00 | **2,82 %** |
+| 0,75 | **1,78 %** |
+
+Jetzt faellt sie wie die Steifigkeit. Der steigende Verlauf war vollstaendig
+ein Artefakt der Vorschrift: Mit `3 * h` wird bei feinerem Gitter **naeher
+an die Einspannung** herangemessen -- dort sitzt die Spannungsspitze -- und
+weniger geglaettet.
+
+**Die Festlegung "an der Physik, dieselben Millimeter" war richtig gedacht
+und falsch aufgehaengt.** `3 * h` ist kein fester physikalischer Abstand; er
+schrumpft mit der Diskretisierung. Der Zweck der Zone -- Abstand zur
+Lasteinleitung, damit nicht die Spitze der Einspannung bewertet wird -- ist
+dagegen eine Eigenschaft des **Bauteils**.
+
+Seither sind `zone_mm` und `radius_mm` Parameter. Die Voreinstellung bleibt
+`3 * h` und `h`, weil das die Zone ist, gegen die der Nachweisschritt aus M6
+das Bauteil geprueft hat -- ein einzelner Vergleich bei der
+Entwurfsvoxelkante ist damit richtig bezogen. **Wer eine Reihe ueber mehrere
+Voxelkanten rechnet, muss beide festhalten**, sonst misst er seine eigene
+Vorschrift. Zwei Tests halten beide Richtungen fest, auch das Artefakt.
+
+### Was offen bleibt
+
+* **Der Nachweis laeuft nicht aus dem Programm heraus.** Weder der
+  Steifigkeitsvergleich aus M3 noch der Festigkeitsvergleich sind von der
+  Kommandozeile erreichbar; beide sind Bibliotheksfunktionen fuer Tests und
+  Spikes. Das Konzept legt nahe, dass der Nachweis in den Ablauf gehoert
+  ("meldet das Programm Auslastung und Abweichung zum Voxel-FE"). Nur die
+  Festigkeitshaelfte zu verdrahten waere inkonsequent.
+* **Gemessen ist ein Zugstab.** Ein Bauteil mit Bohrung oder Kerbe hat
+  staerkere lokale Spitzen, und gerade dort duerfte der Unterschied zwischen
+  Treppenrand und glattem Netz groesser sein. Die 12,5 Prozent sind
+  **keine** obere Schranke.
+* **CalculiX ist nicht beteiligt.** Gerechnet wird mit dem eigenen
+  Tetraeder-FE ueber scikit-fem. Das Konzept nennt CalculiX fuer Ebene 3;
+  der Adapter ist da (`validation/calculix.py`), die Spannungsauswertung
+  darueber nicht.
