@@ -236,7 +236,9 @@ class MmaOptimierer(Optimierer):
             raise ValueError(
                 f"MMA braucht mindestens eine Bedingung, angegeben sind {anzahl_bedingungen}."
             )
-        import pymoto  # noqa: PLC0415
+        from strukturoptimierer.pymoto_laden import lade  # noqa: PLC0415
+
+        pymoto = lade()
         from pymoto.routines import MMA  # noqa: PLC0415
 
         self.anzahl_variablen = int(anzahl_variablen)

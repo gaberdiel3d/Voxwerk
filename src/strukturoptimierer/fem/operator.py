@@ -39,7 +39,9 @@ class FEOperator:
         konstitutivmatrix: np.ndarray,
         gesperrte_dofs: np.ndarray,
     ) -> None:
-        import pymoto as pym  # noqa: PLC0415
+        from strukturoptimierer.pymoto_laden import lade  # noqa: PLC0415
+
+        pym = lade()
 
         self.gitter = gitter
         # Die Konstitutivmatrix des **vollen** Werkstoffs. Sie steht hier, weil
@@ -136,8 +138,9 @@ class FEOperator:
         beim Erzeugen des Operators -- siehe die Begruendung dort.
         """
         if self._ohne_lager is None:
-            import pymoto as pym  # noqa: PLC0415
+            from strukturoptimierer.pymoto_laden import lade  # noqa: PLC0415
 
+            pym = lade()
             self._ohne_lager = pym.AssembleGeneral(
                 self._domain, self.elementmatrix, reuse_sparsity=True
             )
