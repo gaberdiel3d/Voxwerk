@@ -71,6 +71,7 @@ from strukturoptimierer.report import (
     DICHTEFELD_NPZ,
     ERGEBNIS_STL,
     KONFIGURATION_YAML,
+    PRUEFANSICHT_HTML,
     VERLAUF_JSONL,
     baue_bericht,
     kopiere_konfiguration,
@@ -79,6 +80,7 @@ from strukturoptimierer.report import (
     schreibe_stl,
 )
 from strukturoptimierer.strength import MODENNAMEN, pruefe_festigkeit
+from strukturoptimierer.ui.pruefansicht import pruefansicht
 
 # Vier Voxel in einer Schicht sind bei dieser Aufloesung kein Bauteil, sondern
 # ein Bruchstueck der Binarisierung. Begruendung in `design.mindestgroesse`.
@@ -393,6 +395,16 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
     konstanten = (
         Konstanten() if args.iterationen is None else Konstanten(max_iterationen=args.iterationen)
     )
+
+    # **Vor dem Lauf, nicht danach.** Das Konzept verlangt, dass die
+    # Pruefansicht mit dem Ergebnis gespeichert wird. Geschrieben wird sie
+    # hier, damit sie auch dann da ist, wenn der Lauf abbricht -- dann sagt
+    # sie wenigstens, womit gerechnet wurde.
+    schreibe_bericht(
+        ziel / PRUEFANSICHT_HTML,
+        pruefansicht(aufgabe, warnungen=aufbau.warnungen, konstanten=konstanten),
+    )
+    print(f"  Pruefansicht:  {ziel / PRUEFANSICHT_HTML}")
     ab = 0 if fortsetzung is None else fortsetzung.iteration
     if ab >= konstanten.max_iterationen:
         raise ValueError(

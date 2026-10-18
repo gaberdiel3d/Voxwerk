@@ -10,12 +10,17 @@ Grund, der wirklich gilt**: "keine Netzpruefung uebergeben" und nicht "kommt
 mit M5". Ein Hinweis auf einen fertigen Meilenstein schickt den Leser auf eine
 falsche Spur; genau das stand hier, bis die Durchsicht nach M5 es fand.
 
-**Stand M6, erste Haelfte.** Der Abschnitt Festigkeit traegt die Pruefung am
-binarisierten Ergebnis: Auslastung als Bereich ueber die drei Materialwerte,
-Ort und fuehrende Mode der hoechsten Auslastung. Was noch fehlt, sagt der
-Abschnitt selbst -- die Bedingung war **nicht Teil der Optimierung**, und eine
-Neuberechnung mit geringerer Reduktion gibt es noch nicht. Ohne diesen Satz
-laese sich ein "haelt" wie ein Ergebnis, auf das hin optimiert wurde.
+**Der Festigkeitsabschnitt sagt, womit er zustande kam.** Er traegt die
+Pruefung am binarisierten Ergebnis -- Auslastung als Bereich ueber die drei
+Materialwerte, Ort und fuehrende Mode -- und, wenn eine Nachrechnung dabei
+war, deren Zahl und die vorgeschlagene Reduktion. Ohne Vorschlag steht
+ausdruecklich da, dass die Bedingung **nicht Teil der Optimierung** war:
+Sonst laese sich ein "haelt" wie ein Ergebnis, auf das hin optimiert wurde.
+
+Dieser Absatz nannte bis zum 18.10.2026 einen Meilensteinstand ("Stand M6,
+erste Haelfte") und war damit falsch, seit M6 fertig war. Ein Stand im
+Fliesstext veraltet still -- deshalb steht hier jetzt, was der Code tut, und
+keine Nummer (Lektion 43).
 
 Der Bericht ist eine einzelne Datei ohne Verweise nach aussen. Er soll sich
 weitergeben lassen, ohne dass ein Ordner mitwandert.

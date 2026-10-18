@@ -187,11 +187,28 @@ class TestRechne:
 
     @pytest.mark.parametrize(
         "name",
-        ["bericht.html", "ergebnis.stl", "dichtefeld.npz", "verlauf.jsonl", "konfiguration.yaml"],
+        [
+            "bericht.html",
+            "ergebnis.stl",
+            "dichtefeld.npz",
+            "verlauf.jsonl",
+            "konfiguration.yaml",
+            "pruefansicht.html",
+        ],
     )
     def test_jede_ausgabedatei_entsteht(self, gerechnet, name):
         _code, ziel = gerechnet
         assert (ziel / name).is_file(), sorted(p.name for p in ziel.iterdir())
+
+    def test_die_pruefansicht_nennt_die_konstanten_des_laufs(self, gerechnet):
+        """Konzept: Sie "wird mit dem Ergebnis gespeichert" und traegt die
+        internen Konstanten. Ein Ergebnis ohne sie liesse sich spaeter nicht
+        mehr nachvollziehen -- man wuesste nicht, womit gerechnet wurde."""
+        _code, ziel = gerechnet
+        text = (ziel / "pruefansicht.html").read_text(encoding="utf-8")
+        assert "max_iterationen" in text
+        assert "P_NORM" in text
+        assert "erwartete Bauteilmasse" in text
 
     def test_die_konfiguration_wird_mitkopiert(self, gerechnet):
         """Ohne sie laesst sich ein Ergebnis spaeter nicht mehr zuordnen."""

@@ -34,6 +34,10 @@ from strukturoptimierer.postprocess.netz import Netzbefund, pruefe_netz
 
 ERGEBNIS_STL = "ergebnis.stl"
 BERICHT_HTML = "bericht.html"
+# Konzept, "Oberflaeche": Die Pruefansicht "wird mit dem Ergebnis gespeichert".
+# Sie entsteht **vor** dem Lauf und sagt, womit gerechnet wurde -- auch dann,
+# wenn der Lauf abbricht und es nie einen Bericht gibt.
+PRUEFANSICHT_HTML = "pruefansicht.html"
 KONFIGURATION_YAML = "konfiguration.yaml"
 DICHTEFELD_NPZ = "dichtefeld.npz"
 VERLAUF_JSONL = "verlauf.jsonl"

@@ -1,0 +1,343 @@
+"""Die Pruefansicht vor dem Start.
+
+Konzept, "Oberflaeche": "**Pruefansicht** vor dem Start (nur lesen) mit den
+abgeleiteten Groessen, internen Konstanten und Warnungen; sie wird mit dem
+Ergebnis gespeichert." Dazu, aus "Code-Architektur": "Interne
+Programmkonstanten sind im Konzept dokumentiert und stehen im Bericht."
+
+## Sie ist ein Bericht
+
+Dieselben Bausteine (`Abschnitt`, `Zeile`) und derselbe HTML-Erzeuger wie der
+Ergebnisbericht. Das folgt aus dem Konzept: Die Ansicht "wird mit dem
+Ergebnis gespeichert", liegt also neben dem Bericht -- dann soll sie auch
+aussehen wie er und sich mit demselben Aufruf schreiben lassen.
+
+## Sie rechnet nichts
+
+Jede Zahl hier folgt aus den Eingaben, ohne eine einzige Gleichung zu loesen:
+Elementzahl und Freiheitsgrade zaehlt `planer.groessen`, die Zahl der
+Matrixeintraege steht geschlossen da, die Massen folgen aus Volumen und
+Dichte. Deshalb ist die Ansicht sofort da, auch bei einem grossen Bauteil --
+und deshalb steht hier **keine Rechenzeit**, solange keine gemessene
+uebergeben wird. Eine geratene Dauer waere genau die Art Zahl, die der Rest
+dieses Programms vermeidet.
+
+## Die Konstanten werden aufgezaehlt, nicht aufgelistet
+
+Die Konstanten der Schleife kommen aus `dataclasses.fields(Konstanten)`.
+Eine Liste von Hand waere beim naechsten Zuwachs unvollstaendig, und
+niemandem fiele es auf -- eine fehlende Konstante sieht aus wie eine, die es
+nicht gibt. Die Erklaerungen stehen daneben in `ERKLAERUNG`; fehlt dort
+eine, meldet es ein Test.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import fields
+from typing import TYPE_CHECKING
+
+from strukturoptimierer.config.lesen import vorgabenwarnungen
+from strukturoptimierer.design.stufen import R_Z_FAKTOR, radius_aus_mindestdurchmesser
+from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF
+from strukturoptimierer.optimize.planer import groessen, zahl_als_text
+from strukturoptimierer.optimize.schleife import Konstanten
+from strukturoptimierer.report.bericht import Bericht, Zeile
+from strukturoptimierer.strength.auswertung import NACHBARLAGEN
+from strukturoptimierer.strength.bedingung import DAEMPFUNG, P_NORM
+from strukturoptimierer.strength.geglaettet import EPS_ANTEIL
+from strukturoptimierer.strength.pruefung import GRENZE, SCHWELLE
+from strukturoptimierer.strength.spannung import SPANNUNGSEXPONENT
+from strukturoptimierer.ui.eingabe import groesste_voxelgroesse_mm, massenbild
+
+if TYPE_CHECKING:
+    from strukturoptimierer.core import Aufgabe
+    from strukturoptimierer.optimize.planer import Schaetzung
+
+TITEL = "Pruefansicht"
+
+# Was jede Konstante der Schleife bewirkt. Eine Zahl ohne Erklaerung ist eine
+# Beruhigung und keine Auskunft.
+ERKLAERUNG: dict[str, str] = {
+    "max_iterationen": "Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut",
+    "abbruch_aenderung": "Abbruch, wenn sich die Dichten im Mittel weniger aendern (RMS)",
+    "abbruch_grauanteil": "Abbruch nur, wenn der Entwurf hinreichend binaer ist",
+    "bewegungsgrenze": "wie weit eine Dichte je Iteration springen darf",
+    "oc_daempfung": "nur fuer den OC-Optimierer aus M2; MMA nutzt ihn nicht",
+    "x_min": "untere Schranke der Entwurfsvariablen; nicht dasselbe wie E_min",
+    "x_max": "obere Schranke der Entwurfsvariablen",
+    "strafexponent_start": "p zu Beginn; 1 heisst, Zwischendichten sind noch nicht bestraft",
+    "strafexponent_ende": "p am Ende; 3 ist der uebliche SIMP-Wert",
+    "strafexponent_schritt": "um so viel steigt p je Stufe",
+    "strafexponent_alle": "alle so viele Iterationen steigt p",
+    "beta_start": "Schaerfe der Projektion zu Beginn; 1 ist fast linear",
+    "beta_ende": "Schaerfe am Ende; hoeher heisst binaerer, aber schlechter zu optimieren",
+    "beta_faktor": "um diesen Faktor steigt beta je Stufe",
+    "beta_alle": "alle so viele Iterationen steigt beta",
+}
+
+# Konstanten ausserhalb der Schleife, die ein Ergebnis veraendern.
+WEITERE: tuple[tuple[str, str, str], ...] = (
+    (
+        "P_NORM",
+        str(P_NORM),
+        "Exponent der P-Norm, mit der die Spannungen je Lastfall zu einer Zahl "
+        "zusammengefasst werden; hoeher heisst naeher am Maximum",
+    ),
+    (
+        "DAEMPFUNG",
+        f"{DAEMPFUNG:g}",
+        "Daempfung der adaptiven Normierung c_k nach Le et al. (2010)",
+    ),
+    (
+        "SPANNUNGSEXPONENT",
+        f"{SPANNUNGSEXPONENT:g}",
+        "q in sigma = rho^q * C0 * B * u; entspannt die Spannung in grauen Gebieten",
+    ),
+    (
+        "EPS_ANTEIL",
+        f"{EPS_ANTEIL:g}",
+        "Glaettung der Versagensmoden, als Anteil der jeweiligen Festigkeit",
+    ),
+    (
+        "NACHBARLAGEN",
+        str(NACHBARLAGEN),
+        "so viele Elementlagen um Lager und Last werden von der Festigkeitspruefung "
+        "ausgenommen; dort ist die Spannungsspitze eine Folge der Modellierung",
+    ),
+    (
+        "GRENZE",
+        f"{GRENZE:g}",
+        "Auslastung, ab der das Ergebnis als nicht haltend gilt",
+    ),
+    (
+        "SCHWELLE",
+        f"{SCHWELLE:g}",
+        "ab dieser Auslastung zaehlt ein Element als hoch belastet",
+    ),
+    (
+        "R_Z_FAKTOR",
+        f"{R_Z_FAKTOR:g}",
+        "R_z = R_Z_FAKTOR * Schichthoehe, der Filterradius in Baurichtung",
+    ),
+    (
+        "GRENZE_DIREKT_NDOF",
+        zahl_als_text(GRENZE_DIREKT_NDOF),
+        "bis so vielen Freiheitsgraden rechnet der direkte Loeser, darueber AMG",
+    ),
+)
+
+
+def pruefansicht(
+    aufgabe: Aufgabe,
+    *,
+    warnungen: Sequence[str] = (),
+    konstanten: Konstanten | None = None,
+    schaetzung: Schaetzung | None = None,
+) -> Bericht:
+    """Baut die Pruefansicht als Bericht.
+
+    Args:
+        aufgabe: Die fertig aufgebaute Aufgabe.
+        warnungen: Was beim Aufbau aufgefallen ist (`baue_aufgabe`); die
+            Hinweise zu Drucker und Voxelgroesse kommen von selbst dazu.
+        konstanten: Die Konstanten der Schleife; ohne Angabe die
+            voreingestellten.
+        schaetzung: Eine **gemessene** Zeitschaetzung aus `optimize/planer.py`.
+            Ohne sie bleibt die Zeile bei der Auskunft, woher die Zeit kommt --
+            geraten wird hier nichts.
+    """
+    k = konstanten if konstanten is not None else Konstanten()
+    g = groessen(aufgabe)
+    bericht = Bericht(titel=f"{TITEL} -- vor dem Lauf")
+
+    _aufgabe_in_bericht(bericht, aufgabe, g)
+    _massen_in_bericht(bericht, aufgabe)
+    _fertigung_in_bericht(bericht, aufgabe)
+    _zeit_in_bericht(bericht, k, schaetzung)
+    _konstanten_in_bericht(bericht, k)
+
+    bericht.warnungen.extend(warnungen)
+    bericht.warnungen.extend(vorgabenwarnungen(aufgabe.drucker, aufgabe.gitter.h_mm, ()))
+    bericht.warnungen.extend(aufgabe.warnungen)
+    if schaetzung is not None:
+        bericht.warnungen.extend(schaetzung.warnungen)
+    return bericht
+
+
+def _aufgabe_in_bericht(bericht: Bericht, aufgabe: Aufgabe, g) -> None:
+    a = bericht.abschnitt("Aufgabe und Gitter")
+    a.hinweis = (
+        "Alles hier folgt aus den Eingaben. Es wurde **nichts gerechnet** -- kein "
+        "Gleichungssystem aufgestellt und keines geloest."
+    )
+    gitter = aufgabe.gitter
+    z = aufgabe.zonen
+    a.zeilen.extend(
+        [
+            Zeile(
+                "Gitter",
+                f"{gitter.nelx} x {gitter.nely} x {gitter.nelz}",
+                f"Voxelkante {gitter.h_mm:.3g} mm",
+            ),
+            Zeile("Elemente", zahl_als_text(g.elemente), "das ganze Gitter"),
+            Zeile(
+                "davon Entwurfsvariablen",
+                zahl_als_text(g.aktive_elemente),
+                "geschuetzte und leere Zonen sind keine Variablen",
+            ),
+            Zeile("geschuetzte Elemente", zahl_als_text(int(z.fest.sum())), "bleiben voll"),
+            Zeile("leere Elemente", zahl_als_text(int(z.leer.sum())), "bleiben leer"),
+            Zeile(
+                "Freiheitsgrade",
+                zahl_als_text(g.freiheitsgrade),
+                f"davon frei: {zahl_als_text(g.freie_freiheitsgrade)}",
+            ),
+            Zeile(
+                "Matrixeintraege",
+                zahl_als_text(g.matrixeintraege),
+                f"{g.matrixspeicher_mb:.1f} MB allein fuer die Systemmatrix",
+            ),
+            Zeile("Lastfaelle", str(g.lastfaelle), "je Lastfall eine Loesung je Iteration"),
+        ]
+    )
+
+
+def _massen_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
+    a = bericht.abschnitt("Massen")
+    a.hinweis = (
+        "Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die "
+        "geschuetzten Bereiche**. Gedruckt wird mehr: Die geschuetzten Zonen bleiben "
+        "stehen."
+    )
+    b = massenbild(
+        aufgabe.entwurfsraum_masse_t(),
+        aufgabe.geschuetzte_masse_t(),
+        aufgabe.ziel.gewichtsreduktion_prozent,
+    )
+    herkunft = (
+        "wie eingegeben"
+        if aufgabe.ziel.herkunft == "prozent"
+        else f"umgerechnet aus der Angabe in {aufgabe.ziel.herkunft}"
+    )
+    a.zeilen.extend(
+        [
+            Zeile("Gewichtsreduktion", f"{b.reduktion_prozent:.3g} %", herkunft),
+            Zeile(
+                "Ausgangsmasse (Entwurfsraum)",
+                f"{b.entwurfsraum_g:.3f} g",
+                "vollstaendig gefuellt, ohne die geschuetzten Bereiche",
+            ),
+            Zeile("geschuetzte Masse", f"{b.geschuetzt_g:.3f} g", "nicht reduzierbar"),
+            Zeile(
+                "Zielmasse (Entwurfsraum)",
+                f"{b.ziel_entwurfsraum_g:.3f} g",
+                "nach der Reduktion",
+            ),
+            Zeile(
+                "erwartete Bauteilmasse",
+                f"{b.bauteil_g:.3f} g",
+                "Zielmasse plus geschuetzte Masse -- das kommt auf die Waage",
+            ),
+        ]
+    )
+
+
+def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
+    a = bericht.abschnitt("Fertigung und Filter")
+    d = aufgabe.drucker
+    r_xy = radius_aus_mindestdurchmesser(d.min_durchmesser_xy_mm)
+    grenze = groesste_voxelgroesse_mm(d.min_durchmesser_xy_mm)
+    a.zeilen.extend(
+        [
+            Zeile("Schichthoehe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
+            Zeile(
+                "Ueberhangwinkel",
+                f"{d.ueberhangwinkel_grad:.3g} Grad",
+                "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht",
+            ),
+            Zeile(
+                "Brueckenlaenge",
+                f"{d.bruecken_laenge_mm:.3g} mm",
+                "0 heisst: keine Bruecken erlaubt",
+            ),
+            Zeile(
+                "kleinster Durchmesser XY",
+                f"{d.min_durchmesser_xy_mm:.3g} mm",
+                "begrenzt die Voxelgroesse",
+            ),
+            Zeile(
+                "Filterradius R_xy",
+                f"{r_xy:.3g} mm",
+                "1,7 * d_min, damit auch Waende den Mindestdurchmesser einhalten",
+            ),
+            Zeile(
+                "Filterradius R_z",
+                f"{R_Z_FAKTOR * d.schichthoehe_mm:.3g} mm",
+                f"{R_Z_FAKTOR:g} * Schichthoehe",
+            ),
+            Zeile(
+                "groesste sinnvolle Voxelgroesse",
+                f"{grenze:.3g} mm",
+                f"d_min / 3; eingestellt sind {aufgabe.gitter.h_mm:.3g} mm",
+            ),
+        ]
+    )
+
+
+def _zeit_in_bericht(bericht: Bericht, k: Konstanten, schaetzung) -> None:
+    from strukturoptimierer.optimize.planer import dauer_als_text
+
+    a = bericht.abschnitt("Rechenaufwand")
+    if schaetzung is None:
+        a.hinweis = (
+            "Hier steht **keine** geschaetzte Dauer. Sie laesst sich nicht ausrechnen, "
+            "nur messen -- und die Messung kostet ein paar Iterationen. Der Lauf selbst "
+            "rechnet seine Restzeit ab der vierten Iteration hoch und fuehrt sie nach."
+        )
+        a.zeilen.append(
+            Zeile(
+                "Rechenzeit",
+                "wird im Lauf gemessen",
+                "ab der vierten Iteration, danach alle 25 nachgefuehrt",
+            )
+        )
+        return
+    a.zeilen.extend(
+        [
+            Zeile(
+                "Rechenzeit je Iteration",
+                f"{schaetzung.sekunden_je_iteration:.3g} s",
+                "gemessen auf diesem Rechner",
+            ),
+            Zeile(
+                "Rechenzeit gesamt",
+                dauer_als_text(schaetzung.sekunden_gesamt),
+                f"bei {schaetzung.iterationen} Iterationen",
+            ),
+            Zeile(
+                "Speicher (Loeser)",
+                f"{schaetzung.speicher_mb:.1f} MB",
+                "gezaehlte Felder des Loesers, nicht der ganze Prozess",
+            ),
+        ]
+    )
+
+
+def _konstanten_in_bericht(bericht: Bericht, k: Konstanten) -> None:
+    a = bericht.abschnitt("Interne Konstanten")
+    a.hinweis = (
+        'Konzept: "Interne Programmkonstanten sind im Konzept dokumentiert und stehen '
+        'im Bericht." Wer eine davon aendert, aendert das Ergebnis.'
+    )
+    for feld in fields(Konstanten):
+        wert = getattr(k, feld.name)
+        a.zeilen.append(
+            Zeile(
+                feld.name,
+                f"{wert:g}" if isinstance(wert, float) else str(wert),
+                ERKLAERUNG.get(feld.name, ""),
+            )
+        )
+    for name, wert, erklaerung in WEITERE:
+        a.zeilen.append(Zeile(name, wert, erklaerung))
