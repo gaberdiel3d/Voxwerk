@@ -54,7 +54,9 @@ from strukturoptimierer.optimize import (
     Checkpoint,
     Konstanten,
     fuehre_lauf_aus,
+    groessen,
     lies_checkpoint,
+    schaetze,
 )
 from strukturoptimierer.optimize.ablauf import fuehre_festigkeitslauf_aus
 from strukturoptimierer.optimize.nachrechnung import (
@@ -62,6 +64,7 @@ from strukturoptimierer.optimize.nachrechnung import (
     beurteile,
     rechne_nach,
 )
+from strukturoptimierer.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from strukturoptimierer.postprocess.netz import zu_netz
 from strukturoptimierer.report import (
     BERICHT_HTML,
@@ -100,11 +103,13 @@ CHECKPOINT_NPZ = "checkpoint.npz"
 # Glaettung sind in Pruefung und Optimierung dieselben, ein Fehler darin
 # faellt also in beiden gleich aus.
 FEHLT_NOCH = (
-    "Die Festigkeit lief in der Optimierung mit und ist am binarisierten Voxelmodell "
-    "nachgewiesen. Auf dem geglaetteten Tetraedernetz (CalculiX) vergleicht das "
-    "Programm bisher nur Nachgiebigkeit und Volumen -- die **Festigkeit** dort fehlt "
-    "noch. Fuer sie prueft das Programm also mit demselben Verfahren, mit dem es "
-    "optimiert hat, und bestaetigt Diskretisierung und Glaettung nicht."
+    "Der Nachweis am geglaetteten Tetraedernetz laeuft nicht aus diesem Programm "
+    "heraus. Gebaut und gemessen ist er -- Nachgiebigkeit, Volumen und seit dem "
+    "18.10.2026 auch die Festigkeit --, aber als Bibliotheksfunktion fuer Tests und "
+    "Spikes, nicht als Schritt dieses Ablaufs. Was Sie hier sehen, ist also mit "
+    "demselben Verfahren geprueft, mit dem gerechnet wurde; Diskretisierung und "
+    "Glaettung sind damit nicht bestaetigt. Zur Groessenordnung: Am Zugstab lag die "
+    "Auslastung auf dem Netz 12,5 Prozent **hoeher** als auf dem Voxelmodell."
 )
 
 
@@ -154,6 +159,17 @@ def _zeige_aufbau(aufbau) -> None:
         f"  Zonen:         {zonen.n_aktiv} aktiv, {int(zonen.fest.sum())} geschuetzt, "
         f"{int(zonen.leer.sum())} leer"
     )
+    # **Was ohne Rechnung feststeht, steht hier.** Konzept, "Regeln fuer die
+    # Numerik": Der Planer nennt vor jedem Lauf Elementzahl, Freiheitsgrade,
+    # Speicher und Zeit. Die ersten drei kosten nichts -- die Zeit braucht
+    # eine Messung und kommt deshalb erst waehrend des Laufs (siehe
+    # `_fortschritt_mit_hochrechnung`).
+    g = groessen(aufbau.aufgabe)
+    print(
+        f"  Gleichungen:   {zahl_als_text(g.freie_freiheitsgrade)} freie Freiheitsgrade "
+        f"von {zahl_als_text(g.freiheitsgrade)}, Matrix "
+        f"{zahl_als_text(g.matrixeintraege)} Eintraege ({g.matrixspeicher_mb:.1f} MB)"
+    )
     print(f"  Zielmasse:     {aufbau.aufgabe.zielmasse_t() * 1e6:.3f} g")
     print(f"  Voxelvolumen:  {aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen")
     for warnung in aufbau.warnungen:
@@ -170,6 +186,71 @@ def _fortschritt(zeile) -> None:
         f"beta = {zeile.beta:4.1f}  {zeile.sekunden:5.1f} s",
         flush=True,
     )
+
+
+# Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die
+# erste verworfen wird (einmaliger Aufbau) und drei Werte einen Median haben,
+# der sich von einem Ausreisser nicht ziehen laesst.
+HOCHRECHNUNG_AB = 4
+
+# Und danach alle so viele Iterationen wieder. **Nachfuehren ist noetig, nicht
+# nur huebsch:** Gemessen am Kragarm mit 9.920 Elementen
+# (`spikes/planer_abweichung.py`) kostete der Anlauf 1,225 s je Iteration, der
+# ganze Lauf im Median 1,638 s -- 34 Prozent mehr. Eine einmal gemeldete Zahl
+# bliebe also dauerhaft zu niedrig stehen. Mit jedem Nachfuehren deckt die
+# Messung mehr vom Lauf ab und die Schaetzung wird von selbst richtig.
+HOCHRECHNUNG_ALLE = 25
+
+
+def _fortschritt_mit_hochrechnung(aufgabe, konstanten, ab: int, zeigen: bool):
+    """Sammelt die Iterationszeiten und fuehrt die Hochrechnung nach.
+
+    **Der Lauf zahlt dafuer nichts.** Die Schleife stoppt jede Iteration
+    ohnehin; ein eigener Kalibrierlauf waere bei 150 Iterationen rund drei
+    Prozent Rechenzeit fuer eine Zahl, die schon da ist. Das Konzept
+    verlangt die Schaetzung "vor jedem Lauf" -- wer sie **vor** dem Start
+    braucht, etwa fuer einen Schieber in der Oberflaeche, nimmt
+    `planer.plane`.
+    """
+    zeiten: list[float] = []
+    gross = groessen(aufgabe)
+    geplant = max(konstanten.max_iterationen - ab, 1)
+
+    def rueckmeldung(zeile) -> None:
+        if zeigen:
+            _fortschritt(zeile)
+        zeiten.append(float(zeile.sekunden))
+        gefahren = len(zeiten)
+        if gefahren < HOCHRECHNUNG_AB or (gefahren - HOCHRECHNUNG_AB) % HOCHRECHNUNG_ALLE:
+            return
+        offen = geplant - gefahren
+        if offen < 1:
+            return
+
+        # **Die letzten Iterationen, nicht alle.** Gemessen stieg die Zeit je
+        # Iteration von 1,314 s (1-25) auf 1,794 s (51-75) und fiel dann auf
+        # 1,614 s. Ein Median ueber den ganzen Verlauf laeuft dem hinterher;
+        # ein Fenster folgt ihm. Die erste Zahl des Fensters faellt in
+        # `aus_zeiten` weg -- beim ersten Mal ist das genau der einmalige
+        # Aufbau, spaeter einer von 26 Messwerten, also ohne Gewicht.
+        punkt = aus_zeiten(zeiten[-(HOCHRECHNUNG_ALLE + 1) :], gross)
+        schaetzung = schaetze([punkt], ziel=gross, iterationen=offen)
+        hinweis = (
+            f" Die erste Iteration kostete das {punkt.aufschlag_der_ersten:.1f}-fache "
+            "(einmaliger Aufbau); der Anlauf ist billiger als der Lauf, die Zahl ist "
+            "also eine untere Schranke."
+            if gefahren == HOCHRECHNUNG_AB
+            else ""
+        )
+        print(
+            f"    Hochrechnung nach {gefahren} Iterationen: "
+            f"{schaetzung.sekunden_je_iteration:.2f} s je Iteration, noch rund "
+            f"{dauer_als_text(schaetzung.sekunden_gesamt)} fuer {offen} Iterationen."
+            f"{hinweis}",
+            flush=True,
+        )
+
+    return rueckmeldung
 
 
 def pruefe(args) -> int:
@@ -340,7 +421,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
             protokoll_datei=ziel / VERLAUF_JSONL,
             checkpoint_datei=ziel / CHECKPOINT_NPZ,
             kennung=kennung,
-            rueckmeldung=_fortschritt if args.fortschritt else None,
+            rueckmeldung=_fortschritt_mit_hochrechnung(aufgabe, konstanten, ab, args.fortschritt),
             start=None if fortsetzung is None else fortsetzung.x,
             erste_iteration=ab,
             bezug=None if fortsetzung is None else fortsetzung.bezug,

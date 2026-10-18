@@ -122,6 +122,20 @@ class TestPruefe:
         assert "14 x 8 x 5" in ausgabe, ausgabe
         assert "Elemente" in ausgabe
 
+    def test_die_pruefansicht_nennt_die_groesse_des_gleichungssystems(self, projekt, capsys):
+        """Konzept, "Regeln fuer die Numerik": Der Planer nennt vor jedem Lauf
+        Elementzahl, Freiheitsgrade, Speicher und Zeit.
+
+        Die ersten drei kosten keine Rechnung und gehoeren deshalb schon in
+        die Pruefansicht. Die Zeit braucht eine Messung und kommt waehrend
+        des Laufs als Hochrechnung.
+        """
+        haupt(["pruefe", str(projekt / "lauf.yaml")])
+        ausgabe = capsys.readouterr().out
+        assert "Freiheitsgrade" in ausgabe
+        assert "Matrix" in ausgabe
+        assert "MB" in ausgabe
+
     def test_pruefe_rechnet_nicht(self, projekt, capsys):
         """Sonst waere der Unterbefehl sinnlos -- er soll ja Zeit sparen."""
         haupt(["pruefe", str(projekt / "lauf.yaml")])
@@ -148,6 +162,28 @@ class TestRechne:
     def test_der_lauf_geht_durch(self, gerechnet):
         code, _ziel = gerechnet
         assert code == 0
+
+    def test_der_lauf_rechnet_seine_restzeit_hoch(self, projekt, tmp_path, capsys):
+        """Ein halbstuendiger Lauf soll sagen, wie lange er noch braucht.
+
+        Die Zahl kostet nichts: Die Schleife stoppt jede Iteration ohnehin.
+        Ein eigener Kalibrierlauf waere bei 150 Iterationen rund drei
+        Prozent Rechenzeit fuer eine Zahl, die schon da ist.
+        """
+        haupt(
+            [
+                "rechne",
+                str(projekt / "lauf.yaml"),
+                "--ausgabe",
+                str(tmp_path / "hochrechnung"),
+                "--iterationen",
+                "6",
+            ]
+        )
+        ausgabe = capsys.readouterr().out
+        assert "Hochrechnung nach 4 Iterationen" in ausgabe, ausgabe
+        assert "s je Iteration" in ausgabe
+        assert "untere Schranke" in ausgabe
 
     @pytest.mark.parametrize(
         "name",
@@ -200,16 +236,17 @@ class TestRechne:
             ]
         )
         ausgabe = capsys.readouterr().out
-        assert "Festigkeit" in ausgabe
-        # Der Hinweis nennt, **was** noch fehlt, und das hat sich zweimal
-        # geaendert: erst die Bedingung in der Schleife (bis M6), dann --
-        # falsch -- "der unabhaengige Nachweis", den es seit M3 gibt. Richtig
-        # ist: Auf dem Tetraedernetz werden bisher nur Nachgiebigkeit und
-        # Volumen verglichen, die **Festigkeit** dort fehlt. Ein Test auf eine
-        # Meilensteinnummer waere bei beiden Wechseln gruen geblieben.
-        assert "Tetraedernetz" in ausgabe
-        assert "Nachgiebigkeit und Volumen" in ausgabe
-        assert "Festigkeit" in ausgabe
+        # **Gegen die Quelle, nicht gegen den Wortlaut.** Was noch fehlt, hat
+        # sich dreimal geaendert: erst die Bedingung in der Schleife (bis
+        # M6), dann -- falsch -- "der unabhaengige Nachweis", den es seit M3
+        # gibt, dann die Festigkeit auf dem Tetraedernetz (gebaut am
+        # 18.10.2026). Jedes Mal stand hier der alte Wortlaut und musste
+        # nachgezogen werden. Geprueft wird deshalb, dass der Hinweis
+        # **ueberhaupt** erscheint, und zwar der aus `cli.py` -- denselben
+        # Satz zitiert auch das README, siehe `tests/test_dokumente.py`.
+        from strukturoptimierer.cli import FEHLT_NOCH
+
+        assert FEHLT_NOCH in ausgabe, ausgabe
 
     def test_der_schalter_gegen_die_nachrechnung_wird_angenommen(self, projekt, tmp_path):
         """Die Nachrechnung kostet bis zu drei weitere Laeufe. Wer einen
