@@ -46,6 +46,15 @@ dependencies:
 # docs/befunde.md. An seine Stelle tritt die Dichtheitspruefung in
 # postprocess/netz.py, die Maengel meldet statt still zu flicken.
 
+  # --- 3D-Ansicht der Oberflaeche (M8) ---
+  # pyvista und VTK kommen hier aus conda-forge und nicht aus PyPI, entgegen
+  # der Grundregel oben: Sie waren ueber pymeshfix ohnehin schon so
+  # installiert, laufen gemessen, und VTK aus PyPI zu holen waere eine
+  # Aenderung ohne Messung. Was daran haengt, steht in docs/umgebung.md:
+  # vtk-base zieht qt6-main mit, dessen ICU die PySide6-Fassung begrenzt.
+  - pyvista
+  - vtk-base
+
 # --- Entwicklung ---
   - pytest
   - mypy
@@ -59,13 +68,18 @@ dependencies:
       - ruff            # eigene Programmdatei; die conda-Fassung wurde blockiert
 
       # --- Oberflaeche (M8) ---
-      # Aus PyPI, nach der Grundregel oben: PySide6 und VTK bringen viele
-      # eigene Binaerdateien mit, und genau die werden aus conda-forge
-      # blockiert. Das Konzept nennt beide namentlich ("PySide6 und pyvistaqt
-      # fuer die eingebettete 3D-Ansicht").
-      - PySide6>=6.7
+      # Das Konzept nennt beide namentlich ("PySide6 und pyvistaqt fuer die
+      # eingebettete 3D-Ansicht"). Aus PyPI nach der Grundregel oben.
+      #
+      # **Die Fassung 6.8.3 ist gemessen, nicht geraten.** 6.12.0 laedt hier
+      # nicht: Ihr Qt6Core.dll verlangt ICU-Funktionen unbenannt
+      # (`ucnv_open`), die ICU 78 aus Library/bin fuehrt nur die umbenannten
+      # aus (`ucnv_open_78`), und das Wheel bringt keine eigene ICU mit --
+      # alle 20 verlangten Namen fehlen, der Lader meldet "procedure could
+      # not be found". Die ICU kommt ueber vtk-base -> qt6-main herein.
+      # Begruendung und Messung: docs/umgebung.md.
+      - PySide6==6.8.3
       - pyvistaqt>=0.11
-      - pyvista>=0.44
 
 # Was danach noch getauscht wird (scripts/umgebung_einrichten.ps1, Schritt 2):
 # conda zieht diese drei als Abhaengigkeit mit herein, ihre conda-forge-Fassung

@@ -396,3 +396,99 @@ Umgebung, wie sie ist -- sie ist gemessen in Ordnung.
 
 Damit ist die Umgebungsfrage abgeschlossen. Was offen bleibt, ist nicht dieser
 Rechner, sondern die Auslieferung auf fremde Rechner -- OP-7.
+
+## PySide6 laedt nicht, und es liegt nicht an Smart App Control (18.10.2026)
+
+Fuer M8 sind PySide6 und pyvistaqt aufgenommen worden. `pip install PySide6`
+holte 6.12.0, und der Import scheiterte:
+
+    ImportError: DLL load failed while importing QtCore:
+    The specified procedure could not be found.
+
+**Die naheliegende Erklaerung war falsch.** Nach allem, was in diesem
+Dokument steht, lag der Verdacht auf Smart App Control. Der aber meldet
+"dynamic link library initialization routine failed" oder verweigert den
+Zugriff; "procedure could not be found" ist etwas anderes -- die Datei wird
+geladen, aber in einer ihrer Abhaengigkeiten fehlt ein Name.
+
+### Die Messung
+
+`Qt6Core.dll` laedt auch mit vollem Pfad nicht, und `os.add_dll_directory`
+auf den PySide6-Ordner aendert nichts. Also wurde die Importtabelle gelesen
+und zu jedem Eintrag nachgesehen, welche Datei der Lader nimmt. Alle 31
+Eintraege loesen sich auf; einer kommt nicht aus dem PySide6-Ordner:
+
+    icuuc.dll   ->   <env>/Library/bin/icuuc.dll
+
+Der Vergleich der Namen entscheidet den Fall. Qt6Core verlangt 20 Funktionen
+aus `icuuc.dll`, alle **unbenannt**:
+
+    ucnv_open, ucnv_close, ucnv_reset, ucnv_getName, ...
+
+conda's ICU 78 fuehrt 3.027 Namen aus, aber nur in der **umbenannten** Form:
+
+    ucnv_open vorhanden:    nein
+    ucnv_open_78 vorhanden: ja
+
+**Alle 20 fehlen.** ICU benennt seine Ausfuhren voreingestellt mit der
+Versionsnummer; nur ein Bau mit `U_DISABLE_RENAMING` liefert die nackten
+Namen, und gegen so einen ist Qt gebaut. Im ganzen Environment gibt es keine
+einzige DLL, die `ucnv_open` unbenannt ausfuehrt -- das Wheel bringt auch
+keine mit (nur `resources/icudtl.dat`, die Datendatei fuer WebEngine).
+
+Woher die ICU kommt: `pyvista -> vtk-base 9.7.0 -> qt6-main 6.12.0`, und
+qt6-main bringt conda's ICU mit.
+
+### Die Loesung, und warum diese
+
+Gemessen durchprobiert: **PySide6 6.8.3 laedt.** Es bringt sein Qt in sich
+geschlossen mit und fragt nicht nach einer fremden ICU. QtCore, QtWidgets,
+eine `QApplication` und ein Widget lassen sich erzeugen; `pyvistaqt 0.13.1`
+importiert daneben.
+
+Die Fassung ist deshalb in `pyproject.toml` und `environment.yml` **genau
+festgenagelt**, nicht mit `>=`. Eine Untergrenze haette beim naechsten
+`pip install` wieder 6.12 geholt.
+
+**Beim Zurueckgehen ist eine Falle aufgefallen:** `pip install
+PySide6==6.8.3` laesst `PySide6_Pdf` und `PySide6_WebEngine` in Fassung
+6.12.0.140 stehen. Werden die danach entfernt, nimmt pip Dateien mit, die
+inzwischen zu 6.8.3 gehoeren -- der Import scheitert dann mit "The specified
+**module** could not be found". Richtig ist, alle vier Pakete (PySide6,
+PySide6_Essentials, PySide6_Addons, shiboken6) zu entfernen, die Ordner
+`PySide6/` und `shiboken6/` zu loeschen und sauber neu zu installieren.
+
+### Was offen bleibt
+
+Die Begrenzung auf 6.8.3 haengt allein an conda's ICU. Wer PySide6 anheben
+will, muss `vtk` und `pyvista` aus PyPI holen; dann faellt `qt6-main` weg
+und mit ihm die fremde ICU. Das ist **nicht gemessen** und waere eine
+Aenderung an einer Stelle, die gerade laeuft -- vorgemerkt in
+`arbeitsstand.md`.
+
+## pymeshfix war installiert, obwohl es ausgeschlossen ist (18.10.2026)
+
+Beim Nachsehen, woher `qt6-main` kommt, fiel die Kette auf:
+
+    pymeshfix 0.18.1 -> pyvista -> vtk-base -> qt6-main
+
+**pymeshfix steht unter AGPL-3 und ist am 04.10.2026 ausdruecklich
+ausgeschlossen worden** (siehe `befunde.md`). Am 15.10. wurde es aus
+`environment.yml` und aus der Umgebungspruefung entfernt -- aus der
+**installierten** Umgebung aber nie. Dort lag es weiter.
+
+Benutzt wird es nicht: Im ganzen Quellbaum kommt der Name nur in zwei
+Fehlermeldungen vor, die ihn dem Nutzer als moegliche Abhilfe nennen, und in
+zwei Kommentaren, die begruenden, warum er nicht benutzt wird.
+
+Entfernt mit `conda remove --force-remove pymeshfix`. **Das `--force-remove`
+ist hier nicht Bequemlichkeit, sondern noetig:** Der gewoehnliche Weg haette
+eine Kaskade von rund 50 Paketen vorgeschlagen, darunter `matplotlib-base`,
+`sqlite` und `zlib`. conda sieht nicht, dass das ueber pip installierte
+pyMOTO matplotlib zur Laufzeit braucht; die Umgebung waere beschaedigt
+worden. Mit `--force-remove` faellt genau ein Paket weg, und pyvista,
+matplotlib, scipy, pyamg und PySide6 laufen danach nachweislich weiter.
+
+**Die Lehre fuer die Umgebung:** Eine Entscheidung gegen ein Paket ist erst
+umgesetzt, wenn sie auch im installierten Zustand steht. `environment.yml`
+beschreibt, was sein soll; was ist, sagt nur `conda list`.
