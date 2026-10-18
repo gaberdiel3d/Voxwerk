@@ -50,6 +50,13 @@ from strukturoptimierer.material import Werkstoffprofil
 
 BEKANNTE_VERSIONEN = (1,)
 
+# Konzept, "Pruefungen vor dem Rechnen": "Der Mindestdurchmesser in der
+# XY-Ebene und die Voxelgroesse muessen zusammenpassen; als Faustregel gilt
+# die dreifache Elementkante." Als Konstante, weil die Oberflaeche daraus die
+# obere Grenze ihres Voxelschiebers rechnet -- die Regel steht an einer
+# Stelle, nicht an zweien (Lektion 27).
+VOXELTEILER = 3.0
+
 FELDER_OBEN = (
     "version",
     "bauraum",
@@ -500,12 +507,17 @@ def _lies_lasten(
     return tuple(lager), tuple(kraefte), tuple(geschuetzt)
 
 
-def _warnungen(
+def vorgabenwarnungen(
     drucker: DruckerVorgaben, voxelgroesse_mm: float, bettflaechen: tuple[Bettflaeche, ...]
 ) -> tuple[str, ...]:
-    """Die Hinweise, die das Konzept als Warnung und nicht als Abbruch fuehrt."""
+    """Die Hinweise, die das Konzept als Warnung und nicht als Abbruch fuehrt.
+
+    Oeffentlich, weil die Oberflaeche sie waehrend des Einstellens braucht:
+    Wer am Voxelschieber zieht, soll sofort **denselben** Satz sehen, der
+    spaeter im Bericht steht -- nicht einen aehnlichen.
+    """
     hinweise: list[str] = []
-    if voxelgroesse_mm > drucker.min_durchmesser_xy_mm / 3.0:
+    if voxelgroesse_mm > drucker.min_durchmesser_xy_mm / VOXELTEILER:
         hinweise.append(
             f"Die Voxelgroesse {voxelgroesse_mm:.3g} mm ist groesser als ein Drittel des "
             f"kleinsten Durchmessers {drucker.min_durchmesser_xy_mm:.3g} mm. Die Faustregel "
@@ -607,7 +619,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         kraefte=kraefte,
         geschuetzt=geschuetzt,
         experte=experte,
-        warnungen=_warnungen(drucker, voxelgroesse, bettflaechen),
+        warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),
         quelle=pfad,
     )
 
