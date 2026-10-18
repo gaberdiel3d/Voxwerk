@@ -367,3 +367,135 @@ def _tetraedern(netz):
         msh = pfad / "netz.msh"
         vernetze_tetraeder(stl, msh, elementgroesse_mm=2.0)
         return lies_msh_tetraeder(msh)
+
+
+class TestFestigkeitAufDemGeglaettetenNetz:
+    """Die Luecke, die das Konzept in Ebene 3 verlangt und die kein
+    Meilenstein beansprucht hatte.
+
+    Konzept: "**Auswertung.** Dieselbe Festigkeitsformel wie in der
+    Optimierung, aus dem Spannungstensor je Element" und "Bei
+    Grenzwertueberschreitung im Nachweis meldet das Programm Auslastung und
+    Abweichung zum Voxel-FE."
+
+    **Hier hat der Vergleich seinen Sinn, nicht am Quader.** Ein Quader ist in
+    beiden Modellen exakt darstellbar; dort stimmen sie auf 0,02 Prozent
+    ueberein, und das zeigt nur, dass die Formel dieselbe ist. Erst das
+    geglaettete Netz hat die Kantenfase von Marching Cubes -- weniger
+    Material, also hoehere Spannung --, und genau diesen Unterschied soll der
+    Nachweis beziffern.
+    """
+
+    def test_das_geglaettete_netz_ist_hoeher_ausgelastet(self):
+        """Die Fase nimmt Material weg; die Spannung steigt entsprechend.
+
+        Dieselbe Richtung wie bei der Nachgiebigkeit, und aus demselben
+        Grund. Geprueft wird die Richtung und eine Schranke, nicht eine
+        Nachkommastelle -- die haengt am Netz.
+        """
+        from strukturoptimierer.material import Festigkeiten, Werkstoffprofil
+        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+
+        gitter, dichte = volles_voxelmodell()
+        netz = zu_netz(dichte, gitter, glaettungsschritte=0)
+        knoten, tets = _tetraedern(netz.copy())
+
+        profil = Werkstoffprofil(
+            name="PLA Nachweis",
+            steifigkeit=PLA,
+            festigkeit=Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0),
+            dichte_t_mm3=1.24e-9,
+        )
+        vergleich = vergleiche_festigkeit(dichte, gitter, knoten, tets, profil, zugfall())
+        assert vergleich.auslastung_voxel > 0.0
+        assert vergleich.abweichung > 0.0, vergleich.als_text()
+        assert vergleich.abweichung < 0.40, vergleich.als_text()
+
+    def test_beide_seiten_bewerten_etwas(self):
+        """Die Zone reicht `3 * h` von **jeder** der beiden Ebenen. Beim
+        Pruefkoerper (12 mm lang, h = 1) bleiben 6 mm in der Mitte -- waere er
+        kuerzer als `6 * h`, blieben beide Seiten leer, und der Vergleich
+        haette keinen Gegenstand."""
+        from strukturoptimierer.material import Festigkeiten, Werkstoffprofil
+        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+
+        gitter, dichte = volles_voxelmodell()
+        netz = zu_netz(dichte, gitter, glaettungsschritte=0)
+        knoten, tets = _tetraedern(netz.copy())
+        profil = Werkstoffprofil(
+            name="PLA Nachweis",
+            steifigkeit=PLA,
+            festigkeit=Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0),
+            dichte_t_mm3=1.24e-9,
+        )
+        vergleich = vergleiche_festigkeit(dichte, gitter, knoten, tets, profil, zugfall())
+        assert vergleich.bewertet_voxel > 0
+        assert vergleich.bewertet_netz > 0
+        assert vergleich.zone_mm == pytest.approx(3.0)
+
+
+class TestDieZoneMussAbsolutSein:
+    """**Der Befund, der diese Vorschrift korrigiert hat.**
+
+    Zuerst hingen Zone und Glaettungsradius an der Voxelkante (`3 * h` und
+    `h`). Gemessen am Zugstab stieg die Festigkeitsabweichung damit **mit**
+    feinerer Kante -- 7,8 auf 12,5 auf 15,0 Prozent --, waehrend die
+    Steifigkeitsabweichung fiel (17,1 auf 8,6 auf 5,3). Ein
+    Diskretisierungsfehler, der mit Verfeinerung waechst, ist keiner.
+
+    Die Ursache: `3 * h` schrumpft mit. Bei feinerem Gitter wurde **naeher an
+    die Einspannung** herangemessen, wo die Spannungsspitze sitzt, und
+    weniger geglaettet. Mit absolut festgehaltener Zone faellt sie auf 2,8
+    und 1,8 Prozent -- wie die Steifigkeit.
+
+    Dieser Test haelt die Richtung fest. Zwei Voxelkanten statt drei, weil
+    jede ein Tetraedernetz kostet.
+    """
+
+    def profil(self):
+        from strukturoptimierer.material import Festigkeiten, Werkstoffprofil
+
+        return Werkstoffprofil(
+            name="PLA Nachweis",
+            steifigkeit=PLA,
+            festigkeit=Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0),
+            dichte_t_mm3=1.24e-9,
+        )
+
+    def abweichung(self, h: float, zone_mm: float, radius_mm: float) -> float:
+        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+
+        gitter = Gitter(int(LAENGE / h), int(BREITE / h), int(HOEHE / h), h_mm=h)
+        dichte = np.ones(gitter.nel)
+        netz = zu_netz(dichte, gitter, glaettungsschritte=0)
+        knoten, tets = _tetraedern(netz.copy())
+        return vergleiche_festigkeit(
+            dichte,
+            gitter,
+            knoten,
+            tets,
+            self.profil(),
+            zugfall(),
+            zone_mm=zone_mm,
+            radius_mm=radius_mm,
+        ).abweichung
+
+    def test_mit_fester_zone_faellt_die_abweichung(self):
+        """Die Eigenschaft, die ein Nachweis haben muss: Das feinere Modell
+        liegt naeher am fertigen Netz."""
+        grob = self.abweichung(1.5, zone_mm=4.5, radius_mm=1.5)
+        fein = self.abweichung(0.75, zone_mm=4.5, radius_mm=1.5)
+        assert fein < grob, f"grob {grob:.2%}, fein {fein:.2%}"
+        assert abs(fein) < 0.05, f"fein {fein:.2%}"
+
+    def test_mit_mitschrumpfender_zone_steigt_sie(self):
+        """Die Gegenprobe, und der Grund, warum die Parameter da sind.
+
+        Das ist **kein** erwuenschtes Verhalten, sondern das dokumentierte
+        Artefakt. Der Test haelt es fest, damit niemand eine Messreihe ueber
+        mehrere Voxelkanten mit der Voreinstellung rechnet und das Ergebnis
+        fuer eine Eigenschaft des Bauteils haelt.
+        """
+        grob = self.abweichung(1.5, zone_mm=4.5, radius_mm=1.5)
+        fein_gekoppelt = self.abweichung(0.75, zone_mm=2.25, radius_mm=0.75)
+        assert fein_gekoppelt > grob, f"grob {grob:.2%}, gekoppelt {fein_gekoppelt:.2%}"

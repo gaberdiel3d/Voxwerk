@@ -200,6 +200,20 @@ def nachgiebigkeit_netzmodell(
     Returns:
         Nachgiebigkeit, Zahl der Freiheitsgrade und Zahl der Tetraeder.
     """
+    basis, ergebnis = _loese_netzmodell_roh(knoten, tetraeder, c_matrix, fall, ordnung)
+    return ergebnis.nachgiebigkeit, ergebnis.ndof, ergebnis.anzahl_tetraeder
+
+
+def _loese_netzmodell_roh(knoten, tetraeder, c_matrix, fall, ordnung: int = 2):
+    """Netz aufbauen, lagern, belasten, loesen -- und beides zurueckgeben.
+
+    **Herausgeloest, weil zwei Nachweise denselben Aufbau brauchen.** Der
+    Steifigkeitsvergleich braucht nur die Nachgiebigkeit, der
+    Festigkeitsnachweis zusaetzlich Basis und Verschiebungsfeld fuer die
+    Spannungen. Zwei Aufbauten waeren zwei Gelegenheiten, Lager oder Last
+    verschieden zu setzen -- und dann maesse der Vergleich die Vorrichtung
+    statt das Netz (Lektion 27).
+    """
     basis = baue_basis(knoten, tetraeder, ordnung=ordnung)
     punkte = doflagen(basis)
     abmessung = float(np.ptp(punkte, axis=0).max())
@@ -223,8 +237,7 @@ def nachgiebigkeit_netzmodell(
         (1.0, 1.0, 1.0),
     )
     kraft = _auf_gesamtkraft(roh, fall.kraft_N)
-    ergebnis = loese_tetraeder(basis, c_matrix, gelagert, kraft)
-    return ergebnis.nachgiebigkeit, ergebnis.ndof, ergebnis.anzahl_tetraeder
+    return basis, loese_tetraeder(basis, c_matrix, gelagert, kraft)
 
 
 def vergleiche_steifigkeit(
@@ -261,3 +274,99 @@ def vergleiche_steifigkeit(
         volumen_voxel_mm3=volumen_voxel,
         volumen_netz_mm3=float(tetraedervolumen(knoten, tetraeder).sum()),
     )
+
+
+def _loese_netzmodell(knoten, tetraeder, profil, fall, ordnung: int = 2):
+    """Wie `_loese_netzmodell_roh`, nur mit Werkstoffprofil statt Matrix."""
+    from strukturoptimierer.material import steifigkeit
+
+    return _loese_netzmodell_roh(knoten, tetraeder, steifigkeit(profil.steifigkeit), fall, ordnung)
+
+
+def auslastung_voxelmodell(
+    dichte: np.ndarray,
+    gitter: Gitter,
+    profil,
+    fall: Nachweisfall,
+    e_min: float = 1e-9,
+    verfahren: str = "automatisch",
+    zone_mm: float | None = None,
+) -> tuple[float, int]:
+    """Die hoechste Auslastung des Voxelmodells unter dem Nachweisfall.
+
+    **Dieselbe Vorschrift wie der Nachweisschritt aus M6**, nur mit Lager und
+    Last als Ebenen statt aus Auswahlobjekten: binarisiert bei 0,5, geglaettet
+    ueber die Nachbarelemente, Lasteinleitungszonen ausgenommen,
+    Sicherheitsfaktor eingerechnet. Die Gegenseite auf dem Tetraedernetz
+    nimmt denselben **physikalischen** Bereich aus und glaettet ueber dieselbe
+    Weite -- siehe `validation/festigkeit_netz.py`.
+
+    Returns:
+        Die hoechste geglaettete Auslastung und die Zahl der bewerteten
+        Elemente.
+
+    Raises:
+        ValueError: bei falscher Feldlaenge oder wenn nichts zu bewerten
+            bleibt.
+    """
+    from strukturoptimierer.material import steifigkeit
+    from strukturoptimierer.strength.auswertung import (
+        glaette_elementwerte,
+        lasteinleitungszone,
+    )
+    from strukturoptimierer.strength.spannung import elementspannungen
+    from strukturoptimierer.strength.versagen import auslastung
+
+    rho = np.asarray(dichte, dtype=np.float64).ravel()
+    if rho.shape != (gitter.nel,):
+        raise ValueError(
+            f"Das Dichtefeld muss die Form ({gitter.nel},) haben, angegeben ist {rho.shape}."
+        )
+    materiell = rho > 0.5
+    if not np.any(materiell):
+        raise ValueError(
+            "Nach der Binarisierung bei 0,5 ist kein Material uebrig -- da ist nichts "
+            "nachzurechnen."
+        )
+
+    knoten = gitter.knotenkoordinaten()
+    tol = 1e-9 * max(gitter.h_mm, 1.0)
+    gelagert = np.abs(knoten[:, fall.lager_achse] - fall.lager_ebene_mm) < tol
+    belastet = np.abs(knoten[:, fall.last_achse] - fall.last_ebene_mm) < tol
+    if not np.any(gelagert):
+        raise ValueError(
+            f"Auf der Lagerebene {fall.lager_achse} = {fall.lager_ebene_mm} liegt kein Knoten."
+        )
+
+    c = steifigkeit(profil.steifigkeit)
+    operator = FEOperator(gitter, c, gitter.freiheitsgrade(np.flatnonzero(gelagert)))
+    roh_last = flaechenlast_auf_ebene(
+        gitter, materiell, fall.last_achse, fall.last_ebene_mm, (1.0, 1.0, 1.0)
+    )
+    kraft = _auf_gesamtkraft(roh_last, fall.kraft_N)
+    skalierung = simp_skalierung(materiell.astype(np.float64), e_min=e_min, strafexponent=1.0)
+    u = operator.loese(skalierung, kraft, verfahren=verfahren)
+
+    # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
+    werte = auslastung(elementspannungen(operator, u), profil) * materiell
+    geglaettet = glaette_elementwerte(werte, gitter, materiell)
+    # **Die Zone in Millimetern, auf Elementlagen umgerechnet.** Beide Seiten
+    # des Vergleichs muessen denselben physikalischen Bereich ausnehmen; eine
+    # an die Voxelkante gekoppelte Zone schrumpft beim Verfeinern mit, und
+    # dann misst der Vergleich seine eigene Vorschrift (siehe
+    # `validation/festigkeit_netz.py`).
+    from strukturoptimierer.strength.auswertung import NACHBARLAGEN
+
+    lagen = NACHBARLAGEN if zone_mm is None else max(int(round(zone_mm / gitter.h_mm)) - 1, 0)
+    ausgenommen = lasteinleitungszone(
+        gitter,
+        [np.flatnonzero(gelagert), np.flatnonzero(belastet)],
+        lagen=lagen,
+    )
+    bewertbar = materiell & ~ausgenommen
+    if not np.any(bewertbar):
+        raise ValueError(
+            "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Element uebrig -- "
+            "das Bauteil ist zu klein gegenueber Lager und Last."
+        )
+    return float(geglaettet[bewertbar].max()), int(np.count_nonzero(bewertbar))
