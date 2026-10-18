@@ -44,6 +44,20 @@ class Loeser(Protocol):
         """Loest K u = rechte_seite."""
         ...
 
+    def speicher_bytes(self) -> int:
+        """Wie viele Bytes die eigenen Datenstrukturen belegen.
+
+        **Gezaehlt, nicht gemessen.** Der Planer soll den Speicher vor dem
+        Lauf nennen (Konzept, "Regeln fuer die Numerik"). Der
+        Prozessspeicher waere die ehrlichere Groesse, aber er haengt an der
+        Speicherbereinigung und an allem, was vorher lief -- zweimal
+        dieselbe Aufgabe ergibt zwei Zahlen. Gezaehlte Felder sind
+        wiederholbar und nachrechenbar. Was fehlt, sind Zwischenergebnisse
+        und der Rest des Prozesses; der Loeser ist bei dieser Aufgabe
+        jedoch der groesste Posten.
+        """
+        ...
+
 
 class DirekterLoeser:
     """Direkte Zerlegung mit SciPy (SuperLU).
@@ -60,6 +74,20 @@ class DirekterLoeser:
     def solve(self, rechte_seite: np.ndarray) -> np.ndarray:
         """Loest K u = rechte_seite."""
         return np.asarray(self._zerlegung.solve(np.asarray(rechte_seite, dtype=np.float64)))
+
+    def speicher_bytes(self) -> int:
+        """Die Bytes von L und U samt Zeigern und Permutationen.
+
+        Gerechnet aus `nnz` statt aus `L` und `U` selbst: Der Zugriff auf
+        diese beiden Eigenschaften baut die Matrizen jedes Mal neu auf und
+        wuerde den Speicher, den wir schaetzen wollen, zwischenzeitlich
+        verdoppeln.
+
+        Je Nichtnull ein Wert (8 Byte) und ein Zeilenindex (4 Byte), dazu
+        je Matrix ein Spaltenzeiger und die beiden Permutationen.
+        """
+        n = int(self._zerlegung.shape[0])
+        return int(self._zerlegung.nnz) * 12 + 2 * (n + 1) * 4 + 2 * n * 4
 
 
 class AmgLoeser:
@@ -142,6 +170,25 @@ class AmgLoeser:
                 "fuer die Kondition der Aufgabe ist."
             )
         return u
+
+    def speicher_bytes(self) -> int:
+        """Die Bytes aller Ebenen der Hierarchie.
+
+        Je Ebene die Systemmatrix, die beiden Uebertragungen und der
+        Nahnullraum. **Die Systemmatrix der feinsten Ebene ist mitgezaehlt**
+        -- sie ist Teil dessen, was die Hierarchie haelt, und der Planer
+        weist den Speicher der Matrix daneben noch einmal fuer sich aus.
+        """
+        summe = 0
+        for ebene in self._hierarchie.levels:
+            for name in ("A", "P", "R"):
+                feld = getattr(ebene, name, None)
+                if feld is not None and hasattr(feld, "data"):
+                    summe += int(feld.data.nbytes + feld.indices.nbytes + feld.indptr.nbytes)
+            nahnullraum = getattr(ebene, "B", None)
+            if nahnullraum is not None:
+                summe += int(np.asarray(nahnullraum).nbytes)
+        return summe
 
 
 def starrkoerpermoden(knotenkoordinaten: np.ndarray) -> np.ndarray:
