@@ -292,6 +292,11 @@ class Konfiguration:
     bettflaechen: tuple[Bettflaeche, ...]
     richtung_wahl: str
     material: Werkstoffprofil
+    material_name: str
+    """Der **Dateiname** des Profils (`pla_basic`), nicht sein Anzeigename
+    (`PLA Basic`). Gebraucht, um die Datei wieder schreiben zu koennen --
+    ohne ihn liesse sich eine gelesene Konfiguration nicht zurueckschreiben,
+    und genau das verlangt das Konzept von der Oberflaeche."""
     voxelgroesse_mm: float
     ziel: ZielAngabe
     lager: tuple[LagerAngabe, ...]
@@ -613,6 +618,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         bettflaechen=bettflaechen,
         richtung_wahl=richtung_wahl,
         material=material,
+        material_name=daten["material"],
         voxelgroesse_mm=voxelgroesse,
         ziel=ziel,
         lager=lager,
