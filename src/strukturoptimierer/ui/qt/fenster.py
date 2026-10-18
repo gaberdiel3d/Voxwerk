@@ -1,0 +1,612 @@
+"""Das Hauptfenster der Oberflaeche.
+
+Konzept, "Oberflaeche": "Vorbild fuer die Eingabe ist der Dialog 'Generate
+Study' in Solid Edge: ein schmaler Dialog mit einem Schieber fuer die
+Rechenqualitaet samt ungefaehrer Rechenzeit, einem Schieber fuer die
+Massenreduktion von 5 % bis 95 %, den Feldern Ausgangsmasse und Zielmasse
+und den Knoepfen Generieren, Schliessen und Hilfe."
+
+## Was hier nicht steht
+
+Keine Umrechnung, keine Grenze, kein Warntext. Die Masse rechnet
+`ui.eingabe.massenbild`, die obere Schiebergrenze `groesste_voxelgroesse_mm`,
+die Warnungen `config.lesen.vorgabenwarnungen`, die Pruefansicht
+`ui.pruefansicht`. Dieses Modul legt Felder aufs Fenster und verbindet
+Signale -- mehr nicht. Wer das aufweicht, bekommt Rechenlogik, die sich nur
+noch durch Klicken pruefen laesst.
+
+## Die Aufgabe wird nicht bei jedem Zug neu gebaut
+
+Die Massen haengen am voxelisierten Bauteil, und der Aufbau kostet Zeit
+(gemessen 8,8 s am Beispielteil, siehe `befunde.md`). Die
+**Gewichtsreduktion** aendert daran nichts -- sie ist reine Arithmetik auf
+der Ausgangsmasse und wird sofort angezeigt. Die **Voxelgroesse** aendert
+die Voxelisierung; dort steht die Anzeige auf "veraltet", bis der Nutzer
+'Uebernehmen' drueckt. Lieber eine ehrlich veraltete Zahl als ein Fenster,
+das bei jedem Zug am Schieber einfriert.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6 import QtCore, QtGui, QtWidgets
+
+from strukturoptimierer.config.lesen import lies_konfiguration, vorgabenwarnungen
+from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
+from strukturoptimierer.config.schreiben import schreibe_konfiguration
+from strukturoptimierer.report.bericht import als_html
+from strukturoptimierer.ui.eingabe import (
+    groesste_voxelgroesse_mm,
+    massenbild,
+    reduktion_aus_zielmasse,
+)
+from strukturoptimierer.ui.pruefansicht import pruefansicht
+from strukturoptimierer.ui.qt.bausteine import Klappbereich
+
+# Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
+# ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
+SCHIEBER_JE_MM = 100
+# Nach unten laesst das Konzept nichts verlauten (siehe `ui.eingabe`). Der
+# Schieber muss trotzdem irgendwo anfangen; was eine feine Kante kostet,
+# sagt die Zeile darunter, nicht eine Sperre.
+KLEINSTE_KANTE_MM = 0.1
+
+
+class Hauptfenster(QtWidgets.QMainWindow):
+    """Dialog links, Modellansicht rechts."""
+
+    def __init__(self, pfad: Path | None = None) -> None:
+        super().__init__()
+        self.setWindowTitle("Strukturoptimierer")
+        self.resize(1200, 760)
+
+        self.pfad: Path | None = None
+        self.konfiguration = None
+        self.aufbau = None
+        self._veraltet = False
+
+        self._baue_menue()
+        self._baue_inhalt()
+        self._setze_bedienbar(False)
+        if pfad is not None:
+            self.oeffne(Path(pfad))
+
+    # ----------------------------------------------------------------- #
+    # Aufbau
+    # ----------------------------------------------------------------- #
+
+    def _baue_menue(self) -> None:
+        datei = self.menuBar().addMenu("&Datei")
+        oeffnen = QtGui.QAction("&Oeffnen ...", self)
+        oeffnen.setShortcut(QtGui.QKeySequence.StandardKey.Open)
+        oeffnen.triggered.connect(self._oeffnen_waehlen)
+        datei.addAction(oeffnen)
+
+        self._speichern = QtGui.QAction("&Speichern", self)
+        self._speichern.setShortcut(QtGui.QKeySequence.StandardKey.Save)
+        self._speichern.triggered.connect(self._speichern_jetzt)
+        datei.addAction(self._speichern)
+
+        datei.addSeparator()
+        schliessen = QtGui.QAction("Schlie&ssen", self)
+        schliessen.triggered.connect(self.close)
+        datei.addAction(schliessen)
+
+    def _baue_inhalt(self) -> None:
+        geteilt = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
+        geteilt.addWidget(self._baue_dialog())
+        geteilt.addWidget(self._baue_ansicht())
+        geteilt.setStretchFactor(0, 0)
+        geteilt.setStretchFactor(1, 1)
+        geteilt.setSizes([380, 820])
+        self.setCentralWidget(geteilt)
+        self.statusBar().showMessage("Keine Konfiguration geoeffnet.")
+
+    def _baue_dialog(self) -> QtWidgets.QWidget:
+        rahmen = QtWidgets.QWidget()
+        spalte = QtWidgets.QVBoxLayout(rahmen)
+        spalte.setContentsMargins(10, 10, 10, 10)
+
+        self._bauteil = QtWidgets.QLabel("—")
+        self._bauteil.setWordWrap(True)
+        spalte.addWidget(self._bauteil)
+
+        spalte.addWidget(self._baue_optimierung())
+        spalte.addWidget(self._baue_drucker())
+        spalte.addWidget(self._baue_material())
+
+        self._warnfeld = QtWidgets.QLabel("")
+        self._warnfeld.setWordWrap(True)
+        self._warnfeld.setStyleSheet("QLabel { color: #b06000; }")
+        spalte.addWidget(self._warnfeld)
+
+        spalte.addStretch(1)
+        spalte.addLayout(self._baue_knoepfe())
+        return rahmen
+
+    def _baue_optimierung(self) -> Klappbereich:
+        bereich = Klappbereich("Optimierung", self._kurz_optimierung, offen=True)
+
+        self._voxel = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self._voxel.setRange(int(KLEINSTE_KANTE_MM * SCHIEBER_JE_MM), 200)
+        self._voxel.valueChanged.connect(self._voxel_geaendert)
+        bereich.zeile("Voxelgroesse", self._voxel)
+
+        self._voxeltext = QtWidgets.QLabel("—")
+        bereich.zeile("", self._voxeltext)
+
+        self._reduktion = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self._reduktion.setRange(5, 95)
+        self._reduktion.setValue(60)
+        self._reduktion.valueChanged.connect(self._reduktion_geaendert)
+        bereich.zeile("Gewichtsreduktion", self._reduktion)
+
+        # Ein Schieber ohne seinen Wert zwingt zum Schaetzen. Der Wert steht
+        # zwar in der eingeklappten Zusammenfassung -- aber gerade wer den
+        # Bereich offen hat, sieht sie nicht.
+        self._reduktionstext = QtWidgets.QLabel("60 %")
+        bereich.zeile("", self._reduktionstext)
+
+        self._ausgangsmasse = QtWidgets.QLabel("—")
+        bereich.zeile("Ausgangsmasse", self._ausgangsmasse)
+
+        self._zielmasse = QtWidgets.QDoubleSpinBox()
+        self._zielmasse.setSuffix(" g")
+        self._zielmasse.setDecimals(2)
+        self._zielmasse.setRange(0.01, 1e7)
+        self._zielmasse.setKeyboardTracking(False)
+        self._zielmasse.valueChanged.connect(self._zielmasse_geaendert)
+        bereich.zeile("Zielmasse", self._zielmasse)
+
+        self._bauteilmasse = QtWidgets.QLabel("—")
+        bereich.zeile("erwartetes Bauteil", self._bauteilmasse)
+
+        self._optimierung = bereich
+        return bereich
+
+    def _baue_drucker(self) -> Klappbereich:
+        bereich = Klappbereich("Drucker", self._kurz_drucker)
+        self._druckerprofil = QtWidgets.QComboBox()
+        self._druckerprofil.addItem("(aus der Datei)")
+        bereich.zeile("Profil", self._druckerprofil)
+
+        self._schichthoehe = self._zahl(" mm", 0.01, 5.0, 2)
+        self._winkel = self._zahl(" Grad", 0.0, 90.0, 1)
+        self._bruecke = self._zahl(" mm", 0.0, 500.0, 1)
+        self._durchmesser = self._zahl(" mm", 0.01, 100.0, 2)
+        bereich.zeile("Schichthoehe", self._schichthoehe)
+        bereich.zeile("Ueberhangwinkel", self._winkel)
+        bereich.zeile("Brueckenlaenge", self._bruecke)
+        bereich.zeile("kleinster Durchmesser XY", self._durchmesser)
+        self._drucker = bereich
+        return bereich
+
+    def _baue_material(self) -> Klappbereich:
+        bereich = Klappbereich("Material", self._kurz_material)
+        self._materialprofil = QtWidgets.QComboBox()
+        bereich.zeile("Profil", self._materialprofil)
+        self._sicherheit = self._zahl("", 1.0, 20.0, 2)
+        self._sicherheit.setReadOnly(True)
+        bereich.zeile("Sicherheitsfaktor", self._sicherheit)
+        self._material = bereich
+        return bereich
+
+    def _zahl(self, einheit: str, klein: float, gross: float, stellen: int):
+        feld = QtWidgets.QDoubleSpinBox()
+        feld.setSuffix(einheit)
+        feld.setDecimals(stellen)
+        feld.setRange(klein, gross)
+        feld.setKeyboardTracking(False)
+        feld.valueChanged.connect(self._vorgaben_geaendert)
+        return feld
+
+    def _baue_knoepfe(self) -> QtWidgets.QHBoxLayout:
+        reihe = QtWidgets.QHBoxLayout()
+        self._knopf_uebernehmen = QtWidgets.QPushButton("Uebernehmen")
+        self._knopf_uebernehmen.clicked.connect(self._uebernehmen)
+        self._knopf_pruefen = QtWidgets.QPushButton("Pruefansicht")
+        self._knopf_pruefen.clicked.connect(self._zeige_pruefansicht)
+        reihe.addWidget(self._knopf_uebernehmen)
+        reihe.addWidget(self._knopf_pruefen)
+        return reihe
+
+    def _baue_ansicht(self) -> QtWidgets.QWidget:
+        from pyvistaqt import QtInteractor
+
+        rahmen = QtWidgets.QFrame()
+        anordnung = QtWidgets.QVBoxLayout(rahmen)
+        anordnung.setContentsMargins(0, 0, 0, 0)
+        self.ansicht = QtInteractor(rahmen)
+        anordnung.addWidget(self.ansicht.interactor)
+        self.ansicht.add_axes()
+        return rahmen
+
+    # ----------------------------------------------------------------- #
+    # Zusammenfassungen der eingeklappten Bereiche
+    # ----------------------------------------------------------------- #
+
+    def _kurz_optimierung(self) -> str:
+        if self.konfiguration is None:
+            return ""
+        return f"{self._voxel.value() / SCHIEBER_JE_MM:.2f} mm, {self._reduktion.value()} %"
+
+    def _kurz_drucker(self) -> str:
+        if self.konfiguration is None:
+            return ""
+        return (
+            f"{self._schichthoehe.value():.2f} mm, {self._winkel.value():.0f}°, "
+            f"d_min {self._durchmesser.value():.2f} mm"
+        )
+
+    def _kurz_material(self) -> str:
+        if self.konfiguration is None:
+            return ""
+        return f"{self._materialprofil.currentText()}, S = {self._sicherheit.value():.2f}"
+
+    # ----------------------------------------------------------------- #
+    # Laden
+    # ----------------------------------------------------------------- #
+
+    def _oeffnen_waehlen(self) -> None:
+        name, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "Konfiguration oeffnen", "", "Konfiguration (*.yaml *.yml)"
+        )
+        if name:
+            self.oeffne(Path(name))
+
+    def oeffne(self, pfad: Path) -> None:
+        """Liest eine Konfiguration und baut die Aufgabe auf."""
+        try:
+            konfiguration = lies_konfiguration(pfad)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, "Konfiguration", str(fehler))
+            return
+
+        self.pfad = pfad
+        self.konfiguration = konfiguration
+        self._fuelle_felder()
+        self._setze_bedienbar(True)
+        self._uebernehmen()
+
+    def _fuelle_felder(self) -> None:
+        k = self.konfiguration
+        assert k is not None
+        for feld in (
+            self._voxel,
+            self._reduktion,
+            self._schichthoehe,
+            self._winkel,
+            self._bruecke,
+            self._durchmesser,
+            self._zielmasse,
+        ):
+            feld.blockSignals(True)
+
+        d = k.drucker
+        self._schichthoehe.setValue(d.schichthoehe_mm)
+        self._winkel.setValue(d.ueberhangwinkel_grad)
+        self._bruecke.setValue(d.bruecken_laenge_mm)
+        self._durchmesser.setValue(d.min_durchmesser_xy_mm)
+        # **Erst die Grenze, dann der Wert.** Andersherum schneidet der
+        # Schieber den Wert aus der Datei stillschweigend zurecht -- genau
+        # das ist beim ersten Probelauf passiert: Aus h = 2,0 mm wurden
+        # 1,0 mm und aus 46.800 Elementen 318.087, ohne ein Wort.
+        self._setze_voxelgrenze(d.min_durchmesser_xy_mm, k.voxelgroesse_mm)
+        self._voxel.setValue(int(round(k.voxelgroesse_mm * SCHIEBER_JE_MM)))
+        if k.ziel.einheit == "prozent":
+            self._reduktion.setValue(int(round(k.ziel.wert)))
+        self._sicherheit.setValue(k.material.sicherheitsfaktor)
+
+        self._materialprofil.clear()
+        try:
+            namen = liste_profilnamen(Path(self.pfad).parent / "materials")
+        except ValueError:
+            namen = (k.material_name,)
+        self._materialprofil.addItems(namen)
+        if k.material_name in namen:
+            self._materialprofil.setCurrentText(k.material_name)
+
+        self._druckerprofil.clear()
+        self._druckerprofil.addItem("(aus der Datei)")
+        try:
+            self._druckerprofil.addItems(liste_profilnamen(_druckerordner(self.pfad)))
+        except ValueError:
+            pass
+        self._druckerprofil.currentTextChanged.connect(self._druckerprofil_gewaehlt)
+
+        for feld in (
+            self._voxel,
+            self._reduktion,
+            self._schichthoehe,
+            self._winkel,
+            self._bruecke,
+            self._durchmesser,
+            self._zielmasse,
+        ):
+            feld.blockSignals(False)
+
+        self._bauteil.setText(
+            f"<b>{k.bauraum_datei.name}</b><br>Lage: {k.richtung_wahl}, "
+            f"{_anzahl(len(k.lager), 'Lager', 'Lager')}, "
+            f"{_anzahl(len(k.kraefte), 'Kraft', 'Kraefte')}, "
+            f"{_anzahl(len(k.geschuetzt), 'geschuetzter Bereich', 'geschuetzte Bereiche')}"
+        )
+
+    def _setze_bedienbar(self, an: bool) -> None:
+        for teil in (self._knopf_uebernehmen, self._knopf_pruefen):
+            teil.setEnabled(an)
+        self._speichern.setEnabled(an)
+
+    # ----------------------------------------------------------------- #
+    # Reaktionen
+    # ----------------------------------------------------------------- #
+
+    def _reduktion_geaendert(self) -> None:
+        self._reduktionstext.setText(f"{self._reduktion.value()} %")
+        self._zeige_massen()
+        self._optimierung.aktualisiere()
+
+    def _zielmasse_geaendert(self) -> None:
+        """Konzept: "eine Eingabe der Zielmasse stellt den Prozentwert um"."""
+        if self.aufbau is None:
+            return
+        ausgang = self.aufbau.aufgabe.entwurfsraum_masse_t() * 1e6
+        try:
+            prozent = reduktion_aus_zielmasse(self._zielmasse.value(), ausgang)
+        except ValueError as fehler:
+            self.statusBar().showMessage(str(fehler), 8000)
+            self._zeige_massen()
+            return
+        self._reduktion.blockSignals(True)
+        self._reduktion.setValue(int(round(prozent)))
+        self._reduktion.blockSignals(False)
+        self._reduktionstext.setText(f"{self._reduktion.value()} %")
+        self._zeige_massen()
+        self._optimierung.aktualisiere()
+
+    def _voxel_geaendert(self) -> None:
+        self._veraltet = True
+        self._zeige_voxel()
+        self._optimierung.aktualisiere()
+
+    def _vorgaben_geaendert(self) -> None:
+        self._veraltet = True
+        self._setze_voxelgrenze(self._durchmesser.value(), self._voxel.value() / SCHIEBER_JE_MM)
+        self._zeige_voxel()
+        self._zeige_warnungen()
+        self._drucker.aktualisiere()
+        self._material.aktualisiere()
+
+    def _druckerprofil_gewaehlt(self, name: str) -> None:
+        if not name or name.startswith("("):
+            return
+        try:
+            profil = finde_druckerprofil(name, _druckerordner(self.pfad))
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, "Druckerprofil", str(fehler))
+            return
+        v = profil.vorgaben
+        self._schichthoehe.setValue(v.schichthoehe_mm)
+        self._winkel.setValue(v.ueberhangwinkel_grad)
+        self._bruecke.setValue(v.bruecken_laenge_mm)
+        self._durchmesser.setValue(v.min_durchmesser_xy_mm)
+
+    # ----------------------------------------------------------------- #
+    # Anzeige
+    # ----------------------------------------------------------------- #
+
+    def _setze_voxelgrenze(self, d_min_mm: float, mindestens_mm: float = 0.0) -> None:
+        """Stellt den Schieber auf den Bereich, den d_min zulaesst.
+
+        Der Hoechstwert ist `d_min / 3` -- aber **nie kleiner als der Wert,
+        der schon eingestellt ist**. Das Konzept fuehrt die Regel als
+        Warnung, nicht als Abbruch; ein Schieber, der eine gueltige
+        Konfiguration nicht darstellen kann, wuerde sie beim Oeffnen
+        veraendern.
+        """
+        grenze = max(groesste_voxelgroesse_mm(d_min_mm), mindestens_mm)
+        oben = max(int(round(grenze * SCHIEBER_JE_MM)), self._voxel.minimum() + 1)
+        war = self._voxel.value()
+        self._voxel.blockSignals(True)
+        self._voxel.setMaximum(oben)
+        self._voxel.setValue(min(war, oben))
+        self._voxel.blockSignals(False)
+
+    def _zeige_voxel(self) -> None:
+        h = self._voxel.value() / SCHIEBER_JE_MM
+        grenze = groesste_voxelgroesse_mm(self._durchmesser.value())
+        text = f"{h:.2f} mm (hoechstens {grenze:.2f} mm)"
+        if self.aufbau is not None and self._veraltet:
+            text += " — Anzeige veraltet, 'Uebernehmen' drueckt neu durch"
+        self._voxeltext.setText(text)
+
+    def _zeige_massen(self) -> None:
+        if self.aufbau is None:
+            return
+        a = self.aufbau.aufgabe
+        bild = massenbild(
+            a.entwurfsraum_masse_t(), a.geschuetzte_masse_t(), float(self._reduktion.value())
+        )
+        self._ausgangsmasse.setText(f"{bild.entwurfsraum_g:.2f} g")
+        self._bauteilmasse.setText(
+            f"{bild.bauteil_g:.2f} g  (davon {bild.geschuetzt_g:.2f} g geschuetzt)"
+        )
+        self._zielmasse.blockSignals(True)
+        self._zielmasse.setValue(bild.ziel_entwurfsraum_g)
+        self._zielmasse.blockSignals(False)
+
+    def _zeige_warnungen(self) -> None:
+        if self.konfiguration is None:
+            return
+        from strukturoptimierer.core import DruckerVorgaben
+
+        try:
+            drucker = DruckerVorgaben(
+                schichthoehe_mm=self._schichthoehe.value(),
+                ueberhangwinkel_grad=self._winkel.value(),
+                bruecken_laenge_mm=self._bruecke.value(),
+                min_durchmesser_xy_mm=self._durchmesser.value(),
+            )
+        except ValueError as fehler:
+            self._warnfeld.setText(str(fehler))
+            return
+        hinweise = vorgabenwarnungen(
+            drucker, self._voxel.value() / SCHIEBER_JE_MM, self.konfiguration.bettflaechen
+        )
+        self._warnfeld.setText("\n\n".join(hinweise))
+
+    # ----------------------------------------------------------------- #
+    # Tun
+    # ----------------------------------------------------------------- #
+
+    def aktuelle_konfiguration(self):
+        """Die Konfiguration mit dem, was im Dialog steht."""
+        from dataclasses import replace
+
+        from strukturoptimierer.config.lesen import ZielAngabe
+        from strukturoptimierer.core import DruckerVorgaben
+
+        k = self.konfiguration
+        assert k is not None
+        return replace(
+            k,
+            drucker=DruckerVorgaben(
+                schichthoehe_mm=self._schichthoehe.value(),
+                ueberhangwinkel_grad=self._winkel.value(),
+                bruecken_laenge_mm=self._bruecke.value(),
+                min_durchmesser_xy_mm=self._durchmesser.value(),
+            ),
+            voxelgroesse_mm=self._voxel.value() / SCHIEBER_JE_MM,
+            ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
+        )
+
+    def _uebernehmen(self) -> None:
+        """Baut die Aufgabe neu -- das Teure, deshalb auf Knopfdruck."""
+        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+
+        self.statusBar().showMessage("Bauteil wird voxelisiert ...")
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        QtWidgets.QApplication.processEvents()
+        try:
+            self.aufbau = baue_aufgabe(
+                self.aktuelle_konfiguration(), bettflaeche=self.konfiguration.richtung_wahl
+            )
+        except (OSError, ValueError, RuntimeError) as fehler:
+            self.statusBar().showMessage("Aufbau fehlgeschlagen.")
+            QtWidgets.QMessageBox.critical(self, "Aufbau", str(fehler))
+            return
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+
+        self._veraltet = False
+        self._zeige_modell()
+        self._zeige_massen()
+        self._zeige_voxel()
+        self._zeige_warnungen()
+        for bereich in (self._optimierung, self._drucker, self._material):
+            bereich.aktualisiere()
+        g = self.aufbau.aufgabe.gitter
+        self.statusBar().showMessage(
+            f"{g.nelx} x {g.nely} x {g.nelz} = {g.nel} Elemente, "
+            f"Voxelvolumen {self.aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen"
+        )
+
+    def _zeige_modell(self) -> None:
+        """Das Bauteil in der Modellansicht."""
+        import pyvista as pv
+
+        if self.aufbau is None:
+            return
+        netz = self.aufbau.geometrie.netz
+        self.ansicht.clear()
+        flaeche = pv.PolyData(netz.vertices, _flaechen(netz.faces))
+        self.ansicht.add_mesh(flaeche, color="lightsteelblue", opacity=0.45, show_edges=False)
+        self.ansicht.add_axes()
+        # **Erst die Blickrichtung, dann einpassen** -- andersherum passt
+        # pyvista die alte Richtung ein und dreht danach.
+        self.ansicht.view_isometric()
+        self.ansicht.reset_camera()
+        # **Und danach noch einmal, wenn das Fenster steht.** Beim Oeffnen
+        # hat der Teiler seine endgueltige Breite noch nicht; eine Kamera,
+        # die auf das halbfertige Fenster eingepasst wurde, schneidet das
+        # Bauteil an. Genau so sah der erste Probelauf aus.
+        QtCore.QTimer.singleShot(0, self._kamera_einpassen)
+
+    def _kamera_einpassen(self) -> None:
+        """Passt die Kamera auf die jetzige Fenstergroesse ein."""
+        self.ansicht.view_isometric()
+        self.ansicht.reset_camera()
+        self.ansicht.render()
+
+    def resizeEvent(self, ereignis) -> None:  # noqa: N802 -- Qt gibt den Namen vor
+        """Beim Groesserziehen das Bauteil im Bild halten."""
+        super().resizeEvent(ereignis)
+        if self.aufbau is not None:
+            self.ansicht.reset_camera()
+
+    def _zeige_pruefansicht(self) -> None:
+        if self.aufbau is None:
+            return
+        bericht = pruefansicht(self.aufbau.aufgabe, warnungen=self.aufbau.warnungen)
+        fenster = QtWidgets.QDialog(self)
+        fenster.setWindowTitle("Pruefansicht")
+        fenster.resize(760, 640)
+        anordnung = QtWidgets.QVBoxLayout(fenster)
+        text = QtWidgets.QTextBrowser()
+        text.setHtml(als_html(bericht))
+        anordnung.addWidget(text)
+        fenster.exec()
+
+    def _speichern_jetzt(self) -> None:
+        if self.konfiguration is None or self.pfad is None:
+            return
+        name, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Konfiguration speichern", str(self.pfad), "Konfiguration (*.yaml)"
+        )
+        if not name:
+            return
+        # **Erst sagen, dann tun.** YAML verliert Kommentare beim Lesen; ein
+        # von Hand geschriebener Erklaertext waere nach dem Speichern weg.
+        antwort = QtWidgets.QMessageBox.question(
+            self,
+            "Speichern",
+            "Kommentare in der Datei gehen beim Speichern verloren -- YAML "
+            "verliert sie schon beim Lesen. Trotzdem speichern?",
+        )
+        if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        ziel = schreibe_konfiguration(name, self.aktuelle_konfiguration())
+        self.statusBar().showMessage(f"Gespeichert: {ziel}", 6000)
+
+
+def _anzahl(n: int, einzahl: str, mehrzahl: str) -> str:
+    """ "1 Kraft" statt "1 Kraefte" -- es liest ein Mensch."""
+    return f"{n} {einzahl if n == 1 else mehrzahl}"
+
+
+def _druckerordner(pfad: Path | None) -> Path:
+    """`printers/` neben der Konfiguration, sonst im Paketordner."""
+    if pfad is not None:
+        neben = Path(pfad).parent / "printers"
+        if neben.is_dir():
+            return neben
+    return Path(__file__).resolve().parents[4] / "printers"
+
+
+def _flaechen(dreiecke):
+    """trimesh-Dreiecke in die Form, die pyvista erwartet."""
+    import numpy as np
+
+    f = np.asarray(dreiecke, dtype=np.int64)
+    return np.hstack([np.full((len(f), 1), 3, dtype=np.int64), f]).ravel()
+
+
+def starte(pfad: Path | None = None) -> int:
+    """Oeffnet das Fenster und laeuft, bis es geschlossen wird."""
+    import sys
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    fenster = Hauptfenster(pfad)
+    fenster.show()
+    return app.exec()

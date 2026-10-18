@@ -266,6 +266,26 @@ def pruefe(args) -> int:
     return 0
 
 
+def oberflaeche(args) -> int:
+    """Oeffnet die Oberflaeche.
+
+    Qt wird **hier** importiert und nicht oben: Die Engine soll ohne
+    PySide6 laufen, und `strukturoptimierer rechne` darf auf einem Rechner
+    ohne Bildschirm nicht an einem fehlenden Fenstersystem scheitern.
+    """
+    try:
+        from strukturoptimierer.ui.qt.fenster import starte
+    except ImportError as fehler:
+        raise RuntimeError(
+            "Die Oberflaeche braucht PySide6 und pyvistaqt. Nachinstallieren mit "
+            'pip install -e ".[gui]" -- die uebrigen Befehle laufen ohne.'
+        ) from fehler
+    pfad = Path(args.konfiguration) if args.konfiguration else None
+    if pfad is not None and not pfad.is_file():
+        raise FileNotFoundError(f"Die Konfigurationsdatei '{pfad}' gibt es nicht.")
+    return starte(pfad)
+
+
 def ausrichtung(args) -> int:
     """Die Kurzrechnung: welche der genannten Druckrichtungen traegt am besten.
 
@@ -649,6 +669,15 @@ def haupt(argumente: list[str] | None = None) -> int:
         help="die genannten Druckrichtungen kurz durchrechnen und eine vorschlagen",
     )
     a.set_defaults(fkt=ausrichtung)
+
+    o = unter.add_parser("oberflaeche", help="die Oberflaeche oeffnen")
+    o.add_argument(
+        "konfiguration",
+        nargs="?",
+        default=None,
+        help="Konfigurationsdatei, die gleich geoeffnet wird; ohne Angabe leer starten",
+    )
+    o.set_defaults(fkt=oberflaeche)
 
     r = unter.add_parser("rechne", parents=[gemeinsam], help="den ganzen Lauf rechnen")
     r.add_argument(
