@@ -3,7 +3,8 @@
 **Warum es diesen Test gibt.** Zweimal an einem Tag stand dieselbe Aussage
 an zwei Orten, und ich habe nur einen gepflegt:
 
-* Der Satz, welcher Nachweis noch fehlt, stand in `cli.py` und im README. In
+* Der Satz, welcher Nachweis noch fehlt, stand im Ablauf (damals `cli.py`,
+  heute `projekt.py`) und im README. In
   der Kommandozeile habe ich ihn berichtigt -- er nannte faelschlich M7 und
   behauptete, den Nachweis gebe es gar nicht --, im README blieb er falsch
   stehen.
@@ -91,8 +92,8 @@ class TestKeinMeilensteinWirdFalschZugeordnet:
     nachgerechnet wird.
     """
 
-    def test_der_hinweis_der_kommandozeile_nennt_keine_meilensteinnummer(self):
-        from strukturoptimierer.cli import FEHLT_NOCH
+    def test_der_hinweis_des_ablaufs_nennt_keine_meilensteinnummer(self):
+        from strukturoptimierer.projekt import FEHLT_NOCH
 
         assert not re.search(r"\bM\d\b", FEHLT_NOCH), (
             f"Der Hinweis nennt eine Meilensteinnummer: {FEHLT_NOCH!r}. Sie veraltet "
@@ -120,7 +121,7 @@ class TestDieLueckeStehtNurEinmal:
     """
 
     def test_das_readme_zitiert_den_hinweis_wortgleich(self):
-        from strukturoptimierer.cli import FEHLT_NOCH
+        from strukturoptimierer.projekt import FEHLT_NOCH
 
         readme = _ohne_umbrueche(README.read_text(encoding="utf-8"))
         assert _ohne_umbrueche(FEHLT_NOCH) in readme, (

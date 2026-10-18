@@ -1,0 +1,84 @@
+"""Den Lauf in einem eigenen Faden fahren.
+
+Ein Lauf dauert Minuten bis Stunden. Liefe er im Faden der Oberflaeche,
+waere das Fenster die ganze Zeit eingefroren -- Windows wuerde es als "reagiert
+nicht" melden, und der Nutzer koennte nicht einmal zusehen.
+
+## Was hier **nicht** passiert
+
+Gerechnet wird nicht hier, sondern in `projekt.rechne_projekt` -- demselben
+Weg, den `strukturoptimierer rechne` geht. Dieses Modul schiebt ihn in
+einen Faden und leitet seine Meldungen als Qt-Signale zurueck. Gaebe es hier
+einen zweiten Ablauf, haette das Programm zwei Wahrheiten.
+
+## Warum die Meldungen ueber Signale laufen
+
+Ein Qt-Bedienteil darf **nur** aus dem Faden der Oberflaeche angefasst
+werden. Ein Rueckruf, der aus dem Rechenfaden heraus direkt in ein Textfeld
+schreibt, geht eine Weile gut und stuerzt dann ab. Signale sind der Weg, den
+Qt dafuer vorsieht: Sie werden in die Warteschlange des Zielfadens gelegt.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6 import QtCore
+
+
+class Laufwerk(QtCore.QThread):
+    """Faehrt `rechne_projekt` und meldet, was dabei herauskommt."""
+
+    meldung = QtCore.Signal(str)
+    """Eine Zeile, wie sie die Kommandozeile ausgeben wuerde."""
+
+    fortschritt = QtCore.Signal(int, int)
+    """Gefahrene und geplante Iterationen -- fuer den Balken."""
+
+    fertig = QtCore.Signal(int, str)
+    """Rueckgabewert und Ausgabeordner."""
+
+    gescheitert = QtCore.Signal(str)
+    """Die Meldung eines Fehlers, in Worten und nicht als Abbruchspur."""
+
+    def __init__(
+        self,
+        konfigurationsdatei: Path,
+        ausgabe: Path,
+        *,
+        iterationen: int | None = None,
+        keine_nachrechnung: bool = False,
+        parent: QtCore.QObject | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._datei = Path(konfigurationsdatei)
+        self._ausgabe = Path(ausgabe)
+        self._iterationen = iterationen
+        self._keine_nachrechnung = keine_nachrechnung
+
+    def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
+        from strukturoptimierer.optimize import Konstanten
+        from strukturoptimierer.projekt import rechne_projekt
+
+        geplant = Konstanten().max_iterationen if self._iterationen is None else self._iterationen
+
+        def je_iteration(zeile) -> None:
+            self.fortschritt.emit(int(zeile.iteration), geplant)
+
+        try:
+            code = rechne_projekt(
+                self._datei,
+                self._ausgabe,
+                iterationen=self._iterationen,
+                keine_nachrechnung=self._keine_nachrechnung,
+                melde=self.meldung.emit,
+                je_iteration=je_iteration,
+            )
+        except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
+            # **Ein Fehler im Faden darf das Programm nicht mitnehmen.** Eine
+            # Ausnahme, die aus `run` herausfliegt, beendet den Faden ohne
+            # Nachricht; der Nutzer saehe ein Fenster, das einfach nichts mehr
+            # tut. Also abfangen und als Satz weitergeben.
+            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}")
+            return
+        self.fertig.emit(int(code), str(self._ausgabe))

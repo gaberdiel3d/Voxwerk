@@ -43,6 +43,7 @@ from strukturoptimierer.ui.eingabe import (
 )
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
+from strukturoptimierer.ui.qt.laufwerk import Laufwerk
 from strukturoptimierer.ui.qt.szene import zeichne
 
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
@@ -66,6 +67,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.konfiguration = None
         self.aufbau = None
         self.gezeigt: dict[str, int] = {}
+        self._laufwerk: Laufwerk | None = None
         self._veraltet = False
 
         self._baue_menue()
@@ -124,6 +126,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         spalte.addWidget(self._warnfeld)
 
         spalte.addStretch(1)
+
+        self._balken = QtWidgets.QProgressBar()
+        self._balken.setVisible(False)
+        spalte.addWidget(self._balken)
+
         spalte.addLayout(self._baue_knoepfe())
         return rahmen
 
@@ -209,8 +216,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_uebernehmen.clicked.connect(self._uebernehmen)
         self._knopf_pruefen = QtWidgets.QPushButton("Pruefansicht")
         self._knopf_pruefen.clicked.connect(self._zeige_pruefansicht)
+        self._knopf_rechnen = QtWidgets.QPushButton("Generieren")
+        self._knopf_rechnen.clicked.connect(self._generieren)
         reihe.addWidget(self._knopf_uebernehmen)
         reihe.addWidget(self._knopf_pruefen)
+        reihe.addWidget(self._knopf_rechnen)
         return reihe
 
     def _baue_ansicht(self) -> QtWidgets.QWidget:
@@ -219,8 +229,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
         rahmen = QtWidgets.QFrame()
         anordnung = QtWidgets.QVBoxLayout(rahmen)
         anordnung.setContentsMargins(0, 0, 0, 0)
+
+        senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
-        anordnung.addWidget(self.ansicht.interactor)
+        senkrecht.addWidget(self.ansicht.interactor)
+
+        # **Das Protokoll gehoert ins Fenster, nicht auf eine Konsole.** Ein
+        # Lauf dauert Minuten; wer nicht sieht, was er tut, weiss nicht, ob
+        # er noch rechnet. Dieselben Zeilen wie bei `strukturoptimierer
+        # rechne` -- sie kommen aus demselben Ablauf.
+        self._protokoll = QtWidgets.QPlainTextEdit()
+        self._protokoll.setReadOnly(True)
+        self._protokoll.setMaximumBlockCount(5000)
+        self._protokoll.setPlaceholderText("Hier steht, was der Lauf tut.")
+        senkrecht.addWidget(self._protokoll)
+        senkrecht.setStretchFactor(0, 3)
+        senkrecht.setStretchFactor(1, 1)
+
+        anordnung.addWidget(senkrecht)
         self.ansicht.add_axes()
         return rahmen
 
@@ -336,7 +362,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
     def _setze_bedienbar(self, an: bool) -> None:
-        for teil in (self._knopf_uebernehmen, self._knopf_pruefen):
+        for teil in (self._knopf_uebernehmen, self._knopf_pruefen, self._knopf_rechnen):
             teil.setEnabled(an)
         self._speichern.setEnabled(an)
 
@@ -548,6 +574,81 @@ class Hauptfenster(QtWidgets.QMainWindow):
         anordnung = QtWidgets.QVBoxLayout(fenster)
         text = QtWidgets.QTextBrowser()
         text.setHtml(als_html(bericht))
+        anordnung.addWidget(text)
+        fenster.exec()
+
+    def _generieren(self) -> None:
+        """Speichert die Einstellungen und faehrt den Lauf.
+
+        **Erst schreiben, dann rechnen.** Das Konzept sagt: "Die GUI
+        schreibt und liest nur die Konfigurationsdatei." Gerechnet wird
+        danach ueber genau den Weg, den auch `strukturoptimierer rechne`
+        geht -- es gibt nur einen Ablauf, nicht einen zweiten, der ihm
+        aehnelt.
+        """
+        if self.konfiguration is None or self.pfad is None:
+            return
+        if self._laufwerk is not None and self._laufwerk.isRunning():
+            return
+        if self._veraltet:
+            antwort = QtWidgets.QMessageBox.question(
+                self,
+                "Generieren",
+                "Die Voxelisierung ist nicht auf dem Stand des Dialogs. "
+                "Erst 'Uebernehmen' druecken?",
+            )
+            if antwort == QtWidgets.QMessageBox.StandardButton.Yes:
+                return
+
+        ziel = self.pfad.parent / "ergebnis"
+        gerechnete_datei = self.pfad.parent / ".oberflaeche.yaml"
+        schreibe_konfiguration(gerechnete_datei, self.aktuelle_konfiguration())
+
+        self._protokoll.clear()
+        self._balken.setVisible(True)
+        self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration da ist
+        self._setze_bedienbar(False)
+
+        self._laufwerk = Laufwerk(gerechnete_datei, ziel)
+        self._laufwerk.meldung.connect(self._protokolliere)
+        self._laufwerk.fortschritt.connect(self._zeige_fortschritt)
+        self._laufwerk.fertig.connect(self._lauf_fertig)
+        self._laufwerk.gescheitert.connect(self._lauf_gescheitert)
+        self._laufwerk.start()
+        self.statusBar().showMessage("Der Lauf rechnet ...")
+
+    def _protokolliere(self, zeile: str) -> None:
+        self._protokoll.appendPlainText(zeile.rstrip())
+
+    def _zeige_fortschritt(self, gefahren: int, geplant: int) -> None:
+        if self._balken.maximum() == 0:
+            self._balken.setRange(0, geplant)
+        self._balken.setValue(gefahren)
+
+    def _lauf_fertig(self, code: int, ziel: str) -> None:
+        self._balken.setVisible(False)
+        self._setze_bedienbar(True)
+        self.statusBar().showMessage(f"Fertig. Ergebnisse in '{ziel}'.")
+        if code == 0:
+            self._zeige_bericht(Path(ziel) / "bericht.html")
+
+    def _lauf_gescheitert(self, meldung: str) -> None:
+        self._balken.setVisible(False)
+        self._setze_bedienbar(True)
+        self.statusBar().showMessage("Der Lauf ist gescheitert.")
+        self._protokolliere(f"FEHLER: {meldung}")
+        QtWidgets.QMessageBox.critical(self, "Lauf", meldung)
+
+    def _zeige_bericht(self, datei: Path) -> None:
+        """Den fertigen Bericht in einem Fenster zeigen."""
+        if not datei.is_file():
+            return
+        fenster = QtWidgets.QDialog(self)
+        fenster.setWindowTitle("Bericht")
+        fenster.resize(820, 700)
+        anordnung = QtWidgets.QVBoxLayout(fenster)
+        text = QtWidgets.QTextBrowser()
+        text.setHtml(datei.read_text(encoding="utf-8"))
         anordnung.addWidget(text)
         fenster.exec()
 

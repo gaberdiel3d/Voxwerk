@@ -259,9 +259,9 @@ class TestRechne:
         # gibt, dann die Festigkeit auf dem Tetraedernetz (gebaut am
         # 18.10.2026). Jedes Mal stand hier der alte Wortlaut und musste
         # nachgezogen werden. Geprueft wird deshalb, dass der Hinweis
-        # **ueberhaupt** erscheint, und zwar der aus `cli.py` -- denselben
+        # **ueberhaupt** erscheint, und zwar der aus `projekt.py` -- denselben
         # Satz zitiert auch das README, siehe `tests/test_dokumente.py`.
-        from strukturoptimierer.cli import FEHLT_NOCH
+        from strukturoptimierer.projekt import FEHLT_NOCH
 
         assert FEHLT_NOCH in ausgabe, ausgabe
 
