@@ -5514,3 +5514,54 @@ Er war gelaufen, **bevor** entschieden war, ob die Warnung hineingehoert.
 * **Der Speicher ist gezaehlt, nicht gemessen.** Wie weit die gezaehlte Zahl
   vom Prozessspeicher abweicht, ist nicht bestimmt. Fuer die Frage "passt das
   in den Arbeitsspeicher" waere das der eigentlich interessante Vergleich.
+
+## Die 3D-Ansicht traegt (Risikospike vor M8, 18.10.2026)
+
+Das Konzept nennt "PySide6 und pyvistaqt fuer die eingebettete 3D-Ansicht
+\[A\]" -- mit Annahmezeichen. Vor dem Bauen des Dialogs geprueft, weil ein
+Scheitern hier den ganzen Zuschnitt von M8 geaendert haette: Das 3D-Fenster
+ist nicht Zierrat, sondern der Ort, an dem der Nutzer Kraefte, Lager,
+geschuetzte Bereiche und Bettflaechen markiert.
+
+Die Lage war ungemuetlich: VTK kommt aus conda (`vtk-base 9.7.0`, gegen
+`qt6-main 6.12` gebaut), PySide6 aus PyPI in 6.8.3. Zwei Qt-Baeume im selben
+Prozess -- und dass PySide6 ueberhaupt laedt, war schon eine eigene Messung
+wert (siehe `umgebung.md`).
+
+### Gemessen
+
+Am Quader 24 x 12 x 6, trianguliert, in einem `QMainWindow` mit
+`pyvistaqt.QtInteractor`:
+
+| | Ergebnis |
+|---|---|
+| Rendern | 622 x 462 Bildpunkte, 941 Farben |
+| Picken Bildmitte | Zelle 11, Seite +z, Ort (14,0 / 8,7 / 6,0) |
+| Picken links unten | Zelle 3, Seite +x |
+| Picken ueber dem Teil | nichts getroffen -- wie es sein soll |
+| Markierte Seite im Bild | 44.435 orangerote Bildpunkte, 15,5 % der Flaeche |
+
+Die ganze Kette also: Bildschirmkoordinate -> getroffene Zelle -> Seite ->
+alle Zellen dieser Seite einfaerben -> **im Bild sichtbar**.
+
+### Was der erste Entwurf des Spikes bewiesen haette: nichts
+
+Er faerbte eine **fest gewaehlte** Seite ein (-y) und zaehlte die Farben im
+Schnappschuss. Beides war gruen. Beim Ansehen des Bildes war die gefaerbte
+Seite aber gar nicht zu sehen -- sie lag in der isometrischen Ansicht hinten.
+Die 1.019 Farben kamen von Kanten, Achsenkreuz und Farbskala.
+
+**Eine Pruefung, die auch bei unsichtbarer Markierung gruen ist, prueft die
+Markierung nicht.** Seither faerbt der Spike die Seite ein, die er wirklich
+getroffen hat, und zaehlt die orangeroten Bildpunkte -- das kann nur
+gelingen, wenn die Markierung sichtbar ist.
+
+### Was damit nicht geprueft ist
+
+* **Die Maus.** Geprueft ist `vtkCellPicker` an festen Bildkoordinaten, nicht
+  der Weg von einem Mausklick dorthin. Das ist der uninteressantere Teil, und
+  er haengt an Qt, nicht an VTK -- trotzdem ist er ungeprueft.
+* **Grosse Netze.** Der Quader hat 12 Zellen. Ein Bauteilnetz hat
+  Zehntausende; wie schnell dann gepickt und neu gefaerbt wird, ist offen.
+* **Der Dauerbetrieb.** Ein Fenster, das einmal auf- und zugeht, ist kein
+  Beweis fuer eine Sitzung mit Drehen, Zoomen und vielen Markierungen.
