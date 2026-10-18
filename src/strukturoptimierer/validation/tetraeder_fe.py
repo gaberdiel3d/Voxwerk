@@ -240,3 +240,60 @@ def loese_tetraeder(
         ndof=int(basis.N),
         anzahl_tetraeder=int(basis.mesh.t.shape[1]),
     )
+
+
+def tetspannungen(basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.ndarray:
+    """Die Spannung je Tetraeder, in der Voigt-Reihenfolge des Projekts.
+
+    Konzept, Ebene 3: "Dieselbe Festigkeitsformel wie in der Optimierung, aus
+    dem Spannungstensor je Element." Dafuer braucht der Nachweis Spannungen;
+    `loese_tetraeder` liefert nur Verschiebung und Nachgiebigkeit.
+
+    **Ein Wert je Element, nicht je Knoten.** Das Konzept legt die Spannung
+    am Elementmittelpunkt fest, und die Festigkeitsformel in `strength/`
+    erwartet genau das: ein Feld der Form `(n, 6)`. Bei quadratischen
+    Tetraedern ist die Dehnung im Element linear; der Mittelwert ueber die
+    Integrationspunkte ist deshalb der Wert in der Mitte.
+
+    **Die Ingenieursscherung wird mit demselben Code gebildet wie in
+    `steifigkeitsmatrix`.** Das Konzept fuehrt die Verwechslung mit der
+    Tensor-Scherung unter "typische Fehler", und sie gibt ein stilles falsches
+    Ergebnis: Die Normalspannungen stimmen, nur der Schub ist um den Faktor
+    zwei daneben -- und der Zwischenschichtschub ist eine der fuenf Moden des
+    Versagensindex. Zwei Herleitungen desselben Faktors waeren zwei
+    Gelegenheiten, ihn verschieden falsch zu machen (Lektion 27).
+
+    Args:
+        basis: Die Ansatzfunktionen aus `baue_basis`.
+        verschiebung: Die Loesung, ueber alle Freiheitsgrade.
+        c_matrix: Die Konstitutivmatrix, 6x6 in Voigt-Reihenfolge.
+
+    Returns:
+        Die Spannungen, Form `(anzahl_tetraeder, 6)`, in MPa.
+
+    Raises:
+        ValueError: bei falscher Form von Matrix oder Verschiebung.
+    """
+    from skfem.helpers import sym_grad
+
+    c = np.asarray(c_matrix, dtype=np.float64)
+    if c.shape != (6, 6):
+        raise ValueError(f"Die Konstitutivmatrix muss 6x6 sein, angegeben ist {c.shape}.")
+    u = np.asarray(verschiebung, dtype=np.float64)
+    if u.shape != (basis.N,):
+        raise ValueError(
+            f"Die Verschiebung braucht einen Wert je Freiheitsgrad ({basis.N}), angegeben "
+            f"sind {u.shape}."
+        )
+
+    # `interpolate` liefert die Loesung an den Integrationspunkten; `sym_grad`
+    # daraus den symmetrischen Gradienten, also den Dehnungstensor.
+    eps = sym_grad(basis.interpolate(u))
+    # Dieselbe Umrechnung wie in `steifigkeitsmatrix`: Faktor 2 auf die
+    # Schubanteile, damit die Ingenieursscherung herauskommt.
+    dehnung = np.stack(
+        [(2.0 if k >= _SCHUB_AB else 1.0) * eps[i, j] for k, (i, j) in enumerate(_VOIGT)]
+    )
+    # (6, Elemente, Integrationspunkte) -> ueber die Punkte mitteln -> (6, n)
+    je_element = dehnung.mean(axis=2)
+    return (c @ je_element).T

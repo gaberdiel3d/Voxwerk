@@ -9,9 +9,20 @@ an der anderen auffaellt. Genau so ist sie einmal falsch geblieben (siehe
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 
 from strukturoptimierer.manufacturing import Ueberhangfilter
+from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: F401
+from strukturoptimierer.validation.tetraeder_fe import (
+    baue_basis,
+    doflagen,
+    flaechenlast,
+    freiheitsgrade_in,
+    loese_tetraeder,
+    quadernetz,
+)
 
 
 def _ein_schritt(filter_: Ueberhangfilter, r: float, n_stuetzen: int) -> float:
@@ -84,3 +95,84 @@ def gesaettigter_rest(filter_: Ueberhangfilter, n_stuetzen: int) -> float:
             return weiter
         r = weiter
     raise AssertionError("Der Rest laeuft nicht in einen Fixpunkt -- Formel pruefen.")
+
+
+# Die Kennwerte, mit denen die Zugversuche am Tetraedernetz rechnen. Sie
+# stehen hier, weil zwei Testdateien sie brauchen -- nicht zweimal.
+PLA_TET = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
+ISOTROP_TET = OrthotropeKennwerte(
+    E1_MPa=3000.0, E3_MPa=3000.0, nu12=0.33, nu13=0.33, G13_MPa=3000.0 / (2 * 1.33)
+)
+
+
+class Zugergebnis(NamedTuple):
+    """Was ein einachsiger Zugversuch am Tetraedernetz hinterlaesst.
+
+    Als benannter Verbund und nicht als Tupel: Er ist um `basis` und
+    `c_matrix` gewachsen, weil die Spannungsrechnung beide braucht, und wer
+    `modul, ergebnis, quer = ...` geschrieben hatte, waere daran gebrochen.
+    """
+
+    modul: float
+    ergebnis: object
+    querdehnung: float
+    basis: object
+    c_matrix: np.ndarray
+
+
+def zugversuch(kennwerte: OrthotropeKennwerte, richtung: int, teilung: int = 2):
+    """Einachsiger Zug an einem Wuerfel; gibt den gemessenen Modul zurueck.
+
+    Gelagert wird so wenig wie moeglich: die Stirnflaeche nur in Zugrichtung,
+    dazu zwei Punkte gegen Starrkoerperbewegung quer dazu. Eine voll
+    eingespannte Stirnflaeche wuerde die Querkontraktion behindern und einen
+    zu hohen Modul vortaeuschen.
+
+    Die Last ist eine echte **Flaechenlast**. Gleich grosse Knotenkraefte
+    waeren bei quadratischen Tetraedern falsch -- Eck- und Seitenmittenknoten
+    tragen verschiedene Anteile. Der erste Anlauf mass damit 2887 statt
+    3000 MPa, also 4 % daneben.
+    """
+    kante, zugspannung = 10.0, 10.0
+    knoten, tets = quadernetz((kante, kante, kante), teilung)
+    basis = baue_basis(knoten, tets, ordnung=2)
+    punkte = doflagen(basis)
+
+    quer = [i for i in range(3) if i != richtung]
+    unten = punkte[:, richtung] < 1e-9
+    oben = punkte[:, richtung] > kante - 1e-9
+
+    gesperrt = [freiheitsgrade_in(basis, unten, (richtung,))]
+    # Ein Punkt gegen Verschieben quer zur Zugrichtung ...
+    ecke = np.all(np.abs(punkte) < 1e-9, axis=1)
+    gesperrt.append(freiheitsgrade_in(basis, ecke, tuple(quer)))
+    # ... ein zweiter gegen Drehen um die Zugachse.
+    zweiter = (
+        (punkte[:, richtung] < 1e-9)
+        & (np.abs(punkte[:, quer[0]]) < 1e-9)
+        & (punkte[:, quer[1]] > kante - 1e-9)
+    )
+    gesperrt.append(freiheitsgrade_in(basis, zweiter, (quer[0],)))
+    gesperrt = np.unique(np.concatenate(gesperrt))
+
+    spannung = [0.0, 0.0, 0.0]
+    spannung[richtung] = zugspannung
+    kraft = flaechenlast(basis, lambda x, r=richtung: x[r] > kante - 1e-9, spannung)
+
+    c = steifigkeit(kennwerte)
+    ergebnis = loese_tetraeder(basis, c, gesperrt, kraft)
+    verlaengerung = float(ergebnis.verschiebung[freiheitsgrade_in(basis, oben, (richtung,))].mean())
+    # Die Querverschiebung wird an der gegenueberliegenden Seitenflaeche
+    # abgelesen, nicht gemittelt: Ihr Nullpunkt liegt an der gelagerten Kante
+    # bei quer = 0, also waechst sie linear bis quer = kante. Ein Mittelwert
+    # ueber die Flaeche ergaebe genau die Haelfte -- der erste Anlauf mass so
+    # eine Querkontraktion von 0,18 statt 0,36.
+    seite = punkte[:, quer[0]] > kante - 1e-9
+    querdehnung = float(ergebnis.verschiebung[freiheitsgrade_in(basis, seite, (quer[0],))].mean())
+    return Zugergebnis(
+        modul=zugspannung / (verlaengerung / kante),
+        ergebnis=ergebnis,
+        querdehnung=querdehnung,
+        basis=basis,
+        c_matrix=c,
+    )

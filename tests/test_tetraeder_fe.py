@@ -26,6 +26,8 @@ import pytest
 
 pytest.importorskip("skfem")
 
+from hilfen import zugversuch  # noqa: E402
+
 from strukturoptimierer.material import (  # noqa: E402
     OrthotropeKennwerte,
     steifigkeit,
@@ -34,7 +36,6 @@ from strukturoptimierer.validation.tetraeder_fe import (  # noqa: E402
     baue_basis,
     dof_richtungen,
     doflagen,
-    flaechenlast,
     freiheitsgrade_in,
     loese_tetraeder,
     quadernetz,
@@ -47,86 +48,35 @@ ISOTROP = OrthotropeKennwerte(
 )
 
 
-def zugversuch(kennwerte: OrthotropeKennwerte, richtung: int, teilung: int = 2):
-    """Einachsiger Zug an einem Wuerfel; gibt den gemessenen Modul zurueck.
-
-    Gelagert wird so wenig wie moeglich: die Stirnflaeche nur in Zugrichtung,
-    dazu zwei Punkte gegen Starrkoerperbewegung quer dazu. Eine voll
-    eingespannte Stirnflaeche wuerde die Querkontraktion behindern und einen
-    zu hohen Modul vortaeuschen.
-
-    Die Last ist eine echte **Flaechenlast**. Gleich grosse Knotenkraefte
-    waeren bei quadratischen Tetraedern falsch -- Eck- und Seitenmittenknoten
-    tragen verschiedene Anteile. Der erste Anlauf mass damit 2887 statt
-    3000 MPa, also 4 % daneben.
-    """
-    kante, zugspannung = 10.0, 10.0
-    knoten, tets = quadernetz((kante, kante, kante), teilung)
-    basis = baue_basis(knoten, tets, ordnung=2)
-    punkte = doflagen(basis)
-
-    quer = [i for i in range(3) if i != richtung]
-    unten = punkte[:, richtung] < 1e-9
-    oben = punkte[:, richtung] > kante - 1e-9
-
-    gesperrt = [freiheitsgrade_in(basis, unten, (richtung,))]
-    # Ein Punkt gegen Verschieben quer zur Zugrichtung ...
-    ecke = np.all(np.abs(punkte) < 1e-9, axis=1)
-    gesperrt.append(freiheitsgrade_in(basis, ecke, tuple(quer)))
-    # ... ein zweiter gegen Drehen um die Zugachse.
-    zweiter = (
-        (punkte[:, richtung] < 1e-9)
-        & (np.abs(punkte[:, quer[0]]) < 1e-9)
-        & (punkte[:, quer[1]] > kante - 1e-9)
-    )
-    gesperrt.append(freiheitsgrade_in(basis, zweiter, (quer[0],)))
-    gesperrt = np.unique(np.concatenate(gesperrt))
-
-    spannung = [0.0, 0.0, 0.0]
-    spannung[richtung] = zugspannung
-    kraft = flaechenlast(basis, lambda x, r=richtung: x[r] > kante - 1e-9, spannung)
-
-    ergebnis = loese_tetraeder(basis, steifigkeit(kennwerte), gesperrt, kraft)
-    verlaengerung = float(ergebnis.verschiebung[freiheitsgrade_in(basis, oben, (richtung,))].mean())
-    # Die Querverschiebung wird an der gegenueberliegenden Seitenflaeche
-    # abgelesen, nicht gemittelt: Ihr Nullpunkt liegt an der gelagerten Kante
-    # bei quer = 0, also waechst sie linear bis quer = kante. Ein Mittelwert
-    # ueber die Flaeche ergaebe genau die Haelfte -- der erste Anlauf mass so
-    # eine Querkontraktion von 0,18 statt 0,36.
-    seite = punkte[:, quer[0]] > kante - 1e-9
-    querdehnung = float(ergebnis.verschiebung[freiheitsgrade_in(basis, seite, (quer[0],))].mean())
-    return zugspannung / (verlaengerung / kante), ergebnis, querdehnung
-
-
 class TestZugversuch:
     """Einachsiger Zug gegen die Kennwerte des Werkstoffs."""
 
     def test_isotroper_wuerfel_gibt_seinen_modul_zurueck(self):
-        modul, _ergebnis, _quer = zugversuch(ISOTROP, richtung=0)
+        modul = zugversuch(ISOTROP, richtung=0).modul
         assert modul == pytest.approx(3000.0, rel=1e-6)
 
     def test_zug_in_eins_richtung_gibt_e1(self):
         """Die Richtungen 1 und 2 liegen in der Schichtebene."""
-        modul, _ergebnis, _quer = zugversuch(PLA, richtung=0)
+        modul = zugversuch(PLA, richtung=0).modul
         assert modul == pytest.approx(PLA.E1_MPa, rel=1e-6)
 
     def test_zug_in_druckrichtung_gibt_e3(self):
         """Richtung 3 ist die Druckrichtung, senkrecht zu den Schichten."""
-        modul, _ergebnis, _quer = zugversuch(PLA, richtung=2)
+        modul = zugversuch(PLA, richtung=2).modul
         assert modul == pytest.approx(PLA.E3_MPa, rel=1e-6)
 
     def test_querkontraktion_stimmt(self):
         """Zug in 1, Querdehnung in 2: das Verhaeltnis ist nu12."""
         kante, zugspannung = 10.0, 10.0
-        modul, _ergebnis, quer = zugversuch(PLA, richtung=0)
+        modul, quer = (lambda z: (z.modul, z.querdehnung))(zugversuch(PLA, richtung=0))
         laengsdehnung = zugspannung / modul
         gemessen = -(quer / kante) / laengsdehnung
         assert gemessen == pytest.approx(PLA.nu12, rel=1e-6)
 
     def test_feineres_netz_aendert_nichts(self):
         """Bei gleichfoermiger Spannung rechnet jedes brauchbare Element exakt."""
-        grob, _e1, _q1 = zugversuch(PLA, richtung=0, teilung=2)
-        fein, _e2, _q2 = zugversuch(PLA, richtung=0, teilung=3)
+        grob = zugversuch(PLA, richtung=0, teilung=2).modul
+        fein = zugversuch(PLA, richtung=0, teilung=3).modul
         assert grob == pytest.approx(fein, rel=1e-6)
 
 
