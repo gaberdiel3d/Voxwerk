@@ -43,6 +43,7 @@ from strukturoptimierer.ui.eingabe import (
 )
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
+from strukturoptimierer.ui.qt.szene import zeichne
 
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
@@ -64,6 +65,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.pfad: Path | None = None
         self.konfiguration = None
         self.aufbau = None
+        self.gezeigt: dict[str, int] = {}
         self._veraltet = False
 
         self._baue_menue()
@@ -507,30 +509,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         for bereich in (self._optimierung, self._drucker, self._material):
             bereich.aktualisiere()
         g = self.aufbau.aufgabe.gitter
+        z = getattr(self, "gezeigt", {})
         self.statusBar().showMessage(
             f"{g.nelx} x {g.nely} x {g.nelz} = {g.nel} Elemente, "
-            f"Voxelvolumen {self.aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen"
+            f"Voxelvolumen {self.aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen  |  "
+            f"{z.get('geschuetzt', 0)} geschuetzte Elemente, {z.get('lager', 0)} gelagerte "
+            f"Knoten, {_anzahl(z.get('lastfaelle', 0), 'Lastfall', 'Lastfaelle')}"
         )
 
     def _zeige_modell(self) -> None:
-        """Das Bauteil in der Modellansicht."""
-        import pyvista as pv
-
+        """Bauteil, geschuetzte Bereiche, Lager und Kraefte -- siehe `szene`."""
         if self.aufbau is None:
             return
-        netz = self.aufbau.geometrie.netz
-        self.ansicht.clear()
-        flaeche = pv.PolyData(netz.vertices, _flaechen(netz.faces))
-        self.ansicht.add_mesh(flaeche, color="lightsteelblue", opacity=0.45, show_edges=False)
-        self.ansicht.add_axes()
-        # **Erst die Blickrichtung, dann einpassen** -- andersherum passt
-        # pyvista die alte Richtung ein und dreht danach.
-        self.ansicht.view_isometric()
-        self.ansicht.reset_camera()
-        # **Und danach noch einmal, wenn das Fenster steht.** Beim Oeffnen
-        # hat der Teiler seine endgueltige Breite noch nicht; eine Kamera,
-        # die auf das halbfertige Fenster eingepasst wurde, schneidet das
-        # Bauteil an. Genau so sah der erste Probelauf aus.
+        self.gezeigt = zeichne(self.ansicht, self.aufbau)
+        # Noch einmal einpassen, wenn das Fenster steht: Beim Oeffnen hat der
+        # Teiler seine endgueltige Breite noch nicht.
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
 
     def _kamera_einpassen(self) -> None:
@@ -592,14 +585,6 @@ def _druckerordner(pfad: Path | None) -> Path:
         if neben.is_dir():
             return neben
     return Path(__file__).resolve().parents[4] / "printers"
-
-
-def _flaechen(dreiecke):
-    """trimesh-Dreiecke in die Form, die pyvista erwartet."""
-    import numpy as np
-
-    f = np.asarray(dreiecke, dtype=np.int64)
-    return np.hstack([np.full((len(f), 1), 3, dtype=np.int64), f]).ravel()
 
 
 def starte(pfad: Path | None = None) -> int:
