@@ -1,0 +1,28 @@
+# Startprofil fuer einen gewoehnlichen FDM-Drucker mit 0,4-mm-Duese.
+#
+# Ein Profil ist ein **Startpunkt**, kein Messwert. Die Werte lassen sich im
+# Dialog ueberschreiben, ohne dass diese Datei sich aendert. Wo eine Zahl aus
+# dem Konzept stammt, steht es dabei; wo nicht, steht, woran sie haengt.
+name: FDM, 0,4-mm-Duese
+
+# Ueblichster Wert fuer eine 0,4-mm-Duese. Geht in den Ueberhangfilter ein
+# (R_z) und in die Lasteinleitungszone.
+schichthoehe_mm: 0.2
+
+# Gemessen von der **Senkrechten**: 0 Grad ist eine senkrechte Wand, 90 Grad
+# eine waagerechte Flaeche. 45 Grad ist der Wert, bis zu dem die meisten
+# Drucker ohne Stuetze auskommen. Darunter warnt das Programm: Auf einem
+# Wuerfelgitter wirkt ein Winkel unter 45 Grad wie 0 Grad.
+ueberhangwinkel_grad: 45
+
+# Konzept, "Oberflaeche": "Brueckenlaenge mit Startwert 10 mm wie in
+# OrcaSlicer".
+bruecken_laenge_mm: 10
+
+# **Der einzige Wert hier, der nicht am Drucker haengt, sondern am Bauteil.**
+# Er sagt, wie duenn eine tragende Strebe werden darf, und begrenzt damit
+# auch die Voxelgroesse (h <= d_min/3). 2,0 mm sind fuenf Bahnbreiten bei
+# 0,4 mm Duese -- eine Strebe, die sich drucken und belasten laesst. Wer ein
+# grosses Bauteil rechnet, setzt ihn hoeher: Sonst wird das Gitter fein und
+# der Lauf lang, ohne dass das Ergebnis besser druckbar waere.
+min_durchmesser_xy_mm: 2.0
