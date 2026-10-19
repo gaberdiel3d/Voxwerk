@@ -28,12 +28,18 @@ das bei jedem Zug am Schieber einfriert.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from strukturoptimierer.config.lesen import lies_konfiguration, vorgabenwarnungen
+from strukturoptimierer.config.lesen import (
+    finde_materialordner,
+    lies_konfiguration,
+    vorgabenwarnungen,
+)
+from strukturoptimierer.config.material import finde_profil
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.report.bericht import als_html
@@ -43,10 +49,12 @@ from strukturoptimierer.ui.eingabe import (
     reduktion_aus_zielmasse,
 )
 from strukturoptimierer.ui.klick import ARTEN, auswahl_aus_klick, bettflaeche_aus_klick
+from strukturoptimierer.ui.materialwerte import weicht_ab
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
+from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
 from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
 from strukturoptimierer.ui.qt.uebersetzen import Uebersetzer
 from strukturoptimierer.ui.sprache import (
@@ -134,6 +142,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._messpunkte: list = []
         # Was angeklickt wurde und noch nicht in der Datei steht.
         self._neue: list[tuple] = []
+        # **Der Materialentwurf.** `None` heisst: Es gilt, was in der
+        # Profildatei steht. Alles andere ist ein geaenderter, aber noch
+        # **nicht geschriebener** Satz Werte. Gerechnet wird nie mit ihm
+        # -- erst 'Profil speichern' macht ihn zur Wahrheit. Sonst haette
+        # die Konfigurationsdatei einen Profilnamen genannt und das
+        # Fenster mit anderen Zahlen gerechnet.
+        self._material_entwurf = None
         self._veraltet = False
 
         from PySide6.QtCore import QSettings
@@ -169,6 +184,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._speichern.setShortcut(QtGui.QKeySequence.StandardKey.Save)
         self._speichern.triggered.connect(self._speichern_jetzt)
         datei.addAction(self._speichern)
+
+        # Konzept, "Ergebnis": "3D-Ansicht, Kennzahlen vorher und nachher,
+        # Warnungen, **STL-Export**". Die Datei schreibt der Lauf ohnehin in
+        # seinen Ergebnisordner -- nur findet sie dort niemand, der nicht
+        # weiss, wo der liegt.
+        self._exportieren = QtGui.QAction("Ergebnis &exportieren ...", self)
+        self._exportieren.setEnabled(False)
+        self._exportieren.triggered.connect(self._ergebnis_exportieren)
+        datei.addAction(self._exportieren)
 
         datei.addSeparator()
         schliessen = QtGui.QAction("Schlie&ssen", self)
@@ -324,6 +348,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._sicherheit.valueChanged.connect(self._material_geaendert)
         bereich.zeile("Sicherheitsfaktor", self._sicherheit)
 
+        # Konzept: "Profildatei **oder Material-Dialog der GUI**". Die
+        # uebrigen fuenfzehn Werte passen nicht in den schmalen Dialog;
+        # der Knopf oeffnet die Maske dafuer.
+        self._knopf_material = QtWidgets.QPushButton("Werte ändern ...")
+        self._knopf_material.setEnabled(False)
+        self._knopf_material.clicked.connect(self._material_aendern)
+        bereich.zeile("", self._knopf_material)
+
         self._knopf_profil = QtWidgets.QPushButton("Profil speichern ...")
         self._knopf_profil.setEnabled(False)
         self._knopf_profil.clicked.connect(self._profil_speichern)
@@ -432,7 +464,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _kurz_material(self) -> str:
         if self.konfiguration is None:
             return ""
-        return f"{self._materialprofil.currentText()}, S = {self._sicherheit.value():.2f}"
+        text = f"{self._materialprofil.currentText()}, S = {self._sicherheit.value():.2f}"
+        # Eingeklappt ist der Bereich die einzige Stelle, an der ein
+        # ungespeicherter Entwurf noch zu sehen ist.
+        if self._material_entwurf is not None:
+            text += f" -- {uebersetze('nicht gespeichert')}"
+        return text
 
     # ----------------------------------------------------------------- #
     # Laden
@@ -529,14 +566,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._sicherheit.blockSignals(False)
         self._knopf_profil.setEnabled(False)
 
+        self._materialprofil.blockSignals(True)
         self._materialprofil.clear()
         try:
-            namen = liste_profilnamen(Path(self.pfad).parent / "materials")
+            namen = liste_profilnamen(finde_materialordner(Path(self.pfad)))
         except ValueError:
             namen = (k.material_name,)
         self._materialprofil.addItems(namen)
         if k.material_name in namen:
             self._materialprofil.setCurrentText(k.material_name)
+        self._materialprofil.blockSignals(False)
+        self._knopf_material.setEnabled(True)
+        self._material_entwurf = None
 
         self._druckerprofil.clear()
         self._druckerprofil.addItem("(aus der Datei)")
@@ -545,6 +586,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         except ValueError:
             pass
         self._druckerprofil.currentTextChanged.connect(self._druckerprofil_gewaehlt)
+        self._materialprofil.currentTextChanged.connect(self._materialprofil_gewaehlt)
 
         for feld in (
             self._voxel,
@@ -654,21 +696,91 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._material.aktualisiere()
 
     def _material_geaendert(self) -> None:
-        """Der Faktor weicht jetzt vom Profil ab -- das muss man sehen."""
+        """Der Sicherheitsfaktor im Hauptdialog wurde gestellt."""
         if self.konfiguration is None:
             return
-        abweichend = (
-            abs(self._sicherheit.value() - self.konfiguration.material.sicherheitsfaktor) > 1e-9
+        from dataclasses import replace as _ersetze
+
+        self._setze_material_entwurf(
+            _ersetze(self._material_stand(), sicherheitsfaktor=self._sicherheit.value())
         )
-        self._knopf_profil.setEnabled(abweichend)
+
+    def _material_stand(self):
+        """Der Satz Werte, der gerade gilt: der Entwurf, sonst die Datei."""
+        if self._material_entwurf is not None:
+            return self._material_entwurf
+        return self.konfiguration.material
+
+    def _setze_material_entwurf(self, profil) -> None:
+        """Einen geaenderten Satz Werte uebernehmen -- oder verwerfen.
+
+        Stimmt er mit der Profildatei ueberein, ist er kein Entwurf mehr;
+        dann darf auch nicht weiter "ungespeichert" dastehen. Das ist
+        nicht nur Kosmetik: Nach einem Dialog, in dem niemand etwas
+        geaendert hat, haette der Knopf sonst zum Schreiben gedraengt.
+        """
+        if not weicht_ab(profil, self.konfiguration.material):
+            self._material_entwurf = None
+        else:
+            self._material_entwurf = profil
+
+        self._sicherheit.blockSignals(True)
+        self._sicherheit.setValue(self._material_stand().sicherheitsfaktor)
+        self._sicherheit.blockSignals(False)
+
+        offen = self._material_entwurf is not None
+        self._knopf_profil.setEnabled(offen)
         self._material.aktualisiere()
-        if abweichend:
+        if offen:
             self.statusBar().showMessage(
-                "Der Sicherheitsfaktor weicht vom Profil ab. Er gehört **ins Profil** -- "
-                "'Profil speichern' schreibt ihn dorthin; sonst wird weiter mit dem "
-                "Wert aus der Datei gerechnet.",
+                "Die Materialwerte weichen vom Profil ab. Sie gehören **ins Profil** -- "
+                "'Profil speichern' schreibt sie dorthin; sonst wird weiter mit den "
+                "Werten aus der Datei gerechnet.",
                 10000,
             )
+
+    def _material_aendern(self) -> None:
+        """Die Maske mit allen Werten des Profils oeffnen."""
+        if self.konfiguration is None:
+            return
+        dialog = MaterialDialog(self._material_stand(), self)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._setze_material_entwurf(dialog.profil)
+
+    def _materialprofil_gewaehlt(self, name: str) -> None:
+        """Ein anderes gespeichertes Profil waehlen.
+
+        Das Menue war gebaut und **nicht verdrahtet**: Wer darin etwas
+        anderes auswaehlte, bekam weiter das Profil aus der Datei. Ein
+        Auswahlmenue, das nichts auswaehlt, ist schlimmer als keines.
+        """
+        if not name or self.konfiguration is None or self.pfad is None:
+            return
+        if name == self.konfiguration.material_name and self._material_entwurf is None:
+            return
+        try:
+            profil = finde_profil(name, finde_materialordner(Path(self.pfad)))
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, "Materialprofil", str(fehler))
+            return
+
+        from dataclasses import replace
+
+        # Ein anderes Profil ist eine andere Rechnung, kein Entwurf: Es
+        # steht als Datei da, also darf damit gerechnet werden. Der
+        # Entwurf faellt weg -- er gehoerte zum alten Profil.
+        self.konfiguration = replace(self.konfiguration, material=profil, material_name=name)
+        self._material_entwurf = None
+        self._sicherheit.blockSignals(True)
+        self._sicherheit.setValue(profil.sicherheitsfaktor)
+        self._sicherheit.blockSignals(False)
+        self._knopf_profil.setEnabled(False)
+        self._veraltet = True
+        self._material.aktualisiere()
+        self._zeige_massen()
+        self.statusBar().showMessage(
+            f"Materialprofil '{name}' geladen. 'Übernehmen' rechnet damit weiter.", 8000
+        )
 
     def _profil_speichern(self) -> None:
         """Den geaenderten Faktor in eine Profildatei schreiben.
@@ -684,7 +796,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         if self.konfiguration is None or self.pfad is None:
             return
-        ordner = Path(self.pfad).parent / "materials"
+        # **Dorthin, wo die Profile herkommen.** Ein eigenes `materials/`
+        # neben der Konfiguration haette den gemeinsamen Ordner verdeckt:
+        # Der Leser sucht von der Datei nach oben und findet dann das
+        # naehere -- ein Profil, das der Nutzer nie dort hingelegt hat.
+        # Gibt es keinen Ordner, entsteht er neben der Konfiguration.
+        try:
+            ordner = finde_materialordner(Path(self.pfad))
+        except ValueError:
+            ordner = Path(self.pfad).parent / "materials"
         name, ok = QtWidgets.QInputDialog.getText(
             self,
             "Profil speichern",
@@ -694,7 +814,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         if not ok or not name.strip():
             return
-        neu = _ersetze(self.konfiguration.material, sicherheitsfaktor=self._sicherheit.value())
+        neu = _ersetze(self._material_stand(), name=name.strip())
         try:
             ziel = schreibe_profil(ordner / f"{name.strip()}.yaml", neu)
         except (OSError, ValueError) as fehler:
@@ -704,6 +824,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         from dataclasses import replace
 
         self.konfiguration = replace(self.konfiguration, material=neu, material_name=name.strip())
+        self._material_entwurf = None
         self._materialprofil.blockSignals(True)
         if self._materialprofil.findText(name.strip()) < 0:
             self._materialprofil.addItem(name.strip())
@@ -898,6 +1019,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # stehen zu lassen hiesse, ein Bauteil zu zeigen, das zu den Zahlen
         # daneben nicht gehoert.
         self._ergebnisnetz = None
+        self._export_anbieten()
         wahl = self._ansichtswahl.findText("Ergebnis")
         if wahl >= 0:
             self._ansichtswahl.removeItem(wahl)
@@ -1160,6 +1282,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             # **Das Ergebnis zeigen, nicht nur ablegen.** Wer einen Lauf
             # abwartet, will als Erstes sehen, was dabei herausgekommen ist.
             self._ergebnisnetz = netz
+            self._export_anbieten()
             if self._ansichtswahl.findText("Ergebnis") < 0:
                 self._ansichtswahl.addItem("Ergebnis")
             self._ansichtswahl.setCurrentText("Ergebnis")
@@ -1173,6 +1296,56 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.statusBar().showMessage("Der Lauf ist gescheitert.")
         self._protokolliere(f"FEHLER: {meldung}")
         QtWidgets.QMessageBox.critical(self, "Lauf", meldung)
+
+    def _export_anbieten(self) -> None:
+        """Den Menueeintrag an- oder abschalten, je nach Ergebnis.
+
+        Steht in einer eigenen Methode, weil `_ergebnisnetz` an zwei
+        Stellen gesetzt wird: am Ende eines Laufs und beim naechsten
+        "Uebernehmen", das es wieder wegnimmt. Ein altes Ergebnis zum
+        Export anzubieten hiesse, ein Bauteil auszugeben, das zu den
+        Zahlen daneben nicht gehoert.
+        """
+        self._exportieren.setEnabled(self._ergebnisnetz is not None)
+
+    def _ergebnis_exportieren(self) -> None:
+        """Das Ergebnisnetz dorthin legen, wo der Nutzer es braucht."""
+        if self._ergebnisnetz is None:
+            return
+        vorschlag = self._exportname()
+        name, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, uebersetze("Ergebnis exportieren"), str(vorschlag), "STL (*.stl)"
+        )
+        # **Ein leerer Name heisst "abgebrochen".** Nicht "schreib
+        # irgendwohin" und auch nicht "nimm den Vorschlag".
+        if not name:
+            return
+        try:
+            shutil.copyfile(self._ergebnisnetz, name)
+        except OSError as fehler:
+            # Die Meldung bleibt deutsch (Projektregel) und sagt, was das
+            # Betriebssystem gesagt hat -- "Export fehlgeschlagen" allein
+            # hilft niemandem weiter.
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Exportieren",
+                f"Das Ergebnis ließ sich nicht nach '{name}' schreiben: {fehler}",
+            )
+            return
+        self.statusBar().showMessage(f"{uebersetze('Ergebnis geschrieben')}: {name}", 8000)
+        self._protokolliere(f"Ergebnis exportiert: {name}")
+
+    def _exportname(self) -> Path:
+        """Ein Vorschlag fuer den Dateinamen: Bauteil plus "_optimiert".
+
+        Neben der Konfiguration, nicht im Ergebnisordner: Dort liegt die
+        Datei schon, und wer exportiert, will sie woanders haben.
+        """
+        stamm = "ergebnis"
+        if self.konfiguration is not None:
+            stamm = f"{Path(self.konfiguration.bauraum_datei).stem}_optimiert"
+        ordner = self.pfad.parent if self.pfad is not None else Path.cwd()
+        return ordner / f"{stamm}.stl"
 
     def _zeige_bericht(self, datei: Path) -> None:
         """Den fertigen Bericht in einem Fenster zeigen."""

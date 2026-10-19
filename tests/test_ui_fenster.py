@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+trimesh = pytest.importorskip("trimesh", reason="trimesh ist nicht installiert")
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
 pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
 
@@ -264,3 +265,321 @@ def _system():
     from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
     return Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe")
+
+
+INHALT = b"solid ergebnis endsolid ergebnis"
+"""Ein Platzhalter. Geprueft wird das Kopieren, nicht das STL-Format."""
+
+
+class TestDerStlExport:
+    """Konzept, "Ergebnis": "3D-Ansicht, Kennzahlen vorher und nachher,
+    Warnungen, **STL-Export**".
+
+    Die Datei schreibt der Lauf ohnehin in seinen Ergebnisordner. Nur
+    findet sie dort niemand, der nicht weiß, wo der liegt -- und ein
+    Ergebnis, das man nicht herausbekommt, ist kein Ergebnis.
+    """
+
+    def test_ohne_ergebnis_ist_der_eintrag_abgeschaltet(self, fenster):
+        """Ein Eintrag, der nichts tun kann, darf nicht einladen."""
+        assert fenster._exportieren.isEnabled() is False
+
+    def test_mit_ergebnis_ist_er_an(self, fenster, tmp_path):
+        netz = tmp_path / "ergebnis.stl"
+        netz.write_bytes(INHALT)
+        fenster._ergebnisnetz = netz
+        fenster._export_anbieten()
+        assert fenster._exportieren.isEnabled() is True
+
+    def test_er_schreibt_die_datei_dorthin_wo_der_nutzer_sie_will(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        netz = tmp_path / "ergebnis.stl"
+        netz.write_bytes(INHALT)
+        ziel = tmp_path / "unterordner" / "mein_teil.stl"
+        ziel.parent.mkdir()
+
+        fenster._ergebnisnetz = netz
+        monkeypatch.setattr(
+            qt.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(ziel), ""))
+        )
+        fenster._ergebnis_exportieren()
+
+        assert ziel.read_bytes() == INHALT
+
+    def test_abbrechen_schreibt_nichts(self, fenster, tmp_path, monkeypatch):
+        """Ein leerer Dateiname heißt "abgebrochen" -- nicht "schreib
+        irgendwohin"."""
+        netz = tmp_path / "ergebnis.stl"
+        netz.write_bytes(INHALT)
+        fenster._ergebnisnetz = netz
+        monkeypatch.setattr(
+            qt.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: ("", ""))
+        )
+        fenster._ergebnis_exportieren()
+        assert list(tmp_path.iterdir()) == [netz]
+
+    def test_ein_fehler_wird_auf_deutsch_gemeldet_und_nicht_verschluckt(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        """Projektregel: deutsche Fehlermeldungen -- und keine Meldung,
+        die behauptet, es sei gut gegangen."""
+        import shutil
+
+        netz = tmp_path / "ergebnis.stl"
+        netz.write_bytes(INHALT)
+        fenster._ergebnisnetz = netz
+
+        def scheitert(*_args, **_kwargs):
+            raise OSError("Kein Platz auf dem Gerät")
+
+        gemeldet: list[str] = []
+        monkeypatch.setattr(shutil, "copyfile", scheitert)
+        monkeypatch.setattr(
+            qt.QFileDialog,
+            "getSaveFileName",
+            staticmethod(lambda *a, **k: (str(tmp_path / "ziel.stl"), "")),
+        )
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "critical",
+            staticmethod(lambda _eltern, _titel, text, *a, **k: gemeldet.append(text)),
+        )
+        fenster._ergebnis_exportieren()
+
+        assert gemeldet, "Der Fehler wurde verschluckt."
+        assert "Kein Platz auf dem Gerät" in gemeldet[0]
+        assert not (tmp_path / "ziel.stl").exists()
+
+    def test_ein_neuer_aufbau_schaltet_ihn_wieder_ab(self, fenster, tmp_path):
+        """Ein altes Ergebnis passt nicht zu einem neuen Gitter. Es
+        weiter zum Export anzubieten hieße, ein Bauteil auszugeben, das
+        zu den Zahlen daneben nicht gehört."""
+        netz = tmp_path / "ergebnis.stl"
+        netz.write_bytes(INHALT)
+        fenster._ergebnisnetz = netz
+        fenster._export_anbieten()
+        assert fenster._exportieren.isEnabled() is True
+
+        fenster._ergebnisnetz = None
+        fenster._export_anbieten()
+        assert fenster._exportieren.isEnabled() is False
+
+
+PROJEKT = """version: 1
+bauraum:
+  datei: bauteil.stl
+  einheit: mm
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45
+  bruecken_laenge_mm: 6
+  min_durchmesser_xy_mm: 6.0
+  druckrichtungen:
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+  richtung_wahl: flach
+material: pla_basic
+voxelgroesse_mm: 2.0
+ziel:
+  gewichtsreduktion: {prozent: 50}
+lager:
+  - name: links
+    auswahl:
+      ebene: {punkt_mm: [0, 0, 0], normale: [-1, 0, 0]}
+kraefte:
+  - name: rechts
+    lastfall: 1
+    auswahl:
+      ebene: {punkt_mm: [24, 0, 0], normale: [1, 0, 0]}
+    kraft_N: [0, 0, -50]
+experte: {}
+"""
+
+
+@pytest.fixture
+def geladen(fenster, tmp_path):
+    """Ein Fenster mit geladener Konfiguration, **ohne** Voxelisierung.
+
+    Der Materialordner liegt eine Ebene **ueber** der Konfiguration --
+    genau so, wie `examples/test1_kragarm.yaml` im Projekt liegt, und
+    genau das fand die Oberflaeche vorher nicht. Zwei Profile darin,
+    sonst sagt "das Menue zeigt pla_basic" nichts.
+    """
+    import shutil
+
+    from strukturoptimierer.config.lesen import lies_konfiguration
+
+    (tmp_path / "materials").mkdir()
+    quelle = WURZEL / "materials" / "pla_basic.yaml"
+    shutil.copy(quelle, tmp_path / "materials" / "pla_basic.yaml")
+    zweites = tmp_path / "materials" / "pla_gemessen.yaml"
+    zweites.write_text(
+        quelle.read_text(encoding="utf-8")
+        .replace("name: pla_basic", "name: pla_gemessen")
+        .replace("sicherheitsfaktor: 2.0", "sicherheitsfaktor: 1.5"),
+        encoding="utf-8",
+    )
+
+    ordner = tmp_path / "projekt"
+    ordner.mkdir()
+    netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
+    netz.apply_translation([12.0, 6.0, 3.0])
+    netz.export(ordner / "bauteil.stl")
+    datei = ordner / "lauf.yaml"
+    datei.write_text(PROJEKT, encoding="utf-8")
+
+    fenster.pfad = datei
+    fenster.konfiguration = lies_konfiguration(datei)
+    fenster._fuelle_felder()
+    return fenster
+
+
+class TestDasMaterialMenue:
+    """Konzept: "Material und Druckerprofil sind Auswahlmenues (Dropdown)
+    mit gespeicherten Profilen, deren Werte sich ueberschreiben lassen".
+
+    Das Menue war gebaut und **nicht verdrahtet**: Wer darin ein anderes
+    Profil auswaehlte, bekam weiter das aus der Datei. Und gesucht wurde
+    `materials/` nur neben der Konfiguration, waehrend der Leser nach
+    oben weitersucht -- im Beispielprojekt stand deshalb nur ein Name
+    darin.
+    """
+
+    def test_es_zeigt_die_profile_aus_dem_ordner_darueber(self, geladen):
+        namen = [
+            geladen._materialprofil.itemText(i) for i in range(geladen._materialprofil.count())
+        ]
+        assert "pla_basic" in namen
+        assert "pla_gemessen" in namen
+
+    def test_es_steht_auf_dem_profil_der_datei(self, geladen):
+        assert geladen._materialprofil.currentText() == "pla_basic"
+
+    def test_ein_anderes_profil_wird_wirklich_geladen(self, geladen):
+        geladen._materialprofil.setCurrentText("pla_gemessen")
+        assert geladen.konfiguration.material_name == "pla_gemessen"
+        assert geladen.konfiguration.material.sicherheitsfaktor == pytest.approx(1.5)
+        assert geladen._sicherheit.value() == pytest.approx(1.5)
+
+    def test_danach_ist_die_anzeige_veraltet(self, geladen):
+        """Ein anderes Material ist eine andere Rechnung. Das Gitter
+        steht noch, die Zahlen daneben gehoeren nicht mehr dazu."""
+        geladen._materialprofil.setCurrentText("pla_gemessen")
+        assert geladen._veraltet is True
+
+    def test_ein_anderes_profil_wirft_den_entwurf_weg(self, geladen):
+        """Der Entwurf gehoerte zum alten Profil. Ihn mitzunehmen hiesse,
+        Werte zu mischen, die nie zusammen gemessen wurden."""
+        from dataclasses import replace
+
+        geladen._setze_material_entwurf(
+            replace(geladen.konfiguration.material, sicherheitsfaktor=3.0)
+        )
+        assert geladen._material_entwurf is not None
+
+        geladen._materialprofil.setCurrentText("pla_gemessen")
+        assert geladen._material_entwurf is None
+
+
+class TestDieMaterialmaske:
+    def test_ohne_konfiguration_ist_der_knopf_abgeschaltet(self, fenster):
+        assert fenster._knopf_material.isEnabled() is False
+
+    def test_mit_konfiguration_ist_er_an(self, geladen):
+        assert geladen._knopf_material.isEnabled() is True
+
+    def test_die_maske_zeigt_die_werte_des_profils(self, geladen):
+        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+
+        dialog = MaterialDialog(geladen.konfiguration.material)
+        try:
+            werte = dialog.werte()
+            assert werte["E1_MPa"] == pytest.approx(
+                geladen.konfiguration.material.steifigkeit.E1_MPa
+            )
+            # Die Dichte in der Einheit des Datenblatts, nicht in t/mm^3.
+            assert 0.5 < werte["dichte_g_cm3"] < 5.0
+        finally:
+            dialog.close()
+
+    def test_ein_wert_aus_der_datei_wird_nicht_zurechtgeschnitten(self, geladen):
+        """Der Fehler des Voxelschiebers, in der Materialmaske verhindert.
+
+        Ein Feld mit fester Spanne haette einen E-Modul von 500.000 MPa
+        stillschweigend auf die Obergrenze gezogen -- und der Nutzer
+        haette mit einer Zahl gerechnet, die er nie eingegeben hat.
+        """
+        from dataclasses import replace
+
+        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+
+        hart = replace(
+            geladen.konfiguration.material,
+            steifigkeit=replace(geladen.konfiguration.material.steifigkeit, E1_MPa=2.0e6),
+        )
+        dialog = MaterialDialog(hart)
+        try:
+            assert dialog.werte()["E1_MPa"] == pytest.approx(2.0e6)
+        finally:
+            dialog.close()
+
+    def test_ein_geaenderter_wert_wird_zum_entwurf_und_draengt_zum_speichern(self, geladen):
+        """Gerechnet wird weiter mit der Datei -- bis 'Profil speichern'
+        die Werte dorthin schreibt. Ein Profil gehoert nicht in die
+        Studie (Konzept), also darf das Fenster es nicht heimlich
+        mitfuehren."""
+        from dataclasses import replace
+
+        geladen._setze_material_entwurf(
+            replace(geladen.konfiguration.material, sicherheitsfaktor=2.5)
+        )
+        assert geladen._material_entwurf is not None
+        assert geladen._knopf_profil.isEnabled() is True
+        assert geladen._sicherheit.value() == pytest.approx(2.5)
+        # Die Rechnung selbst ist unberuehrt.
+        assert geladen.konfiguration.material.sicherheitsfaktor == pytest.approx(2.0)
+
+    def test_derselbe_wert_ist_kein_entwurf(self, geladen):
+        """Nach einer Maske, in der niemand etwas geaendert hat, darf
+        nichts zum Speichern draengen."""
+        geladen._setze_material_entwurf(geladen.konfiguration.material)
+        assert geladen._material_entwurf is None
+        assert geladen._knopf_profil.isEnabled() is False
+
+    def test_der_rundweg_durch_die_maske_ist_kein_entwurf(self, geladen):
+        """Dasselbe ueber die Maske selbst: Werte auslesen, Profil daraus
+        bauen, hineingeben. Hier fiel die verlorene Stelle in der
+        Dichteumrechnung auf (1,24e-9 -> 1,2399999999999999e-09)."""
+        from strukturoptimierer.ui.materialwerte import profil_aus_werten
+        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+
+        dialog = MaterialDialog(geladen.konfiguration.material)
+        try:
+            zurueck = profil_aus_werten(geladen.konfiguration.material, dialog.werte())
+        finally:
+            dialog.close()
+        geladen._setze_material_entwurf(zurueck)
+        assert geladen._material_entwurf is None
+
+    def test_das_profil_speichern_schreibt_den_entwurf(self, geladen, monkeypatch, tmp_path):
+        """Und zwar in die Profildatei -- dorthin, wo das Konzept die
+        Werte haben will."""
+        from dataclasses import replace
+
+        from strukturoptimierer.config.material import lies_profil
+
+        geladen._setze_material_entwurf(
+            replace(geladen.konfiguration.material, sicherheitsfaktor=2.5)
+        )
+        monkeypatch.setattr(
+            qt.QInputDialog, "getText", staticmethod(lambda *a, **k: ("pla_eigen", True))
+        )
+        geladen._profil_speichern()
+
+        geschrieben = tmp_path / "materials" / "pla_eigen.yaml"
+        assert geschrieben.is_file()
+        assert lies_profil(geschrieben).sicherheitsfaktor == pytest.approx(2.5)
+        assert geladen.konfiguration.material_name == "pla_eigen"
+        assert geladen._material_entwurf is None
+        assert geladen._knopf_profil.isEnabled() is False

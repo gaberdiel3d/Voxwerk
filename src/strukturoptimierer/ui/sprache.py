@@ -65,6 +65,7 @@ KATALOG: dict[str, str] = {
     ("1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten"): (
         "1.7 * d_min, so that walls keep the minimum diameter too"
     ),
+    "Abbrechen": "Cancel",
     ("Abbruch nur, wenn der Entwurf hinreichend binär ist"): (
         "stop only when the design is sufficiently binary"
     ),
@@ -128,10 +129,15 @@ KATALOG: dict[str, str] = {
     ("Dämpfung der adaptiven Normierung c_k nach Le et al. (2010)"): (
         "damping of the adaptive normalisation c_k after Le et al. (2010)"
     ),
+    "E1 (Schichtebene)": "E1 (layer plane)",
+    "E3 (quer)": "E3 (across)",
     "Eingaben": "Inputs",
     "Elemente": "Elements",
     "Entwurfsraum": "Design space",
     "Ergebnis": "Result",
+    "Ergebnis &exportieren ...": "&Export result ...",
+    "Ergebnis exportieren": "Export result",
+    "Ergebnis geschrieben": "result written",
     "Erzeugt am": "Created on",
     (
         "Exponent der P-Norm, mit der die Spannungen je Lastfall zu einer "
@@ -146,8 +152,18 @@ KATALOG: dict[str, str] = {
     "Filterradius R_xy": "Filter radius R_xy",
     "Filterradius R_z": "Filter radius R_z",
     "Freiheitsgrade": "Degrees of freedom",
+    "G13": "G13",
     "Generieren": "Generate",
     "Gewichtsreduktion": "Weight reduction",
+    (
+        "Geändert wird hier nur der Entwurf. Gerechnet wird weiter mit dem "
+        "Profil aus der Datei, bis 'Profil speichern' die Werte dorthin "
+        "schreibt -- ein Materialprofil gehört nicht in die Studie."
+    ): (
+        "This changes the draft only. The computation keeps using the profile "
+        "from the file until 'Save profile' writes the values there -- a "
+        "material profile is not part of the study."
+    ),
     "Gitter": "Grid",
     ("Glättung der Versagensmoden, als Anteil der jeweiligen Festigkeit"): (
         "smoothing of the failure modes, as a share of the respective strength"
@@ -181,6 +197,7 @@ KATALOG: dict[str, str] = {
     "Konfiguration (*.yaml)": "Configuration (*.yaml)",
     "Konfiguration speichern": "Save configuration",
     "Konfiguration öffnen": "Open configuration",
+    "Kontraktion in z bei Zug in x": "contraction in z under tension in x",
     (
         'Konzept: "Interne Programmkonstanten sind im Konzept dokumentiert '
         'und stehen im Bericht." Wer eine davon ändert, ändert das Ergebnis.'
@@ -198,6 +215,7 @@ KATALOG: dict[str, str] = {
     "Masse": "Mass",
     "Massen": "Masses",
     "Material": "Material",
+    "Materialprofil": "Material profile",
     "Matrixeinträge": "Matrix entries",
     "Meldungen der Rechnung bleiben deutsch.": "Messages from the computation stay in German.",
     ("Misst an zwei Voxelgrößen, damit der Schieber eine Rechenzeit zeigen kann."): (
@@ -238,6 +256,9 @@ KATALOG: dict[str, str] = {
     "Speicher (Löser)": "Memory (solver)",
     "Speichern": "Save",
     "Steifigkeit": "Stiffness",
+    "Streuung G13": "Scatter G13",
+    "Streuung S": "Scatter S",
+    "Streuung Zt": "Scatter Zt",
     "Streuung Zt / S / G13": "Scatter Zt / S / G13",
     "Strukturoptimierer -- Bericht": "Structure optimiser -- report",
     "Vorher und nachher": "Before and after",
@@ -246,17 +267,23 @@ KATALOG: dict[str, str] = {
     "Voxelvolumen": "voxel volume",
     "Warnungen": "Warnings",
     "Werkstoff": "Material",
+    "Werte ändern ...": "Change values ...",
+    "Xc (Druck, Ebene)": "Xc (compression, in plane)",
+    "Xt (Zug, Ebene)": "Xt (tension, in plane)",
     "Xt / Xc (eben)": "Xt / Xc (in plane)",
+    "Zc (Druck, quer)": "Zc (compression, across)",
     "Zielmasse": "Target mass",
     "Zielmasse (Entwurfsraum)": "Target mass (design space)",
     ("Zielmasse plus geschützte Masse -- das kommt auf die Waage"): (
         "target mass plus protected mass -- this is what goes on the scales"
     ),
+    "Zt (Zug, quer)": "Zt (tension, across)",
     "Zt / Zc (quer)": "Zt / Zc (across)",
     "Zug und Druck in der Schichtebene": "tension and compression in the layer plane",
     ("Zug und Druck quer zu den Schichten -- meist die schwache Richtung"): (
         "tension and compression across the layers -- usually the weak direction"
     ),
+    "Zwischenschichtschub": "interlayer shear",
     ("ab der vierten Iteration, danach alle 25 nachgeführt"): (
         "from the fourth iteration, updated every 25 after that"
     ),
@@ -276,6 +303,9 @@ KATALOG: dict[str, str] = {
     ),
     "bleiben leer": "stay empty",
     "bleiben voll": "stay solid",
+    ("daraus entstehen der niedrige und der hohe Materialwert"): (
+        "the low and high material values follow from this"
+    ),
     ("daraus folgen niedriger und hoher Materialwert der Auslastung"): (
         "the low and high material values of the utilisation follow from this"
     ),
@@ -289,6 +319,7 @@ KATALOG: dict[str, str] = {
     "erreichte Masse": "mass achieved",
     "erwartete Bauteilmasse": "expected part mass",
     "erwartetes Bauteil": "expected part",
+    "es gilt E2 = E1": "E2 equals E1",
     "für die Massenrechnung": "for the mass calculation",
     "gegen das CAD-Volumen": "against the CAD volume",
     "geht in R_z ein": "enters R_z",
@@ -308,16 +339,21 @@ KATALOG: dict[str, str] = {
     "größte sinnvolle Voxelgröße": "largest sensible voxel size",
     "häufig die führende Versagensmode": "often the governing failure mode",
     "höchstens": "at most",
+    "in Druckrichtung": "in build direction",
+    "in der Schichtebene": "in the layer plane",
     "in der Schichtebene / quer zu den Schichten": "in the layer plane / across the layers",
+    "intern t/mm^3; PLA liegt bei 1,24": "internally t/mm^3; PLA is 1.24",
     "je Lastfall eine Lösung je Iteration": "one solution per load case and iteration",
     "kein Nachweis gerechnet": "no validation computed",
     "kleinster Durchmesser XY": "smallest diameter in XY",
     "kraft": "force",
     "lager": "support",
     "leere Elemente": "empty elements",
+    "meist die schwache Richtung": "usually the weak direction",
     "mit geschützten Zonen": "including protected zones",
     "nach der Reduktion": "after the reduction",
     "nicht angegeben": "not stated",
+    "nicht gespeichert": "not saved",
     "nicht reduzierbar": "cannot be reduced",
     "noch nicht gerechnet": "not computed yet",
     (
@@ -339,6 +375,8 @@ KATALOG: dict[str, str] = {
     ("noch nicht gerechnet -- keine Netzprüfung übergeben"): (
         "not computed yet -- no mesh check was passed"
     ),
+    "nu12": "nu12",
+    "nu13": "nu13",
     ("nur für den OC-Optimierer aus M2; MMA nutzt ihn nicht"): (
         "only for the OC optimiser from M2; MMA does not use it"
     ),

@@ -1,0 +1,137 @@
+"""Der Material-Dialog der Oberflaeche.
+
+Konzept, "Oberflaeche": Material und Druckerprofil sind Dropdowns mit
+gespeicherten Profilen, "deren Werte sich **ueberschreiben lassen** (beim
+Material auch der Sicherheitsfaktor)". Und zum Sicherheitsfaktor
+ausdruecklich: Er "wird im Materialprofil eingestellt (Profildatei **oder
+Material-Dialog der GUI**)".
+
+**Warum ein eigener Dialog und nicht Felder im Hauptfenster.** Ein
+Materialprofil hat fuenfzehn Zahlen, eine Auswahl und ein Textfeld. Im
+schmalen Dialog nach dem Vorbild "Generate Study" waere davon nichts mehr
+schmal. Das Konzept nennt den Dialog selbst als Ort.
+
+**Dieses Modul entscheidet nichts.** Welche Felder es gibt, in welcher
+Einheit sie stehen und wie daraus wieder ein Profil wird, steht qt-frei in
+`ui/materialwerte.py` und ist dort geprueft. Hier wird die Liste nur
+abgezeichnet.
+"""
+
+from __future__ import annotations
+
+from PySide6 import QtWidgets
+
+from strukturoptimierer.material.profil import Werkstoffprofil
+from strukturoptimierer.ui.materialwerte import (
+    DATENQUALITAET,
+    FELDER,
+    profil_aus_werten,
+    werte_aus_profil,
+)
+from strukturoptimierer.ui.sprache import uebersetze
+
+
+class MaterialDialog(QtWidgets.QDialog):
+    """Die Werte eines Materialprofils aendern.
+
+    Der Dialog arbeitet auf einer **Kopie**: `profil` traegt nach einem
+    angenommenen Dialog das neue Profil, das uebergebene bleibt, wie es
+    war. Geschrieben wird hier nichts -- das tut der Knopf "Profil
+    speichern" im Hauptfenster, und zwar in die Profildatei, wo der Wert
+    nach dem Konzept hingehoert.
+    """
+
+    def __init__(self, profil: Werkstoffprofil, eltern=None) -> None:
+        super().__init__(eltern)
+        self.setWindowTitle(f"{uebersetze('Material')}: {profil.name}")
+        self._vorlage = profil
+        self.profil = profil
+
+        anordnung = QtWidgets.QVBoxLayout(self)
+        anordnung.addWidget(self._kopfzeile())
+
+        maske = QtWidgets.QFormLayout()
+        self._felder: dict[str, QtWidgets.QDoubleSpinBox] = {}
+        werte = werte_aus_profil(profil)
+        for feld in FELDER:
+            kasten = QtWidgets.QDoubleSpinBox()
+            kasten.setSuffix(feld.einheit)
+            kasten.setDecimals(feld.stellen)
+            kasten.setKeyboardTracking(False)
+            # **Erst die Spanne, dann der Wert** -- und die Spanne weit
+            # genug fuer das, was in der Datei steht. Ein Feld, das einen
+            # gelesenen Wert zurechtschneidet, war der schlimmste Fehler
+            # der Oberflaeche (siehe `test_ui_fenster.py`): Der
+            # Voxelschieber machte aus 2,0 mm stillschweigend 1,0 mm.
+            wert = werte[feld.schluessel]
+            kasten.setRange(min(feld.klein, wert), max(feld.gross, wert))
+            kasten.setValue(wert)
+            if feld.hinweis:
+                kasten.setToolTip(uebersetze(feld.hinweis))
+            self._felder[feld.schluessel] = kasten
+            maske.addRow(uebersetze(feld.name), kasten)
+
+        self._qualitaet = QtWidgets.QComboBox()
+        for stufe, text in sorted(DATENQUALITAET.items()):
+            self._qualitaet.addItem(f"{stufe} -- {uebersetze(text)}", stufe)
+        self._qualitaet.setCurrentIndex(self._qualitaet.findData(profil.datenqualitaet))
+        maske.addRow(uebersetze("Datenqualität"), self._qualitaet)
+
+        self._probenprofil = QtWidgets.QLineEdit(profil.probenprofil)
+        self._probenprofil.setPlaceholderText(
+            uebersetze("wie die Proben gedruckt wurden, aus denen die Kennwerte stammen")
+        )
+        maske.addRow(uebersetze("Probenprofil"), self._probenprofil)
+
+        anordnung.addLayout(maske)
+
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        # **Qt beschriftet seine Standardknoepfe selbst**, und ohne die
+        # passende Qt-Uebersetzung steht dort "Cancel" -- auf Deutsch das
+        # einzige englische Wort im Fenster. Beschriftet wird deshalb
+        # hier, aus demselben Katalog wie alles andere.
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
+        knoepfe.accepted.connect(self._annehmen)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+
+    def _kopfzeile(self) -> QtWidgets.QLabel:
+        text = QtWidgets.QLabel(
+            uebersetze(
+                "Geändert wird hier nur der Entwurf. Gerechnet wird weiter mit dem "
+                "Profil aus der Datei, bis 'Profil speichern' die Werte dorthin "
+                "schreibt -- ein Materialprofil gehört nicht in die Studie."
+            )
+        )
+        text.setWordWrap(True)
+        text.setStyleSheet("QLabel { color: #666; }")
+        return text
+
+    def werte(self) -> dict[str, float]:
+        """Was gerade in den Feldern steht."""
+        return {s: kasten.value() for s, kasten in self._felder.items()}
+
+    def _annehmen(self) -> None:
+        """Aus den Feldern ein Profil bauen -- oder sagen, warum nicht.
+
+        Geprueft wird in den Datenklassen (positive Definitheit,
+        Sicherheitsfaktor, Datenqualitaet). Eine unmoegliche Eingabe
+        schliesst den Dialog **nicht**: Sonst waere die Arbeit weg, und
+        der Nutzer muesste raten, welcher Wert gemeint war.
+        """
+        try:
+            self.profil = profil_aus_werten(
+                self._vorlage,
+                self.werte(),
+                datenqualitaet=self._qualitaet.currentData(),
+                probenprofil=self._probenprofil.text(),
+            )
+        except (KeyError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, "Material", str(fehler))
+            return
+        self.accept()

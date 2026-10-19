@@ -603,7 +603,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
 
     if "material" not in daten or not isinstance(daten["material"], str):
         raise ValueError(f"Das Feld 'material' in {wo} muss der Name eines Profils sein.")
-    ordner = Path(materialordner) if materialordner is not None else _finde_materialordner(pfad)
+    ordner = Path(materialordner) if materialordner is not None else finde_materialordner(pfad)
     material = finde_profil(daten["material"], ordner)
 
     experte = daten.get("experte") or {}
@@ -630,8 +630,16 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     )
 
 
-def _finde_materialordner(konfiguration: Path) -> Path:
-    """Sucht `materials/` neben der Konfigurationsdatei und in den Elternordnern."""
+def finde_materialordner(konfiguration: Path) -> Path:
+    """Sucht `materials/` neben der Konfigurationsdatei und in den Elternordnern.
+
+    Oeffentlich, weil die Oberflaeche denselben Ordner braucht: Sie
+    suchte ihn nur **neben** der Konfiguration und fand ihn fuer
+    `examples/test1_kragarm.yaml` nicht -- das Auswahlmenue zeigte dann
+    einen einzigen Namen, obwohl `materials/` eine Ebene darueber liegt.
+    Zwei Suchen fuer denselben Ordner waeren zwei Orte zum
+    Auseinanderlaufen.
+    """
     for ordner in [konfiguration.parent, *konfiguration.parent.parents]:
         kandidat = ordner / "materials"
         if kandidat.is_dir():

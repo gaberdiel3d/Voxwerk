@@ -148,6 +148,34 @@ class TestInterneKonstanten:
         assert not ohne, f"ohne Anmerkung: {ohne}"
 
 
+class TestDieDichteStehtInDerEinheitDesDatenblatts:
+    """Sie stand als g/cm^3 da und war g/mm^3.
+
+    `1 t/mm^3 = 1e6 g/mm^3 = 1e9 g/cm^3`. Gerechnet wurde mit 1e6, an der
+    Zahl stand "g/cm^3" -- PLA erschien mit 0,00124 statt 1,24. Keine
+    Rechnung war betroffen (intern wird in t/mm^3 gerechnet), aber wer die
+    Pruefansicht gegen ein Datenblatt haelt, haette dreimal nachgesehen.
+    Aufgefallen beim Bau der Eingabemaske, in der dieselbe Umrechnung in
+    beide Richtungen stimmen muss.
+    """
+
+    def test_pla_steht_mit_etwa_1_24_da(self):
+        bericht = pruefansicht(aufgabe())
+        zeile = next(
+            z
+            for a in bericht.abschnitte
+            if a.titel == "Werkstoff"
+            for z in a.zeilen
+            if z.name == "Dichte"
+        )
+        assert "g/cm^3" in zeile.wert
+        zahl = float(zeile.wert.split()[0])
+        assert 0.5 < zahl < 5.0, (
+            f"{zahl} g/cm^3 kann kein Kunststoff sein -- Wasser hat 1,0, "
+            "PLA 1,24. Die Umrechnung t/mm^3 -> g/cm^3 ist 1e9."
+        )
+
+
 class TestWarnungen:
     def test_uebergebene_warnungen_erscheinen(self):
         bericht = pruefansicht(aufgabe(), warnungen=("Etwas stimmt nicht.",))

@@ -49,6 +49,7 @@ from strukturoptimierer.strength.geglaettet import EPS_ANTEIL
 from strukturoptimierer.strength.pruefung import GRENZE, SCHWELLE
 from strukturoptimierer.strength.spannung import SPANNUNGSEXPONENT
 from strukturoptimierer.ui.eingabe import groesste_voxelgroesse_mm, massenbild
+from strukturoptimierer.ui.materialwerte import DICHTE_G_CM3
 from strukturoptimierer.ui.sprache import uebersetze
 
 if TYPE_CHECKING:
@@ -249,7 +250,11 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 m.probenprofil.strip() or "nicht angegeben",
                 "wie die Proben gedruckt wurden, aus denen die Kennwerte stammen",
             ),
-            Zeile("Dichte", f"{m.dichte_t_mm3 * 1e6:.4g} g/cm^3", "für die Massenrechnung"),
+            Zeile(
+                "Dichte",
+                f"{m.dichte_t_mm3 * DICHTE_G_CM3:.4g} g/cm^3",
+                "für die Massenrechnung",
+            ),
             Zeile(
                 "E1 / E3",
                 f"{m.steifigkeit.E1_MPa:.4g} / {m.steifigkeit.E3_MPa:.4g} MPa",
