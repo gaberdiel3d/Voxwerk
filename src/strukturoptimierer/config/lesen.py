@@ -143,7 +143,14 @@ class AuswahlAngabe:
                 laenge_mm=w["laenge_mm"],
             )
         if self.art == "quader":
-            return Quader.aus_ecken(name, w["unten_mm"], w["oben_mm"]).gedreht(r, v)
+            if "unten_mm" in w:
+                return Quader.aus_ecken(name, w["unten_mm"], w["oben_mm"]).gedreht(r, v)
+            return Quader(
+                name=name,
+                mittelpunkt_mm=np.asarray(w["mittelpunkt_mm"], dtype=np.float64),
+                achsen=np.asarray(w["achsen"], dtype=np.float64),
+                halbe_kanten_mm=0.5 * np.asarray(w["kanten_mm"], dtype=np.float64),
+            ).gedreht(r, v)
         if self.art == "ebene":
             return Ebene(name=name, punkt_mm=punkt(w["punkt_mm"]), normale=richtung(w["normale"]))
         raise ValueError(
@@ -152,16 +159,21 @@ class AuswahlAngabe:
         )
 
 
-_AUSWAHL_FELDER: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    # art: (Pflichtfelder als Zahl/Vektor, alle erlaubten Felder)
-    "zylinder": (("mittelpunkt_mm", "achse", "radius_mm", "laenge_mm"), ()),
+_AUSWAHL_FELDER: dict[str, tuple[tuple[str, ...], ...]] = {
+    # art: die moeglichen Schreibweisen, jede mit ihren Pflichtfeldern.
+    #
+    # **Zwei Schreibweisen gibt es nur beim Quader.** `unten_mm/oben_mm`
+    # beschreibt eine achsparallele Kiste -- gut hinzuschreiben, solange ein
+    # Mensch die Zahlen tippt. Die Oberflaeche macht aus einer angeklickten
+    # Flaeche mit Offset aber eine Kiste, die so steht wie die Flaeche; sie
+    # achsparallel zu fassen hiesse, stillschweigend mehr zu schuetzen.
+    "zylinder": ((("mittelpunkt_mm", "achse", "radius_mm", "laenge_mm")),),
     "hohlzylinder": (
         ("mittelpunkt_mm", "achse", "innen_radius_mm", "aussen_radius_mm", "laenge_mm"),
-        (),
     ),
-    "quader": (("unten_mm", "oben_mm"), ()),
-    "ebene": (("punkt_mm", "normale"), ()),
-    "markerdatei": (("datei",), ()),
+    "quader": (("unten_mm", "oben_mm"), ("mittelpunkt_mm", "achsen", "kanten_mm")),
+    "ebene": (("punkt_mm", "normale"),),
+    "markerdatei": (("datei",),),
 }
 _VEKTORFELDER = {
     "mittelpunkt_mm",
@@ -170,7 +182,46 @@ _VEKTORFELDER = {
     "oben_mm",
     "punkt_mm",
     "normale",
+    "kanten_mm",
 }
+
+_MATRIXFELDER = {"achsen"}
+"""Felder aus drei Vektoren -- die Kantenrichtungen eines Quaders."""
+
+
+def _schreibweise(art: str, werte: dict[str, Any], wo: str) -> tuple[str, ...]:
+    """Welche Schreibweise der Auswahl ist gemeint?
+
+    Gewaehlt wird die, deren Felder **vollstaendig** dastehen. Passen
+    zwei, ist die Angabe mehrdeutig; dann gibt es eine Meldung und keine
+    stille Wahl -- es waere nicht zu sehen, welche Kiste gemeint war.
+    """
+    moeglich = _AUSWAHL_FELDER[art]
+    passend = [felder for felder in moeglich if all(feld in werte for feld in felder)]
+    if len(passend) == 1:
+        return passend[0]
+
+    schreibweisen = " oder ".join("{" + ", ".join(felder) + "}" for felder in moeglich)
+    if not passend:
+        raise ValueError(
+            f"Die Auswahl '{art}' in {wo} ist unvollständig. Möglich ist "
+            f"{schreibweisen}, angegeben sind: {', '.join(sorted(werte)) or '(nichts)'}."
+        )
+    raise ValueError(
+        f"Die Auswahl '{art}' in {wo} ist mehrdeutig: Sie trägt die Felder mehrerer "
+        f"Schreibweisen ({schreibweisen}). Gib eine davon an."
+    )
+
+
+def _matrix(daten: dict[str, Any], feld: str, wo: str) -> np.ndarray:
+    """Holt drei Vektoren als (3, 3) -- die Achsen eines Quaders."""
+    wert = daten[feld]
+    if not isinstance(wert, list | tuple) or len(wert) != 3:
+        raise ValueError(
+            f"Das Feld '{feld}' in {wo} muss aus drei Vektoren bestehen, angegeben ist {wert!r}."
+        )
+    zeilen = [vektor({"zeile": eintrag}, "zeile", f"{wo}, '{feld}'") for eintrag in wert]
+    return np.asarray(zeilen, dtype=np.float64)
 
 
 def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
@@ -190,12 +241,14 @@ def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
     if not isinstance(werte, dict):
         raise ValueError(f"Die Auswahl '{art}' in {wo} muss eine Zuordnung von Feldern sein.")
 
-    pflicht, _ = _AUSWAHL_FELDER[art]
+    pflicht = _schreibweise(art, werte, wo)
     pruefe_felder(werte, pflicht, f"{wo}, Auswahl '{art}'")
 
     geprueft: dict[str, Any] = {}
     for feld in pflicht:
-        if feld in _VEKTORFELDER:
+        if feld in _MATRIXFELDER:
+            geprueft[feld] = _matrix(werte, feld, f"{wo}, Auswahl '{art}'")
+        elif feld in _VEKTORFELDER:
             geprueft[feld] = vektor(werte, feld, f"{wo}, Auswahl '{art}'")
         elif feld == "datei":
             if "datei" not in werte or not isinstance(werte["datei"], str):

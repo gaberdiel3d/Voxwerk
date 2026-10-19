@@ -844,7 +844,7 @@ gegangen. Fünf Dinge fehlten, alle sind jetzt gebaut.
 
 | Lücke | Stand |
 |---|---|
-| Geschützte Bereiche nicht anklickbar | `ui/zylinderfit.py`, am Testteil gemessen |
+| Geschützte Bereiche nicht anklickbar | `ui/flaechen.py`, am Testteil gemessen |
 | Materialwerte nicht überschreibbar | Maske über "Werte ändern ..." |
 | Bauteillage im Fenster nicht wählbar | Auswahlmenü im Druckerbereich |
 | Auslastung "vorher" fehlte | im Bericht, kostet eine Lösung |
@@ -901,6 +901,52 @@ Oberfläche kein messbares Kriterium, anders als für M0 bis M7. Mein
 Vorschlag an den Nutzer: zwei Teile vollständig durch das Fenster, jede
 Eingabe nur dort erzeugt, beide Läufe bis zum Bericht. Entschieden ist
 das nicht.
+
+### Offset beim Markieren (19.10.2026)
+
+Wunsch des Nutzers: Wer ein Lager oder eine Kraft festlegt, soll gleich
+sagen können, wie viel Material darum herum stehen bleibt -- "sagen wir
+man hat eine 4mm bohrung und markiert den zylinder und nimmt einen 1mm
+offset dann wäre der zylinder für das nicht bearbeitungsraum ein
+durchmesser mit 6mm. das selbe bei flächen, sie werden wie eine
+symmetrische extrusion (im CAD) in beide Seiten oder eine".
+
+Das Ergebnis ist ein ganz gewöhnlicher geschützter Bereich; neu ist,
+dass er mit einem Klick entsteht statt mit zwei Einträgen in der Datei.
+
+| Unter dem Klick | Auswahl | Zone bei Offset > 0 |
+|---|---|---|
+| Zylinderfläche | `zylinder` | `hohlzylinder`, außen = Radius + Offset |
+| ebene Fläche | `ebene` | `quader`, die Fläche herausgezogen |
+| nichts davon | `ebene` durch den Treffer | keine |
+
+**Zwei Dinge sind dafür neu.**
+
+*Die Auswahl an einer Bohrung ist jetzt der Zylinder.* Das Konzept sagt
+es für die Oberfläche ausdrücklich ("Bohrungen erkennt das Programm
+dann aus den Zylinderflächen der STEP-Datei und bietet sie zur
+Markierung an"), und eine Ebene durch den Trefferpunkt hätte quer durch
+das Loch geschnitten.
+
+*Die Konfigurationsdatei kennt eine zweite Schreibweise für den
+Quader:* `{mittelpunkt_mm, achsen, kanten_mm}` neben dem bisherigen
+`{unten_mm, oben_mm}`. Das Auswahlobjekt `Quader` konnte eigene Achsen
+von Anfang an ("Er ist bewusst **nicht** achsparallel festgelegt") --
+nur die Datei kannte die Schreibweise nicht. Gebraucht wird sie, weil
+eine angeklickte Fläche selten achsparallel steht: Eine um 30 Grad
+gedrehte 20 x 8 mm große Fläche in eine achsparallele Kiste zu zwingen
+macht sie 21,3 mm breit, und die geschützte Zone wäre größer als das,
+worauf jemand geklickt hat. Ein Test hält genau das fest.
+
+**Entschieden und nicht geraten:** Offset 0 heißt "keine Zone" -- es
+gibt keinen stillen Vorgabewert. Bei einem geschützten Bereich, den der
+Nutzer selbst anlegt, muss der Offset größer als null sein; eine Zone
+ohne Dicke umschließt kein Element. Quer zur Fläche wächst nichts: Der
+Offset zieht die Fläche heraus, er macht sie nicht größer.
+
+Nebenbei: Die bis zu drei Dialoge je Klick (Name, Betrag, Wandstärke)
+sind einer geworden. Vorher war beim Abbrechen des dritten die Eingabe
+der ersten beiden weg.
 
 ---
 

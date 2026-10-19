@@ -99,6 +99,7 @@ KATALOG: dict[str, str] = {
     "Bauteil wird voxelisiert ...": "Voxelising the part ...",
     "Bauteillage": "Part orientation",
     "Bericht": "Report",
+    "Betrag": "Magnitude",
     "Bettfläche": "Bed face",
     (
         "Bezug ist der **vollständig gefüllte Entwurfsraum ohne die leeren "
@@ -124,6 +125,7 @@ KATALOG: dict[str, str] = {
         "The weight reduction refers to the **design space without the "
         "protected regions**. More is printed: the protected zones remain."
     ),
+    "Die Markierung braucht einen Namen.": "The marking needs a name.",
     ("Die Voxelisierung ist nicht auf dem Stand des Dialogs. Erst 'Übernehmen' drücken?"): (
         "The voxelisation is not up to date with the dialog. Press 'Apply' first?"
     ),
@@ -156,6 +158,7 @@ KATALOG: dict[str, str] = {
     "Filterradius R_z": "Filter radius R_z",
     "Freiheitsgrade": "Degrees of freedom",
     "G13": "G13",
+    "Gefunden": "Found",
     "Generieren": "Generate",
     "Geschützter Bereich": "Protected region",
     "Gewichtsreduktion": "Weight reduction",
@@ -191,6 +194,9 @@ KATALOG: dict[str, str] = {
     "Kalibrieren": "Calibrate",
     "Kalibrieren gescheitert.": "Calibration failed.",
     "Kalibrieren läuft ...": "Calibrating ...",
+    ("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer."): (
+        "No face recognised -- a plane through the hit point will be marked."
+    ),
     "Keine Konfiguration geöffnet.": "No configuration opened.",
     (
         "Kommentare in der Datei gehen beim Speichern verloren -- YAML "
@@ -215,6 +221,8 @@ KATALOG: dict[str, str] = {
     "Lastfall": "Load case",
     "Lastfälle": "Load cases",
     "Lauf": "Run",
+    "Loch": "hole",
+    "Länge": "length",
     "Markieren": "Mark",
     "Masse": "Mass",
     "Massen": "Masses",
@@ -226,10 +234,12 @@ KATALOG: dict[str, str] = {
         "Measures at two voxel sizes so the slider can show a computing time."
     ),
     "Nachgiebigkeit": "Compliance",
+    "Name": "Name",
     "Netz": "Mesh",
     ("Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut"): (
         "upper limit of the run; it stops earlier once nothing changes"
     ),
+    "Offset": "Offset",
     "Optimierung": "Optimisation",
     "Probenprofil": "Specimen profile",
     "Profil": "Profile",
@@ -240,6 +250,7 @@ KATALOG: dict[str, str] = {
     ("R_z = R_Z_FAKTOR * Schichthöhe, der Filterradius in Baurichtung"): (
         "R_z = R_Z_FAKTOR * layer height, the filter radius in build direction"
     ),
+    "Radius": "radius",
     "Rechenaufwand": "Computing effort",
     "Rechenzeit": "Computing time",
     "Rechenzeit gesamt": "Computing time in total",
@@ -256,6 +267,7 @@ KATALOG: dict[str, str] = {
     ("Schärfe der Projektion zu Beginn; 1 ist fast linear"): (
         "sharpness of the projection at the start; 1 is almost linear"
     ),
+    "Seite": "Side",
     "Sicherheitsfaktor": "Safety factor",
     "Speicher (Löser)": "Memory (solver)",
     "Speichern": "Save",
@@ -272,9 +284,14 @@ KATALOG: dict[str, str] = {
     "Warnungen": "Warnings",
     "Werkstoff": "Material",
     "Werte ändern ...": "Change values ...",
+    (
+        "Wie weit die geschützte Zone über die Fläche hinausreicht. Material "
+        "darin wird nicht optimiert."
+    ): ("How far the protected zone reaches beyond the face. Material inside it is not optimised."),
     "Xc (Druck, Ebene)": "Xc (compression, in plane)",
     "Xt (Zug, Ebene)": "Xt (tension, in plane)",
     "Xt / Xc (eben)": "Xt / Xc (in plane)",
+    "Zapfen": "boss",
     "Zc (Druck, quer)": "Zc (compression, across)",
     "Zielmasse": "Target mass",
     "Zielmasse (Entwurfsraum)": "Target mass (design space)",
@@ -301,6 +318,7 @@ KATALOG: dict[str, str] = {
     "aus dem Materialprofil": "from the material profile",
     "begrenzt die Voxelgröße": "limits the voxel size",
     "bei": "at",
+    "beidseitig": "both sides",
     "bettflaeche": "bed face",
     ("bis so vielen Freiheitsgraden rechnet der direkte Löser, darüber AMG"): (
         "up to this many degrees of freedom the direct solver is used, above it AMG"
@@ -319,6 +337,7 @@ KATALOG: dict[str, str] = {
     ("die zulässige Spannung ist die Festigkeit geteilt durch diesen Wert"): (
         "the allowable stress is the strength divided by this value"
     ),
+    "ebene Fläche": "flat face",
     "eingestellt sind": "currently set",
     "erreichte Masse": "mass achieved",
     "erwartete Bauteilmasse": "expected part mass",
@@ -347,6 +366,7 @@ KATALOG: dict[str, str] = {
     "in Druckrichtung": "in build direction",
     "in der Schichtebene": "in the layer plane",
     "in der Schichtebene / quer zu den Schichten": "in the layer plane / across the layers",
+    "ins Bauteil": "into the part",
     "intern t/mm^3; PLA liegt bei 1,24": "internally t/mm^3; PLA is 1.24",
     "je Lastfall eine Lösung je Iteration": "one solution per load case and iteration",
     "kein Nachweis gerechnet": "no validation computed",
@@ -356,6 +376,7 @@ KATALOG: dict[str, str] = {
     "leere Elemente": "empty elements",
     "meist die schwache Richtung": "usually the weak direction",
     "mit geschützten Zonen": "including protected zones",
+    "nach außen": "outwards",
     "nach der Reduktion": "after the reduction",
     "nicht angegeben": "not stated",
     "nicht gespeichert": "not saved",
@@ -390,6 +411,7 @@ KATALOG: dict[str, str] = {
     ("p zu Beginn; 1 heißt, Zwischendichten sind noch nicht bestraft"): (
         "p at the start; 1 means intermediate densities are not yet penalised"
     ),
+    "positiv drückt in das Bauteil hinein": "positive pushes into the part",
     ("q in sigma = rho^q * C0 * B * u; entspannt die Spannung in grauen Gebieten"): (
         "q in sigma = rho^q * C0 * B * u; relaxes the stress in grey regions"
     ),

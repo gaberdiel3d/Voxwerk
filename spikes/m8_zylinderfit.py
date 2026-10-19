@@ -1,6 +1,6 @@
 """Findet die Zylindersuche die Loecher des echten Teils?
 
-Die Tests in `tests/test_zylinderfit.py` rechnen an gebauten Netzen mit
+Die Tests in `tests/test_flaechen.py` rechnen an gebauten Netzen mit
 bekannter Antwort. Hier geht es um die andere Frage: Taugt das Verfahren
 an einer **vernetzten STEP-Datei**, deren Facettierung niemand
 ausgesucht hat?
@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from strukturoptimierer.geometry_in.laden import lade_geometrie
-from strukturoptimierer.ui.zylinderfit import finde_zylinder
+from strukturoptimierer.ui.flaechen import finde_zylinder
 
 WURZEL = Path(__file__).resolve().parents[1]
 TEIL = WURZEL / "examples" / "Test 1.step"

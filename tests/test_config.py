@@ -11,6 +11,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
@@ -503,3 +504,116 @@ def test_textdarstellung_der_beispieldatei_ist_unveraendert() -> None:
     text = (PROJEKT / "examples" / "beispiel_konfiguration.yaml").read_text(encoding="utf-8")
     assert text.startswith("version: 1")
     assert "richtung_wahl: kurzsimulation" in textwrap.dedent(text)
+
+
+# --------------------------------------------------------------------------- #
+# Der gedrehte Quader
+# --------------------------------------------------------------------------- #
+
+
+def _mit_quader(auswahl: dict):
+    """Gibt eine Aenderung, die den geschuetzten Bereich ersetzt."""
+
+    def aendern(daten):
+        daten["geschuetzt"] = [{"name": "zone", "auswahl": {"quader": auswahl}}]
+
+    return aendern
+
+
+class TestDerGedrehteQuader:
+    """Ein Quader, der nicht achsparallel steht.
+
+    **Warum es die zweite Schreibweise gibt.** `quader: {unten_mm,
+    oben_mm}` beschreibt eine Kiste parallel zu den Koordinatenachsen.
+    Das genuegt, solange ein Mensch die Zahlen hinschreibt. Seit die
+    Oberflaeche eine angeklickte **Flaeche** mit einem Offset zu einer
+    geschuetzten Zone macht, steht die Kiste aber so, wie die Flaeche
+    steht -- und eine schiefe Flaeche in eine achsparallele Kiste zu
+    zwingen hiesse, stillschweigend mehr zu schuetzen als gemeint.
+
+    Das Auswahlobjekt `Quader` konnte eigene Achsen von Anfang an ("Er
+    ist bewusst **nicht** achsparallel festgelegt"); nur die Datei kannte
+    die Schreibweise nicht.
+    """
+
+    def test_die_achsparallele_schreibweise_geht_weiter(self, ordner: Path) -> None:
+        pfad = schreibe(ordner, _mit_quader({"unten_mm": [0, 0, 0], "oben_mm": [10, 10, 10]}))
+        k = lies_konfiguration(pfad)
+        assert k.geschuetzt[0].auswahl.art == "quader"
+
+    def test_die_gedrehte_schreibweise_wird_gelesen(self, ordner: Path) -> None:
+        pfad = schreibe(
+            ordner,
+            _mit_quader(
+                {
+                    "mittelpunkt_mm": [5, 5, 5],
+                    "achsen": [[0, 0, 1], [0, 1, 0], [-1, 0, 0]],
+                    "kanten_mm": [4, 6, 2],
+                }
+            ),
+        )
+        k = lies_konfiguration(pfad)
+        auswahl = k.geschuetzt[0].auswahl.erzeuge("zone", np.eye(3), np.zeros(3))
+        assert auswahl.halbe_kanten_mm == pytest.approx([2.0, 3.0, 1.0])
+        assert auswahl.mittelpunkt_mm == pytest.approx([5.0, 5.0, 5.0])
+
+    def test_sie_waehlt_andere_elemente_als_die_achsparallele(self, ordner: Path) -> None:
+        """Sonst waere die Schreibweise nur Schmuck."""
+        gedreht = {
+            "mittelpunkt_mm": [0, 0, 0],
+            "achsen": [
+                [0.7071067811865476, 0.7071067811865476, 0],
+                [-0.7071067811865476, 0.7071067811865476, 0],
+                [0, 0, 1],
+            ],
+            "kanten_mm": [10, 2, 2],
+        }
+        pfad = schreibe(ordner, _mit_quader(gedreht))
+        auswahl = (
+            lies_konfiguration(pfad).geschuetzt[0].auswahl.erzeuge("zone", np.eye(3), np.zeros(3))
+        )
+        # Ein Punkt auf der gedrehten Laengsachse liegt drin ...
+        assert bool(auswahl.enthaelt(np.array([[3.0, 3.0, 0.0]]))[0])
+        # ... derselbe Abstand quer dazu nicht.
+        assert not bool(auswahl.enthaelt(np.array([[-3.0, 3.0, 0.0]]))[0])
+
+    def test_schiefe_achsen_werden_abgelehnt(self, ordner: Path) -> None:
+        """Geprueft wird im Auswahlobjekt -- aber die Meldung muss beim
+        **Lesen** kommen und nicht erst beim Aufbau, wenn die Geometrie
+        schon geladen ist."""
+        pfad = schreibe(
+            ordner,
+            _mit_quader(
+                {
+                    "mittelpunkt_mm": [5, 5, 5],
+                    "achsen": [[1, 0, 0], [1, 1, 0], [0, 0, 1]],
+                    "kanten_mm": [4, 6, 2],
+                }
+            ),
+        )
+        with pytest.raises(ValueError, match="senkrecht"):
+            lies_konfiguration(pfad)
+
+    def test_eine_halbe_schreibweise_wird_gemeldet(self, ordner: Path) -> None:
+        """Weder das eine noch das andere vollstaendig: Dann nennt die
+        Meldung beide Schreibweisen, statt ein Feld zu vermissen."""
+        pfad = schreibe(ordner, _mit_quader({"mittelpunkt_mm": [5, 5, 5], "kanten_mm": [4, 6, 2]}))
+        with pytest.raises(ValueError, match="unten_mm"):
+            lies_konfiguration(pfad)
+
+    def test_beide_schreibweisen_zugleich_werden_gemeldet(self, ordner: Path) -> None:
+        """Was gilt dann? Lieber eine Meldung als eine stille Wahl."""
+        pfad = schreibe(
+            ordner,
+            _mit_quader(
+                {
+                    "unten_mm": [0, 0, 0],
+                    "oben_mm": [10, 10, 10],
+                    "mittelpunkt_mm": [5, 5, 5],
+                    "achsen": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                    "kanten_mm": [4, 6, 2],
+                }
+            ),
+        )
+        with pytest.raises(ValueError):
+            lies_konfiguration(pfad)

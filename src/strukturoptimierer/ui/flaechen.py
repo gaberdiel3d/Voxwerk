@@ -327,3 +327,119 @@ def finde_zylinder(
         abweichung_mm=streuung,
         dreiecke=len(gebiet),
     )
+
+
+@dataclass(frozen=True)
+class Ebenenfund:
+    """Ein gefundenes ebenes Flächenstück, im System der übergebenen Punkte.
+
+    `achse1` und `achse2` liegen in der Fläche, `normale` steht darauf.
+    Die drei stehen paarweise senkrecht und sind auf eins normiert --
+    sie gehen so in einen `Quader`, und der prüft das.
+    """
+
+    normale: np.ndarray
+    achse1: np.ndarray
+    achse2: np.ndarray
+    mittelpunkt_mm: np.ndarray
+    halbe_kanten_mm: np.ndarray
+    abweichung_mm: float
+    dreiecke: int
+
+    def __str__(self) -> str:
+        kanten = 2.0 * np.asarray(self.halbe_kanten_mm)
+        return (
+            f"Ebene {kanten[0]:.2f} x {kanten[1]:.2f} mm, "
+            f"Normale {np.round(self.normale, 4).tolist()}, "
+            f"Mitte {np.round(self.mittelpunkt_mm, 3).tolist()}, "
+            f"Abweichung {self.abweichung_mm:.4f} mm aus {self.dreiecke} Dreiecken"
+        )
+
+
+def finde_ebene(
+    punkte: np.ndarray,
+    dreiecke: np.ndarray,
+    zelle: int,
+    *,
+    knickwinkel_grad: float = KNICKWINKEL_GRAD,
+) -> Ebenenfund:
+    """Das ebene Flächenstück, auf dem das Dreieck `zelle` liegt.
+
+    Gebraucht für den **Offset** um ein Lager oder eine Kraft: Der
+    Nutzer markiert eine Fläche und sagt, wie weit die geschützte Zone
+    darüber hinausreichen soll -- "wie eine symmetrische Extrusion im
+    CAD". Dafür braucht es die Ausdehnung der Fläche; aus einem Punkt
+    und einer Normalen folgt keine Kiste.
+
+    **Die Achsen in der Fläche kommen aus ihrer eigenen Form** (zweites
+    Moment der Punkte), nicht aus den Koordinatenachsen. Eine um 30 Grad
+    gedrehte Fläche achsparallel zu fassen, machte die Kiste größer als
+    das, was der Nutzer angeklickt hat -- und eine geschützte Zone, die
+    stillschweigend wächst, nimmt Material aus der Optimierung, das
+    niemand bestellt hat.
+
+    Raises:
+        ValueError: wenn dort keine ebene Fläche liegt.
+    """
+    punkte = np.asarray(punkte, dtype=np.float64)
+    dreiecke = np.asarray(dreiecke, dtype=np.int64)
+    if not 0 <= zelle < len(dreiecke):
+        raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
+
+    normalen = _normalen(punkte, dreiecke)
+    grenze = float(np.cos(np.radians(knickwinkel_grad)))
+    gebiet = _wachse(normalen, _kantennachbarn(dreiecke), int(zelle), grenze)
+    if len(gebiet) < 2:
+        raise ValueError(
+            f"Die angeklickte Fläche besteht nur aus {len(gebiet)} Dreieck(en). "
+            "Daraus lässt sich keine Ausdehnung bestimmen."
+        )
+
+    n = normalen[gebiet]
+    _u, s, _vt = np.linalg.svd(n, full_matrices=False)
+    if s[1] / s[0] > ZWEITE_RICHTUNG:
+        raise ValueError(
+            "Die angeklickte Fläche ist nicht eben, sie ist gekrümmt: Ihre Normalen "
+            f"zeigen in mehrere Richtungen (Anteil {s[1] / s[0]:.2f}). Für die Wandung "
+            "einer Bohrung gibt es den geschützten Bereich als Hohlzylinder; eine "
+            "Kiste wäre dort das Falsche."
+        )
+
+    normale = n.mean(axis=0)
+    normale /= np.linalg.norm(normale)
+
+    knoten = np.unique(dreiecke[gebiet].reshape(-1))
+    p = punkte[knoten]
+    mitte = 0.5 * (p.min(axis=0) + p.max(axis=0))
+
+    # **Die Achsen aus der Form der Flaeche.** Das zweite Moment der
+    # Punkte in der Ebene liefert die Hauptrichtungen; bei einem Rechteck
+    # sind das seine Kanten.
+    hilfs = np.array([1.0, 0.0, 0.0]) if abs(normale[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    e1 = np.cross(normale, hilfs)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(normale, e1)
+
+    eben = np.column_stack([(p - mitte) @ e1, (p - mitte) @ e2])
+    streuung = eben.T @ eben
+    _eigen, richtungen = np.linalg.eigh(streuung)
+    achse1 = richtungen[0, 1] * e1 + richtungen[1, 1] * e2
+    achse2 = np.cross(normale, achse1)
+
+    laengs = np.column_stack([(p - mitte) @ achse1, (p - mitte) @ achse2])
+    halbe = 0.5 * (laengs.max(axis=0) - laengs.min(axis=0))
+    mitte = (
+        mitte
+        + 0.5 * (laengs[:, 0].max() + laengs[:, 0].min()) * achse1
+        + 0.5 * (laengs[:, 1].max() + laengs[:, 1].min()) * achse2
+    )
+
+    return Ebenenfund(
+        normale=normale,
+        achse1=achse1,
+        achse2=achse2,
+        mittelpunkt_mm=mitte,
+        halbe_kanten_mm=halbe,
+        abweichung_mm=float(np.max(np.abs((p - mitte) @ normale))),
+        dreiecke=len(gebiet),
+    )

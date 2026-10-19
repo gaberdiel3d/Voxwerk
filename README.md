@@ -144,13 +144,20 @@ python -m strukturoptimierer oberflaeche
 Links der Dialog, rechts das Bauteil in 3D. Der Lauf läuft in einem
 eigenen Faden, das Fenster bleibt ansprechbar.
 
-**Markieren durch Anklicken:** Lager, Kräfte und Bettflächen werden aus
-der getroffenen Fläche eine Ebene. Für einen **geschützten Bereich** um
-eine Bohrung wertet das Programm die ganze Zylinderfläche unter dem
-Klick aus und bestimmt Achse, Mittelpunkt, Radius und Länge daraus; nur
-die Wandstärke kommt vom Nutzer, denn wie viel Material stehen bleiben
-soll, steht in keiner Geometrie. Am Testteil trifft das den Radius auf
-0,000 mm (`spikes/m8_zylinderfit.py`).
+**Markieren durch Anklicken.** Das Programm wertet die ganze Fläche
+unter dem Klick aus, nicht nur den Punkt: Eine **Zylinderfläche** gibt
+Achse, Mittelpunkt, Radius und Länge her (am Testteil auf 0,000 mm
+genau, `spikes/m8_zylinderfit.py`), eine **ebene Fläche** ihre
+Ausdehnung und Lage. Ein Lager an einer Bohrung wird damit zum
+Zylinder und nicht zu einer Ebene durch den Trefferpunkt.
+
+**Der Offset.** Jede Markierung kann einen Offset tragen; das Material
+darin wird nicht optimiert. An einer Bohrung entsteht daraus die
+Wandung -- ein 4-mm-Loch mit 1 mm Offset ergibt einen geschützten Ring
+bis 6 mm Durchmesser. An einer ebenen Fläche entsteht ein Quader, die
+Fläche um den Offset herausgezogen, beidseitig oder auf eine Seite.
+Offset 0 heißt: keine Zone. Wie viel Material stehen bleiben soll,
+steht in keiner Geometrie -- die Zahl kommt vom Nutzer.
 
 **Die Bauteillage** steht als Auswahlmenü im Bereich "Drucker". Nennt
 die Konfiguration `richtung_wahl: kurzsimulation`, wird nichts geraten:

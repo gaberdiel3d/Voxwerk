@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 
 from strukturoptimierer.config.lesen import AuswahlAngabe, Bettflaeche
-from strukturoptimierer.ui.zylinderfit import Zylinderfund
+from strukturoptimierer.ui.flaechen import Ebenenfund, Zylinderfund
 
 if TYPE_CHECKING:
     from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
@@ -94,6 +94,29 @@ def auswahl_aus_klick(
     )
 
 
+def flaeche_aus_fund(system: Druckkoordinatensystem, fund: Zylinderfund) -> AuswahlAngabe:
+    """Die angeklickte Zylinderfläche als Auswahl für Lager oder Kraft.
+
+    Konzept: "In der GUI später durch Anklicken im 3D-Fenster;
+    **Bohrungen erkennt das Programm dann aus den Zylinderflächen** der
+    STEP-Datei und bietet sie zur Markierung an." Ein Lager an einer
+    Bohrung ist der Zylinder, nicht eine Ebene durch den Trefferpunkt --
+    eine Ebene würde quer durch das Loch schneiden und Knoten auf der
+    ganzen Schnittfläche greifen.
+    """
+    mitte = np.asarray(system.punkt_zurueck(np.asarray(fund.mittelpunkt_mm, dtype=float)))
+    achse = np.asarray(system.richtung_zurueck(np.asarray(fund.achse, dtype=float)))
+    return AuswahlAngabe(
+        art="zylinder",
+        werte={
+            "mittelpunkt_mm": mitte,
+            "achse": achse / float(np.linalg.norm(achse)),
+            "radius_mm": float(fund.radius_mm),
+            "laenge_mm": float(fund.laenge_mm),
+        },
+    )
+
+
 def wandung_aus_fund(
     system: Druckkoordinatensystem,
     fund: Zylinderfund,
@@ -148,6 +171,82 @@ def wandung_aus_fund(
             "innen_radius_mm": float(fund.radius_mm),
             "aussen_radius_mm": float(fund.radius_mm) + float(wandstaerke_mm),
             "laenge_mm": float(fund.laenge_mm),
+        },
+    )
+
+
+SEITEN: tuple[str, ...] = ("beidseitig", "ins Bauteil", "nach außen")
+"""Wohin die Zone um eine **Fläche** reicht.
+
+Der Nutzer hat es so beschrieben: "wie eine symmetrische Extrusion (im
+CAD) in beide Seiten oder eine, je nach Auswahl". `beidseitig` legt den
+Offset auf **jede** Seite der Fläche, die beiden anderen nur auf eine --
+"ins Bauteil" entgegen der Flächennormalen, denn die zeigt nach außen.
+"""
+
+
+def zone_aus_ebene(
+    system: Druckkoordinatensystem,
+    fund: Ebenenfund,
+    *,
+    offset_mm: float,
+    seite: str = "beidseitig",
+) -> AuswahlAngabe:
+    """Macht aus einer angeklickten Fläche eine geschützte Zone.
+
+    Die Zone ist die Fläche, um `offset_mm` **senkrecht** herausgezogen
+    -- quer dazu bleibt sie so groß wie das angeklickte Flächenstück.
+    Das ist die Extrusion, die der Nutzer gemeint hat; in der Fläche zu
+    wachsen hieße, Material zu schützen, auf das niemand geklickt hat.
+
+    Args:
+        system: Das Druckkoordinatensystem der gezeigten Aufgabe.
+        fund: Das Flächenstück, **im Druckkoordinatensystem**.
+        offset_mm: Wie weit die Zone über die Fläche hinausreicht, je Seite.
+        seite: Einer der Werte aus `SEITEN`.
+
+    Raises:
+        ValueError: bei einem Offset, der keiner ist, einer unbekannten
+            Seite oder einem Flächenstück ohne Ausdehnung.
+    """
+    if not math.isfinite(offset_mm) or offset_mm <= 0.0:
+        raise ValueError(
+            f"Der Offset muss größer als null sein, angegeben ist {offset_mm}. "
+            "Eine Zone ohne Dicke umschließt kein einziges Element."
+        )
+    if seite not in SEITEN:
+        raise ValueError(f"Unbekannte Seite '{seite}'. Möglich sind: {', '.join(SEITEN)}.")
+
+    halbe = np.asarray(fund.halbe_kanten_mm, dtype=float)
+    if halbe.size != 2 or np.any(halbe <= 0.0):
+        raise ValueError(
+            "Das angeklickte Flächenstück hat keine Ausdehnung; daraus entsteht keine Zone."
+        )
+
+    # Die Normale zeigt aus dem Bauteil heraus.
+    if seite == "beidseitig":
+        halbe_dicke = float(offset_mm)
+        versatz = 0.0
+    else:
+        halbe_dicke = 0.5 * float(offset_mm)
+        versatz = halbe_dicke if seite == "nach außen" else -halbe_dicke
+
+    mitte = np.asarray(fund.mittelpunkt_mm, dtype=float) + versatz * np.asarray(
+        fund.normale, dtype=float
+    )
+    achsen = np.vstack(
+        [
+            system.richtung_zurueck(np.asarray(fund.achse1, dtype=float)),
+            system.richtung_zurueck(np.asarray(fund.achse2, dtype=float)),
+            system.richtung_zurueck(np.asarray(fund.normale, dtype=float)),
+        ]
+    )
+    return AuswahlAngabe(
+        art="quader",
+        werte={
+            "mittelpunkt_mm": np.asarray(system.punkt_zurueck(mitte)),
+            "achsen": achsen,
+            "kanten_mm": np.array([2.0 * halbe[0], 2.0 * halbe[1], 2.0 * halbe_dicke]),
         },
     )
 

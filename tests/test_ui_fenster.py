@@ -719,7 +719,7 @@ class TestGeschuetzteBereicheAusDerAnsicht:
     """Konzept: "Kraefte, Lager, **geschuetzte Bereiche** und Bettflaechen
     werden durch Anklicken markiert."
 
-    Die Rechnung dahinter steht in `ui/zylinderfit.py` und ist dort
+    Die Rechnung dahinter steht in `ui/flaechen.py` und ist dort
     geprueft; am echten Teil gemessen hat sie `spikes/m8_zylinderfit.py`
     (Radius auf 0,000 mm genau). Hier geht es um den Weg danach: dass
     aus dem Fund ein Eintrag in der Konfiguration wird.
@@ -780,3 +780,182 @@ class TestGeschuetzteBereicheAusDerAnsicht:
             f"Das Dreieck gehört nicht zum Mantel, Radien {radien}."
         )
         assert float(np.min(np.linalg.norm(ecken - ort, axis=1))) < 11.0
+
+
+@pytest.fixture
+def mit_bohrung(geladen):
+    """Ein Fenster, unter dessen Klick eine Bohrungswand liegt.
+
+    Der Aufbau ist nachgestellt: Ihn wirklich zu bauen hiesse
+    voxelisieren. Geprueft wird der Weg vom Fund zur Markierung, nicht
+    die Voxelisierung.
+    """
+    from types import SimpleNamespace
+
+    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+
+    netz = trimesh.creation.cylinder(radius=2.0, height=25.0, sections=48)
+    netz.invert()  # Normalen nach innen: eine Bohrungswand
+    system = Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe")
+    geladen.aufbau = SimpleNamespace(system=system, geometrie=SimpleNamespace(netz=netz))
+    return geladen
+
+
+@pytest.fixture
+def mit_flaeche(geladen):
+    """Dasselbe mit einer ebenen Flaeche unter dem Klick."""
+    from types import SimpleNamespace
+
+    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+
+    netz = trimesh.creation.box(extents=(20.0, 8.0, 4.0))
+    system = Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe")
+    geladen.aufbau = SimpleNamespace(system=system, geometrie=SimpleNamespace(netz=netz))
+    return geladen
+
+
+def _dialog_antwortet(
+    monkeypatch,
+    name: str,
+    offset: float,
+    betrag: float = 100.0,
+    seite: str = "beidseitig",
+    annehmen: bool = True,
+):
+    """Den Markierdialog durch feste Antworten ersetzen."""
+    from strukturoptimierer.ui.qt import fenster as fenster_modul
+
+    class Antwort:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def exec(self):
+            return qt.QDialog.DialogCode.Accepted if annehmen else qt.QDialog.DialogCode.Rejected
+
+        def name(self):
+            return name
+
+        def offset_mm(self):
+            return offset
+
+        def betrag_N(self):
+            return betrag
+
+        def seite(self):
+            return seite
+
+    monkeypatch.setattr(fenster_modul, "MarkierDialog", Antwort)
+
+
+class TestDerOffsetBeimMarkieren:
+    """Der Wunsch des Nutzers: Beim Festlegen von Lagern und Kraeften
+    gleich einen Offset angeben; das Material darin bleibt stehen.
+
+    "sagen wir man hat eine 4mm bohrung und markiert den zylinder und
+    nimmt einen 1mm offset dann waere der zylinder fuer das nicht
+    bearbeitungsraum ein durchmesser mit 6mm."
+    """
+
+    def test_ein_lager_an_der_bohrung_wird_zum_zylinder(self, mit_bohrung, monkeypatch):
+        """Konzept: "Bohrungen erkennt das Programm dann aus den
+        Zylinderflaechen". Eine Ebene durch den Trefferpunkt wuerde quer
+        durch das Loch schneiden."""
+        _dialog_antwortet(monkeypatch, "lager_loch", offset=0.0)
+        mit_bohrung._markiere_mit_zone(
+            "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+
+        arten = [eintrag[0] for eintrag in mit_bohrung._neue]
+        assert arten == ["lager"]
+        angabe = mit_bohrung._neue[0][2]
+        assert angabe.art == "zylinder"
+        assert angabe.werte["radius_mm"] == pytest.approx(2.0, rel=1e-3)
+
+    def test_mit_offset_entsteht_zusaetzlich_die_wandung(self, mit_bohrung, monkeypatch):
+        """4 mm Bohrung (r = 2) plus 1 mm Offset: aussen 3 mm Radius,
+        also 6 mm Durchmesser -- genau das Beispiel des Nutzers."""
+        _dialog_antwortet(monkeypatch, "lager_loch", offset=1.0)
+        mit_bohrung._markiere_mit_zone(
+            "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+
+        arten = [eintrag[0] for eintrag in mit_bohrung._neue]
+        assert arten == ["lager", "geschuetzt"]
+        zone = mit_bohrung._neue[1][2]
+        assert zone.art == "hohlzylinder"
+        assert zone.werte["innen_radius_mm"] == pytest.approx(2.0, rel=1e-3)
+        assert zone.werte["aussen_radius_mm"] == pytest.approx(3.0, rel=1e-3)
+
+    def test_die_zone_traegt_den_namen_der_markierung(self, mit_bohrung, monkeypatch):
+        """Damit in der Datei zu sehen ist, wozu sie gehoert."""
+        _dialog_antwortet(monkeypatch, "schraube", offset=1.0)
+        mit_bohrung._markiere_mit_zone(
+            "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+        assert mit_bohrung._neue[1][1] == "schraube_zone"
+
+    def test_ohne_offset_entsteht_keine_zone(self, mit_bohrung, monkeypatch):
+        """Null heisst null -- und nicht "nimm einen Vorgabewert"."""
+        _dialog_antwortet(monkeypatch, "lager_loch", offset=0.0)
+        mit_bohrung._markiere_mit_zone(
+            "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+        assert [eintrag[0] for eintrag in mit_bohrung._neue] == ["lager"]
+
+    def test_eine_kraft_behaelt_ihren_betrag(self, mit_bohrung, monkeypatch):
+        _dialog_antwortet(monkeypatch, "last", offset=0.0, betrag=250.0)
+        mit_bohrung._markiere_mit_zone(
+            "kraft", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+        assert mit_bohrung._neue[0][3] == pytest.approx(250.0)
+
+    def test_abbrechen_merkt_nichts_vor(self, mit_bohrung, monkeypatch):
+        _dialog_antwortet(monkeypatch, "egal", offset=1.0, annehmen=False)
+        mit_bohrung._markiere_mit_zone(
+            "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+        assert mit_bohrung._neue == []
+
+    def test_an_einer_ebenen_flaeche_entsteht_eine_kiste(self, mit_flaeche, monkeypatch):
+        """Die Flaeche, um den Offset herausgezogen -- "wie eine
+        symmetrische Extrusion im CAD"."""
+        _dialog_antwortet(monkeypatch, "auflage", offset=1.0, seite="beidseitig")
+        mit_flaeche._markiere_mit_zone(
+            "lager", np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
+        )
+
+        arten = [eintrag[0] for eintrag in mit_flaeche._neue]
+        assert arten == ["lager", "geschuetzt"]
+        assert mit_flaeche._neue[0][2].art == "ebene"
+        zone = mit_flaeche._neue[1][2]
+        assert zone.art == "quader"
+        # Deckflaeche 20 x 8 mm, 1 mm nach jeder Seite.
+        assert sorted(np.round(zone.werte["kanten_mm"], 6)) == pytest.approx([2.0, 8.0, 20.0])
+
+    def test_einseitig_ist_halb_so_dick(self, mit_flaeche, monkeypatch):
+        _dialog_antwortet(monkeypatch, "auflage", offset=1.0, seite="ins Bauteil")
+        mit_flaeche._markiere_mit_zone(
+            "lager", np.array([0.0, 0.0, 2.0]), np.array([0.0, 0.0, 1.0])
+        )
+        zone = mit_flaeche._neue[1][2]
+        assert sorted(np.round(zone.werte["kanten_mm"], 6)) == pytest.approx([1.0, 8.0, 20.0])
+
+    def test_ein_geschuetzter_bereich_braucht_einen_offset(self, mit_bohrung, monkeypatch):
+        """Dort **ist** die Zone die Markierung."""
+        _dialog_antwortet(monkeypatch, "wandung", offset=0.0)
+        with pytest.raises(ValueError, match="Offset"):
+            mit_bohrung._markiere_mit_zone(
+                "geschuetzt", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+            )
+
+    def test_alles_zusammen_kommt_in_die_konfiguration(self, mit_bohrung, monkeypatch):
+        """Die Probe aufs Ganze: Lager **und** Zone stehen danach in der
+        Konfiguration, die das Fenster schreibt."""
+        _dialog_antwortet(monkeypatch, "schraube", offset=1.0)
+        mit_bohrung._markiere_mit_zone(
+            "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+
+        k = mit_bohrung.aktuelle_konfiguration()
+        assert [lager.name for lager in k.lager][-1] == "schraube"
+        assert [zone.name for zone in k.geschuetzt][-1] == "schraube_zone"

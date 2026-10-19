@@ -23,7 +23,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.ui.zylinderfit import finde_zylinder, naechstes_dreieck
+from strukturoptimierer.ui.flaechen import (
+    finde_ebene,
+    finde_zylinder,
+    naechstes_dreieck,
+)
 
 
 def zylindernetz(
@@ -229,3 +233,98 @@ class TestDasGetroffeneDreieck:
         zelle = naechstes_dreieck(punkte, dreiecke, np.array([25.0, 10.0, 0.0]))
         ecken = punkte[dreiecke[zelle]]
         assert float(np.max(ecken[:, 0])) == pytest.approx(20.0)
+
+
+def rechtecknetz(
+    laenge: float = 20.0,
+    breite: float = 8.0,
+    n: int = 6,
+    *,
+    drehung_grad: float = 0.0,
+    hoehe: float = 0.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Ein ebenes Rechteck in der xy-Ebene, wahlweise um z gedreht."""
+    x, y = np.meshgrid(np.linspace(0.0, laenge, n), np.linspace(0.0, breite, n))
+    punkte = np.column_stack([x.ravel(), y.ravel(), np.full(n * n, hoehe)])
+    w = np.radians(drehung_grad)
+    dreh = np.array([[np.cos(w), -np.sin(w), 0.0], [np.sin(w), np.cos(w), 0.0], [0.0, 0.0, 1.0]])
+    punkte = punkte @ dreh.T
+    dreiecke = []
+    for i in range(n - 1):
+        for j in range(n - 1):
+            a = i * n + j
+            dreiecke.append([a, a + 1, a + n])
+            dreiecke.append([a + 1, a + n + 1, a + n])
+    return punkte, np.asarray(dreiecke, dtype=np.int64)
+
+
+class TestDieEbeneFlaecheUnterDemKlick:
+    """Fuer den Offset um ein Lager oder eine Kraft.
+
+    Der Nutzer markiert eine Flaeche und gibt einen Offset an; daraus
+    wird eine geschuetzte Zone, "wie eine symmetrische Extrusion im CAD".
+    Dafuer braucht es die **Ausdehnung der Flaeche** -- aus einem Punkt
+    und einer Normalen folgt keine Kiste.
+    """
+
+    def test_die_normale_stimmt(self):
+        punkte, dreiecke = rechtecknetz()
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        assert abs(float(fund.normale @ np.array([0.0, 0.0, 1.0]))) == pytest.approx(1.0)
+
+    def test_die_ausdehnung_stimmt(self):
+        """20 x 8 mm: Die halben Kanten sind 10 und 4."""
+        punkte, dreiecke = rechtecknetz(laenge=20.0, breite=8.0)
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        assert sorted(np.round(fund.halbe_kanten_mm, 6)) == pytest.approx([4.0, 10.0])
+
+    def test_der_mittelpunkt_stimmt(self):
+        punkte, dreiecke = rechtecknetz(laenge=20.0, breite=8.0)
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        assert fund.mittelpunkt_mm == pytest.approx(np.array([10.0, 4.0, 0.0]))
+
+    def test_eine_gedrehte_flaeche_wird_nicht_groesser(self):
+        """**Der Grund fuer die gedrehten Achsen.** Eine um 30 Grad
+        gedrehte Flaeche in eine achsparallele Kiste zu fassen, machte
+        sie rechnerisch groesser -- und die geschuetzte Zone damit
+        groesser als das, was der Nutzer angeklickt hat.
+        """
+        punkte, dreiecke = rechtecknetz(laenge=20.0, breite=8.0, drehung_grad=30.0)
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        assert sorted(np.round(fund.halbe_kanten_mm, 6)) == pytest.approx([4.0, 10.0])
+
+        achsparallel = punkte.max(axis=0) - punkte.min(axis=0)
+        assert achsparallel[0] > 20.5, "Die Probe taugt nur, wenn die Kiste wirklich waechst."
+
+    def test_die_achsen_stehen_senkrecht_aufeinander(self):
+        """Sie gehen so in den Quader -- der prueft es und wuerde sonst
+        beim Lesen der Datei abbrechen."""
+        punkte, dreiecke = rechtecknetz(drehung_grad=17.0)
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        achsen = np.vstack([fund.achse1, fund.achse2, fund.normale])
+        assert achsen @ achsen.T == pytest.approx(np.eye(3), abs=1e-9)
+
+    def test_eine_zylinderflaeche_wird_abgelehnt(self):
+        """Dort gehoert ein Hohlzylinder hin, keine Kiste."""
+        punkte, dreiecke = zylindernetz(innen=True)
+        with pytest.raises(ValueError, match="nicht eben|gekrümmt"):
+            finde_ebene(punkte, dreiecke, zelle=0)
+
+    def test_das_ergebnis_haengt_nicht_am_getroffenen_dreieck(self):
+        punkte, dreiecke = rechtecknetz()
+        zuerst = finde_ebene(punkte, dreiecke, zelle=0)
+        spaeter = finde_ebene(punkte, dreiecke, zelle=len(dreiecke) // 2)
+        assert spaeter.mittelpunkt_mm == pytest.approx(zuerst.mittelpunkt_mm)
+        assert sorted(spaeter.halbe_kanten_mm) == pytest.approx(sorted(zuerst.halbe_kanten_mm))
+
+    def test_nur_die_angeklickte_flaeche_zaehlt(self):
+        """Zwei Rechtecke uebereinander: Der Klick auf das untere darf
+        das obere nicht mitnehmen -- sonst waere die Zone doppelt so
+        hoch wie gemeint."""
+        unten_p, unten_d = rechtecknetz(hoehe=0.0)
+        oben_p, oben_d = rechtecknetz(hoehe=10.0)
+        punkte = np.vstack([unten_p, oben_p])
+        dreiecke = np.vstack([unten_d, oben_d + len(unten_p)])
+
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        assert fund.mittelpunkt_mm[2] == pytest.approx(0.0)

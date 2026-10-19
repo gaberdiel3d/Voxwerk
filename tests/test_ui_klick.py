@@ -27,13 +27,14 @@ import numpy as np
 import pytest
 
 from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+from strukturoptimierer.ui.flaechen import Ebenenfund, Zylinderfund
 from strukturoptimierer.ui.klick import (
     ARTEN,
     auswahl_aus_klick,
     bettflaeche_aus_klick,
     wandung_aus_fund,
+    zone_aus_ebene,
 )
-from strukturoptimierer.ui.zylinderfit import Zylinderfund
 
 
 def system(normale=(0.0, 0.0, 1.0), punkt=(0.0, 0.0, 0.0)) -> Druckkoordinatensystem:
@@ -159,7 +160,7 @@ class TestDieWandungAusEinemKlick:
 
     Ein geschuetzter Bereich um eine Bohrung ist ein Hohlzylinder. Achse,
     Mittelpunkt, Radius und Laenge kommen aus der **Flaeche** unter dem
-    Klick (`ui/zylinderfit.py`); die **Wandstaerke** kommt vom Nutzer --
+    Klick (`ui/flaechen.py`); die **Wandstaerke** kommt vom Nutzer --
     wie viel Material stehen bleiben soll, steht in keiner Geometrie.
     """
 
@@ -247,3 +248,85 @@ class TestDieWandungAusEinemKlick:
         angabe = wandung_aus_fund(s, fund, wandstaerke_mm=1.0)
         erwartet_achse = s.richtung_zurueck(np.array([0.0, 0.0, 1.0]))
         assert angabe.werte["achse"] == pytest.approx(erwartet_achse)
+
+
+def ebenenfund(
+    mitte=(10.0, 4.0, 0.0),
+    normale=(0.0, 0.0, 1.0),
+    achse1=(1.0, 0.0, 0.0),
+    achse2=(0.0, 1.0, 0.0),
+    halbe=(10.0, 4.0),
+) -> Ebenenfund:
+    return Ebenenfund(
+        normale=np.asarray(normale, dtype=float),
+        achse1=np.asarray(achse1, dtype=float),
+        achse2=np.asarray(achse2, dtype=float),
+        mittelpunkt_mm=np.asarray(mitte, dtype=float),
+        halbe_kanten_mm=np.asarray(halbe, dtype=float),
+        abweichung_mm=0.0,
+        dreiecke=50,
+    )
+
+
+class TestDerOffsetUmEineFlaeche:
+    """Der Wunsch des Nutzers: Wer ein Lager oder eine Kraft markiert,
+    soll einen **Offset** angeben koennen; das Material darin wird nicht
+    mehr angetastet. Fuer eine Flaeche "wie eine symmetrische Extrusion
+    (im CAD) in beide Seiten oder eine, je nach Auswahl".
+    """
+
+    def test_beidseitig_liegt_der_offset_auf_jeder_seite(self):
+        angabe = zone_aus_ebene(system(), ebenenfund(), offset_mm=1.0, seite="beidseitig")
+        assert angabe.art == "quader"
+        # 20 x 8 mm Flaeche, 1 mm nach jeder Seite: 2 mm dick.
+        assert angabe.werte["kanten_mm"] == pytest.approx([20.0, 8.0, 2.0])
+        assert angabe.werte["mittelpunkt_mm"] == pytest.approx([10.0, 4.0, 0.0])
+
+    def test_einseitig_liegt_die_zone_nur_auf_einer_seite(self):
+        """Dann ist sie halb so dick und sitzt versetzt -- sonst waere
+        "einseitig" nur ein anderes Wort fuer dasselbe."""
+        angabe = zone_aus_ebene(system(), ebenenfund(), offset_mm=1.0, seite="ins Bauteil")
+        assert angabe.werte["kanten_mm"] == pytest.approx([20.0, 8.0, 1.0])
+        assert angabe.werte["mittelpunkt_mm"] == pytest.approx([10.0, 4.0, -0.5])
+
+    def test_nach_aussen_liegt_sie_auf_der_anderen(self):
+        angabe = zone_aus_ebene(system(), ebenenfund(), offset_mm=1.0, seite="nach außen")
+        assert angabe.werte["mittelpunkt_mm"] == pytest.approx([10.0, 4.0, 0.5])
+
+    def test_quer_zur_flaeche_waechst_nichts(self):
+        """Geschuetzt wird, worauf geklickt wurde -- der Offset zieht die
+        Flaeche heraus, er macht sie nicht groesser."""
+        angabe = zone_aus_ebene(system(), ebenenfund(), offset_mm=5.0, seite="beidseitig")
+        assert angabe.werte["kanten_mm"][:2] == pytest.approx([20.0, 8.0])
+
+    def test_die_achsen_kommen_aus_der_flaeche(self):
+        """Eine gedrehte Flaeche ergibt eine gedrehte Kiste -- die
+        achsparallele waere groesser als das Angeklickte."""
+        schraeg = ebenenfund(
+            achse1=(0.7071067811865476, 0.7071067811865476, 0.0),
+            achse2=(-0.7071067811865476, 0.7071067811865476, 0.0),
+        )
+        angabe = zone_aus_ebene(system(), schraeg, offset_mm=1.0)
+        achsen = np.asarray(angabe.werte["achsen"])
+        assert achsen @ achsen.T == pytest.approx(np.eye(3), abs=1e-9)
+        assert achsen[0] == pytest.approx([0.7071067811865476, 0.7071067811865476, 0.0])
+
+    def test_sie_laesst_sich_als_auswahl_erzeugen(self):
+        """Der Weg in die Datei und zurueck ins Auswahlobjekt."""
+        angabe = zone_aus_ebene(system(), ebenenfund(), offset_mm=1.0)
+        auswahl = angabe.erzeuge("zone", np.eye(3), np.zeros(3))
+        assert auswahl.halbe_kanten_mm == pytest.approx([10.0, 4.0, 1.0])
+
+    def test_ein_offset_von_null_wird_abgelehnt(self):
+        with pytest.raises(ValueError, match="Offset"):
+            zone_aus_ebene(system(), ebenenfund(), offset_mm=0.0)
+
+    def test_eine_unbekannte_seite_wird_abgelehnt(self):
+        with pytest.raises(ValueError, match="Seite"):
+            zone_aus_ebene(system(), ebenenfund(), offset_mm=1.0, seite="oben")
+
+    def test_gedreht_wird_ins_cad_system(self):
+        s = system(normale=(0.0, 1.0, 0.0))
+        angabe = zone_aus_ebene(s, ebenenfund(), offset_mm=1.0)
+        erwartet = s.richtung_zurueck(np.array([0.0, 0.0, 1.0]))
+        assert np.asarray(angabe.werte["achsen"])[2] == pytest.approx(erwartet)

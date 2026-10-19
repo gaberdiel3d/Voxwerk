@@ -49,17 +49,27 @@ from strukturoptimierer.ui.eingabe import (
     massenbild,
     reduktion_aus_zielmasse,
 )
+from strukturoptimierer.ui.flaechen import (
+    Ebenenfund,
+    Zylinderfund,
+    finde_ebene,
+    finde_zylinder,
+    naechstes_dreieck,
+)
 from strukturoptimierer.ui.klick import (
     ARTEN,
     auswahl_aus_klick,
     bettflaeche_aus_klick,
+    flaeche_aus_fund,
     wandung_aus_fund,
+    zone_aus_ebene,
 )
 from strukturoptimierer.ui.materialwerte import weicht_ab
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
+from strukturoptimierer.ui.qt.markierdialog import MarkierDialog
 from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
 from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
 from strukturoptimierer.ui.qt.uebersetzen import Uebersetzer
@@ -70,7 +80,6 @@ from strukturoptimierer.ui.sprache import (
     sprache,
     uebersetze,
 )
-from strukturoptimierer.ui.zylinderfit import finde_zylinder, naechstes_dreieck
 
 HILFE = """<h2>Strukturoptimierer</h2>
 <p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.
@@ -118,16 +127,6 @@ SCHIEBER_JE_MM = 100
 # sagt die Zeile darunter, nicht eine Sperre.
 KLEINSTE_KANTE_MM = 0.1
 
-
-WANDSTAERKE_VORSCHLAG_MM = 3.0
-"""Was im Feld "Wandstärke" steht, wenn der Dialog aufgeht.
-
-**Ein Vorschlag, kein Vorgabewert:** Der Nutzer sieht die Zahl und
-bestätigt sie. Wie viel Material um eine Bohrung stehen bleiben soll,
-steht in keiner Geometrie -- es hängt an Schraube, Last und Werkstoff.
-Drei Millimeter sind die Wandung der Testteile in
-`examples/test1_kragarm.yaml`.
-"""
 
 UEBERNEHMEN_RECHNET = "'Übernehmen' rechnet damit weiter."
 """Der Nachsatz, wenn eine Eingabe erst beim nächsten Aufbau wirkt."""
@@ -1204,73 +1203,102 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     "(im CAD-System).",
                     8000,
                 )
-            elif art == "geschuetzt":
-                # **Erst rechnen, dann fragen.** Liegt dort keine
-                # Zylinderflaeche, soll der Nutzer das erfahren, bevor er
-                # einen Namen und eine Wandstaerke eingetippt hat.
-                fund = finde_zylinder(*self._flaeche_unter_klick(ort))
-                name = self._frage_nach_namen(
-                    "Geschützter Bereich", f"wandung{len(self._neue) + 1}"
-                )
-                if name is None:
-                    return
-                staerke, ok = QtWidgets.QInputDialog.getDouble(
-                    self,
-                    "Geschützter Bereich",
-                    f"Gefunden: {'Loch' if fund.loch else 'Zapfen'} mit Radius "
-                    f"{fund.radius_mm:.3f} mm, Länge {fund.laenge_mm:.2f} mm.\n"
-                    "Wandstärke in mm (wie weit die geschützte Zone über den "
-                    "Radius hinausreicht):",
-                    WANDSTAERKE_VORSCHLAG_MM,
-                    0.01,
-                    1e4,
-                    2,
-                )
-                if not ok:
-                    return
-                angabe = wandung_aus_fund(self.aufbau.system, fund, wandstaerke_mm=staerke)
-                self._neue.append((art, name, angabe, None))
-                self.statusBar().showMessage(
-                    f"Geschützter Bereich '{name}' vorgemerkt: "
-                    f"{'Loch' if fund.loch else 'Zapfen'} r = {fund.radius_mm:.3f} mm, "
-                    f"Wandstärke {staerke:g} mm, Achse "
-                    f"{_punkttext(angabe.werte['achse'])} (im CAD-System).",
-                    8000,
-                )
             else:
-                name = self._frage_nach_namen(art.capitalize(), f"{art}{len(self._neue) + 1}")
-                if name is None:
-                    return
-                angabe = auswahl_aus_klick(self.aufbau.system, ort, normale, art=art)
-                betrag = None
-                if art == "kraft":
-                    # **Der Betrag laesst sich nicht anklicken.** Die
-                    # Richtung folgt aus der Flaeche, die Groesse nicht --
-                    # und sie zu raten waere ein stiller Standardwert in
-                    # genau der Zahl, an der der Festigkeitsnachweis hängt.
-                    betrag, ok = QtWidgets.QInputDialog.getDouble(
-                        self,
-                        "Kraft",
-                        "Betrag in N (positiv druckt in das Bauteil hinein):",
-                        100.0,
-                        -1e9,
-                        1e9,
-                        2,
-                    )
-                    if not ok:
-                        return
-                self._neue.append((art, name, angabe, betrag))
-                self.statusBar().showMessage(
-                    f"{art.capitalize()} '{name}' vorgemerkt: Ebene durch "
-                    f"{_punkttext(angabe.werte['punkt_mm'])}, Normale "
-                    f"{_punkttext(angabe.werte['normale'])} (im CAD-System).",
-                    8000,
-                )
+                self._markiere_mit_zone(art, ort, normale)
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, "Markieren", str(fehler))
             return
 
         self._protokolliere(f"Markiert: {self._neue[-1][0]} -- {self.statusBar().currentMessage()}")
+
+    def _markiere_mit_zone(self, art: str, ort, normale) -> None:
+        """Lager, Kraft oder geschützter Bereich -- samt Offset.
+
+        **Der Wunsch dahinter:** Wer ein Lager oder eine Kraft setzt,
+        soll gleich sagen können, wie viel Material darum herum stehen
+        bleiben muss. Das Ergebnis ist ein ganz gewöhnlicher geschützter
+        Bereich; neu ist nur, dass er mit einem Klick entsteht statt mit
+        zwei Einträgen in der Datei.
+
+        Welche Zone daraus wird, hängt an der angeklickten Fläche:
+
+        * **Zylinderfläche** -- eine Bohrung. Die Auswahl selbst wird
+          zum Zylinder (Konzept: "Bohrungen erkennt das Programm dann
+          aus den Zylinderflächen"), die Zone zur Wandung darum. Ein
+          4-mm-Loch mit 1 mm Offset ergibt eine Wandung bis 6 mm
+          Durchmesser.
+        * **Ebene Fläche** -- die Auswahl bleibt die Ebene, die Zone ist
+          die Fläche, um den Offset herausgezogen: beidseitig oder auf
+          eine Seite.
+        * **Sonst** bleibt es bei der Ebene durch den Treffer, und es
+          gibt keine Zone -- geraten wird nichts.
+        """
+        fund = self._flaechenfund(ort)
+        if art == "geschuetzt" and fund is None:
+            raise ValueError(
+                "Unter dem Klick liegt weder eine Zylinderfläche noch eine ebene "
+                "Fläche, aus der sich ein Bereich ableiten ließe. Klicke auf die "
+                "Wandung einer Bohrung oder auf eine ebene Fläche."
+            )
+
+        dialog = MarkierDialog(art, f"{art}{len(self._neue) + 1}", fund, self)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        name = dialog.name()
+        offset = dialog.offset_mm()
+
+        zone = None
+        if isinstance(fund, Zylinderfund):
+            auswahl = flaeche_aus_fund(self.aufbau.system, fund)
+            if offset > 0.0:
+                zone = wandung_aus_fund(self.aufbau.system, fund, wandstaerke_mm=offset)
+            beschreibung = f"{'Loch' if fund.loch else 'Zapfen'} r = {fund.radius_mm:.3f} mm"
+        else:
+            auswahl = auswahl_aus_klick(self.aufbau.system, ort, normale, art="ebene")
+            if offset > 0.0 and isinstance(fund, Ebenenfund):
+                zone = zone_aus_ebene(
+                    self.aufbau.system, fund, offset_mm=offset, seite=dialog.seite()
+                )
+            beschreibung = f"Ebene durch {_punkttext(auswahl.werte['punkt_mm'])}"
+
+        if art == "geschuetzt":
+            # Hier **ist** die Zone die Markierung; eine Flaechenauswahl
+            # daneben waere ein Lager ohne Last.
+            if zone is None:
+                raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
+            self._neue.append((art, name, zone, None))
+            self.statusBar().showMessage(
+                f"Geschützter Bereich '{name}' vorgemerkt: {beschreibung}, Offset {offset:g} mm.",
+                8000,
+            )
+            return
+
+        self._neue.append((art, name, auswahl, dialog.betrag_N()))
+        zusatz = ""
+        if zone is not None:
+            self._neue.append(("geschuetzt", f"{name}_zone", zone, None))
+            zusatz = f" -- dazu die geschützte Zone '{name}_zone' mit {offset:g} mm"
+        self.statusBar().showMessage(
+            f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
+            8000,
+        )
+
+    def _flaechenfund(self, ort):
+        """Was unter dem Klick liegt: Zylinder, Ebene -- oder nichts.
+
+        **Erst der Zylinder.** Eine Bohrungswand ist auch eine Fläche,
+        aber keine ebene; die Reihenfolge entscheidet also, was ein Loch
+        wird und was eine Kiste. Scheitert beides, ist es keine der
+        beiden Formen (eine Verrundung etwa), und dann bleibt es bei der
+        Ebene durch den Treffer -- so wie vor dieser Erweiterung.
+        """
+        netz = self._flaeche_unter_klick(ort)
+        for suche in (finde_zylinder, finde_ebene):
+            try:
+                return suche(*netz)
+            except ValueError:
+                continue
+        return None
 
     def _flaeche_unter_klick(self, ort):
         """Netz und Dreieck unter dem Treffer -- im Druckkoordinatensystem.
