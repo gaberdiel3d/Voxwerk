@@ -172,11 +172,66 @@ def _anteil(wert: float) -> str:
     return f"{wert * 100:+.2f} %".replace(".", ",")
 
 
+def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
+    """Konzept, "Oberflaeche": "Kennzahlen vorher und nachher".
+
+    **Das Verhaeltnis ist die Aussage, nicht die beiden Zahlen.** Wer
+    "2,5 g" und "1,1 g" nebeneinander sieht, teilt im Kopf; "44 % der
+    Ausgangsmasse" sagt es. Und die Richtung gehoert dazu: Eine
+    Nachgiebigkeit, die von 10 auf 30 steigt, liest sich wie eine
+    Verschlechterung -- sie ist eine, nur eine gewollte, und ohne den
+    Hinweis, dass weniger steifer heisst, kann das niemand einordnen.
+
+    Bezug ist der **vollstaendig gefuellte Entwurfsraum ohne die leeren
+    Zonen**: das Bauteil, das der Nutzer ohne Optimierung haette.
+    """
+    abschnitt = bericht.abschnitt("Vorher und nachher")
+    if not werte:
+        abschnitt.offen = True
+        abschnitt.hinweis = (
+            f"{NOCH_NICHT} -- die Vergleichswerte des vollstaendig gefuellten "
+            "Entwurfsraums wurden nicht uebergeben."
+        )
+        return
+
+    abschnitt.hinweis = (
+        "Bezug ist der **vollstaendig gefuellte Entwurfsraum ohne die leeren Zonen** "
+        "-- das Bauteil, das ohne Optimierung entstanden waere."
+    )
+    vorher_m = werte.get("masse_vorher_t")
+    nachher_m = werte.get("masse_nachher_t")
+    if vorher_m and nachher_m:
+        anteil = 100.0 * nachher_m / vorher_m
+        abschnitt.zeilen.append(
+            Zeile(
+                "Masse",
+                f"{_zahl(vorher_m * 1e6, 3, 'g')} -> {_zahl(nachher_m * 1e6, 3, 'g')} "
+                f"({anteil:.1f} %)".replace(".", ","),
+                "Anteil der Ausgangsmasse, die stehen geblieben ist",
+            )
+        )
+    vorher_c = werte.get("nachgiebigkeit_vorher")
+    nachher_c = werte.get("nachgiebigkeit_nachher")
+    if vorher_c and nachher_c:
+        faktor = nachher_c / vorher_c
+        abschnitt.zeilen.append(
+            Zeile(
+                "Nachgiebigkeit",
+                f"{_zahl(vorher_c, 4, 'N*mm')} -> {_zahl(nachher_c, 4, 'N*mm')} "
+                f"({faktor:.2f}-fach)".replace(".", ","),
+                "weniger ist steifer -- das Bauteil wird durch die Reduktion "
+                "zwangslaeufig weicher; die Frage ist, um wie viel",
+            )
+        )
+    abschnitt.offen = not abschnitt.zeilen
+
+
 def baue_bericht(
     titel: str = "Strukturoptimierer -- Bericht",
     eingaben: dict[str, str] | None = None,
     konstanten: dict[str, str] | None = None,
     massen: dict[str, float] | None = None,
+    vorher_nachher: dict[str, float] | None = None,
     netzbefund=None,
     vergleich=None,
     mindestmessung=None,
@@ -219,6 +274,8 @@ def baue_bericht(
         # Intern wird in Tonnen gerechnet; im Bericht sind Gramm lesbarer.
         abschnitt.zeilen.append(Zeile(name, _zahl(wert * 1e6, 3, "g")))
     abschnitt.offen = not abschnitt.zeilen
+
+    _vorher_nachher_in_bericht(bericht, vorher_nachher)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")
     if vergleich is not None:

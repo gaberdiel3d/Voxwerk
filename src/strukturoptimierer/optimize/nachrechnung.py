@@ -488,6 +488,40 @@ def auslastung_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "automat
     return pruefe_festigkeit(aufgabe, volles_dichtefeld(aufgabe), verfahren=verfahren).auslastung()
 
 
+def nachgiebigkeit_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "automatisch") -> float:
+    """Die Nachgiebigkeit des vollstaendig gefuellten Entwurfsraums.
+
+    Das Bauteil, das der Nutzer haette, wenn er gar nicht optimiert haette
+    -- der Bezug fuer "vorher und nachher" im Bericht. **Voll ist das
+    Steifeste, was geht:** Eine Nachgiebigkeit unter diesem Wert waere ein
+    Rechenfehler, kein guter Entwurf.
+
+    Leere Zonen bleiben leer, aus demselben Grund wie bei
+    `auslastung_vollstaendig_gefuellt`: Sie zu fuellen hiesse, ein anderes
+    Bauteil zu vergleichen.
+
+    Kostet **eine** Loesung je Lastfall -- neben 150 Iterationen faellt das
+    nicht ins Gewicht.
+    """
+    import numpy as np
+
+    from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
+    from strukturoptimierer.material import steifigkeit
+
+    gitter = aufgabe.gitter
+    operator = FEOperator(gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs)
+    dichte = volles_dichtefeld(aufgabe)
+    matrix = operator.zusammenbauen(simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0))
+    loeser = operator.faktorisieren(matrix, verfahren)
+
+    gesamt = 0.0
+    for lastfall in aufgabe.lastfaelle:
+        kraft = np.asarray(lastfall.kraft_N, dtype=np.float64)
+        u = loeser.solve(kraft)
+        gesamt += float(lastfall.gewicht) * float(kraft @ u)
+    return gesamt
+
+
 def beurteile(aufgabe: Aufgabe, ergebnis) -> Durchlauf:
     """Einen fertigen Lauf nachweisen und bewerten.
 

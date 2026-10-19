@@ -43,7 +43,12 @@ from strukturoptimierer.optimize import (
     schaetze,
 )
 from strukturoptimierer.optimize.ablauf import fuehre_festigkeitslauf_aus
-from strukturoptimierer.optimize.nachrechnung import baue_laeufer, beurteile, rechne_nach
+from strukturoptimierer.optimize.nachrechnung import (
+    baue_laeufer,
+    beurteile,
+    nachgiebigkeit_vollstaendig_gefuellt,
+    rechne_nach,
+)
 from strukturoptimierer.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from strukturoptimierer.optimize.schleife import Protokollzeile
 from strukturoptimierer.postprocess.netz import zu_netz
@@ -353,6 +358,19 @@ def rechne_projekt(
         f"  {ergebnis.abbruchgrund} nach {ergebnis.iterationen} Iterationen, "
         f"{dauer / 60:.1f} min{umfang}"
     )
+    # **Der Bezug fuer "vorher und nachher".** Eine einzige Loesung je
+    # Lastfall am vollstaendig gefuellten Entwurfsraum -- neben 150
+    # Iterationen faellt das nicht ins Gewicht, und ohne sie stehen im
+    # Bericht zwei Zahlen ohne Massstab.
+    vorher_nachgiebigkeit = nachgiebigkeit_vollstaendig_gefuellt(aufgabe)
+
+    melde(
+        f"  Vorher und nachher: Masse "
+        f"{(aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t()) * 1e6:.3f} g "
+        f"-> {lauf.gesamtmasse_t * 1e6:.3f} g, Nachgiebigkeit "
+        f"{vorher_nachgiebigkeit:.4f} -> {ergebnis.nachgiebigkeit:.4f} N*mm "
+        f"({ergebnis.nachgiebigkeit / vorher_nachgiebigkeit:.2f}-fach weicher)"
+    )
     melde(
         f"  Nachgiebigkeit {ergebnis.nachgiebigkeit:.4f} N*mm, Grauanteil "
         f"{ergebnis.grauanteil:.2%}, Masse {lauf.erreichte_masse_t * 1e6:.3f} g "
@@ -488,6 +506,12 @@ def rechne_projekt(
             "Zielmasse": aufgabe.zielmasse_t(),
             "erreichte Masse": lauf.erreichte_masse_t,
             "mit geschuetzten Zonen": lauf.gesamtmasse_t,
+        },
+        vorher_nachher={
+            "masse_vorher_t": aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t(),
+            "masse_nachher_t": lauf.gesamtmasse_t,
+            "nachgiebigkeit_vorher": vorher_nachgiebigkeit,
+            "nachgiebigkeit_nachher": ergebnis.nachgiebigkeit,
         },
         netzbefund=netzbefund,
         mindestmessung=mindestmessung,
