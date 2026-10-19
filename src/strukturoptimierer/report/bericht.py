@@ -212,6 +212,14 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
 
     Bezug ist der **vollstaendig gefuellte Entwurfsraum ohne die leeren
     Zonen**: das Bauteil, das der Nutzer ohne Optimierung haette.
+
+    Erwartete Schluessel: `masse_vorher_t`, `masse_nachher_t`,
+    `nachgiebigkeit_vorher`, `nachgiebigkeit_nachher`,
+    `auslastung_vorher`, `auslastung_nachher`. Jedes Paar steht fuer
+    sich: Fehlt eines, faellt seine Zeile aus, und die anderen bleiben.
+    Das ist kein Schoenheitsfehler -- die Festigkeitspruefung darf
+    scheitern, ohne den Lauf mitzunehmen, und dann gibt es kein
+    "nachher" fuer die Auslastung.
     """
     abschnitt = bericht.abschnitt("Vorher und nachher")
     if not werte:
@@ -249,6 +257,23 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
                 f"({faktor:.2f}-fach)".replace(".", ","),
                 "weniger ist steifer -- das Bauteil wird durch die Reduktion "
                 "zwangsläufig weicher; die Frage ist, um wie viel",
+            )
+        )
+    # **Die dritte Kennzahl des Konzepts.** Sie hat keine Richtung wie die
+    # Nachgiebigkeit, sondern eine **Grenze**: 1,0. Ohne sie ist "0,87"
+    # keine Auskunft -- es kann beruhigend oder knapp heissen. Der Bereich
+    # ueber die drei Materialwerte steht im Festigkeitsabschnitt; hier
+    # stehen sechs Zahlen in einer Zeile nicht, das liest niemand.
+    vorher_a = werte.get("auslastung_vorher")
+    nachher_a = werte.get("auslastung_nachher")
+    if vorher_a and nachher_a:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Auslastung",
+                f"{_zahl(vorher_a, 3)} -> {_zahl(nachher_a, 3)}",
+                "Grenze ist 1,0; der vollständig gefüllte Entwurfsraum ist die "
+                "günstigste Auslastung, die diese Aufgabe zulässt -- mehr Material "
+                "gibt es dort nicht",
             )
         )
     abschnitt.offen = not abschnitt.zeilen

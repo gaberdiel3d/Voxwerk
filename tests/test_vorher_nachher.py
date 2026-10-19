@@ -32,10 +32,12 @@ from strukturoptimierer.core import (
 )
 from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil
 from strukturoptimierer.optimize.nachrechnung import (
+    auslastung_vollstaendig_gefuellt,
     nachgiebigkeit_vollstaendig_gefuellt,
     volles_dichtefeld,
 )
 from strukturoptimierer.report.bericht import Bericht, baue_bericht
+from strukturoptimierer.strength import pruefe_festigkeit
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)
@@ -104,6 +106,48 @@ class TestNachgiebigkeitVollstaendigGefuellt:
         assert voll == pytest.approx(halb_gefuellt)
 
 
+class TestAuslastungVollstaendigGefuellt:
+    """Die dritte Kennzahl aus dem Konzept: der Auslastungsbereich.
+
+    Sie war die einzige, die "vorher" nicht hatte. Die Funktion dafür gab
+    es längst -- die Nachrechnung fragt mit ihr, ob mehr Material
+    überhaupt helfen kann. Sie hing nur nicht am Bericht.
+    """
+
+    def test_sie_ist_positiv_und_endlich(self):
+        r = auslastung_vollstaendig_gefuellt(kragbalken())
+        assert np.isfinite(r)
+        assert r > 0.0
+
+    def test_sie_ist_dieselbe_groesse_wie_im_festigkeitsabschnitt(self):
+        """Sonst stünden im Bericht zwei Zahlen mit demselben Namen, die
+        verschieden gerechnet sind -- der schlimmste Fall."""
+        aufgabe = kragbalken()
+        pruefung = pruefe_festigkeit(aufgabe, volles_dichtefeld(aufgabe))
+        assert auslastung_vollstaendig_gefuellt(aufgabe) == pytest.approx(pruefung.auslastung())
+
+    def test_sie_vergleicht_sich_nicht_zwischen_zwei_bauteilen(self):
+        """**Gemessen, und anders als vermutet.** Ich hatte erwartet, dass
+        eine leere Zone die Auslastung erhöht -- wer Material wegnimmt,
+        belastet den Rest stärker. Gemessen am Kragbalken: voll 1,231, mit
+        leerer Zone 1,181, also **weniger**. Die leere Zone liegt an der
+        Einspannung, wo die Spitze sitzt; mit dem Material verschwindet
+        das Element, das die Spitze getragen hat, aus der Bewertung.
+
+        Die Zahl ist die günstigste Auslastung **innerhalb einer
+        Aufgabe** -- mehr als voll geht dort nicht. Zwischen zwei
+        Aufgaben mit verschiedenen leeren Zonen sagt sie nichts, weil es
+        zwei verschiedene Bauteile sind. Genau deshalb steht sie im
+        Bericht neben dem "nachher" derselben Aufgabe und nirgends sonst.
+        """
+        voll = auslastung_vollstaendig_gefuellt(kragbalken())
+        mit_loch = auslastung_vollstaendig_gefuellt(kragbalken(leere_zone=True))
+        assert voll != pytest.approx(mit_loch), (
+            "Wenn beide gleich sind, prüft der Test nichts mehr -- dann ist "
+            "die leere Zone an einer Stelle, die die Bewertung ohnehin ausnimmt."
+        )
+
+
 class TestDerBerichtZeigtBeideSpalten:
     def test_der_abschnitt_entsteht(self):
         bericht = baue_bericht(
@@ -139,6 +183,45 @@ class TestDerBerichtZeigtBeideSpalten:
         assert "Masse" in zeilen
         assert "50" in zeilen["Masse"].wert or "0,50" in zeilen["Masse"].wert
         assert "3" in zeilen["Nachgiebigkeit"].wert
+
+    def test_die_auslastung_steht_vorher_und_nachher_da(self):
+        """Konzept: "Kennzahlen vorher und nachher (Masse, Steifigkeit,
+        **Auslastungsbereich**)"."""
+        bericht = baue_bericht(
+            vorher_nachher={
+                "masse_vorher_t": 2.0e-4,
+                "masse_nachher_t": 1.0e-4,
+                "nachgiebigkeit_vorher": 10.0,
+                "nachgiebigkeit_nachher": 30.0,
+                "auslastung_vorher": 0.412,
+                "auslastung_nachher": 0.873,
+            }
+        )
+        zeilen = {
+            z.name: z
+            for a in bericht.abschnitte
+            if a.titel == "Vorher und nachher"
+            for z in a.zeilen
+        }
+        assert "Auslastung" in zeilen
+        assert "0,412" in zeilen["Auslastung"].wert
+        assert "0,873" in zeilen["Auslastung"].wert
+
+    def test_die_grenze_steht_bei_der_auslastung_dabei(self):
+        """Eine Auslastung ohne ihre Grenze ist keine Auskunft: 0,87 kann
+        beruhigend oder knapp sein, je nachdem, wo 1,0 liegt."""
+        bericht = baue_bericht(vorher_nachher={"auslastung_vorher": 0.4, "auslastung_nachher": 0.9})
+        abschnitt = next(a for a in bericht.abschnitte if a.titel == "Vorher und nachher")
+        zeile = next(z for z in abschnitt.zeilen if z.name == "Auslastung")
+        assert "1,0" in zeile.anmerkung
+
+    def test_ohne_auslastung_steht_die_zeile_nicht_da(self):
+        """Die Festigkeitsprüfung darf scheitern (ein grauer Entwurf
+        zerfällt binarisiert). Dann gibt es kein "nachher", und eine
+        halbe Zeile wäre schlechter als keine."""
+        bericht = baue_bericht(vorher_nachher={"masse_vorher_t": 2.0e-4, "masse_nachher_t": 1.0e-4})
+        abschnitt = next(a for a in bericht.abschnitte if a.titel == "Vorher und nachher")
+        assert [z.name for z in abschnitt.zeilen] == ["Masse"]
 
     def test_ohne_vorherwerte_bleibt_der_abschnitt_offen_und_sagt_warum(self):
         bericht = baue_bericht(massen={"Zielmasse": 1e-4})

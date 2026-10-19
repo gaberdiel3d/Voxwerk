@@ -232,6 +232,17 @@ class TestRechne:
         assert "nicht Teil der Optimierung" in text
         assert "Neuberechnung" in text
 
+    def test_der_bericht_stellt_die_auslastung_vorher_und_nachher(self, gerechnet):
+        """Konzept, Oberfläche: "Kennzahlen vorher und nachher (Masse,
+        Steifigkeit, **Auslastungsbereich**)". Die Masse und die
+        Steifigkeit standen da, die Auslastung nur nachher.
+        """
+        _code, ziel = gerechnet
+        text = (ziel / "bericht.html").read_text(encoding="utf-8")
+        abschnitt = text.split("Vorher und nachher", 1)[1]
+        assert "Auslastung" in abschnitt
+        assert "Grenze ist 1,0" in abschnitt
+
     def test_der_bericht_nennt_die_auslastung_als_bereich(self, gerechnet):
         """Konzept: "Auslastung als Bereich (niedriger, mittlerer, hoher
         Materialwert)"."""

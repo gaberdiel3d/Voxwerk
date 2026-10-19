@@ -44,6 +44,7 @@ from strukturoptimierer.optimize import (
 )
 from strukturoptimierer.optimize.ablauf import fuehre_festigkeitslauf_aus
 from strukturoptimierer.optimize.nachrechnung import (
+    auslastung_vollstaendig_gefuellt,
     baue_laeufer,
     beurteile,
     nachgiebigkeit_vollstaendig_gefuellt,
@@ -432,6 +433,28 @@ def rechne_projekt(
         )
         warnungen.extend(festigkeit.warnungen)
 
+    # **Die Auslastung "vorher".** Konzept, Oberflaeche: "Kennzahlen vorher
+    # und nachher (Masse, Steifigkeit, **Auslastungsbereich**)". Sie kostet
+    # eine Festigkeitspruefung am vollstaendig gefuellten Entwurfsraum --
+    # dieselbe Groesse, mit der die Nachrechnung gleich darunter fragt, ob
+    # mehr Material ueberhaupt helfen kann. Deshalb wird sie **hier** einmal
+    # gerechnet und dort hineingegeben, statt zweimal.
+    #
+    # Ohne "nachher" keine Zeile: Ist die Pruefung des Ergebnisses
+    # gescheitert, waere eine einzelne Zahl im Abschnitt "Vorher und
+    # nachher" kein Vergleich, sondern eine Verwechslungsgefahr.
+    vorher_auslastung = None
+    if festigkeit is not None:
+        try:
+            vorher_auslastung = auslastung_vollstaendig_gefuellt(aufgabe)
+        except RuntimeError as fehler:
+            melde(f"  Auslastung 'vorher' nicht bestimmbar: {fehler}")
+        else:
+            melde(
+                f"  Auslastung des vollen Entwurfsraums: {vorher_auslastung:.3f} "
+                f"(zum Vergleich: {festigkeit.auslastung():.3f} nach der Optimierung)"
+            )
+
     # **Die Nachrechnung.** Konzept: "Liegt der bewertete Index trotzdem ueber
     # der Grenze ..., rechnet das Programm bis zu dreimal mit geringerer
     # Gewichtsreduktion neu (Warmstart) und schlaegt dem Nutzer die hoechste
@@ -446,6 +469,7 @@ def rechne_projekt(
             aufgabe,
             erster,
             baue_laeufer(konstanten=konstanten, verfahren="automatisch"),
+            auslastung_voll=vorher_auslastung,
         )
         melde(f"  {vorschlag.grund}")
         for nummer, d in enumerate(vorschlag.durchlaeufe[1:], start=1):
@@ -481,6 +505,19 @@ def rechne_projekt(
         kruemelgrenze_mm2=KRUEMEL_VOXEL * aufgabe.gitter.h_mm**2,
     )
 
+    # Die Vergleichswerte. Das Paar der Auslastung kommt nur dazu, wenn es
+    # **beide** Haelften gibt; `dict[str, float]` nimmt kein None auf, und
+    # eine halbe Zeile waere ohnehin keine Auskunft.
+    vergleich: dict[str, float] = {
+        "masse_vorher_t": aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t(),
+        "masse_nachher_t": lauf.gesamtmasse_t,
+        "nachgiebigkeit_vorher": vorher_nachgiebigkeit,
+        "nachgiebigkeit_nachher": ergebnis.nachgiebigkeit,
+    }
+    if vorher_auslastung is not None and festigkeit is not None:
+        vergleich["auslastung_vorher"] = vorher_auslastung
+        vergleich["auslastung_nachher"] = festigkeit.auslastung()
+
     bericht = baue_bericht(
         eingaben={
             "Konfiguration": pfad.name,
@@ -512,12 +549,7 @@ def rechne_projekt(
             "erreichte Masse": lauf.erreichte_masse_t,
             "mit geschützten Zonen": lauf.gesamtmasse_t,
         },
-        vorher_nachher={
-            "masse_vorher_t": aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t(),
-            "masse_nachher_t": lauf.gesamtmasse_t,
-            "nachgiebigkeit_vorher": vorher_nachgiebigkeit,
-            "nachgiebigkeit_nachher": ergebnis.nachgiebigkeit,
-        },
+        vorher_nachher=vergleich,
         netzbefund=netzbefund,
         mindestmessung=mindestmessung,
         duennebefund=duennebefund,
