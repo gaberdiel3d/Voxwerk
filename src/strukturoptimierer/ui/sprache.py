@@ -60,7 +60,9 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 KATALOG: dict[str, str] = {
     "&Speichern": "&Save",
     "&Öffnen ...": "&Open ...",
+    "'Übernehmen' rechnet damit weiter.": "'Apply' continues with it.",
     "(aus der Datei)": "(from the file)",
+    "(noch nicht gewählt)": "(not chosen yet)",
     "0 heißt: keine Brücken erlaubt": "0 means: no bridges allowed",
     ("1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten"): (
         "1.7 * d_min, so that walls keep the minimum diameter too"
@@ -95,6 +97,7 @@ KATALOG: dict[str, str] = {
         "utilisation above which the result counts as not holding"
     ),
     "Bauteil wird voxelisiert ...": "Voxelising the part ...",
+    "Bauteillage": "Part orientation",
     "Bericht": "Report",
     "Bettfläche": "Bed face",
     (
@@ -154,6 +157,7 @@ KATALOG: dict[str, str] = {
     "Freiheitsgrade": "Degrees of freedom",
     "G13": "G13",
     "Generieren": "Generate",
+    "Geschützter Bereich": "Protected region",
     "Gewichtsreduktion": "Weight reduction",
     (
         "Geändert wird hier nur der Entwurf. Gerechnet wird weiter mit dem "
@@ -326,6 +330,7 @@ KATALOG: dict[str, str] = {
     "gelagerte Knoten": "supported nodes",
     "gemessen": "measured",
     "gemessen auf diesem Rechner": "measured on this machine",
+    "geschuetzt": "protected",
     "geschützte Bereiche": "protected regions",
     "geschützte Elemente": "protected elements",
     "geschützte Masse": "protected mass",

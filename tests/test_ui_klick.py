@@ -27,7 +27,13 @@ import numpy as np
 import pytest
 
 from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-from strukturoptimierer.ui.klick import ARTEN, auswahl_aus_klick, bettflaeche_aus_klick
+from strukturoptimierer.ui.klick import (
+    ARTEN,
+    auswahl_aus_klick,
+    bettflaeche_aus_klick,
+    wandung_aus_fund,
+)
+from strukturoptimierer.ui.zylinderfit import Zylinderfund
 
 
 def system(normale=(0.0, 0.0, 1.0), punkt=(0.0, 0.0, 0.0)) -> Druckkoordinatensystem:
@@ -72,8 +78,15 @@ class TestDieUmrechnungInsCadSystem:
 
 class TestWasAngelegtWerdenKann:
     def test_die_arten_sind_benannt(self):
-        """Nur, was aus einem Klick wirklich folgt."""
-        assert set(ARTEN) == {"lager", "kraft", "bettflaeche"}
+        """Nur, was aus einem Klick wirklich folgt.
+
+        "geschuetzt" kam dazu, als die Flaeche unter dem Klick
+        ausgewertet wurde statt nur der Punkt: Aus der Bohrungswand
+        folgen Achse, Mitte, Radius und Laenge ().
+        Ein Quader folgt daraus weiter nicht -- seine Kantenlaengen
+        stehen in keiner angeklickten Flaeche.
+        """
+        assert set(ARTEN) == {"lager", "kraft", "bettflaeche", "geschuetzt"}
 
     def test_eine_unbekannte_art_wird_abgelehnt(self):
         with pytest.raises(ValueError, match="zylinder"):
@@ -138,3 +151,99 @@ class TestDieAngabeIstLesbarUndSchreibbar:
         zurueck = yaml.safe_load(text)["auswahl"]
         assert set(zurueck) == {"ebene"}
         assert np.allclose(zurueck["ebene"]["punkt_mm"], [1.0, 2.0, 3.0])
+
+
+class TestDieWandungAusEinemKlick:
+    """Konzept: "Kraefte, Lager, **geschuetzte Bereiche** und Bettflaechen
+    werden durch Anklicken markiert."
+
+    Ein geschuetzter Bereich um eine Bohrung ist ein Hohlzylinder. Achse,
+    Mittelpunkt, Radius und Laenge kommen aus der **Flaeche** unter dem
+    Klick (`ui/zylinderfit.py`); die **Wandstaerke** kommt vom Nutzer --
+    wie viel Material stehen bleiben soll, steht in keiner Geometrie.
+    """
+
+    def test_aus_einem_fund_wird_ein_hohlzylinder(self):
+        fund = Zylinderfund(
+            achse=np.array([0.0, 0.0, 1.0]),
+            mittelpunkt_mm=np.array([10.0, 20.0, 5.0]),
+            radius_mm=2.5,
+            laenge_mm=25.0,
+            loch=True,
+            abweichung_mm=0.001,
+            dreiecke=120,
+        )
+        angabe = wandung_aus_fund(system(), fund, wandstaerke_mm=3.0)
+
+        assert angabe.art == "hohlzylinder"
+        assert angabe.werte["innen_radius_mm"] == pytest.approx(2.5)
+        assert angabe.werte["aussen_radius_mm"] == pytest.approx(5.5)
+        assert angabe.werte["laenge_mm"] == pytest.approx(25.0)
+        assert angabe.werte["mittelpunkt_mm"] == pytest.approx(np.array([10.0, 20.0, 5.0]))
+        assert angabe.werte["achse"] == pytest.approx(np.array([0.0, 0.0, 1.0]))
+
+    def test_die_angabe_laesst_sich_wieder_lesen(self):
+        """Sie geht in die Konfigurationsdatei -- und muss von dort
+        zurueckkommen, sonst ist die Markierung beim naechsten Oeffnen
+        weg."""
+        fund = Zylinderfund(
+            achse=np.array([0.0, 1.0, 0.0]),
+            mittelpunkt_mm=np.array([135.0, 12.5, 60.0]),
+            radius_mm=7.5,
+            laenge_mm=25.0,
+            loch=True,
+            abweichung_mm=0.0006,
+            dreiecke=276,
+        )
+        angabe = wandung_aus_fund(system(), fund, wandstaerke_mm=3.0)
+        auswahl = angabe.erzeuge("wandung", np.eye(3), np.zeros(3))
+        assert auswahl.innen_radius_mm == pytest.approx(7.5)
+        assert auswahl.aussen_radius_mm == pytest.approx(10.5)
+
+    def test_eine_wandstaerke_von_null_wird_abgelehnt(self):
+        """Ein Hohlzylinder ohne Wand umschliesst kein Element -- die
+        Markierung waere wirkungslos, und niemand saehe warum."""
+        fund = Zylinderfund(
+            achse=np.array([0.0, 0.0, 1.0]),
+            mittelpunkt_mm=np.zeros(3),
+            radius_mm=2.5,
+            laenge_mm=10.0,
+            loch=True,
+            abweichung_mm=0.0,
+            dreiecke=100,
+        )
+        with pytest.raises(ValueError, match="Wandstärke"):
+            wandung_aus_fund(system(), fund, wandstaerke_mm=0.0)
+
+    def test_ein_zapfen_wird_zum_zylinder_statt_zum_hohlzylinder(self):
+        """Material innen statt aussen: Dort ist nicht die Wandung zu
+        schuetzen, sondern der Zapfen selbst."""
+        fund = Zylinderfund(
+            achse=np.array([0.0, 0.0, 1.0]),
+            mittelpunkt_mm=np.zeros(3),
+            radius_mm=4.0,
+            laenge_mm=12.0,
+            loch=False,
+            abweichung_mm=0.0,
+            dreiecke=100,
+        )
+        angabe = wandung_aus_fund(system(), fund, wandstaerke_mm=3.0)
+        assert angabe.art == "zylinder"
+        assert angabe.werte["radius_mm"] == pytest.approx(4.0)
+
+    def test_gedreht_wird_ins_cad_system(self):
+        """Dieselbe Regel wie fuer Lager und Kraefte: In der Datei stehen
+        CAD-Koordinaten, die Ansicht zeigt das gedrehte Teil."""
+        fund = Zylinderfund(
+            achse=np.array([0.0, 0.0, 1.0]),
+            mittelpunkt_mm=np.array([1.0, 2.0, 3.0]),
+            radius_mm=2.0,
+            laenge_mm=10.0,
+            loch=True,
+            abweichung_mm=0.0,
+            dreiecke=100,
+        )
+        s = system(normale=(0.0, 1.0, 0.0))
+        angabe = wandung_aus_fund(s, fund, wandstaerke_mm=1.0)
+        erwartet_achse = s.richtung_zurueck(np.array([0.0, 0.0, 1.0]))
+        assert angabe.werte["achse"] == pytest.approx(erwartet_achse)

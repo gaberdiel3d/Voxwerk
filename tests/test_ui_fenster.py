@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 trimesh = pytest.importorskip("trimesh", reason="trimesh ist nicht installiert")
@@ -583,3 +584,199 @@ class TestDieMaterialmaske:
         assert geladen.konfiguration.material_name == "pla_eigen"
         assert geladen._material_entwurf is None
         assert geladen._knopf_profil.isEnabled() is False
+
+
+ZWEI_LAGEN = PROJEKT.replace(
+    """  druckrichtungen:
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+  richtung_wahl: flach""",
+    """  druckrichtungen:
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}
+    - name: hochkant
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}
+  richtung_wahl: hochkant""",
+)
+"""Zwei Kandidaten, gewaehlt ist der zweite -- so faellt auf, wenn das
+Fenster einfach den ersten nimmt."""
+
+OHNE_WAHL = ZWEI_LAGEN.replace("richtung_wahl: hochkant", "richtung_wahl: kurzsimulation")
+
+
+def _projekt_mit(tmp_path: Path, yaml_text: str) -> Path:
+    """Ein kleines Projekt mit Geometrie, Konfiguration und Werkstoff."""
+    import shutil
+
+    (tmp_path / "materials").mkdir(exist_ok=True)
+    shutil.copy(WURZEL / "materials" / "pla_basic.yaml", tmp_path / "materials" / "pla_basic.yaml")
+    ordner = tmp_path / "projekt"
+    ordner.mkdir(exist_ok=True)
+    netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
+    netz.apply_translation([12.0, 6.0, 3.0])
+    netz.export(ordner / "bauteil.stl")
+    datei = ordner / "lauf.yaml"
+    datei.write_text(yaml_text, encoding="utf-8")
+    return datei
+
+
+@pytest.fixture
+def zwei_lagen(fenster, tmp_path):
+    from strukturoptimierer.config.lesen import lies_konfiguration
+
+    datei = _projekt_mit(tmp_path, ZWEI_LAGEN)
+    fenster.pfad = datei
+    fenster.konfiguration = lies_konfiguration(datei)
+    fenster._fuelle_felder()
+    return fenster
+
+
+@pytest.fixture
+def ohne_wahl(fenster, tmp_path):
+    from strukturoptimierer.config.lesen import lies_konfiguration
+
+    datei = _projekt_mit(tmp_path, OHNE_WAHL)
+    fenster.pfad = datei
+    fenster.konfiguration = lies_konfiguration(datei)
+    fenster._fuelle_felder()
+    return fenster
+
+
+class TestDieBauteillage:
+    """Konzept, M7: "Der Nutzer bestaetigt oder legt die Ausrichtung
+    selbst fest."
+
+    Das Fenster konnte Bettflaechen anklicken, aber nicht sagen, auf
+    welcher gedruckt wird: Gebaut wurde immer mit `richtung_wahl` aus
+    der Datei. Wer eine zweite Lage markiert hatte, musste die YAML von
+    Hand aendern.
+    """
+
+    def test_das_menue_zeigt_alle_genannten_lagen(self, zwei_lagen):
+        namen = [zwei_lagen._lage.itemText(i) for i in range(zwei_lagen._lage.count())]
+        assert "flach" in namen
+        assert "hochkant" in namen
+
+    def test_es_steht_auf_der_wahl_aus_der_datei(self, zwei_lagen):
+        assert zwei_lagen._lage.currentText() == "hochkant"
+
+    def test_eine_andere_lage_kommt_in_die_konfiguration(self, zwei_lagen):
+        zwei_lagen._lage.setCurrentText("flach")
+        assert zwei_lagen.aktuelle_konfiguration().richtung_wahl == "flach"
+
+    def test_danach_ist_die_anzeige_veraltet(self, zwei_lagen):
+        """Eine andere Lage heisst anders voxelisieren -- das Gitter
+        daneben gehoert nicht mehr dazu."""
+        zwei_lagen._lage.setCurrentText("flach")
+        assert zwei_lagen._veraltet is True
+
+
+class TestOhneWahlWirdNichtsGeraten:
+    """`richtung_wahl: kurzsimulation` heisst: Die Kurzrechnung soll
+    vorschlagen, und **der Nutzer** entscheidet. Das Konzept ist da
+    deutlich: "Das Programm waehlt nie eine Richtung, die der Nutzer
+    nicht genannt hat", und der Vorschlag ist ein Vorschlag.
+
+    Eine stillschweigend gesetzte Lage waere genau der Vorgabewert, den
+    die Projektregeln verbieten -- und ein Bauteil in der falschen
+    Druckrichtung sieht man dem Ergebnis nicht an.
+    """
+
+    def test_das_menue_steht_auf_nichts_gewaehlt(self, ohne_wahl):
+        assert ohne_wahl._lage.currentData() is None
+
+    def test_die_konfiguration_behaelt_die_kurzsimulation(self, ohne_wahl):
+        from strukturoptimierer.config.lesen import KURZSIMULATION
+
+        assert ohne_wahl.aktuelle_konfiguration().richtung_wahl == KURZSIMULATION
+
+    def test_uebernehmen_baut_nicht_und_sagt_warum(self, ohne_wahl, monkeypatch):
+        gemeldet: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "warning",
+            staticmethod(lambda _e, _t, text, *a, **k: gemeldet.append(text)),
+        )
+
+        def darf_nicht(*_args, **_kwargs):
+            raise AssertionError("Es wurde gebaut, obwohl keine Lage gewählt ist.")
+
+        import strukturoptimierer.geometry_in.aufbau as aufbau
+
+        monkeypatch.setattr(aufbau, "baue_aufgabe", darf_nicht)
+        ohne_wahl._uebernehmen()
+
+        assert gemeldet, "Es kam keine Meldung."
+        assert "Bauteillage" in gemeldet[0]
+        assert ohne_wahl.aufbau is None
+
+    def test_nach_der_wahl_geht_es_weiter(self, ohne_wahl):
+        ohne_wahl._lage.setCurrentText("flach")
+        assert ohne_wahl.aktuelle_konfiguration().richtung_wahl == "flach"
+
+
+class TestGeschuetzteBereicheAusDerAnsicht:
+    """Konzept: "Kraefte, Lager, **geschuetzte Bereiche** und Bettflaechen
+    werden durch Anklicken markiert."
+
+    Die Rechnung dahinter steht in `ui/zylinderfit.py` und ist dort
+    geprueft; am echten Teil gemessen hat sie `spikes/m8_zylinderfit.py`
+    (Radius auf 0,000 mm genau). Hier geht es um den Weg danach: dass
+    aus dem Fund ein Eintrag in der Konfiguration wird.
+    """
+
+    def test_die_art_steht_im_menue(self, fenster):
+        arten = [fenster._markiermodus.itemText(i) for i in range(fenster._markiermodus.count())]
+        assert "geschuetzt" in arten
+
+    def test_eine_vorgemerkte_wandung_kommt_in_die_konfiguration(self, geladen):
+        """Vorgemerkt heisst: beim naechsten 'Uebernehmen' dabei. Was in
+        der Datei steht, bleibt stehen -- ein Klick ergaenzt."""
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+
+        vorher = len(geladen.konfiguration.geschuetzt)
+        angabe = AuswahlAngabe(
+            art="hohlzylinder",
+            werte={
+                "mittelpunkt_mm": np.array([10.0, 12.5, 15.0]),
+                "achse": np.array([0.0, 1.0, 0.0]),
+                "innen_radius_mm": 2.5,
+                "aussen_radius_mm": 5.5,
+                "laenge_mm": 25.0,
+            },
+        )
+        geladen._neue.append(("geschuetzt", "wandung_test", angabe, None))
+
+        zonen = geladen.aktuelle_konfiguration().geschuetzt
+        assert len(zonen) == vorher + 1
+        assert zonen[-1].name == "wandung_test"
+        assert zonen[-1].auswahl.art == "hohlzylinder"
+
+    def test_das_dreieck_unter_dem_klick_liegt_auf_der_getroffenen_flaeche(self, fenster):
+        """Gesucht wird im **gezeigten Bauteilnetz**, nicht im Datensatz
+        des Pickers: Der trifft auch einen Lagerpunkt oder einen Wuerfel
+        der geschuetzten Zonen, und seine Zellennummer gilt dann dort.
+        """
+        from types import SimpleNamespace
+
+        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+
+        netz = trimesh.creation.cylinder(radius=5.0, height=20.0, sections=48)
+        system = Druckkoordinatensystem.aus_bettflaeche(
+            np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe"
+        )
+        fenster.aufbau = SimpleNamespace(system=system, geometrie=SimpleNamespace(netz=netz))
+
+        # Ein Punkt auf dem Mantel, auf halber Hoehe.
+        ort = np.array([5.0, 0.0, 0.0])
+        punkte, dreiecke, zelle = fenster._flaeche_unter_klick(ort)
+
+        # **Nicht die Mitte des Dreiecks zaehlt, sondern das Dreieck.**
+        # Die Manteldreiecke sind 20 mm lang; ihre Mitte liegt 3,3 mm vom
+        # getroffenen Punkt entfernt, und trotzdem ist es das richtige.
+        ecken = punkte[dreiecke[zelle]]
+        radien = np.linalg.norm(ecken[:, :2], axis=1)
+        assert np.allclose(radien, 5.0, atol=1e-6), (
+            f"Das Dreieck gehört nicht zum Mantel, Radien {radien}."
+        )
+        assert float(np.min(np.linalg.norm(ecken - ort, axis=1))) < 11.0

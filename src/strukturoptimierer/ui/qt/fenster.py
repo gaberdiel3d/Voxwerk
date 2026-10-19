@@ -35,6 +35,7 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from strukturoptimierer.config.lesen import (
+    KURZSIMULATION,
     finde_materialordner,
     lies_konfiguration,
     vorgabenwarnungen,
@@ -48,7 +49,12 @@ from strukturoptimierer.ui.eingabe import (
     massenbild,
     reduktion_aus_zielmasse,
 )
-from strukturoptimierer.ui.klick import ARTEN, auswahl_aus_klick, bettflaeche_aus_klick
+from strukturoptimierer.ui.klick import (
+    ARTEN,
+    auswahl_aus_klick,
+    bettflaeche_aus_klick,
+    wandung_aus_fund,
+)
 from strukturoptimierer.ui.materialwerte import weicht_ab
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
@@ -64,6 +70,7 @@ from strukturoptimierer.ui.sprache import (
     sprache,
     uebersetze,
 )
+from strukturoptimierer.ui.zylinderfit import finde_zylinder, naechstes_dreieck
 
 HILFE = """<h2>Strukturoptimierer</h2>
 <p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.
@@ -111,6 +118,19 @@ SCHIEBER_JE_MM = 100
 # sagt die Zeile darunter, nicht eine Sperre.
 KLEINSTE_KANTE_MM = 0.1
 
+
+WANDSTAERKE_VORSCHLAG_MM = 3.0
+"""Was im Feld "Wandstärke" steht, wenn der Dialog aufgeht.
+
+**Ein Vorschlag, kein Vorgabewert:** Der Nutzer sieht die Zahl und
+bestätigt sie. Wie viel Material um eine Bohrung stehen bleiben soll,
+steht in keiner Geometrie -- es hängt an Schraube, Last und Werkstoff.
+Drei Millimeter sind die Wandung der Testteile in
+`examples/test1_kragarm.yaml`.
+"""
+
+UEBERNEHMEN_RECHNET = "'Übernehmen' rechnet damit weiter."
+"""Der Nachsatz, wenn eine Eingabe erst beim nächsten Aufbau wirkt."""
 
 HINWEIS_SPRACHE = "Meldungen der Rechnung bleiben deutsch."
 """Was die Umschaltung **nicht** mitnimmt -- siehe `_sprache_umstellen`."""
@@ -320,6 +340,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _baue_drucker(self) -> Klappbereich:
         bereich = Klappbereich("Drucker", self._kurz_drucker)
+
+        # Konzept, M7: "Der Nutzer bestätigt oder legt die Ausrichtung
+        # selbst fest." Markieren liess sich eine Bettflaeche schon; womit
+        # gerechnet wird, stand aber fest in der Datei.
+        self._lage = QtWidgets.QComboBox()
+        self._lage.currentIndexChanged.connect(self._lage_gewaehlt)
+        bereich.zeile("Bauteillage", self._lage)
+
         self._druckerprofil = QtWidgets.QComboBox()
         self._druckerprofil.addItem("(aus der Datei)")
         bereich.zeile("Profil", self._druckerprofil)
@@ -578,6 +606,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._materialprofil.blockSignals(False)
         self._knopf_material.setEnabled(True)
         self._material_entwurf = None
+
+        self._lage.blockSignals(True)
+        self._lage.clear()
+        # **Bei `kurzsimulation` wird nichts geraten.** Das Konzept laesst
+        # die Wahl beim Nutzer ("Das Programm waehlt nie eine Richtung, die
+        # der Nutzer nicht genannt hat"), und ein stiller Vorgabewert ist
+        # ohnehin verboten. Ein Bauteil in der falschen Druckrichtung sieht
+        # man dem Ergebnis nicht an.
+        if k.richtung_wahl == KURZSIMULATION:
+            self._lage.addItem("(noch nicht gewählt)", None)
+        for flaeche in k.bettflaechen:
+            self._lage.addItem(flaeche.name, flaeche.name)
+        stand = self._lage.findData(k.richtung_wahl)
+        self._lage.setCurrentIndex(max(stand, 0))
+        self._lage.blockSignals(False)
 
         self._druckerprofil.clear()
         self._druckerprofil.addItem("(aus der Datei)")
@@ -975,12 +1018,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         k = self.konfiguration
         assert k is not None
-        lager, kraefte, bettflaechen = self._markierungen(k)
+        lager, kraefte, bettflaechen, geschuetzt = self._markierungen(k)
         return replace(
             k,
             lager=lager,
             kraefte=kraefte,
             bettflaechen=bettflaechen,
+            geschuetzt=geschuetzt,
             drucker=DruckerVorgaben(
                 schichthoehe_mm=self._schichthoehe.value(),
                 ueberhangwinkel_grad=self._winkel.value(),
@@ -989,18 +1033,74 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ),
             voxelgroesse_mm=self._voxel.value() / SCHIEBER_JE_MM,
             ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
+            richtung_wahl=self._gewaehlte_lage() or k.richtung_wahl,
+        )
+
+    def _lage_menue_auffrischen(self) -> None:
+        """Angeklickte Bettflaechen gehoeren ins Menue.
+
+        Ohne das waere eine neu markierte Lage zwar in der Datei, aber
+        nicht zu waehlen -- und der Nutzer stuende vor derselben Luecke
+        wie vorher.
+        """
+        gewaehlt = self._gewaehlte_lage()
+        self._lage.blockSignals(True)
+        self._lage.clear()
+        for flaeche in self.konfiguration.bettflaechen:
+            self._lage.addItem(flaeche.name, flaeche.name)
+        stand = self._lage.findData(gewaehlt)
+        self._lage.setCurrentIndex(max(stand, 0))
+        self._lage.blockSignals(False)
+
+    def _gewaehlte_lage(self) -> str | None:
+        """Der Name der gewaehlten Bettflaeche, oder None.
+
+        None heisst "noch keine gewaehlt" -- in der Konfiguration steht
+        dann weiter `kurzsimulation`, und gebaut wird nicht.
+        """
+        return self._lage.currentData()
+
+    def _lage_gewaehlt(self) -> None:
+        """Eine andere Lage heisst anders voxelisieren."""
+        if self.konfiguration is None or self._gewaehlte_lage() is None:
+            return
+        if self._gewaehlte_lage() == self.konfiguration.richtung_wahl:
+            return
+        self._veraltet = True
+        self._drucker.aktualisiere()
+        self._zeige_voxel()
+        self.statusBar().showMessage(
+            f"{uebersetze('Bauteillage')}: {self._gewaehlte_lage()}. "
+            f"{uebersetze(UEBERNEHMEN_RECHNET)}",
+            8000,
         )
 
     def _uebernehmen(self) -> None:
         """Baut die Aufgabe neu -- das Teure, deshalb auf Knopfdruck."""
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+        from strukturoptimierer.geometry_in import aufbau as aufbau_modul
+
+        if self._gewaehlte_lage() is None:
+            # Keine Lage, kein Aufbau -- und eine Meldung, die sagt, wie
+            # man zu einer kommt, statt nur "geht nicht".
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Bauteillage",
+                "Es ist keine Bauteillage gewählt; die Konfiguration nennt dafür "
+                f"'{KURZSIMULATION}'. Wähle eine der markierten Bettflächen im "
+                "Feld 'Bauteillage'. Welche die günstigste ist, rechnet der Befehl "
+                "'strukturoptimierer ausrichtung' aus -- seine Antwort ist ein "
+                "Vorschlag, entschieden wird hier.",
+            )
+            return
 
         self.statusBar().showMessage("Bauteil wird voxelisiert ...")
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
         QtWidgets.QApplication.processEvents()
         try:
-            self.aufbau = baue_aufgabe(
-                self.aktuelle_konfiguration(), bettflaeche=self.konfiguration.richtung_wahl
+            # Das Modul und nicht die Funktion, damit ein Test das Bauen
+            # ersetzen kann, ohne dass hier eine Abkuerzung entsteht.
+            self.aufbau = aufbau_modul.baue_aufgabe(
+                self.aktuelle_konfiguration(), bettflaeche=self._gewaehlte_lage()
             )
         except (OSError, ValueError, RuntimeError) as fehler:
             self.statusBar().showMessage("Aufbau fehlgeschlagen.")
@@ -1015,6 +1115,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self._neue:
             self.konfiguration = self.aktuelle_konfiguration()
             self._neue.clear()
+            self._lage_menue_auffrischen()
         # **Ein altes Ergebnis passt nicht mehr zu einem neuen Gitter.** Es
         # stehen zu lassen hiesse, ein Bauteil zu zeigen, das zu den Zahlen
         # daneben nicht gehoert.
@@ -1103,6 +1204,39 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     "(im CAD-System).",
                     8000,
                 )
+            elif art == "geschuetzt":
+                # **Erst rechnen, dann fragen.** Liegt dort keine
+                # Zylinderflaeche, soll der Nutzer das erfahren, bevor er
+                # einen Namen und eine Wandstaerke eingetippt hat.
+                fund = finde_zylinder(*self._flaeche_unter_klick(ort))
+                name = self._frage_nach_namen(
+                    "Geschützter Bereich", f"wandung{len(self._neue) + 1}"
+                )
+                if name is None:
+                    return
+                staerke, ok = QtWidgets.QInputDialog.getDouble(
+                    self,
+                    "Geschützter Bereich",
+                    f"Gefunden: {'Loch' if fund.loch else 'Zapfen'} mit Radius "
+                    f"{fund.radius_mm:.3f} mm, Länge {fund.laenge_mm:.2f} mm.\n"
+                    "Wandstärke in mm (wie weit die geschützte Zone über den "
+                    "Radius hinausreicht):",
+                    WANDSTAERKE_VORSCHLAG_MM,
+                    0.01,
+                    1e4,
+                    2,
+                )
+                if not ok:
+                    return
+                angabe = wandung_aus_fund(self.aufbau.system, fund, wandstaerke_mm=staerke)
+                self._neue.append((art, name, angabe, None))
+                self.statusBar().showMessage(
+                    f"Geschützter Bereich '{name}' vorgemerkt: "
+                    f"{'Loch' if fund.loch else 'Zapfen'} r = {fund.radius_mm:.3f} mm, "
+                    f"Wandstärke {staerke:g} mm, Achse "
+                    f"{_punkttext(angabe.werte['achse'])} (im CAD-System).",
+                    8000,
+                )
             else:
                 name = self._frage_nach_namen(art.capitalize(), f"{art}{len(self._neue) + 1}")
                 if name is None:
@@ -1113,7 +1247,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     # **Der Betrag laesst sich nicht anklicken.** Die
                     # Richtung folgt aus der Flaeche, die Groesse nicht --
                     # und sie zu raten waere ein stiller Standardwert in
-                    # genau der Zahl, an der der Festigkeitsnachweis haengt.
+                    # genau der Zahl, an der der Festigkeitsnachweis hängt.
                     betrag, ok = QtWidgets.QInputDialog.getDouble(
                         self,
                         "Kraft",
@@ -1137,6 +1271,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
 
         self._protokolliere(f"Markiert: {self._neue[-1][0]} -- {self.statusBar().currentMessage()}")
+
+    def _flaeche_unter_klick(self, ort):
+        """Netz und Dreieck unter dem Treffer -- im Druckkoordinatensystem.
+
+        **Gesucht wird im gezeigten Bauteilnetz, nicht im Datensatz des
+        Pickers.** Der Picker trifft irgendeinen Akteur der Szene -- auch
+        einen Lagerpunkt oder einen Wuerfel der geschuetzten Zonen --, und
+        seine Zellennummer gilt nur dort. Das Bauteil liegt uns ohnehin
+        vor; das naechstliegende Dreieck ist eindeutig.
+
+        Verglichen wird der **echte Abstand zur Flaeche**. Mit dem
+        Abstand zur Dreiecksmitte war es am Probezylinder um 3,3 mm
+        daneben: Lange Manteldreiecke haben ihre Mitte weit vom
+        getroffenen Punkt entfernt, und das naechste Mittel kann zu
+        einer ganz anderen Flaeche gehoeren.
+        """
+        gedreht = self.aufbau.system.netz_hin(self.aufbau.geometrie.netz)
+        punkte = np.asarray(gedreht.vertices, dtype=np.float64)
+        dreiecke = np.asarray(gedreht.faces, dtype=np.int64)
+        return punkte, dreiecke, naechstes_dreieck(punkte, dreiecke, ort)
 
     def _picke(self):
         """Die getroffene Stelle und ihre Normale, oder None."""
@@ -1191,18 +1345,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_seite("Prüfansicht", als_html(bericht))
 
     def _markierungen(self, k):
-        """Die angeklickten Lager, Kräfte und Bettflaechen dazunehmen.
+        """Die angeklickten Lager, Kräfte, Bettflaechen und Zonen dazunehmen.
 
         **Dazu, nicht statt.** Was in der Datei steht, bleibt stehen -- ein
         Klick ergaenzt die Aufgabe, er wirft nichts weg. Wer etwas loeschen
         will, tut das in der Datei; das still zu tun waere die
         unangenehmste Art, Arbeit zu verlieren.
         """
-        from strukturoptimierer.config.lesen import KraftAngabe, LagerAngabe
+        from strukturoptimierer.config.lesen import (
+            GeschuetztAngabe,
+            KraftAngabe,
+            LagerAngabe,
+        )
 
         lager = list(k.lager)
         kraefte = list(k.kraefte)
         bettflaechen = list(k.bettflaechen)
+        geschuetzt = list(k.geschuetzt)
 
         for eintrag in self._neue:
             art = eintrag[0]
@@ -1210,6 +1369,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 bettflaechen.append(eintrag[1])
             elif art == "lager":
                 lager.append(LagerAngabe(name=eintrag[1], auswahl=eintrag[2]))
+            elif art == "geschuetzt":
+                geschuetzt.append(GeschuetztAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "kraft":
                 _, name, angabe, betrag = eintrag
                 # Die Richtung zeigt aus dem Bauteil heraus; ein positiver
@@ -1224,7 +1385,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         moment_Nmm=np.zeros(3),
                     )
                 )
-        return tuple(lager), tuple(kraefte), tuple(bettflaechen)
+        return tuple(lager), tuple(kraefte), tuple(bettflaechen), tuple(geschuetzt)
 
     def _generieren(self) -> None:
         """Speichert die Einstellungen und faehrt den Lauf.

@@ -30,17 +30,19 @@ Datei vorbehalten, und `ARTEN` sagt, was hier geht.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
 from strukturoptimierer.config.lesen import AuswahlAngabe, Bettflaeche
+from strukturoptimierer.ui.zylinderfit import Zylinderfund
 
 if TYPE_CHECKING:
     from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
 # Was sich aus einem einzigen Klick ohne Raten ergibt.
-ARTEN: tuple[str, ...] = ("lager", "kraft", "bettflaeche")
+ARTEN: tuple[str, ...] = ("lager", "kraft", "bettflaeche", "geschuetzt")
 
 # Welche Auswahlform dahintersteht. Alle drei sind eine Ebene -- der
 # Unterschied liegt darin, wohin der Eintrag in der Datei kommt.
@@ -89,6 +91,64 @@ def auswahl_aus_klick(
     return AuswahlAngabe(
         art="ebene",
         werte={"punkt_mm": ort, "normale": richtung},
+    )
+
+
+def wandung_aus_fund(
+    system: Druckkoordinatensystem,
+    fund: Zylinderfund,
+    *,
+    wandstaerke_mm: float,
+) -> AuswahlAngabe:
+    """Macht aus einer gefundenen Zylinderflaeche eine Auswahl.
+
+    Ein **Loch** ergibt einen Hohlzylinder: Das Material liegt aussen,
+    geschuetzt werden soll die Wandung um die Bohrung. Ein **Zapfen**
+    ergibt einen Zylinder: Dort liegt das Material innen, und zu
+    schuetzen ist er selbst.
+
+    Die Wandstaerke steht in keiner Geometrie -- wie viel Material um
+    eine Bohrung stehen bleiben soll, entscheidet der Nutzer. Sie kommt
+    deshalb von aussen herein und wird hier nur geprueft.
+
+    Args:
+        system: Das Druckkoordinatensystem der gezeigten Aufgabe.
+        fund: Die Flaeche, **im Druckkoordinatensystem**.
+        wandstaerke_mm: Wie weit die Zone ueber den Radius hinausreicht.
+
+    Raises:
+        ValueError: bei einer Wandstaerke, die keine ist.
+    """
+    if not math.isfinite(wandstaerke_mm) or wandstaerke_mm <= 0.0:
+        raise ValueError(
+            f"Die Wandstärke muss größer als null sein, angegeben ist {wandstaerke_mm}. "
+            "Ein Hohlzylinder ohne Wand umschließt kein einziges Element -- die "
+            "Markierung wäre wirkungslos, ohne dass man es sieht."
+        )
+
+    mitte = np.asarray(system.punkt_zurueck(np.asarray(fund.mittelpunkt_mm, dtype=float)))
+    achse = np.asarray(system.richtung_zurueck(np.asarray(fund.achse, dtype=float)))
+    achse = achse / float(np.linalg.norm(achse))
+
+    if not fund.loch:
+        return AuswahlAngabe(
+            art="zylinder",
+            werte={
+                "mittelpunkt_mm": mitte,
+                "achse": achse,
+                "radius_mm": float(fund.radius_mm),
+                "laenge_mm": float(fund.laenge_mm),
+            },
+        )
+    return AuswahlAngabe(
+        art="hohlzylinder",
+        werte={
+            "mittelpunkt_mm": mitte,
+            "achse": achse,
+            "innen_radius_mm": float(fund.radius_mm),
+            "aussen_radius_mm": float(fund.radius_mm) + float(wandstaerke_mm),
+            "laenge_mm": float(fund.laenge_mm),
+        },
     )
 
 
