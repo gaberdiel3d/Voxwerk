@@ -11,7 +11,12 @@ from strukturoptimierer.config.lesen import (
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
-from strukturoptimierer.config.material import finde_profil, lies_profil, profil_aus_daten
+from strukturoptimierer.config.material import (
+    finde_profil,
+    lies_profil,
+    profil_aus_daten,
+    schreibe_profil,
+)
 from strukturoptimierer.config.profile import (
     Druckerprofil,
     finde_druckerprofil,
@@ -35,5 +40,6 @@ __all__ = [
     "lies_profil",
     "liste_profilnamen",
     "profil_aus_daten",
+    "schreibe_profil",
     "schreibe_konfiguration_hash",
 ]

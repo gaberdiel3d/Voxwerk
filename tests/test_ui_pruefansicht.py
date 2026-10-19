@@ -240,3 +240,48 @@ class TestZeitschaetzung:
 def test_die_ansicht_laeuft_mit_und_ohne_geschuetzte_zonen(mit_zonen: bool):
     bericht = pruefansicht(aufgabe(mit_zonen=mit_zonen))
     assert bericht.abschnitte
+
+
+class TestDerWerkstoffStehtDa:
+    """Konzept, "Sicherheitsfaktor": "wird im Materialprofil eingestellt ...
+    und wird in der **Pruefansicht** und im Bericht ausgewiesen."
+
+    Gefunden hat das die Durchsicht nach M8, nicht ein Test: Die
+    Pruefansicht hatte ueberhaupt keinen Werkstoffabschnitt. Die Konstanten
+    der Schleife standen bis auf die letzte darin -- die Zahl, mit der jede
+    zulaessige Spannung geteilt wird, fehlte.
+    """
+
+    def test_der_sicherheitsfaktor_steht_da(self):
+        werte = alle_zeilen(pruefansicht(aufgabe()))
+        assert "Sicherheitsfaktor" in werte
+        assert "2" in werte["Sicherheitsfaktor"]
+
+    def test_der_name_des_profils_steht_da(self):
+        werte = alle_zeilen(pruefansicht(aufgabe()))
+        assert werte.get("Werkstoff") == "PLA"
+
+    def test_die_kennwerte_stehen_da(self):
+        """Wer den Bericht spaeter liest, muss wissen, womit gerechnet wurde
+        -- auch wenn die Profildatei inzwischen eine andere ist."""
+        werte = alle_zeilen(pruefansicht(aufgabe()))
+        for name in ("E1", "E3", "Dichte"):
+            assert any(name in n for n in werte), f"{name} fehlt"
+
+    def test_die_festigkeiten_stehen_da(self):
+        werte = alle_zeilen(pruefansicht(aufgabe()))
+        assert any("Zt" in n for n in werte)
+        assert any("S" in n and "MPa" in werte[n] for n in werte)
+
+    def test_datenqualitaet_und_probenprofil_stehen_da(self):
+        """Konzept, Bericht: "das Materialprofil mit Sicherheitsfaktor,
+        Datenqualitaet und Probenprofil". Eine Festigkeit aus einem
+        Datenblatt ist etwas anderes als eine gemessene."""
+        werte = alle_zeilen(pruefansicht(aufgabe()))
+        assert "Datenqualitaet" in werte
+        assert "Probenprofil" in werte
+
+    def test_ein_leeres_probenprofil_wird_benannt_und_nicht_verschwiegen(self):
+        """Eine leere Zeile saehe aus wie ein Darstellungsfehler."""
+        werte = alle_zeilen(pruefansicht(aufgabe()))
+        assert werte["Probenprofil"].strip()

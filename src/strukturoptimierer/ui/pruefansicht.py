@@ -152,6 +152,7 @@ def pruefansicht(
     bericht = Bericht(titel=f"{TITEL} -- vor dem Lauf")
 
     _aufgabe_in_bericht(bericht, aufgabe, g)
+    _werkstoff_in_bericht(bericht, aufgabe)
     _massen_in_bericht(bericht, aufgabe)
     _fertigung_in_bericht(bericht, aufgabe)
     _zeit_in_bericht(bericht, k, schaetzung)
@@ -199,6 +200,73 @@ def _aufgabe_in_bericht(bericht: Bericht, aufgabe: Aufgabe, g) -> None:
                 f"{g.matrixspeicher_mb:.1f} MB allein fuer die Systemmatrix",
             ),
             Zeile("Lastfaelle", str(g.lastfaelle), "je Lastfall eine Loesung je Iteration"),
+        ]
+    )
+
+
+def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
+    """Konzept, "Sicherheitsfaktor": Er "wird in der Pruefansicht und im
+    Bericht ausgewiesen".
+
+    Und mit ihm das uebrige Profil. Wer den Bericht in einem halben Jahr
+    liest, muss wissen, **womit** gerechnet wurde -- die Profildatei kann
+    sich bis dahin geaendert haben, der Bericht nicht. Dass eine
+    Festigkeit aus einem Datenblatt stammt und nicht aus einem Versuch,
+    aendert, wie weit man dem Ergebnis trauen darf; deshalb stehen
+    Datenqualitaet und Probenprofil dabei.
+    """
+    m = aufgabe.material
+    a = bericht.abschnitt("Werkstoff")
+    qualitaet = {1: "Datenblatt oder Beispiel", 2: "teilweise gemessen", 3: "gemessen"}
+    a.zeilen.extend(
+        [
+            Zeile("Werkstoff", m.name, "aus dem Materialprofil"),
+            Zeile(
+                "Sicherheitsfaktor",
+                f"{m.sicherheitsfaktor:g}",
+                "die zulaessige Spannung ist die Festigkeit geteilt durch diesen Wert",
+            ),
+            Zeile(
+                "Datenqualitaet",
+                f"{m.datenqualitaet} -- {qualitaet.get(m.datenqualitaet, 'unbekannt')}",
+                "wie weit den Kennwerten zu trauen ist",
+            ),
+            Zeile(
+                "Probenprofil",
+                m.probenprofil.strip() or "nicht angegeben",
+                "wie die Proben gedruckt wurden, aus denen die Kennwerte stammen",
+            ),
+            Zeile("Dichte", f"{m.dichte_t_mm3 * 1e6:.4g} g/cm^3", "fuer die Massenrechnung"),
+            Zeile(
+                "E1 / E3",
+                f"{m.steifigkeit.E1_MPa:.4g} / {m.steifigkeit.E3_MPa:.4g} MPa",
+                "in der Schichtebene / quer zu den Schichten",
+            ),
+            Zeile(
+                "G13, nu12, nu13",
+                f"{m.steifigkeit.G13_MPa:.4g} MPa, {m.steifigkeit.nu12:g}, {m.steifigkeit.nu13:g}",
+                "Schubmodul und Querdehnzahlen",
+            ),
+            Zeile(
+                "Xt / Xc (eben)",
+                f"{m.festigkeit.Xt_MPa:.4g} / {m.festigkeit.Xc_MPa:.4g} MPa",
+                "Zug und Druck in der Schichtebene",
+            ),
+            Zeile(
+                "Zt / Zc (quer)",
+                f"{m.festigkeit.Zt_MPa:.4g} / {m.festigkeit.Zc_MPa:.4g} MPa",
+                "Zug und Druck quer zu den Schichten -- meist die schwache Richtung",
+            ),
+            Zeile(
+                "S (Zwischenschichtschub)",
+                f"{m.festigkeit.S_MPa:.4g} MPa",
+                "haeufig die fuehrende Versagensmode",
+            ),
+            Zeile(
+                "Streuung Zt / S / G13",
+                f"{m.streuung.Zt:+.0%} / {m.streuung.S:+.0%} / {m.streuung.G13:+.0%}",
+                "daraus folgen niedriger und hoher Materialwert der Auslastung",
+            ),
         ]
     )
 

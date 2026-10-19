@@ -111,6 +111,73 @@ def lies_profil(pfad: str | Path) -> Werkstoffprofil:
     return profil_aus_daten(lies_yaml(pfad), f"'{pfad}'")
 
 
+def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
+    """Schreibt ein Materialprofil als YAML und gibt den Pfad zurueck.
+
+    Konzept, "Sicherheitsfaktor": Er "wird im Materialprofil eingestellt
+    (Profildatei **oder Material-Dialog der GUI**)". Damit die Oberflaeche
+    mehr sein kann als ein Anzeigefenster, muss sie das Profil schreiben
+    koennen -- in die Konfigurationsdatei gehoert der Wert ausdruecklich
+    nicht ("gehoert nicht zu den Eingaben der Studie").
+
+    **Geprueft wird vor dem Schreiben**, nicht erst beim naechsten Lesen:
+    Eine Datei, die das Programm selbst nicht mehr oeffnet, waere die
+    unangenehmste Art, eine Eingabe abzulehnen.
+
+    Kommentare gehen verloren -- YAML verliert sie schon beim Lesen. Wer
+    eine von Hand gepflegte Profildatei ueberschreibt, verliert seine
+    Anmerkungen; das mitgelieferte Beispielprofil lebt davon.
+
+    Raises:
+        ValueError: wenn das Profil so nicht wieder gelesen werden koennte.
+    """
+    import yaml
+
+    if profil.sicherheitsfaktor < 1.0:
+        raise ValueError(
+            f"Der Sicherheitsfaktor muss mindestens 1 sein, angegeben ist "
+            f"{profil.sicherheitsfaktor:g}. Ein Wert darunter hiesse, mehr Spannung "
+            "zuzulassen als der Werkstoff traegt."
+        )
+
+    daten = {
+        "name": profil.name,
+        "steifigkeit": {
+            "E1_MPa": profil.steifigkeit.E1_MPa,
+            "E3_MPa": profil.steifigkeit.E3_MPa,
+            "nu12": profil.steifigkeit.nu12,
+            "nu13": profil.steifigkeit.nu13,
+            "G13_MPa": profil.steifigkeit.G13_MPa,
+        },
+        "festigkeit": {
+            "Xt_MPa": profil.festigkeit.Xt_MPa,
+            "Xc_MPa": profil.festigkeit.Xc_MPa,
+            "Zt_MPa": profil.festigkeit.Zt_MPa,
+            "Zc_MPa": profil.festigkeit.Zc_MPa,
+            "S_MPa": profil.festigkeit.S_MPa,
+        },
+        "streuung": {
+            "Zt": profil.streuung.Zt,
+            "S": profil.streuung.S,
+            "G13": profil.streuung.G13,
+        },
+        "dichte_t_mm3": profil.dichte_t_mm3,
+        "sicherheitsfaktor": profil.sicherheitsfaktor,
+        "datenqualitaet": profil.datenqualitaet,
+        "probenprofil": profil.probenprofil,
+    }
+    # Die Probe, bevor etwas auf die Platte geht.
+    profil_aus_daten(daten, "dem zu schreibenden Profil")
+
+    ziel = Path(pfad)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    ziel.write_text(
+        yaml.safe_dump(daten, allow_unicode=True, sort_keys=False, default_flow_style=False),
+        encoding="utf-8",
+    )
+    return ziel
+
+
 def finde_profil(name: str, ordner: str | Path) -> Werkstoffprofil:
     """Sucht ein Materialprofil nach Namen im Materialordner.
 

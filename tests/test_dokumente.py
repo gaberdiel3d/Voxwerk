@@ -37,6 +37,21 @@ ARBEITSSTAND = WURZEL / "docs" / "arbeitsstand.md"
 # Meilenstein bezeichnen. Es steht mal mit, mal ohne Sternchen.
 FERTIG = "abgeschlossen"
 
+# **Und die Verneinung zaehlt.** Am 19.10.2026 bekam M8 die Ueberschrift
+# "im Kern gebaut, noch **nicht** abgeschlossen" -- und dieser Test las sie
+# als abgeschlossen, weil er nach dem blossen Wort suchte. Ein Statustest,
+# der die Verneinung uebersieht, prueft den Wortlaut und nicht die Aussage,
+# also genau das, was sein eigener Kopf ihm verbietet.
+VERNEINUNGEN = ("nicht abgeschlossen", "noch nicht", "unvollstaendig")
+
+
+def _gilt_als_fertig(text: str) -> bool:
+    """Ob dieser Text einen Meilenstein als abgeschlossen fuehrt."""
+    klein = text.lower()
+    if any(v in klein for v in VERNEINUNGEN):
+        return False
+    return FERTIG in klein
+
 
 def _readme_stand() -> dict[str, bool]:
     """Die Meilensteintabelle des README: `| M7 Druckausrichtung | ... |`."""
@@ -44,7 +59,7 @@ def _readme_stand() -> dict[str, bool]:
     for zeile in README.read_text(encoding="utf-8").splitlines():
         treffer = re.match(r"\|\s*(M\d)\b[^|]*\|([^|]*)\|", zeile)
         if treffer:
-            stand[treffer.group(1)] = FERTIG in treffer.group(2)
+            stand[treffer.group(1)] = _gilt_als_fertig(treffer.group(2))
     return stand
 
 
@@ -60,7 +75,7 @@ def _arbeitsstand_stand() -> dict[str, bool]:
         treffer = re.match(r"###\s+(M\d)\b(.*)", zeile)
         if treffer:
             name = treffer.group(1)
-            stand[name] = stand.get(name, False) or FERTIG in treffer.group(2)
+            stand[name] = stand.get(name, False) or _gilt_als_fertig(treffer.group(2))
     return stand
 
 

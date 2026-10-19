@@ -45,8 +45,47 @@ from strukturoptimierer.ui.eingabe import (
 from strukturoptimierer.ui.klick import ARTEN, auswahl_aus_klick, bettflaeche_aus_klick
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
+from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
 from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
+
+HILFE = """<h2>Strukturoptimierer</h2>
+<p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.
+Gerechnet wird mit demselben Weg wie bei
+<code>strukturoptimierer rechne</code>.</p>
+
+<h3>Der Reihe nach</h3>
+<ol>
+<li><b>Datei &rarr; Oeffnen</b>: eine Konfigurationsdatei. Das Bauteil wird
+geladen und voxelisiert; das dauert einen Moment.</li>
+<li><b>Schieber stellen.</b> Die Gewichtsreduktion rechnet sofort um --
+Ausgangsmasse, Zielmasse und die erwartete Bauteilmasse stehen daneben. Wer
+die Zielmasse eintippt, stellt damit den Prozentwert um.</li>
+<li><b>Markieren</b> (oben rechts): Lager, Kraft oder Bettflaeche auf eine
+Flaeche des Bauteils klicken. Voreingestellt ist <i>aus</i>, damit Drehen
+und Zoomen nichts setzt.</li>
+<li><b>Uebernehmen</b>, wenn die Voxelgroesse oder die Druckerwerte
+geaendert wurden -- nur dann wird neu voxelisiert.</li>
+<li><b>Pruefansicht</b>: alle abgeleiteten Groessen, die internen Konstanten
+und die Warnungen, bevor gerechnet wird.</li>
+<li><b>Generieren</b>: der Lauf. Das Fenster bleibt bedienbar; unten laeuft
+das Protokoll mit, und die Restzeit wird ab der vierten Iteration
+hochgerechnet.</li>
+</ol>
+
+<h3>Was man wissen sollte</h3>
+<ul>
+<li>Die <b>Gewichtsreduktion</b> bezieht sich auf den Entwurfsraum
+<b>ohne</b> die geschuetzten Bereiche. Gedruckt wird mehr -- die erwartete
+Bauteilmasse steht deshalb daneben.</li>
+<li>Die <b>Voxelgroesse</b> darf hoechstens ein Drittel des kleinsten
+Durchmessers betragen. Darueber wird gewarnt, nicht gesperrt.</li>
+<li><b>Speichern</b> schreibt die Konfigurationsdatei neu. Kommentare darin
+gehen dabei verloren -- YAML verliert sie schon beim Lesen.</li>
+<li>Der Nachweis am geglaetteten Tetraedernetz laeuft <b>nicht</b> aus
+diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
+</ul>
+"""
 
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
@@ -72,6 +111,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._laufwerk: Laufwerk | None = None
         self._ergebnisnetz: Path | None = None
         self._seiten: set[QtWidgets.QDialog] = set()
+        self._kalibrierung: Kalibrierung | None = None
+        # Was der Planer gemessen hat. Leer heisst: noch nicht kalibriert.
+        self._messpunkte: list = []
         # Was angeklickt wurde und noch nicht in der Datei steht.
         self._neue: list[tuple] = []
         self._veraltet = False
@@ -149,7 +191,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("Voxelgroesse", self._voxel)
 
         self._voxeltext = QtWidgets.QLabel("—")
+        self._voxeltext.setWordWrap(True)
         bereich.zeile("", self._voxeltext)
+
+        # Konzept: "darunter die geschaetzte Rechenzeit aus dem
+        # Kalibrierlauf des Planers". Sie laesst sich nicht ausrechnen, nur
+        # messen -- deshalb ein Knopf und nicht bei jedem Zug am Schieber.
+        self._zeittext = QtWidgets.QLabel("Rechenzeit: noch nicht gemessen.")
+        self._zeittext.setWordWrap(True)
+        self._zeittext.setStyleSheet("QLabel { color: #666; }")
+        bereich.zeile("", self._zeittext)
+
+        self._knopf_kalibrieren = QtWidgets.QPushButton("Kalibrieren")
+        self._knopf_kalibrieren.setToolTip(
+            "Misst an zwei Voxelgroessen, damit der Schieber eine Rechenzeit zeigen kann."
+        )
+        self._knopf_kalibrieren.clicked.connect(self._kalibrieren)
+        bereich.zeile("", self._knopf_kalibrieren)
 
         self._reduktion = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
         self._reduktion.setRange(5, 95)
@@ -166,13 +224,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._ausgangsmasse = QtWidgets.QLabel("—")
         bereich.zeile("Ausgangsmasse", self._ausgangsmasse)
 
+        # Konzept: "als Eingabe in Gramm oder Kilogramm". Ein Bauteil von
+        # 2,4 kg in Gramm zu tippen ist moeglich, aber nicht das, was jemand
+        # tut, der die Masse in kg im Kopf hat.
         self._zielmasse = QtWidgets.QDoubleSpinBox()
-        self._zielmasse.setSuffix(" g")
         self._zielmasse.setDecimals(2)
-        self._zielmasse.setRange(0.01, 1e7)
+        self._zielmasse.setRange(0.0001, 1e7)
         self._zielmasse.setKeyboardTracking(False)
         self._zielmasse.valueChanged.connect(self._zielmasse_geaendert)
-        bereich.zeile("Zielmasse", self._zielmasse)
+        self._masseneinheit = QtWidgets.QComboBox()
+        self._masseneinheit.addItems(["g", "kg"])
+        self._masseneinheit.currentTextChanged.connect(self._einheit_gewechselt)
+        reihe = QtWidgets.QHBoxLayout()
+        reihe.setContentsMargins(0, 0, 0, 0)
+        reihe.addWidget(self._zielmasse)
+        reihe.addWidget(self._masseneinheit)
+        huelle = QtWidgets.QWidget()
+        huelle.setLayout(reihe)
+        bereich.zeile("Zielmasse", huelle)
 
         self._bauteilmasse = QtWidgets.QLabel("—")
         bereich.zeile("erwartetes Bauteil", self._bauteilmasse)
@@ -201,9 +270,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich = Klappbereich("Material", self._kurz_material)
         self._materialprofil = QtWidgets.QComboBox()
         bereich.zeile("Profil", self._materialprofil)
+        # Konzept: "deren Werte sich ueberschreiben lassen (beim Material
+        # auch der Sicherheitsfaktor)". Er gehoert aber **ins Profil** und
+        # nicht in die Studie ("gehoert nicht zu den Eingaben der Studie");
+        # geaendert wird er deshalb ueber den Knopf darunter, der die
+        # Profildatei schreibt.
         self._sicherheit = self._zahl("", 1.0, 20.0, 2)
-        self._sicherheit.setReadOnly(True)
+        self._sicherheit.valueChanged.connect(self._material_geaendert)
         bereich.zeile("Sicherheitsfaktor", self._sicherheit)
+
+        self._knopf_profil = QtWidgets.QPushButton("Profil speichern ...")
+        self._knopf_profil.setEnabled(False)
+        self._knopf_profil.clicked.connect(self._profil_speichern)
+        bereich.zeile("", self._knopf_profil)
         self._material = bereich
         return bereich
 
@@ -224,10 +303,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_pruefen.clicked.connect(self._zeige_pruefansicht)
         self._knopf_rechnen = QtWidgets.QPushButton("Generieren")
         self._knopf_rechnen.clicked.connect(self._generieren)
+        # Konzept, Vorbild "Generate Study": "den Knoepfen Generieren,
+        # Schliessen und Hilfe".
+        self._knopf_hilfe = QtWidgets.QPushButton("Hilfe")
+        self._knopf_hilfe.clicked.connect(self._zeige_hilfe)
+        knopf_schliessen = QtWidgets.QPushButton("Schliessen")
+        knopf_schliessen.clicked.connect(self.close)
+
         reihe.addWidget(self._knopf_uebernehmen)
         reihe.addWidget(self._knopf_pruefen)
         reihe.addWidget(self._knopf_rechnen)
-        return reihe
+        zweite = QtWidgets.QHBoxLayout()
+        zweite.addWidget(self._knopf_hilfe)
+        zweite.addWidget(knopf_schliessen)
+        spalten = QtWidgets.QVBoxLayout()
+        spalten.addLayout(reihe)
+        spalten.addLayout(zweite)
+        return spalten
 
     def _baue_ansicht(self) -> QtWidgets.QWidget:
         from pyvistaqt import QtInteractor
@@ -349,7 +441,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._voxel.setValue(int(round(k.voxelgroesse_mm * SCHIEBER_JE_MM)))
         if k.ziel.einheit == "prozent":
             self._reduktion.setValue(int(round(k.ziel.wert)))
+        self._sicherheit.blockSignals(True)
         self._sicherheit.setValue(k.material.sicherheitsfaktor)
+        self._sicherheit.blockSignals(False)
+        self._knopf_profil.setEnabled(False)
 
         self._materialprofil.clear()
         try:
@@ -387,7 +482,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
     def _setze_bedienbar(self, an: bool) -> None:
-        for teil in (self._knopf_uebernehmen, self._knopf_pruefen, self._knopf_rechnen):
+        for teil in (
+            self._knopf_uebernehmen,
+            self._knopf_pruefen,
+            self._knopf_rechnen,
+            self._knopf_kalibrieren,
+        ):
             teil.setEnabled(an)
         self._speichern.setEnabled(an)
 
@@ -400,13 +500,37 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_massen()
         self._optimierung.aktualisiere()
 
+    def _gramm_je_einheit(self) -> float:
+        """Wie viel Gramm eine Einheit des Eingabefelds sind."""
+        return 1000.0 if self._masseneinheit.currentText() == "kg" else 1.0
+
+    def _einheit_gewechselt(self) -> None:
+        """Die Zahl im Feld umrechnen, nicht die Masse aendern.
+
+        Wer von g auf kg stellt, meint dieselbe Masse in anderer Schrift.
+        Die Zahl stehen zu lassen hiesse, das Bauteil tausendmal schwerer
+        zu machen -- und der Schieber spraenge mit.
+
+        **Die Nachkommastellen haengen an der Einheit.** Mit zwei Stellen
+        wurden aus 125,66 g beim Umschalten 0,13 kg: Die Masse war
+        gerundet, und wer danach tippte, rechnete mit der gerundeten Zahl
+        weiter. In Kilogramm sind es deshalb fuenf Stellen -- ein Gramm
+        bleibt damit unterscheidbar.
+        """
+        self._zielmasse.blockSignals(True)
+        self._zielmasse.setDecimals(5 if self._masseneinheit.currentText() == "kg" else 2)
+        self._zielmasse.blockSignals(False)
+        self._zeige_massen()
+
     def _zielmasse_geaendert(self) -> None:
         """Konzept: "eine Eingabe der Zielmasse stellt den Prozentwert um"."""
         if self.aufbau is None:
             return
         ausgang = self.aufbau.aufgabe.entwurfsraum_masse_t() * 1e6
         try:
-            prozent = reduktion_aus_zielmasse(self._zielmasse.value(), ausgang)
+            prozent = reduktion_aus_zielmasse(
+                self._zielmasse.value() * self._gramm_je_einheit(), ausgang
+            )
         except ValueError as fehler:
             self.statusBar().showMessage(str(fehler), 8000)
             self._zeige_massen()
@@ -430,6 +554,69 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_warnungen()
         self._drucker.aktualisiere()
         self._material.aktualisiere()
+
+    def _material_geaendert(self) -> None:
+        """Der Faktor weicht jetzt vom Profil ab -- das muss man sehen."""
+        if self.konfiguration is None:
+            return
+        abweichend = (
+            abs(self._sicherheit.value() - self.konfiguration.material.sicherheitsfaktor) > 1e-9
+        )
+        self._knopf_profil.setEnabled(abweichend)
+        self._material.aktualisiere()
+        if abweichend:
+            self.statusBar().showMessage(
+                "Der Sicherheitsfaktor weicht vom Profil ab. Er gehoert **ins Profil** -- "
+                "'Profil speichern' schreibt ihn dorthin; sonst wird weiter mit dem "
+                "Wert aus der Datei gerechnet.",
+                10000,
+            )
+
+    def _profil_speichern(self) -> None:
+        """Den geaenderten Faktor in eine Profildatei schreiben.
+
+        **Mit der Wahl, wohin.** Ein Materialprofil liegt neben dem Projekt
+        und wird von jedem Lauf benutzt, der es nennt -- es ohne Frage zu
+        ueberschreiben hiesse, fremde Projekte zu aendern. Deshalb zuerst
+        die Frage nach dem Namen; der alte ist vorgeschlagen.
+        """
+        from dataclasses import replace as _ersetze
+
+        from strukturoptimierer.config.material import schreibe_profil
+
+        if self.konfiguration is None or self.pfad is None:
+            return
+        ordner = Path(self.pfad).parent / "materials"
+        name, ok = QtWidgets.QInputDialog.getText(
+            self,
+            "Profil speichern",
+            "Dateiname des Profils (ein neuer Name legt ein eigenes Profil an;\n"
+            "der alte ueberschreibt es fuer **alle** Projekte, die es nennen):",
+            text=self.konfiguration.material_name,
+        )
+        if not ok or not name.strip():
+            return
+        neu = _ersetze(self.konfiguration.material, sicherheitsfaktor=self._sicherheit.value())
+        try:
+            ziel = schreibe_profil(ordner / f"{name.strip()}.yaml", neu)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, "Profil speichern", str(fehler))
+            return
+
+        from dataclasses import replace
+
+        self.konfiguration = replace(self.konfiguration, material=neu, material_name=name.strip())
+        self._materialprofil.blockSignals(True)
+        if self._materialprofil.findText(name.strip()) < 0:
+            self._materialprofil.addItem(name.strip())
+        self._materialprofil.setCurrentText(name.strip())
+        self._materialprofil.blockSignals(False)
+        self._knopf_profil.setEnabled(False)
+        self._veraltet = True
+        self._material.aktualisiere()
+        self.statusBar().showMessage(
+            f"Profil geschrieben: {ziel}. 'Uebernehmen' rechnet damit weiter.", 10000
+        )
 
     def _druckerprofil_gewaehlt(self, name: str) -> None:
         if not name or name.startswith("("):
@@ -466,6 +653,41 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._voxel.setValue(min(war, oben))
         self._voxel.blockSignals(False)
 
+    def _kalibrieren(self) -> None:
+        """Einmal messen, damit der Schieber eine Zeit zeigen kann."""
+        if self.konfiguration is None or self.aufbau is None:
+            return
+        if self._kalibrierung is not None and self._kalibrierung.isRunning():
+            return
+        self._setze_bedienbar(False)
+        self._knopf_kalibrieren.setEnabled(False)
+        self.statusBar().showMessage("Kalibrieren laeuft ...")
+        self._kalibrierung = Kalibrierung(
+            self.aktuelle_konfiguration(),
+            self.konfiguration.richtung_wahl,
+            self._voxel.value() / SCHIEBER_JE_MM,
+        )
+        self._kalibrierung.meldung.connect(self._protokolliere)
+        self._kalibrierung.fertig.connect(self._kalibrierung_fertig)
+        self._kalibrierung.gescheitert.connect(self._kalibrierung_gescheitert)
+        self._kalibrierung.start()
+
+    def _kalibrierung_fertig(self, punkte) -> None:
+        self._messpunkte = list(punkte)
+        self._setze_bedienbar(True)
+        self._knopf_kalibrieren.setEnabled(True)
+        self._zeige_voxel()
+        bereich = sorted(p.elemente for p in self._messpunkte)
+        self.statusBar().showMessage(
+            f"Kalibriert ueber {bereich[0]} bis {bereich[-1]} Elemente.", 8000
+        )
+
+    def _kalibrierung_gescheitert(self, meldung: str) -> None:
+        self._setze_bedienbar(True)
+        self._knopf_kalibrieren.setEnabled(True)
+        self.statusBar().showMessage("Kalibrieren gescheitert.")
+        self._protokolliere(f"FEHLER: {meldung}")
+
     def _zeige_voxel(self) -> None:
         h = self._voxel.value() / SCHIEBER_JE_MM
         grenze = groesste_voxelgroesse_mm(self._durchmesser.value())
@@ -473,6 +695,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is not None and self._veraltet:
             text += " — Anzeige veraltet, 'Uebernehmen' drueckt neu durch"
         self._voxeltext.setText(text)
+
+        if self.aufbau is not None:
+            from strukturoptimierer.optimize import Konstanten
+
+            self._zeittext.setText(
+                zeitzeile(
+                    self._messpunkte,
+                    self.aufbau.aufgabe,
+                    Konstanten().max_iterationen,
+                    h_mm=h,
+                )
+            )
 
     def _zeige_massen(self) -> None:
         if self.aufbau is None:
@@ -486,7 +720,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"{bild.bauteil_g:.2f} g  (davon {bild.geschuetzt_g:.2f} g geschuetzt)"
         )
         self._zielmasse.blockSignals(True)
-        self._zielmasse.setValue(bild.ziel_entwurfsraum_g)
+        self._zielmasse.setValue(bild.ziel_entwurfsraum_g / self._gramm_je_einheit())
         self._zielmasse.blockSignals(False)
 
     def _zeige_warnungen(self) -> None:
@@ -859,6 +1093,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         fenster.destroyed.connect(lambda *_: self._seiten.discard(fenster))
         self._seiten.add(fenster)
         fenster.show()
+
+    def _zeige_hilfe(self) -> None:
+        """Was das Fenster tut -- in dem Fenster selbst.
+
+        Kein Verweis auf eine Datei: Wer im Dialog steht und nicht
+        weiterweiss, soll nicht erst einen Ordner suchen muessen.
+        """
+        self._zeige_seite("Hilfe", HILFE, breite=680, hoehe=560)
 
     def _speichern_jetzt(self) -> None:
         if self.konfiguration is None or self.pfad is None:

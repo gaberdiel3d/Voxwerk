@@ -489,7 +489,12 @@ def rechne_projekt(
             "Bauteillage": aufbau.bettflaeche.name,
             "Voxelkante": f"{aufgabe.gitter.h_mm:.3g} mm",
             "Elemente": f"{aufgabe.gitter.nel} ({aufgabe.zonen.n_aktiv} aktiv)",
+            # Konzept, Bericht: "das Materialprofil mit Sicherheitsfaktor,
+            # Datenqualitaet und Probenprofil".
             "Werkstoff": aufgabe.material.name,
+            "Sicherheitsfaktor": f"{aufgabe.material.sicherheitsfaktor:g}",
+            "Datenqualitaet": str(aufgabe.material.datenqualitaet),
+            "Probenprofil": aufgabe.material.probenprofil.strip() or "nicht angegeben",
         },
         konstanten={
             "Iterationen (hoechstens)": str(konstanten.max_iterationen),

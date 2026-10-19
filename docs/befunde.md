@@ -5650,3 +5650,109 @@ pymeshfix, das am 04.10. wegen AGPL-3 ausgeschlossen wurde.
 * **Ohne Embree bleibt es langsam.** Der Rueckfall ist weiter da und weiter
   richtig; er dauert nur das 38-fache. Auf einem Rechner ohne das Paket ist
   die Oberflaeche also immer noch zaeh, und der Schieber bliebe unbrauchbar.
+
+## Durchsicht nach M8 (19.10.2026)
+
+Die vier Schritte aus `CLAUDE.md`. Der ergiebigste war der vierte -- die
+Durchsicht des neuen Codes **gegen das Konzept** statt gegen die eigenen
+Tests. Sie hat fuenf Luecken gefunden, von denen keine einen Test rot
+gemacht haette.
+
+### 1. Analyse: was gemessen ist und was nicht
+
+**Gemessen** in M8: der Aufbau einer Aufgabe (336,24 s auf 8,78 s mit
+`embreex`, Faktor 38, bei bis aufs Element gleichem Ergebnis), die
+Bildpunkte der Markierung im Schnappschuss, die Umrechnung eines Klicks ins
+CAD-System an einer gekippten Lage (Hin und zurueck 0,00e+00 mm), und ein
+vollstaendiger Lauf aus dem Fenster heraus.
+
+**Angenommen** bleibt: dass ein Nutzer mit dieser Anordnung zurechtkommt.
+Das ist keine Groesse, die ich messen kann; es braucht jemanden, der das
+Fenster benutzt.
+
+**Ein frueherer Befund gilt nicht mehr unbesehen:** Die Kostenmodelle aus
+M0 bis M7 sind alle **ohne** Embree entstanden. Wo eine Zeit je Element
+oder je Iteration zitiert wird, die die Voxelisierung enthaelt, ist sie
+seit dem 18.10.2026 zu hoch. Die Optimierungsschleife selbst ist nicht
+betroffen -- Embree sitzt nur in der Punkt-in-Koerper-Abfrage.
+
+### 2. Aufraeumen
+
+Eine maschinelle Suche nach oeffentlichen Namen, die ausser ihrer
+Definition nirgends vorkommen, fand **keinen einzigen**. (Der erste Versuch
+meldete 40 -- er zaehlte nur ausserhalb der eigenen Datei und hielt jede
+Konstante fuer tot, die nur dort gebraucht wird.)
+
+**Gebaut und ungenutzt war dagegen `planer.plane`.** Es war fuer den
+Voxelschieber gedacht, und der rief es nie. Das ist mit dem Knopf
+"Kalibrieren" behoben -- der Weg ist jetzt der, den das Konzept nennt.
+
+Veraltet und berichtigt: die Ueberschrift "M8 -- noch nicht begonnen", der
+Modulkopf von `report/bericht.py` ("Stand M6, erste Haelfte") und die
+Annahme in `test_dokumente.py`, dass "abgeschlossen" im Text einen
+abgeschlossenen Meilenstein bedeutet -- "noch **nicht** abgeschlossen"
+enthaelt dasselbe Wort.
+
+### 3. Optimierung, beide Male mit Vorher-Nachher
+
+| | vorher | nachher | Faktor |
+|---|---|---|---|
+| Aufbau einer Aufgabe (h = 2,0) | 336,24 s | 8,78 s | 38,3 |
+| `tests/test_projekt.py` | 251 s | 12,1 s | 20,7 |
+
+Die zweite war mein eigener Fehler: Die Tests nahmen das echte STEP-Teil,
+obwohl sie den **Weg** durch den Ablauf pruefen und nicht die Geometrie.
+Vier Minuten, die jeder Suite-Lauf bezahlt haette.
+
+### 4. Richtigkeit: fuenf Luecken gegen das Konzept
+
+`pytest` gruen (1.506), `ruff check` und `ruff format --check` sauber. Die
+Durchsicht gegen das Konzept fand:
+
+1. **Der Sicherheitsfaktor war nicht aenderbar**, obwohl das Konzept es
+   verlangt. Meine erste Vermutung -- die Konfigurationsdatei brauche ein
+   neues Feld -- war **falsch**, und das sagt das Konzept selbst: Er "wird
+   im Materialprofil eingestellt (Profildatei **oder Material-Dialog der
+   GUI**), gehoert **nicht zu den Eingaben der Studie**". Also ein
+   Schreiber fuer Profile (`config.material.schreibe_profil`) und ein Knopf
+   "Profil speichern" im Dialog. Die Konfigurationsdatei bleibt
+   unveraendert.
+2. **Unter dem Voxelschieber stand keine Rechenzeit.** Jetzt misst ein
+   Knopf "Kalibrieren" an zwei Voxelgroessen, und der Schieber rechnet fuer
+   jede Stellung hoch.
+3. **Die Zielmasse liess sich nur in Gramm eingeben** -- das Konzept nennt
+   "Gramm oder Kilogramm".
+4. **Die Knoepfe "Schliessen" und "Hilfe" fehlten**, die das Konzept beim
+   Vorbild ausdruecklich nennt.
+5. **Die Pruefansicht hatte keinen Werkstoffabschnitt.** Das Konzept
+   verlangt den Sicherheitsfaktor "in der Pruefansicht und im Bericht", der
+   Bericht ausserdem "das Materialprofil mit Sicherheitsfaktor,
+   Datenqualitaet und Probenprofil". Keines davon stand da.
+
+### Was die Spikes gefunden haben und kein Test gefunden haette
+
+* **Die Kalibrierung scheiterte an der eigenen Geometrie.** Der zweite
+  Messpunkt lag 1,5-fach groeber, und bei 7,5 mm loeste die 3 mm dicke
+  Wandung des grossen Lochs kein Element mehr auf -- der Aufbau brach
+  richtig ab. Grob ist billig, aber nicht immer gueltig; jetzt gibt es den
+  Rueckfall auf eine feinere Kante.
+* **Die Zeit unter dem Schieber aenderte sich nicht.** Sie rechnete mit dem
+  zuletzt **gebauten** Gitter, gleich wohin man schob. `planer.groessen_bei`
+  rechnet die Elementzahl fuer eine andere Kante aus, ohne zu voxelisieren.
+* **Bericht und Pruefansicht gingen als modale Fenster auf** und legten das
+  Hauptfenster still -- nach einem halbstuendigen Lauf das Erste, was
+  aufgeht.
+* **Zweimal lag der Fehler im Spike selbst**, nicht im Programm: einmal
+  beim Schnappschuss (`QWidget.grab()` gibt die OpenGL-Flaeche nicht
+  wieder), einmal beim Vergleich gegen eine Schieberstellung, die der
+  Schieber gekappt hatte. Beides steht jetzt im jeweiligen Spike.
+
+### Was offen bleibt
+
+* **Die Abnahme von M8.** Das Konzept nennt fuer die Oberflaeche kein
+  Abnahmekriterium. Was an seine Stelle tritt, ist zu klaeren -- und es
+  wird kaum etwas sein, das ich allein messen kann.
+* **Zylinder, Hohlzylinder und Quader** lassen sich nicht anklicken; sie
+  brauchen Achse, Radius oder Kantenlaengen.
+* **Die Auslastung "vorher"** im Bericht, weil sie drei Faktorisierungen je
+  Lastfall kostet.

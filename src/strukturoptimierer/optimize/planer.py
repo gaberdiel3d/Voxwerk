@@ -155,6 +155,56 @@ def groessen(aufgabe: Aufgabe) -> Groessen:
     )
 
 
+def groessen_bei(aufgabe: Aufgabe, h_mm: float) -> Groessen:
+    """Die Groessen, die dieselbe Aufgabe bei einer anderen Voxelkante haette.
+
+    **Ohne zu voxelisieren.** Das Bauteil ist dasselbe; nur das Raster
+    aendert sich. Aus der Ausdehnung des bestehenden Gitters folgen die
+    neuen Elementzahlen je Achse, daraus Knoten, Freiheitsgrade und die
+    Zahl der Matrixeintraege -- alles geschlossen.
+
+    Gebraucht wird das vom Schieber der Oberflaeche: Er soll die Rechenzeit
+    fuer eine Kante zeigen, **bevor** das Bauteil damit voxelisiert wurde.
+    Ohne diese Funktion zeigte er immer die Zeit des zuletzt gebauten
+    Gitters -- gleich, wohin man ihn schiebt. Genau das ist beim ersten
+    Probelauf passiert.
+
+    **Eine Naeherung, und zwar in zwei Punkten:** Die Elementzahl je Achse
+    kann sich beim wirklichen Voxelisieren um ein Voxel unterscheiden (Rand
+    und Rundung), und der Anteil der aktiven Elemente wird als gleich
+    angenommen. Fuer eine Zeitschaetzung, die ohnehin eine untere Schranke
+    ist, faellt beides nicht ins Gewicht.
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    from strukturoptimierer.core import Gitter
+
+    if not math.isfinite(h_mm) or h_mm <= 0.0:
+        raise ValueError(f"Die Voxelkante muss positiv sein, angegeben ist {h_mm}.")
+
+    alt_gitter = aufgabe.gitter
+    verhaeltnis = alt_gitter.h_mm / h_mm
+    neu_gitter = Gitter(
+        max(int(round(alt_gitter.nelx * verhaeltnis)), 1),
+        max(int(round(alt_gitter.nely * verhaeltnis)), 1),
+        max(int(round(alt_gitter.nelz * verhaeltnis)), 1),
+        h_mm=h_mm,
+    )
+    jetzt = groessen(aufgabe)
+    anteil_aktiv = jetzt.aktive_elemente / max(jetzt.elemente, 1)
+    anteil_frei = jetzt.freie_freiheitsgrade / max(jetzt.freiheitsgrade, 1)
+    return Groessen(
+        elemente=neu_gitter.nel,
+        aktive_elemente=int(round(neu_gitter.nel * anteil_aktiv)),
+        knoten=neu_gitter.nknoten,
+        freiheitsgrade=neu_gitter.ndof,
+        freie_freiheitsgrade=int(round(neu_gitter.ndof * anteil_frei)),
+        matrixeintraege=matrixeintraege(neu_gitter),
+        lastfaelle=jetzt.lastfaelle,
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Die gemessene Haelfte
 # --------------------------------------------------------------------------- #

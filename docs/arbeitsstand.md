@@ -697,7 +697,61 @@ Fuellung von L und U liegt.
 Einzelheiten in `befunde.md`, "Der Planer, und warum der Anlauf eines Laufs
 luegt".
 
-### M8 -- noch nicht begonnen
+### M8 Oberflaeche -- **im Kern gebaut** (19.10.2026), noch nicht abgeschlossen
+
+Gebaut ist der Weg, den ein Nutzer geht: Konfiguration oeffnen, Bauteil
+sehen, Schieber stellen, markieren, pruefen, rechnen, Ergebnis ansehen.
+
+| Teil | Stand |
+|---|---|
+| Eingabelogik (Massen, Voxelgrenze), qt-frei | fertig |
+| Druckerprofile und die Listen der Auswahlmenues | fertig |
+| Pruefansicht, liegt als `pruefansicht.html` beim Ergebnis | fertig |
+| Konfigurationsdatei schreiben (Hin und Zurueck geprueft) | fertig |
+| Fenster: Dialog, Modellansicht, aufklappbare Bereiche | fertig |
+| Lager, Kraefte, geschuetzte Bereiche in der Ansicht | fertig |
+| Rechnen aus dem Fenster, eigener Faden, Protokoll, Fortschritt | fertig |
+| Kennzahlen vorher und nachher | fertig (Auslastung "vorher" offen) |
+| Ergebnisnetz in der Ansicht | fertig |
+| Markieren durch Anklicken (Lager, Kraft, Bettflaeche) | fertig |
+
+**Die Durchsicht hat fuenf Luecken gegen das Konzept gefunden** -- keine
+davon haette ein Test gezeigt, weil Tests pruefen, was man sich vorgestellt
+hat. **Alle fuenf sind am 19.10.2026 geschlossen**; Einzelheiten in
+`befunde.md`, "Durchsicht nach M8":
+
+1. ~~Der Sicherheitsfaktor ist nicht aenderbar.~~ **Erledigt:** Er geht
+   jetzt ueber einen Knopf in die **Profildatei** -- Das Konzept verlangt es
+   ausdruecklich ("deren Werte sich ueberschreiben lassen (beim Material
+   auch der Sicherheitsfaktor)"). Im Fenster steht er auf "nur lesen" --
+   und das aus einem Grund, der tiefer liegt: **Die Konfigurationsdatei hat
+   keinen Platz dafuer.** `material:` ist ein blosser Profilname, und
+   `experte:` ist laut Konzept fuer Filterradius, p, beta, Iterationen,
+   Bewegungsgrenze und Loeser gedacht. Eine Aenderung waere also eine
+   Aenderung am Dateiformat -- vorzuschlagen, nicht zu entscheiden.
+2. ~~Unter dem Voxelschieber steht keine Rechenzeit.~~ **Erledigt** mit
+   dem Knopf 'Kalibrieren'. Urspruenglich: Das Konzept nennt
+   sie ausdruecklich ("darunter die geschaetzte Rechenzeit aus dem
+   Kalibrierlauf des Planers"). Der Planer kann es (`planer.plane`), wird
+   aber vom Programm **nirgends gerufen** -- gebaut und ungenutzt. Fehlt
+   ein Knopf "Kalibrieren", der an zwei bis drei Voxelgroessen misst;
+   danach koennte der Schieber die Zeit fuer jede Stellung zeigen.
+3. ~~Die Zielmasse laesst sich nur in Gramm eingeben.~~ **Erledigt.** Das Konzept nennt
+   "Gramm oder Kilogramm".
+4. ~~Es fehlen die Knoepfe "Schliessen" und "Hilfe".~~ **Erledigt.** Das Konzept nennt
+   sie beim Vorbild ausdruecklich; Schliessen gibt es nur im Menue.
+
+5. ~~Die Pruefansicht hat keinen Werkstoffabschnitt.~~ **Erledigt** --
+   Sicherheitsfaktor, Kennwerte, Datenqualitaet und Probenprofil stehen
+   jetzt darin, und der Bericht nennt sie ebenfalls.
+
+Dazu aus dem Betrieb: Ein Lauf aus dem Fenster heraus ist am Beispielteil
+durchgelaufen (40 Iterationen), waehrend das Fenster ansprechbar blieb.
+
+Die **Abnahme** von M8 steht noch aus -- das Konzept nennt fuer die
+Oberflaeche kein eigenes Abnahmekriterium, und was an ihre Stelle tritt,
+ist zu klaeren.
+
 
 ---
 
