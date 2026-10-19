@@ -153,6 +153,26 @@ class TestWarnungen:
         bericht = pruefansicht(aufgabe(), warnungen=("Etwas stimmt nicht.",))
         assert "Etwas stimmt nicht." in bericht.warnungen
 
+    def test_jede_warnung_steht_nur_einmal_da(self):
+        """Das Fenster übergibt `aufbau.warnungen` -- und das **ist**
+        `aufgabe.warnungen`. Jede Warnung stand dadurch zweimal in der
+        Prüfansicht, und wer sie liest, hält zwei gleichlautende Zeilen
+        für zwei Befunde.
+        """
+        a = aufgabe()
+        mit_warnung = Aufgabe(
+            gitter=a.gitter,
+            material=a.material,
+            zonen=a.zonen,
+            gesperrte_dofs=a.gesperrte_dofs,
+            lastfaelle=a.lastfaelle,
+            drucker=a.drucker,
+            ziel=a.ziel,
+            warnungen=("Dieselbe Warnung.",),
+        )
+        bericht = pruefansicht(mit_warnung, warnungen=mit_warnung.warnungen)
+        assert bericht.warnungen.count("Dieselbe Warnung.") == 1
+
     def test_eine_zu_grobe_voxelgroesse_warnt_von_selbst(self):
         """Dieselbe Pruefung wie in der Konfiguration, derselbe Satz.
 

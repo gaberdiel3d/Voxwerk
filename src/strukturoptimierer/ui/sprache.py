@@ -82,6 +82,9 @@ KATALOG: dict[str, str] = {
     ("Anteil der Ausgangsmasse, die stehen geblieben ist"): (
         "share of the starting mass that remains"
     ),
+    ("Anzeige veraltet, 'Übernehmen' drückt neu durch"): (
+        "display out of date, 'Apply' pushes it through again"
+    ),
     "Aufbau": "Build",
     "Aufbau fehlgeschlagen.": "Build failed.",
     "Aufgabe und Gitter": "Task and grid",
@@ -188,6 +191,7 @@ KATALOG: dict[str, str] = {
     "Kraft": "Force",
     "Kräfte": "Forces",
     "Lager": "Support",
+    "Lastfall": "Load case",
     "Lastfälle": "Load cases",
     "Lauf": "Run",
     "Markieren": "Mark",
@@ -239,6 +243,7 @@ KATALOG: dict[str, str] = {
     "Vorher und nachher": "Before and after",
     "Voxelgröße": "Voxel size",
     "Voxelkante": "voxel edge",
+    "Voxelvolumen": "voxel volume",
     "Warnungen": "Warnings",
     "Werkstoff": "Material",
     "Xt / Xc (eben)": "Xt / Xc (in plane)",
@@ -285,7 +290,9 @@ KATALOG: dict[str, str] = {
     "erwartete Bauteilmasse": "expected part mass",
     "erwartetes Bauteil": "expected part",
     "für die Massenrechnung": "for the mass calculation",
+    "gegen das CAD-Volumen": "against the CAD volume",
     "geht in R_z ein": "enters R_z",
+    "gelagerte Knoten": "supported nodes",
     "gemessen": "measured",
     "gemessen auf diesem Rechner": "measured on this machine",
     "geschützte Bereiche": "protected regions",
@@ -300,6 +307,7 @@ KATALOG: dict[str, str] = {
     ),
     "größte sinnvolle Voxelgröße": "largest sensible voxel size",
     "häufig die führende Versagensmode": "often the governing failure mode",
+    "höchstens": "at most",
     "in der Schichtebene / quer zu den Schichten": "in the layer plane / across the layers",
     "je Lastfall eine Lösung je Iteration": "one solution per load case and iteration",
     "kein Nachweis gerechnet": "no validation computed",

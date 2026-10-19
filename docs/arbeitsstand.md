@@ -797,9 +797,35 @@ aufgefallen**, die kein Test gezeigt hätte:
   geht auch sie durch den Katalog; Zahlen stehen dort nicht und bleiben
   unberührt.
 
+**Dann habe ich das Fenster angesehen** (`spikes/m8_sprache_probe.py`
+nimmt es in beiden Sprachen auf und sucht in der englischen Prüfansicht
+nach deutschen Resten). Drei weitere Befunde, keiner davon durch einen
+Test erreichbar:
+
+* **Die Statuszeile und die Zeile unter dem Voxelschieber blieben
+  deutsch.** Beide entstehen aus Zahlen und festen Stücken, stehen also
+  in keinem Katalog. Sie werden jetzt beim Umschalten neu gebaut; die
+  Zusammenfassung hat dafür eine eigene Methode bekommen.
+* **Jede Warnung stand zweimal in der Prüfansicht.** Das Fenster
+  übergibt `aufbau.warnungen`, und das **ist** `aufgabe.warnungen` --
+  `pruefansicht` nahm beide auf. Wer zwei gleichlautende Zeilen liest,
+  hält sie für zwei Befunde. Das war kein Fehler der Übersetzung,
+  sondern einer, der mir nur auffiel, weil die deutschen Reste
+  **doppelt** gezählt wurden.
+* **Die Tests ließen das Programm auf Englisch zurück.** Das Fenster
+  merkt sich die Sprache in der Ablage von Qt -- so gewollt. Ein Test,
+  der umschaltete, ließ damit jedes später gebaute Fenster englisch
+  starten, und wer die Suite laufen ließ, fand sein Programm danach auf
+  Englisch. Eine Vorrichtung stellt den Wert jetzt zurück.
+
 Offen bleibt: Sätze, in denen Zahlen stecken, haben keinen festen
-Schlüssel. Die sechs sichtbaren aus der Prüfansicht sind zerlegt, das
-Laufprotokoll ist es nicht.
+Schlüssel. Die sechs sichtbaren aus der Prüfansicht sind zerlegt,
+Statuszeile und Voxelzeile ebenso -- **die Warnungen des Aufbaus nicht**
+("Vom geschützten Bereich 'x' liegen 20 von 260 Elementen außerhalb").
+Sie tragen Namen und Zahlen aus der Konfiguration; dafür bräuchte es
+Meldungen mit Platzhaltern, also einen Umbau an den Stellen, die sie
+erzeugen. Das Laufprotokoll ist auch nicht übersetzt. Beides bleibt
+deutsch, und der Umschalter sagt es.
 
 ---
 

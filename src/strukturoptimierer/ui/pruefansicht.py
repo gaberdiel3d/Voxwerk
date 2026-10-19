@@ -159,11 +159,22 @@ def pruefansicht(
     _zeit_in_bericht(bericht, k, schaetzung)
     _konstanten_in_bericht(bericht, k)
 
-    bericht.warnungen.extend(warnungen)
-    bericht.warnungen.extend(vorgabenwarnungen(aufgabe.drucker, aufgabe.gitter.h_mm, ()))
-    bericht.warnungen.extend(aufgabe.warnungen)
-    if schaetzung is not None:
-        bericht.warnungen.extend(schaetzung.warnungen)
+    # **Jede Warnung nur einmal.** Das Fenster uebergibt
+    # `aufbau.warnungen`, und das **ist** `aufgabe.warnungen` -- jede
+    # Warnung stand dadurch zweimal in der Pruefansicht. Wer sie liest,
+    # haelt zwei gleichlautende Zeilen fuer zwei Befunde. Entdoppelt wird
+    # hier und nicht beim Aufrufer: Welche Listen sich ueberschneiden,
+    # weiss der Aufrufer nicht besser als diese Stelle.
+    gesehen: set[str] = set()
+    for warnung in (
+        *warnungen,
+        *vorgabenwarnungen(aufgabe.drucker, aufgabe.gitter.h_mm, ()),
+        *aufgabe.warnungen,
+        *(schaetzung.warnungen if schaetzung is not None else ()),
+    ):
+        if warnung not in gesehen:
+            gesehen.add(warnung)
+            bericht.warnungen.append(warnung)
     return bericht
 
 

@@ -107,6 +107,12 @@ KLEINSTE_KANTE_MM = 0.1
 HINWEIS_SPRACHE = "Meldungen der Rechnung bleiben deutsch."
 """Was die Umschaltung **nicht** mitnimmt -- siehe `_sprache_umstellen`."""
 
+HINWEIS_MS = 10_000
+"""Wie lange der Hinweis steht, bevor die Zusammenfassung zurueckkommt."""
+
+VERALTET = "Anzeige veraltet, 'Übernehmen' drückt neu durch"
+"""Die Anzeige passt nicht mehr zum Dialog -- Text für die Voxelzeile."""
+
 
 class Hauptfenster(QtWidgets.QMainWindow):
     """Dialog links, Modellansicht rechts."""
@@ -447,8 +453,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._uebersetzer.nachtragen()
         self._uebersetzer.anwenden()
         self._beschrifte_neu()
+        self._zeige_zusammenfassung()
         if kuerzel != "de":
-            self.statusBar().showMessage(uebersetze(HINWEIS_SPRACHE), 10000)
+            self.statusBar().showMessage(uebersetze(HINWEIS_SPRACHE), HINWEIS_MS)
+            # **Danach wieder die Zusammenfassung.** Eine Meldung mit Frist
+            # loescht sich selbst, und die Statuszeile bliebe leer zurueck --
+            # der Hinweis haette die Angaben zum Gitter verschluckt.
+            QtCore.QTimer.singleShot(HINWEIS_MS + 100, self._zeige_zusammenfassung)
 
     def _beschrifte_neu(self) -> None:
         """Was nicht aus einem festen Text kommt, neu erzeugen.
@@ -778,9 +789,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _zeige_voxel(self) -> None:
         h = self._voxel.value() / SCHIEBER_JE_MM
         grenze = groesste_voxelgroesse_mm(self._durchmesser.value())
-        text = f"{h:.2f} mm (höchstens {grenze:.2f} mm)"
+        text = f"{h:.2f} mm ({uebersetze('höchstens')} {grenze:.2f} mm)"
         if self.aufbau is not None and self._veraltet:
-            text += " — Anzeige veraltet, 'Übernehmen' drückt neu durch"
+            text += f" — {uebersetze(VERALTET)}"
         self._voxeltext.setText(text)
 
         if self.aufbau is not None:
@@ -896,13 +907,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_warnungen()
         for bereich in (self._optimierung, self._drucker, self._material):
             bereich.aktualisiere()
+        self._zeige_zusammenfassung()
+
+    def _zeige_zusammenfassung(self) -> None:
+        """Gitter, Volumenabweichung und Zonen in der Statuszeile.
+
+        Steht in einer eigenen Methode, weil die Zeile aus Zahlen und
+        festen Stuecken zusammengesetzt ist: Beim Sprachwechsel gibt es
+        dafuer keinen Katalogeintrag, sie muss neu gebaut werden.
+        """
+        if self.aufbau is None:
+            return
         g = self.aufbau.aufgabe.gitter
         z = getattr(self, "gezeigt", {})
         self.statusBar().showMessage(
-            f"{g.nelx} x {g.nely} x {g.nelz} = {g.nel} Elemente, "
-            f"Voxelvolumen {self.aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen  |  "
-            f"{z.get('geschuetzt', 0)} geschützte Elemente, {z.get('lager', 0)} gelagerte "
-            f"Knoten, {_anzahl(z.get('lastfaelle', 0), 'Lastfall', 'Lastfälle')}"
+            f"{g.nelx} x {g.nely} x {g.nelz} = {g.nel} {uebersetze('Elemente')}, "
+            f"{uebersetze('Voxelvolumen')} {self.aufbau.volumenabweichung:+.2%} "
+            f"{uebersetze('gegen das CAD-Volumen')}  |  "
+            f"{z.get('geschuetzt', 0)} {uebersetze('geschützte Elemente')}, "
+            f"{z.get('lager', 0)} {uebersetze('gelagerte Knoten')}, "
+            f"{_anzahl(z.get('lastfaelle', 0), uebersetze('Lastfall'), uebersetze('Lastfälle'))}"
         )
 
     def _zeige_modell(self) -> None:

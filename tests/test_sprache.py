@@ -133,6 +133,26 @@ qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installi
 pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
 
 
+@pytest.fixture(autouse=True)
+def gemerkte_sprache_bleibt():
+    """Die Ablage von Qt gehoert dem Nutzer, nicht den Tests.
+
+    Das Fenster merkt sich die Sprache in `QSettings` und stellt sie beim
+    Start wieder her -- genau so ist es gewollt. In den Tests hiess das
+    aber: Ein Test, der auf Englisch umschaltet, liess ein **spaeter
+    gebautes** Fenster englisch starten, und der naechste Test scheiterte
+    an einer englischen Statuszeile, die er nicht verursacht hatte.
+    Schlimmer noch: Wer die Suite laufen liess, fand sein Programm danach
+    auf Englisch.
+    """
+    from PySide6.QtCore import QSettings
+
+    ablage = QSettings("Strukturoptimierer", "Oberflaeche")
+    vorher = ablage.value("sprache", "de")
+    yield
+    ablage.setValue("sprache", vorher)
+
+
 @pytest.fixture(scope="module")
 def anwendung():
     app = qt.QApplication.instance() or qt.QApplication([])
@@ -191,6 +211,59 @@ class TestDasFensterSchaltetUm:
         eintraege = [a.text() for a in fenster.findChildren(QtGui.QAction)]
         assert any("Open" in e for e in eintraege), eintraege
         assert any("Save" in e for e in eintraege), eintraege
+
+    def test_die_voxelzeile_wechselt_mit(self, fenster):
+        """Sie besteht aus Zahlen und einem festen Wort und steht damit in
+        keinem Katalog. Ohne Zutun bliebe sie als einzige deutsch."""
+        fenster._sprache_umstellen("en")
+        fenster._zeige_voxel()
+        assert "at most" in fenster._voxeltext.text()
+
+        fenster._sprache_umstellen("de")
+        fenster._zeige_voxel()
+        assert "höchstens" in fenster._voxeltext.text()
+
+    def test_die_zusammenfassung_wird_beim_umschalten_neu_gebaut(self, fenster):
+        """Dasselbe für die Zeile unter dem Fenster. Geprüft wird die
+        Verdrahtung: Wer sie nicht neu baut, lässt sie deutsch stehen."""
+        gerufen = []
+        fenster._zeige_zusammenfassung = lambda: gerufen.append(True)
+        try:
+            fenster._sprache_umstellen("en")
+        finally:
+            del fenster._zeige_zusammenfassung
+        assert gerufen
+
+    def test_die_zusammenfassung_sagt_dasselbe_auf_englisch(self):
+        """Der Aufbau ist nachgestellt: Ihn wirklich zu bauen hieße
+        voxelisieren, und geprüft wird der Satz, nicht die Rechnung."""
+        from types import SimpleNamespace
+
+        from strukturoptimierer.core import Gitter
+        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+
+        f = Hauptfenster()
+        # Das Fenster holt die gemerkte Sprache aus der Ablage -- hier
+        # soll der Test bestimmen, in welcher Sprache er anfaengt.
+        setze_sprache("de")
+        try:
+            f.aufbau = SimpleNamespace(
+                aufgabe=SimpleNamespace(gitter=Gitter(2, 2, 2, h_mm=1.0)),
+                volumenabweichung=-0.0531,
+            )
+            f.gezeigt = {"geschuetzt": 3, "lager": 4, "lastfaelle": 1}
+
+            f._zeige_zusammenfassung()
+            deutsch = f.statusBar().currentMessage()
+            assert "Elemente" in deutsch and "gelagerte Knoten" in deutsch
+
+            setze_sprache("en")
+            f._zeige_zusammenfassung()
+            englisch = f.statusBar().currentMessage()
+            assert "supported nodes" in englisch and "Load case" in englisch
+            assert "gelagerte Knoten" not in englisch
+        finally:
+            f.close()
 
     def test_der_umschalter_sagt_was_deutsch_bleibt(self, fenster):
         """Die Meldungen der Rechnung wechseln nicht mit.
