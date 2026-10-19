@@ -6,7 +6,7 @@
 >
 > **Ueberholt:** Die Abschnitte 1 und 2 (Ground Structure, Layout-Optimierung, Fachwerke)
 > und die Punkte 1 und 2 der Leseliste in Abschnitt 7. Das jetzige Konzept schliesst
-> Fachwerke ausdruecklich aus ("glatte, rippenartige Kontinuumsformen, keine Fachwerke").
+> Fachwerke ausdrücklich aus ("glatte, rippenartige Kontinuumsformen, keine Fachwerke").
 > Abschnitt 3 ist nur insoweit einschlaegig, wie es um Spannungsnebenbedingungen geht;
 > Knicken ist in Version 1 nicht im Umfang.
 >
@@ -14,15 +14,15 @@
 > (FDM-Werkstoffverhalten), Abschnitt 6 (Methoden- und Werkzeugvergleich), Abschnitt 8
 > (wo das Konzept auf duennem Eis steht).
 >
-> **Zwei Eintraege schliessen Luecken, die das Konzept als `[A]` offen laesst:**
+> **Zwei Einträge schliessen Luecken, die das Konzept als `[A]` offen lässt:**
 >
-> 1. *Verhaeltnisregel Mindestgroesse zu Elementgroesse (Faktor 3)* -- Abschnitt 4 nennt
->    dafuer den Altair-OptiStruct-Anwenderleitfaden. Das Konzept fuehrt dieselbe Regel als
+> 1. *Verhaeltnisregel Mindestgröße zu Elementgröße (Faktor 3)* -- Abschnitt 4 nennt
+>    dafür den Altair-OptiStruct-Anwenderleitfaden. Das Konzept führt dieselbe Regel als
 >    ungepruefte Faustregel `[A]`, die M2 messen soll. Sie ist also zumindest
 >    Herstellerdokumentation, nicht blosse Annahme -- gemessen wird sie in M2 trotzdem.
 > 2. *Imageruler* (github.com/NanoComp/imageruler) -- Messung der Mindeststrukturbreite in
 >    binarisierten Entwuerfen. Genau das verlangt das Abnahmekriterium von M2
->    ("Mindestgroesse am binarisierten Ergebnis gemessen"). Als Vergleichsmassstab fuer
+>    ("Mindestgröße am binarisierten Ergebnis gemessen"). Als Vergleichsmassstab für
 >    unsere eigene Messung per 2D-Distanztransformation vormerken.
 
 # Quellen und Primärliteratur

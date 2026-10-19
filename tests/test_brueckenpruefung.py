@@ -296,7 +296,7 @@ class TestFreieSpanne:
         assert befund.meldungen, "der Ueberhang muss gemeldet werden"
         laengste = max(m.laenge_mm for m in befund.meldungen)
         assert laengste == pytest.approx(self.spanne(8.0), abs=0.6)
-        assert laengste < 12.0, f"gemeldet wurden {laengste:.1f} mm -- das ist die Laenge"
+        assert laengste < 12.0, f"gemeldet wurden {laengste:.1f} mm -- das ist die Länge"
 
     def test_laenger_wird_der_steg_nicht_breiter(self):
         """Dieselbe Stufe, dreimal so lang: die Spanne muss gleich bleiben."""
@@ -309,8 +309,8 @@ class TestFreieSpanne:
             for m in pruefe(langer_schmaler_steg(ueberhang_mm=8.0, laenge_mm=30.0)).meldungen
         )
         assert lang == pytest.approx(kurz, abs=0.6), (
-            f"{kurz:.2f} mm bei 10 mm Laenge, {lang:.2f} mm bei 30 mm -- "
-            "die Laenge geht noch ins Mass ein"
+            f"{kurz:.2f} mm bei 10 mm Länge, {lang:.2f} mm bei 30 mm -- "
+            "die Länge geht noch ins Mass ein"
         )
 
     def test_ein_breiterer_ueberhang_meldet_mehr(self):
@@ -344,7 +344,7 @@ class TestUrteil:
         befund = pruefe(langer_schmaler_steg(ueberhang_mm=2.5, laenge_mm=20.0))
         assert befund.in_ordnung, befund.meldungen
         assert befund.ungestuetzte_flaeche_mm2 > 0.0, (
-            "die Flaeche soll weiter ausgewiesen werden -- sie ist eine Auskunft, kein Urteil"
+            "die Fläche soll weiter ausgewiesen werden -- sie ist eine Auskunft, kein Urteil"
         )
 
     def test_ein_einseitiger_ueberhang_unter_der_halben_laenge_ist_zulaessig(self):

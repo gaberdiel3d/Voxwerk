@@ -38,7 +38,7 @@ def _pruefe_geschlossen(netz, name: str) -> None:
     if not netz.is_watertight:
         raise ValueError(
             f"{name} ist nicht wasserdicht. Eine boolesche Rechnung darauf liefert kein "
-            "verlaessliches Ergebnis -- sie wird deshalb gar nicht erst versucht."
+            "verlässliches Ergebnis -- sie wird deshalb gar nicht erst versucht."
         )
 
 
@@ -50,8 +50,8 @@ def _rechne(aufruf, was: str):
         text = str(fehler).lower()
         if "backend" in text or "engine" in text:
             raise BooleanFehlt(
-                f"Fuer {was} wird eine boolesche Maschine gebraucht, es ist aber keine "
-                "verfuegbar. Erwartet wird manifold3d; pruefe die Umgebung mit "
+                f"Für {was} wird eine boolesche Maschine gebraucht, es ist aber keine "
+                "verfügbar. Erwartet wird manifold3d; prüfe die Umgebung mit "
                 "'python spikes/umgebung_pruefen.py'."
             ) from fehler
         raise
@@ -76,19 +76,19 @@ def setze_cad_wieder_ein(netz, cad_koerper, geschuetzt=None):
         BooleanFehlt: wenn keine boolesche Maschine verfuegbar ist.
     """
     _pruefe_geschlossen(netz, "Das Ergebnisnetz")
-    _pruefe_geschlossen(cad_koerper, "Der CAD-Koerper")
+    _pruefe_geschlossen(cad_koerper, "Der CAD-Körper")
 
     ergebnis = netz
     if geschuetzt is not None:
-        _pruefe_geschlossen(geschuetzt, "Der geschuetzte Bereich")
+        _pruefe_geschlossen(geschuetzt, "Der geschützte Bereich")
         kern = _rechne(
             lambda: cad_koerper.intersection(geschuetzt),
-            "das Zuschneiden der geschuetzten Bereiche",
+            "das Zuschneiden der geschützten Bereiche",
         )
         if kern is not None and len(kern.faces) > 0:
             ergebnis = _rechne(
                 lambda: ergebnis.union(kern),
-                "das Einsetzen der geschuetzten Bereiche",
+                "das Einsetzen der geschützten Bereiche",
             )
 
     ergebnis = _rechne(
@@ -97,7 +97,7 @@ def setze_cad_wieder_ein(netz, cad_koerper, geschuetzt=None):
     )
     if ergebnis is None or len(ergebnis.faces) == 0 or ergebnis.volume <= 0.0:
         raise ValueError(
-            "Nach dem Schnitt mit dem CAD-Koerper bleibt kein Material uebrig. Liegt das "
+            "Nach dem Schnitt mit dem CAD-Körper bleibt kein Material übrig. Liegt das "
             "Ergebnis im selben Koordinatensystem wie das CAD? Eine leere Ausgabe wird "
             "nicht stillschweigend weitergereicht."
         )

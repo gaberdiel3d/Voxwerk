@@ -112,7 +112,7 @@ class Kalibrierung(QtCore.QThread):
         self.meldung.emit(
             f"    {punkt.elemente} Elemente, "
             f"{punkt.sekunden_je_iteration:.2f} s je Iteration, "
-            f"{punkt.loeserspeicher_mb:.0f} MB Loeser"
+            f"{punkt.loeserspeicher_mb:.0f} MB Löser"
         )
         return punkt
 
@@ -139,12 +139,12 @@ def zeitzeile(punkte, aufgabe, iterationen: int, h_mm: float | None = None) -> s
     try:
         s = schaetze(punkte, ziel=ziel, iterationen=iterationen)
     except ValueError as fehler:
-        return f"Rechenzeit: nicht schaetzbar -- {fehler}"
+        return f"Rechenzeit: nicht schätzbar -- {fehler}"
     text = (
         f"{ziel.elemente} Elemente, Rechenzeit rund "
         f"{dauer_als_text(s.sekunden_gesamt)} "
         f"({s.sekunden_je_iteration:.2f} s je Iteration, {iterationen} Iterationen), "
-        f"Loeser {s.speicher_mb:.0f} MB"
+        f"Löser {s.speicher_mb:.0f} MB"
     )
     if s.warnungen:
         text += f"\n{s.warnungen[0]}"

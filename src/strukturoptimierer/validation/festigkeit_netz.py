@@ -132,7 +132,7 @@ def glaette_im_radius(
     if not (f.size == v.size == orte.shape[0]):
         raise ValueError(
             f"Werte ({f.size}), Mittelpunkte ({orte.shape[0]}) und Volumen ({v.size}) "
-            "muessen gleich viele Elemente beschreiben."
+            "müssen gleich viele Elemente beschreiben."
         )
     if radius_mm == 0.0:
         return f.copy()
@@ -224,10 +224,10 @@ class Festigkeitsvergleich:
         x, y, z = self.ort_netz_mm
         return (
             f"Auslastung Voxelmodell {self.auslastung_voxel:.4f}, fertiges Netz "
-            f"{self.auslastung_netz:.4f} ({self.abweichung:+.2%}); hoechste Stelle am "
+            f"{self.auslastung_netz:.4f} ({self.abweichung:+.2%}); höchste Stelle am "
             f"Netz bei ({x:.2f}, {y:.2f}, {z:.2f}) mm; bewertet "
             f"{self.bewertet_voxel} gegen {self.bewertet_netz} Elemente "
-            f"(Zone {self.zone_mm:.3g} mm, Glaettung im Radius {self.radius_mm:.3g} mm)"
+            f"(Zone {self.zone_mm:.3g} mm, Glättung im Radius {self.radius_mm:.3g} mm)"
         )
 
 
@@ -279,9 +279,9 @@ def auslastung_netzmodell(
     bewertbar = ~ausgenommen
     if not np.any(bewertbar):
         raise ValueError(
-            "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Tetraeder uebrig. "
+            "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Tetraeder übrig. "
             f"Die Zone reicht {zone:.3g} mm von **jeder** der beiden Ebenen -- das "
-            "Bauteil muss in der Lastachse laenger sein als das Doppelte davon."
+            "Bauteil muss in der Lastachse länger sein als das Doppelte davon."
         )
     innen = np.flatnonzero(bewertbar)
     bester = innen[int(np.argmax(geglaettet[innen]))]
@@ -327,7 +327,7 @@ def vergleiche_festigkeit(
     )
     if not np.isfinite(voxel) or voxel <= 0.0:
         raise ValueError(
-            f"Das Voxelmodell liefert keine brauchbare Auslastung ({voxel}). Pruefe "
+            f"Das Voxelmodell liefert keine brauchbare Auslastung ({voxel}). Prüfe "
             "Lagerung und Last."
         )
     return Festigkeitsvergleich(

@@ -113,8 +113,8 @@ def festigkeit_und_ableitung(
     lasten = [np.asarray(f, dtype=np.float64).ravel() for f in kraefte]
     if len(bedingungen) != len(lasten):
         raise ValueError(
-            f"Es gibt {len(lasten)} Lastfaelle, aber {len(bedingungen)} Bedingungen -- je "
-            "Lastfall gehoert genau eine dazu, weil jede ihre eigene Normierung traegt."
+            f"Es gibt {len(lasten)} Lastfälle, aber {len(bedingungen)} Bedingungen -- je "
+            "Lastfall gehört genau eine dazu, weil jede ihre eigene Normierung trägt."
         )
 
     skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
@@ -123,7 +123,7 @@ def festigkeit_und_ableitung(
     if loesungen is None:
         loesungen = [loeser.solve(f) for f in lasten]
     elif len(loesungen) != len(lasten):
-        raise ValueError(f"Es gibt {len(lasten)} Lastfaelle, aber {len(loesungen)} Loesungen.")
+        raise ValueError(f"Es gibt {len(lasten)} Lastfälle, aber {len(loesungen)} Lösungen.")
 
     s_spannung = np.clip(rho, 0.0, 1.0) ** spannungsexponent
     d_s_spannung = _ableitung_der_spannungsskalierung(np.clip(rho, 0.0, 1.0), spannungsexponent)

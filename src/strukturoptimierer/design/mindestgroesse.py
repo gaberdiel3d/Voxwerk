@@ -88,8 +88,8 @@ class Messung:
         tragend = self.tragend
         if not tragend:
             raise ValueError(
-                "Kein Merkmal liegt ueber der Kruemelgrenze -- das Ergebnis besteht nur aus "
-                "losen Bruchstuecken. Pruefe Zielmasse und Mindestdurchmesser."
+                "Kein Merkmal liegt über der Krümelgrenze -- das Ergebnis besteht nur aus "
+                "losen Bruchstücken. Prüfe Zielmasse und Mindestdurchmesser."
             )
         return min(m.durchmesser_mm for m in tragend)
 
@@ -161,8 +161,8 @@ def miss_mindestgroesse(
         )
     if not fest.any():
         raise ValueError(
-            "Nach der Binarisierung ist kein Material uebrig -- die Mindestgroesse ist "
-            "nicht messbar. Pruefe die Schwelle und das Ergebnis der Optimierung."
+            "Nach der Binarisierung ist kein Material übrig -- die Mindestgröße ist "
+            "nicht messbar. Prüfe die Schwelle und das Ergebnis der Optimierung."
         )
 
     h = gitter.h_mm

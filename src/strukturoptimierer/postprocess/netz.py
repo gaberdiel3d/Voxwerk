@@ -105,7 +105,7 @@ def _unten_abschneiden(netz, bettebene_mm: float, trimesh):
         raise ValueError(
             f"Die Bettebene {bettebene_mm:.6g} mm liegt nicht unter dem Bauteil, dessen "
             f"Oberkante bei {float(netz.bounds[1][2]):.6g} mm liegt. Abgeschnitten bliebe "
-            "nichts uebrig."
+            "nichts übrig."
         )
     if float(netz.bounds[0][2]) >= bettebene_mm - 1e-12:
         return netz  # nichts haengt darunter, nichts abzuschneiden
@@ -119,7 +119,7 @@ def _unten_abschneiden(netz, bettebene_mm: float, trimesh):
     if geschnitten is None or len(geschnitten.faces) == 0:
         raise ValueError(
             f"Das Abschneiden an der Bettebene {bettebene_mm:.6g} mm hat kein Netz "
-            "uebrig gelassen. Pruefe Dichtefeld und Schwelle."
+            "übrig gelassen. Prüfe Dichtefeld und Schwelle."
         )
     if not geschnitten.is_watertight:
         raise ValueError(
@@ -164,13 +164,13 @@ def zu_netz(
         raise ValueError(f"Die Schwelle muss zwischen 0 und 1 liegen, angegeben ist {schwelle}.")
     if glaettungsschritte < 0:
         raise ValueError(
-            f"Die Zahl der Glaettungsschritte darf nicht negativ sein, angegeben ist "
+            f"Die Zahl der Glättungsschritte darf nicht negativ sein, angegeben ist "
             f"{glaettungsschritte}."
         )
     feld = _feld_in_gitterform(dichte, gitter)
     if not np.any(feld >= schwelle):
         raise ValueError(
-            f"Bei der Schwelle {schwelle} bleibt kein Material uebrig. Pruefe das Ergebnis "
+            f"Bei der Schwelle {schwelle} bleibt kein Material übrig. Prüfe das Ergebnis "
             "der Optimierung und die Zielmasse."
         )
 
@@ -231,13 +231,13 @@ def schwelle_fuer_volumen(
     if zielvolumen_mm3 > gross:
         raise ValueError(
             f"Das Zielvolumen {zielvolumen_mm3:.4g} mm^3 ist nicht erreichbar: Selbst bei der "
-            f"niedrigsten Schwelle hat das Netz nur {gross:.4g} mm^3. Pruefe die "
-            "Gewichtsreduktion und die Groesse des Entwurfsraums."
+            f"niedrigsten Schwelle hat das Netz nur {gross:.4g} mm^3. Prüfe die "
+            "Gewichtsreduktion und die Größe des Entwurfsraums."
         )
     if zielvolumen_mm3 < klein:
         raise ValueError(
             f"Das Zielvolumen {zielvolumen_mm3:.4g} mm^3 ist nicht erreichbar: Selbst bei der "
-            f"hoechsten Schwelle hat das Netz noch {klein:.4g} mm^3. Das deutet auf feste "
+            f"höchsten Schwelle hat das Netz noch {klein:.4g} mm^3. Das deutet auf feste "
             "Zonen hin, die mehr Material binden als das Ziel vorsieht."
         )
 
@@ -285,14 +285,14 @@ def pruefe_netz(netz) -> Netzbefund:
     maengel: list[str] = []
     if not wasserdicht:
         maengel.append(
-            "Das Netz ist nicht wasserdicht. So laesst es sich weder vernetzen noch drucken."
+            "Das Netz ist nicht wasserdicht. So lässt es sich weder vernetzen noch drucken."
         )
     if volumen <= 0.0:
-        maengel.append("Das Netz hat kein positives Volumen -- seine Flaechen zeigen nach innen.")
+        maengel.append("Das Netz hat kein positives Volumen -- seine Flächen zeigen nach innen.")
     if koerper != 1:
         maengel.append(
             f"Das Netz besteht aus {koerper} losen Teilen. Ein druckbares Bauteil ist "
-            "zusammenhaengend; abgesprengte Bruchstuecke deuten auf eine zu hohe "
+            "zusammenhängend; abgesprengte Bruchstücke deuten auf eine zu hohe "
             "Gewichtsreduktion hin."
         )
     return Netzbefund(

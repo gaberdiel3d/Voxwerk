@@ -53,8 +53,8 @@ def _ins_cad(system: Druckkoordinatensystem, punkt, normale) -> tuple[np.ndarray
     laenge = float(np.linalg.norm(richtung))
     if not np.isfinite(laenge) or laenge < 1e-12:
         raise ValueError(
-            "Die Normale der angeklickten Flaeche ist der Nullvektor. Ein Klick ohne "
-            "Flaechennormale trifft keine Flaeche -- in den leeren Raum geklickt?"
+            "Die Normale der angeklickten Fläche ist der Nullvektor. Ein Klick ohne "
+            "Flächennormale trifft keine Fläche -- in den leeren Raum geklickt?"
         )
     im_cad = np.asarray(system.punkt_zurueck(np.asarray(punkt, dtype=np.float64)))
     richtung_cad = np.asarray(system.richtung_zurueck(richtung / laenge))
@@ -80,9 +80,9 @@ def auswahl_aus_klick(
     """
     if art not in _ALS_EBENE:
         raise ValueError(
-            f"Aus einem einzelnen Klick laesst sich keine Auswahl der Art '{art}' "
+            f"Aus einem einzelnen Klick lässt sich keine Auswahl der Art '{art}' "
             "ableiten. Ein Zylinder braucht Achse und Radius, ein Quader seine "
-            "Kantenlaengen -- beides waere geraten. Moeglich sind: "
+            "Kantenlängen -- beides wäre geraten. Möglich sind: "
             f"{', '.join(_ALS_EBENE)}."
         )
     ort, richtung = _ins_cad(system, punkt, normale)
@@ -105,6 +105,6 @@ def bettflaeche_aus_klick(system: Druckkoordinatensystem, punkt, normale, name: 
         ValueError: bei leerem Namen oder einer Normalen von Laenge null.
     """
     if not name or not name.strip():
-        raise ValueError("Eine Bettflaeche braucht einen Namen; er steht spaeter in der Datei.")
+        raise ValueError("Eine Bettfläche braucht einen Namen; er steht später in der Datei.")
     ort, richtung = _ins_cad(system, punkt, normale)
     return Bettflaeche(name=name.strip(), punkt_mm=ort, normale=-richtung)

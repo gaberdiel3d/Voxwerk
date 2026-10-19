@@ -98,7 +98,7 @@ class Werkstoffprofil:
             )
         if self.datenqualitaet not in (1, 2, 3):
             raise ValueError(
-                "Die Datenqualitaet muss 1 (Datenblatt oder Beispiel), 2 (teilweise gemessen) "
+                "Die Datenqualität muss 1 (Datenblatt oder Beispiel), 2 (teilweise gemessen) "
                 f"oder 3 (gemessen) sein, angegeben ist {self.datenqualitaet}."
             )
         # Erzwingt zugleich die Pruefung auf positive Definitheit.

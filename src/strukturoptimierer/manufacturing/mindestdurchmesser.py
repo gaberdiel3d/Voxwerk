@@ -80,8 +80,8 @@ class Schichtmessung:
         tragend = self.tragend
         if not tragend:
             raise ValueError(
-                "Kein Merkmal liegt ueber der Kruemelgrenze -- das Netz besteht nur aus "
-                "losen Bruchstuecken."
+                "Kein Merkmal liegt über der Krümelgrenze -- das Netz besteht nur aus "
+                "losen Bruchstücken."
             )
         return min(m.durchmesser_mm for m in tragend)
 
@@ -126,7 +126,7 @@ def miss_am_netz(
             Schnitt Material trifft.
     """
     if not math.isfinite(schichthoehe_mm) or schichthoehe_mm <= 0.0:
-        raise ValueError(f"Die Schichthoehe muss positiv sein, angegeben ist {schichthoehe_mm}.")
+        raise ValueError(f"Die Schichthöhe muss positiv sein, angegeben ist {schichthoehe_mm}.")
     if len(netz.faces) == 0:
         raise ValueError("Das Netz hat keine Dreiecke -- da ist nichts zu messen.")
     toleranz = genauigkeit_mm if genauigkeit_mm > 0.0 else schichthoehe_mm / 1000.0
@@ -329,7 +329,7 @@ def finde_duenne_stellen(
             f"Der Mindestdurchmesser muss positiv sein, angegeben ist {min_durchmesser_mm}."
         )
     if not math.isfinite(schichthoehe_mm) or schichthoehe_mm <= 0.0:
-        raise ValueError(f"Die Schichthoehe muss positiv sein, angegeben ist {schichthoehe_mm}.")
+        raise ValueError(f"Die Schichthöhe muss positiv sein, angegeben ist {schichthoehe_mm}.")
     if len(netz.faces) == 0:
         raise ValueError("Das Netz hat keine Dreiecke -- da ist nichts zu messen.")
 
@@ -338,7 +338,7 @@ def finde_duenne_stellen(
         grenze = 4.0 * ECKENREST_ANTEIL * halbmesser**2
     elif not math.isfinite(mindestflaeche_mm2) or mindestflaeche_mm2 < 0.0:
         raise ValueError(
-            f"Die Mindestflaeche darf nicht negativ sein, angegeben ist {mindestflaeche_mm2}."
+            f"Die Mindestfläche darf nicht negativ sein, angegeben ist {mindestflaeche_mm2}."
         )
     else:
         grenze = float(mindestflaeche_mm2)

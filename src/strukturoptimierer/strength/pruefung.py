@@ -132,27 +132,27 @@ class Festigkeitspruefung:
         if not self.in_ordnung:
             x, y, z = schlimm.spitze.ort_mm
             meldungen.append(
-                f"Die Festigkeit ist ueberschritten: Auslastung {schlimm.wert:.3f} im "
+                f"Die Festigkeit ist überschritten: Auslastung {schlimm.wert:.3f} im "
                 f"Lastfall {schlimm.lastfall} bei ({x:.2f}, {y:.2f}, {z:.2f}) mm, "
-                f"fuehrende Mode {schlimm.mode}. Die Grenze ist 1,0 (Sicherheitsfaktor "
+                f"führende Mode {schlimm.mode}. Die Grenze ist 1,0 (Sicherheitsfaktor "
                 "bereits eingerechnet)."
             )
         niedrig = self.auslastung(WARNSTUFE)
         if niedrig > GRENZE >= self.auslastung(ENTSCHEIDENDE_STUFE):
             meldungen.append(
                 f"Mit dem niedrigen Materialwert liegt die Auslastung bei {niedrig:.3f} und "
-                "damit ueber der Grenze; mit dem mittleren haelt sie. Entschieden wird nach "
+                "damit über der Grenze; mit dem mittleren hält sie. Entschieden wird nach "
                 "dem Konzept mit dem mittleren Wert -- die Streuung des Werkstoffs ist hier "
                 "aber entscheidend, und die Festigkeitswerte sollten gemessen sein."
             )
         for b in self.befunde:
             if b.stufe == ENTSCHEIDENDE_STUFE and b.in_geschuetzt > GRENZE:
                 meldungen.append(
-                    f"In einer geschuetzten Zone liegt die Auslastung bei "
-                    f"{b.in_geschuetzt:.3f} (Lastfall {b.lastfall}). Das loest keine "
-                    "Nachbesserung aus -- geschuetzte Zonen sind eine Vorgabe, und die "
-                    "Spannung dort haengt an der Lasteinleitung. Ein Hinweis ist es "
-                    "trotzdem: Die Wandung koennte zu duenn sein."
+                    f"In einer geschützten Zone liegt die Auslastung bei "
+                    f"{b.in_geschuetzt:.3f} (Lastfall {b.lastfall}). Das löst keine "
+                    "Nachbesserung aus -- geschützte Zonen sind eine Vorgabe, und die "
+                    "Spannung dort hängt an der Lasteinleitung. Ein Hinweis ist es "
+                    "trotzdem: Die Wandung könnte zu dünn sein."
                 )
         return tuple(meldungen)
 
@@ -265,8 +265,8 @@ def pruefe_festigkeit(
     materiell = (rho > schwelle) | aufgabe.zonen.fest
     if not np.any(materiell):
         raise ValueError(
-            f"Nach der Binarisierung bei {schwelle:g} ist kein Material uebrig. "
-            "Da ist nichts zu pruefen."
+            f"Nach der Binarisierung bei {schwelle:g} ist kein Material übrig. "
+            "Da ist nichts zu prüfen."
         )
 
     ausgenommen = lasteinleitungszone_der_aufgabe(aufgabe)

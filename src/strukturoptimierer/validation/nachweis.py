@@ -125,7 +125,7 @@ def _auf_gesamtkraft(roh: np.ndarray, kraft_N) -> np.ndarray:
         flaeche = float(roh[richtung::3].sum())
         if abs(flaeche) < 1e-12:
             raise ValueError(
-                "Die Lastflaeche hat keinen Inhalt. Liegt die angegebene Ebene wirklich "
+                "Die Lastfläche hat keinen Inhalt. Liegt die angegebene Ebene wirklich "
                 "auf dem Bauteil?"
             )
         skaliert[richtung::3] = roh[richtung::3] * (kraft[richtung] / flaeche)
@@ -225,11 +225,11 @@ def _loese_netzmodell_roh(knoten, tetraeder, c_matrix, fall, ordnung: int = 2):
     if gelagert.size == 0:
         raise ValueError(
             f"Auf der Lagerebene {fall.lager_achse} = {fall.lager_ebene_mm} liegt kein "
-            "Freiheitsgrad des Tetraedernetzes. Haeufigste Ursache: Das Netz ist geglaettet, "
-            "und die Glaettung hat die ebene Stirnflaeche abgerundet -- dann liegt dort "
-            "nichts mehr genau auf der Ebene. Das Konzept sieht dafuer den Boolean mit dem "
-            "CAD-Koerper vor (`postprocess.setze_cad_wieder_ein`), der die ebenen Flaechen "
-            "zurueckholt. Er gehoert vor den Nachweis."
+            "Freiheitsgrad des Tetraedernetzes. Häufigste Ursache: Das Netz ist geglättet, "
+            "und die Glättung hat die ebene Stirnfläche abgerundet -- dann liegt dort "
+            "nichts mehr genau auf der Ebene. Das Konzept sieht dafür den Boolean mit dem "
+            "CAD-Körper vor (`postprocess.setze_cad_wieder_ein`), der die ebenen Flächen "
+            "zurückholt. Er gehört vor den Nachweis."
         )
     roh = flaechenlast(
         basis,
@@ -263,7 +263,7 @@ def vergleiche_steifigkeit(
     if not math.isfinite(c_voxel) or c_voxel <= 0.0:
         raise ValueError(
             f"Das Voxelmodell liefert keine brauchbare Nachgiebigkeit ({c_voxel}). "
-            "Pruefe Lagerung und Last."
+            "Prüfe Lagerung und Last."
         )
     return Steifigkeitsvergleich(
         nachgiebigkeit_voxel=c_voxel,
@@ -325,8 +325,7 @@ def auslastung_voxelmodell(
     materiell = rho > 0.5
     if not np.any(materiell):
         raise ValueError(
-            "Nach der Binarisierung bei 0,5 ist kein Material uebrig -- da ist nichts "
-            "nachzurechnen."
+            "Nach der Binarisierung bei 0,5 ist kein Material übrig -- da ist nichts nachzurechnen."
         )
 
     knoten = gitter.knotenkoordinaten()
@@ -366,7 +365,7 @@ def auslastung_voxelmodell(
     bewertbar = materiell & ~ausgenommen
     if not np.any(bewertbar):
         raise ValueError(
-            "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Element uebrig -- "
-            "das Bauteil ist zu klein gegenueber Lager und Last."
+            "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Element übrig -- "
+            "das Bauteil ist zu klein gegenüber Lager und Last."
         )
     return float(geglaettet[bewertbar].max()), int(np.count_nonzero(bewertbar))

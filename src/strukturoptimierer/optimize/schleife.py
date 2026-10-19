@@ -147,21 +147,21 @@ class Konstanten:
                 f"Es braucht mindestens eine Iteration, angegeben sind {self.max_iterationen}."
             )
         if self.abbruch_aenderung <= 0.0 or self.abbruch_grauanteil <= 0.0:
-            raise ValueError("Die Abbruchschwellen muessen positiv sein.")
+            raise ValueError("Die Abbruchschwellen müssen positiv sein.")
         if not 0.0 < self.strafexponent_start <= self.strafexponent_ende:
             raise ValueError(
-                f"Der Strafexponent muss von klein nach gross laufen, angegeben sind "
+                f"Der Strafexponent muss von klein nach groß laufen, angegeben sind "
                 f"{self.strafexponent_start} bis {self.strafexponent_ende}."
             )
         if self.strafexponent_schritt <= 0.0 or self.strafexponent_alle < 1:
-            raise ValueError("Die Stufen des Strafexponenten muessen positiv sein.")
+            raise ValueError("Die Stufen des Strafexponenten müssen positiv sein.")
         if not 0.0 < self.beta_start <= self.beta_ende:
             raise ValueError(
-                f"beta muss von klein nach gross laufen, angegeben sind {self.beta_start} "
+                f"beta muss von klein nach groß laufen, angegeben sind {self.beta_start} "
                 f"bis {self.beta_ende}."
             )
         if self.beta_faktor <= 1.0 or self.beta_alle < 1:
-            raise ValueError("Die Stufen von beta muessen groesser als eins sein.")
+            raise ValueError("Die Stufen von beta müssen größer als eins sein.")
 
     def strafexponent(self, iteration: int) -> float:
         """p in dieser Iteration."""
@@ -276,7 +276,7 @@ class Checkpoint(NamedTuple):
 
     `None` und nicht ein leeres Feld: Der Unterschied zwischen "ohne
     Festigkeitsbedingung gerechnet" und "mit Bedingung, aber Zustand
-    unbekannt" (aeltere Datei) muss erkennbar bleiben.
+    unbekannt" (ältere Datei) muss erkennbar bleiben.
     """
 
     def passt_zu(self, kennung: dict[str, str]) -> list[str]:
@@ -397,9 +397,9 @@ def _setze_normierungen(funktionale: Funktionale, normierungen: np.ndarray) -> N
     werte = np.asarray(normierungen, dtype=np.float64).ravel()
     if werte.size != len(funktionale.bedingungen):
         raise ValueError(
-            f"Der Checkpoint traegt {werte.size} Normierungen, die Aufgabe hat aber "
+            f"Der Checkpoint trägt {werte.size} Normierungen, die Aufgabe hat aber "
             f"{len(funktionale.bedingungen)} Festigkeitsbedingungen. Der Checkpoint "
-            "gehoert zu einer anderen Aufgabe -- oder die Bedingung war damals "
+            "gehört zu einer anderen Aufgabe -- oder die Bedingung war damals "
             "abgeschaltet."
         )
     if np.any(~np.isfinite(werte)) or np.any(werte <= 0.0):
@@ -488,8 +488,8 @@ def _baue_optimierer(
             raise ValueError(
                 "OC kann nur die Volumenbedingung. Es wurden aber "
                 f"{len(funktionale.bedingungen)} Festigkeitsbedingungen gestellt -- das "
-                "Konzept sieht dafuer MMA vor ('Optimierer ist MMA mit Volumen- und "
-                "Festigkeitsbedingungen'). OC bleibt der Vergleichsoptimierer fuer die "
+                "Konzept sieht dafür MMA vor ('Optimierer ist MMA mit Volumen- und "
+                "Festigkeitsbedingungen'). OC bleibt der Vergleichsoptimierer für die "
                 "reine Volumenaufgabe."
             )
         return OcOptimierer(
@@ -574,10 +574,10 @@ def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tup
     if kleinste > 0.0 and max(werte) / kleinste - 1.0 > PENDELGRENZE:
         warnungen.append(
             f"Der Lauf hat die Iterationsgrenze erreicht und pendelt noch: Die "
-            f"Nachgiebigkeit schwankt ueber die letzten {PRUEFFENSTER} Iterationen um "
+            f"Nachgiebigkeit schwankt über die letzten {PRUEFFENSTER} Iterationen um "
             f"{max(werte) / kleinste - 1.0:.1%}. Das Ergebnis ist nicht auskonvergiert. "
-            "Haeufigste Ursache ist ein Mindestdurchmesser, der gegenueber dem "
-            "Entwurfsraum zu gross ist; sonst hilft eine hoehere Iterationsgrenze."
+            "Häufigste Ursache ist ein Mindestdurchmesser, der gegenüber dem "
+            "Entwurfsraum zu groß ist; sonst hilft eine höhere Iterationsgrenze."
         )
     return tuple(warnungen)
 

@@ -85,8 +85,8 @@ def test_gitter_mittelpunkte_und_knoten_liegen_richtig() -> None:
     [
         ({"nelx": 0}, "nelx"),
         ({"nely": -2}, "nely"),
-        ({"h_mm": 0.0}, "Voxelgroesse"),
-        ({"h_mm": -1.0}, "Voxelgroesse"),
+        ({"h_mm": 0.0}, "Voxelgröße"),
+        ({"h_mm": -1.0}, "Voxelgröße"),
         ({"ursprung_mm": (0.0, 0.0)}, "Ursprung"),
     ],
 )
@@ -197,12 +197,12 @@ def test_lastfall_mit_nummer_null_wird_abgewiesen() -> None:
 
 
 def test_ueberhangwinkel_ausserhalb_null_bis_neunzig_wird_abgewiesen() -> None:
-    with pytest.raises(ValueError, match="Ueberhangwinkel"):
+    with pytest.raises(ValueError, match="Überhangwinkel"):
         DruckerVorgaben(0.2, 120.0, 10.0, 3.0)
 
 
 def test_negative_brueckenlaenge_wird_abgewiesen() -> None:
-    with pytest.raises(ValueError, match="Brueckenlaenge"):
+    with pytest.raises(ValueError, match="Brückenlänge"):
         DruckerVorgaben(0.2, 45.0, -1.0, 3.0)
 
 
@@ -325,7 +325,7 @@ def test_warnung_wenn_das_voxel_duenner_ist_als_eine_druckschicht() -> None:
     aufgabe = baue_aufgabe(
         gitter=Gitter(4, 3, 2, h_mm=0.1), drucker=DruckerVorgaben(0.2, 45.0, 10.0, 0.3)
     )
-    assert any("Schichthoehe" in w for w in aufgabe.warnungen), aufgabe.warnungen
+    assert any("Schichthöhe" in w for w in aufgabe.warnungen), aufgabe.warnungen
 
 
 def test_keine_warnung_wenn_das_voxel_groesser_ist_als_die_schichthoehe() -> None:
@@ -337,7 +337,7 @@ def test_keine_warnung_wenn_das_voxel_groesser_ist_als_die_schichthoehe() -> Non
     aufgabe = baue_aufgabe(
         gitter=Gitter(4, 3, 2, h_mm=1.0), drucker=DruckerVorgaben(0.2, 45.0, 10.0, 3.0)
     )
-    assert not any("Schichthoehe" in w for w in aufgabe.warnungen), aufgabe.warnungen
+    assert not any("Schichthöhe" in w for w in aufgabe.warnungen), aufgabe.warnungen
 
 
 def test_keine_warnung_bei_sauberen_eingaben() -> None:

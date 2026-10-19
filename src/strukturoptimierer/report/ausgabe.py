@@ -153,6 +153,6 @@ def lies_verlauf(pfad: Path | str) -> list[dict]:
             zeilen.append(json.loads(text))
         except json.JSONDecodeError as fehler:
             raise ValueError(
-                f"Zeile {nummer} von '{quelle.name}' ist kein gueltiges JSON: {fehler}"
+                f"Zeile {nummer} von '{quelle.name}' ist kein gültiges JSON: {fehler}"
             ) from fehler
     return zeilen

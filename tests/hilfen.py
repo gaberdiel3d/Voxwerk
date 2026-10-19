@@ -94,7 +94,7 @@ def gesaettigter_rest(filter_: Ueberhangfilter, n_stuetzen: int) -> float:
         if abs(weiter - r) < 1e-15:
             return weiter
         r = weiter
-    raise AssertionError("Der Rest laeuft nicht in einen Fixpunkt -- Formel pruefen.")
+    raise AssertionError("Der Rest läuft nicht in einen Fixpunkt -- Formel prüfen.")
 
 
 # Die Kennwerte, mit denen die Zugversuche am Tetraedernetz rechnen. Sie

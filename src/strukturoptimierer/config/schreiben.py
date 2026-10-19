@@ -178,8 +178,8 @@ def als_yaml(konfiguration: Konfiguration, bezug: Path | None = None) -> str:
     uebrig = [s for s in daten if s not in REIHENFOLGE]
     if uebrig:
         raise ValueError(
-            "Beim Schreiben blieben Felder uebrig, fuer die es keine Reihenfolge gibt: "
-            f"{', '.join(uebrig)}. Sie wuerden sonst still fehlen."
+            "Beim Schreiben blieben Felder übrig, für die es keine Reihenfolge gibt: "
+            f"{', '.join(uebrig)}. Sie würden sonst still fehlen."
         )
     return "".join(teile)
 

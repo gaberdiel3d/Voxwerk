@@ -112,10 +112,10 @@ def ccx_benutzbar() -> str | None:
             env=umgebung_mit_bibliothekspfad(pfad),
         )
     except Exception as fehler:  # noqa: BLE001
-        return f"CalculiX liess sich nicht aufrufen: {type(fehler).__name__}: {fehler}"
+        return f"CalculiX ließ sich nicht aufrufen: {type(fehler).__name__}: {fehler}"
     if not (lauf.stdout + lauf.stderr).strip():
         return (
-            f"CalculiX antwortet nicht (Rueckgabewert {lauf.returncode}). Auf diesem Rechner "
+            f"CalculiX antwortet nicht (Rückgabewert {lauf.returncode}). Auf diesem Rechner "
             "ist das das Muster einer Blockade durch Smart App Control; siehe "
             "docs/umgebung.md"
         )
@@ -145,8 +145,8 @@ def rufe_ccx(eingabedatei: Path, zeitgrenze_s: float = 600.0) -> CcxLauf:
     ccx = finde_ccx()
     if ccx is None:
         raise FileNotFoundError(
-            "CalculiX (ccx) wurde nicht gefunden. Der Nachweis laeuft ueber scikit-fem; "
-            "CalculiX ist die zusaetzliche Gegenprobe. Einrichtung pruefen: "
+            "CalculiX (ccx) wurde nicht gefunden. Der Nachweis läuft über scikit-fem; "
+            "CalculiX ist die zusätzliche Gegenprobe. Einrichtung prüfen: "
             "powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1"
         )
     arbeitsordner = eingabedatei.parent
@@ -285,7 +285,7 @@ def loese(
         if not lauf.erfolgreich:
             letzte = "\n".join(lauf.ausgabe.strip().splitlines()[-12:])
             raise RuntimeError(
-                f"CalculiX brach ab (Rueckgabe {lauf.rueckgabe}).\nLetzte Ausgabe:\n{letzte}"
+                f"CalculiX brach ab (Rückgabe {lauf.rueckgabe}).\nLetzte Ausgabe:\n{letzte}"
             )
         zeilen = lies_dat_block(lauf.dat, "displacements")
         u = np.zeros(gitter.ndof, dtype=np.float64)

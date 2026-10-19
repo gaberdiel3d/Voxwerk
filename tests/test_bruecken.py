@@ -116,7 +116,7 @@ class TestOhneBruecken:
         assert xi[BRUECKE_Z, 0, LINKS] >= SCHWELLE
         assert xi[BRUECKE_Z, 0, LINKS + 1] >= SCHWELLE  # 45 Grad, ein Element weit
         for x in FREI:
-            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} haette wegfallen muessen"
+            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} hätte wegfallen müssen"
 
     def test_eine_negative_laenge_wird_abgelehnt(self):
         gitter = Gitter(4, 1, 4, h_mm=1.0)
@@ -126,7 +126,7 @@ class TestOhneBruecken:
             fest=np.zeros(nel, dtype=bool),
             leer=np.zeros(nel, dtype=bool),
         )
-        with pytest.raises(ValueError, match="Brueckenlaenge"):
+        with pytest.raises(ValueError, match="Brückenlänge"):
             Ueberhangfilter(gitter, zonen, bruecken_laenge_mm=-1.0)
 
 
@@ -148,7 +148,7 @@ class TestLaenge:
         f = aufbau(BREITE, DICKE, HOEHE, laenge_mm=NOETIGE_LAENGE - 1.0)
         xi = drucke(f, muster())
         for x in FREI:
-            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} haette wegfallen muessen"
+            assert xi[BRUECKE_Z, 0, x] < SCHWELLE, f"x = {x} hätte wegfallen müssen"
 
     def test_eine_sehr_grosse_laenge_traegt_nicht_ins_Nichts(self):
         """Auch mit L = 20 mm entsteht kein Material ausserhalb der Strebe."""
@@ -250,10 +250,10 @@ class TestRichtungen:
         knapp = aufbau(kante, kante, HOEHE, laenge_mm=noetig - 0.01)
         reicht = aufbau(kante, kante, HOEHE, laenge_mm=noetig + 0.01)
         assert drucke(knapp, feld)[BRUECKE_Z, mitte, mitte] < SCHWELLE, (
-            f"{name}: zu kurz, traegt aber"
+            f"{name}: zu kurz, trägt aber"
         )
         assert drucke(reicht, feld)[BRUECKE_Z, mitte, mitte] >= SCHWELLE, (
-            f"{name}: lang genug, traegt nicht"
+            f"{name}: lang genug, trägt nicht"
         )
 
     def test_die_diagonale_wird_mit_wurzel_zwei_gemessen(self):
@@ -353,7 +353,7 @@ class TestEigenschaften:
         bruecken = f._durchlauf(feld.reshape(f._form)).bruecken[1:]
         kleinste = min(b[b > 0.0].min() for b in bruecken if np.any(b > 0.0))
         assert 0.0 < kleinste < 1.25e-8, (
-            f"kleinste positive Bruecke {kleinste:.3e} liegt ausserhalb des "
+            f"kleinste positive Bruecke {kleinste:.3e} liegt außerhalb des "
             "kritischen Fensters -- der Test hat seine Zaehne verloren"
         )
 
@@ -370,7 +370,7 @@ class TestEigenschaften:
     # Namen -- gegen die alte Fassung nachgestellt, nicht vermutet.
     EXTREMFELDER = [
         (
-            "Projektion beta=64 -- Nenner im Brueckenterm",
+            "Projektion beta=64 -- Nenner im Brückenterm",
             lambda n: HeavisideProjektion(beta=64.0).forward(np.random.default_rng(4).random(n)),
         ),
         (
@@ -547,7 +547,7 @@ class TestAnkerBrauchtSelbstStuetzung:
         gedruckt = self.aufbau_mit_schwebendem_anker(anker_getragen=True)
         spanne = gedruckt[2, :, self.SPANNE]
         assert float(spanne.min()) > 0.5, (
-            f"die Bruecke traegt nicht, kleinste Dichte {spanne.min():.4f}"
+            f"die Bruecke trägt nicht, kleinste Dichte {spanne.min():.4f}"
         )
 
     def test_ein_schwebender_anker_traegt_nicht(self):
@@ -555,7 +555,7 @@ class TestAnkerBrauchtSelbstStuetzung:
         gedruckt = self.aufbau_mit_schwebendem_anker(anker_getragen=False)
         spanne = gedruckt[2, :, self.SPANNE]
         assert float(spanne.max()) < 0.5, (
-            f"die Bruecke haengt an einem schwebenden Anker, groesste Dichte {spanne.max():.4f}"
+            f"die Bruecke hängt an einem schwebenden Anker, größte Dichte {spanne.max():.4f}"
         )
 
     def test_echt_gestuetztes_material_bleibt_auch_bei_schwebendem_anker(self):
@@ -580,7 +580,7 @@ class TestAnkerBrauchtSelbstStuetzung:
         for getragen in (True, False):
             gedruckt = self.aufbau_mit_schwebendem_anker(anker_getragen=getragen)
             assert float(gedruckt[2, :, 1].min()) == pytest.approx(1.0), (
-                f"geschuetzte Zone entfernt (anker_getragen={getragen})"
+                f"geschützte Zone entfernt (anker_getragen={getragen})"
             )
 
     def test_gradient_stimmt_weiter(self):

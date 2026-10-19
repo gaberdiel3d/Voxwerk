@@ -63,7 +63,7 @@ def beispielteil(tmp_path_factory) -> Path:
     )
     rufe_gmsh([str(skript), "-0"], ordner)
     if not ziel.is_file():
-        pytest.skip("Die Beispiel-STEP liess sich nicht erzeugen")
+        pytest.skip("Die Beispiel-STEP ließ sich nicht erzeugen")
     return ziel
 
 
@@ -248,6 +248,6 @@ class TestOhneGmsh:
                 eingebunden.add(knoten.module.split(".")[0])
         assert "gmsh" not in eingebunden, (
             "Der Adapter bindet Gmsh als Modul ein. Das faerbt die GPL auf das ganze "
-            "Programm ab; Gmsh gehoert als eigener Prozess aufgerufen."
+            "Programm ab; Gmsh gehört als eigener Prozess aufgerufen."
         )
         assert "subprocess" in eingebunden

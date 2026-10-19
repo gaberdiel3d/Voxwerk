@@ -72,14 +72,14 @@ def lasteinleitungszone(
     alle = [np.asarray(m, dtype=np.int64).ravel() for m in mengen if np.size(m) > 0]
     if not alle:
         raise ValueError(
-            "Es wurde kein Knoten uebergeben. Ohne Lager- und Kraftauswahl laesst sich die "
-            "Lasteinleitungszone nicht bestimmen -- und ohne sie waere die Auswertung "
+            "Es wurde kein Knoten übergeben. Ohne Lager- und Kraftauswahl lässt sich die "
+            "Lasteinleitungszone nicht bestimmen -- und ohne sie wäre die Auswertung "
             "nicht die des Konzepts."
         )
     gesammelt = np.unique(np.concatenate(alle))
     if gesammelt.min() < 0 or gesammelt.max() >= gitter.nknoten:
         raise ValueError(
-            f"Knotennummern liegen ausserhalb des Gitters (groesste {int(gesammelt.max())} "
+            f"Knotennummern liegen außerhalb des Gitters (größte {int(gesammelt.max())} "
             f"bei {gitter.nknoten} Knoten)."
         )
 
@@ -137,7 +137,7 @@ def glaette_elementwerte(
     feld = np.asarray(werte, dtype=np.float64)
     if feld.shape != (gitter.nel,):
         raise ValueError(
-            f"Die Werte muessen die Form ({gitter.nel},) haben, angegeben ist {feld.shape}."
+            f"Die Werte müssen die Form ({gitter.nel},) haben, angegeben ist {feld.shape}."
         )
     maske = (
         np.ones(gitter.nel, dtype=bool) if material is None else np.asarray(material, dtype=bool)
@@ -169,7 +169,7 @@ class Spitzenbefund:
         """Eine Zeile fuer den Bericht."""
         x, y, z = self.ort_mm
         return (
-            f"Hoechster geglaetteter Wert {self.wert:.6g} in Element {self.element} "
+            f"Höchster geglätteter Wert {self.wert:.6g} in Element {self.element} "
             f"bei ({x:.2f}, {y:.2f}, {z:.2f}) mm; bewertet wurden "
             f"{self.anzahl_bewertet} Elemente, {self.anzahl_ausgenommen} lagen in der "
             "Lasteinleitungszone"
@@ -207,7 +207,7 @@ def bewerte_spitzen(
     if not np.any(bewertbar):
         raise ValueError(
             "Nach dem Ausnehmen der Lasteinleitungszone bleibt kein Element zum Bewerten "
-            "uebrig. Das Bauteil ist zu klein gegenueber den Auswahlen, oder Lager und "
+            "übrig. Das Bauteil ist zu klein gegenüber den Auswahlen, oder Lager und "
             "Last liegen zu dicht beieinander."
         )
     kandidaten = np.flatnonzero(bewertbar)

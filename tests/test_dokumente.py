@@ -141,6 +141,6 @@ class TestDieLueckeStehtNurEinmal:
         readme = _ohne_umbrueche(README.read_text(encoding="utf-8"))
         assert _ohne_umbrueche(FEHLT_NOCH) in readme, (
             "Das README zitiert den Hinweis der Kommandozeile nicht mehr wortgleich. "
-            "Wurde FEHLT_NOCH geaendert? Dann gehoert das Zitat im Abschnitt "
+            "Wurde FEHLT_NOCH geändert? Dann gehört das Zitat im Abschnitt "
             "'Was fehlt, fehlt sichtbar' mitgeaendert."
         )

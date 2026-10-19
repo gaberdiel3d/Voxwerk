@@ -214,7 +214,7 @@ def test_hohlzylinder_trifft_die_wandung(gitter: Gitter) -> None:
 
 
 def test_hohlzylinder_mit_falschen_radien_wird_abgewiesen() -> None:
-    with pytest.raises(ValueError, match="Aussenradius"):
+    with pytest.raises(ValueError, match="Außenradius"):
         Hohlzylinder(
             name="x",
             mittelpunkt_mm=[0, 0, 0],
@@ -308,7 +308,7 @@ def test_raeumlich_unsymmetrische_knotenmenge_wird_gemeldet() -> None:
     um ohne Probe aufzufallen.
     """
     einseitig = np.vstack([ring(n=16, hoehe=0.0), ring(n=16, hoehe=2.0)[:8]])
-    with pytest.raises(ValueError, match="Moment der Knotenkraefte"):
+    with pytest.raises(ValueError, match="Moment der Knotenkräfte"):
         knotenkraefte(einseitig, moment_Nmm=[100.0, 0.0, 0.0])
 
 
@@ -379,7 +379,7 @@ def test_mehrere_auswahlen_addieren_sich(gitter: Gitter) -> None:
 
 
 def test_knoten_ausserhalb_des_gitters_wird_abgewiesen(gitter: Gitter) -> None:
-    with pytest.raises(ValueError, match="ausserhalb des Gitters"):
+    with pytest.raises(ValueError, match="außerhalb des Gitters"):
         in_kraftvektor(gitter.ndof, np.array([999999]), np.array([[1.0, 0.0, 0.0]]))
 
 

@@ -218,13 +218,13 @@ class Messpunkt:
     freiheitsgrade: int
     sekunden_je_iteration: float
     loeserspeicher_mb: float | None
-    """Was der Loeser haelt, gezaehlt. `None`, wenn nur die Zeiten eines
-    laufenden Laufs vorliegen und keine Faktorisierung dafuer gebaut wurde."""
+    """Was der Löser hält, gezählt. `None`, wenn nur die Zeiten eines
+    laufenden Laufs vorliegen und keine Faktorisierung dafür gebaut wurde."""
     sekunden_je_iteration_einzeln: tuple[float, ...]
     erste_iteration_sekunden: float
     aus_dem_anlauf: bool = True
     """Ob die Zeiten vom **Anfang** eines Laufs stammen. Dann sind sie eine
-    untere Schranke fuer den ganzen Lauf -- siehe `ANLAUF_UNTERSCHAETZUNG`."""
+    untere Schranke für den ganzen Lauf -- siehe `ANLAUF_UNTERSCHAETZUNG`."""
 
     @property
     def aufschlag_der_ersten(self) -> float:
@@ -262,13 +262,13 @@ def aus_zeiten(
     if len(werte) < MINDESTITERATIONEN:
         raise ValueError(
             f"Es liegen {len(werte)} Iterationszeiten vor, gebraucht werden mindestens "
-            "zwei. Die erste traegt den einmaligen Aufbau und sagt nichts ueber die "
+            "zwei. Die erste trägt den einmaligen Aufbau und sagt nichts über die "
             "Dauer der folgenden."
         )
     if any(s <= 0.0 for s in werte):
         raise ValueError(
             "Eine Iterationszeit ist null oder negativ. Entweder wurde nicht gemessen, "
-            "oder die Uhr hat zu grobe Schritte fuer diese Aufgabe."
+            "oder die Uhr hat zu grobe Schritte für diese Aufgabe."
         )
     return Messpunkt(
         elemente=ziel.elemente,
@@ -313,8 +313,8 @@ def miss(
     if iterationen < MINDESTITERATIONEN:
         raise ValueError(
             f"Der Kalibrierlauf braucht mindestens zwei Iterationen, angegeben sind "
-            f"{iterationen}. Die erste traegt den einmaligen Aufbau und sagt nichts "
-            "ueber die Dauer der folgenden."
+            f"{iterationen}. Die erste trägt den einmaligen Aufbau und sagt nichts "
+            "über die Dauer der folgenden."
         )
 
     kette = baue_entwurfskette(aufgabe)
@@ -333,7 +333,7 @@ def miss(
     if len(zeiten) < MINDESTITERATIONEN:
         raise ValueError(
             f"Die Schleife hat nur {len(zeiten)} Iterationen gefahren, verlangt waren "
-            f"{iterationen}. Ohne eine zweite Iteration laesst sich die Dauer nicht "
+            f"{iterationen}. Ohne eine zweite Iteration lässt sich die Dauer nicht "
             "vom einmaligen Aufbau trennen."
         )
 
@@ -369,8 +369,8 @@ def potenzgesetz(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     wert = np.asarray(y, dtype=np.float64).ravel()
     if groesse.size != wert.size:
         raise ValueError(
-            f"Es wurden {groesse.size} Groessen und {wert.size} Werte uebergeben; "
-            "zu jeder Groesse gehoert genau ein Wert."
+            f"Es wurden {groesse.size} Größen und {wert.size} Werte übergeben; "
+            "zu jeder Größe gehört genau ein Wert."
         )
     if groesse.size < 2:
         raise ValueError(
@@ -379,13 +379,13 @@ def potenzgesetz(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
         )
     if np.any(groesse <= 0.0) or np.any(wert <= 0.0):
         raise ValueError(
-            "Groessen und Werte muessen positiv sein -- der Logarithmus ist sonst nicht "
-            "erklaert. Eine gemessene Zeit von null bedeutet, dass die Messung zu kurz war."
+            "Größen und Werte müssen positiv sein -- der Logarithmus ist sonst nicht "
+            "erklärt. Eine gemessene Zeit von null bedeutet, dass die Messung zu kurz war."
         )
     if np.unique(groesse).size < 2:
         raise ValueError(
-            "Alle Messpunkte haben dieselbe Groesse. Fuer einen Exponenten braucht es "
-            "mindestens zwei verschiedene Groessen."
+            "Alle Messpunkte haben dieselbe Größe. Für einen Exponenten braucht es "
+            "mindestens zwei verschiedene Größen."
         )
     steigung, achsenabschnitt = np.polyfit(np.log(groesse), np.log(wert), 1)
     return float(math.exp(achsenabschnitt)), float(steigung)
@@ -419,10 +419,10 @@ class Schaetzung:
             f"(davon {zahl_als_text(g.aktive_elemente)} im Entwurfsraum)",
             f"  Freiheitsgrade:    {zahl_als_text(g.freiheitsgrade)} "
             f"(frei: {zahl_als_text(g.freie_freiheitsgrade)})",
-            f"  Matrixeintraege:   {zahl_als_text(g.matrixeintraege)} "
+            f"  Matrixeinträge:   {zahl_als_text(g.matrixeintraege)} "
             f"({g.matrixspeicher_mb:.1f} MB)",
-            f"  Lastfaelle:        {g.lastfaelle}",
-            f"  Speicher (Loeser): {self.speicher_mb:.1f} MB",
+            f"  Lastfälle:        {g.lastfaelle}",
+            f"  Speicher (Löser): {self.speicher_mb:.1f} MB",
             f"  Zeit je Iteration: {self.sekunden_je_iteration:.3g} s",
             f"  Zeit gesamt:       {dauer_als_text(self.sekunden_gesamt)} "
             f"bei {self.iterationen} Iterationen",
@@ -478,8 +478,8 @@ def schaetze(
     punkte = list(messpunkte)
     if not punkte:
         raise ValueError(
-            "Es wurde kein Messpunkt uebergeben. Ohne Messung gibt es keine "
-            "Zeitschaetzung -- das Konzept verlangt sie ausdruecklich aus einem "
+            "Es wurde kein Messpunkt übergeben. Ohne Messung gibt es keine "
+            "Zeitschätzung -- das Konzept verlangt sie ausdrücklich aus einem "
             "Kalibrierlauf und nicht aus Annahmen."
         )
     if iterationen < 1:
@@ -496,8 +496,8 @@ def schaetze(
         if punkt.elemente != ziel.elemente:
             raise ValueError(
                 f"Die einzelne Messung stammt von {zahl_als_text(punkt.elemente)} Elementen, "
-                f"geschaetzt werden sollen {zahl_als_text(ziel.elemente)}. Eine einzelne Messung "
-                "laesst sich nicht auf eine andere Groesse uebertragen; dafuer braucht es "
+                f"geschätzt werden sollen {zahl_als_text(ziel.elemente)}. Eine einzelne Messung "
+                "lässt sich nicht auf eine andere Größe übertragen; dafür braucht es "
                 "mindestens zwei Messpunkte, aus denen ein Exponent folgt."
             )
         je_iteration = punkt.sekunden_je_iteration
@@ -523,9 +523,9 @@ def schaetze(
         # dann auch da.
         speicher = ziel.matrixspeicher_mb
         warnungen.append(
-            "Der Speicher ist nur die Systemmatrix. Der Loeser kommt hinzu -- beim "
-            "Mehrgitterloeser die ganze Hierarchie, beim direkten die Fuellung von L "
-            "und U. Gezaehlt wird er erst, wenn eine Faktorisierung gebaut wurde."
+            "Der Speicher ist nur die Systemmatrix. Der Löser kommt hinzu -- beim "
+            "Mehrgitterlöser die ganze Hierarchie, beim direkten die Füllung von L "
+            "und U. Gezählt wird er erst, wenn eine Faktorisierung gebaut wurde."
         )
 
     if ziel.elemente < unten:
@@ -536,8 +536,8 @@ def schaetze(
         warnungen.append(
             f"Das Ziel liegt mit {zahl_als_text(ziel.elemente)} Elementen **unter** dem "
             f"kleinsten Messpunkt ({zahl_als_text(unten)}). Das Potenzgesetz wird nach "
-            "unten verlaengert; der Aufwand je Element ist dort erfahrungsgemaess "
-            "guenstiger, die Schaetzung also eher zu hoch. Das ist die harmlose "
+            "unten verlängert; der Aufwand je Element ist dort erfahrungsgemäß "
+            "günstiger, die Schaetzung also eher zu hoch. Das ist die harmlose "
             "Richtung, aber gemessen ist es nicht."
         )
 
@@ -546,7 +546,7 @@ def schaetze(
         warnungen.append(
             f"Gemessen wurden {gemessene_iterationen} Iterationen vom **Anfang** des "
             f"Laufs, hochgerechnet wird auf {iterationen}. Der Anlauf ist billiger als "
-            "der Lauf: Hohlraeume und der steigende Schaerfeparameter verschlechtern "
+            "der Lauf: Hohlräume und der steigende Schärfeparameter verschlechtern "
             "die Kondition erst mit der Zeit. Einmal gemessen (Kragarm, 9.920 Elemente) "
             f"lag der Anlauf {100 * ANLAUF_UNTERSCHAETZUNG:.0f} Prozent unter dem Median "
             "des ganzen Laufs. Die Zahl ist also eine untere Schranke."
@@ -554,11 +554,11 @@ def schaetze(
 
     if streckung > STRECKUNG_WARNUNG:
         warnungen.append(
-            f"Das Ziel liegt {streckung:.1f}x ueber dem groessten Messpunkt "
+            f"Das Ziel liegt {streckung:.1f}x über dem größten Messpunkt "
             f"({zahl_als_text(oben)} Elemente). Die Schaetzung ist eine **untere** Schranke: "
             "Gemessen wurde einmal (Fehler 40), dass der Aufwand je Element bei "
-            "fuenffacher Streckung um 35 bis 100 Prozent hoeher lag als angepasst. "
-            "Wer die Zahl braucht, misst bei der Zielgroesse nach."
+            "fünffacher Streckung um 35 bis 100 Prozent höher lag als angepasst. "
+            "Wer die Zahl braucht, misst bei der Zielgröße nach."
         )
 
     return Schaetzung(
@@ -585,7 +585,7 @@ def plane(
     """Der Weg, den das Konzept mit "vor jedem Lauf" meint.
 
     Misst an der Zielgroesse selbst und rechnet nur noch auf die Zahl der
-    Iterationen hoch. Damit gibt es keine Streckung ueber Groessen und keine
+    Iterationen hoch. Damit gibt es keine Streckung ueber Größen und keine
     Anpassung, die danebenliegen koennte.
 
     Der Preis sind `kalibrier_iterationen` Iterationen Rechenzeit, bei den

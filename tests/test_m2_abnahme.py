@@ -52,7 +52,7 @@ def kragarm(
     nelx = int(round(laenge_mm / h_mm))
     nely = int(round(hoehe_mm / h_mm))
     nelz = max(1, int(round(dicke_mm / h_mm)))
-    assert abs(nelx * h_mm - laenge_mm) < 1e-9, "Die Laenge geht nicht in der Voxelkante auf."
+    assert abs(nelx * h_mm - laenge_mm) < 1e-9, "Die Länge geht nicht in der Voxelkante auf."
     assert abs(nely * h_mm - hoehe_mm) < 1e-9, "Die Hoehe geht nicht in der Voxelkante auf."
 
     gitter = Gitter(nelx, nely, nelz, h_mm=h_mm)
@@ -257,7 +257,7 @@ class TestMbbBalken:
             # trotzdem jeden groben Rueckschritt ab.
             assert abs(abweichung) < 0.10, (
                 f"{name}: c = {ergebnis.nachgiebigkeit:.3f}, das sind "
-                f"{abweichung:+.2%} gegenueber dem Literaturwert {self.LITERATUR_C}"
+                f"{abweichung:+.2%} gegenüber dem Literaturwert {self.LITERATUR_C}"
             )
             assert ergebnis.volumenanteil == pytest.approx(mbb.LITERATUR_VOLUMENANTEIL, abs=2e-3), (
                 name

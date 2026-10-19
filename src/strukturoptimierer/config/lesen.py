@@ -147,7 +147,7 @@ class AuswahlAngabe:
         if self.art == "ebene":
             return Ebene(name=name, punkt_mm=punkt(w["punkt_mm"]), normale=richtung(w["normale"]))
         raise ValueError(
-            f"Die Auswahlart '{self.art}' wird beim Aufbau noch nicht unterstuetzt "
+            f"Die Auswahlart '{self.art}' wird beim Aufbau noch nicht unterstützt "
             "(Markerdateien folgen mit dem Einlesen der Geometrie)."
         )
 
@@ -183,7 +183,7 @@ def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
     art = next(iter(daten))
     if art not in _AUSWAHL_FELDER:
         raise ValueError(
-            f"Unbekannte Auswahlart '{art}' in {wo}. Moeglich sind: "
+            f"Unbekannte Auswahlart '{art}' in {wo}. Möglich sind: "
             f"{', '.join(sorted(_AUSWAHL_FELDER))}."
         )
     werte = daten[art]
@@ -229,7 +229,7 @@ class Bettflaeche:
         laenge = float(np.linalg.norm(self.normale))
         if laenge < 1e-12:
             raise ValueError(
-                f"Die Normale der Bettflaeche '{self.name}' darf nicht der Nullvektor sein."
+                f"Die Normale der Bettfläche '{self.name}' darf nicht der Nullvektor sein."
             )
         object.__setattr__(self, "normale", np.asarray(self.normale, dtype=np.float64) / laenge)
 
@@ -294,9 +294,9 @@ class Konfiguration:
     material: Werkstoffprofil
     material_name: str
     """Der **Dateiname** des Profils (`pla_basic`), nicht sein Anzeigename
-    (`PLA Basic`). Gebraucht, um die Datei wieder schreiben zu koennen --
-    ohne ihn liesse sich eine gelesene Konfiguration nicht zurueckschreiben,
-    und genau das verlangt das Konzept von der Oberflaeche."""
+    (`PLA Basic`). Gebraucht, um die Datei wieder schreiben zu können --
+    ohne ihn liesse sich eine gelesene Konfiguration nicht zurückschreiben,
+    und genau das verlangt das Konzept von der Oberfläche."""
     voxelgroesse_mm: float
     ziel: ZielAngabe
     lager: tuple[LagerAngabe, ...]
@@ -319,7 +319,7 @@ class Konfiguration:
             if flaeche.name == self.richtung_wahl:
                 return flaeche
         # Kann nicht vorkommen: `lies_konfiguration` prueft den Namen bereits.
-        raise ValueError(f"Die Bettflaeche '{self.richtung_wahl}' gibt es nicht.")
+        raise ValueError(f"Die Bettfläche '{self.richtung_wahl}' gibt es nicht.")
 
 
 # --------------------------------------------------------------------------- #
@@ -338,8 +338,8 @@ def _lies_druck(
     assert bruecke is not None
     if bruecke < 0.0:
         raise ValueError(
-            f"'bruecken_laenge_mm' in {wo} darf nicht negativ sein (0 heisst: keine "
-            f"Bruecken), angegeben ist {bruecke}."
+            f"'bruecken_laenge_mm' in {wo} darf nicht negativ sein (0 heißt: keine "
+            f"Brücken), angegeben ist {bruecke}."
         )
     drucker = DruckerVorgaben(
         schichthoehe_mm=positive_zahl(daten, "schichthoehe_mm", f"{wo}, 'druck'"),
@@ -351,7 +351,7 @@ def _lies_druck(
     roh = liste(daten, "druckrichtungen", f"{wo}, 'druck'")
     if not roh:
         raise ValueError(
-            f"In {wo} ist keine Druckrichtung angegeben. Mindestens eine Bettflaeche ist noetig."
+            f"In {wo} ist keine Druckrichtung angegeben. Mindestens eine Bettfläche ist nötig."
         )
     flaechen: list[Bettflaeche] = []
     for i, eintrag in enumerate(roh):
@@ -373,7 +373,7 @@ def _lies_druck(
 
     if "richtung_wahl" not in daten:
         raise ValueError(
-            f"Das Feld 'richtung_wahl' fehlt in {wo}, 'druck'. Moeglich sind "
+            f"Das Feld 'richtung_wahl' fehlt in {wo}, 'druck'. Möglich sind "
             f"'{KURZSIMULATION}' oder einer der Namen: "
             f"{', '.join(f.name for f in flaechen)}."
         )
@@ -389,7 +389,7 @@ def _lies_druck(
     if wahl == KURZSIMULATION and len(flaechen) < 2:
         raise ValueError(
             "Die Kurzsimulation braucht mindestens zwei Kandidaten; angegeben ist nur "
-            f"'{namen[0]}'. Entweder einen zweiten hinzufuegen oder 'richtung_wahl' auf "
+            f"'{namen[0]}'. Entweder einen zweiten hinzufügen oder 'richtung_wahl' auf "
             f"'{namen[0]}' setzen."
         )
     return drucker, tuple(flaechen), wahl
@@ -435,7 +435,7 @@ def _lies_lasten(
         )
     if not lager:
         raise ValueError(
-            f"In {wo} ist kein Lager angegeben. Ohne Lager ist das Gleichungssystem nicht loesbar."
+            f"In {wo} ist kein Lager angegeben. Ohne Lager ist das Gleichungssystem nicht lösbar."
         )
     pruefe_namen_eindeutig([x.name for x in lager], f"{wo}, 'lager'")
 
@@ -483,19 +483,19 @@ def _lies_lasten(
             )
         )
     if not kraefte:
-        raise ValueError(f"In {wo} ist keine Kraft angegeben. Mindestens eine ist noetig.")
+        raise ValueError(f"In {wo} ist keine Kraft angegeben. Mindestens eine ist nötig.")
     pruefe_namen_eindeutig([x.name for x in kraefte], f"{wo}, 'kraefte'")
 
     # Konzept: "Lastfaelle sind fortlaufend nummeriert".
     nummern = sorted({k.lastfall for k in kraefte})
     if nummern != list(range(1, len(nummern) + 1)):
         raise ValueError(
-            f"Die Lastfaelle muessen fortlaufend ab 1 nummeriert sein, vorhanden sind {nummern}."
+            f"Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, vorhanden sind {nummern}."
         )
 
     geschuetzt: list[GeschuetztAngabe] = []
     for i, eintrag in enumerate(daten.get("geschuetzt") or []):
-        stelle = f"{wo}, geschuetzter Bereich {i + 1}"
+        stelle = f"{wo}, geschützter Bereich {i + 1}"
         if not isinstance(eintrag, dict):
             raise ValueError(f"{stelle} muss eine Zuordnung sein.")
         pruefe_felder(eintrag, FELDER_GESCHUETZT, stelle)
@@ -504,7 +504,7 @@ def _lies_lasten(
             GeschuetztAngabe(
                 name=name,
                 auswahl=_lies_auswahl(
-                    abschnitt(eintrag, "auswahl", stelle), f"geschuetzter Bereich '{name}'"
+                    abschnitt(eintrag, "auswahl", stelle), f"geschützter Bereich '{name}'"
                 ),
             )
         )
@@ -524,31 +524,31 @@ def vorgabenwarnungen(
     hinweise: list[str] = []
     if voxelgroesse_mm > drucker.min_durchmesser_xy_mm / VOXELTEILER:
         hinweise.append(
-            f"Die Voxelgroesse {voxelgroesse_mm:.3g} mm ist groesser als ein Drittel des "
+            f"Die Voxelgröße {voxelgroesse_mm:.3g} mm ist größer als ein Drittel des "
             f"kleinsten Durchmessers {drucker.min_durchmesser_xy_mm:.3g} mm. Die Faustregel "
-            "verlangt mindestens drei Elemente ueber die Dicke."
+            "verlangt mindestens drei Elemente über die Dicke."
         )
     if 0.0 < drucker.ueberhangwinkel_grad < 45.0:
         hinweise.append(
-            f"Der Ueberhangwinkel {drucker.ueberhangwinkel_grad:.3g} Grad liegt unter 45 Grad. "
-            "Auf einem Wuerfelgitter wirkt er wie 0 Grad -- es sind dann ueberhaupt keine "
-            "Ueberhaenge erlaubt, nur senkrechte Waende."
+            f"Der Überhangwinkel {drucker.ueberhangwinkel_grad:.3g} Grad liegt unter 45 Grad. "
+            "Auf einem Würfelgitter wirkt er wie 0 Grad -- es sind dann überhaupt keine "
+            "Überhänge erlaubt, nur senkrechte Wände."
         )
     if drucker.ueberhangwinkel_grad >= 90.0:
         hinweise.append(
-            "Der Ueberhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das Ergebnis "
-            "kann Stuetzmaterial brauchen."
+            "Der Überhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das Ergebnis "
+            "kann Stützmaterial brauchen."
         )
     if 0.0 < drucker.bruecken_laenge_mm < 2.0 * voxelgroesse_mm:
         hinweise.append(
-            f"Die Brueckenlaenge {drucker.bruecken_laenge_mm:.3g} mm ist kleiner als zwei "
-            f"Voxelkanten ({2 * voxelgroesse_mm:.3g} mm). Bruecken sind damit nicht "
-            "darstellbar und der Brueckenterm bleibt wirkungslos."
+            f"Die Brückenlänge {drucker.bruecken_laenge_mm:.3g} mm ist kleiner als zwei "
+            f"Voxelkanten ({2 * voxelgroesse_mm:.3g} mm). Brücken sind damit nicht "
+            "darstellbar und der Brückenterm bleibt wirkungslos."
         )
     if len(bettflaechen) == 1:
         hinweise.append(
-            f"Es ist nur eine Bettflaeche angegeben ('{bettflaechen[0].name}'). Die "
-            "Kurzsimulation zur Druckausrichtung entfaellt damit."
+            f"Es ist nur eine Bettfläche angegeben ('{bettflaechen[0].name}'). Die "
+            "Kurzsimulation zur Druckausrichtung entfällt damit."
         )
     return tuple(hinweise)
 
@@ -637,7 +637,7 @@ def _finde_materialordner(konfiguration: Path) -> Path:
         if kandidat.is_dir():
             return kandidat
     raise ValueError(
-        f"Neben '{konfiguration}' und darueber wurde kein Ordner 'materials' gefunden. "
+        f"Neben '{konfiguration}' und darüber wurde kein Ordner 'materials' gefunden. "
         "Gib ihn mit dem Argument `materialordner` an."
     )
 

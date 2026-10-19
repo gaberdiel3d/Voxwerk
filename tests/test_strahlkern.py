@@ -96,7 +96,7 @@ def test_beide_kerne_finden_denselben_volumenanteil(name: str):
     anders = np.flatnonzero(mit != ohne)
     assert anders.size == 0, (
         f"{name}: {anders.size} Elemente haben verschiedene Volumenanteile, "
-        f"groesster Unterschied {np.abs(mit - ohne).max():.3g}."
+        f"größter Unterschied {np.abs(mit - ohne).max():.3g}."
     )
 
 

@@ -79,7 +79,7 @@ class Optimierer(ABC):
         """Legt einen Zustand aus `zustand()` zurueck. Leer heisst: nichts tun."""
         if zustand:
             raise ValueError(
-                f"{type(self).__name__} kennt keinen Zustand, uebergeben wurden aber "
+                f"{type(self).__name__} kennt keinen Zustand, übergeben wurden aber "
                 f"{sorted(zustand)}."
             )
 
@@ -89,7 +89,7 @@ def _pruefe_grenzen(bewegungsgrenze: float, x_min: float, x_max: float) -> None:
         raise ValueError(f"Die Bewegungsgrenze muss positiv sein, angegeben ist {bewegungsgrenze}.")
     if not (0.0 <= x_min < x_max <= 1.0):
         raise ValueError(
-            f"Die Schranken muessen 0 <= x_min < x_max <= 1 erfuellen, angegeben sind "
+            f"Die Schranken müssen 0 <= x_min < x_max <= 1 erfüllen, angegeben sind "
             f"x_min = {x_min} und x_max = {x_max}."
         )
 
@@ -129,7 +129,7 @@ class OcOptimierer(Optimierer):
                 f"{ziel_volumenanteil}."
             )
         if not math.isfinite(daempfung) or daempfung <= 0.0:
-            raise ValueError(f"Die Daempfung muss positiv sein, angegeben ist {daempfung}.")
+            raise ValueError(f"Die Dämpfung muss positiv sein, angegeben ist {daempfung}.")
         self.ziel_volumenanteil = float(ziel_volumenanteil)
         self.volumen = volumen
         self.bewegungsgrenze = float(bewegungsgrenze)
@@ -185,16 +185,16 @@ class OcOptimierer(Optimierer):
             if self.ziel_volumenanteil > self.volumen(np.full(werte.size, self.x_max)):
                 raise ValueError(
                     f"Das Zielvolumen {self.ziel_volumenanteil:.4f} ist nicht erreichbar: "
-                    f"Selbst mit der hoechsten zulaessigen Dichte {self.x_max} bleibt der "
-                    "Entwurfsraum darunter. Pruefe die Gewichtsreduktion."
+                    f"Selbst mit der höchsten zulässigen Dichte {self.x_max} bleibt der "
+                    "Entwurfsraum darunter. Prüfe die Gewichtsreduktion."
                 )
             return dickster
         if self.volumen(duennster) > self.ziel_volumenanteil:
             if self.ziel_volumenanteil < self.volumen(np.full(werte.size, self.x_min)):
                 raise ValueError(
                     f"Das Zielvolumen {self.ziel_volumenanteil:.4f} ist nicht erreichbar: "
-                    f"Selbst mit der niedrigsten zulaessigen Dichte {self.x_min} bleibt der "
-                    "Entwurfsraum darueber. Pruefe die Gewichtsreduktion."
+                    f"Selbst mit der niedrigsten zulässigen Dichte {self.x_min} bleibt der "
+                    "Entwurfsraum darüber. Prüfe die Gewichtsreduktion."
                 )
             return duennster
 
@@ -270,14 +270,14 @@ class MmaOptimierer(Optimierer):
         werte = np.asarray(x, dtype=np.float64)
         if werte.shape != (self.anzahl_variablen,):
             raise ValueError(
-                f"Die Entwurfsvariablen muessen die Form ({self.anzahl_variablen},) haben, "
+                f"Die Entwurfsvariablen müssen die Form ({self.anzahl_variablen},) haben, "
                 f"angegeben ist {werte.shape}."
             )
         g = np.asarray(bedingungen, dtype=np.float64).ravel()
         dg = np.asarray(d_bedingungen, dtype=np.float64).reshape(g.size, werte.size)
         if g.size != self.anzahl_bedingungen:
             raise ValueError(
-                f"Es wurden {g.size} Bedingungen uebergeben, erwartet werden "
+                f"Es wurden {g.size} Bedingungen übergeben, erwartet werden "
                 f"{self.anzahl_bedingungen}."
             )
         antworten = np.concatenate([[float(ziel)], g])
@@ -336,7 +336,7 @@ class MmaOptimierer(Optimierer):
             if feld.shape != (self.anzahl_variablen,):
                 raise ValueError(
                     f"Das Feld '{name}' des Optimiererzustands hat {feld.size} Werte, das "
-                    f"Problem hat aber {self.anzahl_variablen} Entwurfsvariablen. Gehoert der "
+                    f"Problem hat aber {self.anzahl_variablen} Entwurfsvariablen. Gehört der "
                     "Checkpoint zu dieser Aufgabe?"
                 )
             setattr(self._mma, name, feld)

@@ -1,15 +1,15 @@
 # Benennung: Konzeptsignaturen und Code
 
 Das Konzept skizziert die Schnittstellen im Abschnitt "Schnittstellen (nur
-Signaturen)" mit englischen Namen und haelt ausdruecklich fest: "Namen duerfen
-sich mit Begruendung aendern, die Aufgaben nicht."
+Signaturen)" mit englischen Namen und haelt ausdrücklich fest: "Namen dürfen
+sich mit Begruendung ändern, die Aufgaben nicht."
 
-**Begruendung fuer deutsche Namen im Code.** Das Konzept selbst, alle Kommentare,
+**Begruendung für deutsche Namen im Code.** Das Konzept selbst, alle Kommentare,
 die Dokumentation und vor allem die vom Konzept verlangten Fehlermeldungen
 ("eine klare deutsche Fehlermeldung und Abbruch") sind deutsch. Englische
 Bezeichner daneben haetten ein Gemisch ergeben, in dem man bei jedem Namen
 ueberlegen muss, welcher Sprache er folgt. Die Aufgaben der Bausteine sind
-unveraendert.
+unverändert.
 
 Ausgenommen bleiben Namen, die von aussen vorgegeben sind: numpy, scipy, pyMOTO,
 CalculiX-Schluesselwoerter und die Felder der Konfigurationsdatei.
@@ -41,22 +41,22 @@ CalculiX-Schluesselwoerter und die Felder der Konfigurationsdatei.
 
 Zwei Namen bleiben englisch: `FEOperator`, weil er im Konzept als feststehender
 Begriff auftritt, und `solve`, weil es die Methode ist, die auch die Loeser von
-SciPy, pyMOTO und pyamg tragen -- ein deutscher Name waere dort nur eine
-zusaetzliche Huelle.
+SciPy, pyMOTO und pyamg tragen -- ein deutscher Name wäre dort nur eine
+zusätzliche Huelle.
 
-## Abweichung vom Konzept, die hier festgehalten gehoert
+## Abweichung vom Konzept, die hier festgehalten gehört
 
-Das Konzept fuehrt das Materialmodell als eine Einheit (`MaterialModel`). Im
+Das Konzept führt das Materialmodell als eine Einheit (`MaterialModel`). Im
 Code ist es geteilt:
 
-- `OrthotropeKennwerte` traegt die fuenf unabhaengigen Steifigkeitswerte und
+- `OrthotropeKennwerte` trägt die fuenf unabhaengigen Steifigkeitswerte und
   rechnet daraus Nachgiebigkeit, Konstitutivmatrix und E(alpha).
-- `Werkstoffprofil` traegt das, was in `materials/*.yaml` steht: diese
+- `Werkstoffprofil` trägt das, was in `materials/*.yaml` steht: diese
   Kennwerte, die Festigkeiten, Dichte, Sicherheitsfaktor, Streuung,
-  Datenqualitaet und Probenprofil.
+  Datenqualität und Probenprofil.
 
 Grund: Die Steifigkeit wird in jeder Iteration gebraucht, der Rest nur bei der
-Pruefung und im Bericht. Die Trennung haelt den heissen Pfad frei von Angaben,
-die dort nichts zu suchen haben, und macht die Steifigkeitsrechnung fuer sich
-testbar. Die Aufgabe des Konzepts -- eine Quelle fuer Optimierung und Nachweis
+Prüfung und im Bericht. Die Trennung haelt den heissen Pfad frei von Angaben,
+die dort nichts zu suchen haben, und macht die Steifigkeitsrechnung für sich
+testbar. Die Aufgabe des Konzepts -- eine Quelle für Optimierung und Nachweis
 -- bleibt erfuellt, weil beide dieselben Objekte benutzen.

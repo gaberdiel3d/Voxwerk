@@ -172,7 +172,7 @@ class TestDerTextIstLesbar:
     def test_umlaute_bleiben_umlaute(self, gelesen, tmp_path):
         """`allow_unicode`, sonst steht da \\u00e4 statt a-Umlaut."""
         ziel = tmp_path / "lauf.yaml"
-        geaendert = _mit_namen(gelesen, "Lager aussen (Flaeche)")
+        geaendert = _mit_namen(gelesen, "Lager außen (Fläche)")
         schreibe_konfiguration(ziel, geaendert)
         assert "\\u" not in ziel.read_text(encoding="utf-8")
 

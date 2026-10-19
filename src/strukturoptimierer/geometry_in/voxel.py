@@ -46,7 +46,7 @@ class Voxelisierung:
 
     gitter: Gitter
     im_koerper: np.ndarray
-    """Boolesche Maske (nel,): Element gehoert zum Bauteil."""
+    """Boolesche Maske (nel,): Element gehört zum Bauteil."""
 
     netzvolumen_mm3: float
     """Volumen des Eingabenetzes, zum Vergleich."""
@@ -60,8 +60,8 @@ class Voxelisierung:
             )
         if not np.any(maske):
             raise ValueError(
-                "Kein einziges Voxel liegt im Bauteil. Pruefe die Voxelgroesse -- sie ist "
-                "vermutlich groesser als das Bauteil."
+                "Kein einziges Voxel liegt im Bauteil. Prüfe die Voxelgröße -- sie ist "
+                "vermutlich größer als das Bauteil."
             )
         kopie = np.array(maske, copy=True)
         kopie.flags.writeable = False
@@ -102,9 +102,9 @@ def baue_gitter(netz, voxelgroesse_mm: float, rand_voxel: int = 1) -> Gitter:
             "Typische Fehler": "Netz ohne Polster am Rand").
     """
     if not math.isfinite(voxelgroesse_mm) or voxelgroesse_mm <= 0.0:
-        raise ValueError(f"Die Voxelgroesse muss positiv sein, angegeben ist {voxelgroesse_mm}.")
+        raise ValueError(f"Die Voxelgröße muss positiv sein, angegeben ist {voxelgroesse_mm}.")
     if rand_voxel < 0:
-        raise ValueError(f"Die Randlagen duerfen nicht negativ sein, angegeben ist {rand_voxel}.")
+        raise ValueError(f"Die Randlagen dürfen nicht negativ sein, angegeben ist {rand_voxel}.")
 
     h = float(voxelgroesse_mm)
     unten = np.asarray(netz.bounds[0], dtype=np.float64)
@@ -120,8 +120,8 @@ def baue_gitter(netz, voxelgroesse_mm: float, rand_voxel: int = 1) -> Gitter:
     groesse_mm = anzahl * h
     if float(np.prod(groesse_mm)) / h**3 > 5e7:
         raise ValueError(
-            f"Das Gitter haette {int(np.prod(anzahl)):,} Elemente. Das sprengt den "
-            "Arbeitsspeicher -- waehle eine groessere Voxelgroesse. (Gemessen in Spike A: "
+            f"Das Gitter hätte {int(np.prod(anzahl)):,} Elemente. Das sprengt den "
+            "Arbeitsspeicher -- wähle eine größere Voxelgröße. (Gemessen in Spike A: "
             "bei 153.600 Elementen sind bereits 7,5 GB belegt.)"
         )
 
@@ -180,7 +180,7 @@ def _im_netz(netz, punkte: np.ndarray) -> np.ndarray:
             ergebnis[anfang:ende] = np.asarray(netz.contains(punkte[anfang:ende]), dtype=bool)
         except ModuleNotFoundError as fehler:  # pragma: no cover - haengt an der Umgebung
             raise RuntimeError(
-                "Die Punkt-in-Koerper-Abfrage von trimesh braucht das Paket 'rtree'. "
+                "Die Punkt-in-Körper-Abfrage von trimesh braucht das Paket 'rtree'. "
                 "Umgebung neu einrichten: "
                 "powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1"
             ) from fehler
@@ -238,8 +238,8 @@ def voxelisiere(netz, gitter: Gitter, genau: bool = True) -> Voxelisierung:
     if not netz.is_watertight:
         raise ValueError(
             "Das Netz ist nicht wasserdicht. Dann ist nicht festgelegt, was innen und was "
-            "aussen ist, und die Voxelisierung waere Raten. Netz im CAD oder mit pymeshfix "
-            "schliessen."
+            "außen ist, und die Voxelisierung wäre Raten. Netz im CAD oder mit pymeshfix "
+            "schließen."
         )
     im_koerper = _im_netz(netz, gitter.elementmittelpunkte())
 
@@ -276,9 +276,7 @@ def volumenanteil(
             Teil auf die Randelemente beschraenken.
     """
     if stuetzstellen < 1:
-        raise ValueError(
-            f"Es braucht mindestens eine Stuetzstelle, angegeben sind {stuetzstellen}."
-        )
+        raise ValueError(f"Es braucht mindestens eine Stützstelle, angegeben sind {stuetzstellen}.")
     if not netz.is_watertight:
         raise ValueError("Das Netz ist nicht wasserdicht; siehe `voxelisiere`.")
 

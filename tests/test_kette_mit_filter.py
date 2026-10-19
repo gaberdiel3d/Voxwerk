@@ -320,7 +320,7 @@ class TestFestigkeitDurchDieGanzeKette:
         assert [b.normierung for b in f.bedingungen] == eingefroren
         skala = max(np.abs(numerisch).max(), 1e-30)
         assert np.abs(analytisch - numerisch).max() / skala < 2e-4, (
-            f"groesste Abweichung {np.abs(analytisch - numerisch).max():.3e} bei Skala {skala:.3e}"
+            f"größte Abweichung {np.abs(analytisch - numerisch).max():.3e} bei Skala {skala:.3e}"
         )
 
     def test_ohne_bedingung_bleibt_alles_wie_vorher(self):
@@ -422,7 +422,7 @@ class TestLaufMitFestigkeitsbedingung:
 
         unbeschraenkt = schleifenauslastung(a, ohne.dichte)
         assert unbeschraenkt > 1.0, (
-            "Der Pruefkoerper ist zu schwach belastet: Die Bedingung waere auch "
+            "Der Pruefkoerper ist zu schwach belastet: Die Bedingung wäre auch "
             f"ohne Zutun eingehalten ({unbeschraenkt:.3f})."
         )
 
@@ -431,7 +431,7 @@ class TestLaufMitFestigkeitsbedingung:
             f"Die Bedingung ist am Ende verletzt: G = {erreicht:.3f}"
         )
         assert schleifenauslastung(a, mit.dichte) <= 1.0 + self.TOLERANZ, (
-            "G haelt, aber die Groesse, die es annaehert, nicht -- dann hat die "
+            "G hält, aber die Größe, die es annaehert, nicht -- dann hat die "
             "P-Norm das Maximum verfehlt."
         )
 
@@ -445,7 +445,7 @@ class TestLaufMitFestigkeitsbedingung:
         a, _ohne, mit = self._laeufe()
         ziel = 1.0 - a.ziel.gewichtsreduktion_prozent / 100.0
         assert mit.volumenanteil <= ziel + 1e-3, (
-            f"Volumen {mit.volumenanteil:.4f} ueber dem Ziel {ziel:.4f}"
+            f"Volumen {mit.volumenanteil:.4f} über dem Ziel {ziel:.4f}"
         )
 
     def test_die_bedingung_kostet_steifigkeit(self):

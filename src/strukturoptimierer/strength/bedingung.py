@@ -67,7 +67,7 @@ class Bedingungswert:
     """Die P-Norm selbst, ohne Normierung."""
 
     hoechste: float
-    """Die hoechste Auslastung eines einzelnen Elements -- das Ziel der Norm."""
+    """Die höchste Auslastung eines einzelnen Elements -- das Ziel der Norm."""
 
     normierung: float
     """Das `c_k`, mit dem gerechnet wurde."""
@@ -107,7 +107,7 @@ class Festigkeitsbedingung:
             )
         if not np.isfinite(daempfung) or not 0.0 < daempfung <= 1.0:
             raise ValueError(
-                f"Die Daempfung muss zwischen 0 und 1 liegen (Konzept: 0,5), angegeben ist "
+                f"Die Dämpfung muss zwischen 0 und 1 liegen (Konzept: 0,5), angegeben ist "
                 f"{daempfung}."
             )
         aus = np.asarray(ausgenommen, dtype=bool).ravel()
@@ -124,7 +124,7 @@ class Festigkeitsbedingung:
             raise ValueError(
                 "Es ist kein Element bewertbar: Alle aktiven Elemente liegen in der "
                 "Lasteinleitungszone. Dann hat die Festigkeitsbedingung keinen Gegenstand "
-                "-- das Bauteil ist zu klein gegenueber den Auswahlen."
+                "-- das Bauteil ist zu klein gegenüber den Auswahlen."
             )
         self.profil = profil
         self.p = int(p)

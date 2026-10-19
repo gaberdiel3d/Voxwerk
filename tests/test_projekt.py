@@ -85,7 +85,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
 
         def scheitert(*_args, **_kwargs):
             raise RuntimeError(
-                "Der AMG-Loeser hat nach 2000 Iterationen ein Residuum von 1.7e-01 "
+                "Der AMG-Löser hat nach 2000 Iterationen ein Residuum von 1.7e-01 "
                 "statt der geforderten 1.0e-07."
             )
 
@@ -115,7 +115,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
         text = (ziel / "bericht.html").read_text(encoding="utf-8")
         assert "gescheitert" in text.lower()
         assert "freischwebende Materialinseln" in text
-        assert "keine Festigkeitspruefung uebergeben" not in text
+        assert "keine Festigkeitsprüfung übergeben" not in text
 
     def test_es_steht_auch_in_den_warnungen(self, projekt: Path, monkeypatch):
         """Wer nur die Warnungen liest, darf es nicht uebersehen."""
@@ -124,7 +124,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
         monkeypatch.setattr(
             modul,
             "pruefe_festigkeit",
-            lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("Residuum zu gross")),
+            lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("Residuum zu groß")),
         )
         ziel = projekt.parent / "ergebnis"
         modul.rechne_projekt(projekt, ziel, iterationen=3, melde=lambda _z: None)
@@ -139,7 +139,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
         monkeypatch.setattr(
             modul,
             "pruefe_festigkeit",
-            lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("Residuum zu gross")),
+            lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("Residuum zu groß")),
         )
         zeilen: list[str] = []
         modul.rechne_projekt(

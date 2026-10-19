@@ -20,7 +20,7 @@ noch durch Klicken pruefen laesst.
 Die Massen haengen am voxelisierten Bauteil, und der Aufbau kostet Zeit
 (gemessen 8,8 s am Beispielteil, siehe `befunde.md`). Die
 **Gewichtsreduktion** aendert daran nichts -- sie ist reine Arithmetik auf
-der Ausgangsmasse und wird sofort angezeigt. Die **Voxelgroesse** aendert
+der Ausgangsmasse und wird sofort angezeigt. Die **Voxelgröße** aendert
 die Voxelisierung; dort steht die Anzeige auf "veraltet", bis der Nutzer
 'Uebernehmen' drueckt. Lieber eine ehrlich veraltete Zahl als ein Fenster,
 das bei jedem Zug am Schieber einfriert.
@@ -56,19 +56,19 @@ Gerechnet wird mit demselben Weg wie bei
 
 <h3>Der Reihe nach</h3>
 <ol>
-<li><b>Datei &rarr; Oeffnen</b>: eine Konfigurationsdatei. Das Bauteil wird
+<li><b>Datei &rarr; Öffnen</b>: eine Konfigurationsdatei. Das Bauteil wird
 geladen und voxelisiert; das dauert einen Moment.</li>
 <li><b>Schieber stellen.</b> Die Gewichtsreduktion rechnet sofort um --
 Ausgangsmasse, Zielmasse und die erwartete Bauteilmasse stehen daneben. Wer
 die Zielmasse eintippt, stellt damit den Prozentwert um.</li>
-<li><b>Markieren</b> (oben rechts): Lager, Kraft oder Bettflaeche auf eine
-Flaeche des Bauteils klicken. Voreingestellt ist <i>aus</i>, damit Drehen
+<li><b>Markieren</b> (oben rechts): Lager, Kraft oder Bettfläche auf eine
+Fläche des Bauteils klicken. Voreingestellt ist <i>aus</i>, damit Drehen
 und Zoomen nichts setzt.</li>
-<li><b>Uebernehmen</b>, wenn die Voxelgroesse oder die Druckerwerte
-geaendert wurden -- nur dann wird neu voxelisiert.</li>
-<li><b>Pruefansicht</b>: alle abgeleiteten Groessen, die internen Konstanten
+<li><b>Übernehmen</b>, wenn die Voxelgröße oder die Druckerwerte
+geändert wurden -- nur dann wird neu voxelisiert.</li>
+<li><b>Prüfansicht</b>: alle abgeleiteten Größen, die internen Konstanten
 und die Warnungen, bevor gerechnet wird.</li>
-<li><b>Generieren</b>: der Lauf. Das Fenster bleibt bedienbar; unten laeuft
+<li><b>Generieren</b>: der Lauf. Das Fenster bleibt bedienbar; unten läuft
 das Protokoll mit, und die Restzeit wird ab der vierten Iteration
 hochgerechnet.</li>
 </ol>
@@ -76,13 +76,13 @@ hochgerechnet.</li>
 <h3>Was man wissen sollte</h3>
 <ul>
 <li>Die <b>Gewichtsreduktion</b> bezieht sich auf den Entwurfsraum
-<b>ohne</b> die geschuetzten Bereiche. Gedruckt wird mehr -- die erwartete
+<b>ohne</b> die geschützten Bereiche. Gedruckt wird mehr -- die erwartete
 Bauteilmasse steht deshalb daneben.</li>
-<li>Die <b>Voxelgroesse</b> darf hoechstens ein Drittel des kleinsten
-Durchmessers betragen. Darueber wird gewarnt, nicht gesperrt.</li>
+<li>Die <b>Voxelgröße</b> darf höchstens ein Drittel des kleinsten
+Durchmessers betragen. Darüber wird gewarnt, nicht gesperrt.</li>
 <li><b>Speichern</b> schreibt die Konfigurationsdatei neu. Kommentare darin
 gehen dabei verloren -- YAML verliert sie schon beim Lesen.</li>
-<li>Der Nachweis am geglaetteten Tetraedernetz laeuft <b>nicht</b> aus
+<li>Der Nachweis am geglätteten Tetraedernetz läuft <b>nicht</b> aus
 diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 </ul>
 """
@@ -130,7 +130,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _baue_menue(self) -> None:
         datei = self.menuBar().addMenu("&Datei")
-        oeffnen = QtGui.QAction("&Oeffnen ...", self)
+        oeffnen = QtGui.QAction("&Öffnen ...", self)
         oeffnen.setShortcut(QtGui.QKeySequence.StandardKey.Open)
         oeffnen.triggered.connect(self._oeffnen_waehlen)
         datei.addAction(oeffnen)
@@ -153,7 +153,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         geteilt.setStretchFactor(1, 1)
         geteilt.setSizes([380, 820])
         self.setCentralWidget(geteilt)
-        self.statusBar().showMessage("Keine Konfiguration geoeffnet.")
+        self.statusBar().showMessage("Keine Konfiguration geöffnet.")
 
     def _baue_dialog(self) -> QtWidgets.QWidget:
         rahmen = QtWidgets.QWidget()
@@ -188,7 +188,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._voxel = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
         self._voxel.setRange(int(KLEINSTE_KANTE_MM * SCHIEBER_JE_MM), 200)
         self._voxel.valueChanged.connect(self._voxel_geaendert)
-        bereich.zeile("Voxelgroesse", self._voxel)
+        bereich.zeile("Voxelgröße", self._voxel)
 
         self._voxeltext = QtWidgets.QLabel("—")
         self._voxeltext.setWordWrap(True)
@@ -204,7 +204,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self._knopf_kalibrieren = QtWidgets.QPushButton("Kalibrieren")
         self._knopf_kalibrieren.setToolTip(
-            "Misst an zwei Voxelgroessen, damit der Schieber eine Rechenzeit zeigen kann."
+            "Misst an zwei Voxelgrößen, damit der Schieber eine Rechenzeit zeigen kann."
         )
         self._knopf_kalibrieren.clicked.connect(self._kalibrieren)
         bereich.zeile("", self._knopf_kalibrieren)
@@ -259,9 +259,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._winkel = self._zahl(" Grad", 0.0, 90.0, 1)
         self._bruecke = self._zahl(" mm", 0.0, 500.0, 1)
         self._durchmesser = self._zahl(" mm", 0.01, 100.0, 2)
-        bereich.zeile("Schichthoehe", self._schichthoehe)
-        bereich.zeile("Ueberhangwinkel", self._winkel)
-        bereich.zeile("Brueckenlaenge", self._bruecke)
+        bereich.zeile("Schichthöhe", self._schichthoehe)
+        bereich.zeile("Überhangwinkel", self._winkel)
+        bereich.zeile("Brückenlänge", self._bruecke)
         bereich.zeile("kleinster Durchmesser XY", self._durchmesser)
         self._drucker = bereich
         return bereich
@@ -297,9 +297,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _baue_knoepfe(self) -> QtWidgets.QHBoxLayout:
         reihe = QtWidgets.QHBoxLayout()
-        self._knopf_uebernehmen = QtWidgets.QPushButton("Uebernehmen")
+        self._knopf_uebernehmen = QtWidgets.QPushButton("Übernehmen")
         self._knopf_uebernehmen.clicked.connect(self._uebernehmen)
-        self._knopf_pruefen = QtWidgets.QPushButton("Pruefansicht")
+        self._knopf_pruefen = QtWidgets.QPushButton("Prüfansicht")
         self._knopf_pruefen.clicked.connect(self._zeige_pruefansicht)
         self._knopf_rechnen = QtWidgets.QPushButton("Generieren")
         self._knopf_rechnen.clicked.connect(self._generieren)
@@ -477,8 +477,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bauteil.setText(
             f"<b>{k.bauraum_datei.name}</b><br>Lage: {k.richtung_wahl}, "
             f"{_anzahl(len(k.lager), 'Lager', 'Lager')}, "
-            f"{_anzahl(len(k.kraefte), 'Kraft', 'Kraefte')}, "
-            f"{_anzahl(len(k.geschuetzt), 'geschuetzter Bereich', 'geschuetzte Bereiche')}"
+            f"{_anzahl(len(k.kraefte), 'Kraft', 'Kräfte')}, "
+            f"{_anzahl(len(k.geschuetzt), 'geschützter Bereich', 'geschützte Bereiche')}"
         )
 
     def _setze_bedienbar(self, an: bool) -> None:
@@ -566,7 +566,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._material.aktualisiere()
         if abweichend:
             self.statusBar().showMessage(
-                "Der Sicherheitsfaktor weicht vom Profil ab. Er gehoert **ins Profil** -- "
+                "Der Sicherheitsfaktor weicht vom Profil ab. Er gehört **ins Profil** -- "
                 "'Profil speichern' schreibt ihn dorthin; sonst wird weiter mit dem "
                 "Wert aus der Datei gerechnet.",
                 10000,
@@ -591,7 +591,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self,
             "Profil speichern",
             "Dateiname des Profils (ein neuer Name legt ein eigenes Profil an;\n"
-            "der alte ueberschreibt es fuer **alle** Projekte, die es nennen):",
+            "der alte überschreibt es für **alle** Projekte, die es nennen):",
             text=self.konfiguration.material_name,
         )
         if not ok or not name.strip():
@@ -615,7 +615,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._veraltet = True
         self._material.aktualisiere()
         self.statusBar().showMessage(
-            f"Profil geschrieben: {ziel}. 'Uebernehmen' rechnet damit weiter.", 10000
+            f"Profil geschrieben: {ziel}. 'Übernehmen' rechnet damit weiter.", 10000
         )
 
     def _druckerprofil_gewaehlt(self, name: str) -> None:
@@ -661,7 +661,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         self._setze_bedienbar(False)
         self._knopf_kalibrieren.setEnabled(False)
-        self.statusBar().showMessage("Kalibrieren laeuft ...")
+        self.statusBar().showMessage("Kalibrieren läuft ...")
         self._kalibrierung = Kalibrierung(
             self.aktuelle_konfiguration(),
             self.konfiguration.richtung_wahl,
@@ -679,7 +679,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_voxel()
         bereich = sorted(p.elemente for p in self._messpunkte)
         self.statusBar().showMessage(
-            f"Kalibriert ueber {bereich[0]} bis {bereich[-1]} Elemente.", 8000
+            f"Kalibriert über {bereich[0]} bis {bereich[-1]} Elemente.", 8000
         )
 
     def _kalibrierung_gescheitert(self, meldung: str) -> None:
@@ -691,9 +691,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _zeige_voxel(self) -> None:
         h = self._voxel.value() / SCHIEBER_JE_MM
         grenze = groesste_voxelgroesse_mm(self._durchmesser.value())
-        text = f"{h:.2f} mm (hoechstens {grenze:.2f} mm)"
+        text = f"{h:.2f} mm (höchstens {grenze:.2f} mm)"
         if self.aufbau is not None and self._veraltet:
-            text += " — Anzeige veraltet, 'Uebernehmen' drueckt neu durch"
+            text += " — Anzeige veraltet, 'Übernehmen' drückt neu durch"
         self._voxeltext.setText(text)
 
         if self.aufbau is not None:
@@ -717,7 +717,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._ausgangsmasse.setText(f"{bild.entwurfsraum_g:.2f} g")
         self._bauteilmasse.setText(
-            f"{bild.bauteil_g:.2f} g  (davon {bild.geschuetzt_g:.2f} g geschuetzt)"
+            f"{bild.bauteil_g:.2f} g  (davon {bild.geschuetzt_g:.2f} g geschützt)"
         )
         self._zielmasse.blockSignals(True)
         self._zielmasse.setValue(bild.ziel_entwurfsraum_g / self._gramm_je_einheit())
@@ -814,12 +814,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.statusBar().showMessage(
             f"{g.nelx} x {g.nely} x {g.nelz} = {g.nel} Elemente, "
             f"Voxelvolumen {self.aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen  |  "
-            f"{z.get('geschuetzt', 0)} geschuetzte Elemente, {z.get('lager', 0)} gelagerte "
-            f"Knoten, {_anzahl(z.get('lastfaelle', 0), 'Lastfall', 'Lastfaelle')}"
+            f"{z.get('geschuetzt', 0)} geschützte Elemente, {z.get('lager', 0)} gelagerte "
+            f"Knoten, {_anzahl(z.get('lastfaelle', 0), 'Lastfall', 'Lastfälle')}"
         )
 
     def _zeige_modell(self) -> None:
-        """Bauteil, geschuetzte Bereiche, Lager und Kraefte -- siehe `szene`."""
+        """Bauteil, geschützte Bereiche, Lager und Kräfte -- siehe `szene`."""
         if self.aufbau is None:
             return
         self.gezeigt = zeichne(self.ansicht, self.aufbau)
@@ -853,19 +853,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         treffer = self._picke()
         if treffer is None:
-            self.statusBar().showMessage("Daneben -- es wurde keine Flaeche getroffen.", 4000)
+            self.statusBar().showMessage("Daneben -- es wurde keine Fläche getroffen.", 4000)
             return
         ort, normale = treffer
 
         try:
             if art == "bettflaeche":
-                name = self._frage_nach_namen("Bettflaeche", f"richtung{len(self._neue) + 1}")
+                name = self._frage_nach_namen("Bettfläche", f"richtung{len(self._neue) + 1}")
                 if name is None:
                     return
                 flaeche = bettflaeche_aus_klick(self.aufbau.system, ort, normale, name=name)
                 self._neue.append(("bettflaeche", flaeche, None, None))
                 self.statusBar().showMessage(
-                    f"Bettflaeche '{flaeche.name}' vorgemerkt: Punkt "
+                    f"Bettfläche '{flaeche.name}' vorgemerkt: Punkt "
                     f"{_punkttext(flaeche.punkt_mm)}, Normale {_punkttext(flaeche.normale)} "
                     "(im CAD-System).",
                     8000,
@@ -935,7 +935,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _frage_nach_namen(self, was: str, vorschlag: str) -> str | None:
         """Ein Name gehoert dazu -- er steht spaeter in der Datei."""
         name, ok = QtWidgets.QInputDialog.getText(
-            self, was, f"Name fuer diese {was}:", text=vorschlag
+            self, was, f"Name für diese {was}:", text=vorschlag
         )
         if not ok or not name.strip():
             return None
@@ -955,10 +955,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is None:
             return
         bericht = pruefansicht(self.aufbau.aufgabe, warnungen=self.aufbau.warnungen)
-        self._zeige_seite("Pruefansicht", als_html(bericht))
+        self._zeige_seite("Prüfansicht", als_html(bericht))
 
     def _markierungen(self, k):
-        """Die angeklickten Lager, Kraefte und Bettflaechen dazunehmen.
+        """Die angeklickten Lager, Kräfte und Bettflaechen dazunehmen.
 
         **Dazu, nicht statt.** Was in der Datei steht, bleibt stehen -- ein
         Klick ergaenzt die Aufgabe, er wirft nichts weg. Wer etwas loeschen
@@ -1010,8 +1010,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             antwort = QtWidgets.QMessageBox.question(
                 self,
                 "Generieren",
-                "Die Voxelisierung ist nicht auf dem Stand des Dialogs. "
-                "Erst 'Uebernehmen' druecken?",
+                "Die Voxelisierung ist nicht auf dem Stand des Dialogs. Erst 'Übernehmen' drücken?",
             )
             if antwort == QtWidgets.QMessageBox.StandardButton.Yes:
                 return
@@ -1130,7 +1129,7 @@ def _punkttext(werte) -> str:
 
 
 def _anzahl(n: int, einzahl: str, mehrzahl: str) -> str:
-    """ "1 Kraft" statt "1 Kraefte" -- es liest ein Mensch."""
+    """ "1 Kraft" statt "1 Kräfte" -- es liest ein Mensch."""
     return f"{n} {einzahl if n == 1 else mehrzahl}"
 
 

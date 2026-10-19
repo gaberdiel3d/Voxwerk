@@ -101,7 +101,7 @@ class TestFlaechenlastAufEbene:
 
     def test_eine_ebene_ohne_material_wird_gemeldet(self):
         gitter, dichte = volles_voxelmodell()
-        with pytest.raises(ValueError, match="keine Flaeche"):
+        with pytest.raises(ValueError, match="keine Fläche"):
             flaechenlast_auf_ebene(
                 gitter, dichte > 0.5, achse=0, ebene_mm=LAENGE + 5.0, spannung_mpa=(1.0, 0, 0)
             )
@@ -329,8 +329,7 @@ class TestVerfeinerung:
             abweichungen.append(vergleich.abweichung)
 
         assert abweichungen[1] < 0.5 * abweichungen[0], (
-            f"Die Abweichung faellt nicht deutlich: {abweichungen[0]:+.2%} -> "
-            f"{abweichungen[1]:+.2%}"
+            f"Die Abweichung fällt nicht deutlich: {abweichungen[0]:+.2%} -> {abweichungen[1]:+.2%}"
         )
 
     def test_ohne_boolean_wird_die_fehlende_lagerebene_erklaert(self):

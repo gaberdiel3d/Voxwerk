@@ -30,13 +30,13 @@ class Laufwerk(QtCore.QThread):
     """Faehrt `rechne_projekt` und meldet, was dabei herauskommt."""
 
     meldung = QtCore.Signal(str)
-    """Eine Zeile, wie sie die Kommandozeile ausgeben wuerde."""
+    """Eine Zeile, wie sie die Kommandozeile ausgeben würde."""
 
     fortschritt = QtCore.Signal(int, int)
-    """Gefahrene und geplante Iterationen -- fuer den Balken."""
+    """Gefahrene und geplante Iterationen -- für den Balken."""
 
     fertig = QtCore.Signal(int, str)
-    """Rueckgabewert und Ausgabeordner."""
+    """Rückgabewert und Ausgabeordner."""
 
     gescheitert = QtCore.Signal(str)
     """Die Meldung eines Fehlers, in Worten und nicht als Abbruchspur."""

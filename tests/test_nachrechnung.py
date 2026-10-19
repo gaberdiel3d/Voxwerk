@@ -165,7 +165,7 @@ class TestDasNaechsteVolumen:
     def test_bei_r_gleich_eins_gaebe_es_nichts_zu_tun(self):
         """Kein stiller Rueckgabewert: Wer die Formel bei `r <= 1` aufruft,
         hat die Abbruchbedingung vergessen, und das soll auffallen."""
-        with pytest.raises(ValueError, match="nur bei einer Ueberschreitung"):
+        with pytest.raises(ValueError, match="nur bei einer Überschreitung"):
             naechster_volumenanteil(0.40, 1.0)
 
     @pytest.mark.parametrize("anteil", [0.0, -0.1, 1.5, float("nan")])
@@ -418,7 +418,7 @@ class TestDasZielDesNutzers:
         assert a.ziel.gewichtsreduktion_prozent == pytest.approx(60.0)
 
     def test_ein_unmoegliches_ziel_wird_mit_grund_gemeldet(self):
-        with pytest.raises(ValueError, match="Nachrechnung kaeme auf"):
+        with pytest.raises(ValueError, match="Nachrechnung käme auf"):
             aufgabe_mit_volumenanteil(aufgabe(), 0.99)
 
 
@@ -472,11 +472,11 @@ class TestDieVorabpruefung:
         a = kragarm(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=120.0)
         lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=25), verfahren="direkt")
         erster = beurteile(a, lauf.ergebnis)
-        assert not erster.haelt, "Der Pruefkoerper haelt schon -- dann prueft der Test nichts."
+        assert not erster.haelt, "Der Pruefkoerper hält schon -- dann prueft der Test nichts."
 
         laeufer = Laeuferattrappe(0.5)
         vorschlag = rechne_nach(a, erster, laeufer)
-        assert laeufer.anteile == [], "Es wurde gerechnet, obwohl voll gefuellt nicht haelt."
+        assert laeufer.anteile == [], "Es wurde gerechnet, obwohl voll gefüllt nicht hält."
         assert vorschlag.grund == GRUND_VOLL_REICHT_NICHT
         assert vorschlag.empfohlen is None
 
@@ -514,7 +514,7 @@ class TestDieNachrechnungRechnetWirklich:
         erst = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt", mit_festigkeit=True)
         erster = beurteile(a, erst.ergebnis)
         assert not erster.haelt, (
-            f"Der Pruefkoerper haelt schon ohne Nachrechnung (r = {erster.r:.3f}) -- "
+            f"Der Pruefkoerper hält schon ohne Nachrechnung (r = {erster.r:.3f}) -- "
             "dann prueft der Test die Nachrechnung gar nicht."
         )
 
@@ -577,7 +577,7 @@ class TestDieWarnung:
         assert vorschlag.grund == GRUND_ERSTER_HAELT
         assert vorschlag.haelt
         assert len(vorschlag.warnungen) == 1
-        assert "nicht erfuellbar" in vorschlag.warnungen[0]
+        assert "nicht erfüllbar" in vorschlag.warnungen[0]
         assert "1.070" in vorschlag.warnungen[0]
 
     def test_ein_erfuelltes_g_wird_nicht_gewarnt(self):

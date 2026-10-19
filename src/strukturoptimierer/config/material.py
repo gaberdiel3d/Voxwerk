@@ -136,8 +136,8 @@ def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
     if profil.sicherheitsfaktor < 1.0:
         raise ValueError(
             f"Der Sicherheitsfaktor muss mindestens 1 sein, angegeben ist "
-            f"{profil.sicherheitsfaktor:g}. Ein Wert darunter hiesse, mehr Spannung "
-            "zuzulassen als der Werkstoff traegt."
+            f"{profil.sicherheitsfaktor:g}. Ein Wert darunter hieße, mehr Spannung "
+            "zuzulassen als der Werkstoff trägt."
         )
 
     daten = {

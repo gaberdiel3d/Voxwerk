@@ -58,12 +58,12 @@ class FEOperator:
             # Auskunft -- und ohne Lager ist die Aufgabe ohnehin nicht loesbar.
             raise ValueError(
                 "Das FE-Modell braucht mindestens einen gesperrten Freiheitsgrad. Ohne Lager "
-                "ist die Steifigkeitsmatrix singulaer, und der Zusammenbauer von pyMOTO kommt "
+                "ist die Steifigkeitsmatrix singulär, und der Zusammenbauer von pyMOTO kommt "
                 "mit einer leeren Lagerliste nicht zurecht."
             )
         if self.gesperrte_dofs.min() < 0 or self.gesperrte_dofs.max() >= gitter.ndof:
             raise ValueError(
-                f"Gesperrte Freiheitsgrade liegen ausserhalb von 0 bis {gitter.ndof - 1}."
+                f"Gesperrte Freiheitsgrade liegen außerhalb von 0 bis {gitter.ndof - 1}."
             )
 
         self._domain = pym.VoxelDomain(
@@ -114,11 +114,11 @@ class FEOperator:
                 f"Die Skalierung muss die Form ({self.nel},) haben, angegeben ist {werte.shape}."
             )
         if not np.all(np.isfinite(werte)):
-            raise ValueError("Die Skalierung enthaelt Werte, die keine Zahlen sind.")
+            raise ValueError("Die Skalierung enthält Werte, die keine Zahlen sind.")
         if np.any(werte <= 0.0):
             raise ValueError(
-                "Die Skalierung enthaelt Werte kleiner oder gleich null. Leere Elemente "
-                "brauchen E_min (etwa 1e-9), sonst wird die Matrix singulaer."
+                "Die Skalierung enthält Werte kleiner oder gleich null. Leere Elemente "
+                "brauchen E_min (etwa 1e-9), sonst wird die Matrix singulär."
             )
         return werte
 
@@ -202,7 +202,7 @@ class FEOperator:
             )
         if np.any(kraftvektor[self.gesperrte_dofs] != 0.0):
             raise ValueError(
-                "Es greifen Kraefte an gesperrten Freiheitsgraden an. Dort laufen sie "
+                "Es greifen Kräfte an gesperrten Freiheitsgraden an. Dort laufen sie "
                 "unmittelbar ins Lager und bleiben wirkungslos."
             )
         k = self.zusammenbauen(skalierung)
@@ -292,14 +292,14 @@ def nachgiebigkeit_und_ableitung(
         )
     lastfaelle = [np.asarray(f, dtype=np.float64) for f in kraefte]
     if not lastfaelle:
-        raise ValueError("Es wurde kein Lastfall uebergeben.")
+        raise ValueError("Es wurde kein Lastfall übergeben.")
     w = (
         np.ones(len(lastfaelle))
         if gewichte is None
         else np.asarray(gewichte, dtype=np.float64).ravel()
     )
     if w.size != len(lastfaelle):
-        raise ValueError(f"Es gibt {len(lastfaelle)} Lastfaelle, aber {w.size} Gewichte.")
+        raise ValueError(f"Es gibt {len(lastfaelle)} Lastfälle, aber {w.size} Gewichte.")
 
     skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
     k = operator.zusammenbauen(skalierung)

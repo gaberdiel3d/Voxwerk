@@ -123,7 +123,7 @@ class TestDerGesamtgradient:
 
         skala = max(np.abs(gemessen).max(), 1e-30)
         assert np.abs(genau - gemessen).max() / skala < 1e-5, (
-            f"groesste Abweichung {np.abs(genau - gemessen).max():.3e} bei Skala {skala:.3e}"
+            f"größte Abweichung {np.abs(genau - gemessen).max():.3e} bei Skala {skala:.3e}"
         )
         assert werte[0].wert > 0.0
 

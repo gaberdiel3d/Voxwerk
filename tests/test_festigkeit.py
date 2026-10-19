@@ -145,7 +145,7 @@ class TestBMatrixInDerMitte:
 
     @pytest.mark.parametrize("h", [0.0, -1.0, float("nan")])
     def test_unbrauchbare_kantenlaenge_wird_abgelehnt(self, h):
-        with pytest.raises(ValueError, match="Kantenlaenge|kantenlaenge"):
+        with pytest.raises(ValueError, match="Kantenlänge|kantenlaenge"):
             b_matrix_mitte(h)
 
 

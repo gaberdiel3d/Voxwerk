@@ -6,16 +6,16 @@ Mein Arbeitsdokument. Es beantwortet drei Fragen:
    `konzept.md`, nicht gegen mein Gedaechtnis.
 2. **Welche Fehler habe ich gemacht und was folgt daraus?** -- damit sich
    dieselbe Art Fehler nicht wiederholt.
-3. **Was faellt mir auf, ist aber gerade nicht dran?** -- damit es nicht
+3. **Was fällt mir auf, ist aber gerade nicht dran?** -- damit es nicht
    verloren geht und nicht den laufenden Schritt aufhaelt.
 
 Abgrenzung zu den Nachbardokumenten: `befunde.md` haelt **Messwerte und offene
 Punkte am Konzept** fest, `umgebung.md` die **Umgebung**. Hier steht, wo die
 Arbeit steht und was ich mir selbst merken muss.
 
-Regel fuer mich: **Vor jeder Fortschrittsmeldung an den Nutzer hier
+Regel für mich: **Vor jeder Fortschrittsmeldung an den Nutzer hier
 nachsehen.** Am 03.10. habe ich aus dem Gedaechtnis "nur noch zwei Punkte"
-gemeldet, obwohl fuenf offen waren -- das war der Anlass fuer dieses Dokument.
+gemeldet, obwohl fuenf offen waren -- das war der Anlass für dieses Dokument.
 
 ---
 
@@ -25,7 +25,7 @@ gemeldet, obwohl fuenf offen waren -- das war der Anlass fuer dieses Dokument.
 
 | Spike | Stand |
 |---|---|
-| A Loeser | gelaufen; AMG mit Starrkoerpermoden gewinnt, 18,2 s bei 153.600 Elementen |
+| A Loeser | gelaufen; AMG mit Starrkörpermoden gewinnt, 18,2 s bei 153.600 Elementen |
 | C CalculiX und orthotropes Material | bestanden, Abweichung 0,0000 % (Grenze 1 %) |
 | D Netz | bestanden, Bohrung nach Boolean 6,0042 mm bei 6,000 mm Soll |
 | E pyMOTO als Geruest | bestanden, Zonen gehen, Gradiententest 0/178 ausserhalb der Toleranz |
@@ -42,25 +42,25 @@ pyMOTO, AMG, bis etwa 150.000 Elemente (speicherbegrenzt).
 - [x] `fem/hexaeder.py`: H8 mit 2x2x2 Gauss-Punkten
 - [x] `fem/operator.py`: Zusammenbau, Elementenergie, Reaktionskraefte
 - [x] `fem/loeser.py`: direkt und AMG hinter einer Schnittstelle
-- [x] `fem/lasten.py`: verteilte Knotenkraefte aus Kraft und Moment
-- [x] `geometry_in/druckkoordinaten.py`: Drehung, Pruefung der Bettflaeche
+- [x] `fem/lasten.py`: verteilte Knotenkräfte aus Kraft und Moment
+- [x] `geometry_in/druckkoordinaten.py`: Drehung, Prüfung der Bettflaeche
 - [x] `geometry_in/voxel.py`: Gitteraufbau, Voxelisierung
 - [x] `geometry_in/auswahl.py`: Zylinder, Ebene, Marker, Hohlzylinder, Quader
-- [x] `config/`: Konfiguration und Materialprofile lesen und pruefen
+- [x] `config/`: Konfiguration und Materialprofile lesen und prüfen
 
 **Offen:**
 
-- [x] `geometry_in/laden.py`: STL ueber trimesh, STEP ueber Gmsh, Laengeneinheit
-      aus der Datei gelesen. STL traegt keine -- deshalb OP-8, ein neues Feld
+- [x] `geometry_in/laden.py`: STL über trimesh, STEP über Gmsh, Längeneinheit
+      aus der Datei gelesen. STL trägt keine -- deshalb OP-8, ein neues Feld
       `bauraum.einheit`
 - [x] Aufbauschritt `geometry_in/aufbau.py`: Konfiguration + Geometrie ->
       `Aufgabe`, mit den Pruefregeln, die Geometrie brauchen. **Der erste
       vollstaendige Lauf von der YAML-Datei bis zur geloesten Verschiebung
-      laeuft** (`test_die_aufgabe_laesst_sich_loesen`)
-- [x] Kragbalken gegen Timoshenko als Test: Verhaeltnis 0,8605 -> 0,9507 ->
+      läuft** (`test_die_aufgabe_laesst_sich_loesen`)
+- [x] Kragbalken gegen Timoshenko als Test: Verhältnis 0,8605 -> 0,9507 ->
       0,9781 bei 351 / 1.875 / 11.907 Freiheitsgraden
 - [x] Gradiententest gegen Differenzenquotient, isotrop und orthotrop, mit und
-      ohne Zonen; dafuer `nachgiebigkeit_und_ableitung` im Operator
+      ohne Zonen; dafür `nachgiebigkeit_und_ableitung` im Operator
 - [x] Vergleich mit CalculiX auf demselben Modell: Abweichung 1,3e-7, das ist
       die Druckgenauigkeit der .dat-Datei. Adapter in `validation/calculix.py`
 - [x] **OP-1 beziffert**: starre Wandung macht das Bauteil 36 % steifer und
@@ -69,30 +69,30 @@ pyMOTO, AMG, bis etwa 150.000 Elemente (speicherbegrenzt).
 **M1 ist damit abgeschlossen.** Alle Pflichttests und Abnahmekriterien des
 Konzepts sind erfuellt.
 
-### M2 Filter, Projektion, Mindestgroesse, Zielmasse -- abgeschlossen
+### M2 Filter, Projektion, Mindestgröße, Zielmasse -- abgeschlossen
 
 **Fertig:**
 
 - [x] `design/stufen.py`: Dichtefilter (anisotroper Kegel), Heaviside-Projektion
       mit Fortsetzung, Zonenmaske, Entwurfskette -- jede Stufe mit
       `forward`/`backward` und eigenem Gradiententest
-- [x] **OP-3 erledigt**: Der Filter laeuft als Faltung statt als Matrix.
+- [x] **OP-3 erledigt**: Der Filter läuft als Faltung statt als Matrix.
       28 MB statt 255 MB, 8,8 ms je Richtung bei 153.600 Elementen. Geprueft
       gegen die ausgeschriebene Matrix aus der Konzeptformel (1e-12).
-      `FilterConv` von pyMOTO wird dafuer nicht gebraucht
+      `FilterConv` von pyMOTO wird dafür nicht gebraucht
 - [x] `design/mindestgroesse.py`: Messung je Schicht per Distanztransformation,
       gegen handgerechnete Formen geprueft; Fehler einseitig nach unten und
       hoechstens h geteilt durch die Verfeinerung
 - [x] `optimize/funktionale.py`: Nachgiebigkeit und Volumen samt Ableitungen
       nach den Entwurfsvariablen (Schritte 6 und 7 des Konzepts)
-- [x] `optimize/optimierer.py`: MMA aus pyMOTO ueber `step(x, g, dg)`, OC mit
+- [x] `optimize/optimierer.py`: MMA aus pyMOTO über `step(x, g, dg)`, OC mit
       Bisektion auf das echte Volumen. Beide gegen eine Aufgabe mit
-      geschlossener Loesung geprueft (1e-6)
+      geschlossener Lösung geprueft (1e-6)
 - [x] `optimize/schleife.py`: Fortsetzung von p und beta, Abbruch, Protokoll
       als JSON-Zeilen, Checkpoints. Fortsetzen ist mit OC bitgenau, mit MMA
       auf 0,034 genau (Asymptoten-Gedaechtnis)
 - [x] Interne Konstanten festgelegt: 150 Iterationen, Abbruch bei 1e-3,
-      Grauanteil 0,05, Bewegungsgrenze 0,2, OC-Daempfung 0,5, x_min 1e-3,
+      Grauanteil 0,05, Bewegungsgrenze 0,2, OC-Dämpfung 0,5, x_min 1e-3,
       p von 1 auf 3 in Schritten von 0,5 alle 10 Iterationen (fertig bei 40),
       beta von 1 auf 8 durch Verdopplung alle 25 Iterationen (fertig bei 75)
 
@@ -104,15 +104,15 @@ Konzepts sind erfuellt.
       Gittern: -0,3 % bis -3,9 %, MMA gegen OC 0,99 %. Gegen T1 (ohne jede
       Fortsetzung, c = 252,7) landen wir 13 % besser; das bleibt als
       Beobachtung stehen, siehe `befunde.md`
-- [x] Faustregel der Voxelkante (h <= d_min / 3) nachgemessen: bestaetigt, ab
-      drei Voxelkanten aendert sich nichts Wesentliches mehr
+- [x] Faustregel der Voxelkante (h <= d_min / 3) nachgemessen: bestätigt, ab
+      drei Voxelkanten ändert sich nichts Wesentliches mehr
 - [x] Zielmasse getroffen -- OC exakt, MMA auf 0,03 % bei genug Nachlauf
 - [x] Abnahmetests in `tests/test_m2_abnahme.py`
-- [x] Lauf im Literaturaufbau 300 x 100 fuer T1: 225,2 (MMA) und 229,0 (OC)
-      gegenueber 252,7, also -10,9 % und -9,4 %. Der Abstand bleibt auch ohne
+- [x] Lauf im Literaturaufbau 300 x 100 für T1: 225,2 (MMA) und 229,0 (OC)
+      gegenüber 252,7, also -10,9 % und -9,4 %. Der Abstand bleibt auch ohne
       Gitterunterschied; er bleibt als Beobachtung stehen
-- [x] Mindestgroessenmessung trennt jetzt zu duenne Stege von abgesprengten
-      Bruchstuecken. Ohne die Trennung misst sie die Voxelkante
+- [x] Mindestgroessenmessung trennt jetzt zu dünne Stege von abgesprengten
+      Bruchstücken. Ohne die Trennung misst sie die Voxelkante
 - [x] Die Herleitung R_xy = d_min / 0,59 am Ergebnis geprueft -- im dritten
       Anlauf. Der Mindestdurchmesser wird in jedem Fall eingehalten, beim
       Konzeptwert mit Faktor 2,51. Der Filter wirkt nachweislich (von
@@ -129,15 +129,15 @@ Konzepts sind erfuellt.
 **Fertig:**
 
 - [x] Lizenzfragen vor M3 geklaert und entschieden (siehe `befunde.md`):
-      Gmsh laeuft als eigenes Programm, pymeshfix (AGPL) wird nicht benutzt
-- [x] `validation/gmsh.py`: Adapter ueber die Kommandozeile und `.geo`-Skripte.
+      Gmsh läuft als eigenes Programm, pymeshfix (AGPL) wird nicht benutzt
+- [x] `validation/gmsh.py`: Adapter über die Kommandozeile und `.geo`-Skripte.
       STEP-Kenndaten mit exaktem CAD-Volumen, Oberflaechenvernetzung,
       Tetraedernetz, MSH-Leser. Ein Test prueft am Syntaxbaum, dass kein
       `import gmsh` darin steht
 - [x] STEP-Import, Testvorrichtungen und Umgebungspruefung auf den Adapter
       umgestellt -- im ganzen Projekt gibt es kein `import gmsh` mehr
 
-- [x] `postprocess/netz.py`: Marching Cubes mit Polster, Flaechen nach aussen,
+- [x] `postprocess/netz.py`: Marching Cubes mit Polster, Flächen nach aussen,
       Taubin, Bisektion auf das geglaettete Netzvolumen, Dichtheitspruefung
 - [x] `postprocess/boolean.py`: Bohrungen und Aussenkanten aus dem CAD wieder
       einsetzen, nach der Formel des Konzepts
@@ -145,14 +145,14 @@ Konzepts sind erfuellt.
       quadratischen Tetraedern mit derselben orthotropen Matrix wie die
       Optimierung
 - [x] `validation/nachweis.py`: Steifigkeit des fertigen Netzes gegen das
-      Voxelmodell. Beim Zugstab stimmen beide auf 0,08 % ueberein; die
-      Abweichung am echten Bauteil faellt linear mit der Voxelkante
+      Voxelmodell. Beim Zugstab stimmen beide auf 0,08 % überein; die
+      Abweichung am echten Bauteil fällt linear mit der Voxelkante
       (4,97 / 1,57 / 0,97 % bei h = 1,0 / 0,5 / 0,375 mm)
-- [x] `manufacturing/mindestdurchmesser.py`: Innenkreis je Schicht ueber
-      shapely (exakt) **und** zu duenne Stellen ueber die morphologische
-      Oeffnung -- die Vorschrift des Konzepts allein findet duenne Streben an
+- [x] `manufacturing/mindestdurchmesser.py`: Innenkreis je Schicht über
+      shapely (exakt) **und** zu dünne Stellen über die morphologische
+      Öffnung -- die Vorschrift des Konzepts allein findet dünne Streben an
       dicken Knoten nicht
-- [x] `strength/auswertung.py`: Auswertevorschrift fuer Spitzenspannungen --
+- [x] `strength/auswertung.py`: Auswertevorschrift für Spitzenspannungen --
       glaetten, Lasteinleitungszone ausnehmen, Maximum mit Ort
 - [x] `report/`: Ausgabedateien (STL, Dichtefeld, Verlauf, Konfiguration mit
       Hash) und der Bericht als eigenstaendige HTML-Seite
@@ -167,16 +167,16 @@ Konzepts sind erfuellt.
       Filterradius aus dem Mindestdurchmesser des Druckers, der Zielvolumenanteil
       aus der Gewichtsreduktion. Keine Drehung je Element, weil das Bauteil schon
       im Druckkoordinatensystem liegt
-- [x] Abnahme `[R]` "Die Form aendert sich nur wenig": nachgemessen in zwei
+- [x] Abnahme `[R]` "Die Form ändert sich nur wenig": nachgemessen in zwei
       Lagen, siehe `befunde.md`. **Die Erwartung trifft im Ergebnis zu, nicht in
-      der Begruendung** -- die Form aendert sich merklich (rund 6 % der
+      der Begruendung** -- die Form ändert sich merklich (rund 6 % der
       Elemente), aber der Preis liegt bei 0,5 bis 1,0 %
 - [x] Nach der Umstellung auf `beta_ende = 16` nachgerechnet: Die Aussage haelt
       und wird schaerfer (Signal zu Restschwankung verdoppelt sich). Berichtigt
       werden musste nur die runde Zahl -- stehend sind es jetzt 1,042 statt
-      0,942 Prozent, also knapp ueber statt knapp unter eins
-- [x] Vorfrage: Der Betrag des E-Moduls aendert die Form gar nicht; nur das
-      Verhaeltnis E3/E1 zaehlt
+      0,942 Prozent, also knapp über statt knapp unter eins
+- [x] Vorfrage: Der Betrag des E-Moduls ändert die Form gar nicht; nur das
+      Verhältnis E3/E1 zählt
 
 Offen geblieben, als Entscheidung des Nutzers vorgemerkt: das Abbruchkriterium
 der Schleife (siehe Nebenbefund in `befunde.md`) und die dreistufige
@@ -185,84 +185,84 @@ Werkstoffeingabe.
 ### M5 Ueberhang- und Brueckenfilter -- **abgeschlossen** (13.10.2026)
 
 Alle sieben Punkte erledigt, Durchsicht nach dem Verfahren aus `CLAUDE.md`
-gelaufen. Sie hat zwei echte Fehler gefunden, die kein Test haette finden
-koennen -- eine verdrehte Erklaerung von `sqrt(eps)/2` in drei Dateien und
+gelaufen. Sie hat zwei echte Fehler gefunden, die kein Test hätte finden
+können -- eine verdrehte Erklaerung von `sqrt(eps)/2` in drei Dateien und
 eine ueberholte Quellenangabe --, dazu zwei Herleitungen ohne eigenen Test,
 einen irrefuehrenden Namen, zwei fehlende Spike-Verweise und eine
-Beschleunigung der Netzpruefung um 3,8 (198,8 auf 51,7 s, Ergebnis
-unveraendert). Einzelheiten in `befunde.md`, "Durchsicht nach M5".
+Beschleunigung der Netzprüfung um 3,8 (198,8 auf 51,7 s, Ergebnis
+unverändert). Einzelheiten in `befunde.md`, "Durchsicht nach M5".
 
 Offen geblieben und vorgemerkt: die Benennung von N und S im MBB-Vergleich
 (braucht die 2D-Arbeit), `beta_ende` mit Filter in der Kette, die
-Kruemelgrenze an der Dicke statt an der Flaeche, und die Mindestgroesse als
+Krümelgrenze an der Dicke statt an der Fläche, und die Mindestgröße als
 differenzierbare Nebenbedingung.
 
 
 Erledigt:
 
 - [x] Die Formulierung gelesen. Langelaar (2017) liegt im Volltext vor und
-      bestaetigt die Umsetzung Gleichung fuer Gleichung; die drei Abweichungen
+      bestätigt die Umsetzung Gleichung für Gleichung; die drei Abweichungen
       der Referenzimplementierung sind damit belegt statt vermutet. Langelaar
-      (2016), der 3D-Teil, fehlt weiterhin -- die 2017er nennt fuer 3D aber
-      ausdruecklich "5 or 9 elements", was zum Bauen reicht
+      (2016), der 3D-Teil, fehlt weiterhin -- die 2017er nennt für 3D aber
+      ausdrücklich "5 or 9 elements", was zum Bauen reicht
 - [x] `manufacturing/ueberhang.py`: der Ueberhangfilter als Stufe der
-      Entwurfskette, mit adjungierter Rueckwaertsrechnung ueber die Schichten.
+      Entwurfskette, mit adjungierter Rueckwaertsrechnung über die Schichten.
       37 Tests, darunter bitgenaue Uebereinstimmung mit pyMOTO bei gleicher
       Einstellung
 - [x] Vier Arbeiten des Nutzers durchgesehen und entschieden, was davon
       gebraucht wird (siehe `befunde.md`, "Vier Arbeiten vom Nutzer"). Zwei davon
       brauchen wir nicht, und das ist begruendet festgehalten
 - [x] Eine offene Annahme des Konzepts geschlossen: Level-Set steht dort als
-      "moeglicher spaeterer Ersatz, falls Glaettung Probleme macht \[A\]". Ab M5
+      "moeglicher spaeterer Ersatz, falls Glättung Probleme macht \[A\]". Ab M5
       ist das keine freie Option mehr, weil der AM-Filter ein regelmaessiges
       Dichtegitter braucht und ein Level-Set-Modell keines hat. **Das Konzept
-      selbst wurde nicht geaendert** -- es ist der verbindliche Text des Nutzers;
-      die Begruendung steht in `befunde.md` und waere beim naechsten Durchgang
+      selbst wurde nicht geändert** -- es ist der verbindliche Text des Nutzers;
+      die Begruendung steht in `befunde.md` und wäre beim nächsten Durchgang
       mit ihm abzustimmen
 
 Vom Nutzer beigesteuert und noch nicht benutzt:
 
 - **Testteil `examples/Test 1.step`** (06.10.2026). Quader 150 x 25 x 75 mm mit
-  drei Bohrungen durch die 25 mm Dicke; ein Koerper, 275.850 mm3. Die fehlenden
-  5.400 mm3 gegenueber dem vollen Quader sind genau ein Loch von 15 mm und zwei
-  von 5 mm -- die Geometrie ist also verstanden, ohne sie oeffnen zu muessen.
+  drei Bohrungen durch die 25 mm Dicke; ein Körper, 275.850 mm3. Die fehlenden
+  5.400 mm3 gegenüber dem vollen Quader sind genau ein Loch von 15 mm und zwei
+  von 5 mm -- die Geometrie ist also verstanden, ohne sie oeffnen zu müssen.
   **Randbedingungen laut Nutzer:** die beiden 5-mm-Loecher sind feste Lager, auf
   dem 15-mm-Loch liegt eine Kraft von oben.
 
   Das ist das erste Teil mit **echter CAD-Geometrie und Bohrungen als
-  geschuetzte Zonen** -- bisher wurde nur an Quadern gerechnet. Es gehoert
+  geschützte Zonen** -- bisher wurde nur an Quadern gerechnet. Es gehört
   deshalb an das Ende von M5 als Abnahmefall, wenn Ueberhangfilter und
-  Brueckenterm in der Kette haengen, und nicht vorher: Bei 98 Prozent
+  Brückenterm in der Kette haengen, und nicht vorher: Bei 98 Prozent
   Fuellgrad ist viel wegzunehmen, und mit Bohrungen kommt der im Konzept
   genannte offene Punkt dazu (Loecher quer zur Druckrichtung haben oben einen
-  Ueberhang, den der Filter an geschuetzten Waenden nicht entfernt).
+  Ueberhang, den der Filter an geschützten Waenden nicht entfernt).
 
-  Die Kopie in `examples/` ist noetig, weil das Original unter `ergebnisse/`
+  Die Kopie in `examples/` ist nötig, weil das Original unter `ergebnisse/`
   liegt und das Verzeichnis in `.gitignore` steht.
 
 Offen, in dieser Reihenfolge:
 
 1. Mustertest nach Langelaar 3.1 als Abnahmetest des reinen Ueberhangfilters
-2. Brueckenterm -- eigene Formulierung, in der Literatur gibt es dafuer kein
-   Gegenstueck; der Mustertest mit Brueckenlaenge groesser null zeigt genau den
+2. Brückenterm -- eigene Formulierung, in der Literatur gibt es dafür kein
+   Gegenstueck; der Mustertest mit Brückenlänge größer null zeigt genau den
    Unterschied
 3. ~~Pruefschritt am Netz~~ **erledigt** (`manufacturing/brueckenpruefung.py`,
-   16 Tests). Der Befund **beziffert** die ungestuetzte Flaeche, statt sie zu
-   bewerten -- genau wie es nach Ranjan et al. noetig ist, die 248 mm2 an einem
+   16 Tests). Der Befund **beziffert** die ungestützte Fläche, statt sie zu
+   bewerten -- genau wie es nach Ranjan et al. nötig ist, die 248 mm2 an einem
    Entwurf fanden, der solche Facetten gar nicht enthalten kann.
 
-   **Eine Frage ist dabei offen und gehoert dem Nutzer.** Das Konzept sagt zur
-   Laenge: "Eine Bruecke ist zulaessig, wenn ihr umschliessendes Rechteck in
+   **Eine Frage ist dabei offen und gehört dem Nutzer.** Das Konzept sagt zur
+   Länge: "Eine Bruecke ist zulaessig, wenn ihr umschliessendes Rechteck in
    **beiden** Achsrichtungen kuerzer als L ist \[Q\]." Woertlich umgesetzt
-   heisst das: Eine Bruecke, die nur 6 mm weit spannt, aber 12 mm **entlang**
+   heißt das: Eine Bruecke, die nur 6 mm weit spannt, aber 12 mm **entlang**
    ihrer Auflager breit ist, gilt als zu lang -- obwohl das Filament nur 6 mm
-   frei liegt. Physikalisch zaehlt die Spannweite, nicht die Breite.
+   frei liegt. Physikalisch zählt die Spannweite, nicht die Breite.
 
    Umgesetzt ist die woertliche Fassung, weil das Konzept verbindlich ist und
-   sich auf den Quellcode von OrcaSlicer beruft. Die Alternative waere, nur
+   sich auf den Quellcode von OrcaSlicer beruft. Die Alternative wäre, nur
    entlang der ermittelten Brueckenrichtung zu messen; die Richtung wird
    ohnehin berechnet. Beim Testen musste die Bauteiltiefe eigens kleiner als L
-   gewaehlt werden, sonst haette jede Bruecke schon wegen der Tiefe
+   gewaehlt werden, sonst hätte jede Bruecke schon wegen der Tiefe
    angeschlagen -- das ist ein Hinweis darauf, dass die Frage praktisch wird.
 4. ~~Den Filter in die Entwurfskette und die Schleife haengen~~ **erledigt**
    (9 Tests in `test_kette_mit_filter.py`). Die Kette lautet jetzt
@@ -272,23 +272,23 @@ Offen, in dieser Reihenfolge:
    waeren:
 
    * **Die Volumenstufe war festgeschrieben.** `STUFE_VOLUMEN = 1` zeigte auf
-     die Projektion. Mit dem Filter dazwischen waere das Volumen **vor** dem
-     Filter gebildet worden -- der Optimierer haette Material mitgezaehlt, das
+     die Projektion. Mit dem Filter dazwischen wäre das Volumen **vor** dem
+     Filter gebildet worden -- der Optimierer hätte Material mitgezählt, das
      der Drucker nicht ablegen kann. Genau der stille Fehler, den das Konzept
      unter "typische Fehler" auffuehrt. Die Stufe wird jetzt aus der Kette
      abgeleitet.
-   * **Die gedruckte Dichte geht ueber 1 hinaus**, um die bekannten
+   * **Die gedruckte Dichte geht über 1 hinaus**, um die bekannten
      `sqrt(eps)/2 = 0,005`. Der FE-Operator wies das zurueck. Abschneiden
-     waere falsch gewesen: Ein volles Element kommt mit 1,0044 heraus, auf 1
-     gekappt waere seine Ableitung null und der Optimierer koennte gerade die
+     wäre falsch gewesen: Ein volles Element kommt mit 1,0044 heraus, auf 1
+     gekappt wäre seine Ableitung null und der Optimierer könnte gerade die
      vollen Elemente nie mehr veraendern. Es gibt jetzt einen bezifferten
      Spielraum, und Wert und Ableitung bleiben zueinander konsistent.
    * **Die Druckrichtung bricht die Symmetrie, auch bei isotropem Werkstoff.**
      Der Abnahmetest "isotrop gibt in y und z dieselbe Steifigkeit" konnte mit
      dem Filter nicht mehr bestehen -- rund 0,05 Prozent Unterschied, weil die
-     unterste Schicht unveraendert durchgeht. Er prueft jetzt ohne die
+     unterste Schicht unverändert durchgeht. Er prueft jetzt ohne die
      Fertigungsstufe, und ein zweiter Test haelt die gebrochene Symmetrie
-     ausdruecklich fest.
+     ausdrücklich fest.
 
    Ausserdem brauchen zwei M4-Tests jetzt mehr Iterationen: Der Filter nimmt
    Material weg, der Optimierer muss nachlegen. Mit 25 Iterationen blieb die
@@ -297,15 +297,15 @@ Offen, in dieser Reihenfolge:
 
 5. ~~Fortsetzung auf xi_0~~ -- **gemessen, wird nicht gebaut** (10.10.2026).
    Der Dichteanstieg tritt bei 50 Schichten auf (62,3 Prozent steigende
-   Graupaare ohne Brueckenterm, Zwischendichte 0,164 unten gegen 0,666 oben),
+   Graupaare ohne Brückenterm, Zwischendichte 0,164 unten gegen 0,666 oben),
    kostet aber keine Druckbarkeit: Beim Nachfiltern wechselt **kein** Element
    die Entscheidungsschwelle, in keinem der beiden Faelle. Was er kostet, ist
    Grauanteil, und den misst Mnd schon. Einschraenkung: gemessen ist ein Fall
-   bei 50 Schichten; wer deutlich feiner rechnet, laesst
+   bei 50 Schichten; wer deutlich feiner rechnet, lässt
    `spikes/dichteanstieg_folgen.py` zuerst nochmal laufen
 6. ~~MBB-Vergleich N/E/S/W~~ -- **gerechnet und im Wesentlichen bestanden**
    (12.10.2026). Der erste Anlauf ging bei E und W um 61 und 89 Punkte
-   daneben; Ursache war die Eichung von Q auf fuenf Stuetzen in der ein
+   daneben; Ursache war die Eichung von Q auf fuenf Stützen in der ein
    Element dicken Scheibe, wirksam sind dort drei. Mit der Eichung auf drei:
    E 99,8 gegen 101,0 Prozent und W 100,1 gegen 100,0 -- also auf 1,2 und
    0,1 Punkte. Das **Laengenpaar E/W ist abgenommen**, und es ist das
@@ -313,22 +313,22 @@ Offen, in dieser Reihenfolge:
    Bett liegt. N und S liegen im Niveau richtig (103,8 und 108,8 gegen 106,0
    und 111,0), aber welche teurer ist, ist vertauscht; kreuzweise waeren
    beide Abweichungen genau -2,2 Punkte. Das sieht nach einer Konvention aus
-   und wird **nicht** behauptet -- klaeren wuerde es die Abbildung zu seinem
+   und wird **nicht** behauptet -- klaeren würde es die Abbildung zu seinem
    Abschnitt 3.4.1, und die 2D-Arbeit ist nicht frei zugaenglich. Siehe
    `befunde.md`, "MBB-Vergleich, zweiter Anlauf"
 7. ~~Bewegungsgrenze und Mindestdurchmesser mit Filter neu messen~~ --
-   **gemessen 13.10.2026**. Die Bewegungsgrenze 0,2 traegt mit dem Filter
+   **gemessen 13.10.2026**. Die Bewegungsgrenze 0,2 trägt mit dem Filter
    in der Kette (kein Pendeln); bei 0,4 pendelt der Lauf, der Rand liegt
-   also knapp darueber, und 0,1 ist 1,4 Prozent besser. Der Filter bricht
+   also knapp darüber, und 0,1 ist 1,4 Prozent besser. Der Filter bricht
    die Laengenskala **nicht**: mit und ohne ergibt sich dieselbe
-   gemessene Mindestgroesse. Am echten Abnahmeteil ist die Vorgabe in der
+   gemessene Mindestgröße. Am echten Abnahmeteil ist die Vorgabe in der
    Lage "flach" eingehalten (6,571 gegen 6,0 mm). Siehe `befunde.md`,
    "Die zwei Nachmessungen von M5"
 
 ### Kommandozeilenbefehl -- **gebaut** (13.10.2026), zwischen M5 und M6
 
 Kein Meilenstein des Konzepts, sondern ein Zwischenschritt auf Wunsch des
-Nutzers: Er soll seine eigenen Teile rechnen koennen, bevor die GUI (M8)
+Nutzers: Er soll seine eigenen Teile rechnen können, bevor die GUI (M8)
 kommt. Der Anlass ist gemessen und nicht erfunden -- der Abnahmefall mit
 echter CAD-Geometrie hat vier Fehler gefunden, die 800 Einheitentests nicht
 gefunden hatten. Alle vier lagen **zwischen** gepruefen Bausteinen. Wer selbst
@@ -354,41 +354,41 @@ Drei Entscheidungen, die ich getroffen habe:
   Schleife kann `verlauf.jsonl` selbst fuehren; bricht ein langer Lauf ab, ist
   er dann trotzdem da. Eine Zeile je Iteration geht zugleich auf die Konsole
   (`--still` schaltet sie ab) -- ein halbstuendiger Lauf ohne Lebenszeichen
-  laesst den Nutzer raten, ob das Programm rechnet oder haengt.
+  lässt den Nutzer raten, ob das Programm rechnet oder hängt.
 * **Gemessen wird am fertigen Netz, nicht am Voxelfeld.** Das Netz ist, was
   der Nutzer druckt, und alles andere im Bericht (Netzbefund, Brueckenpruefung)
   steht ohnehin am Netz.
 * **Kein Ersatzwert, wenn eine Messung nicht geht.** Laesst sich der kleinste
   Durchmesser nicht messen, bleibt die Zeile im Bericht leer und der Grund
-  steht als Warnung darin. Eine erfundene Zahl waere schlimmer als keine.
+  steht als Warnung darin. Eine erfundene Zahl wäre schlimmer als keine.
 
 **Dieser Stand rechnet keinen Festigkeitsnachweis.** Der Bericht weist den
 Abschnitt als offen aus -- und der Befehl sagt es zusaetzlich am Ende jedes
-Laufs auf der Konsole. Wer den Bericht nicht oeffnet, muss es trotzdem
+Laufs auf der Konsole. Wer den Bericht nicht öffnet, muss es trotzdem
 erfahren: Ein Ergebnis, das steif ist und die Zielmasse trifft, sieht fertig
 aus und ist es nicht.
 
 Ein Fehler, den ich beim Bauen gemacht habe, ist es wert, hier zu stehen: Ich
-habe dem Bericht die **falsche Messung** uebergeben. `duenne_stellen` meint
-`DuenneStelle` aus `finde_duenne_stellen` (morphologische Oeffnung am Netz),
-ich habe `Merkmal` aus der Voxelmessung uebergeben. Es lief fehlerfrei, weil
+habe dem Bericht die **falsche Messung** übergeben. `duenne_stellen` meint
+`DuenneStelle` aus `finde_duenne_stellen` (morphologische Öffnung am Netz),
+ich habe `Merkmal` aus der Voxelmessung übergeben. Es lief fehlerfrei, weil
 beide Typen `schicht`, `ort_mm` und `flaeche_mm2` heissen -- und es war
-trotzdem die andere Groesse: Die Voxelmessung gibt die Groesse eines Merkmals,
-die Netzmessung findet eine duenne Stelle **an** einem dicken Koerper. Genau
+trotzdem die andere Größe: Die Voxelmessung gibt die Größe eines Merkmals,
+die Netzmessung findet eine dünne Stelle **an** einem dicken Körper. Genau
 so sehen Optimierungsergebnisse aus. Gefunden habe ich es nicht durch einen
 Test, sondern beim Nachlesen, was der Bericht in dieser Zeile behauptet
-("ueber die morphologische Oeffnung gefunden"). Lehre: Gleiche Feldnamen sind
-kein Beleg fuer dieselbe Bedeutung, und ein Durchlauf ohne Ausnahme ist kein
-Beleg dafuer, dass das Richtige gerechnet wurde.
+("über die morphologische Öffnung gefunden"). Lehre: Gleiche Feldnamen sind
+kein Beleg für dieselbe Bedeutung, und ein Durchlauf ohne Ausnahme ist kein
+Beleg dafür, dass das Richtige gerechnet wurde.
 
-19 Tests, darunter einer, der den Befehl als eigenen Prozess ueber
-`python -m` aufruft -- alle anderen rufen `haupt` direkt und wuerden einen
-Fehler in `__main__.py` oder im Rueckgabewert nicht bemerken.
+19 Tests, darunter einer, der den Befehl als eigenen Prozess über
+`python -m` aufruft -- alle anderen rufen `haupt` direkt und würden einen
+Fehler in `__main__.py` oder im Rückgabewert nicht bemerken.
 
 Vorgemerkt, nicht gebaut: ein Unterbefehl `fortsetze`. Die Schleife kann
 Checkpoints schreiben und lesen, aber der MMA-Zustand fehlt darin (steht schon
 in den Verbesserungen). Einen Checkpoint zu schreiben, ohne fortsetzen zu
-koennen, waere eine halbe Sache.
+können, wäre eine halbe Sache.
 
 ### Erster Lauf am echten Teil -- Fehler 57 und 58 (13.10.2026)
 
@@ -398,16 +398,16 @@ hat zwei Fehler in einer Messung aufgedeckt, die seit M3 im Programm steht.
 Beide sind behoben, Einzelheiten in `befunde.md`, "Der erste Lauf mit dem
 neuen Befehl".
 
-**Fehler 57: Die Oeffnung rechnete mit spitzen Ecken keine Erosion.** Mit
+**Fehler 57: Die Öffnung rechnete mit spitzen Ecken keine Erosion.** Mit
 `join_style="mitre"` entfernte sie Punkte, die weiter vom Rand weg waren als
 der Erosionshalbmesser -- am Testteil 3,219 mm bei einem Halbmesser von
 2,997 mm. Runde Ecken sind nicht eine Einstellung, sondern die Definition: An
 einer einspringenden Ecke ist der Rand der Erosion ein Kreisbogen. Gegen
-geschlossene Loesungen trifft `round` auf 0,04 Prozent, `mitre` unterdrueckt
+geschlossene Lösungen trifft `round` auf 0,04 Prozent, `mitre` unterdrueckt
 den richtigen Eckenrest ganz.
 
 **Fehler 58: Die gemeldete Anzahl war eine Eigenschaft der Abtastung.** 932
-Meldungen bei 0,2 mm Schichthoehe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe
+Meldungen bei 0,2 mm Schichthöhe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe
 Geometrie. Der Bericht nennt jetzt den **Flaechenanteil** zuerst; der ist
 gemessen stabil (7,07 / 7,06 / 7,03 / 6,92 Prozent).
 
@@ -418,30 +418,30 @@ Darstellung:
   6,000 mm". Beides richtig, zusammen irrefuehrend: 169 der 178 Merkmale
   hielten die Vorgabe ein, der Median lag bei 22,758 mm, und die beiden
   kleinsten Werte stammen aus den obersten Schichten, wo die geglaettete
-  Isoflaeche auslaeuft. Der Abschnitt nennt jetzt Median, Anzahl und "N von M
+  Isofläche auslaeuft. Der Abschnitt nennt jetzt Median, Anzahl und "N von M
   unter der Vorgabe".
 * **Mein eigener Vorschlag war der schlechtere.** Ich hatte dem Nutzer den
   Rasterweg mit der Distanztransformation empfohlen und den runden Eckenstil
-  als "nur die kleinste Aenderung" dargestellt. Beim Nachrechnen ist der runde
-  Eckenstil **exakt** -- der Rasterweg haette ein exaktes Verfahren durch ein
+  als "nur die kleinste Änderung" dargestellt. Beim Nachrechnen ist der runde
+  Eckenstil **exakt** -- der Rasterweg hätte ein exaktes Verfahren durch ein
   genaehertes ersetzt. Dem Nutzer gemeldet, gebaut ist der exakte Weg.
 
 ### Zwei Pruefungen vor dem Lauf (13.10.2026)
 
-Angestossen von der Frage des Nutzers, ob die Voxelgroesse nicht mindestens so
-klein sein muss wie die Schichthoehe. Antwort: nein -- und die Frage hat eine
-fehlende Pruefung in der **anderen** Richtung aufgedeckt. Die Schichthoehe
-kommt in der Optimierung ueberhaupt nicht vor; sie begrenzt die Voxelgroesse
-nach unten (eine Voxelschicht duenner als eine Druckschicht kann der Drucker
+Angestossen von der Frage des Nutzers, ob die Voxelgröße nicht mindestens so
+klein sein muss wie die Schichthöhe. Antwort: nein -- und die Frage hat eine
+fehlende Prüfung in der **anderen** Richtung aufgedeckt. Die Schichthöhe
+kommt in der Optimierung überhaupt nicht vor; sie begrenzt die Voxelgröße
+nach unten (eine Voxelschicht dünner als eine Druckschicht kann der Drucker
 nicht erzeugen), nicht nach oben. Beides steht jetzt als Warnung mit
 Begruendung da.
 
-Dazu die zweite, laengst vorgemerkte Pruefung: `unerreichbare_elemente` sagt
-vor dem Lauf, ob eine geschuetzte Zone in der gewaehlten Lage schwebt. Am
+Dazu die zweite, laengst vorgemerkte Prüfung: `unerreichbare_elemente` sagt
+vor dem Lauf, ob eine geschützte Zone in der gewaehlten Lage schwebt. Am
 Testteil in "hochkant" sind das zwoelf Elemente, und es sind die einzigen des
-ganzen Bauteils, die nie gestuetzt werden koennen.
+ganzen Bauteils, die nie gestützt werden können.
 
-Beim Messen dafuer ist eine **falsche Angabe in meiner eigenen Notiz**
+Beim Messen dafür ist eine **falsche Angabe in meiner eigenen Notiz**
 aufgefallen: Sie nannte das obere Schraubenloch, dessen Wandung gemessen gar
 nicht schwebt (0 von 240). Richtig ist das grosse Loch. Einzelheiten und die
 Unterscheidung der beiden Faelle in `befunde.md`, "Zwei Pruefungen, die vor dem
@@ -457,14 +457,14 @@ Abbruch alles.
 * **`Optimierer.zustand()` und `.zustand_setzen()`** kapseln, was sich ein
   Optimierer merkt. OC merkt sich nichts, MMA drei Felder. Vorher griff
   niemand auf pyMOTOs Interna zu, und so bleibt es.
-* **Der Checkpoint traegt Zustand und Kennung.** `lies_checkpoint` gibt
+* **Der Checkpoint trägt Zustand und Kennung.** `lies_checkpoint` gibt
   jetzt einen benannten Verbund `Checkpoint` zurueck und kein Tupel mehr --
   mit M6 kommt der Zustand der Festigkeitsbedingung dazu, und ein Aufrufer,
   der `.x` schreibt, bricht daran nicht.
 * **Unterbefehl `fortsetze`**, der die Kennung prueft und bei Abweichung
   abbricht, statt still weiterzurechnen.
-* **`Ergebnis` traegt `bezug` und `optimiererzustand`.** Damit laesst sich
-  ein Lauf ohne Datei fortsetzen -- was M6 fuer den Warmstart der
+* **`Ergebnis` trägt `bezug` und `optimiererzustand`.** Damit lässt sich
+  ein Lauf ohne Datei fortsetzen -- was M6 für den Warmstart der
   Neuberechnung braucht.
 
 Zwei Dinge, die dabei herauskamen: `offset` als das fehlende Zustandsfeld
@@ -478,9 +478,9 @@ Der zweite der beiden Vorlaeufe vor M6. Seit M2 stand `max|dx| <= 1e-3` in der
 Schleife, und seit M2 war es unerreichbar: Jeder Lauf fuhr die vollen 150
 Iterationen, `abbruchgrund` sagte immer "iterationsgrenze".
 
-Umgestellt auf **dieselbe Groesse mit einem robusten Mass** -- die Wurzel aus
+Umgestellt auf **dieselbe Größe mit einem robusten Mass** -- die Wurzel aus
 dem Mittel der Quadrate von `|dx|`, Schwelle 5e-3. Das Konzept nennt die
-Groesse ("Aenderung der Entwurfsvariablen") mit Belegstufe [A] und dem Auftrag
+Größe ("Änderung der Entwurfsvariablen") mit Belegstufe [A] und dem Auftrag
 an M2, sie abzustimmen; das Mass nennt es nicht. Es ist also keine Abweichung,
 sondern die Abstimmung, die vorgesehen war -- derselbe Weg, auf dem `beta_ende`
 von 8 auf 16 ging.
@@ -491,48 +491,48 @@ Maximum in Hoehe der Bewegungsgrenze den Abbruch nicht mehr aufhaelt.
 
 Offen und vorgemerkt: Die Schwelle liegt im Bereich der eigenen Schwankung von
 `rms` (0,004 bis 0,005 am Laufende). Die gesparten 12 bis 21 Iterationen sind
-deshalb keine Zusage. Verlaesslich waere die Bedingung ueber mehrere
+deshalb keine Zusage. Verlaesslich wäre die Bedingung über mehrere
 Iterationen -- ungemessen.
 
-### M6 Festigkeit -- erste Haelfte (14.10.2026)
+### M6 Festigkeit -- erste Hälfte (14.10.2026)
 
-Drei Bausteine, Tests zuerst, jeder fuer sich pruefbar.
+Drei Bausteine, Tests zuerst, jeder für sich pruefbar.
 
 **Spannungen und Versagensindex.** Die B-Matrix am Elementmittelpunkt (das
 Konzept bewertet dort, und der Mittelpunkt ist keiner der acht Gauss-Punkte),
 `sigma_e = rho^q C_0 B u_e` mit `q = 0,5`, und der Index aus fuenf Moden.
 Pflichttest erfuellt: einachsiger Zug in sieben Winkeln gegen die
-Handrechnung, und zwar scharf, weil die **fuehrende Mode mit dem Winkel
+Handrechnung, und zwar scharf, weil die **führende Mode mit dem Winkel
 wechselt** (0 Grad Querzug, 45 Grad Schub, 90 Grad Zug in der Ebene).
 
 Zwei Entscheidungen zur Sauberkeit: Die B-Matrix im Mittelpunkt wird gegen das
 **Mittel der acht Gauss-Matrizen** geprueft (hergeleitet, nicht abgelesen --
-die gemischten Glieder heben sich ueber die symmetrischen Punkte weg), und die
+die gemischten Glieder heben sich über die symmetrischen Punkte weg), und die
 Spannungsrechnung nimmt den **Operator** statt des Gitters, weil die Zuordnung
 der 24 Freiheitsgrade aus pyMOTO kommt und eine Nachbildung eine zweite
-Wahrheit waere.
+Wahrheit wäre.
 
-**Pruefung am binarisierten Ergebnis.** Fuehrt die Auswertevorschrift aus M3
+**Prüfung am binarisierten Ergebnis.** Fuehrt die Auswertevorschrift aus M3
 mit dem neuen Index zusammen. Drei Materialwerte, und zwar als drei
 **Rechnungen**: Die Streuung betrifft Zt, S und G13, und G13 ist ein
 Steifigkeitswert -- ein anderes G13 ergibt ein anderes Verschiebungsfeld. Wer
-nur die Festigkeiten tauscht, bekommt als Unterschied genau deren Verhaeltnis.
-Ein Test laesst **nur** G13 streuen und verlangt, dass sich die Stufen
+nur die Festigkeiten tauscht, bekommt als Unterschied genau deren Verhältnis.
+Ein Test lässt **nur** G13 streuen und verlangt, dass sich die Stufen
 unterscheiden.
 
 Ausgenommen wird zweierlei, aus zwei Gruenden: die Lasteinleitungszone (die
-Spannung dort ist ein Ergebnis der Modellannahme) und die geschuetzten Zonen
+Spannung dort ist ein Ergebnis der Modellannahme) und die geschützten Zonen
 (sie sind eine Vorgabe). Berichtet wird ihr Index trotzdem. Damit ist der
 Pflichttest erfuellt, dass beide keine Neuberechnung ausloesen.
 
-**Bericht und Befehl.** Der Abschnitt Festigkeit traegt Urteil, Auslastung als
-Bereich, Ort, Lastfall und fuehrende Mode im Klartext. Dazu der Satz, auf den
+**Bericht und Befehl.** Der Abschnitt Festigkeit trägt Urteil, Auslastung als
+Bereich, Ort, Lastfall und führende Mode im Klartext. Dazu der Satz, auf den
 es zu diesem Zeitpunkt ankam: **"Die Festigkeitsbedingung war nicht Teil der
 Optimierung."** Ein Bericht, der "haelt" sagt, liest sich sonst wie ein
 Ergebnis, auf das hin optimiert wurde -- er sagte aber nur, ob es ohne Zutun
 haelt. **Seit dem Abschluss von M6 steht dieser Satz nur noch dann da, wenn
 wirklich ohne Bedingung gerechnet wurde**; mit Bedingung tritt der Hinweis an
-seine Stelle, dass die Pruefung der Nachweis ist und eine vorgeschlagene
+seine Stelle, dass die Prüfung der Nachweis ist und eine vorgeschlagene
 Reduktion ein Vorschlag bleibt. Ein Test bewacht beide Faelle.
 
 Beim Testen gelernt und als Kommentar festgehalten: Die Lasteinleitungszone
@@ -542,15 +542,15 @@ Nachbarlagen). Bei sieben Lagen Hoehe bleibt genau eine zum Bewerten uebrig.
 **Am echten Teil gerechnet, und von Hand nachgeprueft.** Auslastung 0,024 --
 rund vierzigfache Reserve. Die Biegeformel am vollen Quader (25 x 75 mm,
 150 mm Hebel, 100 N) gibt 0,0256; gemessen wurde 0,0240 am Bauteil mit
-halbiertem Material, Verhaeltnis 0,94. Das bestaetigt die ganze Kette gegen
-eine Lehrbuchrechnung. Die Pruefung kostet 4,4 Iterationen, also 3,1 Prozent
+halbiertem Material, Verhältnis 0,94. Das bestätigt die ganze Kette gegen
+eine Lehrbuchrechnung. Die Prüfung kostet 4,4 Iterationen, also 3,1 Prozent
 eines Laufs.
 
-Daraus eine Auskunft fuer den Nutzer, die vorher fehlte: Bei 50 Prozent
+Daraus eine Auskunft für den Nutzer, die vorher fehlte: Bei 50 Prozent
 Gewichtsreduktion ist die Festigkeit weit von der Grenze entfernt.
 
 Damals offen und seither erledigt: die Bedingung in der Schleife (geglaettete
-Moden, P-Norm mit adaptiver Normierung, adjungierte Loesung, MMA mit zwei
+Moden, P-Norm mit adaptiver Normierung, adjungierte Lösung, MMA mit zwei
 Bedingungen) und die Neuberechnung mit `V_neu` und Warmstart -- siehe den
 Abschnitt darunter.
 
@@ -566,7 +566,7 @@ Durchsicht in `befunde.md`, "Durchsicht nach M6".
 Nachweisindex von 1,036 auf 0,966 -- von "haelt nicht" auf "haelt" -- und
 kostet 2,4 Prozent Steifigkeit. Ist sie beim bestellten Volumen unerfuellbar,
 **zerstoert** sie den Entwurf: Index 14,655 und 21,140 gegen 1,224 und 1,507
-ohne sie, und das bei einer Aufgabe, die loesbar ist (voll gefuellt 0,941).
+ohne sie, und das bei einer Aufgabe, die lösbar ist (voll gefüllt 0,941).
 Deshalb erkennt `optimize/ablauf.py` einen solchen Lauf an `G` und verwirft
 ihn. Die Volumen-Nachrechnung wurde an drei Faellen von Hand nachgesehen: bei
 80 N wird das Bestellte angenommen und zu `G` gewarnt, bei 99 N findet **eine**
@@ -577,8 +577,8 @@ vollen Entwurfsraum sofort an.
 eines Warmstarts (voreingestellt das volle, bewusst grosszuegig), der Warmstart
 aus einem verworfenen Entwurf, und dass die Einschachtelung in einem
 vollstaendigen Lauf greift -- belegt ist sie mit dem gemessenen `r` als
-Stellvertreter, nicht am ganzen Lauf. Die Schranke von einem Prozent fuer `G`
-stuetzt sich auf zwei Messwerte (1,001 und 1,002). `P = 8`, `q = 0,5`,
+Stellvertreter, nicht am ganzen Lauf. Die Schranke von einem Prozent für `G`
+stützt sich auf zwei Messwerte (1,001 und 1,002). `P = 8`, `q = 0,5`,
 `eps = 1e-3` und `alpha = 0,5` stehen so im Konzept und sind nicht eigens
 nachgemessen. Das Konzept nennt die Nachrechnung selbst "Heuristik ohne
 Konvergenzgarantie".
@@ -586,16 +586,16 @@ Konvergenzgarantie".
 **Welche frueheren Befunde nicht mehr unbesehen gelten.** "150 Iterationen
 genuegen" und die Abbruchschwelle `rms|dx| <= 5e-3` sind **ohne**
 Festigkeitsbedingung gemessen; mit zwei Bedingungen geht MMA einen anderen Weg.
-Ein einzelner Datenpunkt spricht dafuer, dass es weiter traegt: Ein
+Ein einzelner Datenpunkt spricht dafür, dass es weiter trägt: Ein
 beschraenkter Lauf auf der bemassten Aufgabe brach nach 128 von 150 Iterationen
-als konvergiert ab. Dasselbe gilt fuer `beta_ende = 16`. Und die Abnahmen von
+als konvergiert ab. Dasselbe gilt für `beta_ende = 16`. Und die Abnahmen von
 M2 und M4 beschreiben weiter den Lauf **ohne** Bedingung -- das ist die
 Voreinstellung von `fuehre_lauf_aus` --, aber nicht mehr, was die
 Kommandozeile tut.
 
 ### M7 Druckausrichtung -- **abgeschlossen** (18.10.2026)
 
-Die Kurzrechnung waehlt unter den vom Nutzer genannten Druckrichtungen,
+Die Kurzrechnung wählt unter den vom Nutzer genannten Druckrichtungen,
 `manufacturing/orientation.py`, auf der Kommandozeile der Befehl
 `ausrichtung`. Alle vier Pflichttests bestehen, die Abnahme an drei Teilen
 ebenfalls. **Das 10-Prozent-Band ist gestrichen** -- dazu unten.
@@ -613,7 +613,7 @@ in `befunde.md`, "Die Abnahme von M7".
 **Der Vorbehalt, der schwerer wiegt als die Trefferquote.** Die Kurzrechnung
 trifft die **Reihenfolge** jedes Mal, den **Abstand** kein einziges Mal:
 
-| Teil | Verhaeltnis Kurzrechnung | nach der Optimierung |
+| Teil | Verhältnis Kurzrechnung | nach der Optimierung |
 |---|---|---|
 | kragarm_biegung | 2,40 | 1,81 |
 | kragarm_zug | 9,45 | 1,76 |
@@ -625,131 +625,131 @@ Kurzrechnung am vollen Block sieht -- genau das, was das Konzept als offenen
 Punkt benannt hatte.
 
 **Damit ist "M7 stimmt das Band ab" beantwortet, und zwar negativ.** Das Band
-sollte erkennen, wann die Festigkeit nicht entscheidet und der Stuetzbedarf
+sollte erkennen, wann die Festigkeit nicht entscheidet und der Stützbedarf
 uebernehmen muss. Genau dieser Fall lag vor, und das Band hat ihn nicht
-erkannt. Es misst eine Groesse, die nicht in die entscheidende uebersetzt.
+erkannt. Es misst eine Größe, die nicht in die entscheidende uebersetzt.
 
 **Entscheidung des Nutzers (18.10.2026): Das Band ist gestrichen.** Die
 Kurzrechnung ordnet weiter nach dem Zwischenschicht-Index -- diese Ordnung
-hat sich als zuverlaessig erwiesen -- und weist Stuetzbedarf und Bettflaeche
-**daneben** aus, statt sie ueber eine Schwelle einzurechnen. Die Ausgabe
+hat sich als zuverlaessig erwiesen -- und weist Stützbedarf und Bettflaeche
+**daneben** aus, statt sie über eine Schwelle einzurechnen. Die Ausgabe
 sagt dazu, dass der Abstand nicht in den Abstand nach der Optimierung
 uebersetzt, mit den gemessenen Zahlen. Bei exakt gleichem Index entscheiden
-Stuetzbedarf und Bettflaeche weiterhin -- das ist keine Schwelle, sondern
+Stützbedarf und Bettflaeche weiterhin -- das ist keine Schwelle, sondern
 Bestimmtheit, damit nicht die Reihenfolge im Verzeichnis den Ausschlag gibt.
 
 Das ist eine **Abweichung vom Konzept**, die dort als Moeglichkeit angelegt
 war: "Das Band von 10 % ist eine Annahme, M7 stimmt es ab." Abgestimmt ist es
 jetzt -- auf null.
 
-**Zwei Befunde ueber die Methode**, beide in `befunde.md`:
+**Zwei Befunde über die Methode**, beide in `befunde.md`:
 
-* Die Lasteinleitungszone zaehlt Elementlagen, nicht Millimeter. Beim
+* Die Lasteinleitungszone zählt Elementlagen, nicht Millimeter. Beim
   Vergroebern auf die doppelte Voxelkante verdoppelt sich ihre physikalische
   Reichweite; an einem 24 x 12 x 6 mm Quader bleibt dann **kein** Element zu
   bewerten.
-* Fuer einen **Vergleich** zweier Ausrichtungen muss das Teil in beiden
+* Für einen **Vergleich** zweier Ausrichtungen muss das Teil in beiden
   bemasst sein, also mindestens rund 30 Voxel in **allen drei** Richtungen.
   Gerade bei flachen Teilen, wo die Ausrichtungsfrage am interessantesten
   ist, ist eine der Lagen nicht sauber zu rechnen.
 
-### Planer -- **gebaut** (18.10.2026), Vorbedingung fuer M8
+### Planer -- **gebaut** (18.10.2026), Vorbedingung für M8
 
-Das Konzept verlangt ihn unter "Regeln fuer die Numerik": "Vor jedem Lauf
+Das Konzept verlangt ihn unter "Regeln für die Numerik": "Vor jedem Lauf
 schaetzt ein Planer Elementzahl, Freiheitsgrade, Speicher und Zeit." Gebaut
-war davon nichts, und der Voxelschieber aus M8 haengt daran -- er soll die
-geschaetzte Rechenzeit anzeigen.
+war davon nichts, und der Voxelschieber aus M8 hängt daran -- er soll die
+geschätzte Rechenzeit anzeigen.
 
 `optimize/planer.py` trennt, was das Konzept trennt. Elementzahl, Knoten,
-Freiheitsgrade und die Nichtnullen der Matrix sind **ausgerechnet**: fuer die
+Freiheitsgrade und die Nichtnullen der Matrix sind **ausgerechnet**: für die
 Matrix gibt es die geschlossene Formel `9 * Produkt(3 * (n_d + 1) - 2)`,
 geprueft gegen die wirklich zusammengebaute Matrix bei fuenf Gitterformen.
-Zeit und Speicher sind **gemessen**; der Speicher wird dabei gezaehlt (die
-Felder, die der Loeser haelt) statt am Prozess gemessen, weil die gezaehlte
+Zeit und Speicher sind **gemessen**; der Speicher wird dabei gezählt (die
+Felder, die der Loeser haelt) statt am Prozess gemessen, weil die gezählte
 Zahl wiederholbar ist.
 
-**Der Befund, der die Bauart geaendert hat:** Der Anlauf eines Laufs ist
+**Der Befund, der die Bauart geändert hat:** Der Anlauf eines Laufs ist
 billiger als der Lauf. Gemessen am Kragarm mit 9.920 Elementen
 (`spikes/planer_abweichung.py`): die ersten vier Iterationen 1,225 s, der
-Median ueber alle 137 gefahrenen 1,638 s -- **34 Prozent mehr**. Grund ist,
-was das Konzept selbst nennt: Hohlraeume verschlechtern die Kondition, und
+Median über alle 137 gefahrenen 1,638 s -- **34 Prozent mehr**. Grund ist,
+was das Konzept selbst nennt: Hohlräume verschlechtern die Kondition, und
 sie entstehen erst im Lauf.
 
-Daraus folgte zweierlei. Die Schaetzung traegt eine Warnung mit der
-gemessenen Groessenordnung und sagt, dass sie eine untere Schranke ist --
+Daraus folgte zweierlei. Die Schaetzung trägt eine Warnung mit der
+gemessenen Größenordnung und sagt, dass sie eine untere Schranke ist --
 **verrechnet** wird der Faktor nicht, eine Messung an einer Aufgabe ist kein
 Gesetz. Und die Kommandozeile rechnet gar nicht mehr vorab: Sie nimmt die
-Zeiten, die die Schleife ohnehin protokolliert, und fuehrt die Hochrechnung
+Zeiten, die die Schleife ohnehin protokolliert, und führt die Hochrechnung
 alle 25 Iterationen nach. Damit wird sie von selbst richtig, und der Lauf
-zahlt nichts dafuer -- ein eigener Kalibrierlauf haette rund drei Prozent
+zahlt nichts dafür -- ein eigener Kalibrierlauf hätte rund drei Prozent
 Rechenzeit gekostet.
 
-Die Pruefansicht (`pruefe`) nennt jetzt die Groesse des Gleichungssystems. Am
-Beispielteil: 154.146 freie Freiheitsgrade, 11.772.090 Matrixeintraege,
-134,7 MB allein fuer die Matrix.
+Die Prüfansicht (`pruefe`) nennt jetzt die Größe des Gleichungssystems. Am
+Beispielteil: 154.146 freie Freiheitsgrade, 11.772.090 Matrixeinträge,
+134,7 MB allein für die Matrix.
 
-Nebenbei faellt eine alte Entscheidung in Zahlen: Spike A hatte den AMG
+Nebenbei fällt eine alte Entscheidung in Zahlen: Spike A hatte den AMG
 gewaehlt, weil der direkte Loeser bei 16.000 Elementen 45 s und 2 GB
-brauchte. Jetzt laesst sich das an jeder Groesse nachrechnen, und ein Test
+brauchte. Jetzt lässt sich das an jeder Größe nachrechnen, und ein Test
 haelt fest, dass die AMG-Hierarchie schon bei 6 x 5 x 5 Elementen unter der
-Fuellung von L und U liegt.
+Füllung von L und U liegt.
 
 Einzelheiten in `befunde.md`, "Der Planer, und warum der Anlauf eines Laufs
 luegt".
 
-### M8 Oberflaeche -- **im Kern gebaut** (19.10.2026), noch nicht abgeschlossen
+### M8 Oberfläche -- **im Kern gebaut** (19.10.2026), noch nicht abgeschlossen
 
 Gebaut ist der Weg, den ein Nutzer geht: Konfiguration oeffnen, Bauteil
-sehen, Schieber stellen, markieren, pruefen, rechnen, Ergebnis ansehen.
+sehen, Schieber stellen, markieren, prüfen, rechnen, Ergebnis ansehen.
 
 | Teil | Stand |
 |---|---|
 | Eingabelogik (Massen, Voxelgrenze), qt-frei | fertig |
 | Druckerprofile und die Listen der Auswahlmenues | fertig |
-| Pruefansicht, liegt als `pruefansicht.html` beim Ergebnis | fertig |
+| Prüfansicht, liegt als `pruefansicht.html` beim Ergebnis | fertig |
 | Konfigurationsdatei schreiben (Hin und Zurueck geprueft) | fertig |
 | Fenster: Dialog, Modellansicht, aufklappbare Bereiche | fertig |
-| Lager, Kraefte, geschuetzte Bereiche in der Ansicht | fertig |
+| Lager, Kräfte, geschützte Bereiche in der Ansicht | fertig |
 | Rechnen aus dem Fenster, eigener Faden, Protokoll, Fortschritt | fertig |
 | Kennzahlen vorher und nachher | fertig (Auslastung "vorher" offen) |
 | Ergebnisnetz in der Ansicht | fertig |
 | Markieren durch Anklicken (Lager, Kraft, Bettflaeche) | fertig |
 
 **Die Durchsicht hat fuenf Luecken gegen das Konzept gefunden** -- keine
-davon haette ein Test gezeigt, weil Tests pruefen, was man sich vorgestellt
+davon hätte ein Test gezeigt, weil Tests prüfen, was man sich vorgestellt
 hat. **Alle fuenf sind am 19.10.2026 geschlossen**; Einzelheiten in
 `befunde.md`, "Durchsicht nach M8":
 
 1. ~~Der Sicherheitsfaktor ist nicht aenderbar.~~ **Erledigt:** Er geht
-   jetzt ueber einen Knopf in die **Profildatei** -- Das Konzept verlangt es
-   ausdruecklich ("deren Werte sich ueberschreiben lassen (beim Material
+   jetzt über einen Knopf in die **Profildatei** -- Das Konzept verlangt es
+   ausdrücklich ("deren Werte sich ueberschreiben lassen (beim Material
    auch der Sicherheitsfaktor)"). Im Fenster steht er auf "nur lesen" --
    und das aus einem Grund, der tiefer liegt: **Die Konfigurationsdatei hat
-   keinen Platz dafuer.** `material:` ist ein blosser Profilname, und
-   `experte:` ist laut Konzept fuer Filterradius, p, beta, Iterationen,
-   Bewegungsgrenze und Loeser gedacht. Eine Aenderung waere also eine
-   Aenderung am Dateiformat -- vorzuschlagen, nicht zu entscheiden.
+   keinen Platz dafür.** `material:` ist ein blosser Profilname, und
+   `experte:` ist laut Konzept für Filterradius, p, beta, Iterationen,
+   Bewegungsgrenze und Loeser gedacht. Eine Änderung wäre also eine
+   Änderung am Dateiformat -- vorzuschlagen, nicht zu entscheiden.
 2. ~~Unter dem Voxelschieber steht keine Rechenzeit.~~ **Erledigt** mit
    dem Knopf 'Kalibrieren'. Urspruenglich: Das Konzept nennt
-   sie ausdruecklich ("darunter die geschaetzte Rechenzeit aus dem
+   sie ausdrücklich ("darunter die geschätzte Rechenzeit aus dem
    Kalibrierlauf des Planers"). Der Planer kann es (`planer.plane`), wird
    aber vom Programm **nirgends gerufen** -- gebaut und ungenutzt. Fehlt
-   ein Knopf "Kalibrieren", der an zwei bis drei Voxelgroessen misst;
-   danach koennte der Schieber die Zeit fuer jede Stellung zeigen.
-3. ~~Die Zielmasse laesst sich nur in Gramm eingeben.~~ **Erledigt.** Das Konzept nennt
+   ein Knopf "Kalibrieren", der an zwei bis drei Voxelgrößen misst;
+   danach könnte der Schieber die Zeit für jede Stellung zeigen.
+3. ~~Die Zielmasse lässt sich nur in Gramm eingeben.~~ **Erledigt.** Das Konzept nennt
    "Gramm oder Kilogramm".
 4. ~~Es fehlen die Knoepfe "Schliessen" und "Hilfe".~~ **Erledigt.** Das Konzept nennt
-   sie beim Vorbild ausdruecklich; Schliessen gibt es nur im Menue.
+   sie beim Vorbild ausdrücklich; Schliessen gibt es nur im Menue.
 
-5. ~~Die Pruefansicht hat keinen Werkstoffabschnitt.~~ **Erledigt** --
-   Sicherheitsfaktor, Kennwerte, Datenqualitaet und Probenprofil stehen
+5. ~~Die Prüfansicht hat keinen Werkstoffabschnitt.~~ **Erledigt** --
+   Sicherheitsfaktor, Kennwerte, Datenqualität und Probenprofil stehen
    jetzt darin, und der Bericht nennt sie ebenfalls.
 
 Dazu aus dem Betrieb: Ein Lauf aus dem Fenster heraus ist am Beispielteil
 durchgelaufen (40 Iterationen), waehrend das Fenster ansprechbar blieb.
 
-Die **Abnahme** von M8 steht noch aus -- das Konzept nennt fuer die
-Oberflaeche kein eigenes Abnahmekriterium, und was an ihre Stelle tritt,
+Die **Abnahme** von M8 steht noch aus -- das Konzept nennt für die
+Oberfläche kein eigenes Abnahmekriterium, und was an ihre Stelle tritt,
 ist zu klaeren.
 
 
@@ -761,13 +761,13 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 
 | # | Fehler | Wie er auffiel |
 |---|---|---|
-| 1 | Spike C: Zug nur auf einer Stirnflaeche -- kein Gleichgewicht, Spannungen -20 bis +78 MPa statt 10 | Zahlen waren offensichtlich unsinnig |
-| 2 | Spike C: Leser der .dat-Datei stolperte ueber die angehaengte Spalte "OR1" | Abbruch mit "kein Block gefunden" |
+| 1 | Spike C: Zug nur auf einer Stirnfläche -- kein Gleichgewicht, Spannungen -20 bis +78 MPa statt 10 | Zahlen waren offensichtlich unsinnig |
+| 2 | Spike C: Leser der .dat-Datei stolperte über die angehaengte Spalte "OR1" | Abbruch mit "kein Block gefunden" |
 | 3 | `finde_programm` verliess sich auf `CONDA_PREFIX`; ohne aktivierte Umgebung nicht gesetzt | Direktaufruf der python.exe scheiterte |
 | 4 | Vorabmessung Loeser: Last sass in einem leeren Element, dadurch war das **relative** Abbruchkriterium des CG trivial erfuellt -- gemeldet wurden 0,11 s statt 1,3 s, also Faktor 400 statt 35 | Nachpruefung am echten Residuum |
 | 5 | Spike A: Gitter 60x31x31 -- pyMOTOs Mehrgitter verlangt gerade Kanten, genau dieser Loeser fiel aus der Messreihe | Meldung "must be divisible by 2" |
 | 6 | Spike A: ctypes ohne `argtypes`, Prozess-Handle auf 32 Bit verstuemmelt, Speicher immer `nan` | Spalte war leer |
-| 7 | Test zum Reaktionsgleichgewicht behauptete, die Summe **aller** Knotenkraefte sei die aufgebrachte Last. Sie ist immer null | Test schlug fehl |
+| 7 | Test zum Reaktionsgleichgewicht behauptete, die Summe **aller** Knotenkräfte sei die aufgebrachte Last. Sie ist immer null | Test schlug fehl |
 | 8 | OP-6 zu weit verallgemeinert: "Mittelpunkttest und Volumenregel sind gleichwertig" -- stimmt nur bei gut aufgeloester Geometrie | Gegenprobe bei grober Voxelkante |
 | 9 | Biegevergleich: abgeleitete Elementzahl ergab 20x20 statt 10x10 mm Querschnitt, sechzehnfach steifer | Zahl sprang unplausibel |
 | 10 | Angenommen, ein halber Kranz breche die Momentenformel. Tut er nicht -- ebene Mengen sind exakt | Test schlug fehl |
@@ -778,68 +778,68 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 | 15 | Bei `core/problem.py` zuerst den Code geschrieben, dann die Tests -- das Konzept verlangt die andere Reihenfolge | selbst bemerkt |
 | 16 | Bei `design/stufen.py` **wieder** zuerst den Code geschrieben. Lehre 7 stand da schon im Dokument | selbst bemerkt, beim Nachlesen dieses Dokuments |
 | 17 | Test behauptete, die Projektion liege bei beta = 64 und x = 0,45 unter 1e-3. Hergeleitet sind es 1,66e-3 | Test schlug fehl |
-| 18 | Test behauptete, die Projektion bilde eta immer auf 0,5 ab. Das gilt nur fuer eta = 0,5 | Test schlug fehl |
-| 19 | Test fuer ein unerreichbares Volumen nutzte V* = 2,0 -- das wird schon beim Erzeugen abgelehnt. Die eigentliche Frage (Bewegungsgrenze gegen Schranken) kam erst durch den Fehlschlag ans Licht | Test schlug fehl |
+| 18 | Test behauptete, die Projektion bilde eta immer auf 0,5 ab. Das gilt nur für eta = 0,5 | Test schlug fehl |
+| 19 | Test für ein unerreichbares Volumen nutzte V* = 2,0 -- das wird schon beim Erzeugen abgelehnt. Die eigentliche Frage (Bewegungsgrenze gegen Schranken) kam erst durch den Fehlschlag ans Licht | Test schlug fehl |
 | 20 | Angenommen, `maximum_position` liefere bei einem einzigen Merkmal keine Liste. Tut es doch | Test schlug fehl |
 | 21 | Checkpoint-Toleranz 0,15 geraten. Nachgemessen: MMA 0,034, OC 1,4e-13 | selbst nachgemessen |
 | 22 | Angenommen, ein gleichmaessiges x = V* starte zulaessig. Die Projektion verschiebt es -- bei beta = 8 wird aus 0,35 ein Volumenanteil von 0,083 | Test schlug fehl, dahinter steckte ein echter Fehler |
 | 23 | `gitter.nnode` geschrieben statt `nknoten`, ohne nachzusehen | Abbruch im Spike |
 | 24 | "rund 0,12" in einen Test geschrieben statt die Formel. Es sind 0,0829 | Test schlug fehl |
-| 25 | Abbruchschwelle fuer den Grauanteil auf 0,05 gesetzt, ohne nachzusehen, was ein fertiger Lauf erreicht. Es sind 0,10 bis 0,17 -- die Schwelle haette nie gegriffen | beim Auswerten eines Protokolls aufgefallen |
+| 25 | Abbruchschwelle für den Grauanteil auf 0,05 gesetzt, ohne nachzusehen, was ein fertiger Lauf erreicht. Es sind 0,10 bis 0,17 -- die Schwelle hätte nie gegriffen | beim Auswerten eines Protokolls aufgefallen |
 | 26 | Konvergenzwarnung an der ausgeschoepften Bewegungsgrenze festgemacht. Fehlalarm in fuenf von sechs einwandfreien Laeufen; einzelne Randelemente springen immer | eigene Messreihe |
-| 27 | Mindestgroesse an einer Aufgabe gemessen, in der der Filter gar nicht bindet -- drei Messreihen ohne Aussagekraft | die Zahlen aenderten sich nicht, obwohl d_min sich verdoppelte |
+| 27 | Mindestgröße an einer Aufgabe gemessen, in der der Filter gar nicht bindet -- drei Messreihen ohne Aussagekraft | die Zahlen aenderten sich nicht, obwohl d_min sich verdoppelte |
 | 28 | MBB-Balken zuerst gegen T1 der Quelle verglichen, die Variante ohne Fortsetzung, obwohl die Engine T3 umsetzt. Daraus wurden 13 % "Abweichung", die keine war | beim Nachlesen des Aufbaus in der Quelle |
-| 29 | Die Mindestgroessen-Messreihe mit 28.800 Elementen je Fall angesetzt; Bauteildicke kostet Rechenzeit, aendert an der Messung in der Schichtebene aber nichts | Lauf wurde unvertretbar lang |
-| 30 | Die Mindestgroessenmessung warf zwei verschiedene Maengel in eine Zahl: zu duenne Stege und abgesprengte Bruchstuecke. Gemeldet wurden 0,375 mm bei d_min = 2 mm -- das war die Voxelkante, nicht die Stegbreite | Blick ins Dichtefeld: vier Gebiete je Schicht mit 1, 2, 7 und 730 Voxeln |
-| 31 | Gmsh ohne Dimensionsoption aufgerufen: Es oeffnet dann seine Oberflaeche und wartet. Der Lauf hing minutenlang mit 4 % Prozessorlast | Prozessliste angesehen, statt weiter zu warten |
+| 29 | Die Mindestgroessen-Messreihe mit 28.800 Elementen je Fall angesetzt; Bauteildicke kostet Rechenzeit, ändert an der Messung in der Schichtebene aber nichts | Lauf wurde unvertretbar lang |
+| 30 | Die Mindestgroessenmessung warf zwei verschiedene Maengel in eine Zahl: zu dünne Stege und abgesprengte Bruchstücke. Gemeldet wurden 0,375 mm bei d_min = 2 mm -- das war die Voxelkante, nicht die Stegbreite | Blick ins Dichtefeld: vier Gebiete je Schicht mit 1, 2, 7 und 730 Voxeln |
+| 31 | Gmsh ohne Dimensionsoption aufgerufen: Es öffnet dann seine Oberfläche und wartet. Der Lauf hing minutenlang mit 4 % Prozessorlast | Prozessliste angesehen, statt weiter zu warten |
 | 32 | Erwartet, dass Marching Cubes aus einem 0/1-Feld einen scharfen Quader macht. Es fast jede Kante ab, bei 10x8x6 um 11,3 von 480 | Test schlug fehl |
 | 33 | Taubin gegen Laplace verglichen, ohne zu bemerken, dass `filter_laplacian` von trimesh das Volumen per Voreinstellung festhaelt. So gemessen aenderte Laplace 1e-13 und sah besser aus als Taubin -- der genau falsche Schluss | Laplace aenderte gar nichts, das war zu gut |
-| 34 | Gleich grosse Knotenkraefte als Flaechenlast verwendet. Bei quadratischen Tetraedern tragen Eck- und Seitenmittenknoten verschiedene Anteile; gemessen wurden 2887 statt 3000 MPa | Zugversuch gegen den bekannten Modul |
-| 35 | Die Querkontraktion ueber die Lastflaeche gemittelt. Ihr Nullpunkt liegt an der gelagerten Kante, also kam genau die Haelfte heraus | 0,18 statt 0,36 ist zu glatt fuer einen Zufall |
-| 36 | Im Steifigkeitsvergleich die Flaechenspannung vorgegeben statt der Gesamtkraft. Das geglaettete Netz hat eine kleinere Lastflaeche und trug dadurch 250 statt 360 N -- verglichen wurden zwei verschiedene Lastfaelle | Nachgiebigkeit fiel auf die Haelfte, das passte zu keiner Erklaerung |
-| 37 | Angenommen, der groesste Innenkreis finde duenne Stellen. An einem dicken Koerper tut er das nicht: L-Profil mit 3-mm-Schenkel meldet 5,05 mm | Test schlug fehl, und der Grund war interessanter als der Test |
-| 38 | Der AMG-Loeser meldete eine nicht konvergierte Loesung nicht. Bei einer Iteration liefert er 10,135 statt 10,570, also 4 % daneben, kommentarlos | eigene Durchsicht nach M3 |
+| 34 | Gleich grosse Knotenkräfte als Flaechenlast verwendet. Bei quadratischen Tetraedern tragen Eck- und Seitenmittenknoten verschiedene Anteile; gemessen wurden 2887 statt 3000 MPa | Zugversuch gegen den bekannten Modul |
+| 35 | Die Querkontraktion über die Lastfläche gemittelt. Ihr Nullpunkt liegt an der gelagerten Kante, also kam genau die Hälfte heraus | 0,18 statt 0,36 ist zu glatt für einen Zufall |
+| 36 | Im Steifigkeitsvergleich die Flaechenspannung vorgegeben statt der Gesamtkraft. Das geglaettete Netz hat eine kleinere Lastfläche und trug dadurch 250 statt 360 N -- verglichen wurden zwei verschiedene Lastfälle | Nachgiebigkeit fiel auf die Hälfte, das passte zu keiner Erklaerung |
+| 37 | Angenommen, der groesste Innenkreis finde dünne Stellen. An einem dicken Körper tut er das nicht: L-Profil mit 3-mm-Schenkel meldet 5,05 mm | Test schlug fehl, und der Grund war interessanter als der Test |
+| 38 | Der AMG-Loeser meldete eine nicht konvergierte Lösung nicht. Bei einer Iteration liefert er 10,135 statt 10,570, also 4 % daneben, kommentarlos | eigene Durchsicht nach M3 |
 | 39 | `ruff` aus conda installiert statt aus PyPI -- gegen die eigene Grundregel der Umgebung. Smart App Control hat es mitten in der Durchsicht blockiert | WinError 4551 |
-| 40 | `pymeshfix` (AGPL) blieb als noetiges Paket eingetragen, obwohl die Entscheidung dagegen gefallen war. Wer gepackt haette, haette es mitgeliefert | eigene Durchsicht |
+| 40 | `pymeshfix` (AGPL) blieb als noetiges Paket eingetragen, obwohl die Entscheidung dagegen gefallen war. Wer gepackt hätte, hätte es mitgeliefert | eigene Durchsicht |
 | 41 | "Mit AMG ist der Lauf bitgenau reproduzierbar" gemessen -- die Testvorrichtung erzwingt aber `verfahren="direkt"`, der AMG lief gar nicht | der danach geschriebene Test schlug fehl |
-| 42 | M4-Spike billiger gemacht: Voxelkante 0,5 -> 1,0 mm, aber `min_durchmesser_xy_mm = 3.0 * VOXEL` stehen gelassen. Damit verdoppelte sich der Filterradius auf 25,4 % der Bauteilhoehe -- in den Bereich, von dem in `befunde.md` steht, dass die Schleife dort nicht mehr konvergiert. Beide Laeufe endeten an der Iterationsgrenze, der "Preis des Irrtums" kam negativ heraus | die Zahl war unmoeglich: ein negativer Preis heisst, der orthotrope Lauf haette einen Entwurf uebersehen, der in seinem eigenen Suchraum liegt |
+| 42 | M4-Spike billiger gemacht: Voxelkante 0,5 -> 1,0 mm, aber `min_durchmesser_xy_mm = 3.0 * VOXEL` stehen gelassen. Damit verdoppelte sich der Filterradius auf 25,4 % der Bauteilhoehe -- in den Bereich, von dem in `befunde.md` steht, dass die Schleife dort nicht mehr konvergiert. Beide Läufe endeten an der Iterationsgrenze, der "Preis des Irrtums" kam negativ heraus | die Zahl war unmoeglich: ein negativer Preis heißt, der orthotrope Lauf hätte einen Entwurf uebersehen, der in seinem eigenen Suchraum liegt |
 | 43 | `spikes/m4_anisotropie.py` unformatiert committet (a5eee8e) und im Arbeitsstand trotzdem "ruff sauber" vermerkt. ruff war zu diesem Zeitpunkt von Smart App Control blockiert, geprueft wurde nur die Syntax mit `ast.parse` | `ruff format --check` nach dem Abschalten von SAC |
-| 44 | Aus dem halben Messlauf geschlossen: "Das engere beta-Raster schadet nicht, es beruhigt sogar" -- gesagt, waehrend die zweite Aufgabe noch rechnete. Sie ergab das Gegenteil: 4,4 % weichere Nachgiebigkeit, mehr Graubereich, duennere Stellen, erstmals Kruemel | die zweite Aufgabe desselben Spikes, zwanzig Minuten spaeter |
-| 45 | Die Verlaufsdatei wurde immer mit "w" geoeffnet, auch beim Fortsetzen -- alle Iterationen vor dem Checkpoint waren damit weg. Ausgerechnet der Verlauf, fuer den die Datei da ist | **Durchsicht von aussen (GPT)**, nicht von mir und nicht von den Tests |
-| 46 | Im Rueckwaertsgang des Brueckenterms standen `Bruecke^(P-1)` und sein Kehrwert direkt nebeneinander. Bei winziger, aber **positiver** Bruecke laeuft `Bruecke^39` unter die kleinste normale Zahl, der Kehrwert wird unendlich -- die Bedingung `Bruecke > 0` traf weiter zu und schuetzte nicht. Unendlich mal die untergelaufene Null daneben ergab NaN mitten im Gradienten. Der Faktor kuerzt sich analytisch heraus und haette nie einzeln dastehen duerfen | **RuntimeWarnings in einem Messlauf.** 765 Tests liefen gruen: ihre Gitter waren zu flach, um das Fenster (Bruecke unter etwa 1,25e-8) zu treffen |
-| 47 | Die xi_0-Messung ausgewertet, indem ich das **Ende** der Ausgabe gelesen habe. Dort stand der Fall "mit Bruecken", der den Effekt nicht zeigt; daraufhin gesagt, die xi_0-Fortsetzung brauche es nicht. Der Fall "ohne Bruecken" weiter oben zeigt ihn deutlich: 62,3 % steigende Graupaare, Zwischendichte 0,164 unten gegen 0,666 oben. Dazu kam, dass gerade der entlastende Fall mit dem NaN-Gradienten aus Fehler 46 gerechnet war -- die Zahl, auf die ich mich stuetzte, war die unzuverlaessigste der ganzen Messung | eigene Durchsicht beim Nachlesen der vollen Datei, wenige Minuten nach der Aussage. **Wiederholung von Fehler 44** |
-| 48 | Nach der Korrektur von Fehler 46 gesagt, der NaN sei weg -- er war es nicht. Dieselbe Fehlerklasse stand zwei Zeilen weiter noch zweimal da, und meine Begruendung, warum *jene* Stelle sicher sei, war falsch gerechnet: Geprueft hatte ich, ob der Nenner exakt null wird; ueberlaufen tut die Division aber schon, sobald er unter die kleinste **normale** Zahl faellt. Beim Umbau dann der naechste Fehlschluss: auf den groessten Term normiert, obwohl die Terme `1 - rho` negativ sein koennen -- die gedruckte Dichte darf 1 um sqrt(eps)/2 ueberschiessen. Ein winziger positiver Teiler blies die negativen Terme auf, bis ihre vierzigste Potenz ueberlief. Normiert wird auf den groessten **Betrag** | der naechste Messlauf warnte wieder, eine Zeile hoeher; der zweite Fehlschluss fiel im eigenen Suchskript auf, das daraufhin 27 statt 2 Treffer meldete |
-| 49 | Im Kettentest `sqrt(eps)/2` als Schranke fuer die Bewegung beim Nachfiltern behauptet -- **obwohl ich genau diese Schranke im Mustertest schon einmal als falsch erkannt und durch den Fixpunkt ersetzt hatte**. Sie gilt nur fuer die erste ungestuetzte Schicht; danach geht der Rest einer Schicht als Stuetzwert in die naechste ein und waechst in einen Fixpunkt (0,0319 bei fuenf wirksamen Stuetzen). Gehalten hat die Behauptung nur, weil das Gitter dort vier Schichten hoch ist. Die Schranke stand damit zweimal im Code, einmal richtig hergeleitet und einmal falsch behauptet -- und war selbst nirgends geprueft | eine Messung mit 50 Schichten: Bewegung 1,2e-2 gegen die behauptete Schranke 5,0e-3 |
-| 50 | Beim MBB-Vergleich gemessen, wie viel Material der Filter je Baurichtung wegnimmt (N 19,6 %, E 4,3 %), und daraus geschlossen, E muesse billig sein -- als **Bestaetigung** meiner Begruendung ausgegeben. Die Gegenprobe widerlegt den Schluss: In N nimmt der Filter 19,6 Prozent weg und die Nachgiebigkeit wird 25-mal schlechter, in E 4,3 Prozent und sie wird 1,22-mal schlechter. Der Materialanteil ist kein Mass fuer die Nachgiebigkeitskosten -- es kommt darauf an, **wo** das Material fehlt | die naechste Messung derselben Reihe, zehn Minuten spaeter |
-| 51 | **Der Ueberhangfilter hielt jedes CAD-Bauteil fuer schwebend.** `baue_gitter` legt rings um das Bauteil eine Randlage, auch darunter; der Filter nahm aber Gitterschicht 0 als Bett. Die unterste echte Schicht bekam damit eine Stuetzschicht aus Nullen, `smin(rho, 0)` ergab 0,005, und alles darueber erbte den Rest. Am Testteil blieben von 40 Prozent Zielvolumen **7** uebrig, und das Ziel war bei keinem gleichmaessigen Entwurf erreichbar -- selbst bei x = 0,99 nur 16 Prozent. Jeder Lauf auf echter Geometrie seit dem 10.10. war damit falsch | der M5-Abnahmefall. **Keiner der 780 Tests**: Alle Filtertests und Spikes bauen ihr Gitter direkt, dort fuellt das Bauteil die Schicht 0. Die Luecke lag nicht im Filter, sondern zwischen zwei Bausteinen, die jeder fuer sich geprueft waren |
-| 52 | `sqrt(eps)/2` zum **dritten** Mal an einem Tag als Zahl hingeschrieben, diesmal in den neuen Tests zur Bettschicht -- obwohl ich dieselbe Naeherung am Morgen in `test_kette_mit_filter.py` korrigiert und eigens eine Hilfsdatei dafuer angelegt hatte. Richtig sind 0,004975 fuer die erste getragene Schicht und 0,008720 fuer die zweite | die beiden eigenen neuen Tests, beim ersten Lauf |
-| 53 | Der Brueckenterm nahm ein **schwebendes** geschuetztes Element als tragfaehigen Anker. Das Konzept definiert `Anker = smin(rho, Stuetz)`; der Code setzte danach `fest -> 1`, und damit verankerte der untere Rand eines Schraubenlochs, unter dem nichts stand, eine Bruecke von genau 10 mm -- 60 Elemente, 217,7 mm^2. Anker und Bruecke liegen in derselben Schicht und werden im selben Zug gedruckt; woran die Bruecke haengt, muss zu diesem Zeitpunkt schon tragen | die Netzpruefung am M5-Abnahmefall, und zwar erst, nachdem drei Messfehler in ihr selbst behoben waren |
-| 54 | Fuer die Nachmessung der Mindestgroesse `d_min = 4,0 mm` bei 1,0 mm Voxelkante gewaehlt, um die Faustregel `h <= d_min/3` zu erfuellen -- und **nicht nachgerechnet, was daraus fuer den Filterradius folgt**: `R_xy = 4,0/0,59 = 6,78 mm` auf einem 24 mm breiten Balken, also 28 Prozent. Alle vier Laeufe pendelten, die Messung war unbrauchbar. Dasselbe Muster wie Fehler 42, nur anders herum: damals die Voxelkante geaendert und den Durchmesser stehen gelassen, diesmal den Durchmesser gewaehlt und den Radius nicht gerechnet. In `befunde.md` steht ausserdem ausdruecklich, dass es **keine** einfache Prozentregel gibt -- und ich habe nach einer gegriffen | die Pendel-Warnung in allen vier Laeufen, und ein Grauanteil von 23 Prozent statt der sonst ueblichen 5 |
-| 55 | Den Ueberhangfilter fuer den Vergleichsfall ueber einen **Ueberhangwinkel von 89 Grad** abschalten wollen, in der Annahme, dann sei jede Lage gestuetzt und der Filter wirkungslos. Falsch: Bei 89 Grad ist der Stuetzbereich riesig, Q wird aus hunderten Versaetzen geeicht, und es kam `c = 31.821.785` statt 113 heraus. 89 Grad ist keine Abschaltung, sondern ein anderer Filter. Eine Stufe schaltet man ab, indem man sie **weglaesst** | die Zahl war unmoeglich -- 280.000-fache Nachgiebigkeit |
-| 56 | Dem Bericht die **falsche Messung** uebergeben: `duenne_stellen` meint `DuenneStelle` aus `finde_duenne_stellen` (morphologische Oeffnung am Netz), ich habe `Merkmal` aus der Voxelmessung uebergeben. Es lief fehlerfrei durch, weil beide Typen `schicht`, `ort_mm` und `flaeche_mm2` heissen -- und war trotzdem die andere Groesse: Die Voxelmessung gibt die Groesse eines Merkmals, die Netzmessung findet eine duenne Stelle **an** einem dicken Koerper. Genau so sehen Optimierungsergebnisse aus: duenne Streben an dicken Knoten, alles ein Zusammenhangsgebiet | **kein Test** -- beim Nachlesen, was der Bericht in dieser Zeile behauptet ('ueber die morphologische Oeffnung gefunden') |
-| 57 | Die morphologische Oeffnung mit `join_style="mitre"` gerechnet. Damit entfernt die Erosion Punkte, die **weiter vom Rand weg sind als der Erosionshalbmesser** -- am Testteil 3,219 mm bei einem Halbmesser von 2,997 mm. Runde Ecken sind keine Einstellung, sondern die Definition: Die Erosion ist die Menge der Mittelpunkte aller Scheiben mit Halbmesser R im Koerper, und an einer einspringenden Ecke ist ihr Rand ein Kreisbogen. Gewaehlt worden war `mitre`, damit an einer ausreichend dicken Wand nichts stehen bleibt -- das Ziel war richtig, das Mittel falsch: Der Eckenrest ist richtig und `(1-pi/4)*R^2` gross, also die hergeleitete Schranke, die damals gefehlt hat | der erste Lauf am echten Teil: ein Rest der Oeffnung enthielt eine **ganze Scheibe**, was unmoeglich ist |
-| 58 | Im Bericht eine **absolute Anzahl** gemeldet, die mit der Zahl der Schnitte waechst: 932 zu duenne Stellen bei 0,2 mm Schichthoehe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe Geometrie. Dazu "kleinster Durchmesser 1,727 mm" neben "gefordert 6,000 mm" ohne die Verteilung (Median 22,758 mm, 169 von 178 Merkmalen ueber der Vorgabe) | beim Nachmessen derselben Geometrie mit anderer Schichthoehe |
-| 59 | Das Iterationsbudget an **falsch bemassten** Aufgaben gemessen: Filterradius 17 bis 51 Prozent der kleinsten Kante in der Schichtebene, bei einer dokumentierten Grenze von etwa 17 Prozent. Gemessen wurde damit die bekannte Ueberlastung des Filters, und ich habe sie fuer ein Problem des Budgets gehalten -- Nachlauf 0,19 bis 0,62 Prozent je zehn Iterationen gegen 0,006 bis 0,024 Prozent bei bemassten Aufgaben, also Faktor zehn bis hundert. Daraus folgte ein Vorschlag an den Nutzer, den beta-Fahrplan zu messen -- eine Messung, die seit dem 06.10. im Verzeichnis liegt und das Gegenteil sagt. Genau Fehler 54 noch einmal, und Lehre 31 nennt ihn wortwoertlich | beim Lesen des alten Befundes, bevor ich die Messung wiederholt habe; kein Test konnte das finden |
-| 60 | Eine Verlangsamung der Testsuite (424 auf 683 s) der neuen Festigkeitspruefung zugeschrieben, **ohne zu messen, wo die Zeit hingeht** -- dem Nutzer geschrieben "deine Laeufe zahlen sie mit" und eine Optimierung gebaut. `--durations=20` zeigt in den zwanzig langsamsten Tests keinen einzigen der Festigkeit; die Ursache war ein Spiel auf derselben Maschine (6,9 GB, 12 668 s CPU). Die Begruendung der Optimierung war zusaetzlich falsch: Die Voreinstellung der Datenklasse `Streuung` ist null, das ausgelieferte Profil hat aber `G13: 0,3`. Gemessener Gewinn: keiner (683 gegen 695 s). Die echten Kosten der Pruefung: 4,4 Iterationen, also 3,1 Prozent eines Laufs | die eigene Regel "ohne Vorher-Nachher-Zahl keine Optimierung" -- sie hat die wirkungslose Aenderung aus dem Code gehalten, die falsche Ursache aber erst `--durations` |
+| 44 | Aus dem halben Messlauf geschlossen: "Das engere beta-Raster schadet nicht, es beruhigt sogar" -- gesagt, waehrend die zweite Aufgabe noch rechnete. Sie ergab das Gegenteil: 4,4 % weichere Nachgiebigkeit, mehr Graubereich, duennere Stellen, erstmals Krümel | die zweite Aufgabe desselben Spikes, zwanzig Minuten später |
+| 45 | Die Verlaufsdatei wurde immer mit "w" geoeffnet, auch beim Fortsetzen -- alle Iterationen vor dem Checkpoint waren damit weg. Ausgerechnet der Verlauf, für den die Datei da ist | **Durchsicht von aussen (GPT)**, nicht von mir und nicht von den Tests |
+| 46 | Im Rueckwaertsgang des Brueckenterms standen `Bruecke^(P-1)` und sein Kehrwert direkt nebeneinander. Bei winziger, aber **positiver** Bruecke läuft `Bruecke^39` unter die kleinste normale Zahl, der Kehrwert wird unendlich -- die Bedingung `Bruecke > 0` traf weiter zu und schuetzte nicht. Unendlich mal die untergelaufene Null daneben ergab NaN mitten im Gradienten. Der Faktor kuerzt sich analytisch heraus und hätte nie einzeln dastehen dürfen | **RuntimeWarnings in einem Messlauf.** 765 Tests liefen gruen: ihre Gitter waren zu flach, um das Fenster (Bruecke unter etwa 1,25e-8) zu treffen |
+| 47 | Die xi_0-Messung ausgewertet, indem ich das **Ende** der Ausgabe gelesen habe. Dort stand der Fall "mit Brücken", der den Effekt nicht zeigt; daraufhin gesagt, die xi_0-Fortsetzung brauche es nicht. Der Fall "ohne Brücken" weiter oben zeigt ihn deutlich: 62,3 % steigende Graupaare, Zwischendichte 0,164 unten gegen 0,666 oben. Dazu kam, dass gerade der entlastende Fall mit dem NaN-Gradienten aus Fehler 46 gerechnet war -- die Zahl, auf die ich mich stuetzte, war die unzuverlaessigste der ganzen Messung | eigene Durchsicht beim Nachlesen der vollen Datei, wenige Minuten nach der Aussage. **Wiederholung von Fehler 44** |
+| 48 | Nach der Korrektur von Fehler 46 gesagt, der NaN sei weg -- er war es nicht. Dieselbe Fehlerklasse stand zwei Zeilen weiter noch zweimal da, und meine Begruendung, warum *jene* Stelle sicher sei, war falsch gerechnet: Geprueft hatte ich, ob der Nenner exakt null wird; ueberlaufen tut die Division aber schon, sobald er unter die kleinste **normale** Zahl fällt. Beim Umbau dann der nächste Fehlschluss: auf den größten Term normiert, obwohl die Terme `1 - rho` negativ sein können -- die gedruckte Dichte darf 1 um sqrt(eps)/2 ueberschiessen. Ein winziger positiver Teiler blies die negativen Terme auf, bis ihre vierzigste Potenz ueberlief. Normiert wird auf den größten **Betrag** | der nächste Messlauf warnte wieder, eine Zeile höher; der zweite Fehlschluss fiel im eigenen Suchskript auf, das daraufhin 27 statt 2 Treffer meldete |
+| 49 | Im Kettentest `sqrt(eps)/2` als Schranke für die Bewegung beim Nachfiltern behauptet -- **obwohl ich genau diese Schranke im Mustertest schon einmal als falsch erkannt und durch den Fixpunkt ersetzt hatte**. Sie gilt nur für die erste ungestützte Schicht; danach geht der Rest einer Schicht als Stuetzwert in die nächste ein und waechst in einen Fixpunkt (0,0319 bei fuenf wirksamen Stützen). Gehalten hat die Behauptung nur, weil das Gitter dort vier Schichten hoch ist. Die Schranke stand damit zweimal im Code, einmal richtig hergeleitet und einmal falsch behauptet -- und war selbst nirgends geprueft | eine Messung mit 50 Schichten: Bewegung 1,2e-2 gegen die behauptete Schranke 5,0e-3 |
+| 50 | Beim MBB-Vergleich gemessen, wie viel Material der Filter je Baurichtung wegnimmt (N 19,6 %, E 4,3 %), und daraus geschlossen, E muesse billig sein -- als **Bestaetigung** meiner Begruendung ausgegeben. Die Gegenprobe widerlegt den Schluss: In N nimmt der Filter 19,6 Prozent weg und die Nachgiebigkeit wird 25-mal schlechter, in E 4,3 Prozent und sie wird 1,22-mal schlechter. Der Materialanteil ist kein Mass für die Nachgiebigkeitskosten -- es kommt darauf an, **wo** das Material fehlt | die nächste Messung derselben Reihe, zehn Minuten später |
+| 51 | **Der Ueberhangfilter hielt jedes CAD-Bauteil für schwebend.** `baue_gitter` legt rings um das Bauteil eine Randlage, auch darunter; der Filter nahm aber Gitterschicht 0 als Bett. Die unterste echte Schicht bekam damit eine Stuetzschicht aus Nullen, `smin(rho, 0)` ergab 0,005, und alles darüber erbte den Rest. Am Testteil blieben von 40 Prozent Zielvolumen **7** uebrig, und das Ziel war bei keinem gleichmaessigen Entwurf erreichbar -- selbst bei x = 0,99 nur 16 Prozent. Jeder Lauf auf echter Geometrie seit dem 10.10. war damit falsch | der M5-Abnahmefall. **Keiner der 780 Tests**: Alle Filtertests und Spikes bauen ihr Gitter direkt, dort fuellt das Bauteil die Schicht 0. Die Luecke lag nicht im Filter, sondern zwischen zwei Bausteinen, die jeder für sich geprueft waren |
+| 52 | `sqrt(eps)/2` zum **dritten** Mal an einem Tag als Zahl hingeschrieben, diesmal in den neuen Tests zur Bettschicht -- obwohl ich dieselbe Naeherung am Morgen in `test_kette_mit_filter.py` korrigiert und eigens eine Hilfsdatei dafür angelegt hatte. Richtig sind 0,004975 für die erste getragene Schicht und 0,008720 für die zweite | die beiden eigenen neuen Tests, beim ersten Lauf |
+| 53 | Der Brückenterm nahm ein **schwebendes** geschuetztes Element als tragfaehigen Anker. Das Konzept definiert `Anker = smin(rho, Stuetz)`; der Code setzte danach `fest -> 1`, und damit verankerte der untere Rand eines Schraubenlochs, unter dem nichts stand, eine Bruecke von genau 10 mm -- 60 Elemente, 217,7 mm^2. Anker und Bruecke liegen in derselben Schicht und werden im selben Zug gedruckt; woran die Bruecke hängt, muss zu diesem Zeitpunkt schon tragen | die Netzprüfung am M5-Abnahmefall, und zwar erst, nachdem drei Messfehler in ihr selbst behoben waren |
+| 54 | Für die Nachmessung der Mindestgröße `d_min = 4,0 mm` bei 1,0 mm Voxelkante gewaehlt, um die Faustregel `h <= d_min/3` zu erfüllen -- und **nicht nachgerechnet, was daraus für den Filterradius folgt**: `R_xy = 4,0/0,59 = 6,78 mm` auf einem 24 mm breiten Balken, also 28 Prozent. Alle vier Läufe pendelten, die Messung war unbrauchbar. Dasselbe Muster wie Fehler 42, nur anders herum: damals die Voxelkante geändert und den Durchmesser stehen gelassen, diesmal den Durchmesser gewaehlt und den Radius nicht gerechnet. In `befunde.md` steht ausserdem ausdrücklich, dass es **keine** einfache Prozentregel gibt -- und ich habe nach einer gegriffen | die Pendel-Warnung in allen vier Laeufen, und ein Grauanteil von 23 Prozent statt der sonst ueblichen 5 |
+| 55 | Den Ueberhangfilter für den Vergleichsfall über einen **Überhangwinkel von 89 Grad** abschalten wollen, in der Annahme, dann sei jede Lage gestützt und der Filter wirkungslos. Falsch: Bei 89 Grad ist der Stuetzbereich riesig, Q wird aus hunderten Versaetzen geeicht, und es kam `c = 31.821.785` statt 113 heraus. 89 Grad ist keine Abschaltung, sondern ein anderer Filter. Eine Stufe schaltet man ab, indem man sie **weglaesst** | die Zahl war unmoeglich -- 280.000-fache Nachgiebigkeit |
+| 56 | Dem Bericht die **falsche Messung** übergeben: `duenne_stellen` meint `DuenneStelle` aus `finde_duenne_stellen` (morphologische Öffnung am Netz), ich habe `Merkmal` aus der Voxelmessung übergeben. Es lief fehlerfrei durch, weil beide Typen `schicht`, `ort_mm` und `flaeche_mm2` heissen -- und war trotzdem die andere Größe: Die Voxelmessung gibt die Größe eines Merkmals, die Netzmessung findet eine dünne Stelle **an** einem dicken Körper. Genau so sehen Optimierungsergebnisse aus: dünne Streben an dicken Knoten, alles ein Zusammenhangsgebiet | **kein Test** -- beim Nachlesen, was der Bericht in dieser Zeile behauptet ('über die morphologische Öffnung gefunden') |
+| 57 | Die morphologische Öffnung mit `join_style="mitre"` gerechnet. Damit entfernt die Erosion Punkte, die **weiter vom Rand weg sind als der Erosionshalbmesser** -- am Testteil 3,219 mm bei einem Halbmesser von 2,997 mm. Runde Ecken sind keine Einstellung, sondern die Definition: Die Erosion ist die Menge der Mittelpunkte aller Scheiben mit Halbmesser R im Körper, und an einer einspringenden Ecke ist ihr Rand ein Kreisbogen. Gewaehlt worden war `mitre`, damit an einer ausreichend dicken Wand nichts stehen bleibt -- das Ziel war richtig, das Mittel falsch: Der Eckenrest ist richtig und `(1-pi/4)*R^2` gross, also die hergeleitete Schranke, die damals gefehlt hat | der erste Lauf am echten Teil: ein Rest der Öffnung enthielt eine **ganze Scheibe**, was unmoeglich ist |
+| 58 | Im Bericht eine **absolute Anzahl** gemeldet, die mit der Zahl der Schnitte waechst: 932 zu dünne Stellen bei 0,2 mm Schichthöhe, 177 bei 1,0 mm, 85 bei 2,0 mm -- dieselbe Geometrie. Dazu "kleinster Durchmesser 1,727 mm" neben "gefordert 6,000 mm" ohne die Verteilung (Median 22,758 mm, 169 von 178 Merkmalen über der Vorgabe) | beim Nachmessen derselben Geometrie mit anderer Schichthöhe |
+| 59 | Das Iterationsbudget an **falsch bemassten** Aufgaben gemessen: Filterradius 17 bis 51 Prozent der kleinsten Kante in der Schichtebene, bei einer dokumentierten Grenze von etwa 17 Prozent. Gemessen wurde damit die bekannte Ueberlastung des Filters, und ich habe sie für ein Problem des Budgets gehalten -- Nachlauf 0,19 bis 0,62 Prozent je zehn Iterationen gegen 0,006 bis 0,024 Prozent bei bemassten Aufgaben, also Faktor zehn bis hundert. Daraus folgte ein Vorschlag an den Nutzer, den beta-Fahrplan zu messen -- eine Messung, die seit dem 06.10. im Verzeichnis liegt und das Gegenteil sagt. Genau Fehler 54 noch einmal, und Lehre 31 nennt ihn wortwoertlich | beim Lesen des alten Befundes, bevor ich die Messung wiederholt habe; kein Test konnte das finden |
+| 60 | Eine Verlangsamung der Testsuite (424 auf 683 s) der neuen Festigkeitspruefung zugeschrieben, **ohne zu messen, wo die Zeit hingeht** -- dem Nutzer geschrieben "deine Läufe zahlen sie mit" und eine Optimierung gebaut. `--durations=20` zeigt in den zwanzig langsamsten Tests keinen einzigen der Festigkeit; die Ursache war ein Spiel auf derselben Maschine (6,9 GB, 12 668 s CPU). Die Begruendung der Optimierung war zusaetzlich falsch: Die Voreinstellung der Datenklasse `Streuung` ist null, das ausgelieferte Profil hat aber `G13: 0,3`. Gemessener Gewinn: keiner (683 gegen 695 s). Die echten Kosten der Prüfung: 4,4 Iterationen, also 3,1 Prozent eines Laufs | die eigene Regel "ohne Vorher-Nachher-Zahl keine Optimierung" -- sie hat die wirkungslose Änderung aus dem Code gehalten, die falsche Ursache aber erst `--durations` |
 
 ### Was ich daraus mitnehme
 
-1. **Eine Zahl, die gut aussieht, ist noch kein Ergebnis.** Fehler 4 haette ich
+1. **Eine Zahl, die gut aussieht, ist noch kein Ergebnis.** Fehler 4 hätte ich
    fast weitergegeben. Jede Messung braucht eine Probe, die **unabhaengig** von
    dem ist, was gemessen wird: echtes Residuum statt Loesermeldung,
    Gleichgewicht statt Konvergenzmeldung.
 2. **Behauptungen in Tests herleiten, nicht annehmen.** Fehler 7 und 10 waren
    beide Tests, die etwas Falsches behaupteten. Ein Test, der eine Physikaussage
-   trifft, braucht die Herleitung im Kommentar -- dann faellt sie beim
+   trifft, braucht die Herleitung im Kommentar -- dann fällt sie beim
    Hinschreiben auf.
-3. **Abgeleitete Groessen muessen aufgehen.** Fehler 9: Wenn eine Elementzahl
-   aus einer Kantenlaenge folgt, pruefen, dass die Abmessung stimmt. Sonst
+3. **Abgeleitete Groessen müssen aufgehen.** Fehler 9: Wenn eine Elementzahl
+   aus einer Kantenlänge folgt, prüfen, dass die Abmessung stimmt. Sonst
    rechnet man unbemerkt ein anderes Bauteil.
 4. **Nicht verallgemeinern, was in drei Faellen gemessen wurde.** Fehler 8.
    Besser: den Geltungsbereich benennen und den Gegenfall suchen.
 5. **Nichts voraussetzen, was die Umgebung mitbringt.** Fehler 3: kein
    `CONDA_PREFIX`, kein aktiviertes conda, kein Suchpfad. Das gilt doppelt,
-   weil das Programm spaeter gepackt weitergegeben werden soll.
+   weil das Programm später gepackt weitergegeben werden soll.
 6. **Fortschritt aus diesem Dokument melden, nicht aus dem Kopf.** Fehler 13.
 7. **Tests zuerst.** Fehler 15 -- und Fehler 16, derselbe Fehler noch einmal,
    obwohl die Lehre schon hier stand. Das Aufschreiben allein reicht
@@ -847,7 +847,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
    passieren, nicht erst bei der Meldung.
 8. **Keine Zahl in einen Test schreiben, die ich nicht hergeleitet habe.**
    Fehler 17, 18, 21 und 24 sind alle derselbe Griff: eine Schranke oder einen
-   Erwartungswert geschaetzt, statt die Formel hinzuschreiben. Seitdem steht
+   Erwartungswert geschätzt, statt die Formel hinzuschreiben. Seitdem steht
    in jedem solchen Test die Rechnung, und der Test vergleicht gegen sie.
 9. **Ein fehlgeschlagener Test kann auf etwas Groesseres zeigen.** Fehler 19
    und 22 sahen nach Testfehlern aus; dahinter steckte beide Male eine
@@ -856,12 +856,12 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
 10. **Attributnamen nachsehen, nicht raten.** Fehler 23.
 11. **Eine Schwelle, die nie greift, ist keine Schwelle.** Fehler 25 und 26.
     Beide Male war die Zahl plausibel gewaehlt und praktisch unbrauchbar. Jede
-    Schwelle einmal gegen echte Laeufe halten: Greift sie, wenn sie soll, und
+    Schwelle einmal gegen echte Läufe halten: Greift sie, wenn sie soll, und
     schweigt sie, wenn sie soll?
-12. **Vor einer Messreihe pruefen, ob die Aufgabe die Frage ueberhaupt
+12. **Vor einer Messreihe prüfen, ob die Aufgabe die Frage überhaupt
     beantworten kann.** Fehler 27: drei Tabellen gerechnet, in denen die
-    gesuchte Groesse gar nicht begrenzend war. Eine Vorueberlegung -- welcher
-    Wert muesste sich aendern, wenn die Vermutung stimmt? -- haette das
+    gesuchte Größe gar nicht begrenzend war. Eine Vorueberlegung -- welcher
+    Wert müsste sich ändern, wenn die Vermutung stimmt? -- hätte das
     vorher gezeigt.
 13. **Beim Vergleich mit Literatur zuerst klaeren, welche Variante die eigene
     ist.** Fehler 28. Eine Stunde Fehlersuche an einer Abweichung, die aus dem
@@ -872,31 +872,31 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     zeigte in zwei Minuten, dass die Messung selbst das Problem war.
 15. **Voreinstellungen fremder Bibliotheken nachlesen, bevor man mit ihnen
     vergleicht.** Fehler 33 war der gefaehrlichste des ganzen Projekts: Die
-    Messung haette zu dem Schluss gefuehrt, dass Laplace besser ist als
-    Taubin, also genau zum Gegenteil der Wahrheit -- und sie haette plausibel
+    Messung hätte zu dem Schluss gefuehrt, dass Laplace besser ist als
+    Taubin, also genau zum Gegenteil der Wahrheit -- und sie hätte plausibel
     ausgesehen. Auffaellig war nur, dass Laplace **gar nichts** aenderte.
 16. **Zwei Modelle vergleicht man bei gleicher Last, nicht bei gleicher
     Randbedingung.** Fehler 36. Dieselbe Flaechenspannung auf verschieden
-    grossen Flaechen sind verschiedene Lastfaelle.
+    grossen Flächen sind verschiedene Lastfälle.
 17. **Wenn ein Test fehlschlaegt, erst fragen, ob die Erwartung stimmt.**
     Fehler 32, 35 und 37 waren alle keine Fehler im Code. Bei Fehler 37 war
     der Grund sogar wichtiger als der Test: Die Vorschrift des Konzepts
     findet einen ganzen Fehlertyp nicht.
-18. **Pruefen, ob die Messung den gemeinten Weg ueberhaupt nimmt.** Fehler
+18. **Pruefen, ob die Messung den gemeinten Weg überhaupt nimmt.** Fehler
     41. Eine Messung, die am Pruefgegenstand vorbeilaeuft, sieht genauso aus
     wie eine bestandene. Hilfsmittel aus Tests bringen Voreinstellungen mit
     (hier `verfahren="direkt"`), die der Messung die Grundlage entziehen.
-20. **Beim Vereinfachen einer Messung pruefen, was mitskaliert.** Fehler 42.
+20. **Beim Vereinfachen einer Messung prüfen, was mitskaliert.** Fehler 42.
     Verkleinert wurde die Aufloesung, mitgewandert ist eine Druckervorgabe --
-    und damit ein Verhaeltnis, von dem die Konvergenz abhaengt. Was in
+    und damit ein Verhältnis, von dem die Konvergenz abhaengt. Was in
     Millimetern gegeben ist, darf nicht an der Rechenaufloesung haengen; und
-    eine Kennzahl, die ueber Gelingen oder Scheitern entscheidet, gehoert in
+    eine Kennzahl, die über Gelingen oder Scheitern entscheidet, gehört in
     den Kopf der Ausgabe, nicht in eine Fussnote. Der Spike prueft das jetzt
     selbst und bricht mit "UNGUELTIG" ab, statt eine Zahl anzubieten.
 22. **Einen Messlauf nicht halb auswerten.** Fehler 44. Die kleine Aufgabe
-    sagte, der schnellere Fahrplan sei der beste von allen; die groessere
+    sagte, der schnellere Fahrplan sei der beste von allen; die größere
     sagte, er sei der schlechteste. Dass der Spike zwei Aufgaben rechnet, war
-    genau dafuer gebaut -- und dann habe ich nach der ersten geschlossen. Ein
+    genau dafür gebaut -- und dann habe ich nach der ersten geschlossen. Ein
     Zwischenstand darf Zahlen nennen, aber keine Folgerung.
 
 23. **`tail` ist kein Auswerten.** Fehler 47, und damit Fehler 44 zum zweiten
@@ -906,11 +906,11 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Faelle rechnet, hat zwei Ergebnisse, und wer eines davon sieht, hat keines.
     Konkret: bei einer Messung mit mehreren Faellen die Ausgabe von **oben**
     lesen und jeden Fall einzeln hinschreiben, bevor irgendeine Folgerung
-    faellt.
+    fällt.
 
-31. **Einen Parameter nie nach einer Regel allein waehlen.** Fehler 54.
-    `d_min` musste die Faustregel erfuellen -- und bestimmt gleichzeitig
-    den Filterradius, fuer den eine **andere** Einschraenkung gilt. Wer
+31. **Einen Parameter nie nach einer Regel allein wählen.** Fehler 54.
+    `d_min` musste die Faustregel erfüllen -- und bestimmt gleichzeitig
+    den Filterradius, für den eine **andere** Einschraenkung gilt. Wer
     nur die eine prueft, erfuellt sie und verletzt die andere. Beim
     Festlegen eines Parameters also aufschreiben, welche Groessen von ihm
     abhaengen, und jede gegen ihre eigene Schranke halten. Und: Wenn im
@@ -937,26 +937,26 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     stand: Das README schrieb "Die Festigkeit wird geprueft, aber nicht
     optimiert. Die Bedingung in der Schleife fehlt noch" -- zu diesem
     Zeitpunkt lief sie seit drei Tagen, samt Verwerfen unerfuellbarer
-    Laeufe und Nachrechnung des Volumens.
+    Läufe und Nachrechnung des Volumens.
 
     Dass ich beim Berichtigen einer veralteten Stelle eine zweite fand, ist
     kein Zufall: Prosa veraltet still. Eine Zahl, die nicht mehr stimmt,
-    faellt beim naechsten Messen auf; ein Satz, der nicht mehr stimmt,
-    faellt nur auf, wenn ihn jemand liest.
+    fällt beim nächsten Messen auf; ein Satz, der nicht mehr stimmt,
+    fällt nur auf, wenn ihn jemand liest.
 
     **Die Abhilfe ist nicht mehr Sorgfalt, sondern eine Quelle.** Das README
     zitiert den Satz jetzt wortgleich aus `FEHLT_NOCH`, und ein Test
-    vergleicht beide Zeichen fuer Zeichen. Wer eine Aussage dupliziert,
-    schuldet dem naechsten Leser entweder einen Verweis oder einen Test --
+    vergleicht beide Zeichen für Zeichen. Wer eine Aussage dupliziert,
+    schuldet dem nächsten Leser entweder einen Verweis oder einen Test --
     das ist Lektion 27 (eine Herleitung an **eine** Stelle), angewandt auf
     Statusaussagen.
 
 42. **Ein Skript, das Code ersetzt, prueft nach, was es nicht anfassen
     wollte.** Beim Streichen des 10-Prozent-Bands habe ich dreimal
-    hintereinander Schaden angerichtet, und keiner davon haette eine
+    hintereinander Schaden angerichtet, und keiner davon hätte eine
     Fehlermeldung erzeugt:
 
-    * Ein Schnitt "von `def rangfolge(` bis zur naechsten Marke" nahm auch
+    * Ein Schnitt "von `def rangfolge(` bis zur nächsten Marke" nahm auch
       `bewerte_festigkeit`, `stuetzbedarf` und `bettflaeche_mm2` mit -- sie
       lagen dazwischen. Gemerkt habe ich es erst, weil `ruff` hinterher drei
       undefinierte Namen meldete.
@@ -966,30 +966,30 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
       ausgefuehrt und hinterliess "siehe ." samt einem falsch stehenden
       Anfuehrungszeichen mitten im Docstring.
 
-    Zwei Regeln, die daraus folgen. **Erstens:** Eine Funktion wird ueber
-    ihre **eigene** Grenze bestimmt (bis zur naechsten Definition), nicht
-    ueber eine Marke irgendwo weiter unten -- was dazwischenliegt, kennt man
+    Zwei Regeln, die daraus folgen. **Erstens:** Eine Funktion wird über
+    ihre **eigene** Grenze bestimmt (bis zur nächsten Definition), nicht
+    über eine Marke irgendwo weiter unten -- was dazwischenliegt, kennt man
     nicht. **Zweitens:** Am Ende des Skripts steht eine Liste dessen, was
     noch da sein muss, und eine Zusicherung darauf. Beides kostet fuenf
-    Zeilen; der Schaden kostete zwei Durchgaenge und waere ohne das
+    Zeilen; der Schaden kostete zwei Durchgaenge und wäre ohne das
     nachtraegliche `grep` in einen Commit gewandert.
 
     Und zur dritten Zeile: Das ist dieselbe Ursache wie in der Notiz zu
-    Heredocs. **Laengere Texte und Patches gehoeren in eine Datei**, nicht in
+    Heredocs. **Laengere Texte und Patches gehören in eine Datei**, nicht in
     eine Befehlszeile -- Backticks, Anfuehrungszeichen und
     Rueckwaertsschraegstriche werden dort zweimal gelesen.
 
     **Dieselbe Falle ist mir danach noch zweimal zugeschnappt**, beide Male
     mit einem Dateipfad in Backticks, beide Male in einem `python -c` mit
     deutschem Text: einmal im Docstring der Kommandozeile ("siehe ."),
-    einmal in einer Verbesserungszeile ("der Adapter ist da ()"). Bash fuehrt
+    einmal in einer Verbesserungszeile ("der Adapter ist da ()"). Bash führt
     den Inhalt der Backticks als Befehl aus und setzt das Ergebnis ein -- bei
-    einem Pfad also nichts. Der Text bleibt grammatisch heil und faellt nur
+    einem Pfad also nichts. Der Text bleibt grammatisch heil und fällt nur
     auf, wenn man ihn danach liest.
 
     **Die Regel ist damit nicht "vorsichtig sein", sondern: Text mit
-    Markdown-Auszeichnung geht ueber eine Datei, nie ueber `python -c`.**
-    Dreimal dieselbe Ursache heisst, dass die Vorsicht nicht traegt.
+    Markdown-Auszeichnung geht über eine Datei, nie über `python -c`.**
+    Dreimal dieselbe Ursache heißt, dass die Vorsicht nicht trägt.
 
 41. **Die Reihenfolge kann stimmen und der Abstand trotzdem nichts
     bedeuten.** Die Kurzrechnung von M7 waehlte dreimal von dreimal die
@@ -997,28 +997,28 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     nach der Optimierung 1,004 bis 1,8 herauskamen. Bei einem Teil: 244
     Prozent gemeldet, 0,39 Prozent gemessen.
 
-    Eine Groesse, die **ordnet**, ist deshalb noch keine, die **misst**. Wer
+    Eine Größe, die **ordnet**, ist deshalb noch keine, die **misst**. Wer
     auf ihren Abstand eine Schwelle setzt -- hier das 10-Prozent-Band --,
     baut eine Entscheidung auf eine Zahl, die er nicht geprueft hat. Die
-    Pruefung ist dieselbe wie in Lektion 39, nur eine Stufe spaeter: Dort
+    Prüfung ist dieselbe wie in Lektion 39, nur eine Stufe später: Dort
     ging es darum, ob die Suchvariable das Ziel bewegt; hier darum, ob der
-    Kennwert die Groesse abbildet, auf die es ankommt. **Trefferquote
+    Kennwert die Größe abbildet, auf die es ankommt. **Trefferquote
     beantwortet das nicht** -- sie war hier 100 Prozent, und das Band ist
     trotzdem untauglich.
 
 40. **Ein Kostenmodell gilt nur in seinem Messbereich.** Ich hatte die
     Rechenzeit je Element an 2 250, 5 808 und 11 532 Elementen gemessen --
     0,198, 0,162 und 0,173 ms, also scheinbar konstant -- und daraus die
-    Kosten fuer 58 000 Elemente hochgerechnet. Gemessen sind dort 0,230 bis
-    0,335 ms; der Durchgang kostete 5,2 statt der geschaetzten 3,6 Stunden.
+    Kosten für 58 000 Elemente hochgerechnet. Gemessen sind dort 0,230 bis
+    0,335 ms; der Durchgang kostete 5,2 statt der geschätzten 3,6 Stunden.
 
-    Drei Punkte, die flach aussehen, sind kein Beleg fuer Linearitaet,
-    sondern fuer einen zu kleinen Messbereich -- der Loeser waechst
-    schneller als linear, ueber Faktor fuenf sieht man es nur nicht. Das war
+    Drei Punkte, die flach aussehen, sind kein Beleg für Linearitaet,
+    sondern für einen zu kleinen Messbereich -- der Loeser waechst
+    schneller als linear, über Faktor fuenf sieht man es nur nicht. Das war
     die **dritte** zu niedrige Schaetzung in Folge (78 bis 131 min, dann
     2,7 h, dann 3,6 h). Die beiden davor kamen daher, dass ich mit einer
     angenommenen Teilegroesse statt mit den gebauten Teilen gerechnet hatte;
-    diese kommt daher, dass ich ueber den Messbereich hinaus extrapoliert
+    diese kommt daher, dass ich über den Messbereich hinaus extrapoliert
     habe. **Wer eine Laufzeit nennt, nennt dazu, woran sie gemessen ist.**
 
 39. **Eine Suche braucht ein Ziel, das die Suchvariable bewegen kann.**
@@ -1028,19 +1028,19 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     sondern grundsaetzlich: `G` rechnet am grauen Feld mit `rho^(q-p)` und
     der Exponent ist negativ, also kann mehr Material `G` **anheben**.
     Gemessen am Kragarm bei 80 N stieg `G` von 1,073 auf 1,119, waehrend
-    der Nachweis bei 0,85 blieb. Das Programm haette drei Durchlaeufe
-    verbraucht und dann "haelt nicht" gemeldet -- fuer ein Bauteil, das
+    der Nachweis bei 0,85 blieb. Das Programm hätte drei Durchläufe
+    verbraucht und dann "haelt nicht" gemeldet -- für ein Bauteil, das
     haelt.
 
-    Die Pruefung, die ich nicht gemacht habe, ist eine Zeile: **Bewegt sich
-    die Zielgroesse monoton mit der Suchvariablen?** Steht das nicht fest,
+    Die Prüfung, die ich nicht gemacht habe, ist eine Zeile: **Bewegt sich
+    die Zielgröße monoton mit der Suchvariablen?** Steht das nicht fest,
     ist es kein Suchziel, sondern hoechstens eine Auskunft. Dasselbe gilt
-    fuer jede Schrittweitenformel: Sie unterstellt, dass ihre Eingangsgroesse
-    ein Mass fuer den Abstand zum Ziel ist. Ein zerstoerter Entwurf (Index
+    für jede Schrittweitenformel: Sie unterstellt, dass ihre Eingangsgroesse
+    ein Mass für den Abstand zum Ziel ist. Ein zerstoerter Entwurf (Index
     14,655 statt 1,224) verletzt diese Unterstellung, und die Formel rechnete
     auf das Dreifache des Entwurfsraums.
 
-    **Und: Zwei Aussagen desselben Programms duerfen sich nicht
+    **Und: Zwei Aussagen desselben Programms dürfen sich nicht
     widersprechen.** Die Nachrechnung meldete "mehr Material, als der
     Entwurfsraum hergibt", nachdem ihre eigene Vorabpruefung festgestellt
     hatte, dass der volle Raum haelt. Beide Stellen waren einzeln
@@ -1048,25 +1048,25 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     kennt, muss jede Meldung daran gemessen sein.
 
 38. **Eine Lehre, in die man dreimal zurueckfaellt, ist keine Lehre, sondern
-    eine fehlende Pruefung.** Fehler 61, und wortwoertlich derselbe wie 54 und
-    59. Lektion 35 endet mit dem Satz: "Vor jeder Messreihe gehoert deshalb
+    eine fehlende Prüfung.** Fehler 61, und wortwoertlich derselbe wie 54 und
+    59. Lektion 35 endet mit dem Satz: "Vor jeder Messreihe gehört deshalb
     eine Zeile dazu, die die Bemassung der Aufgabe gegen die bekannten
-    Grenzen stellt." Ich habe sie geschrieben, und beim naechsten Mal wieder
+    Grenzen stellt." Ich habe sie geschrieben, und beim nächsten Mal wieder
     nicht gemacht -- weil die Testaufgabe schon dalag und "klein und schnell"
     aussah.
 
-    Der Unterschied zu einer Lehre, die traegt: Die Bemassungsregeln sind
+    Der Unterschied zu einer Lehre, die trägt: Die Bemassungsregeln sind
     **ausrechenbar**. `h <= d_min/3` und `R_xy = 1,707 * d_min <= 0,17 * Hoehe`
     sind zwei Zeilen Code, kein Erinnerungsvermoegen. Was dreimal vergessen
-    wurde, gehoert in eine Funktion, die es von selbst meldet -- siehe die
-    Verbesserung "Bemassung einer Messaufgabe maschinell pruefen".
+    wurde, gehört in eine Funktion, die es von selbst meldet -- siehe die
+    Verbesserung "Bemassung einer Messaufgabe maschinell prüfen".
 
-    **Eine Gesamtzeit ist kein Preis, wenn die Laeufe verschieden lang
+    **Eine Gesamtzeit ist kein Preis, wenn die Läufe verschieden lang
     sind.** In der Durchsicht nach M6 wollte ich wissen, was die
     Festigkeitsbedingung einen Lauf kostet, und bekam dreimal eine Antwort,
     die nicht sein kann -- die Bedingung sei **schneller**:
 
-    1. Gesamtzeiten verglichen; die beiden Laeufe brachen aber an
+    1. Gesamtzeiten verglichen; die beiden Läufe brachen aber an
        verschiedenen Punkten ab. Durch die Iterationszahl geteilt waren es
        immer noch minus 11 Prozent.
     2. Gemessen hatte ich den **ersten** Lauf des Prozesses gegen den
@@ -1075,16 +1075,16 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     3. Erst mit Vorlauf **und** in beiden Reihenfolgen gemessen stand das
        Vorzeichen fest: plus 3,0 Prozent bei 2250 Elementen, die beiden
        Reihenfolgen 0,5 Prozent auseinander. Dass beide dasselbe Vorzeichen
-       geben, ist der eigentliche Beleg -- eine einzelne haette den
+       geben, ist der eigentliche Beleg -- eine einzelne hätte den
        Aufwaermeffekt wieder mitgemessen.
-    4. **Ein vierter, den erst der Helfer gefunden hat.** Fuer 5808 Elemente
+    4. **Ein vierter, den erst der Helfer gefunden hat.** Für 5808 Elemente
        hatte ich "plus 36 Prozent" notiert und veroeffentlicht -- aus einer
        **einzigen** Reihenfolge. `_messung` meldete denselben Fall als
        strittig.
-    5. **Und ein fuenfter, diesmal im Helfer.** Fuenf gleiche Laeufe bei 5808
+    5. **Und ein fuenfter, diesmal im Helfer.** Fuenf gleiche Läufe bei 5808
        Elementen: 1368,7 -- 1111,9 -- 930,8 -- 946,1 -- 944,6 ms je Iteration.
-       Der Prozess laeuft sich erst ab dem **dritten** Durchgang ein; der
-       Helfer verwarf nur einen Vorlauf. Seither laeuft er vor, bis sich zwei
+       Der Prozess läuft sich erst ab dem **dritten** Durchgang ein; der
+       Helfer verwarf nur einen Vorlauf. Seither läuft er vor, bis sich zwei
        Runden auf 5 Prozent gleichen. Damit kommt plus **35,4** Prozent
        heraus, Reihenfolgen 1,6 bis 2,7 Prozent auseinander.
 
@@ -1093,22 +1093,22 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     ein *unmoegliches* Vorzeichen und fielen deshalb auf. Diese hatte ein
     plausibles, traf sogar auf ein halbes Prozent genau, und kam trotzdem aus
     einem Aufbau, der nichts belegte. **Eine unbelegte Zahl ist manchmal
-    richtig; dann lernt man aus ihr gar nichts, und beim naechsten Mal ist sie
+    richtig; dann lernt man aus ihr gar nichts, und beim nächsten Mal ist sie
     falsch.** Dazwischen stand sie einen halben Tag lang als "Rauschen" in den
     Dokumenten -- eine Ueberkorrektur, die genauso unbelegt war wie die Zahl
     selbst.
 
     Die Lehre ist nicht "mehr messen", sondern: Ein Ergebnis, das physikalisch
-    nicht sein kann, ist ein Befund ueber den **Aufbau**. Bei zusaetzlicher
+    nicht sein kann, ist ein Befund über den **Aufbau**. Bei zusaetzlicher
     Arbeit je Iteration kann nichts schneller werden; also war dreimal die
-    Messung falsch und nie der Code. Wer das Vorzeichen fuer moeglich haelt,
+    Messung falsch und nie der Code. Wer das Vorzeichen für möglich haelt,
     sucht am falschen Ende.
 
-    **Und eine Zeitangabe wird abgelesen, nicht geschaetzt.** Im selben
+    **Und eine Zeitangabe wird abgelesen, nicht geschätzt.** Im selben
     Durchgang habe ich die Laufzeit eines haengenden Prozesses dreimal
-    berichtet ("25 Minuten", "ueber eine Stunde") -- gemessen waren es 17.
+    berichtet ("25 Minuten", "über eine Stunde") -- gemessen waren es 17.
     Geschaetzt hatte ich sie an der Zahl der Arbeitsschritte seitdem, und die
-    sagt ueber die Uhr nichts. Eine Zahl, die in einen Befund oder an den
+    sagt über die Uhr nichts. Eine Zahl, die in einen Befund oder an den
     Nutzer geht, kommt aus einer Messung; sonst steht da keine Zahl.
 
 37. **Bevor du eine Ursache annimmst, frage, wo die Zeit hingeht.**
@@ -1116,69 +1116,69 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     naemlich das, was man zuletzt gebaut hat. `pytest --durations` oder eine
     Messung je Abschnitt kostet einen Lauf und beantwortet die Frage; eine
     Vermutung kostet eine Optimierung, die nichts bringt, und im schlimmeren
-    Fall eine falsche Aussage an den Nutzer ueber die Kosten seines
-    Programms. Dasselbe gilt fuer jede Zahl, die sich veraendert hat: Erst
+    Fall eine falsche Aussage an den Nutzer über die Kosten seines
+    Programms. Dasselbe gilt für jede Zahl, die sich veraendert hat: Erst
     **wo**, dann **warum**.
 
-    Und: Eine gleichmaessige Verschlechterung ueber die ganze Suite kommt
+    Und: Eine gleichmäßige Verschlechterung über die ganze Suite kommt
     selten aus einer einzelnen neuen Stelle. Dann lohnt der Blick auf die
     Maschine, bevor man den Code verdaechtigt.
 
 36. **Zwei Messungen, die sich widersprechen, sind ein Grund, beide
-    Aufbauten zu pruefen -- nicht die neuere zu glauben.** Fehler 59. Meine
+    Aufbauten zu prüfen -- nicht die neuere zu glauben.** Fehler 59. Meine
     frische Messung sagte "nicht auskonvergiert", ein Befund vom 06.10. sagte
     das Gegenteil mit klaren Zahlen. Die neuere war falsch, weil ihre
-    Aufgaben falsch bemasst waren. Haette ich sie geglaubt, waere eine
+    Aufgaben falsch bemasst waren. Haette ich sie geglaubt, wäre eine
     Messung wiederholt worden, die im Verzeichnis lag, und am Ende
-    vielleicht eine Konstante geaendert worden, die richtig war.
+    vielleicht eine Konstante geändert worden, die richtig war.
     **Der Reflex muss sein: erst im eigenen Befundverzeichnis nachsehen, ob
     die Frage schon beantwortet ist**, und bei Widerspruch die Aufbauten
     vergleichen, nicht die Daten.
 
-35. **Wenn eine Messung eine Aussage ueber das Programm machen soll, muss
+35. **Wenn eine Messung eine Aussage über das Programm machen soll, muss
     ihre Aufgabe im gueltigen Bereich liegen.** Fehler 59, dieselbe Klasse
     wie 42 und 54. Ich habe drei kleine Quader gewaehlt, ohne nachzurechnen,
     dass der Filterradius darin 17 bis 51 Prozent der kleinsten Kante
     einnimmt -- weit jenseits der eigenen dokumentierten Grenze von 17
     Prozent. Was ich dann gemessen habe, war der Filter am Anschlag und
-    nicht die Frage, die ich gestellt hatte. Vor jeder Messreihe gehoert
+    nicht die Frage, die ich gestellt hatte. Vor jeder Messreihe gehört
     deshalb eine Zeile dazu, die die Bemassung der Aufgabe gegen die
     bekannten Grenzen stellt.
 
     **Und gleich noch ein Rueckfall, im ersten Entwurf dieser Lehre:** Dort
-    stand, eine Warnung des Programms haette zwei der drei Aufgaben
-    gefangen. Das waere genau die Regel "bis x Prozent geht es", von der der
+    stand, eine Warnung des Programms hätte zwei der drei Aufgaben
+    gefangen. Das wäre genau die Regel "bis x Prozent geht es", von der der
     eigene Befund vom 05.10. sagt, dass es sie **nicht** gibt -- bei
-    Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 traegt 17
+    Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17
     Prozent. Lehre 31 nennt das wortwoertlich: "Wenn im eigenen Befund
     steht, dass es keine einfache Regel gibt, dann nicht nach einer
     greifen." Richtig ist deshalb nicht eine Warnung mit Schwelle, sondern
-    das Verhaeltnis als **Auskunft** im Bericht -- so wie die ungestuetzte
-    Flaeche dort als Auskunft steht und nicht als Urteil. Geurteilt wird am
+    das Verhältnis als **Auskunft** im Bericht -- so wie die ungestützte
+    Fläche dort als Auskunft steht und nicht als Urteil. Geurteilt wird am
     Ergebnis, und das tut `pruefe_konvergenz` schon.
 
-34. **Pruefe eine Rechnung gegen eine Eigenschaft, die unabhaengig von der
+34. **Prüfe eine Rechnung gegen eine Eigenschaft, die unabhaengig von der
     Gestalt gelten muss -- nicht nur gegen Beispiele.** Fehler 57. Alle
-    Tests der Oeffnung prueften Streifen und L-Profile, und genau dort
+    Tests der Öffnung prueften Streifen und L-Profile, und genau dort
     verdeckt der falsche Eckenstil sich selbst. Was den Fehler gefunden
-    hat, war der Satz: Kein Rest einer Oeffnung kann eine ganze Scheibe
-    enthalten. Solche Saetze sind die besseren Tests, weil sie fuer jede
+    hat, war der Satz: Kein Rest einer Öffnung kann eine ganze Scheibe
+    enthalten. Solche Saetze sind die besseren Tests, weil sie für jede
     Eingabe gelten -- und weil man sie hinschreiben kann, ohne die
-    richtige Antwort vorher zu kennen. Dazu gehoert der zweite Teil:
-    **gegen geschlossene Loesungen rechnen**, wo es sie gibt. Die Ecke
-    eines Rechtecks laesst `(1-pi/4)*R^2` stehen; das kann man ausrechnen,
+    richtige Antwort vorher zu kennen. Dazu gehört der zweite Teil:
+    **gegen geschlossene Lösungen rechnen**, wo es sie gibt. Die Ecke
+    eines Rechtecks lässt `(1-pi/4)*R^2` stehen; das kann man ausrechnen,
     statt es zu messen und zu glauben.
 
-35. **Eine Zahl, die sich mit der Abtastung aendert, ist keine Aussage
-    ueber das Bauteil.** Fehler 58. 932 Meldungen bei 0,2 mm und 85 bei
-    2,0 mm Schichthoehe -- dieselbe Geometrie. Vor dem Melden einer
+35. **Eine Zahl, die sich mit der Abtastung ändert, ist keine Aussage
+    über das Bauteil.** Fehler 58. 932 Meldungen bei 0,2 mm und 85 bei
+    2,0 mm Schichthöhe -- dieselbe Geometrie. Vor dem Melden einer
     Kennzahl die Frage stellen: Was passiert mit ihr, wenn ich die
     Aufloesung verdopple? Bleibt sie gleich, ist sie eine Eigenschaft des
     Bauteils; waechst sie mit, ist sie eine des Verfahrens. Und ein
     Einzelwert ohne Verteilung ist derselbe Fehler in anderer Gestalt: Er
     laedt zu einem Schluss ein, den die restlichen Werte nicht tragen.
 
-33. **Gleiche Feldnamen sind kein Beleg fuer dieselbe Bedeutung.** Fehler 56.
+33. **Gleiche Feldnamen sind kein Beleg für dieselbe Bedeutung.** Fehler 56.
     Zwei Datentypen mit `schicht`, `ort_mm` und `flaeche_mm2` passen
     syntaktisch in dieselbe Schnittstelle und messen trotzdem Verschiedenes.
     Ein Durchlauf ohne Ausnahme belegt nicht, dass das Richtige gerechnet
@@ -1187,7 +1187,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Beschriftung der Ausgabe; beides lesen, bevor man etwas hineingibt.
     Die Beschriftung hat den Fehler gefunden, nicht der Typ.
 
-29. **Bausteine, die jeder fuer sich geprueft sind, sind nicht
+29. **Bausteine, die jeder für sich geprueft sind, sind nicht
     zusammen geprueft.** Fehler 51 -- der schwerste des Tages. Der
     Ueberhangfilter war bitgenau gegen eine fremde Umsetzung geprueft,
     das Gitter war geprueft, die Voxelisierung war geprueft. Falsch war,
@@ -1195,7 +1195,7 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     Bettschicht des anderen verschiebt. Solche Fehler findet kein
     Einheitentest, sondern nur ein Lauf durch die **ganze** Kette auf
     Eingaben, wie sie wirklich vorkommen. Deshalb war der Abnahmefall
-    mit echter CAD-Geometrie seinen Preis wert, und deshalb gehoert so
+    mit echter CAD-Geometrie seinen Preis wert, und deshalb gehört so
     einer in jede Version.
 
 30. **Eine Naeherung, die einmal zugeschlagen hat, schlaegt wieder zu.**
@@ -1212,53 +1212,53 @@ Chronologisch. Die Lehren stehen gebuendelt am Ende.
     gemessen habe ich, was sie an **Material** kostet, weil das leichter
     zu messen war. Beides klingt nach demselben und ist es nicht: Vier
     Prozent an einer Anbindung wiegen mehr als zwanzig im Vollmaterial.
-    Wenn ein Ersatzmass einspringt, gehoert dazugesagt, dass es eins ist
-    -- und am Ende die Groesse gemessen, um die es ging.
+    Wenn ein Ersatzmass einspringt, gehört dazugesagt, dass es eins ist
+    -- und am Ende die Größe gemessen, um die es ging.
 
-27. **Eine hergeleitete Groesse gehoert an eine Stelle, und sie gehoert
+27. **Eine hergeleitete Größe gehört an eine Stelle, und sie gehört
     geprueft.** Fehler 49. Dieselbe Schranke stand zweimal im Code: im
     Mustertest richtig hergeleitet, im Kettentest falsch behauptet. Dass die
     falsche Fassung ueberdauert hat, lag nicht am Nichtwissen -- ich hatte sie
     Wochen vorher selbst korrigiert -- sondern daran, dass sie an zwei Stellen
     stand. Und sie war selbst nirgends geprueft: Sie war Schranke in zwei
     Testreihen, aber kein Test fragte, ob der Filter die Folge, die sie
-    nachrechnet, ueberhaupt erzeugt. Wer eine Schranke hinschreibt, schreibt
+    nachrechnet, überhaupt erzeugt. Wer eine Schranke hinschreibt, schreibt
     den Test dazu, der sie gegen die Sache prueft statt gegen sich selbst --
     und einen, der behauptet, was **nicht** gilt.
 
 25. **Eine Fehlerklasse nicht an einer Stelle beheben.** Fehler 48. Der
     kritische Ausdruck stand dreimal im Rueckwaertsgang; ich habe die
-    gemeldete Stelle behoben und die Meldung fuer erledigt erklaert, statt zu
+    gemeldete Stelle behoben und die Meldung für erledigt erklärt, statt zu
     fragen, wo derselbe Ausdruck noch steht. Danach reicht es auch nicht, den
     Test zu schreiben, der den behobenen Fall deckt -- erst dieselbe Suche
     noch einmal, **breiter**, zeigt, ob die Klasse erledigt ist. Und wenn
-    dieselbe Rechnung an mehreren Stellen steht, gehoert sie an **eine**;
+    dieselbe Rechnung an mehreren Stellen steht, gehört sie an **eine**;
     dann kann sie nur einmal falsch sein.
 
-26. **Eine Schranke gilt fuer den Wertebereich, den sie annimmt.** Zweite
-    Haelfte von Fehler 48. "Auf den groessten Term normiert ist alles in
-    [0, 1]" stimmt nur fuer nicht negative Terme. Dass die gedruckte Dichte
+26. **Eine Schranke gilt für den Wertebereich, den sie annimmt.** Zweite
+    Hälfte von Fehler 48. "Auf den größten Term normiert ist alles in
+    [0, 1]" stimmt nur für nicht negative Terme. Dass die gedruckte Dichte
     1 ueberschiesst, steht seit Wochen in diesem Dokument -- und `1 - rho`
     wird dadurch negativ. Beim Herleiten einer Schranke die Vorzeichen
     mitnehmen, nicht nur die Groessenordnungen.
 
 24. **RuntimeWarnings sind Befunde, keine Begleitmusik.** Fehler 46. Eine
     Warnung aus **eigenem** Quelltext ist ein Fehler, bis das Gegenteil
-    gezeigt ist. Und sie wiegt mehr als eine gruene Suite: Tests pruefen die
+    gezeigt ist. Und sie wiegt mehr als eine gruene Suite: Tests prüfen die
     Faelle, die man sich vorgestellt hat, Warnungen melden die, die wirklich
     vorkamen. Beim Nachstellen `np.seterr(invalid="raise", divide="raise",
     over="raise", under="ignore")` setzen, nicht `all="raise"` -- der
     harmlose Unterlauf kommt sonst zuerst und verdeckt die Stelle, die man
     sucht. Genau das ist hier beim ersten Versuch passiert.
 
-21. **Wenn eine Pruefung nicht laufen kann, das in den Commit schreiben.**
+21. **Wenn eine Prüfung nicht laufen kann, das in den Commit schreiben.**
     Fehler 43. "ruff sauber" stand im Dokument, waehrend ruff blockiert war.
     Ein nicht ausgefuehrter Test ist kein bestandener, und ein Vermerk, der
     das verwischt, ist schlimmer als keiner.
 
 19. **Entscheidungen auch in der Umgebung nachziehen.** Fehler 40: Die
     Entscheidung gegen pymeshfix stand im Dokument, aber das Paket blieb
-    installiert und als noetig eingetragen. Eine Entscheidung, die nur im
+    installiert und als nötig eingetragen. Eine Entscheidung, die nur im
     Text steht, ist keine.
 
 ---
@@ -1269,62 +1269,62 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 
 | Was | Wann | Warum |
 |---|---|---|
-| Momentenverteilung als Ausgleichsproblem mit sechs Nebenbedingungen statt der geschlossenen Formel | wenn eine raeumlich schiefe Auswahl gebraucht wird | traefe jede Knotenmenge exakt, naeher an RBE3 |
-| Punkt-in-Koerper schneller machen (Strahl je Gitterlinie statt je Punkt, wie pyMOTOs `voxelize`) | wenn die Voxelisierung stoert | derzeit rund 6.000 Punkte je Sekunde; bei 150.000 Voxeln und feinem Netz Minuten |
-| Regressionstest ueber ein abgelegtes Referenzfeld statt ueber einen Hash | wenn der erste Regressionstest kommt | OP-4, bitgenaue Hashes sind nicht stabil |
-| Beulanalyse als Eigenwertproblem in scikit-fem | M6, falls gebraucht | `*BUCKLE` entfaellt mit CalculiX als Normalweg |
+| Momentenverteilung als Ausgleichsproblem mit sechs Nebenbedingungen statt der geschlossenen Formel | wenn eine raeumlich schiefe Auswahl gebraucht wird | traefe jede Knotenmenge exakt, näher an RBE3 |
+| Punkt-in-Körper schneller machen (Strahl je Gitterlinie statt je Punkt, wie pyMOTOs `voxelize`) | wenn die Voxelisierung stoert | derzeit rund 6.000 Punkte je Sekunde; bei 150.000 Voxeln und feinem Netz Minuten |
+| Regressionstest über ein abgelegtes Referenzfeld statt über einen Hash | wenn der erste Regressionstest kommt | OP-4, bitgenaue Hashes sind nicht stabil |
+| Beulanalyse als Eigenwertproblem in scikit-fem | M6, falls gebraucht | `*BUCKLE` entfällt mit CalculiX als Normalweg |
 | Auslieferung: signiertes Paket | nach M8 | OP-7; das Programm soll auf anderen Rechnern laufen |
-| Im Bericht "reproduzierbar bis auf Loesertoleranz" schreiben statt "deterministisch" | M8 | OP-10; mit AMG stimmen zwei Laeufe auf rund zehn Stellen ueberein, aber nicht bitgenau |
-| Die doppelte Kruemel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr wuerde das verwischen |
-| Mindestgroesse schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
-| ~~`xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint~~ | **erledigt 13.10.2026** | Bitgenau, geprueft mit `np.array_equal` durch den ganzen Befehl. **Das entscheidende Feld war `offset`** und stand auf keiner Liste: der Asymptoten-Faktor je Variable (`shift = offset * dx`). Mit `xold1`, `xold2` und c0 allein blieb die Abweichung bei 1,78e-02; `low` und `upp` mitzusichern aendert nichts, weil sie daraus neu gebildet werden. Dazu eine **Kennung** im Checkpoint, weil dasselbe Bauteil in zwei Lagen dieselbe Elementzahl hat und eine Laengenpruefung das nicht merkt. Siehe `befunde.md`, "Bitgenaues Fortsetzen" |
-| Kruemelgrenze an der **Dicke** messen, nicht an der Flaeche | vor der naechsten Mindestgroessenmessung | Angestossen von einer Frage des Nutzers (13.10.2026): Er schlug vor, je Schicht mindestens `n^2` Voxel je Gruppe zu verlangen. Nachgerechnet begrenzt ein Flaechenmass die Breite **nicht** -- ein Band von 1 x 16 Voxeln hat 16 Voxel und 0,75 mm Durchmesser. Unsere Kruemelgrenze `4*h^2` ist genau so ein Flaechenmass und laesst damit ein ein Voxel breites Band als tragend durchgehen. Das richtige Mass haben wir schon: den Innenkreis aus der Distanztransformation. Betrifft die **Messung**, nicht die Optimierung |
-| Mindestgroesse als Nebenbedingung statt als Nachpruefung | eigener Schritt, nach v1 | Die differenzierbare Fassung derselben Idee steht bei Fernandez u.a. 2020 (erodierte und dilatierte projizierte Felder, Integralmasse) -- die Quelle fuehren wir schon. Damit wuerde aus "wir hoffen, der Filterradius genuegt" ein "wir erzwingen es". Voxelzaehlen taugt nicht: nicht differenzierbar, und es arbeitet am binarisierten Feld, das waehrend des Laufs nicht existiert |
+| Im Bericht "reproduzierbar bis auf Loesertoleranz" schreiben statt "deterministisch" | M8 | OP-10; mit AMG stimmen zwei Läufe auf rund zehn Stellen überein, aber nicht bitgenau |
+| Die doppelte Krümel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr würde das verwischen |
+| Mindestgröße schon am Voxelergebnis melden, nicht erst am Netz | M7 | Die Messung steht; es fehlt nur, sie in den Bericht und in eine Warnung zu haengen |
+| ~~`xold1`, `xold2` **und der Bezugswert c0** in den Checkpoint~~ | **erledigt 13.10.2026** | Bitgenau, geprueft mit `np.array_equal` durch den ganzen Befehl. **Das entscheidende Feld war `offset`** und stand auf keiner Liste: der Asymptoten-Faktor je Variable (`shift = offset * dx`). Mit `xold1`, `xold2` und c0 allein blieb die Abweichung bei 1,78e-02; `low` und `upp` mitzusichern ändert nichts, weil sie daraus neu gebildet werden. Dazu eine **Kennung** im Checkpoint, weil dasselbe Bauteil in zwei Lagen dieselbe Elementzahl hat und eine Laengenpruefung das nicht merkt. Siehe `befunde.md`, "Bitgenaues Fortsetzen" |
+| Krümelgrenze an der **Dicke** messen, nicht an der Fläche | vor der nächsten Mindestgroessenmessung | Angestossen von einer Frage des Nutzers (13.10.2026): Er schlug vor, je Schicht mindestens `n^2` Voxel je Gruppe zu verlangen. Nachgerechnet begrenzt ein Flaechenmass die Breite **nicht** -- ein Band von 1 x 16 Voxeln hat 16 Voxel und 0,75 mm Durchmesser. Unsere Krümelgrenze `4*h^2` ist genau so ein Flaechenmass und lässt damit ein ein Voxel breites Band als tragend durchgehen. Das richtige Mass haben wir schon: den Innenkreis aus der Distanztransformation. Betrifft die **Messung**, nicht die Optimierung |
+| Mindestgröße als Nebenbedingung statt als Nachpruefung | eigener Schritt, nach v1 | Die differenzierbare Fassung derselben Idee steht bei Fernandez u.a. 2020 (erodierte und dilatierte projizierte Felder, Integralmasse) -- die Quelle fuehren wir schon. Damit würde aus "wir hoffen, der Filterradius genuegt" ein "wir erzwingen es". Voxelzaehlen taugt nicht: nicht differenzierbar, und es arbeitet am binarisierten Feld, das waehrend des Laufs nicht existiert |
 | Spiegelsymmetrie als Nebenbedingung | wenn ein Nutzer sie braucht | nTop hat sie (Planar Symmetry), wir nicht. Bei symmetrischen Bauteilen fast immer gewuenscht und billig zu bauen: die Dichte beider Seiten koppeln. Ohne sie liefert die Optimierung bei symmetrischer Aufgabe unsymmetrische Entwuerfe, weil lokale Optima nicht symmetrisch sind |
 | Hoechstdicke als Nebenbedingung | nach v1 | nTop hat sie (Max Feature Size), wir nur die Mindestdicke. Bei FDM hat sie einen handfesten Grund, den nTop nicht nennt: Dicke Stellen kuehlen langsamer und verziehen sich. Die Formulierung steht bei Fernandez u.a. 2020, die schon in den Quellen stehen |
-| Bewegungsgrenze an beta koppeln statt fest 0,2 | zusammen mit der ohnehin vorgemerkten Pruefung der Bewegungsgrenze | Kumar und Fernandez (arXiv 2204.07333) nutzen eine beta-abhaengige Bewegungsgrenze, die mit steigender Schaerfe kleiner wird -- ausdruecklich gegen die wachsende Nichtlinearitaet der Projektion. Belegte Vorlage fuer eine Frage, die bei uns offen war |
-| Mehrere Baurichtungen in **einer** Nebenbedingung statt m Kurzsimulationen | M7, bevor die Kurzsimulation gebaut wird | Dieselbe Arbeit bewertet m Kandidatenrichtungen je Iteration und fasst sie mit einer r-Norm zusammen, so dass die Optimierung der am wenigsten einschraenkenden Richtung folgt. Der teure Teil wird nur einmal gerechnet. Billiger und besser als m vollstaendige Laeufe |
-| Fuellrichtung als Entwurfsgroesse | **eigener Meilenstein, wenn ueberhaupt** | Zhang u.a. (Additive Manufacturing 2023) optimieren Geometrie und Rasterwinkel gleichzeitig und richten die Fuellung an den Spannungspfaden aus. Unsere Materialrichtung ist durch die Aufbaurichtung festgelegt; wir lassen damit Tragfaehigkeit liegen. Setzt voraus, dass der Nutzer die Fuellung im Slicer steuern kann -- also eine Entscheidung ueber den Anwendungsfall, nicht nur ueber Rechenverfahren |
-| ~~MBB-Vergleich mit n_S = 3 rechnen~~; **Q je Element bleibt offen** | gerechnet 12.10.2026, Rest ist eine Entscheidung des Nutzers | Mit der Eichung auf drei stimmen E und W auf 1,2 und 0,1 Punkte (vorher 61 und 89 daneben). Offen bleibt, ob Q **je Element** aus der wirklich im Gebiet liegenden Stuetzenzahl geeicht werden soll: exakt ueberall, aber eine echte Abweichung von Quelle und pyMOTO, und der bitgenaue Vergleichstest braeche. Betrifft nur Gebiete, die seitlich duenn sind -- ab drei Elementen Dicke ist der Fehler 0,3 Prozent |
-| ~~Warnen, wenn eine geschuetzte Zone in der gewaehlten Lage schwebt~~ | **erledigt 13.10.2026** | `unerreichbare_elemente` rechnet auf dem vollen Entwurfsraum und `baue_aufgabe` warnt mit Namen der Zone. Am Testteil in der Lage 'hochkant' sind die einzigen nie stuetzbaren Elemente des ganzen Bauteils genau die zwoelf in einer geschuetzten Zone. **Die Notiz nannte den falschen Ort:** nicht das obere Schraubenloch (gemessen 0 von 240), sondern die Wandung des grossen Lochs -- 5 mm Loch sind 2,5 Voxel und werden von der 45-Grad-Treppe ueberbrueckt, 15 mm sind 7,5 Voxel und nicht. Der Befund vom 11.10. betraf ausserdem einen **anderen** Fall: dort hatte der Optimierer leergeraeumt, nicht die Geometrie |
-| ~~Bemassung einer Messaufgabe maschinell pruefen~~ | **erledigt 14.10.2026**, `spikes/_bemassung.py` | `h <= d_min/3` und `R_xy = 1,707 * d_min <= 0,17 * Hoehe` sind ausrechenbar. Dreimal (Fehler 54, 59, 61) habe ich sie nicht nachgerechnet und etwas anderes gemessen als die gestellte Frage. Eine Funktion, die beide Verhaeltnisse zurueckgibt und bei Ueberschreitung meldet, kostet zwanzig Zeilen und ersetzt die Disziplin. **Beim Hinschreiben kam heraus:** Beide Regeln zusammen ergeben `Hoehe >= 30,1 * h` -- h kuerzt sich heraus, eine zu kleine Aufgabe ist durch feinere Voxel nicht zu retten, sie braucht mindestens rund 31 Elemente ueber die Bauteilhoehe. **Nebenbefund:** Die Standardaufgabe in `tests/test_kette_mit_filter.py` (12 x 8 x 5, h = 1,0, d_min = 1,5) verletzt beide Regeln deutlich (h ist das Dreifache des Erlaubten, R_xy/Hoehe = 32 %). Fuer Gradiententests ist das gleichgueltig -- sie pruefen Ableitungen, keine Konvergenz -- fuer jede Aussage ueber das Laufverhalten nicht |
-| MMAs Teilloeser als Anzeichen fuer ein unerfuellbares Ziel | M6, Schritt 5 | Auf beiden unerfuellbaren Aufgaben (G = 1,423 und 3,459) meldete pyMOTOs Teilloeser `MMA Subsolver: itt = 400, at epsi = 1.000e-08` -- er lief in seine Iterationsgrenze. Auf den erfuellbaren Faellen kam die Meldung nicht. Wenn das traegt, waere es ein Anzeichen **waehrend** des Laufs statt erst am Ergebnis, und die Nachrechnung koennte frueher greifen. **Ungemessen** -- zwei Faelle sind kein Befund, und die Meldung kommt aus einer fremden Bibliothek, deren Verhalten sich mit einer neuen Fassung aendern kann |
-| Warmstart der Nachrechnung aus einem zerstoerten Entwurf | wenn die Nachrechnung am echten Teil laeuft | Jeder Durchlauf setzt auf dem vorigen auf. War die Bedingung im vorigen unerfuellbar, ist dessen Entwurf zerstoert (Nachweis 14,655 gegen 1,224 ohne Bedingung) -- der Warmstart erbt ihn. Ob ein Start vom **unbeschraenkten** Entwurf schneller zum haltenden Volumen fuehrt, ist **ungemessen**; es waere ein Lauf mehr je Durchlauf. Siehe `befunde.md`, 'Nachtrag: dieselbe Messung auf einer bemassten Aufgabe' |
-| Iterationsbudget eines Warmstarts beziffern | vor dem naechsten Schritt | `baue_laeufer` gibt jedem Durchlauf voreingestellt das **volle** Budget eines frischen Laufs obendrauf. Bewusst grosszuegig, weil der Fehler in dieser Richtung nur Rechenzeit kostet. Ein Warmstart beginnt aber bei beta = 16 und einem fertigen Entwurf und duerfte deutlich weniger brauchen -- **nicht gemessen**. Am kleinen Pruefkoerper genuegten 80 Iterationen fuer den Fall bei 99 N, was nichts beweist |
-| Die Einschachtelung am echten Teil nachsehen | wenn die Nachrechnung am echten Teil laeuft | Dass die Formel ueberschiesst, ist am Stellvertreter belegt (r = 14,655 aus der bemassten Messung, eingesetzt in die Regel). **Ein vollstaendiger Lauf, in dem die Einschachtelung wirklich greift, fehlt** -- er kostet auf der bemassten Aufgabe vier Durchlaeufe zu je rund 300 s |
-| Le et al. (2010) im Volltext lesen | wenn die Nachrechnung am echten Teil laeuft | Die adaptive Normierung `c_k` ist nach der Beschreibung im Konzept gebaut; das Konzept selbst vermerkt zur Quelle 'nicht im Volltext geoeffnet'. Zwei Suchen bestaetigen den **Mechanismus** (Neuskalierung anhand des echten und des genaeherten Spannungsmaximums, P-Norm als Aggregat), nicht aber die genaue Mischungsform -- ob die Daempfung auf `c` oder auf das Verhaeltnis `max/pnorm` wirkt. Gebaut ist `c <- alpha * (max/pnorm) + (1 - alpha) * c`. Der Unterschied aendert die Einschwinggeschwindigkeit, nicht den Fixpunkt; belegt ist er trotzdem nicht |
-| Zylinder, Hohlzylinder und Quader anklickbar machen | wenn ein Nutzer sie im Fenster vermisst | Lager, Kraefte und Bettflaechen lassen sich seit dem 19.10.2026 anklicken -- aus Punkt und Flaechennormale wird eine Ebene. Die uebrigen drei Auswahlformen brauchen Achse, Radius oder Kantenlaengen; aus einem einzelnen Punkt waeren die geraten. Denkbar waere, eine Bohrung aus mehreren Klicks auf ihrer Wandung zu fitten oder die Zylinder aus dem STEP zu uebernehmen -- beides ist Arbeit und **nicht geprueft**, ob es gebraucht wird: Die Konfigurationsdatei kann es heute schon |
-| Die Auslastung 'vorher' ausweisen | wenn der Aufwand vertretbar scheint | Masse und Nachgiebigkeit stehen seit dem 19.10.2026 mit beiden Spalten im Bericht. Die **Auslastung** des vollen Entwurfsraums fehlt: `nachrechnung.auslastung_vollstaendig_gefuellt` gaebe sie, kostet aber drei Faktorisierungen je Lastfall -- so viel wie die Pruefung am Ergebnis selbst, am Beispielteil rund eine Minute. Ob der Nutzer das fuer eine Vergleichszahl zahlen will, ist seine Entscheidung und keine, die ich still treffen sollte |
-| ~~Einen Lauf nicht am gescheiterten Nachweis verlieren~~ | **erledigt 19.10.2026** | Gemessen beim ersten Lauf aus dem Fenster: Nach sechs Iterationen war der Entwurf zu 71 Prozent grau, binarisiert zerfiel er in freischwebende Inseln, und der AMG meldete richtig ein unbrauchbares Residuum. **Der ganze Lauf war damit verloren** -- STL und Dichtefeld lagen da, aber der Bericht wurde nie geschrieben. Bei einem langen Lauf waere das bitter. Die Pruefung sollte ihr Scheitern als Warnung in den Bericht geben, statt den Ablauf abzubrechen; das betrifft auch die Kommandozeile und braucht eigene Tests |
-| ~~Markierung durch Anklicken~~; **Zylinder, Hohlzylinder und Quader bleiben der Datei** | teils erledigt 19.10.2026 | Das Konzept verlangt: "3D-Fenster, in dem Kraefte, Lager, geschuetzte Bereiche und Bettflaechen durch Anklicken markiert werden". Gezeigt werden sie seit dem 18.10.2026; **gesetzt werden sie noch nicht**. Die Grundlage ist geprueft (`spikes/m8_dreid_markierung.py`: Bildschirmkoordinate -> Zelle -> Seite -> sichtbare Markierung), die Zuordnung von einem Klick zu einer Auswahlform (Zylinder, Hohlzylinder, Quader) ist offen |
-| ~~Kennzahlen vorher und nachher~~; **Auslastung 'vorher' und 3D-Ergebnis bleiben offen** | teils erledigt 19.10.2026 | Konzept: "Ergebnis: 3D-Ansicht, Kennzahlen vorher und nachher (Masse, Steifigkeit, Auslastungsbereich), Warnungen, STL-Export". Heute zeigt die Oberflaeche nach dem Lauf den Bericht als HTML -- die Zahlen stehen also da, aber nicht nebeneinander, und das Ergebnisnetz wird nicht in der 3D-Ansicht gezeigt |
-| Den Beschleunigungsfaktor an einem zweiten Bauteil nachmessen | wenn ein Teil mit vielen Rundungen vorliegt | `embreex` bringt am Kragarm Faktor 38 (336,24 s auf 8,78 s) bei bis aufs Element gleichem Ergebnis. Der Aufwand der Kandidatensuche haengt aber an der **Dreieckszahl**, und die ist bei einem Teil mit vielen kleinen Rundungen um Groessenordnungen hoeher. Ob der Faktor dort haelt, ist **ungemessen** |
-| VTK und pyvista aus PyPI holen, um PySide6 anheben zu koennen | wenn eine neuere Qt-Fassung gebraucht wird | PySide6 ist auf 6.8.3 festgenagelt, weil 6.12 eine ICU ohne Namensumbenennung verlangt und conda's ICU 78 nur die umbenannten Namen fuehrt (alle 20 verlangten fehlen, gemessen). Die ICU kommt ueber `pyvista -> vtk-base -> qt6-main` herein. Holt man vtk und pyvista aus PyPI, faellt qt6-main weg und die Begrenzung mit ihm. **Ungemessen**, und es waere eine Aenderung an einer Stelle, die laeuft -- VTK aus PyPI ist ein anderer Bau. Siehe `umgebung.md` |
-| Den Anlaufeffekt an mehreren Teilen messen | bevor aus den 34 Prozent eine Korrektur wird | Gemessen ist **ein** Kragarm (9.920 Elemente, 60 Prozent Reduktion): Der Anlauf kostete 1,225 s je Iteration, der ganze Lauf im Median 1,638 s. Ob das mit der Elementzahl, dem Volumenanteil oder der Form zusammenhaengt, ist offen. Solange steht die Zahl in einer Warnung und nicht in einer Formel -- aus einer Messung einen Faktor zu machen waere Fehler 40 mit umgekehrtem Vorzeichen |
-| Das Potenzgesetz ueber Voxelgroessen nachmessen | mit dem Voxelschieber in M8 | `schaetze` passt bei mehreren Messpunkten `t = a * n^b` an. Der Weg ist getestet (ein bekanntes Gesetz wird auf neun Stellen zurueckgewonnen), aber **an keiner echten Aufgabe nachgemessen**. Gebraucht wird er erst, wenn die Oberflaeche die Zeit vor dem Start anzeigen soll; dort gehoert eine Reihe ueber drei Voxelkanten dazu |
-| Gezaehlten Speicher gegen den Prozessspeicher halten | wenn die Frage 'passt das in den Arbeitsspeicher' gestellt wird | `speicher_bytes` zaehlt die Felder des Loesers -- wiederholbar und nachrechenbar, aber nicht der ganze Prozess. Am Beispielteil sind allein die Matrixeintraege 134,7 MB. Wie weit die gezaehlte Zahl vom wirklich belegten Speicher abweicht, ist **nicht bestimmt**; fuer eine Warnung vor dem Auslagern waere genau das noetig |
-| ~~Festigkeit auf dem Tetraedernetz nachrechnen~~ | **erledigt 18.10.2026** | Das Konzept verlangt sie in Ebene 3 ausdruecklich: 'Dieselbe Festigkeitsformel wie in der Optimierung, aus dem Spannungstensor je Element', und 'Bei Grenzwertueberschreitung im Nachweis meldet das Programm Auslastung und Abweichung zum Voxel-FE'. Gebaut ist bisher nur der Vergleich von **Nachgiebigkeit und Volumen** (M3, `validation/nachweis.py`). M6 hat die Festigkeit im Voxelmodell gebaut, M7 ist laut Konzept nur die Druckausrichtung -- **kein Meilenstein beansprucht diese Arbeit**. Solange prueft das Programm die Festigkeit mit demselben Verfahren, mit dem es optimiert hat; Treppenraender und Glaettung bestaetigt es damit nicht |
-| Lasteinleitungszone fuer die Kurzrechnung in Millimetern statt in Lagen | **ungemessen**, wenn die Kurzrechnung am echten Teil laeuft | Die Zone ist in Elementlagen definiert (getroffene plus zwei). Vergroebert die Kurzrechnung auf die doppelte Voxelkante, verdoppelt sich ihre **physikalische** Reichweite, waehrend das Bauteil gleich gross bleibt. Gemessen an einem 24 x 12 x 6 mm Quader bleibt schon bei 1,5-facher Kante **kein** Element mehr zu bewerten. Physikalisch spricht einiges fuer Millimeter -- die Zone gibt es wegen Saint-Venant, also wegen eines Abstands. Nicht geaendert, weil dieselbe Funktion den Festigkeitsnachweis aus M6 traegt; das waere eine Aenderung am Nachweis |
-| Geometrie je Kandidat neu laden | wenn die Kurzrechnung an einem STEP-Teil laeuft | `kurzrechnung` ruft `baue_aufgabe` je Ausrichtung, und das laedt die Datei jedes Mal neu -- bei STEP samt Vernetzung. Die teure Voxelisierung ist ueber die Referenzvoxelisierung schon geteilt, das Laden nicht. Ein Parameter `geometrie=` an `baue_aufgabe` waere die Entsprechung zu `referenz=`. **Ungemessen**, ob es ins Gewicht faellt; am STL-Testteil nicht |
-| ~~Das 10-Prozent-Band ersetzen oder streichen~~ | **erledigt 18.10.2026: gestrichen** | Die Abnahme hat gezeigt, dass es seinen Zweck nicht erfuellt: Bei `balken_quer` meldete die Kurzrechnung 244 Prozent Abstand, nach der Optimierung waren es 0,39 -- ein praktischer Gleichstand, den das Band als eindeutig einstufte. Der Abstand der Kurzrechnung uebersetzt nicht in den Abstand danach (Verhaeltnisse 2,40/9,45/3,44 gegen 1,81/1,76/1,004). Drei Moeglichkeiten: das Band deutlich weiten (ungeeicht, drei Punkte reichen nicht), es streichen und **immer** alle drei Kriterien ausweisen statt eines zu waehlen, oder die Stufenfolge durch eine Darstellung ersetzen, die dem Nutzer die Abwaegung laesst. Siehe `befunde.md`, 'Die Abnahme von M7' |
-| Den Nachweis aus dem Programm heraus erreichbar machen | wenn ein Nutzer ihn braucht | Weder der Steifigkeitsvergleich (M3) noch der Festigkeitsvergleich (18.10.2026) sind von der Kommandozeile aus aufrufbar; beide sind Bibliotheksfunktionen fuer Tests und Spikes. Das Konzept legt nahe, dass der Nachweis in den Ablauf gehoert ("meldet das Programm Auslastung und Abweichung zum Voxel-FE"). Nur die Festigkeitshaelfte zu verdrahten waere inkonsequent |
-| Den Festigkeitsnachweis an einem gekerbten Teil messen | **ungemessen** | Die 12,5 Prozent Abweichung stammen von einem Zugstab ohne Kerbe. Ein Teil mit Bohrung hat staerkere lokale Spitzen, und gerade dort duerfte der Unterschied zwischen Treppenrand und glattem Netz groesser sein. Die Zahl ist **keine** obere Schranke |
-| Die Spannungsauswertung ueber CalculiX fuehren | wenn Ebene 3 als unabhaengig gelten soll | Gerechnet wird heute mit dem eigenen Tetraeder-FE ueber scikit-fem. Das Konzept nennt fuer Ebene 3 CalculiX; der Adapter ist da (`validation/calculix.py`), die Spannungsauswertung darueber nicht. Solange teilen beide Seiten des Vergleichs zwar nicht das Element, aber denselben Loeserbaukasten |
-| Duesenbreite ins Druckerprofil | wenn die Netzpruefung ernst wird | Die Untergrenze, unter der die Netzpruefung nicht meldet, steht als Vielfaches der Schichthoehe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Groesse als ein stiller Vorgabewert -- aber die richtige Groesse waere besser |
+| Bewegungsgrenze an beta koppeln statt fest 0,2 | zusammen mit der ohnehin vorgemerkten Prüfung der Bewegungsgrenze | Kumar und Fernandez (arXiv 2204.07333) nutzen eine beta-abhaengige Bewegungsgrenze, die mit steigender Schärfe kleiner wird -- ausdrücklich gegen die wachsende Nichtlinearitaet der Projektion. Belegte Vorlage für eine Frage, die bei uns offen war |
+| Mehrere Baurichtungen in **einer** Nebenbedingung statt m Kurzsimulationen | M7, bevor die Kurzsimulation gebaut wird | Dieselbe Arbeit bewertet m Kandidatenrichtungen je Iteration und fasst sie mit einer r-Norm zusammen, so dass die Optimierung der am wenigsten einschraenkenden Richtung folgt. Der teure Teil wird nur einmal gerechnet. Billiger und besser als m vollstaendige Läufe |
+| Fuellrichtung als Entwurfsgroesse | **eigener Meilenstein, wenn überhaupt** | Zhang u.a. (Additive Manufacturing 2023) optimieren Geometrie und Rasterwinkel gleichzeitig und richten die Füllung an den Spannungspfaden aus. Unsere Materialrichtung ist durch die Aufbaurichtung festgelegt; wir lassen damit Tragfaehigkeit liegen. Setzt voraus, dass der Nutzer die Füllung im Slicer steuern kann -- also eine Entscheidung über den Anwendungsfall, nicht nur über Rechenverfahren |
+| ~~MBB-Vergleich mit n_S = 3 rechnen~~; **Q je Element bleibt offen** | gerechnet 12.10.2026, Rest ist eine Entscheidung des Nutzers | Mit der Eichung auf drei stimmen E und W auf 1,2 und 0,1 Punkte (vorher 61 und 89 daneben). Offen bleibt, ob Q **je Element** aus der wirklich im Gebiet liegenden Stuetzenzahl geeicht werden soll: exakt ueberall, aber eine echte Abweichung von Quelle und pyMOTO, und der bitgenaue Vergleichstest braeche. Betrifft nur Gebiete, die seitlich dünn sind -- ab drei Elementen Dicke ist der Fehler 0,3 Prozent |
+| ~~Warnen, wenn eine geschützte Zone in der gewaehlten Lage schwebt~~ | **erledigt 13.10.2026** | `unerreichbare_elemente` rechnet auf dem vollen Entwurfsraum und `baue_aufgabe` warnt mit Namen der Zone. Am Testteil in der Lage 'hochkant' sind die einzigen nie stuetzbaren Elemente des ganzen Bauteils genau die zwoelf in einer geschützten Zone. **Die Notiz nannte den falschen Ort:** nicht das obere Schraubenloch (gemessen 0 von 240), sondern die Wandung des grossen Lochs -- 5 mm Loch sind 2,5 Voxel und werden von der 45-Grad-Treppe ueberbrueckt, 15 mm sind 7,5 Voxel und nicht. Der Befund vom 11.10. betraf ausserdem einen **anderen** Fall: dort hatte der Optimierer leergeraeumt, nicht die Geometrie |
+| ~~Bemassung einer Messaufgabe maschinell prüfen~~ | **erledigt 14.10.2026**, `spikes/_bemassung.py` | `h <= d_min/3` und `R_xy = 1,707 * d_min <= 0,17 * Hoehe` sind ausrechenbar. Dreimal (Fehler 54, 59, 61) habe ich sie nicht nachgerechnet und etwas anderes gemessen als die gestellte Frage. Eine Funktion, die beide Verhältnisse zurueckgibt und bei Überschreitung meldet, kostet zwanzig Zeilen und ersetzt die Disziplin. **Beim Hinschreiben kam heraus:** Beide Regeln zusammen ergeben `Hoehe >= 30,1 * h` -- h kuerzt sich heraus, eine zu kleine Aufgabe ist durch feinere Voxel nicht zu retten, sie braucht mindestens rund 31 Elemente über die Bauteilhoehe. **Nebenbefund:** Die Standardaufgabe in `tests/test_kette_mit_filter.py` (12 x 8 x 5, h = 1,0, d_min = 1,5) verletzt beide Regeln deutlich (h ist das Dreifache des Erlaubten, R_xy/Hoehe = 32 %). Für Gradiententests ist das gleichgueltig -- sie prüfen Ableitungen, keine Konvergenz -- für jede Aussage über das Laufverhalten nicht |
+| MMAs Teilloeser als Anzeichen für ein unerfuellbares Ziel | M6, Schritt 5 | Auf beiden unerfuellbaren Aufgaben (G = 1,423 und 3,459) meldete pyMOTOs Teilloeser `MMA Subsolver: itt = 400, at epsi = 1.000e-08` -- er lief in seine Iterationsgrenze. Auf den erfuellbaren Faellen kam die Meldung nicht. Wenn das trägt, wäre es ein Anzeichen **waehrend** des Laufs statt erst am Ergebnis, und die Nachrechnung könnte frueher greifen. **Ungemessen** -- zwei Faelle sind kein Befund, und die Meldung kommt aus einer fremden Bibliothek, deren Verhalten sich mit einer neuen Fassung ändern kann |
+| Warmstart der Nachrechnung aus einem zerstoerten Entwurf | wenn die Nachrechnung am echten Teil läuft | Jeder Durchlauf setzt auf dem vorigen auf. War die Bedingung im vorigen unerfuellbar, ist dessen Entwurf zerstoert (Nachweis 14,655 gegen 1,224 ohne Bedingung) -- der Warmstart erbt ihn. Ob ein Start vom **unbeschraenkten** Entwurf schneller zum haltenden Volumen führt, ist **ungemessen**; es wäre ein Lauf mehr je Durchlauf. Siehe `befunde.md`, 'Nachtrag: dieselbe Messung auf einer bemassten Aufgabe' |
+| Iterationsbudget eines Warmstarts beziffern | vor dem nächsten Schritt | `baue_laeufer` gibt jedem Durchlauf voreingestellt das **volle** Budget eines frischen Laufs obendrauf. Bewusst grosszuegig, weil der Fehler in dieser Richtung nur Rechenzeit kostet. Ein Warmstart beginnt aber bei beta = 16 und einem fertigen Entwurf und duerfte deutlich weniger brauchen -- **nicht gemessen**. Am kleinen Pruefkoerper genuegten 80 Iterationen für den Fall bei 99 N, was nichts beweist |
+| Die Einschachtelung am echten Teil nachsehen | wenn die Nachrechnung am echten Teil läuft | Dass die Formel ueberschiesst, ist am Stellvertreter belegt (r = 14,655 aus der bemassten Messung, eingesetzt in die Regel). **Ein vollstaendiger Lauf, in dem die Einschachtelung wirklich greift, fehlt** -- er kostet auf der bemassten Aufgabe vier Durchläufe zu je rund 300 s |
+| Le et al. (2010) im Volltext lesen | wenn die Nachrechnung am echten Teil läuft | Die adaptive Normierung `c_k` ist nach der Beschreibung im Konzept gebaut; das Konzept selbst vermerkt zur Quelle 'nicht im Volltext geoeffnet'. Zwei Suchen bestaetigen den **Mechanismus** (Neuskalierung anhand des echten und des genaeherten Spannungsmaximums, P-Norm als Aggregat), nicht aber die genaue Mischungsform -- ob die Dämpfung auf `c` oder auf das Verhältnis `max/pnorm` wirkt. Gebaut ist `c <- alpha * (max/pnorm) + (1 - alpha) * c`. Der Unterschied ändert die Einschwinggeschwindigkeit, nicht den Fixpunkt; belegt ist er trotzdem nicht |
+| Zylinder, Hohlzylinder und Quader anklickbar machen | wenn ein Nutzer sie im Fenster vermisst | Lager, Kräfte und Bettflaechen lassen sich seit dem 19.10.2026 anklicken -- aus Punkt und Flächennormale wird eine Ebene. Die übrigen drei Auswahlformen brauchen Achse, Radius oder Kantenlängen; aus einem einzelnen Punkt waeren die geraten. Denkbar wäre, eine Bohrung aus mehreren Klicks auf ihrer Wandung zu fitten oder die Zylinder aus dem STEP zu uebernehmen -- beides ist Arbeit und **nicht geprueft**, ob es gebraucht wird: Die Konfigurationsdatei kann es heute schon |
+| Die Auslastung 'vorher' ausweisen | wenn der Aufwand vertretbar scheint | Masse und Nachgiebigkeit stehen seit dem 19.10.2026 mit beiden Spalten im Bericht. Die **Auslastung** des vollen Entwurfsraums fehlt: `nachrechnung.auslastung_vollstaendig_gefuellt` gäbe sie, kostet aber drei Faktorisierungen je Lastfall -- so viel wie die Prüfung am Ergebnis selbst, am Beispielteil rund eine Minute. Ob der Nutzer das für eine Vergleichszahl zahlen will, ist seine Entscheidung und keine, die ich still treffen sollte |
+| ~~Einen Lauf nicht am gescheiterten Nachweis verlieren~~ | **erledigt 19.10.2026** | Gemessen beim ersten Lauf aus dem Fenster: Nach sechs Iterationen war der Entwurf zu 71 Prozent grau, binarisiert zerfiel er in freischwebende Inseln, und der AMG meldete richtig ein unbrauchbares Residuum. **Der ganze Lauf war damit verloren** -- STL und Dichtefeld lagen da, aber der Bericht wurde nie geschrieben. Bei einem langen Lauf wäre das bitter. Die Prüfung sollte ihr Scheitern als Warnung in den Bericht geben, statt den Ablauf abzubrechen; das betrifft auch die Kommandozeile und braucht eigene Tests |
+| ~~Markierung durch Anklicken~~; **Zylinder, Hohlzylinder und Quader bleiben der Datei** | teils erledigt 19.10.2026 | Das Konzept verlangt: "3D-Fenster, in dem Kräfte, Lager, geschützte Bereiche und Bettflaechen durch Anklicken markiert werden". Gezeigt werden sie seit dem 18.10.2026; **gesetzt werden sie noch nicht**. Die Grundlage ist geprueft (`spikes/m8_dreid_markierung.py`: Bildschirmkoordinate -> Zelle -> Seite -> sichtbare Markierung), die Zuordnung von einem Klick zu einer Auswahlform (Zylinder, Hohlzylinder, Quader) ist offen |
+| ~~Kennzahlen vorher und nachher~~; **Auslastung 'vorher' und 3D-Ergebnis bleiben offen** | teils erledigt 19.10.2026 | Konzept: "Ergebnis: 3D-Ansicht, Kennzahlen vorher und nachher (Masse, Steifigkeit, Auslastungsbereich), Warnungen, STL-Export". Heute zeigt die Oberfläche nach dem Lauf den Bericht als HTML -- die Zahlen stehen also da, aber nicht nebeneinander, und das Ergebnisnetz wird nicht in der 3D-Ansicht gezeigt |
+| Den Beschleunigungsfaktor an einem zweiten Bauteil nachmessen | wenn ein Teil mit vielen Rundungen vorliegt | `embreex` bringt am Kragarm Faktor 38 (336,24 s auf 8,78 s) bei bis aufs Element gleichem Ergebnis. Der Aufwand der Kandidatensuche hängt aber an der **Dreieckszahl**, und die ist bei einem Teil mit vielen kleinen Rundungen um Groessenordnungen höher. Ob der Faktor dort haelt, ist **ungemessen** |
+| VTK und pyvista aus PyPI holen, um PySide6 anheben zu können | wenn eine neuere Qt-Fassung gebraucht wird | PySide6 ist auf 6.8.3 festgenagelt, weil 6.12 eine ICU ohne Namensumbenennung verlangt und conda's ICU 78 nur die umbenannten Namen führt (alle 20 verlangten fehlen, gemessen). Die ICU kommt über `pyvista -> vtk-base -> qt6-main` herein. Holt man vtk und pyvista aus PyPI, fällt qt6-main weg und die Begrenzung mit ihm. **Ungemessen**, und es wäre eine Änderung an einer Stelle, die läuft -- VTK aus PyPI ist ein anderer Bau. Siehe `umgebung.md` |
+| Den Anlaufeffekt an mehreren Teilen messen | bevor aus den 34 Prozent eine Korrektur wird | Gemessen ist **ein** Kragarm (9.920 Elemente, 60 Prozent Reduktion): Der Anlauf kostete 1,225 s je Iteration, der ganze Lauf im Median 1,638 s. Ob das mit der Elementzahl, dem Volumenanteil oder der Form zusammenhaengt, ist offen. Solange steht die Zahl in einer Warnung und nicht in einer Formel -- aus einer Messung einen Faktor zu machen wäre Fehler 40 mit umgekehrtem Vorzeichen |
+| Das Potenzgesetz über Voxelgrößen nachmessen | mit dem Voxelschieber in M8 | `schaetze` passt bei mehreren Messpunkten `t = a * n^b` an. Der Weg ist getestet (ein bekanntes Gesetz wird auf neun Stellen zurueckgewonnen), aber **an keiner echten Aufgabe nachgemessen**. Gebraucht wird er erst, wenn die Oberfläche die Zeit vor dem Start anzeigen soll; dort gehört eine Reihe über drei Voxelkanten dazu |
+| Gezaehlten Speicher gegen den Prozessspeicher halten | wenn die Frage 'passt das in den Arbeitsspeicher' gestellt wird | `speicher_bytes` zählt die Felder des Lösers -- wiederholbar und nachrechenbar, aber nicht der ganze Prozess. Am Beispielteil sind allein die Matrixeinträge 134,7 MB. Wie weit die gezählte Zahl vom wirklich belegten Speicher abweicht, ist **nicht bestimmt**; für eine Warnung vor dem Auslagern wäre genau das nötig |
+| ~~Festigkeit auf dem Tetraedernetz nachrechnen~~ | **erledigt 18.10.2026** | Das Konzept verlangt sie in Ebene 3 ausdrücklich: 'Dieselbe Festigkeitsformel wie in der Optimierung, aus dem Spannungstensor je Element', und 'Bei Grenzwertueberschreitung im Nachweis meldet das Programm Auslastung und Abweichung zum Voxel-FE'. Gebaut ist bisher nur der Vergleich von **Nachgiebigkeit und Volumen** (M3, `validation/nachweis.py`). M6 hat die Festigkeit im Voxelmodell gebaut, M7 ist laut Konzept nur die Druckausrichtung -- **kein Meilenstein beansprucht diese Arbeit**. Solange prueft das Programm die Festigkeit mit demselben Verfahren, mit dem es optimiert hat; Treppenraender und Glättung bestätigt es damit nicht |
+| Lasteinleitungszone für die Kurzrechnung in Millimetern statt in Lagen | **ungemessen**, wenn die Kurzrechnung am echten Teil läuft | Die Zone ist in Elementlagen definiert (getroffene plus zwei). Vergroebert die Kurzrechnung auf die doppelte Voxelkante, verdoppelt sich ihre **physikalische** Reichweite, waehrend das Bauteil gleich gross bleibt. Gemessen an einem 24 x 12 x 6 mm Quader bleibt schon bei 1,5-facher Kante **kein** Element mehr zu bewerten. Physikalisch spricht einiges für Millimeter -- die Zone gibt es wegen Saint-Venant, also wegen eines Abstands. Nicht geändert, weil dieselbe Funktion den Festigkeitsnachweis aus M6 trägt; das wäre eine Änderung am Nachweis |
+| Geometrie je Kandidat neu laden | wenn die Kurzrechnung an einem STEP-Teil läuft | `kurzrechnung` ruft `baue_aufgabe` je Ausrichtung, und das laedt die Datei jedes Mal neu -- bei STEP samt Vernetzung. Die teure Voxelisierung ist über die Referenzvoxelisierung schon geteilt, das Laden nicht. Ein Parameter `geometrie=` an `baue_aufgabe` wäre die Entsprechung zu `referenz=`. **Ungemessen**, ob es ins Gewicht fällt; am STL-Testteil nicht |
+| ~~Das 10-Prozent-Band ersetzen oder streichen~~ | **erledigt 18.10.2026: gestrichen** | Die Abnahme hat gezeigt, dass es seinen Zweck nicht erfuellt: Bei `balken_quer` meldete die Kurzrechnung 244 Prozent Abstand, nach der Optimierung waren es 0,39 -- ein praktischer Gleichstand, den das Band als eindeutig einstufte. Der Abstand der Kurzrechnung uebersetzt nicht in den Abstand danach (Verhältnisse 2,40/9,45/3,44 gegen 1,81/1,76/1,004). Drei Moeglichkeiten: das Band deutlich weiten (ungeeicht, drei Punkte reichen nicht), es streichen und **immer** alle drei Kriterien ausweisen statt eines zu wählen, oder die Stufenfolge durch eine Darstellung ersetzen, die dem Nutzer die Abwaegung lässt. Siehe `befunde.md`, 'Die Abnahme von M7' |
+| Den Nachweis aus dem Programm heraus erreichbar machen | wenn ein Nutzer ihn braucht | Weder der Steifigkeitsvergleich (M3) noch der Festigkeitsvergleich (18.10.2026) sind von der Kommandozeile aus aufrufbar; beide sind Bibliotheksfunktionen für Tests und Spikes. Das Konzept legt nahe, dass der Nachweis in den Ablauf gehört ("meldet das Programm Auslastung und Abweichung zum Voxel-FE"). Nur die Festigkeitshaelfte zu verdrahten wäre inkonsequent |
+| Den Festigkeitsnachweis an einem gekerbten Teil messen | **ungemessen** | Die 12,5 Prozent Abweichung stammen von einem Zugstab ohne Kerbe. Ein Teil mit Bohrung hat staerkere lokale Spitzen, und gerade dort duerfte der Unterschied zwischen Treppenrand und glattem Netz größer sein. Die Zahl ist **keine** obere Schranke |
+| Die Spannungsauswertung über CalculiX fuehren | wenn Ebene 3 als unabhaengig gelten soll | Gerechnet wird heute mit dem eigenen Tetraeder-FE über scikit-fem. Das Konzept nennt für Ebene 3 CalculiX; der Adapter ist da (`validation/calculix.py`), die Spannungsauswertung darüber nicht. Solange teilen beide Seiten des Vergleichs zwar nicht das Element, aber denselben Loeserbaukasten |
+| Duesenbreite ins Druckerprofil | wenn die Netzprüfung ernst wird | Die Untergrenze, unter der die Netzprüfung nicht meldet, steht als Vielfaches der Schichthöhe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Größe als ein stiller Vorgabewert -- aber die richtige Größe wäre besser |
 | ~~Voxelisierung dauert je Bauteillage sehr unterschiedlich lang~~ | **erledigt 11.10.2026** | Gemessen: trimesh schiesst entlang z, die Kosten wachsen mit dem Weg durchs Bauteil (12,5 s bei 25 mm, 113,6 s bei 150 mm, gleiche Elementzahl). Gerechnet wird jetzt in der kuerzesten Lage, jede andere achsparallele entsteht durch Umsortieren -- bitweise geprueft gegen die direkte Rechnung. Am Testteil 2237 auf 616 s, mit wiederverwendeter Referenz auf 316 s. Siehe `geometry_in/achsvertauschung.py` |
-| Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulaessigen, den wir hinschreiben koennen | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
+| Optimierer findet in Lage W einen 14 % schlechteren Entwurf als einen zulässigen, den wir hinschreiben können | **eigener Befund, unabhaengig von der Quelle** -- vor der M5-Abnahme | Gegenprobe bei 120 x 40: mit Filter optimiert c = 280,79, der unbeschraenkte Entwurf nachgefiltert c = 245,97. In N und S ist der Optimierer 25- bis 48-mal besser als der naive Weg, in W schlechter als er. Verdacht: Startpunkt oder Bewegungsgrenze bei vielen Schichten; ungemessen. Siehe `befunde.md`, "MBB in vier Baurichtungen" |
 | ~~Fortsetzung auf xi_0 im Ueberhangfilter~~ | **erledigt 10.10.2026: gemessen, wird nicht gebaut** | Der Effekt tritt auf, kostet aber keine Druckbarkeit -- kein Element wechselt beim Nachfiltern die Schwelle. Siehe `befunde.md`, "Stoert der Dichteanstieg?". Dieselbe Messung hat `sqrt(eps)/2` als falsche Schranke im Kettentest aufgedeckt |
-| ~~beta_ende = 16 und den beta-Fahrplan mit Filter in der Kette nachpruefen~~ | **erledigt 13.10.2026** | Gemessen an den etablierten Faellen aus `beta_ende.py`: Von 150 auf 250 Iterationen wechseln **0,00 und 0,36 Prozent** der Elemente die Binarisierung -- im Rauschboden. c gewinnt 0,015 bzw. 0,076 Prozent, der kleinste Durchmesser bleibt bei 3,750 mm, keine Kruemel, keine Warnung. Die Zahlen vom 06.10. uebertragen sich auf die Kette mit Filter; 150 Iterationen genuegen. Siehe `befunde.md`, "150 Iterationen genuegen" |
-| Mindestdurchmesser mit Ueberhangfilter neu messen | M5, sobald der Filter in der Kette haengt | Langelaar (2017), Abschnitt 3.4.4: 'Neither the AM filter nor the Heaviside projection preserve length scale.' Die Einhaltung aus M2 wurde ohne den Filter gemessen und gilt damit nicht unbesehen weiter |
-| Bewegungsgrenze mit Ueberhangfilter pruefen | M5 | In der Arbeit brauchte OC mit dem Filter 0,01 statt 0,05. Unsere Voreinstellung ist 0,2; wir rechnen zwar mit MMA, aber ob das traegt, ist ungemessen |
-| beta_ende von 8 auf 16 anheben, sonst nichts | **Entscheidung des Nutzers**, Zahlen vollstaendig | Gemessen am isotropen M4-Fall: Mnd faellt von 9,8 auf 2,8 bzw. 0,4 Prozent und die Nachgiebigkeit **zugleich** von 93,41 auf 88,71 bzw. 87,56 -- schaerfer ist also nicht teurer, sondern besser. Mit beta_ende = 8 liegen wir im Grauanteil dort, wo Langelaar ganz ohne Heaviside landet. Beide Vorbehalte sind ausgeraeumt (siehe `befunde.md`, "beta_ende: die beiden fehlenden Messungen"): sechs Laeufe ohne Warnung, Restschwankung 0,003 bis 0,049 Prozent, und der kleinste tragende Durchmesser bleibt in allen Faellen bei 4,750 mm -- weil die Projektion mit eta = 0,5 die Binarisierungsschwelle gar nicht verschieben kann. Wer beta anhebt, muss die Iterationszahl mitanheben: 32 braucht 125 Iterationen allein fuer die Fortsetzung |
-| eta im Lauf nachziehen (volumenerhaltendes Heaviside) | **nur mit Mindestgroessenmessung**, wenn ueberhaupt | Langelaar zieht eta bei jedem beta-Schritt so nach, dass die Volumenbedingung erfuellt bleibt. Unsere Projektion hat eta schon als Parameter, nur die Schleife nutzt es nicht. Das ist dieselbe Stelle, an der Fehler 22 entstand -- nur dort einmalig am Start behandelt statt bei jedem Schritt. **Nachgerechnet hat das aber einen Preis:** eta ist genau der Parameter, der die Binarisierungsschwelle verschiebt (eta = 0,6 erodiert, 0,4 dilatiert). Genau daher kommt Langelaars Laengenskalenverlust, den wir mit festem eta nicht haben |
-| ~~Im Nachweis dieselbe Geometrie auf beiden Seiten~~ | **erledigt, Eintrag war ueberholt** | `nachgiebigkeit_voxelmodell` binarisiert selbst bei 0,5 und bildet Lastflaeche, Volumen **und** Steifigkeit aus derselben Maske; der Docstring sagt es ausdruecklich. Der Eintrag stand trotzdem noch als offen da und ist beim Durchsehen am 13.10.2026 aufgefallen -- eine erledigte Zeile, die offen aussieht, kostet beim naechsten Mal dieselbe Pruefung noch einmal |
-| ~~Abbruchkriterium auf die Nachgiebigkeit umstellen statt auf max abs(drho)~~ | **erledigt 13.10.2026, aber anders als vorgeschlagen** | Nicht auf die Nachgiebigkeit -- die verwechselt die Ebene **vor** dem letzten beta-Sprung mit Konvergenz und feuert genau bei `fortsetzung_fertig_ab`, mit 11 bis 19 Prozent Abweichung im Entwurf. Stattdessen dieselbe **Groesse** wie im Konzept (Aenderung von x) mit einem robusten **Mass**: die Wurzel aus dem Mittel der Quadrate, Schwelle 5e-3. Damit bleibt es innerhalb des Konzepts, das die Abstimmung in M2 ohnehin vorsieht. Gemessen: feuert bei 137 und 128, Bauteil weicht um 0,00 und 0,21 Prozent ab -- weniger als die 0,36 Prozent zwischen einem 150er- und einem 250er-Lauf. Siehe `befunde.md`, "Das Abbruchkriterium" |
-| Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung kaeme besser vor dem Lauf als danach |
-| Abbruchbedingung ueber mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert spaeter oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
-| Das Verhaeltnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der naechsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdruecklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 traegt 17). Als Zahl ohne Urteil haette sie mir Fehler 59 erspart: Ich haette 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
-| Unterbefehl `fortsetze` fuer die Kommandozeile | zusammen mit dem MMA-Zustand im Checkpoint | Die Schleife kann Checkpoints schreiben und lesen; der Befehl nutzt beides nicht. Einen Checkpoint zu schreiben, ohne fortsetzen zu koennen, waere eine halbe Sache -- und bitgenau fortsetzen geht erst, wenn `xold1`, `xold2` und c0 darin stehen (Zeile weiter oben). Bei einem halbstuendigen Lauf am echten Teil ist das kein Luxus |
+| ~~beta_ende = 16 und den beta-Fahrplan mit Filter in der Kette nachpruefen~~ | **erledigt 13.10.2026** | Gemessen an den etablierten Faellen aus `beta_ende.py`: Von 150 auf 250 Iterationen wechseln **0,00 und 0,36 Prozent** der Elemente die Binarisierung -- im Rauschboden. c gewinnt 0,015 bzw. 0,076 Prozent, der kleinste Durchmesser bleibt bei 3,750 mm, keine Krümel, keine Warnung. Die Zahlen vom 06.10. übertragen sich auf die Kette mit Filter; 150 Iterationen genuegen. Siehe `befunde.md`, "150 Iterationen genuegen" |
+| Mindestdurchmesser mit Ueberhangfilter neu messen | M5, sobald der Filter in der Kette hängt | Langelaar (2017), Abschnitt 3.4.4: 'Neither the AM filter nor the Heaviside projection preserve length scale.' Die Einhaltung aus M2 wurde ohne den Filter gemessen und gilt damit nicht unbesehen weiter |
+| Bewegungsgrenze mit Ueberhangfilter prüfen | M5 | In der Arbeit brauchte OC mit dem Filter 0,01 statt 0,05. Unsere Voreinstellung ist 0,2; wir rechnen zwar mit MMA, aber ob das trägt, ist ungemessen |
+| beta_ende von 8 auf 16 anheben, sonst nichts | **Entscheidung des Nutzers**, Zahlen vollständig | Gemessen am isotropen M4-Fall: Mnd fällt von 9,8 auf 2,8 bzw. 0,4 Prozent und die Nachgiebigkeit **zugleich** von 93,41 auf 88,71 bzw. 87,56 -- schaerfer ist also nicht teurer, sondern besser. Mit beta_ende = 8 liegen wir im Grauanteil dort, wo Langelaar ganz ohne Heaviside landet. Beide Vorbehalte sind ausgeraeumt (siehe `befunde.md`, "beta_ende: die beiden fehlenden Messungen"): sechs Läufe ohne Warnung, Restschwankung 0,003 bis 0,049 Prozent, und der kleinste tragende Durchmesser bleibt in allen Faellen bei 4,750 mm -- weil die Projektion mit eta = 0,5 die Binarisierungsschwelle gar nicht verschieben kann. Wer beta anhebt, muss die Iterationszahl mitanheben: 32 braucht 125 Iterationen allein für die Fortsetzung |
+| eta im Lauf nachziehen (volumenerhaltendes Heaviside) | **nur mit Mindestgroessenmessung**, wenn überhaupt | Langelaar zieht eta bei jedem beta-Schritt so nach, dass die Volumenbedingung erfuellt bleibt. Unsere Projektion hat eta schon als Parameter, nur die Schleife nutzt es nicht. Das ist dieselbe Stelle, an der Fehler 22 entstand -- nur dort einmalig am Start behandelt statt bei jedem Schritt. **Nachgerechnet hat das aber einen Preis:** eta ist genau der Parameter, der die Binarisierungsschwelle verschiebt (eta = 0,6 erodiert, 0,4 dilatiert). Genau daher kommt Langelaars Laengenskalenverlust, den wir mit festem eta nicht haben |
+| ~~Im Nachweis dieselbe Geometrie auf beiden Seiten~~ | **erledigt, Eintrag war ueberholt** | `nachgiebigkeit_voxelmodell` binarisiert selbst bei 0,5 und bildet Lastfläche, Volumen **und** Steifigkeit aus derselben Maske; der Docstring sagt es ausdrücklich. Der Eintrag stand trotzdem noch als offen da und ist beim Durchsehen am 13.10.2026 aufgefallen -- eine erledigte Zeile, die offen aussieht, kostet beim nächsten Mal dieselbe Prüfung noch einmal |
+| ~~Abbruchkriterium auf die Nachgiebigkeit umstellen statt auf max abs(drho)~~ | **erledigt 13.10.2026, aber anders als vorgeschlagen** | Nicht auf die Nachgiebigkeit -- die verwechselt die Ebene **vor** dem letzten beta-Sprung mit Konvergenz und feuert genau bei `fortsetzung_fertig_ab`, mit 11 bis 19 Prozent Abweichung im Entwurf. Stattdessen dieselbe **Größe** wie im Konzept (Änderung von x) mit einem robusten **Mass**: die Wurzel aus dem Mittel der Quadrate, Schwelle 5e-3. Damit bleibt es innerhalb des Konzepts, das die Abstimmung in M2 ohnehin vorsieht. Gemessen: feuert bei 137 und 128, Bauteil weicht um 0,00 und 0,21 Prozent ab -- weniger als die 0,36 Prozent zwischen einem 150er- und einem 250er-Lauf. Siehe `befunde.md`, "Das Abbruchkriterium" |
+| Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung käme besser vor dem Lauf als danach |
+| Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
+| Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
+| Unterbefehl `fortsetze` für die Kommandozeile | zusammen mit dem MMA-Zustand im Checkpoint | Die Schleife kann Checkpoints schreiben und lesen; der Befehl nutzt beides nicht. Einen Checkpoint zu schreiben, ohne fortsetzen zu können, wäre eine halbe Sache -- und bitgenau fortsetzen geht erst, wenn `xold1`, `xold2` und c0 darin stehen (Zeile weiter oben). Bei einem halbstuendigen Lauf am echten Teil ist das kein Luxus |
 
 ---
 
@@ -1335,19 +1335,19 @@ Stand 15.10.2026, nach M6 und der Durchsicht:
 - 1277 Tests, alle gruen; Laufzeit 444 s. Die 62 Tests zur Druckausrichtung
   kosten davon 5,7 s, die 16 zum Messaufbau 0,07 s (gestellte Uhr).
   **Gemessen, wo die Zeit hingeht**
-  (`--durations=15`): Die fuenf langsamsten gehoeren zu `test_m4_abnahme.py`
+  (`--durations=15`): Die fuenf langsamsten gehören zu `test_m4_abnahme.py`
   und machen zusammen 154,6 s. Der Abnahmelauf der Festigkeitsbedingung liegt
   mit 7,97 s auf Platz 11, die Tests der Volumen-Nachrechnung kommen in den
   ersten funfzehn nicht vor
 - **Die Festigkeitsbedingung kostet je Iteration 3,5 Prozent bei 2250 und
-  35,4 Prozent bei 5808 Elementen** -- eine adjungierte Loesung je Lastfall,
+  35,4 Prozent bei 5808 Elementen** -- eine adjungierte Lösung je Lastfall,
   mit derselben Faktorisierung wie der Zustand. Gemessen mit
-  `spikes/kosten_der_bedingung.py` ueber `_messung`, Reihenfolgen 0,5 bis
+  `spikes/kosten_der_bedingung.py` über `_messung`, Reihenfolgen 0,5 bis
   2,7 Prozent auseinander
 - Vorher: 1160 Tests / 468 s nach Schritt 5, 1101 Tests / 413 s nach
   Schritt 4. **Der Abnahmelauf der
-  Festigkeitsbedingung kostet davon 10,7 s** (zwei Laeufe ueber 150
-  Iterationen, einmal gerechnet und fuer die vier Tests zwischengespeichert;
+  Festigkeitsbedingung kostet davon 10,7 s** (zwei Läufe über 150
+  Iterationen, einmal gerechnet und für die vier Tests zwischengespeichert;
   ohne den Zwischenspeicher waeren es 31,8 s)
 - Vorher, Stand 13.10.2026 nach M5: 1011 Tests, rund 424 s ohne Fremdlast
   (mit einem laufenden Spiel waren es 683 s -- siehe Fehler 60). **Kein uebersprungener Test** --

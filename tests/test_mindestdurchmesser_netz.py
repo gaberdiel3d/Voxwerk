@@ -149,7 +149,7 @@ class TestKruemelUndMeldung:
     def test_nur_kruemel_wird_gemeldet_statt_ersetzt(self):
         kruemel = trimesh.creation.box(extents=(0.3, 0.3, 4.0))
         messung = miss_am_netz(kruemel, schichthoehe_mm=1.0, kruemelgrenze_mm2=1.0)
-        with pytest.raises(ValueError, match="Bruchstuecke"):
+        with pytest.raises(ValueError, match="Bruchstücke"):
             _ = messung.durchmesser_tragend_mm
 
 
@@ -157,7 +157,7 @@ class TestFehlerbehandlung:
     @pytest.mark.parametrize("hoehe", [0.0, -0.1, float("nan")])
     def test_unbrauchbare_schichthoehe_wird_abgelehnt(self, hoehe):
         netz = trimesh.creation.box(extents=(4, 4, 4))
-        with pytest.raises(ValueError, match="Schichthoehe"):
+        with pytest.raises(ValueError, match="Schichthöhe"):
             miss_am_netz(netz, hoehe)
 
     def test_leeres_netz_wird_gemeldet(self):
@@ -256,7 +256,7 @@ class TestDuenneStellen:
             finde_duenne_stellen(streifen(3.0), SCHICHT, min_durchmesser_mm=d)
 
     def test_unbrauchbare_schichthoehe_wird_abgelehnt(self):
-        with pytest.raises(ValueError, match="Schichthoehe"):
+        with pytest.raises(ValueError, match="Schichthöhe"):
             finde_duenne_stellen(streifen(3.0), 0.0, min_durchmesser_mm=3.0)
 
 
@@ -322,7 +322,7 @@ class TestOeffnungGegenGeschlosseneLoesung:
             if teil.area < 1e-6:
                 continue
             kreis = shapely.maximum_inscribed_circle(teil, tolerance=1e-4)
-            assert kreis.length < r, f"Rest mit {teil.area:.3f} mm2 enthaelt eine Scheibe"
+            assert kreis.length < r, f"Rest mit {teil.area:.3f} mm2 enthält eine Scheibe"
 
 
 class TestDuennebefund:
@@ -370,7 +370,7 @@ class TestDuennebefund:
         assert je_schicht == pytest.approx(4 * (1 - math.pi / 4) * r**2, rel=1e-2)
 
     def test_eine_negative_schranke_wird_abgelehnt(self):
-        with pytest.raises(ValueError, match="Mindestflaeche"):
+        with pytest.raises(ValueError, match="Mindestfläche"):
             finde_duenne_stellen(
                 streifen(3.0), SCHICHT, min_durchmesser_mm=3.0, mindestflaeche_mm2=-1.0
             )

@@ -133,11 +133,11 @@ def gmsh_benutzbar() -> str | None:
             check=False,
         )
     except Exception as fehler:  # noqa: BLE001
-        return f"Gmsh liess sich nicht aufrufen: {type(fehler).__name__}: {fehler}"
+        return f"Gmsh ließ sich nicht aufrufen: {type(fehler).__name__}: {fehler}"
     ausgabe = ohne_farbcodes(lauf.stdout + lauf.stderr).strip()
     if not ausgabe:
         return (
-            f"Gmsh antwortet nicht (Rueckgabewert {lauf.returncode}). Auf diesem Rechner ist "
+            f"Gmsh antwortet nicht (Rückgabewert {lauf.returncode}). Auf diesem Rechner ist "
             "das das Muster einer Blockade durch Smart App Control; siehe docs/umgebung.md"
         )
     return None
@@ -163,13 +163,13 @@ def rufe_gmsh(
     grund = gmsh_benutzbar()
     if grund is not None:
         raise GmshFehlt(
-            f"{grund}. Gmsh wird fuer das Vernetzen gebraucht. Es gehoert zur Umgebung; "
-            "pruefe sie mit 'python spikes/umgebung_pruefen.py'."
+            f"{grund}. Gmsh wird für das Vernetzen gebraucht. Es gehört zur Umgebung; "
+            "prüfe sie mit 'python spikes/umgebung_pruefen.py'."
         )
     if not _DIMENSIONSOPTIONEN.intersection(argumente):
         raise ValueError(
             "Dem Gmsh-Aufruf fehlt eine Dimensionsoption (-0, -1, -2 oder -3). Ohne sie "
-            "oeffnet Gmsh seine Oberflaeche und wartet auf eine Eingabe, die nie kommt."
+            "öffnet Gmsh seine Oberfläche und wartet auf eine Eingabe, die nie kommt."
         )
     pfad = finde_gmsh()
     assert pfad is not None  # von gmsh_benutzbar bereits geprueft
@@ -188,7 +188,7 @@ def rufe_gmsh(
     ausgabe = ohne_farbcodes(lauf.stdout + lauf.stderr)
     if lauf.returncode != 0:
         raise RuntimeError(
-            f"Gmsh brach mit dem Rueckgabewert {lauf.returncode} ab.\n"
+            f"Gmsh brach mit dem Rückgabewert {lauf.returncode} ab.\n"
             f"Aufruf: {' '.join(argumente)}\n{ausgabe.strip()[-2000:]}"
         )
     return subprocess.CompletedProcess(befehl, lauf.returncode, ausgabe, "")
@@ -264,8 +264,8 @@ def lies_step_kenndaten(step: Path | str) -> StepKenndaten:
     anzahl = int(_zahl_aus(lauf.stdout, "SO_KOERPER")[0])
     if anzahl < 1:
         raise ValueError(
-            f"'{pfad.name}' enthaelt keinen Volumenkoerper, nur Flaechen oder Kurven. "
-            "Der Entwurfsraum muss ein geschlossener Koerper sein."
+            f"'{pfad.name}' enthält keinen Volumenkörper, nur Flächen oder Kurven. "
+            "Der Entwurfsraum muss ein geschlossener Körper sein."
         )
     volumen = _zahl_aus(lauf.stdout, "SO_VOLUMEN")[0]
     bbox = _zahl_aus(lauf.stdout, "SO_BBOX")
@@ -284,9 +284,7 @@ def lies_step_kenndaten(step: Path | str) -> StepKenndaten:
 
 def _pruefe_groesse(elementgroesse_mm: float) -> float:
     if not math.isfinite(elementgroesse_mm) or elementgroesse_mm <= 0.0:
-        raise ValueError(
-            f"Die Elementgroesse muss positiv sein, angegeben ist {elementgroesse_mm}."
-        )
+        raise ValueError(f"Die Elementgröße muss positiv sein, angegeben ist {elementgroesse_mm}.")
     return float(elementgroesse_mm)
 
 
@@ -432,8 +430,8 @@ def lies_msh_tetraeder(msh: Path | str) -> tuple[np.ndarray, np.ndarray]:
 
     if not tetraeder:
         raise ValueError(
-            f"'{pfad.name}' enthaelt keine Tetraeder. Hat die Vernetzung einen "
-            "Volumenkoerper gefunden?"
+            f"'{pfad.name}' enthält keine Tetraeder. Hat die Vernetzung einen "
+            "Volumenkörper gefunden?"
         )
     verweise = zuordnung[np.asarray(tetraeder, dtype=np.int64)]
     if np.any(verweise < 0):

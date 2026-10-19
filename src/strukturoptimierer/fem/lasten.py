@@ -46,11 +46,11 @@ def _pruefe_knoten(knotenkoordinaten: np.ndarray) -> np.ndarray:
     koordinaten = np.atleast_2d(np.asarray(knotenkoordinaten, dtype=np.float64))
     if koordinaten.ndim != 2 or koordinaten.shape[1] != 3:
         raise ValueError(
-            f"Die Knotenkoordinaten muessen die Form (n, 3) haben, angegeben ist "
+            f"Die Knotenkoordinaten müssen die Form (n, 3) haben, angegeben ist "
             f"{koordinaten.shape}."
         )
     if koordinaten.shape[0] == 0:
-        raise ValueError("Die Knotenmenge ist leer; darauf laesst sich keine Last verteilen.")
+        raise ValueError("Die Knotenmenge ist leer; darauf lässt sich keine Last verteilen.")
     if not np.all(np.isfinite(koordinaten)):
         raise ValueError("Die Knotenkoordinaten enthalten Werte, die keine Zahlen sind.")
     return koordinaten
@@ -63,7 +63,7 @@ def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N) -> np.ndarray:
     if kraft.size != 3:
         raise ValueError(f"Die Kraft braucht drei Werte, angegeben sind {kraft.size}.")
     if not np.all(np.isfinite(kraft)):
-        raise ValueError(f"Die Kraft enthaelt Werte, die keine Zahlen sind: {kraft}.")
+        raise ValueError(f"Die Kraft enthält Werte, die keine Zahlen sind: {kraft}.")
     return np.tile(kraft / koordinaten.shape[0], (koordinaten.shape[0], 1))
 
 
@@ -116,7 +116,7 @@ def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
     if float(np.linalg.norm(kraft_quer)) < 1e-12:
         raise ValueError(
             "Die Kraft zeigt entlang der Bohrungsachse. Eine Bolzenpressung setzt eine "
-            "Kraft quer zur Achse voraus; nimm die gleichmaessige Verteilung."
+            "Kraft quer zur Achse voraus; nimm die gleichmäßige Verteilung."
         )
     kraft_quer = kraft_quer / np.linalg.norm(kraft_quer)
 
@@ -126,7 +126,7 @@ def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
     summe = float(gewicht.sum())
     if summe < 1e-12:
         raise ValueError(
-            "Kein Knoten liegt auf der belasteten Haelfte der Bohrung. Zeigt die Kraft in "
+            "Kein Knoten liegt auf der belasteten Hälfte der Bohrung. Zeigt die Kraft in "
             "die erwartete Richtung?"
         )
     return np.outer(gewicht / summe, kraft)
@@ -150,7 +150,7 @@ def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm) -> np.ndar
     if moment.size != 3:
         raise ValueError(f"Das Moment braucht drei Werte, angegeben sind {moment.size}.")
     if not np.all(np.isfinite(moment)):
-        raise ValueError(f"Das Moment enthaelt Werte, die keine Zahlen sind: {moment}.")
+        raise ValueError(f"Das Moment enthält Werte, die keine Zahlen sind: {moment}.")
 
     betrag = float(np.linalg.norm(moment))
     if betrag < 1e-15:
@@ -162,8 +162,8 @@ def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm) -> np.ndar
     nenner = float(np.sum(senkrecht**2))
     if nenner < 1e-15:
         raise ValueError(
-            "Alle Knoten liegen auf der Momentenachse. Ein Moment laesst sich darauf nicht "
-            "als Kraeftepaar verteilen -- die Auswahl braucht Ausdehnung quer zur Achse."
+            "Alle Knoten liegen auf der Momentenachse. Ein Moment lässt sich darauf nicht "
+            "als Kräftepaar verteilen -- die Auswahl braucht Ausdehnung quer zur Achse."
         )
     return (betrag / nenner) * np.cross(np.broadcast_to(richtung, relativ.shape), relativ)
 
@@ -188,7 +188,7 @@ def pruefe_resultierende(
     koordinaten = _pruefe_knoten(knotenkoordinaten)
     kraefte = np.atleast_2d(np.asarray(knotenkraefte, dtype=np.float64))
     if kraefte.shape != koordinaten.shape:
-        raise ValueError(f"Es gibt {koordinaten.shape[0]} Knoten, aber {kraefte.shape[0]} Kraefte.")
+        raise ValueError(f"Es gibt {koordinaten.shape[0]} Knoten, aber {kraefte.shape[0]} Kräfte.")
     soll_kraft = np.asarray(kraft_N, dtype=np.float64).ravel()
     soll_moment = np.asarray(moment_Nmm, dtype=np.float64).ravel()
 
@@ -197,7 +197,7 @@ def pruefe_resultierende(
     fehler_kraft = float(np.linalg.norm(ist_kraft - soll_kraft)) / massstab_kraft
     if fehler_kraft > TOLERANZ:
         raise ValueError(
-            f"Die Summe der Knotenkraefte stimmt nicht mit der Vorgabe ueberein: "
+            f"Die Summe der Knotenkräfte stimmt nicht mit der Vorgabe überein: "
             f"{ist_kraft} statt {soll_kraft} N (relative Abweichung {fehler_kraft:.2e})."
         )
 
@@ -211,12 +211,12 @@ def pruefe_resultierende(
     fehler_moment = float(np.linalg.norm(ist_moment - soll_moment)) / massstab_moment
     if fehler_moment > TOLERANZ_MOMENT:
         raise ValueError(
-            f"Das Moment der Knotenkraefte stimmt nicht mit der Vorgabe ueberein: "
+            f"Das Moment der Knotenkräfte stimmt nicht mit der Vorgabe überein: "
             f"{ist_moment} statt {soll_moment} Nmm (relative Abweichung "
             f"{fehler_moment:.2e}). Die Momentenformel ist exakt, solange die Knoten in "
             "einer Ebene liegen oder entlang der Momentenachse symmetrisch verteilt sind. "
-            "Hier ist beides nicht der Fall -- pruefe, ob die Auswahl die Flaeche ringsum "
-            "und ueber die ganze Laenge trifft."
+            "Hier ist beides nicht der Fall -- prüfe, ob die Auswahl die Fläche ringsum "
+            "und über die ganze Länge trifft."
         )
 
 
@@ -255,13 +255,12 @@ def knotenkraefte(
     elif verteilung == "bolzenpressung":
         if achse is None:
             raise ValueError(
-                "Fuer die Bolzenpressung wird die Bohrungsachse gebraucht; es wurde keine "
-                "uebergeben."
+                "Für die Bolzenpressung wird die Bohrungsachse gebraucht; es wurde keine übergeben."
             )
         aus_kraft = bolzenpressung(koordinaten, kraft, achse) if np.any(kraft) else 0.0
     else:
         raise ValueError(
-            f"Unbekannte Verteilung '{verteilung}'. Moeglich sind 'gleichmaessig' und "
+            f"Unbekannte Verteilung '{verteilung}'. Möglich sind 'gleichmaessig' und "
             "'bolzenpressung'."
         )
 
@@ -289,10 +288,10 @@ def in_kraftvektor(
     nummern = np.asarray(knoten, dtype=np.int64).ravel()
     werte = np.atleast_2d(np.asarray(kraefte, dtype=np.float64))
     if werte.shape != (nummern.size, 3):
-        raise ValueError(f"Es gibt {nummern.size} Knoten, aber Kraefte der Form {werte.shape}.")
+        raise ValueError(f"Es gibt {nummern.size} Knoten, aber Kräfte der Form {werte.shape}.")
     if nummern.size and (nummern.min() < 0 or 3 * nummern.max() + 2 >= ndof):
         raise ValueError(
-            f"Knotennummern liegen ausserhalb des Gitters (groesste {int(nummern.max())} bei "
+            f"Knotennummern liegen außerhalb des Gitters (größte {int(nummern.max())} bei "
             f"{ndof // 3} Knoten)."
         )
     for richtung in range(3):
@@ -356,8 +355,8 @@ def flaechenlast_auf_ebene(
     beruehrt = maske & (np.abs(np.abs(mitten[:, achse] - ebene_mm) - 0.5 * h) < tol)
     if not np.any(beruehrt):
         raise ValueError(
-            f"Auf der Ebene {achse} = {ebene_mm} liegt keine Flaeche eines materiellen "
-            "Elements. Pruefe die Lage der Lastflaeche."
+            f"Auf der Ebene {achse} = {ebene_mm} liegt keine Fläche eines materiellen "
+            "Elements. Prüfe die Lage der Lastfläche."
         )
 
     knoten_der_elemente = je_element[beruehrt]

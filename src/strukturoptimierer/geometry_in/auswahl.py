@@ -33,7 +33,7 @@ def _normierte_achse(achse, feldname: str = "achse") -> np.ndarray:
     if vektor.size != 3:
         raise ValueError(f"Die {feldname} braucht drei Werte, angegeben sind {vektor.size}.")
     if not np.all(np.isfinite(vektor)):
-        raise ValueError(f"Die {feldname} enthaelt Werte, die keine Zahlen sind: {vektor}.")
+        raise ValueError(f"Die {feldname} enthält Werte, die keine Zahlen sind: {vektor}.")
     laenge = float(np.linalg.norm(vektor))
     if laenge < 1e-12:
         raise ValueError(f"Die {feldname} darf nicht der Nullvektor sein.")
@@ -46,7 +46,7 @@ def _punkt(punkt, feldname: str) -> np.ndarray:
     if p.size != 3:
         raise ValueError(f"Der Punkt {feldname} braucht drei Werte, angegeben sind {p.size}.")
     if not np.all(np.isfinite(p)):
-        raise ValueError(f"Der Punkt {feldname} enthaelt Werte, die keine Zahlen sind: {p}.")
+        raise ValueError(f"Der Punkt {feldname} enthält Werte, die keine Zahlen sind: {p}.")
     return p
 
 
@@ -68,7 +68,7 @@ class Auswahl(ABC):
     def _leer(self, was: str) -> str:
         return (
             f"Die Auswahl '{self.name}' ({self._beschreibung()}) trifft {was}. "
-            "Pruefe Lage, Groesse und Einheiten -- alle Angaben in mm und im "
+            "Prüfe Lage, Größe und Einheiten -- alle Angaben in mm und im "
             "CAD-Koordinatensystem."
         )
 
@@ -101,8 +101,8 @@ class Flaechenauswahl(Auswahl):
         if treffer.size == 0:
             nur_nah = int(np.count_nonzero(nah))
             zusatz = (
-                " Es liegen zwar Knoten nah genug, aber keiner haengt an einem materiellen "
-                "Element -- die Flaeche liegt im Leeren."
+                " Es liegen zwar Knoten nah genug, aber keiner hängt an einem materiellen "
+                "Element -- die Fläche liegt im Leeren."
                 if nur_nah
                 else ""
             )
@@ -168,8 +168,8 @@ class Zylinder(Flaechenauswahl):
 
     def _beschreibung(self) -> str:
         return (
-            f"Zylinderflaeche, Mitte {self.mittelpunkt_mm}, Radius {self.radius_mm} mm, "
-            f"Laenge {self.laenge_mm} mm"
+            f"Zylinderfläche, Mitte {self.mittelpunkt_mm}, Radius {self.radius_mm} mm, "
+            f"Länge {self.laenge_mm} mm"
         )
 
     def abstand(self, punkte: np.ndarray) -> np.ndarray:
@@ -286,14 +286,14 @@ class Hohlzylinder(Volumenauswahl):
         object.__setattr__(self, "laenge_mm", _pruefe_positiv(self.laenge_mm, "laenge_mm"))
         if self.aussen_radius_mm <= self.innen_radius_mm:
             raise ValueError(
-                f"Der Aussenradius ({self.aussen_radius_mm} mm) muss groesser sein als der "
+                f"Der Außenradius ({self.aussen_radius_mm} mm) muss größer sein als der "
                 f"Innenradius ({self.innen_radius_mm} mm); sonst ist die Wandung leer."
             )
 
     def _beschreibung(self) -> str:
         return (
             f"Hohlzylinder, Mitte {self.mittelpunkt_mm}, Radien {self.innen_radius_mm} bis "
-            f"{self.aussen_radius_mm} mm, Laenge {self.laenge_mm} mm"
+            f"{self.aussen_radius_mm} mm, Länge {self.laenge_mm} mm"
         )
 
     def enthaelt(self, punkte: np.ndarray) -> np.ndarray:
@@ -335,20 +335,18 @@ class Quader(Volumenauswahl):
         achsen = np.asarray(self.achsen, dtype=np.float64)
         if achsen.shape != (3, 3):
             raise ValueError(
-                f"Die Achsen muessen die Form (3, 3) haben, angegeben ist {achsen.shape}."
+                f"Die Achsen müssen die Form (3, 3) haben, angegeben ist {achsen.shape}."
             )
         if not np.allclose(achsen @ achsen.T, np.eye(3), atol=1e-9):
             raise ValueError(
-                "Die drei Achsen des Quaders muessen paarweise senkrecht und auf eins "
-                "normiert sein."
+                "Die drei Achsen des Quaders müssen paarweise senkrecht und auf eins normiert sein."
             )
         object.__setattr__(self, "achsen", achsen)
 
         kanten = np.asarray(self.halbe_kanten_mm, dtype=np.float64).ravel()
         if kanten.size != 3 or not np.all(np.isfinite(kanten)) or np.any(kanten <= 0.0):
             raise ValueError(
-                f"Die halben Kantenlaengen muessen drei positive Zahlen sein, angegeben ist "
-                f"{kanten}."
+                f"Die halben Kantenlängen müssen drei positive Zahlen sein, angegeben ist {kanten}."
             )
         object.__setattr__(self, "halbe_kanten_mm", kanten)
 

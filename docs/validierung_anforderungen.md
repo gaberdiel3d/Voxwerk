@@ -1,22 +1,22 @@
-# Was ein Paper enthalten muss, damit wir damit validieren koennen
+# Was ein Paper enthalten muss, damit wir damit validieren können
 
 Stand 04.10.2026.
 
 Bis hierher ist das Programm **verifiziert**, aber nicht **validiert**:
 
-* *Verifiziert* heisst, es rechnet das, was es zu rechnen behauptet. Dafuer
+* *Verifiziert* heißt, es rechnet das, was es zu rechnen behauptet. Dafuer
   steht es gegen geschlossene Formeln, gegen CalculiX, gegen scikit-fem und
   gegen einen Literaturwert -- siehe `befunde.md`.
-* *Validiert* heisst, das Gerechnete stimmt mit einem wirklichen Bauteil
-  ueberein. Dafuer fehlt beides: gemessene Werkstoffdaten und ein Versuch.
+* *Validiert* heißt, das Gerechnete stimmt mit einem wirklichen Bauteil
+  überein. Dafuer fehlt beides: gemessene Werkstoffdaten und ein Versuch.
 
-Weil eigene Messungen nicht moeglich sind, soll eine **einzelne**
-Veroeffentlichung beides liefern. Werte aus mehreren Quellen zu mischen waere
+Weil eigene Messungen nicht möglich sind, soll eine **einzelne**
+Veroeffentlichung beides liefern. Werte aus mehreren Quellen zu mischen wäre
 wertlos: Die Kennwerte haengen an den Druckeinstellungen, und ein Versuch
-gehoert zu genau den Proben, aus denen die Kennwerte stammen.
+gehört zu genau den Proben, aus denen die Kennwerte stammen.
 
 Diese Liste ist der Massstab beim Aussortieren. Fehlt etwas aus der Spalte
-"unverzichtbar", ist das Paper fuer uns unbrauchbar -- unabhaengig davon, wie
+"unverzichtbar", ist das Paper für uns unbrauchbar -- unabhaengig davon, wie
 gut es sonst ist.
 
 ---
@@ -27,19 +27,19 @@ Unser Modell ist **transversal isotrop um die Aufbaurichtung**: In der
 Schichtebene ist der Werkstoff in alle Richtungen gleich, quer dazu anders.
 Das sind fuenf unabhaengige Konstanten.
 
-| Groesse | Bei uns | Bedeutung | unverzichtbar |
+| Größe | Bei uns | Bedeutung | unverzichtbar |
 |---|---|---|---|
 | E in der Schichtebene | `E1_MPa` | E1 = E2, parallel zum Druckbett | **ja** |
 | E in Aufbaurichtung | `E3_MPa` | senkrecht zu den Schichten | **ja** |
 | Querkontraktion in der Ebene | `nu12` | Zug in 1, Kontraktion in 2 | **ja** |
 | Querkontraktion quer | `nu13` | Zug in 1, Kontraktion in 3 | **ja** |
 | Schubmodul quer | `G13_MPa` | Schub in der Ebene 1-3 | ja, siehe unten |
-| Dichte | `dichte_t_mm3` | fuer die Masse im Bericht | ja |
+| Dichte | `dichte_t_mm3` | für die Masse im Bericht | ja |
 
-**G13 ist der Wert, den Paper am haeufigsten weglassen.** Er laesst sich bei
+**G13 ist der Wert, den Paper am haeufigsten weglassen.** Er lässt sich bei
 transversaler Isotropie **nicht** aus den anderen ableiten -- anders als G12,
-das sich zu E1 / (2 (1 + nu12)) ergibt. Wie stark er ins Gewicht faellt,
-haengt vom Versuch ab: Bei einem schlanken Biegebalken macht der Schubanteil
+das sich zu E1 / (2 (1 + nu12)) ergibt. Wie stark er ins Gewicht fällt,
+hängt vom Versuch ab: Bei einem schlanken Biegebalken macht der Schubanteil
 wenige Prozent aus, bei einem gedrungenen Bauteil viel mehr. Fehlt G13, ist
 nur ein schlanker Versuch noch auswertbar, und die Abweichung durch die
 Annahme muss beziffert werden.
@@ -54,7 +54,7 @@ das Ergebnis sieht trotzdem plausibel aus.
 
 **In welcher Reihenfolge stehen die Indizes der Querkontraktion?** `nu13` kann
 "Kontraktion in 3 bei Zug in 1" heissen oder umgekehrt. Beide Lesarten sind in
-der Literatur verbreitet. Pruefbar ist es ueber die Reziprozitaet
+der Literatur verbreitet. Pruefbar ist es über die Reziprozitaet
 nu_13 / E1 = nu_31 / E3: Nur eine der beiden Lesarten erfuellt sie mit den
 angegebenen Zahlen. Ein Paper, das die Reziprozitaet selbst nachweist, ist
 deshalb ein gutes Zeichen.
@@ -62,33 +62,33 @@ deshalb ein gutes Zeichen.
 **Unterscheiden sich Zug und Druck?** Gedruckte Kunststoffe sind oft
 bimodular, also im Druck weicher als im Zug. Unser Modell kennt nur **einen**
 E-Modul je Richtung. Steht im Paper beides, brauchen wir die Angabe, welcher
-Wert fuer den Versuch gilt, oder den Mittelwert mit Begruendung.
+Wert für den Versuch gilt, oder den Mittelwert mit Begruendung.
 
 ---
 
 ## 2. Druckeinstellungen
 
-Nicht fuer die Rechnung, sondern um zu beurteilen, worauf sich die Kennwerte
-ueberhaupt beziehen. Das Konzept ist hier eindeutig: "belastbar sind nur Werte
+Nicht für die Rechnung, sondern um zu beurteilen, worauf sich die Kennwerte
+überhaupt beziehen. Das Konzept ist hier eindeutig: "belastbar sind nur Werte
 aus Druckproben mit denselben Druckeinstellungen wie das spaetere Teil".
 
 | Angabe | unverzichtbar |
 |---|---|
 | Werkstoff mit Hersteller und Typ | **ja** |
-| Schichthoehe | **ja** |
+| Schichthöhe | **ja** |
 | Fuellgrad und Fuellmuster | **ja** |
 | Duesendurchmesser, Bahnbreite | ja |
 | Zahl der Wandlinien, Deck- und Bodenschichten | ja |
 | Duesen- und Betttemperatur, Druckgeschwindigkeit | nuetzlich |
 
-**Der Fuellgrad ist entscheidend fuer die Uebertragbarkeit.** Bei 50 %
-Fuellung sind die gemessenen "Werkstoffkennwerte" in Wahrheit die Kennwerte
-einer Fuellstruktur. Sie gelten dann nur fuer Bauteile, die genauso gefuellt
-gedruckt werden. Bei 100 % Fuellung ist es naeher am reinen Werkstoff.
+**Der Fuellgrad ist entscheidend für die Uebertragbarkeit.** Bei 50 %
+Füllung sind die gemessenen "Werkstoffkennwerte" in Wahrheit die Kennwerte
+einer Fuellstruktur. Sie gelten dann nur für Bauteile, die genauso gefüllt
+gedruckt werden. Bei 100 % Füllung ist es näher am reinen Werkstoff.
 
 ---
 
-## 3. Die Proben fuer die Kennwerte
+## 3. Die Proben für die Kennwerte
 
 | Angabe | unverzichtbar |
 |---|---|
@@ -98,7 +98,7 @@ gedruckt werden. Bei 100 % Fuellung ist es naeher am reinen Werkstoff.
 | Wie G13 gemessen wurde (Scherversuch, Torsion, Biegung) | ja |
 | Zahl der Proben je Richtung und Streuung | ja |
 
-Die Streuung ist nicht Beiwerk: Sie sagt, wie genau ein Vergleich ueberhaupt
+Die Streuung ist nicht Beiwerk: Sie sagt, wie genau ein Vergleich überhaupt
 sein kann. Streuen die Kennwerte um 10 %, ist eine Abweichung unserer Rechnung
 von 5 % kein Befund.
 
@@ -111,7 +111,7 @@ von 5 % kein Befund.
 | **Alle Masse** des Bauteils, oder eine Zeichnung, oder die CAD-Datei | **ja** | ohne Geometrie keine Rechnung |
 | **Aufbaurichtung des Versuchsbauteils** | **ja** | legt fest, wo E3 liegt; eine Verwechslung dreht die Anisotropie um |
 | **Lage und Art der Lager**: Abstand, Rollen oder Einspannung, Auflagerradius | **ja** | siehe unten |
-| **Lasteinleitung**: Betrag, Richtung, Ort, Flaeche, Radius der Druckfinne | **ja** | eine Punktlast rechnet sich anders als eine verteilte |
+| **Lasteinleitung**: Betrag, Richtung, Ort, Fläche, Radius der Druckfinne | **ja** | eine Punktlast rechnet sich anders als eine verteilte |
 | Ist das Versuchsbauteil ein anderes als die Kennwertproben? | ja | sonst ist der Vergleich zirkulaer |
 
 **Die Stuetzweite ist die Angabe, die am haeufigsten fehlt**, und sie geht bei
@@ -129,9 +129,9 @@ Validierung mehr.
 
 | Angabe | unverzichtbar | warum |
 |---|---|---|
-| **Kraft-Weg-Kurve** oder mindestens mehrere Wertepaare | **ja** | ein einzelner Punkt laesst keine Steifigkeit erkennen |
+| **Kraft-Weg-Kurve** oder mindestens mehrere Wertepaare | **ja** | ein einzelner Punkt lässt keine Steifigkeit erkennen |
 | **Wo der Weg gemessen wurde** | **ja** | siehe unten |
-| Zahl der Versuche und Streuung | **ja** | legt fest, was "Uebereinstimmung" heisst |
+| Zahl der Versuche und Streuung | **ja** | legt fest, was "Uebereinstimmung" heißt |
 | Temperatur und Lagerung der Proben | nuetzlich | Kunststoffe sind temperatur- und feuchteabhaengig |
 
 **Traverse oder Probe?** Wird der Weg am Maschinenquerhaupt abgelesen, steckt
@@ -148,12 +148,12 @@ im Paper, muss man vom Querhaupt ausgehen und das als Unsicherheit mitfuehren.
 | Angabe | unverzichtbar | warum |
 |---|---|---|
 | Vorhergesagter Wert ihrer Simulation | ja | trennt zwei Fragen voneinander |
-| Elementtyp und Netzfeinheit | nuetzlich | erklaert Abweichungen |
+| Elementtyp und Netzfeinheit | nuetzlich | erklärt Abweichungen |
 
 Das ist wertvoller, als es klingt. Weicht unser Ergebnis ab, gibt es zwei
-moegliche Gruende: Unser Programm rechnet anders als ihres, oder das Modell
+mögliche Gruende: Unser Programm rechnet anders als ihres, oder das Modell
 trifft die Wirklichkeit nicht. Mit ihrer Vorhersage lassen sich die beiden
-trennen. Stimmen wir mit ihrer Rechnung ueberein und beide weichen von der
+trennen. Stimmen wir mit ihrer Rechnung überein und beide weichen von der
 Messung ab, liegt es am Modell -- nicht an uns.
 
 ---
@@ -161,7 +161,7 @@ Messung ab, liegt es am Modell -- nicht an uns.
 ## 7. Was wir **nicht** brauchen (noch nicht)
 
 * **Festigkeitskennwerte** (Xt, Xc, Zt, Zc, S) -- erst ab M6. Wenn ein Paper
-  sie mitliefert, ist das ein Gewinn fuer spaeter, aber kein Auswahlkriterium.
+  sie mitliefert, ist das ein Gewinn für später, aber kein Auswahlkriterium.
 * **Ein topologieoptimiertes Bauteil.** Verlockend, aber die Optimierung
   selbst steht schon gegen einen Literaturwert (MBB-Balken, -0,3 bis -3,9 %).
   Was fehlt, ist der Werkstoff in der Wirklichkeit, nicht der Algorithmus.
@@ -178,12 +178,12 @@ Ein Paper ist brauchbar, wenn alle neun Punkte zutreffen:
 1. E in der Schichtebene **und** in Aufbaurichtung, mit klarer Angabe, welche
    Richtung welche ist
 2. beide Querkontraktionszahlen, mit erkennbarer Indexreihenfolge
-3. G13, oder ein so schlanker Versuch, dass er nicht ins Gewicht faellt
+3. G13, oder ein so schlanker Versuch, dass er nicht ins Gewicht fällt
 4. Dichte
-5. Schichthoehe, Fuellgrad und Fuellmuster
+5. Schichthöhe, Fuellgrad und Fuellmuster
 6. ein Versuchsbauteil mit **allen** Massen
 7. Lagerabstand und Art der Lager
 8. Last mit Betrag, Ort und Angriffsflaeche
 9. gemessene Kraft-Weg-Werte mit der Angabe, **wo** gemessen wurde
 
-Punkt 7 und 9 sind erfahrungsgemaess die haeufigsten Ausfallgruende.
+Punkt 7 und 9 sind erfahrungsgemäß die haeufigsten Ausfallgruende.

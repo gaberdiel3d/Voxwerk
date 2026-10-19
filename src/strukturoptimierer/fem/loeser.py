@@ -114,7 +114,7 @@ class AmgLoeser:
         moden = np.asarray(starrkoerpermoden, dtype=np.float64)
         if moden.ndim != 2 or moden.shape[0] != k.shape[0]:
             raise ValueError(
-                f"Die Starrkoerpermoden muessen die Form ({k.shape[0]}, 6) haben, "
+                f"Die Starrkörpermoden müssen die Form ({k.shape[0]}, 6) haben, "
                 f"angegeben ist {moden.shape}."
             )
         self._matrix = sp.csr_matrix(k)
@@ -123,7 +123,7 @@ class AmgLoeser:
         self._maxit = maxit
         self.iterationen: int | None = None
         self.residuum: float | None = None
-        """Das echte Residuum der letzten Loesung, ||K u - b|| / ||b||."""
+        """Das echte Residuum der letzten Lösung, ||K u - b|| / ||b||."""
 
     def solve(self, rechte_seite: np.ndarray) -> np.ndarray:
         """Loest K u = rechte_seite und prueft das Ergebnis nach.
@@ -162,12 +162,12 @@ class AmgLoeser:
         grenze = RESIDUUM_FAKTOR * self._toleranz
         if self.residuum > grenze:
             raise RuntimeError(
-                f"Der AMG-Loeser hat nach {self.iterationen} Iterationen ein Residuum von "
-                f"{self.residuum:.3e} statt der geforderten {grenze:.3e}. Die Loesung ist "
-                "unbrauchbar und wird nicht zurueckgegeben. "
-                "Haeufige Ursachen: freischwebende Materialinseln ohne Anbindung an ein "
+                f"Der AMG-Löser hat nach {self.iterationen} Iterationen ein Residuum von "
+                f"{self.residuum:.3e} statt der geforderten {grenze:.3e}. Die Lösung ist "
+                "unbrauchbar und wird nicht zurückgegeben. "
+                "Häufige Ursachen: freischwebende Materialinseln ohne Anbindung an ein "
                 "Lager, eine zu niedrige Iterationsgrenze, oder ein E_min, das zu klein "
-                "fuer die Kondition der Aufgabe ist."
+                "für die Kondition der Aufgabe ist."
             )
         return u
 
@@ -200,7 +200,7 @@ def starrkoerpermoden(knotenkoordinaten: np.ndarray) -> np.ndarray:
     koord = np.asarray(knotenkoordinaten, dtype=np.float64)
     if koord.ndim != 2 or koord.shape[1] != 3:
         raise ValueError(
-            f"Die Knotenkoordinaten muessen die Form (nknoten, 3) haben, "
+            f"Die Knotenkoordinaten müssen die Form (nknoten, 3) haben, "
             f"angegeben ist {koord.shape}."
         )
     ndof = 3 * koord.shape[0]
@@ -234,7 +234,7 @@ def waehle_loeser(
     """
     if verfahren not in ("automatisch", "direkt", "amg"):
         raise ValueError(
-            f"Unbekanntes Loeserverfahren '{verfahren}'. Moeglich sind 'automatisch', "
+            f"Unbekanntes Löserverfahren '{verfahren}'. Möglich sind 'automatisch', "
             "'direkt' und 'amg'."
         )
     if verfahren == "automatisch":
@@ -245,7 +245,6 @@ def waehle_loeser(
 
     if knotenkoordinaten is None:
         raise ValueError(
-            "AMG braucht die Knotenkoordinaten fuer die Starrkoerpermoden; es wurden keine "
-            "uebergeben."
+            "AMG braucht die Knotenkoordinaten für die Starrkörpermoden; es wurden keine übergeben."
         )
     return AmgLoeser(k, starrkoerpermoden(knotenkoordinaten))

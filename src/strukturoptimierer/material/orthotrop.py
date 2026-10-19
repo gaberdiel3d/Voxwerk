@@ -135,8 +135,8 @@ def nachgiebigkeit(kennwerte: OrthotropeKennwerte) -> np.ndarray:
             "Die Nachgiebigkeitsmatrix ist nicht positiv definit (kleinster Eigenwert "
             f"{kleinster:.3e}). Beteiligte Kennwerte: E1 = {e1} MPa, E3 = {e3} MPa, "
             f"nu12 = {kennwerte.nu12}, nu13 = {kennwerte.nu13}, "
-            f"G13 = {kennwerte.G13_MPa} MPa. Die Querkontraktionszahlen sind zu gross "
-            "fuer das Verhaeltnis der Moduln."
+            f"G13 = {kennwerte.G13_MPa} MPa. Die Querkontraktionszahlen sind zu groß "
+            "für das Verhältnis der Moduln."
         )
     return s
 

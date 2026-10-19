@@ -302,7 +302,7 @@ def test_negative_masse_werden_gemeldet(ordner: Path) -> None:
 def test_ueberhangwinkel_ausserhalb_der_grenzen_wird_gemeldet(ordner: Path) -> None:
     """Konzept: "Ueberhangwinkel zwischen 0 und 90 Grad"."""
     pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=120))
-    with pytest.raises(ValueError, match="Ueberhangwinkel"):
+    with pytest.raises(ValueError, match="Überhangwinkel"):
         lies_konfiguration(pfad)
 
 
@@ -347,7 +347,7 @@ def test_eine_richtung_ohne_kurzsimulation_ist_erlaubt(ordner: Path) -> None:
 
     k = lies_konfiguration(schreibe(ordner, aendern))
     assert k.gewaehlte_bettflaeche().name == "flach"
-    assert any("nur eine Bettflaeche" in w for w in k.warnungen)
+    assert any("nur eine Bettfläche" in w for w in k.warnungen)
 
 
 @pytest.mark.parametrize("reduktion", [{}, {"prozent": 60, "gramm": 50}])
@@ -440,7 +440,7 @@ def test_fehlende_datei_wird_gemeldet(tmp_path: Path) -> None:
 def test_kaputtes_yaml_wird_gemeldet(tmp_path: Path) -> None:
     pfad = tmp_path / "kaputt.yaml"
     pfad.write_text("version: 1\n  falsch eingerueckt: [\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="gueltiges YAML"):
+    with pytest.raises(ValueError, match="gültiges YAML"):
         lies_konfiguration(pfad)
 
 

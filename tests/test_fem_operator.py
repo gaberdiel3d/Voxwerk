@@ -289,7 +289,7 @@ def test_amg_ohne_koordinaten_wird_abgewiesen() -> None:
     gitter = Gitter(2, 2, 2, h_mm=1.0)
     op = FEOperator(gitter, C_ISO, einspannung_links(gitter))
     k = op.zusammenbauen(np.ones(gitter.nel))
-    with pytest.raises(ValueError, match="Starrkoerpermoden"):
+    with pytest.raises(ValueError, match="Starrkörpermoden"):
         waehle_loeser(k, None, "amg")
 
 
@@ -297,7 +297,7 @@ def test_unbekanntes_verfahren_wird_abgewiesen() -> None:
     gitter = Gitter(2, 2, 2, h_mm=1.0)
     op = FEOperator(gitter, C_ISO, einspannung_links(gitter))
     k = op.zusammenbauen(np.ones(gitter.nel))
-    with pytest.raises(ValueError, match="Loeserverfahren"):
+    with pytest.raises(ValueError, match="Löserverfahren"):
         op.faktorisieren(k, "zauberei")
 
 

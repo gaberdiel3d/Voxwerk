@@ -314,14 +314,14 @@ def pruefe_bruecken(
     from shapely.geometry import Polygon  # noqa: PLC0415
 
     if schichthoehe_mm <= 0.0:
-        raise ValueError(f"Die Schichthoehe muss positiv sein, angegeben ist {schichthoehe_mm}.")
+        raise ValueError(f"Die Schichthöhe muss positiv sein, angegeben ist {schichthoehe_mm}.")
     if not 0.0 <= winkel_grad < 90.0:
         raise ValueError(
-            f"Der Ueberhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist {winkel_grad}."
+            f"Der Überhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist {winkel_grad}."
         )
     if bruecken_laenge_mm < 0.0:
         raise ValueError(
-            f"Die Brueckenlaenge darf nicht negativ sein, angegeben ist {bruecken_laenge_mm}."
+            f"Die Brückenlänge darf nicht negativ sein, angegeben ist {bruecken_laenge_mm}."
         )
     abstand = linienabstand_mm if linienabstand_mm is not None else schichthoehe_mm / 2.0
     if abstand <= 0.0:

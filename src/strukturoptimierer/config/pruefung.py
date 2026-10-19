@@ -25,7 +25,7 @@ def lies_yaml(pfad: Path) -> dict[str, Any]:
     try:
         inhalt = yaml.safe_load(pfad.read_text(encoding="utf-8"))
     except yaml.YAMLError as fehler:
-        raise ValueError(f"Die Datei '{pfad}' ist kein gueltiges YAML: {fehler}") from fehler
+        raise ValueError(f"Die Datei '{pfad}' ist kein gültiges YAML: {fehler}") from fehler
     if not isinstance(inhalt, dict):
         raise ValueError(
             f"Die Datei '{pfad}' muss oben eine Zuordnung von Feldern enthalten, gelesen "
@@ -87,10 +87,10 @@ def vektor(daten: dict[str, Any], feld: str, wo: str) -> np.ndarray:
         )
     for einzeln in wert:
         if isinstance(einzeln, bool) or not isinstance(einzeln, int | float):
-            raise ValueError(f"Das Feld '{feld}' in {wo} enthaelt etwas, das keine Zahl ist.")
+            raise ValueError(f"Das Feld '{feld}' in {wo} enthält etwas, das keine Zahl ist.")
     werte = np.array(wert, dtype=np.float64)
     if not np.all(np.isfinite(werte)):
-        raise ValueError(f"Das Feld '{feld}' in {wo} enthaelt Werte, die keine Zahlen sind.")
+        raise ValueError(f"Das Feld '{feld}' in {wo} enthält Werte, die keine Zahlen sind.")
     return werte
 
 
@@ -134,6 +134,6 @@ def pruefe_namen_eindeutig(namen: list[str], wo: str) -> None:
     doppelt = sorted({n for n in namen if namen.count(n) > 1})
     if doppelt:
         raise ValueError(
-            f"Doppelte Namen in {wo}: {', '.join(doppelt)}. Namen muessen eindeutig sein, "
+            f"Doppelte Namen in {wo}: {', '.join(doppelt)}. Namen müssen eindeutig sein, "
             "sonst sind Meldungen und Berichtszeilen nicht zuzuordnen."
         )

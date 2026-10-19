@@ -116,7 +116,7 @@ class TestPruefe:
     """`pruefe` beantwortet in Sekunden, ob die Konfiguration traegt."""
 
     def test_eine_gueltige_konfiguration_wird_angenommen(self, projekt, capsys):
-        assert haupt(["pruefe", str(projekt / "lauf.yaml")]) == 0
+        assert haupt(["prüfe", str(projekt / "lauf.yaml")]) == 0
         ausgabe = capsys.readouterr().out
         # 14 x 8 x 5, nicht 12 x 6 x 3 -- siehe den Kommentar an KONFIGURATION.
         assert "14 x 8 x 5" in ausgabe, ausgabe
@@ -130,7 +130,7 @@ class TestPruefe:
         die Pruefansicht. Die Zeit braucht eine Messung und kommt waehrend
         des Laufs als Hochrechnung.
         """
-        haupt(["pruefe", str(projekt / "lauf.yaml")])
+        haupt(["prüfe", str(projekt / "lauf.yaml")])
         ausgabe = capsys.readouterr().out
         assert "Freiheitsgrade" in ausgabe
         assert "Matrix" in ausgabe
@@ -138,7 +138,7 @@ class TestPruefe:
 
     def test_pruefe_rechnet_nicht(self, projekt, capsys):
         """Sonst waere der Unterbefehl sinnlos -- er soll ja Zeit sparen."""
-        haupt(["pruefe", str(projekt / "lauf.yaml")])
+        haupt(["prüfe", str(projekt / "lauf.yaml")])
         assert not list(projekt.glob("ergebnis*"))
         assert "Nachgiebigkeit" not in capsys.readouterr().out
 
@@ -147,11 +147,11 @@ class TestPruefe:
         pfad.write_text(
             KONFIGURATION.replace("voxelgroesse_mm: 2.0", "voxelgroesse_mm: -1"), encoding="utf-8"
         )
-        assert haupt(["pruefe", str(pfad)]) != 0
+        assert haupt(["prüfe", str(pfad)]) != 0
         assert "voxelgroesse_mm" in capsys.readouterr().err
 
     def test_eine_fehlende_datei_wird_gemeldet(self, projekt, capsys):
-        assert haupt(["pruefe", str(projekt / "gibtsnicht.yaml")]) != 0
+        assert haupt(["prüfe", str(projekt / "gibtsnicht.yaml")]) != 0
         fehler = capsys.readouterr().err
         assert "gibtsnicht.yaml" in fehler
 
@@ -372,7 +372,7 @@ class TestAufruf:
         wurzel = Path(__file__).resolve().parents[1]
         umgebung["PYTHONPATH"] = str(wurzel / "src")
         fertig = subprocess.run(
-            [sys.executable, "-m", "strukturoptimierer", "pruefe", str(projekt / "lauf.yaml")],
+            [sys.executable, "-m", "strukturoptimierer", "prüfe", str(projekt / "lauf.yaml")],
             capture_output=True,
             text=True,
             env=umgebung,
@@ -519,7 +519,7 @@ class TestAusrichtung:
         haupt(["ausrichtung", str(projekt_zwei_richtungen / "lauf.yaml")])
         ausgabe = capsys.readouterr().out
         assert "Zwischenschicht" in ausgabe
-        assert "Stuetzbedarf" in ausgabe
+        assert "Stützbedarf" in ausgabe
         assert "Bett" in ausgabe
         assert "Abstand zur zweiten Wahl" in ausgabe
 

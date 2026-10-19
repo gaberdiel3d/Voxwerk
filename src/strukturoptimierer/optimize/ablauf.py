@@ -66,7 +66,7 @@ class Ablaufergebnis:
     wurde."""
 
     verworfenes_g: float | None
-    """Das `G`, an dem er gescheitert ist -- fuer den Bericht."""
+    """Das `G`, an dem er gescheitert ist -- für den Bericht."""
 
     @property
     def bedingung_erfuellt(self) -> bool:
@@ -91,8 +91,8 @@ def groesstes_g(lauf: Any) -> float | None:
     groesste = max(werte)
     if not math.isfinite(groesste):
         raise ValueError(
-            f"Der groesste Bedingungswert ist keine brauchbare Zahl: {groesste}. "
-            "Ohne ihn laesst sich nicht entscheiden, ob der Lauf verworfen wird."
+            f"Der größte Bedingungswert ist keine brauchbare Zahl: {groesste}. "
+            "Ohne ihn lässt sich nicht entscheiden, ob der Lauf verworfen wird."
         )
     return groesste
 

@@ -217,12 +217,12 @@ class TestBaueBericht:
         bericht = baue_bericht()
         festigkeit = bericht.abschnitt("Festigkeit")
         assert festigkeit.offen
-        assert "keine Festigkeitspruefung" in festigkeit.hinweis
+        assert "keine Festigkeitsprüfung" in festigkeit.hinweis
         # Bruecken und Ueberhaenge bleiben ohne Netzpruefung offen -- aber
         # der Grund ist nicht mehr "kommt mit M5". M5 ist erledigt, und ein
         # Hinweis auf einen fertigen Meilenstein schickt den Leser auf eine
         # falsche Spur. Hier stand genau das, bis die Durchsicht es fand.
-        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        bruecken = bericht.abschnitt("Brücken und Überhänge")
         assert bruecken.offen
         assert "M5" not in bruecken.hinweis
 
@@ -282,7 +282,7 @@ class TestBaueBericht:
             mindestmessung=self._messung(1.4),
         )
         text = als_html(bericht)
-        assert "zu duenne Stellen" in text
+        assert "zu dünne Stellen" in text
         assert "Schicht 3" in text
         assert "1.00, 2.00, 0.70" in text
 
@@ -299,11 +299,11 @@ class TestBaueBericht:
         bericht = baue_bericht(duennebefund=self._befund(stelle), mindestdurchmesser_mm=3.0)
         abschnitt = bericht.abschnitt("Fertigung")
         namen = [z.name for z in abschnitt.zeilen]
-        assert namen.index("zu duenne Flaeche") < namen.index("zu duenne Stellen")
-        anteil = next(z for z in abschnitt.zeilen if z.name == "zu duenne Flaeche")
+        assert namen.index("zu dünne Fläche") < namen.index("zu dünne Stellen")
+        anteil = next(z for z in abschnitt.zeilen if z.name == "zu dünne Fläche")
         assert anteil.wert == "2,50 %"
-        anzahl = next(z for z in abschnitt.zeilen if z.name == "zu duenne Stellen")
-        assert "haengt an der Schichthoehe" in anzahl.anmerkung
+        anzahl = next(z for z in abschnitt.zeilen if z.name == "zu dünne Stellen")
+        assert "hängt an der Schichthöhe" in anzahl.anmerkung
 
     def test_die_verteilung_wird_mitgenannt(self):
         """Ein Einzelwert ohne Verteilung laedt zu einem falschen Schluss ein."""
@@ -333,7 +333,7 @@ class TestBaueBericht:
         )
         zeilen = {z.name: z for z in bericht.abschnitt("Fertigung").zeilen}
         assert zeilen["kleinster Durchmesser in XY"].wert == "nicht messbar"
-        assert zeilen["Kruemel"].wert == "1"
+        assert zeilen["Krümel"].wert == "1"
 
     def test_interne_konstanten_stehen_im_bericht(self):
         """Konzept: Interne Programmkonstanten stehen im Bericht."""
@@ -362,13 +362,13 @@ class TestBrueckenabschnitt:
 
     def test_ohne_pruefung_bleibt_er_offen_aber_ohne_m5_hinweis(self):
         bericht = baue_bericht()
-        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        bruecken = bericht.abschnitt("Brücken und Überhänge")
         assert bruecken.offen
         assert "M5" not in bruecken.hinweis, bruecken.hinweis
 
     def test_ein_befund_ohne_meldung_wird_als_in_ordnung_ausgewiesen(self):
         bericht = baue_bericht(brueckenbefund=self.befund(flaeche=1925.8))
-        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        bruecken = bericht.abschnitt("Brücken und Überhänge")
         assert not bruecken.offen
         werte = {z.name: z.wert for z in bruecken.zeilen}
         assert werte["Urteil"] == "in Ordnung"
@@ -378,7 +378,7 @@ class TestBrueckenabschnitt:
         # Zeichensetzung mit, und die ist nicht sein Gegenstand. Die Einheit
         # muss vorher weg: "mm2" enthaelt selbst eine Ziffer, und die zaehlte
         # beim ersten Anlauf mit ("1925,82").
-        ohne_einheit = werte["ungestuetzte Flaeche"].replace("mm2", "")
+        ohne_einheit = werte["ungestützte Fläche"].replace("mm2", "")
         nur_zahl = "".join(c for c in ohne_einheit if c.isdigit() or c == ",")
         assert nur_zahl == "1925,8"
 
@@ -394,13 +394,13 @@ class TestBrueckenabschnitt:
             ort_mm=(24.0, 14.0),
         )
         bericht = baue_bericht(brueckenbefund=self.befund([meldung], flaeche=1596.2))
-        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        bruecken = bericht.abschnitt("Brücken und Überhänge")
         assert not bruecken.offen
         text = als_html(bericht)
         assert "Schicht 270" in text
         assert "einseitig_zu_weit" in text
         assert "11,82" in text or "11.82" in text
-        assert bericht.warnungen, "eine Meldung gehoert in die Warnungen"
+        assert bericht.warnungen, "eine Meldung gehört in die Warnungen"
 
     def test_viele_meldungen_werden_gekuerzt(self):
         """Wie bei den duennen Stellen: zehn und dann eine Zahl.
@@ -422,7 +422,7 @@ class TestBrueckenabschnitt:
             for k in range(25)
         ]
         bericht = baue_bericht(brueckenbefund=self.befund(viele))
-        bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+        bruecken = bericht.abschnitt("Brücken und Überhänge")
         kurz = [z for z in bruecken.zeilen if z.name.strip().startswith("...")]
         assert kurz, "die Kuerzung fehlt"
         assert "15 weitere" in kurz[0].wert
@@ -480,9 +480,9 @@ class TestAbschnittFestigkeit:
 
     def test_das_urteil_faellt_mit_dem_mittleren_wert(self):
         haelt = baue_bericht(festigkeitspruefung=self.pruefung(0.8, niedrig=1.1))
-        assert haelt.abschnitt("Festigkeit").zeilen[0].wert == "haelt"
+        assert haelt.abschnitt("Festigkeit").zeilen[0].wert == "hält"
         nicht = baue_bericht(festigkeitspruefung=self.pruefung(1.2))
-        assert nicht.abschnitt("Festigkeit").zeilen[0].wert == "ueberschritten"
+        assert nicht.abschnitt("Festigkeit").zeilen[0].wert == "überschritten"
 
     def test_ort_lastfall_und_mode_stehen_drin(self):
         """Fuer den Nutzer sind Querzug und Schub verschiedene Massnahmen."""
@@ -502,8 +502,8 @@ class TestAbschnittFestigkeit:
     def test_geschuetzte_zonen_erscheinen_als_auskunft(self):
         bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8, geschuetzt=1.4))
         zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
-        assert "1,400" in zeilen["in geschuetzten Zonen"].wert
-        assert "kein Urteil" in zeilen["in geschuetzten Zonen"].anmerkung
+        assert "1,400" in zeilen["in geschützten Zonen"].wert
+        assert "kein Urteil" in zeilen["in geschützten Zonen"].anmerkung
 
     def test_ohne_vorschlag_sagt_der_abschnitt_dass_nicht_optimiert_wurde(self):
         """Ein Bericht, der "haelt" sagt, liest sich wie ein Ergebnis, auf das
@@ -517,7 +517,7 @@ class TestAbschnittFestigkeit:
     def test_ohne_pruefung_bleibt_der_abschnitt_offen(self):
         festigkeit = baue_bericht().abschnitt("Festigkeit")
         assert festigkeit.offen
-        assert "keine Festigkeitspruefung" in festigkeit.hinweis
+        assert "keine Festigkeitsprüfung" in festigkeit.hinweis
 
 
 class TestAbschnittFestigkeitMitVorschlag:
@@ -587,9 +587,9 @@ class TestAbschnittFestigkeitMitVorschlag:
         assert any("Schluss" in w for w in bericht.warnungen)
 
     def test_der_grund_steht_im_bericht(self):
-        v = self.vorschlag(self.durchlauf(0.40, 0.9), grund="Der erste Lauf haelt.")
+        v = self.vorschlag(self.durchlauf(0.40, 0.9), grund="Der erste Lauf hält.")
         text = als_html(baue_bericht(festigkeitspruefung=self.pruefung(0.9), vorschlag=v))
-        assert "Der erste Lauf haelt." in text
+        assert "Der erste Lauf hält." in text
 
     def test_mit_vorschlag_faellt_der_satz_ueber_die_fehlende_bedingung_weg(self):
         """Sie fehlt dann nicht mehr. Stehen zu lassen waere falsch."""

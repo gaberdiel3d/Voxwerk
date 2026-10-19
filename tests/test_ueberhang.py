@@ -142,13 +142,13 @@ class TestWirksamerWinkel:
 
     def test_ein_negativer_winkel_wird_abgelehnt(self):
         g = gitter()
-        with pytest.raises(ValueError, match="Ueberhangwinkel"):
+        with pytest.raises(ValueError, match="Überhangwinkel"):
             Ueberhangfilter(g, zonen_aus(g), winkel_grad=-1.0)
 
     def test_ein_winkel_ab_90_grad_wird_abgelehnt(self):
         """Ab 90 Grad waere jede Lage gestuetzt, der Filter also wirkungslos."""
         g = gitter()
-        with pytest.raises(ValueError, match="Ueberhangwinkel"):
+        with pytest.raises(ValueError, match="Überhangwinkel"):
             Ueberhangfilter(g, zonen_aus(g), winkel_grad=90.0)
 
 
@@ -631,7 +631,7 @@ class TestBettschicht:
         feld[1] = 0.0  # die Luecke
         feld[2:] = 1.0  # schwebt
         gedruckt = f.gedruckte_dichte(aktive_werte(feld, z)).reshape((g.nelz, g.nely, g.nelx))
-        assert float(gedruckt[0].min()) > 0.99, "das Bett traegt nicht mehr"
+        assert float(gedruckt[0].min()) > 0.99, "das Bett trägt nicht mehr"
 
         # Geprueft wird, was dieser Test behauptet: Was ueber der Luecke
         # liegt, bleibt weit unter der Entscheidungsschwelle, und der Rest
@@ -772,7 +772,7 @@ class TestEichung:
     @pytest.mark.parametrize("falsch", [0, -1, 2.5])
     def test_unsinnige_angaben_werden_abgelehnt(self, falsch):
         g = gitter(4, 4, 4)
-        with pytest.raises(ValueError, match="Stuetzen"):
+        with pytest.raises(ValueError, match="Stützen"):
             Ueberhangfilter(g, zonen_aus(g), n_stuetzen=falsch)
 
 

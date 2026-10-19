@@ -87,11 +87,11 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
 def pruefe(args) -> int:
     pfad = Path(args.konfiguration)
     konfiguration = _lies(pfad)
-    print(f"Konfiguration '{pfad.name}' gelesen und geprueft.")
+    print(f"Konfiguration '{pfad.name}' gelesen und geprüft.")
     _pruefe_lage(konfiguration, args.lage)
     aufbau = baue_aufgabe(konfiguration, bettflaeche=args.lage)
     _zeige_aufbau(aufbau, print)
-    print("\nGerechnet wurde nichts -- dafuer ist 'rechne' da.")
+    print("\nGerechnet wurde nichts -- dafür ist 'rechne' da.")
     return 0
 
 
@@ -106,8 +106,8 @@ def oberflaeche(args) -> int:
         from strukturoptimierer.ui.qt.fenster import starte
     except ImportError as fehler:
         raise RuntimeError(
-            "Die Oberflaeche braucht PySide6 und pyvistaqt. Nachinstallieren mit "
-            'pip install -e ".[gui]" -- die uebrigen Befehle laufen ohne.'
+            "Die Oberfläche braucht PySide6 und pyvistaqt. Nachinstallieren mit "
+            'pip install -e ".[gui]" -- die übrigen Befehle laufen ohne.'
         ) from fehler
     pfad = Path(args.konfiguration) if args.konfiguration else None
     if pfad is not None and not pfad.is_file():
@@ -136,11 +136,11 @@ def ausrichtung(args) -> int:
     """
     pfad = Path(args.konfiguration)
     konfiguration = _lies(pfad)
-    print(f"Konfiguration '{pfad.name}' gelesen und geprueft.")
+    print(f"Konfiguration '{pfad.name}' gelesen und geprüft.")
     namen = [f.name for f in konfiguration.bettflaechen]
     print(f"  Kandidaten:    {', '.join(namen)}")
     print(
-        f"  Voxelkante:    {konfiguration.voxelgroesse_mm:.3g} mm, fuer die Kurzrechnung "
+        f"  Voxelkante:    {konfiguration.voxelgroesse_mm:.3g} mm, für die Kurzrechnung "
         f"{konfiguration.voxelgroesse_mm * GROBFAKTOR:.3g} mm"
     )
 
@@ -155,12 +155,12 @@ def ausrichtung(args) -> int:
     print(
         f"\nUm damit zu rechnen: 'richtung_wahl: {vorschlag.empfohlen.name}' in "
         f"'{pfad.name}' eintragen, oder 'rechne ... --lage {vorschlag.empfohlen.name}'. "
-        "Geaendert wurde nichts -- die Wahl bleibt bei dir."
+        "Geändert wurde nichts -- die Wahl bleibt bei dir."
     )
     print(
         "\nACHTUNG: Die Kurzrechnung bewertet den **vollen** Bauraum, nicht das "
-        "optimierte Bauteil. Das Konzept haelt fest, dass sich die Rangfolge nach der "
-        "Optimierung aendern kann."
+        "optimierte Bauteil. Das Konzept hält fest, dass sich die Rangfolge nach der "
+        "Optimierung ändern kann."
     )
     return 0
 
@@ -181,7 +181,7 @@ def fortsetze(args) -> int:
     if not datei.is_file():
         raise FileNotFoundError(
             f"Im Ordner '{datei.parent}' liegt kein '{CHECKPOINT_NPZ}'. Entweder ist dort kein "
-            "Lauf gerechnet worden, oder der Ordner stimmt nicht -- er laesst sich mit "
+            "Lauf gerechnet worden, oder der Ordner stimmt nicht -- er lässt sich mit "
             "--ausgabe angeben."
         )
     stand = lies_checkpoint(datei)
@@ -189,11 +189,31 @@ def fortsetze(args) -> int:
     return _durchlauf(args, stand)
 
 
+def _ausgabe_auf_utf8() -> None:
+    """Die Ausgabe auf UTF-8 festlegen, damit Umlaute ankommen.
+
+    **Gemessen, nicht vermutet.** Die Konsole steht auf Codepage 65001,
+    Python waehlt fuer eine umgeleitete Ausgabe aber die Locale-Kodierung
+    cp1252 -- aus "Größe" wurde dann "Gr??e". Stuerzen wuerde es nicht,
+    denn cp1252 kennt die Umlaute; es sieht nur falsch aus, und zwar genau
+    dort, wo jemand die Ausgabe in eine Datei schreibt.
+
+    `errors="replace"` als Netz: Eine Meldung darf nie daran scheitern,
+    dass ein Zeichen nicht darstellbar ist -- schon gar nicht eine
+    Fehlermeldung.
+    """
+    for strom in (sys.stdout, sys.stderr):
+        umstellen = getattr(strom, "reconfigure", None)
+        if umstellen is not None:
+            umstellen(encoding="utf-8", errors="replace")
+
+
 def haupt(argumente: list[str] | None = None) -> int:
     """Einstiegspunkt. Gibt den Rueckgabewert zurueck, statt zu beenden."""
+    _ausgabe_auf_utf8()
     zerleger = argparse.ArgumentParser(
         prog="strukturoptimierer",
-        description="Topologieoptimierung fuer FDM-Bauteile aus einer Konfigurationsdatei.",
+        description="Topologieoptimierung für FDM-Bauteile aus einer Konfigurationsdatei.",
     )
     unter = zerleger.add_subparsers(dest="befehl", required=True)
 
@@ -207,9 +227,9 @@ def haupt(argumente: list[str] | None = None) -> int:
     )
 
     p = unter.add_parser(
-        "pruefe",
+        "prüfe",
         parents=[gemeinsam],
-        help="Konfiguration und Aufbau pruefen, ohne zu rechnen",
+        help="Konfiguration und Aufbau prüfen, ohne zu rechnen",
     )
     p.set_defaults(fkt=pruefe)
 
@@ -220,12 +240,12 @@ def haupt(argumente: list[str] | None = None) -> int:
     )
     a.set_defaults(fkt=ausrichtung)
 
-    o = unter.add_parser("oberflaeche", help="die Oberflaeche oeffnen")
+    o = unter.add_parser("oberflaeche", help="die Oberfläche oeffnen")
     o.add_argument(
         "konfiguration",
         nargs="?",
         default=None,
-        help="Konfigurationsdatei, die gleich geoeffnet wird; ohne Angabe leer starten",
+        help="Konfigurationsdatei, die gleich geöffnet wird; ohne Angabe leer starten",
     )
     o.set_defaults(fkt=oberflaeche)
 
@@ -234,7 +254,7 @@ def haupt(argumente: list[str] | None = None) -> int:
         "--ausgabe",
         default=None,
         metavar="ORDNER",
-        help="Ordner fuer die Ergebnisse; ohne Angabe 'ergebnis' neben der Konfiguration",
+        help="Ordner für die Ergebnisse; ohne Angabe 'ergebnis' neben der Konfiguration",
     )
     r.add_argument(
         "--iterationen",
@@ -253,8 +273,8 @@ def haupt(argumente: list[str] | None = None) -> int:
         "--keine-nachrechnung",
         dest="keine_nachrechnung",
         action="store_true",
-        help="bei ueberschrittener Festigkeit keine geringere Reduktion vorschlagen "
-        "(spart bis zu drei weitere Laeufe)",
+        help="bei überschrittener Festigkeit keine geringere Reduktion vorschlagen "
+        "(spart bis zu drei weitere Läufe)",
     )
     r.set_defaults(fkt=rechne, fortschritt=True, keine_nachrechnung=False)
 
@@ -274,7 +294,7 @@ def haupt(argumente: list[str] | None = None) -> int:
         type=int,
         default=None,
         metavar="N",
-        help="Obergrenze der Iterationen, vom Anfang gezaehlt -- nicht die Zahl der weiteren",
+        help="Obergrenze der Iterationen, vom Anfang gezählt -- nicht die Zahl der weiteren",
     )
     fs.add_argument(
         "--still",

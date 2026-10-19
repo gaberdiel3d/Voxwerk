@@ -30,11 +30,11 @@ def _normiere(richtung) -> np.ndarray:
     if vektor.size != 3:
         raise ValueError(f"Eine Richtung braucht drei Werte, angegeben sind {vektor.size}.")
     if not np.all(np.isfinite(vektor)):
-        raise ValueError(f"Die Richtung enthaelt Werte, die keine Zahlen sind: {vektor}.")
+        raise ValueError(f"Die Richtung enthält Werte, die keine Zahlen sind: {vektor}.")
     laenge = float(np.linalg.norm(vektor))
     if laenge < _MINDESTLAENGE:
         raise ValueError(
-            f"Die Normale der Bettflaeche darf nicht der Nullvektor sein, angegeben ist {vektor}."
+            f"Die Normale der Bettfläche darf nicht der Nullvektor sein, angegeben ist {vektor}."
         )
     return vektor / laenge
 
@@ -81,7 +81,7 @@ class Druckkoordinatensystem:
     """Ein Punkt der Bettebene, noch im CAD-System."""
 
     name: str = ""
-    """Name der Bettflaeche aus der Konfigurationsdatei."""
+    """Name der Bettfläche aus der Konfigurationsdatei."""
 
     def __post_init__(self) -> None:
         r = np.asarray(self.drehmatrix, dtype=np.float64)
@@ -91,8 +91,8 @@ class Druckkoordinatensystem:
             raise ValueError("Die Drehmatrix ist nicht orthogonal.")
         if not math.isclose(float(np.linalg.det(r)), 1.0, abs_tol=1e-10):
             raise ValueError(
-                "Die Drehmatrix hat nicht die Determinante 1; sie waere eine Spiegelung "
-                "und wuerde das Bauteil verkehrt herum legen."
+                "Die Drehmatrix hat nicht die Determinante 1; sie wäre eine Spiegelung "
+                "und würde das Bauteil verkehrt herum legen."
             )
         object.__setattr__(self, "drehmatrix", r)
         object.__setattr__(
@@ -178,8 +178,8 @@ def pruefe_bettflaeche(
             Entwurfsraum nicht beruehrt.
     """
     if not math.isfinite(voxelgroesse_mm) or voxelgroesse_mm <= 0.0:
-        raise ValueError(f"Die Voxelgroesse muss positiv sein, angegeben ist {voxelgroesse_mm}.")
-    bezeichnung = f"Bettflaeche '{name}'" if name else "Die Bettflaeche"
+        raise ValueError(f"Die Voxelgröße muss positiv sein, angegeben ist {voxelgroesse_mm}.")
+    bezeichnung = f"Bettfläche '{name}'" if name else "Die Bettfläche"
 
     system = Druckkoordinatensystem.aus_bettflaeche(punkt_mm, normale, name)
     hoehen = system.punkt_hin(np.asarray(netz.vertices, dtype=np.float64))[:, 2]
@@ -189,15 +189,15 @@ def pruefe_bettflaeche(
         tiefe = -float(hoehen.min())
         raise ValueError(
             f"{bezeichnung}: Das Bauteil ragt {tiefe:.4g} mm unter die Bettebene "
-            f"(erlaubt ist eine halbe Voxelkante, also {toleranz:.4g} mm). Die haeufigste "
-            "Ursache ist eine Normale, die nach aussen statt ins Bauteil zeigt -- dann "
+            f"(erlaubt ist eine halbe Voxelkante, also {toleranz:.4g} mm). Die häufigste "
+            "Ursache ist eine Normale, die nach außen statt ins Bauteil zeigt -- dann "
             "steht das Bauteil nach der Drehung auf dem Kopf."
         )
     if float(hoehen.min()) > toleranz:
         abstand = float(hoehen.min())
         raise ValueError(
-            f"{bezeichnung}: Das Bauteil schwebt {abstand:.4g} mm ueber der Bettebene "
-            f"(erlaubt ist eine halbe Voxelkante, also {toleranz:.4g} mm). Die Bettflaeche "
-            "muss den Entwurfsraum beruehren."
+            f"{bezeichnung}: Das Bauteil schwebt {abstand:.4g} mm über der Bettebene "
+            f"(erlaubt ist eine halbe Voxelkante, also {toleranz:.4g} mm). Die Bettfläche "
+            "muss den Entwurfsraum berühren."
         )
     return system

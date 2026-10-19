@@ -232,7 +232,7 @@ def test_knotenreihenfolge_stimmt_mit_pymoto() -> None:
 
 @pytest.mark.parametrize("h", [0.0, -1.0, float("nan")])
 def test_unsinnige_kantenlaenge_wird_abgewiesen(h: float) -> None:
-    with pytest.raises(ValueError, match="Kantenlaenge"):
+    with pytest.raises(ValueError, match="Kantenlänge"):
         elementsteifigkeit(C_ISO, h)
 
 

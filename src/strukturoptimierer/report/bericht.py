@@ -1,6 +1,6 @@
 """Der Bericht als HTML.
 
-Konzept, "Ausgabe": Der Bericht enthaelt Eingaben, Massen, Steifigkeit,
+Konzept, "Ausgabe": Der Bericht enthält Eingaben, Massen, Steifigkeit,
 Festigkeit, Fertigung, Nachweis und Warnungen.
 
 **Jeder Abschnitt erscheint, auch ohne Daten** -- ein Bericht, in dem ein
@@ -12,10 +12,10 @@ falsche Spur; genau das stand hier, bis die Durchsicht nach M5 es fand.
 
 **Der Festigkeitsabschnitt sagt, womit er zustande kam.** Er traegt die
 Pruefung am binarisierten Ergebnis -- Auslastung als Bereich ueber die drei
-Materialwerte, Ort und fuehrende Mode -- und, wenn eine Nachrechnung dabei
+Materialwerte, Ort und führende Mode -- und, wenn eine Nachrechnung dabei
 war, deren Zahl und die vorgeschlagene Reduktion. Ohne Vorschlag steht
 ausdruecklich da, dass die Bedingung **nicht Teil der Optimierung** war:
-Sonst laese sich ein "haelt" wie ein Ergebnis, auf das hin optimiert wurde.
+Sonst laese sich ein "hält" wie ein Ergebnis, auf das hin optimiert wurde.
 
 Dieser Absatz nannte bis zum 18.10.2026 einen Meilensteinstand ("Stand M6,
 erste Haelfte") und war damit falsch, seit M6 fertig war. Ein Stand im
@@ -54,7 +54,7 @@ class Abschnitt:
     zeilen: list[Zeile] = field(default_factory=list)
     hinweis: str = ""
     offen: bool = False
-    """True heisst: Dieser Abschnitt braucht einen spaeteren Meilenstein."""
+    """True heißt: Dieser Abschnitt braucht einen späteren Meilenstein."""
 
 
 @dataclass
@@ -173,9 +173,9 @@ def _anteil(wert: float) -> str:
 
 
 def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
-    """Konzept, "Oberflaeche": "Kennzahlen vorher und nachher".
+    """Konzept, "Oberfläche": "Kennzahlen vorher und nachher".
 
-    **Das Verhaeltnis ist die Aussage, nicht die beiden Zahlen.** Wer
+    **Das Verhältnis ist die Aussage, nicht die beiden Zahlen.** Wer
     "2,5 g" und "1,1 g" nebeneinander sieht, teilt im Kopf; "44 % der
     Ausgangsmasse" sagt es. Und die Richtung gehoert dazu: Eine
     Nachgiebigkeit, die von 10 auf 30 steigt, liest sich wie eine
@@ -189,14 +189,14 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
     if not werte:
         abschnitt.offen = True
         abschnitt.hinweis = (
-            f"{NOCH_NICHT} -- die Vergleichswerte des vollstaendig gefuellten "
-            "Entwurfsraums wurden nicht uebergeben."
+            f"{NOCH_NICHT} -- die Vergleichswerte des vollständig gefüllten "
+            "Entwurfsraums wurden nicht übergeben."
         )
         return
 
     abschnitt.hinweis = (
-        "Bezug ist der **vollstaendig gefuellte Entwurfsraum ohne die leeren Zonen** "
-        "-- das Bauteil, das ohne Optimierung entstanden waere."
+        "Bezug ist der **vollständig gefüllte Entwurfsraum ohne die leeren Zonen** "
+        "-- das Bauteil, das ohne Optimierung entstanden wäre."
     )
     vorher_m = werte.get("masse_vorher_t")
     nachher_m = werte.get("masse_nachher_t")
@@ -220,7 +220,7 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
                 f"{_zahl(vorher_c, 4, 'N*mm')} -> {_zahl(nachher_c, 4, 'N*mm')} "
                 f"({faktor:.2f}-fach)".replace(".", ","),
                 "weniger ist steifer -- das Bauteil wird durch die Reduktion "
-                "zwangslaeufig weicher; die Frage ist, um wie viel",
+                "zwangsläufig weicher; die Frage ist, um wie viel",
             )
         )
     abschnitt.offen = not abschnitt.zeilen
@@ -267,7 +267,7 @@ def baue_bericht(
         intern.zeilen.append(Zeile(name, str(wert)))
     if not intern.zeilen:
         intern.offen = True
-        intern.hinweis = f"{NOCH_NICHT} -- keine Konstanten uebergeben"
+        intern.hinweis = f"{NOCH_NICHT} -- keine Konstanten übergeben"
 
     abschnitt = bericht.abschnitt("Massen")
     for name, wert in (massen or {}).items():
@@ -288,7 +288,7 @@ def baue_bericht(
                 Zeile(
                     "Nachgiebigkeit fertiges Netz",
                     _zahl(vergleich.nachgiebigkeit_netz, 4, "N*mm"),
-                    "positiv heisst: das fertige Netz ist weicher",
+                    "positiv heißt: das fertige Netz ist weicher",
                 ),
                 Zeile("Abweichung", _anteil(vergleich.abweichung)),
                 Zeile("Volumenabweichung", _anteil(vergleich.volumenabweichung)),
@@ -300,8 +300,8 @@ def baue_bericht(
             ]
         )
         steifigkeit.hinweis = (
-            "Der Unterschied faellt ungefaehr linear mit der Voxelkante; er stammt aus der "
-            "Treppenform der Voxelisierung, der Kantenfase der Isoflaeche und der Glaettung."
+            "Der Unterschied fällt ungefähr linear mit der Voxelkante; er stammt aus der "
+            "Treppenform der Voxelisierung, der Kantenfase der Isofläche und der Glättung."
         )
     else:
         steifigkeit.offen = True
@@ -315,7 +315,7 @@ def baue_bericht(
                 Zeile("Teile", str(netzbefund.anzahl_koerper)),
                 Zeile("Dreiecke", str(netzbefund.anzahl_dreiecke)),
                 Zeile("Volumen", _zahl(netzbefund.volumen_mm3, 3, "mm3")),
-                Zeile("Oberflaeche", _zahl(netzbefund.flaeche_mm2, 3, "mm2")),
+                Zeile("Oberfläche", _zahl(netzbefund.flaeche_mm2, 3, "mm2")),
             ]
         )
         bericht.warnungen.extend(netzbefund.maengel)
@@ -325,7 +325,7 @@ def baue_bericht(
     fertigung = bericht.abschnitt("Fertigung")
     if mindestmessung is None and duennebefund is None and mindestdurchmesser_mm is None:
         fertigung.offen = True
-        fertigung.hinweis = f"{NOCH_NICHT} -- keine Messung am Netz uebergeben"
+        fertigung.hinweis = f"{NOCH_NICHT} -- keine Messung am Netz übergeben"
     else:
         if mindestdurchmesser_mm is not None:
             fertigung.zeilen.append(Zeile("gefordert", _zahl(mindestdurchmesser_mm, 3, "mm")))
@@ -350,7 +350,7 @@ def baue_bericht(
                     Zeile(
                         "kleinster Durchmesser in XY",
                         _zahl(masse[0], 3, "mm"),
-                        "groesster Innenkreis des duennsten Merkmals",
+                        "größter Innenkreis des dünnsten Merkmals",
                     )
                 )
                 fertigung.zeilen.append(
@@ -362,7 +362,7 @@ def baue_bericht(
                         Zeile(
                             "unter der Vorgabe",
                             f"{darunter} von {len(tragend)}",
-                            "je Druckschicht und Zusammenhangsgebiet gezaehlt",
+                            "je Druckschicht und Zusammenhangsgebiet gezählt",
                         )
                     )
             else:
@@ -370,15 +370,15 @@ def baue_bericht(
                     Zeile(
                         "kleinster Durchmesser in XY",
                         "nicht messbar",
-                        "kein Merkmal liegt ueber der Kruemelgrenze",
+                        "kein Merkmal liegt über der Krümelgrenze",
                     )
                 )
             if mindestmessung.kruemel:
                 fertigung.zeilen.append(
                     Zeile(
-                        "Kruemel",
+                        "Krümel",
                         str(len(mindestmessung.kruemel)),
-                        "unter der Kruemelgrenze, als loses Zeug nicht mitgezaehlt",
+                        "unter der Krümelgrenze, als loses Zeug nicht mitgezählt",
                     )
                 )
 
@@ -391,7 +391,7 @@ def baue_bericht(
             stellen = duennebefund.stellen
             fertigung.zeilen.append(
                 Zeile(
-                    "zu duenne Flaeche",
+                    "zu dünne Fläche",
                     _zahl(duennebefund.anteil * 100.0, 2, "%"),
                     f"{_zahl(duennebefund.flaeche_mm2, 1, 'mm2')} von "
                     f"{_zahl(duennebefund.schnitt_flaeche_mm2, 1, 'mm2')} geschnitten",
@@ -399,10 +399,10 @@ def baue_bericht(
             )
             fertigung.zeilen.append(
                 Zeile(
-                    "zu duenne Stellen",
+                    "zu dünne Stellen",
                     str(len(stellen)),
-                    f"ueber die morphologische Oeffnung in {duennebefund.schichten} "
-                    "Schichten; die Anzahl haengt an der Schichthoehe",
+                    f"über die morphologische Öffnung in {duennebefund.schichten} "
+                    "Schichten; die Anzahl hängt an der Schichthöhe",
                 )
             )
             for stelle in list(stellen)[:10]:
@@ -417,10 +417,10 @@ def baue_bericht(
             if len(stellen) > 10:
                 fertigung.zeilen.append(Zeile("  ...", f"{len(stellen) - 10} weitere", ""))
 
-    bruecken = bericht.abschnitt("Bruecken und Ueberhaenge")
+    bruecken = bericht.abschnitt("Brücken und Überhänge")
     if brueckenbefund is None:
         bruecken.offen = True
-        bruecken.hinweis = f"{NOCH_NICHT} -- keine Netzpruefung uebergeben"
+        bruecken.hinweis = f"{NOCH_NICHT} -- keine Netzprüfung übergeben"
     else:
         bruecken.zeilen.extend(
             [
@@ -429,9 +429,9 @@ def baue_bericht(
                     "in Ordnung" if brueckenbefund.in_ordnung else "beanstandet",
                     "keine Meldung" if brueckenbefund.in_ordnung else "siehe unten",
                 ),
-                Zeile("gepruefte Druckschichten", str(brueckenbefund.schichten)),
+                Zeile("geprüfte Druckschichten", str(brueckenbefund.schichten)),
                 Zeile(
-                    "ungestuetzte Flaeche",
+                    "ungestützte Fläche",
                     _zahl(brueckenbefund.ungestuetzte_flaeche_mm2, 1, "mm2"),
                     "Auskunft, kein Urteil -- kurze Spannen werden nicht gemeldet",
                 ),
@@ -458,8 +458,8 @@ def baue_bericht(
         if brueckenbefund.meldungen:
             arten = sorted({m.art for m in brueckenbefund.meldungen})
             bericht.warnungen.append(
-                f"Die Netzpruefung beanstandet {len(brueckenbefund.meldungen)} Stelle(n): "
-                f"{', '.join(arten)}. Das Bauteil braucht dort Stuetzmaterial, oder es wird "
+                f"Die Netzprüfung beanstandet {len(brueckenbefund.meldungen)} Stelle(n): "
+                f"{', '.join(arten)}. Das Bauteil braucht dort Stützmaterial, oder es wird "
                 "anders herum gedruckt."
             )
 
@@ -471,13 +471,13 @@ def baue_bericht(
         # gesprengt hat. Der Grund gehoert hin, der wirklich gilt.
         festigkeit.offen = True
         festigkeit.hinweis = (
-            "Die Festigkeitspruefung ist **gescheitert**, der Lauf selbst ist in "
-            f"Ordnung. Grund: {festigkeit_gescheitert} -- Ob das Ergebnis haelt, ist "
-            "damit **unbekannt**; es ist nicht geprueft und nicht widerlegt."
+            "Die Festigkeitsprüfung ist **gescheitert**, der Lauf selbst ist in "
+            f"Ordnung. Grund: {festigkeit_gescheitert} -- Ob das Ergebnis hält, ist "
+            "damit **unbekannt**; es ist nicht geprüft und nicht widerlegt."
         )
     elif festigkeitspruefung is None:
         festigkeit.offen = True
-        festigkeit.hinweis = f"{NOCH_NICHT} -- keine Festigkeitspruefung uebergeben"
+        festigkeit.hinweis = f"{NOCH_NICHT} -- keine Festigkeitsprüfung übergeben"
     else:
         from strukturoptimierer.strength.versagen import MODENNAMEN
 
@@ -486,7 +486,7 @@ def baue_bericht(
         festigkeit.zeilen.append(
             Zeile(
                 "Urteil",
-                "haelt" if festigkeitspruefung.in_ordnung else "ueberschritten",
+                "hält" if festigkeitspruefung.in_ordnung else "überschritten",
                 "entschieden mit dem mittleren Materialwert, Grenze 1,0",
             )
         )
@@ -504,16 +504,16 @@ def baue_bericht(
         x, y, z = schlimm.spitze.ort_mm
         festigkeit.zeilen.append(
             Zeile(
-                "hoechste Auslastung",
+                "höchste Auslastung",
                 f"Lastfall {schlimm.lastfall}, Element {schlimm.spitze.element}",
                 f"bei ({x:.2f}, {y:.2f}, {z:.2f}) mm",
             )
         )
         festigkeit.zeilen.append(
             Zeile(
-                "fuehrende Mode",
+                "führende Mode",
                 MODENNAMEN.get(schlimm.mode, schlimm.mode),
-                "danach richtet sich die Massnahme: anders ausrichten oder mehr Material",
+                "danach richtet sich die Maßnahme: anders ausrichten oder mehr Material",
             )
         )
         festigkeit.zeilen.append(
@@ -521,27 +521,27 @@ def baue_bericht(
                 "bewertete Elemente",
                 str(schlimm.spitze.anzahl_bewertet),
                 f"{schlimm.spitze.anzahl_ausgenommen} lagen in der Lasteinleitungszone "
-                "oder in einer geschuetzten Zone",
+                "oder in einer geschützten Zone",
             )
         )
         if schlimm.in_geschuetzt > 0.0:
             festigkeit.zeilen.append(
                 Zeile(
-                    "in geschuetzten Zonen",
+                    "in geschützten Zonen",
                     _zahl(schlimm.in_geschuetzt, 3),
-                    "Auskunft, kein Urteil -- geschuetzte Zonen sind eine Vorgabe und "
-                    "loesen keine Nachbesserung aus",
+                    "Auskunft, kein Urteil -- geschützte Zonen sind eine Vorgabe und "
+                    "lösen keine Nachbesserung aus",
                 )
             )
         if vorschlag is None:
             # **Der wichtigste Satz des Abschnitts, solange kein Vorschlag
-            # dabei ist.** Ein Bericht, der "haelt" sagt, liest sich wie ein
+            # dabei ist.** Ein Bericht, der "hält" sagt, liest sich wie ein
             # Ergebnis, auf das hin optimiert wurde. Ohne Bedingung im Lauf war
-            # es das nicht: Die Pruefung sagt nur, ob es ohne ihr Zutun haelt.
+            # es das nicht: Die Pruefung sagt nur, ob es ohne ihr Zutun hält.
             festigkeit.hinweis = (
                 "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet "
-                "ist die Pruefung am binarisierten Ergebnis; sie sagt, ob es haelt, hat "
-                "es aber nicht herbeigefuehrt. Auch eine Neuberechnung mit geringerer "
+                "ist die Prüfung am binarisierten Ergebnis; sie sagt, ob es hält, hat "
+                "es aber nicht herbeigeführt. Auch eine Neuberechnung mit geringerer "
                 "Gewichtsreduktion hat nicht stattgefunden."
             )
         else:
@@ -575,10 +575,10 @@ def _vorschlag_in_abschnitt(bericht, festigkeit, vorschlag, verworfenes_g) -> No
             "vorgeschlagene Reduktion",
             f"{_zahl(empfohlen.gewichtsreduktion_prozent, 1)} %"
             if empfohlen is not None
-            else "keine -- es haelt keiner der gerechneten Durchlaeufe",
-            "ein **Vorschlag**; das Ziel der Konfiguration bleibt unveraendert"
+            else "keine -- es hält keiner der gerechneten Durchläufe",
+            "ein **Vorschlag**; das Ziel der Konfiguration bleibt unverändert"
             if empfohlen is not None
-            else "das Ziel der Konfiguration bleibt unveraendert",
+            else "das Ziel der Konfiguration bleibt unverändert",
         )
     )
     if vorschlag.nachgerechnet > 0:
@@ -588,7 +588,7 @@ def _vorschlag_in_abschnitt(bericht, festigkeit, vorschlag, verworfenes_g) -> No
                     f"Durchlauf {nummer}" if nummer else "Durchlauf 0 (bestellt)",
                     f"{_zahl(d.gewichtsreduktion_prozent, 1)} % Reduktion",
                     f"Auslastung {_zahl(d.auslastung, 3)} -- "
-                    f"{'haelt' if d.haelt else 'ueberschritten'}",
+                    f"{'hält' if d.haelt else 'überschritten'}",
                 )
             )
     if verworfenes_g is not None:
@@ -615,13 +615,13 @@ def _vorschlag_in_abschnitt(bericht, festigkeit, vorschlag, verworfenes_g) -> No
         )
     if empfohlen is None:
         bericht.warnungen.append(
-            f"Die Festigkeit haelt in keinem der gerechneten Durchlaeufe. {vorschlag.grund}"
+            f"Die Festigkeit hält in keinem der gerechneten Durchläufe. {vorschlag.grund}"
         )
     for w in vorschlag.warnungen:
         bericht.warnungen.append(w)
     festigkeit.hinweis = (
-        "Die Festigkeitsbedingung lief in der Optimierung mit; die Pruefung hier ist der "
+        "Die Festigkeitsbedingung lief in der Optimierung mit; die Prüfung hier ist der "
         "Nachweis am binarisierten Ergebnis und entscheidet. Eine vorgeschlagene "
         "Reduktion ist ein Vorschlag -- das Ziel der Konfiguration wird nie still "
-        "geaendert."
+        "geändert."
     )

@@ -16,7 +16,7 @@ aussehen wie er und sich mit demselben Aufruf schreiben lassen.
 
 Jede Zahl hier folgt aus den Eingaben, ohne eine einzige Gleichung zu loesen:
 Elementzahl und Freiheitsgrade zaehlt `planer.groessen`, die Zahl der
-Matrixeintraege steht geschlossen da, die Massen folgen aus Volumen und
+Matrixeinträge steht geschlossen da, die Massen folgen aus Volumen und
 Dichte. Deshalb ist die Ansicht sofort da, auch bei einem grossen Bauteil --
 und deshalb steht hier **keine Rechenzeit**, solange keine gemessene
 uebergeben wird. Eine geratene Dauer waere genau die Art Zahl, die der Rest
@@ -54,24 +54,24 @@ if TYPE_CHECKING:
     from strukturoptimierer.core import Aufgabe
     from strukturoptimierer.optimize.planer import Schaetzung
 
-TITEL = "Pruefansicht"
+TITEL = "Prüfansicht"
 
 # Was jede Konstante der Schleife bewirkt. Eine Zahl ohne Erklaerung ist eine
 # Beruhigung und keine Auskunft.
 ERKLAERUNG: dict[str, str] = {
     "max_iterationen": "Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut",
-    "abbruch_aenderung": "Abbruch, wenn sich die Dichten im Mittel weniger aendern (RMS)",
-    "abbruch_grauanteil": "Abbruch nur, wenn der Entwurf hinreichend binaer ist",
+    "abbruch_aenderung": "Abbruch, wenn sich die Dichten im Mittel weniger ändern (RMS)",
+    "abbruch_grauanteil": "Abbruch nur, wenn der Entwurf hinreichend binär ist",
     "bewegungsgrenze": "wie weit eine Dichte je Iteration springen darf",
-    "oc_daempfung": "nur fuer den OC-Optimierer aus M2; MMA nutzt ihn nicht",
+    "oc_daempfung": "nur für den OC-Optimierer aus M2; MMA nutzt ihn nicht",
     "x_min": "untere Schranke der Entwurfsvariablen; nicht dasselbe wie E_min",
     "x_max": "obere Schranke der Entwurfsvariablen",
-    "strafexponent_start": "p zu Beginn; 1 heisst, Zwischendichten sind noch nicht bestraft",
-    "strafexponent_ende": "p am Ende; 3 ist der uebliche SIMP-Wert",
+    "strafexponent_start": "p zu Beginn; 1 heißt, Zwischendichten sind noch nicht bestraft",
+    "strafexponent_ende": "p am Ende; 3 ist der übliche SIMP-Wert",
     "strafexponent_schritt": "um so viel steigt p je Stufe",
     "strafexponent_alle": "alle so viele Iterationen steigt p",
-    "beta_start": "Schaerfe der Projektion zu Beginn; 1 ist fast linear",
-    "beta_ende": "Schaerfe am Ende; hoeher heisst binaerer, aber schlechter zu optimieren",
+    "beta_start": "Schärfe der Projektion zu Beginn; 1 ist fast linear",
+    "beta_ende": "Schärfe am Ende; höher heißt binärer, aber schlechter zu optimieren",
     "beta_faktor": "um diesen Faktor steigt beta je Stufe",
     "beta_alle": "alle so viele Iterationen steigt beta",
 }
@@ -82,12 +82,12 @@ WEITERE: tuple[tuple[str, str, str], ...] = (
         "P_NORM",
         str(P_NORM),
         "Exponent der P-Norm, mit der die Spannungen je Lastfall zu einer Zahl "
-        "zusammengefasst werden; hoeher heisst naeher am Maximum",
+        "zusammengefasst werden; höher heißt näher am Maximum",
     ),
     (
         "DAEMPFUNG",
         f"{DAEMPFUNG:g}",
-        "Daempfung der adaptiven Normierung c_k nach Le et al. (2010)",
+        "Dämpfung der adaptiven Normierung c_k nach Le et al. (2010)",
     ),
     (
         "SPANNUNGSEXPONENT",
@@ -97,12 +97,12 @@ WEITERE: tuple[tuple[str, str, str], ...] = (
     (
         "EPS_ANTEIL",
         f"{EPS_ANTEIL:g}",
-        "Glaettung der Versagensmoden, als Anteil der jeweiligen Festigkeit",
+        "Glättung der Versagensmoden, als Anteil der jeweiligen Festigkeit",
     ),
     (
         "NACHBARLAGEN",
         str(NACHBARLAGEN),
-        "so viele Elementlagen um Lager und Last werden von der Festigkeitspruefung "
+        "so viele Elementlagen um Lager und Last werden von der Festigkeitsprüfung "
         "ausgenommen; dort ist die Spannungsspitze eine Folge der Modellierung",
     ),
     (
@@ -113,17 +113,17 @@ WEITERE: tuple[tuple[str, str, str], ...] = (
     (
         "SCHWELLE",
         f"{SCHWELLE:g}",
-        "ab dieser Auslastung zaehlt ein Element als hoch belastet",
+        "ab dieser Auslastung zählt ein Element als hoch belastet",
     ),
     (
         "R_Z_FAKTOR",
         f"{R_Z_FAKTOR:g}",
-        "R_z = R_Z_FAKTOR * Schichthoehe, der Filterradius in Baurichtung",
+        "R_z = R_Z_FAKTOR * Schichthöhe, der Filterradius in Baurichtung",
     ),
     (
         "GRENZE_DIREKT_NDOF",
         zahl_als_text(GRENZE_DIREKT_NDOF),
-        "bis so vielen Freiheitsgraden rechnet der direkte Loeser, darueber AMG",
+        "bis so vielen Freiheitsgraden rechnet der direkte Löser, darüber AMG",
     ),
 )
 
@@ -170,7 +170,7 @@ def _aufgabe_in_bericht(bericht: Bericht, aufgabe: Aufgabe, g) -> None:
     a = bericht.abschnitt("Aufgabe und Gitter")
     a.hinweis = (
         "Alles hier folgt aus den Eingaben. Es wurde **nichts gerechnet** -- kein "
-        "Gleichungssystem aufgestellt und keines geloest."
+        "Gleichungssystem aufgestellt und keines gelöst."
     )
     gitter = aufgabe.gitter
     z = aufgabe.zonen
@@ -185,9 +185,9 @@ def _aufgabe_in_bericht(bericht: Bericht, aufgabe: Aufgabe, g) -> None:
             Zeile(
                 "davon Entwurfsvariablen",
                 zahl_als_text(g.aktive_elemente),
-                "geschuetzte und leere Zonen sind keine Variablen",
+                "geschützte und leere Zonen sind keine Variablen",
             ),
-            Zeile("geschuetzte Elemente", zahl_als_text(int(z.fest.sum())), "bleiben voll"),
+            Zeile("geschützte Elemente", zahl_als_text(int(z.fest.sum())), "bleiben voll"),
             Zeile("leere Elemente", zahl_als_text(int(z.leer.sum())), "bleiben leer"),
             Zeile(
                 "Freiheitsgrade",
@@ -195,11 +195,11 @@ def _aufgabe_in_bericht(bericht: Bericht, aufgabe: Aufgabe, g) -> None:
                 f"davon frei: {zahl_als_text(g.freie_freiheitsgrade)}",
             ),
             Zeile(
-                "Matrixeintraege",
+                "Matrixeinträge",
                 zahl_als_text(g.matrixeintraege),
-                f"{g.matrixspeicher_mb:.1f} MB allein fuer die Systemmatrix",
+                f"{g.matrixspeicher_mb:.1f} MB allein für die Systemmatrix",
             ),
-            Zeile("Lastfaelle", str(g.lastfaelle), "je Lastfall eine Loesung je Iteration"),
+            Zeile("Lastfälle", str(g.lastfaelle), "je Lastfall eine Lösung je Iteration"),
         ]
     )
 
@@ -213,7 +213,7 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     sich bis dahin geaendert haben, der Bericht nicht. Dass eine
     Festigkeit aus einem Datenblatt stammt und nicht aus einem Versuch,
     aendert, wie weit man dem Ergebnis trauen darf; deshalb stehen
-    Datenqualitaet und Probenprofil dabei.
+    Datenqualität und Probenprofil dabei.
     """
     m = aufgabe.material
     a = bericht.abschnitt("Werkstoff")
@@ -224,10 +224,10 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile(
                 "Sicherheitsfaktor",
                 f"{m.sicherheitsfaktor:g}",
-                "die zulaessige Spannung ist die Festigkeit geteilt durch diesen Wert",
+                "die zulässige Spannung ist die Festigkeit geteilt durch diesen Wert",
             ),
             Zeile(
-                "Datenqualitaet",
+                "Datenqualität",
                 f"{m.datenqualitaet} -- {qualitaet.get(m.datenqualitaet, 'unbekannt')}",
                 "wie weit den Kennwerten zu trauen ist",
             ),
@@ -236,7 +236,7 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 m.probenprofil.strip() or "nicht angegeben",
                 "wie die Proben gedruckt wurden, aus denen die Kennwerte stammen",
             ),
-            Zeile("Dichte", f"{m.dichte_t_mm3 * 1e6:.4g} g/cm^3", "fuer die Massenrechnung"),
+            Zeile("Dichte", f"{m.dichte_t_mm3 * 1e6:.4g} g/cm^3", "für die Massenrechnung"),
             Zeile(
                 "E1 / E3",
                 f"{m.steifigkeit.E1_MPa:.4g} / {m.steifigkeit.E3_MPa:.4g} MPa",
@@ -260,7 +260,7 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile(
                 "S (Zwischenschichtschub)",
                 f"{m.festigkeit.S_MPa:.4g} MPa",
-                "haeufig die fuehrende Versagensmode",
+                "häufig die führende Versagensmode",
             ),
             Zeile(
                 "Streuung Zt / S / G13",
@@ -275,7 +275,7 @@ def _massen_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     a = bericht.abschnitt("Massen")
     a.hinweis = (
         "Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die "
-        "geschuetzten Bereiche**. Gedruckt wird mehr: Die geschuetzten Zonen bleiben "
+        "geschützten Bereiche**. Gedruckt wird mehr: Die geschützten Zonen bleiben "
         "stehen."
     )
     b = massenbild(
@@ -294,9 +294,9 @@ def _massen_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile(
                 "Ausgangsmasse (Entwurfsraum)",
                 f"{b.entwurfsraum_g:.3f} g",
-                "vollstaendig gefuellt, ohne die geschuetzten Bereiche",
+                "vollständig gefüllt, ohne die geschützten Bereiche",
             ),
-            Zeile("geschuetzte Masse", f"{b.geschuetzt_g:.3f} g", "nicht reduzierbar"),
+            Zeile("geschützte Masse", f"{b.geschuetzt_g:.3f} g", "nicht reduzierbar"),
             Zeile(
                 "Zielmasse (Entwurfsraum)",
                 f"{b.ziel_entwurfsraum_g:.3f} g",
@@ -305,7 +305,7 @@ def _massen_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile(
                 "erwartete Bauteilmasse",
                 f"{b.bauteil_g:.3f} g",
-                "Zielmasse plus geschuetzte Masse -- das kommt auf die Waage",
+                "Zielmasse plus geschützte Masse -- das kommt auf die Waage",
             ),
         ]
     )
@@ -318,34 +318,34 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     grenze = groesste_voxelgroesse_mm(d.min_durchmesser_xy_mm)
     a.zeilen.extend(
         [
-            Zeile("Schichthoehe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
+            Zeile("Schichthöhe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
             Zeile(
-                "Ueberhangwinkel",
+                "Überhangwinkel",
                 f"{d.ueberhangwinkel_grad:.3g} Grad",
                 "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht",
             ),
             Zeile(
-                "Brueckenlaenge",
+                "Brückenlänge",
                 f"{d.bruecken_laenge_mm:.3g} mm",
-                "0 heisst: keine Bruecken erlaubt",
+                "0 heißt: keine Brücken erlaubt",
             ),
             Zeile(
                 "kleinster Durchmesser XY",
                 f"{d.min_durchmesser_xy_mm:.3g} mm",
-                "begrenzt die Voxelgroesse",
+                "begrenzt die Voxelgröße",
             ),
             Zeile(
                 "Filterradius R_xy",
                 f"{r_xy:.3g} mm",
-                "1,7 * d_min, damit auch Waende den Mindestdurchmesser einhalten",
+                "1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten",
             ),
             Zeile(
                 "Filterradius R_z",
                 f"{R_Z_FAKTOR * d.schichthoehe_mm:.3g} mm",
-                f"{R_Z_FAKTOR:g} * Schichthoehe",
+                f"{R_Z_FAKTOR:g} * Schichthöhe",
             ),
             Zeile(
-                "groesste sinnvolle Voxelgroesse",
+                "größte sinnvolle Voxelgröße",
                 f"{grenze:.3g} mm",
                 f"d_min / 3; eingestellt sind {aufgabe.gitter.h_mm:.3g} mm",
             ),
@@ -359,15 +359,15 @@ def _zeit_in_bericht(bericht: Bericht, k: Konstanten, schaetzung) -> None:
     a = bericht.abschnitt("Rechenaufwand")
     if schaetzung is None:
         a.hinweis = (
-            "Hier steht **keine** geschaetzte Dauer. Sie laesst sich nicht ausrechnen, "
+            "Hier steht **keine** geschätzte Dauer. Sie lässt sich nicht ausrechnen, "
             "nur messen -- und die Messung kostet ein paar Iterationen. Der Lauf selbst "
-            "rechnet seine Restzeit ab der vierten Iteration hoch und fuehrt sie nach."
+            "rechnet seine Restzeit ab der vierten Iteration hoch und führt sie nach."
         )
         a.zeilen.append(
             Zeile(
                 "Rechenzeit",
                 "wird im Lauf gemessen",
-                "ab der vierten Iteration, danach alle 25 nachgefuehrt",
+                "ab der vierten Iteration, danach alle 25 nachgeführt",
             )
         )
         return
@@ -384,9 +384,9 @@ def _zeit_in_bericht(bericht: Bericht, k: Konstanten, schaetzung) -> None:
                 f"bei {schaetzung.iterationen} Iterationen",
             ),
             Zeile(
-                "Speicher (Loeser)",
+                "Speicher (Löser)",
                 f"{schaetzung.speicher_mb:.1f} MB",
-                "gezaehlte Felder des Loesers, nicht der ganze Prozess",
+                "gezählte Felder des Lösers, nicht der ganze Prozess",
             ),
         ]
     )
@@ -396,7 +396,7 @@ def _konstanten_in_bericht(bericht: Bericht, k: Konstanten) -> None:
     a = bericht.abschnitt("Interne Konstanten")
     a.hinweis = (
         'Konzept: "Interne Programmkonstanten sind im Konzept dokumentiert und stehen '
-        'im Bericht." Wer eine davon aendert, aendert das Ergebnis.'
+        'im Bericht." Wer eine davon ändert, ändert das Ergebnis.'
     )
     for feld in fields(Konstanten):
         wert = getattr(k, feld.name)

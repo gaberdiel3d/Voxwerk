@@ -54,7 +54,7 @@ def knotenkoordinaten(h: float) -> np.ndarray:
 
 def _pruefe_kantenlaenge(h: float) -> None:
     if not math.isfinite(h) or h <= 0.0:
-        raise ValueError(f"Die Kantenlaenge h muss eine positive Zahl sein, angegeben ist {h}.")
+        raise ValueError(f"Die Kantenlänge h muss eine positive Zahl sein, angegeben ist {h}.")
 
 
 def _pruefe_konstitutivmatrix(c: np.ndarray) -> None:

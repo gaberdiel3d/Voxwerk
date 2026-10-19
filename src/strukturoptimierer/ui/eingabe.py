@@ -53,14 +53,14 @@ class Massenbild:
     """Die Zahlen, die neben dem Schieber stehen -- alle in Gramm."""
 
     entwurfsraum_g: float
-    """Ausgangsmasse: der vollstaendig gefuellte Entwurfsraum, ohne die
-    geschuetzten Bereiche. Darauf bezieht sich die Reduktion."""
+    """Ausgangsmasse: der vollständig gefüllte Entwurfsraum, ohne die
+    geschützten Bereiche. Darauf bezieht sich die Reduktion."""
     geschuetzt_g: float
-    """Die geschuetzten Zonen. Sie bleiben stehen und sind keine Variablen."""
+    """Die geschützten Zonen. Sie bleiben stehen und sind keine Variablen."""
     ziel_entwurfsraum_g: float
     """Zielmasse des Entwurfsraums nach der Reduktion."""
     bauteil_g: float
-    """Was am Ende gedruckt wird: Zielmasse plus geschuetzte Masse."""
+    """Was am Ende gedruckt wird: Zielmasse plus geschützte Masse."""
     reduktion_prozent: float
 
 
@@ -84,7 +84,7 @@ def massenbild(
         )
     if not math.isfinite(geschuetzte_masse_t) or geschuetzte_masse_t < 0.0:
         raise ValueError(
-            f"Die geschuetzte Masse darf nicht negativ sein, angegeben ist {geschuetzte_masse_t} t."
+            f"Die geschützte Masse darf nicht negativ sein, angegeben ist {geschuetzte_masse_t} t."
         )
 
     ziel = Zielvorgabe(reduktion_prozent)
@@ -116,9 +116,9 @@ def reduktion_aus_zielmasse(ziel_entwurfsraum_g: float, entwurfsraum_g: float) -
             raise ValueError(f"Die {name} muss positiv sein, angegeben sind {wert} g.")
     if ziel_entwurfsraum_g > entwurfsraum_g:
         raise ValueError(
-            f"Die Zielmasse {ziel_entwurfsraum_g:.3g} g ist groesser als die Ausgangsmasse "
-            f"{entwurfsraum_g:.3g} g. Es laesst sich nur Material entfernen, keines "
-            "hinzufuegen."
+            f"Die Zielmasse {ziel_entwurfsraum_g:.3g} g ist größer als die Ausgangsmasse "
+            f"{entwurfsraum_g:.3g} g. Es lässt sich nur Material entfernen, keines "
+            "hinzufügen."
         )
     # Ueber `Zielvorgabe`, damit Grenzen und Meldung aus einer Quelle kommen.
     prozent = 100.0 * (1.0 - ziel_entwurfsraum_g / entwurfsraum_g)

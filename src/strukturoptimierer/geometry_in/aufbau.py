@@ -80,8 +80,7 @@ def _waehle_bettflaeche(konfiguration: Konfiguration, vorgabe: str | None) -> Be
                 return flaeche
         namen = ", ".join(f.name for f in konfiguration.bettflaechen)
         raise ValueError(
-            f"Die Bettflaeche '{vorgabe}' steht nicht in der Konfiguration. Angegeben sind: "
-            f"{namen}."
+            f"Die Bettfläche '{vorgabe}' steht nicht in der Konfiguration. Angegeben sind: {namen}."
         )
     if konfiguration.richtung_wahl == KURZSIMULATION:
         namen = ", ".join(f.name for f in konfiguration.bettflaechen)
@@ -90,8 +89,8 @@ def _waehle_bettflaeche(konfiguration: Konfiguration, vorgabe: str | None) -> Be
             "ist, rechnet die Kurzrechnung aus (`manufacturing.orientation.kurzrechnung`, "
             "auf der Kommandozeile der Befehl 'ausrichtung'). Ihr Ergebnis ist ein "
             "**Vorschlag**: Setze danach 'richtung_wahl' auf einen der Namen "
-            f"({namen}) oder gib die Flaeche beim Aufbau mit. Der Aufbau waehlt nicht "
-            "selbst -- das Konzept laesst die Wahl beim Nutzer."
+            f"({namen}) oder gib die Fläche beim Aufbau mit. Der Aufbau wählt nicht "
+            "selbst -- das Konzept lässt die Wahl beim Nutzer."
         )
     gewaehlt = konfiguration.gewaehlte_bettflaeche()
     assert gewaehlt is not None
@@ -104,7 +103,7 @@ def _flaechenauswahl(angabe, name: str, system: Druckkoordinatensystem, wofuer: 
     if not isinstance(auswahl, Flaechenauswahl):
         raise ValueError(
             f"{wofuer} '{name}' verwendet die Auswahlart '{angabe.art}'. Das ist eine "
-            "Volumenauswahl; Lager und Kraefte brauchen eine Flaeche (zylinder, ebene oder "
+            "Volumenauswahl; Lager und Kräfte brauchen eine Fläche (zylinder, ebene oder "
             "markerdatei), weil sie auf Knoten wirken."
         )
     return auswahl
@@ -115,8 +114,8 @@ def _volumenauswahl(angabe, name: str, system: Druckkoordinatensystem):
     auswahl = angabe.erzeuge(name, system.drehmatrix, _verschiebung(system))
     if not isinstance(auswahl, Volumenauswahl):
         raise ValueError(
-            f"Der geschuetzte Bereich '{name}' verwendet die Auswahlart '{angabe.art}'. Das "
-            "ist eine Flaechenauswahl; geschuetzte Bereiche brauchen ein Volumen "
+            f"Der geschützte Bereich '{name}' verwendet die Auswahlart '{angabe.art}'. Das "
+            "ist eine Flächenauswahl; geschützte Bereiche brauchen ein Volumen "
             "(hohlzylinder oder quader), weil sie Elemente festlegen."
         )
     return auswahl
@@ -153,15 +152,15 @@ class Referenzvoxelisierung:
         """
         if abs(self.gitter.h_mm - h) > 1e-12:
             raise ValueError(
-                f"Die Referenzvoxelisierung ist fuer die Voxelkante {self.gitter.h_mm} mm "
+                f"Die Referenzvoxelisierung ist für die Voxelkante {self.gitter.h_mm} mm "
                 f"gerechnet, verlangt ist {h} mm."
             )
         volumen = float(netz.volume)
         if abs(self.voxel.netzvolumen_mm3 - volumen) > 1e-6 * max(abs(volumen), 1.0):
             raise ValueError(
-                f"Die Referenzvoxelisierung gehoert zu einem Netz mit "
+                f"Die Referenzvoxelisierung gehört zu einem Netz mit "
                 f"{self.voxel.netzvolumen_mm3:.6g} mm^3, das Bauteil hat {volumen:.6g} mm^3. "
-                "Sie gehoert zu einem anderen Bauteil."
+                "Sie gehört zu einem anderen Bauteil."
             )
 
 
@@ -270,15 +269,15 @@ def baue_aufgabe(
         im_material = getroffen & im_koerper
         if not np.any(im_material):
             raise ValueError(
-                f"Der geschuetzte Bereich '{angabe.name}' liegt vollstaendig ausserhalb des "
+                f"Der geschützte Bereich '{angabe.name}' liegt vollständig außerhalb des "
                 "Entwurfsraums -- vermutlich in einer Aussparung des CAD-Modells. "
-                "Geschuetzte Bereiche muessen den Entwurfsraum ueberlappen."
+                "Geschützte Bereiche müssen den Entwurfsraum überlappen."
             )
         verloren = int(np.count_nonzero(getroffen & ~im_koerper))
         if verloren:
             warnungen.append(
-                f"Vom geschuetzten Bereich '{angabe.name}' liegen {verloren} von "
-                f"{int(np.count_nonzero(getroffen))} Elementen ausserhalb des Entwurfsraums "
+                f"Vom geschützten Bereich '{angabe.name}' liegen {verloren} von "
+                f"{int(np.count_nonzero(getroffen))} Elementen außerhalb des Entwurfsraums "
                 "und bleiben leer."
             )
         fest |= im_material
@@ -299,12 +298,12 @@ def baue_aufgabe(
             schwebend = int(np.count_nonzero(maske & unerreichbar))
             if schwebend:
                 warnungen.append(
-                    f"Der geschuetzte Bereich '{name}' schwebt in der Lage "
+                    f"Der geschützte Bereich '{name}' schwebt in der Lage "
                     f"'{flaeche.name}': {schwebend} von {int(np.count_nonzero(maske))} "
-                    "Elementen koennen vom Bett aus nicht gestuetzt werden, auch wenn der "
-                    "ganze Entwurfsraum gefuellt waere. Der Optimierer kann daran nichts "
-                    "aendern -- eine geschuetzte Zone ist eine Vorgabe. Entweder eine andere "
-                    "Bauteillage waehlen oder im Druck Stuetzmaterial einplanen."
+                    "Elementen können vom Bett aus nicht gestützt werden, auch wenn der "
+                    "ganze Entwurfsraum gefüllt wäre. Der Optimierer kann daran nichts "
+                    "ändern -- eine geschützte Zone ist eine Vorgabe. Entweder eine andere "
+                    "Bauteillage wählen oder im Druck Stützmaterial einplanen."
                 )
 
     zonen = Zonen(aktiv=im_koerper & ~fest, fest=fest, leer=~im_koerper)
@@ -349,7 +348,7 @@ def baue_aufgabe(
     except ValueError as fehler:
         raise ValueError(
             f"Die Zielvorgabe passt nicht zum Entwurfsraum: {fehler} Der Entwurfsraum wiegt "
-            f"gefuellt {entwurfsraum_masse * 1e6:.3g} g ({zonen.n_aktiv} aktive Elemente)."
+            f"gefüllt {entwurfsraum_masse * 1e6:.3g} g ({zonen.n_aktiv} aktive Elemente)."
         ) from fehler
 
     aufgabe = Aufgabe(

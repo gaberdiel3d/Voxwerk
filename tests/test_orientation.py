@@ -195,10 +195,10 @@ class TestDieRangfolge:
         v = rangfolge(
             [
                 befund("klein", 0.40, stuetzbedarf=0.1, bettflaeche_mm2=100.0),
-                befund("gross", 0.40, stuetzbedarf=0.1, bettflaeche_mm2=400.0),
+                befund("groß", 0.40, stuetzbedarf=0.1, bettflaeche_mm2=400.0),
             ]
         )
-        assert v.empfohlen.name == "gross"
+        assert v.empfohlen.name == "groß"
 
     def test_der_text_warnt_vor_dem_abstand(self):
         """Der Abstand ordnet, aber er misst nicht -- und das muss dabeistehen,
@@ -430,7 +430,7 @@ class TestDerStuetzbedarf:
             face_normals = np.zeros((0, 3))
             area_faces = np.zeros(0)
 
-        with pytest.raises(ValueError, match="keine Oberflaeche"):
+        with pytest.raises(ValueError, match="keine Oberfläche"):
             stuetzbedarf(Netz(), winkel_grad=45.0)
 
 
@@ -736,9 +736,9 @@ class TestWarnungenGehenDurch:
 
         v = rangfolge(
             [befund("a", 0.4), befund("b", 0.9)],
-            warnungen=("hochkant: eine geschuetzte Zone schwebt",),
+            warnungen=("hochkant: eine geschützte Zone schwebt",),
         )
-        assert v.warnungen == ("hochkant: eine geschuetzte Zone schwebt",)
+        assert v.warnungen == ("hochkant: eine geschützte Zone schwebt",)
         assert "schwebt" in str(v)
 
     def test_ohne_warnungen_steht_nichts_davon_da(self):

@@ -173,7 +173,7 @@ class Dichtefilter(Entwurfsstufe):
         werte = np.asarray(x, dtype=np.float64)
         if werte.shape != (self.n_aktiv,):
             raise ValueError(
-                f"Die Entwurfsvariablen muessen die Form ({self.n_aktiv},) haben, angegeben "
+                f"Die Entwurfsvariablen müssen die Form ({self.n_aktiv},) haben, angegeben "
                 f"ist {werte.shape}."
             )
         voll = np.zeros(self.gitter.nel, dtype=np.float64)
@@ -279,7 +279,7 @@ class HeavisideProjektion(Entwurfsstufe):
         """
         werte = np.asarray(y, dtype=np.float64)
         if np.any(werte < 0.0) or np.any(werte > 1.0):
-            raise ValueError("Die Umkehrung ist nur fuer Werte zwischen 0 und 1 definiert.")
+            raise ValueError("Die Umkehrung ist nur für Werte zwischen 0 und 1 definiert.")
         if self._beta < self.KLEIN:
             return werte.copy()
         inneres = werte * self._nenner() - math.tanh(self._beta * self.eta)
@@ -366,7 +366,7 @@ class Entwurfskette:
         if not self._zwischenwerte:
             raise RuntimeError(
                 "Vor `backward` muss `forward` gelaufen sein -- die Ableitung gilt an der "
-                "Stelle, an der vorwaerts ausgewertet wurde."
+                "Stelle, an der vorwärts ausgewertet wurde."
             )
         letzte = len(self.stufen) - 1 if von_stufe is None else int(von_stufe)
         if not 0 <= letzte < len(self.stufen):

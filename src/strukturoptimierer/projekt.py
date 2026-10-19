@@ -2,7 +2,7 @@
 
 Dieser Weg stand bis zum 18.10.2026 in `cli.py`. Dort war er am falschen
 Ort: Das Konzept sagt unter "Code-Architektur", die Aussenwelt -- und dazu
-zaehlt die Kommandozeile -- "enthaelt keine Rechenlogik". Solange es nur
+zaehlt die Kommandozeile -- "enthält keine Rechenlogik". Solange es nur
 **eine** Aussenwelt gab, fiel das nicht auf. Mit der Oberflaeche gibt es
 zwei, und der Knopf "Generieren" soll denselben Weg gehen wie `rechne`,
 nicht einen zweiten, der ihm aehnelt.
@@ -84,18 +84,18 @@ KRUEMEL_VOXEL = 4.0
 # Nachweis auf dem Tetraedernetz gibt es seit M3. Er vergleicht aber nur
 # **Nachgiebigkeit und Volumen**. Die Festigkeit auf diesem Netz verlangt das
 # Konzept ebenfalls ("Dieselbe Festigkeitsformel wie in der Optimierung, aus
-# dem Spannungstensor je Element"), und sie fehlt. Solange steht fuer die
+# dem Spannungstensor je Element"), und sie fehlt. Solange steht für die
 # Festigkeit das eigene Voxel-FE gegen sich selbst: Treppenraender und
 # Glaettung sind in Pruefung und Optimierung dieselben, ein Fehler darin
 # faellt also in beiden gleich aus.
 FEHLT_NOCH = (
-    "Der Nachweis am geglaetteten Tetraedernetz laeuft nicht aus diesem Programm "
+    "Der Nachweis am geglätteten Tetraedernetz läuft nicht aus diesem Programm "
     "heraus. Gebaut und gemessen ist er -- Nachgiebigkeit, Volumen und seit dem "
-    "18.10.2026 auch die Festigkeit --, aber als Bibliotheksfunktion fuer Tests und "
+    "18.10.2026 auch die Festigkeit --, aber als Bibliotheksfunktion für Tests und "
     "Spikes, nicht als Schritt dieses Ablaufs. Was Sie hier sehen, ist also mit "
-    "demselben Verfahren geprueft, mit dem gerechnet wurde; Diskretisierung und "
-    "Glaettung sind damit nicht bestaetigt. Zur Groessenordnung: Am Zugstab lag die "
-    "Auslastung auf dem Netz 12,5 Prozent **hoeher** als auf dem Voxelmodell."
+    "demselben Verfahren geprüft, mit dem gerechnet wurde; Diskretisierung und "
+    "Glättung sind damit nicht bestätigt. Zur Größenordnung: Am Zugstab lag die "
+    "Auslastung auf dem Netz 12,5 Prozent **höher** als auf dem Voxelmodell."
 )
 # Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die
 # erste verworfen wird (einmaliger Aufbau) und drei Werte einen Median haben,
@@ -174,10 +174,10 @@ def _zeige_aufbau(aufbau, melde) -> None:
         f"= {gitter.nel} Elemente, Voxelkante {gitter.h_mm:.3g} mm"
     )
     melde(
-        f"  Zonen:         {zonen.n_aktiv} aktiv, {int(zonen.fest.sum())} geschuetzt, "
+        f"  Zonen:         {zonen.n_aktiv} aktiv, {int(zonen.fest.sum())} geschützt, "
         f"{int(zonen.leer.sum())} leer"
     )
-    # **Was ohne Rechnung feststeht, steht hier.** Konzept, "Regeln fuer die
+    # **Was ohne Rechnung feststeht, steht hier.** Konzept, "Regeln für die
     # Numerik": Der Planer nennt vor jedem Lauf Elementzahl, Freiheitsgrade,
     # Speicher und Zeit. Die ersten drei kosten nichts -- die Zeit braucht
     # eine Messung und kommt deshalb erst waehrend des Laufs (siehe
@@ -186,7 +186,7 @@ def _zeige_aufbau(aufbau, melde) -> None:
     melde(
         f"  Gleichungen:   {zahl_als_text(g.freie_freiheitsgrade)} freie Freiheitsgrade "
         f"von {zahl_als_text(g.freiheitsgrade)}, Matrix "
-        f"{zahl_als_text(g.matrixeintraege)} Eintraege ({g.matrixspeicher_mb:.1f} MB)"
+        f"{zahl_als_text(g.matrixeintraege)} Einträge ({g.matrixspeicher_mb:.1f} MB)"
     )
     melde(f"  Zielmasse:     {aufbau.aufgabe.zielmasse_t() * 1e6:.3f} g")
     melde(f"  Voxelvolumen:  {aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen")
@@ -199,9 +199,9 @@ def _fortschritt_mit_hochrechnung(aufgabe, konstanten, ab, melde, je_iteration):
 
     **Der Lauf zahlt dafuer nichts.** Die Schleife stoppt jede Iteration
     ohnehin; ein eigener Kalibrierlauf waere bei 150 Iterationen rund drei
-    Prozent Rechenzeit fuer eine Zahl, die schon da ist. Das Konzept
+    Prozent Rechenzeit für eine Zahl, die schon da ist. Das Konzept
     verlangt die Schaetzung "vor jedem Lauf" -- wer sie **vor** dem Start
-    braucht, etwa fuer einen Schieber in der Oberflaeche, nimmt
+    braucht, etwa für einen Schieber in der Oberflaeche, nimmt
     `planer.plane`.
     """
     zeiten: list[float] = []
@@ -237,7 +237,7 @@ def _fortschritt_mit_hochrechnung(aufgabe, konstanten, ab, melde, je_iteration):
         melde(
             f"    Hochrechnung nach {gefahren} Iterationen: "
             f"{schaetzung.sekunden_je_iteration:.2f} s je Iteration, noch rund "
-            f"{dauer_als_text(schaetzung.sekunden_gesamt)} fuer {offen} Iterationen."
+            f"{dauer_als_text(schaetzung.sekunden_gesamt)} für {offen} Iterationen."
             f"{hinweis}"
         )
 
@@ -257,7 +257,7 @@ def rechne_projekt(
 ) -> int:
     pfad = Path(konfigurationsdatei)
     konfiguration = _lies(pfad)
-    melde(f"Konfiguration '{pfad.name}' gelesen und geprueft.")
+    melde(f"Konfiguration '{pfad.name}' gelesen und geprüft.")
     _pruefe_lage(konfiguration, lage)
 
     ziel = _ausgabeordner(ausgabe, pfad)
@@ -275,13 +275,13 @@ def rechne_projekt(
         abweichungen = fortsetzung.passt_zu(kennung)
         if abweichungen:
             raise ValueError(
-                "Der Checkpoint gehoert nicht zu dieser Aufgabe: "
+                "Der Checkpoint gehört nicht zu dieser Aufgabe: "
                 + "; ".join(abweichungen)
-                + ". Fortsetzen wuerde ein falsches Ergebnis liefern."
+                + ". Fortsetzen würde ein falsches Ergebnis liefern."
             )
         if not fortsetzung.zustand:
             melde(
-                "  Hinweis:       Der Checkpoint traegt keinen Optimiererzustand (aeltere "
+                "  Hinweis:       Der Checkpoint trägt keinen Optimiererzustand (ältere "
                 "Datei). Der Lauf setzt fort, aber nicht bitgenau."
             )
 
@@ -295,23 +295,23 @@ def rechne_projekt(
         ziel / PRUEFANSICHT_HTML,
         pruefansicht(aufgabe, warnungen=aufbau.warnungen, konstanten=konstanten),
     )
-    melde(f"  Pruefansicht:  {ziel / PRUEFANSICHT_HTML}")
+    melde(f"  Prüfansicht:  {ziel / PRUEFANSICHT_HTML}")
     ab = 0 if fortsetzung is None else fortsetzung.iteration
     if ab >= konstanten.max_iterationen:
         raise ValueError(
             f"Der Checkpoint steht bei Iteration {ab}, die Obergrenze ist "
             f"{konstanten.max_iterationen}. Es ist nichts mehr zu rechnen -- setze die "
-            "Obergrenze mit --iterationen hoeher; sie zaehlt vom Anfang, nicht ab hier."
+            "Obergrenze mit --iterationen höher; sie zählt vom Anfang, nicht ab hier."
         )
     melde(
-        f"\nLauf, Iteration {ab} bis hoechstens {konstanten.max_iterationen}:"
+        f"\nLauf, Iteration {ab} bis höchstens {konstanten.max_iterationen}:"
         if ab
-        else f"\nLauf, hoechstens {konstanten.max_iterationen} Iterationen:"
+        else f"\nLauf, höchstens {konstanten.max_iterationen} Iterationen:"
     )
     begonnen = time.perf_counter()
 
     # Der Verlauf wird waehrend des Laufs geschrieben, nicht danach: Bricht ein
-    # langer Lauf ab, ist er dann trotzdem da. Dasselbe gilt fuer den
+    # langer Lauf ab, ist er dann trotzdem da. Dasselbe gilt für den
     # Checkpoint -- ohne ihn waere die Rechenzeit verloren. Wird ein Lauf
     # verworfen, ueberschreibt der zweite diese Dateien; sie beschreiben also
     # immer den **abgelieferten** Lauf.
@@ -349,16 +349,16 @@ def rechne_projekt(
             f"(G = {ablauf.verworfenes_g:.3f}, Grenze 1,0). Abgeliefert ist der Entwurf "
             "ohne Bedingung."
         )
-    # **Die Zeit gilt fuer alles, was gerechnet wurde.** Wurde ein Lauf
+    # **Die Zeit gilt für alles, was gerechnet wurde.** Wurde ein Lauf
     # verworfen, stecken zwei darin, die Iterationszahl gehoert aber zum
     # abgelieferten. Ohne den Zusatz saehe es aus, als haette dieser Lauf
     # doppelt so lange gebraucht.
-    umfang = " (beide Laeufe)" if ablauf.verworfen is not None else ""
+    umfang = " (beide Läufe)" if ablauf.verworfen is not None else ""
     melde(
         f"  {ergebnis.abbruchgrund} nach {ergebnis.iterationen} Iterationen, "
         f"{dauer / 60:.1f} min{umfang}"
     )
-    # **Der Bezug fuer "vorher und nachher".** Eine einzige Loesung je
+    # **Der Bezug für "vorher und nachher".** Eine einzige Loesung je
     # Lastfall am vollstaendig gefuellten Entwurfsraum -- neben 150
     # Iterationen faellt das nicht ins Gewicht, und ohne sie stehen im
     # Bericht zwei Zahlen ohne Massstab.
@@ -393,7 +393,7 @@ def rechne_projekt(
 
     # **Am binarisierten Ergebnis, mit drei Materialwerten.** Das kostet drei
     # Faktorisierungen je Lastfall -- am Testteil rund eine Minute gegen 24
-    # Minuten Optimierung. Dafuer erfaehrt der Nutzer, ob sein Teil haelt;
+    # Minuten Optimierung. Dafuer erfaehrt der Nutzer, ob sein Teil hält;
     # ohne die Pruefung saehe ein steifes Ergebnis fertig aus und waere es
     # nicht.
     melde("\nFestigkeitspruefung am binarisierten Ergebnis ...")
@@ -413,34 +413,34 @@ def rechne_projekt(
         melde(f"  GESCHEITERT: {fehler}")
         melde(
             "  Der Lauf selbst ist in Ordnung; Bericht und Dateien entstehen. Ob das "
-            "Ergebnis haelt, ist damit aber **unbekannt**."
+            "Ergebnis hält, ist damit aber **unbekannt**."
         )
         warnungen.append(
-            "Die Festigkeitspruefung ist gescheitert; das Ergebnis ist weder als "
+            "Die Festigkeitsprüfung ist gescheitert; das Ergebnis ist weder als "
             f"haltend noch als nicht haltend nachgewiesen. Grund: {fehler}"
         )
     else:
         niedrig, mittel, hoch = festigkeit.bereich
         melde(
             f"  Auslastung {mittel:.3f} "
-            f"({'haelt' if festigkeit.in_ordnung else 'UEBERSCHRITTEN'}), "
-            f"Bereich {niedrig:.3f} bis {hoch:.3f} ueber die drei Materialwerte"
+            f"({'hält' if festigkeit.in_ordnung else 'UEBERSCHRITTEN'}), "
+            f"Bereich {niedrig:.3f} bis {hoch:.3f} über die drei Materialwerte"
         )
         melde(
-            f"  hoechste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
-            f"fuehrende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
+            f"  höchste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
+            f"führende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
         )
         warnungen.extend(festigkeit.warnungen)
 
     # **Die Nachrechnung.** Konzept: "Liegt der bewertete Index trotzdem ueber
     # der Grenze ..., rechnet das Programm bis zu dreimal mit geringerer
     # Gewichtsreduktion neu (Warmstart) und schlaegt dem Nutzer die hoechste
-    # Reduktion vor, die haelt." Sie kostet im schlimmsten Fall drei weitere
+    # Reduktion vor, die hält." Sie kostet im schlimmsten Fall drei weitere
     # Laeufe; `--keine-nachrechnung` schaltet sie ab, damit ein langer Lauf
     # nicht unversehens vervierfacht wird.
     vorschlag = None
     if festigkeit is not None and not festigkeit.in_ordnung and not keine_nachrechnung:
-        melde("\nDie Festigkeit haelt nicht. Nachrechnung mit geringerer Reduktion ...")
+        melde("\nDie Festigkeit hält nicht. Nachrechnung mit geringerer Reduktion ...")
         erster = beurteile(aufgabe, ergebnis)
         vorschlag = rechne_nach(
             aufgabe,
@@ -451,14 +451,14 @@ def rechne_projekt(
         for nummer, d in enumerate(vorschlag.durchlaeufe[1:], start=1):
             melde(
                 f"  Durchlauf {nummer}: {d.gewichtsreduktion_prozent:.1f} % Reduktion, "
-                f"Auslastung {d.auslastung:.3f} -- {'haelt' if d.haelt else 'ueberschritten'}"
+                f"Auslastung {d.auslastung:.3f} -- {'hält' if d.haelt else 'überschritten'}"
             )
         if vorschlag.empfohlen is not None:
             melde(
                 f"  Vorschlag: {vorschlag.empfohlen.gewichtsreduktion_prozent:.1f} % "
                 f"Gewichtsreduktion statt der bestellten "
                 f"{aufgabe.ziel.gewichtsreduktion_prozent:.1f} %. Das Ziel der "
-                "Konfiguration bleibt unveraendert."
+                "Konfiguration bleibt unverändert."
             )
     elif festigkeit is not None and not festigkeit.in_ordnung:
         melde("  Nachrechnung abgeschaltet (--keine-nachrechnung).")
@@ -493,16 +493,16 @@ def rechne_projekt(
             # Datenqualitaet und Probenprofil".
             "Werkstoff": aufgabe.material.name,
             "Sicherheitsfaktor": f"{aufgabe.material.sicherheitsfaktor:g}",
-            "Datenqualitaet": str(aufgabe.material.datenqualitaet),
+            "Datenqualität": str(aufgabe.material.datenqualitaet),
             "Probenprofil": aufgabe.material.probenprofil.strip() or "nicht angegeben",
         },
         konstanten={
-            "Iterationen (hoechstens)": str(konstanten.max_iterationen),
+            "Iterationen (höchstens)": str(konstanten.max_iterationen),
             "gerechnete Iterationen": str(ergebnis.iterationen),
             "Bewegungsgrenze": f"{konstanten.bewegungsgrenze:.3g}",
             "Strafexponent p": f"{konstanten.strafexponent_start:.3g} bis "
             f"{konstanten.strafexponent_ende:.3g}",
-            "Projektionsschaerfe beta": f"{konstanten.beta_start:.3g} bis "
+            "Projektionsschärfe beta": f"{konstanten.beta_start:.3g} bis "
             f"{konstanten.beta_ende:.3g}",
             "Filterradius R_xy": f"{lauf.r_xy_mm:.3g} mm",
             "Abbruchgrund": ergebnis.abbruchgrund,
@@ -510,7 +510,7 @@ def rechne_projekt(
         massen={
             "Zielmasse": aufgabe.zielmasse_t(),
             "erreichte Masse": lauf.erreichte_masse_t,
-            "mit geschuetzten Zonen": lauf.gesamtmasse_t,
+            "mit geschützten Zonen": lauf.gesamtmasse_t,
         },
         vorher_nachher={
             "masse_vorher_t": aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t(),
@@ -545,7 +545,7 @@ def rechne_projekt(
     melde(f"\nACHTUNG: {FEHLT_NOCH}")
     if not brueckenbefund.in_ordnung:
         melde(
-            f"Die Netzpruefung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
+            f"Die Netzprüfung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
             "Einzelheiten im Bericht."
         )
     if not duennebefund.in_ordnung:
@@ -553,7 +553,7 @@ def rechne_projekt(
         # der Schnitte und sagt damit etwas ueber die Abtastung, nicht ueber
         # das Bauteil. Begruendung bei `Duennebefund`.
         melde(
-            f"{duennebefund.anteil:.2%} der geschnittenen Flaeche ist duenner als die "
+            f"{duennebefund.anteil:.2%} der geschnittenen Fläche ist dünner als die "
             f"geforderten {gefordert:.3g} mm ({len(duennebefund.stellen)} Stellen in "
             f"{duennebefund.schichten} Schichten) -- Einzelheiten im Bericht."
         )

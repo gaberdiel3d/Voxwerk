@@ -81,7 +81,7 @@ class TestLesen:
             GUELTIG.replace("ueberhangwinkel_grad: 50", "ueberhangwinkel_grad: 120"),
             encoding="utf-8",
         )
-        with pytest.raises(ValueError, match="Ueberhangwinkel"):
+        with pytest.raises(ValueError, match="Überhangwinkel"):
             lies_druckerprofil(pfad)
 
     def test_ein_leerer_name_wird_abgelehnt(self, tmp_path: Path):

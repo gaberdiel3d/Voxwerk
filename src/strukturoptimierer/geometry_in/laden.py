@@ -84,15 +84,15 @@ class GeladeneGeometrie:
 
     datei: Path
     einheit: str
-    """Die Laengeneinheit der Datei, etwa "mm" oder "inch"."""
+    """Die Längeneinheit der Datei, etwa "mm" oder "inch"."""
 
     einheit_quelle: str
     """Woher die Einheit stammt: "aus der Datei gelesen" oder "angegeben"."""
 
     cad_volumen_mm3: float | None = None
-    """Das genaue Volumen aus dem CAD-Kern, wenn verfuegbar (nur bei STEP).
+    """Das genaue Volumen aus dem CAD-Kern, wenn verfügbar (nur bei STEP).
 
-    Das Dreiecksnetz hat ein etwas anderes Volumen als der exakte Koerper; fuer
+    Das Dreiecksnetz hat ein etwas anderes Volumen als der exakte Körper; für
     die Abweichung im Bericht ist der CAD-Wert der bessere Bezug.
     """
 
@@ -117,7 +117,7 @@ def einheit_faktor(einheit: str) -> float:
     schluessel = einheit.strip().lower()
     if schluessel not in EINHEITEN:
         raise ValueError(
-            f"Unbekannte Laengeneinheit '{einheit}'. Moeglich sind: "
+            f"Unbekannte Längeneinheit '{einheit}'. Möglich sind: "
             f"{', '.join(sorted(set(EINHEITEN)))}."
         )
     return EINHEITEN[schluessel]
@@ -158,8 +158,8 @@ def lies_step_einheit(pfad: Path) -> tuple[str, float]:
             return name, faktor
 
     raise ValueError(
-        f"In '{pfad.name}' liess sich keine Laengeneinheit finden. Das Konzept verlangt "
-        "hier den Abbruch: Ein falsch skaliertes Bauteil faellt sonst erst am Ergebnis "
+        f"In '{pfad.name}' ließ sich keine Längeneinheit finden. Das Konzept verlangt "
+        "hier den Abbruch: Ein falsch skaliertes Bauteil fällt sonst erst am Ergebnis "
         "auf. Gib die Einheit in der Konfigurationsdatei an, wenn du sie kennst."
     )
 
@@ -170,10 +170,10 @@ def _lade_stl(pfad: Path, einheit: str | None) -> GeladeneGeometrie:
 
     if einheit is None:
         raise ValueError(
-            f"Zu '{pfad.name}' fehlt die Laengeneinheit. Dateien dieses Formats enthalten "
+            f"Zu '{pfad.name}' fehlt die Längeneinheit. Dateien dieses Formats enthalten "
             "keine Einheitenangabe -- die Datei besteht nur aus Zahlen. Millimeter "
-            "stillschweigend anzunehmen waere genau die Art stiller Standardwert, die das "
-            "Konzept ausschliesst. Gib die Einheit an (zum Beispiel 'mm' oder 'inch')."
+            "stillschweigend anzunehmen wäre genau die Art stiller Standardwert, die das "
+            "Konzept ausschließt. Gib die Einheit an (zum Beispiel 'mm' oder 'inch')."
         )
     faktor = einheit_faktor(einheit)
 
@@ -185,7 +185,7 @@ def _lade_stl(pfad: Path, einheit: str | None) -> GeladeneGeometrie:
             else trimesh.util.concatenate(list(netz.geometry.values()))
         )
     if not isinstance(netz, trimesh.Trimesh) or len(netz.faces) == 0:
-        raise ValueError(f"Aus '{pfad.name}' liess sich kein Dreiecksnetz lesen.")
+        raise ValueError(f"Aus '{pfad.name}' ließ sich kein Dreiecksnetz lesen.")
 
     if faktor != 1.0:
         netz.apply_scale(faktor)
@@ -271,25 +271,25 @@ def lade_geometrie(
             raise ValueError(
                 f"In der Konfiguration steht die Einheit '{einheit}', '{pfad.name}' gibt aber "
                 f"'{geladen.einheit}' an. Eine der beiden Angaben ist falsch -- weiterrechnen "
-                "waere gefaehrlich, weil das Bauteil dann um einen Faktor daneben liegt."
+                "wäre gefährlich, weil das Bauteil dann um einen Faktor daneben liegt."
             )
     elif endung in STL_ENDUNGEN:
         geladen = _lade_stl(pfad, einheit)
     else:
         raise ValueError(
-            f"Unbekanntes Format '{endung}' bei '{pfad.name}'. Moeglich sind: "
+            f"Unbekanntes Format '{endung}' bei '{pfad.name}'. Möglich sind: "
             f"{', '.join(STEP_ENDUNGEN + STL_ENDUNGEN)}."
         )
 
     if not geladen.netz.is_watertight:
         raise ValueError(
             f"Das Netz aus '{pfad.name}' ist nicht wasserdicht ({len(geladen.netz.faces)} "
-            "Dreiecke). Dann ist nicht festgelegt, was innen und was aussen ist, und die "
-            "Voxelisierung waere Raten. Schliesse das Netz im CAD oder mit pymeshfix."
+            "Dreiecke). Dann ist nicht festgelegt, was innen und was außen ist, und die "
+            "Voxelisierung wäre Raten. Schließe das Netz im CAD oder mit pymeshfix."
         )
     if geladen.netz.volume <= 0.0:
         raise ValueError(
             f"Das Netz aus '{pfad.name}' hat kein positives Volumen. Vermutlich zeigen die "
-            "Flaechen nach innen."
+            "Flächen nach innen."
         )
     return geladen

@@ -224,7 +224,7 @@ class TestKruemelUndTragend:
         d = feld(gitter)
         d[0, 2, 2] = 1.0
         m = miss_mindestgroesse(d, gitter, verfeinerung=4, kruemelgrenze_mm2=4.0)
-        with pytest.raises(ValueError, match="Bruchstuecke"):
+        with pytest.raises(ValueError, match="Bruchstücke"):
             _ = m.durchmesser_tragend_mm
 
 

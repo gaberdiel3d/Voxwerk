@@ -194,7 +194,7 @@ class TestDreiMaterialwerte:
         )
         pruefung = pruefe_festigkeit(aufgabe, np.ones(aufgabe.gitter.nel))
         niedrig, mittel, hoch = pruefung.bereich
-        assert niedrig != pytest.approx(mittel), "G13 muss die Spannungen aendern"
+        assert niedrig != pytest.approx(mittel), "G13 muss die Spannungen ändern"
         assert hoch != pytest.approx(mittel)
 
 

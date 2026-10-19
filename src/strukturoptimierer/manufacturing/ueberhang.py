@@ -300,22 +300,22 @@ class Ueberhangfilter(Entwurfsstufe):
             )
         if not 0.0 <= winkel_grad < 90.0:
             raise ValueError(
-                f"Der Ueberhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist "
-                f"{winkel_grad}. Ab 90 Grad waere jede Lage gestuetzt und der Filter wirkungslos."
+                f"Der Überhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist "
+                f"{winkel_grad}. Ab 90 Grad wäre jede Lage gestützt und der Filter wirkungslos."
             )
         if not 0.0 < xi_0 < 1.0:
             raise ValueError(
-                f"xi_0 muss zwischen 0 und 1 liegen, angegeben ist {xi_0}. Bei 1 waere "
+                f"xi_0 muss zwischen 0 und 1 liegen, angegeben ist {xi_0}. Bei 1 wäre "
                 "log(xi_0) null und Q nicht definiert."
             )
         if p <= 1.0:
-            raise ValueError(f"Der Strafexponent P muss groesser als 1 sein, angegeben ist {p}.")
+            raise ValueError(f"Der Strafexponent P muss größer als 1 sein, angegeben ist {p}.")
         if eps < 0.0 or shift < 0.0:
-            raise ValueError("eps und shift duerfen nicht negativ sein.")
+            raise ValueError("eps und shift dürfen nicht negativ sein.")
         if bruecken_laenge_mm < 0.0:
             raise ValueError(
-                f"Die Brueckenlaenge darf nicht negativ sein, angegeben ist "
-                f"{bruecken_laenge_mm}. Null heisst: keine Bruecken, der Filter ist dann "
+                f"Die Brückenlänge darf nicht negativ sein, angegeben ist "
+                f"{bruecken_laenge_mm}. Null heißt: keine Brücken, der Filter ist dann "
                 "genau der von Langelaar."
             )
 
@@ -357,18 +357,18 @@ class Ueberhangfilter(Entwurfsstufe):
             n_s = len(self.stuetzversaetze)
         elif isinstance(n_stuetzen, bool) or not isinstance(n_stuetzen, int | np.integer):
             raise ValueError(
-                f"Die Zahl der wirksamen Stuetzen muss eine ganze Zahl sein, angegeben ist "
+                f"Die Zahl der wirksamen Stützen muss eine ganze Zahl sein, angegeben ist "
                 f"{n_stuetzen!r}."
             )
         elif n_stuetzen < 1:
             raise ValueError(
-                f"Die Zahl der wirksamen Stuetzen muss mindestens eins sein, angegeben ist "
-                f"{n_stuetzen}. Bei null waere log(0) nicht definiert."
+                f"Die Zahl der wirksamen Stützen muss mindestens eins sein, angegeben ist "
+                f"{n_stuetzen}. Bei null wäre log(0) nicht definiert."
             )
         else:
             n_s = int(n_stuetzen)
         self.n_stuetzen = n_s
-        """Zahl der Stuetzen, auf die Q geeicht ist -- nicht zwangslaeufig die Schablone."""
+        """Zahl der Stützen, auf die Q geeicht ist -- nicht zwangsläufig die Schablone."""
         self.q = self.p + np.log(n_s) / np.log(self.xi_0)
         self.backshift = (
             n_s ** (1.0 / self.q) * self.shift ** (self.p / self.q) * 0.95
@@ -565,7 +565,7 @@ class Ueberhangfilter(Entwurfsstufe):
         werte = np.asarray(x, dtype=np.float64)
         if werte.shape != (self.n_aktiv,):
             raise ValueError(
-                f"Die Entwurfsvariablen muessen die Form ({self.n_aktiv},) haben, angegeben "
+                f"Die Entwurfsvariablen müssen die Form ({self.n_aktiv},) haben, angegeben "
                 f"ist {werte.shape}."
             )
         voll = np.zeros(self.gitter.nel, dtype=np.float64)

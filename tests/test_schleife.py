@@ -485,7 +485,7 @@ class TestReproduzierbarkeit:
             ergebnisse.append(optimiere(f, ziel_volumenanteil=0.4, konstanten=konstanten))
         erst, zweit = ergebnisse
         abstand = abs(erst.nachgiebigkeit / zweit.nachgiebigkeit - 1.0)
-        assert abstand < 1e-8, f"AMG-Laeufe laufen auseinander: {abstand:.2e}"
+        assert abstand < 1e-8, f"AMG-Läufe laufen auseinander: {abstand:.2e}"
         assert float(np.abs(erst.dichte - zweit.dichte).max()) < 1e-6
 
 

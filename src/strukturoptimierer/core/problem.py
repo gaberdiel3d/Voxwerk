@@ -65,7 +65,7 @@ class Gitter:
                 )
         if not math.isfinite(self.h_mm) or self.h_mm <= 0.0:
             raise ValueError(
-                f"Die Voxelgroesse h muss eine positive Zahl sein, angegeben ist {self.h_mm}."
+                f"Die Voxelgröße h muss eine positive Zahl sein, angegeben ist {self.h_mm}."
             )
         if len(self.ursprung_mm) != 3 or not all(math.isfinite(w) for w in self.ursprung_mm):
             raise ValueError(
@@ -226,26 +226,26 @@ class Zonen:
                 )
         laengen = {name: np.asarray(m).size for name, m in masken.items()}
         if len(set(laengen.values())) != 1:
-            raise ValueError(f"Die Zonenmasken haben verschiedene Laengen: {laengen}.")
+            raise ValueError(f"Die Zonenmasken haben verschiedene Längen: {laengen}.")
 
         ueberschneidung = (
             (self.aktiv & self.fest) | (self.aktiv & self.leer) | (self.fest & self.leer)
         )
         if np.any(ueberschneidung):
             raise ValueError(
-                f"{int(np.count_nonzero(ueberschneidung))} Elemente gehoeren zu mehr als einer "
-                "Zone. Aktiv, fest und leer muessen sich ausschliessen."
+                f"{int(np.count_nonzero(ueberschneidung))} Elemente gehören zu mehr als einer "
+                "Zone. Aktiv, fest und leer müssen sich ausschließen."
             )
         ohne_zone = ~(self.aktiv | self.fest | self.leer)
         if np.any(ohne_zone):
             raise ValueError(
-                f"{int(np.count_nonzero(ohne_zone))} Elemente gehoeren zu keiner Zone. "
+                f"{int(np.count_nonzero(ohne_zone))} Elemente gehören zu keiner Zone. "
                 "Jedes Element muss aktiv, fest oder leer sein."
             )
         if not np.any(self.aktiv):
             raise ValueError(
-                "Kein Element ist aktiv. Dann gibt es nichts zu optimieren -- pruefe die "
-                "geschuetzten Bereiche und den Entwurfsraum."
+                "Kein Element ist aktiv. Dann gibt es nichts zu optimieren -- prüfe die "
+                "geschützten Bereiche und den Entwurfsraum."
             )
 
         for name in ("aktiv", "fest", "leer"):
@@ -275,7 +275,7 @@ class Zonen:
         x = np.asarray(x, dtype=np.float64)
         if x.size != self.n_aktiv:
             raise ValueError(
-                f"Es wurden {x.size} Entwurfsvariablen uebergeben, erwartet werden "
+                f"Es wurden {x.size} Entwurfsvariablen übergeben, erwartet werden "
                 f"{self.n_aktiv} (eine je aktivem Element)."
             )
         rho = np.zeros(self.nel, dtype=np.float64)
@@ -309,7 +309,7 @@ class Lastfall:
                 f"angegeben ist die Form {kraft.shape}."
             )
         if not np.all(np.isfinite(kraft)):
-            raise ValueError(f"Der Kraftvektor von Lastfall {self.nummer} enthaelt keine Zahlen.")
+            raise ValueError(f"Der Kraftvektor von Lastfall {self.nummer} enthält keine Zahlen.")
         if not np.any(kraft):
             raise ValueError(
                 f"Lastfall {self.nummer} hat einen Kraftvektor aus lauter Nullen. "
@@ -352,12 +352,12 @@ class DruckerVorgaben:
                 )
         if not math.isfinite(self.bruecken_laenge_mm) or self.bruecken_laenge_mm < 0.0:
             raise ValueError(
-                "Die Brueckenlaenge darf nicht negativ sein (0 heisst: keine Bruecken), "
+                "Die Brückenlänge darf nicht negativ sein (0 heißt: keine Brücken), "
                 f"angegeben ist {self.bruecken_laenge_mm}."
             )
         if not (0.0 <= self.ueberhangwinkel_grad <= 90.0):
             raise ValueError(
-                "Der Ueberhangwinkel muss zwischen 0 und 90 Grad liegen (gemessen von der "
+                "Der Überhangwinkel muss zwischen 0 und 90 Grad liegen (gemessen von der "
                 f"Senkrechten), angegeben ist {self.ueberhangwinkel_grad}."
             )
 
@@ -446,21 +446,21 @@ class Aufgabe:
         if gesperrt.size == 0:
             raise ValueError(
                 "Es ist kein Freiheitsgrad gesperrt. Ohne Lager ist das Gleichungssystem "
-                "nicht loesbar -- mindestens ein Lager ist noetig."
+                "nicht lösbar -- mindestens ein Lager ist nötig."
             )
         if gesperrt.min() < 0 or gesperrt.max() >= self.gitter.ndof:
             raise ValueError(
-                f"Gesperrte Freiheitsgrade liegen ausserhalb von 0 bis {self.gitter.ndof - 1}: "
-                f"kleinster {int(gesperrt.min())}, groesster {int(gesperrt.max())}."
+                f"Gesperrte Freiheitsgrade liegen außerhalb von 0 bis {self.gitter.ndof - 1}: "
+                f"kleinster {int(gesperrt.min())}, größter {int(gesperrt.max())}."
             )
         object.__setattr__(self, "gesperrte_dofs", _festschreiben(gesperrt))
 
         if not self.lastfaelle:
-            raise ValueError("Es ist kein Lastfall angegeben. Mindestens einer ist noetig.")
+            raise ValueError("Es ist kein Lastfall angegeben. Mindestens einer ist nötig.")
         nummern = [lf.nummer for lf in self.lastfaelle]
         if sorted(nummern) != list(range(1, len(nummern) + 1)):
             raise ValueError(
-                "Die Lastfaelle muessen fortlaufend ab 1 nummeriert sein, angegeben sind "
+                "Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, angegeben sind "
                 f"{sorted(nummern)}."
             )
         for lastfall in self.lastfaelle:
@@ -472,7 +472,7 @@ class Aufgabe:
             if np.any(lastfall.kraft_N[self.gesperrte_dofs] != 0.0):
                 raise ValueError(
                     f"Lastfall {lastfall.nummer} greift an gesperrten Freiheitsgraden an. "
-                    "Dort wuerde die Kraft unmittelbar ins Lager laufen und waere wirkungslos."
+                    "Dort würde die Kraft unmittelbar ins Lager laufen und wäre wirkungslos."
                 )
         object.__setattr__(self, "lastfaelle", tuple(self.lastfaelle))
 
@@ -481,16 +481,16 @@ class Aufgabe:
         warnungen = list(self.warnungen)
         if self.gitter.h_mm > self.drucker.min_durchmesser_xy_mm / 3.0:
             warnungen.append(
-                f"Die Voxelgroesse {self.gitter.h_mm:.3g} mm ist groesser als ein Drittel des "
+                f"Die Voxelgröße {self.gitter.h_mm:.3g} mm ist größer als ein Drittel des "
                 f"kleinsten Durchmessers {self.drucker.min_durchmesser_xy_mm:.3g} mm. Die "
-                "Faustregel verlangt mindestens drei Elemente ueber die Dicke; duenne Stege "
-                "koennen sonst zu steif herauskommen (Schublocking)."
+                "Faustregel verlangt mindestens drei Elemente über die Dicke; dünne Stege "
+                "können sonst zu steif herauskommen (Schublocking)."
             )
         if 0.0 < self.drucker.ueberhangwinkel_grad < 45.0:
             warnungen.append(
-                f"Der Ueberhangwinkel {self.drucker.ueberhangwinkel_grad:.3g} Grad liegt unter "
-                "45 Grad. Auf einem Wuerfelgitter wirkt er wie 0 Grad, es sind dann also "
-                "ueberhaupt keine Ueberhaenge erlaubt, nur senkrechte Waende."
+                f"Der Überhangwinkel {self.drucker.ueberhangwinkel_grad:.3g} Grad liegt unter "
+                "45 Grad. Auf einem Würfelgitter wirkt er wie 0 Grad, es sind dann also "
+                "überhaupt keine Überhänge erlaubt, nur senkrechte Wände."
             )
         # **Die Schichthoehe begrenzt die Voxelgroesse nach unten, nicht nach
         # oben.** Eine Voxelkante groesser als die Schichthoehe ist der
@@ -502,17 +502,17 @@ class Aufgabe:
         # Mindestdurchmesser (Warnung darueber), nicht die Schichthoehe.
         if self.gitter.h_mm < self.drucker.schichthoehe_mm:
             warnungen.append(
-                f"Die Voxelgroesse {self.gitter.h_mm:.3g} mm ist kleiner als die Schichthoehe "
-                f"{self.drucker.schichthoehe_mm:.3g} mm. Eine Voxelschicht ist damit duenner "
+                f"Die Voxelgröße {self.gitter.h_mm:.3g} mm ist kleiner als die Schichthöhe "
+                f"{self.drucker.schichthoehe_mm:.3g} mm. Eine Voxelschicht ist damit dünner "
                 "als eine Druckschicht: Die Optimierung formt Gestalt in Druckrichtung, die der "
-                "Drucker nicht erzeugen kann. Umgekehrt ist unbedenklich -- eine groessere "
-                "Voxelkante wird mit mehreren Druckschichten gefuellt."
+                "Drucker nicht erzeugen kann. Umgekehrt ist unbedenklich -- eine größere "
+                "Voxelkante wird mit mehreren Druckschichten gefüllt."
             )
         if 0.0 < self.drucker.bruecken_laenge_mm < 2.0 * self.gitter.h_mm:
             warnungen.append(
-                f"Die Brueckenlaenge {self.drucker.bruecken_laenge_mm:.3g} mm ist kleiner als "
-                f"zwei Voxelkanten ({2 * self.gitter.h_mm:.3g} mm). Bruecken sind damit nicht "
-                "darstellbar und der Brueckenterm bleibt wirkungslos."
+                f"Die Brückenlänge {self.drucker.bruecken_laenge_mm:.3g} mm ist kleiner als "
+                f"zwei Voxelkanten ({2 * self.gitter.h_mm:.3g} mm). Brücken sind damit nicht "
+                "darstellbar und der Brückenterm bleibt wirkungslos."
             )
         object.__setattr__(self, "warnungen", tuple(warnungen))
 

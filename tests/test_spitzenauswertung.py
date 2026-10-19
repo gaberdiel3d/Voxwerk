@@ -142,7 +142,7 @@ class TestLasteinleitungszone:
 
     def test_knoten_ausserhalb_des_gitters_wird_gemeldet(self):
         g = gitter()
-        with pytest.raises(ValueError, match="ausserhalb"):
+        with pytest.raises(ValueError, match="außerhalb"):
             lasteinleitungszone(g, np.array([g.nknoten + 5]))
 
     def test_negative_lagenzahl_wird_abgelehnt(self):

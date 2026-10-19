@@ -156,7 +156,7 @@ def test_stl_braucht_eine_einheit(projekt: Path) -> None:
     STL traegt keine Einheit. Millimeter stillschweigend anzunehmen waere
     genau der stille Standardwert, den das Konzept ausschliesst.
     """
-    with pytest.raises(ValueError, match="fehlt die Laengeneinheit"):
+    with pytest.raises(ValueError, match="fehlt die Längeneinheit"):
         lade_geometrie(projekt / "platte.stl")
 
 
@@ -168,7 +168,7 @@ def test_einheit_wird_umgerechnet(projekt: Path, einheit: str, faktor: float) ->
 
 
 def test_unbekannte_einheit_wird_gemeldet(projekt: Path) -> None:
-    with pytest.raises(ValueError, match="Unbekannte Laengeneinheit"):
+    with pytest.raises(ValueError, match="Unbekannte Längeneinheit"):
         lade_geometrie(projekt / "platte.stl", einheit="ellen")
 
 
@@ -235,7 +235,7 @@ def test_widerspruechliche_einheit_wird_gemeldet(projekt: Path) -> None:
 def test_datei_ohne_einheitenangabe_wird_gemeldet(projekt: Path) -> None:
     pfad = projekt / "ohne_einheit.step"
     pfad.write_text("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n")
-    with pytest.raises(ValueError, match="keine Laengeneinheit"):
+    with pytest.raises(ValueError, match="keine Längeneinheit"):
         lies_step_einheit(pfad)
 
 

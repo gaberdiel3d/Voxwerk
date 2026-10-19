@@ -56,7 +56,7 @@ def quadernetz(abmessungen_mm, teilung) -> tuple[np.ndarray, np.ndarray]:
 
     masse = np.asarray(abmessungen_mm, dtype=np.float64)
     if masse.shape != (3,) or np.any(masse <= 0.0):
-        raise ValueError(f"Die Abmessungen muessen drei positive Zahlen sein: {abmessungen_mm}")
+        raise ValueError(f"Die Abmessungen müssen drei positive Zahlen sein: {abmessungen_mm}")
     zahlen = (teilung, teilung, teilung) if np.isscalar(teilung) else tuple(teilung)
     if len(zahlen) != 3 or any(int(n) < 1 for n in zahlen):
         raise ValueError(f"Die Teilung muss je Richtung mindestens 1 sein: {teilung}")
@@ -79,10 +79,10 @@ def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2):
     punkte = np.asarray(knoten, dtype=np.float64)
     elemente = np.asarray(tetraeder, dtype=np.int64)
     if punkte.ndim != 2 or punkte.shape[1] != 3:
-        raise ValueError(f"Die Knoten muessen die Form (n, 3) haben, angegeben ist {punkte.shape}.")
+        raise ValueError(f"Die Knoten müssen die Form (n, 3) haben, angegeben ist {punkte.shape}.")
     if elemente.ndim != 2 or elemente.shape[1] != 4:
         raise ValueError(
-            f"Die Tetraeder muessen die Form (m, 4) haben, angegeben ist {elemente.shape}."
+            f"Die Tetraeder müssen die Form (m, 4) haben, angegeben ist {elemente.shape}."
         )
     if ordnung not in (1, 2):
         raise ValueError(f"Die Ordnung muss 1 oder 2 sein, angegeben ist {ordnung}.")
@@ -154,8 +154,8 @@ def flaechenlast(basis, trifft, spannung_mpa) -> np.ndarray:
     facetten = basis.mesh.facets_satisfying(trifft)
     if facetten.size == 0:
         raise ValueError(
-            "Die Lastflaeche trifft keine einzige Randflaeche. Pruefe die Auswahl -- eine "
-            "Last, die nirgends angreift, wird nicht stillschweigend uebergangen."
+            "Die Lastfläche trifft keine einzige Randfläche. Prüfe die Auswahl -- eine "
+            "Last, die nirgends angreift, wird nicht stillschweigend übergangen."
         )
     rand = FacetBasis(basis.mesh, basis.elem, facets=facetten)
 
@@ -224,7 +224,7 @@ def loese_tetraeder(
     if gesperrt.size == 0:
         raise ValueError(
             "Es ist kein Lager gesetzt. Ohne Lagerung ist das Gleichgewicht nicht "
-            "eindeutig loesbar -- das Bauteil koennte sich frei bewegen."
+            "eindeutig lösbar -- das Bauteil könnte sich frei bewegen."
         )
     f = np.asarray(kraft, dtype=np.float64)
     if f.shape != (basis.N,):

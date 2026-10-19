@@ -292,7 +292,7 @@ class TestFehlerbehandlung:
 
     @pytest.mark.parametrize("alpha", [0.0, -0.5, 1.5])
     def test_unbrauchbare_daempfung_wird_abgelehnt(self, alpha):
-        with pytest.raises(ValueError, match="aempfung"):
+        with pytest.raises(ValueError, match="ämpfung"):
             bedingung(10, daempfung=alpha)
 
     def test_eine_falsche_maskenlaenge_wird_abgelehnt(self):

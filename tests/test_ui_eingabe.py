@@ -79,7 +79,7 @@ class TestMassenbild:
             massenbild(0.0, GESCHUETZT_T, 60.0)
 
     def test_negative_geschuetzte_masse_wird_abgelehnt(self):
-        with pytest.raises(ValueError, match="geschuetzte"):
+        with pytest.raises(ValueError, match="geschützte"):
             massenbild(ENTWURFSRAUM_T, -1e-6, 60.0)
 
 
@@ -96,7 +96,7 @@ class TestReduktionAusZielmasse:
 
     def test_eine_zielmasse_ueber_der_ausgangsmasse_wird_abgelehnt(self):
         """Mehr als da war, laesst sich nicht stehen lassen."""
-        with pytest.raises(ValueError, match="groesser"):
+        with pytest.raises(ValueError, match="größer"):
             reduktion_aus_zielmasse(120.0, 100.0)
 
     def test_eine_zielmasse_von_null_wird_abgelehnt(self):
@@ -155,7 +155,7 @@ class TestDieWarnungKommtAusDerKonfiguration:
         )
         zu_grob = groesste_voxelgroesse_mm(3.0) * 1.5
         hinweise = vorgabenwarnungen(drucker, zu_grob, ())
-        assert any("Voxelgroesse" in h and "Drittel" in h for h in hinweise)
+        assert any("Voxelgröße" in h and "Drittel" in h for h in hinweise)
 
     def test_genau_auf_der_grenze_wird_nicht_gewarnt(self):
         from strukturoptimierer.config.lesen import DruckerVorgaben, vorgabenwarnungen

@@ -308,7 +308,7 @@ class TestSchaetzung:
         weit = ziel(27000)
         s = schaetze(punkte, ziel=weit, iterationen=10)
         assert s.streckung > STRECKUNG_WARNUNG
-        assert s.warnungen, "ausserhalb des Messbereichs muss gewarnt werden"
+        assert s.warnungen, "außerhalb des Messbereichs muss gewarnt werden"
 
     def test_die_warnung_nennt_den_faktor_und_die_richtung(self):
         """Wer die Warnung liest, muss wissen, wie weit und wohin sie irrt."""
@@ -469,7 +469,7 @@ class TestAusZeiten:
         g = ziel(1000)
         s = schaetze([aus_zeiten([2.0, 1.0, 1.0], g)], ziel=g, iterationen=10)
         assert s.speicher_mb == pytest.approx(g.matrixspeicher_mb)
-        assert any("Loeser" in w for w in s.warnungen)
+        assert any("Löser" in w for w in s.warnungen)
 
 
 class TestPlane:

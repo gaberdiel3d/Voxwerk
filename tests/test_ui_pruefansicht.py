@@ -98,7 +98,7 @@ class TestAbgeleiteteGroessen:
     def test_der_filterradius_und_die_voxelgrenze_stehen_da(self):
         werte = alle_zeilen(pruefansicht(aufgabe()))
         assert any("Filterradius" in n for n in werte)
-        assert any("Voxelgroesse" in n for n in werte)
+        assert any("Voxelgröße" in n for n in werte)
 
     def test_nichts_wird_gerechnet(self):
         """Die Ansicht soll sofort da sein, auch bei einem grossen Bauteil.
@@ -125,7 +125,7 @@ class TestInterneKonstanten:
         """
         werte = alle_zeilen(pruefansicht(aufgabe()))
         for feld in fields(Konstanten):
-            assert feld.name in werte, f"{feld.name} fehlt in der Pruefansicht"
+            assert feld.name in werte, f"{feld.name} fehlt in der Prüfansicht"
 
     def test_die_werte_stimmen_mit_den_uebergebenen_konstanten(self):
         werte = alle_zeilen(pruefansicht(aufgabe(), konstanten=Konstanten(max_iterationen=42)))
@@ -187,10 +187,10 @@ class TestAlsHtml:
         ziel = schreibe_bericht(tmp_path / "pruefansicht.html", pruefansicht(aufgabe()))
         text = ziel.read_text(encoding="utf-8")
         assert text.startswith("<!doctype html>")
-        assert "Pruefansicht" in text
+        assert "Prüfansicht" in text
 
     def test_der_titel_nennt_sie_beim_namen(self):
-        assert "Pruefansicht" in pruefansicht(aufgabe()).titel
+        assert "Prüfansicht" in pruefansicht(aufgabe()).titel
 
     def test_sie_sagt_dass_nichts_gerechnet_wurde(self):
         """Sonst liest sich eine Zahlenliste wie ein Ergebnis."""
@@ -208,7 +208,7 @@ class TestZeitschaetzung:
         """
         werte = alle_zeilen(pruefansicht(aufgabe()))
         zeitzeilen = [n for n in werte if "Rechenzeit" in n]
-        assert zeitzeilen, "die Pruefansicht soll die Zeit wenigstens benennen"
+        assert zeitzeilen, "die Prüfansicht soll die Zeit wenigstens benennen"
         assert all("s" != werte[n].strip() and "min" not in werte[n] for n in zeitzeilen), (
             "hier darf keine geratene Dauer stehen"
         )
@@ -278,7 +278,7 @@ class TestDerWerkstoffStehtDa:
         Datenqualitaet und Probenprofil". Eine Festigkeit aus einem
         Datenblatt ist etwas anderes als eine gemessene."""
         werte = alle_zeilen(pruefansicht(aufgabe()))
-        assert "Datenqualitaet" in werte
+        assert "Datenqualität" in werte
         assert "Probenprofil" in werte
 
     def test_ein_leeres_probenprofil_wird_benannt_und_nicht_verschwiegen(self):

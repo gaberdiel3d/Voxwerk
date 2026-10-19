@@ -105,7 +105,7 @@ class Funktionale:
         bedingungen: Sequence[Festigkeitsbedingung] | None = None,
     ):
         if not lastfaelle:
-            raise ValueError("Es wurde kein Lastfall uebergeben.")
+            raise ValueError("Es wurde kein Lastfall übergeben.")
         if zonen.nel != operator.nel:
             raise ValueError(
                 f"Die Zonen beschreiben {zonen.nel} Elemente, der FE-Operator {operator.nel}."
@@ -128,8 +128,8 @@ class Funktionale:
         # Normierung des schlimmsten Lastfalls fuer alle.
         if bedingungen is not None and len(bedingungen) != len(self.lastfaelle):
             raise ValueError(
-                f"Es gibt {len(self.lastfaelle)} Lastfaelle, aber {len(bedingungen)} "
-                "Festigkeitsbedingungen -- je Lastfall gehoert genau eine dazu."
+                f"Es gibt {len(self.lastfaelle)} Lastfälle, aber {len(bedingungen)} "
+                "Festigkeitsbedingungen -- je Lastfall gehört genau eine dazu."
             )
         self.bedingungen = list(bedingungen) if bedingungen is not None else []
 
@@ -142,7 +142,7 @@ class Funktionale:
         werte = np.asarray(x, dtype=np.float64)
         if werte.shape != (self.n_aktiv,):
             raise ValueError(
-                f"Die Entwurfsvariablen muessen die Form ({self.n_aktiv},) haben, angegeben "
+                f"Die Entwurfsvariablen müssen die Form ({self.n_aktiv},) haben, angegeben "
                 f"ist {werte.shape}."
             )
         return werte

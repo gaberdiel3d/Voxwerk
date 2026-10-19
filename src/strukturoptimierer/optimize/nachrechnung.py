@@ -82,7 +82,7 @@ def verhaeltnis(pruefung: Festigkeitspruefung) -> float:
     if not math.isfinite(index) or index < 0.0:
         raise ValueError(
             f"Die Auslastung des Nachweises ist keine brauchbare Zahl: {index}. "
-            "Ohne sie laesst sich nicht entscheiden, ob nachgerechnet werden muss."
+            "Ohne sie lässt sich nicht entscheiden, ob nachgerechnet werden muss."
         )
     return index / GRENZE
 
@@ -107,7 +107,7 @@ def naechster_volumenanteil(aktuell: float, r: float) -> float:
         )
     if not math.isfinite(r) or r <= 1.0:
         raise ValueError(
-            f"Nachgerechnet wird nur bei einer Ueberschreitung, also r > 1; angegeben ist r = {r}."
+            f"Nachgerechnet wird nur bei einer Überschreitung, also r > 1; angegeben ist r = {r}."
         )
     return aktuell * (1.0 + ANNAEHERUNG * (r - 1.0))
 
@@ -149,8 +149,8 @@ def naechster_schritt(aktuell: float, r: float, unten: float, oben: float) -> tu
     """
     if not math.isfinite(unten) or not math.isfinite(oben) or unten >= oben:
         raise ValueError(
-            f"Das Intervall ist leer: Es haelt nichts unter {oben} und nichts ueber "
-            f"{unten}. Ohne ein Intervall laesst sich nicht einschachteln."
+            f"Das Intervall ist leer: Es hält nichts unter {oben} und nichts über "
+            f"{unten}. Ohne ein Intervall lässt sich nicht einschachteln."
         )
     # **Aus einem haltenden Lauf laesst sich nichts extrapolieren.** Die
     # Formel sagt, wie viel Material *fehlt*; bei `r <= 1` fehlt keines, und
@@ -180,7 +180,7 @@ def aufgabe_mit_volumenanteil(aufgabe: Aufgabe, anteil: float) -> Aufgabe:
     reduktion = 100.0 * (1.0 - anteil)
     if not REDUKTION_MIN_PROZENT <= reduktion <= REDUKTION_MAX_PROZENT:
         raise ValueError(
-            f"Die Nachrechnung kaeme auf einen Volumenanteil von {anteil:.3f}, also "
+            f"Die Nachrechnung käme auf einen Volumenanteil von {anteil:.3f}, also "
             f"{reduktion:.1f} Prozent Gewichtsreduktion. Erlaubt sind "
             f"{REDUKTION_MIN_PROZENT:.0f} bis {REDUKTION_MAX_PROZENT:.0f} Prozent."
         )
@@ -203,7 +203,7 @@ class Durchlauf:
     """Der harte Index des Nachweisschritts, mittlere Materialstufe."""
 
     g_max: float | None
-    """Der groesste Bedingungswert `G_k` am Laufende, oder `None`, wenn ohne
+    """Der größte Bedingungswert `G_k` am Laufende, oder `None`, wenn ohne
     Festigkeitsbedingung gerechnet wurde."""
 
     r: float
@@ -263,26 +263,26 @@ class Durchlaeufer(Protocol):
 # Warum die Nachrechnung geendet hat. Als benannte Werte und nicht als freier
 # Text, weil der Bericht und die Tests dieselbe Auskunft brauchen -- und ein
 # Tippfehler in einem Vergleichstext faellt sonst niemandem auf.
-GRUND_ERSTER_HAELT = "Der erste Lauf haelt die Festigkeit ein."
-GRUND_GEFUNDEN = "Eine geringere Gewichtsreduktion haelt die Festigkeit ein."
+GRUND_ERSTER_HAELT = "Der erste Lauf hält die Festigkeit ein."
+GRUND_GEFUNDEN = "Eine geringere Gewichtsreduktion hält die Festigkeit ein."
 GRUND_DURCHLAEUFE_ERSCHOEPFT = (
-    "Auch nach drei Nachrechnungen haelt die Festigkeit nicht. "
+    "Auch nach drei Nachrechnungen hält die Festigkeit nicht. "
     "Die Aufgabe ist mit diesem Werkstoff und dieser Lagerung zu hoch belastet."
 )
 GRUND_VOLUMEN_UNMOEGLICH = (
-    "Die Nachrechnung muesste mehr Material vorschlagen, als der Entwurfsraum "
+    "Die Nachrechnung müsste mehr Material vorschlagen, als der Entwurfsraum "
     "hergibt, oder weniger, als eine Gewichtsreduktion sein kann."
 )
 GRUND_EINGESCHACHTELT = (
-    "Eine geringere Gewichtsreduktion haelt die Festigkeit ein. Gefunden wurde sie "
-    "durch Einschachteln, weil die Schrittformel ueber den Entwurfsraum "
+    "Eine geringere Gewichtsreduktion hält die Festigkeit ein. Gefunden wurde sie "
+    "durch Einschachteln, weil die Schrittformel über den Entwurfsraum "
     "hinausgeschossen ist -- der Vorschlag ist deshalb auf das erreichte Intervall "
     "genau und nicht feiner."
 )
 GRUND_VOLL_REICHT_NICHT = (
-    "Schon der vollstaendig gefuellte Entwurfsraum haelt die Festigkeit nicht ein. "
+    "Schon der vollständig gefüllte Entwurfsraum hält die Festigkeit nicht ein. "
     "Mehr Material kann es also nicht richten -- die Last, der Werkstoff, die "
-    "Lagerung oder der Entwurfsraum selbst muessen sich aendern."
+    "Lagerung oder der Entwurfsraum selbst müssen sich ändern."
 )
 
 
@@ -303,7 +303,7 @@ class Vorschlag:
     def __post_init__(self) -> None:
         if not self.durchlaeufe:
             raise ValueError(
-                "Ein Vorschlag braucht mindestens den ersten Lauf. Ohne ihn gaebe es "
+                "Ein Vorschlag braucht mindestens den ersten Lauf. Ohne ihn gäbe es "
                 "nichts zu beurteilen."
             )
 
@@ -350,8 +350,8 @@ class Vorschlag:
         if gewaehlt is None or gewaehlt.bedingung_erfuellt:
             return ()
         return (
-            f"Die Festigkeitsbedingung in der Schleife war nicht erfuellbar "
-            f"(G = {gewaehlt.g_max:.3f} bei einer Grenze von 1). Der Nachweis haelt "
+            f"Die Festigkeitsbedingung in der Schleife war nicht erfüllbar "
+            f"(G = {gewaehlt.g_max:.3f} bei einer Grenze von 1). Der Nachweis hält "
             f"({gewaehlt.auslastung:.3f}), aber der Entwurf kann deutlich schlechter "
             "sein als der beste erreichbare -- der Optimierer hat Steifigkeit gegen "
             "eine Bedingung getauscht, die er nicht einhalten konnte.",

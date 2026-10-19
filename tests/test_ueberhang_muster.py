@@ -244,7 +244,7 @@ class TestPortal:
             steht = probe.xi[z, 0, PORTAL_BLOCK[0] : bis + 1]
             assert np.all(steht >= probe.voll), f"Schicht {z}: Material fehlt bis x = {bis}"
             fehlt = probe.xi[z, 0, bis + 1 : PORTAL_BLOCK[1]]
-            assert np.all(fehlt < SCHWELLE), f"Schicht {z}: Material ueber x = {bis} hinaus"
+            assert np.all(fehlt < SCHWELLE), f"Schicht {z}: Material über x = {bis} hinaus"
             assert np.all(fehlt <= probe.weg + 1e-12)
 
     def test_die_oberste_schicht_ist_wieder_voll(self, probe: Probe):
@@ -392,7 +392,7 @@ class TestGesaettigterRest:
     def test_der_rest_waechst_von_schicht_zu_schicht(self):
         _, hoch = self.schwebende_saeule(self.HOCH)
         for k in range(1, self.HOCH - 1):
-            assert hoch[k + 1] >= hoch[k] - 1e-15, f"Schicht {k + 1} faellt gegen {k}"
+            assert hoch[k + 1] >= hoch[k] - 1e-15, f"Schicht {k + 1} fällt gegen {k}"
 
     def test_sqrt_eps_halbe_ist_keine_schranke(self):
         """Der Fehler, der im Kettentest ueberdauert hat, als Behauptung.
@@ -404,7 +404,7 @@ class TestGesaettigterRest:
         zu_klein = np.sqrt(filter_.eps) / 2.0
         darueber = [k for k in range(1, self.HOCH) if hoch[k] > zu_klein + 1e-12]
         assert darueber and darueber[0] == 2, (
-            f"erwartet war Schicht 2, ueberschritten wird ab {darueber[:1]}"
+            f"erwartet war Schicht 2, überschritten wird ab {darueber[:1]}"
         )
         assert hoch[-1] > 2.0 * zu_klein
 

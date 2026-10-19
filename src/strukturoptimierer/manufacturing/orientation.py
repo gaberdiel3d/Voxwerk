@@ -86,7 +86,7 @@ MINDESTKANDIDATEN = 2
 # der volle Bauraum einmal linear geloest. **Alle anderen Warnungen gehen
 # durch**: Eine schwebende geschuetzte Zone etwa betrifft das Modell und
 # damit auch die Kurzrechnung.
-ERWARTETE_WARNUNG = "ist groesser als ein Drittel des kleinsten Durchmessers"
+ERWARTETE_WARNUNG = "ist größer als ein Drittel des kleinsten Durchmessers"
 
 # Wie weit ein Dreieck ueber der tiefsten Stelle liegen darf und noch als
 # aufliegend gilt. Ein reales Netz liegt nicht exakt in einer Ebene --
@@ -145,7 +145,7 @@ def p_mittel(werte: np.ndarray, p: int = P_MITTEL) -> float:
         raise ValueError(
             "Es ist kein Element zu bewerten -- in dieser Ausrichtung liegt alles in "
             "einer Lasteinleitungszone. Dann sagt die Kurzrechnung nichts; das Bauteil "
-            "ist zu klein gegenueber den Auswahlen."
+            "ist zu klein gegenüber den Auswahlen."
         )
     groesste = float(f.max())
     if groesste <= 0.0:
@@ -158,24 +158,24 @@ class Ausrichtungsbefund:
     """Was die Kurzrechnung ueber eine Ausrichtung sagt."""
 
     name: str
-    """Der Name der Bettflaeche, wie der Nutzer sie genannt hat."""
+    """Der Name der Bettfläche, wie der Nutzer sie genannt hat."""
 
     zwischenschicht: float
     """Das P-Mittel des Zwischenschicht-Index -- das erste Kriterium."""
 
     anteil_ueber_schwelle: float
-    """Anteil der bewerteten Elemente ueber `SCHWELLE`.
+    """Anteil der bewerteten Elemente über `SCHWELLE`.
 
     Auskunft, kein Kriterium: Das Konzept nennt beides nebeneinander, die
-    Rangfolge haengt aber am aggregierten Wert.
+    Rangfolge hängt aber am aggregierten Wert.
     """
 
     stuetzbedarf: float
-    """Anteil der nach unten zeigenden Oberflaeche steiler als der
-    Ueberhangwinkel -- das zweite Kriterium."""
+    """Anteil der nach unten zeigenden Oberfläche steiler als der
+    Überhangwinkel -- das zweite Kriterium."""
 
     bettflaeche_mm2: float
-    """Die Groesse der Bettflaeche -- das dritte Kriterium."""
+    """Die Größe der Bettfläche -- das dritte Kriterium."""
 
     bewertete_elemente: int
 
@@ -190,9 +190,9 @@ class Ausrichtungsvorschlag:
     empfohlen: Ausrichtungsbefund
     """Die Empfehlung -- der erste Eintrag in `befunde`.
 
-    Seit das 10-Prozent-Band gestrichen ist, faellt beides zusammen: Es gibt
-    keine Stufenfolge mehr, die einen spaeteren Eintrag nach vorn holen
-    koennte. Das Feld bleibt trotzdem, weil es den **Zweck** benennt -- eine
+    Seit das 10-Prozent-Band gestrichen ist, fällt beides zusammen: Es gibt
+    keine Stufenfolge mehr, die einen späteren Eintrag nach vorn holen
+    könnte. Das Feld bleibt trotzdem, weil es den **Zweck** benennt -- eine
     Liste ist eine Ordnung, eine Empfehlung ist eine Aussage.
     """
 
@@ -200,8 +200,8 @@ class Ausrichtungsvorschlag:
     """Was beim Aufbau der Ausrichtungen aufgefallen ist, mit Namen davor.
 
     Die erwartete Warnung zur groberen Voxelkante ist herausgenommen -- sie
-    gehoert zur Methode. Alles andere geht durch; eine Warnung, die bei der
-    Kurzrechnung verschwindet, waere eine, die der Nutzer nie sieht.
+    gehört zur Methode. Alles andere geht durch; eine Warnung, die bei der
+    Kurzrechnung verschwindet, wäre eine, die der Nutzer nie sieht.
     """
 
     @property
@@ -219,8 +219,8 @@ class Ausrichtungsvorschlag:
         zeilen = [
             f"  {'>' if b is self.empfohlen else ' '} {b.name:<20}"
             f"Zwischenschicht {b.zwischenschicht:7.3f}   "
-            f"ueber {SCHWELLE:g}: {b.anteil_ueber_schwelle:6.1%}   "
-            f"Stuetzbedarf {b.stuetzbedarf:6.1%}   "
+            f"über {SCHWELLE:g}: {b.anteil_ueber_schwelle:6.1%}   "
+            f"Stützbedarf {b.stuetzbedarf:6.1%}   "
             f"Bett {b.bettflaeche_mm2:8.1f} mm^2"
             for b in self.befunde
         ]
@@ -230,9 +230,9 @@ class Ausrichtungsvorschlag:
         )
         kopf += (
             "\n  Der Abstand sagt **nicht**, wie viel besser das Ergebnis wird: An drei "
-            "Teilen gemessen entsprachen Verhaeltnisse von 2,4 bis 9,5 in der "
-            "Kurzrechnung nach der Optimierung nur 1,004 bis 1,8. Stuetzbedarf und "
-            "Bettflaeche stehen daneben, damit du sie abwaegen kannst."
+            "Teilen gemessen entsprachen Verhältnisse von 2,4 bis 9,5 in der "
+            "Kurzrechnung nach der Optimierung nur 1,004 bis 1,8. Stützbedarf und "
+            "Bettfläche stehen daneben, damit du sie abwägen kannst."
         )
         if self.warnungen:
             zeilen.append("  Warnungen:")
@@ -337,7 +337,7 @@ def bewerte_festigkeit(
         raise ValueError(
             "In dieser Ausrichtung liegt jedes Element in einer Lasteinleitungszone "
             "oder in einer leeren Zone. Die Kurzrechnung kann sie nicht bewerten -- "
-            "das Bauteil ist zu klein gegenueber den Auswahlen."
+            "das Bauteil ist zu klein gegenüber den Auswahlen."
         )
 
     operator = FEOperator(gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs)
@@ -415,14 +415,14 @@ def stuetzbedarf(netz, winkel_grad: float, bett_toleranz_mm: float = BETT_TOLERA
     """
     if not 0.0 <= winkel_grad < 90.0:
         raise ValueError(
-            f"Der Ueberhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist {winkel_grad}."
+            f"Der Überhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist {winkel_grad}."
         )
     normalen = np.asarray(netz.face_normals, dtype=np.float64)
     flaechen = np.asarray(netz.area_faces, dtype=np.float64)
     gesamt = float(flaechen.sum())
     if gesamt <= 0.0:
         raise ValueError(
-            "Das Netz hat keine Oberflaeche. Ohne sie laesst sich kein Stuetzbedarf bestimmen."
+            "Das Netz hat keine Oberfläche. Ohne sie lässt sich kein Stützbedarf bestimmen."
         )
     nach_unten = normalen[:, 2] < 0.0
     neigung = np.degrees(np.arcsin(np.clip(-normalen[:, 2], 0.0, 1.0)))
