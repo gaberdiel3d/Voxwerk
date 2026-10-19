@@ -147,3 +147,120 @@ class TestWasDerDialogZurueckgibt:
 
         fenster._reduktion.setValue(42)
         assert fenster.aktuelle_konfiguration().ziel.wert == pytest.approx(42.0)
+
+
+class TestMarkierungenKommenInDieKonfiguration:
+    """Vom Klick bis in die Datei -- ohne zu klicken.
+
+    Geklickt wird im Spike (`spikes/m8_markieren.py`); dort ist geprueft,
+    dass Bildschirmpunkt, Zelle und Normale zusammenpassen. Hier geht es um
+    das Stueck danach: Was das Fenster aus einer Markierung macht.
+    """
+
+    def _geladen(self, fenster):
+        from strukturoptimierer.config.lesen import lies_konfiguration
+
+        k = lies_konfiguration(BEISPIEL)
+        fenster.pfad = BEISPIEL
+        fenster.konfiguration = k
+        fenster._fuelle_felder()
+        return k
+
+    def test_ein_markiertes_lager_kommt_dazu(self, fenster):
+        import numpy as np
+
+        from strukturoptimierer.ui.klick import auswahl_aus_klick
+
+        k = self._geladen(fenster)
+        system = _system()
+        angabe = auswahl_aus_klick(system, (1.0, 2.0, 3.0), (0.0, 0.0, 1.0), art="lager")
+        fenster._neue.append(("lager", "neues_lager", angabe, None))
+
+        zurueck = fenster.aktuelle_konfiguration()
+        assert len(zurueck.lager) == len(k.lager) + 1
+        assert zurueck.lager[-1].name == "neues_lager"
+        assert np.allclose(zurueck.lager[-1].auswahl.werte["punkt_mm"], [1.0, 2.0, 3.0])
+
+    def test_was_in_der_datei_stand_bleibt_stehen(self, fenster):
+        """Ein Klick ergaenzt die Aufgabe, er wirft nichts weg.
+
+        Still zu loeschen waere die unangenehmste Art, Arbeit zu verlieren.
+        """
+        from strukturoptimierer.ui.klick import auswahl_aus_klick
+
+        k = self._geladen(fenster)
+        fenster._neue.append(
+            ("lager", "dazu", auswahl_aus_klick(_system(), (0, 0, 0), (0, 0, 1), "lager"), None)
+        )
+        zurueck = fenster.aktuelle_konfiguration()
+        alte = [lg.name for lg in k.lager]
+        neue = [lg.name for lg in zurueck.lager]
+        assert alte == neue[: len(alte)]
+
+    def test_eine_kraft_bekommt_ihren_betrag_und_zeigt_hinein(self, fenster):
+        """Die Richtung folgt aus der Flaeche, der Betrag nicht.
+
+        Angeklickt wird die Aussenseite; ein positiver Betrag soll in das
+        Bauteil hineindruecken, die Kraft also **entgegen** der
+        Flaechennormalen zeigen.
+        """
+        import numpy as np
+
+        from strukturoptimierer.ui.klick import auswahl_aus_klick
+
+        self._geladen(fenster)
+        angabe = auswahl_aus_klick(_system(), (0.0, 0.0, 10.0), (0.0, 0.0, 1.0), art="kraft")
+        fenster._neue.append(("kraft", "druck_von_oben", angabe, 250.0))
+
+        kraft = fenster.aktuelle_konfiguration().kraefte[-1]
+        assert kraft.name == "druck_von_oben"
+        assert np.allclose(kraft.kraft_N, [0.0, 0.0, -250.0])
+        assert np.allclose(kraft.moment_Nmm, [0.0, 0.0, 0.0])
+
+    def test_eine_bettflaeche_kommt_dazu(self, fenster):
+        from strukturoptimierer.ui.klick import bettflaeche_aus_klick
+
+        k = self._geladen(fenster)
+        flaeche = bettflaeche_aus_klick(_system(), (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), "neu")
+        fenster._neue.append(("bettflaeche", flaeche, None, None))
+
+        zurueck = fenster.aktuelle_konfiguration()
+        assert len(zurueck.bettflaechen) == len(k.bettflaechen) + 1
+        assert zurueck.bettflaechen[-1].name == "neu"
+
+    def test_das_ergebnis_laesst_sich_schreiben_und_wieder_lesen(self, fenster, tmp_path):
+        """Die Probe, die zaehlt: Eine angeklickte Aufgabe muss eine
+        gueltige Konfigurationsdatei ergeben."""
+        import shutil
+
+        from strukturoptimierer.config.lesen import lies_konfiguration
+        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from strukturoptimierer.ui.klick import auswahl_aus_klick
+
+        self._geladen(fenster)
+        fenster._neue.append(
+            (
+                "kraft",
+                "seitlich",
+                auswahl_aus_klick(_system(), (5.0, 0.0, 5.0), (0.0, -1.0, 0.0), "kraft"),
+                80.0,
+            )
+        )
+        (tmp_path / "materials").mkdir()
+        shutil.copy(
+            WURZEL / "materials" / "pla_basic.yaml",
+            tmp_path / "materials" / "pla_basic.yaml",
+        )
+        ziel = schreibe_konfiguration(tmp_path / "lauf.yaml", fenster.aktuelle_konfiguration())
+        wieder = lies_konfiguration(ziel)
+        assert wieder.kraefte[-1].name == "seitlich"
+
+
+def _system():
+    """Ein Druckkoordinatensystem ohne Drehung -- die Drehung selbst prueft
+    `tests/test_ui_klick.py`."""
+    import numpy as np
+
+    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+
+    return Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe")

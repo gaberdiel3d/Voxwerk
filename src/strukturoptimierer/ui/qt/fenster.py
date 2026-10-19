@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from strukturoptimierer.config.lesen import lies_konfiguration, vorgabenwarnungen
@@ -41,6 +42,7 @@ from strukturoptimierer.ui.eingabe import (
     massenbild,
     reduktion_aus_zielmasse,
 )
+from strukturoptimierer.ui.klick import ARTEN, auswahl_aus_klick, bettflaeche_aus_klick
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
@@ -70,6 +72,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._laufwerk: Laufwerk | None = None
         self._ergebnisnetz: Path | None = None
         self._seiten: set[QtWidgets.QDialog] = set()
+        # Was angeklickt wurde und noch nicht in der Datei steht.
+        self._neue: list[tuple] = []
         self._veraltet = False
 
         self._baue_menue()
@@ -232,10 +236,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         anordnung = QtWidgets.QVBoxLayout(rahmen)
         anordnung.setContentsMargins(0, 0, 0, 0)
 
+        kopf = QtWidgets.QHBoxLayout()
         self._ansichtswahl = QtWidgets.QComboBox()
         self._ansichtswahl.addItem("Entwurfsraum")
         self._ansichtswahl.currentTextChanged.connect(self._ansicht_gewaehlt)
-        anordnung.addWidget(self._ansichtswahl)
+        kopf.addWidget(QtWidgets.QLabel("Ansicht"))
+        kopf.addWidget(self._ansichtswahl)
+
+        # **Markieren ist voreingestellt aus.** Wer dreht und zoomt, soll
+        # nicht versehentlich Lager setzen; ein Klick ins Bauteil muss erst
+        # verlangt werden.
+        self._markiermodus = QtWidgets.QComboBox()
+        self._markiermodus.addItem("aus")
+        self._markiermodus.addItems(ARTEN)
+        kopf.addWidget(QtWidgets.QLabel("Markieren"))
+        kopf.addWidget(self._markiermodus)
+        kopf.addStretch(1)
+        anordnung.addLayout(kopf)
 
         senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
@@ -255,6 +272,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         anordnung.addWidget(senkrecht)
         self.ansicht.add_axes()
+        self.ansicht.track_click_position(self._angeklickt, side="left")
         return rahmen
 
     # ----------------------------------------------------------------- #
@@ -504,8 +522,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         k = self.konfiguration
         assert k is not None
+        lager, kraefte, bettflaechen = self._markierungen(k)
         return replace(
             k,
+            lager=lager,
+            kraefte=kraefte,
+            bettflaechen=bettflaechen,
             drucker=DruckerVorgaben(
                 schichthoehe_mm=self._schichthoehe.value(),
                 ueberhangwinkel_grad=self._winkel.value(),
@@ -535,6 +557,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QApplication.restoreOverrideCursor()
 
         self._veraltet = False
+        # **Die Markierungen stecken jetzt in der Aufgabe.** Sie noch einmal
+        # dazuzunehmen hiesse, sie beim naechsten Uebernehmen zu verdoppeln.
+        if self._neue:
+            self.konfiguration = self.aktuelle_konfiguration()
+            self._neue.clear()
         # **Ein altes Ergebnis passt nicht mehr zu einem neuen Gitter.** Es
         # stehen zu lassen hiesse, ein Bauteil zu zeigen, das zu den Zahlen
         # daneben nicht gehoert.
@@ -578,6 +605,108 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is not None:
             self.ansicht.reset_camera()
 
+    def _angeklickt(self, *_args) -> None:
+        """Ein Klick in der Modellansicht -- Lager, Kraft oder Bettflaeche.
+
+        Der Treffer kommt von `vtkCellPicker`: Aus der Bildschirmkoordinate
+        folgt die getroffene Zelle, aus ihr die Flaechennormale. Die
+        Umrechnung ins CAD-System macht `ui.klick` -- hier wird nicht
+        gerechnet.
+        """
+        art = self._markiermodus.currentText()
+        if art == "aus" or self.aufbau is None:
+            return
+
+        treffer = self._picke()
+        if treffer is None:
+            self.statusBar().showMessage("Daneben -- es wurde keine Flaeche getroffen.", 4000)
+            return
+        ort, normale = treffer
+
+        try:
+            if art == "bettflaeche":
+                name = self._frage_nach_namen("Bettflaeche", f"richtung{len(self._neue) + 1}")
+                if name is None:
+                    return
+                flaeche = bettflaeche_aus_klick(self.aufbau.system, ort, normale, name=name)
+                self._neue.append(("bettflaeche", flaeche, None, None))
+                self.statusBar().showMessage(
+                    f"Bettflaeche '{flaeche.name}' vorgemerkt: Punkt "
+                    f"{_punkttext(flaeche.punkt_mm)}, Normale {_punkttext(flaeche.normale)} "
+                    "(im CAD-System).",
+                    8000,
+                )
+            else:
+                name = self._frage_nach_namen(art.capitalize(), f"{art}{len(self._neue) + 1}")
+                if name is None:
+                    return
+                angabe = auswahl_aus_klick(self.aufbau.system, ort, normale, art=art)
+                betrag = None
+                if art == "kraft":
+                    # **Der Betrag laesst sich nicht anklicken.** Die
+                    # Richtung folgt aus der Flaeche, die Groesse nicht --
+                    # und sie zu raten waere ein stiller Standardwert in
+                    # genau der Zahl, an der der Festigkeitsnachweis haengt.
+                    betrag, ok = QtWidgets.QInputDialog.getDouble(
+                        self,
+                        "Kraft",
+                        "Betrag in N (positiv druckt in das Bauteil hinein):",
+                        100.0,
+                        -1e9,
+                        1e9,
+                        2,
+                    )
+                    if not ok:
+                        return
+                self._neue.append((art, name, angabe, betrag))
+                self.statusBar().showMessage(
+                    f"{art.capitalize()} '{name}' vorgemerkt: Ebene durch "
+                    f"{_punkttext(angabe.werte['punkt_mm'])}, Normale "
+                    f"{_punkttext(angabe.werte['normale'])} (im CAD-System).",
+                    8000,
+                )
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, "Markieren", str(fehler))
+            return
+
+        self._protokolliere(f"Markiert: {self._neue[-1][0]} -- {self.statusBar().currentMessage()}")
+
+    def _picke(self):
+        """Die getroffene Stelle und ihre Normale, oder None."""
+        from vtkmodules.vtkRenderingCore import vtkCellPicker
+
+        x, y = self.ansicht.interactor.GetRenderWindow().GetInteractor().GetEventPosition()
+        picker = vtkCellPicker()
+        picker.SetTolerance(0.0005)
+        if not picker.Pick(float(x), float(y), 0.0, self.ansicht.renderer):
+            return None
+        zelle = picker.GetCellId()
+        netz = picker.GetDataSet()
+        if zelle < 0 or netz is None:
+            return None
+        normalen = netz.GetCellData().GetNormals()
+        if normalen is None:
+            import pyvista as pv
+
+            flaeche = (
+                pv.wrap(netz)
+                .extract_surface()
+                .compute_normals(cell_normals=True, point_normals=False)
+            )
+            normale = flaeche.cell_normals[min(zelle, flaeche.n_cells - 1)]
+        else:
+            normale = normalen.GetTuple(zelle)
+        return picker.GetPickPosition(), normale
+
+    def _frage_nach_namen(self, was: str, vorschlag: str) -> str | None:
+        """Ein Name gehoert dazu -- er steht spaeter in der Datei."""
+        name, ok = QtWidgets.QInputDialog.getText(
+            self, was, f"Name fuer diese {was}:", text=vorschlag
+        )
+        if not ok or not name.strip():
+            return None
+        return name.strip()
+
     def _ansicht_gewaehlt(self, name: str) -> None:
         """Zwischen Entwurfsraum und Ergebnis umschalten."""
         if self.aufbau is None:
@@ -593,6 +722,42 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         bericht = pruefansicht(self.aufbau.aufgabe, warnungen=self.aufbau.warnungen)
         self._zeige_seite("Pruefansicht", als_html(bericht))
+
+    def _markierungen(self, k):
+        """Die angeklickten Lager, Kraefte und Bettflaechen dazunehmen.
+
+        **Dazu, nicht statt.** Was in der Datei steht, bleibt stehen -- ein
+        Klick ergaenzt die Aufgabe, er wirft nichts weg. Wer etwas loeschen
+        will, tut das in der Datei; das still zu tun waere die
+        unangenehmste Art, Arbeit zu verlieren.
+        """
+        from strukturoptimierer.config.lesen import KraftAngabe, LagerAngabe
+
+        lager = list(k.lager)
+        kraefte = list(k.kraefte)
+        bettflaechen = list(k.bettflaechen)
+
+        for eintrag in self._neue:
+            art = eintrag[0]
+            if art == "bettflaeche":
+                bettflaechen.append(eintrag[1])
+            elif art == "lager":
+                lager.append(LagerAngabe(name=eintrag[1], auswahl=eintrag[2]))
+            elif art == "kraft":
+                _, name, angabe, betrag = eintrag
+                # Die Richtung zeigt aus dem Bauteil heraus; ein positiver
+                # Betrag soll hineindruecken.
+                richtung = -np.asarray(angabe.werte["normale"], dtype=float)
+                kraefte.append(
+                    KraftAngabe(
+                        name=name,
+                        lastfall=max((kr.lastfall for kr in kraefte), default=0) or 1,
+                        auswahl=angabe,
+                        kraft_N=richtung * float(betrag),
+                        moment_Nmm=np.zeros(3),
+                    )
+                )
+        return tuple(lager), tuple(kraefte), tuple(bettflaechen)
 
     def _generieren(self) -> None:
         """Speichert die Einstellungen und faehrt den Lauf.
@@ -715,6 +880,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         ziel = schreibe_konfiguration(name, self.aktuelle_konfiguration())
         self.statusBar().showMessage(f"Gespeichert: {ziel}", 6000)
+
+
+def _punkttext(werte) -> str:
+    """Drei Zahlen kurz und lesbar."""
+    return "(" + ", ".join(f"{float(w):.1f}" for w in werte) + ")"
 
 
 def _anzahl(n: int, einzahl: str, mehrzahl: str) -> str:
