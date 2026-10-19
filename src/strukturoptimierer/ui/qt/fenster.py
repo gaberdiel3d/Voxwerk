@@ -48,6 +48,14 @@ from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
 from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
+from strukturoptimierer.ui.qt.uebersetzen import Uebersetzer
+from strukturoptimierer.ui.sprache import (
+    NAMEN,
+    SPRACHEN,
+    setze_sprache,
+    sprache,
+    uebersetze,
+)
 
 HILFE = """<h2>Strukturoptimierer</h2>
 <p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.
@@ -96,6 +104,10 @@ SCHIEBER_JE_MM = 100
 KLEINSTE_KANTE_MM = 0.1
 
 
+HINWEIS_SPRACHE = "Meldungen der Rechnung bleiben deutsch."
+"""Was die Umschaltung **nicht** mitnimmt -- siehe `_sprache_umstellen`."""
+
+
 class Hauptfenster(QtWidgets.QMainWindow):
     """Dialog links, Modellansicht rechts."""
 
@@ -118,8 +130,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._neue: list[tuple] = []
         self._veraltet = False
 
+        from PySide6.QtCore import QSettings
+
+        self._einstellungen = QSettings("Strukturoptimierer", "Oberflaeche")
+        gemerkt = self._einstellungen.value("sprache", "de")
+        if gemerkt in SPRACHEN:
+            setze_sprache(str(gemerkt))
+
         self._baue_menue()
         self._baue_inhalt()
+        # **Erst bauen, dann uebersetzen.** Der Uebersetzer liest die
+        # deutschen Urtexte aus dem fertigen Fenster; vorher gaebe es
+        # nichts zu lesen.
+        self._uebersetzer = Uebersetzer(self)
+        self._uebersetzer.anwenden()
         self._setze_bedienbar(False)
         if pfad is not None:
             self.oeffne(Path(pfad))
@@ -144,6 +168,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         schliessen = QtGui.QAction("Schlie&ssen", self)
         schliessen.triggered.connect(self.close)
         datei.addAction(schliessen)
+
+        # **Die Sprache ist eine Einstellung des Nutzers, nicht des
+        # Projekts.** Sie gehoert deshalb nicht in die Konfigurationsdatei
+        # -- die beschreibt ein Bauteil -- sondern in die Ablage, die Qt
+        # dafuer vorsieht, und gilt dann fuer jedes Projekt.
+        menue = self.menuBar().addMenu("&Sprache")
+        self._sprachwahl = QtGui.QActionGroup(self)
+        self._sprachwahl.setExclusive(True)
+        for kuerzel in SPRACHEN:
+            eintrag = QtGui.QAction(NAMEN[kuerzel], self, checkable=True)
+            eintrag.setData(kuerzel)
+            eintrag.setChecked(kuerzel == sprache())
+            eintrag.triggered.connect(lambda _geprueft, k=kuerzel: self._sprache_umstellen(k))
+            self._sprachwahl.addAction(eintrag)
+            menue.addAction(eintrag)
 
     def _baue_inhalt(self) -> None:
         geteilt = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
@@ -393,6 +432,39 @@ class Hauptfenster(QtWidgets.QMainWindow):
     # Laden
     # ----------------------------------------------------------------- #
 
+    def _sprache_umstellen(self, kuerzel: str) -> None:
+        """Sprache wechseln und das Fenster neu beschriften.
+
+        Bei einer anderen Sprache als Deutsch sagt die Statuszeile, was
+        **nicht** mitwechselt: Die Meldungen der Rechnung bleiben
+        deutsch. Das Konzept verlangt deutsche Fehlermeldungen, und eine
+        halb uebersetzte Meldung waere schlechter als eine ganze. Ein
+        Nutzer, der das nicht weiss, haelt die deutsche Meldung mitten in
+        einer englischen Oberflaeche fuer einen Fehler des Programms.
+        """
+        setze_sprache(kuerzel)
+        self._einstellungen.setValue("sprache", kuerzel)
+        self._uebersetzer.nachtragen()
+        self._uebersetzer.anwenden()
+        self._beschrifte_neu()
+        if kuerzel != "de":
+            self.statusBar().showMessage(uebersetze(HINWEIS_SPRACHE), 10000)
+
+    def _beschrifte_neu(self) -> None:
+        """Was nicht aus einem festen Text kommt, neu erzeugen.
+
+        Die Zusammenfassungen der Bereiche, die Massenanzeige und die
+        Zeile unter dem Voxelschieber entstehen aus Zahlen; sie stehen in
+        keinem Katalog und muessen neu gebaut werden.
+        """
+        for bereich in (self._optimierung, self._drucker, self._material):
+            bereich.aktualisiere()
+        if self.aufbau is not None:
+            self._zeige_massen()
+            self._zeige_voxel()
+        if self.konfiguration is not None:
+            self._bauteil_beschriften()
+
     def _oeffnen_waehlen(self) -> None:
         name, _ = QtWidgets.QFileDialog.getOpenFileName(
             self, "Konfiguration oeffnen", "", "Konfiguration (*.yaml *.yml)"
@@ -474,11 +546,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         ):
             feld.blockSignals(False)
 
+        self._bauteil_beschriften()
+
+    def _bauteil_beschriften(self) -> None:
+        """Die Kopfzeile ueber dem Dialog -- sie enthaelt Zahlen und Namen."""
+        from strukturoptimierer.ui.sprache import uebersetze
+
+        k = self.konfiguration
+        if k is None:
+            return
+        bereiche = _anzahl(
+            len(k.geschuetzt),
+            uebersetze("geschützter Bereich"),
+            uebersetze("geschützte Bereiche"),
+        )
         self._bauteil.setText(
-            f"<b>{k.bauraum_datei.name}</b><br>Lage: {k.richtung_wahl}, "
-            f"{_anzahl(len(k.lager), 'Lager', 'Lager')}, "
-            f"{_anzahl(len(k.kraefte), 'Kraft', 'Kräfte')}, "
-            f"{_anzahl(len(k.geschuetzt), 'geschützter Bereich', 'geschützte Bereiche')}"
+            f"<b>{k.bauraum_datei.name}</b><br>{uebersetze('Lage')}: "
+            f"{k.richtung_wahl}, "
+            f"{_anzahl(len(k.lager), uebersetze('Lager'), uebersetze('Lager'))}, "
+            f"{_anzahl(len(k.kraefte), uebersetze('Kraft'), uebersetze('Kräfte'))}, "
+            f"{bereiche}"
         )
 
     def _setze_bedienbar(self, an: bool) -> None:

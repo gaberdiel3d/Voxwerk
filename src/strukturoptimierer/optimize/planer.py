@@ -439,7 +439,18 @@ class Schaetzung:
 
 
 def zahl_als_text(n: int) -> str:
-    """Eine ganze Zahl mit Punkt als Tausendertrenner."""
+    """Eine ganze Zahl mit dem Tausendertrenner der eingestellten Sprache.
+
+    Deutsch trennt mit Punkt, Englisch mit Komma. Das ist keine
+    Schoenheitsfrage: "12.000" liest ein englischer Leser als zwoelf.
+
+    Der Import steht in der Funktion und nicht am Modulkopf: `ui`
+    holt sich `optimize`, ein Import oben waere ein Ring.
+    """
+    from strukturoptimierer.ui.sprache import sprache
+
+    if sprache() == "en":
+        return f"{n:,}"
     return f"{n:,}".replace(",", ".")
 
 

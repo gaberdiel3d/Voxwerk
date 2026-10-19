@@ -98,51 +98,79 @@ td.anmerkung { color: #7a7a7a; }
 
 
 def _tabelle(zeilen: list[Zeile]) -> str:
+    """Die Tabelle eines Abschnitts.
+
+    **Alle drei Spalten gehen durch den Katalog.** Bei Name und
+    Anmerkung ist das selbstverständlich. Beim Wert war es zuerst
+    nicht vorgesehen -- "125,66 g" heißt in jeder Sprache dasselbe.
+    Es stehen dort aber auch ganze Sätze ("nicht angegeben", "wird
+    im Lauf gemessen"), und die blieben sonst als einzige deutsch
+    mitten im englischen Bericht stehen. Eine Zahl kann dabei nicht
+    verloren gehen: `uebersetze` ersetzt nur, was wörtlich im
+    Katalog steht, und Zahlen stehen dort nicht.
+    """
+    from strukturoptimierer.ui.sprache import uebersetze
+
     if not zeilen:
         return ""
     teile = ["<table>"]
     for zeile in zeilen:
         anmerkung = (
-            f'<td class="anmerkung">{html.escape(zeile.anmerkung)}</td>'
+            f'<td class="anmerkung">{html.escape(uebersetze(zeile.anmerkung))}</td>'
             if zeile.anmerkung
             else "<td></td>"
         )
         teile.append(
-            f"<tr><th>{html.escape(zeile.name)}</th>"
-            f'<td class="wert">{html.escape(zeile.wert)}</td>{anmerkung}</tr>'
+            f"<tr><th>{html.escape(uebersetze(zeile.name))}</th>"
+            f'<td class="wert">{html.escape(uebersetze(zeile.wert))}</td>'
+            f"{anmerkung}</tr>"
         )
     teile.append("</table>")
     return "\n".join(teile)
 
 
 def als_html(bericht: Bericht) -> str:
-    """Baut den Bericht als eigenstaendige HTML-Seite."""
+    """Baut den Bericht als eigenstaendige HTML-Seite.
+
+    **Uebersetzt wird hier, nicht beim Bauen des Berichts.** Ein
+    `Abschnitt` traegt deutschen Text; welche Sprache ein Leser sieht,
+    entscheidet sich erst beim Anzeigen. So bleibt der Bericht dieselbe
+    Sache, gleich in welcher Sprache er herauskommt -- und die Engine
+    muss von Sprachen nichts wissen.
+
+    Ohne Eintrag im Katalog bleibt der deutsche Satz stehen; die
+    Begruendung steht in `ui/sprache.py`.
+    """
+    from strukturoptimierer.ui.sprache import sprache, uebersetze
+
     erzeugt = bericht.erzeugt or datetime.now().strftime("%d.%m.%Y %H:%M")
+    titel = uebersetze(bericht.titel)
     teile = [
         "<!doctype html>",
-        '<html lang="de">',
+        f'<html lang="{sprache()}">',
         "<head>",
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f"<title>{html.escape(bericht.titel)}</title>",
+        f"<title>{html.escape(titel)}</title>",
         f"<style>{_STIL}</style>",
         "</head>",
         "<body>",
-        f"<h1>{html.escape(bericht.titel)}</h1>",
-        f'<p class="erzeugt">Erzeugt am {html.escape(erzeugt)}</p>',
+        f"<h1>{html.escape(titel)}</h1>",
+        f'<p class="erzeugt">{html.escape(uebersetze("Erzeugt am"))} {html.escape(erzeugt)}</p>',
     ]
 
     if bericht.warnungen:
-        teile.append("<h2>Warnungen</h2>")
+        teile.append(f"<h2>{html.escape(uebersetze('Warnungen'))}</h2>")
         for warnung in bericht.warnungen:
-            teile.append(f'<div class="warnung">{html.escape(warnung)}</div>')
+            teile.append(f'<div class="warnung">{html.escape(uebersetze(warnung))}</div>')
 
     for abschnitt in bericht.abschnitte:
-        teile.append(f"<h2>{html.escape(abschnitt.titel)}</h2>")
+        teile.append(f"<h2>{html.escape(uebersetze(abschnitt.titel))}</h2>")
         if abschnitt.offen:
-            teile.append(f'<p class="offen">{html.escape(abschnitt.hinweis or NOCH_NICHT)}</p>')
+            hinweis = uebersetze(abschnitt.hinweis or NOCH_NICHT)
+            teile.append(f'<p class="offen">{html.escape(hinweis)}</p>')
         elif abschnitt.hinweis:
-            teile.append(f'<p class="hinweis">{html.escape(abschnitt.hinweis)}</p>')
+            teile.append(f'<p class="hinweis">{html.escape(uebersetze(abschnitt.hinweis))}</p>')
         teile.append(_tabelle(abschnitt.zeilen))
 
     teile.extend(["</body>", "</html>", ""])

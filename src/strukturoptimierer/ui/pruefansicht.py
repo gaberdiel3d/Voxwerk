@@ -49,6 +49,7 @@ from strukturoptimierer.strength.geglaettet import EPS_ANTEIL
 from strukturoptimierer.strength.pruefung import GRENZE, SCHWELLE
 from strukturoptimierer.strength.spannung import SPANNUNGSEXPONENT
 from strukturoptimierer.ui.eingabe import groesste_voxelgroesse_mm, massenbild
+from strukturoptimierer.ui.sprache import uebersetze
 
 if TYPE_CHECKING:
     from strukturoptimierer.core import Aufgabe
@@ -179,7 +180,7 @@ def _aufgabe_in_bericht(bericht: Bericht, aufgabe: Aufgabe, g) -> None:
             Zeile(
                 "Gitter",
                 f"{gitter.nelx} x {gitter.nely} x {gitter.nelz}",
-                f"Voxelkante {gitter.h_mm:.3g} mm",
+                f"{uebersetze('Voxelkante')} {gitter.h_mm:.3g} mm",
             ),
             Zeile("Elemente", zahl_als_text(g.elemente), "das ganze Gitter"),
             Zeile(
@@ -192,12 +193,12 @@ def _aufgabe_in_bericht(bericht: Bericht, aufgabe: Aufgabe, g) -> None:
             Zeile(
                 "Freiheitsgrade",
                 zahl_als_text(g.freiheitsgrade),
-                f"davon frei: {zahl_als_text(g.freie_freiheitsgrade)}",
+                f"{uebersetze('davon frei')}: {zahl_als_text(g.freie_freiheitsgrade)}",
             ),
             Zeile(
                 "Matrixeinträge",
                 zahl_als_text(g.matrixeintraege),
-                f"{g.matrixspeicher_mb:.1f} MB allein für die Systemmatrix",
+                f"{g.matrixspeicher_mb:.1f} MB {uebersetze('allein für die Systemmatrix')}",
             ),
             Zeile("Lastfälle", str(g.lastfaelle), "je Lastfall eine Lösung je Iteration"),
         ]
@@ -218,6 +219,7 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     m = aufgabe.material
     a = bericht.abschnitt("Werkstoff")
     qualitaet = {1: "Datenblatt oder Beispiel", 2: "teilweise gemessen", 3: "gemessen"}
+    stufe = uebersetze(qualitaet.get(m.datenqualitaet, "unbekannt"))
     a.zeilen.extend(
         [
             Zeile("Werkstoff", m.name, "aus dem Materialprofil"),
@@ -228,7 +230,7 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             ),
             Zeile(
                 "Datenqualität",
-                f"{m.datenqualitaet} -- {qualitaet.get(m.datenqualitaet, 'unbekannt')}",
+                f"{m.datenqualitaet} -- {stufe}",
                 "wie weit den Kennwerten zu trauen ist",
             ),
             Zeile(
@@ -321,7 +323,7 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile("Schichthöhe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
             Zeile(
                 "Überhangwinkel",
-                f"{d.ueberhangwinkel_grad:.3g} Grad",
+                f"{d.ueberhangwinkel_grad:.3g} {uebersetze('Grad')}",
                 "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht",
             ),
             Zeile(
@@ -342,12 +344,12 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile(
                 "Filterradius R_z",
                 f"{R_Z_FAKTOR * d.schichthoehe_mm:.3g} mm",
-                f"{R_Z_FAKTOR:g} * Schichthöhe",
+                f"{R_Z_FAKTOR:g} * {uebersetze('Schichthöhe')}",
             ),
             Zeile(
                 "größte sinnvolle Voxelgröße",
                 f"{grenze:.3g} mm",
-                f"d_min / 3; eingestellt sind {aufgabe.gitter.h_mm:.3g} mm",
+                f"d_min / 3; {uebersetze('eingestellt sind')} {aufgabe.gitter.h_mm:.3g} mm",
             ),
         ]
     )
@@ -381,7 +383,7 @@ def _zeit_in_bericht(bericht: Bericht, k: Konstanten, schaetzung) -> None:
             Zeile(
                 "Rechenzeit gesamt",
                 dauer_als_text(schaetzung.sekunden_gesamt),
-                f"bei {schaetzung.iterationen} Iterationen",
+                f"{uebersetze('bei')} {schaetzung.iterationen} {uebersetze('Iterationen')}",
             ),
             Zeile(
                 "Speicher (Löser)",

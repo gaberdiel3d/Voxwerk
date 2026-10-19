@@ -1,0 +1,223 @@
+"""Deutsch oder Englisch.
+
+Der Nutzer hat eine Umschaltung gewünscht. Übersetzt wird **an der
+Anzeigegrenze** -- im HTML-Erzeuger des Berichts und beim Beschriften der
+Bedienteile -- und nicht an den 784 Stellen, an denen Text entsteht. Das
+hält die Engine frei von Sprachfragen: Eine Fehlermeldung aus der Rechnung
+bleibt, was sie ist.
+
+**Was diese Tests festhalten**, und warum gerade das:
+
+* Der deutsche Text ist der Schlüssel. Fehlt ein Eintrag, bleibt Deutsch
+  stehen -- das ist die ehrlichere Voreinstellung als ein leerer Platz.
+* Umschalten geht **in beide Richtungen**. Beim ersten Versuch nicht: Der
+  Übersetzer las nach dem Wechsel den englischen Text als Urtext ein, und
+  zurück auf Deutsch fand der Katalog nichts mehr. Die Knöpfe blieben
+  englisch.
+* Der Katalog enthält keinen Eintrag, der auf sich selbst zeigt -- das
+  wäre ein vergessener Satz, der wie eine Übersetzung aussieht.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from strukturoptimierer.optimize.planer import zahl_als_text
+from strukturoptimierer.report.bericht import Abschnitt, Bericht, Zeile, als_html
+from strukturoptimierer.ui.sprache import (
+    KATALOG,
+    NAMEN,
+    SPRACHEN,
+    UNUEBERSETZT,
+    setze_sprache,
+    sprache,
+    uebersetze,
+)
+
+
+@pytest.fixture(autouse=True)
+def wieder_deutsch():
+    """Jeder Test beginnt und endet auf Deutsch."""
+    setze_sprache("de")
+    yield
+    setze_sprache("de")
+
+
+class TestDieUmschaltung:
+    def test_deutsch_ist_die_voreinstellung(self):
+        assert sprache() == "de"
+
+    def test_auf_englisch_und_zurueck(self):
+        setze_sprache("en")
+        assert sprache() == "en"
+        setze_sprache("de")
+        assert sprache() == "de"
+
+    def test_eine_unbekannte_sprache_wird_abgelehnt(self):
+        """Lieber eine Meldung als still Deutsch, wenn jemand 'fr' einstellt."""
+        with pytest.raises(ValueError, match="fr"):
+            setze_sprache("fr")
+
+    def test_jede_sprache_hat_einen_namen_fuers_menue(self):
+        assert set(NAMEN) == set(SPRACHEN)
+
+
+class TestDerKatalog:
+    def test_auf_deutsch_kommt_der_text_unveraendert_zurueck(self):
+        assert uebersetze("Voxelgröße") == "Voxelgröße"
+
+    def test_auf_englisch_wird_uebersetzt(self):
+        setze_sprache("en")
+        assert uebersetze("Voxelgröße") == "Voxel size"
+
+    def test_ohne_eintrag_bleibt_der_deutsche_text_stehen(self):
+        """Ein leerer Platz wäre schlimmer: Der Leser sähe gar nichts."""
+        setze_sprache("en")
+        satz = "Ein Satz, der mit Sicherheit nicht im Katalog steht."
+        assert uebersetze(satz) == satz
+
+    def test_kein_eintrag_zeigt_auf_sich_selbst(self):
+        """Ein Eintrag "Material" -> "Material" ist richtig; einer, der nur
+        aus Versehen gleich blieb, wäre ein vergessener Satz. Geprüft wird
+        deshalb nur, dass kein **deutscher** Satz unübersetzt dasteht --
+        erkennbar an Umlauten oder typisch deutschen Wörtern.
+        """
+        verdaechtig = [
+            d
+            for d, e in KATALOG.items()
+            if d == e and (any(c in d for c in "äöüß") or " der " in d or " die " in d)
+        ]
+        assert not verdaechtig, verdaechtig
+
+    def test_die_unuebersetzten_zeichen_bleiben_gleich(self):
+        setze_sprache("en")
+        for zeichen in UNUEBERSETZT:
+            assert uebersetze(zeichen) == zeichen
+
+
+class TestZahlenUndWerte:
+    """Die Wertspalte und der Tausendertrenner.
+
+    Zuerst war die Wertspalte des Berichts von der Übersetzung
+    ausgenommen: "125,66 g" heißt in jeder Sprache dasselbe. In ihr
+    stehen aber auch ganze Sätze, und die blieben als einzige deutsch
+    im englischen Bericht stehen. Seitdem geht auch sie durch den
+    Katalog -- Zahlen stehen dort nicht und bleiben unberührt.
+
+    Der Tausendertrenner ist kein Schönheitsfehler: "12.000" liest ein
+    englischer Leser als zwölf.
+    """
+
+    def test_deutsch_trennt_mit_punkt(self):
+        assert zahl_als_text(12000) == "12.000"
+
+    def test_englisch_trennt_mit_komma(self):
+        setze_sprache("en")
+        assert zahl_als_text(12000) == "12,000"
+
+    def test_ein_satz_in_der_wertspalte_wird_uebersetzt(self):
+        setze_sprache("en")
+        seite = als_html(
+            Bericht("Titel", [Abschnitt("Werkstoff", [Zeile("Probenprofil", "nicht angegeben")])])
+        )
+        assert "not stated" in seite
+        assert "nicht angegeben" not in seite
+
+    def test_eine_zahl_in_der_wertspalte_bleibt_wie_sie_ist(self):
+        setze_sprache("en")
+        seite = als_html(Bericht("Titel", [Abschnitt("Massen", [Zeile("Masse", "125,66 g")])]))
+        assert "125,66 g" in seite
+
+
+qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
+pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
+
+
+@pytest.fixture(scope="module")
+def anwendung():
+    app = qt.QApplication.instance() or qt.QApplication([])
+    yield app
+
+
+@pytest.fixture
+def fenster(anwendung):
+    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+
+    setze_sprache("de")
+    f = Hauptfenster()
+    yield f
+    f.close()
+    setze_sprache("de")
+
+
+class TestDasFensterSchaltetUm:
+    def _knoepfe(self, fenster) -> list[str]:
+        return [b.text() for b in fenster.findChildren(qt.QPushButton) if b.text().strip()]
+
+    def test_die_knoepfe_werden_englisch(self, fenster):
+        deutsch = self._knoepfe(fenster)
+        assert "Generieren" in deutsch
+
+        fenster._sprache_umstellen("en")
+        englisch = self._knoepfe(fenster)
+        assert "Generate" in englisch
+        assert "Generieren" not in englisch
+
+    def test_und_wieder_deutsch(self, fenster):
+        """Der Fehler aus dem ersten Versuch: Es ging nur hin, nicht zurück."""
+        fenster._sprache_umstellen("en")
+        fenster._sprache_umstellen("de")
+        assert "Generieren" in self._knoepfe(fenster)
+
+    def test_zweimal_hin_und_her_bleibt_stabil(self):
+        """Ein Übersetzer, der seinen Urtext verliert, fällt erst beim
+        zweiten Durchgang auf."""
+        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+
+        f = Hauptfenster()
+        try:
+            for _ in range(2):
+                f._sprache_umstellen("en")
+                f._sprache_umstellen("de")
+            texte = [b.text() for b in f.findChildren(qt.QPushButton) if b.text().strip()]
+            assert "Generieren" in texte
+        finally:
+            f.close()
+
+    def test_die_menueeintraege_werden_mit_uebersetzt(self, fenster):
+        from PySide6 import QtGui
+
+        fenster._sprache_umstellen("en")
+        eintraege = [a.text() for a in fenster.findChildren(QtGui.QAction)]
+        assert any("Open" in e for e in eintraege), eintraege
+        assert any("Save" in e for e in eintraege), eintraege
+
+    def test_der_umschalter_sagt_was_deutsch_bleibt(self, fenster):
+        """Die Meldungen der Rechnung wechseln nicht mit.
+
+        Das Konzept verlangt deutsche Fehlermeldungen. Wer das nicht
+        weiß, hält eine deutsche Meldung in einer englischen Oberfläche
+        für einen Fehler des Programms -- deshalb sagt die Statuszeile
+        es beim Umschalten.
+        """
+        from strukturoptimierer.ui.qt.fenster import HINWEIS_SPRACHE
+
+        fenster._sprache_umstellen("en")
+        assert fenster.statusBar().currentMessage() == uebersetze(HINWEIS_SPRACHE)
+        assert fenster.statusBar().currentMessage() != HINWEIS_SPRACHE
+
+    def test_auf_deutsch_steht_der_hinweis_nicht_da(self, fenster):
+        """Auf Deutsch gibt es nichts zu sagen -- dann stimmt alles."""
+        from strukturoptimierer.ui.qt.fenster import HINWEIS_SPRACHE
+
+        fenster._sprache_umstellen("en")
+        fenster.statusBar().clearMessage()
+        fenster._sprache_umstellen("de")
+        assert HINWEIS_SPRACHE not in fenster.statusBar().currentMessage()
+
+    def test_die_sprache_wird_gemerkt(self, fenster):
+        """Sie ist eine Einstellung des Nutzers, nicht des Projekts -- sie
+        gehört deshalb nicht in die Konfigurationsdatei."""
+        fenster._sprache_umstellen("en")
+        assert fenster._einstellungen.value("sprache") == "en"
+        fenster._sprache_umstellen("de")

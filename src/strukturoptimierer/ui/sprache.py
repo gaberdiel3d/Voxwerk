@@ -1,0 +1,412 @@
+"""Deutsch oder Englisch -- für Oberfläche und Bericht.
+
+## Warum ein eigener Katalog und nicht gettext
+
+`gettext` ist der übliche Weg, bringt aber eine Werkzeugkette mit: `.po`
+schreiben, `.mo` übersetzen, beim Bauen mitliefern. Für zwei Sprachen und
+ein paar hundert Texte ist das mehr Gerüst als Nutzen -- und es wäre eine
+neue Abhängigkeit im Bauprozess.
+
+Hier steht stattdessen eine Zuordnung von deutschem Text auf englischen.
+Der **deutsche Text ist der Schlüssel**: Was nicht im Katalog steht, bleibt
+deutsch. Das ist die ehrlichere Voreinstellung als ein leerer Platzhalter
+-- ein Nutzer sieht dann einen deutschen Satz unter englischen, und nicht
+nichts.
+
+## Übersetzt wird an der Anzeigegrenze
+
+Nicht an den 784 Stellen, an denen Text entsteht, sondern dort, wo er
+sichtbar wird: im HTML-Erzeuger des Berichts und beim Beschriften der
+Bedienteile. Das spart nicht nur Arbeit -- es hält die Engine frei von
+Sprachfragen. Eine Fehlermeldung aus der Rechnung bleibt, was sie ist.
+
+## Was hier **nicht** übersetzt wird
+
+Sätze, in denen Zahlen stecken, entstehen erst zur Laufzeit und haben
+keinen festen Schlüssel. Sie bleiben vorerst deutsch; der Umschalter sagt
+das. Dasselbe gilt für die Meldungen der Engine -- das Konzept verlangt
+deutsche Fehlermeldungen, und eine halb übersetzte Meldung wäre schlechter
+als eine ganze.
+"""
+
+from __future__ import annotations
+
+SPRACHEN: tuple[str, ...] = ("de", "en")
+"""Die Kürzel, die `setze_sprache` annimmt."""
+
+NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
+
+_aktuell = "de"
+
+# Zeichen und Bruchstücke, die in keiner Sprache anders heißen. Sie stehen
+# hier, damit die Prüfung sie nicht als fehlende Übersetzung meldet.
+UNUEBERSETZT: frozenset[str] = frozenset(
+    {
+        "—",
+        "g",
+        "kg",
+        "mm",
+        "%",
+        " %",
+        " g",
+        ":",
+        ", ",
+        "<b>",
+        ".2f",
+        "Strukturoptimierer",
+    }
+)
+
+KATALOG: dict[str, str] = {
+    "&Speichern": "&Save",
+    "&Öffnen ...": "&Open ...",
+    "(aus der Datei)": "(from the file)",
+    "0 heißt: keine Brücken erlaubt": "0 means: no bridges allowed",
+    ("1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten"): (
+        "1.7 * d_min, so that walls keep the minimum diameter too"
+    ),
+    ("Abbruch nur, wenn der Entwurf hinreichend binär ist"): (
+        "stop only when the design is sufficiently binary"
+    ),
+    ("Abbruch, wenn sich die Dichten im Mittel weniger ändern (RMS)"): (
+        "stop when the densities change less on average (RMS)"
+    ),
+    (
+        "Alles hier folgt aus den Eingaben. Es wurde **nichts gerechnet** -- "
+        "kein Gleichungssystem aufgestellt und keines gelöst."
+    ): (
+        "Everything here follows from the inputs. **Nothing was computed** -- "
+        "no system of equations was set up and none was solved."
+    ),
+    "Ansicht": "View",
+    ("Anteil der Ausgangsmasse, die stehen geblieben ist"): (
+        "share of the starting mass that remains"
+    ),
+    "Aufbau": "Build",
+    "Aufbau fehlgeschlagen.": "Build failed.",
+    "Aufgabe und Gitter": "Task and grid",
+    "Ausgangsmasse": "Starting mass",
+    "Ausgangsmasse (Entwurfsraum)": "Starting mass (design space)",
+    ("Auslastung, ab der das Ergebnis als nicht haltend gilt"): (
+        "utilisation above which the result counts as not holding"
+    ),
+    "Bauteil wird voxelisiert ...": "Voxelising the part ...",
+    "Bericht": "Report",
+    "Bettfläche": "Bed face",
+    (
+        "Bezug ist der **vollständig gefüllte Entwurfsraum ohne die leeren "
+        "Zonen** -- das Bauteil, das ohne Optimierung entstanden wäre."
+    ): (
+        "The reference is the **completely solid design space without the "
+        "empty zones** -- the part that would have been made without "
+        "optimisation."
+    ),
+    "Brücken und Überhänge": "Bridges and overhangs",
+    "Brückenlänge": "Bridge length",
+    "Daneben -- es wurde keine Fläche getroffen.": "Missed -- no face was hit.",
+    "Datenblatt oder Beispiel": "data sheet or example",
+    "Datenqualität": "Data quality",
+    "Der Lauf ist gescheitert.": "The run failed.",
+    "Der Lauf rechnet ...": "The run is computing ...",
+    "Dichte": "Density",
+    (
+        "Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die "
+        "geschützten Bereiche**. Gedruckt wird mehr: Die geschützten Zonen "
+        "bleiben stehen."
+    ): (
+        "The weight reduction refers to the **design space without the "
+        "protected regions**. More is printed: the protected zones remain."
+    ),
+    ("Die Voxelisierung ist nicht auf dem Stand des Dialogs. Erst 'Übernehmen' drücken?"): (
+        "The voxelisation is not up to date with the dialog. Press 'Apply' first?"
+    ),
+    "Drucker": "Printer",
+    "Druckerprofil": "Printer profile",
+    ("Dämpfung der adaptiven Normierung c_k nach Le et al. (2010)"): (
+        "damping of the adaptive normalisation c_k after Le et al. (2010)"
+    ),
+    "Eingaben": "Inputs",
+    "Elemente": "Elements",
+    "Entwurfsraum": "Design space",
+    "Ergebnis": "Result",
+    "Erzeugt am": "Created on",
+    (
+        "Exponent der P-Norm, mit der die Spannungen je Lastfall zu einer "
+        "Zahl zusammengefasst werden; höher heißt näher am Maximum"
+    ): (
+        "exponent of the P-norm that collects the stresses of a load case "
+        "into one number; higher means closer to the maximum"
+    ),
+    "Fertigung": "Manufacturing",
+    "Fertigung und Filter": "Manufacturing and filters",
+    "Festigkeit": "Strength",
+    "Filterradius R_xy": "Filter radius R_xy",
+    "Filterradius R_z": "Filter radius R_z",
+    "Freiheitsgrade": "Degrees of freedom",
+    "Generieren": "Generate",
+    "Gewichtsreduktion": "Weight reduction",
+    "Gitter": "Grid",
+    ("Glättung der Versagensmoden, als Anteil der jeweiligen Festigkeit"): (
+        "smoothing of the failure modes, as a share of the respective strength"
+    ),
+    "Grad": "deg",
+    (
+        "Hier steht **keine** geschätzte Dauer. Sie lässt sich nicht "
+        "ausrechnen, nur messen -- und die Messung kostet ein paar "
+        "Iterationen. Der Lauf selbst rechnet seine Restzeit ab der vierten "
+        "Iteration hoch und führt sie nach."
+    ): (
+        "There is **no** estimated duration here. It cannot be computed, only "
+        "measured -- and measuring costs a few iterations. The run itself "
+        "extrapolates its remaining time from the fourth iteration on and "
+        "keeps it up to date."
+    ),
+    "Hier steht, was der Lauf tut.": "This is where the run reports what it does.",
+    "Hilfe": "Help",
+    "Interne Konstanten": "Internal constants",
+    "Iterationen": "iterations",
+    "Kalibrieren": "Calibrate",
+    "Kalibrieren gescheitert.": "Calibration failed.",
+    "Kalibrieren läuft ...": "Calibrating ...",
+    "Keine Konfiguration geöffnet.": "No configuration opened.",
+    (
+        "Kommentare in der Datei gehen beim Speichern verloren -- YAML "
+        "verliert sie schon beim Lesen. Trotzdem speichern?"
+    ): ("Comments in the file are lost on saving -- YAML drops them when reading. Save anyway?"),
+    "Konfiguration": "Configuration",
+    "Konfiguration (*.yaml *.yml)": "Configuration (*.yaml *.yml)",
+    "Konfiguration (*.yaml)": "Configuration (*.yaml)",
+    "Konfiguration speichern": "Save configuration",
+    "Konfiguration öffnen": "Open configuration",
+    (
+        'Konzept: "Interne Programmkonstanten sind im Konzept dokumentiert '
+        'und stehen im Bericht." Wer eine davon ändert, ändert das Ergebnis.'
+    ): (
+        'Concept: "Internal program constants are documented in the concept '
+        'and appear in the report." Changing one of them changes the result.'
+    ),
+    "Kraft": "Force",
+    "Kräfte": "Forces",
+    "Lager": "Support",
+    "Lastfälle": "Load cases",
+    "Lauf": "Run",
+    "Markieren": "Mark",
+    "Masse": "Mass",
+    "Massen": "Masses",
+    "Material": "Material",
+    "Matrixeinträge": "Matrix entries",
+    "Meldungen der Rechnung bleiben deutsch.": "Messages from the computation stay in German.",
+    ("Misst an zwei Voxelgrößen, damit der Schieber eine Rechenzeit zeigen kann."): (
+        "Measures at two voxel sizes so the slider can show a computing time."
+    ),
+    "Nachgiebigkeit": "Compliance",
+    "Netz": "Mesh",
+    ("Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut"): (
+        "upper limit of the run; it stops earlier once nothing changes"
+    ),
+    "Optimierung": "Optimisation",
+    "Probenprofil": "Specimen profile",
+    "Profil": "Profile",
+    "Profil speichern": "Save profile",
+    "Profil speichern ...": "Save profile ...",
+    "Prüfansicht": "Check view",
+    "Prüfansicht -- vor dem Lauf": "Check view -- before the run",
+    ("R_z = R_Z_FAKTOR * Schichthöhe, der Filterradius in Baurichtung"): (
+        "R_z = R_Z_FAKTOR * layer height, the filter radius in build direction"
+    ),
+    "Rechenaufwand": "Computing effort",
+    "Rechenzeit": "Computing time",
+    "Rechenzeit gesamt": "Computing time in total",
+    "Rechenzeit je Iteration": "Computing time per iteration",
+    "Rechenzeit: noch nicht gemessen.": "Computing time: not measured yet.",
+    "S (Zwischenschichtschub)": "S (interlayer shear)",
+    "Schichthöhe": "Layer height",
+    "Schlie&ssen": "&Close",
+    "Schliessen": "Close",
+    "Schubmodul und Querdehnzahlen": "shear modulus and Poisson's ratios",
+    ("Schärfe am Ende; höher heißt binärer, aber schlechter zu optimieren"): (
+        "sharpness at the end; higher means more binary but harder to optimise"
+    ),
+    ("Schärfe der Projektion zu Beginn; 1 ist fast linear"): (
+        "sharpness of the projection at the start; 1 is almost linear"
+    ),
+    "Sicherheitsfaktor": "Safety factor",
+    "Speicher (Löser)": "Memory (solver)",
+    "Speichern": "Save",
+    "Steifigkeit": "Stiffness",
+    "Streuung Zt / S / G13": "Scatter Zt / S / G13",
+    "Strukturoptimierer -- Bericht": "Structure optimiser -- report",
+    "Vorher und nachher": "Before and after",
+    "Voxelgröße": "Voxel size",
+    "Voxelkante": "voxel edge",
+    "Warnungen": "Warnings",
+    "Werkstoff": "Material",
+    "Xt / Xc (eben)": "Xt / Xc (in plane)",
+    "Zielmasse": "Target mass",
+    "Zielmasse (Entwurfsraum)": "Target mass (design space)",
+    ("Zielmasse plus geschützte Masse -- das kommt auf die Waage"): (
+        "target mass plus protected mass -- this is what goes on the scales"
+    ),
+    "Zt / Zc (quer)": "Zt / Zc (across)",
+    "Zug und Druck in der Schichtebene": "tension and compression in the layer plane",
+    ("Zug und Druck quer zu den Schichten -- meist die schwache Richtung"): (
+        "tension and compression across the layers -- usually the weak direction"
+    ),
+    ("ab der vierten Iteration, danach alle 25 nachgeführt"): (
+        "from the fourth iteration, updated every 25 after that"
+    ),
+    ("ab dieser Auslastung zählt ein Element als hoch belastet"): (
+        "from this utilisation an element counts as highly loaded"
+    ),
+    "alle so viele Iterationen steigt beta": "beta rises every this many iterations",
+    "alle so viele Iterationen steigt p": "p rises every this many iterations",
+    "allein für die Systemmatrix": "for the system matrix alone",
+    "aus": "off",
+    "aus dem Materialprofil": "from the material profile",
+    "begrenzt die Voxelgröße": "limits the voxel size",
+    "bei": "at",
+    "bettflaeche": "bed face",
+    ("bis so vielen Freiheitsgraden rechnet der direkte Löser, darüber AMG"): (
+        "up to this many degrees of freedom the direct solver is used, above it AMG"
+    ),
+    "bleiben leer": "stay empty",
+    "bleiben voll": "stay solid",
+    ("daraus folgen niedriger und hoher Materialwert der Auslastung"): (
+        "the low and high material values of the utilisation follow from this"
+    ),
+    "das ganze Gitter": "the whole grid",
+    "davon Entwurfsvariablen": "of which design variables",
+    "davon frei": "of which free",
+    ("die zulässige Spannung ist die Festigkeit geteilt durch diesen Wert"): (
+        "the allowable stress is the strength divided by this value"
+    ),
+    "eingestellt sind": "currently set",
+    "erreichte Masse": "mass achieved",
+    "erwartete Bauteilmasse": "expected part mass",
+    "erwartetes Bauteil": "expected part",
+    "für die Massenrechnung": "for the mass calculation",
+    "geht in R_z ein": "enters R_z",
+    "gemessen": "measured",
+    "gemessen auf diesem Rechner": "measured on this machine",
+    "geschützte Bereiche": "protected regions",
+    "geschützte Elemente": "protected elements",
+    "geschützte Masse": "protected mass",
+    ("geschützte und leere Zonen sind keine Variablen"): (
+        "protected and empty zones are not variables"
+    ),
+    "geschützter Bereich": "protected region",
+    ("gezählte Felder des Lösers, nicht der ganze Prozess"): (
+        "counted arrays of the solver, not the whole process"
+    ),
+    "größte sinnvolle Voxelgröße": "largest sensible voxel size",
+    "häufig die führende Versagensmode": "often the governing failure mode",
+    "in der Schichtebene / quer zu den Schichten": "in the layer plane / across the layers",
+    "je Lastfall eine Lösung je Iteration": "one solution per load case and iteration",
+    "kein Nachweis gerechnet": "no validation computed",
+    "kleinster Durchmesser XY": "smallest diameter in XY",
+    "kraft": "force",
+    "lager": "support",
+    "leere Elemente": "empty elements",
+    "mit geschützten Zonen": "including protected zones",
+    "nach der Reduktion": "after the reduction",
+    "nicht angegeben": "not stated",
+    "nicht reduzierbar": "cannot be reduced",
+    "noch nicht gerechnet": "not computed yet",
+    (
+        "noch nicht gerechnet -- die Vergleichswerte des vollständig "
+        "gefüllten Entwurfsraums wurden nicht übergeben."
+    ): (
+        "not computed yet -- the reference values of the completely solid "
+        "design space were not passed."
+    ),
+    ("noch nicht gerechnet -- keine Festigkeitsprüfung übergeben"): (
+        "not computed yet -- no strength check was passed"
+    ),
+    ("noch nicht gerechnet -- keine Konstanten übergeben"): (
+        "not computed yet -- no constants were passed"
+    ),
+    ("noch nicht gerechnet -- keine Messung am Netz übergeben"): (
+        "not computed yet -- no measurement on the mesh was passed"
+    ),
+    ("noch nicht gerechnet -- keine Netzprüfung übergeben"): (
+        "not computed yet -- no mesh check was passed"
+    ),
+    ("nur für den OC-Optimierer aus M2; MMA nutzt ihn nicht"): (
+        "only for the OC optimiser from M2; MMA does not use it"
+    ),
+    "obere Schranke der Entwurfsvariablen": "upper bound of the design variables",
+    "p am Ende; 3 ist der übliche SIMP-Wert": "p at the end; 3 is the usual SIMP value",
+    ("p zu Beginn; 1 heißt, Zwischendichten sind noch nicht bestraft"): (
+        "p at the start; 1 means intermediate densities are not yet penalised"
+    ),
+    ("q in sigma = rho^q * C0 * B * u; entspannt die Spannung in grauen Gebieten"): (
+        "q in sigma = rho^q * C0 * B * u; relaxes the stress in grey regions"
+    ),
+    (
+        "so viele Elementlagen um Lager und Last werden von der "
+        "Festigkeitsprüfung ausgenommen; dort ist die Spannungsspitze eine "
+        "Folge der Modellierung"
+    ): (
+        "this many element layers around supports and loads are excluded from "
+        "the strength check; the stress peak there follows from the modelling"
+    ),
+    "teilweise gemessen": "partly measured",
+    "um diesen Faktor steigt beta je Stufe": "beta rises by this factor per step",
+    "um so viel steigt p je Stufe": "p rises by this much per step",
+    "unbekannt": "unknown",
+    ("untere Schranke der Entwurfsvariablen; nicht dasselbe wie E_min"): (
+        "lower bound of the design variables; not the same as E_min"
+    ),
+    ("vollständig gefüllt, ohne die geschützten Bereiche"): (
+        "completely solid, without the protected regions"
+    ),
+    ("von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"): (
+        "measured from the vertical: 0 = vertical wall, 90 = horizontal"
+    ),
+    (
+        "weniger ist steifer -- das Bauteil wird durch die Reduktion "
+        "zwangsläufig weicher; die Frage ist, um wie viel"
+    ): (
+        "less is stiffer -- the reduction necessarily makes the part softer; "
+        "the question is by how much"
+    ),
+    ("wie die Proben gedruckt wurden, aus denen die Kennwerte stammen"): (
+        "how the specimens behind these values were printed"
+    ),
+    "wie eingegeben": "as entered",
+    "wie weit den Kennwerten zu trauen ist": "how far the values can be trusted",
+    "wie weit eine Dichte je Iteration springen darf": "how far a density may move per iteration",
+    "wird im Lauf gemessen": "measured during the run",
+    "Überhangwinkel": "Overhang angle",
+    "Übernehmen": "Apply",
+}
+
+
+def sprache() -> str:
+    """Das Kürzel der eingestellten Sprache."""
+    return _aktuell
+
+
+def setze_sprache(kuerzel: str) -> None:
+    """Stellt die Sprache um.
+
+    Raises:
+        ValueError: bei einem unbekannten Kürzel -- lieber eine Meldung als
+            still Deutsch, wenn jemand "fr" einstellt.
+    """
+    global _aktuell
+    if kuerzel not in SPRACHEN:
+        raise ValueError(f"Unbekannte Sprache '{kuerzel}'. Möglich sind: {', '.join(SPRACHEN)}.")
+    _aktuell = kuerzel
+
+
+def uebersetze(text: str) -> str:
+    """Den Text in der eingestellten Sprache.
+
+    **Ohne Eintrag bleibt der deutsche Text stehen.** Ein Platzhalter oder
+    eine leere Zeichenkette wäre schlimmer: Der Leser sähe dann gar nichts
+    statt wenigstens etwas, das er nachschlagen kann.
+    """
+    if _aktuell == "de":
+        return text
+    return KATALOG.get(text, text)
