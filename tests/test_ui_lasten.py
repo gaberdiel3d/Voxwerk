@@ -1,0 +1,290 @@
+"""Lager und Kraefte als Liste: aendern und loeschen.
+
+Markieren konnte die Oberflaeche laengst, zuruecknehmen nicht. Wer
+einen Betrag korrigieren oder eine Kraft loswerden wollte, musste die
+Konfigurationsdatei oeffnen.
+
+**Was diese Tests festhalten**, und warum gerade das:
+
+* Der Rundweg Konfiguration -> Zeilen -> Konfiguration aendert nichts.
+  Eine Liste, die beim blossen Oeffnen und Schliessen etwas verstellt,
+  waere schlimmer als keine.
+* **Was die Liste nicht zeigt, bleibt erhalten**: Moment, Verteilung
+  und die Auswahlgeometrie. Still ein Moment auf null zu setzen, weil
+  die Tabelle keine Spalte dafuer hat, waere der schlimmste Fall.
+* Geloescht wird, was fehlt -- und sonst nichts.
+* Geprueft wird **hier**: doppelte Namen, Lastfall unter 1, Luecken in
+  der Nummerierung. Der Leser lehnt all das ab; eine Oberflaeche, die
+  eine Datei schreibt, die das eigene Programm nicht mehr oeffnet,
+  waere die unangenehmste Art, eine Eingabe abzulehnen.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from strukturoptimierer.config.lesen import (
+    AuswahlAngabe,
+    Konfiguration,
+    KraftAngabe,
+    LagerAngabe,
+)
+from strukturoptimierer.ui.lasten import beschreibe_auswahl, uebernimm, zeilen_aus
+
+
+def zylinder(mitte=(10.0, 12.5, 15.0), radius=2.5) -> AuswahlAngabe:
+    return AuswahlAngabe(
+        art="zylinder",
+        werte={
+            "mittelpunkt_mm": np.asarray(mitte, dtype=float),
+            "achse": np.array([0.0, 1.0, 0.0]),
+            "radius_mm": radius,
+            "laenge_mm": 25.0,
+        },
+    )
+
+
+def konfiguration(**felder) -> Konfiguration:
+    """Eine Konfiguration mit zwei Lagern und zwei Kraeften."""
+    grund = {
+        "version": 1,
+        "bauraum_datei": __import__("pathlib").Path("bauteil.stl"),
+        "bauraum_einheit": "mm",
+        "drucker": None,
+        "bettflaechen": (),
+        "richtung_wahl": "flach",
+        "material": None,
+        "material_name": "pla_basic",
+        "voxelgroesse_mm": 2.0,
+        "ziel": None,
+        "lager": (
+            LagerAngabe(name="links", auswahl=zylinder()),
+            LagerAngabe(name="rechts", auswahl=zylinder(mitte=(10.0, 12.5, 60.0))),
+        ),
+        "kraefte": (
+            KraftAngabe(
+                name="last",
+                lastfall=1,
+                auswahl=zylinder(mitte=(135.0, 12.5, 60.0), radius=7.5),
+                kraft_N=np.array([0.0, 0.0, -100.0]),
+                moment_Nmm=np.array([0.0, 5.0, 0.0]),
+                verteilung="bolzenpressung",
+            ),
+            KraftAngabe(
+                name="quer",
+                lastfall=2,
+                auswahl=zylinder(mitte=(135.0, 12.5, 60.0), radius=7.5),
+                kraft_N=np.array([50.0, 0.0, 0.0]),
+                moment_Nmm=np.zeros(3),
+            ),
+        ),
+        "geschuetzt": (),
+        "experte": {},
+        "warnungen": (),
+        "quelle": None,
+    }
+    grund.update(felder)
+    return Konfiguration(**grund)
+
+
+class TestDieListe:
+    def test_sie_zeigt_lager_und_kraefte(self):
+        liste = zeilen_aus(konfiguration())
+        assert [z.name for z in liste] == ["links", "rechts", "last", "quer"]
+        assert [z.art for z in liste] == ["lager", "lager", "kraft", "kraft"]
+
+    def test_eine_kraft_traegt_betrag_und_lastfall(self):
+        kraft = next(z for z in zeilen_aus(konfiguration()) if z.name == "last")
+        assert kraft.lastfall == 1
+        assert kraft.kraft_N == pytest.approx([0.0, 0.0, -100.0])
+
+    def test_ein_lager_traegt_keinen_betrag(self):
+        lager = next(z for z in zeilen_aus(konfiguration()) if z.name == "links")
+        assert lager.kraft_N is None
+        assert lager.lastfall is None
+
+    def test_die_auswahl_steht_zum_wiedererkennen_dabei(self):
+        liste = zeilen_aus(konfiguration())
+        assert "Zylinder" in liste[0].beschreibung
+        assert "2,50" in liste[0].beschreibung.replace(".", ",")
+
+
+class TestDerRundweg:
+    def test_ohne_aenderung_bleibt_alles_gleich(self):
+        k = konfiguration()
+        zurueck = uebernimm(k, zeilen_aus(k))
+        assert [x.name for x in zurueck.lager] == [x.name for x in k.lager]
+        assert [x.name for x in zurueck.kraefte] == [x.name for x in k.kraefte]
+        for alt, neu in zip(k.kraefte, zurueck.kraefte, strict=True):
+            assert neu.kraft_N == pytest.approx(alt.kraft_N)
+
+    def test_moment_und_verteilung_bleiben_erhalten(self):
+        """Der wichtigste Test hier. Die Liste zeigt beides nicht -- und
+        darf es deshalb nicht verlieren."""
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        kraft = next(z for z in liste if z.name == "last")
+        kraft.kraft_N = np.array([0.0, 0.0, -250.0])
+
+        zurueck = uebernimm(k, liste)
+        geaendert = next(x for x in zurueck.kraefte if x.name == "last")
+        assert geaendert.kraft_N == pytest.approx([0.0, 0.0, -250.0])
+        assert geaendert.moment_Nmm == pytest.approx([0.0, 5.0, 0.0])
+        assert geaendert.verteilung == "bolzenpressung"
+
+    def test_die_auswahl_bleibt_erhalten(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        liste[0].name = "links_neu"
+        zurueck = uebernimm(k, liste)
+        assert zurueck.lager[0].name == "links_neu"
+        assert zurueck.lager[0].auswahl.werte["radius_mm"] == pytest.approx(2.5)
+
+
+class TestAendernUndLoeschen:
+    def test_die_richtung_laesst_sich_aendern(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "quer").kraft_N = np.array([0.0, -80.0, 0.0])
+        zurueck = uebernimm(k, liste)
+        assert next(x for x in zurueck.kraefte if x.name == "quer").kraft_N == pytest.approx(
+            [0.0, -80.0, 0.0]
+        )
+
+    def test_der_lastfall_laesst_sich_aendern(self):
+        """Damit gibt es den zweiten Lastfall endlich auch im Fenster."""
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        for zeile in liste:
+            if zeile.ist_kraft:
+                zeile.lastfall = 1
+        zurueck = uebernimm(k, liste)
+        assert sorted({x.lastfall for x in zurueck.kraefte}) == [1]
+
+    def test_eine_zeile_weniger_heisst_geloescht(self):
+        k = konfiguration()
+        liste = [z for z in zeilen_aus(k) if z.name != "quer"]
+        zurueck = uebernimm(k, liste)
+        assert [x.name for x in zurueck.kraefte] == ["last"]
+
+    def test_ein_lager_laesst_sich_loeschen(self):
+        k = konfiguration()
+        liste = [z for z in zeilen_aus(k) if z.name != "rechts"]
+        zurueck = uebernimm(k, liste)
+        assert [x.name for x in zurueck.lager] == ["links"]
+
+    def test_alles_loeschen_geht_auch(self):
+        """Ein leeres Ergebnis ist eine gueltige Zwischenstufe; ob die
+        Aufgabe dann noch rechenbar ist, sagt der Aufbau."""
+        zurueck = uebernimm(konfiguration(), [])
+        assert zurueck.lager == ()
+        assert zurueck.kraefte == ()
+
+
+class TestWasAbgelehntWird:
+    def test_ein_leerer_name(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        liste[0].name = "  "
+        with pytest.raises(ValueError, match="Namen"):
+            uebernimm(k, liste)
+
+    def test_zwei_gleiche_namen(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        liste[1].name = liste[0].name
+        with pytest.raises(ValueError, match="denselben Namen"):
+            uebernimm(k, liste)
+
+    def test_ein_lager_und_eine_kraft_duerfen_gleich_heissen(self):
+        """Die Datei fuehrt sie getrennt, und der Leser prueft je Gruppe."""
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "last").name = "links"
+        zurueck = uebernimm(k, liste)
+        assert zurueck.lager[0].name == "links"
+        assert zurueck.kraefte[0].name == "links"
+
+    def test_ein_lastfall_unter_eins(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "last").lastfall = 0
+        with pytest.raises(ValueError, match="Lastfall"):
+            uebernimm(k, liste)
+
+    def test_eine_luecke_in_der_nummerierung(self):
+        """Der Leser verlangt "fortlaufend ab 1". Eine Datei mit 1 und 3
+        waere nicht mehr zu oeffnen."""
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "quer").lastfall = 3
+        with pytest.raises(ValueError, match="fortlaufend"):
+            uebernimm(k, liste)
+
+    def test_eine_kraft_ohne_betrag(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "last").kraft_N = np.zeros(3)
+        with pytest.raises(ValueError, match="null"):
+            uebernimm(k, liste)
+
+
+class TestDieBeschreibung:
+    @pytest.mark.parametrize(
+        ("angabe", "erwartet"),
+        [
+            (
+                AuswahlAngabe(
+                    art="ebene",
+                    werte={"punkt_mm": np.zeros(3), "normale": np.array([0.0, 0.0, 1.0])},
+                ),
+                "Ebene",
+            ),
+            (
+                AuswahlAngabe(
+                    art="hohlzylinder",
+                    werte={
+                        "mittelpunkt_mm": np.zeros(3),
+                        "achse": np.array([0.0, 1.0, 0.0]),
+                        "innen_radius_mm": 2.5,
+                        "aussen_radius_mm": 5.5,
+                        "laenge_mm": 25.0,
+                    },
+                ),
+                "Hohlzylinder",
+            ),
+            (
+                AuswahlAngabe(
+                    art="quader",
+                    werte={
+                        "mittelpunkt_mm": np.zeros(3),
+                        "achsen": np.eye(3),
+                        "kanten_mm": np.array([20.0, 8.0, 2.0]),
+                    },
+                ),
+                "Quader",
+            ),
+        ],
+    )
+    def test_jede_art_bekommt_einen_satz(self, angabe, erwartet):
+        assert erwartet in beschreibe_auswahl(angabe)
+
+    def test_die_zahlen_folgen_der_sprache(self):
+        """Qt schreibt in den Drehfeldern daneben "0,00 N"; ein "2.50 mm"
+        in derselben Zeile saehe aus wie ein Fehler."""
+        from strukturoptimierer.ui.sprache import setze_sprache
+
+        try:
+            assert "2,50" in beschreibe_auswahl(zylinder())
+            setze_sprache("en")
+            assert "2.50" in beschreibe_auswahl(zylinder())
+        finally:
+            setze_sprache("de")
+
+    def test_auch_die_alte_quaderschreibweise(self):
+        angabe = AuswahlAngabe(
+            art="quader",
+            werte={"unten_mm": np.zeros(3), "oben_mm": np.array([10.0, 10.0, 10.0])},
+        )
+        assert "Quader" in beschreibe_auswahl(angabe)

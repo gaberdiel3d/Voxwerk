@@ -959,3 +959,147 @@ class TestDerOffsetBeimMarkieren:
         k = mit_bohrung.aktuelle_konfiguration()
         assert [lager.name for lager in k.lager][-1] == "schraube"
         assert [zone.name for zone in k.geschuetzt][-1] == "schraube_zone"
+
+
+class TestDieListeDerLagerUndKraefte:
+    """Konzept, Oberflaeche: Die GUI "schreibt und liest nur die
+    Konfigurationsdatei" -- dann muss sie auch zuruecknehmen koennen,
+    was sie angelegt hat.
+
+    Wunsch des Nutzers: "man hat eine liste mit allen angelegten
+    kraeften und lagern und kann dort die richtung und kraefte aendern
+    sowie loeschen".
+    """
+
+    def test_ohne_konfiguration_ist_der_knopf_abgeschaltet(self, fenster):
+        assert fenster._knopf_lasten.isEnabled() is False
+
+    def test_mit_konfiguration_ist_er_an(self, geladen):
+        assert geladen._knopf_lasten.isEnabled() is True
+
+    def test_die_tabelle_zeigt_jede_last_als_zeile(self, geladen):
+        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+
+        k = geladen.konfiguration
+        dialog = LastenDialog(k)
+        try:
+            assert dialog.tabelle.rowCount() == len(k.lager) + len(k.kraefte)
+        finally:
+            dialog.close()
+
+    def test_ein_geaenderter_betrag_kommt_an(self, geladen):
+        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+
+        dialog = LastenDialog(geladen.konfiguration)
+        try:
+            kraftzeile = len(geladen.konfiguration.lager)
+            dialog.tabelle.cellWidget(kraftzeile, 5).setValue(-250.0)
+            zeilen = dialog.gelesene_zeilen()
+        finally:
+            dialog.close()
+        kraft = next(z for z in zeilen if z.ist_kraft)
+        assert kraft.kraft_N[2] == pytest.approx(-250.0)
+
+    def test_ein_geaenderter_lastfall_kommt_an(self, geladen):
+        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+
+        dialog = LastenDialog(geladen.konfiguration)
+        try:
+            kraftzeile = len(geladen.konfiguration.lager)
+            dialog.tabelle.cellWidget(kraftzeile, 2).setValue(1)
+            zeilen = dialog.gelesene_zeilen()
+        finally:
+            dialog.close()
+        assert next(z for z in zeilen if z.ist_kraft).lastfall == 1
+
+    def test_loeschen_nimmt_die_zeile_heraus(self, geladen):
+        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+
+        dialog = LastenDialog(geladen.konfiguration)
+        try:
+            vorher = dialog.tabelle.rowCount()
+            dialog.tabelle.selectRow(0)
+            dialog.loesche_ausgewaehlte()
+            assert dialog.tabelle.rowCount() == vorher - 1
+            assert len(dialog.gelesene_zeilen()) == vorher - 1
+        finally:
+            dialog.close()
+
+    def test_ein_lager_hat_keine_kraftfelder(self, geladen):
+        """Leere Felder, die nichts tun, waeren eine Einladung zum
+        Missverstaendnis."""
+        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+
+        dialog = LastenDialog(geladen.konfiguration)
+        try:
+            assert dialog.tabelle.cellWidget(0, 3) is None
+            assert dialog.tabelle.item(0, 3).text() == "—"
+        finally:
+            dialog.close()
+
+    def test_das_fenster_uebernimmt_die_aenderung(self, geladen, monkeypatch):
+        """Und merkt sich, dass die Aufgabe damit veraltet ist."""
+        from dataclasses import replace
+
+        from strukturoptimierer.ui.qt import fenster as fenster_modul
+
+        neue = replace(geladen.konfiguration, lager=())
+
+        class Antwort:
+            def __init__(self, *_args, **_kwargs):
+                self.konfiguration = neue
+
+            def exec(self):
+                return qt.QDialog.DialogCode.Accepted
+
+        monkeypatch.setattr(fenster_modul, "LastenDialog", Antwort)
+        geladen._lasten_bearbeiten()
+
+        assert geladen.konfiguration.lager == ()
+        assert geladen._veraltet is True
+
+    def test_abbrechen_aendert_nichts(self, geladen, monkeypatch):
+        from dataclasses import replace
+
+        from strukturoptimierer.ui.qt import fenster as fenster_modul
+
+        vorher = geladen.konfiguration
+
+        class Antwort:
+            def __init__(self, *_args, **_kwargs):
+                self.konfiguration = replace(vorher, lager=())
+
+            def exec(self):
+                return qt.QDialog.DialogCode.Rejected
+
+        monkeypatch.setattr(fenster_modul, "LastenDialog", Antwort)
+        geladen._lasten_bearbeiten()
+
+        assert geladen.konfiguration is vorher
+
+    def test_vorgemerktes_steht_mit_in_der_liste(self, mit_bohrung, monkeypatch):
+        """Sonst zeigte die Liste nicht, was gerade angeklickt wurde --
+        und ein Loeschen darin erreichte die Markierung nicht."""
+        from strukturoptimierer.ui.qt import fenster as fenster_modul
+
+        _dialog_antwortet(monkeypatch, "frisch", offset=0.0)
+        mit_bohrung._markiere_mit_zone(
+            "lager", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+        )
+        assert mit_bohrung._neue
+
+        gesehen = {}
+
+        class Antwort:
+            def __init__(self, konfiguration, *_args, **_kwargs):
+                gesehen["namen"] = [lager.name for lager in konfiguration.lager]
+                self.konfiguration = konfiguration
+
+            def exec(self):
+                return qt.QDialog.DialogCode.Rejected
+
+        monkeypatch.setattr(fenster_modul, "LastenDialog", Antwort)
+        mit_bohrung._lasten_bearbeiten()
+
+        assert "frisch" in gesehen["namen"]
+        assert mit_bohrung._neue == []

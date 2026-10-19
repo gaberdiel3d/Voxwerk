@@ -948,6 +948,43 @@ Nebenbei: Die bis zu drei Dialoge je Klick (Name, Betrag, Wandstärke)
 sind einer geworden. Vorher war beim Abbrechen des dritten die Eingabe
 der ersten beiden weg.
 
+### Lager und Kräfte als Liste (19.10.2026)
+
+Wunsch des Nutzers: "man hat eine liste mit allen angelegten kräften
+und lagern und kann dort die richtung und kräfte ändern sowie
+löschen". Die Oberfläche konnte anlegen und nie zurücknehmen -- wer
+einen Betrag korrigieren wollte, musste die Datei öffnen.
+
+Die Tabelle hinter "Lager und Kräfte ..." zeigt Art, Name, Lastfall,
+die drei Kraftkomponenten und die Auswahlgeometrie. Geändert wird
+alles außer der Geometrie; dafür wird neu markiert.
+
+**Damit sind zwei Lücken zu, die ich vorher selbst genannt hatte:**
+der zweite Lastfall (die Spalte gibt es jetzt) und das Löschen.
+
+**Was die Liste nicht zeigt, behält sie trotzdem.** Eine Kraft trägt
+ein Moment und eine Verteilung (`gleichmaessig` oder
+`bolzenpressung`); beides hat keine Spalte. Still auf null zu setzen,
+was keine Spalte hat, wäre der schlimmste Fall -- die Zeilen wandeln
+deshalb den ursprünglichen Eintrag ab, statt einen neuen zu bauen. Ein
+Test hält genau das fest.
+
+**Geprüft wird in der Oberfläche, nicht erst beim Schreiben:** leere
+und doppelte Namen, Lastfall unter 1, Lücken in der Nummerierung (das
+Konzept verlangt "fortlaufend ab 1", und der Leser lehnt eine Lücke
+ab), und eine Kraft, die auf null gestellt wurde. Eine Oberfläche, die
+eine Datei schreibt, die das eigene Programm nicht mehr öffnet, wäre
+die unangenehmste Art, eine Eingabe abzulehnen.
+
+**Vorgemerktes kommt beim Öffnen der Liste in die Konfiguration.**
+Sonst zeigte sie nicht, was gerade angeklickt wurde, und ein Löschen
+darin hätte die Markierung nicht erreicht. Geschrieben wird dadurch
+nichts -- die Datei entsteht erst beim Generieren.
+
+Beim Ansehen fiel die Breite auf: Drei Drehfelder melden je 154 Punkte
+Platzbedarf und drängten die Spalte "Auswahl" aus dem Fenster -- und
+gerade sie sagt, welches Loch gemeint ist.
+
 ---
 
 ## Eigene Fehler und was daraus folgt

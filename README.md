@@ -151,6 +151,13 @@ genau, `spikes/m8_zylinderfit.py`), eine **ebene Fläche** ihre
 Ausdehnung und Lage. Ein Lager an einer Bohrung wird damit zum
 Zylinder und nicht zu einer Ebene durch den Trefferpunkt.
 
+**Die Liste.** "Lager und Kräfte ..." über der 3D-Ansicht zeigt alles,
+was angelegt ist, in einer Tabelle: Name, Lastfall, die drei
+Kraftkomponenten in N und die Auswahlgeometrie zum Wiedererkennen.
+Ändern und löschen geht dort; verbindlich wird es mit OK. Was die
+Tabelle nicht zeigt -- Moment, Verteilung, die Geometrie selbst --,
+bleibt dabei erhalten.
+
 **Der Offset.** Jede Markierung kann einen Offset tragen; das Material
 darin wird nicht optimiert. An einer Bohrung entsteht daraus die
 Wandung -- ein 4-mm-Loch mit 1 mm Offset ergibt einen geschützten Ring

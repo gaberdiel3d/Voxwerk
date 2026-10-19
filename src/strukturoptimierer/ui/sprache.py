@@ -88,6 +88,7 @@ KATALOG: dict[str, str] = {
     ("Anzeige veraltet, 'Übernehmen' drückt neu durch"): (
         "display out of date, 'Apply' pushes it through again"
     ),
+    "Art": "Kind",
     "Aufbau": "Build",
     "Aufbau fehlgeschlagen.": "Build failed.",
     "Aufgabe und Gitter": "Task and grid",
@@ -96,10 +97,18 @@ KATALOG: dict[str, str] = {
     ("Auslastung, ab der das Ergebnis als nicht haltend gilt"): (
         "utilisation above which the result counts as not holding"
     ),
+    "Auswahl": "Selection",
     "Bauteil wird voxelisiert ...": "Voxelising the part ...",
     "Bauteillage": "Part orientation",
     "Bericht": "Report",
     "Betrag": "Magnitude",
+    (
+        "Beträge in N, im CAD-Koordinatensystem. Die Auswahlgeometrie ändert "
+        "sich hier nicht -- dafür wird neu markiert."
+    ): (
+        "Magnitudes in N, in the CAD coordinate system. The selection "
+        "geometry does not change here -- mark again for that."
+    ),
     "Bettfläche": "Bed face",
     (
         "Bezug ist der **vollständig gefüllte Entwurfsraum ohne die leeren "
@@ -218,6 +227,8 @@ KATALOG: dict[str, str] = {
     "Kraft": "Force",
     "Kräfte": "Forces",
     "Lager": "Support",
+    "Lager und Kräfte": "Supports and forces",
+    "Lager und Kräfte ...": "Supports and forces ...",
     "Lastfall": "Load case",
     "Lastfälle": "Load cases",
     "Lauf": "Run",
@@ -293,6 +304,7 @@ KATALOG: dict[str, str] = {
     "Xt / Xc (eben)": "Xt / Xc (in plane)",
     "Zapfen": "boss",
     "Zc (Druck, quer)": "Zc (compression, across)",
+    "Zeile löschen": "Delete row",
     "Zielmasse": "Target mass",
     "Zielmasse (Entwurfsraum)": "Target mass (design space)",
     ("Zielmasse plus geschützte Masse -- das kommt auf die Waage"): (
@@ -436,6 +448,7 @@ KATALOG: dict[str, str] = {
     ("von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"): (
         "measured from the vertical: 0 = vertical wall, 90 = horizontal"
     ),
+    "vorher": "before",
     (
         "weniger ist steifer -- das Bauteil wird durch die Reduktion "
         "zwangsläufig weicher; die Frage ist, um wie viel"

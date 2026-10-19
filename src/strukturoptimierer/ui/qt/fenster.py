@@ -68,6 +68,7 @@ from strukturoptimierer.ui.materialwerte import weicht_ab
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
+from strukturoptimierer.ui.qt.lastendialog import LastenDialog
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
 from strukturoptimierer.ui.qt.markierdialog import MarkierDialog
 from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
@@ -447,6 +448,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._markiermodus.addItems(ARTEN)
         kopf.addWidget(QtWidgets.QLabel("Markieren"))
         kopf.addWidget(self._markiermodus)
+        # Angelegt wird mit dem Menue daneben; geaendert und geloescht
+        # in der Liste. Beides gehoert zusammen an denselben Platz.
+        self._knopf_lasten = QtWidgets.QPushButton("Lager und Kräfte ...")
+        self._knopf_lasten.setEnabled(False)
+        self._knopf_lasten.clicked.connect(self._lasten_bearbeiten)
+        kopf.addWidget(self._knopf_lasten)
         kopf.addStretch(1)
         anordnung.addLayout(kopf)
 
@@ -604,6 +611,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._materialprofil.setCurrentText(k.material_name)
         self._materialprofil.blockSignals(False)
         self._knopf_material.setEnabled(True)
+        self._knopf_lasten.setEnabled(True)
         self._material_entwurf = None
 
         self._lage.blockSignals(True)
@@ -1282,6 +1290,39 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
             8000,
         )
+
+    def _lasten_bearbeiten(self) -> None:
+        """Die Liste aller Lager und Kräfte öffnen.
+
+        **Vorgemerktes kommt zuerst in die Konfiguration.** Sonst zeigte
+        die Liste nicht, was gerade angeklickt wurde, und ein Löschen
+        darin hätte die Markierung nicht erreicht. Geschrieben wird
+        dadurch nichts -- die Datei entsteht erst beim Generieren.
+        """
+        if self.konfiguration is None:
+            return
+        if self._neue:
+            self.konfiguration = self.aktuelle_konfiguration()
+            self._neue.clear()
+            self._lage_menue_auffrischen()
+
+        dialog = LastenDialog(self.konfiguration, self)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        vorher = (len(self.konfiguration.lager), len(self.konfiguration.kraefte))
+        self.konfiguration = dialog.konfiguration
+        nachher = (len(self.konfiguration.lager), len(self.konfiguration.kraefte))
+
+        # Die Aufgabe steht noch mit den alten Lasten da.
+        self._veraltet = True
+        self.statusBar().showMessage(
+            f"{uebersetze('Lager und Kräfte')}: "
+            f"{nachher[0]} {uebersetze('Lager')}, {nachher[1]} {uebersetze('Kräfte')} "
+            f"({vorher[0]} / {vorher[1]} {uebersetze('vorher')}). "
+            f"{uebersetze(UEBERNEHMEN_RECHNET)}",
+            8000,
+        )
+        self._protokolliere(f"Lager und Kräfte geändert: {nachher[0]} Lager, {nachher[1]} Kräfte.")
 
     def _flaechenfund(self, ort):
         """Was unter dem Klick liegt: Zylinder, Ebene -- oder nichts.
