@@ -753,6 +753,54 @@ Oberfläche kein eigenes Abnahmekriterium, und was an ihre Stelle tritt,
 ist zu klaeren.
 
 
+### Richtiges Deutsch und eine Umschaltung auf Englisch (19.10.2026)
+
+Zwei Wünsche des Nutzers, dem Programm von außen angesehen: Im
+Nutzertext stand `ae oe ue ss` statt `ä ö ü ß`, und eine englische
+Oberfläche gab es nicht.
+
+**Die Umlaute** sind mit einem eigenen Werkzeug umgestellt
+(`scripts/umlaute.py`) und nicht von Hand: 49 Dateien, 1519 Tests grün.
+Umgestellt wurde **nur Nutzertext und Dokumentation** -- Kommentare,
+Docstrings und Bezeichner bleiben, wie sie sind. Das war die Entscheidung
+des Nutzers und sie ist die sicherere: Ein Bezeichner mit Umlaut ist in
+Python erlaubt, aber jede Stelle, die ihn als Zeichenkette führt
+(Konfigurationsfelder, YAML-Schlüssel), hängt daran. Drei eigene Fehler
+dabei, alle in `befunde.md` -- der lehrreichste: `str.replace` auf dem
+geparsten Wert traf auch Attributnamen in f-Strings (`festigkeit.hält`).
+Seitdem wird **über Positionen gespleißt**, und ein Vergleich der
+Syntaxbäume beweist, dass sich nur Zeichenketten geändert haben.
+
+**Die Umschaltung** übersetzt **an der Anzeigegrenze** und nicht an den
+784 Stellen, an denen Text entsteht: im HTML-Erzeuger des Berichts und
+beim Beschriften der Bedienteile (`ui/sprache.py`, `ui/qt/uebersetzen.py`).
+Der **deutsche Text ist der Schlüssel**; fehlt ein Eintrag, bleibt
+Deutsch stehen. Das hält die Engine frei von Sprachfragen -- eine
+Meldung aus der Rechnung bleibt, was sie ist.
+
+| Teil | Stand |
+|---|---|
+| Katalog deutsch -> englisch, 191 Einträge | fertig |
+| Oberfläche, in beide Richtungen, Wahl wird gemerkt | fertig |
+| Bericht und Prüfansicht (Titel, Namen, Anmerkungen, Werte) | fertig |
+| Meldungen der Engine | **bleiben deutsch**, so gewollt |
+
+Beim Nachsehen der englischen Prüfansicht sind **zwei Dinge
+aufgefallen**, die kein Test gezeigt hätte:
+
+* Der Tausendertrenner blieb deutsch: `29.250` liest ein englischer
+  Leser als neunundzwanzig. `zahl_als_text` fragt jetzt die Sprache.
+* Die Wertspalte war von der Übersetzung ausgenommen -- mit der
+  Begründung, "125,66 g" heiße in jeder Sprache dasselbe. In ihr stehen
+  aber auch ganze Sätze ("nicht angegeben", "wird im Lauf gemessen"),
+  und die blieben als einzige deutsch im englischen Bericht stehen. Jetzt
+  geht auch sie durch den Katalog; Zahlen stehen dort nicht und bleiben
+  unberührt.
+
+Offen bleibt: Sätze, in denen Zahlen stecken, haben keinen festen
+Schlüssel. Die sechs sichtbaren aus der Prüfansicht sind zerlegt, das
+Laufprotokoll ist es nicht.
+
 ---
 
 ## Eigene Fehler und was daraus folgt

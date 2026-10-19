@@ -68,7 +68,7 @@ Messwerte und offene Punkte: [docs/befunde.md](docs/befunde.md).
 | M5 Ueberhang- und Brueckenfilter | **abgeschlossen** |
 | M6 Festigkeit | **abgeschlossen** |
 | M7 Druckausrichtung | **abgeschlossen** |
-| M8 Oberfläche | offen |
+| M8 Oberfläche | im Kern gebaut, Abnahme offen |
 
 Mit M1 läuft der Weg von der Konfigurationsdatei bis zur geloesten
 Verschiebung: Geometrie einlesen, ins Druckkoordinatensystem drehen,
@@ -134,6 +134,23 @@ nicht still geändert. `--keine-nachrechnung` schaltet das ab.
 Für den unabhaengigen Nachweis am fertigen Netz (Tetraedernetz, CalculiX)
 gibt es `validation/` -- er gehört nicht zum Lauf, sondern wird eigens
 gerechnet.
+
+## Die Oberfläche
+
+```powershell
+python -m strukturoptimierer oberflaeche
+```
+
+Links der Dialog, rechts das Bauteil in 3D. Lager, Kräfte und Bettflächen
+lassen sich anklicken, die Prüfansicht zeigt vor dem Start alles, was aus
+den Eingaben folgt, und der Lauf läuft in einem eigenen Faden -- das
+Fenster bleibt ansprechbar.
+
+Im Menue **Sprache** steht Deutsch oder Englisch; die Wahl gilt für jedes
+Projekt, denn sie gehört zum Nutzer und nicht zum Bauteil. **Die Meldungen
+der Rechnung bleiben deutsch** -- das Konzept verlangt deutsche
+Fehlermeldungen, und eine halb uebersetzte Meldung waere schlechter als
+eine ganze. Beim Umschalten sagt die Statuszeile es.
 
 ## Umgebung einrichten
 
