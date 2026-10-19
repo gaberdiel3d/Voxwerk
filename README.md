@@ -141,10 +141,31 @@ gerechnet.
 python -m strukturoptimierer oberflaeche
 ```
 
-Links der Dialog, rechts das Bauteil in 3D. Lager, Kräfte und Bettflächen
-lassen sich anklicken, die Prüfansicht zeigt vor dem Start alles, was aus
-den Eingaben folgt, und der Lauf läuft in einem eigenen Faden -- das
-Fenster bleibt ansprechbar.
+Links der Dialog, rechts das Bauteil in 3D. Der Lauf läuft in einem
+eigenen Faden, das Fenster bleibt ansprechbar.
+
+**Markieren durch Anklicken:** Lager, Kräfte und Bettflächen werden aus
+der getroffenen Fläche eine Ebene. Für einen **geschützten Bereich** um
+eine Bohrung wertet das Programm die ganze Zylinderfläche unter dem
+Klick aus und bestimmt Achse, Mittelpunkt, Radius und Länge daraus; nur
+die Wandstärke kommt vom Nutzer, denn wie viel Material stehen bleiben
+soll, steht in keiner Geometrie. Am Testteil trifft das den Radius auf
+0,000 mm (`spikes/m8_zylinderfit.py`).
+
+**Die Bauteillage** steht als Auswahlmenü im Bereich "Drucker". Nennt
+die Konfiguration `richtung_wahl: kurzsimulation`, wird nichts geraten:
+Das Menü steht auf "(noch nicht gewählt)", und erst nach der Wahl wird
+voxelisiert. Einen Vorschlag rechnet `strukturoptimierer ausrichtung`.
+
+**Die Materialwerte** lassen sich über "Werte ändern ..." vollständig
+überschreiben. Gerechnet wird weiter mit dem Profil aus der Datei, bis
+"Profil speichern" die Werte dorthin schreibt -- ein Materialprofil
+gehört nicht in die Studie.
+
+Die **Prüfansicht** zeigt vor dem Start alles, was aus den Eingaben
+folgt. Nach dem Lauf stehen im Bericht Masse, Steifigkeit und
+Auslastung **vorher und nachher**; "Datei -> Ergebnis exportieren ..."
+legt das STL dorthin, wo man es braucht.
 
 Im Menue **Sprache** steht Deutsch oder Englisch; die Wahl gilt für jedes
 Projekt, denn sie gehört zum Nutzer und nicht zum Bauteil. **Die Meldungen

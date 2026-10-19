@@ -49,7 +49,7 @@ from strukturoptimierer.strength.geglaettet import EPS_ANTEIL
 from strukturoptimierer.strength.pruefung import GRENZE, SCHWELLE
 from strukturoptimierer.strength.spannung import SPANNUNGSEXPONENT
 from strukturoptimierer.ui.eingabe import groesste_voxelgroesse_mm, massenbild
-from strukturoptimierer.ui.materialwerte import DICHTE_G_CM3
+from strukturoptimierer.ui.materialwerte import DATENQUALITAET, DICHTE_G_CM3
 from strukturoptimierer.ui.sprache import uebersetze
 
 if TYPE_CHECKING:
@@ -230,8 +230,7 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     """
     m = aufgabe.material
     a = bericht.abschnitt("Werkstoff")
-    qualitaet = {1: "Datenblatt oder Beispiel", 2: "teilweise gemessen", 3: "gemessen"}
-    stufe = uebersetze(qualitaet.get(m.datenqualitaet, "unbekannt"))
+    stufe = uebersetze(DATENQUALITAET.get(m.datenqualitaet, "unbekannt"))
     a.zeilen.extend(
         [
             Zeile("Werkstoff", m.name, "aus dem Materialprofil"),

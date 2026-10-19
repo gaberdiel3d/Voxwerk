@@ -711,9 +711,14 @@ sehen, Schieber stellen, markieren, prüfen, rechnen, Ergebnis ansehen.
 | Fenster: Dialog, Modellansicht, aufklappbare Bereiche | fertig |
 | Lager, Kräfte, geschützte Bereiche in der Ansicht | fertig |
 | Rechnen aus dem Fenster, eigener Faden, Protokoll, Fortschritt | fertig |
-| Kennzahlen vorher und nachher | fertig (Auslastung "vorher" offen) |
+| Kennzahlen vorher und nachher | fertig |
 | Ergebnisnetz in der Ansicht | fertig |
 | Markieren durch Anklicken (Lager, Kraft, Bettflaeche) | fertig |
+| Markieren durch Anklicken (geschützter Bereich) | fertig 19.10.2026 |
+| Bauteillage im Fenster wählbar | fertig 19.10.2026 |
+| Materialwerte im Fenster überschreibbar | fertig 19.10.2026 |
+| STL-Export als Menüeintrag | fertig 19.10.2026 |
+| Auslastung vorher und nachher | fertig 19.10.2026 |
 
 **Die Durchsicht hat fuenf Luecken gegen das Konzept gefunden** -- keine
 davon hätte ein Test gezeigt, weil Tests prüfen, was man sich vorgestellt
@@ -747,6 +752,10 @@ hat. **Alle fuenf sind am 19.10.2026 geschlossen**; Einzelheiten in
 
 Dazu aus dem Betrieb: Ein Lauf aus dem Fenster heraus ist am Beispielteil
 durchgelaufen (40 Iterationen), waehrend das Fenster ansprechbar blieb.
+
+Seit dem 19.10.2026 sind auch die fünf Punkte erledigt, die eine
+zweite Durchsicht gegen das Konzept gefunden hat -- Einzelheiten
+unten unter "Die fünf Lücken von M8".
 
 Die **Abnahme** von M8 steht noch aus -- das Konzept nennt für die
 Oberfläche kein eigenes Abnahmekriterium, und was an ihre Stelle tritt,
@@ -826,6 +835,72 @@ Sie tragen Namen und Zahlen aus der Konfiguration; dafür bräuchte es
 Meldungen mit Platzhaltern, also einen Umbau an den Stellen, die sie
 erzeugen. Das Laufprotokoll ist auch nicht übersetzt. Beides bleibt
 deutsch, und der Umschalter sagt es.
+
+### Die fünf Lücken von M8 (19.10.2026)
+
+Auf die Frage, was bis zu einem vollständigen Test noch fehlt, bin ich
+die Liste des Konzepts ("Oberfläche") Punkt für Punkt gegen den Code
+gegangen. Fünf Dinge fehlten, alle sind jetzt gebaut.
+
+| Lücke | Stand |
+|---|---|
+| Geschützte Bereiche nicht anklickbar | `ui/zylinderfit.py`, am Testteil gemessen |
+| Materialwerte nicht überschreibbar | Maske über "Werte ändern ..." |
+| Bauteillage im Fenster nicht wählbar | Auswahlmenü im Druckerbereich |
+| Auslastung "vorher" fehlte | im Bericht, kostet eine Lösung |
+| STL-Export nur als Nebenwirkung | Eintrag im Dateimenü |
+
+**Die Bohrungswand war die eigentliche Arbeit.** Aus einem *Punkt*
+folgt kein Zylinder -- aus der *Fläche* unter dem Punkt schon: vom
+getroffenen Dreieck über die Nachbarn wachsen, solange der Knick klein
+bleibt (die Kante zur Deckfläche hat 90 Grad und hält das Wachstum von
+selbst auf), dann die Achse als kleinster Singulärvektor der Normalen
+und ein Kreis quer dazu. Am Testteil trifft das die drei Bohrungen auf
+**0,000 mm im Radius**, 0,000 mm in der Mitte und unter 0,1 Grad in der
+Achse -- bei 8.486, 21.328 und 83.000 Dreiecken gleich gut. Die
+Wandstärke kommt vom Nutzer; sie steht in keiner Geometrie.
+
+**Drei Mängel sind nebenbei aufgefallen**, keiner davon durch einen
+Test erreichbar:
+
+* **Die Dichte stand in der falschen Einheit im Bericht.** `t/mm^3 *
+  1e6` ist g/mm^3, nicht g/cm^3 -- PLA erschien mit 0,00124 statt 1,24.
+  Keine Rechnung war betroffen, aber wer die Prüfansicht gegen ein
+  Datenblatt hält, hätte dreimal nachgesehen. Aufgefallen beim Bau der
+  Eingabemaske, weil dieselbe Umrechnung dort in beide Richtungen
+  stimmen muss.
+* **Das Material-Dropdown war nicht verdrahtet.** Ein Auswahlmenü, das
+  nichts auswählt.
+* **Der Materialordner wurde nur neben der Konfiguration gesucht**,
+  während der Leser nach oben weitersucht -- im Beispielprojekt stand
+  deshalb ein einziger Name darin.
+
+**Und zwei eigene Fehler, beide von den eigenen Tests gefunden:**
+
+1. Ich hatte als Test hingeschrieben, eine leere Zone müsse die
+   Auslastung **erhöhen**. Gemessen: 1,231 voll gegen 1,181 mit leerer
+   Zone, also weniger. Die leere Zone liegt an der Einspannung, wo die
+   Spitze sitzt; mit dem Material verschwindet das Element, das die
+   Spitze trug, aus der Bewertung. Die Zahl vergleicht sich **innerhalb
+   einer Aufgabe**, nicht zwischen zweien.
+2. Das getroffene Dreieck suchte ich zuerst über die **Dreiecksmitten**.
+   Am Probezylinder lag die nächste Mitte 3,3 mm neben dem Treffer --
+   Manteldreiecke sind so lang wie der Zylinder hoch ist. Neben einer
+   Kante hätte das auf die falsche Fläche gezeigt. Jetzt wird der echte
+   Abstand zur Fläche gerechnet.
+
+**Gemessen, was die neue Kennzahl kostet**
+(`spikes/kosten_auslastung_vorher.py`): Die Auslastung des vollen
+Entwurfsraums kostet durchweg das 2,9-fache der Nachgiebigkeit, die der
+Lauf ohnehin bezahlt -- 2,00 s bei 2.000, 7,78 s bei 16.000 und 26,88 s
+bei 54.000 Elementen. Bei 150 Iterationen sind das rund 3 Prozent.
+Vorher wurde sie nur gerechnet, wenn die Festigkeit nicht hielt.
+
+**Offen bleibt die Abnahme von M8.** Das Konzept nennt für die
+Oberfläche kein messbares Kriterium, anders als für M0 bis M7. Mein
+Vorschlag an den Nutzer: zwei Teile vollständig durch das Fenster, jede
+Eingabe nur dort erzeugt, beide Läufe bis zum Bericht. Entschieden ist
+das nicht.
 
 ---
 
@@ -1371,7 +1446,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Die Auslastung 'vorher' ausweisen | wenn der Aufwand vertretbar scheint | Masse und Nachgiebigkeit stehen seit dem 19.10.2026 mit beiden Spalten im Bericht. Die **Auslastung** des vollen Entwurfsraums fehlt: `nachrechnung.auslastung_vollstaendig_gefuellt` gäbe sie, kostet aber drei Faktorisierungen je Lastfall -- so viel wie die Prüfung am Ergebnis selbst, am Beispielteil rund eine Minute. Ob der Nutzer das für eine Vergleichszahl zahlen will, ist seine Entscheidung und keine, die ich still treffen sollte |
 | ~~Einen Lauf nicht am gescheiterten Nachweis verlieren~~ | **erledigt 19.10.2026** | Gemessen beim ersten Lauf aus dem Fenster: Nach sechs Iterationen war der Entwurf zu 71 Prozent grau, binarisiert zerfiel er in freischwebende Inseln, und der AMG meldete richtig ein unbrauchbares Residuum. **Der ganze Lauf war damit verloren** -- STL und Dichtefeld lagen da, aber der Bericht wurde nie geschrieben. Bei einem langen Lauf wäre das bitter. Die Prüfung sollte ihr Scheitern als Warnung in den Bericht geben, statt den Ablauf abzubrechen; das betrifft auch die Kommandozeile und braucht eigene Tests |
 | ~~Markierung durch Anklicken~~; **Zylinder, Hohlzylinder und Quader bleiben der Datei** | teils erledigt 19.10.2026 | Das Konzept verlangt: "3D-Fenster, in dem Kräfte, Lager, geschützte Bereiche und Bettflaechen durch Anklicken markiert werden". Gezeigt werden sie seit dem 18.10.2026; **gesetzt werden sie noch nicht**. Die Grundlage ist geprueft (`spikes/m8_dreid_markierung.py`: Bildschirmkoordinate -> Zelle -> Seite -> sichtbare Markierung), die Zuordnung von einem Klick zu einer Auswahlform (Zylinder, Hohlzylinder, Quader) ist offen |
-| ~~Kennzahlen vorher und nachher~~; **Auslastung 'vorher' und 3D-Ergebnis bleiben offen** | teils erledigt 19.10.2026 | Konzept: "Ergebnis: 3D-Ansicht, Kennzahlen vorher und nachher (Masse, Steifigkeit, Auslastungsbereich), Warnungen, STL-Export". Heute zeigt die Oberfläche nach dem Lauf den Bericht als HTML -- die Zahlen stehen also da, aber nicht nebeneinander, und das Ergebnisnetz wird nicht in der 3D-Ansicht gezeigt |
+| ~~Kennzahlen vorher und nachher~~ | **erledigt 19.10.2026** | Masse, Steifigkeit und Auslastung stehen vorher und nachher im Bericht, das Ergebnisnetz steht in der 3D-Ansicht. Die Zeile nannte beides noch als offen; das 3D-Ergebnis kam mit a339d2b, die Auslastung mit 4859c1c |
 | Den Beschleunigungsfaktor an einem zweiten Bauteil nachmessen | wenn ein Teil mit vielen Rundungen vorliegt | `embreex` bringt am Kragarm Faktor 38 (336,24 s auf 8,78 s) bei bis aufs Element gleichem Ergebnis. Der Aufwand der Kandidatensuche hängt aber an der **Dreieckszahl**, und die ist bei einem Teil mit vielen kleinen Rundungen um Groessenordnungen höher. Ob der Faktor dort haelt, ist **ungemessen** |
 | VTK und pyvista aus PyPI holen, um PySide6 anheben zu können | wenn eine neuere Qt-Fassung gebraucht wird | PySide6 ist auf 6.8.3 festgenagelt, weil 6.12 eine ICU ohne Namensumbenennung verlangt und conda's ICU 78 nur die umbenannten Namen führt (alle 20 verlangten fehlen, gemessen). Die ICU kommt über `pyvista -> vtk-base -> qt6-main` herein. Holt man vtk und pyvista aus PyPI, fällt qt6-main weg und die Begrenzung mit ihm. **Ungemessen**, und es wäre eine Änderung an einer Stelle, die läuft -- VTK aus PyPI ist ein anderer Bau. Siehe `umgebung.md` |
 | Den Anlaufeffekt an mehreren Teilen messen | bevor aus den 34 Prozent eine Korrektur wird | Gemessen ist **ein** Kragarm (9.920 Elemente, 60 Prozent Reduktion): Der Anlauf kostete 1,225 s je Iteration, der ganze Lauf im Median 1,638 s. Ob das mit der Elementzahl, dem Volumenanteil oder der Form zusammenhaengt, ist offen. Solange steht die Zahl in einer Warnung und nicht in einer Formel -- aus einer Messung einen Faktor zu machen wäre Fehler 40 mit umgekehrtem Vorzeichen |
@@ -1398,7 +1473,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Warnung, wenn der Filterradius gross gegen den Entwurfsraum ist | wenn die GUI kommt | Ueber etwa 17 % der Bauteilhoehe konvergiert die Schleife nicht mehr; die Warnung käme besser vor dem Lauf als danach |
 | Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
 | Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
-| Unterbefehl `fortsetze` für die Kommandozeile | zusammen mit dem MMA-Zustand im Checkpoint | Die Schleife kann Checkpoints schreiben und lesen; der Befehl nutzt beides nicht. Einen Checkpoint zu schreiben, ohne fortsetzen zu können, wäre eine halbe Sache -- und bitgenau fortsetzen geht erst, wenn `xold1`, `xold2` und c0 darin stehen (Zeile weiter oben). Bei einem halbstuendigen Lauf am echten Teil ist das kein Luxus |
+| ~~Unterbefehl `fortsetze` für die Kommandozeile~~ | **erledigt**, der Befehl gibt es samt bitgenauem Checkpoint (siehe oben, 13.10.2026). Die Zeile stand noch offen da und ist bei der Durchsicht am 19.10.2026 aufgefallen -- zum zweiten Mal dieselbe Art Fund wie am 13.10. |
 
 ---
 
