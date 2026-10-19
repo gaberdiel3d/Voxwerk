@@ -379,17 +379,40 @@ def rechne_projekt(
     # ohne die Pruefung saehe ein steifes Ergebnis fertig aus und waere es
     # nicht.
     melde("\nFestigkeitspruefung am binarisierten Ergebnis ...")
-    festigkeit = pruefe_festigkeit(aufgabe, ergebnis.dichte)
-    niedrig, mittel, hoch = festigkeit.bereich
-    melde(
-        f"  Auslastung {mittel:.3f} ({'haelt' if festigkeit.in_ordnung else 'UEBERSCHRITTEN'}), "
-        f"Bereich {niedrig:.3f} bis {hoch:.3f} ueber die drei Materialwerte"
-    )
-    melde(
-        f"  hoechste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
-        f"fuehrende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
-    )
-    warnungen.extend(festigkeit.warnungen)
+    # **Sie darf scheitern, ohne den Lauf mitzunehmen.** Ein Entwurf, der noch
+    # grau ist, zerfaellt binarisiert in freischwebende Inseln, und der Loeser
+    # meldet dann richtig ein unbrauchbares Residuum. Frueher flog diese
+    # Ausnahme bis nach oben durch: Dichtefeld und STL lagen schon da, aber
+    # der Bericht wurde nie geschrieben -- nach einem langen Lauf die
+    # schlechteste aller Antworten. Gemessen am Beispielteil mit sechs
+    # Iterationen (Grauanteil 71 Prozent).
+    festigkeit = None
+    festigkeit_gescheitert = ""
+    try:
+        festigkeit = pruefe_festigkeit(aufgabe, ergebnis.dichte)
+    except RuntimeError as fehler:
+        festigkeit_gescheitert = str(fehler)
+        melde(f"  GESCHEITERT: {fehler}")
+        melde(
+            "  Der Lauf selbst ist in Ordnung; Bericht und Dateien entstehen. Ob das "
+            "Ergebnis haelt, ist damit aber **unbekannt**."
+        )
+        warnungen.append(
+            "Die Festigkeitspruefung ist gescheitert; das Ergebnis ist weder als "
+            f"haltend noch als nicht haltend nachgewiesen. Grund: {fehler}"
+        )
+    else:
+        niedrig, mittel, hoch = festigkeit.bereich
+        melde(
+            f"  Auslastung {mittel:.3f} "
+            f"({'haelt' if festigkeit.in_ordnung else 'UEBERSCHRITTEN'}), "
+            f"Bereich {niedrig:.3f} bis {hoch:.3f} ueber die drei Materialwerte"
+        )
+        melde(
+            f"  hoechste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
+            f"fuehrende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
+        )
+        warnungen.extend(festigkeit.warnungen)
 
     # **Die Nachrechnung.** Konzept: "Liegt der bewertete Index trotzdem ueber
     # der Grenze ..., rechnet das Programm bis zu dreimal mit geringerer
@@ -398,7 +421,7 @@ def rechne_projekt(
     # Laeufe; `--keine-nachrechnung` schaltet sie ab, damit ein langer Lauf
     # nicht unversehens vervierfacht wird.
     vorschlag = None
-    if not festigkeit.in_ordnung and not keine_nachrechnung:
+    if festigkeit is not None and not festigkeit.in_ordnung and not keine_nachrechnung:
         melde("\nDie Festigkeit haelt nicht. Nachrechnung mit geringerer Reduktion ...")
         erster = beurteile(aufgabe, ergebnis)
         vorschlag = rechne_nach(
@@ -419,7 +442,7 @@ def rechne_projekt(
                 f"{aufgabe.ziel.gewichtsreduktion_prozent:.1f} %. Das Ziel der "
                 "Konfiguration bleibt unveraendert."
             )
-    elif not festigkeit.in_ordnung:
+    elif festigkeit is not None and not festigkeit.in_ordnung:
         melde("  Nachrechnung abgeschaltet (--keine-nachrechnung).")
 
     # Gemessen wird am **fertigen Netz**, nicht am Voxelfeld: Das Netz ist, was
@@ -472,6 +495,7 @@ def rechne_projekt(
         mindestdurchmesser_mm=gefordert,
         brueckenbefund=brueckenbefund,
         festigkeitspruefung=festigkeit,
+        festigkeit_gescheitert=festigkeit_gescheitert,
         vorschlag=vorschlag,
         verworfenes_g=ablauf.verworfenes_g,
         warnungen=warnungen,

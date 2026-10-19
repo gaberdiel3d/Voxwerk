@@ -184,6 +184,7 @@ def baue_bericht(
     mindestdurchmesser_mm: float | None = None,
     brueckenbefund=None,
     festigkeitspruefung=None,
+    festigkeit_gescheitert: str = "",
     vorschlag=None,
     verworfenes_g: float | None = None,
     warnungen=(),
@@ -406,7 +407,18 @@ def baue_bericht(
             )
 
     festigkeit = bericht.abschnitt("Festigkeit")
-    if festigkeitspruefung is None:
+    if festigkeitspruefung is None and festigkeit_gescheitert:
+        # **Gescheitert ist etwas anderes als nicht gerechnet.** Wer liest,
+        # dass keine Pruefung uebergeben wurde, denkt an einen vergessenen
+        # Schritt -- und nicht daran, dass sein Entwurf das Gleichungssystem
+        # gesprengt hat. Der Grund gehoert hin, der wirklich gilt.
+        festigkeit.offen = True
+        festigkeit.hinweis = (
+            "Die Festigkeitspruefung ist **gescheitert**, der Lauf selbst ist in "
+            f"Ordnung. Grund: {festigkeit_gescheitert} -- Ob das Ergebnis haelt, ist "
+            "damit **unbekannt**; es ist nicht geprueft und nicht widerlegt."
+        )
+    elif festigkeitspruefung is None:
         festigkeit.offen = True
         festigkeit.hinweis = f"{NOCH_NICHT} -- keine Festigkeitspruefung uebergeben"
     else:
