@@ -44,7 +44,7 @@ from strukturoptimierer.ui.eingabe import (
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
-from strukturoptimierer.ui.qt.szene import zeichne
+from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
 
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
@@ -68,6 +68,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.aufbau = None
         self.gezeigt: dict[str, int] = {}
         self._laufwerk: Laufwerk | None = None
+        self._ergebnisnetz: Path | None = None
+        self._seiten: set[QtWidgets.QDialog] = set()
         self._veraltet = False
 
         self._baue_menue()
@@ -229,6 +231,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         rahmen = QtWidgets.QFrame()
         anordnung = QtWidgets.QVBoxLayout(rahmen)
         anordnung.setContentsMargins(0, 0, 0, 0)
+
+        self._ansichtswahl = QtWidgets.QComboBox()
+        self._ansichtswahl.addItem("Entwurfsraum")
+        self._ansichtswahl.currentTextChanged.connect(self._ansicht_gewaehlt)
+        anordnung.addWidget(self._ansichtswahl)
 
         senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
@@ -528,6 +535,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QApplication.restoreOverrideCursor()
 
         self._veraltet = False
+        # **Ein altes Ergebnis passt nicht mehr zu einem neuen Gitter.** Es
+        # stehen zu lassen hiesse, ein Bauteil zu zeigen, das zu den Zahlen
+        # daneben nicht gehoert.
+        self._ergebnisnetz = None
+        wahl = self._ansichtswahl.findText("Ergebnis")
+        if wahl >= 0:
+            self._ansichtswahl.removeItem(wahl)
         self._zeige_modell()
         self._zeige_massen()
         self._zeige_voxel()
@@ -564,18 +578,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is not None:
             self.ansicht.reset_camera()
 
+    def _ansicht_gewaehlt(self, name: str) -> None:
+        """Zwischen Entwurfsraum und Ergebnis umschalten."""
+        if self.aufbau is None:
+            return
+        if name == "Ergebnis" and self._ergebnisnetz is not None:
+            self.gezeigt = zeichne_ergebnis(self.ansicht, self.aufbau, self._ergebnisnetz)
+        else:
+            self.gezeigt = zeichne(self.ansicht, self.aufbau)
+        QtCore.QTimer.singleShot(0, self._kamera_einpassen)
+
     def _zeige_pruefansicht(self) -> None:
         if self.aufbau is None:
             return
         bericht = pruefansicht(self.aufbau.aufgabe, warnungen=self.aufbau.warnungen)
-        fenster = QtWidgets.QDialog(self)
-        fenster.setWindowTitle("Pruefansicht")
-        fenster.resize(760, 640)
-        anordnung = QtWidgets.QVBoxLayout(fenster)
-        text = QtWidgets.QTextBrowser()
-        text.setHtml(als_html(bericht))
-        anordnung.addWidget(text)
-        fenster.exec()
+        self._zeige_seite("Pruefansicht", als_html(bericht))
 
     def _generieren(self) -> None:
         """Speichert die Einstellungen und faehrt den Lauf.
@@ -629,6 +646,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setVisible(False)
         self._setze_bedienbar(True)
         self.statusBar().showMessage(f"Fertig. Ergebnisse in '{ziel}'.")
+        netz = Path(ziel) / "ergebnis.stl"
+        if netz.is_file():
+            # **Das Ergebnis zeigen, nicht nur ablegen.** Wer einen Lauf
+            # abwartet, will als Erstes sehen, was dabei herausgekommen ist.
+            self._ergebnisnetz = netz
+            if self._ansichtswahl.findText("Ergebnis") < 0:
+                self._ansichtswahl.addItem("Ergebnis")
+            self._ansichtswahl.setCurrentText("Ergebnis")
+            self._ansicht_gewaehlt("Ergebnis")
         if code == 0:
             self._zeige_bericht(Path(ziel) / "bericht.html")
 
@@ -643,14 +669,31 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Den fertigen Bericht in einem Fenster zeigen."""
         if not datei.is_file():
             return
+        self._zeige_seite("Bericht", datei.read_text(encoding="utf-8"), breite=820, hoehe=700)
+
+    def _zeige_seite(self, titel: str, html: str, breite: int = 760, hoehe: int = 640) -> None:
+        """Eine HTML-Seite in einem eigenen, **nicht modalen** Fenster.
+
+        **Nicht modal, und das ist kein Geschmack.** Ein modaler Dialog
+        legt das Hauptfenster still: Man koennte den Bericht nicht neben
+        dem Ergebnis ansehen, nicht drehen, nicht umschalten -- und nach
+        einem Lauf von einer halben Stunde ist das Erste, was aufgeht, ein
+        Fenster, das alles andere sperrt.
+
+        Die Fenster werden festgehalten, sonst raeumt Python sie weg,
+        sobald die Methode endet, und sie verschwinden sofort wieder.
+        """
         fenster = QtWidgets.QDialog(self)
-        fenster.setWindowTitle("Bericht")
-        fenster.resize(820, 700)
+        fenster.setWindowTitle(titel)
+        fenster.resize(breite, hoehe)
+        fenster.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
         anordnung = QtWidgets.QVBoxLayout(fenster)
         text = QtWidgets.QTextBrowser()
-        text.setHtml(datei.read_text(encoding="utf-8"))
+        text.setHtml(html)
         anordnung.addWidget(text)
-        fenster.exec()
+        fenster.destroyed.connect(lambda *_: self._seiten.discard(fenster))
+        self._seiten.add(fenster)
+        fenster.show()
 
     def _speichern_jetzt(self) -> None:
         if self.konfiguration is None or self.pfad is None:

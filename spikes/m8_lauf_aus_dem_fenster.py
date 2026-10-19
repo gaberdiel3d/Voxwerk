@@ -114,6 +114,28 @@ def main() -> int:
         for zeile in zeilen[-6:]:
             print(f"  {zeile}")
 
+        # **Und jetzt das Ergebnis in der Ansicht.** Dafuer wird der Weg
+        # gegangen, den das Fenster nach einem Lauf selbst geht.
+        fenster._lauf_fertig(ende[0] if ende else 1, str(ziel))
+        for _ in range(20):
+            app.processEvents()
+        AUSGABE = Path(__file__).resolve().parent / "_ausgabe"
+        AUSGABE.mkdir(exist_ok=True)
+        import numpy as np
+
+        bild = np.asarray(
+            fenster.ansicht.screenshot(str(AUSGABE / "m8_ergebnis_3d.png"), return_img=True)
+        )
+        hintergrund = bild[0, 0].astype(int)
+        teil = np.any(np.abs(bild.astype(int) - hintergrund) > 12, axis=-1)
+        print()
+        print(
+            f"Ergebnisansicht: {100 * teil.mean():.1f} % des Bildes, "
+            f"Auswahl {fenster._ansichtswahl.currentText()!r}"
+        )
+        print(f"  gezeigt: {fenster.gezeigt}")
+        print(f"  {AUSGABE / 'm8_ergebnis_3d.png'}")
+
         fenster.close()
         fehlt = [
             n

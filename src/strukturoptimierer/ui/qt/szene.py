@@ -41,6 +41,7 @@ FARBE_BAUTEIL = "lightsteelblue"
 FARBE_GESCHUETZT = "mediumseagreen"
 FARBE_LAGER = "darkorange"
 FARBE_KRAFT = "crimson"
+FARBE_ERGEBNIS = "steelblue"
 
 # Wie lang ein Kraftpfeil im Verhaeltnis zur groessten Bauteilkante wird.
 # Die Kraftbetraege taugen nicht als Laenge: 100 N und 100.000 N sollen
@@ -105,6 +106,47 @@ def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
     ansicht.view_isometric()
     ansicht.reset_camera()
     return gezeigt
+
+
+def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei) -> dict[str, int]:
+    """Das optimierte Bauteil, dazu Lager und Kraefte zum Einordnen.
+
+    **Dasselbe Koordinatensystem wie der Entwurfsraum.** `zu_netz` arbeitet
+    auf dem Voxelgitter, und das liegt im Druckkoordinatensystem; das STL
+    wird unveraendert geschrieben. Haette der Export zurueckgedreht, muesste
+    hier umgerechnet werden -- geprueft, nicht angenommen.
+
+    Lager und Kraefte bleiben sichtbar: Die erste Frage an ein Ergebnis ist,
+    ob ueberhaupt Material bis zu den Lagern reicht.
+    """
+    import pyvista as pv
+    import trimesh
+
+    netz = trimesh.load(str(netzdatei))
+    ansicht.clear()
+    ansicht.add_mesh(
+        pv.PolyData(np.asarray(netz.vertices), _flaechen(netz.faces)),
+        color=FARBE_ERGEBNIS,
+        name="ergebnis",
+    )
+
+    aufgabe = aufbau.aufgabe
+    knoten = aufgabe.gitter.knotenkoordinaten()
+    gelagert = np.unique(np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3)
+    if gelagert.size:
+        ansicht.add_mesh(
+            pv.PolyData(knoten[gelagert]),
+            color=FARBE_LAGER,
+            point_size=9,
+            render_points_as_spheres=True,
+            name="lager",
+        )
+    lastfaelle = _zeichne_kraefte(ansicht, aufgabe, knoten)
+
+    ansicht.add_axes()
+    ansicht.view_isometric()
+    ansicht.reset_camera()
+    return {"dreiecke": int(len(netz.faces)), "lager": int(gelagert.size), "lastfaelle": lastfaelle}
 
 
 def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray) -> int:
