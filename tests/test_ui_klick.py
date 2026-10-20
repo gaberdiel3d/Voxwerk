@@ -230,7 +230,11 @@ class TestDieWandungAusEinemKlick:
         )
         angabe = wandung_aus_fund(system(), fund, wandstaerke_mm=3.0)
         assert angabe.art == "zylinder"
-        assert angabe.werte["radius_mm"] == pytest.approx(4.0)
+        # **Der Offset gilt auch hier.** Er fiel im ersten Entwurf unter
+        # den Tisch: Der Zapfen bekam nur seinen gemessenen Radius von
+        # 4 mm, und der Nutzer haette eine Zone bestellt und eine andere
+        # bekommen.
+        assert angabe.werte["radius_mm"] == pytest.approx(7.0)
 
     def test_gedreht_wird_ins_cad_system(self):
         """Dieselbe Regel wie fuer Lager und Kraefte: In der Datei stehen

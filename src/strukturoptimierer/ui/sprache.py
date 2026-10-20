@@ -109,6 +109,17 @@ KATALOG: dict[str, str] = {
         "Magnitudes in N, in the CAD coordinate system. The selection "
         "geometry does not change here -- mark again for that."
     ),
+    (
+        "Beträge in N, im CAD-Koordinatensystem. Die Auswahlgeometrie ändert "
+        "sich hier nicht -- dafür wird neu markiert. Beim geschützten Bereich "
+        "lässt sich der Offset verstellen: bei einer Bohrung die Wandstärke, "
+        "beim Zapfen der Radius, bei einer Fläche die Dicke."
+    ): (
+        "Magnitudes in N, in the CAD coordinate system. The selection "
+        "geometry does not change here -- mark again for that. For a "
+        "protected region the offset can be changed: the wall thickness at a "
+        "bore, the radius at a boss, the thickness at a face."
+    ),
     "Bettfläche": "Bed face",
     (
         "Bezug ist der **vollständig gefüllte Entwurfsraum ohne die leeren "
@@ -126,6 +137,7 @@ KATALOG: dict[str, str] = {
     "Der Lauf ist gescheitert.": "The run failed.",
     "Der Lauf rechnet ...": "The run is computing ...",
     "Dichte": "Density",
+    "Dicke quer zur Fläche": "thickness across the face",
     (
         "Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die "
         "geschützten Bereiche**. Gedruckt wird mehr: Die geschützten Zonen "
@@ -229,6 +241,7 @@ KATALOG: dict[str, str] = {
     "Lager": "Support",
     "Lager und Kräfte": "Supports and forces",
     "Lager und Kräfte ...": "Supports and forces ...",
+    "Lager, Kräfte und geschützte Bereiche": "Supports, forces and protected regions",
     "Lastfall": "Load case",
     "Lastfälle": "Load cases",
     "Lauf": "Run",
@@ -292,6 +305,7 @@ KATALOG: dict[str, str] = {
     "Voxelgröße": "Voxel size",
     "Voxelkante": "voxel edge",
     "Voxelvolumen": "voxel volume",
+    "Wandstärke: außen minus innen": "wall thickness: outer minus inner",
     "Warnungen": "Warnings",
     "Werkstoff": "Material",
     "Werte ändern ...": "Change values ...",

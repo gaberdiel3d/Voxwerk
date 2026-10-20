@@ -154,12 +154,17 @@ def wandung_aus_fund(
     achse = achse / float(np.linalg.norm(achse))
 
     if not fund.loch:
+        # **Der Offset gilt auch hier.** Beim ersten Entwurf bekam der
+        # Zapfen nur seinen gemessenen Radius, die eingegebene Zahl fiel
+        # still unter den Tisch -- und der Nutzer haette eine Zone
+        # bestellt und eine andere bekommen. Beim Loch waechst der
+        # aeussere Radius, beim Zapfen der Radius selbst.
         return AuswahlAngabe(
             art="zylinder",
             werte={
                 "mittelpunkt_mm": mitte,
                 "achse": achse,
-                "radius_mm": float(fund.radius_mm),
+                "radius_mm": float(fund.radius_mm) + float(wandstaerke_mm),
                 "laenge_mm": float(fund.laenge_mm),
             },
         )

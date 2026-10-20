@@ -21,10 +21,18 @@ from copy import deepcopy
 import numpy as np
 from PySide6 import QtCore, QtWidgets
 
-from strukturoptimierer.ui.lasten import Zeile, uebernimm, zeilen_aus
+from strukturoptimierer.ui.lasten import (
+    OFFSET_BEDEUTUNG,
+    Zeile,
+    uebernimm,
+    zeilen_aus,
+)
 from strukturoptimierer.ui.sprache import uebersetze
 
-SPALTEN = ("Art", "Name", "Lastfall", "Fx", "Fy", "Fz", "Auswahl")
+SPALTEN = ("Art", "Name", "Lastfall", "Fx", "Fy", "Fz", "Offset", "Auswahl")
+
+OFFSET = 6
+AUSWAHL = 7
 
 
 class LastenDialog(QtWidgets.QDialog):
@@ -32,7 +40,7 @@ class LastenDialog(QtWidgets.QDialog):
 
     def __init__(self, konfiguration, eltern=None) -> None:
         super().__init__(eltern)
-        self.setWindowTitle(uebersetze("Lager und Kräfte"))
+        self.setWindowTitle(uebersetze("Lager, Kräfte und geschützte Bereiche"))
         self._konfiguration = konfiguration
         self.konfiguration = konfiguration
         self._zeilen: list[Zeile] = [
@@ -43,6 +51,7 @@ class LastenDialog(QtWidgets.QDialog):
                 quelle=z.quelle,
                 lastfall=z.lastfall,
                 kraft_N=None if z.kraft_N is None else np.asarray(z.kraft_N).copy(),
+                offset_mm=z.offset_mm,
             )
             for z in zeilen_aus(konfiguration)
         ]
@@ -52,7 +61,10 @@ class LastenDialog(QtWidgets.QDialog):
         kopf = QtWidgets.QLabel(
             uebersetze(
                 "Beträge in N, im CAD-Koordinatensystem. Die Auswahlgeometrie "
-                "ändert sich hier nicht -- dafür wird neu markiert."
+                "ändert sich hier nicht -- dafür wird neu markiert. Beim "
+                "geschützten Bereich lässt sich der Offset verstellen: bei einer "
+                "Bohrung die Wandstärke, beim Zapfen der Radius, bei einer Fläche "
+                "die Dicke."
             )
         )
         kopf.setWordWrap(True)
@@ -72,8 +84,9 @@ class LastenDialog(QtWidgets.QDialog):
         # gemeint ist.
         for spalte in (3, 4, 5):
             self.tabelle.setColumnWidth(spalte, 95)
+        self.tabelle.setColumnWidth(OFFSET, 95)
         self.tabelle.horizontalHeader().setSectionResizeMode(
-            6, QtWidgets.QHeaderView.ResizeMode.Stretch
+            AUSWAHL, QtWidgets.QHeaderView.ResizeMode.Stretch
         )
         anordnung.addWidget(self.tabelle)
 
@@ -94,7 +107,10 @@ class LastenDialog(QtWidgets.QDialog):
         knoepfe.accepted.connect(self._annehmen)
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
-        self.resize(760, 360)
+        # Acht Spalten brauchen Platz; mit 760 Punkten blieben fuer die
+        # Auswahl 48 uebrig, und gerade sie sagt, welches Loch gemeint ist.
+        self.tabelle.setColumnWidth(1, 150)
+        self.resize(1000, 400)
 
     # ----------------------------------------------------------------- #
     # Die Tabelle
@@ -106,7 +122,26 @@ class LastenDialog(QtWidgets.QDialog):
         self.tabelle.setItem(nummer, 0, art)
         self.tabelle.setItem(nummer, 1, QtWidgets.QTableWidgetItem(zeile.name))
 
-        if zeile.ist_kraft:
+        if zeile.ist_zone:
+            # **Nur der Offset.** Die Geometrie aendert man durch neues
+            # Markieren; eine Mitte in Zahlen zu verstellen, ohne sie zu
+            # sehen, waere Raten.
+            for spalte in (2, 3, 4, 5):
+                self._leer(nummer, spalte)
+            if zeile.offset_mm is None:
+                self._leer(nummer, OFFSET)
+            else:
+                feld = QtWidgets.QDoubleSpinBox()
+                feld.setDecimals(2)
+                feld.setRange(0.01, 1e4)
+                feld.setValue(float(zeile.offset_mm))
+                feld.setSuffix(" mm")
+                feld.setToolTip(
+                    uebersetze(OFFSET_BEDEUTUNG.get(zeile.quelle.auswahl.art, "Offset"))
+                )
+                self.tabelle.setCellWidget(nummer, OFFSET, feld)
+        elif zeile.ist_kraft:
+            self._leer(nummer, OFFSET)
             lastfall = QtWidgets.QSpinBox()
             lastfall.setRange(1, 99)
             lastfall.setValue(int(zeile.lastfall or 1))
@@ -119,16 +154,21 @@ class LastenDialog(QtWidgets.QDialog):
                 feld.setSuffix(" N")
                 self.tabelle.setCellWidget(nummer, spalte, feld)
         else:
-            # **Ein Lager hat keinen Betrag.** Leere Felder anzubieten,
-            # die nichts tun, waere eine Einladung zum Missverstaendnis.
-            for spalte in (2, 3, 4, 5):
-                leer = QtWidgets.QTableWidgetItem("—")
-                leer.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
-                self.tabelle.setItem(nummer, spalte, leer)
+            # **Ein Lager hat weder Betrag noch Offset.** Leere Felder
+            # anzubieten, die nichts tun, waere eine Einladung zum
+            # Missverstaendnis.
+            for spalte in (2, 3, 4, 5, OFFSET):
+                self._leer(nummer, spalte)
 
         auswahl = QtWidgets.QTableWidgetItem(zeile.beschreibung)
         auswahl.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
-        self.tabelle.setItem(nummer, 6, auswahl)
+        self.tabelle.setItem(nummer, AUSWAHL, auswahl)
+
+    def _leer(self, nummer: int, spalte: int) -> None:
+        """Ein Strich statt eines Feldes, das nichts tun wuerde."""
+        leer = QtWidgets.QTableWidgetItem("—")
+        leer.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
+        self.tabelle.setItem(nummer, spalte, leer)
 
     def loesche_ausgewaehlte(self) -> None:
         """Die ausgewählten Zeilen aus der Tabelle nehmen.
@@ -146,6 +186,11 @@ class LastenDialog(QtWidgets.QDialog):
         for nummer, zeile in enumerate(self._zeilen):
             feld = self.tabelle.item(nummer, 1)
             zeile.name = "" if feld is None else feld.text().strip()
+            if zeile.ist_zone:
+                kasten = self.tabelle.cellWidget(nummer, OFFSET)
+                if kasten is not None:
+                    zeile.offset_mm = float(kasten.value())
+                continue
             if not zeile.ist_kraft:
                 continue
             lastfall = self.tabelle.cellWidget(nummer, 2)

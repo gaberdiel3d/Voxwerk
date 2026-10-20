@@ -26,11 +26,18 @@ import pytest
 
 from strukturoptimierer.config.lesen import (
     AuswahlAngabe,
+    GeschuetztAngabe,
     Konfiguration,
     KraftAngabe,
     LagerAngabe,
 )
-from strukturoptimierer.ui.lasten import beschreibe_auswahl, uebernimm, zeilen_aus
+from strukturoptimierer.ui.lasten import (
+    beschreibe_auswahl,
+    mit_offset,
+    offset_von,
+    uebernimm,
+    zeilen_aus,
+)
 
 
 def zylinder(mitte=(10.0, 12.5, 15.0), radius=2.5) -> AuswahlAngabe:
@@ -79,7 +86,32 @@ def konfiguration(**felder) -> Konfiguration:
                 moment_Nmm=np.zeros(3),
             ),
         ),
-        "geschuetzt": (),
+        "geschuetzt": (
+            GeschuetztAngabe(
+                name="wandung",
+                auswahl=AuswahlAngabe(
+                    art="hohlzylinder",
+                    werte={
+                        "mittelpunkt_mm": np.array([10.0, 12.5, 15.0]),
+                        "achse": np.array([0.0, 1.0, 0.0]),
+                        "innen_radius_mm": 2.5,
+                        "aussen_radius_mm": 5.5,
+                        "laenge_mm": 25.0,
+                    },
+                ),
+            ),
+            GeschuetztAngabe(
+                name="auflage",
+                auswahl=AuswahlAngabe(
+                    art="quader",
+                    werte={
+                        "mittelpunkt_mm": np.zeros(3),
+                        "achsen": np.eye(3),
+                        "kanten_mm": np.array([20.0, 8.0, 2.0]),
+                    },
+                ),
+            ),
+        ),
         "experte": {},
         "warnungen": (),
         "quelle": None,
@@ -91,8 +123,22 @@ def konfiguration(**felder) -> Konfiguration:
 class TestDieListe:
     def test_sie_zeigt_lager_und_kraefte(self):
         liste = zeilen_aus(konfiguration())
-        assert [z.name for z in liste] == ["links", "rechts", "last", "quer"]
-        assert [z.art for z in liste] == ["lager", "lager", "kraft", "kraft"]
+        assert [z.name for z in liste] == [
+            "links",
+            "rechts",
+            "last",
+            "quer",
+            "wandung",
+            "auflage",
+        ]
+        assert [z.art for z in liste] == [
+            "lager",
+            "lager",
+            "kraft",
+            "kraft",
+            "geschuetzt",
+            "geschuetzt",
+        ]
 
     def test_eine_kraft_traegt_betrag_und_lastfall(self):
         kraft = next(z for z in zeilen_aus(konfiguration()) if z.name == "last")
@@ -180,6 +226,7 @@ class TestAendernUndLoeschen:
         zurueck = uebernimm(konfiguration(), [])
         assert zurueck.lager == ()
         assert zurueck.kraefte == ()
+        assert zurueck.geschuetzt == ()
 
 
 class TestWasAbgelehntWird:
@@ -288,3 +335,101 @@ class TestDieBeschreibung:
             werte={"unten_mm": np.zeros(3), "oben_mm": np.array([10.0, 10.0, 10.0])},
         )
         assert "Quader" in beschreibe_auswahl(angabe)
+
+
+class TestGeschuetzteBereicheInDerListe:
+    """Der Nutzer: "Geschuetzte Bereiche und Auswahlgeometrie reicht,
+    wenn man sie loeschen kann; aber aendern macht keinen Sinn, da man
+    dann sowieso alles neu machen kann. Wichtig waere nur das Aendern
+    vom Offset in der Liste."
+
+    Also: loeschen ja, Geometrie nein, Offset ja. Der Offset ist die
+    eine Zahl, die nicht aus der Geometrie kommt, sondern vom Nutzer --
+    wie viel Material stehen bleiben soll.
+    """
+
+    def test_sie_stehen_mit_in_der_liste(self):
+        zonen = [z for z in zeilen_aus(konfiguration()) if z.ist_zone]
+        assert [z.name for z in zonen] == ["wandung", "auflage"]
+
+    def test_der_offset_einer_wandung_ist_die_wandstaerke(self):
+        """Aussen 5,5 minus innen 2,5."""
+        zone = next(z for z in zeilen_aus(konfiguration()) if z.name == "wandung")
+        assert zone.offset_mm == pytest.approx(3.0)
+
+    def test_der_offset_einer_kiste_ist_ihre_dicke(self):
+        zone = next(z for z in zeilen_aus(konfiguration()) if z.name == "auflage")
+        assert zone.offset_mm == pytest.approx(2.0)
+
+    def test_ein_geaenderter_offset_waechst_nach_aussen(self):
+        """Innen bleibt die Bohrung, aussen kommt dazu -- sonst waere
+        das Loch ploetzlich enger."""
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "wandung").offset_mm = 5.0
+
+        zone = next(x for x in uebernimm(k, liste).geschuetzt if x.name == "wandung")
+        assert zone.auswahl.werte["innen_radius_mm"] == pytest.approx(2.5)
+        assert zone.auswahl.werte["aussen_radius_mm"] == pytest.approx(7.5)
+
+    def test_bei_einer_kiste_aendert_sich_nur_die_dicke(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "auflage").offset_mm = 4.0
+
+        zone = next(x for x in uebernimm(k, liste).geschuetzt if x.name == "auflage")
+        assert zone.auswahl.werte["kanten_mm"] == pytest.approx([20.0, 8.0, 4.0])
+
+    def test_die_geometrie_bleibt_unberuehrt(self):
+        """Mitte und Achse aendert man durch neues Markieren, nicht in
+        einer Tabelle -- eine Zahl zu verstellen, ohne sie zu sehen,
+        waere Raten."""
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "wandung").offset_mm = 5.0
+
+        zone = next(x for x in uebernimm(k, liste).geschuetzt if x.name == "wandung")
+        assert zone.auswahl.werte["mittelpunkt_mm"] == pytest.approx([10.0, 12.5, 15.0])
+        assert zone.auswahl.werte["achse"] == pytest.approx([0.0, 1.0, 0.0])
+        assert zone.auswahl.werte["laenge_mm"] == pytest.approx(25.0)
+
+    def test_eine_zone_laesst_sich_loeschen(self):
+        k = konfiguration()
+        liste = [z for z in zeilen_aus(k) if z.name != "wandung"]
+        assert [x.name for x in uebernimm(k, liste).geschuetzt] == ["auflage"]
+
+    def test_ein_offset_von_null_wird_abgelehnt(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "wandung").offset_mm = 0.0
+        with pytest.raises(ValueError, match="Offset"):
+            uebernimm(k, liste)
+
+    def test_zwei_zonen_mit_demselben_namen_werden_abgelehnt(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        next(z for z in liste if z.name == "auflage").name = "wandung"
+        with pytest.raises(ValueError, match="denselben Namen"):
+            uebernimm(k, liste)
+
+    def test_eine_form_ohne_offset_wird_gemeldet(self):
+        """Eine Markerdatei hat keine solche Zahl. Loeschen geht, aber
+        verstellen nicht -- und das sagt die Meldung."""
+        angabe = AuswahlAngabe(art="markerdatei", werte={"datei": "flaeche.stl"})
+        assert offset_von(angabe) is None
+        with pytest.raises(ValueError, match="keinen Offset"):
+            mit_offset(angabe, 2.0)
+
+    def test_auch_ein_zapfen_hat_einen_offset(self):
+        """Dort ist er der Radius der Zone selbst."""
+        angabe = AuswahlAngabe(
+            art="zylinder",
+            werte={
+                "mittelpunkt_mm": np.zeros(3),
+                "achse": np.array([0.0, 0.0, 1.0]),
+                "radius_mm": 7.0,
+                "laenge_mm": 12.0,
+            },
+        )
+        assert offset_von(angabe) == pytest.approx(7.0)
+        assert mit_offset(angabe, 9.0).werte["radius_mm"] == pytest.approx(9.0)
