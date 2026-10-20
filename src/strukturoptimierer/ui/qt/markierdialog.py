@@ -22,7 +22,8 @@ from PySide6 import QtWidgets
 
 from strukturoptimierer.ui.flaechen import Ebenenfund, Zylinderfund
 from strukturoptimierer.ui.klick import SEITEN
-from strukturoptimierer.ui.sprache import sprache, uebersetze
+from strukturoptimierer.ui.sprache import uebersetze
+from strukturoptimierer.ui.zahlen import zahl as _zahl
 
 BETRAG_VORSCHLAG_N = 100.0
 """Was im Feld "Betrag" steht, wenn der Dialog aufgeht.
@@ -40,16 +41,6 @@ Drei Millimeter sind die Wandung der Testteile in
 `examples/test1_kragarm.yaml`. Auch das ist ein Vorschlag im Feld und
 kein Wert, der ungesehen gilt.
 """
-
-
-def _zahl(wert: float, stellen: int = 2) -> str:
-    """Eine Zahl so, wie sie im Rest des Fensters steht.
-
-    Qt schreibt in seinen Feldern "100,00 N" -- ein "20.00 x 8.00" daneben
-    sieht aus wie ein Fehler. Deutsch trennt mit Komma, Englisch mit Punkt.
-    """
-    text = f"{wert:.{stellen}f}"
-    return text.replace(".", ",") if sprache() == "de" else text
 
 
 def beschreibe(fund) -> str:

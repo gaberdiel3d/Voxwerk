@@ -82,6 +82,16 @@ class Werkstoffprofil:
     streuung: Streuung = field(default_factory=Streuung)
     datenqualitaet: int = 1
     probenprofil: str = ""
+    hersteller: str = ""
+    """Wer das Filament herstellt, etwa "Bambu" -- zum Sortieren."""
+
+    klasse: str = ""
+    """Die Materialklasse, etwa "PLA" (siehe `material/klassen.py`).
+
+    Zum Sortieren **und** für die Rückfallwerte: Wer ein Profil aus
+    einem dünnen Datenblatt anlegt, bekommt darüber die Zahlen, die das
+    Blatt nicht nennt. Leer heißt: nicht zugeordnet.
+    """
 
     def __post_init__(self) -> None:
         if not self.name.strip():

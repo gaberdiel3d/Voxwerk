@@ -21,7 +21,18 @@ aus der Prüfmechanik -- in der Biegung trägt die Randfaser, in der
 Zugprobe der schwächste Querschnitt. Daraus folgt keine Druck- oder
 Schubfestigkeit.
 
-## Warum die Werte hier **konservativ** sind und nicht "typisch"
+## Zwei Arten von Zahlen stehen hier
+
+**Gemessen:** die Verhältnisse Z zu X-Y (`modul_z_zu_xy`,
+`festigkeit_z_zu_xy`). Sie stammen aus der Tabelle des Nutzers, in der
+13 Filamente **beide** Richtungen nennen -- das ist die bessere Quelle
+als jede Literaturzahl, weil es dieselben Hersteller und dieselbe
+Sorte Datenblatt ist. Gebraucht werden sie, wenn ein Datenblatt nur
+**einen** Wert je Prüfung angibt.
+
+**Angesetzt:** alles andere. Dazu das Folgende.
+
+## Warum die angesetzten Werte **konservativ** sind und nicht "typisch"
 
 Die veröffentlichten Werte streuen stark und hängen an den
 Druckeinstellungen. Gedruckte Druckproben erreichen in Studien 22 bis
@@ -64,6 +75,9 @@ class Klasse:
         name: Wie die Klasse heißt, etwa "PLA".
         nu12: Querkontraktion in der Schichtebene.
         nu13: Kontraktion quer dazu.
+        modul_z_zu_xy: E3 geteilt durch E1 -- wenn ein Datenblatt nur
+            **einen** Zugmodul nennt.
+        festigkeit_z_zu_xy: Zt geteilt durch Xt, ebenso.
         druck_zu_zug_eben: Xc geteilt durch Xt.
         druck_zu_zug_quer: Zc geteilt durch Zt.
         schub_zu_zug_quer: S geteilt durch Zt.
@@ -76,6 +90,8 @@ class Klasse:
     name: str
     nu12: float
     nu13: float
+    modul_z_zu_xy: float = 0.88
+    festigkeit_z_zu_xy: float = 0.5
     druck_zu_zug_eben: float = 1.0
     druck_zu_zug_quer: float = 1.0
     schub_zu_zug_quer: float = 0.6
@@ -83,6 +99,21 @@ class Klasse:
     streuung_S: float = 0.3
     streuung_G13: float = 0.3
     begruendung: str = ""
+
+    def z_werte_aus(self, E_MPa: float, Zug_MPa: float) -> dict[str, float]:
+        """Aus je **einem** Wert die beiden Richtungen machen.
+
+        Viele Datenblätter nennen nur einen Zugmodul und eine
+        Zugfestigkeit. Der gilt als **X-Y-Wert**: Zugproben werden flach
+        gedruckt, und flach gedruckt liegen die Bahnen in der Zugrichtung.
+        Die Z-Werte folgen aus den Verhältnissen dieser Klasse.
+        """
+        return {
+            "E1_MPa": E_MPa,
+            "E3_MPa": self.modul_z_zu_xy * E_MPa,
+            "Xt_MPa": Zug_MPa,
+            "Zt_MPa": self.festigkeit_z_zu_xy * Zug_MPa,
+        }
 
     def g13_aus(self, E3_MPa: float) -> float:
         """Der Schubmodul, isotrop geschätzt aus E3.
@@ -103,25 +134,58 @@ class Klasse:
 KLASSEN: dict[str, Klasse] = {
     klasse.name: klasse
     for klasse in (
+        # **Die Verhaeltnisse Z zu X-Y sind gemessen, nicht geschaetzt.**
+        # Sie stammen aus der Tabelle des Nutzers (13 Filamente mit beiden
+        # Richtungen, `daten/filamente_datenblaetter.csv`); gerechnet hat
+        # sie `spikes/anisotropie_aus_der_tabelle.py`. Beim **Modul** steht
+        # der Median -- er hat keine Sicherheitswirkung. Bei der
+        # **Festigkeit** steht der niedrigste gemessene Wert: Ein zu
+        # niedrig angesetztes Zt macht das Bauteil schwerer, ein zu hohes
+        # macht es unsicher.
         Klasse(
             name="PLA",
             nu12=0.36,
             nu13=0.36,
+            modul_z_zu_xy=0.888,  # n = 6, Median; Spanne 0,798 bis 1,032
+            festigkeit_z_zu_xy=0.486,  # n = 6, kleinster Wert; Median 0,685
             begruendung="konservativ: kein Druckbonus, Schub am unteren Rand",
         ),
-        Klasse(name="ABS", nu12=0.35, nu13=0.35, begruendung="konservativ wie PLA"),
-        Klasse(name="ASA", nu12=0.35, nu13=0.35, begruendung="konservativ wie ABS"),
-        Klasse(name="PETG", nu12=0.38, nu13=0.38, begruendung="konservativ wie PLA"),
+        Klasse(
+            name="ABS",
+            nu12=0.35,
+            nu13=0.35,
+            modul_z_zu_xy=0.909,  # n = 2; Spanne 0,891 bis 0,926
+            festigkeit_z_zu_xy=0.848,  # n = 2, kleinster Wert; Median 0,869
+            begruendung="konservativ wie PLA",
+        ),
+        Klasse(
+            name="ASA",
+            nu12=0.35,
+            nu13=0.35,
+            modul_z_zu_xy=0.846,  # n = 2; Spanne 0,826 bis 0,865
+            festigkeit_z_zu_xy=0.731,  # n = 2, kleinster Wert; Median 0,784
+            begruendung="konservativ wie ABS",
+        ),
+        Klasse(
+            name="PETG",
+            nu12=0.38,
+            nu13=0.38,
+            modul_z_zu_xy=0.867,  # n = 2; Spanne 0,816 bis 0,917
+            festigkeit_z_zu_xy=0.390,  # n = 2, kleinster Wert; Median 0,538
+            begruendung="konservativ wie PLA",
+        ),
         Klasse(
             name="PET-CF",
             nu12=0.33,
             nu13=0.33,
+            modul_z_zu_xy=0.651,  # n = 1
+            festigkeit_z_zu_xy=0.423,  # n = 1
             streuung_Zt=0.3,
             streuung_S=0.3,
             streuung_G13=0.4,
             begruendung=(
                 "konservativ; größere Streuung, weil kurzfaserverstärkte "
-                "Werkstoffe staerker von der Faserlage abhaengen"
+                "Werkstoffe stärker von der Faserlage abhängen"
             ),
         ),
     )
@@ -193,13 +257,17 @@ def herkunft(klasse: Klasse, quelle: str) -> str:
     ein Leser elf Zahlen, von denen sechs abgeleitet sind, und keine
     sagte es ihm.
     """
+    # Die Zahlen folgen der eingestellten Schreibweise: Der Satz steht
+    # spaeter im Bericht, neben lauter Zahlen mit Komma.
+    from strukturoptimierer.ui.zahlen import zahl
+
     return (
         f"Dichte, E1, E3, Xt und Zt aus {quelle}. "
         f"Nicht gemessen und nach Klasse {klasse.name} angesetzt: "
-        f"nu12 = {klasse.nu12:g}, nu13 = {klasse.nu13:g}, "
+        f"nu12 = {zahl(klasse.nu12)}, nu13 = {zahl(klasse.nu13)}, "
         f"G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), "
-        f"Xc = {klasse.druck_zu_zug_eben:g} * Xt, "
-        f"Zc = {klasse.druck_zu_zug_quer:g} * Zt, "
-        f"S = {klasse.schub_zu_zug_quer:g} * Zt. "
+        f"Xc = {zahl(klasse.druck_zu_zug_eben, 1)} * Xt, "
+        f"Zc = {zahl(klasse.druck_zu_zug_quer, 1)} * Zt, "
+        f"S = {zahl(klasse.schub_zu_zug_quer, 1)} * Zt. "
         f"{klasse.begruendung}."
     )

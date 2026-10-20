@@ -1034,6 +1034,66 @@ was der Nutzer über seine Proben geschrieben hat, ist mehr wert.
 Weg zu `datenqualitaet: 3` ist ein eigener Druck- und Scherversuch;
 bis dahin steht in jedem Bericht, woher die Zahlen kommen.
 
+### Materialmaske, Einstellungen und Kategorien (20.10.2026)
+
+Vier Wünsche des Nutzers auf einmal, alle aus derselben Beobachtung:
+"Da viele Filamenthersteller auch nur einen Wert pro Test angeben ..."
+
+**1. Ein Wert je Prüfung.** Wer nur einen Zugmodul und eine
+Zugfestigkeit hat, drückt "Z aus X-Y"; daraus werden E3 und Zt. **Die
+Verhältnisse sind gemessen, nicht geschätzt** -- aus der Tabelle des
+Nutzers selbst, in der 13 Filamente beide Richtungen nennen
+(`spikes/anisotropie_aus_der_tabelle.py`):
+
+| Klasse | n | E3/E1 (Median) | Zt/Xt (kleinster) | Zt/Xt (Median) |
+|---|---|---|---|---|
+| PLA | 6 | 0,888 | 0,486 | 0,685 |
+| ABS | 2 | 0,909 | 0,848 | 0,869 |
+| ASA | 2 | 0,846 | 0,731 | 0,784 |
+| PETG | 2 | 0,867 | 0,390 | 0,538 |
+| PET-CF | 1 | 0,651 | 0,423 | -- |
+
+Beim Modul steht der Median (keine Sicherheitswirkung), bei der
+Festigkeit der **kleinste** gemessene Wert.
+
+**Wieder eine Annahme von mir, die die Daten nicht stützen:** Ich hatte
+PET-CF als schlechtesten Fall erwartet -- Fasern liegen in der Bahn,
+quer dazu trägt nur die Matrix. Beim Modul stimmt das (0,651). Bei der
+Festigkeit liegt aber Polymaker PETG mit 0,390 darunter: Eine schwache
+Schichthaftung schlägt die Faseranisotropie. Steht als Test da.
+
+**2. Einheit und Erklärung an jedem Feld.** Alle 15 Felder tragen jetzt
+einen Hinweis, der erscheint, wenn die Maus darüber steht, und eine
+Einheit -- die dimensionslosen einen Strich, damit nicht offenbleibt,
+ob die Einheit nur vergessen wurde. Zwei Tests halten das fest.
+
+**3. Komma oder Punkt, als eigene Einstellung.** "1.234" heißt hier
+tausendzweihundertvierunddreißig und im englischen Sprachraum eins
+Komma zwei drei vier. Die Einstellung steht **nicht** an der Sprache:
+Wer englische Datenblätter abtippt, will vielleicht trotzdem deutsche
+Zahlen. Voreingestellt folgt sie der Sprache.
+
+Dabei aufgeräumt: Dieselbe Regel lag **dreimal** im Code (Markierdialog,
+Lastenliste, Planer), jedes Mal als `if sprache() == "de"`, und der
+Bericht schrieb das Komma sogar fest. Jetzt entscheidet
+`ui/zahlen.py` allein. Qt bekommt die Schreibweise über seine
+Landessprache mit -- ohne das stünde im Drehfeld "0,50" und daneben
+"0.50", also genau die Verwechslung, vor der die Einstellung schützen
+soll.
+
+Das Sprachmenü ist dabei verschwunden: Sprache und Trennzeichen stehen
+zusammen im Dialog **Einstellungen**, wie der Nutzer es wollte ("eine
+allgemeine Einstellung, wo auch die Sprache und andere zukünftige
+Einstellungen sein werden"). Ein Menü je Schalter wäre eine Leiste
+voller Menüs.
+
+**4. Hersteller, Material, Name.** Das Profil trägt zwei neue,
+freiwillige Felder (`hersteller`, `klasse`); der Import setzt sie, die
+Maske zeigt sie, und im Fenster filtern zwei Auswahlmenüs die
+Profilliste. Das gewählte Profil bleibt immer sichtbar, auch wenn es
+nicht zum Filter passt -- sonst stünde im Menü ein anderer Name als
+der, mit dem gerechnet wird.
+
 ---
 
 ## Eigene Fehler und was daraus folgt

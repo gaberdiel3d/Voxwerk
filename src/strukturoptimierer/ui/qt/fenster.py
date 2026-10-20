@@ -40,10 +40,11 @@ from strukturoptimierer.config.lesen import (
     lies_konfiguration,
     vorgabenwarnungen,
 )
-from strukturoptimierer.config.material import finde_profil
+from strukturoptimierer.config.material import finde_profil, lies_profil
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.report.bericht import als_html
+from strukturoptimierer.ui import zahlen
 from strukturoptimierer.ui.eingabe import (
     groesste_voxelgroesse_mm,
     massenbild,
@@ -67,6 +68,7 @@ from strukturoptimierer.ui.klick import (
 from strukturoptimierer.ui.materialwerte import weicht_ab
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
+from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.lastendialog import LastenDialog
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk
@@ -75,12 +77,13 @@ from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
 from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
 from strukturoptimierer.ui.qt.uebersetzen import Uebersetzer
 from strukturoptimierer.ui.sprache import (
-    NAMEN,
     SPRACHEN,
     setze_sprache,
-    sprache,
     uebersetze,
 )
+
+ALLE = "(alle)"
+"""Der erste Eintrag der beiden Filter -- keine Einschraenkung."""
 
 HILFE = """<h2>Strukturoptimierer</h2>
 <p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.
@@ -177,6 +180,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gemerkt = self._einstellungen.value("sprache", "de")
         if gemerkt in SPRACHEN:
             setze_sprache(str(gemerkt))
+        getrennt = self._einstellungen.value("dezimaltrennzeichen", zahlen.WIE_SPRACHE)
+        if getrennt in zahlen.TRENNER:
+            zahlen.setze_einstellung(str(getrennt))
 
         self._baue_menue()
         self._baue_inhalt()
@@ -185,6 +191,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # nichts zu lesen.
         self._uebersetzer = Uebersetzer(self)
         self._uebersetzer.anwenden()
+        self._trennzeichen_anwenden()
         self._setze_bedienbar(False)
         if pfad is not None:
             self.oeffne(Path(pfad))
@@ -219,20 +226,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         schliessen.triggered.connect(self.close)
         datei.addAction(schliessen)
 
-        # **Die Sprache ist eine Einstellung des Nutzers, nicht des
-        # Projekts.** Sie gehoert deshalb nicht in die Konfigurationsdatei
-        # -- die beschreibt ein Bauteil -- sondern in die Ablage, die Qt
-        # dafuer vorsieht, und gilt dann fuer jedes Projekt.
-        menue = self.menuBar().addMenu("&Sprache")
-        self._sprachwahl = QtGui.QActionGroup(self)
-        self._sprachwahl.setExclusive(True)
-        for kuerzel in SPRACHEN:
-            eintrag = QtGui.QAction(NAMEN[kuerzel], self, checkable=True)
-            eintrag.setData(kuerzel)
-            eintrag.setChecked(kuerzel == sprache())
-            eintrag.triggered.connect(lambda _geprueft, k=kuerzel: self._sprache_umstellen(k))
-            self._sprachwahl.addAction(eintrag)
-            menue.addAction(eintrag)
+        # **Sprache und Zahlenschreibweise sind Einstellungen des
+        # Nutzers, nicht des Projekts.** Sie gehoeren deshalb nicht in
+        # die Konfigurationsdatei -- die beschreibt ein Bauteil --
+        # sondern in die Ablage, die Qt dafuer vorsieht, und gelten
+        # dann fuer jedes Projekt. Beide stehen in **einem** Dialog;
+        # ein Menue je Schalter waere eine Leiste voller Menues.
+        menue = self.menuBar().addMenu("&Einstellungen")
+        self._einstellungen_oeffnen = QtGui.QAction("&Einstellungen ...", self)
+        self._einstellungen_oeffnen.triggered.connect(self._einstellungen_aendern)
+        menue.addAction(self._einstellungen_oeffnen)
 
     def _baue_inhalt(self) -> None:
         geteilt = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
@@ -365,6 +368,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _baue_material(self) -> Klappbereich:
         bereich = Klappbereich("Material", self._kurz_material)
+        # **Hersteller, Material, Name** -- der Nutzer wollte die Profile
+        # so kategorisieren. Bei vierzehn Profilen waere eine flache
+        # Liste noch zu ueberblicken, bei fuenfzig nicht mehr.
+        self._hersteller = QtWidgets.QComboBox()
+        self._hersteller.currentTextChanged.connect(self._profilliste_filtern)
+        bereich.zeile("Hersteller", self._hersteller)
+
+        self._materialklasse = QtWidgets.QComboBox()
+        self._materialklasse.currentTextChanged.connect(self._profilliste_filtern)
+        bereich.zeile("Material", self._materialklasse)
+
         self._materialprofil = QtWidgets.QComboBox()
         bereich.zeile("Profil", self._materialprofil)
         # Konzept: "deren Werte sich ueberschreiben lassen (beim Material
@@ -509,6 +523,33 @@ class Hauptfenster(QtWidgets.QMainWindow):
     # Laden
     # ----------------------------------------------------------------- #
 
+    def _einstellungen_aendern(self) -> None:
+        """Den Einstellungsdialog zeigen und übernehmen, was gewählt wurde."""
+        dialog = EinstellungenDialog(self)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+
+        trenner = dialog.gewaehltes_trennzeichen()
+        zahlen.setze_einstellung(trenner)
+        self._einstellungen.setValue("dezimaltrennzeichen", trenner)
+        self._trennzeichen_anwenden()
+        self._sprache_umstellen(dialog.gewaehlte_sprache())
+
+    def _trennzeichen_anwenden(self) -> None:
+        """Qt dieselbe Schreibweise beibringen wie dem eigenen Code.
+
+        Die Drehfelder sind Qt-Teile; sie schreiben und lesen ihre
+        Zahlen nach der eingestellten Landessprache von Qt. Ohne diese
+        Zeile stuende im Feld "0,50" und daneben "0.50" -- und genau
+        diese Verwechslung soll die Einstellung ja verhindern.
+        """
+        from PySide6.QtCore import QLocale
+
+        gebiet = QLocale(QLocale.Language.German) if zahlen.dezimal() == "," else QLocale.c()
+        QLocale.setDefault(gebiet)
+        for feld in self.findChildren(QtWidgets.QAbstractSpinBox):
+            feld.setLocale(gebiet)
+
     def _sprache_umstellen(self, kuerzel: str) -> None:
         """Sprache wechseln und das Fenster neu beschriften.
 
@@ -600,16 +641,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._sicherheit.blockSignals(False)
         self._knopf_profil.setEnabled(False)
 
-        self._materialprofil.blockSignals(True)
-        self._materialprofil.clear()
-        try:
-            namen = liste_profilnamen(finde_materialordner(Path(self.pfad)))
-        except ValueError:
-            namen = (k.material_name,)
-        self._materialprofil.addItems(namen)
-        if k.material_name in namen:
-            self._materialprofil.setCurrentText(k.material_name)
-        self._materialprofil.blockSignals(False)
+        self._profile_einlesen()
+        self._profilliste_filtern()
         self._knopf_material.setEnabled(True)
         self._knopf_lasten.setEnabled(True)
         self._material_entwurf = None
@@ -796,6 +829,69 @@ class Hauptfenster(QtWidgets.QMainWindow):
         dialog = MaterialDialog(self._material_stand(), self)
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self._setze_material_entwurf(dialog.profil)
+
+    def _profile_einlesen(self) -> None:
+        """Alle Profile des Ordners lesen und die Filter fuellen.
+
+        Gelesen wird **einmal** beim Oeffnen: Wer ein Profil waehlt,
+        soll nicht auf die Platte warten, und vierzehn kleine
+        YAML-Dateien kosten nichts.
+        """
+        self._profile = {}
+        try:
+            ordner = finde_materialordner(Path(self.pfad))
+            namen = liste_profilnamen(ordner)
+        except ValueError:
+            namen = ()
+            ordner = None
+        for name in namen:
+            try:
+                self._profile[name] = lies_profil(ordner / f"{name}.yaml")
+            except ValueError:
+                # Ein unlesbares Profil darf die Liste nicht verhindern;
+                # waehlbar ist es dann nicht.
+                continue
+
+        self._hersteller.blockSignals(True)
+        self._materialklasse.blockSignals(True)
+        self._hersteller.clear()
+        self._materialklasse.clear()
+        self._hersteller.addItem(ALLE, None)
+        self._materialklasse.addItem(ALLE, None)
+        for wert in sorted({p.hersteller for p in self._profile.values() if p.hersteller}):
+            self._hersteller.addItem(wert, wert)
+        for wert in sorted({p.klasse for p in self._profile.values() if p.klasse}):
+            self._materialklasse.addItem(wert, wert)
+        self._hersteller.blockSignals(False)
+        self._materialklasse.blockSignals(False)
+
+    def _profilliste_filtern(self) -> None:
+        """Das Profilmenue auf Hersteller und Material einschraenken.
+
+        Das gewaehlte Profil bleibt immer in der Liste, auch wenn es
+        nicht zum Filter passt -- sonst stuende im Menue ein anderer
+        Name als der, mit dem gerechnet wird.
+        """
+        if self.konfiguration is None:
+            return
+        hersteller = self._hersteller.currentData()
+        klasse = self._materialklasse.currentData()
+        gewaehlt = self.konfiguration.material_name
+
+        passend = [
+            name
+            for name, profil in sorted(self._profile.items())
+            if (hersteller is None or profil.hersteller == hersteller)
+            and (klasse is None or profil.klasse == klasse)
+        ]
+        if gewaehlt not in passend:
+            passend.insert(0, gewaehlt)
+
+        self._materialprofil.blockSignals(True)
+        self._materialprofil.clear()
+        self._materialprofil.addItems(passend)
+        self._materialprofil.setCurrentText(gewaehlt)
+        self._materialprofil.blockSignals(False)
 
     def _materialprofil_gewaehlt(self, name: str) -> None:
         """Ein anderes gespeichertes Profil waehlen.

@@ -24,6 +24,7 @@ import pytest
 
 from strukturoptimierer.optimize.planer import zahl_als_text
 from strukturoptimierer.report.bericht import Abschnitt, Bericht, Zeile, als_html
+from strukturoptimierer.ui import zahlen
 from strukturoptimierer.ui.sprache import (
     KATALOG,
     NAMEN,
@@ -149,8 +150,11 @@ def gemerkte_sprache_bleibt():
 
     ablage = QSettings("Strukturoptimierer", "Oberflaeche")
     vorher = ablage.value("sprache", "de")
+    trenner = ablage.value("dezimaltrennzeichen", zahlen.WIE_SPRACHE)
     yield
     ablage.setValue("sprache", vorher)
+    ablage.setValue("dezimaltrennzeichen", trenner)
+    zahlen.setze_einstellung(zahlen.WIE_SPRACHE)
 
 
 @pytest.fixture(scope="module")
@@ -294,3 +298,96 @@ class TestDasFensterSchaltetUm:
         fenster._sprache_umstellen("en")
         assert fenster._einstellungen.value("sprache") == "en"
         fenster._sprache_umstellen("de")
+
+
+class TestDieAllgemeinenEinstellungen:
+    """Der Nutzer wollte die Sprache und das Dezimaltrennzeichen "in
+    einer allgemeinen Einstellung, wo auch die Sprache und andere
+    zukuenftige Einstellungen sein werden, die allgemein sind".
+
+    Allgemein heisst: gilt fuer jedes Projekt und beschreibt kein
+    Bauteil. Deshalb die Ablage von Qt und nicht die
+    Konfigurationsdatei.
+    """
+
+    def test_es_gibt_einen_eintrag_dafuer(self, fenster):
+        from PySide6 import QtGui
+
+        eintraege = [a.text() for a in fenster.findChildren(QtGui.QAction)]
+        assert any("Einstellungen" in e for e in eintraege), eintraege
+
+    def test_das_alte_sprachmenue_ist_weg(self, fenster):
+        """Ein Menue je Schalter waere eine Leiste voller Menues."""
+        menues = [m.title() for m in fenster.menuBar().findChildren(qt.QMenu)]
+        assert not any(m.replace("&", "") == "Sprache" for m in menues), menues
+
+    def test_der_dialog_zeigt_den_jetzigen_stand(self, anwendung):
+        from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+
+        setze_sprache("en")
+        zahlen.setze_einstellung(zahlen.KOMMA)
+        dialog = EinstellungenDialog()
+        try:
+            assert dialog.gewaehlte_sprache() == "en"
+            assert dialog.gewaehltes_trennzeichen() == zahlen.KOMMA
+        finally:
+            dialog.close()
+            setze_sprache("de")
+
+    def test_das_fenster_uebernimmt_beides(self, fenster, monkeypatch):
+        from strukturoptimierer.ui.qt import fenster as fenster_modul
+
+        class Antwort:
+            def __init__(self, *_args, **_kwargs):
+                pass
+
+            def exec(self):
+                return qt.QDialog.DialogCode.Accepted
+
+            def gewaehlte_sprache(self):
+                return "en"
+
+            def gewaehltes_trennzeichen(self):
+                return zahlen.PUNKT
+
+        monkeypatch.setattr(fenster_modul, "EinstellungenDialog", Antwort)
+        fenster._einstellungen_aendern()
+
+        assert sprache() == "en"
+        assert zahlen.einstellung() == zahlen.PUNKT
+        assert fenster._einstellungen.value("dezimaltrennzeichen") == zahlen.PUNKT
+
+    def test_abbrechen_aendert_nichts(self, fenster, monkeypatch):
+        from strukturoptimierer.ui.qt import fenster as fenster_modul
+
+        class Antwort:
+            def __init__(self, *_args, **_kwargs):
+                pass
+
+            def exec(self):
+                return qt.QDialog.DialogCode.Rejected
+
+            def gewaehlte_sprache(self):
+                return "en"
+
+            def gewaehltes_trennzeichen(self):
+                return zahlen.PUNKT
+
+        monkeypatch.setattr(fenster_modul, "EinstellungenDialog", Antwort)
+        fenster._einstellungen_aendern()
+
+        assert sprache() == "de"
+        assert zahlen.einstellung() == zahlen.WIE_SPRACHE
+
+    def test_qt_schreibt_seine_zahlen_danach_genauso(self, fenster):
+        """Die Drehfelder sind Qt-Teile und richten sich nach seiner
+        Landessprache. Ohne das Nachziehen stuende im Feld "0,50" und
+        daneben "0.50" -- genau die Verwechslung, vor der die
+        Einstellung schuetzen soll."""
+        zahlen.setze_einstellung(zahlen.PUNKT)
+        fenster._trennzeichen_anwenden()
+        assert fenster._schichthoehe.locale().decimalPoint() == "."
+
+        zahlen.setze_einstellung(zahlen.KOMMA)
+        fenster._trennzeichen_anwenden()
+        assert fenster._schichthoehe.locale().decimalPoint() == ","

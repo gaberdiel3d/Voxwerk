@@ -439,19 +439,18 @@ class Schaetzung:
 
 
 def zahl_als_text(n: int) -> str:
-    """Eine ganze Zahl mit dem Tausendertrenner der eingestellten Sprache.
+    """Eine ganze Zahl mit dem eingestellten Tausendertrenner.
 
-    Deutsch trennt mit Punkt, Englisch mit Komma. Das ist keine
+    Deutsch trennt mit Punkt, Englisch mit Komma, und einstellen laesst
+    es sich auch gegen die Sprache (`ui/zahlen.py`). Das ist keine
     Schoenheitsfrage: "12.000" liest ein englischer Leser als zwoelf.
 
     Der Import steht in der Funktion und nicht am Modulkopf: `ui`
     holt sich `optimize`, ein Import oben waere ein Ring.
     """
-    from strukturoptimierer.ui.sprache import sprache
+    from strukturoptimierer.ui.zahlen import ganzzahl
 
-    if sprache() == "en":
-        return f"{n:,}"
-    return f"{n:,}".replace(",", ".")
+    return ganzzahl(n)
 
 
 def dauer_als_text(sekunden: float) -> str:

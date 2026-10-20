@@ -414,6 +414,11 @@ def geladen(fenster, tmp_path):
     (tmp_path / "materials").mkdir()
     quelle = WURZEL / "materials" / "pla_basic.yaml"
     shutil.copy(quelle, tmp_path / "materials" / "pla_basic.yaml")
+    # Zwei echte Profile dazu: Sie tragen Hersteller und Klasse, und
+    # ohne die haetten die Filter nichts zu filtern.
+    for echtes in ("bambu_pla_basic", "polymaker_petg"):
+        shutil.copy(WURZEL / "materials" / f"{echtes}.yaml", tmp_path / "materials")
+
     zweites = tmp_path / "materials" / "pla_gemessen.yaml"
     zweites.write_text(
         quelle.read_text(encoding="utf-8")
@@ -1217,5 +1222,165 @@ class TestDieMaterialklasseImDialog:
             dialog._fehlende_ansetzen()
             assert "PETG" in dialog._hinweis.text()
             assert "G13_MPa" in dialog._hinweis.text()
+        finally:
+            dialog.close()
+
+
+class TestDerKnopfFuerEinenWert:
+    """Datenblaetter mit nur einem Zugmodul und einer Zugfestigkeit."""
+
+    def _dialog(self, profil):
+        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+
+        return MaterialDialog(profil)
+
+    def test_er_macht_aus_e1_und_xt_die_z_werte(self, geladen):
+        from strukturoptimierer.material.klassen import KLASSEN
+
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._klasse.setCurrentText("PETG")
+            dialog._felder["E1_MPa"].setValue(2780.0)
+            dialog._felder["Xt_MPa"].setValue(51.0)
+            dialog._z_ableiten()
+
+            werte = dialog.werte()
+            assert werte["E3_MPa"] == pytest.approx(KLASSEN["PETG"].modul_z_zu_xy * 2780.0, abs=0.1)
+            assert werte["Zt_MPa"] == pytest.approx(
+                KLASSEN["PETG"].festigkeit_z_zu_xy * 51.0, abs=0.01
+            )
+        finally:
+            dialog.close()
+
+    def test_die_xy_werte_bleiben_stehen(self, geladen):
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._klasse.setCurrentText("PLA")
+            dialog._felder["E1_MPa"].setValue(2580.0)
+            dialog._felder["Xt_MPa"].setValue(35.0)
+            dialog._z_ableiten()
+            assert dialog.werte()["E1_MPa"] == pytest.approx(2580.0)
+            assert dialog.werte()["Xt_MPa"] == pytest.approx(35.0)
+        finally:
+            dialog.close()
+
+    def test_ohne_klasse_passiert_nichts(self, geladen, monkeypatch):
+        gemeldet: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "information",
+            staticmethod(lambda _e, _t, text, *a, **k: gemeldet.append(text)),
+        )
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            vorher = dialog.werte()["E3_MPa"]
+            dialog._z_ableiten()
+            assert dialog.werte()["E3_MPa"] == pytest.approx(vorher)
+        finally:
+            dialog.close()
+        assert gemeldet
+
+    def test_der_hinweis_nennt_die_verhaeltnisse(self, geladen):
+        """Damit zu sehen ist, womit gerechnet wurde."""
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._klasse.setCurrentText("ABS")
+            dialog._z_ableiten()
+            assert "ABS" in dialog._hinweis.text()
+            assert "E3" in dialog._hinweis.text()
+        finally:
+            dialog.close()
+
+    def test_jedes_feld_traegt_seinen_hinweis_als_tooltip(self, geladen):
+        from strukturoptimierer.ui.materialwerte import FELDER
+
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            for feld in FELDER:
+                assert dialog._felder[feld.schluessel].toolTip().strip(), feld.schluessel
+        finally:
+            dialog.close()
+
+    def test_und_seine_einheit_als_nachsatz(self, geladen):
+        from strukturoptimierer.ui.materialwerte import FELDER
+
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            for feld in FELDER:
+                assert dialog._felder[feld.schluessel].suffix() == feld.einheit
+        finally:
+            dialog.close()
+
+
+class TestDieProfilkategorien:
+    """Hersteller und Material schraenken die Profilliste ein."""
+
+    def test_die_filter_kennen_die_hersteller(self, geladen):
+        namen = [geladen._hersteller.itemText(i) for i in range(geladen._hersteller.count())]
+        assert namen[0] == "(alle)"
+        assert "Bambu" in namen or "Polymaker" in namen, namen
+
+    def test_sie_kennen_die_materialklassen(self, geladen):
+        namen = [
+            geladen._materialklasse.itemText(i) for i in range(geladen._materialklasse.count())
+        ]
+        assert "PLA" in namen, namen
+
+    def test_ein_filter_kuerzt_die_liste(self, geladen):
+        vorher = geladen._materialprofil.count()
+        geladen._hersteller.setCurrentText("Bambu")
+        nachher = [
+            geladen._materialprofil.itemText(i) for i in range(geladen._materialprofil.count())
+        ]
+        assert len(nachher) < vorher
+        assert all(
+            n.startswith("bambu") or n == geladen.konfiguration.material_name for n in nachher
+        ), nachher
+
+    def test_das_gewaehlte_profil_bleibt_in_der_liste(self, geladen):
+        """Sonst stuende im Menue ein anderer Name als der, mit dem
+        gerechnet wird."""
+        gewaehlt = geladen.konfiguration.material_name
+        geladen._hersteller.setCurrentText("Polymaker")
+        namen = [
+            geladen._materialprofil.itemText(i) for i in range(geladen._materialprofil.count())
+        ]
+        assert gewaehlt in namen
+        assert geladen._materialprofil.currentText() == gewaehlt
+
+    def test_filtern_waehlt_nicht_versehentlich_ein_anderes_profil(self, geladen):
+        """Der Filter ordnet die Liste -- er darf nicht nebenbei das
+        Material der Aufgabe austauschen."""
+        vorher = geladen.konfiguration.material_name
+        geladen._hersteller.setCurrentText("Bambu")
+        geladen._materialklasse.setCurrentText("PLA")
+        assert geladen.konfiguration.material_name == vorher
+
+    def test_die_maske_traegt_hersteller_und_klasse_zurueck(self, geladen):
+        """Ein im Fenster angelegtes Material soll genauso kategorisiert
+        sein wie ein importiertes -- sonst waechst neben den sortierten
+        Profilen eine unsortierte Sammlung."""
+        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+
+        dialog = MaterialDialog(geladen.konfiguration.material)
+        try:
+            dialog._hersteller.setText("Eigenbau")
+            dialog._klasse.setCurrentText("PETG")
+            dialog._annehmen()
+            assert dialog.profil.hersteller == "Eigenbau"
+            assert dialog.profil.klasse == "PETG"
+        finally:
+            dialog.close()
+
+    def test_eine_vorhandene_klasse_steht_schon_im_menue(self, geladen):
+        """Sonst ginge sie beim naechsten Speichern verloren."""
+        from strukturoptimierer.config.material import lies_profil
+        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+
+        profil = lies_profil(WURZEL / "materials" / "bambu_petg_basic.yaml")
+        dialog = MaterialDialog(profil)
+        try:
+            assert dialog._klasse.currentData() == "PETG"
+            assert dialog._hersteller.text() == "Bambu"
         finally:
             dialog.close()

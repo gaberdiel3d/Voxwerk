@@ -19,7 +19,9 @@ dichte_t_mm3: 1.3400000000000001e-09
 sicherheitsfaktor: 2.0
 datenqualitaet: 1
 probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
-  Nicht gemessen und nach Klasse PET-CF angesetzt: nu12 = 0.33, nu13 = 0.33, G13 =
-  E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1 * Xt, Zc = 1 * Zt, S = 0.6 * Zt.
-  konservativ; größere Streuung, weil kurzfaserverstärkte Werkstoffe staerker von
-  der Faserlage abhaengen.'
+  Nicht gemessen und nach Klasse PET-CF angesetzt: nu12 = 0,33, nu13 = 0,33, G13 =
+  E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6
+  * Zt. konservativ; größere Streuung, weil kurzfaserverstärkte Werkstoffe stärker
+  von der Faserlage abhängen.'
+hersteller: Polymaker
+klasse: PET-CF

@@ -84,12 +84,35 @@ class MaterialDialog(QtWidgets.QDialog):
         # Konstante, nicht aus E und nu zu gewinnen), also setzt die
         # Klasse sie konservativ an -- sichtbar, in den Feldern, zum
         # Weiterbearbeiten. Siehe `material/klassen.py`.
+        self._hersteller = QtWidgets.QLineEdit(profil.hersteller)
+        self._hersteller.setPlaceholderText(uebersetze("zum Sortieren, etwa Bambu"))
+        self._hersteller.setToolTip(
+            uebersetze("Wer das Filament herstellt. Ordnet das Profil im Auswahlmenü ein.")
+        )
+        maske.addRow(uebersetze("Hersteller"), self._hersteller)
+
         waehler = QtWidgets.QHBoxLayout()
         self._klasse = QtWidgets.QComboBox()
         self._klasse.addItem(uebersetze("(keine)"), None)
         for name in sorted(KLASSEN):
             self._klasse.addItem(name, name)
+        # Die Klasse des Profils ist vorgewaehlt -- sie steht in der Datei
+        # und soll beim Speichern nicht verloren gehen.
+        if profil.klasse:
+            stand = self._klasse.findData(profil.klasse)
+            if stand >= 0:
+                self._klasse.setCurrentIndex(stand)
         waehler.addWidget(self._klasse)
+        self._knopf_z = QtWidgets.QPushButton(uebersetze("Z aus X-Y"))
+        self._knopf_z.setToolTip(
+            uebersetze(
+                "Viele Datenblätter nennen nur einen Zugmodul und eine "
+                "Zugfestigkeit. Dieser Knopf macht daraus E3 und Zt, mit den "
+                "an echten Filamenten gemessenen Verhältnissen der Klasse."
+            )
+        )
+        self._knopf_z.clicked.connect(self._z_ableiten)
+        waehler.addWidget(self._knopf_z)
         self._knopf_ansetzen = QtWidgets.QPushButton(uebersetze("Fehlende ansetzen"))
         self._knopf_ansetzen.setToolTip(
             uebersetze(
@@ -102,6 +125,8 @@ class MaterialDialog(QtWidgets.QDialog):
         maske.addRow(uebersetze("Materialklasse"), waehler)
 
         self._probenprofil = QtWidgets.QLineEdit(profil.probenprofil)
+        # Ein langer Text scrollt sonst ans Ende und zeigt seinen Schluss.
+        self._probenprofil.setCursorPosition(0)
         self._probenprofil.setPlaceholderText(
             uebersetze("wie die Proben gedruckt wurden, aus denen die Kennwerte stammen")
         )
@@ -141,6 +166,44 @@ class MaterialDialog(QtWidgets.QDialog):
         text.setStyleSheet("QLabel { color: #666; }")
         return text
 
+    def _klasse_oder_meldung(self):
+        """Die gewählte Klasse, oder None nach einer Meldung."""
+        name = self._klasse.currentData()
+        if name is None:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Material"),
+                uebersetze("Wähle zuerst eine Materialklasse."),
+            )
+            return None
+        return klasse_von(name)
+
+    def _z_ableiten(self) -> None:
+        """Aus E1 und Xt die Werte quer zu den Schichten machen.
+
+        **Der eine Wert eines Datenblatts gilt als X-Y-Wert.** Zugproben
+        werden flach gedruckt, und flach gedruckt liegen die Bahnen in
+        Zugrichtung. Wer einen echten Z-Wert hat, trägt ihn ein und
+        drückt diesen Knopf nicht.
+        """
+        klasse = self._klasse_oder_meldung()
+        if klasse is None:
+            return
+        werte = self.werte()
+        abgeleitet = klasse.z_werte_aus(werte["E1_MPa"], werte["Xt_MPa"])
+        for schluessel in ("E3_MPa", "Zt_MPa"):
+            self._setze(schluessel, abgeleitet[schluessel])
+        self._hinweis.setText(
+            f"{uebersetze('Aus X-Y abgeleitet')} ({klasse.name}): E3 = "
+            f"{klasse.modul_z_zu_xy:g} * E1, Zt = {klasse.festigkeit_z_zu_xy:g} * Xt"
+        )
+
+    def _setze(self, schluessel: str, wert: float) -> None:
+        """Einen Wert ins Feld schreiben, notfalls die Spanne weiten."""
+        feld = self._felder[schluessel]
+        feld.setRange(min(feld.minimum(), wert), max(feld.maximum(), wert))
+        feld.setValue(float(wert))
+
     def _fehlende_ansetzen(self) -> None:
         """Die sechs Werte aus der Klasse in die Felder schreiben.
 
@@ -149,18 +212,13 @@ class MaterialDialog(QtWidgets.QDialog):
         ein Wert, der erst beim Rechnen entsteht, wäre der stille
         Vorgabewert, den die Projektregeln verbieten.
         """
-        name = self._klasse.currentData()
-        if name is None:
-            QtWidgets.QMessageBox.information(
-                self,
-                uebersetze("Material"),
-                uebersetze("Wähle zuerst eine Materialklasse."),
-            )
+        klasse = self._klasse_oder_meldung()
+        if klasse is None:
             return
         werte = self.werte()
         try:
             angesetzt = ergaenze(
-                klasse_von(name),
+                klasse,
                 E3_MPa=werte["E3_MPa"],
                 Xt_MPa=werte["Xt_MPa"],
                 Zt_MPa=werte["Zt_MPa"],
@@ -170,16 +228,16 @@ class MaterialDialog(QtWidgets.QDialog):
             return
 
         for schluessel, wert in angesetzt.items():
-            feld = self._felder[schluessel]
-            feld.setRange(min(feld.minimum(), wert), max(feld.maximum(), wert))
-            feld.setValue(float(wert))
+            self._setze(schluessel, wert)
 
         # Die Herkunft gehoert dazu -- aber ein vorhandener Text des
         # Nutzers wird nicht ueberschrieben.
         if not self._probenprofil.text().strip():
-            self._probenprofil.setText(herkunft(klasse_von(name), "dem Datenblatt"))
+            self._probenprofil.setText(herkunft(klasse, "dem Datenblatt"))
         self._hinweis.setText(
-            uebersetze("Angesetzt aus der Klasse") + f" {name}: " + ", ".join(sorted(angesetzt))
+            uebersetze("Angesetzt aus der Klasse")
+            + f" {klasse.name}: "
+            + ", ".join(sorted(angesetzt))
         )
 
     def werte(self) -> dict[str, float]:
@@ -200,6 +258,8 @@ class MaterialDialog(QtWidgets.QDialog):
                 self.werte(),
                 datenqualitaet=self._qualitaet.currentData(),
                 probenprofil=self._probenprofil.text(),
+                hersteller=self._hersteller.text(),
+                klasse=self._klasse.currentData() or "",
             )
         except (KeyError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, "Material", str(fehler))

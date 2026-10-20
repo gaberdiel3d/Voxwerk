@@ -19,6 +19,8 @@ dichte_t_mm3: 1.31e-09
 sicherheitsfaktor: 2.0
 datenqualitaet: 1
 probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
-  Nicht gemessen und nach Klasse PLA angesetzt: nu12 = 0.36, nu13 = 0.36, G13 = E3
-  / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1 * Xt, Zc = 1 * Zt, S = 0.6 * Zt. konservativ:
-  kein Druckbonus, Schub am unteren Rand.'
+  Nicht gemessen und nach Klasse PLA angesetzt: nu12 = 0,36, nu13 = 0,36, G13 = E3
+  / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt.
+  konservativ: kein Druckbonus, Schub am unteren Rand.'
+hersteller: Bambu
+klasse: PLA

@@ -34,6 +34,8 @@ BEKANNTE_FELDER = (
     "streuung",
     "datenqualitaet",
     "probenprofil",
+    "hersteller",
+    "klasse",
 )
 STEIFIGKEIT_FELDER = ("E1_MPa", "E3_MPa", "nu12", "nu13", "G13_MPa")
 FESTIGKEIT_FELDER = ("Xt_MPa", "Xc_MPa", "Zt_MPa", "Zc_MPa", "S_MPa")
@@ -91,6 +93,16 @@ def profil_aus_daten(daten: dict[str, Any], wo: str = "dem Materialprofil") -> W
     if not isinstance(probenprofil, str):
         raise ValueError(f"Das Feld 'probenprofil' in {wo} muss ein Text sein.")
 
+    # **Hersteller und Klasse sind freiwillig.** Ein Profil, das ein
+    # Nutzer von Hand angelegt hat, soll nicht ungueltig werden, nur
+    # weil es sie nicht nennt; sortiert wird es dann unter "(ohne)".
+    texte = {}
+    for feld in ("hersteller", "klasse"):
+        wert = daten.get(feld, "")
+        if not isinstance(wert, str):
+            raise ValueError(f"Das Feld '{feld}' in {wo} muss ein Text sein.")
+        texte[feld] = wert.strip()
+
     return Werkstoffprofil(
         name=name,
         steifigkeit=kennwerte,
@@ -102,6 +114,8 @@ def profil_aus_daten(daten: dict[str, Any], wo: str = "dem Materialprofil") -> W
         streuung=streuung,
         datenqualitaet=datenqualitaet,
         probenprofil=probenprofil,
+        hersteller=texte["hersteller"],
+        klasse=texte["klasse"],
     )
 
 
@@ -165,6 +179,8 @@ def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
         "sicherheitsfaktor": profil.sicherheitsfaktor,
         "datenqualitaet": profil.datenqualitaet,
         "probenprofil": profil.probenprofil,
+        "hersteller": profil.hersteller,
+        "klasse": profil.klasse,
     }
     # Die Probe, bevor etwas auf die Platte geht.
     profil_aus_daten(daten, "dem zu schreibenden Profil")

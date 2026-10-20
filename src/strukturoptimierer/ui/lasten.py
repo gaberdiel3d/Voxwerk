@@ -41,6 +41,7 @@ from strukturoptimierer.config.lesen import (
     KraftAngabe,
     LagerAngabe,
 )
+from strukturoptimierer.ui.zahlen import zahl as _zahl
 
 ARTEN: tuple[str, ...] = ("lager", "kraft", "geschuetzt")
 
@@ -86,18 +87,6 @@ class Zeile:
     @property
     def ist_zone(self) -> bool:
         return self.art == "geschuetzt"
-
-
-def _zahl(wert: float, stellen: int = 2) -> str:
-    """Eine Zahl so, wie die Drehfelder daneben sie schreiben.
-
-    Qt setzt in seinen Feldern das Dezimalzeichen der Sprache; ein
-    "2.50 mm" neben "0,00 N" sieht aus wie ein Fehler.
-    """
-    from strukturoptimierer.ui.sprache import sprache
-
-    text = f"{wert:.{stellen}f}"
-    return text.replace(".", ",") if sprache() == "de" else text
 
 
 def beschreibe_auswahl(angabe) -> str:

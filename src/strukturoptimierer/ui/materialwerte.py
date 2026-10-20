@@ -80,17 +80,136 @@ class Feld:
     hinweis: str = ""
 
 
+OHNE_EINHEIT = " -"
+"""Was hinter einer dimensionslosen Zahl steht.
+
+Der Nutzer wollte **hinter jedem Feld** die Einheit sehen. Bei nu und
+beim Sicherheitsfaktor gibt es keine -- ein Strich sagt das, ein leeres
+Feld ließe offen, ob die Einheit nur vergessen wurde.
+"""
+
 FELDER: tuple[Feld, ...] = (
-    Feld("E1_MPa", "E1 (Schichtebene)", " MPa", 1.0, 1.0e6, 1, hinweis="es gilt E2 = E1"),
-    Feld("E3_MPa", "E3 (quer)", " MPa", 1.0, 1.0e6, 1, hinweis="in Druckrichtung"),
-    Feld("nu12", "nu12", "", -0.99, 0.99, 3, hinweis="in der Schichtebene"),
-    Feld("nu13", "nu13", "", -0.99, 0.99, 3, hinweis="Kontraktion in z bei Zug in x"),
-    Feld("G13_MPa", "G13", " MPa", 1.0, 1.0e6, 1, hinweis="Zwischenschichtschub"),
-    Feld("Xt_MPa", "Xt (Zug, Ebene)", " MPa", 0.1, 1.0e5, 2),
-    Feld("Xc_MPa", "Xc (Druck, Ebene)", " MPa", 0.1, 1.0e5, 2),
-    Feld("Zt_MPa", "Zt (Zug, quer)", " MPa", 0.1, 1.0e5, 2, hinweis="meist die schwache Richtung"),
-    Feld("Zc_MPa", "Zc (Druck, quer)", " MPa", 0.1, 1.0e5, 2),
-    Feld("S_MPa", "S (Zwischenschichtschub)", " MPa", 0.1, 1.0e5, 2),
+    Feld(
+        "E1_MPa",
+        "E1 (Schichtebene)",
+        " MPa",
+        1.0,
+        1.0e6,
+        1,
+        hinweis=(
+            "Zugmodul in der Schichtebene, also längs der gedruckten Bahnen. "
+            "Es gilt E2 = E1. Im Datenblatt heißt er oft 'Young's modulus X-Y'."
+        ),
+    ),
+    Feld(
+        "E3_MPa",
+        "E3 (quer)",
+        " MPa",
+        1.0,
+        1.0e6,
+        1,
+        hinweis=(
+            "Zugmodul quer zu den Schichten, also in Druckrichtung. Meist "
+            "kleiner als E1, weil die Schichten aneinander hängen und nicht "
+            "aus einem Stück sind."
+        ),
+    ),
+    Feld(
+        "nu12",
+        "nu12",
+        OHNE_EINHEIT,
+        -0.99,
+        0.99,
+        3,
+        hinweis=(
+            "Querkontraktion innerhalb der Schichtebene: Wie stark sich das "
+            "Material quer zusammenzieht, wenn man längs daran zieht. "
+            "Dimensionslos, bei Kunststoffen 0,33 bis 0,40."
+        ),
+    ),
+    Feld(
+        "nu13",
+        "nu13",
+        OHNE_EINHEIT,
+        -0.99,
+        0.99,
+        3,
+        hinweis=(
+            "Kontraktion in Druckrichtung bei Zug in der Schichtebene. "
+            "Steht in keinem Datenblatt; die Klasse setzt sie an."
+        ),
+    ),
+    Feld(
+        "G13_MPa",
+        "G13",
+        " MPa",
+        1.0,
+        1.0e6,
+        1,
+        hinweis=(
+            "Schubmodul zwischen den Schichten -- der Widerstand gegen "
+            "Abgleiten einer Schicht auf der nächsten. Eine **eigene** "
+            "Konstante: aus E und nu nicht zu berechnen."
+        ),
+    ),
+    Feld(
+        "Xt_MPa",
+        "Xt (Zug, Ebene)",
+        " MPa",
+        0.1,
+        1.0e5,
+        2,
+        hinweis=(
+            "Zugfestigkeit längs der Bahnen. Im Datenblatt 'Tensile strength "
+            "X-Y'. Der Wert, der dort meist allein steht."
+        ),
+    ),
+    Feld(
+        "Xc_MPa",
+        "Xc (Druck, Ebene)",
+        " MPa",
+        0.1,
+        1.0e5,
+        2,
+        hinweis=(
+            "Druckfestigkeit längs der Bahnen. Datenblätter nennen sie selten; "
+            "angesetzt wird sie gleich der Zugfestigkeit, weil gedruckte "
+            "Proben unter Druck knicken statt zu fließen."
+        ),
+    ),
+    Feld(
+        "Zt_MPa",
+        "Zt (Zug, quer)",
+        " MPa",
+        0.1,
+        1.0e5,
+        2,
+        hinweis=(
+            "Zugfestigkeit quer zu den Schichten -- meist die schwache "
+            "Richtung und oft die, an der ein Bauteil bricht."
+        ),
+    ),
+    Feld(
+        "Zc_MPa",
+        "Zc (Druck, quer)",
+        " MPa",
+        0.1,
+        1.0e5,
+        2,
+        hinweis="Druckfestigkeit quer zu den Schichten. Angesetzt wie Zt.",
+    ),
+    Feld(
+        "S_MPa",
+        "S (Zwischenschichtschub)",
+        " MPa",
+        0.1,
+        1.0e5,
+        2,
+        hinweis=(
+            "Scherfestigkeit zwischen zwei Schichten. Häufig die führende "
+            "Versagensart bei gedruckten Teilen."
+        ),
+    ),
     Feld(
         "dichte_g_cm3",
         "Dichte",
@@ -99,9 +218,25 @@ FELDER: tuple[Feld, ...] = (
         30.0,
         4,
         faktor=1.0 / DICHTE_G_CM3,
-        hinweis="intern t/mm^3; PLA liegt bei 1,24",
+        hinweis=(
+            "Dichte des gedruckten Materials, wie im Datenblatt (PLA etwa "
+            "1,24). Intern rechnet das Programm in t/mm^3. Sie geht in die "
+            "Masse ein, nicht in die Festigkeit."
+        ),
     ),
-    Feld("sicherheitsfaktor", "Sicherheitsfaktor", "", 1.0, 20.0, 2),
+    Feld(
+        "sicherheitsfaktor",
+        "Sicherheitsfaktor",
+        OHNE_EINHEIT,
+        1.0,
+        20.0,
+        2,
+        hinweis=(
+            "Die zulässige Spannung ist die Festigkeit geteilt durch diesen "
+            "Wert. Er gehört zum Material und nicht zur Studie -- deshalb "
+            "steht er hier und nicht bei den Eingaben."
+        ),
+    ),
     Feld(
         "streuung_Zt",
         "Streuung Zt",
@@ -110,10 +245,34 @@ FELDER: tuple[Feld, ...] = (
         100.0,
         1,
         faktor=0.01,
-        hinweis="daraus entstehen der niedrige und der hohe Materialwert",
+        hinweis=(
+            "Wie weit Zt streut. Daraus entstehen der niedrige und der hohe "
+            "Materialwert, und daraus der Auslastungsbereich im Bericht."
+        ),
     ),
-    Feld("streuung_S", "Streuung S", " %", 0.0, 100.0, 1, faktor=0.01),
-    Feld("streuung_G13", "Streuung G13", " %", 0.0, 100.0, 1, faktor=0.01),
+    Feld(
+        "streuung_S",
+        "Streuung S",
+        " %",
+        0.0,
+        100.0,
+        1,
+        faktor=0.01,
+        hinweis="Dasselbe für den Zwischenschichtschub.",
+    ),
+    Feld(
+        "streuung_G13",
+        "Streuung G13",
+        " %",
+        0.0,
+        100.0,
+        1,
+        faktor=0.01,
+        hinweis=(
+            "Dasselbe für G13. Hier die größte, weil G13 selten gemessen und "
+            "meist nur geschätzt ist."
+        ),
+    ),
 )
 
 
@@ -145,11 +304,14 @@ def profil_aus_werten(
     name: str | None = None,
     datenqualitaet: int | None = None,
     probenprofil: str | None = None,
+    hersteller: str | None = None,
+    klasse: str | None = None,
 ) -> Werkstoffprofil:
     """Baut aus den Zahlen der Maske wieder ein Profil.
 
     `vorlage` gibt, was die Maske nicht fuehrt (Name, Datenqualitaet,
-    Probenprofil), soweit nichts anderes uebergeben wird. So kann die
+    Probenprofil, Hersteller, Klasse), soweit nichts anderes
+    uebergeben wird. So kann die
     Maske wachsen, ohne dass hier etwas still verloren geht.
 
     Raises:
@@ -206,6 +368,8 @@ def profil_aus_werten(
         ),
         datenqualitaet=(vorlage.datenqualitaet if datenqualitaet is None else int(datenqualitaet)),
         probenprofil=(vorlage.probenprofil if probenprofil is None else probenprofil),
+        hersteller=(vorlage.hersteller if hersteller is None else hersteller.strip()),
+        klasse=(vorlage.klasse if klasse is None else klasse.strip()),
     )
 
 

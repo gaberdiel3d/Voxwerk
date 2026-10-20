@@ -94,6 +94,16 @@ class Zeile:
     Zt_MPa: float | None
 
     @property
+    def hersteller(self) -> str:
+        """Das erste Wort des Produktnamens.
+
+        In der Tabelle steht "Bambu PLA Basic" oder "Polymaker Fiberon
+        PET-CF17" -- der Hersteller zuerst. Mehr Verlass ist darauf
+        nicht noetig: Er dient zum Sortieren, nicht zum Rechnen.
+        """
+        return self.name.split(" ", 1)[0] if self.name else ""
+
+    @property
     def dateiname(self) -> str:
         """`Bambu PLA Basic` wird zu `bambu_pla_basic`."""
         sauber = self.name.lower().replace("+", "_plus")
@@ -196,6 +206,8 @@ def baue_profil(zeile: Zeile, quelle: str) -> Werkstoffprofil:
         streuung=Streuung(Zt=klasse.streuung_Zt, S=klasse.streuung_S, G13=klasse.streuung_G13),
         datenqualitaet=1,
         probenprofil=herkunft(klasse, quelle),
+        hersteller=zeile.hersteller,
+        klasse=klasse.name,
     )
 
 

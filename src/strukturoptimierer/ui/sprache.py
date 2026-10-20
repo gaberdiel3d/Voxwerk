@@ -58,9 +58,12 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    "&Einstellungen": "&Settings",
+    "&Einstellungen ...": "&Settings ...",
     "&Speichern": "&Save",
     "&Öffnen ...": "&Open ...",
     "'Übernehmen' rechnet damit weiter.": "'Apply' continues with it.",
+    "(alle)": "(all)",
     "(aus der Datei)": "(from the file)",
     "(keine)": "(none)",
     "(noch nicht gewählt)": "(not chosen yet)",
@@ -94,6 +97,7 @@ KATALOG: dict[str, str] = {
     "Aufbau": "Build",
     "Aufbau fehlgeschlagen.": "Build failed.",
     "Aufgabe und Gitter": "Task and grid",
+    "Aus X-Y abgeleitet": "Derived from X-Y",
     "Ausgangsmasse": "Starting mass",
     "Ausgangsmasse (Entwurfsraum)": "Starting mass (design space)",
     ("Auslastung, ab der das Ergebnis als nicht haltend gilt"): (
@@ -138,8 +142,12 @@ KATALOG: dict[str, str] = {
     "Datenqualität": "Data quality",
     "Der Lauf ist gescheitert.": "The run failed.",
     "Der Lauf rechnet ...": "The run is computing ...",
+    "Dezimaltrennzeichen": "Decimal separator",
     "Dichte": "Density",
     "Dicke quer zur Fläche": "thickness across the face",
+    ("Die Einstellungen gelten für jedes Projekt, nicht nur für dieses."): (
+        "The settings apply to every project, not just this one."
+    ),
     (
         "Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die "
         "geschützten Bereiche**. Gedruckt wird mehr: Die geschützten Zonen "
@@ -160,6 +168,7 @@ KATALOG: dict[str, str] = {
     "E1 (Schichtebene)": "E1 (layer plane)",
     "E3 (quer)": "E3 (across)",
     "Eingaben": "Inputs",
+    "Einstellungen": "Settings",
     "Elemente": "Elements",
     "Entwurfsraum": "Design space",
     "Ergebnis": "Result",
@@ -195,11 +204,15 @@ KATALOG: dict[str, str] = {
         "from the file until 'Save profile' writes the values there -- a "
         "material profile is not part of the study."
     ),
+    ("Gilt für Oberfläche und Bericht. Die Meldungen der Rechnung bleiben deutsch."): (
+        "Applies to the interface and the report. Messages from the computation stay in German."
+    ),
     "Gitter": "Grid",
     ("Glättung der Versagensmoden, als Anteil der jeweiligen Festigkeit"): (
         "smoothing of the failure modes, as a share of the respective strength"
     ),
     "Grad": "deg",
+    "Hersteller": "Manufacturer",
     (
         "Hier steht **keine** geschätzte Dauer. Sie lässt sich nicht "
         "ausrechnen, nur messen -- und die Messung kostet ein paar "
@@ -213,6 +226,14 @@ KATALOG: dict[str, str] = {
     ),
     "Hier steht, was der Lauf tut.": "This is where the run reports what it does.",
     "Hilfe": "Help",
+    (
+        "In Deutschland trennt ein Komma die Nachkommastellen, im englischen "
+        "Sprachraum ein Punkt. Wer das verwechselt, liegt um den Faktor "
+        "tausend daneben."
+    ): (
+        "In Germany a comma separates the decimals, in English-speaking "
+        "countries a point. Confusing the two is a factor of a thousand."
+    ),
     "Interne Konstanten": "Internal constants",
     "Iterationen": "iterations",
     "Kalibrieren": "Calibrate",
@@ -222,6 +243,7 @@ KATALOG: dict[str, str] = {
         "No face recognised -- a plane through the hit point will be marked."
     ),
     "Keine Konfiguration geöffnet.": "No configuration opened.",
+    "Komma: 1.234,56": "comma: 1.234,56",
     (
         "Kommentare in der Datei gehen beim Speichern verloren -- YAML "
         "verliert sie schon beim Lesen. Trotzdem speichern?"
@@ -275,6 +297,7 @@ KATALOG: dict[str, str] = {
     "Profil speichern ...": "Save profile ...",
     "Prüfansicht": "Check view",
     "Prüfansicht -- vor dem Lauf": "Check view -- before the run",
+    "Punkt: 1,234.56": "point: 1,234.56",
     ("R_z = R_Z_FAKTOR * Schichthöhe, der Filterradius in Baurichtung"): (
         "R_z = R_Z_FAKTOR * layer height, the filter radius in build direction"
     ),
@@ -305,18 +328,31 @@ KATALOG: dict[str, str] = {
     "Sicherheitsfaktor": "Safety factor",
     "Speicher (Löser)": "Memory (solver)",
     "Speichern": "Save",
+    "Sprache": "Language",
     "Steifigkeit": "Stiffness",
     "Streuung G13": "Scatter G13",
     "Streuung S": "Scatter S",
     "Streuung Zt": "Scatter Zt",
     "Streuung Zt / S / G13": "Scatter Zt / S / G13",
     "Strukturoptimierer -- Bericht": "Structure optimiser -- report",
+    (
+        "Viele Datenblätter nennen nur einen Zugmodul und eine Zugfestigkeit. "
+        "Dieser Knopf macht daraus E3 und Zt, mit den an echten Filamenten "
+        "gemessenen Verhältnissen der Klasse."
+    ): (
+        "Many data sheets give only one tensile modulus and one tensile "
+        "strength. This button turns them into E3 and Zt, using the ratios "
+        "measured on real filaments of that class."
+    ),
     "Vorher und nachher": "Before and after",
     "Voxelgröße": "Voxel size",
     "Voxelkante": "voxel edge",
     "Voxelvolumen": "voxel volume",
     "Wandstärke: außen minus innen": "wall thickness: outer minus inner",
     "Warnungen": "Warnings",
+    ("Wer das Filament herstellt. Ordnet das Profil im Auswahlmenü ein."): (
+        "Who makes the filament. Sorts the profile in the selection menu."
+    ),
     "Werkstoff": "Material",
     "Werte ändern ...": "Change values ...",
     (
@@ -327,6 +363,7 @@ KATALOG: dict[str, str] = {
     "Xc (Druck, Ebene)": "Xc (compression, in plane)",
     "Xt (Zug, Ebene)": "Xt (tension, in plane)",
     "Xt / Xc (eben)": "Xt / Xc (in plane)",
+    "Z aus X-Y": "Z from X-Y",
     "Zapfen": "boss",
     "Zc (Druck, quer)": "Zc (compression, across)",
     "Zeile löschen": "Delete row",
@@ -484,10 +521,14 @@ KATALOG: dict[str, str] = {
     ("wie die Proben gedruckt wurden, aus denen die Kennwerte stammen"): (
         "how the specimens behind these values were printed"
     ),
+    ("wie die Sprache (Deutsch: Komma, Englisch: Punkt)"): (
+        "follow the language (German: comma, English: point)"
+    ),
     "wie eingegeben": "as entered",
     "wie weit den Kennwerten zu trauen ist": "how far the values can be trusted",
     "wie weit eine Dichte je Iteration springen darf": "how far a density may move per iteration",
     "wird im Lauf gemessen": "measured during the run",
+    "zum Sortieren, etwa Bambu": "for sorting, e.g. Bambu",
     "Überhangwinkel": "Overhang angle",
     "Übernehmen": "Apply",
 }

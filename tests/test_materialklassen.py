@@ -135,3 +135,59 @@ class TestDieHerkunft:
         """Wer die Zahl im Bericht sieht, soll nicht glauben, sie sei
         gemessen."""
         assert "Schätzung" in herkunft(KLASSEN["PETG"], "dem Datenblatt")
+
+
+class TestAusEinemWert:
+    """Viele Hersteller nennen **einen** Zugmodul und **eine**
+    Zugfestigkeit, nicht je einen fuer X-Y und Z.
+
+    Die Verhaeltnisse dafuer sind **gemessen**, nicht geschaetzt: Sie
+    stammen aus der Tabelle des Nutzers, in der 13 Filamente beide
+    Richtungen nennen (`spikes/anisotropie_aus_der_tabelle.py`).
+    """
+
+    def test_der_einzelne_wert_gilt_als_xy_wert(self):
+        """Zugproben werden flach gedruckt; flach gedruckt liegen die
+        Bahnen in Zugrichtung."""
+        werte = KLASSEN["PLA"].z_werte_aus(2580.0, 35.0)
+        assert werte["E1_MPa"] == pytest.approx(2580.0)
+        assert werte["Xt_MPa"] == pytest.approx(35.0)
+
+    def test_die_z_werte_liegen_darunter(self):
+        werte = KLASSEN["PLA"].z_werte_aus(2580.0, 35.0)
+        assert werte["E3_MPa"] < werte["E1_MPa"]
+        assert werte["Zt_MPa"] < werte["Xt_MPa"]
+
+    @pytest.mark.parametrize("name", sorted(KLASSEN))
+    def test_die_verhaeltnisse_liegen_im_gemessenen_band(self, name: str):
+        """Zwischen 0,6 und 1,0 beim Modul, zwischen 0,35 und 0,9 bei
+        der Festigkeit -- so weit reicht die Spanne der 13 Filamente.
+        Ein Wert darueber waere nicht mehr durch die Tabelle gedeckt."""
+        klasse = KLASSEN[name]
+        assert 0.6 <= klasse.modul_z_zu_xy <= 1.05
+        assert 0.35 <= klasse.festigkeit_z_zu_xy <= 0.9
+
+    def test_die_festigkeit_ist_konservativer_als_der_median(self):
+        """Beim Modul steht der Median, bei der Festigkeit der
+        niedrigste gemessene Wert: Ein zu hohes Zt macht das Bauteil
+        unsicher, ein zu niedriges nur schwerer."""
+        assert KLASSEN["PLA"].festigkeit_z_zu_xy == pytest.approx(0.486)
+        assert KLASSEN["PETG"].festigkeit_z_zu_xy == pytest.approx(0.390)
+
+    def test_der_faserwerkstoff_ist_beim_modul_am_anisotropsten(self):
+        """Kurzfasern liegen in der Bahn; quer dazu traegt nur die
+        Matrix. Beim Modul zeigt die Tabelle das deutlich: 0,651 gegen
+        0,85 bis 0,91 bei den uebrigen."""
+        werte = {n: k.modul_z_zu_xy for n, k in KLASSEN.items()}
+        assert werte["PET-CF"] == min(werte.values())
+
+    def test_bei_der_festigkeit_liegt_aber_petg_vorn(self):
+        """**Gegen meine Erwartung.** Ich hatte PET-CF auch hier als
+        schlechtesten Fall angenommen; gemessen ist Polymaker PETG mit
+        0,390 noch darunter (PET-CF: 0,423). Eine schwache
+        Schichthaftung schlaegt die Faseranisotropie -- und weil hier
+        der **kleinste** gemessene Wert je Klasse steht, traegt PETG
+        den Ausreisser."""
+        werte = {n: k.festigkeit_z_zu_xy for n, k in KLASSEN.items()}
+        assert werte["PETG"] == min(werte.values())
+        assert werte["PETG"] < werte["PET-CF"]

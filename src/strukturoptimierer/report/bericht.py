@@ -191,9 +191,16 @@ def schreibe_bericht(pfad: Path | str, bericht: Bericht) -> Path:
 
 
 def _zahl(wert: float, stellen: int = 3, einheit: str = "") -> str:
-    """Eine Zahl mit deutschem Dezimalkomma."""
-    text = f"{wert:,.{stellen}f}".replace(",", " ").replace(".", ",")
-    return f"{text} {einheit}".strip()
+    """Eine Zahl mit dem eingestellten Trennzeichen.
+
+    Sie stand hier fest auf deutschem Komma. Seit es die Einstellung
+    gibt (`ui/zahlen.py`), folgt auch der Bericht ihr -- ein Bericht
+    mit Kommas neben einer Oberflaeche mit Punkten waere derselbe
+    Zahlendreher, vor dem die Einstellung schuetzen soll.
+    """
+    from strukturoptimierer.ui.zahlen import zahl
+
+    return zahl(wert, stellen, einheit)
 
 
 def _anteil(wert: float) -> str:

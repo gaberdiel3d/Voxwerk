@@ -189,3 +189,46 @@ class TestDieMitgeliefertenProfile:
             assert profil.datenqualitaet in (1, 2, 3)
             if name != "pla_basic":
                 assert profil.probenprofil.strip(), name
+
+
+class TestDieKategorien:
+    """Der Nutzer: "Alle Materialien sollten unter Hersteller, Material
+    und Materialname kategorisiert werden koennen."
+    """
+
+    def test_der_hersteller_kommt_aus_dem_produktnamen(self, tabelle: Path):
+        profil = importieren.baue_profil(importieren.lies_tabelle(tabelle)[0], "dem Datenblatt")
+        assert profil.hersteller == "Bambu"
+
+    def test_auch_bei_mehrteiligen_namen(self):
+        zeile = importieren.Zeile(
+            kategorie="PET-CF",
+            name="Polymaker Fiberon PET-CF17",
+            dichte_g_cm3=1.34,
+            E1_MPa=5481.0,
+            E3_MPa=3568.8,
+            Xt_MPa=65.9,
+            Zt_MPa=27.9,
+        )
+        assert zeile.hersteller == "Polymaker"
+
+    def test_die_klasse_steht_im_profil(self, tabelle: Path):
+        profil = importieren.baue_profil(importieren.lies_tabelle(tabelle)[0], "dem Datenblatt")
+        assert profil.klasse == "PLA"
+
+    def test_sie_ueberstehen_den_weg_durch_die_datei(self, tabelle: Path, tmp_path: Path):
+        ziel = tmp_path / "materials"
+        ziel.mkdir()
+        importieren.main([str(tabelle), "--ordner", str(ziel), "--schreiben"])
+        profil = lies_profil(ziel / "bambu_pla_basic.yaml")
+        assert (profil.hersteller, profil.klasse) == ("Bambu", "PLA")
+
+    def test_die_mitgelieferten_profile_sind_zugeordnet(self):
+        """Bis auf das handgepflegte `pla_basic`, das aelter ist."""
+        ordner = WURZEL / "materials"
+        ohne = [
+            name
+            for name in liste_profilnamen(ordner)
+            if name != "pla_basic" and not lies_profil(ordner / f"{name}.yaml").hersteller
+        ]
+        assert not ohne, f"Ohne Hersteller: {ohne}"

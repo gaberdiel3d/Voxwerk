@@ -181,11 +181,18 @@ folgt. Nach dem Lauf stehen im Bericht Masse, Steifigkeit und
 Auslastung **vorher und nachher**; "Datei -> Ergebnis exportieren ..."
 legt das STL dorthin, wo man es braucht.
 
-Im Menue **Sprache** steht Deutsch oder Englisch; die Wahl gilt für jedes
-Projekt, denn sie gehört zum Nutzer und nicht zum Bauteil. **Die Meldungen
-der Rechnung bleiben deutsch** -- das Konzept verlangt deutsche
-Fehlermeldungen, und eine halb uebersetzte Meldung waere schlechter als
-eine ganze. Beim Umschalten sagt die Statuszeile es.
+Unter **Einstellungen** stehen die Angaben, die zum Nutzer gehören und
+nicht zum Bauteil: die **Sprache** (Deutsch oder Englisch) und das
+**Dezimaltrennzeichen** (wie die Sprache, Komma oder Punkt). Beide
+gelten für jedes Projekt. Das Trennzeichen ist absichtlich von der
+Sprache getrennt einstellbar -- wer englische Datenblätter abtippt,
+will vielleicht trotzdem deutsche Zahlen lesen. "1.234" heißt hier
+tausendzweihundertvierunddreißig und dort eins Komma zwei drei vier;
+wer das verwechselt, liegt um den Faktor tausend daneben.
+
+**Die Meldungen der Rechnung bleiben deutsch** -- das Konzept verlangt
+deutsche Fehlermeldungen, und eine halb übersetzte Meldung wäre
+schlechter als eine ganze. Beim Umschalten sagt die Statuszeile es.
 
 ## Werkstoffe
 
@@ -214,9 +221,24 @@ wäre nicht einmal durch die Literatur gedeckt. Jedes Profil sagt in
 trägt `datenqualitaet: 1`; beides steht im Bericht.
 
 Im Fenster gibt es dafür unter "Werte ändern ..." eine
-**Materialklasse** (ABS, ASA, PETG, PLA, PET-CF) und den Knopf
-"Fehlende ansetzen": Er schreibt die sechs Werte **in die Felder**, wo
-sie zu sehen und zu ändern sind.
+**Materialklasse** (ABS, ASA, PETG, PLA, PET-CF) und zwei Knöpfe:
+
+* **"Z aus X-Y"** -- für Datenblätter, die nur **einen** Zugmodul und
+  **eine** Zugfestigkeit nennen. Daraus werden E3 und Zt. Die
+  Verhältnisse dafür sind nicht geschätzt, sondern an 13 echten
+  Filamenten gemessen (`spikes/anisotropie_aus_der_tabelle.py`): beim
+  Modul der Median je Klasse, bei der Festigkeit der **niedrigste**
+  gemessene Wert, weil ein zu hohes Zt unsicher macht und ein zu
+  niedriges nur schwerer.
+* **"Fehlende ansetzen"** -- die sechs Werte, die in keinem Datenblatt
+  stehen.
+
+Beide schreiben **in die Felder**, wo die Zahlen zu sehen und zu ändern
+sind. Jedes Feld trägt seine Einheit hinter sich und erklärt sich, wenn
+die Maus darüber steht.
+
+Die Profile lassen sich nach **Hersteller** und **Material** filtern;
+beides steht im Profil und wird beim Import gesetzt.
 
 Wer es genauer braucht, misst: Das ist der einzige Weg zu
 `datenqualitaet: 3`, und das Feld `probenprofil` ist dafür da zu sagen,

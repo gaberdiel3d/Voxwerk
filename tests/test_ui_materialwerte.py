@@ -34,6 +34,7 @@ from strukturoptimierer.material.profil import (
 from strukturoptimierer.ui.materialwerte import (
     DATENQUALITAET,
     FELDER,
+    OHNE_EINHEIT,
     profil_aus_werten,
     weicht_ab,
     werte_aus_profil,
@@ -95,7 +96,9 @@ class TestDieMaskeIstVollstaendig:
         gefuehrt = {f.schluessel for f in FELDER}
         # Die drei stehen nicht als Zahlenfeld in der Maske, sondern als
         # Name, Auswahlliste und Textfeld.
-        daneben = {"name", "datenqualitaet", "probenprofil"}
+        # Name, Stufe, Text und die beiden Kategorien stehen nicht als
+        # Zahlenfeld in der Maske, sondern als Eingabe eigener Art.
+        daneben = {"name", "datenqualitaet", "probenprofil", "hersteller", "klasse"}
         # Die zusammengesetzten Werte stehen aufgeloest darin.
         zusammengesetzt = {"steifigkeit", "festigkeit", "streuung", "dichte_t_mm3"}
         namen = {f.name for f in fields(Werkstoffprofil)}
@@ -164,3 +167,31 @@ class TestDieAbweichung:
         hinterher behaupten, es sei noch etwas offen."""
         anders = profil_aus_werten(PLA, werte_aus_profil(PLA), name="pla_kopie")
         assert weicht_ab(PLA, anders) is False
+
+
+class TestJedesFeldErklaertSich:
+    """Der Nutzer: "Zudem sollte man, wenn man ueber die Felder mit der
+    Maus hovert, angezeigt bekommen bzw. erklaert bekommen, was der
+    Wert bedeutet. Hinter jedem Feld zum Eintippen sollte man die
+    Einheit sehen."
+    """
+
+    def test_jedes_feld_hat_eine_erklaerung(self):
+        ohne = [f.schluessel for f in FELDER if not f.hinweis.strip()]
+        assert not ohne, f"Ohne Erklärung: {ohne}"
+
+    def test_die_erklaerungen_sind_mehr_als_ein_wort(self):
+        """Ein Hinweis "E1" erklärt nichts."""
+        zu_kurz = [f.schluessel for f in FELDER if len(f.hinweis) < 30]
+        assert not zu_kurz, f"Zu knapp: {zu_kurz}"
+
+    def test_jedes_feld_zeigt_eine_einheit(self):
+        """Auch die dimensionslosen -- ein leeres Feld ließe offen, ob
+        die Einheit nur vergessen wurde."""
+        ohne = [f.schluessel for f in FELDER if not f.einheit.strip()]
+        assert not ohne, f"Ohne Einheit: {ohne}"
+
+    def test_dimensionslose_tragen_einen_strich(self):
+        for schluessel in ("nu12", "nu13", "sicherheitsfaktor"):
+            feld = next(f for f in FELDER if f.schluessel == schluessel)
+            assert feld.einheit == OHNE_EINHEIT
