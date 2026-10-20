@@ -1,0 +1,24 @@
+name: Bambu ASA
+steifigkeit:
+  E1_MPa: 2450.0
+  E3_MPa: 2120.0
+  nu12: 0.35
+  nu13: 0.35
+  G13_MPa: 785.1851851851851
+festigkeit:
+  Xt_MPa: 37.0
+  Xc_MPa: 37.0
+  Zt_MPa: 31.0
+  Zc_MPa: 31.0
+  S_MPa: 18.599999999999998
+streuung:
+  Zt: 0.2
+  S: 0.3
+  G13: 0.3
+dichte_t_mm3: 1.05e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
+  Nicht gemessen und nach Klasse ASA angesetzt: nu12 = 0.35, nu13 = 0.35, G13 = E3
+  / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1 * Xt, Zc = 1 * Zt, S = 0.6 * Zt. konservativ
+  wie ABS.'

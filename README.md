@@ -187,6 +187,41 @@ der Rechnung bleiben deutsch** -- das Konzept verlangt deutsche
 Fehlermeldungen, und eine halb uebersetzte Meldung waere schlechter als
 eine ganze. Beim Umschalten sagt die Statuszeile es.
 
+## Werkstoffe
+
+Unter `materials/` liegen 14 Profile: das handgepflegte `pla_basic` und
+13, die aus technischen Datenblättern von Bambu und Polymaker entstanden
+sind (`scripts/filamente_importieren.py`, Quelle in
+`daten/filamente_datenblaetter.csv`).
+
+**Datenblätter nennen fünf der elf Zahlen**, die ein Profil braucht:
+Dichte, beide E-Moduln und beide Zugfestigkeiten. Es fehlen nu12, nu13,
+G13, Xc, Zc und S -- und **ausrechnen lassen sie sich nicht**. Ein
+transversal isotroper Werkstoff hat fünf unabhängige
+Steifigkeitskonstanten; G13 steckt in keiner Kombination der anderen,
+und `G = E/(2(1+nu))` gilt nur für isotrope Werkstoffe. Auch die
+Biegewerte helfen nicht: Dass die Biegefestigkeit über der
+Zugfestigkeit liegt, kommt aus der Prüfmechanik, nicht aus einer
+Materialgröße.
+
+Also werden sie **angesetzt, nicht geschätzt** (`material/klassen.py`):
+kein Druckbonus (Xc = Xt, Zc = Zt), Schub am unteren Rand
+(S = 0,6 · Zt), G13 isotrop mit 30 % Streuung. Die veröffentlichten
+Werte streuen stark und hängen an den Druckeinstellungen; gedruckte
+Druckproben liegen teils unter der Zugfestigkeit. Ein günstiger Ansatz
+wäre nicht einmal durch die Literatur gedeckt. Jedes Profil sagt in
+`probenprofil`, welche Zahl gemessen und welche angesetzt ist, und
+trägt `datenqualitaet: 1`; beides steht im Bericht.
+
+Im Fenster gibt es dafür unter "Werte ändern ..." eine
+**Materialklasse** (ABS, ASA, PETG, PLA, PET-CF) und den Knopf
+"Fehlende ansetzen": Er schreibt die sechs Werte **in die Felder**, wo
+sie zu sehen und zu ändern sind.
+
+Wer es genauer braucht, misst: Das ist der einzige Weg zu
+`datenqualitaet: 3`, und das Feld `probenprofil` ist dafür da zu sagen,
+wie die Proben gedruckt wurden.
+
 ## Umgebung einrichten
 
 Einmalig, falls noch nicht vorhanden:

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from PySide6 import QtWidgets
 
+from strukturoptimierer.material.klassen import KLASSEN, ergaenze, herkunft, klasse_von
 from strukturoptimierer.material.profil import Werkstoffprofil
 from strukturoptimierer.ui.materialwerte import (
     DATENQUALITAET,
@@ -77,6 +78,29 @@ class MaterialDialog(QtWidgets.QDialog):
         self._qualitaet.setCurrentIndex(self._qualitaet.findData(profil.datenqualitaet))
         maske.addRow(uebersetze("Datenqualität"), self._qualitaet)
 
+        # **Die Materialklasse.** Technische Datenblaetter nennen
+        # typisch fuenf der elf Zahlen; nu12, nu13, G13, Xc, Zc und S
+        # fehlen. Ausrechnen lassen sie sich nicht (G13 ist eine eigene
+        # Konstante, nicht aus E und nu zu gewinnen), also setzt die
+        # Klasse sie konservativ an -- sichtbar, in den Feldern, zum
+        # Weiterbearbeiten. Siehe `material/klassen.py`.
+        waehler = QtWidgets.QHBoxLayout()
+        self._klasse = QtWidgets.QComboBox()
+        self._klasse.addItem(uebersetze("(keine)"), None)
+        for name in sorted(KLASSEN):
+            self._klasse.addItem(name, name)
+        waehler.addWidget(self._klasse)
+        self._knopf_ansetzen = QtWidgets.QPushButton(uebersetze("Fehlende ansetzen"))
+        self._knopf_ansetzen.setToolTip(
+            uebersetze(
+                "Setzt nu12, nu13, G13, Xc, Zc und S aus der Klasse an -- "
+                "aus den eingetragenen Werten für E3, Xt und Zt."
+            )
+        )
+        self._knopf_ansetzen.clicked.connect(self._fehlende_ansetzen)
+        waehler.addWidget(self._knopf_ansetzen)
+        maske.addRow(uebersetze("Materialklasse"), waehler)
+
         self._probenprofil = QtWidgets.QLineEdit(profil.probenprofil)
         self._probenprofil.setPlaceholderText(
             uebersetze("wie die Proben gedruckt wurden, aus denen die Kennwerte stammen")
@@ -84,6 +108,11 @@ class MaterialDialog(QtWidgets.QDialog):
         maske.addRow(uebersetze("Probenprofil"), self._probenprofil)
 
         anordnung.addLayout(maske)
+
+        self._hinweis = QtWidgets.QLabel("")
+        self._hinweis.setWordWrap(True)
+        self._hinweis.setStyleSheet("QLabel { color: #b06000; }")
+        anordnung.addWidget(self._hinweis)
 
         knoepfe = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok
@@ -111,6 +140,47 @@ class MaterialDialog(QtWidgets.QDialog):
         text.setWordWrap(True)
         text.setStyleSheet("QLabel { color: #666; }")
         return text
+
+    def _fehlende_ansetzen(self) -> None:
+        """Die sechs Werte aus der Klasse in die Felder schreiben.
+
+        **In die Felder, nicht an ihnen vorbei.** Der Nutzer sieht
+        danach, was angesetzt wurde, und kann jede Zahl noch ändern --
+        ein Wert, der erst beim Rechnen entsteht, wäre der stille
+        Vorgabewert, den die Projektregeln verbieten.
+        """
+        name = self._klasse.currentData()
+        if name is None:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Material"),
+                uebersetze("Wähle zuerst eine Materialklasse."),
+            )
+            return
+        werte = self.werte()
+        try:
+            angesetzt = ergaenze(
+                klasse_von(name),
+                E3_MPa=werte["E3_MPa"],
+                Xt_MPa=werte["Xt_MPa"],
+                Zt_MPa=werte["Zt_MPa"],
+            )
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Material"), str(fehler))
+            return
+
+        for schluessel, wert in angesetzt.items():
+            feld = self._felder[schluessel]
+            feld.setRange(min(feld.minimum(), wert), max(feld.maximum(), wert))
+            feld.setValue(float(wert))
+
+        # Die Herkunft gehoert dazu -- aber ein vorhandener Text des
+        # Nutzers wird nicht ueberschrieben.
+        if not self._probenprofil.text().strip():
+            self._probenprofil.setText(herkunft(klasse_von(name), "dem Datenblatt"))
+        self._hinweis.setText(
+            uebersetze("Angesetzt aus der Klasse") + f" {name}: " + ", ".join(sorted(angesetzt))
+        )
 
     def werte(self) -> dict[str, float]:
         """Was gerade in den Feldern steht."""

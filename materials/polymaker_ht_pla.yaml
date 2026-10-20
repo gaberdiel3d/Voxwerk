@@ -1,0 +1,24 @@
+name: Polymaker HT-PLA
+steifigkeit:
+  E1_MPa: 2945.75
+  E3_MPa: 2596.43
+  nu12: 0.36
+  nu13: 0.36
+  G13_MPa: 954.5698529411765
+festigkeit:
+  Xt_MPa: 42.86
+  Xc_MPa: 42.86
+  Zt_MPa: 20.83
+  Zc_MPa: 20.83
+  S_MPa: 12.498
+streuung:
+  Zt: 0.2
+  S: 0.3
+  G13: 0.3
+dichte_t_mm3: 1.287e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
+  Nicht gemessen und nach Klasse PLA angesetzt: nu12 = 0.36, nu13 = 0.36, G13 = E3
+  / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1 * Xt, Zc = 1 * Zt, S = 0.6 * Zt. konservativ:
+  kein Druckbonus, Schub am unteren Rand.'

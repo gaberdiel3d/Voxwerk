@@ -62,6 +62,7 @@ KATALOG: dict[str, str] = {
     "&Öffnen ...": "&Open ...",
     "'Übernehmen' rechnet damit weiter.": "'Apply' continues with it.",
     "(aus der Datei)": "(from the file)",
+    "(keine)": "(none)",
     "(noch nicht gewählt)": "(not chosen yet)",
     "0 heißt: keine Brücken erlaubt": "0 means: no bridges allowed",
     ("1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten"): (
@@ -81,6 +82,7 @@ KATALOG: dict[str, str] = {
         "Everything here follows from the inputs. **Nothing was computed** -- "
         "no system of equations was set up and none was solved."
     ),
+    "Angesetzt aus der Klasse": "Taken from class",
     "Ansicht": "View",
     ("Anteil der Ausgangsmasse, die stehen geblieben ist"): (
         "share of the starting mass that remains"
@@ -172,6 +174,7 @@ KATALOG: dict[str, str] = {
         "exponent of the P-norm that collects the stresses of a load case "
         "into one number; higher means closer to the maximum"
     ),
+    "Fehlende ansetzen": "Fill in missing",
     "Fertigung": "Manufacturing",
     "Fertigung und Filter": "Manufacturing and filters",
     "Festigkeit": "Strength",
@@ -251,6 +254,7 @@ KATALOG: dict[str, str] = {
     "Masse": "Mass",
     "Massen": "Masses",
     "Material": "Material",
+    "Materialklasse": "Material class",
     "Materialprofil": "Material profile",
     "Matrixeinträge": "Matrix entries",
     "Meldungen der Rechnung bleiben deutsch.": "Messages from the computation stay in German.",
@@ -292,6 +296,12 @@ KATALOG: dict[str, str] = {
         "sharpness of the projection at the start; 1 is almost linear"
     ),
     "Seite": "Side",
+    (
+        "Setzt nu12, nu13, G13, Xc, Zc und S aus der Klasse an -- aus den "
+        "eingetragenen Werten für E3, Xt und Zt."
+    ): (
+        "Sets nu12, nu13, G13, Xc, Zc and S from the class, derived from the entered E3, Xt and Zt."
+    ),
     "Sicherheitsfaktor": "Safety factor",
     "Speicher (Löser)": "Memory (solver)",
     "Speichern": "Save",
@@ -313,6 +323,7 @@ KATALOG: dict[str, str] = {
         "Wie weit die geschützte Zone über die Fläche hinausreicht. Material "
         "darin wird nicht optimiert."
     ): ("How far the protected zone reaches beyond the face. Material inside it is not optimised."),
+    "Wähle zuerst eine Materialklasse.": "Choose a material class first.",
     "Xc (Druck, Ebene)": "Xc (compression, in plane)",
     "Xt (Zug, Ebene)": "Xt (tension, in plane)",
     "Xt / Xc (eben)": "Xt / Xc (in plane)",

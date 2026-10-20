@@ -1,0 +1,25 @@
+name: Polymaker Fiberon PET-CF17
+steifigkeit:
+  E1_MPa: 5481.0
+  E3_MPa: 3568.8
+  nu12: 0.33
+  nu13: 0.33
+  G13_MPa: 1341.654135338346
+festigkeit:
+  Xt_MPa: 65.9
+  Xc_MPa: 65.9
+  Zt_MPa: 27.9
+  Zc_MPa: 27.9
+  S_MPa: 16.74
+streuung:
+  Zt: 0.3
+  S: 0.3
+  G13: 0.4
+dichte_t_mm3: 1.3400000000000001e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
+  Nicht gemessen und nach Klasse PET-CF angesetzt: nu12 = 0.33, nu13 = 0.33, G13 =
+  E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1 * Xt, Zc = 1 * Zt, S = 0.6 * Zt.
+  konservativ; größere Streuung, weil kurzfaserverstärkte Werkstoffe staerker von
+  der Faserlage abhaengen.'

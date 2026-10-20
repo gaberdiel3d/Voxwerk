@@ -1103,3 +1103,119 @@ class TestDieListeDerLagerUndKraefte:
 
         assert "frisch" in gesehen["namen"]
         assert mit_bohrung._neue == []
+
+
+class TestDieMaterialklasseImDialog:
+    """Der Nutzer: "Einen generischen Wert fuer jedes Material anlegen,
+    der auch, wenn ein Nutzer ein Material anlegt und sagt es ist ABS,
+    genommen wird -- oder kann man die Werte aus den anderen
+    berechnen?"
+
+    Berechnen geht nicht: G13 ist eine eigene Konstante, Druck- und
+    Schubfestigkeit sind eigene Groessen. Also ansetzen -- aber
+    **sichtbar**, in den Feldern, und konservativ.
+    """
+
+    def _dialog(self, profil):
+        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+
+        return MaterialDialog(profil)
+
+    def test_die_klassen_stehen_zur_wahl(self, geladen):
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            namen = [dialog._klasse.itemText(i) for i in range(dialog._klasse.count())]
+            assert "PLA" in namen
+            assert "PET-CF" in namen
+        finally:
+            dialog.close()
+
+    def test_ohne_klasse_passiert_nichts_ausser_einer_meldung(self, geladen, monkeypatch):
+        """Still auf PLA zurueckzufallen waere der Vorgabewert, den die
+        Projektregeln verbieten."""
+        gemeldet: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "information",
+            staticmethod(lambda _e, _t, text, *a, **k: gemeldet.append(text)),
+        )
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            vorher = dialog.werte()["G13_MPa"]
+            dialog._fehlende_ansetzen()
+            assert dialog.werte()["G13_MPa"] == pytest.approx(vorher)
+        finally:
+            dialog.close()
+        assert gemeldet
+
+    def test_mit_klasse_stehen_die_werte_in_den_feldern(self, geladen):
+        """Nicht erst beim Rechnen -- der Nutzer soll sie sehen und
+        aendern koennen."""
+        from strukturoptimierer.material.klassen import KLASSEN
+
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._klasse.setCurrentText("PLA")
+            dialog._felder["E3_MPa"].setValue(2060.0)
+            dialog._felder["Xt_MPa"].setValue(35.0)
+            dialog._felder["Zt_MPa"].setValue(31.0)
+            dialog._fehlende_ansetzen()
+
+            werte = dialog.werte()
+            assert werte["nu12"] == pytest.approx(KLASSEN["PLA"].nu12)
+            # Das Feld hat eine Nachkommastelle: 757,3529 wird zu 757,4.
+            # **Das ist gewollt** -- gespeichert wird, was dasteht, nicht
+            # ein Wert hinter der Anzeige. Bei einer angesetzten Groesse
+            # sind 0,006 Prozent ohnehin Zierat.
+            assert werte["G13_MPa"] == pytest.approx(2060.0 / (2.0 * 1.36), abs=0.05)
+            assert werte["Xc_MPa"] == pytest.approx(35.0)
+            assert werte["Zc_MPa"] == pytest.approx(31.0)
+            assert werte["S_MPa"] == pytest.approx(0.6 * 31.0)
+        finally:
+            dialog.close()
+
+    def test_die_gemessenen_werte_bleiben_unberuehrt(self, geladen):
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._felder["E1_MPa"].setValue(2580.0)
+            dialog._felder["Zt_MPa"].setValue(31.0)
+            dialog._klasse.setCurrentText("PLA")
+            dialog._fehlende_ansetzen()
+            assert dialog.werte()["E1_MPa"] == pytest.approx(2580.0)
+            assert dialog.werte()["Zt_MPa"] == pytest.approx(31.0)
+        finally:
+            dialog.close()
+
+    def test_die_herkunft_landet_im_probenprofil(self, geladen):
+        """Sonst stuenden im Bericht elf Zahlen, von denen sechs
+        angesetzt sind, und keine sagte es."""
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._probenprofil.setText("")
+            dialog._klasse.setCurrentText("ABS")
+            dialog._fehlende_ansetzen()
+            assert "nach Klasse ABS angesetzt" in dialog._probenprofil.text()
+        finally:
+            dialog.close()
+
+    def test_ein_vorhandener_text_wird_nicht_ueberschrieben(self, geladen):
+        """Was der Nutzer ueber seine Proben geschrieben hat, ist mehr
+        wert als mein Satz."""
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._probenprofil.setText("0,2 mm, 100 % Füllung, selbst gemessen")
+            dialog._klasse.setCurrentText("ABS")
+            dialog._fehlende_ansetzen()
+            assert dialog._probenprofil.text() == "0,2 mm, 100 % Füllung, selbst gemessen"
+        finally:
+            dialog.close()
+
+    def test_der_hinweis_sagt_was_angesetzt_wurde(self, geladen):
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._klasse.setCurrentText("PETG")
+            dialog._fehlende_ansetzen()
+            assert "PETG" in dialog._hinweis.text()
+            assert "G13_MPa" in dialog._hinweis.text()
+        finally:
+            dialog.close()

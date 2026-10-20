@@ -1,0 +1,24 @@
+name: Polymaker PLA Pro
+steifigkeit:
+  E1_MPa: 2531.08
+  E3_MPa: 2265.58
+  nu12: 0.36
+  nu13: 0.36
+  G13_MPa: 832.9338235294118
+festigkeit:
+  Xt_MPa: 39.93
+  Xc_MPa: 39.93
+  Zt_MPa: 25.39
+  Zc_MPa: 25.39
+  S_MPa: 15.234
+streuung:
+  Zt: 0.2
+  S: 0.3
+  G13: 0.3
+dichte_t_mm3: 1.2370000000000002e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
+  Nicht gemessen und nach Klasse PLA angesetzt: nu12 = 0.36, nu13 = 0.36, G13 = E3
+  / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1 * Xt, Zc = 1 * Zt, S = 0.6 * Zt. konservativ:
+  kein Druckbonus, Schub am unteren Rand.'

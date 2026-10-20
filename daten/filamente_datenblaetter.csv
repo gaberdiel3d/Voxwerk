@@ -1,0 +1,15 @@
+Filament Kategorie / Material Sorte,Hersteller & Filament Name,Dichte [g/cm³],Young's modulus X-Y [MPa],Young's modulus Z [MPa],Tensile strength X-Y [MPa],Tensile strength Z [MPa],Elongation at break X-Y [%],Elongation at break Z [%],Bending modulus X-Y [MPa],Bending modulus Z [MPa],Bending strength X-Y [MPa],Bending strength Z [MPa],Notched Charpy impact strength X-Y [kJ/m²],Notched Charpy impact strength Z [kJ/m²],Impact Strength X-Y [kJ/m²],Impact Strength Z [kJ/m²]
+ABS,Bambu ABS,1.050,2200.00,1960.00,33.00,28.00,10.50,4.70,1880.00,1590.00,62.00,39.00,39.30,,,7.40
+ABS,Polymaker ABS,1.040,2246.60,2080.90,33.40,29.70,17.90,3.10,2127.20,,56.20,,18.00,,,
+ASA,Bambu ASA,1.050,2450.00,2120.00,37.00,31.00,9.20,4.60,1920.00,1650.00,65.00,40.00,41.00,,,4.90
+ASA,Polymaker ASA,1.130,2379.00,1965.00,43.80,32.00,6.70,1.65,3206.00,,73.40,,10.30,6.70,,
+HT-PLA,Polymaker HT-PLA,1.287,2945.75,2596.43,42.86,20.83,2.80,0.97,2893.46,2411.22,74.04,29.39,4.94,4.50,,
+PET-CF,Polymaker Fiberon PET-CF17,1.340,5481.00,3568.80,65.90,27.90,2.40,0.80,4744.40,2768.20,109.90,43.40,7.70,,25.10,
+PETG,Bambu PETG Basic,1.250,2780.00,2550.00,51.00,35.00,9.50,5.20,1950.00,1740.00,75.00,56.00,,,34.20,10.50
+PETG,Polymaker PETG,1.300,1472.23,1202.05,47.56,18.57,6.35,3.54,2277.54,1958.74,81.08,67.65,4.95,,20.24,15.74
+PLA High Speed / Basic,Bambu PLA Basic,1.240,2580.00,2060.00,35.00,31.00,12.20,7.50,2750.00,2370.00,76.00,59.00,7.90,,26.60,13.80
+PLA Matte,Bambu PLA Matte,1.310,1960.00,1670.00,30.00,22.00,14.80,4.80,2360.00,1770.00,53.00,29.00,6.30,,19.20,6.60
+PLA Matte,Polymaker PolyTerra PLA,1.310,1882.00,1869.70,20.90,18.00,34.50,2.51,2695.00,,39.60,,5.70,,,
+PLA Standard,Polymaker PolyLite PLA,1.205,2636.00,,46.60,43.50,1.90,,3283.00,,85.10,,2.70,,,
+PLA Tough / Pro,Bambu PLA Tough+,1.210,1860.00,1920.00,34.90,20.90,9.40,9.30,2140.00,2066.00,65.00,54.00,,,80.60,25.90
+PLA Tough / Pro,Polymaker PLA Pro,1.237,2531.08,2265.58,39.93,25.39,16.57,03.05,2438.41,2368.62,62.12,49.96,,,,

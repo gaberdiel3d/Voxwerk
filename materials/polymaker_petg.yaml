@@ -1,0 +1,24 @@
+name: Polymaker PETG
+steifigkeit:
+  E1_MPa: 1472.23
+  E3_MPa: 1202.05
+  nu12: 0.38
+  nu13: 0.38
+  G13_MPa: 435.5253623188406
+festigkeit:
+  Xt_MPa: 47.56
+  Xc_MPa: 47.56
+  Zt_MPa: 18.57
+  Zc_MPa: 18.57
+  S_MPa: 11.142
+streuung:
+  Zt: 0.2
+  S: 0.3
+  G13: 0.3
+dichte_t_mm3: 1.3e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
+  Nicht gemessen und nach Klasse PETG angesetzt: nu12 = 0.38, nu13 = 0.38, G13 = E3
+  / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1 * Xt, Zc = 1 * Zt, S = 0.6 * Zt. konservativ
+  wie PLA.'

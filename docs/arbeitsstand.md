@@ -985,6 +985,55 @@ Beim Ansehen fiel die Breite auf: Drei Drehfelder melden je 154 Punkte
 Platzbedarf und drängten die Spalte "Auswahl" aus dem Fenster -- und
 gerade sie sagt, welches Loch gemeint ist.
 
+### Werkstoffe aus Datenblättern (20.10.2026)
+
+Der Nutzer hat vierzehn technische Datenblätter in einer Tabelle
+zusammengetragen -- nach seinen Worten die mit den meisten Angaben, die
+zu bekommen waren -- und gefragt: "Welche Möglichkeiten haben wir da?
+Einen generischen Wert für jedes Material anlegen ... oder kann man die
+Werte aus den anderen Werten berechnen?"
+
+**Berechnen geht nicht, und das ist keine Bequemlichkeit.** Ein
+transversal isotroper Werkstoff hat fünf unabhängige
+Steifigkeitskonstanten: E1, E3, nu12, nu13, G13. G13 steckt in keiner
+Kombination der anderen vier; `G = E/(2(1+nu))` gilt nur isotrop.
+Druck- und Schubfestigkeit sind ebenso eigene Größen. Auch die
+Biegewerte der Tabelle geben nichts her: Bambu PLA Basic hat 76 MPa
+Biegefestigkeit gegen 35 MPa Zugfestigkeit, und dieser Faktor zwei
+kommt aus der Prüfmechanik (in der Biegung trägt die Randfaser, in der
+Zugprobe der schwächste Querschnitt).
+
+**Nachgeschlagen, und die Literatur hilft auch nicht weiter.**
+Gedruckte Druckproben erreichen in Studien 22 bis 32 MPa bei ABS und
+PLA -- teils **unter** der Zugfestigkeit derselben Werkstoffe, weil
+gedruckte Proben unter Druck knicken statt zu fließen. Ein Paper
+behandelt das Verhältnis Zwischenschichtschub zu Zugfestigkeit
+ausdrücklich als Materialkonstante für die FE-Rechnung; die Zahlen
+stehen im Volltext und gälten für fremde Druckeinstellungen.
+
+**Also angesetzt statt geschätzt.** Kein Druckbonus (Xc = Xt,
+Zc = Zt), Schub am unteren Rand (S = 0,6 · Zt), nu je Klasse, G13
+isotrop mit der größten Streuung. Das Ergebnis wird eher zu schwer als
+zu schwach. Die Verhältnisse hängen an den **gemessenen** Werten, nicht
+an festen Zahlen je Klasse -- sonst wären ein PET-CF mit 65,9 MPa und
+ein PLA Matte mit 20,9 MPa am Ende gleich stark.
+
+13 der 14 Zeilen ergeben ein Profil. **Polymaker PolyLite PLA nennt
+keinen Z-Modul** und wird übersprungen, mit Meldung: Still zu
+überspringen wäre das Schlimmste -- der Nutzer zählt vierzehn Zeilen
+und fände dreizehn Dateien.
+
+Im Fenster gibt es die Klasse jetzt als Auswahl mit dem Knopf
+"Fehlende ansetzen". Er schreibt die sechs Werte **in die Felder**,
+nicht an ihnen vorbei: Ein Wert, der erst beim Rechnen entsteht, wäre
+der stille Vorgabewert, den die Projektregeln verbieten. Das
+Probenprofil bekommt den Herkunftssatz -- aber nur, wenn es leer ist;
+was der Nutzer über seine Proben geschrieben hat, ist mehr wert.
+
+**Offen:** Die Ansätze sind konservativ, nicht gemessen. Der einzige
+Weg zu `datenqualitaet: 3` ist ein eigener Druck- und Scherversuch;
+bis dahin steht in jedem Bericht, woher die Zahlen kommen.
+
 ---
 
 ## Eigene Fehler und was daraus folgt
