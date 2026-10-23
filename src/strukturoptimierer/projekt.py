@@ -521,6 +521,11 @@ def rechne_projekt(
         netz,
         schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
         kruemelgrenze_mm2=KRUEMEL_VOXEL * aufgabe.gitter.h_mm**2,
+        # **Auch die Dicke entscheidet.** Eine Flaechengrenze allein laesst
+        # ein ein Voxel breites Band als tragend durchgehen; der kleinste
+        # tragende Durchmesser waere dann die Aufloesung und nicht die
+        # Stegbreite.
+        kruemelgrenze_mm=aufgabe.gitter.h_mm,
     )
 
     # Die Vergleichswerte. Das Paar der Auslastung kommt nur dazu, wenn es

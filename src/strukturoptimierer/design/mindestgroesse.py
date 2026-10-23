@@ -66,21 +66,43 @@ class Messung:
     verfeinerung: int
     unsicherheit_mm: float
     kruemelgrenze_mm2: float = 0.0
+    kruemelgrenze_mm: float = 0.0
+    """Unterhalb dieses Innenkreises gilt ein Merkmal als Krümel.
+
+    **Eine Flächengrenze allein begrenzt die Breite nicht.** Ein Band
+    von 1 x 16 Voxeln hat sechzehn Voxel Fläche und 0,75 mm
+    Durchmesser; es geht damit als tragend durch und zieht
+    `durchmesser_tragend_mm` auf die Aufloesung herunter -- gemessen
+    wird dann die Voxelkante statt der Stegbreite, genau der Fehler,
+    vor dem diese Klasse warnt.
+
+    Null heißt: nur die Fläche entscheidet, wie vor dem 24.10.2026.
+    """
 
     @property
-    def kruemel(self) -> tuple[Merkmal, ...]:
-        """Merkmale unterhalb der Kruemelgrenze -- loses Zeug, kein Bauteil."""
+    def kruemel(self):
+        """Merkmale unterhalb einer der beiden Grenzen -- loses Zeug.
+
+        Flaeche **oder** Dicke: Beides sind Anzeichen dafuer, dass hier
+        die Binarisierung ein Bruchstueck erzeugt hat und nicht das
+        Bauteil duenn ist.
+        """
         return tuple(
             sorted(
-                (m for m in self.merkmale if m.flaeche_mm2 < self.kruemelgrenze_mm2),
+                (m for m in self.merkmale if self._ist_kruemel(m)),
                 key=lambda m: m.flaeche_mm2,
             )
         )
 
+    def _ist_kruemel(self, merkmal) -> bool:
+        if merkmal.flaeche_mm2 < self.kruemelgrenze_mm2:
+            return True
+        return self.kruemelgrenze_mm > 0.0 and merkmal.durchmesser_mm < self.kruemelgrenze_mm
+
     @property
     def tragend(self) -> tuple[Merkmal, ...]:
         """Merkmale, die gross genug sind, um zum Bauteil zu gehoeren."""
-        return tuple(m for m in self.merkmale if m.flaeche_mm2 >= self.kruemelgrenze_mm2)
+        return tuple(m for m in self.merkmale if not self._ist_kruemel(m))
 
     @property
     def durchmesser_tragend_mm(self) -> float:
@@ -117,6 +139,7 @@ def miss_mindestgroesse(
     schwelle: float = SCHWELLE,
     verfeinerung: int = VERFEINERUNG,
     kruemelgrenze_mm2: float = 0.0,
+    kruemelgrenze_mm: float = 0.0,
 ) -> Messung:
     """Misst die Mindestgroesse je Schicht am binarisierten Dichtefeld.
 
@@ -131,6 +154,10 @@ def miss_mindestgroesse(
             ist die Flaeche von vier Voxeln (`4 * h**2`): Weniger als vier
             Voxel in einer Schicht sind bei dieser Aufloesung kein Bauteil,
             sondern loses Zeug oder ein Bruchstueck der Binarisierung.
+        kruemelgrenze_mm: Unterhalb dieses Innenkreises gilt ein Merkmal
+            ebenfalls als Kruemel. Ein brauchbarer Wert ist die Voxelkante:
+            Was duenner ist als ein Voxel, ist keine Messung, sondern
+            Aufloesung.
 
     Returns:
         Die Messung mit dem kleinsten Durchmesser und allen Merkmalen.
@@ -214,6 +241,7 @@ def miss_mindestgroesse(
         verfeinerung=verfeinerung,
         unsicherheit_mm=fein,
         kruemelgrenze_mm2=float(kruemelgrenze_mm2),
+        kruemelgrenze_mm=float(kruemelgrenze_mm),
     )
 
 

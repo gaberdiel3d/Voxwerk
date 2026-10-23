@@ -13,6 +13,7 @@ import pytest
 
 from strukturoptimierer.core import Gitter
 from strukturoptimierer.design.mindestgroesse import (
+    Messung,
     binarisiere,
     faustregel_voxelkante,
     miss_mindestgroesse,
@@ -239,3 +240,71 @@ class TestFaustregel:
     def test_unbrauchbare_werte_werden_abgelehnt(self, d, h):
         with pytest.raises(ValueError, match="positiv"):
             faustregel_voxelkante(d, h)
+
+
+class TestDieKruemelgrenzeAnDerDicke:
+    """Eine Flaechengrenze allein begrenzt die **Breite** nicht.
+
+    Angestossen hat es eine Frage des Nutzers am 13.10.2026; gefunden
+    hat es dann eine Durchsicht von aussen am 24.10.2026 noch einmal.
+    Nachgerechnet: Ein Band von 1 x 16 Voxeln hat sechzehn Voxel
+    Flaeche -- viermal die uebliche Grenze von vier Voxeln -- und einen
+    Innenkreis von weniger als einer Voxelkante. Es ging damit als
+    **tragend** durch und zog `durchmesser_tragend_mm` auf die
+    Aufloesung herunter. Gemessen wurde dann die Voxelkante statt der
+    Stegbreite: genau der Fehler, vor dem die Klasse warnt.
+    """
+
+    def _band(self, laenge: int = 16, breite: int = 1) -> Messung:
+        """Ein einzelnes Band in einer Schicht, sonst nichts."""
+        gitter = Gitter(20, 20, 1, h_mm=1.0)
+        feld = np.zeros((1, 20, 20))
+        feld[0, 5 : 5 + breite, 2 : 2 + laenge] = 1.0
+        return miss_mindestgroesse(
+            feld,
+            gitter,
+            kruemelgrenze_mm2=4.0,
+            kruemelgrenze_mm=1.0,
+        )
+
+    def test_ein_schmales_band_gilt_als_kruemel(self):
+        messung = self._band(breite=1)
+        assert len(messung.kruemel) == 1
+        assert messung.tragend == ()
+
+    def test_obwohl_seine_flaeche_weit_ueber_der_grenze_liegt(self):
+        """Sechzehn Voxel gegen eine Grenze von vier."""
+        messung = self._band(breite=1)
+        assert messung.kruemel[0].flaeche_mm2 > 4.0
+
+    def test_ein_breiteres_band_bleibt_tragend(self):
+        """Drei Voxel breit: Das ist eine Stegbreite, keine Aufloesung."""
+        messung = self._band(breite=3)
+        assert messung.tragend
+        assert messung.kruemel == ()
+
+    def test_ohne_dickengrenze_bleibt_alles_wie_vorher(self):
+        """Die Voreinstellung aendert kein Verhalten -- wer die Grenze
+        nicht setzt, bekommt die alte Regel."""
+        gitter = Gitter(20, 20, 1, h_mm=1.0)
+        feld = np.zeros((1, 20, 20))
+        feld[0, 5:6, 2:18] = 1.0
+        messung = miss_mindestgroesse(feld, gitter, kruemelgrenze_mm2=4.0)
+        assert messung.tragend
+        assert messung.kruemel == ()
+
+    def test_der_kleinste_tragende_durchmesser_misst_dann_das_bauteil(self):
+        """Die eigentliche Wirkung: Ein Bauteil mit einem dicken Balken
+        und einem abgesprengten Band soll den Balken melden, nicht das
+        Band."""
+        gitter = Gitter(24, 24, 1, h_mm=1.0)
+        feld = np.zeros((1, 24, 24))
+        feld[0, 2:10, 2:22] = 1.0  # ein Balken, acht Voxel breit
+        feld[0, 20:21, 2:18] = 1.0  # ein Band, ein Voxel breit
+
+        ohne = miss_mindestgroesse(feld, gitter, kruemelgrenze_mm2=4.0)
+        mit = miss_mindestgroesse(feld, gitter, kruemelgrenze_mm2=4.0, kruemelgrenze_mm=1.0)
+
+        assert mit.durchmesser_tragend_mm > ohne.durchmesser_tragend_mm
+        assert mit.durchmesser_tragend_mm > 4.0, "Der Balken ist acht Voxel breit."
+        assert len(mit.kruemel) == 1

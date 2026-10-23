@@ -53,6 +53,18 @@ class Schichtmessung:
     merkmale: tuple[Schichtmerkmal, ...]
     schichthoehe_mm: float
     kruemelgrenze_mm2: float = 0.0
+    kruemelgrenze_mm: float = 0.0
+    """Unterhalb dieses Innenkreises gilt ein Merkmal als Krümel.
+
+    **Eine Flächengrenze allein begrenzt die Breite nicht.** Ein Band
+    von 1 x 16 Voxeln hat sechzehn Voxel Fläche und 0,75 mm
+    Durchmesser; es geht damit als tragend durch und zieht
+    `durchmesser_tragend_mm` auf die Aufloesung herunter -- gemessen
+    wird dann die Voxelkante statt der Stegbreite, genau der Fehler,
+    vor dem diese Klasse warnt.
+
+    Null heißt: nur die Fläche entscheidet, wie vor dem 24.10.2026.
+    """
 
     @property
     def anzahl_schichten(self) -> int:
@@ -60,19 +72,29 @@ class Schichtmessung:
         return len({m.schicht for m in self.merkmale})
 
     @property
-    def kruemel(self) -> tuple[Schichtmerkmal, ...]:
-        """Merkmale unterhalb der Kruemelgrenze -- loses Zeug, kein Bauteil."""
+    def kruemel(self):
+        """Merkmale unterhalb einer der beiden Grenzen -- loses Zeug.
+
+        Flaeche **oder** Dicke: Beides sind Anzeichen dafuer, dass hier
+        die Binarisierung ein Bruchstueck erzeugt hat und nicht das
+        Bauteil duenn ist.
+        """
         return tuple(
             sorted(
-                (m for m in self.merkmale if m.flaeche_mm2 < self.kruemelgrenze_mm2),
+                (m for m in self.merkmale if self._ist_kruemel(m)),
                 key=lambda m: m.flaeche_mm2,
             )
         )
 
+    def _ist_kruemel(self, merkmal) -> bool:
+        if merkmal.flaeche_mm2 < self.kruemelgrenze_mm2:
+            return True
+        return self.kruemelgrenze_mm > 0.0 and merkmal.durchmesser_mm < self.kruemelgrenze_mm
+
     @property
     def tragend(self) -> tuple[Schichtmerkmal, ...]:
         """Merkmale, die gross genug sind, um zum Bauteil zu gehoeren."""
-        return tuple(m for m in self.merkmale if m.flaeche_mm2 >= self.kruemelgrenze_mm2)
+        return tuple(m for m in self.merkmale if not self._ist_kruemel(m))
 
     @property
     def durchmesser_tragend_mm(self) -> float:
@@ -108,6 +130,7 @@ def miss_am_netz(
     netz,
     schichthoehe_mm: float,
     kruemelgrenze_mm2: float = 0.0,
+    kruemelgrenze_mm: float = 0.0,
     genauigkeit_mm: float = 0.0,
 ) -> Schichtmessung:
     """Misst den kleinsten Innenkreis je Druckschicht am fertigen Netz.
@@ -117,6 +140,9 @@ def miss_am_netz(
             z als Druckrichtung.
         schichthoehe_mm: Die Schichthoehe des Druckers.
         kruemelgrenze_mm2: Ab welcher Flaeche ein Merkmal als tragend gilt.
+        kruemelgrenze_mm: Ab welchem Innenkreis ein Merkmal als tragend gilt.
+            Eine Flaechengrenze allein laesst ein ein Voxel breites Band
+            durchgehen.
             Ohne Angabe zaehlt jedes Merkmal als tragend.
         genauigkeit_mm: Toleranz der Innenkreissuche. Ohne Angabe ein
             Tausendstel der Schichthoehe.
@@ -168,6 +194,7 @@ def miss_am_netz(
         merkmale=tuple(merkmale),
         schichthoehe_mm=float(schichthoehe_mm),
         kruemelgrenze_mm2=float(kruemelgrenze_mm2),
+        kruemelgrenze_mm=float(kruemelgrenze_mm),
     )
 
 
