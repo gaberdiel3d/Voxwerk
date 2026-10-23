@@ -1,0 +1,168 @@
+"""Vom Dichtefeld zum fertigen Bauteil -- die Nachbearbeitung des Konzepts.
+
+Das Konzept schreibt sie wörtlich vor (Abschnitt "Nachbearbeitung"):
+
+> Schwelle per Bisektion so, dass das Netzvolumen dem Zielvolumen plus
+> dem Voxelvolumen der geschützten Zonen entspricht [...] Boolean mit
+> dem CAD: Ergebnis = (Netz ∪ (CAD-Körper ∩ geschützte Bereiche)) ∩
+> CAD-Körper; so bleiben Bohrungen, Aussparungen und Außenkanten exakt,
+> **Masse aus dem fertigen Netz**.
+
+**Gebaut war das alles, nur nicht verbunden.** `schwelle_fuer_volumen`
+und `setze_cad_wieder_ein` standen mit Tests da, und der Lauf nahm
+trotzdem die feste Schwelle 0,5 und schrieb das ungeschnittene Netz.
+Aufgefallen ist es bei einer Durchsicht von außen am 24.10.2026.
+
+## Warum das mehr ist als Formtreue
+
+Ohne Schwellenkorrektur trifft das **Voxelmodell** die Zielmasse und das
+**STL** irgendetwas daneben -- der Bericht sagte "Ziel erreicht" über
+eine andere Geometrie als die, die gedruckt wird. Ohne Boolean weicht
+eine Bohrung im STL von der Bohrung im CAD ab, weil Marching Cubes und
+Glättung sie rund schleifen.
+
+## Was hier **nicht** abbricht
+
+Jeder der beiden Schritte kann scheitern: Das Zielvolumen kann
+unerreichbar sein, und für den Boolean braucht es eine boolesche
+Maschine. Beides darf einen fertigen Lauf nicht wegwerfen -- nach einer
+halben Stunde Rechnung ist ein Abbruch die schlechteste Antwort. Es
+gibt dann das Netz des jeweils vorigen Schritts **und eine Warnung**,
+die im Bericht steht.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from strukturoptimierer.core import Aufgabe
+from strukturoptimierer.postprocess.boolean import BooleanFehlt, setze_cad_wieder_ein
+from strukturoptimierer.postprocess.netz import (
+    GLAETTUNGSSCHRITTE,
+    SCHWELLE,
+    schwelle_fuer_volumen,
+    zu_netz,
+)
+
+
+@dataclass(frozen=True)
+class Fertigstellung:
+    """Das fertige Netz und wie es entstanden ist."""
+
+    netz: object
+    schwelle: float
+    zielvolumen_mm3: float
+    netzvolumen_mm3: float
+    bisektion: bool
+    """Ob die Schwelle auf das Zielvolumen gesucht wurde."""
+
+    boolean: bool
+    """Ob die CAD-Geometrie wieder eingesetzt wurde."""
+
+    warnungen: tuple[str, ...] = field(default_factory=tuple)
+
+    def masse_t(self, aufgabe: Aufgabe) -> float:
+        """Die Masse **des fertigen Netzes**, wie das Konzept sie verlangt."""
+        return aufgabe.material.masse_t(self.netzvolumen_mm3)
+
+
+def zielvolumen_mm3(aufgabe: Aufgabe) -> float:
+    """Was das fertige Netz an Volumen haben soll.
+
+    Konzept: "dem Zielvolumen plus dem Voxelvolumen der geschützten
+    Zonen". Die Zielmasse gilt nur für den Entwurfsraum; die geschützten
+    Zonen stehen ohnehin und kommen dazu.
+    """
+    aus_der_masse = aufgabe.zielmasse_t() / aufgabe.material.dichte_t_mm3
+    geschuetzt = int(np.count_nonzero(aufgabe.zonen.fest)) * aufgabe.gitter.elementvolumen_mm3
+    return float(aus_der_masse + geschuetzt)
+
+
+def zonennetz(aufgabe: Aufgabe, dichte: np.ndarray):
+    """Die geschützten Zonen als Körper -- oder None, wenn es keine gibt.
+
+    Für den Vereinigungsschritt des Konzepts. **Ungeglättet**: Dieser
+    Teil soll nicht schrumpfen, er ist der, der genau stehen bleiben
+    soll.
+    """
+    if not np.any(aufgabe.zonen.fest):
+        return None
+    feld = np.where(aufgabe.zonen.fest, 1.0, 0.0)
+    return zu_netz(feld, aufgabe.gitter, SCHWELLE, glaettungsschritte=0)
+
+
+def fertiges_netz(
+    dichte: np.ndarray,
+    aufgabe: Aufgabe,
+    cad_netz=None,
+    *,
+    glaettungsschritte: int = GLAETTUNGSSCHRITTE,
+    melde=None,
+) -> Fertigstellung:
+    """Dichtefeld -> Schwellenkorrektur -> Netz -> CAD-Boolean.
+
+    Args:
+        dichte: Das Dichtefeld des Laufs.
+        aufgabe: Für Zielmasse, geschützte Zonen und Werkstoff.
+        cad_netz: Der CAD-Körper **im Druckkoordinatensystem**. Ohne ihn
+            entfällt der Boolean -- dann ist das Ergebnis das geglättete
+            Netz, und eine Warnung sagt es.
+        glaettungsschritte: Durchgereicht an `zu_netz`.
+        melde: Für Zwischenstände; `None` schweigt.
+
+    Returns:
+        Das Netz und was unterwegs geschehen ist.
+    """
+    sag = melde if melde is not None else (lambda _text: None)
+    warnungen: list[str] = []
+
+    ziel = zielvolumen_mm3(aufgabe)
+    schwelle = SCHWELLE
+    bisektion = False
+    try:
+        schwelle = schwelle_fuer_volumen(
+            dichte, aufgabe.gitter, ziel, glaettungsschritte=glaettungsschritte
+        )
+        bisektion = True
+        sag(f"  Schwelle {schwelle:.4f} für {ziel:.1f} mm^3 Zielvolumen")
+    except ValueError as fehler:
+        warnungen.append(
+            f"Die Schwelle ließ sich nicht auf das Zielvolumen einstellen; gerechnet "
+            f"wurde mit {SCHWELLE:g}. Die Masse des Netzes weicht deshalb von der "
+            f"Zielmasse ab. Grund: {fehler}"
+        )
+        sag(f"  Schwellenkorrektur gescheitert, weiter mit {SCHWELLE:g}: {fehler}")
+
+    netz = zu_netz(dichte, aufgabe.gitter, schwelle, glaettungsschritte)
+
+    boolean = False
+    if cad_netz is None:
+        warnungen.append(
+            "Die CAD-Geometrie wurde nicht wieder eingesetzt; Bohrungen und Außenkanten "
+            "stammen aus dem geglätteten Voxelmodell und können von den CAD-Maßen "
+            "abweichen."
+        )
+    else:
+        try:
+            netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
+            boolean = True
+            sag(f"  CAD-Geometrie eingesetzt, Netzvolumen {netz.volume:.1f} mm^3")
+        except (BooleanFehlt, ValueError) as fehler:
+            warnungen.append(
+                f"Die CAD-Geometrie ließ sich nicht wieder einsetzen; das STL stammt aus "
+                f"dem geglätteten Voxelmodell, Bohrungen und Außenkanten können "
+                f"abweichen. Grund: {fehler}"
+            )
+            sag(f"  CAD-Boolean gescheitert: {fehler}")
+
+    return Fertigstellung(
+        netz=netz,
+        schwelle=schwelle,
+        zielvolumen_mm3=ziel,
+        netzvolumen_mm3=float(netz.volume),
+        bisektion=bisektion,
+        boolean=boolean,
+        warnungen=tuple(warnungen),
+    )

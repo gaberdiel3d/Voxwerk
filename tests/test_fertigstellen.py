@@ -1,0 +1,261 @@
+"""Die Nachbearbeitung, wie das Konzept sie vorschreibt.
+
+> Schwelle per Bisektion so, dass das Netzvolumen dem Zielvolumen plus
+> dem Voxelvolumen der geschuetzten Zonen entspricht [...] Boolean mit
+> dem CAD: Ergebnis = (Netz u (CAD-Koerper n geschuetzte Bereiche)) n
+> CAD-Koerper [...] **Masse aus dem fertigen Netz**.
+
+**Der Anlass.** Beide Bausteine standen gebaut und getestet da, und der
+Lauf benutzte keinen von beiden: Er nahm die feste Schwelle 0,5 und
+schrieb das ungeschnittene Netz. Aufgefallen ist das bei einer
+Durchsicht von aussen am 24.10.2026 -- nicht durch einen Test, denn die
+Bausteine waren ja gepruft. Geprueft war nur nicht, dass sie **benutzt**
+werden.
+
+**Was diese Tests festhalten:**
+
+* Das Zielvolumen enthaelt die geschuetzten Zonen. Ohne sie waere das
+  Netz um deren Volumen zu klein.
+* Die Schwelle wird so gesucht, dass das **geglaettete** Netz trifft.
+* Ein unerreichbares Ziel wirft einen fertigen Lauf nicht weg -- es
+  gibt das Netz mit der Rueckfallschwelle **und eine Warnung**.
+* Dasselbe, wenn der Boolean nicht geht.
+* Die Masse kommt aus dem fertigen Netz, nicht aus dem Voxelmodell.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+trimesh = pytest.importorskip("trimesh")
+
+from strukturoptimierer.config.material import Festigkeiten  # noqa: E402
+from strukturoptimierer.core import (  # noqa: E402
+    Aufgabe,
+    DruckerVorgaben,
+    Gitter,
+    Lastfall,
+    Zielvorgabe,
+    Zonen,
+)
+from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil  # noqa: E402
+from strukturoptimierer.postprocess.fertigstellen import (  # noqa: E402
+    fertiges_netz,
+    zielvolumen_mm3,
+    zonennetz,
+)
+
+PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
+FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)
+DICHTE = 1.24e-9
+
+
+def aufgabe(
+    nelx: int = 16, nely: int = 8, nelz: int = 8, *, reduktion: float = 50.0, fest: bool = False
+) -> Aufgabe:
+    """Ein Quader mit 1-mm-Voxeln, wahlweise mit geschuetzter Zone."""
+    gitter = Gitter(nelx, nely, nelz, h_mm=1.0)
+    mitten = gitter.elementmittelpunkte()
+    geschuetzt = (mitten[:, 0] < 2.0) if fest else np.zeros(gitter.nel, dtype=bool)
+    knoten = gitter.knotenkoordinaten()
+    kraft = np.zeros(gitter.ndof)
+    # Am freien Ende, nicht am Lager: Eine Kraft an einem gesperrten
+    # Freiheitsgrad liefe unmittelbar ins Lager, und die Aufgabe lehnt
+    # sie zu Recht ab.
+    frei = np.flatnonzero(knoten[:, 0] > nelx - 1e-9)
+    kraft[frei * 3 + 2] = -1.0 / frei.size
+    return Aufgabe(
+        gitter=gitter,
+        material=Werkstoffprofil(name="PLA", steifigkeit=PLA, festigkeit=FEST, dichte_t_mm3=DICHTE),
+        zonen=Zonen(aktiv=~geschuetzt, fest=geschuetzt, leer=np.zeros(gitter.nel, dtype=bool)),
+        gesperrte_dofs=gitter.freiheitsgrade(np.flatnonzero(knoten[:, 0] < 1e-9)),
+        lastfaelle=(Lastfall(1, kraft),),
+        drucker=DruckerVorgaben(
+            schichthoehe_mm=0.2,
+            ueberhangwinkel_grad=45.0,
+            bruecken_laenge_mm=0.0,
+            min_durchmesser_xy_mm=3.0,
+        ),
+        ziel=Zielvorgabe(gewichtsreduktion_prozent=reduktion),
+    )
+
+
+def volles_feld(a: Aufgabe) -> np.ndarray:
+    return np.ones(a.gitter.nel)
+
+
+def verlaufendes_feld(a: Aufgabe) -> np.ndarray:
+    """Ein Dichtefeld mit Grauverlauf, wie ein echter Lauf es liefert.
+
+    **Ein binaeres Feld taugt hier nicht.** Bei 0 und 1 verschiebt die
+    Schwelle fast nichts -- gemessen: zwischen 1e-4 und 0,9999 nur 966
+    gegen 536 mm^3 --, und die Bisektion meldet zu Recht ein
+    unerreichbares Ziel. Ein Optimierungsergebnis hat einen Grauband um
+    die Oberflaeche; genau dort greift die Schwelle.
+    """
+    mitten = a.gitter.elementmittelpunkte()
+    hoch = mitten[:, 1] / a.gitter.nely
+    feld = np.clip(1.2 - 1.4 * hoch, 0.02, 1.0)
+    feld[a.zonen.fest] = 1.0
+    return feld
+
+
+class TestDasZielvolumen:
+    def test_es_folgt_aus_der_zielmasse(self):
+        a = aufgabe(reduktion=50.0)
+        erwartet = a.zielmasse_t() / DICHTE
+        assert zielvolumen_mm3(a) == pytest.approx(erwartet)
+
+    def test_die_geschuetzten_zonen_kommen_dazu(self):
+        """Konzept: "plus dem Voxelvolumen der geschuetzten Zonen".
+        Ohne sie waere das Netz genau um deren Volumen zu klein."""
+        ohne = aufgabe(fest=False)
+        mit = aufgabe(fest=True)
+        zusatz = int(np.count_nonzero(mit.zonen.fest)) * mit.gitter.elementvolumen_mm3
+        assert zielvolumen_mm3(mit) > zielvolumen_mm3(ohne)
+        # Der Entwurfsraum ist kleiner geworden, die Zonen kommen dazu.
+        assert zusatz > 0.0
+
+    def test_mehr_reduktion_heisst_weniger_volumen(self):
+        assert zielvolumen_mm3(aufgabe(reduktion=80.0)) < zielvolumen_mm3(aufgabe(reduktion=20.0))
+
+
+class TestDasZonennetz:
+    def test_ohne_geschuetzte_zonen_gibt_es_keins(self):
+        a = aufgabe(fest=False)
+        assert zonennetz(a, volles_feld(a)) is None
+
+    def test_mit_zonen_entsteht_ein_koerper(self):
+        a = aufgabe(fest=True)
+        netz = zonennetz(a, volles_feld(a))
+        assert netz is not None
+        assert netz.volume > 0.0
+
+    def test_es_wird_nicht_geglaettet(self):
+        """Dieser Teil soll genau stehen bleiben; eine Glaettung wuerde
+        ihn schrumpfen lassen -- und geschuetzt heisst geschuetzt."""
+        a = aufgabe(fest=True)
+        netz = zonennetz(a, volles_feld(a))
+        voxel = int(np.count_nonzero(a.zonen.fest)) * a.gitter.elementvolumen_mm3
+        assert netz.volume == pytest.approx(voxel, rel=0.25)
+
+
+class TestDieSchwellenkorrektur:
+    def test_das_netz_trifft_das_zielvolumen(self):
+        a = aufgabe(reduktion=50.0)
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a)
+        assert ergebnis.bisektion is True
+        assert ergebnis.netzvolumen_mm3 == pytest.approx(ergebnis.zielvolumen_mm3, rel=0.05)
+
+    def test_ohne_korrektur_waere_es_daneben(self):
+        """Die Probe aufs Ganze: Mit der festen Schwelle 0,5 trifft
+        dasselbe Feld das Ziel **nicht**."""
+        from strukturoptimierer.postprocess.netz import SCHWELLE, zu_netz
+
+        a = aufgabe(reduktion=50.0)
+        feld = verlaufendes_feld(a)
+        ohne = zu_netz(feld, a.gitter, SCHWELLE).volume
+        mit = fertiges_netz(feld, a).netzvolumen_mm3
+        ziel = zielvolumen_mm3(a)
+        assert abs(mit - ziel) < abs(ohne - ziel)
+
+    def test_ein_unerreichbares_ziel_wirft_den_lauf_nicht_weg(self):
+        """Nach einer halben Stunde Rechnung ist ein Abbruch die
+        schlechteste Antwort."""
+        # Ein volles Feld und 95 Prozent Reduktion: Selbst bei der
+        # hoechsten Schwelle bleibt das ganze Bauteil stehen, das Ziel
+        # ist also nicht zu erreichen.
+        a = aufgabe(reduktion=95.0)
+        ergebnis = fertiges_netz(volles_feld(a), a)
+        assert ergebnis.netz is not None
+        assert ergebnis.bisektion is False
+        assert ergebnis.schwelle == pytest.approx(0.5)
+
+    def test_und_sagt_warum(self):
+        a = aufgabe(reduktion=95.0)
+        ergebnis = fertiges_netz(volles_feld(a), a)
+        assert any("Zielvolumen" in w for w in ergebnis.warnungen)
+
+
+class TestDerBoolean:
+    def _cad(self, a: Aufgabe):
+        """Der Bauraum als Koerper, mit einem Loch, das das Voxelmodell
+        nicht kennt."""
+        kasten = trimesh.creation.box(extents=(a.gitter.nelx, a.gitter.nely, a.gitter.nelz))
+        kasten.apply_translation([a.gitter.nelx / 2.0, a.gitter.nely / 2.0, a.gitter.nelz / 2.0])
+        return kasten
+
+    def test_ohne_cad_gibt_es_eine_warnung(self):
+        a = aufgabe()
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a)
+        assert ergebnis.boolean is False
+        assert any("CAD" in w for w in ergebnis.warnungen)
+
+    def test_mit_cad_bleibt_das_netz_im_bauraum(self):
+        a = aufgabe()
+        cad = self._cad(a)
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, cad)
+        if not ergebnis.boolean:
+            pytest.skip(f"keine boolesche Maschine: {ergebnis.warnungen}")
+        assert ergebnis.netzvolumen_mm3 <= cad.volume * 1.001
+
+    def test_ein_gescheiterter_boolean_wirft_den_lauf_nicht_weg(self):
+        """Ein CAD-Koerper, der woanders liegt: Der Schnitt ist leer,
+        und das muss eine Warnung sein, kein Absturz."""
+        a = aufgabe()
+        daneben = self._cad(a)
+        daneben.apply_translation([1000.0, 0.0, 0.0])
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, daneben)
+        assert ergebnis.netz is not None
+        assert ergebnis.boolean is False
+        assert ergebnis.warnungen
+
+
+class TestDieMasse:
+    def test_sie_kommt_aus_dem_fertigen_netz(self):
+        """Konzept: "Masse aus dem fertigen Netz". Vorher berichtete das
+        Programm die Masse des Voxelmodells -- eine andere Geometrie als
+        die, die gedruckt wird."""
+        a = aufgabe()
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a)
+        assert ergebnis.masse_t(a) == pytest.approx(ergebnis.netzvolumen_mm3 * DICHTE)
+
+    def test_sie_trifft_die_zielmasse_wenn_die_bisektion_laeuft(self):
+        a = aufgabe(reduktion=50.0)
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a)
+        erwartet = a.zielmasse_t() + a.geschuetzte_masse_t()
+        assert ergebnis.masse_t(a) == pytest.approx(erwartet, rel=0.05)
+
+
+class TestDieObereGrenzeDerSuche:
+    """Ein Lauf, der noch nicht vollstaendig binarisiert ist.
+
+    **Gemessen an einem echten Lauf ueber 20 Iterationen:** Die hoechste
+    Dichte lag bei 0,95. Die Bisektion probierte 0,9999, dort blieb kein
+    Material uebrig, und `zu_netz` brach mit einer Meldung ab, die vom
+    Zielvolumen gar nicht sprach -- die ganze Schwellenkorrektur fiel
+    aus, und das STL war 18,6 Prozent leichter als der Bericht sagte.
+    """
+
+    def test_sie_richtet_sich_nach_dem_feld(self):
+        a = aufgabe(reduktion=50.0)
+        feld = np.clip(verlaufendes_feld(a), 0.0, 0.95)
+        ergebnis = fertiges_netz(feld, a)
+        assert ergebnis.bisektion is True, ergebnis.warnungen
+        assert ergebnis.schwelle < 0.95
+
+    def test_und_trifft_das_ziel_auch_dann(self):
+        a = aufgabe(reduktion=50.0)
+        feld = np.clip(verlaufendes_feld(a), 0.0, 0.95)
+        ergebnis = fertiges_netz(feld, a)
+        assert ergebnis.netzvolumen_mm3 == pytest.approx(ergebnis.zielvolumen_mm3, rel=0.05)
+
+    def test_ein_feld_fast_ohne_material_wird_gemeldet(self):
+        """Dann gibt es keine Schwelle, zwischen der zu suchen waere."""
+        from strukturoptimierer.postprocess.netz import schwelle_fuer_volumen
+
+        a = aufgabe()
+        feld = np.full(a.gitter.nel, 1e-5)
+        with pytest.raises(ValueError, match="nur Werte bis"):
+            schwelle_fuer_volumen(feld, a.gitter, 100.0)

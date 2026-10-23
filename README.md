@@ -79,8 +79,11 @@ mit Fortsetzung, MMA und OC unter der Volumenbedingung, Protokoll und
 Checkpoints. Der Dichtefilter läuft als Faltung statt als Matrix und braucht
 damit 28 MB statt 255 MB bei 153.600 Elementen.
 
-Mit M3 wird aus dem Dichtefeld ein druckbares Teil: Isofläche, Glättung,
-Bohrungen aus dem CAD wieder einsetzen, STL. Dazu der Nachweis auf einem
+Mit M3 wird aus dem Dichtefeld ein druckbares Teil: Schwellenkorrektur
+auf das Zielvolumen, Isofläche, Glättung, Boolean mit dem CAD, STL. Die
+Masse im Bericht kommt aus dem **fertigen Netz**, wie das Konzept es
+verlangt -- vor dem 24.10.2026 stand dort die Masse des Voxelmodells,
+und an einem Testlauf lagen die beiden 18,6 Prozent auseinander. Dazu der Nachweis auf einem
 Tetraedernetz mit scikit-fem, der die Steifigkeit des fertigen Netzes gegen
 das Voxelmodell stellt, die Prüfung des Mindestdurchmessers je Schicht und
 der Bericht.

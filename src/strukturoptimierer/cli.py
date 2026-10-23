@@ -20,11 +20,13 @@ einen abgebrochenen Lauf aus dem Checkpoint wieder auf, und zwar **bitgenau**:
 Der Checkpoint traegt den Bezugswert der Normierung und den Zustand des
 Optimierers.
 
-**Was dieser Stand nicht kann.** Ohne M6 gibt es keinen
-Festigkeitsnachweis. Ein Ergebnis, das steif ist und die Zielmasse trifft,
-sieht fertig aus und ist es nicht. Der Bericht weist den Abschnitt als offen
-aus, und dieser Befehl sagt es zusaetzlich auf der Konsole -- wer den Bericht
-nicht oeffnet, muss es trotzdem erfahren.
+**Was dieser Stand nicht kann.** Die Festigkeit wird seit M6 geprueft
+und mitoptimiert; der Satz "ohne M6 gibt es keinen Festigkeitsnachweis"
+stand hier bis zum 24.10.2026 und war ueberholt. Was weiter fehlt, ist
+der **unabhaengige** Nachweis am fertigen Netz: Geprueft wird am
+binarisierten Voxelmodell, nicht am geglaetteten STL. Der Bericht sagt
+das, und dieser Befehl sagt es auf der Konsole -- wer den Bericht nicht
+oeffnet, muss es trotzdem erfahren.
 
 Fehler gehen nach stderr und ergeben einen Rueckgabewert ungleich null; die
 Meldungen sind deutsch und nennen die Stelle. Eine Abbruchspur waere fuer

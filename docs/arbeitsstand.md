@@ -1094,6 +1094,66 @@ Profilliste. Das gewählte Profil bleibt immer sichtbar, auch wenn es
 nicht zum Filter passt -- sonst stünde im Menü ein anderer Name als
 der, mit dem gerechnet wird.
 
+### Die Nachbearbeitung hing nicht im Ablauf (24.10.2026)
+
+Der Nutzer hat eine Durchsicht von außen eingeholt. Sie hat etwas
+gefunden, das **kein Test der Welt gefunden hätte**, weil alle Tests
+grün waren: `schwelle_fuer_volumen` und `setze_cad_wieder_ein` standen
+gebaut und geprüft da -- und `rechne_projekt` rief keine von beiden.
+Geprüft war, dass die Bausteine rechnen. Nicht geprüft war, dass sie
+**benutzt** werden.
+
+Das Konzept schreibt die Nachbearbeitung wörtlich vor: "Schwelle per
+Bisektion so, dass das Netzvolumen dem Zielvolumen plus dem
+Voxelvolumen der geschützten Zonen entspricht [...] Boolean mit dem
+CAD [...] **Masse aus dem fertigen Netz**." Nichts davon geschah.
+
+**Was das in Zahlen hieß**, gemessen am Testlauf (560 Elemente, 20
+Iterationen):
+
+| | Voxelmodell | fertiges Netz |
+|---|---|---|
+| vorher | 1,071 g | 0,872 g (−18,6 %) |
+| nachher | 1,071 g | 1,071 g |
+
+Der Bericht sagte "Zielmasse erreicht" über eine andere Geometrie als
+die, die aus dem Drucker kommt.
+
+**Beim Verdrahten kam ein zweiter Fehler heraus**, der ohne den echten
+Lauf nicht aufgefallen wäre: Die Bisektion probierte die Schwelle
+0,9999. Ein Lauf über 20 Iterationen hat seine höchste Dichte aber bei
+0,95 -- dort blieb kein Material übrig, `zu_netz` brach mit einer
+Meldung ab, die vom Zielvolumen gar nicht sprach, und die ganze
+Schwellenkorrektur fiel aus. Die obere Grenze richtet sich jetzt nach
+dem Feld. Genau dieser Fall steht als Test da.
+
+**Kosten** (`spikes/kosten_nachbearbeitung.py`): Die Bisektion baut
+etwa vierzehn geglättete Netze. Bei 46.800 Elementen sind das 0,58 s
+gegen 0,03 s für ein einzelnes -- Faktor 18, absolut nichts gegen einen
+Lauf von Minuten. Das Ziel wird auf 0,000 Prozent getroffen.
+
+**Scheitern wirft den Lauf nicht weg.** Weder ein unerreichbares
+Zielvolumen noch ein fehlgeschlagener Boolean: Es gibt dann das Netz
+des vorigen Schritts und eine Warnung im Bericht. Nach einer halben
+Stunde Rechnung ist ein Abbruch die schlechteste Antwort.
+
+**Was die Durchsicht sonst noch zu Recht gefunden hat** und was davon
+schon vermerkt war: starre Lager (36 Prozent steifer, steht seit M1 im
+Merkzettel), keine Wechselwirkung der Versagensmoden, Krümelregel nach
+Fläche statt Dicke, der unabhängige Nachweis am Netz nicht im Ablauf.
+Dazu zwei **veraltete Aussagen von mir**: ein Kommentar in `lauf.py`
+("vorerst abgeschaltet") direkt über der Zeile, die die
+Festigkeitsbedingung einschaltet, und der Kopftext der Kommandozeile
+("ohne M6 gibt es keinen Festigkeitsnachweis"). Beide berichtigt.
+
+**Und der dritte Fall derselben Art:** Zwei Zeilen hier im Merkzettel
+standen noch als offen da ("Zylinder, Hohlzylinder und Quader
+anklickbar machen"), obwohl das am 19.10. erledigt wurde -- die
+Durchsicht hat daraus eine falsche Empfehlung abgeleitet. Eine
+erledigte Zeile, die offen aussieht, kostet nicht nur mich beim
+nächsten Mal dieselbe Prüfung; sie führt auch jeden anderen in die
+Irre.
+
 ---
 
 ## Eigene Fehler und was daraus folgt
@@ -1634,10 +1694,10 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Iterationsbudget eines Warmstarts beziffern | vor dem nächsten Schritt | `baue_laeufer` gibt jedem Durchlauf voreingestellt das **volle** Budget eines frischen Laufs obendrauf. Bewusst grosszuegig, weil der Fehler in dieser Richtung nur Rechenzeit kostet. Ein Warmstart beginnt aber bei beta = 16 und einem fertigen Entwurf und duerfte deutlich weniger brauchen -- **nicht gemessen**. Am kleinen Pruefkoerper genuegten 80 Iterationen für den Fall bei 99 N, was nichts beweist |
 | Die Einschachtelung am echten Teil nachsehen | wenn die Nachrechnung am echten Teil läuft | Dass die Formel ueberschiesst, ist am Stellvertreter belegt (r = 14,655 aus der bemassten Messung, eingesetzt in die Regel). **Ein vollstaendiger Lauf, in dem die Einschachtelung wirklich greift, fehlt** -- er kostet auf der bemassten Aufgabe vier Durchläufe zu je rund 300 s |
 | Le et al. (2010) im Volltext lesen | wenn die Nachrechnung am echten Teil läuft | Die adaptive Normierung `c_k` ist nach der Beschreibung im Konzept gebaut; das Konzept selbst vermerkt zur Quelle 'nicht im Volltext geoeffnet'. Zwei Suchen bestaetigen den **Mechanismus** (Neuskalierung anhand des echten und des genaeherten Spannungsmaximums, P-Norm als Aggregat), nicht aber die genaue Mischungsform -- ob die Dämpfung auf `c` oder auf das Verhältnis `max/pnorm` wirkt. Gebaut ist `c <- alpha * (max/pnorm) + (1 - alpha) * c`. Der Unterschied ändert die Einschwinggeschwindigkeit, nicht den Fixpunkt; belegt ist er trotzdem nicht |
-| Zylinder, Hohlzylinder und Quader anklickbar machen | wenn ein Nutzer sie im Fenster vermisst | Lager, Kräfte und Bettflaechen lassen sich seit dem 19.10.2026 anklicken -- aus Punkt und Flächennormale wird eine Ebene. Die übrigen drei Auswahlformen brauchen Achse, Radius oder Kantenlängen; aus einem einzelnen Punkt waeren die geraten. Denkbar wäre, eine Bohrung aus mehreren Klicks auf ihrer Wandung zu fitten oder die Zylinder aus dem STEP zu uebernehmen -- beides ist Arbeit und **nicht geprueft**, ob es gebraucht wird: Die Konfigurationsdatei kann es heute schon |
+| ~~Zylinder, Hohlzylinder und Quader anklickbar machen~~ | **erledigt 19.10.2026** | Die Flaeche unter dem Klick wird ausgewertet, nicht nur der Punkt (`ui/flaechen.py`): Eine Zylinderflaeche gibt Achse, Mitte, Radius und Laenge her -- am Testteil auf 0,000 mm genau --, eine ebene Flaeche ihre Ausdehnung. Ein Lager an einer Bohrung wird dadurch zum Zylinder, ein geschuetzter Bereich zum Hohlzylinder oder zum gedrehten Quader. Nur ein freistehender Quader ohne angeklickte Flaeche bleibt der Datei. **Diese Zeile stand noch offen da und hat am 24.10.2026 eine Durchsicht von aussen zu einer falschen Empfehlung gefuehrt** -- der dritte Fall derselben Art |
 | Die Auslastung 'vorher' ausweisen | wenn der Aufwand vertretbar scheint | Masse und Nachgiebigkeit stehen seit dem 19.10.2026 mit beiden Spalten im Bericht. Die **Auslastung** des vollen Entwurfsraums fehlt: `nachrechnung.auslastung_vollstaendig_gefuellt` gäbe sie, kostet aber drei Faktorisierungen je Lastfall -- so viel wie die Prüfung am Ergebnis selbst, am Beispielteil rund eine Minute. Ob der Nutzer das für eine Vergleichszahl zahlen will, ist seine Entscheidung und keine, die ich still treffen sollte |
 | ~~Einen Lauf nicht am gescheiterten Nachweis verlieren~~ | **erledigt 19.10.2026** | Gemessen beim ersten Lauf aus dem Fenster: Nach sechs Iterationen war der Entwurf zu 71 Prozent grau, binarisiert zerfiel er in freischwebende Inseln, und der AMG meldete richtig ein unbrauchbares Residuum. **Der ganze Lauf war damit verloren** -- STL und Dichtefeld lagen da, aber der Bericht wurde nie geschrieben. Bei einem langen Lauf wäre das bitter. Die Prüfung sollte ihr Scheitern als Warnung in den Bericht geben, statt den Ablauf abzubrechen; das betrifft auch die Kommandozeile und braucht eigene Tests |
-| ~~Markierung durch Anklicken~~; **Zylinder, Hohlzylinder und Quader bleiben der Datei** | teils erledigt 19.10.2026 | Das Konzept verlangt: "3D-Fenster, in dem Kräfte, Lager, geschützte Bereiche und Bettflaechen durch Anklicken markiert werden". Gezeigt werden sie seit dem 18.10.2026; **gesetzt werden sie noch nicht**. Die Grundlage ist geprueft (`spikes/m8_dreid_markierung.py`: Bildschirmkoordinate -> Zelle -> Seite -> sichtbare Markierung), die Zuordnung von einem Klick zu einer Auswahlform (Zylinder, Hohlzylinder, Quader) ist offen |
+| ~~Markierung durch Anklicken~~ | **vollstaendig erledigt 19.10.2026** | Das Konzept verlangt: "3D-Fenster, in dem Kraefte, Lager, geschuetzte Bereiche und Bettflaechen durch Anklicken markiert werden". Alle vier gehen; siehe die Zeile oben |
 | ~~Kennzahlen vorher und nachher~~ | **erledigt 19.10.2026** | Masse, Steifigkeit und Auslastung stehen vorher und nachher im Bericht, das Ergebnisnetz steht in der 3D-Ansicht. Die Zeile nannte beides noch als offen; das 3D-Ergebnis kam mit a339d2b, die Auslastung mit 4859c1c |
 | Den Beschleunigungsfaktor an einem zweiten Bauteil nachmessen | wenn ein Teil mit vielen Rundungen vorliegt | `embreex` bringt am Kragarm Faktor 38 (336,24 s auf 8,78 s) bei bis aufs Element gleichem Ergebnis. Der Aufwand der Kandidatensuche hängt aber an der **Dreieckszahl**, und die ist bei einem Teil mit vielen kleinen Rundungen um Groessenordnungen höher. Ob der Faktor dort haelt, ist **ungemessen** |
 | VTK und pyvista aus PyPI holen, um PySide6 anheben zu können | wenn eine neuere Qt-Fassung gebraucht wird | PySide6 ist auf 6.8.3 festgenagelt, weil 6.12 eine ICU ohne Namensumbenennung verlangt und conda's ICU 78 nur die umbenannten Namen führt (alle 20 verlangten fehlen, gemessen). Die ICU kommt über `pyvista -> vtk-base -> qt6-main` herein. Holt man vtk und pyvista aus PyPI, fällt qt6-main weg und die Begrenzung mit ihm. **Ungemessen**, und es wäre eine Änderung an einer Stelle, die läuft -- VTK aus PyPI ist ein anderer Bau. Siehe `umgebung.md` |

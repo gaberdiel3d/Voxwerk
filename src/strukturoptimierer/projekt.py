@@ -52,7 +52,7 @@ from strukturoptimierer.optimize.nachrechnung import (
 )
 from strukturoptimierer.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from strukturoptimierer.optimize.schleife import Protokollzeile
-from strukturoptimierer.postprocess.netz import zu_netz
+from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
 from strukturoptimierer.report import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
@@ -379,9 +379,27 @@ def rechne_projekt(
     )
 
     # --- Ausgaben ------------------------------------------------------- #
+    # **Nachbearbeitung nach dem Konzept**, Abschnitt "Nachbearbeitung":
+    # Schwelle per Bisektion auf das Zielvolumen, dann der Boolean mit dem
+    # CAD. Beides war gebaut und haengt seit dem 24.10.2026 auch im Lauf;
+    # vorher nahm er die feste Schwelle 0,5 und schrieb das ungeschnittene
+    # Netz -- der Bericht sagte "Ziel erreicht" ueber eine andere Geometrie
+    # als die, die gedruckt wird.
+    melde("\nNachbearbeitung ...")
     warnungen = list(lauf.warnungen)
-    netz = zu_netz(ergebnis.dichte, aufgabe.gitter)
+    fertig = fertiges_netz(
+        ergebnis.dichte,
+        aufgabe,
+        aufbau.system.netz_hin(aufbau.geometrie.netz),
+        melde=melde,
+    )
+    netz = fertig.netz
+    warnungen.extend(fertig.warnungen)
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
+    melde(
+        f"  Netz: {fertig.netzvolumen_mm3:.1f} mm^3 gegen {fertig.zielvolumen_mm3:.1f} mm^3 "
+        f"Ziel, Masse {fertig.masse_t(aufgabe) * 1e6:.3f} g"
+    )
     schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, ergebnis.dichte, aufgabe.gitter)
     _, hash_ = kopiere_konfiguration(pfad, ziel / KONFIGURATION_YAML)
 
@@ -548,6 +566,10 @@ def rechne_projekt(
             "Zielmasse": aufgabe.zielmasse_t(),
             "erreichte Masse": lauf.erreichte_masse_t,
             "mit geschützten Zonen": lauf.gesamtmasse_t,
+            # Konzept: "Masse aus dem fertigen Netz". Die drei Zeilen
+            # darueber stammen aus dem Voxelmodell; diese ist die des
+            # Bauteils, das aus dem Drucker kommt.
+            "Masse des Netzes": fertig.masse_t(aufgabe),
         },
         vorher_nachher=vergleich,
         netzbefund=netzbefund,

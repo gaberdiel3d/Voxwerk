@@ -176,11 +176,11 @@ def baue_funktionale(
         list(aufgabe.lastfaelle),
         e_min=e_min,
         verfahren=verfahren,
-        # **Vorerst abgeschaltet.** Die Bedingung ist gerechnet und geprueft,
-        # aber MMA bekommt sie noch nicht als Nebenbedingung (Schritt 4 von
-        # M6). Sie einzuschalten wuerde Rechenzeit kosten, ohne etwas zu
-        # bewirken -- und ein Lauf saehe aus, als waere auf Festigkeit
-        # optimiert worden.
+        # **Mit `mit_festigkeit` bekommt MMA die Bedingung wirklich.** Hier
+        # stand bis zum 24.10.2026 noch "vorerst abgeschaltet" -- aus dem
+        # Zwischenstand von M6, als die Bedingung gerechnet, aber nicht
+        # uebergeben wurde. Der Satz stand direkt ueber der Zeile, die das
+        # Gegenteil tut, und hat einen Leser in die Irre gefuehrt.
         bedingungen=baue_festigkeitsbedingungen(aufgabe) if mit_festigkeit else None,
     )
 

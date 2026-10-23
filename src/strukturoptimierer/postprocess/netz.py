@@ -46,6 +46,14 @@ from strukturoptimierer.core.problem import Gitter
 # aufhebt, bleibt das Bauteil nahe an seiner Groesse -- das ist der Grund,
 # warum das Konzept Taubin und nicht Laplace vorsieht. Die Werte sind die
 # ueblichen aus der Veroeffentlichung von Taubin.
+SCHWELLE = 0.5
+"""Die Schwelle, ab der Dichte als Material gilt, wenn keine gesucht wird.
+
+Sie stand als Zahl in der Signatur. Seit der Lauf die Schwelle per
+Bisektion auf das Zielvolumen sucht (),
+ist sie der **Rückfall** -- und ein Rückfall gehört benannt.
+"""
+
 GLAETTUNGSSCHRITTE = 10
 TAUBIN_LAMBDA = 0.5
 TAUBIN_NU = 0.53
@@ -133,7 +141,7 @@ def _unten_abschneiden(netz, bettebene_mm: float, trimesh):
 def zu_netz(
     dichte: np.ndarray,
     gitter: Gitter,
-    schwelle: float = 0.5,
+    schwelle: float = SCHWELLE,
     glaettungsschritte: int = GLAETTUNGSSCHRITTE,
     bettebene_mm: float | None = None,
 ):
@@ -226,8 +234,24 @@ def schwelle_fuer_volumen(
     def volumen(schwelle: float) -> float:
         return float(zu_netz(dichte, gitter, schwelle, glaettungsschritte).volume)
 
+    # **Die obere Grenze richtet sich nach dem Feld, nicht nach der
+    # Konstanten.** Ein Lauf, der noch nicht vollstaendig binarisiert ist,
+    # hat seine hoechste Dichte unter 1 -- bei `SCHWELLE_MAX` bliebe dann
+    # kein Material uebrig, und `zu_netz` braeche mit einer Meldung ab,
+    # die vom Zielvolumen gar nicht spricht. Gemessen an einem Lauf ueber
+    # 20 Iterationen: hoechste Dichte 0,95, und die ganze
+    # Schwellenkorrektur fiel aus.
+    hoechste = float(np.max(dichte))
+    obere = min(SCHWELLE_MAX, hoechste - BISEKTION_TOLERANZ)
+    if obere <= SCHWELLE_MIN:
+        raise ValueError(
+            f"Das Dichtefeld hat nur Werte bis {hoechste:.4g}; dazwischen lässt sich "
+            "keine Schwelle suchen. Das deutet auf einen Lauf hin, der kaum Material "
+            "gesetzt hat."
+        )
+
     gross = volumen(SCHWELLE_MIN)  # niedrige Schwelle, viel Material
-    klein = volumen(SCHWELLE_MAX)
+    klein = volumen(obere)
     if zielvolumen_mm3 > gross:
         raise ValueError(
             f"Das Zielvolumen {zielvolumen_mm3:.4g} mm^3 ist nicht erreichbar: Selbst bei der "
@@ -237,11 +261,12 @@ def schwelle_fuer_volumen(
     if zielvolumen_mm3 < klein:
         raise ValueError(
             f"Das Zielvolumen {zielvolumen_mm3:.4g} mm^3 ist nicht erreichbar: Selbst bei der "
-            f"höchsten Schwelle hat das Netz noch {klein:.4g} mm^3. Das deutet auf feste "
-            "Zonen hin, die mehr Material binden als das Ziel vorsieht."
+            f"höchsten brauchbaren Schwelle ({obere:.4g}) hat das Netz noch "
+            f"{klein:.4g} mm^3. Das deutet auf feste Zonen hin, die mehr Material binden "
+            "als das Ziel vorsieht."
         )
 
-    unten, oben = SCHWELLE_MIN, SCHWELLE_MAX
+    unten, oben = SCHWELLE_MIN, obere
     for _ in range(BISEKTION_SCHRITTE):
         mitte = 0.5 * (unten + oben)
         if volumen(mitte) > zielvolumen_mm3:
