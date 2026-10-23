@@ -1154,6 +1154,55 @@ erledigte Zeile, die offen aussieht, kostet nicht nur mich beim
 nächsten Mal dieselbe Prüfung; sie führt auch jeden anderen in die
 Irre.
 
+### Der Nachweis am fertigen Netz hängt im Lauf (24.10.2026)
+
+Der letzte offene Punkt der Durchsicht, und der ergiebigste: Beim Bauen
+sind **zwei Befunde** herausgekommen, die ohne ihn nicht zu sehen
+gewesen wären.
+
+**Befund 1: Das gedruckte Teil erreichte Lager und Last nicht.** Steht
+oben unter "Lager und Kräfte am Netz" -- gefunden, weil der Nachweis
+schon an der ersten Zeile scheiterte.
+
+**Befund 2: Die Auswertevorschrift am Netz ist nicht geeicht.**
+Gemessen am Testteil:
+
+| Element | Glättung | Zone | Auslastung |
+|---|---|---|---|
+| 2,0 mm | 2 mm | 6 mm | 0,836 |
+| 2,0 mm | 2 mm | 10 mm | 0,405 |
+| 2,0 mm | 4 mm | 6 mm | 0,446 |
+| 1,0 mm | 2 mm | 6 mm | 0,806 |
+
+Die Zahl hängt **kaum an der Netzfeinheit** (0,836 gegen 0,806) und
+**stark an der Vorschrift** (Zone 6 auf 10 mm halbiert sie). Der rohe
+Spitzenwert ist eine Singularität an der Kante: 45,8 bei 2 mm, 27,9 bei
+1 mm Elementen. Das Konzept verlangt genau deshalb "eine feste
+Auswertevorschrift (Mittelung oder Abstand zur Singularität)" -- unsere
+ist aus dem Voxelmodell übernommen (zwei Elementlagen, in Millimeter
+umgerechnet) und am Netz nie an Versuchen geprüft worden.
+
+**Deshalb trägt jede Zahl aus dem Nachweis diesen Satz**, im Bericht
+wie in der Warnung. Eine Abweichung von +147 Prozent gegen das
+Voxelmodell liest sich sonst wie Physik; sie ist die Vorschrift.
+
+**Was der Nachweis kostet** (Testteil, 560 Elemente, 150 Iterationen):
+0,5 s vernetzen, 2,1 s rechnen gegen 19,4 s Lauf. Die Nachgiebigkeit
+ist netzkonvergent: 21,86 N*mm bei 2 mm gegen 21,90 bei 1,5 mm
+Elementen, 0,2 Prozent auseinander. `--kein-nachweis` schaltet ihn ab.
+
+**Wie er an die Randbedingungen kommt.** Der bisherige Nachweis rechnete
+nur mit `Nachweisfall` -- Lager und Last als Ebenen, eine
+Vergleichsvorrichtung. Die echte Aufgabe hat Zylinder, Ebenen und
+Quader. Dass es trotzdem geht, liegt daran, dass die Auswahlobjekte auf
+**Koordinaten** rechnen (`abstand`, `enthaelt`) und nicht auf Voxeln;
+dasselbe gilt für `knotenkraefte`. Angewandt werden sie auf die
+Freiheitsgrade der Basis, nicht auf die Netzecken -- quadratische
+Tetraeder haben Mittenknoten.
+
+**Offen bleibt:** die Auswertevorschrift am Netz zu eichen. Dafür
+braucht es Versuche, nicht Rechnungen.
+
 ---
 
 ## Eigene Fehler und was daraus folgt
@@ -1708,7 +1757,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Lasteinleitungszone für die Kurzrechnung in Millimetern statt in Lagen | **ungemessen**, wenn die Kurzrechnung am echten Teil läuft | Die Zone ist in Elementlagen definiert (getroffene plus zwei). Vergroebert die Kurzrechnung auf die doppelte Voxelkante, verdoppelt sich ihre **physikalische** Reichweite, waehrend das Bauteil gleich gross bleibt. Gemessen an einem 24 x 12 x 6 mm Quader bleibt schon bei 1,5-facher Kante **kein** Element mehr zu bewerten. Physikalisch spricht einiges für Millimeter -- die Zone gibt es wegen Saint-Venant, also wegen eines Abstands. Nicht geändert, weil dieselbe Funktion den Festigkeitsnachweis aus M6 trägt; das wäre eine Änderung am Nachweis |
 | Geometrie je Kandidat neu laden | wenn die Kurzrechnung an einem STEP-Teil läuft | `kurzrechnung` ruft `baue_aufgabe` je Ausrichtung, und das laedt die Datei jedes Mal neu -- bei STEP samt Vernetzung. Die teure Voxelisierung ist über die Referenzvoxelisierung schon geteilt, das Laden nicht. Ein Parameter `geometrie=` an `baue_aufgabe` wäre die Entsprechung zu `referenz=`. **Ungemessen**, ob es ins Gewicht fällt; am STL-Testteil nicht |
 | ~~Das 10-Prozent-Band ersetzen oder streichen~~ | **erledigt 18.10.2026: gestrichen** | Die Abnahme hat gezeigt, dass es seinen Zweck nicht erfuellt: Bei `balken_quer` meldete die Kurzrechnung 244 Prozent Abstand, nach der Optimierung waren es 0,39 -- ein praktischer Gleichstand, den das Band als eindeutig einstufte. Der Abstand der Kurzrechnung uebersetzt nicht in den Abstand danach (Verhältnisse 2,40/9,45/3,44 gegen 1,81/1,76/1,004). Drei Moeglichkeiten: das Band deutlich weiten (ungeeicht, drei Punkte reichen nicht), es streichen und **immer** alle drei Kriterien ausweisen statt eines zu wählen, oder die Stufenfolge durch eine Darstellung ersetzen, die dem Nutzer die Abwaegung lässt. Siehe `befunde.md`, 'Die Abnahme von M7' |
-| Den Nachweis aus dem Programm heraus erreichbar machen | wenn ein Nutzer ihn braucht | Weder der Steifigkeitsvergleich (M3) noch der Festigkeitsvergleich (18.10.2026) sind von der Kommandozeile aus aufrufbar; beide sind Bibliotheksfunktionen für Tests und Spikes. Das Konzept legt nahe, dass der Nachweis in den Ablauf gehört ("meldet das Programm Auslastung und Abweichung zum Voxel-FE"). Nur die Festigkeitshaelfte zu verdrahten wäre inkonsequent |
+| ~~Den Nachweis aus dem Programm heraus erreichbar machen~~ | **erledigt 24.10.2026** | Der Festigkeits- und Steifigkeitsnachweis am fertigen Netz laeuft jetzt als Schritt des Laufs (`validation/am_netz.py`), mit den echten Auswahlobjekten statt mit der Ebenen-Vergleichsvorrichtung. Der Steifigkeitsvergleich aus M3 und der CalculiX-Weg bleiben eigene Werkzeuge -- sie vergleichen Verfahren, nicht Bauteile |
 | Den Festigkeitsnachweis an einem gekerbten Teil messen | **ungemessen** | Die 12,5 Prozent Abweichung stammen von einem Zugstab ohne Kerbe. Ein Teil mit Bohrung hat staerkere lokale Spitzen, und gerade dort duerfte der Unterschied zwischen Treppenrand und glattem Netz größer sein. Die Zahl ist **keine** obere Schranke |
 | Die Spannungsauswertung über CalculiX fuehren | wenn Ebene 3 als unabhaengig gelten soll | Gerechnet wird heute mit dem eigenen Tetraeder-FE über scikit-fem. Das Konzept nennt für Ebene 3 CalculiX; der Adapter ist da (`validation/calculix.py`), die Spannungsauswertung darüber nicht. Solange teilen beide Seiten des Vergleichs zwar nicht das Element, aber denselben Loeserbaukasten |
 | Duesenbreite ins Druckerprofil | wenn die Netzprüfung ernst wird | Die Untergrenze, unter der die Netzprüfung nicht meldet, steht als Vielfaches der Schichthöhe da (zwei), weil die Duesenbreite nicht im Profil steht. Gemeint ist aber die Duesenbreite: Was schmaler frei liegt als eine Bahn, zieht der Perimeter selbst mit. Lieber eine hergeleitete Größe als ein stiller Vorgabewert -- aber die richtige Größe wäre besser |

@@ -68,7 +68,12 @@ from strukturoptimierer.report import (
 )
 from strukturoptimierer.strength import MODENNAMEN, pruefe_festigkeit
 from strukturoptimierer.ui.pruefansicht import pruefansicht
-from strukturoptimierer.validation.am_netz import pruefe_erreichbarkeit
+from strukturoptimierer.validation.am_netz import (
+    VORSCHRIFT_UNGEEICHT,
+    Netznachweis,
+    nachweis_am_netz,
+    pruefe_erreichbarkeit,
+)
 from strukturoptimierer.validation.am_netz import (
     warnungen as erreichbarkeitswarnungen,
 )
@@ -256,6 +261,7 @@ def rechne_projekt(
     lage: str | None = None,
     iterationen: int | None = None,
     keine_nachrechnung: bool = False,
+    kein_nachweis: bool = False,
     fortsetzung: Checkpoint | None = None,
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
@@ -555,6 +561,33 @@ def rechne_projekt(
         vergleich["auslastung_vorher"] = vorher_auslastung
         vergleich["auslastung_nachher"] = festigkeit.auslastung()
 
+    # **Der unabhaengige Nachweis am fertigen Netz** (Konzept, Ebene 3).
+    # Er rechnet mit demselben Werkstoff und denselben Auswahlobjekten,
+    # aber auf quadratischen Tetraedern statt auf Hexaedern und auf der
+    # geglaetteten, geschnittenen Geometrie statt auf dem Voxelmodell.
+    # Gemessen am Testteil: 0,5 s vernetzen, 2,1 s rechnen gegen 19,4 s
+    # Lauf.
+    nachweis = Netznachweis(grund="auf Wunsch uebersprungen (--kein-nachweis)")
+    if not kein_nachweis:
+        melde("\nNachweis am fertigen Netz ...")
+        nachweis = nachweis_am_netz(
+            aufgabe,
+            konfiguration,
+            aufbau.system,
+            ziel / ERGEBNIS_STL,
+            nachgiebigkeit_voxel=ergebnis.nachgiebigkeit,
+            auslastung_voxel=(festigkeit.auslastung() if festigkeit is not None else 0.0),
+            melde=melde,
+        )
+        melde(f"  {nachweis.als_text()}")
+        if nachweis.gelaufen and nachweis.abweichung_auslastung > 0.0:
+            warnungen.append(
+                f"Der Nachweis am fertigen Netz liegt in der Auslastung "
+                f"{nachweis.abweichung_auslastung:+.1%} über dem Voxelmodell "
+                f"({nachweis.auslastung_netz:.3f} gegen {nachweis.auslastung_voxel:.3f}). "
+                f"{VORSCHRIFT_UNGEEICHT}"
+            )
+
     bericht = baue_bericht(
         eingaben={
             "Konfiguration": pfad.name,
@@ -593,6 +626,7 @@ def rechne_projekt(
         vorher_nachher=vergleich,
         netzbefund=netzbefund,
         erreichbarkeit=erreichbarkeit,
+        netznachweis=nachweis,
         mindestmessung=mindestmessung,
         duennebefund=duennebefund,
         mindestdurchmesser_mm=gefordert,

@@ -134,9 +134,21 @@ Programm danach eine geringere Gewichtsreduktion vor, rechnet sie mit
 Warmstart nach und legt sie als **Vorschlag** vor; das Ziel des Nutzers wird
 nicht still geändert. `--keine-nachrechnung` schaltet das ab.
 
-Für den unabhaengigen Nachweis am fertigen Netz (Tetraedernetz, CalculiX)
-gibt es `validation/` -- er gehört nicht zum Lauf, sondern wird eigens
-gerechnet.
+**Der unabhängige Nachweis läuft mit.** Nach dem Lauf vernetzt Gmsh das
+fertige STL mit Tetraedern, und dieselbe Aufgabe wird ein zweites Mal
+gerechnet -- quadratische Tetraeder statt linearer Hexaeder, geglättete
+Geometrie statt Voxelmodell, derselbe Werkstoff und dieselben
+Auswahlobjekte. Der Bericht stellt Nachgiebigkeit und Auslastung beider
+Rechnungen nebeneinander. `--kein-nachweis` überspringt ihn; am Testteil
+kostet er 0,5 s Vernetzen und 2,1 s Rechnen gegen 19,4 s Lauf.
+
+**Die Auswertevorschrift am Netz ist nicht geeicht.** Die Auslastung
+hängt dort kaum von der Netzfeinheit ab (0,836 bei 2 mm gegen 0,806 bei
+1 mm Elementen), aber stark von der Vorschrift: eine Zone von 10 statt
+6 mm halbiert sie. Jede Zahl aus dem Nachweis trägt diesen Hinweis.
+
+Den Vergleich mit CalculiX gibt es weiterhin in `validation/`; er wird
+eigens gerechnet.
 
 ## Die Oberfläche
 

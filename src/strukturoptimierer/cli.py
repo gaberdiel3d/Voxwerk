@@ -80,6 +80,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         lage=args.lage,
         iterationen=args.iterationen,
         keine_nachrechnung=getattr(args, "keine_nachrechnung", False),
+        kein_nachweis=getattr(args, "kein_nachweis", False),
         fortsetzung=fortsetzung,
         melde=print,
         je_iteration=_fortschritt if args.fortschritt else None,
@@ -272,13 +273,20 @@ def haupt(argumente: list[str] | None = None) -> int:
         help="keine Zeile je Iteration ausgeben",
     )
     r.add_argument(
+        "--kein-nachweis",
+        dest="kein_nachweis",
+        action="store_true",
+        help="den unabhängigen Nachweis am fertigen Netz überspringen "
+        "(spart Vernetzen und eine zweite FE-Rechnung)",
+    )
+    r.add_argument(
         "--keine-nachrechnung",
         dest="keine_nachrechnung",
         action="store_true",
         help="bei überschrittener Festigkeit keine geringere Reduktion vorschlagen "
         "(spart bis zu drei weitere Läufe)",
     )
-    r.set_defaults(fkt=rechne, fortschritt=True, keine_nachrechnung=False)
+    r.set_defaults(fkt=rechne, fortschritt=True, keine_nachrechnung=False, kein_nachweis=False)
 
     fs = unter.add_parser(
         "fortsetze",

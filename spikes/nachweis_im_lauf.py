@@ -90,6 +90,22 @@ def main() -> int:
     import trimesh
     from test_projekt import KONFIGURATION
 
+    # **Mit geschuetzten Zonen an Lager und Last.** Ohne sie reicht das
+    # gedruckte Teil nicht bis dorthin, und der Nachweis haette nichts,
+    # woran er die Last ansetzen koennte -- gemessen 2,18 und 2,24 mm
+    # daneben.
+    ZONEN = (
+        "geschuetzt:\n"
+        "  - name: einspannung\n"
+        "    auswahl:\n"
+        "      quader: {unten_mm: [0, 0, 0], oben_mm: [3, 12, 6]}\n"
+        "  - name: lasteinleitung\n"
+        "    auswahl:\n"
+        "      quader: {unten_mm: [21, 0, 0], oben_mm: [24, 12, 6]}\n"
+        "experte: {}"
+    )
+    KONFIGURATION = KONFIGURATION.replace("experte: {}", ZONEN)
+
     from strukturoptimierer.config.lesen import lies_konfiguration
     from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
     from strukturoptimierer.material import steifigkeit

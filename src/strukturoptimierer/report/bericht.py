@@ -238,6 +238,61 @@ def _erreichbarkeit_in_bericht(bericht: Bericht, befunde) -> None:
         )
 
 
+def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
+    """Die unabhaengige Rechnung am fertigen Netz.
+
+    Konzept, Ebene 3: "Nachweis am tatsaechlichen Bauteil". Sie ist die
+    einzige Zahl im Bericht, die **nicht** mit dem Verfahren entstanden
+    ist, mit dem optimiert wurde.
+    """
+    abschnitt = bericht.abschnitt("Nachweis am fertigen Netz")
+    if nachweis is None:
+        abschnitt.offen = True
+        abschnitt.hinweis = f"{NOCH_NICHT} -- es wurde kein Nachweis übergeben."
+        return
+    if not nachweis.gelaufen:
+        abschnitt.offen = True
+        abschnitt.hinweis = (
+            f"Nicht gerechnet: {nachweis.grund} Geprüft ist damit nur das "
+            "Voxelmodell, mit demselben Verfahren, mit dem optimiert wurde."
+        )
+        return
+
+    from strukturoptimierer.validation.am_netz import VORSCHRIFT_UNGEEICHT
+
+    abschnitt.hinweis = (
+        "Quadratische Tetraeder auf dem geglätteten, geschnittenen Netz -- "
+        "andere Diskretisierung und andere Geometrie als die Optimierung, "
+        "derselbe Werkstoff und dieselben Auswahlobjekte. " + VORSCHRIFT_UNGEEICHT
+    )
+    abschnitt.zeilen.append(
+        Zeile(
+            "Nachgiebigkeit",
+            f"{_zahl(nachweis.nachgiebigkeit_voxel, 4)} -> "
+            f"{_zahl(nachweis.nachgiebigkeit_netz, 4, 'N*mm')}",
+            f"{_anteil(nachweis.abweichung_nachgiebigkeit)} gegen das Voxelmodell; "
+            "positiv heißt weicher",
+        )
+    )
+    abschnitt.zeilen.append(
+        Zeile(
+            "Auslastung",
+            f"{_zahl(nachweis.auslastung_voxel, 4)} -> {_zahl(nachweis.auslastung_netz, 4)}",
+            f"{_anteil(nachweis.abweichung_auslastung)} gegen das Voxelmodell; "
+            "**entschieden wird am Netz** -- das ist, was gedruckt wird",
+        )
+    )
+    abschnitt.zeilen.append(
+        Zeile(
+            "Netz",
+            f"{_zahl(nachweis.tetraeder, 0)} Tetraeder",
+            f"{_zahl(nachweis.freiheitsgrade, 0)} Freiheitsgrade, Elementgröße "
+            f"{_zahl(nachweis.elementgroesse_mm, 2, 'mm')}, "
+            f"{_zahl(nachweis.sekunden, 1, 's')}",
+        )
+    )
+
+
 def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
     """Konzept, "Oberfläche": "Kennzahlen vorher und nachher".
 
@@ -325,6 +380,7 @@ def baue_bericht(
     vorher_nachher: dict[str, float] | None = None,
     netzbefund=None,
     erreichbarkeit=(),
+    netznachweis=None,
     vergleich=None,
     mindestmessung=None,
     duennebefund=None,
@@ -374,6 +430,7 @@ def baue_bericht(
     # voraussetzungslos.
     annahmen_in_bericht(bericht)
     _erreichbarkeit_in_bericht(bericht, erreichbarkeit)
+    _netznachweis_in_bericht(bericht, netznachweis)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")
     if vergleich is not None:
