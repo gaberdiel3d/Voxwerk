@@ -209,6 +209,35 @@ def _anteil(wert: float) -> str:
     return f"{wert * 100:+.2f} %".replace(".", ",")
 
 
+def _erreichbarkeit_in_bericht(bericht: Bericht, befunde) -> None:
+    """Erreicht die Aufgabe das fertige Netz noch?
+
+    **Die Frage entscheidet ueber alles andere.** Liegt die
+    Lasteinleitung neben dem gedruckten Teil, gilt die ganze Rechnung
+    fuer ein anderes Bauteil -- und das Voxelmodell sieht es nicht, weil
+    dort die Lastknoten im Gitter weiterleben.
+    """
+    abschnitt = bericht.abschnitt("Lager und Kräfte am Netz")
+    if not befunde:
+        abschnitt.offen = True
+        abschnitt.hinweis = f"{NOCH_NICHT} -- es wurde kein fertiges Netz geprüft."
+        return
+
+    abschnitt.hinweis = (
+        "Abstand jeder Auswahl zum gedruckten Bauteil. Die Optimierung rechnet "
+        "auf dem Voxelgitter; ob das geglättete Netz die Lasteinleitung noch "
+        "berührt, steht dort nicht."
+    )
+    for befund in befunde:
+        abschnitt.zeilen.append(
+            Zeile(
+                f"{befund.art} '{befund.name}'",
+                _zahl(befund.abstand_mm, 3, "mm"),
+                "am Netz" if befund.erreicht else "**liegt neben dem Bauteil**",
+            )
+        )
+
+
 def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
     """Konzept, "Oberfläche": "Kennzahlen vorher und nachher".
 
@@ -295,6 +324,7 @@ def baue_bericht(
     massen: dict[str, float] | None = None,
     vorher_nachher: dict[str, float] | None = None,
     netzbefund=None,
+    erreichbarkeit=(),
     vergleich=None,
     mindestmessung=None,
     duennebefund=None,
@@ -343,6 +373,7 @@ def baue_bericht(
     # Bericht, der nur Zahlen zeigt, laesst den Leser glauben, sie seien
     # voraussetzungslos.
     annahmen_in_bericht(bericht)
+    _erreichbarkeit_in_bericht(bericht, erreichbarkeit)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")
     if vergleich is not None:

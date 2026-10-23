@@ -68,6 +68,10 @@ from strukturoptimierer.report import (
 )
 from strukturoptimierer.strength import MODENNAMEN, pruefe_festigkeit
 from strukturoptimierer.ui.pruefansicht import pruefansicht
+from strukturoptimierer.validation.am_netz import pruefe_erreichbarkeit
+from strukturoptimierer.validation.am_netz import (
+    warnungen as erreichbarkeitswarnungen,
+)
 
 CHECKPOINT_NPZ = "checkpoint.npz"
 # Vier Voxel in einer Schicht sind bei dieser Aufloesung kein Bauteil, sondern
@@ -396,6 +400,16 @@ def rechne_projekt(
     netz = fertig.netz
     warnungen.extend(fertig.warnungen)
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
+
+    # **Erreicht die Aufgabe das fertige Netz noch?** Gemessen am Testteil:
+    # Ohne geschuetzte Zonen lagen Lager und Kraft 2,18 und 2,24 mm neben
+    # dem gedruckten Teil -- die Binarisierung schneidet das graue Material
+    # an der Einleitung weg, die Glaettung zieht die Flaeche weiter ein, und
+    # der Boolean setzt nichts zurueck. Das Voxel-FE merkt davon nichts.
+    erreichbarkeit = pruefe_erreichbarkeit(konfiguration, aufbau.system, netz, aufgabe.gitter.h_mm)
+    for satz in erreichbarkeitswarnungen(erreichbarkeit):
+        warnungen.append(satz)
+        melde(f"  ACHTUNG: {satz.splitlines()[0]}")
     melde(
         f"  Netz: {fertig.netzvolumen_mm3:.1f} mm^3 gegen {fertig.zielvolumen_mm3:.1f} mm^3 "
         f"Ziel, Masse {fertig.masse_t(aufgabe) * 1e6:.3f} g"
@@ -578,6 +592,7 @@ def rechne_projekt(
         },
         vorher_nachher=vergleich,
         netzbefund=netzbefund,
+        erreichbarkeit=erreichbarkeit,
         mindestmessung=mindestmessung,
         duennebefund=duennebefund,
         mindestdurchmesser_mm=gefordert,
