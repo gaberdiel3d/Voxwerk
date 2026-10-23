@@ -104,6 +104,16 @@ KATALOG: dict[str, str] = {
         "utilisation above which the result counts as not holding"
     ),
     "Auswahl": "Selection",
+    (
+        "Bahnen, Wände und Füllung sind nicht abgebildet (Konzept, Version "
+        "1). Die Kennwerte gelten für die Druckeinstellungen, mit denen sie "
+        "gemessen wurden -- das Probenprofil im Werkstoffabschnitt sagt, "
+        "welche das sind."
+    ): (
+        "Paths, walls and infill are not modelled (concept, version 1). The "
+        "values hold for the print settings they were measured with -- the "
+        "specimen profile in the material section says which."
+    ),
     "Bauteil wird voxelisiert ...": "Voxelising the part ...",
     "Bauteillage": "Part orientation",
     "Bericht": "Report",
@@ -127,6 +137,15 @@ KATALOG: dict[str, str] = {
         "bore, the radius at a boss, the thickness at a face."
     ),
     "Bettfläche": "Bed face",
+    (
+        "Bewertet wird die größte Auslastung unter den fünf Moden. Eine "
+        "Wechselwirkung zwischen Normalspannung und Schub wird dabei nicht "
+        "angesetzt; der Bericht weist sie getrennt aus."
+    ): (
+        "The largest utilisation among the five modes is decisive. An "
+        "interaction between normal stress and shear is not assumed; the "
+        "report states it separately."
+    ),
     (
         "Bezug ist der **vollständig gefüllte Entwurfsraum ohne die leeren "
         "Zonen** -- das Bauteil, das ohne Optimierung entstanden wäre."
@@ -155,6 +174,27 @@ KATALOG: dict[str, str] = {
     ): (
         "The weight reduction refers to the **design space without the "
         "protected regions**. More is printed: the protected zones remain."
+    ),
+    (
+        "Die Knoten der Lagerauswahl sind in x, y und z gesperrt. Gemessen an "
+        "einem Testteil: Eine starre Wandung macht das Bauteil 36 % steifer "
+        "als die nachgiebige Vergleichsrechnung und zeigt am Lager ein "
+        "Fünftel der Beanspruchung. Eine Schraube oder ein Bolzen stützt in "
+        "Wirklichkeit weicher ab."
+    ): (
+        "The nodes of the support selection are locked in x, y and z. "
+        "Measured on a test part: a rigid bore wall makes the part 36 % "
+        "stiffer than the compliant reference and shows a fifth of the stress "
+        "at the support. A screw or a bolt supports more softly in reality."
+    ),
+    (
+        "Die Last liegt gleichmäßig auf den Knoten der markierten Fläche, "
+        "nicht als Punktlast. Für Zylinderauswahlen gibt es wahlweise die "
+        "Bolzenpressung."
+    ): (
+        "The load is spread evenly over the nodes of the marked face, not as "
+        "a point load. For cylinder selections there is bolt bearing pressure "
+        "as an option."
     ),
     "Die Markierung braucht einen Namen.": "The marking needs a name.",
     ("Die Voxelisierung ist nicht auf dem Stand des Dialogs. Erst 'Übernehmen' drücken?"): (
@@ -193,6 +233,15 @@ KATALOG: dict[str, str] = {
     "G13": "G13",
     "Gefunden": "Found",
     "Generieren": "Generate",
+    (
+        "Geprüft wird das Voxelmodell, nicht das geglättete Netz. Am Zugstab "
+        "lag die Auslastung auf dem Tetraedernetz 12,5 % höher; dieser "
+        "Einzelwert ist keine obere Schranke."
+    ): (
+        "The voxel model is checked, not the smoothed mesh. On a tensile bar "
+        "the utilisation on the tetrahedral mesh was 12.5 % higher; that "
+        "single value is not an upper bound."
+    ),
     "Geschützter Bereich": "Protected region",
     "Gewichtsreduktion": "Weight reduction",
     (
@@ -267,6 +316,8 @@ KATALOG: dict[str, str] = {
     "Lager und Kräfte": "Supports and forces",
     "Lager und Kräfte ...": "Supports and forces ...",
     "Lager, Kräfte und geschützte Bereiche": "Supports, forces and protected regions",
+    "Lagerung": "Supports",
+    "Lasteinleitung": "Load introduction",
     "Lastfall": "Load case",
     "Lastfälle": "Load cases",
     "Lauf": "Run",
@@ -283,7 +334,9 @@ KATALOG: dict[str, str] = {
     ("Misst an zwei Voxelgrößen, damit der Schieber eine Rechenzeit zeigen kann."): (
         "Measures at two voxel sizes so the slider can show a computing time."
     ),
+    "Modellannahmen": "Model assumptions",
     "Nachgiebigkeit": "Compliance",
+    "Nachweis": "Verification",
     "Name": "Name",
     "Netz": "Mesh",
     ("Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut"): (
@@ -335,6 +388,7 @@ KATALOG: dict[str, str] = {
     "Streuung Zt": "Scatter Zt",
     "Streuung Zt / S / G13": "Scatter Zt / S / G13",
     "Strukturoptimierer -- Bericht": "Structure optimiser -- report",
+    "Versagenskriterium": "Failure criterion",
     (
         "Viele Datenblätter nennen nur einen Zugmodul und eine Zugfestigkeit. "
         "Dieser Knopf macht daraus E3 und Zt, mit den an echten Filamenten "
@@ -350,10 +404,18 @@ KATALOG: dict[str, str] = {
     "Voxelvolumen": "voxel volume",
     "Wandstärke: außen minus innen": "wall thickness: outer minus inner",
     "Warnungen": "Warnings",
+    (
+        "Was die Rechnung voraussetzt. Diese Annahmen wirken auf jedes "
+        "Ergebnis und stehen deshalb bei jedem."
+    ): (
+        "What the computation presupposes. These assumptions affect every "
+        "result and therefore appear with every one."
+    ),
     ("Wer das Filament herstellt. Ordnet das Profil im Auswahlmenü ein."): (
         "Who makes the filament. Sorts the profile in the selection menu."
     ),
     "Werkstoff": "Material",
+    "Werkstoffmodell": "Material model",
     "Werte ändern ...": "Change values ...",
     (
         "Wie weit die geschützte Zone über die Fläche hinausreicht. Material "
@@ -388,6 +450,7 @@ KATALOG: dict[str, str] = {
     "alle so viele Iterationen steigt beta": "beta rises every this many iterations",
     "alle so viele Iterationen steigt p": "p rises every this many iterations",
     "allein für die Systemmatrix": "for the system matrix alone",
+    "am binarisierten Voxelmodell": "on the binarised voxel model",
     "aus": "off",
     "aus dem Materialprofil": "from the material profile",
     "begrenzt die Voxelgröße": "limits the voxel size",
@@ -417,6 +480,7 @@ KATALOG: dict[str, str] = {
     "erwartete Bauteilmasse": "expected part mass",
     "erwartetes Bauteil": "expected part",
     "es gilt E2 = E1": "E2 equals E1",
+    "fünf Moden, einzeln bewertet": "five modes, assessed separately",
     "für die Massenrechnung": "for the mass calculation",
     "gegen das CAD-Volumen": "against the CAD volume",
     "geht in R_z ein": "enters R_z",
@@ -435,6 +499,7 @@ KATALOG: dict[str, str] = {
         "counted arrays of the solver, not the whole process"
     ),
     "größte sinnvolle Voxelgröße": "largest sensible voxel size",
+    "homogen, transversal isotrop": "homogeneous, transversely isotropic",
     "häufig die führende Versagensmode": "often the governing failure mode",
     "höchstens": "at most",
     "in Druckrichtung": "in build direction",
@@ -497,6 +562,7 @@ KATALOG: dict[str, str] = {
         "this many element layers around supports and loads are excluded from "
         "the strength check; the stress peak there follows from the modelling"
     ),
+    "starr, alle drei Richtungen": "rigid, all three directions",
     "teilweise gemessen": "partly measured",
     "um diesen Faktor steigt beta je Stufe": "beta rises by this factor per step",
     "um so viel steigt p je Stufe": "p rises by this much per step",
@@ -504,6 +570,7 @@ KATALOG: dict[str, str] = {
     ("untere Schranke der Entwurfsvariablen; nicht dasselbe wie E_min"): (
         "lower bound of the design variables; not the same as E_min"
     ),
+    "verteilte Knotenkräfte": "distributed nodal forces",
     ("vollständig gefüllt, ohne die geschützten Bereiche"): (
         "completely solid, without the protected regions"
     ),

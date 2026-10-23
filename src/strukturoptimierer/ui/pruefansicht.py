@@ -42,6 +42,7 @@ from strukturoptimierer.design.stufen import R_Z_FAKTOR, radius_aus_mindestdurch
 from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF
 from strukturoptimierer.optimize.planer import groessen, zahl_als_text
 from strukturoptimierer.optimize.schleife import Konstanten
+from strukturoptimierer.report.annahmen import annahmen_in_bericht
 from strukturoptimierer.report.bericht import Bericht, Zeile
 from strukturoptimierer.strength.auswertung import NACHBARLAGEN
 from strukturoptimierer.strength.bedingung import DAEMPFUNG, P_NORM
@@ -158,6 +159,10 @@ def pruefansicht(
     _massen_in_bericht(bericht, aufgabe)
     _fertigung_in_bericht(bericht, aufgabe)
     _zeit_in_bericht(bericht, k, schaetzung)
+    # **Vor dem Lauf, nicht erst danach.** Eine Annahme, die man vorher
+    # kennt, kann eine Entscheidung aendern; dieselbe Annahme hinterher
+    # erklaert nur noch.
+    annahmen_in_bericht(bericht)
     _konstanten_in_bericht(bericht, k)
 
     # **Jede Warnung nur einmal.** Das Fenster uebergibt

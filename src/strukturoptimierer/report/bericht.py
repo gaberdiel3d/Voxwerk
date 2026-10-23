@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from strukturoptimierer.report.annahmen import annahmen_in_bericht
+
 # Was ein Abschnitt sagt, der auf einen spaeteren Meilenstein wartet.
 NOCH_NICHT = "noch nicht gerechnet"
 
@@ -336,6 +338,11 @@ def baue_bericht(
     abschnitt.offen = not abschnitt.zeilen
 
     _vorher_nachher_in_bericht(bericht, vorher_nachher)
+
+    # **Was die Rechnung voraussetzt**, gleich nach den Kennzahlen: Ein
+    # Bericht, der nur Zahlen zeigt, laesst den Leser glauben, sie seien
+    # voraussetzungslos.
+    annahmen_in_bericht(bericht)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")
     if vergleich is not None:
