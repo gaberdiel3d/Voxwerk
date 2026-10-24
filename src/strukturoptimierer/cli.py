@@ -21,12 +21,13 @@ Der Checkpoint traegt den Bezugswert der Normierung und den Zustand des
 Optimierers.
 
 **Was dieser Stand nicht kann.** Die Festigkeit wird seit M6 geprueft
-und mitoptimiert; der Satz "ohne M6 gibt es keinen Festigkeitsnachweis"
-stand hier bis zum 24.10.2026 und war ueberholt. Was weiter fehlt, ist
-der **unabhaengige** Nachweis am fertigen Netz: Geprueft wird am
-binarisierten Voxelmodell, nicht am geglaetteten STL. Der Bericht sagt
-das, und dieser Befehl sagt es auf der Konsole -- wer den Bericht nicht
-oeffnet, muss es trotzdem erfahren.
+und mitoptimiert, und seit dem 24.10.2026 laeuft der unabhaengige
+Nachweis am fertigen Tetraedernetz in jedem Lauf mit. Was offen bleibt,
+steht in `projekt.FEHLT_NOCH` -- an **einer** Stelle, nicht an dreien
+(Lektion 27). Zweimal ist dieser Satz schon auseinandergelaufen, weil
+er mehrfach dastand; hier steht deshalb nur noch der Verweis. Der
+Befehl gibt ihn auf der Konsole aus: Wer den Bericht nicht oeffnet,
+muss es trotzdem erfahren.
 
 Fehler gehen nach stderr und ergeben einen Rueckgabewert ungleich null; die
 Meldungen sind deutsch und nennen die Stelle. Eine Abbruchspur waere fuer
@@ -211,9 +212,16 @@ def _ausgabe_auf_utf8() -> None:
             umstellen(encoding="utf-8", errors="replace")
 
 
-def haupt(argumente: list[str] | None = None) -> int:
-    """Einstiegspunkt. Gibt den Rueckgabewert zurueck, statt zu beenden."""
-    _ausgabe_auf_utf8()
+def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
+    """Der Zerleger und die Namen seiner Unterbefehle, Zweitnamen mitgezaehlt.
+
+    **Als eigene Funktion, damit sich der Abgleich mit der Anleitung
+    pruefen laesst.** Genau der hat gefehlt: README und
+    Moduldokumentation nannten `pruefe`, angemeldet war nur `prüfe` mit
+    Umlaut -- der dokumentierte Aufruf scheiterte mit "invalid choice",
+    seit es ihn gibt. Aufgefallen ist es keinem Test, weil alle `haupt`
+    direkt aufrufen und dabei die Umlautform tippen.
+    """
     zerleger = argparse.ArgumentParser(
         prog="strukturoptimierer",
         description="Topologieoptimierung für FDM-Bauteile aus einer Konfigurationsdatei.",
@@ -229,8 +237,12 @@ def haupt(argumente: list[str] | None = None) -> int:
         help="Name der Bauteillage aus der Konfiguration; ohne Angabe gilt 'richtung_wahl'",
     )
 
+    # **ASCII ist der Hauptname.** `oberflaeche` heisst schon ohne
+    # Umlaut; `prüfe` war der Ausreisser. Der Umlaut bleibt als
+    # Zweitname gueltig -- wer ihn bisher getippt hat, merkt nichts.
     p = unter.add_parser(
-        "prüfe",
+        "pruefe",
+        aliases=["prüfe"],
         parents=[gemeinsam],
         help="Konfiguration und Aufbau prüfen, ohne zu rechnen",
     )
@@ -314,6 +326,13 @@ def haupt(argumente: list[str] | None = None) -> int:
     )
     fs.set_defaults(fkt=fortsetze, fortschritt=True)
 
+    return zerleger, tuple(unter.choices)
+
+
+def haupt(argumente: list[str] | None = None) -> int:
+    """Einstiegspunkt. Gibt den Rueckgabewert zurueck, statt zu beenden."""
+    _ausgabe_auf_utf8()
+    zerleger, _befehle = baue_zerleger()
     args = zerleger.parse_args(argumente)
     try:
         return int(args.fkt(args))

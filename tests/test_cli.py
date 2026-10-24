@@ -14,10 +14,10 @@ Zwei Unterbefehle:
   Konfiguration, bevor sie Rechenzeit kosten.
 * `rechne` zieht den ganzen Weg durch und legt Ergebnisse ab.
 
-**Was der Bericht sagen muss:** Ohne M6 gibt es keinen Festigkeitsnachweis.
-Ein Ergebnis, das steif ist und die Zielmasse trifft, sieht fertig aus und
-ist es nicht. Der Bericht weist den Abschnitt deshalb als offen aus, und der
-Befehl sagt es auch auf der Konsole -- das prueft dieser Test.
+**Was der Bericht sagen muss:** Was am Nachweis offen ist, gehoert auf die
+Konsole und in den Bericht -- ein Ergebnis, das steif ist und die Zielmasse
+trifft, sieht fertig aus und ist es damit noch nicht. Der Satz dazu steht in
+`projekt.FEHLT_NOCH`; dass er ankommt, prueft dieser Test.
 
 Die Konfiguration hier ist bewusst die **kleinste**, mit der ein Lauf
 durchgeht, und nicht die aus `test_aufbau.py`: Sie ist zugleich das Beispiel
@@ -569,3 +569,46 @@ class TestAusrichtung:
         fehler = capsys.readouterr().err
         assert "ausrichtung" in fehler
         assert "M7" not in fehler
+
+
+class TestBeideSchreibweisenDesPruefbefehls:
+    """`pruefe` ist der Hauptname, `prüfe` bleibt als Zweitname gueltig.
+
+    Die uebrigen Befehle heissen schon ohne Umlaut (`oberflaeche`,
+    nicht `oberfläche`) -- `prüfe` war der Ausreisser, und genau er
+    stand in der Anleitung in der ASCII-Form. Wer bisher `prüfe` tippt,
+    soll davon nichts merken.
+    """
+
+    def test_ohne_umlaut_wie_im_readme(self, projekt):
+        assert haupt(["pruefe", str(projekt / "lauf.yaml")]) == 0
+
+    def test_mit_umlaut_wie_bisher(self, projekt):
+        assert haupt(["prüfe", str(projekt / "lauf.yaml")]) == 0
+
+    def test_beide_tun_dasselbe(self, projekt, capsys):
+        haupt(["pruefe", str(projekt / "lauf.yaml")])
+        ohne = capsys.readouterr().out
+        haupt(["prüfe", str(projekt / "lauf.yaml")])
+        assert capsys.readouterr().out == ohne
+
+    def test_als_unterprozess_genau_wie_dokumentiert(self, projekt):
+        """Die Zeile aus dem README, abgetippt.
+
+        `haupt` direkt aufzurufen haette den Fehler nie gezeigt: Die
+        Tests tippten immer die Umlautform.
+        """
+        import subprocess
+
+        umgebung = dict(os.environ)
+        wurzel = Path(__file__).resolve().parents[1]
+        umgebung["PYTHONPATH"] = str(wurzel / "src")
+        fertig = subprocess.run(
+            [sys.executable, "-m", "strukturoptimierer", "pruefe", str(projekt / "lauf.yaml")],
+            capture_output=True,
+            text=True,
+            env=umgebung,
+            cwd=str(wurzel),
+            check=False,
+        )
+        assert fertig.returncode == 0, fertig.stderr

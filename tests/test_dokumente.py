@@ -144,3 +144,75 @@ class TestDieLueckeStehtNurEinmal:
             "Wurde FEHLT_NOCH geändert? Dann gehört das Zitat im Abschnitt "
             "'Was fehlt, fehlt sichtbar' mitgeaendert."
         )
+
+
+class TestDieDokumentiertenBefehleGibtEs:
+    """Ein Befehl, der in der Anleitung steht, muss sich aufrufen lassen.
+
+    **Der Anlass.** README und Moduldokumentation nannten
+    `python -m strukturoptimierer pruefe`, angemeldet war aber nur
+    `prüfe` mit Umlaut. Der dokumentierte Aufruf scheiterte mit
+    "invalid choice" -- und zwar seit es den Befehl gibt. Gefunden hat
+    es eine Durchsicht von aussen, nicht wir: Wir rufen `haupt` in den
+    Tests direkt auf und tippen die Zeile aus dem README nie ab.
+
+    Geprueft wird deshalb nicht eine Schreibweise, sondern die Regel:
+    Jeder Name, der in einem Dokument hinter `python -m
+    strukturoptimierer` steht, ist ein angemeldeter Unterbefehl.
+    """
+
+    # Ein Wort aus Buchstaben -- Schalter wie `--lage` faengt das nicht,
+    # und das ist richtig so: Hier geht es um die Unterbefehle.
+    AUFRUF = re.compile(r"python -m strukturoptimierer\s+([A-Za-zÄÖÜäöüß]+)")
+
+    def _genannt(self) -> set[str]:
+        from strukturoptimierer import cli
+
+        quellen = [README.read_text(encoding="utf-8"), cli.__doc__ or ""]
+        namen: set[str] = set()
+        for text in quellen:
+            namen.update(self.AUFRUF.findall(text))
+        return namen
+
+    def test_ueberhaupt_werden_welche_genannt(self):
+        """Sonst ginge der Test still durch, weil er nichts findet."""
+        assert len(self._genannt()) >= 2
+
+    def test_jeder_genannte_befehl_ist_angemeldet(self):
+        from strukturoptimierer.cli import baue_zerleger
+
+        _zerleger, angemeldet = baue_zerleger()
+        fehlen = sorted(self._genannt() - set(angemeldet))
+        assert not fehlen, (
+            f"Diese Befehle stehen in der Anleitung, kennt der Zerleger aber nicht: "
+            f"{fehlen}. Angemeldet sind: {sorted(angemeldet)}."
+        )
+
+
+class TestKeinDokumentBeklagtWasEsSchonGibt:
+    """Ueberholte Saetze sind schlimmer als fehlende.
+
+    Am 24.10.2026 wurde der unabhaengige Nachweis am fertigen Netz
+    eingebaut -- und die Stellen, die sein Fehlen beklagten, blieben
+    stehen: die Moduldokumentation der Kommandozeile und die Zeile
+    "Nachweis" in den Modellannahmen, die im **Bericht** erscheint.
+    """
+
+    def test_die_kommandozeile_behauptet_nicht_mehr_er_fehle(self):
+        from strukturoptimierer import cli
+
+        text = _ohne_umbrueche(cli.__doc__ or "")
+        assert "fehlt, ist der **unabhaengige** Nachweis" not in text
+        assert "unabhaengige Nachweis am fertigen Netz" not in text
+
+    def test_die_modellannahmen_nennen_den_nachweis_am_netz(self):
+        from strukturoptimierer.report.annahmen import ANNAHMEN
+
+        zeile = next(z for z in ANNAHMEN if z[0] == "Nachweis")
+        gesamt = " ".join(zeile)
+        assert "Voxelmodell" in gesamt, "Der Voxelnachweis gehört weiter genannt."
+        assert "Netz" in gesamt, (
+            "Seit dem 24.10.2026 läuft der Nachweis am fertigen Tetraedernetz mit. "
+            "Die Annahme darf nicht mehr behaupten, geprüft werde nur das Voxelmodell."
+        )
+        assert "nicht das geglättete Netz" not in gesamt
