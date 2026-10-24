@@ -118,10 +118,10 @@ class AuswahlAngabe:
         r = np.asarray(drehmatrix, dtype=np.float64)
         v = np.asarray(verschiebung, dtype=np.float64)
 
-        def punkt(p) -> np.ndarray:
+        def punkt(p: object) -> np.ndarray:
             return r @ np.asarray(p, dtype=np.float64) + v
 
-        def richtung(d) -> np.ndarray:
+        def richtung(d: object) -> np.ndarray:
             return r @ np.asarray(d, dtype=np.float64)
 
         w = self.werte
@@ -701,6 +701,32 @@ def finde_materialordner(konfiguration: Path) -> Path:
         f"Neben '{konfiguration}' und darüber wurde kein Ordner 'materials' gefunden. "
         "Gib ihn mit dem Argument `materialordner` an."
     )
+
+
+def datei_hash(pfad: str | Path) -> str:
+    """Hash einer Datei ueber ihre **Bytes**.
+
+    Fuer alles, was nicht von uns geschrieben wird: STL, STEP,
+    Materialprofile. STL und STEP sind teils binaer -- als Text gelesen
+    scheitert das oder veraendert Zeilenenden, und ein Hash, der sich
+    beim Kopieren aendert, taugt nicht zum Vergleichen.
+
+    Das Gegenstueck ist `schreibe_konfiguration_hash`: Die
+    Konfigurationsdatei schreiben wir selbst und hashen sie als Text,
+    damit der Hash ueber Rechner hinweg stabil bleibt.
+
+    Raises:
+        FileNotFoundError: wenn die Datei nicht da ist. Ein Hash ueber
+            nichts waere eine Kennung, die zu allem passt.
+    """
+    import hashlib
+
+    datei = Path(pfad)
+    if not datei.is_file():
+        raise FileNotFoundError(
+            f"Die Datei '{datei}' gibt es nicht; daraus lässt sich keine Kennung bilden."
+        )
+    return hashlib.sha256(datei.read_bytes()).hexdigest()
 
 
 def schreibe_konfiguration_hash(pfad: str | Path) -> str:
