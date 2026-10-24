@@ -27,6 +27,7 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
 from strukturoptimierer.urteil import (  # noqa: E402
     RUECKGABE_BEANSTANDET,
     RUECKGABE_UNVOLLSTAENDIG,
@@ -79,7 +80,9 @@ def projekt(tmp_path: Path) -> Path:
     datei = tmp_path / "lauf.yaml"
     datei.write_text(KONFIGURATION, encoding="utf-8")
     (tmp_path / "materials").mkdir()
-    shutil.copy(WURZEL / "materials" / "pla_basic.yaml", tmp_path / "materials" / "pla_basic.yaml")
+    shutil.copy(
+        mitgelieferte_profile() / "pla_basic.yaml", tmp_path / "materials" / "pla_basic.yaml"
+    )
     return datei
 
 
