@@ -657,6 +657,19 @@ def baue_bericht(
             )
         )
         x, y, z = schlimm.spitze.ort_mm
+        # **Eine Auskunft, keine Entscheidung.** Das Konzept laesst eine
+        # Wechselwirkung erst zu, "wenn Messungen des Nutzers eine
+        # Wechselwirkung zeigen".
+        festigkeit.zeilen.append(
+            Zeile(
+                "mit Wechselwirkung",
+                _zahl(festigkeitspruefung.mit_wechselwirkung, 3),
+                "Querzug und Zwischenschichtschub quadratisch überlagert -- "
+                "**nicht Teil des Kriteriums**. Liegt der Wert über der Auslastung "
+                "darüber, wäre eine Wechselwirkung spürbar; das Konzept verlangt "
+                "dafür Messungen am eigenen Werkstoff",
+            )
+        )
         festigkeit.zeilen.append(
             Zeile(
                 "höchste Auslastung",

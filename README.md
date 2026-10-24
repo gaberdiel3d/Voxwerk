@@ -37,14 +37,14 @@ sagt das dazu.
 Was fehlt, fehlt sichtbar. Derselbe Satz steht in der Kommandozeile und wird
 am Ende jedes Laufs ausgegeben; ein Test haelt beide Stellen zusammen:
 
-> Der Nachweis am geglätteten Tetraedernetz läuft nicht aus diesem Programm
-> heraus. Gebaut und gemessen ist er -- Nachgiebigkeit, Volumen und seit dem
-> 18.10.2026 auch die Festigkeit --, aber als Bibliotheksfunktion für Tests
-> und Spikes, nicht als Schritt dieses Ablaufs. Was Sie hier sehen, ist also
-> mit demselben Verfahren geprüft, mit dem gerechnet wurde; Diskretisierung
-> und Glättung sind damit nicht bestätigt. Zur Größenordnung: Am Zugstab
-> lag die Auslastung auf dem Netz 12,5 Prozent **höher** als auf dem
-> Voxelmodell.
+> Der Nachweis am fertigen Netz rechnet mit derselben Festigkeitsformel und
+> demselben Werkstoff wie die Optimierung; unabhängig sind nur
+> Diskretisierung und Geometrie. Und seine Auswertevorschrift ist **nicht
+> geeicht**: Gemessen am Testteil hängt die Auslastung dort kaum von der
+> Netzfeinheit ab (0,836 bei 2 mm gegen 0,806 bei 1 mm Elementen), aber
+> stark von der Vorschrift -- eine Zone von 10 statt 6 mm halbiert sie. Der
+> rohe Spitzenwert ist eine Singularität an der Kante. Eine Abweichung zum
+> Voxelmodell ist damit noch kein Urteil über das Bauteil.
 
 Kein Meilenstein beansprucht diese Arbeit; sie steht als Luecke in
 `docs/arbeitsstand.md`, wo auch der genaue Stand gefuehrt wird.
@@ -122,6 +122,12 @@ und Festigkeit und legt im Ordner `ergebnis` neben der Konfiguration ab:
 des Laufs geschrieben) und eine Kopie der Konfiguration. Nuetzliche Schalter:
 `--lage NAME` wählt die Bauteillage, `--iterationen N` setzt die Obergrenze,
 `--ausgabe ORDNER` das Ziel, `--still` schaltet die Zeile je Iteration ab.
+
+**Die Wechselwirkung der Versagensmoden steht als Auskunft dabei.** Das
+Kriterium bleibt das Maximum der fünf Moden (so verlangt es das Konzept,
+solange keine Messungen vorliegen); der Bericht zeigt daneben, was Querzug
+und Zwischenschichtschub **quadratisch überlagert** ergeben. Liegt diese
+Zahl über der Auslastung, lohnen sich Versuche am eigenen Werkstoff.
 
 **Die Festigkeit wird geprueft und mitoptimiert.** Der Bericht nennt die
 Auslastung als Bereich über die drei Materialwerte, den Ort der höchsten

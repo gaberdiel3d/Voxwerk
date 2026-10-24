@@ -18,7 +18,10 @@ Festigkeit gestellt.
 
 **Was das Kriterium nicht kann.** Es ignoriert Wechselwirkungen: Querzug und
 Schub zusammen sind schaedlicher als jeder einzeln, und das sieht ein Maximum
-nicht. Das Konzept sagt dazu: "In der Literatur weichen klassische Kriterien
+nicht. Seit dem 24.10.2026 wird wenigstens **gezeigt**, wie viel das ausmacht
+(`auslastung_mit_wechselwirkung`) -- entschieden wird weiter mit dem Maximum.
+
+Das Konzept sagt dazu: "In der Literatur weichen klassische Kriterien
 (Maximalspannung, Tsai-Hill, Tsai-Wu, Hashin) bei mittleren Winkeln am
 staerksten von Versuchen ab [L]; Tsai-Wu oder Hoffman kommen dazu, wenn
 Messungen des Nutzers eine Wechselwirkung zeigen."
@@ -114,6 +117,39 @@ def fuehrende_mode(spannungen: np.ndarray, festigkeit: Festigkeiten) -> np.ndarr
     ausrichten, das andere mehr Material.
     """
     return versagensmoden(spannungen, festigkeit).argmax(axis=1)
+
+
+def index_mit_wechselwirkung(spannungen: np.ndarray, festigkeit: Festigkeiten) -> np.ndarray:
+    """Querzug und Zwischenschichtschub **quadratisch überlagert**.
+
+        f_w = sqrt((sigma_zz+/Zt)^2 + (tau/S)^2)
+
+    **Warum gerade diese beiden.** Sie wirken auf dieselbe Schwachstelle,
+    die Grenzfläche zwischen zwei Schichten: Der Querzug zieht sie
+    auseinander, der Schub schiebt sie gegeneinander. Zusammen sind sie
+    schädlicher als jeder für sich, und ein Maximum sieht das nicht. Für
+    Delamination in Faserverbunden ist diese quadratische Form die
+    übliche; sie braucht **keinen neuen Kennwert** -- Zt und S stehen
+    schon im Profil.
+
+    **Das ist nicht das Kriterium des Programms.** Das Konzept legt das
+    Maximalspannungs-Kriterium fest und sagt zur Wechselwirkung:
+    "Tsai-Wu oder Hoffman kommen dazu, **wenn Messungen des Nutzers eine
+    Wechselwirkung zeigen**." Solange die fehlen, wird hier nichts
+    entschieden -- es wird nur gezeigt, wie viel die Vereinfachung
+    ausmacht.
+
+    Rechnerisch liegt der Wert zwischen dem Maximum der beiden und dem
+    Wurzel-zwei-fachen davon: gleich, wenn nur eine Mode wirkt, am
+    höchsten, wenn beide gleich stark sind.
+    """
+    moden = versagensmoden(spannungen, festigkeit)
+    return np.sqrt(moden[:, 0] ** 2 + moden[:, 2] ** 2)
+
+
+def auslastung_mit_wechselwirkung(spannungen: np.ndarray, profil: Werkstoffprofil) -> np.ndarray:
+    """`index_mit_wechselwirkung` mit Sicherheitsfaktor; Grenze 1."""
+    return index_mit_wechselwirkung(spannungen, profil.festigkeit) * profil.sicherheitsfaktor
 
 
 def auslastung(spannungen: np.ndarray, profil: Werkstoffprofil) -> np.ndarray:

@@ -92,20 +92,20 @@ KRUEMEL_VOXEL = 4.0
 # **Was am Ende eines Laufs noch nicht gesagt werden kann.** M6 ist beisammen
 # -- Bedingung, Nachweis und Nachrechnung laufen --, und der unabhaengige
 # Nachweis auf dem Tetraedernetz gibt es seit M3. Er vergleicht aber nur
-# **Nachgiebigkeit und Volumen**. Die Festigkeit auf diesem Netz verlangt das
-# Konzept ebenfalls ("Dieselbe Festigkeitsformel wie in der Optimierung, aus
-# dem Spannungstensor je Element"), und sie fehlt. Solange steht für die
-# Festigkeit das eigene Voxel-FE gegen sich selbst: Treppenraender und
-# Glaettung sind in Pruefung und Optimierung dieselben, ein Fehler darin
-# faellt also in beiden gleich aus.
+# **Was auch der Nachweis am Netz nicht leistet.** Er rechnet mit derselben
+# Festigkeitsformel und demselben Werkstoff wie die Optimierung -- unabhaengig
+# sind nur Diskretisierung und Geometrie. Und seine Auswertevorschrift ist am
+# Netz nie an Versuchen geprueft worden; gemessen haengt die Auslastung dort
+# stark an Zone und Glaettungsweite. Beides gehoert gesagt, solange es so ist.
 FEHLT_NOCH = (
-    "Der Nachweis am geglätteten Tetraedernetz läuft nicht aus diesem Programm "
-    "heraus. Gebaut und gemessen ist er -- Nachgiebigkeit, Volumen und seit dem "
-    "18.10.2026 auch die Festigkeit --, aber als Bibliotheksfunktion für Tests und "
-    "Spikes, nicht als Schritt dieses Ablaufs. Was Sie hier sehen, ist also mit "
-    "demselben Verfahren geprüft, mit dem gerechnet wurde; Diskretisierung und "
-    "Glättung sind damit nicht bestätigt. Zur Größenordnung: Am Zugstab lag die "
-    "Auslastung auf dem Netz 12,5 Prozent **höher** als auf dem Voxelmodell."
+    "Der Nachweis am fertigen Netz rechnet mit derselben Festigkeitsformel und "
+    "demselben Werkstoff wie die Optimierung; unabhängig sind nur Diskretisierung "
+    "und Geometrie. Und seine Auswertevorschrift ist **nicht geeicht**: Gemessen "
+    "am Testteil hängt die Auslastung dort kaum von der Netzfeinheit ab (0,836 "
+    "bei 2 mm gegen 0,806 bei 1 mm Elementen), aber stark von der Vorschrift -- "
+    "eine Zone von 10 statt 6 mm halbiert sie. Der rohe Spitzenwert ist eine "
+    "Singularität an der Kante. Eine Abweichung zum Voxelmodell ist damit noch "
+    "kein Urteil über das Bauteil."
 )
 # Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die
 # erste verworfen wird (einmaliger Aufbau) und drei Werte einen Median haben,

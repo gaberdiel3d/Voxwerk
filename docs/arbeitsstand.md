@@ -1203,6 +1203,36 @@ Tetraeder haben Mittenknoten.
 **Offen bleibt:** die Auswertevorschrift am Netz zu eichen. Dafür
 braucht es Versuche, nicht Rechnungen.
 
+### Die Wechselwirkung der Versagensmoden, als Auskunft (24.10.2026)
+
+Der letzte Punkt der Durchsicht. Das Maximalspannungs-Kriterium stellt
+jede der fünf Moden einzeln gegen ihre Festigkeit und nimmt die größte.
+Es sieht damit nicht, dass **Querzug und Zwischenschichtschub auf
+dieselbe Schwachstelle wirken**: Der eine zieht die Grenzfläche
+zwischen zwei Schichten auseinander, der andere schiebt sie
+gegeneinander.
+
+**Das Kriterium bleibt, wie es ist**, und zwar nicht aus Bequemlichkeit:
+Das Konzept legt es fest und lässt Tsai-Wu oder Hoffman erst zu, "wenn
+Messungen des Nutzers eine Wechselwirkung zeigen". Ohne Versuche am
+eigenen Werkstoff wäre jede Wahl geraten -- und sie würde über die
+Sicherheit entscheiden.
+
+**Was dazukommt, ist eine Zahl im Bericht:**
+
+    f_w = sqrt((sigma_zz+/Zt)^2 + (tau/S)^2)
+
+Sie braucht **keinen neuen Kennwert** (Zt und S stehen im Profil) und
+kostet nichts (dieselben Spannungen, dieselbe Glättung, dieselbe
+Stelle). Sie liegt zwischen dem Maximum der beiden Moden und dessen
+Wurzel-zwei-fachem: gleich, wenn nur eine wirkt, am höchsten, wenn
+beide gleich stark sind. Damit sieht ein Nutzer, **ob ihn die
+Vereinfachung überhaupt betrifft** -- und das ist die Antwort auf die
+Frage, ob sich Versuche lohnen.
+
+Druck quer zur Schicht zählt nicht mit: Er presst die Schichten
+zusammen und delaminiert nicht.
+
 ---
 
 ## Eigene Fehler und was daraus folgt

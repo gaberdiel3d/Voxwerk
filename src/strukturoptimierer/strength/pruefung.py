@@ -49,7 +49,12 @@ from strukturoptimierer.strength.auswertung import (
 )
 from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
 from strukturoptimierer.strength.spannung import elementspannungen, spannungsskalierung
-from strukturoptimierer.strength.versagen import MODEN, auslastung, fuehrende_mode
+from strukturoptimierer.strength.versagen import (
+    MODEN,
+    auslastung,
+    auslastung_mit_wechselwirkung,
+    fuehrende_mode,
+)
 
 # Die drei Materialstufen aus der Streuung im Profil. Entschieden wird mit
 # "mittel", gewarnt wird mit "niedrig" -- so steht es im Konzept.
@@ -73,6 +78,15 @@ class Stufenbefund:
     spitze: Spitzenbefund
     mode: str
     in_geschuetzt: float
+    mit_wechselwirkung: float = 0.0
+    """Querzug und Schub quadratisch ueberlagert, an derselben Stelle.
+
+    **Keine Entscheidung, eine Auskunft.** Das Konzept legt das
+    Maximalspannungs-Kriterium fest und lässt Tsai-Wu oder Hoffman erst
+    zu, "wenn Messungen des Nutzers eine Wechselwirkung zeigen". Bis
+    dahin zeigt diese Zahl, wie viel die Vereinfachung ausmacht -- und
+    sie kostet nichts, weil sie aus denselben Spannungen kommt.
+    """
 
     @property
     def wert(self) -> float:
@@ -103,6 +117,17 @@ class Festigkeitspruefung:
                 f"Die Stufe muss eine von {', '.join(STUFEN)} sein, angegeben ist '{stufe}'."
             )
         werte = [b.wert for b in self.befunde if b.stufe == stufe]
+        return max(werte) if werte else 0.0
+
+    @property
+    def mit_wechselwirkung(self) -> float:
+        """Die hoechste Auslastung mit ueberlagerten Moden, alle Stufen.
+
+        Zum Vergleich mit `auslastung()`. Liegt sie darueber, haette eine
+        Wechselwirkung Folgen -- das ist der Fall, in dem sich Messungen
+        lohnen.
+        """
+        werte = [b.mit_wechselwirkung for b in self.befunde]
         return max(werte) if werte else 0.0
 
     @property
@@ -291,6 +316,15 @@ def pruefe_festigkeit(
 
             geglaettet = glaette_elementwerte(g, gitter, materiell)
             geschuetzt = aufgabe.zonen.fest & materiell
+
+            # Dieselbe Stelle, dieselbe Glaettung -- nur die Moden anders
+            # verrechnet. So sind die beiden Zahlen vergleichbar.
+            mit_ww = glaette_elementwerte(
+                auslastung_mit_wechselwirkung(spannungen, werkstoff) * materiell,
+                gitter,
+                materiell,
+            )
+            bewertbar = materiell & ~nicht_bewerten
             befunde.append(
                 Stufenbefund(
                     stufe=stufe,
@@ -299,6 +333,9 @@ def pruefe_festigkeit(
                     mode=MODEN[int(moden[spitze.element])],
                     in_geschuetzt=(
                         float(geglaettet[geschuetzt].max()) if np.any(geschuetzt) else 0.0
+                    ),
+                    mit_wechselwirkung=(
+                        float(mit_ww[bewertbar].max()) if np.any(bewertbar) else 0.0
                     ),
                 )
             )
