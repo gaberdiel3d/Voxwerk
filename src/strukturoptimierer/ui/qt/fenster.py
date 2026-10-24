@@ -36,11 +36,15 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
-    finde_materialordner,
+    eigene_profile,
     lies_konfiguration,
+    profilquellen,
     vorgabenwarnungen,
 )
-from strukturoptimierer.config.material import finde_profil, lies_profil
+from strukturoptimierer.config.material import (
+    finde_profil_in_quellen,
+    profilnamen_aus_quellen,
+)
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.projekt import SPUREN
@@ -177,6 +181,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.pfad: Path | None = None
         self.konfiguration = None
         self.aufbau = None
+        # Das Bauteil ohne Aufgabe -- gesetzt, solange ein Entwurf noch
+        # kein Lager hat und nur angesehen werden kann.
+        self.vorschau = None
         self.gezeigt: dict[str, int] = {}
         self._laufwerk: Laufwerk | None = None
         self._ergebnisnetz: Path | None = None
@@ -223,6 +230,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _baue_menue(self) -> None:
         datei = self.menuBar().addMenu("&Datei")
+
+        # **Der Einstieg für ein neues Bauteil.** Bis zum 24.10.2026 gab
+        # es ihn nicht: Das Menü kannte nur "Öffnen" mit dem Filter
+        # `*.yaml`, und wer anfangen wollte, musste die Konfiguration von
+        # Hand schreiben. Gemeldet vom Nutzer beim ersten Durchklicken.
+        neu = QtGui.QAction("&Neu aus 3D-Modell ...", self)
+        neu.setShortcut(QtGui.QKeySequence.StandardKey.New)
+        neu.triggered.connect(self._neu_aus_modell)
+        datei.addAction(neu)
+
         oeffnen = QtGui.QAction("&Öffnen ...", self)
         oeffnen.setShortcut(QtGui.QKeySequence.StandardKey.Open)
         oeffnen.triggered.connect(self._oeffnen_waehlen)
@@ -511,6 +528,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
         anordnung.addWidget(senkrecht)
         self.ansicht.add_axes()
         self.ansicht.track_click_position(self._angeklickt, side="left")
+
+        # **Gedreht wird mit dem Mausrad, nicht mit der linken Taste.**
+        # Vorher lagen Markieren und Drehen beide auf links: Wer eine
+        # Fläche anklickte, drehte das Teil mit und musste danebenklicken,
+        # damit es aufhörte (gemeldet vom Nutzer am 24.10.2026).
+        #
+        # Die linke Taste ganz abzuschalten geht nicht -- `None` bedeutet
+        # bei pyvista "Vorgabeverhalten", und die Liste kennt nur dolly,
+        # environment_rotate, pan, rotate und spin. Schieben ist davon
+        # das Harmloseste: Ein Klick zum Markieren verschiebt nichts, und
+        # wer mit gedrückter Taste zieht, verschiebt das Bild statt es zu
+        # verdrehen.
+        self.ansicht.enable_custom_trackball_style(left="pan", middle="rotate", right="dolly")
         return rahmen
 
     # ----------------------------------------------------------------- #
@@ -615,6 +645,70 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         if name:
             self.oeffne(Path(name))
+
+    def _neu_aus_modell(self) -> None:
+        """Legt aus einem STEP oder STL einen Entwurf an.
+
+        **Der Entwurf trägt noch kein Lager und keine Kraft.** Eines zu
+        erfinden wäre genau der stille Vorgabewert, den das Projekt
+        verbietet -- und zwar bei der Angabe, die über das ganze
+        Ergebnis entscheidet. Stattdessen steht das Teil in der
+        3D-Ansicht, und beides wird angeklickt.
+        """
+        from strukturoptimierer.ui.entwurf import MODELLENDUNGEN, entwurf_aus_modell
+
+        muster = " ".join(f"*{e}" for e in MODELLENDUNGEN)
+        name, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, uebersetze("3D-Modell öffnen"), "", f"3D-Modell ({muster})"
+        )
+        if not name:
+            return
+        modell = Path(name)
+
+        einheit: str | None = None
+        if modell.suffix.lower() == ".stl":
+            # **STL trägt keine Einheit.** Millimeter anzunehmen wäre
+            # geraten; der Leser lehnt es aus demselben Grund ab.
+            einheiten = ("mm", "cm", "m", "inch")
+            gewaehlt, ok = QtWidgets.QInputDialog.getItem(
+                self,
+                uebersetze("Längeneinheit"),
+                uebersetze(
+                    "STL enthält keine Einheit -- die Datei besteht nur aus Zahlen.\n"
+                    "In welcher Einheit ist das Modell gezeichnet?"
+                ),
+                list(einheiten),
+                0,
+                False,
+            )
+            if not ok:
+                return
+            einheit = gewaehlt
+
+        try:
+            entwurf = entwurf_aus_modell(modell, quellen=profilquellen(None), einheit=einheit)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Neu aus 3D-Modell"), str(fehler))
+            return
+
+        # Die Konfiguration gehört neben das Modell; geschrieben wird sie
+        # erst beim Speichern, wenn Lager und Kraft stehen.
+        self.pfad = modell.with_suffix(".yaml")
+        self.konfiguration = entwurf
+        self._fuelle_felder()
+        self._setze_bedienbar(True)
+        self._uebernehmen()
+        self._zeige_was_fehlt()
+
+    def _zeige_was_fehlt(self) -> None:
+        """Sagt in der Statuszeile, was bis zum Rechnen noch fehlt."""
+        from strukturoptimierer.ui.entwurf import was_fehlt
+
+        if self.konfiguration is None:
+            return
+        offen = was_fehlt(self.konfiguration)
+        if offen:
+            self.statusBar().showMessage(uebersetze(offen[0]))
 
     def oeffne(self, pfad: Path) -> None:
         """Liest eine Konfiguration und baut die Aufgabe auf."""
@@ -858,16 +952,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         soll nicht auf die Platte warten, und vierzehn kleine
         YAML-Dateien kosten nichts.
         """
+        # **Aus allen Quellen**, nicht nur aus dem Projektordner: die
+        # mitgelieferten, die eigenen und die neben der Konfiguration.
+        # Vorher wurde nur neben der Konfiguration gesucht -- eine
+        # installierte Fassung fand damit gar nichts.
         self._profile = {}
-        try:
-            ordner = finde_materialordner(Path(self.pfad))
-            namen = liste_profilnamen(ordner)
-        except ValueError:
-            namen = ()
-            ordner = None
-        for name in namen:
+        quellen = profilquellen(self.pfad)
+        for name in profilnamen_aus_quellen(quellen):
             try:
-                self._profile[name] = lies_profil(ordner / f"{name}.yaml")
+                self._profile[name] = finde_profil_in_quellen(name, quellen)[0]
             except ValueError:
                 # Ein unlesbares Profil darf die Liste nicht verhindern;
                 # waehlbar ist es dann nicht.
@@ -926,7 +1019,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if name == self.konfiguration.material_name and self._material_entwurf is None:
             return
         try:
-            profil = finde_profil(name, finde_materialordner(Path(self.pfad)))
+            profil = finde_profil_in_quellen(name, profilquellen(self.pfad))[0]
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, "Materialprofil", str(fehler))
             return
@@ -963,20 +1056,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         if self.konfiguration is None or self.pfad is None:
             return
-        # **Dorthin, wo die Profile herkommen.** Ein eigenes `materials/`
-        # neben der Konfiguration haette den gemeinsamen Ordner verdeckt:
-        # Der Leser sucht von der Datei nach oben und findet dann das
-        # naehere -- ein Profil, das der Nutzer nie dort hingelegt hat.
-        # Gibt es keinen Ordner, entsteht er neben der Konfiguration.
-        try:
-            ordner = finde_materialordner(Path(self.pfad))
-        except ValueError:
-            ordner = Path(self.pfad).parent / "materials"
+        # **In den eigenen Ordner.** Wer ein Filament einmal vermessen
+        # hat, will es in jedem Projekt wiederfinden. Die mitgelieferten
+        # Profile liegen seit dem 24.10.2026 im Paket -- dorthin zu
+        # schreiben hiesse, in die Installation zu schreiben, und beim
+        # naechsten Update waere es weg.
+        ordner = eigene_profile()
         name, ok = QtWidgets.QInputDialog.getText(
             self,
             "Profil speichern",
-            "Dateiname des Profils (ein neuer Name legt ein eigenes Profil an;\n"
-            "der alte überschreibt es für **alle** Projekte, die es nennen):",
+            f"Dateiname des Profils. Gespeichert wird nach\n{ordner}\n"
+            "und gilt damit für alle Projekte; ein vorhandener Name wird ersetzt:",
             text=self.konfiguration.material_name,
         )
         if not ok or not name.strip():
@@ -1217,6 +1307,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             return
 
+        # **Ein Entwurf ohne Lager laesst sich nicht aufbauen** -- eine
+        # Aufgabe verlangt mindestens einen Lastfall, und das schuetzt
+        # den Loeser. Sichtbar sein muss das Teil trotzdem: Lager und
+        # Kraefte werden ja angeklickt.
+        from strukturoptimierer.ui.entwurf import was_fehlt
+
+        if was_fehlt(self.aktuelle_konfiguration()):
+            self._zeige_vorschau()
+            return
+
         self.statusBar().showMessage("Bauteil wird voxelisiert ...")
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
         QtWidgets.QApplication.processEvents()
@@ -1276,6 +1376,55 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"{_anzahl(z.get('lastfaelle', 0), uebersetze('Lastfall'), uebersetze('Lastfälle'))}"
         )
 
+    def _zeige_vorschau(self) -> None:
+        """Zeigt das Bauteil allein -- der Entwurf ist noch nicht vollstaendig."""
+        from strukturoptimierer.geometry_in.aufbau import lade_vorschau
+        from strukturoptimierer.ui.qt.szene import zeichne_vorschau
+
+        self.statusBar().showMessage(uebersetze("Bauteil wird geladen ..."))
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        QtWidgets.QApplication.processEvents()
+        try:
+            self.vorschau = lade_vorschau(self.aktuelle_konfiguration(), self._gewaehlte_lage())
+        except (OSError, ValueError, RuntimeError) as fehler:
+            self.statusBar().showMessage(uebersetze("Das Bauteil ließ sich nicht laden."))
+            QtWidgets.QMessageBox.critical(self, uebersetze("Bauteil"), str(fehler))
+            return
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+
+        self.aufbau = None
+        self._knopf_lasten.setEnabled(True)
+        self.gezeigt = zeichne_vorschau(self.ansicht, self.vorschau)
+        self._zeige_markierungen()
+        QtCore.QTimer.singleShot(0, self._kamera_einpassen)
+        self._zeige_was_fehlt()
+
+    def _zeige_markierungen(self) -> None:
+        """Die vorgemerkten Lager, Kraefte und Zonen ins Bild.
+
+        **Aus `aktuelle_konfiguration()`**, nicht aus `self._neue`: Dort
+        stecken die Markierungen schon als fertige Angaben, und die
+        Umrechnung steht damit an einer Stelle (Lektion 27).
+        """
+        from strukturoptimierer.ui.qt.szene import zeichne_markierungen
+
+        if self.vorschau is None or self.konfiguration is None:
+            return
+        try:
+            self.gezeigt.update(
+                zeichne_markierungen(
+                    self.ansicht,
+                    self.vorschau.system,
+                    self.vorschau.geometrie,
+                    self.aktuelle_konfiguration(),
+                )
+            )
+        except (ValueError, RuntimeError) as fehler:
+            # Eine Markierung, die sich nicht zeichnen laesst, darf das
+            # Bild nicht wegnehmen -- sie steht trotzdem in der Liste.
+            self._protokolliere(f"Markierung nicht darstellbar: {fehler}")
+
     def _zeige_modell(self) -> None:
         """Bauteil, geschützte Bereiche, Lager und Kräfte -- siehe `szene`."""
         if self.aufbau is None:
@@ -1297,6 +1446,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is not None:
             self.ansicht.reset_camera()
 
+    @property
+    def _system(self):
+        """Das Druckkoordinatensystem -- aus dem Aufbau oder der Vorschau.
+
+        **Eine Quelle, nicht zwei.** Markiert wird gerade dann, wenn es
+        noch keine Aufgabe gibt: Das Lager entsteht ja durch den Klick.
+        Vorher stieg `_angeklickt` bei fehlendem Aufbau wortlos aus --
+        der Klick verpuffte, und es gab keinen Weg zu einem Lager.
+        """
+        if self.aufbau is not None:
+            return self.aufbau.system
+        if self.vorschau is not None:
+            return self.vorschau.system
+        return None
+
     def _angeklickt(self, *_args) -> None:
         """Ein Klick in der Modellansicht -- Lager, Kraft oder Bettflaeche.
 
@@ -1306,7 +1470,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gerechnet.
         """
         art = self._markiermodus.currentText()
-        if art == "aus" or self.aufbau is None:
+        if art == "aus":
+            return
+        # **Auch in der Vorschau.** Markiert wird gerade dann, wenn es
+        # noch keine Aufgabe gibt -- das Lager entsteht ja durch den
+        # Klick. Vorher stand hier `self.aufbau is None`, und der Klick
+        # verpuffte wortlos.
+        if self._system is None:
+            self.statusBar().showMessage(uebersetze("Es ist kein Bauteil geladen."), 4000)
             return
 
         treffer = self._picke()
@@ -1314,13 +1485,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.statusBar().showMessage("Daneben -- es wurde keine Fläche getroffen.", 4000)
             return
         ort, normale = treffer
+        vorher = len(self._neue)
 
         try:
             if art == "bettflaeche":
                 name = self._frage_nach_namen("Bettfläche", f"richtung{len(self._neue) + 1}")
                 if name is None:
                     return
-                flaeche = bettflaeche_aus_klick(self.aufbau.system, ort, normale, name=name)
+                flaeche = bettflaeche_aus_klick(self._system, ort, normale, name=name)
                 self._neue.append(("bettflaeche", flaeche, None, None))
                 self.statusBar().showMessage(
                     f"Bettfläche '{flaeche.name}' vorgemerkt: Punkt "
@@ -1334,7 +1506,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.warning(self, "Markieren", str(fehler))
             return
 
+        # **Nur protokollieren, wenn wirklich etwas dazukam.** Wer den
+        # Markierdialog abbricht, hat nichts markiert -- hier stand
+        # `self._neue[-1]` ohne Prüfung, und bei leerer Liste flog ein
+        # IndexError aus dem Klickempfänger heraus. Gesehen beim ersten
+        # Markierversuch am 24.10.2026.
+        if len(self._neue) <= vorher:
+            return
         self._protokolliere(f"Markiert: {self._neue[-1][0]} -- {self.statusBar().currentMessage()}")
+        # **Sofort sichtbar.** Vorher erschien eine Markierung erst nach
+        # "Übernehmen" -- und das braucht eine vollständige Aufgabe. Im
+        # Entwurf setzte man das erste Lager also blind.
+        self._zeige_markierungen()
 
     def _markiere_mit_zone(self, art: str, ort, normale) -> None:
         """Lager, Kraft oder geschützter Bereich -- samt Offset.
@@ -1374,16 +1557,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         zone = None
         if isinstance(fund, Zylinderfund):
-            auswahl = flaeche_aus_fund(self.aufbau.system, fund)
+            auswahl = flaeche_aus_fund(self._system, fund)
             if offset > 0.0:
-                zone = wandung_aus_fund(self.aufbau.system, fund, wandstaerke_mm=offset)
+                zone = wandung_aus_fund(self._system, fund, wandstaerke_mm=offset)
             beschreibung = f"{'Loch' if fund.loch else 'Zapfen'} r = {fund.radius_mm:.3f} mm"
         else:
-            auswahl = auswahl_aus_klick(self.aufbau.system, ort, normale, art="ebene")
+            auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
             if offset > 0.0 and isinstance(fund, Ebenenfund):
-                zone = zone_aus_ebene(
-                    self.aufbau.system, fund, offset_mm=offset, seite=dialog.seite()
-                )
+                zone = zone_aus_ebene(self._system, fund, offset_mm=offset, seite=dialog.seite())
             beschreibung = f"Ebene durch {_punkttext(auswahl.werte['punkt_mm'])}"
 
         if art == "geschuetzt":
@@ -1473,7 +1654,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         getroffenen Punkt entfernt, und das naechste Mittel kann zu
         einer ganz anderen Flaeche gehoeren.
         """
-        gedreht = self.aufbau.system.netz_hin(self.aufbau.geometrie.netz)
+        # **Aus Aufbau oder Vorschau.** Angeklickt wird gerade dann, wenn
+        # es noch keine Aufgabe gibt -- das Lager entsteht ja erst durch
+        # den Klick.
+        quelle = self.aufbau if self.aufbau is not None else self.vorschau
+        gedreht = quelle.system.netz_hin(quelle.geometrie.netz)
         punkte = np.asarray(gedreht.vertices, dtype=np.float64)
         dreiecke = np.asarray(gedreht.faces, dtype=np.int64)
         return punkte, dreiecke, naechstes_dreieck(punkte, dreiecke, ort)
@@ -1585,6 +1770,22 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.konfiguration is None or self.pfad is None:
             return
         if self._laufwerk is not None and self._laufwerk.isRunning():
+            return
+
+        # **Ein Entwurf ohne Lager und Kraft ist nicht zu rechnen.** Der
+        # Leser lehnt ihn ab; hier steht, was zu tun ist, statt einer
+        # Abbruchspur.
+        from strukturoptimierer.ui.entwurf import was_fehlt
+
+        offen = was_fehlt(self.aktuelle_konfiguration())
+        if offen:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Generieren"),
+                uebersetze("Die Aufgabe ist noch nicht vollständig:")
+                + "\n\n- "
+                + "\n- ".join(uebersetze(satz) for satz in offen),
+            )
             return
         if self._veraltet:
             antwort = QtWidgets.QMessageBox.question(
@@ -1762,6 +1963,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _speichern_jetzt(self) -> None:
         if self.konfiguration is None or self.pfad is None:
             return
+
+        # **Keine Datei, die der Leser gleich wieder ablehnt.** Ein
+        # Entwurf ohne Lager laesst sich schreiben, aber nicht mehr
+        # oeffnen -- der Nutzer haette eine Datei und keinen Weg zurueck.
+        from strukturoptimierer.ui.entwurf import was_fehlt
+
+        offen = was_fehlt(self.aktuelle_konfiguration())
+        if offen:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Speichern"),
+                uebersetze("Die Aufgabe ist noch nicht vollständig und wäre nicht lesbar:")
+                + "\n\n- "
+                + "\n- ".join(uebersetze(satz) for satz in offen),
+            )
+            return
+
         name, _ = QtWidgets.QFileDialog.getSaveFileName(
             self, "Konfiguration speichern", str(self.pfad), "Konfiguration (*.yaml)"
         )

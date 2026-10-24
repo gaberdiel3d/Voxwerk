@@ -24,7 +24,10 @@ WURZEL = Path(__file__).resolve().parents[1]
 
 from test_projekt import KONFIGURATION  # noqa: E402  (dieselbe kleinste Aufgabe)
 
-from strukturoptimierer.config.lesen import datei_hash  # noqa: E402
+from strukturoptimierer.config.lesen import (  # noqa: E402
+    datei_hash,
+    mitgelieferte_profile,
+)
 
 
 @pytest.fixture
@@ -35,7 +38,9 @@ def projekt(tmp_path: Path) -> Path:
     datei = tmp_path / "lauf.yaml"
     datei.write_text(KONFIGURATION, encoding="utf-8")
     (tmp_path / "materials").mkdir()
-    shutil.copy(WURZEL / "materials" / "pla_basic.yaml", tmp_path / "materials" / "pla_basic.yaml")
+    shutil.copy(
+        mitgelieferte_profile() / "pla_basic.yaml", tmp_path / "materials" / "pla_basic.yaml"
+    )
     return datei
 
 

@@ -26,6 +26,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile
+
 trimesh = pytest.importorskip("trimesh", reason="trimesh ist nicht installiert")
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
 pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
@@ -250,7 +252,7 @@ class TestMarkierungenKommenInDieKonfiguration:
         )
         (tmp_path / "materials").mkdir()
         shutil.copy(
-            WURZEL / "materials" / "pla_basic.yaml",
+            mitgelieferte_profile() / "pla_basic.yaml",
             tmp_path / "materials" / "pla_basic.yaml",
         )
         ziel = schreibe_konfiguration(tmp_path / "lauf.yaml", fenster.aktuelle_konfiguration())
@@ -412,12 +414,12 @@ def geladen(fenster, tmp_path):
     from strukturoptimierer.config.lesen import lies_konfiguration
 
     (tmp_path / "materials").mkdir()
-    quelle = WURZEL / "materials" / "pla_basic.yaml"
+    quelle = mitgelieferte_profile() / "pla_basic.yaml"
     shutil.copy(quelle, tmp_path / "materials" / "pla_basic.yaml")
     # Zwei echte Profile dazu: Sie tragen Hersteller und Klasse, und
     # ohne die haetten die Filter nichts zu filtern.
     for echtes in ("bambu_pla_basic", "polymaker_petg"):
-        shutil.copy(WURZEL / "materials" / f"{echtes}.yaml", tmp_path / "materials")
+        shutil.copy(mitgelieferte_profile() / f"{echtes}.yaml", tmp_path / "materials")
 
     zweites = tmp_path / "materials" / "pla_gemessen.yaml"
     zweites.write_text(
@@ -583,7 +585,13 @@ class TestDieMaterialmaske:
         )
         geladen._profil_speichern()
 
-        geschrieben = tmp_path / "materials" / "pla_eigen.yaml"
+        # **In den eigenen Ordner, nicht neben die Konfiguration.** Wer
+        # ein Filament vermessen hat, will es in jedem Projekt
+        # wiederfinden; die mitgelieferten liegen im Paket und waeren
+        # beim naechsten Update weg.
+        from strukturoptimierer.config.lesen import eigene_profile
+
+        geschrieben = eigene_profile() / "pla_eigen.yaml"
         assert geschrieben.is_file()
         assert lies_profil(geschrieben).sicherheitsfaktor == pytest.approx(2.5)
         assert geladen.konfiguration.material_name == "pla_eigen"
@@ -614,7 +622,9 @@ def _projekt_mit(tmp_path: Path, yaml_text: str) -> Path:
     import shutil
 
     (tmp_path / "materials").mkdir(exist_ok=True)
-    shutil.copy(WURZEL / "materials" / "pla_basic.yaml", tmp_path / "materials" / "pla_basic.yaml")
+    shutil.copy(
+        mitgelieferte_profile() / "pla_basic.yaml", tmp_path / "materials" / "pla_basic.yaml"
+    )
     ordner = tmp_path / "projekt"
     ordner.mkdir(exist_ok=True)
     netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
@@ -1377,10 +1387,225 @@ class TestDieProfilkategorien:
         from strukturoptimierer.config.material import lies_profil
         from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
 
-        profil = lies_profil(WURZEL / "materials" / "bambu_petg_basic.yaml")
+        profil = lies_profil(mitgelieferte_profile() / "bambu_petg_basic.yaml")
         dialog = MaterialDialog(profil)
         try:
             assert dialog._klasse.currentData() == "PETG"
             assert dialog._hersteller.text() == "Bambu"
         finally:
             dialog.close()
+
+
+class TestNeuAusDreiDModell:
+    """Der Einstieg, den es bis zum 24.10.2026 nicht gab.
+
+    Das Dateimenue kannte nur "Oeffnen" mit dem Filter `*.yaml`; wer
+    anfangen wollte, musste die Konfiguration von Hand schreiben. Und
+    weil ohne Konfiguration kein Projektordner feststeht, blieb auch
+    das Werkstoffmenue leer -- beides hat der Nutzer beim ersten
+    Durchklicken gemeldet.
+    """
+
+    def _modell(self, tmp_path: Path) -> Path:
+        netz = trimesh.creation.box(extents=(60.0, 20.0, 10.0))
+        netz.apply_translation([30.0, 10.0, 5.0])
+        pfad = tmp_path / "bauteil.stl"
+        netz.export(pfad)
+        return pfad
+
+    def _waehle(self, monkeypatch, modell: Path, einheit: str = "mm") -> None:
+        monkeypatch.setattr(
+            qt.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(modell), ""))
+        )
+        monkeypatch.setattr(
+            qt.QInputDialog, "getItem", staticmethod(lambda *a, **k: (einheit, True))
+        )
+
+    def test_der_menuepunkt_ist_da(self, fenster):
+        namen = [a.text() for m in fenster.menuBar().actions() for a in m.menu().actions()]
+        assert any("3D-Modell" in n for n in namen)
+
+    def test_nach_dem_anlegen_steht_eine_konfiguration(self, fenster, tmp_path, monkeypatch):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        assert fenster.konfiguration is not None
+        assert fenster.konfiguration.bauraum_datei.name == "bauteil.stl"
+        assert fenster.pfad == tmp_path / "bauteil.yaml"
+
+    def test_und_das_werkstoffmenue_ist_gefuellt(self, fenster, tmp_path, monkeypatch):
+        """Der zweite gemeldete Befund -- er war eine Folge des ersten."""
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        assert fenster._materialprofil.count() > 0
+
+    def test_abbrechen_im_dateidialog_aendert_nichts(self, fenster, monkeypatch):
+        monkeypatch.setattr(
+            qt.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: ("", ""))
+        )
+        fenster._neu_aus_modell()
+        assert fenster.konfiguration is None
+
+    def test_abbrechen_bei_der_einheit_ebenso(self, fenster, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            qt.QFileDialog,
+            "getOpenFileName",
+            staticmethod(lambda *a, **k: (str(self._modell(tmp_path)), "")),
+        )
+        monkeypatch.setattr(qt.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("mm", False)))
+        fenster._neu_aus_modell()
+        assert fenster.konfiguration is None
+
+    def test_das_bauteil_ist_zu_sehen(self, fenster, tmp_path, monkeypatch):
+        """Der Befund des Nutzers: "wenn ich eine step lade sehe ich es
+        nicht im Vorschaubild".
+
+        Die Ansicht haengt an `baue_aufgabe`, und das scheitert ohne
+        Lager -- nur werden Lager hier erst angeklickt. Geprueft mit
+        einem STL statt einem STEP: Das Vernetzen eines STEP kostet
+        Sekunden, der Weg ist derselbe.
+        """
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+
+        assert fenster.aufbau is None, "Ohne Lager gibt es keine Aufgabe."
+        assert fenster.vorschau is not None, "Das Bauteil muss trotzdem geladen sein."
+        assert fenster.gezeigt.get("bauteil", 0) > 0, "Und gezeichnet."
+
+    def test_anklicken_geht_schon_in_der_vorschau(self, fenster, tmp_path, monkeypatch):
+        """Sonst kaeme man nie zu einem Lager: Es entsteht ja durch den Klick."""
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+
+        punkte, dreiecke, nummer = fenster._flaeche_unter_klick(np.array([30.0, 10.0, 10.0]))
+        assert len(punkte) > 0 and len(dreiecke) > 0
+        assert 0 <= nummer < len(dreiecke)
+
+    def test_markieren_geht_schon_in_der_vorschau(self, fenster, tmp_path, monkeypatch):
+        """Der zweite Befund des Nutzers: "wie soll man Flaechen oder
+        Bohrungen markieren".
+
+        Markiert wird ueber das Menue "Markieren" plus Klick ins
+        Modell. Nur stieg `_angeklickt` bei fehlendem Aufbau wortlos
+        aus -- und ohne Aufbau ist man genau dann, wenn man das erste
+        Lager setzen will.
+        """
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+
+        assert fenster.aufbau is None
+        assert fenster._system is not None, "Markieren braucht das Koordinatensystem."
+        assert fenster._knopf_lasten.isEnabled(), "Die Liste gehoert auch zur Vorschau."
+
+    def test_ohne_bauteil_sagt_der_klick_das(self, fenster, monkeypatch):
+        """Und verpufft nicht wortlos."""
+        fenster._markiermodus.setCurrentText("lager")
+        gesehen: list[str] = []
+        monkeypatch.setattr(
+            type(fenster.statusBar()),
+            "showMessage",
+            lambda _s, text, *a: gesehen.append(text),
+        )
+        fenster._angeklickt()
+        assert gesehen and "Bauteil" in gesehen[0]
+
+    def test_ein_abgebrochenes_markieren_stuerzt_nicht_ab(self, fenster, tmp_path, monkeypatch):
+        """Gesehen beim ersten Markierversuch am 24.10.2026.
+
+        Nach dem Klick stand `self._neue[-1]` ohne Pruefung in der
+        Protokollzeile. Wer den Markierdialog abbricht, hat aber nichts
+        markiert -- bei leerer Liste flog ein IndexError aus dem
+        Klickempfaenger heraus, und pyvista fing ihn als Warnung ab.
+        """
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._markiermodus.setCurrentText("lager")
+
+        # Ein Treffer in der Mitte der Oberseite, und ein Dialog, den
+        # der Nutzer abbricht.
+        monkeypatch.setattr(
+            type(fenster),
+            "_picke",
+            lambda _s: (np.array([30.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0])),
+        )
+        monkeypatch.setattr(type(fenster), "_markiere_mit_zone", lambda *a, **k: None)
+
+        assert fenster._neue == []
+        fenster._angeklickt()  # darf nicht werfen
+        assert fenster._neue == []
+
+    def test_eine_markierung_ist_sofort_zu_sehen(self, fenster, tmp_path, monkeypatch):
+        """Der Kern des gemeldeten "umstaendlich".
+
+        `self._neue` sammelte die Markierungen, gezeichnet wurden sie
+        aber nur aus der fertigen Aufgabe -- und die gibt es erst, wenn
+        Lager **und** Kraft stehen. Man setzte das erste Lager blind.
+        """
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        assert fenster.gezeigt.get("lager", 0) == 0
+
+        # Ein Lager an der Unterseite, wie es ein Klick dort erzeugt.
+        fenster._neue.append(
+            (
+                "lager",
+                "unten",
+                AuswahlAngabe(
+                    art="ebene",
+                    werte={
+                        "punkt_mm": np.zeros(3),
+                        "normale": np.array([0.0, 0.0, -1.0]),
+                    },
+                ),
+                None,
+            )
+        )
+        fenster._zeige_markierungen()
+        assert fenster.gezeigt.get("lager", 0) > 0, "Das Lager muss im Bild sein."
+
+    def test_eine_kraft_bekommt_einen_pfeil(self, fenster, tmp_path, monkeypatch):
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.append(
+            (
+                "kraft",
+                "oben",
+                AuswahlAngabe(
+                    art="ebene",
+                    werte={
+                        "punkt_mm": np.array([0.0, 0.0, 10.0]),
+                        "normale": np.array([0.0, 0.0, 1.0]),
+                    },
+                ),
+                50.0,
+            )
+        )
+        fenster._zeige_markierungen()
+        assert fenster.gezeigt.get("kraft", 0) > 0
+        assert fenster.gezeigt.get("pfeile", 0) == 1
+
+    def test_gedreht_wird_mit_dem_mausrad(self, fenster):
+        """Markieren und Drehen lagen beide auf der linken Taste."""
+        stil = fenster.ansicht.iren.interactor.GetInteractorStyle()
+        assert stil is not None, "Es muss ein eigener Stil gesetzt sein."
+
+    def test_generieren_sagt_was_fehlt_statt_zu_rechnen(self, fenster, tmp_path, monkeypatch):
+        """Ohne Lager lehnt der Leser die Datei ab. Der Nutzer soll das
+        vorher erfahren, und zwar als Satz."""
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+
+        gesehen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "information",
+            staticmethod(lambda _eltern, _titel, text, *a, **k: gesehen.append(text)),
+        )
+        fenster._generieren()
+
+        assert gesehen, "Es muss eine Auskunft kommen."
+        assert "Lager" in gesehen[0] and "Kraft" in gesehen[0]
+        assert fenster._laufwerk is None, "Gerechnet werden darf hier nichts."

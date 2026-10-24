@@ -38,8 +38,30 @@ if TYPE_CHECKING:
     from strukturoptimierer.geometry_in.aufbau import Aufbau
 
 FARBE_BAUTEIL = "lightsteelblue"
+
+FARBE_KANTE = "#2b2b2b"
+"""Die Konturkanten des Bauteils -- dunkel, damit sie auf dem hellen
+Körper und vor dem Hintergrund lesbar sind."""
+
+KNICKWINKEL_GRAD = 25.0
+"""Ab welchem Knick eine Kante gezeichnet wird.
+
+Flacher heißt: Es ist eine Rundung, und ihre Facettierung ist keine
+Kante des Bauteils. `ui/flaechen.py` nimmt für dieselbe Frage 40 Grad
+-- dort geht es darum, eine zusammenhängende Fläche **nicht** zu
+verlassen, hier darum, eine Kante zu **sehen**. Enger zu zeichnen als
+zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
+übersprungene Fläche nicht.
+"""
 FARBE_GESCHUETZT = "mediumseagreen"
-FARBE_LAGER = "darkorange"
+FARBE_LAGER = "royalblue"
+"""Blau für das Festgehaltene.
+
+Vorher Orange. Der Nutzer schlug Grün vor -- das ist aber schon die
+Farbe der geschützten Bereiche, und zwei Begriffe in derselben Farbe
+sind schlimmer als eine ungewohnte. Blau stößt sich weder am grünen
+Geschützt noch am roten Kraftpfeil (24.10.2026).
+"""
 FARBE_KRAFT = "crimson"
 FARBE_ERGEBNIS = "steelblue"
 
@@ -47,6 +69,183 @@ FARBE_ERGEBNIS = "steelblue"
 # Die Kraftbetraege taugen nicht als Laenge: 100 N und 100.000 N sollen
 # beide sichtbar sein, und die Richtung ist das, worauf es ankommt.
 PFEILANTEIL = 0.18
+
+
+DURCHSICHTIG = 0.35
+"""Wie durchsichtig das Bauteil ist, **wenn etwas darin liegt**.
+
+Geschützte Bereiche, Lagerknoten und Kraftpfeile sitzen im Körper; ohne
+Durchsicht wären sie nicht zu sehen.
+"""
+
+MASSIV = 1.0
+"""Und wenn nichts darin liegt.
+
+**Der Anlass.** In der Vorschau eines frischen Entwurfs gibt es nichts
+im Bauteil -- die Durchsicht zeigte dort nur die verdeckten Kanten der
+Rückseite. "Etwas verwirrend für jemanden, der es nie benutzt hat",
+gemeldet vom Nutzer am 24.10.2026.
+"""
+
+
+def _zeichne_bauteil(ansicht, system, geometrie, durchsichtig: bool = True) -> int:
+    """Das Bauteil selbst, in Druckkoordinaten. Gibt die Dreieckszahl zurueck.
+
+    An **einer** Stelle, weil es drei Aufrufer gibt: die volle Szene, die
+    Ergebnisszene und die Vorschau eines Entwurfs, der noch kein Lager hat.
+
+    **Mit Konturkanten.** Ein halbdurchsichtiger Koerper ohne Kanten ist
+    kaum zu erkennen -- gemeldet vom Nutzer am 24.10.2026: "in der
+    Ansicht ist das Bauteil eher schwer zu erkennen, da es keine
+    sichtbaren Kanten gibt". Gezeichnet werden **nicht** alle Dreiecke:
+    Eine STEP-Facettierung hat Hunderttausende, und das Netz daraus
+    waere schwarz. Gezeichnet werden die Kanten, an denen sich die
+    Flaeche wirklich knickt -- dieselbe Idee wie bei der Flaechensuche
+    unter dem Mauszeiger (`ui/flaechen.py`).
+    """
+    import pyvista as pv
+
+    gedreht = system.netz_hin(geometrie.netz)
+    koerper = pv.PolyData(np.asarray(gedreht.vertices), _flaechen(gedreht.faces))
+    ansicht.add_mesh(
+        koerper,
+        color=FARBE_BAUTEIL,
+        opacity=DURCHSICHTIG if durchsichtig else MASSIV,
+        name="bauteil",
+    )
+    try:
+        kanten = koerper.extract_feature_edges(
+            feature_angle=KNICKWINKEL_GRAD,
+            boundary_edges=True,
+            feature_edges=True,
+            manifold_edges=False,
+            non_manifold_edges=False,
+        )
+        if kanten.n_points:
+            ansicht.add_mesh(kanten, color=FARBE_KANTE, line_width=2, name="bauteilkanten")
+    except (RuntimeError, ValueError):
+        # Kanten sind eine Lesehilfe. Scheitern sie an einem kaputten
+        # Netz, bleibt das Bauteil trotzdem sichtbar.
+        pass
+    return int(len(gedreht.faces))
+
+
+TREFFERANTEIL = 0.5
+"""Wie nah ein Punkt des Bauteils an einer Auswahl liegen muss, als
+Anteil der Voxelkante.
+
+Dieselbe Größe, mit der der Nachweis am fertigen Netz fragt, ob eine
+Auswahl das Bauteil überhaupt trifft (`validation/am_netz.py`).
+"""
+
+
+def zeichne_markierungen(ansicht, system, geometrie, konfiguration) -> dict[str, int]:
+    """Lager, Kraefte und geschuetzte Bereiche auf dem Bauteil -- ohne Aufgabe.
+
+    **Der Anlass.** Markierungen waren bis zum 24.10.2026 unsichtbar,
+    bis "Uebernehmen" lief -- und das braucht eine vollstaendige
+    Aufgabe. Im Entwurfsablauf heisst das: Man setzt das erste Lager
+    blind und sieht es erst, wenn auch die Kraft steht. "Das Festlegen
+    der Lager und Kraefte ist etwas umstaendlich gemacht", gemeldet vom
+    Nutzer.
+
+    Gezeichnet wird auf den **Eckpunkten des Bauteilnetzes**: Welche
+    davon die Auswahl trifft, sagen dieselben Auswahlobjekte, die auch
+    das Voxelmodell und der Netznachweis benutzen. Ein Gitter braucht es
+    dafuer nicht -- und genau deshalb geht es schon in der Vorschau.
+
+    Returns:
+        Je Art die Zahl der getroffenen Punkte.
+    """
+    import pyvista as pv
+
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, _volumenauswahl
+
+    punkte = np.asarray(system.netz_hin(geometrie.netz).vertices, dtype=np.float64)
+    toleranz = TREFFERANTEIL * float(konfiguration.voxelgroesse_mm)
+    gezeigt: dict[str, int] = {}
+
+    def male(name: str, maske: np.ndarray, farbe: str) -> int:
+        getroffen = punkte[maske]
+        if getroffen.size:
+            ansicht.add_mesh(
+                pv.PolyData(getroffen),
+                color=farbe,
+                point_size=10,
+                render_points_as_spheres=True,
+                name=name,
+            )
+        return int(getroffen.shape[0])
+
+    for art, angaben, farbe in (
+        ("lager", konfiguration.lager, FARBE_LAGER),
+        ("kraft", konfiguration.kraefte, FARBE_KRAFT),
+    ):
+        maske = np.zeros(len(punkte), dtype=bool)
+        for angabe in angaben:
+            auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
+            maske |= auswahl.abstand(punkte) <= toleranz
+        gezeigt[art] = male(f"markiert_{art}", maske, farbe)
+
+    maske = np.zeros(len(punkte), dtype=bool)
+    for angabe in konfiguration.geschuetzt:
+        auswahl = _volumenauswahl(angabe.auswahl, angabe.name, system)
+        maske |= auswahl.enthaelt(punkte)
+    gezeigt["geschuetzt"] = male("markiert_geschuetzt", maske, FARBE_GESCHUETZT)
+
+    gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
+    return gezeigt
+
+
+def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float) -> int:
+    """Je Kraft ein Pfeil in Kraftrichtung, am Schwerpunkt der Auswahl.
+
+    Die Laenge richtet sich nach dem Bauteil, nicht nach dem Betrag:
+    100 N und 100.000 N sollen beide sichtbar sein, und worauf es
+    ankommt, ist die Richtung.
+    """
+    import pyvista as pv
+
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+
+    if not konfiguration.kraefte or not len(punkte):
+        return 0
+    laenge = PFEILANTEIL * float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
+    gezeichnet = 0
+    for nummer, angabe in enumerate(konfiguration.kraefte):
+        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "kraft")
+        getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
+        richtung = np.asarray(system.richtung_hin(angabe.kraft_N), dtype=np.float64)
+        betrag = float(np.linalg.norm(richtung))
+        if not getroffen.size or betrag < 1e-12:
+            continue
+        mitte = getroffen.mean(axis=0)
+        einheit = richtung / betrag
+        ansicht.add_mesh(
+            pv.Arrow(start=mitte - einheit * laenge, direction=einheit, scale=laenge),
+            color=FARBE_KRAFT,
+            name=f"kraftpfeil_{nummer}",
+        )
+        gezeichnet += 1
+    return gezeichnet
+
+
+def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
+    """Nur das Bauteil -- fuer einen Entwurf ohne Lager und Kraefte.
+
+    **Der Anlass.** Ein frisch geladenes STEP blieb unsichtbar: Die
+    Ansicht haengt an `baue_aufgabe`, und das scheitert ohne Lager. Nur
+    werden Lager im Fenster **angeklickt** -- dafuer muss das Teil erst
+    zu sehen sein. Gemeldet vom Nutzer am 24.10.2026.
+    """
+    ansicht.clear()
+    # **Massiv**: In einem frischen Entwurf liegt nichts im Bauteil, und
+    # die Durchsicht zeigt dann nur die Kanten der Rueckseite.
+    return {
+        "bauteil": _zeichne_bauteil(
+            ansicht, vorschau.system, vorschau.geometrie, durchsichtig=False
+        )
+    }
 
 
 def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
@@ -65,14 +264,7 @@ def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
     ansicht.clear()
     gezeigt: dict[str, int] = {}
 
-    gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
-    ansicht.add_mesh(
-        pv.PolyData(np.asarray(gedreht.vertices), _flaechen(gedreht.faces)),
-        color=FARBE_BAUTEIL,
-        opacity=0.35,
-        name="bauteil",
-    )
-    gezeigt["bauteil"] = int(len(gedreht.faces))
+    gezeigt["bauteil"] = _zeichne_bauteil(ansicht, aufbau.system, aufbau.geometrie)
 
     aufgabe = aufbau.aufgabe
     gitter = aufgabe.gitter

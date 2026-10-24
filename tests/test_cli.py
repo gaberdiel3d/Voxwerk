@@ -33,6 +33,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
+
 trimesh = pytest.importorskip("trimesh")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -84,7 +86,7 @@ def _lege_projekt_an(ordner: Path) -> Path:
     netz.export(ordner / "bauteil.stl")
     (ordner / "lauf.yaml").write_text(KONFIGURATION, encoding="utf-8")
 
-    quelle = Path(__file__).resolve().parents[1] / "materials" / "pla_basic.yaml"
+    quelle = mitgelieferte_profile() / "pla_basic.yaml"
     (ordner / "materials").mkdir()
     (ordner / "materials" / "pla_basic.yaml").write_text(
         quelle.read_text(encoding="utf-8"), encoding="utf-8"
@@ -537,7 +539,7 @@ def projekt_zwei_richtungen(tmp_path: Path) -> Path:
     netz.apply_translation([24.0, 16.0, 12.0])
     netz.export(ordner / "bauteil.stl")
     (ordner / "lauf.yaml").write_text(ZWEI_RICHTUNGEN, encoding="utf-8")
-    quelle = Path(__file__).resolve().parents[1] / "materials" / "pla_basic.yaml"
+    quelle = mitgelieferte_profile() / "pla_basic.yaml"
     (ordner / "materials").mkdir()
     (ordner / "materials" / "pla_basic.yaml").write_text(
         quelle.read_text(encoding="utf-8"), encoding="utf-8"
