@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from strukturoptimierer.config.material import finde_profil
+from strukturoptimierer.config.material import finde_profil_in_quellen
 from strukturoptimierer.config.pruefung import (
     abschnitt,
     lies_yaml,
@@ -358,6 +358,13 @@ class Konfiguration:
     experte: dict[str, Any] = field(default_factory=dict)
     warnungen: tuple[str, ...] = ()
     quelle: Path | None = None
+    material_quelle: Path | None = None
+    """Der Ordner, aus dem das Werkstoffprofil kam.
+
+    Gebraucht für den Bericht und für die Checkpoint-Kennung: Liegt
+    derselbe Profilname im Projektordner **und** unter den
+    mitgelieferten, ist sonst nicht zu sagen, welcher gerechnet wurde.
+    """
 
     @property
     def lastfaelle(self) -> tuple[int, ...]:
@@ -656,8 +663,19 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
 
     if "material" not in daten or not isinstance(daten["material"], str):
         raise ValueError(f"Das Feld 'material' in {wo} muss der Name eines Profils sein.")
-    ordner = Path(materialordner) if materialordner is not None else finde_materialordner(pfad)
-    material = finde_profil(daten["material"], ordner)
+    # **Alle Quellen, nicht nur der Projektordner.** Bis zum 24.10.2026
+    # wurde `materials/` neben der Konfiguration gesucht und sonst
+    # nirgends; eine installierte Fassung fand damit gar nichts.
+    if materialordner is not None:
+        # Wer den Ordner ausdruecklich angibt, hat einen bestimmten
+        # gemeint. "In keinem der durchsuchten Ordner" waere dort keine
+        # Auskunft, sondern eine Verschleierung des Tippfehlers.
+        if not Path(materialordner).is_dir():
+            raise ValueError(f"Den Materialordner '{materialordner}' gibt es nicht.")
+        quellen: tuple[Path, ...] = (Path(materialordner),)
+    else:
+        quellen = profilquellen(pfad)
+    material, material_quelle = finde_profil_in_quellen(daten["material"], quellen)
 
     experte = daten.get("experte") or {}
     if not isinstance(experte, dict):
@@ -672,6 +690,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         richtung_wahl=richtung_wahl,
         material=material,
         material_name=daten["material"],
+        material_quelle=material_quelle,
         voxelgroesse_mm=voxelgroesse,
         ziel=ziel,
         lager=lager,
@@ -701,6 +720,76 @@ def finde_materialordner(konfiguration: Path) -> Path:
         f"Neben '{konfiguration}' und darüber wurde kein Ordner 'materials' gefunden. "
         "Gib ihn mit dem Argument `materialordner` an."
     )
+
+
+#: Umgebungsvariable, mit der sich der Ordner fuer eigene Profile setzen
+#: laesst -- gebraucht von den Tests und von jedem, der ihn woanders will.
+PROFILE_UMGEBUNG = "STRUKTUROPTIMIERER_PROFILE"
+
+
+def mitgelieferte_profile() -> Path:
+    """Der Ordner mit den Profilen, die das Programm mitbringt.
+
+    **Im Paket, nicht neben dem Quelltext.** Bis zum 24.10.2026 lagen
+    die vierzehn Profile in `materials/` im Projektordner und waren
+    nicht als Paketdaten deklariert -- eine installierte Fassung haette
+    gar keine gehabt. Beim Entwickeln faellt das nie auf, weil man im
+    Projektordner arbeitet.
+    """
+    return Path(__file__).resolve().parent.parent / "materials"
+
+
+def eigene_profile() -> Path:
+    """Der Ordner fuer selbst angelegte Profile, ausserhalb des Projekts.
+
+    Wer ein Filament einmal vermessen hat, will es in **jedem** Projekt
+    wiederfinden und nicht in jedes hineinkopieren. Unter Windows liegt
+    der Ordner in `%APPDATA%`, sonst in `~/.config`; `STRUKTUROPTIMIERER_PROFILE`
+    setzt ihn woandershin.
+
+    Der Ordner muss nicht da sein -- `profilquellen` uebergeht ihn dann.
+    """
+    import os
+
+    gesetzt = os.environ.get(PROFILE_UMGEBUNG)
+    if gesetzt:
+        return Path(gesetzt)
+    basis = os.environ.get("APPDATA")
+    wurzel = Path(basis) if basis else Path.home() / ".config"
+    return wurzel / "strukturoptimierer" / "materials"
+
+
+def profilquellen(konfiguration: Path | str | None = None) -> tuple[Path, ...]:
+    """Alle Orte mit Werkstoffprofilen, der naechste zuerst.
+
+    Die Rangfolge ist die Reihenfolge: Projektordner vor eigenem Ordner
+    vor mitgeliefertem. Bei gleichem Namen gewinnt der erste -- was neben
+    dem Bauteil liegt, ist fuer dieses Bauteil gemeint.
+
+    Args:
+        konfiguration: Die Konfigurationsdatei, neben der gesucht wird.
+            Ohne Angabe entfaellt der Projektordner; das ist der Fall
+            der frisch geoeffneten Oberflaeche.
+
+    Returns:
+        Nur vorhandene Ordner, jeder genau einmal.
+    """
+    kandidaten: list[Path] = []
+    if konfiguration is not None:
+        try:
+            kandidaten.append(finde_materialordner(Path(konfiguration)))
+        except ValueError:
+            # Kein `materials/` neben der Konfiguration ist kein Fehler.
+            pass
+    kandidaten.append(eigene_profile())
+    kandidaten.append(mitgelieferte_profile())
+
+    quellen: list[Path] = []
+    for ordner in kandidaten:
+        aufgeloest = ordner.resolve() if ordner.is_dir() else ordner
+        if ordner.is_dir() and aufgeloest not in [q.resolve() for q in quellen]:
+            quellen.append(ordner)
+    return tuple(quellen)
 
 
 def datei_hash(pfad: str | Path) -> str:

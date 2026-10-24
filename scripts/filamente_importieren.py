@@ -39,6 +39,7 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL / "src"))
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
 from strukturoptimierer.config.material import schreibe_profil  # noqa: E402
 from strukturoptimierer.material.klassen import (  # noqa: E402
     ergaenze,
@@ -217,7 +218,7 @@ def main(argumente: list[str] | None = None) -> int:
     zerleger.add_argument(
         "--ordner",
         type=Path,
-        default=WURZEL / "materials",
+        default=mitgelieferte_profile(),
         help="wohin die Profile geschrieben werden (Vorgabe: materials/)",
     )
     zerleger.add_argument(

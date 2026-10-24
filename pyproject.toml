@@ -87,7 +87,10 @@ where = ["src"]
 # Fehler zurueck -- was wie Erfolg aussieht. Die strikte Einstellung
 # weiter unten lief damit ins Leere.
 [tool.setuptools.package-data]
-strukturoptimierer = ["py.typed"]
+# Die Werkstoffprofile gehoeren ins Paket: Bis zum 24.10.2026 lagen sie
+# in `materials/` im Projektordner, und eine installierte Fassung haette
+# gar keine gehabt.
+strukturoptimierer = ["py.typed", "materials/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

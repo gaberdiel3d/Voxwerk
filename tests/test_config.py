@@ -21,6 +21,7 @@ from strukturoptimierer.config import (
     lies_profil,
     schreibe_konfiguration_hash,
 )
+from strukturoptimierer.config.lesen import mitgelieferte_profile
 
 PROJEKT = Path(__file__).resolve().parents[1]
 
@@ -107,7 +108,7 @@ def schreibe(ordner: Path, aenderung) -> Path:
 
 def test_mitgeliefertes_profil_laesst_sich_lesen() -> None:
     """Das Beispielprofil aus dem Konzept muss durchgehen."""
-    profil = lies_profil(PROJEKT / "materials" / "pla_basic.yaml")
+    profil = lies_profil(mitgelieferte_profile() / "pla_basic.yaml")
     assert profil.name == "PLA Basic"
     assert profil.steifigkeit.E1_MPa == 3500.0
     assert profil.festigkeit.Zt_MPa == 25.0
@@ -181,7 +182,7 @@ def test_nicht_positiv_definite_kennwerte_werden_gemeldet(ordner: Path) -> None:
 def test_beispiel_aus_dem_konzept_laesst_sich_lesen() -> None:
     """Die Beispieldatei des Konzepts muss durchgehen."""
     k = lies_konfiguration(
-        PROJEKT / "examples" / "beispiel_konfiguration.yaml", PROJEKT / "materials"
+        PROJEKT / "examples" / "beispiel_konfiguration.yaml", mitgelieferte_profile()
     )
     assert k.version == 1
     assert [b.name for b in k.bettflaechen] == ["flach", "hochkant"]
@@ -198,7 +199,7 @@ def test_beispiel_aus_dem_konzept_warnt_vor_der_voxelgroesse() -> None:
     genau der Fall, fuer den die Warnung da ist.
     """
     k = lies_konfiguration(
-        PROJEKT / "examples" / "beispiel_konfiguration.yaml", PROJEKT / "materials"
+        PROJEKT / "examples" / "beispiel_konfiguration.yaml", mitgelieferte_profile()
     )
     assert any("Drittel" in w for w in k.warnungen)
 

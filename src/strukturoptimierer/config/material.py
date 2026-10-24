@@ -194,6 +194,49 @@ def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
     return ziel
 
 
+def finde_profil_in_quellen(name: str, quellen) -> tuple[Werkstoffprofil, Path]:
+    """Sucht ein Profil der Reihe nach in mehreren Ordnern.
+
+    Die Rangfolge steckt in der Reihenfolge der Quellen (siehe
+    `config.lesen.profilquellen`): Der erste Treffer gewinnt.
+
+    Returns:
+        Das Profil und der Ordner, aus dem es kam. Der Ordner gehoert
+        in den Bericht -- bei gleichnamigen Profilen in zwei Ordnern ist
+        sonst nicht zu sagen, welches gerechnet wurde.
+
+    Raises:
+        ValueError: wenn kein Ordner es hat. Die Meldung nennt alle
+            durchsuchten Orte und was dort liegt.
+    """
+    orte = [Path(q) for q in quellen]
+    for ordner in orte:
+        for endung in (".yaml", ".yml"):
+            kandidat = ordner / f"{name}{endung}"
+            if kandidat.is_file():
+                return lies_profil(kandidat), ordner
+    vorhanden = sorted({p.stem for ordner in orte for p in ordner.glob("*.y*ml")})
+    raise ValueError(
+        f"Das Materialprofil '{name}' gibt es in keinem der durchsuchten Ordner: "
+        + ", ".join(str(o) for o in orte)
+        + ". "
+        + (f"Vorhanden sind: {', '.join(vorhanden)}." if vorhanden else "Alle sind leer.")
+    )
+
+
+def profilnamen_aus_quellen(quellen) -> list[str]:
+    """Alle Profilnamen aus allen Quellen, sortiert und ohne doppelte.
+
+    Fuer das Auswahlmenue. Liegt derselbe Name in zwei Ordnern, steht er
+    einmal da -- gerechnet wird der aus dem naechsten Ordner, und genau
+    den liefert `finde_profil_in_quellen`.
+    """
+    namen: set[str] = set()
+    for ordner in quellen:
+        namen.update(p.stem for p in Path(ordner).glob("*.y*ml"))
+    return sorted(namen)
+
+
 def finde_profil(name: str, ordner: str | Path) -> Werkstoffprofil:
     """Sucht ein Materialprofil nach Namen im Materialordner.
 

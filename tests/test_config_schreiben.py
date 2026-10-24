@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.lesen import lies_konfiguration
+from strukturoptimierer.config.lesen import lies_konfiguration, mitgelieferte_profile
 from strukturoptimierer.config.schreiben import als_yaml, schreibe_konfiguration
 
 WURZEL = Path(__file__).resolve().parents[1]
@@ -59,7 +59,7 @@ def hin_und_zurueck(konfiguration, tmp_path: Path):
     # Die Geometriedatei muss daneben liegen, sonst findet der Leser sie nicht.
     (tmp_path / "materials").mkdir(exist_ok=True)
     (tmp_path / "materials" / "pla_basic.yaml").write_text(
-        (WURZEL / "materials" / "pla_basic.yaml").read_text(encoding="utf-8"),
+        (mitgelieferte_profile() / "pla_basic.yaml").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
     return lies_konfiguration(ziel)

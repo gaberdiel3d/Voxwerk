@@ -24,10 +24,11 @@ from pathlib import Path
 
 import pytest
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile
 from strukturoptimierer.config.material import lies_profil, schreibe_profil
 
 WURZEL = Path(__file__).resolve().parents[1]
-VORLAGE = WURZEL / "materials" / "pla_basic.yaml"
+VORLAGE = mitgelieferte_profile() / "pla_basic.yaml"
 
 
 @pytest.fixture

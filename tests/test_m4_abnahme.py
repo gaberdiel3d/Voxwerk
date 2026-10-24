@@ -17,11 +17,10 @@ kennzeichnet. Sie wird hier nachgemessen, nicht geglaubt.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pytest
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
 from strukturoptimierer.core import (
     Aufgabe,
     DruckerVorgaben,
@@ -166,7 +165,7 @@ class TestProfilAusDerDatei:
     def profil_aus_datei(self):
         from strukturoptimierer.config.material import lies_profil
 
-        pfad = Path(__file__).resolve().parents[1] / "materials" / "pla_basic.yaml"
+        pfad = mitgelieferte_profile() / "pla_basic.yaml"
         if not pfad.is_file():
             pytest.skip(f"Das mitgelieferte Profil fehlt: {pfad}")
         return lies_profil(pfad)

@@ -34,6 +34,7 @@ importieren = importlib.util.module_from_spec(_spec)
 sys.modules["filamente_importieren"] = importieren
 _spec.loader.exec_module(importieren)
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
 from strukturoptimierer.config.material import lies_profil  # noqa: E402
 from strukturoptimierer.config.profile import liste_profilnamen  # noqa: E402
 
@@ -174,7 +175,7 @@ class TestDieMitgeliefertenProfile:
     """Die Dateien, die im Ordner `materials/` liegen."""
 
     def test_jedes_laesst_sich_lesen(self):
-        ordner = WURZEL / "materials"
+        ordner = mitgelieferte_profile()
         namen = liste_profilnamen(ordner)
         assert len(namen) >= 13
         for name in namen:
@@ -183,7 +184,7 @@ class TestDieMitgeliefertenProfile:
     def test_jedes_sagt_seine_datenqualitaet_und_herkunft(self):
         """Ein Profil ohne Herkunft ist in einem halben Jahr nicht mehr
         einzuordnen."""
-        ordner = WURZEL / "materials"
+        ordner = mitgelieferte_profile()
         for name in liste_profilnamen(ordner):
             profil = lies_profil(ordner / f"{name}.yaml")
             assert profil.datenqualitaet in (1, 2, 3)
@@ -225,7 +226,7 @@ class TestDieKategorien:
 
     def test_die_mitgelieferten_profile_sind_zugeordnet(self):
         """Bis auf das handgepflegte `pla_basic`, das aelter ist."""
-        ordner = WURZEL / "materials"
+        ordner = mitgelieferte_profile()
         ohne = [
             name
             for name in liste_profilnamen(ordner)

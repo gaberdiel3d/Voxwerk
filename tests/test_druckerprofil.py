@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile
 from strukturoptimierer.config.profile import (
     Druckerprofil,
     finde_druckerprofil,
@@ -121,7 +122,7 @@ class TestListe:
 
     def test_dieselbe_liste_taugt_fuer_materialprofile(self):
         """Beide Menues zeigen dasselbe: die Dateinamen eines Ordners."""
-        assert "pla_basic" in liste_profilnamen(WURZEL / "materials")
+        assert "pla_basic" in liste_profilnamen(mitgelieferte_profile())
 
 
 class TestMitgeliefertesProfil:

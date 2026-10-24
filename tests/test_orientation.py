@@ -27,12 +27,12 @@ aber an gestellten Quadern statt an einer STEP-Datei.
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 import numpy as np
 import pytest
 from test_festigkeitspruefung import PLA_FEST
 
+from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
 from strukturoptimierer.manufacturing.orientation import (
     P_MITTEL,
     SCHWELLE,
@@ -571,7 +571,7 @@ def lege_projekt_an(ordner, text: str):
     netz.apply_translation([24.0, 16.0, 12.0])
     netz.export(ordner / "bauteil.stl")
     (ordner / "lauf.yaml").write_text(text, encoding="utf-8")
-    quelle = Path(__file__).resolve().parents[1] / "materials" / "pla_basic.yaml"
+    quelle = mitgelieferte_profile() / "pla_basic.yaml"
     (ordner / "materials").mkdir(exist_ok=True)
     (ordner / "materials" / "pla_basic.yaml").write_text(
         quelle.read_text(encoding="utf-8"), encoding="utf-8"
