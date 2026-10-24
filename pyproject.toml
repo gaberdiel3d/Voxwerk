@@ -18,9 +18,12 @@ dependencies = [
 ]
 
 # Nicht ueber pip installierbar und deshalb nicht hier aufgefuehrt
-# (kommen aus conda-forge, siehe environment.yml):
-#   pythonocc-core  -- STEP-Leser
-#   calculix        -- ccx.exe fuer den Nachweis
+# (kommt aus conda-forge, siehe environment.yml):
+#   calculix  -- ccx.exe fuer die zusaetzliche Gegenprobe
+#
+# pythonocc-core stand hier bis zum 24.10.2026 als STEP-Leser. Es wird
+# nicht mehr verwendet: STEP laeuft ueber Gmsh, das OpenCASCADE selbst
+# mitbringt (siehe validation/gmsh.py und environment.yml).
 
 [project.scripts]
 strukturoptimierer = "strukturoptimierer.cli:haupt"
@@ -30,9 +33,20 @@ export = [
     "scikit-image>=0.22",
     "trimesh>=4.0",
     "shapely>=2.0",
-    "pymeshfix>=0.17",
     "manifold3d>=3.0",
     "gmsh>=4.15",
+    # Der Nachweisrechner am fertigen Netz. Reines Python, kein
+    # Binaercode. Stand bis zum 24.10.2026 nur in environment.yml -- wer
+    # dem pip-Befehl aus der Anleitung folgte, bekam ein Programm, das
+    # erst nach dem halben Lauf an einem ImportError scheiterte.
+    "scikit-fem>=12",
+    # trimesh braucht es fuer contains() und polygons_full. Ebenfalls
+    # nur in environment.yml vergessen.
+    "rtree>=1.0",
+    # pymeshfix stand hier bis zum 24.10.2026. Es wird nicht benutzt
+    # (siehe postprocess/boolean.py und postprocess/netz.py) und steht
+    # unter AGPL-3; eine ungenutzte AGPL-Abhaengigkeit ist keine
+    # Kosmetik, sondern eine Lizenzfrage.
     # Der schnelle Strahlkern fuer die Punkt-in-Koerper-Abfrage. trimesh
     # nimmt ihn von selbst, am Code aendert sich nichts. Gemessen am
     # Beispielteil: Aufbau der Aufgabe 336,24 s -> 8,78 s, Faktor 38, bei
@@ -59,6 +73,13 @@ dev = ["ruff>=0.6", "mypy>=1.11"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Ohne diesen Marker prueft `python -m mypy` **nichts**: Es meldet
+# "cannot be type checked due to missing py.typed marker" und gibt null
+# Fehler zurueck -- was wie Erfolg aussieht. Die strikte Einstellung
+# weiter unten lief damit ins Leere.
+[tool.setuptools.package-data]
+strukturoptimierer = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
@@ -77,3 +98,32 @@ select = ["E", "F", "W", "I", "UP", "B", "NPY"]
 python_version = "3.12"
 packages = ["strukturoptimierer"]
 strict = true
+
+# **Einzeln genannt, nicht pauschal.** Ein globales
+# `ignore_missing_imports` verdeckt auch einen Tippfehler im eigenen
+# Importpfad -- dann meldet mypy nichts, und der Import scheitert erst
+# zur Laufzeit. Hier stehen nur Pakete, die nachweislich keine
+# Typangaben mitbringen.
+#
+# Nicht in dieser Liste: scipy, yaml und shapely. Fuer die drei gibt es
+# Stub-Pakete (scipy-stubs, types-PyYAML, types-shapely); sie waeren
+# neue Abhaengigkeiten und brauchen eine Entscheidung.
+[[tool.mypy.overrides]]
+module = [
+    "pyamg",
+    "skfem",
+    "skfem.*",
+    "pymoto",
+    "pymoto.*",
+    "vtkmodules.*",
+    "trimesh",
+    "trimesh.*",
+    "pyvista",
+    "pyvista.*",
+    "pyvistaqt",
+    "gmsh",
+    "skimage",
+    "skimage.*",
+    "manifold3d",
+]
+ignore_missing_imports = true
