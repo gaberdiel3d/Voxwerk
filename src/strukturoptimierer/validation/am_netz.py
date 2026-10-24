@@ -144,19 +144,50 @@ ORDNUNG = 2
 
 VORSCHRIFT_UNGEEICHT = (
     "Die Auswertevorschrift am Netz ist **nicht geeicht**. Gemessen am "
-    "Testteil: Die Auslastung hängt kaum von der Netzfeinheit ab (0,836 bei "
-    "2 mm gegen 0,806 bei 1 mm Elementen), aber stark von der Vorschrift -- "
-    "eine Zone von 10 statt 6 mm halbiert sie auf 0,405, eine Glättung über "
-    "4 statt 2 mm auf 0,446. Der rohe Spitzenwert ist eine Singularität an "
-    "der Kante (45,8 bzw. 27,9). Das Konzept verlangt dafür eine feste "
+    "Testteil: Die Auslastung hängt kaum von der Netzfeinheit ab (0,849 bei "
+    "2 mm gegen 0,835 bei 1 mm Elementen), aber stark von der Vorschrift -- "
+    "eine Zone von 10 statt 6 mm halbiert sie auf 0,424, eine Glättung über "
+    "4 statt 2 mm auf 0,440. Das Konzept verlangt dafür eine feste "
     "Vorschrift; unsere ist aus dem Voxelmodell übernommen und am Netz noch "
     "nicht an Versuchen geprüft."
 )
 """Was zu jeder Zahl aus dem Netznachweis gehört.
 
-Ohne diesen Satz liest jemand "+147 Prozent" und hält es für Physik.
+Ohne diesen Satz liest jemand "+171 Prozent" und hält es für Physik.
 Es ist die Vorschrift.
+
+**Die Zahlen sind am 24.10.2026 neu gemessen worden**, nach der
+Berichtigung der Lasteinleitung. Dabei ist ein Satz weggefallen, der
+vorher hier stand: Der rohe Spitzenwert sei eine Singularität an der
+Kante (45,8 bei 2 mm, 27,9 bei 1 mm Elementen). Er ist es nicht. Mit
+integrierter Flächenlast bleibt er bei 3,1 und 1,4 und **fällt** mit
+feinerem Netz, statt zu wachsen. Die Spitze kam aus den punktförmigen,
+teils negativen Eckkraftanteilen der alten Einleitung -- sie war ein
+Artefakt des Werkzeugs, nicht eine Eigenschaft der Aufgabe.
 """
+
+
+OHNE_VERGLEICH = "kein Vergleichswert"
+"""Was dasteht, wo eine Zahl fehlt.
+
+Nicht 0,0 und nicht ein leeres Feld: Beides liest sich wie ein Ergebnis.
+"""
+
+
+def _abweichung(netz: float, voxel: float | None) -> float | None:
+    """Die relative Abweichung, oder None, wenn es nichts zu vergleichen gibt."""
+    if voxel is None or voxel == 0.0:
+        return None
+    return netz / voxel - 1.0
+
+
+def _gegen(voxel: float | None, netz: float, stellen: int = 4) -> str:
+    links = OHNE_VERGLEICH if voxel is None else f"{voxel:.{stellen}g}"
+    return f"{links} -> {netz:.{stellen}g}"
+
+
+def _klammer(abweichung: float | None) -> str:
+    return "(ohne Vergleich)" if abweichung is None else f"({abweichung:+.2%})"
 
 
 @dataclass(frozen=True)
@@ -168,9 +199,21 @@ class Netznachweis:
     er muss sichtbar sein, sonst hält ihn jemand für bestanden.
     """
 
-    nachgiebigkeit_voxel: float = 0.0
+    nachgiebigkeit_entwurf: float | None = None
+    """Das **graue** Optimierungsmodell mit Strafexponent, in N*mm.
+
+    Steht hier nur zur Einordnung. Ein Vergleich mit dem Netz wäre
+    keiner: Zwischen beiden liegen Binarisierung, Glättung und der
+    CAD-Schnitt, dazu der Strafexponent.
+    """
+    nachgiebigkeit_voxel: float | None = None
+    """Das **binarisierte** Voxelmodell, in N*mm -- der Vergleichswert.
+
+    Gegen diesen wird gerechnet, denn er beschreibt dieselbe Geometrie
+    wie das Netz, nur anders diskretisiert.
+    """
     nachgiebigkeit_netz: float = 0.0
-    auslastung_voxel: float = 0.0
+    auslastung_voxel: float | None = None
     auslastung_netz: float = 0.0
     tetraeder: int = 0
     freiheitsgrade: int = 0
@@ -183,24 +226,33 @@ class Netznachweis:
         return not self.grund
 
     @property
-    def abweichung_nachgiebigkeit(self) -> float:
-        """Netz gegen Voxelmodell. Positiv heißt: das Netz ist weicher."""
-        return self.nachgiebigkeit_netz / self.nachgiebigkeit_voxel - 1.0
+    def abweichung_nachgiebigkeit(self) -> float | None:
+        """Netz gegen **binarisiertes** Voxelmodell; positiv heißt weicher.
+
+        `None`, wenn es keinen Vergleichswert gibt. Ein fehlender Wert
+        als 0,0 zu führen war ein Fehler: Die Rechnung teilte dann durch
+        null, und zwar genau dann, wenn die Festigkeitsprüfung
+        gescheitert war -- also im Fall, in dem der Nachweis am
+        dringendsten gebraucht wird.
+        """
+        return _abweichung(self.nachgiebigkeit_netz, self.nachgiebigkeit_voxel)
 
     @property
-    def abweichung_auslastung(self) -> float:
-        """Netz gegen Voxelmodell. Positiv heißt: das Netz ist höher ausgelastet."""
-        return self.auslastung_netz / self.auslastung_voxel - 1.0
+    def abweichung_auslastung(self) -> float | None:
+        """Netz gegen Voxelmodell; positiv heißt höher ausgelastet.
+
+        `None`, wenn es keinen Vergleichswert gibt.
+        """
+        return _abweichung(self.auslastung_netz, self.auslastung_voxel)
 
     def als_text(self) -> str:
         if not self.gelaufen:
             return f"Nicht gerechnet: {self.grund}"
         return (
-            f"Nachgiebigkeit {self.nachgiebigkeit_voxel:.4g} -> "
-            f"{self.nachgiebigkeit_netz:.4g} N*mm "
-            f"({self.abweichung_nachgiebigkeit:+.2%}); Auslastung "
-            f"{self.auslastung_voxel:.4f} -> {self.auslastung_netz:.4f} "
-            f"({self.abweichung_auslastung:+.2%}); {self.tetraeder} Tetraeder, "
+            f"Nachgiebigkeit {_gegen(self.nachgiebigkeit_voxel, self.nachgiebigkeit_netz)} "
+            f"N*mm {_klammer(self.abweichung_nachgiebigkeit)}; Auslastung "
+            f"{_gegen(self.auslastung_voxel, self.auslastung_netz, 4)} "
+            f"{_klammer(self.abweichung_auslastung)}; {self.tetraeder} Tetraeder, "
             f"{self.freiheitsgrade} Freiheitsgrade, {self.sekunden:.1f} s"
         )
 
@@ -213,18 +265,30 @@ def randbedingungen_am_netz(konfiguration, system, basis, toleranz_mm: float):
     Umweg auf ein Tetraedernetz anwenden. Das ist die Voraussetzung
     dafür, dass beide Rechnungen wirklich dieselbe Aufgabe lösen.
 
-    **Nicht auf die Netzecken**, sondern auf die Freiheitsgrade:
-    Quadratische Tetraeder haben Mittenknoten, und der Kraftvektor
-    läuft über alle Freiheitsgrade.
+    **Die Last wird integriert, nicht verteilt.** Auf dem Voxelgitter
+    bekommt jeder Knoten einer Lastfläche denselben Anteil; auf
+    quadratischen Tetraedern ist das falsch, weil Eck- und
+    Seitenmittenknoten verschiedene Anteile tragen (bei P2 die Ecken
+    sogar negative). Bis zum 24.10.2026 stand hier `knotenkraefte`, und
+    im Zugversuch mit bekanntem Modul fehlten damit 14 Prozent -- bei
+    exakt stimmender Kräftesumme. Die Messung steht in
+    `tests/test_lasteinleitung_netz.py`.
+
+    **Lager dagegen weiter auf Knoten.** Eine Lagerung ist keine
+    Flächenlast; gesperrt werden Freiheitsgrade, und die sitzen auf
+    Knoten.
 
     Raises:
         ValueError: wenn eine Auswahl das Netz nicht trifft. Dann ist
             der Nachweis nicht zu rechnen -- und das ist ein Befund
             über das Bauteil, kein Fehler des Werkzeugs.
     """
-    from strukturoptimierer.fem.lasten import knotenkraefte
     from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
-    from strukturoptimierer.validation.tetraeder_fe import doflagen
+    from strukturoptimierer.validation.tetraeder_fe import (
+        doflagen,
+        flaechenlast_aus_auswahl,
+        randfacetten_nahe,
+    )
 
     punkte = doflagen(basis)[::3]
 
@@ -242,22 +306,31 @@ def randbedingungen_am_netz(konfiguration, system, basis, toleranz_mm: float):
         treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
         if treffer.size == 0:
             raise ValueError(f"Die Kraft '{angabe.name}' trifft das fertige Netz nicht.")
-        werte = knotenkraefte(
-            punkte[treffer],
+        facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+        if facetten.size == 0:
+            raise ValueError(
+                f"Die Kraft '{angabe.name}' trifft keine Randfläche des fertigen Netzes. "
+                "Eine Flächenlast braucht eine Fläche, auf der sie angreift."
+            )
+        vektor = flaechenlast_aus_auswahl(
+            basis,
+            facetten,
             kraft_N=system.richtung_hin(angabe.kraft_N),
             moment_Nmm=system.richtung_hin(angabe.moment_Nmm),
             verteilung=angabe.verteilung,
             achse=getattr(auswahl, "achse", None),
         )
-        vektor = lasten.setdefault(angabe.lastfall, np.zeros(basis.N))
-        for richtung in range(3):
-            np.add.at(vektor, 3 * treffer + richtung, werte[:, richtung])
+        lasten[angabe.lastfall] = lasten.get(angabe.lastfall, 0.0) + vektor
 
     if not gesperrt:
         raise ValueError("Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.")
     if not lasten:
         raise ValueError("Die Aufgabe hat keine Last; ohne Last ist nichts zu rechnen.")
     return np.unique(np.concatenate(gesperrt)), lasten
+
+
+def _oder_none(wert) -> float | None:
+    return None if wert is None else float(wert)
 
 
 def _ausgenommen_um_auswahl(konfiguration, system, mitten, zone_mm: float) -> np.ndarray:
@@ -282,8 +355,9 @@ def nachweis_am_netz(
     konfiguration,
     system,
     stl: Path | str,
-    nachgiebigkeit_voxel: float,
-    auslastung_voxel: float,
+    nachgiebigkeit_entwurf: float | None,
+    nachgiebigkeit_voxel: float | None,
+    auslastung_voxel: float | None,
     *,
     elementfaktor: float = ELEMENTFAKTOR,
     melde=None,
@@ -374,9 +448,10 @@ def nachweis_am_netz(
         return Netznachweis(grund=f"Die Rechnung am Netz scheiterte: {fehler}")
 
     return Netznachweis(
-        nachgiebigkeit_voxel=float(nachgiebigkeit_voxel),
+        nachgiebigkeit_entwurf=_oder_none(nachgiebigkeit_entwurf),
+        nachgiebigkeit_voxel=_oder_none(nachgiebigkeit_voxel),
         nachgiebigkeit_netz=float(nachgiebigkeit),
-        auslastung_voxel=float(auslastung_voxel),
+        auslastung_voxel=_oder_none(auslastung_voxel),
         auslastung_netz=hoechste,
         tetraeder=int(len(tetraeder)),
         freiheitsgrade=int(basis.N),

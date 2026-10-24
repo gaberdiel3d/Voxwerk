@@ -166,3 +166,43 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
             modul.rechne_projekt(
                 projekt, projekt.parent / "ergebnis", iterationen=3, melde=lambda _z: None
             )
+
+
+class TestVoxelUndNetzMeinenDasselbeBauteil:
+    """Dieselbe Binarisierungsschwelle auf beiden Seiten.
+
+    Die Nachbearbeitung sucht die Schwelle, die das Zielvolumen trifft.
+    Die Festigkeitspruefung nahm bis zum 24.10.2026 ihren Vorgabewert
+    0,5 -- geprueft wurde damit ein anderes Bauteil als das exportierte.
+    """
+
+    def test_die_pruefung_bekommt_die_schwelle_der_nachbearbeitung(
+        self, projekt: Path, monkeypatch
+    ):
+        from strukturoptimierer import projekt as modul
+
+        gesehen: dict[str, float] = {}
+        echte_pruefung = modul.pruefe_festigkeit
+        echtes_netz = modul.fertiges_netz
+
+        def merke_netz(*args, **kwargs):
+            fertig = echtes_netz(*args, **kwargs)
+            gesehen["nachbearbeitung"] = fertig.schwelle
+            return fertig
+
+        def merke_pruefung(aufgabe, dichte, schwelle=0.5, *args, **kwargs):
+            gesehen["pruefung"] = schwelle
+            return echte_pruefung(aufgabe, dichte, schwelle, *args, **kwargs)
+
+        monkeypatch.setattr(modul, "fertiges_netz", merke_netz)
+        monkeypatch.setattr(modul, "pruefe_festigkeit", merke_pruefung)
+        modul.rechne_projekt(
+            projekt,
+            projekt.parent / "ergebnis",
+            iterationen=3,
+            kein_nachweis=True,
+            melde=lambda _z: None,
+        )
+
+        assert "nachbearbeitung" in gesehen and "pruefung" in gesehen
+        assert gesehen["pruefung"] == pytest.approx(gesehen["nachbearbeitung"])

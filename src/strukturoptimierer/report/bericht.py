@@ -209,6 +209,15 @@ def _anteil(wert: float) -> str:
     return f"{wert * 100:+.2f} %".replace(".", ",")
 
 
+def _anteil_oder(wert: float | None, ersatz: str) -> str:
+    """Eine fehlende Abweichung bleibt ein Satz, keine Null."""
+    return ersatz if wert is None else _anteil(wert)
+
+
+def _wert_oder(wert: float | None, stellen: int, ersatz: str) -> str:
+    return ersatz if wert is None else _zahl(wert, stellen)
+
+
 def _erreichbarkeit_in_bericht(bericht: Bericht, befunde) -> None:
     """Erreicht die Aufgabe das fertige Netz noch?
 
@@ -265,21 +274,36 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
         "andere Diskretisierung und andere Geometrie als die Optimierung, "
         "derselbe Werkstoff und dieselben Auswahlobjekte. " + VORSCHRIFT_UNGEEICHT
     )
+    from strukturoptimierer.validation.am_netz import OHNE_VERGLEICH
+
+    # **Drei Modelle, drei Zeilen.** Eine einzige Prozentzahl zwischen
+    # grauem Entwurf und fertigem Netz vermischte Strafexponent,
+    # Binarisierung, Glättung und CAD-Schnitt zu einem Wert.
+    abschnitt.zeilen.append(
+        Zeile(
+            "Nachgiebigkeit Entwurf",
+            _wert_oder(nachweis.nachgiebigkeit_entwurf, 4, OHNE_VERGLEICH),
+            "das graue Optimierungsmodell mit Strafexponent -- **kein "
+            "Vergleichswert**, nur zur Einordnung",
+        )
+    )
     abschnitt.zeilen.append(
         Zeile(
             "Nachgiebigkeit",
-            f"{_zahl(nachweis.nachgiebigkeit_voxel, 4)} -> "
+            f"{_wert_oder(nachweis.nachgiebigkeit_voxel, 4, OHNE_VERGLEICH)} -> "
             f"{_zahl(nachweis.nachgiebigkeit_netz, 4, 'N*mm')}",
-            f"{_anteil(nachweis.abweichung_nachgiebigkeit)} gegen das Voxelmodell; "
-            "positiv heißt weicher",
+            f"{_anteil_oder(nachweis.abweichung_nachgiebigkeit, OHNE_VERGLEICH)} gegen das "
+            "**binarisierte** Voxelmodell -- dieselbe Geometrie, andere "
+            "Diskretisierung; positiv heißt weicher",
         )
     )
     abschnitt.zeilen.append(
         Zeile(
             "Auslastung",
-            f"{_zahl(nachweis.auslastung_voxel, 4)} -> {_zahl(nachweis.auslastung_netz, 4)}",
-            f"{_anteil(nachweis.abweichung_auslastung)} gegen das Voxelmodell; "
-            "**entschieden wird am Netz** -- das ist, was gedruckt wird",
+            f"{_wert_oder(nachweis.auslastung_voxel, 4, OHNE_VERGLEICH)} -> "
+            f"{_zahl(nachweis.auslastung_netz, 4)}",
+            f"{_anteil_oder(nachweis.abweichung_auslastung, OHNE_VERGLEICH)} gegen das "
+            "Voxelmodell; **entschieden wird am Netz** -- das ist, was gedruckt wird",
         )
     )
     abschnitt.zeilen.append(

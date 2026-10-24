@@ -304,3 +304,55 @@ class TestFehlerbehandlung:
         pruefung = pruefe_festigkeit(zugblock(5.0), np.ones(2 * 2 * 7))
         with pytest.raises(ValueError, match="Stufe"):
             pruefung.auslastung("mittelpraechtig")
+
+
+class TestDieNachgiebigkeitDesBinarisiertenModells:
+    """Sie faellt in der Pruefung ohnehin an und wird dort herausgegeben.
+
+    Gebraucht wird sie als **Vergleichswert** fuer den Nachweis am
+    fertigen Netz. Vorher stand dort die Nachgiebigkeit des grauen
+    Entwurfs mit Strafexponent; die Prozentzahl dagegen vermischte
+    Strafexponent, Binarisierung, Glaettung und CAD-Schnitt.
+    """
+
+    def test_sie_ist_positiv_und_endlich(self):
+        aufgabe = zugblock(sigma0=10.0)
+        pruefung = pruefe_festigkeit(aufgabe, np.ones(aufgabe.gitter.nel))
+        assert pruefung.nachgiebigkeit > 0.0
+        assert np.isfinite(pruefung.nachgiebigkeit)
+
+    def test_ohne_befunde_ist_sie_null(self):
+        from strukturoptimierer.strength.pruefung import Festigkeitspruefung
+
+        assert Festigkeitspruefung(befunde=(), schwelle=0.5).nachgiebigkeit == 0.0
+
+    def test_sie_summiert_die_lastfaelle_gewichtet(self):
+        from strukturoptimierer.strength.auswertung import Spitzenbefund
+        from strukturoptimierer.strength.pruefung import Festigkeitspruefung, Stufenbefund
+
+        spitze = Spitzenbefund(
+            element=0, wert=0.5, ort_mm=(0.0, 0.0, 0.0), anzahl_bewertet=1, anzahl_ausgenommen=0
+        )
+
+        def befund(stufe: str, lastfall: int, c: float, gewicht: float) -> Stufenbefund:
+            return Stufenbefund(
+                stufe=stufe,
+                lastfall=lastfall,
+                spitze=spitze,
+                mode="zug_laengs",
+                in_geschuetzt=0.0,
+                nachgiebigkeit=c,
+                gewicht=gewicht,
+            )
+
+        pruefung = Festigkeitspruefung(
+            befunde=(
+                befund("mittel", 1, 10.0, 1.0),
+                befund("mittel", 2, 4.0, 2.0),
+                # Andere Stufen zaehlen nicht mit: Der Wert soll zu der
+                # Auslastung passen, die im Bericht steht.
+                befund("niedrig", 1, 99.0, 1.0),
+            ),
+            schwelle=0.5,
+        )
+        assert pruefung.nachgiebigkeit == pytest.approx(18.0)

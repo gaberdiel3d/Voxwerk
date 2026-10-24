@@ -101,11 +101,10 @@ FEHLT_NOCH = (
     "Der Nachweis am fertigen Netz rechnet mit derselben Festigkeitsformel und "
     "demselben Werkstoff wie die Optimierung; unabhängig sind nur Diskretisierung "
     "und Geometrie. Und seine Auswertevorschrift ist **nicht geeicht**: Gemessen "
-    "am Testteil hängt die Auslastung dort kaum von der Netzfeinheit ab (0,836 "
-    "bei 2 mm gegen 0,806 bei 1 mm Elementen), aber stark von der Vorschrift -- "
-    "eine Zone von 10 statt 6 mm halbiert sie. Der rohe Spitzenwert ist eine "
-    "Singularität an der Kante. Eine Abweichung zum Voxelmodell ist damit noch "
-    "kein Urteil über das Bauteil."
+    "am Testteil hängt die Auslastung dort kaum von der Netzfeinheit ab (0,849 "
+    "bei 2 mm gegen 0,835 bei 1 mm Elementen), aber stark von der Vorschrift -- "
+    "eine Zone von 10 statt 6 mm halbiert sie. Eine Abweichung zum Voxelmodell "
+    "ist damit noch kein Urteil über das Bauteil."
 )
 # Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die
 # erste verworfen wird (einmaliger Aufbau) und drei Werte einen Median haben,
@@ -446,7 +445,11 @@ def rechne_projekt(
     festigkeit = None
     festigkeit_gescheitert = ""
     try:
-        festigkeit = pruefe_festigkeit(aufgabe, ergebnis.dichte)
+        # **Dieselbe Schwelle wie das exportierte Netz.** Die
+        # Nachbearbeitung sucht die Schwelle, die das Zielvolumen
+        # trifft; mit dem Vorgabewert 0,5 prüfte die Festigkeit sonst
+        # ein anderes Bauteil als das, was gedruckt wird.
+        festigkeit = pruefe_festigkeit(aufgabe, ergebnis.dichte, schwelle=fertig.schwelle)
     except RuntimeError as fehler:
         festigkeit_gescheitert = str(fehler)
         melde(f"  GESCHEITERT: {fehler}")
@@ -575,17 +578,31 @@ def rechne_projekt(
             konfiguration,
             aufbau.system,
             ziel / ERGEBNIS_STL,
-            nachgiebigkeit_voxel=ergebnis.nachgiebigkeit,
-            auslastung_voxel=(festigkeit.auslastung() if festigkeit is not None else 0.0),
+            # **Verglichen wird mit dem binarisierten Voxelmodell**, nicht
+            # mit dem grauen Entwurf: Zwischen Entwurf und Netz liegen
+            # Strafexponent, Binarisierung, Glättung und CAD-Schnitt. Eine
+            # Prozentzahl über alle vier zusammen sagt über keinen etwas.
+            # Fehlt ein Wert, steht None -- nicht 0,0, das teilte durch null.
+            nachgiebigkeit_entwurf=ergebnis.nachgiebigkeit,
+            nachgiebigkeit_voxel=(festigkeit.nachgiebigkeit if festigkeit is not None else None),
+            auslastung_voxel=(festigkeit.auslastung() if festigkeit is not None else None),
             melde=melde,
         )
         melde(f"  {nachweis.als_text()}")
-        if nachweis.gelaufen and nachweis.abweichung_auslastung > 0.0:
+        hoeher = nachweis.abweichung_auslastung
+        if nachweis.gelaufen and hoeher is not None and hoeher > 0.0:
             warnungen.append(
                 f"Der Nachweis am fertigen Netz liegt in der Auslastung "
-                f"{nachweis.abweichung_auslastung:+.1%} über dem Voxelmodell "
+                f"{hoeher:+.1%} über dem Voxelmodell "
                 f"({nachweis.auslastung_netz:.3f} gegen {nachweis.auslastung_voxel:.3f}). "
                 f"{VORSCHRIFT_UNGEEICHT}"
+            )
+        elif nachweis.gelaufen and nachweis.auslastung_voxel is None:
+            warnungen.append(
+                f"Der Nachweis am fertigen Netz ergibt eine Auslastung von "
+                f"{nachweis.auslastung_netz:.3f}. **Ein Vergleich mit dem Voxelmodell "
+                "ist nicht möglich**, weil dessen Festigkeitsprüfung keinen Wert "
+                f"geliefert hat. {VORSCHRIFT_UNGEEICHT}"
             )
 
     bericht = baue_bericht(

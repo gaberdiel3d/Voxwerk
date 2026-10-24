@@ -73,8 +73,8 @@ class TestDerHinweisZurVorschrift:
     def test_er_nennt_die_gemessene_empfindlichkeit(self):
         """Ohne diese Zahlen liest jemand eine Abweichung und haelt sie
         fuer Physik."""
-        assert "0,836" in VORSCHRIFT_UNGEEICHT
-        assert "0,806" in VORSCHRIFT_UNGEEICHT
+        assert "0,849" in VORSCHRIFT_UNGEEICHT
+        assert "0,835" in VORSCHRIFT_UNGEEICHT
         assert "nicht geeicht" in VORSCHRIFT_UNGEEICHT
 
     def test_er_sagt_was_das_konzept_verlangt(self):
@@ -94,6 +94,7 @@ class TestOhneGmsh:
             konfiguration=SimpleNamespace(lager=(), kraefte=()),
             system=None,
             stl="gibt_es_nicht.stl",
+            nachgiebigkeit_entwurf=1.2,
             nachgiebigkeit_voxel=1.0,
             auslastung_voxel=0.5,
         )
@@ -203,3 +204,103 @@ class TestDieRandbedingungen:
         k.lager = ()
         with pytest.raises(ValueError, match="kein Lager"):
             randbedingungen_am_netz(k, self._system(), self._basis(), toleranz_mm=2.0)
+
+
+class TestFehlendeVergleichswerteSindKeineNullen:
+    """Scheitert die Festigkeitspruefung, gibt es nichts zu vergleichen.
+
+    Bis zum 24.10.2026 ging dafuer `0.0` in den Nachweis, und die
+    Abweichung rechnete `netz / 0.0`. Das warf einen
+    `ZeroDivisionError` -- nach dem ganzen Lauf, und genau in dem Fall,
+    in dem der Nachweis am dringendsten gebraucht wird.
+    """
+
+    def test_ohne_voxelwert_gibt_es_keine_abweichung(self):
+        from strukturoptimierer.validation.am_netz import Netznachweis
+
+        nachweis = Netznachweis(
+            nachgiebigkeit_netz=5.0, auslastung_netz=0.8, tetraeder=1, freiheitsgrade=3
+        )
+        assert nachweis.abweichung_nachgiebigkeit is None
+        assert nachweis.abweichung_auslastung is None
+
+    def test_eine_null_als_vergleichswert_ebenso(self):
+        """Null ist kein Vergleichswert, sondern ein unmoegliches Ergebnis."""
+        from strukturoptimierer.validation.am_netz import Netznachweis
+
+        nachweis = Netznachweis(
+            nachgiebigkeit_voxel=0.0,
+            nachgiebigkeit_netz=5.0,
+            auslastung_voxel=0.0,
+            auslastung_netz=0.8,
+        )
+        assert nachweis.abweichung_nachgiebigkeit is None
+        assert nachweis.abweichung_auslastung is None
+
+    def test_der_satz_dazu_nennt_die_luecke(self):
+        from strukturoptimierer.validation.am_netz import OHNE_VERGLEICH, Netznachweis
+
+        text = Netznachweis(
+            nachgiebigkeit_netz=5.0, auslastung_netz=0.8, tetraeder=12, freiheitsgrade=99
+        ).als_text()
+        assert OHNE_VERGLEICH in text
+        assert "ohne Vergleich" in text
+        assert "0,0" not in text and "0.0000" not in text
+
+    def test_mit_werten_steht_die_abweichung_wieder_da(self):
+        from strukturoptimierer.validation.am_netz import Netznachweis
+
+        nachweis = Netznachweis(
+            nachgiebigkeit_voxel=4.0,
+            nachgiebigkeit_netz=5.0,
+            auslastung_voxel=0.5,
+            auslastung_netz=0.6,
+        )
+        assert nachweis.abweichung_nachgiebigkeit == pytest.approx(0.25)
+        assert nachweis.abweichung_auslastung == pytest.approx(0.2)
+        assert "+25" in nachweis.als_text()
+
+
+class TestDerEntwurfIstKeinVergleichswert:
+    """Drei Modelle, drei Zahlen -- und nur zwei davon sind vergleichbar."""
+
+    def test_die_nachgiebigkeit_des_entwurfs_steht_getrennt(self):
+        from strukturoptimierer.validation.am_netz import Netznachweis
+
+        nachweis = Netznachweis(
+            nachgiebigkeit_entwurf=9.0,
+            nachgiebigkeit_voxel=4.0,
+            nachgiebigkeit_netz=5.0,
+        )
+        assert nachweis.nachgiebigkeit_entwurf == 9.0
+        # Verglichen wird mit dem binarisierten Voxelmodell, nicht mit
+        # dem grauen Entwurf.
+        assert nachweis.abweichung_nachgiebigkeit == pytest.approx(0.25)
+
+
+class TestDieLastWirdIntegriert:
+    """Die Einleitung auf dem Tetraedernetz, im Zusammenspiel.
+
+    Die Messung am bekannten Spannungszustand steht in
+    `test_lasteinleitung_netz.py`. Hier geht es nur darum, dass der
+    Nachweis diesen Weg auch wirklich geht.
+    """
+
+    def test_die_knotenkraefte_sind_nicht_mehr_alle_gleich(self):
+        """Das Kennzeichen der alten, falschen Verteilung."""
+        import numpy as np
+
+        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+
+        pruefstand = TestDieRandbedingungen()
+        basis = pruefstand._basis()
+        _gesperrt, lasten = randbedingungen_am_netz(
+            pruefstand._konfiguration(), pruefstand._system(), basis, toleranz_mm=2.0
+        )
+        belastet = lasten[1][2::3]
+        traegt = belastet[belastet != 0.0]
+        assert traegt.size > 3
+        # Gleiche Anteile haetten genau einen Betrag ergeben.
+        assert np.unique(np.round(np.abs(traegt), 9)).size > 1
+        # Und bei P2 tragen Eckknoten gegen die Lastrichtung.
+        assert np.any(traegt > 0.0) and np.any(traegt < 0.0)

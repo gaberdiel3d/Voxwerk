@@ -78,6 +78,19 @@ class Stufenbefund:
     spitze: Spitzenbefund
     mode: str
     in_geschuetzt: float
+    nachgiebigkeit: float = 0.0
+    """Die Nachgiebigkeit des **binarisierten** Voxelmodells unter diesem
+    Lastfall, in N*mm.
+
+    Sie fällt hier ohnehin an: Die Prüfung löst genau dieses Modell.
+    Gebraucht wird sie als Vergleichswert für den Nachweis am fertigen
+    Netz -- vorher wurde dort die Nachgiebigkeit des **grauen**
+    Optimierungsentwurfs mit Strafexponent gegen das binarisierte,
+    geglättete, geschnittene Netz gestellt. Diese Prozentzahl vermischte
+    drei Unterschiede zu einem.
+    """
+    gewicht: float = 1.0
+    """Das Gewicht des Lastfalls. Konzept: in Version 1 immer 1."""
     mit_wechselwirkung: float = 0.0
     """Querzug und Schub quadratisch ueberlagert, an derselben Stelle.
 
@@ -118,6 +131,18 @@ class Festigkeitspruefung:
             )
         werte = [b.wert for b in self.befunde if b.stufe == stufe]
         return max(werte) if werte else 0.0
+
+    @property
+    def nachgiebigkeit(self) -> float:
+        """Die gewichtete Summe der Nachgiebigkeiten, binarisiertes Voxelmodell.
+
+        Konzept: "Mehrere Lastfaelle: gewichtete Summe der Nachgiebigkeiten
+        Summe w_k c_k." Gerechnet mit der **entscheidenden** Materialstufe,
+        damit der Wert zu dem passt, was im Bericht als Auslastung steht.
+        """
+        return sum(
+            b.gewicht * b.nachgiebigkeit for b in self.befunde if b.stufe == ENTSCHEIDENDE_STUFE
+        )
 
     @property
     def mit_wechselwirkung(self) -> float:
@@ -308,6 +333,7 @@ def pruefe_festigkeit(
         operator = FEOperator(gitter, steifigkeit(werkstoff.steifigkeit), aufgabe.gesperrte_dofs)
         for lastfall in aufgabe.lastfaelle:
             u = operator.loese(skalierung, lastfall.kraft_N, verfahren=verfahren)
+            nachgiebigkeit = float(lastfall.kraft_N @ u)
             # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
             spannungen = elementspannungen(operator, u)
             g = auslastung(spannungen, werkstoff) * materiell
@@ -329,6 +355,8 @@ def pruefe_festigkeit(
                 Stufenbefund(
                     stufe=stufe,
                     lastfall=lastfall.nummer,
+                    nachgiebigkeit=nachgiebigkeit,
+                    gewicht=float(lastfall.gewicht),
                     spitze=spitze,
                     mode=MODEN[int(moden[spitze.element])],
                     in_geschuetzt=(
