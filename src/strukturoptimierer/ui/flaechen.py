@@ -41,7 +41,6 @@ Material liegt außen), bei einem Zapfen von ihr weg.
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -111,52 +110,152 @@ def _normalen(punkte: np.ndarray, dreiecke: np.ndarray) -> np.ndarray:
     return n
 
 
-def _kantennachbarn(dreiecke: np.ndarray) -> dict[int, list[int]]:
+@dataclass(frozen=True)
+class Kantennachbarn:
+    """Welche Dreiecke sich eine Kante teilen, als zusammenhaengende Felder.
+
+    **Warum kein Woerterbuch mehr.** Die alte Fassung baute ein
+    `dict[int, list[int]]` in einer Python-Schleife ueber alle
+    Kantenpaare. Gemessen am Testteil (329.968 Dreiecke): **874 ms** --
+    und zwar bei jedem Klick neu, denn gespeichert wurde nichts. Das
+    waren 70 Prozent der 1,25 s, die eine Flaechensuche kostete, und
+    der Grund, warum eine Hervorhebung beim Hovern nicht zu machen war.
+
+    Hier liegen die Nachbarn hintereinander in **einem** Feld, dazu je
+    Dreieck der Anfang seines Abschnitts -- dieselbe Form wie bei einer
+    duennbesetzten Matrix. Gebaut wird sie ohne Python-Schleife, und
+    `von()` gibt einen Blick darauf zurueck, mit dem sich vektorisiert
+    weiterrechnen laesst.
+    """
+
+    start: np.ndarray
+    """Anfang und Ende je Dreieck, Form (m+1,)."""
+
+    nachbar: np.ndarray
+    """Die Nachbarn aller Dreiecke hintereinander."""
+
+    def von(self, dreieck: int) -> np.ndarray:
+        """Die Nachbarn eines Dreiecks."""
+        return self.nachbar[self.start[dreieck] : self.start[dreieck + 1]]
+
+
+def _kantennachbarn(dreiecke: np.ndarray) -> Kantennachbarn:
     """Welche Dreiecke teilen sich eine Kante.
 
-    Über die sortierten Kantenpaare: Zwei Dreiecke mit derselben Kante
-    sind Nachbarn. Gebaut wird das in einem Rutsch mit numpy, weil die
-    Netze der Testteile zehntausende Dreiecke haben.
+    Ueber die sortierten Kantenpaare: Zwei Dreiecke mit derselben Kante
+    sind Nachbarn. Der ganze Weg laeuft in numpy, auch das Einsortieren
+    -- siehe `Kantennachbarn`.
     """
+    dreiecke = np.asarray(dreiecke, dtype=np.int64)
     m = len(dreiecke)
+    if m == 0:
+        return Kantennachbarn(
+            start=np.zeros(1, dtype=np.int64), nachbar=np.zeros(0, dtype=np.int64)
+        )
+
     kanten = np.concatenate([dreiecke[:, [0, 1]], dreiecke[:, [1, 2]], dreiecke[:, [2, 0]]], axis=0)
     kanten = np.sort(kanten, axis=1)
-    gehoert_zu = np.tile(np.arange(m), 3)
+    gehoert_zu = np.tile(np.arange(m, dtype=np.int64), 3)
 
     reihenfolge = np.lexsort((kanten[:, 1], kanten[:, 0]))
     kanten = kanten[reihenfolge]
     gehoert_zu = gehoert_zu[reihenfolge]
 
+    # **Auch Kanten mit mehr als zwei Dreiecken.** In echten STL kommen
+    # sie vor; die alte Fassung sah nur aufeinanderfolgende Paare an und
+    # verband bei drei Dreiecken nur zwei der drei Paare. Hier werden je
+    # Kantengruppe alle Paare gebildet.
     gleich = np.all(kanten[1:] == kanten[:-1], axis=1)
-    nachbarn: dict[int, list[int]] = {}
-    for i in np.flatnonzero(gleich):
-        links, rechts = int(gehoert_zu[i]), int(gehoert_zu[i + 1])
-        if links == rechts:
-            continue
-        nachbarn.setdefault(links, []).append(rechts)
-        nachbarn.setdefault(rechts, []).append(links)
-    return nachbarn
+    gruppenanfang = np.flatnonzero(np.concatenate(([True], ~gleich)))
+    laengen = np.diff(np.concatenate((gruppenanfang, [len(kanten)])))
+
+    links: list[np.ndarray] = []
+    rechts: list[np.ndarray] = []
+    for groesse in np.unique(laengen[laengen > 1]):
+        anfaenge = gruppenanfang[laengen == groesse]
+        # (Gruppen, Groesse) -- je Zeile die Dreiecke an einer Kante.
+        mitglieder = gehoert_zu[anfaenge[:, None] + np.arange(groesse)]
+        a, b = np.triu_indices(int(groesse), k=1)
+        links.append(mitglieder[:, a].ravel())
+        rechts.append(mitglieder[:, b].ravel())
+
+    if not links:
+        return Kantennachbarn(
+            start=np.zeros(m + 1, dtype=np.int64), nachbar=np.zeros(0, dtype=np.int64)
+        )
+
+    a = np.concatenate(links)
+    b = np.concatenate(rechts)
+    echt = a != b
+    quelle = np.concatenate([a[echt], b[echt]])
+    ziel = np.concatenate([b[echt], a[echt]])
+
+    ordnung = np.argsort(quelle, kind="stable")
+    start = np.concatenate(([0], np.cumsum(np.bincount(quelle, minlength=m))))
+    return Kantennachbarn(start=start.astype(np.int64), nachbar=ziel[ordnung])
 
 
 def _wachse(
     normalen: np.ndarray,
-    nachbarn: dict[int, list[int]],
+    nachbarn: Kantennachbarn,
     start: int,
     grenze: float,
 ) -> list[int]:
-    """Alle Dreiecke, die über flache Kanten mit dem Start verbunden sind."""
-    gesehen = {start}
-    schlange = deque([start])
-    while schlange:
-        hier = schlange.popleft()
-        for dort in nachbarn.get(hier, ()):
-            if dort in gesehen:
-                continue
-            if float(np.dot(normalen[hier], normalen[dort])) < grenze:
-                continue
-            gesehen.add(dort)
-            schlange.append(dort)
-    return sorted(gesehen)
+    """Alle Dreiecke, die über flache Kanten mit dem Start verbunden sind.
+
+    **Keine Breitensuche mehr.** Die Frage "welche Dreiecke hängen über
+    flache Kanten zusammen" ist für **alle** Startdreiecke dieselbe:
+    Man wirft die geknickten Kanten weg und sucht die
+    Zusammenhangskomponenten des Rests. Das rechnet scipy in einem
+    Rutsch; die gesuchte Fläche ist dann die Komponente des
+    Startdreiecks.
+
+    **Gemessen, und zwar zweimal.** Am Testteil (329.968 Dreiecke,
+    Fläche aus 34.830):
+
+    | Fassung | Zeit |
+    |---|---|
+    | Breitensuche mit Wörterbuch und Mengen | 81 ms |
+    | Breitensuche mit numpy je Knoten | 478 ms |
+    | Zusammenhangskomponenten | siehe `befunde.md` |
+
+    Die mittlere Zeile ist ein eigener Fehler und steht hier als
+    Warnung: numpy auf Feldern mit drei Einträgen -- einmal je Knoten
+    -- kostet mehr Verwaltung, als es an Rechnung spart. Erst der
+    Verzicht auf die Schleife bringt etwas.
+    """
+    marken = _flaechenmarken(normalen, nachbarn, grenze)
+    return np.flatnonzero(marken == marken[int(start)]).tolist()
+
+
+def _flaechenmarken(normalen: np.ndarray, nachbarn: Kantennachbarn, grenze: float) -> np.ndarray:
+    """Je Dreieck die Nummer seines Flächenstücks.
+
+    Zwei Dreiecke tragen dieselbe Nummer, wenn sie über Kanten
+    verbunden sind, an denen sich die Fläche nicht knickt.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    m = len(normalen)
+    if m == 0:
+        return np.zeros(0, dtype=np.int64)
+
+    # Aus der Nachbarschaft die Kantenpaare zurueckgewinnen -- je Kante
+    # steht sie zweimal drin, einmal je Richtung. Fuer den Graphen
+    # genuegt eine Richtung.
+    quelle = np.repeat(np.arange(m, dtype=np.int64), np.diff(nachbarn.start))
+    ziel = nachbarn.nachbar
+    eine_richtung = quelle < ziel
+    quelle, ziel = quelle[eine_richtung], ziel[eine_richtung]
+    if not quelle.size:
+        return np.arange(m, dtype=np.int64)
+
+    flach = np.einsum("ij,ij->i", normalen[quelle], normalen[ziel]) >= grenze
+    quelle, ziel = quelle[flach], ziel[flach]
+    graph = coo_matrix((np.ones(quelle.size, dtype=np.int8), (quelle, ziel)), shape=(m, m)).tocsr()
+    _anzahl, marken = connected_components(graph, directed=False)
+    return marken.astype(np.int64)
 
 
 def _kreis(punkte_2d: np.ndarray) -> tuple[np.ndarray, float, float]:
@@ -187,6 +286,22 @@ def _abstand_zu_strecke(p: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarr
     return np.linalg.norm(p - (a + anteil[:, None] * ab), axis=1)
 
 
+def abstand_zu_dreieck(ecken: np.ndarray, punkt: np.ndarray) -> float:
+    """Der kürzeste Abstand eines Punktes zu **einem** Dreieck, in mm.
+
+    Dieselbe Rechnung wie in `naechstes_dreieck`, nur für ein einziges
+    Dreieck -- gebraucht, um die Zellennummer des Pickers zu prüfen,
+    bevor man ihr glaubt. Zwei Herleitungen desselben Abstands wären
+    zwei Gelegenheiten, ihn verschieden falsch zu machen (Lektion 27);
+    deshalb ruft sie `naechstes_dreieck` mit einem Netz aus einem
+    Dreieck auf und liest den Abstand ab.
+    """
+    ecken = np.asarray(ecken, dtype=np.float64).reshape(3, 3)
+    return float(
+        _abstaende(ecken, np.array([[0, 1, 2]], dtype=np.int64), np.asarray(punkt, float))[0]
+    )
+
+
 def naechstes_dreieck(punkte: np.ndarray, dreiecke: np.ndarray, ort) -> int:
     """Das Dreieck mit dem kleinsten Abstand zu `ort`.
 
@@ -199,6 +314,15 @@ def naechstes_dreieck(punkte: np.ndarray, dreiecke: np.ndarray, ort) -> int:
     Dreiecksflaeche, ist der Abstand der zur Ebene; sonst der kleinste
     Abstand zu den drei Kanten. Das ist genau und kommt ohne Fallbaum
     aus.
+    """
+    return int(np.argmin(_abstaende(punkte, dreiecke, ort)))
+
+
+def _abstaende(punkte: np.ndarray, dreiecke: np.ndarray, ort) -> np.ndarray:
+    """Der kuerzeste Abstand von `ort` zu jedem Dreieck, in mm.
+
+    Die Rechnung steht hier und nur hier: `naechstes_dreieck` nimmt das
+    Kleinste davon, `abstand_zu_dreieck` den einen Wert.
     """
     punkte = np.asarray(punkte, dtype=np.float64)
     dreiecke = np.asarray(dreiecke, dtype=np.int64)
@@ -231,7 +355,66 @@ def naechstes_dreieck(punkte: np.ndarray, dreiecke: np.ndarray, ort) -> int:
         np.minimum(_abstand_zu_strecke(p, a, b), _abstand_zu_strecke(p, b, c)),
         _abstand_zu_strecke(p, c, a),
     )
-    return int(np.argmin(np.where(drinnen, abstand_ebene, kanten)))
+    return np.where(drinnen, abstand_ebene, kanten)
+
+
+@dataclass(frozen=True)
+class Flaechenwissen:
+    """Was an einem Netz einmal gerechnet und dann wiederverwendet wird.
+
+    **Der Anlass ist eine Messung.** Nachbarschaft und Flächenmarken
+    hängen nur am Netz, nicht an der angeklickten Stelle -- sie bei
+    jedem Klick neu zu rechnen ist reine Wiederholung. Am Testteil
+    (329.968 Dreiecke) kostet das 298 ms je Klick, und eine
+    Hervorhebung beim Hovern wäre damit nicht zu machen.
+
+    Gebaut wird es einmal je geladenem Bauteil; `finde_ebene` und
+    `finde_zylinder` nehmen es entgegen und rechnen dann nur noch die
+    Fläche selbst aus.
+    """
+
+    normalen: np.ndarray
+    nachbarn: Kantennachbarn
+    marken: np.ndarray
+    """Je Dreieck die Nummer seines Flächenstücks."""
+
+    knickwinkel_grad: float
+
+    def flaeche_um(self, zelle: int) -> list[int]:
+        """Die Dreiecke des Flächenstücks, auf dem `zelle` liegt."""
+        return np.flatnonzero(self.marken == self.marken[int(zelle)]).tolist()
+
+
+def sammle_flaechenwissen(
+    punkte: np.ndarray,
+    dreiecke: np.ndarray,
+    *,
+    knickwinkel_grad: float = KNICKWINKEL_GRAD,
+) -> Flaechenwissen:
+    """Rechnet Nachbarschaft und Flächenmarken eines Netzes einmal aus."""
+    normalen = _normalen(punkte, dreiecke)
+    nachbarn = _kantennachbarn(dreiecke)
+    grenze = float(np.cos(np.radians(knickwinkel_grad)))
+    return Flaechenwissen(
+        normalen=normalen,
+        nachbarn=nachbarn,
+        marken=_flaechenmarken(normalen, nachbarn, grenze),
+        knickwinkel_grad=float(knickwinkel_grad),
+    )
+
+
+def _gebiet(punkte, dreiecke, zelle: int, knickwinkel_grad: float, wissen) -> list[int]:
+    """Das Flächenstück um `zelle` -- aus dem Vorrat oder frisch gerechnet.
+
+    Ein Vorrat zu einem anderen Knickwinkel wird **nicht** benutzt: Er
+    beschreibt eine andere Einteilung, und sie stillschweigend zu
+    nehmen hiesse, die Frage des Aufrufers zu übergehen.
+    """
+    if wissen is not None and wissen.knickwinkel_grad == float(knickwinkel_grad):
+        return wissen.flaeche_um(zelle)
+    normalen = _normalen(punkte, dreiecke)
+    grenze = float(np.cos(np.radians(knickwinkel_grad)))
+    return _wachse(normalen, _kantennachbarn(dreiecke), int(zelle), grenze)
 
 
 def finde_zylinder(
@@ -240,6 +423,7 @@ def finde_zylinder(
     zelle: int,
     *,
     knickwinkel_grad: float = KNICKWINKEL_GRAD,
+    wissen: Flaechenwissen | None = None,
 ) -> Zylinderfund:
     """Die Zylinderfläche, auf der das Dreieck `zelle` liegt.
 
@@ -261,9 +445,8 @@ def finde_zylinder(
     if not 0 <= zelle < len(dreiecke):
         raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
 
+    gebiet = _gebiet(punkte, dreiecke, int(zelle), knickwinkel_grad, wissen)
     normalen = _normalen(punkte, dreiecke)
-    grenze = float(np.cos(np.radians(knickwinkel_grad)))
-    gebiet = _wachse(normalen, _kantennachbarn(dreiecke), int(zelle), grenze)
     if len(gebiet) < MINDESTENS_DREIECKE:
         raise ValueError(
             f"Die angeklickte Fläche besteht nur aus {len(gebiet)} Dreiecken. "
@@ -362,6 +545,7 @@ def finde_ebene(
     zelle: int,
     *,
     knickwinkel_grad: float = KNICKWINKEL_GRAD,
+    wissen: Flaechenwissen | None = None,
 ) -> Ebenenfund:
     """Das ebene Flächenstück, auf dem das Dreieck `zelle` liegt.
 
@@ -386,9 +570,8 @@ def finde_ebene(
     if not 0 <= zelle < len(dreiecke):
         raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
 
+    gebiet = _gebiet(punkte, dreiecke, int(zelle), knickwinkel_grad, wissen)
     normalen = _normalen(punkte, dreiecke)
-    grenze = float(np.cos(np.radians(knickwinkel_grad)))
-    gebiet = _wachse(normalen, _kantennachbarn(dreiecke), int(zelle), grenze)
     if len(gebiet) < 2:
         raise ValueError(
             f"Die angeklickte Fläche besteht nur aus {len(gebiet)} Dreieck(en). "
