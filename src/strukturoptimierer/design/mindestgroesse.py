@@ -80,7 +80,7 @@ class Messung:
     """
 
     @property
-    def kruemel(self):
+    def kruemel(self) -> tuple[Merkmal, ...]:
         """Merkmale unterhalb einer der beiden Grenzen -- loses Zeug.
 
         Flaeche **oder** Dicke: Beides sind Anzeichen dafuer, dass hier
@@ -94,7 +94,7 @@ class Messung:
             )
         )
 
-    def _ist_kruemel(self, merkmal) -> bool:
+    def _ist_kruemel(self, merkmal: Merkmal) -> bool:
         if merkmal.flaeche_mm2 < self.kruemelgrenze_mm2:
             return True
         return self.kruemelgrenze_mm > 0.0 and merkmal.durchmesser_mm < self.kruemelgrenze_mm

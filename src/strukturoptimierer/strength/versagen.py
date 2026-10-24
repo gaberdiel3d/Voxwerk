@@ -53,7 +53,9 @@ MODENNAMEN: dict[str, str] = {
 }
 
 
-def _hauptspannungen_eben(sxx: np.ndarray, syy: np.ndarray, txy: np.ndarray):
+def _hauptspannungen_eben(
+    sxx: np.ndarray, syy: np.ndarray, txy: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """Groesste und kleinste Hauptspannung in der Schichtebene.
 
     Die geschlossene 2x2-Formel, die das Konzept fuer die Schleife verlangt

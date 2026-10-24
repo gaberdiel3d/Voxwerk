@@ -34,7 +34,17 @@ machen, ohne beim Hinsehen aufzufallen. Deshalb wird jedes Mal nachgerechnet.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
+
+Vektor3 = Sequence[float] | np.ndarray
+"""Ein Dreiervektor -- als Tupel, Liste oder NumPy-Feld.
+
+Die Aufrufer übergeben mal `(0.0, 0.0, -50.0)`, mal ein Feld aus der
+Konfiguration. Beides ist richtig; ein eigener Name dafür spart die
+Wiederholung in jeder Signatur.
+"""
 
 # Ab dieser relativen Abweichung gilt die Resultierende als nicht getroffen.
 TOLERANZ = 1e-9
@@ -56,7 +66,7 @@ def _pruefe_knoten(knotenkoordinaten: np.ndarray) -> np.ndarray:
     return koordinaten
 
 
-def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N) -> np.ndarray:
+def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N: Vektor3) -> np.ndarray:
     """Verteilt eine Kraft zu gleichen Teilen auf die Knoten. Form (n, 3)."""
     koordinaten = _pruefe_knoten(knotenkoordinaten)
     kraft = np.asarray(kraft_N, dtype=np.float64).ravel()
@@ -67,7 +77,12 @@ def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N) -> np.ndarray:
     return np.tile(kraft / koordinaten.shape[0], (koordinaten.shape[0], 1))
 
 
-def bolzengewicht(knotenkoordinaten: np.ndarray, kraft_N, achse, mitte=None) -> np.ndarray:
+def bolzengewicht(
+    knotenkoordinaten: np.ndarray,
+    kraft_N: Vektor3,
+    achse: Vektor3,
+    mitte: Vektor3 | None = None,
+) -> np.ndarray:
     """Das Kosinusgewicht der Bolzenpressung je Punkt, **unnormiert**.
 
     Konzept: "Die Kraft wird gleichmaessig oder fuer Bolzenpressung
@@ -134,7 +149,7 @@ def bolzengewicht(knotenkoordinaten: np.ndarray, kraft_N, achse, mitte=None) -> 
     return np.clip(kosinus, 0.0, None)
 
 
-def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
+def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N: Vektor3, achse: Vektor3) -> np.ndarray:
     """Verteilt eine Kraft kosinusfoermig auf die Knoten einer Bohrung.
 
     Die Kraftrichtung selbst bleibt fuer alle Knoten gleich -- verteilt wird
@@ -156,7 +171,7 @@ def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
     return np.outer(gewicht / summe, kraft)
 
 
-def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm) -> np.ndarray:
+def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm: Vektor3) -> np.ndarray:
     """Verteilt ein Moment als Kraeftepaar auf die Knoten. Form (n, 3).
 
     Konzept: "ein Moment als Kraeftepaar f_i = a * (m x r_i) mit
@@ -190,7 +205,9 @@ def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm) -> np.ndar
     return (betrag / nenner) * kreuz
 
 
-def momentenfeld(knotenkoordinaten: np.ndarray, moment_Nmm, mitte=None):
+def momentenfeld(
+    knotenkoordinaten: np.ndarray, moment_Nmm: Vektor3, mitte: Vektor3 | None = None
+) -> tuple[np.ndarray, np.ndarray]:
     """Das Kraeftepaar-Feld m x r und der Hebelterm |r_senkrecht|^2 je Punkt.
 
     Konzept: "ein Moment als Kraeftepaar f_i = a * (m x r_i) mit
@@ -233,8 +250,8 @@ def momentenfeld(knotenkoordinaten: np.ndarray, moment_Nmm, mitte=None):
 def pruefe_resultierende(
     knotenkoordinaten: np.ndarray,
     knotenkraefte: np.ndarray,
-    kraft_N,
-    moment_Nmm,
+    kraft_N: Vektor3,
+    moment_Nmm: Vektor3,
 ) -> None:
     """Rechnet Resultierende und Moment der Knotenkraefte nach.
 
@@ -284,10 +301,10 @@ def pruefe_resultierende(
 
 def knotenkraefte(
     knotenkoordinaten: np.ndarray,
-    kraft_N=(0.0, 0.0, 0.0),
-    moment_Nmm=(0.0, 0.0, 0.0),
+    kraft_N: Vektor3 = (0.0, 0.0, 0.0),
+    moment_Nmm: Vektor3 = (0.0, 0.0, 0.0),
     verteilung: str = "gleichmaessig",
-    achse=None,
+    achse: Vektor3 | None = None,
 ) -> np.ndarray:
     """Baut die Knotenkraefte aus Kraft und Moment und prueft sie nach.
 

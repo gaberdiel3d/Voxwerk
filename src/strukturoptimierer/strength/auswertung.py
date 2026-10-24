@@ -36,6 +36,7 @@ liefert M6; bewertet wird dann mit denselben Funktionen.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -93,7 +94,7 @@ def lasteinleitungszone(
     return gewachsen.ravel()
 
 
-def lasteinleitungszone_der_aufgabe(aufgabe, lagen: int = NACHBARLAGEN) -> np.ndarray:
+def lasteinleitungszone_der_aufgabe(aufgabe: Any, lagen: int = NACHBARLAGEN) -> np.ndarray:
     """Die Lasteinleitungszone, aus der Aufgabe erschlossen.
 
     Die Auswahlobjekte selbst stehen in der Aufgabe nicht mehr -- sie sind beim

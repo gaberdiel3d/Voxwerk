@@ -33,10 +33,15 @@ Offset beim Markieren.
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
+    from skfem import Basis
 
 from strukturoptimierer.strength.auswertung import NACHBARLAGEN
 
@@ -78,9 +83,9 @@ class Erreichbarkeit:
 
 
 def pruefe_erreichbarkeit(
-    konfiguration,
-    system,
-    netz,
+    konfiguration: Any,
+    system: Any,
+    netz: Any,
     voxelkante_mm: float,
     anteil: float = ANTEIL_VOXELKANTE,
 ) -> tuple[Erreichbarkeit, ...]:
@@ -122,7 +127,7 @@ def pruefe_erreichbarkeit(
     return tuple(befunde)
 
 
-def warnungen(befunde) -> tuple[str, ...]:
+def warnungen(befunde: tuple[Erreichbarkeit, ...]) -> tuple[str, ...]:
     """Die Sätze zu den Befunden, die nicht erreicht werden."""
     return tuple(b.als_text() for b in befunde if not b.erreicht)
 
@@ -257,7 +262,9 @@ class Netznachweis:
         )
 
 
-def randbedingungen_am_netz(konfiguration, system, basis, toleranz_mm: float):
+def randbedingungen_am_netz(
+    konfiguration: Any, system: Any, basis: Basis, toleranz_mm: float
+) -> tuple[np.ndarray, dict[int, np.ndarray]]:
     """Lager und Lasten der Aufgabe auf die Freiheitsgrade einer Basis.
 
     **Dieselben Auswahlobjekte wie im Voxelmodell.** Sie rechnen auf
@@ -329,11 +336,13 @@ def randbedingungen_am_netz(konfiguration, system, basis, toleranz_mm: float):
     return np.unique(np.concatenate(gesperrt)), lasten
 
 
-def _oder_none(wert) -> float | None:
+def _oder_none(wert: float | None) -> float | None:
     return None if wert is None else float(wert)
 
 
-def _ausgenommen_um_auswahl(konfiguration, system, mitten, zone_mm: float) -> np.ndarray:
+def _ausgenommen_um_auswahl(
+    konfiguration: Any, system: Any, mitten: np.ndarray, zone_mm: float
+) -> np.ndarray:
     """Tetraeder in Lager- und Lastzone, die nicht bewertet werden.
 
     Dieselbe Vorschrift wie im Voxelmodell ("die Elemente der Lager- und
@@ -351,16 +360,16 @@ def _ausgenommen_um_auswahl(konfiguration, system, mitten, zone_mm: float) -> np
 
 
 def nachweis_am_netz(
-    aufgabe,
-    konfiguration,
-    system,
+    aufgabe: Any,
+    konfiguration: Any,
+    system: Any,
     stl: Path | str,
     nachgiebigkeit_entwurf: float | None,
     nachgiebigkeit_voxel: float | None,
     auslastung_voxel: float | None,
     *,
     elementfaktor: float = ELEMENTFAKTOR,
-    melde=None,
+    melde: Callable[[str], None] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 

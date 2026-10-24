@@ -22,9 +22,19 @@ Optimierung und Nachweis".
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
+    # **Nicht zur Laufzeit.** scikit-fem wird erst in den Funktionen
+    # geladen, damit die Engine ohne es lauffaehig bleibt; eine Einfuhr
+    # hier oben haette das zunichtegemacht.
+    from skfem import Basis, FacetBasis
+
+from strukturoptimierer.fem.lasten import Vektor3
 
 # Voigt-Reihenfolge des Projekts. Die Eintraege 3 bis 5 sind Schubanteile und
 # gehen mit dem Faktor zwei ein (technische Schubverzerrung).
@@ -42,7 +52,9 @@ class TetErgebnis:
     anzahl_tetraeder: int
 
 
-def quadernetz(abmessungen_mm, teilung) -> tuple[np.ndarray, np.ndarray]:
+def quadernetz(
+    abmessungen_mm: Vektor3, teilung: int | Sequence[int]
+) -> tuple[np.ndarray, np.ndarray]:
     """Ein Tetraedernetz fuer einen achsparallelen Quader ab dem Ursprung.
 
     Gebraucht fuer Pruefrechnungen mit bekanntem Ergebnis -- fuer echte
@@ -65,7 +77,7 @@ def quadernetz(abmessungen_mm, teilung) -> tuple[np.ndarray, np.ndarray]:
     return np.ascontiguousarray(netz.p.T), np.ascontiguousarray(netz.t.T)
 
 
-def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2):
+def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2) -> Basis:
     """Baut die Ansatzfunktionen fuer ein Tetraedernetz.
 
     Args:
@@ -92,12 +104,12 @@ def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2):
     return Basis(netz, ElementVector(element))
 
 
-def doflagen(basis) -> np.ndarray:
+def doflagen(basis: Basis) -> np.ndarray:
     """Der Ort jedes Freiheitsgrads, Form (N, 3)."""
     return np.ascontiguousarray(basis.doflocs.T)
 
 
-def dof_richtungen(basis) -> np.ndarray:
+def dof_richtungen(basis: Basis) -> np.ndarray:
     """Die Richtung jedes Freiheitsgrads: 0 = x, 1 = y, 2 = z.
 
     `ElementVector` legt die Freiheitsgrade je Punkt hintereinander, also
@@ -106,7 +118,9 @@ def dof_richtungen(basis) -> np.ndarray:
     return np.arange(basis.N) % 3
 
 
-def freiheitsgrade_in(basis, maske: np.ndarray, richtungen=(0, 1, 2)) -> np.ndarray:
+def freiheitsgrade_in(
+    basis: Basis, maske: np.ndarray, richtungen: Sequence[int] = (0, 1, 2)
+) -> np.ndarray:
     """Die Freiheitsgrade an den markierten Orten in den genannten Richtungen.
 
     Args:
@@ -125,7 +139,11 @@ def freiheitsgrade_in(basis, maske: np.ndarray, richtungen=(0, 1, 2)) -> np.ndar
     return np.flatnonzero(auswahl & passend)
 
 
-def flaechenlast(basis, trifft, spannung_mpa) -> np.ndarray:
+def flaechenlast(
+    basis: Basis,
+    trifft: Callable[[np.ndarray], np.ndarray],
+    spannung_mpa: Vektor3,
+) -> np.ndarray:
     """Knotenkraefte aus einer gleichmaessigen Flaechenlast.
 
     **Warum nicht einfach gleich grosse Knotenkraefte.** Bei quadratischen
@@ -169,7 +187,7 @@ def flaechenlast(basis, trifft, spannung_mpa) -> np.ndarray:
     return last.assemble(rand)
 
 
-def steifigkeitsmatrix(basis, c_matrix: np.ndarray):
+def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     """Baut die Steifigkeitsmatrix fuer die angegebene Konstitutivmatrix.
 
     Die Energie ist das Integral von eps(u)^T C eps(v) ueber das Bauteil, mit
@@ -206,7 +224,7 @@ def steifigkeitsmatrix(basis, c_matrix: np.ndarray):
 
 
 def loese_tetraeder(
-    basis, c_matrix: np.ndarray, gesperrte_dofs: np.ndarray, kraft: np.ndarray
+    basis: Basis, c_matrix: np.ndarray, gesperrte_dofs: np.ndarray, kraft: np.ndarray
 ) -> TetErgebnis:
     """Loest das Gleichgewicht und gibt Verschiebung und Nachgiebigkeit zurueck.
 
@@ -245,7 +263,7 @@ def loese_tetraeder(
     )
 
 
-def tetspannungen(basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.ndarray:
+def tetspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.ndarray:
     """Die Spannung je Tetraeder, in der Voigt-Reihenfolge des Projekts.
 
     Konzept, Ebene 3: "Dieselbe Festigkeitsformel wie in der Optimierung, aus
@@ -307,7 +325,11 @@ def tetspannungen(basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.n
 # --------------------------------------------------------------------------- #
 
 
-def randfacetten_nahe(basis, abstand, toleranz_mm: float) -> np.ndarray:
+def randfacetten_nahe(
+    basis: Basis,
+    abstand: Callable[[np.ndarray], np.ndarray],
+    toleranz_mm: float,
+) -> np.ndarray:
     """Die Randfacetten, deren Mittelpunkt nahe genug an einer Auswahl liegt.
 
     **Nur Randfacetten.** `facets_satisfying` nimmt ohne Zutun auch
@@ -335,7 +357,7 @@ def randfacetten_nahe(basis, abstand, toleranz_mm: float) -> np.ndarray:
     return basis.mesh.facets_satisfying(trifft, boundaries_only=True)
 
 
-def _randmass(rand) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
+def _randmass(rand: FacetBasis) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
     """Integrationspunkte, Gewichte, Flaeche und Flaechenschwerpunkt."""
     gewichte = np.asarray(rand.dx, dtype=np.float64)
     orte = np.asarray(rand.global_coordinates(), dtype=np.float64)
@@ -347,7 +369,13 @@ def _randmass(rand) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
     return punkte, flach, flaeche, (punkte * flach[:, None]).sum(axis=0) / flaeche
 
 
-def _pruefe_randresultierende(orte, kraefte, mitte, kraft, moment) -> None:
+def _pruefe_randresultierende(
+    orte: np.ndarray,
+    kraefte: np.ndarray,
+    mitte: np.ndarray,
+    kraft: np.ndarray,
+    moment: np.ndarray,
+) -> None:
     """Rechnet Resultierende und Moment der zusammengebauten Kraefte nach.
 
     Konzept: "Pruefung: Die Summe der Knotenkraefte und ihr Moment stimmen mit
@@ -390,13 +418,13 @@ def _pruefe_randresultierende(orte, kraefte, mitte, kraft, moment) -> None:
 
 
 def flaechenlast_aus_auswahl(
-    basis,
+    basis: Basis,
     facetten: np.ndarray,
     *,
-    kraft_N=(0.0, 0.0, 0.0),
-    moment_Nmm=(0.0, 0.0, 0.0),
+    kraft_N: Vektor3 = (0.0, 0.0, 0.0),
+    moment_Nmm: Vektor3 = (0.0, 0.0, 0.0),
     verteilung: str = "gleichmaessig",
-    achse=None,
+    achse: Vektor3 | None = None,
 ) -> np.ndarray:
     """Kraft und Moment einer Auswahl als Last auf den Randflaechen.
 

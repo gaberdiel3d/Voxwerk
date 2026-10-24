@@ -17,6 +17,7 @@ docs/benennung.md.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -40,6 +41,14 @@ def _festschreiben(feld: np.ndarray) -> np.ndarray:
     kopie = np.array(feld, copy=True)
     kopie.flags.writeable = False
     return kopie
+
+
+Indizes = int | Sequence[int] | np.ndarray
+"""Ein Index oder viele -- die Gitterfunktionen rechnen mit beidem.
+
+`knotennummer(0, 0, 0)` und `knotennummer(spalte_i, spalte_j, spalte_k)`
+sind beide gewollt; `np.asarray` macht daraus dasselbe.
+"""
 
 
 @dataclass(frozen=True)
@@ -103,17 +112,17 @@ class Gitter:
         """Volumen des gesamten Gitterquaders."""
         return self.nel * self.elementvolumen_mm3
 
-    def knotennummer(self, i, j, k):
+    def knotennummer(self, i: Indizes, j: Indizes, k: Indizes) -> np.ndarray:
         """Knotennummer aus den Gitterindizes. x am schnellsten, dann y, dann z."""
         i, j, k = np.asarray(i), np.asarray(j), np.asarray(k)
         return i + (self.nelx + 1) * (j + (self.nely + 1) * k)
 
-    def elementnummer(self, i, j, k):
+    def elementnummer(self, i: Indizes, j: Indizes, k: Indizes) -> np.ndarray:
         """Elementnummer aus den Gitterindizes. x am schnellsten, dann y, dann z."""
         i, j, k = np.asarray(i), np.asarray(j), np.asarray(k)
         return i + self.nelx * (j + self.nely * k)
 
-    def freiheitsgrade(self, knoten) -> np.ndarray:
+    def freiheitsgrade(self, knoten: Indizes) -> np.ndarray:
         """Die drei Freiheitsgrade je Knoten: 3 * Knoten + Richtung."""
         knoten = np.atleast_1d(np.asarray(knoten)).ravel()
         return (np.repeat(knoten * 3, 3) + np.tile([0, 1, 2], knoten.size)).astype(np.int64)
