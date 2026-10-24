@@ -1556,6 +1556,95 @@ eine Annotation nichts erklärt). Offen bleiben `ui` (37),
 Pflicht-Prüfschritt in `CLAUDE.md` -- so entschieden, damit kein halber
 Stand die Suite rot färbt.
 
+### Die Oberfläche am lebenden Nutzer (24.10.2026)
+
+Der Nutzer hat das Programm zum ersten Mal selbst durchgeklickt. Was
+dabei herauskam, hätte kein Test gefunden -- es waren durchweg Dinge,
+die man nur merkt, wenn man vor dem Fenster sitzt und etwas vorhat.
+
+**1. "Ich finde keinen Knopf, um 3D-Modelle zu importieren."** Gab es
+nicht. Das Dateimenü kannte `Öffnen` mit dem Filter `*.yaml`; wer
+anfangen wollte, musste die Konfiguration von Hand schreiben. Das
+Programm konnte ein bestehendes Projekt bearbeiten, aber keines
+anlegen -- und niemandem von uns ist das aufgefallen, weil wir immer
+mit einer vorhandenen YAML gearbeitet haben.
+
+**2. "Im Werkstoffmenü steht nichts."** Folge von 1: Der Profilordner
+wurde **relativ zur Konfigurationsdatei** gesucht. Ohne Datei kein
+Bezugspunkt, keine Profile. Beim Nachsehen kam ein dritter Befund
+dazu, den man im Projektordner nie bemerkt: Die 14 Profile lagen in
+`materials/` neben dem Quelltext und waren nicht als Paketdaten
+deklariert. **Eine installierte Fassung hätte gar keine Profile
+gehabt.**
+
+**3. "Wenn ich eine STEP lade, sehe ich sie nicht."** Die ganze
+3D-Ansicht hing an `baue_aufgabe` -- und das scheitert ohne Lager.
+Nur werden Lager im Fenster **angeklickt**; dafür muss das Teil erst
+zu sehen sein. Ein Henne-Ei-Problem, das erst durch den neuen Einstieg
+entstand. Dazu meldete sich der Abbruch als
+`need at least one array to concatenate`: eine rohe NumPy-Meldung in
+einem Dialogfenster.
+
+**4. "Das Bauteil ist schwer zu erkennen, keine sichtbaren Kanten."**
+Der Körper war halbdurchsichtig und ohne Kanten. Jetzt werden
+Konturkanten ab 25 Grad Knick gezeichnet -- am Testteil **2.318
+Kantenstücke aus 329.968 Dreiecken**, also die echten Kanten und nicht
+das Facettennetz. Und in der Vorschau ist das Teil massiv: Die
+Durchsicht ist dafür da, Zonen und Lager **im** Körper zu zeigen, und
+in einem frischen Entwurf liegt nichts darin.
+
+**5. "Das Festlegen der Lager und Kräfte ist umständlich."** Die
+Ursache war nicht die Bedienung, sondern dass **Markierungen bis zum
+"Übernehmen" unsichtbar blieben** -- und das braucht eine vollständige
+Aufgabe. Man setzte das erste Lager blind und sah es erst, wenn auch
+die Kraft stand.
+
+**6. "Das Teil dreht sich beim Markieren mit."** Markieren und Drehen
+lagen beide auf der linken Maustaste. Jetzt dreht das gedrückte
+Mausrad. Die linke Taste ganz abzuschalten geht nicht: pyvista kennt
+nur fünf Aktionen, und `None` bedeutet dort "Vorgabeverhalten".
+
+**7. Ein Absturz, den der Nutzer nur als "nichts passiert" erlebt hat.**
+Im Protokoll des Fensters stand dreimal:
+
+    IndexError: list index out of range
+    self._protokolliere(f"Markiert: {self._neue[-1][0]} ...")
+
+Nach dem Klick las die Protokollzeile ungeprüft den letzten Eintrag.
+Wer den Markierdialog abbricht, hat nichts markiert -- bei leerer Liste
+flog der Fehler aus dem Klickempfänger, und pyvista fing ihn als
+Warnung ab. Ein **latenter Fehler von Anfang an**, erreichbar nur beim
+allerersten Markieren mit Abbruch; vorher kam niemand dorthin, weil der
+Klick ohne fertige Aufgabe schon früher ausstieg.
+
+### Der Hover, und warum er nicht gebaut wurde
+
+Der Nutzer wünschte sich, dass die Fläche unter dem Mauszeiger die
+Farbe wechselt. Gemessen am Testteil, bevor gebaut wurde:
+
+| Schritt | Zeit |
+|---|---|
+| nächstes Dreieck finden | 201 ms |
+| Fläche wachsen lassen | 1.053 ms |
+| zusammen | **≈ 1,25 s** |
+
+Bei 329.968 Dreiecken, und das bei **jeder** Mausbewegung. Das Fenster
+stünde über eine Sekunde still, jedes Mal. Dieselbe Zahl erklärt das
+gemeldete "hoprig": Jeder Markierklick kostet diese 1,25 s.
+
+Der Hover braucht also zuerst die Geschwindigkeitsarbeit -- gröberes
+Netz für die Vorschau (sie dient dem Ansehen, nicht dem Rechnen) und
+eine schnellere Flächensuche. Die Messung sagt, wo es klemmt; gebaut
+ist nichts davon.
+
+### Was die Lektion daran ist
+
+Alle sieben Befunde kamen aus **einer** Sitzung vor dem Fenster. Keiner
+wäre durch mehr Tests derselben Art gefunden worden: Die Tests rufen
+Methoden auf, ein Nutzer sucht einen Knopf. Das ist dieselbe Lektion
+wie beim Befehl `pruefe`, der nie funktionierte, weil kein Test die
+Zeile aus der Anleitung abtippte -- nur diesmal für die Oberfläche.
+
 ---
 
 ## Eigene Fehler und was daraus folgt

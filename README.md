@@ -123,6 +123,27 @@ Konfiguration. Nuetzliche Schalter:
 `--lage NAME` wählt die Bauteillage, `--iterationen N` setzt die Obergrenze,
 `--ausgabe ORDNER` das Ziel, `--still` schaltet die Zeile je Iteration ab.
 
+**Der Einstieg ohne Konfigurationsdatei.** In der Oberfläche legt
+`Datei → Neu aus 3D-Modell …` aus einem STEP oder STL einen Entwurf an:
+Das Teil erscheint in der 3D-Ansicht, Bettfläche und Voxelgröße sind aus
+dem Modell abgelesen, Drucker- und Werkstoffwerte stehen in ihren
+Feldern. Lager und Kräfte bleiben leer -- sie werden angeklickt, und
+eines zu erfinden wäre ein stiller Vorgabewert bei der Angabe, die über
+das ganze Ergebnis entscheidet. Bei einem STL fragt das Programm nach
+der Längeneinheit; das Format trägt keine.
+
+Markiert wird über das Menü **Markieren** über der Ansicht (Lager,
+Kraft, Bettfläche, geschützter Bereich) und einen Klick auf die Fläche.
+Was markiert ist, erscheint sofort: Lager blau, Kräfte rot mit Pfeil in
+Kraftrichtung, geschützte Bereiche grün. **Gedreht wird mit gedrücktem
+Mausrad**, damit das Markieren die Ansicht nicht mitdreht.
+
+**Die Werkstoffprofile bringt das Programm mit.** Eigene gehören nach
+`%APPDATA%\strukturoptimierer\materials` (unter Linux und macOS
+`~/.config/strukturoptimierer/materials`); ein `materials/` neben der
+Konfigurationsdatei gilt nur für dieses Projekt. Bei gleichem Namen
+gewinnt der nähere Ordner, und der Bericht nennt, woher das Profil kam.
+
 **Fertig gerechnet ist nicht geprüft.** Der Rückgabewert ist abgestuft:
 `0` heißt, alle verlangten Prüfungen sind gelaufen und haben nichts
 gefunden; `2` heißt, der Lauf ist fertig, aber am Bauteil ist etwas zu
