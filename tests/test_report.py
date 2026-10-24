@@ -44,6 +44,21 @@ from strukturoptimierer.report.bericht import (  # noqa: E402
 )
 
 
+class _Werkstoff:
+    """Nur die Datenqualitaet -- mehr braucht das Festigkeitsurteil nicht.
+
+    Wie die gestellte Pruefung daneben: Der Bericht soll sich gegen den
+    **Befund** pruefen lassen, nicht gegen ein geladenes Profil.
+    """
+
+    def __init__(self, datenqualitaet: int = 3) -> None:
+        self.datenqualitaet = datenqualitaet
+
+
+#: Gemessene Kennwerte, damit die Urteile hier nicht am Vorbehalt haengen.
+WERKSTOFF = _Werkstoff(3)
+
+
 def protokoll(anzahl: int = 3) -> list[Protokollzeile]:
     return [
         Protokollzeile(
@@ -472,35 +487,59 @@ class TestAbschnittFestigkeit:
         )
 
     def test_die_auslastung_steht_als_bereich_da(self):
-        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8, niedrig=1.1))
+        bericht = baue_bericht(
+            werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.8, niedrig=1.1)
+        )
         zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
         assert zeilen["Auslastung"].wert == "0,800"
         assert "1,100" in zeilen["Auslastung"].anmerkung
         assert "0,400" in zeilen["Auslastung"].anmerkung
 
     def test_das_urteil_faellt_mit_dem_mittleren_wert(self):
-        haelt = baue_bericht(festigkeitspruefung=self.pruefung(0.8, niedrig=1.1))
-        assert haelt.abschnitt("Festigkeit").zeilen[0].wert == "hält"
-        nicht = baue_bericht(festigkeitspruefung=self.pruefung(1.2))
-        assert nicht.abschnitt("Festigkeit").zeilen[0].wert == "überschritten"
+        """Das Kriterium ist unveraendert -- nur der Wortlaut ist
+        abgestuft. Mittel 0,8 haelt, mittel 1,2 nicht, und dass der
+        niedrige Wert bei 1,1 liegt, aendert am **Urteil** nichts;
+        es steht jetzt aber im Wort.
+        """
+        from strukturoptimierer.strength.urteil import ABHAENGIG, UEBERSCHRITTEN
+
+        haelt = baue_bericht(
+            werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.8, niedrig=1.1)
+        )
+        assert haelt.abschnitt("Festigkeit").zeilen[0].wert == ABHAENGIG
+        nicht = baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2))
+        assert nicht.abschnitt("Festigkeit").zeilen[0].wert == UEBERSCHRITTEN
+
+    def test_bei_angesetzten_kennwerten_steht_kein_blankes_haelt(self):
+        """Der Punkt der ganzen Abstufung."""
+        bericht = baue_bericht(
+            werkstoff=_Werkstoff(1), festigkeitspruefung=self.pruefung(0.3, niedrig=0.4)
+        )
+        zeile = bericht.abschnitt("Festigkeit").zeilen[0]
+        assert "keine belastbare" in zeile.wert
+        assert "angesetzt" in zeile.anmerkung
 
     def test_ort_lastfall_und_mode_stehen_drin(self):
         """Fuer den Nutzer sind Querzug und Schub verschiedene Massnahmen."""
-        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8))
+        bericht = baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.8))
         text = als_html(bericht)
         assert "1.50, 2.50, 3.50" in text
         assert "Zug quer zur Schicht" in text
 
     def test_eine_ueberschreitung_wird_zur_warnung(self):
-        bericht = baue_bericht(festigkeitspruefung=self.pruefung(1.2))
+        bericht = baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2))
         assert any("Festigkeit" in w for w in bericht.warnungen)
 
     def test_der_niedrige_wert_warnt_auch_wenn_mittel_haelt(self):
-        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.9, niedrig=1.05))
+        bericht = baue_bericht(
+            werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.9, niedrig=1.05)
+        )
         assert any("niedrigen Materialwert" in w for w in bericht.warnungen)
 
     def test_geschuetzte_zonen_erscheinen_als_auskunft(self):
-        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8, geschuetzt=1.4))
+        bericht = baue_bericht(
+            werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.8, geschuetzt=1.4)
+        )
         zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
         assert "1,400" in zeilen["in geschützten Zonen"].wert
         assert "kein Urteil" in zeilen["in geschützten Zonen"].anmerkung
@@ -510,7 +549,7 @@ class TestAbschnittFestigkeit:
         hin optimiert wurde. Ohne Bedingung im Lauf war es das nicht -- die
         Pruefung sagt dann nur, ob es ohne ihr Zutun haelt.
         """
-        bericht = baue_bericht(festigkeitspruefung=self.pruefung(0.8))
+        bericht = baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.8))
         hinweis = bericht.abschnitt("Festigkeit").hinweis
         assert "nicht Teil der Optimierung" in hinweis
 
@@ -552,7 +591,9 @@ class TestAbschnittFestigkeitMitVorschlag:
         v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 0.9))
         zeilen = {
             z.name: z
-            for z in baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
+            for z in baue_bericht(
+                werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v
+            )
             .abschnitt("Festigkeit")
             .zeilen
         }
@@ -564,7 +605,9 @@ class TestAbschnittFestigkeitMitVorschlag:
         v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 0.9))
         zeilen = {
             z.name: z
-            for z in baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
+            for z in baue_bericht(
+                werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v
+            )
             .abschnitt("Festigkeit")
             .zeilen
         }
@@ -575,27 +618,33 @@ class TestAbschnittFestigkeitMitVorschlag:
         v = self.vorschlag(
             self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 1.05), self.durchlauf(0.49, 0.95)
         )
-        text = als_html(baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v))
+        text = als_html(
+            baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
+        )
         for anteil in ("60", "56", "51"):
             assert anteil in text
 
     def test_haelt_keiner_wird_das_gesagt_und_nicht_verschwiegen(self):
         v = self.vorschlag(self.durchlauf(0.40, 1.2), self.durchlauf(0.44, 1.1), grund="Schluss")
-        bericht = baue_bericht(festigkeitspruefung=self.pruefung(1.2), vorschlag=v)
+        bericht = baue_bericht(
+            werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(1.2), vorschlag=v
+        )
         zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
         assert "keine" in zeilen["vorgeschlagene Reduktion"].wert.lower()
         assert any("Schluss" in w for w in bericht.warnungen)
 
     def test_der_grund_steht_im_bericht(self):
         v = self.vorschlag(self.durchlauf(0.40, 0.9), grund="Der erste Lauf hält.")
-        text = als_html(baue_bericht(festigkeitspruefung=self.pruefung(0.9), vorschlag=v))
+        text = als_html(
+            baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
+        )
         assert "Der erste Lauf hält." in text
 
     def test_mit_vorschlag_faellt_der_satz_ueber_die_fehlende_bedingung_weg(self):
         """Sie fehlt dann nicht mehr. Stehen zu lassen waere falsch."""
         v = self.vorschlag(self.durchlauf(0.40, 0.9))
         hinweis = (
-            baue_bericht(festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
+            baue_bericht(werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
             .abschnitt("Festigkeit")
             .hinweis
         )
@@ -607,7 +656,10 @@ class TestAbschnittFestigkeitMitVorschlag:
         Zielvolumen nicht einzuhalten war."""
         v = self.vorschlag(self.durchlauf(0.40, 1.2))
         bericht = baue_bericht(
-            festigkeitspruefung=self.pruefung(1.2), vorschlag=v, verworfenes_g=1.168
+            werkstoff=WERKSTOFF,
+            festigkeitspruefung=self.pruefung(1.2),
+            vorschlag=v,
+            verworfenes_g=1.168,
         )
         zeilen = {z.name: z for z in bericht.abschnitt("Festigkeit").zeilen}
         assert "1,168" in zeilen["verworfener Lauf"].anmerkung
@@ -617,7 +669,9 @@ class TestAbschnittFestigkeitMitVorschlag:
         v = self.vorschlag(self.durchlauf(0.40, 0.9))
         zeilen = {
             z.name
-            for z in baue_bericht(festigkeitspruefung=self.pruefung(0.9), vorschlag=v)
+            for z in baue_bericht(
+                werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.9), vorschlag=v
+            )
             .abschnitt("Festigkeit")
             .zeilen
         }

@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
@@ -522,7 +522,7 @@ def nachgiebigkeit_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "aut
     return gesamt
 
 
-def beurteile(aufgabe: Aufgabe, ergebnis) -> Durchlauf:
+def beurteile(aufgabe: Aufgabe, ergebnis: Any) -> Durchlauf:
     """Einen fertigen Lauf nachweisen und bewerten.
 
     Beide Groessen kommen hier zusammen, weil beide Ausloeser der
@@ -587,7 +587,7 @@ def baue_laeufer(
             f"Ein Durchlauf braucht mindestens eine Iteration, angegeben sind {zusatz}."
         )
 
-    def laeufer(aufgabe: Aufgabe, warmstart) -> Durchlauf:
+    def laeufer(aufgabe: Aufgabe, warmstart: Any) -> Durchlauf:
         ab = int(warmstart.iterationen)
         lauf = fuehre_lauf_aus(
             aufgabe,

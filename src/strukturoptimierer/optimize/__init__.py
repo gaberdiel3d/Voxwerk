@@ -35,11 +35,13 @@ from strukturoptimierer.optimize.schleife import (
     Ergebnis,
     Konstanten,
     Protokollzeile,
+    Zulaessigkeit,
     darf_abbrechen,
     lies_checkpoint,
     optimiere,
     pruefe_konvergenz,
     schreibe_checkpoint,
+    zulaessigkeit,
 )
 
 __all__ = [
@@ -72,6 +74,8 @@ __all__ = [
     "optimiere",
     "plane",
     "schaetze",
+    "Zulaessigkeit",
     "pruefe_konvergenz",
+    "zulaessigkeit",
     "schreibe_checkpoint",
 ]

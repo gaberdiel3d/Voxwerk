@@ -408,12 +408,88 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
     abschnitt.offen = not abschnitt.zeilen
 
 
+def _urteil_in_bericht(bericht: Bericht, urteil) -> None:
+    """Der Gesamtstatus, ganz oben.
+
+    **"Fertig gerechnet" und "geprueft" sind zwei Dinge.** Der Bericht
+    entsteht auch dann, wenn eine Pruefung gescheitert ist -- nach
+    einem langen Lauf waere alles andere die schlechteste Antwort --,
+    und genau deshalb muss dastehen, was davon wirklich geprueft wurde.
+    """
+    abschnitt = bericht.abschnitt("Urteil")
+    if urteil is None:
+        abschnitt.offen = True
+        abschnitt.hinweis = f"{NOCH_NICHT} -- kein Urteil übergeben"
+        return
+
+    from strukturoptimierer.urteil import BESTANDEN, NICHT_ANGEFORDERT
+
+    abschnitt.hinweis = (
+        f"**{urteil.urteil}.** Das sagt, was die Prüfungen dieses Programms gefunden "
+        "haben -- nicht, ob das Bauteil hält. Die Modellannahmen weiter unten gelten "
+        "für jede Zahl in diesem Bericht."
+    )
+    abschnitt.offen = urteil.rueckgabewert != 0
+    for schritt in urteil.schritte:
+        anmerkung = schritt.grund
+        if schritt.zustand == NICHT_ANGEFORDERT:
+            anmerkung = "abgewählt -- kein Mangel, aber auch keine Auskunft"
+        elif schritt.zustand == BESTANDEN:
+            anmerkung = "gelaufen, nichts gefunden"
+        abschnitt.zeilen.append(Zeile(schritt.name, schritt.zustand, anmerkung))
+
+
+def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
+    """War der Entwurf beim Abbruch zulaessig?
+
+    **Das Abbruchkriterium fragt nicht danach.** Es sieht nach dem
+    Konzept auf Fortsetzung, Aenderung der Entwurfsvariablen und
+    Grauanteil; Volumen- und Festigkeitsbedingung gehen nicht ein. Ein
+    Lauf kann deshalb "konvergiert" melden und die Bedingung reissen.
+    Hier steht, ob das passiert ist.
+    """
+    abschnitt = bericht.abschnitt("Zulässigkeit beim Abbruch")
+    if befund is None:
+        abschnitt.offen = True
+        abschnitt.hinweis = f"{NOCH_NICHT} -- kein Befund übergeben"
+        return
+
+    abschnitt.hinweis = (
+        "Das Abbruchkriterium sieht auf Änderung und Grauanteil, nicht auf die "
+        "Nebenbedingungen (so verlangt es das Konzept). Ob sie beim Abbruch "
+        "eingehalten waren, steht deshalb hier."
+    )
+    abschnitt.offen = not befund.zulaessig
+    abschnitt.zeilen.append(
+        Zeile(
+            "Masse",
+            _anteil(befund.massenabweichung),
+            "gegen das Ziel" + ("" if befund.masse_eingehalten else " -- **nicht eingehalten**"),
+        )
+    )
+    if befund.hoechste_bedingung is None:
+        abschnitt.zeilen.append(
+            Zeile("Festigkeitsbedingung", "nicht gestellt", "ohne Festigkeit optimiert")
+        )
+    else:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Festigkeitsbedingung",
+                _zahl(befund.hoechste_bedingung, 3),
+                "höchster Wert über die Lastfälle, Grenze 1,0"
+                + ("" if befund.festigkeit_eingehalten else " -- **nicht eingehalten**"),
+            )
+        )
+    abschnitt.zeilen.append(Zeile("Abbruchgrund", befund.abbruchgrund))
+
+
 def baue_bericht(
     titel: str = "Strukturoptimierer -- Bericht",
     eingaben: dict[str, str] | None = None,
     konstanten: dict[str, str] | None = None,
     massen: dict[str, float] | None = None,
     vorher_nachher: dict[str, float] | None = None,
+    zulaessigkeit=None,
     netzbefund=None,
     erreichbarkeit=(),
     netznachweis=None,
@@ -424,9 +500,11 @@ def baue_bericht(
     brueckenbefund=None,
     festigkeitspruefung=None,
     festigkeit_gescheitert: str = "",
+    werkstoff=None,
     vorschlag=None,
     verworfenes_g: float | None = None,
     warnungen=(),
+    urteil=None,
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
 
@@ -434,6 +512,11 @@ def baue_bericht(
     ausgewiesen statt weggelassen.
     """
     bericht = Bericht(titel=titel, warnungen=list(warnungen))
+
+    # **Das Urteil zuerst.** Wer einen Bericht oeffnet, will als Erstes
+    # wissen, ob er dem Ergebnis trauen kann. Steht es am Ende, liest es
+    # niemand, der nur kurz nachsieht.
+    _urteil_in_bericht(bericht, urteil)
 
     # Jeder Abschnitt, den das Konzept nennt, erscheint -- auch ohne Daten.
     # Ein fehlender Abschnitt saehe aus wie ein Abschnitt ohne Befund.
@@ -463,6 +546,7 @@ def baue_bericht(
     abschnitt.offen = not abschnitt.zeilen
 
     _vorher_nachher_in_bericht(bericht, vorher_nachher)
+    _zulaessigkeit_in_bericht(bericht, zulaessigkeit)
 
     # **Was die Rechnung voraussetzt**, gleich nach den Kennzahlen: Ein
     # Bericht, der nur Zahlen zeigt, laesst den Leser glauben, sie seien
@@ -677,13 +761,20 @@ def baue_bericht(
 
         schlimm = festigkeitspruefung.schlimmster
         niedrig, mittel, hoch = festigkeitspruefung.bereich
-        festigkeit.zeilen.append(
-            Zeile(
-                "Urteil",
-                "hält" if festigkeitspruefung.in_ordnung else "überschritten",
-                "entschieden mit dem mittleren Materialwert, Grenze 1,0",
+        # **Kein nacktes "hält".** Entschieden wird weiter mit dem
+        # mittleren Materialwert (so verlangt es das Konzept), aber das
+        # Wort sagt jetzt, wie weit die Aussage trägt -- bei
+        # angesetzten Kennwerten naemlich nicht weit. Siehe
+        # `strength/urteil.py`.
+        from strukturoptimierer.strength.urteil import festigkeitsurteil
+
+        if werkstoff is None:
+            raise ValueError(
+                "Für das Festigkeitsurteil wird das Werkstoffprofil gebraucht: Ob "
+                "'hält' etwas wert ist, hängt an der Datenqualität der Kennwerte."
             )
-        )
+        wort, begruendung = festigkeitsurteil(festigkeitspruefung, werkstoff)
+        festigkeit.zeilen.append(Zeile("Urteil", wort, begruendung))
         # **Die Grenze ist 1 und nicht 1/SF.** Der Sicherheitsfaktor steckt in
         # der Auslastung; wer ihn hier noch einmal anwendet, rechnet ihn
         # zweimal (siehe `strength/versagen.py`).

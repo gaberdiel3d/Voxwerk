@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -580,6 +580,98 @@ def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tup
             "Entwurfsraum zu groß ist; sonst hilft eine höhere Iterationsgrenze."
         )
     return tuple(warnungen)
+
+
+# --------------------------------------------------------------------------- #
+# War der Entwurf beim Abbruch zulaessig?
+# --------------------------------------------------------------------------- #
+
+MASSE_TOLERANZ = 0.01
+"""Ab welcher relativen Massenabweichung die Volumenbedingung als verletzt gilt.
+
+Nicht geraten: Gemessen liegt ein durchgelaufener Lauf bei 0,01 Prozent
+neben der Zielmasse (Testteil, 150 Iterationen, Meldung
+"-0,01 % gegen das Ziel"). Ein Prozent ist das Hundertfache davon und
+trennt damit sicher zwischen "getroffen" und "nicht eingehalten", ohne
+bei jedem Rundungsrest zu melden.
+"""
+
+GRENZE_BEDINGUNG = 1.0
+"""Die Festigkeitsbedingung haelt bei `G_k <= 1`; siehe `Bedingungswert.haelt`."""
+
+
+@dataclass(frozen=True)
+class Zulaessigkeit:
+    """Ob Volumen- und Festigkeitsbedingung beim Abbruch eingehalten waren.
+
+    **Eine Auskunft, kein Kriterium.** `darf_abbrechen` sieht auf
+    Fortsetzung, Aenderung und Grauanteil -- so nennt es das Konzept.
+    Ein Lauf kann damit "konvergiert" melden und die Bedingung reissen.
+    Das zu aendern waere eine Konzeptabweichung; es sichtbar zu machen
+    ist keine.
+    """
+
+    massenabweichung: float
+    masse_eingehalten: bool
+    hoechste_bedingung: float | None
+    abbruchgrund: str
+
+    @property
+    def festigkeit_eingehalten(self) -> bool | None:
+        """`None`, wenn ohne Festigkeitsbedingung gerechnet wurde."""
+        if self.hoechste_bedingung is None:
+            return None
+        return self.hoechste_bedingung <= GRENZE_BEDINGUNG
+
+    @property
+    def zulaessig(self) -> bool:
+        return self.masse_eingehalten and self.festigkeit_eingehalten is not False
+
+    def als_text(self) -> str:
+        teile = [
+            f"Masse {self.massenabweichung:+.2%} gegen das Ziel"
+            + ("" if self.masse_eingehalten else " -- nicht eingehalten")
+        ]
+        if self.hoechste_bedingung is not None:
+            teile.append(
+                f"Festigkeitsbedingung {self.hoechste_bedingung:.3f} (Grenze "
+                f"{GRENZE_BEDINGUNG:g})"
+                + ("" if self.festigkeit_eingehalten else " -- nicht eingehalten")
+            )
+        vorne = "Beim Abbruch eingehalten: " if self.zulaessig else "Beim Abbruch: "
+        return vorne + "; ".join(teile)
+
+    @property
+    def warnungen(self) -> tuple[str, ...]:
+        """Gewarnt wird nur im eigentlich gemeinten Fall.
+
+        An der Iterationsgrenze sagt `pruefe_konvergenz` schon, was los
+        ist; zwei Warnungen zu derselben Sache sind eine zu viel.
+        """
+        if self.zulaessig or self.abbruchgrund == "iterationsgrenze":
+            return ()
+        return (
+            "Der Lauf hat als konvergiert abgebrochen, obwohl eine Nebenbedingung "
+            f"verletzt ist. {self.als_text()} Das Abbruchkriterium sieht nach dem "
+            "Konzept nur auf Änderung und Grauanteil, nicht auf die Zulässigkeit -- "
+            "das Ergebnis ist deshalb kein zulässiger Entwurf.",
+        )
+
+
+def zulaessigkeit(lauf: Any) -> Zulaessigkeit:
+    """Liest die Zulaessigkeit aus einem fertigen Lauf ab.
+
+    Args:
+        lauf: Das Laufergebnis -- gebraucht werden `massenabweichung`
+            und `ergebnis` mit `festigkeit` und `abbruchgrund`.
+    """
+    werte = [float(w.wert) for w in lauf.ergebnis.festigkeit]
+    return Zulaessigkeit(
+        massenabweichung=float(lauf.massenabweichung),
+        masse_eingehalten=abs(float(lauf.massenabweichung)) <= MASSE_TOLERANZ,
+        hoechste_bedingung=max(werte) if werte else None,
+        abbruchgrund=str(lauf.ergebnis.abbruchgrund),
+    )
 
 
 def optimiere(
