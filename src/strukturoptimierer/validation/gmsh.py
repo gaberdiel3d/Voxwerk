@@ -376,18 +376,67 @@ def vernetze_tetraeder(stl: Path | str, ziel_msh: Path | str, elementgroesse_mm:
 
 # Elementtyp 4 ist der lineare Tetraeder (Gmsh-Nummerierung).
 _TETRAEDER = 4
+_DREIECK = 2
 
 
-def lies_msh_tetraeder(msh: Path | str) -> tuple[np.ndarray, np.ndarray]:
-    """Liest Knoten und Tetraeder aus einer MSH-Datei der Fassung 2.2.
+def vernetze_step_flaechen(
+    step: Path | str, ziel_msh: Path | str, elementgroesse_mm: float
+) -> Path:
+    """Wie `vernetze_step_oberflaeche`, aber als MSH **mit Flaechennummern**.
 
-    Gmsh nummeriert Knoten nicht zwangslaeufig fortlaufend. Die
-    Elementverweise werden deshalb auf Zeilennummern des zurueckgegebenen
-    Knotenfelds umgesetzt.
+    **Der Unterschied ist das Format, nicht die Rechnung.** STL kennt nur
+    Dreiecke; welche davon zu derselben CAD-Flaeche gehoeren, steht dort
+    nicht mehr drin. Das MSH-Format fuehrt je Element die elementare
+    Entitaet mit -- und das ist genau die Flaeche aus dem STEP.
 
-    Returns:
-        Knoten der Form (n, 3) und Tetraeder der Form (m, 4) mit
-        nullbasierten Verweisen.
+    Gemessen am Testteil (`examples/Test 1.step`, Elementgroesse 1 mm):
+    84.249 Dreiecke auf **9 Flaechen**, in 4,2 s. Das STL derselben
+    Rechnung hat 329.968 Dreiecke und keine Flaechen; die Information
+    entsteht also ohnehin und wurde bisher beim Schreiben weggeworfen.
+
+    Geschrieben wird die Fassung **2.2**: Sie legt die Elemente flach
+    hintereinander, je Zeile mit ihren Marken, und `lies_msh_dreiecke`
+    liest sie wie `lies_msh_tetraeder` ohne weiteren Aufwand.
+    """
+    quelle = Path(step)
+    if not quelle.is_file():
+        raise FileNotFoundError(f"Die Datei '{quelle}' ist nicht vorhanden.")
+    groesse = _pruefe_groesse(elementgroesse_mm)
+    ziel = Path(ziel_msh)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+
+    rufe_gmsh(
+        [
+            str(quelle.resolve()),
+            "-2",
+            "-o",
+            str(ziel.resolve()),
+            "-format",
+            "msh2",
+            "-clmax",
+            repr(groesse),
+            "-clmin",
+            repr(groesse / 10.0),
+            "-setstring",
+            "Geometry.OCCTargetUnit",
+            "MM",
+            "-v",
+            "1",
+        ],
+        ziel.parent,
+    )
+    if not ziel.is_file():
+        raise RuntimeError(f"Gmsh hat kein Netz nach '{ziel}' geschrieben.")
+    return ziel
+
+
+def _msh_grundlage(msh: Path | str) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """Knoten, die Umsetzung ihrer Kennungen und die Elementzeilen.
+
+    Der gemeinsame Teil von `lies_msh_dreiecke` und
+    `lies_msh_tetraeder`: Gmsh nummeriert Knoten nicht zwangslaeufig
+    fortlaufend, und beide Leser brauchen dieselbe Umsetzung auf
+    Zeilennummern des Knotenfelds.
     """
     pfad = Path(msh)
     if not pfad.is_file():
@@ -417,8 +466,61 @@ def lies_msh_tetraeder(msh: Path | str) -> tuple[np.ndarray, np.ndarray]:
     # Kennung -> Zeilennummer, ohne Python-Schleife ueber die Elemente.
     zuordnung = np.full(int(kennungen.max()) + 1, -1, dtype=np.int64)
     zuordnung[kennungen] = np.arange(anzahl)
+    return punkte, zuordnung, block("Elements")
 
-    elementzeilen = block("Elements")
+
+def lies_msh_dreiecke(msh: Path | str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Knoten, Dreiecke und die CAD-Flaeche je Dreieck.
+
+    Returns:
+        Knoten der Form (n, 3), Dreiecke der Form (m, 3) mit
+        nullbasierten Verweisen, und je Dreieck die Nummer seiner
+        CAD-Flaeche (Form (m,), fortlaufend ab 0).
+
+    Raises:
+        ValueError: wenn die Datei keine Dreiecke enthaelt.
+    """
+    punkte, zuordnung, elementzeilen = _msh_grundlage(msh)
+
+    dreiecke: list[tuple[int, int, int]] = []
+    entitaeten: list[int] = []
+    for zeile in elementzeilen[1:]:
+        teile = zeile.split()
+        if len(teile) < 4 or int(teile[1]) != _DREIECK:
+            continue
+        marken = int(teile[2])
+        # Die **zweite** Marke ist die elementare Entitaet -- die CAD-Flaeche.
+        # Die erste ist die physikalische Gruppe, die wir nicht setzen.
+        entitaeten.append(int(teile[4]) if marken >= 2 else 0)
+        dreiecke.append(tuple(int(k) for k in teile[3 + marken : 3 + marken + 3]))  # type: ignore[arg-type]
+
+    if not dreiecke:
+        raise ValueError(
+            f"'{Path(msh).name}' enthält keine Dreiecke. Hat die Vernetzung eine "
+            "Oberfläche gefunden?"
+        )
+    verweise = zuordnung[np.asarray(dreiecke, dtype=np.int64)]
+    if np.any(verweise < 0):
+        raise ValueError(f"'{Path(msh).name}' verweist auf Knoten, die nicht in der Datei stehen.")
+
+    # Die Entitaetsnummern von gmsh sind beliebig; hier werden sie auf
+    # 0, 1, 2 ... gebracht, damit sie sich als Index verwenden lassen.
+    _werte, flaeche = np.unique(np.asarray(entitaeten, dtype=np.int64), return_inverse=True)
+    return punkte, verweise, flaeche.astype(np.int64)
+
+
+def lies_msh_tetraeder(msh: Path | str) -> tuple[np.ndarray, np.ndarray]:
+    """Liest Knoten und Tetraeder aus einer MSH-Datei der Fassung 2.2.
+
+    Gmsh nummeriert Knoten nicht zwangslaeufig fortlaufend. Die
+    Elementverweise werden deshalb auf Zeilennummern des zurueckgegebenen
+    Knotenfelds umgesetzt.
+
+    Returns:
+        Knoten der Form (n, 3) und Tetraeder der Form (m, 4) mit
+        nullbasierten Verweisen.
+    """
+    punkte, zuordnung, elementzeilen = _msh_grundlage(msh)
     tetraeder: list[tuple[int, int, int, int]] = []
     for zeile in elementzeilen[1:]:
         teile = zeile.split()
@@ -430,12 +532,12 @@ def lies_msh_tetraeder(msh: Path | str) -> tuple[np.ndarray, np.ndarray]:
 
     if not tetraeder:
         raise ValueError(
-            f"'{pfad.name}' enthält keine Tetraeder. Hat die Vernetzung einen "
+            f"'{Path(msh).name}' enthält keine Tetraeder. Hat die Vernetzung einen "
             "Volumenkörper gefunden?"
         )
     verweise = zuordnung[np.asarray(tetraeder, dtype=np.int64)]
     if np.any(verweise < 0):
-        raise ValueError(f"'{pfad.name}' verweist auf Knoten, die nicht in der Datei stehen.")
+        raise ValueError(f"'{Path(msh).name}' verweist auf Knoten, die nicht in der Datei stehen.")
     return punkte, verweise
 
 

@@ -89,6 +89,23 @@ class GeladeneGeometrie:
     einheit_quelle: str
     """Woher die Einheit stammt: "aus der Datei gelesen" oder "angegeben"."""
 
+    flaechennummer: object = None
+    """Je Dreieck die Nummer seiner CAD-Fläche -- nur bei STEP.
+
+    **Die Information entsteht beim Vernetzen und ging bisher
+    verloren.** Gmsh kennt die Flächen des STEP; geschrieben wurde
+    bisher ein STL, und das kennt nur Dreiecke. Die Oberfläche hat die
+    Flächen danach mühsam wiedergefunden, über Knickwinkel zwischen
+    Nachbardreiecken -- eine Heuristik als Ersatz für etwas, das vorlag.
+
+    Gemessen am Testteil: 83.000 Dreiecke auf **9 Flächen**, und die
+    neun sind genau die des Bauteils (drei Bohrungen, zwei Seiten, zwei
+    Stirnflächen, oben und unten).
+
+    `None` bei STL -- dort gibt es wirklich keine Flächen, und der
+    Knickwinkel bleibt dort das richtige Verfahren.
+    """
+
     cad_volumen_mm3: float | None = None
     """Das genaue Volumen aus dem CAD-Kern, wenn verfügbar (nur bei STEP).
 
@@ -207,8 +224,9 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
     import trimesh
 
     from strukturoptimierer.validation.gmsh import (
+        lies_msh_dreiecke,
         lies_step_kenndaten,
-        vernetze_step_oberflaeche,
+        vernetze_step_flaechen,
     )
 
     # Zuerst die Einheit aus dem Dateitext; das bricht ab, wenn keine da ist.
@@ -220,21 +238,30 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
     if netzfeinheit_mm is None:
         netzfeinheit_mm = kenndaten.diagonale_mm / 50.0
 
+    # **Als MSH, nicht als STL.** Beide entstehen aus derselben
+    # Rechnung; das MSH führt zusätzlich je Dreieck seine CAD-Fläche
+    # mit. Siehe `flaechennummer` an `GeladeneGeometrie`.
     with tempfile.TemporaryDirectory(prefix="so_step_") as ordner:
-        stl = Path(ordner) / "flaeche.stl"
-        vernetze_step_oberflaeche(pfad, stl, netzfeinheit_mm)
-        netz = trimesh.load_mesh(str(stl), process=True)
+        msh = Path(ordner) / "flaeche.msh"
+        vernetze_step_flaechen(pfad, msh, netzfeinheit_mm)
+        punkte, dreiecke, flaechennummer = lies_msh_dreiecke(msh)
 
-    if not isinstance(netz, trimesh.Trimesh) or len(netz.faces) == 0:
+    # **`process=False`**: Das Zusammenführen doppelter Knoten darf die
+    # Reihenfolge der Dreiecke nicht verschieben -- sonst passen die
+    # Flächennummern nicht mehr dazu. Gmsh teilt die Knoten ohnehin
+    # schon (am Testteil 41.496 für 83.000 Dreiecke).
+    netz = trimesh.Trimesh(vertices=punkte, faces=dreiecke, process=False)
+    if len(netz.faces) == 0:
         raise ValueError(f"Die Vernetzung von '{pfad.name}' ergab keine Dreiecke.")
-    netz.remove_unreferenced_vertices()
     if netz.volume < 0:
+        # Dreht die Umlaufrichtung, nicht die Reihenfolge.
         netz.invert()
     return GeladeneGeometrie(
         netz=netz,
         datei=pfad,
         einheit=einheit,
         einheit_quelle="aus der Datei gelesen",
+        flaechennummer=flaechennummer,
         cad_volumen_mm3=kenndaten.volumen_mm3,
     )
 

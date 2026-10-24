@@ -373,12 +373,21 @@ class Flaechenwissen:
     Fläche selbst aus.
     """
 
-    normalen: np.ndarray
-    nachbarn: Kantennachbarn
     marken: np.ndarray
     """Je Dreieck die Nummer seines Flächenstücks."""
 
     knickwinkel_grad: float
+
+    aus_dem_cad: bool = False
+    """Ob die Marken aus dem CAD kommen statt aus dem Knickwinkel.
+
+    **Der Unterschied ist nicht nur Geschwindigkeit.** Aus dem CAD sind
+    es die Flächen, die der Konstrukteur gezeichnet hat; aus dem
+    Knickwinkel sind es Flächenstücke, die ein Schwellwert
+    zusammenfasst. Zwei tangential anschließende Flächen -- eine Ebene
+    und die Rundung daran -- wären für den Knickwinkel eine, für das
+    CAD zwei.
+    """
 
     def flaeche_um(self, zelle: int) -> list[int]:
         """Die Dreiecke des Flächenstücks, auf dem `zelle` liegt."""
@@ -390,14 +399,30 @@ def sammle_flaechenwissen(
     dreiecke: np.ndarray,
     *,
     knickwinkel_grad: float = KNICKWINKEL_GRAD,
+    flaechennummer: np.ndarray | None = None,
 ) -> Flaechenwissen:
-    """Rechnet Nachbarschaft und Flächenmarken eines Netzes einmal aus."""
+    """Die Flächeneinteilung eines Netzes, einmal gerechnet.
+
+    Args:
+        flaechennummer: Je Dreieck die CAD-Fläche, falls bekannt. Dann
+            **wird nichts gerechnet** -- die Einteilung steht schon da.
+            Bei STL gibt es sie nicht; dort wächst die Fläche über den
+            Knickwinkel, und das ist dort auch richtig.
+    """
+    if flaechennummer is not None:
+        marken = np.asarray(flaechennummer, dtype=np.int64).ravel()
+        if marken.shape != (len(dreiecke),):
+            raise ValueError(
+                f"Es gibt {len(dreiecke)} Dreiecke, aber {marken.size} Flächennummern."
+            )
+        return Flaechenwissen(
+            marken=marken, knickwinkel_grad=float(knickwinkel_grad), aus_dem_cad=True
+        )
+
     normalen = _normalen(punkte, dreiecke)
     nachbarn = _kantennachbarn(dreiecke)
     grenze = float(np.cos(np.radians(knickwinkel_grad)))
     return Flaechenwissen(
-        normalen=normalen,
-        nachbarn=nachbarn,
         marken=_flaechenmarken(normalen, nachbarn, grenze),
         knickwinkel_grad=float(knickwinkel_grad),
     )
@@ -410,7 +435,9 @@ def _gebiet(punkte, dreiecke, zelle: int, knickwinkel_grad: float, wissen) -> li
     beschreibt eine andere Einteilung, und sie stillschweigend zu
     nehmen hiesse, die Frage des Aufrufers zu übergehen.
     """
-    if wissen is not None and wissen.knickwinkel_grad == float(knickwinkel_grad):
+    if wissen is not None and (
+        wissen.aus_dem_cad or wissen.knickwinkel_grad == float(knickwinkel_grad)
+    ):
         return wissen.flaeche_um(zelle)
     normalen = _normalen(punkte, dreiecke)
     grenze = float(np.cos(np.radians(knickwinkel_grad)))
