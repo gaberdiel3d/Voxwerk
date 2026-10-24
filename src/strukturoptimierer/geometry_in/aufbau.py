@@ -19,6 +19,7 @@ Lesen der Konfigurationsdatei noch nicht greifen konnten:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -222,6 +223,53 @@ def _voxelisiere_guenstig(
     )
 
 
+@dataclass(frozen=True)
+class Vorschau:
+    """Das Bauteil in Druckkoordinaten -- ohne Zonen, Lager und Lasten.
+
+    **Wofuer das gut ist.** Eine `Aufgabe` verlangt mindestens einen
+    Lastfall und mindestens ein Lager; das ist richtig so und schuetzt
+    den Loeser. Nur: Im Fenster werden Lager und Kraefte **angeklickt**,
+    und dafuer muss das Teil erst zu sehen sein. Bis zum 24.10.2026 ging
+    das nicht -- ein frisch geladenes STEP blieb unsichtbar, weil der
+    Aufbau an den fehlenden Lagern scheiterte (gemeldet vom Nutzer).
+
+    Hier steht deshalb genau der Teil, der ohne Lasten auskommt: die
+    geladene Geometrie und das Druckkoordinatensystem der gewaehlten
+    Bettflaeche. `baue_aufgabe` baut darauf auf -- zwei Herleitungen
+    desselben Systems waeren zwei Gelegenheiten, es verschieden falsch
+    zu machen (Lektion 27).
+    """
+
+    geometrie: Any
+    system: Any
+    bettflaeche: Any
+
+
+def lade_vorschau(
+    konfiguration: Konfiguration,
+    bettflaeche: str | None = None,
+    netzfeinheit_mm: float | None = None,
+) -> Vorschau:
+    """Laedt die Geometrie und dreht sie in die Druckkoordinaten.
+
+    Dieselben Pruefungen wie in `baue_aufgabe`, nur ohne alles, was
+    Lager und Kraefte braucht.
+
+    Raises:
+        ValueError: bei unbrauchbarer Geometrie oder Bettflaeche.
+    """
+    h = konfiguration.voxelgroesse_mm
+    geometrie = lade_geometrie(
+        konfiguration.bauraum_datei,
+        einheit=konfiguration.bauraum_einheit,
+        netzfeinheit_mm=netzfeinheit_mm if netzfeinheit_mm is not None else h / 2.0,
+    )
+    flaeche = _waehle_bettflaeche(konfiguration, bettflaeche)
+    system = pruefe_bettflaeche(geometrie.netz, flaeche.punkt_mm, flaeche.normale, h, flaeche.name)
+    return Vorschau(geometrie=geometrie, system=system, bettflaeche=flaeche)
+
+
 def baue_aufgabe(
     konfiguration: Konfiguration,
     bettflaeche: str | None = None,
@@ -249,14 +297,8 @@ def baue_aufgabe(
     warnungen: list[str] = list(konfiguration.warnungen)
     h = konfiguration.voxelgroesse_mm
 
-    geometrie = lade_geometrie(
-        konfiguration.bauraum_datei,
-        einheit=konfiguration.bauraum_einheit,
-        netzfeinheit_mm=netzfeinheit_mm if netzfeinheit_mm is not None else h / 2.0,
-    )
-
-    flaeche = _waehle_bettflaeche(konfiguration, bettflaeche)
-    system = pruefe_bettflaeche(geometrie.netz, flaeche.punkt_mm, flaeche.normale, h, flaeche.name)
+    vorschau = lade_vorschau(konfiguration, bettflaeche, netzfeinheit_mm)
+    geometrie, system, flaeche = vorschau.geometrie, vorschau.system, vorschau.bettflaeche
     gitter, voxel = _voxelisiere_guenstig(geometrie.netz, system, h, referenz)
     im_koerper = voxel.im_koerper
 
@@ -313,6 +355,17 @@ def baue_aufgabe(
     for angabe in konfiguration.lager:
         auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Das Lager")
         gesperrt.append(auswahl.freiheitsgrade(gitter, zonen.materiell))
+    if not gesperrt:
+        # Ohne diese Zeile meldete NumPy "need at least one array to
+        # concatenate" -- eine Abbruchspur, die einem Nutzer nichts sagt.
+        # Im Fenster kommt der Fall vor: Ein frischer Entwurf hat noch
+        # kein Lager, und das ist dort kein Fehler, sondern der
+        # Zwischenstand. Gerechnet wird er trotzdem nicht.
+        raise ValueError(
+            "Die Aufgabe hat kein Lager. Ohne Lager ist das Gleichungssystem nicht "
+            "lösbar -- das Bauteil könnte sich frei bewegen. Markiere die Fläche, an "
+            "der es gehalten wird."
+        )
     gesperrte_dofs = np.unique(np.concatenate(gesperrt))
 
     # --- Lasten ----------------------------------------------------------- #

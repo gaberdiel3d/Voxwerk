@@ -27,7 +27,6 @@ from pathlib import Path
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
     datei_hash,
-    finde_materialordner,
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
@@ -189,23 +188,30 @@ def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
     return {
         "konfiguration": schreibe_konfiguration_hash(pfad),
         "bauteil": datei_hash(konfiguration.bauraum_datei),
-        "werkstoff": _werkstoff_hash(pfad, konfiguration),
+        "werkstoff": _werkstoff_hash(konfiguration),
         "bauteillage": aufbau.bettflaeche.name,
         "gitter": f"{gitter.nelx}x{gitter.nely}x{gitter.nelz}",
         "aktive_elemente": str(aufbau.aufgabe.zonen.n_aktiv),
     }
 
 
-def _werkstoff_hash(pfad: Path, konfiguration) -> str:
+def _werkstoff_hash(konfiguration) -> str:
     """Der Inhaltshash des verwendeten Materialprofils.
 
-    Faellt der Ordner nicht auf, steht der Profilname statt des Hashes:
-    Eine Kennung ohne Werkstoff waere schlechter als eine schwaechere.
+    Genommen wird die Quelle, aus der der Leser das Profil wirklich
+    geholt hat -- es gibt mehrere, und bei gleichem Namen gewinnt die
+    naechste. Den Ordner noch einmal zu suchen hiesse, die Rangfolge ein
+    zweites Mal herzuleiten (Lektion 27).
+
+    Faellt die Quelle aus, steht der Profilname statt des Hashes: Eine
+    Kennung ohne Werkstoff waere schlechter als eine schwaechere.
     """
+    quelle = getattr(konfiguration, "material_quelle", None)
+    if quelle is None:
+        return f"Profil '{konfiguration.material_name}' (Quelle unbekannt)"
     try:
-        ordner = finde_materialordner(pfad)
-        return datei_hash(ordner / f"{konfiguration.material_name}.yaml")
-    except (ValueError, FileNotFoundError):
+        return datei_hash(Path(quelle) / f"{konfiguration.material_name}.yaml")
+    except FileNotFoundError:
         return f"Profil '{konfiguration.material_name}' (Datei nicht gefunden)"
 
 
