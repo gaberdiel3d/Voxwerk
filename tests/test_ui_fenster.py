@@ -742,9 +742,11 @@ class TestGeschuetzteBereicheAusDerAnsicht:
     aus dem Fund ein Eintrag in der Konfiguration wird.
     """
 
-    def test_die_art_steht_im_menue(self, fenster):
-        arten = [fenster._markiermodus.itemText(i) for i in range(fenster._markiermodus.count())]
-        assert "geschuetzt" in arten
+    def test_die_art_hat_einen_knopf(self, fenster):
+        """Seit dem 25.10.2026 ein Knopf je Art statt eines Menüs -- der
+        Nutzer hatte das Menü nicht gefunden."""
+        assert "markieren.geschuetzt" in fenster._knoepfe
+        assert fenster._knoepfe["markieren.geschuetzt"].isCheckable()
 
     def test_eine_vorgemerkte_wandung_kommt_in_die_konfiguration(self, geladen):
         """Vorgemerkt heisst: beim naechsten 'Uebernehmen' dabei. Was in
@@ -1508,7 +1510,7 @@ class TestNeuAusDreiDModell:
 
     def test_ohne_bauteil_sagt_der_klick_das(self, fenster, monkeypatch):
         """Und verpufft nicht wortlos."""
-        fenster._markiermodus.setCurrentText("lager")
+        fenster._setze_markierung("lager")
         gesehen: list[str] = []
         monkeypatch.setattr(
             type(fenster.statusBar()),
@@ -1528,7 +1530,7 @@ class TestNeuAusDreiDModell:
         """
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
-        fenster._markiermodus.setCurrentText("lager")
+        fenster._setze_markierung("lager")
 
         # Ein Treffer in der Mitte der Oberseite, und ein Dialog, den
         # der Nutzer abbricht.
@@ -1661,12 +1663,12 @@ class TestNeuAusDreiDModell:
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
 
-        fenster._markiermodus.setCurrentText("aus")
+        fenster._setze_markierung("aus")
         fenster._hoverzeit.stop()
         fenster._maus_bewegt()
         assert not fenster._hoverzeit.isActive()
 
-        fenster._markiermodus.setCurrentText("lager")
+        fenster._setze_markierung("lager")
         fenster._maus_bewegt()
         assert fenster._hoverzeit.isActive()
 

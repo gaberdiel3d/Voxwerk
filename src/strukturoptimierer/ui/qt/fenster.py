@@ -63,7 +63,6 @@ from strukturoptimierer.ui.flaechen import (
     naechstes_dreieck,
 )
 from strukturoptimierer.ui.klick import (
-    ARTEN,
     auswahl_aus_klick,
     bettflaeche_aus_klick,
     flaeche_aus_fund,
@@ -157,6 +156,9 @@ dort "Vorgabeverhalten". Schieben ist davon das Harmloseste -- ein
 Klick zum Markieren verschiebt nichts.
 """
 
+AUS = "aus"
+"""Keine Markierart aktiv -- dann dreht und zoomt man nur."""
+
 HOVER_RUHE_MS = 90
 """Wie lange der Zeiger stehen muss, bevor die Fläche hervorgehoben wird.
 
@@ -223,6 +225,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.pfad: Path | None = None
         self.konfiguration = None
         self.aufbau = None
+        # **Welche Markierart gerade gilt**, oder `AUS`. Vorher hielt
+        # ein Auswahlmenü diesen Zustand; jetzt sind es Knöpfe, und der
+        # Zustand gehört an eine Stelle, nicht in ein Bedienelement.
+        self._markierung: str = AUS
         # Das Bauteil ohne Aufgabe -- gesetzt, solange ein Entwurf noch
         # kein Lager hat und nur angesehen werden kann.
         self.vorschau = None
@@ -527,29 +533,29 @@ class Hauptfenster(QtWidgets.QMainWindow):
         anordnung = QtWidgets.QVBoxLayout(rahmen)
         anordnung.setContentsMargins(0, 0, 0, 0)
 
+        # **Eine Leiste mit einem Knopf je Funktion.** Vorher stand hier
+        # ein Auswahlmenü "Markieren" -- der Nutzer hat es nicht
+        # gefunden und fragte, wie man denn Flächen markieren solle. Die
+        # Form folgt SolidCraft: Gruppen mit Überschrift, je Gruppe
+        # beschriftete Knöpfe (`ui/qt/leiste.py`).
+        from strukturoptimierer.ui.qt.leiste import baue_leiste
+
+        self._leiste, self._knoepfe = baue_leiste(self)
+        anordnung.addWidget(self._leiste)
+
         kopf = QtWidgets.QHBoxLayout()
         self._ansichtswahl = QtWidgets.QComboBox()
         self._ansichtswahl.addItem("Entwurfsraum")
         self._ansichtswahl.currentTextChanged.connect(self._ansicht_gewaehlt)
         kopf.addWidget(QtWidgets.QLabel("Ansicht"))
         kopf.addWidget(self._ansichtswahl)
-
-        # **Markieren ist voreingestellt aus.** Wer dreht und zoomt, soll
-        # nicht versehentlich Lager setzen; ein Klick ins Bauteil muss erst
-        # verlangt werden.
-        self._markiermodus = QtWidgets.QComboBox()
-        self._markiermodus.addItem("aus")
-        self._markiermodus.addItems(ARTEN)
-        kopf.addWidget(QtWidgets.QLabel("Markieren"))
-        kopf.addWidget(self._markiermodus)
-        # Angelegt wird mit dem Menue daneben; geaendert und geloescht
-        # in der Liste. Beides gehoert zusammen an denselben Platz.
-        self._knopf_lasten = QtWidgets.QPushButton("Lager und Kräfte ...")
-        self._knopf_lasten.setEnabled(False)
-        self._knopf_lasten.clicked.connect(self._lasten_bearbeiten)
-        kopf.addWidget(self._knopf_lasten)
         kopf.addStretch(1)
         anordnung.addLayout(kopf)
+
+        # Dieselben Knöpfe wie in der Leiste, unter ihren alten Namen --
+        # der übrige Ablauf schaltet sie ein und aus.
+        self._knopf_lasten = self._knoepfe["markieren.liste"]
+        self._knopf_lasten.setEnabled(False)
 
         senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
@@ -596,9 +602,45 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._hoverflaeche: int | None = None
         return rahmen
 
+    def _setze_markierung(self, art: str) -> None:
+        """Schaltet die Markierart um; ein zweiter Druck schaltet sie ab.
+
+        **Genau eine ist aktiv.** Die Knöpfe sind gegenseitig
+        ausschließend, und welcher gedrückt ist, zeigt den Zustand --
+        das konnte ein Auswahlmenü auch, nur hat es niemand gesehen.
+        """
+        neu = AUS if art == self._markierung else art
+        self._markierung = neu
+        for kennung, knopf in self._knoepfe.items():
+            if kennung.startswith("markieren.") and knopf.isCheckable():
+                knopf.setChecked(kennung == f"markieren.{neu}")
+        if neu == AUS:
+            from strukturoptimierer.ui.qt.szene import setze_farben_zurueck
+
+            setze_farben_zurueck(self.ansicht)
+            self._hoverflaeche = None
+            self._zeige_markierungen()
+            self.ansicht.render()
+        else:
+            self.statusBar().showMessage(
+                uebersetze("Fläche im Bauteil anklicken. Gedreht wird mit dem Mausrad.")
+            )
+
+    def _markiermodus_lager(self) -> None:
+        self._setze_markierung("lager")
+
+    def _markiermodus_kraft(self) -> None:
+        self._setze_markierung("kraft")
+
+    def _markiermodus_geschuetzt(self) -> None:
+        self._setze_markierung("geschuetzt")
+
+    def _markiermodus_bettflaeche(self) -> None:
+        self._setze_markierung("bettflaeche")
+
     def _maus_bewegt(self, *_args) -> None:
         """Startet die Wartezeit neu -- gerechnet wird erst in der Ruhe."""
-        if self._markiermodus.currentText() == "aus" or self._system is None:
+        if self._markierung == AUS or self._system is None:
             return
         self._hoverzeit.start()
 
@@ -616,7 +658,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             setze_farben_zurueck,
         )
 
-        if self._markiermodus.currentText() == "aus" or self._system is None:
+        if self._markierung == AUS or self._system is None:
             return
         treffer = self._picke()
         if treffer is None:
@@ -1565,8 +1607,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Umrechnung ins CAD-System macht `ui.klick` -- hier wird nicht
         gerechnet.
         """
-        art = self._markiermodus.currentText()
-        if art == "aus":
+        art = self._markierung
+        if art == AUS:
             return
         # **Auch in der Vorschau.** Markiert wird gerade dann, wenn es
         # noch keine Aufgabe gibt -- das Lager entsteht ja durch den

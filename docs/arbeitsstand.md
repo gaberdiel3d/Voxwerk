@@ -1730,6 +1730,96 @@ nachstellen; gefunden hat es beide Male der Nutzer. Was dagegen hilft,
 ist nicht mehr Tests derselben Art, sondern das Protokoll des Fensters
 nach jedem Lauf anzusehen -- dort standen sie beide.
 
+### Was zwei fremde CAD-Programme gelehrt haben (25.10.2026)
+
+Der Nutzer gab zwei offene Projekte als Anregung: **Extrudo**
+(TypeScript, three.js, OpenCASCADE als WASM-Kern) und **SolidCraft**
+(Rust, egui, eigener B-Rep-Kern `truck`). Gelesen wurde nicht das
+README, sondern der Quelltext.
+
+**Der wertvollste Fund war eine Diagnose, keine Technik.** Extrudo
+führt vom Kern bis in den Viewer `faceRanges` -- je CAD-Fläche einen
+Bereich von Dreiecken mit bleibender Kennung
+(`packages/kernel/src/mesh.ts`). Daraus baut es ein flaches Feld
+Dreieck → Fläche (`apps/web/src/selection/pick.ts:207`); "welche Fläche
+liegt unter dem Zeiger" ist ein Indexzugriff.
+
+Damit war zu sehen, dass **unsere 25-Grad-Schwelle kein Verfahren ist,
+sondern ein Ersatz für weggeworfene Information**: Gmsh kennt die
+Flächen des STEP, wir ließen es ein STL schreiben. Der Unterschied ist
+nicht nur Tempo -- die Schwelle entschied mit, wie groß ein
+geschützter Bereich wird, und damit, wie viel Material die Optimierung
+nicht anfassen darf.
+
+Gemessen am Testteil nach der Umstellung auf MSH: 9 Flächen statt
+einer Heuristik, 83.000 statt 329.968 Dreiecke, der Vorrat kostet
+0,0 ms statt 420, eine Bohrung ist in 1,9 ms bestimmt mit r = 2,500 mm
+(die von Hand abgelesene Wahrheit).
+
+**Zwei weitere Techniken übernommen:**
+
+- Eingefärbt wird die **Geometrie selbst** über ein Farbattribut, nicht
+  über Akteure darüber (`apps/web/src/viewport/Bodies.tsx`). Das
+  schließt die Fehlerklasse aus, an der wir zweimal gescheitert sind:
+  Der Picker traf die Überlagerung statt des Bauteils.
+- SolidCraft führt **acht Mausbelegungen**, benannt nach den
+  Programmen, aus denen die Nutzer kommen
+  (`crates/ui-egui/src/prefs.rs`). In keiner einzigen dreht die linke
+  Taste. Unsere Belegung folgt jetzt SolidWorks, wie vom Nutzer
+  verlangt.
+
+### Die Befehlsleiste (25.10.2026)
+
+Der Nutzer schickte ein Bild der Fusion-Leiste: "jede Funktion einen
+Button". Übernommen ist weniger das Aussehen als das **Datenmodell**.
+SolidCraft beschreibt seine Leiste als Tabelle
+(`crates/ui-egui/src/workspace.rs`):
+
+    Section { tab: "MODEL", panel: "CREATE", promoted: 3,
+              ids: &["solid.extrude", "solid.revolve", "solid.hole"] }
+
+Reiter, Gruppe, wie viele Befehle einen eigenen Knopf bekommen, der
+Rest ins Aufklappmenü -- dazu eine Ausweichregel für schmale Fenster
+(Knöpfe → eingeklappt → »-Menü).
+
+Bei uns dasselbe, **ohne Reiter**: Fusion hat mehrere hundert Befehle,
+wir rund fünfzehn. Sechs Gruppen nebeneinander, Überschrift darunter.
+
+**Die Markierarten sind jetzt Knöpfe.** Vorher ein Auswahlmenü -- und
+der Nutzer hat es nicht gefunden, er fragte, wie man denn Flächen
+markieren solle. Die Knöpfe rasten ein und schließen sich gegenseitig
+aus; welcher gedrückt ist, zeigt den Zustand. Das konnte das Menü
+auch, nur sah es niemand.
+
+Die sechzehn Symbole sind mit QPainter gezeichnet -- ein Symbolsatz
+wäre eine neue Abhängigkeit, und seine Symbole passen selten zu
+"Lager" und "Kraft". Sie tragen **die Farben der Szene**: Lager blau,
+Kraft rot, geschützt grün, dieselben wie im Bild. Ein Test hält das
+zusammen.
+
+### Warum SolidCraft in Rust ist -- und was das für uns heißt
+
+Im Projekt steht es nirgends ausdrücklich. Sichtbar ist die
+Auswahlregel: In der `Cargo.toml` steht bei einem Symbol-Rasterisierer
+der Kommentar "pure Rust, builds for wasm", und danach ist alles
+gewählt -- `truck` statt OpenCASCADE, `egui` statt Qt, `wgpu` statt
+OpenGL, ein Zeitersatz, weil "std panics on wasm32". `cargo xtask ci`
+prüft wasm mit.
+
+Das Ziel ist ein Quelltext für Desktop, Browser, CLI und MCP. Der
+Preis ist ein junger Kern gegen OpenCASCADEs dreißig Jahre -- dass sie
+ihn zahlen, zeigt das Gewicht der Regel. Extrudo entscheidet beim
+gleichen Ziel umgekehrt: OpenCASCADE behalten und selbst nach WASM
+übersetzen.
+
+**Wir sitzen auf derselben Entscheidung, ohne sie getroffen zu
+haben.** Wir nutzen OpenCASCADE über gmsh, und genau deshalb rufen wir
+gmsh als externes Programm auf, statt es einzubinden -- daher gibt es
+`gmsh_benutzbar()`, und daher kann ein Lauf an einem fehlenden
+Programm scheitern. Für ein Desktop-Werkzeug ist das richtig; die
+Lehre ist nicht die Sprache, sondern dass beide Projekte **eine Regel
+haben**, an der jede Abhängigkeit gemessen wird.
+
 ---
 
 ## Eigene Fehler und was daraus folgt
