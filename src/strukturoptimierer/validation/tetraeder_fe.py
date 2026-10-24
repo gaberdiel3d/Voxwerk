@@ -132,10 +132,13 @@ def flaechenlast(basis, trifft, spannung_mpa) -> np.ndarray:
     Tetraedern ist die Last nicht gleichmaessig auf die Knoten einer Flaeche
     zu verteilen: Eck- und Seitenmittenknoten tragen verschiedene Anteile,
     und bei P2 sind die Anteile der Eckknoten sogar negativ. Gleich grosse
-    Kraefte ergeben deshalb keinen gleichfoermigen Spannungszustand -- im
-    Zugversuch kam damit ein Modul von 2887 statt 3000 MPa heraus, also 4 %
-    daneben. Richtig ist das Integral der Last ueber die Flaeche, und genau
-    das rechnet diese Funktion.
+    Kraefte ergeben deshalb keinen gleichfoermigen Spannungszustand. Die
+    Messung dazu steht in `tests/test_lasteinleitung_netz.py`; am groben Netz
+    fehlen 14 Prozent am Modul. Richtig ist das Integral der Last ueber die
+    Flaeche, und genau das rechnet diese Funktion.
+
+    **Fuer den Nachweis am Bauteil ist `flaechenlast_aus_auswahl` zustaendig.**
+    Diese Funktion hier bleibt fuer Pruefrechnungen mit bekannter Spannung.
 
     Args:
         basis: Die Ansatzfunktionen aus `baue_basis`.
@@ -151,7 +154,7 @@ def flaechenlast(basis, trifft, spannung_mpa) -> np.ndarray:
     t = np.asarray(spannung_mpa, dtype=np.float64)
     if t.shape != (3,):
         raise ValueError(f"Die Spannung muss drei Werte haben, angegeben ist {t.shape}.")
-    facetten = basis.mesh.facets_satisfying(trifft)
+    facetten = basis.mesh.facets_satisfying(trifft, boundaries_only=True)
     if facetten.size == 0:
         raise ValueError(
             "Die Lastfläche trifft keine einzige Randfläche. Prüfe die Auswahl -- eine "
@@ -297,3 +300,202 @@ def tetspannungen(basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.n
     # (6, Elemente, Integrationspunkte) -> ueber die Punkte mitteln -> (6, n)
     je_element = dehnung.mean(axis=2)
     return (c @ je_element).T
+
+
+# --------------------------------------------------------------------------- #
+# Lasteinleitung aus einer Auswahl des Projekts
+# --------------------------------------------------------------------------- #
+
+
+def randfacetten_nahe(basis, abstand, toleranz_mm: float) -> np.ndarray:
+    """Die Randfacetten, deren Mittelpunkt nahe genug an einer Auswahl liegt.
+
+    **Nur Randfacetten.** `facets_satisfying` nimmt ohne Zutun auch
+    Innenfacetten mit -- der Vorgabewert von `boundaries_only` ist False. Bei
+    einer Toleranz in der Groesse einer Elementkante liegen reichlich
+    Innenfacetten in der Auswahl, und eine Traktion auf einer Innenfacette ist
+    keine Oberflaechenlast: Sie zoege den Werkstoff von innen auseinander.
+
+    Args:
+        basis: Die Ansatzfunktionen aus `baue_basis`.
+        abstand: Eine Funktion, die zu Punkten der Form (n, 3) ihren Abstand
+            zur Auswahl liefert -- genau die Schnittstelle der
+            Auswahlobjekte des Projekts.
+        toleranz_mm: Bis zu welchem Abstand eine Facette dazugehoert.
+
+    Returns:
+        Die Nummern der getroffenen Randfacetten.
+    """
+    if not float(toleranz_mm) >= 0.0:
+        raise ValueError(f"Die Toleranz darf nicht negativ sein, angegeben ist {toleranz_mm}.")
+
+    def trifft(mittelpunkte: np.ndarray) -> np.ndarray:
+        return np.asarray(abstand(np.ascontiguousarray(mittelpunkte.T))) <= float(toleranz_mm)
+
+    return basis.mesh.facets_satisfying(trifft, boundaries_only=True)
+
+
+def _randmass(rand) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
+    """Integrationspunkte, Gewichte, Flaeche und Flaechenschwerpunkt."""
+    gewichte = np.asarray(rand.dx, dtype=np.float64)
+    orte = np.asarray(rand.global_coordinates(), dtype=np.float64)
+    punkte = orte.reshape(3, -1).T
+    flach = gewichte.ravel()
+    flaeche = float(flach.sum())
+    if flaeche <= 0.0:
+        raise ValueError("Die Lastfläche hat keinen Inhalt; darauf lässt sich nichts verteilen.")
+    return punkte, flach, flaeche, (punkte * flach[:, None]).sum(axis=0) / flaeche
+
+
+def _pruefe_randresultierende(orte, kraefte, mitte, kraft, moment) -> None:
+    """Rechnet Resultierende und Moment der zusammengebauten Kraefte nach.
+
+    Konzept: "Pruefung: Die Summe der Knotenkraefte und ihr Moment stimmen mit
+    der Eingabe ueberein." Wie `fem.lasten.pruefe_resultierende`, nur um den
+    **Flaechenschwerpunkt** statt um den Schwerpunkt der Knotenmenge: Auf
+    Randflaechen ist das der Punkt, in dem die Last laut Konzept angreift.
+
+    Die Probe ist exakt moeglich, weil die Ansatzfunktionen lineare Felder
+    wiedergeben: Summe x_i * phi_i(x) ist x, also ist das Moment der
+    Knotenkraefte genau das Integral der Traktion.
+    """
+    from strukturoptimierer.fem.lasten import TOLERANZ, TOLERANZ_MOMENT
+
+    ist_kraft = kraefte.sum(axis=0)
+    massstab = max(float(np.linalg.norm(kraft)), 1.0)
+    fehler = float(np.linalg.norm(ist_kraft - kraft)) / massstab
+    if fehler > TOLERANZ:
+        raise ValueError(
+            f"Die Summe der Flächenlast stimmt nicht mit der Vorgabe überein: "
+            f"{ist_kraft} statt {kraft} N (relative Abweichung {fehler:.2e})."
+        )
+
+    relativ = orte - mitte
+    ist_moment = np.cross(relativ, kraefte).sum(axis=0)
+    massstab_moment = max(
+        float(np.linalg.norm(moment)),
+        float(np.linalg.norm(kraft)) * float(np.abs(relativ).max()),
+        1.0,
+    )
+    fehler_moment = float(np.linalg.norm(ist_moment - moment)) / massstab_moment
+    if fehler_moment > TOLERANZ_MOMENT:
+        raise ValueError(
+            f"Das Moment der Flächenlast stimmt nicht mit der Vorgabe überein: "
+            f"{ist_moment} statt {moment} Nmm (relative Abweichung "
+            f"{fehler_moment:.2e}). Die Momentenformel ist exakt, solange die Fläche eben "
+            "ist oder entlang der Momentenachse symmetrisch liegt. Hier ist beides nicht "
+            "der Fall -- prüfe, ob die Auswahl die Fläche ringsum und über die ganze "
+            "Länge trifft."
+        )
+
+
+def flaechenlast_aus_auswahl(
+    basis,
+    facetten: np.ndarray,
+    *,
+    kraft_N=(0.0, 0.0, 0.0),
+    moment_Nmm=(0.0, 0.0, 0.0),
+    verteilung: str = "gleichmaessig",
+    achse=None,
+) -> np.ndarray:
+    """Kraft und Moment einer Auswahl als Last auf den Randflaechen.
+
+    **Das Gegenstueck zu `fem.lasten.knotenkraefte`, fuer Tetraeder.** Dort
+    bekommt jeder Knoten denselben Anteil; das ist auf dem Voxelgitter richtig
+    und auf quadratischen Tetraedern falsch (siehe `flaechenlast`). Hier wird
+    dieselbe Verteilung -- gleichmaessig, kosinusfoermig oder als Kraeftepaar
+    -- als Traktionsfeld ueber die Flaeche integriert.
+
+    **Dieselben Formeln wie auf Knoten.** Die Gewichte kommen aus
+    `fem.lasten.bolzengewicht` und `fem.lasten.momentenfeld`; normiert wird
+    hier nur anders, naemlich ueber das Flaechenintegral statt ueber die
+    Summe. Zwei Herleitungen waeren zwei Gelegenheiten, sie verschieden falsch
+    zu machen (Lektion 27).
+
+    Args:
+        basis: Die Ansatzfunktionen aus `baue_basis`.
+        facetten: Die Randfacetten, meist aus `randfacetten_nahe`.
+        kraft_N: Die Gesamtkraft, angreifend im Flaechenschwerpunkt.
+        moment_Nmm: Das Moment um den Flaechenschwerpunkt.
+        verteilung: "gleichmaessig" oder "bolzenpressung".
+        achse: Die Bohrungsachse; nur fuer "bolzenpressung" noetig.
+
+    Returns:
+        Der Kraftvektor ueber alle Freiheitsgrade, in Newton.
+
+    Raises:
+        ValueError: bei leerer Flaeche, fehlender Last, unbekannter Verteilung
+            oder wenn die Probe auf Kraft und Moment nicht aufgeht.
+    """
+    from skfem import FacetBasis, LinearForm
+
+    from strukturoptimierer.fem.lasten import bolzengewicht, momentenfeld
+
+    nummern = np.asarray(facetten, dtype=np.int64).ravel()
+    if nummern.size == 0:
+        raise ValueError(
+            "Die Lastfläche trifft keine einzige Randfläche. Prüfe die Auswahl -- eine "
+            "Last, die nirgends angreift, wird nicht stillschweigend übergangen."
+        )
+    kraft = np.asarray(kraft_N, dtype=np.float64).ravel()
+    moment = np.asarray(moment_Nmm, dtype=np.float64).ravel()
+    if kraft.size != 3 or moment.size != 3:
+        raise ValueError("Kraft und Moment brauchen je drei Werte.")
+    if not np.any(kraft) and not np.any(moment):
+        raise ValueError(
+            "Weder Kraft noch Moment sind angegeben. Eine Last ohne Betrag ergibt keine Rechnung."
+        )
+
+    rand = FacetBasis(basis.mesh, basis.elem, facets=nummern)
+    punkte, gewichte, flaeche, mitte = _randmass(rand)
+
+    traktion = np.zeros_like(punkte)
+    if np.any(kraft):
+        if verteilung == "gleichmaessig":
+            traktion = traktion + kraft / flaeche
+        elif verteilung == "bolzenpressung":
+            if achse is None:
+                raise ValueError(
+                    "Für die Bolzenpressung wird die Bohrungsachse gebraucht; es wurde "
+                    "keine übergeben."
+                )
+            gewicht = bolzengewicht(punkte, kraft, achse, mitte=mitte)
+            summe = float(np.sum(gewicht * gewichte))
+            if summe < 1e-12:
+                raise ValueError(
+                    "Kein Stück der Fläche liegt auf der belasteten Hälfte der Bohrung. "
+                    "Zeigt die Kraft in die erwartete Richtung?"
+                )
+            traktion = traktion + np.outer(gewicht / summe, kraft)
+        else:
+            raise ValueError(
+                f"Unbekannte Verteilung '{verteilung}'. Möglich sind 'gleichmaessig' und "
+                "'bolzenpressung'."
+            )
+
+    if np.any(moment):
+        kreuz, hebel = momentenfeld(punkte, moment, mitte=mitte)
+        nenner = float(np.sum(hebel * gewichte))
+        if nenner < 1e-15:
+            raise ValueError(
+                "Die ganze Lastfläche liegt auf der Momentenachse. Ein Moment lässt sich "
+                "darauf nicht als Kräftepaar verteilen -- die Auswahl braucht Ausdehnung "
+                "quer zur Achse."
+            )
+        traktion = traktion + (float(np.linalg.norm(moment)) / nenner) * kreuz
+
+    # (Punkte, 3) zurueck auf die Form, die die Form erwartet: (3, Facetten,
+    # Integrationspunkte).
+    feld = np.ascontiguousarray(traktion.T).reshape(3, *rand.dx.shape)
+
+    @LinearForm
+    def last(v, _w):
+        return feld[0] * v[0] + feld[1] * v[1] + feld[2] * v[2]
+
+    vektor = np.asarray(last.assemble(rand), dtype=np.float64)
+
+    orte = doflagen(basis)[::3]
+    kraefte = np.column_stack([vektor[i::3] for i in range(3)])
+    traegt = np.flatnonzero(np.any(kraefte != 0.0, axis=1))
+    _pruefe_randresultierende(orte[traegt], kraefte[traegt], mitte, kraft, moment)
+    return vektor

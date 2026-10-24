@@ -67,26 +67,35 @@ def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N) -> np.ndarray:
     return np.tile(kraft / koordinaten.shape[0], (koordinaten.shape[0], 1))
 
 
-def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
-    """Verteilt eine Kraft kosinusfoermig ueber die belastete Haelfte einer Bohrung.
+def bolzengewicht(knotenkoordinaten: np.ndarray, kraft_N, achse, mitte=None) -> np.ndarray:
+    """Das Kosinusgewicht der Bolzenpressung je Punkt, **unnormiert**.
 
     Konzept: "Die Kraft wird gleichmaessig oder fuer Bolzenpressung
     kosinusfoermig verteilt."
 
     Ein Bolzen drueckt nur gegen die Haelfte der Lochwandung, die in
-    Kraftrichtung liegt, und dort am staerksten in der Mitte. Das Gewicht je
-    Knoten ist deshalb cos(theta) fuer |theta| <= 90 Grad, wobei theta der
-    Winkel zwischen der Kraftrichtung und der Richtung vom Lochmittelpunkt zum
-    Knoten ist (jeweils in der Ebene senkrecht zur Bohrungsachse).
+    Kraftrichtung liegt, und dort am staerksten in der Mitte. Das Gewicht ist
+    deshalb cos(theta) fuer |theta| <= 90 Grad, wobei theta der Winkel zwischen
+    der Kraftrichtung und der Richtung vom Lochmittelpunkt zum Punkt ist
+    (jeweils in der Ebene senkrecht zur Bohrungsachse).
+
+    **Warum unnormiert.** Auf Knoten wird durch die Summe der Gewichte geteilt,
+    auf Randflaechen durch ihr Flaechenintegral. Die Formel steht deshalb hier
+    und nur hier; zwei Herleitungen waeren zwei Gelegenheiten, sie verschieden
+    falsch zu machen (Lektion 27).
 
     Args:
-        knotenkoordinaten: Form (n, 3), die Knoten der Lochwandung.
-        kraft_N: Die Gesamtkraft.
+        knotenkoordinaten: Form (n, 3).
+        kraft_N: Die Gesamtkraft -- gebraucht wird nur ihre Richtung.
         achse: Die Bohrungsachse.
+        mitte: Der Bezugspunkt. Ohne Angabe der Schwerpunkt der Punkte; auf
+            Randflaechen gehoert der flaechengewichtete Schwerpunkt hinein.
 
-    Die Kraftrichtung selbst bleibt fuer alle Knoten gleich -- verteilt wird
-    der Betrag, nicht die Richtung. Eine radiale Verteilung waere naeher an der
-    Wirklichkeit, erzeugt aber eine Resultierende, die von der Vorgabe abweicht.
+    Returns:
+        Das Gewicht je Punkt, Form (n,), nicht negativ.
+
+    Raises:
+        ValueError: bei unbrauchbarer Kraft, Achse oder Punktmenge.
     """
     koordinaten = _pruefe_knoten(knotenkoordinaten)
     kraft = np.asarray(kraft_N, dtype=np.float64).ravel()
@@ -101,8 +110,8 @@ def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
         raise ValueError("Die Bohrungsachse muss ein Vektor ungleich null mit drei Werten sein.")
     richtung = richtung / np.linalg.norm(richtung)
 
-    mitte = koordinaten.mean(axis=0)
-    relativ = koordinaten - mitte
+    bezug = koordinaten.mean(axis=0) if mitte is None else np.asarray(mitte, dtype=np.float64)
+    relativ = koordinaten - bezug
     # Nur der Anteil senkrecht zur Bohrungsachse zaehlt.
     quer = relativ - np.outer(relativ @ richtung, richtung)
     laenge = np.linalg.norm(quer, axis=1)
@@ -122,7 +131,22 @@ def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
 
     with np.errstate(invalid="ignore", divide="ignore"):
         kosinus = np.where(laenge > 1e-12, (quer @ kraft_quer) / np.maximum(laenge, 1e-30), 0.0)
-    gewicht = np.clip(kosinus, 0.0, None)
+    return np.clip(kosinus, 0.0, None)
+
+
+def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N, achse) -> np.ndarray:
+    """Verteilt eine Kraft kosinusfoermig auf die Knoten einer Bohrung.
+
+    Die Kraftrichtung selbst bleibt fuer alle Knoten gleich -- verteilt wird
+    der Betrag, nicht die Richtung. Eine radiale Verteilung waere naeher an der
+    Wirklichkeit, erzeugt aber eine Resultierende, die von der Vorgabe abweicht.
+
+    Das Gewicht kommt aus `bolzengewicht`; hier wird nur durch seine Summe
+    geteilt.
+    """
+    koordinaten = _pruefe_knoten(knotenkoordinaten)
+    kraft = np.asarray(kraft_N, dtype=np.float64).ravel()
+    gewicht = bolzengewicht(koordinaten, kraft, achse)
     summe = float(gewicht.sum())
     if summe < 1e-12:
         raise ValueError(
@@ -156,16 +180,54 @@ def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm) -> np.ndar
     if betrag < 1e-15:
         return np.zeros_like(koordinaten)
 
-    richtung = moment / betrag
-    relativ = koordinaten - koordinaten.mean(axis=0)
-    senkrecht = relativ - np.outer(relativ @ richtung, richtung)
-    nenner = float(np.sum(senkrecht**2))
+    kreuz, hebel = momentenfeld(koordinaten, moment)
+    nenner = float(np.sum(hebel))
     if nenner < 1e-15:
         raise ValueError(
             "Alle Knoten liegen auf der Momentenachse. Ein Moment lässt sich darauf nicht "
             "als Kräftepaar verteilen -- die Auswahl braucht Ausdehnung quer zur Achse."
         )
-    return (betrag / nenner) * np.cross(np.broadcast_to(richtung, relativ.shape), relativ)
+    return (betrag / nenner) * kreuz
+
+
+def momentenfeld(knotenkoordinaten: np.ndarray, moment_Nmm, mitte=None):
+    """Das Kraeftepaar-Feld m x r und der Hebelterm |r_senkrecht|^2 je Punkt.
+
+    Konzept: "ein Moment als Kraeftepaar f_i = a * (m x r_i) mit
+    a = |M| / Summe |r_i,senkrecht|^2". Hier stehen die beiden Bausteine
+    einzeln: das **unnormierte** Feld und der Term, ueber den normiert wird.
+
+    **Warum getrennt.** Auf Knoten wird ueber die Summe normiert, auf
+    Randflaechen ueber das Flaechenintegral. Beide Wege brauchen dieselbe
+    Formel, und die steht deshalb nur hier (Lektion 27).
+
+    Args:
+        knotenkoordinaten: Form (n, 3).
+        moment_Nmm: Das Moment -- gebraucht wird nur seine Richtung.
+        mitte: Der Bezugspunkt. Ohne Angabe der Schwerpunkt der Punkte; auf
+            Randflaechen gehoert der flaechengewichtete Schwerpunkt hinein.
+
+    Returns:
+        (kreuz, hebel): das Feld m x r der Form (n, 3) und |r_senkrecht|^2
+        der Form (n,).
+
+    Raises:
+        ValueError: wenn das Moment null ist -- dann hat es keine Richtung.
+    """
+    koordinaten = _pruefe_knoten(knotenkoordinaten)
+    moment = np.asarray(moment_Nmm, dtype=np.float64).ravel()
+    if moment.size != 3:
+        raise ValueError(f"Das Moment braucht drei Werte, angegeben sind {moment.size}.")
+    betrag = float(np.linalg.norm(moment))
+    if betrag < 1e-15:
+        raise ValueError("Das Moment ist null; es hat dann keine Richtung, um die zu drehen wäre.")
+
+    richtung = moment / betrag
+    bezug = koordinaten.mean(axis=0) if mitte is None else np.asarray(mitte, dtype=np.float64)
+    relativ = koordinaten - bezug
+    senkrecht = relativ - np.outer(relativ @ richtung, richtung)
+    kreuz = np.cross(np.broadcast_to(richtung, relativ.shape), relativ)
+    return kreuz, np.sum(senkrecht**2, axis=1)
 
 
 def pruefe_resultierende(
