@@ -117,10 +117,25 @@ rechnet nichts.
 
 `rechne` rechnet den Lauf, erzeugt das Netz, prueft Brücken, Mindestdicke
 und Festigkeit und legt im Ordner `ergebnis` neben der Konfiguration ab:
-`bericht.html`, `ergebnis.stl`, `dichtefeld.npz`, `verlauf.jsonl` (waehrend
-des Laufs geschrieben) und eine Kopie der Konfiguration. Nuetzliche Schalter:
+`bericht.html`, `ergebnis.stl`, `dichtefeld.npz`, `status.json`,
+`verlauf.jsonl` (waehrend des Laufs geschrieben) und eine Kopie der
+Konfiguration. Nuetzliche Schalter:
 `--lage NAME` wählt die Bauteillage, `--iterationen N` setzt die Obergrenze,
 `--ausgabe ORDNER` das Ziel, `--still` schaltet die Zeile je Iteration ab.
+
+**Fertig gerechnet ist nicht geprüft.** Der Rückgabewert ist abgestuft:
+`0` heißt, alle verlangten Prüfungen sind gelaufen und haben nichts
+gefunden; `2` heißt, der Lauf ist fertig, aber am Bauteil ist etwas zu
+beanstanden; `3` heißt, der Lauf ist fertig, aber eine verlangte Prüfung
+fehlt oder ist gescheitert; `1` ist ein Programmfehler. Je Schritt steht
+der Zustand in `status.json` und ganz oben im Bericht. Dateien und
+Bericht entstehen in allen Fällen -- nach einem langen Lauf wäre alles
+andere die schlechteste Antwort.
+
+**Ein Lauf überschreibt den vorigen nicht.** Liegt im Zielordner schon
+ein Ergebnis, bricht `rechne` mit einer Meldung ab; `--ueberschreiben`
+erlaubt es ausdrücklich, `--ausgabe` weicht aus. `fortsetze` ist
+ausgenommen -- es soll in denselben Ordner schreiben.
 
 **Das STL liegt im Druckkoordinatensystem**, also mit z als Druckrichtung
 und dem Bauteil auf dem Bett -- nicht in der Lage der CAD-Datei. Für den

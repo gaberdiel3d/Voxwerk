@@ -1450,6 +1450,112 @@ gegen eine **unabhängige Wahrheit**: ein bekannter Spannungszustand
 statt einer Resultierenden, die abgetippte Zeile aus der Anleitung
 statt des Funktionsaufrufs.
 
+### Ein Gesamtstatus, der nicht immer "Fertig" sagt (24.10.2026)
+
+`rechne_projekt` gab **immer 0** zurück, und die Oberfläche meldete
+pauschal "Fertig" -- auch wenn der CAD-Boolean gescheitert war, die
+Festigkeitsprüfung nicht lief, Lager oder Kraft das fertige Netz nicht
+erreichten oder der Nachweis ausfiel. Das fail-soft-Verhalten selbst
+ist richtig und bleibt: Nach einem langen Lauf sind Dateien und Bericht
+das Wertvolle. Aber **"Rechnung beendet" und "Bauteil geprüft" sind
+zwei Zustände**, und es gab nur einen Rückgabewert für beide.
+
+Jetzt hat jeder Schritt einen von vier Zuständen -- `bestanden`,
+`beanstandet`, `nicht_ausfuehrbar`, `nicht_angefordert` --, und daraus
+folgt der Rückgabewert (0, 2, 3; die 1 bleibt dem Programmfehler).
+Alles steht in `status.json` und ganz oben im Bericht.
+
+**Die Probe aufs Exempel kam sofort.** Der Prüfkörper der
+Kommandozeilentests -- ein 24 × 12 × 6 mm Quader bei 2 mm Voxelkante --
+liefert jetzt **3**, und zwar zu Recht:
+
+| Schritt | Zustand |
+|---|---|
+| nachbearbeitung | bestanden |
+| netzpruefung | bestanden |
+| erreichbarkeit | **beanstandet** -- Kraft 8,660 mm neben dem Teil |
+| bruecken | **beanstandet** -- 1 Stelle |
+| mindestdicke | **beanstandet** -- 0,80 % der Fläche |
+| festigkeit | bestanden |
+| netznachweis | **nicht_ausfuehrbar** -- die Kraft trifft das Netz nicht |
+
+Das war die ganze Zeit so. `code == 0` hat es nur nie gesagt -- und
+drei Tests prüften genau diese 0, in der Meinung, sie hiesse "der Weg
+ging durch". Sie hiess beides zugleich. Jetzt prüfen sie, was sie
+meinen: dass kein Programmfehler auftrat und die Datei zum
+Rückgabewert passt.
+
+**Was bewusst nicht einfliesst:** die Abweichung des Netznachweises zum
+Voxelmodell und die Wechselwirkung der Versagensmoden. Beides ist
+Auskunft. Solange die Auswertevorschrift ungeeicht ist, wäre sonst
+jeder Lauf rot -- und ein Signal, das immer leuchtet, ist keines.
+
+### "Hält" heisst nicht überall dasselbe (24.10.2026)
+
+Im Bericht stand ein nacktes "hält", entschieden mit dem mittleren
+Materialwert. Bei `datenqualitaet: 1` -- angesetzte Werte, nicht
+gemessene -- ist das keine konservative Aussage, sondern eine Zusage,
+die niemand decken kann.
+
+**Das Kriterium bleibt**, wie das Konzept es festlegt. Geändert ist nur
+das Wort, und das kostet nichts: Alle drei Materialstufen werden
+ohnehin gerechnet, die Datenqualität steht im Profil. Vier Stufen:
+überschritten / eingehalten, auch mit ungünstigen Werten / eingehalten,
+hängt an der Materialstreuung / Grenze eingehalten -- keine belastbare
+Festigkeitsaussage.
+
+Schlechte Daten machen aus einem Riss keine Unsicherheit: Reisst schon
+der mittlere Wert, bleibt "überschritten" stehen, und der Vorbehalt
+kommt dahinter.
+
+### Zulässigkeit beim Abbruch, als Auskunft (24.10.2026)
+
+`darf_abbrechen` sieht auf Fortsetzung, Änderung der Entwurfsvariablen
+und Grauanteil -- genau diese drei nennt das Konzept. Volumen- und
+Festigkeitsbedingung gehen **nicht** ein; ein Lauf kann damit
+"konvergiert" melden und die Bedingung reissen.
+
+Das Kriterium zu ändern wäre eine Konzeptabweichung. Sichtbar zu machen
+ist keine: Bericht und Konsole sagen jetzt, ob beim Abbruch Masse und
+Festigkeitsbedingung eingehalten waren, und bei "konvergiert" **und**
+verletzt gibt es eine Warnung. An der Iterationsgrenze nicht -- dort
+sagt `pruefe_konvergenz` schon, was los ist, und zwei Warnungen zu
+derselben Sache sind eine zu viel.
+
+Die Toleranz für die Masse ist 1 Prozent, und das ist nicht geraten:
+Gemessen liegt ein durchgelaufener Lauf bei **0,01 Prozent** neben der
+Zielmasse. Ein Prozent ist das Hundertfache davon.
+
+### Checkpoint-Kennung und Überschreibschutz (24.10.2026)
+
+Die Kennung trug den Hash der **Konfigurationsdatei**. Ändert sich das
+STEP oder das Materialprofil bei unveränderter Konfiguration, galt der
+Checkpoint weiter als passend -- und `fortsetze` rechnete bitgenau an
+einem anderen Bauteil weiter. Jetzt stehen die Inhaltshashes beider
+Dateien mit drin, über **Bytes** gebildet: STL und STEP sind teils
+binär, und ein Hash, der sich beim Kopieren ändert, taugt nicht.
+
+Und jeder Lauf schrieb nach `ergebnis` neben der Konfiguration und
+überschrieb den vorigen ohne Nachfrage. Nach einer halben Stunde
+Rechnen ist das stiller Datenverlust. Jetzt bricht der Lauf ab;
+`--ueberschreiben` erlaubt es, `--ausgabe` weicht aus, `fortsetze` ist
+ausgenommen. Im Fenster wird gefragt.
+
+### mypy: von null auf 301 (24.10.2026)
+
+Mit dem `py.typed`-Marker prüft mypy wieder etwas: 346 Meldungen. Mit
+den Stub-Paketen (`scipy-stubs`, `types-PyYAML`, `types-shapely`, alle
+in der Gruppe `dev`) fielen die 21 Meldungen über fehlende Stubs weg --
+339. Nach den Annotationen der Kernschnittstellen sind es **301**.
+
+`fem`, `strength`, `core`, `config`, `design` und `optimize` tragen
+jetzt keine fehlenden Annotationen mehr, `validation` ist von 35 auf 14
+gefallen (der Rest sind innere Formfunktionen von scikit-fem, bei denen
+eine Annotation nichts erklärt). Offen bleiben `ui` (37),
+`geometry_in` (27) und `manufacturing` (19). mypy ist **kein**
+Pflicht-Prüfschritt in `CLAUDE.md` -- so entschieden, damit kein halber
+Stand die Suite rot färbt.
+
 ---
 
 ## Eigene Fehler und was daraus folgt
