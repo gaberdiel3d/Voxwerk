@@ -55,6 +55,15 @@ def schreibe_stl(netz, pfad: Path | str) -> Netzbefund:
     Der Befund wird **nicht** zur Ausnahme: Auch ein Netz mit Maengeln kann
     man ansehen wollen. Er gehoert aber in den Bericht, und der Aufrufer muss
     ihn in der Hand haben.
+
+    **Geschrieben wird im Druckkoordinatensystem**, also mit z als
+    Druckrichtung, nicht in der Lage der CAD-Datei. Das weicht von der
+    Konvention ab ("zurueckgedreht wird erst beim Export") und ist
+    Absicht: Der Abnehmer des STL ist der Slicer, und dort soll das Teil
+    so liegen, wie es gedruckt wird. Zurueckdrehen muesste, wer es ins
+    CAD zurueckbringen will -- die Bauteillage steht dafuer im Bericht.
+    Die Abweichung stand bis zum 24.10.2026 nirgends; das war der
+    eigentliche Fehler, nicht die Wahl.
     """
     ziel = _vorbereiten(pfad)
     if len(netz.faces) == 0:

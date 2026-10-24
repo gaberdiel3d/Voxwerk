@@ -1355,6 +1355,101 @@ Parameter die ganze Zeit -- er wurde nur nicht übergeben.
 - Beides zusammen mit der **Eichung der Auswertevorschrift**, die
   ohnehin Versuche braucht.
 
+### Bedienung, überholte Sätze, Pakete (24.10.2026)
+
+Der zweite Teil der Durchsicht von außen. Lauter kleine Dinge, aber
+zwei davon haben Nutzer wirklich getroffen.
+
+**Der dokumentierte Befehl funktionierte nicht.** README und
+Moduldokumentation nannten `python -m strukturoptimierer pruefe`,
+angemeldet war nur `prüfe` mit Umlaut. Der Aufruf scheiterte mit
+"invalid choice" -- und zwar seit es ihn gibt. **Kein Test hat es
+gemerkt**, weil alle `haupt` direkt aufrufen und dabei die Umlautform
+tippen; niemand hat die Zeile aus dem README je abgetippt.
+
+`pruefe` ist jetzt der Hauptname, `prüfe` bleibt als Zweitname gültig.
+Die übrigen Befehle heißen längst ohne Umlaut (`oberflaeche`) -- `prüfe`
+war der Ausreißer.
+
+Der eigentliche Gewinn ist aber nicht die Schreibweise, sondern der
+Wächter: `cli.baue_zerleger()` gibt die angemeldeten Befehle heraus,
+und ein Test liest jeden Namen hinter `python -m strukturoptimierer`
+aus README und Moduldokumentation und prüft, dass es ihn gibt. Das
+fängt den nächsten Fall, egal welcher Befehl es ist.
+
+**Zwei Sätze beklagten, was es schon gab.** Am Vortag war der Nachweis
+am fertigen Netz eingebaut worden -- und die Stellen, die sein Fehlen
+beklagten, blieben stehen: die Moduldokumentation von `cli.py` und die
+Zeile "Nachweis" in den Modellannahmen, die **im Bericht erscheint**.
+Ein Leser bekam also im selben Bericht den Netznachweis und den Satz,
+es gebe ihn nicht.
+
+Die `cli.py`-Stelle wiederholt den Satz jetzt nicht mehr, sondern
+verweist auf `projekt.FEHLT_NOCH`. Für README und `FEHLT_NOCH` gibt es
+den Gleichlauftest schon (`TestDieLueckeStehtNurEinmal`); eine dritte
+Kopie wäre die dritte Gelegenheit zum Auseinanderlaufen (Lektion 27).
+Für die Modellannahmen gibt es jetzt auch einen Test.
+
+**`mypy` prüfte nichts.** Die strikte Einstellung stand seit M0 in
+`pyproject.toml` und lief ins Leere: Ohne `py.typed` meldet mypy
+"cannot be type checked due to missing py.typed marker" und gibt **null
+Fehler** zurück -- was wie Erfolg aussieht. Mit Marker sind es 346 in
+60 Dateien.
+
+Davon sind 173 fehlende Annotationen (Typabdeckung, keine Reparatur)
+und etwa 66 konkrete Typprobleme. **Die fünf verdächtigsten habe ich
+nachgesehen; keines ist ein Defekt** -- durchweg Stellen, an denen mypy
+eine Verengung nicht sieht (ein `float | None`, das vorher geprüft
+wurde; ein Attribut, das im Zweig gesetzt wird; eine Union, deren
+Variante an einem Merker hängt). Ein einziger Fund war echt und
+behoben: In `bericht.py` hießen zwei aufeinanderfolgende Schleifen
+beide `for name, wert`, die eine über Text, die andere über Zahlen.
+Kein Fehler zur Laufzeit, aber eine Falle beim Lesen.
+
+Die 21 Meldungen über fehlende Stubs sind jetzt **einzeln** behandelt
+statt pauschal: Ein globales `ignore_missing_imports` verdeckt auch
+einen Tippfehler im eigenen Importpfad. Für scipy, yaml und shapely
+gäbe es Stub-Pakete; das wären neue Abhängigkeiten und bleibt offen.
+
+**Zwei Pakete fehlten, eines war zu viel.** `pyproject.toml` nannte
+weder `scikit-fem` (den Nachweisrechner) noch `rtree` (das trimesh für
+`contains()` braucht) -- beide standen nur in `environment.yml`. Wer dem
+pip-Befehl aus der Anleitung folgte, bekam ein Programm, das erst nach
+dem halben Lauf an einem ImportError scheitert.
+
+Umgekehrt stand `pymeshfix` als Pflicht in derselben Gruppe, obwohl der
+Code an **zwei** Stellen begründet, dass er es nicht nimmt und wegen
+**AGPL-3** auch nicht nehmen soll. Eine ungenutzte AGPL-Abhängigkeit ist
+keine Kosmetik. Ebenso überholt: der Kommentar, `pythonocc-core` sei der
+STEP-Leser -- STEP läuft längst über Gmsh, das OpenCASCADE selbst
+mitbringt.
+
+**Prozentwerte folgten der Dezimaleinstellung nicht.** `_anteil`
+ersetzte den Punkt hart durch ein Komma. In einem englischen Bericht
+stand dann "+58,12 %" neben "22.48 N*mm" -- genau der Zahlendreher, vor
+dem die Einstellung schützen soll, die wir dafür gebaut haben.
+
+**Der Export liegt im Druckkoordinatensystem**, nicht in der CAD-Lage.
+Das weicht von der Konvention ab ("zurückgedreht wird erst beim
+Export") und ist richtig so: Abnehmer des STL ist der Slicer. Der
+Fehler war nicht die Wahl, sondern dass sie **nirgends stand**. Jetzt
+steht sie im README und bei `schreibe_stl`.
+
+### Die Lektion aus beiden Teilen
+
+Beide Durchsichten von außen haben Dinge gefunden, die unsere 1.900
+Tests nicht finden konnten -- und zwar aus demselben Grund: **Ein Test
+prüft, was man sich vorgestellt hat.** Wir haben uns vorgestellt, die
+Lasteinleitung müsse die richtige Summe ergeben, und das geprüft. Wir
+haben uns vorgestellt, der Befehl werde über `haupt` aufgerufen, und
+das geprüft. Beide Vorstellungen waren falsch, und beide Tests waren
+grün.
+
+Was dagegen hilft, ist nicht mehr Tests derselben Art, sondern Tests
+gegen eine **unabhängige Wahrheit**: ein bekannter Spannungszustand
+statt einer Resultierenden, die abgetippte Zeile aus der Anleitung
+statt des Funktionsaufrufs.
+
 ---
 
 ## Eigene Fehler und was daraus folgt

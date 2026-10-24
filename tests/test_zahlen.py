@@ -90,3 +90,31 @@ class TestDieForm:
 
     def test_negative_zahlen_gehen_auch(self):
         assert zahlen.zahl(-100.0, 2, "N") == "-100,00 N"
+
+
+class TestAuchProzentwerteFolgenDerEinstellung:
+    """Der Bericht schrieb Prozentwerte immer mit Komma.
+
+    `report.bericht._anteil` ersetzte den Punkt hart durch ein Komma und
+    ging damit an der Einstellung vorbei, die es genau dafuer gibt. In
+    einem englischen Bericht stand dann "+58,12 %" neben "22.48 N*mm" --
+    derselbe Zahlendreher, vor dem die Einstellung schuetzen soll.
+    """
+
+    def test_mit_komma(self):
+        from strukturoptimierer.report.bericht import _anteil
+
+        zahlen.setze_einstellung(zahlen.KOMMA)
+        assert _anteil(0.5812) == "+58,12 %"
+
+    def test_mit_punkt(self):
+        from strukturoptimierer.report.bericht import _anteil
+
+        zahlen.setze_einstellung(zahlen.PUNKT)
+        assert _anteil(0.5812) == "+58.12 %"
+
+    def test_das_vorzeichen_bleibt_stehen(self):
+        from strukturoptimierer.report.bericht import _anteil
+
+        zahlen.setze_einstellung(zahlen.PUNKT)
+        assert _anteil(-0.0325) == "-3.25 %"

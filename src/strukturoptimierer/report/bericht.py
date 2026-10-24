@@ -206,7 +206,19 @@ def _zahl(wert: float, stellen: int = 3, einheit: str = "") -> str:
 
 
 def _anteil(wert: float) -> str:
-    return f"{wert * 100:+.2f} %".replace(".", ",")
+    """Eine Abweichung in Prozent, mit dem **eingestellten** Dezimalzeichen.
+
+    Hier stand bis zum 24.10.2026 ein hartes Komma. Das ging an der
+    Einstellung vorbei, die es genau dafür gibt: In einem englischen
+    Bericht stand dann "+58,12 %" neben "22.48 N*mm" -- derselbe
+    Zahlendreher, vor dem die Einstellung schützen soll.
+
+    Nicht über `zahl()`, weil das Vorzeichen stehen bleiben muss: Eine
+    Abweichung ohne "+" oder "-" ist keine Abweichung.
+    """
+    from strukturoptimierer.ui.zahlen import dezimal
+
+    return f"{wert * 100:+.2f} %".replace(".", dezimal())
 
 
 def _anteil_oder(wert: float | None, ersatz: str) -> str:
@@ -442,9 +454,12 @@ def baue_bericht(
         intern.hinweis = f"{NOCH_NICHT} -- keine Konstanten übergeben"
 
     abschnitt = bericht.abschnitt("Massen")
-    for name, wert in (massen or {}).items():
+    # Eigene Namen, nicht noch einmal `name, wert`: Die Schleife darueber
+    # traegt Text, diese Zahlen. Zweimal dieselben Namen fuer zweierlei
+    # ist beim Lesen eine Falle -- und mypy liest den Typ aus der ersten.
+    for masse, tonnen in (massen or {}).items():
         # Intern wird in Tonnen gerechnet; im Bericht sind Gramm lesbarer.
-        abschnitt.zeilen.append(Zeile(name, _zahl(wert * 1e6, 3, "g")))
+        abschnitt.zeilen.append(Zeile(masse, _zahl(tonnen * 1e6, 3, "g")))
     abschnitt.offen = not abschnitt.zeilen
 
     _vorher_nachher_in_bericht(bericht, vorher_nachher)

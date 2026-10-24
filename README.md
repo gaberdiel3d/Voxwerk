@@ -122,6 +122,14 @@ des Laufs geschrieben) und eine Kopie der Konfiguration. Nuetzliche Schalter:
 `--lage NAME` wählt die Bauteillage, `--iterationen N` setzt die Obergrenze,
 `--ausgabe ORDNER` das Ziel, `--still` schaltet die Zeile je Iteration ab.
 
+**Das STL liegt im Druckkoordinatensystem**, also mit z als Druckrichtung
+und dem Bauteil auf dem Bett -- nicht in der Lage der CAD-Datei. Für den
+Slicer ist das der nützliche Stand: Das Teil liegt so, wie es gedruckt
+werden soll. Wer es zurück ins CAD bringen will, muss die Bauteillage
+rückgängig machen; der Bericht nennt sie unter "Bauteillage". Das weicht
+bewusst von der Konvention ab, nach der beim Export zurückgedreht wird --
+die Abweichung stand bis zum 24.10.2026 nirgends.
+
 **Die Wechselwirkung der Versagensmoden steht als Auskunft dabei.** Das
 Kriterium bleibt das Maximum der fünf Moden (so verlangt es das Konzept,
 solange keine Messungen vorliegen); der Bericht zeigt daneben, was Querzug
