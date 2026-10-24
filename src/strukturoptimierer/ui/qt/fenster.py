@@ -43,6 +43,7 @@ from strukturoptimierer.config.lesen import (
 from strukturoptimierer.config.material import finde_profil, lies_profil
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
+from strukturoptimierer.projekt import SPUREN
 from strukturoptimierer.report.bericht import als_html
 from strukturoptimierer.ui import zahlen
 from strukturoptimierer.ui.eingabe import (
@@ -143,6 +144,26 @@ HINWEIS_MS = 10_000
 
 VERALTET = "Anzeige veraltet, 'Übernehmen' drückt neu durch"
 """Die Anzeige passt nicht mehr zum Dialog -- Text für die Voxelzeile."""
+
+
+def _urteilssatz(code: int) -> str:
+    """Was der Rueckgabewert eines Laufs in der Statuszeile heisst.
+
+    Die Bedeutung steht in `urteil.py`; hier wird sie nur uebersetzt.
+    """
+    from strukturoptimierer.urteil import (
+        RUECKGABE_BEANSTANDET,
+        RUECKGABE_BESTANDEN,
+        RUECKGABE_UNVOLLSTAENDIG,
+    )
+
+    return {
+        RUECKGABE_BESTANDEN: uebersetze("Fertig, alle Prüfungen bestanden."),
+        RUECKGABE_BEANSTANDET: uebersetze("Fertig -- das Bauteil ist beanstandet."),
+        RUECKGABE_UNVOLLSTAENDIG: uebersetze(
+            "Fertig -- eine verlangte Prüfung fehlt, siehe Bericht."
+        ),
+    }.get(code, uebersetze("Fertig."))
 
 
 class Hauptfenster(QtWidgets.QMainWindow):
@@ -1575,6 +1596,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 return
 
         ziel = self.pfad.parent / "ergebnis"
+        # **Nicht stillschweigend ueberschreiben.** Der Ablauf bricht
+        # sonst ab; hier wird gefragt, weil ein Nutzer am Fenster den
+        # vorigen Lauf meist wirklich ersetzen will -- aber eben
+        # wissentlich.
+        ueberschreiben = False
+        if any((ziel / name).is_file() for name in SPUREN):
+            antwort = QtWidgets.QMessageBox.question(
+                self,
+                uebersetze("Generieren"),
+                uebersetze(
+                    "Im Ordner 'ergebnis' liegt schon ein Lauf. Soll er überschrieben werden?"
+                ),
+            )
+            if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+                return
+            ueberschreiben = True
+
         gerechnete_datei = self.pfad.parent / ".oberflaeche.yaml"
         schreibe_konfiguration(gerechnete_datei, self.aktuelle_konfiguration())
 
@@ -1583,7 +1621,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration da ist
         self._setze_bedienbar(False)
 
-        self._laufwerk = Laufwerk(gerechnete_datei, ziel)
+        self._laufwerk = Laufwerk(gerechnete_datei, ziel, ueberschreiben=ueberschreiben)
         self._laufwerk.meldung.connect(self._protokolliere)
         self._laufwerk.fortschritt.connect(self._zeige_fortschritt)
         self._laufwerk.fertig.connect(self._lauf_fertig)
@@ -1600,9 +1638,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setValue(gefahren)
 
     def _lauf_fertig(self, code: int, ziel: str) -> None:
+        """Der Lauf ist durch -- was das Bauteil angeht, sagt das Urteil.
+
+        **Hier stand bis zum 24.10.2026 pauschal "Fertig".** Auch wenn
+        der CAD-Boolean gescheitert war, die Festigkeitspruefung nicht
+        lief oder das Lager das gedruckte Teil nicht erreicht. Der
+        Bericht sagte es, die Statuszeile nicht -- und gelesen wird die
+        Statuszeile.
+        """
         self._balken.setVisible(False)
         self._setze_bedienbar(True)
-        self.statusBar().showMessage(f"Fertig. Ergebnisse in '{ziel}'.")
+        self.statusBar().showMessage(f"{_urteilssatz(code)} Ergebnisse in '{ziel}'.")
         netz = Path(ziel) / "ergebnis.stl"
         if netz.is_file():
             # **Das Ergebnis zeigen, nicht nur ablegen.** Wer einen Lauf
@@ -1613,8 +1659,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._ansichtswahl.addItem("Ergebnis")
             self._ansichtswahl.setCurrentText("Ergebnis")
             self._ansicht_gewaehlt("Ergebnis")
-        if code == 0:
-            self._zeige_bericht(Path(ziel) / "bericht.html")
+        # **Der Bericht wird immer gezeigt**, auch bei 2 und 3: Dann
+        # steht dort, was zu tun ist. Nur ein Programmfehler (`code` 1,
+        # ueber `_lauf_gescheitert`) kommt hier gar nicht an.
+        self._zeige_bericht(Path(ziel) / "bericht.html")
 
     def _lauf_gescheitert(self, meldung: str) -> None:
         self._balken.setVisible(False)

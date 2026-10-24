@@ -48,6 +48,7 @@ class Laufwerk(QtCore.QThread):
         *,
         iterationen: int | None = None,
         keine_nachrechnung: bool = False,
+        ueberschreiben: bool = False,
         parent: QtCore.QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -55,6 +56,7 @@ class Laufwerk(QtCore.QThread):
         self._ausgabe = Path(ausgabe)
         self._iterationen = iterationen
         self._keine_nachrechnung = keine_nachrechnung
+        self._ueberschreiben = ueberschreiben
 
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
         from strukturoptimierer.optimize import Konstanten
@@ -71,6 +73,7 @@ class Laufwerk(QtCore.QThread):
                 self._ausgabe,
                 iterationen=self._iterationen,
                 keine_nachrechnung=self._keine_nachrechnung,
+                ueberschreiben=self._ueberschreiben,
                 melde=self.meldung.emit,
                 je_iteration=je_iteration,
             )

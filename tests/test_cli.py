@@ -38,6 +38,7 @@ trimesh = pytest.importorskip("trimesh")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from strukturoptimierer.cli import haupt  # noqa: E402
+from strukturoptimierer.urteil import RUECKGABE_PROGRAMMFEHLER  # noqa: E402
 
 # Ein flacher Quader: 24 x 12 x 6 mm, Voxelkante 2 mm. Das Gitter ist dann
 # nicht 12 x 6 x 3, sondern 14 x 8 x 5: `pruefe_bettflaeche` legt ringsum eine
@@ -160,8 +161,30 @@ class TestRechne:
     """Der ganze Weg, einmal durch."""
 
     def test_der_lauf_geht_durch(self, gerechnet):
-        code, _ziel = gerechnet
-        assert code == 0
+        """Der Weg geht durch -- was das Bauteil angeht, sagt der Status.
+
+        **Hier stand bis zum 24.10.2026 `code == 0`.** Das hiess
+        zweierlei zugleich: "der Weg ging durch" und "nichts zu
+        beanstanden". Am Pruefkoerper dieser Datei trifft das Zweite
+        nicht zu: Die Kraftflaeche liegt 8,66 mm neben dem gedruckten
+        Teil (es gibt hier keine geschuetzten Zonen), der Netznachweis
+        kann deshalb nicht rechnen, und Bruecken wie Mindestdicke sind
+        beanstandet. Ein 24 x 12 x 6 mm Quader bei 2 mm Voxelkante ist
+        kein brauchbares Bauteil -- er ist ein Pruefkoerper fuer den
+        **Weg**.
+
+        Geprueft wird deshalb: Der Lauf kam durch (kein Programmfehler)
+        und sein Urteil ist in sich stimmig.
+        """
+        import json
+
+        from strukturoptimierer.urteil import RUECKGABE_PROGRAMMFEHLER
+
+        code, ziel = gerechnet
+        assert code != RUECKGABE_PROGRAMMFEHLER
+        inhalt = json.loads((Path(ziel) / "status.json").read_text(encoding="utf-8"))
+        assert inhalt["lauf"] == "abgeschlossen"
+        assert inhalt["rueckgabewert"] == code
 
     def test_der_lauf_rechnet_seine_restzeit_hoch(self, projekt, tmp_path, capsys):
         """Ein halbstuendiger Lauf soll sagen, wie lange er noch braucht.
@@ -299,7 +322,10 @@ class TestRechne:
                 "--keine-nachrechnung",
             ]
         )
-        assert code == 0
+        # Nicht `== 0`: Der Pruefkoerper dieser Datei ist beanstandet
+        # (siehe `test_der_lauf_geht_durch`). Geprueft wird hier, dass der
+        # Schalter angenommen wird und der Lauf durchkommt.
+        assert code != RUECKGABE_PROGRAMMFEHLER
         assert (tmp_path / "aus" / "bericht.html").is_file()
 
     def test_das_dichtefeld_laesst_sich_wieder_lesen(self, gerechnet):
@@ -412,10 +438,19 @@ class TestFortsetze:
         durch = _lege_projekt_an(tmp_path / "durch")
         geteilt = _lege_projekt_an(tmp_path / "geteilt")
 
-        assert haupt(["rechne", str(durch / "lauf.yaml"), "--iterationen", "8", "--still"]) == 0
-        assert haupt(["rechne", str(geteilt / "lauf.yaml"), "--iterationen", "4", "--still"]) == 0
+        # Verglichen werden die Dichtefelder; der Rueckgabewert sagt hier
+        # nur, dass kein Programmfehler dazwischenkam. Der Pruefkoerper
+        # selbst ist beanstandet (siehe `test_der_lauf_geht_durch`).
+        fehler = RUECKGABE_PROGRAMMFEHLER
         assert (
-            haupt(["fortsetze", str(geteilt / "lauf.yaml"), "--iterationen", "8", "--still"]) == 0
+            haupt(["rechne", str(durch / "lauf.yaml"), "--iterationen", "8", "--still"]) != fehler
+        )
+        assert (
+            haupt(["rechne", str(geteilt / "lauf.yaml"), "--iterationen", "4", "--still"]) != fehler
+        )
+        assert (
+            haupt(["fortsetze", str(geteilt / "lauf.yaml"), "--iterationen", "8", "--still"])
+            != fehler
         )
 
         a = self.dichte(durch / "ergebnis")

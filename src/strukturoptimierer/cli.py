@@ -29,9 +29,17 @@ er mehrfach dastand; hier steht deshalb nur noch der Verweis. Der
 Befehl gibt ihn auf der Konsole aus: Wer den Bericht nicht oeffnet,
 muss es trotzdem erfahren.
 
-Fehler gehen nach stderr und ergeben einen Rueckgabewert ungleich null; die
-Meldungen sind deutsch und nennen die Stelle. Eine Abbruchspur waere fuer
-einen Nutzer keine Auskunft, sondern eine Zumutung.
+**Der Rueckgabewert ist abgestuft**, denn "Rechnung beendet" und "Bauteil
+geprueft" sind zwei Zustaende: 0 heisst, alle verlangten Pruefungen sind
+gelaufen und haben nichts gefunden; 2 heisst, der Lauf ist fertig, aber am
+Bauteil ist etwas zu beanstanden; 3 heisst, der Lauf ist fertig, aber eine
+verlangte Pruefung fehlt oder ist gescheitert; 1 ist ein Programmfehler. Die
+Einzelheiten stehen in `status.json` neben dem Bericht, die Bedeutung in
+`urteil.py`.
+
+Fehler gehen nach stderr und ergeben den Rueckgabewert 1; die Meldungen sind
+deutsch und nennen die Stelle. Eine Abbruchspur waere fuer einen Nutzer keine
+Auskunft, sondern eine Zumutung.
 """
 
 from __future__ import annotations
@@ -82,6 +90,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         iterationen=args.iterationen,
         keine_nachrechnung=getattr(args, "keine_nachrechnung", False),
         kein_nachweis=getattr(args, "kein_nachweis", False),
+        ueberschreiben=getattr(args, "ueberschreiben", False),
         fortsetzung=fortsetzung,
         melde=print,
         je_iteration=_fortschritt if args.fortschritt else None,
@@ -297,6 +306,11 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         action="store_true",
         help="bei überschrittener Festigkeit keine geringere Reduktion vorschlagen "
         "(spart bis zu drei weitere Läufe)",
+    )
+    r.add_argument(
+        "--ueberschreiben",
+        action="store_true",
+        help="einen vorhandenen Lauf im Zielordner überschreiben (sonst bricht der Lauf ab)",
     )
     r.set_defaults(fkt=rechne, fortschritt=True, keine_nachrechnung=False, kein_nachweis=False)
 

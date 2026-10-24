@@ -26,6 +26,8 @@ from pathlib import Path
 
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
+    datei_hash,
+    finde_materialordner,
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
@@ -41,6 +43,7 @@ from strukturoptimierer.optimize import (
     fuehre_lauf_aus,
     groessen,
     schaetze,
+    zulaessigkeit,
 )
 from strukturoptimierer.optimize.ablauf import fuehre_festigkeitslauf_aus
 from strukturoptimierer.optimize.nachrechnung import (
@@ -66,8 +69,19 @@ from strukturoptimierer.report import (
     schreibe_dichtefeld,
     schreibe_stl,
 )
-from strukturoptimierer.strength import MODENNAMEN, pruefe_festigkeit
+from strukturoptimierer.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
+from strukturoptimierer.strength.urteil import festigkeitsurteil
 from strukturoptimierer.ui.pruefansicht import pruefansicht
+from strukturoptimierer.urteil import (
+    BEANSTANDET,
+    BESTANDEN,
+    NICHT_ANGEFORDERT,
+    NICHT_AUSFUEHRBAR,
+    STATUS_JSON,
+    Gesamturteil,
+    Schritt,
+    schreibe_status,
+)
 from strukturoptimierer.validation.am_netz import (
     VORSCHRIFT_UNGEEICHT,
     Netznachweis,
@@ -156,21 +170,43 @@ def _ausgabeordner(ausgabe, pfad: Path) -> Path:
     return Path(ausgabe) if ausgabe else pfad.parent / "ergebnis"
 
 
-def _kennung(pfad: Path, aufbau) -> dict[str, str]:
+def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
     """Woran ein Checkpoint erkennt, ob er zu dieser Aufgabe gehoert.
 
     Die Elementzahl allein genuegt nicht: Dasselbe Bauteil in zwei
     Bauteillagen hat dieselbe -- am Testteil 46 800 Elemente, davon 31 668
     aktiv, in beiden Lagen. Deshalb stehen hier Lage und Konfigurations-Hash
     mit drin.
+
+    **Und der Hash der Konfiguration genuegt auch nicht.** Er deckt nur
+    den Text der YAML-Datei ab. Aendert sich das STEP oder das
+    Materialprofil bei unveraenderter Konfiguration, galt der Checkpoint
+    bis zum 24.10.2026 weiter als passend -- und `fortsetze` rechnete
+    bitgenau an einem anderen Bauteil weiter. Deshalb stehen die
+    Inhaltshashes beider Dateien hier mit drin.
     """
     gitter = aufbau.aufgabe.gitter
     return {
         "konfiguration": schreibe_konfiguration_hash(pfad),
+        "bauteil": datei_hash(konfiguration.bauraum_datei),
+        "werkstoff": _werkstoff_hash(pfad, konfiguration),
         "bauteillage": aufbau.bettflaeche.name,
         "gitter": f"{gitter.nelx}x{gitter.nely}x{gitter.nelz}",
         "aktive_elemente": str(aufbau.aufgabe.zonen.n_aktiv),
     }
+
+
+def _werkstoff_hash(pfad: Path, konfiguration) -> str:
+    """Der Inhaltshash des verwendeten Materialprofils.
+
+    Faellt der Ordner nicht auf, steht der Profilname statt des Hashes:
+    Eine Kennung ohne Werkstoff waere schlechter als eine schwaechere.
+    """
+    try:
+        ordner = finde_materialordner(pfad)
+        return datei_hash(ordner / f"{konfiguration.material_name}.yaml")
+    except (ValueError, FileNotFoundError):
+        return f"Profil '{konfiguration.material_name}' (Datei nicht gefunden)"
 
 
 def _zeige_aufbau(aufbau, melde) -> None:
@@ -253,6 +289,163 @@ def _fortschritt_mit_hochrechnung(aufgabe, konstanten, ab, melde, je_iteration):
     return rueckmeldung
 
 
+#: Woran ein Ordner als "da liegt schon ein Lauf" erkannt wird.
+SPUREN: tuple[str, ...] = (BERICHT_HTML, ERGEBNIS_STL, DICHTEFELD_NPZ, CHECKPOINT_NPZ)
+
+
+def _pruefe_frei(ziel: Path) -> None:
+    """Bricht ab, wenn im Zielordner schon ein Lauf liegt.
+
+    **Stiller Datenverlust ist der teuerste.** Jeder Lauf schreibt nach
+    `ergebnis` neben der Konfiguration; der zweite ueberschrieb den
+    ersten ohne Nachfrage, und nach einer halben Stunde Rechenzeit ist
+    das bitter. `fortsetze` ist ausgenommen -- es **soll** in denselben
+    Ordner schreiben.
+
+    Raises:
+        ValueError: mit dem Ordner und beiden Auswegen im Text.
+    """
+    vorhanden = [name for name in SPUREN if (ziel / name).is_file()]
+    if not vorhanden:
+        return
+    raise ValueError(
+        f"Im Ordner '{ziel}' liegt schon ein Lauf ({', '.join(vorhanden)}). "
+        "Ein neuer Lauf würde ihn überschreiben. Entweder einen anderen Ordner mit "
+        "--ausgabe angeben oder das Überschreiben mit --ueberschreiben ausdrücklich "
+        "erlauben."
+    )
+
+
+def _gesamturteil(
+    fertig,
+    netzbefund,
+    erreichbarkeit,
+    brueckenbefund,
+    duennebefund,
+    festigkeit,
+    festigkeit_gescheitert: str,
+    nachweis,
+    kein_nachweis: bool,
+) -> Gesamturteil:
+    """Traegt zusammen, was die einzelnen Pruefungen ergeben haben.
+
+    **An einer Stelle, nicht ueber den Ablauf verstreut.** Vorher gab
+    `rechne_projekt` immer 0 zurueck und die Oberflaeche meldete
+    pauschal "Fertig" -- auch wenn der Boolean scheiterte oder die
+    Festigkeit gar nicht gerechnet wurde.
+
+    **Was hier nicht hineingehoert:** die Abweichung des Netznachweises
+    zum Voxelmodell und die Wechselwirkung der Versagensmoden. Beides
+    ist Auskunft. Solange die Auswertevorschrift am Netz ungeeicht ist,
+    waere sonst jeder Lauf rot, und ein Signal, das immer leuchtet, ist
+    keines.
+    """
+    schritte: list[Schritt] = []
+
+    schritte.append(
+        Schritt("nachbearbeitung", BESTANDEN)
+        if fertig.boolean
+        else Schritt(
+            "nachbearbeitung",
+            NICHT_AUSFUEHRBAR,
+            grund=(
+                "Die CAD-Geometrie wurde nicht wieder eingesetzt. Bohrungen und "
+                "Außenkanten stehen damit so da, wie die Isofläche sie getroffen hat."
+            ),
+        )
+    )
+
+    schritte.append(
+        Schritt("netzpruefung", BESTANDEN)
+        if netzbefund.in_ordnung
+        else Schritt(
+            "netzpruefung",
+            BEANSTANDET,
+            grund="; ".join(netzbefund.maengel) or "das Netz ist nicht in Ordnung",
+        )
+    )
+
+    nicht_erreicht = [b for b in erreichbarkeit if not b.erreicht]
+    schritte.append(
+        Schritt("erreichbarkeit", BESTANDEN)
+        if not nicht_erreicht
+        else Schritt(
+            "erreichbarkeit",
+            BEANSTANDET,
+            grund=(
+                "Das gedruckte Teil erreicht nicht: "
+                + ", ".join(f"{b.art} '{b.name}' ({b.abstand_mm:.3f} mm)" for b in nicht_erreicht)
+            ),
+        )
+    )
+
+    schritte.append(
+        Schritt("bruecken", BESTANDEN)
+        if brueckenbefund.in_ordnung
+        else Schritt(
+            "bruecken",
+            BEANSTANDET,
+            grund=f"{len(brueckenbefund.meldungen)} beanstandete Stelle(n)",
+        )
+    )
+
+    schritte.append(
+        Schritt("mindestdicke", BESTANDEN)
+        if duennebefund.in_ordnung
+        else Schritt(
+            "mindestdicke",
+            BEANSTANDET,
+            grund=(
+                f"{duennebefund.anteil:.2%} der geschnittenen Fläche ist zu dünn "
+                f"({len(duennebefund.stellen)} Stellen)"
+            ),
+        )
+    )
+
+    if festigkeit is None:
+        schritte.append(
+            Schritt(
+                "festigkeit",
+                NICHT_AUSFUEHRBAR,
+                grund=festigkeit_gescheitert or "die Prüfung lief nicht",
+            )
+        )
+    elif festigkeit.in_ordnung:
+        schritte.append(Schritt("festigkeit", BESTANDEN))
+    else:
+        schritte.append(
+            Schritt(
+                "festigkeit",
+                BEANSTANDET,
+                grund=f"Auslastung {festigkeit.auslastung():.3f} über der Grenze 1,0",
+            )
+        )
+
+    if kein_nachweis:
+        schritte.append(Schritt("netznachweis", NICHT_ANGEFORDERT))
+    elif not nachweis.gelaufen:
+        schritte.append(Schritt("netznachweis", NICHT_AUSFUEHRBAR, grund=nachweis.grund))
+    elif nachweis.auslastung_netz <= GRENZE:
+        schritte.append(Schritt("netznachweis", BESTANDEN))
+    else:
+        # **Beanstandet, obwohl die Vorschrift ungeeicht ist.** Der
+        # unabhaengige Nachweis sagt, das Bauteil liege ueber der
+        # Grenze; dann darf "bestanden" nicht dastehen. Dass die Zahl
+        # von der Vorschrift abhaengt, steht im Grund mit drin.
+        schritte.append(
+            Schritt(
+                "netznachweis",
+                BEANSTANDET,
+                grund=(
+                    f"Auslastung {nachweis.auslastung_netz:.3f} über der Grenze 1,0. "
+                    "Die Auswertevorschrift am Netz ist nicht geeicht -- siehe Bericht."
+                ),
+            )
+        )
+
+    return Gesamturteil(schritte=tuple(schritte))
+
+
 def rechne_projekt(
     konfigurationsdatei: str | Path,
     ausgabe: str | Path | None = None,
@@ -261,6 +454,7 @@ def rechne_projekt(
     iterationen: int | None = None,
     keine_nachrechnung: bool = False,
     kein_nachweis: bool = False,
+    ueberschreiben: bool = False,
     fortsetzung: Checkpoint | None = None,
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
@@ -271,12 +465,14 @@ def rechne_projekt(
     _pruefe_lage(konfiguration, lage)
 
     ziel = _ausgabeordner(ausgabe, pfad)
+    if fortsetzung is None and not ueberschreiben:
+        _pruefe_frei(ziel)
     ziel.mkdir(parents=True, exist_ok=True)
 
     aufbau = baue_aufgabe(konfiguration, bettflaeche=lage)
     _zeige_aufbau(aufbau, melde)
     aufgabe = aufbau.aufgabe
-    kennung = _kennung(pfad, aufbau)
+    kennung = _kennung(pfad, aufbau, konfiguration)
 
     if fortsetzung is not None:
         # **Lieber abbrechen als still weiterrechnen.** Ein Checkpoint aus
@@ -387,6 +583,14 @@ def rechne_projekt(
         f"({lauf.massenabweichung:+.2%} gegen das Ziel)"
     )
 
+    # **War der Entwurf beim Abbruch ueberhaupt zulaessig?** Das
+    # Abbruchkriterium sieht nach dem Konzept nur auf Aenderung und
+    # Grauanteil; ein Lauf kann damit "konvergiert" melden und die
+    # Bedingung reissen. Geaendert wird daran nichts -- aber es steht
+    # jetzt da.
+    zulaessig = zulaessigkeit(lauf)
+    melde(f"  {zulaessig.als_text()}")
+
     # --- Ausgaben ------------------------------------------------------- #
     # **Nachbearbeitung nach dem Konzept**, Abschnitt "Nachbearbeitung":
     # Schwelle per Bisektion auf das Zielvolumen, dann der Boolean mit dem
@@ -396,6 +600,7 @@ def rechne_projekt(
     # als die, die gedruckt wird.
     melde("\nNachbearbeitung ...")
     warnungen = list(lauf.warnungen)
+    warnungen.extend(zulaessig.warnungen)
     fertig = fertiges_netz(
         ergebnis.dichte,
         aufgabe,
@@ -463,11 +668,12 @@ def rechne_projekt(
         )
     else:
         niedrig, mittel, hoch = festigkeit.bereich
+        wort, begruendung = festigkeitsurteil(festigkeit, aufgabe.material)
         melde(
-            f"  Auslastung {mittel:.3f} "
-            f"({'hält' if festigkeit.in_ordnung else 'UEBERSCHRITTEN'}), "
+            f"  Auslastung {mittel:.3f} ({wort}), "
             f"Bereich {niedrig:.3f} bis {hoch:.3f} über die drei Materialwerte"
         )
+        melde(f"  {begruendung}")
         melde(
             f"  höchste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
             f"führende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
@@ -605,6 +811,18 @@ def rechne_projekt(
                 f"geliefert hat. {VORSCHRIFT_UNGEEICHT}"
             )
 
+    urteil = _gesamturteil(
+        fertig,
+        netzbefund,
+        erreichbarkeit,
+        brueckenbefund,
+        duennebefund,
+        festigkeit,
+        festigkeit_gescheitert,
+        nachweis,
+        kein_nachweis,
+    )
+
     bericht = baue_bericht(
         eingaben={
             "Konfiguration": pfad.name,
@@ -641,6 +859,7 @@ def rechne_projekt(
             "Masse des Netzes": fertig.masse_t(aufgabe),
         },
         vorher_nachher=vergleich,
+        zulaessigkeit=zulaessig,
         netzbefund=netzbefund,
         erreichbarkeit=erreichbarkeit,
         netznachweis=nachweis,
@@ -650,11 +869,15 @@ def rechne_projekt(
         brueckenbefund=brueckenbefund,
         festigkeitspruefung=festigkeit,
         festigkeit_gescheitert=festigkeit_gescheitert,
+        werkstoff=aufgabe.material,
         vorschlag=vorschlag,
         verworfenes_g=ablauf.verworfenes_g,
         warnungen=warnungen,
+        urteil=urteil,
     )
     schreibe_bericht(ziel / BERICHT_HTML, bericht)
+
+    schreibe_status(ziel / STATUS_JSON, urteil)
 
     melde(f"\nGeschrieben nach '{ziel}':")
     for name in (
@@ -664,6 +887,7 @@ def rechne_projekt(
         VERLAUF_JSONL,
         KONFIGURATION_YAML,
         CHECKPOINT_NPZ,
+        STATUS_JSON,
     ):
         melde(f"  {name}")
 
@@ -682,4 +906,8 @@ def rechne_projekt(
             f"geforderten {gefordert:.3g} mm ({len(duennebefund.stellen)} Stellen in "
             f"{duennebefund.schichten} Schichten) -- Einzelheiten im Bericht."
         )
-    return 0
+
+    # **Der Lauf ist durch; das Bauteil ist damit nicht geprueft.** Was
+    # der Rueckgabewert bedeutet, steht in `urteil.py`.
+    melde(f"\nUrteil: {urteil.urteil}\n{urteil.als_text()}")
+    return urteil.rueckgabewert

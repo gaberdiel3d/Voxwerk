@@ -27,6 +27,11 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
+from strukturoptimierer.urteil import (  # noqa: E402
+    RUECKGABE_BEANSTANDET,
+    RUECKGABE_UNVOLLSTAENDIG,
+)
+
 WURZEL = Path(__file__).resolve().parents[1]
 
 # **Ein Quader statt des echten Teils, und das aus gemessenem Grund.** Der
@@ -93,9 +98,15 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
         ziel = projekt.parent / "ergebnis"
         code = modul.rechne_projekt(projekt, ziel, iterationen=3, melde=lambda _z: None)
 
-        assert code == 0
+        # Dateien und Bericht sind da -- das ist das Versprechen.
         assert (ziel / "bericht.html").is_file()
         assert (ziel / "ergebnis.stl").is_file()
+        # **Aber nicht mehr "alles in Ordnung".** Bis zum 24.10.2026 stand
+        # hier `code == 0`, und das hiess beides zugleich: "der Lauf ist
+        # nicht weggeworfen" und "es ist nichts zu beanstanden". Seit es
+        # einen abgestuften Status gibt, heisst 3: Lauf fertig, aber eine
+        # verlangte Pruefung fehlt. Genau das ist hier der Fall.
+        assert code == RUECKGABE_UNVOLLSTAENDIG
 
     def test_der_bericht_nennt_den_grund_und_nicht_einen_falschen(self, projekt: Path, monkeypatch):
         """ "Keine Pruefung uebergeben" waere eine Luege.
@@ -206,3 +217,85 @@ class TestVoxelUndNetzMeinenDasselbeBauteil:
 
         assert "nachbearbeitung" in gesehen and "pruefung" in gesehen
         assert gesehen["pruefung"] == pytest.approx(gesehen["nachbearbeitung"])
+
+
+class TestDerGesamtstatus:
+    """Fertig gerechnet ist nicht geprueft.
+
+    Bis zum 24.10.2026 gab `rechne_projekt` immer 0 zurueck und die
+    Oberflaeche meldete pauschal "Fertig" -- auch bei gescheitertem
+    Boolean, ausgefallener Festigkeitspruefung oder einem Lager, das
+    das fertige Netz nicht erreicht.
+    """
+
+    def test_die_datei_entsteht_und_passt_zum_rueckgabewert(self, projekt: Path):
+        import json
+
+        from strukturoptimierer import projekt as modul
+
+        ziel = projekt.parent / "ergebnis"
+        code = modul.rechne_projekt(projekt, ziel, iterationen=3, melde=lambda _z: None)
+
+        inhalt = json.loads((ziel / "status.json").read_text(encoding="utf-8"))
+        assert inhalt["lauf"] == "abgeschlossen"
+        assert inhalt["rueckgabewert"] == code
+        # Jeder Schritt, den der Ablauf kennt, steht drin.
+        assert set(inhalt["schritte"]) == {
+            "nachbearbeitung",
+            "netzpruefung",
+            "erreichbarkeit",
+            "bruecken",
+            "mindestdicke",
+            "festigkeit",
+            "netznachweis",
+        }
+
+    def test_ein_abgewaehlter_nachweis_ist_kein_mangel(self, projekt: Path):
+        import json
+
+        from strukturoptimierer import projekt as modul
+
+        ziel = projekt.parent / "ergebnis"
+        modul.rechne_projekt(
+            projekt, ziel, iterationen=3, kein_nachweis=True, melde=lambda _z: None
+        )
+        inhalt = json.loads((ziel / "status.json").read_text(encoding="utf-8"))
+        assert inhalt["schritte"]["netznachweis"]["zustand"] == "nicht_angefordert"
+
+    def test_ein_unerreichbares_lager_beanstandet_den_lauf(self, projekt: Path, monkeypatch):
+        """Der Befund, der den ganzen Nachweis ausgeloest hat -- jetzt
+        schlaegt er bis in den Rueckgabewert durch.
+
+        Das Lager wird hier vorgetaeuscht statt verstellt: Eine
+        Konfiguration mit einem Lager neben dem Bauteil scheitert schon
+        beim Aufbau, lange vor dieser Pruefung.
+        """
+        import json
+
+        from strukturoptimierer import projekt as modul
+        from strukturoptimierer.validation.am_netz import Erreichbarkeit
+
+        def daneben(*_args, **_kwargs):
+            return (Erreichbarkeit(art="Lager", name="links", abstand_mm=2.18, grenze_mm=1.0),)
+
+        monkeypatch.setattr(modul, "pruefe_erreichbarkeit", daneben)
+        ziel = projekt.parent / "ergebnis"
+        code = modul.rechne_projekt(
+            projekt, ziel, iterationen=3, kein_nachweis=True, melde=lambda _z: None
+        )
+
+        assert code == RUECKGABE_BEANSTANDET
+        inhalt = json.loads((ziel / "status.json").read_text(encoding="utf-8"))
+        assert inhalt["schritte"]["erreichbarkeit"]["zustand"] == "beanstandet"
+        assert "2.180 mm" in inhalt["schritte"]["erreichbarkeit"]["grund"]
+        # Und der Bericht entsteht trotzdem.
+        assert (ziel / "bericht.html").is_file()
+
+    def test_der_bericht_traegt_das_urteil_ganz_oben(self, projekt: Path):
+        from strukturoptimierer import projekt as modul
+
+        ziel = projekt.parent / "ergebnis"
+        modul.rechne_projekt(projekt, ziel, iterationen=3, melde=lambda _z: None)
+        text = (ziel / "bericht.html").read_text(encoding="utf-8")
+        assert "Urteil" in text
+        assert text.index("Urteil") < text.index("Modellannahmen")
