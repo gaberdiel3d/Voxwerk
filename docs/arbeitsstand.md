@@ -1169,21 +1169,24 @@ Gemessen am Testteil:
 
 | Element | Glättung | Zone | Auslastung |
 |---|---|---|---|
-| 2,0 mm | 2 mm | 6 mm | 0,836 |
-| 2,0 mm | 2 mm | 10 mm | 0,405 |
-| 2,0 mm | 4 mm | 6 mm | 0,446 |
-| 1,0 mm | 2 mm | 6 mm | 0,806 |
+| 2,0 mm | 2 mm | 6 mm | 0,849 |
+| 2,0 mm | 2 mm | 10 mm | 0,424 |
+| 2,0 mm | 4 mm | 6 mm | 0,440 |
+| 1,0 mm | 2 mm | 6 mm | 0,835 |
 
-Die Zahl hängt **kaum an der Netzfeinheit** (0,836 gegen 0,806) und
-**stark an der Vorschrift** (Zone 6 auf 10 mm halbiert sie). Der rohe
-Spitzenwert ist eine Singularität an der Kante: 45,8 bei 2 mm, 27,9 bei
-1 mm Elementen. Das Konzept verlangt genau deshalb "eine feste
+> Diese Tabelle ist am 24.10.2026 **neu gemessen** worden, nach der
+> Berichtigung der Lasteinleitung. Vorher standen hier 0,836 / 0,405 /
+> 0,446 / 0,806. Der Schluss ändert sich nicht, die Zahlen schon.
+
+Die Zahl hängt **kaum an der Netzfeinheit** (0,849 gegen 0,835) und
+**stark an der Vorschrift** (Zone 6 auf 10 mm halbiert sie). Das Konzept
+verlangt genau deshalb "eine feste
 Auswertevorschrift (Mittelung oder Abstand zur Singularität)" -- unsere
 ist aus dem Voxelmodell übernommen (zwei Elementlagen, in Millimeter
 umgerechnet) und am Netz nie an Versuchen geprüft worden.
 
 **Deshalb trägt jede Zahl aus dem Nachweis diesen Satz**, im Bericht
-wie in der Warnung. Eine Abweichung von +147 Prozent gegen das
+wie in der Warnung. Eine Abweichung von +171 Prozent gegen das
 Voxelmodell liest sich sonst wie Physik; sie ist die Vorschrift.
 
 **Was der Nachweis kostet** (Testteil, 560 Elemente, 150 Iterationen):
@@ -1232,6 +1235,125 @@ Frage, ob sich Versuche lohnen.
 
 Druck quer zur Schicht zählt nicht mit: Er presst die Schichten
 zusammen und delaminiert nicht.
+
+### Die Lasteinleitung im Netznachweis war falsch (24.10.2026)
+
+Aus einer Durchsicht von außen, nachgeprüft und bestätigt. Der Nachweis
+am fertigen Netz leitete die Last mit `fem.lasten.knotenkraefte` ein,
+also **zu gleichen Teilen auf die Knoten**. Auf dem Voxelgitter ist das
+richtig. Auf quadratischen Tetraedern ist es falsch: Eck- und
+Seitenmittenknoten tragen verschiedene Anteile, bei P2 sind die der
+Ecken negativ.
+
+**Das Ärgerliche daran:** Die richtige Funktion lag daneben.
+`validation/tetraeder_fe.flaechenlast` rechnet das Flächenintegral, und
+**ihr eigener Docstring beschreibt genau diesen Fehler**, samt Messung.
+Ich habe sie beim Bau des Nachweises nicht genommen.
+
+Nachgemessen am einachsigen Zug mit bekanntem Modul (3000 MPa):
+
+| Netz | Ordnung | Flächenintegral | gleiche Knotenkräfte |
+|---|---|---|---|
+| 2x2x2 | P2 | 3000,0 | 2568,3 (-14,4 %) |
+| 4x4x4 | P2 | 3000,0 | 2796,2 (-6,8 %) |
+| 8x8x8 | P2 | 3000,0 | 2917,8 (-2,7 %) |
+
+**Die Summe der Kräfte stimmte die ganze Zeit** -- und genau das hat der
+alte Test geprüft. Eine Lastverteilung wird hier ab sofort gegen einen
+**bekannten Spannungszustand** geprüft, nicht gegen ihre Resultierende
+(Lektion 30: Ein Test prüft, was man sich vorgestellt hat).
+
+**Am echten Bauteil ist es weniger** (Testteil, 150 Iterationen):
+Nachgiebigkeit 21,86 -> 22,48 N*mm (+2,85 %), Auslastung 0,836 ->
+0,849 (+1,49 %). Der Grund ist die Auswertung selbst: Die
+Lasteinleitungszone wird ohnehin ausgenommen, und dort sitzt der Fehler.
+
+### Was beim Messen nebenbei herauskam
+
+**1. Der rohe Spitzenwert war gar keine Singularität.** Bis heute stand
+in `VORSCHRIFT_UNGEEICHT` und im Notizbuch, er sei eine Singularität an
+der Kante: 45,8 bei 2 mm, 27,9 bei 1 mm Elementen. Mit integrierter
+Flächenlast sind es **3,1 und 1,4** -- und er **fällt** mit feinerem
+Netz, statt zu wachsen. Eine Singularität tut das Gegenteil. Die Spitze
+kam aus den punktförmigen, teils negativen Eckkraftanteilen der alten
+Einleitung: ein Artefakt des Werkzeugs, keine Eigenschaft der Aufgabe.
+Die ganze Tabelle der Vorschriftsempfindlichkeit ist neu gemessen.
+
+**2. `facets_satisfying` nimmt Innenfacetten mit.** Der Vorgabewert von
+`boundaries_only` ist `False`. Bei einer Toleranz in der Größe einer
+Elementkante liegen reichlich Innenfacetten in der Auswahl, und eine
+Traktion auf einer Innenfacette zöge den Werkstoff von innen
+auseinander. Auf der Stirnfläche eines Würfels fällt das nicht auf --
+deshalb hat es die vorhandene `flaechenlast` so lange überlebt.
+
+**3. Ein Drittel der Lastfläche steht quer.** Gemessen am Testteil:
+283 Randfacetten, 119,42 mm^2, davon **105 Facetten mit 37,33 mm^2
+(31,3 %) quer zur Auswahlnormalen** (|cos| < 0,5). Die Auswahl greift
+mit ihrer Toleranz von einer Voxelkante um die Kante herum, und dort
+wirkt die Last als Schub statt als Zug. **Das ist nicht neu** -- die
+Knotenfassung traf dieselben Punkte -- aber es war nie gemessen.
+Offen; siehe unten.
+
+**4. Ein Drittel der Lagerknoten liegt innen.** 814 Knoten gesperrt,
+davon **267 (32,8 %) nicht auf der Oberfläche**. Eine Lagerung, die ins
+Bauteil hineingreift, versteift es. Offen; siehe unten.
+
+> Der erste Anlauf zu dieser Zahl war falsch: Ich zählte nur die
+> P1-Eckknoten der Randfacetten als "auf dem Rand" und kam damit auf
+> 668 angeblich innenliegende Knoten. Bei P2 sitzen auch die
+> Kantenmitten der Randfacetten auf der Oberfläche.
+
+### Drei Modelle statt zweier Zahlen (24.10.2026)
+
+Der Nachweis verglich seine Nachgiebigkeit mit `ergebnis.nachgiebigkeit`
+-- dem **grauen** Optimierungsentwurf mit Strafexponent. Dazwischen
+liegen Binarisierung, Glättung und der CAD-Schnitt. Die Prozentzahl
+vermischte vier Unterschiede zu einem.
+
+Die Nachgiebigkeit des **binarisierten** Voxelmodells fällt in der
+Festigkeitsprüfung ohnehin an; sie wird dort jetzt herausgegeben und
+ist der Vergleichswert. Am Testteil:
+
+| Modell | Nachgiebigkeit |
+|---|---|
+| Entwurf, grau, mit Strafexponent | 28,37 N*mm |
+| binarisiertes Voxelmodell | 14,22 N*mm |
+| exportiertes Netz | 22,48 N*mm |
+
+**Das Vorzeichen kehrt sich um.** Gegen den Entwurf gerechnet war das
+Netz 21 Prozent *steifer*, gegen das binarisierte Voxelmodell ist es
+**58 Prozent weicher**. Die alte Zahl war kein ungenauer Vergleich,
+sondern einer zwischen zwei verschiedenen Bauteilen.
+
+### Zwei stille Fehler im selben Weg
+
+**Division durch null.** Scheiterte die Festigkeitsprüfung, ging `0.0`
+als Vergleichswert in den Nachweis, und `abweichung_auslastung` rechnete
+`netz / 0.0`. Das warf einen `ZeroDivisionError` -- nach dem ganzen
+Lauf, und genau in dem Fall, in dem der Nachweis am dringendsten
+gebraucht wird. Fehlende Werte sind jetzt `None`, und Bericht wie
+Konsole schreiben "kein Vergleichswert" statt einer Zahl, die nach
+Ergebnis aussieht.
+
+**Zwei Schwellen.** Die Nachbearbeitung sucht die Binarisierungsschwelle,
+die das Zielvolumen trifft; am Testteil ist das **0,4203**. Die
+Festigkeitsprüfung nahm ihren Vorgabewert 0,5. Geprüft wurde damit ein
+anderes Bauteil als das exportierte. `pruefe_festigkeit` hatte den
+Parameter die ganze Zeit -- er wurde nur nicht übergeben.
+
+### Was offen bleibt
+
+- **Die Auswahl greift um die Kante** (Befund 3 oben). Eine Toleranz
+  von einer Voxelkante ist für Knoten großzügig und für Facetten zu
+  großzügig. Eine Abhilfe wäre, Facetten nach ihrer Normalen zu
+  verwerfen -- das ist aber eine Festlegung, keine Reparatur, und sie
+  gehört zuerst ins Konzept.
+- **Die Lagerung greift ins Bauteil** (Befund 4 oben). Lager nur auf
+  Randfacetten zu setzen wäre die saubere Fassung. Das ändert die
+  Steifigkeit des Nachweismodells und damit jede Vergleichszahl; also
+  erst messen, dann entscheiden.
+- Beides zusammen mit der **Eichung der Auswertevorschrift**, die
+  ohnehin Versuche braucht.
 
 ---
 

@@ -41,10 +41,9 @@ am Ende jedes Laufs ausgegeben; ein Test haelt beide Stellen zusammen:
 > demselben Werkstoff wie die Optimierung; unabhängig sind nur
 > Diskretisierung und Geometrie. Und seine Auswertevorschrift ist **nicht
 > geeicht**: Gemessen am Testteil hängt die Auslastung dort kaum von der
-> Netzfeinheit ab (0,836 bei 2 mm gegen 0,806 bei 1 mm Elementen), aber
-> stark von der Vorschrift -- eine Zone von 10 statt 6 mm halbiert sie. Der
-> rohe Spitzenwert ist eine Singularität an der Kante. Eine Abweichung zum
-> Voxelmodell ist damit noch kein Urteil über das Bauteil.
+> Netzfeinheit ab (0,849 bei 2 mm gegen 0,835 bei 1 mm Elementen), aber
+> stark von der Vorschrift -- eine Zone von 10 statt 6 mm halbiert sie. Eine
+> Abweichung zum Voxelmodell ist damit noch kein Urteil über das Bauteil.
 
 Kein Meilenstein beansprucht diese Arbeit; sie steht als Luecke in
 `docs/arbeitsstand.md`, wo auch der genaue Stand gefuehrt wird.
@@ -149,7 +148,7 @@ Rechnungen nebeneinander. `--kein-nachweis` überspringt ihn; am Testteil
 kostet er 0,5 s Vernetzen und 2,1 s Rechnen gegen 19,4 s Lauf.
 
 **Die Auswertevorschrift am Netz ist nicht geeicht.** Die Auslastung
-hängt dort kaum von der Netzfeinheit ab (0,836 bei 2 mm gegen 0,806 bei
+hängt dort kaum von der Netzfeinheit ab (0,849 bei 2 mm gegen 0,835 bei
 1 mm Elementen), aber stark von der Vorschrift: eine Zone von 10 statt
 6 mm halbiert sie. Jede Zahl aus dem Nachweis trägt diesen Hinweis.
 
