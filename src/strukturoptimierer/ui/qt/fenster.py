@@ -132,6 +132,39 @@ diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
 SCHIEBER_JE_MM = 100
 
+MAUSBELEGUNG: dict[str, str] = {
+    "left": "pan",
+    "middle": "rotate",
+    "control_middle": "pan",
+    "shift_middle": "dolly",
+    "right": "rotate",
+}
+"""Welche Maustaste was tut -- nach dem Vorbild der CAD-Programme.
+
+**Links dreht nicht.** SolidCraft führt acht Voreinstellungen, benannt
+nach den Programmen, aus denen die Nutzer kommen (Fusion, SolidWorks,
+Inventor, Alias und weitere, `crates/ui-egui/src/prefs.rs`). In
+**keiner einzigen** dreht die linke Taste: Sie bleibt dem Auswählen
+vorbehalten. Gedreht wird mit der mittleren oder der rechten -- und die
+rechte dreht in allen acht.
+
+Hier steht die SolidWorks-Belegung, weil der Nutzer genau sie verlangt
+hat ("drehen allerdings nur wenn man das Mausrad drückt").
+
+Ganz abschalten lässt sich die linke Taste nicht: pyvista kennt nur
+dolly, environment_rotate, pan, rotate und spin, und `None` bedeutet
+dort "Vorgabeverhalten". Schieben ist davon das Harmloseste -- ein
+Klick zum Markieren verschiebt nichts.
+"""
+
+HOVER_RUHE_MS = 90
+"""Wie lange der Zeiger stehen muss, bevor die Fläche hervorgehoben wird.
+
+Nicht bei jeder Bewegung: Beim Drehen und Schieben soll nichts
+gerechnet werden. Neunzig Millisekunden sind kürzer als eine bewusste
+Zeigerbewegung und lang genug, um ein Ziehen auszulassen.
+"""
+
 PICKERTOLERANZ_MM = 1e-3
 """Wie nah der getroffene Punkt am Dreieck des Pickers liegen muss.
 
@@ -549,8 +582,62 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # das Harmloseste: Ein Klick zum Markieren verschiebt nichts, und
         # wer mit gedrückter Taste zieht, verschiebt das Bild statt es zu
         # verdrehen.
-        self.ansicht.enable_custom_trackball_style(left="pan", middle="rotate", right="dolly")
+        self.ansicht.enable_custom_trackball_style(**MAUSBELEGUNG)
+
+        # **Die Fläche unter dem Zeiger hervorheben**, aber nicht bei
+        # jeder Mausbewegung: Erst wenn der Zeiger kurz stehenbleibt,
+        # wird nachgesehen. Beim Drehen und Schieben soll nichts
+        # gerechnet werden.
+        self._hoverzeit = QtCore.QTimer(self)
+        self._hoverzeit.setSingleShot(True)
+        self._hoverzeit.setInterval(HOVER_RUHE_MS)
+        self._hoverzeit.timeout.connect(self._zeige_flaeche_unter_zeiger)
+        self.ansicht.iren.add_observer("MouseMoveEvent", self._maus_bewegt)
+        self._hoverflaeche: int | None = None
         return rahmen
+
+    def _maus_bewegt(self, *_args) -> None:
+        """Startet die Wartezeit neu -- gerechnet wird erst in der Ruhe."""
+        if self._markiermodus.currentText() == "aus" or self._system is None:
+            return
+        self._hoverzeit.start()
+
+    def _zeige_flaeche_unter_zeiger(self) -> None:
+        """Färbt die Fläche unter dem Zeiger ein.
+
+        **Erst seit die Flächen aus dem CAD kommen ist das tragbar.**
+        Vorher kostete eine Flächensuche 1,25 s; jede Mausbewegung hätte
+        das Fenster für über eine Sekunde angehalten. Mit den
+        Flächennummern aus dem MSH ist es ein Indexzugriff.
+        """
+        from strukturoptimierer.ui.qt.szene import (
+            FARBE_UNTER_ZEIGER,
+            faerbe_flaechen,
+            setze_farben_zurueck,
+        )
+
+        if self._markiermodus.currentText() == "aus" or self._system is None:
+            return
+        treffer = self._picke()
+        if treffer is None:
+            if self._hoverflaeche is not None:
+                setze_farben_zurueck(self.ansicht)
+                self._zeige_markierungen()
+                self._hoverflaeche = None
+                self.ansicht.render()
+            return
+
+        punkte, dreiecke = self._gedrehtes_netz()
+        zelle = self._dreieck_zu(punkte, dreiecke, np.asarray(treffer[0], dtype=np.float64))
+        wissen = self._flaechenwissen(punkte, dreiecke)
+        marke = int(wissen.marken[zelle])
+        if marke == self._hoverflaeche:
+            return
+
+        setze_farben_zurueck(self.ansicht)
+        faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), FARBE_UNTER_ZEIGER)
+        self._hoverflaeche = marke
+        self.ansicht.render()
 
     # ----------------------------------------------------------------- #
     # Zusammenfassungen der eingeklappten Bereiche
@@ -1590,9 +1677,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         betrag = dialog.betrag_N()
         richtung = dialog.richtung()
-        self._neue.append(
-            (art, name, auswahl, None if betrag is None else (betrag, richtung))
-        )
+        self._neue.append((art, name, auswahl, None if betrag is None else (betrag, richtung)))
         zusatz = ""
         if zone is not None:
             self._neue.append(("geschuetzt", f"{name}_zone", zone, None))
@@ -1665,7 +1750,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         kennung = (id(punkte), len(dreiecke))
         if getattr(self, "_wissen_fuer", None) != kennung:
-            self._wissen = sammle_flaechenwissen(punkte, dreiecke)
+            # **Aus dem CAD, wenn es sie gibt.** Bei STEP kennt gmsh die
+            # Flächen; dann ist nichts zu rechnen und nichts zu raten.
+            quelle = self.aufbau if self.aufbau is not None else self.vorschau
+            self._wissen = sammle_flaechenwissen(
+                punkte,
+                dreiecke,
+                flaechennummer=getattr(quelle.geometrie, "flaechennummer", None),
+            )
             self._wissen_fuer = kennung
         return self._wissen
 

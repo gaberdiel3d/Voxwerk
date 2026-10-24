@@ -60,7 +60,6 @@ def beschreibe(fund) -> str:
     return uebersetze("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer.")
 
 
-
 def _vorschlagsrichtung(fund):
     """Ein Vorschlag für die Kraftrichtung, aus der angeklickten Fläche.
 

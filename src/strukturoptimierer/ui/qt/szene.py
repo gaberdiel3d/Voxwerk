@@ -88,6 +88,60 @@ gemeldet vom Nutzer am 24.10.2026.
 """
 
 
+FARBFELD = "flaechenfarbe"
+"""Name des Farbattributs am Bauteilnetz, je Dreieck ein RGB-Wert."""
+
+FARBE_UNTER_ZEIGER = "#ffd24d"
+"""Die Fläche unter dem Mauszeiger -- warm, damit sie sich von Blau
+(Lager), Rot (Kraft) und Grün (geschützt) abhebt."""
+
+
+def _rgb(farbe: str) -> np.ndarray:
+    """Eine Farbangabe als drei Bytes."""
+    import pyvista as pv
+
+    return (np.asarray(pv.Color(farbe).float_rgb) * 255.0).round().astype(np.uint8)
+
+
+def faerbe_flaechen(ansicht, dreiecke, farbe: str | None) -> int:
+    """Färbt einzelne Dreiecke des Bauteils um, oder setzt alles zurück.
+
+    Args:
+        ansicht: Der Plotter.
+        dreiecke: Die Nummern der Dreiecke. Leer heißt: nichts färben.
+        farbe: Die Farbe, oder `None` für die Grundfarbe des Bauteils.
+
+    Returns:
+        Wie viele Dreiecke umgefärbt wurden.
+    """
+    akteur = ansicht.actors.get("bauteil")
+    if akteur is None:
+        return 0
+    netz = akteur.mapper.dataset
+    if FARBFELD not in netz.cell_data:
+        return 0
+    werte = netz.cell_data[FARBFELD]
+    nummern = np.asarray(dreiecke, dtype=np.int64).ravel()
+    gueltig = nummern[(nummern >= 0) & (nummern < len(werte))]
+    if not gueltig.size:
+        return 0
+    werte[gueltig] = _rgb(farbe if farbe is not None else FARBE_BAUTEIL)
+    netz.Modified()
+    return int(gueltig.size)
+
+
+def setze_farben_zurueck(ansicht) -> None:
+    """Macht alle Einfärbungen am Bauteil rückgängig."""
+    akteur = ansicht.actors.get("bauteil")
+    if akteur is None:
+        return
+    netz = akteur.mapper.dataset
+    if FARBFELD not in netz.cell_data:
+        return
+    netz.cell_data[FARBFELD][:] = _rgb(FARBE_BAUTEIL)
+    netz.Modified()
+
+
 def _zeichne_bauteil(ansicht, system, geometrie, durchsichtig: bool = True) -> int:
     """Das Bauteil selbst, in Druckkoordinaten. Gibt die Dreieckszahl zurueck.
 
@@ -107,9 +161,19 @@ def _zeichne_bauteil(ansicht, system, geometrie, durchsichtig: bool = True) -> i
 
     gedreht = system.netz_hin(geometrie.netz)
     koerper = pv.PolyData(np.asarray(gedreht.vertices), _flaechen(gedreht.faces))
+    # **Je Dreieck eine Farbe, nicht eine für den ganzen Körper.** So
+    # lässt sich eine Fläche hervorheben, ohne einen zweiten Akteur
+    # darüberzulegen -- und genau so macht es Extrudo
+    # (`apps/web/src/viewport/Bodies.tsx`, ein `color`-Attribut der
+    # Geometrie). Überlagerungsakteure waren bei uns die Ursache eines
+    # Absturzes: Der Picker traf sie statt des Bauteils.
+    koerper.cell_data[FARBFELD] = np.tile(_rgb(FARBE_BAUTEIL), (koerper.n_cells, 1)).astype(
+        np.uint8
+    )
     ansicht.add_mesh(
         koerper,
-        color=FARBE_BAUTEIL,
+        scalars=FARBFELD,
+        rgb=True,
         opacity=DURCHSICHTIG if durchsichtig else MASSIV,
         name="bauteil",
     )

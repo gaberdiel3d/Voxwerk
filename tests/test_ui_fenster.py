@@ -1621,6 +1621,55 @@ class TestNeuAusDreiDModell:
         # Und er wirft nicht mehr, egal wohin er trifft.
         assert fenster._picke() is None or len(fenster._picke()) == 2
 
+    def test_das_bauteil_traegt_ein_farbfeld(self, fenster, tmp_path, monkeypatch):
+        """Eingefaerbt wird die Geometrie selbst, nicht ein Akteur
+        darueber -- so macht es Extrudo, und so kann der Picker nichts
+        Falsches treffen."""
+        from strukturoptimierer.ui.qt.szene import FARBFELD
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        netz = fenster.ansicht.actors["bauteil"].mapper.dataset
+        assert FARBFELD in netz.cell_data
+        assert len(netz.cell_data[FARBFELD]) == netz.n_cells
+
+    def test_eine_flaeche_laesst_sich_einfaerben_und_zuruecksetzen(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        from strukturoptimierer.ui.qt.szene import (
+            FARBE_UNTER_ZEIGER,
+            FARBFELD,
+            faerbe_flaechen,
+            setze_farben_zurueck,
+        )
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        netz = fenster.ansicht.actors["bauteil"].mapper.dataset
+        vorher = netz.cell_data[FARBFELD].copy()
+
+        anzahl = faerbe_flaechen(fenster.ansicht, [0, 1, 2], FARBE_UNTER_ZEIGER)
+        assert anzahl == 3
+        assert not np.array_equal(netz.cell_data[FARBFELD][:3], vorher[:3])
+        assert np.array_equal(netz.cell_data[FARBFELD][3:], vorher[3:])
+
+        setze_farben_zurueck(fenster.ansicht)
+        assert np.array_equal(netz.cell_data[FARBFELD], vorher)
+
+    def test_der_hover_rechnet_nur_im_markiermodus(self, fenster, tmp_path, monkeypatch):
+        """Beim Drehen und Schieben soll nichts gerechnet werden."""
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+
+        fenster._markiermodus.setCurrentText("aus")
+        fenster._hoverzeit.stop()
+        fenster._maus_bewegt()
+        assert not fenster._hoverzeit.isActive()
+
+        fenster._markiermodus.setCurrentText("lager")
+        fenster._maus_bewegt()
+        assert fenster._hoverzeit.isActive()
+
     def test_generieren_sagt_was_fehlt_statt_zu_rechnen(self, fenster, tmp_path, monkeypatch):
         """Ohne Lager lehnt der Leser die Datei ab. Der Nutzer soll das
         vorher erfahren, und zwar als Satz."""
