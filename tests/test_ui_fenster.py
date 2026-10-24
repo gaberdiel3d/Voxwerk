@@ -214,7 +214,9 @@ class TestMarkierungenKommenInDieKonfiguration:
 
         self._geladen(fenster)
         angabe = auswahl_aus_klick(_system(), (0.0, 0.0, 10.0), (0.0, 0.0, 1.0), art="kraft")
-        fenster._neue.append(("kraft", "druck_von_oben", angabe, 250.0))
+        fenster._neue.append(
+            ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])))
+        )
 
         kraft = fenster.aktuelle_konfiguration().kraefte[-1]
         assert kraft.name == "druck_von_oben"
@@ -247,7 +249,7 @@ class TestMarkierungenKommenInDieKonfiguration:
                 "kraft",
                 "seitlich",
                 auswahl_aus_klick(_system(), (5.0, 0.0, 5.0), (0.0, -1.0, 0.0), "kraft"),
-                80.0,
+                (80.0, np.array([0.0, 1.0, 0.0])),
             )
         )
         (tmp_path / "materials").mkdir()
@@ -856,6 +858,10 @@ def _dialog_antwortet(
         def betrag_N(self):
             return betrag
 
+        def richtung(self):
+            # Nach unten -- wie der Vorschlag bei einer Oberseite.
+            return np.array([0.0, 0.0, -1.0])
+
         def seite(self):
             return seite
 
@@ -922,7 +928,11 @@ class TestDerOffsetBeimMarkieren:
         mit_bohrung._markiere_mit_zone(
             "kraft", np.array([2.0, 0.0, 0.0]), np.array([-1.0, 0.0, 0.0])
         )
-        assert mit_bohrung._neue[0][3] == pytest.approx(250.0)
+        # Betrag **und** Richtung: Eine Bohrung hat keine Normale, aus
+        # der sich die Richtung ablesen liesse (24.10.2026).
+        betrag, richtung = mit_bohrung._neue[0][3]
+        assert betrag == pytest.approx(250.0)
+        assert np.linalg.norm(richtung) == pytest.approx(1.0)
 
     def test_abbrechen_merkt_nichts_vor(self, mit_bohrung, monkeypatch):
         _dialog_antwortet(monkeypatch, "egal", offset=1.0, annehmen=False)
@@ -1580,7 +1590,7 @@ class TestNeuAusDreiDModell:
                         "normale": np.array([0.0, 0.0, 1.0]),
                     },
                 ),
-                50.0,
+                (50.0, np.array([0.0, 0.0, -1.0])),
             )
         )
         fenster._zeige_markierungen()
@@ -1591,6 +1601,25 @@ class TestNeuAusDreiDModell:
         """Markieren und Drehen lagen beide auf der linken Taste."""
         stil = fenster.ansicht.iren.interactor.GetInteractorStyle()
         assert stil is not None, "Es muss ein eigener Stil gesetzt sein."
+
+    def test_der_picker_sieht_nur_das_bauteil(self, fenster, tmp_path, monkeypatch):
+        """Sonst trifft er die Konturkanten.
+
+        Gesehen beim Markierversuch am 24.10.2026, dreimal im Protokoll:
+        "Normals cannot be computed for PolyData containing only vertex
+        cells and/or line cells". Die Kanten sind Linien und liegen vor
+        dem Körper; der Picker nahm sie und scheiterte an den Normalen.
+        """
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+
+        # Beide liegen in der Szene -- der Picker *könnte* die Kanten
+        # treffen, und genau das war der Fehler.
+        assert "bauteil" in fenster.ansicht.actors
+        assert "bauteilkanten" in fenster.ansicht.actors
+
+        # Und er wirft nicht mehr, egal wohin er trifft.
+        assert fenster._picke() is None or len(fenster._picke()) == 2
 
     def test_generieren_sagt_was_fehlt_statt_zu_rechnen(self, fenster, tmp_path, monkeypatch):
         """Ohne Lager lehnt der Leser die Datei ab. Der Nutzer soll das

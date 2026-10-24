@@ -1645,6 +1645,91 @@ Methoden auf, ein Nutzer sucht einen Knopf. Das ist dieselbe Lektion
 wie beim Befehl `pruefe`, der nie funktionierte, weil kein Test die
 Zeile aus der Anleitung abtippte -- nur diesmal für die Oberfläche.
 
+### Das Markieren, achtzehnmal schneller (24.10.2026)
+
+Der Nutzer meldete das Markieren als "hoprig", und die Hervorhebung
+beim Hovern war damit gar nicht zu bauen. Gemessen, bevor etwas
+geändert wurde (Testteil `examples/Test 1.step`, 329.968 Dreiecke):
+
+| Posten | vorher |
+|---|---|
+| Nachbarschaft aufbauen | 874 ms |
+| Fläche wachsen lassen | 81 ms |
+| nächstes Dreieck suchen | 200 ms |
+| **ein Markierklick** | **1.253 ms** |
+
+Drei Änderungen, jede einzeln nachgemessen:
+
+**1. Die Nachbarschaft lief über eine Python-Schleife** durch eine
+halbe Million Kantenpaare -- 874 ms, und zwar bei **jedem** Klick neu,
+denn gespeichert wurde nichts. Jetzt liegt sie als zusammenhängende
+Felder vor (Anfang je Dreieck plus ein Feld aller Nachbarn, wie bei
+einer dünnbesetzten Matrix) und wird einmal je geladenem Bauteil
+gebaut: 874 → 298 ms, und ab dem zweiten Klick 0 ms.
+
+**Dabei fiel ein Fehler auf, der nichts mit Geschwindigkeit zu tun
+hat:** Die alte Fassung sah nur **aufeinanderfolgende** Kantenpaare an.
+Teilen sich drei Dreiecke eine Kante -- in echten STL kommt das vor --,
+verband sie nur zwei der drei Paare. Ein Test gegen eine naiv
+hingeschriebene Vergleichsrechnung hält das jetzt fest.
+
+**2. Die Flächensuche ist keine Breitensuche mehr.** Die Frage "welche
+Dreiecke hängen über flache Kanten zusammen" ist für **alle**
+Startdreiecke dieselbe: geknickte Kanten wegwerfen,
+Zusammenhangskomponenten des Rests bilden. Das rechnet scipy in einem
+Rutsch, und die gesuchte Fläche ist die Komponente des angeklickten
+Dreiecks.
+
+**3. Das nächste Dreieck muss nicht gesucht werden.** Der Picker hat
+die Zellennummer ohnehin. Sie gilt nur in *seinem* Datensatz -- also
+wird nachgeprüft, ob der getroffene Punkt wirklich auf diesem Dreieck
+des Bauteilnetzes liegt (0,4 ms, eine Rechnung über ein Dreieck), und
+sonst gesucht wie bisher. 200 → 0,4 ms.
+
+Nachher:
+
+| Posten | vorher | nachher |
+|---|---|---|
+| Nachbarschaft | 874 ms | 0 ms (einmal je Bauteil: 420 ms) |
+| Fläche | 81 ms | 69 ms |
+| nächstes Dreieck | 200 ms | 0,4 ms |
+| **ein Klick** | **1.253 ms** | **70 ms** |
+
+### Der Fehler, den nur die Nachher-Messung gefunden hat
+
+Der erste Versuch, die Breitensuche zu vektorisieren, machte sie
+**sechsmal langsamer**: 81 → 478 ms. numpy auf Feldern mit drei
+Einträgen, einmal je Knoten, kostet mehr Verwaltung als es an Rechnung
+spart -- und die Fläche hat 34.830 Knoten.
+
+Hätte ich nur vorher gemessen und nicht nachher, stünde das jetzt als
+"Optimierung" im Projekt, zusammen mit einer plausibel klingenden
+Begründung. **Genau dafür verlangt die Regel beide Zahlen.** Die
+Warnung steht im Docstring von `_wachse`, damit sie niemand noch
+einmal macht.
+
+### Und ein Absturz, den die Verbesserung selbst verursacht hat
+
+Die Konturkanten für die Lesbarkeit sind **Linien** und liegen vor dem
+Körper. Der Picker nimmt, was er zuerst trifft, und an Linien gibt es
+keine Flächennormale:
+
+    TypeError: Normals cannot be computed for PolyData containing only
+    vertex cells (e.g. point clouds) and/or line cells.
+
+Dreimal im Protokoll des Fensters, und für den Nutzer sah es wieder
+aus wie "der Klick tut nichts". Der Picker sieht jetzt nur noch das
+Bauteil. **Das löst nebenbei eine offene Unsicherheit:** Die
+Zellennummer zählt damit garantiert im Bauteilnetz, der schnelle Weg
+greift also verlässlich und fällt nicht auf 264 ms zurück.
+
+**Zweimal hintereinander derselbe Fehlertyp** -- ein Klickempfänger,
+der still abstürzt, während der Nutzer nur "nichts passiert" sieht.
+Die Tests können das Zusammenspiel von Picker und Szene nicht
+nachstellen; gefunden hat es beide Male der Nutzer. Was dagegen hilft,
+ist nicht mehr Tests derselben Art, sondern das Protokoll des Fensters
+nach jedem Lauf anzusehen -- dort standen sie beide.
+
 ---
 
 ## Eigene Fehler und was daraus folgt

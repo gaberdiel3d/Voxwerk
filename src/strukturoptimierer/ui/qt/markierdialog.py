@@ -60,6 +60,27 @@ def beschreibe(fund) -> str:
     return uebersetze("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer.")
 
 
+
+def _vorschlagsrichtung(fund):
+    """Ein Vorschlag für die Kraftrichtung, aus der angeklickten Fläche.
+
+    Bei einer ebenen Fläche die **Gegennormale**: Die Last drückt in das
+    Bauteil hinein, und das ist der häufige Fall. Bei einer Bohrung gibt
+    die Geometrie nichts her -- dort steht nach unten, und der Nutzer
+    sagt, was gilt.
+    """
+    normale = getattr(fund, "normale", None)
+    if normale is None:
+        return (0.0, 0.0, -1.0)
+    import numpy as np
+
+    n = np.asarray(normale, dtype=float)
+    laenge = float(np.linalg.norm(n))
+    if laenge < 1e-12:
+        return (0.0, 0.0, -1.0)
+    return tuple(-n / laenge)
+
+
 class MarkierDialog(QtWidgets.QDialog):
     """Name, Betrag, Offset und Seite einer Markierung."""
 
@@ -88,6 +109,34 @@ class MarkierDialog(QtWidgets.QDialog):
             self._betrag.setValue(BETRAG_VORSCHLAG_N)
             self._betrag.setToolTip(uebersetze("positiv drückt in das Bauteil hinein"))
             maske.addRow(uebersetze("Betrag"), self._betrag)
+
+            # **Die Richtung gehört dazu, und sie ist nicht immer
+            # abzulesen.** Bei einer ebenen Fläche ist die Normale ein
+            # brauchbarer Vorschlag -- die Last drückt hinein. Eine
+            # Bohrung hat keine: Ein Bolzen kann in jede Richtung quer
+            # zur Achse ziehen. Vorher nahm der Ablauf stillschweigend
+            # die Normale an und stürzte an einer Zylinderauswahl mit
+            # `KeyError: 'normale'` ab (24.10.2026, vom Nutzer gesehen).
+            self._richtung = []
+            zeile = QtWidgets.QWidget()
+            nebeneinander = QtWidgets.QHBoxLayout(zeile)
+            nebeneinander.setContentsMargins(0, 0, 0, 0)
+            for achse, wert in zip("xyz", _vorschlagsrichtung(fund), strict=True):
+                feld = QtWidgets.QDoubleSpinBox()
+                feld.setDecimals(3)
+                feld.setRange(-1.0, 1.0)
+                feld.setSingleStep(0.1)
+                feld.setValue(float(wert))
+                feld.setPrefix(f"{achse} ")
+                self._richtung.append(feld)
+                nebeneinander.addWidget(feld)
+            zeile.setToolTip(
+                uebersetze(
+                    "Im CAD-Koordinatensystem. Der Betrag oben sagt, wie stark; "
+                    "diese drei sagen, wohin."
+                )
+            )
+            maske.addRow(uebersetze("Richtung"), zeile)
 
         # **Der Offset.** Bei einem geschuetzten Bereich ist er die Sache
         # selbst und muss groesser als null sein; bei Lager und Kraft ist
@@ -136,6 +185,25 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def betrag_N(self) -> float | None:
         return None if self._betrag is None else float(self._betrag.value())
+
+    def richtung(self):
+        """Die Kraftrichtung als Einheitsvektor, oder None ohne Kraft.
+
+        Raises:
+            ValueError: wenn alle drei Zahlen null sind -- eine Kraft
+                ohne Richtung verschiebt nichts.
+        """
+        import numpy as np
+
+        if not getattr(self, "_richtung", None):
+            return None
+        werte = np.array([f.value() for f in self._richtung], dtype=float)
+        laenge = float(np.linalg.norm(werte))
+        if laenge < 1e-12:
+            raise ValueError(
+                "Die Kraftrichtung ist der Nullvektor. Gib an, wohin die Last wirken soll."
+            )
+        return werte / laenge
 
     def offset_mm(self) -> float:
         return float(self._offset.value())

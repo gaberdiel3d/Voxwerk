@@ -131,6 +131,15 @@ diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
 SCHIEBER_JE_MM = 100
+
+PICKERTOLERANZ_MM = 1e-3
+"""Wie nah der getroffene Punkt am Dreieck des Pickers liegen muss.
+
+Beide rechnen denselben Punkt aus, nur in verschiedenen Bibliotheken;
+der Unterschied ist Rundung. Ein Mikrometer ist großzügig genug dafür
+und klein genug, um ein Dreieck aus einem **anderen** Datensatz
+auszuschließen -- dann liegt der Punkt um Größenordnungen weiter weg.
+"""
 # Nach unten laesst das Konzept nichts verlauten (siehe `ui.eingabe`). Der
 # Schieber muss trotzdem irgendwo anfangen; was eine feine Kante kostet,
 # sagt die Zeile darunter, nicht eine Sperre.
@@ -1579,7 +1588,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             return
 
-        self._neue.append((art, name, auswahl, dialog.betrag_N()))
+        betrag = dialog.betrag_N()
+        richtung = dialog.richtung()
+        self._neue.append(
+            (art, name, auswahl, None if betrag is None else (betrag, richtung))
+        )
         zusatz = ""
         if zone is not None:
             self._neue.append(("geschuetzt", f"{name}_zone", zone, None))
@@ -1632,12 +1645,29 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Ebene durch den Treffer -- so wie vor dieser Erweiterung.
         """
         netz = self._flaeche_unter_klick(ort)
+        wissen = self._flaechenwissen(netz[0], netz[1])
         for suche in (finde_zylinder, finde_ebene):
             try:
-                return suche(*netz)
+                return suche(*netz, wissen=wissen)
             except ValueError:
                 continue
         return None
+
+    def _flaechenwissen(self, punkte, dreiecke):
+        """Nachbarschaft und Flächenmarken des gezeigten Netzes.
+
+        **Einmal je Bauteil, nicht je Klick.** Beides hängt nur am Netz.
+        Gemessen am Testteil (329.968 Dreiecke): Der Vorrat kostet
+        420 ms, eine Flächensuche danach 70 ms statt 488 ms. Der Nutzer
+        hatte das Markieren als "hoprig" gemeldet.
+        """
+        from strukturoptimierer.ui.flaechen import sammle_flaechenwissen
+
+        kennung = (id(punkte), len(dreiecke))
+        if getattr(self, "_wissen_fuer", None) != kennung:
+            self._wissen = sammle_flaechenwissen(punkte, dreiecke)
+            self._wissen_fuer = kennung
+        return self._wissen
 
     def _flaeche_unter_klick(self, ort):
         """Netz und Dreieck unter dem Treffer -- im Druckkoordinatensystem.
@@ -1657,19 +1687,78 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # **Aus Aufbau oder Vorschau.** Angeklickt wird gerade dann, wenn
         # es noch keine Aufgabe gibt -- das Lager entsteht ja erst durch
         # den Klick.
+        punkte, dreiecke = self._gedrehtes_netz()
+        return punkte, dreiecke, self._dreieck_zu(punkte, dreiecke, ort)
+
+    def _dreieck_zu(self, punkte, dreiecke, ort) -> int:
+        """Das getroffene Dreieck -- vom Picker, wenn es stimmt.
+
+        **Erst nachsehen, dann glauben.** Der Picker liefert eine
+        Zellennummer umsonst, aber sie gilt in *seinem* Datensatz; das
+        kann ein Lagerpunkt oder ein Würfel einer geschützten Zone sein.
+        Geprüft wird deshalb, ob der getroffene Punkt wirklich auf
+        diesem Dreieck des Bauteilnetzes liegt -- eine Rechnung über ein
+        einziges Dreieck. Passt sie nicht, wird gesucht wie bisher.
+
+        Gemessen am Testteil (329.968 Dreiecke): Die Suche kostet
+        194 ms, die Prüfung nichts. Das ist der größte Posten, der nach
+        dem Vorrat noch übrig war.
+        """
+        from strukturoptimierer.ui.flaechen import abstand_zu_dreieck
+
+        nummer = getattr(self, "_letzte_zelle", -1)
+        if 0 <= nummer < len(dreiecke):
+            ecken = punkte[dreiecke[nummer]]
+            if abstand_zu_dreieck(ecken, np.asarray(ort, dtype=np.float64)) <= PICKERTOLERANZ_MM:
+                return int(nummer)
+        return naechstes_dreieck(punkte, dreiecke, ort)
+
+    def _gedrehtes_netz(self):
+        """Das Bauteilnetz in Druckkoordinaten, einmal gedreht.
+
+        **Einmal je Bauteil, nicht je Klick.** `netz_hin` legt jedesmal
+        neue Felder an; damit traf der Vorrat an Nachbarschaft und
+        Flächenmarken nie zu und wurde bei jedem Klick neu gerechnet.
+        """
         quelle = self.aufbau if self.aufbau is not None else self.vorschau
-        gedreht = quelle.system.netz_hin(quelle.geometrie.netz)
-        punkte = np.asarray(gedreht.vertices, dtype=np.float64)
-        dreiecke = np.asarray(gedreht.faces, dtype=np.int64)
-        return punkte, dreiecke, naechstes_dreieck(punkte, dreiecke, ort)
+        if getattr(self, "_netz_fuer", None) is not quelle:
+            gedreht = quelle.system.netz_hin(quelle.geometrie.netz)
+            self._gedreht = (
+                np.asarray(gedreht.vertices, dtype=np.float64),
+                np.asarray(gedreht.faces, dtype=np.int64),
+            )
+            self._netz_fuer = quelle
+        return self._gedreht
 
     def _picke(self):
-        """Die getroffene Stelle und ihre Normale, oder None."""
+        """Die getroffene Stelle, ihre Normale und die Zellennummer.
+
+        Die Zellennummer gilt nur im Datensatz, den der Picker getroffen
+        hat -- das kann auch ein Lagerpunkt sein. Ob sie zum Bauteilnetz
+        passt, prüft `_flaeche_unter_klick` nach.
+        """
         from vtkmodules.vtkRenderingCore import vtkCellPicker
 
         x, y = self.ansicht.interactor.GetRenderWindow().GetInteractor().GetEventPosition()
         picker = vtkCellPicker()
         picker.SetTolerance(0.0005)
+
+        # **Nur das Bauteil.** Sonst trifft der Picker, was oben liegt --
+        # die Konturkanten (Linien, ohne Normalen), einen Lagerpunkt
+        # oder einen Kraftpfeil. Beim ersten Markierversuch mit Kanten
+        # warf das dreimal einen TypeError aus dem Klickempfänger:
+        # "Normals cannot be computed for PolyData containing only
+        # vertex cells and/or line cells" (24.10.2026).
+        #
+        # Nebenbei wird die Zellennummer dadurch verlässlich: Sie zählt
+        # jetzt im Bauteilnetz, nicht in irgendeinem Datensatz.
+        bauteil = self.ansicht.actors.get("bauteil")
+        if bauteil is None:
+            return None
+        picker.InitializePickList()
+        picker.AddPickList(bauteil)
+        picker.SetPickFromList(True)
+
         if not picker.Pick(float(x), float(y), 0.0, self.ansicht.renderer):
             return None
         zelle = picker.GetCellId()
@@ -1688,6 +1777,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             normale = flaeche.cell_normals[min(zelle, flaeche.n_cells - 1)]
         else:
             normale = normalen.GetTuple(zelle)
+        self._letzte_zelle = int(zelle)
         return picker.GetPickPosition(), normale
 
     def _frage_nach_namen(self, was: str, vorschlag: str) -> str | None:
@@ -1743,10 +1833,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
             elif art == "geschuetzt":
                 geschuetzt.append(GeschuetztAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "kraft":
-                _, name, angabe, betrag = eintrag
-                # Die Richtung zeigt aus dem Bauteil heraus; ein positiver
-                # Betrag soll hineindruecken.
-                richtung = -np.asarray(angabe.werte["normale"], dtype=float)
+                _, name, angabe, last = eintrag
+                # **Die Richtung kommt aus dem Dialog.** Vorher wurde sie
+                # aus der Flaechennormalen gebildet -- eine Zylinderauswahl
+                # hat keine, und der Ablauf stuerzte mit `KeyError:
+                # 'normale'` ab, sobald jemand eine Kraft auf eine Bohrung
+                # legte (24.10.2026, vom Nutzer gesehen).
+                betrag, richtung = last
+                richtung = np.asarray(richtung, dtype=float)
                 kraefte.append(
                     KraftAngabe(
                         name=name,
