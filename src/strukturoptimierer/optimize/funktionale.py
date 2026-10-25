@@ -24,6 +24,7 @@ import numpy as np
 
 from strukturoptimierer.core.problem import Lastfall, Zonen
 from strukturoptimierer.design.stufen import Entwurfskette
+from strukturoptimierer.fem.loeser import Warmstart
 from strukturoptimierer.fem.operator import (
     FEOperator,
     nachgiebigkeit_aus_loesungen,
@@ -103,6 +104,7 @@ class Funktionale:
         e_min: float = 1e-9,
         verfahren: str = "automatisch",
         bedingungen: Sequence[Festigkeitsbedingung] | None = None,
+        toleranz: float | None = None,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -123,6 +125,14 @@ class Funktionale:
         self.e_min = float(e_min)
         self._stufe_volumen = stufe_volumen(kette)
         self.verfahren = verfahren
+        # **Ohne Angabe bleibt es scharf.** Wer grob suchen will, sagt es --
+        # `fuehre_lauf_aus` tut das, ein Gradiententest nicht. Ein
+        # Differenzenquotient auf einer auf 1e-4 geloesten Gleichung misst
+        # das Rauschen des Loesers, nicht die Ableitung.
+        self.toleranz = None if toleranz is None else float(toleranz)
+        # Die letzte Loesung je Lastfall und je adjungierter Aufgabe, als
+        # Startvektor fuer die naechste Iteration. Siehe `Warmstart`.
+        self.warmstart = Warmstart()
         # **Je Lastfall genau eine Bedingung.** Jede traegt ihre eigene
         # adaptive Normierung ueber die Iterationen; eine gemeinsame waere die
         # Normierung des schlimmsten Lastfalls fuer alle.
@@ -185,9 +195,13 @@ class Funktionale:
         gewichte = np.array([lastfall.gewicht for lastfall in self.lastfaelle])
         skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
         loeser = self.operator.faktorisieren(
-            self.operator.zusammenbauen(skalierung), self.verfahren
+            self.operator.zusammenbauen(skalierung), self.verfahren, self.toleranz
         )
-        loesungen = [loeser.solve(f) for f in kraefte]
+        loesungen = []
+        for nummer, f in enumerate(kraefte):
+            u = loeser.solve(f, start=self.warmstart.start("zustand", nummer))
+            self.warmstart.merke("zustand", nummer, u)
+            loesungen.append(u)
 
         nachgiebigkeit, d_dichte = nachgiebigkeit_aus_loesungen(
             self.operator,
@@ -213,6 +227,7 @@ class Funktionale:
                 strafexponent=strafexponent,
                 loeser=loeser,
                 loesungen=loesungen,
+                warmstart=self.warmstart,
                 nachfuehren=nachfuehren,
             )
             festigkeit = tuple(werte)

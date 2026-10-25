@@ -28,6 +28,34 @@ GRENZE_DIREKT_NDOF = 12_000
 STANDARD_TOLERANZ = 1e-8
 STANDARD_MAXIT = 2000
 
+# **Womit die Optimierung sucht, nicht womit sie nachweist.** Das Konzept
+# fuehrt die Loeser-Toleranz als interne Konstante mit [A] ("Startwerte,
+# M2 stimmt sie ab"). Abgestimmt wurde sie am Bauteil aus `examples`,
+# 40 Iterationen auf 3 mm Voxelkante:
+#
+#   Toleranz   Zeit     Krylov je Loesung   Nachgiebigkeit
+#   1e-8      181,9 s         33,9            9,510673
+#   1e-6      153,8 s         26,6            9,510029
+#   1e-4      125,2 s         18,7            9,508738
+#   1e-2       91,8 s          9,4            9,507390
+#
+# Volumen und Grauanteil bleiben ueber alle Faelle gleich, die
+# Nachgiebigkeit weicht bei 1e-4 um 0,02 Prozent ab. Gewaehlt ist 1e-4 und
+# nicht 1e-2: Der Gewinn von 1e-4 auf 1e-2 ist ein knappes Drittel, der
+# Abstand zur geprueften Genauigkeit aber vier Groessenordnungen, und das
+# Residuum bliebe nur noch eine Stelle unter dem, was die Spannungen
+# tragen muessen.
+#
+# Amir, Aage und Lazarov (2014) messen denselben Faktor zwei an einem
+# 3D-Kragarm (364 auf 183 s) und begruenden ihn: Solange der Entwurf sich
+# bewegt, genuegt eine Naeherung. Amir (IJNME 2021) zeigt dasselbe mit
+# Spannungsnebenbedingungen.
+#
+# **Der Nachweis bleibt bei STANDARD_TOLERANZ.** `nachrechnung.py` und
+# `planer.py` fordern hier nichts an; was im Bericht steht, ist auf acht
+# Stellen gerechnet.
+SUCHTOLERANZ = 1e-4
+
 # Um wie viel das **echte** Residuum die angeforderte Toleranz ueberschreiten
 # darf, bevor die Loesung verworfen wird. Gemessen an einem Kragbalken mit
 # 20x10x10 Elementen erreicht der AMG bei einer Toleranz von 1e-8 ein echtes
@@ -40,8 +68,8 @@ RESIDUUM_FAKTOR = 10.0
 class Loeser(Protocol):
     """Ein faktorisierter oder vorbereiteter Loeser fuer eine feste Matrix."""
 
-    def solve(self, rechte_seite: np.ndarray) -> np.ndarray:
-        """Loest K u = rechte_seite."""
+    def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
+        """Loest K u = rechte_seite, wahlweise von `start` aus."""
         ...
 
     def speicher_bytes(self) -> int:
@@ -71,8 +99,15 @@ class DirekterLoeser:
 
         self._zerlegung = splu(sp.csc_matrix(k))
 
-    def solve(self, rechte_seite: np.ndarray) -> np.ndarray:
-        """Loest K u = rechte_seite."""
+    def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
+        """Loest K u = rechte_seite.
+
+        `start` wird entgegengenommen und **nicht benutzt**: Eine Zerlegung
+        kennt keinen Startwert. Das Argument steht hier, damit beide Loeser
+        dieselbe Schnittstelle haben und die Schleife nicht unterscheiden
+        muss, welcher gerade rechnet.
+        """
+        del start
         return np.asarray(self._zerlegung.solve(np.asarray(rechte_seite, dtype=np.float64)))
 
     def speicher_bytes(self) -> int:
@@ -117,6 +152,10 @@ class AmgLoeser:
                 f"Die Starrkörpermoden müssen die Form ({k.shape[0]}, 6) haben, "
                 f"angegeben ist {moden.shape}."
             )
+        if not np.isfinite(toleranz) or toleranz <= 0.0:
+            raise ValueError(
+                f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
+            )
         self._matrix = sp.csr_matrix(k)
         self._hierarchie = pyamg.smoothed_aggregation_solver(self._matrix, B=moden)
         self._toleranz = toleranz
@@ -125,8 +164,17 @@ class AmgLoeser:
         self.residuum: float | None = None
         """Das echte Residuum der letzten Lösung, ||K u - b|| / ||b||."""
 
-    def solve(self, rechte_seite: np.ndarray) -> np.ndarray:
+    def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
         """Loest K u = rechte_seite und prueft das Ergebnis nach.
+
+        **Mit `start` beginnt CG dort, wo die vorige Iteration aufgehoert
+        hat.** Von einem Entwurfsschritt zum naechsten aendert sich das
+        Verschiebungsfeld wenig; Wang, de Sturler und Paulino bauen darauf
+        ihr Krylov-Recycling, und der einfachste Fall davon ist der
+        Startvektor. Gemessen am Bauteil aus `examples`: 33,9 statt 30,7
+        Iterationen je Loesung bei 1e-8, zusammen mit der Suchtoleranz
+        181,9 auf 112,2 s. Auf die **Loesung** wirkt er nicht, nur auf den
+        Weg dorthin -- die Nachpruefung unten gilt unveraendert.
 
         **Die Nachpruefung ist kein Zierrat.** Ein iterativer Loeser, der seine
         Iterationsgrenze erreicht, gibt zurueck, was er bis dahin hat -- ohne
@@ -146,10 +194,22 @@ class AmgLoeser:
                 Faktor `RESIDUUM_FAKTOR` verfehlt.
         """
         b = np.asarray(rechte_seite, dtype=np.float64)
+        x0 = None
+        if start is not None:
+            x0 = np.asarray(start, dtype=np.float64)
+            if x0.shape != b.shape:
+                raise ValueError(
+                    f"Der Startvektor muss die Form {b.shape} haben, angegeben ist {x0.shape}."
+                )
         verlauf: list[float] = []
         u = np.asarray(
             self._hierarchie.solve(
-                b, tol=self._toleranz, accel="cg", residuals=verlauf, maxiter=self._maxit
+                b,
+                x0=x0,
+                tol=self._toleranz,
+                accel="cg",
+                residuals=verlauf,
+                maxiter=self._maxit,
             )
         )
         self.iterationen = max(len(verlauf) - 1, 0)
@@ -218,6 +278,7 @@ def waehle_loeser(
     k: sp.spmatrix,
     knotenkoordinaten: np.ndarray | None = None,
     verfahren: str = "automatisch",
+    toleranz: float | None = None,
 ) -> Loeser:
     """Baut den Loeser fuer eine Matrix.
 
@@ -247,4 +308,33 @@ def waehle_loeser(
         raise ValueError(
             "AMG braucht die Knotenkoordinaten für die Starrkörpermoden; es wurden keine übergeben."
         )
-    return AmgLoeser(k, starrkoerpermoden(knotenkoordinaten))
+    return AmgLoeser(
+        k,
+        starrkoerpermoden(knotenkoordinaten),
+        toleranz=STANDARD_TOLERANZ if toleranz is None else float(toleranz),
+    )
+
+
+class Warmstart:
+    """Haelt die letzte Loesung je Aufgabe als Startvektor fuer die naechste.
+
+    Der Loeser selbst kann das nicht: Er wird je Iteration neu gebaut, weil
+    die Matrix sich geaendert hat. Das Gedaechtnis muss also eine Ebene
+    hoeher sitzen -- bei dem, der die Iterationen zaehlt.
+
+    Die Marke unterscheidet, **welche** Aufgabe gemeint ist: der Zustand
+    eines Lastfalls oder die adjungierte Aufgabe der Festigkeitsbedingung.
+    Beide haben voellig verschiedene Loesungen, und sie zu verwechseln
+    waere schlimmer als gar kein Startwert.
+    """
+
+    def __init__(self) -> None:
+        self._letzte: dict[tuple[str, int], np.ndarray] = {}
+
+    def start(self, marke: str, nummer: int) -> np.ndarray | None:
+        """Die zuletzt gemerkte Loesung, oder `None` in der ersten Iteration."""
+        return self._letzte.get((marke, int(nummer)))
+
+    def merke(self, marke: str, nummer: int, loesung: np.ndarray) -> None:
+        """Legt eine **Kopie** ab -- der Aufrufer darf sein Feld weiterbenutzen."""
+        self._letzte[(marke, int(nummer))] = np.array(loesung, dtype=np.float64, copy=True)

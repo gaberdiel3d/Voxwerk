@@ -43,6 +43,7 @@ from strukturoptimierer.design.stufen import (
     Zonenmaske,
     radius_aus_mindestdurchmesser,
 )
+from strukturoptimierer.fem.loeser import SUCHTOLERANZ
 from strukturoptimierer.fem.operator import FEOperator
 from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import steifigkeit
@@ -159,6 +160,7 @@ def baue_funktionale(
     verfahren: str = "automatisch",
     e_min: float = 1e-9,
     mit_festigkeit: bool = False,
+    suche_grob: bool = False,
 ) -> Funktionale:
     """Entwurfskette und FE-Modell zu den Groessen der Optimierung verbinden.
 
@@ -182,6 +184,11 @@ def baue_funktionale(
         # uebergeben wurde. Der Satz stand direkt ueber der Zeile, die das
         # Gegenteil tut, und hat einen Leser in die Irre gefuehrt.
         bedingungen=baue_festigkeitsbedingungen(aufgabe) if mit_festigkeit else None,
+        # **Grob suchen ist nicht die Voreinstellung dieser Funktion.** Wer
+        # sie unmittelbar aufruft, prueft meist etwas -- und ein
+        # Differenzenquotient braucht die scharfe Loesung. Die Schleife in
+        # `fuehre_lauf_aus` schaltet es ein; siehe `SUCHTOLERANZ`.
+        toleranz=SUCHTOLERANZ if suche_grob else None,
     )
 
 
@@ -201,6 +208,7 @@ def fuehre_lauf_aus(
     kennung: dict[str, str] | None = None,
     rueckmeldung: Callable | None = None,
     mit_festigkeit: bool = False,
+    suche_grob: bool = True,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
@@ -221,6 +229,12 @@ def fuehre_lauf_aus(
             einer bemassten Aufgabe".
         normierungen: Je Festigkeitsbedingung ihr `c_k` beim Fortsetzen; ohne
             Angabe beginnt jede bei 1 und der Lauf ist nicht bitgenau.
+        suche_grob: Ob die Zustandsgleichung mit `SUCHTOLERANZ` statt
+            `STANDARD_TOLERANZ` geloest wird. Voreinstellung `True`: Das ist
+            der Lauf, nicht die Pruefung. Gemessen 1,62-mal schneller bei
+            einem um 0,02 Prozent abweichenden Entwurf; die Zahlen stehen
+            bei `SUCHTOLERANZ`. Zum Nachrechnen eines Laufs auf acht Stellen
+            `False` setzen.
 
         Die uebrigen Argumente stehen bei den Funktionen, an die sie
         durchgereicht werden.
@@ -228,7 +242,11 @@ def fuehre_lauf_aus(
     k = konstanten if konstanten is not None else Konstanten()
     kette = baue_entwurfskette(aufgabe, beta_start=k.beta(erste_iteration))
     funktionale = baue_funktionale(
-        aufgabe, kette, verfahren=verfahren, mit_festigkeit=mit_festigkeit
+        aufgabe,
+        kette,
+        verfahren=verfahren,
+        mit_festigkeit=mit_festigkeit,
+        suche_grob=suche_grob,
     )
     ergebnis = optimiere(
         funktionale,

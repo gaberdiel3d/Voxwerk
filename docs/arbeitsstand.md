@@ -2566,7 +2566,7 @@ Der Befund steht als Warnung im Quelltext.
 
 | Punkt | wann | Begründung |
 |---|---|---|
-| Adaptive Löser-Toleranz statt fester 1e-8, dazu Warmstart | als Nächstes | 1,62x gemessen, Entwurf unverändert, Konzept erlaubt es (`[A]`) |
+| ~~Adaptive Löser-Toleranz statt fester 1e-8, dazu Warmstart~~ | **erledigt 25.10.2026**, siehe unten | 1,62x gemessen, Entwurf unverändert, Konzept erlaubt es (`[A]`) |
 | Rückwärtsweg des Brückenterms | danach | Mit 13,3 s jetzt der größte Posten der Kette. Er streut je Paar über die ganze Spanne zurück und bleibt `O(S^3)` |
 | **Getrennte Netze (MTOP)**: FE grob, Dichte und Fertigungsregel fein | Konzeptänderung, zuerst vorschlagen | Nguyen und Paulino (2010). Der einzige Hebel, der die Elementzahl selbst angreift (Faktor 27). Die Drittelregel koppelt heute bewusst beides. **Vorbehalt:** Für den Überhangfilter nach Langelaar ist keine Arbeit gefunden worden, die ihn mit MTOP verbindet -- er müsste auf dem feinen Netz bleiben und wäre dann der Engpass |
 | Was MMA bei 270.525 Entwurfsvariablen kostet | vor der MTOP-Planung | Nie gemessen. Bisher ging die Zeit so überwiegend in den Löser, dass es nicht auffiel |
@@ -2582,3 +2582,52 @@ wären das gut zwei Stunden -- wir brauchen sieben. Wir sind also etwa Faktor
 drei von einer guten Referenzimplementierung entfernt, nicht Faktor achtzig.
 **Fünf Minuten bei 1 mm Elementkante schafft nach dieser Literatur niemand**;
 der Weg dorthin führt über die Elementzahl, nicht über den Löser.
+
+### Suchtoleranz und Warmstart (25.10.2026, eingebaut)
+
+Umgesetzt wie vorgemerkt, mit der Messung an der **eingebauten** Fassung
+(nicht am Spike, der `AmgLoeser.solve` global ersetzt hatte). Bauteil aus
+`examples`, 3 mm Voxelkante, 15.741 Elemente, 40 Iterationen, mit
+Festigkeitsbedingung:
+
+| Fall | Zeit | Krylov gesamt | je Lösung | Nachgiebigkeit | Volumen | grau |
+|---|---|---|---|---|---|---|
+| scharf (wie bisher) | 163,9 s | 2426 | 29,6 | 9,510673 | 0,4996 | 0,2656 |
+| grob 1e-4 und warm | **100,4 s** | 1065 | 13,0 | 9,515454 | 0,4997 | 0,2671 |
+
+**Faktor 1,63.** Die 163,9 s sind bereits mit dem schnelleren Brückenterm
+gemessen; vor beiden Änderungen waren es 181,9 s.
+
+**Der Entwurf ist nicht bitgleich, und das ist zu sagen.** Das Dichtefeld
+weicht im Mittel um 0,0037 ab, im Höchstfall um 0,3604, und **69 von 15.741
+Zellen** weichen um mehr als 0,1 ab. Das ist kein Fehler, sondern ein
+anderer Weg durch dieselbe Landschaft: Die Nachgiebigkeit unterscheidet sich
+um 0,05 Prozent, der Volumenanteil um 0,0001. Zum Vergleich steht weiter
+oben im Arbeitsstand, dass zwischen einem 150er- und einem 250er-Lauf
+0,36 Prozent liegen -- die Streuung des Verfahrens selbst ist also größer
+als das, was die Lockerung hinzufügt.
+
+**Wo die Lockerung ausdrücklich nicht hinreicht:**
+
+- `nachrechnung.py` und `planer.py` fordern keine Toleranz an und rechnen
+  damit weiter auf `STANDARD_TOLERANZ`. Zwei Tests in
+  `test_suchtoleranz.py` lesen den Quelltext dieser Module und schlagen an,
+  wenn dort je `SUCHTOLERANZ` auftaucht. Was im Bericht steht, soll nicht so
+  grob sein wie die Suche
+- `baue_funktionale` bleibt voreingestellt scharf (`suche_grob=False`). Wer
+  es unmittelbar aufruft, prüft meist etwas, und ein Differenzenquotient auf
+  einer bis 1e-4 gelösten Gleichung misst das Rauschen des Lösers statt der
+  Ableitung. Nur `fuehre_lauf_aus` schaltet es ein
+
+**Warum 1e-4 und nicht 1e-2** (gemessen nochmals ein Drittel schneller): Der
+Abstand zur geprüften Genauigkeit wären vier Größenordnungen, und das
+Residuum läge nur noch eine Stelle unter dem, was die Spannungsauswertung
+tragen muss. Der Gewinn rechtfertigt das nicht.
+
+**Der Warmstart** sitzt bei `Funktionale`, nicht beim Löser: Der wird je
+Iteration neu gebaut, weil die Matrix sich geändert hat. Die Marke
+unterscheidet den Zustand eines Lastfalls von der adjungierten Aufgabe der
+Festigkeitsbedingung -- beide zu verwechseln wäre schlimmer als gar kein
+Startwert.
+
+2099 Tests grün (2080 vorher, 19 neue), ruff sauber.

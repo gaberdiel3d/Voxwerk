@@ -71,6 +71,7 @@ def festigkeit_und_ableitung(
     loeser=None,
     loesungen: Sequence[np.ndarray] | None = None,
     nur: str = "beide",
+    warmstart=None,
 ) -> tuple[list[Bedingungswert], list[np.ndarray]]:
     """Wert und Ableitung jeder Festigkeitsbedingung nach der Dichte.
 
@@ -94,6 +95,10 @@ def festigkeit_und_ableitung(
         nur: Welcher Anteil der Ableitung gebildet wird. "beide" ist der
             Normalfall; "unmittelbar" und "mittelbar" dienen den Tests, die
             jeden Anteil einzeln pruefen.
+        warmstart: Gedaechtnis fuer die adjungierte Loesung, als Startvektor
+            der naechsten Iteration (siehe `fem.loeser.Warmstart`). Ohne
+            Angabe beginnt jede Loesung bei null -- so rechnet jeder Aufruf
+            ausserhalb der Optimierungsschleife.
 
     Returns:
         Je Lastfall der Bedingungswert und die Ableitung nach der Dichte,
@@ -134,7 +139,7 @@ def festigkeit_und_ableitung(
 
     werte: list[Bedingungswert] = []
     ableitungen: list[np.ndarray] = []
-    for bedingung, u in zip(bedingungen, loesungen, strict=True):
+    for nummer, (bedingung, u) in enumerate(zip(bedingungen, loesungen, strict=True)):
         # Die unskalierte Spannung: sie haengt nur an u, nicht an rho.
         roh = elementspannungen(operator, u)  # (nel, 6)
         wert = bedingung.auswerten(roh * s_spannung[:, None], nachfuehren=nachfuehren)
@@ -159,7 +164,12 @@ def festigkeit_und_ableitung(
             # Gelagerte Freiheitsgrade tragen nichts: Dort ist u vorgegeben.
             dg_du[operator.gesperrte_dofs] = 0.0
 
-            lam = loeser.solve(-dg_du)
+            lam = loeser.solve(
+                -dg_du,
+                start=None if warmstart is None else warmstart.start("adjungiert", nummer),
+            )
+            if warmstart is not None:
+                warmstart.merke("adjungiert", nummer, lam)
             ableitung += d_s_steif * operator.elementenergie(lam, u)
 
         werte.append(wert)

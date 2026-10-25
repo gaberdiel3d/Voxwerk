@@ -146,9 +146,19 @@ class FEOperator:
             )
         return self._ohne_lager(self._pruefe_skalierung(skalierung))
 
-    def faktorisieren(self, k: sp.spmatrix, verfahren: str = "automatisch") -> Loeser:
-        """Bereitet einen Loeser fuer die Matrix vor."""
-        return waehle_loeser(k, self.gitter.knotenkoordinaten(), verfahren)
+    def faktorisieren(
+        self,
+        k: sp.spmatrix,
+        verfahren: str = "automatisch",
+        toleranz: float | None = None,
+    ) -> Loeser:
+        """Bereitet einen Loeser fuer die Matrix vor.
+
+        Ohne `toleranz` gilt `STANDARD_TOLERANZ`. Die Optimierungsschleife
+        reicht `SUCHTOLERANZ` durch; Nachrechnung und Planer tun das
+        bewusst nicht (siehe die Begruendung bei `SUCHTOLERANZ`).
+        """
+        return waehle_loeser(k, self.gitter.knotenkoordinaten(), verfahren, toleranz)
 
     def elementenergie(self, u: np.ndarray, zweite: np.ndarray | None = None) -> np.ndarray:
         """`u_e^T K_e,0 v_e` je Element, Form (nel,). Ohne `zweite` ist `v = u`.
