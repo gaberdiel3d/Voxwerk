@@ -28,6 +28,31 @@ GRENZE_DIREKT_NDOF = 12_000
 STANDARD_TOLERANZ = 1e-8
 STANDARD_MAXIT = 2000
 
+# **Der Keim, mit dem die AMG-Hierarchie entsteht.**
+#
+# `pyamg.smoothed_aggregation_solver` glaettet die Prolongation mit Jacobi
+# und braucht dafuer den Spektralradius. `approximate_spectral_radius`
+# schaetzt ihn mit Lanczos und nimmt dazu laut eigener Dokumentation "a
+# random initial guess", wenn keiner uebergeben wird. Der geschaetzte
+# Radius schwankt leicht, damit die Daempfung, damit der ganze weitere Weg.
+#
+# Gemessen an einem eingespannten Quader, dreimal geloest:
+#
+#   ohne Keim   0,037691919403119493 / ...195 / ...542
+#   mit Keim    0,037691919403119473  (dreimal gleich)
+#
+# Fuer sich genommen sind das 1e-16. Das Abbruchkriterium der Schleife
+# liegt aber mit 5e-3 im Bereich seiner eigenen Schwankung -- zwei
+# Durchgaenge desselben Laufs brachen bei 113 und bei 114 Iterationen ab
+# und endeten zwei Prozent auseinander. Aufgefallen ist es, weil ein
+# Vergleich zweier Einstellungen dadurch wertlos wurde.
+#
+# CLAUDE.md verlangt "Zufall nur mit festem Seed". Das galt fuer den
+# eigenen Code; hier unterlief es eine Abhaengigkeit.
+#
+# **Die Zahl selbst ist beliebig** -- gebraucht wird, dass sie feststeht.
+LOESER_KEIM = 0
+
 # **Womit die Optimierung sucht, nicht womit sie nachweist.** Das Konzept
 # fuehrt die Loeser-Toleranz als interne Konstante mit [A] ("Startwerte,
 # M2 stimmt sie ab"). Abgestimmt wurde sie am Bauteil aus `examples`,
@@ -157,7 +182,23 @@ class AmgLoeser:
                 f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
             )
         self._matrix = sp.csr_matrix(k)
-        self._hierarchie = pyamg.smoothed_aggregation_solver(self._matrix, B=moden)
+        # **Der Keim wird gesetzt und danach zurueckgegeben.** pyamg greift
+        # auf die Vorgabequelle von NumPy zu; sie dauerhaft umzustellen
+        # waere ein Eingriff in den Zufall des Aufrufers, und das Konzept
+        # verlangt reine Funktionen ohne globalen Zustand. Gesichert wird
+        # deshalb der Zustand, nicht nur der Keim.
+        #
+        # **NPY002 gilt hier nicht**, und das ist keine Bequemlichkeit: Ruff
+        # verlangt zu Recht `np.random.Generator` statt der alten globalen
+        # Quelle -- aber pyamg greift genau auf diese zu, und ein eigener
+        # Generator bliebe wirkungslos. Zu steuern ist die Quelle, die die
+        # Abhaengigkeit benutzt, nicht die, die uns lieber waere.
+        zustand = np.random.get_state()  # noqa: NPY002
+        try:
+            np.random.seed(LOESER_KEIM)  # noqa: NPY002
+            self._hierarchie = pyamg.smoothed_aggregation_solver(self._matrix, B=moden)
+        finally:
+            np.random.set_state(zustand)  # noqa: NPY002
         self._toleranz = toleranz
         self._maxit = maxit
         self.iterationen: int | None = None

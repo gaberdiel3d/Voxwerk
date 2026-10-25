@@ -2732,3 +2732,71 @@ größte Posten**, und die nächsten Schritte liegen dort.
 | Was MMA bei 270.525 Variablen kostet | Nie gemessen; bisher ging die Zeit so überwiegend in den Löser, dass es nicht auffiel. Vor der MTOP-Planung zu klären |
 | Weniger Ankerpaare | Der verbleibende Hebel im Filter, aber eine Konzeptfrage: Das Konzept verlangt **alle** Paare mit `(a+b)·|d|·h <= L` |
 | MTOP | Als **eigener Genauigkeitsversuch** gegen den vollen 1-mm-Lauf, nicht als "dasselbe, nur schneller". Zu vergleichen: Nachgiebigkeit je Lastfall, Festigkeitsindex **und sein Ort**, Volumen, binarisierte Topologie, und das Ergebnis nach einer abschließenden feinen FE-Rechnung. Bei `d_min = 6 mm` und 3-mm-Elementen liegen nur zwei Elemente über der Mindestdicke -- Schublocking ist zu prüfen |
+
+### Fehler 62: Der Löser würfelte, und niemand hat es gesehen
+
+**Wie es aufgefallen ist.** Beim Nachholen der Festigkeitsprüfung für die
+Suchtoleranz liefen zwei Durchgänge desselben Skripts mit derselben
+Einstellung auseinander:
+
+| | Durchgang 1 | Durchgang 2 |
+|---|---|---|
+| Iterationen | 113 | 114 |
+| Nachgiebigkeit | 8,133350 | 8,133547 |
+
+Gleiche Eingaben, gleicher Code. Damit war der Vergleich, den ich gerade
+führte, wertlos -- ein Teil der gemessenen Abweichung kam nicht von der
+Einstellung, sondern von nichts.
+
+**Woher der Zufall kam.** `pyamg.smoothed_aggregation_solver` glättet die
+Prolongation mit Jacobi und braucht dafür den Spektralradius.
+`approximate_spectral_radius` schätzt ihn mit Lanczos und nimmt dazu laut
+eigener Dokumentation "a random initial guess", wenn keiner übergeben
+wird. Der geschätzte Radius schwankt, damit die Dämpfung, damit der ganze
+weitere Weg.
+
+Gemessen an einem eingespannten Quader, dreimal gelöst:
+
+    ohne Keim   0,037691919403119493 / ...195 / ...542
+    mit Keim    0,037691919403119473  (dreimal gleich)
+
+**Warum aus 1e-16 zwei Prozent werden.** Das Abbruchkriterium liegt mit
+5e-3 im Bereich seiner eigenen Schwankung -- `rms|dx|` endet bei 0,004 bis
+0,005. Das stand seit dem 13.10.2026 als bekannte Empfindlichkeit in der
+Vormerkliste ("Abbruchbedingung über mehrere Iterationen halten"). Eine
+Iteration früher oder später zu stoppen macht aus dem Rundungsunterschied
+einen sichtbaren.
+
+**Nicht BLAS.** Der erste Verdacht war die Mehrfädigkeit der
+Vektorbibliothek. Mit `OMP_NUM_THREADS=1` blieb die Streuung aber
+bestehen; sie ist erst mit dem Keim verschwunden.
+
+**Was daran falsch war, über die Streuung hinaus:**
+
+- CLAUDE.md verlangt "Zufall nur mit festem Seed". Die Regel galt für den
+  eigenen Code; hier hat eine Abhängigkeit sie unterlaufen
+- Die Zusage der **bitgenauen Fortsetzung** war nie erfüllbar. Nicht
+  einmal zwei durchgehende Läufe stimmten überein. Die Checkpoint-Tests
+  haben es nicht gesehen, weil sie unterhalb von `GRENZE_DIREKT_NDOF`
+  rechnen und damit den direkten Löser bekommen -- **dieselbe Lücke**, die
+  zwei Stunden vorher schon beim Warmstart zugeschlagen hatte
+- Alle bis dahin gemessenen Vergleichszahlen waren belastet: Wie viel der
+  "0,05 Prozent" bei der Suchtoleranz von der Toleranz kam und wie viel
+  vom Abbruchpunkt, ließ sich nicht trennen
+
+**Behoben.** `LOESER_KEIM` wird vor dem Hierarchieaufbau gesetzt und der
+Zustand der Zufallsquelle danach **zurückgegeben**. Dauerhaft umzustellen
+wäre ein Eingriff in den Zufall des Aufrufers und gegen die Konzeptregel
+reiner Funktionen; zwei Tests prüfen, dass nichts nach außen dringt.
+`NPY002` ist dort begründet abgeschaltet: Ruff verlangt zu Recht einen
+eigenen `Generator`, aber pyamg greift auf die alte globale Quelle zu, und
+ein eigener Generator bliebe wirkungslos.
+
+Nachgemessen, dreimal derselbe Lauf: **Spanne 0,00 Prozent, Dichtefeld
+bitgleich** -- vorher 1,2e-10 Prozent scharf und 5,0e-06 Prozent grob.
+
+**Lektion.** Zwei Durchläufe desselben Versuchs sind kein Luxus. Ohne den
+zweiten hätte ich die Streuung des Verfahrens der Änderung zugeschrieben,
+die ich gerade prüfte -- und zwar in die Richtung, die mir recht gegeben
+hätte. Bei jeder Messung, die zwei Einstellungen vergleicht, gehört die
+Wiederholung derselben Einstellung dazu.
