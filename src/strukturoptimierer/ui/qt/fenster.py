@@ -588,7 +588,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # das Harmloseste: Ein Klick zum Markieren verschiebt nichts, und
         # wer mit gedrückter Taste zieht, verschiebt das Bild statt es zu
         # verdrehen.
-        self.ansicht.enable_custom_trackball_style(**MAUSBELEGUNG)
+        # **Die linke Taste fasst die Kamera nicht an.** Siehe
+        # `ui/qt/kamera.py` -- pyvistas Belegungen kennen kein
+        # "nichts tun", und geschoben wurde das Teil trotzdem.
+        from strukturoptimierer.ui.qt.kamera import setze_markierstil
+
+        self._kamerastil = setze_markierstil(self.ansicht)
 
         # **Die Fläche unter dem Zeiger hervorheben**, aber nicht bei
         # jeder Mausbewegung: Erst wenn der Zeiger kurz stehenbleibt,
@@ -655,7 +660,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         from strukturoptimierer.ui.qt.szene import (
             FARBE_UNTER_ZEIGER,
             faerbe_flaechen,
-            setze_farben_zurueck,
         )
 
         if self._markierung == AUS or self._system is None:
@@ -663,8 +667,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         treffer = self._picke()
         if treffer is None:
             if self._hoverflaeche is not None:
-                setze_farben_zurueck(self.ansicht)
-                self._zeige_markierungen()
+                self._stelle_grundfarben_her()
                 self._hoverflaeche = None
                 self.ansicht.render()
             return
@@ -676,7 +679,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if marke == self._hoverflaeche:
             return
 
-        setze_farben_zurueck(self.ansicht)
+        # **Von der Grundfarbgebung aus, nicht von null.** Vorher setzte
+        # der Hover alle Farben zurueck -- und loeschte damit die
+        # Markierungen, bis etwas anderes sie neu malte.
+        self._stelle_grundfarben_her()
         faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), FARBE_UNTER_ZEIGER)
         self._hoverflaeche = marke
         self.ansicht.render()
@@ -1538,6 +1544,42 @@ class Hauptfenster(QtWidgets.QMainWindow):
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
         self._zeige_was_fehlt()
 
+    def _merke_grundfarben(self) -> None:
+        """Haelt die Farben fest, wie sie ohne Hover aussehen.
+
+        Der Hover faerbt nur eine Flaeche um und muss danach den
+        vorigen Stand wiederherstellen. Ihn jedes Mal neu zu berechnen
+        hiesse, alle Markierungen neu zu bestimmen -- gemessen 22,6 ms
+        allein fuer das Drehen des Netzes.
+        """
+        akteur = self.ansicht.actors.get("bauteil")
+        if akteur is None:
+            self._grundfarben = None
+            return
+        from strukturoptimierer.ui.qt.szene import FARBFELD
+
+        netz = akteur.mapper.dataset
+        if FARBFELD in netz.cell_data:
+            self._grundfarben = np.array(netz.cell_data[FARBFELD], copy=True)
+
+    def _stelle_grundfarben_her(self) -> None:
+        """Setzt die gemerkten Farben zurueck -- ein Kopiervorgang."""
+        from strukturoptimierer.ui.qt.szene import FARBFELD, setze_farben_zurueck
+
+        akteur = self.ansicht.actors.get("bauteil")
+        gemerkt = getattr(self, "_grundfarben", None)
+        if akteur is None:
+            return
+        netz = akteur.mapper.dataset
+        if gemerkt is None or FARBFELD not in netz.cell_data:
+            setze_farben_zurueck(self.ansicht)
+            return
+        if len(gemerkt) != netz.n_cells:
+            setze_farben_zurueck(self.ansicht)
+            return
+        netz.cell_data[FARBFELD][:] = gemerkt
+        netz.Modified()
+
     def _zeige_markierungen(self) -> None:
         """Die vorgemerkten Lager, Kraefte und Zonen ins Bild.
 
@@ -1554,15 +1596,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 zeichne_markierungen(
                     self.ansicht,
                     self.vorschau.system,
-                    self.vorschau.geometrie,
                     self.aktuelle_konfiguration(),
-                    flaechennummer=getattr(self.vorschau.geometrie, "flaechennummer", None),
+                    *self._gedrehtes_netz(),
+                    wissen=self._flaechenwissen(*self._gedrehtes_netz()),
                 )
             )
         except (ValueError, RuntimeError) as fehler:
             # Eine Markierung, die sich nicht zeichnen laesst, darf das
             # Bild nicht wegnehmen -- sie steht trotzdem in der Liste.
             self._protokolliere(f"Markierung nicht darstellbar: {fehler}")
+        self._merke_grundfarben()
+        self._hoverflaeche = None
 
     def _zeige_modell(self) -> None:
         """Bauteil, geschützte Bereiche, Lager und Kräfte -- siehe `szene`."""
@@ -1900,20 +1944,22 @@ class Hauptfenster(QtWidgets.QMainWindow):
         netz = picker.GetDataSet()
         if zelle < 0 or netz is None:
             return None
-        normalen = netz.GetCellData().GetNormals()
-        if normalen is None:
-            import pyvista as pv
-
-            flaeche = (
-                pv.wrap(netz)
-                .extract_surface()
-                .compute_normals(cell_normals=True, point_normals=False)
-            )
-            normale = flaeche.cell_normals[min(zelle, flaeche.n_cells - 1)]
-        else:
-            normale = normalen.GetTuple(zelle)
+        # **Die Normale rechnen wir selbst.** Vorher wurde das ganze
+        # Netz durch `extract_surface().compute_normals()` geschickt --
+        # gemessen 22,6 ms am groben Testteil, und zwar bei **jeder**
+        # Mausbewegung. Aus einem Dreieck sind es 0,036 ms.
         self._letzte_zelle = int(zelle)
-        return picker.GetPickPosition(), normale
+        return picker.GetPickPosition(), self._normale_von(int(zelle))
+
+    def _normale_von(self, zelle: int):
+        """Die Flaechennormale eines Dreiecks des Bauteilnetzes."""
+        punkte, dreiecke = self._gedrehtes_netz()
+        if not 0 <= zelle < len(dreiecke):
+            return (0.0, 0.0, 1.0)
+        ecken = punkte[dreiecke[zelle]]
+        normale = np.cross(ecken[1] - ecken[0], ecken[2] - ecken[0])
+        laenge = float(np.linalg.norm(normale))
+        return (0.0, 0.0, 1.0) if laenge < 1e-12 else tuple(normale / laenge)
 
     def _frage_nach_namen(self, was: str, vorschlag: str) -> str | None:
         """Ein Name gehoert dazu -- er steht spaeter in der Datei."""
