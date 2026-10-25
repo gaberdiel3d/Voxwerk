@@ -2923,18 +2923,18 @@ Gemessen am Bauteil aus , 318.087 Elemente, 8 Iterationen:
 | 10 | 1,89 s | ~34 | 54,3 s |
 
 Die Krylov-Zahl waechst ungefaehr so schnell, wie der gesparte Aufbau
-einbringt. , weil die Alterung dort noch gemessen ist.
+einbringt. `HOECHSTALTER = 5`, weil die Alterung dort noch gemessen ist.
 
 **Die Falle, und sie hat beim ersten Versuch zugeschlagen:**
- loest gegen die Matrix, aus der die Hierarchie
+`hierarchie.solve(b)` loest gegen die Matrix, aus der die Hierarchie
 gebaut wurde -- die **alte**. Residuum 1,5. Eine gehaltene Hierarchie
-geht deshalb nur als  in ; geloest wird gegen
+geht deshalb nur als `M` in `scipy.sparse.linalg.cg`; geloest wird gegen
 die aktuelle Matrix. Die Sicherheit liegt aber nicht in der
 Neuaufbauregel, sondern in der Pruefung des echten Residuums, die es
 schon gab: Eine zu alte Hierarchie macht die Rechnung langsam, nicht
 falsch.
 
-Unterhalb von  greift es nicht -- dort waehlt
+Unterhalb von `GRENZE_DIREKT_NDOF` greift es nicht -- dort waehlt
  die direkte Zerlegung. Daran habe ich diesmal von
 vornherein gedacht; zwei Fehler an einem Tag haben gelehrt, dass die
 Testbasis fast ganz in diesem Bereich liegt.
