@@ -36,3 +36,6 @@ condaenv.*.requirements.txt
 
 # Arbeitsordner der Spikes (Zwischenergebnisse, keine Quellen)
 spikes/_*/
+
+# Messaufbau aus der Versionsgeschichte, kein Quelltext
+.lauf_claude.yaml

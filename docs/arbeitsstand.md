@@ -2424,3 +2424,161 @@ Stand 15.10.2026, nach M6 und der Durchsicht:
   wirklich ausgefuehrt und nicht nur behauptet (Fehler 43)
 - 25 Umgebungspruefungen bestanden
 - Dichtefilter bei 153.600 Elementen: 28 MB, 8,8 ms je Richtung
+
+---
+
+## Wo die Rechenzeit wirklich hingeht (25.10.2026)
+
+Anlass: Der Nutzer meldet 175,53 s je Iteration und rund sieben Stunden für
+sein Bauteil (`examples/Test 1.step`, 1 mm Voxelkante, 318.087 Elemente) --
+"so ein Teil dauert in Solid Edge oder Siemens NX maximal 5 Minuten". Vorher
+war nie aufgeschlüsselt worden, wohin die Zeit einer Iteration geht; die
+bisherigen Messungen galten einzelnen Bausteinen.
+
+### Warum die Voxelgröße bei 1 mm feststeckt
+
+Kein Fehler der Oberfläche. Die Schieberobergrenze ist
+`min_durchmesser_xy_mm / 3` (Drittelregel, Konzept "Prüfungen vor dem
+Rechnen"), und im Druckerprofil des Nutzers steht `min_durchmesser_xy_mm: 3`.
+Die Statik wird damit 27-mal feiner gerechnet, als die Lastpfade es
+verlangen, nur damit eine **Fertigungsregel** aufgeht. Das ist der eigentliche
+Befund hinter den sieben Stunden.
+
+### Die Aufschlüsselung einer Iteration
+
+Gemessen mit `scratchpad/wohin_die_zeit.py` am Bauteil des Nutzers:
+
+| Teil | 3 mm (15.741 El.) | 2 mm (46.800 El.) |
+|---|---|---|
+| AMG-Hierarchie neu aufbauen | 1,14 s (27 %) | 4,72 s (35 %) |
+| CG-Lösen, Zustand | 1,62 s (38 %) | 4,20 s (31 %) |
+| Festigkeit und Adjungierte | 1,35 s (32 %) | 3,49 s (26 %) |
+| Kette, Zusammenbau, Ableitung | 0,17 s | 1,01 s |
+| **je Iteration** | **4,28 s** | **13,43 s** |
+
+Rund 287 Mikrosekunden je Element -- das trifft die 175 s des Nutzers.
+
+### Was gemessen wurde und **nicht** trägt
+
+- **Matrixfrei statt CSR.** Auf einem Würfelgitter haben alle Elemente
+  dieselbe Elementmatrix; `K u` lässt sich als dichtes Produkt
+  `(nel, 24) x (24, 24)` schreiben. Erwartet war der BLAS-Gewinn über alle
+  Kerne, gemessen sind **1,0 bis 1,2x**: Das Produkt ist bandbreiten-, nicht
+  rechenbegrenzt, und `bincount` läuft einkernig. Es spart nur Speicher
+  (90 auf 9 MiB). Die Literatur (TOP3D-XL) nutzt matrixfrei ebenfalls vor
+  allem **wegen des Speichers**, nicht wegen der Geschwindigkeit
+- **Andere AMG-Einstellungen.** Jacobi-Glätter halbiert den V-Zyklus
+  (122 auf 65 ms), verdoppelt aber die CG-Zahl (27 auf 54) -- netto
+  schlechter. Aggressive Vergröberung ist dreimal schlechter, ohne
+  Nahnullraum viermal. Die Operatorkomplexität liegt schon bei 1,16; die
+  heutige Einstellung ist nicht zu schlagen
+- **Präfixsummen im Brückenterm.** Siehe unten -- an der Numerik gescheitert
+- **GPU.** Die gesamte schnelle Literatur 2024 bis 2026 läuft über
+  CuPy/CUDA. Der Rechner des Nutzers hat eine AMD Radeon RX 5700; der Weg
+  ist damit zu
+
+### Was gemessen wurde und trägt
+
+**Die Löser-Toleranz.** Ganzer Lauf, 40 Iterationen, 3 mm
+(`scratchpad/toleranz_ganzer_lauf.py`, `scratchpad/warmstart.py`):
+
+| Fall | Zeit | Krylov je Lösung | Nachgiebigkeit |
+|---|---|---|---|
+| kalt, 1e-8 (heute) | 181,9 s | 33,9 | 9,510673 |
+| kalt, 1e-4 | 125,2 s | 18,7 | 9,508738 |
+| warm, 1e-8 | 165,8 s | 30,7 | 9,510673 |
+| **warm, 1e-4** | **112,2 s** | 14,8 | 9,515395 |
+| warm, 1e-3 | 99,5 s | 10,0 | 9,513351 |
+
+Volumen und Grauanteil bleiben gleich, die Nachgiebigkeit weicht um
+höchstens 0,05 Prozent ab. Zusammen **1,62x**. Das Konzept erlaubt es
+ausdrücklich: Die Löser-Toleranz steht dort als interne Konstante mit `[A]`
+("Startwerte, M2 stimmt sie ab").
+
+Das deckt sich mit Amir, Aage und Lazarov (2014), die denselben Faktor 2
+messen (364 auf 183 s bei einem 3D-Kragarm) und eine **adaptive** Fassung
+vorschlagen: grob rechnen, solange der Entwurf sich noch stark ändert, genau
+erst zum Schluss. Amir (IJNME 2021) zeigt dasselbe mit
+Spannungsnebenbedingungen -- unser Fall -- mit 80 Prozent weniger
+Krylov-Iterationen.
+
+**Die AMG-Hierarchie über mehrere Iterationen halten.** Als
+Vorkonditionierer für die neue Matrix (nicht `hierarchie.solve`, das löst die
+**alte** -- erster Versuch, Residuum 1,5). Die CG-Zahl wächst langsam:
+27 / 31 / 33 / 36 / 41 / 51 nach 0 / 1 / 3 / 5 / 10 / 20 Entwurfsschritten.
+Netto rund 1,2x.
+
+### Der Überhangfilter ist bei feinem Netz der zweite Engpass
+
+Gemessen mit `scratchpad/kette_fein.py` und `scratchpad/brueckenpreis.py`:
+
+| Voxel | Elemente | Abstandspaare | Kette je Iteration | ohne Brückenterm |
+|---|---|---|---|---|
+| 3,0 mm | 15.741 | 8 | 104 ms | 14 ms |
+| 1,5 mm | 101.764 | 42 | 2.653 ms | 68 ms |
+| 1,0 mm | 318.087 | 132 | 29.687 ms | 263 ms |
+
+Der Brückenterm kostet bei 1 mm **das 113-fache** des übrigen Filters. Grund:
+Die Zahl der Abstandspaare wächst mit `(L/h)^2`, und `_brueckenkandidat` baute
+für **jedes** Paar `2 + (a+b-1)` verschobene Felder neu auf. In Summe
+`O(h^-6)`.
+
+**Behoben** (siehe `Brueckenvorrat` in `manufacturing/ueberhang.py`): Je
+Richtung gibt es nur `2S-1` verschiedene Verschiebungen. Werden sie einmal
+gerechnet und in **derselben Reihenfolge** aufsummiert, ist das Ergebnis
+bitgleich. Gemessen am Bauteil des Nutzers bei 1 mm:
+
+| | vorher | nachher |
+|---|---|---|
+| Kette vorwärts | 6.927 ms | 2.326 ms (2,98x) |
+| Kette rückwärts | 23.120 ms | 13.308 ms (1,74x) |
+| **je Iteration** | **30.047 ms** | **15.634 ms (1,92x)** |
+
+### Fehler 61: Präfixsummen und vierzig Zehnerpotenzen
+
+Der erste Ansatz für den Brückenterm waren Präfixsummen -- die Summe über die
+Spanne `v = -(a-1) .. b-1` ist eine Teilsumme, also `O(1)` statt `O(S)` je
+Paar. Die Indizierung war richtig, die Spannensumme für sich genommen auf
+1e-16 genau. Trotzdem war das Gesamtergebnis bis **0,195 daneben**, in 60 von
+583 Zellen.
+
+Grund: Bei P = 40 spannen die Terme `(1-rho)^40` vierzig Zehnerpotenzen. Zwei
+Teilsummen voneinander abzuziehen löscht die kleinen Beiträge vollständig aus
+-- `(1 + 1e-20) - 1` ist exakt 1. Präfixsummen sind bei dieser Streuung
+unbrauchbar, unabhängig davon, wie richtig die Indizes sind.
+
+**Lektion:** Eine Umformung, die mathematisch äquivalent ist, ist es in
+`float64` nicht automatisch. Bei Exponenten dieser Größe entscheidet die
+Summationsreihenfolge, und jede Beschleunigung muss **gegen die alte
+Rechnung** geprüft werden, nicht nur gegen die eigene Vorstellung. Hätte ich
+nur die Laufzeit gemessen, wäre der Fehler als "3x schneller" durchgegangen.
+Der Befund steht als Warnung im Quelltext.
+
+### Wo das Bauteil des Nutzers damit steht
+
+| je Iteration bei 1 mm | heute | nach dem Brückenterm | nach der Toleranz | mit grobem Rechennetz |
+|---|---|---|---|---|
+| Kette | 30,0 s | 15,6 s | 15,6 s | 15,6 s |
+| FE | ~145 s | ~145 s | ~90 s | ~2,5 s |
+| **Summe** | **175 s** | **161 s** | ~106 s | **~18 s** |
+
+### Offen und vorgemerkt
+
+| Punkt | wann | Begründung |
+|---|---|---|
+| Adaptive Löser-Toleranz statt fester 1e-8, dazu Warmstart | als Nächstes | 1,62x gemessen, Entwurf unverändert, Konzept erlaubt es (`[A]`) |
+| Rückwärtsweg des Brückenterms | danach | Mit 13,3 s jetzt der größte Posten der Kette. Er streut je Paar über die ganze Spanne zurück und bleibt `O(S^3)` |
+| **Getrennte Netze (MTOP)**: FE grob, Dichte und Fertigungsregel fein | Konzeptänderung, zuerst vorschlagen | Nguyen und Paulino (2010). Der einzige Hebel, der die Elementzahl selbst angreift (Faktor 27). Die Drittelregel koppelt heute bewusst beides. **Vorbehalt:** Für den Überhangfilter nach Langelaar ist keine Arbeit gefunden worden, die ihn mit MTOP verbindet -- er müsste auf dem feinen Netz bleiben und wäre dann der Engpass |
+| Was MMA bei 270.525 Entwurfsvariablen kostet | vor der MTOP-Planung | Nie gemessen. Bisher ging die Zeit so überwiegend in den Löser, dass es nicht auffiel |
+| Reicht die Iterationszahl? | mit der MTOP-Planung | Bei 3 mm war der Lauf nach 40 von 150 fast konvergiert. Die Hochrechnung des Nutzers nennt 150 |
+| Wie viele Elemente rechnet Solid Edge wirklich? | beim nächsten Lauf des Nutzers | Zwei Läufe mit 0,2 und 0,5 mm entscheiden es ohne jede Innenansicht: Wäre es die Elementkante, müsste der grobe Lauf rund 15-mal schneller sein. Eine Siemens-Patentschrift beschreibt für den Generative-Design-Löser ausdrücklich ein **gröberes** Voxelnetz bei genau aufgebrachten Randbedingungen |
+
+### Vergleichsmaßstab aus der Literatur
+
+Amir, Aage und Lazarov (2014), MATLAB auf einem Einzelkern: 80x40x40 =
+128.000 Elemente, 50 Entwurfszyklen in **unter 15 Minuten**, 18,4
+MGCG-Iterationen je Zyklus. Auf 318.087 Elemente und 150 Iterationen skaliert
+wären das gut zwei Stunden -- wir brauchen sieben. Wir sind also etwa Faktor
+drei von einer guten Referenzimplementierung entfernt, nicht Faktor achtzig.
+**Fünf Minuten bei 1 mm Elementkante schafft nach dieser Literatur niemand**;
+der Weg dorthin führt über die Elementzahl, nicht über den Löser.
