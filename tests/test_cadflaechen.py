@@ -109,6 +109,7 @@ class TestWasNichtPassenDarf:
         with pytest.raises(ValueError, match="Flächennummern"):
             sammle_flaechenwissen(punkte, dreiecke, flaechennummer=np.array([0, 1]))
 
+
 class TestEineAuswahlNimmtNurIhreFlaeche:
     """Der Rand einer Bohrung berührt die Flächen daneben.
 
@@ -125,9 +126,7 @@ class TestEineAuswahlNimmtNurIhreFlaeche:
     def _netz(self, geladen):
         punkte = np.asarray(geladen.netz.vertices, dtype=np.float64)
         dreiecke = np.asarray(geladen.netz.faces, dtype=np.int64)
-        wissen = sammle_flaechenwissen(
-            punkte, dreiecke, flaechennummer=geladen.flaechennummer
-        )
+        wissen = sammle_flaechenwissen(punkte, dreiecke, flaechennummer=geladen.flaechennummer)
         return punkte, dreiecke, wissen
 
     def _dreiecke(self, geladen, angabe, art):

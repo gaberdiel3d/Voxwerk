@@ -260,9 +260,7 @@ def zeichne_markierungen(
         getroffen: list[np.ndarray] = []
         for angabe in angaben:
             auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
-            getroffen.append(
-                _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen)
-            )
+            getroffen.append(_dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen))
         alle = np.unique(np.concatenate(getroffen)) if getroffen else np.zeros(0, dtype=np.int64)
         gezeigt[art] = faerbe_flaechen(ansicht, alle, farbe)
 
