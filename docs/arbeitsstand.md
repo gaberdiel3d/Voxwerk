@@ -2728,7 +2728,7 @@ größte Posten**, und die nächsten Schritte liegen dort.
 
 | Punkt | Begründung |
 |---|---|
-| Festigkeit und Binarisierung für die Suchtoleranz vergleichen | Belegt sind bisher nur Nachgiebigkeit und Volumen. Lokale Spannungen können auf die 69 geänderten Zellen empfindlicher reagieren als die globale Nachgiebigkeit. Ohne das heißt der Befund: "kein Hinweis auf einen Fehler in Zielfunktion und Volumen", nicht "gleichwertig" |
+| ~~Festigkeit und Binarisierung für die Suchtoleranz vergleichen~~ **erledigt 25.10.2026, siehe unten** | Belegt sind bisher nur Nachgiebigkeit und Volumen. Lokale Spannungen können auf die 69 geänderten Zellen empfindlicher reagieren als die globale Nachgiebigkeit. Ohne das heißt der Befund: "kein Hinweis auf einen Fehler in Zielfunktion und Volumen", nicht "gleichwertig" |
 | Was MMA bei 270.525 Variablen kostet | Nie gemessen; bisher ging die Zeit so überwiegend in den Löser, dass es nicht auffiel. Vor der MTOP-Planung zu klären |
 | Weniger Ankerpaare | Der verbleibende Hebel im Filter, aber eine Konzeptfrage: Das Konzept verlangt **alle** Paare mit `(a+b)·|d|·h <= L` |
 | MTOP | Als **eigener Genauigkeitsversuch** gegen den vollen 1-mm-Lauf, nicht als "dasselbe, nur schneller". Zu vergleichen: Nachgiebigkeit je Lastfall, Festigkeitsindex **und sein Ort**, Volumen, binarisierte Topologie, und das Ergebnis nach einer abschließenden feinen FE-Rechnung. Bei `d_min = 6 mm` und 3-mm-Elementen liegen nur zwei Elemente über der Mindestdicke -- Schublocking ist zu prüfen |
@@ -2800,3 +2800,98 @@ zweiten hätte ich die Streuung des Verfahrens der Änderung zugeschrieben,
 die ich gerade prüfte -- und zwar in die Richtung, die mir recht gegeben
 hätte. Bei jeder Messung, die zwei Einstellungen vergleicht, gehört die
 Wiederholung derselben Einstellung dazu.
+
+### Die Suchtoleranz, an der Festigkeit geprüft (25.10.2026)
+
+Die offene Zusage aus dem Commit `73f2fff`: Belegt waren bisher nur
+Nachgiebigkeit und Volumen. Lokale Spannungen können auf geänderte Zellen
+empfindlicher reagieren, und das Urteil "hält / hält nicht" hängt an
+ihnen.
+
+Geprüft am **binarisierten** Ergebnis mit derselben Schwelle wie das
+exportierte Netz, Bauteil aus `examples` bei 3 mm, jeweils bis zur
+Konvergenz. Verglichen werden Auslastung, führende Mode, **Ort** der
+Spitze und wie viele Zellen die Binarisierung anders entscheidet.
+
+| Last | Auslastung | lockere Suche gegen scharf |
+|---|---|---|
+| 100 N | 0,027 | +0,17 %, gleiche Mode, Ort 0,00 mm, 37 Zellen |
+| 1200 N | 0,32 | +0,19 %, gleiche Mode, Ort 0,00 mm, 35 Zellen |
+| 3000 N | 0,79 | **+4,62 %, andere Mode, Ort 39,9 mm, 555 Zellen** |
+
+**Dazwischen lag ein Fehlschluss von mir.** Nach der 3000-N-Messung hatte
+ich die Abweichung der Suchtoleranz zugeschrieben und empfohlen, knapp
+ausgelegte Bauteile nicht mit ihr zu rechnen. Die Toleranzreihe widerlegt
+das:
+
+| Fall | Toleranz | Auslastung | Abw. | Mode | Ortabstand |
+|---|---|---|---|---|---|
+| scharf (Bezug) | 1e-8 | 0,792455 | -- | zug_eben | -- |
+| **scharf + warm** | **1e-8** | 0,829149 | **+4,63 %** | **schub** | 17,2 mm |
+| 1e-6, kalt | 1e-6 | 0,802789 | +1,30 % | schub | 15,3 mm |
+| 1e-6 + warm | 1e-6 | 0,810136 | +2,23 % | zug_eben | 0,00 mm |
+| 1e-5 + warm | 1e-5 | 0,851995 | +7,51 % | schub | 37,2 mm |
+| 1e-4, kalt | 1e-4 | 0,814016 | +2,72 % | schub | 37,2 mm |
+| 1e-4 + warm | 1e-4 | 0,829051 | +4,62 % | schub | 39,9 mm |
+
+Die Werte streuen, sie laufen nicht: 1e-6 liegt bei +2,2 Prozent, 1e-5 bei
++7,5, 1e-4 bei +4,6. Entscheidend ist die zweite Zeile -- ein **Warmstart
+bei 1e-8**, eine Störung im Rundungsbereich, verschiebt das Ergebnis
+genauso weit wie die lockere Toleranz.
+
+### Befund: am Rand der Zulässigkeit ist das Ergebnis nicht robust
+
+Bei 3000 N reicht der Auslastungsbereich bis 1,15, `mit_wechselwirkung`
+liegt über 1, und MMAs Unteroptimierer läuft in seine Iterationsgrenze
+(`itt = 400`). Die Festigkeitsbedingung ist dort kaum noch erfüllbar, die
+Aufgabe steht am Rand des Zulässigen -- und **jede** numerische Störung
+führt in ein anderes lokales Optimum, mit anderem Versagensmode und
+anderer kritischer Stelle.
+
+Das ist eine Eigenschaft der Methode, nicht der Suchtoleranz. Aufgefallen
+ist sie nur, weil hier zum ersten Mal zweimal mit leicht verschiedenen
+Einstellungen gerechnet wurde.
+
+**Für den Nutzer heißt das:** Weist der Bericht eine Auslastung nahe 1
+aus, ist der **Ort** der kritischen Stelle nicht belastbar -- der Wert
+eher. Ob das in den Bericht gehört, ist eine Konzeptfrage und
+vorgemerkt.
+
+### Was die Zusage nun trägt
+
+- Wo die Aufgabe gutartig ist (Auslastung 0,027 und 0,32): Mode, Ort und
+  Auslastung stimmen überein, die Abweichung liegt unter einem Prozent und
+  **unterhalb dessen, was ein Warmstart bei 1e-8 erzeugt**. Die
+  Voreinstellung `suche_grob=True` bleibt
+- Wo sie es nicht ist: Keine Einstellung liefert ein robustes Ergebnis.
+  Das ist kein Grund gegen die lockere Suche, sondern einer für eine
+  Warnung im Bericht
+- Gemessen wurde an **einem** Bauteil bei 3 mm. Für 1 mm und 150
+  Iterationen bleibt es eine Annahme
+
+**Geschwindigkeit nebenbei, bis zur Konvergenz statt über feste 40
+Iterationen:** 554 auf 241 s bei 1200 N, also **2,30x** -- mehr als die
+1,63x, die über eine feste Iterationszahl gemessen worden waren.
+
+### Lektion 63: Eine harmlose Störung als Maßstab danebenstellen
+
+Zwei Einstellungen zu vergleichen sagt nichts, solange nicht daneben
+steht, wie weit die Methode ohnehin streut. Der Maßstab dafür ist eine
+Störung, die niemand für bedeutsam hielte -- hier der Warmstart bei
+1e-8. Ohne sie hätte ich der Suchtoleranz zugeschrieben, was die Aufgabe
+selbst tut, und eine richtige Änderung aus falschem Grund
+zurückgenommen.
+
+Dieselbe Lektion in anderer Form wie zwei Stunden vorher bei Fehler 62
+(dort: denselben Lauf zweimal fahren). Beide Male ging es um dieselbe
+Frage: **Womit wird verglichen?**
+
+### Offen, in dieser Reihenfolge
+
+| Punkt | Begründung |
+|---|---|
+| Warnung in den Bericht, wenn die Auslastung nahe 1 liegt | Konzeptfrage. Der Ort der kritischen Stelle ist dort nicht belastbar, und der Bericht sagt es nicht |
+| Abbruchkriterium über mehrere Iterationen halten | Stand schon seit dem 13.10.2026 in der Liste. Fehler 62 hat gezeigt, was daran hängt: Es macht aus 1e-16 zwei Prozent |
+| Was MMA bei 270.525 Variablen kostet | Vor der MTOP-Planung zu klären |
+| Weniger Ankerpaare | Konzeptfrage; das Konzept verlangt alle Paare |
+| MTOP | Als eigener Genauigkeitsversuch gegen den vollen 1-mm-Lauf |
