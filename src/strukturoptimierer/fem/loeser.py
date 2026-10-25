@@ -53,6 +53,29 @@ STANDARD_MAXIT = 2000
 # **Die Zahl selbst ist beliebig** -- gebraucht wird, dass sie feststeht.
 LOESER_KEIM = 0
 
+# **Wie lange eine AMG-Hierarchie gehalten werden darf.**
+#
+# Der Aufbau kostet bei 1 mm Voxelkante 20,75 s je Iteration -- 26 Prozent
+# der ganzen Iteration -- obwohl sich die Dichten von einem Entwurfsschritt
+# zum naechsten kaum aendern. Gemessen am Bauteil aus `examples`, wie die
+# Krylov-Zahl mit dem Alter waechst:
+#
+#   Alter (Entwurfsschritte)   0    1    3    5   10   20
+#   CG-Iterationen            27   31   33   36   41   51
+#
+# Fuenf Schritte kosten rund 15 Prozent mehr Krylov-Iterationen und sparen
+# vier Fuenftel der Aufbauzeit. Das Hoechstalter ist die Schranke fuer den
+# Fall, dass die Krylov-Zahl nicht auffaellt, die Hierarchie aber trotzdem
+# veraltet; `KRYLOV_ANSTIEG` greift frueher, wenn sich der Entwurf
+# sprunghaft aendert.
+HOECHSTALTER = 5
+
+# Ab welchem Vielfachen der Krylov-Zahl **nach frischem Aufbau** eine neue
+# Hierarchie faellig ist. 1,3 laesst den gemessenen Anstieg bis etwa fuenf
+# Schritte zu und greift bei einem Sprung sofort. Unter 1 wuerde jede
+# Iteration neu bauen, bei genau 1 schon das Rauschen.
+KRYLOV_ANSTIEG = 1.3
+
 # **Womit die Optimierung sucht, nicht womit sie nachweist.** Das Konzept
 # fuehrt die Loeser-Toleranz als interne Konstante mit [A] ("Startwerte,
 # M2 stimmt sie ab"). Abgestimmt wurde sie am Bauteil aus `examples`,
@@ -168,7 +191,14 @@ class AmgLoeser:
         starrkoerpermoden: np.ndarray,
         toleranz: float = STANDARD_TOLERANZ,
         maxit: int = STANDARD_MAXIT,
+        hierarchie=None,
     ) -> None:
+        """Mit `hierarchie` wird eine vorhandene **wiederverwendet**.
+
+        Sie dient dann nur als Vorkonditionierer; geloest wird gegen `k`,
+        die aktuelle Matrix. Siehe `Vorkonditionierer` -- und die Warnung
+        bei `solve`, warum das kein Detail ist.
+        """
         import pyamg  # noqa: PLC0415
 
         moden = np.asarray(starrkoerpermoden, dtype=np.float64)
@@ -193,12 +223,17 @@ class AmgLoeser:
         # Quelle -- aber pyamg greift genau auf diese zu, und ein eigener
         # Generator bliebe wirkungslos. Zu steuern ist die Quelle, die die
         # Abhaengigkeit benutzt, nicht die, die uns lieber waere.
-        zustand = np.random.get_state()  # noqa: NPY002
-        try:
-            np.random.seed(LOESER_KEIM)  # noqa: NPY002
-            self._hierarchie = pyamg.smoothed_aggregation_solver(self._matrix, B=moden)
-        finally:
-            np.random.set_state(zustand)  # noqa: NPY002
+        if hierarchie is not None:
+            self._hierarchie = hierarchie
+            self.neu_gebaut = False
+        else:
+            zustand = np.random.get_state()  # noqa: NPY002
+            try:
+                np.random.seed(LOESER_KEIM)  # noqa: NPY002
+                self._hierarchie = pyamg.smoothed_aggregation_solver(self._matrix, B=moden)
+            finally:
+                np.random.set_state(zustand)  # noqa: NPY002
+            self.neu_gebaut = True
         self._toleranz = toleranz
         self._maxit = maxit
         self.iterationen: int | None = None
@@ -243,16 +278,42 @@ class AmgLoeser:
                     f"Der Startvektor muss die Form {b.shape} haben, angegeben ist {x0.shape}."
                 )
         verlauf: list[float] = []
-        u = np.asarray(
-            self._hierarchie.solve(
+        if self.neu_gebaut:
+            u = np.asarray(
+                self._hierarchie.solve(
+                    b,
+                    x0=x0,
+                    tol=self._toleranz,
+                    accel="cg",
+                    residuals=verlauf,
+                    maxiter=self._maxit,
+                )
+            )
+        else:
+            # **Eine gehaltene Hierarchie loest nicht, sie konditioniert
+            # vor.** `hierarchie.solve(b)` loest `A x = b` mit dem `A`, aus
+            # dem sie gebaut wurde -- also der **alten** Matrix. Beim
+            # ersten Versuch lag das Residuum dadurch bei 1,5 und fiel nur
+            # auf, weil es nachgeprueft wird. Hier geht die aktuelle Matrix
+            # in CG und die alte Hierarchie nur als `M`.
+            from scipy.sparse.linalg import cg  # noqa: PLC0415
+
+            zaehler = {"n": 0}
+
+            def mitzaehlen(_x: np.ndarray) -> None:
+                zaehler["n"] += 1
+
+            u, _ = cg(
+                self._matrix,
                 b,
                 x0=x0,
-                tol=self._toleranz,
-                accel="cg",
-                residuals=verlauf,
+                M=self._hierarchie.aspreconditioner(),
+                rtol=self._toleranz,
                 maxiter=self._maxit,
+                callback=mitzaehlen,
             )
-        )
+            u = np.asarray(u)
+            verlauf = [0.0] * (zaehler["n"] + 1)
         self.iterationen = max(len(verlauf) - 1, 0)
 
         norm_b = float(np.linalg.norm(b))
@@ -354,6 +415,89 @@ def waehle_loeser(
         starrkoerpermoden(knotenkoordinaten),
         toleranz=STANDARD_TOLERANZ if toleranz is None else float(toleranz),
     )
+
+
+class Vorkonditionierer:
+    """Haelt die AMG-Hierarchie ueber mehrere Entwurfsschritte.
+
+    Der Aufbau ist bei feinem Netz der zweitgroesste Posten einer
+    Iteration (20,75 s von 80,3 s bei 1 mm), und die Matrix aendert sich
+    zwischen zwei Entwurfsschritten nur wenig. Eine gehaltene Hierarchie
+    ist dann kein exakter Mehrgitterloeser mehr, aber ein sehr guter
+    **Vorkonditionierer** -- siehe `HOECHSTALTER` fuer die Messung.
+
+    Neu gebaut wird in drei Faellen:
+
+    1. beim ersten Mal,
+    2. wenn die Krylov-Zahl `KRYLOV_ANSTIEG`-mal ueber der liegt, die
+       direkt nach dem letzten Aufbau noetig war,
+    3. nach `HOECHSTALTER` Verwendungen, als Schranke.
+
+    Dazu auf Verlangen (`frisch=True`) -- das braucht die Schlussrechnung,
+    deren Zahlen im Bericht stehen.
+
+    **Die Sicherheit liegt nicht in dieser Regel, sondern in der
+    Nachpruefung.** Geloest wird immer gegen die aktuelle Matrix, und
+    `AmgLoeser.solve` prueft das echte Residuum. Eine zu alte Hierarchie
+    macht die Rechnung langsam, nicht falsch.
+    """
+
+    def __init__(
+        self,
+        starrkoerpermoden: np.ndarray,
+        toleranz: float = STANDARD_TOLERANZ,
+        maxit: int = STANDARD_MAXIT,
+    ) -> None:
+        self._moden = np.asarray(starrkoerpermoden, dtype=np.float64)
+        self._toleranz = toleranz
+        self._maxit = maxit
+        self._hierarchie = None
+        self._alter = 0
+        self._krylov_frisch: int | None = None
+        self.aufbauten = 0
+        """Wie oft wirklich gebaut wurde -- fuer Messungen und Tests."""
+
+    def fuer(self, k: sp.spmatrix, frisch: bool = False) -> AmgLoeser:
+        """Ein Loeser fuer `k`, mit gehaltener oder neuer Hierarchie."""
+        if self._hierarchie is None or frisch or self._alter >= HOECHSTALTER:
+            return self._neu(k)
+        loeser = AmgLoeser(k, self._moden, self._toleranz, self._maxit, hierarchie=self._hierarchie)
+        self._alter += 1
+        _ueberwache(self, loeser)
+        return loeser
+
+    def _neu(self, k: sp.spmatrix) -> AmgLoeser:
+        loeser = AmgLoeser(k, self._moden, self._toleranz, self._maxit)
+        self._hierarchie = loeser._hierarchie
+        self._alter = 0
+        self._krylov_frisch = None
+        self.aufbauten += 1
+        _ueberwache(self, loeser)
+        return loeser
+
+
+def _ueberwache(vorkonditionierer: Vorkonditionierer, loeser: AmgLoeser) -> None:
+    """Haengt sich an `solve`, um die Krylov-Zahl zu bewerten.
+
+    Die Zahl steht erst **nach** dem Loesen fest; die Entscheidung ueber
+    einen Neuaufbau faellt deshalb fuer die naechste Verwendung.
+    """
+    echt = loeser.solve
+
+    def beobachtet(rechte_seite, start=None):
+        u = echt(rechte_seite, start)
+        zahl = loeser.iterationen or 0
+        if loeser.neu_gebaut:
+            vorkonditionierer._krylov_frisch = zahl
+        elif (
+            vorkonditionierer._krylov_frisch
+            and zahl > KRYLOV_ANSTIEG * vorkonditionierer._krylov_frisch
+        ):
+            # Die Hierarchie traegt nicht mehr; beim naechsten Mal neu.
+            vorkonditionierer._alter = HOECHSTALTER
+        return u
+
+    loeser.solve = beobachtet  # type: ignore[method-assign]
 
 
 class Warmstart:

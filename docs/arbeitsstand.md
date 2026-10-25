@@ -2895,3 +2895,59 @@ Frage: **Womit wird verglichen?**
 | Was MMA bei 270.525 Variablen kostet | Vor der MTOP-Planung zu klären |
 | Weniger Ankerpaare | Konzeptfrage; das Konzept verlangt alle Paare |
 | MTOP | Als eigener Genauigkeitsversuch gegen den vollen 1-mm-Lauf |
+
+### Die AMG-Hierarchie ueber mehrere Entwurfsschritte halten (25.10.2026)
+
+Der Aufbau kostet bei 1 mm **20,75 s von 80,3 s** je Iteration, obwohl
+sich die Dichten zwischen zwei Entwurfsschritten kaum aendern. Frueher
+bei 2 mm gemessen und als zu klein verworfen (netto 1,2x) -- bei 1 mm
+ist es absolut viel mehr.
+
+Gemessen am Bauteil aus , 318.087 Elemente, 8 Iterationen:
+
+| | Zeit | je Iteration | Nachgiebigkeit |
+|---|---|---|---|
+| ohne Halten | 670,3 s | 83,78 s | 8,258034 |
+| **mit Halten** | **585,8 s** | **73,22 s** | 8,258033 |
+
+**Faktor 1,14**, Dichtefeld hoechstens 1,1e-4 daneben.
+
+**Mehr ist nicht drin, und das ist rechnerisch einsichtig.** Mit Aufbau
+20,75 s und CG samt Adjungierten 41,6 s bei 27 Krylov-Iterationen:
+
+| Haltedauer | Aufbau je Iteration | CG waechst auf | Summe |
+|---|---|---|---|
+| 1 (vorher) | 20,75 s | 27 | 62,4 s |
+| 3 | 5,19 s | ~29 | 50,1 s |
+| **5** | **3,46 s** | **~31** | **51,3 s** |
+| 10 | 1,89 s | ~34 | 54,3 s |
+
+Die Krylov-Zahl waechst ungefaehr so schnell, wie der gesparte Aufbau
+einbringt. , weil die Alterung dort noch gemessen ist.
+
+**Die Falle, und sie hat beim ersten Versuch zugeschlagen:**
+ loest gegen die Matrix, aus der die Hierarchie
+gebaut wurde -- die **alte**. Residuum 1,5. Eine gehaltene Hierarchie
+geht deshalb nur als  in ; geloest wird gegen
+die aktuelle Matrix. Die Sicherheit liegt aber nicht in der
+Neuaufbauregel, sondern in der Pruefung des echten Residuums, die es
+schon gab: Eine zu alte Hierarchie macht die Rechnung langsam, nicht
+falsch.
+
+Unterhalb von  greift es nicht -- dort waehlt
+ die direkte Zerlegung. Daran habe ich diesmal von
+vornherein gedacht; zwei Fehler an einem Tag haben gelehrt, dass die
+Testbasis fast ganz in diesem Bereich liegt.
+
+### Stand des Bauteils (1 mm, 318.087 Elemente)
+
+| | je Iteration |
+|---|---|
+| Ausgangslage | 175 s |
+| Brueckenterm | 142 s |
+| Suchtoleranz und Warmstart | 104 s |
+| Durchlauf gemerkt | 95 s |
+| Drei Adjungierte in einem Gang | 83,8 s |
+| **Hierarchie halten** | **73,2 s** |
+
+**Faktor 2,39.** Bei 135 Iterationen: aus 6,6 Stunden werden 2,7.

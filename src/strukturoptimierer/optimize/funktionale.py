@@ -24,7 +24,13 @@ import numpy as np
 
 from strukturoptimierer.core.problem import Lastfall, Zonen
 from strukturoptimierer.design.stufen import Entwurfskette
-from strukturoptimierer.fem.loeser import Warmstart
+from strukturoptimierer.fem.loeser import (
+    GRENZE_DIREKT_NDOF,
+    STANDARD_TOLERANZ,
+    Vorkonditionierer,
+    Warmstart,
+    starrkoerpermoden,
+)
 from strukturoptimierer.fem.operator import (
     FEOperator,
     nachgiebigkeit_aus_loesungen,
@@ -106,6 +112,7 @@ class Funktionale:
         bedingungen: Sequence[Festigkeitsbedingung] | None = None,
         toleranz: float | None = None,
         warmstart: Warmstart | None = None,
+        hierarchie_halten: bool = False,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -137,6 +144,21 @@ class Funktionale:
         # die Dokumentation das behauptete. Wer beides abschaltet, rechnet
         # wie vor dem 25.10.2026.
         self.warmstart = warmstart
+        # **Die AMG-Hierarchie ueber mehrere Entwurfsschritte halten.**
+        # Der Aufbau kostet bei 1 mm 20,75 s von 80,3 s je Iteration;
+        # die Matrix aendert sich dazwischen kaum. Siehe
+        # `fem.loeser.Vorkonditionierer`.
+        #
+        # **Nur oberhalb der Loesergrenze.** Darunter waehlt
+        # `waehle_loeser` die direkte Zerlegung, und die kennt keine
+        # Hierarchie -- ein Vorkonditionierer waere dort wirkungslos und
+        # wuerde nur das Verfahren wechseln.
+        self._vorkonditionierer = None
+        if hierarchie_halten and operator.ndof >= GRENZE_DIREKT_NDOF:
+            self._vorkonditionierer = Vorkonditionierer(
+                starrkoerpermoden(operator.gitter.knotenkoordinaten()),
+                toleranz=STANDARD_TOLERANZ if self.toleranz is None else self.toleranz,
+            )
         # **Je Lastfall genau eine Bedingung.** Jede traegt ihre eigene
         # adaptive Normierung ueber die Iterationen; eine gemeinsame waere die
         # Normierung des schlimmsten Lastfalls fuer alle.
@@ -198,9 +220,11 @@ class Funktionale:
         kraefte = [lastfall.kraft_N for lastfall in self.lastfaelle]
         gewichte = np.array([lastfall.gewicht for lastfall in self.lastfaelle])
         skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
-        loeser = self.operator.faktorisieren(
-            self.operator.zusammenbauen(skalierung), self.verfahren, self.toleranz
-        )
+        matrix = self.operator.zusammenbauen(skalierung)
+        if self._vorkonditionierer is None:
+            loeser = self.operator.faktorisieren(matrix, self.verfahren, self.toleranz)
+        else:
+            loeser = self._vorkonditionierer.fuer(matrix)
         loesungen = []
         for nummer, f in enumerate(kraefte):
             start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)

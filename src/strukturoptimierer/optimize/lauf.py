@@ -163,6 +163,7 @@ def baue_funktionale(
     suche_grob: bool = False,
     warmstart: bool = False,
     warmstartvektoren: Warmstart | None = None,
+    hierarchie_halten: bool = False,
 ) -> Funktionale:
     """Entwurfskette und FE-Modell zu den Groessen der Optimierung verbinden.
 
@@ -195,6 +196,9 @@ def baue_funktionale(
         # demselben Grund wie `suche_grob`: Wer sie unmittelbar aufruft,
         # prueft meist etwas und will keine Vorgeschichte im Loeser.
         warmstart=(warmstartvektoren or Warmstart()) if warmstart else None,
+        # Ebenfalls nicht die Voreinstellung dieser Funktion: Wer sie
+        # unmittelbar aufruft, will meist eine einzelne, frische Rechnung.
+        hierarchie_halten=hierarchie_halten,
     )
 
 
@@ -217,6 +221,7 @@ def fuehre_lauf_aus(
     suche_grob: bool = True,
     warmstart: bool = True,
     warmstartvektoren: Warmstart | None = None,
+    hierarchie_halten: bool = True,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
@@ -248,6 +253,13 @@ def fuehre_lauf_aus(
             Toleranz bestimmt, wie genau geloest wird, der Startvektor nur,
             von wo aus. Wer den Weg von vor dem 25.10.2026 will, setzt
             beide auf `False`.
+        hierarchie_halten: Ob die AMG-Hierarchie ueber mehrere
+            Entwurfsschritte gehalten wird. Voreinstellung `True`: Der
+            Aufbau kostet bei 1 mm 20,75 s von 80,3 s je Iteration, und
+            die Matrix aendert sich dazwischen kaum. Geloest wird
+            trotzdem immer gegen die aktuelle Matrix, und das Residuum
+            wird geprueft -- eine zu alte Hierarchie macht die Rechnung
+            langsam, nicht falsch. Siehe `fem.loeser.Vorkonditionierer`.
         warmstartvektoren: Die Startvektoren aus einem Checkpoint. Ohne sie
             beginnt eine Fortsetzung kalt und folgt dem durchgehenden Lauf
             **nicht** bitgenau -- der Pfad haengt mit dem Warmstart an der
@@ -266,6 +278,7 @@ def fuehre_lauf_aus(
         suche_grob=suche_grob,
         warmstart=warmstart,
         warmstartvektoren=warmstartvektoren,
+        hierarchie_halten=hierarchie_halten,
     )
     ergebnis = optimiere(
         funktionale,
