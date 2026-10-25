@@ -108,3 +108,77 @@ class TestWasNichtPassenDarf:
         dreiecke = np.array([[0, 1, 2]], dtype=np.int64)
         with pytest.raises(ValueError, match="Flächennummern"):
             sammle_flaechenwissen(punkte, dreiecke, flaechennummer=np.array([0, 1]))
+
+class TestEineAuswahlNimmtNurIhreFlaeche:
+    """Der Rand einer Bohrung berührt die Flächen daneben.
+
+    **Gemeldet vom Nutzer am 25.10.2026** mit einem Bild: "es hat
+    wieder die große Fläche auf der Seite rot gemacht, obwohl sie
+    nicht ausgewählt wurde". Die Regel war "ein getroffenes Dreieck
+    genügt, dann die ganze Fläche" -- und der Bohrungsrand liefert ein
+    paar Dreiecke der Nachbarflächen gleich mit.
+
+    Nachgemessen: Bohrungswand 3.760 von 3.760 Dreiecken (100 %), die
+    beiden Seitenflächen 66 von 103.303 und 63 von 103.455 (je 0,1 %).
+    """
+
+    def _netz(self, geladen):
+        punkte = np.asarray(geladen.netz.vertices, dtype=np.float64)
+        dreiecke = np.asarray(geladen.netz.faces, dtype=np.int64)
+        wissen = sammle_flaechenwissen(
+            punkte, dreiecke, flaechennummer=geladen.flaechennummer
+        )
+        return punkte, dreiecke, wissen
+
+    def _dreiecke(self, geladen, angabe, art):
+        from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+        from strukturoptimierer.geometry_in.druckkoordinaten import (
+            Druckkoordinatensystem,
+        )
+        from strukturoptimierer.ui.qt.szene import _dreiecke_der_auswahl
+
+        system = Druckkoordinatensystem.aus_bettflaeche(
+            np.zeros(3), np.array([0.0, 0.0, 1.0]), "flach"
+        )
+        punkte, dreiecke, wissen = self._netz(geladen)
+        auswahl = _flaechenauswahl(angabe, "probe", system, art)
+        return _dreiecke_der_auswahl(punkte, dreiecke, auswahl, 0.5, wissen), wissen
+
+    def test_eine_bohrung_bleibt_bei_ihrer_wandung(self, geladen):
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+
+        getroffen, wissen = self._dreiecke(
+            geladen,
+            AuswahlAngabe(
+                art="zylinder",
+                werte={
+                    "mittelpunkt_mm": np.array([10.0, 12.5, 15.0]),
+                    "achse": np.array([0.0, 1.0, 0.0]),
+                    "radius_mm": 2.5,
+                    "laenge_mm": 25.0,
+                },
+            ),
+            "kraft",
+        )
+        flaechen = np.unique(wissen.marken[getroffen])
+        assert len(flaechen) == 1, f"Genau eine Fläche, nicht {flaechen.tolist()}"
+
+    def test_eine_ebene_nimmt_ihre_ganze_flaeche(self, geladen):
+        """Die Gegenprobe: Hier **soll** die ganze Fläche kommen."""
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+
+        getroffen, wissen = self._dreiecke(
+            geladen,
+            AuswahlAngabe(
+                art="ebene",
+                werte={
+                    "punkt_mm": np.zeros(3),
+                    "normale": np.array([-1.0, 0.0, 0.0]),
+                },
+            ),
+            "lager",
+        )
+        flaechen = np.unique(wissen.marken[getroffen])
+        assert len(flaechen) == 1
+        # Und zwar ganz, nicht nur ein Streifen davon.
+        assert getroffen.size == int((wissen.marken == flaechen[0]).sum())

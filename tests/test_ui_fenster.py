@@ -1735,6 +1735,64 @@ class TestNeuAusDreiDModell:
         akteur = fenster.ansicht.actors["zone_0"]
         assert akteur.prop.opacity < 1.0, "Sie muss durchsichtig sein."
 
+    def test_die_linke_taste_bewegt_die_kamera_nicht(self, fenster):
+        """Gemeldet: "das Teil haengt nach dem Auswaehlen meiner Flaeche
+        immer noch an der Maus und wird verschoben".
+
+        pyvistas Belegungen kennen kein "nichts tun" -- die linke Taste
+        schob. Jetzt haengt ein eigener Stil an der Ansicht.
+        """
+        from strukturoptimierer.ui.qt.kamera import Markierstil
+
+        stil = fenster.ansicht.iren.interactor.GetInteractorStyle()
+        assert isinstance(stil, Markierstil)
+
+    def test_die_normale_kommt_aus_unserem_netz(self, fenster, tmp_path, monkeypatch):
+        """Vorher wurde dafuer das ganze Netz durch `compute_normals`
+        geschickt -- 22,6 ms, bei jeder Mausbewegung."""
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+
+        normale = fenster._normale_von(0)
+        assert len(normale) == 3
+        assert np.isclose(np.linalg.norm(normale), 1.0)
+
+    def test_eine_unsinnige_zellennummer_wirft_nicht(self, fenster, tmp_path, monkeypatch):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        assert fenster._normale_von(-1) == (0.0, 0.0, 1.0)
+        assert fenster._normale_von(10**9) == (0.0, 0.0, 1.0)
+
+    def test_der_hover_loescht_die_markierungen_nicht(self, fenster, tmp_path, monkeypatch):
+        """Der Hover setzte alle Farben zurueck -- und damit auch die
+        Markierungen, bis etwas anderes sie neu malte."""
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from strukturoptimierer.ui.qt.szene import FARBFELD
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.append(
+            (
+                "lager",
+                "unten",
+                AuswahlAngabe(
+                    art="ebene",
+                    werte={
+                        "punkt_mm": np.zeros(3),
+                        "normale": np.array([0.0, 0.0, -1.0]),
+                    },
+                ),
+                None,
+            )
+        )
+        fenster._zeige_markierungen()
+        netz = fenster.ansicht.actors["bauteil"].mapper.dataset
+        mit_markierung = netz.cell_data[FARBFELD].copy()
+
+        # Ein Hover und zurueck: Die Markierung muss wieder dastehen.
+        fenster._stelle_grundfarben_her()
+        assert np.array_equal(netz.cell_data[FARBFELD], mit_markierung)
+
     def test_generieren_sagt_was_fehlt_statt_zu_rechnen(self, fenster, tmp_path, monkeypatch):
         """Ohne Lager lehnt der Leser die Datei ab. Der Nutzer soll das
         vorher erfahren, und zwar als Satz."""

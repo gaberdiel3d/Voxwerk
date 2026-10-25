@@ -203,6 +203,15 @@ Auswahl das Bauteil überhaupt trifft (`validation/am_netz.py`).
 """
 
 
+MINDESTANTEIL_FLAECHE = 0.5
+"""Welcher Anteil einer Fläche getroffen sein muss, damit sie ganz zählt.
+
+Gemessen am Testteil mit einer Kraft auf dem Schraubenloch: die
+Bohrungswand 100 Prozent, die angrenzenden Seitenflächen je 0,1
+Prozent. Die Hälfte trennt beide Fälle mit großem Abstand und ist
+keine knappe Schwelle.
+"""
+
 ZONENDURCHSICHT = 0.30
 """Wie durchsichtig eine Offset-Zone gezeichnet wird.
 
@@ -213,7 +222,7 @@ ausgeht.
 
 
 def zeichne_markierungen(
-    ansicht, system, geometrie, konfiguration, flaechennummer=None
+    ansicht, system, konfiguration, punkte, dreiecke, wissen=None
 ) -> dict[str, int]:
     """Lager, Kräfte und geschützte Bereiche auf dem Bauteil.
 
@@ -236,9 +245,11 @@ def zeichne_markierungen(
     """
     from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
 
-    netz = system.netz_hin(geometrie.netz)
-    punkte = np.asarray(netz.vertices, dtype=np.float64)
-    dreiecke = np.asarray(netz.faces, dtype=np.int64)
+    # **Das gedrehte Netz kommt von aussen.** `netz_hin` legt jedes Mal
+    # neue Felder an -- gemessen 22,6 ms am Testteil, und das bei jedem
+    # Neuzeichnen der Markierungen.
+    punkte = np.asarray(punkte, dtype=np.float64)
+    dreiecke = np.asarray(dreiecke, dtype=np.int64)
     toleranz = TREFFERANTEIL * float(konfiguration.voxelgroesse_mm)
     gezeigt: dict[str, int] = {}
 
@@ -250,7 +261,7 @@ def zeichne_markierungen(
         for angabe in angaben:
             auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
             getroffen.append(
-                _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, flaechennummer)
+                _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen)
             )
         alle = np.unique(np.concatenate(getroffen)) if getroffen else np.zeros(0, dtype=np.int64)
         gezeigt[art] = faerbe_flaechen(ansicht, alle, farbe)
@@ -260,25 +271,49 @@ def zeichne_markierungen(
     return gezeigt
 
 
-def _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz: float, flaechennummer):
+def _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz: float, wissen):
     """Welche Dreiecke des Bauteils eine Flächenauswahl bedeckt.
 
-    **Mit CAD-Flächen ganze Flächen, sonst einzelne Dreiecke.** Liegt
-    die Flächeneinteilung aus dem STEP vor, wird jede Fläche ganz
-    genommen, sobald sie die Auswahl trifft -- so, wie der Nutzer sie
-    angeklickt hat. Ohne sie (bei STL) bleibt es bei den Dreiecken, die
-    nah genug liegen.
+    **Immer ganze Flächenstücke**, egal woher die Einteilung kommt: aus
+    dem CAD bei STEP, über den Knickwinkel bei STL. Beim Hervorheben
+    unter dem Mauszeiger wird ohnehin das ganze Stück genommen; nur
+    beim Markieren blieb es bis zum 25.10.2026 bei den Dreiecken, die
+    nah genug liegen. Dieselbe Fläche sah dadurch beim Darüberfahren
+    anders aus als nach dem Klick.
+
+    Ohne Einteilung -- wenn es kein `Flaechenwissen` gibt -- bleibt es
+    bei den nahen Dreiecken.
     """
     nah = auswahl.abstand(punkte) <= toleranz
     # Ein Dreieck zählt, wenn **alle** Ecken nah sind: Sonst franst die
     # markierte Fläche über ihren Rand hinaus aus.
     treffer = np.flatnonzero(nah[dreiecke].all(axis=1))
-    if flaechennummer is None or not treffer.size:
+    if wissen is None or not treffer.size:
         return treffer
-    marken = np.asarray(flaechennummer, dtype=np.int64)
+    marken = np.asarray(wissen.marken, dtype=np.int64)
     if marken.shape != (len(dreiecke),):
         return treffer
-    return np.flatnonzero(np.isin(marken, np.unique(marken[treffer])))
+
+    # **Nur Flächen, die wirklich gemeint sind.** Ein Treffer genügt
+    # nicht: Der Rand einer Bohrung berührt die Flächen daneben, und
+    # die wurden dadurch ganz eingefärbt -- gemeldet vom Nutzer am
+    # 25.10.2026 ("es hat wieder die große Fläche auf der Seite rot
+    # gemacht, obwohl sie nicht ausgewählt wurde").
+    #
+    # Nachgemessen an einer Kraft auf dem Schraubenloch des Testteils:
+    # die Bohrungswand 3.760 von 3.760 Dreiecken (100 %), die beiden
+    # Seitenflächen 66 von 103.303 und 63 von 103.455 (je 0,1 %).
+    # Dazwischen liegt reichlich Platz.
+    je_flaeche = np.bincount(marken, minlength=int(marken.max()) + 1)
+    getroffen = np.bincount(marken[treffer], minlength=len(je_flaeche))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        anteil = np.where(je_flaeche > 0, getroffen / np.maximum(je_flaeche, 1), 0.0)
+    gemeint = np.flatnonzero(anteil >= MINDESTANTEIL_FLAECHE)
+    if not gemeint.size:
+        # Keine Fläche ist überwiegend getroffen -- dann bleibt es bei
+        # den Dreiecken selbst, statt nichts zu zeigen.
+        return treffer
+    return np.flatnonzero(np.isin(marken, gemeint))
 
 
 def _zeichne_zonen(ansicht, system, konfiguration) -> int:
@@ -332,7 +367,6 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
         )
         gezeichnet += 1
     return gezeichnet
-
 
 
 def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float) -> int:

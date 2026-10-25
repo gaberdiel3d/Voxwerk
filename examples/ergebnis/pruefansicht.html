@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prüfansicht -- vor dem Lauf</title>
+<style>
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0 auto;
+       max-width: 52rem; padding: 2rem 1rem; }
+h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
+h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #8884;
+     padding-bottom: 0.3rem; }
+.erzeugt { color: #7a7a7a; font-size: 0.9rem; margin-top: 0; }
+table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
+td, th { text-align: left; padding: 0.35rem 0.6rem; vertical-align: top;
+         border-bottom: 1px solid #8882; }
+th { font-weight: 600; width: 34%; }
+td.wert { font-variant-numeric: tabular-nums; width: 26%; }
+td.anmerkung { color: #7a7a7a; }
+.offen { color: #7a7a7a; font-style: italic; }
+.warnung { background: #ffb3; border-left: 4px solid #e8a33d;
+           padding: 0.6rem 0.9rem; margin: 0.5rem 0; }
+.hinweis { color: #7a7a7a; margin: 0.3rem 0 0; }
+</style>
+</head>
+<body>
+<h1>Prüfansicht -- vor dem Lauf</h1>
+<p class="erzeugt">Erzeugt am 25.10.2026 11:30</p>
+<h2>Warnungen</h2>
+<div class="warnung">Vom geschützten Bereich &#x27;geschuetzt4&#x27; liegen 3750 von 9375 Elementen außerhalb des Entwurfsraums und bleiben leer.</div>
+<h2>Aufgabe und Gitter</h2>
+<p class="hinweis">Alles hier folgt aus den Eingaben. Es wurde **nichts gerechnet** -- kein Gleichungssystem aufgestellt und keines gelöst.</p>
+<table>
+<tr><th>Gitter</th><td class="wert">153 x 27 x 77</td><td class="anmerkung">Voxelkante 1 mm</td></tr>
+<tr><th>Elemente</th><td class="wert">318.087</td><td class="anmerkung">das ganze Gitter</td></tr>
+<tr><th>davon Entwurfsvariablen</th><td class="wert">270.525</td><td class="anmerkung">geschützte und leere Zonen sind keine Variablen</td></tr>
+<tr><th>geschützte Elemente</th><td class="wert">5.625</td><td class="anmerkung">bleiben voll</td></tr>
+<tr><th>leere Elemente</th><td class="wert">41.937</td><td class="anmerkung">bleiben leer</td></tr>
+<tr><th>Freiheitsgrade</th><td class="wert">1.009.008</td><td class="anmerkung">davon frei: 1.004.676</td></tr>
+<tr><th>Matrixeinträge</th><td class="wert">78.759.360</td><td class="anmerkung">901.3 MB allein für die Systemmatrix</td></tr>
+<tr><th>Lastfälle</th><td class="wert">1</td><td class="anmerkung">je Lastfall eine Lösung je Iteration</td></tr>
+</table>
+<h2>Werkstoff</h2>
+<table>
+<tr><th>Werkstoff</th><td class="wert">Bambu ABS</td><td class="anmerkung">aus dem Materialprofil</td></tr>
+<tr><th>Sicherheitsfaktor</th><td class="wert">2</td><td class="anmerkung">die zulässige Spannung ist die Festigkeit geteilt durch diesen Wert</td></tr>
+<tr><th>Datenqualität</th><td class="wert">1 -- Datenblatt oder Beispiel</td><td class="anmerkung">wie weit den Kennwerten zu trauen ist</td></tr>
+<tr><th>Probenprofil</th><td class="wert">Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller. Nicht gemessen und nach Klasse ABS angesetzt: nu12 = 0,35, nu13 = 0,35, G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. konservativ wie PLA.</td><td class="anmerkung">wie die Proben gedruckt wurden, aus denen die Kennwerte stammen</td></tr>
+<tr><th>Dichte</th><td class="wert">1.05 g/cm^3</td><td class="anmerkung">für die Massenrechnung</td></tr>
+<tr><th>E1 / E3</th><td class="wert">2200 / 1960 MPa</td><td class="anmerkung">in der Schichtebene / quer zu den Schichten</td></tr>
+<tr><th>G13, nu12, nu13</th><td class="wert">725.9 MPa, 0.35, 0.35</td><td class="anmerkung">Schubmodul und Querdehnzahlen</td></tr>
+<tr><th>Xt / Xc (eben)</th><td class="wert">33 / 33 MPa</td><td class="anmerkung">Zug und Druck in der Schichtebene</td></tr>
+<tr><th>Zt / Zc (quer)</th><td class="wert">28 / 28 MPa</td><td class="anmerkung">Zug und Druck quer zu den Schichten -- meist die schwache Richtung</td></tr>
+<tr><th>S (Zwischenschichtschub)</th><td class="wert">16.8 MPa</td><td class="anmerkung">häufig die führende Versagensmode</td></tr>
+<tr><th>Streuung Zt / S / G13</th><td class="wert">+20% / +30% / +30%</td><td class="anmerkung">daraus folgen niedriger und hoher Materialwert der Auslastung</td></tr>
+</table>
+<h2>Massen</h2>
+<p class="hinweis">Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die geschützten Bereiche**. Gedruckt wird mehr: Die geschützten Zonen bleiben stehen.</p>
+<table>
+<tr><th>Gewichtsreduktion</th><td class="wert">50 %</td><td class="anmerkung">wie eingegeben</td></tr>
+<tr><th>Ausgangsmasse (Entwurfsraum)</th><td class="wert">284.051 g</td><td class="anmerkung">vollständig gefüllt, ohne die geschützten Bereiche</td></tr>
+<tr><th>geschützte Masse</th><td class="wert">5.906 g</td><td class="anmerkung">nicht reduzierbar</td></tr>
+<tr><th>Zielmasse (Entwurfsraum)</th><td class="wert">142.026 g</td><td class="anmerkung">nach der Reduktion</td></tr>
+<tr><th>erwartete Bauteilmasse</th><td class="wert">147.932 g</td><td class="anmerkung">Zielmasse plus geschützte Masse -- das kommt auf die Waage</td></tr>
+</table>
+<h2>Fertigung und Filter</h2>
+<table>
+<tr><th>Schichthöhe</th><td class="wert">0.2 mm</td><td class="anmerkung">geht in R_z ein</td></tr>
+<tr><th>Überhangwinkel</th><td class="wert">45 Grad</td><td class="anmerkung">von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht</td></tr>
+<tr><th>Brückenlänge</th><td class="wert">10 mm</td><td class="anmerkung">0 heißt: keine Brücken erlaubt</td></tr>
+<tr><th>kleinster Durchmesser XY</th><td class="wert">3 mm</td><td class="anmerkung">begrenzt die Voxelgröße</td></tr>
+<tr><th>Filterradius R_xy</th><td class="wert">5.12 mm</td><td class="anmerkung">1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten</td></tr>
+<tr><th>Filterradius R_z</th><td class="wert">0.3 mm</td><td class="anmerkung">1.5 * Schichthöhe</td></tr>
+<tr><th>größte sinnvolle Voxelgröße</th><td class="wert">1 mm</td><td class="anmerkung">d_min / 3; eingestellt sind 1 mm</td></tr>
+</table>
+<h2>Rechenaufwand</h2>
+<p class="hinweis">Hier steht **keine** geschätzte Dauer. Sie lässt sich nicht ausrechnen, nur messen -- und die Messung kostet ein paar Iterationen. Der Lauf selbst rechnet seine Restzeit ab der vierten Iteration hoch und führt sie nach.</p>
+<table>
+<tr><th>Rechenzeit</th><td class="wert">wird im Lauf gemessen</td><td class="anmerkung">ab der vierten Iteration, danach alle 25 nachgeführt</td></tr>
+</table>
+<h2>Modellannahmen</h2>
+<p class="hinweis">Was die Rechnung voraussetzt. Diese Annahmen wirken auf jedes Ergebnis und stehen deshalb bei jedem.</p>
+<table>
+<tr><th>Lagerung</th><td class="wert">starr, alle drei Richtungen</td><td class="anmerkung">Die Knoten der Lagerauswahl sind in x, y und z gesperrt. Gemessen an einem Testteil: Eine starre Wandung macht das Bauteil 36 % steifer als die nachgiebige Vergleichsrechnung und zeigt am Lager ein Fünftel der Beanspruchung. Eine Schraube oder ein Bolzen stützt in Wirklichkeit weicher ab.</td></tr>
+<tr><th>Lasteinleitung</th><td class="wert">verteilte Knotenkräfte</td><td class="anmerkung">Die Last liegt gleichmäßig auf den Knoten der markierten Fläche, nicht als Punktlast. Für Zylinderauswahlen gibt es wahlweise die Bolzenpressung.</td></tr>
+<tr><th>Werkstoffmodell</th><td class="wert">homogen, transversal isotrop</td><td class="anmerkung">Bahnen, Wände und Füllung sind nicht abgebildet (Konzept, Version 1). Die Kennwerte gelten für die Druckeinstellungen, mit denen sie gemessen wurden -- das Probenprofil im Werkstoffabschnitt sagt, welche das sind.</td></tr>
+<tr><th>Versagenskriterium</th><td class="wert">fünf Moden, einzeln bewertet</td><td class="anmerkung">Bewertet wird die größte Auslastung unter den fünf Moden. Eine Wechselwirkung zwischen Normalspannung und Schub wird dabei nicht angesetzt; der Bericht weist sie getrennt aus.</td></tr>
+<tr><th>Nachweis</th><td class="wert">Voxelmodell, dazu das fertige Netz</td><td class="anmerkung">Entschieden wird am binarisierten Voxelmodell. Daneben rechnet ein unabhängiges Tetraedernetz des geglätteten, geschnittenen Bauteils mit: andere Diskretisierung und andere Geometrie, aber dieselbe Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis.</td></tr>
+</table>
+<h2>Interne Konstanten</h2>
+<p class="hinweis">Konzept: &quot;Interne Programmkonstanten sind im Konzept dokumentiert und stehen im Bericht.&quot; Wer eine davon ändert, ändert das Ergebnis.</p>
+<table>
+<tr><th>max_iterationen</th><td class="wert">150</td><td class="anmerkung">Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut</td></tr>
+<tr><th>abbruch_aenderung</th><td class="wert">0.005</td><td class="anmerkung">Abbruch, wenn sich die Dichten im Mittel weniger ändern (RMS)</td></tr>
+<tr><th>abbruch_grauanteil</th><td class="wert">0.25</td><td class="anmerkung">Abbruch nur, wenn der Entwurf hinreichend binär ist</td></tr>
+<tr><th>bewegungsgrenze</th><td class="wert">0.2</td><td class="anmerkung">wie weit eine Dichte je Iteration springen darf</td></tr>
+<tr><th>oc_daempfung</th><td class="wert">0.5</td><td class="anmerkung">nur für den OC-Optimierer aus M2; MMA nutzt ihn nicht</td></tr>
+<tr><th>x_min</th><td class="wert">0.001</td><td class="anmerkung">untere Schranke der Entwurfsvariablen; nicht dasselbe wie E_min</td></tr>
+<tr><th>x_max</th><td class="wert">1</td><td class="anmerkung">obere Schranke der Entwurfsvariablen</td></tr>
+<tr><th>strafexponent_start</th><td class="wert">1</td><td class="anmerkung">p zu Beginn; 1 heißt, Zwischendichten sind noch nicht bestraft</td></tr>
+<tr><th>strafexponent_ende</th><td class="wert">3</td><td class="anmerkung">p am Ende; 3 ist der übliche SIMP-Wert</td></tr>
+<tr><th>strafexponent_schritt</th><td class="wert">0.5</td><td class="anmerkung">um so viel steigt p je Stufe</td></tr>
+<tr><th>strafexponent_alle</th><td class="wert">10</td><td class="anmerkung">alle so viele Iterationen steigt p</td></tr>
+<tr><th>beta_start</th><td class="wert">1</td><td class="anmerkung">Schärfe der Projektion zu Beginn; 1 ist fast linear</td></tr>
+<tr><th>beta_ende</th><td class="wert">16</td><td class="anmerkung">Schärfe am Ende; höher heißt binärer, aber schlechter zu optimieren</td></tr>
+<tr><th>beta_faktor</th><td class="wert">2</td><td class="anmerkung">um diesen Faktor steigt beta je Stufe</td></tr>
+<tr><th>beta_alle</th><td class="wert">25</td><td class="anmerkung">alle so viele Iterationen steigt beta</td></tr>
+<tr><th>P_NORM</th><td class="wert">8</td><td class="anmerkung">Exponent der P-Norm, mit der die Spannungen je Lastfall zu einer Zahl zusammengefasst werden; höher heißt näher am Maximum</td></tr>
+<tr><th>DAEMPFUNG</th><td class="wert">0.5</td><td class="anmerkung">Dämpfung der adaptiven Normierung c_k nach Le et al. (2010)</td></tr>
+<tr><th>SPANNUNGSEXPONENT</th><td class="wert">0.5</td><td class="anmerkung">q in sigma = rho^q * C0 * B * u; entspannt die Spannung in grauen Gebieten</td></tr>
+<tr><th>EPS_ANTEIL</th><td class="wert">0.001</td><td class="anmerkung">Glättung der Versagensmoden, als Anteil der jeweiligen Festigkeit</td></tr>
+<tr><th>NACHBARLAGEN</th><td class="wert">2</td><td class="anmerkung">so viele Elementlagen um Lager und Last werden von der Festigkeitsprüfung ausgenommen; dort ist die Spannungsspitze eine Folge der Modellierung</td></tr>
+<tr><th>GRENZE</th><td class="wert">1</td><td class="anmerkung">Auslastung, ab der das Ergebnis als nicht haltend gilt</td></tr>
+<tr><th>SCHWELLE</th><td class="wert">0.5</td><td class="anmerkung">ab dieser Auslastung zählt ein Element als hoch belastet</td></tr>
+<tr><th>R_Z_FAKTOR</th><td class="wert">1.5</td><td class="anmerkung">R_z = R_Z_FAKTOR * Schichthöhe, der Filterradius in Baurichtung</td></tr>
+<tr><th>GRENZE_DIREKT_NDOF</th><td class="wert">12.000</td><td class="anmerkung">bis so vielen Freiheitsgraden rechnet der direkte Löser, darüber AMG</td></tr>
+</table>
+</body>
+</html>
