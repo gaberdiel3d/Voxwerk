@@ -19,6 +19,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from strukturoptimierer.design.stufen import HeavisideProjektion
+from strukturoptimierer.fem.loeser import Warmstart
 from strukturoptimierer.optimize.funktionale import Funktionale, Iterationswerte
 from strukturoptimierer.optimize.optimierer import (
     BEWEGUNGSGRENZE,
@@ -257,6 +258,11 @@ class Ergebnis:
 # unterscheiden.
 ZUSTAND_VORSILBE = "opt_"
 
+# Die Warmstartvektoren im Checkpoint. Eigene Vorsilbe, damit sie sich nicht
+# mit dem Optimiererzustand mischen -- der haengt an den Entwurfsvariablen,
+# diese an den Freiheitsgraden.
+WARMSTART_VORSILBE = "warm_"
+
 
 class Checkpoint(NamedTuple):
     """Der abgelegte Zustand eines Laufs.
@@ -271,6 +277,14 @@ class Checkpoint(NamedTuple):
     bezug: float | None
     zustand: dict[str, np.ndarray]
     kennung: dict[str, str]
+    warmstart: Warmstart | None = None
+    """Die letzten Lösungen als Startvektoren, oder `None`.
+
+    `None` heißt "nicht abgelegt" -- bei einer älteren Datei oder bei
+    einem Lauf ohne Warmstart. Die Fortsetzung beginnt dann kalt und folgt
+    dem durchgehenden Lauf nicht bitgenau.
+    """
+
     normierungen: np.ndarray | None = None
     """Je Festigkeitsbedingung ihr `c_k`, oder `None` ohne Bedingung.
 
@@ -302,6 +316,7 @@ def schreibe_checkpoint(
     zustand: dict[str, np.ndarray] | None = None,
     kennung: dict[str, str] | None = None,
     normierungen: np.ndarray | None = None,
+    warmstart: Warmstart | None = None,
 ) -> None:
     """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann.
 
@@ -332,6 +347,14 @@ def schreibe_checkpoint(
     Gefunden hat die Luecke der Fortsetzungstest der Kommandozeile: Nachdem
     `rechne` die Bedingung einschaltete, wichen ein durchgehender und ein
     geteilter Lauf um 9,55e-11 voneinander ab.
+
+    **Die Warmstartvektoren gehoeren aus demselben Grund dazu.** Seit der
+    Loeser mit der vorigen Loesung startet, haengt der Pfad an der
+    Vorgeschichte der Verschiebungsfelder. Die vorhandenen
+    Fortsetzungstests haben das nicht gezeigt: Sie rechnen unterhalb von
+    `GRENZE_DIREKT_NDOF`, und der direkte Loeser ignoriert Startvektoren.
+    Sie kosten Platz -- je Lastfall und je Bedingung ein Feld ueber alle
+    Freiheitsgrade, bei 318 000 Elementen rund 8 MB das Stueck.
     """
     pfad = Path(datei)
     pfad.parent.mkdir(parents=True, exist_ok=True)
@@ -341,6 +364,10 @@ def schreibe_checkpoint(
     }
     if normierungen is not None:
         felder["normierungen"] = np.asarray(normierungen, dtype=np.float64)
+    if warmstart is not None:
+        felder.update(
+            {f"{WARMSTART_VORSILBE}{name}": feld for name, feld in warmstart.felder().items()}
+        )
     np.savez(
         pfad,
         x=np.asarray(x, dtype=np.float64),
@@ -356,7 +383,8 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
 
     Aeltere Dateien ohne Bezugswert liefern `None`, solche ohne
     Optimiererzustand oder Kennung ein leeres Verzeichnis, solche ohne die
-    Normierungen der Festigkeitsbedingung ebenfalls `None`. Der Lauf bildet
+    Normierungen der Festigkeitsbedingung oder ohne Warmstartvektoren
+    ebenfalls `None`. Der Lauf bildet
     das dann neu, wie bisher -- nur eben nicht bitgenau, und ohne Pruefung der
     Aufgabe.
     """
@@ -376,12 +404,18 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
             if "normierungen" in daten.files
             else None
         )
+        warm = {
+            name[len(WARMSTART_VORSILBE) :]: np.array(daten[name], dtype=np.float64)
+            for name in daten.files
+            if name.startswith(WARMSTART_VORSILBE)
+        }
         return Checkpoint(
             x=np.array(daten["x"], dtype=np.float64),
             iteration=int(daten["iteration"]),
             bezug=None if math.isnan(roh) else roh,
             zustand=zustand,
             kennung=kennung,
+            warmstart=Warmstart.aus_feldern(warm) if warm else None,
             normierungen=normierungen,
         )
 
@@ -825,6 +859,7 @@ def optimiere(
                     treiber.zustand(),
                     kennung,
                     _normierungen_von(funktionale),
+                    funktionale.warmstart,
                 )
 
             if darf_abbrechen(zeile, k):
@@ -843,6 +878,7 @@ def optimiere(
             treiber.zustand(),
             kennung,
             _normierungen_von(funktionale),
+            funktionale.warmstart,
         )
 
     # Der zurueckgegebene Zustand gehoert zum letzten Entwurf, nicht zum

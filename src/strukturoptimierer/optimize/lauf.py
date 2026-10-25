@@ -43,7 +43,7 @@ from strukturoptimierer.design.stufen import (
     Zonenmaske,
     radius_aus_mindestdurchmesser,
 )
-from strukturoptimierer.fem.loeser import SUCHTOLERANZ
+from strukturoptimierer.fem.loeser import SUCHTOLERANZ, Warmstart
 from strukturoptimierer.fem.operator import FEOperator
 from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import steifigkeit
@@ -161,6 +161,8 @@ def baue_funktionale(
     e_min: float = 1e-9,
     mit_festigkeit: bool = False,
     suche_grob: bool = False,
+    warmstart: bool = False,
+    warmstartvektoren: Warmstart | None = None,
 ) -> Funktionale:
     """Entwurfskette und FE-Modell zu den Groessen der Optimierung verbinden.
 
@@ -189,6 +191,10 @@ def baue_funktionale(
         # Differenzenquotient braucht die scharfe Loesung. Die Schleife in
         # `fuehre_lauf_aus` schaltet es ein; siehe `SUCHTOLERANZ`.
         toleranz=SUCHTOLERANZ if suche_grob else None,
+        # Ebenfalls nicht die Voreinstellung dieser Funktion, und aus
+        # demselben Grund wie `suche_grob`: Wer sie unmittelbar aufruft,
+        # prueft meist etwas und will keine Vorgeschichte im Loeser.
+        warmstart=(warmstartvektoren or Warmstart()) if warmstart else None,
     )
 
 
@@ -209,6 +215,8 @@ def fuehre_lauf_aus(
     rueckmeldung: Callable | None = None,
     mit_festigkeit: bool = False,
     suche_grob: bool = True,
+    warmstart: bool = True,
+    warmstartvektoren: Warmstart | None = None,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
@@ -235,6 +243,15 @@ def fuehre_lauf_aus(
             einem um 0,02 Prozent abweichenden Entwurf; die Zahlen stehen
             bei `SUCHTOLERANZ`. Zum Nachrechnen eines Laufs auf acht Stellen
             `False` setzen.
+        warmstart: Ob der Loeser mit der vorigen Loesung beginnt.
+            **Getrennt von `suche_grob`**, weil beides getrennt wirkt: Die
+            Toleranz bestimmt, wie genau geloest wird, der Startvektor nur,
+            von wo aus. Wer den Weg von vor dem 25.10.2026 will, setzt
+            beide auf `False`.
+        warmstartvektoren: Die Startvektoren aus einem Checkpoint. Ohne sie
+            beginnt eine Fortsetzung kalt und folgt dem durchgehenden Lauf
+            **nicht** bitgenau -- der Pfad haengt mit dem Warmstart an der
+            Vorgeschichte der Verschiebungsfelder, nicht nur an `x`.
 
         Die uebrigen Argumente stehen bei den Funktionen, an die sie
         durchgereicht werden.
@@ -247,6 +264,8 @@ def fuehre_lauf_aus(
         verfahren=verfahren,
         mit_festigkeit=mit_festigkeit,
         suche_grob=suche_grob,
+        warmstart=warmstart,
+        warmstartvektoren=warmstartvektoren,
     )
     ergebnis = optimiere(
         funktionale,

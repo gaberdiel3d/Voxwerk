@@ -105,6 +105,7 @@ class Funktionale:
         verfahren: str = "automatisch",
         bedingungen: Sequence[Festigkeitsbedingung] | None = None,
         toleranz: float | None = None,
+        warmstart: Warmstart | None = None,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -130,9 +131,12 @@ class Funktionale:
         # Differenzenquotient auf einer auf 1e-4 geloesten Gleichung misst
         # das Rauschen des Loesers, nicht die Ableitung.
         self.toleranz = None if toleranz is None else float(toleranz)
-        # Die letzte Loesung je Lastfall und je adjungierter Aufgabe, als
-        # Startvektor fuer die naechste Iteration. Siehe `Warmstart`.
-        self.warmstart = Warmstart()
+        # **Eigener Schalter, nicht an die Toleranz gekoppelt.** Bis zum
+        # 25.10.2026 legte diese Zeile immer ein Gedaechtnis an; `suche_grob
+        # = False` stellte damit den alten Weg gar nicht wieder her, obwohl
+        # die Dokumentation das behauptete. Wer beides abschaltet, rechnet
+        # wie vor dem 25.10.2026.
+        self.warmstart = warmstart
         # **Je Lastfall genau eine Bedingung.** Jede traegt ihre eigene
         # adaptive Normierung ueber die Iterationen; eine gemeinsame waere die
         # Normierung des schlimmsten Lastfalls fuer alle.
@@ -199,8 +203,10 @@ class Funktionale:
         )
         loesungen = []
         for nummer, f in enumerate(kraefte):
-            u = loeser.solve(f, start=self.warmstart.start("zustand", nummer))
-            self.warmstart.merke("zustand", nummer, u)
+            start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
+            u = loeser.solve(f, start=start)
+            if self.warmstart is not None:
+                self.warmstart.merke("zustand", nummer, u)
             loesungen.append(u)
 
         nachgiebigkeit, d_dichte = nachgiebigkeit_aus_loesungen(

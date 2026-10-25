@@ -338,3 +338,24 @@ class Warmstart:
     def merke(self, marke: str, nummer: int, loesung: np.ndarray) -> None:
         """Legt eine **Kopie** ab -- der Aufrufer darf sein Feld weiterbenutzen."""
         self._letzte[(marke, int(nummer))] = np.array(loesung, dtype=np.float64, copy=True)
+
+    def felder(self) -> dict[str, np.ndarray]:
+        """Das Gedaechtnis als benannte Felder, fuer den Checkpoint.
+
+        **Warum das in den Checkpoint gehoert:** Mit dem Warmstart haengt
+        `x_{k+1}` nicht mehr nur an `x_k`, sondern an der Vorgeschichte der
+        Verschiebungsfelder. Ein fortgesetzter Lauf, der kalt beginnt, folgt
+        dem durchgehenden deshalb nicht mehr -- dieselbe Art Luecke wie
+        seinerzeit beim Bezugswert, beim Optimiererzustand und bei den
+        Normierungen.
+        """
+        return {f"{marke}|{nummer}": feld for (marke, nummer), feld in self._letzte.items()}
+
+    @classmethod
+    def aus_feldern(cls, felder: dict[str, np.ndarray]) -> Warmstart:
+        """Die Umkehrung von `felder`."""
+        gedaechtnis = cls()
+        for schluessel, feld in felder.items():
+            marke, _, nummer = schluessel.rpartition("|")
+            gedaechtnis.merke(marke, int(nummer), feld)
+        return gedaechtnis

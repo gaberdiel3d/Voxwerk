@@ -543,6 +543,11 @@ def rechne_projekt(
             erste_iteration=ab,
             bezug=None if fortsetzung is None else fortsetzung.bezug,
             optimiererzustand=None if fortsetzung is None else fortsetzung.zustand,
+            # **Auch die Startvektoren des Loesers.** Ohne sie beginnt die
+            # Fortsetzung kalt, und der Pfad weicht vom durchgehenden Lauf
+            # ab -- seit der Loeser mit der vorigen Loesung startet, haengt
+            # er an der Vorgeschichte der Verschiebungsfelder.
+            warmstartvektoren=None if fortsetzung is None else fortsetzung.warmstart,
             # Nur mit Bedingung: Ein unbeschraenkter Lauf hat keine, und die
             # Normierungen eines Checkpoints wuerden dann nicht passen.
             normierungen=(
