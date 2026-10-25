@@ -13,6 +13,10 @@ venv/
 
 # Laeufe und Ergebnisse
 ergebnisse/
+# Was die Oberflaeche vor einem Lauf neben die Konfiguration schreibt --
+# ein Arbeitsstand, keine Quelle.
+.oberflaeche.yaml
+ergebnis/
 *.npz
 *.stl
 *.frd
