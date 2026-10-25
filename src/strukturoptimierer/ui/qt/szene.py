@@ -203,70 +203,148 @@ Auswahl das Bauteil überhaupt trifft (`validation/am_netz.py`).
 """
 
 
-def zeichne_markierungen(ansicht, system, geometrie, konfiguration) -> dict[str, int]:
-    """Lager, Kraefte und geschuetzte Bereiche auf dem Bauteil -- ohne Aufgabe.
+ZONENDURCHSICHT = 0.30
+"""Wie durchsichtig eine Offset-Zone gezeichnet wird.
 
-    **Der Anlass.** Markierungen waren bis zum 24.10.2026 unsichtbar,
-    bis "Uebernehmen" lief -- und das braucht eine vollstaendige
-    Aufgabe. Im Entwurfsablauf heisst das: Man setzt das erste Lager
-    blind und sieht es erst, wenn auch die Kraft steht. "Das Festlegen
-    der Lager und Kraefte ist etwas umstaendlich gemacht", gemeldet vom
-    Nutzer.
+Sie soll zeigen, **wie weit der Offset reicht**, ohne das Bauteil
+darunter zu verdecken -- man muss die Fläche sehen, von der sie
+ausgeht.
+"""
 
-    Gezeichnet wird auf den **Eckpunkten des Bauteilnetzes**: Welche
-    davon die Auswahl trifft, sagen dieselben Auswahlobjekte, die auch
-    das Voxelmodell und der Netznachweis benutzen. Ein Gitter braucht es
-    dafuer nicht -- und genau deshalb geht es schon in der Vorschau.
+
+def zeichne_markierungen(
+    ansicht, system, geometrie, konfiguration, flaechennummer=None
+) -> dict[str, int]:
+    """Lager, Kräfte und geschützte Bereiche auf dem Bauteil.
+
+    **Flächen werden als Flächen gezeigt, nicht als Punktwolke.** Bis
+    zum 25.10.2026 wurden die getroffenen Netzknoten als Kugeln
+    gezeichnet; das sah nach einer Wolke im Raum aus und nicht nach
+    einer markierten Fläche ("sie bekommen wie eine 3D-Wolke",
+    gemeldet vom Nutzer). Jetzt werden die **Dreiecke** der Fläche im
+    Farbattribut des Bauteils eingefärbt -- dieselbe Technik wie beim
+    Hervorheben unter dem Mauszeiger, und kein Akteur, den der Picker
+    fälschlich treffen könnte.
+
+    **Eine Offset-Zone wird ein durchsichtiger Körper.** Sie ist ein
+    Volumen und soll zeigen, wie weit sie über die Fläche hinausreicht;
+    als Punktwolke war davon nichts zu sehen.
 
     Returns:
-        Je Art die Zahl der getroffenen Punkte.
+        Je Art die Zahl der eingefärbten Dreiecke bzw. gezeichneten
+        Körper.
     """
-    import pyvista as pv
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
 
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, _volumenauswahl
-
-    punkte = np.asarray(system.netz_hin(geometrie.netz).vertices, dtype=np.float64)
+    netz = system.netz_hin(geometrie.netz)
+    punkte = np.asarray(netz.vertices, dtype=np.float64)
+    dreiecke = np.asarray(netz.faces, dtype=np.int64)
     toleranz = TREFFERANTEIL * float(konfiguration.voxelgroesse_mm)
     gezeigt: dict[str, int] = {}
-
-    def male(name: str, maske: np.ndarray, farbe: str) -> int:
-        getroffen = punkte[maske]
-        if getroffen.size:
-            ansicht.add_mesh(
-                pv.PolyData(getroffen),
-                color=farbe,
-                point_size=10,
-                render_points_as_spheres=True,
-                name=name,
-            )
-        return int(getroffen.shape[0])
 
     for art, angaben, farbe in (
         ("lager", konfiguration.lager, FARBE_LAGER),
         ("kraft", konfiguration.kraefte, FARBE_KRAFT),
     ):
-        maske = np.zeros(len(punkte), dtype=bool)
+        getroffen: list[np.ndarray] = []
         for angabe in angaben:
             auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
-            maske |= auswahl.abstand(punkte) <= toleranz
-        gezeigt[art] = male(f"markiert_{art}", maske, farbe)
+            getroffen.append(
+                _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, flaechennummer)
+            )
+        alle = np.unique(np.concatenate(getroffen)) if getroffen else np.zeros(0, dtype=np.int64)
+        gezeigt[art] = faerbe_flaechen(ansicht, alle, farbe)
 
-    maske = np.zeros(len(punkte), dtype=bool)
-    for angabe in konfiguration.geschuetzt:
-        auswahl = _volumenauswahl(angabe.auswahl, angabe.name, system)
-        maske |= auswahl.enthaelt(punkte)
-    gezeigt["geschuetzt"] = male("markiert_geschuetzt", maske, FARBE_GESCHUETZT)
-
+    gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration)
     gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
     return gezeigt
+
+
+def _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz: float, flaechennummer):
+    """Welche Dreiecke des Bauteils eine Flächenauswahl bedeckt.
+
+    **Mit CAD-Flächen ganze Flächen, sonst einzelne Dreiecke.** Liegt
+    die Flächeneinteilung aus dem STEP vor, wird jede Fläche ganz
+    genommen, sobald sie die Auswahl trifft -- so, wie der Nutzer sie
+    angeklickt hat. Ohne sie (bei STL) bleibt es bei den Dreiecken, die
+    nah genug liegen.
+    """
+    nah = auswahl.abstand(punkte) <= toleranz
+    # Ein Dreieck zählt, wenn **alle** Ecken nah sind: Sonst franst die
+    # markierte Fläche über ihren Rand hinaus aus.
+    treffer = np.flatnonzero(nah[dreiecke].all(axis=1))
+    if flaechennummer is None or not treffer.size:
+        return treffer
+    marken = np.asarray(flaechennummer, dtype=np.int64)
+    if marken.shape != (len(dreiecke),):
+        return treffer
+    return np.flatnonzero(np.isin(marken, np.unique(marken[treffer])))
+
+
+def _zeichne_zonen(ansicht, system, konfiguration) -> int:
+    """Die geschützten Bereiche als durchsichtige Körper.
+
+    Ein geschützter Bereich ist ein **Volumen** -- ein Quader oder die
+    Wandung um eine Bohrung. Gezeichnet wird seine Form, damit zu sehen
+    ist, wie weit der Offset reicht.
+    """
+    import pyvista as pv
+
+    from strukturoptimierer.geometry_in.aufbau import _volumenauswahl
+    from strukturoptimierer.geometry_in.auswahl import Hohlzylinder, Quader
+
+    gezeichnet = 0
+    for nummer, angabe in enumerate(konfiguration.geschuetzt):
+        auswahl = _volumenauswahl(angabe.auswahl, angabe.name, system)
+        if isinstance(auswahl, Quader):
+            koerper = pv.Box(
+                bounds=(
+                    -auswahl.halbe_kanten_mm[0],
+                    auswahl.halbe_kanten_mm[0],
+                    -auswahl.halbe_kanten_mm[1],
+                    auswahl.halbe_kanten_mm[1],
+                    -auswahl.halbe_kanten_mm[2],
+                    auswahl.halbe_kanten_mm[2],
+                )
+            )
+            # Die Achsen stehen als Zeilen; als Spalten drehen sie den
+            # Einheitsquader in seine Lage.
+            matrix = np.eye(4)
+            matrix[:3, :3] = np.asarray(auswahl.achsen, dtype=np.float64).T
+            matrix[:3, 3] = auswahl.mittelpunkt_mm
+            koerper.transform(matrix, inplace=True)
+        elif isinstance(auswahl, Hohlzylinder):
+            koerper = pv.Cylinder(
+                center=auswahl.mittelpunkt_mm,
+                direction=auswahl.achse,
+                radius=auswahl.aussen_radius_mm,
+                height=auswahl.laenge_mm,
+                capping=False,
+            )
+        else:  # pragma: no cover -- es gibt nur diese beiden Volumenarten
+            continue
+        ansicht.add_mesh(
+            koerper,
+            color=FARBE_GESCHUETZT,
+            opacity=ZONENDURCHSICHT,
+            name=f"zone_{nummer}",
+            pickable=False,
+        )
+        gezeichnet += 1
+    return gezeichnet
+
 
 
 def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float) -> int:
     """Je Kraft ein Pfeil in Kraftrichtung, am Schwerpunkt der Auswahl.
 
-    Die Laenge richtet sich nach dem Bauteil, nicht nach dem Betrag:
+    Die Länge richtet sich nach dem Bauteil, nicht nach dem Betrag:
     100 N und 100.000 N sollen beide sichtbar sein, und worauf es
     ankommt, ist die Richtung.
+
+    Der Pfeil endet **an** der Fläche und zeigt auf sie zu -- so sieht
+    man, wo die Last angreift, statt eines Pfeils, der im Bauteil
+    steckt.
     """
     import pyvista as pv
 
@@ -289,6 +367,7 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
             pv.Arrow(start=mitte - einheit * laenge, direction=einheit, scale=laenge),
             color=FARBE_KRAFT,
             name=f"kraftpfeil_{nummer}",
+            pickable=False,
         )
         gezeichnet += 1
     return gezeichnet

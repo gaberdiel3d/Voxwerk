@@ -1556,6 +1556,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     self.vorschau.system,
                     self.vorschau.geometrie,
                     self.aktuelle_konfiguration(),
+                    flaechennummer=getattr(self.vorschau.geometrie, "flaechennummer", None),
                 )
             )
         except (ValueError, RuntimeError) as fehler:

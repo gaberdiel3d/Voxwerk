@@ -1672,6 +1672,69 @@ class TestNeuAusDreiDModell:
         fenster._maus_bewegt()
         assert fenster._hoverzeit.isActive()
 
+    def test_eine_markierte_flaeche_ist_keine_punktwolke(self, fenster, tmp_path, monkeypatch):
+        """Gemeldet vom Nutzer: "sie bekommen wie eine 3D-Wolke".
+
+        Gezeichnet wurden die getroffenen Netzknoten als Kugeln.
+        Jetzt werden die **Dreiecke** im Farbattribut des Bauteils
+        eingefaerbt -- kein eigener Akteur, keine Wolke.
+        """
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from strukturoptimierer.ui.qt.szene import FARBFELD
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        netz = fenster.ansicht.actors["bauteil"].mapper.dataset
+        vorher = netz.cell_data[FARBFELD].copy()
+
+        fenster._neue.append(
+            (
+                "lager",
+                "unten",
+                AuswahlAngabe(
+                    art="ebene",
+                    werte={
+                        "punkt_mm": np.zeros(3),
+                        "normale": np.array([0.0, 0.0, -1.0]),
+                    },
+                ),
+                None,
+            )
+        )
+        fenster._zeige_markierungen()
+
+        assert fenster.gezeigt.get("lager", 0) > 0, "Dreiecke muessen eingefaerbt sein."
+        assert not np.array_equal(netz.cell_data[FARBFELD], vorher)
+        # Und **kein** zusaetzlicher Akteur fuer die Markierung.
+        assert "markiert_lager" not in fenster.ansicht.actors
+
+    def test_ein_offset_wird_ein_durchsichtiger_koerper(self, fenster, tmp_path, monkeypatch):
+        """Damit zu sehen ist, wie weit der Offset reicht."""
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.append(
+            (
+                "geschuetzt",
+                "block",
+                AuswahlAngabe(
+                    art="quader",
+                    werte={
+                        "unten_mm": np.array([0.0, 0.0, 0.0]),
+                        "oben_mm": np.array([10.0, 10.0, 4.0]),
+                    },
+                ),
+                None,
+            )
+        )
+        fenster._zeige_markierungen()
+
+        assert fenster.gezeigt.get("geschuetzt", 0) == 1
+        assert "zone_0" in fenster.ansicht.actors, "Die Zone gehoert als Koerper ins Bild."
+        akteur = fenster.ansicht.actors["zone_0"]
+        assert akteur.prop.opacity < 1.0, "Sie muss durchsichtig sein."
+
     def test_generieren_sagt_was_fehlt_statt_zu_rechnen(self, fenster, tmp_path, monkeypatch):
         """Ohne Lager lehnt der Leser die Datei ab. Der Nutzer soll das
         vorher erfahren, und zwar als Satz."""
