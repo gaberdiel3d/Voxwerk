@@ -2567,7 +2567,7 @@ Der Befund steht als Warnung im Quelltext.
 | Punkt | wann | Begründung |
 |---|---|---|
 | ~~Adaptive Löser-Toleranz statt fester 1e-8, dazu Warmstart~~ | **erledigt 25.10.2026**, siehe unten | 1,62x gemessen, Entwurf unverändert, Konzept erlaubt es (`[A]`) |
-| Rückwärtsweg des Brückenterms | danach | Mit 13,3 s jetzt der größte Posten der Kette. Er streut je Paar über die ganze Spanne zurück und bleibt `O(S^3)` |
+| ~~Rückwärtsweg des Brückenterms~~ | **erledigt 25.10.2026**, siehe unten | Mit 13,3 s jetzt der größte Posten der Kette. Er streut je Paar über die ganze Spanne zurück und bleibt `O(S^3)` |
 | **Getrennte Netze (MTOP)**: FE grob, Dichte und Fertigungsregel fein | Konzeptänderung, zuerst vorschlagen | Nguyen und Paulino (2010). Der einzige Hebel, der die Elementzahl selbst angreift (Faktor 27). Die Drittelregel koppelt heute bewusst beides. **Vorbehalt:** Für den Überhangfilter nach Langelaar ist keine Arbeit gefunden worden, die ihn mit MTOP verbindet -- er müsste auf dem feinen Netz bleiben und wäre dann der Engpass |
 | Was MMA bei 270.525 Entwurfsvariablen kostet | vor der MTOP-Planung | Nie gemessen. Bisher ging die Zeit so überwiegend in den Löser, dass es nicht auffiel |
 | Reicht die Iterationszahl? | mit der MTOP-Planung | Bei 3 mm war der Lauf nach 40 von 150 fast konvergiert. Die Hochrechnung des Nutzers nennt 150 |
@@ -2631,3 +2631,104 @@ Festigkeitsbedingung -- beide zu verwechseln wäre schlimmer als gar kein
 Startwert.
 
 2099 Tests grün (2080 vorher, 19 neue), ruff sauber.
+
+### Der Rückwärtsweg des Überhangfilters (25.10.2026)
+
+Nach der Durchsicht von außen und der Korrektur der Messung (siehe unten)
+war klar: Die Kette ist rund 41 Prozent einer Iteration, nicht 9 Prozent.
+Drei Versuche, davon zwei verworfen.
+
+**Zuerst die Messung berichtigt.** Das bisherige Messskript fuhr einmal
+vorwärts und **einmal** rückwärts. Eine echte Iteration mit
+Festigkeitsbedingung geht dreimal rückwärts: Nachgiebigkeit, Festigkeit
+und Volumen. Dazu war die Annahme falsch, der Volumenweg ende vor dem
+Überhangfilter -- `stufe_volumen` liefert die **vorletzte** Stufe, und das
+ist der Filter selbst; nur die Zonenmaske fällt heraus.
+
+| je Iteration bei 1 mm | vorher gemeldet | tatsächlich |
+|---|---|---|
+| Kette | 15,6 s | **43,1 s** |
+
+**Verworfen 1: Den Durchlauf nur zwischenspeichern reichte nicht.**
+`_durchlauf` lief viermal je Iteration (einmal vorwärts, einmal je
+Rückwärtsgang) und kostete 9,3 s, davon 7,0 s doppelt. Gemerkt wird jetzt
+der letzte Durchlauf samt der Stelle, an der er gilt -- Memoisierung einer
+reinen Funktion. **43,1 auf 34,0 s, Faktor 1,27.** Verglichen wird auf
+Gleichheit, nicht auf Nähe: Mit einer Toleranz bekäme ein
+Differenzenquotient mit Schrittweite 1e-6 zweimal dasselbe Ergebnis.
+
+**Verworfen 2: Zurückstreuen ohne Zwischenfeld brachte nichts.** Die
+Annahme war, die rund 750 kleinen Feldanlagen je Richtung und Schicht
+seien der Engpass. Umgesetzt und bitgleich (0 von 2457 Werten ungleich
+über zwölf Fälle), aber im A/B im selben Prozess:
+
+| | alt | neu | |
+|---|---|---|---|
+| 3 mm | 54 ms | 53 ms | 1,03x |
+| 1 mm | 14.411 ms | 14.268 ms | **1,01x** |
+
+Nicht die Feldanlagen kosten, sondern die Potenz `**39` je Element -- und
+die rechnen beide Fassungen gleich oft. **Zurückgenommen.** Die Regel
+"ohne Vorher-Nachher-Zahl keine Optimierung" gilt auch umgekehrt: Mit
+einer Zahl, die nichts zeigt, bleibt die Änderung draußen.
+
+**Verworfen 3: Nebenläufig rechnen lohnt nicht.** Gemessen am
+Rückwärtsgang:
+
+| | ein Faden | 2 Fäden | 4 Fäden | 12 Fäden |
+|---|---|---|---|---|
+| 3 mm | 53 ms | 80 ms (0,66x) | 100 ms (0,53x) | 126 ms (0,42x) |
+| 1 mm | 13.860 ms | **9.122 ms (1,52x)** | 9.643 ms (1,44x) | 11.065 ms (1,25x) |
+
+Die Abweichung durch die andere Summationsreihenfolge liegt bei 3,8e-16,
+wäre also unbedenklich. Aber 1,52x nur bei feinem Netz, und bei 3 mm wird
+es doppelt so langsam -- das bräuchte einen größenabhängigen Schwellwert,
+also eine neue Konstante, und kostete die Bitgleichheit, für 1,13x auf den
+ganzen Lauf. Nicht gemacht.
+
+**Umgesetzt: mehrere Adjungierte in einem Gang.** Beim Messen der Fäden
+fiel auf, **was im Rückwärtsgang eigentlich vom Adjungiertenvektor
+abhängt**: nur eine Multiplikation und das Aufaddieren. Die
+Brückenkandidaten, ihre Normierungen und sämtliche Potenzen
+`(t / teiler)**(P-1)` sind für alle drei dieselben -- und das ist das
+Teure.
+
+| 1 mm, 318.087 Elemente | alt | neu | |
+|---|---|---|---|
+| vorwärts | 2.346 ms | 2.346 ms | |
+| rückwärts, drei Gänge | 43.979 ms | **16.888 ms** | 2,60x |
+| **Kette je Iteration** | **46.325 ms** | **19.234 ms** | **2,41x** |
+
+**0 ungleiche Werte.** Dafür musste die **Klammerung** stehen bleiben:
+`a * b * c` ist `(a * b) * c`, und wer den gemeinsamen Teil zu `b * c`
+zusammenfasst, bekommt eine andere letzte Stelle -- derselbe Fallstrick
+wie bei der Präfixsumme. Deshalb steht `nach_traeger * vor` weiter zuerst.
+
+`backward_many` gibt es auf drei Ebenen: als Vorgabe in `Entwurfsstufe`
+(schleift einfach, richtig für Filter und Projektion), überschrieben im
+Überhangfilter, und in `Entwurfskette`, die die Aufträge verteilt und
+verschiedene Einstiegsstufen zulässt. `Ueberhangfilter.backward` ist jetzt
+der Sonderfall mit einem Eintrag -- die Herleitung steht an einer Stelle
+(Lektion 27).
+
+### Stand des Bauteils
+
+| je Iteration bei 1 mm | Kette | FE | Summe |
+|---|---|---|---|
+| Ausgangslage | ~76 s | ~99 s | **175 s** |
+| Brückenterm | 43 s | 99 s | 142 s |
+| Suchtoleranz und Warmstart | 43 s | ~61 s | 104 s |
+| Durchlauf gemerkt | 34 s | ~61 s | 95 s |
+| **Mehrere Adjungierte** | **~14 s** | **~61 s** | **~75 s** |
+
+Aus 7,3 Stunden sind rund 3,1 geworden. **Der Löser ist damit wieder der
+größte Posten**, und die nächsten Schritte liegen dort.
+
+### Offen, in dieser Reihenfolge
+
+| Punkt | Begründung |
+|---|---|
+| Festigkeit und Binarisierung für die Suchtoleranz vergleichen | Belegt sind bisher nur Nachgiebigkeit und Volumen. Lokale Spannungen können auf die 69 geänderten Zellen empfindlicher reagieren als die globale Nachgiebigkeit. Ohne das heißt der Befund: "kein Hinweis auf einen Fehler in Zielfunktion und Volumen", nicht "gleichwertig" |
+| Was MMA bei 270.525 Variablen kostet | Nie gemessen; bisher ging die Zeit so überwiegend in den Löser, dass es nicht auffiel. Vor der MTOP-Planung zu klären |
+| Weniger Ankerpaare | Der verbleibende Hebel im Filter, aber eine Konzeptfrage: Das Konzept verlangt **alle** Paare mit `(a+b)·|d|·h <= L` |
+| MTOP | Als **eigener Genauigkeitsversuch** gegen den vollen 1-mm-Lauf, nicht als "dasselbe, nur schneller". Zu vergleichen: Nachgiebigkeit je Lastfall, Festigkeitsindex **und sein Ort**, Volumen, binarisierte Topologie, und das Ergebnis nach einer abschließenden feinen FE-Rechnung. Bei `d_min = 6 mm` und 3-mm-Elementen liegen nur zwei Elemente über der Mindestdicke -- Schublocking ist zu prüfen |
