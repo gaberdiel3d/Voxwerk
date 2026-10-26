@@ -2033,7 +2033,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 )
         return tuple(lager), tuple(kraefte), tuple(bettflaechen), tuple(geschuetzt)
 
-    def _generieren(self) -> None:
+    def _vorschau_rechnen(self) -> None:
+        """Wie `_generieren`, aber ohne den unabhaengigen Nachweis.
+
+        Der Nachweis am Tetraedernetz kostet am Bauteil aus `examples`
+        bei 3 mm 442 von 827 Sekunden -- mehr als die Haelfte des
+        ganzen Ablaufs. Wer eine Topologie ansehen will, braucht ihn
+        nicht; wer ein Bauteil abnimmt, sehr wohl. Das Urteil sagt
+        danach ausdruecklich, dass er nicht angefordert war.
+        """
+        self._generieren(kein_nachweis=True)
+
+    def _generieren(self, kein_nachweis: bool = False) -> None:
         """Speichert die Einstellungen und faehrt den Lauf.
 
         **Erst schreiben, dann rechnen.** Das Konzept sagt: "Die GUI
@@ -2097,7 +2108,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration da ist
         self._setze_bedienbar(False)
 
-        self._laufwerk = Laufwerk(gerechnete_datei, ziel, ueberschreiben=ueberschreiben)
+        self._laufwerk = Laufwerk(
+            gerechnete_datei,
+            ziel,
+            kein_nachweis=kein_nachweis,
+            ueberschreiben=ueberschreiben,
+        )
         self._laufwerk.meldung.connect(self._protokolliere)
         self._laufwerk.fortschritt.connect(self._zeige_fortschritt)
         self._laufwerk.fertig.connect(self._lauf_fertig)

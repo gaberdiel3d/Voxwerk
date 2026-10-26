@@ -194,6 +194,16 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "_uebernehmen",
             ),
             Befehl(
+                "rechnen.vorschau",
+                "Vorschau",
+                "Rechnet die Optimierung und schreibt das Netz, lässt aber den "
+                "unabhängigen Nachweis am Tetraedernetz weg. Der kostet mehr als "
+                "die Hälfte der Zeit; zum Ansehen einer Topologie braucht man ihn "
+                "nicht. Das Ergebnis gilt dann als nicht nachgewiesen.",
+                "generieren",
+                "_vorschau_rechnen",
+            ),
+            Befehl(
                 "rechnen.generieren",
                 "Generieren",
                 "Startet die Optimierung und schreibt Netz, Bericht und Status in den "

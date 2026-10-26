@@ -151,11 +151,24 @@ class Gesamturteil:
             raise ValueError("Ein Urteil ohne Schritte sagt nichts; das wäre keine Auskunft.")
         if self.rueckgabewert == RUECKGABE_BESTANDEN:
             angefordert = [s for s in self.schritte if s.zustand != NICHT_ANGEFORDERT]
-            return (
+            satz = (
                 f"Alle {len(angefordert)} verlangten Prüfungen bestanden. "
                 "Das heißt: Keine der Prüfungen, die dieses Programm kennt, hat etwas "
                 "gefunden -- nicht, dass das Bauteil hält."
             )
+            # **Eine abgewaehlte Pruefung gehoert in denselben Absatz.**
+            # "Alle Pruefungen bestanden" liest sich sonst wie ein
+            # abgenommenes Bauteil, auch wenn die Zahl davor richtig
+            # gezaehlt ist. Wer eine Vorschau rechnet, soll das im Urteil
+            # sehen und nicht erst in der Tabelle darunter.
+            ausgelassen = [s for s in self.schritte if s.zustand == NICHT_ANGEFORDERT]
+            if ausgelassen:
+                namen = ", ".join(s.name for s in ausgelassen)
+                satz += (
+                    f"\n\nNicht angefordert und damit ungeprüft: {namen}. "
+                    "Dazu sagt dieser Lauf nichts -- weder gut noch schlecht."
+                )
+            return satz
         teile = []
         if self.fehlend:
             teile.append(

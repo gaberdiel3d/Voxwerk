@@ -48,6 +48,7 @@ class Laufwerk(QtCore.QThread):
         *,
         iterationen: int | None = None,
         keine_nachrechnung: bool = False,
+        kein_nachweis: bool = False,
         ueberschreiben: bool = False,
         parent: QtCore.QObject | None = None,
     ) -> None:
@@ -55,6 +56,12 @@ class Laufwerk(QtCore.QThread):
         self._datei = Path(konfigurationsdatei)
         self._ausgabe = Path(ausgabe)
         self._iterationen = iterationen
+        # **Der Vorschaulauf.** Der unabhaengige Nachweis am
+        # Tetraedernetz kostet am Bauteil aus `examples` bei 3 mm
+        # 442 von 827 Sekunden -- mehr als die Haelfte. Wer eine
+        # Topologie ansehen will, braucht ihn nicht; wer ein Bauteil
+        # abnimmt, sehr wohl. Voreingestellt ist deshalb der volle Lauf.
+        self._kein_nachweis = kein_nachweis
         self._keine_nachrechnung = keine_nachrechnung
         self._ueberschreiben = ueberschreiben
 
@@ -73,6 +80,7 @@ class Laufwerk(QtCore.QThread):
                 self._ausgabe,
                 iterationen=self._iterationen,
                 keine_nachrechnung=self._keine_nachrechnung,
+                kein_nachweis=self._kein_nachweis,
                 ueberschreiben=self._ueberschreiben,
                 melde=self.meldung.emit,
                 je_iteration=je_iteration,
