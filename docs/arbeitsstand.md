@@ -2951,3 +2951,79 @@ Testbasis fast ganz in diesem Bereich liegt.
 | **Hierarchie halten** | **73,2 s** |
 
 **Faktor 2,39.** Bei 135 Iterationen: aus 6,6 Stunden werden 2,7.
+
+### Fehler 64: Der Nachweis war bei 1 mm gar nicht durchfuehrbar (26.10.2026)
+
+Vermutet hatte ich, die Nachlaufphasen haengen am STL und blieben bei
+1 mm ungefaehr gleich. Eine Durchsicht von aussen hat darauf gezeigt,
+dass `am_netz.py` die Tetraedergroesse aus der Voxelkante ableitete:
+`groesse = ELEMENTFAKTOR * h` mit `ELEMENTFAKTOR = 1.0`.
+
+Nachgemessen am selben STL (aus einem 3-mm-Lauf), nur die Elementgroesse
+veraendert -- und diesmal **mit dem Festigkeitsindex**, den die alte
+Messung nicht geprueft hatte:
+
+| Elementgroesse | Tetraeder | Zeit | Nachgiebigkeit | Auslastung |
+|---|---|---|---|---|
+| 0,75 mm | -- | -- | **Speicher erschoepft (8,76 GiB)** | -- |
+| 1,00 mm | 526.733 | 1.033 s | **Speicher erschoepft** | -- |
+| 1,25 mm | -- | 450 s | **Speicher erschoepft** | -- |
+| 1,50 mm | 155.397 | 4.902 s | 8,0030 | 0,03801 |
+| 2,00 mm | 81.812 | 841 s | 8,0207 (+0,22 %) | 0,03804 (+0,09 %) |
+| 3,00 mm | 59.494 | 405 s | 8,0120 (+0,11 %) | 0,03791 (-0,27 %) |
+| 4,00 mm | -- | 387 s | 8,0191 (+0,20 %) | 0,03791 (-0,25 %) |
+
+**Zwei Befunde, und der zweite ist der schwerere:**
+
+1. Die Genauigkeit ist von 1,5 bis 4 mm flach -- in Steifigkeit **und**
+   Festigkeit. Feiner bringt nichts.
+2. Bei 1 mm ist der Nachweis **nicht durchfuehrbar**. `skfem.solve`
+   nimmt ohne Argument SuperLU, also eine direkte Zerlegung, und die
+   sprengt mit 24 GB RAM den Speicher ("Out of memory during gssv").
+
+Ein Lauf mit 1 mm Voxelkante waere also nach drei Stunden Rechnen am
+Nachweis gescheitert -- nicht mit einer Genauigkeitswarnung, sondern
+mit "Unable to allocate". Aufgefallen ist es nie, weil noch niemand bei
+1 mm bis zum Nachweis durchgelaufen ist.
+
+**Was daran besonders aergerlich ist:** Die Begruendung der Konstanten
+sagte das Richtige und der Code das Gegenteil. "2 mm und 1,5 mm geben
+21,86 und 21,90 N*mm -- 0,2 Prozent auseinander. Die Voxelkante genuegt
+also; feiner kostet nur Zeit." Das ist eine Aussage ueber eine
+**Obergrenze**. Daraus war eine Kopplung geworden, die bei feinem
+Entwurf genau das tut, was der Satz ausschliesst.
+
+**Behoben.** `NACHWEIS_MINDESTKANTE_MM = 2.0` und
+`nachweisnetzgroesse(voxelkante, mindestkante)` mit zwei Regeln: nie
+feiner als die Mindestkante (darueber entscheidet die gemessene
+Genauigkeit, nicht das Entwurfsgitter), nie groeber als das
+Entwurfsgitter (was das Voxelmodell nicht aufloest, steht auch im Netz
+nicht). Gewaehlt sind 2,0 und nicht die billigeren 3 oder 4, weil an
+**einem** Bauteil gemessen wurde, dessen duennste Richtung 25 mm misst.
+
+Zwei Tests halten es fest: dass `ELEMENTFAKTOR` nicht zurueckkommt und
+dass im Quelltext nirgends wieder `elementfaktor * h` steht -- beide mit
+der Begruendung im Fehlertext.
+
+**Ein verdeckter Begriffsfehler kam dabei heraus.** `h` diente an zwei
+Stellen fuer zwei verschiedene Dinge: als Toleranz, mit der Lager und
+Lasten auf dem Netz gesucht werden, und als Tetraederkante. Solange
+beides dieselbe Zahl war, fiel nicht auf, dass es zwei Begriffe sind;
+erst das Entkoppeln des einen brach den anderen.
+
+**Offen und vorgemerkt:** Der Nachweis rechnet mit SuperLU. Das ist die
+eigentliche Speicherwand; ein iterativer Loeser wuerde sie beseitigen
+und waere schneller. Dagegen steht, dass der Nachweis ein
+**unabhaengiger** Weg sein soll -- die Unabhaengigkeit liegt zwar in der
+Diskretisierung (Tetraeder statt Hexaeder, quadratisch statt linear)
+und nicht im Gleichungsloeser, aber das ist eine Konzeptfrage.
+
+### Lektion 65: Ruff zuerst, allein, und die Ausgabe lesen
+
+Beim Entkoppeln hatte ich `h = aufgabe.gitter.h_mm` entfernt, obwohl
+`h` weiter unten dreimal gebraucht wird. Ruff meldete drei F821 --
+**bevor** die sieben Minuten Testreihe losliefen. Ich hatte beides in
+einen Hintergrundbefehl gehaengt und auf die Testzahl am Ende gewartet;
+die Ruff-Zeile ging dabei unter. Zehn Sekunden haetten gereicht.
+
+Statische Pruefung und Testreihe gehoeren nicht in denselben Aufruf.

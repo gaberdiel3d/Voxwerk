@@ -32,6 +32,7 @@ Offset beim Markieren.
 
 from __future__ import annotations
 
+import math
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -136,12 +137,39 @@ def warnungen(befunde: tuple[Erreichbarkeit, ...]) -> tuple[str, ...]:
 # Der Nachweis am Tetraedernetz
 # --------------------------------------------------------------------------- #
 
-ELEMENTFAKTOR = 1.0
-"""Elementgröße des Tetraedernetzes als Vielfaches der Voxelkante.
+NACHWEIS_MINDESTKANTE_MM = 2.0
+"""Die feinste Tetraederkante, mit der nachgewiesen wird, in mm.
 
-Gemessen am Testteil: 2 mm und 1,5 mm Elementgröße geben 21,86 und
-21,90 N*mm Nachgiebigkeit -- 0,2 Prozent auseinander. Die Voxelkante
-genügt also; feiner kostet nur Zeit.
+**Bis zum 26.10.2026 folgte die Netzgröße der Voxelkante** (`groesse =
+ELEMENTFAKTOR * h` mit `ELEMENTFAKTOR = 1.0`). Begründet war das mit
+einer Messung, die das gar nicht trägt: "2 mm und 1,5 mm geben 21,86
+und 21,90 N*mm -- 0,2 Prozent auseinander. Die Voxelkante genügt also;
+feiner kostet nur Zeit." Das ist eine Aussage über eine **Obergrenze**,
+aus der eine Kopplung geworden war.
+
+Nachgemessen am Bauteil aus `examples`, am selben STL und diesmal
+**mit dem Festigkeitsindex**, den die alte Messung nicht geprüft hatte:
+
+| Elementgröße | Zeit | Nachgiebigkeit | Auslastung |
+|---|---|---|---|
+| 1,00 mm | 1.033 s | **Speicher erschöpft** | -- |
+| 1,25 mm | 450 s | **Speicher erschöpft** | -- |
+| 1,50 mm | 4.902 s | 8,0030 | 0,03801 |
+| 2,00 mm | 841 s | 8,0207 (+0,22 %) | 0,03804 (+0,09 %) |
+| 3,00 mm | 405 s | 8,0120 (+0,11 %) | 0,03791 (-0,27 %) |
+| 4,00 mm | 387 s | 8,0191 (+0,20 %) | 0,03791 (-0,25 %) |
+
+Zwei Dinge folgen daraus. Erstens ist die Genauigkeit von 1,5 bis 4 mm
+flach -- in Steifigkeit **und** Festigkeit. Zweitens ist der Nachweis
+bei 1 mm gar nicht durchführbar: `skfem.solve` nimmt SuperLU, also eine
+direkte Zerlegung, und die sprengt mit 24 GB RAM den Speicher. Ein
+Lauf mit 1 mm Voxelkante wäre nach drei Stunden genau hier gescheitert.
+
+**Gewählt sind 2,0 mm**, nicht die billigeren 3 oder 4: Gemessen ist
+das an **einem** Bauteil, dessen dünnste Richtung 25 mm misst. Ein
+zierlicheres Teil braucht ein feineres Netz, und 2,0 mm lässt dafür
+Luft, ohne an die Speichergrenze zu kommen (1,25 mm scheitert schon).
+Wer es genauer braucht, setzt `mindestkante_mm`.
 """
 
 ORDNUNG = 2
@@ -359,6 +387,30 @@ def _ausgenommen_um_auswahl(
     return aus
 
 
+def nachweisnetzgroesse(
+    voxelkante_mm: float, mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM
+) -> float:
+    """Die Tetraederkante des Nachweises, in mm.
+
+    Nie feiner als `mindestkante_mm` -- darüber entscheidet die
+    Genauigkeit, die gemessen ist, und nicht das Entwurfsgitter (siehe
+    `NACHWEIS_MINDESTKANTE_MM`).
+
+    Nie **gröber** als das Entwurfsgitter: Was das Voxelmodell nicht
+    auflöst, steht auch im Netz nicht; feiner nachzurechnen als der
+    Entwurf ist, misst die Glättung statt des Bauteils. Bei grobem
+    Entwurf folgt der Nachweis deshalb der Voxelkante.
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(
+            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
+        )
+    return max(float(voxelkante_mm), float(mindestkante_mm))
+
+
 def nachweis_am_netz(
     aufgabe: Any,
     konfiguration: Any,
@@ -368,7 +420,7 @@ def nachweis_am_netz(
     nachgiebigkeit_voxel: float | None,
     auslastung_voxel: float | None,
     *,
-    elementfaktor: float = ELEMENTFAKTOR,
+    mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM,
     melde: Callable[[str], None] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
@@ -402,8 +454,14 @@ def nachweis_am_netz(
     if grund is not None:
         return Netznachweis(grund=f"Gmsh ist nicht benutzbar ({grund})")
 
+    # **Zwei verschiedene Laengen, und sie waren bis zum 26.10.2026
+    # dieselbe.** `h` ist die Voxelkante -- sie bleibt die Toleranz, mit
+    # der Lager und Lasten auf dem Netz gesucht werden, denn sie
+    # beschreibt, wie genau das Voxelmodell die Geometrie kennt.
+    # `groesse` ist die Tetraederkante des Nachweises und richtet sich
+    # nach der gemessenen Genauigkeit (siehe `nachweisnetzgroesse`).
     h = aufgabe.gitter.h_mm
-    groesse = float(elementfaktor) * h
+    groesse = nachweisnetzgroesse(h, mindestkante_mm)
     try:
         with tempfile.TemporaryDirectory(prefix="so_nachweis_") as ordner:
             msh = vernetze_tetraeder(stl, Path(ordner) / "netz.msh", groesse)
