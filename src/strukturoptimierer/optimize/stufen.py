@@ -87,8 +87,7 @@ def stufenfolge(endgroesse_mm: float, stufen: Sequence[Stufe] = VORGABESTUFEN) -
     """
     if not np.isfinite(endgroesse_mm) or endgroesse_mm <= 0.0:
         raise ValueError(
-            f"Die Endaufloesung muss positiv und endlich sein, angegeben ist "
-            f"{endgroesse_mm} mm."
+            f"Die Endaufloesung muss positiv und endlich sein, angegeben ist {endgroesse_mm} mm."
         )
     groebere = tuple(s for s in stufen if s.voxelgroesse_mm > endgroesse_mm)
     letzte = next(

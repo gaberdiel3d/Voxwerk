@@ -62,8 +62,11 @@ def uebertrage_dichte(dichte: np.ndarray, von: Gitter, nach: Gitter) -> np.ndarr
     # Quellelements (i, j, k) liegt bei ursprung + (i + 0,5) * h.
     indizes = []
     for achse, (anzahl, ursprung) in enumerate(
-        ((von.nelx, von.ursprung_mm[0]), (von.nely, von.ursprung_mm[1]),
-         (von.nelz, von.ursprung_mm[2]))
+        (
+            (von.nelx, von.ursprung_mm[0]),
+            (von.nely, von.ursprung_mm[1]),
+            (von.nelz, von.ursprung_mm[2]),
+        )
     ):
         roh = (mitten[:, achse] - ursprung) / von.h_mm - 0.5
         indizes.append(np.clip(np.rint(roh).astype(np.int64), 0, anzahl - 1))
