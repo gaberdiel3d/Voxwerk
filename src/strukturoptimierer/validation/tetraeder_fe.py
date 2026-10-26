@@ -193,6 +193,17 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     Die Energie ist das Integral von eps(u)^T C eps(v) ueber das Bauteil, mit
     eps in der Voigt-Reihenfolge des Projekts.
     """
+    return steifigkeitsform(c_matrix).assemble(basis)
+
+
+def steifigkeitsform(c_matrix: np.ndarray) -> Any:
+    """Die Bilinearform der Steifigkeit, noch nicht auf ein Netz angewandt.
+
+    Als eigene Funktion, weil der Tetraeder-Operator der Optimierung
+    (`fem/tetoperator.py`) die **Elementmatrizen** braucht und nicht die
+    zusammengebaute Matrix: Sie aendern sich je Iteration nur in ihrer
+    Skalierung und werden deshalb einmal berechnet.
+    """
     from skfem import BilinearForm
     from skfem.helpers import sym_grad
 
@@ -220,7 +231,7 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
             summe = summe + wert * a[i] * b[j]
         return summe
 
-    return form.assemble(basis)
+    return form
 
 
 def loese_tetraeder(

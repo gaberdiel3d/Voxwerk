@@ -192,6 +192,45 @@ class Funktionale:
         self.kette.forward(self._pruefe(x))
         return float(self.kette.zwischenwert(self._stufe_volumen).mean())
 
+    def _zustand(
+        self,
+        dichte: np.ndarray,
+        kraefte: list[np.ndarray],
+        gewichte: np.ndarray,
+        strafexponent: float,
+    ) -> tuple[object, list[np.ndarray], float, np.ndarray]:
+        """Zustandsgleichung und Nachgiebigkeit: (Loeser, Loesungen, c, dc/d dichte).
+
+        Als eigene Methode, damit sich der FE-Teil austauschen laesst, ohne die
+        Kette und die Ableitung darum anzufassen: Die Tetraeder-Variante
+        (`optimize/tetfunktionale.py`) ueberschreibt nur diese Stelle. Am
+        Verhalten dieser Klasse aendert sich nichts.
+        """
+        skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
+        matrix = self.operator.zusammenbauen(skalierung)
+        if self._vorkonditionierer is None:
+            loeser = self.operator.faktorisieren(matrix, self.verfahren, self.toleranz)
+        else:
+            loeser = self._vorkonditionierer.fuer(matrix)
+        loesungen = []
+        for nummer, f in enumerate(kraefte):
+            start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
+            u = loeser.solve(f, start=start)
+            if self.warmstart is not None:
+                self.warmstart.merke("zustand", nummer, u)
+            loesungen.append(u)
+
+        nachgiebigkeit, d_dichte = nachgiebigkeit_aus_loesungen(
+            self.operator,
+            dichte,
+            kraefte,
+            loesungen,
+            gewichte=gewichte,
+            e_min=self.e_min,
+            strafexponent=strafexponent,
+        )
+        return loeser, loesungen, nachgiebigkeit, d_dichte
+
     def auswerten(
         self, x: np.ndarray, strafexponent: float, nachfuehren: bool = True
     ) -> Iterationswerte:
@@ -219,28 +258,8 @@ class Funktionale:
         # Faktorisierung ist der teure Teil der Iteration.
         kraefte = [lastfall.kraft_N for lastfall in self.lastfaelle]
         gewichte = np.array([lastfall.gewicht for lastfall in self.lastfaelle])
-        skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
-        matrix = self.operator.zusammenbauen(skalierung)
-        if self._vorkonditionierer is None:
-            loeser = self.operator.faktorisieren(matrix, self.verfahren, self.toleranz)
-        else:
-            loeser = self._vorkonditionierer.fuer(matrix)
-        loesungen = []
-        for nummer, f in enumerate(kraefte):
-            start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
-            u = loeser.solve(f, start=start)
-            if self.warmstart is not None:
-                self.warmstart.merke("zustand", nummer, u)
-            loesungen.append(u)
-
-        nachgiebigkeit, d_dichte = nachgiebigkeit_aus_loesungen(
-            self.operator,
-            dichte,
-            kraefte,
-            loesungen,
-            gewichte=gewichte,
-            e_min=self.e_min,
-            strafexponent=strafexponent,
+        loeser, loesungen, nachgiebigkeit, d_dichte = self._zustand(
+            dichte, kraefte, gewichte, strafexponent
         )
         festigkeit: tuple = ()
         d_festigkeit: tuple = ()
