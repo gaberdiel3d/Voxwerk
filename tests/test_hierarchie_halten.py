@@ -170,3 +170,85 @@ class TestDerLaufBleibtBrauchbar:
         b = mit.ergebnis.nachgiebigkeit
         assert abs(b - a) / a < 1e-4, f"ohne {a}, mit {b}"
         assert np.allclose(ohne.ergebnis.dichte, mit.ergebnis.dichte, atol=1e-3)
+
+
+class TestEineVeralteteHierarchieDarfDenLaufNichtKillen:
+    """Der Sprung, den die Tests der langsamen Veraenderung nie machen.
+
+    Aufgefallen ist es bei der Kreuzbewertung zweier Entwuerfe, die sich in
+    12 Prozent der Zellen unterscheiden: Die Hierarchie des einen diente als
+    Vorkonditionierer fuer die Matrix des anderen, das CG kam in 2000
+    Iterationen nicht an (Residuum 10,55), und `AmgLoeser.solve` warf. Die
+    Regel "bei steigender Krylov-Zahl neu bauen" greift erst **nach** dem
+    Loesen -- und das Loesen selbst war es, das scheiterte.
+
+    In einem Lauf, der drei Stunden rechnet, wuerde ein einziger grosser
+    Sprung des Entwurfs (etwa ein beta-Schritt) alles wegwerfen. Gehalten
+    wird die Hierarchie nur, um Zeit zu sparen; sie darf nie der Grund sein,
+    dass ein Lauf stirbt.
+    """
+
+    def _stagnierendes_cg(self, monkeypatch):
+        """Ein CG, das nicht ankommt -- der Zustand mit der veralteten Hierarchie."""
+        import scipy.sparse.linalg as sla
+
+        aufrufe = {"n": 0}
+
+        def faules_cg(a, b, *args, **kwargs):
+            aufrufe["n"] += 1
+            return np.zeros_like(b), 1
+
+        monkeypatch.setattr(sla, "cg", faules_cg)
+        return aufrufe
+
+    def test_ein_gescheiterter_gehaltener_weg_wird_frisch_wiederholt(self, modell, monkeypatch):
+        operator, kraft, moden = modell
+        dichte = np.full(operator.nel, 0.5)
+        vor = Vorkonditionierer(moden)
+        vor.fuer(_matrix(operator, dichte)).solve(kraft)  # baut
+        aufrufe = self._stagnierendes_cg(monkeypatch)
+
+        u = vor.fuer(_matrix(operator, dichte * 0.9)).solve(kraft)  # gehalten, scheitert
+
+        assert aufrufe["n"] == 1, "Der gehaltene Weg sollte genau einmal versucht worden sein."
+        rest = np.linalg.norm(_matrix(operator, dichte * 0.9) @ u - kraft) / np.linalg.norm(kraft)
+        assert rest < 1e-6, f"Die Wiederholung mit frischer Hierarchie ist falsch: {rest:.1e}"
+
+    def test_danach_ist_die_hierarchie_frisch(self, modell, monkeypatch):
+        operator, kraft, moden = modell
+        dichte = np.full(operator.nel, 0.5)
+        vor = Vorkonditionierer(moden)
+        vor.fuer(_matrix(operator, dichte)).solve(kraft)
+        self._stagnierendes_cg(monkeypatch)
+        vor.fuer(_matrix(operator, dichte * 0.9)).solve(kraft)
+        assert vor.aufbauten == 2, "Die Wiederholung muss als Neuaufbau zaehlen."
+
+    def test_die_frische_hierarchie_wird_weiter_gehalten(self, modell, monkeypatch):
+        """Sonst baute jede Iteration nach einem Sprung wieder neu."""
+        operator, kraft, moden = modell
+        dichte = np.full(operator.nel, 0.5)
+        vor = Vorkonditionierer(moden)
+        vor.fuer(_matrix(operator, dichte)).solve(kraft)
+        aufrufe = self._stagnierendes_cg(monkeypatch)
+        vor.fuer(_matrix(operator, dichte * 0.9)).solve(kraft)  # scheitert, baut neu
+        monkeypatch.undo()
+        vor.fuer(_matrix(operator, dichte * 0.85)).solve(kraft)
+        assert vor.aufbauten == 2
+        assert aufrufe["n"] == 1
+
+    def test_scheitert_auch_die_frische_hierarchie_bleibt_der_fehler(self, modell):
+        """Eine wirklich unloesbare Aufgabe darf nicht still durchgehen."""
+        operator, kraft, moden = modell
+        matrix = _matrix(operator, np.full(operator.nel, 0.5))
+        vor = Vorkonditionierer(moden, maxit=1)
+        with pytest.raises(RuntimeError, match="Residuum"):
+            vor.fuer(matrix).solve(kraft)
+
+    def test_ein_frischer_weg_wird_nicht_wiederholt(self, modell, monkeypatch):
+        """Nur der gehaltene Weg bekommt einen zweiten Versuch."""
+        operator, kraft, moden = modell
+        vor = Vorkonditionierer(moden, maxit=1)
+        matrix = _matrix(operator, np.full(operator.nel, 0.5))
+        with pytest.raises(RuntimeError, match="Residuum"):
+            vor.fuer(matrix).solve(kraft)
+        assert vor.aufbauten == 1

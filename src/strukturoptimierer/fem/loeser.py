@@ -485,7 +485,39 @@ def _ueberwache(vorkonditionierer: Vorkonditionierer, loeser: AmgLoeser) -> None
     echt = loeser.solve
 
     def beobachtet(rechte_seite, start=None):
-        u = echt(rechte_seite, start)
+        try:
+            u = echt(rechte_seite, start)
+        except RuntimeError:
+            if loeser.neu_gebaut:
+                # Frisch gebaut und trotzdem gescheitert: Das ist ein Befund
+                # ueber die Aufgabe -- freischwebende Inseln, eine zu niedrige
+                # Iterationsgrenze -- und kein Fehler der Hierarchie.
+                raise
+            # **Der gehaltene Weg darf nie der Grund sein, dass ein Lauf stirbt.**
+            # Gehalten wird die Hierarchie, um Zeit zu sparen; nach einem
+            # grossen Sprung des Entwurfs (ein beta-Schritt, ein anderer
+            # Checkpoint) taugt sie nicht mehr als Vorkonditionierer, und das
+            # CG kommt nicht an. Aufgefallen ist es bei der Kreuzbewertung zweier
+            # Entwuerfe, die sich in 12 Prozent der Zellen unterscheiden:
+            # 2000 Iterationen, Residuum 10,55, Abbruch. Die Regel "bei
+            # steigender Krylov-Zahl neu bauen" greift erst **nach** dem
+            # Loesen, und das Loesen selbst war es, das scheiterte.
+            #
+            # Einmal frisch, gegen dieselbe Matrix. Scheitert auch das, bleibt
+            # der Fehler.
+            frisch = AmgLoeser(
+                loeser._matrix,
+                vorkonditionierer._moden,
+                vorkonditionierer._toleranz,
+                vorkonditionierer._maxit,
+            )
+            loeser._hierarchie = frisch._hierarchie
+            loeser.neu_gebaut = True
+            vorkonditionierer._hierarchie = frisch._hierarchie
+            vorkonditionierer._alter = 0
+            vorkonditionierer._krylov_frisch = None
+            vorkonditionierer.aufbauten += 1
+            u = echt(rechte_seite, start)
         zahl = loeser.iterationen or 0
         if loeser.neu_gebaut:
             vorkonditionierer._krylov_frisch = zahl
