@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -537,19 +537,47 @@ def _baue_optimierer(
     raise ValueError(f"Unbekannter Optimierer '{name}'. Zur Wahl stehen 'mma' und 'oc'.")
 
 
+# Wie viele aufeinanderfolgende Iterationen die Abbruchbedingung halten muss.
+#
+# **Warum nicht eine.** `rms|dx|` endet bei 0,004 bis 0,005, die Schwelle
+# liegt bei 5e-3 -- also innerhalb der eigenen Schwankung. Der Abbruchpunkt
+# war damit Zufall: Dieselbe Aufgabe brach bei 3 mm zwischen 100 und 135
+# Iterationen ab, je nach Einstellung und Rundung. Das sind 35 Prozent
+# Laufzeit, und bei 73 s je Iteration bei 1 mm rund 43 Minuten.
+#
+# Fehler 62 hat gezeigt, was daran haengt: Ein Rundungsunterschied von
+# 1e-16 im Loeser entschied ueber 113 oder 114 Iterationen und damit ueber
+# zwei Prozent im Ergebnis.
+#
+# **Das spart keine Zeit, es macht sie vorhersagbar** -- und erst dann
+# laesst sich eine Aenderung gegen einen Bezugslauf messen. Solange die
+# Streuung groesser ist als der Unterschied, den man pruefen will, misst
+# der Vergleich nichts.
+#
+# Drei und nicht fuenf: Jede Iteration im Fenster kostet bei 1 mm 73 s,
+# und drei reichen, um einen einzelnen Ausreisser nach unten abzufangen.
+# Der Eintrag stand seit dem 13.10.2026 in der Vormerkliste.
+ABBRUCH_FENSTER = 3
+
 # Fenster, ueber das der Lauf am Ende auf Pendeln geprueft wird.
 PRUEFFENSTER = 20
 # Darueber gilt die Nachgiebigkeit als noch pendelnd.
 PENDELGRENZE = 0.01
 
 
-def darf_abbrechen(zeile: Protokollzeile, k: Konstanten) -> bool:
+def darf_abbrechen(protokoll: Sequence[Protokollzeile], k: Konstanten) -> bool:
     """Ist der Lauf fertig? Die Abbruchregel an einer Stelle, nicht in der Schleife.
 
     Konzept: "Abbruch bei kleiner Aenderung von x und kleinem Grauanteil, dazu
     ein Iterationslimit."
 
-    Drei Bedingungen, alle noetig:
+    **Geprueft werden die letzten `ABBRUCH_FENSTER` Iterationen**, nicht
+    nur die letzte: Die Schwelle liegt im Bereich der eigenen Schwankung
+    der Groesse, und eine einzelne Unterschreitung war deshalb Zufall.
+    Die Begruendung samt Zahlen steht bei `ABBRUCH_FENSTER`.
+
+    Drei Bedingungen, alle noetig, und alle in jeder Iteration des
+    Fensters:
 
     1. **Die Fortsetzung ist durch** (`fortsetzung_fertig_ab`). Vorher stehen p
        und beta noch nicht auf ihren Endwerten; ein Abbruch liesse den Lauf bei
@@ -564,10 +592,13 @@ def darf_abbrechen(zeile: Protokollzeile, k: Konstanten) -> bool:
     ueber einen ganzen Lauf pruefbar ist -- und ein Lauf, der wirklich
     konvergiert, braucht ueber hundert Iterationen.
     """
-    return (
+    if len(protokoll) < ABBRUCH_FENSTER:
+        return False
+    return all(
         zeile.iteration + 1 >= k.fortsetzung_fertig_ab
         and zeile.aenderung_rms <= k.abbruch_aenderung
         and zeile.grauanteil <= k.abbruch_grauanteil
+        for zeile in protokoll[-ABBRUCH_FENSTER:]
     )
 
 
@@ -862,7 +893,7 @@ def optimiere(
                     funktionale.warmstart,
                 )
 
-            if darf_abbrechen(zeile, k):
+            if darf_abbrechen(protokoll, k):
                 abbruchgrund = "konvergiert"
                 break
     finally:

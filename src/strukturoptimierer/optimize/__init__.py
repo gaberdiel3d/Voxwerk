@@ -31,6 +31,7 @@ from strukturoptimierer.optimize.planer import (
     schaetze,
 )
 from strukturoptimierer.optimize.schleife import (
+    ABBRUCH_FENSTER,
     Checkpoint,
     Ergebnis,
     Konstanten,
@@ -54,6 +55,7 @@ __all__ = [
     "Funktionale",
     "Groessen",
     "Iterationswerte",
+    "ABBRUCH_FENSTER",
     "Konstanten",
     "Laufergebnis",
     "Messpunkt",

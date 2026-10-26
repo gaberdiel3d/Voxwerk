@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from strukturoptimierer.optimize import (
+    ABBRUCH_FENSTER,
     Konstanten,
     MmaOptimierer,
     OcOptimierer,
@@ -675,8 +676,23 @@ class TestDarfAbbrechen:
         werte.update(ersetzungen)
         return Protokollzeile(**werte)
 
+    def fenster(self, **ersetzungen):
+        """`ABBRUCH_FENSTER` Zeilen, die letzte mit den angegebenen Werten.
+
+        Seit dem 26.10.2026 sieht die Regel auf die letzten Iterationen
+        und nicht mehr nur auf eine -- die Schwelle liegt im Bereich der
+        eigenen Schwankung, und eine einzelne Unterschreitung war Zufall
+        (siehe `ABBRUCH_FENSTER`). Die Iterationen zaehlen aufwaerts, wie
+        in einem echten Lauf.
+        """
+        letzte = ersetzungen.get("iteration", 149)
+        return [
+            self.zeile(**{**ersetzungen, "iteration": letzte - i})
+            for i in reversed(range(ABBRUCH_FENSTER))
+        ]
+
     def test_ein_fertiger_lauf_darf_abbrechen(self):
-        assert darf_abbrechen(self.zeile(), Konstanten())
+        assert darf_abbrechen(self.fenster(), Konstanten())
 
     def test_das_maximum_haelt_den_abbruch_nicht_auf(self):
         """Der Kern der Umstellung vom 13.10.2026.
@@ -685,22 +701,32 @@ class TestDarfAbbrechen:
         in jedem Lauf, weil einzelne Randelemente immer springen. Vorher hat
         genau das den Abbruch verhindert, in **jedem** Lauf.
         """
-        assert darf_abbrechen(self.zeile(aenderung=0.2, aenderung_rms=0.001), Konstanten())
+        assert darf_abbrechen(self.fenster(aenderung=0.2, aenderung_rms=0.001), Konstanten())
 
     def test_eine_grosse_rms_aenderung_haelt_ihn_auf(self):
         """Die Gegenprobe: Bewegt sich das ganze Feld, ist der Lauf nicht fertig."""
-        assert not darf_abbrechen(self.zeile(aenderung_rms=0.05), Konstanten())
+        assert not darf_abbrechen(self.fenster(aenderung_rms=0.05), Konstanten())
 
     def test_vor_dem_ende_der_fortsetzung_wird_nicht_abgebrochen(self):
-        """Sonst bliebe der Lauf bei weichem p und flachem beta stehen."""
+        """Sonst bliebe der Lauf bei weichem p und flachem beta stehen.
+
+        **Das ganze Fenster muss danach liegen**, nicht nur die letzte
+        Iteration: Sonst zaehlten Iterationen mit, in denen p und beta
+        noch unterwegs waren, und der Entwurf waere nicht bei der
+        endgueltigen Bestrafung stehen geblieben.
+        """
         k = Konstanten()
         frueh = k.fortsetzung_fertig_ab - 2
-        assert not darf_abbrechen(self.zeile(iteration=frueh), k)
-        assert darf_abbrechen(self.zeile(iteration=k.fortsetzung_fertig_ab - 1), k)
+        assert not darf_abbrechen(self.fenster(iteration=frueh), k)
+        # Die letzte Iteration liegt hinter der Grenze, die ersten des
+        # Fensters nicht -- das reicht nicht.
+        assert not darf_abbrechen(self.fenster(iteration=k.fortsetzung_fertig_ab - 1), k)
+        gerade_genug = k.fortsetzung_fertig_ab - 1 + ABBRUCH_FENSTER - 1
+        assert darf_abbrechen(self.fenster(iteration=gerade_genug), k)
 
     def test_ein_breiiger_entwurf_ist_nicht_fertig(self):
         """Auch wenn er sich kaum noch bewegt."""
-        assert not darf_abbrechen(self.zeile(grauanteil=0.5), Konstanten())
+        assert not darf_abbrechen(self.fenster(grauanteil=0.5), Konstanten())
 
     def test_die_schwelle_gilt_fuer_die_rms_und_ist_gemessen(self):
         """5e-3, gemessen an den Faellen aus `beta_ende.py`.
@@ -712,8 +738,8 @@ class TestDarfAbbrechen:
         """
         assert Konstanten().abbruch_aenderung == 5e-3
         k = Konstanten()
-        assert darf_abbrechen(self.zeile(aenderung_rms=5e-3), k)
-        assert not darf_abbrechen(self.zeile(aenderung_rms=5.1e-3), k)
+        assert darf_abbrechen(self.fenster(aenderung_rms=5e-3), k)
+        assert not darf_abbrechen(self.fenster(aenderung_rms=5.1e-3), k)
 
 
 class TestAenderungsmasse:
