@@ -253,6 +253,13 @@ class Netznachweis:
     elementgroesse_mm: float = 0.0
     sekunden: float = 0.0
     grund: str = ""
+    netzhinweis: str = ""
+    """Was am Netz geändert wurde, bevor nachgewiesen wurde.
+
+    Leer, wenn nichts. Die Vergröberung (`validation.netz_vergroebern`) ändert
+    die Geometrie, auf der nachgewiesen wird, um einen ausgewiesenen Betrag;
+    das gehört neben die Zahlen und nicht in die Konsole allein.
+    """
 
     @property
     def gelaufen(self) -> bool:
@@ -287,6 +294,7 @@ class Netznachweis:
             f"{_gegen(self.auslastung_voxel, self.auslastung_netz, 4)} "
             f"{_klammer(self.abweichung_auslastung)}; {self.tetraeder} Tetraeder, "
             f"{self.freiheitsgrade} Freiheitsgrade, {self.sekunden:.1f} s"
+            + (f". {self.netzhinweis}" if self.netzhinweis else "")
         )
 
 
@@ -449,6 +457,7 @@ def nachweis_am_netz(
         lies_msh_tetraeder,
         vernetze_tetraeder,
     )
+    from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
 
     grund = gmsh_benutzbar()
     if grund is not None:
@@ -462,9 +471,20 @@ def nachweis_am_netz(
     # nach der gemessenen Genauigkeit (siehe `nachweisnetzgroesse`).
     h = aufgabe.gitter.h_mm
     groesse = nachweisnetzgroesse(h, mindestkante_mm)
+    netzhinweis = ""
     try:
         with tempfile.TemporaryDirectory(prefix="so_nachweis_") as ordner:
-            msh = vernetze_tetraeder(stl, Path(ordner) / "netz.msh", groesse)
+            # **Die Haut auf die Größe bringen, die der Nachweis hat.**
+            # `vernetze_tetraeder` übernimmt die Oberfläche unverändert; bei
+            # 1 mm Voxelkante sind das 243.626 Dreiecke von 0,64 mm, Gmsh
+            # lehnt ein fast aufeinanderliegendes Paar ab, und das Netz wird
+            # an der Oberfläche feiner als die Elementgröße. Vergröbert wird
+            # eine Kopie; das ergebnis.stl bleibt, wie es ist.
+            vorbereitet = vergroebere_fuer_nachweis(stl, Path(ordner) / "haut.stl", groesse)
+            if vorbereitet.vergroebert:
+                netzhinweis = vorbereitet.als_text()
+                sag(f"  {netzhinweis}")
+            msh = vernetze_tetraeder(vorbereitet.pfad, Path(ordner) / "netz.msh", groesse)
             knoten, tetraeder = lies_msh_tetraeder(msh)
     except (OSError, RuntimeError, ValueError) as fehler:
         return Netznachweis(grund=f"Das Tetraedernetz entstand nicht: {fehler}")
@@ -524,4 +544,5 @@ def nachweis_am_netz(
         freiheitsgrade=int(basis.N),
         elementgroesse_mm=groesse,
         sekunden=time.perf_counter() - beginn,
+        netzhinweis=netzhinweis,
     )

@@ -3027,3 +3027,194 @@ einen Hintergrundbefehl gehaengt und auf die Testzahl am Ende gewartet;
 die Ruff-Zeile ging dabei unter. Zehn Sekunden haetten gereicht.
 
 Statische Pruefung und Testreihe gehoeren nicht in denselben Aufruf.
+
+### Der 1-mm-Lauf, zum ersten Mal ganz durchgelaufen (26.10.2026)
+
+Der Bezugslauf (120 Iterationen, 1 mm, 318.087 Elemente) war der erste
+vollständige Durchlauf bei der Auflösung, die das Druckerprofil des Nutzers
+erzwingt. Er hat drei Dinge gezeigt, die bei 3 mm nie auffallen.
+
+**Fehler 65: Eine veraltete Hierarchie tötete den Lauf.** Der
+`Vorkonditionierer` (1497a12) hält die AMG-Hierarchie über mehrere
+Entwurfsschritte. Die Regel "bei steigender Krylov-Zahl neu bauen" greift aber
+erst **nach** dem Lösen, und das Lösen selbst kann scheitern, wenn der Entwurf
+springt. Aufgefallen bei der Kreuzbewertung zweier Entwürfe, die sich in
+12 Prozent der Zellen unterscheiden: Residuum 10,55 nach 2000 Iterationen,
+Abbruch -- mit der irreführenden Meldung "freischwebende Materialinseln".
+Behoben (205cfec): Scheitert der gehaltene Weg, wird einmal mit frischer
+Hierarchie gegen dieselbe Matrix wiederholt; scheitert auch der frische, bleibt
+der Fehler.
+
+**Fehler 66: Der Nachweis am fertigen Netz scheiterte bei 1 mm, und die erste
+Behebung war nur ein Drittel.** Das Urteil lautete "unvollständig". Eine Kette
+von drei Ursachen, jede verdeckte die nächste:
+
+1. Das Nachweisnetz folgte der Voxelkante und lief bei 1 mm in den Speicher
+   (b002a96, entkoppelt)
+2. Auch danach bestimmte die Oberfläche die Netzgröße: `vernetze_tetraeder`
+   übernimmt sie unverändert als Haut, bei 243.626 Dreiecken von 0,64 mm
+3. Ein fast aufeinanderliegendes Dreieckspaar (Winkel 4,99e-4 Grad) wird von
+   Gmsh abgelehnt: "Invalid boundary mesh (overlapping facets)"
+
+Das STL selbst war in Ordnung (wasserdicht, mannigfaltig, ein Körper, positives
+Volumen). Zwei Wege wurden erprobt und verworfen: Die Toleranz lockern
+(`Mesh.AngleToleranceFacetOverlap`; Gmsh brauchte danach über 25 Minuten) und
+die Oberfläche in Gmsh neu vernetzen (`ClassifySurfaces`; scheitert an
+Sliver-Dreiecken, kleinster Gütewert 1e-11).
+
+Behoben (e8f6b70) mit quadrischer Vergröberung vor dem Füllen (VTK direkt,
+Volumenerhaltung an; als Abhängigkeit vom Nutzer gewählt):
+
+| Dreiecke | Volumen | Gmsh |
+|---|---|---|
+| 243.626 | 140.082,2 mm^3 | scheitert |
+| 24.866 | -0,011 % | 102.095 Tetraeder |
+
+Die Zielzahl folgt aus Fläche und Nachweiskante (ein Dreieck der Kante L hat
+die Fläche wurzel(3)/4 L^2); ein Netz bis zum 1,5-fachen bleibt unberührt, der
+3-mm-Entwurf also auch. Am echten Fall bewiesen: Der Nachweis läuft durch, mit
+480.135 Freiheitsgraden in **3.103 s** (neben einer Testreihe gemessen).
+
+**Offen:** Der Nachweis braucht bei 1 mm gut 50 Minuten. Der direkte Löser
+wächst schneller als linear. Ein iterativer Löser würde das beseitigen, nähme
+dem Nachweis aber ein Stück Unabhängigkeit -- eine Konzeptfrage.
+
+**Die Festigkeitsbedingung war im Bezugslauf nie aktiv** (Auslastung 0,047, der
+volle Entwurfsraum 0,041). Der Teil des Nutzers ist bei 100 N weit
+überdimensioniert; das ist für die Beurteilung der Varianten unten wichtig.
+
+### Ganzzahlige Potenzen im Rückwärtsweg (bd9b5af)
+
+Bei Schicht-großen Feldern (4.131 Zellen) braucht `x**39` 68,7 us, die
+Rechnung durch Multiplikation 18,0 us (3,8x); bei großen Feldern bleiben 1,2x.
+Am 1-mm-Teil: Rückwärtsweg mit zwei Adjungierten 15,05 s auf 8,47 s (1,78x),
+relative Abweichung 7e-16. **Nicht bitgleich**, und nur in den Ableitungen
+benutzt; die Vorwärtsrechnung bleibt bei `**`.
+
+Der Unterschied zur verworfenen Präfixsumme: Dort zog man große Zahlen von
+großen ab und löschte die kleinen Beiträge aus. Hier multipliziert man nur
+positive Faktoren.
+
+### Versuchszweig `versuch/tetraeder`: Entwurf auf Voxeln, FE auf Tetraedern
+
+Variante B. Die Entwurfsvariablen, die Dichtekette und der Überhangfilter
+bleiben auf dem Voxelgitter -- der Filter rechnet in Schichten und braucht ein
+strukturiertes Gitter. Nur die FE-Rechnung läuft auf einem körperangepassten
+Tetraedernetz mit quadratischen Ansätzen.
+
+Gebaut, jeweils mit Tests: `design/tetabbildung.py` (vier Stützpunkte je
+Tetraeder, Mittelung der Steifigkeit statt der Dichte, Rückrichtung exakt),
+`fem/tetoperator.py` (Elementmatrizen einmal, je Iteration nur die
+Skalierung; skfem braucht 91 bis 318 s je Zusammenbau),
+`optimize/tetfunktionale.py` (erbt Kette, Volumen, Ableitungen; ersetzt nur
+`_zustand`). skfem liefert die Elementdaten als (Spalte, Zeile, Element), nicht
+(Zeile, Spalte, Element) -- gemessen, indem alle sechs Achsenfolgen gegen die
+Indexlisten gehalten wurden; der Aufbau prüft es bei jedem Start.
+
+**Messungen, Kragbalken** (Volumenlast, Bezug Tet P2 1 mm, gegengeprüft mit
+Voxel 0,5 mm: 0,15 % in c, 2,4 % in sigma):
+
+| | Freiheitsgrade | Fehler c | Fehler sigma |
+|---|---|---|---|
+| Voxel 1,0 mm (heute) | 30.927 | -0,75 % | **-8,3 %** |
+| Tet P1 2,0 mm | 4.269 | -9,3 % | +17,3 % |
+| **Tet P2 3,0 mm** | **10.368** | **-0,5 %** | **+3,4 %** |
+
+P1 scheidet aus. P2 bei 3 mm schlägt das Voxelgitter bei 1 mm mit einem Drittel
+der Freiheitsgrade. **Nebenbefund:** Das Voxelgitter unterschätzt die
+Randspannung bei 1 mm um etwa 8 %, zur unsicheren Seite -- der
+Elementmittelpunkt liegt ein halbes Element unter der Oberfläche. Der Balken
+liegt genau auf dem Gitter; die Randtreppe ist damit nicht mitgemessen.
+
+**Ein Fehler in meiner Rechnung:** Ich hatte gesagt, ein 2-mm-Tetraeder decke
+acht Voxel ab (mit dem Würfelvolumen gerechnet). Am Bauteil sind es rund 2
+Voxel je Tetraeder bei 2 mm und rund 6 bei 3 mm (318.087 Voxel gegen 161.994
+und 53.802 Tetraeder).
+
+**Zeit je Iteration, 1 mm, ohne Festigkeit, neben dem Bezugslauf gemessen:**
+
+| | A: Voxel-FE | B: Tetraeder-FE (P2, 3 mm) |
+|---|---|---|
+| Median | 74,9 s | 30,1 s |
+| mit schnellerer Kette, Aufschlüsselung | | 16,9 s (Kette rückwärts 50 %, CG 33 %, vorwärts 13 %) |
+
+Bei B ist der Löser nur noch ein Viertel der Iteration; vorher war er bei A
+78 %. Die absoluten Zahlen sind durch meine Parallelrechnungen verfälscht
+(zwei Stillstände von 24 und 36 Minuten im Bezugslauf, vermutlich
+Speicherdruck), das Verhältnis ist belastbarer.
+
+**Ganzer Lauf bis zur Konvergenz:** B 119 Iterationen, c 8,7958; A 120
+Iterationen, c 8,8049. Bei Iteration 107 liegen sie 0,03 % auseinander. Bei
+Iteration 50, wo beta von 2 auf 4 springt, schlägt B für eine Iteration um 54 %
+aus, A um 5 % -- beide sind nach einer Iteration wieder gleich. Meine
+Vermutung (ungeprüft): B reagiert empfindlicher, wenn die Projektion
+Strukturen unterhalb der Tetraedergröße kippt.
+
+**Die Entwürfe sind verschieden:** 12,3 % der Zellen unterscheiden sich
+(Überdeckung 75,4 %), bei praktisch gleichem Volumen.
+
+**Kreuzbewertung** (jeder Entwurf in jedem Modell):
+
+| | Voxel-FE | Tetraeder-FE |
+|---|---|---|
+| Entwurf A | 8,80485 | 9,12782 |
+| Entwurf B | 8,92544 | 8,79481 |
+| B gegen A | +1,37 % | **-3,65 %** |
+
+Jeder Entwurf ist in seinem eigenen Modell besser, B gewinnt mehr. Welches
+Modell der Wirklichkeit näher liegt, entscheidet erst ein dritter
+Schiedsrichter: der Nachweis am fertigen Netz, auf beide Teile angewandt.
+**Stand: Entwurf A gerechnet (c 8,137 N*mm, Auslastung 0,171), Entwurf B
+läuft.** Die Zahl 8,137 ist nicht mit 8,805 vergleichbar: Der Nachweis rechnet
+das fertige binarisierte Teil, die Optimierung das SIMP-Dichtefeld.
+
+**Noch nicht angeschlossen:** die Festigkeitsbedingung auf dem Tetraedernetz.
+Für das Teil des Nutzers bei 100 N unerheblich (Auslastung 0,047); für ein
+knapp ausgelegtes nicht. Dafür fehlen die Spannungen als lineare Abbildung der
+Verschiebung, die Normierung und die Ableitung durch die Abbildung -- ein
+halber Tag mit eigenen Gradiententests.
+
+### Lektionen aus diesem Abschnitt
+
+**Eine Behebung gilt erst, wenn der Fall läuft, der gescheitert ist.** Die
+Entkopplung des Nachweisnetzes (b002a96) hatte ich als vollständig gemeldet;
+sie war ein Drittel. Erst der echte 1-mm-Lauf hat die beiden anderen Ursachen
+gezeigt.
+
+**Jede Sparmaßnahme, die etwas wiederverwendet, braucht von Anfang an einen
+Test für den Fall, dass die Wiederverwendung nicht trägt.** Das war das vierte
+Mal an einem Tag (Warmstart im Checkpoint, würfelnder Löser, würfelnder
+Abbruchpunkt, jetzt die gehaltene Hierarchie): Ein Mechanismus, der im
+Normalfall richtig und sparsam ist, wurde nur im Normalfall getestet.
+
+**`ruff format` zusammen mit `ruff check`, jedes Mal.** Drei Dateien des
+Grob-zu-fein-Bausteins waren unformatiert eingecheckt (2278a4b), zum zweiten
+Mal an einem Tag.
+
+### Nachweis bei 1 mm: wo die Zeit bleibt, und ein verworfener Löser (26.10.2026)
+
+Gemessen mit `spikes/nachweis_phasen.py` am Netz des Bezugslaufs (Entwurf A,
+102.095 Tetraeder, 480.135 Freiheitsgrade, Kante 2 mm):
+
+| Phase | Zeit |
+|---|---|
+| Vergröbern, Gmsh, Netz lesen, Basis, Randbedingungen | ca. 40 s |
+| Zusammenbau der Steifigkeitsmatrix (skfem) | ca. 190 s |
+| Spannungen und Glättung | ca. 3 s |
+| Lösen (SuperLU, direkt) | ca. 2.800 s |
+
+**Verworfen: AMG-CG für den Nachweis.** Gebaut (`AmgLoeser` auf dem
+kondensierten System, Starrkörpermoden als Nahnullraum, direkter Rückfall).
+Gleiche Zahlen wie direkt (8,1371 N*mm, Auslastung 0,1710), aber 4.064 s im
+Gesamtlauf (unter Last durch eine parallele Testsuite) und beim Einzelversuch
+über eine Stunde allein für das Lösen, bei 10 GB Speicher. Smoothed
+Aggregation passt schlecht zu quadratischen Tetraedern. Code und Tests wurden
+wieder entfernt. Offene Alternative: P1-Vorkonditionierer für P2 (p-Mehrgitter),
+ein eigener Baustein, **ungemessen**.
+
+**Der einfachere Hebel, Kante 3 mm statt 2 mm** (`nachweis_1mm.py <stl> 3.0`):
+32.037 Tetraeder, 159.732 Freiheitsgrade, **292 s statt 3.103 s**. Aber:
+Nachgiebigkeit 8,3004 statt 8,1371 N*mm (+2,0 %), Auslastung **0,1104 statt
+0,1710**. Welcher Wert näher an der Wahrheit liegt, ist nicht bekannt -- das
+2-mm-Netz ist selbst nicht gegen ein feineres abgesichert. Der Standard
+`NACHWEIS_MINDESTKANTE_MM = 2.0` bleibt unverändert, bis das geklärt ist.
