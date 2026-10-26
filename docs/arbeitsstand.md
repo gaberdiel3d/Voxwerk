@@ -3190,3 +3190,31 @@ Normalfall richtig und sparsam ist, wurde nur im Normalfall getestet.
 **`ruff format` zusammen mit `ruff check`, jedes Mal.** Drei Dateien des
 Grob-zu-fein-Bausteins waren unformatiert eingecheckt (2278a4b), zum zweiten
 Mal an einem Tag.
+
+### Nachweis bei 1 mm: wo die Zeit bleibt, und ein verworfener Löser (26.10.2026)
+
+Gemessen mit `spikes/nachweis_phasen.py` am Netz des Bezugslaufs (Entwurf A,
+102.095 Tetraeder, 480.135 Freiheitsgrade, Kante 2 mm):
+
+| Phase | Zeit |
+|---|---|
+| Vergröbern, Gmsh, Netz lesen, Basis, Randbedingungen | ca. 40 s |
+| Zusammenbau der Steifigkeitsmatrix (skfem) | ca. 190 s |
+| Spannungen und Glättung | ca. 3 s |
+| Lösen (SuperLU, direkt) | ca. 2.800 s |
+
+**Verworfen: AMG-CG für den Nachweis.** Gebaut (`AmgLoeser` auf dem
+kondensierten System, Starrkörpermoden als Nahnullraum, direkter Rückfall).
+Gleiche Zahlen wie direkt (8,1371 N*mm, Auslastung 0,1710), aber 4.064 s im
+Gesamtlauf (unter Last durch eine parallele Testsuite) und beim Einzelversuch
+über eine Stunde allein für das Lösen, bei 10 GB Speicher. Smoothed
+Aggregation passt schlecht zu quadratischen Tetraedern. Code und Tests wurden
+wieder entfernt. Offene Alternative: P1-Vorkonditionierer für P2 (p-Mehrgitter),
+ein eigener Baustein, **ungemessen**.
+
+**Der einfachere Hebel, Kante 3 mm statt 2 mm** (`nachweis_1mm.py <stl> 3.0`):
+32.037 Tetraeder, 159.732 Freiheitsgrade, **292 s statt 3.103 s**. Aber:
+Nachgiebigkeit 8,3004 statt 8,1371 N*mm (+2,0 %), Auslastung **0,1104 statt
+0,1710**. Welcher Wert näher an der Wahrheit liegt, ist nicht bekannt -- das
+2-mm-Netz ist selbst nicht gegen ein feineres abgesichert. Der Standard
+`NACHWEIS_MINDESTKANTE_MM = 2.0` bleibt unverändert, bis das geklärt ist.
