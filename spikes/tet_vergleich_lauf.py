@@ -21,6 +21,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
+
 WURZEL = Path(__file__).resolve().parents[1]
 
 
@@ -65,7 +67,7 @@ def lauf_a(aufgabe, iterationen):
     return time.perf_counter() - t, lauf.ergebnis
 
 
-def lauf_b(aufgabe, aufbau, konfiguration, groesse, iterationen):
+def lauf_b(aufgabe, aufbau, konfiguration, groesse, iterationen, ablage=None):
     from strukturoptimierer.optimize import Konstanten
     from strukturoptimierer.optimize.lauf import baue_entwurfskette
     from strukturoptimierer.optimize.schleife import optimiere
@@ -108,13 +110,22 @@ def lauf_b(aufgabe, aufbau, konfiguration, groesse, iterationen):
     ergebnis = optimiere(
         f,
         ziel_volumenanteil=aufgabe.ziel.verbleibender_anteil,
-        konstanten=Konstanten(max_iterationen=iterationen),
+        # 0 heisst: die Voreinstellung des Programms (hoechstens 150, mit Abbruchfenster).
+        konstanten=Konstanten() if iterationen == 0 else Konstanten(max_iterationen=iterationen),
         rueckmeldung=lambda z: print(
             f"    {z.iteration:3d}  c = {z.nachgiebigkeit:10.4f}  V = {z.volumenanteil:.4f}  "
             f"{z.sekunden:6.1f} s",
             flush=True,
         ),
     )
+    if ablage is not None:
+        np.savez(
+            ablage,
+            dichte=ergebnis.dichte,
+            nachgiebigkeit=ergebnis.nachgiebigkeit,
+            iterationen=ergebnis.iterationen,
+        )
+        print(f"  Dichtefeld abgelegt: {ablage}", flush=True)
     return time.perf_counter() - t, ergebnis
 
 
@@ -146,11 +157,13 @@ def main() -> int:
         )
     if "B" in welche:
         print(f"== B: Tetraeder-FE {tet} mm P2 ==", flush=True)
-        dauer, e = lauf_b(aufgabe, aufbau, konf, tet, n)
+        ablage = sys.argv[5] if len(sys.argv) > 5 else None
+        dauer, e = lauf_b(aufgabe, aufbau, konf, tet, n, ablage)
         z = e.protokoll
+        gefahren = len(z)
         print(
-            f"  {n} Iterationen in {dauer:.0f} s = {dauer / n:.1f} s je Iteration, "
-            f"c: {z[0].nachgiebigkeit:.4f} -> {z[-1].nachgiebigkeit:.4f}",
+            f"  {gefahren} Iterationen in {dauer:.0f} s = {dauer / gefahren:.1f} s je Iteration, "
+            f"c: {z[0].nachgiebigkeit:.4f} -> {z[-1].nachgiebigkeit:.4f} ({e.abbruchgrund})",
             flush=True,
         )
     return 0
