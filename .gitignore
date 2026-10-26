@@ -39,3 +39,4 @@ spikes/_*/
 
 # Messaufbau aus der Versionsgeschichte, kein Quelltext
 .lauf_claude.yaml
+.bezug1mm.yaml

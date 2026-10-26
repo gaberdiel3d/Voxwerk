@@ -147,6 +147,4 @@ class TestDerLaufUeberStufen:
             quelle, 1.0, stufen=(Stufe(1.0, None),), konstanten=konstanten
         )
         gewoehnlich = fuehre_lauf_aus(quelle(1.0), konstanten=konstanten)
-        assert np.allclose(
-            ueber_stufen.ergebnis.dichte, gewoehnlich.ergebnis.dichte, atol=1e-9
-        )
+        assert np.allclose(ueber_stufen.ergebnis.dichte, gewoehnlich.ergebnis.dichte, atol=1e-9)
