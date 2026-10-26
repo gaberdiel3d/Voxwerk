@@ -146,6 +146,54 @@ def _brueckenpaare(laenge_mm: float, h_mm: float) -> tuple[tuple[int, int, int, 
     return tuple(paare)
 
 
+GROESSTE_GANZE_POTENZ = 64
+"""Bis zu welchem Exponenten `_hoch` durch Multiplikation rechnet."""
+
+
+def _hoch(basis: np.ndarray, exponent: float) -> np.ndarray:
+    """`basis ** exponent`, bei kleinen ganzzahligen Exponenten durch Multiplikation.
+
+    **Warum.** Der Rueckwaertsweg ist bei feinem Netz der groesste Posten
+    einer Iteration. Er bildet je Schicht und je Ankerpaar Potenzen mit
+    Exponent 39 -- ueber Feldern von nur 4.131 Zellen (eine Schicht des Bauteils
+    aus `examples` bei 1 mm). Gemessen:
+
+        Zellen    x**39.0     binaere Exponentiation
+         4.131     68,7 us         18,0 us   (3,8x)
+       400.000   6983,6 us       5770,0 us   (1,2x)
+
+    Bei Schicht-grossen Feldern entscheidet die Rechenzeit von `pow`, bei
+    grossen die Speicherbandbreite -- und der Filter arbeitet schichtweise.
+
+    **Nicht bitgleich zu `pow`**: hoechstens 3e-15 relativ, ein paar
+    Einheiten der letzten Stelle. Anders als bei der verworfenen Praefixsumme
+    gibt es keine Ausloeschung; ein Produkt wachsender Zweierpotenzen
+    verstaerkt Rundungsfehler nur linear in der Zahl der Multiplikationen.
+    **Deshalb wird es nur in den Ableitungen benutzt.** Die Vorwaertsrechnung
+    bleibt bei `**`, weil ihre Werte alle anderen sehen.
+
+    Vorzeichen und Unterlauf verhalten sich wie bei `pow`: Eine ungerade
+    Potenz behaelt das Vorzeichen der Basis, und `1e-10 ** 39` wird null,
+    nicht NaN. Die Eingabe wird nie veraendert, und das Ergebnis ist immer
+    ein neues Feld.
+
+    Ausserhalb von 2 bis `GROESSTE_GANZE_POTENZ` und bei nicht ganzen
+    Exponenten rechnet `pow`.
+    """
+    n = int(exponent)
+    if n != exponent or not 2 <= n <= GROESSTE_GANZE_POTENZ:
+        return basis**exponent
+    ergebnis = None
+    quadrat = basis
+    while True:
+        if n & 1:
+            ergebnis = quadrat if ergebnis is None else ergebnis * quadrat
+        n >>= 1
+        if not n:
+            return ergebnis
+        quadrat = quadrat * quadrat
+
+
 def _versetzt(feld: np.ndarray, dy: int, dx: int) -> np.ndarray:
     """`aus[y, x] = feld[y + dy, x + dx]`, ausserhalb des Gitters null.
 
@@ -524,7 +572,7 @@ class Ueberhangfilter(Entwurfsstufe):
         teiler = np.where(gilt, groesster, 1.0)
         normiert = np.zeros_like(groesster)
         for term in terme:
-            normiert = normiert + (term / teiler) ** self.p
+            normiert = normiert + _hoch(term / teiler, self.p)
 
         # Wo alle Terme null sind, ist auch die normierte Summe null; der
         # negative Exponent darf sie dort nicht sehen.
@@ -844,7 +892,7 @@ class Ueberhangfilter(Entwurfsstufe):
         # `_normierter_anteil`, einmal mit dem Stuetzterm und einmal mit dem
         # jeweiligen Kandidaten als `t_i`.
         vor, teiler = self._normierter_anteil([gross_xi, bruecke], self.p)
-        gemeinsam_gross = (gross_xi / teiler) ** (self.p - 1.0)
+        gemeinsam_gross = _hoch(gross_xi / teiler, self.p - 1.0)
         nach_gross_xi_liste = [nt * gemeinsam_gross * vor for nt in nach_traeger_liste]
 
         nach_anker_liste = [np.zeros_like(anker) for _ in nach_traeger_liste]
@@ -858,17 +906,17 @@ class Ueberhangfilter(Entwurfsstufe):
             for a, b in paare:
                 # --- fuer alle Adjungierten dasselbe, und das ist das Teure
                 k = self._brueckenkandidat(vorrat, a, b)
-                gemeinsam_k = (k.wert / teiler) ** (self.p - 1.0)
+                gemeinsam_k = _hoch(k.wert / teiler, self.p - 1.0)
 
                 # kandidat = 1 - s^(1/q) mit s = Summe (1 - u)^P, also
                 #   d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1).
                 # Dieselbe Form, diesmal mit den Termen der Spanne.
                 vor_k, teiler_k = self._normierter_anteil(k.terme, k.q)
-                links = (vorrat.anker[-a] / teiler_k) ** (self.p - 1.0)
-                rechts = (vorrat.anker[b] / teiler_k) ** (self.p - 1.0)
+                links = _hoch(vorrat.anker[-a] / teiler_k, self.p - 1.0)
+                rechts = _hoch(vorrat.anker[b] / teiler_k, self.p - 1.0)
                 versaetze = range(-(a - 1), b)
                 spannen = [
-                    (vorrat.rho[versatz] / teiler_k) ** (self.p - 1.0) for versatz in versaetze
+                    _hoch(vorrat.rho[versatz] / teiler_k, self.p - 1.0) for versatz in versaetze
                 ]
 
                 # --- und nur das hier je Adjungierter
@@ -988,7 +1036,7 @@ class Ueberhangfilter(Entwurfsstufe):
             # vom Adjungiertenvektor ab.
             terme = self._stuetzterme(xi[schicht - 1])
             vorfaktor, teiler = self._normierter_anteil(terme, self.q)
-            anteile = [(term / teiler) ** (self.p - 1.0) for term in terme]
+            anteile = [_hoch(term / teiler, self.p - 1.0) for term in terme]
 
             neue_lams = []
             for nach_gross_xi in nach_gross_xi_liste:
