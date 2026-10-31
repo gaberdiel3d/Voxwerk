@@ -21,6 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import gitter_tetraeder
 import numpy as np
 from quader_netzvergleich import _Ebene, _kante, _positiv_orientiert, _steifigkeit
 
@@ -87,6 +88,9 @@ def netze(ordner: Path, groessen: list[float]) -> None:
         )
         np.savez(ordner / f"ftet_{_kante(h)}.npz", knoten=knoten, tets=tets)
         print(f"h = {h:g}: fTetWild {len(tets)} Tetraeder", flush=True)
+        eigene_knoten, eigene_tets, _ = gitter_tetraeder.vernetze(ordner / "haut.stl", h)
+        np.savez(ordner / f"gitter_{_kante(h)}.npz", knoten=eigene_knoten, tets=eigene_tets)
+        print(f"h = {h:g}: Gitter {len(eigene_tets)} Tetraeder", flush=True)
 
 
 def _vieleck_kennwerte() -> tuple[float, float]:
@@ -187,10 +191,11 @@ def bewerte(ordner: Path, groessen: list[float]) -> None:
             "gmsh": _gmsh(haut, ordner / f"gmsh_{_kante(h)}.msh", h, netgen=False),
             "gmsh_netgen": _gmsh(haut, ordner / f"gmshn_{_kante(h)}.msh", h, netgen=True),
         }
-        ftet = ordner / f"ftet_{_kante(h)}.npz"
-        if ftet.is_file():
-            daten = np.load(ftet)
-            netze_h["fTetWild"] = (daten["knoten"], daten["tets"])
+        for name, datei in (("fTetWild", "ftet"), ("gitter", "gitter")):
+            pfad = ordner / f"{datei}_{_kante(h)}.npz"
+            if pfad.is_file():
+                daten = np.load(pfad)
+                netze_h[name] = (daten["knoten"], daten["tets"])
         for mesher, (knoten, tets) in netze_h.items():
             qualitaet = _qualitaet(knoten, np.asarray(tets, dtype=np.int64))
             for name, tol in VARIANTEN.items():

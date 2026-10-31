@@ -50,3 +50,6 @@ z88*.log
 z88*.dyn
 Z88*.log
 examples/*.log
+
+# Persoenliche Claude-Einstellungen (enthalten Pfade dieses Rechners)
+.claude/settings.local.json
