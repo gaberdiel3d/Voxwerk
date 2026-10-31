@@ -13,8 +13,8 @@ def lies_occ_step(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
     """Liest STEP mit pythonocc und vernetzt jede CAD-Flaeche einzeln."""
     from OCC.Core.Bnd import Bnd_Box
-    from OCC.Core.BRepBndLib import brepbndlib_Add
-    from OCC.Core.BRepGProp import brepgprop_VolumeProperties
+    from OCC.Core.BRepBndLib import brepbndlib
+    from OCC.Core.BRepGProp import brepgprop
     from OCC.Core.BRepMesh import BRepMesh_IncrementalMesh
     from OCC.Core.GProp import GProp_GProps
     from OCC.Core.STEPControl import STEPControl_Reader
@@ -29,9 +29,9 @@ def lies_occ_step(
     reader.TransferRoots()
     shape = reader.OneShape()
     props = GProp_GProps()
-    brepgprop_VolumeProperties(shape, props)
+    brepgprop.VolumeProperties(shape, props)
     box = Bnd_Box()
-    brepbndlib_Add(shape, box)
+    brepbndlib.Add(shape, box)
     xmin, ymin, zmin, xmax, ymax, zmax = box.Get()
     diagonale = float(np.linalg.norm(np.array([xmax - xmin, ymax - ymin, zmax - zmin])))
     if netzfeinheit_mm is None:

@@ -274,28 +274,22 @@ def loese_tetraeder(
         )
 
     k = steifigkeitsmatrix(basis, c_matrix)
-    if loeser == "pardiso":
+    pardiso = None
+    if loeser != "superlu":
         try:
-            import pypardiso
+            import pypardiso as pardiso
         except ImportError as fehler:
-            raise RuntimeError(
-                "PARDISO wurde ausgewählt, ist aber nicht installiert. "
-                "Installiere `pypardiso` mit seiner MKL oder wähle `superlu`."
-            ) from fehler
+            if loeser == "pardiso":
+                raise RuntimeError(
+                    "PARDISO wurde ausgewählt, ist aber nicht installiert. "
+                    "Installiere `pypardiso` mit seiner MKL oder wähle `superlu`."
+                ) from fehler
+    if pardiso is None:
+        u = solve(*condense(k, f, D=gesperrt))
+    else:
         frei = np.setdiff1d(np.arange(basis.N), gesperrt)
         u = np.zeros(basis.N)
-        u[frei] = pypardiso.spsolve(k[frei][:, frei], f[frei])
-    elif loeser == "automatisch":
-        try:
-            import pypardiso
-        except ImportError:
-            u = solve(*condense(k, f, D=gesperrt))
-        else:
-            frei = np.setdiff1d(np.arange(basis.N), gesperrt)
-            u = np.zeros(basis.N)
-            u[frei] = pypardiso.spsolve(k[frei][:, frei], f[frei])
-    else:
-        u = solve(*condense(k, f, D=gesperrt))
+        u[frei] = pardiso.spsolve(k[frei][:, frei], f[frei])
     return TetErgebnis(
         verschiebung=u,
         nachgiebigkeit=float(f @ u),
