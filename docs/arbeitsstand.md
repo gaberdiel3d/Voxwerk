@@ -3974,7 +3974,7 @@ Gemessen:
   Tetraedern. Zum Vergleich: Gmsh selbst ändert sich zwischen 3, 2 und 1,5 mm um 2,0 und
   1,0 % (andere Haut). Eine Erklärung fehlt.
 
-Nicht gemessen, nur vermutet: Die Randbedingungen hängen am Netz (gesperrte Freiheitsgrade
+Später geprüft und nicht bestätigt (siehe Abschnitt am Ende): Die Randbedingungen hängen am Netz (gesperrte Freiheitsgrade
 am Lager: 10.641 bei fTetWild, 4.233 bei Gmsh), und die ε-Hülle von fTetWild (Voreinstellung
 1/1000 der Diagonale) lässt die Oberfläche am Lager nicht exakt eben. Das könnte die
 Weichheit erklären. Ein Quader mit bekannter Lösung, mit beiden Verfahren vernetzt und mit
@@ -4032,7 +4032,8 @@ der Nachweis-Auslastung; fTetWild und Gmsh unter der Regelfamilie (oben).
 - MKL/PARDISO: Intels Lizenz (ISSL) erlaubt die Weitergabe gebührenfrei; für PARDISO
   im Besonderen gibt es nur ältere, uneinheitliche Forenantworten. Den aktuellen
   Lizenztext der ausgelieferten Version vor einer Auslieferung lesen.
-- Die Erklärung für die höhere Nachgiebigkeit mit fTetWild ist eine Vermutung.
+- Die Ursache der höheren Nachgiebigkeit mit fTetWild ist offen; die Vermutung (Randbedingungen,
+  ε-Hülle) ist widerlegt, siehe "Warum rechnet fTetWild weicher als Gmsh?" am Ende.
 
 *Frühere Befunde, die nicht mehr unbesehen gelten:*
 
@@ -4099,3 +4100,61 @@ doppelte PARDISO-Zweige in `loese_tetraeder` zu einem; veraltete OCC-Aufrufe
   Lizenzblocker kleiner, stimmt nicht. Die Gmsh-Urheber nennen die Integration in
   Closed-Source-Software ausdrücklich nicht erlaubt (`docs/stueckliste.md`); die Architektur
   löst die technische Kopplung, nicht die Lizenzfrage.
+
+### Warum rechnet fTetWild weicher als Gmsh? Fünf Vermutungen geprüft, keine bestätigt (31.10.2026)
+
+Die Vermutung im Abschnitt "Netzvergleich mit der Regelfamilie" (Randbedingungen hängen
+am Netz, ε-Hülle) ist geprüft. Sie trägt nicht. Skripte: `spikes/quader_netzvergleich.py`,
+`spikes/haut_abweichung.py`, `spikes/rand_toleranz.py`, `spikes/netz_diagnose.py`.
+
+**1. Quader, 60 x 10 x 10 mm, Kragbalken, bekannte Lösung.** Bezug ist ein strukturiertes
+Netz (19.200 Tetraeder), c = 4,1536 N*mm bei idealem Lager (Balkentheorie 4,2034, 1,2 % weicher, weil die volle
+Einspannung die Querkontraktion festhält). Mit idealer Randbedingung liegen beide
+Verfahren bei h = 3, 2, 1,5 und 1 mm zwischen 0,9984 und 1,0012 des Bezugs. **Kein
+Netzfehler an ebenen Flächen.** Mit der Programmregel (Band 1 mm) liegt Gmsh bei
+0,982 / 0,986 / 0,998 / 0,995, fTetWild bei 0,997 / 0,991 / 0,996 / 0,995, also bis 1,8 %
+vom Bezug. Das ist die Wirkung der Regel, nicht des Verfahrens.
+
+**2. Haut.** Die fTetWild-Randknoten liegen im Mittel 0,0001 mm von der Eingabehaut, höchstens
+0,09 mm, 95 % genau auf ihr. Volumen 140.121 gegen 140.067 mm3 (+0,04 %),
+Randfläche -0,3 %. **Die Geometrie ist es nicht.**
+
+**3. Netzfeinheit.** Auf derselben Haut: c(Gmsh) 8,203 / 8,113 / 8,137 / 7,902 / 7,471
+bei h = 3 / 2,5 / 2 / 1,5 / 1,2 mm; c(fTetWild) 8,460 / 8,481 / 8,507 bei 3 / 2,5 / 2 mm.
+Der Abstand von 3 bis 5 % schließt sich nicht. **Gmsh konvergiert nicht**: c fällt von 3
+auf 1,2 mm um 9 %. Bei einer Verschiebungsrechnung mit festen Randbedingungen müsste c mit
+feinerem Netz steigen. fTetWild läuft glatt (+0,6 %), ist aber nur bis 2 mm gerechnet
+(bei 1,5 mm reicht der Speicher nicht). Bezug aus dem Voxelmodell: voller 1-mm-Lauf
+c = 8,805; Gmsh 2 mm liegt 7,6 % darunter, fTetWild 3,4 %, Gmsh 1,2 mm 15 %. Das
+Voxelmodell ist keine Wahrheit; es zeigt die Richtung.
+
+**4. Randbedingungsregel.** Toleranz 0,3 / 0,6 / 1,0 mm: Gmsh 8,617 / 8,396 / 8,137,
+fTetWild 9,080 / 8,771 / 8,507, Abstand +5,4 / +4,5 / +4,6 %. Die Toleranz ändert c um
+etwa 6 %, bei beiden gleich. Lager- und Lastfläche (Summe der Randfacetten im Band) stimmen
+bei beiden Netzen auf 1 bis 4 % überein. Nur Randknoten sperren (statt aller Knoten im
+Band): Gmsh 2 mm 8,327, fTetWild 8,981, Gmsh 1,5 mm 8,102. Der Abstand wird größer (+7,9 %),
+Gmsh fällt weiter (-2,7 %). **Die Regel erklärt weder den Abstand noch die Drift.**
+
+**5. Elementgüte** (q = 12 (3V)^(2/3) / Summe der Kantenquadrate): Gmsh 2 mm hat
+q_min = 0,000, p1 = 0,037, 2,25 % der Elemente unter 0,1 (Splitter). fTetWild hat
+q_min = 0,38, p1 = 0,63, kein Element unter 0,1. Das ist ein Befund, aber noch keine
+Erklärung: Ob die Splitter c verschieben, ist nicht geprüft.
+
+**Folgerung.**
+
+- Der Unterschied zwischen den Verfahren bleibt unerklärt. Ausgeschlossen sind Netzfehler an
+  ebenen Flächen, Haut, Volumen, Randflächen, Bandbreite, Sperren innerer Knoten.
+- **Schwerer wiegt die Drift von Gmsh.** Die Nachgiebigkeit des Tetraedernachweises hängt
+  bei Gmsh im Bereich 3 bis 1,2 mm um 9 % an der Netzfeinheit. Die bisherige Annahme, Gmsh
+  sei der Bezug, ist nicht belegt. Die Abnahmegrenze "2 % gegen das Voxelmodell" lässt sich
+  mit diesem Nachweis nicht prüfen.
+- Vermutung, nicht gemessen: Die Splitter in den Gmsh-Netzen. Gmsh übernimmt die grobe
+  Haut (die Randknotenzahl ist bei 2 und 1,5 mm gleich, 3.129 gesperrte Freiheitsgrade),
+  verfeinert nur innen und setzt dazwischen schlechte Elemente.
+- fTetWild bleibt weder freigegeben noch ausgeschlossen. Es hat die bessere Elementgüte und
+  das glattere c, kostet aber 17,6 GB Spitzenspeicher.
+
+**Nächste Messung (Vorschlag):** ein gekrümmtes Bauteil mit bekannter Lösung (Rohr als
+Kragarm), mit grober Haut wie im Programm, beide Verfahren bei mehreren Feinheiten, und die
+Gmsh-Netze mit Gütesteigerung (`Mesh.Optimize`). Das trennt "Gmsh-Splitter" von "Eigenschaft
+des Bauteils".
