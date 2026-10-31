@@ -454,6 +454,10 @@ class Ueberhangfilter(Entwurfsstufe):
         # `_lauf_zu`.
         self._gemerkt: tuple[np.ndarray, np.ndarray, Durchlauf] | None = None
         self.brueckenpaare = _brueckenpaare(self.bruecken_laenge_mm, gitter.h_mm)
+        self._q_paare = {
+            (a, b): self.p + np.log(a + b + 1) / np.log(self.xi_0)
+            for _, _, a, b in self.brueckenpaare
+        }
         # Nach Richtung gruppiert, damit sich die Paare einer Richtung einen
         # Vorrat verschobener Felder teilen koennen (siehe `Brueckenvorrat`).
         # Je Eintrag: die Richtung, die groesste Ankerweite nach links und
@@ -568,6 +572,8 @@ class Ueberhangfilter(Entwurfsstufe):
         for weiterer in terme[1:]:
             groesster = np.maximum(groesster, np.abs(weiterer))
 
+        if not np.any(groesster):
+            return np.zeros_like(groesster), np.ones_like(groesster)
         gilt = groesster > 0.0
         teiler = np.where(gilt, groesster, 1.0)
         normiert = np.zeros_like(groesster)
@@ -659,7 +665,7 @@ class Ueberhangfilter(Entwurfsstufe):
         for v in range(-(a - 1), b):
             summe = summe + vorrat.rho_p[v]
 
-        q = self.p + np.log(a + b + 1) / np.log(self.xi_0)
+        q = self._q_paare[(a, b)]
         return Kandidat(np.clip(1.0 - summe ** (1.0 / q), 0.0, None), q, terme)
 
     def _bruecke(self, anker: np.ndarray, rho: np.ndarray) -> np.ndarray:
@@ -896,17 +902,21 @@ class Ueberhangfilter(Entwurfsstufe):
         nach_gross_xi_liste = [nt * gemeinsam_gross * vor for nt in nach_traeger_liste]
 
         nach_anker_liste = [np.zeros_like(anker) for _ in nach_traeger_liste]
+        # Derselbe Vorrat wie vorwaerts -- hier wiegt er noch schwerer,
+        # weil die Rueckwaertsrechnung jeden Term ein zweites Mal
+        # braucht und bisher jede Verschiebung dreimal rechnete: einmal
+        # fuer den Kandidaten, einmal fuer `links`/`rechts` und einmal
+        # fuer die Spanne.
         for (dy, dx), a_max, b_max, paare in self._brueckengruppen:
-            # Derselbe Vorrat wie vorwaerts -- hier wiegt er noch schwerer,
-            # weil die Rueckwaertsrechnung jeden Term ein zweites Mal
-            # braucht und bisher jede Verschiebung dreimal rechnete: einmal
-            # fuer den Kandidaten, einmal fuer `links`/`rechts` und einmal
-            # fuer die Spanne.
             vorrat = self._brueckenvorrat(anker, rho, dy, dx, a_max, b_max)
             for a, b in paare:
-                # --- fuer alle Adjungierten dasselbe, und das ist das Teure
                 k = self._brueckenkandidat(vorrat, a, b)
+                # --- fuer alle Adjungierten dasselbe, und das ist das Teure
+                if not np.any(k.wert):
+                    continue
                 gemeinsam_k = _hoch(k.wert / teiler, self.p - 1.0)
+                if not np.any(gemeinsam_k):
+                    continue
 
                 # kandidat = 1 - s^(1/q) mit s = Summe (1 - u)^P, also
                 #   d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1).
