@@ -3218,3 +3218,869 @@ Nachgiebigkeit 8,3004 statt 8,1371 N*mm (+2,0 %), Auslastung **0,1104 statt
 0,1710**. Welcher Wert näher an der Wahrheit liegt, ist nicht bekannt -- das
 2-mm-Netz ist selbst nicht gegen ein feineres abgesichert. Der Standard
 `NACHWEIS_MINDESTKANTE_MM = 2.0` bleibt unverändert, bis das geklärt ist.
+
+### A und B gemeinsam nachgewiesen (26.10.2026)
+
+Der unabhängige Nachweis liegt jetzt für beide Entwürfe vor (`nachweisA.txt`
+und `nachweisB.txt`, jeweils Kante 2 mm). Er rechnet nicht nur das
+Optimierungsmodell nach, sondern das tatsächlich exportierte Netz:
+
+| | A: Voxel-FE | B: Tetraeder-FE |
+|---|---|---|
+| Nachgiebigkeit am fertigen Netz | 8,1371 N*mm | 8,1934 N*mm |
+| Auslastung am fertigen Netz | 0,1710 | 0,0904 |
+| Tetraeder | 102.095 | 103.035 |
+| Freiheitsgrade | 480.135 | 491.955 |
+| Zeit für den Nachweis | 3.103 s | 4.014 s |
+
+Damit ist B am fertigen Netz **0,69 % weicher** als A. Die Optimierung war
+deutlich schneller: Der Median einer Iteration lag bei 74,9 s für A und 30,1 s
+für B; die vollständigen Läufe umfassten 120 beziehungsweise 119 Iterationen.
+
+Die Auslastungen sind kein Rangbeweis: Die Topologien unterscheiden sich um
+12,3 %. Außerdem war die Festigkeitsbedingung bei B in diesen Läufen noch nicht
+angeschlossen. **B bleibt deshalb eine vielversprechende Versuchsvariante,
+aber weder Standard noch freigegeben.**
+
+### Festigkeitsbedingung für Variante B (27.10.2026)
+
+Die Festigkeit ist jetzt angeschlossen: Spannungen und ihre Relaxierung werden
+an denselben vier Stützpunkten je Tetraeder ausgewertet wie die Steifigkeit.
+Zustand und Adjungierte benutzen dieselbe Matrix; die Ableitung geht über die
+Stützpunktabbildung zurück auf die Voxel. Feste, leere und ausgenommene Zonen
+werden dabei auf die Tetraeder übertragen. `mit_festigkeit=True` verbindet die
+Bedingungen mit MMA, ohne den bisherigen Aufruf ohne Festigkeit zu ändern.
+
+Ein Fehler im ersten Rückwärtsweg wurde durch die Adjungiertenidentität
+gefunden: Der Stützpunktindex der Dichteskalierung war nicht mit dem von `C·B`
+verknüpft, sodass 16 statt vier Indexkombinationen summiert wurden. Nach der
+Korrektur bestehen neun gezielte Tests: Elementspannung, Adjungiertenidentität,
+direkter und adjungierter Anteil einzeln, vollständiger Differenzenquotient,
+zwei Lastfälle, feste und leere Zonen, Ausnahmemaske und Normierung sowie ein
+MMA-Lauf mit Volumen- und Festigkeitsbedingung.
+
+**Bemessener Lauf mit aktiver Bedingung.** Kragbalken 31 x 31 x 2 Voxel,
+`h = 1 mm`, `d_min = 3 mm`, P2-Tetraeder auf demselben Quader. Die Bemassung
+besteht beide Grenzen: `R_xy/H = 16,5 %` und `h/(d_min/3) = 1`. Ein Lauf ohne
+Festigkeit bei 8 N ergab die höchste Auslastung 0,16351853. Wegen der linearen
+Lastskalierung wurden Bezugslast und Nachgiebigkeit auf 63,60135454 N beziehungsweise
+2,00538672 N*mm umgerechnet; die höchste Auslastung ohne Bedingung ist damit 1,30.
+
+| 150 Iterationen höchstens | ohne Festigkeit | mit Festigkeit |
+|---|---:|---:|
+| Iterationen | 135 | 142 |
+| Nachgiebigkeit | 2,00538672 N*mm | 15,93413214 N*mm |
+| Volumenanteil | 0,3999942 | 0,3999952 |
+| höchste Auslastung | 1,30000000 | 0,72425232 |
+| `G` am Ende | -- | 0,72421343 |
+
+Die Bedingung wird also tatsächlich von MMA verarbeitet und am Ende eingehalten.
+Sie bleibt hier jedoch deutlich unter ihrer Schranke; die Nachgiebigkeit ist
+rund **7,95-mal** so hoch. Das ist ein erfolgreicher Mechanismustest, aber
+**kein guter Optimalitätsnachweis** und kein allgemein gültiger Aufpreis der
+Festigkeitsbedingung. Das stark konservative Ergebnis muss bei der weiteren
+Beurteilung von B mitgerechnet werden. Der echte B-Lauf mit dieser Bedingung
+steht weiter unten; B wird nicht zum Standard.
+
+### Nachweis mit 1,5 mm: durch Speicher blockiert (27.10.2026)
+
+Der Referenzlauf aus Abschnitt "Nachweis bei 1 mm" wurde mit 1,5 mm wiederholt.
+Die Oberfläche wurde von 243.626 auf 44.206 Dreiecke vergröbert (Volumenänderung
+-0,003 %), Gmsh erzeugte 233.195 Tetraeder. Das P2-Modell hat 1.058.409
+Freiheitsgrade; nach den Lagern bleiben 1.051.410, die Matrix hat 84.356.689
+Nichtnullen. Der Zusammenbau dauerte 371,9 s. **SuperLU bricht die
+Faktorisierung mit `MemoryError` ab**, sowohl mit dem bisherigen Aufruf als auch
+mit `MMD_AT_PLUS_A` und `diag_pivot_thresh=0`. Es gibt deshalb keinen
+Nachgiebigkeits- oder Auslastungswert bei 1,5 mm.
+
+Zwei Alternativen wurden am vorhandenen 2-mm-Fall beziehungsweise an kleineren
+Modellen geprüft und verworfen:
+
+| Versuch | Ergebnis |
+|---|---|
+| P1-LU als Vorkonditionierer für P2-CG, mit Interpolation auf Seitenmitten | Nach 1.000 Iterationen Restfehler 3,466e+02; `c = 4,80045` statt 8,1371 N*mm -- nicht konvergiert |
+| CalculiX C3D10, gleiches Netz und dieselben Randbedingungen | Bereits ein einzelnes C3D4-Element ergibt bei CalculiX den doppelten Betrag mit umgekehrtem Vorzeichen gegenüber scikit-fem; ungültig |
+
+Die P1-Interpolation selbst wurde vorher an einem linearen Verschiebungsfeld
+geprüft (Fehler 2,8e-17). Die CalculiX-Elementorientierung wurde ebenfalls
+geprüft; nach dem Umdrehen negativ orientierter Tetraeder gab es keinen
+Jacobian-Fehler mehr, aber die Lösung blieb falsch. Diese Läufe sind **keine
+Nachweise** und werden nicht ins Programm übernommen.
+
+Damit bleibt die Netzkonvergenz offen: 3 mm liefert 8,3004 N*mm und 0,1104,
+2 mm 8,1371 N*mm und 0,1710; die feinere 1,5-mm-Stufe fehlt. Der Standard von
+2 mm wird nicht geändert. Eine weitere Lösung braucht entweder mehr Speicher
+oder einen separat validierten speicherschonenderen Löser, nicht eine Absenkung
+der Genauigkeitsanforderung.
+
+### Echter B-Lauf mit Festigkeitsbedingung (27.10.2026)
+
+Dasselbe Bauteil wie im bisherigen A/B-Vergleich wurde nun mit `mit_festigkeit`
+gerechnet: 1 mm Entwurfsvoxel, 3 mm P2-Tetraeder, 100 N. Der Lauf konvergierte
+nach 125 Iterationen in 6.116 s (48,9 s je Iteration im Mittel). Die
+Festigkeitsbedingung ist am Ende mit `G = 0,04727` weit unter der Schranke;
+sie verändert dieses Bauteil daher kaum, wird aber trotzdem je Iteration
+ausgewertet.
+
+| | B ohne Festigkeit | B mit Festigkeit |
+|---|---:|---:|
+| Iterationen | 119 | 125 |
+| Nachgiebigkeit am gespeicherten Endentwurf | 8,79480979 N*mm | 8,79077181 N*mm |
+| relative Änderung | -- | -0,0459 % |
+| binarisierte Zellen verschieden | -- | 0,7639 % |
+| Überdeckung der binarisierten Topologie | -- | 98,2757 % |
+
+Die Zeitangaben sind nicht gleich konvergiert vergleichbar: Der alte Lauf hatte
+30,1 s je Iteration im Median, der neue 48,9 s im Mittel und zusätzlich einige
+Ausreißer durch andere Rechenlast. Fest steht nur, dass die zusätzliche
+Festigkeitsauswertung nicht kostenlos ist. Das Dichtefeld liegt als
+`ergebnisse/tet_mit_festigkeit.npz`.
+
+Damit ist der Festigkeitsanschluss auch am realen Lauf geprüft. Für dieses
+Bauteil bleibt das Ergebnis praktisch unverändert. Das konservative Verhalten
+im bemessenen Kragbalken und die fehlende 1,5-mm-Netzkonvergenz bleiben offen;
+**B wird weiterhin nicht zum produktiven Standard erklärt.**
+
+### Adaptiver Nachweis mit variablen Tetraederkanten (27.10.2026)
+
+Ein räumliches Gmsh-Hintergrundfeld wurde gebaut (`validation/adaptive_netz.py`).
+Eine 3-mm-Lösung liefert die Auslastung als Indikator; die Zielkante liegt zwischen
+1 und 3 mm, mit glattem Übergang. Nur 10 % der groben Elemente erhalten die
+kleinste Zielkante, der Median bleibt bei 3 mm. Die 37 gezielten Tests des
+Größenfelds und der Gmsh-Integration bestehen. Degenerierte Tetraeder werden vor
+dem FE-Aufbau abgelehnt.
+
+**Der zunächst gewünschte Weg mit durchgehend 1-mm-Haut scheitert weiterhin.**
+Das adaptive Netz hat 198.884 Tetraeder und 1.103.751 Freiheitsgrade. Zusätzlich
+treten degenerierte Elemente auf; SuperLU bricht danach mit `MemoryError` ab.
+`ClassifySurfaces` kann auch die verbesserte 2-mm-Haut nicht neu parametrisieren
+("Wrong topology of boundary mesh for parametrization").
+
+Als kontrollierter Zwischenschritt wurde die **2-mm-Haut unverändert** gelassen
+und nur das Volumen adaptiv mit 1 bis 3 mm vernetzt:
+
+| | gleichmäßig 2 mm | 2-mm-Haut, Volumen 1–3 mm |
+|---|---:|---:|
+| Tetraeder | 102.095 | 61.049 (-40,2 %) |
+| Freiheitsgrade | 480.135 | 318.651 (-33,6 %) |
+| Matrixeinträge | -- | 23.306.671 |
+| Nachgiebigkeit | 8,1371 N*mm | 8,2032373 N*mm (+0,813 %) |
+| geglättete Auslastung | 0,1710 | 0,1680169 (-1,745 %) |
+| SuperLU | 2.800 s (frühere Messung) | 598,4 s |
+
+Die Zahlen erfüllen die vorher gesetzten Vergleichskriterien von 1 % in c und
+5 % in der Auslastung. **Trotzdem ist das Netz nicht freigegeben:** Die
+normierte Elementgüte liegt im Minimum bei 0,000007, im 1-%-Quantil bei 0,0174
+und im Median bei 0,4574. Die längste Kante misst 99,4 mm. Einige sehr
+langgestreckte Elemente bleiben also bestehen. Netgen-Optimierung verschlechtert
+das Ergebnis zusätzlich auf c 8,5073 und Auslastung 0,0718 und wurde verworfen.
+
+Damit ist gezeigt, dass variable Volumennetze Speicher und Modellgröße reduzieren
+können. Nicht gelöst sind die adaptive Oberfläche und die schlechten Elemente.
+Die Funktion und `spikes/nachweis_adaptiv.py` bleiben Versuchscode; der
+produktive Nachweis bleibt bei gleichmäßigen 2 mm.
+
+### Direkte Löser im Vergleich: SuperLU und PARDISO (27.10.2026)
+
+`spikes/loeser_vergleich.py` legt Matrix und rechte Seite einmal ab und führt die
+Löser nacheinander in getrennten Umgebungen aus. Die physische Auswertung bleibt
+in `so`. PARDISO läuft in einem eigenen venv mit PyPI-MKL, CHOLMOD in einer
+eigenen conda-Umgebung; die Projektumgebung wurde nicht verändert.
+
+2-mm-Matrix: 102.095 Tetraeder, 480.135 Freiheitsgrade (476.148 frei),
+37.407.181 Nichtnullen. Der Datensatzaufbau dauerte 257,5 s.
+
+| | SuperLU | PARDISO |
+|---|---:|---:|
+| Faktorisierung | 2.849,97 s | in der Gesamtzeit enthalten |
+| Lösen | 120,12 s | in der Gesamtzeit enthalten |
+| Faktorisierung + Lösen | 2.970,09 s | **38,17 s** |
+| Gesamtzeit einschließlich Matrix laden | 2.975,51 s | **40,38 s** |
+| Spitzenspeicher | 21,97 GB | **9,18 GB** |
+| relativer Restfehler | 3,59e-08 | 5,11e-09 |
+| Nachgiebigkeit | 8,137096115 N*mm | 8,137096127 N*mm |
+| Auslastung | 0,1710485142 | 0,1710485145 |
+
+PARDISO ist damit bei praktisch gleichen Werten rund **74-mal schneller** und
+braucht rund **58 % weniger Spitzenspeicher**. Das ist zunächst ein isolierter
+Messbefund, noch keine produktive Integration.
+
+**CHOLMOD verworfen:** Der Kleintest läuft mit `scikit-sparse 0.5.0`. Die
+2-mm-Faktorisierung bricht sowohl mit Standard- als auch mit simplicialer
+Zerlegung ohne Python-Fehlermeldung mit Code 127 ab (letztere nach 2.858 s). Es
+gibt keinen Lösungsvektor und keine physische Bewertung; CHOLMOD wird nicht
+verwendet. Der 1,5-mm-Test folgt mit PARDISO.
+
+**PARDISO kommt mit 1,5 mm aus.** Dieselbe Matrix, bei der SuperLU mit
+`MemoryError` abbricht, wird in 254,1 s gelöst (263,5 s einschließlich Laden)
+mit 20,40 GB Spitzenspeicher. Der Restfehler ist 2,75e-08. Das Ergebnis:
+233.195 Tetraeder, 1.058.409 Freiheitsgrade, 84.356.689 Nichtnullen,
+c = 8,059225809 N*mm und Auslastung 0,142409522. Gegenüber 2 mm weicht c um
+-0,957 % ab; die Auslastung weicht um -16,7 % ab. Die Nachgiebigkeit ist damit
+nahe am 2-mm-Wert, aber die Spannungskonvergenz ist weiterhin nicht bewiesen.
+
+**Auf der Voxelmatrix bleibt AMG besser.** Getestet wurde die echte
+1-mm-Matrix aus dem gespeicherten Entwurf: 318.087 Voxel, 1.009.008
+Freiheitsgrade und 78.759.360 Nichtnullen.
+
+| | AMG | PARDISO |
+|---|---:|---:|
+| Lösen einschließlich Hierarchie | **127,26 s** | 624,96 s |
+| Spitzenspeicher | **5,02 GB** | 19,74 GB |
+| Krylov-Iterationen | 106 | -- |
+| relativer Restfehler | 8,49e-09 | 6,61e-12 |
+| Nachgiebigkeit | 8,915958715710 N*mm | 8,915958715711 N*mm |
+
+AMG ist auf dieser Matrix rund **4,9-mal schneller** und braucht rund **75 %
+weniger Speicher**. Die Nachgiebigkeit ist praktisch identisch. Konsequenz:
+AMG bleibt der Löser der Voxeloptimierung; PARDISO ist der Kandidat für den
+direkten Tetraeder-Nachweis. Eine produktive Integration ist noch nicht erfolgt.
+
+### fTetWild als Gmsh-Alternative: gute Netze, andere FE-Werte (27.10.2026)
+
+`pytetwild 0.4.2` lief in einem isolierten venv. Der Würfeltest bestand. Für den
+Referenzvergleich wurde exakt dieselbe 2-mm-Haut wie beim Gmsh-Lauf verwendet
+(24.866 Dreiecke, Volumenänderung -0,011 %), mit `optimize=True` und
+`simplify=False`.
+
+Die Netzqualität ist deutlich besser als bei den adaptiven Gmsh-Versuchen:
+192.427 Tetraeder, keine degenerierten Elemente, minimale normierte Güte 0,1747,
+Güte-Median 0,7446, längste Kante 3,88 mm. Die Volumenabweichung zur Eingabehaut
+ist +0,0423 %. Die Vernetzung dauerte 124,8 s bei 0,67 GB Spitzenspeicher.
+
+Die FE-Rechnung mit PARDISO lieferte dagegen nicht den Referenzwert:
+
+| | Gmsh 2 mm | fTetWild 2 mm |
+|---|---:|---:|
+| Tetraeder | 102.095 | 192.427 |
+| Freiheitsgrade | 480.135 | 882.261 |
+| Matrixeinträge | 37.407.181 | 69.092.492 |
+| PARDISO | 38,17 s | 108,30 s |
+| Spitzenspeicher | 9,18 GB | 18,83 GB |
+| relativer Restfehler | 5,11e-09 | 1,70e-11 |
+| Nachgiebigkeit | 8,137096 N*mm | **8,512958 N*mm (+4,62 %)** |
+| Auslastung | 0,1710485 | **0,0545161 (-68,1 %)** |
+
+Die vorgegebenen Abweichungskriterien sind nicht erfüllt. Eine Kontrolle der
+Randbedingungen zeigt bei beiden dieselbe Gesamtkraft von -100 N in z, aber
+unterschiedliche Knoten- und Lagerzahlen sowie unterschiedliche Punkte auf der
+Oberfläche. Eine falsch eingelesene Gesamtlast ist damit ausgeschlossen; welches
+Modell den wahren Spannungswerten näher liegt, ist nicht entschieden. Deshalb
+wurde kein 1,5-mm-Lauf mehr gestartet und fTetWild wird nicht integriert.
+`spikes/ftetwild_vergleich.py` bleibt als Reproduktionsmessung erhalten.
+
+### Grob-zu-fein: reale Abnahme nicht bestanden (27.10.2026)
+
+Der vorhandene Stufenbaustein wurde unverändert mit 3 mm/40 Iterationen,
+1,5 mm/25 Iterationen und 1 mm bis zur Konvergenz gegen den vollen 1-mm-Lauf
+gerechnet. Die 80 vorbereitenden Tests bestanden. Bei 1,5 mm stieg die
+Nachgiebigkeit zwischenzeitlich auf rund 2.900 N*mm; bei 1 mm erholte sich der
+Entwurf wieder. Die feine Stufe endete nach 47 Iterationen, insgesamt dauerte
+der Lauf 11.418 s (3,18 h).
+
+| Kriterium | Voller 1-mm-Lauf | Grob-zu-fein | Ergebnis |
+|---|---:|---:|---|
+| Nachgiebigkeit | 8,80485 N*mm | 8,513920 N*mm | **3,30 % statt höchstens 2 %** |
+| Volumenabweichung | -- | 0,0051 % | bestanden |
+| Festigkeitsabweichung | -- | 1,90 % | bestanden |
+| Ort der höchsten Auslastung | -- | 13 mm entfernt | **nicht bestanden** |
+| Führende Mode | `zug_eben` | `zug_eben` | bestanden |
+| Gekippte Zellen | -- | **17,23 % statt höchstens 2 %** | **nicht bestanden** |
+| Zulässigkeit | gegeben | gegeben | bestanden |
+
+Die Endtopologie unterscheidet sich damit deutlich, und der Lauf ist langsamer
+als der volle 1-mm-Lauf. Die aktuelle Stufenfolge wird **nicht produktiv
+aktiviert**. Die Daten liegen in `ergebnisse/stufenlauf_1mm.npz`,
+`ergebnisse/stufenlauf_verlauf.jsonl` und `ergebnisse/stufenlauf_abnahme.json`;
+das Messskript ist `spikes/stufen_vergleich.py`.
+
+### Diagnose und zweiter Stufenversuch (27.10.2026)
+
+Die Zwischenstände wurden nun einzeln abgelegt. Trilineare statt diskreter
+Dichteübertragung ändert den 1,5-mm-Sprung praktisch nicht
+(2.903,05 gegen 2.903,14 N*mm). Beide Entwürfe bilden eine einzige
+Materialkomponente, die mit dem Lager verbunden ist; freischwebende Inseln sind
+also nicht die Ursache. Ein frischer 1,5-mm-Lauf kommt dagegen auf 25,76 N*mm,
+der übertragene 3-mm-Entwurf auf 2.903 N*mm. Die 3-mm-Stufe erzeugt damit zu
+schwache Lastpfade.
+
+Der zweite Versuch entfiel die 3-mm-Stufe (1,5 mm/50, dann 1 mm). Beim Abbruch
+zeigte sich außerdem ein Sprung von beta 8 auf 16 bei Iteration 100; die
+folgenden Iterationen kosteten 1.870, 1.858 und 3.756 s. Der Lauf wurde deshalb
+mit beta-Faktor wurzel(2) statt 2 wiederholt. Die extremen Lösezeiten verschwanden.
+
+| | erster Versuch | beta mit wurzel(2) |
+|---|---:|---:|
+| Gesamtzeit | 11.418 s | 8.682 s |
+| feine Iterationen | 47 | 100 (Iterationsgrenze) |
+| Nachgiebigkeit | 8,513920 N*mm | 9,231012 N*mm |
+| Abweichung in c | 3,30 % | **4,84 %** |
+| Ort der höchsten Auslastung | 13 mm | 3 mm |
+| gekippte Zellen | 17,23 % | **11,73 %** |
+| Festigkeitsabweichung | 1,90 % | 2,77 % |
+| Mode | gleich | gleich |
+
+Der sanftere beta-Fahrplan verhindert die Löserkosten, behebt aber nicht die
+Topologieabweichung. Auch die zweite Abnahme ist nicht bestanden: c über 2 %,
+Ort über 2 Voxelkanten und mehr als 2 % gekippte Zellen. **Die Stufenfolge bleibt
+deaktiviert.** Die Daten liegen in `ergebnisse/stufenlauf_beta_1mm.npz` und
+`ergebnisse/stufenlauf_beta_abnahme.json`.
+
+### PARDISO im Tetraeder-Nachweis integriert (27.10.2026)
+
+`loese_tetraeder` und `nachweis_am_netz` akzeptieren jetzt `loeser`:
+`automatisch` (PARDISO, wenn installiert, sonst SuperLU), `pardiso` und
+`superlu`. Fehlt PARDISO bei erzwungener Auswahl, erscheint eine klare
+Fehlermeldung. Ohne Paket bleibt der bisherige Ablauf unverändert. Die 42
+gezielten Tests decken Gleichheit der Lösungen, automatische Auswahl, Rückfall
+und Fehlermeldung ab.
+
+Der reale 2-mm-Integrationslauf in einer isolierten Umgebung mit Projekt und
+PARDISO liefert **c = 8,1371 N*mm und Auslastung 0,1710**, also dieselben Werte
+wie der Bezug. Er dauert 286 s einschließlich Aufbau gegenüber rund 3.103 s mit
+SuperLU. Damit ist PARDISO auch im tatsächlichen Nachweispfad validiert, nicht
+nur im Matrixvergleich. Die Projektumgebung `so` wurde nicht verändert.
+
+### Brücken-Rückwärtsweg: Mikrooptimierungen ohne Gewinn (27.10.2026)
+
+Eine echte 1-mm-Iteration mit Festigkeit kostete im Profil 99,1 s, davon
+9,35 s Kette rückwärts und 9,13 s Brücken-Rückwärtsweg. Einzelposten:
+`_normierter_anteil` 2,98 s, `_brueckenkandidat` 1,88 s,
+`_brueckenvorrat` 1,32 s.
+
+Geprüft wurden: früher Ausstieg bei Nullkandidaten und bei komplett leerer
+Normierung sowie einmal berechnete Exponenten `q(a,b)`. Alle 71 Brücken- und
+Gradiententests bleiben bitgleich. Diese Änderungen bleiben im Code, bringen
+aber am realen Bauteil keine nennenswerte Zeitersparnis.
+
+Eine Bündelung aller Ankerpaare als Feldstapel wurde ebenfalls getestet. Sie
+kostete 11,41 statt 9,27 s und wurde deshalb vollständig entfernt. Fazit: Der
+verbleibende Engpass liegt in der Vielzahl der Feldoperationen, nicht in
+Skalar-Logarithmen oder einfachen Nullfällen. Weitere Mikrooptimierungen mit
+Messrauschen werden nicht verfolgt; für einen echten Gewinn braucht es eine
+algorithmische statt einer kosmetischen Änderung.
+
+**Auch ein Numba-Kernel für die Span-Streuung wurde verworfen.** Er bestand alle
+71 Tests bitgleich, kostete aber zunächst durch Neukompilierung je Aufruf 211 s.
+Nach dem einmaligen Zwischenspeichern des Dispatchers blieb die Messung bei
+9,38 statt 9,27 s. Die vielen kleinen Aufrufe kosten damit mehr als die
+kompilierte Streuung spart. Die Integration und die Datei wurden entfernt; die
+Testumgebung bleibt optional und unverändert.
+
+**Auch ein kompletter kompilierter Schichtkernel wurde gemessen und verworfen.**
+Der Numba-Kernel übernahm alle Ankerpaare und Richtungen einer Schicht einschließlich
+Normierung und Streuung. Alle 71 Brücken- und Gradiententests bestanden; zusätzlich
+waren fünf kleine Zufallsfälle mit je drei Adjungierten und der reale 1-mm-Fall mit
+drei Adjungierten bitgleich zur Python-Referenz. Beim realen Bauteil kostete die
+Kette rückwärts mit Python 9,447 s, mit Numba im ersten Aufruf 12,119 s und warm
+10,920 s. Numba war damit trotz Kompilierung um 15,6 % langsamer. Der Kernel und
+seine Integration wurden vollständig entfernt. Die vielen großen temporären
+NumPy-Felder bleiben auch im kompilierten Kernel erhalten; die reine Kompilierung
+der äußeren Schleifen löst den Engpass nicht.
+
+### MTOP mit 1-mm-Entwurf und 2-mm-FE: schnell, aber zu ungenau (29.10.2026)
+
+Ein isolierter MTOP-Prototyp in `optimize/mtop.py` verbindet die unveraenderte
+1-mm-Entwurfskette mit einem 2-mm-Voxel-FE-Modell. Die Dichten werden nach
+physischem Ort volumengewichtet gemittelt; ausserhalb des feinen Gitters gilt
+Dichte null. Die Gradienten laufen ueber die exakte Transponierte zurueck. Sieben
+Tests bestehen, darunter Differenzenquotienten fuer Nachgiebigkeit, Festigkeit
+und Volumen sowie verschobene und teilweise ausserhalb liegende Gitter.
+
+Der Vergleich verwendet dieselbe reale 1-mm-Dichte auf beiden FE-Netzen, jeweils
+mit Festigkeitsrechnung und den Loesereinstellungen des Optimierungslaufs:
+
+| | volles 1-mm-FE | MTOP mit 2-mm-FE | Abweichung |
+|---|---:|---:|---:|
+| Zeit | 105,94 s | **10,58 s** | Faktor **10,01** |
+| Nachgiebigkeit | 8,915959 N*mm | 9,373161 N*mm | **+5,13 %** |
+| hoechste Auslastung | 0,098484 | 0,081072 | **-17,68 %** |
+| maximale Verschiebung | 0,110287 mm | 0,118864 mm | +7,78 % |
+| relative Gradientennorm | -- | -- | **57,94 %** |
+
+Die grobe FE-Rechnung unterschaetzt insbesondere die hoechste Auslastung deutlich.
+Damit ist die zuvor festgelegte Genauigkeitsabnahme nicht bestanden. Ein
+vollstaendiger MTOP-Optimierungslauf wurde deshalb nicht gestartet und MTOP wird
+nicht produktiv integriert. Das Messskript `spikes/mtop_vergleich.py` und die Daten
+in `ergebnisse/mtop_zustand_2mm.json` bleiben als Reproduktionsnachweis erhalten.
+
+### Feste Iterationsgrenze statt Konvergenzabbruch (29.10.2026)
+
+Auf Entscheidung des Nutzers ist der automatische Abbruch ueber
+`aenderung_rms` und `grauanteil` entfernt. Jeder neue Optimierungslauf rechnet
+bis `max_iterationen` (Vorgabe 150) und meldet `iterationsgrenze`. Ein manuell
+verworfener Lauf wird nach einer Aenderung ohnehin neu gerechnet; technische
+Fehlerabbrueche und der manuelle Abbruch bleiben unveraendert.
+
+Die beiden Groessen bleiben als Diagnose im Protokoll. `pruefe_konvergenz` warnt
+weiter, wenn die Nachgiebigkeit am Ende noch pendelt, und die Zulaessigkeit von
+Volumen und Festigkeit wird weiter gesondert geprueft. Alte Ergebnisse mit dem
+Abbruchgrund `konvergiert` koennen weiter ausgewertet werden. Die oeffentlichen
+Schwellen, `darf_abbrechen`, `ABBRUCH_FENSTER` und ihre Oberflaechentexte sind
+entfernt. Die gezielten 207 Tests der betroffenen Ablaeufe bestehen.
+
+### AMG-Hierarchie am aktuellen Stand bestaetigt, mit Stressfall (29.10.2026)
+
+Der direkte Vergleich lief ueber vier echte 1-mm-Optimierungsiterationen mit
+Festigkeitsbedingung, identischem Start, Warmstart und Suchtoleranz. Die Gesamtzeit
+enthaelt zusaetzlich den Aufbau der Funktionale und die Schlussauswertung.
+
+| | jede Hierarchie neu | gehalten (`HOECHSTALTER=5`) |
+|---|---:|---:|
+| Gesamtzeit | 343,95 s | **305,76 s** |
+| Iteration 1 | 73,41 s | 74,07 s |
+| Iteration 2 | 63,47 s | **46,25 s** |
+| Iteration 3 | 62,01 s | 61,75 s |
+| Iteration 4 | 62,78 s | **40,89 s** |
+| Nachgiebigkeit | 8,993878297 N*mm | 8,993878352 N*mm |
+| hoechste Auslastung | 0,049844402 | 0,049844430 |
+
+Das ist **Faktor 1,125**. Die relative Nachgiebigkeitsdifferenz betraegt 6,1e-9,
+die maximale Dichtedifferenz 6,2e-7. Die bisherigen Einstellungen
+`HOECHSTALTER=5` und `KRYLOV_ANSTIEG=1,3` bleiben deshalb unveraendert. Die Daten
+stehen in `ergebnisse/amg_lauf_vergleich.json`, das Skript ist
+`spikes/amg_lauf_vergleich.py`.
+
+Ein zusaetzlicher Stresstest mit sechs kuenstlich um hoechstens zwei Prozent
+geglättet gestoerten Dichtefeldern zeigt das Restrisiko. Die erste gehaltene
+Hierarchie brauchte bei der zweiten Matrix **510 statt 25 Krylov-Iterationen und
+481,44 statt 25,13 s**; erst danach erfolgte der automatische Neuaufbau. Der Lauf
+wurde nach 1.200 s abgebrochen und ist keine vollstaendige Vergleichsmessung. Er
+belegt, dass eine veraltete Hierarchie ausserhalb des realen Optimierungspfads
+extrem langsam werden kann. Eine Parameteraenderung wird davon nicht abgeleitet;
+sie muesste an einem entsprechenden realen Fall geprueft werden.
+
+### Spannungsreferenz: P1-Vorkonditionierung verworfen (29.10.2026)
+
+Fuer die offene Spannungskonvergenz bei 3, 2 und 1,5 mm waere ein feineres Netz
+noetig. Ein gleichmaessiges 1,25-mm-P2-Modell ist mit 24 GB RAM nicht belastbar
+geplant: Bereits 1,5 mm benoetigte mit PARDISO 20,40 GB. Deshalb wurde die offene
+P1-Vorkonditionierung fuer das P2-System isoliert geprueft.
+
+Der erste Selbsttest deckte zwei Umsetzungsfehler auf: x-, y- und z-Freiheitsgrade
+am selben Punkt muessen richtungsweise zugeordnet werden, und die grobe P1-Wirkung
+braucht eine feine Glättung. Mit direkter P1-Zerlegung und Jacobi-Glättung besteht
+der Wuerfeltest: 97 Krylov-Iterationen, Rest 9,32e-09 und c-Differenz 2,86e-11.
+
+Am realen 2-mm-Netz (102.089 Tetraeder, 484.635 freie P2-Freiheitsgrade) versagt
+derselbe Ansatz dagegen: Nach 2.000 Krylov-Iterationen und 232,16 s betraegt das
+relative Residuum **19,7648**. Die Loesung ist unbrauchbar und wird nicht bewertet.
+Die Daten liegen in `ergebnisse/nachweis_2mm_p1/p1.json`, der Versuch in
+`spikes/p1_vorkonditionierer.py`. Er wird nicht produktiv integriert.
+
+Damit bleibt die Spannungskonvergenz weiterhin offen: 3 mm liefert 0,1104, 2 mm
+0,1710 und 1,5 mm 0,1424. Eine feinere Referenz wurde nicht erreicht; diese Grenze
+muss in jedem spaeteren Festigkeitsvergleich mitgenannt werden.
+
+### Screening auf Kragarm und Bruecke (29.10.2026)
+
+Zwei zusaetzliche 3D-Bauteiltypen liefen mit 3 mm, Festigkeitsbedingung und den
+neuen festen 150 Iterationen ohne Warnungen. Der Kragarm erreicht c = 9,637300
+N*mm und G = 0,062766, die Bruecke c = 0,951118 N*mm und G = 0,012057. Mit
+gehaltener AMG-Hierarchie dauern sie 52,31 s und 38,06 s. Die frischen Gegenlaeufe
+brauchen 67,98 s und 62,10 s; der Gewinn ist damit Faktor 1,300 beziehungsweise
+1,631. Nach 150 Iterationen unterscheiden sich 22 von 3.744 Zellen am Kragarm
+(0,588 %) und 12 an der Bruecke (0,321 %) binaer, jeweils unter der 2-%-Grenze.
+Die kompletten Werte und die Einordnung aller bisherigen Verfahren stehen in
+`docs/vergleich.md`. Die Messskripte und Daten liegen in
+`spikes/screening_bauteiltypen.py` und `ergebnisse/screening_*`.
+
+### Voller 1-mm-Vergleich: Hierarchiehalten verliert und wird Standard aus (29.10.2026)
+
+Beide Varianten rechneten 150 Iterationen mit Festigkeitsbedingung. Die gehaltene
+Variante erreichte beim ersten Prozess das 8-Stunden-Limit bei Iteration 144 und
+wurde ab Checkpoint 140 fortgesetzt. Alle 150 Iterationen liegen fuer beide vor.
+
+| | frische Hierarchie | gehalten |
+|---|---:|---:|
+| Gesamtzeit | **12.505,27 s (3,47 h)** | 16.826,72 s (4,67 h) |
+| Nachgiebigkeit | 8,793973 N*mm | 8,793169 N*mm |
+| hoechste Auslastung im Optimierungsmodell | 0,047455 | 0,047443 |
+| Volumenanteil | 0,499984 | 0,499976 |
+| Grauanteil | 0,036629 | 0,037564 |
+| binaer andere Zellen | 1.500 von 318.087 (0,472 %) | -- |
+
+Die gehaltene Hierarchie ist damit **34,56 % langsamer**. Die Dichten unterscheiden
+sich im Maximum um 1,0021, im Mittel um 0,00507; 3.900 Zellen weichen um mehr als
+0,1 ab. Die geringe Abweichung der Nachgiebigkeit allein reicht deshalb nicht als
+Gleichwertigkeitsnachweis.
+
+Fuer die unabhaengige Gegenprobe wurden beide STL-Modelle mit VTK auf 2 mm
+vergroebert und erfolgreich auf Wasserdichtheit geprueft (Volumenaenderung hoechstens
+0,0224 %). PARDISO liefert:
+
+| Endmodell | Nachgiebigkeit | Auslastung | Tetraeder | Nachweiszeit |
+|---|---:|---:|---:|---:|
+| frisch | 8,3167 N*mm | **0,09777** | 104.777 | 220,2 s |
+| gehalten | 8,2777 N*mm | **0,21320** | 103.355 | 219,2 s |
+
+Die gehaltene Variante ist damit nicht nur langsamer; ihr Endmodell weist im
+unabhaengigen Nachweis eine mehr als doppelt so hohe Auslastung auf. Deshalb ist
+`hierarchie_halten` jetzt standardmaessig **False**. Die Option bleibt fuer kleinere
+Modelle ausdruecklich aktivierbar, wo die Screening-Laeufe schneller waren. Die
+Spannungskonvergenz des Nachweises bleibt davon getrennt weiterhin offen. Die Daten
+stehen in `ergebnisse/amg_lauf_vergleich_150_komplett.json`.
+
+### Lokale Spannungsreferenz: Background Field korrigiert, Qualitaet ungenuegend (29.10.2026)
+
+Fuer die frische 1-mm-Endgeometrie wurde die gleichmaessige 2-mm-P2-Loesung als
+Verfeinerungsindikator verwendet. Der erste Versuch ergab exakt dasselbe Netz: Der
+Gmsh-Adapter las das Größenfeld ein, aktivierte es aber nicht ausdruecklich und liess
+die Größenvererbung von der Oberflaeche zu. `vernetze_tetraeder_adaptiv` bindet jetzt
+`PostView` als `Background Field` und setzt `MeshSizeExtendFromBoundary = 0`. Alle 19
+Gmsh-Adaptertests bestehen.
+
+Die reale lokale Verfeinerung auf 1,5 bis 2,0 mm wurde danach erneut gerechnet:
+
+| | gleichmaessig 2 mm | lokal 1,5–2,0 mm |
+|---|---:|---:|
+| Tetraeder | 104.777 | 104.384 |
+| Nachgiebigkeit | 8,316698 N*mm | 8,403216 N*mm (**+1,04 %**) |
+| Auslastung | 0,0977748 | 0,0960284 (-1,79 %) |
+| minimale Elementgüte | -- | **0,000008** |
+| Elementgüte Median | -- | 0,537879 |
+| laengste Kante | -- | **93,7777 mm** |
+
+Die vorab festgelegten Grenzen (Güte mindestens 0,01, Median mindestens 0,3, Kante
+hoechstens 3 mm) sind nicht erfuellt. Die lokale Rechnung wird deshalb nicht als
+Spannungsreferenz freigegeben. Die Daten liegen in
+`ergebnisse/nachweis_lokal_1.5_2.json`. Eine bessere Referenz braucht eine
+Oberflaechenvernetzung mit kontrollierter Qualitaet, nicht nur weitere FE-Loeser.
+
+### AMG-Parameterstudie: BSR-Energie zu wenig Gewinn (29.10.2026)
+
+Auf zwei realen 1-mm-Matrizen wurden Standard-AMG, 3x3-BSR, BSR mit
+Energie-Glättung und Root-Node verglichen. BSR-Energie war im isolierten Vergleich
+rund 25 % schneller und brauchte deutlich weniger Krylov-Iterationen. Root-Node war
+mit 600 beziehungsweise 380 Iterationen deutlich langsamer und wurde verworfen.
+
+Der entscheidende Lauf mit vier echten Optimierungsiterationen und Festigkeit zeigte
+jedoch nur **4,85 % Gewinn** (325,15 gegen 310,10 s). Die Nachgiebigkeit unterschied
+sich um 1,62e-7 relativ, die maximale Dichtedifferenz betrug 1,33e-5. Da der Gewinn
+unter der vorher festgelegten 20-%-Schwelle liegt, erfolgt weder ein Langlauf noch
+eine produktive Integration. Die Daten stehen in `ergebnisse/amg_parameter.json`
+und `ergebnisse/amg_bsr_lauf.json`.
+
+### Hybrides MTOP: 1,91x schneller, aber 24 % andere Topologie (29.10.2026)
+
+Der Hybridlauf rechnete 100 Iterationen mit 1-mm-Entwurf und 2-mm-FE, danach 50
+Iterationen vollstaendig mit 1-mm-FE. Der kurze Uebergangstest bestand vorher ohne
+Warnungen. Die Grobstufe dauerte 2.225,17 s, die Feinstufe 4.318,36 s, zusammen
+**6.543,53 s (1,82 h)** statt 12.505,27 s beim frischen Referenzlauf -- Faktor 1,91.
+
+Die Abnahme gegen den Referenzlauf ist trotzdem eindeutig nicht bestanden:
+
+| Kriterium | Hybrides Ergebnis |
+|---|---:|
+| Nachgiebigkeit | 8,577406 N*mm (**-2,46 %**) |
+| hoechste Auslastung im Optimierungsmodell | 0,049713 (**+4,76 %**) |
+| binaer andere Zellen | **76.374 von 318.087 (24,01 %**) |
+| Volumenanteil | 0,499896 |
+| Grauanteil | 0,034933 |
+
+Damit wird auch diese Kombination nicht produktiv aktiviert. Ein unabhaengiger
+Tetraedernachweis wurde wegen der grossen Topologieabweichung nicht mehr gestartet.
+Die Daten liegen in `ergebnisse/hybrid_100_50.json` und
+`ergebnisse/hybrid_100_50_vergleich.json`.
+
+### Netgen und fTetWild: keine validierte Gmsh-Alternative (29.10.2026)
+
+Fuer die Spannungsreferenz und die Gmsh-Lizenzfrage wurden zwei Alternativen in
+isolierten Umgebungen geprueft. Netgen 6.2.2608 funktioniert am Wuerfel, bricht an
+der realen 2-mm-Haut aber mit degenerierten Dreiecken und Topologiefehlern ab; auch
+geaenderte Kantenparameter halfen nicht. Es gibt kein verwertbares Netz.
+
+fTetWild erzeugt dagegen ein sehr gutes Netz: 189.360 Tetraeder, minimale Güte
+0,220, Median 0,744, keine degenerierten Elemente und Volumenabweichung +0,031 %.
+Die mechanische Auswertung mit identischen ortsbezogenen Randbedingungen und
+PARDISO zeigt trotzdem keine ausreichende Uebereinstimmung:
+
+| | Gmsh 2 mm | fTetWild 2 mm | Abweichung |
+|---|---:|---:|---:|
+| Nachgiebigkeit | 8,316698 N*mm | 8,544456 N*mm | **+2,74 %** |
+| Auslastung | 0,0977748 | 0,0546055 | **-44,16 %** |
+| PARDISO-Loesezeit | 27,9 s | 113,8 s | -- |
+| Spitzenspeicher | -- | 17,58 GB | -- |
+
+Damit bleibt fTetWild ebenfalls ausgeschlossen. Die Spannungskonvergenz ist weiterhin
+offen. Fuer eine kommerzielle Auslieferung gibt es derzeit keinen validierten
+Gmsh-Ersatz; die realistischen Optionen sind eine kommerzielle Gmsh-Lizenz, eine
+andere Produktlizenz oder ein neuer Vernetzungsversuch mit bestandener FE-Abnahme.
+
+### pythonocc ist als STEP-Leser validiert und integriert (29.10.2026)
+
+`validation/occ_step.py` liest STEP mit pythonocc und vernetzt jede CAD-Flaeche
+einzeln, sodass `flaechennummer` erhalten bleibt. Die Paketgruppe `occ` aktiviert
+den Import; ohne pythonocc bleibt Gmsh der Rückfall. Das genaue Volumen stimmt mit
+Gmsh ueberein (275.850,38762664254 mm^3), die Bounding Box misst 150 x 25 x 75 mm,
+und die neun analytischen Flächen werden gefunden. Die vernetzte Haut ist
+wasserdicht. Entscheidend: Gitter, aktive/feste/leere Zellen, Lager-DOFs und
+Kraftvektoren sind im echten Aufbau exakt identisch. Damit ist der STEP-Teil
+validiert; die 44 Tests der OCC- und Geometriefaelle bestehen.
+
+### fTetWild: Orientierung ist nicht die Ursache (29.10.2026)
+
+Alle 189.360 fTetWild-Tetraeder hatten negative Orientierung, alle Gmsh-Tetraeder
+positive. Nach dem Umdrehen bleiben Nachgiebigkeit (8,5444560847) und Auslastung
+(0,0546054940) praktisch unveraendert. Die Abweichung kommt also aus dem anderen
+Netz und seiner Spannungsverteilung, nicht aus der Knotenreihenfolge. Die Wahl
+faellt damit nicht zugunsten fTetWilds aus. Die rohe Maximalauslastung betraegt
+0,05542 gegen 0,17917 bei Gmsh; bereits vor der Glaettung liegen die Netze weit
+auseinander. Fuer eine Gleichwertigkeitsaussage fehlt weiterhin eine abgesicherte
+Spannungsreferenz.
+
+### Drei-Wege-Nachweis derselben 2-mm-Haut (29.10.2026)
+
+| | Gmsh | fTetWild | Netgen |
+|---|---:|---:|---:|
+| Nachgiebigkeit | 8,316698 N*mm | 8,544456 N*mm (+2,74 %) | kein Netz |
+| Auslastung | 0,0977748 | 0,0546055 (-44,16 %) | kein Netz |
+| Tetraeder | 104.777 | 189.360 | -- |
+| Loesezeit mit PARDISO | 39,20 s | 131,49 s | -- |
+| Gesamtzeit des Nachweises | 238,6 s | 618,0 s inklusive Datenaufbau | nach 600 s abgebrochen |
+
+Die fTetWild-Netzqualitaet ist sehr gut (Minimum 0,220, Median 0,744), aber die
+mechanischen Werte sind nicht gleichwertig. Netgen bricht erneut mit degenerierten
+Dreiecken und Topologiefehlern ab. Damit bleibt Gmsh die einzige abgeschlossene
+Referenz; keine der beiden Alternativen wird produktiv integriert.
+
+### Netgen: STL scheitert, direkter STEP-Import funktioniert (29.10.2026)
+
+Netgens `STLGeometry` bricht an der realen Haut mit degenerierten Dreiecken und
+Topologiefehlern ab, auch nach ASCII-Export und verschiedenen Parametern. Die Haut
+ist dennoch wasserdicht, ohne degenerierte Dreiecke und mit plausiblen Volumina.
+Der direkte Weg ueber `OCCGeometry` aus derselben Original-STEP funktioniert dagegen.
+Damit liegt die Ursache im STL-/Oberflaechenweg, nicht an einem grundsätzlichen
+Netgen-Versagen.
+
+Fuer die Originalgeometrie ergibt Netgen 166.215 Tetraeder, minimale Güte 0,344,
+Median 0,750 und keine degenerierten Elemente. Die Gmsh-Referenz auf 2 mm enthaelt
+162.130 Tetraeder. Mit denselben ortsbezogenen Randbedingungen und PARDISO:
+
+| Originalmodell | Gmsh | Netgen | Abweichung |
+|---|---:|---:|---:|
+| Nachgiebigkeit | 5,424579 N*mm | 5,454332 N*mm | **+0,55 %** |
+| Auslastung | 0,0469908 | 0,0460420 | **-2,02 %** |
+
+Der direkte Netgen-STEP-Import ist damit technisch brauchbar. Fuer den Nachweis der
+exportierten STL-Endmodelle loest er das Problem nicht, da gerade dieser STL-Weg
+scheitert. Eine Integration haengt deshalb von einem zuverlaessigen STEP- oder
+Oberflaechenexport ab.
+
+### Mehrkern fuer den Loeser: gemessen, kein grosser Hebel (31.10.2026)
+
+Anlass: pyamg rechnet seriell, und der Loeser macht den Hauptteil der
+Iteration aus. Gemessen am 1-mm-Bauteil (Ryzen 5 3600, 6 Kerne / 12 Threads):
+
+| Messung | Ergebnis |
+|---|---|
+| CPU-Zeit / Wanduhrzeit einer Iteration (`kernauslastung.py`) | **1,01** (89 s Wand, 90 s CPU): ein Thread von zwölf |
+| Matrix-Vektor-Produkt, 1.009.008 DOF, 78,8 Mio. Nichtnullen (`spmv_threads.py`) | seriell 83 ms; 2 Threads 1,76x, 4 Threads 1,95x, 6 und 12 Threads 1,89x |
+| float32-Hierarchie als Vorkonditionierer, float64-CG (`amg_float32.py`) | Aufbau 27,7 statt 24,4 s, Loesen 47,0 statt 57,2 s (-18 %), gleiche 52 Zyklen, gleiches c (8,915958715) |
+
+**Folgerung:** scipy gibt die GIL frei, aber das Produkt ist bandbreitenbegrenzt
+und skaliert nur bis rund 1,9x. Der Gauss-Seidel-Glaetter ist seriell, der
+Hierarchieaufbau (22 bis 28 s) ebenfalls. Ein Mehrkernweg kann den Loeser also
+auch im Idealfall nur grob halbieren. float32 bringt gesamt rund 8 %
+(74,7 statt 81,6 s je Aufbau plus Loesen).
+
+**AMGCL (MIT, OpenMP, 3x3-Block) ist auf diesem Rechner nicht erreichbar:**
+kein PyPI-Paket (`pip` findet keine Fassung), Eigenbau braucht einen
+C++-Compiler (nicht installiert), und Smart App Control blockiert selbst
+gebaute Binaerdateien (siehe `umgebung.md`). Die 50 % aus der Veroeffentlichung
+(Demidov 2022) sind auf diesem Speicher ohnehin nicht zu erwarten.
+
+**Noch nicht gemessen:** float32 in der Optimierungsschleife (Verhalten bei
+gehaltener Hierarchie, Auswirkung auf die Iterationszahl ueber den ganzen Lauf);
+CLAUDE.md verlangt float64, ein float32-Vorkonditionierer beruehrt das und
+braeuchte einen begruendeten Konzeptvorschlag.
+
+### Spannungskonvergenz des Nachweises: die Auswertevorschrift ist die Ursache, nicht das Netz (31.10.2026)
+
+Vor einem Bau der Finite-Cell-Methode wurde gemessen, woher die uneinheitliche
+Auslastung kommt (`spikes/spannung_konvergenz.py`, Entwurf A, PARDISO, Netze mit
+Kante 3 / 2 / 1,5 mm; 32.037 / 102.095 / 233.195 Tetraeder). Je Netz wurden
+Glaettungsradius (0, 1, 2 mm) und Ausschlusszone (3, 6, 9 mm) variiert.
+
+| Auswertung | 3 mm | 2 mm | 1,5 mm |
+|---|---:|---:|---:|
+| roh, kein Glaetten, Zone 3 mm | 0,154 | 0,326 | **0,668** |
+| Vorschrift heute (Radius 1 mm, Zone 3 mm) | 0,110 | 0,171 | 0,142 |
+| Radius 1 mm, Zone 6 mm | 0,082 | 0,087 | 0,142 |
+| Radius 1 mm, Zone 9 mm | 0,082 | 0,087 | 0,053 |
+| Radius 2 mm, Zone 6 mm | 0,055 | 0,049 | 0,057 |
+| p99 (Radius 1 mm, Zone 3 mm) | 0,0317 | 0,0331 | 0,0326 |
+| p99,9 (Radius 1 mm, Zone 3 mm) | 0,0523 | 0,0446 | 0,0435 |
+
+**Befunde (gemessen):**
+1. Die Spitze der heutigen Vorschrift sitzt 5 bis 9 mm von der Lager-/Lastzone,
+   also direkt hinter der Ausschlusszone (3 mm). Vergroessert man die Zone auf
+   6 mm, faellt der Wert und die Spitze wandert 25 bis 28 mm weg.
+2. Der rohe Maximalwert **waechst mit der Netzfeinheit** (0,154 / 0,326 / 0,668)
+   und sitzt bei allen drei Netzen am selben Ort (ca. x 16 bis 18, y 25, z 18 bis
+   20, an der oberen Flaeche): das ist eine **Spannungssingularitaet** der
+   Geometrie, kein Diskretisierungsfehler eines glatten Feldes. Ein Element
+   hoeherer Ordnung (FCM) wuerde den Wert dort eher noch steigern.
+3. Die Verteilung selbst ist konvergiert: p99 und p99,9 bleiben bei 3 bis 5
+   Prozent zusammen.
+4. Mit einem Glaettungsradius von 2 mm und Zone 6 mm liegen die drei Netze bei
+   0,055 / 0,049 / 0,057 und die Spitze am selben Ort (14 / 24 / 7 mm).
+
+**Folgerung:** FCM wird **nicht** gebaut. Die offene Frage ist die
+Auswertevorschrift des Konzepts, deren Radius (Voxelkante) und Zone (zwei
+Lagen) an die Aufloesung gebunden sind. Damit aendert sich die Bedeutung der
+Festigkeitsbedingung mit der Voxelgroesse. **Konzeptvorschlag (nicht
+umgesetzt):** Radius und Zone als physikalische Laengen in mm angeben, nicht
+als Vielfache der Voxelkante; ihren Wert mit Druckversuchen eichen (offener
+Punkt "Auswertevorschrift fuer lokale Spannungen"). Eine Aenderung am Konzept
+braucht Freigabe.
+
+**Grenzen:** ein Bauteil, ein Lastfall, ein Entwurf; die Zahlen des
+2-mm-Netzes mit Radius 1 mm / Zone 3 mm (0,1710) stimmen mit dem fruehen
+Nachweis ueberein. Ob 2 mm der richtige physikalische Radius ist, ist eine
+Annahme, keine Messung.
+
+### Netzvergleich mit der Regelfamilie: fTetWild ist nicht widerlegt, aber nicht gleichwertig (31.10.2026)
+
+Anlass: fTetWild wurde verworfen, weil die geglättete Höchstauslastung 44 % unter der
+von Gmsh lag. Der Befund "Spannungskonvergenz" (oben) hat gezeigt, dass diese Größe
+an einer Singularität und an Radius und Zone der Vorschrift hängt. Beide Netze der
+2-mm-Haut gingen deshalb durch dieselben Vorschriften (`spikes/netz_spannungsvergleich.py`,
+PARDISO, dieselben ortsbezogenen Randbedingungen). Entwurf "frisch" ist der 150er-Lauf aus
+dem Hierarchie-Vergleich, Entwurf A der 1-mm-Bezugslauf.
+
+| Auswertung | frisch: Gmsh | fTetWild | Abw. | A: Gmsh | fTetWild | Abw. |
+|---|---:|---:|---:|---:|---:|---:|
+| Nachgiebigkeit c | 8,3167 | 8,5445 | +2,74 % | 8,1371 | 8,5073 | +4,55 % |
+| roh, Zone 3 mm | 0,1792 | 0,0554 | −69,1 % | 0,3261 | 0,0527 | −83,8 % |
+| Radius 1 mm, Zone 3 mm (bisheriges Kriterium) | 0,0978 | 0,0546 | −44,2 % | 0,1710 | 0,0539 | −68,5 % |
+| Radius 1 mm, Zone 6 mm | 0,0766 | 0,0398 | −48,0 % | 0,0865 | 0,0398 | −54,0 % |
+| Radius 2 mm, Zone 3 mm | 0,0563 | 0,0533 | −5,3 % | 0,0533 | 0,0517 | −3,0 % |
+| Radius 2 mm, Zone 6 mm | 0,0401 | 0,0394 | −1,8 % | 0,0485 | 0,0396 | −18,4 % |
+| p99 (Radius 2 mm, Zone 6 mm) | 0,02933 | 0,03011 | +2,6 % | 0,02956 | 0,02993 | +1,3 % |
+| p99,9 (Radius 2 mm, Zone 6 mm) | 0,03556 | 0,03595 | +1,1 % | 0,03575 | 0,03571 | −0,1 % |
+
+Gemessen:
+
+- Der Abstand zwischen den Netzen hängt von der Vorschrift ab, er reicht von −1,8 % bis
+  −84 %. Mit einer Spitzengröße allein lässt sich fTetWild weder verwerfen noch freigeben.
+- Die Masse der Spannungsverteilung stimmt überein: p99 und p99,9 weichen höchstens
+  2,6 % ab, bei beiden Entwürfen.
+- fTetWild zeigt keine Spitze über 0,054, Gmsh roh 0,18 bis 0,33. Bei Entwurf A liegen
+  die Höchstwerte bei Radius 2 mm / Zone 6 mm an verschiedenen Orten
+  (Gmsh (14,2; 24,0; 7,5), fTetWild (18,4; 10,8; 61,5)). **Auf der unsicheren Seite
+  läge fTetWild, wenn die Gmsh-Spitzen echt sind.** Das ist nicht entschieden.
+- Die Nachgiebigkeit liegt mit fTetWild um 2,7 bis 4,6 % höher, bei 1,8-fach mehr
+  Tetraedern. Zum Vergleich: Gmsh selbst ändert sich zwischen 3, 2 und 1,5 mm um 2,0 und
+  1,0 % (andere Haut). Eine Erklärung fehlt.
+
+Nicht gemessen, nur vermutet: Die Randbedingungen hängen am Netz (gesperrte Freiheitsgrade
+am Lager: 10.641 bei fTetWild, 4.233 bei Gmsh), und die ε-Hülle von fTetWild (Voreinstellung
+1/1000 der Diagonale) lässt die Oberfläche am Lager nicht exakt eben. Das könnte die
+Weichheit erklären. Ein Quader mit bekannter Lösung, mit beiden Verfahren vernetzt und mit
+denselben Randbedingungen, würde die Frage trennen.
+
+**Folgerung:** Der Verwerfungsgrund "−44 %" trägt nicht. fTetWild (MPL-2.0) ist damit
+**weder als Gmsh-Ersatz freigegeben noch endgültig ausgeschlossen**. Zwei Dinge fehlen:
+die Ursache der um 3 bis 5 % höheren Nachgiebigkeit und eine Aussage, welche der beiden
+Spitzen echt ist. Kosten: 618 s gegen 239 s gesamt, 17,6 GB Spitzenspeicher
+(bei 24 GB Rechner-RAM an der Grenze).
+
+Einschränkung: Radius 2 mm / Zone 6 mm habe ich nach der Gmsh-Konvergenzstudie an Entwurf A
+gewählt. Entwurf "frisch" und die fTetWild-Netze sind insofern außerhalb der Stichprobe,
+Entwurf A selbst nicht. Ein physikalischer Wert für den Radius fehlt weiter.
+
+### Gehaltene gegen frische Hierarchie: der Qualitätsteil der Begründung ist schwächer als vermerkt (31.10.2026)
+
+Die Entscheidung `hierarchie_halten = False` stützte sich auf zwei Dinge: 34,56 % längere
+Laufzeit und eine "deutlich andere" Auslastung des Endmodells (0,0978 gegen 0,2132). Die
+zweite Zahl entsteht mit Radius 1 mm / Zone 3 mm. Dieselben beiden Endmodelle, 2 mm Gmsh:
+
+| Auswertung | frisch | gehalten | Abw. |
+|---|---:|---:|---:|
+| Nachgiebigkeit c | 8,3167 | 8,2777 | −0,5 % |
+| Radius 1 mm, Zone 3 mm | 0,0978 | 0,2132 | +118 % |
+| Radius 1 mm, Zone 6 mm | 0,0766 | 0,2132 | +178 % |
+| Radius 2 mm, Zone 3 mm | 0,0563 | 0,0606 | +7,7 % |
+| Radius 2 mm, Zone 6 mm | 0,0401 | 0,0460 | +14,8 % |
+| p99 (Radius 2 mm, Zone 6 mm) | 0,02933 | 0,02942 | +0,3 % |
+| p99,9 (Radius 2 mm, Zone 6 mm) | 0,03556 | 0,03648 | +2,6 % |
+
+Das gehaltene Endmodell hat eine örtliche Spitze (19,4; 25,0; 58,3) an der Oberseite, die
+mit Radius 1 mm und Zone 6 mm bleibt (0,2132) und bei 2 mm Radius verschwindet. Sie ist
+also eng, aber kein Rechenrauschen. Gemittelt über 2 mm ist der Unterschied 8 bis 15 %,
+die Verteilung selbst ist gleich (p99 +0,3 %).
+
+**Die Entscheidung bleibt**, aber allein wegen der Laufzeit (12.505 s gegen 16.827 s im
+vollen 1-mm-Lauf). Der Satz "nicht gleichwertig" ist als Aussage über eine enge Spitze
+zu lesen, nicht über das ganze Modell. Ob diese Spitze beim Druck zählt, zeigt nur ein Versuch.
+
+### Durchsicht nach den Kimi-Meilensteinen und den Messungen dieser Sitzung (31.10.2026)
+
+**1. Analyse.**
+
+*Gemessen:* Hierarchie frisch gegen gehalten im 150er-Lauf bei 1 mm; Nachweis mit PARDISO
+(286 s gegen rund 3.103 s); AMG auf P2-Tetraedern, P1-Vorkonditionierung und CHOLMOD als
+verworfene Löser; MTOP und Hybrid-FE als verworfene Verfahren; Singularität und Regelabhängigkeit
+der Nachweis-Auslastung; fTetWild und Gmsh unter der Regelfamilie (oben).
+
+*Angenommen und offen:*
+
+- Radius 2 mm und Zone 6 mm sind kein physikalischer Wert. Sie sind der Satz aus den erprobten Stufen (Radius 0, 1, 2 mm; Zone 3, 6, 9 mm), bei
+  dem Gmsh-Netze von 3 bis 1,5 mm übereinstimmen (0,055 / 0,049 / 0,057).
+- Alles Gemessene stammt von einem Bauteil und einem Lastfall.
+- MKL/PARDISO: Intels Lizenz (ISSL) erlaubt die Weitergabe gebührenfrei; für PARDISO
+  im Besonderen gibt es nur ältere, uneinheitliche Forenantworten. Den aktuellen
+  Lizenztext der ausgelieferten Version vor einer Auslieferung lesen.
+- Die Erklärung für die höhere Nachgiebigkeit mit fTetWild ist eine Vermutung.
+
+*Frühere Befunde, die nicht mehr unbesehen gelten:*
+
+- fTetWild "verworfen (−44 % Auslastung)": Der Grund trägt nicht (siehe oben).
+- "Gehaltenes Endmodell nicht gleichwertig": Nur für die enge Spitze (siehe oben).
+- Unberührt bleiben MTOP (c +5,13 %, Gradientennorm +57,94 %), Hybrid-FE (c −2,46 %,
+  24,01 % andere Zellen) und die adaptiven Gmsh-Netze (Elementgüte 0,000008): Ihre Urteile
+  stehen auf Gründen, die nicht von der Auswertevorschrift abhängen.
+
+*Gegenüber dem Konzept:* Der Konvergenzabbruch ist auf Entscheidung des Nutzers entfernt
+(29.10.2026). `docs/konzept.md` beschreibt ihn noch in den Zeilen 168, 183, 273 und 678.
+Das Konzept ist verbindlich und nicht von mir zu ändern. **Vorschlag:** diese vier Stellen
+auf "feste Iterationsgrenze; Änderung der Entwurfsvariablen und Grauanteil nur als
+Diagnosegrößen im Protokoll" ändern, sobald es freigegeben ist.
+
+**2. Aufräumen.** Erledigt: Z88-Protokolle und `downloads/` aus der Versionierung; drei
+doppelte PARDISO-Zweige in `loese_tetraeder` zu einem; veraltete OCC-Aufrufe
+(`brepgprop_VolumeProperties`, `brepbndlib_Add`) ersetzt; eine Endlosschleife in
+`occ_step.py` (siehe 4). Nicht erledigt, zur Entscheidung:
+
+- `optimize/mtop.py` (174 Zeilen) und `validation/adaptive_netz.py` samt
+  `vernetze_tetraeder_adaptiv` werden nur von Tests und Spikes benutzt; beide Verfahren sind
+  nicht freigegeben. Entweder in die Spikes verschieben oder entfernen.
+- `fem/tetoperator.py` importiert private Namen aus `validation/tetraeder_fe.py`
+  (`_VOIGT`, `_SCHUB_AB`): die Schichten laufen umgekehrt.
+- Die Option `trilinear` im Gitterwechsel gehört zu "Grob-zu-fein", das deaktiviert ist.
+- 19 Spikes sind neu hinzugekommen; mehrere haben ihre Frage beantwortet.
+
+**3. Optimierung.** Keine. Es gab keine neue gemessene Engstelle, und ohne Vorher-Nachher-Zahl
+ändere ich nichts. Gemessen vorhanden: volle Testsuite 489,75 s (2331 Tests); Nachweis bei
+1 mm: Löser rund 2.800 von 3.103 s (SuperLU) beziehungsweise 286 s gesamt (PARDISO).
+
+**4. Richtigkeit.**
+
+- `python -m pytest`: 2331 bestanden, 1 übersprungen (`test_occ_step.py`, weil pythonocc in
+  der Hauptumgebung fehlt). In der OCC-Umgebung laufen dessen drei Tests, ebenso
+  `test_pardiso_nachweis.py` und `test_gmsh_adapter.py` (28 bestanden). `ruff check` und
+  `ruff format --check` sauber.
+- **Fehler gefunden und behoben:** In `lies_occ_step` sprang eine Fläche ohne Dreiecke per
+  `continue` vor `explorer.Next()` aus dem Rumpf. Die Schleife hätte sich endlos auf dieser
+  Fläche gedreht. Der Test dazu schlug vorher fehl.
+- **Befund, nicht behoben:** Der Parameter `netzfeinheit_mm` wirkt beim OCC-Import an
+  gekrümmten Flächen nicht. Messung an einer Platte mit R10-Bohrung: 120 Dreiecke und
+  +0,065 % Volumenfehler für 0,5, 1, 2 und 3,4 mm, weil der feste Winkel von 0,5 rad die
+  Feinheit bestimmt. Bei 1 mm Voxelkante und kleinen Radien ist das hinnehmbar, bei großen
+  Radien nicht (Pfeilhöhe etwa 0,7 % des Radius). Vorschlag: die lineare Abweichung an die
+  Voxelkante binden. Das ändert die Haut jedes OCC-Imports und braucht deshalb eine Freigabe.
+- Zurückgenommen: Meine Aussage vom 31.10.2026, die Prozesstrennung mache den Gmsh-
+  Lizenzblocker kleiner, stimmt nicht. Die Gmsh-Urheber nennen die Integration in
+  Closed-Source-Software ausdrücklich nicht erlaubt (`docs/stueckliste.md`); die Architektur
+  löst die technische Kopplung, nicht die Lizenzfrage.

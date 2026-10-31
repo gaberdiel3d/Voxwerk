@@ -1,6 +1,6 @@
 # Software-Stückliste
 
-Stand 26.10.2026. **Keine Rechtsberatung** — eine Grundlage für die
+Stand 27.10.2026. **Keine Rechtsberatung** — eine Grundlage für die
 anwaltliche Prüfung vor einem Verkauf, und eine Liste, gegen die sich
 prüfen lässt, ob unbemerkt etwas Neues hineingerät.
 
@@ -103,8 +103,75 @@ unter dem Lizenzgesichtspunkt in die falsche Richtung ging. Die
 Rückabwicklung ist kein Neubau; ein CAD-Kern liefert Flächen zudem
 nativ, nicht über Elementnummern in einer `.msh`-Datei.
 
+**Teststand 29.10.2026:** pythonocc ist jetzt als optionale `occ`-Paketgruppe
+integriert. Volumen, Bounding Box und neun CAD-Flächen stimmen mit Gmsh überein;
+Gitter, Zonen, Lager und Kraftvektoren sind im echten Aufbau exakt identisch.
+Ohne Paket bleibt Gmsh der Rückfall. Damit ist der STEP-Teil validiert.
+
 **Damit bleibt als einziger echter Rest der Tetraedervernetzer** für den
 unabhängigen Nachweis.
+
+### Alternativen für den Tetraedervernetzer
+
+| Kandidat | Lizenz | Einordnung für dieses Projekt |
+|---|---|---|
+| **fTetWild / pytetwild** | MPL-2.0 | **Erste Wahl für einen Versuch.** Auf robuste Tetraedervernetzung unstrukturierter Dreieckshaut spezialisiert; kommerziell grundsätzlich verwendbar. MPL verlangt die Offenlegung der MPL-Dateien bei Weitergabe, nicht die des eigenen Programms. Windows-Unterstützung und tatsächliche Netzqualität müssen am Referenzbauteil gemessen werden. |
+| **Netgen / NGSolve** | LGPL-2.1 | Zweite Wahl. Kann STL und STEP sowie adaptive Tetraeder; Python-Schnittstelle vorhanden. Kommerziell möglich, aber mit den LGPL-Pflichten bei Auslieferung und Austauschbarkeit. |
+| **Kommerzielle Gmsh-Lizenz** | proprietär | Technisch der kleinste Umbau: vorhandener Adapter und Ablauf bleiben. Kosten und Bedingungen sind mit dem Rechteinhaber zu klären. |
+| TetGen | AGPL-3 | Keine einfachere Alternative für ein geschlossenes Produkt; allenfalls mit kommerzieller Lizenz. |
+| MMG | LGPL-3 | Eher für adaptive Remeshing als einfacher Ersatz; ebenfalls mit Pflichten. |
+| CGAL `Mesh_3` | GPL-3 oder kommerziell | Leistungsfähig, aber ohne kommerzielle Lizenz kein einfacher Ausweg. |
+
+Quellen: [fTetWild](https://github.com/wildmeshing/fTetWild),
+[pytetwild](https://github.com/pyvista/pytetwild),
+[Netgen/NGSolve](https://github.com/NGSolve/ngsolve).
+
+**Empfehlung:** Zuerst fTetWild als separaten Prozess am vorhandenen
+Referenz-STL testen. Erst wenn Volumen, Elementgüte, Randbedingungen und
+FE-Ergebnisse stimmen, kommt eine Integration infrage. Keine neue Abhängigkeit
+aufgrund dieser Liste allein installieren.
+
+**Teststand 27.10.2026:** `pytetwild 0.4.2` läuft unter Windows und erzeugt
+deutlich bessere Elemente als die adaptiven Gmsh-Versuche. Der physische
+2-mm-Vergleich weicht dennoch zu stark ab (+4,62 % in c, -68,1 % in der
+Auslastung). Deshalb keine Aufnahme in die Auslieferung und kein Adapterwechsel;
+siehe `docs/arbeitsstand.md`.
+
+**Teststand 29.10.2026:** Die erneute fTetWild-Rechnung am frischen Endmodell
+bestaetigt das Urteil: minimale Elementgüte 0,220, Median 0,744, keine
+degenerierten Tetraeder, aber c +2,74 % und Auslastung -44,16 %. Auch das
+Umdrehen der durchweg negativen Tetraederorientierung aendert die Werte nicht.
+Netgen 6.2.2608 scheitert an derselben STL mit degenerierten Dreiecken und
+Topologiefehlern. **Der direkte STEP-Import funktioniert dagegen:** c +0,55 %,
+Auslastung -2,02 %, minimale Elementgüte 0,344. Damit ist Netgen als STEP-Weg
+validiert, aber noch nicht als Nachweis der exportierten STL-Endmodelle. Die Optionen
+sind eine kommerzielle Gmsh-Lizenz, ein zuverlaessiger STEP-Export oder ein neuer
+Oberflaechenversuch mit bestandener FE-Abnahme.
+
+**Teststand 31.10.2026:** Das Urteil "Auslastung −44 %" hing an der Auswertevorschrift
+(Radius 1 mm, Zone 3 mm). Mit Radius 2 mm / Zone 6 mm liegen Gmsh und fTetWild beim
+Entwurf "frisch" 1,8 % auseinander, bei Entwurf A 18,4 %; die Perzentile p99 und p99,9
+stimmen auf 2,6 % überein. Offen bleiben die um 2,7 bis 4,6 % höhere Nachgiebigkeit und
+die Frage, welche Spannungsspitzen echt sind. fTetWild ist damit **weder freigegeben noch
+ausgeschlossen**; der Gmsh-Sperrpunkt bleibt. Siehe `docs/arbeitsstand.md`.
+
+Offizielle Quellen: [Netgen LGPL-2.1](https://github.com/NGSolve/netgen/blob/master/LICENSE),
+[NGSolve-Installation](https://docu.ngsolve.org/latest/install/gettingstarted.html),
+[Qt-LGPL-Pflichten](https://www.qt.io/development/open-source-lgpl-obligations) und
+[Qt-for-Python-Lizenzen](https://doc.qt.io/qtforpython-6/licenses.html).
+
+### Neu geprüfte Solver — noch keine ausgelieferten Laufzeitteile
+
+| Komponente | Lizenz | Einordnung |
+|---|---|---|
+| `pypardiso` | BSD-3-Clause | Python-Wrapper; kommerziell verwendbar, Copyright und Lizenztext mitliefern. |
+| Intel oneMKL / PARDISO | Intel Simplified Software License | Kommerzielle Nutzung und Weitergabe unter den Intel-Bedingungen erlaubt. Die benötigten Laufzeitdateien und Hinweise müssen Bestandteil der Auslieferungsprüfung sein. [Intel FAQ](https://www.intel.com/content/www/us/en/developer/articles/tool/onemkl-license-faq.html) |
+| `scikit-sparse` | BSD-2-Clause | Nur als getesteter Wrapper; derzeit nicht im Produkt. |
+| CHOLMOD / SuiteSparse | überwiegend LGPL-2.1+ | Kommerziell grundsätzlich möglich, aber mit LGPL-Pflichten. Der Test wurde verworfen; keine Aufnahme in die Auslieferung. |
+
+PARDISO ist also für einen kommerziellen Einsatz grundsätzlich geeignet. Die
+getrennten Testumgebungen sind keine Aussage darüber, welche Dateien später mit
+dem Produkt ausgeliefert werden.
 
 ---
 
@@ -112,18 +179,37 @@ unabhängigen Nachweis.
 
 LGPLv3 erlaubt geschlossene Anwendungen, verlangt aber:
 
-- Lizenztexte und Hinweise mitliefern
-- den Quellcode der LGPL-Teile verfügbar machen
+- Lizenztexte und einen deutlichen Hinweis auf die verwendeten LGPL-Bibliotheken mitliefern
+- den vollständigen zugehörigen Quellcode der LGPL-Teile verfügbar machen,
+  auch wenn er unverändert ist
 - Änderungen an diesen Teilen offenlegen
-- dem Anwender ermöglichen, die Bibliothek **auszutauschen und neu zu
-  binden**
+- dem Anwender ermöglichen, die Bibliothek **auszutauschen, neu zu binden und
+  die neu verlinkte Anwendung auszuführen**
+- die dafür nötigen Installationsinformationen bereitstellen und die Rechte des
+  Anwenders nicht durch weitere Bedingungen einschränken
 
-Der letzte Punkt ist der, an dem es in der Praxis scheitert: Bei
+Der Austausch und das lauffähige Neuverlinken sind dabei die Punkte, an denen es in der Praxis scheitert: Bei
 PyInstaller und ähnlichen Packern ist zu prüfen, ob das Austauschen im
 ausgelieferten Paket überhaupt noch möglich ist. „Python importiert
 dynamisch" genügt als Nachweis nicht.
 
 Alternative: eine kommerzielle Qt-Lizenz.
+
+### Alternativen für die Oberfläche
+
+| Kandidat | Lizenz | Technische Folgen |
+|---|---|---|
+| **PySide6 behalten** | LGPLv3 oder kommerzielle Qt-Lizenz | **Kleinster Umbau und zunächst beste Option.** LGPL-konforme Auslieferung prüfen oder kommerzielle Qt-Lizenz erwerben. |
+| wxPython | wxWindows Library Licence | Kommerziell gut verwendbar und native Bedienelemente. Die komplette Qt-Oberfläche und die 3D-Einbettung müssten ersetzt werden. |
+| Tkinter | PSF | Bereits Teil von Python und kommerziell gut verwendbar. Deutlich ältere Oberflächenmittel; 3D-Darstellung und viele Widgets müssten neu gebaut werden. |
+| Dear PyGui | MIT | Permissiv und für eigene Oberflächen interessant. Kein einfacher Ersatz für Qt-Widgets und die PyVista-Integration; vollständiger GUI-Umbau. |
+| Kivy | MIT | Permissiv und OpenGL-basiert. Eher für eigene/touch-orientierte Oberflächen als für die jetzige Desktopanwendung; ebenfalls vollständiger Umbau. |
+| PyQt6 | GPL-3 oder kommerziell | Keine Lizenzvereinfachung. Nur interessant, wenn ohnehin eine kommerzielle Lizenz gekauft wird; API-Unterschiede bleiben. |
+
+**Empfehlung:** PySide6 zunächst behalten. Ein GUI-Wechsel wäre erst sinnvoll,
+wenn die LGPL-Auslieferung praktisch nicht erfüllbar ist und keine kommerzielle
+Qt-Lizenz infrage kommt. Die Lizenz allein sollte keinen kompletten Umbau der
+Oberfläche auslösen.
 
 ---
 
