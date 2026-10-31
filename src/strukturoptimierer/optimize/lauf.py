@@ -221,7 +221,7 @@ def fuehre_lauf_aus(
     suche_grob: bool = True,
     warmstart: bool = True,
     warmstartvektoren: Warmstart | None = None,
-    hierarchie_halten: bool = True,
+    hierarchie_halten: bool = False,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
@@ -254,12 +254,12 @@ def fuehre_lauf_aus(
             von wo aus. Wer den Weg von vor dem 25.10.2026 will, setzt
             beide auf `False`.
         hierarchie_halten: Ob die AMG-Hierarchie ueber mehrere
-            Entwurfsschritte gehalten wird. Voreinstellung `True`: Der
-            Aufbau kostet bei 1 mm 20,75 s von 80,3 s je Iteration, und
-            die Matrix aendert sich dazwischen kaum. Geloest wird
-            trotzdem immer gegen die aktuelle Matrix, und das Residuum
-            wird geprueft -- eine zu alte Hierarchie macht die Rechnung
-            langsam, nicht falsch. Siehe `fem.loeser.Vorkonditionierer`.
+            Entwurfsschritte gehalten wird. Voreinstellung `False`: Der
+            volle 150-Iterationen-Lauf bei 1 mm wurde damit 34,56 % langsamer,
+            und das unabhaengig nachgewiesene Endmodell wies eine deutlich
+            andere Auslastung auf. Kurze und kleine Vergleiche waren schneller;
+            deshalb bleibt die Option ausdruecklich aktivierbar. Geloest wird
+            immer gegen die aktuelle Matrix und mit Residuumpruefung.
         warmstartvektoren: Die Startvektoren aus einem Checkpoint. Ohne sie
             beginnt eine Fortsetzung kalt und folgt dem durchgehenden Lauf
             **nicht** bitgenau -- der Pfad haengt mit dem Warmstart an der

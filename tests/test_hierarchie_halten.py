@@ -157,6 +157,14 @@ class TestDieKonstantenStehenFest:
 
 
 class TestDerLaufBleibtBrauchbar:
+    def test_die_voreinstellung_baut_frische_hierarchien(self):
+        from strukturoptimierer.optimize import Konstanten
+        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+        from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+
+        lauf = fuehre_lauf_aus(_kragarm(), konstanten=Konstanten(max_iterationen=1))
+        assert lauf.funktionale._vorkonditionierer is None
+
     def test_dasselbe_ergebnis_wie_ohne_halten(self):
         from strukturoptimierer.optimize import Konstanten
         from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
