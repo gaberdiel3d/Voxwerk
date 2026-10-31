@@ -40,3 +40,13 @@ spikes/_*/
 # Messaufbau aus der Versionsgeschichte, kein Quelltext
 .lauf_claude.yaml
 .bezug1mm.yaml
+
+# Heruntergeladene Fremdprogramme und deren Lizenztexte (Vergleichsmessungen),
+# keine Quellen dieses Projekts
+downloads/
+
+# Z88-Laufprotokolle und Steuerdateien im Projektordner
+z88*.log
+z88*.dyn
+Z88*.log
+examples/*.log
