@@ -4199,3 +4199,101 @@ Der Befund des Bauteils (Gmsh-c fällt bei feinerem Netz um 9 %, Abstand zu fTet
 Kern, den Gmsh bei kleinerem h innen verfeinert, während die Haut grob bleibt (die Randknotenzahl
 bleibt gleich). Das Rohr hat keinen Kern. Das ist die nächste Vermutung und nicht
 gemessen.
+
+## Lagerregel, eigenes Gitter-Netz und Verkaufsfrage (31.10.2026)
+
+Anlass: Die Optimierung soll schneller und genauer werden, und der Tetraedervernetzer soll
+verkäuflich sein (Gmsh ist GPL und damit der Hinderungsgrund; fTetWild ist MPL-2.0). Drei
+Linien wurden verfolgt: (1) fTetWild als derzeit verkäuflichen Vernetzer behalten, (2) einen
+eigenen Erzeuger aus dem Dichte-/Level-Set-Feld bauen, (3) die Lager-/Lastregel prüfen, die
+größte gemessene Fehlerquelle (4 bis 6 % in c).
+
+### Zu (3): Die Programmregel verdeckte einen stabilen Abstand von rund 7 bis 8 %
+
+`spikes/rand_regel_vergleich.py` rechnet je Netz die Matrix einmal und vergleicht Regeln für
+das Lager (Zylinderauswahl, Radius 2,5 mm, wie die Lochwand). Regeln: `alle` = alle P2-Knoten
+im Band (Regel des Programms, 1 mm), `rand` = nur Randknoten im Band, `facette` = alle Knoten
+der Randfacetten, deren Mittelpunkt im Band liegt. Die Last nimmt jeweils die Facetten im
+selben Band. Voxelreferenz: c = 8,805.
+
+| Netz | alle 1,0 | rand 1,0 | rand 0,3 | facette 0,5 | facette 0,3 |
+|---|---|---|---|---|---|
+| Gmsh 3 mm | 8,203 | 8,324 | 8,619 | 8,377 | 8,383 |
+| Gmsh 2,5 mm | 8,113 | 8,261 | 8,582 | 8,398 | 8,403 |
+| Gmsh 2 mm | 8,137 | 8,327 | 8,617 | 8,464 | 8,470 |
+| Gmsh 1,5 mm | 7,902 | 8,102 | 8,631 | 8,324 | 8,329 |
+| fTetWild 3 mm | 8,460 | 8,974 | 9,076 | 9,040 | 9,059 |
+| fTetWild 2,5 mm | 8,481 | 8,979 | 9,077 | 9,039 | 9,058 |
+| fTetWild 2 mm | 8,507 | 8,981 | 9,087 | 9,035 | 9,068 |
+
+Gemessen:
+
+- **Unter der Programmregel (`alle`, 1 mm) liegt fTetWild nur 3 bis 5 % über Gmsh, mit der
+  Facettenregel sind es 7 bis 8 %.** Die Programmregel klemmt bei fTetWild mehr Knoten
+  (3.290 gegen 1.285 bei 3 mm) und drückt c stärker. Sie hat den Abstand also teilweise
+  verdeckt, nicht verursacht.
+- **Die Facettenregel hängt kaum von der Toleranz ab** (0,5 gegen 0,3 mm: Gmsh +0,1 %,
+  fTetWild +0,2 %). Die Programmregel und `rand` hängen stark davon ab (`rand`, Gmsh 3 mm:
+  8,324 bei 1,0 gegen 8,619 bei 0,3 mm). Ihre Toleranz ist ein verdeckter Parameter.
+- **Gmsh nähert sich fTetWild mit feinerem Netz nicht an.** Facette 0,3: 8,383 / 8,403 / 8,470
+  / 8,329 bei 3 / 2,5 / 2 / 1,5 mm, also flach um 8,4, während fTetWild bei 9,06 bleibt. Die
+  Vermutung „Gmsh löst die grobe Haut zu steif auf und wird mit Verfeinerung weicher" ist
+  damit **nicht bestätigt**: c steigt mit Verfeinerung nicht. Die Ursache des Abstands
+  bleibt offen (Gmsh-Netz mit Splittern, q_min 0,000, 2,25 % unter 0,1; fTetWild q_min 0,38).
+- **Welches Netz stimmt, ist am Bauteil nicht entschieden.** Die Voxelreferenz 8,805 liegt
+  zwischen beiden (Gmsh −4,6 %, fTetWild +2,9 % bei Facette 0,3); sie ist selbst eine
+  Näherung (Treppenfläche) und kein Maßstab. Am Rohr liegen beide dagegen bei 0,991 bis 0,998
+  der Balkentheorie (siehe Abschnitt davor), der Abstand tritt dort nicht auf.
+
+Folgerung, als Vorschlag (Konzeptänderung, nicht umgesetzt): Die Lagerregel auf die
+Facettenregel mit kleiner Toleranz umstellen (Knoten der Randfacetten, deren Mittelpunkt im
+Band liegt; Band klein, etwa 0,3 bis 0,5 mm), weil sie unabhängig von der Toleranz ist und
+keine Innenknoten klemmt. Vorher mit dem Nutzer abstimmen und `docs/konzept.md` anpassen.
+
+### Zu (2): Eigener Erzeuger „Schneiden und Einrasten" auf dem Kuhn-Gitter
+
+`spikes/gitter_tetraeder.py`: Level-Set φ (vorzeichenbehafteter Abstand zur Haut, positiv
+innen) auf einem regelmäßigen Gitter, das um einen festen Zufallsversatz (Seed 12345)
+verschoben ist. Jede Zelle wird in 6 Kuhn-Tetraeder zerlegt (Diagonalen nach globaler
+Knotennummer, damit die Netze verträglich sind). Gitterknoten, deren Schnitt näher als
+α·h (α = 0,3) liegt, rasten auf die Fläche ein, die übrigen geschnittenen Kanten bekommen
+einen Schnittknoten; die Fälle (1,0,3), (3,0,1), (2,0,2), (1,1,2), (1,2,1), (2,1,1) sind
+tabelliert.
+
+Gemessen am Rohr (Wand 3 mm, 24-Eck-Haut, Kragarm; Theorie 3,1924 N·mm; „ideal" =
+Lagerband 1e-3 mm), Verhältnis c zur Theorie:
+
+| h (mm) | Gmsh | fTetWild | eigenes Gitter | Tetraeder Gitter / fTetWild |
+|---|---|---|---|---|
+| 1,5 | 0,991 | 0,995 | 1,086 | 29.692 / 22.169 |
+| 1,2 | 0,991 | 0,993 | 1,048 | 50.697 / 69.599 |
+| 1,0 | 0,991 | 0,993 | 1,027 | 83.970 / 86.102 |
+| 0,8 | 0,992 | 0,996 | 1,016 | 154.843 / 136.957 |
+
+- **Verträglich und ohne Splitter:** keine Fläche mit mehr als zwei Tetraedern, q_min 0,14
+  bis 0,19 (fTetWild 0,55 bis 0,62), kein Tetraeder unter 0,1. Laufzeit Sekunden.
+- **Zu weich an der dünnen Wand, nähert sich von oben an:** +8,6 / +4,8 / +2,7 / +1,6 % bei
+  h = 1,5 / 1,2 / 1 / 0,8 mm, etwa proportional zu h. Das Volumen fehlt dabei am Rohr (−6,1 %
+  bei h = 2 mm, −0,5 % bei 1,2 mm gegen die Haut).
+- **Nicht konkurrenzfähig bei gleicher Tetraederzahl:** fTetWild erreicht bei 22.000
+  Tetraedern 0,995, das Gitter bei 155.000 erst 1,016. Für dünne Wände (hier 3 mm, h ≈ 1 mm
+  nötig) taugt es in dieser Form nicht. Für Wände von mehreren Elementen Dicke ist es nicht
+  gemessen (Quader und Bauteil stehen aus).
+- Der Befund „zu weich" ist die Richtung, die für die Optimierung gefährlich ist (zu
+  optimistische Steifigkeit). Gemessen ist nur das Rohr.
+
+### Zu (1): Entscheidung
+
+fTetWild bleibt der Vernetzer des Programms (MPL-2.0, verkäuflich). Gmsh bleibt als
+Vergleichswerkzeug. Offen und Sache des Nutzers: Anfrage bei WIAS (TetGen) oder
+GeometryFactory (CGAL) wegen einer kommerziellen Lizenz; die Preise sind unbekannt. Die
+Lizenzlage von quartet (ISC) und PARDISO/MKL (ISSL) ist nicht an den Originaltexten
+geprüft.
+
+### Arbeitsweise (neu festgelegt)
+
+- Modellwahl: Programmieren immer durch einen Opus-5.5-Unterauftrag mit Aufwand „high",
+  alles andere mit Sonnet 5.5 „high" (Gedächtniseintrag `modellwahl-coding-opus-high`).
+- Projekt-Skills in `.claude/skills/`: `meilenstein-durchsicht`, `netzvergleich-spike`,
+  `lizenzpruefung`. Ein Hook in `.claude/settings.local.json` (nicht eingecheckt) führt nach
+  jedem Schreiben einer `.py`-Datei `ruff format` aus.
