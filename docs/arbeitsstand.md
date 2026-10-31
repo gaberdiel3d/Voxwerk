@@ -4154,7 +4154,48 @@ Erklärung: Ob die Splitter c verschieben, ist nicht geprüft.
 - fTetWild bleibt weder freigegeben noch ausgeschlossen. Es hat die bessere Elementgüte und
   das glattere c, kostet aber 17,6 GB Spitzenspeicher.
 
-**Nächste Messung (Vorschlag):** ein gekrümmtes Bauteil mit bekannter Lösung (Rohr als
+**Nächste Messung (Vorschlag, siehe Nachtrag unten: gemacht):** ein gekrümmtes Bauteil mit bekannter Lösung (Rohr als
 Kragarm), mit grober Haut wie im Programm, beide Verfahren bei mehreren Feinheiten, und die
 Gmsh-Netze mit Gütesteigerung (`Mesh.Optimize`). Das trennt "Gmsh-Splitter" von "Eigenschaft
 des Bauteils".
+
+#### Nachtrag: Rohr als Kragarm mit gekrümmter Haut (`spikes/rohr_netzvergleich.py`)
+
+Rohr R 8 / r 5 mm, L 80 mm, Haut als 24-Eck (Sehnenfehler, Volumen -1,1 % gegen das Kreisrohr),
+reguläres Gitter mit 1,3 bis 3,4 mm Kantenlänge, Querkraft 100 N am Ende, Einspannung am
+anderen. Balkentheorie mit den Kennwerten des 24-Ecks: c = 3,0501 (Biegung), 3,1924 N*mm mit
+Schub (Cowper). Der Maßstab gilt auf etwa 1 bis 2 %, er ist kein Bezug.
+
+| h (mm) | Gmsh ideal | Gmsh + Netgen | fTetWild ideal | Gmsh Regel | fTetWild Regel |
+|---:|---:|---:|---:|---:|---:|
+| 3 | 3,1629 | 3,1642 | 3,1866 | 3,0077 | 3,0561 |
+| 2 | 3,1629 | 3,1642 | 3,1718 | 3,0077 | 3,0296 |
+| 1,5 | 3,1629 | 3,1643 | 3,1745 | 3,0077 | 3,0530 |
+| 1,2 | 3,1629 | 3,1643 | 3,1693 | 3,0077 | 3,0482 |
+| 1 | 3,1629 | 3,1643 | 3,1702 | 3,0077 | 3,0469 |
+| Tetraeder Gmsh | 6.395–6.450 | 6.460–6.486 | 5.043–79.686 | | |
+
+("ideal" = Toleranz 1e-3 mm, "Regel" = Band 1 mm wie im Programm.)
+
+Gemessen:
+
+- **Kein Verfahrensfehler an gekrümmten Flächen.** Ideal liegen beide bei 0,991 (Gmsh) und
+  0,993 bis 0,998 (fTetWild) der Theorie. fTetWild ist 0,2 bis 0,75 % weicher, mit feinerem
+  Netz weniger. Die 3 bis 5 % des Bauteils entstehen hier nicht.
+- **Gmsh ignoriert `-clmax` bei dünnen Wänden.** Von 3 bis 1 mm bleibt das Netz bei rund
+  6.400 Tetraedern, c ändert sich nicht (3,1629 bis zur vierten Stelle). Die Wand (3 mm)
+  besteht nur aus Hautknoten. Für dünnwandige Bauteile bestimmt die Haut die Netzfeinheit,
+  nicht die Elementgröße. Das ist ein Befund über den Gmsh-Adapter.
+- **Gütesteigerung von Netgen ändert c um 0,04 %.** Die Gmsh-Rohrnetze haben aber keine
+  Splitter (q_min 0,33); die Splitter-Vermutung vom Bauteil ist damit hier nicht geprüft.
+- **Die Regel ist die größte Einzelwirkung.** Das 1-mm-Band klemmt ein Drittel der 3-mm-Wand
+  mit: c sinkt gegenüber idealer Randbedingung um 4,9 % (Gmsh) und 3,6 bis 4,1 %
+  (fTetWild). Mit der Regel unterscheiden sich die Verfahren um +0,7 bis +1,6 %, ohne sie um
+  +0,2 bis +0,75 %. **Ein Teil des Abstands an einfachen Teilen kommt also doch aus der
+  Regel** (Quader: bis 1,8 %), aber er erreicht nicht die 4,5 % des Bauteils.
+
+Der Befund des Bauteils (Gmsh-c fällt bei feinerem Netz um 9 %, Abstand zu fTetWild 3 bis
+5 %) tritt am Rohr nicht auf. Unterschied zwischen beiden Fällen: Das Bauteil hat einen
+Kern, den Gmsh bei kleinerem h innen verfeinert, während die Haut grob bleibt (die Randknotenzahl
+bleibt gleich). Das Rohr hat keinen Kern. Das ist die nächste Vermutung und nicht
+gemessen.
