@@ -78,6 +78,54 @@ class TetOperator:
         self.freie_dofs = np.setdiff1d(np.arange(self.ndof), gesperrt)
 
         self._baue_muster(c_matrix)
+        self._baue_spannungsbasis()
+
+    def _baue_spannungsbasis(self) -> None:
+        """B und C·B an den vier Stützpunkten der Dichtemittelung."""
+        from skfem import Basis
+        from skfem.helpers import sym_grad
+
+        from strukturoptimierer.design.tetabbildung import _BARYZENTRISCH, ANZAHL_STUETZPUNKTE
+        from strukturoptimierer.validation.tetraeder_fe import _SCHUB_AB, _VOIGT
+
+        basis = Basis(
+            self.basis.mesh,
+            self.basis.elem,
+            quadrature=(_BARYZENTRISCH[:, 1:].T, np.full(ANZAHL_STUETZPUNKTE, 1.0 / 24.0)),
+        )
+        matrix = []
+        for j in range(basis.Nbfun):
+            eps = sym_grad(basis.basis[j][0])
+            matrix.append(
+                [(2.0 if k >= _SCHUB_AB else 1.0) * eps[i, j] for k, (i, j) in enumerate(_VOIGT)]
+            )
+        self._b_spannung = np.asarray(matrix).swapaxes(0, 1)
+        self._cb_spannung = np.einsum("ik,kjme->ijme", self.konstitutivmatrix, self._b_spannung)
+
+    def spannungen(self, verschiebung: np.ndarray) -> np.ndarray:
+        """Spannungen an den vier Stützpunkten, Form (Tetraeder, 4, 6)."""
+        u = np.asarray(verschiebung, dtype=np.float64)
+        if u.shape != (self.ndof,):
+            raise ValueError(
+                f"Der Verschiebungsvektor muss die Form ({self.ndof},) haben, "
+                f"angegeben ist {u.shape}."
+            )
+        dehnung = np.einsum("kjme,jm->mke", self._b_spannung, u[self.element_dofs])
+        return np.einsum("ij,mjk->mik", self.konstitutivmatrix, dehnung).transpose(0, 2, 1)
+
+    def spannungen_rueckwaerts(self, d_sigma: np.ndarray, s_q: np.ndarray) -> np.ndarray:
+        """Adjungierte der gemittelten Spannungsabbildung `mean(s_q * C B u)`."""
+        d_sigma = np.asarray(d_sigma, dtype=np.float64)
+        s_q = np.asarray(s_q, dtype=np.float64)
+        if d_sigma.shape != (self.anzahl_tetraeder, 6):
+            raise ValueError(f"d_sigma braucht die Form ({self.anzahl_tetraeder}, 6).")
+        if s_q.shape != (self.anzahl_tetraeder, 4):
+            raise ValueError(f"s_q braucht die Form ({self.anzahl_tetraeder}, 4).")
+        je_element = np.einsum("mi,mp,ijmp->jm", d_sigma, s_q, self._cb_spannung) / 4.0
+        ergebnis = np.zeros(self.ndof, dtype=np.float64)
+        np.add.at(ergebnis, self.element_dofs, je_element)
+        ergebnis[self.gesperrte_dofs] = 0.0
+        return ergebnis
 
     def _baue_muster(self, c_matrix: np.ndarray) -> None:
         """Elementmatrizen und Zuordnung zur CSR-Matrix, einmal."""
@@ -160,12 +208,8 @@ class TetOperator:
         werte[self._diagonale_fest] = 1.0
         return sp.csr_matrix((werte, self._indices, self._indptr), shape=(self.ndof, self.ndof))
 
-    def elementenergie(self, u: np.ndarray) -> np.ndarray:
-        """`u_e^T K_e,0 u_e` je Tetraeder, Form (m,).
-
-        Das ist die Größe, aus der die Ableitung der Nachgiebigkeit folgt:
-        dc/ds_e = -u_e^T K_e,0 u_e.
-        """
+    def elementenergie(self, u: np.ndarray, zweite: np.ndarray | None = None) -> np.ndarray:
+        """`u_e^T K_e,0 v_e` je Tetraeder, ohne `zweite` mit `v = u`."""
         verschiebung = np.asarray(u, dtype=np.float64)
         if verschiebung.shape != (self.ndof,):
             raise ValueError(
@@ -173,4 +217,14 @@ class TetOperator:
                 f"ist {verschiebung.shape}."
             )
         ue = verschiebung[self.element_dofs]
-        return np.einsum("ie,ije,je->e", ue, self._ke, ue, optimize=True)
+        if zweite is None:
+            ve = ue
+        else:
+            anderer = np.asarray(zweite, dtype=np.float64)
+            if anderer.shape != (self.ndof,):
+                raise ValueError(
+                    f"Der zweite Vektor muss die Form ({self.ndof},) haben, angegeben "
+                    f"ist {anderer.shape}."
+                )
+            ve = anderer[self.element_dofs]
+        return np.einsum("ie,ije,je->e", ue, self._ke, ve, optimize=True)

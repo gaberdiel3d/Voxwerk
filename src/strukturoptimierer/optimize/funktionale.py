@@ -203,8 +203,8 @@ class Funktionale:
 
         Als eigene Methode, damit sich der FE-Teil austauschen laesst, ohne die
         Kette und die Ableitung darum anzufassen: Die Tetraeder-Variante
-        (`optimize/tetfunktionale.py`) ueberschreibt nur diese Stelle. Am
-        Verhalten dieser Klasse aendert sich nichts.
+        (`optimize/tetfunktionale.py`) ersetzt diesen Zustand und `_festigkeit`.
+        Am Verhalten dieser Klasse aendert sich nichts.
         """
         skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
         matrix = self.operator.zusammenbauen(skalierung)
@@ -230,6 +230,20 @@ class Funktionale:
             strafexponent=strafexponent,
         )
         return loeser, loesungen, nachgiebigkeit, d_dichte
+
+    def _festigkeit(self, dichte, kraefte, strafexponent, nachfuehren, loeser, loesungen):
+        return festigkeit_und_ableitung(
+            self.operator,
+            dichte,
+            kraefte,
+            self.bedingungen,
+            e_min=self.e_min,
+            strafexponent=strafexponent,
+            loeser=loeser,
+            loesungen=loesungen,
+            warmstart=self.warmstart,
+            nachfuehren=nachfuehren,
+        )
 
     def auswerten(
         self, x: np.ndarray, strafexponent: float, nachfuehren: bool = True
@@ -265,17 +279,8 @@ class Funktionale:
         d_festigkeit: tuple = ()
         ableitungen: list = []
         if self.bedingungen:
-            werte, ableitungen = festigkeit_und_ableitung(
-                self.operator,
-                dichte,
-                kraefte,
-                self.bedingungen,
-                e_min=self.e_min,
-                strafexponent=strafexponent,
-                loeser=loeser,
-                loesungen=loesungen,
-                warmstart=self.warmstart,
-                nachfuehren=nachfuehren,
+            werte, ableitungen = self._festigkeit(
+                dichte, kraefte, strafexponent, nachfuehren, loeser, loesungen
             )
             festigkeit = tuple(werte)
 

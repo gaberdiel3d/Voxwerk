@@ -11,10 +11,9 @@ Voxelgitter bei 1 mm (-0,5 gegen -0,75 Prozent) und in der Spannung deutlich
 (+3,4 gegen -8,3 Prozent), mit einem Drittel der Freiheitsgrade.
 
 **Was ersetzt wird:** die Zustandsgleichung und die Nachgiebigkeit
-(`Funktionale._zustand`). Alles andere -- Kette vorwärts und rückwärts,
-Volumen, Grauanteil -- ist dieselbe Klasse. Die Festigkeitsbedingung ist hier
-**noch nicht** angeschlossen: Ihre Spannungen und adjungierten Lösungen sind
-auf den Hexaeder-Operator geschrieben.
+(`Funktionale._zustand`) sowie Spannungen und Adjungierte der Festigkeit
+(`Funktionale._festigkeit`). Alles andere -- Kette vorwärts und rückwärts,
+Volumen, Grauanteil -- ist dieselbe Klasse.
 """
 
 from __future__ import annotations
@@ -65,6 +64,7 @@ class TetFunktionale(Funktionale):
         e_min: float = 1e-9,
         toleranz: float | None = None,
         warmstart: Warmstart | None = None,
+        bedingungen=None,
     ) -> None:
         super().__init__(
             zonen,
@@ -74,6 +74,7 @@ class TetFunktionale(Funktionale):
             e_min=e_min,
             toleranz=toleranz,
             warmstart=warmstart,
+            bedingungen=bedingungen,
         )
         self.tetoperator = tetoperator
         self.abbildung = abbildung
@@ -82,6 +83,29 @@ class TetFunktionale(Funktionale):
         self._tet_vorkonditionierer = Vorkonditionierer(
             starrkoerpermoden(tetoperator.dof_orte[::3]),
             toleranz=STANDARD_TOLERANZ if toleranz is None else toleranz,
+        )
+        for bedingung in self.bedingungen:
+            ausgeschlossen = self.abbildung.vorwaerts(
+                (~bedingung.bewertbar).astype(np.float64)
+            ).any(axis=1)
+            bedingung.bewertbar = ~ausgeschlossen
+            bedingung.nel = tetoperator.anzahl_tetraeder
+
+    def _festigkeit(self, dichte, kraefte, strafexponent, nachfuehren, loeser, loesungen):
+        from strukturoptimierer.optimize.tetfestigkeit import tetfestigkeit_und_ableitung
+
+        return tetfestigkeit_und_ableitung(
+            self.tetoperator,
+            self.abbildung,
+            dichte,
+            kraefte,
+            self.bedingungen,
+            e_min=self.e_min,
+            strafexponent=strafexponent,
+            nachfuehren=nachfuehren,
+            loeser=loeser,
+            loesungen=loesungen,
+            warmstart=self.warmstart,
         )
 
     def _zustand(
@@ -136,6 +160,7 @@ def baue_tetfunktionale(
     ordnung: int = 2,
     suche_grob: bool = False,
     warmstart: bool = False,
+    mit_festigkeit: bool = False,
 ) -> TetFunktionale:
     """Verbindet Aufgabe, Tetraedernetz und Randbedingungen.
 
@@ -150,12 +175,13 @@ def baue_tetfunktionale(
         lasten: Je Lastfallnummer der Kraftvektor auf den Freiheitsgraden des
             Netzes -- dieselbe Form, die `randbedingungen_am_netz` liefert.
         suche_grob, warmstart: Wie bei `baue_funktionale`.
+        mit_festigkeit: Ob je Lastfall eine Festigkeitsbedingung mitgerechnet wird.
 
     Raises:
         ValueError: wenn zu einem Lastfall kein Kraftvektor da ist.
     """
     from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.optimize.lauf import SUCHTOLERANZ
+    from strukturoptimierer.optimize.lauf import SUCHTOLERANZ, baue_festigkeitsbedingungen
 
     operator = TetOperator(
         knoten_druck_mm,
@@ -182,4 +208,5 @@ def baue_tetfunktionale(
         lastfaelle,
         toleranz=SUCHTOLERANZ if suche_grob else None,
         warmstart=Warmstart() if warmstart else None,
+        bedingungen=baue_festigkeitsbedingungen(aufgabe) if mit_festigkeit else None,
     )
