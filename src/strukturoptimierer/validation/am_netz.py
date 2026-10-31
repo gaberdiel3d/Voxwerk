@@ -429,6 +429,7 @@ def nachweis_am_netz(
     auslastung_voxel: float | None,
     *,
     mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM,
+    loeser: str = "automatisch",
     melde: Callable[[str], None] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
@@ -446,6 +447,9 @@ def nachweis_am_netz(
 
     **Scheitert er, wirft er den Lauf nicht weg.** Der Grund steht im
     Ergebnis und im Bericht.
+
+    `loeser` wird an `loese_tetraeder` durchgereicht: `automatisch` mit
+    optionalem PARDISO, `pardiso` oder `superlu`.
     """
     import time
 
@@ -512,7 +516,7 @@ def nachweis_am_netz(
     hoechste = 0.0
     try:
         for nummer, kraft in sorted(lasten.items()):
-            ergebnis = loese_tetraeder(basis, c, gesperrt, kraft)
+            ergebnis = loese_tetraeder(basis, c, gesperrt, kraft, loeser=loeser)
             nachgiebigkeit += gewichte.get(nummer, 1.0) * ergebnis.nachgiebigkeit
 
             spannungen = tetspannungen(basis, ergebnis.verschiebung, c)

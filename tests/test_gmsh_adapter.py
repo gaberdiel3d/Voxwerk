@@ -197,6 +197,42 @@ class TestTetraeder:
         assert tetraeder.min() >= 0
         assert tetraeder.max() < len(knoten)
 
+    @braucht_gmsh
+    def test_adaptives_feld_verfeinert_lokal_und_spart_knoten(
+        self, beispielteil: Path, tmp_path: Path
+    ):
+        from strukturoptimierer.validation.adaptive_netz import schreibe_gmsh_pos
+        from strukturoptimierer.validation.gmsh import vernetze_tetraeder_adaptiv
+
+        stl = tmp_path / "teil.stl"
+        vernetze_step_oberflaeche(beispielteil, stl, elementgroesse_mm=0.8)
+        pos = schreibe_gmsh_pos(
+            tmp_path / "feld.pos",
+            np.array([[5.0, 2.0, 1.5], [18.0, 2.0, 1.5]]),
+            np.array([0.4, 1.6]),
+        )
+        adaptiv = tmp_path / "adaptiv.msh"
+        vernetze_tetraeder_adaptiv(stl, adaptiv, pos, 0.4, 1.6)
+        knoten, tetraeder = lies_msh_tetraeder(adaptiv)
+        assert tetraedervolumen(knoten, tetraeder).min() > 0.0
+
+        mitten = knoten[tetraeder].mean(axis=1)
+        kanten = []
+        for a in range(4):
+            for b in range(a + 1, 4):
+                kanten.append(
+                    np.linalg.norm(knoten[tetraeder[:, a]] - knoten[tetraeder[:, b]], axis=1)
+                )
+        laengen = np.max(kanten, axis=0)
+        nah = np.linalg.norm(mitten - np.array([5.0, 2.0, 1.5]), axis=1) < 1.5
+        fern = np.linalg.norm(mitten - np.array([18.0, 2.0, 1.5]), axis=1) < 1.5
+        assert np.median(laengen[nah]) < np.median(laengen[fern])
+
+        gleich = tmp_path / "gleich.msh"
+        vernetze_tetraeder(stl, gleich, elementgroesse_mm=0.4)
+        knoten_gleich, _ = lies_msh_tetraeder(gleich)
+        assert len(knoten) < len(knoten_gleich)
+
 
 class TestTetraedervolumen:
     """Die Volumenformel, an einem Tetraeder mit bekanntem Inhalt."""

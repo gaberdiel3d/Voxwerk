@@ -235,7 +235,11 @@ def steifigkeitsform(c_matrix: np.ndarray) -> Any:
 
 
 def loese_tetraeder(
-    basis: Basis, c_matrix: np.ndarray, gesperrte_dofs: np.ndarray, kraft: np.ndarray
+    basis: Basis,
+    c_matrix: np.ndarray,
+    gesperrte_dofs: np.ndarray,
+    kraft: np.ndarray,
+    loeser: str = "automatisch",
 ) -> TetErgebnis:
     """Loest das Gleichgewicht und gibt Verschiebung und Nachgiebigkeit zurueck.
 
@@ -244,14 +248,19 @@ def loese_tetraeder(
         c_matrix: Die Konstitutivmatrix, 6x6 in Voigt-Reihenfolge.
         gesperrte_dofs: Die festgehaltenen Freiheitsgrade.
         kraft: Knotenkraefte ueber alle Freiheitsgrade.
+        loeser: `automatisch` nutzt PARDISO, wenn vorhanden, sonst SuperLU.
+            `pardiso` erzwingt PARDISO, `superlu` erzwingt den bisherigen Weg.
 
     Raises:
         ValueError: wenn gar nichts gelagert ist oder der Kraftvektor nicht
             passt. Ein ungelagertes Modell hat keine eindeutige Loesung; das
             stillschweigend zu uebergehen waere schlimmer als ein Abbruch.
+        RuntimeError: wenn PARDISO erzwungen wird, aber nicht installiert ist.
     """
     from skfem import condense, solve
 
+    if loeser not in ("automatisch", "pardiso", "superlu"):
+        raise ValueError(f"Unbekannter Löser '{loeser}'.")
     gesperrt = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64))
     if gesperrt.size == 0:
         raise ValueError(
@@ -265,7 +274,28 @@ def loese_tetraeder(
         )
 
     k = steifigkeitsmatrix(basis, c_matrix)
-    u = solve(*condense(k, f, D=gesperrt))
+    if loeser == "pardiso":
+        try:
+            import pypardiso
+        except ImportError as fehler:
+            raise RuntimeError(
+                "PARDISO wurde ausgewählt, ist aber nicht installiert. "
+                "Installiere `pypardiso` mit seiner MKL oder wähle `superlu`."
+            ) from fehler
+        frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+        u = np.zeros(basis.N)
+        u[frei] = pypardiso.spsolve(k[frei][:, frei], f[frei])
+    elif loeser == "automatisch":
+        try:
+            import pypardiso
+        except ImportError:
+            u = solve(*condense(k, f, D=gesperrt))
+        else:
+            frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+            u = np.zeros(basis.N)
+            u[frei] = pypardiso.spsolve(k[frei][:, frei], f[frei])
+    else:
+        u = solve(*condense(k, f, D=gesperrt))
     return TetErgebnis(
         verschiebung=u,
         nachgiebigkeit=float(f @ u),
