@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -77,55 +77,18 @@ class Konstanten:
     der kleinste tragende Durchmesser fiel von 4,75 auf 3,66 mm. Das Konzept
     warnt unter "typische Fehler" genau davor.
 
-    **`abbruch_aenderung` gilt fuer die Wurzel aus dem Mittel der Quadrate von
-    `|dx|`, nicht fuer das Maximum.** Das Konzept nennt die **Groesse**
-    ("Abbruchtoleranz 1e-3 fuer die Aenderung der Entwurfsvariablen", mit [A]
-    als Annahme gekennzeichnet und "M2 stimmt sie ab"), nicht das **Mass**.
-    Dass daraus das Maximum wurde, war eine Entscheidung der Umsetzung -- und
-    genau sie machte die Schwelle unerreichbar: Einzelne Randelemente springen
-    immer (Fehler 26), am Testteil stand bei Iteration 149 `max|dx| = 0,1696`,
-    waehrend die Nachgiebigkeit ueber sechs Iterationen nur um 0,034 Prozent
-    schwankte. Jeder Lauf fuhr deshalb die vollen 150 Iterationen, und
-    `abbruchgrund` sagte immer dasselbe.
+    **Seit dem 29.10.2026 endet jeder Lauf an der festen Iterationsgrenze.**
+    Der automatische Konvergenzabbruch ueber Aenderung und Grauanteil ist auf
+    Entscheidung des Nutzers entfernt. Ein manuell verworfener Lauf wird nach
+    einer Aenderung ohnehin neu gerechnet. Die feste Grenze macht Laufzeit und
+    Methodenvergleiche vorhersagbar; sie behauptet nicht, dass jeder Entwurf
+    damit auskonvergiert ist. Dafuer bleibt die Warnung in `pruefe_konvergenz`.
 
-    Gemessen an den beiden Faellen aus `beta_ende.py`, Iteration fuer Iteration
-    (`spikes/aenderungsmass.py`):
-
-    | Mass, Schwelle | feuert (fein / aufgeloest) | Bauteil anders | dc |
-    |---|---|---|---|
-    | max <= 0,1 | **100** / 135 | 0,20 % / 0,12 % | 0,48 % / 0,03 % |
-    | **rms <= 5e-3** | **137 / 128** | **0,00 % / 0,21 %** | 0,01 % / 0,05 % |
-    | q99 <= 2e-2 | 137 / 128 | 0,00 % / 0,21 % | 0,01 % / 0,05 % |
-
-    Drei Gruende fuer dieses Mass und diese Schwelle:
-
-    1. **Der Maszstab ist nicht null**, sondern das, was ohnehin hingenommen
-       wird: Der 150-Iterationen-Lauf unterscheidet sich selbst um 0,36 Prozent
-       vom 250er. Ein Halt bei 128 weicht um 0,21 Prozent ab, also weniger.
-    2. **Ein x-Mass kann den beta-Sprung nicht mit Konvergenz verwechseln.**
-       Beim letzten Sprung (Iteration 100) springt `rms` auf 0,039 bzw. 0,040,
-       weit ueber jede Schwelle. Ein Fenster ueber die **Nachgiebigkeit** sah
-       dort die Ebene **vor** dem Sprung und feuerte bei 100 -- mit 11 bis 19
-       Prozent Abweichung im Entwurf. Das Maximum feuert dort ebenfalls.
-    3. **Die Fehlerrichtungen sind nicht gleich teuer.** Ein zu strenges
-       Kriterium kostet nichts -- der Lauf geht bis zur Grenze, wie bisher. Ein
-       zu lockeres kostet Qualität. Deshalb die strengere von zwei
-       gleichwertigen Schwellen.
-
-    Das Maximum bleibt im Protokoll (`aenderung`), weil das Konzept es dort
-    ausdruecklich nennt; der Abbruch sieht auf `aenderung_rms`.
-
-    `abbruch_grauanteil` ist nachgemessen und nicht geschaetzt. Zu Beginn liegt
-    der Grauanteil bei rund 0,9 und in der Mitte des Laufs bei 0,6 bis 0,75.
-    Ein auskonvergierter Entwurf erreichte mit beta = 8 noch 0,10 bis 0,17; mit
-    beta = 16 sind es 0,027 bis 0,045. Die Schwelle 0,25 trennt den
-    auskonvergierten Fall also weiterhin sauber vom noch breiigen ab, nur mit
-    groesserem Abstand als frueher.
+    `aenderung_rms` und `grauanteil` bleiben im Protokoll. Sie sind Diagnose-
+    groessen, aber keine Stoppbedingung mehr.
     """
 
     max_iterationen: int = 150
-    abbruch_aenderung: float = 5e-3
-    abbruch_grauanteil: float = 0.25
 
     bewegungsgrenze: float = BEWEGUNGSGRENZE
     oc_daempfung: float = OC_DAEMPFUNG
@@ -147,8 +110,6 @@ class Konstanten:
             raise ValueError(
                 f"Es braucht mindestens eine Iteration, angegeben sind {self.max_iterationen}."
             )
-        if self.abbruch_aenderung <= 0.0 or self.abbruch_grauanteil <= 0.0:
-            raise ValueError("Die Abbruchschwellen müssen positiv sein.")
         if not 0.0 < self.strafexponent_start <= self.strafexponent_ende:
             raise ValueError(
                 f"Der Strafexponent muss von klein nach groß laufen, angegeben sind "
@@ -480,9 +441,8 @@ def nebenbedingungen(
       dimensionslos und auf 1 bezogen -- der Sicherheitsfaktor steckt in der
       Auslastung. Wer hier noch einmal teilt, skaliert die Bedingung weg.
 
-    Als eigene Funktion und nicht in der Schleife, aus demselben Grund wie bei
-    `darf_abbrechen`: In der Schleife waere sie nur ueber einen ganzen Lauf
-    pruefbar, hier in Millisekunden.
+    Als eigene Funktion und nicht in der Schleife: Dort waere sie nur ueber
+    einen ganzen Lauf pruefbar, hier in Millisekunden.
     """
     if not np.isfinite(ziel_volumenanteil) or not 0.0 < ziel_volumenanteil <= 1.0:
         raise ValueError(
@@ -537,69 +497,10 @@ def _baue_optimierer(
     raise ValueError(f"Unbekannter Optimierer '{name}'. Zur Wahl stehen 'mma' und 'oc'.")
 
 
-# Wie viele aufeinanderfolgende Iterationen die Abbruchbedingung halten muss.
-#
-# **Warum nicht eine.** `rms|dx|` endet bei 0,004 bis 0,005, die Schwelle
-# liegt bei 5e-3 -- also innerhalb der eigenen Schwankung. Der Abbruchpunkt
-# war damit Zufall: Dieselbe Aufgabe brach bei 3 mm zwischen 100 und 135
-# Iterationen ab, je nach Einstellung und Rundung. Das sind 35 Prozent
-# Laufzeit, und bei 73 s je Iteration bei 1 mm rund 43 Minuten.
-#
-# Fehler 62 hat gezeigt, was daran haengt: Ein Rundungsunterschied von
-# 1e-16 im Loeser entschied ueber 113 oder 114 Iterationen und damit ueber
-# zwei Prozent im Ergebnis.
-#
-# **Das spart keine Zeit, es macht sie vorhersagbar** -- und erst dann
-# laesst sich eine Aenderung gegen einen Bezugslauf messen. Solange die
-# Streuung groesser ist als der Unterschied, den man pruefen will, misst
-# der Vergleich nichts.
-#
-# Drei und nicht fuenf: Jede Iteration im Fenster kostet bei 1 mm 73 s,
-# und drei reichen, um einen einzelnen Ausreisser nach unten abzufangen.
-# Der Eintrag stand seit dem 13.10.2026 in der Vormerkliste.
-ABBRUCH_FENSTER = 3
-
 # Fenster, ueber das der Lauf am Ende auf Pendeln geprueft wird.
 PRUEFFENSTER = 20
 # Darueber gilt die Nachgiebigkeit als noch pendelnd.
 PENDELGRENZE = 0.01
-
-
-def darf_abbrechen(protokoll: Sequence[Protokollzeile], k: Konstanten) -> bool:
-    """Ist der Lauf fertig? Die Abbruchregel an einer Stelle, nicht in der Schleife.
-
-    Konzept: "Abbruch bei kleiner Aenderung von x und kleinem Grauanteil, dazu
-    ein Iterationslimit."
-
-    **Geprueft werden die letzten `ABBRUCH_FENSTER` Iterationen**, nicht
-    nur die letzte: Die Schwelle liegt im Bereich der eigenen Schwankung
-    der Groesse, und eine einzelne Unterschreitung war deshalb Zufall.
-    Die Begruendung samt Zahlen steht bei `ABBRUCH_FENSTER`.
-
-    Drei Bedingungen, alle noetig, und alle in jeder Iteration des
-    Fensters:
-
-    1. **Die Fortsetzung ist durch** (`fortsetzung_fertig_ab`). Vorher stehen p
-       und beta noch nicht auf ihren Endwerten; ein Abbruch liesse den Lauf bei
-       weichem Material und flacher Projektion stehen.
-    2. **Die Aenderung der Entwurfsvariablen ist klein** -- gemessen an der
-       Wurzel aus dem Mittel der Quadrate, nicht am Maximum. Warum, steht bei
-       `Konstanten.abbruch_aenderung`.
-    3. **Der Grauanteil ist klein.** Ein Entwurf, der noch breiig ist, ist
-       nicht fertig, auch wenn er sich kaum noch bewegt.
-
-    Als eigene Funktion, weil eine Regel, die in einer Schleife steht, nur
-    ueber einen ganzen Lauf pruefbar ist -- und ein Lauf, der wirklich
-    konvergiert, braucht ueber hundert Iterationen.
-    """
-    if len(protokoll) < ABBRUCH_FENSTER:
-        return False
-    return all(
-        zeile.iteration + 1 >= k.fortsetzung_fertig_ab
-        and zeile.aenderung_rms <= k.abbruch_aenderung
-        and zeile.grauanteil <= k.abbruch_grauanteil
-        for zeile in protokoll[-ABBRUCH_FENSTER:]
-    )
 
 
 def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tuple[str, ...]:
@@ -669,11 +570,9 @@ GRENZE_BEDINGUNG = 1.0
 class Zulaessigkeit:
     """Ob Volumen- und Festigkeitsbedingung beim Abbruch eingehalten waren.
 
-    **Eine Auskunft, kein Kriterium.** `darf_abbrechen` sieht auf
-    Fortsetzung, Aenderung und Grauanteil -- so nennt es das Konzept.
-    Ein Lauf kann damit "konvergiert" melden und die Bedingung reissen.
-    Das zu aendern waere eine Konzeptabweichung; es sichtbar zu machen
-    ist keine.
+    **Eine Auskunft, kein Kriterium.** Neue Laeufe enden an der festen
+    Iterationsgrenze. Der Grund "konvergiert" wird weiter ausgewertet,
+    damit Berichte aelterer Laeufe lesbar bleiben.
     """
 
     massenabweichung: float
@@ -756,7 +655,7 @@ def optimiere(
     kennung: dict[str, str] | None = None,
     rueckmeldung: Callable[[Protokollzeile], None] | None = None,
 ) -> Ergebnis:
-    """Faehrt die SIMP-Schleife, bis sie konvergiert oder die Grenze erreicht.
+    """Faehrt die SIMP-Schleife bis zur festen Iterationsgrenze.
 
     Args:
         funktionale: Entwurfskette und FE-Modell.
@@ -893,9 +792,6 @@ def optimiere(
                     funktionale.warmstart,
                 )
 
-            if darf_abbrechen(protokoll, k):
-                abbruchgrund = "konvergiert"
-                break
     finally:
         if schreiber is not None:
             schreiber.close()

@@ -16,12 +16,10 @@ import numpy as np
 import pytest
 
 from strukturoptimierer.optimize import (
-    ABBRUCH_FENSTER,
     Konstanten,
     MmaOptimierer,
     OcOptimierer,
     Protokollzeile,
-    darf_abbrechen,
     lies_checkpoint,
     optimiere,
     pruefe_konvergenz,
@@ -49,20 +47,6 @@ class TestKonstanten:
         # gleichzeitig um 5 Prozent, ohne dass Konvergenz oder
         # Mindestdurchmesser leiden.
         assert k.beta_ende == 16.0
-        # Dieselbe Belegstufe [A] und derselbe Auftrag an M2 wie bei beta: Das
-        # Konzept nennt 1e-3 und die **Groesse** ("Aenderung der
-        # Entwurfsvariablen"), nicht das **Mass**. Dass daraus das Maximum
-        # wurde, machte die Schwelle unerreichbar -- einzelne Randelemente
-        # springen immer, am Testteil stand bei Iteration 149 max|dx| = 0,1696.
-        # Nachgeholt in spikes/aenderungsmass.py: Die Schwelle gilt jetzt fuer
-        # die Wurzel aus dem Mittel der Quadrate und steht auf 5e-3. Damit
-        # feuert der Abbruch bei Iteration 137 und 128, und das Bauteil weicht
-        # um 0,00 bzw. 0,21 Prozent ab -- weniger als die 0,36 Prozent, um die
-        # sich ein 150er-Lauf ohnehin von einem 250er unterscheidet.
-        assert k.abbruch_aenderung == 5e-3
-        # Nachgemessen, nicht geschaetzt: ein auskonvergierter Entwurf erreicht
-        # mit beta = 16 noch 0,027 bis 0,045, mit beta = 8 waren es 0,10 bis 0,17.
-        assert k.abbruch_grauanteil == 0.25
         assert k.bewegungsgrenze == 0.2
         assert k.oc_daempfung == 0.5
         assert k.strafexponent_start == 1.0
@@ -264,19 +248,12 @@ class TestSchleife:
         assert ergebnis.iterationen == 3
         assert ergebnis.abbruchgrund == "iterationsgrenze"
 
-    def test_konvergenz_wird_als_grund_gemeldet(self):
-        """Mit grosszuegigen Schwellen muss der Lauf vor der Grenze stehen."""
+    def test_auch_ein_ruhiger_lauf_endet_erst_an_der_iterationsgrenze(self):
         _, ergebnis = self.laufe(
-            konstanten=Konstanten(
-                max_iterationen=60,
-                strafexponent_alle=2,
-                beta_alle=3,
-                abbruch_aenderung=0.2,
-                abbruch_grauanteil=1.0,
-            )
+            konstanten=Konstanten(max_iterationen=8, strafexponent_alle=2, beta_alle=3)
         )
-        assert ergebnis.abbruchgrund == "konvergiert"
-        assert ergebnis.iterationen < 60
+        assert ergebnis.abbruchgrund == "iterationsgrenze"
+        assert ergebnis.iterationen == 8
 
     def test_der_bezugswert_wandert_in_den_checkpoint(self, tmp_path):
         """Sonst sieht MMA nach dem Fortsetzen eine anders skalierte Aufgabe.
@@ -321,18 +298,6 @@ class TestSchleife:
         nachher = datei.read_text(encoding="utf-8").splitlines()
         assert nachher[: len(vorher)] == vorher, "der bisherige Verlauf wurde ueberschrieben"
         assert len(nachher) > len(vorher), "der fortgesetzte Lauf hat nichts angehaengt"
-
-    def test_vor_dem_ende_der_fortsetzung_wird_nicht_abgebrochen(self):
-        """Sonst bliebe der Lauf bei p = 1 und beta = 1 stehen."""
-        konstanten = Konstanten(
-            max_iterationen=40,
-            strafexponent_alle=3,
-            beta_alle=4,
-            abbruch_aenderung=1e9,  # waere sofort erfuellt
-            abbruch_grauanteil=1e9,
-        )
-        _, ergebnis = self.laufe(konstanten=konstanten)
-        assert ergebnis.iterationen >= konstanten.fortsetzung_fertig_ab
 
     def test_checkpoint_wird_geschrieben_und_laesst_sich_fortsetzen(self, tmp_path):
         """Konzept: "ein Lauf laesst sich fortsetzen" -- und zwar **bitgenau**.
@@ -650,96 +615,6 @@ class TestKennung:
             kennung={"lage": "flach"},
         )
         assert lies_checkpoint(datei).kennung == {"lage": "flach"}
-
-
-class TestDarfAbbrechen:
-    """Die Abbruchregel. Drei Bedingungen, und alle drei muessen her.
-
-    Die Regel steht als eigene Funktion da, weil eine Regel in einer Schleife
-    nur ueber einen ganzen Lauf pruefbar waere -- und ein Lauf, der wirklich
-    konvergiert, braucht ueber hundert Iterationen. So ist sie in
-    Millisekunden pruefbar.
-    """
-
-    def zeile(self, **ersetzungen):
-        werte = {
-            "iteration": 149,
-            "nachgiebigkeit": 10.0,
-            "volumenanteil": 0.4,
-            "grauanteil": 0.05,
-            "aenderung": 0.2,
-            "aenderung_rms": 0.001,
-            "strafexponent": 3.0,
-            "beta": 16.0,
-            "sekunden": 0.1,
-        }
-        werte.update(ersetzungen)
-        return Protokollzeile(**werte)
-
-    def fenster(self, **ersetzungen):
-        """`ABBRUCH_FENSTER` Zeilen, die letzte mit den angegebenen Werten.
-
-        Seit dem 26.10.2026 sieht die Regel auf die letzten Iterationen
-        und nicht mehr nur auf eine -- die Schwelle liegt im Bereich der
-        eigenen Schwankung, und eine einzelne Unterschreitung war Zufall
-        (siehe `ABBRUCH_FENSTER`). Die Iterationen zaehlen aufwaerts, wie
-        in einem echten Lauf.
-        """
-        letzte = ersetzungen.get("iteration", 149)
-        return [
-            self.zeile(**{**ersetzungen, "iteration": letzte - i})
-            for i in reversed(range(ABBRUCH_FENSTER))
-        ]
-
-    def test_ein_fertiger_lauf_darf_abbrechen(self):
-        assert darf_abbrechen(self.fenster(), Konstanten())
-
-    def test_das_maximum_haelt_den_abbruch_nicht_auf(self):
-        """Der Kern der Umstellung vom 13.10.2026.
-
-        `max|dx| = 0,2` ist die Bewegungsgrenze -- so gross wird das Maximum
-        in jedem Lauf, weil einzelne Randelemente immer springen. Vorher hat
-        genau das den Abbruch verhindert, in **jedem** Lauf.
-        """
-        assert darf_abbrechen(self.fenster(aenderung=0.2, aenderung_rms=0.001), Konstanten())
-
-    def test_eine_grosse_rms_aenderung_haelt_ihn_auf(self):
-        """Die Gegenprobe: Bewegt sich das ganze Feld, ist der Lauf nicht fertig."""
-        assert not darf_abbrechen(self.fenster(aenderung_rms=0.05), Konstanten())
-
-    def test_vor_dem_ende_der_fortsetzung_wird_nicht_abgebrochen(self):
-        """Sonst bliebe der Lauf bei weichem p und flachem beta stehen.
-
-        **Das ganze Fenster muss danach liegen**, nicht nur die letzte
-        Iteration: Sonst zaehlten Iterationen mit, in denen p und beta
-        noch unterwegs waren, und der Entwurf waere nicht bei der
-        endgueltigen Bestrafung stehen geblieben.
-        """
-        k = Konstanten()
-        frueh = k.fortsetzung_fertig_ab - 2
-        assert not darf_abbrechen(self.fenster(iteration=frueh), k)
-        # Die letzte Iteration liegt hinter der Grenze, die ersten des
-        # Fensters nicht -- das reicht nicht.
-        assert not darf_abbrechen(self.fenster(iteration=k.fortsetzung_fertig_ab - 1), k)
-        gerade_genug = k.fortsetzung_fertig_ab - 1 + ABBRUCH_FENSTER - 1
-        assert darf_abbrechen(self.fenster(iteration=gerade_genug), k)
-
-    def test_ein_breiiger_entwurf_ist_nicht_fertig(self):
-        """Auch wenn er sich kaum noch bewegt."""
-        assert not darf_abbrechen(self.fenster(grauanteil=0.5), Konstanten())
-
-    def test_die_schwelle_gilt_fuer_die_rms_und_ist_gemessen(self):
-        """5e-3, gemessen an den Faellen aus `beta_ende.py`.
-
-        Bei dieser Schwelle feuert das Kriterium bei Iteration 137 und 128 und
-        laesst das Bauteil um 0,00 bzw. 0,21 Prozent abweichen -- weniger als
-        die 0,36 Prozent, um die sich der 150-Iterationen-Lauf ohnehin vom
-        250er unterscheidet. Siehe `befunde.md`.
-        """
-        assert Konstanten().abbruch_aenderung == 5e-3
-        k = Konstanten()
-        assert darf_abbrechen(self.fenster(aenderung_rms=5e-3), k)
-        assert not darf_abbrechen(self.fenster(aenderung_rms=5.1e-3), k)
 
 
 class TestAenderungsmasse:

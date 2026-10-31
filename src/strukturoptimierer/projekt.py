@@ -594,11 +594,8 @@ def rechne_projekt(
         f"({lauf.massenabweichung:+.2%} gegen das Ziel)"
     )
 
-    # **War der Entwurf beim Abbruch ueberhaupt zulaessig?** Das
-    # Abbruchkriterium sieht nach dem Konzept nur auf Aenderung und
-    # Grauanteil; ein Lauf kann damit "konvergiert" melden und die
-    # Bedingung reissen. Geaendert wird daran nichts -- aber es steht
-    # jetzt da.
+    # **War der Entwurf am Ende zulaessig?** Die feste Iterationsgrenze
+    # prueft weder Volumen noch Festigkeit; beide stehen deshalb hier.
     zulaessig = zulaessigkeit(lauf)
     melde(f"  {zulaessig.als_text()}")
 

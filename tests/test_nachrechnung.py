@@ -12,8 +12,7 @@ Durchlaeufe. Das Ergebnis ist ein Vorschlag an den Nutzer, das Ziel wird nicht
 still geaendert. Heuristik ohne Konvergenzgarantie."
 
 **Warum die Regel als eigene Funktionen geprueft wird und nicht nur am Lauf.**
-Dieselbe Ueberlegung wie bei `darf_abbrechen` und `nebenbedingungen`: Ein
-Durchlauf kostet 150 Iterationen. Die Entscheidungen -- wann abgebrochen wird,
+Ein Durchlauf kostet 150 Iterationen. Die Entscheidungen -- wann abgebrochen wird,
 welches Volumen als naechstes drankommt, welcher Durchlauf am Ende empfohlen
 wird -- sind hier in Millisekunden pruefbar. Nur der Zusammenbau laeuft einmal
 echt durch.

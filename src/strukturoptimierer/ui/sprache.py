@@ -72,12 +72,6 @@ KATALOG: dict[str, str] = {
         "1.7 * d_min, so that walls keep the minimum diameter too"
     ),
     "Abbrechen": "Cancel",
-    ("Abbruch nur, wenn der Entwurf hinreichend binär ist"): (
-        "stop only when the design is sufficiently binary"
-    ),
-    ("Abbruch, wenn sich die Dichten im Mittel weniger ändern (RMS)"): (
-        "stop when the densities change less on average (RMS)"
-    ),
     (
         "Alles hier folgt aus den Eingaben. Es wurde **nichts gerechnet** -- "
         "kein Gleichungssystem aufgestellt und keines gelöst."
@@ -339,8 +333,8 @@ KATALOG: dict[str, str] = {
     "Nachweis": "Verification",
     "Name": "Name",
     "Netz": "Mesh",
-    ("Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut"): (
-        "upper limit of the run; it stops earlier once nothing changes"
+    ("feste Zahl der Iterationen; kein automatischer Konvergenzabbruch"): (
+        "fixed number of iterations; no automatic convergence stop"
     ),
     "Offset": "Offset",
     "Optimierung": "Optimisation",

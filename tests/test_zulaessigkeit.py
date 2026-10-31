@@ -1,18 +1,11 @@
 """War der Entwurf beim Abbruch ueberhaupt zulaessig?
 
-**Der Anlass.** `darf_abbrechen` sieht auf drei Dinge: ob die
-Fortsetzung von p und beta durch ist, ob sich die Entwurfsvariablen
-kaum noch aendern und ob der Grauanteil klein ist. Volumen- und
-Festigkeitsbedingung gehen **nicht** ein. Ein Lauf kann damit
-"konvergiert" melden und die Bedingung reissen.
-
-**Das Kriterium bleibt.** Das Konzept nennt genau diese drei
-Bedingungen ("Abbruch bei kleiner Aenderung von x und kleinem
-Grauanteil, dazu ein Iterationslimit"); eine vierte waere eine
-Konzeptabweichung. Was dazukommt, ist eine **Auskunft**: Bericht und
-Konsole sagen, ob beim Abbruch Volumen und Festigkeit eingehalten
-waren. Damit sieht man an echten Laeufen, ob der Fall ueberhaupt
-vorkommt -- und erst dann lohnt die Diskussion ueber das Kriterium.
+**Der Anlass.** Die Optimierung endet seit dem 29.10.2026 immer an der
+festen Iterationsgrenze. Volumen- und Festigkeitsbedingung werden davon
+nicht automatisch bewertet. Bericht und Konsole sagen deshalb gesondert,
+ob sie am Laufende eingehalten waren. Der fruehere Grund "konvergiert"
+bleibt in diesen Tests enthalten, damit auch alte Ergebnisse ausgewertet
+werden koennen.
 """
 
 from __future__ import annotations

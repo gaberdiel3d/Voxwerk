@@ -253,8 +253,7 @@ class Durchlaeufer(Protocol):
     Als Protokoll und nicht als fester Aufruf von `fuehre_lauf_aus`, damit die
     Entscheidungslogik ohne 150 Iterationen pruefbar ist. Ein Durchlauf kostet
     sonst Minuten, und dann waere jede Regel darin nur am ganzen Lauf
-    nachweisbar -- dieselbe Falle wie bei `darf_abbrechen` und
-    `nebenbedingungen`.
+    nachweisbar -- dieselbe Falle wie bei `nebenbedingungen`.
     """
 
     def __call__(self, aufgabe: Aufgabe, warmstart: object) -> Durchlauf: ...

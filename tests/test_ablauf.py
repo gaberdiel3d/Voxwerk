@@ -19,10 +19,8 @@ wird der Lauf **verworfen** und einmal unbeschraenkt nachgerechnet; dieser
 Entwurf wird abgeliefert. Das kostet einen Lauf, aber nur im schlechten Fall,
 und der Nutzer bekommt nie ein zerstoertes Bauteil als "sein Ergebnis".
 
-**Warum als eigene Funktion und nicht in der Kommandozeile.** Dieselbe
-Ueberlegung wie bei `darf_abbrechen`, `nebenbedingungen` und `rechne_nach`:
-In der Kommandozeile waere die Regel nur ueber einen ganzen Programmlauf
-pruefbar, hier in Millisekunden.
+**Warum als eigene Funktion und nicht in der Kommandozeile.** Dort waere
+die Regel nur ueber einen ganzen Programmlauf pruefbar, hier in Millisekunden.
 """
 
 from __future__ import annotations

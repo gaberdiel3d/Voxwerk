@@ -5,8 +5,8 @@ Festigkeitsbedingungen." Und zur Form (Abschnitt "Optimierer"): die
 Bedingungen stehen in **Negativ-Null-Form** -- erfuellt heisst `<= 0`.
 
 **Warum das eine eigene Funktion ist und nicht in der Schleife steht.**
-Dieselbe Ueberlegung wie bei `darf_abbrechen`: Eine Regel, die in der Schleife
-steht, laesst sich nur ueber einen ganzen Lauf pruefen. Hier ist sie in
+Eine Regel, die in der Schleife steht, laesst sich nur ueber einen ganzen
+Lauf pruefen. Hier ist sie in
 Millisekunden pruefbar -- und ein vertauschtes Vorzeichen oder eine
 vergessene Normierung faellt sofort auf statt nach hundert Iterationen.
 """

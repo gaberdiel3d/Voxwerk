@@ -62,9 +62,7 @@ TITEL = "Prüfansicht"
 # Was jede Konstante der Schleife bewirkt. Eine Zahl ohne Erklaerung ist eine
 # Beruhigung und keine Auskunft.
 ERKLAERUNG: dict[str, str] = {
-    "max_iterationen": "Obergrenze des Laufs; vorher bricht er ab, wenn sich nichts mehr tut",
-    "abbruch_aenderung": "Abbruch, wenn sich die Dichten im Mittel weniger ändern (RMS)",
-    "abbruch_grauanteil": "Abbruch nur, wenn der Entwurf hinreichend binär ist",
+    "max_iterationen": "feste Zahl der Iterationen; kein automatischer Konvergenzabbruch",
     "bewegungsgrenze": "wie weit eine Dichte je Iteration springen darf",
     "oc_daempfung": "nur für den OC-Optimierer aus M2; MMA nutzt ihn nicht",
     "x_min": "untere Schranke der Entwurfsvariablen; nicht dasselbe wie E_min",

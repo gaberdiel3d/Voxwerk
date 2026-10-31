@@ -442,11 +442,8 @@ def _urteil_in_bericht(bericht: Bericht, urteil) -> None:
 def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
     """War der Entwurf beim Abbruch zulaessig?
 
-    **Das Abbruchkriterium fragt nicht danach.** Es sieht nach dem
-    Konzept auf Fortsetzung, Aenderung der Entwurfsvariablen und
-    Grauanteil; Volumen- und Festigkeitsbedingung gehen nicht ein. Ein
-    Lauf kann deshalb "konvergiert" melden und die Bedingung reissen.
-    Hier steht, ob das passiert ist.
+    **Die feste Iterationsgrenze fragt nicht danach.** Volumen- und
+    Festigkeitsbedingung werden deshalb gesondert ausgewiesen.
     """
     abschnitt = bericht.abschnitt("Zulässigkeit beim Abbruch")
     if befund is None:
@@ -455,9 +452,8 @@ def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
         return
 
     abschnitt.hinweis = (
-        "Das Abbruchkriterium sieht auf Änderung und Grauanteil, nicht auf die "
-        "Nebenbedingungen (so verlangt es das Konzept). Ob sie beim Abbruch "
-        "eingehalten waren, steht deshalb hier."
+        "Die feste Iterationsgrenze prueft keine Nebenbedingungen. Ob sie am "
+        "Laufende eingehalten waren, steht deshalb hier."
     )
     abschnitt.offen = not befund.zulaessig
     abschnitt.zeilen.append(
