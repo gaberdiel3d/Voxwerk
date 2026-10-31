@@ -105,6 +105,8 @@ def fuehre_stufenlauf_aus(
     konstanten: Konstanten | None = None,
     mit_festigkeit: bool = False,
     melde: Callable[[str], None] | None = None,
+    nach_stufe: Callable[[int, Stufe, Laufergebnis, Aufgabe], None] | None = None,
+    uebertragung: str = "naechster",
     **durchreichen,
 ) -> Laufergebnis:
     """Faehrt die Stufen nacheinander und gibt das Ergebnis der letzten.
@@ -141,6 +143,7 @@ def fuehre_stufenlauf_aus(
                 vorige_aufgabe.gitter,
                 aufgabe.gitter,
                 aufgabe.zonen.aktiv,
+                methode=uebertragung,
             )
         grenze = k.max_iterationen if stufe.iterationen is None else gefahren + stufe.iterationen
         sag(
@@ -175,6 +178,8 @@ def fuehre_stufenlauf_aus(
             f"  fertig nach Iteration {gefahren} ({ergebnis.ergebnis.abbruchgrund}), "
             f"Nachgiebigkeit {ergebnis.ergebnis.nachgiebigkeit:.6f}"
         )
+        if nach_stufe is not None:
+            nach_stufe(nummer, stufe, ergebnis, aufgabe)
 
     if ergebnis is None:  # pragma: no cover - `stufenfolge` liefert immer eine
         raise RuntimeError("Die Stufenfolge war leer; das darf nicht vorkommen.")

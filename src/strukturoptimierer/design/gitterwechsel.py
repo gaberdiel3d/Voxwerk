@@ -28,13 +28,17 @@ import numpy as np
 from strukturoptimierer.core.problem import Gitter
 
 
-def uebertrage_dichte(dichte: np.ndarray, von: Gitter, nach: Gitter) -> np.ndarray:
+def uebertrage_dichte(
+    dichte: np.ndarray, von: Gitter, nach: Gitter, methode: str = "naechster"
+) -> np.ndarray:
     """Das Dichtefeld von `von` auf das Gitter `nach`, Form (nach.nel,).
 
     Args:
         dichte: Das volle Dichtefeld des Quellgitters, Form (von.nel,).
         von: Das Gitter, auf dem gerechnet wurde.
         nach: Das Gitter, auf dem weitergerechnet wird.
+        methode: `naechster` für den bisherigen diskreten Übergang oder
+            `trilinear` für eine stetige Interpolation.
 
     Returns:
         Das Dichtefeld auf dem Zielgitter.
@@ -60,6 +64,18 @@ def uebertrage_dichte(dichte: np.ndarray, von: Gitter, nach: Gitter) -> np.ndarr
 
     # Vom Ort auf den Index des Quellgitters: Der Mittelpunkt des
     # Quellelements (i, j, k) liegt bei ursprung + (i + 0,5) * h.
+    if methode == "trilinear":
+        from scipy.ndimage import map_coordinates
+
+        orte = []
+        for achse, ursprung in enumerate(von.ursprung_mm):
+            orte.append((mitten[:, achse] - ursprung) / von.h_mm - 0.5)
+        return map_coordinates(
+            feld, np.asarray(orte[::-1]), order=1, mode="nearest", prefilter=False
+        )
+    if methode != "naechster":
+        raise ValueError(f"Unbekannte Methode '{methode}'.")
+
     indizes = []
     for achse, (anzahl, ursprung) in enumerate(
         (
@@ -76,7 +92,7 @@ def uebertrage_dichte(dichte: np.ndarray, von: Gitter, nach: Gitter) -> np.ndarr
 
 
 def start_aus_dichte(
-    dichte: np.ndarray, von: Gitter, nach: Gitter, aktiv: np.ndarray
+    dichte: np.ndarray, von: Gitter, nach: Gitter, aktiv: np.ndarray, methode: str = "naechster"
 ) -> np.ndarray:
     """Die Entwurfsvariablen der naechsten Stufe aus der vorigen Dichte.
 
@@ -89,7 +105,7 @@ def start_aus_dichte(
     Entwurfsentscheidung; sie zu uebertragen hiesse, eine Rundung des
     groben Gitters auf dem feinen festzuschreiben.
     """
-    uebertragen = uebertrage_dichte(dichte, von, nach)
+    uebertragen = uebertrage_dichte(dichte, von, nach, methode=methode)
     maske = np.asarray(aktiv, dtype=bool).ravel()
     if maske.size != nach.nel:
         raise ValueError(

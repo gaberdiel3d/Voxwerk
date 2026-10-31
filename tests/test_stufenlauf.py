@@ -148,3 +148,22 @@ class TestDerLaufUeberStufen:
         )
         gewoehnlich = fuehre_lauf_aus(quelle(1.0), konstanten=konstanten)
         assert np.allclose(ueber_stufen.ergebnis.dichte, gewoehnlich.ergebnis.dichte, atol=1e-9)
+
+    def test_nach_stufe_erhaelt_ergebnis_und_gitter(self):
+        from strukturoptimierer.optimize import Konstanten
+        from strukturoptimierer.optimize.stufen import fuehre_stufenlauf_aus
+
+        quelle, _ = self._quelle()
+        aufrufe = []
+        ergebnis = fuehre_stufenlauf_aus(
+            quelle,
+            1.0,
+            stufen=(Stufe(2.0, 2), Stufe(1.0, None)),
+            konstanten=Konstanten(max_iterationen=4),
+            nach_stufe=lambda nummer, stufe, lauf, aufgabe: aufrufe.append(
+                (nummer, stufe.voxelgroesse_mm, lauf, aufgabe.gitter)
+            ),
+        )
+        assert [a[:2] for a in aufrufe] == [(1, 2.0), (2, 1.0)]
+        assert aufrufe[-1][2] is ergebnis
+        assert aufrufe[-1][3].nel == ergebnis.ergebnis.dichte.size

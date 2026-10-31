@@ -95,6 +95,33 @@ class TestVerschobeneUrspruenge:
         assert np.allclose(aus, 0.8)
 
 
+class TestTrilineareInterpolation:
+    def test_dasselbe_gitter_gibt_dasselbe_feld(self):
+        g = _gitter(4, 1.0)
+        rng = np.random.default_rng(3)
+        dichte = rng.uniform(0.0, 1.0, g.nel)
+        assert np.allclose(uebertrage_dichte(dichte, g, g, methode="trilinear"), dichte)
+
+    def test_ein_gleichmaessiges_feld_bleibt_gleichmaessig(self):
+        grob = _gitter(2, 2.0)
+        fein = _gitter(4, 1.0)
+        assert np.allclose(
+            uebertrage_dichte(np.full(grob.nel, 0.37), grob, fein, methode="trilinear"),
+            0.37,
+        )
+
+    def test_zwischenwerte_liegens_am_richtigen_ort(self):
+        grob = Gitter(2, 1, 1, h_mm=2.0)
+        fein = Gitter(4, 1, 1, h_mm=1.0)
+        aus = uebertrage_dichte(np.array([1.0, 0.0]), grob, fein, methode="trilinear")
+        assert np.allclose(aus, [1.0, 0.75, 0.25, 0.0])
+
+    def test_eine_unbekannte_methode_wird_abgelehnt(self):
+        g = _gitter(2, 1.0)
+        with pytest.raises(ValueError, match="Methode"):
+            uebertrage_dichte(np.ones(g.nel), g, g, methode="unbekannt")
+
+
 class TestFehlerSindDeutsch:
     def test_eine_falsche_feldlaenge_wird_abgelehnt(self):
         grob = _gitter(2, 2.0)
