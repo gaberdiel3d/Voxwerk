@@ -302,13 +302,10 @@ def vergleich(konstanten: Konstanten, lage: str) -> int:
     # muesste ihn also finden oder etwas Besseres. Kommt er schlechter heraus,
     # stand mindestens ein Lauf nicht im Optimum.
     #
-    # **Die Aufloesung.** Nicht am Abbruchgrund festmachen: `abbruch_aenderung`
-    # misst max|drho| ueber alle Elemente, und einzelne Randelemente springen
-    # auch in einem fertigen Entwurf weiter (Fehler 26). Beide Laeufe enden
-    # deshalb regelmaessig an der Iterationsgrenze, obwohl die Nachgiebigkeit
-    # langst steht. Was zaehlt, ist, ob das Signal groesser ist als die
-    # Restschwankung -- und genau die misst `pruefe_konvergenz` schon, mit
-    # derselben Fensterbreite.
+    # **Die Aufloesung.** Nicht am Abbruchgrund festmachen: Beide Laeufe enden
+    # seit der festen Iterationsvorgabe immer an der Grenze. Was zaehlt, ist,
+    # ob das Signal groesser ist als die Restschwankung -- und genau die misst
+    # `pruefe_konvergenz` schon, mit derselben Fensterbreite.
     rauschen = max(restschwankung(lauf) for lauf in laeufe.values())
     print(
         f"  Restschwankung von c ueber die letzten {PRUEFFENSTER} Iterationen: "

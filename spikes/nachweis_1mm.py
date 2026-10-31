@@ -9,7 +9,7 @@ Gmsh hatte die 243.626 Dreiecke abgelehnt (zwei fast aufeinanderliegende
 Facetten, Winkel 4,99e-4 Grad). Mit der Vergröberung vor dem Vernetzen
 (`validation/netz_vergroebern.py`) soll er laufen.
 
-Aufruf: python spikes/nachweis_1mm.py <ergebnis.stl | dichte.npz> [mindestkante_mm]
+Aufruf: python spikes/nachweis_1mm.py <ergebnis.stl | dichte.npz> [mindestkante_mm] [loeser]
 
 Bei einer .npz wird das Netz erst aus dem Dichtefeld gebaut, mit derselben
 Nachbearbeitung wie im Lauf (Schwelle auf das Zielvolumen, Isoflaeche,
@@ -67,6 +67,7 @@ def main() -> int:
         nachgiebigkeit_voxel=None,
         auslastung_voxel=None,
         **kante,
+        loeser=sys.argv[3] if len(sys.argv) > 3 else "automatisch",
         melde=lambda text: print(text, flush=True),
     )
     print("\nErgebnis:", nachweis.als_text())

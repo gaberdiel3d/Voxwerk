@@ -165,8 +165,6 @@ def konstanten(iterationen: int, variante: str = "t1") -> Konstanten:
             strafexponent_ende=3.0,
             beta_start=1e-9,
             beta_ende=1e-9,
-            abbruch_aenderung=1e-3,
-            abbruch_grauanteil=1.0,  # ohne Projektion bleibt das Feld grau
         )
     # Die Stufen werden auf die Laufzeit gestreckt, damit die Fortsetzung
     # auch bei kurzen Laeufen rechtzeitig fertig ist.

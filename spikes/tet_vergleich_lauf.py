@@ -10,6 +10,7 @@ Gleiche Aufgabe, gleiche Entwurfskette, gleicher Überhangfilter. Verglichen
 wird die Zeit je Iteration und der Verlauf der Nachgiebigkeit.
 
 Aufruf: python spikes/tet_vergleich_lauf.py <voxel_mm> <tet_mm> <iterationen> <A|B|AB>
+        [dichte.npz] [--festigkeit]
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ def lauf_a(aufgabe, iterationen):
     return time.perf_counter() - t, lauf.ergebnis
 
 
-def lauf_b(aufgabe, aufbau, konfiguration, groesse, iterationen, ablage=None):
+def lauf_b(aufgabe, aufbau, konfiguration, groesse, iterationen, ablage=None, mit_festigkeit=False):
     from strukturoptimierer.optimize import Konstanten
     from strukturoptimierer.optimize.lauf import baue_entwurfskette
     from strukturoptimierer.optimize.schleife import optimiere
@@ -98,7 +99,15 @@ def lauf_b(aufgabe, aufbau, konfiguration, groesse, iterationen, ablage=None):
     t0 = time.perf_counter()
     kette = baue_entwurfskette(aufgabe)
     f = baue_tetfunktionale(
-        aufgabe, kette, knoten, tet, gesperrt, lasten, suche_grob=True, warmstart=True
+        aufgabe,
+        kette,
+        knoten,
+        tet,
+        gesperrt,
+        lasten,
+        suche_grob=True,
+        warmstart=True,
+        mit_festigkeit=mit_festigkeit,
     )
     print(
         f"  Operator und Abbildung: {f.tetoperator.ndof} Freiheitsgrade "
@@ -156,9 +165,11 @@ def main() -> int:
             flush=True,
         )
     if "B" in welche:
+        argumente = sys.argv[5:]
+        mit_festigkeit = "--festigkeit" in argumente
+        ablage = next((a for a in argumente if a != "--festigkeit"), None)
         print(f"== B: Tetraeder-FE {tet} mm P2 ==", flush=True)
-        ablage = sys.argv[5] if len(sys.argv) > 5 else None
-        dauer, e = lauf_b(aufgabe, aufbau, konf, tet, n, ablage)
+        dauer, e = lauf_b(aufgabe, aufbau, konf, tet, n, ablage, mit_festigkeit=mit_festigkeit)
         z = e.protokoll
         gefahren = len(z)
         print(
@@ -166,6 +177,12 @@ def main() -> int:
             f"c: {z[0].nachgiebigkeit:.4f} -> {z[-1].nachgiebigkeit:.4f} ({e.abbruchgrund})",
             flush=True,
         )
+        if e.festigkeit:
+            print(
+                f"  Festigkeit: G = {max(w.wert for w in e.festigkeit):.5f}, "
+                f"hoechste = {max(w.hoechste for w in e.festigkeit):.5f}",
+                flush=True,
+            )
     return 0
 
 

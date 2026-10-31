@@ -227,8 +227,6 @@ def konstanten(iterationen: int) -> Konstanten:
         strafexponent_ende=3.0,
         beta_start=1e-9,
         beta_ende=1e-9,
-        abbruch_aenderung=1e-3,
-        abbruch_grauanteil=1.0,  # ohne Projektion bleibt das Feld grau
     )
 
 
