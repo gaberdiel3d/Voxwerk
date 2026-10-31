@@ -201,8 +201,7 @@ class TestTetraeder:
     def test_adaptives_feld_verfeinert_lokal_und_spart_knoten(
         self, beispielteil: Path, tmp_path: Path
     ):
-        from strukturoptimierer.validation.adaptive_netz import schreibe_gmsh_pos
-        from strukturoptimierer.validation.gmsh import vernetze_tetraeder_adaptiv
+        from adaptive_netz import schreibe_gmsh_pos, vernetze_tetraeder_adaptiv
 
         stl = tmp_path / "teil.stl"
         vernetze_step_oberflaeche(beispielteil, stl, elementgroesse_mm=0.8)

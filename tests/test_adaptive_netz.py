@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
-from strukturoptimierer.validation.adaptive_netz import (
+from adaptive_netz import (
     Groessenfeld,
     Netzgroessen,
     schreibe_gmsh_pos,

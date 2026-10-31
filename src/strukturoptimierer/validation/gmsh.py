@@ -370,59 +370,6 @@ def vernetze_tetraeder(stl: Path | str, ziel_msh: Path | str, elementgroesse_mm:
     return ziel
 
 
-def vernetze_tetraeder_adaptiv(
-    stl: Path | str,
-    ziel_msh: Path | str,
-    groessenfeld_pos: Path | str,
-    min_kante_mm: float,
-    max_kante_mm: float,
-) -> Path:
-    """Füllt eine unveränderte STL-Haut mit einem räumlichen Größenfeld."""
-    quelle = Path(stl)
-    feld = Path(groessenfeld_pos)
-    if not quelle.is_file() or not feld.is_file():
-        raise FileNotFoundError("STL und Gmsh-Größenfeld müssen vorhanden sein.")
-    mindest = _pruefe_groesse(min_kante_mm)
-    groesste = _pruefe_groesse(max_kante_mm)
-    if mindest > groesste:
-        raise ValueError("Die Mindestkante darf nicht größer als die Höchstkante sein.")
-    ziel = Path(ziel_msh)
-    ziel.parent.mkdir(parents=True, exist_ok=True)
-
-    with tempfile.TemporaryDirectory(prefix="so_gmsh_") as ordner:
-        skript = Path(ordner) / "adaptiv.geo"
-        skript.write_text(
-            "Mesh.MeshSizeFromPoints = 0;\n"
-            "Mesh.MeshSizeFromParametricPoints = 0;\n"
-            "Mesh.MeshSizeFromCurvature = 0;\n"
-            "Mesh.MeshSizeExtendFromBoundary = 0;\n"
-            "Field[1] = PostView;\n"
-            "Field[1].ViewTag = 0;\n"
-            "Background Field = 1;\n"
-            f"Mesh.MeshSizeMin = {mindest:.17g};\n"
-            f"Mesh.MeshSizeMax = {groesste:.17g};\n"
-            f'Merge "{quelle.resolve().as_posix()}";\n'
-            f'Merge "{feld.resolve().as_posix()}";\n'
-            "Surface Loop(1) = {1};\n"
-            "Volume(1) = {1};\n",
-            encoding="ascii",
-        )
-        rufe_gmsh(
-            [str(skript), "-3", "-o", str(ziel.resolve()), "-format", "msh2", "-v", "1"],
-            ordner,
-        )
-    if not ziel.is_file():
-        raise RuntimeError(f"Gmsh hat kein Netz nach '{ziel}' geschrieben.")
-    knoten, tetraeder = lies_msh_tetraeder(ziel)
-    volumen = tetraedervolumen(knoten, tetraeder)
-    if np.any(volumen <= 1e-12):
-        raise RuntimeError(
-            f"Das adaptive Netz enthält {np.count_nonzero(volumen <= 1e-12)} degenerierte "
-            "Tetraeder; die FE-Rechnung wird nicht gestartet."
-        )
-    return ziel
-
-
 # --------------------------------------------------------------------------- #
 # MSH lesen
 # --------------------------------------------------------------------------- #

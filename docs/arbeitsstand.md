@@ -4053,9 +4053,12 @@ doppelte PARDISO-Zweige in `loese_tetraeder` zu einem; veraltete OCC-Aufrufe
 (`brepgprop_VolumeProperties`, `brepbndlib_Add`) ersetzt; eine Endlosschleife in
 `occ_step.py` (siehe 4). Nicht erledigt, zur Entscheidung:
 
-- `optimize/mtop.py` (174 Zeilen) und `validation/adaptive_netz.py` samt
-  `vernetze_tetraeder_adaptiv` werden nur von Tests und Spikes benutzt; beide Verfahren sind
-  nicht freigegeben. Entweder in die Spikes verschieben oder entfernen.
+- **Erledigt, auf Freigabe des Nutzers:** `optimize/mtop.py` und `validation/adaptive_netz.py`
+  samt `vernetze_tetraeder_adaptiv` (aus `validation/gmsh.py`) liegen jetzt als
+  `spikes/mtop.py` und `spikes/adaptive_netz.py`. Beide Verfahren sind nicht freigegeben und
+  wurden nur von Tests und Messskripten benutzt. Die Tests bleiben in `tests/` (`conftest.py`
+  legt `spikes/` auf den Suchpfad) und importieren jetzt `from mtop import ...` und
+  `from adaptive_netz import ...`. Frühere Abschnitte nennen noch die alten Pfade.
 - `fem/tetoperator.py` importiert private Namen aus `validation/tetraeder_fe.py`
   (`_VOIGT`, `_SCHUB_AB`): die Schichten laufen umgekehrt.
 - Die Option `trilinear` im Gitterwechsel gehört zu "Grob-zu-fein", das deaktiviert ist.

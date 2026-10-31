@@ -9,11 +9,11 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+from mtop import baue_mtop_funktionale
 
 from strukturoptimierer.config.lesen import lies_konfiguration
 from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
 from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-from strukturoptimierer.optimize.mtop import baue_mtop_funktionale
 from strukturoptimierer.optimize.schleife import Konstanten, _normierungen_von, optimiere
 
 

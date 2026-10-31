@@ -23,6 +23,12 @@ WURZEL = Path(__file__).resolve().parents[1]
 
 def main() -> int:
     import scipy.sparse.linalg as spl
+    from adaptive_netz import (
+        Netzgroessen,
+        schreibe_gmsh_pos,
+        vernetze_tetraeder_adaptiv,
+        zielkanten_aus_auslastung,
+    )
 
     from strukturoptimierer.config.lesen import lies_konfiguration
     from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
@@ -30,22 +36,13 @@ def main() -> int:
     from strukturoptimierer.strength.auswertung import NACHBARLAGEN
     from strukturoptimierer.strength.versagen import auslastung
     from strukturoptimierer.validation import am_netz as an
-    from strukturoptimierer.validation.adaptive_netz import (
-        Netzgroessen,
-        schreibe_gmsh_pos,
-        zielkanten_aus_auslastung,
-    )
     from strukturoptimierer.validation.festigkeit_netz import (
         glaette_im_radius,
         tetmittelpunkte,
         tetspannungen,
         tetvolumen,
     )
-    from strukturoptimierer.validation.gmsh import (
-        lies_msh_tetraeder,
-        vernetze_tetraeder,
-        vernetze_tetraeder_adaptiv,
-    )
+    from strukturoptimierer.validation.gmsh import lies_msh_tetraeder, vernetze_tetraeder
     from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
     from strukturoptimierer.validation.tetraeder_fe import baue_basis, steifigkeitsmatrix
 
