@@ -4074,12 +4074,24 @@ doppelte PARDISO-Zweige in `loese_tetraeder` zu einem; veraltete OCC-Aufrufe
 - **Fehler gefunden und behoben:** In `lies_occ_step` sprang eine Fläche ohne Dreiecke per
   `continue` vor `explorer.Next()` aus dem Rumpf. Die Schleife hätte sich endlos auf dieser
   Fläche gedreht. Der Test dazu schlug vorher fehl.
-- **Befund, nicht behoben:** Der Parameter `netzfeinheit_mm` wirkt beim OCC-Import an
-  gekrümmten Flächen nicht. Messung an einer Platte mit R10-Bohrung: 120 Dreiecke und
-  +0,065 % Volumenfehler für 0,5, 1, 2 und 3,4 mm, weil der feste Winkel von 0,5 rad die
-  Feinheit bestimmt. Bei 1 mm Voxelkante und kleinen Radien ist das hinnehmbar, bei großen
-  Radien nicht (Pfeilhöhe etwa 0,7 % des Radius). Vorschlag: die lineare Abweichung an die
-  Voxelkante binden. Das ändert die Haut jedes OCC-Imports und braucht deshalb eine Freigabe.
+- **Befund zur OCC-Haut, am selben Tag berichtigt:** Ich hatte zuerst geschrieben, die
+  Feinheit `netzfeinheit_mm` wirke an gekrümmten Flächen nicht. Das galt nur für eine
+  R10-Bohrung. Die Messung an Vollzylindern (Volumenfehler der Haut gegen das CAD-Volumen):
+
+  | Feinheit | R 10 | R 50 | R 100 |
+  |---|---:|---:|---:|
+  | 2,0 mm | −0,970 % | −0,970 % | −0,970 % |
+  | 1,0 mm | −0,970 % | −0,970 % | −0,641 % |
+  | 0,5 mm | −0,970 % | −0,641 % | −0,325 % |
+  | 0,25 mm | −0,970 % | −0,325 % | −0,166 % |
+
+  Zwei Kriterien greifen, das feinere gewinnt: der feste Winkel von 0,5 rad (relativer
+  Fehler konstant, Pfeilhöhe etwa 0,7 % des Radius, also 0,07 mm bei R10) und die lineare
+  Abweichung. Die tatsächliche Pfeilhöhe ist etwa die Hälfte des übergebenen Werts. Weil
+  `baue_aufgabe` die halbe Voxelkante übergibt, liegt die Haut höchstens etwa ein Viertel
+  Voxel von der Rundung entfernt. Der Testteil hat 3 Zylinderflächen und 12 Kreiskanten.
+  **Eine Änderung ist nicht nötig.** Die beiden Tests in `tests/test_occ_step.py` halten das
+  Verhalten fest (in der OCC-Umgebung).
 - Zurückgenommen: Meine Aussage vom 31.10.2026, die Prozesstrennung mache den Gmsh-
   Lizenzblocker kleiner, stimmt nicht. Die Gmsh-Urheber nennen die Integration in
   Closed-Source-Software ausdrücklich nicht erlaubt (`docs/stueckliste.md`); die Architektur
