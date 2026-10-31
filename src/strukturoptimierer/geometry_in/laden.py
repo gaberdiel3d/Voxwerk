@@ -232,25 +232,36 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
     # Zuerst die Einheit aus dem Dateitext; das bricht ab, wenn keine da ist.
     einheit, _faktor = lies_step_einheit(pfad)
 
-    # Das Volumen kommt aus dem CAD-Kern und ist damit genau -- nicht aus dem
-    # Netz, das durch die Facettierung schon abweicht.
-    kenndaten = lies_step_kenndaten(pfad)
-    if netzfeinheit_mm is None:
-        netzfeinheit_mm = kenndaten.diagonale_mm / 50.0
+    try:
+        import OCC.Core  # noqa: F401
 
-    # **Als MSH, nicht als STL.** Beide entstehen aus derselben
-    # Rechnung; das MSH führt zusätzlich je Dreieck seine CAD-Fläche
-    # mit. Siehe `flaechennummer` an `GeladeneGeometrie`.
-    with tempfile.TemporaryDirectory(prefix="so_step_") as ordner:
-        msh = Path(ordner) / "flaeche.msh"
-        vernetze_step_flaechen(pfad, msh, netzfeinheit_mm)
-        punkte, dreiecke, flaechennummer = lies_msh_dreiecke(msh)
+        from strukturoptimierer.validation.occ_step import lies_occ_step
+    except ImportError:
+        lies_occ_step = None  # type: ignore[assignment]
+
+    if lies_occ_step is not None:
+        punkte, dreiecke, flaechennummer, volumen, _ = lies_occ_step(pfad, netzfeinheit_mm)
+    else:
+        # Das Volumen kommt aus dem CAD-Kern und ist damit genau -- nicht aus dem
+        # Netz, das durch die Facettierung schon abweicht.
+        kenndaten = lies_step_kenndaten(pfad)
+        if netzfeinheit_mm is None:
+            netzfeinheit_mm = kenndaten.diagonale_mm / 50.0
+
+        # **Als MSH, nicht als STL.** Beide entstehen aus derselben
+        # Rechnung; das MSH führt zusätzlich je Dreieck seine CAD-Fläche
+        # mit. Siehe `flaechennummer` an `GeladeneGeometrie`.
+        with tempfile.TemporaryDirectory(prefix="so_step_") as ordner:
+            msh = Path(ordner) / "flaeche.msh"
+            vernetze_step_flaechen(pfad, msh, netzfeinheit_mm)
+            punkte, dreiecke, flaechennummer = lies_msh_dreiecke(msh)
+        volumen = kenndaten.volumen_mm3
 
     # **`process=False`**: Das Zusammenführen doppelter Knoten darf die
     # Reihenfolge der Dreiecke nicht verschieben -- sonst passen die
-    # Flächennummern nicht mehr dazu. Gmsh teilt die Knoten ohnehin
-    # schon (am Testteil 41.496 für 83.000 Dreiecke).
+    # Flächennummern nicht mehr dazu.
     netz = trimesh.Trimesh(vertices=punkte, faces=dreiecke, process=False)
+    netz.merge_vertices()
     if len(netz.faces) == 0:
         raise ValueError(f"Die Vernetzung von '{pfad.name}' ergab keine Dreiecke.")
     if netz.volume < 0:
@@ -262,7 +273,7 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
         einheit=einheit,
         einheit_quelle="aus der Datei gelesen",
         flaechennummer=flaechennummer,
-        cad_volumen_mm3=kenndaten.volumen_mm3,
+        cad_volumen_mm3=volumen,
     )
 
 
