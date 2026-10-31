@@ -206,6 +206,163 @@ class TestDieRandbedingungen:
             randbedingungen_am_netz(k, self._system(), self._basis(), toleranz_mm=2.0)
 
 
+def _gesperrte_knoten(gesperrt: np.ndarray) -> np.ndarray:
+    """Die Knoten hinter den gesperrten Freiheitsgraden (Freiheitsgrad = 3*Knoten + Richtung)."""
+    return np.unique(np.asarray(gesperrt) // 3)
+
+
+def _randknoten(basis) -> np.ndarray:
+    """Alle P2-Knoten, die auf einer Randfacette liegen (Ecken und Kantenmitten)."""
+    return np.unique(basis.get_dofs(basis.mesh.boundary_facets()).all() // 3)
+
+
+def _ebene(punkt, normale):
+    from strukturoptimierer.config.lesen import AuswahlAngabe
+
+    return AuswahlAngabe(
+        art="ebene",
+        werte={
+            "punkt_mm": np.asarray(punkt, dtype=float),
+            "normale": np.asarray(normale, dtype=float),
+        },
+    )
+
+
+class TestDieLagerregelIstDieFacettenregel:
+    """Lager = alle Knoten der Randfacetten, deren Mittelpunkt im Band liegt.
+
+    **Bis zum 31.10.2026 sperrte das Lager jeden P2-Knoten im Band**, auch
+    innere. Gemessen (docs/arbeitsstand.md, "Lagerregel, eigenes Gitter-Netz
+    und Verkaufsfrage"; spikes/rand_regel_vergleich.py): Diese Regel haengt
+    stark von der Toleranz ab, klemmt Innenknoten und verdeckt Unterschiede
+    zwischen Vernetzern (fTetWild klemmte 3.290 gegen 1.285 Knoten bei Gmsh).
+    Die Facettenregel ist von der Toleranz praktisch unabhaengig (0,5 gegen
+    0,3 mm: Gmsh +0,1 %, fTetWild +0,2 %).
+    """
+
+    _pruefstand = TestDieRandbedingungen()
+
+    def _basis(self):
+        return self._pruefstand._basis()
+
+    def _system(self):
+        return self._pruefstand._system()
+
+    def _mit_lager(self, auswahl):
+        k = self._pruefstand._konfiguration()
+        k.lager = (SimpleNamespace(name="lager", auswahl=auswahl),)
+        return k
+
+    def test_an_einer_aussenflaeche_genau_deren_knoten(self):
+        """Band 0,5 mm um x = 0 (Elementkante 2 mm): gesperrt sind genau die
+        P2-Knoten der Stirnflaeche, Ecken und Kantenmitten, in allen drei
+        Richtungen."""
+        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+
+        basis = self._basis()
+        gesperrt, _lasten = randbedingungen_am_netz(
+            self._mit_lager(_ebene((0, 0, 0), (-1, 0, 0))), self._system(), basis, 0.5
+        )
+        knoten = _gesperrte_knoten(gesperrt)
+        punkte = basis.doflocs.T[::3]
+        soll = np.flatnonzero(np.abs(punkte[:, 0]) < 1e-9)
+        np.testing.assert_array_equal(knoten, soll)
+        np.testing.assert_array_equal(
+            np.sort(gesperrt), np.sort(np.concatenate([3 * soll + r for r in range(3)]))
+        )
+
+    def test_ein_breites_band_klemmt_keine_innenknoten(self):
+        """Bei 2 mm (eine Elementkante) haette die alte Knotenregel die
+        Innenknoten bei x = 1 und x = 2 gesperrt. Die Facettenregel nimmt
+        dann zwar die Seitenfacetten der ersten Lage mit, aber keinen
+        Knoten im Inneren."""
+        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+
+        basis = self._basis()
+        gesperrt, _lasten = randbedingungen_am_netz(
+            self._mit_lager(_ebene((0, 0, 0), (-1, 0, 0))), self._system(), basis, 2.0
+        )
+        rand = _randknoten(basis)
+        assert set(_gesperrte_knoten(gesperrt).tolist()) <= set(rand.tolist())
+
+        # Der Test unterscheidet die Regeln: Im Band liegen Innenknoten.
+        punkte = basis.doflocs.T[::3]
+        innen = np.setdiff1d(np.arange(len(punkte)), rand)
+        assert np.any(punkte[innen, 0] <= 2.0)
+
+    def test_eine_ebene_durch_das_innere_sperrt_nur_randknoten(self):
+        """Die Ebene x = 10 durchschneidet den Quader. Die alte Regel sperrte
+        den ganzen Querschnitt, die neue nur die Knoten der Randfacetten,
+        deren Mittelpunkt naeher als 1 mm liegt (Seitenfacetten bei
+        x = 9,33 und 10,67)."""
+        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+
+        basis = self._basis()
+        gesperrt, _lasten = randbedingungen_am_netz(
+            self._mit_lager(_ebene((10, 0, 0), (1, 0, 0))), self._system(), basis, 1.0
+        )
+        knoten = _gesperrte_knoten(gesperrt)
+        rand = _randknoten(basis)
+        assert knoten.size > 0
+        assert set(knoten.tolist()) <= set(rand.tolist())
+
+        punkte = basis.doflocs.T[::3]
+        innen_im_schnitt = np.setdiff1d(np.flatnonzero(np.abs(punkte[:, 0] - 10.0) < 1e-9), rand)
+        assert innen_im_schnitt.size > 0
+        assert not set(innen_im_schnitt.tolist()) & set(knoten.tolist())
+
+    def test_die_toleranz_aendert_das_ergebnis_nicht(self):
+        """0,3 gegen 0,5 mm auf einem sauberen Netz: dieselben gesperrten
+        Freiheitsgrade und dieselbe Last."""
+        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+
+        basis = self._basis()
+        k = self._pruefstand._konfiguration()
+        g3, l3 = randbedingungen_am_netz(k, self._system(), basis, 0.3)
+        g5, l5 = randbedingungen_am_netz(k, self._system(), basis, 0.5)
+        np.testing.assert_array_equal(g3, g5)
+        assert set(l3) == set(l5) == {1}
+        np.testing.assert_array_equal(l3[1], l5[1])
+
+    def test_ein_lager_ohne_randfacette_wird_gemeldet(self):
+        """Die Ebene x = 10 trifft Knoten (das Netz reicht hin), aber keine
+        Randfacette hat ihren Mittelpunkt naeher als 0,3 mm. Dann gibt es
+        nichts zu lagern -- gemeldet mit Ursache, nicht still leer."""
+        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+
+        with pytest.raises(ValueError, match="Das Lager 'lager' trifft keine Randfläche") as info:
+            randbedingungen_am_netz(
+                self._mit_lager(_ebene((10, 0, 0), (1, 0, 0))), self._system(), self._basis(), 0.3
+            )
+        assert "Toleranz" in str(info.value)
+        assert "0.3" in str(info.value) or "0,3" in str(info.value)
+
+
+class TestDieProgrammkonstanteDesBandes:
+    """Das Band um Lager und Last ist eine feste interne Konstante.
+
+    Bis zum 31.10.2026 war es die Voxelkante `h`. Mit der Knotenregel hing
+    das Ergebnis daran; mit der Facettenregel nicht mehr, und dann gehoert
+    die Toleranz nicht an das Entwurfsgitter.
+    """
+
+    def test_sie_liegt_im_gemessenen_bereich(self):
+        """Gemessen sind 0,3 und 0,5 mm; beide geben dasselbe c (+0,1 bzw. +0,2 %)."""
+        from strukturoptimierer.validation.am_netz import RAND_TOLERANZ_MM
+
+        assert RAND_TOLERANZ_MM == pytest.approx(0.5)
+        assert 0.3 <= RAND_TOLERANZ_MM <= 0.5
+
+    def test_der_nachweis_benutzt_sie_statt_der_voxelkante(self):
+        import inspect
+
+        from strukturoptimierer.validation import am_netz
+
+        quelle = inspect.getsource(am_netz.nachweis_am_netz)
+        assert "randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)" in quelle
+        assert "randbedingungen_am_netz(konfiguration, system, basis, h)" not in quelle
+
+
 class TestFehlendeVergleichswerteSindKeineNullen:
     """Scheitert die Festigkeitspruefung, gibt es nichts zu vergleichen.
 

@@ -175,6 +175,25 @@ Wer es genauer braucht, setzt `mindestkante_mm`.
 ORDNUNG = 2
 """Quadratische Tetraeder. Lineare sind bei Biegung zu steif."""
 
+RAND_TOLERANZ_MM = 0.5
+"""Das Band um Lager und Last auf dem Tetraedernetz, in mm.
+
+Eine Randfacette gehört zur Auswahl, wenn ihr Mittelpunkt höchstens so weit
+entfernt liegt (siehe `randbedingungen_am_netz`).
+
+**Bis zum 31.10.2026 war das die Voxelkante `h`**, und das Lager sperrte jeden
+P2-Knoten im Band, auch innere. Gemessen am Bauteil aus `examples`
+(`spikes/rand_regel_vergleich.py`, docs/arbeitsstand.md, "Lagerregel, eigenes
+Gitter-Netz und Verkaufsfrage"): Mit dieser Regel hing c stark an der Toleranz,
+und sie klemmte bei fTetWild 3.290 statt 1.285 Knoten wie bei Gmsh -- sie
+verdeckte einen Teil des Abstands zwischen den Vernetzern. Mit der
+Facettenregel ändern 0,5 gegen 0,3 mm c um +0,1 % (Gmsh) und +0,2 % (fTetWild).
+
+**Gewählt sind 0,5 mm**, das obere Ende des gemessenen Bereichs: Es lässt der
+Facettierung der Haut am meisten Spiel, ohne dass das Ergebnis sich ändert.
+Gemessen ist das an **einem** Bauteil bei 1 mm Voxelkante.
+"""
+
 VORSCHRIFT_UNGEEICHT = (
     "Die Auswertevorschrift am Netz ist **nicht geeicht**. Gemessen am "
     "Testteil: Die Auslastung hängt kaum von der Netzfeinheit ab (0,849 bei "
@@ -317,14 +336,18 @@ def randbedingungen_am_netz(
     exakt stimmender Kräftesumme. Die Messung steht in
     `tests/test_lasteinleitung_netz.py`.
 
-    **Lager dagegen weiter auf Knoten.** Eine Lagerung ist keine
-    Flächenlast; gesperrt werden Freiheitsgrade, und die sitzen auf
-    Knoten.
+    **Das Lager sitzt auf denselben Randfacetten wie eine Last.** Gesperrt
+    werden alle Knoten (Ecken und Kantenmitten) der Randfacetten, deren
+    Mittelpunkt höchstens `toleranz_mm` von der Auswahl entfernt liegt, in
+    allen drei Richtungen. Bis zum 31.10.2026 sperrte das Lager jeden Knoten
+    im Band, auch innere; das Ergebnis hing dann an der Toleranz, und
+    Vernetzer mit mehr Knoten im Band wurden steifer gerechnet. Die
+    Messung steht bei `RAND_TOLERANZ_MM`.
 
     Raises:
-        ValueError: wenn eine Auswahl das Netz nicht trifft. Dann ist
-            der Nachweis nicht zu rechnen -- und das ist ein Befund
-            über das Bauteil, kein Fehler des Werkzeugs.
+        ValueError: wenn eine Auswahl das Netz oder keine Randfläche
+            trifft. Dann ist der Nachweis nicht zu rechnen -- und das ist
+            ein Befund über das Bauteil, kein Fehler des Werkzeugs.
     """
     from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
     from strukturoptimierer.validation.tetraeder_fe import (
@@ -338,9 +361,18 @@ def randbedingungen_am_netz(
     gesperrt: list[np.ndarray] = []
     for angabe in konfiguration.lager:
         auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Das Lager")
-        treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
-        if treffer.size == 0:
+        if not np.any(auswahl.abstand(punkte) <= toleranz_mm):
             raise ValueError(f"Das Lager '{angabe.name}' trifft das fertige Netz nicht.")
+        facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+        if facetten.size == 0:
+            raise ValueError(
+                f"Das Lager '{angabe.name}' trifft keine Randfläche des fertigen Netzes: "
+                f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                "(Toleranz) an der Auswahl. Entweder liegt die Auswahl im Inneren des "
+                "Bauteils, oder die Haut weicht dort weiter von ihr ab als die Toleranz "
+                "(Hautfehler, zu grobe Facettierung)."
+            )
+        treffer = np.unique(basis.get_dofs(facetten).all() // 3)
         gesperrt.extend(3 * treffer + richtung for richtung in range(3))
 
     lasten: dict[int, np.ndarray] = {}
@@ -467,12 +499,14 @@ def nachweis_am_netz(
     if grund is not None:
         return Netznachweis(grund=f"Gmsh ist nicht benutzbar ({grund})")
 
-    # **Zwei verschiedene Laengen, und sie waren bis zum 26.10.2026
-    # dieselbe.** `h` ist die Voxelkante -- sie bleibt die Toleranz, mit
-    # der Lager und Lasten auf dem Netz gesucht werden, denn sie
-    # beschreibt, wie genau das Voxelmodell die Geometrie kennt.
-    # `groesse` ist die Tetraederkante des Nachweises und richtet sich
-    # nach der gemessenen Genauigkeit (siehe `nachweisnetzgroesse`).
+    # **Drei verschiedene Laengen, und bis zum 26.10.2026 war alles eine.**
+    # `h` ist die Voxelkante; nach ihr richten sich Glaettungsradius und
+    # Ausnahmezone der Auswertung. `groesse` ist die Tetraederkante des
+    # Nachweises und richtet sich nach der gemessenen Genauigkeit (siehe
+    # `nachweisnetzgroesse`). Das Band, in dem Lager und Lasten auf dem Netz
+    # gesucht werden, ist seit dem 31.10.2026 fest (`RAND_TOLERANZ_MM`):
+    # Mit der Facettenregel haengt das Ergebnis nicht mehr daran, und dann
+    # gehoert es nicht an das Entwurfsgitter.
     h = aufgabe.gitter.h_mm
     groesse = nachweisnetzgroesse(h, mindestkante_mm)
     netzhinweis = ""
@@ -505,7 +539,7 @@ def nachweis_am_netz(
 
     try:
         basis = baue_basis(knoten, tetraeder, ordnung=ORDNUNG)
-        gesperrt, lasten = randbedingungen_am_netz(konfiguration, system, basis, h)
+        gesperrt, lasten = randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
     except ValueError as fehler:
         return Netznachweis(grund=str(fehler))
 

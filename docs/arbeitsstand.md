@@ -4297,3 +4297,24 @@ geprüft.
 - Projekt-Skills in `.claude/skills/`: `meilenstein-durchsicht`, `netzvergleich-spike`,
   `lizenzpruefung`. Ein Hook in `.claude/settings.local.json` (nicht eingecheckt) führt nach
   jedem Schreiben einer `.py`-Datei `ruff format` aus.
+
+### Umsetzung der Facettenregel (31.10.2026)
+
+Die Lagerregel des Nachweises am Netz ist auf die Facettenregel umgestellt
+(`RAND_TOLERANZ_MM = 0.5` in `validation/am_netz.py`, für Lager und Last; `docs/konzept.md`,
+Abschnitt Nachweis). Neue Tests in `tests/test_nachweis_am_netz.py`; kein bestehender Sollwert
+hat sich geändert. Gemessen ist die Regel an **einem** Bauteil bei 1 mm Voxelkante, die
+Übertragbarkeit auf andere Bauteile und gröbere Häute ist Annahme [A].
+
+Vorgemerkt:
+
+- Die internen Konstanten des Nachweises (`RAND_TOLERANZ_MM`, `NACHWEIS_MINDESTKANTE_MM`,
+  `ANTEIL_VOXELKANTE`) stehen noch nicht im Bericht (Abschnitt „Interne Konstanten" listet nur
+  Optimierer-Konstanten), obwohl CLAUDE.md das verlangt.
+- Die Warnschwelle `ANTEIL_VOXELKANTE` (0,5·h) passt nicht zum festen Band: Bei grober Voxelkante
+  (h = 2 mm) liegt die Haut 0,5 bis 1 mm von der Auswahl entfernt ohne Warnung, der Nachweis
+  wird dann aber mit Begründung nicht gerechnet.
+- Spike-Docstrings (`rand_toleranz.py`, `rand_regel_vergleich.py`) sprechen noch von der „Regel
+  des Programms" im alten Sinn; wer sie neu laufen lässt, misst die neue Regel.
+- Konzept „Ebene 3" beschreibt noch CalculiX mit DISTRIBUTING COUPLING, gerechnet wird mit
+  scikit-fem (schon vorher so).
