@@ -4318,3 +4318,8 @@ Vorgemerkt:
   des Programms" im alten Sinn; wer sie neu laufen lässt, misst die neue Regel.
 - Konzept „Ebene 3" beschreibt noch CalculiX mit DISTRIBUTING COUPLING, gerechnet wird mit
   scikit-fem (schon vorher so).
+
+Nachtrag zum Rohr bei h = 0,6 mm: Gmsh 0,9916 der Theorie (177.632 Tetraeder, q_min 0,003, also
+wieder Splitter); fTetWild (580.772 Tetraeder) und das eigene Gitter (338.748) sind **nicht
+bewertet**, weil PARDISO bei dieser Größe mit Fehler −2 abbricht (Speicher). Die
+Konvergenzreihe des Gitters endet deshalb bei 0,8 mm (+1,6 %).
