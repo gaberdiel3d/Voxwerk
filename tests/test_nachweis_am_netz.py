@@ -336,6 +336,51 @@ class TestDieLagerregelIstDieFacettenregel:
             )
         assert "Toleranz" in str(info.value)
         assert "0.3" in str(info.value) or "0,3" in str(info.value)
+        assert "geschützten Bereich" in str(info.value)
+
+
+class TestEineHautNebenDemBand:
+    """Die Haut liegt weiter als das Band, aber naeher als die halbe Voxelkante.
+
+    Dann warnt die Erreichbarkeitspruefung nicht (Grenze 0,5 h, sie misst das
+    gedruckte Teil), und der Nachweis findet die Auswahl nicht. **Sein Grund
+    ist die einzige Meldung** -- er muss Toleranz und Abhilfe selbst nennen.
+    Bis zum 01.11.2026 stand dort nur "trifft das fertige Netz nicht".
+    """
+
+    _pruefstand = TestDieRandbedingungen()
+
+    def _rechne(self, k):
+        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+
+        return randbedingungen_am_netz(
+            k, self._pruefstand._system(), self._pruefstand._basis(), 0.5
+        )
+
+    def test_ein_lager_0_7_mm_neben_der_haut(self):
+        k = self._pruefstand._konfiguration()
+        k.lager = (SimpleNamespace(name="links", auswahl=_ebene((-0.7, 0, 0), (-1, 0, 0))),)
+        with pytest.raises(
+            ValueError, match="Das Lager 'links' trifft das fertige Netz nicht"
+        ) as info:
+            self._rechne(k)
+        text = str(info.value)
+        assert "0.5 mm" in text and "Toleranz" in text
+        assert "geschützten Bereich" in text
+
+    def test_eine_kraft_0_7_mm_neben_der_haut(self):
+        k = self._pruefstand._konfiguration()
+        kraft = k.kraefte[0]
+        k.kraefte = (
+            SimpleNamespace(**{**vars(kraft), "auswahl": _ebene((20.7, 0, 0), (1, 0, 0))}),
+        )
+        with pytest.raises(
+            ValueError, match="Die Kraft 'rechts' trifft das fertige Netz nicht"
+        ) as info:
+            self._rechne(k)
+        text = str(info.value)
+        assert "0.5 mm" in text and "Toleranz" in text
+        assert "geschützten Bereich" in text
 
 
 class TestDieProgrammkonstanteDesBandes:

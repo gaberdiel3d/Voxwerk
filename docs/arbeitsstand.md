@@ -4328,18 +4328,36 @@ Konvergenzreihe des Gitters endet deshalb bei 0,8 mm (+1,6 %).
 
 - Die Nachweis-Konstanten stehen jetzt im Bericht (`validation/am_netz.interne_konstanten`,
   Werte aus den Modulkonstanten gelesen) und im Konzept.
-- Die Warnschwelle ist durch das Band gedeckelt: `warngrenze_mm = min(ANTEIL_VOXELKANTE * h,
-  RAND_TOLERANZ_MM)`. Dass ohne Eckpunkt im Band auch kein Facettenmittelpunkt darin liegt, ist
-  Annahme [A], nicht gemessen; nicht jedes Scheitern des Nachweises wird vorher gewarnt.
+- Die Warnschwelle war kurz durch das Band gedeckelt (`min(ANTEIL_VOXELKANTE * h,
+  RAND_TOLERANZ_MM)`); das wurde am selben Tag zurückgenommen, siehe „Deckel zurückgenommen".
 - Volle Suite: 2361 bestanden, 1 übersprungen (OCC fehlt in der Umgebung `so`).
 
 Weiter vorgemerkt:
 
-- Die Warnung beanstandet den Lauf bei Abweichung 0,5 bis 1 mm (h ≥ 1 mm) jetzt auch mit
-  `--kein-nachweis`; ob das gewollt ist, ist offen.
-- Der Warntext („ein anderes Bauteil als das gedruckte") wurde für Lücken von 2 mm geschrieben
-  und ist für 0,5 bis 1 mm womöglich zu stark.
 - Nachweis-Konstanten noch nicht im Bericht: `ZIELZAHL_TOLERANZ`, `VOLUMENGRENZE`
   (`validation/netz_vergroebern.py`), `NACHBARLAGEN`; Festigkeitskonstanten stehen nur in der
   Prüfansicht.
 - Die neuen Bericht-Zeilen fehlen im Sprachkatalog (`ui/sprache.py`).
+
+### Deckel der Warnschwelle zurückgenommen (01.11.2026)
+
+Der Deckel war ein Fehler: Die Warnung misst, ob das **gedruckte** Teil die Auswahl erreicht
+(Eckpunkte von `ergebnis.stl`), das ist unabhängig vom Band des Nachweises. Der Deckel
+beanstandete auch Läufe mit `--kein-nachweis`, und scheitert der Nachweis am Band, meldet er
+das selbst. Die Schwelle ist wieder `ANTEIL_VOXELKANTE * h` (0,5 · h). Die Meldungen des
+Nachweises nennen jetzt Toleranz und Abhilfe („als geschützten Bereich markieren").
+
+Gemessen, warum man das Band nicht einfach weiter macht (Facettenregel, c am Bauteil, Netz
+3 mm; `spikes/rand_regel_vergleich.py`):
+
+| Band (mm) | 0,3 | 0,5 | 0,75 | 1,0 | 1,5 |
+|---|---|---|---|---|---|
+| Gmsh | 8,383 | 8,377 | 8,264 | 8,244 | 8,227 |
+| fTetWild | 9,059 | 9,040 | 8,963 | 8,878 | 8,797 |
+
+Ab 0,75 mm verschiebt sich c um 0,9 bis 2,7 %, das Band bleibt bei 0,5 mm. Der Warntext blieb
+unverändert, weil es den Zwischenbereich (Abstand 0,5 mm bis 0,5 · h) für die Warnung nicht mehr
+gibt. Gemessen an einem Bauteil.
+
+Weiter vorgemerkt: die Konstanten unter „Folgepunkte erledigt" oben (netz_vergroebern,
+`NACHBARLAGEN`, Sprachkatalog).

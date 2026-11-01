@@ -54,43 +54,31 @@ Netz (Voxelkante 2 mm), im guten 0,000 mm. Dazwischen ist viel Platz;
 die halbe Voxelkante trennt beide sicher und meldet nicht bei jeder
 Facettierung.
 
-**Seit dem 01.11.2026 höchstens das Band des Nachweises**
-(`RAND_TOLERANZ_MM`, siehe `warngrenze_mm`). Bis dahin galt die halbe
-Voxelkante allein; bei h = 2 mm wurde erst ab 1 mm gewarnt. Der Nachweis
-am Tetraedernetz sucht Lager und Last aber seit dem 31.10.2026 in einem
-festen Band von 0,5 mm. Lag die Haut 0,5 bis 1 mm neben der Auswahl,
-schwieg die Warnung, und der Nachweis wurde mit "trifft keine Randfläche"
-nicht gerechnet.
+**Unabhängig vom Band des Nachweises** (`RAND_TOLERANZ_MM`). Die Warnung
+misst, ob das *gedruckte* Bauteil die Auswahl nach Binarisierung und
+Glättung noch erreicht -- gemessen am kleinsten Abstand eines Eckpunkts
+des fertigen Netzes (`ergebnis.stl`) zur Auswahl. Was dort sinnvoll zu
+melden ist, begrenzt die Voxelauflösung, nicht der Nachweis; sie gilt
+deshalb auch für Läufe ohne Nachweis.
 
-**Was gemessen wird, bleibt dasselbe:** der kleinste Abstand eines
-Eckpunkts des fertigen Netzes (`ergebnis.stl`) zur Auswahl. Der Nachweis
-prüft etwas anderes, nämlich die Mittelpunkte der Randfacetten des
-Tetraedernetzes, das aus einer vergröberten Kopie entsteht. Liegt kein
-Eckpunkt im Band, liegt in der Regel auch kein Facettenmittelpunkt darin
--- **angenommen, nicht gemessen** [A]: Eine Facette, die die Auswahl
-schneidet, kann mit dem Mittelpunkt näher liegen als mit allen Ecken, und
-die Vergröberung verschiebt Punkte. Die Umkehrung gilt nicht. Die Warnung
-kommt also im gemeldeten Fall (Haut 0,5 bis 1 mm daneben), bevor das Band
-reißt, aber nicht jedes Scheitern des Nachweises wird vorher gemeldet --
-das meldet der Nachweis selbst, mit Grund.
+Vom 01.11.2026 an war die Grenze kurz durch das Band gedeckelt, damit die
+Warnung käme, bevor der Nachweis die Auswahl nicht mehr findet. Das war
+ein Fehler: Der Deckel beanstandete auch Läufe mit `--kein-nachweis`, und
+scheitert der Nachweis am Band (Haut weiter als `RAND_TOLERANZ_MM` von der
+Auswahl), meldet er das selbst, mit Toleranz und Abhilfe (siehe
+`randbedingungen_am_netz`). Das Band stattdessen weiter zu machen ist
+gemessen schlechter (siehe `RAND_TOLERANZ_MM`).
 """
 
+ABHILFE = (
+    "Abhilfe: die Fläche als geschützten Bereich markieren -- im Fenster genügt "
+    "ein Offset beim Markieren."
+)
+"""Was gegen eine Auswahl neben dem gedruckten Teil hilft.
 
-def warngrenze_mm(voxelkante_mm: float, anteil: float = ANTEIL_VOXELKANTE) -> float:
-    """Ab welchem Abstand zum fertigen Netz gewarnt wird, in mm.
-
-    `anteil * voxelkante_mm`, aber nie mehr als `RAND_TOLERANZ_MM`: Die
-    Warnung soll kommen, bevor der Nachweis die Auswahl nicht mehr findet
-    (Begründung bei `ANTEIL_VOXELKANTE`).
-
-    Raises:
-        ValueError: bei unbrauchbarer Voxelkante.
-    """
-    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
-        raise ValueError(
-            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
-        )
-    return min(float(anteil) * float(voxelkante_mm), float(RAND_TOLERANZ_MM))
+Begründung im Modulkopf ("Die Abhilfe steht im Programm"). Steht bei der
+Warnung und bei jedem Grund, aus dem der Nachweis eine Auswahl nicht findet.
+"""
 
 
 @dataclass(frozen=True)
@@ -114,9 +102,7 @@ class Erreichbarkeit:
             f"entfernt (Grenze {self.grenze_mm:.3f} mm). Das gedruckte Bauteil reicht dort "
             "nicht hin: Die Binarisierung hat das graue Material an der Einleitung "
             "weggeschnitten, die Glättung die Fläche weiter eingezogen. **Die Rechnung "
-            "gilt damit für ein anderes Bauteil als das gedruckte.** Abhilfe: die Fläche "
-            "als geschützten Bereich markieren -- im Fenster genügt ein Offset beim "
-            "Markieren."
+            f"gilt damit für ein anderes Bauteil als das gedruckte.** {ABHILFE}"
         )
 
 
@@ -135,22 +121,26 @@ def pruefe_erreichbarkeit(
         system: Das Druckkoordinatensystem des Aufbaus.
         netz: Das fertige Dreiecksnetz, im Druckkoordinatensystem.
         voxelkante_mm: Für die Grenze.
-        anteil: Anteil der Voxelkante, ab dem gewarnt wird; gedeckelt durch
-            `RAND_TOLERANZ_MM` (siehe `warngrenze_mm`).
+        anteil: Anteil der Voxelkante, ab dem gewarnt wird.
 
     Returns:
         Je Lager und Kraft ein Befund, in der Reihenfolge der Datei.
 
     Raises:
-        ValueError: wenn das Netz keine Punkte hat.
+        ValueError: wenn das Netz keine Punkte hat oder die Voxelkante
+            unbrauchbar ist.
     """
     from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
 
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(
+            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
+        )
     punkte = np.asarray(netz.vertices, dtype=np.float64)
     if punkte.size == 0:
         raise ValueError("Das Netz hat keine Punkte; daran lässt sich nichts messen.")
 
-    grenze = warngrenze_mm(voxelkante_mm, anteil)
+    grenze = float(anteil) * float(voxelkante_mm)
     befunde: list[Erreichbarkeit] = []
     for art, angaben in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte)):
         for angabe in angaben:
@@ -230,6 +220,13 @@ Facettenregel ändern 0,5 gegen 0,3 mm c um +0,1 % (Gmsh) und +0,2 % (fTetWild).
 **Gewählt sind 0,5 mm**, das obere Ende des gemessenen Bereichs: Es lässt der
 Facettierung der Haut am meisten Spiel, ohne dass das Ergebnis sich ändert.
 Gemessen ist das an **einem** Bauteil bei 1 mm Voxelkante.
+
+**Weiter ist gemessen schlechter.** Facettenregel, c am Bauteil bei 3 mm
+Netz (`spikes/rand_regel_vergleich.py`), Band 0,3 / 0,5 / 0,75 / 1,0 / 1,5 mm:
+Gmsh 8,383 / 8,377 / 8,264 / 8,244 / 8,227, fTetWild 9,059 / 9,040 / 8,963 /
+8,878 / 8,797. Ab 0,75 mm verschiebt sich c um 0,9 bis 2,7 %. Eine Auswahl,
+die die Haut um mehr als das Band verfehlt, meldet `randbedingungen_am_netz`
+mit Abhilfe, statt sie mit einem breiteren Band zu suchen.
 """
 
 VORSCHRIFT_UNGEEICHT = (
@@ -400,7 +397,10 @@ def randbedingungen_am_netz(
     for angabe in konfiguration.lager:
         auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Das Lager")
         if not np.any(auswahl.abstand(punkte) <= toleranz_mm):
-            raise ValueError(f"Das Lager '{angabe.name}' trifft das fertige Netz nicht.")
+            raise ValueError(
+                f"Das Lager '{angabe.name}' trifft das fertige Netz nicht: Kein Knoten "
+                f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
+            )
         facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
         if facetten.size == 0:
             raise ValueError(
@@ -408,7 +408,7 @@ def randbedingungen_am_netz(
                 f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
                 "(Toleranz) an der Auswahl. Entweder liegt die Auswahl im Inneren des "
                 "Bauteils, oder die Haut weicht dort weiter von ihr ab als die Toleranz "
-                "(Hautfehler, zu grobe Facettierung)."
+                f"(Hautfehler, zu grobe Facettierung). Im zweiten Fall: {ABHILFE}"
             )
         treffer = np.unique(basis.get_dofs(facetten).all() // 3)
         gesperrt.extend(3 * treffer + richtung for richtung in range(3))
@@ -418,12 +418,17 @@ def randbedingungen_am_netz(
         auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Kraft")
         treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
         if treffer.size == 0:
-            raise ValueError(f"Die Kraft '{angabe.name}' trifft das fertige Netz nicht.")
+            raise ValueError(
+                f"Die Kraft '{angabe.name}' trifft das fertige Netz nicht: Kein Knoten "
+                f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
+            )
         facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
         if facetten.size == 0:
             raise ValueError(
-                f"Die Kraft '{angabe.name}' trifft keine Randfläche des fertigen Netzes. "
-                "Eine Flächenlast braucht eine Fläche, auf der sie angreift."
+                f"Die Kraft '{angabe.name}' trifft keine Randfläche des fertigen Netzes: "
+                f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                "(Toleranz) an der Auswahl. Eine Flächenlast braucht eine Fläche, auf der "
+                f"sie angreift. {ABHILFE}"
             )
         vektor = flaechenlast_aus_auswahl(
             basis,
@@ -506,14 +511,13 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
         ValueError: bei unbrauchbarer Voxelkante.
     """
     kante = nachweisnetzgroesse(voxelkante_mm, NACHWEIS_MINDESTKANTE_MM)
-    grenze = warngrenze_mm(voxelkante_mm, ANTEIL_VOXELKANTE)
+    grenze = ANTEIL_VOXELKANTE * voxelkante_mm
     return {
         "Warnschwelle Lager und Kräfte am Netz": (
-            f"{ANTEIL_VOXELKANTE:g} x Voxelkante, höchstens {RAND_TOLERANZ_MM:g} mm "
-            f"(hier {grenze:.3g} mm)",
+            f"{ANTEIL_VOXELKANTE:g} x Voxelkante (hier {grenze:.3g} mm)",
             "ANTEIL_VOXELKANTE: Liegt eine Auswahl weiter vom fertigen Netz entfernt, "
-            "warnt der Lauf und beanstandet das Ergebnis; gedeckelt durch das Band des "
-            "Nachweises, damit die Warnung kommt, bevor er die Auswahl nicht mehr findet.",
+            "erreicht das gedruckte Teil sie nicht; der Lauf warnt und beanstandet das "
+            "Ergebnis. Unabhängig vom Band des Nachweises, auch ohne Nachweis.",
         ),
         "Mindestkante des Nachweisnetzes": (
             f"{NACHWEIS_MINDESTKANTE_MM:g} mm (hier {kante:g} mm)",

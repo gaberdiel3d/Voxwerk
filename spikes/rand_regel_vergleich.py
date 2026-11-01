@@ -9,7 +9,10 @@ gesperrten Freiheitsgraden und in der Lastfläche.
     facette  alle Knoten der Randfacetten, deren Mittelpunkt im Band liegt
 
 Die Last nimmt jeweils die Randfacetten im selben Band. Maßstab einer guten Regel: Gmsh und
-fTetWild liegen eng beieinander, und c ändert sich mit der Netzgröße wenig.
+fTetWild liegen eng beieinander, und c ändert sich mit der Netzgröße wenig. Die weiteren
+Bänder der Facettenregel zeigen, dass c ab 0,75 mm um 0,9 bis 2,7 % abweicht (Bauteil, Netz
+3 mm; Gmsh 8,383/8,377/8,264/8,244/8,227, fTetWild 9,059/9,040/8,963/8,878/8,797 bei
+0,3/0,5/0,75/1,0/1,5 mm).
 
 Aufruf (Umgebung mit pypardiso):
     python spikes/rand_regel_vergleich.py <ausgabe.json> <name=netz.npz>...
@@ -35,6 +38,9 @@ REGELN = [
     ("rand_0.3", "rand", 0.3),
     ("facette_0.5", "facette", 0.5),
     ("facette_0.3", "facette", 0.3),
+    ("facette_0.75", "facette", 0.75),
+    ("facette_1.0", "facette", 1.0),
+    ("facette_1.5", "facette", 1.5),
 ]
 
 
