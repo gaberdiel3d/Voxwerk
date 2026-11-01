@@ -4467,3 +4467,64 @@ Installer ausliefern; (b) SAC-Lauf auf einem Rechner im Erzwingen-Modus; (c) die
 (d) `docs/umgebung.md` und `docs/befunde.md` enthalten Gmsh-/pythonocc-Messprotokolle
 (historisch, unverändert); (e) die Umgebung `so_occ_venv` wird nicht mehr gebraucht, Gmsh bleibt
 in `so` für die Spikes installiert und darf nicht in die Auslieferung.
+
+## Ende-zu-Ende-Lauf mit dem neuen Stapel, 1 mm (01.11.2026)
+
+Programm so, wie es nach den Änderungen vom 01.11. ausgeliefert würde: Facettenregel am Lager,
+Nachweis mit fTetWild, STEP über OCP, kein Gmsh im Produkt. Eingabe `examples/Test 1.step`
+(Konfiguration wie `examples/.lauf_claude.yaml`, Voxel 1 mm, 50 % Massenreduktion), PARDISO,
+Ryzen 5 3600 mit 24 GB. Ein Lauf, keine Wiederholung.
+
+### Gemessen
+
+| | Lauf vom 29.10. (frische Hierarchie) | Lauf vom 01.11. |
+|---|---:|---:|
+| Elemente / freie Freiheitsgrade | 318.087 / 1,0 Mio. | 318.087 / 1.004.676 |
+| Gesamtzeit Optimierung, 150 Iterationen | 12.505 s (3,47 h) | 10.836 s (180,6 min) |
+| mittlere Zeit je Iteration | rund 83 s | rund 72 s |
+| Nachgiebigkeit im Voxelmodell (N·mm) | 8,7940 | 8,7961 |
+| Volumenanteil | 0,49998 | 0,49999 |
+| Grauanteil | 3,66 % | 3,76 % |
+| höchste Auslastung (Optimierungsmodell) | 0,0475 | 0,047 |
+
+Nachbearbeitung und Prüfung (nur 01.11.):
+
+- Nachgiebigkeit 5,552 → 8,796 N·mm (1,58-fach weicher), Masse 289,96 → 147,93 g.
+- Nach der Schwelle und dem Einsetzen der CAD-Geometrie: Netzvolumen 140.133 mm³ gegen 140.888 mm³
+  Ziel (−0,5 %), Masse 147,14 g.
+- Festigkeitsprüfung am binarisierten Ergebnis: Auslastung 0,047 (Bereich 0,046 bis 0,054 über die
+  drei Materialwerte). Die Kennwerte sind **angesetzt**, nicht gemessen: keine belastbare Aussage.
+
+Nachweis am fertigen Netz (fTetWild, Kante 2 mm, mit Vergröberung):
+
+| | Voxelmodell | Netz | Abweichung |
+|---|---:|---:|---:|
+| Nachgiebigkeit (N·mm) | 8,74 | 9,034 | +3,37 % |
+| Auslastung | 0,0472 | 0,0564 | +19,5 % |
+
+196.234 Tetraeder, 898.356 Freiheitsgrade, 575,8 s (Vernetzen und Lösen zusammen; die
+Aufteilung gibt die Ausgabe nicht her).
+
+Urteil: **beanstandet**. Schritte Nachbearbeitung, Netzprüfung, Erreichbarkeit, Festigkeit und
+Netznachweis bestanden. Beanstandet sind eine Brückenstelle und 0,71 % der geschnittenen Fläche
+unter der Mindestdicke von 3 mm (371 Stellen in 375 Schichten).
+
+### Einordnung
+
+- **Gemessen:** Die Laufzeit je Iteration liegt 13 % unter dem Lauf vom 29.10.; die Nachgiebigkeit
+  stimmt auf 0,03 % überein. Ob der Zeitgewinn vom Programm oder von der Rechnerlast kommt, ist
+  **nicht getrennt** (ein Lauf je Stand, kein Wiederholungslauf).
+- **Gemessen, bestätigt:** Nachgiebigkeit (+3,37 %) und Auslastung (0,0564) des Nachweises
+  liegen im Bereich der drei fTetWild-Läufe vom selben Tag (c +2,6 bis +2,8 %, Auslastung 0,055 bis
+  0,056). Der Wert gegen das Voxelmodell ist hier auf die eingesetzte CAD-Geometrie (8,74) bezogen,
+  nicht auf 8,80485 wie in der früheren Tabelle; die Prozentzahlen sind deshalb nur ungefähr
+  vergleichbar.
+- **Nicht geklärt:** Der Faktor 3,5 der Auslastung zwischen Gmsh (0,195) und fTetWild (0,055) ist
+  weiter ohne Ursache. Dieser Lauf zeigt nur, dass fTetWild stabil bei 0,055 bis 0,056 liegt und
+  gegen das Voxelmodell (0,047) um 19,5 % höher. Welcher Wert dem Bauteil näher kommt, entscheidet
+  erst eine unabhängige Referenz (CalculiX am Bauteil, vorgemerkt).
+- **Nicht geklärt:** Die Brücken- und Mindestdickenbeanstandung. Sie ist am Beispielbauteil
+  schon im 3-mm-Lauf aufgetreten (2 Brücken, 1,11 %) und bei 1 mm kleiner; ob das Bauteil oder die
+  Prüfung die Ursache ist, ist nicht untersucht.
+- Der Nachweis bleibt mit der Warnung des Programms versehen: Vorschrift (Glättung R = h, Zone 3h)
+  für fTetWild nicht geeicht, fTetWild nicht deterministisch (Streuung der Auslastung ±0,9 %).
