@@ -53,7 +53,44 @@ Gemessen: Im schlechten Fall lagen 2,18 mm zwischen Lagerfläche und
 Netz (Voxelkante 2 mm), im guten 0,000 mm. Dazwischen ist viel Platz;
 die halbe Voxelkante trennt beide sicher und meldet nicht bei jeder
 Facettierung.
+
+**Seit dem 01.11.2026 höchstens das Band des Nachweises**
+(`RAND_TOLERANZ_MM`, siehe `warngrenze_mm`). Bis dahin galt die halbe
+Voxelkante allein; bei h = 2 mm wurde erst ab 1 mm gewarnt. Der Nachweis
+am Tetraedernetz sucht Lager und Last aber seit dem 31.10.2026 in einem
+festen Band von 0,5 mm. Lag die Haut 0,5 bis 1 mm neben der Auswahl,
+schwieg die Warnung, und der Nachweis wurde mit "trifft keine Randfläche"
+nicht gerechnet.
+
+**Was gemessen wird, bleibt dasselbe:** der kleinste Abstand eines
+Eckpunkts des fertigen Netzes (`ergebnis.stl`) zur Auswahl. Der Nachweis
+prüft etwas anderes, nämlich die Mittelpunkte der Randfacetten des
+Tetraedernetzes, das aus einer vergröberten Kopie entsteht. Liegt kein
+Eckpunkt im Band, liegt in der Regel auch kein Facettenmittelpunkt darin
+-- **angenommen, nicht gemessen** [A]: Eine Facette, die die Auswahl
+schneidet, kann mit dem Mittelpunkt näher liegen als mit allen Ecken, und
+die Vergröberung verschiebt Punkte. Die Umkehrung gilt nicht. Die Warnung
+kommt also im gemeldeten Fall (Haut 0,5 bis 1 mm daneben), bevor das Band
+reißt, aber nicht jedes Scheitern des Nachweises wird vorher gemeldet --
+das meldet der Nachweis selbst, mit Grund.
 """
+
+
+def warngrenze_mm(voxelkante_mm: float, anteil: float = ANTEIL_VOXELKANTE) -> float:
+    """Ab welchem Abstand zum fertigen Netz gewarnt wird, in mm.
+
+    `anteil * voxelkante_mm`, aber nie mehr als `RAND_TOLERANZ_MM`: Die
+    Warnung soll kommen, bevor der Nachweis die Auswahl nicht mehr findet
+    (Begründung bei `ANTEIL_VOXELKANTE`).
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(
+            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
+        )
+    return min(float(anteil) * float(voxelkante_mm), float(RAND_TOLERANZ_MM))
 
 
 @dataclass(frozen=True)
@@ -98,7 +135,8 @@ def pruefe_erreichbarkeit(
         system: Das Druckkoordinatensystem des Aufbaus.
         netz: Das fertige Dreiecksnetz, im Druckkoordinatensystem.
         voxelkante_mm: Für die Grenze.
-        anteil: Anteil der Voxelkante, ab dem gewarnt wird.
+        anteil: Anteil der Voxelkante, ab dem gewarnt wird; gedeckelt durch
+            `RAND_TOLERANZ_MM` (siehe `warngrenze_mm`).
 
     Returns:
         Je Lager und Kraft ein Befund, in der Reihenfolge der Datei.
@@ -112,7 +150,7 @@ def pruefe_erreichbarkeit(
     if punkte.size == 0:
         raise ValueError("Das Netz hat keine Punkte; daran lässt sich nichts messen.")
 
-    grenze = float(anteil) * float(voxelkante_mm)
+    grenze = warngrenze_mm(voxelkante_mm, anteil)
     befunde: list[Erreichbarkeit] = []
     for art, angaben in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte)):
         for angabe in angaben:
@@ -449,6 +487,51 @@ def nachweisnetzgroesse(
             f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
         )
     return max(float(voxelkante_mm), float(mindestkante_mm))
+
+
+def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
+    """Die Programmkonstanten dieses Moduls für den Bericht.
+
+    CLAUDE.md: "Interne Programmkonstanten stehen im Konzept und im
+    Bericht." Je Zeile Wert mit Einheit und ein Satz Bedeutung, der mit dem
+    Namen der Konstante beginnt, damit sie im Code und im Konzept zu finden
+    ist. **Die Werte werden hier aus den Konstanten gelesen**, nicht ein
+    zweites Mal geschrieben. Wo eine Konstante mit der Voxelkante
+    zusammenwirkt, steht der Wert dieses Laufs dabei.
+
+    Nur, was das Ergebnis verändert: `VORSCHRIFT_UNGEEICHT` und
+    `OHNE_VERGLEICH` sind Texte, keine Rechengrößen.
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    kante = nachweisnetzgroesse(voxelkante_mm, NACHWEIS_MINDESTKANTE_MM)
+    grenze = warngrenze_mm(voxelkante_mm, ANTEIL_VOXELKANTE)
+    return {
+        "Warnschwelle Lager und Kräfte am Netz": (
+            f"{ANTEIL_VOXELKANTE:g} x Voxelkante, höchstens {RAND_TOLERANZ_MM:g} mm "
+            f"(hier {grenze:.3g} mm)",
+            "ANTEIL_VOXELKANTE: Liegt eine Auswahl weiter vom fertigen Netz entfernt, "
+            "warnt der Lauf und beanstandet das Ergebnis; gedeckelt durch das Band des "
+            "Nachweises, damit die Warnung kommt, bevor er die Auswahl nicht mehr findet.",
+        ),
+        "Mindestkante des Nachweisnetzes": (
+            f"{NACHWEIS_MINDESTKANTE_MM:g} mm (hier {kante:g} mm)",
+            "NACHWEIS_MINDESTKANTE_MM: Die Tetraederkante des Nachweises folgt der "
+            "Voxelkante, wird aber nie feiner als dieser Wert.",
+        ),
+        "Ansatzordnung des Nachweisnetzes": (
+            f"{ORDNUNG}",
+            "ORDNUNG: Polynomgrad der Tetraeder im Nachweis; 2 heißt quadratisch, "
+            "lineare Tetraeder sind bei Biegung zu steif.",
+        ),
+        "Band um Lager und Last am Netz": (
+            f"{RAND_TOLERANZ_MM:g} mm",
+            "RAND_TOLERANZ_MM: Eine Randfacette des Tetraedernetzes gehört zu Lager oder "
+            "Last, wenn ihr Mittelpunkt höchstens so weit von der Auswahl entfernt liegt; "
+            "unabhängig von der Voxelkante.",
+        ),
+    }
 
 
 def nachweis_am_netz(

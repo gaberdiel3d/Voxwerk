@@ -356,6 +356,24 @@ class TestBaueBericht:
         abschnitt = bericht.abschnitt("Interne Konstanten")
         assert [z.name for z in abschnitt.zeilen] == ["Iterationsgrenze", "beta"]
 
+    def test_eine_konstante_darf_ihre_bedeutung_mitbringen(self):
+        """Eine Zahl ohne Erklärung ist eine Beruhigung und keine Auskunft.
+
+        Wert und Bedeutung als Paar; der reine Text bleibt erlaubt.
+        """
+        bericht = baue_bericht(
+            konstanten={
+                "Iterationsgrenze": "150",
+                "Band um Lager und Last": ("0.5 mm", "RAND_TOLERANZ_MM: das Band"),
+            }
+        )
+        zeilen = {z.name: z for z in bericht.abschnitt("Interne Konstanten").zeilen}
+        assert zeilen["Iterationsgrenze"].wert == "150"
+        assert zeilen["Iterationsgrenze"].anmerkung == ""
+        assert zeilen["Band um Lager und Last"].wert == "0.5 mm"
+        assert zeilen["Band um Lager und Last"].anmerkung == "RAND_TOLERANZ_MM: das Band"
+        assert "RAND_TOLERANZ_MM: das Band" in als_html(bericht)
+
 
 class TestBrueckenabschnitt:
     """Der Abschnitt "Bruecken und Ueberhaenge" ist mit M5 faellig geworden.

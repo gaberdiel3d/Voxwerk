@@ -32,7 +32,10 @@ from strukturoptimierer.geometry_in.druckkoordinaten import (  # noqa: E402
 )
 from strukturoptimierer.validation.am_netz import (  # noqa: E402
     ANTEIL_VOXELKANTE,
+    RAND_TOLERANZ_MM,
+    interne_konstanten,
     pruefe_erreichbarkeit,
+    warngrenze_mm,
     warnungen,
 )
 
@@ -133,15 +136,135 @@ class TestDieGrenze:
 
     def test_die_voreinstellung_ist_die_halbe_voxelkante(self):
         """Gemessen trennt sie die beiden Faelle sicher: 2,18 mm im
-        schlechten gegen 0,000 mm im guten, bei 2 mm Voxelkante."""
+        schlechten gegen 0,000 mm im guten, bei 2 mm Voxelkante.
+
+        **Bis zum 01.11.2026 stand hier 2 mm Voxelkante und die Grenze
+        1,0 mm.** Seit die Grenze auch vom festen Band des Nachweises
+        (`RAND_TOLERANZ_MM`) gedeckelt wird, gilt die halbe Voxelkante nur
+        noch, solange sie darunter liegt -- deshalb hier 0,8 mm.
+        """
         assert ANTEIL_VOXELKANTE == pytest.approx(0.5)
+        befunde = pruefe_erreichbarkeit(
+            konfiguration(lager=[("links", ebene((0, 0, 0), (-1, 0, 0)))]),
+            SYSTEM,
+            kasten(),
+            voxelkante_mm=0.8,
+        )
+        assert befunde[0].grenze_mm == pytest.approx(0.4)
+
+
+class TestDieGrenzeFolgtDemBandDesNachweises:
+    """Die Warnung muss kommen, bevor der Nachweis die Auswahl verliert.
+
+    **Der Befund (31.10.2026).** Der Nachweis am Tetraedernetz sucht Lager
+    und Last seit der Facettenregel in einem festen Band von
+    `RAND_TOLERANZ_MM` = 0,5 mm. Die Warnschwelle lag aber bei der halben
+    Voxelkante, bei h = 2 mm also bei 1 mm. Lag die Haut 0,5 bis 1 mm neben
+    der Auswahl, schwieg die Warnung, und der Nachweis wurde mit "trifft
+    keine Randfläche" nicht gerechnet -- ohne dass vorher etwas auf den
+    Grund hinwies.
+    """
+
+    def test_0_7_mm_neben_der_auswahl_bei_2_mm_voxelkante_wird_gemeldet(self):
+        """Der Fall aus dem Befund: unter der halben Voxelkante, über dem Band."""
+        befunde = pruefe_erreichbarkeit(
+            konfiguration(kraefte=[("rechts", ebene((20.7, 0, 0), (1, 0, 0)))]),
+            SYSTEM,
+            kasten(),
+            voxelkante_mm=2.0,
+        )
+        assert befunde[0].abstand_mm == pytest.approx(0.7, abs=1e-9)
+        assert befunde[0].erreicht is False
+        assert len(warnungen(befunde)) == 1
+
+    @pytest.mark.parametrize("voxelkante_mm", [1.0, 2.0, 3.0, 4.0])
+    def test_bei_grober_voxelkante_ist_die_grenze_das_band(self, voxelkante_mm):
+        befunde = pruefe_erreichbarkeit(
+            konfiguration(lager=[("links", ebene((0, 0, 0), (-1, 0, 0)))]),
+            SYSTEM,
+            kasten(),
+            voxelkante_mm=voxelkante_mm,
+        )
+        assert befunde[0].grenze_mm == pytest.approx(RAND_TOLERANZ_MM)
+
+    @pytest.mark.parametrize("voxelkante_mm", [0.3, 0.5, 1.0, 2.0, 6.0])
+    def test_die_grenze_liegt_nie_ueber_dem_band(self, voxelkante_mm):
+        assert warngrenze_mm(voxelkante_mm) <= RAND_TOLERANZ_MM + 1e-12
+
+    def test_bei_feiner_voxelkante_bleibt_es_die_halbe_voxelkante(self):
+        """Ein feines Gitter misst genauer und darf strenger sein als das Band."""
+        assert warngrenze_mm(0.6) == pytest.approx(ANTEIL_VOXELKANTE * 0.6)
+
+    def test_die_grenze_liest_die_konstante_des_bands(self, monkeypatch):
+        """Eine Quelle: Ändert sich das Band, folgt die Warnung von selbst."""
+        from strukturoptimierer.validation import am_netz
+
+        monkeypatch.setattr(am_netz, "RAND_TOLERANZ_MM", 0.3)
         befunde = pruefe_erreichbarkeit(
             konfiguration(lager=[("links", ebene((0, 0, 0), (-1, 0, 0)))]),
             SYSTEM,
             kasten(),
             voxelkante_mm=2.0,
         )
-        assert befunde[0].grenze_mm == pytest.approx(1.0)
+        assert befunde[0].grenze_mm == pytest.approx(0.3)
+
+    @pytest.mark.parametrize("voxelkante_mm", [0.0, -1.0, float("nan"), float("inf")])
+    def test_eine_unbrauchbare_voxelkante_wird_abgelehnt(self, voxelkante_mm):
+        with pytest.raises(ValueError, match="Voxelkante"):
+            warngrenze_mm(voxelkante_mm)
+
+
+class TestDieKonstantenFuerDenBericht:
+    """CLAUDE.md: "Interne Programmkonstanten stehen im Konzept und im Bericht"."""
+
+    def test_alle_nachweiskonstanten_kommen_vor(self):
+        zeilen = interne_konstanten(2.0)
+        text = " ".join(anmerkung for _wert, anmerkung in zeilen.values())
+        for name in (
+            "RAND_TOLERANZ_MM",
+            "NACHWEIS_MINDESTKANTE_MM",
+            "ANTEIL_VOXELKANTE",
+            "ORDNUNG",
+        ):
+            assert name in text, name
+
+    def test_jede_zeile_hat_wert_und_bedeutung(self):
+        for name, (wert, anmerkung) in interne_konstanten(2.0).items():
+            assert wert.strip(), name
+            assert len(anmerkung) > len("RAND_TOLERANZ_MM: "), name
+
+    @staticmethod
+    def wert_zu(konstante: str, voxelkante_mm: float = 2.0) -> str:
+        """Der Wert der Zeile, deren Bedeutung mit dem Namen der Konstante beginnt."""
+        treffer = [
+            wert
+            for wert, anmerkung in interne_konstanten(voxelkante_mm).values()
+            if anmerkung.startswith(f"{konstante}:")
+        ]
+        assert len(treffer) == 1, konstante
+        return treffer[0]
+
+    def test_die_werte_kommen_aus_den_modulkonstanten(self, monkeypatch):
+        """Nicht doppelt geschrieben: Ändert sich eine Konstante, ändert sich die Zeile."""
+        from strukturoptimierer.validation import am_netz
+
+        monkeypatch.setattr(am_netz, "RAND_TOLERANZ_MM", 0.37)
+        monkeypatch.setattr(am_netz, "NACHWEIS_MINDESTKANTE_MM", 2.9)
+        monkeypatch.setattr(am_netz, "ANTEIL_VOXELKANTE", 0.11)
+        monkeypatch.setattr(am_netz, "ORDNUNG", 3)
+        assert self.wert_zu("RAND_TOLERANZ_MM").startswith("0.37 mm")
+        assert self.wert_zu("NACHWEIS_MINDESTKANTE_MM").startswith("2.9 mm")
+        assert self.wert_zu("ANTEIL_VOXELKANTE").startswith("0.11 x Voxelkante")
+        assert self.wert_zu("ORDNUNG") == "3"
+
+    def test_die_warnschwelle_nennt_den_wert_dieses_laufs(self):
+        """Ein Faktor allein sagt nicht, ab wann gewarnt wurde."""
+        assert "(hier 0.5 mm)" in self.wert_zu("ANTEIL_VOXELKANTE", 2.0)
+        assert "(hier 0.3 mm)" in self.wert_zu("ANTEIL_VOXELKANTE", 0.6)
+
+    def test_die_mindestkante_nennt_die_kante_dieses_laufs(self):
+        assert "(hier 2 mm)" in self.wert_zu("NACHWEIS_MINDESTKANTE_MM", 1.0)
+        assert "(hier 3 mm)" in self.wert_zu("NACHWEIS_MINDESTKANTE_MM", 3.0)
 
 
 class TestDieWarnungen:

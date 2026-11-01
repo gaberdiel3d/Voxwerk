@@ -294,6 +294,35 @@ class TestDerGesamtstatus:
         # Und der Bericht entsteht trotzdem.
         assert (ziel / "bericht.html").is_file()
 
+    def test_die_konstanten_des_nachweises_stehen_im_bericht(self, projekt: Path, monkeypatch):
+        """CLAUDE.md: "Interne Programmkonstanten stehen im Konzept und im Bericht".
+
+        Bis zum 01.11.2026 listete der Abschnitt nur die Konstanten des
+        Optimierers; die des Nachweises (Band, Mindestkante, Ordnung,
+        Warnschwelle) fehlten, obwohl sie das Ergebnis verändern.
+        """
+        from strukturoptimierer import projekt as modul
+        from strukturoptimierer.validation.am_netz import interne_konstanten
+
+        gesehen: dict[str, object] = {}
+        echter_bericht = modul.baue_bericht
+
+        def merke(*args, **kwargs):
+            gesehen.update(kwargs["konstanten"])
+            return echter_bericht(*args, **kwargs)
+
+        monkeypatch.setattr(modul, "baue_bericht", merke)
+        ziel = projekt.parent / "ergebnis"
+        modul.rechne_projekt(
+            projekt, ziel, iterationen=3, kein_nachweis=True, melde=lambda _z: None
+        )
+
+        # Voxelkante der Konfiguration: 2 mm.
+        for name, zeile in interne_konstanten(2.0).items():
+            assert gesehen.get(name) == zeile, name
+        text = (ziel / "bericht.html").read_text(encoding="utf-8")
+        assert "RAND_TOLERANZ_MM" in text
+
     def test_der_bericht_traegt_das_urteil_ganz_oben(self, projekt: Path):
         from strukturoptimierer import projekt as modul
 

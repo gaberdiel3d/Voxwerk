@@ -4323,3 +4323,23 @@ Nachtrag zum Rohr bei h = 0,6 mm: Gmsh 0,9916 der Theorie (177.632 Tetraeder, q_
 wieder Splitter); fTetWild (580.772 Tetraeder) und das eigene Gitter (338.748) sind **nicht
 bewertet**, weil PARDISO bei dieser Größe mit Fehler −2 abbricht (Speicher). Die
 Konvergenzreihe des Gitters endet deshalb bei 0,8 mm (+1,6 %).
+
+### Folgepunkte erledigt (01.11.2026)
+
+- Die Nachweis-Konstanten stehen jetzt im Bericht (`validation/am_netz.interne_konstanten`,
+  Werte aus den Modulkonstanten gelesen) und im Konzept.
+- Die Warnschwelle ist durch das Band gedeckelt: `warngrenze_mm = min(ANTEIL_VOXELKANTE * h,
+  RAND_TOLERANZ_MM)`. Dass ohne Eckpunkt im Band auch kein Facettenmittelpunkt darin liegt, ist
+  Annahme [A], nicht gemessen; nicht jedes Scheitern des Nachweises wird vorher gewarnt.
+- Volle Suite: 2361 bestanden, 1 übersprungen (OCC fehlt in der Umgebung `so`).
+
+Weiter vorgemerkt:
+
+- Die Warnung beanstandet den Lauf bei Abweichung 0,5 bis 1 mm (h ≥ 1 mm) jetzt auch mit
+  `--kein-nachweis`; ob das gewollt ist, ist offen.
+- Der Warntext („ein anderes Bauteil als das gedruckte") wurde für Lücken von 2 mm geschrieben
+  und ist für 0,5 bis 1 mm womöglich zu stark.
+- Nachweis-Konstanten noch nicht im Bericht: `ZIELZAHL_TOLERANZ`, `VOLUMENGRENZE`
+  (`validation/netz_vergroebern.py`), `NACHBARLAGEN`; Festigkeitskonstanten stehen nur in der
+  Prüfansicht.
+- Die neuen Bericht-Zeilen fehlen im Sprachkatalog (`ui/sprache.py`).

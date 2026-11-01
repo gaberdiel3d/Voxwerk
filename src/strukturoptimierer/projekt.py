@@ -88,6 +88,9 @@ from strukturoptimierer.validation.am_netz import (
     pruefe_erreichbarkeit,
 )
 from strukturoptimierer.validation.am_netz import (
+    interne_konstanten as interne_konstanten_des_nachweises,
+)
+from strukturoptimierer.validation.am_netz import (
     warnungen as erreichbarkeitswarnungen,
 )
 
@@ -856,6 +859,9 @@ def rechne_projekt(
             f"{konstanten.beta_ende:.3g}",
             "Filterradius R_xy": f"{lauf.r_xy_mm:.3g} mm",
             "Abbruchgrund": ergebnis.abbruchgrund,
+            # Die Konstanten des Nachweises und der Warnung vor einer Auswahl
+            # neben dem Netz, mit Bedeutung; gelesen aus `validation.am_netz`.
+            **interne_konstanten_des_nachweises(aufgabe.gitter.h_mm),
         },
         massen={
             "Zielmasse": aufgabe.zielmasse_t(),

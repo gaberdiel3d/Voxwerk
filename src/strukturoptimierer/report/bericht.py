@@ -482,7 +482,7 @@ def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
 def baue_bericht(
     titel: str = "Strukturoptimierer -- Bericht",
     eingaben: dict[str, str] | None = None,
-    konstanten: dict[str, str] | None = None,
+    konstanten: dict[str, str | tuple[str, str]] | None = None,
     massen: dict[str, float] | None = None,
     vorher_nachher: dict[str, float] | None = None,
     zulaessigkeit=None,
@@ -506,6 +506,9 @@ def baue_bericht(
 
     Abschnitte, die einen spaeteren Meilenstein brauchen, werden als offen
     ausgewiesen statt weggelassen.
+
+    `konstanten` bildet den Namen auf den Wert ab, oder auf das Paar aus
+    Wert und Bedeutung; die Bedeutung steht dann in der Anmerkung.
     """
     bericht = Bericht(titel=titel, warnungen=list(warnungen))
 
@@ -526,8 +529,14 @@ def baue_bericht(
         "Konzept: Interne Programmkonstanten stehen im Bericht, damit ein Ergebnis "
         "nachvollziehbar bleibt."
     )
-    for name, wert in (konstanten or {}).items():
-        intern.zeilen.append(Zeile(name, str(wert)))
+    # Ein Wert allein, oder Wert und Bedeutung als Paar: Eine Zahl ohne
+    # Erklaerung ist eine Beruhigung und keine Auskunft.
+    for name, angabe in (konstanten or {}).items():
+        if isinstance(angabe, tuple):
+            wert, bedeutung = angabe
+            intern.zeilen.append(Zeile(name, str(wert), str(bedeutung)))
+        else:
+            intern.zeilen.append(Zeile(name, str(angabe)))
     if not intern.zeilen:
         intern.offen = True
         intern.hinweis = f"{NOCH_NICHT} -- keine Konstanten übergeben"
