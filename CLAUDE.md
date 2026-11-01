@@ -25,7 +25,7 @@ Meilensteine dort nicht eigenmächtig ändern; Abweichungen zuerst mit Begründu
   klare deutsche Fehlermeldung und Abbruch. Interne Programmkonstanten stehen im Konzept und im Bericht.
 - Jede Stufe der Entwurfskette hat forward und backward und einen Gradiententest.
 - Neue Abhängigkeiten nur nach Rückfrage.
-- Zielsystem ist Windows (PowerShell). Pfade mit pathlib, keine festen Trennzeichen. Programme (ccx, gmsh) per subprocess mit Argumentliste aufrufen, nicht als Befehlstext. Befehle für PowerShell angeben.
+- Zielsystem ist Windows (PowerShell). Pfade mit pathlib, keine festen Trennzeichen. Programme (ccx) per subprocess mit Argumentliste aufrufen, nicht als Befehlstext. Befehle für PowerShell angeben.
 
 ## Tests
 - Zuerst Tests, dann Code. `python -m pytest` muss grün sein, bevor ein Meilenstein als
