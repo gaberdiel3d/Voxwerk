@@ -2392,8 +2392,8 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
 | Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
 | ~~Unterbefehl `fortsetze` für die Kommandozeile~~ | **erledigt**, der Befehl gibt es samt bitgenauem Checkpoint (siehe oben, 13.10.2026). Die Zeile stand noch offen da und ist bei der Durchsicht am 19.10.2026 aufgefallen -- zum zweiten Mal dieselbe Art Fund wie am 13.10. |
-| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung, nach der Messung der Iterationsaufteilung | Der FE-Löser ist der große Block der Iteration: am 25.10.2026 gemessen etwa 145 von 175 s (rund 80 %). Die einfachen Hebel sind genommen (Hierarchie halten ×1,125, Suchtoleranz und Warmstart ×1,6, Brückenterm); MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %, 29.10.2026) und abgelehnt. Was bleibt, ist dieser Löser. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß |
-| Aufteilung der heutigen Iteration (72 s bei 1 mm) messen, dabei **MMA bei 270.525 Variablen** | **läuft (01.11.2026)**, Spike `spikes/iteration_profil.py` | Was MMA je Iteration kostet, ist nie gemessen (offen seit 25.10.2026). Die letzte Aufteilung stammt von 99 s je Iteration (27.10.2026), vor den Optimierungen. Das Profil entscheidet, ob sich der Multigrid-Löser überhaupt lohnt |
+| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Billigere Zwischenschritte stehen im Abschnitt „Profil einer 1-mm-Iteration“ |
+| ~~Aufteilung der heutigen Iteration messen, dabei MMA bei 270.525 Variablen~~ | **erledigt 01.11.2026**, `spikes/iteration_profil.py` | MMA kostet 1,5 bis 1,9 s je Iteration (2,5 bis 3,1 %), kein Hebel. Gesamte Aufteilung im Abschnitt „Profil einer 1-mm-Iteration“ |
 
 ---
 
@@ -4530,3 +4530,69 @@ unter der Mindestdicke von 3 mm (371 Stellen in 375 Schichten).
   Prüfung die Ursache ist, ist nicht untersucht.
 - Der Nachweis bleibt mit der Warnung des Programms versehen: Vorschrift (Glättung R = h, Zone 3h)
   für fTetWild nicht geeicht, fTetWild nicht deterministisch (Streuung der Auslastung ±0,9 %).
+
+## Profil einer 1-mm-Iteration (01.11.2026)
+
+Skript `spikes/iteration_profil.py`, Produktpfad `fuehre_lauf_aus` mit den Argumenten von
+`projekt.rechne_projekt` (Festigkeitsbedingung, Warmstart, Suchtoleranz 1e-4, Hierarchie wird nicht
+gehalten). Beispielbauteil, 318.087 Elemente, 270.525 Variablen, 1,009 Mio. Freiheitsgrade. Je Zustand
+7 Iterationen, die erste verworfen, Mittel über 6; Zeitmessung mit `perf_counter` an den
+Methodengrenzen (cProfile hätte die vielen kleinen NumPy-Aufrufe verzerrt). Kontrolllauf ohne
+Messpunkte: Abweichung −0,5 % und +0,5 %, im Rauschen.
+
+| Posten (s je Iteration) | (a) Anlauf, p = 1, β = 1 | (b) spät, p = 3, β = 16 |
+|---|---:|---:|
+| AMG-Aufbau (Hierarchie) | 20,62 (34,4 %) | 21,28 (35,4 %) |
+| Lösen Zustand (CG) | 17,00 (28,3 %) | 20,01 (33,3 %) |
+| Lösen Adjungierte | 7,46 (12,4 %) | 3,76 (6,2 %) |
+| Kette rückwärts, davon Brücken | 9,68 (16,1 %), 9,46 | 9,63 (16,0 %), 9,41 |
+| Kette vorwärts | 2,13 (3,5 %) | 1,96 (3,3 %) |
+| MMA (ein `subsolv` je Iteration) | 1,48 (2,5 %) | 1,85 (3,1 %) |
+| FE-Aufbau (SIMP, Assemblierung) | 1,13 (1,9 %) | 1,17 (1,9 %) |
+| Festigkeit ohne Lösen | 0,39 (0,6 %) | 0,38 (0,6 %) |
+| Rest (Nachgiebigkeit, Grauanteil, Schleife) | 0,13 | 0,12 |
+| **Iteration ungestört** | **60,34 s** | **59,84 s** |
+
+Krylov-Schritte je Lösung: Zustand 17,8 (a) und 21,7 (b, steigend von 14 auf 30), Adjungierte 7,2
+und 3,2. Ein Krylov-Schritt kostet rund 0,95 s.
+
+### Befunde
+
+- **Der AMG-Löser ist rund 70 % der Iteration:** 21 s Hierarchieaufbau (ein Drittel, in beiden Phasen
+  gleich, entspricht den 20,75 s im Kommentar in `lauf.py`) und 20 bis 24 s CG. Die Messung stützt den
+  Hebel „Löser“, nicht den Hebel „Kette“.
+- **Berichtigung:** In meiner Antwort vom selben Tag und in der Zeile der Merkliste stand „Hierarchie
+  halten ×1,125“ als genommener Hebel. Das stimmt nicht: Das Produkt hält die Hierarchie nicht, weil
+  der volle Lauf damit 34,56 % langsamer war (29.10.2026, 16.827 s gegen 12.505 s). Der Faktor 1,125
+  kam aus vier Iterationen. Der Hebel „Hierarchie wiederverwenden“ ist also **nicht** genommen,
+  sondern an der wachsenden Krylov-Zahl gescheitert.
+- **Brücken-Rückwärtsweg unverändert:** 9,46 s (27.10.: 9,13 s), 16 % der Iteration, der Rest der
+  Kette zusammen unter 0,4 s. Mikrooptimierungen sind ausgeschöpft (27.10.); der Hebel ist ein
+  anderer Algorithmus.
+- **MMA kostet 2,5 bis 3,1 %**, rund 4 min von etwa 150 min. Kein Hebel; die Lücke vom 25.10. ist
+  geschlossen.
+- **Festigkeitsauswertung ohne Lösen: unter 0,4 s**, kein Hebel.
+- **Die späte Phase wird teurer durch die Krylov-Zahl,** nicht durch die Kette: Zustandslösung 14 bis
+  30 Schritte, Iteration 52 bis 67 s. Der Lauf-Mittelwert von 72 s kommt aus den Phasen mit p- und
+  β-Sprüngen (einzelne Iterationen 80 bis 90 s, eine mit 123 s bei Iteration 100).
+- Gegenüber den 99 s vom 27.10. liegt die Iteration bei 60 s; der Gewinn steckt im Lösen
+  (Suchtoleranz, Warmstart), nicht in der Kette.
+
+### Gemessen und angenommen
+
+Alle Sekunden der Tabelle sind gemessen, die „Rest“-Zeile ist eine Differenz. Abgeleitet sind die
+Kosten je Krylov-Schritt (0,95 s) und der feste Anteil je Lösung (0,06 s). Spät (b) beruht auf nur
+6 Iterationen mit großer Streuung. Das Schreiben des Checkpoints (alle 10 Iterationen, 25 MB) ist
+nicht enthalten.
+
+### Was daraus folgt (Vorschläge, nichts davon gebaut)
+
+1. **Hierarchie nur dann neu bauen, wenn die Krylov-Zahl steigt** (statt immer oder nie): Der Aufbau
+   ist ein Drittel der Iteration. Das 34,56 %-Ergebnis spricht gegen blindes Halten, nicht gegen eine
+   Regel, die nachbaut, sobald die CG-Schritte über einer Schwelle liegen. Zuerst messen, wie die
+   Krylov-Zahl über die Haltedauer wächst.
+2. **Aufbau der Hierarchie selbst billiger machen** (gröbere Glättung, Parameter von pyamg,
+   `spikes/amg_parameter.py` und `spikes/amg_float32.py` haben dazu schon gemessen): vor einem
+   Neubau die vorhandenen Spike-Ergebnisse nachlesen.
+3. Geometrischer Multigrid-Löser: bleibt die große Planungsaufgabe; würde Aufbau und CG ersetzen.
+4. Brücken-Rückwärtsweg: nur mit neuem Algorithmus, höchstens 16 %.
