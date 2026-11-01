@@ -4284,8 +4284,11 @@ Lagerband 1e-3 mm), Verhältnis c zur Theorie:
 
 ### Zu (1): Entscheidung
 
-fTetWild bleibt der Vernetzer des Programms (MPL-2.0, verkäuflich). Gmsh bleibt als
-Vergleichswerkzeug. Offen und Sache des Nutzers: Anfrage bei WIAS (TetGen) oder
+fTetWild (MPL-2.0, verkäuflich) ist der vorgesehene Vernetzer. **Im Produktcode steht aber noch
+Gmsh:** `nachweis_am_netz` ruft `validation.gmsh.vernetze_tetraeder`, und `gmsh` steht in den
+Abhängigkeiten (`export`). fTetWild läuft bisher nur in den Spikes. Der Verkauf ist damit erst
+frei, wenn der Nachweis auf fTetWild umgestellt und `gmsh` entfernt ist (STEP-Einlesen:
+pythonocc-core, LGPL, laut Stückliste bereits validiert). Offen und Sache des Nutzers: Anfrage bei WIAS (TetGen) oder
 GeometryFactory (CGAL) wegen einer kommerziellen Lizenz; die Preise sind unbekannt. Die
 Lizenzlage von quartet (ISC) und PARDISO/MKL (ISSL) ist nicht an den Originaltexten
 geprüft.
