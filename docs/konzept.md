@@ -33,7 +33,7 @@ Eigenständiges Python-Programm, kein CAD-Plugin; die Geometrie kommt als STEP a
 - `optimize`: Funktionale, MMA (OC als Vergleich), Optimierungsschleife
 - `strength`: Spannungen, Versagensindex, Festigkeitsbedingung (P-Norm, Adjungierte), Prüfung und Vorschlag
 - `postprocess`: Isofläche, Glättung, Bohrungen einsetzen, STL
-- `validation` (Gmsh, CalculiX), `report`, `gui`
+- `validation` (fTetWild, CalculiX; Gmsh nur noch als STEP-Rückfall), `report`, `gui`
 
 **Einheiten** intern mm-t-s-N-MPa (Dichte in t/mm³), Eingabe beliebig über `pint`.
 
@@ -128,7 +128,7 @@ Deterministische Läufe, Konfigurations-Hash im Ergebnis, Protokoll als JSON-Zei
 
 ### Externe Bausteine hinter Adaptern
 
-CalculiX (Eingabedatei schreiben, Ergebnisdatei lesen), Gmsh (Netz), STEP-Leser, Marching Cubes und Booleans. Jeder Adapter bekommt einen Test mit einer Beispieldatei. Ohne diese Bausteine läuft der Kern weiter.
+CalculiX (Eingabedatei schreiben, Ergebnisdatei lesen), fTetWild (Tetraedernetz des Nachweises), STEP-Leser, Marching Cubes und Booleans. Jeder Adapter bekommt einen Test mit einer Beispieldatei. Ohne diese Bausteine läuft der Kern weiter.
 
 ### Projektstruktur
 
@@ -183,7 +183,7 @@ Acht Schritte; Schritt 4 und 5 können sich wiederholen.
 4. **SIMP-Schleife.** Nachgiebigkeit und Sensitivität, Dichtefilter (Mindestgröße), Heaviside-Projektion mit Fortsetzung, Überhang- und Brückenfilter entlang der Druckrichtung, Festigkeitsbedingung je Lastfall (P-Norm des Versagensindex, adjungierte Lösung), MMA unter Volumen- und Festigkeitsbedingungen. Der Lauf endet an der festen Iterationsgrenze, ohne Konvergenzabbruch (seit dem 29.10.2026). Je Iteration werden Nachgiebigkeit, Volumen und Grauanteil protokolliert.
 5. **Festigkeitsprüfung** am binarisierten Ergebnis: Versagensindex je Element und Lastfall, mit niedrigem, mittlerem und hohem Wert für Z-Festigkeit, Schubfestigkeit und G13 (aus der Streuung im Profil). Die Prüfung bestätigt die Bedingung aus der Schleife, weil die P-Norm das Maximum nur annähert. Liegt der bewertete Index (Abschnitt „Festigkeit“) trotzdem über der Grenze oder war die Bedingung nicht erfüllbar, rechnet das Programm bis zu dreimal mit geringerer Gewichtsreduktion neu (Warmstart) und schlägt dem Nutzer die höchste Reduktion vor, die hält. Der erste Lauf bleibt gespeichert, das Ziel wird nie still geändert. Spitzen an Voxel-Treppenstufen sind numerisch und werden geglättet bewertet \[A\]. Der Index in geschützten Zonen löst keine Nachbesserung aus und wird nur als Hinweis auf die Lasteinleitung berichtet.
 6. **Geometrie.** Isofläche, Glättung, Netzprüfung (Mindestdurchmesser in XY, Brückenlänge), Bohrungen und Anschlussflächen aus dem CAD einsetzen, STL.
-7. **Nachweis.** Gmsh und CalculiX am geglätteten Endnetz.
+7. **Nachweis.** Tetraedernetz mit fTetWild und FE mit scikit-fem am geglätteten Endnetz; CalculiX als zusätzliche Gegenprobe.
 8. **Bericht** mit Bereichen statt Einzelwerten: Masse, Steifigkeit, Auslastung, Warnungen.
 
 ## Mathematische Festlegungen
@@ -361,11 +361,13 @@ Drei Ebenen:
 | --- | --- | --- |
 | 1 analytisch | Kragbalken F·L³/(3EI), Hexaeder-Patchtest, MBB-Benchmark | Entwicklungstests bei jeder Änderung |
 | 2 eigenes Voxel-FE | Vergleich mit CalculiX auf demselben Modell (Würfel, Kragbalken, Bauraumblock mit Last) | Verifikation des eigenen Lösers |
-| 3 Volumen-FEM | Gmsh-Tetraedernetz des geglätteten Endnetzes, CalculiX 2.23 | Nachweis am tatsächlichen Bauteil |
+| 3 Volumen-FEM | Tetraedernetz des geglätteten Endnetzes (fTetWild), quadratische Tetraeder in scikit-fem; CalculiX 2.23 als Gegenprobe | Nachweis am tatsächlichen Bauteil |
 
 **Ebene 3.** Alle Lastfälle, Lasteinleitung über verteilende Kopplung (\*DISTRIBUTING COUPLING) oder kosinusförmige Bolzenpressung, mit derselben Verteilung wie im eigenen FE. Material über `*ELASTIC, TYPE=ENGINEERING CONSTANTS` mit der Reihenfolge E1, E2, E3, ν12, ν13, ν23, G12, G13 / G23 sowie `*ORIENTATION`. `TYPE=ORTHO` erwartet dagegen Steifigkeitsterme (D1111, D1122, …); eine Verwechslung wirft keinen Fehler und liefert falsche Ergebnisse. Im Forum endete ein Lauf mit dem Abaqus-Schlüsselwort `TYPE=ORTHOTROPIC` ohne Meldung und ohne Ergebnisdatei \[L\]. Gegenprobe (Spike C): ein Würfel mit E1 = E2 = E3 reproduziert das isotrope Ergebnis.
 
 **Lager und Last am Tetraedernetz.** Dieselben Auswahlobjekte wie im Voxelmodell. Zur Auswahl gehören die Randfacetten des Netzes, deren Mittelpunkt höchstens 0,5 mm von ihr entfernt liegt (interne Programmkonstante `RAND_TOLERANZ_MM`, unabhängig von der Voxelkante). Das Lager sperrt alle Knoten dieser Facetten (Ecken und Kantenmitten) in allen drei Richtungen, keine inneren Knoten; die Last wird über dieselben Facetten integriert. Trifft eine Auswahl keine Randfacette, wird der Nachweis mit Meldung nicht gerechnet. Begründung, gemessen (`docs/arbeitsstand.md`, Abschnitt „Lagerregel, eigenes Gitter-Netz und Verkaufsfrage"): Die frühere Regel sperrte alle Knoten im Band der Voxelkante, auch innere; das Ergebnis hing dann stark von der Toleranz ab, und je nach Vernetzer wurden verschieden viele Knoten geklemmt. Mit der Facettenregel ändert 0,5 gegen 0,3 mm die Nachgiebigkeit um 0,1 bis 0,2 %. Gemessen an einem Bauteil bei 1 mm Voxelkante; dass das Band für andere Bauteile und gröbere Häute genügt, ist \[A\].
+
+**Vernetzer.** Das Tetraedernetz des Nachweises erzeugt fTetWild (Paket `pytetwild`, MPL-2.0, im selben Prozess; `validation/ftetwild.py`), seit dem 01.11.2026 statt Gmsh (GPL-2+, sperrt den Verkauf). fTetWild vernetzt die Oberfläche neu und hält ihre Randknoten innerhalb einer Hülle von `HUELLE_RELATIV` = 0,001 der Diagonale des Begrenzungsquaders (interne Programmkonstante, im Bericht); das Volumen stimmt deshalb nur auf diese Hülle, nicht exakt. Die Tetraeder werden vor der Rechnung einheitlich positiv orientiert. fTetWild ist nicht deterministisch und bietet keinen Startwert an: Dieselbe Haut ergibt bei jedem Aufruf ein anderes Netz; gemessen am Bauteil aus `examples` (1 mm Voxel, Kante 2 mm, drei Läufe, 01.11.2026) streut die Nachgiebigkeit um 0,16 %, die Auslastung um 0,9 %. Vor dem Vernetzen wird die Haut auf die Nachweiskante vergröbert (`validation/netz_vergroebern.py`, eingeführt für Gmsh); mit fTetWild ist das am Bauteil gemessen nicht mehr nötig (gleiche Laufzeit des Vernetzers, Ergebnis in der Streuung), bleibt aber bis zur Entscheidung im Ablauf.
 
 **Netz und Warnung, interne Programmkonstanten** (`validation/am_netz.py`, im Bericht unter „Interne Konstanten" mit dem Wert des Laufs): Die Tetraederkante des Nachweises ist die Voxelkante, aber nie feiner als `NACHWEIS_MINDESTKANTE_MM` = 2,0 mm (gemessen: Genauigkeit von 1,5 bis 4 mm flach, 1,25 mm sprengt den Speicher). Die Tetraeder sind quadratisch (`ORDNUNG` = 2), lineare sind bei Biegung zu steif. Vor dem Nachweis misst der Lauf den kleinsten Abstand eines Eckpunkts des fertigen Netzes zu jeder Lager- und Kraftauswahl und warnt (und beanstandet) ab `ANTEIL_VOXELKANTE` = 0,5 Voxelkanten. Die Warnung misst das gedruckte Teil (erreicht es die Auswahl nach Binarisierung und Glättung noch?), nicht den Nachweis; sie ist unabhängig von `RAND_TOLERANZ_MM` und gilt auch ohne Nachweis. Scheitert der Nachweis am Band (Haut weiter als `RAND_TOLERANZ_MM` von der Auswahl), meldet er das selbst, mit Toleranz und Abhilfe. Ein weiteres Band ist gemessen schlechter (`spikes/rand_regel_vergleich.py`, Facettenregel, Nachgiebigkeit am Bauteil bei 3 mm Netz, Band 0,3 / 0,5 / 0,75 / 1,0 / 1,5 mm): Gmsh 8,383 / 8,377 / 8,264 / 8,244 / 8,227, fTetWild 9,059 / 9,040 / 8,963 / 8,878 / 8,797; ab 0,75 mm verschiebt sich die Nachgiebigkeit um 0,9 bis 2,7 %.
 

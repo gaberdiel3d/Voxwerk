@@ -34,7 +34,21 @@ export = [
     "trimesh>=4.0",
     "shapely>=2.0",
     "manifold3d>=3.0",
+    # Seit dem 01.11.2026 nur noch der STEP-Rueckfall ohne pythonocc
+    # (geometry_in/laden.py). GPL-2+, sperrt den Verkauf; faellt mit der
+    # Umstellung des STEP-Einlesens weg (docs/stueckliste.md).
     "gmsh>=4.15",
+    # Der Tetraedervernetzer des Nachweises am fertigen Netz (fTetWild,
+    # validation/ftetwild.py), ersetzt dort Gmsh. MPL-2.0: verkaeuflich, die
+    # MPL-Dateien sind bei Weitergabe offenzulegen, nicht das eigene Programm.
+    # Das Wheel bringt mpir.dll (LGPL-3) und MSVC-Laufzeit mit; siehe
+    # docs/stueckliste.md. Gemessen mit 0.4.2.
+    "pytetwild>=0.4.2",
+    # pytetwild 0.4.2 laedt pyvista (MIT) beim Import, fuehrt es aber nur als
+    # Extra. Ohne diesen Eintrag faellt der Nachweis in einer Umgebung ohne
+    # `gui` mit "No module named 'pyvista'" aus (gemessen 01.11.2026). pyvista
+    # bringt vtk mit, das validation/netz_vergroebern.py ohnehin braucht.
+    "pyvista>=0.44",
     # Der Nachweisrechner am fertigen Netz. Reines Python, kein
     # Binaercode. Stand bis zum 24.10.2026 nur in environment.yml -- wer
     # dem pip-Befehl aus der Anleitung folgte, bekam ein Programm, das

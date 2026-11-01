@@ -63,7 +63,8 @@ dependencies:
       # Alles mit eigenen Binaerdateien kommt von hier (siehe Grundregel oben).
       - pymoto==2.0.1   # MIT; nicht auf conda-forge
       - manifold3d      # nicht auf conda-forge
-      - gmsh>=4.15      # Vernetzung UND STEP-Leser; die conda-Fassung ist blockiert
+      - gmsh>=4.15      # nur noch STEP-Rueckfall ohne pythonocc; GPL, faellt weg
+      - pytetwild>=0.4.2  # fTetWild, Tetraedernetz des Nachweises; MPL-2.0
       - scikit-fem>=12  # Nachweis auf Tetraedern; reines Python, kein Binaercode
       # Der schnelle Strahlkern fuer die Punkt-in-Koerper-Abfrage von
       # trimesh. Ohne ihn laeuft der reine Python-Rueckfall: Aufbau des

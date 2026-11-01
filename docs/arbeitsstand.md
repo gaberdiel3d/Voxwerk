@@ -4364,3 +4364,56 @@ gibt. Gemessen an einem Bauteil.
 
 Weiter vorgemerkt: die Konstanten unter „Folgepunkte erledigt" oben (netz_vergroebern,
 `NACHBARLAGEN`, Sprachkatalog).
+
+## Nachweis auf fTetWild umgestellt, Gmsh bleibt nur für STEP (01.11.2026)
+
+Anlass: Gmsh (GPL) sperrt den Verkauf, und im Produktcode stand es noch im Nachweis
+(`nachweis_am_netz`). Der Nachweis vernetzt jetzt mit fTetWild (MPL-2.0, `pytetwild` 0.4.2,
+Adapter `validation/ftetwild.py`, Wheel im selben Prozess, keine Gebühr). Gmsh ist im Code nur
+noch für das STEP-Einlesen (`vernetze_step_flaechen`); das folgt als nächster Auftrag
+(pythonocc-core, `gmsh` aus den Abhängigkeiten). Neue Abhängigkeiten: `pytetwild>=0.4.2` und
+`pyvista>=0.44` (pytetwild lädt es beim Import, führt es aber nur als Extra).
+
+### Gemessen: Nachweis am Beispielbauteil (Entwurf A, 1 mm Voxel, Nachweiskante 2 mm, PARDISO)
+
+| | Gmsh (HEAD) | fTetWild, 3 Läufe | fTetWild ohne Vergröberung, 1 Lauf |
+|---|---|---|---|
+| c (N·mm) | 8,4638 | 9,0349 / 9,0497 / 9,0369 | 9,0317 |
+| Abweichung zum Voxel-FE (8,80485) | −3,87 % | +2,61 / +2,78 / +2,64 % | +2,58 % |
+| Auslastung | 0,1953 | 0,0557 / 0,0554 / 0,0552 | 0,0562 |
+| Tetraeder | 102.095 | 192.009 / 189.657 / 192.807 | 194.806 |
+| Vernetzen | 9,2 s | 132 / 129 / 127 s | 133 s |
+| Lösen | 208,8 s | 443 / 453 / 473 s | 457 s |
+| Nachweis gesamt | 252,5 s | 621 / 630 / 651 s | 612 s |
+
+Rohdaten und Skript liegen im Scratchpad (`ftet_ms/`, gehen beim Aufräumen verloren, die Zahlen
+stehen deshalb hier).
+
+Gemessen:
+
+- **Die Auslastung hängt am Vernetzer: Faktor 3,5** (0,195 mit Gmsh, 0,055 mit fTetWild), bei nur
+  6,8 % Unterschied in c. Die Ursache ist **nicht gemessen**; Vermutung, ungeprüft:
+  Spannungsspitzen in den Gmsh-Splittern (q_min 0,000). Welcher Wert stimmt, ist offen. Die
+  Eichaussagen der Vorschrift (0,849 bei 2 mm gegen 0,835 bei 1 mm, 24.10.2026) beruhen auf
+  Gmsh-Netzen mit der alten Lagerregel und sind **nicht neu gemessen**.
+- **Der Nachweis dauert etwa 2,5-mal so lange** (fTetWild liefert bei gleicher Kante 2 mm etwa
+  1,9-mal so viele Tetraeder).
+- **Die Vergröberung ist mit fTetWild am Bauteil nicht nötig** (c in der Streuung, Auslastung
+  +1,1 %, Zeit gleich, spart 27 bis 29 s). Ein Bauteil, ein Lauf ohne Vergröberung; nicht entfernt.
+- **fTetWild ist nicht deterministisch und bietet keinen Startwert an** (10-mm-Würfel, h = 2 mm:
+  694 bis 831 Knoten, auch mit einem Faden und in frischen Prozessen). Das verstößt gegen die
+  Regel „Zufall nur mit festem Seed". Wirkung am Bauteil: c ±0,16 %, Auslastung ±0,9 %.
+- **Das Volumen stimmt nur auf die Hülle** (Quader bis 5,7e-5, 24-Eck-Rohr bis 3,3e-4 relativ).
+- Das Wheel bringt `mpir.dll` (LGPL-3) ohne Lizenztext und die MSVC-Laufzeit mit
+  (`docs/stueckliste.md`).
+
+### Durchsicht
+
+- Ruff sauber; neue Tests `tests/test_ftetwild_adapter.py` (36, darunter Ende-zu-Ende-Nachweis mit
+  gesperrtem Gmsh und gesperrtem Subprozess).
+- Vorgemerkt: (a) Auslastungsfaktor 3,5 klären und die Vorschrift (Glättung R = h, Zone 3h)
+  für fTetWild neu bewerten; (b) Nachweiskante mit fTetWild neu messen (3 mm gegen 2 mm), die
+  Konvergenzmessung beruhte auf Gmsh; (c) Vergröberung nach zweiter Messung entfernen; (d) Streuung
+  von fTetWild im Bericht ausweisen; (e) Meilensteintexte M3 und Installationsanleitung im Konzept
+  nennen noch Gmsh (bewusst nicht eigenmächtig geändert); (f) `validation/__init__.py` lädt noch
+  `validation.gmsh`.

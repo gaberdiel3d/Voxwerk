@@ -119,8 +119,10 @@ FEHLT_NOCH = (
     "und Geometrie. Und seine Auswertevorschrift ist **nicht geeicht**: Gemessen "
     "am Testteil hängt die Auslastung dort kaum von der Netzfeinheit ab (0,849 "
     "bei 2 mm gegen 0,835 bei 1 mm Elementen), aber stark von der Vorschrift -- "
-    "eine Zone von 10 statt 6 mm halbiert sie. Eine Abweichung zum Voxelmodell "
-    "ist damit noch kein Urteil über das Bauteil."
+    "eine Zone von 10 statt 6 mm halbiert sie. Diese Zahlen sind mit Gmsh-Netzen "
+    "gemessen; mit fTetWild, das den Nachweis heute vernetzt, sind sie nicht neu "
+    "gemessen. Eine Abweichung zum Voxelmodell ist damit noch kein Urteil über das "
+    "Bauteil."
 )
 # Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die
 # erste verworfen wird (einmaliger Aufbau) und drei Werte einen Median haben,

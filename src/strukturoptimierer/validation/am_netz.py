@@ -236,7 +236,9 @@ VORSCHRIFT_UNGEEICHT = (
     "eine Zone von 10 statt 6 mm halbiert sie auf 0,424, eine Glättung über "
     "4 statt 2 mm auf 0,440. Das Konzept verlangt dafür eine feste "
     "Vorschrift; unsere ist aus dem Voxelmodell übernommen und am Netz noch "
-    "nicht an Versuchen geprüft."
+    "nicht an Versuchen geprüft. Die Zahlen sind am 24.10.2026 mit Gmsh-Netzen "
+    "gemessen; mit fTetWild, das seit dem 01.11.2026 vernetzt, sind sie nicht "
+    "neu gemessen."
 )
 """Was zu jeder Zahl aus dem Netznachweis gehört.
 
@@ -251,6 +253,16 @@ integrierter Flächenlast bleibt er bei 3,1 und 1,4 und **fällt** mit
 feinerem Netz, statt zu wachsen. Die Spitze kam aus den punktförmigen,
 teils negativen Eckkraftanteilen der alten Einleitung -- sie war ein
 Artefakt des Werkzeugs, nicht eine Eigenschaft der Aufgabe.
+
+**Gemessen mit Gmsh-Netzen und der damaligen Lagerregel** (alle Knoten im
+Band der Voxelkante, bis 31.10.2026). Seit dem 01.11.2026 vernetzt fTetWild;
+die Zahlen sind damit nicht neu gemessen und stehen so im Satz. **Die
+Auslastung hängt am Vernetzer**, gemessen am 01.11.2026 am Bauteil aus
+`examples` (Entwurf A, 1 mm, Nachweiskante 2 mm, Vorschrift dieses Moduls):
+Gmsh 0,1953, fTetWild 0,0552 bis 0,0557 in drei Läufen -- ein Faktor 3,5,
+bei 3,3 % Unterschied in der Nachgiebigkeit. Die Aussage "kaum
+netzabhängig" gilt damit nicht über Vernetzer hinweg; für fTetWild allein
+ist sie nicht geprüft.
 """
 
 
@@ -470,6 +482,21 @@ def _ausgenommen_um_auswahl(
     return aus
 
 
+def _lies_haut(stl: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Knoten und Dreiecke einer STL, doppelte Punkte zusammengeführt.
+
+    Ein STL speichert jedes Dreieck mit eigenen Ecken; ohne Zusammenführen wäre
+    die Haut für den Vernetzer lauter lose Dreiecke und nicht dicht.
+    """
+    import trimesh
+
+    netz = trimesh.load(str(stl), force="mesh")
+    if not isinstance(netz, trimesh.Trimesh):
+        raise ValueError(f"'{stl.name}' enthält kein Dreiecksnetz.")
+    netz.merge_vertices()
+    return np.asarray(netz.vertices, dtype=np.float64), np.asarray(netz.faces, dtype=np.int64)
+
+
 def nachweisnetzgroesse(
     voxelkante_mm: float, mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM
 ) -> float:
@@ -510,6 +537,8 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
     Raises:
         ValueError: bei unbrauchbarer Voxelkante.
     """
+    from strukturoptimierer.validation import ftetwild
+
     kante = nachweisnetzgroesse(voxelkante_mm, NACHWEIS_MINDESTKANTE_MM)
     grenze = ANTEIL_VOXELKANTE * voxelkante_mm
     return {
@@ -535,6 +564,12 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
             "Last, wenn ihr Mittelpunkt höchstens so weit von der Auswahl entfernt liegt; "
             "unabhängig von der Voxelkante.",
         ),
+        "Hülle des Nachweisvernetzers": (
+            f"{ftetwild.HUELLE_RELATIV:g} x Diagonale",
+            "HUELLE_RELATIV: fTetWild hält die Randknoten des Tetraedernetzes höchstens "
+            "so weit (relativ zur Diagonale des Begrenzungsquaders) von der Oberfläche, "
+            "auf der nachgewiesen wird; das Volumen stimmt deshalb nur auf diese Hülle.",
+        ),
     }
 
 
@@ -553,8 +588,8 @@ def nachweis_am_netz(
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
-    Konzept, Ebene 3: "Gmsh-Tetraedernetz des geglätteten Endnetzes
-    [...] Nachweis am tatsächlichen Bauteil", und: "Bei
+    Konzept, Ebene 3: "Tetraedernetz des geglätteten Endnetzes
+    (fTetWild) [...] Nachweis am tatsächlichen Bauteil", und: "Bei
     Grenzwertüberschreitung im Nachweis meldet das Programm Auslastung
     und Abweichung zum Voxel-FE."
 
@@ -575,16 +610,15 @@ def nachweis_am_netz(
     sag = melde if melde is not None else (lambda _text: None)
     beginn = time.perf_counter()
 
-    from strukturoptimierer.validation.gmsh import (
-        gmsh_benutzbar,
-        lies_msh_tetraeder,
-        vernetze_tetraeder,
+    from strukturoptimierer.validation.ftetwild import (
+        ftetwild_benutzbar,
+        vernetze_tetraeder_ftetwild,
     )
     from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
 
-    grund = gmsh_benutzbar()
+    grund = ftetwild_benutzbar()
     if grund is not None:
-        return Netznachweis(grund=f"Gmsh ist nicht benutzbar ({grund})")
+        return Netznachweis(grund=f"fTetWild ist nicht benutzbar ({grund})")
 
     # **Drei verschiedene Laengen, und bis zum 26.10.2026 war alles eine.**
     # `h` ist die Voxelkante; nach ihr richten sich Glaettungsradius und
@@ -600,17 +634,19 @@ def nachweis_am_netz(
     try:
         with tempfile.TemporaryDirectory(prefix="so_nachweis_") as ordner:
             # **Die Haut auf die Größe bringen, die der Nachweis hat.**
-            # `vernetze_tetraeder` übernimmt die Oberfläche unverändert; bei
-            # 1 mm Voxelkante sind das 243.626 Dreiecke von 0,64 mm, Gmsh
-            # lehnt ein fast aufeinanderliegendes Paar ab, und das Netz wird
-            # an der Oberfläche feiner als die Elementgröße. Vergröbert wird
-            # eine Kopie; das ergebnis.stl bleibt, wie es ist.
+            # Eingeführt für Gmsh, das die Oberfläche unverändert übernahm
+            # (bei 1 mm Voxelkante 243.626 Dreiecke von 0,64 mm, ein fast
+            # aufeinanderliegendes Paar ließ es scheitern). fTetWild vernetzt
+            # die Oberfläche selbst neu; gemessen ist die Vergröberung dafür am
+            # Bauteil nicht mehr nötig (Tabelle in `netz_vergroebern`), sie
+            # bleibt bis zur Entscheidung im Ablauf. Vergröbert wird eine Kopie; das
+            # ergebnis.stl bleibt, wie es ist.
             vorbereitet = vergroebere_fuer_nachweis(stl, Path(ordner) / "haut.stl", groesse)
             if vorbereitet.vergroebert:
                 netzhinweis = vorbereitet.als_text()
                 sag(f"  {netzhinweis}")
-            msh = vernetze_tetraeder(vorbereitet.pfad, Path(ordner) / "netz.msh", groesse)
-            knoten, tetraeder = lies_msh_tetraeder(msh)
+            haut_knoten, haut_flaechen = _lies_haut(vorbereitet.pfad)
+        knoten, tetraeder = vernetze_tetraeder_ftetwild(haut_knoten, haut_flaechen, groesse)
     except (OSError, RuntimeError, ValueError) as fehler:
         return Netznachweis(grund=f"Das Tetraedernetz entstand nicht: {fehler}")
 

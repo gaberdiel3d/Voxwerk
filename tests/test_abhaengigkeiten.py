@@ -50,7 +50,27 @@ class TestWasDerNormalwegBrauchtStehtDrin:
             "environment.yml sagt es, pyproject.toml muss es auch sagen."
         )
 
-    def test_gmsh_fuer_das_tetraedernetz(self):
+    def test_pytetwild_fuer_das_tetraedernetz(self):
+        """Seit dem 01.11.2026 vernetzt fTetWild (MPL-2.0) den Nachweis, nicht Gmsh."""
+        assert "pytetwild" in _alle_namen(), (
+            "Der Nachweis am fertigen Netz vernetzt mit fTetWild (Paket pytetwild). "
+            "Ohne Eintrag fällt er nach dem ganzen Lauf mit 'nicht benutzbar' aus."
+        )
+
+    def test_pyvista_in_derselben_gruppe_wie_pytetwild(self):
+        """pytetwild 0.4.2 importiert pyvista beim Laden, fuehrt es aber nur als
+        Extra (gemessen 01.11.2026: ohne pyvista 'No module named pyvista').
+        Bisher stand pyvista nur in `gui`; ein `pip install ".[export]"` haette
+        einen Nachweis ergeben, der immer ausfaellt."""
+        gruppen = _angaben()["project"]["optional-dependencies"]
+        export = {
+            z.split(">")[0].split("=")[0].split("[")[0].strip().lower() for z in gruppen["export"]
+        }
+        assert {"pytetwild", "pyvista"} <= export
+
+    def test_gmsh_noch_fuer_das_step_einlesen(self):
+        """Nur noch der STEP-Rueckfall ohne pythonocc (geometry_in/laden.py). Faellt
+        mit dessen Umstellung weg; dann wird dieser Test umgedreht."""
         assert "gmsh" in _alle_namen()
 
 

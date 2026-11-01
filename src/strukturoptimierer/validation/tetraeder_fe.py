@@ -58,7 +58,7 @@ def quadernetz(
     """Ein Tetraedernetz fuer einen achsparallelen Quader ab dem Ursprung.
 
     Gebraucht fuer Pruefrechnungen mit bekanntem Ergebnis -- fuer echte
-    Bauteile kommt das Netz von Gmsh.
+    Bauteile kommt das Netz von fTetWild (`validation.ftetwild`).
 
     Args:
         abmessungen_mm: Kantenlaengen (x, y, z).
@@ -102,6 +102,20 @@ def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2) -> B
     netz = MeshTet(punkte.T, elemente.T)
     element = ElementTetP1() if ordnung == 1 else ElementTetP2()
     return Basis(netz, ElementVector(element))
+
+
+def tetraedervolumen(knoten: np.ndarray, tetraeder: np.ndarray) -> np.ndarray:
+    """Volumen je Tetraeder, als Betrag des Spatprodukts geteilt durch sechs.
+
+    Bis zum 01.11.2026 stand die Formel im Gmsh-Adapter; der Nachweis vernetzt
+    seitdem mit fTetWild und bindet `validation.gmsh` nicht mehr ein.
+    """
+    p = np.asarray(knoten, dtype=np.float64)
+    t = np.asarray(tetraeder, dtype=np.int64)
+    a = p[t[:, 1]] - p[t[:, 0]]
+    b = p[t[:, 2]] - p[t[:, 0]]
+    c = p[t[:, 3]] - p[t[:, 0]]
+    return np.abs(np.einsum("ij,ij->i", a, np.cross(b, c))) / 6.0
 
 
 def doflagen(basis: Basis) -> np.ndarray:

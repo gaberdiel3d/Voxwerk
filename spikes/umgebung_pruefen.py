@@ -54,6 +54,8 @@ PAKETE: list[tuple[str, str, str, str]] = [
     ("manifold3d", "manifold3d", "manifold3d", PYPI),
     ("gmsh", "gmsh", "gmsh", PYPI),
     ("skfem", "scikit-fem", "scikit-fem", PYPI),
+    # fTetWild, Tetraedernetz des Nachweises (seit 01.11.2026, ersetzt dort Gmsh).
+    ("pytetwild", "pytetwild", "pytetwild", PYPI),
     # Werkzeug, kein Baustein der Engine -- aber es bringt eine eigene
     # Programmdatei mit, und die conda-Fassung wurde am 04.10.2026 von
     # Smart App Control blockiert.

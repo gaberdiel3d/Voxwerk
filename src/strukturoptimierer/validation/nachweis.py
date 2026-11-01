@@ -254,7 +254,7 @@ def vergleiche_steifigkeit(
     Das ist die Abnahme von M3: "Steifigkeit des geglaetteten Netzes
     gegenueber dem Voxelmodell berichtet."
     """
-    from strukturoptimierer.validation.gmsh import tetraedervolumen
+    from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
 
     c_voxel, ndof_voxel, volumen_voxel = nachgiebigkeit_voxelmodell(dichte, gitter, c_matrix, fall)
     c_netz, ndof_netz, anzahl = nachgiebigkeit_netzmodell(

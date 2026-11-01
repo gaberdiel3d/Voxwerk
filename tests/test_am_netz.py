@@ -286,6 +286,19 @@ class TestDieKonstantenFuerDenBericht:
         assert "gedeckelt" not in bedeutung
         assert "unabhängig vom band des nachweises" in bedeutung.lower()
 
+    def test_die_huelle_des_vernetzers_steht_drin(self, monkeypatch):
+        """Seit dem 01.11.2026 vernetzt fTetWild; seine Huelle veraendert die
+        Geometrie, auf der nachgewiesen wird, und ist damit eine Rechengroesse."""
+        from strukturoptimierer.validation import ftetwild
+
+        assert self.wert_zu("HUELLE_RELATIV") == "0.001 x Diagonale"
+        monkeypatch.setattr(ftetwild, "HUELLE_RELATIV", 0.002)
+        assert self.wert_zu("HUELLE_RELATIV") == "0.002 x Diagonale"
+        bedeutung = [
+            a for _w, a in interne_konstanten(2.0).values() if a.startswith("HUELLE_RELATIV:")
+        ][0]
+        assert "fTetWild" in bedeutung
+
     def test_die_mindestkante_nennt_die_kante_dieses_laufs(self):
         assert "(hier 2 mm)" in self.wert_zu("NACHWEIS_MINDESTKANTE_MM", 1.0)
         assert "(hier 3 mm)" in self.wert_zu("NACHWEIS_MINDESTKANTE_MM", 3.0)

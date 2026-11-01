@@ -42,8 +42,10 @@ am Ende jedes Laufs ausgegeben; ein Test haelt beide Stellen zusammen:
 > Diskretisierung und Geometrie. Und seine Auswertevorschrift ist **nicht
 > geeicht**: Gemessen am Testteil hängt die Auslastung dort kaum von der
 > Netzfeinheit ab (0,849 bei 2 mm gegen 0,835 bei 1 mm Elementen), aber
-> stark von der Vorschrift -- eine Zone von 10 statt 6 mm halbiert sie. Eine
-> Abweichung zum Voxelmodell ist damit noch kein Urteil über das Bauteil.
+> stark von der Vorschrift -- eine Zone von 10 statt 6 mm halbiert sie. Diese
+> Zahlen sind mit Gmsh-Netzen gemessen; mit fTetWild, das den Nachweis heute
+> vernetzt, sind sie nicht neu gemessen. Eine Abweichung zum Voxelmodell ist
+> damit noch kein Urteil über das Bauteil.
 
 Kein Meilenstein beansprucht diese Arbeit; sie steht als Luecke in
 `docs/arbeitsstand.md`, wo auch der genaue Stand gefuehrt wird.
@@ -92,8 +94,10 @@ Druckrichtung, mit M5 kommen der Ueberhangfilter nach Langelaar samt einem
 eigenen Brückenterm und die Prüfung am fertigen Netz hinzu. Der Filter ist
 gegen den Volltext der Quelle und bitgenau gegen pyMOTO geprueft.
 
-**Gmsh läuft als eigenes Programm, nicht als Modul** -- sonst faerbt seine
-GPL auf das ganze Programm ab. Ein Test prueft das am Syntaxbaum.
+**Der Nachweis vernetzt mit fTetWild (MPL-2.0), nicht mehr mit Gmsh.** Gmsh
+steht unter GPL und sperrt den Verkauf; es läuft nur noch als STEP-Rückfall
+ohne pythonocc, als eigenes Programm und nicht als Modul. Ein Test prüft am
+Syntaxbaum, dass kein Nachweismodul Gmsh einbindet.
 
 Arbeitsstand und offene Punkte: [docs/arbeitsstand.md](docs/arbeitsstand.md).
 
@@ -183,18 +187,20 @@ Programm danach eine geringere Gewichtsreduktion vor, rechnet sie mit
 Warmstart nach und legt sie als **Vorschlag** vor; das Ziel des Nutzers wird
 nicht still geändert. `--keine-nachrechnung` schaltet das ab.
 
-**Der unabhängige Nachweis läuft mit.** Nach dem Lauf vernetzt Gmsh das
+**Der unabhängige Nachweis läuft mit.** Nach dem Lauf vernetzt fTetWild das
 fertige STL mit Tetraedern, und dieselbe Aufgabe wird ein zweites Mal
 gerechnet -- quadratische Tetraeder statt linearer Hexaeder, geglättete
 Geometrie statt Voxelmodell, derselbe Werkstoff und dieselben
 Auswahlobjekte. Der Bericht stellt Nachgiebigkeit und Auslastung beider
 Rechnungen nebeneinander. `--kein-nachweis` überspringt ihn; am Testteil
-kostet er 0,5 s Vernetzen und 2,1 s Rechnen gegen 19,4 s Lauf.
+kostete er mit Gmsh 0,5 s Vernetzen und 2,1 s Rechnen gegen 19,4 s Lauf
+(mit fTetWild dort nicht neu gemessen).
 
 **Die Auswertevorschrift am Netz ist nicht geeicht.** Die Auslastung
 hängt dort kaum von der Netzfeinheit ab (0,849 bei 2 mm gegen 0,835 bei
 1 mm Elementen), aber stark von der Vorschrift: eine Zone von 10 statt
-6 mm halbiert sie. Jede Zahl aus dem Nachweis trägt diesen Hinweis.
+6 mm halbiert sie (gemessen mit Gmsh-Netzen, mit fTetWild nicht neu
+gemessen). Jede Zahl aus dem Nachweis trägt diesen Hinweis.
 
 Den Vergleich mit CalculiX gibt es weiterhin in `validation/`; er wird
 eigens gerechnet.

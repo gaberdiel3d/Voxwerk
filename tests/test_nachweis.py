@@ -346,26 +346,21 @@ class TestVerfeinerung:
 
 
 def _tetraedern(netz):
-    """Fuellt ein Dreiecksnetz mit Tetraedern -- ueber Gmsh, sonst Ueberspringen."""
-    import tempfile
-    from pathlib import Path
+    """Fuellt ein Dreiecksnetz mit Tetraedern -- ueber fTetWild, sonst Ueberspringen.
 
-    from strukturoptimierer.validation.gmsh import (
-        gmsh_benutzbar,
-        lies_msh_tetraeder,
-        vernetze_tetraeder,
+    Bis zum 01.11.2026 ueber Gmsh; der Nachweis vernetzt seitdem mit fTetWild,
+    und diese Tests pruefen den Nachweisweg.
+    """
+    from strukturoptimierer.validation.ftetwild import (
+        ftetwild_benutzbar,
+        vernetze_tetraeder_ftetwild,
     )
 
-    grund = gmsh_benutzbar()
+    grund = ftetwild_benutzbar()
     if grund is not None:
-        pytest.skip(f"Gmsh antwortet nicht: {grund}")
-    with tempfile.TemporaryDirectory(prefix="so_nachweis_") as ordner:
-        pfad = Path(ordner)
-        stl = pfad / "netz.stl"
-        netz.export(str(stl))
-        msh = pfad / "netz.msh"
-        vernetze_tetraeder(stl, msh, elementgroesse_mm=2.0)
-        return lies_msh_tetraeder(msh)
+        pytest.skip(f"fTetWild ist nicht benutzbar: {grund}")
+    netz.merge_vertices()
+    return vernetze_tetraeder_ftetwild(netz.vertices, netz.faces, elementgroesse_mm=2.0)
 
 
 class TestFestigkeitAufDemGeglaettetenNetz:

@@ -230,9 +230,18 @@ class TestQuadernetz:
         knoten, tets = quadernetz((3.0, 2.0, 1.0), 2)
         assert knoten.min(axis=0) == pytest.approx([0.0, 0.0, 0.0])
         assert knoten.max(axis=0) == pytest.approx([3.0, 2.0, 1.0])
-        from strukturoptimierer.validation.gmsh import tetraedervolumen
+        # Seit dem 01.11.2026 hier statt in `validation.gmsh`: eine Volumenformel
+        # gehoert nicht an den Gmsh-Adapter, und der Nachweis darf ihn nicht
+        # mehr einbinden.
+        from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
 
         assert tetraedervolumen(knoten, tets).sum() == pytest.approx(6.0, rel=1e-12)
+
+    def test_die_volumenformel_bleibt_ueber_den_gmsh_adapter_erreichbar(self):
+        """Bis zur Umstellung des STEP-Einlesens dieselbe Funktion, kein Doppel."""
+        from strukturoptimierer.validation import gmsh, tetraeder_fe
+
+        assert gmsh.tetraedervolumen is tetraeder_fe.tetraedervolumen
 
     def test_teilung_je_richtung(self):
         knoten, _tets = quadernetz((4.0, 2.0, 1.0), (4, 2, 1))

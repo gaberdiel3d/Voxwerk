@@ -1,7 +1,7 @@
 """Der unabhaengige Nachweis am fertigen Netz, im Ablauf.
 
-Konzept, Ebene 3: "Gmsh-Tetraedernetz des geglaetteten Endnetzes [...]
-Nachweis am tatsaechlichen Bauteil", und: "Bei Grenzwertueberschreitung
+Konzept, Ebene 3: "Tetraedernetz des geglaetteten Endnetzes (fTetWild)
+[...] Nachweis am tatsaechlichen Bauteil", und: "Bei Grenzwertueberschreitung
 im Nachweis meldet das Programm Auslastung und Abweichung zum
 Voxel-FE."
 
@@ -80,15 +80,34 @@ class TestDerHinweisZurVorschrift:
     def test_er_sagt_was_das_konzept_verlangt(self):
         assert "feste" in VORSCHRIFT_UNGEEICHT
 
+    def test_er_sagt_womit_gemessen_wurde(self):
+        """Die Zahlen stammen vom 24.10.2026, von Gmsh-Netzen. Seit dem
+        01.11.2026 vernetzt fTetWild; neu gemessen sind sie nicht."""
+        assert "Gmsh" in VORSCHRIFT_UNGEEICHT
+        assert "nicht neu gemessen" in VORSCHRIFT_UNGEEICHT
 
-class TestOhneGmsh:
+    def test_der_hinweis_am_laufende_sagt_es_auch(self):
+        """`projekt.FEHLT_NOCH` nennt dieselben Zahlen und muss dasselbe sagen."""
+        from strukturoptimierer.projekt import FEHLT_NOCH
+
+        assert "0,849" in FEHLT_NOCH
+        assert "Gmsh" in FEHLT_NOCH and "nicht neu gemessen" in FEHLT_NOCH
+
+
+class TestOhneFTetWild:
+    """Seit dem 01.11.2026 vernetzt fTetWild den Nachweis, nicht mehr Gmsh (GPL)."""
+
     def test_der_nachweis_faellt_aus_und_sagt_warum(self, monkeypatch):
-        """Ein fehlendes Programm darf einen fertigen Lauf nicht
+        """Ein fehlender Vernetzer darf einen fertigen Lauf nicht
         wegwerfen -- aber der Nachweis darf auch nicht als bestanden
         durchgehen."""
-        import strukturoptimierer.validation.gmsh as gmsh_modul
+        import strukturoptimierer.validation.ftetwild as ftetwild_modul
 
-        monkeypatch.setattr(gmsh_modul, "gmsh_benutzbar", lambda: "nicht gefunden")
+        monkeypatch.setattr(
+            ftetwild_modul,
+            "ftetwild_benutzbar",
+            lambda: "Das Paket pytetwild ist nicht installiert (pip install pytetwild)",
+        )
         nachweis = nachweis_am_netz(
             aufgabe=SimpleNamespace(gitter=SimpleNamespace(h_mm=2.0)),
             konfiguration=SimpleNamespace(lager=(), kraefte=()),
@@ -99,7 +118,9 @@ class TestOhneGmsh:
             auslastung_voxel=0.5,
         )
         assert nachweis.gelaufen is False
-        assert "Gmsh" in nachweis.grund
+        assert nachweis.grund.startswith("fTetWild ist nicht benutzbar (")
+        assert "pytetwild" in nachweis.grund
+        assert "Gmsh" not in nachweis.grund
 
 
 class TestDieRandbedingungen:

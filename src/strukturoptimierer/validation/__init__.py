@@ -3,6 +3,10 @@
 Der Normalweg laeuft ueber scikit-fem auf Tetraedern; CalculiX ist die
 zusaetzliche, vollstaendig unabhaengige Gegenprobe, wo es verfuegbar ist
 (Entscheidung zu OP-7, siehe docs/befunde.md).
+
+Das Tetraedernetz des Nachweises kommt seit dem 01.11.2026 von fTetWild
+(`ftetwild`, MPL-2.0). Der Gmsh-Adapter (GPL-2+) dient nur noch dem
+STEP-Rueckfall ohne pythonocc und faellt mit dessen Umstellung weg.
 """
 
 from strukturoptimierer.validation.calculix import (
@@ -13,6 +17,11 @@ from strukturoptimierer.validation.calculix import (
     schreibe_inp,
 )
 from strukturoptimierer.validation.calculix import loese as loese_mit_calculix
+from strukturoptimierer.validation.ftetwild import (
+    FTetWildFehlt,
+    ftetwild_benutzbar,
+    vernetze_tetraeder_ftetwild,
+)
 from strukturoptimierer.validation.gmsh import (
     GmshFehlt,
     StepKenndaten,
@@ -21,7 +30,6 @@ from strukturoptimierer.validation.gmsh import (
     lies_msh_tetraeder,
     lies_step_kenndaten,
     rufe_gmsh,
-    tetraedervolumen,
     vernetze_step_oberflaeche,
     vernetze_tetraeder,
 )
@@ -42,9 +50,11 @@ from strukturoptimierer.validation.tetraeder_fe import (
     loese_tetraeder,
     quadernetz,
     steifigkeitsmatrix,
+    tetraedervolumen,
 )
 
 __all__ = [
+    "FTetWildFehlt",
     "GmshFehlt",
     "Nachweisfall",
     "StepKenndaten",
@@ -58,6 +68,7 @@ __all__ = [
     "finde_gmsh",
     "flaechenlast",
     "freiheitsgrade_in",
+    "ftetwild_benutzbar",
     "gmsh_benutzbar",
     "lies_dat_block",
     "lies_msh_tetraeder",
@@ -75,4 +86,5 @@ __all__ = [
     "vernetze_step_oberflaeche",
     "vergleiche_steifigkeit",
     "vernetze_tetraeder",
+    "vernetze_tetraeder_ftetwild",
 ]

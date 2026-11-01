@@ -44,6 +44,21 @@ Arbeitsordner; das `ergebnis.stl` des Nutzers bleibt, wie es ist. Die
 Vergröberung ändert die Geometrie, auf der nachgewiesen wird, um den hier
 ausgewiesenen Betrag -- das steht im Ergebnis des Nachweises, damit es nicht
 unbemerkt bleibt.
+
+**Seit dem 01.11.2026 vernetzt fTetWild, nicht mehr Gmsh** -- und fTetWild
+übernimmt die Haut nicht, sondern vernetzt sie neu. Gemessen am selben
+1-mm-Entwurf, Kante 2 mm, PARDISO (je ein Nachweis):
+
+| | Haut | fTetWild | Tetraeder | c (N*mm) | Auslastung | gesamt |
+|---|---|---|---|---|---|---|
+| mit (3 Läufe) | 24.866 | 127-132 s | 189.657-192.807 | 9,035-9,050 | 0,0552-0,0557 | 621-651 s |
+| ohne (1 Lauf) | 243.626 | 133 s | 194.806 | 9,032 | 0,0562 | 612 s |
+
+Die Vergröberung selbst kostet 27 bis 29 s. Ohne sie scheitert fTetWild nicht,
+braucht nicht länger, und das Ergebnis liegt in der Streuung der Läufe (c) bzw.
+knapp darüber (Auslastung +1,1 % gegen 0,9 % Spanne). Für fTetWild ist sie an
+diesem Bauteil also **nicht nötig**; sie bleibt bis zur Entscheidung im Ablauf.
+Gemessen ist das an einem Bauteil mit einem Lauf ohne Vergröberung.
 """
 
 from __future__ import annotations

@@ -45,6 +45,10 @@ from pathlib import Path
 
 import numpy as np
 
+# Seit dem 01.11.2026 in `tetraeder_fe`; hier nur noch weitergereicht, bis der
+# STEP-Rueckfall umgestellt ist und dieses Modul entfaellt.
+from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen as tetraedervolumen
+
 # Netze koennen gross werden; der Vernetzer darf dafuer Zeit haben.
 GMSH_ZEIT_S = 600
 
@@ -539,13 +543,3 @@ def lies_msh_tetraeder(msh: Path | str) -> tuple[np.ndarray, np.ndarray]:
     if np.any(verweise < 0):
         raise ValueError(f"'{Path(msh).name}' verweist auf Knoten, die nicht in der Datei stehen.")
     return punkte, verweise
-
-
-def tetraedervolumen(knoten: np.ndarray, tetraeder: np.ndarray) -> np.ndarray:
-    """Volumen je Tetraeder, als Betrag des Spatprodukts geteilt durch sechs."""
-    p = np.asarray(knoten, dtype=np.float64)
-    t = np.asarray(tetraeder, dtype=np.int64)
-    a = p[t[:, 1]] - p[t[:, 0]]
-    b = p[t[:, 2]] - p[t[:, 0]]
-    c = p[t[:, 3]] - p[t[:, 0]]
-    return np.abs(np.einsum("ij,ij->i", a, np.cross(b, c))) / 6.0
