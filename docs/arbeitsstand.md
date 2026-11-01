@@ -4417,3 +4417,53 @@ Gemessen:
   von fTetWild im Bericht ausweisen; (e) Meilensteintexte M3 und Installationsanleitung im Konzept
   nennen noch Gmsh (bewusst nicht eigenmächtig geändert); (f) `validation/__init__.py` lädt noch
   `validation.gmsh`.
+
+## Gmsh aus dem Produkt entfernt, STEP liest OCP (01.11.2026)
+
+Anlass: Gmsh (GPL) sperrte den Verkauf. Nach der Umstellung des Nachweises auf fTetWild steckte es
+nur noch im STEP-Einlesen. Jetzt liest `validation/occ_step.py` STEP über **OCP**
+(`cadquery-ocp-novtk>=8.0.1.1`, PyPI-Wheel, Wrapper Apache-2.0, OCCT LGPL-2.1 mit Ausnahme) und
+sonst nichts. `pythonocc-core` (nur conda-forge, nicht per pip) und der Gmsh-Rückfall entfallen.
+Fehlt OCP, bricht das Einlesen mit einer deutschen Meldung ab. Der Gmsh-Adapter liegt als
+`spikes/gmsh_adapter.py` (Vergleichswerkzeug, Extra `vergleich`, nicht ausliefern). Unter `src/`
+bindet nichts mehr Gmsh oder pythonocc ein (Test `tests/test_kein_gmsh_im_produkt.py`).
+
+### Gemessen: Einlesen von `examples/Test 1.step`
+
+| Pfad | Dreiecke | Flächen | CAD-Volumen (mm³) | Zeit |
+|---|---|---|---|---|
+| Gmsh, Kante Diag/50 | 8.486 | 9 | 275850,387627 | 1,34 s |
+| Gmsh, Kante 0,5 mm | 329.968 | 9 | 275850,387627 | 12,7 s |
+| pythonocc über STL | 336 | 9 | 275850,38762664 | 0,094 s |
+| OCP direkt | 336 | 9 | 275850,38762664 | 0,017 s |
+
+Volumen, Diagonale (169,55825 mm) und Dreiecke je Fläche gleich pythonocc (belegt im Test gegen
+den nachgebauten STL-Weg, bis auf float32 der STL). Gegenüber dem STL-Weg in derselben Umgebung
+etwa 2,5-mal schneller (42 gegen 17 ms); der Faktor „60" aus der Vorprüfung hat nicht gehalten.
+
+Funde:
+
+- **Das Netz ändert sich für alle, die bisher den Gmsh-Zweig nutzten:** OCP versteht die
+  Netzfeinheit als Sehnenfehler (fester Winkelfehler 0,5 rad), Gmsh als Kantenlänge. Testteil:
+  336 statt 8.486 bis 329.968 Dreiecke; Netzvolumen +0,019 % statt +0,003 % gegen das CAD-Volumen.
+  Der pythonocc-Pfad verhielt sich schon so. Bei kleinen Radien setzt der Winkelfehler die
+  Grenze, nicht die Feinheit.
+- **Die Flächennummern laufen jetzt lückenlos ab 0** (pythonocc zählte ab 1, Gmsh ab 0).
+- **Das Wheel enthält keine einzige Lizenzdatei,** nur Metadaten „Apache-2.0". LGPL-Text und
+  OCCT-Ausnahme sind selbst beizulegen. `cadquery_ocp_novtk.libs` bringt Fremd-DLLs mit
+  (FreeImage, LibRaw, OpenEXR, libtiff, libjpeg, libwebp, openjpeg, freetype, MSVC-Laufzeit);
+  **ob für FreeImage GPL oder FIPL gilt, ist offen** (`docs/stueckliste.md`, Punkt 15, [A]).
+- **Smart App Control ist auf diesem Rechner aus** (Registry `VerifiedAndReputablePolicyState` = 0).
+  Ob das Wheel mit SAC im Erzwingen-Modus läuft, ist **nicht geprüft**; die DLLs sind unsigniert.
+- Die 14 Tests, die Gmsh als Programm aufriefen (STEP-Kenndaten, Oberfläche, Tetraeder), sind
+  entfallen, weil der Produktcode dazu nicht mehr existiert.
+
+### Durchsicht
+
+Volle Suite in `so`: 2411 bestanden, 0 übersprungen (`tests/test_occ_step.py` läuft jetzt auch
+in `so`); Ruff sauber. Vorgemerkt: (a) FreeImage-Lizenz klären, Lizenztexte beschaffen und mit dem
+Installer ausliefern; (b) SAC-Lauf auf einem Rechner im Erzwingen-Modus; (c) die Regel in
+`CLAUDE.md` („Programme (ccx, gmsh) per subprocess") nennt Gmsh noch, gehört dem Nutzer;
+(d) `docs/umgebung.md` und `docs/befunde.md` enthalten Gmsh-/pythonocc-Messprotokolle
+(historisch, unverändert); (e) die Umgebung `so_occ_venv` wird nicht mehr gebraucht, Gmsh bleibt
+in `so` für die Spikes installiert und darf nicht in die Auslieferung.

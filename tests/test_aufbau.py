@@ -185,31 +185,15 @@ def test_fehlende_datei_wird_gemeldet(projekt: Path) -> None:
 
 
 def baue_step_quader(ziel: Path, laenge: float, breite: float, hoehe: float) -> Path:
-    """Erzeugt eine STEP-Datei -- mit Gmsh als eigenem Programm.
+    """Erzeugt eine STEP-Datei mit OCP.
 
-    Auch die Tests kommen ohne `import gmsh` aus. Sonst haengt die Testsuite
-    an genau dem Modul, das die Engine aus Lizenzgruenden meidet, und bricht,
-    sobald jemand es aus der Umgebung nimmt.
+    Bis zum 01.11.2026 schrieb Gmsh sie; Gmsh ist seitdem aus dem Produkt
+    entfernt (GPL-2+), und OCP ist ohnehin der STEP-Leser.
     """
-    from strukturoptimierer.validation.gmsh import gmsh_benutzbar, rufe_gmsh
+    pytest.importorskip("OCP")
+    from hilfen import schreibe_step_quader
 
-    grund = gmsh_benutzbar()
-    if grund is not None:
-        pytest.skip(f"Gmsh antwortet nicht: {grund}")
-    skript = ziel.with_suffix(".geo")
-    skript.write_text(
-        "\n".join(
-            [
-                'SetFactory("OpenCASCADE");',
-                f"Box(1) = {{0,0,0, {laenge},{breite},{hoehe}}};",
-                f'Save "{ziel.as_posix()}";',
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
-    rufe_gmsh([str(skript), "-0", "-v", "0"], ziel.parent)
-    return ziel
+    return schreibe_step_quader(ziel, laenge, breite, hoehe)
 
 
 def test_step_einheit_wird_aus_der_datei_gelesen(projekt: Path) -> None:

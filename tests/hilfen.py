@@ -9,6 +9,7 @@ an der anderen auffaellt. Genau so ist sie einmal falsch geblieben (siehe
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -176,3 +177,42 @@ def zugversuch(kennwerte: OrthotropeKennwerte, richtung: int, teilung: int = 2):
         basis=basis,
         c_matrix=c,
     )
+
+
+# --------------------------------------------------------------------------- #
+# STEP-Probekörper, geschrieben mit OCP
+# --------------------------------------------------------------------------- #
+#
+# Seit dem 01.11.2026 schreibt OCP (cadquery-ocp-novtk) die Probekörper, nicht
+# mehr Gmsh: Gmsh steht unter GPL-2+ und ist aus dem Produkt entfernt. Hier
+# stehen sie, weil mehrere Testdateien sie brauchen. OCP wird erst beim Aufruf
+# geladen; wer die Helfer nutzt, sorgt mit `pytest.importorskip("OCP")` dafür,
+# dass es da ist. Der Writer schreibt in Millimetern (`write.step.unit` steht
+# bei OpenCASCADE ab Werk auf MM), die Datei trägt also `SI_UNIT(.MILLI.,.METRE.)`.
+
+
+def _schreibe_step(form: object, pfad: Path) -> Path:
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+
+    schreiber = STEPControl_Writer()
+    schreiber.Transfer(form, STEPControl_AsIs)
+    if schreiber.Write(str(pfad)) != IFSelect_RetDone:
+        raise AssertionError(f"OCP konnte '{pfad}' nicht schreiben.")
+    return pfad
+
+
+def schreibe_step_quader(pfad: Path, laenge: float, breite: float, hoehe: float) -> Path:
+    """Ein Quader mit einer Ecke im Ursprung; Volumen laenge * breite * hoehe."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    return _schreibe_step(BRepPrimAPI_MakeBox(laenge, breite, hoehe).Shape(), pfad)
+
+
+def schreibe_step_zylinder(pfad: Path, radius_mm: float, hoehe_mm: float) -> Path:
+    """Ein Zylinder um die z-Achse, Grundfläche bei z = 0; Volumen pi r² h."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+
+    achse = gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0))
+    return _schreibe_step(BRepPrimAPI_MakeCylinder(achse, radius_mm, hoehe_mm).Shape(), pfad)

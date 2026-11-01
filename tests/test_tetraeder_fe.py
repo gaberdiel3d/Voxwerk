@@ -237,13 +237,31 @@ class TestQuadernetz:
 
         assert tetraedervolumen(knoten, tets).sum() == pytest.approx(6.0, rel=1e-12)
 
-    def test_die_volumenformel_bleibt_ueber_den_gmsh_adapter_erreichbar(self):
-        """Bis zur Umstellung des STEP-Einlesens dieselbe Funktion, kein Doppel."""
-        from strukturoptimierer.validation import gmsh, tetraeder_fe
-
-        assert gmsh.tetraedervolumen is tetraeder_fe.tetraedervolumen
-
     def test_teilung_je_richtung(self):
         knoten, _tets = quadernetz((4.0, 2.0, 1.0), (4, 2, 1))
         assert len(np.unique(knoten[:, 0])) == 5
         assert len(np.unique(knoten[:, 2])) == 2
+
+
+class TestTetraedervolumen:
+    """Die Volumenformel, an einem Tetraeder mit bekanntem Inhalt.
+
+    Bis zum 01.11.2026 in tests/test_gmsh_adapter.py; der Gmsh-Adapter ist
+    seitdem aus dem Paket entfernt, die Formel lebt in `tetraeder_fe`.
+    """
+
+    def test_einheitstetraeder(self):
+        from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+
+        knoten = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
+        assert tetraedervolumen(knoten, np.array([[0, 1, 2, 3]]))[0] == pytest.approx(1.0 / 6.0)
+
+    def test_volumen_ist_unabhaengig_von_der_knotenreihenfolge(self):
+        """Der Betrag zählt; eine umgedrehte Nummerierung ergibt dasselbe."""
+        from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+
+        knoten = np.array([[0.0, 0, 0], [2, 0, 0], [0, 3, 0], [0, 0, 4]])
+        vorwaerts = tetraedervolumen(knoten, np.array([[0, 1, 2, 3]]))[0]
+        rueckwaerts = tetraedervolumen(knoten, np.array([[0, 2, 1, 3]]))[0]
+        assert vorwaerts == pytest.approx(rueckwaerts)
+        assert vorwaerts == pytest.approx(2 * 3 * 4 / 6.0)

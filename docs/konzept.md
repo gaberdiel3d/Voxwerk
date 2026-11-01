@@ -33,11 +33,11 @@ Eigenständiges Python-Programm, kein CAD-Plugin; die Geometrie kommt als STEP a
 - `optimize`: Funktionale, MMA (OC als Vergleich), Optimierungsschleife
 - `strength`: Spannungen, Versagensindex, Festigkeitsbedingung (P-Norm, Adjungierte), Prüfung und Vorschlag
 - `postprocess`: Isofläche, Glättung, Bohrungen einsetzen, STL
-- `validation` (fTetWild, CalculiX; Gmsh nur noch als STEP-Rückfall), `report`, `gui`
+- `validation` (fTetWild, CalculiX, STEP-Einlesen über OCP; kein Gmsh im Produkt), `report`, `gui`
 
 **Einheiten** intern mm-t-s-N-MPa (Dichte in t/mm³), Eingabe beliebig über `pint`.
 
-**Externe Bausteine.** NumPy und SciPy; pyMOTO als Gerüst (MMA, OC, Dichtefilter, Überhangfilter als Referenz); MMA aus pyMOTO (MIT) ist der Optimierer der Engine, `mmapy` (GPL-3) dient nur als Vergleich; CalculiX 2.23 nur für den Nachweis; Gmsh; PyVista; für STEP und Booleans OpenCASCADE und manifold3d; für die Schichtprüfung shapely. pythonocc wird offiziell nur über conda-forge verteilt, inoffizielle pip-Wheels sind experimentell; OCP (CadQuery) hat PyPI-Wheels mit Python-Versionsgrenzen \[L\]. Zielsystem ist Windows (win-64). Auf conda-forge gibt es dafür CalculiX 2.23, Gmsh 4.15 und pythonocc-core 7.9 \[L\]. Vorschlag: eine conda-Umgebung aus conda-forge für alles, Test in M0. Unter Windows ungeprüft sind pyMOTO mit PyPardiso (braucht die MKL-Bibliothek), manifold3d und der Aufruf der CalculiX-Programmdatei (Name und Ort im conda-Ordner; Spike C prüft das).
+**Externe Bausteine.** NumPy und SciPy; pyMOTO als Gerüst (MMA, OC, Dichtefilter, Überhangfilter als Referenz); MMA aus pyMOTO (MIT) ist der Optimierer der Engine, `mmapy` (GPL-3) dient nur als Vergleich; CalculiX 2.23 nur für den Nachweis; Gmsh; PyVista; für STEP und Booleans OpenCASCADE und manifold3d; für die Schichtprüfung shapely. pythonocc wird offiziell nur über conda-forge verteilt, inoffizielle pip-Wheels sind experimentell; OCP (CadQuery) hat PyPI-Wheels mit Python-Versionsgrenzen \[L\]. Zielsystem ist Windows (win-64). Auf conda-forge gibt es dafür CalculiX 2.23, Gmsh 4.15 und pythonocc-core 7.9 \[L\]. Vorschlag: eine conda-Umgebung aus conda-forge für alles, Test in M0. Unter Windows ungeprüft sind pyMOTO mit PyPardiso (braucht die MKL-Bibliothek), manifold3d und der Aufruf der CalculiX-Programmdatei (Name und Ort im conda-Ordner; Spike C prüft das). *Stand 01.11.2026:* STEP liest allein OCP (`cadquery-ocp-novtk` aus PyPI, `validation/occ_step.py`); pythonocc und Gmsh sind nicht mehr im Produkt. Gmsh (GPL-2+) dient nur noch den Spikes als Vergleich (Extra `vergleich`, `spikes/gmsh_adapter.py`); wo es unten in Meilensteinen und Anleitungen steht, ist das historisch.
 
 **Unabhängigkeit des Nachweises.** Das eigene Voxel-FE hat Treppenränder, der Nachweis läuft auf einem glatten Tetraedernetz in CalculiX. Beide nutzen dasselbe Festigkeitsmodell. Der Nachweis prüft damit Diskretisierung und Glättung, nicht das Festigkeitsmodell; das prüft nur ein Versuch am gedruckten Teil; den macht der Nutzer bei Bedarf selbst, das Programm verlangt ihn nicht.
 
@@ -450,7 +450,7 @@ Dieses Dokument ist als Auftrag an einen KI-Code-Assistenten in VS Code gedacht.
 
 1. Miniforge (conda-forge) installieren, VS Code mit der Python-Erweiterung und dem Assistenten deiner Wahl.
 2. Ordner `strukturoptimierer` anlegen, darin `git init`.
-3. Umgebung mit fester Python-Version, in der Miniforge Prompt: `conda create -n so -c conda-forge python=3.11`, dann `conda activate so` (3.11 ist ein Vorschlag \[A\]; ob alle Pakete dazu passen, prüft M0). Pakete aus conda-forge: `numpy scipy scikit-image trimesh shapely pytest calculix gmsh pythonocc-core`; per pip: `pymoto`, optional `pypardiso` (braucht die MKL-Bibliothek, unter Windows ungeprüft).
+3. Umgebung mit fester Python-Version, in der Miniforge Prompt: `conda create -n so -c conda-forge python=3.11`, dann `conda activate so` (3.11 ist ein Vorschlag \[A\]; ob alle Pakete dazu passen, prüft M0). Pakete aus conda-forge: `numpy scipy scikit-image trimesh shapely pytest calculix gmsh pythonocc-core`; per pip: `pymoto`, optional `pypardiso` (braucht die MKL-Bibliothek, unter Windows ungeprüft). *(Historisch: `gmsh` und `pythonocc-core` gehören seit dem 01.11.2026 nicht mehr dazu; STEP liest `cadquery-ocp-novtk` aus PyPI. Der verbindliche Aufbau steht in environment.yml.)*
 4. Den Block aus dem Abschnitt „Projektanweisungen“ als Datei im Projektstamm anlegen. VS Code erkennt `.github/copilot-instructions.md` automatisch und unterstützt auch `AGENTS.md` (experimentell) und `CLAUDE.md` (für Claude Code und andere Claude-Werkzeuge) \[L\]. Eine Datei genügt; der Inhalt ist derselbe.
 5. Dieses Konzept als `docs/konzept.md` ablegen (Export des Dokuments als Markdown), damit der Assistent es lesen kann.
 
@@ -688,7 +688,7 @@ Jeder Auftrag wird einzeln in den Assistenten kopiert, zusammen mit den Abschnit
 ### M3 Netz, Nachweis
 
 - **Dateien:** `postprocess/`, `validation/` (Gmsh, CalculiX-Eingabe und Ergebnis lesen) sowie report/ (Bericht und Ausgabedateien).
-- **Vorgaben:** Schwelle per Bisektion auf das geglättete Netzvolumen (Marching Cubes interpoliert zwischen Elementmitten, deshalb nicht auf die Voxelzahl); Polster um das Feld; Flächen nach außen; Taubin; Bohrungen aus dem CAD wieder einsetzen; Tetraedernetz mit Gmsh; Material über `ENGINEERING CONSTANTS`.
+- **Vorgaben:** Schwelle per Bisektion auf das geglättete Netzvolumen (Marching Cubes interpoliert zwischen Elementmitten, deshalb nicht auf die Voxelzahl); Polster um das Feld; Flächen nach außen; Taubin; Bohrungen aus dem CAD wieder einsetzen; Tetraedernetz mit Gmsh; Material über `ENGINEERING CONSTANTS`. *(Gmsh dort historisch: seit dem 01.11.2026 vernetzt fTetWild, STEP liest OCP.)*
 - **Tests:** Netz wasserdicht, Volumen innerhalb von 0,3 % des Ziels; Kragbalken in CalculiX gegen das eigene FE; Auswertevorschrift für Spitzenspannungen.
 
 ### M4 Orthotrope Steifigkeit

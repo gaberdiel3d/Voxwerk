@@ -1837,8 +1837,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         kennung = (id(punkte), len(dreiecke))
         if getattr(self, "_wissen_fuer", None) != kennung:
-            # **Aus dem CAD, wenn es sie gibt.** Bei STEP kennt gmsh die
-            # Flächen; dann ist nichts zu rechnen und nichts zu raten.
+            # **Aus dem CAD, wenn es sie gibt.** Bei STEP kennt der CAD-Kern
+            # (OCP) die Flächen; dann ist nichts zu rechnen und nichts zu raten.
             quelle = self.aufbau if self.aufbau is not None else self.vorschau
             self._wissen = sammle_flaechenwissen(
                 punkte,

@@ -68,10 +68,55 @@ class TestWasDerNormalwegBrauchtStehtDrin:
         }
         assert {"pytetwild", "pyvista"} <= export
 
-    def test_gmsh_noch_fuer_das_step_einlesen(self):
-        """Nur noch der STEP-Rueckfall ohne pythonocc (geometry_in/laden.py). Faellt
-        mit dessen Umstellung weg; dann wird dieser Test umgedreht."""
-        assert "gmsh" in _alle_namen()
+    def test_ocp_fuer_das_step_einlesen(self):
+        """Seit dem 01.11.2026 liest OCP (cadquery-ocp-novtk) jede STEP-Datei,
+        ohne Rückfall. Es gehört deshalb in `export`, neben die übrigen
+        Bausteine des Normalwegs."""
+        assert "cadquery-ocp-novtk" in _gruppe("export")
+
+
+# Was mit dem Programm weitergegeben wird. Nicht dabei: `test` und `dev`
+# (Entwicklung) und `vergleich` (Gmsh für Spikes, GPL, nicht ausliefern).
+AUSGELIEFERT = ("export", "solvers", "gui")
+
+
+def _gruppe(name: str) -> set[str]:
+    zeilen = _angaben()["project"]["optional-dependencies"][name]
+    return {z.split(">")[0].split("=")[0].split("[")[0].strip().lower() for z in zeilen}
+
+
+def _ausgeliefert() -> set[str]:
+    angaben = _angaben()["project"]
+    namen = {
+        z.split(">")[0].split("=")[0].split("[")[0].strip().lower()
+        for z in angaben.get("dependencies", [])
+    }
+    for name in AUSGELIEFERT:
+        namen |= _gruppe(name)
+    return namen
+
+
+class TestGmshIstNichtImProdukt:
+    """Gmsh steht unter GPL-2+ und sperrt den Verkauf (docs/stueckliste.md)."""
+
+    def test_gmsh_in_keiner_ausgelieferten_gruppe(self):
+        assert "gmsh" not in _ausgeliefert()
+
+    def test_gmsh_nur_im_vergleich(self):
+        """Die Spikes vergleichen weiter gegen Gmsh; das Extra sagt, wofür."""
+        assert "gmsh" in _gruppe("vergleich")
+
+    def test_pythonocc_ist_ersetzt(self):
+        """pythonocc-core war der optionale STEP-Leser; OCP ersetzt es ganz."""
+        assert "pythonocc-core" not in _alle_namen()
+        assert "occ" not in _angaben()["project"]["optional-dependencies"]
+
+    def test_mypy_kennt_ocp_statt_occ(self):
+        module = {
+            m for eintrag in _angaben()["tool"]["mypy"]["overrides"] for m in eintrag["module"]
+        }
+        assert {"OCP", "OCP.*"} <= module
+        assert not {m for m in module if m.split(".")[0] in {"OCC", "gmsh"}}
 
 
 class TestWasNichtBenutztWirdStehtNichtDrin:

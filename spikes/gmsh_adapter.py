@@ -1,5 +1,17 @@
 """Adapter fuer Gmsh -- als eigenes Programm, nicht als Modul.
 
+**Nur noch Vergleichswerkzeug für Spikes, nicht Teil des Produkts.** Bis zum
+01.11.2026 lag dieses Modul als `strukturoptimierer/validation/gmsh.py` im
+Paket. Seitdem vernetzt fTetWild den Nachweis und OCP liest STEP; Gmsh
+(GPL-2+) ist aus dem Produkt entfernt. Die Spikes vergleichen weiter gegen
+Gmsh-Netze; installiert wird es dafür über das Extra `vergleich`
+(`pip install -e ".[vergleich]"`). Eingebunden wird es aus spikes/ heraus als
+`gmsh_adapter` (spikes/ steht beim Aufruf eines Spikes auf dem Suchpfad,
+für die Tests legt tests/conftest.py es dorthin).
+
+Die Beschreibung unten ist die ursprüngliche und gilt für das Werkzeug
+unverändert.
+
 Konzept, "Externe Bausteine hinter Adaptern": "Gmsh (Netz) ... Jeder Adapter
 bekommt einen Test mit einer Beispieldatei. Ohne diese Bausteine laeuft der
 Kern weiter."
@@ -45,8 +57,8 @@ from pathlib import Path
 
 import numpy as np
 
-# Seit dem 01.11.2026 in `tetraeder_fe`; hier nur noch weitergereicht, bis der
-# STEP-Rueckfall umgestellt ist und dieses Modul entfaellt.
+# Seit dem 01.11.2026 in `tetraeder_fe`; hier weitergereicht, weil die Spikes
+# es zusammen mit den Gmsh-Lesern von hier einbinden.
 from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen as tetraedervolumen
 
 # Netze koennen gross werden; der Vernetzer darf dafuer Zeit haben.
@@ -167,8 +179,8 @@ def rufe_gmsh(
     grund = gmsh_benutzbar()
     if grund is not None:
         raise GmshFehlt(
-            f"{grund}. Gmsh wird für das Vernetzen gebraucht. Es gehört zur Umgebung; "
-            "prüfe sie mit 'python spikes/umgebung_pruefen.py'."
+            f"{grund}. Gmsh wird für diesen Vergleich gebraucht. Es gehört nicht zum "
+            'Produkt; installiere es mit pip install -e ".[vergleich]".'
         )
     if not _DIMENSIONSOPTIONEN.intersection(argumente):
         raise ValueError(

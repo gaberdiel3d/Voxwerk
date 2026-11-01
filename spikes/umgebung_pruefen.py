@@ -52,7 +52,9 @@ PAKETE: list[tuple[str, str, str, str]] = [
     ("pytest", "pytest", "pytest", CONDA),
     ("pymoto", "pyMOTO", "pyMOTO", PYPI),
     ("manifold3d", "manifold3d", "manifold3d", PYPI),
-    ("gmsh", "gmsh", "gmsh", PYPI),
+    # STEP-Leser (seit 01.11.2026, ersetzt Gmsh und pythonocc): OpenCASCADE-
+    # Bindungen, das Wheel ohne vtk.
+    ("OCP", "cadquery-ocp-novtk", "cadquery-ocp-novtk", PYPI),
     ("skfem", "scikit-fem", "scikit-fem", PYPI),
     # fTetWild, Tetraedernetz des Nachweises (seit 01.11.2026, ersetzt dort Gmsh).
     ("pytetwild", "pytetwild", "pytetwild", PYPI),
@@ -225,86 +227,46 @@ def pruefe_skfem() -> list[Befund]:
     ]
 
 
-def pruefe_gmsh() -> list[Befund]:
-    """Gmsh deckt Vernetzung und STEP-Leser ab (pythonocc wird nicht mehr gebraucht).
+def pruefe_step() -> list[Befund]:
+    """OCP liest STEP (seit 01.11.2026; vorher Gmsh als Programm oder pythonocc).
 
-    Geprueft wird das **Programm**, nicht das Python-Modul: Seit dem
-    04.10.2026 ruft die Engine Gmsh als eigenen Prozess auf, damit die GPL
-    nicht auf das Programm abfaerbt. Ob das Modul daneben noch installiert
-    ist, spielt fuer sie keine Rolle mehr.
+    Geschrieben wird ein Zylinder mit OCP selbst und über den Leser des
+    Produkts wieder eingelesen; das Volumen aus dem CAD-Kern muss exakt stimmen.
+    Gmsh gehört nicht mehr zur Umgebung des Produkts (GPL-2+); wer die Spikes
+    gegen Gmsh vergleicht, installiert es über das Extra `vergleich`.
     """
     import math
 
-    from strukturoptimierer.validation.gmsh import (
-        finde_gmsh,
-        gmsh_benutzbar,
-        lies_msh_tetraeder,
-        lies_step_kenndaten,
-        rufe_gmsh,
-        vernetze_tetraeder,
-    )
+    try:
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+        from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+        from OCP.IFSelect import IFSelect_RetDone
+        from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
-    grund = gmsh_benutzbar()
-    if grund is not None:
-        return [Befund("Gmsh: Programm", False, grund)]
+        from strukturoptimierer.validation.occ_step import lies_occ_step
+    except Exception as fehler:  # noqa: BLE001
+        return [Befund("OCP: STEP lesen", False, f"Import fehlgeschlagen: {fehler}")]
 
-    befunde = [Befund("Gmsh: Programm", True, f"gefunden unter {finde_gmsh()}")]
     try:
         with tempfile.TemporaryDirectory(prefix="so_pruefung_") as ordner:
-            pfad = Path(ordner)
-            step = pfad / "probe.step"
-            skript = pfad / "probe.geo"
-            skript.write_text(
-                "\n".join(
-                    [
-                        'SetFactory("OpenCASCADE");',
-                        "Cylinder(1) = {0,0,0, 0,0,10, 3};",
-                        f'Save "{step.as_posix()}";',
-                        "",
-                    ]
-                ),
-                encoding="utf-8",
-            )
-            rufe_gmsh([str(skript), "-0", "-v", "0"], pfad)
-
-            # STEP wieder lesen; das Volumen muss exakt stimmen.
-            kenndaten = lies_step_kenndaten(step)
-            exakt = math.pi * 9 * 10
-            befunde.append(
-                Befund(
-                    "Gmsh: STEP lesen",
-                    abs(kenndaten.volumen_mm3 / exakt - 1.0) < 1e-9,
-                    f"Volumen {kenndaten.volumen_mm3:.4f} mm^3, Abweichung "
-                    f"{kenndaten.volumen_mm3 / exakt - 1:+.2e}",
-                )
-            )
-
-            # Vernetzen: Oberflaeche und daraus Tetraeder.
-            stl = pfad / "probe.stl"
-            flaeche = pfad / "flaeche.geo"
-            flaeche.write_text(
-                "\n".join(
-                    [
-                        'SetFactory("OpenCASCADE");',
-                        f'Merge "{step.as_posix()}";',
-                        "Mesh.MeshSizeMax = 2.0;",
-                        "Mesh 2;",
-                        f'Save "{stl.as_posix()}";',
-                        "",
-                    ]
-                ),
-                encoding="utf-8",
-            )
-            rufe_gmsh([str(flaeche), "-0", "-v", "0"], pfad)
-            msh = pfad / "probe.msh"
-            vernetze_tetraeder(stl, msh, elementgroesse_mm=2.0)
-            _knoten, tetraeder = lies_msh_tetraeder(msh)
-            befunde.append(
-                Befund("Gmsh: Vernetzung", len(tetraeder) > 0, f"{len(tetraeder)} Tetraeder")
-            )
+            step = Path(ordner) / "probe.step"
+            achse = gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0))
+            schreiber = STEPControl_Writer()
+            schreiber.Transfer(BRepPrimAPI_MakeCylinder(achse, 3.0, 10.0).Shape(), STEPControl_AsIs)
+            if schreiber.Write(str(step)) != IFSelect_RetDone:
+                return [Befund("OCP: STEP lesen", False, "Probe-STEP nicht geschrieben")]
+            _p, dreiecke, _f, volumen, _d = lies_occ_step(step, 0.5)
     except Exception as fehler:  # noqa: BLE001
-        befunde.append(Befund("Gmsh: Aufruf", False, f"{type(fehler).__name__}: {fehler}"))
-    return befunde
+        return [Befund("OCP: STEP lesen", False, f"{type(fehler).__name__}: {fehler}")]
+    exakt = math.pi * 9 * 10
+    return [
+        Befund(
+            "OCP: STEP lesen",
+            abs(volumen / exakt - 1.0) < 1e-9 and len(dreiecke) > 0,
+            f"Volumen {volumen:.4f} mm^3, Abweichung {volumen / exakt - 1:+.2e}, "
+            f"{len(dreiecke)} Dreiecke",
+        )
+    ]
 
 
 def pruefe_calculix() -> list[Befund]:
@@ -365,7 +327,7 @@ def main() -> int:
         pruefe_pakete,
         pruefe_rechnung,
         pruefe_skfem,
-        pruefe_gmsh,
+        pruefe_step,
         pruefe_calculix,
         pruefe_pfad_mit_leerzeichen,
     ]

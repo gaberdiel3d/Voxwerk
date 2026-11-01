@@ -6,10 +6,10 @@ Viewer `faceRanges` -- je CAD-Fläche einen Bereich von Dreiecken, mit
 bleibender Kennung. "Welche Fläche liegt unter dem Zeiger" ist dort ein
 Indexzugriff.
 
-**Wir hatten diese Information und warfen sie weg.** Gmsh vernetzt das
-STEP und kennt dabei seine Flächen; geschrieben wurde aber ein STL, und
-das kennt nur Dreiecke. Die Oberfläche suchte die Flächen danach wieder
-zusammen -- über den Winkel zwischen Nachbardreiecken, mit einer
+**Wir hatten diese Information und warfen sie weg.** Der Vernetzer (damals
+Gmsh, seit dem 01.11.2026 OCP) kennt beim Vernetzen die Flächen des STEP;
+geschrieben wurde aber ein STL, und das kennt nur Dreiecke. Die Oberfläche
+suchte die Flächen danach wieder zusammen -- über den Winkel zwischen Nachbardreiecken, mit einer
 Schwelle von 25 Grad.
 
 Gemessen am Testteil: Das MSH derselben Rechnung trägt **9 Flächen**,
@@ -28,25 +28,17 @@ from strukturoptimierer.ui.flaechen import sammle_flaechenwissen
 WURZEL = Path(__file__).resolve().parents[1]
 TEIL = WURZEL / "examples" / "Test 1.step"
 
-gmsh_da = pytest.importorskip("trimesh") and TEIL.is_file()
+pytest.importorskip("trimesh")
 pytestmark = pytest.mark.skipif(not TEIL.is_file(), reason="Das Testteil fehlt.")
 
 
 @pytest.fixture(scope="module")
 def geladen():
     """Einmal je Modul -- das Vernetzen kostet Sekunden."""
+    pytest.importorskip("OCP")
     from strukturoptimierer.geometry_in.laden import lade_geometrie
 
-    grund = _gmsh_grund()
-    if grund:
-        pytest.skip(grund)
     return lade_geometrie(TEIL)
-
-
-def _gmsh_grund() -> str | None:
-    from strukturoptimierer.validation.gmsh import gmsh_benutzbar
-
-    return gmsh_benutzbar()
 
 
 class TestDasSTEPBringtSeineFlaechenMit:

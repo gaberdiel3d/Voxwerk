@@ -28,7 +28,7 @@ WURZEL = Path(__file__).resolve().parents[1]
 
 
 def tetraedernetz(step: Path, groesse: float):
-    from strukturoptimierer.validation.gmsh import _startbefehl, finde_gmsh, lies_msh_tetraeder
+    from gmsh_adapter import _startbefehl, finde_gmsh, lies_msh_tetraeder
 
     with tempfile.TemporaryDirectory() as ordner:
         msh = Path(ordner) / "voll.msh"

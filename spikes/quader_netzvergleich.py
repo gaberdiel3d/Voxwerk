@@ -132,7 +132,8 @@ def _balkentheorie() -> float:
 
 
 def bewerte(ordner: Path, groessen: list[float]) -> None:
-    from strukturoptimierer.validation.gmsh import lies_msh_tetraeder, vernetze_tetraeder
+    from gmsh_adapter import lies_msh_tetraeder, vernetze_tetraeder
+
     from strukturoptimierer.validation.tetraeder_fe import quadernetz
 
     ergebnisse: dict[str, dict] = {"theorie_c": {"wert": _balkentheorie()}}

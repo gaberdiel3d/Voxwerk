@@ -7,7 +7,8 @@ name = "strukturoptimierer"
 version = "0.0.0"
 description = "3D-Topologieoptimierung (SIMP) fuer FDM-Bauteile mit anisotropem Material"
 readme = "README.md"
-# Obergrenze 3.13: pythonocc-core und manifold3d haben dafuer keine Windows-Pakete.
+# Obergrenze 3.13: manifold3d hatte dafuer keine Windows-Pakete (gemessen mit
+# pythonocc-core, das es ebenfalls betraf und seit dem 01.11.2026 entfallen ist).
 requires-python = ">=3.11,<3.13"
 license = { text = "Proprietary" }
 dependencies = [
@@ -21,9 +22,9 @@ dependencies = [
 # (kommt aus conda-forge, siehe environment.yml):
 #   calculix  -- ccx.exe fuer die zusaetzliche Gegenprobe
 #
-# pythonocc-core stand hier bis zum 24.10.2026 als STEP-Leser. Es wird
-# nicht mehr verwendet: STEP laeuft ueber Gmsh, das OpenCASCADE selbst
-# mitbringt (siehe validation/gmsh.py und environment.yml).
+# STEP liest seit dem 01.11.2026 allein OCP (cadquery-ocp-novtk, Gruppe
+# `export`). pythonocc-core (Gruppe `occ`) und der Gmsh-Rueckfall sind
+# entfallen; Gmsh steht nur noch in `vergleich`, fuer die Spikes.
 
 [project.scripts]
 strukturoptimierer = "strukturoptimierer.cli:haupt"
@@ -34,10 +35,18 @@ export = [
     "trimesh>=4.0",
     "shapely>=2.0",
     "manifold3d>=3.0",
-    # Seit dem 01.11.2026 nur noch der STEP-Rueckfall ohne pythonocc
-    # (geometry_in/laden.py). GPL-2+, sperrt den Verkauf; faellt mit der
-    # Umstellung des STEP-Einlesens weg (docs/stueckliste.md).
-    "gmsh>=4.15",
+    # Der einzige STEP-Leser (validation/occ_step.py), seit dem 01.11.2026.
+    # OCP = Python-Bindungen an OpenCASCADE. Lizenz: Wrapper Apache-2.0,
+    # OCCT LGPL-2.1 mit Ausnahme -- verkaeuflich. Pflichten bei Weitergabe:
+    # LGPL-Text beilegen, die OCCT-DLLs austauschbar lassen (nicht statisch
+    # einbinden), die Lizenzen der mitgelieferten Fremd-DLLs pruefen
+    # (cadquery_ocp_novtk.libs; FreeImage/FIPL ist zu klaeren). Siehe
+    # docs/stueckliste.md. Das novtk-Wheel: dieselben Bindungen ohne den
+    # VTK-Anteil. VTK braucht das STEP-Einlesen nicht, und vtk kommt hier aus
+    # conda-forge (environment.yml); ein zweites vtk daneben waere eine
+    # Aenderung ohne Messung. Gemessen mit 8.0.1.1.0 (zieht
+    # cadquery-ocp-proxy 8.0.1.1.0 mit, Apache-2.0, reines Python).
+    "cadquery-ocp-novtk>=8.0.1.1",
     # Der Tetraedervernetzer des Nachweises am fertigen Netz (fTetWild,
     # validation/ftetwild.py), ersetzt dort Gmsh. MPL-2.0: verkaeuflich, die
     # MPL-Dateien sind bei Weitergabe offenzulegen, nicht das eigene Programm.
@@ -70,8 +79,11 @@ export = [
     "embreex>=4.4",
 ]
 solvers = ["pyamg>=5.0"]
-# Optionaler STEP-Import mit pythonocc; ohne Paket bleibt Gmsh der Rückfall.
-occ = ["pythonocc-core>=8.0"]
+# GPL, nur fuer Spikes/Vergleiche, nicht ausliefern. Gmsh (GPL-2+) vernetzte
+# bis zum 01.11.2026 Nachweis und STEP; die Spikes vergleichen weiter dagegen
+# (spikes/gmsh_adapter.py). Kein Produktcode bindet es ein
+# (tests/test_kein_gmsh_im_produkt.py).
+vergleich = ["gmsh>=4.15"]
 # Die Oberflaeche (M8). Eigene Gruppe, damit die Engine ohne Qt lauffaehig
 # bleibt: Alles Rechnende der GUI liegt in qt-freien Modulen, Qt haelt nur die
 # Verdrahtung. Das Konzept nennt PySide6 und pyvistaqt namentlich.
@@ -149,10 +161,8 @@ module = [
     "pyvista",
     "pyvista.*",
     "pyvistaqt",
-    "gmsh",
-    "OCC",
-    "OCC.Core",
-    "OCC.Core.*",
+    "OCP",
+    "OCP.*",
     "skimage",
     "skimage.*",
     "manifold3d",

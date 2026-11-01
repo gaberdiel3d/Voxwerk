@@ -13,15 +13,18 @@ Zu den beiden Formaten
 ein `CONVERSION_BASED_UNIT` fuer Zoll). Gelesen wird sie hier zweimal, mit
 Absicht:
 
-1. OpenCASCADE rechnet beim Einlesen auf mm um; dafuer wird Gmsh die
-   Zieleinheit `MM` gesetzt.
+1. OpenCASCADE rechnet beim Einlesen auf mm um (der STEP-Leser von OCP,
+   `validation/occ_step.py`; die Arbeitseinheit `xstep.cascade.unit` steht
+   ab Werk auf MM, gelesen am 01.11.2026 mit OCP 8.0.1.1).
 2. Zusaetzlich wird die Angabe aus dem Dateitext gelesen und im Ergebnis
    vermerkt. Sie wird **nicht** zum Skalieren benutzt -- das hat Schritt 1
    schon getan -- sondern um sie im Bericht nennen zu koennen und um
    abzubrechen, wenn keine zu finden ist. Genau das verlangt das Konzept.
 
-Gmsh wird dabei **als eigenes Programm** aufgerufen, nicht als Modul
-eingebunden -- aus Lizenzgruenden, siehe `validation/gmsh.py`.
+Seit dem 01.11.2026 ist OCP (cadquery-ocp-novtk) der einzige STEP-Leser.
+Bis dahin lief STEP ueber Gmsh als eigenes Programm oder ueber pythonocc;
+Gmsh steht unter GPL-2+ und ist aus dem Produkt entfernt
+(docs/stueckliste.md).
 
 **STL kennt keine Einheit.** Die Datei besteht nur aus Zahlen. Die Regel "ist
 sie unbekannt, bricht der Lauf ab" wuerde STL damit unbenutzbar machen -- und
@@ -34,7 +37,6 @@ docs/befunde.md: Der Konfigurationsdatei fehlt dafuer ein Feld.
 from __future__ import annotations
 
 import re
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -93,14 +95,16 @@ class GeladeneGeometrie:
     """Je Dreieck die Nummer seiner CAD-Fläche -- nur bei STEP.
 
     **Die Information entsteht beim Vernetzen und ging bisher
-    verloren.** Gmsh kennt die Flächen des STEP; geschrieben wurde
-    bisher ein STL, und das kennt nur Dreiecke. Die Oberfläche hat die
-    Flächen danach mühsam wiedergefunden, über Knickwinkel zwischen
-    Nachbardreiecken -- eine Heuristik als Ersatz für etwas, das vorlag.
+    verloren.** Der Vernetzer (damals Gmsh) kannte die Flächen des STEP;
+    geschrieben wurde aber ein STL, und das kennt nur Dreiecke. Die
+    Oberfläche hat die Flächen danach mühsam wiedergefunden, über
+    Knickwinkel zwischen Nachbardreiecken -- eine Heuristik als Ersatz für
+    etwas, das vorlag.
 
-    Gemessen am Testteil: 83.000 Dreiecke auf **9 Flächen**, und die
-    neun sind genau die des Bauteils (drei Bohrungen, zwei Seiten, zwei
-    Stirnflächen, oben und unten).
+    Gemessen am Testteil (damals mit Gmsh): 83.000 Dreiecke auf **9
+    Flächen**, und die neun sind genau die des Bauteils (drei Bohrungen,
+    zwei Seiten, zwei Stirnflächen, oben und unten). Seit dem 01.11.2026
+    vernetzt OCP; die Nummern laufen lückenlos ab 0.
 
     `None` bei STL -- dort gibt es wirklich keine Flächen, und der
     Knickwinkel bleibt dort das richtige Verfahren.
@@ -215,47 +219,20 @@ def _lade_stl(pfad: Path, einheit: str | None) -> GeladeneGeometrie:
 
 
 def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
-    """Laedt eine STEP-Datei ueber Gmsh und vernetzt die Oberflaeche.
+    """Lädt eine STEP-Datei über OCP und vernetzt die Oberfläche je CAD-Fläche.
 
-    Gmsh laeuft als eigener Prozess: Erst werden die Kenndaten des CAD-Kerns
-    abgefragt (genaues Volumen, Begrenzungsquader), dann wird die Oberflaeche
-    in eine STL vernetzt und die wieder eingelesen.
+    Das Volumen kommt aus dem CAD-Kern und ist damit genau -- nicht aus dem
+    Netz, das durch die Facettierung schon abweicht. Fehlt OCP, bricht das
+    Einlesen mit einer Meldung ab (RuntimeError); einen Rückfall gibt es
+    seit dem 01.11.2026 nicht mehr.
     """
     import trimesh
 
-    from strukturoptimierer.validation.gmsh import (
-        lies_msh_dreiecke,
-        lies_step_kenndaten,
-        vernetze_step_flaechen,
-    )
+    from strukturoptimierer.validation.occ_step import lies_occ_step
 
     # Zuerst die Einheit aus dem Dateitext; das bricht ab, wenn keine da ist.
     einheit, _faktor = lies_step_einheit(pfad)
-
-    try:
-        import OCC.Core  # noqa: F401
-
-        from strukturoptimierer.validation.occ_step import lies_occ_step
-    except ImportError:
-        lies_occ_step = None  # type: ignore[assignment]
-
-    if lies_occ_step is not None:
-        punkte, dreiecke, flaechennummer, volumen, _ = lies_occ_step(pfad, netzfeinheit_mm)
-    else:
-        # Das Volumen kommt aus dem CAD-Kern und ist damit genau -- nicht aus dem
-        # Netz, das durch die Facettierung schon abweicht.
-        kenndaten = lies_step_kenndaten(pfad)
-        if netzfeinheit_mm is None:
-            netzfeinheit_mm = kenndaten.diagonale_mm / 50.0
-
-        # **Als MSH, nicht als STL.** Beide entstehen aus derselben
-        # Rechnung; das MSH führt zusätzlich je Dreieck seine CAD-Fläche
-        # mit. Siehe `flaechennummer` an `GeladeneGeometrie`.
-        with tempfile.TemporaryDirectory(prefix="so_step_") as ordner:
-            msh = Path(ordner) / "flaeche.msh"
-            vernetze_step_flaechen(pfad, msh, netzfeinheit_mm)
-            punkte, dreiecke, flaechennummer = lies_msh_dreiecke(msh)
-        volumen = kenndaten.volumen_mm3
+    punkte, dreiecke, flaechennummer, volumen, _diagonale = lies_occ_step(pfad, netzfeinheit_mm)
 
     # **`process=False`**: Das Zusammenführen doppelter Knoten darf die
     # Reihenfolge der Dreiecke nicht verschieben -- sonst passen die
@@ -290,13 +267,15 @@ def lade_geometrie(
             traegt. Bei STEP wird sie aus der Datei gelesen; eine Angabe hier
             wird dann gegen die Datei geprueft.
         netzfeinheit_mm: Nur fuer STEP -- wie fein die Oberflaeche vernetzt
-            wird. Ohne Angabe ein Fuenfzigstel der Diagonale. Sinnvoll ist
+            wird, als linearer Sehnenfehler (siehe `validation/occ_step.py`).
+            Ohne Angabe ein Fuenfzigstel der Diagonale. Sinnvoll ist
             feiner als die Voxelkante, sonst verschenkt man Genauigkeit bei der
             Voxelisierung.
 
     Raises:
         ValueError: wenn die Datei fehlt, das Format unbekannt ist, die
             Einheit fehlt oder das Netz nicht wasserdicht ist.
+        RuntimeError: bei STEP, wenn OCP (cadquery-ocp-novtk) fehlt.
     """
     pfad = Path(datei)
     if not pfad.is_file():

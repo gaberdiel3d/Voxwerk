@@ -106,15 +106,16 @@ def main() -> int:
     )
     KONFIGURATION = KONFIGURATION.replace("experte: {}", ZONEN)
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.projekt import rechne_projekt
-    from strukturoptimierer.validation.gmsh import (
+    from gmsh_adapter import (
         gmsh_benutzbar,
         lies_msh_tetraeder,
         vernetze_tetraeder,
     )
+
+    from strukturoptimierer.config.lesen import lies_konfiguration
+    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from strukturoptimierer.material import steifigkeit
+    from strukturoptimierer.projekt import rechne_projekt
     from strukturoptimierer.validation.tetraeder_fe import baue_basis, loese_tetraeder
 
     # **None heisst: Gmsh laeuft.** Die Funktion gibt den Grund zurueck,

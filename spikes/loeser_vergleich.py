@@ -37,12 +37,12 @@ def bereite(stl: Path, kante: float, ordner: Path) -> None:
     from dataclasses import replace
 
     import scipy.sparse as sp
+    from gmsh_adapter import lies_msh_tetraeder, vernetze_tetraeder
 
     from strukturoptimierer.config.lesen import lies_konfiguration
     from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
     from strukturoptimierer.material import steifigkeit
     from strukturoptimierer.validation import am_netz as an
-    from strukturoptimierer.validation.gmsh import lies_msh_tetraeder, vernetze_tetraeder
     from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
     from strukturoptimierer.validation.tetraeder_fe import baue_basis, steifigkeitsmatrix
 

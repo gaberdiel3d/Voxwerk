@@ -281,9 +281,10 @@ class TestOhnePytetwild:
 class TestKeinGmshImNachweis:
     """Nach der Umstellung ruft der Nachweisweg weder das Gmsh-Modul noch das Programm.
 
-    Gmsh steht unter GPL-2+ (docs/stueckliste.md). Bis zum STEP-Einlesen, das
-    ein spaeterer Auftrag umstellt, liegt `validation/gmsh.py` noch im Paket --
-    aber der Nachweis darf es nicht mehr beruehren.
+    Gmsh steht unter GPL-2+ (docs/stueckliste.md). Seit dem 01.11.2026 liegt
+    der Adapter auch nicht mehr im Paket, sondern als Vergleichswerkzeug unter
+    `spikes/gmsh_adapter.py`; das ganze Paket prüft
+    tests/test_kein_gmsh_im_produkt.py.
     """
 
     NACHWEISMODULE = (
@@ -323,9 +324,9 @@ class TestKeinGmshImNachweis:
         pytest.importorskip("pytetwild")
         pytest.importorskip("skfem")
         import subprocess
+        import sys
         from types import SimpleNamespace
 
-        import strukturoptimierer.validation.gmsh as gmsh_modul
         from strukturoptimierer.config.lesen import AuswahlAngabe
         from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
         from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
@@ -334,14 +335,10 @@ class TestKeinGmshImNachweis:
         def verboten(*_a, **_k):
             raise AssertionError("Im Nachweis wurde Gmsh oder ein Fremdprogramm aufgerufen.")
 
-        for name in (
-            "rufe_gmsh",
-            "gmsh_benutzbar",
-            "finde_gmsh",
-            "vernetze_tetraeder",
-            "lies_msh_tetraeder",
-        ):
-            monkeypatch.setattr(gmsh_modul, name, verboten)
+        # Weder das Gmsh-Modul noch der (verschobene) Adapter lässt sich laden.
+        monkeypatch.setitem(sys.modules, "gmsh", None)
+        monkeypatch.setitem(sys.modules, "gmsh_adapter", None)
+        monkeypatch.setitem(sys.modules, "strukturoptimierer.validation.gmsh", None)
         monkeypatch.setattr(subprocess, "run", verboten)
         monkeypatch.setattr(subprocess, "Popen", verboten)
 

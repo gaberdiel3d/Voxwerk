@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-
-from strukturoptimierer.validation.gmsh import (
+from gmsh_adapter import (
     _pruefe_groesse,
     lies_msh_tetraeder,
     rufe_gmsh,

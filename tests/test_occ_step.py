@@ -1,83 +1,260 @@
-"""Optionaler STEP-Import mit pythonocc."""
+"""STEP-Einlesen mit OCP (cadquery-ocp-novtk), dem einzigen STEP-Leser.
 
+Seit dem 01.11.2026 liest OCP jede STEP-Datei; der pythonocc-Pfad und der
+Gmsh-Rückfall sind entfallen (Gmsh steht unter GPL-2+ und sperrte den
+Verkauf, siehe docs/stueckliste.md).
+
+**Die Referenzwerte des Testteils** stammen aus dem Prüfauftrag vom
+01.11.2026: pythonocc und OCP lieferten auf vier STEP-Dateien dieselben
+Zahlen, für `examples/Test 1.step` mit der Vorgabefeinheit (Diagonale / 50)
+Volumen 275850.38762664254 mm³, Diagonale 169.5582498730156 mm, 336 Dreiecke
+auf 9 Flächen.
+
+**Die Dreiecke kommen unmittelbar aus der Triangulation** des CAD-Kerns, nicht
+über eine STL-Datei je Fläche. Der Umweg schrieb und las für jede Fläche eine
+Datei; gemessen am 01.11.2026 dauerte das ganze Einlesen des Testteils so
+42 ms, auf dem kurzen Weg 17 ms. Dass der kurze Weg dasselbe
+Netz liefert -- dieselben Dreiecke je Fläche, dieselbe Umlaufrichtung, dasselbe
+Volumen --, prüft `TestDieTriangulationGleichtDemStlWeg` gegen den alten Weg,
+der dafür im Test nachgebaut ist.
+"""
+
+from __future__ import annotations
+
+import math
+import subprocess
+import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from strukturoptimierer.geometry_in.laden import lade_geometrie
+pytest.importorskip("OCP")
+trimesh = pytest.importorskip("trimesh")
 
-pytest.importorskip("OCC.Core")
+from hilfen import schreibe_step_quader, schreibe_step_zylinder  # noqa: E402
+
+from strukturoptimierer.geometry_in.laden import lade_geometrie  # noqa: E402
+from strukturoptimierer.validation import occ_step  # noqa: E402
+from strukturoptimierer.validation.occ_step import lies_occ_step  # noqa: E402
+
+WURZEL = Path(__file__).resolve().parents[1]
+TEIL = WURZEL / "examples" / "Test 1.step"
 
 
-def test_occ_liefert_cad_volumen_und_flaechen():
-    g = lade_geometrie(Path("examples/Test 1.step"), netzfeinheit_mm=1.0)
-    assert g.cad_volumen_mm3 == pytest.approx(275850.38762664254)
-    assert g.netz.is_watertight
-    assert len(set(g.flaechennummer)) == 9
-    assert g.einheit == "mm"
+# --------------------------------------------------------------------------- #
+# Referenzwerte
+# --------------------------------------------------------------------------- #
 
 
-def test_occ_braucht_gmsh_nicht(monkeypatch):
-    import strukturoptimierer.validation.gmsh as gmsh
+class TestReferenzwerteDesTestteils:
+    def test_volumen_und_diagonale_aus_dem_cad_kern(self):
+        _p, _d, _f, volumen, diagonale = lies_occ_step(TEIL, None)
+        assert volumen == pytest.approx(275850.38762664254, rel=1e-12)
+        assert diagonale == pytest.approx(169.5582498730156, rel=1e-12)
 
-    def nicht_aufrufen(*args, **kwargs):
-        raise AssertionError("Der Gmsh-Pfad wurde trotz pythonocc aufgerufen.")
+    def test_dreiecke_und_flaechen(self):
+        _p, dreiecke, flaechennummer, _v, _diag = lies_occ_step(TEIL, None)
+        assert len(dreiecke) == 336
+        assert len(flaechennummer) == len(dreiecke)
 
-    monkeypatch.setattr(gmsh, "vernetze_step_flaechen", nicht_aufrufen)
-    g = lade_geometrie(Path("examples/Test 1.step"), netzfeinheit_mm=1.0)
-    assert len(g.netz.faces) > 0
+    def test_flaechennummern_laufen_luecklos_ab_null(self):
+        """Wie früher beim Gmsh-Pfad: 0, 1, 2 ... -- als Index verwendbar."""
+        _p, _d, flaechennummer, _v, _diag = lies_occ_step(TEIL, None)
+        assert np.array_equal(np.unique(flaechennummer), np.arange(9))
+
+    def test_ueber_lade_geometrie(self):
+        g = lade_geometrie(TEIL, netzfeinheit_mm=1.0)
+        assert g.cad_volumen_mm3 == pytest.approx(275850.38762664254, rel=1e-12)
+        assert g.netz.is_watertight
+        assert g.netz.volume > 0.0
+        assert g.netz.volume == pytest.approx(g.cad_volumen_mm3, rel=0.01)
+        assert len(g.flaechennummer) == len(g.netz.faces)
+        assert len(set(g.flaechennummer.tolist())) == 9
+        assert g.einheit == "mm"
+        assert g.einheit_quelle == "aus der Datei gelesen"
+
+
+# --------------------------------------------------------------------------- #
+# Selbst erzeugte Körper mit exaktem Volumen
+# --------------------------------------------------------------------------- #
+
+
+class TestSelbstErzeugteKoerper:
+    def test_quader_exakt(self, tmp_path):
+        """Ebene Flächen: Auch das Dreiecksnetz trifft das Volumen exakt."""
+        g = lade_geometrie(schreibe_step_quader(tmp_path / "quader.step", 10, 6, 4), None, 1.0)
+        assert g.cad_volumen_mm3 == pytest.approx(240.0, rel=1e-12)
+        assert g.netz.volume == pytest.approx(240.0, rel=1e-9)
+        assert np.allclose(g.abmessungen_mm, [10.0, 6.0, 4.0], atol=1e-9)
+        assert np.array_equal(np.unique(g.flaechennummer), np.arange(6))
+        assert g.netz.is_watertight
+
+    def test_zylinder_exakt(self, tmp_path):
+        """Das CAD-Volumen ist exakt; das Netz liegt als Vieleck innen, also darunter."""
+        pfad = schreibe_step_zylinder(tmp_path / "zylinder.step", 5.0, 20.0)
+        g = lade_geometrie(pfad, netzfeinheit_mm=0.5)
+        soll = math.pi * 5.0**2 * 20.0
+        assert g.cad_volumen_mm3 == pytest.approx(soll, rel=1e-9)
+        assert g.netz.volume < soll
+        assert g.netz.volume == pytest.approx(soll, rel=0.01)
+        assert len(set(g.flaechennummer.tolist())) == 3
+        assert g.netz.is_watertight
+
+
+# --------------------------------------------------------------------------- #
+# Der kurze Weg gegen den alten STL-Weg
+# --------------------------------------------------------------------------- #
+
+
+def _kenngroessen(punkte, dreiecke, flaechennummer, anzahl):
+    """Je Fläche: Dreiecke, vorzeichenbehafteter Volumenbeitrag, Inhalt."""
+    a, b, c = (punkte[dreiecke[:, i]] for i in range(3))
+    beitrag = np.einsum("ij,ij->i", a, np.cross(b, c)) / 6.0
+    inhalt = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    return (
+        np.bincount(flaechennummer, minlength=anzahl),
+        np.bincount(flaechennummer, weights=beitrag, minlength=anzahl),
+        np.bincount(flaechennummer, weights=inhalt, minlength=anzahl),
+    )
+
+
+def _stl_weg(pfad: Path, feinheit_mm: float, ordner: Path):
+    """Der Weg bis zum 01.11.2026, nachgebaut: je Fläche eine STL, mit trimesh gelesen."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.STEPControl import STEPControl_Reader
+    from OCP.StlAPI import StlAPI_Writer
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+
+    leser = STEPControl_Reader()
+    assert int(leser.ReadFile(str(pfad))) == 1
+    leser.TransferRoots()
+    form = leser.OneShape()
+    punkte, dreiecke, nummern = [], [], []
+    explorer = TopExp_Explorer(form, TopAbs_FACE)
+    nummer = 0
+    while explorer.More():
+        flaeche = explorer.Current()
+        explorer.Next()
+        BRepMesh_IncrementalMesh(flaeche, feinheit_mm, False, 0.5, False)
+        datei = ordner / f"stl_weg_{nummer}.stl"
+        schreiber = StlAPI_Writer()
+        schreiber.ASCIIMode = False
+        assert schreiber.Write(flaeche, str(datei))
+        teil = trimesh.load_mesh(datei, process=False)
+        versatz = sum(len(p) for p in punkte)
+        punkte.append(np.asarray(teil.vertices, dtype=np.float64))
+        dreiecke.append(np.asarray(teil.faces, dtype=np.int64) + versatz)
+        nummern.append(np.full(len(teil.faces), nummer, dtype=np.int64))
+        nummer += 1
+    return np.vstack(punkte), np.vstack(dreiecke), np.concatenate(nummern), nummer
+
+
+@pytest.fixture(params=["testteil", "zylinder"])
+def fall(request, tmp_path):
+    if request.param == "testteil":
+        return TEIL, 1.0
+    return schreibe_step_zylinder(tmp_path / "zylinder.step", 10.0, 20.0), 0.5
+
+
+class TestDieTriangulationGleichtDemStlWeg:
+    """Belegt, dass der kurze Weg dasselbe Netz liefert wie der alte."""
+
+    def test_dreiecke_volumen_und_inhalt_je_flaeche(self, fall, tmp_path):
+        pfad, feinheit = fall
+        alt_p, alt_d, alt_f, anzahl = _stl_weg(pfad, feinheit, tmp_path)
+        neu_p, neu_d, neu_f, cad_volumen, _diag = lies_occ_step(pfad, feinheit)
+
+        alt = _kenngroessen(alt_p, alt_d, alt_f, anzahl)
+        neu = _kenngroessen(neu_p, neu_d, neu_f, anzahl)
+        assert np.array_equal(neu[0], alt[0]), "Dreiecke je Fläche"
+        # Die STL speichert float32; daher keine Gleichheit bis aufs letzte Bit.
+        # Ein umgedrehtes Flächenstück fiele im Volumenbeitrag um das Doppelte auf.
+        assert np.allclose(neu[1], alt[1], rtol=0.0, atol=1e-6 * cad_volumen), "Umlaufrichtung"
+        assert np.allclose(neu[2], alt[2], rtol=1e-5), "Inhalt je Fläche"
+
+    def test_umlaufrichtung_nach_aussen(self, fall):
+        """Positives Volumen schon roh, ohne dass `_lade_step` umdrehen muss."""
+        pfad, feinheit = fall
+        punkte, dreiecke, _f, cad_volumen, _diag = lies_occ_step(pfad, feinheit)
+        netz = trimesh.Trimesh(vertices=punkte, faces=dreiecke, process=False)
+        netz.merge_vertices()
+        assert netz.is_watertight
+        assert netz.volume > 0.0
+        assert netz.volume == pytest.approx(cad_volumen, rel=0.01)
+
+
+# --------------------------------------------------------------------------- #
+# Randfälle
+# --------------------------------------------------------------------------- #
 
 
 def test_eine_flaeche_ohne_dreiecke_haelt_die_schleife_nicht_an(monkeypatch):
-    """Eine leere Teilvernetzung darf die Flaechenschleife nicht festhalten.
+    """Eine leere Teilvernetzung darf die Flächenschleife nicht festhalten.
 
-    Der Zaehler wandelt eine Endlosschleife in einen Fehlschlag um.
+    Der Zähler wandelt eine Endlosschleife in einen Fehlschlag um.
     """
-    import trimesh
-
-    from strukturoptimierer.validation.occ_step import lies_occ_step
-
-    echt = trimesh.load_mesh
+    echt = occ_step._dreiecke_der_flaeche
     aufrufe = []
 
-    def leer_beim_ersten(*args, **kwargs):
+    def leer_beim_ersten(flaeche):
         aufrufe.append(1)
         if len(aufrufe) > 200:
-            raise AssertionError("Die Flaechenschleife dreht sich im Kreis.")
-        netz = echt(*args, **kwargs)
+            raise AssertionError("Die Flächenschleife dreht sich im Kreis.")
+        punkte, dreiecke = echt(flaeche)
         if len(aufrufe) == 1:
-            return trimesh.Trimesh()
-        return netz
+            return punkte[:0], dreiecke[:0]
+        return punkte, dreiecke
 
-    monkeypatch.setattr(trimesh, "load_mesh", leer_beim_ersten)
-    _punkte, _dreiecke, flaechennummer, _volumen, _diagonale = lies_occ_step(
-        Path("examples/Test 1.step"), 1.0
-    )
+    monkeypatch.setattr(occ_step, "_dreiecke_der_flaeche", leer_beim_ersten)
+    _punkte, _dreiecke, flaechennummer, _volumen, _diagonale = lies_occ_step(TEIL, 1.0)
     assert len(aufrufe) == 9
-    assert len(set(flaechennummer)) == 8
+    assert np.array_equal(np.unique(flaechennummer), np.arange(8))
 
 
-def _zylinder_step(ordner: Path, radius_mm: float) -> Path:
-    from OCC.Core.BRepPrimAPI import BRepPrimAPI_MakeCylinder
-    from OCC.Core.gp import gp_Ax2, gp_Dir, gp_Pnt
-    from OCC.Core.IFSelect import IFSelect_RetDone
-    from OCC.Core.STEPControl import STEPControl_AsIs, STEPControl_Writer
+def test_unlesbare_datei_wird_gemeldet(tmp_path):
+    pfad = tmp_path / "kaputt.step"
+    pfad.write_text("das ist kein STEP\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="nicht lesen"):
+        lies_occ_step(pfad, 1.0)
 
-    form = BRepPrimAPI_MakeCylinder(
-        gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0)), radius_mm, 20.0
-    ).Shape()
-    schreiber = STEPControl_Writer()
-    schreiber.Transfer(form, STEPControl_AsIs)
-    pfad = ordner / "zylinder.step"
-    assert schreiber.Write(str(pfad)) == IFSelect_RetDone
-    return pfad
+
+def test_laedt_ohne_gmsh(monkeypatch):
+    """Weder das Gmsh-Modul noch irgendein Fremdprogramm wird gebraucht."""
+
+    def verboten(*_a, **_k):
+        raise AssertionError("Beim STEP-Einlesen wurde ein Fremdprogramm gestartet.")
+
+    monkeypatch.setitem(sys.modules, "gmsh", None)
+    monkeypatch.setitem(sys.modules, "strukturoptimierer.validation.gmsh", None)
+    monkeypatch.setattr(subprocess, "run", verboten)
+    monkeypatch.setattr(subprocess, "Popen", verboten)
+    g = lade_geometrie(TEIL, netzfeinheit_mm=1.0)
+    assert len(g.netz.faces) > 0
+    assert len(set(g.flaechennummer.tolist())) == 9
+
+
+def test_der_leser_schreibt_nichts_auf_die_konsole(capfd):
+    """Das Einlesen bleibt still; in der Kommandozeile stünde Rauschen mitten im Fortschritt.
+
+    Gemessen am 01.11.2026 mit OCP 8.0.1.1: Der STEP-*Writer* schreibt seine
+    Statistik auf stdout (sichtbar in diesen Tests), der *Reader* nichts. Eine
+    Unterdrückung ist deshalb nicht eingebaut; dieser Test schlägt an, wenn
+    eine andere Fassung das ändert. `capfd`, nicht `capsys`: Die Ausgabe käme
+    aus C++, nicht aus Python.
+    """
+    lies_occ_step(TEIL, None)
+    ausgabe = capfd.readouterr()
+    assert ausgabe.out == ""
+
+
+# --------------------------------------------------------------------------- #
+# Netzfeinheit
+# --------------------------------------------------------------------------- #
 
 
 def _volumenfehler(pfad: Path, feinheit_mm: float) -> float:
-    import trimesh
-
-    from strukturoptimierer.validation.occ_step import lies_occ_step
-
     punkte, dreiecke, _nummern, cad_volumen, _diagonale = lies_occ_step(pfad, feinheit_mm)
     netz = trimesh.Trimesh(vertices=punkte, faces=dreiecke, process=False)
     netz.merge_vertices()
@@ -91,7 +268,7 @@ def test_feinere_netzfeinheit_bildet_grosse_radien_genauer_ab(tmp_path):
     unten lassen etwas Luft, halten aber fest, dass die Feinheit wirkt und dass
     die Haut dort nicht gröber als etwa ein Viertel Voxel von der Rundung abweicht.
     """
-    pfad = _zylinder_step(tmp_path, 100.0)
+    pfad = schreibe_step_zylinder(tmp_path / "zylinder.step", 100.0, 20.0)
     grob, mittel, fein = (_volumenfehler(pfad, f) for f in (1.0, 0.5, 0.25))
     assert abs(grob) > abs(mittel) > abs(fein)
     assert abs(mittel) < 0.004
@@ -100,7 +277,7 @@ def test_feinere_netzfeinheit_bildet_grosse_radien_genauer_ab(tmp_path):
 
 def test_bei_kleinem_radius_bestimmt_der_winkel_die_haut(tmp_path):
     """R = 10 mm: Die Feinheit ändert nichts, der Fehler bleibt unter einem Prozent."""
-    pfad = _zylinder_step(tmp_path, 10.0)
+    pfad = schreibe_step_zylinder(tmp_path / "zylinder.step", 10.0, 20.0)
     fehler = {f: _volumenfehler(pfad, f) for f in (2.0, 0.5)}
     assert fehler[2.0] == pytest.approx(fehler[0.5])
     assert abs(fehler[0.5]) < 0.01

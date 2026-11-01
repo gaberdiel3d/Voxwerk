@@ -63,7 +63,11 @@ dependencies:
       # Alles mit eigenen Binaerdateien kommt von hier (siehe Grundregel oben).
       - pymoto==2.0.1   # MIT; nicht auf conda-forge
       - manifold3d      # nicht auf conda-forge
-      - gmsh>=4.15      # nur noch STEP-Rueckfall ohne pythonocc; GPL, faellt weg
+      # Der einzige STEP-Leser (seit 01.11.2026): OCP, die Python-Bindungen an
+      # OpenCASCADE. Wrapper Apache-2.0, OCCT LGPL-2.1 mit Ausnahme; das
+      # Wheel ohne VTK-Anteil, vtk kommt oben aus conda-forge. Pflichten bei
+      # Weitergabe: docs/stueckliste.md.
+      - cadquery-ocp-novtk>=8.0.1.1
       - pytetwild>=0.4.2  # fTetWild, Tetraedernetz des Nachweises; MPL-2.0
       - scikit-fem>=12  # Nachweis auf Tetraedern; reines Python, kein Binaercode
       # Der schnelle Strahlkern fuer die Punkt-in-Koerper-Abfrage von
@@ -97,10 +101,11 @@ dependencies:
 #   pyamg       blockiert: pyamg/amg_core/air...pyd
 #
 # Nicht mehr enthalten:
-#   pythonocc-core -> blockiert, und Gmsh bringt OpenCASCADE selbst mit und
-#     liest STEP (gemessen: Volumen exakt auf 2,2e-16). Siehe OP-7.
-#   python-gmsh -> ersetzt durch das PyPI-Wheel; beide zugleich wuerden sich
-#     in die Quere kommen.
+#   pythonocc-core -> war aus conda-forge blockiert (OP-7); STEP liest seit dem
+#     01.11.2026 OCP aus PyPI (cadquery-ocp-novtk, siehe oben).
+#   gmsh -> GPL-2+, seit dem 01.11.2026 aus dem Produkt entfernt (Nachweis:
+#     fTetWild, STEP: OCP). Wer die Spikes gegen Gmsh vergleicht, holt es
+#     getrennt: pip install -e ".[vergleich]". Nicht ausliefern.
 #
 # Nicht enthalten, bewusst:
 #   pypardiso + mkl -> OP-2: laeuft nur mit Intels PyPI-MKL, und als direkter

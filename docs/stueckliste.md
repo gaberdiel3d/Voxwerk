@@ -55,7 +55,8 @@ zusätzlich die NOTICE-Datei. Kein Quellcode, keine Offenlegung.
 
 | Paket | Version | Lizenz | Lage |
 |---|---|---|---|
-| **gmsh** | 4.15.2 | **GPLv2+** | **Sperrt den Verkauf** — siehe unten. Seit 01.11.2026 nur noch STEP-Rückfall ohne pythonocc |
+| **cadquery-ocp-novtk** (OCP) | 8.0.1.1.0 | Apache-2.0 (Wrapper); OCCT LGPL-2.1 **mit** OCCT-Ausnahme | **Im Produkt seit 01.11.2026** (Gruppe `export`): einziger STEP-Leser, `validation/occ_step.py`, im selben Prozess. Pflichten: Apache- und LGPL-2.1-Text samt OCCT-Ausnahme beilegen, die OCCT-DLLs (`TK*.dll`) austauschbar lassen, Quellcode-Angebot; Fremd-DLLs aus `cadquery_ocp_novtk.libs` prüfen (**FreeImage: FIPL klären**). Siehe „Offene Lizenzfragen“, Punkt 15 |
+| gmsh | 4.15.2 | GPLv2+ | **Aus dem Produkt entfernt am 01.11.2026.** Nur noch Spikes (Extra `vergleich`, `spikes/gmsh_adapter.py`), wird nicht ausgeliefert; `tests/test_kein_gmsh_im_produkt.py` wacht darüber |
 | **pytetwild** (fTetWild) | 0.4.2 | **MPL-2.0**; mitgeliefert `mpir.dll` (LGPL-3.0+) | **Im Produkt seit 01.11.2026** (Gruppe `export`): Tetraedernetz des Nachweises, `validation/ftetwild.py`, im selben Prozess. Erfüllbar, mit MPL- und LGPL-Pflichten — siehe „fTetWild / pytetwild — Bestandteile und Lizenzen“. Lädt beim Import `pyvista` (MIT), das deshalb auch in `export` steht |
 | PySide6 (+ Essentials, Addons, shiboken6) | 6.8.3 | LGPLv3 | Erfüllbar, aber mit Pflichten |
 | vtk | 9.7.0 | BSD-3-Clause | **Belegt am 01.11.2026**: Lizenzdatei im PyPI-Wheel 9.7.1 und `Copyright.txt` der conda-Fassung; Drittteile siehe unten |
@@ -94,12 +95,17 @@ für ein Produkt.
 getrennter Prozess, ein Test wacht darüber. Sie löst die *technische*
 Kopplung sauber. Sie ersetzt keine Lizenzprüfung.
 
-### Wofür wir Gmsh brauchen
+### Wofür wir Gmsh brauchten
+
+*Stand 01.11.2026: Gmsh ist aus dem Produkt entfernt.* Beide STEP-Zeilen übernimmt
+OCP (`cadquery-ocp-novtk`, Apache-2.0 / OCCT LGPL-2.1 mit Ausnahme) statt des
+ursprünglich geplanten pythonocc-core, weil pythonocc über `pip` nicht installierbar
+ist (siehe „Was noch fehlt“). Der Abschnitt bleibt als Geschichte stehen.
 
 | Zweck | Funktion | Ersatz |
 |---|---|---|
-| STEP einlesen, CAD-Flächen erkennen | `vernetze_step_flaechen` | **pythonocc-core** (LGPL-3; OCCT LGPL-2.1 mit Ausnahme für geschlossene Software) |
-| STEP-Kenndaten (Volumen, Maße) | `lies_step_kenndaten` | **pythonocc-core** |
+| STEP einlesen, CAD-Flächen erkennen | `vernetze_step_flaechen` | ~~pythonocc-core~~ → **OCP** seit 01.11.2026 (`validation/occ_step.py`) |
+| STEP-Kenndaten (Volumen, Maße) | `lies_step_kenndaten` | ~~pythonocc-core~~ → **OCP** seit 01.11.2026 |
 | STL → Tetraeder für den Nachweis | `vernetze_tetraeder` | **Ersetzt am 01.11.2026 durch fTetWild** (`validation/ftetwild.py`). Der Nachweis ruft Gmsh nicht mehr; geprüft am Syntaxbaum und mit einem Ende-zu-Ende-Test bei gesperrtem Gmsh und gesperrtem `subprocess` (`tests/test_ftetwild_adapter.py`) |
 
 **Das Projekt hatte pythonocc-core schon.** Es stand bis zum 24.10.2026
@@ -117,6 +123,7 @@ Ohne Paket bleibt Gmsh der Rückfall. Damit ist der STEP-Teil validiert.
 **Damit bleibt als einziger echter Rest der Tetraedervernetzer** für den
 unabhängigen Nachweis. *Nachtrag 01.11.2026:* Der Nachweis vernetzt jetzt mit fTetWild;
 übrig ist nur noch der STEP-Rückfall ohne pythonocc (`geometry_in/laden.py`).
+*Nachtrag 01.11.2026, später:* Auch der ist entfallen; OCP liest STEP ohne Rückfall.
 
 ### Alternativen für den Tetraedervernetzer
 
@@ -258,6 +265,10 @@ Prozess aufgerufen (`validation/gmsh.py`), steht aber noch in `pyproject.toml`.
 *Nachtrag 01.11.2026 (Umstellung des Nachweises):* `pytetwild` steht jetzt im Produktcode
 (`validation/ftetwild.py`, Gruppe `export`) und ersetzt Gmsh im Nachweis; `gmsh` wird nur noch
 für den STEP-Rückfall ohne pythonocc aufgerufen. `netgen` bleibt Spike.
+*Nachtrag 01.11.2026 (Umstellung des STEP-Einlesens):* `gmsh` und `OCC` (pythonocc) kommen im
+Produktcode nicht mehr vor; STEP liest `OCP` (`cadquery-ocp-novtk`, Gruppe `export`). Der
+Gmsh-Adapter liegt unter `spikes/gmsh_adapter.py`, Gmsh im Extra `vergleich`; das Extra `occ`
+ist gestrichen.
 
 **Status-Spalte:** „geprüft am 01.11.2026“ = Lizenztext der Quelle gelesen (Datei im installierten
 Paket oder im Upstream-Repository). „Metadaten“ = nur das Lizenzfeld der Paketmetadaten gelesen.
@@ -284,11 +295,12 @@ Paket oder im Upstream-Repository). „Metadaten“ = nur das Lizenzfeld der Pak
 | pyvistaqt | 0.13.1 | MIT | Metadaten, `LICENSE` | Lizenztext beilegen | ja | geprüft am 01.11.2026 |
 | QtPy (von pyvistaqt) | 2.4.3 | MIT | Metadaten, `LICENSE.txt` | Lizenztext beilegen | ja | geprüft am 01.11.2026 |
 | vtk | 9.7.0 (conda) / 9.7.1 (PyPI) | BSD-3-Clause; Drittteile siehe unten | `vtk-9.7.1.dist-info/licenses/LICENSE` (= `Copyright.txt` von Kitware); conda: `Library/share/licenses/VTK/` mit je einer Datei pro Drittmodul | Lizenztext beilegen; bei Auslieferung der conda-Fassung die Drittmodul-Dateien mitnehmen | ja | geprüft am 01.11.2026 |
-| pythonocc-core (Extra `occ`) | 8.0.1.2 (conda-forge) | LGPL-3.0-or-later; OpenCASCADE (OCCT 8.0.1) LGPL-2.1 **mit** OCCT-Ausnahme | conda-Metadaten; [pythonocc-core LICENSE](https://github.com/tpaviot/pythonocc-core/blob/master/LICENSE) (LGPL-3, Kopf gelesen); [OCCT README](https://github.com/Open-Cascade-SAS/OCCT/blob/master/README.md) und [OCCT_LGPL_EXCEPTION.txt](https://github.com/Open-Cascade-SAS/OCCT/blob/master/OCCT_LGPL_EXCEPTION.txt) (abgerufen 01.11.2026) | LGPL-Pflichten für pythonocc **und** die OCCT-DLLs (`TK*.dll`): Texte, Hinweis, Quellcode-Angebot, Austauschbarkeit. Die OCCT-Ausnahme erlaubt nur Objektcode, der Material aus *Header-Dateien* enthält, „under terms of your choice“, **mit** auffälligem Hinweis, dass OCCT benutzt wird; sie hebt die LGPL für die Bibliotheken selbst nicht auf | ja, mit LGPL-Pflichten | geprüft am 01.11.2026 |
+| pythonocc-core (Extra `occ`, **gestrichen am 01.11.2026**, ersetzt durch OCP) | 8.0.1.2 (conda-forge) | LGPL-3.0-or-later; OpenCASCADE (OCCT 8.0.1) LGPL-2.1 **mit** OCCT-Ausnahme | conda-Metadaten; [pythonocc-core LICENSE](https://github.com/tpaviot/pythonocc-core/blob/master/LICENSE) (LGPL-3, Kopf gelesen); [OCCT README](https://github.com/Open-Cascade-SAS/OCCT/blob/master/README.md) und [OCCT_LGPL_EXCEPTION.txt](https://github.com/Open-Cascade-SAS/OCCT/blob/master/OCCT_LGPL_EXCEPTION.txt) (abgerufen 01.11.2026) | LGPL-Pflichten für pythonocc **und** die OCCT-DLLs (`TK*.dll`): Texte, Hinweis, Quellcode-Angebot, Austauschbarkeit. Die OCCT-Ausnahme erlaubt nur Objektcode, der Material aus *Header-Dateien* enthält, „under terms of your choice“, **mit** auffälligem Hinweis, dass OCCT benutzt wird; sie hebt die LGPL für die Bibliotheken selbst nicht auf | ja, mit LGPL-Pflichten | geprüft am 01.11.2026 |
 | pypardiso (optional) | 0.4.7 | BSD-3-Clause (Copyright 2016 Adrian Haas und ETH Zürich) | `pypardiso-0.4.7.dist-info/licenses/LICENSE.txt`; PyPI-Metadaten `License-Expression: BSD-3-Clause` | Lizenztext beilegen | ja | geprüft am 01.11.2026 |
 | Intel oneMKL (`mkl`, `onemkl-license`, `tbb`, `tcmlib`) und `intel-openmp`, `intel-cmplr-lib-ur`, `umf` | 2026.2.0, tbb 2023.2.0, tcmlib 1.6.0, umf 1.2.0 | `mkl`/`onemkl-license`/`tbb`/`tcmlib`: **ISSL** (Version October 2022). **`intel-openmp` und `intel-cmplr-lib-ur`: „Intel End User License Agreement for Developer Tools (Version August 2024)“.** `umf`: Apache-2.0 with LLVM-exception | Lizenzdateien in den `dist-info`-Ordnern (MD5-Vergleich: die ISSL-Dateien sind byteidentisch); [Intel-Seite zur ISSL](https://www.intel.com/content/www/us/en/developer/articles/license/end-user-license-agreement.html) (abgerufen 01.11.2026: „Intel Simplified Software License (Version October 2022)“) | siehe Abschnitt „PARDISO / MKL“ | **offen** (nur ohne `intel-openmp` ohne Frage) | geprüft am 01.11.2026, rechtliche Auslegung offen |
 | pytetwild (im Produkt seit 01.11.2026, Nachweis) | 0.4.2 | MPL-2.0 (Wrapper); fTetWild MPL-2.0; gebündelt viele Teile | siehe Abschnitt „fTetWild / pytetwild“ | siehe dort | ja, mit Pflichten | geprüft am 01.11.2026 |
-| gmsh | 4.15.2 | GPLv2+ | Metadaten | — | **nein** (Sperrpunkt, anderer Auftrag) | nur vermerkt |
+| cadquery-ocp-novtk (OCP, im Produkt seit 01.11.2026, STEP-Leser) | 8.0.1.1.0, dazu cadquery-ocp-proxy 8.0.1.1.0 (reines Python) | Wrapper Apache-2.0 (beide Pakete); OCCT LGPL-2.1 mit OCCT-Ausnahme; gebündelte Fremd-DLLs siehe „Offene Lizenzfragen“, Punkt 15 | Metadaten (`License: Apache-2.0`, „Python wrapper for Open CASCADE Technology … (no VTK support)“); OCCT-Lizenz wie bei pythonocc oben (Upstream-README und `OCCT_LGPL_EXCEPTION.txt`). **Das Wheel enthält keine einzige Lizenzdatei** (weder Apache- noch LGPL-Text, `dist-info` nur Metadaten) | Apache-Text beilegen; **LGPL-2.1-Text und OCCT-Ausnahme selbst beschaffen und beilegen**; OCCT-DLLs (`TK*.dll` in `cadquery_ocp_novtk.libs`) als austauschbare DLLs lassen, Quellcode-Angebot, auffälliger Hinweis auf OCCT; Fremd-DLLs prüfen | ja, mit LGPL-Pflichten (FreeImage offen) | Metadaten am 01.11.2026; Fremd-DLLs nicht geprüft |
+| gmsh | 4.15.2 | GPLv2+ | Metadaten | — (nicht ausgeliefert; seit 01.11.2026 nur Extra `vergleich` für Spikes) | **nein** | aus dem Produkt entfernt am 01.11.2026 |
 | CalculiX (`ccx`) | 2.23 (conda) | GPL-2.0-or-later | conda-Metadaten | wird nicht ausgeliefert | — | Entwicklung |
 
 ### Transitive Pakete und mitgelieferte Binärbibliotheken
@@ -542,7 +554,7 @@ eine Auslegung braucht.
 4. **Namensnennung / Marken.** „Intel“, „Qt“, „PARDISO“ in Werbetexten: ISSL verbietet Werbung mit
    dem Namen Intel „without specific prior written permission“; der EULA verbietet Aussagen, das
    Produkt sei von Intel „certified“.
-5. **LGPL-Auslieferung.** PySide6/Qt, GEOS (in shapely), MPIR (in pytetwild), OCCT/pythonocc, ggf.
+5. **LGPL-Auslieferung.** PySide6/Qt, GEOS (in shapely), MPIR (in pytetwild), OCCT (in OCP), ggf.
    libiconv: Genügt ein Installer mit getrennten DLLs, Lizenztext, Hinweis und schriftlichem
    Quellcode-Angebot („Austauschbarkeit“)? Wo muss das Angebot stehen (Installer, Dokumentation,
    „Über“-Dialog)? Wie lange gilt es?
@@ -565,7 +577,14 @@ eine Auslegung braucht.
     `PyMsgBox`, `gmsh`, `calculix`). Sie darf nicht Quelle der Auslieferung sein; Prüfung am fertigen
     Installer (nicht an `pyproject.toml`) ist Teil der Freigabe.
 13. **MMA, Patente, mathematische Verfahren** bleiben getrennte Fragen (siehe Abschnitt „MMA — offen“).
-14. **Gmsh** (GPL) bleibt der bekannte Sperrpunkt, in einem anderen Auftrag zu entfernen; hier nicht neu bewertet.
+14. **Gmsh** (GPL) ist seit dem 01.11.2026 aus dem Produkt entfernt (Nachweis: fTetWild, STEP: OCP); es
+    steht nur noch im Extra `vergleich` für Spikes und darf nicht in den Installer.
+15. **OCP-Fremd-DLLs.** `cadquery_ocp_novtk.libs` bringt neben OCCT (`TK*.dll`) u. a. FreeImage, freetype,
+    OpenEXR/Imath, libraw, libtiff, libjpeg, libpng, libwebp, openjpeg, openjph, lcms2, Lerc, liblzma,
+    zlib, zstd, deflate sowie `msvcp140`/`vcomp140` mit (gelistet am 01.11.2026). **FreeImage steht unter
+    GPL-2/GPL-3 oder der FreeImage Public License (FIPL)** — welche gilt und was die FIPL verlangt, ist
+    zu klären; ebenso libraw (LGPL-2.1 oder CDDL-1.0) [A, Lizenzen nicht gegen die Texte gelesen].
+    STEP braucht keine Bildformate; ob sich die DLLs weglassen lassen, ist ungeprüft.
 
 ---
 
@@ -575,17 +594,17 @@ eine Auslegung braucht.
 |---|---|
 | **Transitive native Bibliotheken** | Teilweise erledigt am 01.11.2026 für numpy, scipy, shapely, embreex, manifold3d, VTK, pytetwild/fTetWild und die MKL-Kette; **nicht erledigt** für die Qt-Drittteile, die Microsoft-VC-Laufzeit und die statisch eingebundenen C++-Bibliotheken in fTetWild/manifold3d (siehe „Offene Lizenzfragen“, Punkt 8). Auf Dauer braucht es ein Werkzeug, keine Handarbeit |
 | **Lizenzprüfung in der Testreihe** | Damit nicht unbemerkt eine GPL- oder AGPL-Abhängigkeit hineinrutscht. Das ist schon einmal passiert: `pymeshfix` (AGPL-3) stand bis zum 24.10.2026 in `pyproject.toml`, ungenutzt |
-| **Drittanbieterhinweise für den Installer** | Automatisch aus dieser Liste erzeugen, nicht von Hand pflegen. Fehlende Texte, die selbst zu beschaffen sind: Apache-2.0 für Embree und oneTBB (embreex), LGPL-3 für Qt und MPIR, LGPL-2.1 für GEOS und OCCT, GCC-Laufzeitausnahme, MPL-2.0 |
+| **Drittanbieterhinweise für den Installer** | Automatisch aus dieser Liste erzeugen, nicht von Hand pflegen. Fehlende Texte, die selbst zu beschaffen sind: Apache-2.0 für Embree und oneTBB (embreex), LGPL-3 für Qt und MPIR, LGPL-2.1 für GEOS und OCCT (samt OCCT-Ausnahme; das OCP-Wheel liefert keinen Lizenztext mit), GCC-Laufzeitausnahme, MPL-2.0 |
 | ~~vtk-Lizenz aus der Quelle~~ | erledigt am 01.11.2026 (BSD-3-Clause, belegt) |
-| **`pythonocc-core>=8.0` ist über `pip` nicht installierbar** | PyPI führt nur `pythonocc-core 0.16` ohne Dateien (abgerufen 01.11.2026); die Version 8.0.1.2 gibt es nur bei conda-forge. Das Extra `occ` in `pyproject.toml` funktioniert so nicht und kollidiert mit der Smart-App-Control-Regel „Binärdateien nur aus PyPI“ (`environment.yml`) |
+| ~~**`pythonocc-core>=8.0` ist über `pip` nicht installierbar**~~ (erledigt am 01.11.2026: Extra `occ` gestrichen, STEP über OCP aus PyPI) | PyPI führt nur `pythonocc-core 0.16` ohne Dateien (abgerufen 01.11.2026); die Version 8.0.1.2 gibt es nur bei conda-forge. Das Extra `occ` in `pyproject.toml` funktioniert so nicht und kollidiert mit der Smart-App-Control-Regel „Binärdateien nur aus PyPI“ (`environment.yml`) |
 | **Installer fehlt** | Es gibt noch keinen Packer (PyInstaller o. ä.); die LGPL-Pflichten (Austauschbarkeit) sind erst am fertigen Installer prüfbar |
 
 ---
 
 ## Nächste Schritte, nach Dringlichkeit
 
-1. **Gmsh entfernen** — der Nachweis vernetzt seit 01.11.2026 mit fTetWild; übrig ist der
-   STEP-Rückfall ohne pythonocc (`geometry_in/laden.py`)
+1. ~~**Gmsh entfernen**~~ — erledigt am 01.11.2026 (Nachweis: fTetWild, STEP: OCP). Neu: die
+   Fremd-DLLs des OCP-Wheels prüfen, vor allem FreeImage (Offene Lizenzfragen, Punkt 15)
 2. **Entscheidung zu PARDISO**: Variante A (optional, Nutzer installiert selbst) oder B1 messen
    (MKL ohne `intel-openmp`); `intel-openmp` nicht ohne anwaltliche Klärung ausliefern
 3. Umgebung in Entwicklung und Auslieferung trennen

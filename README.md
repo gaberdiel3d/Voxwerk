@@ -94,10 +94,14 @@ Druckrichtung, mit M5 kommen der Ueberhangfilter nach Langelaar samt einem
 eigenen Brückenterm und die Prüfung am fertigen Netz hinzu. Der Filter ist
 gegen den Volltext der Quelle und bitgenau gegen pyMOTO geprueft.
 
-**Der Nachweis vernetzt mit fTetWild (MPL-2.0), nicht mehr mit Gmsh.** Gmsh
-steht unter GPL und sperrt den Verkauf; es läuft nur noch als STEP-Rückfall
-ohne pythonocc, als eigenes Programm und nicht als Modul. Ein Test prüft am
-Syntaxbaum, dass kein Nachweismodul Gmsh einbindet.
+**Kein Gmsh im Produkt.** Gmsh steht unter GPL und sperrt den Verkauf. Seit
+dem 01.11.2026 vernetzt fTetWild (MPL-2.0) den Nachweis, und STEP liest OCP
+(`cadquery-ocp-novtk`, OpenCASCADE, Apache-2.0 / LGPL-2.1 mit Ausnahme) --
+ohne Rückfall: Fehlt OCP, bricht das STEP-Einlesen mit einer Meldung ab. Ein
+Test prüft am Syntaxbaum, dass kein Modul unter `src/` Gmsh einbindet. Die
+Spikes vergleichen weiter gegen Gmsh (`spikes/gmsh_adapter.py`); dafür gibt
+es das Extra `vergleich` (`pip install -e ".[vergleich]"`), das nicht
+ausgeliefert wird.
 
 Arbeitsstand und offene Punkte: [docs/arbeitsstand.md](docs/arbeitsstand.md).
 

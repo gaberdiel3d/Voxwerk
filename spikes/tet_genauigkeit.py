@@ -100,9 +100,9 @@ def hexaeder(h: float):
 
 
 def tetraeder(groesse: float, ordnung: int):
+    from gmsh_adapter import _startbefehl, finde_gmsh, lies_msh_tetraeder
     from skfem import LinearForm
 
-    from strukturoptimierer.validation.gmsh import _startbefehl, finde_gmsh, lies_msh_tetraeder
     from strukturoptimierer.validation.tetraeder_fe import (
         baue_basis,
         doflagen,

@@ -127,16 +127,17 @@ def main() -> int:
         print("trimesh fehlt; ohne Export geht hier nichts.")
         return 1
 
+    from gmsh_adapter import (
+        gmsh_benutzbar,
+        lies_msh_tetraeder,
+        vernetze_tetraeder,
+    )
+
     from strukturoptimierer.config.lesen import lies_konfiguration
     from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
     from strukturoptimierer.material import steifigkeit
     from strukturoptimierer.projekt import rechne_projekt
     from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
-    from strukturoptimierer.validation.gmsh import (
-        gmsh_benutzbar,
-        lies_msh_tetraeder,
-        vernetze_tetraeder,
-    )
     from strukturoptimierer.validation.tetraeder_fe import (
         baue_basis,
         doflagen,

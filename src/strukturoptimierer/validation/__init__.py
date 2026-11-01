@@ -5,8 +5,9 @@ zusaetzliche, vollstaendig unabhaengige Gegenprobe, wo es verfuegbar ist
 (Entscheidung zu OP-7, siehe docs/befunde.md).
 
 Das Tetraedernetz des Nachweises kommt seit dem 01.11.2026 von fTetWild
-(`ftetwild`, MPL-2.0). Der Gmsh-Adapter (GPL-2+) dient nur noch dem
-STEP-Rueckfall ohne pythonocc und faellt mit dessen Umstellung weg.
+(`ftetwild`, MPL-2.0), STEP liest OCP (`occ_step`). Der Gmsh-Adapter (GPL-2+)
+ist seit demselben Tag nicht mehr im Paket; er liegt als Vergleichswerkzeug
+unter spikes/gmsh_adapter.py.
 """
 
 from strukturoptimierer.validation.calculix import (
@@ -21,17 +22,6 @@ from strukturoptimierer.validation.ftetwild import (
     FTetWildFehlt,
     ftetwild_benutzbar,
     vernetze_tetraeder_ftetwild,
-)
-from strukturoptimierer.validation.gmsh import (
-    GmshFehlt,
-    StepKenndaten,
-    finde_gmsh,
-    gmsh_benutzbar,
-    lies_msh_tetraeder,
-    lies_step_kenndaten,
-    rufe_gmsh,
-    vernetze_step_oberflaeche,
-    vernetze_tetraeder,
 )
 from strukturoptimierer.validation.nachweis import (
     Nachweisfall,
@@ -55,9 +45,7 @@ from strukturoptimierer.validation.tetraeder_fe import (
 
 __all__ = [
     "FTetWildFehlt",
-    "GmshFehlt",
     "Nachweisfall",
-    "StepKenndaten",
     "Steifigkeitsvergleich",
     "TetErgebnis",
     "baue_basis",
@@ -65,26 +53,19 @@ __all__ = [
     "dof_richtungen",
     "doflagen",
     "finde_ccx",
-    "finde_gmsh",
     "flaechenlast",
     "freiheitsgrade_in",
     "ftetwild_benutzbar",
-    "gmsh_benutzbar",
     "lies_dat_block",
-    "lies_msh_tetraeder",
-    "lies_step_kenndaten",
     "loese_mit_calculix",
     "loese_tetraeder",
     "nachgiebigkeit_netzmodell",
     "nachgiebigkeit_voxelmodell",
     "quadernetz",
     "rufe_ccx",
-    "rufe_gmsh",
     "schreibe_inp",
     "steifigkeitsmatrix",
     "tetraedervolumen",
-    "vernetze_step_oberflaeche",
     "vergleiche_steifigkeit",
-    "vernetze_tetraeder",
     "vernetze_tetraeder_ftetwild",
 ]

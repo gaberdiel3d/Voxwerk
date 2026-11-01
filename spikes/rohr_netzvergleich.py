@@ -162,7 +162,7 @@ def _qualitaet(knoten: np.ndarray, tets: np.ndarray) -> dict[str, float]:
 
 def _gmsh(haut: Path, ziel: Path, h: float, netgen: bool) -> tuple[np.ndarray, np.ndarray]:
     """Wie `vernetze_tetraeder`, optional mit der Gütesteigerung von Netgen."""
-    from strukturoptimierer.validation.gmsh import lies_msh_tetraeder, rufe_gmsh
+    from gmsh_adapter import lies_msh_tetraeder, rufe_gmsh
 
     with tempfile.TemporaryDirectory(prefix="so_gmsh_") as ordner:
         skript = Path(ordner) / "volumen.geo"

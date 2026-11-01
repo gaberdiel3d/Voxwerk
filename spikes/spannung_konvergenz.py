@@ -24,6 +24,8 @@ WURZEL = Path(__file__).resolve().parents[1]
 
 
 def main() -> int:
+    from gmsh_adapter import lies_msh_tetraeder, vernetze_tetraeder
+
     from strukturoptimierer.config.lesen import lies_konfiguration
     from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, baue_aufgabe
     from strukturoptimierer.material import steifigkeit
@@ -35,7 +37,6 @@ def main() -> int:
         tetspannungen,
         tetvolumen,
     )
-    from strukturoptimierer.validation.gmsh import lies_msh_tetraeder, vernetze_tetraeder
     from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
     from strukturoptimierer.validation.tetraeder_fe import baue_basis, loese_tetraeder
 
