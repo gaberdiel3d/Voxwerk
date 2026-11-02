@@ -4395,7 +4395,8 @@ Gemessen:
 
 - **Die Auslastung hängt am Vernetzer: Faktor 3,5** (0,195 mit Gmsh, 0,055 mit fTetWild), bei nur
   6,8 % Unterschied in c. Die Ursache ist **nicht gemessen**; Vermutung, ungeprüft:
-  Spannungsspitzen in den Gmsh-Splittern (q_min 0,000). Welcher Wert stimmt, ist offen. Die
+  Spannungsspitzen in den Gmsh-Splittern (q_min 0,000). Welcher Wert stimmt, ist offen
+  (**geklärt 02.11.2026:** fTetWild, siehe Abschnitt „CalculiX-Referenz für den Nachweis am Netz“). Die
   Eichaussagen der Vorschrift (0,849 bei 2 mm gegen 0,835 bei 1 mm, 24.10.2026) beruhen auf
   Gmsh-Netzen mit der alten Lagerregel und sind **nicht neu gemessen**.
 - **Der Nachweis dauert etwa 2,5-mal so lange** (fTetWild liefert bei gleicher Kante 2 mm etwa
@@ -4524,7 +4525,8 @@ unter der Mindestdicke von 3 mm (371 Stellen in 375 Schichten).
 - **Nicht geklärt:** Der Faktor 3,5 der Auslastung zwischen Gmsh (0,195) und fTetWild (0,055) ist
   weiter ohne Ursache. Dieser Lauf zeigt nur, dass fTetWild stabil bei 0,055 bis 0,056 liegt und
   gegen das Voxelmodell (0,047) um 19,5 % höher. Welcher Wert dem Bauteil näher kommt, entscheidet
-  erst eine unabhängige Referenz (CalculiX am Bauteil, vorgemerkt).
+  erst eine unabhängige Referenz (CalculiX am Bauteil). **Erledigt 02.11.2026:** fTetWild liegt der
+  Referenz am nächsten, Gmsh war falsch (Abschnitt „CalculiX-Referenz für den Nachweis am Netz“).
 - **Nicht geklärt:** Die Brücken- und Mindestdickenbeanstandung. Sie ist am Beispielbauteil
   schon im 3-mm-Lauf aufgetreten (2 Brücken, 1,11 %) und bei 1 mm kleiner; ob das Bauteil oder die
   Prüfung die Ursache ist, ist nicht untersucht.
@@ -4665,3 +4667,118 @@ beruhte auf dem Gmsh-Nachweis und ist nicht belastbar; mit fTetWild liegen beide
   Neubau genau an β- und p-Sprüngen wären die Hebel. Ob das die Mitte rettet, ist offen.
 - Zeitgewinn im Idealfall (alter Lauf ohne Ausreißer): −14 %, also gut eine halbe Stunde von drei.
   Der große Hebel bleibt der geometrische Multigrid-Löser.
+
+## CalculiX-Referenz für den Nachweis am Netz (02.11.2026)
+
+Anlass: Der Faktor 3,5 der Auslastung zwischen dem früheren Gmsh-Nachweis (0,195) und fTetWild (0,055)
+war ohne Ursache, und es war offen, welcher Wert dem Bauteil näher kommt. Skript:
+`spikes/calculix_referenz.py` (Modi quader, netze, gmsh, programm, ccx, ccx-iter, tabelle).
+CalculiX 2.23 (`ccx.exe` in der Umgebung `so`), C3D10, Aufruf per Argumentliste. Beispielbauteil,
+Entwurf A, Last 100 N in z, Material Bambu ABS. Die Rohdaten lagen im Scratchpad und gehen verloren;
+die Zahlen stehen deshalb hier.
+
+### Was die Referenz ist und was nicht
+
+- **Gemessen: Das Programm rechnet im Nachweis keine linearen Tetraeder.** fTetWild liefert lineare
+  Netze, `baue_basis(..., ordnung=ORDNUNG)` macht daraus P2 (`ORDNUNG = 2` in `validation/am_netz.py`).
+  Das ist derselbe Ansatzraum wie C3D10. Auf demselben Netz stimmen Programm und CalculiX überein:
+  Verschiebung relativ 1e-7, Spannung je Komponente unter 1,1e-7 (2 mm, SPOOLES). Der iterative
+  Löser von CalculiX weicht bei 2 mm um 3e-4 (Verschiebung) bzw. 7e-4 (Spannung) ab.
+- Die Referenz ist deshalb **unabhängig im Löser und in der Konvergenz über h, nicht im Vernetzer**:
+  Sie rechnet selbst auf fTetWild-Netzen. Ob die konvergierte fTetWild-Lösung das Bauteil jenseits
+  der Haut trifft, zeigt sie nicht.
+- Randbedingungen: dieselben Knoten und derselbe konsistente Lastvektor wie im Programm (Facettenregel,
+  `RAND_TOLERANZ_MM = 0,5`), als `*BOUNDARY` und `*CLOAD`. Gleichgewicht der Resultierenden:
+  Kraftrest bei SPOOLES höchstens 8,4e-5 N, beim iterativen Löser höchstens 0,021 N.
+- Kontrolltest Quader mit den Bambu-ABS-Werten (ENGINEERING CONSTANTS): Zug in x ergibt E = 2200,00002 MPa
+  und Querkontraktion 0,3500000, Zug in z E = 1960,0003 MPa und 0,3118182 (= nu13·E3/E1); das Programm trifft
+  dieselben Werte auf 1e-14. Die Konvention nu13 (Kontraktion in z bei Zug in x) ist damit auch in CalculiX bestätigt.
+
+### Gemessen: Tabelle (gleiche gespeicherte Netze je Zeile)
+
+c = F·u ohne 1/2. „geglättet“ = Vorschrift des Programms (R = 1 mm, Zone 3 mm).
+
+| Netz | Löser | Tetraeder | Freiheitsgrade | c (N·mm) | geglättet | roh bewertbar | Zeit gesamt s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| fTetWild 3 mm | CalculiX = Programm | 83.266 | 403.683 | 9,0071 | 0,0557 | 0,0557 | ccx 46, Programm 295 |
+| fTetWild 2 mm | CalculiX = Programm | 198.733 | 909.549 | 9,0229 | 0,0561 | 0,0565 | ccx 213, Programm 762 |
+| fTetWild 1,5 mm | ccx iterativ | 413.312 | 1.825.416 | 9,0352 | 0,0565 | 0,0554 | 781 |
+| fTetWild 1,25 mm | ccx iterativ | 704.720 | 3.057.207 | **9,0404** | **0,0554** | 0,0557 | 2175 |
+| Gmsh 3 mm | CalculiX = Programm | 32.794 | 163.551 | 8,4031 | 0,1516 | 0,1979 | ccx 16, Programm 116 |
+| Gmsh 2 mm | CalculiX = Programm | 102.231 | 482.184 | 8,4399 | 0,2521 | 0,2521 | ccx 74, Programm 362 |
+| Gmsh 1,5 mm | ccx SPOOLES | 232.129 | 1.056.987 | 8,2224 | 0,5540 | 0,5540 | 302 |
+
+SPOOLES stürzt bei 1,8 Mio. Freiheitsgraden (fTetWild 1,5 mm) nach rund 12 min bei 14,4 GB ab;
+ab dort rechnet das Skript mit `*STATIC, SOLVER=ITERATIVE CHOLESKY` (bei 2 mm gegen SPOOLES geprüft: c gleich
+auf 5 Stellen, Auslastung 0,05614 gegen 0,05615). Das Programm-FE lief bei 1,5 und 1,25 mm nicht (schon bei 2 mm
+18,6 GB Prozessspitze, über mehrere Netze im selben Prozess).
+
+### Befund
+
+- **fTetWild konvergiert.** c: 9,0071, 9,0229, 9,0352, 9,0404; Schritte +0,18 / +0,14 / +0,06 %, das
+  Kriterium (unter 1 % zwischen den letzten beiden Netzen) ist erfüllt. Auslastung 0,0554 bis 0,0565
+  (Band ±1 %), ohne Trend.
+- **Gmsh konvergiert nicht** (c 8,40 / 8,44 / 8,22; Auslastung 0,15 / 0,25 / 0,55) und taugt nicht als
+  Referenz. Das geglättete Maximum sitzt bei allen drei Feinheiten auf einem Splitter (q = 1,4e-5 bis
+  2,2e-5, am Rand y = 25) und wächst mit feinerem Netz. Ohne Elemente mit q < 0,1 fällt es auf
+  0,079 / 0,074 / 0,080, bleibt aber 30 bis 40 % über fTetWild.
+- Gegen die Referenz (CalculiX auf fTetWild 1,25 mm, c = 9,0404, Auslastung 0,0554, Band 0,0554 bis 0,0565):
+
+| Wert | c | Abstand | Auslastung | Abstand |
+|---|---:|---:|---:|---:|
+| Nachweis des Programms (fTetWild, Lauf 01.11.) | 9,034 | −0,07 % | 0,0564 | +1,8 % (im Band) |
+| früherer Gmsh-Nachweis | 8,4638 | −6,4 % | 0,1953 | +252 % (Faktor 3,5) |
+| Voxel, CAD eingesetzt | 8,74 | −3,3 % | 0,047 | −15 % |
+| Voxel, Dichtefeld | 8,7961 | −2,7 % | – | – |
+
+- **Der Gmsh-Nachweis war falsch, nicht der fTetWild-Nachweis** (für dieses Bauteil). Frühere Aussagen,
+  die auf Gmsh-Netzen beruhen, gelten nicht unbesehen: die Eichung der Vorschrift (0,849 gegen 0,835, 24.10.2026),
+  die Konvergenz der Nachweiskante und die „doppelte Auslastung“ der gehaltenen Hierarchie (29.10.).
+- Bei diesem Bauteil liegt schon die 3-mm-Kante nahe an der Referenz: c −0,37 %, Auslastung 0,0557
+  (+0,6 %), Programm-Nachweis 295 s statt 762 s bei 2 mm. Das ist **ein Bauteil, ein Entwurf**; nicht
+  verallgemeinert.
+
+### Gemessen und nicht gemessen
+
+**Nicht gemessen:**
+
+- Warum die Gmsh-Netze bei gleichem Volumen (140.133 bis 140.242 mm³) 7 bis 9 % steifer rechnen
+  (c 8,2 bis 8,4 gegen 9,0). Die Hautnähe der Gmsh-Randzone oder die Splitter sind Vermutungen.
+- Ob genau der Splitter-Mechanismus die 0,1953 des früheren Laufs erzeugt hat: jenes Netz wurde nicht
+  nachgerechnet (mein Gmsh-2-mm-Netz gibt 0,252).
+- Ob die konvergierte fTetWild-Lösung das Bauteil trifft; ein zweiter, splitterfreier Vernetzer als
+  Gegenprobe fehlt.
+
+**Auffälligkeiten:**
+
+- Gmsh erzeugt je Netz genau ein Tetraeder mit Volumen 0; mit ihm wird das System singulär (NaN). Das
+  Skript entfernt es. Wie der frühere Gmsh-Nachweis damit umging, ist offen (Code ist entfernt).
+- Die Glättung mit R = 1 mm greift bei groben Netzen kaum: Median 2 / 3 / 5 / 7 / 19 Nachbarn bei
+  Gmsh 3 / fTetWild 3 / fTetWild 2 / Gmsh 1,5 / fTetWild 1,25 mm. Bei den Gmsh-Netzen 2 und 1,5 mm ist
+  „geglättet“ gleich „roh“. Die Vorschrift (R = h, Zone 3h) ist für fTetWild weiter nicht geeicht.
+- Das Maximum über alle Elemente (0,14 bis 0,17) sitzt in der Lager-/Lastzone und wird von der Vorschrift
+  ausgenommen.
+- fTetWild-Speicher ist kein Engpass (1,3 GB bei 1,5 mm, 2,0 GB bei 1,25 mm); die 17,6 GB aus dem Skill
+  `netzvergleich-spike` trafen hier nicht zu.
+- Programm-FE (PARDISO) ist bei 0,9 Mio. Freiheitsgraden langsamer als ccx mit SPOOLES (418 s gegen
+  194 s Lösezeit) und braucht deutlich mehr Speicher; ob das an der Zusammenstellung (scikit-fem) oder an
+  PARDISO liegt, ist nicht untersucht.
+
+### Durchsicht
+
+1. **Analyse.** Produktcode unverändert; nur ein Spike und diese Messung. Gemessen: Äquivalenz
+   Programm/CalculiX auf demselben Netz, Konvergenz der fTetWild-Reihe, Nichtkonvergenz von Gmsh.
+   Angenommen bleibt: dass die fTetWild-Reihe das Bauteil trifft (ein Vernetzer); Streuung der Auslastung
+   ±0,9 % stammt aus früherer Messung und deckt sich mit dem Band ±1 %.
+2. **Aufräumen.** Das Skript ist das einzige Ergebnis; Scratchpad-Netze und -Logs werden nicht aufgehoben.
+   Der Vermerk „CalculiX am Bauteil“ (Abschnitt 01.11., Ende-zu-Ende-Lauf) ist damit erledigt.
+3. **Optimierung.** Nicht Gegenstand.
+4. **Richtigkeit.** `ruff check` und `ruff format --check` am Skript sauber. `python -m pytest` nicht neu
+   gelaufen, weil kein Produktcode geändert wurde.
+
+### Vorgemerkt
+
+- (a) Die Gmsh-gestützten Eichaussagen (Vorschrift R = h und Zone 3h, Nachweiskante 3 mm gegen 2 mm) mit
+  fTetWild neu messen; die Kante 3 mm sieht hier gleichwertig aus und spart rund 60 % Zeit.
+- (b) fTetWild-Streuung im Bericht ausweisen (schon vorgemerkt).
+- (c) Zweite, splitterfreie Gegenprobe zum Vernetzer nur, wenn eine Entscheidung davon abhängt.
