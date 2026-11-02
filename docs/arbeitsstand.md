@@ -2392,7 +2392,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
 | Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
 | ~~Unterbefehl `fortsetze` für die Kommandozeile~~ | **erledigt**, der Befehl gibt es samt bitgenauem Checkpoint (siehe oben, 13.10.2026). Die Zeile stand noch offen da und ist bei der Durchsicht am 19.10.2026 aufgefallen -- zum zweiten Mal dieselbe Art Fund wie am 13.10. |
-| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan zur Entscheidung: `docs/plan_multigrid.md` (02.11.2026) |
+| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau) wartet auf Freigabe |
 | ~~Aufteilung der heutigen Iteration messen, dabei MMA bei 270.525 Variablen~~ | **erledigt 01.11.2026**, `spikes/iteration_profil.py` | MMA kostet 1,5 bis 1,9 s je Iteration (2,5 bis 3,1 %), kein Hebel. Gesamte Aufteilung im Abschnitt „Profil einer 1-mm-Iteration“ |
 
 ---
@@ -4782,3 +4782,129 @@ auf 5 Stellen, Auslastung 0,05614 gegen 0,05615). Das Programm-FE lief bei 1,5 u
   fTetWild neu messen; die Kante 3 mm sieht hier gleichwertig aus und spart rund 60 % Zeit.
 - (b) fTetWild-Streuung im Bericht ausweisen (schon vorgemerkt).
 - (c) Zweite, splitterfreie Gegenprobe zum Vernetzer nur, wenn eine Entscheidung davon abhängt.
+
+## Geometrischer Multigrid, Stufe 0 und 1: Abnahme erfüllt (02.11.2026)
+
+Plan: `docs/plan_multigrid.md`. Stufe 0 (Quelle) und Stufe 1 (Prototyp als Spike) waren freigegeben,
+Stufe 2 (Einbau) ist es nicht. Skript: `spikes/mg_prototyp.py` (Unterbefehle `zustaende`, `klein`,
+`messen`, `auswerten`). Kein Produktcode geändert.
+
+### Stufe 0: Quelle
+
+Amir, Aage, Lazarov (2014) wurde in der Autorenfassung im Volltext gelesen (21 Seiten, Text
+ausgelesen); Eintrag in `docs/quellen_und_primaerliteratur.md`, Abschnitt 9. **Nicht gelesen:**
+Verlagsfassung, Abbildungen (nur Unterschriften), der MATLAB-Anhang (fehlt in der Autorenfassung).
+
+- Grobgitter: **Galerkin** K_c = PᵀKP mit P aus der FE-Interpolation; **keine** Neudiskretisierung,
+  keine Steifigkeitsmittelung.
+- Glätter: ein Schritt gedämpftes Jacobi vor und nach der Grobkorrektur, ω = 0,8 (2D) und 0,6 (3D).
+  V-Zyklus als Vorkonditionierer in CG, 2 bis 5 Stufen, gröbste Stufe direkt.
+- Kontrast E_max/E_min bis 1e9 getestet; die Schrittzahl steigt bis 1e3 und bleibt darüber fast gleich.
+  Eine Regularisierung der Grobstufe wird nicht beschrieben.
+- Alle Beispielgitter sind durch 2^(Stufen−1) teilbar; zu ungeraden Maßen steht dort nichts. Unser
+  Gitter liegt außerhalb dessen, was die Quelle zeigt.
+- Die im Kommentar bei `SUCHTOLERANZ` (`fem/loeser.py`) zitierten „364 auf 183 s" stimmen, entstehen
+  aber mit dem Sensitivitätskriterium der Arbeit, nicht mit einer festen Residuumtoleranz. Der Kommentar
+  ist **nicht geändert** (vorgemerkt).
+
+### Stufe 1: Messgrundlage
+
+- Drei echte 1-mm-Zustände über den Produktpfad (`fuehre_lauf_aus`): früh (Iteration 3, p = 1, β = 1,
+  Grauanteil 0,965), Mitte (Iteration 60, p = 3, β = 4, 0,181), spät (Checkpoint `amg_150_frisch`,
+  Iteration 150, p = 3, β = 16, 0,037). Matrix, rechte Seite und Warmstart von Zustand und Adjungierter
+  aus dem Produktlauf mitgeschnitten; die nachgebaute Matrix weicht um 0,0 ab.
+- AMG und Multigrid nacheinander im selben Prozess, AMG vorher und nachher; Galerkin- und AMG-Läufe
+  dreifach, Neudiskretisierung und AMG-Kontrolllauf je einmal. Drift des AMG-Kontrolllaufs: Mitte bis
+  +9 %, spät unter 1 %.
+- Die Mehrgitterstufen: 153×27×77 → 77×14×39 → 39×7×20 → 20×4×10 (gröbste Stufe 3.465
+  Freiheitsgrade, `splu`). Ungerade Maße: Aufrunden mit abgeschnittenem Rand, trilineare Prolongation.
+
+### Gemessen (Aufbau plus beide Lösungen bei 1e-4 mit Warmstart; CG-Schritte Zustand/Adjungierte)
+
+| Zustand | Variante | Aufbau s | CG 1e-4 warm | gesamt s | Anteil AMG | CG 1e-8 kalt | je Anwendung s |
+|---|---|---:|---|---:|---:|---|---:|
+| früh | AMG | 24,29 | 18/7 | 53,52 | 100 % | 40/33 | 1,01 |
+| früh | Galerkin + Jacobi 2 | 3,39 | 9/5 | 10,63 | 20 % | 20/15 | 0,43 |
+| früh | Galerkin + Tschebyschow 2 | 3,33 | 7/6 | 10,15 | 19 % | 15/13 | 0,42 |
+| früh | Galerkin + Tschebyschow 3 | 3,35 | 6/4 | 10,65 | 20 % | 12/9 | 0,63 |
+| Mitte | AMG | 22,76 | 21/8 | 53,52 | 100 % | 66/51 | 0,85 |
+| Mitte | Galerkin + Jacobi 2 | 3,27 | 19/7 | 16,04 | 30 % | 49/40 | 0,40 |
+| Mitte | Galerkin + Tschebyschow 2 | 3,14 | 18/7 | 15,22 | 28 % | 43/34 | 0,39 |
+| Mitte | Galerkin + Tschebyschow 3 | 3,22 | 14/6 | 17,04 | 32 % | 38/30 | 0,59 |
+| spät | AMG | 18,90 | 21/1 | 39,92 | 100 % | 83/64 | 0,80 |
+| spät | Galerkin + Jacobi 2 | 2,80 | 26/3 | 14,17 | 35 % | 90/59 | 0,32 |
+| spät | Galerkin + Tschebyschow 2 | 2,82 | 22/2 | 12,40 | 31 % | 70/48 | 0,33 |
+| spät | Galerkin + Tschebyschow 3 | 2,79 | 18/2 | 13,91 | 35 % | 59/40 | 0,49 |
+| alle | Neudiskretisierung (Jacobi 2, Tschebyschow 3) | 1,7 bis 2,1 | indefinit nach 0 bis 3 Schritten | – | – | indefinit | – |
+
+(Streuung über drei Läufe: Aufbau und Gesamtzeit je höchstens ±0,3 s bei Galerkin, bei AMG Mitte
+±1,5 bzw. ±3,9 s; Rohdaten waren im Scratchpad.)
+
+- **Neudiskretisierung scheitert in allen drei Zuständen:** der Vorkonditionierer ist indefinit, auch im
+  fast grauen Frühzustand. Auf kleinen Gittern konvergierte sie, aber langsam. **Warum, ist nicht
+  untersucht** (Vermutung, ungeprüft: stellenweise zu weicher Grob-Operator an den Halbelementen des
+  abgeschnittenen Rands, durch die Sperrregel oder an dünnen Strukturen). Nicht weiter getunt, weil
+  Galerkin elementweise nur 1,5 s kostet.
+- **Elementweises Galerkin ist exakt PᵀKP** (1e-16 auf kleinen Gittern, 6e-16 auf 1 mm; das
+  Sparse-Produkt PᵀKP kostet auf Stufe 1 allein 2,0 bis 2,2 s). Aufbau Galerkin 2,8 bis 3,4 s: Grobmatrizen
+  1,53 s, Spektralradien (Lanczos, 12 Schritte, Keim `LOESER_KEIM`) 1,02 s, Diagonalen 0,16 s, Grobzerlegung
+  0,07 s; dazu einmalig je Aufgabe 1,99 s für Muster und Prolongationen.
+- **Gesperrte Freiheitsgrade** (Facettenregel) kommen bei Galerkin über die genullten Zeilen von P an; tote
+  Grob-Freiheitsgrade erhalten 1 auf der Diagonalen.
+- **Korrektheit** gegen die direkte Lösung auf 7×5×9, 11×3×5 und 13×9×7 mit Hohlräumen (E_min = 1e-9) und
+  Teilflächenlager: relativer Fehler unter 2e-15, Residuum unter 1e-10.
+- **Jacobi-Dämpfung:** λ_max(D⁻¹A) liegt auf der feinsten Stufe bei rund 4,1; Amirs ω = 0,6 ergibt
+  ω·λ ≈ 2,5 > 2 und ist für unser anisotropes Material instabil. Verwendet wurde ω = 4/(3 λ_max).
+- **Residuen** gegen die echte Matrix: bei Ziel 1e-4 alle zwischen 2,4e-5 und 9,8e-5, bei 1e-8 zwischen
+  6e-9 und 9,6e-9. Nachgiebigkeit stimmt bei 1e-8 mit AMG auf 1e-13 überein, bei 1e-4 auf 5e-7 (Zustand)
+  bzw. 1e-5 (Adjungierte).
+- **Speicher:** Hierarchie ohne Feinmatrix 255 MB gegen 612 MB bei AMG; Spitze des Aufbaus (tracemalloc)
+  576 MB gegen 2.989 MB.
+- Bei 1e-8 kalt braucht Multigrid weniger Schritte als AMG (spät 59 gegen 83), jeder Schritt kostet etwa
+  die Hälfte. Die Adjungierte braucht spät mit Warmstart nur 1 bis 2 Schritte; der Zustand bestimmt die Lösezeit.
+
+### Bewertung gegen die vorab festgelegte Abnahme
+
+1. Zeit höchstens die Hälfte der AMG-Zeit in allen drei Zuständen: **erfüllt** von allen drei
+   Galerkin-Varianten; Tschebyschow 3: 20 %, 32 %, 35 %.
+2. Spätphase nicht mehr CG-Schritte als AMG (AMG 21): nur **Tschebyschow 3 (18)** erfüllt das streng;
+   Tschebyschow 2 (22) und Jacobi 2 (26) liegen darüber, aber im Band 14 bis 30.
+3. Residuum unter Toleranz: **erfüllt**, gegen die echte Matrix nachgeprüft.
+
+Verwendbare Variante für Stufe 2: **Galerkin (elementweise) + Tschebyschow Grad 3**. Tschebyschow 2 ist
+etwas schneller (spät 12,4 s gegen 13,9 s), braucht aber mehr Schritte.
+
+### Angenommen oder nicht gemessen
+
+- **Der Gewinn je Iteration ist hochgerechnet, nicht gemessen:** rund 25 bis 40 s von rund 60 s. Das folgt
+  aus den Löserzeiten dieser Tabelle; ob der Optimierungspfad bei 1e-4-Lösungen mit Multigrid dasselbe
+  Ergebnis liefert, ist Gegenstand von Stufe 3.
+- **Nicht gemessen:** Verhalten direkt nach β- und p-Sprüngen (Iteration 150 liegt nicht an einem Sprung),
+  mehrere Lastfälle, ein Halten der Hierarchie (entfällt vermutlich, da der Aufbau 3 s kostet), Zustände
+  mit anderen Bauteilen und schmaleren Strukturen als dem Beispielbauteil. Ein Bauteil, drei Zustände.
+- Die Quelle sagt nichts zu ungeraden Maßen; dass das Aufrunden mit abgeschnittenem Rand trägt, ist hier
+  an einem Gitter und drei kleinen Testgittern gezeigt, nicht allgemein.
+
+### Auffälligkeiten
+
+- Der erste Mitschnitt enthielt auch die Lösungen der Schlussauswertung nach dem MMA-Schritt
+  (`schleife.py`, andere Matrix); der Mitschnitt wurde auf den ersten Löser beschränkt und alles neu gemessen.
+- Der frisch erzeugte Lauf ist bitgleich mit dem Originallauf (c in Iteration 59 gleich).
+
+### Durchsicht (Stufe 1)
+
+1. **Analyse.** Aus Annahme (Faktor 2 aus der Matrix-Vektor-Zeit) wurde Messung auf der Löserebene
+   (Faktor 3 bis 5 beim Löser, 20 bis 35 % der AMG-Zeit). Offen bleibt der Faktor auf die ganze Iteration
+   und der Optimierungspfad. Der Plan hatte „Neudiskretisierung oder Galerkin" als offene Frage; sie ist
+   zugunsten von Galerkin beantwortet.
+2. **Aufräumen.** Der Spike behält die Neudiskretisierung als Gegenprobe; der Plan (Abschnitt 3) ist an
+   dieser Stelle überholt und wird bei Stufe 2 angepasst.
+3. **Optimierung.** Nicht Gegenstand (Messung des Prototyps).
+4. **Richtigkeit.** `ruff check` und `ruff format --check` am Spike sauber; kein Produktcode, daher
+   `python -m pytest` nicht neu gelaufen.
+
+### Entscheidung, die ansteht
+
+Stufe 2 (Einbau hinter `LinearSolver`, Tests zuerst, Rückfall auf AMG bei Schrittdeckel) ist **nicht
+begonnen** und braucht die Freigabe. Danach folgt Stufe 3 (voller 1-mm-Lauf gegen den frischen Lauf, Abnahme
+70 % Laufzeit, c auf 0,1 %); der Standard wird erst nach Stufe 3 und mit Zustimmung umgestellt.
