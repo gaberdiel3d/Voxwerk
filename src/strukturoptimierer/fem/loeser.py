@@ -398,29 +398,42 @@ def starrkoerpermoden(knotenkoordinaten: np.ndarray) -> np.ndarray:
     return moden
 
 
+# Die Verfahren, die `waehle_loeser` kennt. "mehrgitter" (geometrisches
+# Mehrgitter, `fem/mehrgitter.py`) gibt es nur auf ausdrueckliche Wahl; die
+# automatische Wahl bleibt bei direkt/AMG (Entscheidung M0, Plan Multigrid:
+# der Standard aendert sich erst nach Stufe 3).
+VERFAHREN = ("automatisch", "direkt", "amg", "mehrgitter")
+
+
 def waehle_loeser(
     k: sp.spmatrix,
     knotenkoordinaten: np.ndarray | None = None,
     verfahren: str = "automatisch",
     toleranz: float | None = None,
+    mehrgitter: tuple | None = None,
 ) -> Loeser:
     """Baut den Loeser fuer eine Matrix.
 
     Args:
         k: Die Systemmatrix, Randbedingungen bereits eingebaut.
-        knotenkoordinaten: Form (nknoten, 3); noetig fuer AMG.
-        verfahren: "automatisch", "direkt" oder "amg".
+        knotenkoordinaten: Form (nknoten, 3); noetig fuer AMG und fuer den
+            Rueckfall des Mehrgitters auf AMG.
+        verfahren: Eines von `VERFAHREN`.
+        mehrgitter: Nur fuer "mehrgitter": (Struktur, Skalierung), also das
+            Feste des Gitters (`fem.mehrgitter.MehrgitterStruktur`) und die
+            Steifigkeitsskalierung, aus der `k` entstand. Der Weg dorthin
+            ist `FEOperator.faktorisieren(..., skalierung=...)`.
 
     Die automatische Wahl folgt der Messung aus Spike A: unterhalb von
     GRENZE_DIREKT_NDOF Freiheitsgraden der direkte Loeser, darueber AMG.
 
     Raises:
-        ValueError: bei unbekanntem Verfahren oder fehlenden Koordinaten.
+        ValueError: bei unbekanntem Verfahren oder fehlenden Angaben.
     """
-    if verfahren not in ("automatisch", "direkt", "amg"):
+    if verfahren not in VERFAHREN:
         raise ValueError(
             f"Unbekanntes Löserverfahren '{verfahren}'. Möglich sind 'automatisch', "
-            "'direkt' und 'amg'."
+            "'direkt', 'amg' und 'mehrgitter'."
         )
     if verfahren == "automatisch":
         verfahren = "direkt" if k.shape[0] < GRENZE_DIREKT_NDOF else "amg"
@@ -431,6 +444,23 @@ def waehle_loeser(
     if knotenkoordinaten is None:
         raise ValueError(
             "AMG braucht die Knotenkoordinaten für die Starrkörpermoden; es wurden keine übergeben."
+        )
+    if verfahren == "mehrgitter":
+        if mehrgitter is None:
+            raise ValueError(
+                "Das Mehrgitter braucht das Gitter und die Skalierung, aus der die Matrix "
+                "entstand; es wurden keine übergeben. Aufruf über "
+                "FEOperator.faktorisieren(k, 'mehrgitter', skalierung=...)."
+            )
+        from strukturoptimierer.fem.mehrgitter import MehrgitterLoeser  # noqa: PLC0415
+
+        struktur, skalierung = mehrgitter
+        return MehrgitterLoeser(
+            k,
+            skalierung,
+            struktur,
+            knotenkoordinaten,
+            toleranz=STANDARD_TOLERANZ if toleranz is None else float(toleranz),
         )
     return AmgLoeser(
         k,

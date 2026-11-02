@@ -510,8 +510,9 @@ def nachgiebigkeit_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "aut
     gitter = aufgabe.gitter
     operator = FEOperator(gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs)
     dichte = volles_dichtefeld(aufgabe)
-    matrix = operator.zusammenbauen(simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0))
-    loeser = operator.faktorisieren(matrix, verfahren)
+    skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
+    matrix = operator.zusammenbauen(skalierung)
+    loeser = operator.faktorisieren(matrix, verfahren, skalierung=skalierung)
 
     gesamt = 0.0
     for lastfall in aufgabe.lastfaelle:

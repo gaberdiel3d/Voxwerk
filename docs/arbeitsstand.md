@@ -2392,7 +2392,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
 | Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
 | ~~Unterbefehl `fortsetze` für die Kommandozeile~~ | **erledigt**, der Befehl gibt es samt bitgenauem Checkpoint (siehe oben, 13.10.2026). Die Zeile stand noch offen da und ist bei der Durchsicht am 19.10.2026 aufgefallen -- zum zweiten Mal dieselbe Art Fund wie am 13.10. |
-| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau) wartet auf Freigabe |
+| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau, wählbar mit `verfahren="mehrgitter"`, Standard AMG) fertig 02.11.2026; Stufe 3 (voller Lauf) wartet auf Freigabe |
 | ~~Aufteilung der heutigen Iteration messen, dabei MMA bei 270.525 Variablen~~ | **erledigt 01.11.2026**, `spikes/iteration_profil.py` | MMA kostet 1,5 bis 1,9 s je Iteration (2,5 bis 3,1 %), kein Hebel. Gesamte Aufteilung im Abschnitt „Profil einer 1-mm-Iteration“ |
 
 ---
@@ -4908,3 +4908,106 @@ etwas schneller (spät 12,4 s gegen 13,9 s), braucht aber mehr Schritte.
 Stufe 2 (Einbau hinter `LinearSolver`, Tests zuerst, Rückfall auf AMG bei Schrittdeckel) ist **nicht
 begonnen** und braucht die Freigabe. Danach folgt Stufe 3 (voller 1-mm-Lauf gegen den frischen Lauf, Abnahme
 70 % Laufzeit, c auf 0,1 %); der Standard wird erst nach Stufe 3 und mit Zustimmung umgestellt.
+
+## Geometrischer Multigrid, Stufe 2: Einbau, Standard bleibt AMG (02.11.2026)
+
+Plan: `docs/plan_multigrid.md`. Stufe 2 war freigegeben, Stufe 3 (voller Lauf) und das Umstellen des
+Standards sind es nicht.
+
+### Was geändert wurde
+
+- **Neu:** `src/strukturoptimierer/fem/mehrgitter.py` (Stufenbau mit Aufrunden und abgeschnittenem Rand,
+  trilineare Prolongation, festes Nichtnullmuster je Stufe, **elementweises Galerkin**, Lanczos mit
+  Keim `LOESER_KEIM`, Tschebyschow Grad 3, V-Zyklus, `pcg`, `MehrgitterLoeser` mit Rückfall auf AMG) und
+  `tests/test_mehrgitter.py` (50 Tests, Punkte (a) bis (h) des Plans).
+- **Geändert:** `fem/loeser.py` (`VERFAHREN` um `"mehrgitter"`, `waehle_loeser(..., mehrgitter=(struktur,
+  skalierung))`), `fem/operator.py` (`faktorisieren(..., skalierung=None)`, `mehrgitterstruktur()` einmal
+  je Operator), Durchreichen der Skalierung in `optimize/funktionale.py`, `strength/sensitivitaet.py`,
+  `optimize/nachrechnung.py`, `optimize/planer.py`; `fem/__init__.py` exportiert `MehrgitterLoeser`;
+  `hierarchie_halten=True` zusammen mit `"mehrgitter"` ergibt eine deutsche Fehlermeldung.
+- **Auswahl:** Die Löserwahl steht nirgends in der YAML-Konfiguration, sondern läuft über das Argument
+  `verfahren`. Der Wert `"mehrgitter"` kam deshalb in die vorhandene, geprüfte Werteliste.
+  `"automatisch"` bleibt unverändert (direkt unter 12.000 Freiheitsgraden, darüber AMG). Einen YAML-Schlüssel
+  gibt es **nicht**; falls Stufe 3 oder das Produkt einen braucht, ist das eine eigene Entscheidung.
+- **Spike** `spikes/mg_prototyp.py`: nur der Kopf geändert, er ist als historischer Messstand gekennzeichnet
+  und verweist auf `fem/mehrgitter.py` als gültige Herleitung. Er importiert den Produktcode nicht, damit
+  seine Zahlen nachrechenbar bleiben; eine zweite Fassung der Herleitung bleibt also bestehen, gekennzeichnet
+  (Lektion 27; bei der Durchsicht in Stufe 4 entscheiden).
+- `docs/plan_multigrid.md`: Stand und Abschnitt 3 auf den Befund gebracht, Abnahme von Stufe 3 unverändert.
+
+### Konstanten (je mit Begründung im Code)
+
+| Konstante | Wert | Herkunft |
+|---|---|---|
+| `GROBSTE_NDOF` | 5000 | aus dem Spike; vier Stufen bei 1 mm, gröbste mit 3.465 Freiheitsgraden |
+| `TSCHEBYSCHOW_GRAD` | 3 | gemessen (Stufe 1) |
+| `TSCHEBYSCHOW_UNTEN` | 1/30 | üblicher Wert (pyamg-Vorgabe), **nicht abgestimmt** |
+| `LANCZOS_SCHRITTE`, `LAMBDA_ZUSCHLAG` | 12, 1,1 | aus dem Spike, nicht einzeln abgestimmt |
+| `MEHRGITTER_DECKEL` | 180 | 3 × die höchste gemessene Schrittzahl (59), nur hergeleitet, an keinem Fehlschlag gemessen |
+
+Der Rückfall auf AMG greift bei Deckel, indefinitem oder nicht endlichem Vorkonditionierer, zu großem echtem
+Residuum oder singulärer gröbster Stufe; danach bleibt dieser Löser bei AMG. Scheitert auch AMG, kommt dessen
+deutsche `RuntimeError`.
+
+### Gemessen: Produkt gegen Spike (Spätzustand `amg_150_frisch`, Iteration 150, 1 mm)
+
+| | Produkt (3 Läufe) | Spike (gleicher Prozess) |
+|---|---|---|
+| Aufbau | 2,78 / 2,83 / 2,79 s | 2,80 s |
+| Aufbau + Lösen, 1e-4 warm | 14,27 / 14,94 / 14,31 s | 14,03 s |
+| CG-Schritte Zustand/Adjungierte | 18/2 | 18/2 |
+| CG-Schritte 1e-8 kalt | 59/40 | 59/40 |
+
+Matrizen bitgleich zum Spike (Abweichung 0,0), einmalige Struktur 1,98 s. Eine echte Iteration über den
+Produktpfad mit `verfahren="mehrgitter"` lief ohne Rückfall (Residuen 8,3e-5 und 5,2e-5); sie dauerte 79,0 s
+einschließlich einmaligem Strukturaufbau, Kette, Brücke und Schlussauswertung. **Das ist kein Vergleich mit
+AMG;** der gehört zu Stufe 3.
+
+### Tests
+
+- Neue Tests: 50 (`tests/test_mehrgitter.py`). Der Subagent meldet `python -m pytest`: 2471 bestanden,
+  0 rot, 506 s. Von mir nachgeprüft: `tests/test_mehrgitter.py` und `tests/test_hierarchie_halten.py`
+  (77 bestanden), `ruff check .` und `ruff format --check .` sauber. Die Gesamtsuite habe ich nicht
+  selbst wiederholt.
+- Im Pytest-Log steht am Ende `RuntimeError: Internal C++ object (PySide6.QtGui.QOffscreenSurface) already
+  deleted`: Lärm beim Abbau eines Qt-Tests, Exit-Code 0.
+- Gemessen: Galerkin == PᵀKP auf allen Stufen (< 1e-13); Lösung gegen den direkten Löser auf ungeraden
+  Gittern mit Hohlräumen, Teilflächenlager und einzeln gesperrten Richtungen; flache und kleine Gitter
+  (40×1×1 braucht 71 Schritte ohne Rückfall; 1×1×1, 2×1×1, 1×1×7 u. a.); Bitgleichheit, globaler Zufall
+  unberührt; Richtungs-Gradiententest (Nachgiebigkeit und Festigkeit) auf 17×9×9 mit echter Grobstufe.
+
+### Gefundener Fehler
+
+Die erste Fassung von `elementfreiheitsgrade` rechnete mit dem int8 von `LOKALE_KNOTEN` und lief bei 1 mm
+in negative Indizes; die kleinen Testgitter zeigten das nicht. Behoben, der Regressionstest (60×3×2) war
+vorher rot. Lehre: Indexüberläufe zeigen sich erst bei realer Größe, deshalb die Produktmessung auf 1 mm.
+
+### Angenommen oder offen
+
+- Der Deckelwert 180 und die Annahme, dass Rückfälle im vollen Lauf selten sind (nicht gemessen; Stufe 3).
+- Ein Bauteil, ein Zustand für die Zeitmessung; nach β- und p-Sprüngen nicht gemessen.
+- **Singuläre gröbste Stufe:** möglich bei bestimmten Lagermustern am abgeschnittenen Rand (abhängige Spalten
+  von P), **nicht nachgewiesen**; abgedeckt nur durch den Rückfall, der Test ersetzt dafür `splu`.
+- **Rückfälle werden nicht protokolliert:** `rueckfaelle`, `rueckfallgrund`, `verfahren_zuletzt` stehen nur am
+  Löser. **Vor Stufe 3 ins Verlaufsprotokoll nehmen**, sonst ist nicht sichtbar, wie oft der Rückfall greift.
+- Dass k aus derselben Skalierung stammt wie die Struktur, wird nicht geprüft; eine Abweichung verschlechtert den
+  Vorkonditionierer, macht die Lösung aber nicht falsch (Residuum wird gegen k nachgeprüft).
+- `speicher_bytes` zählt die geteilte Struktur mit (allein `Muster.platz` auf Stufe 1 rund 194 MB als int64);
+  int32 würde das halbieren, nicht gemessen und nicht geändert.
+- Der Tetraederpfad ist nicht betroffen und unterstützt `"mehrgitter"` nicht.
+
+### Durchsicht (Stufe 2)
+
+1. **Analyse.** Aus dem Prototyp wurde Produktcode, der die Spike-Zahlen reproduziert (Matrizen bitgleich).
+   Neu gemessen ist die Gleichheit von Produkt und Spike; Stufe-3-Fragen (Laufzeit, Ergebnisgleichheit, Rückfallrate)
+   bleiben Annahme.
+2. **Aufräumen.** Spike gekennzeichnet statt gelöscht; Plan aktualisiert. Entscheidung über den Spike in Stufe 4.
+3. **Optimierung.** Nicht Gegenstand; Zeitvergleich mit AMG folgt in Stufe 3.
+4. **Richtigkeit.** pytest grün (laut Subagent gesamt, von mir 77 Tests nachgeprüft), Ruff sauber.
+   Nicht von den Tests abgedeckt: reale Läufe mit Rückfall, β-Sprünge, andere Bauteile.
+
+### Entscheidung, die ansteht
+
+Stufe 3 (voller 1-mm-Lauf mit `verfahren="mehrgitter"` gegen den frischen Lauf vom 01.11.: Laufzeit höchstens 70 %,
+c auf 0,1 %, Nachweis im Rahmen der Streuung, binär andere Zellen unter 1 %) braucht die Freigabe. Vorher kommen die
+Rückfälle ins Verlaufsprotokoll.

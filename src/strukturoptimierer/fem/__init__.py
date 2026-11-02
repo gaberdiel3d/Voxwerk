@@ -25,6 +25,7 @@ from strukturoptimierer.fem.loeser import (
     starrkoerpermoden,
     waehle_loeser,
 )
+from strukturoptimierer.fem.mehrgitter import MehrgitterLoeser
 from strukturoptimierer.fem.operator import (
     FEOperator,
     nachgiebigkeit_und_ableitung,
@@ -40,6 +41,7 @@ __all__ = [
     "DirekterLoeser",
     "FEOperator",
     "Loeser",
+    "MehrgitterLoeser",
     "b_matrizen",
     "bolzenpressung",
     "gleichmaessige_kraft",

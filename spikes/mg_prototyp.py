@@ -1,5 +1,13 @@
 """Stufe 1 des Multigrid-Plans: geometrisches Mehrgitter als CG-Vorkonditionierer.
 
+**Historischer Messstand (02.11.2026).** Seit Stufe 2 steht das Verfahren
+(elementweises Galerkin, Tschebyschow Grad 3) als Produktcode in
+`src/strukturoptimierer/fem/mehrgitter.py`; **dort** ist die gueltige
+Herleitung, und dort wird weiterentwickelt. Dieser Spike bleibt unveraendert,
+damit die Zahlen in `docs/arbeitsstand.md` ("Geometrischer Multigrid, Stufe 0
+und 1") nachrechenbar bleiben, und weil er die verworfene Neudiskretisierung und
+den Jacobi-Glaetter als Gegenprobe enthaelt. Nicht als Vorlage benutzen.
+
 Spike, kein Produktcode (`docs/plan_multigrid.md`, Abschnitt 4). Alles hier steht
 nur in diesem Spike; das Paket wird benutzt, aber nicht veraendert.
 

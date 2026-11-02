@@ -154,6 +154,13 @@ class Funktionale:
         # Hierarchie -- ein Vorkonditionierer waere dort wirkungslos und
         # wuerde nur das Verfahren wechseln.
         self._vorkonditionierer = None
+        if hierarchie_halten and verfahren == "mehrgitter":
+            # Das Halten betrifft die AMG-Hierarchie; mit dem Mehrgitter
+            # wuerde es das Verfahren still auf AMG umstellen.
+            raise ValueError(
+                "hierarchie_halten gilt für die AMG-Hierarchie und passt nicht zum Verfahren "
+                "'mehrgitter'. Eines von beiden abwählen."
+            )
         if hierarchie_halten and operator.ndof >= GRENZE_DIREKT_NDOF:
             self._vorkonditionierer = Vorkonditionierer(
                 starrkoerpermoden(operator.gitter.knotenkoordinaten()),
@@ -209,7 +216,9 @@ class Funktionale:
         skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
         matrix = self.operator.zusammenbauen(skalierung)
         if self._vorkonditionierer is None:
-            loeser = self.operator.faktorisieren(matrix, self.verfahren, self.toleranz)
+            loeser = self.operator.faktorisieren(
+                matrix, self.verfahren, self.toleranz, skalierung=skalierung
+            )
         else:
             loeser = self._vorkonditionierer.fuer(matrix)
         loesungen = []

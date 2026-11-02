@@ -1,0 +1,767 @@
+"""Geometrisches Mehrgitter als Vorkonditionierer fuer CG auf dem Voxelgitter.
+
+Konzept, "Austauschbare Schnittstellen": `LinearSolver` mit den
+Implementierungen "direkter Sparse-Loeser, vorkonditioniertes CG, Multigrid".
+Dies ist die Multigrid-Implementierung. **Der Standard bleibt AMG**
+(`fem/loeser.py`, Entscheidung M0); gewaehlt wird dieser Loeser nur
+ausdruecklich mit `verfahren="mehrgitter"`. Plan und Abnahme stehen in
+`docs/plan_multigrid.md`, die Messung in `docs/arbeitsstand.md`
+("Geometrischer Multigrid, Stufe 0 und 1").
+
+Das Verfahren, wie es in Stufe 1 gemessen wurde (`spikes/mg_prototyp.py`):
+
+* **Grobstufen durch Vergroebern um den Faktor 2 je Richtung.** Ungerade
+  Masse werden aufgerundet; der letzte Grobknoten liegt dann eine Feinkante
+  hinter dem Rand (abgeschnittener Rand). Vergroebert wird, bis die Stufe
+  hoechstens `GROBSTE_NDOF` Freiheitsgrade hat oder ein Element gross ist.
+* **Trilineare Prolongation** P je Stufe, kron(Pz, Py, Px, I3).
+* **Galerkin-Grobmatrizen A_c = P^T A P, aber elementweise.** Weil die
+  Ansatzraeume geschachtelt sind, ist die Grobelementmatrix die Summe
+  sum_c T_c^T K_Kind T_c ueber die acht Kinder c (T_c: trilineare Gewichte
+  der Grobknoten an den Kindknoten). An Elementen mit gesperrten
+  Freiheitsgraden wird vorher die Sperrmaske angewandt (D_e K_e D_e).
+  Das Ergebnis ist **exakt** P^T K P mit den an gesperrten Fein-
+  Freiheitsgraden genullten Zeilen von P (Test: `test_mehrgitter.py`,
+  1e-16), kostet aber einen Bruchteil des Sparse-Produkts (1,5 s fuer alle
+  Stufen gegen 2,0 bis 2,2 s fuer das Produkt allein auf Stufe 1, 1 mm).
+* **Gesperrte Freiheitsgrade** kommen ueber die genullten Zeilen von P auf
+  den Grobstufen an. Grob-Freiheitsgrade, deren Spalte dadurch ganz null
+  wird ("tot"), bekommen 1 auf der Diagonalen, sonst waere die Grobmatrix
+  singulaer.
+* **Glaetter: Tschebyschow Grad `TSCHEBYSCHOW_GRAD`** auf D^-1 A im
+  Intervall [lambda_max / 30, lambda_max], vor und nach der Grobkorrektur.
+  lambda_max kommt aus `LANCZOS_SCHRITTE` Lanczos-Schritten mit festem Keim
+  `LOESER_KEIM`. Gaussian-Seidel waere in NumPy seriell; Tschebyschow
+  braucht nur Matrix-Vektor-Produkte.
+* **Groebste Stufe direkt** (SuperLU).
+* **V-Zyklus als Vorkonditionierer**; geloest wird immer gegen die echte
+  Matrix, mit Nachpruefung des echten Residuums.
+
+**Nicht uebernommen** ist die Neudiskretisierung des Spikes: Ihr
+Vorkonditionierer war in allen drei 1-mm-Zustaenden indefinit.
+
+Rueckfall: Kommt das CG nicht unter `MEHRGITTER_DECKEL` Schritten an, ist der
+Vorkonditionierer indefinit, die groebste Stufe singulaer oder das echte
+Residuum zu gross, rechnet derselbe Loeser mit AMG weiter -- gegen dieselbe
+Matrix, mit derselben Toleranz und Residuumpruefung. Scheitert auch das,
+gibt es einen Fehler.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from strukturoptimierer.fem.hexaeder import LOKALE_KNOTEN
+from strukturoptimierer.fem.loeser import (
+    LOESER_KEIM,
+    RESIDUUM_FAKTOR,
+    STANDARD_MAXIT,
+    STANDARD_TOLERANZ,
+    AmgLoeser,
+    starrkoerpermoden,
+)
+
+# **Bis zu welcher Groesse die groebste Stufe direkt zerlegt wird.** Es wird
+# vergroebert, solange eine Stufe mehr Freiheitsgrade hat. Beim Bauteil aus
+# `examples` bei 1 mm (153 x 27 x 77) ergibt das 77 x 14 x 39, 39 x 7 x 20
+# und 20 x 4 x 10 Elemente; die groebste hat 3.465 Freiheitsgrade, ihre
+# Zerlegung kostete 0,07 s (Stufe 1). Eine Stufe mehr (10 x 2 x 5, 594
+# Freiheitsgrade) braeche nur noch Bruchteile davon und kostet Glaettung.
+GROBSTE_NDOF = 5000
+
+# **Polynomgrad des Tschebyschow-Glaetters**, je Seite des V-Zyklus. Gemessen
+# in Stufe 1 an drei 1-mm-Zustaenden: Grad 3 braucht spaet 18/2 CG-Schritte
+# (Zustand/Adjungierte, 1e-4 mit Warmstart) bei 13,9 s, Grad 2 22/2 bei
+# 12,4 s, Jacobi mit zwei Schritten 26/3 bei 14,2 s. Grad 3 ist der einzige,
+# der die vorab festgelegte Abnahme "nicht mehr CG-Schritte als AMG (21)"
+# streng erfuellt.
+TSCHEBYSCHOW_GRAD = 3
+
+# Untere Grenze des Tschebyschow-Intervalls als Anteil von lambda_max. Der
+# uebliche Wert, auch die Vorgabe von pyamg; nicht abgestimmt.
+TSCHEBYSCHOW_UNTEN = 1.0 / 30.0
+
+# **Lanczos-Schritte fuer lambda_max(D^-1 A) und der Zuschlag darauf.**
+# Lanczos naehert den groessten Eigenwert von unten; liegt das Intervall des
+# Glaetters darunter, verstaerkt er die hoechsten Moden. 1,1 haelt es sicher
+# oberhalb. Beide Werte aus dem Spike uebernommen und nicht einzeln
+# abgestimmt; was sie kosten, ist gemessen (Spektralradien aller Stufen
+# 1,02 s von 2,8 s Aufbau bei 1 mm).
+LANCZOS_SCHRITTE = 12
+LAMBDA_ZUSCHLAG = 1.1
+
+# **Wie viele CG-Schritte das Mehrgitter hoechstens bekommt, bevor AMG
+# uebernimmt.** Muster wie `DECKEL_FAKTOR` in `fem/loeser.py`: das Dreifache
+# des Gemessenen. Die hoechste in Stufe 1 gemessene Schrittzahl war 59
+# (Spaetzustand, Toleranz 1e-8 kalt; bei 1e-4 mit Warmstart hoechstens 26);
+# 3 x 60 = 180. Ein Fehlschlag kostet damit bei 1 mm hoechstens rund 180 x
+# 0,5 s, bevor der Rueckfall rechnet -- statt bis zu `STANDARD_MAXIT`
+# Schritte. Ein fester Wert und keine Krylov-Zahl nach frischem Aufbau wie
+# beim Halten: Die Hierarchie ist hier immer frisch.
+MEHRGITTER_DECKEL = 180
+
+
+# ---------------------------------------------------------------------------
+# Gitter, Prolongation, Uebertragung je Kindelement (fest je Aufgabe)
+# ---------------------------------------------------------------------------
+
+
+def _grob(n: int) -> int:
+    """Elementzahl der naechstgroeberen Stufe: aufgerundet."""
+    return -(-n // 2)
+
+
+def elementfreiheitsgrade(nelx: int, nely: int, nelz: int) -> np.ndarray:
+    """Die 24 Freiheitsgrade je Element, Form (nel, 24).
+
+    Elemente und Knoten x am schnellsten, dann y, dann z; lokale Knoten in
+    der Reihenfolge von `LOKALE_KNOTEN` (wie pyMOTO, geprueft gegen
+    `FEOperator.dofzuordnung`).
+    """
+    nnx, nny = nelx + 1, nely + 1
+    k, j, i = np.meshgrid(np.arange(nelz), np.arange(nely), np.arange(nelx), indexing="ij")
+    basis = (i + nnx * (j + nny * k)).ravel()
+    # int64: LOKALE_KNOTEN ist int8, und nnx * nny laeuft darin ueber.
+    lage = ((LOKALE_KNOTEN + 1) // 2).astype(np.int64)  # (8, 3) in {0, 1}
+    versatz = lage[:, 0] + nnx * (lage[:, 1] + nny * lage[:, 2])
+    knoten = basis[:, None] + versatz[None, :]
+    return (3 * knoten[:, :, None] + np.arange(3)[None, None, :]).reshape(-1, 24).astype(np.int64)
+
+
+def _prolongation_1d(nel_fein: int) -> sp.csr_matrix:
+    """Lineare Interpolation von den Grobknoten auf die Feinknoten einer Richtung.
+
+    Feinknoten 2m liegt auf Grobknoten m, Feinknoten 2m + 1 in der Mitte
+    zwischen m und m + 1. Bei ungeradem `nel_fein` ist der letzte Feinknoten
+    ungerade und bekommt je 1/2 vom letzten Grobknoten innerhalb und dem
+    hinter dem Rand.
+    """
+    i = np.arange(nel_fein + 1)
+    links = i // 2
+    gerade = (i % 2) == 0
+    ungerade = ~gerade
+    zeilen = np.concatenate([i[gerade], i[ungerade], i[ungerade]])
+    spalten = np.concatenate([links[gerade], links[ungerade], links[ungerade] + 1])
+    werte = np.concatenate(
+        [np.ones(gerade.sum()), np.full(ungerade.sum(), 0.5), np.full(ungerade.sum(), 0.5)]
+    )
+    return sp.csr_matrix((werte, (zeilen, spalten)), shape=(nel_fein + 1, _grob(nel_fein) + 1))
+
+
+def prolongation(nelx: int, nely: int, nelz: int) -> sp.csr_matrix:
+    """Trilineare Prolongation auf Freiheitsgraden: kron(Pz, Py, Px, I3)."""
+    knoten = sp.kron(
+        sp.kron(_prolongation_1d(nelz), _prolongation_1d(nely)), _prolongation_1d(nelx)
+    )
+    return sp.kron(knoten, sp.identity(3), format="csr")
+
+
+def kinduebertragung() -> np.ndarray:
+    """T_c, Form (8, 24, 24): Grob-Elementfreiheitsgrade auf die des Kindes c.
+
+    Kind c = a + 2 b + 4 g liegt bei (a, b, g) in {0, 1}^3 im Grobelement.
+    Sein lokaler Knoten n mit Lage xi_n in {0, 1}^3 sitzt im Grobelement bei
+    (pos_c + xi_n) / 2; das trilineare Gewicht des Grobknotens m dort ist
+    prod_d (1 - |x_d - xi_m,d|). Je Richtung getrennt (Block-Identitaet).
+    """
+    lage = ((LOKALE_KNOTEN + 1) // 2).astype(np.float64)  # (8, 3)
+    kinder = lage  # Kind c hat dieselbe Lage wie lokaler Knoten c (x am schnellsten)
+    x = (kinder[:, None, :] + lage[None, :, :]) / 2.0  # (c, n, 3)
+    w = np.prod(1.0 - np.abs(x[:, :, None, :] - lage[None, None, :, :]), axis=3)  # (c, n, m)
+    t = np.zeros((8, 24, 24))
+    for richtung in range(3):
+        t[:, richtung::3, richtung::3] = w
+    return t
+
+
+class Muster:
+    """Festes Nichtnullmuster eines Gitters; je Aufbau nur der Wertevektor.
+
+    Die Zuordnung jedes Elementeintrags auf seinen Platz in der CSR-Matrix
+    entsteht einmal (Sortierschluessel, `searchsorted`); ein Aufbau ist danach
+    ein `bincount` ueber die Elementwerte.
+    """
+
+    def __init__(self, edofs: np.ndarray, ndof: int) -> None:
+        zeilen = np.repeat(edofs, 24, axis=1).ravel()
+        spalten = np.tile(edofs, (1, 24)).ravel()
+        muster = sp.csr_matrix(
+            (np.ones(zeilen.size, dtype=np.int8), (zeilen, spalten)), shape=(ndof, ndof)
+        )
+        muster.sum_duplicates()
+        muster.sort_indices()
+        schluessel = np.repeat(np.arange(ndof, dtype=np.int64), np.diff(muster.indptr))
+        schluessel = schluessel * ndof + muster.indices
+        self.platz = np.searchsorted(schluessel, zeilen.astype(np.int64) * ndof + spalten)
+        self.indptr = muster.indptr
+        self.indices = muster.indices
+        self.ndof = ndof
+        self.nnz = int(muster.nnz)
+
+    def matrix(self, elementwerte: np.ndarray) -> sp.csr_matrix:
+        """Aus den Elementmatrizen, Form (nel, 24, 24)."""
+        daten = np.bincount(self.platz, weights=elementwerte.ravel(), minlength=self.nnz)
+        return sp.csr_matrix((daten, self.indices, self.indptr), shape=(self.ndof, self.ndof))
+
+    def speicher_bytes(self) -> int:
+        return int(self.platz.nbytes + self.indptr.nbytes + self.indices.nbytes)
+
+
+@dataclass(frozen=True)
+class Gitterstufe:
+    """Eine Grobstufe mit allem, was je Aufgabe fest ist.
+
+    `p` bildet von dieser Stufe auf die naechstfeinere ab (ungemaskt).
+    `eltern` und `lage` gehoeren je Element der **feineren** Stufe: Nummer
+    des Grobelements und Lage c darin; `kinder[c]` sind die feineren Elemente
+    in Lage c.
+    """
+
+    abmessungen: tuple[int, int, int]
+    muster: Muster
+    p: sp.csr_matrix
+    eltern: np.ndarray
+    lage: np.ndarray
+    kinder: tuple[np.ndarray, ...]
+
+    @property
+    def ndof(self) -> int:
+        nx, ny, nz = self.abmessungen
+        return 3 * (nx + 1) * (ny + 1) * (nz + 1)
+
+    @property
+    def nel(self) -> int:
+        nx, ny, nz = self.abmessungen
+        return nx * ny * nz
+
+
+@dataclass(frozen=True)
+class MehrgitterStruktur:
+    """Das Feste der Hierarchie: einmal je Aufgabe (Gitter, Lager, Werkstoff).
+
+    `stufen` sind die Grobstufen; die feinste Stufe ist das Gitter selbst mit
+    `abmessungen`, `edofs` und `gesperrt`.
+    """
+
+    abmessungen: tuple[int, int, int]
+    edofs: np.ndarray
+    gesperrt: np.ndarray
+    elementmatrix: np.ndarray
+    stufen: tuple[Gitterstufe, ...]
+
+    @property
+    def ndof(self) -> int:
+        nx, ny, nz = self.abmessungen
+        return 3 * (nx + 1) * (ny + 1) * (nz + 1)
+
+    @property
+    def nel(self) -> int:
+        nx, ny, nz = self.abmessungen
+        return nx * ny * nz
+
+    def speicher_bytes(self) -> int:
+        summe = 0
+        for stufe in self.stufen:
+            summe += stufe.muster.speicher_bytes()
+            summe += int(stufe.p.data.nbytes + stufe.p.indices.nbytes + stufe.p.indptr.nbytes)
+            summe += int(stufe.eltern.nbytes + stufe.lage.nbytes)
+            summe += sum(int(k.nbytes) for k in stufe.kinder)
+        return summe
+
+
+def _kinder(nelx: int, nely: int, nelz: int) -> tuple[np.ndarray, np.ndarray]:
+    """Je Feinelement: Nummer des Grobelements und Lage c = a + 2 b + 4 g darin."""
+    k, j, i = np.meshgrid(np.arange(nelz), np.arange(nely), np.arange(nelx), indexing="ij")
+    i, j, k = i.ravel(), j.ravel(), k.ravel()
+    gx, gy = _grob(nelx), _grob(nely)
+    eltern = i // 2 + gx * (j // 2 + gy * (k // 2))
+    lage = (i % 2) + 2 * (j % 2) + 4 * (k % 2)
+    return eltern.astype(np.int64), lage.astype(np.int64)
+
+
+def baue_struktur(
+    abmessungen: tuple[int, int, int],
+    edofs: np.ndarray,
+    gesperrt: np.ndarray,
+    elementmatrix: np.ndarray,
+    grobste_ndof: int,
+) -> MehrgitterStruktur:
+    """Gitter, Muster und Prolongationen aller Stufen (einmal je Aufgabe).
+
+    Vergroebert wird, solange die letzte Stufe mehr als `grobste_ndof`
+    Freiheitsgrade hat und noch eine Richtung mehr als ein Element. Hat
+    schon das feine Gitter wenig Freiheitsgrade, gibt es **keine** Grobstufe;
+    der Zyklus ist dann die direkte Loesung.
+
+    Args:
+        abmessungen: (nelx, nely, nelz) des feinen Gitters.
+        edofs: Die Freiheitsgrade je Element des feinen Gitters, (nel, 24),
+            in der Nummerierung von `elementfreiheitsgrade`.
+        gesperrt: bool je Freiheitsgrad, die Lager.
+        elementmatrix: K_e (24, 24) ohne Dichteskalierung.
+        grobste_ndof: Grenze fuer die groebste Stufe, im Produkt `GROBSTE_NDOF`.
+    """
+    abm = tuple(int(n) for n in abmessungen)
+    if len(abm) != 3 or min(abm) < 1:
+        raise ValueError(
+            f"Das Gitter braucht drei Elementzahlen von mindestens 1, angegeben ist {abmessungen}."
+        )
+    nel = abm[0] * abm[1] * abm[2]
+    ndof = 3 * (abm[0] + 1) * (abm[1] + 1) * (abm[2] + 1)
+    edofs = np.asarray(edofs, dtype=np.int64)
+    if edofs.shape != (nel, 24):
+        raise ValueError(
+            f"Die Elementfreiheitsgrade müssen die Form ({nel}, 24) haben, angegeben ist "
+            f"{edofs.shape}."
+        )
+    gesperrt = np.asarray(gesperrt, dtype=bool)
+    if gesperrt.shape != (ndof,):
+        raise ValueError(
+            f"Die Sperrmaske muss die Form ({ndof},) haben, angegeben ist {gesperrt.shape}."
+        )
+    ke = np.asarray(elementmatrix, dtype=np.float64)
+    if ke.shape != (24, 24):
+        raise ValueError(
+            f"Die Elementmatrix muss die Form (24, 24) haben, angegeben ist {ke.shape}."
+        )
+    if grobste_ndof < 1:
+        raise ValueError(
+            f"Die Grenze der gröbsten Stufe muss mindestens 1 sein, angegeben ist {grobste_ndof}."
+        )
+
+    stufen: list[Gitterstufe] = []
+    fein = abm
+    fein_ndof = ndof
+    while fein_ndof > grobste_ndof and max(fein) > 1:
+        grob = (_grob(fein[0]), _grob(fein[1]), _grob(fein[2]))
+        eltern, lage = _kinder(*fein)
+        grob_ndof = 3 * (grob[0] + 1) * (grob[1] + 1) * (grob[2] + 1)
+        stufen.append(
+            Gitterstufe(
+                abmessungen=grob,
+                muster=Muster(elementfreiheitsgrade(*grob), grob_ndof),
+                p=prolongation(*fein),
+                eltern=eltern,
+                lage=lage,
+                kinder=tuple(np.flatnonzero(lage == c) for c in range(8)),
+            )
+        )
+        fein, fein_ndof = grob, grob_ndof
+    return MehrgitterStruktur(abm, edofs, gesperrt, ke, tuple(stufen))
+
+
+# ---------------------------------------------------------------------------
+# Grobmatrizen je Matrix: elementweises Galerkin
+# ---------------------------------------------------------------------------
+
+
+def _maskiere(p: sp.csr_matrix, fein_gesperrt: np.ndarray) -> tuple[sp.csr_matrix, np.ndarray]:
+    """P mit genullten Zeilen gesperrter Fein-Freiheitsgrade und die toten Grob-Freiheitsgrade.
+
+    Tot ist ein Grob-Freiheitsgrad, dessen Spalte nach dem Nullen ganz leer ist.
+    """
+    frei = (~fein_gesperrt).astype(np.float64)
+    tot = (abs(p).T @ frei) == 0.0
+    q = (sp.diags(frei) @ p @ sp.diags((~tot).astype(np.float64))).tocsr()
+    q.eliminate_zeros()
+    return q, tot
+
+
+def galerkin_grobmatrizen(
+    struktur: MehrgitterStruktur, k: sp.spmatrix, skalierung: np.ndarray
+) -> tuple[list[sp.csr_matrix], list[sp.csr_matrix]]:
+    """Die Matrizen aller Stufen und die gemaskten Prolongationen.
+
+    `matrizen[0]` ist `k` selbst; `matrizen[l + 1]` ist P_l^T matrizen[l] P_l
+    mit 1 auf der Diagonalen toter Freiheitsgrade, `prolongationen[l]` ist
+    P_l mit genullten Zeilen gesperrter (Stufe 0) bzw. toter (darunter)
+    Freiheitsgrade der feineren Stufe.
+
+    **Elementweise statt Sparse-Produkt**, siehe Modulkopf. Auf Stufe 1 traegt
+    jedes Feinelement s_e T_c^T K_e T_c bei; die acht Produkte M_c = T_c^T
+    K_e T_c sind fuer alle ungesperrten Elemente gleich, ihr Beitrag ist also
+    eine Matrixmultiplikation (nel_grob, 8) x (8, 576). Nur Elemente mit
+    gesperrten Freiheitsgraden rechnen einzeln mit D_e K_e D_e. Ab Stufe 2
+    traegt jedes Element seine eigene Matrix weiter, je Lage c ein Produkt
+    T_c^T K T_c fuer alle Elemente zugleich.
+
+    Voraussetzung: `k` ist aus `skalierung` und `struktur.elementmatrix`
+    zusammengebaut (Lager wie pyMOTO: Zeile und Spalte null, 1 auf der
+    Diagonalen). Passt beides nicht zusammen, ist der Vorkonditionierer
+    schlechter, die Loesung aber nicht falsch: Geloest wird gegen `k`.
+    """
+    t = kinduebertragung()
+    ke = struktur.elementmatrix
+    matrizen: list[sp.csr_matrix] = [sp.csr_matrix(k)]
+    prolongationen: list[sp.csr_matrix] = []
+    gesperrt = struktur.gesperrt
+    elemente: np.ndarray | None = None
+    for nummer, stufe in enumerate(struktur.stufen):
+        if nummer == 0:
+            frei_e = ~struktur.gesperrt[struktur.edofs]  # (nel, 24)
+            betroffen = np.flatnonzero(~frei_e.all(axis=1))
+            m = np.einsum("cia,ij,cjb->cab", t, ke, t).reshape(8, 576)
+            gewichte = np.zeros((stufe.nel, 8))
+            gewichte[stufe.eltern, stufe.lage] = skalierung
+            gewichte[stufe.eltern[betroffen], stufe.lage[betroffen]] = 0.0
+            neu = (gewichte @ m).reshape(-1, 24, 24)
+            if betroffen.size:
+                d = frei_e[betroffen].astype(np.float64)
+                kd = skalierung[betroffen, None, None] * (d[:, :, None] * ke * d[:, None, :])
+                tc = t[stufe.lage[betroffen]]
+                beitrag = np.einsum("eia,eij,ejb->eab", tc, kd, tc)
+                np.add.at(neu, stufe.eltern[betroffen], beitrag)
+        else:
+            # Tote Freiheitsgrade der feineren Stufe haben in `elemente` schon
+            # Zeile und Spalte null (Diagonale null bei positiv semidefiniten
+            # Elementmatrizen); die Maske ist dort also bereits erfuellt.
+            assert elemente is not None
+            neu = np.zeros((stufe.nel, 24, 24))
+            for c, kinder in enumerate(stufe.kinder):
+                if kinder.size:
+                    neu[stufe.eltern[kinder]] += t[c].T @ elemente[kinder] @ t[c]
+        elemente = neu
+        a = stufe.muster.matrix(elemente)
+        p, tot = _maskiere(stufe.p, gesperrt)
+        diagonale = a.diagonal()
+        a = (a + sp.diags(np.where(diagonale == 0.0, 1.0, 0.0))).tocsr()
+        matrizen.append(a)
+        prolongationen.append(p)
+        gesperrt = tot
+    return matrizen, prolongationen
+
+
+# ---------------------------------------------------------------------------
+# Hierarchie, Glaetter, V-Zyklus, CG
+# ---------------------------------------------------------------------------
+
+
+class GrobstufeSingulaer(RuntimeError):
+    """Die groebste Stufe laesst sich nicht zerlegen."""
+
+
+@dataclass
+class Hierarchie:
+    """Was je Matrix neu entsteht: Matrizen, Uebertragungen, Glaetterdaten."""
+
+    matrizen: list[sp.csr_matrix]
+    prolongationen: list[sp.csr_matrix]
+    restriktionen: list[sp.csr_matrix]
+    diagonalen_inv: list[np.ndarray]
+    lambda_max: list[float]
+    grob_lu: object
+
+    def speicher_bytes(self) -> int:
+        """Alle Stufen samt der feinsten Matrix (wie bei `AmgLoeser`) und der Zerlegung."""
+        summe = 0
+        for a in self.matrizen + self.prolongationen + self.restriktionen:
+            summe += int(a.data.nbytes + a.indices.nbytes + a.indptr.nbytes)
+        summe += sum(int(d.nbytes) for d in self.diagonalen_inv)
+        n = int(self.grob_lu.shape[0])  # type: ignore[attr-defined]
+        summe += int(self.grob_lu.nnz) * 12 + 4 * n * 4  # type: ignore[attr-defined]
+        return summe
+
+
+def lambda_max(a: sp.csr_matrix, dinv: np.ndarray, rng: np.random.Generator) -> float:
+    """Groesster Eigenwert von D^-1 A, ueber Lanczos auf D^-1/2 A D^-1/2, mal Zuschlag."""
+    s = np.sqrt(dinv)
+    v = rng.standard_normal(a.shape[0])
+    v /= np.linalg.norm(v)
+    alpha: list[float] = []
+    beta: list[float] = []
+    v_alt = np.zeros_like(v)
+    b = 0.0
+    for _ in range(min(LANCZOS_SCHRITTE, a.shape[0])):
+        w = s * (a @ (s * v)) - b * v_alt
+        al = float(w @ v)
+        w -= al * v
+        alpha.append(al)
+        b = float(np.linalg.norm(w))
+        if b == 0.0:
+            break
+        beta.append(b)
+        v_alt, v = v, w / b
+    n = len(alpha)
+    tri = np.diag(alpha) + np.diag(beta[: n - 1], 1) + np.diag(beta[: n - 1], -1)
+    return float(np.linalg.eigvalsh(tri).max()) * LAMBDA_ZUSCHLAG
+
+
+def baue_hierarchie(
+    struktur: MehrgitterStruktur, k: sp.spmatrix, skalierung: np.ndarray, keim: int
+) -> Hierarchie:
+    """Grobmatrizen, Diagonalen, Spektralradien und die Zerlegung der groebsten Stufe.
+
+    Raises:
+        ValueError: wenn eine Stufe eine Diagonale ohne positiven Wert hat.
+        GrobstufeSingulaer: wenn SuperLU die groebste Stufe nicht zerlegt.
+    """
+    matrizen, prolongationen = galerkin_grobmatrizen(struktur, k, skalierung)
+    diagonalen_inv = []
+    for nummer, a in enumerate(matrizen[:-1]):
+        d = a.diagonal()
+        if np.any(d <= 0.0) or not np.all(np.isfinite(d)):
+            raise ValueError(
+                f"Stufe {nummer} des Mehrgitters hat Diagonalwerte, die nicht positiv sind. "
+                "Die Steifigkeitsmatrix ist dann nicht positiv definit; prüfe Skalierung und Lager."
+            )
+        diagonalen_inv.append(1.0 / d)
+    # Fester Keim wie bei LOESER_KEIM: ein eigener Generator, der globale
+    # Zufall bleibt unberuehrt. Ein Generator fuer alle Stufen nacheinander.
+    rng = np.random.default_rng(keim)
+    spektral = [lambda_max(a, d, rng) for a, d in zip(matrizen[:-1], diagonalen_inv, strict=True)]
+    try:
+        grob_lu = splu(sp.csc_matrix(matrizen[-1]))
+    except RuntimeError as fehler:
+        raise GrobstufeSingulaer(
+            f"Die gröbste Stufe des Mehrgitters lässt sich nicht zerlegen: {fehler}"
+        ) from fehler
+    return Hierarchie(
+        matrizen=matrizen,
+        prolongationen=prolongationen,
+        restriktionen=[p.T.tocsr() for p in prolongationen],
+        diagonalen_inv=diagonalen_inv,
+        lambda_max=spektral,
+        grob_lu=grob_lu,
+    )
+
+
+def tschebyschow(
+    a: sp.csr_matrix,
+    dinv: np.ndarray,
+    lmax: float,
+    b: np.ndarray,
+    x: np.ndarray | None,
+    grad: int,
+) -> np.ndarray:
+    """`grad` Schritte Tschebyschow auf D^-1 A im Intervall [lmax / 30, lmax].
+
+    Saad, *Iterative Methods for Sparse Linear Systems*, Algorithmus 12.1, mit
+    D^-1 als Vorkonditionierer. `x = None` heisst Start bei null (spart ein
+    Matrix-Vektor-Produkt).
+    """
+    lmin = lmax * TSCHEBYSCHOW_UNTEN
+    theta, delta = 0.5 * (lmax + lmin), 0.5 * (lmax - lmin)
+    sigma = theta / delta
+    rho = 1.0 / sigma
+    r = b.copy() if x is None else b - a @ x
+    d = dinv * r / theta
+    x = d.copy() if x is None else x + d
+    for _ in range(grad - 1):
+        r -= a @ d
+        rho_neu = 1.0 / (2.0 * sigma - rho)
+        d = rho_neu * rho * d + (2.0 * rho_neu / delta) * (dinv * r)
+        x += d
+        rho = rho_neu
+    return x
+
+
+def v_zyklus(h: Hierarchie, r: np.ndarray, grad: int) -> np.ndarray:
+    """Ein V-Zyklus: z ~ A^-1 r. Symmetrisch, also als CG-Vorkonditionierer geeignet."""
+    unterste = len(h.matrizen) - 1
+
+    def stufe(nummer: int, b: np.ndarray) -> np.ndarray:
+        if nummer == unterste:
+            return np.asarray(h.grob_lu.solve(b))  # type: ignore[attr-defined]
+        a = h.matrizen[nummer]
+        dinv = h.diagonalen_inv[nummer]
+        lmax = h.lambda_max[nummer]
+        x = tschebyschow(a, dinv, lmax, b, None, grad)
+        rest = b - a @ x
+        x = x + h.prolongationen[nummer] @ stufe(nummer + 1, h.restriktionen[nummer] @ rest)
+        return tschebyschow(a, dinv, lmax, b, x, grad)
+
+    return stufe(0, r)
+
+
+def pcg(
+    a: sp.csr_matrix,
+    b: np.ndarray,
+    m: Callable[[np.ndarray], np.ndarray],
+    x0: np.ndarray | None,
+    toleranz: float,
+    maxit: int,
+) -> tuple[np.ndarray, int, str]:
+    """Vorkonditioniertes CG; Abbruch bei ||r|| <= toleranz ||b|| (wie scipy und pyamg).
+
+    Gibt (x, Schritte, Grund) zurueck; Grund ist "konvergiert", "deckel"
+    oder "indefinit". Indefinit heisst r^T M r <= 0 oder p^T A p <= 0 oder
+    nicht endlich: CG ist dann nicht mehr definiert, und weiterzurechnen
+    waere stilles Raten.
+    """
+    x = np.zeros_like(b) if x0 is None else np.array(x0, dtype=np.float64, copy=True)
+    r = b - a @ x
+    grenze = toleranz * float(np.linalg.norm(b))
+    if float(np.linalg.norm(r)) <= grenze:
+        return x, 0, "konvergiert"
+    z = m(r)
+    rz = float(r @ z)
+    if not np.isfinite(rz) or rz <= 0.0:
+        return x, 0, "indefinit"
+    p = z.copy()
+    for schritt in range(1, maxit + 1):
+        q = a @ p
+        pq = float(p @ q)
+        if not np.isfinite(pq) or pq <= 0.0:
+            return x, schritt - 1, "indefinit"
+        alpha = rz / pq
+        x += alpha * p
+        r -= alpha * q
+        if float(np.linalg.norm(r)) <= grenze:
+            return x, schritt, "konvergiert"
+        z = m(r)
+        rz_neu = float(r @ z)
+        if not np.isfinite(rz_neu) or rz_neu <= 0.0:
+            return x, schritt, "indefinit"
+        p = z + (rz_neu / rz) * p
+        rz = rz_neu
+    return x, maxit, "deckel"
+
+
+# ---------------------------------------------------------------------------
+# Der Loeser hinter der Schnittstelle `Loeser`
+# ---------------------------------------------------------------------------
+
+
+class MehrgitterLoeser:
+    """CG mit geometrischem Mehrgitter-V-Zyklus, Rueckfall auf AMG.
+
+    Dieselbe Schnittstelle wie `AmgLoeser`: `solve(rechte_seite, start)`
+    mit Warmstart, `speicher_bytes()`, danach `iterationen` und `residuum`.
+    Dazu fuer Messungen: `rueckfaelle` (0 oder 1), `rueckfallgrund`
+    ("deckel", "indefinit", "residuum", "grobstufe" oder None) und
+    `verfahren_zuletzt` ("mehrgitter" oder "amg").
+
+    **Nach einem Rueckfall bleibt dieser Loeser bei AMG**, auch fuer die
+    weiteren Loesungen derselben Matrix (Lastfaelle, Adjungierte): Hat der
+    Zyklus einmal versagt, taugt er fuer diese Matrix nicht, und die
+    AMG-Hierarchie ist dann schon bezahlt.
+    """
+
+    def __init__(
+        self,
+        k: sp.spmatrix,
+        skalierung: np.ndarray,
+        struktur: MehrgitterStruktur,
+        knotenkoordinaten: np.ndarray,
+        toleranz: float = STANDARD_TOLERANZ,
+        maxit: int = STANDARD_MAXIT,
+    ) -> None:
+        self._matrix = sp.csr_matrix(k, dtype=np.float64)
+        if self._matrix.shape != (struktur.ndof, struktur.ndof):
+            raise ValueError(
+                f"Die Matrix hat die Form {self._matrix.shape}, das Gitter des Mehrgitters "
+                f"{struktur.ndof} Freiheitsgrade."
+            )
+        s = np.asarray(skalierung, dtype=np.float64)
+        if s.shape != (struktur.nel,):
+            raise ValueError(
+                f"Die Skalierung muss die Form ({struktur.nel},) haben, angegeben ist {s.shape}."
+            )
+        if not np.isfinite(toleranz) or toleranz <= 0.0:
+            raise ValueError(
+                f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
+            )
+        if maxit < 1:
+            raise ValueError(f"Die Iterationsgrenze muss mindestens 1 sein, angegeben ist {maxit}.")
+        self.struktur = struktur
+        self._koordinaten = np.asarray(knotenkoordinaten, dtype=np.float64)
+        self._toleranz = float(toleranz)
+        self._maxit = int(maxit)
+        self._amg: AmgLoeser | None = None
+        self.iterationen: int | None = None
+        self.residuum: float | None = None
+        """Das echte Residuum der letzten Lösung, ||K u - b|| / ||b||."""
+        self.rueckfaelle = 0
+        self.rueckfallgrund: str | None = None
+        self.verfahren_zuletzt: str | None = None
+        self._hierarchie: Hierarchie | None
+        try:
+            self._hierarchie = baue_hierarchie(struktur, self._matrix, s, LOESER_KEIM)
+        except GrobstufeSingulaer:
+            self._hierarchie = None
+            self.rueckfallgrund = "grobstufe"
+
+    @property
+    def stufen_ndof(self) -> tuple[int, ...]:
+        """Freiheitsgrade je Stufe, die feinste zuerst."""
+        return (self.struktur.ndof,) + tuple(st.ndof for st in self.struktur.stufen)
+
+    def _vorkonditioniere(self, r: np.ndarray) -> np.ndarray:
+        assert self._hierarchie is not None
+        return v_zyklus(self._hierarchie, r, TSCHEBYSCHOW_GRAD)
+
+    def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
+        """Loest K u = rechte_seite, wahlweise von `start` aus, und prueft nach.
+
+        Raises:
+            ValueError: bei falscher Form des Startvektors.
+            RuntimeError: wenn auch der Rueckfall auf AMG das Residuum
+                verfehlt (Meldung von `AmgLoeser.solve`).
+        """
+        b = np.asarray(rechte_seite, dtype=np.float64)
+        x0 = None
+        if start is not None:
+            x0 = np.asarray(start, dtype=np.float64)
+            if x0.shape != b.shape:
+                raise ValueError(
+                    f"Der Startvektor muss die Form {b.shape} haben, angegeben ist {x0.shape}."
+                )
+        norm_b = float(np.linalg.norm(b))
+        if norm_b == 0.0:
+            self.iterationen, self.residuum = 0, 0.0
+            self.verfahren_zuletzt = "amg" if self._amg is not None else "mehrgitter"
+            return np.zeros_like(b)
+        if self._amg is not None or self._hierarchie is None:
+            return self._rueckfall(b, x0, self.rueckfallgrund or "grobstufe")
+
+        deckel = min(self._maxit, MEHRGITTER_DECKEL)
+        u, schritte, grund = pcg(
+            self._matrix, b, self._vorkonditioniere, x0, self._toleranz, deckel
+        )
+        if grund == "konvergiert":
+            residuum = float(np.linalg.norm(self._matrix @ u - b) / norm_b)
+            if residuum <= RESIDUUM_FAKTOR * self._toleranz:
+                self.iterationen, self.residuum = schritte, residuum
+                self.verfahren_zuletzt = "mehrgitter"
+                return u
+            grund = "residuum"
+        return self._rueckfall(b, x0, grund)
+
+    def _rueckfall(self, b: np.ndarray, x0: np.ndarray | None, grund: str) -> np.ndarray:
+        """AMG gegen dieselbe Matrix; einmal gebaut, fuer alle weiteren Loesungen."""
+        if self._amg is None:
+            self._amg = AmgLoeser(
+                self._matrix,
+                starrkoerpermoden(self._koordinaten),
+                toleranz=self._toleranz,
+                maxit=self._maxit,
+            )
+            self.rueckfaelle += 1
+            self.rueckfallgrund = grund
+        self.verfahren_zuletzt = "amg"
+        u = self._amg.solve(b, x0)
+        self.iterationen, self.residuum = self._amg.iterationen, self._amg.residuum
+        return u
+
+    def speicher_bytes(self) -> int:
+        """Hierarchie samt feinster Matrix, die feste Struktur und ein etwaiger AMG.
+
+        Die Struktur gehoert dem Operator und wird von allen Loesern einer
+        Aufgabe geteilt; sie ist mitgezaehlt, weil sie ohne das Mehrgitter
+        nicht da waere.
+        """
+        summe = self.struktur.speicher_bytes()
+        if self._hierarchie is not None:
+            summe += self._hierarchie.speicher_bytes()
+        else:
+            summe += int(
+                self._matrix.data.nbytes + self._matrix.indices.nbytes + self._matrix.indptr.nbytes
+            )
+        if self._amg is not None:
+            summe += self._amg.speicher_bytes()
+        return summe

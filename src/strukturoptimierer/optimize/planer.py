@@ -344,10 +344,9 @@ def miss(
     dichte = funktionale.kette.forward(
         np.full(funktionale.n_aktiv, aufgabe.ziel.verbleibender_anteil)
     )
-    matrix = funktionale.operator.zusammenbauen(
-        simp_skalierung(dichte, e_min=funktionale.e_min, strafexponent=1.0)
-    )
-    loeser = funktionale.operator.faktorisieren(matrix, verfahren)
+    skalierung = simp_skalierung(dichte, e_min=funktionale.e_min, strafexponent=1.0)
+    matrix = funktionale.operator.zusammenbauen(skalierung)
+    loeser = funktionale.operator.faktorisieren(matrix, verfahren, skalierung=skalierung)
 
     return aus_zeiten(zeiten, groessen(aufgabe), loeser.speicher_bytes() / 1024**2)
 

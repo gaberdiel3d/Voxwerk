@@ -1,6 +1,7 @@
 # Plan: Geometrischer Multigrid-Löser für das Voxelgitter
 
-Stand 02.11.2026. Das ist ein **Vorschlag zur Entscheidung**, noch nichts gebaut. Er folgt aus dem
+Stand 02.11.2026: Stufe 0 und 1 erledigt (Abnahme erfüllt), Stufe 2 eingebaut (`fem/mehrgitter.py`,
+wählbar, nicht Standard); Stufe 3 steht aus. Ursprünglich ein **Vorschlag zur Entscheidung**. Er folgt aus dem
 Profil einer 1-mm-Iteration (`docs/arbeitsstand.md`, "Profil einer 1-mm-Iteration"). Aussagen mit
 **[A]** sind Annahmen und werden im Prototyp gemessen, nicht vorausgesetzt.
 
@@ -45,7 +46,28 @@ Gauß-Seidel in NumPy seriell und teuer ist) genug Wirkung hat, entscheidet die 
 
 Der Aufbau fällt weg, damit auch die Frage "Hierarchie halten".
 
-## 3. Offene Entwurfsfragen (im Prototyp zu messen, nicht zu raten)
+## 3. Entwurfsfragen
+
+**Stand nach Stufe 1 (gemessen, 02.11.2026; Zahlen in `docs/arbeitsstand.md`, "Geometrischer Multigrid,
+Stufe 0 und 1"). Die Fragen unten sind damit so beantwortet:**
+
+- Frage 1 und 2: **Galerkin, elementweise** (Grobelement = Summe T_cᵀ K_Kind T_c, an gesperrten
+  Elementen mit Maske; exakt PᵀKP, aber 1,5 s statt 2,0 bis 2,2 s für das Sparse-Produkt allein auf
+  Stufe 1). Die Neudiskretisierung ist verworfen: Ihr Vorkonditionierer war in allen drei 1-mm-Zuständen
+  indefinit. Damit entfällt auch die Frage, wie gemittelt wird.
+- Frage 3: Aufrunden mit abgeschnittenem Rand und trilinearer Prolongation trägt (ein Bauteilgitter,
+  kleine Testgitter).
+- Frage 4: Gesperrte Freiheitsgrade kommen über genullte Zeilen von P an; tote Grob-Freiheitsgrade
+  bekommen 1 auf der Diagonalen.
+- Frage 5: **Tschebyschow Grad 3**, λ_max per Lanczos (12 Schritte, Keim `LOESER_KEIM`, Zuschlag 1,1).
+  Befund zu ω: λ_max(D⁻¹A) liegt fein bei rund 4,1; Amirs gedämpftes Jacobi mit ω = 0,6 ergibt ω·λ ≈ 2,5
+  und ist für unser anisotropes Material instabil.
+- Frage 6: Gröbste Stufe mit SuperLU (bei 1 mm 20 × 4 × 10 Elemente, 3.465 Freiheitsgrade).
+- Frage 7: entfällt mit Galerkin (die Grobmatrix folgt aus der feinen).
+
+Eingebaut in Stufe 2 als `fem/mehrgitter.py`, wählbar mit `verfahren="mehrgitter"`; der Standard bleibt AMG.
+
+Die ursprünglichen Fragen, wie sie vor dem Prototyp standen:
 
 1. **Grobgitter-Matrizen:** (a) *Neu diskretisieren* auf dem gröberen Gitter mit gemittelter Steifigkeit
    je Grobelement: billig, die Qualität an dünnen Wänden und bei E_min = 1e-9 ist **[A]**. (b) *Galerkin*

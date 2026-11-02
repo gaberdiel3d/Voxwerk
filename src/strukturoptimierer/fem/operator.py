@@ -90,6 +90,11 @@ class FEOperator:
         # ohnehin vom Speicher begrenzt ist, ist das der Unterschied zwischen
         # 2,2 und 1,2 GB fuer den Operator allein.
         self._ohne_lager = None
+        # Das Feste des geometrischen Mehrgitters (Grobgitter, Muster,
+        # Prolongationen), erst beim ersten `faktorisieren(..., "mehrgitter")`.
+        # Es haengt nur an Gitter, Lagern und Werkstoff -- wie dieser Operator
+        # -- und kostet bei 1 mm einmalig rund 2 s.
+        self._mehrgitter = None
         self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
 
     @property
@@ -151,14 +156,48 @@ class FEOperator:
         k: sp.spmatrix,
         verfahren: str = "automatisch",
         toleranz: float | None = None,
+        skalierung: np.ndarray | None = None,
     ) -> Loeser:
         """Bereitet einen Loeser fuer die Matrix vor.
 
         Ohne `toleranz` gilt `STANDARD_TOLERANZ`. Die Optimierungsschleife
         reicht `SUCHTOLERANZ` durch; Nachrechnung und Planer tun das
         bewusst nicht (siehe die Begruendung bei `SUCHTOLERANZ`).
+
+        `skalierung` ist die, aus der `k` zusammengebaut wurde. Nur das
+        Mehrgitter braucht sie (elementweises Galerkin); die anderen
+        Verfahren ignorieren sie.
         """
-        return waehle_loeser(k, self.gitter.knotenkoordinaten(), verfahren, toleranz)
+        mehrgitter = None
+        if verfahren == "mehrgitter":
+            if skalierung is None:
+                raise ValueError(
+                    "Das Mehrgitter braucht die Skalierung, aus der die Matrix zusammengebaut "
+                    "wurde; es wurde keine übergeben."
+                )
+            mehrgitter = (self.mehrgitterstruktur(), self._pruefe_skalierung(skalierung))
+        return waehle_loeser(
+            k, self.gitter.knotenkoordinaten(), verfahren, toleranz, mehrgitter=mehrgitter
+        )
+
+    def mehrgitterstruktur(self):
+        """Das Feste des geometrischen Mehrgitters, einmal je Operator gebaut."""
+        if self._mehrgitter is None:
+            from strukturoptimierer.fem.mehrgitter import (  # noqa: PLC0415
+                GROBSTE_NDOF,
+                baue_struktur,
+            )
+
+            gesperrt = np.zeros(self.ndof, dtype=bool)
+            gesperrt[self.gesperrte_dofs] = True
+            self._mehrgitter = baue_struktur(
+                (self.gitter.nelx, self.gitter.nely, self.gitter.nelz),
+                self._dofzuordnung,
+                gesperrt,
+                self.elementmatrix,
+                grobste_ndof=GROBSTE_NDOF,
+            )
+        return self._mehrgitter
 
     def elementenergie(self, u: np.ndarray, zweite: np.ndarray | None = None) -> np.ndarray:
         """`u_e^T K_e,0 v_e` je Element, Form (nel,). Ohne `zweite` ist `v = u`.
@@ -216,7 +255,7 @@ class FEOperator:
                 "unmittelbar ins Lager und bleiben wirkungslos."
             )
         k = self.zusammenbauen(skalierung)
-        return self.faktorisieren(k, verfahren).solve(kraftvektor)
+        return self.faktorisieren(k, verfahren, skalierung=skalierung).solve(kraftvektor)
 
 
 # Der Ueberhangfilter liefert Dichten, die **knapp ueber 1** liegen koennen.
@@ -313,7 +352,7 @@ def nachgiebigkeit_und_ableitung(
 
     skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
     k = operator.zusammenbauen(skalierung)
-    loeser = operator.faktorisieren(k, verfahren)
+    loeser = operator.faktorisieren(k, verfahren, skalierung=skalierung)
     loesungen = [loeser.solve(f) for f in lastfaelle]
     return nachgiebigkeit_aus_loesungen(
         operator,

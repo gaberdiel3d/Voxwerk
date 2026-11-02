@@ -124,7 +124,9 @@ def festigkeit_und_ableitung(
 
     skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
     if loeser is None:
-        loeser = operator.faktorisieren(operator.zusammenbauen(skalierung), verfahren)
+        loeser = operator.faktorisieren(
+            operator.zusammenbauen(skalierung), verfahren, skalierung=skalierung
+        )
     if loesungen is None:
         loesungen = [loeser.solve(f) for f in lasten]
     elif len(loesungen) != len(lasten):
