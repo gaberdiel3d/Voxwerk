@@ -2392,7 +2392,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
 | Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
 | ~~Unterbefehl `fortsetze` für die Kommandozeile~~ | **erledigt**, der Befehl gibt es samt bitgenauem Checkpoint (siehe oben, 13.10.2026). Die Zeile stand noch offen da und ist bei der Durchsicht am 19.10.2026 aufgefallen -- zum zweiten Mal dieselbe Art Fund wie am 13.10. |
-| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau, wählbar mit `verfahren="mehrgitter"`, Standard AMG) fertig 02.11.2026; Stufe 3 (voller Lauf) wartet auf Freigabe |
+| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau, wählbar mit `verfahren="mehrgitter"`, Standard AMG) fertig 02.11.2026; **Stufe 3 gemessen 02.11.2026:** Laufzeit 49,6 % des AMG-Laufs, c −0,034 %, 0 Rückfälle, Auslastung des Nachweises −2,27 % (Kriterium ±0,9 % verfehlt, Entwurf oder Netz nicht getrennt); Standard bleibt AMG bis zur Entscheidung des Nutzers |
 | ~~Aufteilung der heutigen Iteration messen, dabei MMA bei 270.525 Variablen~~ | **erledigt 01.11.2026**, `spikes/iteration_profil.py` | MMA kostet 1,5 bis 1,9 s je Iteration (2,5 bis 3,1 %), kein Hebel. Gesamte Aufteilung im Abschnitt „Profil einer 1-mm-Iteration“ |
 
 ---
@@ -5011,3 +5011,114 @@ vorher rot. Lehre: Indexüberläufe zeigen sich erst bei realer Größe, deshalb
 Stufe 3 (voller 1-mm-Lauf mit `verfahren="mehrgitter"` gegen den frischen Lauf vom 01.11.: Laufzeit höchstens 70 %,
 c auf 0,1 %, Nachweis im Rahmen der Streuung, binär andere Zellen unter 1 %) braucht die Freigabe. Vorher kommen die
 Rückfälle ins Verlaufsprotokoll.
+
+## Geometrischer Multigrid, Stufe 3: voller 1-mm-Lauf, Auslastung verfehlt das Kriterium (02.11.2026)
+
+Plan: `docs/plan_multigrid.md`. Gelaufen ist derselbe Lauf wie am 01.11. (gleiche `konfig.yaml` und STEP,
+Hash geprüft), aber mit `verfahren="mehrgitter"`; der Produktstandard ist unverändert AMG. Skript:
+`spikes/mehrgitter_lauf.py` (patcht nur im Prozess; die Einzellösungen außerhalb der Schleife, Vorher/Nachher
+und Festigkeitsprüfung, rechnen weiter mit AMG und liegen außerhalb der gemessenen Zeit).
+
+### Teil 1: Löserangaben im Verlaufsprotokoll
+
+Neu im Protokoll je Iteration: `verfahren`, `cg_zustand`, `cg_adjungiert` (je Lastfall; beim direkten Löser
+`null`), `rueckfaelle_zustand`, `rueckfaelle_adjungiert`, `rueckfallgrund` und die Summen
+`rueckfaelle_zustand_bisher`, `rueckfaelle_adjungiert_bisher`. Umsetzung: `Loesungsbericht` und `Mitschrift`
+(Hülle um den Löser, ändert die Rechnung nicht) in `fem/loeser.py`; `optimize/schleife.py`,
+`funktionale.py`, `tetfunktionale.py`, `lauf.py`, `projekt.py`. Der Checkpoint trägt `rueckfaelle_bisher`;
+ein älterer Checkpoint ergibt `null` (unbekannt) statt stilles Neuzählen ab 0. In `stufen.py` und
+`nachrechnung.py` (Fortsetzungen im selben Prozess) stehen die Summen ab dort als `null`.
+Tests zuerst (`tests/test_loeserprotokoll.py`, 25 Fälle; `tests/test_cli.py` geprüft auf Weiterzählen);
+Subagent meldet `python -m pytest` 2493 bestanden, 518 s. Von mir nachgeprüft: 113 Tests aus diesen drei
+Dateien bestanden, Ruff sauber; die Gesamtsuite habe ich nicht wiederholt.
+
+### Gemessen: Abnahme von Stufe 3, Zahl für Zahl
+
+| Kriterium | Vergleich AMG (01.11.) | Mehrgitter (02.11.) | Abweichung | Grenze | Urteil |
+|---|---:|---:|---:|---|---|
+| Laufzeit Optimierung | 10.836 s (180,6 min) | 5.376 s (89,6 min) | **49,6 %** | ≤ 70 % | erfüllt |
+| Summe der Iterationszeiten | 10.759 s | 5.327 s | 49,5 % | – | stützt die Zeile darüber |
+| c im Voxelmodell | 8,7961 | 8,7931 | −0,034 % | ±0,1 % | erfüllt |
+| Nachweis fTetWild: Nachgiebigkeit | 9,034 | 9,028 | −0,066 % | ±0,16 % | erfüllt |
+| Nachweis fTetWild: Auslastung | 0,05642 | 0,05514 | **−2,27 %** | ±0,9 % | **nicht erfüllt** |
+| binär andere Zellen (Schwelle 0,5) | – | 1.306 von 318.087 | 0,41 % | < 1 % | erfüllt |
+
+Gleiche Urteile wie im Vergleichslauf: Rückgabe 2 („beanstandet"), Brücke 1 Stelle, Mindestdicke 0,72 %
+gegen 0,71 %. Grauanteil 3,65 % gegen 3,76 %. Die c-Werte stimmen bis Iteration 2 auf allen gedruckten
+Stellen überein.
+
+**Zur Auslastung (nicht umgedeutet):** Das Kriterium ±0,9 % stammt von **einem** Entwurf mit
+nichtdeterministischem fTetWild. Hier sind Entwurf (0,41 % der Zellen anders) und Netz (208.816 gegen
+196.234 Tetraeder) verschieden; **ob die −2,27 % vom Entwurf oder von der Netzstreuung kommen, ist nicht
+getrennt.** Einordnung, die gemessen ist: Alle bisherigen fTetWild-Werte dieses Bauteils liegen zwischen
+0,0551 und 0,0564 (drei Läufe 01.11.: 0,0552 / 0,0554 / 0,0557, ohne Vergröberung 0,0562; AMG-Lauf 0,0564;
+dieser Lauf 0,0551; die gehaltene Hierarchie lag am 02.11. ebenfalls −2,8 % unter dem AMG-Lauf), die CalculiX-Netzreihe vom 02.11. gibt 0,0554 bis 0,0565.
+Der AMG-Vergleichswert 0,0564 liegt also am oberen, der Wert dieses Laufs am unteren Rand desselben
+Bandes. Im Voxelmodell ist die Auslastung 0,04712 gegen 0,0472 und die Festigkeitsprüfung in beiden Läufen
+0,047.
+
+### Gemessen: Rückfälle und CG-Schritte
+
+- **Rückfälle: 0 von 150 Iterationen** (Zustand und Adjungierte, 302 Lösungen alle mit Mehrgitter; von mir
+  im Protokoll nachgezählt: Summe 0). Die gröbste Stufe war nie singulär. Echte Residuen höchstens 9,99e-5,
+  Median 7,7e-5, bei Toleranz 1e-4. Der Deckel 180 wurde nie berührt (Höchstwert 27); **er bleibt damit
+  ungeprüft** (an keinem Fehlschlag gemessen).
+- CG-Schritte im Mittel (Zustand / Adjungierte): Iteration 0–9: 6,1 / 3,7; 10–39: 12,2 / 6,8; 40–74: 14,9 / 8,1;
+  75–99: 18,9 / 11,0; 100–124: 21,2 / 12,6; 125–149: 16,6 / 2,6; ganzer Lauf 15,8 / 7,9. Ein Vergleich mit dem
+  AMG-Lauf aus dessen Protokoll ist **nicht möglich** (das Feld gab es nicht); Anhalt aus dem Profil vom
+  01.11.: AMG Zustand 17,8 (früh) bis 21,7 (spät, 14 bis 30), Mehrgitter liegt in derselben Größenordnung.
+
+### Gemessen: Zeit je Iteration (Mittel in s)
+
+| Iteration | AMG gesamt | Mehrgitter gesamt | Aufbau | Lösen Zustand | Lösen Adjungierte | Rest |
+|---|---:|---:|---:|---:|---:|---:|
+| 0–9 | 60,1 | 24,4 | 2,93 | 3,78 | 2,30 | 15,4 |
+| 10–39 | 69,8 | 31,0 | 2,98 | 7,40 | 4,18 | 16,4 |
+| 40–74 | 70,0 | 32,6 | 2,83 | 8,60 | 4,70 | 16,5 |
+| 75–99 | 81,1 | 38,2 | 2,95 | 11,60 | 6,84 | 16,9 |
+| 100–124 | 84,3 | 44,5 | 3,24 | 14,86 | 8,28 | 18,1 |
+| 125–149 | 59,1 | 37,8 | 3,58 | 13,08 | 2,23 | 18,9 |
+
+Längste Iteration 54,7 s gegen 123,5 s (AMG). Der Löser (Aufbau 3,08 s plus Lösen) macht 2.758 s aus, 51,8 %
+der Iterationszeit (AMG laut Profil rund 70 %). Der **Rest** (Brücke, Kette, MMA, FE-Aufbau) beträgt im Mittel
+17,1 s je Iteration und wächst von 15,4 auf 18,9 s; **die Ursache des Wachstums ist nicht untersucht.**
+Der Rest ist jetzt knapp die Hälfte der Iteration; der nächste Hebel liegt dort (Brücken-Rückwärtsweg,
+9,4 s im Profil vom 01.11.).
+
+**Speicher:** Spitze des Arbeitssatzes 14,17 GB nach der ersten Iteration, 14,44 GB am Ende der Optimierung,
+19,05 GB mit Nachbearbeitung und Nachweis. Für den AMG-Lauf liegt keine Spitze vor, also **kein Vergleich**.
+
+### Interpreter
+
+Der Lauf lief mit der PARDISO-Umgebung (`so_pardiso_venv`), nicht mit `so` wie im Auftrag, weil der
+Vergleichslauf laut Arbeitsstand ebenfalls dort rechnete und der Nachweis mit 0,9 Mio. Freiheitsgraden in `so`
+über SuperLU liefe. Die Optimierung selbst nutzt weder PARDISO noch numba; Unterschied ist numpy 2.5.4 gegen
+2.5.3. Rechnerlast vor dem Start: nur zwei untätige uvicorn-Server eines anderen Projekts, kein ccx, kein
+anderer Lauf.
+
+### Bewertung und Vorbehalte
+
+- **Vorbehalt Zeit:** je ein Lauf pro Variante, Rechnerlast nicht kontrolliert. Die bekannte Streuung frischer
+  AMG-Läufe beträgt 12.505 s (29.10.) gegen 10.836 s (01.11.), 13 %, unaufgeklärt. Mit 13 % Zuschlag läge das
+  Mehrgitter bei höchstens etwa 56 % und damit weit unter 70 %.
+- **Nach dem vorab festgelegten Maßstab sind 4 von 5 Werten erfüllt; die Auslastung ist verfehlt.** Das Kriterium
+  wurde nicht nachträglich geändert.
+- Offen: ob die −2,27 % vom Entwurf oder vom Netz kommen. Eine Messung, die das trennt (der Nachweis mehrfach
+  auf jedem der beiden Dichtefelder, fTetWild ist nichtdeterministisch), ist nicht gemacht.
+- Angenommen: ein Bauteil, ein Lauf; Deckel 180 ungeprüft; Wachstum des Rests unerklärt.
+
+### Durchsicht (Stufe 3)
+
+1. **Analyse.** Aus der Hochrechnung „Faktor 2" ist eine Messung geworden: 49,6 % der Laufzeit, c auf 0,034 %,
+   keine Rückfälle. Offen bleibt allein die Auslastung (Streuung des Nachweises). Frühere Befunde, die auf
+   Iterationszeiten des AMG-Laufs beruhen (Profil 01.11.: „AMG 70 %"), gelten nur für AMG; der Plan-Überschlag
+   „Faktor etwa 2" ist bestätigt (gemessen 2,0 über den Lauf).
+2. **Aufräumen.** `spikes/mehrgitter_lauf.py` (neu, Messlauf) und `spikes/halten_lauf.py` sind verwandt; die
+   Entscheidung über beide fällt in Stufe 4 zusammen mit `hierarchie_halten` und dem Spike `mg_prototyp.py`.
+3. **Optimierung.** Nicht Gegenstand; der gemessene Rest von 17 s je Iteration ist der nächste Kandidat.
+4. **Richtigkeit.** pytest grün (laut Subagent gesamt, von mir 113 Tests nachgeprüft), Ruff sauber.
+
+### Entscheidung, die ansteht
+
+Standard auf „mehrgitter" umstellen (Änderung der M0-Entscheidung, nur mit Zustimmung des Nutzers) und vorher
+die Auslastung klären: Entwurf oder Netz.

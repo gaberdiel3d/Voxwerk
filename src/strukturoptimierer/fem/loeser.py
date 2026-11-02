@@ -15,6 +15,7 @@ Elementen bereits 45 s und 2 GB und scheidet darueber aus.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
@@ -164,6 +165,10 @@ class DirekterLoeser:
     Gegenprobe in Tests.
     """
 
+    # Fuer das Verlaufsprotokoll (`Mitschrift`), gleichlautend mit dem
+    # Mehrgitter, das das Verfahren je Loesung wechseln kann.
+    verfahren_zuletzt = "direkt"
+
     def __init__(self, k: sp.spmatrix) -> None:
         from scipy.sparse.linalg import splu  # noqa: PLC0415
 
@@ -206,6 +211,9 @@ class AmgLoeser:
     ein Wert auf der Diagonalen). Die Starrkoerpermoden liegen damit nicht mehr
     exakt im Nullraum; als Naeherung sind sie trotzdem richtig und wirksam.
     """
+
+    # Fuer das Verlaufsprotokoll (`Mitschrift`), wie beim direkten Loeser.
+    verfahren_zuletzt = "amg"
 
     def __init__(
         self,
@@ -373,6 +381,80 @@ class AmgLoeser:
             if nahnullraum is not None:
                 summe += int(np.asarray(nahnullraum).nbytes)
         return summe
+
+
+LOESUNGSARTEN = ("zustand", "adjungiert")
+
+
+@dataclass(frozen=True)
+class Loesungsbericht:
+    """Was eine einzelne Loesung fuer das Verlaufsprotokoll hinterlaesst.
+
+    `verfahren` ist das, mit dem **diese** Loesung gerechnet wurde ("direkt",
+    "amg" oder "mehrgitter"); nach einem Rueckfall des Mehrgitters "amg".
+    `iterationen` sind die CG-Schritte, `None` beim direkten Loeser.
+    `rueckfall` ist der Grund, wenn **diese** Loesung den Rueckfall des
+    Mehrgitters auf AMG ausgeloest hat, sonst `None` -- auch fuer die weiteren
+    Loesungen derselben Matrix, die danach schon mit AMG rechnen.
+    """
+
+    art: str
+    verfahren: str | None
+    iterationen: int | None
+    rueckfall: str | None
+
+
+class Mitschrift:
+    """Huelle um einen Loeser, die jede Loesung als `Loesungsbericht` mitschreibt.
+
+    Anlass: Rueckfaelle des Mehrgitters standen nur am Loeser, der je
+    Iteration neu entsteht und danach verschwindet (Plan Multigrid, vor
+    Stufe 3). Die Huelle aendert an der Rechnung nichts; sie liest nach jeder
+    Loesung `verfahren_zuletzt`, `iterationen` und `rueckfaelle` ab.
+
+    Ein Rueckfall wird der Loesung zugeschrieben, waehrend der `rueckfaelle`
+    gestiegen ist. Loeser ohne diese Angabe (direkt, AMG) fallen nie zurueck.
+    `als` gibt eine Huelle um denselben Loeser mit anderer Art und derselben
+    Liste -- so teilen Zustand und Adjungierte eine Faktorisierung, wie es das
+    Konzept verlangt, und werden doch getrennt gezaehlt.
+    """
+
+    def __init__(self, loeser, art: str, eintraege: list[Loesungsbericht]) -> None:
+        if art not in LOESUNGSARTEN:
+            raise ValueError(
+                f"Unbekannte Art der Lösung '{art}'. Möglich sind {', '.join(LOESUNGSARTEN)}."
+            )
+        self.roh = loeser
+        self.art = art
+        self.eintraege = eintraege
+
+    def als(self, art: str) -> Mitschrift:
+        """Dieselbe Huelle fuer eine andere Art von Loesung."""
+        return Mitschrift(self.roh, art, self.eintraege)
+
+    def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
+        vorher = getattr(self.roh, "rueckfaelle", 0)
+        u = self.roh.solve(rechte_seite, start=start)
+        gestiegen = getattr(self.roh, "rueckfaelle", 0) > vorher
+        iterationen = getattr(self.roh, "iterationen", None)
+        self.eintraege.append(
+            Loesungsbericht(
+                art=self.art,
+                verfahren=getattr(self.roh, "verfahren_zuletzt", None),
+                iterationen=None if iterationen is None else int(iterationen),
+                rueckfall=getattr(self.roh, "rueckfallgrund", None) if gestiegen else None,
+            )
+        )
+        return u
+
+    def __getattr__(self, name: str):
+        # Nur fuer Namen, die die Huelle selbst nicht hat (`speicher_bytes`,
+        # `residuum`, ...): Wer den Loeser abfragt, soll keinen Unterschied
+        # merken. `roh` selbst nie weiterreichen, sonst laeuft eine halb
+        # gebaute Huelle (Kopieren) in eine Endlosschleife.
+        if name == "roh":
+            raise AttributeError(name)
+        return getattr(self.roh, name)
 
 
 def starrkoerpermoden(knotenkoordinaten: np.ndarray) -> np.ndarray:

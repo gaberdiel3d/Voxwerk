@@ -469,6 +469,10 @@ class TestFortsetze:
         haupt(["fortsetze", str(projekt / "lauf.yaml"), "--iterationen", "7", "--still"])
         zeilen = lies_verlauf(projekt / "ergebnis" / "verlauf.jsonl")
         assert [z["iteration"] for z in zeilen] == list(range(7))
+        # Die Summe der Rückfälle kommt über den Checkpoint mit; ohne ihn
+        # stünde ab Iteration 4 `null` (unbekannt).
+        assert [z["rueckfaelle_zustand_bisher"] for z in zeilen] == [0] * 7
+        assert {z["verfahren"] for z in zeilen} == {"direkt"}
 
     def test_ein_fehlender_checkpoint_wird_gemeldet(self, projekt, capsys):
         assert haupt(["fortsetze", str(projekt / "lauf.yaml")]) != 0

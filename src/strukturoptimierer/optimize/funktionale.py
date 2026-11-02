@@ -27,6 +27,8 @@ from strukturoptimierer.design.stufen import Entwurfskette
 from strukturoptimierer.fem.loeser import (
     GRENZE_DIREKT_NDOF,
     STANDARD_TOLERANZ,
+    Loesungsbericht,
+    Mitschrift,
     Vorkonditionierer,
     Warmstart,
     starrkoerpermoden,
@@ -91,6 +93,11 @@ class Iterationswerte:
     # schon zurueckgerechnet.
     festigkeit: tuple = ()
     d_festigkeit: tuple = ()
+
+    # Jede Loesung dieser Auswertung in ihrer Reihenfolge: erst die
+    # Zustaende je Lastfall, dann die Adjungierten. Fuer das
+    # Verlaufsprotokoll (Verfahren, CG-Schritte, Rueckfaelle).
+    loesungen: tuple[Loesungsbericht, ...] = ()
 
     @property
     def hoechste_auslastung(self) -> float:
@@ -175,6 +182,13 @@ class Funktionale:
                 "Festigkeitsbedingungen -- je Lastfall gehört genau eine dazu."
             )
         self.bedingungen = list(bedingungen) if bedingungen is not None else []
+        # Die Loesungen der laufenden Auswertung; `auswerten` legt je Aufruf
+        # eine neue Liste an, `_mitschreiben` haengt daran an.
+        self._mitschrift: list[Loesungsbericht] = []
+
+    def _mitschreiben(self, loeser, art: str = "zustand") -> Mitschrift:
+        """Der Loeser in einer Huelle, die jede Loesung fuer das Protokoll festhaelt."""
+        return Mitschrift(loeser, art, self._mitschrift)
 
     @property
     def n_aktiv(self) -> int:
@@ -221,6 +235,7 @@ class Funktionale:
             )
         else:
             loeser = self._vorkonditionierer.fuer(matrix)
+        loeser = self._mitschreiben(loeser)
         loesungen = []
         for nummer, f in enumerate(kraefte):
             start = None if self.warmstart is None else self.warmstart.start("zustand", nummer)
@@ -281,9 +296,14 @@ class Funktionale:
         # Faktorisierung ist der teure Teil der Iteration.
         kraefte = [lastfall.kraft_N for lastfall in self.lastfaelle]
         gewichte = np.array([lastfall.gewicht for lastfall in self.lastfaelle])
+        mitschrift: list[Loesungsbericht] = []
+        self._mitschrift = mitschrift
         loeser, loesungen, nachgiebigkeit, d_dichte = self._zustand(
             dichte, kraefte, gewichte, strafexponent
         )
+        if isinstance(loeser, Mitschrift):
+            # Dieselbe Faktorisierung, ab hier als Adjungierte gezaehlt.
+            loeser = loeser.als("adjungiert")
         festigkeit: tuple = ()
         d_festigkeit: tuple = ()
         ableitungen: list = []
@@ -324,4 +344,5 @@ class Funktionale:
             grauanteil=grauanteil(rho_quer),
             festigkeit=festigkeit,
             d_festigkeit=d_festigkeit,
+            loesungen=tuple(mitschrift),
         )

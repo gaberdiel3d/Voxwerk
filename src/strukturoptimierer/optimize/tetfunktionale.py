@@ -122,7 +122,7 @@ class TetFunktionale(Funktionale):
         skalierung = self.abbildung.mittel(s_punkte)
 
         matrix = self.tetoperator.zusammenbauen(skalierung)
-        loeser = self._tet_vorkonditionierer.fuer(matrix)
+        loeser = self._mitschreiben(self._tet_vorkonditionierer.fuer(matrix))
 
         loesungen = []
         for nummer, f in enumerate(kraefte):

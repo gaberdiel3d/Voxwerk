@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from strukturoptimierer.design.stufen import HeavisideProjektion
-from strukturoptimierer.fem.loeser import Warmstart
+from strukturoptimierer.fem.loeser import Loesungsbericht, Warmstart
 from strukturoptimierer.optimize.funktionale import Funktionale, Iterationswerte
 from strukturoptimierer.optimize.optimierer import (
     BEWEGUNGSGRENZE,
@@ -183,9 +183,76 @@ class Protokollzeile:
     beta: float
     sekunden: float
 
+    # **Der Loeser dieser Iteration** (Plan Multigrid, vor Stufe 3): Rueckfaelle
+    # des Mehrgitters auf AMG standen sonst nur am Loeser, der nach der
+    # Iteration verschwindet. Die Voreinstellungen gelten nur fuer Zeilen, die
+    # ohne Auswertung entstehen (Tests, Berichte aelterer Laeufe); die
+    # Schleife setzt alle Felder. Bedeutung:
+    #
+    # * `verfahren`: womit die letzte Loesung der Iteration rechnete
+    #   ("direkt", "amg", "mehrgitter").
+    # * `cg_zustand`, `cg_adjungiert`: CG-Schritte je Lastfall, `None` beim
+    #   direkten Loeser; leer ohne Festigkeitsbedingung (keine Adjungierte).
+    # * `rueckfaelle_zustand`, `rueckfaelle_adjungiert`: Loesungen dieser
+    #   Iteration, die den Rueckfall ausgeloest haben; `rueckfallgrund` dazu.
+    # * `..._bisher`: aufsummiert seit Iteration 0, einschliesslich dieser.
+    #   `None` heisst **unbekannt** -- ein Lauf, der aus einem Checkpoint
+    #   ohne diese Angabe fortsetzt; dann bleiben nur die Zahlen je Iteration.
+    verfahren: str | None = None
+    cg_zustand: tuple[int | None, ...] = ()
+    cg_adjungiert: tuple[int | None, ...] = ()
+    rueckfaelle_zustand: int = 0
+    rueckfaelle_adjungiert: int = 0
+    rueckfallgrund: str | None = None
+    rueckfaelle_zustand_bisher: int | None = None
+    rueckfaelle_adjungiert_bisher: int | None = None
+
     def als_json(self) -> str:
         """Die Zeile als JSON, wie sie in `verlauf.jsonl` steht."""
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
+
+
+def loeserfelder(loesungen: Sequence[Loesungsbericht]) -> dict[str, Any]:
+    """Die Loeserfelder einer Protokollzeile aus den Loesungen einer Auswertung.
+
+    Ohne die Summen "bisher": Die fuehrt die Schleife, weil sie ueber die
+    Iterationen reichen.
+    """
+    zustand = [b for b in loesungen if b.art == "zustand"]
+    adjungiert = [b for b in loesungen if b.art == "adjungiert"]
+    gruende = [b.rueckfall for b in loesungen if b.rueckfall is not None]
+    return {
+        "verfahren": loesungen[-1].verfahren if loesungen else None,
+        "cg_zustand": tuple(b.iterationen for b in zustand),
+        "cg_adjungiert": tuple(b.iterationen for b in adjungiert),
+        "rueckfaelle_zustand": sum(b.rueckfall is not None for b in zustand),
+        "rueckfaelle_adjungiert": sum(b.rueckfall is not None for b in adjungiert),
+        # Hoechstens einer je Iteration: Der Loeser bleibt nach dem Rueckfall
+        # bei AMG. Stehen doch mehrere da, werden alle genannt.
+        "rueckfallgrund": "; ".join(gruende) if gruende else None,
+    }
+
+
+def _pruefe_rueckfaelle_bisher(
+    rueckfaelle_bisher: tuple[int, int] | None, erste_iteration: int
+) -> tuple[int, int] | None:
+    """Der Startwert der Summen: (0, 0) frisch, aus dem Checkpoint, oder unbekannt."""
+    if rueckfaelle_bisher is None:
+        return (0, 0) if erste_iteration == 0 else None
+    werte = tuple(rueckfaelle_bisher)
+    if len(werte) != 2 or not all(
+        isinstance(w, (int, np.integer)) and not isinstance(w, bool) and w >= 0 for w in werte
+    ):
+        raise ValueError(
+            "Die bisherigen Rückfälle des Lösers müssen zwei ganze Zahlen ab 0 sein "
+            f"(Zustand, Adjungierte), angegeben ist {rueckfaelle_bisher}."
+        )
+    if erste_iteration == 0:
+        raise ValueError(
+            f"Ein Lauf ab Iteration 0 hat keine bisherigen Rückfälle, angegeben sind "
+            f"{rueckfaelle_bisher}. Die Angabe gehört zu einer Fortsetzung."
+        )
+    return (int(werte[0]), int(werte[1]))
 
 
 @dataclass
@@ -212,6 +279,10 @@ class Ergebnis:
 
     # Eine je Lastfall, leer wenn ohne Festigkeitsbedingung gerechnet wurde.
     festigkeit: tuple = ()
+
+    # Rueckfaelle des Loesers seit Iteration 0 (Zustand, Adjungierte), wie
+    # in der letzten Protokollzeile; `None` heisst unbekannt.
+    rueckfaelle_bisher: tuple[int, int] | None = None
 
 
 # Vorsilbe fuer die Felder des Optimiererzustands in der Datei. Ohne sie waere
@@ -254,6 +325,13 @@ class Checkpoint(NamedTuple):
     unbekannt" (ältere Datei) muss erkennbar bleiben.
     """
 
+    rueckfaelle_bisher: tuple[int, int] | None = None
+    """Rückfälle des Lösers seit Iteration 0 (Zustand, Adjungierte), oder `None`.
+
+    `None` bei einer älteren Datei: Die Fortsetzung schreibt die Summen dann
+    als unbekannt ins Protokoll, statt still bei null anzufangen.
+    """
+
     def passt_zu(self, kennung: dict[str, str]) -> list[str]:
         """Welche Angaben der Kennung nicht uebereinstimmen.
 
@@ -278,6 +356,7 @@ def schreibe_checkpoint(
     kennung: dict[str, str] | None = None,
     normierungen: np.ndarray | None = None,
     warmstart: Warmstart | None = None,
+    rueckfaelle_bisher: tuple[int, int] | None = None,
 ) -> None:
     """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann.
 
@@ -316,6 +395,9 @@ def schreibe_checkpoint(
     `GRENZE_DIREKT_NDOF`, und der direkte Loeser ignoriert Startvektoren.
     Sie kosten Platz -- je Lastfall und je Bedingung ein Feld ueber alle
     Freiheitsgrade, bei 318 000 Elementen rund 8 MB das Stueck.
+
+    **Die Summe der Loeser-Rueckfaelle** gehoert nicht zur Rechnung, aber zum
+    Verlaufsprotokoll: Ohne sie finge die Fortsetzung dort wieder bei null an.
     """
     pfad = Path(datei)
     pfad.parent.mkdir(parents=True, exist_ok=True)
@@ -329,6 +411,8 @@ def schreibe_checkpoint(
         felder.update(
             {f"{WARMSTART_VORSILBE}{name}": feld for name, feld in warmstart.felder().items()}
         )
+    if rueckfaelle_bisher is not None:
+        felder["rueckfaelle_bisher"] = np.asarray(rueckfaelle_bisher, dtype=np.int64)
     np.savez(
         pfad,
         x=np.asarray(x, dtype=np.float64),
@@ -344,8 +428,8 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
 
     Aeltere Dateien ohne Bezugswert liefern `None`, solche ohne
     Optimiererzustand oder Kennung ein leeres Verzeichnis, solche ohne die
-    Normierungen der Festigkeitsbedingung oder ohne Warmstartvektoren
-    ebenfalls `None`. Der Lauf bildet
+    Normierungen der Festigkeitsbedingung, ohne Warmstartvektoren oder ohne
+    die Summe der Loeser-Rueckfaelle ebenfalls `None`. Der Lauf bildet
     das dann neu, wie bisher -- nur eben nicht bitgenau, und ohne Pruefung der
     Aufgabe.
     """
@@ -370,6 +454,11 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
             for name in daten.files
             if name.startswith(WARMSTART_VORSILBE)
         }
+        rueckfaelle = (
+            tuple(int(n) for n in daten["rueckfaelle_bisher"])
+            if "rueckfaelle_bisher" in daten.files
+            else None
+        )
         return Checkpoint(
             x=np.array(daten["x"], dtype=np.float64),
             iteration=int(daten["iteration"]),
@@ -378,6 +467,7 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
             kennung=kennung,
             warmstart=Warmstart.aus_feldern(warm) if warm else None,
             normierungen=normierungen,
+            rueckfaelle_bisher=rueckfaelle,  # type: ignore[arg-type]
         )
 
 
@@ -654,6 +744,7 @@ def optimiere(
     checkpoint_alle: int = 10,
     kennung: dict[str, str] | None = None,
     rueckmeldung: Callable[[Protokollzeile], None] | None = None,
+    rueckfaelle_bisher: tuple[int, int] | None = None,
 ) -> Ergebnis:
     """Faehrt die SIMP-Schleife bis zur festen Iterationsgrenze.
 
@@ -676,8 +767,13 @@ def optimiere(
         checkpoint_alle: Wie oft der Checkpoint geschrieben wird.
         rueckmeldung: Wird nach jeder Iteration mit der Protokollzeile gerufen
             -- fuer Fortschrittsanzeigen.
+        rueckfaelle_bisher: Beim Fortsetzen die Summe der Loeser-Rueckfaelle
+            (Zustand, Adjungierte) aus dem Checkpoint. Ohne Angabe beginnt ein
+            frischer Lauf bei (0, 0); eine Fortsetzung schreibt die Summen dann
+            als unbekannt (`null`) ins Protokoll.
     """
     k = konstanten if konstanten is not None else Konstanten()
+    bisher = _pruefe_rueckfaelle_bisher(rueckfaelle_bisher, erste_iteration)
     if not 0.0 < ziel_volumenanteil <= 1.0:
         raise ValueError(
             f"Der Zielvolumenanteil muss zwischen 0 und 1 liegen, angegeben ist "
@@ -763,6 +859,12 @@ def optimiere(
             x = neu
             geschafft = iteration - erste_iteration + 1
 
+            angaben = loeserfelder(werte.loesungen)
+            if bisher is not None:
+                bisher = (
+                    bisher[0] + angaben["rueckfaelle_zustand"],
+                    bisher[1] + angaben["rueckfaelle_adjungiert"],
+                )
             zeile = Protokollzeile(
                 iteration=iteration,
                 nachgiebigkeit=werte.nachgiebigkeit,
@@ -773,6 +875,9 @@ def optimiere(
                 strafexponent=p,
                 beta=k.beta(iteration),
                 sekunden=time.perf_counter() - beginn,
+                rueckfaelle_zustand_bisher=None if bisher is None else bisher[0],
+                rueckfaelle_adjungiert_bisher=None if bisher is None else bisher[1],
+                **angaben,
             )
             protokoll.append(zeile)
             if schreiber is not None:
@@ -790,6 +895,7 @@ def optimiere(
                     kennung,
                     _normierungen_von(funktionale),
                     funktionale.warmstart,
+                    bisher,
                 )
 
     finally:
@@ -806,6 +912,7 @@ def optimiere(
             kennung,
             _normierungen_von(funktionale),
             funktionale.warmstart,
+            bisher,
         )
 
     # Der zurueckgegebene Zustand gehoert zum letzten Entwurf, nicht zum
@@ -837,4 +944,5 @@ def optimiere(
         bezug=bezug,
         optimiererzustand=treiber.zustand(),
         festigkeit=werte.festigkeit,
+        rueckfaelle_bisher=bisher,
     )

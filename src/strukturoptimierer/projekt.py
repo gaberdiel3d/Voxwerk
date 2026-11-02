@@ -553,6 +553,8 @@ def rechne_projekt(
             # ab -- seit der Loeser mit der vorigen Loesung startet, haengt
             # er an der Vorgeschichte der Verschiebungsfelder.
             warmstartvektoren=None if fortsetzung is None else fortsetzung.warmstart,
+            # Nur fuer das Verlaufsprotokoll: die Summe der Loeser-Rueckfaelle.
+            rueckfaelle_bisher=None if fortsetzung is None else fortsetzung.rueckfaelle_bisher,
             # Nur mit Bedingung: Ein unbeschraenkter Lauf hat keine, und die
             # Normierungen eines Checkpoints wuerden dann nicht passen.
             normierungen=(

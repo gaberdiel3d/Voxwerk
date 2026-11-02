@@ -222,6 +222,7 @@ def fuehre_lauf_aus(
     warmstart: bool = True,
     warmstartvektoren: Warmstart | None = None,
     hierarchie_halten: bool = False,
+    rueckfaelle_bisher: tuple[int, int] | None = None,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
@@ -264,6 +265,8 @@ def fuehre_lauf_aus(
             beginnt eine Fortsetzung kalt und folgt dem durchgehenden Lauf
             **nicht** bitgenau -- der Pfad haengt mit dem Warmstart an der
             Vorgeschichte der Verschiebungsfelder, nicht nur an `x`.
+        rueckfaelle_bisher: Die Summe der Loeser-Rueckfaelle aus einem
+            Checkpoint, nur fuer das Verlaufsprotokoll (siehe `optimiere`).
 
         Die uebrigen Argumente stehen bei den Funktionen, an die sie
         durchgereicht werden.
@@ -295,6 +298,7 @@ def fuehre_lauf_aus(
         checkpoint_alle=checkpoint_alle,
         kennung=kennung,
         rueckmeldung=rueckmeldung,
+        rueckfaelle_bisher=rueckfaelle_bisher,
     )
     return Laufergebnis(
         aufgabe=aufgabe,
