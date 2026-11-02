@@ -2392,7 +2392,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
 | Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
 | ~~Unterbefehl `fortsetze` für die Kommandozeile~~ | **erledigt**, der Befehl gibt es samt bitgenauem Checkpoint (siehe oben, 13.10.2026). Die Zeile stand noch offen da und ist bei der Durchsicht am 19.10.2026 aufgefallen -- zum zweiten Mal dieselbe Art Fund wie am 13.10. |
-| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau, wählbar mit `verfahren="mehrgitter"`, Standard AMG) fertig 02.11.2026; **Stufe 3 gemessen 02.11.2026:** Laufzeit 49,6 % des AMG-Laufs, c −0,034 %, 0 Rückfälle, Auslastung des Nachweises −2,27 % (Kriterium ±0,9 % verfehlt, Entwurf oder Netz nicht getrennt); Standard bleibt AMG bis zur Entscheidung des Nutzers |
+| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau, wählbar mit `verfahren="mehrgitter"`, Standard AMG) fertig 02.11.2026; **Stufe 3 gemessen 02.11.2026:** Laufzeit 49,6 % des AMG-Laufs, c −0,034 %, 0 Rückfälle, Auslastung des Nachweises −2,27 % (Kriterium ±0,9 % verfehlt, Entwurf oder Netz nicht getrennt; **danach geklärt:** mit Netzstreuung vereinbar, Kriterium zu eng, Abschnitt „Streuung des Nachweises und Restprofil“); Standard bleibt AMG bis zur Entscheidung des Nutzers |
 | ~~Aufteilung der heutigen Iteration messen, dabei MMA bei 270.525 Variablen~~ | **erledigt 01.11.2026**, `spikes/iteration_profil.py` | MMA kostet 1,5 bis 1,9 s je Iteration (2,5 bis 3,1 %), kein Hebel. Gesamte Aufteilung im Abschnitt „Profil einer 1-mm-Iteration“ |
 
 ---
@@ -5122,3 +5122,113 @@ anderer Lauf.
 
 Standard auf „mehrgitter" umstellen (Änderung der M0-Entscheidung, nur mit Zustimmung des Nutzers) und vorher
 die Auslastung klären: Entwurf oder Netz.
+
+## Streuung des Nachweises und Restprofil des Mehrgitters (02.11.2026)
+
+Anlass: Stufe 3 hatte die Auslastung verfehlt (−2,27 % bei ±0,9 %), und der „Rest" je Iteration wuchs im
+Mehrgitter-Lauf von 15 auf 19 s. Skripte: `spikes/nachweis_streuung.py` und `spikes/rest_profil.py`
+(Interpreter `so_pardiso_venv`). Produktcode unverändert. Rohdaten im Scratchpad gehen verloren; die
+Zahlen stehen hier.
+
+### A: Netzstreuung gegen Entwurfseffekt
+
+Weg des Produktlaufs (`baue_aufgabe`, `fertiges_netz` aus `dichtefeld.npz`, `nachweis_am_netz`, Kante 2 mm,
+PARDISO, gleiche Lagerregel und Vorschrift). 4 frische Nachweise je Entwurf, nacheinander, abwechselnd.
+
+| Entwurf | Auslastung (4 Werte) | Mittel | Min–Max | Std rel. | c Mittel ± Std |
+|---|---|---:|---|---:|---|
+| AMG-Lauf (01.11.) | 0,05586 / 0,05479 / 0,05515 / 0,05510 | 0,05522 | 0,05479–0,05586 | 0,82 % | 9,0301 ± 0,0020 |
+| Mehrgitter-Lauf (02.11.) | 0,05568 / 0,05556 / 0,05536 / 0,05503 | 0,05541 | 0,05503–0,05568 | 0,51 % | 9,0277 ± 0,0062 |
+
+- **Gemessen, Kette deterministisch:** das neu gebaute STL ist in allen 8 Läufen SHA-256-gleich mit dem
+  `ergebnis.stl` des jeweiligen Laufs, die Vergröberung je Entwurf gleich. Die Streuung entsteht allein in
+  fTetWild.
+- **Urteil nach der vorab festgelegten Regel:** Die Bereiche überlappen (der MG-Bereich liegt ganz im AMG-Bereich),
+  die Differenz ist **mit Netzstreuung vereinbar**. Die Mittel liegen 0,00018 auseinander (MG +0,33 %), weniger als
+  die größere einfache Standardabweichung (0,00045). Nur zur Einordnung: Welch-t p = 0,52, Mann-Whitney p = 0,69.
+- **Grenzen:** n = 4 je Entwurf (Standardabweichung nur auf Faktor 0,6 bis 3,7 genau); Unterschiede unter etwa
+  1 % sind so weder nachweisbar noch auszuschließen; ein Bauteil, eine Kante.
+- **Offen:** Der Lauf-Wert des AMG-Entwurfs (0,05642 aus dem Produktlauf) liegt über allen 4 frischen AMG-Werten
+  (2,7 Standardabweichungen über deren Mittel). Ob das ein seltener Ausreißer ist oder die Streuung breiter als
+  n = 4 zeigt, ist nicht geklärt. Alle 10 Werte zusammen liegen zwischen 0,05479 und 0,05642 (etwa 3 %).
+- **Folgerung:** Das Kriterium „±0,9 % an einem einzelnen Nachweis" aus Stufe 3 war **zu eng**: schon innerhalb
+  eines Entwurfs streuen Einzelwerte über 1,9 %. Die Stufe-3-Auslastungszeile bleibt formal „verfehlt" (das
+  Kriterium wurde nicht nachträglich geändert), ist aber **erklärt**; für künftige Vergleiche gilt der Vergleich
+  von Mittelwerten mehrerer Nachweise oder ein Band (Vorschlag, nicht festgelegt).
+- Die Nachgiebigkeit streut viel weniger (Std 0,02 bis 0,07 %). Dauer je Nachweis 570 bis 753 s, Arbeitssatz 16,3
+  bis 19,0 GB.
+- **Auffällig:** Das Maximum der Auslastung liegt in allen 8 Läufen **am Rand der Ausnahmezone eines Lagers**
+  (5-mal Lager 1, 3-mal Lager 2; Abstand zur Lagerachse 5,51 bis 5,78 mm, also 0,01 bis 0,28 mm außerhalb von
+  Lagerradius 2,5 mm + Zone 3 mm). Die Lage entlang der Achse springt von Netz zu Netz. Die Auslastung misst damit
+  vor allem, welches Tetraeder gerade noch außerhalb der Zone liegt (Vermutung, nicht gemessen; angenommen ist,
+  dass die Zone vom Zylindermantel aus gemessen wird). **Das betrifft die Aussagekraft der Kennzahl, nicht nur
+  ihre Streuung** und gehört zur Eichung der Vorschrift (Punkt 6 der Liste).
+
+### B: Der Rest einer Mehrgitter-Iteration (Mittel zweier Messungen, s)
+
+Messweise von `iteration_profil.py` mit `verfahren="mehrgitter"` (nur im Prozess), je Zustand ein Prozess mit 7
+Iterationen, erste verworfen, n = 6. Früh und Mitte stammen aus der **AMG-Trajektorie**, der späte Zustand ist
+Iteration 150 des Mehrgitter-Laufs (ein Checkpoint bei 140 existiert nicht).
+
+| Posten | früh (p 1, β 1) | Mitte (p 3, β 4) | spät (p 3, β 16) |
+|---|---:|---:|---:|
+| Kette vorwärts (davon Brücke) | 2,13 (2,02) | 1,99 (1,88) | 1,97 (1,87) |
+| FE-Aufbau | 1,10 | 1,14 | 1,11 |
+| Mehrgitter-Aufbau (Galerkin / Lanczos) | 2,74 (1,45 / 1,04) | 2,73 | 2,74 |
+| Lösen Zustand (CG-Schritte) | 3,44 (6) | 7,42 (13,2) | 8,32 (14,7) |
+| Lösen Adjungierte (CG-Schritte) | 1,88 (3,2) | 2,97 (5,2) | 1,24 (2,0) |
+| Kette rückwärts (davon Brücke) | 9,54 (9,33) | 9,56 (9,34) | 9,64 (9,43) |
+| MMA | 1,47 | 2,81 | 1,79 |
+| Festigkeit ohne Lösen | 0,39 | 0,39 | 0,39 |
+| Nachgiebigkeit + Ableitung, gc, Protokoll | je < 0,1 | | |
+| **Iteration ungestört** | 22,76 | 29,22 | 27,11 |
+| **Rest** (Iteration − Aufbau − Lösen) | 14,6 / 14,8 | 15,9 / 16,0 | 14,8 / 15,1 |
+
+- **Die Brücke rückwärts mit 9,3 bis 9,4 s ist der größte Einzelposten** und in allen Zuständen gleich;
+  `_normierter_anteil` wird in allen drei Zuständen exakt 9.918-mal je Iteration aufgerufen, die Kandidatenzahl
+  hängt nicht vom Entwurf ab. Subnormale Zahlen spielen keine Rolle (0 von 665 Mio. Werten; mit DAZ/FTZ gleiche
+  Zeit). Speicherbereinigung unter 0,05 s, Speicherdruck kein Faktor (9 bis 13 GB frei).
+- **Die Mitte ist um etwa 1,2 s teurer wegen der MMA** (subsolv 2,75 s statt 1,4 bis 1,7 s); das erklärt den
+  Anstieg zwischen Iteration 0–9 und 40–74.
+- **Das Wachstum des Rests auf 18,9 s im Lauf ist kein Merkmal des späten Entwurfs:** bei ruhigem Rechner kostet
+  der späte Zustand 14,8 bis 15,1 s. Im Lauf sprang die Zeit **ab Iteration 111 plötzlich** bei unverändertem p
+  und β, und **auch die Löserposten wurden teurer** (Aufbau 2,90 → 3,55 s, +23 %; Kosten je CG-Schritt 0,60 →
+  0,79 s, +32 %; Rest 16,2 → 19,0 s, +18 %). Das passt zu einer Ursache außerhalb der Rechnung. **Was es war, ist
+  nicht geklärt;** für die Laufzeit gibt es keine Lastdaten.
+- Folge für Stufe 3: Der Zeitvergleich 49,6 % ist damit eher **pessimistisch** für das Mehrgitter, wenn der Sprung
+  ab 111 externe Last war (nicht belegt). Der frühere Satz „der Rest wächst von 15 auf 19 s" ist hiermit
+  eingeschränkt.
+- Auffällig: Seitenfehler 3,7 bis 5,8 Mio. je Iteration (15 bis 24 GB neu eingeblendeter Speicher, wächst mit den
+  CG-Schritten); die Zeitkosten sind nicht gemessen.
+- Falle im Werkzeug: In der Tabelle von `iteration_profil.py` enthält „Rest der Auswertung" beim Mehrgitter
+  fälschlich den Mehrgitter-Aufbau (2,74 s), weil nur „AMG Aufbau" abgezogen wird. Hier korrigiert; der Spike selbst
+  ist nicht geändert.
+
+### Hebel für den Rest (alle Gewinne Schätzungen, nichts umgesetzt)
+
+| Posten | Zeit | Hebel | Schätzung | Haken |
+|---|---:|---|---|---|
+| Brücke rückwärts | 9,3 s | Gewichte je Verschiebung zusammenfassen (Σ_k shift_v(nt·W_k) = shift_v(nt·ΣW_k)) und über alle Schichten vorweg bündeln; bleibt je Schicht und Adjungierter bei ~160 Verschiebe-Additionen; Zwischenspeicher gut 400 MB | 9,3 → 2 bis 4 s, also 5 bis 7 s je Iteration (20 bis 25 %) | nicht bitgleich (andere Summationsreihenfolge); Bitgleichheit ist im Code ausdrücklich gefordert → Entscheidung des Nutzers; Gradiententest Pflicht |
+| Mehrgitter-Aufbau | 2,7 s | Lanczos (1,03 s): λ_max der Vorgängeriteration als Start oder weniger Schritte; Galerkin (1,45 s): Puffer wiederverwenden | −0,5 bis −0,8 s und −0,3 bis −0,5 s | zu kleines λ_max macht Tschebyschow instabil, braucht Prüfung |
+| Brücke vorwärts | 1,9 s | Paare einer Richtung als 2D-Feld bündeln | 1,9 → 0,7 bis 1,0 s | auch nicht bitgleich; Reihenfolge ist bewusst festgelegt |
+| MMA | 1,5 bis 2,8 s | innere Iterationen messen (nicht gemessen), Warmstart der dualen Variablen | höchstens −1 s, unsicher | Fremdcode (pyMOTO subsolv) |
+| FE-Aufbau | 1,1 s | schablonenweise über Verschiebungen des s-Gitters oder Zwischenfeld (1,5 GB) wiederverwenden | −0,4 bis −0,7 s | |
+
+Zusammen grob 7 bis 10 s von etwa 15 s Rest (Schätzung).
+
+### Durchsicht
+
+1. **Analyse.** Aus „Auslastung verfehlt, Ursache offen" ist „mit Netzstreuung vereinbar, Kriterium zu eng" geworden
+   (gemessen, n = 4). Der Befund „Rest wächst" gilt nicht unbesehen: er kam zum größten Teil von einer Verlangsamung
+   ab Iteration 111 (Ursache offen). Die Auslastung als Kennzahl hängt an der Zonengrenze (Vermutung).
+2. **Aufräumen.** Zwei neue Spikes (Ruff sauber); `rest_profil.py` und `iteration_profil.py` überschneiden sich in
+   der Messweise, Entscheidung in Stufe 4 mit den übrigen Spikes.
+3. **Optimierung.** Nichts geändert; die Hebel sind Schätzungen.
+4. **Richtigkeit.** Kein Produktcode, daher kein pytest; Ruff an den Spikes sauber.
+
+### Entscheidungen, die anstehen
+
+- Standard auf `"mehrgitter"` umstellen (Änderung der M0-Entscheidung): Stufe 3 erfüllt Laufzeit, c, Nachweis-c und
+  binäre Zellen, die Auslastung ist erklärt.
+- Brücken-Rückwärtsweg: Bitgleichheit aufgeben für 20 bis 25 % je Iteration?
+- Iterationszahl (letzte 40 Iterationen bringen 0,17 % in c).
