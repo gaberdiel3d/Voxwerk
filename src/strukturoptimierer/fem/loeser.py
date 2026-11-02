@@ -76,6 +76,28 @@ HOECHSTALTER = 5
 # Iteration neu bauen, bei genau 1 schon das Rauschen.
 KRYLOV_ANSTIEG = 1.3
 
+# **Wie viele CG-Schritte eine gehaltene Hierarchie hoechstens bekommt**, als
+# Vielfaches der Krylov-Zahl nach frischem Aufbau. `KRYLOV_ANSTIEG` greift
+# erst **nach** dem Loesen; das Loesen selbst war bis dahin nur durch
+# `STANDARD_MAXIT` begrenzt. Gemessen im vollen 1-mm-Lauf (150 Iterationen,
+# `ergebnisse/amg_150_*_verlauf.jsonl`): gehalten 16.827 s gegen 12.505 s
+# frisch, und 13 Ausreisser trugen 7.036 s davon -- vor allem die
+# Iterationen direkt nach den beta-Spruengen (2.059 s, 1.610 s, 1.002 s;
+# ein CG-Schritt kostet dort rund 0,95 s). An einem Kragbalken nachgestellt
+# (15.717 Freiheitsgrade, Suchtoleranz 1e-4, glattes Feld -> 0/1-Feld):
+# frisch 13 Schritte, mit der alten Hierarchie 1.304 -- und es **kommt an**,
+# der Rueckfall in `_ueberwache` greift also nie, es ist nur hundertmal so
+# teuer. Mit dem Deckel kostet ein Fehlschlag hoechstens drei Krylov-Zahlen,
+# danach baut der Rueckfall frisch.
+#
+# 3 laesst den gemessenen Anstieg bis HOECHSTALTER (27 -> 36, Faktor 1,33)
+# mit Abstand zu; ueber 1,3 hinaus baut `KRYLOV_ANSTIEG` ohnehin beim
+# naechsten Mal neu. Die Untergrenze haelt sehr kleine Krylov-Zahlen (ein
+# guter Startvektor braucht manchmal zwei Schritte) davon ab, den Deckel so
+# eng zu machen, dass schon Rauschen ihn reisst.
+DECKEL_FAKTOR = 3.0
+DECKEL_UNTERGRENZE = 30
+
 # **Womit die Optimierung sucht, nicht womit sie nachweist.** Das Konzept
 # fuehrt die Loeser-Toleranz als interne Konstante mit [A] ("Startwerte,
 # M2 stimmt sie ab"). Abgestimmt wurde sie am Bauteil aus `examples`,
@@ -431,7 +453,9 @@ class Vorkonditionierer:
     1. beim ersten Mal,
     2. wenn die Krylov-Zahl `KRYLOV_ANSTIEG`-mal ueber der liegt, die
        direkt nach dem letzten Aufbau noetig war,
-    3. nach `HOECHSTALTER` Verwendungen, als Schranke.
+    3. nach `HOECHSTALTER` Verwendungen, als Schranke,
+    4. sofort, wenn das CG mit gehaltener Hierarchie am Deckel
+       (`DECKEL_FAKTOR`) scheitert -- dann gegen dieselbe Matrix noch einmal.
 
     Dazu auf Verlangen (`frisch=True`) -- das braucht die Schlussrechnung,
     deren Zahlen im Bericht stehen.
@@ -485,6 +509,17 @@ def _ueberwache(vorkonditionierer: Vorkonditionierer, loeser: AmgLoeser) -> None
     echt = loeser.solve
 
     def beobachtet(rechte_seite, start=None):
+        if not loeser.neu_gebaut and vorkonditionierer._krylov_frisch is not None:
+            # **Der Deckel, siehe `DECKEL_FAKTOR`.** Nur fuer die gehaltene
+            # Hierarchie; ohne bekannte Krylov-Zahl nach frischem Aufbau gibt
+            # es keinen Massstab, dann gilt die Grenze des Aufrufers. Ein
+            # gedeckeltes CG, das nicht ankommt, faellt durch die
+            # Residuumpruefung in `AmgLoeser.solve` -- weder scipy noch pyamg
+            # werfen bei `maxiter` selbst -- und landet im Rueckfall unten.
+            loeser._maxit = min(
+                vorkonditionierer._maxit,
+                max(DECKEL_UNTERGRENZE, int(DECKEL_FAKTOR * vorkonditionierer._krylov_frisch)),
+            )
         try:
             u = echt(rechte_seite, start)
         except RuntimeError:
@@ -513,6 +548,9 @@ def _ueberwache(vorkonditionierer: Vorkonditionierer, loeser: AmgLoeser) -> None
             )
             loeser._hierarchie = frisch._hierarchie
             loeser.neu_gebaut = True
+            # Frisch heisst ohne Deckel -- auch fuer die weiteren Loesungen
+            # dieses Loesers (Lastfaelle, Adjungierte).
+            loeser._maxit = vorkonditionierer._maxit
             vorkonditionierer._hierarchie = frisch._hierarchie
             vorkonditionierer._alter = 0
             vorkonditionierer._krylov_frisch = None

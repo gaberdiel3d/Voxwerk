@@ -29,8 +29,11 @@ import pytest
 
 from strukturoptimierer.core.problem import Gitter
 from strukturoptimierer.fem.loeser import (
+    DECKEL_FAKTOR,
+    DECKEL_UNTERGRENZE,
     HOECHSTALTER,
     KRYLOV_ANSTIEG,
+    STANDARD_MAXIT,
     AmgLoeser,
     Vorkonditionierer,
     starrkoerpermoden,
@@ -260,3 +263,112 @@ class TestEineVeralteteHierarchieDarfDenLaufNichtKillen:
         with pytest.raises(RuntimeError, match="Residuum"):
             vor.fuer(matrix).solve(kraft)
         assert vor.aufbauten == 1
+
+
+def _cg_mitschneiden(monkeypatch):
+    """Das echte CG, aber mit Protokoll: welche Grenze, wie viele Schritte."""
+    import scipy.sparse.linalg as sla
+
+    echt = sla.cg
+    aufrufe: list[dict[str, int]] = []
+
+    def protokolliertes_cg(a, b, *args, **kwargs):
+        eintrag = {"maxiter": int(kwargs["maxiter"]), "schritte": 0}
+        aufrufe.append(eintrag)
+        weiter = kwargs.pop("callback", None)
+
+        def zaehle(x):
+            eintrag["schritte"] += 1
+            if weiter is not None:
+                weiter(x)
+
+        return echt(a, b, *args, callback=zaehle, **kwargs)
+
+    monkeypatch.setattr(sla, "cg", protokolliertes_cg)
+    return aufrufe
+
+
+class TestDerGehalteneWegHatEinenDeckel:
+    """Eine gehaltene Hierarchie darf nur wenig mehr kosten als eine frische.
+
+    Gemessen im vollen 1-mm-Lauf (150 Iterationen, `ergebnisse/amg_150_*`):
+    Gehalten 16.827 s gegen 12.505 s frisch. 13 Ausreisser, vor allem direkt
+    nach beta-Spruengen (2.059 s, 1.610 s, 1.002 s), trugen 7.036 s. An
+    einem Kragbalken nachgestellt: Bei der Suchtoleranz 1e-4 braucht das CG
+    mit alter Hierarchie 1.304 Schritte gegen 13 frisch -- und **kommt an**.
+    Es scheitert also nicht einmal, der Rueckfall greift nie; es ist nur
+    hundertmal so teuer.
+    """
+
+    def _gehalten_nach_sprung(self, modell, monkeypatch, toleranz=1e-8):
+        operator, kraft, moden = modell
+        rng = np.random.default_rng(3)
+        vor = Vorkonditionierer(moden, toleranz=toleranz)
+        vor.fuer(_matrix(operator, np.full(operator.nel, 0.5))).solve(kraft)  # baut
+        frisch = vor._krylov_frisch
+        wild = _matrix(operator, np.where(rng.uniform(0, 1, operator.nel) > 0.5, 1.0, 1e-3))
+        aufrufe = _cg_mitschneiden(monkeypatch)
+        loeser = vor.fuer(wild)
+        u = loeser.solve(kraft)
+        return vor, frisch, aufrufe, wild, kraft, u, loeser
+
+    def test_nach_einem_sprung_bricht_das_cg_am_deckel_ab(self, modell, monkeypatch):
+        _, frisch, aufrufe, *_ = self._gehalten_nach_sprung(modell, monkeypatch)
+        deckel = max(DECKEL_UNTERGRENZE, int(DECKEL_FAKTOR * frisch))
+        assert len(aufrufe) == 1, "Der gehaltene Weg sollte genau einmal versucht worden sein."
+        assert aufrufe[0]["maxiter"] == deckel
+        assert aufrufe[0]["schritte"] <= deckel
+
+    def test_danach_wird_genau_einmal_frisch_gebaut(self, modell, monkeypatch):
+        vor, *_ = self._gehalten_nach_sprung(modell, monkeypatch)
+        assert vor.aufbauten == 2
+
+    def test_die_loesung_gilt_der_aktuellen_matrix(self, modell, monkeypatch):
+        *_, wild, kraft, u, _ = self._gehalten_nach_sprung(modell, monkeypatch)
+        rest = np.linalg.norm(wild @ u - kraft) / np.linalg.norm(kraft)
+        assert rest < 1e-7, f"Residuum {rest:.2e}"
+
+    def test_nach_dem_rueckfall_hat_der_loeser_keinen_deckel(self, modell, monkeypatch):
+        """Derselbe Loeser loest danach weiter (Lastfaelle, Adjungierte) -- frisch, ohne Deckel."""
+        *_, loeser = self._gehalten_nach_sprung(modell, monkeypatch)
+        assert loeser.neu_gebaut
+        assert loeser._maxit == STANDARD_MAXIT
+
+    def test_ein_frischer_loeser_hat_keinen_deckel(self, modell):
+        operator, kraft, moden = modell
+        vor = Vorkonditionierer(moden)
+        loeser = vor.fuer(_matrix(operator, np.full(operator.nel, 0.5)))
+        loeser.solve(kraft)
+        assert loeser.neu_gebaut
+        assert loeser._maxit == STANDARD_MAXIT
+
+    def test_der_deckel_liegt_nie_ueber_der_grenze_des_aufrufers(self, modell, monkeypatch):
+        operator, kraft, moden = modell
+        dichte = np.full(operator.nel, 0.5)
+        vor = Vorkonditionierer(moden, maxit=DECKEL_UNTERGRENZE // 2 + 20)
+        vor.fuer(_matrix(operator, dichte)).solve(kraft)
+        aufrufe = _cg_mitschneiden(monkeypatch)
+        vor.fuer(_matrix(operator, dichte)).solve(kraft)
+        assert aufrufe[0]["maxiter"] <= DECKEL_UNTERGRENZE // 2 + 20
+
+    def test_bei_unveraenderter_matrix_bleibt_alles_wie_es_war(self, modell, monkeypatch):
+        operator, kraft, moden = modell
+        matrix = _matrix(operator, np.full(operator.nel, 0.5))
+        frisch = AmgLoeser(matrix, moden).solve(kraft)
+        vor = Vorkonditionierer(moden)
+        vor.fuer(matrix).solve(kraft)
+        aufrufe = _cg_mitschneiden(monkeypatch)
+        for _ in range(3):
+            u = vor.fuer(matrix).solve(kraft)
+        assert vor.aufbauten == 1
+        assert len(aufrufe) == 3
+        assert np.linalg.norm(u - frisch) / np.linalg.norm(frisch) < 1e-6
+
+
+class TestDieDeckelkonstanten:
+    def test_der_faktor_laesst_den_normalen_anstieg_zu(self):
+        """Unter KRYLOV_ANSTIEG wuerde der Deckel schon im Normalbetrieb greifen."""
+        assert DECKEL_FAKTOR > KRYLOV_ANSTIEG
+
+    def test_die_untergrenze_ist_positiv(self):
+        assert DECKEL_UNTERGRENZE >= 1

@@ -4596,3 +4596,72 @@ nicht enthalten.
    Neubau die vorhandenen Spike-Ergebnisse nachlesen.
 3. Geometrischer Multigrid-Löser: bleibt die große Planungsaufgabe; würde Aufbau und CG ersetzen.
 4. Brücken-Rückwärtsweg: nur mit neuem Algorithmus, höchstens 16 %.
+
+## Gehaltene AMG-Hierarchie mit Deckel: gemessen, bleibt aus (02.11.2026)
+
+Anlass: Der volle Lauf mit gehaltener Hierarchie war am 29.10. um 34,56 % langsamer (16.827 gegen
+12.505 s). Die gespeicherten Verläufe (`ergebnisse/amg_150_*_verlauf.jsonl`) zeigen: 141 von 154
+Iterationen waren **schneller** (68,8 s gegen 80,0 s), 13 Ausreißer (Summe 7.036 s) trugen die
+Verlangsamung, vor allem nach β-Sprüngen (Iteration 51: 2.059 s, 75: 1.610 s, 101: 1.002 s).
+
+### Mechanismus (gemessen am Kragbalken, 15.717 Freiheitsgrade, `spikes/halten_lauf.py` nicht beteiligt)
+
+- Mit Suchtoleranz 1e-4 **scheitert** das CG mit alter Hierarchie nicht, es kommt an: 1.304 Schritte
+  statt 13. Der Rückfall in `_ueberwache` greift nie; es wird nur hundertmal so teuer. Bei rund 0,95 s
+  je Schritt passen die Ausreißer des Laufs zu 1.000 bis 2.000 Schritten (abgeleitet, nicht im Lauf
+  gemessen).
+- Mit Toleranz 1e-8 läuft das CG bis 2.000 Schritte und scheitert; dann greift der Rückfall.
+- Weder `scipy.sparse.linalg.cg` noch `pyamg.solve` werfen bei `maxiter`; die Fehlermeldung kommt allein
+  aus der Residuumprüfung in `AmgLoeser.solve`.
+
+### Änderung
+
+`fem/loeser.py`: `DECKEL_FAKTOR = 3.0` und `DECKEL_UNTERGRENZE = 30`. Eine gehaltene Hierarchie
+bekommt höchstens das Dreifache der Krylov-Zahl nach frischem Aufbau (mindestens 30 Schritte); reißt
+der Deckel, baut der vorhandene Rückfall einmal frisch. Frisch gebaute Hierarchien und der Standard
+`hierarchie_halten=False` bleiben unverändert. Tests in `tests/test_hierarchie_halten.py`
+(drei Tests rot vor der Änderung, danach grün).
+
+### Voller 1-mm-Lauf, gehalten mit Deckel, gegen den frischen Lauf vom 01.11.
+
+Gleiche Konfiguration, ein Lauf je Variante, Rechnerlast nicht kontrolliert.
+
+| | frisch (01.11.) | gehalten mit Deckel (02.11.) |
+|---|---:|---:|
+| Optimierung, 150 Iterationen | 180,6 min | 181,7 min (+0,6 %) |
+| Nachgiebigkeit, Voxelmodell (N·mm) | 8,7961 | 8,7932 (−0,03 %) |
+| Grauanteil | 3,76 % | 3,66 % |
+| längste einzelne Iteration | 154 s | 156 s |
+| Nachweis: Nachgiebigkeit (N·mm) | 9,034 | 9,021 (−0,14 %) |
+| Nachweis: Auslastung am Netz | 0,0564 | 0,0548 (−2,8 %) |
+| Nachweis: Dauer | 576 s | 539 s |
+| binär andere Zellen (Schwelle 0,5) | -- | 927 von 318.087 (0,29 %) |
+
+Rückfälle: 32 von 142 Lösungen mit gehaltener Hierarchie (23 %).
+
+Zeit nach Phasen (Mittel je Iteration, frisch gegen gehalten): Iteration 0 bis 39 60 bis 74 gegen
+49 bis 69 s (gehalten schneller), 40 bis 89 und 100 bis 109 gehalten 10 bis 20 % langsamer, ab 120
+49 bis 64 gegen 55 bis 67 s (gehalten schneller). Die Summe gleicht sich aus.
+
+### Bewertung gegen die vorab festgelegten Maßstäbe
+
+1. Laufzeit unter dem frischen Lauf: **nicht erfüllt** (+0,6 %).
+2. c auf 0,1 %: erfüllt (−0,03 %).
+3. Auslastung im Nachweis im Rahmen der fTetWild-Streuung (±0,9 %, an einem Entwurf gemessen): −2,8 %
+   liegt knapp außerhalb; Dichtefeld 0,29 % binär verschieden. Nicht weiter verfolgt, weil Maßstab 1
+   scheitert.
+
+**Entscheidung:** `hierarchie_halten` bleibt `False`. Der Deckel bleibt im Code, weil er die
+schlimmsten Fälle (Ausreißer von 1.000 bis 2.000 s) für jeden begrenzt, der die Option einschaltet.
+Der Befund vom 29.10., die gehaltene Variante habe eine „doppelt so hohe Auslastung" (0,213 gegen 0,098),
+beruhte auf dem Gmsh-Nachweis und ist nicht belastbar; mit fTetWild liegen beide Läufe bei 0,055 bis
+0,056.
+
+### Vorgemerkt
+
+- Warum 23 % der Lösungen am Deckel reißen und die Mitte des Laufs langsamer wird, ist nicht
+  untersucht. Vermutung (ungeprüft): `_krylov_frisch` stammt oft aus einer späten Lösung mit gutem
+  Startvektor und macht den Deckel zu eng; ein Deckel aus der ersten Lösung nach Aufbau oder ein
+  Neubau genau an β- und p-Sprüngen wären die Hebel. Ob das die Mitte rettet, ist offen.
+- Zeitgewinn im Idealfall (alter Lauf ohne Ausreißer): −14 %, also gut eine halbe Stunde von drei.
+  Der große Hebel bleibt der geometrische Multigrid-Löser.
