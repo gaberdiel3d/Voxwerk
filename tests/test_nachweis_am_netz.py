@@ -487,6 +487,22 @@ class TestDieProgrammkonstanteDesBandes:
         assert "randbedingungen_am_netz(konfiguration, system, basis, h)" not in quelle
 
 
+class TestDerNachweisRechnetMitExakterQuadratur:
+    """Nachweis schneller (03.11.2026): 4 statt 11 Punkte je Tetraeder.
+
+    Gemessen am Bauteil aus `examples` auf demselben 3-mm-Netz: Nachgiebigkeit
+    und Auslastung relativ 1e-13 gleich, Ort des Maximums gleich.
+    """
+
+    def test_der_nachweis_baut_die_basis_damit(self):
+        import inspect
+
+        from strukturoptimierer.validation import am_netz
+
+        quelle = inspect.getsource(am_netz.nachweis_am_netz)
+        assert "quadraturgrad=exakter_quadraturgrad(ORDNUNG)" in quelle
+
+
 class TestFehlendeVergleichswerteSindKeineNullen:
     """Scheitert die Festigkeitspruefung, gibt es nichts zu vergleichen.
 

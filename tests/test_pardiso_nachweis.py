@@ -27,6 +27,31 @@ def _fall():
     return basis, gesperrt, kraft
 
 
+def _falsches_pardiso(aufrufe: list):
+    """Ersatz fuer pypardiso: loest mit SciPy und merkt sich, was ankam."""
+    import scipy.sparse as sp
+
+    class Loeser:
+        def __init__(self, mtype=11):
+            self.mtype = mtype
+
+        def solve(self, a, b):
+            aufrufe.append(
+                {
+                    "mtype": self.mtype,
+                    "oberes_dreieck": sp.tril(a, k=-1).nnz == 0,
+                    "format": a.format,
+                }
+            )
+            voll = a + sp.triu(a, k=1).T
+            return spl.spsolve(voll.tocsc(), b)
+
+        def free_memory(self, everything=False):
+            aufrufe.append({"freigegeben": everything})
+
+    return SimpleNamespace(PyPardisoSolver=Loeser)
+
+
 def _import_ohne_pardiso(monkeypatch):
     original = builtins.__import__
 
@@ -43,13 +68,8 @@ class TestLoeserwahl:
         basis, gesperrt, kraft = _fall()
         c = steifigkeit(ISOTROP_TET)
         referenz = loese_tetraeder(basis, c, gesperrt, kraft, loeser="superlu")
-        aufrufe = []
-
-        def loese(a, b):
-            aufrufe.append(a.shape)
-            return spl.spsolve(a, b)
-
-        monkeypatch.setitem(__import__("sys").modules, "pypardiso", SimpleNamespace(spsolve=loese))
+        aufrufe: list = []
+        monkeypatch.setitem(__import__("sys").modules, "pypardiso", _falsches_pardiso(aufrufe))
         aktuell = loese_tetraeder(basis, c, gesperrt, kraft, loeser="pardiso")
         assert aufrufe
         assert np.allclose(aktuell.verschiebung, referenz.verschiebung, rtol=1e-9)
@@ -57,12 +77,8 @@ class TestLoeserwahl:
 
     def test_automatisch_nutzt_pardiso_wenn_vorhanden(self, monkeypatch):
         basis, gesperrt, kraft = _fall()
-        aufgerufen = []
-        monkeypatch.setitem(
-            __import__("sys").modules,
-            "pypardiso",
-            SimpleNamespace(spsolve=lambda a, b: aufgerufen.append(True) or spl.spsolve(a, b)),
-        )
+        aufgerufen: list = []
+        monkeypatch.setitem(__import__("sys").modules, "pypardiso", _falsches_pardiso(aufgerufen))
         loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft)
         assert aufgerufen
 
@@ -84,6 +100,44 @@ class TestLoeserwahl:
         basis, gesperrt, kraft = _fall()
         with pytest.raises(ValueError, match="Unbekannter Löser"):
             loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, loeser="raten")
+
+
+class TestPardisoAlsSymmetrischPositivDefinit:
+    """Nachweis schneller (03.11.2026): mtype 2 (Cholesky) statt 11 (LU).
+
+    `pypardiso.spsolve` rechnet immer mit mtype 11, also einer LU-Zerlegung
+    einer unsymmetrischen Matrix, und haelt die Faktoren nach dem Aufruf fest.
+    Gemessen am Bauteil aus `examples` (3-mm-Netz, 418.740 freie
+    Freiheitsgrade): Faktorisierung 12,0 auf 6,2 s, Faktor 4,4 auf 2,3 GB,
+    Ergebnis relativ 1e-12 gleich (so weit streut mtype 11 schon von Lauf zu
+    Lauf: 4e-13 bis 5e-13).
+    """
+
+    def test_pardiso_bekommt_das_obere_dreieck_als_spd(self, monkeypatch):
+        basis, gesperrt, kraft = _fall()
+        aufrufe: list = []
+        monkeypatch.setitem(__import__("sys").modules, "pypardiso", _falsches_pardiso(aufrufe))
+        loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, loeser="pardiso")
+        geloest = [a for a in aufrufe if "mtype" in a]
+        assert len(geloest) == 1
+        assert geloest[0] == {"mtype": 2, "oberes_dreieck": True, "format": "csr"}
+
+    def test_der_speicher_wird_danach_freigegeben(self, monkeypatch):
+        basis, gesperrt, kraft = _fall()
+        aufrufe: list = []
+        monkeypatch.setitem(__import__("sys").modules, "pypardiso", _falsches_pardiso(aufrufe))
+        loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, loeser="pardiso")
+        assert aufrufe[-1] == {"freigegeben": True}
+
+    def test_echtes_pardiso_trifft_superlu(self):
+        pytest.importorskip("pypardiso")
+        basis, gesperrt, kraft = _fall()
+        c = steifigkeit(ISOTROP_TET)
+        referenz = loese_tetraeder(basis, c, gesperrt, kraft, loeser="superlu")
+        aktuell = loese_tetraeder(basis, c, gesperrt, kraft, loeser="pardiso")
+        bezug = np.max(np.abs(referenz.verschiebung))
+        assert np.max(np.abs(aktuell.verschiebung - referenz.verschiebung)) <= 1e-10 * bezug
+        assert aktuell.nachgiebigkeit == pytest.approx(referenz.nachgiebigkeit, rel=1e-10)
 
 
 class TestNachweisSchnittstelle:

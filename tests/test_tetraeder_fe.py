@@ -197,6 +197,102 @@ class TestSteifigkeitsmatrix:
         assert np.linalg.eigvalsh(teil).min() > 0.0
 
 
+def _verzerrtes_netz() -> tuple[np.ndarray, np.ndarray]:
+    """Ein Quadernetz mit verschobenen Innenknoten: ungleiche, schiefe Tetraeder."""
+    knoten, tets = quadernetz((3.0, 2.0, 2.0), (3, 2, 2))
+    innen = np.all((knoten > 1e-9) & (knoten < np.array([3.0, 2.0, 2.0]) - 1e-9), axis=1)
+    zufall = np.random.default_rng(7)
+    knoten = knoten.copy()
+    knoten[innen] += zufall.uniform(-0.2, 0.2, size=(int(innen.sum()), 3))
+    return knoten, tets
+
+
+class TestSchnellerZusammenbau:
+    """Nachweis schneller (03.11.2026): Faeden und exakte Quadratur.
+
+    Gemessen am Bauteil aus `examples` (3-mm-Netz, 87.534 Tetraeder): Der
+    Zusammenbau der Steifigkeit war 63 % des Nachweises. Faeden aendern kein
+    Bit; die exakte Quadratur aendert die Matrix nur in der Rundung.
+    """
+
+    def test_die_faeden_aendern_kein_bit(self):
+        from strukturoptimierer.validation.tetraeder_fe import (
+            ZUSAMMENBAU_FAEDEN,
+            steifigkeitsform,
+        )
+
+        assert ZUSAMMENBAU_FAEDEN >= 2
+        knoten, tets = _verzerrtes_netz()
+        basis = baue_basis(knoten, tets, ordnung=2)
+        c = steifigkeit(PLA)
+        form = steifigkeitsform(c)
+        form.nthreads = 0
+        einzeln = form.assemble(basis)
+        mit_faeden = steifigkeitsmatrix(basis, c)
+        assert np.array_equal(einzeln.indptr, mit_faeden.indptr)
+        assert np.array_equal(einzeln.indices, mit_faeden.indices)
+        assert np.array_equal(einzeln.data, mit_faeden.data)
+
+    def test_der_zusammenbau_benutzt_die_faeden(self):
+        import inspect
+
+        from strukturoptimierer.validation import tetraeder_fe
+
+        quelle = inspect.getsource(tetraeder_fe.steifigkeitsmatrix)
+        assert "form.nthreads = ZUSAMMENBAU_FAEDEN" in quelle
+
+    @pytest.mark.parametrize(("ordnung", "grad"), [(1, 1), (2, 2)])
+    def test_der_exakte_grad(self, ordnung, grad):
+        from strukturoptimierer.validation.tetraeder_fe import exakter_quadraturgrad
+
+        assert exakter_quadraturgrad(ordnung) == grad
+
+    @pytest.mark.parametrize("ordnung", [0, 3])
+    def test_ein_unbekannter_grad_wird_gemeldet(self, ordnung):
+        from strukturoptimierer.validation.tetraeder_fe import exakter_quadraturgrad
+
+        with pytest.raises(ValueError, match="Ordnung"):
+            exakter_quadraturgrad(ordnung)
+
+    @pytest.mark.parametrize("grad", [0, -1, 2.5])
+    def test_ein_unbrauchbarer_quadraturgrad_wird_gemeldet(self, grad):
+        knoten, tets = quadernetz((1.0, 1.0, 1.0), 1)
+        with pytest.raises(ValueError, match="Quadraturgrad"):
+            baue_basis(knoten, tets, ordnung=2, quadraturgrad=grad)
+
+    @pytest.mark.parametrize("ordnung", [1, 2])
+    def test_die_exakte_quadratur_gibt_dieselbe_matrix(self, ordnung):
+        """Gerade Tetraeder, konstantes C: der Integrand hat Grad 2 (Ordnung - 1)."""
+        from strukturoptimierer.validation.tetraeder_fe import exakter_quadraturgrad
+
+        knoten, tets = _verzerrtes_netz()
+        c = steifigkeit(PLA)
+        standard = baue_basis(knoten, tets, ordnung=ordnung)
+        exakt = baue_basis(
+            knoten, tets, ordnung=ordnung, quadraturgrad=exakter_quadraturgrad(ordnung)
+        )
+        assert exakt.X.shape[-1] < standard.X.shape[-1]
+        k_standard = steifigkeitsmatrix(standard, c)
+        k_exakt = steifigkeitsmatrix(exakt, c)
+        assert abs(k_exakt - k_standard).max() <= 1e-13 * abs(k_standard).max()
+
+    def test_die_spannungen_bleiben_gleich(self):
+        """Der Mittelwert ueber symmetrische Punktregeln ist der Wert im Schwerpunkt."""
+        from strukturoptimierer.validation.tetraeder_fe import (
+            exakter_quadraturgrad,
+            tetspannungen,
+        )
+
+        knoten, tets = _verzerrtes_netz()
+        c = steifigkeit(PLA)
+        standard = baue_basis(knoten, tets, ordnung=2)
+        exakt = baue_basis(knoten, tets, ordnung=2, quadraturgrad=exakter_quadraturgrad(2))
+        u = np.random.default_rng(3).normal(size=standard.N)
+        s_standard = tetspannungen(standard, u, c)
+        s_exakt = tetspannungen(exakt, u, c)
+        assert np.max(np.abs(s_exakt - s_standard)) <= 1e-12 * np.max(np.abs(s_standard))
+
+
 class TestFehlerbehandlung:
     def test_falsche_knotenform_wird_abgelehnt(self):
         with pytest.raises(ValueError, match="Form"):

@@ -77,7 +77,49 @@ def quadernetz(
     return np.ascontiguousarray(netz.p.T), np.ascontiguousarray(netz.t.T)
 
 
-def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2) -> Basis:
+ZUSAMMENBAU_FAEDEN = 6
+"""Faeden fuer den Zusammenbau der Steifigkeit (`BilinearForm.nthreads`).
+
+scikit-fem verteilt die Paare (i, j) der Elementmatrix auf die Faeden; jeder
+Eintrag wird genau wie ohne Faeden berechnet, **das Ergebnis ist bitgleich**
+(Test `TestSchnellerZusammenbau`). Gemessen am Bauteil aus `examples`
+(`spikes/nachweis_zerlegung.py`, 03.11.2026, 3-mm-Netz mit 87.534 Tetraedern,
+Ryzen 5 3600 mit 6 Kernen): 145 s ohne gegen 98 s mit 6 Faeden bei 11
+Punkten je Tetraeder, 55 s gegen 40 s bei 4 Punkten; Speicherspitze gleich.
+Mehr als etwa 1,5fach geht nicht, weil der Kern aus vielen kleinen
+NumPy-Schritten besteht, zwischen denen die Faeden um die GIL anstehen.
+"""
+
+
+def exakter_quadraturgrad(ordnung: int) -> int:
+    """Der kleinste Quadraturgrad, der die Steifigkeit exakt integriert.
+
+    Auf geraden Tetraedern (fTetWild liefert nur solche) sind die Gradienten
+    der Ansatzfunktionen Polynome vom Grad `ordnung - 1`; bei konstanter
+    Konstitutivmatrix hat der Integrand also Grad `2 * (ordnung - 1)`. Fuer
+    P2 genuegen deshalb 4 Punkte statt der 11, die scikit-fem mit seinem
+    Standard `2 * ordnung` nimmt; fuer P1 ein Punkt (Grad 1).
+
+    Gemessen am Bauteil aus `examples` auf demselben 3-mm-Netz
+    (`spikes/nachweis_zerlegung.py`, 03.11.2026): Matrix relativ 8e-16
+    verschieden, Nachgiebigkeit und Auslastung relativ unter 1e-13, Ort des
+    Maximums gleich; Zusammenbau 145 s auf 55 s, Spannungen 1,7 s auf 0,8 s.
+
+    Raises:
+        ValueError: bei einer anderen Ordnung als 1 oder 2.
+    """
+    if ordnung not in (1, 2):
+        raise ValueError(f"Die Ordnung muss 1 oder 2 sein, angegeben ist {ordnung}.")
+    return max(1, 2 * (ordnung - 1))
+
+
+def baue_basis(
+    knoten: np.ndarray,
+    tetraeder: np.ndarray,
+    ordnung: int = 2,
+    *,
+    quadraturgrad: int | None = None,
+) -> Basis:
     """Baut die Ansatzfunktionen fuer ein Tetraedernetz.
 
     Args:
@@ -85,6 +127,12 @@ def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2) -> B
         tetraeder: Elementverweise, Form (m, 4), nullbasiert.
         ordnung: 1 oder 2. Fuer den Nachweis ist 2 der Normalfall; 1 ist nur
             zum Vergleich da und laut Messung unbrauchbar genau.
+        quadraturgrad: Grad der Punktregel je Tetraeder. `None` laesst den
+            Standard von scikit-fem (`2 * ordnung`); der Nachweis am Netz gibt
+            `exakter_quadraturgrad(ordnung)` an.
+
+    Raises:
+        ValueError: bei falscher Form, Ordnung oder unbrauchbarem Quadraturgrad.
     """
     from skfem import Basis, ElementTetP1, ElementTetP2, ElementVector, MeshTet
 
@@ -98,10 +146,16 @@ def baue_basis(knoten: np.ndarray, tetraeder: np.ndarray, ordnung: int = 2) -> B
         )
     if ordnung not in (1, 2):
         raise ValueError(f"Die Ordnung muss 1 oder 2 sein, angegeben ist {ordnung}.")
+    if quadraturgrad is not None and (
+        not isinstance(quadraturgrad, int) or isinstance(quadraturgrad, bool) or quadraturgrad < 1
+    ):
+        raise ValueError(
+            f"Der Quadraturgrad muss eine ganze Zahl ab 1 sein, angegeben ist {quadraturgrad}."
+        )
 
     netz = MeshTet(punkte.T, elemente.T)
     element = ElementTetP1() if ordnung == 1 else ElementTetP2()
-    return Basis(netz, ElementVector(element))
+    return Basis(netz, ElementVector(element), intorder=quadraturgrad)
 
 
 def tetraedervolumen(knoten: np.ndarray, tetraeder: np.ndarray) -> np.ndarray:
@@ -205,9 +259,12 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     """Baut die Steifigkeitsmatrix fuer die angegebene Konstitutivmatrix.
 
     Die Energie ist das Integral von eps(u)^T C eps(v) ueber das Bauteil, mit
-    eps in der Voigt-Reihenfolge des Projekts.
+    eps in der Voigt-Reihenfolge des Projekts. Zusammengebaut wird mit
+    `ZUSAMMENBAU_FAEDEN` Faeden; das aendert kein Bit.
     """
-    return steifigkeitsform(c_matrix).assemble(basis)
+    form = steifigkeitsform(c_matrix)
+    form.nthreads = ZUSAMMENBAU_FAEDEN
+    return form.assemble(basis)
 
 
 def steifigkeitsform(c_matrix: np.ndarray) -> Any:
@@ -301,9 +358,27 @@ def loese_tetraeder(
     if pardiso is None:
         u = solve(*condense(k, f, D=gesperrt))
     else:
+        import scipy.sparse as sp
+
+        # **Symmetrisch positiv definit (mtype 2), nicht `pypardiso.spsolve`.**
+        # `spsolve` zerlegt immer als unsymmetrische Matrix (mtype 11, LU) und
+        # haelt die Faktoren nach dem Aufruf im Speicher. Die gelagerte
+        # Steifigkeit ist symmetrisch positiv definit; PARDISO braucht dafuer
+        # nur das obere Dreieck. Gemessen am Bauteil aus `examples`
+        # (`spikes/nachweis_zerlegung.py`, 03.11.2026, 3-mm-Netz, 418.740 freie
+        # Freiheitsgrade): Faktorisierung 12,0 auf 6,2 s, Faktor 4,4 auf
+        # 2,3 GB, Ergebnis relativ 1e-12 gleich (mtype 11 streut von Lauf zu
+        # Lauf schon um 4e-13 bis 5e-13). Beim 2-mm-Netz ist der Faktor die
+        # Speicherspitze des ganzen Nachweises.
         frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+        oben = sp.triu(k[frei][:, frei], format="csr")
+        del k
+        zerlegung = pardiso.PyPardisoSolver(mtype=2)
         u = np.zeros(basis.N)
-        u[frei] = pardiso.spsolve(k[frei][:, frei], f[frei])
+        try:
+            u[frei] = np.ravel(zerlegung.solve(oben, f[frei]))
+        finally:
+            zerlegung.free_memory(everything=True)
     return TetErgebnis(
         verschiebung=u,
         nachgiebigkeit=float(f @ u),

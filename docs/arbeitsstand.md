@@ -6424,3 +6424,176 @@ Systeme) und der Thread-Produkte (spät). [A]:
    als Vorkonditionierer eines float64-CG reicht das, solange r·z positiv bleibt (geprüft durch die Abbruchregel
    „indefinit“ in `pcg`, nie ausgelöst). Tschebyschow nach Saad Alg. 12.1 unverändert übernommen; Grad 2 spart
    genau 2 feine Produkte je Zyklus (aus dem Code gezählt: Grad − 1 mit Start null, Grad mit Start, dazu das Residuum).
+
+## Nachweis schneller (Messung, 03.11.2026)
+
+Punkt 4 der Liste. Auftrag: erst messen, dann entscheiden; Produktcode nur, wenn eine Maßnahme ergebnisgleich
+ist und mindestens 3 % der Gesamtzeit bringt. Skript: `spikes/nachweis_zerlegung.py` (Modi `zerlege`,
+`zusammenbau`, `loeser`; Interpreter `so_pardiso_venv`). Entwurf: Mehrgitter-Lauf 02.11. (`dichtefeld.npz`),
+Produktweg wie `spikes/nachweis_streuung.py`, Zone 4 mm / R = 1 mm (Produktvorschrift). Ein Nachweis je
+Prozess. Rohdaten im Scratchpad gehen verloren; die Zahlen stehen hier.
+
+**Vorher festgelegte Kriterien (ergebnisgleich):** auf **demselben** Netz Nachgiebigkeit relativ ≤ 1e-9,
+Auslastung relativ ≤ 1e-6, Verschiebung relativ (max |Δu| / max |u|) ≤ 1e-8, Ort des Maximums gleich.
+Über neue Netze (fTetWild würfelt) nur als Band: Mittel ± Streuung gegen 0,0493 ± 0,6 % (n = 8, 2 mm).
+
+**Wächter:** ein Hilfsprozess beendet den Spike bei mehr als 22 GB belegtem Systemspeicher. Er hat
+**zweimal gegriffen** (2-mm-Zerlegung im alten Zustand: einmal im Zusammenbau, einmal mit schlankem
+Zusammenbau in der Faktorisierung mit mtype 11; beide Male 22,2 GB belegt, davon etwa 8,5 GB durch andere
+Programme). Eine Zerlegung des **alten** Nachweises bei 2 mm ließ sich deshalb heute nicht messen; die Zerlegung
+unten ist am 3-mm-Netz (vollständig) und am 2-mm-Netz für fTetWild (gemessen, 115 und 123 s).
+
+### Schritt 1: Zerlegung des alten Nachweises (3-mm-Netz, 87.534 Tetraeder, 423.762 Freiheitsgrade)
+
+| Phase | Zeit s | Anteil | Kerne | Spitze Prozess GB |
+|---|---:|---:|---:|---:|
+| Vergröbern + Haut lesen | 1,9 | 0,8 % | 0,4 | 0,49 |
+| fTetWild | 58,3 | 25,4 % | 1,8 | 0,43 |
+| `baue_basis` | 1,9 | 0,8 % | 1,0 | 1,44 |
+| Randbedingungen | 0,9 | 0,4 % | 1,0 | 1,53 |
+| **Zusammenbau (scikit-fem)** | **144,8** | **63,1 %** | 1,0 | 6,53 |
+| Schnitt auf freie Freiheitsgrade | 0,4 | 0,2 % | 1,0 | 3,95 |
+| PARDISO Analyse / Faktorisierung / Lösen | 3,6 / 12,6 / 0,6 | 7,3 % | 4,7 / 6,0 / 5,7 | 8,98 |
+| Spannungen, Auslastung, Glättung, Zone | 2,4 | 1,0 % | 1,0 | 3,92 |
+| **Nachweis gesamt** | **229,4** | | | **8,98** |
+
+Bei 2 mm (alt, vor dem Abbruch): fTetWild 115,5 s, `baue_basis` 4,2 s, Zusammenbau nach mehr als 5,5 min nicht
+fertig; System beim Abbruch 22,2 GB belegt (Prozess geschätzt über 13 GB, nicht einzeln protokolliert). Hochgerechnet [A] (Zusammenbau linear in der Tetraederzahl, ×2,25): ~325 s
+Zusammenbau, ~120 s fTetWild, ~90 s PARDISO; zusammen ~540 s, passend zu den gemessenen 539 bis 601 s.
+
+**Amdahl-Schranke je Phase (vor den Experimenten, aus der 3-mm-Zerlegung):** Fällt eine Phase ganz weg, wird der
+Nachweis höchstens 1/(1 − p) schneller: Zusammenbau 2,71×, fTetWild 1,34×, PARDISO 1,08×, Auswertung 1,010×,
+Rest (Basis, Randbedingungen, Vergröbern, Schnitt) 1,02×. Folgerung: Zusammenbau zuerst; PARDISO nur, wenn es bei
+2 mm größer wird oder Speicher spart; Auswertung (d) unter der 3-%-Schwelle, entfällt.
+
+**Bitgleichheit ist schon heute nicht gegeben:** PARDISO (mtype 11, wie `pypardiso.spsolve`) gibt auf derselben
+Matrix von Lauf zu Lauf verschiedene Bits (Verschiebung relativ 4e-13 bis 6e-13, gemessen zweimal); die Phasen
+11/22/33 einzeln gegen den Produktaufruf (Phase 13): 5e-14 absolut, c relativ 1,6e-13. Deshalb gilt die Toleranz.
+
+### Schritt 2: Maßnahmen
+
+**Zusammenbau (3-mm-Netz, dasselbe Netz, je Variante Lösung und Auswertung):**
+
+| Variante | Punkte/Tet | Zeit s | Kerne | Spitze GB | Matrix | c rel. | Auslastung rel. | Ort |
+|---|---:|---:|---:|---:|---|---:|---:|---|
+| Produkt (0 Fäden, Grad 4) | 11 | 145,3 | 1,0 | 6,45 | Bezug | | | |
+| 6 Fäden, Grad 4 | 11 | 97,8 | 5,0 | 6,96 | **bitgleich** | 3,9e-14 | 2,8e-14 | gleich |
+| 0 Fäden, Grad 2 (exakt) | 4 | 55,2 | 1,0 | 5,47 | 8,0e-16 | 7,8e-14 | 9,3e-14 | gleich |
+| 6 Fäden, Grad 2 | 4 | 39,8 | 4,5 | 5,49 | 8,0e-16 | −4,7e-14 | −2,6e-14 | gleich |
+
+- Der Integrand der Steifigkeit hat auf geraden P2-Tetraedern bei konstantem C Grad 2; scikit-fem nimmt
+  standardmäßig Grad 4 (11 Punkte). Grad 2 (4 Punkte) integriert exakt; die Matrix weicht nur in der Rundung ab.
+  Die Spannung (Mittel über die Punkte) bleibt der Schwerpunktwert (symmetrische Regeln): 1,7 → 0,8 s.
+- Fäden: scikit-fem verteilt die 900 Paare (i, j) auf Python-Fäden; jeder Eintrag wird wie ohne Fäden berechnet.
+  Mehr als 1,4 bis 1,5fach geht nicht (GIL zwischen vielen kleinen NumPy-Schritten).
+- Teile bei Grad 2: Kern (Formauswertung) 51,4 s ohne / 34,4 s mit Fäden, Umwandlung COO → CSR 3,7 s. Der Kern ist
+  also fast alles.
+
+**PARDISO (3-mm-Matrix, 418.740 freie Freiheitsgrade, je zweimal):**
+
+| Variante | Analyse s | Faktorisierung s | Lösen s | Faktor GB (iparm 17) | Nichtnullen L | Spitze GB | c rel. | Ort |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| mtype 11 (LU, wie `spsolve`) | 3,49 / 3,49 | 11,97 / 12,01 | 0,56 / 0,57 | 4,45 | 531,9 Mio. | 6,19 | −5,3e-13 / −3,7e-13 | gleich |
+| mtype 2 (Cholesky, oberes Dreieck) | 2,02 / 2,08 | 6,20 / 6,26 | 0,49 / 0,53 | 2,33 | 277,5 Mio. | 3,68 | −1,0e-12 / −4,2e-13 | gleich |
+
+- mtype 2 halbiert Faktor und Faktorisierungszeit; die Abweichung liegt in der Größe, in der mtype 11 selbst von
+  Lauf zu Lauf streut. `pypardiso.spsolve` gibt zudem den Faktor nach dem Aufruf **nicht frei** (gemessen: 5,3 GB
+  bleiben belegt, bis `free_memory` gerufen wird); das erklärt den „wachsenden Speicher über mehrere Netze im selben
+  Prozess“ vom 02.11.2026.
+- (c) Reihenfolge: PARDISO meldet mit iparm(1) = 0 schon iparm(2) = 3 (parallele verschachtelte Zerlegung); die
+  Faktorisierung läuft auf 6,0 Kernen. Thread-Zahl über 6 (MKL_NUM_THREADS = 12) nicht gemessen; bei 6 echten Kernen
+  ist dort wenig zu erwarten [A].
+
+**Umgesetzt (ergebnisgleich, je ≥ 3 %):** Zusammenbau mit 6 Fäden (`tetraeder_fe.ZUSAMMENBAU_FAEDEN`, bitgleich),
+exakte Punktregel im Nachweis (`exakter_quadraturgrad`, `baue_basis(..., quadraturgrad=...)`), PARDISO als
+symmetrisch positiv definit mit Freigabe danach (`loese_tetraeder`). Am 3-mm-Netz: Zusammenbau 145 → 40 s
+(−46 % des Nachweises), PARDISO 16,7 → 8,8 s (−3,4 %).
+
+### Nachher: Produktweg bei 2 mm (3 Netze `zerlege` mit denselben Einstellungen + 1 Netz `nachweis_streuung`)
+
+| Netz | Tetraeder | fTetWild s | Zusammenbau s | PARDISO s (davon Fakt.) | Auswertung s | gesamt s | Spitze GB | c | Auslastung |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| n2_1 | 208.982 | 121,4 | 92,3 | 49,2 (42,2) | 3,9 | 275,9 | 13,59 | 9,0283 | 0,04957 |
+| n2_2 | 190.968 | 107,7 | 82,8 | 45,9 (39,7) | 3,5 | 248,3 | 12,70 | 9,0361 | 0,04922 |
+| n2_3 | 197.198 | 117,9 | 85,6 | 46,2 (39,8) | 3,6 | 262,1 | 13,03 | 9,0319 | 0,04919 |
+| Produkt `nachweis_am_netz` | 191.840 | 116,6 | | | | 258,1 | 10,99 | 9,0286 | 0,04966 |
+
+- **Zeit 539 bis 601 s → 248 bis 276 s** (Faktor 2,1 bis 2,3), **Spitze 17,3 bis 19,3 GB → 11,0 bis 13,6 GB**.
+  Die Spitze liegt jetzt in der Faktorisierung (Faktor 7,4 bis 7,9 GB) und im Zusammenbau (10,7 bis 11,6 GB).
+- Auslastung der 4 Netze 0,04933 ± 0,43 % (n2) bzw. mit dem Produktnetz 0,04941 ± 0,47 % (n = 4), im Band der
+  alten Werte 0,04927 ± 0,60 % (n = 8); c 9,0286 bis 9,0361 gegen 9,025 bis 9,045 vorher. Auf demselben Netz ist die
+  Gleichheit oben gemessen (≤ 1e-12); über Netze gilt nur das Band.
+- Neuer Anteil bei 2 mm: fTetWild 43 bis 45 %, Zusammenbau 33 %, PARDISO 18 %, Rest 5 %.
+
+### (a) Nachweiskante 3 mm statt 2 mm (nur gemessen, nicht umgestellt)
+
+| Kante | n | Auslastung (Werte) | Mittel ± Std | c Mittel ± Std | Zeit s | Spitze GB |
+|---|---:|---|---|---|---|---|
+| 2 mm (alt, Spike 03.11.) | 8 | | 0,04927 ± 0,60 % | 9,0330 ± 0,08 % | 539–601 | 17,3–19,3 |
+| 2 mm (neu) | 3 | 0,04957 / 0,04922 / 0,04919 | 0,04933 ± 0,43 % | 9,0321 ± 0,04 % | 248–276 | 12,7–13,6 |
+| 3 mm (neu; k3_1 mit altem Zusammenbau) | 3 | 0,04970 / 0,04895 / 0,04921 | 0,04929 ± 0,77 % | 9,0105 ± 0,09 % | 107–112 (k3_1: 229) | 5,1–5,2 |
+
+- Auslastung 3 mm gegen 2 mm: Mittel +0,0 % (0,04929 gegen 0,04927 bzw. 0,04933), Bereiche überlappen voll; die
+  Streuung ist bei 3 mm etwas größer (0,77 % gegen 0,43 bis 0,60 %, mit n = 3 nicht belegt).
+- Nachgiebigkeit 3 mm **−0,24 bis −0,25 %** gegen 2 mm (9,0105 gegen 9,0321 neu bzw. 9,0330 alt), das gröbere Netz ist steifer; der Abstand ist
+  größer als die Streuung (0,04 bis 0,09 %), also systematisch. Gegen die CalculiX-Referenz 9,0404 (1,25 mm, 02.11.):
+  3 mm −0,33 %, 2 mm −0,09 %.
+- Zeit 3 mm (neu) 107 bis 112 s gegen 248 bis 276 s bei 2 mm: **−58 %**; Speicher 5,1 statt 13 GB.
+- **Vorschlag (nicht umgesetzt, Entscheidung des Nutzers):** Für dieses Bauteil wäre 3 mm in der Auslastung
+  gleichwertig und in c 0,24 % weicher als die Referenz verfehlt. Gegen die Umstellung spricht die Begründung bei
+  `NACHWEIS_MINDESTKANTE_MM`: ein Bauteil, dünnste Richtung 25 mm; ein zierlicheres Teil braucht das feinere Netz.
+  Nach den Maßnahmen oben passt 2 mm wieder unter den Wächter; der Druck zur Umstellung ist kleiner geworden.
+
+### Nicht umgesetzt, mit Zahl oder Grund
+
+- **(b) Mehrere Lastfälle:** `nachweis_am_netz` ruft `loese_tetraeder` je Lastfall, und dieses baut die Matrix
+  jedes Mal neu und faktorisiert neu. Das Beispiel hat einen Lastfall; gewinnen ließen sich je weiterem Lastfall
+  Zusammenbau + Analyse + Faktorisierung (bei 2 mm etwa 85 + 5 + 40 s, Hochrechnung aus der Tabelle) [A]. Vorschlag:
+  einmal bauen und faktorisieren, je Lastfall nur Phase 33 (0,5 bis 1,8 s). Nicht gemessen, kein Beispiel.
+- **Eigener vektorisierter Zusammenbau** (B-Matrizen je Punkt, `einsum`): der Kern ist 34 s von 40 s (3 mm) bzw.
+  ~85 s bei 2 mm. Schätzung, nicht gemessen: wenige Sekunden; Schranke: bis −30 % bei 2 mm. Nicht bitgleich zu
+  scikit-fem, Rundung wie oben. Lohnt als eigener Schritt mit Gradienten-/Matrixtest.
+- **(d) Auswertung** (Spannung, Glättung mit Python-Schleife über Tetraeder): 3,5 bis 3,9 s = 1,4 % bei 2 mm, unter
+  3 %. Lohnt nicht.
+- **(e) fTetWild:** läuft im Mittel auf 1,8 bis 2,0 Kernen (Prozessorzeit/Wandzeit), Speicher unter 0,5 GB. Ein
+  Hebel im Programm fehlt: vor dem Netz gibt es nichts, womit es überlappen könnte, und `pytetwild` hat keine
+  Fadenzahl in seiner Schnittstelle (nicht weiter untersucht). Es ist jetzt der größte Posten (43 bis 45 %).
+- **P2 gegen P1** (nur als Frage): P1 bräuchte keinen Grad 2 und hätte ein Achtel der Freiheitsgrade, ist aber laut
+  `docs/befunde.md` um 49 % zu steif. Bleibt P2.
+
+### Durchsicht
+
+1. **Analyse.**
+   - *Gemessen:* Der alte Nachweis verbrachte 63 % im Zusammenbau von scikit-fem (einkernig, Grad 4) und hatte die
+     Speicherspitze in der LU-Faktorisierung mit mtype 11. Nach den drei Maßnahmen: 2 mm in 248 bis 276 s statt 539
+     bis 601 s, Spitze 11,0 bis 13,6 GB statt 17,3 bis 19,3 GB; auf demselben Netz Ergebnis relativ ≤ 1e-12 gleich,
+     Ort des Maximums gleich.
+   - *Gemessen:* PARDISO ist von Lauf zu Lauf nicht bitgleich (4e-13 bis 6e-13); „bitgleich“ war für den Nachweis
+     nie erreichbar.
+   - *[A]:* Die Zerlegung des **alten** 2-mm-Nachweises ist hochgerechnet (der Wächter brach ab); die alten
+     Gesamtzeiten 539 bis 601 s sind gemessen (8 Netze, 03.11.).
+   - *[A]:* Grad 2 ist exakt nur für **gerade** Tetraeder und konstantes C. fTetWild liefert gerade Tetraeder; ein
+     künftiger Vernetzer mit gekrümmten Elementen bräuchte den Standardgrad. Steht im Docstring.
+   - *[A]:* `ZUSAMMENBAU_FAEDEN = 6` ist für diesen 6-Kern-Rechner gemessen; auf anderen Rechnern ergebnisgleich,
+     der Gewinn ungemessen.
+   - *Gilt nicht mehr unbesehen:* „Programm-FE ist bei 0,9 Mio. Freiheitsgraden langsamer als ccx“ (CalculiX-Abschnitt,
+     418 s gegen 194 s): das waren Zusammenbau Grad 4 und LU; neu bei 2 mm Zusammenbau + PARDISO ≈ 130 bis 140 s. Die
+     Zeiten und Spitzen in „Streuung des Nachweises“ (570 bis 753 s, 16,3 bis 19,0 GB) und „Auslastung gegen
+     Zonenweite“ (539 bis 601 s, 17,3 bis 19,3 GB) beschreiben den alten Stand. Die 17,6 GB „fTetWild“ im Skill
+     `netzvergleich-spike` treffen nicht zu: fTetWild selbst blieb unter 0,5 GB, die Spitze lag im Zusammenbau
+     und in der Faktorisierung.
+2. **Aufräumen.** Kein toter Code entstanden; `pypardiso.spsolve` ist aus dem Produkt verschwunden. Der neue Spike
+   ersetzt für Zeitfragen `spikes/nachweis_phasen.py` (26.10., SuperLU/Gmsh, bricht nicht ab, ist aber überholt) --
+   Kandidat für die vorgemerkte Aufräumrunde, nicht jetzt gelöscht. Skill `netzvergleich-spike` nennt noch „fTetWild
+   2 mm rund 17,6 GB“: Kandidat für dieselbe Runde.
+3. **Optimierung.** Zusammenbau (3 mm, dasselbe Netz) 145,3 → 39,8 s; PARDISO-Faktorisierung 12,0 → 6,2 s, Faktor
+   4,45 → 2,33 GB; Nachweis 2 mm 539–601 → 248–276 s, Spitze 17,3–19,3 → 11,0–13,6 GB.
+4. **Richtigkeit.** Tests zuerst (in den drei Dateien 5 rot, 76 grün, 1 übersprungen; Faden-Bitgleichheit, exakter Grad,
+   Quadraturgrad-Prüfung, Spannungsgleichheit, mtype 2 mit oberem Dreieck, Freigabe, Nachweis benutzt den exakten
+   Grad), dann grün; der Vergleich echtes PARDISO gegen SuperLU läuft nur in `so_pardiso_venv` (dort 42 grün in
+   `test_pardiso_nachweis.py` und `test_tetraeder_fe.py`), in `so` übersprungen. `python -m pytest` (so): **2570 grün, 1 übersprungen** (8 min 37 s). `ruff check` und
+   `ruff format --check` sauber. Durchsicht gegen das Konzept: Ebene 3 verlangt den Nachweis am Tetraedernetz mit
+   derselben Festigkeitsformel; Ansatzraum (P2), Werkstoff, Randbedingungen und Vorschrift unverändert, nur
+   Quadratur (exakt) und Löserart (Cholesky statt LU derselben SPD-Matrix). Gegen die Primärquelle (oneMKL PARDISO):
+   mtype 2 erwartet nur das obere Dreieck in CSR mit sortierten Spalten; `sp.triu(..., format="csr")` liefert das,
+   `pypardiso` sortiert bei Bedarf nach. Keine Konzeptänderung.
