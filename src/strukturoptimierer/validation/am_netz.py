@@ -231,38 +231,28 @@ mit Abhilfe, statt sie mit einem breiteren Band zu suchen.
 
 VORSCHRIFT_UNGEEICHT = (
     "Die Auswertevorschrift am Netz ist **nicht geeicht**. Gemessen am "
-    "Testteil: Die Auslastung hängt kaum von der Netzfeinheit ab (0,849 bei "
-    "2 mm gegen 0,835 bei 1 mm Elementen), aber stark von der Vorschrift -- "
-    "eine Zone von 10 statt 6 mm halbiert sie auf 0,424, eine Glättung über "
-    "4 statt 2 mm auf 0,440. Das Konzept verlangt dafür eine feste "
-    "Vorschrift; unsere ist aus dem Voxelmodell übernommen und am Netz noch "
-    "nicht an Versuchen geprüft. Die Zahlen sind am 24.10.2026 mit Gmsh-Netzen "
-    "gemessen; mit fTetWild, das seit dem 01.11.2026 vernetzt, sind sie nicht "
-    "neu gemessen."
+    "Testteil mit fTetWild-Netzen (03.11.2026, 1 mm Voxelkante): Bei Zonen bis "
+    "etwa 8 mm sitzt das Maximum am Zonenrand eines Lagers, die Zahl misst also "
+    "den Abfall der Lasteinleitung (etwa 11 % je mm bei 3 mm Zone). Eine Zone "
+    "von 10 statt 6 mm senkt sie um 19 % (0,0411 auf 0,0332), eine Glättung "
+    "über 2 statt 1 mm bei 3 mm Zone um 2,2 %. Über neu erzeugte Netze streut "
+    "sie bei 4 mm Zone um 0,6 % (8 Netze). Das Konzept verlangt dafür eine "
+    "feste Vorschrift; unsere ist aus dem Voxelmodell übernommen und am Netz "
+    "nicht an Versuchen geprüft."
 )
 """Was zu jeder Zahl aus dem Netznachweis gehört.
 
 Ohne diesen Satz liest jemand "+171 Prozent" und hält es für Physik.
 Es ist die Vorschrift.
 
-**Die Zahlen sind am 24.10.2026 neu gemessen worden**, nach der
-Berichtigung der Lasteinleitung. Dabei ist ein Satz weggefallen, der
-vorher hier stand: Der rohe Spitzenwert sei eine Singularität an der
-Kante (45,8 bei 2 mm, 27,9 bei 1 mm Elementen). Er ist es nicht. Mit
-integrierter Flächenlast bleibt er bei 3,1 und 1,4 und **fällt** mit
-feinerem Netz, statt zu wachsen. Die Spitze kam aus den punktförmigen,
-teils negativen Eckkraftanteilen der alten Einleitung -- sie war ein
-Artefakt des Werkzeugs, nicht eine Eigenschaft der Aufgabe.
-
-**Gemessen mit Gmsh-Netzen und der damaligen Lagerregel** (alle Knoten im
-Band der Voxelkante, bis 31.10.2026). Seit dem 01.11.2026 vernetzt fTetWild;
-die Zahlen sind damit nicht neu gemessen und stehen so im Satz. **Die
-Auslastung hängt am Vernetzer**, gemessen am 01.11.2026 am Bauteil aus
-`examples` (Entwurf A, 1 mm, Nachweiskante 2 mm, Vorschrift dieses Moduls):
-Gmsh 0,1953, fTetWild 0,0552 bis 0,0557 in drei Läufen -- ein Faktor 3,5,
-bei 3,3 % Unterschied in der Nachgiebigkeit. Die Aussage "kaum
-netzabhängig" gilt damit nicht über Vernetzer hinweg; für fTetWild allein
-ist sie nicht geprüft.
+**Die Zahlen sind am 03.11.2026 mit fTetWild gemessen**
+(`spikes/auslastung_zone.py`, docs/arbeitsstand.md, "Auslastung am Netz
+gegen Zonenweite und Glättungsradius"; Bauteil aus `examples`, 2 Entwürfe
+je 4 Netze, Nachweiskante 2 mm). Bis dahin standen hier Gmsh-Zahlen vom
+24.10.2026 ("eine Zone von 10 statt 6 mm halbiert sie auf 0,424", Glättung
+4 statt 2 mm auf 0,440); für fTetWild gelten sie nicht. Die Aussage von
+damals, die Auslastung hänge kaum an der Netzfeinheit, ist für fTetWild
+nicht gemessen und steht deshalb nicht mehr im Satz.
 """
 
 
@@ -497,6 +487,32 @@ def _lies_haut(stl: Path) -> tuple[np.ndarray, np.ndarray]:
     return np.asarray(netz.vertices, dtype=np.float64), np.asarray(netz.faces, dtype=np.int64)
 
 
+def ausnahmezone_mm(voxelkante_mm: float) -> float:
+    """Die Ausnahmezone um Lager und Kraft am Netz, in mm.
+
+    Ausgenommen wird jedes Tetraeder, dessen Schwerpunkt höchstens so weit
+    von einer Lager- oder Kraftauswahl entfernt liegt (siehe
+    `_ausgenommen_um_auswahl`). Die Zone ist `(NACHBARLAGEN + 2)`
+    Voxelkanten, bei 1 mm also 4 mm: **so weit reicht die Zone des
+    Voxelmodells tatsächlich.** Gemessen am Bauteil aus `examples`
+    (`spikes/auslastung_zone.py`, 03.11.2026): Die Voxelzone (getroffene
+    Elemente plus `NACHBARLAGEN` Lagen) nimmt Elemente bis 4,52 mm Abstand
+    aus und bewertet ab 4,01 mm. Bis zum 03.11.2026 war die Netzzone
+    `(NACHBARLAGEN + 1)` Voxelkanten; Netz und Voxelmodell nahmen dann
+    verschiedene Bereiche aus, und der Vergleich maß das mit
+    (Auslastung Netz/Voxel 1,176 mit 3 mm, 1,046 mit 4 mm, Mittel über 4
+    Netze).
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(
+            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
+        )
+    return (NACHBARLAGEN + 2) * float(voxelkante_mm)
+
+
 def nachweisnetzgroesse(
     voxelkante_mm: float, mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM
 ) -> float:
@@ -563,6 +579,12 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
             "RAND_TOLERANZ_MM: Eine Randfacette des Tetraedernetzes gehört zu Lager oder "
             "Last, wenn ihr Mittelpunkt höchstens so weit von der Auswahl entfernt liegt; "
             "unabhängig von der Voxelkante.",
+        ),
+        "Ausnahmezone um Lager und Kraft am Netz": (
+            f"(NACHBARLAGEN + 2) x Voxelkante (hier {ausnahmezone_mm(voxelkante_mm):g} mm)",
+            "NACHBARLAGEN: Tetraeder, deren Schwerpunkt höchstens so weit von einer "
+            "Lager- oder Kraftauswahl liegt, bewertet der Nachweis nicht; so weit reicht "
+            "die Zone des Voxelmodells (getroffene Elemente plus NACHBARLAGEN Lagen).",
         ),
         "Hülle des Nachweisvernetzers": (
             f"{ftetwild.HUELLE_RELATIV:g} x Diagonale",
@@ -681,7 +703,7 @@ def nachweis_am_netz(
             roh = auslastung(spannungen, aufgabe.material)
             geglaettet = glaette_im_radius(roh, mitten, volumen, radius_mm=h)
             bewertbar = ~_ausgenommen_um_auswahl(
-                konfiguration, system, mitten, zone_mm=(NACHBARLAGEN + 1) * h
+                konfiguration, system, mitten, zone_mm=ausnahmezone_mm(h)
             )
             if not np.any(bewertbar):
                 return Netznachweis(

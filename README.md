@@ -40,12 +40,10 @@ am Ende jedes Laufs ausgegeben; ein Test haelt beide Stellen zusammen:
 > Der Nachweis am fertigen Netz rechnet mit derselben Festigkeitsformel und
 > demselben Werkstoff wie die Optimierung; unabhängig sind nur
 > Diskretisierung und Geometrie. Und seine Auswertevorschrift ist **nicht
-> geeicht**: Gemessen am Testteil hängt die Auslastung dort kaum von der
-> Netzfeinheit ab (0,849 bei 2 mm gegen 0,835 bei 1 mm Elementen), aber
-> stark von der Vorschrift -- eine Zone von 10 statt 6 mm halbiert sie. Diese
-> Zahlen sind mit Gmsh-Netzen gemessen; mit fTetWild, das den Nachweis heute
-> vernetzt, sind sie nicht neu gemessen. Eine Abweichung zum Voxelmodell ist
-> damit noch kein Urteil über das Bauteil.
+> geeicht**: Gemessen am Testteil mit fTetWild-Netzen misst die Auslastung
+> bei Zonen bis etwa 8 mm den Abfall der Lasteinleitung am Zonenrand; eine
+> Zone von 10 statt 6 mm senkt sie um 19 %. Eine Abweichung zum Voxelmodell
+> ist damit noch kein Urteil über das Bauteil.
 
 Kein Meilenstein beansprucht diese Arbeit; sie steht als Luecke in
 `docs/arbeitsstand.md`, wo auch der genaue Stand gefuehrt wird.
@@ -200,11 +198,12 @@ Rechnungen nebeneinander. `--kein-nachweis` überspringt ihn; am Testteil
 kostete er mit Gmsh 0,5 s Vernetzen und 2,1 s Rechnen gegen 19,4 s Lauf
 (mit fTetWild dort nicht neu gemessen).
 
-**Die Auswertevorschrift am Netz ist nicht geeicht.** Die Auslastung
-hängt dort kaum von der Netzfeinheit ab (0,849 bei 2 mm gegen 0,835 bei
-1 mm Elementen), aber stark von der Vorschrift: eine Zone von 10 statt
-6 mm halbiert sie (gemessen mit Gmsh-Netzen, mit fTetWild nicht neu
-gemessen). Jede Zahl aus dem Nachweis trägt diesen Hinweis.
+**Die Auswertevorschrift am Netz ist nicht geeicht.** Ausgenommen ist,
+was höchstens (NACHBARLAGEN + 2) Voxelkanten von Lager oder Kraft liegt (bei
+1 mm also 4 mm, so weit wie die Zone des Voxelmodells). Gemessen mit
+fTetWild-Netzen sitzt das Maximum bei Zonen bis etwa 8 mm am Zonenrand eines
+Lagers; eine Zone von 10 statt 6 mm senkt die Auslastung um 19 %. Jede Zahl
+aus dem Nachweis trägt diesen Hinweis.
 
 Den Vergleich mit CalculiX gibt es weiterhin in `validation/`; er wird
 eigens gerechnet.

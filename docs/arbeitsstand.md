@@ -5728,3 +5728,55 @@ Reihenfolge wechselt mit der Zone.
 (b) Kennzahl erst **jenseits des Abklingens** (hier ≥ 10 mm): Wert unabhängig von der Zone, Ort in Netz und Voxel
 gleich (Strukturmaximum), Netz/Voxel 1,056, Streuung 1,1 % bei R = 1 und 0,4 % bei R = 2. Für (b) bräuchte das
 Programm eine bauteilunabhängige Regel für die Zonenweite; die gibt es noch nicht.
+
+## Netzzone auf die effektive Voxelzone gelegt: (NACHBARLAGEN + 2) · h (03.11.2026)
+
+Entscheidung des Nutzers: Vorschlag (a) aus dem vorigen Abschnitt. Die Ausnahmezone um Lager und Kraft im
+Nachweis am Netz ist jetzt `am_netz.ausnahmezone_mm(h) = (NACHBARLAGEN + 2) · h`, bei h = 1 mm also 4 mm statt
+3 mm. Glättungsradius (R = h) und Voxelseite unverändert. Der Bericht führt die Zone als Konstante mit dem Wert
+des Laufs („Ausnahmezone um Lager und Kraft am Netz“). `VORSCHRIFT_UNGEEICHT` und `projekt.FEHLT_NOCH` tragen
+statt der Gmsh-Zahlen vom 24.10. („halbiert auf 0,424“) die fTetWild-Messung.
+
+`validation/festigkeit_netz.py` (Zugstab, Ebene 3) behält `(NACHBARLAGEN + 1) · h`: Dort liegen Lager und Last
+auf Ebenen an Elementflächen, und dieselbe `zone_mm` legt die Lagen des Voxelmodells fest
+(`auslastung_voxelmodell`, Lagen = round(z/h) − 1). Bei 3 h endet die Voxelzone genau an der Ebene im Abstand
+3 h; beide Seiten nehmen denselben Bereich aus. 4 h dort hätte die Voxelseite auf 3 Lagen geändert. Ein Absatz
+im Modulkopf sagt das.
+
+**Gegenprobe** mit den Rohdaten des Spikes (8 Netze, Produktfunktion `ausnahmezone_mm` statt der Zahl 4,0):
+Masken gleich, Differenz 0 in allen 8 Netzen; AMG 0,04924 ± 0,66 %, MG 0,04930 ± 0,62 %, gepoolt
+0,04927 ± 0,60 % (n = 8) -- gleich der Zeile Zone 4 / R = 1 der Spike-Tabelle.
+
+### Durchsicht
+
+1. **Analyse.**
+   - *Gemessen* (Spike 03.11., Gegenprobe oben): bei 4 mm Netz-Auslastung 0,0493, Streuung über Netze 0,6 %
+     (n = 8) statt 1,6 % bei 3 mm; Netz/Voxel gegen die Produkt-Voxelzahl 1,046 (MG; AMG bei mm-Zonen ab
+     3 mm 1,02 bis 1,06) statt 1,176. Die Voxelzone nimmt bis 4,52 mm aus und bewertet ab 4,01 mm.
+   - *Gemessen:* Auch bei 4 mm sitzt das Maximum am Zonenrand eines Lagers; die Kennzahl misst weiter den Abfall
+     der Lasteinleitung (≈ 11 %/mm bei 3 mm), nicht das Bauteil. Die Änderung macht Netz und Voxel vergleichbar,
+     nicht die Kennzahl aussagekräftiger.
+   - *[A]:* Die Entsprechung „Voxelzone ≈ (NACHBARLAGEN + 2) · h“ ist an **einem** Bauteil bei h = 1 mm mit
+     Zylinderauswahlen gemessen. Für andere Auswahlformen und andere h ist sie abgeleitet, nicht gemessen.
+   - *[A]:* 26-Nachbar-Glättung (Voxel) und Kugel R = h (Netz) gelten weiter als gleich breit; nicht gemessen.
+   - *Nicht gemessen:* kein Lauf der Produktkette mit neuer Zone am echten Entwurf; die Zahlen oben sind aus den
+     gespeicherten Rohdaten nachgerechnet.
+   - *Gilt nicht mehr unbesehen:* Auslastungs- und Netz/Voxel-Werte früherer Läufe und Spikes mit 3-mm-Zone
+     (u. a. 0,0552 bis 0,0557, „+17,6 %“, Stufe-3-Streuung 1,6 %) sind mit neuen Läufen nicht direkt
+     vergleichbar; die Stufe-3-Streuung ist jetzt 0,6 % (n = 8). Das Urteil „Mittel mehrerer Nachweise statt
+     Einzelwert“ gilt sinngemäß weiter, die Schwelle dafür ist mit 0,6 % neu zu bewerten. Die Spikes unter
+     `spikes/` (`lasteinleitung_am_netz.py`, `loeser_vergleich.py`, `nachweis_adaptiv.py`,
+     `calculix_referenz.py`) rechnen ihre Zone weiter selbst mit `(NACHBARLAGEN + 1) · h`; sie sind abgeschlossene
+     Messungen und bleiben so, damit ihre Zahlen reproduzierbar sind.
+2. **Aufräumen.** Die Zonenformel steht im Produkt an **einer** Stelle (`ausnahmezone_mm`), Nachweis und Bericht
+   lesen sie. Der überholte Gmsh-Satz ist aus `VORSCHRIFT_UNGEEICHT`, `FEHLT_NOCH`, README und Testkopf entfernt; der
+   Docstring nennt ihn als Geschichte.
+3. **Optimierung.** Keine (keine Laufzeitfrage berührt).
+4. **Richtigkeit.** Neue Tests (`TestDieAusnahmezoneAmNetz`: 4 mm bei h = 1, 2 mm bei h = 0,5, 8 mm bei h = 2,
+   folgt `NACHBARLAGEN`, Fehlermeldung bei unbrauchbarer Kante, Nachweis benutzt die Funktion, Berichtszeile mit
+   Wert des Laufs; Hinweistexte mit fTetWild-Zahlen) vorher rot (Import scheitert), nachher grün.
+   `python -m pytest`: erster Lauf 2554 grün, 1 rot (`test_dokumente`: das README zitiert `FEHLT_NOCH`
+   wortgleich und trug noch den Gmsh-Satz; README an beiden Stellen nachgezogen), danach `test_dokumente`,
+   `test_nachweis_am_netz` und `test_cli` grün; zweiter Gesamtlauf **2555 grün** (8 min 24 s). `ruff check` und `ruff format --check` sauber. Durchsicht gegen das Konzept:
+   docs/konzept.md nennt die Zonenweite am Netz nicht (nur „Elemente der Auswahl plus zwei Elementlagen“ fürs
+   Voxelmodell, unverändert gültig); keine Konzeptänderung.

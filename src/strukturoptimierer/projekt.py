@@ -112,17 +112,16 @@ KRUEMEL_VOXEL = 4.0
 # Festigkeitsformel und demselben Werkstoff wie die Optimierung -- unabhaengig
 # sind nur Diskretisierung und Geometrie. Und seine Auswertevorschrift ist am
 # Netz nie an Versuchen geprueft worden; gemessen haengt die Auslastung dort
-# stark an Zone und Glaettungsweite. Beides gehoert gesagt, solange es so ist.
+# an der Zonenweite (`am_netz.VORSCHRIFT_UNGEEICHT`). Beides gehoert gesagt,
+# solange es so ist.
 FEHLT_NOCH = (
     "Der Nachweis am fertigen Netz rechnet mit derselben Festigkeitsformel und "
     "demselben Werkstoff wie die Optimierung; unabhängig sind nur Diskretisierung "
     "und Geometrie. Und seine Auswertevorschrift ist **nicht geeicht**: Gemessen "
-    "am Testteil hängt die Auslastung dort kaum von der Netzfeinheit ab (0,849 "
-    "bei 2 mm gegen 0,835 bei 1 mm Elementen), aber stark von der Vorschrift -- "
-    "eine Zone von 10 statt 6 mm halbiert sie. Diese Zahlen sind mit Gmsh-Netzen "
-    "gemessen; mit fTetWild, das den Nachweis heute vernetzt, sind sie nicht neu "
-    "gemessen. Eine Abweichung zum Voxelmodell ist damit noch kein Urteil über das "
-    "Bauteil."
+    "am Testteil mit fTetWild-Netzen misst die Auslastung bei Zonen bis etwa 8 mm "
+    "den Abfall der Lasteinleitung am Zonenrand; eine Zone von 10 statt 6 mm "
+    "senkt sie um 19 %. Eine Abweichung zum Voxelmodell ist damit noch kein "
+    "Urteil über das Bauteil."
 )
 # Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die
 # erste verworfen wird (einmaliger Aufbau) und drei Werte einen Median haben,

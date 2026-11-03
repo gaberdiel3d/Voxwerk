@@ -12,12 +12,10 @@ Voxelmodells). **Nicht** unabhaengig sind Werkstoff und
 Auswahlobjekte -- sonst verglichen die beiden Rechnungen nicht
 dieselbe Aufgabe.
 
-**Was dieser Nachweis nicht ist: geeicht.** Gemessen am Testteil haengt
-die Auslastung kaum an der Netzfeinheit (0,836 bei 2 mm gegen 0,806 bei
-1 mm Elementen), aber stark an der Auswertevorschrift: Zone 10 statt
-6 mm halbiert sie, Glaettung ueber 4 statt 2 mm ebenso. Der rohe
-Spitzenwert ist eine Singularitaet (45,8). Jede Zahl aus dem Nachweis
-traegt deshalb diesen Hinweis.
+**Was dieser Nachweis nicht ist: geeicht.** Gemessen am Testteil mit
+fTetWild-Netzen (03.11.2026) misst die Auslastung bei Zonen bis etwa 8 mm
+den Abfall der Lasteinleitung am Zonenrand; Zone 10 statt 6 mm senkt sie
+um 19 %. Jede Zahl aus dem Nachweis traegt deshalb diesen Hinweis.
 """
 
 from __future__ import annotations
@@ -30,6 +28,7 @@ import pytest
 from strukturoptimierer.validation.am_netz import (
     VORSCHRIFT_UNGEEICHT,
     Netznachweis,
+    ausnahmezone_mm,
     nachweis_am_netz,
 )
 
@@ -72,26 +71,85 @@ class TestDasErgebnisobjekt:
 class TestDerHinweisZurVorschrift:
     def test_er_nennt_die_gemessene_empfindlichkeit(self):
         """Ohne diese Zahlen liest jemand eine Abweichung und haelt sie
-        fuer Physik."""
-        assert "0,849" in VORSCHRIFT_UNGEEICHT
-        assert "0,835" in VORSCHRIFT_UNGEEICHT
+        fuer Physik. Gemessen am 03.11.2026 mit fTetWild-Netzen
+        (`spikes/auslastung_zone.py`)."""
         assert "nicht geeicht" in VORSCHRIFT_UNGEEICHT
+        assert "0,0411" in VORSCHRIFT_UNGEEICHT and "0,0332" in VORSCHRIFT_UNGEEICHT
+        assert "19 %" in VORSCHRIFT_UNGEEICHT
+        assert "2,2 %" in VORSCHRIFT_UNGEEICHT
+        assert "0,6 %" in VORSCHRIFT_UNGEEICHT
+
+    def test_er_sagt_was_die_kennzahl_misst(self):
+        """Bis etwa 8 mm sitzt das Maximum am Zonenrand eines Lagers."""
+        assert "Zonenrand" in VORSCHRIFT_UNGEEICHT
+        assert "11 %" in VORSCHRIFT_UNGEEICHT
 
     def test_er_sagt_was_das_konzept_verlangt(self):
         assert "feste" in VORSCHRIFT_UNGEEICHT
 
     def test_er_sagt_womit_gemessen_wurde(self):
-        """Die Zahlen stammen vom 24.10.2026, von Gmsh-Netzen. Seit dem
-        01.11.2026 vernetzt fTetWild; neu gemessen sind sie nicht."""
-        assert "Gmsh" in VORSCHRIFT_UNGEEICHT
-        assert "nicht neu gemessen" in VORSCHRIFT_UNGEEICHT
+        """Die Zonenzahlen sind mit fTetWild gemessen; die Gmsh-Zahlen vom
+        24.10.2026 ("halbiert auf 0,424") gelten fuer fTetWild nicht."""
+        assert "fTetWild" in VORSCHRIFT_UNGEEICHT
+        assert "0,424" not in VORSCHRIFT_UNGEEICHT
+        assert "halbiert" not in VORSCHRIFT_UNGEEICHT
 
     def test_der_hinweis_am_laufende_sagt_es_auch(self):
-        """`projekt.FEHLT_NOCH` nennt dieselben Zahlen und muss dasselbe sagen."""
+        """`projekt.FEHLT_NOCH` nennt dieselbe Messung und muss dasselbe sagen."""
         from strukturoptimierer.projekt import FEHLT_NOCH
 
-        assert "0,849" in FEHLT_NOCH
-        assert "Gmsh" in FEHLT_NOCH and "nicht neu gemessen" in FEHLT_NOCH
+        assert "nicht geeicht" in FEHLT_NOCH
+        assert "fTetWild" in FEHLT_NOCH and "19 %" in FEHLT_NOCH
+        assert "halbiert" not in FEHLT_NOCH
+
+
+class TestDieAusnahmezoneAmNetz:
+    """Die Netzzone entspricht der effektiven Voxelzone (Entscheidung 03.11.2026).
+
+    Die Voxelzone (getroffene Elemente plus `NACHBARLAGEN` Lagen) bewertet
+    gemessen erst ab 4,01 mm Abstand und nimmt bis 4,52 mm aus; die Netzzone
+    war `(NACHBARLAGEN + 1) * h` = 3 mm bei h = 1 mm. Jetzt
+    `(NACHBARLAGEN + 2) * h`.
+    """
+
+    @pytest.mark.parametrize(("h", "zone"), [(1.0, 4.0), (0.5, 2.0), (2.0, 8.0), (1.5, 6.0)])
+    def test_vier_voxelkanten(self, h, zone):
+        assert ausnahmezone_mm(h) == pytest.approx(zone)
+
+    def test_sie_folgt_den_nachbarlagen(self, monkeypatch):
+        from strukturoptimierer.validation import am_netz
+
+        monkeypatch.setattr(am_netz, "NACHBARLAGEN", 3)
+        assert am_netz.ausnahmezone_mm(1.0) == pytest.approx(5.0)
+
+    @pytest.mark.parametrize("h", [0.0, -1.0, float("nan"), float("inf")])
+    def test_eine_unbrauchbare_voxelkante_wird_gemeldet(self, h):
+        with pytest.raises(ValueError, match="Voxelkante"):
+            ausnahmezone_mm(h)
+
+    def test_der_nachweis_benutzt_sie(self):
+        import inspect
+
+        from strukturoptimierer.validation import am_netz
+
+        quelle = inspect.getsource(am_netz.nachweis_am_netz)
+        assert "zone_mm=ausnahmezone_mm(h)" in quelle
+        assert "(NACHBARLAGEN + 1) * h" not in quelle
+
+    def test_der_bericht_nennt_sie_mit_dem_wert_dieses_laufs(self):
+        from strukturoptimierer.validation.am_netz import interne_konstanten
+
+        treffer = [
+            (wert, anmerkung)
+            for wert, anmerkung in interne_konstanten(1.0).values()
+            if anmerkung.startswith("NACHBARLAGEN:")
+        ]
+        assert len(treffer) == 1
+        assert "(hier 4 mm)" in treffer[0][0]
+        wert_fein = [
+            w for w, a in interne_konstanten(0.5).values() if a.startswith("NACHBARLAGEN:")
+        ][0]
+        assert "(hier 2 mm)" in wert_fein
 
 
 class TestOhneFTetWild:

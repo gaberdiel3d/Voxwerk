@@ -62,6 +62,15 @@ einzelner Vergleich bei der Entwurfsvoxelkante ist damit richtig bezogen.
 **Wer aber eine Reihe ueber mehrere Voxelkanten rechnet, muss beide
 festhalten**, sonst misst er seine eigene Vorschrift.
 
+**Nicht dieselbe Zone wie im Nachweis am Netz** (`am_netz.ausnahmezone_mm`,
+`(NACHBARLAGEN + 2) * h` seit 03.11.2026). Hier liegen Lager und Last auf
+**Ebenen** an Elementflaechen, und dieselbe `zone_mm` legt auch die Lagen
+des Voxelmodells fest (`auslastung_voxelmodell`): Bei `3 * h` endet die
+Voxelzone genau an der Ebene im Abstand `3 * h`, beide Seiten nehmen also
+denselben Bereich aus. Im Nachweis am Netz misst der Abstand zur Flaeche
+einer beliebigen Auswahl, und die Voxelzone reicht dort gemessen bis 4 mm
+bei 1 mm Voxelkante.
+
 **Die Festigkeitsformel selbst wird nicht nachgebaut.** Sie kommt aus
 `strength/versagen.py`, dieselbe wie in der Optimierung. Das verlangt das
 Konzept woertlich, und es ist auch die einzige Art, den Vergleich zu einer
