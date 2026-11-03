@@ -178,20 +178,73 @@ def _hoch(basis: np.ndarray, exponent: float) -> np.ndarray:
     ein neues Feld.
 
     Ausserhalb von 2 bis `GROESSTE_GANZE_POTENZ` und bei nicht ganzen
-    Exponenten rechnet `pow`.
+    Exponenten rechnet `pow`. Der Algorithmus steht in `_hoch_mehrere`.
     """
-    n = int(exponent)
-    if n != exponent or not 2 <= n <= GROESSTE_GANZE_POTENZ:
-        return basis**exponent
-    ergebnis = None
-    quadrat = basis
-    while True:
-        if n & 1:
-            ergebnis = quadrat if ergebnis is None else ergebnis * quadrat
-        n >>= 1
-        if not n:
-            return ergebnis
-        quadrat = quadrat * quadrat
+    return _hoch_mehrere(basis, (exponent,))[0]
+
+
+def _hoch_mehrere(basis: np.ndarray, exponenten: Sequence[float]) -> list[np.ndarray]:
+    """`[_hoch(basis, e) for e in exponenten]`, die Quadratkette nur einmal.
+
+    Binaere Exponentiation: Quadrate `u, u^2, u^4, ...`, dann die gesetzten
+    Bits des Exponenten **von unten nach oben** aufmultipliziert. Die Quadrate
+    haengen nicht vom Exponenten ab; sie entstehen hier einmal fuer alle, die
+    Aufmultiplikation laeuft je Exponent in derselben Reihenfolge wie bisher in
+    `_hoch`. Jedes Ergebnis ist damit **bitgleich** zum einzelnen Aufruf
+    (gleiche Operanden, gleiche Reihenfolge, IEEE-Rundung je Multiplikation).
+
+    **Warum.** Der Rueckwaertsweg der Bruecke braucht je Term `u^P` (fuer die
+    Normierung) und `u^(P-1)` (als Gewicht). Bei P = 40 teilen sich beide die
+    Quadrate bis `u^32`; getrennt gerechnet waren das 24,5 % der Brueckenzeit
+    (Profil vom 03.11.2026, `docs/arbeitsstand.md`).
+
+    **Nicht** `u^P = u^(P-1) * u`: mathematisch gleich, aber eine andere
+    Rundung (Fassung B im Spike `bruecke_buendeln`, nicht bitgleich).
+
+    Exponenten ausserhalb von 2 bis `GROESSTE_GANZE_POTENZ` oder nicht ganze
+    gehen je fuer sich ueber `pow`. Jedes Ergebnis ist ein neues Feld, nie die
+    Eingabe, und auch gleiche Exponenten geben getrennte Felder.
+    """
+    ganze: list[int | None] = []
+    for exponent in exponenten:
+        n = int(exponent)
+        ganze.append(n if n == exponent and 2 <= n <= GROESSTE_GANZE_POTENZ else None)
+    hoechster = max((n for n in ganze if n is not None), default=1)
+    quadrate = [basis]
+    for _ in range(hoechster.bit_length() - 1):
+        quadrate.append(quadrate[-1] * quadrate[-1])
+
+    aus: list[np.ndarray] = []
+    for exponent, n in zip(exponenten, ganze, strict=True):
+        if n is None:
+            aus.append(basis**exponent)
+            continue
+        ergebnis = None
+        stelle = 0
+        while n:
+            if n & 1:
+                ergebnis = quadrate[stelle] if ergebnis is None else ergebnis * quadrate[stelle]
+            n >>= 1
+            stelle += 1
+        # Eine reine Zweierpotenz gibt ein Quadrat der Kette zurueck; kommt
+        # derselbe Exponent zweimal vor, braucht das zweite ein eigenes Feld.
+        if any(ergebnis is frueher for frueher in aus):
+            ergebnis = ergebnis.copy()
+        aus.append(ergebnis)
+    return aus
+
+
+def _ausschnitt(ny: int, nx: int, dy: int, dx: int) -> tuple[slice, slice, slice, slice] | None:
+    """Die Bereiche, in denen `aus[y, x] = feld[y + dy, x + dx]` im Gitter liegt.
+
+    Zurueck kommen `(y, x)` auf der Seite von `aus` und `(y + dy, x + dx)` auf
+    der Seite von `feld`; `None`, wenn die Verschiebung ganz hinausfuehrt.
+    """
+    ya, yb = max(0, -dy), min(ny, ny - dy)
+    xa, xb = max(0, -dx), min(nx, nx - dx)
+    if ya >= yb or xa >= xb:
+        return None
+    return slice(ya, yb), slice(xa, xb), slice(ya + dy, yb + dy), slice(xa + dx, xb + dx)
 
 
 def _versetzt(feld: np.ndarray, dy: int, dx: int) -> np.ndarray:
@@ -202,23 +255,38 @@ def _versetzt(feld: np.ndarray, dy: int, dx: int) -> np.ndarray:
     der Maximumsbildung weg -- und ein Beitrag 0^P ist genau das.
     """
     aus = np.zeros_like(feld)
-    ny, nx = feld.shape
-    ya, yb = max(0, -dy), min(ny, ny - dy)
-    xa, xb = max(0, -dx), min(nx, nx - dx)
-    if ya < yb and xa < xb:
-        aus[ya:yb, xa:xb] = feld[ya + dy : yb + dy, xa + dx : xb + dx]
+    bereich = _ausschnitt(*feld.shape, dy, dx)
+    if bereich is not None:
+        y, x, y_v, x_v = bereich
+        aus[y, x] = feld[y_v, x_v]
     return aus
 
 
 def _versetzt_zurueck(wert: np.ndarray, dy: int, dx: int) -> np.ndarray:
     """Die Adjungierte von `_versetzt`: streut zurueck, wo eingesammelt wurde."""
     aus = np.zeros_like(wert)
-    ny, nx = wert.shape
-    ya, yb = max(0, -dy), min(ny, ny - dy)
-    xa, xb = max(0, -dx), min(nx, nx - dx)
-    if ya < yb and xa < xb:
-        aus[ya + dy : yb + dy, xa + dx : xb + dx] = wert[ya:yb, xa:xb]
+    bereich = _ausschnitt(*wert.shape, dy, dx)
+    if bereich is not None:
+        y, x, y_v, x_v = bereich
+        aus[y_v, x_v] = wert[y, x]
     return aus
+
+
+def _produkt_zurueck_dazu(
+    ziel: np.ndarray, faktor: np.ndarray, gewicht: np.ndarray, dy: int, dx: int
+) -> None:
+    """`ziel += _versetzt_zurueck(faktor * gewicht, dy, dx)` auf den letzten zwei Achsen.
+
+    `ziel` und `faktor` duerfen vorn eine Achse der Adjungierten tragen,
+    `gewicht` ist ein Schichtfeld. Gerechnet wird nur auf dem Ausschnitt:
+    Ausserhalb kaeme `+ 0.0` dazu, das hoechstens `-0.0` zu `+0.0` macht
+    (`np.array_equal` wertet beide gleich). Innen sind Produkt und Summe
+    elementweise dieselben wie mit vollem Feld, also bitgleich.
+    """
+    bereich = _ausschnitt(*gewicht.shape, dy, dx)
+    if bereich is not None:
+        y, x, y_v, x_v = bereich
+        ziel[..., y_v, x_v] += faktor[..., y, x] * gewicht[y, x]
 
 
 def unerreichbare_elemente(
@@ -558,6 +626,26 @@ class Ueberhangfilter(Entwurfsstufe):
         Zurueck kommen der Vorfaktor ohne `i` und der Teiler `M`, mit dem die
         aufrufende Stelle ihren eigenen Term normiert. Sind alle Terme null,
         ist der Vorfaktor null; das ist auch der Grenzwert der Ableitung.
+        Gerechnet wird in `_normierung`.
+        """
+        vorfaktor, teiler, _ = self._normierung(np.stack(terme), q, mit_gewichten=False)
+        return vorfaktor, teiler
+
+    def _normierung(
+        self, terme: np.ndarray, q: float, mit_gewichten: bool
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        """`_normierter_anteil` auf einem Stapel von Termen (Achse 0), wahlweise mit Gewichten.
+
+        Mit `mit_gewichten` kommen zusaetzlich die `(t_i/M)^(P-1)` aller Terme
+        zurueck, als Stapel in derselben Reihenfolge. Der Brueckenkandidat
+        braucht genau diese als Gewichte; sie teilen sich die Division und die
+        Quadratkette mit den `(t_i/M)^P` der Summe (`_hoch_mehrere`), bitgleich
+        zu getrennter Rechnung. Sind alle Terme null, sind die Gewichte `None`
+        -- der Vorfaktor ist dann ueberall null.
+
+        Gestapelt ist nur, was elementweise unabhaengig ist: Betrag, exaktes
+        Maximum, Division und Potenzen. Die Summe laeuft als Schleife in
+        Termreihenfolge, denn Gleitkomma-Addition ist nicht assoziativ.
         """
         # Der groesste **Betrag**, nicht der groesste Wert: Die gedruckte
         # Dichte darf 1 um bis zu sqrt(eps)/2 ueberschiessen, also wird
@@ -568,23 +656,26 @@ class Ueberhangfilter(Entwurfsstufe):
         # [-1, 1]. Die Identitaet gilt unveraendert: P ist gerade, die Summe
         # also vorzeichenfrei, und P-1 ist ungerade, das Vorzeichen von `t_i`
         # bleibt damit in `(t_i/M)^(P-1)` erhalten.
-        groesster = np.abs(terme[0])
-        for weiterer in terme[1:]:
-            groesster = np.maximum(groesster, np.abs(weiterer))
+        groesster = np.abs(terme).max(axis=0)
 
         if not np.any(groesster):
-            return np.zeros_like(groesster), np.ones_like(groesster)
+            return np.zeros_like(groesster), np.ones_like(groesster), None
         gilt = groesster > 0.0
         teiler = np.where(gilt, groesster, 1.0)
+        normiert_je_term = terme / teiler
+        if mit_gewichten:
+            hoch_p, gewichte = _hoch_mehrere(normiert_je_term, (self.p, self.p - 1.0))
+        else:
+            hoch_p, gewichte = _hoch(normiert_je_term, self.p), None
         normiert = np.zeros_like(groesster)
-        for term in terme:
-            normiert = normiert + _hoch(term / teiler, self.p)
+        for zeile in hoch_p:
+            normiert = normiert + zeile
 
         # Wo alle Terme null sind, ist auch die normierte Summe null; der
         # negative Exponent darf sie dort nicht sehen.
         sicher = np.where(gilt, normiert, 1.0)
         vorfaktor = np.where(gilt, teiler ** (self.p / q - 1.0) * sicher ** (1.0 / q - 1.0), 0.0)
-        return vorfaktor, teiler
+        return vorfaktor, teiler, gewichte
 
     def smin_ueber_viele(self, werte: np.ndarray, achse: int = 0) -> np.ndarray:
         """Glattes Minimum ueber **viele** Werte: `1 - smax(1 - werte)`.
@@ -873,6 +964,27 @@ class Ueberhangfilter(Entwurfsstufe):
         Festigkeitsbedingung geht dreimal rueckwaerts durch die Kette und
         rechnete das bisher dreimal.
 
+        **Gestapelt, weil die Felder klein sind** (seit 03.11.2026). Eine
+        Schicht hat bei 1 mm nur 4.131 Zellen; dort zaehlt der feste Aufwand
+        je NumPy-Aufruf mehr als die Rechnung. Deshalb laufen gemeinsam:
+        die Terme eines Paares (Division, Quadratkette fuer `u^P` und
+        `u^(P-1)` einmal, siehe `_normierung` und `_hoch_mehrere`) und die
+        Adjungierten als Achse 0 (`faktor` und das Zurueckstreuen je Term
+        einmal statt je Adjungierter, nur auf dem Ausschnitt). Die Ziele
+        `nach_x[schicht]` werden dafuer in einen Stapel kopiert und am Ende
+        zurueckgeschrieben. Gemessen am 1-mm-Zustand (Spike
+        `bruecke_buendeln`, Fassung D): Brueckenzeit je `backward_many` mit
+        drei Adjungierten 9,29 s -> 6,62 s.
+
+        **Bitgleich zum Stand davor, und das ist die Bedingung.** Gestapelt
+        wird nur, was elementweise unabhaengig ist (Multiplikation, Division,
+        Betrag, exaktes Maximum). Die Summe der `u^P` und die Additionen in
+        die Ziele laufen je Element in derselben Reihenfolge wie vorher. Nicht
+        bitgleich und deshalb verworfen: `u^P` als `u^(P-1) * u` und das
+        Buendeln der Gewichte ueber Paare (andere Rundung bzw. andere
+        Summationsreihenfolge). Geprueft gegen eine eingefrorene Kopie der
+        alten Fassung in `tests/test_bruecke_rueckwaerts_bitgleich.py`.
+
         **Die Klammerung bleibt, wie sie war.** `a * b * c` ist `(a * b) * c`;
         wer den gemeinsamen Teil zu `b * c` zusammenfasst und dann
         `a * (b * c)` rechnet, bekommt eine andere letzte Stelle. Deshalb
@@ -887,6 +999,7 @@ class Ueberhangfilter(Entwurfsstufe):
         anker = lauf.anker[schicht]
         bruecke = lauf.bruecken[schicht]
         rho = feld[schicht]
+        p = self.p
 
         # traeger = (Stuetz^P + Bruecke^P)^(1/P), hier mit q = P. Die
         # Ableitung nach einem Kandidaten laeuft ueber zwei Stufen:
@@ -897,11 +1010,16 @@ class Ueberhangfilter(Entwurfsstufe):
         # Fehler 46. Was bleibt, ist genau die Form aus
         # `_normierter_anteil`, einmal mit dem Stuetzterm und einmal mit dem
         # jeweiligen Kandidaten als `t_i`.
-        vor, teiler = self._normierter_anteil([gross_xi, bruecke], self.p)
-        gemeinsam_gross = _hoch(gross_xi / teiler, self.p - 1.0)
-        nach_gross_xi_liste = [nt * gemeinsam_gross * vor for nt in nach_traeger_liste]
+        vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
+        gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
+        # Adjungierte als Achse 0. `nt * vor` einmal je Schicht; die Klammer
+        # `(nt * vor) * gemeinsam_k` bleibt (siehe oben).
+        nach_traeger = np.stack(nach_traeger_liste)
+        nach_gross_xi = nach_traeger * gemeinsam_gross * vor
+        nt_vor = nach_traeger * vor
 
-        nach_anker_liste = [np.zeros_like(anker) for _ in nach_traeger_liste]
+        nach_anker = np.zeros_like(nach_traeger)
+        ziel_x = np.stack([nach_x[schicht] for nach_x in nach_x_liste])
         # Derselbe Vorrat wie vorwaerts -- hier wiegt er noch schwerer,
         # weil die Rueckwaertsrechnung jeden Term ein zweites Mal
         # braucht und bisher jede Verschiebung dreimal rechnete: einmal
@@ -914,31 +1032,25 @@ class Ueberhangfilter(Entwurfsstufe):
                 # --- fuer alle Adjungierten dasselbe, und das ist das Teure
                 if not np.any(k.wert):
                     continue
-                gemeinsam_k = _hoch(k.wert / teiler, self.p - 1.0)
+                gemeinsam_k = _hoch(k.wert / teiler, p - 1.0)
                 if not np.any(gemeinsam_k):
                     continue
 
                 # kandidat = 1 - s^(1/q) mit s = Summe (1 - u)^P, also
                 #   d kandidat / d u = (P/q) * s^(1/q - 1) * (1 - u)^(P-1).
-                # Dieselbe Form, diesmal mit den Termen der Spanne.
-                vor_k, teiler_k = self._normierter_anteil(k.terme, k.q)
-                links = _hoch(vorrat.anker[-a] / teiler_k, self.p - 1.0)
-                rechts = _hoch(vorrat.anker[b] / teiler_k, self.p - 1.0)
-                versaetze = range(-(a - 1), b)
-                spannen = [
-                    _hoch(vorrat.rho[versatz] / teiler_k, self.p - 1.0) for versatz in versaetze
-                ]
+                # Dieselbe Form, diesmal mit den Termen der Spanne; die
+                # `(1 - u)^(P-1)` kommen als Gewichte aus der Normierung.
+                vor_k, _, gewichte = self._normierung(np.stack(k.terme), k.q, mit_gewichten=True)
+                if gewichte is None:
+                    continue  # alle Terme null: vor_k ist null, es kaemen nur Nullen dazu
 
-                # --- und nur das hier je Adjungierter
-                for nummer, nach_traeger in enumerate(nach_traeger_liste):
-                    nach_k = nach_traeger * vor * gemeinsam_k
-                    faktor = nach_k * self.p / k.q * vor_k
-                    nach_anker_liste[nummer] += _versetzt_zurueck(faktor * links, -a * dy, -a * dx)
-                    nach_anker_liste[nummer] += _versetzt_zurueck(faktor * rechts, b * dy, b * dx)
-                    for versatz, spanne in zip(versaetze, spannen, strict=True):
-                        nach_x_liste[nummer][schicht] += _versetzt_zurueck(
-                            faktor * spanne, versatz * dy, versatz * dx
-                        )
+                # --- und nur das hier haengt an der Adjungierten (Achse 0)
+                faktor = nt_vor * gemeinsam_k * p / k.q * vor_k
+                # Reihenfolge wie `k.terme`: Anker -a, Anker b, Spanne.
+                versaetze = (-a, b, *range(-(a - 1), b))
+                ziele = (nach_anker, nach_anker, *(ziel_x,) * (a + b - 1))
+                for gewicht, versatz, ziel in zip(gewichte, versaetze, ziele, strict=True):
+                    _produkt_zurueck_dazu(ziel, faktor, gewicht, versatz * dy, versatz * dx)
 
         # Anker = smin(rho, Stuetz), nur die leeren Elemente gesetzt. An einem
         # **leeren** Element ist der Anker die feste Null, der Weg endet dort.
@@ -948,12 +1060,11 @@ class Ueberhangfilter(Entwurfsstufe):
         # wird ohnehin verworfen -- `backward` gibt nur die aktiven zurueck.
         r_a = rho - gross_xi
         wurzel_a = np.sqrt(r_a * r_a + self.eps)
-        ergebnis = []
-        for nummer, nach_anker in enumerate(nach_anker_liste):
-            gesetzt = np.where(self._leer[schicht], 0.0, nach_anker)
-            nach_x_liste[nummer][schicht] += gesetzt * 0.5 * (1.0 - r_a / wurzel_a)
-            ergebnis.append(nach_gross_xi_liste[nummer] + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
-        return ergebnis
+        gesetzt = np.where(self._leer[schicht], 0.0, nach_anker)
+        ziel_x += gesetzt * 0.5 * (1.0 - r_a / wurzel_a)
+        for nach_x, zeile in zip(nach_x_liste, ziel_x, strict=True):
+            nach_x[schicht] = zeile
+        return list(nach_gross_xi + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
 
     def backward(self, x: np.ndarray, g: np.ndarray) -> np.ndarray:
         """Rueckwaertsableitung, Gleichung (13): von der obersten Schicht nach unten.

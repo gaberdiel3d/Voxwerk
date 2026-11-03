@@ -16,18 +16,27 @@ Fassungen (alle nur in diesem Prozess, der Produktcode bleibt unberuehrt;
 eingesetzt per Zuweisung an die **Instanz**, `backward_many` findet sie dort
 vor der Klassenmethode):
 
-* `heute`  -- `Ueberhangfilter._bruecken_rueckwaerts` unveraendert.
+* `heute`  -- die Fassung vor dem 03.11.2026, seit der Uebernahme von D die
+  eingefrorene Kopie `_bruecken_rueckwaerts_referenz` aus
+  `tests/test_bruecke_rueckwaerts_bitgleich.py` (Massstab fuer alle).
+* `produkt` -- `Ueberhangfilter._bruecken_rueckwaerts`, wie es im Paket steht
+  (seit 03.11.2026 Fassung D).
 * `A`      -- gebuendelt wie oben beschrieben, sonst Rechenweg wie heute.
 * `B`      -- A und zusaetzlich die Potenz geteilt: `_normierter_anteil` des
   Kandidaten rechnet `(t/teiler_k)^P`, die Gewichte brauchen dieselben
   `(t/teiler_k)^(P-1)`. B bildet die Division und `^(P-1)` einmal und
   `^P` als `^(P-1) * u` (mathematisch gleich, andere Rundung).
 * `C`      -- Rechenweg wie heute, Ziel **bitgleich**: Division `t/teiler_k`
-  einmal, Quadratkette fuer `u^P` und `u^(P-1)` geteilt (`_potenzen`),
+  einmal, Quadratkette fuer `u^P` und `u^(P-1)` geteilt (heute `_hoch_mehrere`),
   `nach_traeger * vor` einmal je Schicht, Zurueckstreuen nur auf dem
   Ausschnitt.
 * `D`      -- C und zusaetzlich gestapelt (Terme eines Paares, Adjungierte):
   dieselbe Elementrechnung in weniger NumPy-Aufrufen, ebenfalls bitgleich.
+  Am 03.11.2026 ins Produkt uebernommen; die Spike-Fassung bleibt zum
+  Vergleich der Zeit stehen.
+
+Die gemeinsame Quadratkette fuer `u^P` und `u^(P-1)` (frueher `_potenzen`
+hier) steht seit der Uebernahme nur noch im Produkt (`_hoch_mehrere`).
 
 Teile: `gradient`, `abweichung` (inkl. `np.array_equal`), `zeit`, `speicher`,
 `profil` (cProfile je Fassung), `bloecke` (perf_counter-Bloecke einer
@@ -43,7 +52,7 @@ Aufruf (PowerShell, aus dem Projektordner):
     $py = "C:\\Users\\<user>\\AppData\\Local\\Temp\\so_pardiso_venv\\Scripts\\python.exe"
     & $py -u spikes\\bruecke_buendeln.py --konfig examples\\.lauf_claude.yaml `
         --checkpoint ergebnisse\\amg_150_frisch_checkpoint.npz [--wiederholungen 7] `
-        [--teile zeit,speicher]
+        [--teile zeit,speicher] [--fassungen heute,produkt,D]
 """
 
 from __future__ import annotations
@@ -64,14 +73,19 @@ import numpy as np
 
 from strukturoptimierer.core import Gitter, Zonen
 from strukturoptimierer.manufacturing.ueberhang import (
-    GROESSTE_GANZE_POTENZ,
     Durchlauf,
     Ueberhangfilter,
     _hoch,
+    _hoch_mehrere,
     _versetzt_zurueck,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+
+from test_bruecke_rueckwaerts_bitgleich import (  # noqa: E402
+    _bruecken_rueckwaerts_referenz,
+)
 
 # Zeit der Anwendungsphase (je Adjungierter) innerhalb A/B, zum Trennen von
 # der Vorbereitung der Buendelgewichte.
@@ -272,37 +286,6 @@ def bruecken_rueckwaerts_b(
     )
 
 
-def _potenzen(basis: np.ndarray, exponenten: Sequence[float]) -> list[np.ndarray]:
-    """`[_hoch(basis, e) for e in exponenten]`, die Quadratkette nur einmal.
-
-    `_hoch` rechnet binaer: Quadrate `u, u^2, u^4, ...` und multipliziert die
-    gesetzten Bits von unten nach oben auf. Die Quadrate haengen nicht vom
-    Exponenten ab; hier entstehen sie einmal, die Aufmultiplikation laeuft je
-    Exponent in derselben Reihenfolge wie in `_hoch`. Damit ist jedes Ergebnis
-    bitgleich zu `_hoch` (gleiche Operanden, gleiche Reihenfolge).
-    """
-    ganze = []
-    for e in exponenten:
-        n = int(e)
-        if n != e or not 2 <= n <= GROESSTE_GANZE_POTENZ:
-            return [_hoch(basis, e) for e in exponenten]
-        ganze.append(n)
-    quadrate = [basis]
-    for _ in range(max(ganze).bit_length() - 1):
-        quadrate.append(quadrate[-1] * quadrate[-1])
-    aus = []
-    for n in ganze:
-        ergebnis = None
-        stelle = 0
-        while n:
-            if n & 1:
-                ergebnis = quadrate[stelle] if ergebnis is None else ergebnis * quadrate[stelle]
-            n >>= 1
-            stelle += 1
-        aus.append(ergebnis)
-    return aus
-
-
 def _streue_produkt(
     ziel: np.ndarray, faktor: np.ndarray, gewicht: np.ndarray, dy: int, dx: int
 ) -> None:
@@ -331,7 +314,7 @@ def bruecken_rueckwaerts_c(
     """Fassung C: Rechenweg wie heute, nur nichts doppelt -- Ziel bitgleich.
 
     1. `t / teiler_k` je Term einmal statt zweimal (Normierung und Gewichte).
-    2. `u^P` und `u^(P-1)` teilen die Quadratkette (`_potenzen`).
+    2. `u^P` und `u^(P-1)` teilen die Quadratkette (`_hoch_mehrere`).
     3. `nach_traeger * vor` einmal je Schicht und Adjungierter statt je Paar
        (heute `(nt * vor) * gemeinsam_k`, die Klammer bleibt).
     4. Zurueckstreuen nur auf dem Ausschnitt (`_streue_produkt`).
@@ -371,7 +354,7 @@ def bruecken_rueckwaerts_c(
             normiert = np.zeros_like(groesster)
             gewichte = []
             for term in terme:
-                hoch_p, hoch_p1 = _potenzen(term / teiler_k, (p, p - 1.0))
+                hoch_p, hoch_p1 = _hoch_mehrere(term / teiler_k, (p, p - 1.0))
                 normiert = normiert + hoch_p
                 gewichte.append(hoch_p1)
             sicher = np.where(gilt, normiert, 1.0)
@@ -459,7 +442,7 @@ def bruecken_rueckwaerts_d(
                 continue
             gilt = groesster > 0.0
             teiler_k = np.where(gilt, groesster, 1.0)
-            hoch_p, gewichte = _potenzen(terme / teiler_k, exponenten)
+            hoch_p, gewichte = _hoch_mehrere(terme / teiler_k, exponenten)
             normiert = np.zeros_like(groesster)
             for zeile in hoch_p:
                 normiert = normiert + zeile
@@ -616,7 +599,8 @@ def bruecken_rueckwaerts_heute_bloecke(
 
 
 FASSUNGEN: dict[str, Callable[..., list[np.ndarray]] | None] = {
-    "heute": None,
+    "heute": _bruecken_rueckwaerts_referenz,
+    "produkt": None,
     "A": bruecken_rueckwaerts_a,
     "B": bruecken_rueckwaerts_b,
     "C": bruecken_rueckwaerts_c,
@@ -630,7 +614,7 @@ def einsetzen(filt: Ueberhangfilter, name: str, uhr: dict[str, float] | None = N
     if funktion is None:
 
         def roh(self, *args):
-            return Ueberhangfilter._bruecken_rueckwaerts(self, *args)
+            return Ueberhangfilter._bruecken_rueckwaerts(self, *args)  # Produkt
 
     else:
         roh = funktion
@@ -965,7 +949,18 @@ def main() -> int:
     parser.add_argument(
         "--teile", default="gradient,abweichung,zeit,speicher,profil,bloecke", help="Komma-Liste"
     )
+    parser.add_argument(
+        "--fassungen", default=",".join(FASSUNGEN), help="Komma-Liste, muss 'heute' enthalten"
+    )
     args = parser.parse_args()
+    gewaehlt = args.fassungen.split(",")
+    unbekannt = [f for f in gewaehlt if f not in FASSUNGEN]
+    if unbekannt or "heute" not in gewaehlt:
+        raise ValueError(
+            f"Fassungen {gewaehlt}: unbekannt {unbekannt}; 'heute' (Massstab) muss dabei sein."
+        )
+    for name in [f for f in FASSUNGEN if f not in gewaehlt]:
+        del FASSUNGEN[name]
     if args.wiederholungen < 5:
         raise ValueError("Es braucht mindestens fuenf Wiederholungen.")
     for pfad in (args.konfig, args.checkpoint):

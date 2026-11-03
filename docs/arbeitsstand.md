@@ -5477,3 +5477,110 @@ Iteration 150 typisch ist, spart D etwa 2,7 s je Iteration bei 1 mm, bitgleich.
   Übernahme braucht das einen eigenen Test (`np.array_equal` gegen die heutige Fassung) im
   Testsatz.
 - D mit Bündelung (A/B) zu kombinieren ist nicht gemessen und wäre nicht bitgleich.
+
+### Brücke rückwärts: Fassung D im Produkt (03.11.2026)
+
+Übernommen: die im Spike `spikes/bruecke_buendeln.py` gemessene bitgleiche Fassung D in
+`Ueberhangfilter._bruecken_rueckwaerts` (`src/strukturoptimierer/manufacturing/ueberhang.py`).
+Der Vorwärtsweg und alle öffentlichen Signaturen bleiben unverändert.
+
+Was sich geändert hat:
+- `_hoch_mehrere(basis, exponenten)`: eine Quadratkette für mehrere Exponenten, die Bits
+  werden je Exponent in derselben Reihenfolge wie bisher aufmultipliziert. `_hoch` ruft
+  sie mit einem Exponenten auf. Der Algorithmus steht damit an einer Stelle; die Kopie
+  `_potenzen` im Spike ist gelöscht (Lektion 27).
+- `_normierung(terme_stapel, q, mit_gewichten)`: Normierung auf einem Stapel von Termen,
+  wahlweise mit den `(t/M)^(P-1)` als Gewichten. `_normierter_anteil` (Signatur
+  unverändert) ruft sie auf, dadurch steht die Normierung nur einmal im Code.
+- `_ausschnitt(ny, nx, dy, dx)`: die Fensterrechnung, gemeinsam für `_versetzt`,
+  `_versetzt_zurueck` und das neue `_produkt_zurueck_dazu` (Streuen nur auf dem Ausschnitt,
+  mit der Achse der Adjungierten vorn).
+- `_bruecken_rueckwaerts`: Adjungierte als Achse 0 gestapelt, Terme eines Paares als
+  Stapel (`np.stack(k.terme)`, die Reihenfolge kommt also aus dem Kandidaten selbst und
+  wird nicht ein zweites Mal hergeleitet). `nach_x[schicht]` wird in einen Stapel kopiert
+  und am Ende zurückgeschrieben. Die Klammerung `(nt * vor) * gemeinsam_k` bleibt. Paare,
+  deren Terme alle null sind, werden übersprungen (vorher wurden dort nur Nullen addiert).
+
+**1. Analyse – gemessen und angenommen**
+
+Gemessen (Spike `bruecke_buendeln`, Teile `gradient,abweichung,zeit,speicher`, Fassungen
+`heute,produkt,D`; echter 1-mm-Zustand `amg_150_frisch`, Iteration 150, Gitter 153 x 27 x 77,
+132 Brückenpaare, 3 Adjungierte; `so_pardiso_venv`; CPU-Last vor dem Lauf 2 %; Reihenfolge
+rotiert, ein Aufwärmlauf verworfen, n = 7). „heute“ ist jetzt die eingefrorene alte Fassung
+`_bruecken_rueckwaerts_referenz` aus `tests/test_bruecke_rueckwaerts_bitgleich.py`.
+
+| Fassung | backward_many [s] | Brücke [s] | Änderung gesamt | Speicherspitze |
+|---|---:|---:|---:|---:|
+| heute (alt, Referenz) | 9,329 ± 0,028 | 9,260 ± 0,028 | – | 22,7 MB |
+| produkt (neu) | 6,891 ± 0,024 | 6,823 ± 0,024 | −26,1 % (Brücke −26,3 %) | 23,4 MB |
+| D (Spike, zum Vergleich) | 6,943 ± 0,108 | 6,825 ± 0,076 | −25,6 % (Brücke −26,3 %) | 24,4 MB |
+
+- Bitgleich am echten Zustand: `np.array_equal` Produkt gegen alt für alle drei Adjungierten
+  wahr, 0 von 270.525 Elementen verschieden. In den drei kleinen Gradiententestfällen ist die
+  max. Abweichung 0, und die Richtungsfehler sind identisch zu alt (z. B. 10x8x6 L6 fest+leer:
+  max 4,59e-7 bei h = 1e-5, 3,74e-9 bei h = 1e-6).
+- Der Vorher-Wert aus dem Profil-Lauf (9,359 ± 0,042 s, Brücke 9,294 s) wird mit 9,329 s auf
+  0,3 % bestätigt. Die Spike-Fassung D kam heute auf −26,3 % Brücke statt −28,8 % beim ersten
+  Lauf. Beim Vergleich innerhalb desselben Laufs sind Produkt und Spike-D gleich schnell.
+  Maßgeblich ist der Vergleich im selben Lauf: **−26,3 % Brückenzeit, 2,44 s je backward_many**.
+- Die Speicherspitze steigt um 0,7 MB (22,7 auf 23,4 MB) und bleibt damit unter Spike-D.
+
+Angenommen, bleibt vorgemerkt:
+- [A] Je Iteration spart das etwa 2,4 s bei 1 mm. Das gilt, wenn `backward_many` einmal je
+  Iteration mit drei Adjungierten läuft und Iteration 150 typisch ist. Nicht als volle
+  Iteration gemessen.
+- [A] Bei größeren Schichten (feineres Netz, größere Bauteile) kann der Gewinn kleiner
+  ausfallen, weil dort eher die Speicherbandbreite zählt. Gemessen ist nur 1 mm.
+- Die Bitgleichheit ist an einem echten Zustand und an den Testfällen gemessen, nicht
+  allgemein bewiesen. Die Begründung setzt IEEE-Rundung je Element auch bei Broadcasting/SIMD
+  voraus.
+- Geändert ist nur das Vorzeichen der Null: Außerhalb des Ausschnitts fällt `+ 0.0` weg,
+  dort kann `-0.0` stehen bleiben, wo vorher `+0.0` stand. `np.array_equal` wertet das als
+  gleich, ein Vergleich auf Bitmuster nicht.
+
+Was nicht mehr unbesehen gilt:
+- Die Blocktabelle „Profil der heutigen Fassung“ beschreibt jetzt die alte Fassung. Ein
+  Profil des neuen Codes fehlt.
+- `tests/test_ganze_potenz.py::test_gleiche_ableitung_wie_mit_pow` ersetzt per monkeypatch
+  `modul._hoch`. Die Potenzen des Brückenkandidaten laufen jetzt über `_hoch_mehrere` und
+  werden davon nicht mehr ersetzt. Der Test bleibt grün (Toleranz 1e-12), prüft dort aber
+  weniger als vorher.
+
+**2. Aufräumen**
+- Spike: `_potenzen` gelöscht, C und D nutzen `_hoch_mehrere` aus dem Produkt. „heute“ ist die
+  eingefrorene Referenz aus dem Test, „produkt“ ist neu dazugekommen. Mit `--fassungen` lassen
+  sich die Läufe auf einzelne Fassungen beschränken.
+- Überholt im Spike: Fassung C (ganz in D enthalten) und die Spike-Fassung D (jetzt
+  Produkt). A und B sind als nicht bitgleich verworfen. Den Spike nur noch für Vergleiche
+  gegen die Referenz behalten; A/B/C/D können weg, sobald niemand mehr darauf zurückgreift.
+- Die Fensterrechnung stand vorher zweimal (`_versetzt`, `_versetzt_zurueck`), jetzt einmal
+  in `_ausschnitt`.
+- Offen: `backward_many` (Gl. 14) rechnet `anteile = _hoch(term / teiler, P-1)` noch getrennt
+  von der Normierung. Über `_normierung(..., mit_gewichten=True)` ließe sich das bitgleich
+  teilen. Es lag nicht im Auftrag, und die Referenz deckt diesen Weg nicht ab (sie ersetzt
+  nur die Brücke). Der Restanteil außerhalb der Brücke beträgt 0,07 s je backward_many,
+  der Gewinn wäre also klein.
+
+**3. Optimierung**
+- Vorher 9,329 ± 0,028 s, nachher 6,891 ± 0,024 s je `backward_many` (3 Adjungierte, 1 mm,
+  n = 7, im selben Lauf gemessen): −26,1 %, bitgleich.
+
+**4. Richtigkeit**
+- `python -m pytest`: 2543 bestanden (8:25 min).
+- Neu: `tests/test_bruecke_rueckwaerts_bitgleich.py` mit eingefrorener Referenz
+  (Stand vor 03.11.2026, Commit 9dd75bb). Darin: `backward_many` mit 1 und 3 Adjungierten auf
+  fünf Gittern (h 0,5/1/2, L 3,5 bis 8, feste und leere Zonen) und fünf Entwürfen (grau, scharf,
+  halb null, null, eins), dazu P = 7, 3 und 2,5. Ein direkter Aufruf je Schicht prüft
+  vorbelegtes `nach_x` (andere Schichten unberührt), die Reihenfolge der Adjungierten,
+  unberührte Eingaben und den Fall „alle Terme null“. Weiter: `_normierter_anteil` gegen die
+  Referenz sowie `_hoch_mehrere` und `_hoch` gegen das alte `_hoch` für die Exponenten −2 bis
+  66, halbe Exponenten und Paare (P, P−1). Die Basen enthalten ±0, sehr kleine bis subnormale
+  Werte und solche knapp über 1. Vor der Änderung waren 14 Tests rot (die `_hoch_mehrere`-Tests,
+  die Funktion fehlte). Die 24 Bitgleichheitstests waren schon vorher grün, weil sie den
+  damaligen Code mit seiner eigenen Kopie verglichen.
+- Unverändert und grün: `test_ueberhang*.py`, `test_backward_many.py`, `test_ganze_potenz.py`.
+- `ruff check .` und `ruff format --check .`: sauber, auch der Spike.
+- Durchsicht gegen das Konzept: Die Formeln sind unverändert (Langelaar Gl. 13/14,
+  Brückenkandidat und Normierung wie gehabt). Geändert hat sich nur die Ausführungsreihenfolge
+  elementweise unabhängiger Operationen. Rand- und Zonenbehandlung (`_leer` setzt den Anker
+  auf null, fest bleibt offen) sind wörtlich übernommen.
