@@ -2392,7 +2392,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Abbruchbedingung über mehrere Iterationen halten, nicht nur in einer | wenn die gesparten Iterationen verlaesslich sein sollen | `rms|dx|` liegt am Laufende bei 0,004 bis 0,005, die Schwelle 5e-3 also im Bereich der eigenen Schwankung. Der Feuerpunkt ist damit empfindlich; eine etwas strengere Schwelle feuert später oder nie. Harmlos, weil die Fehlerrichtung guenstig ist (nicht feuern = Verhalten von vorher), aber die gesparten 12 bis 21 Iterationen sind keine Zusage |
 | Das Verhältnis Filterradius zu Entwurfsraum als **Auskunft** in den Bericht | zusammen mit der nächsten Berichtsarbeit | Nicht als Warnung mit Schwelle -- der Befund vom 05.10. sagt ausdrücklich, dass es die Regel "bis x Prozent geht es" nicht gibt (bei Volumenanteil 0,15 scheitern schon 10 Prozent, bei 0,35 trägt 17). Als Zahl ohne Urteil hätte sie mir Fehler 59 erspart: Ich hätte 42,7 Prozent gesehen, bevor ich aus der Messung geschlossen habe |
 | ~~Unterbefehl `fortsetze` für die Kommandozeile~~ | **erledigt**, der Befehl gibt es samt bitgenauem Checkpoint (siehe oben, 13.10.2026). Die Zeile stand noch offen da und ist bei der Durchsicht am 19.10.2026 aufgefallen -- zum zweiten Mal dieselbe Art Fund wie am 13.10. |
-| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau, wählbar mit `verfahren="mehrgitter"`, Standard AMG) fertig 02.11.2026; **Stufe 3 gemessen 02.11.2026:** Laufzeit 49,6 % des AMG-Laufs, c −0,034 %, 0 Rückfälle, Auslastung des Nachweises −2,27 % (Kriterium ±0,9 % verfehlt, Entwurf oder Netz nicht getrennt; **danach geklärt:** mit Netzstreuung vereinbar, Kriterium zu eng, Abschnitt „Streuung des Nachweises und Restprofil“); Standard bleibt AMG bis zur Entscheidung des Nutzers |
+| Geometrischer Multigrid-Löser speziell für Voxelnetze (Amir, Aage, Lazarov 2014) | eigene Planung; Profil liegt vor (01.11.2026) | Der AMG-Löser macht rund 70 % der Iteration (Aufbau der Hierarchie 21 s plus CG 17 bis 20 s von je 60 s, gemessen). Die Hierarchie wird **nicht** gehalten: Im vollen Lauf war Halten 34,56 % langsamer (29.10.2026); die frühere Angabe „Hierarchie halten ×1,125“ stammte aus vier Iterationen und gilt nicht für den ganzen Lauf. MTOP mit 2-mm-FE ist 10-mal schneller, aber zu ungenau (c +5,1 %, Auslastung −17,7 %) und abgelehnt. **Faktor 2 bis 3 ist eine Schätzung, nicht gemessen**; der Aufwand ist groß. Plan: `docs/plan_multigrid.md` (02.11.2026). **Stufe 1 gemessen 02.11.2026:** Galerkin + Tschebyschow 3 braucht 20 bis 35 % der AMG-Zeit im Löser, Abnahme erfüllt; Stufe 2 (Einbau, wählbar mit `verfahren="mehrgitter"`, Standard AMG) fertig 02.11.2026; **Stufe 3 gemessen 02.11.2026:** Laufzeit 49,6 % des AMG-Laufs, c −0,034 %, 0 Rückfälle, Auslastung des Nachweises −2,27 % (Kriterium ±0,9 % verfehlt, Entwurf oder Netz nicht getrennt; **danach geklärt:** mit Netzstreuung vereinbar, Kriterium zu eng, Abschnitt „Streuung des Nachweises und Restprofil“); **Standard auf Mehrgitter umgestellt 03.11.2026** (Freigabe des Nutzers; „automatisch“ = direkt unter 12.000 Freiheitsgraden, darüber Mehrgitter mit Rückfall auf AMG, AMG bleibt mit `verfahren="amg"` wählbar; Abschnitt „Standard auf Mehrgitter umgestellt“) |
 | ~~Aufteilung der heutigen Iteration messen, dabei MMA bei 270.525 Variablen~~ | **erledigt 01.11.2026**, `spikes/iteration_profil.py` | MMA kostet 1,5 bis 1,9 s je Iteration (2,5 bis 3,1 %), kein Hebel. Gesamte Aufteilung im Abschnitt „Profil einer 1-mm-Iteration“ |
 
 ---
@@ -5232,3 +5232,165 @@ Zusammen grob 7 bis 10 s von etwa 15 s Rest (Schätzung).
   binäre Zellen, die Auslastung ist erklärt.
 - Brücken-Rückwärtsweg: Bitgleichheit aufgeben für 20 bis 25 % je Iteration?
 - Iterationszahl (letzte 40 Iterationen bringen 0,17 % in c).
+
+## Standard auf Mehrgitter umgestellt (03.11.2026)
+
+Freigegeben vom Nutzer: Der Standard der Zustands- und Adjungierten-Lösung auf dem Voxelgitter wechselt von
+AMG zum geometrischen Mehrgitter (`fem/mehrgitter.py`, Rückfall auf AMG). Das ändert die M0-Entscheidung.
+Begründung: Stufe 3 (49,6 % Laufzeit, c −0,034 %, 0 Rückfälle in 302 Lösungen) und die Streuungsmessung
+(Auslastung mit Netzstreuung vereinbar).
+
+### Regel
+
+`verfahren="automatisch"`: unter `GRENZE_DIREKT_NDOF` (12.000) direkt; darüber Mehrgitter, **wenn der
+Aufrufer die Skalierung mitgibt** (`FEOperator.faktorisieren(k, skalierung=s)` baut dann die
+Mehrgitterstruktur einmal je Operator), sonst AMG. `verfahren="amg"` erzwingt AMG wie bisher.
+`hierarchie_halten=True` zusammen mit dem Mehrgitter (ausdrücklich oder als Standard oberhalb der Grenze)
+ergibt eine deutsche Fehlermeldung, die `verfahren='amg'` nennt; keine stille Umschaltung.
+
+### Was geändert wurde
+
+- `fem/loeser.py`: `waehle_loeser` ("automatisch" + `mehrgitter` → Mehrgitter), Kommentar bei `VERFAHREN`
+  (M0-Entscheidung), Modul-Docstring, Hinweis [A] bei `GRENZE_DIREKT_NDOF`.
+- `fem/operator.py`: `faktorisieren` reicht bei "automatisch" mit Skalierung oberhalb der Grenze die Struktur durch.
+- `optimize/funktionale.py`: Prüfung `hierarchie_halten` gegen Mehrgitter-Standard.
+- Docstrings: `fem/mehrgitter.py`, `optimize/lauf.py` (`hierarchie_halten`, `verfahren`); `docs/plan_multigrid.md` (Stand).
+
+### Aufrufer (alt → neu, oberhalb der Grenze)
+
+| Aufrufer | Skalierung geliefert | alt | neu |
+|---|---|---|---|
+| Optimierungsschleife `Funktionale._zustand` (über `fuehre_lauf_aus`: `projekt.py`, `stufen.py`, Nachrechnung `baue_laeufer`) | ja | AMG | Mehrgitter |
+| Adjungierte der Festigkeit in der Schleife (teilt den Löser des Zustands) | – | AMG | Mehrgitter |
+| `strength/sensitivitaet.py` ohne mitgegebenen Löser | ja | AMG | Mehrgitter |
+| `nachgiebigkeit_und_ableitung`, `FEOperator.loese` | ja | AMG | Mehrgitter |
+| über `loese`: Festigkeitsprüfung (`pruefung.py`), Nachweis am Voxelmodell (`validation/nachweis.py`), Orientierung/Kurzrechnung (`orientation.py`) | ja | AMG | Mehrgitter |
+| `nachrechnung.py` (`nachgiebigkeit_vollstaendig_gefuellt`), `planer.py` | ja | AMG | Mehrgitter |
+| `faktorisieren(k)` ohne Skalierung | nein | AMG | AMG |
+| Tetraederpfad (`TetFunktionale`, eigener AMG-Vorkonditionierer; `loese_tetraeder` PARDISO/SuperLU) | – | AMG / direkt | unverändert |
+| `hierarchie_halten=True` ohne Verfahren | – | AMG gehalten | **Fehler**, `verfahren='amg'` nötig |
+
+### Gemessen
+
+- Tests zuerst, rot beobachtet: 4 der neuen Tests schlugen vor der Änderung fehl (Wahl mit Struktur,
+  Operator mit Skalierung, Fehler bei `hierarchie_halten`, Verlaufsprotokoll), die Schutztests (AMG
+  erzwingbar, ohne Struktur AMG, unter der Grenze direkt, Tetraederpfad) waren schon grün.
+- `python -m pytest`: 2505 bestanden, 509,9 s (Exit 0; ein erster Gesamtlauf davor ebenfalls Exit 0, 526 s). `ruff check .` und `ruff format --check .` sauber.
+- Kurzer Lauf über den Produktpfad ohne Löserangabe: `strukturoptimierer rechne examples/test1_kragarm.yaml
+  --iterationen 4 --kein-nachweis --keine-nachrechnung` (2 mm, 46.800 Elemente, 155.472 Freiheitsgrade).
+  Verlaufsprotokoll: alle 4 Iterationen `verfahren = "mehrgitter"`, `rueckfaelle_zustand/adjungiert = 0`,
+  Summen 0/0; CG-Schritte Zustand 8/8/8/8, Adjungierte 5/5/4/4; 2,2 bis 2,6 s je Iteration.
+- **Festigkeitsprüfung des binarisierten Ergebnisses schlug fehl** (AMG-Meldung, Residuum 52 nach 2000
+  Schritten; das Netz besteht aus 2 losen Teilen). Nachgeprüft am selben Dichtefeld mit Schwelle 0,3972:
+  `verfahren="amg"` (alter Standard) und `"automatisch"` scheitern **gleich** (Residuum 1,983 nach 2000
+  Schritten, 267 s gegen 252 s). Kein Effekt der Umstellung, sondern der lose Teil eines Entwurfs nach
+  4 Iterationen. Das Mehrgitter fiel dort auf AMG zurück (die Meldung kommt aus AMG).
+
+### Angenommen oder offen
+
+- **Die Einzellösungen außerhalb der Schleife** (Festigkeitsprüfung, Nachweis am Voxelmodell, Orientierung,
+  Planer, Nachrechnung) rechnen jetzt ebenfalls mit dem Mehrgitter. Stufe 3 hat nur die Schleife gemessen;
+  dort rechneten diese Lösungen mit AMG. Gleiche Toleranz (1e-8) und Residuumprüfung, Rückfall auf AMG;
+  Zeit und Rückfallhäufigkeit dort sind **nicht gemessen** [A].
+- `GRENZE_DIREKT_NDOF` ist gegen AMG gemessen, nicht gegen das Mehrgitter [A].
+- Deckel 180 weiter ungeprüft (nie berührt).
+- `verfahren="direkt"` zusammen mit `hierarchie_halten=True` oberhalb der Grenze nimmt still den gehaltenen
+  AMG (bestehendes Verhalten, nicht geändert).
+
+### Durchsicht
+
+1. **Analyse.** Geändert ist nur die Wahl in `waehle_loeser`/`faktorisieren` und eine Prüfung in
+   `Funktionale`; Rechnung, Kette, Bitgleichheit und Brücken-Rückwärtsweg sind unberührt. Gemessen: Protokoll
+   des kurzen Laufs (Mehrgitter, 0 Rückfälle), Gleichheit des Fehlschlags AMG/Standard an einem degenerierten
+   Feld. Angenommen: siehe oben (Einzellösungen, Grenze). Nicht mehr unbesehen gültig: Befunde und Spikes,
+   die ohne Verfahrensangabe "den AMG" messen (`spikes/iteration_profil.py` misst jetzt das Mehrgitter, seine
+   AMG-Hüllen bleiben leer); Spikes mit `hierarchie_halten=True` ohne `verfahren="amg"` (`halten_lauf.py`,
+   `mtop_vergleich.py`, `amg_lauf_vergleich.py` und `screening_bauteiltypen.py` im Halten-Fall) brechen
+   oberhalb der Grenze jetzt mit der neuen Meldung ab. `amg_bsr_lauf.py` überschreibt `faktorisieren` ohne
+   `skalierung` (schon vorher unverträglich).
+2. **Aufräumen.** Docstrings und Kommentare, die "Standard bleibt AMG" sagten, angepasst (`loeser.py`,
+   `mehrgitter.py`, `operator.py`, `lauf.py`, `plan_multigrid.md`, Testdocstrings). Spike-Bestand bewusst nicht
+   angefasst (Stufe 4). `docs/konzept.md` nicht geändert: Es nennt AMG nicht als Standard; Zeile 103
+   (`LinearSolver`: "was auf deinem Rechner gewinnt, entscheidet M0") verweist auf die M0-Entscheidung,
+   Zeilen 402 und 661 beschreiben nur Spike A.
+3. **Optimierung.** Nichts optimiert. Die Mehrgitterstruktur entsteht nur oberhalb der Grenze und nur mit
+   Skalierung (keine Kosten für kleine Aufgaben).
+4. **Richtigkeit.** pytest grün, Ruff sauber. Durchsicht gegen den Plan: Regel und Ausnahmen (Tetraeder,
+   ohne Skalierung, `hierarchie_halten`) entsprechen dem Auftrag; die Fehlermeldung nennt den Ausweg.
+
+### Tests
+
+Neu (`tests/test_mehrgitter.py`, `TestWahl`): Standard über der Grenze mit Struktur → Mehrgitter, ohne
+Struktur → AMG, unter der Grenze → direkt (auch mit Struktur); Operator mit Skalierung → Mehrgitter;
+`"amg"` erzwingt AMG; `hierarchie_halten` mit Standard über der Grenze → Fehler mit `verfahren='amg'`;
+mit `"amg"` weiter möglich; unter der Grenze folgenlos. `tests/test_loeserprotokoll.py`: Produktlauf ohne
+Verfahren schreibt `"mehrgitter"` und 0 Rückfälle; `"amg"` erzwingbar im Protokoll.
+`tests/test_tetfunktionale.py`: Tetraederpfad über der Grenze rechnet mit AMG.
+Umgestellt: `test_hierarchie_halten.py::test_dasselbe_ergebnis_wie_ohne_halten` (beide Läufe
+`verfahren="amg"`); `test_mehrgitter.py::test_standard_bleibt_amg` → `test_ohne_skalierung_bleibt_der_standard_amg`
+(gleicher Inhalt, Name stimmte nicht mehr); `test_warmstart_fortsetzen.py::test_fortgesetzt_wie_durchgehend`
+parametrisiert über `"automatisch"` (jetzt Mehrgitter) und `"amg"`, damit die AMG-Fortsetzung geprüft bleibt.
+
+## Brücke rückwärts: Gewichte vor der Adjungierten bündeln (Mess-Spike, 03.11.2026)
+
+Frage: Wie viel spart es, in `_bruecken_rueckwaerts` die Beiträge aller Ankerpaare je Verschiebung vor der
+Multiplikation mit `nach_traeger` aufzusummieren (Σ_k shift_v(nt·W_k) = shift_v(nt·Σ_k W_k))? Skript:
+`spikes/bruecke_buendeln.py` (Interpreter `so_pardiso_venv`). Produktcode unverändert; die Fassungen werden nur
+im Prozess an die Instanz gebunden.
+
+Fassungen: **heute**; **A** = gebündelt (Gewichte je Verschiebung (sy, sx), getrennt nach `nach_anker` und
+`nach_x`, gleiche Verschiebung aus verschiedenen Richtungen zusammengelegt; je Adjungierter `m = nt·vor`, dann
+Multiplizieren und Verschieben je Verschiebung); **B** = A plus geteilte Potenz (`u = t/teiler_k` und `u^(P-1)`
+einmal, `u^P` als `u^(P-1)·u`, statt in `_normierter_anteil` und für die Gewichte getrennt).
+
+Zustand: Checkpoint `ergebnisse/amg_150_frisch_checkpoint.npz` (Iteration 150, β = 16, Kennung passt), Kette
+vorwärts bis vor den Überhangfilter; Gitter 153 × 27 × 77, 270.525 aktive, 132 Brückenpaare; 3 Adjungierte wie in
+`Funktionale.auswerten` (Nachgiebigkeit, 1 Lastfall Festigkeit, Volumen; die ersten zwei zufällig, das Volumen
+echt). Durchlauf gemerkt wie in der Iteration.
+
+### Gemessen (perf_counter, je Runde alle drei Fassungen, Reihenfolge rotiert, 1 Aufwärmrunde verworfen, n = 7)
+
+| Fassung | backward_many s (Std, min–max) | darin Brücke s (Std) | Brücke gegen heute |
+|---|---:|---:|---:|
+| heute | 9,458 (0,071; 9,383–9,591) | 9,392 (0,070) | – |
+| A | 7,125 (0,047; 7,086–7,213) | 7,058 (0,047) | −24,9 % |
+| B | 6,161 (0,023; 6,126–6,194) | 6,094 (0,023) | −35,1 % |
+
+- In A und B kostet das Anwenden (alle 3 Adjungierten, alle Schichten) nur 0,262 s; die Vorbereitung der Gewichte
+  (Kandidaten, Normierung, Potenzen) 6,80 s (A) bzw. 5,83 s (B). Je Schicht 111,5 Verschiebungen.
+- **Die erwartete Spanne 9,3 → 2 bis 4 s wird nicht erreicht:** Der adjungiertenabhängige Teil war nur rund
+  2,3 s; der Rest ist adjungiertenunabhängig.
+- Störung: Während der Messung lief ein Lauf des anderen Agenten (`strukturoptimierer rechne`, ein Kern).
+  CPU/Wand 0,996 bis 0,998, Streuung unter 1 %, die heutige Brücke (9,39 s) liegt wie im Restprofil vom 02.11.
+  (9,3 bis 9,4 s). Der Vergleich ist durch die verschachtelte Reihenfolge fair; Wiederholung bei ruhigem Rechner
+  steht aus.
+
+### Abweichung gegen heute (echter Zustand)
+
+heute zweimal gerechnet bitgleich. A und B: max abs 1,15e-14 (Adj. 0/1, max|heute| 11,3) bzw. 3,5e-18 (Volumen,
+max|heute| 4,3e-3), **relativ zu max|heute| 0,8e-15 bis 1,0e-15**; kein Element über 1e-13·max; elementweise
+relativ (|heute| > 1e-6·max) höchstens 8,8e-13 (kleine Werte), 99,9-%-Quantil 2,8e-15; etwa 18.000 von 270.525
+Elementen nicht bitgleich, kein Vorzeichenwechsel.
+
+### Gradiententest (Richtungsableitung, 3 Adjungierte × 3 Richtungen, zentrale Differenzen)
+
+| Gitter | Paare | h = 1e-5 max (Median) | h = 1e-6 max (Median) |
+|---|---:|---|---|
+| 9×7×6, h 1, L 4 | 14 | 1,78e-5 (1,1e-7) | 1,84e-7 (1,1e-9) |
+| 10×8×6, h 1, L 6, fest + leer | 42 | 4,6e-7 (1,3e-7) | 3,7e-9 (1,3e-9) |
+| 12×6×5, h 0,5, L 3,5 | 54 | 2,1e-7 (2,7e-8) | 2,1e-9 (2,8e-10) |
+
+Heute, A und B gleich in allen angegebenen Stellen; A/B gegen heute 1,5e-16 bis 5,8e-16 relativ zu max.
+
+### Speicher (tracemalloc, Spitze während backward_many)
+
+heute 22,7 MB, A 22,8 MB, B 23,2 MB: kein nennenswerter Zusatzspeicher (Bündelung je Schicht, nicht über alle
+Schichten; die frühere Schätzung „gut 400 MB" galt für das Bündeln über alle Schichten).
+
+### Offen / Haken
+
+- Nicht bitgleich (≈1e-15 relativ); der Docstring von `_bruecken_rueckwaerts` fordert Bitgleichheit → Entscheidung
+  des Nutzers.
+- Profil der verbleibenden 5,8 s (B) nicht gemessen (Teil e des Spikes vorbereitet, `--teile profil`).
+- Gewinn je Iteration geschätzt aus den Zahlen oben: 2,3 s (A) bzw. 3,3 s (B) von etwa 27 s.
+- Wiederholung der Zeitmessung bei ruhigem Rechner.

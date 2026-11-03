@@ -267,7 +267,11 @@ def test_amg_kommt_mit_einer_lastfreien_rechten_seite_zurecht() -> None:
 
 
 def test_automatische_loeserwahl_folgt_der_messung() -> None:
-    """Unterhalb der Grenze direkt, darueber AMG -- nach Spike A."""
+    """Unterhalb der Grenze direkt -- nach Spike A.
+
+    Darueber (Mehrgitter mit Skalierung, sonst AMG) prueft `test_mehrgitter.py`,
+    Klasse `TestWahl`.
+    """
     klein = Gitter(2, 2, 2, h_mm=1.0)
     op_klein = FEOperator(klein, C_ISO, einspannung_links(klein))
     k_klein = op_klein.zusammenbauen(np.ones(klein.nel))

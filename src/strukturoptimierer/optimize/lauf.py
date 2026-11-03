@@ -261,6 +261,11 @@ def fuehre_lauf_aus(
             andere Auslastung auf. Kurze und kleine Vergleiche waren schneller;
             deshalb bleibt die Option ausdruecklich aktivierbar. Geloest wird
             immer gegen die aktuelle Matrix und mit Residuumpruefung.
+            **Nur zusammen mit `verfahren="amg"`**: Oberhalb der Loesergrenze
+            ist seit dem 03.11.2026 das Mehrgitter der Standard, und das
+            Halten zusammen mit dem Mehrgitter ergibt einen Fehler.
+        verfahren: Loeserwahl, siehe `waehle_loeser`. "automatisch" heisst
+            direkt unterhalb von `GRENZE_DIREKT_NDOF`, darueber Mehrgitter.
         warmstartvektoren: Die Startvektoren aus einem Checkpoint. Ohne sie
             beginnt eine Fortsetzung kalt und folgt dem durchgehenden Lauf
             **nicht** bitgenau -- der Pfad haengt mit dem Warmstart an der

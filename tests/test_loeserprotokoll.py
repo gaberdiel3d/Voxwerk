@@ -25,7 +25,12 @@ import numpy as np
 import pytest
 
 from strukturoptimierer.fem import mehrgitter as mg
-from strukturoptimierer.fem.loeser import Loesungsbericht, Mitschrift, waehle_loeser
+from strukturoptimierer.fem.loeser import (
+    GRENZE_DIREKT_NDOF,
+    Loesungsbericht,
+    Mitschrift,
+    waehle_loeser,
+)
 from strukturoptimierer.optimize import Konstanten, lies_checkpoint, optimiere
 from strukturoptimierer.optimize.lauf import baue_entwurfskette, baue_funktionale
 from strukturoptimierer.optimize.schleife import loeserfelder, schreibe_checkpoint
@@ -207,6 +212,34 @@ class TestVerlauf:
             assert len(z["cg_zustand"]) == 1 and len(z["cg_adjungiert"]) == 1
             assert all(isinstance(n, int) for n in z["cg_zustand"] + z["cg_adjungiert"])
             assert z["rueckfaelle_zustand_bisher"] == 0
+
+    def test_standard_ueber_der_grenze_rechnet_mit_mehrgitter(self, tmp_path):
+        """Der Produktpfad ohne Löserangabe: oberhalb der Grenze das Mehrgitter."""
+        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: PLC0415
+        from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+
+        datei = tmp_path / "verlauf.jsonl"
+        aufgabe = _kragarm()
+        assert aufgabe.gitter.ndof >= GRENZE_DIREKT_NDOF
+        fuehre_lauf_aus(aufgabe, konstanten=KURZ, protokoll_datei=datei)
+        zeilen = _zeilen(datei)
+        assert len(zeilen) == KURZ.max_iterationen
+        for z in zeilen:
+            assert z["verfahren"] == "mehrgitter"
+            assert (z["rueckfaelle_zustand"], z["rueckfaelle_adjungiert"]) == (0, 0)
+
+    def test_amg_ueber_der_grenze_bleibt_erzwingbar(self, tmp_path):
+        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: PLC0415
+        from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+
+        datei = tmp_path / "verlauf.jsonl"
+        fuehre_lauf_aus(
+            _kragarm(),
+            konstanten=Konstanten(max_iterationen=1),
+            verfahren="amg",
+            protokoll_datei=datei,
+        )
+        assert {z["verfahren"] for z in _zeilen(datei)} == {"amg"}
 
     def test_rueckfaelle_je_iteration_und_aufsummiert(self, tmp_path, monkeypatch):
         monkeypatch.setattr(mg, "MEHRGITTER_DECKEL", 1)

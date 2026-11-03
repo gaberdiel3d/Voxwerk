@@ -2,11 +2,13 @@
 
 Konzept, "Austauschbare Schnittstellen": `LinearSolver` mit den
 Implementierungen "direkter Sparse-Loeser, vorkonditioniertes CG, Multigrid".
-Dies ist die Multigrid-Implementierung. **Der Standard bleibt AMG**
-(`fem/loeser.py`, Entscheidung M0); gewaehlt wird dieser Loeser nur
-ausdruecklich mit `verfahren="mehrgitter"`. Plan und Abnahme stehen in
-`docs/plan_multigrid.md`, die Messung in `docs/arbeitsstand.md`
-("Geometrischer Multigrid, Stufe 0 und 1").
+Dies ist die Multigrid-Implementierung. **Seit dem 03.11.2026 ist sie auf dem
+Voxelgitter der Standard oberhalb von `GRENZE_DIREKT_NDOF`** (`fem/loeser.py`,
+`VERFAHREN`; Aenderung der M0-Entscheidung nach Stufe 3), sofern der Aufrufer
+die Skalierung mitgibt (`FEOperator.faktorisieren(..., skalierung=...)`);
+ausdruecklich waehlbar mit `verfahren="mehrgitter"`, AMG mit `verfahren="amg"`.
+Plan und Abnahme stehen in `docs/plan_multigrid.md`, die Messungen in
+`docs/arbeitsstand.md` ("Geometrischer Multigrid, Stufe 0 und 1" bis "Stufe 3").
 
 Das Verfahren, wie es in Stufe 1 gemessen wurde (`spikes/mg_prototyp.py`):
 

@@ -1,7 +1,11 @@
 # Plan: Geometrischer Multigrid-Löser für das Voxelgitter
 
-Stand 02.11.2026: Stufe 0 und 1 erledigt (Abnahme erfüllt), Stufe 2 eingebaut (`fem/mehrgitter.py`,
-wählbar, nicht Standard); Stufe 3 steht aus. Ursprünglich ein **Vorschlag zur Entscheidung**. Er folgt aus dem
+Stand 03.11.2026: Stufe 0 bis 3 erledigt. **Seit dem 03.11.2026 ist das Mehrgitter der Standard**
+(`verfahren="automatisch"`: direkt unter `GRENZE_DIREKT_NDOF`, darüber Mehrgitter, wo der Aufrufer die
+Skalierung mitgibt, sonst AMG; vom Nutzer freigegeben nach Stufe 3, Begründung in `docs/arbeitsstand.md`).
+AMG bleibt mit `verfahren="amg"` wählbar und Pflicht für `hierarchie_halten`; der Tetraederpfad rechnet
+weiter mit AMG. Stufe 4 (Durchsicht, Spikes, `hierarchie_halten`) steht aus.
+Ursprünglich ein **Vorschlag zur Entscheidung**. Er folgt aus dem
 Profil einer 1-mm-Iteration (`docs/arbeitsstand.md`, "Profil einer 1-mm-Iteration"). Aussagen mit
 **[A]** sind Annahmen und werden im Prototyp gemessen, nicht vorausgesetzt.
 
@@ -65,7 +69,8 @@ Stufe 0 und 1"). Die Fragen unten sind damit so beantwortet:**
 - Frage 6: Gröbste Stufe mit SuperLU (bei 1 mm 20 × 4 × 10 Elemente, 3.465 Freiheitsgrade).
 - Frage 7: entfällt mit Galerkin (die Grobmatrix folgt aus der feinen).
 
-Eingebaut in Stufe 2 als `fem/mehrgitter.py`, wählbar mit `verfahren="mehrgitter"`; der Standard bleibt AMG.
+Eingebaut in Stufe 2 als `fem/mehrgitter.py`, wählbar mit `verfahren="mehrgitter"`; seit dem 03.11.2026
+(nach Stufe 3) auch der Standard oberhalb der Lösergrenze.
 
 Die ursprünglichen Fragen, wie sie vor dem Prototyp standen:
 
@@ -119,7 +124,8 @@ Der Standard-Löser ändert sich erst nach Stufe 3.
 Laufzeit der Optimierung höchstens 70 % des frischen Laufs; c auf 0,1 %; Nachweis am Netz mit fTetWild
 im Rahmen der Streuung (Auslastung ±0,9 %, an einem Entwurf gemessen); binär andere Zellen unter
 1 %. **Erst danach wird der Standard umgestellt.** Das ist eine Änderung der M0-Entscheidung und
-kommt zuvor zu dir.
+kommt zuvor zu dir. *Erledigt:* Stufe 3 gelaufen (4 von 5 Werten erfüllt, Auslastung mit Netzstreuung
+vereinbar), Standard am 03.11.2026 mit Freigabe umgestellt.
 
 **Stufe 4: Durchsicht** nach `CLAUDE.md` (Analyse, Aufräumen, Optimierung nur gemessen, Richtigkeit),
 Ergebnis in `docs/arbeitsstand.md`. Abgelöste Spikes und die Option "Hierarchie halten" prüfen, ob sie

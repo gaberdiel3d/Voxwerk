@@ -173,10 +173,17 @@ class TestDerLaufBleibtBrauchbar:
         from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
         from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
 
+        # Beide ausdruecklich mit AMG: Das Halten gilt der AMG-Hierarchie,
+        # und oberhalb der Grenze ist der Standard seit dem 03.11.2026 das
+        # Mehrgitter. Verglichen wird gehalten gegen frisch, gleiches Verfahren.
         aufgabe = _kragarm()
         konstanten = Konstanten(max_iterationen=8)
-        ohne = fuehre_lauf_aus(aufgabe, konstanten=konstanten, hierarchie_halten=False)
-        mit = fuehre_lauf_aus(aufgabe, konstanten=konstanten, hierarchie_halten=True)
+        ohne = fuehre_lauf_aus(
+            aufgabe, konstanten=konstanten, verfahren="amg", hierarchie_halten=False
+        )
+        mit = fuehre_lauf_aus(
+            aufgabe, konstanten=konstanten, verfahren="amg", hierarchie_halten=True
+        )
         a = ohne.ergebnis.nachgiebigkeit
         b = mit.ergebnis.nachgiebigkeit
         assert abs(b - a) / a < 1e-4, f"ohne {a}, mit {b}"

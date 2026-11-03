@@ -11,6 +11,11 @@ schnellste ist, sondern weil seine Iterationszahl ueber die Groessen flach
 bleibt (15 / 19 / 18 bei 16.000 / 57.344 / 153.600 Elementen), waehrend sie bei
 CG mit Jacobi waechst (231 / 329 / 500). Der direkte Loeser braucht bei 16.000
 Elementen bereits 45 s und 2 GB und scheidet darueber aus.
+
+**Seit dem 03.11.2026 geaendert** (vom Nutzer freigegeben): Auf dem
+Voxelgitter ist oberhalb von `GRENZE_DIREKT_NDOF` das geometrische Mehrgitter
+(`fem/mehrgitter.py`, Rueckfall auf AMG) der Standard; siehe `VERFAHREN`.
+AMG bleibt waehlbar und ist der Standard, wo das Mehrgitter nicht moeglich ist.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ import scipy.sparse as sp
 
 # Bis zu dieser Zahl an Freiheitsgraden ist der direkte Loeser schneller als der
 # Aufbau einer AMG-Hierarchie (gemessen in Spike A: bei 7.623 Freiheitsgraden
-# 0,55 s direkt). Darueber waechst er zu stark.
+# 0,55 s direkt). Darueber waechst er zu stark. Gemessen gegen AMG; dass die
+# Grenze auch gegen das Mehrgitter richtig liegt, ist nicht gemessen [A].
 GRENZE_DIREKT_NDOF = 12_000
 
 STANDARD_TOLERANZ = 1e-8
@@ -480,10 +486,13 @@ def starrkoerpermoden(knotenkoordinaten: np.ndarray) -> np.ndarray:
     return moden
 
 
-# Die Verfahren, die `waehle_loeser` kennt. "mehrgitter" (geometrisches
-# Mehrgitter, `fem/mehrgitter.py`) gibt es nur auf ausdrueckliche Wahl; die
-# automatische Wahl bleibt bei direkt/AMG (Entscheidung M0, Plan Multigrid:
-# der Standard aendert sich erst nach Stufe 3).
+# Die Verfahren, die `waehle_loeser` kennt. **Die automatische Wahl ist seit
+# dem 03.11.2026 direkt/Mehrgitter statt direkt/AMG** (Aenderung der
+# M0-Entscheidung, vom Nutzer freigegeben nach Stufe 3 des Plans Multigrid:
+# voller 1-mm-Lauf in 49,6 % der AMG-Laufzeit, c -0,034 %, 0 Rueckfaelle in
+# 302 Loesungen; `docs/arbeitsstand.md`). Das Mehrgitter braucht das Gitter
+# und die Skalierung (`mehrgitter=`); wer sie nicht liefern kann (ein Aufruf
+# ohne Skalierung, das Tetraedernetz), bekommt oberhalb der Grenze weiter AMG.
 VERFAHREN = ("automatisch", "direkt", "amg", "mehrgitter")
 
 
@@ -501,13 +510,15 @@ def waehle_loeser(
         knotenkoordinaten: Form (nknoten, 3); noetig fuer AMG und fuer den
             Rueckfall des Mehrgitters auf AMG.
         verfahren: Eines von `VERFAHREN`.
-        mehrgitter: Nur fuer "mehrgitter": (Struktur, Skalierung), also das
-            Feste des Gitters (`fem.mehrgitter.MehrgitterStruktur`) und die
+        mehrgitter: Fuer "mehrgitter" Pflicht, fuer "automatisch" wahlweise:
+            (Struktur, Skalierung), also das Feste des Gitters
+            (`fem.mehrgitter.MehrgitterStruktur`) und die
             Steifigkeitsskalierung, aus der `k` entstand. Der Weg dorthin
             ist `FEOperator.faktorisieren(..., skalierung=...)`.
 
-    Die automatische Wahl folgt der Messung aus Spike A: unterhalb von
-    GRENZE_DIREKT_NDOF Freiheitsgraden der direkte Loeser, darueber AMG.
+    Die automatische Wahl: unterhalb von GRENZE_DIREKT_NDOF Freiheitsgraden
+    der direkte Loeser (Messung aus Spike A), darueber das Mehrgitter, wenn
+    `mehrgitter` angegeben ist, sonst AMG.
 
     Raises:
         ValueError: bei unbekanntem Verfahren oder fehlenden Angaben.
@@ -518,7 +529,10 @@ def waehle_loeser(
             "'direkt', 'amg' und 'mehrgitter'."
         )
     if verfahren == "automatisch":
-        verfahren = "direkt" if k.shape[0] < GRENZE_DIREKT_NDOF else "amg"
+        if k.shape[0] < GRENZE_DIREKT_NDOF:
+            verfahren = "direkt"
+        else:
+            verfahren = "amg" if mehrgitter is None else "mehrgitter"
 
     if verfahren == "direkt":
         return DirekterLoeser(k)

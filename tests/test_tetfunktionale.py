@@ -78,6 +78,25 @@ class TestAufbau:
             )
 
 
+class TestDerLoeserBleibtAmg:
+    def test_ueber_der_grenze_rechnet_der_tetraederpfad_mit_amg(self):
+        """Der Mehrgitter-Standard gilt nur für das Voxelgitter.
+
+        Das Tetraedernetz hat kein geschachteltes Gitter; es behält seinen
+        eigenen AMG-Vorkonditionierer, auch oberhalb der Lösergrenze.
+        """
+        from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF  # noqa: PLC0415
+
+        _, f = _fall(nelx=12, nely=6, nelz=6)
+        assert f.tetoperator.ndof >= GRENZE_DIREKT_NDOF
+        assert f.verfahren == "automatisch"
+        w = f.auswerten(np.full(f.n_aktiv, 0.5), strafexponent=3.0)
+        assert [(e.art, e.verfahren, e.rueckfall) for e in w.loesungen] == [
+            ("zustand", "amg", None)
+        ]
+        assert f._vorkonditionierer is None
+
+
 class TestDieAuswertung:
     def test_liefert_alle_werte(self, fall):
         _, f = fall

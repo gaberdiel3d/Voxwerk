@@ -161,12 +161,19 @@ class Funktionale:
         # Hierarchie -- ein Vorkonditionierer waere dort wirkungslos und
         # wuerde nur das Verfahren wechseln.
         self._vorkonditionierer = None
-        if hierarchie_halten and verfahren == "mehrgitter":
-            # Das Halten betrifft die AMG-Hierarchie; mit dem Mehrgitter
-            # wuerde es das Verfahren still auf AMG umstellen.
+        mit_mehrgitter = verfahren == "mehrgitter" or (
+            verfahren == "automatisch" and operator.ndof >= GRENZE_DIREKT_NDOF
+        )
+        if hierarchie_halten and mit_mehrgitter:
+            # Das Halten betrifft die AMG-Hierarchie; mit dem Mehrgitter --
+            # ausdruecklich gewaehlt oder seit dem 03.11.2026 der Standard
+            # oberhalb der Grenze -- wuerde es das Verfahren still auf AMG
+            # umstellen.
             raise ValueError(
-                "hierarchie_halten gilt für die AMG-Hierarchie und passt nicht zum Verfahren "
-                "'mehrgitter'. Eines von beiden abwählen."
+                "hierarchie_halten gilt für die AMG-Hierarchie und passt nicht zum "
+                f"Mehrgitter (Verfahren '{verfahren}', {operator.ndof} Freiheitsgrade; "
+                f"oberhalb von {GRENZE_DIREKT_NDOF} ist das Mehrgitter der Standard). "
+                "Für das Halten verfahren='amg' angeben oder hierarchie_halten abwählen."
             )
         if hierarchie_halten and operator.ndof >= GRENZE_DIREKT_NDOF:
             self._vorkonditionierer = Vorkonditionierer(

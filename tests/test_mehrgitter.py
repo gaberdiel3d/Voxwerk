@@ -33,8 +33,10 @@ from strukturoptimierer.core import (
 )
 from strukturoptimierer.fem import mehrgitter as mg
 from strukturoptimierer.fem.loeser import (
+    GRENZE_DIREKT_NDOF,
     RESIDUUM_FAKTOR,
     AmgLoeser,
+    DirekterLoeser,
     waehle_loeser,
 )
 from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
@@ -432,6 +434,15 @@ def _aufgabe(nelx=17, nely=9, nelz=9, mit_zonen=True) -> Aufgabe:
     )
 
 
+def _ueber_der_grenze() -> FEOperator:
+    """Ein Operator knapp über GRENZE_DIREKT_NDOF (12.675 Freiheitsgrade)."""
+    gitter = Gitter(24, 12, 12, h_mm=1.0)
+    links = np.flatnonzero(gitter.knotenkoordinaten()[:, 0] < 1e-9)
+    operator = FEOperator(gitter, steifigkeit(KENNWERTE), gitter.freiheitsgrade(links))
+    assert operator.ndof >= GRENZE_DIREKT_NDOF
+    return operator
+
+
 class TestWahl:
     def test_unbekanntes_verfahren_nennt_mehrgitter(self):
         k = sp.identity(30, format="csr")
@@ -457,16 +468,81 @@ class TestWahl:
         assert len(erster.stufen_ndof) == 2
         assert f @ erster.solve(f) == pytest.approx(f @ _direkt(k, f), rel=1e-9)
 
-    def test_standard_bleibt_amg(self):
-        groesser = FEOperator(Gitter(24, 12, 12, h_mm=1.0), steifigkeit(KENNWERTE), [0, 1, 2])
+    def test_ohne_skalierung_bleibt_der_standard_amg(self):
+        """Wer die Skalierung nicht mitgibt, kann das Mehrgitter nicht bekommen."""
+        groesser = _ueber_der_grenze()
         assert isinstance(
             groesser.faktorisieren(groesser.zusammenbauen(np.ones(groesser.nel))), AmgLoeser
         )
+
+    def test_standard_ueber_der_grenze_mit_struktur_ist_mehrgitter(self):
+        groesser = _ueber_der_grenze()
+        s = np.ones(groesser.nel)
+        k = groesser.zusammenbauen(s)
+        loeser = waehle_loeser(
+            k,
+            groesser.gitter.knotenkoordinaten(),
+            "automatisch",
+            mehrgitter=(groesser.mehrgitterstruktur(), s),
+        )
+        assert isinstance(loeser, mg.MehrgitterLoeser)
+
+    def test_standard_ueber_der_grenze_ohne_struktur_ist_amg(self):
+        groesser = _ueber_der_grenze()
+        k = groesser.zusammenbauen(np.ones(groesser.nel))
+        loeser = waehle_loeser(k, groesser.gitter.knotenkoordinaten(), "automatisch")
+        assert isinstance(loeser, AmgLoeser)
+
+    def test_standard_unter_der_grenze_bleibt_direkt_auch_mit_struktur(self):
+        operator, k, s, _ = _modell((9, 5, 5))
+        assert operator.ndof < GRENZE_DIREKT_NDOF
+        loeser = waehle_loeser(
+            k,
+            operator.gitter.knotenkoordinaten(),
+            "automatisch",
+            mehrgitter=(operator.mehrgitterstruktur(), s),
+        )
+        assert isinstance(loeser, DirekterLoeser)
+        assert isinstance(operator.faktorisieren(k, skalierung=s), DirekterLoeser)
+
+    def test_operator_mit_skalierung_waehlt_ueber_der_grenze_das_mehrgitter(self):
+        groesser = _ueber_der_grenze()
+        s = np.ones(groesser.nel)
+        loeser = groesser.faktorisieren(groesser.zusammenbauen(s), skalierung=s)
+        assert isinstance(loeser, mg.MehrgitterLoeser)
+
+    def test_amg_erzwingt_weiterhin_amg(self):
+        groesser = _ueber_der_grenze()
+        s = np.ones(groesser.nel)
+        loeser = groesser.faktorisieren(groesser.zusammenbauen(s), "amg", skalierung=s)
+        assert isinstance(loeser, AmgLoeser)
 
     def test_mehrgitter_und_gehaltene_hierarchie_widersprechen_sich(self):
         a = _aufgabe()
         with pytest.raises(ValueError, match="hierarchie_halten"):
             baue_funktionale(a, verfahren="mehrgitter", hierarchie_halten=True)
+
+    def test_standard_und_gehaltene_hierarchie_ueber_der_grenze(self):
+        """Keine stille Umschaltung auf AMG: Fehler, der den Ausweg nennt."""
+        from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+
+        a = _kragarm()
+        assert a.gitter.ndof >= GRENZE_DIREKT_NDOF
+        with pytest.raises(ValueError, match="hierarchie_halten") as fehler:
+            baue_funktionale(a, hierarchie_halten=True)
+        assert "verfahren='amg'" in str(fehler.value)
+
+    def test_gehaltene_hierarchie_mit_amg_bleibt_moeglich(self):
+        from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+
+        f = baue_funktionale(_kragarm(), verfahren="amg", hierarchie_halten=True)
+        assert f._vorkonditionierer is not None
+
+    def test_gehaltene_hierarchie_unter_der_grenze_bleibt_folgenlos(self):
+        """Darunter rechnet der direkte Löser; das Halten wirkt dort nicht."""
+        f = baue_funktionale(_aufgabe(), hierarchie_halten=True)
+        assert f.operator.ndof < GRENZE_DIREKT_NDOF
+        assert f._vorkonditionierer is None
 
 
 class TestInDerKette:

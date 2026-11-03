@@ -21,7 +21,7 @@ import scipy.sparse as sp
 
 from strukturoptimierer.core.problem import Gitter
 from strukturoptimierer.fem.hexaeder import elementsteifigkeit
-from strukturoptimierer.fem.loeser import Loeser, waehle_loeser
+from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
 
 
 class FEOperator:
@@ -91,7 +91,8 @@ class FEOperator:
         # 2,2 und 1,2 GB fuer den Operator allein.
         self._ohne_lager = None
         # Das Feste des geometrischen Mehrgitters (Grobgitter, Muster,
-        # Prolongationen), erst beim ersten `faktorisieren(..., "mehrgitter")`.
+        # Prolongationen), erst beim ersten `faktorisieren`, das das Mehrgitter
+        # waehlt ("mehrgitter" oder "automatisch" oberhalb der Grenze).
         # Es haengt nur an Gitter, Lagern und Werkstoff -- wie dieser Operator
         # -- und kostet bei 1 mm einmalig rund 2 s.
         self._mehrgitter = None
@@ -166,15 +167,23 @@ class FEOperator:
 
         `skalierung` ist die, aus der `k` zusammengebaut wurde. Nur das
         Mehrgitter braucht sie (elementweises Galerkin); die anderen
-        Verfahren ignorieren sie.
+        Verfahren ignorieren sie. **Mit ihr waehlt "automatisch" oberhalb
+        von `GRENZE_DIREKT_NDOF` das Mehrgitter, ohne sie AMG** (siehe
+        `waehle_loeser`).
         """
         mehrgitter = None
-        if verfahren == "mehrgitter":
-            if skalierung is None:
-                raise ValueError(
-                    "Das Mehrgitter braucht die Skalierung, aus der die Matrix zusammengebaut "
-                    "wurde; es wurde keine übergeben."
-                )
+        if verfahren == "mehrgitter" and skalierung is None:
+            raise ValueError(
+                "Das Mehrgitter braucht die Skalierung, aus der die Matrix zusammengebaut "
+                "wurde; es wurde keine übergeben."
+            )
+        # Die Struktur nur bauen, wenn sie gebraucht wird: unterhalb der
+        # Grenze waehlt "automatisch" den direkten Loeser.
+        if verfahren == "mehrgitter" or (
+            verfahren == "automatisch"
+            and skalierung is not None
+            and k.shape[0] >= GRENZE_DIREKT_NDOF
+        ):
             mehrgitter = (self.mehrgitterstruktur(), self._pruefe_skalierung(skalierung))
         return waehle_loeser(
             k, self.gitter.knotenkoordinaten(), verfahren, toleranz, mehrgitter=mehrgitter

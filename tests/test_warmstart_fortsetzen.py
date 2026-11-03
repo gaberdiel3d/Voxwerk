@@ -24,6 +24,7 @@ Hier wird beides geprueft, und zwar **oberhalb** der Loesergrenze.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF, Warmstart
 from strukturoptimierer.optimize import Konstanten
@@ -32,7 +33,8 @@ from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_check
 
 
 def _kragarm(nelx: int = 26, nely: int = 12, nelz: int = 12):
-    """Gross genug, dass `waehle_loeser` den AMG nimmt.
+    """Gross genug, dass `waehle_loeser` einen iterativen Loeser nimmt
+    (seit dem 03.11.2026 das Mehrgitter, mit `verfahren="amg"` den AMG).
 
     Das ist der Punkt dieses Moduls: Unterhalb von
     `GRENZE_DIREKT_NDOF` ignoriert der direkte Loeser den Startvektor,
@@ -80,7 +82,7 @@ def _kragarm(nelx: int = 26, nely: int = 12, nelz: int = 12):
     )
 
 
-class TestDerAufbauTrifftWirklichDenAmg:
+class TestDerAufbauTrifftWirklichDenIterativenLoeser:
     def test_die_testaufgabe_liegt_ueber_der_loesergrenze(self):
         """Sonst prueft dieses Modul den direkten Loeser und nichts sonst."""
         aufgabe = _kragarm()
@@ -150,14 +152,22 @@ class TestDerCheckpointTraegtDieVektoren:
 
 
 class TestEinGeteilterLaufFolgtDemDurchgehenden:
-    """Die eigentliche Zusage -- und zwar mit dem AMG, nicht dem direkten Loeser."""
+    """Die eigentliche Zusage -- mit einem iterativen Loeser, nicht dem direkten.
 
-    def test_fortgesetzt_wie_durchgehend(self, tmp_path):
+    Seit dem 03.11.2026 ist oberhalb der Grenze das Mehrgitter der Standard
+    ("automatisch"); AMG bleibt waehlbar und wird deshalb eigens geprueft.
+    """
+
+    @pytest.mark.parametrize("verfahren", ["automatisch", "amg"])
+    def test_fortgesetzt_wie_durchgehend(self, tmp_path, verfahren):
         aufgabe = _kragarm()
         checkpoint = tmp_path / "stand.npz"
 
         durchgehend = fuehre_lauf_aus(
-            aufgabe, konstanten=Konstanten(max_iterationen=6), suche_grob=False
+            aufgabe,
+            konstanten=Konstanten(max_iterationen=6),
+            suche_grob=False,
+            verfahren=verfahren,
         )
 
         erste = fuehre_lauf_aus(
@@ -166,6 +176,7 @@ class TestEinGeteilterLaufFolgtDemDurchgehenden:
             suche_grob=False,
             checkpoint_datei=checkpoint,
             checkpoint_alle=1,
+            verfahren=verfahren,
         )
         stand = lies_checkpoint(checkpoint)
         assert stand.warmstart is not None, (
@@ -182,6 +193,7 @@ class TestEinGeteilterLaufFolgtDemDurchgehenden:
             bezug=stand.bezug,
             optimiererzustand=stand.zustand,
             warmstartvektoren=stand.warmstart,
+            verfahren=verfahren,
         )
 
         a = durchgehend.ergebnis.protokoll[-1].nachgiebigkeit
