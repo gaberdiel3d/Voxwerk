@@ -5780,3 +5780,166 @@ Masken gleich, Differenz 0 in allen 8 Netzen; AMG 0,04924 ± 0,66 %, MG 0,04930 
    `test_nachweis_am_netz` und `test_cli` grün; zweiter Gesamtlauf **2555 grün** (8 min 24 s). `ruff check` und `ruff format --check` sauber. Durchsicht gegen das Konzept:
    docs/konzept.md nennt die Zonenweite am Netz nicht (nur „Elemente der Auswahl plus zwei Elementlagen“ fürs
    Voxelmodell, unverändert gültig); keine Konzeptänderung.
+
+## Brücken- und Mindestdickenbeanstandung am Beispielbauteil: Bauteil, nicht Prüfung (Mess-Spike, 03.11.2026)
+
+Anlass: offener Punkt vom 01.11. („ob das Bauteil oder die Prüfung die Ursache ist, ist nicht untersucht“).
+Skript `spikes/beanstandungen.py` (Unterbefehle `messe`, `auswerten`, `kette`; Interpreter `so_pardiso_venv`).
+Produktcode unverändert. Eingaben: gespeicherte Dichtefelder und Checkpoints der Läufe AMG 01.11. (1 mm),
+Mehrgitter 02.11. (1 mm) und 3-mm-Lauf 01.11.; kein neuer Optimierungslauf.
+
+Weg: Produktweg `baue_aufgabe`, `fertiges_netz` aus `dichtefeld.npz`; dieselbe Prüfung auf drei Stufen der
+Nachbearbeitung: **fertig** (Schwelle, Taubin, CAD-Boolean = Produktnetz), **geglättet** (ohne Boolean),
+**roh** (Marching Cubes ohne Glättung, ohne Boolean), alle bei der Schwelle des Laufs. Mindestdicke als Nachbau
+von `finde_duenne_stellen` mit mehreren Schwellen; Brücken unverändert über `pruefe_bruecken`. Voxelseite am
+binarisierten Feld (gleiche Schwelle): Öffnung je Voxelschicht auf 1/8-mm-Raster, gleiche Meldeschranke. `kette`
+rechnet die Entwurfskette aus dem Checkpoint nach und trennt Projektion (ρ, vor dem Überhangfilter) von der
+gedruckten Dichte (ξ, nach dem Filter).
+
+**Reproduktion:** STL SHA-256-gleich mit `ergebnis.stl` (alle drei Läufe), zweiter Aufbau im selben Prozess
+bitgleich; der Nachbau trifft die Produktzahl genau (AMG 0,7135 % / 371, MG 0,7170 % / 365, 3 mm 1,1071 % / 524).
+Die Kette aus dem Checkpoint gibt das Dichtefeld mit Differenz 0 wieder (β = 16). **Beide Prüfungen laufen auf
+dem Dreiecksnetz, nicht auf dem fTetWild-Netz;** dieses Netz entsteht deterministisch. „Zwei Netze“ heißt hier
+deshalb zwei Entwürfe (AMG, MG), nicht zwei fTetWild-Läufe.
+
+### Wo die Prüfungen stehen
+
+| Prüfung | Code | Netz | Schwellen |
+|---|---|---|---|
+| bruecken | `manufacturing/brueckenpruefung.py`, `pruefe_bruecken`; Aufruf `projekt.py` nach `fertiges_netz` | fertiges Netz (Schwelle per Bisektion, Taubin 10 Schritte, CAD-Boolean), Schnitte in Schichtmitte, h_s = 0,2 mm | Stütze = Schicht darunter um h_s·tan 45° = 0,2 mm vergrößert; Meldung ab Spanne > L = 10 mm (beidseitig) bzw. > 0,5 L = 5 mm (einseitig); ausgesiebt: Spanne < 2 h_s, mittlere Breite < 1 h_s, Fläche < (h_s/2)² |
+| mindestdicke | `manufacturing/mindestdurchmesser.py`, `finde_duenne_stellen` | dasselbe Netz, 375 Schnitte | Öffnung mit Scheibe R = 1,5·(1 − 10⁻³) mm, runde Ecken, Meldung je Rest ab 4·(1 − π/4)·R² = 1,93 mm² |
+
+### Gemessen: Mindestdicke (Anteil der geschnittenen Fläche / Stellen)
+
+| Entwurf, Stufe | 2,5 mm | 2,75 mm | 3,0 mm |
+|---|---:|---:|---:|
+| AMG, fertig | 0,473 % / 332 | 0,594 % / 356 | **0,714 % / 371** |
+| AMG, geglättet | 0,441 % / 323 | 0,562 % / 344 | 0,684 % / 364 |
+| AMG, roh | 0,459 % / 342 | 0,586 % / 351 | 0,683 % / 364 |
+| AMG, Voxel ξ (1-mm-Schichten) | 0,718 % | 0,751 % | 0,766 % |
+| AMG, Voxel ρ (vor Überhangfilter) | 0,603 % | 0,648 % | 0,659 % |
+| MG, fertig | 0,477 % / 329 | 0,605 % / 353 | **0,717 % / 365** |
+| MG, roh | 0,464 % / 338 | 0,591 % / 349 | 0,690 % / 366 |
+| MG, Voxel ξ / ρ | 0,719 % / 0,601 % | 0,765 % / 0,636 % | 0,778 % / 0,645 % |
+| 3 mm, fertig | 0,331 % / 107 | 0,435 % / 163 | **1,107 % / 524** |
+| 3 mm, geglättet | 0,113 % | 0,209 % | 0,735 % |
+| 3 mm, roh | 0,109 % | 0,147 % | 0,152 % |
+| 3 mm, Voxel | 0 | 0 | 0 |
+
+Lage der 371 Stellen (AMG, fertig, 3 mm; MG gleich auf ±1 Prozentpunkt), Flächenanteile von 4.999 mm²:
+
+| Merkmal | Stellen | Fläche |
+|---|---:|---:|
+| **über einem Voxelrest (zu dünn schon im Voxelentwurf, ±1 Voxel)** | 338 | **90,4 %** |
+| Wand/Steg (1 mm darüber und darunter Material) | 239 | 74,1 % |
+| Unterseite (darunter < 10 % Material) | 93 | 18,4 % |
+| Deckfläche (darüber < 10 % Material) | 39 | 7,6 % |
+| ≤ 5 mm von Lager oder Kraft | 84 | 33,3 % |
+| an der CAD-Haut (≤ 0,5 mm) | 24 | 9,3 % |
+| unterste / oberste 1 mm | 33 | 11,8 % |
+| in/an der Schutzzone | 8 | 4,9 % |
+
+Örtliche Dicke (2 × größter Randabstand im Rest), Flächenanteil: < 1,5 mm 2,4 %, 1,5–2 mm 10,6 %, 2–2,5 mm 44,5 %,
+2,5–2,75 mm 25,9 %, 2,75–3 mm 16,6 %. Höhe: 131 Stellen bei z 0–10 mm (x 3,5–40), 222 bei z 50–74 mm
+(x 80–120 und x > 140 am Ring um die Kraftbohrung, dort 2,7–2,96 mm dick).
+
+Herkunft im Voxelentwurf (AMG; MG gleich auf wenige Prozent): von 1.244 Voxeln mit Öffnungsrest in ξ liegen 860
+schon in ρ, 384 kommen durch den Überhangfilter dazu. Die zu dünnen Voxel sind **graue Grate**: 83 % haben einen
+gefilterten Wert (vor der Projektion) zwischen 0,5 und 0,7, gegen 15 % beim übrigen Material; 33 % haben ξ < 0,9
+gegen 4 %.
+
+### Gemessen: Brücke
+
+| Entwurf, Stufe | Meldung |
+|---|---|
+| AMG fertig und geglättet | Schicht 346, z = 69,30 mm, einseitig, Spanne 9,57 mm, 5,39 mm², mittlere Breite 0,56 mm, bei (112,5; 12,2) |
+| MG fertig und geglättet | Schicht 346, z = 69,30 mm, einseitig, Spanne 9,64 mm, 5,37 mm², bei (112,5; 12,7) |
+| AMG und MG roh | keine Meldung |
+| 3 mm fertig | 2 × Schicht 1 (z = 0,30 mm), einseitig, 12,0 und 12,3 mm, Breite 0,26 und 0,29 mm, bei x ≈ 93–95, y = 1,8 und 21,8 |
+| 3 mm roh | keine Meldung |
+
+Ort (1 mm): eine **dünne Rippe** in der yz-Ebene bei x ≈ 113 mm, die vom Obergurt (z ≥ 72) nach unten hängt und
+über die ganze Bauteilbreite von Seitenhaut zu Seitenhaut läuft (Lager bei z = 15 und 60, Kraftbohrung bei
+x = 135 mm; Abstand zur nächsten Auswahl 17 mm). Skizze ξ im Schnitt y = 12,5 (Ziffer = Dichte·10):
+
+    z 71,5 |9999981000000099990000000000199|
+    z 70,5 |9999810000000008800000000000019|
+    z 69,5 |9999810000000017000000000000008|   <- Unterkante der Rippe, ξ = 0,7
+    z 68,5 |9999998100000370000000000000019|
+            x 97,5 .................. x 127,5
+
+Im Voxelentwurf ist die Unterkante (z = 69,5) an 16 Voxeln nicht im 45°-Bereich gestützt: y = 3,5–10,5 und
+14,5–21,5; bei y ≈ 12 trägt ein grauer Stummel (ξ 0,2–0,7). Für den Brückenterm sind das **zwei Brücken von
+je rund 9 mm** zwischen Seitenhaut und Stummel, also unter L = 10 mm zulässig. Im fertigen Netz ist der Stummel
+in der Schicht darunter (z = 69,10) verschwunden; die Prüfung sieht **eine** Fläche von rund 19 mm Länge
+(r = 9,57 mm, als Brücke 2r = 19,1 mm > 10, als Überhang 9,57 > 5 -- in beiden Lesarten beanstandet). Im
+ungeglätteten Netz bleiben bei z = 69,10 einzelne Inseln stehen, die Stücke dazwischen fallen unter die
+Aussiebung -- deshalb dort keine Meldung.
+
+### Einordnung
+
+- **Gemessen, Mindestdicke 1 mm: das Bauteil.** 90 % der beanstandeten Fläche liegen über Stellen, die schon im
+  binarisierten Voxelentwurf zu dünn sind; der Voxelanteil (0,77 %) ist so groß wie der Netzanteil (0,71 %).
+  Glättung und Boolean ändern den Anteil um +0,03 Prozentpunkte (roh 0,683 % → fertig 0,714 %). Der größere Teil
+  entsteht schon durch Dichtefilter und Projektion (ρ 0,66 %), der Überhangfilter legt rund ein Drittel der
+  dünnen Voxel dazu.
+- **Gemessen, Mechanismus:** Die dünnen Stellen sind graue Grate (gefilterter Wert knapp über 0,5), die die
+  Projektion mit β = 16 auf ein bis zwei Voxel Breite schärft. Der Kegelfilter mit R_xy = 5,12 mm begrenzt die
+  Breite nur für eine isolierte **volle** Wand (Herleitung [A] im Konzept); für einen grauen Grat nicht. Das ist
+  die bekannte Lücke von Filter + Projektion ohne robuste Formulierung.
+- **Gemessen, Schwelle:** Bei 2,5 mm bleiben 0,47 % (zwei Drittel); 57 % der Fläche sind örtlich unter 2,5 mm
+  dick. Die Messunsicherheit der Methode ist klein dagegen: Der Anteil schwankt zwischen den Stufen um
+  ±0,03 Prozentpunkte, zwischen den Entwürfen um 0,004 Prozentpunkte. **Kein Rauschen an der Schwelle, ein echtes Merkmal.**
+- **Gemessen, Prüfartefakt (klein):** 4 Schnitte der Schutzzonenplatte (x = 0–3 mm, z = 0,1 / 0,3 / 74,7 / 74,9)
+  mit zusammen 234 mm² = 4,7 % der beanstandeten Fläche. Die Schutzzone ist dort 3 mm dick (Quader x = −3…3, die Hälfte außerhalb des Entwurfsraums), und der Entwurf
+  legt an diesen Höhen kein Material daneben ([A], aus den gemessenen Breiten geschlossen); das Zonennetz
+  (`fertigstellen.zonennetz`, Marching Cubes ohne Glättung) fast ihre Kanten um 0,5 mm an, die Breite folgt
+  3 − 2·(0,5 − z): 2,19 mm bei z = 0,1, 2,57 mm bei z = 0,3 (gemessen 2,19 und 2,57). Der Boolean stellt die
+  Kante nicht wieder her, weil er mit dem angefasten Zonenkörper schneidet.
+- **Gemessen, 3-mm-Lauf: dort überwiegt die Nachbearbeitung.** Roh 0,15 %, fertig 1,11 %; 57 % der Fläche
+  liegen örtlich bei 2,75–3 mm (die größten Stellen: Außenwand an y = 0 mit 2,91–2,92 mm, im Voxelentwurf eine
+  Lage von 3 mm). Taubin und Boolean ziehen 3-mm-Wände knapp unter die Schwelle. Die beiden 3-mm-Brücken sind
+  0,26–0,29 mm breite Säume an der Bettschicht (z = 0,3), nur in geglätteten Netzen: ebenfalls Nachbearbeitung.
+  Der Satz vom 01.11. („im 3-mm-Lauf schon aufgetreten“) beschreibt also eine **andere** Ursache als bei 1 mm.
+- **Gemessen, Brücke 1 mm: im Entwurf angelegt, durch die Nachbearbeitung sichtbar.** Die Rippe hängt im
+  Voxelentwurf auf einem grauen Ein-Voxel-Stummel; nach der Voxelregel sind es zwei zulässige 9-mm-Brücken, nach
+  dem Netz eine 19-mm-Brücke. Stabil in beiden Entwürfen (9,57 / 9,64 mm), Faktor 1,9 über der Grenze, also
+  nicht an der Schwelle. Druckpraktisch ist die Lesart des Netzes die ehrlichere (ein grauer Stummel trägt
+  nichts).
+- **[A]:** Dass Taubin den Stummel entfernt, ist aus den Schnittskizzen geschlossen (roh: Inseln bei z = 69,1,
+  geglättet: keine), nicht an Einzelknoten verfolgt.
+- **[A]:** Die Klassen „Deckfläche / Unterseite / Wand“ beruhen auf dem Materialanteil 1 mm darüber und
+  darunter (Schwelle 10 %); eine andere Schwelle verschiebt die Anteile.
+- **Gilt nicht mehr unbesehen:** die M2-Aussage „R_xy = d_min/0,59 hält den Mindestdurchmesser mit Faktor 2,5
+  ein“. An diesem Bauteil sind schon in ρ 0,66 % der Fläche dünner als d_min. Die Aussage galt für den damaligen
+  Prüffall mit vollem Material, nicht für graue Grate.
+
+### Vorschläge (nicht umgesetzt)
+
+1. **Zonennetz ohne Fase** (Prüfung/Nachbearbeitung): geschützte Zonen als exakte Voxelquader oder direkt als
+   CAD ∩ Auswahlkörper statt Marching Cubes auf dem Zonenfeld. Wirkung gemessen über die Stellen: −234 mm²,
+   0,714 % → 0,680 % (AMG). Ändert das Urteil nicht, entfernt aber die vier Meldungen an der Bettschicht und der
+   Oberkante einer vorgegebenen 3-mm-Wand.
+2. **Keine Lockerung der Mindestdickenregel bei 1 mm.** Selbst 2,5 mm lässt 0,47 % stehen; eine Toleranz würde
+   einen echten Befund verdecken. Für grobe Voxel ist eine Toleranz für die Taubin-Schrumpfung begründbar
+   (3-mm-Wände auf 2,91 mm, also rund 0,1 mm); **die Wirkung von d_min − 0,1 mm ist nicht gemessen** --
+   nächster Schritt dafür: `messe` mit `DICKEN_MM = (2.9, 3.0)` am 3-mm-Lauf (2 min).
+3. **Ursache gehört in den Entwurf, nicht in die Prüfung:** robuste Formulierung (Konzept, „Mindestgröße“,
+   Ausbau nach Fernández u. a. 2020) oder eine Mindestgrößenbedingung, die graue Grate erfasst. Für die Brücke:
+   Anker im Brückenterm verlangen heute nur gestützte Dichte, keine Mindestgröße -- ein einzelnes graues Voxel
+   reicht. Beides ist eine Konzeptfrage und bleibt beim Nutzer.
+
+### Durchsicht
+
+1. **Analyse.** Gemessen und angenommen siehe oben. Offen bleibt [A] Stummel/Taubin. Neu bewertet: der Satz vom
+   01.11. zum 3-mm-Lauf (andere Ursache) und die M2-Aussage zur Filterbreite.
+2. **Aufräumen.** Nichts im Produkt. Der Spike ist abgeschlossen; `kette` und `messe` bleiben für die
+   Nachprüfung eines späteren Entwurfs (robuste Formulierung) brauchbar. Rohdaten im Scratchpad gehen verloren;
+   die Zahlen stehen hier.
+3. **Optimierung.** Keine (keine Laufzeitfrage berührt). Kosten zur Einordnung: `messe` 306 s je 1-mm-Entwurf
+   (drei Netze, je rund 37 s Mindestdicke und 40–54 s Brücken), 108 s für den 3-mm-Lauf.
+4. **Richtigkeit.** Nachbau gegen Produktfunktion verglichen (gleiche Zahl und Stellenzahl), STL- und
+   Kettenreproduktion bitgleich, `ruff check` und `ruff format --check` für das Skript sauber. Keine Tests
+   geändert, `python -m pytest` nicht neu gelaufen (Produktcode unverändert). Durchsicht gegen das Konzept: Die
+   Prüfung setzt die Konzeptregeln (Öffnung je Schicht, Brückenlänge L, halbe Länge einseitig) richtig um; die
+   Abweichung liegt zwischen Voxelregel (Mitte zu Mitte, graue Anker) und Netzregel, nicht in einer der beiden.
