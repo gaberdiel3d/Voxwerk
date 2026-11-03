@@ -2340,6 +2340,9 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | Punkt-in-Körper schneller machen (Strahl je Gitterlinie statt je Punkt, wie pyMOTOs `voxelize`) | wenn die Voxelisierung stoert | derzeit rund 6.000 Punkte je Sekunde; bei 150.000 Voxeln und feinem Netz Minuten |
 | Regressionstest über ein abgelegtes Referenzfeld statt über einen Hash | wenn der erste Regressionstest kommt | OP-4, bitgenaue Hashes sind nicht stabil |
 | Beulanalyse als Eigenwertproblem in scikit-fem | M6, falls gebraucht | `*BUCKLE` entfällt mit CalculiX als Normalweg |
+| RAM-Begrenzer: echte Speicherspitze (mit Aufbau) vor dem Lauf abschätzen, mit deutscher Meldung abbrechen statt auslagern | wenn die Optimierung und Funktion fertig sind (Nutzer, 03.11.2026) | `optimize/planer.py` zählt nur die Löserfelder; Aufbauspitze bei 1 mm 14,2 GB (Abschnitt „Feinste Voxelgröße“) |
+| Mehrkern-Ausführung (Threads im Matrix-Vektor-Produkt des Mehrgitters, bitgleich) | nach der Entscheidung des Nutzers; Messung liegt vor | 8 bis 14 % je Iteration gemessen (Abschnitt „Löser-Feinabstimmung“), keine neue Abhängigkeit |
+| Bereinigung: alter Code, überholte Spikes, veraltete Listen und Dokumente | wenn Optimierung und Funktion fertig sind (Nutzer, 03.11.2026) | erst Bestandsaufnahme ohne Löschen, Nutzer bestätigt die Liste |
 | Auslieferung: signiertes Paket | nach M8 | OP-7; das Programm soll auf anderen Rechnern laufen |
 | Im Bericht "reproduzierbar bis auf Loesertoleranz" schreiben statt "deterministisch" | M8 | OP-10; mit AMG stimmen zwei Läufe auf rund zehn Stellen überein, aber nicht bitgenau |
 | Die doppelte Krümel-Logik in `design/mindestgroesse.py` und `manufacturing/mindestdurchmesser.py` zusammenlegen | wenn eine dritte dazukommt | Beide haben `kruemel`, `tragend` und `unter`. Noch bewusst getrennt: Die Voxelfassung rechnet mit einer Messunsicherheit, die Netzfassung ist exakt -- ein gemeinsamer Vorfahr würde das verwischen |
