@@ -5584,3 +5584,147 @@ Was nicht mehr unbesehen gilt:
   Brückenkandidat und Normierung wie gehabt). Geändert hat sich nur die Ausführungsreihenfolge
   elementweise unabhängiger Operationen. Rand- und Zonenbehandlung (`_leer` setzt den Anker
   auf null, fest bleibt offen) sind wörtlich übernommen.
+
+## Auslastung am Netz gegen Zonenweite und Glättungsradius (03.11.2026)
+
+Anlass: Teil A der Streuungsmessung (02.11.2026) fand das Maximum der Netz-Auslastung in allen 8 Nachweisen am
+Rand der Ausnahmezone eines Lagers. Vermutung: Die Kennzahl misst den Abfall der Lasteinleitungsspitze, nicht das
+Bauteil. Skript: `spikes/auslastung_zone.py` (Unterbefehle `rechne`, `voxel`, `auswerten`; Interpreter
+`so_pardiso_venv`). Produktcode unverändert. Rohdaten im Scratchpad gehen verloren; die Zahlen stehen hier.
+
+Weg: wie `spikes/nachweis_streuung.py` (Produktweg `baue_aufgabe`, `fertiges_netz` aus `dichtefeld.npz`,
+`nachweis_am_netz`, Kante 2 mm, PARDISO). Je Netz eine Lösung; gespeichert werden rohe Auslastung, Mittelpunkt,
+Volumen je Tetraeder und `Auswahl.abstand` zu jedem Lager und zur Kraft. Ausgewertet mit den Produktfunktionen
+(`glaette_im_radius`, `_ausgenommen_um_auswahl`). 4 frische Netze je Entwurf (Mehrgitter-Lauf 02.11., AMG-Lauf
+01.11.), nacheinander. „Zone z“ heißt: ausgenommen ist jedes Tetraeder mit Abstand ≤ z zur Zylinderfläche einer
+Lager- oder Kraftauswahl (nicht zur Achse).
+
+**Reproduktion:** In allen 8 Netzen gibt Zone 3 mm / R = 1 mm die Produktzahl **bitgleich** wieder (Differenz 0),
+Glättung und Ausnahmemaske sind identisch mit denen des Produktlaufs. Voxel: 0,047118 (MG) und 0,047200 (AMG),
+gleich den Laufwerten 0,04712 und 0,0472.
+
+### F1/F3: Auslastung über Zone und Radius (beide Entwürfe gepoolt, n = 8, Mittel ± Std relativ)
+
+| Zone mm | R = 0 (roh) | R = 0,5 | R = 1 (Produkt) | R = 2 | R = 3 |
+|---|---|---|---|---|---|
+| 1 | 0,1370 ± 21,7 % | 0,1201 ± 9,1 % | 0,0924 ± 2,5 % | 0,0749 ± 1,8 % | 0,0647 ± 1,2 % |
+| 2 | 0,0749 ± 15,6 % | 0,0727 ± 11,1 % | 0,0701 ± 6,2 % | 0,0646 ± 1,7 % | 0,0591 ± 0,9 % |
+| **3** | 0,0554 ± 0,9 % | 0,0554 ± 0,9 % | **0,0555 ± 1,6 %** | 0,0542 ± 1,0 % | 0,0531 ± 0,6 % |
+| 4 | 0,0494 ± 0,4 % | 0,0494 ± 0,4 % | 0,0493 ± 0,6 % | 0,0487 ± 0,5 % | 0,0477 ± 0,3 % |
+| 5 | 0,0448 ± 1,1 % | 0,0447 ± 0,7 % | 0,0447 ± 0,8 % | 0,0443 ± 0,5 % | 0,0436 ± 0,6 % |
+| 6 | 0,0424 ± 3,9 % | 0,0412 ± 0,7 % | 0,0411 ± 0,5 % | 0,0407 ± 0,7 % | 0,0403 ± 0,6 % |
+| 8 | 0,0420 ± 5,2 % | 0,0378 ± 1,6 % | 0,0354 ± 0,6 % | 0,0352 ± 0,2 % | 0,0349 ± 0,6 % |
+| 10 | 0,0420 ± 5,2 % | 0,0378 ± 1,6 % | 0,0332 ± 1,1 % | 0,0311 ± 0,4 % | 0,0309 ± 0,4 % |
+| 15 | 0,0420 ± 5,2 % | 0,0378 ± 1,6 % | 0,0332 ± 1,1 % | 0,0300 ± 0,6 % | 0,0281 ± 0,3 % |
+
+Je Entwurf getrennt (R = 1): Zone 3 AMG 0,05552 ± 2,02 %, MG 0,05540 ± 1,35 %; Zone 4 0,04924 ± 0,66 % /
+0,04930 ± 0,62 %; Zone 6 0,04116 ± 0,57 % / 0,04094 ± 0,31 %; Zone 10 0,03316 ± 1,60 % / 0,03314 ± 0,31 %.
+
+**Ort des Maximums (R = 1), alle 8 Netze:**
+- Zone 1 bis 8: **immer am Zonenrand eines Lagers**, Abstand zur Fläche z + 0,00 bis 0,31 mm. Bei Zone 1 bis 3 an
+  Lager 1 oder 2 und entlang der Achse springend (Zone 3: l = −10,3 bis +12,2 mm, also an den Stirnseiten wie in
+  der Mitte); ab Zone 4 nur noch Lager 1, mittig (l = −6,1 bis +6,3 mm).
+- Zone 10 und 15: **im Inneren**, in allen 8 Netzen an derselben Stelle der Struktur (x ≈ 51,6 bis 52,6, z ≈ 67,8
+  bis 70,3 mm, an einer der beiden Seitenflächen y ≈ 1,4 bis 2,4 oder 21,0 bis 23,2 mm), 40,2 bis 41,2 mm vom
+  nächsten Lager. Das Voxelmodell hat sein Maximum bei Zone 10 an derselben Stelle ((52,5; 2,5 bzw. 22,5; 69,5)).
+- Roh (R = 0) ab Zone 8: Maximum in Splittertetraedern (Volumen 0,035 bis 0,10 mm³ gegen Median 0,72 mm³) bei x ≈
+  40,7, z ≈ 60,2 mm an den Seitenflächen; Streuung 5,2 %. Ohne Glättung ist die Kennzahl unbrauchbar; R = 0,5
+  glättet bei 2-mm-Tetraedern kaum (bei Zone 3 und 4 gleich R = 0).
+
+### F2: Abklingkurve (R = 1, Maximum im Band [d, d+1) mm, Mittel über 4 Netze)
+
+| d mm | Lager 1 (MG / AMG) | Lager 2 (MG / AMG) | Kraft (MG / AMG) |
+|---:|---|---|---|
+| 0 | 0,1022 / 0,1020 | 0,1027 / 0,1017 | 0,0518 / 0,0500 |
+| 1 | 0,0918 / 0,0918 | 0,0877 / 0,0894 | 0,0356 / 0,0346 |
+| 2 | 0,0678 / 0,0670 | 0,0679 / 0,0674 | 0,0307 / 0,0304 |
+| 3 | 0,0554 / 0,0551 | 0,0551 / 0,0550 | 0,0326 / 0,0325 |
+| 4 | 0,0493 / 0,0492 | 0,0482 / 0,0486 | 0,0373 / 0,0369 |
+| 5 | 0,0447 / 0,0447 | 0,0441 / 0,0441 | 0,0383 / 0,0387 |
+| 6 | 0,0409 / 0,0412 | 0,0398 / 0,0401 | 0,0374 / 0,0376 |
+| 7 | 0,0380 / 0,0382 | 0,0365 / 0,0369 | 0,0346 / 0,0342 |
+| 8 | 0,0355 / 0,0354 | 0,0341 / 0,0342 | 0,0310 / 0,0307 |
+| 9 | 0,0332 / 0,0333 | 0,0316 / 0,0318 | 0,0284 / 0,0283 |
+| 10 | 0,0310 / 0,0313 | 0,0299 / 0,0301 | 0,0271 / 0,0269 |
+| 11 | 0,0295 / 0,0296 | 0,0283 / 0,0283 | 0,0261 / 0,0261 |
+| 12 | 0,0284 / 0,0282 | 0,0270 / 0,0270 | 0,0252 / 0,0250 |
+| 13 | 0,0274 / 0,0274 | 0,0259 / 0,0260 | 0,0245 / 0,0243 |
+| 14 | 0,0266 / 0,0264 | 0,0251 / 0,0256 | 0,0264 / 0,0266 |
+| 15 | 0,0259 / 0,0256 | 0,0244 / 0,0251 | 0,0287 / 0,0285 |
+| 16–20 | 0,0251 → 0,0221 / 0,0247 → 0,0219 | 0,0239 → 0,0223 / 0,0246 → 0,0226 | 0,0257 bis 0,0264 / 0,0256 bis 0,0274 |
+| 21–25 | 0,0227 bis 0,0257 / 0,0221 bis 0,0253 | 0,0229 bis 0,0261 / 0,0221 bis 0,0253 | 0,0278 bis 0,0289 / 0,0271 bis 0,0303 |
+| 26–30 | 0,0267 bis 0,0298 / 0,0277 bis 0,0300 | 0,0247 bis 0,0298 / 0,0248 bis 0,0299 | 0,0258 bis 0,0275 / 0,0253 bis 0,0273 |
+
+Die Lagerkurven fallen von d = 0 bis etwa 13 mm **streng monoton** (0,102 → 0,027), etwa 11 %/mm bei d = 3 mm;
+danach schwanken sie zwischen 0,022 und 0,030 (andere Teile der Struktur im selben Abstandsband).
+Ein Plateau gibt es an den Lagern nicht; die Kennzahl wird ab einer Zone von etwa 9,5 bis 10 mm konstant, weil
+dort das Strukturmaximum (0,0332 bei R = 1, ≈ 41 mm vom Lager) die Lagerkurve überholt. Die Kraftzone liegt überall
+unter den Lagerkurven und bestimmt die Kennzahl bei keiner Zone.
+
+### F4: Voxelseite (entscheidende Stufe, 26-Nachbar-Glättung des Produkts)
+
+Die Produktzone des Voxelmodells (getroffene Elemente + 2 Lagen) nimmt Materialelemente bis 4,52 mm Abstand
+(Mittelpunkt zur Auswahlfläche) aus und bewertet ab 4,01 mm; **sie entspricht etwa einer 4-mm-Zone, nicht 3 mm**.
+Voxelkurve (Lager 1, MG): d = 0/1/2: 0,0555/0,0593/0,0616, dann monoton 0,0526 (3), 0,0471 (4), 0,0431 (5),
+0,0398 (6), 0,0345 (8), 0,0307 (10), 0,0277 (12), 0,0245 (15); AMG innerhalb ±0,3 % gleich.
+
+| Zone mm | Netz R = 1 (MG) | Voxel, Lagen (Produkt) | Netz/Voxel | Voxel, mm-Zone | Netz/Voxel |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0,0923 | 0,0616 | 1,500 | 0,0616 | 1,500 |
+| 2 | 0,0711 | 0,0526 | 1,351 | 0,0616 | 1,155 |
+| **3** | 0,0554 | 0,0471 | **1,176** | 0,0526 | 1,052 |
+| 4 | 0,0493 | 0,0431 | 1,144 | 0,0471 | 1,046 |
+| 5 | 0,0447 | 0,0398 | 1,125 | 0,0431 | 1,038 |
+| 6 | 0,0409 | 0,0369 | 1,109 | 0,0398 | 1,030 |
+| 8 | 0,0355 | 0,0324 | 1,093 | 0,0345 | 1,028 |
+| 10 | 0,0331 | 0,0314 | 1,056 | 0,0314 | 1,056 |
+| 15 | 0,0331 | 0,0314 | 1,056 | 0,0314 | 1,056 |
+
+AMG: Verhältnisse 1,499 / 1,311 / 1,176 / 1,141 / 1,123 / 1,113 / 1,089 / 1,055 / 1,055 (Lagen) und 1,02 bis 1,06
+bei mm-Zone ab 3 mm. Geschützte Zone ausnehmen oder nicht ändert die Voxelwerte bei mm-Zone nicht.
+
+### F5: Reihenfolge der Entwürfe
+
+MG/AMG − 1 bei R = 1: −0,13 / +2,83 / −0,22 / +0,14 / +0,03 / −0,52 / +0,17 / −0,06 / −0,06 % für Zone 1 / 2 / 3 /
+4 / 5 / 6 / 8 / 10 / 15; die Bereiche überlappen bei jeder Zone. **Keine Zone unterscheidet die Entwürfe**; die
+Reihenfolge wechselt mit der Zone.
+
+### Durchsicht
+
+1. **Analyse.**
+   - *Gemessen:* Die Vermutung ist **bestätigt**: Bei Zone 3 mm (und jeder Zone bis 8 mm) sitzt das Maximum am
+     Zonenrand eines Lagers, und die Kennzahl ist der Wert einer monoton abfallenden Lasteinleitungskurve an der
+     Stelle z (Steigung ≈ 11 %/mm bei 3 mm). Ab etwa 10 mm ist sie unabhängig von der Zone und sitzt in Netz und
+     Voxelmodell an derselben Stelle der Struktur.
+   - *Gemessen:* Die Netzstreuung bei Zone 3 / R = 1 ist mit n = 8 **1,6 %** (0,05432 bis 0,05655), größer als die
+     0,5 bis 0,8 % aus Teil A (n = 4 je Entwurf). Der AMG-Laufwert 0,05642, in Teil A „über allen 4 frischen
+     Werten“, liegt jetzt im Bereich (amg_1: 0,05655); die offene Frage aus Teil A ist damit beantwortet: kein
+     seltener Ausreißer, die Streuung war mit n = 4 unterschätzt.
+   - *Gemessen:* Die Netz/Voxel-Abweichung von +17,6 % (Produkt) kommt zum größten Teil aus **ungleichen Zonen**:
+     Die Voxelzone reicht effektiv bis 4 mm, die Netzzone bis 3 mm. Bei gleicher mm-Zone bleiben +2,8 bis +5,6 %.
+   - *Gemessen:* Die Eichsätze in `VORSCHRIFT_UNGEEICHT` (Gmsh, 24.10.) gelten für fTetWild nicht: Zone 10 statt
+     6 mm senkt die Auslastung um 19 % (0,0411 → 0,0332), nicht auf die Hälfte; R = 2 statt 1 senkt sie bei Zone 3
+     um 2,2 %.
+   - *[A]:* Die 26-Nachbar-Glättung des Voxelmodells und die Kugel R = 1 mm am Netz gelten als vergleichbar
+     breit; nicht gemessen.
+   - *[A]:* Die Plateaulage (≈ 10 mm) ist eine Eigenschaft dieses Bauteils und dieses Lastfalls; für andere Bauteile
+     nicht gemessen.
+   - *[A]:* n = 8 schätzt eine Standardabweichung nur auf etwa Faktor 0,66 bis 2 genau; Unterschiede in der
+     Streuung unter Faktor 2 sind nicht belegt.
+   - Überholt: der Satz in `VORSCHRIFT_UNGEEICHT` und im Modulkopf („halbiert auf 0,424“, „Glättung über 4 statt
+     2 mm auf 0,440“) als Aussage über den heutigen Vernetzer; das Stufe-3-Urteil zur Auslastung (Mittelwert
+     mehrerer Nachweise statt Einzelwert) gilt weiter, mit 1,6 % statt 0,8 % als Streuung.
+2. **Aufräumen.** Neu ist nur der Spike; `spikes/nachweis_streuung.py` bleibt (anderer Zweck: SHA-Prüfung der
+   Kette, Zeiten). Kein toter Code im Produkt entstanden.
+3. **Optimierung.** Keine. Gemessen zur Planung: ein Netz `rechne` 539 bis 601 s, Spitze 17,3 bis 19,3 GB;
+   `voxel` 33,8 s Lösen, 14,2 GB Spitze; `auswerten` über 8 Netze 135 s (mit dem Aufbau der Glättungszwischenspeicher).
+4. **Richtigkeit.** Produktzahl in allen 8 Netzen und beiden Voxelmodellen reproduziert (Differenz 0 bzw. unter
+   der Rundung des Laufprotokolls). `ruff check` und `ruff format --check` für den Spike sauber; `python -m pytest`
+   nicht gelaufen (kein Produktcode geändert).
+
+**Vorschlag (nicht umgesetzt, Entscheidung des Nutzers):** Zwei Wege, beide mit Zahl dahinter.
+(a) Netzzone auf die **effektive Voxelzone** (4 mm bei h = 1 mm, also `(NACHBARLAGEN + 2) · h`) legen: Netz/Voxel
+1,144 → mit gleicher mm-Zone 1,046, Streuung 0,6 % statt 1,6 %; misst aber weiter den Abfall am Lager.
+(b) Kennzahl erst **jenseits des Abklingens** (hier ≥ 10 mm): Wert unabhängig von der Zone, Ort in Netz und Voxel
+gleich (Strukturmaximum), Netz/Voxel 1,056, Streuung 1,1 % bei R = 1 und 0,4 % bei R = 2. Für (b) bräuchte das
+Programm eine bauteilunabhängige Regel für die Zonenweite; die gibt es noch nicht.
