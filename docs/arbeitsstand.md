@@ -6255,3 +6255,169 @@ zusätzlich 8 und 12); Abbruchstelle und Systemlast bei 0,9, 0,8 und 0,6 mm; Bit
    bitgleich (siehe oben). `python -m pytest` nicht gelaufen (Produktcode unverändert). Durchsicht gegen die
    Quelle: Speicherverhalten aus `pymoto/modules/assembly.py` gelesen und mit der Messung vereinbar
    (7 × 1,5 GB ≈ 10,6 GB plus Kleinteile bei 1 mm).
+
+## Löser-Feinabstimmung (Messung, 03.11.2026)
+
+Frage (Punkt 3 der Liste): Lohnt eine Feinabstimmung des Mehrgitters (`fem/mehrgitter.py`, Standard seit
+03.11.2026), und wie viel? Erst gemessen, dann entschieden. Spike `spikes/loeser_feinabstimmung.py`, Umgebung `so`,
+Rechner sonst ruhig (Ryzen 5 3600, 6 Kerne / 12 Threads). **Produktcode unverändert.**
+
+Messweise: `mitschneiden` rechnet je Zustand eine Iteration über den Produktpfad (`fuehre_lauf_aus` mit
+Festigkeitsbedingung, Standardlöser) und speichert vom ersten `MehrgitterLoeser` Matrix, Skalierung, Toleranz
+(1e-4), Struktur und alle Systeme samt Warmstart. Ein Lastfall, also zwei Systeme je Iteration (Zustand,
+Adjungierte der Festigkeit). `messen` baut auf diesen Systemen je Variante Hierarchie + alle Lösungen, wie eine
+Iteration sie bezahlt; Reihenfolge je Wiederholung rotiert, erste Wiederholung verworfen, n = 6. Zustände:
+früh = `mg/frueh_checkpoint` (Iteration 3, p 1, β 1), Mitte = `mg/mitte_checkpoint` (Iteration 60, p 3, β 4),
+spät = `ergebnisse/amg_150_frisch_checkpoint` (Iteration 150, p 3, β 16). 1.009.008 Freiheitsgrade,
+78.759.360 Nichtnullen.
+
+### Schritt 1: Anteil des Lösers und Schranke (vor den Experimenten festgehalten)
+
+Aus den Mitschnittläufen (je die erste Iteration nach der Fortsetzung, Produkt im Lauf gemessen):
+
+| Zustand | Iteration [s] | Hierarchie [s] | Zustand [s] (CG) | Adjungierte [s] (CG) | Löser gesamt | Anteil |
+|---|---:|---:|---:|---:|---:|---:|
+| früh | 22,51 | 2,71 | 3,42 (6) | 2,34 (4) | 8,47 | 37,6 % |
+| Mitte | 29,03 | 2,69 | 7,85 (14) | 3,45 (6) | 13,99 | 48,2 % |
+| spät | 28,33 | 2,69 | 10,12 (18) | 1,25 (2) | 14,06 | 49,6 % |
+
+**Schranke (Amdahl), vorab:** Halbierung der Lösezeit ohne Aufbau bringt 12,8 % (früh), 19,5 % (Mitte),
+20,1 % (spät) der Iteration; Halbierung des Aufbaus 4,6 bis 6,0 %; der ganze Löser auf null 38 bis 50 %.
+Die Schwelle für eine Produktänderung (3 % der Iteration) liegt bei 0,68 s (früh) bis 0,87 s (Mitte).
+Folgerung vorab: Nur Maßnahmen, die die Lösezeit um mindestens 10 bis 15 % senken, kommen über die Schwelle.
+
+**Zerlegung der Lösezeit** (instrumentierter V-Zyklus mit derselben Rechnung, Grad 3, Sekunden je Iteration):
+
+| Posten | früh | Mitte | spät |
+|---|---:|---:|---:|
+| Glätter Stufe 0 (fein) | 3,47 | 6,91 | 6,97 |
+| Residuum Stufe 0 im V-Zyklus | 0,62 | 1,23 | 1,24 |
+| Glätter + Residuum Stufe 1 (140.400 FG) | 0,56 | 1,12 | 1,10 |
+| Stufe 2 (20.160 FG) | 0,07 | 0,13 | 0,14 |
+| Gröbste Stufe SuperLU (3.465 FG) | 0,02 | 0,05 | 0,05 |
+| Restriktion + Prolongation | 0,11 | 0,21 | 0,21 |
+| CG-Rest (äußeres Produkt, Vektoren, Residuumprüfung) | 0,95 | 1,65 | 1,69 |
+| **Lösen gesamt** (V-Zyklen; CG Zustand/Adj.) | **5,79** (10; 6/4) | **11,31** (20; 14/6) | **11,40** (20; 18/2) |
+| Aufbau: Galerkin | 1,54 | 1,42 | 1,43 |
+| Aufbau: Lanczos (12 Schritte je Stufe) | 1,03 | 1,01 | 1,02 |
+| Aufbau: Diagonalen / SuperLU / P^T | 0,16 / 0,06 / 0,02 | 0,19 / 0,08 / 0,02 | 0,16 / 0,08 / 0,02 |
+
+- **71 bis 72 % der Lösezeit sind Matrix-Vektor-Produkte der feinen Matrix im V-Zyklus** (Glätter + Residuum Stufe 0;
+  6 Produkte je Zyklus bei Grad 3), weitere 15 bis 16 % der CG-Rest (ebenfalls vor allem feine Produkte). Ein feines
+  Produkt kostet seriell 58,8 ± 0,6 ms (`spmv`, n = 20).
+- **Hierarchie-Aufbau: Galerkin gegen Python-Verwaltung** (cProfile von `baue_hierarchie`, 7.511 Aufrufe): Die
+  Zeit liegt in numerischen Kernen, die Python-Verwaltung ist unter 1 %. **Aber:** 0,78 s der 1,45 s Galerkin
+  sind eine einzige `np.einsum("eia,eij,ejb->eab", …)` über die 2.578 Elemente mit gesperrten Freiheitsgraden
+  (von 318.087). Ohne `optimize` rechnet einsum die Doppelsumme naiv; zwei Matrixprodukte kosten 0,012 s
+  (gemessen, n = 5). Lanczos (1,02 s) sind 36 Matrix-Vektor-Produkte, davon 12 auf der feinen Stufe.
+
+### Schritt 2: Maßnahmen (Spike-Zeiten = Hierarchie + beide Lösungen, Mittel ± Std, n = 6)
+
+Kriterien vorab (für float32 vorgegeben, hier für alle nicht bitgleichen Varianten angelegt): gleiche
+Endgenauigkeit (echtes Residuum ≤ 10 · 1e-4, wie im Produkt geprüft), CG-Schritte je System höchstens +1,
+b·u je System Abweichung < 1e-6 relativ, keine Rückfälle auf AMG. Prozent „der Iteration“ beziehen sich auf die
+Iterationszeit der Tabelle oben.
+
+| Variante | früh [s] | Mitte [s] | spät [s] | CG (früh / Mitte / spät) | max. Abw. b·u | Kriterien | Gewinn je Iteration |
+|---|---:|---:|---:|---|---:|---|---|
+| g3 Produkt (Durchgang a) | 8,542 ± 0,177 | 14,095 ± 0,135 | 14,020 ± 0,081 | 6/4 · 14/6 · 18/2 | – | – | – |
+| g2 Grad 2 | 8,138 ± 0,067 | 12,898 ± 0,096 | 12,441 ± 0,033 | 7/6 · 18/7 · 22/2 | 4,1e-7 | **verfehlt** (CG bis +4) | 0,40 / 1,20 / 1,58 s = 1,8 / 4,1 / 5,6 % |
+| f32 V-Zyklus float32 | 8,008 ± 0,087 | 12,827 ± 0,085 | 12,770 ± 0,028 | gleich | 6,2e-11 | erfüllt | 0,53 / 1,27 / 1,25 s = 2,4 / 4,4 / 4,4 % |
+| f32g2 | 7,725 ± 0,049 | 11,953 ± 0,132 | 11,536 ± 0,049 | wie g2 | 4,1e-7 | verfehlt (CG) | 0,82 / 2,14 / 2,48 s = 3,6 / 7,4 / 8,8 % |
+| g3 Produkt (Durchgang b) | 8,423 ± 0,031 | 13,954 ± 0,030 | 14,011 ± 0,063 | wie oben | – | – | – |
+| thr Threads (4), bitgleich | 6,613 ± 0,024 | 10,172 ± 0,156 | 10,098 ± 0,045 | gleich | 0 | **bitgleich** | 1,81 / 3,78 / 3,91 s = 8,0 / 13,0 / 13,8 % |
+| f32thr float32 + Threads | 5,679 ± 0,018 | 8,117 ± 0,026 | 8,218 ± 0,185 | gleich | 6,2e-11 | erfüllt | 2,74 / 5,84 / 5,79 s = 12,2 / 20,1 / 20,4 % |
+| g3 Produkt (Durchgang c) | 8,441 ± 0,023 | 13,963 ± 0,012 | 13,894 ± 0,047 | wie oben | – | – | – |
+| mm Galerkin mit matmul | 7,733 ± 0,108 | 13,230 ± 0,080 | 13,156 ± 0,101 | gleich | 1,7e-15 | erfüllt (nicht bitgleich) | 0,71 / 0,73 / 0,74 s = 3,1 / 2,5 / 2,6 % |
+
+Gewinne gegen das g3 desselben Durchgangs. Keine Variante fiel auf AMG zurück; alle Residuen unter 1e-4.
+
+**a) Tschebyschow-Grad 2.** In allen drei Zuständen schneller als Grad 3, obwohl mehr CG-Schritte (jeder
+Zyklus spart 2 der 6 feinen Produkte). Die Messung von Stufe 1 (Grad 2 schneller, 12,4 gegen 13,9 s) bestätigt
+sich. Grad 3 war gewählt worden, weil nur er die damalige Abnahme „nicht mehr CG-Schritte als AMG (21)“ streng
+erfüllte; spät braucht Grad 2 jetzt 22. Gegen die hier angelegten Kriterien (höchstens +1 Schritt) verfehlt
+Grad 2 sie (früh Adjungierte 4 → 6, Mitte und spät Zustand +4). b·u weicht bis 4,1e-7 ab (unter 1e-6), die
+Lösung ist also gleich genau, aber nicht ergebnisgleich im Sinn der Kriterien. **Nicht umgesetzt;** der Gewinn
+(1,8 bis 5,6 %) hängt außerdem davon ab, ob die feinen Produkte teuer bleiben: Mit Threads (unten) sinkt der Preis
+je Produkt, und der Vorteil von Grad 2 schrumpft (f32thr gegen f32g2 nicht gemessen).
+
+**b) float32 im V-Zyklus** (alle Stufenmatrizen, Übertragungen und Diagonalen float32, gröbste Stufe SuperLU in
+float64, äußeres CG und Residuumprüfung float64). Erfüllt alle Kriterien: gleiche Schrittzahlen, b·u bis 6,2e-11,
+keine Rückfälle. Seriell aber nur 1,10x je Produkt (53,6 gegen 58,8 ms: die Indizes bleiben int32, je Nichtnull
+8 statt 12 Byte), dazu 0,19 s Umwandlung je Iteration. Gewinn 2,4 % früh und 4,4 % Mitte/spät. **Nicht umgesetzt**
+(CLAUDE.md verlangt float64; Abweichung nur als Vorschlag).
+
+**c) Mehrere Kerne.** Heute rechnet der Löser auf einem Kern: scipy `csr_matvec` ist einkernig, NumPy-Vektoroperationen
+ebenso; BLAS-Threads greifen nur in `gewichte @ m` und den kleinen Matrixprodukten des Aufbaus. scipy gibt beim
+Matrix-Vektor-Produkt die GIL frei. Zeilenblöcke mit `concurrent.futures` (keine neue Abhängigkeit):
+
+| Threads | float64 [ms] | Faktor | bitgleich | float32 [ms] | Faktor |
+|---:|---:|---:|---|---:|---:|
+| 1 | 58,8 ± 0,6 | 1,00 | – | 53,6 ± 0,5 | 1,10 |
+| 2 | 35,7 ± 1,1 | 1,64 | ja | 30,2 | 1,94 |
+| 3 | 32,4 ± 3,1 | 1,82 | ja | 22,0 | 2,67 |
+| 4 | 33,4 ± 4,8 | 1,76 | ja | 23,5 | 2,50 |
+| 6 | 33,0 ± 0,2 | 1,78 | ja | 22,6 | 2,61 |
+| 12 | 36,8 ± 1,2 | 1,60 | ja | 24,6 | 2,39 |
+
+Bandbreitengrenze bei etwa 1,8x (float64) bzw. 2,6x (float32), wie am 31.10. für pyAMG gemessen (83 ms seriell
+damals, heute 58,8 ms). Der Unterschied zu damals: Der Mehrgitter-Glätter besteht nur aus Matrix-Vektor-Produkten
+(Gauss-Seidel in pyAMG war seriell), darum wirkt die Parallelisierung hier auf rund 87 % der Lösezeit. Im
+Löser (Variante thr: alle Stufen über 100.000 Zeilen und das äußere CG in 4 Threads, Blöcke als Ansichten)
+**bitgleich** (`np.array_equal` der Lösungen geprüft, früh) und 8,0 bis 13,8 % der Iteration. Der Aufbau wird dabei um
+0,27 bis 0,30 s teurer (Blöcke anlegen; Durchgang a mit kopierten Blöcken +0,7 s). Lanczos und Galerkin sind
+nicht parallelisiert. Elementweise Galerkin-Rechnung mit Threads nicht gemessen: Nach der Zerlegung oben ist sie
+nach dem Matmul-Ersatz (mm) noch etwa 0,7 s, die Schranke also klein. **Nicht im Produkt** (Auftrag: nur Messung am Spike).
+
+**Zusatz mm (Galerkin der gesperrten Elemente mit matmul statt einsum).** −0,71 bis −0,74 s je Iteration
+(Aufbau 2,70 → 1,95 s), CG gleich, b·u bis 1,7e-15, nicht bitgleich (Galerkin-Elemente bis 7,8e-16 relativ).
+3,1 % früh, 2,5 bis 2,6 % Mitte/spät: **unter der Schwelle von 3 % für die meisten Iterationen, daher nicht umgesetzt.**
+
+### Empfehlung (Vorschläge, nichts umgesetzt)
+
+1. **Threads im Matrix-Vektor-Produkt** (bitgleich, 8 bis 14 % der Iteration, eine Änderung in `fem/mehrgitter.py`
+   ohne neue Abhängigkeit). Offen und zu entscheiden: Threadzahl (3 bis 4 genügen, mehr bringt nichts), Lebensdauer
+   des Pools, Zusammenspiel mit der GUI und mit dem Nachweis, Tests auf Bitgleichheit gegen den seriellen Weg.
+2. **mm** (eine Zeile, −0,7 s, nicht bitgleich bei 1e-15): klein, aber fast kostenlos; nach Freigabe mit einem
+   Toleranztest gegen das Sparse-Produkt (den gibt es schon, 1e-16) umsetzbar.
+3. **float32 im V-Zyklus** erst zusammen mit Threads sinnvoll (f32thr gegen thr: weitere −0,93 bis −2,1 s, 4 bis 7 %);
+   braucht eine begründete Ausnahme von „float64“ im Konzept. Vorher über einen ganzen Lauf prüfen (hier nur
+   Einzelsysteme an drei Zuständen).
+4. **Grad 2** nicht jetzt: verfehlt das CG-Kriterium, und der Vorteil hängt am Preis je Produkt; nach einer
+   Entscheidung zu 1 und 3 neu messen.
+5. Lanczos (1,0 s, davon 12 feine Produkte) ist der nächste Posten im Aufbau; nicht gemessen, was weniger Schritte
+   oder ein Start mit λ_max der Vorgängeriteration kosten würden.
+
+### Gemessen und angenommen
+
+Gemessen: alle Zeiten, Schrittzahlen, Abweichungen und Faktoren der Tabellen; Bitgleichheit von thr (früh, beide
+Systeme) und der Thread-Produkte (spät). [A]:
+
+- Die Iterationszeiten der Schranke sind je eine Iteration (die erste nach der Fortsetzung, n = 1). Sie passen zum
+  Restprofil (02.11.) und zur Messung der feinsten Voxelgröße (20,8 s früh).
+- Die Gewinne gelten für Einzelsysteme an drei Zuständen. Ob nicht bitgleiche Varianten (g2, f32, mm) über einen
+  ganzen Lauf denselben Entwurf und dieselben Schrittzahlen ergeben, ist nicht gemessen.
+- Threads: gemessen mit sonst ruhigem Rechner. Läuft nebenher etwas Speicherlastiges (GUI, Nachweis), ist der Gewinn
+  kleiner; nicht gemessen.
+- Ein Lastfall; mit mehreren Lastfällen wächst der Löseranteil und damit jeder Gewinn (nicht gemessen).
+
+### Durchsicht
+
+1. **Analyse.** Neu ist nur ein Spike. Der Löser macht 38 bis 50 % einer 1-mm-Iteration aus, davon fast alles
+   Matrix-Vektor-Produkte der feinen Matrix. Frühere Befunde, die nicht mehr unbesehen gelten: „Mehrkern für den
+   Löser: kein großer Hebel“ (31.10.2026) galt für pyAMG mit seriellem Gauss-Seidel; für das Mehrgitter sind es
+   8 bis 14 % der Iteration, bitgleich. Der Kommentar bei `TSCHEBYSCHOW_GRAD` (Grad 3 wegen der AMG-Abnahme) ist
+   weiter richtig, aber Grad 2 ist an allen drei heutigen Zuständen schneller. In der Hebeltabelle des Restprofils
+   („Galerkin: Puffer wiederverwenden −0,3 bis −0,5 s“) liegt der eigentliche Posten woanders: die naive einsum
+   über die gesperrten Elemente (0,78 s).
+2. **Aufräumen.** Der Spike enthält alle Varianten an einer Stelle; die Mitschnitte (je etwa 1 GB) liegen im
+   Scratchpad und gehen verloren, die Zahlen stehen hier. `spmv_threads.py` und `amg_float32.py` (31.10.) bleiben als
+   Messung zum pyAMG-Stand; die neue Messung ersetzt sie für das Mehrgitter.
+3. **Optimierung.** Keine im Produkt. Gemessene Vorher-Nachher-Zahlen siehe Tabelle; keine Maßnahme ist zugleich
+   bitgleich, im Auftrag fürs Produkt zugelassen und über 3 %: thr ist bitgleich, aber laut Auftrag nur Spike; mm ist
+   ergebnisgleich, liegt aber in Mitte/spät unter 3 %.
+4. **Richtigkeit.** `ruff check` und `ruff format --check` für den Spike sauber. `python -m pytest` nicht gelaufen
+   (Produktcode unverändert). Durchsicht gegen die Quelle: Der float32-V-Zyklus ist bis auf Rundung symmetrisch;
+   als Vorkonditionierer eines float64-CG reicht das, solange r·z positiv bleibt (geprüft durch die Abbruchregel
+   „indefinit“ in `pcg`, nie ausgelöst). Tschebyschow nach Saad Alg. 12.1 unverändert übernommen; Grad 2 spart
+   genau 2 feine Produkte je Zyklus (aus dem Code gezählt: Grad − 1 mit Start null, Grad mit Start, dazu das Residuum).
