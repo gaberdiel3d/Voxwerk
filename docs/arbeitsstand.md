@@ -5943,3 +5943,162 @@ Aussiebung -- deshalb dort keine Meldung.
    geändert, `python -m pytest` nicht neu gelaufen (Produktcode unverändert). Durchsicht gegen das Konzept: Die
    Prüfung setzt die Konzeptregeln (Öffnung je Schicht, Brückenlänge L, halbe Länge einseitig) richtig um; die
    Abweichung liegt zwischen Voxelregel (Mitte zu Mitte, graue Anker) und Netzregel, nicht in einer der beiden.
+
+## Mindestgröße: Vorschlag gegen graue Grate (Spike, 03.11.2026)
+
+Anlass: Vorschlag 3 im Abschnitt davor (dünne Stellen und Brücke liegen im Entwurf). Skript
+`spikes/mindestgroesse_vorschlag.py` (Unterbefehle `lauf`, `nachbewerten`, `gradient`, `kosten`, `tabelle`;
+Interpreter `so`). Produktcode und Konzept unverändert; die Varianten sind Unterklassen von `Funktionale`
+bzw. eigene Ketten im Prozess und laufen über die Produktschleife `optimize.schleife.optimiere`
+(v0 über `fuehre_lauf_aus`). Rechenzeit insgesamt rund 65 min, nichts parallel.
+
+### Warum Filter + Projektion die Dicke nicht begrenzt (Herleitung, nicht gemessen)
+
+Die Konzeptherleitung („eine isolierte Wand der Breite b überlebt nur, wenn der gefilterte Wert in ihrer
+Mitte mindestens 0,5 beträgt“, b ≥ 0,59 R) begrenzt die Breite der **Entwurfsvariablen** x. Gedruckt wird
+aber die projizierte Dichte, und deren Breite ist die Breite der Menge {ρ̃ ≥ η}. Liegt der Gipfel von ρ̃
+knapp über η, ist diese Menge beliebig schmal -- genau das sind die grauen Grate. Das gilt für jedes η und
+jedes β; es ist die bekannte Lücke, die die robuste Formulierung schließt (Wang, Lazarov, Sigmund 2011;
+Fernández u. a. 2020). Die [A]-Aussage im Konzept ist damit nicht falsch gerechnet, sondern auf die falsche
+Größe bezogen.
+
+### Quellenstand
+
+- **Fernández u. a. 2020**, arXiv 2003.00263v1 (29.02.2020; CMAME 2020, DOI 10.1016/j.cma.2020.113157),
+  gelesen am 03.11.2026 über die HTML-Fassung, **nur die ersten 100.000 von 192.345 Zeichen**: allgemein
+  min max(c_ero, c_int, c_dil) (Gl. 10); für Nachgiebigkeit nur c_ero (Gl. 14, „the eroded design is always
+  the one with the largest compliance“), Volumen nur am dilatierten Entwurf, Schranke alle 10 Iterationen
+  V*_dil = V*_int · V_dil / V_int (Gl. 13); Schwellen 0,75 / 0,5 / 0,25; r_fil = 2 r_min,Solid^int;
+  β ab 1,5 mal 1,5 bis 38; p 1 → 3 in 0,25-Schritten alle 40 Iterationen. Kosten werden nur qualitativ
+  genannt (Zustandslösungen für int und dil entfallen). Höchstgröße und Mindestabstand (lokale
+  Volumenbedingungen) nicht betrachtet; das Konzept verlangt sie nicht.
+- **Zhou, Lazarov, Wang, Sigmund 2015** (CMAME 293, 266-282): Formel nur **sekundär** gelesen, aus der
+  Wiedergabe in arXiv 2507.16108 (Gl. 7-12, Tabelle 1): g_s = (1/N) Σ ρ̂ · exp(−c|∇ρ̃|²) · min(ρ̃ − η_e, 0)²
+  ≤ ε, für den Kegelfilter c = 64 R², ε = 1e-8, η_e(l/R) nach Qian und Sigmund 2013; dort erst bei β → ∞
+  zugeschaltet. Dieselbe Quelle nennt als Schwächen: Wirkung lässt mit der Binarisierung nach, mehrere
+  heuristische Parameter.
+- Eigene Folgerung (Beweis, kein [A]): c fällt in jeder Dichte (dc/dρ_e = −u_eᵀ ∂K_e u_e ≤ 0), Projektion
+  ist monoton fallend in η, der Überhangfilter monoton steigend in der Eingabe (Konzept); also
+  ρ_ero ≤ ρ_int ≤ ρ_dil elementweise und c_ero = max. **Die volle Formulierung mit drei FE-Lösungen ist für
+  die Nachgiebigkeit identisch mit der reduzierten** und wurde nicht gerechnet. Mit Festigkeitsbedingung
+  gilt das nicht (G ist nicht monoton).
+
+### Messung, 2 mm (78 × 15 × 40, 31.764 aktive), 150 Iterationen, ohne Festigkeitsbedingung
+
+Varianten: **v0** Produkt; **b1** reduziert robust (c am erodierten, V am dilatierten Entwurf, Gl. 13 und
+14), R_xy = d_min/0,59 = 5,12 mm; **b2** wie b1 mit R_xy = d_min = 3 mm (Fernández-Regel); **c** Zhou-
+Bedingung als zweite MMA-Zeile ab Iteration 100, η_e = 0,586 (Qian/Sigmund für l = 3 mm, R = 5,12), c = 64 R²,
+ε = 1e-8 (v0 hat 9,5e-7); **c2** wie c mit η_e = 0,75; **c3** wie c2 mit c = 64 h²; **d1** η = 0,6;
+**d2** β bis 32. Bewertung je Entwurf am mittleren Entwurf (η = 0,5 bzw. 0,6) mit β der letzten Iteration:
+c der Kette und des binarisierten Felds (scharfe Lösung, p = 3), Produktschwelle aus `fertiges_netz`
+(Bisektion), Voxelöffnung wie `spikes/beanstandungen.py`, Netzprüfung `finde_duenne_stellen` und
+`pruefe_bruecken` am Produktnetz.
+
+| Var. | c Kette | c binär | V ξ | grau ρ̄ | Voxel ρ̄ < 3 | Voxel ξ < 3 | Voxel ξ < 2,5 | dünn: ρ̃ 0,5-0,7 | Netz < 3 mm / Stellen | Brücken | s/It |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| v0 | 8,3934 | 8,4592 | 0,5000 | 0,024 | 1,219 % | 1,223 % | 1,166 % | 79 % | 1,020 % / 293 | 2 | 1,87 |
+| **b1** | 8,9071 | **8,5813** | 0,5002 | 0,051 | 0,579 % | **0,551 %** | 0,416 % | 52 % | **0,088 % / 51** | **0** | 2,51 |
+| b2 | 8,5463 | 8,6041 | 0,4999 | 0,009 | 1,348 % | 1,357 % | 1,296 % | 18 % | 1,201 % / 404 | 1 | 2,42 |
+| c | 8,3916 | 8,4557 | 0,5000 | 0,022 | 1,305 % | 1,251 % | 1,182 % | 76 % | 1,001 % / 342 | 1 | 1,88 |
+| c2 | 8,4324 | 8,4696 | 0,5000 | 0,028 | 1,377 % | 1,295 % | 1,224 % | 68 % | 1,063 % / 368 | 1 | 1,90 |
+| c3 | 8,3534 | 8,4187 | **0,5140** | 0,023 | 0,621 % | 0,643 % | 0,577 % | 33 % | 0,489 % / 168 | 0 | 1,91 |
+| d1 | 8,3883 | 8,4221 | 0,5000 | 0,025 | 1,269 % | 1,287 % | 1,216 % | 25 % | 1,047 % / 310 | 1 | 1,89 |
+| d2 | 8,3425 | 8,4501 | 0,4999 | 0,005 | 1,151 % | 1,138 % | 1,089 % | 86 % | 1,039 % / 293 | 3 | 1,90 |
+
+- **Der Befund vom 1-mm-Lauf ist bei 2 mm derselbe:** v0 1,22 % Voxel / 1,02 % Netz, 79 % der dünnen Voxel
+  mit ρ̃ 0,5-0,7 gegen 20 % des übrigen Materials, 2 Brückenmeldungen. Der grobe Maßstab taugt also für den
+  Vergleich.
+- **b1 wirkt:** Netzanteil 1,020 % → 0,088 % (−91 %), Stellen 293 → 51, Brücken 2 → 0; Voxelanteil halbiert.
+  Kosten: c binär +1,4 %, c der Kette +6,1 % (Grauanteil 5,1 % statt 2,4 %: β = 16 reicht der robusten Kette
+  nicht, Fernández fährt bis 38). Zeit je Iteration +34 % (zwei weitere Überhangketten und die mittlere
+  Kette vorwärts in jeder Iteration).
+- **b2 wirkt nicht:** R = 3 mm sind 1,5 Voxel; ein Ein-Voxel-Steg (2 mm) hat dort schon einen erodierten
+  Kern. Die Regel r_fil = d_min setzt R ≫ h voraus. Bei 1 mm wären es 3 Voxel; ob das reicht, ist [A].
+- **c und c2 wirken nicht**, obwohl die Bedingung erfüllt ist (g von 9,5e-7 auf 1e-8 bzw. 2e-8): Die dünnen
+  Voxel haben ρ̃ 0,586-0,75 (c: 73 %, c2: 75 % der dünnen ξ-Voxel) und liegen nicht an Stellen mit
+  ∇ρ̃ ≈ 0; der Faktor exp(−64 R²|∇ρ̃|²) blendet sie aus (Auswertung `duenn_analyse.py` im Scratchpad).
+  Bei c ist η_e = 0,586 zudem schon erfüllt -- die Kontinuumsbeziehung η_e(l/R) trennt bei 2,5 Voxeln je
+  Radius nicht zwischen ein und zwei Voxeln Breite. **c3** (c = 64 h²) halbiert den Anteil, verletzt aber
+  das Volumen um +2,8 % (g bleibt bei 7,7e-6, unerfüllbar), und MMA braucht in c2/c3 bis 400 Teilschritte
+  (Iteration bis 7 s). Nicht vergleichbar und nicht ohne Abstimmung von ε, c und Einschaltpunkt brauchbar.
+- **d1, d2 wirken nicht** (1,04-1,05 % Netz), wie die Herleitung oben erwartet: Mit η = 0,6 wandern die Grate
+  nach ρ̃ 0,6-0,75 (Anteil 0,5-0,7 fällt auf 25 %, die Dicke bleibt), β = 32 schärft sie nur.
+- Gradiententest der Spike-Teile (2 mm, zufälliges x, β = 8, scharfe Lösung, je 3 Richtungen, zentrale
+  Differenzen h = 1e-4): b1 c_ero relativ 2,9e-6 bis 8,2e-6, V_dil 1,6e-8 bis 2,4e-8; Zhou-Bedingung
+  3e-11 bis 3e-10. Die c-Schleife weicht vor dem Einschalten leicht von v0 ab (c bei Iteration 50 9,3237
+  gegen 9,3265), weil MMA mit einer zweiten (leeren) Bedingungszeile ein anderes Teilproblem löst.
+
+### Kosten bei 1 mm (gemessen am Zustand `amg_150_frisch`, Iteration 150, β = 16, 270.525 aktive)
+
+| Posten | s |
+|---|---:|
+| Dichtefilter vorwärts / rückwärts | 0,044 / 0,044 |
+| Projektion vorwärts + rückwärts | 0,012 |
+| Überhangfilter vorwärts | 1,91 |
+| Überhangfilter backward_many mit 1 / 2 / 3 Adjungierten | 6,20 / 6,53 / 6,86 |
+| Zhou-Bedingung vorwärts + rückwärts (inkl. Filter) | 0,08 |
+
+Mediane aus 2 bis 3 Wiederholungen. Der Überhang-Rückweg ist zu 90 % adjungiertenunabhängig (5,9 s);
+**jede weitere Kette durch den Überhangfilter kostet also rund 1,9 + 6,2 = 8,1 s**, unabhängig davon, wie
+wenig an ihr hängt.
+
+| Variante | FE-Lösungen je It. | Filterungen | Überhangketten | Zusatz je Iteration (1 mm, Basis ≈ 22 s) | Gradientenkette |
+|---|---:|---:|---:|---|---|
+| A voll robust | 3 (+2 Adj. je Festigkeit) | 1 (geteilt) | 3 | +2 × 3,5 s FE + 2 × 8,1 s ≈ **+23 s** (ohne Festigkeit), ×2 | neue Stufe „Dreifachprojektion“, max-Aggregation, 3 Funktionale |
+| **B reduziert robust** | **1** | 1 (geteilt) | 2 (+ mittlere nur vorwärts alle 10 It.) | +8,1 s + 0,2 s ≈ **+8,3 s (+38 %)**, +21 min je 150 It. [A: Basis aus dem Auftrag] | Projektion × 3 mit gekoppeltem β; c an ero, V an dil; V*_dil im Checkpoint |
+| C Zhou-Bedingung | 1 | +1 rückwärts | 1 | +0,08 s (+0,4 %) | eine Funktion forward/backward, zweite MMA-Zeile |
+| D η / β | 1 | 0 | 1 | 0 | keine |
+
+### Brückenanker (Frage 3)
+
+Heute: Anker = smin(ρ, Stütz). Vorschlag: **Anker = smin(ρ_a, Stütz) mit ρ_a = H_{η_a}(ρ̃)**, also ein
+erodiertes Feld nur für die Ankerrolle; Stütz, Spanne und das äußere smin bleiben an ρ. Ein grauer Stummel
+(ρ̃ < η_a) verankert dann nicht mehr.
+
+- **Gemessen (nur vorwärts, eingefrorener 1-mm-Entwurf, Unterklasse von `Ueberhangfilter`):** η_a = 0,5 gibt
+  ξ bitgleich zum Produkt (Differenz 0 -- Probe der Unterklasse). η_a = 0,586: 490 der 134.177 Materialvoxel
+  (0,37 %) verlieren mehr als 0,5 gedruckte Dichte, Summe ξ −0,56 %; die Rippenunterkante (z = 69,5,
+  x 110,5-114,5, alle y) fällt im Mittel von ξ = 0,19 auf 0,12. η_a = 0,75: 2.461 Voxel (1,8 %), −2,2 %,
+  Rippe 0,09. Laufzeit vorwärts unverändert (1,88-1,91 s). Was der Optimierer danach daraus macht, ist
+  **nicht gemessen** [A].
+- **Gradient (Skizze):** Die Stufe bekommt einen zweiten Eingang (ρ, ρ_a), z. B. als Vektor der Länge 2n aus
+  einer Doppelprojektion. In `_bruecken_rueckwaerts` läuft `nach_anker` statt nach `ziel_x` (über
+  ½(1 − r_a/√(r_a² + ε)) mit r_a = ρ − Stütz) in ein eigenes Ziel für ρ_a mit r_a = ρ_a − Stütz; der Weg nach
+  Stütz bleibt. Keine neuen Kandidaten, keine neuen Potenzen: Zusatz ein Feld je Schicht, geschätzt unter
+  1 % der 6,9 s [A]. Pflichttest neben dem Gradiententest: Mit η_a = η muss die Stufe bitgleich zum heutigen
+  Filter bleiben (vorwärts hier gemessen).
+- **In B ist das schon halb erledigt:** Die erodierte Kette läuft selbst durch den Überhangfilter, ihre Anker
+  sind erodiert, und an ihr hängt die Nachgiebigkeit. b1 hat keine Brückenmeldung mehr (v0: 2). Der
+  zusätzliche Anker im mittleren Entwurf wäre dann nur noch eine Absicherung für das gedruckte Teil.
+
+### Empfehlung
+
+1. **B (reduzierte robuste Formulierung) umsetzen**, nicht A: gleiche Wirkung bei einer FE-Lösung (Beweis
+   oben), gemessen −91 % Netzanteil und 0 Brücken bei +1,4 % Nachgiebigkeit (binär). C und D sind gemessen
+   wirkungslos bzw. unzuverlässig.
+2. Vorher als Spike bei 1 mm entscheiden (nicht 150 Iterationen, sondern über `stufen.py` oder einen
+   Fortsetzungslauf; Freigabe nötig): R_xy (5,12 mm wie heute oder kleiner Richtung d_min, b2 zeigt die
+   Grenze R/h), Schwellen (0,75/0,25 oder η_e aus Qian/Sigmund), β-Ende (16 lässt 5 % Grau, Fernández 38).
+3. Reihenfolge, Tests zuerst: (a) Eigenschaftstest ρ_ero ≤ ρ_int ≤ ρ_dil und c_ero ≥ c_int; (b) Stufe
+   „robuste Projektion“ mit geteiltem Filter und gekoppeltem β, forward/backward/Gradiententest;
+   (c) Funktionale: c an ero, V an dil, Gl. 13 alle 10 Iterationen, V*_dil in Checkpoint und Stufenwechsel
+   (sonst ist die Fortsetzung nicht bitgenau); Protokoll c_ero und c_int getrennt; (d) Festigkeit: an welchem
+   Entwurf (Vorschlag ero, [A]); (e) optional Anker aus ρ_ero im mittleren Entwurf mit Bitgleichheitstest;
+   (f) Konzept: „Mindestgröße“ (Ausbau wird Standard), [A]-Herleitung berichtigen, Dichtekette, Volumen.
+   Aufwand geschätzt 2 bis 3 Arbeitstage ohne den 1-mm-Abgleich [A].
+
+### Durchsicht
+
+1. **Analyse.** Gemessen: alle Tabellenwerte (2 mm, ein Lauf je Variante, deterministisch), 1-mm-Kosten,
+   Ankerwirkung vorwärts, Gradiententests. Bewiesen: c_ero = max für Nachgiebigkeit. Angenommen [A]:
+   Übertragbarkeit von 2 mm auf 1 mm (insbesondere b2 und die Zhou-Parameter), Basis 22 s je Iteration und
+   3,5 s je FE-Lösung (aus dem Auftrag, nicht neu gemessen), Wirkung der Festigkeitsbedingung (alle Läufe ohne),
+   Ankerwirkung nach Neuoptimierung. Zhou nur sekundär gelesen, Fernández nur zur Hälfte. Gilt nicht mehr
+   unbesehen: die Konzeptherleitung R_xy = d_min/0,59 als Mindestgrößengarantie (sie begrenzt x, nicht ρ̄).
+2. **Aufräumen.** Nichts im Produkt. Der Spike bleibt für den 1-mm-Abgleich (`lauf --voxel 1`, `kosten`);
+   Rohdaten und `duenn_analyse.py`/`zhou_eps.py` im Scratchpad gehen verloren, die Zahlen stehen hier.
+3. **Optimierung.** Keine.
+4. **Richtigkeit.** `ruff check` und `ruff format --check` für das Skript sauber; Gradiententests der
+   Spike-Teile siehe oben; Unterklasse des Überhangfilters gegen das Produkt bitgleich bei η_a = 0,5.
+   `python -m pytest` nicht gelaufen (Produktcode unverändert). Durchsicht gegen die Quellen: Gl. 13/14 von
+   Fernández wie gelesen umgesetzt; der Zhou-Indikator nur xy-Gradient (eigene Wahl, weil d_min in xy gilt).
