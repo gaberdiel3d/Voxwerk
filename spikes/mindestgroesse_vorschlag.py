@@ -63,6 +63,7 @@ VOLUMEN_NACHFUEHREN = 10  # Fernández u. a. 2020: Schranke alle 10 Iterationen
 ZHOU_AB = 100  # Iteration, ab der die geometrische Bedingung gilt (beta = 16)
 ZHOU_C = 64.0  # c = 64 R^2 (Kegelfilter, nach arXiv 2507.16108, Tabelle 1)
 ZHOU_EPS = 1e-8  # Toleranz g / eps - 1 <= 0 (arXiv 2507.16108, Tabelle 1; v0 hat 9,5e-7)
+SCHWELLE_OHNE_NETZ = 0.5  # Binarisierung im Zwischenstand ohne Netz (Projektionsschwelle)
 
 
 def eta_e(l_durch_r: float) -> float:
@@ -154,6 +155,20 @@ def _robuste_klasse():
             self.aufrufe = 0
             self.verlauf: list[dict[str, float]] = []
 
+        def _skala(self, v_dil: float, v_int: float, nachfuehren: bool) -> float:
+            """V* / V*_dil; die Schranke wird alle `VOLUMEN_NACHFUEHREN` Aufrufe nachgeführt.
+
+            Fernández u. a. 2020, Gl. 13: V*_dil = V*_int * V_dil / V_int. Einzige Stelle
+            dieser Formel (auch `spikes/mindestgroesse_abgleich.py` nutzt sie).
+            """
+            if nachfuehren:
+                if self.schranke_dil is None or self.aufrufe % VOLUMEN_NACHFUEHREN == 0:
+                    self.schranke_dil = self.ziel * v_dil / v_int
+                self.aufrufe += 1
+            if self.schranke_dil is None:
+                raise RuntimeError("Die Volumenschranke V*_dil ist noch nicht gesetzt.")
+            return self.ziel / self.schranke_dil
+
         def auswerten(self, x, strafexponent, nachfuehren=True):
             werte = self._pruefe(x)
             d_ero = self.ero.forward(werte)
@@ -170,14 +185,9 @@ def _robuste_klasse():
             dichte = self.kette.forward(werte)
             rho_int = self.kette.zwischenwert(sv)
             v_int = float(rho_int.mean())
+            skala = self._skala(v_dil, v_int, nachfuehren)
             if nachfuehren:
-                if self.schranke_dil is None or self.aufrufe % VOLUMEN_NACHFUEHREN == 0:
-                    # Fernández u. a. 2020, Gl. 13: V*_dil = V*_int * V_dil / V_int.
-                    self.schranke_dil = self.ziel * v_dil / v_int
-                self.aufrufe += 1
                 self.verlauf.append({"c_ero": c_ero, "v_int": v_int, "v_dil": v_dil})
-            assert self.schranke_dil is not None
-            skala = self.ziel / self.schranke_dil
             return dataclasses.replace(
                 _leere_werte(),
                 nachgiebigkeit=c_ero,
@@ -365,19 +375,33 @@ def baue_variante(name: str, aufgabe):
 # --------------------------------------------------------------------------- #
 
 
-def nachgiebigkeit_von(aufgabe, voll: np.ndarray) -> float:
-    """Scharfe FE-Lösung (p = 3) eines vollen Dichtefelds, ohne Kette."""
+def nachgiebigkeit_von(aufgabe, voll: np.ndarray, operator=None) -> float:
+    """Scharfe FE-Lösung (p = 3) eines vollen Dichtefelds, ohne Kette.
+
+    Mit `operator` wird ein vorhandener FE-Operator genutzt (bei 1 mm kostet ein neuer
+    18 s und die Aufbauspitze); sonst baut `baue_funktionale` einen.
+    """
     from strukturoptimierer.design.stufen import Entwurfskette, HeavisideProjektion, Zonenmaske
+    from strukturoptimierer.optimize.funktionale import Funktionale
     from strukturoptimierer.optimize.lauf import baue_funktionale
 
     kette = Entwurfskette(HeavisideProjektion(beta=0.0), Zonenmaske(aufgabe.zonen))
-    f = baue_funktionale(aufgabe, kette)
+    if operator is None:
+        f = baue_funktionale(aufgabe, kette)
+    else:
+        f = Funktionale(aufgabe.zonen, kette, operator, list(aufgabe.lastfaelle))
     x = np.asarray(voll)[np.asarray(aufgabe.zonen.aktiv, dtype=bool)]
     return float(f.auswerten(x, strafexponent=3.0, nachfuehren=False).nachgiebigkeit)
 
 
-def bewerte(aufgabe, cad, kette, x: np.ndarray, beta: float) -> dict[str, Any]:
-    """Voxel- und Netzprüfung, Nachgiebigkeit, Volumen, Grauanteil am Entwurf (int)."""
+def bewerte(
+    aufgabe, cad, kette, x: np.ndarray, beta: float, operator=None, mit_netz: bool = True
+) -> dict[str, Any]:
+    """Voxel- und Netzprüfung, Nachgiebigkeit, Volumen, Grauanteil am Entwurf (int).
+
+    `mit_netz=False` (Zwischenstand): kein Netz, Schwelle `SCHWELLE_OHNE_NETZ` statt der
+    Bisektion aus `fertiges_netz`. `operator` siehe `nachgiebigkeit_von`.
+    """
     from beanstandungen import _voxel_oeffnung
 
     from strukturoptimierer.design.stufen import HeavisideProjektion
@@ -397,19 +421,24 @@ def bewerte(aufgabe, cad, kette, x: np.ndarray, beta: float) -> dict[str, Any]:
     # Schwelle wie im Produkt (Bisektion auf das Netzvolumen in `fertiges_netz`);
     # dieselbe Schwelle fuer die Voxelseite, wie in `spikes/beanstandungen.py`.
     t0 = time.perf_counter()
-    fertig = fertiges_netz(dichte, aufgabe, cad)
-    s = float(fertig.schwelle)
+    fertig = fertiges_netz(dichte, aufgabe, cad) if mit_netz else None
+    s = float(fertig.schwelle) if fertig is not None else SCHWELLE_OHNE_NETZ
     erg: dict[str, Any] = {
         "volumen_xi": float(xi.mean()),
         "volumen_rho": float(rho.mean()),
         "grau_rho": grauanteil(rho),
         "grau_xi": grauanteil(xi),
         "schwelle": s,
-        "c_kette": nachgiebigkeit_von(aufgabe, dichte),
     }
     binaer = np.array(dichte, copy=True)
     binaer[aktiv] = (xi >= s).astype(float)
-    erg["c_binaer"] = nachgiebigkeit_von(aufgabe, binaer)
+    for name, feld in (("c_kette", dichte), ("c_binaer", binaer)):
+        try:
+            erg[name] = nachgiebigkeit_von(aufgabe, feld, operator)
+        except RuntimeError as fehler:
+            # Früher, grauer Entwurf: das binäre Feld kann freie Inseln haben (Löser scheitert).
+            erg[name] = None
+            erg[f"{name}_fehler"] = str(fehler).splitlines()[0][:200]
 
     def voll(werte: np.ndarray) -> np.ndarray:
         f = np.array(dichte, dtype=np.float64)
@@ -429,6 +458,9 @@ def bewerte(aufgabe, cad, kette, x: np.ndarray, beta: float) -> dict[str, Any]:
             )
             mat = aktiv.reshape(form) & (feld >= s)
             erg["material_grau_anteil"] = float(np.mean((gv[mat] >= 0.5) & (gv[mat] < 0.7)))
+    if fertig is None:
+        erg["voxel_sekunden"] = time.perf_counter() - t0
+        return erg
     d = aufgabe.drucker
     duenn = finde_duenne_stellen(
         fertig.netz, schichthoehe_mm=d.schichthoehe_mm, min_durchmesser_mm=dmin
