@@ -22,6 +22,16 @@ vor der Klassenmethode):
   Kandidaten rechnet `(t/teiler_k)^P`, die Gewichte brauchen dieselben
   `(t/teiler_k)^(P-1)`. B bildet die Division und `^(P-1)` einmal und
   `^P` als `^(P-1) * u` (mathematisch gleich, andere Rundung).
+* `C`      -- Rechenweg wie heute, Ziel **bitgleich**: Division `t/teiler_k`
+  einmal, Quadratkette fuer `u^P` und `u^(P-1)` geteilt (`_potenzen`),
+  `nach_traeger * vor` einmal je Schicht, Zurueckstreuen nur auf dem
+  Ausschnitt.
+* `D`      -- C und zusaetzlich gestapelt (Terme eines Paares, Adjungierte):
+  dieselbe Elementrechnung in weniger NumPy-Aufrufen, ebenfalls bitgleich.
+
+Teile: `gradient`, `abweichung` (inkl. `np.array_equal`), `zeit`, `speicher`,
+`profil` (cProfile je Fassung), `bloecke` (perf_counter-Bloecke einer
+ausgeschriebenen Kopie der heutigen Fassung, `heute_bloecke`).
 
 Gemessen am echten 1-mm-Zustand (Checkpoint `amg_150_frisch`, Iteration 150,
 Kette vorwaerts bis vor den Ueberhangfilter) mit so vielen Adjungierten, wie
@@ -32,7 +42,8 @@ Festigkeit, Volumen). Zeit mit `perf_counter`, Speicher mit `tracemalloc`
 Aufruf (PowerShell, aus dem Projektordner):
     $py = "C:\\Users\\<user>\\AppData\\Local\\Temp\\so_pardiso_venv\\Scripts\\python.exe"
     & $py -u spikes\\bruecke_buendeln.py --konfig examples\\.lauf_claude.yaml `
-        --checkpoint ergebnisse\\amg_150_frisch_checkpoint.npz [--wiederholungen 7]
+        --checkpoint ergebnisse\\amg_150_frisch_checkpoint.npz [--wiederholungen 7] `
+        [--teile zeit,speicher]
 """
 
 from __future__ import annotations
@@ -53,9 +64,11 @@ import numpy as np
 
 from strukturoptimierer.core import Gitter, Zonen
 from strukturoptimierer.manufacturing.ueberhang import (
+    GROESSTE_GANZE_POTENZ,
     Durchlauf,
     Ueberhangfilter,
     _hoch,
+    _versetzt_zurueck,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -259,16 +272,361 @@ def bruecken_rueckwaerts_b(
     )
 
 
+def _potenzen(basis: np.ndarray, exponenten: Sequence[float]) -> list[np.ndarray]:
+    """`[_hoch(basis, e) for e in exponenten]`, die Quadratkette nur einmal.
+
+    `_hoch` rechnet binaer: Quadrate `u, u^2, u^4, ...` und multipliziert die
+    gesetzten Bits von unten nach oben auf. Die Quadrate haengen nicht vom
+    Exponenten ab; hier entstehen sie einmal, die Aufmultiplikation laeuft je
+    Exponent in derselben Reihenfolge wie in `_hoch`. Damit ist jedes Ergebnis
+    bitgleich zu `_hoch` (gleiche Operanden, gleiche Reihenfolge).
+    """
+    ganze = []
+    for e in exponenten:
+        n = int(e)
+        if n != e or not 2 <= n <= GROESSTE_GANZE_POTENZ:
+            return [_hoch(basis, e) for e in exponenten]
+        ganze.append(n)
+    quadrate = [basis]
+    for _ in range(max(ganze).bit_length() - 1):
+        quadrate.append(quadrate[-1] * quadrate[-1])
+    aus = []
+    for n in ganze:
+        ergebnis = None
+        stelle = 0
+        while n:
+            if n & 1:
+                ergebnis = quadrate[stelle] if ergebnis is None else ergebnis * quadrate[stelle]
+            n >>= 1
+            stelle += 1
+        aus.append(ergebnis)
+    return aus
+
+
+def _streue_produkt(
+    ziel: np.ndarray, faktor: np.ndarray, gewicht: np.ndarray, dy: int, dx: int
+) -> None:
+    """`ziel += _versetzt_zurueck(faktor * gewicht, dy, dx)`, nur auf dem Ausschnitt.
+
+    Heute: volles Produkt, volles Nullfeld, Ausschnitt kopieren, volles
+    Feld addieren. Ausserhalb des Ausschnitts kommt dort `+ 0.0` dazu -- das
+    aendert keinen Wert (hoechstens `-0.0` zu `+0.0`, `np.array_equal`
+    wertet beide gleich). Innen sind Produkt und Summe elementweise dieselben.
+    """
+    ny, nx = faktor.shape
+    ya, yb = max(0, -dy), min(ny, ny - dy)
+    xa, xb = max(0, -dx), min(nx, nx - dx)
+    if ya < yb and xa < xb:
+        ziel[ya + dy : yb + dy, xa + dx : xb + dx] += faktor[ya:yb, xa:xb] * gewicht[ya:yb, xa:xb]
+
+
+def bruecken_rueckwaerts_c(
+    self: Ueberhangfilter,
+    schicht: int,
+    feld: np.ndarray,
+    lauf: Durchlauf,
+    nach_traeger_liste: Sequence[np.ndarray],
+    nach_x_liste: Sequence[np.ndarray],
+) -> list[np.ndarray]:
+    """Fassung C: Rechenweg wie heute, nur nichts doppelt -- Ziel bitgleich.
+
+    1. `t / teiler_k` je Term einmal statt zweimal (Normierung und Gewichte).
+    2. `u^P` und `u^(P-1)` teilen die Quadratkette (`_potenzen`).
+    3. `nach_traeger * vor` einmal je Schicht und Adjungierter statt je Paar
+       (heute `(nt * vor) * gemeinsam_k`, die Klammer bleibt).
+    4. Zurueckstreuen nur auf dem Ausschnitt (`_streue_produkt`).
+    5. `vor_k` ueberall null (alle Terme null): Paar uebersprungen, heute
+       werden dort nur Nullen addiert.
+    """
+    gross_xi = lauf.gross_xis[schicht]
+    anker = lauf.anker[schicht]
+    bruecke = lauf.bruecken[schicht]
+    rho = feld[schicht]
+    p = self.p
+
+    vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
+    gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
+    nach_gross_xi_liste = [nt * gemeinsam_gross * vor for nt in nach_traeger_liste]
+    nt_vor_liste = [nt * vor for nt in nach_traeger_liste]
+
+    nach_anker_liste = [np.zeros_like(anker) for _ in nach_traeger_liste]
+    ziel_x_liste = [nach_x[schicht] for nach_x in nach_x_liste]
+    for (dy, dx), a_max, b_max, paare in self._brueckengruppen:
+        vorrat = self._brueckenvorrat(anker, rho, dy, dx, a_max, b_max)
+        for a, b in paare:
+            k = self._brueckenkandidat(vorrat, a, b)
+            if not np.any(k.wert):
+                continue
+            gemeinsam_k = _hoch(k.wert / teiler, p - 1.0)
+            if not np.any(gemeinsam_k):
+                continue
+            terme = k.terme
+            groesster = np.abs(terme[0])
+            for weiterer in terme[1:]:
+                groesster = np.maximum(groesster, np.abs(weiterer))
+            if not np.any(groesster):
+                continue
+            gilt = groesster > 0.0
+            teiler_k = np.where(gilt, groesster, 1.0)
+            normiert = np.zeros_like(groesster)
+            gewichte = []
+            for term in terme:
+                hoch_p, hoch_p1 = _potenzen(term / teiler_k, (p, p - 1.0))
+                normiert = normiert + hoch_p
+                gewichte.append(hoch_p1)
+            sicher = np.where(gilt, normiert, 1.0)
+            vor_k = np.where(gilt, teiler_k ** (p / k.q - 1.0) * sicher ** (1.0 / k.q - 1.0), 0.0)
+
+            for nummer, nt_vor in enumerate(nt_vor_liste):
+                nach_k = nt_vor * gemeinsam_k
+                faktor = nach_k * p / k.q * vor_k
+                _streue_produkt(nach_anker_liste[nummer], faktor, gewichte[0], -a * dy, -a * dx)
+                _streue_produkt(nach_anker_liste[nummer], faktor, gewichte[1], b * dy, b * dx)
+                ziel_x = ziel_x_liste[nummer]
+                for versatz, spanne in zip(range(-(a - 1), b), gewichte[2:], strict=True):
+                    _streue_produkt(ziel_x, faktor, spanne, versatz * dy, versatz * dx)
+
+    r_a = rho - gross_xi
+    wurzel_a = np.sqrt(r_a * r_a + self.eps)
+    ergebnis = []
+    for nummer, nach_anker in enumerate(nach_anker_liste):
+        gesetzt = np.where(self._leer[schicht], 0.0, nach_anker)
+        nach_x_liste[nummer][schicht] += gesetzt * 0.5 * (1.0 - r_a / wurzel_a)
+        ergebnis.append(nach_gross_xi_liste[nummer] + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
+    return ergebnis
+
+
+def bruecken_rueckwaerts_d(
+    self: Ueberhangfilter,
+    schicht: int,
+    feld: np.ndarray,
+    lauf: Durchlauf,
+    nach_traeger_liste: Sequence[np.ndarray],
+    nach_x_liste: Sequence[np.ndarray],
+) -> list[np.ndarray]:
+    """Fassung D: wie C, dazu gestapelt -- weniger NumPy-Aufrufe, gleiche Elementrechnung.
+
+    Die Schichtfelder haben nur 4.131 Zellen; je NumPy-Aufruf zaehlt der feste
+    Aufwand mehr als die Rechnung. D fasst deshalb zusammen, was elementweise
+    unabhaengig ist:
+
+    * die Terme eines Paares zu einem Stapel (Anker -a, Anker b, Spanne):
+      Division, Quadratkette und Aufmultiplikation einmal fuer alle Terme.
+      Die Summe `normiert` bleibt eine Schleife in Termreihenfolge
+      (Gleitkomma-Addition ist nicht assoziativ), das Maximum darf als
+      Reduktion laufen (exakt).
+    * die Adjungierten zu einem Stapel (Achse 0): `nach_k`, `faktor` und das
+      Zurueckstreuen je Term einmal statt je Adjungierter. Die Ziele
+      `nach_x[schicht]` werden dafuer in einen Stapel kopiert und am Ende
+      zurueckgeschrieben; die Additionen geschehen je Element in derselben
+      Reihenfolge wie heute.
+    """
+    gross_xi = lauf.gross_xis[schicht]
+    anker = lauf.anker[schicht]
+    bruecke = lauf.bruecken[schicht]
+    rho = feld[schicht]
+    p = self.p
+    exponenten = (p, p - 1.0)
+
+    vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
+    gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
+    nach_gross_xi_liste = [nt * gemeinsam_gross * vor for nt in nach_traeger_liste]
+    nt_vor = np.stack([nt * vor for nt in nach_traeger_liste])
+
+    nach_anker = np.zeros((len(nach_traeger_liste), *anker.shape))
+    ziel_x = np.stack([nach_x[schicht] for nach_x in nach_x_liste])
+    ny, nx = anker.shape
+    for (dy, dx), a_max, b_max, paare in self._brueckengruppen:
+        vorrat = self._brueckenvorrat(anker, rho, dy, dx, a_max, b_max)
+        rho_stapel = np.stack([vorrat.rho[v] for v in range(-(a_max - 1), b_max)])
+        for a, b in paare:
+            k = self._brueckenkandidat(vorrat, a, b)
+            if not np.any(k.wert):
+                continue
+            gemeinsam_k = _hoch(k.wert / teiler, p - 1.0)
+            if not np.any(gemeinsam_k):
+                continue
+            # Terme in derselben Reihenfolge wie `k.terme`.
+            terme = np.concatenate(
+                (
+                    vorrat.anker[-a][None],
+                    vorrat.anker[b][None],
+                    rho_stapel[a_max - a : a_max - 1 + b],
+                )
+            )
+            groesster = np.abs(terme).max(axis=0)
+            if not np.any(groesster):
+                continue
+            gilt = groesster > 0.0
+            teiler_k = np.where(gilt, groesster, 1.0)
+            hoch_p, gewichte = _potenzen(terme / teiler_k, exponenten)
+            normiert = np.zeros_like(groesster)
+            for zeile in hoch_p:
+                normiert = normiert + zeile
+            sicher = np.where(gilt, normiert, 1.0)
+            vor_k = np.where(gilt, teiler_k ** (p / k.q - 1.0) * sicher ** (1.0 / k.q - 1.0), 0.0)
+
+            nach_k = nt_vor * gemeinsam_k
+            faktor = nach_k * p / k.q * vor_k
+            verschiebungen = [(-a, nach_anker), (b, nach_anker)]
+            verschiebungen += [(v, ziel_x) for v in range(-(a - 1), b)]
+            for gewicht, (v, ziel) in zip(gewichte, verschiebungen, strict=True):
+                sy, sx = v * dy, v * dx
+                ya, yb = max(0, -sy), min(ny, ny - sy)
+                xa, xb = max(0, -sx), min(nx, nx - sx)
+                if ya < yb and xa < xb:
+                    ziel[:, ya + sy : yb + sy, xa + sx : xb + sx] += (
+                        faktor[:, ya:yb, xa:xb] * gewicht[ya:yb, xa:xb]
+                    )
+    for nummer, nach_x in enumerate(nach_x_liste):
+        nach_x[schicht] = ziel_x[nummer]
+
+    r_a = rho - gross_xi
+    wurzel_a = np.sqrt(r_a * r_a + self.eps)
+    ergebnis = []
+    for nummer in range(len(nach_traeger_liste)):
+        gesetzt = np.where(self._leer[schicht], 0.0, nach_anker[nummer])
+        nach_x_liste[nummer][schicht] += gesetzt * 0.5 * (1.0 - r_a / wurzel_a)
+        ergebnis.append(nach_gross_xi_liste[nummer] + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
+    return ergebnis
+
+
+# Blockzeiten der heutigen Fassung (Teil e), Summe ueber einen backward_many.
+BLOECKE: dict[str, float] = {}
+
+
+def _uhr(name: str, beginn: float) -> float:
+    jetzt = time.perf_counter()
+    BLOECKE[name] = BLOECKE.get(name, 0.0) + jetzt - beginn
+    return jetzt
+
+
+def bruecken_rueckwaerts_heute_bloecke(
+    self: Ueberhangfilter,
+    schicht: int,
+    feld: np.ndarray,
+    lauf: Durchlauf,
+    nach_traeger_liste: Sequence[np.ndarray],
+    nach_x_liste: Sequence[np.ndarray],
+) -> list[np.ndarray]:
+    """Die heutige Fassung Zeile fuer Zeile, mit Uhren um die Bloecke.
+
+    `_normierter_anteil` und der Rueckstreuschritt sind ausgeschrieben, damit
+    Division, Potenz, Nullfeld, Kopie und Addition getrennt messbar sind.
+    Operationen und Reihenfolge wie im Produktcode (Bitgleichheit wird in
+    Teil c mitgeprueft).
+    """
+    t = time.perf_counter()
+    BLOECKE["aufrufe"] = BLOECKE.get("aufrufe", 0.0) + 1
+    gross_xi = lauf.gross_xis[schicht]
+    anker = lauf.anker[schicht]
+    bruecke = lauf.bruecken[schicht]
+    rho = feld[schicht]
+    p = self.p
+    vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
+    gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
+    nach_gross_xi_liste = [nt * gemeinsam_gross * vor for nt in nach_traeger_liste]
+    nach_anker_liste = [np.zeros_like(anker) for _ in nach_traeger_liste]
+    t = _uhr("01 Kopf (Stuetz/Bruecke, Nullfelder)", t)
+    for (dy, dx), a_max, b_max, paare in self._brueckengruppen:
+        vorrat = self._brueckenvorrat(anker, rho, dy, dx, a_max, b_max)
+        t = _uhr("02 _brueckenvorrat", t)
+        for a, b in paare:
+            BLOECKE["paare"] = BLOECKE.get("paare", 0.0) + 1
+            k = self._brueckenkandidat(vorrat, a, b)
+            t = _uhr("03 _brueckenkandidat", t)
+            if not np.any(k.wert):
+                BLOECKE["paare_wert_null"] = BLOECKE.get("paare_wert_null", 0.0) + 1
+                t = _uhr("04 np.any-Pruefungen", t)
+                continue
+            t = _uhr("04 np.any-Pruefungen", t)
+            gemeinsam_k = _hoch(k.wert / teiler, p - 1.0)
+            t = _uhr("05 gemeinsam_k = _hoch(wert/teiler, P-1)", t)
+            if not np.any(gemeinsam_k):
+                BLOECKE["paare_gemeinsam_null"] = BLOECKE.get("paare_gemeinsam_null", 0.0) + 1
+                t = _uhr("04 np.any-Pruefungen", t)
+                continue
+            t = _uhr("04 np.any-Pruefungen", t)
+            # _normierter_anteil(k.terme, k.q), ausgeschrieben
+            terme = k.terme
+            BLOECKE["terme"] = BLOECKE.get("terme", 0.0) + len(terme)
+            groesster = np.abs(terme[0])
+            for weiterer in terme[1:]:
+                groesster = np.maximum(groesster, np.abs(weiterer))
+            t = _uhr("06 Norm.: groesster |t| (abs, maximum)", t)
+            if not np.any(groesster):
+                vor_k, teiler_k = np.zeros_like(groesster), np.ones_like(groesster)
+                BLOECKE["paare_alle_terme_null"] = BLOECKE.get("paare_alle_terme_null", 0.0) + 1
+            else:
+                gilt = groesster > 0.0
+                teiler_k = np.where(gilt, groesster, 1.0)
+                normiert = np.zeros_like(groesster)
+                t = _uhr("07 Norm.: any/where/Nullfeld", t)
+                for term in terme:
+                    u = term / teiler_k
+                    t = _uhr("08 Norm.: t/teiler_k", t)
+                    hp = _hoch(u, p)
+                    t = _uhr("09 Norm.: _hoch(u, P)", t)
+                    normiert = normiert + hp
+                    t = _uhr("10 Norm.: Summe", t)
+                sicher = np.where(gilt, normiert, 1.0)
+                vor_k = np.where(
+                    gilt, teiler_k ** (p / k.q - 1.0) * sicher ** (1.0 / k.q - 1.0), 0.0
+                )
+                t = _uhr("11 Norm.: Vorfaktor (2x pow nicht ganz, where)", t)
+            t = _uhr("07 Norm.: any/where/Nullfeld", t)
+            gewichte = []
+            for feld_v in [vorrat.anker[-a], vorrat.anker[b]] + [
+                vorrat.rho[v] for v in range(-(a - 1), b)
+            ]:
+                u = feld_v / teiler_k
+                t = _uhr("12 Gewichte: t/teiler_k", t)
+                gewichte.append(_hoch(u, p - 1.0))
+                t = _uhr("13 Gewichte: _hoch(u, P-1)", t)
+            links, rechts, spannen = gewichte[0], gewichte[1], gewichte[2:]
+            versaetze = range(-(a - 1), b)
+            for nummer, nach_traeger in enumerate(nach_traeger_liste):
+                nach_k = nach_traeger * vor * gemeinsam_k
+                faktor = nach_k * p / k.q * vor_k
+                t = _uhr("14 je Adj.: nach_k, faktor (5 Feldops)", t)
+                ziele = [
+                    (nach_anker_liste[nummer], links, -a * dy, -a * dx),
+                    (nach_anker_liste[nummer], rechts, b * dy, b * dx),
+                ] + [
+                    (nach_x_liste[nummer][schicht], spanne, versatz * dy, versatz * dx)
+                    for versatz, spanne in zip(versaetze, spannen, strict=True)
+                ]
+                t = _uhr("18 Python-Verwaltung (Listen)", t)
+                for ziel, gewicht, sy, sx in ziele:
+                    produkt = faktor * gewicht
+                    t = _uhr("15 je Adj.: faktor * Gewicht", t)
+                    verschoben = _versetzt_zurueck(produkt, sy, sx)
+                    t = _uhr("16 je Adj.: _versetzt_zurueck", t)
+                    ziel += verschoben
+                    t = _uhr("17 je Adj.: += (volles Feld)", t)
+    r_a = rho - gross_xi
+    wurzel_a = np.sqrt(r_a * r_a + self.eps)
+    ergebnis = []
+    for nummer, nach_anker in enumerate(nach_anker_liste):
+        gesetzt = np.where(self._leer[schicht], 0.0, nach_anker)
+        nach_x_liste[nummer][schicht] += gesetzt * 0.5 * (1.0 - r_a / wurzel_a)
+        ergebnis.append(nach_gross_xi_liste[nummer] + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
+    _uhr("19 Schluss (Anker -> rho/Stuetz)", t)
+    return ergebnis
+
+
 FASSUNGEN: dict[str, Callable[..., list[np.ndarray]] | None] = {
     "heute": None,
     "A": bruecken_rueckwaerts_a,
     "B": bruecken_rueckwaerts_b,
+    "C": bruecken_rueckwaerts_c,
+    "D": bruecken_rueckwaerts_d,
 }
 
 
 def einsetzen(filt: Ueberhangfilter, name: str, uhr: dict[str, float] | None = None) -> None:
     """Setzt die Fassung `name` in die Instanz ein, wahlweise mit Zeitmessung."""
-    funktion = FASSUNGEN[name]
+    funktion = bruecken_rueckwaerts_heute_bloecke if name == "heute_bloecke" else FASSUNGEN[name]
     if funktion is None:
 
         def roh(self, *args):
@@ -342,7 +700,7 @@ def gradiententest() -> list[dict[str, Any]]:
                         analytisch = float(werte[j] @ d)
                         zeile[fassung] = abs(analytisch - numerisch) / abs(numerisch)
                     zeilen.append(zeile)
-        for fassung in ("A", "B"):
+        for fassung in [f for f in FASSUNGEN if f != "heute"]:
             for j in range(3):
                 ref = ergebnisse["heute"][j]
                 abw = np.abs(ergebnisse[fassung][j] - ref)
@@ -478,7 +836,7 @@ def drucke_zeiten(zeiten: dict[str, list[dict[str, float]]]) -> None:
             f"gesamt {100 * (g.mean() / ref - 1):+.1f} %, "
             f"Bruecke {100 * (b.mean() / ref_b - 1):+.1f} %"
         )
-        if name != "heute":
+        if name in ("A", "B"):
             a = np.array([z["anwenden"] for z in liste])
             text += (
                 f"; davon Anwenden je Adjungierter {a.mean():.3f} s, Vorbereitung "
@@ -522,10 +880,17 @@ def abweichung(filt: Ueberhangfilter, x: np.ndarray, gs: list[np.ndarray]) -> No
         ergebnisse[name] = filt.backward_many(x, gs)
     einsetzen(filt, "heute")
     zweimal = filt.backward_many(x, gs)
+    einsetzen(filt, "heute_bloecke")
+    ergebnisse["heute_bloecke"] = filt.backward_many(x, gs)
     del filt._bruecken_rueckwaerts
     gleich = all(np.array_equal(a, b) for a, b in zip(zweimal, ergebnisse["heute"], strict=True))
     print(f"\nc) Abweichung gegen heute (heute zweimal gerechnet bitgleich: {gleich}):")
-    for name in ("A", "B"):
+    for name, werte in ergebnisse.items():
+        if name == "heute":
+            continue
+        je_adj = [np.array_equal(a, b) for a, b in zip(werte, ergebnisse["heute"], strict=True)]
+        print(f"  {name}: np.array_equal je Adjungierter {je_adj}")
+    for name in [n for n in FASSUNGEN if n != "heute"]:
         for j, (ref, neu) in enumerate(zip(ergebnisse["heute"], ergebnisse[name], strict=True)):
             abw = np.abs(neu - ref)
             gross = np.abs(ref).max()
@@ -563,13 +928,42 @@ def profil(filt: Ueberhangfilter, x: np.ndarray, gs: list[np.ndarray]) -> None:
     del filt._bruecken_rueckwaerts
 
 
+def blockzeiten(filt: Ueberhangfilter, x: np.ndarray, gs: list[np.ndarray], n: int) -> None:
+    """e) Blockzeiten der heutigen Fassung (perf_counter), Aufwaermlauf verworfen."""
+    filt.forward(x)
+    einsetzen(filt, "heute_bloecke")
+    laeufe = []
+    for runde in range(n + 1):
+        BLOECKE.clear()
+        wand = time.perf_counter()
+        filt.backward_many(x, gs)
+        wand = time.perf_counter() - wand
+        if runde > 0:
+            laeufe.append((wand, dict(BLOECKE)))
+    del filt._bruecken_rueckwaerts
+    zaehler = ("aufrufe", "paare", "paare_wert_null", "paare_gemeinsam_null")
+    zaehler += ("paare_alle_terme_null", "terme")
+    namen = sorted(k for k in laeufe[0][1] if k not in zaehler)
+    summe = np.array([sum(b[k] for k in namen) for _, b in laeufe])
+    wand = np.array([w for w, _ in laeufe])
+    print(
+        f"\ne) Blockzeiten heute (perf_counter, n = {n}): backward_many {wand.mean():.3f} s, "
+        f"Bruecke instrumentiert {summe.mean():.3f} +- {summe.std(ddof=1):.3f} s"
+    )
+    print("  " + ", ".join(f"{k} {int(laeufe[0][1].get(k, 0))}" for k in zaehler))
+    for k in namen:
+        w = np.array([b[k] for _, b in laeufe])
+        anteil = 100 * w.mean() / summe.mean()
+        print(f"  {k:52s} {w.mean():7.3f} +- {w.std(ddof=1):.3f} s  {anteil:5.1f} %")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--konfig", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--wiederholungen", type=int, default=7)
     parser.add_argument(
-        "--teile", default="gradient,abweichung,zeit,speicher,profil", help="Komma-Liste"
+        "--teile", default="gradient,abweichung,zeit,speicher,profil,bloecke", help="Komma-Liste"
     )
     args = parser.parse_args()
     if args.wiederholungen < 5:
@@ -593,6 +987,8 @@ def main() -> int:
         speichermessung(filt, x, gs)
     if "profil" in teile:
         profil(filt, x, gs)
+    if "bloecke" in teile:
+        blockzeiten(filt, x, gs, args.wiederholungen)
     return 0
 
 

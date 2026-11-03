@@ -5394,3 +5394,86 @@ Schichten; die frühere Schätzung „gut 400 MB" galt für das Bündeln über a
 - Profil der verbleibenden 5,8 s (B) nicht gemessen (Teil e des Spikes vorbereitet, `--teile profil`).
 - Gewinn je Iteration geschätzt aus den Zahlen oben: 2,3 s (A) bzw. 3,3 s (B) von etwa 27 s.
 - Wiederholung der Zeitmessung bei ruhigem Rechner.
+
+### Brücke rückwärts: Profil und bitgleiche Einsparung (03.11.2026, Spike, kein Produktcode)
+
+Spike `spikes/bruecke_buendeln.py`, Teile `zeit,speicher`, `abweichung`, `profil`, `bloecke`.
+Echter 1-mm-Zustand (Checkpoint `amg_150_frisch`, Iteration 150, Gitter 153 x 27 x 77,
+132 Brückenpaare, 3 Adjungierte), Umgebung `so_pardiso_venv`. Der Rechner war ruhig (nur ein
+untätiger uvicorn-Prozess eines anderen Projekts, Last 4 %), Reihenfolge rotiert, ein
+Aufwärmlauf verworfen, n = 7.
+
+**Wiederholung bei ruhigem Rechner.** Sie bestätigt die gestörte Messung (9,392 s / A 7,058 s /
+B 6,094 s) bis auf weniger als 1 %. Gemessen wurde zweimal: heute 9,412 ± 0,090 s und 9,359 ± 0,042 s
+je `backward_many` (Brücke 9,348 und 9,294 s), A 7,056 und 7,024 s (−25 %), B 6,088 und 6,086 s (−35 %).
+A und B bleiben nicht bitgleich.
+
+**Profil der heutigen Fassung.** Gemessen an einer im Prozess gebundenen, ausgeschriebenen Kopie
+mit perf_counter-Blöcken; ihre Ergebnisse sind bitgleich zum Produktcode, die Uhren kosten
+etwa 3 % (9,615 s statt 9,29 s). Je Aufruf: 75 Schichten, 9.900 Paare, davon 132 mit
+Kandidat überall null, 75.184 Terme.
+
+| Block | Zeit [s] | Anteil |
+|---|---:|---:|
+| Zurückstreuen je Adjungierter (`nach_k`/`faktor` 0,387; `faktor*Gewicht` 0,618; `_versetzt_zurueck` 1,561; `+=` 0,411) | 2,977 | 31,0 % |
+| Ganzzahlige Potenzen `_hoch` (`u^P` in der Normierung 0,930; `u^(P-1)` als Gewichte 1,228; `gemeinsam_k` 0,198) | 2,356 | 24,5 % |
+| Vorfaktor der Normierung (2 × `pow` mit nicht ganzem Exponenten, `where`) | 1,233 | 12,8 % |
+| `_brueckenkandidat` | 0,926 | 9,6 % |
+| `_brueckenvorrat` | 0,589 | 6,1 % |
+| Normierung sonst (größter Betrag 0,291; any/where/Nullfeld 0,213; Summe 0,184) | 0,688 | 7,2 % |
+| Divisionen `t/teiler_k` (Normierung 0,221; Gewichte 0,240, dieselbe Rechnung zweimal) | 0,461 | 4,8 % |
+| `np.any`-Prüfungen | 0,218 | 2,3 % |
+| Python-Verwaltung (Listen) | 0,145 | 1,5 % |
+| Kopf und Schluss | 0,021 | 0,2 % |
+
+Von der Adjungierten hängen nur die Zeilen „Zurückstreuen“ und „Python-Verwaltung“ ab
+(3,1 s); 6,5 s sind adjungiertenunabhängig. Laut cProfile sind 226.677 Aufrufe von
+`_versetzt_zurueck` und 246.126 von `zeros_like` dabei. Bei 4.131 Zellen je Schichtfeld
+entscheidet der feste Aufwand je NumPy-Aufruf, nicht die Rechnung.
+
+**Bitgleiche Fassungen.** Maßstab: `np.array_equal` auf allen drei Adjungierten im echten
+Zustand, dazu max. Abweichung 0 in den drei kleinen Gradiententestfällen.
+
+| Fassung | Inhalt | backward_many [s] | Brücke [s] | Änderung Brücke | bitgleich |
+|---|---|---:|---:|---:|---|
+| heute | Produktcode | 9,359 ± 0,042 | 9,294 | – | – |
+| A | Gewichte gebündelt | 7,024 ± 0,029 | 6,959 | −25,1 % | nein |
+| B | A + `u^P = u^(P-1)·u` | 6,086 ± 0,036 | 6,021 | −35,2 % | nein |
+| C | Division einmal, Quadratkette für `u^P`/`u^(P-1)` geteilt, `nt*vor` je Schicht, Streuen nur auf dem Ausschnitt | 8,528 ± 0,047 | 8,464 | −8,9 % | **ja** |
+| D | C + gestapelt (Terme eines Paares, 3 Adjungierte als Achse 0) | 6,701 ± 0,101 | 6,616 | −28,8 % | **ja** |
+
+Speicherspitze (tracemalloc): heute 22,7 MB, C 22,7 MB, D 24,4 MB.
+
+Warum C und D bitgleich bleiben: Die Quadrate `u, u², u⁴, …` hängen nicht vom Exponenten ab,
+und die Bits werden in derselben Reihenfolge wie in `_hoch` aufmultipliziert. Gestapelt
+werden nur elementweise unabhängige Operationen (Multiplikation, Division, Betrag, exaktes
+Maximum). Die Summe `normiert` und die Additionen in die Ziele laufen je Element in derselben
+Reihenfolge wie heute. Das Streuen auf dem Ausschnitt lässt nur das `+ 0.0` außerhalb weg;
+das kann höchstens `-0.0` in `+0.0` ändern, was `np.array_equal` als gleich wertet.
+
+Nicht bitgleich möglich: `u^P` aus `u^(P-1)·u` (B, andere Rundung), das Bündeln über Paare
+(A, andere Summationsreihenfolge) und das Teilen der Potenzen über Paare hinweg (`teiler_k` ist
+je Paar verschieden). Der Vorfaktor mit seinen zwei nicht ganzzahligen `pow` (12,8 %) und der
+Kandidat (9,6 %) lassen sich bitgleich nicht verkleinern; der Kandidat bliebe nur gespeichert
+aus dem Vorwärtslauf übrig, und darauf verzichtet der Produktcode bewusst (Speicher).
+C allein bringt wenig: Ein Ausschnitt-Slice kostet auf 4.131 Zellen etwa so viel wie die
+volle Feldoperation.
+
+**Je Iteration (geschätzt, nicht gemessen).** Wenn `backward_many` wie in
+`Funktionale.auswerten` einmal je Iteration mit drei Adjungierten läuft und der Zustand von
+Iteration 150 typisch ist, spart D etwa 2,7 s je Iteration bei 1 mm, bitgleich.
+
+**Annahmen und Haken.**
+- [A] Die Einsparung von D kommt aus weniger Aufrufen bei kleinen Schichtfeldern. Bei
+  größeren Schichten (feineres Netz, größere Bauteile) bestimmt eher die Speicherbandbreite
+  die Zeit (vgl. `_hoch`-Docstring); dort kann der Gewinn kleiner ausfallen. Gemessen ist nur
+  der 1-mm-Zustand.
+- Die Bitgleichheit ist an einem Zustand und drei kleinen Fällen gemessen, nicht allgemein
+  bewiesen. Die Begründung oben setzt voraus, dass NumPy Multiplikation und Division auch
+  mit Broadcasting und SIMD korrekt rundet (IEEE 754).
+- `_potenzen` wiederholt den Algorithmus von `_hoch`. Bei einer Übernahme gehört die
+  Quadratkette in `_hoch` selbst (eine Stelle, Lektion 27).
+- D schreibt `nach_x[schicht]` über einen kopierten Stapel und am Ende zurück. Bei einer
+  Übernahme braucht das einen eigenen Test (`np.array_equal` gegen die heutige Fassung) im
+  Testsatz.
+- D mit Bündelung (A/B) zu kombinieren ist nicht gemessen und wäre nicht bitgleich.
