@@ -4734,6 +4734,9 @@ auf 5 Stellen, Auslastung 0,05614 gegen 0,05615). Das Programm-FE lief bei 1,5 u
 | Voxel, CAD eingesetzt | 8,74 | −3,3 % | 0,047 | −15 % |
 | Voxel, Dichtefeld | 8,7961 | −2,7 % | – | – |
 
+- *Nachtrag 03.11.2026:* Die Zeilen „Voxel“ der Tabelle sind überholt durch den Abschnitt „Voxel gegen echte
+  Geometrie“: Die „−15 %“ der Auslastung verglichen verschiedene Zonen (Netz Zone 3 mm, Voxel Lagenzone); bei
+  gleicher mm-Zone (4 mm) ist es −4,2 % bei 1 mm. Voxel-c der STL bei 1 mm: 8,7344 (−3,38 %).
 - **Der Gmsh-Nachweis war falsch, nicht der fTetWild-Nachweis** (für dieses Bauteil). Frühere Aussagen,
   die auf Gmsh-Netzen beruhen, gelten nicht unbesehen: die Eichung der Vorschrift (0,849 gegen 0,835, 24.10.2026),
   die Konvergenz der Nachweiskante und die „doppelte Auslastung“ der gehaltenen Hierarchie (29.10.).
@@ -6597,3 +6600,277 @@ symmetrisch positiv definit mit Freigabe danach (`loese_tetraeder`). Am 3-mm-Net
    Quadratur (exakt) und Löserart (Cholesky statt LU derselben SPD-Matrix). Gegen die Primärquelle (oneMKL PARDISO):
    mtype 2 erwartet nur das obere Dreieck in CSR mit sortierten Spalten; `sp.triu(..., format="csr")` liefert das,
    `pypardiso` sortiert bei Bedarf nach. Keine Konzeptänderung.
+
+## Voxel gegen echte Geometrie (Messung, 03.11.2026)
+
+Punkt 5 der Merkliste. Spike: `spikes/voxel_gegen_netz.py` (Commit 779b5b8), unverändert gelaufen; kein
+Produktcode geändert.
+
+**Frage.** Das Voxelmodell rechnet c bei 1 mm rund 2,7 bis 3,3 % kleiner (steifer) als die konvergierte
+Netzreferenz (c_Netz = 9,0404 N·mm, CalculiX auf fTetWild 1,25 mm; Abschnitt „CalculiX-Referenz für den Nachweis
+am Netz“). Woher kommt der Rest: (1) Treppenstufen und Volumenabweichung, (2) Hexaeder-Schublocking, (3) Geometrie
+(Entwurf gegen glatte STL), (4) Randbedingungen und Lasteinleitung? Und wie verhält sich die Auslastung bei
+gleicher mm-Zone (4 mm) gegen die Netzreferenz 0,0493?
+
+**Weg.** Die fertige Netzgeometrie des Laufs (`ergebnis.stl`, Druckkoordinaten, SHA-256
+`2250cedc0446670b22a3c676b44de031ed5bf54b917dba4bc26013dcd67ca70d`, 82.956 Dreiecke, Volumen 140.133,3 mm³;
+Lauf `lauf1mm` im Scratchpad) wird bei fünf Voxelkanten binär voxelisiert und mit dem Voxel-FE des Produkts
+gerechnet (Gitter, Zonen, Lager, Kraft über `baue_aufgabe`; Löser „automatisch“; Auslastung Stufe „mittel“). Je h
+ein eigener Prozess mit Speicherwache (Grenze 21 GB Systemlast; **nicht ausgelöst**, höchste Systemlast 14,3 GB).
+
+```powershell
+$py = "C:\Users\<user>\miniforge3\envs\so\python.exe"
+$sp = "<Scratchpad>"
+& $py -u spikes\voxel_gegen_netz.py --lauf "$sp\lauf1mm" --ausgabe "$sp\vgn_serie" --h 3 2 1.5 1.25 1.0 --teilvolumen --lagerzone --schlank
+```
+
+Ausgabe: `vgn_serie\voxel_gegen_netz.jsonl` (Scratchpad, geht verloren; die Zahlen stehen deshalb hier). Alle Zahlen
+unten stammen aus dieser Datei; abgeleitete Spalten sind als „gerechnet“ gekennzeichnet.
+
+### (a) c(h) binär gegen die Netzreferenz
+
+c = F·u ohne 1/2, Druckkoordinaten, Last 100 N in −z, Material Bambu ABS. Abstand = (c − 9,0404) / 9,0404.
+
+| h (mm) | Material-Elemente | Volumen Voxel (mm³) | Volumen gegen STL | c (N·mm) | Abstand zu c_Netz | Schritt c zum nächsten feineren h |
+|---|---:|---:|---:|---:|---:|---:|
+| 3 | 5.074 | 136.998 | −2,24 % | 8,4995 | −5,98 % | +0,2099 (+2,47 %) |
+| 2 | 16.913 | 135.304 | −3,45 % | 8,7094 | −3,66 % | −0,3630 (−4,17 %) |
+| 1,5 | 42.529 | 143.535 | +2,43 % | 8,3463 | −7,68 % | +0,3215 (+3,85 %) |
+| 1,25 | 71.171 | 139.006 | −0,80 % | 8,6678 | −4,12 % | +0,0666 (+0,77 %) |
+| 1 | 139.982 | 139.982 | −0,11 % | 8,7344 | −3,38 % | – |
+
+Gerechnet, **[A]**: c · (1 + Volumenabweichung), also c für das volle STL-Volumen bei Steifigkeit ∝ Volumen
+(fehlt Volumen, ist die Steifigkeit zu klein und c zu groß; Gegenstück bei Biegung: Faktor (1 + Abweichung)³):
+
+| h (mm) | c auf STL-Volumen (∝ V) | Abstand zu c_Netz | c (∝ V³, Biegung) | Abstand zu c_Netz |
+|---|---:|---:|---:|---:|
+| 3 | 8,3093 | −8,09 % | 7,9417 | −12,15 % |
+| 2 | 8,4092 | −6,98 % | 7,8396 | −13,28 % |
+| 1,5 | 8,5490 | −5,44 % | 8,9691 | −0,79 % |
+| 1,25 | 8,5981 | −4,89 % | 8,4603 | −6,42 % |
+| 1 | 8,7250 | −3,49 % | 8,7061 | −3,70 % |
+
+**Gemessen:**
+
+- **c(h) ist nicht monoton** (+2,47 / −4,17 / +3,85 / +0,77 %). Das Volumen schwankt ebenso (−2,2 / −3,4 / +2,4 /
+  −0,8 / −0,1 %), weil die Lage des Rasters zur Haut und die Randregel „mindestens halbes Volumen“ bei groben h
+  um ±2 bis 3 % Volumen entscheiden. Die Richtung passt meist (2 → 1,5 mm: +5,9 Punkte Volumen, c −4,17 %), aber
+  nicht immer (1,25 → 1 mm: +0,7 Punkte Volumen, c +0,77 %).
+- **Das Voxelmodell rechnet trotz zu wenig Volumen steifer als das Netz.** Fehlendes Volumen macht das Voxelmodell
+  weicher, c also größer; die Volumenabweichung wirkt damit der Lücke entgegen und kann sie nicht erklären. Mit
+  auf das STL-Volumen skalierter Steifigkeit (**[A]**) wird die Lücke größer (1 mm: −3,49 statt −3,38 %), und die
+  skalierte Folge steigt monoton (−8,09 / −6,98 / −5,44 / −4,89 / −3,49 %).
+- Das Voxelmodell der STL (1 mm: 8,7344) liegt bei den früheren Werten: Entwurf mit CAD eingesetzt 8,74
+  (+0,07 %), Dichtefeld 8,7961 (+0,71 %). Der Wechsel der Geometriequelle bei gleichem h ändert c um weniger als
+  1 %.
+
+**Richardson / Ordnung (nur [A]).** Mit den drei feinsten h (1,5 / 1,25 / 1) ergäbe die Anpassung
+c = c∞ + a·h^p formal p = 9,0 und c∞ = 8,7447 (−3,27 %); mit (3 / 2 / 1) p = 5,5 und c∞ = 8,7350. Beide Ordnungen
+sind unphysikalisch hoch und entstehen nur, weil c(h) nicht monoton ist: **Die Ordnung ist aus diesen Daten nicht
+ableitbar, Richardson ist nicht belastbar.** Zur Spannweite des Möglichen (gerechnet aus den zwei feinsten Werten
+mit **angenommener** Ordnung): p = 1 gäbe c∞ = 9,0008 (−0,44 %), p = 2 gäbe 8,8528 (−2,07 %). Ob die Lücke bei
+h → 0 bleibt, entscheidet diese Reihe daher **nicht**; je nach angenommener Ordnung läge sie zwischen rund 0,4 und 3,4 %.
+
+### (b) c mit Teilvolumen (Anhaltspunkt)
+
+Elementsteifigkeit nach Volumenanteil im Voxel (4×4×4 Stützstellen), linear; obere Schranke der Steifigkeit, und
+Elemente mit Anteil > 0 außerhalb der Binärmaske tragen mit (1.808 bis 11.423 Elemente). Kein reines Maß des
+Treppenfehlers.
+
+| h (mm) | teilweise gefüllte Elemente | davon außerhalb Binärmaske | Volumen gegen STL | c (N·mm) | Abstand zu c_Netz | gegen binär |
+|---|---:|---:|---:|---:|---:|---:|
+| 3 | 3.253 | 1.808 | −1,17 % | 8,1590 | −9,75 % | −4,01 % |
+| 2 | 8.649 | 5.016 | +0,18 % | 8,0814 | −10,61 % | −7,21 % |
+| 1,5 | 13.516 | 5.228 | +0,48 % | 8,3293 | −7,87 % | −0,20 % |
+| 1,25 | 16.678 | 8.748 | +0,11 % | 8,5062 | −5,91 % | −1,86 % |
+| 1 | 23.854 | 11.423 | −0,02 % | 8,6606 | −4,20 % | −0,84 % |
+
+Gemessen: Die Teilvolumenzeile **vergrößert** den Abstand (bei 1 mm −4,20 statt −3,38 %), sie schließt ihn nicht: Die
+Randelemente mit Anteil bringen bei gleichem Volumen (−0,02 %) zusätzliche Steifigkeit (Voigt-Schranke, auch
+außerhalb der Binärmaske) und c sinkt weiter. Als Anhaltspunkt: Eine Glättung der Treppenfläche bringt c nicht
+nach oben; die Treppe ist nicht die Ursache der zu hohen Voxelsteifigkeit.
+
+### (c) Auslastung gegen 0,0493
+
+Netzreferenz: Programm, fTetWild 2 mm, Zone 4 mm, R = 1 mm, Mittel aus 8 Netzen, Streuung 0,6 %.
+
+| h (mm) | Produktvorschrift (Lagenzone, bis mm) | Abstand zu 0,0493 | Ort Maximum (Druckkoordinaten, mm) | mm-Zone 4 mm | Abstand zu 0,0493 | Ort Maximum, nächste Auswahl |
+|---|---|---:|---|---:|---:|---|
+| 3 | 0,0289 (12,1) | −41,3 % | (70,5 / 22,5 / 31,5), Lager 2, 60,2 mm | 0,0376 | −23,7 % | (16,5 / 7,5 / 64,5), Lager 1, 5,41 mm |
+| 2 | 0,0340 (8,9) | −31,1 % | (21,0 / 11,0 / 63,0), Lager 1, 8,9 mm | 0,0440 | −10,7 % | (17,0 / 1,0 / 15,0), Lager 2, 4,50 mm |
+| 1,5 | 0,0386 (6,7) | −21,8 % | (18,75 / 17,25 / 60,75), Lager 1, 6,3 mm | 0,0440 | −10,8 % | (17,25 / 20,25 / 60,75), Lager 1, 4,79 mm |
+| 1,25 | 0,0447 (5,5) | −9,3 % | (16,875 / 4,375 / 13,125), Lager 2, 4,6 mm | 0,0456 | −7,5 % | (16,875 / 19,375 / 60,625), Lager 1, 4,40 mm |
+| 1 | 0,0472 (4,5) | −4,2 % | (16,5 / 7,5 / 60,5), Lager 1, 4,02 mm | 0,0472 | −4,2 % | gleich |
+
+Zusätzlich gemessen (nicht in der Tabelle): roh bewertbares Maximum 0,0487 / 0,0475 / 0,0457 / 0,0465 / 0,0480 bei
+3 / 2 / 1,5 / 1,25 / 1 mm (Spalte `auslastung_roh_max_bewertbar`, ohne Glättung); Teilvolumenzeile bei Zone 4 mm
+0,0373 / 0,0430 / 0,0437 / 0,0455 / 0,0473.
+
+**Gemessen:**
+
+- **Bei gleicher mm-Zone steigt die Voxel-Auslastung mit feinerem h stetig** (0,0376 → 0,0440 → 0,0440 → 0,0456 →
+  0,0472) und liegt bei 1 mm 4,2 % unter dem Netz. Die Streuung der Netzreferenz (0,6 %) erklärt das nicht; der
+  Abstand schrumpft von Schritt zu Schritt aber noch (1,25 → 1 mm: +3,5 %).
+- Die früheren „−15 %“ (Voxel 0,047 gegen Netz 0,0554) verglichen **verschiedene Zonen**: Netz 0,0554 galt für
+  R = 1 mm und Zone 3 mm, Voxel 0,047 war die Lagenzone bei 1 mm (4,5 mm). Bei gleicher Zone (4 mm) ist es −4,2 %.
+  Die Zonenweite ändert die Netz-Auslastung selbst (0,0554 Zone 3 mm gegen 0,0493 Zone 4 mm).
+- **Das Maximum sitzt bei 1 mm 4,02 mm von Lager 1 entfernt, also unmittelbar an der Zonengrenze von 4 mm.**
+  Das gilt für 1,25 mm (4,40 mm) und 1,5 mm (4,79 mm) ähnlich: Das bewertete Maximum liegt am inneren Rand der
+  erlaubten Zone und wandert mit ihr. Der Wert hängt damit stark von der Zone ab, nicht nur von der Diskretisierung.
+  Bei 3 mm sitzt das Produktmaximum 60 mm vom Lager entfernt (Lagenzone 12,1 mm), also auf einem Ort ohne
+  Lasteinleitung; dort ist die Vorschrift nicht mit dem Netz vergleichbar.
+- Die Orte stimmen zwischen Voxel (16,5 / 7,5 / 60,5) und Netz (Ort des Maximums im Netznachweis) **nicht
+  geprüft**; hier nicht verglichen, weil die Netzorte nicht in der JSONL stehen.
+
+### (d) Lagerzone und Last: Voxelauswahl gegen STL-Facettenregel und Nennfläche
+
+STL-Facettenregel (Mittelpunkt höchstens 0,5 mm von der Auswahl) auf die Dreiecke der STL angewandt: Lager 1 729
+Facetten, 424 Eckpunkte, **350,0 mm²**; Lager 2 549 Facetten, 325 Eckpunkte, **274,1 mm²**; Kraft 3.005 Facetten,
+1.588 Eckpunkte, **1.214,0 mm²**. Nennflächen (Zylinder): 392,7 / 392,7 / 1.178,1 mm². Die STL-Facettenregel
+erfasst also **89,1 %** (Lager 1), **69,8 %** (Lager 2) und 103,0 % (Kraft) der Nennfläche; die Zahlen sind
+unabhängig von h. Voxelfläche = freiliegende Elementflächen mit allen vier Knoten in der Auswahl. Spalte „Knoten“ =
+alle Auswahlknoten / davon an der Oberfläche.
+
+| h (mm) | Auswahl | Knoten alle / Oberfläche | Voxelfläche (mm²) | gegen STL-Facettenregel | gegen Nennfläche | größter Abstand eines Auswahlknotens zur Fläche (mm) |
+|---|---|---|---:|---:|---:|---:|
+| 3 | Lager 1 | 76 / 62 | 387,0 | +10,6 % | −1,5 % | 2,50 |
+| 3 | Lager 2 | 71 / 64 | 423,0 | +54,4 % | +7,7 % | 2,50 |
+| 3 | Kraft | 249 / 200 | 1.341,0 | +10,5 % | +13,8 % | 1,99 |
+| 2 | Lager 1 | 226 / 147 | 484,0 | +38,3 % | +23,2 % | 1,97 |
+| 2 | Lager 2 | 143 / 121 | 392,0 | +43,0 % | −0,2 % | 1,62 |
+| 2 | Kraft | 567 / 454 | 1.560,0 | +28,5 % | +32,4 % | 1,93 |
+| 1,5 | Lager 1 | 312 / 231 | 432,0 | +23,4 % | +10,0 % | 1,50 |
+| 1,5 | Lager 2 | 259 / 182 | 346,5 | +26,4 % | −11,8 % | 1,41 |
+| 1,5 | Kraft | 846 / 700 | 1.467,0 | +20,8 % | +24,5 % | 1,50 |
+| 1,25 | Lager 1 | 387 / 303 | 403,1 | +15,2 % | +2,7 % | 1,25 |
+| 1,25 | Lager 2 | 339 / 264 | 357,8 | +30,6 % | −8,9 % | 1,25 |
+| 1,25 | Kraft | 1.041 / 1.009 | 1.487,5 | +22,5 % | +26,3 % | 1,25 |
+| 1 | Lager 1 | 631 / 433 | 383,0 | +9,4 % | −2,5 % | 0,66 |
+| 1 | Lager 2 | 517 / 373 | 329,0 | +20,1 % | −16,2 % | 0,66 |
+| 1 | Kraft | 2.068 / 1.508 | 1.434,0 | +18,1 % | +21,7 % | 0,99 |
+
+**Gemessen:**
+
+- **Die Voxelfläche ist an jedem h und bei jeder Auswahl größer als die STL-Facettenregel** (+9 bis +54 %; bei 1 mm
+  +9,4 % Lager 1, +20,1 % Lager 2, +18,1 % Kraft). Gegen die Nennfläche liegt sie bei den Lagern mal darüber, mal
+  darunter (−16 bis +23 %), bei der Kraft stets darüber (+14 bis +32 %).
+- Die Fläche ist wie c **nicht monoton in h** (Lager 1: 387 / 484 / 432 / 403 / 383 mm²), weil die Lage des Rasters
+  zur Rundung entscheidet.
+- Die Facettenregel erfasst bei Lager 2 nur 70 % der Nennfläche (274 von 393 mm²) und bei Lager 1 89 %: der
+  Verdacht aus der Frage bestätigt sich **zahlenmäßig**; warum (Teilfläche der Bohrung von der Geometrie
+  geschnitten, Auswahl der Facetten, Tessellierung) ist **nicht geprüft**.
+- Die Voxelauswahl klemmt **auch Innenknoten**: bei 1 mm 631 − 433 = 198 Knoten (Lager 1) und 517 − 373 = 144
+  (Lager 2), also 31 % bzw. 28 % der Auswahlknoten, bis zu 0,66 mm unter der Fläche. Die STL-Eckpunkte der
+  Facettenregel sind 424 (Lager 1) und 325 (Lager 2) Knoten, die Voxel-Oberflächenknoten 433 und 373.
+
+**Was daraus für die Steifigkeit der Lagerung folgt (Schluss aus früheren Messungen, nicht neu gemessen):** Im
+Abschnitt „Lagerregel, eigenes Gitter-Netz und Verkaufsfrage“ (31.10.2026, `spikes/rand_regel_vergleich.py`) lag c
+auf fTetWild 3 mm bei 8,460 (alle Knoten im Band 1 mm, also mit Innenknoten) gegen 8,974 (nur Randknoten, 1 mm),
+9,076 (nur Randknoten, 0,3 mm) und 9,040 (Facettenregel 0,5 mm), also bis −6,4 % durch das Klemmen von Innenknoten
+und −0,7 % durch ein breiteres Randband. Eine Lagerauswahl mit mehr geklemmten Knoten macht das Modell steifer;
+das Vorzeichen stimmt mit der Lücke überein. Die Voxelauswahl klemmt weniger Innenknoten als die damalige
+Programmregel (Tiefe 0,66 mm gegen 1 mm P2-Band), die Größenordnung des Effekts ist hier **nicht gemessen**.
+
+### (e) Zeit und Speicher je h (Planung)
+
+Spike mit `--schlank`; Zeiten des Kindprozesses je h (Binärzeile; die Zeilen Teilvolumen und Lagerzone laufen im
+selben Prozess und sind in „Prozess“ enthalten).
+
+| h (mm) | Freiheitsgrade | Aufbau mit Voxelisierung (s) | Operator (s) | Lösen (s) | Rechnung gesamt (s) | Prozess gesamt (s) | Spitze Arbeitssatz Kind (GB) | Systemlast max. (GB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 54.432 | 7,3 | 0,4 | 1,7 | 9,4 | 17,6 | 0,67 | 9,0 |
+| 2 | 155.472 | 11,2 | 1,2 | 4,5 | 16,9 | 35,2 | 1,25 | 9,7 |
+| 1,5 | 330.720 | 16,6 | 2,4 | 12,1 | 31,1 | 68,6 | 2,26 | 10,3 |
+| 1,25 | 539.028 | 22,7 | 4,0 | 18,1 | 44,9 | 97,7 | 3,47 | 11,5 |
+| 1 | 1.009.008 | 33,7 | 7,7 | 33,9 | 75,5 | 167,8 | 6,25 | 14,3 |
+
+Die ganze Serie lief unter 7 Minuten (Summe der Prozesszeiten 387 s), Wächter nicht ausgelöst, Grundlast 8,2 bis
+8,4 GB. Bei 1 mm bleibt die Systemlast mit 14,3 GB unter der Grenze 21 GB.
+
+### (f) Trennung der Ursachen
+
+Alle Rechnungen hier sind **[A]**-Rechnungen auf den gemessenen Zahlen.
+
+1. **Volumen (Treppenstufen).** Fehlen dem Voxelmodell x % Volumen und ist die Steifigkeit ∝ Volumen, rechnet es
+   rund x % zu weich (c zu groß). Das Voxelmodell rechnet aber **steifer** als das Netz; das fehlende Volumen
+   (1 mm: 0,11 %) wirkt der Lücke also entgegen: skaliert auf das STL-Volumen wächst sie von −3,38 auf −3,49 %
+   (bei Biegung, ∝ V³: −3,70 %). Die Treppenstufen erklären die Lücke bei 1 mm **nicht**, sie verdecken sie
+   um 0,1 bis 0,3 Punkte. Bei 1,5 mm (+2,43 % Volumen) wirkt das Volumen in die andere Richtung (zu viel Material,
+   zu steif): ein Teil der dortigen Lücke von −7,68 % (skaliert −5,44 %) ist Überschussvolumen.
+2. **Geometriequelle.** CAD eingesetzt / STL-Voxel / Dichtefeld bei 1 mm: 8,74 / 8,7344 / 8,7961. Spanne unter
+   1 %. Als Ursache der 3 % scheidet sie aus (soweit die Quellen das tragen: gleicher Entwurf, gleiche Rasterung).
+3. **Lager und Last (4).** Mehr Auswahlfläche an Lager 1 und 2 (+9 / +20 % gegen STL) und 28 bis 31 % Innenknoten
+   unter den geklemmten Knoten; aus der früheren Messung am Netz folgt, dass dieser Mechanismus c um mehrere
+   Prozent drücken *kann* (bis −6,4 % bei Innenknoten im 1-mm-Band). Das Vorzeichen passt; die Größe für diese
+   Voxelauswahl ist ungemessen.
+4. **Schublocking (2).** Voll integrierte H8 überschätzen die Biegesteifigkeit (Kragbalken-Test in
+   `docs/befunde.md`: −4,9 % bei 1.875 Freiheitsgraden gegen Timoshenko, −14 % bei 351). Das Vorzeichen passt zur
+   Lücke. Wie viel Biegung in diesem Bauteil steckt und wie viele Elemente über die Dicke liegen, ist hier **nicht
+   gemessen**.
+
+**Was die Daten nicht trennen:** Locking (2) und Lager/Last (4) gegeneinander, und beide gegen eine verbleibende
+Netzabhängigkeit der Referenz (c_Netz selbst hat +0,06 % Schritt zwischen den letzten beiden Netzen, ist aber ein
+Vernetzer; siehe dort). Außerdem lässt die nicht monotone Reihe offen, ob c bei h → 0 noch steigt (Spanne
+9,0008 bis 8,74 nach angenommener Ordnung 1 bis „keine“); die Reihe kann „Diskretisierung“ (Ordnung 1 mit
+Treppen) nicht von „bleibende Lücke“ unterscheiden.
+
+### Befund
+
+**Gemessen:**
+
+- Voxel-c (STL, binär, 1 mm) = 8,7344, −3,38 % gegen 9,0404; bei 1,25 mm −4,12 %. Volumen bei 1 mm −0,11 %
+  (zu wenig, also weicher als es sein müsste).
+- c(h) ist nicht monoton, Schwankungen bis 4 %; Richardson nicht belastbar.
+- Geometriequelle (CAD, STL, Dichtefeld) ändert c bei 1 mm um unter 1 %.
+- Teilvolumen schließt die Lücke nicht (−4,20 % bei 1 mm).
+- Auslastung bei Zone 4 mm: 0,0472 gegen 0,0493 (−4,2 %) bei 1 mm, monoton steigend mit feinerem h; Maximum an der
+  Zonengrenze (4,02 mm).
+- Lager: Voxelfläche stets größer als die STL-Facettenregel (+9 bis +54 %); 28 bis 31 % der geklemmten Knoten bei
+  1 mm sind Innenknoten; die Facettenregel erfasst bei Lager 2 nur 70 %, bei Lager 1 89 % der Nennfläche.
+
+**Antwort auf die Frage (Gewissheit):**
+
+- Die verbleibenden rund 3 % kommen bei 1 mm **nicht aus Volumen und Treppenstufen** (gemessen: 0,11 % *zu wenig*
+  Volumen, das macht das Modell weicher und die Lücke um 0,1 bis 0,3 Punkte größer, [A]-Rechnung) und **nicht aus
+  der Geometriequelle** (gemessen: unter 1 %).
+- Übrig bleiben Schublocking und Lager/Last. Beide haben das passende Vorzeichen; **welcher Anteil von
+  welchem stammt, ist nicht gemessen**. Der Lagerzonenbefund (Innenknoten, größere Fläche) und die Frühmessung am
+  Netz (bis −6,4 % durch Innenknoten) machen Lager/Last zum **am wenigsten geprüften und am leichtesten prüfbaren**
+  Kandidaten.
+- Dass die Lücke bei h → 0 bleibt, ist **nicht gezeigt**: mit Ordnung 1 wäre sie fast weg (−0,44 %), mit Ordnung 2
+  bleiben −2,1 %. Die Reihe entscheidet das nicht.
+
+**Offen:** Wie die Auslastungs-Orte von Voxel und Netz zueinander liegen (Netzorte fehlen in der JSONL); ob die
+Facettenregel bei Lager 2 die Nennfläche zu Recht nur zu 70 % erfasst oder die Bohrung dort geschnitten ist.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* alle Werte der Tabellen a bis e (JSONL des Laufs, Spike unverändert, STL-SHA-256 siehe
+   oben). *[A], bleiben stehen:* Steifigkeit ∝ Volumen bzw. ∝ Dicke³ (Rechnung f); Teilvolumen-Zeile als Anhaltspunkt;
+   Ordnung in der Richardson-Anpassung (nicht ableitbar); der Zusammenhang Lager-Innenknoten → c aus der
+   Frühmessung am Netz, nicht an diesem Voxelmodell gemessen. *Gilt nicht mehr unbesehen:* (i) Die Zeile „Voxel,
+   CAD eingesetzt: Auslastung 0,047, −15 %“ im Abschnitt „CalculiX-Referenz für den Nachweis am Netz“ verglich
+   0,047 (Lagenzone 4,5 mm) mit 0,0554 (Zone 3 mm); bei gleicher mm-Zone (4 mm) sind es −4,2 % bei 1 mm. (ii) Die
+   Deutung der c-Lücke als „Treppenfehler“ ist durch die Volumen- und Teilvolumenzeilen nicht gestützt; das
+   fehlende Volumen wirkt in die Gegenrichtung. (iii)
+   „Voxel-c 2,7 bis 3,3 % zu klein“: mit der STL als Quelle sind es −3,38 % bei 1 mm und −4,12 % bei 1,25 mm; c(h) ist
+   nicht monoton, die Einzelzahl trägt keine Konvergenzaussage.
+2. **Aufräumen.** Der Spike bleibt als Reproduktionsmessung (sein Befund wird hier zitiert). Es entstand kein
+   toter Code. Keine zweite Herleitung. Scratchpad-Dateien (JSONL, Auswerteskripte) gehen verloren, die Zahlen
+   stehen hier.
+3. **Optimierung.** Keine (nichts geändert; die Laufzeiten stehen in e).
+4. **Richtigkeit.** Spike lief unverändert, ein Lauf, keine Abbrüche, Systemlast unter der Grenze. Alle Zahlen aus
+   der JSONL, abgeleitete Spalten gerechnet und gekennzeichnet. `ruff` und `pytest` nicht neu gelaufen, weil kein Code
+   geändert wurde. Keine Konzeptänderung.
+
+### Vorgemerkt (nächste Messschritte, nichts umgesetzt)
+
+- (a) Voxel-c bei 1 mm mit Lager nur auf **Oberflächenknoten** (Innenknoten nicht klemmen) und mit Last/Lager
+  fester Fläche: Δc misst den Lageranteil direkt (Spike-Schalter, kleiner Eingriff).
+- (b) Dieselbe Reihe mit verschobenem Raster (Ursprung um h/2 oder h/3 versetzt) bei 1 und 1,25 mm: schätzt die
+  Streuung durch die Rasterlage und zeigt, ob die Nichtmonotonie davon stammt.
+- (c) Locking am Bauteil: Voxel gegen Hexaeder mit selektiv reduzierter Integration (Spike) oder das Tetraedernetz
+  mit den Voxelknoten als Lager; nur wenn (a) die Lücke nicht schließt.
+- (d) h = 0,8 mm (Rechnung allein, ohne Optimierung; die Spitze 9,7 GB bei schlankem Muster ist aus dem
+  Abschnitt „Feinste Voxelgröße“ bekannt): zeigt, ob c noch steigt. Der Spike lehnt h unter 1 mm ab, bräuchte also
+  eine Änderung.
