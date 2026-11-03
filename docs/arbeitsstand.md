@@ -6102,3 +6102,156 @@ erodiertes Feld nur für die Ankerrolle; Stütz, Spanne und das äußere smin bl
    Spike-Teile siehe oben; Unterklasse des Überhangfilters gegen das Produkt bitgleich bei η_a = 0,5.
    `python -m pytest` nicht gelaufen (Produktcode unverändert). Durchsicht gegen die Quellen: Gl. 13/14 von
    Fernández wie gelesen umgesetzt; der Zhou-Indikator nur xy-Gradient (eigene Wahl, weil d_min in xy gilt).
+
+## Feinste Voxelgröße der Optimierung (Messung, 03.11.2026)
+
+Frage: Wie fein kann die Optimierung auf diesem Rechner rechnen (24 GB RAM, Windows)? Gemessen am Beispielbauteil
+(`Test 1.step`, Konfiguration des 1-mm-Laufs, nur `voxelgroesse_mm` ersetzt). Spike `spikes/feinste_voxel.py`,
+Umgebung `so`. Er rechnet den Produktpfad `fuehre_lauf_aus` mit den Argumenten von `projekt.rechne_projekt`
+(Festigkeitsbedingung, Warmstart, Suchtoleranz und Löser auf den Voreinstellungen, also Mehrgitter), Messpunkte aus
+`iteration_profil.py`. Je Voxelkante ein eigener Prozess, nacheinander, Rechner sonst ruhig. Ein Elternprozess
+fragt alle 0,5 s den Arbeitssatz des Kindes und den belegten Systemspeicher ab (psutil) und beendet das Kind bei
+Arbeitssatz > 21 GB oder System > 22 GB. Die Speicherspitze ist `PeakWorkingSetSize` des Prozesses
+(GetProcessMemoryInfo über psutil `peak_wset`), nicht die Summe der gezählten Felder. **Vor jedem Lauf waren
+schon 7,8 bis 8,3 GB des Systems belegt** (andere Programme). Der Prozess hatte also nur rund 14 GB bis zur
+Abbruchgrenze.
+
+### Ergebnis im Produktpfad
+
+| h [mm] | Elemente | Freiheitsgrade | Aufbau [s] | Iteration [s] | Speicherspitze [GB] | Rückfälle | Ausgang |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 1,0 | 318.087 | 1.009.008 | 3,8 + 36,6 | 23,7 / 20,8 | **14,18** (System 21,3 bis 21,8) | 0 | läuft, knapp |
+| 0,9 | 438.600 | 1.383.561 | 4,2 + – | – | > 14,26 | – | abgebrochen beim Aufbau des Operators, System 22,49 GB |
+| 0,8 | 623.424 | 1.955.520 | 5,2 + – | – | > 14,59 | – | abgebrochen beim Aufbau des Operators, System 22,47 GB |
+
+Aufbau = Konfiguration und Aufgabe (Voxelisierung) + alles vor der ersten Iteration in `fuehre_lauf_aus`
+(davon Operator 17,9 s). Iteration = erste / Mittel der Iterationen 2 bis 4 (Warmstart wie im Produkt).
+Mehrgitter-Aufbau bei 1 mm: Struktur 2,0 s einmalig, Hierarchie 2,7 s je Iteration; CG-Schritte Zustand 7/6/6/6,
+Adjungierte 5/5/4/4; 0 Rückfälle auf AMG.
+
+**Die Engstelle ist eine einmalige Speicherspitze im Aufbau des Operators.** `pym.AssembleGeneral(...,
+reuse_sparsity=True)` (pyMOTO 2.0.1, `modules/assembly.py`, Methode „manual“) baut das Nichtnullmuster über
+Felder der Form (ndof, 192) und (nel·24, 24) in int64; davon leben etwa sieben zugleich. Bei 1 mm: Spitze
+14,18 GB während des Operators, danach Arbeitssatz 2,45 GB. Die Iterationen selbst brauchen weit weniger.
+
+### Hinter der Engstelle (nur im Spike-Prozess, kein Produktcode)
+
+Um zu sehen, was danach kommt, hat der Spike zwei Schalter, die nur im eigenen Prozess wirken:
+
+- `--schlank`: `pym.AssembleGeneral` wird für den Operator durch eine Fassung ersetzt, die **dieselben** Felder
+  `indices`, `indptr`, `datamap`, `bcadd` geschlossen aus der Gitterstruktur rechnet, blockweise. `__call__` je
+  Iteration bleibt der von pyMOTO. Geprüft: `--pruefe` an fünf Gittern (1×1×1 bis 12×9×8, mit und ohne Lager),
+  alle Felder und die Matrix `np.array_equal`; Nachgiebigkeit der Iterationen bei 2 mm (3 Iterationen) und 1 mm
+  (4 Iterationen) bitgleich zum Original.
+- `--gc`: nach jeder Iteration `gc.collect()`. Ohne ihn wächst die Spitze in den Iterationen sägezahnförmig um
+  etwa 1,2 GB je Iteration (1 mm, 12 Iterationen: 6,0 → 7,2 → 8,4 → 9,5 GB, dann zurück auf 6,0), bis der
+  Garbage Collector der Python-Generation 2 läuft. Das spricht für Referenzzyklen, die große Felder festhalten
+  (**Ursache nicht gesucht** [A]).
+
+| h [mm] | Variante | Iteration [s] (1. / Mittel ab 2.) | Speicherspitze [GB] | Spitze wo | Ausgang |
+|---:|---|---:|---:|---|---|
+| 1,0 | schlank | 23,6 / 20,8 | 8,65 nach 4, 9,84 nach 12 Iterationen | Iterationen (Sägezahn) | läuft |
+| 1,0 | schlank + gc | 23,8 / 20,5 (n = 7) | **5,16**, ab Iteration 2 gleich | Iterationen | läuft |
+| 0,8 | schlank | 53,6 / 48,3 | > 14,0 | Iteration 3 (Sägezahn) | abgebrochen, System 22,03 GB |
+| 0,8 | schlank + gc | 53,9 / 47,8 | **9,74** | Iterationen; Struktur 8,96 | läuft, System max. 17,8 GB |
+| 0,6 | schlank + gc | – | > 15,29 | Mehrgitter-Struktur nach dem Operator (Operator allein 10,6 GB Spitze, 9,7 GB danach) | abgebrochen, System 23,33 GB |
+
+0,6 mm hat 1.413.764 Elemente und 4.389.120 Freiheitsgrade. 0,5 mm wurde nicht gerechnet, weil 0,6 mm schon mit
+beiden Schaltern nicht passt. Der Aufbau bei 0,8 mm (schlank + gc): Aufgabe 4,3 s, vor der Schleife 60,2 s
+(Operator 15,1 s, Struktur 3,8 s). Kein Rückfall auf AMG in allen Läufen.
+
+Posten je Iteration (Iteration 4, Sekunden):
+
+| Posten | 1 mm | 0,8 mm | Verhältnis (Elemente 1,96) |
+|---|---:|---:|---:|
+| Kette rückwärts (davon Brücke/Überhang) | 7,06 (6,91) | 19,07 (18,63) | 2,70 |
+| Kette vorwärts | 2,12 | 5,40 | 2,55 |
+| Mehrgitter-Hierarchie | 2,67 | 4,91 | 1,84 |
+| Lösen Zustand (CG-Schritte) | 3,42 (6) | 6,64 (6) | 1,94 |
+| Lösen Adjungierte (CG-Schritte) | 2,38 (4) | 4,55 (4) | 1,91 |
+| Festigkeit gesamt | 2,76 | 5,31 | 1,92 |
+| FE-Zusammenbau | 1,08 | 2,08 | 1,93 |
+| MMA | 1,40 | 3,04 | 2,17 |
+| Dichtefilter vorwärts + rückwärts | 0,17 | 0,52 | 3,1 |
+
+Der Überhangfilter (Brücken) wächst schneller als die Elementzahl; Löser, FE und Festigkeit wachsen linear.
+
+### Hochrechnung aus 1 mm gegen Messung
+
+Hochrechnung vorab: Elementzahl ~ h⁻³, Speicher und Zeit proportional zur Elementzahl.
+
+| h [mm] | Elemente hochgerechnet / gemessen | Spitze Produkt hochgerechnet / gemessen [GB] | Spitze schlank + gc hochgerechnet / gemessen [GB] | Iteration hochgerechnet / gemessen [s] |
+|---:|---:|---:|---:|---:|
+| 0,9 | 436.333 / 438.600 | 19,5 / Abbruch bei 14,3 | 7,1 / – | 28,7 / – |
+| 0,8 | 621.264 / 623.424 | 27,7 / Abbruch bei 14,6 | 10,1 / **9,74** | 40,6 / **47,8** (+18 %) |
+| 0,6 | 1.472.625 / 1.413.764 | 65,6 / – | 23,9 / Abbruch bei 15,3 | 96 / – |
+| 0,5 | 2.544.696 / – | 113 / – | 41 / – | 166 / – |
+
+- Elementzahl stimmt auf 1 bis 4 % (Rundung der Gitterabmessungen).
+- Speicher: Die proportionale Hochrechnung trifft 0,8 mm schlank + gc auf 4 %. Im Produktpfad liegt die Spitze
+  nach der Hochrechnung schon bei 0,9 mm über dem physischen Speicher (19,5 GB zu den 8 GB Grundlast).
+- Zeit: 0,8 mm kostet 18 % mehr als proportional, fast ganz durch den Überhangfilter (Faktor 2,7 statt 1,96).
+  Mit dem bei 0,8 mm gemessenen Exponenten (t ~ nel^1,24) wären es bei 0,6 mm etwa 131 s und bei 0,5 mm
+  etwa 270 s je Iteration (Hochrechnung).
+
+### Ganzer Lauf (150 Iterationen, Hochrechnung)
+
+- 1 mm im Produkt: 40 s Aufbau + 150 × 20,8 s ≈ 53 min. Der Arbeitsstand misst späte Iterationen um 20 bis
+  30 % teurer als frühe (Restprofil 22,8 → 27,1 s), also eher 60 bis 65 min.
+- 0,8 mm nur mit beiden Spike-Schaltern: 64 s Aufbau + 150 × 47,8 s ≈ 2,0 h, mit späten Iterationen
+  2,3 bis 2,6 h. Im Produkt läuft 0,8 mm nicht.
+
+### Harte Grenzen im Code (gelesen, nicht gemessen)
+
+- Indizes: Nichtnullmuster des Operators (pyMOTO `intT = int`, unter NumPy 2.5 int64), `Muster` und
+  `elementfreiheitsgrade` in `fem/mehrgitter.py` (ausdrücklich int64; Schlüssel `zeile·ndof + spalte` < ndof²
+  passt in int64 bis über 10⁹ Freiheitsgrade), `FEOperator` (`gesperrte_dofs`, `dofzuordnung` int64). Kein int32
+  im Optimierungspfad; int32 steht nur im Tetraederpfad (`tetoperator.py`, `ftetwild.py`).
+- SciPy nimmt int32-Indizes, solange nnz < 2³¹. Die Matrix hat etwa 81 Einträge je Freiheitsgrad; die Grenze
+  läge bei etwa 26 Mio. Freiheitsgraden (rund 0,34 mm an diesem Bauteil), und SciPy wechselt dort von selbst zu
+  int64. Ob pyAMG (nur im Rückfall) mit int64-Indizes rechnet, ist nicht geprüft [A].
+- `datamap` hat nel·576 Einträge (int64); über 2³¹ ab etwa 3,7 Mio. Elementen. Kein Zähler läuft vorher über.
+- `KLEINSTE_KANTE_MM = 0,1` in `ui/qt/fenster.py` begrenzt nur den Schieber; die Konfiguration erlaubt jede
+  positive Voxelgröße (`positive_zahl`). Nach oben warnt sie bei h > d_min/3 (hier 1 mm).
+- **Ergebnis: Der Speicher schlägt lange vor jeder Indexgrenze zu.**
+
+### Gemessen und angenommen
+
+Gemessen: alle Zeiten, Elementzahlen und Spitzen der Tabellen (je Variante ein Lauf, 4 Iterationen, bei 1 mm
+zusätzlich 8 und 12); Abbruchstelle und Systemlast bei 0,9, 0,8 und 0,6 mm; Bitgleichheit der schlanken Fassung
+(kleine Gitter, 2 mm und 1 mm über die Nachgiebigkeit). [A]:
+
+- Die Spitze hängt an der Grundlast des Rechners (hier 8 GB). Mit weniger Grundlast hätte 0,9 mm im Produkt
+  nach der Hochrechnung trotzdem 19,5 GB Spitze und wäre knapp.
+- Der Sägezahn wurde über 12 Iterationen gesehen (Höchstwert 9,5 bis 9,8 GB). Ob er über 150 Iterationen bei
+  rund 10 GB bleibt, ist nicht gemessen; ebenso nicht, ob späte Iterationen (p = 3, β = 16) mehr Speicher brauchen.
+- Ursache des Sägezahns: Referenzzyklen [A], nicht gesucht.
+- 150-Iterationen-Zeiten sind Hochrechnungen aus den ersten 4 Iterationen.
+- Die Abfrage alle 0,5 s kann kurze Spitzen des Arbeitssatzes verfehlen; maßgeblich ist `peak_wset`.
+- Der Planer (`optimize/planer.py`) rechnet Speicher aus den gezählten Löserfeldern; die Aufbauspitze von
+  pyMOTO zählt er nicht mit (gelesen, nicht nachgerechnet).
+
+### Was daraus folgt (Vorschläge, nichts umgesetzt)
+
+1. Nichtnullmuster des Operators ohne die pyMOTO-Spitze bauen (die geprüfte Fassung aus dem Spike oder `Muster`
+   aus `fem/mehrgitter.py` blockweise): senkt die Spitze bei 1 mm von 14,2 auf etwa 9,8 GB, bitgleich.
+2. Referenzzyklen der Iteration finden und brechen (oder `gc.collect()` je Iteration): senkt sie weiter auf
+   5,2 GB, ohne Zeitverlust (20,5 gegen 20,8 s).
+3. Mit beiden wird 0,8 mm möglich (9,7 GB). Für 0,6 mm reicht das nicht: Dort sind `datamap` (nel·576·8 Byte =
+   6,5 GB) und der Wertevektor gleicher Größe je Zusammenbau, dazu der Aufbau der Mehrgitter-Struktur, schon zu
+   groß. Dafür bräuchte es einen Zusammenbau ohne Feld je Elementeintrag (z. B. schablonenweise oder int32-Index).
+
+### Durchsicht
+
+1. **Analyse.** Neu ist nur ein Spike. Gemessen: Grenze im Produkt bei 1 mm, Engstelle Speicher im Aufbau des
+   Operators (pyMOTO), zweite Engstelle Sägezahn durch nicht eingesammelte Zyklen, Zeit bei 0,8 mm +18 % über
+   linear wegen des Überhangfilters. Nicht mehr unbesehen gültig: „~30 s je Iteration bei 1 mm“ (heute 20,8 s in
+   den frühen Iterationen, mit Mehrgitter und Brücke D); „Speicherdruck kein Faktor (9 bis 13 GB frei)“ aus dem
+   Restprofil gilt nur für die Iterationen, nicht für den Aufbau (dort 14,2 GB Spitze, System 21,8 GB).
+2. **Aufräumen.** Der Spike nutzt die Messpunkte von `iteration_profil.py`, statt sie zu kopieren. Die schlanke
+   Fassung steht nur im Spike. Rohdaten im Scratchpad gehen verloren, die Zahlen stehen hier.
+3. **Optimierung.** Keine (Messauftrag). Die zwei Hebel oben sind gemessen, aber nicht umgesetzt.
+4. **Richtigkeit.** `ruff check` und `ruff format --check` für den Spike sauber; schlanke Fassung gegen pyMOTO
+   bitgleich (siehe oben). `python -m pytest` nicht gelaufen (Produktcode unverändert). Durchsicht gegen die
+   Quelle: Speicherverhalten aus `pymoto/modules/assembly.py` gelesen und mit der Messung vereinbar
+   (7 × 1,5 GB ≈ 10,6 GB plus Kleinteile bei 1 mm).
