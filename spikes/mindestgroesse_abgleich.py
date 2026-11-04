@@ -33,6 +33,13 @@ Spike mit derselben Variante stammt, die Schranke V*_dil samt Zähler (Kennungss
 p und beta (beta bis `--beta-ende`). Einen Zwischenzustand um Iteration 50 erzeugt ein v0-Vorlauf:
 `--variante v0 --start grund --iterationen 50 --festigkeit mittel`.
 
+Schranke nachstellen (nur b1/b1n): `--schranke-anfang WERT` setzt V*_dil beim ersten Aufruf auf
+WERT statt nach Gl. 13, `--schranke-halten-bis ITERATION` führt V*_dil vor dieser Iteration nicht
+nach (der Aufrufzähler und damit der Takt 10 laufen weiter). So lässt sich im Vollauf die
+Stauchung des Abgleichs nachstellen (V*_dil 0,6562 aus dem v0-Zustand bei Iteration 50, in
+Iteration 60 nach Gl. 13 auf 0,5557). Beide Werte stehen im Kennungsschlüssel `abgleich`; eine
+Fortsetzung muss dieselben angeben. Ohne die Optionen verhält sich der Spike wie zuvor.
+
 Je Lauf ein **Kindprozess**; der Elternprozess fragt alle 0,5 s den belegten Systemspeicher ab
 (ctypes `GlobalMemoryStatusEx`, aus `voxel_gegen_netz.py`) und beendet das Kind über
 `GRENZE_SYSTEM_GB`. `--schlank` und `--gc` wie in `feinste_voxel.py` (nur im Kindprozess).
@@ -112,8 +119,26 @@ class Einstellung:
     checkpoint_alle: int  # 0: nur am Ende
     gc: bool = False
     netz_ende: bool = True
+    schranke_anfang: float | None = None  # None: Gl. 13 schon beim ersten Aufruf
+    schranke_halten_bis: int | None = None  # None: keine Haltephase
 
     def __post_init__(self) -> None:
+        if self.variante == "v0" and (
+            self.schranke_anfang is not None or self.schranke_halten_bis is not None
+        ):
+            raise ValueError(
+                "v0 hat keine Schranke V*_dil; --schranke-anfang und --schranke-halten-bis "
+                "nur mit b1/b1n."
+            )
+        if self.schranke_anfang is not None and not 0.0 < self.schranke_anfang <= 1.0:
+            raise ValueError(
+                f"--schranke-anfang muss in (0, 1] liegen, angegeben ist {self.schranke_anfang}."
+            )
+        if self.schranke_halten_bis is not None and self.schranke_halten_bis < 0:
+            raise ValueError(
+                "--schranke-halten-bis darf nicht negativ sein, angegeben ist "
+                f"{self.schranke_halten_bis}."
+            )
         if self.variante not in VARIANTEN:
             raise ValueError(f"Unbekannte Variante '{self.variante}', zur Wahl: {VARIANTEN}.")
         if self.festigkeit not in FESTIGKEITEN:
@@ -193,14 +218,50 @@ def _abgleich_klasse():
     _, robust = mv._robuste_klasse()
 
     class AbgleichFunktionale(robust):
-        def __init__(self, *args, dil_ohne, naeherung: bool, festigkeit_an: str, **kwargs):
+        def __init__(
+            self,
+            *args,
+            dil_ohne,
+            naeherung: bool,
+            festigkeit_an: str,
+            schranke_anfang: float | None = None,
+            schranke_halten_bis: int | None = None,
+            **kwargs,
+        ):
             super().__init__(*args, **kwargs)
             self.dil_ohne = dil_ohne
             self.naeherung = bool(naeherung)
             self.festigkeit_an = festigkeit_an
+            self.schranke_anfang = schranke_anfang
+            self.schranke_halten_bis = schranke_halten_bis
+            # Iteration der nächsten Auswertung mit `nachfuehren`; setzt `fahre` (Start und
+            # Rückmeldung), nur für `schranke_halten_bis` gebraucht.
+            self.iteration: int | None = None
             # Warmstart der zweiten FE-Lösung (nur `mittel`); nicht im Checkpoint.
             self._warm_mitte = Warmstart() if self.warmstart is not None else None
             self.zuletzt: dict[str, Any] = {}
+
+        def _skala(self, v_dil: float, v_int: float, nachfuehren: bool) -> float:
+            """Gl. 13 aus dem Vorschlag, wahlweise mit Anfangswert und Haltephase der Schranke.
+
+            `schranke_anfang`: Der erste Aufruf setzt V*_dil auf diesen Wert statt nach Gl. 13.
+            `schranke_halten_bis`: Vor dieser Iteration wird V*_dil nicht nachgeführt; ab ihr im
+            gewohnten Takt (erster Taktschritt ab der Iteration setzt den Wert nach Gl. 13).
+            Der Aufrufzähler läuft in beiden Fällen weiter, der Takt bleibt also derselbe.
+            Ohne beide Angaben genau `super()._skala`.
+            """
+            if nachfuehren:
+                if self.schranke_dil is None and self.schranke_anfang is not None:
+                    self.schranke_dil = float(self.schranke_anfang)
+                    self.aufrufe += 1
+                    return self.ziel / self.schranke_dil
+                if self.schranke_dil is not None and self.schranke_halten_bis is not None:
+                    if self.iteration is None:
+                        raise RuntimeError("Die Iteration für --schranke-halten-bis fehlt.")
+                    if self.iteration < self.schranke_halten_bis:
+                        self.aufrufe += 1
+                        return self.ziel / self.schranke_dil
+            return super()._skala(v_dil, v_int, nachfuehren)
 
         def _fest(self, dichte, kraefte, p, nachfuehren, loeser, loesungen):
             if isinstance(loeser, Mitschrift):
@@ -345,6 +406,8 @@ def baue_funktionale_variante(
         dil_ohne=dil_ohne,
         naeherung=e.variante == "b1n",
         festigkeit_an=e.festigkeit,
+        schranke_anfang=e.schranke_anfang,
+        schranke_halten_bis=e.schranke_halten_bis,
     )
 
 
@@ -423,8 +486,18 @@ def fahre(aufbau: Aufbau, e: Einstellung, start: Start, ausgabe: Path) -> list[d
     fortgesetzt = bool(robust and start.abgleich and start.abgleich.get("variante") == e.variante)
     if fortgesetzt:
         assert start.abgleich is not None
+        # Anfangswert und Haltephase gehören zum Lauf; eine Fortsetzung muss dieselben haben.
+        for schluessel in ("schranke_anfang", "schranke_halten_bis"):
+            alt, neu = start.abgleich.get(schluessel), getattr(e, schluessel)
+            if alt != neu:
+                raise ValueError(
+                    f"Der Checkpoint stammt aus einem Lauf mit {schluessel} = {alt}, "
+                    f"angegeben ist {neu}; für die Fortsetzung denselben Wert angeben."
+                )
         f.schranke_dil = start.abgleich["schranke_dil"]
         f.aufrufe = int(start.abgleich["aufrufe"])
+    if robust:
+        f.iteration = start.iteration
     letzte = _mitschreiben(f)
     g = aufgabe.gitter
     schreibe(
@@ -451,9 +524,16 @@ def fahre(aufbau: Aufbau, e: Einstellung, start: Start, ausgabe: Path) -> list[d
         "r_xy": e.r_xy,
         "beta_ende": e.beta_ende,
     }
+    if e.schranke_anfang is not None or e.schranke_halten_bis is not None:
+        # Nur mit den Optionen: ohne sie bleibt die Kennung wie bisher.
+        abgleich.update(
+            schranke_anfang=e.schranke_anfang, schranke_halten_bis=e.schranke_halten_bis
+        )
 
     def rueckmeldung(z) -> None:
         if robust:
+            # Die nächste Auswertung gehört zur Iteration z.iteration + 1 (Haltephase).
+            f.iteration = z.iteration + 1
             abgleich.update(schranke_dil=f.schranke_dil, aufrufe=f.aufrufe)
         # Wird vor dem Checkpoint dieser Iteration gerufen; die Kennung ist dasselbe Objekt.
         kennung[KENNUNG_ABGLEICH] = json.dumps(abgleich)
@@ -546,6 +626,8 @@ def _einstellung(args: argparse.Namespace) -> Einstellung:
         checkpoint_alle=int(args.checkpoint_alle),
         gc=bool(args.gc),
         netz_ende=not args.ohne_netz,
+        schranke_anfang=args.schranke_anfang,
+        schranke_halten_bis=args.schranke_halten_bis,
     )
 
 
@@ -781,6 +863,26 @@ def main() -> int:
     a.add_argument("--schlank", action="store_true")
     a.add_argument("--gc", action="store_true")
     a.add_argument("--ausgabe", type=Path, required=True)
+    a.add_argument(
+        "--schranke-anfang",
+        type=float,
+        default=None,
+        metavar="WERT",
+        help=(
+            "nur b1/b1n: V*_dil beim ersten Aufruf auf WERT statt ziel*V_dil/V_int (Gl. 13); "
+            "ohne Angabe wie bisher. Wirkt nicht, wenn die Schranke aus dem Checkpoint kommt."
+        ),
+    )
+    a.add_argument(
+        "--schranke-halten-bis",
+        type=int,
+        default=None,
+        metavar="ITERATION",
+        help=(
+            "nur b1/b1n: vor dieser Iteration (Zählung wie in abgleich.jsonl) V*_dil nicht "
+            "nachführen; ab ihr im Takt 10 nach Gl. 13. Ohne Angabe keine Haltephase."
+        ),
+    )
     a.add_argument("--kind", action="store_true", help=argparse.SUPPRESS)
     for befehl in ("pruefe", "gradient"):
         b = unter.add_parser(befehl)
