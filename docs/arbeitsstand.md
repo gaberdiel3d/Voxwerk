@@ -7081,3 +7081,235 @@ Spanne entfallen.
    gerechnet. Gegenprobe: `pruefe_festigkeit` liefert die Nachgiebigkeit der Stufe „mittel“ gleich dem `c_binaer` der
    JSONL (8,7384 / 9,3128 / 9,2670). `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Gradiententests
    des Spikes nicht erneut gelaufen. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht aus.
+
+## Mindestgröße: Vollauf b1n und R_xy = 3 mm bei 1 mm (Messung, 04.11.2026)
+
+Anlass: Der Nutzer hat nach „Mindestgröße: Abgleich von Variante B bei 1 mm“ (03.11.2026) entschieden, b1n einzubauen,
+und vorher zwei Prüfungen verlangt: (1) b1n als **Vollauf von Iteration 0** (der Abgleich war eine Fortsetzung ab
+Iteration 50; der Ausschlag nach der ersten Nachführung von V*_dil bei Iteration 60 war offen), (2) einen Lauf mit
+R_xy = 3 mm statt 5,12 mm (die Konzeptformel R_xy = d_min/0,59 soll danach mit Zahlen berichtigt werden). Spike
+`spikes/mindestgroesse_abgleich.py` (Commit 27d9ff2), **unverändert**; Produktcode und Konzept unverändert.
+Beispielbauteil `examples\.lauf_claude.yaml`, 1 mm, 270.525 aktive Elemente, Interpreter `so`. Die beiden Läufe liefen
+nacheinander als Hintergrundjob, nichts Schweres parallel. Die Speicherwache (21 GB System) hat nie ausgelöst, Rückfälle
+in beiden Läufen 0. Alle Zahlen stammen aus `abgleich.jsonl` je Lauf bzw. aus der Nachauswertung (`pruefe_festigkeit`,
+`schleifenauslastung`, Voxelvergleich) in Scratchpad-Skripten, nichts geschätzt.
+
+### Aufruf
+
+`--start grund` ist mit b1n und `--festigkeit ero` zulässig (abgelehnt wird nur v0 mit `ero`); ein v0-Vorlauf war nicht
+nötig.
+
+```powershell
+$py = "C:\Users\<user>\miniforge3\envs\so\python.exe"
+# (1) Vollauf b1n von Iteration 0, R_xy = 5,1213 mm (Produkt)
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1n --start grund --iterationen 150 --beta-ende 16 --festigkeit ero --zwischen 25 --schlank --gc --ausgabe "$sp\abgleich_voll"
+# (2) R_xy = 3 mm, Fortsetzung ab dem v0-Vorlauf (Iteration 50) wie im Abgleich
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1n --r-xy 3.0 --start "$sp\abgleich_1mm\vorlauf\checkpoint.npz" --iterationen 100 --beta-ende 16 --festigkeit ero --zwischen 25 --schlank --gc --ausgabe "$sp\abgleich_r3"
+```
+
+Schwellen 0,75 / 0,5 / 0,25, β-Ende 16 wie im Abgleich. Wandzeit: Vollauf 5.173 s (Schleife 4.987 s), R3 3.647 s
+(Schleife 3.478 s). Spitze Kind 6,93 GB bzw. 6,45 GB, System max 15,24 GB bzw. 15,29 GB, Grundlast vor dem Start 8,96 bzw.
+8,57 GB (Abgleich v0: 12,9 GB; die Zeiten von v0 sind darum nur eingeschränkt vergleichbar).
+
+### a) Vollauf b1n von Iteration 0 (R_xy = 5,12 mm)
+
+**Ausschläge.** Die Schleife hat p und β gestuft (β = 1, 2 ab It. 25, 4 ab It. 50, 8 ab It. 75, 16 ab It. 100). V*_dil
+wird alle 10 Iterationen nachgeführt. Die größten Ausschläge liegen bei den **β-Wechseln**, nicht bei den Nachführungen:
+
+| Iteration | Anlass | c vorher | c am Ausschlag | G | Abklingen |
+|---:|---|---:|---:|---:|---|
+| 25 | β 1 → 2 | 11,43 | 18,69 (It. 25), 25,80 (It. 26) | 0,19 | It. 29: 13,31; It. 30: 13,72; It. 35: 11,14 |
+| 50 | β 2 → 4, zugleich Nachführung (V*_dil 0,5403 → 0,5705) | 11,30 | **675,1** | **26,32** | It. 51: 21,4; It. 52: 13,6; It. 53: 12,4; rund 3 Iterationen |
+| 75 | β 4 → 8 | 11,60 | **272,3** | **14,94** | It. 76: 13,2 (G 0,11); It. 77: 12,05; rund 7 Iterationen |
+| 100 | β 8 → 16 | 11,36 | kein Ausschlag (11,19) | 0,07 | – |
+
+- G liegt nur in den Iterationen 50 und 75 über 1 (sonst höchstens 0,19).
+- Die Nachführungen bei It. 60, 70, 80, 90 usw. erzeugen **keinen** Ausschlag (c bei It. 60: 11,7; V*_dil 0,5705 →
+  0,5662). Der Ausschlag nach It. 60 im Abgleich entstand also nicht „bei jeder Nachführung“.
+- Dass der β-Wechsel die Ursache ist, folgt hier aus dem zeitlichen Zusammenfallen (drei von vier Wechseln, kein
+  Ausschlag bei It. 100). Ein Gegenversuch (β-Wechsel ohne Nachführung, kleinere Schritte) wurde nicht gemacht [A].
+- Im **Abgleichlauf** b1n (Fortsetzung ab Iteration 50, β = 4 vom ersten Schritt an) liegt schon die **erste
+  Iteration (It. 50) bei c = 1954,5 und G = 65,9**, It. 51: c = 101,4, G = 5,66. Das fehlt im alten Abschnitt (dort steht
+  nur der Ausschlag 183,86 bei It. 63 nach der Nachführung bei It. 60, G 5,26). Der Abgleichlauf R = 5,12 mm hat damit
+  G > 1 in den Iterationen 50, 51 und 63, c > 20 in 50, 51, 63, 64.
+
+**Verlauf Zwischenstände und Ende** (Schwelle 0,5; Ende mit Bisektionsschwelle 0,4831):
+
+| It. | c binär | Voxel ξ < 3 mm | dünne Voxel | Grau ξ |
+|---:|---:|---:|---:|---:|
+| 24 | 10,0642 | 2,077 % | 3.164 | 0,446 |
+| 49 | 8,9921 | 0,950 % | 1.507 | 0,209 |
+| 74 | 9,1168 | 0,930 % | 1.452 | 0,129 |
+| 99 | 9,1815 | 0,796 % | 1.232 | 0,059 |
+| 124 | 9,1692 | 0,744 % | 1.165 | 0,023 |
+| 150 (Ende) | 9,1502 | 0,712 % | 1.133 | 0,022 |
+
+Ende, Iteration 150: c Kette 9,1628, c binär 9,1502, V ξ 0,50040, Grau ξ 2,19 %, Grau ρ 3,05 %, Voxel ξ < 2,5 mm
+0,547 %, V_dil exakt 0,56968, V_dil ohne Überhangfilter 0,56798 (Abweichung −0,30 %), G 0,0746.
+**Netz unter 3 mm: 1,143 % der Fläche, 479 Stellen, Brücken 0.**
+
+**Vergleich** (Endwerte, 1 mm):
+
+| | v0 (Abgleich) | v0 (Produktlauf) | b1n Abgleich (ab It. 50) | **b1n Vollauf** |
+|---|---:|---:|---:|---:|
+| Netz < 3 mm | 0,717 % | 0,71 % | 0,0605 % | **1,143 %** |
+| Stellen | 365 | 371 | 43 | **479** |
+| Brücken | 1 | 1 | 0 | 0 |
+| Voxel ξ < 3 mm | 0,778 % | | 0,102 % | **0,712 %** |
+| dünne Voxel | 1.251 | | 202 | **1.133** |
+| c binär | 8,7384 | 8,74 | 9,2670 (+6,05 %) | **9,1502 (+4,71 %)** |
+| Grau ξ | 3,65 % | | 1,93 % | 2,19 % |
+
+- Der Vollauf liegt bei den dünnen Stellen auf dem Niveau von v0 und **nicht** auf dem des Abgleichs: Netzanteil 1,143 %
+  gegen 0,717 % (v0, +59 %) und 0,0605 % (Abgleich, das 18,9-fache); Stellen 479 gegen 365 (+31 %) und 43 (das
+  11,1-fache); Voxel ξ < 3 mm 0,712 % gegen 0,778 % (v0, −8,5 %) und 0,102 % (Abgleich).
+- Die Zahl dünner Voxel ist schon bei Iteration 49 hoch (1.507) und fällt dann nur langsam auf 1.133. Im Abgleich war sie
+  von Iteration 74 an durchgehend 175 bis 239; bei v0 (Abgleich) 1.012 bis 1.265.
+- Die Brücke ist auch im Vollauf weg (0).
+- Der Preis in c binär ist mit +4,71 % kleiner als im Abgleich (+6,05 %), die dünnen Stellen sind aber nicht beseitigt:
+  weniger Preis, weniger Wirkung.
+- Die Entwürfe unterscheiden sich stark: Gegenüber v0 sind 17,60 % der aktiven Voxel verschieden (47.608), IoU 0,699;
+  gegenüber dem Abgleich-b1n 15,41 % (41.689), IoU 0,732. (Abgleich-b1n gegen v0: 9,29 %, IoU 0,829.)
+- Das dilatierte Volumen am Ende ist in beiden gleich (V_dil exakt 0,5697 gegen 0,5679, V*_dil 0,5680 gegen 0,5677,
+  V ξ 0,5004 gegen 0,5001); die Strukturen sind trotzdem verschieden.
+
+**Rechenaufwand** (Vollauf, 150 Iterationen):
+
+| Fenster | s/It (Median) |
+|---|---:|
+| It. 0–9 | 22,6 |
+| It. 0–49 | 28,3 |
+| It. 50–149 | 25,5 |
+| It. 100–149 | 24,1 |
+| It. 140–149 | 23,4 |
+| alle 150 | 26,2 (Mittel 27,1; min 21,8; max 42,3) |
+
+CG-Schritte: Zustand Median 11 (max 26), Adjungierte Median 5 (max 18). Rückfälle 0. Spitze Kind 6,93 GB, System max
+15,24 GB. Zum Vergleich It. 50–149: v0 34,0 s, b1n-Abgleich 32,3 s (v0 mit höherer Grundlast gemessen). Die erste
+Zwischenbewertung (It. 24, grauer Entwurf, Voxelöffnung) dauerte 574 s, die späteren 76 bis 78 s; die Endbewertung mit
+Netz 166 s.
+
+**Festigkeit** (Nachauswertung am binarisierten Endentwurf, `pruefe_festigkeit`): Auslastung Stufe „mittel“ 0,0491
+(Element 252774, (16,5; 4,5; 60,5) mm), „niedrig“ 0,0558, „hoch“ 0,0477. `schleifenauslastung` grau 0,0551, binär 0,0519.
+Die Bedingung wirkt am Ende nirgends (G 0,0746; Auslastung weit unter 1). Sie war nur in den Iterationen 50 und 75
+transient über 1 (G 26,3 und 14,9).
+
+### b) R_xy = 3 mm (3 Voxel), Fortsetzung ab Iteration 50, b1n, ero
+
+| | v0 | b1n R = 5,12 mm | **b1n R = 3 mm** |
+|---|---:|---:|---:|
+| Netz < 3 mm | 0,717 % | 0,0605 % | **0,6202 %** |
+| Stellen | 365 | 43 | **307** |
+| Brücken | 1 | 0 | 0 |
+| Voxel ξ < 3 mm | 0,778 % | 0,102 % | **0,449 %** |
+| Voxel ξ < 2,5 mm | 0,719 % | 0,084 % | 0,390 % |
+| dünne Voxel | 1.251 | 202 | 699 |
+| c binär | 8,7384 | 9,2670 (+6,05 %) | **9,0035 (+3,03 %)** |
+| Grau ξ | 3,65 % | 1,93 % | 1,55 % |
+| Schwelle | 0,4776 | 0,4771 | 0,5000 |
+| s/It (Median, It. 50–149) | 34,0 | 32,3 | **29,8** |
+| s/It (It. 140–149) | 27,0 | 24,1 | 26,4 |
+| CG Zustand / adj. (Median, max) | 19 / 7 (27 / 22) | 19,5 / 8 (53 / 42) | 16,5 / 7 (54 / 35) |
+| Schleife `lauf_s` | 3.922 s | 3.861 s | 3.478 s |
+| Auslastung mittel (binär) | 0,0471 | 0,0526 | 0,0482 |
+| Auslastung niedrig (binär) | 0,0540 | 0,0586 | 0,0665 |
+| G am Ende | 0,0474 | 0,0668 | 0,0517 |
+
+Verlauf R = 3 mm (c binär / Voxel ξ < 3 mm / dünne Voxel; Schwelle 0,5): It. 74: 9,0095 / 0,398 % / 657; It. 99: 9,0280 /
+0,460 % / 734; It. 124: 9,0080 / 0,455 % / 706; Ende 9,0035 / 0,449 % / 699. Zum Vergleich: v0 8,8352 / 0,631 % / 1.012 →
+8,7384 / 0,778 % / 1.251; b1n R = 5,12: 9,1631 / 0,088 % / 175 → 9,2670 / 0,102 % / 202.
+
+- **R = 3 mm beseitigt die dünnen Stellen nicht**: Netzanteil 0,6202 % (v0 −13,5 %), Stellen 307 (v0 −15,9 %),
+  Voxel ξ < 3 mm −42 % gegen v0. Mit R = 5,12 mm sind es −91,6 % (Netz), −88,2 % (Stellen), −86,9 % (Voxel). Der
+  Netzanteil bei R = 3 mm ist das 10,3-fache, die Stellenzahl das 7,1-fache des Laufs mit R = 5,12 mm.
+- Die Brücke ist auch bei R = 3 mm weg (0).
+- R = 3 mm kostet weniger: c binär +3,03 % statt +6,05 % gegen v0; Median 29,8 s statt 32,3 s je Iteration (−7,7 %); im
+  eingeschwungenen Zustand (It. 140–149) dagegen 26,4 s gegen 24,1 s. CG-Schritte gleich oder etwas weniger.
+- Ausschlag in diesem Lauf: erster Schritt (It. 50) c = 20,87, G = 0,71; Nachführung bei It. 60 (V*_dil 0,6268 → 0,5447)
+  c = 8,92 → 22,52 bei It. 63 (G 0,515), um den Faktor 2,5. Beim Lauf mit R = 5,12 mm waren es 9,52 → 183,86 (G 5,26)
+  und 1954 im ersten Schritt. G blieb bei R = 3 mm unter 1.
+- Struktur: gegenüber v0 6,20 % der aktiven Voxel verschieden (16.773), IoU 0,883; gegenüber b1n R = 5,12 mm 7,35 %
+  (19.896), IoU 0,863; gegenüber dem Vollauf 15,86 % (42.899), IoU 0,726.
+- Auslastung „niedrig“ (Schub) hat bei R = 3 mm ihr Maximum an einer anderen Stelle ((136,5; 0,5; 48,5) mm, 0,0665) als
+  in v0 ((9,5; 12,5; 8,5) mm, 0,0540), b1n ((15,5; 7,5; 55,5) mm, 0,0586) und im Vollauf ((15,5; 8,5; 55,5) mm, 0,0558). Ursache nicht untersucht.
+- Die Verteilung der kleinsten Wanddicken ist aus der Prüfung **nicht** ablesbar; `abgleich.jsonl` enthält nur die
+  Anteile bei 3,0 und 2,5 mm und die Zahl dünner Voxel.
+- Antwort: R = 3 mm (3 Voxel) reicht in dieser Fortsetzung **nicht**. Ob ein Zwischenwert (z. B. 4 mm) genügt, ist nicht
+  gemessen.
+
+### c) Befund
+
+**Gemessen** (je ein Lauf, deterministisch):
+
+- Der Vollauf b1n von Iteration 0 erreicht die Qualität des Abgleichs-b1n **nicht**: Netz unter 3 mm 1,143 % / 479
+  Stellen gegen 0,0605 % / 43; auch v0 ist mit 0,717 % / 365 besser. c binär +4,71 % gegen v0 (Abgleich +6,05 %).
+  Die Brücke ist weg. Die Qualität, die der Abgleichslauf zeigte, ist daher **nicht** auf den Vollauf übertragbar.
+- Die Ausschläge liegen im Vollauf bei den β-Wechseln: It. 25 (c bis 25,8), It. 50 (c 675, G 26,3), It. 75 (c 272,
+  G 14,9), jeweils innerhalb weniger Iterationen abgeklungen (It. 50: 3, It. 75: 7, It. 25: c wieder bei 11,14 in It. 35); nicht bei den Nachführungen von V*_dil. Bei β 8 → 16 (It. 100)
+  kein Ausschlag.
+- Im Abgleichlauf (Start mit β = 4) war schon der erste Schritt bei c = 1954,5, G = 65,9 (mit R = 3 mm: 20,87, G 0,71).
+- R = 3 mm beseitigt die dünnen Stellen kaum (Netz 0,62 % / 307 gegen v0 0,717 % / 365), kostet aber nur +3,03 % in
+  c binär und ist im Median 7,7 % schneller als R = 5,12 mm.
+- Zeit je Iteration im Vollauf 26,2 s (Median), eingeschwungen 23,4 s, nicht langsamer als im Abgleich (24,1 s).
+
+**Was nicht mehr unbesehen gilt** (der alte Abschnitt „Mindestgröße: Abgleich von Variante B bei 1 mm“ bleibt
+unverändert):
+
+- „Die Übertragung auf Vollläufe von Iteration 0 an“ war dort als **[A]** vorgemerkt (Befund-Abschnitt, „[A], bleiben
+  stehen“). Sie ist für die Wirkung auf dünne Stellen **widerlegt**: Der Vollauf liefert 1,143 % / 479 statt 0,0605 % / 43.
+  Die Zeile „B wirkt bei 1 mm wie bei 2 mm: Netzanteil −86 % bzw. −92 %“ gilt nur für die **Fortsetzung ab dem
+  v0-Checkpoint**, nicht für den Vollauf.
+- „Die Ursache [des Ausschlags nach It. 60] ist wahrscheinlich die Fortsetzung eines Zustands mit 19 % Grauanteil …
+  ein Vollauf zeigt den Ausschlag womöglich nicht“: Im Vollauf gibt es **keinen** Ausschlag bei der Nachführung It. 60;
+  dafür gibt es Ausschläge bei den β-Wechseln (It. 25, 50, 75). Der Abgleichlauf hatte außerdem schon im ersten Schritt
+  c = 1954 / G = 65,9 (fehlt im alten Abschnitt).
+- „c binär +6,05 % (b1n)“ und „Netzanteil −91,6 %“ sind Werte der Fortsetzung; der Vollauf hat +4,71 % und +59 % gegen v0.
+- Offener Punkt R_xy im alten Abschnitt: **beantwortet für die Fortsetzung**: R = 3 mm wirkt kaum (siehe b). Die
+  Konzeptformel R_xy = d_min/0,59 (= 5,1 mm bei d_min = 3 mm) bleibt vorerst, weil der Vollauf selbst mit R = 5,12 mm die
+  dünnen Stellen nicht beseitigt; eine Berichtigung mit Zahl ist erst nach Klärung der Vollauf-Frage sinnvoll.
+- „Festigkeitsbedingung nirgends aktiv (G ≤ 0,067)“ gilt für die Endzustände. Zwischendurch war G in den
+  Ausschlägen über 1 (Vollauf It. 50, 75; Abgleich It. 50, 51, 63).
+
+**[A], bleiben stehen (nicht geprüft):**
+
+- **Hypothese zur Schranken-Initialisierung:** Im Abgleich war V*_dil am v0-Checkpoint auf 0,6562 gesetzt (R = 3 mm:
+  0,6268) und wurde bei It. 60 auf 0,5557 (0,5447) **gestaucht**; diese Stauchung hat im Abgleich möglicherweise die
+  dünnen Stellen beseitigt und zugleich den Ausschlag erzeugt. Im Vollauf war V*_dil von Anfang an eng (0,5516 bei
+  It. 0, danach 0,53 bis 0,58), es gab keine Stauchung. Gegen eine reine Schrankenwirkung spricht, dass das
+  dilatierte Volumen am Ende in beiden Läufen gleich ist (0,5697 gegen 0,5679). Ein Test (V*_dil im Vollauf zunächst
+  weit setzen und bei It. 60 stauchen) wurde **nicht** gemacht.
+- Ob die Ausschläge bei den β-Wechseln mit kleineren β-Stufen, einer Bewegungsgrenze nach dem Wechsel oder einer
+  Dämpfung vermieden werden, ist nicht untersucht (Vorschlag unten).
+- Ob die Ergebnisse (Vollauf 1,143 %, R = 3 mm 0,62 %) mit anderen Schwellen, β-Stufen oder R-Werten (z. B. 4 mm,
+  6 mm) anders ausfallen: nicht gemessen. Je Konfiguration ein Lauf; Signifikanz nicht geprüft.
+- Übertragbarkeit auf andere Bauteile; Zeiten von v0 bei höherer Grundlast.
+
+### d) Entscheidungsgrundlage für den Einbau (Vorschläge, nichts umgesetzt)
+
+- **Ausschlag:** Als Problem für b1n nur dort, wo die Festigkeitsbedingung bindet (G stieg auf 26 und 15). Vorschlag:
+  Warnung, wenn c eine Iteration lang um mehr als das Fünffache springt; am β-Wechsel kleinere Schritte (z. B. β ×
+  √2) oder die Bewegungsgrenze der MMA für ein bis zwei Iterationen verkleinern. Beides ungetestet; nur als Vorschlag.
+- **R_xy:** keine Änderung der Formel allein aus diesen Läufen. Gemessen: R = 5,12 mm wirkt in der Fortsetzung stark
+  (−92 % Netzanteil), R = 3 mm kaum (−14 %). Für den Vollauf sind beide ungenügend oder nicht gemessen.
+- **Offen vor dem Einbau von b1n:** (i) Warum die Fortsetzung viel besser abschneidet als der Vollauf (Test:
+  Schranken-Stauchung, siehe oben). (ii) Ob b1n im Vollauf mit größerem R, anderen Schwellen oder β-Stufen die
+  dünnen Stellen beseitigt. (iii) Ob ein Einbau als „Fortsetzung ab Zwischenzustand“ (zuerst v0, später b1n) ein
+  gangbarer Weg wäre; das ist ein Verfahren, das Zahlen aus dem Abgleich benutzt, im Vollauf aber nicht erprobt ist.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* alle Zahlen oben (abgleich.jsonl je Lauf, Nachauswertung). *[A], bleiben stehen:* die
+   Hypothese zur Schranken-Initialisierung, die Wirkung der β-Wechsel als Ursache, andere R-Werte, Schwellen und β-Stufen,
+   Signifikanz (ein Lauf je Konfiguration). *Gilt nicht mehr unbesehen:* die Übertragung des Abgleichs auf den Vollauf
+   (widerlegt für die dünnen Stellen), die Deutung des Ausschlags bei It. 60 und der erste Schritt c = 1954 im Abgleich
+   (siehe „Was nicht mehr unbesehen gilt“).
+2. **Aufräumen.** Spike unverändert, bleibt als Reproduktionsmessung (beide Läufe mit demselben Spike gemacht). Die
+   Scratchpad-Skripte (`auswerten_voll.py`, `nachauswertung_voll.py`, `zeige_it.py`, `zwischen_zeigen.py`,
+   `voll_r3.ps1`) und die Rohdaten unter `scratchpad\abgleich_voll` und `abgleich_r3` (JSONL, Checkpoints, `x_ende.npy`) gehen
+   verloren, die Zahlen stehen hier. Keine überholten Abschnitte geändert: der alte Abschnitt bleibt, dieser verweist
+   darauf.
+3. **Optimierung.** Keine (nichts geändert; Laufzeiten stehen oben).
+4. **Richtigkeit.** Spike und Produktcode unverändert; beide Läufe Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0. Alle Zahlen
+   aus den JSONL-Dateien bzw. aus `nachauswertung_voll.log`; Prozentwerte und Verhältnisse gerechnet (c binär gegen
+   v0 8,7384). `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Keine Konzeptänderung; die Berichtigung von
+   R_xy = d_min/0,59 steht weiter aus.
