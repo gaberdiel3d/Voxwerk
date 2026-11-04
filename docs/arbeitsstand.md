@@ -7680,3 +7680,246 @@ bei h = 1,5 mm zur Auflösungsfrage (Eignung des Gitters ungeprüft); (3) für d
 3. **Optimierung.** Keine (nichts geändert). Gemessen als Nebenbefund: Festigkeit ero +3,8 s je Iteration (22,4 → 26,2 s, Median, Vollauf 1 mm).
 4. **Richtigkeit.** Produktcode und Spike unverändert (`git diff --stat -- src spikes` leer); Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0. Zahlen aus den JSONL- und Logdateien; Prozentwerte und Verhältnisse gerechnet.
    `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
+
+## Mindestgröße: Anfangsschranke bei 1 mm und Vollauf bei 1,5 mm (Messung, 04.11.2026)
+
+Anlass: Der 1-mm-Vollauf b1n ab Iteration 0 beseitigt die dünnen Stellen nicht (Netz < 3 mm 1,236 % / 500 Stellen ohne Festigkeit, 1,143 % / 479 mit
+`ero`; v0 0,717 % / 365), obwohl die Fortsetzung ab dem v0-Zustand bei Iteration 50 sie beseitigt (Abgleich 0,0605 % / 43). Festigkeit ist als
+Ursache ausgeschlossen (Abschnitt „1-mm-Vollauf b1n ohne Festigkeit“). Zwei weitere Kandidaten wurden getrennt gemessen:
+
+- **S2, Schranken-Hypothese [A]:** Der Abgleich setzte V*_dil zunächst auf 0,6562 und stauchte bei Iteration 60 auf 0,5557. Test: Vollauf b1n mit derselben
+  Anfangsschranke 0,6562, ohne Nachführung bis Iteration 60, danach Gl. 13. **Das ist eine Näherung** an den Abgleich: der Abgleich startete die Stauchung aus
+  dem fertigen v0-Zustand (V_int 0,50, Iteration 50, Fortsetzung); hier entsteht der Zustand vor der Stauchung selbst, übervolumig (V_int 0,62 bis 0,64), und V*_dil landet
+  bei 0,5478 statt 0,5557 (siehe unten).
+- **S3, Auflösung [A]:** v0 und b1n bei h = 1,5 mm (R_xy = 5,12 mm = 3,4 Voxel; bei 2 mm 2,6 Voxel, bei 1 mm 5,1 Voxel).
+
+Spike `spikes/mindestgroesse_abgleich.py` (Commit 1af5996), **unverändert**; Produktcode und Konzept unverändert. Beispielbauteil `examples\.lauf_claude.yaml`,
+Interpreter `so`. Die drei Läufe liefen nacheinander als ein Hintergrundjob (S2 13:01 bis 14:12, S3a bis 14:35, S3b bis 14:55), die Speicherwache (21 GB System) hat nie
+ausgelöst (Systemspitze 17,2 GB bei S2, 15,3 GB bei S3a, 17,4 GB bei S3b; Grundlast 8,8 / 9,0 / 13,9 GB, bei S3b lief fremde Last mit), Rückfälle 0, Rückgabewert 0. Alle Zahlen
+stammen aus `abgleich.jsonl` je Lauf (Skripte im Scratchpad: `auswerten_voll_aus.py`, `tabelle_s23.py`, `iou_s23.py`, `energie.py`, `eignung_h.py`); nichts geschätzt.
+
+### Aufruf
+
+```powershell
+$py = "C:\Users\<user>\miniforge3\envs\so\python.exe"
+$sp = "C:\Users\<user>\AppData\Local\Temp\claude\e--Projekte-strukturoptimierer\8bdde739-ceab-430c-aacb-6bfb1d5e01b3\scratchpad"
+# S2
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1n --start grund --iterationen 150 --beta-ende 16 --festigkeit aus --zwischen 25 --schlank --gc --schranke-anfang 0.6562 --schranke-halten-bis 60 --ausgabe "$sp\schranke_voll"
+# S3a
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.5 --variante v0 --start grund --iterationen 150 --beta-ende 16 --festigkeit mittel --zwischen 25 --schlank --gc --ausgabe "$sp\h15_v0"
+# S3b
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.5 --variante b1n --start grund --iterationen 150 --beta-ende 16 --festigkeit aus --zwischen 25 --schlank --gc --ausgabe "$sp\h15_b1n"
+```
+
+Standard-R_xy (5,1213 mm), Schwellen 0,75 / 0,5 / 0,25, β-Stufung wie im Produkt. Das Gitter geht bei 1,5 mm formal auf (103 × 19 × 52 Elemente, 81.664 aktive, 1.700 feste,
+Lager und Lasten werden gebaut, kein Fehler); ob die **Aufgabe** dabei brauchbar bleibt, zeigt der nächste Unterabschnitt: sie bleibt es nicht.
+
+### S3: Vorbefund, h = 1,5 mm ist für dieses Beispielbauteil kein sauberer Messpunkt
+
+Beide 1,5-mm-Läufe (v0 und b1n) haben **c Kette 2735** (2 mm: rund 8,4; 1 mm: rund 9,2). c springt bei jeder Stufung von p (p 1,5 → 2,0 bei It. 20: 10,3 → 25,3;
+p 2,5 bei It. 30: 24,3 → 210,9; p 3,0 bei It. 40: 209,8 → 2737,5), nicht bei β, und bleibt dann bis zum Ende bei 2735. c binär ist 84.928 (beide Läufe).
+
+Untersucht (`energie.py`, `eignung_h.py`; Verschiebung am Endentwurf mit dem Produktoperator gelöst):
+
+| h | Gitter | c des Volldesigns (x = 1 auf allen aktiven Elementen, Kette mit β = 1) | Anteil der größten 50 Elemente an der Energie |
+|---|---|---:|---:|
+| 2,0 mm | 78 × 15 × 40 | 5,52 | 0,024 |
+| 1,75 mm | 89 × 17 × 45 | **3.550** | 0,976 |
+| **1,5 mm** | 103 × 19 × 52 | **2.732** | 0,975 |
+| 1,6 mm | 97 × 18 × 49 | 5,14 | 0,016 |
+| 1,4 mm | 111 × 20 × 56 | 5,40 | 0,013 |
+
+- Beim Endentwurf von S3a sitzen 97,4 % der Energie in den 50 energiereichsten Elementen, alle **aktiv** mit Entwurfsvariable x = 0,93 bis 0,99, aber **Kettenwert ρ = 0,005**.
+  Sie liegen bei x ≈ 131 und 139 mm, z ≈ 67 mm (Zeile iz = 45, y über die ganze Breite), in der untersten Zeile über einem Hohlraum und unmittelbar neben Lastknoten der Lastzone (Zylinder r = 7,5 mm um x = 135, z = 60 mm;
+  846 Lastknoten mit je 0,118 N). Lastknoten auf der Knotenebene z = 45 haben dort kein Element mit ρ > 0,005 als Nachbarn. Bei 2 mm liegt die größte Energie je Element bei 0,06 % der Summe und dort ist ρ = 1,005 (gemessen).
+- Weil auch das **Volldesign** (x = 1) bei 1,5 und 1,75 mm denselben Defekt zeigt, hängt er nicht vom Optimierer ab. Filter und Projektion lassen aus x = 1 wieder 1 werden und die Zonenmaske
+  setzt nur leere Elemente auf 0 (diese Elemente sind aktiv); übrig bleibt der Überhangfilter (45°, Brückenlänge 10 mm). **[A], durch Ausschluss geschlossen, nicht direkt gemessen (Kette ohne Überhangfilter nicht gerechnet):**
+  Der Überhangfilter setzt die unterste Zeile über dem Hohlraum bei 1,5 und 1,75 mm auf ≈ 0, die Last wird dann über Elemente der Dichte 0,005 (Steifigkeit rund 1e-7) eingeleitet.
+- Die Lasteinleitung ist damit **nicht gegen den Überhangfilter geschützt**; bei 1, 1,4, 1,6 und 2 mm bleibt der Fehler aus (Gründe nicht untersucht). Das ist ein Befund über die Aufgabe, kein Befund über b1n.
+
+Folgen für S3: Die Netz- und Voxelmaße der 1,5-mm-Läufe sind Messungen an Entwürfen, deren Nachgiebigkeit zu 97 % von 50 Elementen mit ρ = 0,005 bestimmt wird. Wie stark das den Rest des Entwurfs verformt
+(Skalierung von Ziel und Sensitivitäten), ist nicht untersucht. Die Zahlen stehen unten, sind aber **nicht als sauberer Messpunkt für „R in Voxeln“** zu lesen.
+
+### Ergebnis S2: Anfangsschranke 0,6562 mit Stauchung bei It. 60 (1 mm, Vollauf b1n ohne Festigkeit)
+
+Endwerte (Iteration 150) neben den Referenzen:
+
+| | v0 (Abgleich) | b1n Abgleich (ab It. 50) | b1n Vollauf ero | b1n Vollauf aus | **S2: b1n aus, Schranke 0,6562 bis It. 60** |
+|---|---:|---:|---:|---:|---:|
+| Netz < 3 mm | 0,717 % | 0,0605 % | 1,143 % | 1,236 % | **0,855 %** |
+| Stellen | 365 | 43 | 479 | 500 | **452** |
+| Brücken | 1 | 0 | 0 | 0 | 0 |
+| Voxel ξ < 3 mm | 0,778 % | 0,102 % | 0,712 % | 0,720 % | **0,718 %** |
+| Voxel ξ < 2,5 mm | 0,719 % | 0,084 % | 0,547 % | 0,552 % | **0,623 %** |
+| dünne Voxel | 1.251 | 202 | 1.133 | 1.117 | **1.122** |
+| c Kette | 8,7931 | 9,2688 | 9,1628 | 9,1675 | **9,3547** |
+| c binär | 8,7384 | 9,2670 (+6,05 %) | 9,1502 (+4,71 %) | 9,1617 (+4,84 %) | **9,3482 (+6,98 %)** |
+| V ξ | 0,49995 | 0,50010 | 0,50040 | 0,50036 | 0,50009 |
+| V_dil exakt / ohne Überhangfilter | – | 0,5679 / 0,5677 | 0,5697 / 0,5680 | 0,5696 / 0,5679 | 0,5704 / 0,5695 |
+| Grau ξ | 3,65 % | 1,93 % | 2,19 % | 2,17 % | 2,23 % |
+| Schwelle (Netz) | 0,4776 | 0,4771 | 0,4831 | 0,5000 | 0,5000 |
+| s/It (Median) | 34,0 | 32,3 | 26,2 | 22,4 | 23,1 |
+| CG Zustand Median (max) | 19 (27) | 19,5 (53) | 11 (26) | 10,5 (24) | 11 (25) |
+| IoU gegen v0 | 1 | 0,829 | 0,699 | 0,698 | 0,728 |
+| IoU gegen b1n Abgleich | 0,829 | 1 | 0,732 | 0,731 | 0,776 |
+| IoU gegen Vollauf aus | 0,698 | 0,731 | 0,991 (ero) | 1 | 0,810 |
+
+(Spalten v0 bis Vollauf aus aus den vorigen Abschnitten bzw. neu mit `tabelle_s23.py` aus den JSONL ausgelesen; Zeiten der Referenzen mit anderer Grundlast, nur grob vergleichbar. Wandzeit S2 4.194 s,
+Schleife 4.019 s, Netzprüfung 157 s, Spitze Kind 6,3 GB.)
+
+- Gegen den Vollauf aus (gleiche Einstellung ohne Schranken-Option): Netz −30,8 % (1,236 → 0,855 %), Stellen −9,6 % (500 → 452); gegen den Vollauf ero −25,2 % / −5,6 %. Gegen v0: +19,2 % / +23,8 %.
+  Gegen den Abgleich (0,0605 % / 43): das 14,1-fache / 10,5-fache. Die voxelbasierten Maße ändern sich nicht (ξ < 3 mm 0,720 → 0,718 %, dünne Voxel 1.117 → 1.122; ξ < 2,5 mm 0,552 → 0,623 %).
+- c binär +6,98 % gegen v0 (Vollauf aus +4,84 %, Abgleich +6,05 %), Grau ξ 2,23 %. Der Entwurf ist ein anderer (IoU gegen den Vollauf aus 0,810, gegen den Abgleich 0,776).
+
+Zwischenstände (Schwelle 0,5, Voxelöffnung; bis It. 60 liegt V_int bei 0,62 bis 0,64, die Zustände sind nicht mit den Vollläufen vergleichbar):
+
+| It. | c binär | Voxel ξ < 3 mm | dünne Voxel | Grau ξ | V ξ |
+|---:|---:|---:|---:|---:|---:|
+| 24 | 7,5356 | 0,378 % | 789 | 0,400 | 0,6335 |
+| 49 | 7,3146 | 0,419 % | 814 | 0,177 | 0,6235 |
+| 74 | 9,3711 | 0,805 % | 1.276 | 0,129 | 0,5053 |
+| 99 | 9,3870 | 0,762 % | 1.174 | 0,059 | 0,5000 |
+| 124 | 9,3581 | 0,728 % | 1.129 | 0,023 | 0,5002 |
+| 150 | 9,3482 | 0,718 % | 1.122 | 0,022 | 0,5001 |
+
+Im Vollauf aus waren es bei It. 74 / 99 / 124 1.424 / 1.288 / 1.199 dünne Voxel; hier 1.276 / 1.174 / 1.129. Der Abgleich erreichte 175 / 239 / 235 (bei It. 74 / 99 / 124).
+Die dünnen Voxel steigen von 814 (It. 49, V_int 0,62) auf 1.276 (It. 74, V_int 0,51): die Stauchung beseitigt sie nicht, sie nehmen bei der Rücknahme des Volumens zu (die Zustände haben verschiedenes Volumen, der Vergleich ist nur bedingt).
+
+**Verlauf von c** (Iteration für Iteration, V*_dil bis It. 59 gleich 0,6562):
+
+| It. | Anlass | c | V_int | V_dil (ohne Überhangfilter) | Grau ρ |
+|---:|---|---:|---:|---:|---:|
+| 24 | | 8,294 | 0,6335 | 0,6541 | 0,400 |
+| **25** | β 1 → 2 | 10,303 | 0,6392 | 0,6985 | 0,339 |
+| **26** | | **19,002** | 0,5658 | 0,6374 | 0,380 |
+| 27 | | 11,577 | 0,5685 | 0,6368 | 0,390 |
+| 49 | | 8,444 | 0,6235 | 0,6561 | 0,177 |
+| **50** | β 2 → 4 | **24,686** | 0,6245 | 0,6823 | 0,114 |
+| 51 | | 19,152 | 0,5930 | 0,6582 | 0,144 |
+| 52 | | 11,619 | 0,5816 | 0,6481 | 0,139 |
+| 59 | | 9,106 | 0,5985 | 0,6561 | 0,113 |
+| **60** | V*_dil 0,6562 → 0,5478 | 9,095 | 0,5988 | 0,6561 | 0,113 |
+| 61 | | 11,794 | 0,5693 | 0,6337 | 0,143 |
+| 62 | | 24,778 | 0,5282 | 0,6102 | 0,190 |
+| **63** | | **531,267** | 0,4603 | 0,5727 | 0,249 |
+| 64 | | 195,371 | **0,4213** | 0,5409 | 0,243 |
+| 65 | | 72,422 | 0,4463 | 0,5351 | 0,186 |
+| 66 | | 21,006 | 0,4595 | 0,5394 | 0,162 |
+| 67 | | 16,550 | 0,4701 | 0,5432 | 0,145 |
+| 70 | V*_dil → 0,5713 | 13,927 | 0,4783 | 0,5466 | 0,133 |
+| 74 | | 12,129 | 0,5053 | 0,5707 | 0,129 |
+| **75** | β 4 → 8 | 12,640 | 0,5057 | 0,5796 | 0,061 |
+| 99 | | 11,730 | 0,5000 | 0,5728 | 0,059 |
+| **100** | β 8 → 16 | 11,348 | 0,4998 | 0,5701 | 0,023 |
+
+- Der Ausschlag liegt **bei der Stauchung** (It. 63, c ×58,3 gegen c der Iteration 59), nicht bei den β-Wechseln: It. 25/26 ×2,29 (19,0), It. 50 ×2,92 (24,7), It. 75 ×1,06, It. 100 ×0,97. c > 20 in It. 50, 62, 63, 64, 65, 66.
+  V_int fällt dabei auf 0,4213 (It. 64) unter das Ziel und kehrt bis It. 73 auf 0,50 zurück. Bei den Stufungen von V*_dil danach (It. 70 bis 140) kein Ausschlag (×0,97 bis ×1,01).
+- Im Vollauf aus waren die Ausschläge an den β-Wechseln (×2,26 / ×59,7 / ×5,26 / ×0,98) bei It. 50 und 75 groß; **mit der weiten Schranke sind sie dort klein** (×2,92 / ×1,06), dafür kommt der Ausschlag bei der Stauchung. Die Größenordnung des Ausschlags (×58) ist dieselbe wie
+  beim β-Wechsel im Vollauf aus (×59,7); der Abgleich hatte c = 1954 im ersten Schritt (V*_dil gestaucht auf 0,5557, β = 4 vom ersten Schritt an).
+- V*_dil nach der Stauchung: 0,5478 (Gl. 13 aus V_dil 0,6561 und V_int 0,5988 bei It. 59/60), nicht 0,5557 wie im Abgleich. Die Näherung ist also nicht zielgenau; V*_dil läuft danach bis 0,5695 am Ende und V_dil exakt 0,5704.
+- Zeit je Iteration: 23,1 s (Median alle 150), 23,9 s ab It. 50; CG Zustand 11 (max 25); +2,8 % gegen den Vollauf aus (22,4 s; der aus-Lauf lief teils neben einem anderen Agenten).
+
+### Ergebnis S3: 1,5 mm (v0 und b1n), siehe den Vorbefund oben
+
+Endwerte (Iteration 150) neben den 2-mm- und 1-mm-Referenzen:
+
+| | 2 mm v0 aus | 2 mm b1n aus | 1,5 mm v0 (mittel) | **1,5 mm b1n (aus)** | 1 mm v0 | 1 mm b1n Vollauf aus |
+|---|---:|---:|---:|---:|---:|---:|
+| R_xy in Voxeln | 2,6 | 2,6 | 3,4 | 3,4 | 5,1 | 5,1 |
+| Netz < 3 mm | 1,020 % | 0,179 % | 1,0197 % | **2,3453 %** | 0,717 % | 1,236 % |
+| Stellen | 293 | 136 | 461 | **602** | 365 | 500 |
+| Brücken | 2 | 0 | 1 | 0 | 1 | 0 |
+| Voxel ξ < 3 mm | 1,223 % | 0,653 % | 0,712 % | **0,203 %** | 0,778 % | 0,720 % |
+| Voxel ξ < 2,5 mm | 1,166 % | 0,501 % | 0,712 % | 0,203 % | 0,719 % | 0,552 % |
+| dünne Voxel | 237 | 169 | 348 | **142** | 1.251 | 1.117 |
+| c Kette | 8,3934 | 8,8976 | 2735,29 | 2735,37 | – | 9,1675 |
+| c binär | 8,4592 | 8,5680 | 84.928,45 | 84.928,77 | 8,7384 | 9,1617 |
+| Grau ξ | 1,08 % | 4,80 % | 2,52 % | 1,93 % | 3,65 % | 2,17 % |
+| Schwelle (Netz) | – | – | 0,4847 | 0,4868 | 0,4776 | 0,5000 |
+| V_dil exakt / ohne | – | – | – | 0,5829 / 0,5810 | – | 0,5696 / 0,5679 |
+| s/It (Median) | 1,87 | 2,06 | 7,12 | 5,84 | 34,0 | 22,4 |
+| CG Zustand Median (max) | 7 (11) | 8 (15) | 14 (27) | 13 (24) | 19 (27) | 10,5 (24) |
+| Netz-Änderung b1n gegen v0 | | −82,5 % / −53,6 % Stellen | | **+130 % / +30,6 % Stellen** | | +72 % / +37 % Stellen |
+| Voxel ξ < 3 mm b1n gegen v0 | | −46,6 % | | **−71,5 %** | | −7,5 % |
+| dünne Voxel b1n gegen v0 | | −28,7 % | | **−59,2 %** | | −10,7 % |
+
+(2-mm-Werte aus dem Abschnitt „Ursachen der Abweichung im Vollauf“, L1b und L3; 1-mm-Werte aus den vorigen Abschnitten. Zeiten verschiedener Rechnerlast; 1,5 mm: Wandzeit v0 1.420 s,
+b1n 1.157 s; Spitze Kind je 2,27 GB; v0 mit Festigkeit `mittel` gerechnet, b1n ohne, die 1,28 s Unterschied je Iteration sind teils die Festigkeit. **Während S3b lief ich leichte Auswertungen und Einzellösungen
+(Energie, Lastknoten, Eignungsprüfung) auf demselben Rechner; die Zeit von S3b (und die Grundlast 13,9 GB) ist davon nicht frei.**)
+
+- **Die beiden Maße widersprechen sich bei 1,5 mm**: nach dem Netzmaß ist b1n **schlechter** als v0 (+130 % Fläche, +31 % Stellen, Brücken 0 gegen 1), nach den Voxelmaßen **besser** (ξ < 3 mm −71,5 %, dünne Voxel −59,2 %).
+  Bei 2 mm gehen beide in dieselbe Richtung (−82,5 % / −46,6 %), bei 1 mm Vollauf ebenfalls schwach gegensätzlich (Netz +72 %, Voxel −7,5 %).
+- Die Voxelmaße unterscheiden sich bei 1,5 mm kaum zwischen < 3 und < 2,5 mm (0,203 % beide, v0 0,712 % beide): bei h = 1,5 mm gibt es Wände von 1,5 und 3,0 mm, aber keine dazwischen; die Grenze 3,0 mm fällt
+  mit der Dicke einer **Zwei-Voxel-Wand** (2 × 1,5 mm) zusammen. Das Netzmaß (geglättete Fläche, Schwelle 0,4868) kann eine solche Wand knapp unter 3 mm erfassen. Das ist **[A]**, nicht getrennt gemessen
+  (Netz mit anderer Grenze, z. B. 2,9 mm, nicht erzeugt); es würde die +130 % ohne Widerspruch zu den Voxelmaßen erklären.
+- Verlauf von c: ohne Aussagekraft für die β-Wechsel (c ist bei beiden Läufen ab It. 40 ≈ 2737, Änderungen ×1,00); die Sprünge laufen mit p (siehe Vorbefund).
+  Dünne Voxel bei b1n gehen von 505 (It. 24) auf 142 zurück, bei v0 von 270 (It. 24) auf 362 (It. 124) und 348 (It. 150).
+- IoU der Endentwürfe v0 gegen b1n bei 1,5 mm: 0,777 (12,5 % der aktiven Elemente verschieden).
+
+### Befund
+
+**Gemessen** (je ein Lauf, deterministisch):
+
+1. **S2: Die weite Anfangsschranke mit Stauchung bei It. 60 beseitigt die dünnen Stellen im Vollauf nicht.** Netz < 3 mm 0,855 % / 452 Stellen gegen 1,236 % / 500 im Vollauf ohne Schranken-Option
+   (−31 % Fläche, −10 % Stellen) und gegen 0,0605 % / 43 im Abgleich (14-faches bzw. 10,5-faches). Die Voxelmaße (ξ < 3 mm 0,718 %, dünne Voxel 1.122) sind unverändert gegenüber dem Vollauf aus (0,720 %, 1.117).
+   Die Hypothese „die Stauchung der Schranke ist der Mechanismus“ ist **in dieser Form (weite Anfangsschranke 0,6562, Näherung, ohne den fertigen v0-Zustand) nicht bestätigt**.
+2. **Die Stauchung erzeugt einen eigenen Ausschlag** (c 531, ×58 bei It. 63; V_int bis 0,4213), und die dünnen Voxel steigen dabei von 814 auf 1.276. Dagegen sind die Ausschläge an den β-Wechseln It. 50 (×2,9) und 75 (×1,06) bei der weiten
+   Schranke klein, während sie im Vollauf aus ×59,7 und ×5,3 waren. Gemessen ist der Zusammenhang der Größe des Ausschlags mit dem Abstand zwischen V_dil und V*_dil; **[A]:** dass der Ausschlag dort entsteht, wo V_dil auf V*_dil zurückgeführt wird (β-Wechsel bei enger Schranke, Stauchung bei weiter), ist eine Deutung.
+3. **c binär** wird gegenüber dem Vollauf aus schlechter (+6,98 % statt +4,84 % gegen v0) und liegt in der Nähe des Abgleichs (+6,05 %), obwohl die dünnen Stellen nicht beseitigt sind: der c-Zuwachs des Abgleichs ist also nicht an die Beseitigung der dünnen Stellen gebunden (Deutung offen).
+4. **S3: h = 1,5 mm macht die Aufgabe für dieses Bauteil degeneriert** (c Kette 2735 statt rund 9; auch c des Volldesigns 2.732, bei 1,75 mm 3.550, bei 1,4 und 1,6 mm 5,4 und 5,1, bei 2 mm 5,5): 97,5 % der Energie in 50
+   Elementen mit x ≈ 0,95 und ρ = 0,005 in der untersten Zeile über einem Hohlraum neben den Lastknoten. Ursache nach Ausschluss der übrigen Stufen der Überhangfilter (nicht direkt gemessen, siehe [A]).
+5. **Auf dieser Grundlage (nicht sauber)**: b1n gegen v0 bei 1,5 mm: Netz +130 % / Stellen +31 %, aber ξ < 3 mm −71,5 %, dünne Voxel −59,2 %. Die Wirkung von b1n auf das Netzmaß ist bei 1,5 mm **nicht** die von 2 mm (−82,5 %); sie ist
+   auch nicht die schwache Wirkung des 1-mm-Vollaufs (+72 %): sie ist schlechter als beide. Nach dem Voxelmaß ξ < 3 mm ist die Wirkung bei 1,5 mm (−71,5 %) stärker als bei 2 mm (−46,6 %) und bei 1 mm (−7,5 %). Das Voxelmaß liefert also keinen monotonen Gang mit h.
+6. Rechenaufwand, Speicher: S2 23,1 s je Iteration (1 mm, 270.525 aktive Elemente), 1,5 mm 5,8 bis 7,1 s je Iteration (81.664 aktive Elemente); Spitze Kind 6,3 GB (S2), 2,3 GB (1,5 mm).
+
+**[A], bleiben stehen (nicht geprüft):**
+
+- **Mechanismus der guten Fortsetzung.** Übrig bleiben: das Entwurfsstadium bei It. 50 (der v0-Zustand hat bei It. 50 0,716 % und 1.119 dünne Voxel, b1n reduziert sie in 25 Iterationen auf 175; ein b1n-Zustand bei It. 49 hat
+  1.505 und kommt nicht mehr zurück), der erste Schritt der Fortsetzung mit c = 1954 bei β = 4, und die Frage, ob b1n überhaupt dünne Stellen **beseitigt**, die schon als gerundete, binäre Wände angelegt sind (Fortsetzung), aber nicht verhindert, dass sie in einer
+  grauen Entwurfsphase **entstehen** (Vollauf). Dazu passt: Die dünnen Voxel entstehen im Vollauf bei der Verfestigung (It. 24 bis 49: 3.164 → 1.505), nicht erst am Ende. Getrennt gemessen ist nichts davon. **Hybridlauf** ist der gezielte Test (unten).
+- **Netzmaß bei 1,5 mm** (Zwei-Voxel-Wand = 3,0 mm = Grenze), nicht getrennt.
+- **Überhangfilter als Ursache der Degeneration bei 1,5 und 1,75 mm** (nur durch Ausschluss), und ob dieselbe Unstetigkeit bei anderen Auswahlradien oder Bauteilen auftritt.
+- **Abhängigkeit der Wirkung von R in Voxeln**: durch die Degeneration bei 1,5 mm nicht trennbar. Bei 2 mm (2,6 Voxel) wirkt b1n von Iteration 0 an, bei 1 mm (5,1 Voxel) nicht. Ob das an R/h, an der Voxelzahl (270k gegen 32k aktive Elemente)
+  oder am Netzmaß liegt (bei 1 mm zählen auch Zwei-Voxel-Wände von 2 mm und Drei-Voxel-Wände von 3 mm), wird durch diese Läufe **nicht getrennt**.
+- Signifikanz (ein Lauf je Konfiguration), andere Bauteile, andere Schwellen und β-Stufen.
+
+### Antworten
+
+- **(S2) Beseitigt die weite Anfangsschranke mit Stauchung bei It. 60 im Vollauf die dünnen Stellen? Nein.** Netz < 3 mm 0,855 % / 452 Stellen (gegen 1,236 % / 500 ohne die Option, gegen 0,0605 % / 43 im Abgleich),
+  Voxelmaße unverändert. Die Hypothese ist in dieser Form widerlegt; als Näherung (übervolumiger Zustand vor der Stauchung, V*_dil 0,5478 statt 0,5557) bleibt sie für den exakten Abgleich zu beachten.
+  Gewissheit: hoch für „diese Näherung ändert den Vollauf kaum“, mittel für „die Stauchung ist generell nicht der Mechanismus“ (ein Lauf, Näherung nicht zielgenau).
+- **(S3) Wo geht die Wirkung von b1n verloren?** Mit diesen Läufen **nicht entscheidbar**: die Aufgabe ist bei h = 1,5 mm degeneriert (Bolzenlast gegen Überhangfilter), die Netzzahlen sind keine saubere Messung (b1n +130 % gegen v0, Voxelmaße −71,5 %).
+  Der Trend 2 mm (stark) → 1 mm (Vollauf: schwach) ist durch 1,5 mm nicht gestützt und nicht widerlegt. Ob die Wirkung eine Funktion von R/h, der Voxelzahl oder der Messgröße ist, lässt sich aus diesen Läufen nicht ablesen.
+  Gewissheit: hoch für „1,5 mm ist hier kein sauberer Messpunkt“, keine für die Frage nach R/h.
+
+### Was nicht mehr unbesehen gilt
+
+- „Schranken-Stauchung des Abgleichs (V*_dil 0,6562 → 0,5557) als Kandidat für die Ursache der guten Fortsetzung“ (Abschnitt „1-mm-Vollauf b1n ohne Festigkeit“, [A]; Abschnitt „Ursachen der Abweichung“): in der Näherung
+  **nicht bestätigt**; die Stauchung erzeugt dünne Stellen eher, als dass sie sie beseitigt. Offen bleibt der Unterschied des Ausgangszustands (v0-Zustand bei It. 50 gegen übervolumiger Zustand).
+- „Ein Vollauf bei h = 1,5 mm würde die Auflösungsfrage zwischen 2 und 1 mm stützen; ob das Beispielgitter bei 1,5 mm sauber aufgeht, ist nicht geprüft“ (Abschnitt „Ursachen der Abweichung“, Vorschlag 3): **geprüft, das Gitter geht formal auf, die Aufgabe nicht.**
+  Neue Prüfung vor jedem Lauf bei neuer Voxelkante: c des Volldesigns (x = 1) lösen und die Energie der größten 50 Elemente ansehen (`eignung_h.py`, rund 1 min je h).
+- Alle Aussagen, dass die Beispielaufgabe für beliebige h denselben Lastpfad hat, sind für h = 1,5 und 1,75 mm falsch (c des Volldesigns 2.732 / 3.550 statt rund 5,5); die Bolzenlast ist nicht gegen den Überhangfilter geschützt [A, Ursache durch Ausschluss].
+  Das gehört gegebenenfalls ins Produkt (Warnung bei einem Verhältnis c Volldesign zu c bei grobem h oder Prüfung „Lastknoten ohne tragendes Element“), Entscheidung beim Nutzer.
+- Die Deutung der Ausschläge an den β-Wechseln als Eigenschaft von b1n allein (Abschnitt „1-mm-Vollauf b1n ohne Festigkeit“): mit der weiten Schranke bleiben sie bei It. 50 und 75 klein (×2,9 / ×1,06); der Ausschlag hängt am Abstand von V_dil zu V*_dil.
+  Der Ausschlag der Stauchung (×58) ist von derselben Größe wie der des β-Wechsels bei enger Schranke (×60). Mechanismus nach wie vor [A].
+
+### Vorschlag für den nächsten Schritt (nichts umgesetzt)
+
+1. **Hybridläufe, ohne neuen Code:** v0 bis Iteration x, dann b1n fortsetzen; x = 50 war der Abgleich selbst (0,0605 % / 43), x = 0 ist der Vollauf (1,236 % / 500). Gesucht ist der Wechselzeitpunkt, ab dem b1n die dünnen Stellen
+   nicht mehr beseitigt, z. B. x = 25 und x = 10 (je ein v0-Vorlauf `--iterationen x` mit `--festigkeit mittel`, der den Checkpoint am Ende schreibt, dann `--start <Checkpoint> --iterationen 150 --variante b1n`; die Checkpoint-Datei wird
+   je Lauf überschrieben, der vorhandene Vorlauf liegt nur bei It. 50). Kosten je Hybrid rund 15 min Vorlauf plus 45 bis 55 min Fortsetzung. Das trennt „Entwurfsreife bei der Umschaltung“ von „Schranke“ und „Auflösung“.
+2. Für die Auflösungsfrage statt 1,5 mm **1,6 mm** (R = 3,2 Voxel, 67.787 aktive Elemente) und **1,4 mm** (3,66 Voxel, 100.080): c des Volldesigns 5,14 und 5,40, also unauffällig (Prüfung `eignung_h.py`); je v0 und b1n rund 25 min, zusammen etwa 100 min.
+   Dazu das Netzmaß zusätzlich bei 2,9 mm (zur Prüfung der Zwei-Voxel-Wand-Vermutung).
+3. Die Lasteinleitung gegen den Überhangfilter prüfen (Direktmessung: Kette ohne Überhangfilter bei 1,5 mm, ein Lösungsschritt), danach der Entscheidung des Nutzers vorlegen, ob die Lastzone geschützt wird;
+   ein Test, der c des Volldesigns über mehrere h prüft, gehört dann in die Tests.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* alle Zahlen oben (drei Läufe, `abgleich.jsonl`, IoU aus `x_ende.npy`, Eignungsprüfung über fünf Voxelkanten). Die Schranken-Hypothese ist in der Näherung nicht bestätigt, h = 1,5 mm ist für dieses Bauteil
+   ein degenerierter Messpunkt. *[A], bleiben stehen:* Überhangfilter als Ursache der Degeneration, Mechanismus der Fortsetzung (Entwurfsstadium oder Beseitigung gegen Entstehung), Netzmaß bei Zwei-Voxel-Wänden, R/h gegen Voxelzahl gegen Messgröße, Signifikanz.
+   *Gilt nicht mehr unbesehen:* siehe „Was nicht mehr unbesehen gilt“.
+2. **Aufräumen.** Spike und Produktcode unverändert (`git diff --stat -- src spikes` leer). Scratchpad-Skripte (`s23.ps1`, `tabelle_s23.py`, `iou_s23.py`, `energie.py`, `eignung_h.py`, `konnex.py`, `lastknoten.py`, `lagerknoten.py`, `gitter_15.py`) und
+   Rohdaten unter `scratchpad\schranke_voll`, `h15_v0`, `h15_b1n` gehen verloren, die Zahlen stehen hier. Keine überholten Abschnitte geändert.
+3. **Optimierung.** Keine (nichts geändert; Laufzeiten stehen oben).
+4. **Richtigkeit.** Alle drei Läufe Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0. Zahlen aus den JSONL- und Skriptausgaben; Prozentwerte und Verhältnisse gerechnet (Referenz v0 bzw. Vollauf aus). `pytest`, `ruff` nicht gelaufen, weil kein Code
+   geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
