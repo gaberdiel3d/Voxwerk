@@ -7501,3 +7501,182 @@ Abgleichs im Vollauf nachstellbar. Nicht gebaut.
 4. **Richtigkeit.** Produktcode und Spike unverändert (`git diff --stat -- spikes` leer); alle sieben Läufe Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0.
    Zahlen aus den JSONL; Prozentwerte gerechnet (Referenz L1b für aus, L1 für ero, in der Tabelle vermerkt). `pytest`, `ruff` nicht gelaufen, weil kein Code
    geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
+
+## Mindestgröße: 1-mm-Vollauf b1n ohne Festigkeit (Messung, 04.11.2026)
+
+Anlass: Der 1-mm-Vollauf b1n mit `--festigkeit ero` (Abschnitt „Mindestgröße: Vollauf b1n und R_xy = 3 mm bei 1 mm“) erreichte die Wirkung
+des Abgleichs nicht (Netz < 3 mm 1,143 % / 479 Stellen gegen 0,0605 % / 43; v0 0,717 % / 365), mit großen Ausschlägen bei den β-Wechseln
+(It. 50: c 675, G 26,3; It. 75: c 272, G 14,9). Die 2-mm-Läufe („Mindestgröße: Ursachen der Abweichung im Vollauf“) schlossen b1n von Iteration 0
+und die Festigkeit als Ursache bei 2 mm aus, konnten die Festigkeit bei 1 mm aber nicht entscheiden, weil sie dort nie bindet. Hypothese **[A]**:
+Bei 1 mm bindet die Festigkeit in den Ausschlägen vorübergehend (G über 1) und stört die Entwicklung. Test: derselbe Vollauf mit `--festigkeit aus`.
+Entscheidungsregel vorab: deutlich unter 1,143 % = Festigkeitsbindung ist die Ursache; gleich = sie entfällt.
+
+Spike `spikes/mindestgroesse_abgleich.py` (Commit 27d9ff2), **unverändert**; Produktcode und Konzept unverändert. Beispielbauteil
+`examples\.lauf_claude.yaml`, 1 mm, 270.525 aktive Elemente, Interpreter `so`. Ein Lauf, allein auf dem Rechner bis auf einen anderen Agenten, der
+parallel Spike-Code für Funktionsprüfungen bei 3 mm schrieb (Rechenlast von ihm nicht erfasst). Grundlast vor dem Start 8,84 GB (Vollauf ero: 8,96 GB),
+System max 16,76 GB (ero: 15,24 GB), Spitze Kind 7,98 GB (ero: 6,93 GB); die Wache (21 GB) hat nicht ausgelöst, Rückgabewert 0, Rückfälle 0.
+Alle Zahlen stammen aus `abgleich.jsonl` (`scratchpad\abgleich_voll_aus`), aus `vergleich_voll_aus.py` (Iteration für Iteration gegen
+`scratchpad\abgleich_voll`) und aus der Nachauswertung (`nachauswertung_voll_aus.py`: `pruefe_festigkeit`, `schleifenauslastung`, Strukturvergleich); nichts geschätzt.
+
+### Aufruf
+
+```powershell
+$py = "C:\Users\<user>\miniforge3\envs\so\python.exe"
+$sp = "C:\Users\<user>\AppData\Local\Temp\claude\e--Projekte-strukturoptimierer\8bdde739-ceab-430c-aacb-6bfb1d5e01b3\scratchpad"
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1n --start grund --iterationen 150 --beta-ende 16 --festigkeit aus --zwischen 25 --schlank --gc --ausgabe "$sp\abgleich_voll_aus"
+```
+
+Gegenüber dem Vollauf ero ist **nur** `--festigkeit aus` anders (R_xy = 5,1213 mm, Schwellen 0,75 / 0,5 / 0,25, β-Ende 16, p- und β-Stufung wie im Produkt).
+Wandzeit 4.564 s (ero: 5.173 s), Schleife 4.387 s (ero: 4.987 s).
+
+### Ergebnis
+
+Vergleich der Endwerte (Iteration 150, 1 mm):
+
+| | v0 (Abgleich) | b1n Abgleich (ab It. 50) | b1n Vollauf **ero** | b1n Vollauf **aus** |
+|---|---:|---:|---:|---:|
+| Netz < 3 mm | 0,717 % | 0,0605 % | 1,143 % | **1,236 %** |
+| Stellen | 365 | 43 | 479 | **500** |
+| Brücken | 1 | 0 | 0 | 0 |
+| Voxel ξ < 3 mm | 0,778 % | 0,102 % | 0,712 % | 0,720 % |
+| Voxel ξ < 2,5 mm | 0,719 % | 0,084 % | 0,547 % | 0,552 % |
+| dünne Voxel | 1.251 | 202 | 1.133 | 1.117 |
+| c Kette | – | – | 9,1628 | 9,1675 |
+| c binär | 8,7384 | 9,2670 (+6,05 %) | 9,1502 (+4,71 %) | **9,1617 (+4,84 %)** |
+| V ξ | – | – | 0,50040 | 0,50036 |
+| V_dil exakt / ohne Überhangfilter | – | – | 0,56968 / 0,56798 | 0,56960 / 0,56789 |
+| Grau ξ | 3,65 % | 1,93 % | 2,19 % | 2,17 % |
+| Schwelle (Bisektion der Netzerzeugung) | 0,4776 | 0,4771 | 0,4831 | 0,5000 |
+| G am Ende | 0,0474 | 0,0668 | 0,0746 | – (Bedingung aus) |
+| s/It (Median, alle 150 Iterationen) | – | – | 26,2 | **22,4** |
+| s/It (Median, It. 50–149) | 34,0 | 32,3 | 25,5 | 21,7 |
+| CG Zustand Median (max) / adjungiert Median (max) | 19 (27) / 7 (22) | 19,5 (53) / 8 (42) | 11 (26) / 5 (18) | 10,5 (24) / 0 (0) |
+| IoU gegen v0 | 1 | 0,829 | 0,699 | 0,698 |
+| IoU gegen b1n Abgleich | 0,829 | 1 | 0,732 | 0,731 |
+| IoU gegen Vollauf ero | 0,699 | 0,732 | 1 | **0,991** |
+
+Die Spalten v0 und b1n Abgleich stammen aus den Abschnitten „Abgleich von Variante B bei 1 mm“ und „Vollauf b1n und R_xy = 3 mm“ (Zeiten dort mit höherer
+Grundlast, nur eingeschränkt vergleichbar). Netzprüfung: 500 Stellen in 159 s (ero: 164 s).
+
+Zwischenstände (Schwelle 0,5, Voxelöffnung, ohne Netz), Vollauf aus gegen ero:
+
+| It. | c binär aus / ero | Voxel ξ < 3 mm aus / ero | dünne Voxel aus / ero | Grau ξ aus / ero |
+|---:|---|---|---|---|
+| 24 | 10,0642 / 10,0642 | 2,077 % / 2,077 % | 3.164 / 3.164 | 0,446 / 0,446 |
+| 49 | 8,9912 / 8,9921 | 0,949 % / 0,950 % | 1.505 / 1.507 | 0,209 / 0,209 |
+| 74 | 9,1235 / 9,1168 | 0,913 % / 0,930 % | 1.424 / 1.452 | 0,129 / 0,129 |
+| 99 | 9,1790 / 9,1815 | 0,832 % / 0,796 % | 1.288 / 1.232 | 0,059 / 0,059 |
+| 124 | 9,1651 / 9,1692 | 0,771 % / 0,744 % | 1.199 / 1.165 | 0,023 / 0,023 |
+| 150 | 9,1617 / 9,1502 | 0,720 % / 0,712 % | 1.117 / 1.133 | 0,022 / 0,022 |
+
+Zum Vergleich der v0-Vorlauf des Abgleichs bei It. 50: 0,716 % / 1.119 dünne Voxel, danach b1n: It. 74 0,088 % / 175, It. 99 0,122 % / 239, Ende 0,102 % / 202.
+Im Vollauf (ero wie aus) sind bei It. 49 schon 1.505 bis 1.507 dünne Voxel da und gehen bis zum Ende nur auf 1.117 bis 1.133 zurück.
+
+Verlauf von c rund um die β-Wechsel (Iteration für Iteration; G nur im ero-Lauf berechnet):
+
+| It. | Anlass | c aus | c ero | G ero | CG Zustand aus / ero |
+|---:|---|---:|---:|---:|---|
+| 24 | | 11,433 | 11,433 | 0,046 | 13 / 13 |
+| **25** | β 1 → 2 | 18,689 | 18,689 | 0,192 | 18 / 18 |
+| **26** | | **25,796** | **25,796** | 0,152 | 19 / 19 |
+| 27 | | 17,891 | 17,891 | 0,084 | 19 / 19 |
+| 28 | | 14,584 | 14,584 | 0,060 | 18 / 18 |
+| 29 | | 13,312 | 13,312 | 0,055 | 17 / 17 |
+| 49 | | 11,299 | 11,300 | 0,057 | 12 / 12 |
+| **50** | β 2 → 4 und V*_dil 0,5403 → 0,5705 | **674,959** | **675,113** | **26,321** | 19 / 19 |
+| 51 | | 47,839 | 21,448 | 0,782 | 23 / 23 |
+| 52 | | 15,819 | 13,599 | 0,096 | 22 / 21 |
+| 53 | | 13,107 | 12,391 | 0,072 | 19 / 18 |
+| 55 | | 11,896 | 11,833 | 0,075 | 16 / 16 |
+| 74 | | 11,589 | 11,595 | 0,070 | 11 / 9 |
+| **75** | β 4 → 8 (V*_dil unverändert 0,5646) | **61,014** | **272,303** | **14,940** | 17 / 15 |
+| 76 | | 13,205 | 13,182 | 0,110 | 24 / 26 |
+| 77 | | 12,029 | 12,053 | 0,083 | 19 / 18 |
+| 99 | | 11,343 | 11,355 | 0,072 | 8 / 8 |
+| **100** | β 8 → 16 (V*_dil 0,5715 → 0,5688) | 11,162 | 11,188 | 0,070 | 17 / 17 |
+
+- Größtes c im Lauf 674,96 bei It. 50. Iterationen mit c > 20: 26, 50, 51, 75 (im ero-Lauf dieselben; dort außerdem G über 1 in It. 50 und 75).
+- Verhältnis zu c der Iteration davor: It. 25/26 ×2,26 (25,80 / 11,43), It. 50 ×59,7, It. 75 ×5,27, It. 100 ×0,98.
+- Abklingen auf höchstens 1,1 × c vorher: It. 50 nach 4 Iterationen (c 12,16 bei It. 54), It. 75 nach 2 Iterationen (12,03 bei It. 77).
+- Nachführungen von V*_dil: kein Ausschlag (c bei It. 60: 11,59; It. 80: 11,78; It. 90: 11,23).
+- **Abweichung der beiden Läufe voneinander:** relative Abweichung von c aus gegen ero höchstens 2,2e-6 in It. 0 bis 24 und 1,2e-4 in It. 0 bis 49; in It. 50 2,3e-4;
+  danach höchstens 1,4e-2 (It. 54 bis 74) bzw. 2,3e-3 (It. 78 bis 149), außer in den Iterationen 51 bis 53 (größte relative Abweichung 1,23 bei It. 51, c 47,8 gegen 21,4) und 75 bis 77 (0,78 bei It. 75, c 61,0 gegen 272,3).
+
+### Festigkeit am Ende (Nachauswertung am binarisierten Endentwurf)
+
+| | ero | aus |
+|---|---:|---:|
+| Auslastung „mittel“ | 0,0491 (Element 252774, (16,5; 4,5; 60,5) mm) | 0,0491 (Element 252774, dieselbe Stelle) |
+| Auslastung „niedrig“ (Schub) | 0,0558 (232730, (15,5; 8,5; 55,5) mm) | 0,0559 (232271, (15,5; 5,5; 55,5) mm) |
+| Auslastung „hoch“ | 0,0477 | 0,0477 |
+| `schleifenauslastung` grau / binär | 0,0551 / 0,0519 | 0,0560 / 0,0628 |
+
+Auch ohne die Bedingung liegt die Auslastung des Endentwurfs bei höchstens 0,063; die Bedingung würde dort nirgends binden.
+
+### Befund
+
+**Gemessen** (ein Lauf, deterministisch):
+
+1. **Der Vollauf ohne Festigkeit liegt nicht niedriger, sondern etwas höher als mit ihr**: Netz < 3 mm 1,236 % / 500 Stellen gegen 1,143 % / 479 (+8,1 % bzw. +4,4 %), gegen
+   v0 +72 % bzw. +37 %, gegen den Abgleich (0,0605 % / 43) das 20,4-fache bzw. 11,6-fache. Nach der vorab festgelegten Regel („gleich“) **entfällt** die Festigkeitsbindung als Ursache.
+   Der Unterschied von +8 % liegt in der Größenordnung dessen, was bei 2 mm zwischen aus und ero gemessen wurde (b1n 0,179 % / 136 gegen 0,170 % / 128, b1 0,088 % gegen 0,095 %, uneinheitliche Richtung).
+2. **Die beiden Entwürfe sind fast gleich**: 0,44 % der aktiven Elemente verschieden (1.199), IoU 0,991 (trotz verschiedener Binarisierungsschwelle 0,5000 gegen 0,4831).
+   Gegen v0 beide IoU 0,70, gegen den Abgleich-b1n 0,73. Der Weg bis It. 49 ist bis auf 1,2e-4 (relativ in c) derselbe.
+3. **Die Ausschläge bei den β-Wechseln gibt es ohne Festigkeit** und sie sind nicht kleiner: It. 25/26 (c 25,80) und It. 50 (c 674,96) praktisch gleich wie mit Festigkeit (675,11),
+   It. 75 61,0 (mit Festigkeit 272,3), It. 51 47,8 (21,4). Mit Festigkeit ist der Ausschlag also bei It. 75 größer, bei It. 51 kleiner; eine einheitliche Wirkung der Festigkeit
+   auf die Ausschläge ist nicht zu erkennen.
+4. **Der Ausschlag bei It. 50 entsteht vor dem Eingriff der Festigkeit**: c bei It. 50 ist eine Auswertung des Entwurfs, den die Aktualisierung der It. 49 (β = 2) geliefert hat; beide Läufe
+   stimmen dort auf 1,2e-4 überein, und c(50) stimmt auf 2,3e-4 überein. G = 26,3 ist in der ero-Rechnung eine Folge des Sprungs, nicht seine Ursache.
+5. **Der β-Wechsel genügt für den Ausschlag, ohne dass V*_dil nachgeführt wird**: bei It. 25 (V*_dil 0,5299 unverändert) und bei It. 75 (0,5646 unverändert) springt c (×2,26 bzw. ×5,27).
+   Bei It. 50 fallen β-Wechsel und Nachführung zusammen (nicht getrennt), bei It. 100 fällt der Wechsel mit einer Nachführung zusammen und es gibt keinen Ausschlag.
+6. Rechenaufwand: ohne Festigkeit 22,4 s je Iteration (Median) gegen 26,2 s (−14 %); Schleife 4.387 s gegen 4.987 s (−12 %); CG Zustand 10,5 gegen 11, keine adjungierten CG-Schritte (ero: Median 5).
+   Die Festigkeit ero kostet im Vollauf also rund 3,8 s je Iteration (+17 %), gemessen bei vergleichbarer Grundlast (8,84 gegen 8,96 GB); der andere Agent lief nur im aus-Lauf parallel, die Zeit des aus-Laufs ist daher eher zu hoch als zu niedrig.
+7. c binär 9,1617 (+4,84 % gegen v0), Brücken 0, Volumina wie im ero-Lauf.
+
+**[A], bleiben stehen (nicht geprüft):**
+
+- **Ursache des Ausschlags am β-Wechsel**: Plausibel ist, dass die Erosion in Variante B bei höherem β feine graue Verbindungen im Entwurf wegnimmt und die Steifigkeit des erodierten Entwurfs einbricht
+  (v0 hat keine Erosion und zeigt an den β-Wechseln keinen Anstieg, c fällt dort auf ×0,93 bis ×0,98). Das ist aus den Zahlen nicht belegt; geprüft wurde weder der Einfluss der Erosion noch kleinere β-Stufen.
+- **Warum die Fortsetzung ab It. 50 die dünnen Stellen beseitigt, der Vollauf nicht**: der v0-Vorlauf hat bei It. 50 0,716 % / 1.119 dünne Voxel, b1n reduziert sie in 25 Iterationen auf 175; im Vollauf
+  sind sie bei It. 49 mit 1.505 höher und gehen kaum zurück. Offene Kandidaten: Schranken-Stauchung des Abgleichs (V*_dil 0,6562 → 0,5557), das Entwurfsstadium bei It. 50 (b1n-entwickelt gegen v0),
+  der erste Schritt des Abgleichs mit c = 1954 (G 66) bei β = 4 vom ersten Schritt an, die Auflösung der Prüfgröße. Nichts davon ist getrennt gemessen.
+- Die Unterschiede aus gegen ero (+8 % Netz) sind bei einem Lauf je Konfiguration nicht auf Signifikanz geprüft; die Binarisierungsschwelle (0,5000 gegen 0,4831) verändert die Netzprüfung mit,
+  der Betrag ist nicht getrennt gemessen.
+- Übertragbarkeit auf andere Bauteile; Wirkung bei anderen β-Stufen.
+
+### Antwort auf die Frage
+
+- **Ist die vorübergehende Festigkeitsbindung die Ursache der Abweichung? Nein** (gemessen; Gewissheit hoch für „nicht die Ursache“, mit der Einschränkung eines Laufs je Konfiguration). Netz < 3 mm 1,236 % / 500 Stellen
+  ohne Festigkeit gegen 1,143 % / 479 mit ihr; der Entwurf ändert sich um 0,44 % der Elemente (IoU 0,991). Das Verhalten der dünnen Stellen im Vollauf kommt nicht aus der Festigkeitsbedingung.
+- **Gibt es Ausschläge bei den β-Wechseln auch ohne Festigkeit? Ja**: c 25,8 (It. 26), 675 (It. 50), 61 (It. 75), der Ausschlag bei It. 50 praktisch gleich groß wie mit Festigkeit. Es ist die Optimierung selbst
+  bzw. der β-Wechsel in Variante B, nicht die Bedingung. Die Festigkeitskennzahl G (26,3 und 14,9) war ein Begleitsymptom.
+
+### Was nicht mehr unbesehen gilt
+
+- „Festigkeit am 1-mm-Bauteil … bei 1 mm war sie in den Ausschlägen vorübergehend über 1 … Test: Vollauf ohne Festigkeit“ (Abschnitt „Ursachen der Abweichung im Vollauf“, [A] und Antwort (d) Punkt (i), „die Bindung der Festigkeit“):
+  **erledigt**, die Bindung ist nicht die Ursache; von Punkt (i) bleiben nur die großen Ausschläge, und sie bestehen ohne Festigkeit.
+- „Ausschlag … als Problem für b1n nur dort, wo die Festigkeitsbedingung bindet“ (Vollauf-Abschnitt, Entscheidungsgrundlage „Ausschlag“): **falsch gewichtet**. Der Ausschlag in c (×60 bei It. 50) besteht ohne Bedingung; die Bedingung
+  war nur der Ort, wo er als G > 1 auffiel. Die dort vorgeschlagene Warnung bei einem Sprung von c um mehr als das Fünffache bleibt sinnvoll, hängt aber nicht an der Festigkeit.
+- „Dass der β-Wechsel die Ursache ist, folgt hier aus dem zeitlichen Zusammenfallen … Gegenversuch nicht gemacht [A]“ (Vollauf-Abschnitt): für It. 25 und 75 ist die Nachführung von V*_dil als Auslöser ausgeschlossen
+  (V*_dil dort unverändert); für It. 50 bleibt es vermischt.
+- „Festigkeit ero gewählt (am Bauteil nicht bindend, nicht entscheidbar)“ (Entscheidung des Nutzers): am Bauteil bindet sie auch im Endentwurf ohne Bedingung nirgends (Auslastung ≤ 0,063), ändert den Entwurf um 0,44 %
+  der Elemente und kostet im Vollauf +17 % Zeit je Iteration. Die Entscheidung bleibt beim Nutzer; die Zahlen liegen jetzt vor.
+- Alle Aussagen, die den Unterschied zwischen Vollauf und Abgleich der Festigkeit zuschrieben, sind erledigt; die Abweichung bleibt ungeklärt.
+
+### Vorschlag für den nächsten Schritt (nichts umgesetzt)
+
+Die Festigkeit entfällt, übrig bleiben die Schranken-Stauchung, das Entwurfsstadium bei It. 50 und die Auflösung. Vorschlag in dieser Reihenfolge: (1) Opus baut die Spike-Option für die Anfangsschranke
+(`--schranke-anfang`, `--schranke-halten-bis`, siehe Abschnitt „Ursachen der Abweichung“), dann 1-mm-Vollauf b1n aus mit V*_dil zunächst bei 0,6562 und Stauchung bei It. 60 (rund 75 min); (2) ohne neuen Code ein Vollauf
+bei h = 1,5 mm zur Auflösungsfrage (Eignung des Gitters ungeprüft); (3) für die Ausschläge ein Lauf mit feinerer β-Stufung (setzt voraus, dass die Stufung im Spike einstellbar ist; sonst Code).
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* alle Zahlen oben (`abgleich.jsonl`, Iteration-für-Iteration-Vergleich, Nachauswertung). Die Hypothese „vorübergehende Festigkeitsbindung stört die Entwicklung“ ist widerlegt,
+   die Ausschläge bestehen ohne Festigkeit. *[A], bleiben stehen:* Mechanismus des Ausschlags (Erosion bei höherem β), Ursache der guten Fortsetzung (Schranke, Entwurfsstadium, erster Schritt, Auflösung),
+   Signifikanz (ein Lauf), Einfluss der Binarisierungsschwelle auf den Netzvergleich, andere Bauteile. *Gilt nicht mehr unbesehen:* siehe „Was nicht mehr unbesehen gilt“.
+2. **Aufräumen.** Spike und Produktcode unverändert. Scratchpad-Skripte (`voll_aus.ps1`, `auswerten_voll_aus.py` als Kopie von `auswerten_voll.py` mit Behandlung von „G leer“, `vergleich_voll_aus.py`,
+   `nachauswertung_voll_aus.py`) und die Rohdaten unter `scratchpad\abgleich_voll_aus` gehen verloren, die Zahlen stehen hier. Keine überholten Abschnitte geändert; der alte Abschnitt verweist nicht zurück
+   (Rückverweise stehen oben unter „Was nicht mehr unbesehen gilt“).
+3. **Optimierung.** Keine (nichts geändert). Gemessen als Nebenbefund: Festigkeit ero +3,8 s je Iteration (22,4 → 26,2 s, Median, Vollauf 1 mm).
+4. **Richtigkeit.** Produktcode und Spike unverändert (`git diff --stat -- src spikes` leer); Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0. Zahlen aus den JSONL- und Logdateien; Prozentwerte und Verhältnisse gerechnet.
+   `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
