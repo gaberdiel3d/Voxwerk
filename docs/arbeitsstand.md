@@ -7923,3 +7923,199 @@ b1n 1.157 s; Spitze Kind je 2,27 GB; v0 mit Festigkeit `mittel` gerechnet, b1n o
 3. **Optimierung.** Keine (nichts geändert; Laufzeiten stehen oben).
 4. **Richtigkeit.** Alle drei Läufe Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0. Zahlen aus den JSONL- und Skriptausgaben; Prozentwerte und Verhältnisse gerechnet (Referenz v0 bzw. Vollauf aus). `pytest`, `ruff` nicht gelaufen, weil kein Code
    geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
+
+## Mindestgröße: Hybridläufe v0 dann b1n bei 1 mm (Messung, 04.11.2026)
+
+Anlass: b1n von Iteration 0 an (Vollauf) beseitigt die dünnen Stellen bei 1 mm nicht (Netz < 3 mm 1,236 % / 500 Stellen ohne Festigkeit; v0 0,717 % / 365), die Fortsetzung ab dem
+v0-Zustand bei Iteration 50 (Abgleich, faktisch ein Hybrid: v0 bis 50, dann b1n) dagegen schon (0,0605 % / 43). Die Abschnitte „Anfangsschranke bei 1 mm und Vollauf bei 1,5 mm“ und
+„1-mm-Vollauf b1n ohne Festigkeit“ schlossen Festigkeit, Schranken-Stauchung (in der Näherung) und h = 1,5 mm (degeneriert) als Erklärung aus; übrig blieb das Entwurfsstadium bei der
+Umschaltung. Frage: **Ab welcher Entwurfsreife wirkt b1n noch?** Test **[A]:** Umschaltpunkte x = 10 und x = 25 (x = 0 Vollauf und x = 50 Abgleich liegen vor); Entscheidungsregel vorab: wirkt
+b1n bei x = 10 und 25 wie bei 50 (Netz unter 0,2 %), ist die Wirkung keine Funktion der Reife; wirkt es erst ab x = 50, gibt es einen Schwellwert zwischen 25 und 50; dazwischen eine Funktion von x.
+
+Spike `spikes/mindestgroesse_abgleich.py` (Commit 1af5996), **unverändert**; Produktcode und Konzept unverändert. Beispielbauteil `examples\.lauf_claude.yaml`, 1 mm, 270.525 aktive
+Elemente, Interpreter `so`. Vier Läufe nacheinander als Hintergrundjobs (15:39 bis 18:35, Wandzeit zusammen 10.522 s = 2,92 h), kein fremder Rechenlauf außer einem leerlaufenden Webserver (Python, 4 MB);
+die Speicherwache (21 GB System) hat nie ausgelöst, alle vier Rückgabewerte 0, Rückfälle 0. Alle Zahlen stammen aus `abgleich.jsonl` je Lauf (Scratchpad-Skripte `hybrid_auswerten.py`,
+`hybrid_detail.py`, `hybrid_vorlauf_vgl.py`, `hybrid_iou.py`, `zwischen_zeigen.py`); nichts geschätzt.
+
+### Aufruf
+
+```powershell
+$py = "C:\Users\<user>\miniforge3\envs\so\python.exe"
+$sp = "C:\Users\<user>\AppData\Local\Temp\claude\e--Projekte-strukturoptimierer\8bdde739-ceab-430c-aacb-6bfb1d5e01b3\scratchpad"
+# v0-Vorlauf bis Iteration x (x = 10, 25), schreibt am Ende den Checkpoint
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante v0 --start grund --iterationen 10 --beta-ende 16 --festigkeit mittel --zwischen 0 --ohne-netz --schlank --gc --ausgabe "$sp\hybrid_v10"
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante v0 --start grund --iterationen 25 --beta-ende 16 --festigkeit mittel --zwischen 0 --ohne-netz --schlank --gc --ausgabe "$sp\hybrid_v25"
+# b1n-Fortsetzung bis Iteration 150, ohne Festigkeit
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1n --start "$sp\hybrid_v10\checkpoint.npz" --iterationen 140 --beta-ende 16 --festigkeit aus --zwischen 25 --schlank --gc --ausgabe "$sp\hybrid_b10"
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1n --start "$sp\hybrid_v25\checkpoint.npz" --iterationen 125 --beta-ende 16 --festigkeit aus --zwischen 25 --schlank --gc --ausgabe "$sp\hybrid_b25"
+```
+
+Die Zählung im Spike läuft über den Checkpoint weiter (H10: Iterationen 10 bis 149, H25: 25 bis 149, Ende bei 150; p und β folgen der absoluten Iteration). `--zwischen 25` zählt **ab dem Start der Fortsetzung**:
+Zwischenstände H10 bei It. 34, 59, 84, 109, 134, H25 bei 49, 74, 99, 124, Abgleich bei 74, 99, 124 (also nach je 25 b1n-Iterationen, nicht an denselben absoluten Iterationen). Die Nachführung von V*_dil im Takt 10
+läuft ebenfalls ab dem Start (H10: 20, 30, …; H25: 35, 45, …; Abgleich: 60, 70, …).
+
+**Vorlauf-Kontrolle.** Beide Vorläufe liefern c, V und Grau der Iterationen 0 bis x **bitgleich** (relative Abweichung 0,0) gegen den vorhandenen Vorlauf bis 50
+(`scratchpad\abgleich_1mm\vorlauf\abgleich.jsonl`), ebenso p und β: derselbe Weg, Checkpoint am Ende der Iteration x.
+
+**Vergleichbarkeit (Unterschiede, die bleiben).** (1) Der Abgleich (x = 50) lief mit `--festigkeit ero`, die neuen Fortsetzungen und der Vollauf (x = 0) mit `aus`; bei 1 mm war der Unterschied ero/aus im
+Vollauf +8 % in der Netzfläche (1,143 % gegen 1,236 %) bei IoU 0,991. (2) Die Binarisierungsschwelle der Netzerzeugung ist bei x = 0 und x = 10 0,5000, bei x = 25 und x = 50 0,4768 und 0,4771 (Bisektion);
+das ändert Netz- und Voxelmaß mit, der Betrag ist nicht getrennt gemessen. (3) Ein Lauf je Konfiguration, keine Streuung. (4) Die Anfangsschranke V*_dil (Gl. 13 aus dem Zustand bei der Umschaltung) ist **nicht**
+bei allen gleich (siehe unten): sie hängt vom Zustand ab und ist damit Teil dessen, was „x“ hier ändert.
+
+### Ergebnis: Endwerte (Iteration 150, mittlerer Entwurf, β = 16)
+
+| | v0 (Abgleich) | x = 0 (Vollauf aus) | **x = 10** | **x = 25** | x = 50 (Abgleich, ero) |
+|---|---:|---:|---:|---:|---:|
+| Netz < 3 mm | 0,717 % | 1,236 % | **1,117 %** | **0,517 %** | 0,0605 % |
+| Stellen | 365 | 500 | **396** | **358** | 43 |
+| Brücken | 1 | 0 | 0 | 0 | 0 |
+| Voxel ξ < 3 mm | 0,778 % | 0,720 % | **0,541 %** | **0,357 %** | 0,102 % |
+| Voxel ξ < 2,5 mm | 0,719 % | 0,552 % | 0,452 % | 0,281 % | 0,084 % |
+| dünne Voxel | 1.251 | 1.117 | **869** | **631** | 202 |
+| c Kette | 8,7931 | 9,1675 | 8,8507 | 9,5362 | 9,2688 |
+| c binär (gegen v0) | 8,7384 | 9,1617 (+4,84 %) | **8,8361 (+1,12 %)** | **9,5342 (+9,11 %)** | 9,2670 (+6,05 %) |
+| V ξ | 0,49995 | 0,50036 | 0,50024 | 0,50004 | 0,50010 |
+| V_dil exakt / ohne Überhangfilter | – | 0,5696 / 0,5679 | 0,5759 / 0,5739 | 0,5637 / 0,5633 | 0,5679 / 0,5677 |
+| Abweichung ohne gegen exakt | – | −0,30 % | −0,35 % | −0,08 % | −0,03 % |
+| Grau ξ | 3,65 % | 2,17 % | 2,44 % | 1,89 % | 1,93 % |
+| Schwelle (Netz) | 0,4776 | 0,5000 | 0,5000 | 0,4768 | 0,4771 |
+| IoU gegen v0 | 1 | 0,698 | 0,700 | 0,734 | 0,829 |
+| IoU gegen x = 0 | 0,698 | 1 | 0,855 | 0,738 | 0,731 |
+| IoU gegen x = 25 | 0,734 | 0,738 | 0,678 | 1 | 0,809 |
+| IoU gegen x = 50 | 0,829 | 0,731 | 0,700 | 0,809 | 1 |
+
+Relativ zu v0: Netzfläche x = 0 +72 %, x = 10 +56 %, x = 25 −28 %, x = 50 −92 %; Stellen +37 %, +8,5 %, −1,9 %, −88 %; Voxel ξ < 3 mm −7,5 %, −30,5 %, −54,1 %, −86,9 %; dünne Voxel −10,7 %, −30,5 %,
+−49,6 %, −83,9 %. Die voxelbasierten Maße ändern sich über x = 0, 10, 25, 50 **monoton**; das Netzmaß ebenfalls (Fläche 1,236 → 1,117 → 0,517 → 0,0605 %), bei den Stellen ist der Gang flacher (500 → 396 → 358 → 43).
+
+**Entwurf zum Zeitpunkt der Umschaltung (v0-Vorlauf, mittlerer Entwurf, Schwelle 0,5; Endbewertung der Vorläufe):**
+
+| | x = 10 | x = 25 | x = 50 |
+|---|---:|---:|---:|
+| Grau ξ | 74,8 % | 59,2 % | 28,2 % |
+| p / β der Fortsetzung | 1,5 / 1 | 2,0 / 2 | 3,0 / 4 |
+| dünne Voxel | **255** | **653** | **1.119** |
+| Voxel ξ < 3 mm | 0,191 % | 0,421 % | 0,716 % |
+| V ξ | 0,4994 | 0,4987 | 0,4990 |
+| V_int / V_dil ohne bei der ersten Iteration | 0,4994 / 0,5489 | 0,4847 / 0,6341 | 0,4794 / 0,6291 |
+| Anfangsschranke V*_dil (Gl. 13) | 0,5496 | 0,6541 | 0,6562 |
+| c erste Iteration (b1n) gegen c der letzten v0-Iteration | 11,70 gegen 8,20 (×1,4) | 49,05 gegen 11,36 (×4,3) | 1.954 gegen 10,64 (×184) |
+| CG Zustand erste Iteration | 9 | 18 | 40 |
+
+(Die Endbewertung der Vorläufe kostete bei x = 10 1.693 s: der Löser für `c binär` scheiterte nach 2.000 Iterationen an freien Inseln im binarisierten Frühzustand, `c binär` ist dort leer; bei x = 25 87 s, `c binär` 16.320
+und damit ohne Aussage. Die Zahl der dünnen Voxel stammt nicht aus der FE-Lösung und ist gültig.)
+
+### Verlauf der dünnen Voxel (Voxelöffnung 3 mm, Schwelle 0,5, ohne Netz; `Zwischenstände`)
+
+Absolute Iteration, nach b1n-Iterationen (+n) seit der Umschaltung:
+
+| Lauf | Umschaltung | +24/25 | +49/50 | +74/75 | +99/100 | +124/125 | Ende (150) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| x = 0 (It. 24 / 49 / 74 / 99 / 124) | – | **3.164** | 1.505 | 1.424 | 1.288 | 1.199 | 1.117 |
+| x = 10 (It. 34 / 59 / 84 / 109 / 134) | 255 | **1.481** | **1.595** | 1.128 | 934 | 886 | 869 |
+| x = 25 (It. 49 / 74 / 99 / 124) | 653 | **1.213** | 848 | 830 | 713 | – | 631 |
+| x = 50 (It. 74 / 99 / 124) | 1.119 | **175** | 239 | 235 | – | – | 202 |
+| v0 (It. 74 / 99 / 124 / 150) | 1.119 | 1.012 | 1.109 | 1.265 | – | – | 1.251 |
+
+(Spaltenüberschrift „+24/25“ = die Zwischenstände nach 25 Iterationen der Fortsetzung; die absolute Iteration steht in der Zeilenbeschriftung. Bei x = 0 ist die Spalte der Stand bei It. 24, kein Umschaltzeitpunkt.)
+
+Voxel ξ < 3 mm (%) an denselben Stellen: x = 10: 0,918 / 1,054 / 0,726 / 0,596 / 0,557 / Ende 0,541; x = 25: 0,743 / 0,518 / 0,496 / 0,415 / Ende 0,357; x = 50: 0,088 / 0,122 / 0,119 / Ende 0,102.
+`c binär` der Zwischenstände (Schwelle 0,5): x = 10: 8,5619 / 8,7707 / 8,8045 / 8,8397 / 8,8318; x = 25: 9,3030 / 9,5498 / 9,5685 / 9,5416; x = 50: 9,1631 / 9,2694 / 9,2686.
+
+### Ausschläge von c (Iteration für Iteration; b1n-c ist c am erodierten Entwurf, nicht gleich dem v0-c)
+
+| Anlass | x = 0 | x = 10 | x = 25 | x = 50 (Abgleich) |
+|---|---|---|---|---|
+| Umschaltung (erste b1n-Iteration) | – | 11,70 (×1,4 gegen v0-c) | **49,05** (×4,3) | **1.954** (×184, G 65,9) |
+| Stauchung von V*_dil (erste Nachführung) | Nachführungen ohne Ausschlag | It. 20: V* 0,5496 → 0,5298, kein Ausschlag | It. 35: V* 0,6541 → 0,5432; c 10,06 → 31,13 bei It. 37 (×3,1), V_int bis 0,4417 | It. 60: V* 0,6562 → 0,5557; c 9,63 → 183,9 bei It. 63 (×19), V_int bis 0,4469 |
+| β 1 → 2 (It. 25) | c 25,80 bei It. 26 (×2,26) | 24,85 bei It. 26 (×2,13) | (fällt mit der Umschaltung zusammen) | – |
+| β 2 → 4 (It. 50) | **674,96** (×59,7) | **423,10** (×37,8) | **75,65** (×6,4) | (fällt mit der Umschaltung zusammen) |
+| β 4 → 8 (It. 75) | 61,01 (×5,3) | 15,07 (×1,31) | 12,98 (×1,10) | 11,75 (×1,01) |
+| β 8 → 16 (It. 100) | 11,16 (×0,98) | 10,79 (×0,97) | 11,42 (×0,99) | 11,01 (×0,97) |
+| größtes c / Iterationen mit c > 20 | 674,96 bei It. 50; It. 26, 50, 51, 75 | 423,10 bei It. 50; It. 26, 50 | 75,65 bei It. 50; It. 25, 37, 38, 50 | 1.954 bei It. 50; It. 50, 51, 63, 64 |
+
+Größter Abstand V_dil (ohne Überhangfilter) − V*_dil: x = 10 +0,0447 (It. 25, β-Wechsel), x = 25 +0,1074 (It. 35, Stauchung), x = 50 +0,0996 (It. 60, Stauchung), x = 0 +0,0436 (It. 25).
+V_int sinkt in den Ausschlägen bis 0,4242 (x = 10, It. 26), 0,4417 (x = 25, It. 37), 0,4469 (x = 50, It. 63), 0,4184 (x = 0, It. 26).
+
+### Rechenaufwand
+
+| | x = 0 | x = 10 | x = 25 | x = 50 (ero) |
+|---|---:|---:|---:|---:|
+| s/It (Median, alle Iterationen der Fortsetzung) | 22,4 | 22,1 | 26,3 | 32,3 |
+| s/It (Median, It. 100–149) | 21,1 | 21,2 | 24,4 | 29,5 |
+| CG Zustand Median (max) | 10,5 (24) | 10,0 (25) | 16,0 (50) | 19,5 (53) |
+| CG adjungiert Median (max) | 0 | 0 | 0 | 8 (42), wegen ero |
+| Rückfälle | 0 | 0 | 0 | 0 |
+| Schleife `lauf_s` | 4.387 s | 3.614 s (140 It.) | 3.852 s (125 It.) | 3.861 s (100 It.) |
+| Wandzeit | 4.564 s | 3.783 s | 4.070 s | 4.015 s |
+| Netzprüfung | 159 s | 151 s | 197 s | 136 s |
+| Spitze Kind | 7,98 GB | 6,33 GB | 6,31 GB | 6,40 GB |
+| System max | 13,88 GB | 14,75 GB | 17,32 GB | 13,34 GB |
+
+Vorläufe: V10 Wand 1.950 s (Schleife 240 s, Endbewertung 1.693 s, Spitze Kind 8,01 GB, System max 18,41 GB), V25 Wand 719 s (Schleife 613 s, Bewertung 87 s, Spitze 6,35 GB, System max 17,82 GB).
+Die Läufe x = 0 und x = 10 sind je Iteration gleich schnell (22 s), x = 25 ist 19 % langsamer, hat aber auch das größere CG (16 gegen 10); die Systemlast war dort höher (17,3 gegen 14,8 GB), ob davon Rechenlast
+anderer Programme kam, ist nicht erfasst. Wo der Zeitunterschied herkommt, ist deshalb **nicht getrennt**.
+
+### Befund
+
+**Gemessen** (je ein Lauf, deterministisch; die Vorläufe bitgleich zum vorhandenen Vorlauf):
+
+1. **Die Wirkung von b1n auf die dünnen Stellen ist eine monotone Funktion des Umschaltpunkts x, aber nicht linear.** Netzfläche < 3 mm: 1,236 % (x = 0), 1,117 % (10), 0,517 % (25), 0,0605 % (50); dünne Voxel 1.117, 869, 631, 202;
+   Voxel ξ < 3 mm 0,720, 0,541, 0,357, 0,102 %. Gegen v0 (0,717 %): bei x = 10 und 0 **schlechter**, bei x = 25 um 28 % **besser**, bei x = 50 um 92 % besser. Die vorab festgelegte Regel („wirkt bei 10 und 25 wie bei 50“) ist **nicht erfüllt**:
+   die Wirkung ist keine Wirkung „ab irgendeiner Reife“, sondern wächst mit x. Die Schritte sind uneinheitlich: Netzfläche 0 → 10 −0,12, 10 → 25 −0,60, 25 → 50 −0,46 Prozentpunkte (größter Schritt 10 → 25); Stellen 500 → 396 → 358 → 43 (−104, −38, −315), dünne Voxel 1.117 → 869 → 631 → 202 (−248, −238, −429) und Voxel ξ < 3 mm (−0,18, −0,18, −0,26 Prozentpunkte) haben den größten Schritt zwischen 25 und 50. Die Netzschwelle unterscheidet sich (0,5000 bei x = 0 und 10, 0,477 bei 25 und 50) und kann den Schritt 10 → 25 im Netzmaß mitverursachen.
+2. **Die Umschaltung bei x = 10 und 25 verhindert die dünnen Stellen nicht**: die dünnen Voxel stehen beim Umschalten bei 255 bzw. 653 und **steigen** danach (x = 10: 255 → 1.481 nach 25, 1.595 nach 50 Iterationen; x = 25: 653 → 1.213 nach 25 Iterationen) und fallen erst danach langsam (869 bzw. 631 am Ende).
+   Dabei sinkt der Grauanteil (74,8 → 24,0 % bei x = 10 bis It. 34, 59,2 → 20,1 % bei x = 25 bis It. 49); der Anstieg tritt auch bei v0 mit der Binarisierung auf (v0: 1.012 bis 1.265 zwischen It. 74 und 124). **Bei x = 50 ist es umgekehrt:**
+   1.119 dünne Voxel beim Umschalten, 175 nach 25 b1n-Iterationen (−84 %), danach 239 / 235 / 202. b1n **baut** die vom v0-Vorlauf angelegten dünnen Stellen bei x = 50 also ab; bei x = 10 und 25 ist nichts angelegt, was abgebaut werden könnte, und was später entsteht, verhindert b1n **nicht**.
+3. **Die Ausschläge von c werden mit x kleiner**: β 2 → 4 bei It. 50: ×59,7 (x = 0), ×37,8 (10), ×6,4 (25); β 4 → 8 bei It. 75: ×5,3, ×1,31, ×1,10, ×1,01 (x = 50). Die Umschaltung selbst gibt den Ausschlag ×1,4 (x = 10), ×4,3 (25), ×184 (50).
+   Bei x = 10 wird die Anfangsschranke so gesetzt, dass V_dil und V*_dil fast gleich sind (0,5489 gegen 0,5496) und die Stauchung entfällt; bei x = 25 und 50 steht die Anfangsschranke bei 0,654 / 0,656, weit über der späteren, und die Stauchung (It. 35 bzw. 60) gibt eigene Ausschläge (c 31 bzw. 184).
+4. **`c binär` ist nicht monoton in x**: +1,12 % (x = 10), +4,84 % (0), +6,05 % (50), **+9,11 %** (25). Bei x = 25 ist der Preis am höchsten, bei x = 10 am niedrigsten, obwohl die Wirkung auf die dünnen Stellen dort fast fehlt. IoU der Endentwürfe gegen v0 0,70 (x = 10), 0,73 (25), 0,83 (50);
+   die Entwürfe von x = 0 und 10 ähneln sich (IoU 0,855), die von x = 25 und 50 (0,809). Ob der Unterschied in `c binär` systematisch oder Streuung des Wegs ist, ist mit einem Lauf je Konfiguration nicht zu sagen.
+5. **Zeit**: x = 10 gleich schnell wie der Vollauf (22 s je Iteration), x = 25 mit 26 s langsamer (CG 16 gegen 10, Systemlast höher); der Abgleich (32 s) lief mit `ero` und ist nicht vergleichbar. Rückfälle 0, Speicherspitze Kind 6,3 GB, Wache ohne Abbruch.
+6. Betriebsbefund: Die Endbewertung eines frühen Vorlaufs (x = 10) kostet 28 Minuten, weil der Löser für `c binär` am binarisierten Frühzustand 2.000 Iterationen läuft und scheitert; für Vorläufe, die nur einen Checkpoint liefern sollen, ist eine Option „keine Endbewertung“ im Spike sinnvoll (nicht gebaut).
+
+**[A], bleiben stehen (nicht geprüft):**
+
+- **Was „x“ hier eigentlich ändert.** x ändert gleichzeitig Grauanteil (74,8 / 59,2 / 28,2 %), p (1,5 / 2,0 / 3,0), β (1 / 2 / 4), das Volumenverhältnis V_dil zu V_int und damit die Anfangsschranke V*_dil (0,550 / 0,654 / 0,656) und die Zahl der dünnen Voxel beim Umschalten (255 / 653 / 1.119).
+  x = 50 ist der einzige Punkt, an dem bei der Umschaltung p = 3 erreicht ist und die β-Stufe 4 beginnt. Ob die Reife (Grauanteil), die Stufe (p, β), die Anfangsschranke oder die Menge der vorhandenen dünnen Voxel wirkt, ist aus diesen Läufen **nicht trennbar**.
+- **Schwellwert zwischen 25 und 50 oder stetiger, konvexer Verlauf:** vier Punkte (0, 10, 25, 50) lassen beides zu; ein Punkt zwischen 25 und 50 (z. B. 37 oder 40) und einer darüber (z. B. 75) würde es entscheiden. Die Maße sind sich über den Ort des größten Schritts nicht einig (Netzfläche 10 → 25, Stellen und dünne Voxel 25 → 50).
+- **Der Abgleich bei x = 50 mit `aus` statt `ero`** ist nicht gemessen; der Unterschied ero/aus war im Vollauf +8 % (Netzfläche) und im 2-mm-Lauf uneinheitlich. Die Wirkung bei x = 50 ist gegen 0,0605 % / 43 so groß, dass ein Festigkeitseinfluss sie kaum erklärt (Gewissheit: mittel).
+- **Mechanismus**, warum b1n von einem v0-Zustand bei x = 50 Wände abbaut, bei x = 10/25 nicht: Deutung (nicht belegt): b1n entfernt dünne, bereits binäre Wände, indem die Erosion sie steifigkeitsarm macht und das Volumen auf die dickeren Stellen umlenkt; in einem grauen Zustand gibt es noch keine binären Wände, die diesen Druck erfahren.
+- Signifikanz (ein Lauf je Konfiguration; `c binär` springt zwischen Läufen um bis zu 9 %), andere Bauteile, andere h (bei 2 mm wirkt b1n schon von Iteration 0 an; dort ist x möglicherweise gar nicht nötig), die Binarisierungsschwelle (0,5000 gegen 0,477) als Beitrag zum Netzmaß.
+
+### Antworten
+
+- **(a) Ist die Wirkung eine Funktion von x (je später, desto besser)? Ja, monoton, aber nicht linear** (gemessen; Gewissheit hoch für „monoton über die vier Punkte“, mittel für „Funktion von x allein“, weil x Stufe, Grau und Anfangsschranke mitverändert). Netzfläche 1,236 → 1,117 → 0,517 → 0,0605 %;
+  dünne Voxel 1.117 → 869 → 631 → 202. Einen scharfen Schwellwert zeigt die Messung nicht: bis x = 25 wirkt b1n nur teilweise (Fläche gegen den Vollauf −58 %, aber Stellen kaum, 358 gegen 365 bei v0), erst bei x = 50 vollständig (Stellen −88 % gegen v0). Ob es zwischen 25 und 50 springt, ist nicht entschieden; im Netzmaß liegt der größte Schritt bei 10 → 25, in Stellen und dünnen Voxeln bei 25 → 50.
+- **(b) Hilft die Umschaltung nur gegen die schon angelegten dünnen Stellen? Nach diesen Läufen überwiegend ja** (gemessen am Verlauf, Gewissheit mittel). Bei x = 50 werden 1.119 angelegte dünne Voxel auf 175 abgebaut (−84 % in 25 Iterationen). Bei x = 10 und 25 sind beim Umschalten wenige da (255 / 653) und es entstehen danach
+  mehr (1.481 / 1.213): b1n verhindert das Entstehen in der Verfestigungsphase nicht. Das ist dasselbe Muster wie im Vollauf (3.164 bei It. 24 → 1.505 bei It. 49). Offen: ob b1n das Entstehen **verlangsamt** (x = 10 und 25 enden unter v0 und x = 0, aber ohne Wiederholung nicht von der Streuung zu trennen).
+- **(c) Was kostet der Hybrid? Zeit: nichts Messbares bei x = 10** (22 s je Iteration wie der Vollauf), +19 % bei x = 25 gegen x = 10 (CG 16, Last nicht getrennt); gegenüber v0 (34 s mit Festigkeit `mittel`) ist b1n ohne Festigkeit billiger. **`c binär`: +1,1 % (x = 10), +9,1 % (25), +6,05 % (50)**, nicht monoton; Vollauf +4,8 %.
+  **Ausschlag bei der Umschaltung: ×1,4 (x = 10), ×4,3 (25), ×184 (50, c 1.954, G 65,9 im ero-Abgleich)**, dazu die Stauchungsausschläge (c 31 bei x = 25, 184 bei x = 50) und der β-Wechsel bei It. 50 (×38 / ×6,4). Der wirksame Punkt x = 50 ist also auch der mit dem größten Ausschlag. Gewissheit: hoch für die Zahlen, keine für die Wiederholbarkeit.
+- **(d) Welcher Umschaltpunkt wäre für den Einbau vernünftig? Mit diesen Messungen nur x = 50 (also b1n erst ab der Stufe p = 3, β = 4, nach dem v0-Vorlauf)**: er ist der einzige getestete Punkt mit voller Wirkung (Netz 0,0605 % / 43, Voxel −87 %). Er ist aber nur einmal und mit `ero` gemessen, und
+  er kostet den großen Ausschlag (c 1.954 in der ersten Iteration, 184 bei der Stauchung). Vor dem Einbau offen und mit Messung zu entscheiden **[A]**: (1) x = 50 mit `aus` wiederholen (Festigkeit als Ursache ausschließen, rund 55 min); (2) einen Punkt zwischen 25 und 50 (z. B. 40) und einen darüber (75) messen, um Schwelle und Verlauf zu kennen
+  (je rund 1 h); (3) prüfen, ob eine sanfte Umschaltung (V*_dil gleich dem aktuellen V_dil statt Gl. 13 aus V_int, b1n erst nach der Stufe β = 4) den Ausschlag nimmt, ohne die Wirkung zu verlieren; (4) bei einer Wiederholung die Streuung von `c binär` (+1 % bis +9 %) schätzen. Die Entscheidung bleibt beim Nutzer.
+  **Nicht getrennt von zwei Läufen (je Konfiguration einer):** Reife gegen Stufe (p, β) gegen Anfangsschranke gegen Menge angelegter dünner Voxel; Streuung von Netzmaß und `c binär`; Einfluss der Binarisierungsschwelle auf den Netzvergleich.
+
+### Was nicht mehr unbesehen gilt
+
+- „Hybridlauf ist der gezielte Test (unten)“ und Vorschlag 1 im Abschnitt „Anfangsschranke bei 1 mm und Vollauf bei 1,5 mm“ (Hybridläufe x = 25 und 10): **ausgeführt**, Ergebnis oben; der Wechselzeitpunkt, ab dem b1n „nicht mehr beseitigt“, liegt **nicht** zwischen 0 und 25 als Sprung, sondern die Wirkung wächst mit x und ist erst bei 50 vollständig.
+- „Die Fortsetzung ab It. 50 beseitigt die dünnen Stellen, der Vollauf nicht“ (Abschnitte „Vollauf b1n und R_xy = 3 mm“, „1-mm-Vollauf b1n ohne Festigkeit“, „Anfangsschranke bei 1 mm …“): als Eigenschaft von b1n allein **nicht mehr haltbar**; die Wirkung hängt vom Zustand ab, in dem b1n beginnt. Die Aussagen „b1n wirkt wie b1“ (Abschnitt „Abgleich von Variante B bei 1 mm“,
+  Netzanteil −92 %) gelten **nur für die Fortsetzung ab It. 50** (v0-Zustand, p = 3, β = 4), nicht für b1n als Verfahren ab Iteration 0 oder ab 10/25.
+- „b1n von Iteration 0 an: Entscheidung des Nutzers, b1n einzubauen“ (Stand 04.11.2026 im Memory und in den Abschnitten zum Vollauf): der Einbau als Verfahren von Iteration 0 an erreicht bei 1 mm die gemessene Wirkung des Abgleichs nicht; ein Einbau müsste den Umschaltpunkt (und den Ausschlag dabei) festlegen. Entscheidung beim Nutzer.
+- Die Deutung der Ausschläge an den β-Wechseln als Eigenschaft von b1n allein: sie werden mit späterem Umschalten kleiner (β 2 → 4: ×59,7 / ×37,8 / ×6,4; β 4 → 8: ×5,3 / ×1,31 / ×1,10 / ×1,01); der Ausschlag hängt vom Zustand beim β-Wechsel mit ab (Mechanismus weiter [A]).
+- „Grobe Auflösung (2 mm) wirkt von Iteration 0 an, 1 mm nicht, also R/h“: bleibt offen; neu ist nur, dass bei 1 mm die Reife zum Zeitpunkt des Beginns von b1n wirkt, was auch den 2-mm-Befund (wirkt ab 0) anders einordnen kann (Grund offen).
+
+### Vorschlag für den nächsten Schritt (nichts umgesetzt)
+
+1. x = 50 mit `--festigkeit aus` (Wiederholung, rund 55 min, v0-Vorlauf vorhanden): trennt Festigkeit von Reife und schätzt die Streuung gegen 0,0605 % / 43.
+2. x = 40 und x = 75 mit `aus` (je rund 1 h, Vorläufe 20 bis 40 min; für den Vorlauf `--ohne-netz` bleibt die Endbewertung mit `c binär` ein Zeitfresser, besser Spike-Option „keine Endbewertung“, Opus): Schwelle oder Verlauf zwischen 25 und 75.
+3. Sanfte Umschaltung als Spike-Option (V*_dil beim ersten Aufruf = V_dil aktuell, kein Gl.-13-Sprung; Opus), danach x = 50 erneut: nimmt den Ausschlag, ohne die Wirkung zu verlieren?
+4. Erst danach entscheidet der Nutzer, ob und wo b1n eingebaut wird (Konzeptformel R_xy bleibt bis dahin unberichtigt).
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* alle Zahlen oben (vier Läufe, `abgleich.jsonl`, IoU aus `x_ende.npy`; Vorläufe bitgleich). Die Wirkung von b1n bei 1 mm ist eine monotone, nichtlineare Funktion des Umschaltpunkts; bei x = 10 und 25 nur teilweise; das Entstehen
+   dünner Stellen in der Verfestigung verhindert b1n nicht. *[A], bleiben stehen:* Reife gegen Stufe gegen Anfangsschranke (nicht getrennt), Schwelle zwischen 25 und 50, x = 50 mit `aus`, Mechanismus des Abbaus, Streuung, andere h und Bauteile, Binarisierungsschwelle. *Gilt nicht mehr unbesehen:* siehe „Was nicht mehr unbesehen gilt“.
+2. **Aufräumen.** Spike und Produktcode unverändert (`git diff --stat -- src spikes` leer). Scratchpad-Skripte (`hybrid_v.ps1`, `hybrid_h.ps1`, `hybrid_rest.ps1`, `hybrid_auswerten.py`, `hybrid_detail.py`, `hybrid_iou.py`, `hybrid_vorlauf_vgl.py`) und die Rohdaten unter `scratchpad\hybrid_v10`,
+   `hybrid_b10`, `hybrid_v25`, `hybrid_b25` gehen verloren; die Zahlen stehen hier (die Checkpoints `hybrid_v10`/`hybrid_v25` wären Startpunkte für weitere Läufe und bleiben bis dahin liegen). Keine überholten Abschnitte geändert; Rückverweise stehen oben unter „Was nicht mehr unbesehen gilt“.
+3. **Optimierung.** Keine (nichts geändert). Nebenbefund: die Endbewertung des 10-Iterationen-Vorlaufs kostet 1.693 s (Löser scheitert an freien Inseln), die des 25-Iterationen-Vorlaufs 87 s; eine Option „ohne Endbewertung“ im Spike würde bei jedem Vorlauf dieser Art 1,5 bis 28 Minuten sparen (nicht gebaut, nur gemessen).
+4. **Richtigkeit.** Produktcode und Spike unverändert; vier Läufe Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0, Vorläufe bitgleich zum vorhandenen Vorlauf. Zahlen aus den JSONL-Dateien und den Skriptausgaben; Prozentwerte und Verhältnisse gerechnet (Referenz v0 bzw. Vollauf).
+   `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
