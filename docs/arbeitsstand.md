@@ -6874,3 +6874,210 @@ Facettenregel bei Lager 2 die Nennfläche zu Recht nur zu 70 % erfasst oder die 
 - (d) h = 0,8 mm (Rechnung allein, ohne Optimierung; die Spitze 9,7 GB bei schlankem Muster ist aus dem
   Abschnitt „Feinste Voxelgröße“ bekannt): zeigt, ob c noch steigt. Der Spike lehnt h unter 1 mm ab, bräuchte also
   eine Änderung.
+
+## Mindestgröße: Abgleich von Variante B bei 1 mm (Messung, 03.11.2026)
+
+Frage (Entscheidungen des Nutzers vom 03.11.2026, siehe „Mindestgröße: Vorschlag gegen graue Grate“): Wirkt die
+reduzierte robuste Formulierung B bei 1 mm wie bei 2 mm, was kostet sie, genügt die billigere Näherung b1n (Volumen
+der dilatierten Version ohne Überhangfilter), und was ändert die Festigkeitsbedingung am erodierten Entwurf?
+Spike `spikes/mindestgroesse_abgleich.py` (Commit 27d9ff2), **unverändert**; Produktcode und Konzept unverändert.
+Beispielbauteil `examples\.lauf_claude.yaml`, 1 mm, 270.525 aktive Elemente, Interpreter `so`. Rechenzeit insgesamt
+rund 5,0 h (Summe der Wandzeiten), als Hintergrundjobs nacheinander, nichts Schweres parallel; die Speicherwache
+(21 GB System) hat nie ausgelöst.
+
+### Aufruf
+
+Vorlauf: v0 von der Grundverteilung bis Iteration 50 (danach p = 3, β = 4). Von diesem Checkpoint setzen alle drei
+Varianten fort, je 100 Iterationen bis Iteration 150 (β = 16 ab Iteration 100):
+
+```powershell
+$py = "C:\Users\<user>\miniforge3\envs\so\python.exe"
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante v0 --start grund --iterationen 50 --beta-ende 16 --festigkeit mittel --zwischen 0 --ohne-netz --schlank --gc --ausgabe "$o\vorlauf"
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante v0  --start "$o\vorlauf\checkpoint.npz" --iterationen 100 --beta-ende 16 --festigkeit mittel --zwischen 25 --schlank --gc --ausgabe "$o\v0"
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1  --start "$o\vorlauf\checkpoint.npz" --iterationen 100 --beta-ende 16 --festigkeit ero    --zwischen 25 --schlank --gc --ausgabe "$o\b1"
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 1.0 --variante b1n --start "$o\vorlauf\checkpoint.npz" --iterationen 100 --beta-ende 16 --festigkeit ero    --zwischen 25 --schlank --gc --ausgabe "$o\b1n"
+```
+
+R_xy = 5,1213 mm (Produkt), Schwellen 0,75 / 0,5 / 0,25, beta-Ende 16 in allen Läufen. Nachbewertung der drei
+Endentwürfe (`x_ende.npy`) mit `schleifenauslastung` und `pruefe_festigkeit` des Produkts sowie dem Voxelvergleich
+der Endentwürfe in einem Scratchpad-Skript (kein Spike, kein Produktcode). Alle Zahlen unten stammen aus
+`abgleich.jsonl` je Lauf bzw. aus dieser Nachbewertung.
+
+**Vergleichbarkeit.** Alle drei Läufe setzen denselben Vorlauf-Checkpoint (Iteration 50, p = 3, β = 4; Zustand dort
+nach v0: c = 11,20, Grauanteil ρ 19,3 %) fort. Es ist also **keine** vollständige B-Optimierung von Iteration 0 an;
+die 2-mm-Messung war es. Zwischenstände bei Iteration 74, 99, 124 sind mit der festen Schwelle 0,5 bewertet, das
+Ende mit der Schwelle aus `fertiges_netz` (Bisektion, 0,4718 bis 0,4776); Zwischenstände und Ende sind deshalb nicht
+Zahl für Zahl vergleichbar. Die Grundlast des Rechners war bei Vorlauf und v0 höher (vor dem Start 13,9 bzw. 12,9 GB
+belegt) als bei b1 und b1n (8,1 und 8,3 GB); der Einfluss auf die Zeiten ist nicht gemessen.
+
+### a) Endwerte, Iteration 150, mittlerer Entwurf (η = 0,5), β = 16
+
+| Var. | Festigkeit | c Kette | c binär | V ξ | Grau ξ | Voxel ξ < 3 mm | Voxel ξ < 2,5 mm | Netz < 3 mm / Stellen | Brücken | Schwelle |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| v0 | mittel | 8,7931 | 8,7384 | 0,49995 | 3,65 % | 0,778 % | 0,719 % | 0,717 % / 365 | 1 | 0,4776 |
+| **b1** | ero | 9,2899 | 9,3128 (+6,57 %) | 0,50016 | 2,04 % | 0,104 % | 0,083 % | **0,1025 % / 59** | **0** | 0,4718 |
+| **b1n** | ero | 9,2688 | 9,2670 (+6,05 %) | 0,50010 | 1,93 % | 0,102 % | 0,084 % | **0,0605 % / 43** | **0** | 0,4771 |
+
+Grauanteil ρ des mittleren Entwurfs: v0 4,75 %, b1 2,92 %, b1n 2,86 %. c Kette = scharfe Lösung am Dichtefeld der
+Kette, c binär = scharfe Lösung am bei der Schwelle binarisierten Feld (Spike-Messung `bewerte`). Die Beanstandung
+des Beispielbauteils im Produktlauf (0,71 % / 371 Stellen / 1 Brücke) ist mit v0 hier (0,717 % / 365 / 1)
+reproduziert. Relativ zu v0: Netzanteil b1 −85,7 %, b1n −91,6 %; Stellen −83,8 % bzw. −88,2 %; Voxelanteil ξ < 3 mm
+−86,7 % bzw. −86,9 %.
+
+**Verlauf (Zwischenstände, Schwelle 0,5; Ende mit Bisektionsschwelle):**
+
+| It. | v0 c binär | v0 Voxel ξ<3 | b1 c binär | b1 Voxel ξ<3 | b1n c binär | b1n Voxel ξ<3 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 74 | 8,8352 | 0,631 % | 9,3370 | 0,077 % | 9,1631 | 0,088 % |
+| 99 | 8,7821 | 0,707 % | 9,3560 | 0,114 % | 9,2694 | 0,122 % |
+| 124 | 8,7583 | 0,784 % | 9,3233 | 0,097 % | 9,2686 | 0,119 % |
+| 150 (Ende) | 8,7384 | 0,778 % | 9,3128 | 0,104 % | 9,2670 | 0,102 % |
+
+Dünne Voxel (Öffnung 3 mm, ξ ≥ Schwelle): v0 1.012 → 1.109 → 1.265 → 1.251; b1 148 → 218 → 167 → 181; b1n 175 →
+239 → 235 → 202. Bei v0 wächst der dünne Anteil mit der Binarisierung, bei b1 und b1n bleibt er von Beginn an klein.
+Das c der Schleife (v0: Kette, b1/b1n: erodierter Entwurf) wandert in den Iterationen 130 bis 149 nur noch wenig
+(v0 8,7928 bis 8,8025, b1 10,8855 bis 10,9048, b1n 10,9380 bis 10,9488): die Läufe sind eingeschwungen.
+
+**Rechenaufwand (je Variante 100 Iterationen):**
+
+| Var. | s/It Median (It. 50–149) | It. 50–74 | It. 140–149 | CG Zustand / adj. (Median, max je It.) | Rückfälle | Spitze Kind | System max | `lauf_s` / Wand |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| v0 | 34,0 | 34,0 | 27,0 | 19 / 7 (max 27 / 22) | 0 | 6,36 GB | 19,50 GB | 3.922 s / 4.140 s |
+| b1 | 78,2 | 95,2 | 36,8 | 24 / 62 (max 73 / 83) | 0 | 7,50 GB | 15,38 GB | 7.860 s / 8.048 s |
+| b1n | 32,3 | 49,5 | 24,1 | 19,5 / 8 (max 53 / 42) | 0 | 6,40 GB | 15,35 GB | 3.861 s / 4.015 s |
+
+Vorlauf: 1.886 s, Spitze 6,18 GB, System max 18,87 GB. `lauf_s` ist die Schleife; die Wand-Zeit enthält zusätzlich
+drei Zwischenbewertungen (86 bis 124 s je Stück), die Endbewertung mit Netz (139 bis 195 s) und den Aufbau.
+CG-Schritte: je Iteration der größere Wert der Lösungen, Median bzw. Maximum über die 100 Iterationen.
+
+### b) Wirkt B bei 1 mm wie bei 2 mm?
+
+| | v0 2 mm | b1 2 mm | v0 1 mm | b1 1 mm | b1n 1 mm |
+|---|---:|---:|---:|---:|---:|
+| Netz < 3 mm / Stellen | 1,020 % / 293 | 0,088 % / 51 | 0,717 % / 365 | 0,1025 % / 59 | 0,0605 % / 43 |
+| Brücken | 2 | 0 | 1 | 0 | 0 |
+| c binär gegen v0 | | +1,4 % | | **+6,57 %** | +6,05 % |
+| Grauanteil ρ | 2,4 % | 5,1 % | 4,75 % | 2,92 % | 2,86 % |
+| Zeit je It., Kosten gegen v0 | | +34 % | | +36 % (It. 140–149); +130 % (Median It. 50–149) | −11 % (It. 140–149); −5 % (Median) |
+
+(2-mm-Werte aus „Mindestgröße: Vorschlag gegen graue Grate“, 150 Iterationen von Iteration 0, ohne
+Festigkeitsbedingung; 1 mm: Fortsetzung ab Iteration 50 mit Festigkeitsbedingung. **Nicht gleich angelegt.**)
+
+### c) b1n gegen b1
+
+| | b1 | b1n |
+|---|---:|---:|
+| Volumen ohne Filter / mit Filter, am eigenen Entwurf | +4,65 % (It. 50), +8,61 % (70), +6,73 % (100), +5,04 % (140), +4,77 % (Ende) | +0,243 % (74), +0,079 % (99), −0,040 % (124), −0,029 % (Ende) |
+| V*_dil am Ende | 0,56610 | 0,56774 (+0,29 %) |
+| V_dil exakt (mit Filter) am Ende | 0,56609 | 0,56790 (+0,32 % gegen b1) |
+| c binär | 9,3128 | 9,2670 (−0,49 %) |
+| Netz < 3 mm / Stellen | 0,1025 % / 59 | 0,0605 % / 43 |
+| Voxel ξ < 3 mm | 0,104 % | 0,102 % |
+| Brücken | 0 | 0 |
+| s/It It. 140–149; Median 50–149 | 36,8; 78,2 | 24,1; 32,3 |
+
+Das Volumen der Näherung weicht **am Entwurf von b1** um 4,7 bis 8,6 % vom genauen ab, am Entwurf von b1n um unter
+0,25 % (gemessen). Wer die Näherung optimiert, bekommt also einen Entwurf, in dem der Überhangfilter das dilatierte
+Volumen kaum noch ändert; ob b1 dilatiertes Material hält, das der Überhangfilter wegnimmt, ist die naheliegende
+Deutung [A], nicht geprüft. Die Schranke V*_dil wird im Lauf alle 10 Iterationen nachgeführt (Gl. 13), in b1n mit
+dem Volumen der Näherung. Gegen b1 sind 2,6 % der aktiven Voxel (7.045) verschieden, IoU 0,949.
+
+### d) Festigkeit am erodierten Entwurf
+
+| Var. | G am Ende (Schleife) | Auslastung mittel, binär (`pruefe_festigkeit`) | niedrig | Ort mittel (mm) | `schleifenauslastung` grau / binär |
+|---|---:|---:|---:|---|---|
+| v0 (mittlerer Entwurf) | 0,0474 | 0,0471 | 0,0540 | (16,5; 7,5; 60,5) | 0,0474 / 0,0480 |
+| b1 (erodiert) | 0,0644 | 0,0525 (+11,5 %) | 0,0596 | (16,5; 11,5; 60,5) | 0,2796 / 0,0535 |
+| b1n (erodiert) | 0,0668 | 0,0526 (+11,7 %) | 0,0586 | (16,5; 7,5; 60,5) | 0,0896 / 0,0718 |
+
+- G ist in allen Läufen **weit unter der Grenze 1** (0,047 bis 0,067): Die Festigkeitsbedingung hat an diesem
+  Bauteil im Endzustand in keiner Variante gewirkt (b1n überschritt 1 kurz beim Ausschlag nach It. 60: G 5,26 bei
+  It. 63). Das Maximum der Auslastung (mittel) liegt bei v0 und b1n im selben Element (253233), bei b1 in 253845
+  (Abstand 4 mm in y). G aus verschiedenen Läufen ist wegen der adaptiven Normierung c_k nicht vergleichbar
+  (Hinweis in `strength/pruefung.py`); gerechnet wurde deshalb die harte Auslastung am binarisierten Endentwurf
+  (`pruefe_festigkeit`), unabhängig von c_k.
+- Nachgiebigkeit gegen v0 (c binär): b1 +6,57 %, b1n +6,05 %.
+- Struktur gegen v0 (Voxel ξ ≥ Schwelle der jeweiligen Variante): b1 9,72 % der aktiven Voxel verschieden (26.300;
+  13.164 nur in v0, 13.136 nur in b1), IoU 0,822; b1n 9,29 % (25.119), IoU 0,829. Das ist eine deutliche
+  Umverteilung, ohne dass sich das Volumen ändert (V ξ 0,49995 / 0,50016 / 0,50010).
+- Laufzeit: `ero` braucht keine zweite FE-Lösung und keine zweite Kette für die Festigkeit. b1n (ero) liegt im Median
+  bei 32,3 s gegen 34,0 s (v0, mittel); der Unterschied mischt Variante und Festigkeitsort, ein b1n-Lauf mit
+  `mittel` fehlt.
+
+### e) Meldet B noch eine Brücke?
+
+**Nein:** b1 0 Brücken, b1n 0 Brücken (Netzprüfung `pruefe_bruecken` am fertigen Netz). Nur v0 meldet eine
+(wie im Produktlauf). Ein erodierter Brückenanker ist nach der Entscheidung des Nutzers daher nicht nötig; Ort und
+Spanne entfallen.
+
+### Befund
+
+**Gemessen** (je Variante ein Lauf, deterministisch):
+
+- B wirkt bei 1 mm wie bei 2 mm: Netzanteil unter 3 mm −86 % (b1) bzw. −92 % (b1n), Stellen 365 → 59 bzw. 43,
+  Voxelanteil −87 %, Brücken 1 → 0. 2 mm: −91 %, 293 → 51, 2 → 0.
+- Der Preis ist bei 1 mm höher als bei 2 mm: c binär +6,57 % (b1), +6,05 % (b1n) gegen +1,4 % bei 2 mm.
+- Die Näherung b1n ist in keiner gemessenen Größe schlechter als b1 (c binär −0,49 %, Netzanteil 0,0605 gegen
+  0,1025 %, Stellen 43 gegen 59, Brücken gleich) und im eingeschwungenen Zustand 24,1 gegen 36,8 s je Iteration.
+- Im eingeschwungenen Zustand (It. 140–149) kostet b1 +36 % je Iteration gegen v0, b1n −11 % (mit anderer
+  Festigkeitsrechnung, siehe d).
+- Über die gesamten 100 Iterationen kostet b1 im Median +130 % (78,2 gegen 34,0 s) und 3.938 s mehr `lauf_s` als v0
+  (+66 min); b1n liegt bei v0 (−5 % im Median). Der größte Teil des b1-Mehraufwands in It. 75–125 liegt in den
+  CG-Schritten der Adjungierten (Median 62 gegen 8 bei b1n; gemessen), nicht in der zusätzlichen Überhangkette
+  (8,1 s je Iteration, Abschnitt „Vorschlag gegen graue Grate“).
+- Beide robusten Läufe zeigen nach der ersten Nachführung von V*_dil (It. 60) einen Ausschlag der Nachgiebigkeit:
+  b1 (V* 0,6271 → 0,5576) c_ero 10,15 (It. 60) → 12,63 → 20,86 (It. 62), G 0,45; b1n (V* 0,6562 → 0,5557) 9,52 → 11,77
+  → 18,69 → 183,86 (It. 63), G 5,26. Bei b1 liegt c in It. 70 bei 12,11, bei b1n bei 12,49; danach folgt der
+  gewohnte Abstieg. Die Ursache ist wahrscheinlich die Fortsetzung eines Zustands mit 19 % Grauanteil und β = 4, in
+  dem V_dil/V_int weit vom Endwert liegt [A, nicht geprüft]; ein Vollauf von Iteration 0 zeigt den Ausschlag
+  womöglich nicht.
+- Festigkeitsbedingung: nirgends aktiv (G ≤ 0,067).
+
+**[A], bleiben stehen:**
+
+- Ob eine vollständige B-Optimierung von Iteration 0 an (ohne den Ausschlag nach der Nachführung) dieselben Zahlen
+  liefert, ist **nicht gemessen**. Ebenso die Übertragbarkeit der +6 % c auf andere Bauteile.
+- Warum b1 in der Mitte des Laufs 62 CG-Schritte je Adjungierte braucht und b1n 8: nicht untersucht. Die Vermutung,
+  der Entwurf mit genauem Überhang-Volumen sei schlechter konditioniert, ist ungeprüft.
+- Das Maximum der `schleifenauslastung` am grauen mittleren Entwurf von b1 (0,2796 gegen 0,0535 binär) ist nicht
+  lokalisiert; am gedruckten (binären) Entwurf ist die Auslastung 0,0535.
+- Ob die verbleibenden 59 bzw. 43 Stellen (0,10 bzw. 0,06 %) an Zonengrenzen, an der Binarisierungsschwelle oder an
+  echten Graten liegen, ist nicht untersucht (Lage nicht ausgewertet).
+- Der Unterschied b1 / b1n in c binär (−0,49 %) und in der Stellenzahl (59 gegen 43) ist mit einem Lauf je Variante
+  **nicht auf Signifikanz geprüft**; belastbar ist nur, dass b1n nicht schlechter ist.
+- Zeiten von Vorlauf und v0 bei höherer Grundlast gemessen (12,9 bis 13,9 GB belegt gegen 8,1 bis 8,3 GB).
+
+### f) Offene Punkte (die Daten entscheiden sie nicht)
+
+- **R_xy:** nicht variiert (5,12 mm = 5,1 Voxel). Ob R_xy = d_min (3 mm = 3 Voxel bei 1 mm; bei 2 mm wirkungslos, b2)
+  genügt und billiger ist, ist bei 1 mm ungemessen. Die Konzeptformel R_xy = d_min/0,59 wird nach Entscheidung des
+  Nutzers erst jetzt berichtigt, **mit der Zahl dieser Messung** (B bei R = 5,12 mm: Stellen −84 bis −88 %).
+- **Schwellen 0,75 / 0,25:** nicht variiert.
+- **β-Ende 16:** der Grauanteil ξ ist mit 2,0 bzw. 1,9 % kleiner als bei v0 (3,65 %); der Lauf mit β-Ende 32 entfiel.
+- **Festigkeit ero / mittel:** nicht entschieden, weil die Bedingung nirgends bindet. Ein Lastfall mit aktiver
+  Festigkeit bräuchte einen eigenen Lauf. Gemessen: G am erodierten Entwurf (0,064 bis 0,067) liegt über der harten
+  Auslastung am gedruckten (0,0525); da c_k G dem Maximum angleicht, ist `ero` die vorsichtigere Wahl [A].
+- **Wahl b1 oder b1n:** Die Daten sprechen für b1n (gleiche Wirkung, keine zweite Überhangkette); offen bleibt,
+  ob die Näherung bei Bauteilen mit viel Überhang im dilatierten Entwurf dieselbe Güte hat (ein Bauteil gemessen).
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* alle Zahlen oben (abgleich.jsonl je Lauf, Nachbewertung). *[A], bleiben stehen:* die
+   Übertragung auf Vollläufe von Iteration 0, die Ursache der hohen CG-Zahlen bei b1, die Ursache der übrigen 43 bis
+   59 Stellen, die Wirkung kleinerer R_xy oder anderer Schwellen. *Gilt nicht mehr unbesehen:* (i) „c binär +1,4 %“
+   (Abschnitt „Vorschlag gegen graue Grate“, 2 mm) nicht auf 1 mm übertragbar: +6,6 % / +6,1 % in dieser
+   Fortsetzung. (ii) „Laufzeit +34 bis +38 % (+21 min je 150 It.)“ gilt nur im eingeschwungenen Zustand für b1
+   (+36 % in It. 140–149); über die 100 Iterationen waren es +66 min gegen v0 in b1 wegen der CG-Schritte. (iii) Die
+   Näherung ohne Überhangfilter „weicht um x % ab“ hängt vom Entwurf ab: 4,7 bis 8,6 % am Entwurf von b1, unter 0,25 %
+   am Entwurf von b1n. (iv) Die Kostenzeile „B reduziert robust +8,3 s je It.“ gilt für die Ketten; der Mehraufwand
+   in der Mitte des Laufs ist größer und von den CG-Schritten bestimmt.
+2. **Aufräumen.** Spike unverändert, bleibt als Reproduktionsmessung. Scratchpad-Skripte (`auswerten_abgleich.py`,
+   `tabellen_abgleich.py`, `nachauswertung_abgleich.py`, `abgleich_rest.ps1`) und die Rohdaten unter
+   `scratchpad\abgleich_1mm` (JSONL, Checkpoints, `x_ende.npy`, Logs) gehen verloren, die Zahlen stehen hier. Wird B
+   eingebaut, braucht der Abgleich im Test die Zahlen dieser Messung als Referenz (Vorlauf-Checkpoint neu erzeugen).
+3. **Optimierung.** Keine (nichts geändert; Laufzeiten stehen oben).
+4. **Richtigkeit.** Spike unverändert, alle Läufe mit Rückgabewert 0 und ohne Wache-Abbruch (System max 19,50 GB bei
+   Grenze 21 GB), Rückfälle 0. Alle Zahlen aus den JSONL-Dateien bzw. aus `nachauswertung.log`; abgeleitete Prozentwerte
+   gerechnet. Gegenprobe: `pruefe_festigkeit` liefert die Nachgiebigkeit der Stufe „mittel“ gleich dem `c_binaer` der
+   JSONL (8,7384 / 9,3128 / 9,2670). `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Gradiententests
+   des Spikes nicht erneut gelaufen. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht aus.
