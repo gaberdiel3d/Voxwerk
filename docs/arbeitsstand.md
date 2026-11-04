@@ -7313,3 +7313,191 @@ unverändert):
    aus den JSONL-Dateien bzw. aus `nachauswertung_voll.log`; Prozentwerte und Verhältnisse gerechnet (c binär gegen
    v0 8,7384). `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Keine Konzeptänderung; die Berichtigung von
    R_xy = d_min/0,59 steht weiter aus.
+
+## Mindestgröße: Ursachen der Abweichung im Vollauf (2-mm-Vollläufe, Messung, 04.11.2026)
+
+Anlass: Im Abschnitt „Mindestgröße: Vollauf b1n und R_xy = 3 mm bei 1 mm“ (04.11.2026) erreicht der Vollauf b1n von Iteration 0 die
+Qualität des Abgleichs (Fortsetzung ab Iteration 50) nicht (Netz < 3 mm 1,143 % / 479 Stellen gegen 0,0605 % / 43; v0 0,717 % / 365).
+Offen war, ob Variante, Festigkeitsbedingung oder Auflösung die Abweichung erklären. Hier werden diese Unterschiede bei 2 mm in
+billigen Vollläufen getrennt (je rund 7 bis 10 min). Spike `spikes/mindestgroesse_abgleich.py` (Commit 27d9ff2), **unverändert**;
+Produktcode und Konzept unverändert. Beispielbauteil `examples\.lauf_claude.yaml`, 2 mm (78 × 15 × 40, 31.764 aktive Elemente),
+Interpreter `so`, Läufe nacheinander als ein Hintergrundjob, die Speicherwache (21 GB System) hat nie ausgelöst (Spitze Kind 1,43 GB,
+System max 10,6 GB), Rückfälle in allen Läufen 0, Rückgabewert 0. Alle Zahlen stammen aus `abgleich.jsonl` je Lauf (Scratchpad-Skripte
+`auswerten_ursache.py`, `iou_ursache.py`), nichts geschätzt.
+
+### Aufruf
+
+`--festigkeit aus` ist mit v0, b1 und b1n und `--start grund` zulässig (abgelehnt wird nur v0 mit `ero`, `Einstellung.__post_init__`).
+Alle Läufe mit `--h 2.0 --start grund --iterationen 150 --beta-ende 16 --zwischen 25 --schlank --gc`, R_xy = 5,1213 mm (Produkt), Schwellen
+0,75 / 0,5 / 0,25, β-Stufung wie im Produkt (β = 1, 2 ab It. 25, 4 ab 50, 8 ab 75, 16 ab 100):
+
+```powershell
+$py = "C:\Users\<user>\miniforge3\envs\so\python.exe"
+# je Lauf: --variante / --festigkeit / ggf. --r-xy, Ausgabe $sp\ursache_2mm\<name>
+& $py -u spikes\mindestgroesse_abgleich.py lauf --h 2.0 --variante b1n --start grund --iterationen 150 --beta-ende 16 --festigkeit aus --zwischen 25 --schlank --gc --ausgabe "$sp\ursache_2mm\L3_b1n_aus"
+```
+
+| Lauf | Variante | Festigkeit | R_xy | Wandzeit |
+|---|---|---|---|---|
+| L1 | v0 | mittel (Produkt) | 5,12 mm | 472 s |
+| L1b | v0 | aus | 5,12 mm | 410 s |
+| L2 | b1 | aus | 5,12 mm | 499 s |
+| L3 | b1n | aus | 5,12 mm | 435 s |
+| L4 | b1n | ero | 5,12 mm | 528 s |
+| L5 | b1 | ero | 5,12 mm | 586 s |
+| L6 | b1n | aus | 3,0 mm | 436 s |
+
+### Ergebnis, Endwerte (Iteration 150)
+
+Netz unter 3 mm: Anteil der Netzfläche und Zahl der Stellen aus `finde_duenne_stellen`; Voxel ξ: Anteil der Materialvoxel mit gedruckter
+Dichte ξ in einer Wand unter der Grenze (Voxelöffnung wie `spikes/beanstandungen.py`); c binär: scharfe Lösung am Entwurf mit der
+Produktschwelle (Bisektion, hier 0,488 bis 0,499); c Kette: letzte Iteration der Schleife.
+
+| Lauf | Netz < 3 mm | Stellen | Brücken | Voxel ξ < 3 mm | Voxel ξ < 2,5 mm | dünne Voxel | c Kette | c binär | V ξ | Grau ξ | s/It (Median) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| L1 v0, mittel | 1,011 % | 349 | 1 | 1,256 % | 1,183 % | 253 | 8,3896 | 8,4562 | 0,5000 | 1,07 % | 2,31 |
+| L1b v0, aus | **1,020 %** | **293** | 2 | 1,223 % | 1,166 % | 237 | 8,3934 | 8,4592 | 0,5000 | 1,08 % | 1,87 |
+| L2 b1, aus | **0,088 %** | **51** | 0 | 0,551 % | 0,416 % | 160 | 8,9071 | 8,5813 | 0,5002 | 4,69 % | 2,50 |
+| L3 b1n, aus | 0,179 % | 136 | 0 | 0,653 % | 0,501 % | 169 | 8,8976 | 8,5680 | 0,5001 | 4,80 % | 2,06 |
+| L4 b1n, ero | 0,170 % | 128 | 0 | 0,613 % | 0,476 % | 164 | 8,8958 | 8,5732 | 0,5003 | 4,78 % | 2,66 |
+| L5 b1, ero | 0,095 % | 61 | 0 | 0,569 % | 0,431 % | 164 | 8,9139 | 8,5849 | 0,5002 | 4,70 % | 3,08 |
+| L6 b1n, aus, R = 3 mm | 1,270 % | 420 | 2 | 1,413 % | 1,345 % | 282 | 8,5607 | 8,6307 | 0,5003 | 0,37 % | 2,04 |
+
+Vergleich mit den Referenzen:
+
+| | Netz < 3 mm | Stellen |
+|---|---:|---:|
+| 2 mm v0, Spike `mindestgroesse_vorschlag` (Referenz) | 1,020 % | 293 |
+| 2 mm b1, Spike `mindestgroesse_vorschlag` (Referenz) | 0,088 % | 51 |
+| 2 mm L1b v0 aus (hier) | 1,020 % | 293 |
+| 2 mm L2 b1 aus (hier) | 0,088 % | 51 |
+| 1 mm v0 (Abgleich) | 0,717 % | 365 |
+| 1 mm b1n Abgleich (Fortsetzung ab It. 50) | 0,0605 % | 43 |
+| 1 mm b1n Vollauf (ab It. 0, ero) | 1,143 % | 479 |
+
+- **L2 und L1b reproduzieren die Referenz aus dem Spike `mindestgroesse_vorschlag` bis auf die letzte Stelle** (Netz 0,0879 % / 51 Stellen,
+  c Kette 8,9071, c binär 8,5813, Voxel ξ < 3 mm 0,551 %; v0 1,020 % / 293, 2 Brücken, c 8,3934 / 8,4592). Der Spike
+  `mindestgroesse_abgleich` ist mit dem älteren bei 2 mm also bitnah gleich.
+- Gegenüber v0 aus (L1b): Netzanteil L2 −91,4 %, L3 −82,5 %, L4 −83,3 % (gegen L1 −83,2 %), L5 −90,7 % (gegen L1 −90,6 %), L6 +24,5 %.
+  Stellen: L2 −82,6 %, L3 −53,6 %, L4 −56,3 % (gegen L1 −63,3 %), L5 −79,2 % (gegen L1 −82,5 %), L6 +43,3 %. Brücken: 0 in allen vier
+  robusten Läufen mit R = 5,12 mm, 2 in L6.
+- c binär gegen v0 (gleiche Festigkeit): L2 +1,44 %, L3 +1,29 %, L4 +1,38 % (gegen L1), L5 +1,52 % (gegen L1), L6 +2,03 %. Dagegen c Kette
+  +6,0 % bis +6,3 % bei den vier Läufen mit R = 5,12 mm (Grauanteil ξ 4,7 bis 4,8 % gegen 1,1 %).
+- Entwurfsunterschied (Anteil der aktiven Elemente mit verschiedener Einstufung bei der Schwelle 0,5): v0 mittel gegen v0 aus 1,78 % (IoU 0,965);
+  L2 gegen L3 (b1 gegen b1n, aus) 4,07 % (0,921); L4 gegen L5 (b1n gegen b1, ero) 4,13 % (0,920); L3 gegen L4 (b1n, aus gegen ero) 1,51 % (0,970);
+  L2 gegen L5 (b1, aus gegen ero) 1,81 % (0,964); v0 aus gegen L2 11,31 % (0,796), gegen L3 10,95 % (0,801), gegen L6 8,53 % (0,843).
+
+### Ausschläge und Nachführungen
+
+Größtes c in den 12 Iterationen ab dem β-Wechsel gegenüber c der Iteration davor, in Klammern Iteration des Maximums; G = größte
+Festigkeitskennzahl im selben Fenster (nur L1, L4, L5).
+
+| Lauf | It. 25 (β 1 → 2) | It. 50 (2 → 4) | It. 75 (4 → 8) | It. 100 (8 → 16) | max G im Lauf |
+|---|---|---|---|---|---|
+| L1 v0, mittel | × 0,98 | × 0,94 | × 0,93 | × 0,97 | 0,066 |
+| L1b v0, aus | × 0,98 | × 0,94 | × 0,93 | × 0,97 | – |
+| L2 b1, aus | **× 1,67** (17,79, It. 26; 8 It. bis ≤ 1,1 c) | × 1,09 | × 1,14 | × 1,05 (It. 111) | – |
+| L3 b1n, aus | **× 1,78** (19,43, It. 26; 7 It.) | × 1,10 | × 1,16 | × 1,02 (It. 111) | – |
+| L4 b1n, ero | **× 1,78** (19,45; 7 It.) | × 1,10 | × 1,11 | × 1,04 | 0,098 |
+| L5 b1, ero | **× 1,67** (17,78; 8 It.) | × 1,08 | × 1,14 | × 1,00 | 0,084 |
+| L6 b1n, aus, R = 3 mm | × 1,42 (14,37; 6 It.) | × 1,03 | × 0,98 | × 0,94 | – |
+
+- Die robusten Läufe zeigen bei 2 mm **einen** deutlichen Ausschlag, bei β 1 → 2 (It. 25/26), c bis 19,4, in 6 bis 8 Iterationen abgeklungen; die
+  Wechsel bei It. 50, 75 und 100 liegen bei × 1,0 bis × 1,16. v0 zeigt an den β-Wechseln **keinen** Anstieg (c fällt).
+- Im 1-mm-Vollauf waren die Ausschläge viel größer (It. 50: c 675, G 26,3; It. 75: c 272, G 14,9). Bei 2 mm bleibt G in allen Läufen unter 0,1, die
+  Festigkeit bindet nirgends, auch nicht vorübergehend.
+- Nachführung von V*_dil alle 10 Iterationen: V*_dil beginnt bei 0,5519 (b1n) bzw. 0,5562 (b1) und liegt danach zwischen 0,5236 und 0,5902
+  (R = 5,12 mm: 0,5263 bis 0,5902; R = 3 mm: 0,5236 bis 0,5519). Der Anstieg von c an den Nachführungen bei It. 10 (robust × 1,34, Fenster 5 bis 6 Iterationen), 20 (× 1,17 bis × 1,24), 30 und 40 (× 1,07
+  bis × 1,13) zeigt auch **v0** (× 1,25, × 1,23, × 1,07, × 1,03 am selben Ort, Kontrolle L1b): Er fällt mit den Stufungen von p (1 → 1,5 bei It. 10,
+  → 2,0 bei It. 20; im Protokoll von L1b gemessen, c 8,08 → 10,09 bzw. 9,82 → 11,92) zusammen, nicht mit der Schranke. Spezifisch für die robusten Läufe ist nur der etwas stärkere Anstieg bei It. 110 (× 1,09 bis × 1,14, v0
+  × 1,00), der mit dem β-Wechsel bei It. 100 zusammenhängen kann [A].
+- Einen Ausschlag wie im Abgleich bei 1 mm (c 1954 im ersten Schritt, 184 bei It. 63) gab es bei 2 mm nicht; er trat bisher nur in der Fortsetzung auf (Vollläufe bei 1 und 2 mm zeigen ihn nicht).
+- Bei It. 24 ist c binär in L6 nutzlos (24.903,8; Ursache nicht untersucht, vermutlich ein nicht tragender binarisierter Zwischenzustand [A]); ab It. 49 8,60.
+
+### Rechenaufwand (2 mm, Median je Iteration)
+
+| Lauf | s/It | gegen v0 gleicher Festigkeit | CG Zustand (Median / max) | CG adjungiert (Median / max) |
+|---|---:|---:|---|---|
+| L1 v0, mittel | 2,31 | – | 7 / 11 | 4 / 8 |
+| L1b v0, aus | 1,87 | – | 7 / 11 | 0 / 0 |
+| L2 b1, aus | 2,50 | +34 % | 9 / 15 | 0 / 0 |
+| L3 b1n, aus | 2,06 | +10 % | 8 / 15 | 0 / 0 |
+| L4 b1n, ero | 2,66 | +15 % | 8 / 15 | 6 / 13 |
+| L5 b1, ero | 3,08 | +33 % | 8 / 15 | 6 / 12 |
+| L6 b1n, aus, R = 3 mm | 2,04 | +9 % | 8 / 18 | 0 / 0 |
+
+Die Zeiten kommen von einem Rechner mit rund 9 GB Grundlast; ein Lauf je Konfiguration. Die Aufschläge (+34 % für b1, +10 % für b1n) entsprechen
+der Abschätzung im Vorschlag (+34 % für b1), die Näherung b1n kostet bei 2 mm +10 %.
+
+### Befund
+
+**Gemessen** (je ein Lauf, deterministisch; die Reproduktion von L1b und L2 gegen den älteren Spike zeigt, dass der Weg wiederholbar ist):
+
+1. **b1n wirkt bei 2 mm vom Vollauf an, ohne Festigkeitsbedingung wie mit** (L3: Netz −82,5 %, Stellen −53,6 %; L4 −83,3 % / −56,3 %), etwas
+   schwächer als b1 (L2: −91,4 % / −82,6 %). Die Ordnung b1 besser als b1n zeigt sich in beiden Festigkeitseinstellungen (L2 gegen L3, L5 gegen L4).
+2. **Die Festigkeitsbedingung am erodierten Entwurf ändert die Wirkung bei 2 mm nicht**: b1n 0,179 % / 136 (aus) gegen 0,170 % / 128 (ero), b1
+   0,088 % / 51 gegen 0,095 % / 61. Die Richtung der Änderung ist uneinheitlich (b1n besser, b1 schlechter); die Entwürfe unterscheiden sich um 1,5 bis
+   1,8 % der Elemente. Die Bedingung bindet dabei nirgends (G ≤ 0,098), sie kostet in beiden Varianten rund +0,6 s je Iteration.
+3. **R = 3 mm (1,5 Voxel) hebt die Wirkung bei 2 mm vollständig auf** (L6: 1,270 % / 420 Stellen / 2 Brücken, schlechter als v0 aus mit 1,020 % / 293), bei
+   c binär +2,03 %. Das stimmt mit dem früheren b2 (R = d_min = 3 mm, 1,201 % / 404) überein.
+4. **Keiner dieser drei Unterschiede reproduziert die Abweichung des 1-mm-Vollaufs**: Eine Variante b1n mit Festigkeit ero, von Iteration 0 an, mit R = 5,12 mm,
+   liefert bei 2 mm 0,170 % / 128 (−83 % gegen v0), bei 1 mm dagegen 1,143 % / 479 (+59 % gegen v0).
+5. Die Ausschläge an den β-Wechseln der robusten Läufe sind bei 2 mm klein (höchstens × 1,78, G < 0,1); die des 1-mm-Vollaufs (c 675, G 26) nicht
+   reproduziert.
+6. c binär kostet bei 2 mm +1,3 bis +1,5 % (1 mm Vollauf: +4,7 %, Abgleich: +6,1 %); Grau ξ 4,7 bis 4,8 % (1 mm Vollauf 2,19 %).
+
+**[A], bleiben stehen (nicht geprüft):**
+
+- **Auflösung als Ursache der 1-mm-Abweichung**: nur durch Läufe bei anderer Voxelkante prüfbar, hier nicht möglich. Bei 2 mm sind R = 5,12 mm 2,6 Voxel und
+  d_min = 3 mm 1,5 Voxel; bei 1 mm 5,1 und 3. Die Grenze „Netz < 3 mm“ trifft bei 2 mm nur Ein-Voxel-Wände (2 mm), bei 1 mm Wände aus ein und
+  zwei Voxeln. Die Prüfgröße ist also bei beiden Auflösungen **nicht gleich streng**; ein Vergleich der Prozentwerte zwischen 1 und 2 mm ist nur grob.
+- **Festigkeit am 1-mm-Bauteil**: bei 2 mm bindet sie nie (G ≤ 0,098), bei 1 mm war sie in den Ausschlägen vorübergehend über 1 (G 26 und 15). Die
+  2-mm-Läufe können nicht sagen, ob diese Bindung am 1-mm-Ergebnis beteiligt ist (Test: 1-mm-Vollauf b1n mit `--festigkeit aus`, unten).
+- **Schranken-Hypothese** (V*_dil im Abgleich zunächst auf 0,6562 gesetzt, bei It. 60 auf 0,5557 gestaucht): bei 2 mm braucht die Wirkung
+  **keine** Stauchung (V*_dil beginnt bei 0,552 und bleibt zwischen 0,52 und 0,59; die Wirkung ist trotzdem da). Das widerlegt die Hypothese für 2 mm, **nicht**
+  für 1 mm. Der Spike hat keine Option für die Anfangsschranke; der Test wurde nicht gemacht.
+- Signifikanz: ein Lauf je Konfiguration, kein Streuungsmaß. Der Unterschied b1 zu b1n (51 gegen 136 Stellen, in beiden Festigkeitsvarianten gleich gerichtet) ist
+  wahrscheinlich systematisch, der zwischen aus und ero ist es nicht.
+- Übertragbarkeit auf andere Bauteile; Wirkung auf die dünnen Stellen bei anderen Schwellen, β-Stufen oder R-Werten.
+
+### Antworten
+
+- **(a) Wirkt b1n von Iteration 0 bei 2 mm ohne Festigkeit wie b1?** Ja, aber schwächer: −82,5 % Netzanteil gegen −91,4 % (b1), Stellen −53,6 % gegen −82,6 %,
+  Brücken 0, c binär +1,29 % gegen +1,44 %, Zeit +10 % gegen +34 %. (gemessen, ein Lauf je Variante; gleiche Ordnung in beiden Festigkeitseinstellungen)
+- **(b) Verändert die Festigkeit am erodierten Entwurf die Wirkung?** Bei 2 mm nicht erkennbar (±8 %, uneinheitliche Richtung), und sie bindet nicht (G ≤ 0,098).
+  Für das 1-mm-Bauteil, wo sie vorübergehend bindet, ist das **nicht** entschieden [A].
+- **(c) Verschwindet die Wirkung durch die Auflösung (R = 3 mm bei 2 mm)?** Ja, vollständig (1,270 % / 420, schlechter als v0); das gilt für 1,5 Voxel
+  Filterradius. Bei 1 mm (3 Voxel, Fortsetzung) war die Wirkung ebenfalls klein (−14 %), mit 5 Voxeln groß. Ein Zusammenhang R in Voxeln und Wirkung ist
+  plausibel, erklärt aber den 1-mm-Vollauf nicht, denn der hatte 5 Voxel.
+- **(d) Was folgt für die Abweichung im 1-mm-Vollauf?** Von den drei getesteten Unterschieden (Variante b1n gegen b1, Festigkeit ero gegen aus, Auflösung
+  nach R in Voxeln) erklärt **keiner** die Abweichung bei 2 mm: b1n mit ero von Iteration 0 wirkt bei 2 mm. Die 2-mm-Läufe trennen die Ursache also nicht
+  heraus, sie schließen aber aus, dass b1n von Iteration 0 oder die Festigkeit als solche die Wirkung verhindern (für die Festigkeit mit der Einschränkung
+  oben). Übrig bleiben, alle [A] und nur bei 1 mm prüfbar: (i) die Bindung der Festigkeit und die großen Ausschläge bei den β-Wechseln (c 675, G 26), die bei 2 mm
+  ausbleiben; (ii) die Auflösung der Prüfgröße (bei 1 mm zählen auch Zwei-Voxel-Wände); (iii) die Schrankenstauchung im Abgleich als Ursache der **guten**
+  Fortsetzung. Die Reproduktion von L1b und L2 stützt, dass der Spike bei 2 mm dasselbe rechnet wie der ältere.
+
+### Vorschlag für den nächsten Schritt (nichts umgesetzt)
+
+1. **Ohne neuen Code, rund 85 min**: 1-mm-Vollauf b1n mit `--festigkeit aus` (gleiche Parameter wie der Vollauf, `--ausgabe` neu). Zeigt, ob die Festigkeit mit ihren
+   Ausschlägen an der schlechten Qualität beteiligt ist. Gleicher Lauf mit `--festigkeit ero` hat 1,143 % / 479; liegt der Lauf ohne Festigkeit deutlich darunter,
+   ist die Festigkeit die Ursache, liegt er gleich, entfällt sie.
+2. **Opus baut eine Option für die Anfangsschranke** (siehe unten), dann 1-mm-Vollauf b1n mit zu weit gesetzter Anfangsschranke und Stauchung bei It. 60.
+3. Ein Vollauf bei h = 1,5 mm (R_xy 3,4 Voxel) würde die Auflösungsfrage zwischen 2 und 1 mm stützen; ob das Beispielgitter bei 1,5 mm sauber aufgeht, ist nicht geprüft.
+
+**Fehlende Spike-Option:** `--schranke-anfang WERT` und `--schranke-halten-bis ITERATION`. Beim ersten Aufruf von `_skala` (Funktionale `Volumen`, Gl. 13) wird
+V*_dil auf WERT statt auf `ziel · V_dil / V_int` gesetzt und erst ab ITERATION (Zähler `aufrufe`, Takt 10) normal nachgeführt; damit ist die Stauchung des
+Abgleichs im Vollauf nachstellbar. Nicht gebaut.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* alle Zahlen oben (sieben Läufe, 2 mm, `abgleich.jsonl`), die Reproduktion der Referenzwerte (L1b, L2) bis zur letzten angegebenen Stelle,
+   die Entwurfsunterschiede. *[A], bleiben stehen:* Auflösung, Festigkeitsbindung und Schranke als Ursachen der 1-mm-Abweichung, Streuung/Signifikanz, andere
+   Bauteile. *Gilt nicht mehr unbesehen:* die Deutung des Abschnitts „Vollauf b1n und R_xy = 3 mm bei 1 mm“, dass die Abweichung auf die Variante oder auf das
+   Fehlen der Schrankenstauchung zurückgehen „könnte“, ist für 2 mm nicht haltbar (b1n von Iteration 0 wirkt, die Stauchung ist unnötig); für 1 mm bleibt
+   sie offen. Ebenso: „Ausschläge bei den Nachführungen“ in den frühen Iterationen (It. 10, 20, 30, 40) gehören zu den p-Stufungen und zeigen auch v0.
+2. **Aufräumen.** Spike unverändert, bleibt als Reproduktionsmessung. Rohdaten unter `scratchpad\ursache_2mm` (JSONL, `x_ende.npy`) und die Auswerteskripte gehen
+   verloren, die Zahlen stehen hier. Keine alten Abschnitte geändert.
+3. **Optimierung.** Keine (nichts geändert); Laufzeiten stehen oben.
+4. **Richtigkeit.** Produktcode und Spike unverändert (`git diff --stat -- spikes` leer); alle sieben Läufe Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0.
+   Zahlen aus den JSONL; Prozentwerte gerechnet (Referenz L1b für aus, L1 für ero, in der Tabelle vermerkt). `pytest`, `ruff` nicht gelaufen, weil kein Code
+   geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
