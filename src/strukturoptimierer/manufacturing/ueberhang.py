@@ -434,6 +434,7 @@ class Ueberhangfilter(Entwurfsstufe):
         bett_als_schicht: bool = False,
         bruecken_laenge_mm: float = 0.0,
         n_stuetzen: int | None = None,
+        lastschutz: np.ndarray | Sequence[int] | None = None,
     ):
         if zonen.nel != gitter.nel:
             raise ValueError(
@@ -563,6 +564,57 @@ class Ueberhangfilter(Entwurfsstufe):
         # liegt, schwebt wirklich -- das soll der Filter weiter sehen.
         entwurfsraum = ~self._leer.reshape(self._form[0], -1).all(axis=1)
         self.bettschicht = int(np.argmax(entwurfsraum)) if entwurfsraum.any() else 0
+
+        self.lastschutz = self._pruefe_lastschutz(lastschutz)
+        """Elemente (Gitternummern), deren Ausgang die Eingangsdichte ist -- siehe dort."""
+        # Dieselben Elemente als Stelle im Vektor der aktiven Elemente.
+        self._lastschutz_aktiv = np.searchsorted(np.flatnonzero(zonen.aktiv), self.lastschutz)
+
+    def _pruefe_lastschutz(self, lastschutz: np.ndarray | Sequence[int] | None) -> np.ndarray:
+        """Die Elemente, die vom Filter ausgenommen sind (Schutz der Lasteinleitung).
+
+        **Warum.** Am Beispielbauteil setzte der Filter bei h = 1,5 und 1,75 mm
+        die unterste Elementzeile ueber einem Hohlraum neben den Lastknoten auf
+        den Rest 0,004975; die Last lief dann ueber Elemente mit Steifigkeit
+        rund 1e-7, c des Volldesigns 2.732 statt rund 5,3 (`arbeitsstand.md`,
+        04.11.2026). Entscheidung des Nutzers vom 06.11.2026: Die Elemente an
+        den Lastknoten werden ausgenommen.
+
+        **Was das heisst.** Fuer ein Element e dieser Menge gilt am Ausgang
+        `xi_aus[e] = rho[e]`, also kein Ueberhangabzug; die Ableitung ist dort
+        die Eins. Der Schichtdurchlauf bleibt **unveraendert**: Die Elemente
+        darueber und daneben sehen weiter die gefilterte Dichte von e als
+        Stuetze und als Anker. Geschuetzt wird nur die Lasteinleitung selbst,
+        nicht das, was auf ihr gedruckt wuerde -- ein schwebendes geschuetztes
+        Element stuetzt nichts. Leere Menge: bitgleich zum Filter ohne Schutz.
+
+        Zugelassen sind nur aktive Elemente; feste sind ohnehin 1, leere 0.
+        """
+        if lastschutz is None:
+            return np.zeros(0, dtype=np.int64)
+        roh = np.asarray(lastschutz)
+        if roh.size == 0:
+            return np.zeros(0, dtype=np.int64)
+        if roh.dtype == bool or not np.issubdtype(roh.dtype, np.integer):
+            raise ValueError(
+                "Der Schutz der Lasteinleitung erwartet ganze Elementnummern, angegeben ist "
+                f"ein Feld vom Typ {roh.dtype}."
+            )
+        nummern = np.unique(roh.astype(np.int64).ravel())
+        if nummern[0] < 0 or nummern[-1] >= self.gitter.nel:
+            raise ValueError(
+                "Elementnummern für den Schutz der Lasteinleitung liegen außerhalb des "
+                f"Gitters (kleinste {int(nummern[0])}, größte {int(nummern[-1])}, "
+                f"{self.gitter.nel} Elemente)."
+            )
+        nicht_aktiv = nummern[~self.zonen.aktiv[nummern]]
+        if nicht_aktiv.size:
+            raise ValueError(
+                f"{nicht_aktiv.size} Elemente für den Schutz der Lasteinleitung sind nicht "
+                f"aktiv (erstes: {int(nicht_aktiv[0])}). Nur aktive Elemente werden gefiltert; "
+                "feste sind ohnehin 1, leere 0."
+            )
+        return nummern
 
     @property
     def n_aktiv(self) -> int:
@@ -838,8 +890,15 @@ class Ueberhangfilter(Entwurfsstufe):
         AM-Filter die letzte Stufe ist ("otherwise subsequent filtering
         operations could result in unprintable geometries"); dass das Setzen
         danach wirkungslos bleibt, ist genau die Bedingung dafuer.
+
+        Die Elemente aus `lastschutz` stehen darin mit ihrer Eingangsdichte.
         """
-        return self._lauf_zu(x)[1].xi.ravel()
+        feld, lauf = self._lauf_zu(x)
+        dichte = lauf.xi.ravel()
+        if self.lastschutz.size:
+            dichte = dichte.copy()
+            dichte[self.lastschutz] = feld.ravel()[self.lastschutz]
+        return dichte
 
     def _zonen_setzen(self, schicht: np.ndarray, nummer: int) -> np.ndarray:
         """Feste Elemente auf 1, leere auf 0 -- **in** der Schicht, nicht danach.
@@ -1106,6 +1165,11 @@ class Ueberhangfilter(Entwurfsstufe):
         for ableitung in ableitungen:
             voll = np.zeros(self.gitter.nel, dtype=np.float64)
             voll[self.zonen.aktiv] = ableitung
+            # Geschuetzte Elemente: Ihr Ausgang ist rho, nicht xi -- der
+            # unmittelbare Weg ueber xi entfaellt und kommt am Ende als Eins
+            # auf rho dazu. Ueber die Stuetzung der Schichten darueber bleibt
+            # xi dort trotzdem wirksam, und dieser Weg laeuft unveraendert.
+            voll[self.lastschutz] = 0.0
             gradient_xis.append(voll.reshape(self._form))
 
         nach_x_liste = [np.zeros_like(feld) for _ in ableitungen]
@@ -1168,4 +1232,9 @@ class Ueberhangfilter(Entwurfsstufe):
                 neue_lams.append(lam)
             lams = neue_lams
 
-        return [nach_x.ravel()[self.zonen.aktiv] for nach_x in nach_x_liste]
+        ergebnisse = [nach_x.ravel()[self.zonen.aktiv] for nach_x in nach_x_liste]
+        if self.lastschutz.size:
+            stellen = self._lastschutz_aktiv
+            for ergebnis, ableitung in zip(ergebnisse, ableitungen, strict=True):
+                ergebnis[stellen] += ableitung[stellen]
+        return ergebnisse

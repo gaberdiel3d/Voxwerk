@@ -102,6 +102,7 @@ def kette_zu(aufgabe, eta: float, r_xy: float | None = None, beta: float = 1.0):
         radius_aus_mindestdurchmesser,
     )
     from strukturoptimierer.manufacturing import Ueberhangfilter
+    from strukturoptimierer.optimize.lauf import lastschutz_der_aufgabe
 
     d = aufgabe.drucker
     r = radius_aus_mindestdurchmesser(d.min_durchmesser_xy_mm) if r_xy is None else r_xy
@@ -113,6 +114,7 @@ def kette_zu(aufgabe, eta: float, r_xy: float | None = None, beta: float = 1.0):
             aufgabe.zonen,
             winkel_grad=d.ueberhangwinkel_grad,
             bruecken_laenge_mm=d.bruecken_laenge_mm,
+            lastschutz=lastschutz_der_aufgabe(aufgabe),
         ),
         Zonenmaske(aufgabe.zonen),
     )

@@ -49,7 +49,10 @@ from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import steifigkeit
 from strukturoptimierer.optimize.funktionale import Funktionale
 from strukturoptimierer.optimize.schleife import Ergebnis, Konstanten, optimiere
-from strukturoptimierer.strength.auswertung import lasteinleitungszone_der_aufgabe
+from strukturoptimierer.strength.auswertung import (
+    lasteinleitungszone,
+    lasteinleitungszone_der_aufgabe,
+)
 from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
 
 
@@ -125,6 +128,9 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     der Zonen danach ist trotzdem zulaessig, weil der Filter sie waehrend des
     Schichtdurchlaufs schon beruecksichtigt -- es aendert nichts mehr, und
     genau das sichert ein Test zu.
+
+    **Die Elemente an den Lastknoten sind vom Ueberhangfilter ausgenommen**
+    (Schutz der Lasteinleitung, `lastschutz_der_aufgabe`).
     """
     r_xy = radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm)
     anfang = Konstanten().beta_start if beta_start is None else beta_start
@@ -136,9 +142,37 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
             aufgabe.zonen,
             winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
             bruecken_laenge_mm=aufgabe.drucker.bruecken_laenge_mm,
+            lastschutz=lastschutz_der_aufgabe(aufgabe),
         ),
         Zonenmaske(aufgabe.zonen),
     )
+
+
+def lastschutz_der_aufgabe(aufgabe: Aufgabe) -> np.ndarray:
+    """Die aktiven Elemente an mindestens einem Lastknoten irgendeines Lastfalls.
+
+    Lastknoten ist jeder Knoten mit einer Kraftkomponente ungleich null. Die
+    Elemente an diesen Knoten nimmt der Ueberhangfilter aus (siehe
+    `Ueberhangfilter._pruefe_lastschutz`): Am Beispielbauteil trennte er sonst
+    bei h = 1,5 und 1,75 mm die Lasteinleitung vom tragenden Material.
+
+    Welche Elemente an den Knoten haengen, rechnet `lasteinleitungszone` mit
+    null Lagen -- dieselbe Herleitung wie fuer die Festigkeit, nur ohne Lager
+    und ohne Nachbarlagen. Feste und leere Elemente zaehlen nicht: Sie sind
+    keine Entwurfsvariablen und werden nicht gefiltert.
+
+    Returns:
+        Aufsteigende Elementnummern, int64; leer, wenn kein Lastfall eine Kraft traegt.
+    """
+    mengen = [
+        np.unique(np.flatnonzero(np.asarray(fall.kraft_N) != 0.0) // 3)
+        for fall in aufgabe.lastfaelle
+    ]
+    mengen = [m for m in mengen if m.size]
+    if not mengen:
+        return np.zeros(0, dtype=np.int64)
+    an_lastknoten = lasteinleitungszone(aufgabe.gitter, mengen, lagen=0)
+    return np.flatnonzero(an_lastknoten & aufgabe.zonen.aktiv).astype(np.int64)
 
 
 def baue_festigkeitsbedingungen(aufgabe: Aufgabe) -> list[Festigkeitsbedingung]:
@@ -214,6 +248,10 @@ def lastknoten_ohne_tragendes_material(
     zählt die größte Dichte der angrenzenden Elemente; leere Nachbarn allein sind
     kein Fehler. Die Schwelle 0,1 trennt den gemessenen Filterrest 0,004975 deutlich
     vom vollen Material (Dichte 1).
+
+    Seit dem Schutz der Lasteinleitung (`lastschutz_der_aufgabe`) ist das eine
+    Sicherung: Mit der Kette aus `baue_entwurfskette` bleibt ein Treffer nur, wenn
+    ein Lastknoten an keinem aktiven oder festen Element haengt.
     """
     if not 0.0 < schwelle < 1.0:
         raise ValueError(f"Die Dichteschwelle muss in (0, 1) liegen, angegeben ist {schwelle}.")
@@ -321,10 +359,10 @@ def fuehre_lauf_aus(
     )
     betroffen = lastknoten_ohne_tragendes_material(aufgabe, kette)
     vorabwarnungen = tuple(
-        f"Im Volldesign hängen {len(knoten)} Lastknoten in Lastfall {nummer} nur an "
-        "Elementen mit Dichte < 0,1. Der Überhangfilter trennt dort die Lasteinleitung "
-        "von tragendem Material; die Aufgabe kann entarten. Eine andere Voxelkante wählen "
-        "oder die Lasteinleitung gegen den Filter schützen."
+        f"Im Volldesign hängen {len(knoten)} Lastknoten in Lastfall {nummer} trotz Schutz "
+        "der Lasteinleitung nur an Elementen mit Dichte < 0,1. Dort ist die Last von "
+        "tragendem Material getrennt; die Aufgabe kann entarten. Lastflächen und Zonen "
+        "prüfen oder eine andere Voxelkante wählen."
         for nummer, knoten in betroffen.items()
     )
     ergebnis = optimiere(
