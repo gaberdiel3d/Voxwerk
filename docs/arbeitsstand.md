@@ -8540,3 +8540,98 @@ die Geometrie ändert.
 Durchsicht: *Gemessen:* beide neuen Regelfälle und alle vier bestehenden Netze. *Offen:* Verhalten an weiteren Bauteilen und eine eventuelle spätere
 Produktintegration. Die Regel ist bewusst nicht in den Produktcode gewandert. Keine neue Abhängigkeit, kein Commit. Ruff und Formatierung sauber.
 Vollständige Suite: **2.586 bestanden, 1 übersprungen** in 499 s; der übersprungene Test benötigt pypardiso in `so`.
+
+## Lasteinleitung gegen den Überhangfilter geschützt (Messung, 07.11.2026)
+
+Anlass: Die Behandlung aus „Entartete Aufgabe: Überhangfilter gegen Lasteinleitung“ (04.11.2026) war zunächst nur eine Vorabwarnung. Der Nutzer hat am
+06.11.2026 den Schutz freigegeben (Commit 9ec4ab9): `Ueberhangfilter(lastschutz=...)`, `lastschutz_der_aufgabe` und `baue_entwurfskette` in
+`optimize/lauf.py`. Für die aktiven Elemente an mindestens einem Lastknoten gilt am Stufenausgang ξ = ρ_ein statt des Überhangabzugs; ihre Ableitung nach der
+Eingangsdichte ist am Ausgang 1, der Weg über die Stützung der Schichten darüber bleibt unverändert. Die Elemente darüber werden weiter gefiltert und sehen die
+gefilterte Dichte der geschützten als Stütze. Offen war, ob das die Entartung beseitigt. Produktcode, Tests und Konzept bleiben in dieser Messung unverändert.
+
+**Messaufbau.** Unter `spikes/` gibt es kein Skript, das das Volldesign bei anderer Voxelkante rechnet; die Messung vom 04.11.2026 und die Tabelle in „S3: Vorbefund“
+stammen aus Wegwerf-Skripten (`energie.py`, `eignung_h.py`), die nicht im Repo liegen. Daher ein einmaliges Skript im Scratchpad (nicht im Repo):
+`C:\Users\<user>\AppData\Local\Temp\claude\693c3669d64484e7\a75bae91-453a-4325-ad68-e98a3c337efc\scratchpad\lastschutz_messung.py` (Hilfsrechnung zur Begrenzung der Dichte: `kappe.py`
+im selben Ordner). Es benutzt nur Produktfunktionen und baut die Aufgabe wie `spikes/mindestgroesse_abgleich.py::baue_aufbau`: `examples\.lauf_claude.yaml` (Beispielbauteil,
+Voxelkante ersetzt durch `dataclasses.replace(_lies(...), voxelgroesse_mm=h)`, dann `baue_aufgabe(..., bettflaeche=None)`). Kette mit Schutz = `baue_entwurfskette(aufgabe,
+beta_start=1.0)`; Kette ohne Schutz = dieselben vier Stufen mit `Ueberhangfilter` ohne `lastschutz`. Volldesign x = 1 auf allen aktiven Elementen, β = 1, p = 3, E_min = 1e-9;
+Nachgiebigkeit mit `nachgiebigkeit_und_ableitung` (`FEOperator`, Löser „automatisch“), Elementenergie als `s_e · elementenergie(u)`. Interpreter `so`, ein Lauf je Punkt, nacheinander.
+
+### Ergebnis
+
+c = Nachgiebigkeit des Volldesigns in N·mm, Kette wie im Produkt (Dichten bis 1,0047; der Überschwinger des Überhangfilters bleibt stehen). „c gekappt“ ist dieselbe
+Dichte auf 1 begrenzt (nur Vergleichswert, nicht die Produktkette). Lastknoten gesamt: Knoten mit Kraftkomponente ≠ 0. „Ohne tragendes Material“ =
+`lastknoten_ohne_tragendes_material` (Schwelle 0,1). Energieanteil = Summe der 50 energiereichsten Elemente / Gesamtenergie.
+
+| h | Gitter | aktive Elemente | geschützte Elemente | c mit Schutz | c gekappt (mit Schutz) | c ohne Schutz | Lastknoten gesamt | ohne tragendes Material mit / ohne Schutz | kleinste Nachbardichte der Lastknoten mit / ohne | Energieanteil 50 Elemente mit / ohne | Zeit je Punkt mit / ohne, s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,5 mm | 103 × 19 × 52 | 81.664 | 956 | **5,2043** | 5,2752 | **2.732,235** | 846 | **0 / 34** | 1,0 / 0,004975 | 0,0133 / 0,9748 | 8,2 / 7,6 |
+| 1,75 mm | 89 × 17 × 45 | 49.588 | 714 | **5,3731** | 5,4454 | **3.550,046** | 670 | **0 / 30** | 1,0 / 0,004975 | 0,0192 / 0,9756 | 5,5 / 5,4 |
+| 1,6 mm | 97 × 18 × 49 | 67.787 | 959 | 5,0724 | 5,1413 | 5,0719 | 828 | 0 / 0 | 1,0 / 1,0009 | 0,0161 / 0,0161 | 6,9 / 6,4 |
+| 2,0 mm | 78 × 15 × 40 | 31.764 | 600 | 5,4518 | 5,5245 | 5,4509 | 567 | 0 / 0 | 1,0 / 1,0009 | 0,0243 / 0,0243 | 3,9 / 3,6 |
+
+Die Zeit je Punkt ist Entwurfskette + Lösung + zweite Faktorisierung und Lösung für die Elementenergie (Wanduhr, ein Lauf). Davon die Entwurfskette allein: 0,28 s
+(mit) gegen 0,27 s (ohne) bei 1,5 mm, 0,15 s gegen 0,15 s bei 1,75 mm. Aufgabenbau (`baue_aufgabe`): 2,1 s (1,5 mm, erster Punkt), 0,5 s, 0,6 s, 0,4 s. Gesamtlauf aller vier
+Punkte 73 s. Der Zeitunterschied zwischen mit und ohne Schutz liegt im Rauschen einer Einzelmessung; ein Zeitgewinn oder -verlust durch den Schutz ist nicht belegt.
+
+### Befund
+
+1. **Die Entartung ist verschwunden.** Mit Schutz liegt c des Volldesigns bei 1,5 mm bei 5,2043 und bei 1,75 mm bei 5,3731, statt 2.732,235 und 3.550,046 ohne Schutz.
+   Die Werte ohne Schutz stimmen mit der Messung vom 04.11.2026 (2.732,235; 34 Lastknoten, 0,004975) und mit der Tabelle in „S3“ (3.550) überein; der Messaufbau
+   reproduziert also den damaligen. Mit Schutz hängen alle 846 (1,5 mm) bzw. 670 (1,75 mm) Lastknoten an einem Element der Dichte ≥ 1,0.
+2. **Keine weiche Stelle im Volldesign.** Mit Schutz ist die kleinste Dichte aller aktiven Elemente bei jeder Voxelkante 1,0. Das energiereichste Element trägt
+   0,035 % der Gesamtenergie (1,5 mm), die 50 größten zusammen 1,3 % bis 2,4 % (vorher 97,5 %, einzelnes Element 7,2 %). Die zehn energiereichsten Elemente sind mit Schutz
+   ungeschützte Elemente mit Dichte 1,0046 bis 1,0047 an den Lagerbohrungen (x ≈ 14 bis 17 mm), nicht an der Lastzone. Ohne Schutz sind es bei 1,5 und 1,75 mm
+   ausschließlich geschützte (Lastknoten-)Elemente mit Dichte 0,00498 an der Oberkante der Lastbohrung (z ≈ 68 bis 69 mm).
+3. **Wirkung auf die nicht entarteten Punkte ist klein.** Bei 1,6 und 2,0 mm weicht c mit Schutz um +0,011 % bzw. +0,016 % von c ohne Schutz ab (5,0724 gegen 5,0719;
+   5,4518 gegen 5,4509).
+4. **Zur Erwartung „rund 5,3 bis 5,5“.** Die frühere Tabelle („S3“: 5,52 / 5,14 / 5,40 bei 2,0 / 1,6 / 1,4 mm) stammt von einer auf 1 begrenzten Dichte (gemessen: gekappt
+   ergibt 2,0 mm 5,5245 und 1,6 mm 5,1413). Die Produktkette ohne Begrenzung liefert wegen des Überschwingers des Überhangfilters (bis 0,5 % in der Dichte, rund 1,5 % in der
+   Steifigkeit, siehe `fem/operator.py::DICHTE_SPIELRAUM`) rund 1,3 % weniger. Bei 1,5 mm mit Schutz und Begrenzung ergibt sich 5,2752, **genau** der Wert ohne Überhangfilter vom
+   04.11.2026; bei 1,75 mm 5,4454. Zwischen den Voxelkanten schwankt c von 5,07 bis 5,45 (ungekappt) bzw. 5,14 bis 5,52 (gekappt), was an der Gitterlage der Geometrie liegt;
+   1,6 mm unterschreitet die Spanne 5,3 bis 5,5 leicht, ohne Entartungsmerkmal (Energie gleichmäßig, kleinste Dichte 1,0).
+5. **Lage der geschützten Elemente (Diagnose).** Bei 1,5 mm sind 956 aktive Elemente geschützt (z-Zeilen 34 bis 47, die Lastbohrung um z = 60 mm). 170 davon haben unmittelbar
+   darunter ein Element mit Dichte < 0,1 (obere Hälfte der Bohrung, die Unterseite ist freier Hohlraum) und ebenso 170 darüber (untere Hälfte). Bei 1,75 mm sind es je 112, bei
+   1,6 mm 145, bei 2,0 mm 84. Im Volldesign hat jedes aktive Element die Dichte ≥ 1,0; über einem geschützten Element liegt keine weiche Schicht. Ob ein geschütztes Element über dem
+   Hohlraum **im Druck** freischwebend steht, ist damit nicht gemessen (siehe Grenzen).
+
+### Grenzen
+
+- **Nur das Volldesign (x = 1) wurde gerechnet**, kein Optimierungslauf. Gemessen ist: Die Kette trennt die Lasteinleitung bei x = 1 nicht mehr ab. Ein Lauf bei 1,5 oder 1,75 mm mit
+  Schutz (früher c Kette 2735 mit Sprüngen bei jeder p-Stufung) wurde **nicht** wiederholt. **[A]:** Der Schutz beseitigt die Entartung auch im Lauf; im Entwurf bleibt die
+  Eingangsdichte der geschützten Elemente Sache des Optimierers (ξ = ρ_ein, kein Erzwingen von 1).
+- **Andere Bauteile [A].** Gemessen ist ein Bauteil mit einer Lastzone (Zylinder r = 7,5 mm) und vier Voxelkanten. Für Lasten auf freien Oberflächen, Momente, mehrere Lastfälle
+  oder andere Gitterlagen ist nichts gemessen. Dass „Elemente an Lastknoten“ als Schutzumfang genügt (statt zum Beispiel eine Lage mehr), ist an diesem Bauteil gezeigt, nicht allgemein.
+- **Druckbarkeit freischwebender geschützter Elemente nicht untersucht.** Der Schutz nimmt die Elemente an den Lastknoten aus dem Überhangabzug aus. Wo ein geschütztes Element über
+  einem Hohlraum steht (170 bei 1,5 mm), hat der Filter keinen Überhang mehr entfernt; ob im Druck ein unzulässiger Überhang entsteht, hat weder diese Messung noch die Netzprüfung geklärt.
+  Das Konzept nennt Überhänge geschützter Zonen selbst als Sache der Prüfung am Netz und Löcher quer zur Druckrichtung als offenen Punkt. Eine Alternative (geschützte Elemente im
+  Schichtdurchlauf wie feste behandeln, also gedruckt und stützend) wurde nicht gerechnet und braucht eine Rückfrage des Nutzers.
+- **Frühere Spike-Zahlen sind mit Schutz nicht mehr bitgleich.** Zahlen aus Läufen und Messungen vor Commit 9ec4ab9, die über `baue_entwurfskette` liefen, sind mit der alten Kette
+  entstanden. Bei nicht entarteten Voxelkanten ist der Unterschied klein (c des Volldesigns +0,011 % bis +0,016 % bei 1,6 und 2,0 mm), aber nicht null; Vergleiche gegen alte Zahlen brauchen
+  für sie eine neue Messung. Betroffen sind insbesondere die Hybridläufe und Abgleiche des Mindestgrößen-Blocks bei 1 mm, die hier **nicht** neu gerechnet wurden.
+- Rechenzeit: je ein Lauf, nur Wanduhrzeit; Streuung nicht bestimmt.
+
+### Vorschlag für `docs/konzept.md` (nicht umgesetzt, wartet auf Freigabe)
+
+Im Abschnitt zum Überhangfilter steht: „…leere als nicht stützend (ξ = 0); gefiltert werden nur aktive Elemente.“ Vorschlag zur Ergänzung: „Gefiltert werden nur aktive Elemente.
+**Ausgenommen sind die aktiven Elemente, die an einem Lastknoten irgendeines Lastfalls hängen** (Lastknoten: Knoten mit einer Kraftkomponente ≠ 0): Für sie gilt am Stufenausgang
+ξ = ρ̃ statt des Überhangabzugs, die Ableitung nach der Eingangsdichte ist dort 1. Die Elemente darüber werden wie bisher gefiltert und sehen die gefilterte Dichte der geschützten als
+Stütze.“ Begründung: Bei 1,5 und 1,75 mm setzt der Überhangfilter die unterste Zeile über dem Hohlraum neben den Lastknoten auf den Filterrest 0,004975 und trennt die Last vom
+tragenden Material (c des Volldesigns 2.732 bzw. 3.550 statt rund 5,3; Messungen vom 04.11. und 07.11.2026). Die Prüfung `lastknoten_ohne_tragendes_material` bleibt als Sicherung für
+Lastknoten, die an keinem aktiven oder festen Element hängen. Ob der Schutz auf die Elemente an den Lastknoten beschränkt bleibt oder eine Lage mehr umfasst, ist nicht entschieden.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* c des Volldesigns, Lastknoten ohne tragendes Material, kleinste Nachbardichte, Energieanteil der 50 größten Elemente und Zeit je Punkt bei 1,5 / 1,75 / 1,6 / 2,0 mm, jeweils
+   mit und ohne Schutz; die Reproduktion der Messung vom 04.11.2026 (2.732,235 und 3.550); die Erklärung der Differenz zur früheren Tabelle (Dichte auf 1 begrenzt: 5,2752 bei 1,5 mm, 5,5245 bei
+   2,0 mm, 5,1413 bei 1,6 mm). *[A], bleibt offen:* Wirkung im Optimierungslauf; andere Bauteile, Lasten, Lastfälle; Druckbarkeit freischwebender geschützter Elemente; ob eine Lage mehr oder die
+   Behandlung als feste Elemente besser wäre. *Gilt nicht mehr unbesehen:* (a) „Anteil der größten 50 Elemente 0,975 / 0,976“ und „c des Volldesigns 2.732 / 3.550“ im Abschnitt „S3: Vorbefund“
+   beschreiben die Kette **vor** dem Schutz; (b) „keine automatische Änderung“ im Abschnitt „Entartete Aufgabe“ ist durch den Schutz überholt, die Prüfung bleibt als Sicherung; (c) Zahlen von Läufen
+   vor 9ec4ab9 sind mit der jetzigen Kette nicht bitgleich. Die alten Abschnitte sind unverändert; dieser Abschnitt ist der Verweis.
+2. **Aufräumen.** Das Messskript steht im Scratchpad und wird nicht ins Repo übernommen; es hat seine Frage beantwortet und hätte als Spike nur Rechenzeit gekostet. Die Herleitung der Lastknoten-Elemente
+   steht an einer Stelle (`lastschutz_der_aufgabe` über `lasteinleitungszone`). Die Wegwerf-Skripte `energie.py` und `eignung_h.py` des S3-Blocks sind nicht im Repo; die Messung ist jetzt über dieses
+   Skript nachvollziehbar, nicht über einen Spike. Keine Änderung an `src/` oder `tests/`.
+3. **Optimierung.** Keine. Der Schutz kostet keine messbare Zeit (Entwurfskette 0,28 s gegen 0,27 s bei 1,5 mm); ohne Vorher-Nachher-Zahl wäre eine Optimierung nicht begründet.
+4. **Richtigkeit.** `python -m pytest tests/test_lastschutz.py tests/test_optimize.py -q`: **48 bestanden**; `ruff check src tests`: sauber; `ruff format --check src tests spikes`: sauber (309 Dateien). Vollständige
+   Suite (vom Auftraggeber gemeldet, hier nicht erneut gelaufen): 2.639 bestanden, 1 übersprungen. Durchsicht gegen das Konzept: Der Schutz weicht von „gefiltert werden nur aktive Elemente“ ab (Ausnahme für Elemente an
+   Lastknoten); die Abweichung steht oben als Vorschlag, `docs/konzept.md` ist nicht geändert. Die Werte ohne Schutz stimmen mit der früheren Messung überein; damit ist der Messaufbau nachgeprüft.
