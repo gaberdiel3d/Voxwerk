@@ -405,3 +405,20 @@ def test_auswahl_und_last_ergeben_einen_gueltigen_lastfall(gitter: Gitter) -> No
     # Und es darf nur dort Kraft stehen, wo auch Knoten ausgewaehlt wurden.
     belegt = np.flatnonzero(np.abs(vektor.reshape(-1, 3)).sum(axis=1) > 0)
     assert set(belegt).issubset(set(knoten.tolist()))
+
+
+def test_markerdatei_wird_relativ_gelesen_und_gedreht(tmp_path) -> None:
+    trimesh = pytest.importorskip("trimesh")
+    from strukturoptimierer.config.lesen import AuswahlAngabe
+
+    punkte = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    netz = trimesh.Trimesh(vertices=punkte, faces=np.array([[0, 1, 2]]), process=False)
+    netz.export(str(tmp_path / "flaeche.stl"))
+    angabe = AuswahlAngabe(art="markerdatei", werte={"datei": "flaeche.stl"}, basis=tmp_path)
+    drehung = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+
+    auswahl = angabe.erzeuge("markiert", drehung, np.array([0.0, 0.0, 2.0]))
+
+    assert np.isfinite(auswahl.abstand(np.array([[0.0, 1.0, 2.0]]))[0])
+    assert np.asarray(auswahl.netz.vertices)[2, 0] == pytest.approx(-1.0)
+    assert np.asarray(auswahl.netz.vertices)[2, 2] == pytest.approx(2.0)

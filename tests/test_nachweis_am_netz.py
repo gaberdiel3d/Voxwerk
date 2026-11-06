@@ -601,3 +601,31 @@ class TestDieLastWirdIntegriert:
         assert np.unique(np.round(np.abs(traegt), 9)).size > 1
         # Und bei P2 tragen Eckknoten gegen die Lastrichtung.
         assert np.any(traegt > 0.0) and np.any(traegt < 0.0)
+
+
+class TestDieNachweishaut:
+    def test_degenerierte_dreiecke_werden_entfernt(self, tmp_path):
+        trimesh = pytest.importorskip("trimesh")
+        from strukturoptimierer.validation.am_netz import _lies_haut
+
+        quader = trimesh.creation.box()
+        punkte = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
+        degeneriert = trimesh.Trimesh(vertices=punkte, faces=np.array([[0, 1, 2]]), process=False)
+        netz = trimesh.util.concatenate(quader, degeneriert)
+        stl = tmp_path / "haut.stl"
+        netz.export(str(stl))
+
+        knoten, dreiecke = _lies_haut(stl)
+
+        assert len(dreiecke) == len(quader.faces)
+        assert len(knoten) == len(quader.vertices)
+        assert np.all(
+            np.linalg.norm(
+                np.cross(
+                    knoten[dreiecke[:, 1]] - knoten[dreiecke[:, 0]],
+                    knoten[dreiecke[:, 2]] - knoten[dreiecke[:, 0]],
+                ),
+                axis=1,
+            )
+            > 0.0
+        )

@@ -19,7 +19,7 @@ auf `gleichmaessig`.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -42,6 +42,7 @@ from strukturoptimierer.geometry_in.auswahl import (
     Auswahl,
     Ebene,
     Hohlzylinder,
+    Markerflaeche,
     Quader,
     Zylinder,
 )
@@ -112,6 +113,27 @@ class AuswahlAngabe:
 
     art: Literal["zylinder", "hohlzylinder", "quader", "ebene", "markerdatei"]
     werte: dict[str, Any]
+    basis: Path | None = None
+    """Ordner der Konfiguration für relative Markerdateien."""
+
+    def markerpfad(self) -> Path | None:
+        """Der aufgeloeste Pfad der Markerdatei, `None` bei anderen Arten.
+
+        Die einzige Stelle, an der der Pfad hergeleitet wird; `erzeuge` und
+        die Checkpoint-Kennung lesen ihn hier (Lektion 27). Ob die Datei da
+        ist, prueft der Aufrufer.
+        """
+        if self.art != "markerdatei":
+            return None
+        datei = Path(self.werte["datei"])
+        if datei.is_absolute():
+            return datei
+        if self.basis is None:
+            raise ValueError(
+                f"Die Markerdatei '{datei}' ist relativ, aber der Ordner der "
+                "Konfiguration ist unbekannt."
+            )
+        return self.basis / datei
 
     def erzeuge(self, name: str, drehmatrix: np.ndarray, verschiebung: np.ndarray) -> Auswahl:
         """Baut das Auswahlobjekt im Druckkoordinatensystem."""
@@ -153,9 +175,24 @@ class AuswahlAngabe:
             ).gedreht(r, v)
         if self.art == "ebene":
             return Ebene(name=name, punkt_mm=punkt(w["punkt_mm"]), normale=richtung(w["normale"]))
+        if self.art == "markerdatei":
+            import trimesh
+
+            datei = self.markerpfad()
+            assert datei is not None
+            if not datei.is_file():
+                raise ValueError(f"Die Markerdatei '{datei}' gibt es nicht.")
+            netz = trimesh.load_mesh(str(datei), process=False)
+            if isinstance(netz, trimesh.Scene):
+                netz = trimesh.util.concatenate(list(netz.geometry.values()))
+            verwandlung = np.eye(4)
+            verwandlung[:3, :3] = r
+            verwandlung[:3, 3] = v
+            netz.apply_transform(verwandlung)
+            return Markerflaeche(name=name, netz=netz)
         raise ValueError(
-            f"Die Auswahlart '{self.art}' wird beim Aufbau noch nicht unterstützt "
-            "(Markerdateien folgen mit dem Einlesen der Geometrie)."
+            f"Unbekannte Auswahlart '{self.art}'. Möglich sind: "
+            f"{', '.join(sorted(_AUSWAHL_FELDER))}."
         )
 
 
@@ -660,6 +697,15 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     voxelgroesse = positive_zahl(daten, "voxelgroesse_mm", wo)
     ziel = _lies_ziel(abschnitt(daten, "ziel", wo), wo)
     lager, kraefte, geschuetzt = _lies_lasten(daten, wo)
+
+    def mit_basis(eintrag):
+        if eintrag.auswahl.art != "markerdatei":
+            return eintrag
+        return replace(eintrag, auswahl=replace(eintrag.auswahl, basis=pfad.parent.resolve()))
+
+    lager = tuple(mit_basis(eintrag) for eintrag in lager)
+    kraefte = tuple(mit_basis(eintrag) for eintrag in kraefte)
+    geschuetzt = tuple(mit_basis(eintrag) for eintrag in geschuetzt)
 
     if "material" not in daten or not isinstance(daten["material"], str):
         raise ValueError(f"Das Feld 'material' in {wo} muss der Name eines Profils sein.")

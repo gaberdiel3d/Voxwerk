@@ -8119,3 +8119,424 @@ anderer Programme kam, ist nicht erfasst. Wo der Zeitunterschied herkommt, ist d
 3. **Optimierung.** Keine (nichts geändert). Nebenbefund: die Endbewertung des 10-Iterationen-Vorlaufs kostet 1.693 s (Löser scheitert an freien Inseln), die des 25-Iterationen-Vorlaufs 87 s; eine Option „ohne Endbewertung“ im Spike würde bei jedem Vorlauf dieser Art 1,5 bis 28 Minuten sparen (nicht gebaut, nur gemessen).
 4. **Richtigkeit.** Produktcode und Spike unverändert; vier Läufe Rückgabewert 0, Wache ohne Abbruch, Rückfälle 0, Vorläufe bitgleich zum vorhandenen Vorlauf. Zahlen aus den JSONL-Dateien und den Skriptausgaben; Prozentwerte und Verhältnisse gerechnet (Referenz v0 bzw. Vollauf).
    `pytest`, `ruff` nicht gelaufen, weil kein Code geändert wurde. Keine Konzeptänderung; die Berichtigung von R_xy = d_min/0,59 steht weiter aus.
+
+## Mindestgröße: Morphologie nach der Optimierung (Messung, 04.11.2026)
+
+Anlass: Nach den Hybridläufen oben wurde Variante B **nicht eingebaut**. Der Nutzer hat stattdessen den zuvor vorgeschlagenen Weg 3
+freigegeben: dünne Stellen erst am fertigen Entwurf morphologisch entfernen oder verdicken und das Ergebnis nachweisen. Frage: Beseitigt
+das die Beanstandung bei 1 mm, ohne die Optimierung zu verändern, und was kostet es an Volumen und Nachgiebigkeit? Spike
+`spikes/morphologie_nachbearbeitung.py`, fünf neue geometrische Tests in `tests/test_morphologie_nachbearbeitung.py`. Produktcode und Konzept
+unverändert.
+
+### Weg und Eingaben
+
+Ausgang ist der vorhandene v0-Endentwurf aus `abgleich_1mm/v0` (150 Iterationen, β = 16), nicht ein neuer Optimierungslauf. Die Kette und die
+Schwelle wurden reproduziert: 0,477574066; c binär 8,738403 und Netz < 3 mm 0,7170 % / 365 Stellen stimmen mit der Referenz oben überein.
+
+Binarisiert wird mit genau dieser Produktschwelle. Die Scheibe hat Radius d_min/2 = 1,5 mm und wirkt je XY-Schicht auf einem achtfach
+verfeinerten Raster; beim Rückskalieren muss mindestens die halbe Voxelfläche Material enthalten. `entfernen` ist die morphologische Öffnung.
+`verdicken` dilatiert nur die bei der Öffnung entstehenden Reste und vereinigt sie mit dem ursprünglichen Material. Leere Elemente bleiben leer,
+feste werden auf 1 gesetzt. Danach laufen Taubin, Bettebenenschnitt und CAD-Boolean auf dem unveränderten Produktweg. Eine ungeglättete
+Ausweichvariante wurde ausdrücklich **nicht** als Ergebnis gewertet.
+
+Voxelmaße: `spikes/beanstandungen.py`, Öffnung mit 3 mm auf demselben achtfach verfeinerten Raster. Die Netzprüfung nutzt
+`finde_duenne_stellen` und `pruefe_bruecken`. Der Netznachweis nutzt fTetWild, 2-mm-Tetraeder und PARDISO. `so` enthält kein pypardiso; der
+vorhandene Paketpfad aus `so_pardiso_venv` wurde in `so` nachgeladen und `PYPARDISO_MKL_RT` auf dessen `mkl_rt.3.dll` gesetzt. Ein kleiner
+Gleichungslöser-Test gegen die bekannte Lösung bestand vor der Messung. Ein Nachweis mit SuperLU war zuvor am Speicher gescheitert und wird
+nicht verwendet. Rohdaten: `ergebnisse/morphologie_1mm_pardiso` (Basis) und `ergebnisse/morphologie_1mm_varianten` (beide Varianten und
+Voxelbewertung).
+
+### Ergebnis
+
+| | v0 Basis | entfernen | verdicken |
+|---|---:|---:|---:|
+| Volumen aktive Voxel | 0,496560 | 0,492380 (**−0,84 %**) | 0,531966 (**+7,13 %**) |
+| Materialvoxel, ganzes Gitter | 139.957 | 138.826 | 149.535 |
+| dünne Voxel, Öffnung 3 mm | 1.251 | **0** | 1.250 |
+| Restfläche / Stellen im Voxelmaß | 1.088,95 mm² / 189 | 0 / 0 | 998,69 mm² / 397 |
+| c binär | 8,7384 | **74.335,6** | 8,3553 (−4,38 %) |
+| Produkt-Netzerzeugung | erfolgreich | **gescheitert** | **gescheitert** |
+| Netz < 3 mm / Stellen | 0,7170 % / 365 | nicht messbar | nicht messbar |
+| Brücken | 1 | nicht messbar | nicht messbar |
+| c am fertigen Netz | 9,0359 N·mm | nicht gerechnet | nicht gerechnet |
+| Auslastung am Netz | 0,04950 | nicht gerechnet | nicht gerechnet |
+
+Bei beiden Varianten bricht `zu_netz` nach der Taubin-Glättung beim Abschneiden an der Bettebene 0 mm ab, weil das Netz dann nicht geschlossen
+ist. Deshalb gibt es für sie weder ein gültiges STL noch Netzmaße oder einen Tetraedernachweis. Die Werte „c binär“ und Voxelöffnung beschreiben
+nur das veränderte Voxelmodell, **kein nachgewiesenes Bauteil**. Das Entfernen erhöht c um den Faktor rund 8.506; das ist ein praktisch
+zusammenhangsloses/tragfähigkeitsloses Modell, keine Steifigkeitskosten im üblichen Sinn. Die Lösung dauerte dabei 485 s (v0: 37 s, Verdicken:
+23 s), was den schlechten Zustand zusätzlich anzeigt.
+
+Zur Diagnose von `entfernen`: Rohnetz und Taubin-Netz **vor** dem Bettebenenschnitt sind jeweils wasserdicht, bestehen aber aus drei Körpern;
+neben dem Hauptkörper zwei kleine Körper mit je 22,128 mm³. Das ungeglättete Netz lässt sich an der Bettebene schneiden und bleibt dabei
+wasserdicht; das geglättete nicht. Ob bei `verdicken` dieselbe Ursache im Detail vorliegt, wurde nicht weiter untersucht; gleich ist nur Ort und
+Meldung des Abbruchs. Die reine Morphologie samt gescheitertem Netzversuch dauerte 9,8 s (Entfernen) und 17,4 s (Verdicken). Es gibt keine
+Iterationskosten; daraus folgt aber keine Aussage über die Gesamtkosten eines brauchbaren Verfahrens, weil beide Endnetze fehlen.
+
+### Befund
+
+**Gemessen, ein vorhandener Entwurf, deterministische Voxel- und Oberflächenerzeugung:**
+
+1. **Entfernen beseitigt die dünnen Voxel vollständig, zerstört aber die tragende Aufgabe und erzeugt auf dem Produktweg kein gültiges Endnetz.**
+   Die Null bei der Voxelöffnung ist nach demselben morphologischen Prinzip erwartbar und kein Druckbarkeitsnachweis.
+2. **Das gewählte gezielte Verdicken löst das geometrische Problem im Voxelmaß kaum:** 1.250 statt 1.251 dünne Voxel, Restfläche nur −8,29 %,
+   Zahl der Restgebiete 397 statt 189. Gleichzeitig wächst das aktive Volumen um 7,13 %. Das um 4,38 % kleinere c gilt nur am Voxelmodell und
+   ist ohne gültiges Netz kein belegter Vorteil des gedruckten Bauteils.
+3. **Damit ist auch Weg 3 in dieser einfachen Form nicht einbaureif.** Die ursprüngliche Beanstandung bleibt bei v0: 0,717 % der geschnittenen
+   Netzfläche unter 3 mm, 365 Stellen und eine Brücke. Der Basisnachweis selbst läuft (c = 9,0359 N·mm, Auslastung 0,04950).
+
+**[A], bleiben stehen / nicht gemessen:** andere Morphologien oder Radien, Netzreparatur nach der Morphologie, ein anderer Bettebenenschnitt,
+Wiederanpassung der Zielmasse, andere Bauteile und Voxelkanten. Die Messung sagt nicht, dass jede nachträgliche Reparatur unmöglich ist; sie
+widerlegt nur die beiden hier festgelegten einfachen Operationen als direkt verwendbaren Weg. fTetWild-Streuung ist für den Vergleich der
+Varianten nicht entscheidend, weil bei ihnen kein Tetraedernetz entstand; die Basis hat einen Nachweis, keine Wiederholung.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* Reproduktion der v0-Referenz, Voxelmaße, c binär, die Abbrüche der Netzerzeugung, Basis-Netzprüfung und
+   Basis-Tetraedernachweis, Körperdiagnose bei `entfernen`. *[A]:* mögliche Reparaturverfahren und Übertragbarkeit; die Detailursache bei
+   `verdicken`. *Gilt nicht mehr unbesehen:* die bisher nur vorgeschlagene nachträgliche Morphologie ist jetzt in zwei einfachen Formen gemessen;
+   ihre Wirkung auf dünne Voxel allein darf nicht als Erfolg gelesen werden.
+2. **Aufräumen.** Kein Produktcode und keine Änderung an den B-Spikes. Die unvollständigen Ausgabeordner der drei fehlgeschlagenen
+   Skriptanläufe wurden entfernt; die vollständige Basis und die abschließende Variantenmessung bleiben unter `ergebnisse/`. Keine neue
+   Abhängigkeit; die beschädigte NumPy-Ablage der alten PARDISO-Umgebung wurde nicht verändert.
+3. **Optimierung.** Keine Optimierung am Produkt. Die Morphologie benötigt keine Optimierungsiterationen; Zeiten oben sind Messungen des Spikes,
+   keine begründete Schätzung für einen erfolgreichen Produktablauf.
+4. **Richtigkeit.** Fünf neue Geometrietests bestanden; sie decken Entfernen einer Ein-Voxel-Wand, Verdicken, unveränderte Eingabe sowie feste
+   und leere Zonen ab. Der reale Ablauf reproduzierte die Referenzwerte. `ruff check` und `ruff format --check` für das ganze Projekt sauber
+   (324 Dateien formatiert). Vollständige Suite: **2.575 bestanden, 1 übersprungen** in 521 s; der übersprungene Test benötigt pypardiso in
+   `so`. Nach der Pytest-Zusammenfassung erscheinen noch Qt/OpenGL-Abbruchmeldungen beim Aufräumen der Fensterobjekte, der
+   Prozess endet mit Rückgabewert 0. Gezielte Durchsicht gegen das Konzept: Die Nachbearbeitung bleibt ein Spike; Zonen und
+   Druckkoordinaten bleiben erhalten, Masse würde aus dem fertigen Netz kommen. Da dieses bei beiden Varianten fehlt, werden bewusst keine
+   Netz- oder Festigkeitswerte erfunden.
+
+## Mindestgröße: Netzabbruch der Morphologie gelöst (Messung, 04.11.2026)
+
+Anlass: Im vorherigen Abschnitt scheiterten beide Morphologievarianten nach Taubin am Bettebenenschnitt. Der Nutzer hat die Ursache und eine
+mögliche Lösung angefragt. Die Untersuchung bleibt im selben Spike; Produktcode und Optimierung sind unverändert.
+
+### Ursache und Lösung
+
+Die Taubin-Glättung zieht bei Basis, Entfernen und Verdicken 566, 537 bzw. 668 Knoten unter die Bettebene (mindestens z = −0,1295 / −0,1295 /
+−0,1192 mm). Der Produktweg schneidet diese gekrümmte Unterseite anschließend ab und trianguliert die Schnittkante neu. Bei den beiden veränderten
+Netzen ist das Ergebnis davon nicht mehr geschlossen; bei der Basis gelingt es. Welche einzelne Schnittkonstellation in trimesh dabei versagt, ist
+nicht weiter zerlegt. Der unmittelbare Auslöser ist damit lokalisiert, der interne Grund der fehlgeschlagenen Deckeltriangulierung nicht behauptet.
+
+Getestete Lösung im Spike: Zuerst das ungeglättete, geschlossene Netz an der Bettebene bilden, dann Taubin in zehn Einzelschritten und nach jedem
+Schritt alle ursprünglichen Bett-Knoten auf ihre Ausgangskoordinaten zurücksetzen. Es gibt keinen nachträglichen Bettebenenschnitt mehr. Danach
+werden lose Nebenkörper ausdrücklich gemessen und nur der größte zusammenhängende Körper weitergereicht; erst dann folgt der unveränderte
+CAD-Boolean. Diese Hauptkörperregel ist eine **Heuristik des Spikes**, keine allgemein sichere Produktregel: Bei einem anderen Bauteil könnte ein
+kleinerer Körper absichtlich geschütztes Material enthalten.
+
+Mit dieser Behandlung sind Basis, Entfernen und Verdicken vor dem CAD-Schritt wasserdicht und beginnen exakt bei z = 0. Entfernen hat vor der
+Bereinigung drei Körper; die beiden Nebenkörper messen je 7,991 mm³. Verdicken hat sechs; fünf Nebenkörper haben zusammen nur 0,000274 mm³ und
+sind nahezu degeneriert. Nach Bereinigung und CAD haben alle drei Endnetze genau einen Körper.
+
+Ein eigener Fehler im ersten Lauf mit fixiertem Bett wurde gefunden und verworfen: Die Spike-Hilfsfunktion las die kontinuierliche Basisdichte mit
+`dtype=bool` und machte jede positive Restdichte zu vollem Material. Dadurch hatte die Basis 275.664 mm³ vor dem CAD-Schritt. Diese Basiswerte aus
+`ergebnisse/morphologie_1mm_bettfix` sind **ungültig und werden nicht benutzt**. Ein Regressionstest mit Zwischendichte 0,4 unter der Schwelle 0,5
+fängt die Umwandlung jetzt ab; die korrigierte Basis hat 139.964 mm³ vor dem CAD-Schritt. Die binären Varianten waren von diesem Fehler nicht
+betroffen.
+
+### Vollständige Ergebnisse mit fixiertem Bett
+
+Referenz ist hier die **Basis mit derselben fixierten Bettglättung**, nicht die alte Produktbasis. Basis und Verdicken wurden ohne die
+vorbereitende Netzvergröberung nachgewiesen, weil diese die verdickte Haut öffnete; fTetWild vernetzte die geschlossene Originalhaut direkt. Bei
+Entfernen war die Vergröberung erfolgreich (99.776 auf 23.342 Dreiecke, Volumen +0,001 %). Alle Nachweise mit 2-mm-Tetraedern und PARDISO.
+
+| | Basis, Bett fixiert | entfernen | verdicken |
+|---|---:|---:|---:|
+| Netzvolumen | 139.713,49 mm³ | 137.540,07 mm³ (−1,56 %) | 149.010,83 mm³ (**+6,65 %**) |
+| Netz < 3 mm | 0,6385 % | 0,1813 % (**−71,6 %**) | 0,2415 % (**−62,2 %**) |
+| dünne Stellen | 307 | 96 | 172 |
+| Brücken | 1 | **5** | **0** |
+| c am Netz | 9,04550 N·mm | 9,08054 N·mm (+0,39 %) | 8,63697 N·mm (**−4,52 %**) |
+| Auslastung am Netz | 0,04993 | 0,04979 | 0,04917 |
+| entfernte Nebenkörper / deren Volumen | 0 / 0 | 2 / 15,983 mm³ | 5 / 0,000274 mm³ |
+| Netz geschlossen, ein Körper | ja | ja | ja |
+| Tetraeder / Nachweiszeit | 190.403 / 290 s | 184.372 / 262 s | 207.857 / 292 s |
+
+Die fixierte Bettglättung allein verändert gegenüber der alten Produktbasis die Netz-Nachgiebigkeit von 9,03588 auf 9,04550 N·mm (+0,106 %, innerhalb
+der bekannten fTetWild-Streuung von ±0,16 %), das Netzvolumen um −0,303 % und die dünne Fläche von 0,7170 auf 0,6385 % (−10,95 %; 365 auf 307
+Stellen). Die Basis ist also nicht nur geometrisch repariert, sondern bleibt in ihrer Steifigkeit gegenüber dem bisherigen Nachweis vergleichbar.
+
+### Antwort und verbleibende Grenzen
+
+**Ja, der Netzabbruch ist gelöst.** Fixierte Bett-Knoten, ausgewiesene Entfernung loser Nebenkörper und – wo nötig – Verzicht auf die fehlerhafte
+Vergröberung liefern drei geschlossene, einzelne und vollständig nachgewiesene Endnetze.
+
+Damit wird auch die frühere Deutung des Entfernens korrigiert: Das extreme c = 74.335,6 galt für das **unbereinigte** Voxelmodell mit losen
+Körpern. Das bereinigte und nachgewiesene Hauptnetz hat c = 9,0805, also nur +0,39 % gegen seine Basis. Entfernen ist damit nicht mehr als generell
+untragfähig zu bezeichnen; es erzeugt in diesem Fall aber fünf statt einer Brücke und lässt 0,1813 % dünne Netzfläche zurück.
+
+Verdicken ist jetzt ein messbarer Kandidat: Es reduziert die dünne Fläche um 62 %, beseitigt die Brücke und macht das Netz um 4,52 % steifer. Der
+Preis ist +6,65 % Volumen/Masse gegen die gleich behandelte Basis. **Unterschied zu B:** Dort war die Richtung schlechtere Steifigkeit bei etwa
+gleichem Volumen; hier wird mehr Material hinzugefügt. Einen direkten Einbau-Vergleich bei gleicher Zielmasse gibt es noch nicht.
+
+Weiterhin nicht belegt: Wiederholungen gegen die fTetWild-Streuung (je Variante ein Netz), andere Bauteile, andere Radien, die allgemeine Sicherheit
+der Hauptkörperregel und ein Produktverfahren mit wieder erreichter Zielmasse. Die Ergebnisse rechtfertigen einen weiteren Spike oder eine
+Produktentscheidung, keinen stillen Einbau.
+
+Rohdaten: korrigierte Basis und Verdicken in `ergebnisse/morphologie_1mm_bettfix_neu`; Entfernen in `ergebnisse/morphologie_1mm_bettfix`. Die
+dortige Basis aus dem verworfenen Typfehler ist nicht Teil dieser Tabelle.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* Bettbewegung, Wasserdichtheit, Körper und deren Volumen, alle Netz- und Nachweiswerte oben. *[A]:* die interne
+   Detailursache der trimesh-Deckeltriangulierung, allgemeine Sicherheit der Hauptkörperwahl, Übertragbarkeit und statistische Signifikanz.
+   *Gilt nicht mehr unbesehen:* „Entfernen zerstört den Lastpfad“ aus dem vorherigen Abschnitt gilt nur vor der Bereinigung; das Endnetz ist
+   nachgewiesen. Die erste Basis mit fixiertem Bett ist wegen des bool-Typfehlers verworfen.
+2. **Aufräumen.** Keine neue Abhängigkeit, kein Produktcode. Die Optionen `--feste-bettglaettung`, `--ohne-vergroebere` und `--varianten` bleiben
+   im Spike dokumentiert. Fehlgeschlagene Zwischenläufe werden nicht als Messwerte verwendet.
+3. **Optimierung.** Keine Produktoptimierung. Die Glättung läuft mit einem einmal aufgebauten Laplace-Operator; gemessen wurde die Lösung der
+   Netzfehler, nicht eine Laufzeitverbesserung.
+4. **Richtigkeit.** Acht Spike-Tests grün: zusätzlich zu den fünf geometrischen Tests plane Bettglättung, Hauptkörper-Bereinigung und Schutz von
+   Zwischendichten. `ruff check` und `ruff format --check` für das Projekt sauber. Der reale Ablauf erzeugte und vernetzte alle drei Endnetze;
+   Erreichbarkeit von zwei Lagern und Kraft ist in allen unter 0,000011 mm. Vollständige Suite nach dem Netzfix:
+   **2.578 bestanden, 1 übersprungen** in 520 s; der übersprungene Test benötigt pypardiso in `so`.
+
+## Mindestgröße: Verdicken mit angepasster Zielmasse (Messung, 04.11.2026)
+
+Anlass: Das Verdicken im Abschnitt zuvor senkte die dünne Fläche um 62 % und c um 4,52 %, vergrößerte aber das Netzvolumen um 6,65 %. Der
+Nutzer hat als Nächstes den Vergleich bei gleicher Zielmasse freigegeben. Neue Spike-Option `--ziel-anpassen` mit
+`--varianten verdicken --feste-bettglaettung`. Die Binarisierungsschwelle vor dem Verdicken wird gesucht; die Zielvorgabe bleibt unverändert
+140.887,5 mm³. Produktcode und Optimierung unverändert.
+
+Die Suche wertet 14 Schwellen aus und protokolliert jedes fertige Netzvolumen. Gewählt ist die nächstbeste Schwelle **0,9571804717** (statt
+0,4775740662): 140.885,608 mm³, also **−0,00134 %** vom Ziel. Dabei dauern Morphologie und alle Netzaufbauten zusammen 255 s; es ist keine
+Optimierungsiteration, aber auch kein kostenloser Schritt. Das Endnetz ist geschlossen, ein Körper; zwei nahezu volumenlose Nebenkörper wurden
+entfernt (zusammen 3,1e-10 mm³).
+
+| | Basis, Bett fixiert | Verdicken ohne Ausgleich | Verdicken mit Zielvolumen |
+|---|---:|---:|---:|
+| Netzvolumen | 139.713,49 mm³ | 149.010,83 mm³ | 140.885,61 mm³ |
+| Netz < 3 mm | 0,6385 % | 0,2415 % | **0,5429 %** |
+| dünne Stellen | 307 | 172 | **295** |
+| Brücken | 1 | 0 | **1** |
+| c am Netz | 9,04550 N·mm | 8,63697 N·mm | **9,01896 N·mm** |
+| Auslastung am Netz | 0,04993 | 0,04917 | 0,05040 |
+
+Gegen die gleich behandelte Basis sinkt bei angepasster Zielmasse die dünne Fläche nur noch um **14,97 %**, die Stellenzahl um 3,91 % und c um
+**0,293 %**. Gegen die alte Produktbasis (0,7170 % / 365 / c 9,03588) sind es −24,28 % Fläche, −19,18 % Stellen und −0,187 % c. Die große
+Verbesserung ohne Massenausgleich kam also überwiegend aus dem Zusatzmaterial; sie ist nicht als gleichwertiger Optimierungsgewinn zu lesen.
+
+**Wiederholung mit zweitem fTetWild-Netz:** c = 9,00783 N·mm statt 9,01896 (−0,123 %), Auslastung 0,049945 statt 0,050400 (−0,903 %). Das liegt
+innerhalb beziehungsweise am Rand der bereits bekannten Streuung (c ±0,16 %, Auslastung ±0,9 %). Der kleine Steifigkeitseffekt ist damit in seiner
+Größenordnung reproduziert, aber nicht stark.
+
+### Befund
+
+- **Gleiche Zielmasse ist erreichbar**, mit geschlossenem Netz und vollständigem Nachweis.
+- Der verbleibende Nutzen ist an diesem einen Bauteil klein: rund 15 % weniger dünne Fläche bei etwa gleicher Steifigkeit und unverändert einer
+  Brücke. Das reicht nicht für einen unmittelbaren Produkt-Einbau mit neuer Regel und rund vier Minuten Suchzeit.
+- Ein unabhängiges zweites Bauteil liegt im Projekt derzeit nicht vor: Alle YAML-Beispiele verwenden `examples/Test 1.step`. Eine andere Lage oder
+  Konfiguration desselben STEP wird nicht als zweites Bauteil ausgegeben. Die Übertragbarkeit bleibt deshalb offen; dafür braucht es ein weiteres
+  Teil oder die ausdrückliche Entscheidung für einen synthetischen Kragarm.
+- Die Schwellen 0,5 im Ergebnisobjekt bezieht sich auf das bereits binäre, verdickte Feld. Die eigentlich gesuchte Ausgangsschwelle steht im
+  Protokoll `ziel_anpassung` und ist oben genannt; sie darf mit 0,5 nicht verwechselt werden.
+
+Rohdaten und Wiederholung: `ergebnisse/morphologie_1mm_zielmasse`.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* Zielvolumen, Schwellenverlauf, Netzmaße, c und Auslastung, zweite fTetWild-Rechnung. *[A]:* Übertragbarkeit auf
+   andere Bauteile und ob sich die kleine Wirkung unter anderen Zielmassen oder Radien vergrößert. *Gilt nicht mehr unbesehen:* die Wirkung des
+   Verdickens ohne Massenausgleich darf nicht als gleichwertiger Gewinn gegen B oder v0 verwendet werden.
+2. **Aufräumen.** Kein Produktcode, keine Abhängigkeit. Die Schwellensuche und ihr Verlauf bleiben im Spike. Keine Änderung an B oder an den
+   bisherigen Zielvorgaben.
+3. **Optimierung.** Keine Produktoptimierung. Die Suche kostet 255 s bei 14 vollständigen Netzaufbauten; sie wird deshalb nicht als freie
+   Nachbearbeitung dargestellt.
+4. **Richtigkeit.** Zehn Spike-Tests grün, darunter Zieltreffer und Abbruch bei unerreichbarem Volumen. Ruff und Formatierung für das gesamte
+   Projekt sauber. Der reale Lauf erreicht das Zielvolumen, beide fTetWild-Nachweise laufen. Vollständige Suite:
+   **2.580 bestanden, 1 übersprungen** in 507 s; der übersprungene Test benötigt pypardiso in `so`.
+
+## Mindestgröße: Verdicken mit Zielmasse auf drei Bauteilen (Messung, 04.11.2026)
+
+Anlass: Der Nutzer hat einen echten Winkel als zweites Anwendungsteil geliefert; zusätzlich wurde ein kleiner synthetischer Quader-Kragarm
+erzeugt. Damit lässt sich prüfen, ob die im vorigen Abschnitt kleine Wirkung des Verdickens bei gleicher Zielmasse übertragbar ist. Alle drei
+Fälle verwenden v0 mit 150 Iterationen bei 1 mm Voxelkante, fixierte Bettglättung, Hauptkörper-Bereinigung, Schwellensuche auf das jeweilige
+Zielvolumen und fTetWild/PARDISO. Produkt-Optimierung und Variante B bleiben unverändert.
+
+### Eingaben und notwendige Randarbeit
+
+**Echter Winkel (`examples/Winkel test.STEP`).** 60 × 40 × 20 mm. Die gelbe Fläche bei y = 0 ist nach Vorgabe des Nutzers zugleich Bett- und
+Kraftfläche (Druckrichtung −y), die grüne Fläche bei x = 0 ist das Lager. Kraft: 100 N global −z. Ziel: 50 % Reduktion, d_min = 3 mm,
+`examples/winkel_test.yaml`. Zwei 3-mm-Zonen an Lager und Last sind geschützt. Die Aufbauprüfung warnt vor **20 ungestützten Voxeln der
+Lagerzone**; die Lage bleibt wie vorgegeben, für den Druck ist dort Stützmaterial zu klären.
+
+Gelbe und grüne Ebene schneiden sich. Damit keine Kraft direkt in gesperrte Knoten läuft, wird die gelbe Lastfläche durch
+`examples/Winkel_lastflaeche.stl` auf x ≥ 3 mm begrenzt. Die dafür im Konzept vorgesehene `markerdatei` war bisher nur als Auswahltyp angelegt,
+aber nicht verdrahtet. `config/lesen.py` lädt sie nun relativ zur YAML-Datei und dreht das Netz mit den übrigen Auswahlobjekten ins
+Druckkoordinatensystem. Ein eigener Test prüft relativen Pfad und Drehung; der reale Aufbau besteht die Prüfung mit 27.320 aktiven Elementen.
+
+**Synthetischer Kragarm.** Quader 60 × 20 × 30 mm, 1 mm Voxel, 50 % Reduktion, d_min = 3 mm, Endlager 100 N, geschützte 3-mm-Zonen an beiden
+Enden. Erzeugt durch `spikes/kragarm_morphologie.py`, 32.400 aktive Elemente. Volldesign c = 8,0839; beim Winkel c = 3,6732, beide ohne
+Entartungshinweis. v0-Laufzeiten: 584 s (synthetisch) und 699 s (Winkel).
+
+### Ergebnisse
+
+Alle Zielvolumina werden auf höchstens 0,011 % getroffen; alle ausgewerteten Netze sind geschlossen und bestehen aus einem Körper. Die
+Prozentwerte für dünne Fläche und c sind gegen die Basis mit derselben fixierten Bettglättung.
+
+| Bauteil | dünn, Basis → verdickt | Stellen | c, Basis → verdickt | Änderung c | Zielvolumenfehler |
+|---|---|---:|---:|---:|---:|
+| Originalteil | 0,6385 % → 0,5429 % (**−14,97 %**) | 307 → 295 | 9,04550 → 9,01896 N·mm | **−0,29 %** | −0,0013 % |
+| echter Winkel | 0,7998 % → 0,5112 % (**−36,07 %**) | 126 → 100 | 5,05440 → 5,08554 N·mm | **+0,62 %** | −0,0095 % |
+| synthetischer Kragarm | 0,3806 % → 0,2722 % (**−28,49 %**) | 43 → 25 | 13,42127 → 13,65883 N·mm | **+1,77 %** | +0,0104 % |
+
+Die Brückenzahl ist beim Winkel und im synthetischen Kragarm jeweils null, beim Originalteil eins. Die Auslastung liegt beim Winkel bei 0,1177
+(Basis 0,1149) und im synthetischen Kragarm bei 0,1790 (Basis 0,1724). Die Originalmessung wurde bereits mit einem zweiten Netz bestätigt
+(c = 9,00783, −0,123 % gegen ihrem ersten Nachweis); Winkel und synthetischer Kragarm haben je einen Netznachweis.
+
+Beim Winkel scheiterte fTetWild zunächst an zwei Kanten, die vier Dreiecken zugeordnet waren. Nach dem STL-Schreiben finden sich **zwei
+degenerierte Dreiecke**. Genau diese beiden zu entfernen schließt die Haut wieder, ohne Volumenänderung (19.258,173 mm³). Der Nachweis mit dieser
+bereinigten Haut läuft erfolgreich. Diese Reparatur ist in der Messung dokumentiert, aber noch kein automatisierter Produktweg.
+
+### Befund
+
+- **Die geometrische Richtung ist übertragbar:** Alle drei Teile haben nach dem Verdicken bei gleicher Zielmasse weniger dünne Netzfläche. Die
+  Größe der Wirkung variiert deutlich (15 bis 36 %).
+- **Ein pauschaler Steifigkeitsgewinn ist nicht übertragbar:** c liegt zwischen −0,29 % und +1,77 %. Das Verdicken ist eine geometrische
+  Nachbearbeitung mit bauteilabhängigem Preis, keine Verbesserung, die mit Materialzusatz pauschal erkauft werden darf.
+- Für den Produkt-Einbau fehlen weiterhin eine sichere allgemeine Regel für Nebenkörper, die automatische Behandlung degenerierter Dreiecke und
+  eine Bewertung an weiteren Bauteilen. Die drei Messungen sind ein belastbarer Machbarkeitsnachweis, keine Freigabe.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* beide neuen Aufgaben, Zielvolumina, dünne Netzflächen, Stellen, c und Auslastung; die zwei degenerierten Dreiecke
+   und ihre erfolgreiche Bereinigung. *[A]:* weitere Bauteile, allgemeine Sicherheit der Nebenkörper- und Reparaturregeln, Streuung von Winkel
+   und synthetischem Kragarm (je nur ein fTetWild-Netz). *Gilt nicht mehr unbesehen:* „kein zweites Bauteil vorhanden“ aus dem vorigen
+   Abschnitt; jetzt liegen zwei unterschiedliche neue Fälle vor.
+2. **Aufräumen.** `markerdatei` ist keine Leerstelle mehr; relative Pfade und Drehung sind an einer Stelle in `config/lesen.py` umgesetzt. Keine
+   neue Abhängigkeit. Kein B-Code und keine Änderung an der Optimierungsschleife.
+3. **Optimierung.** Keine Produktoptimierung. Die Suchzeiten bleiben Messwerte des Spikes und werden nicht als kostenlose Nachbearbeitung
+   dargestellt.
+4. **Richtigkeit.** Elf Morphologie-Tests und der Marker-Test sind grün; der echte Winkelaufbau sowie alle vier Netz-/Zielmassenmessungen liefen
+   durch. Ruff und Formatierung für das Projekt sauber. Vollständige Suite: **2.582 bestanden, 1 übersprungen** in 512 s;
+   der übersprungene Test benötigt pypardiso in `so`.
+
+## Entartete Aufgabe: Überhangfilter gegen Lasteinleitung (Messung, 04.11.2026)
+
+Anlass: Bei h = 1,5 und 1,75 mm war das Beispielbauteil entartet (c des Volldesigns 2.732 bzw. 3.550 statt rund 5,5). Die bisherige Deutung
+war nur durch Ausschluss entstanden: Der Überhangfilter könnte die unterste Zeile über einem Hohlraum neben den Lastknoten entfernen. Der Nutzer
+hat die direkte Prüfung und eine Behandlung freigegeben.
+
+### Direkte Gegenprobe
+
+Dasselbe Volldesign (x = 1 auf allen aktiven Elementen), h = 1,5 mm, β = 1; einmal die Produktkette mit Überhangfilter, einmal ohne ihn.
+Gemessen mit demselben FE-Operator:
+
+| | c des Volldesigns |
+|---|---:|
+| mit Überhangfilter | **2.732,235** |
+| ohne Überhangfilter | **5,2752** |
+
+Damit ist der Überhangfilter als Ursache **direkt bestätigt**, nicht mehr nur vermutet. Für die 846 Lastknoten wird die größte Dichte der
+angrenzenden Elemente bestimmt. Mit dem Filter hängen **34** dieser Knoten nur an Elementen mit Dichte < 0,1; ihr Maximum ist 0,004975. Ohne den
+Filter ist jeder Lastknoten an einem vollen Element (Minimum 1,0). Leere Nachbarelemente allein sind dabei ausdrücklich kein Fehlersignal.
+
+### Behandlung: Vorabwarnung, keine automatische Änderung
+
+`optimize/lauf.py` enthält `lastknoten_ohne_tragendes_material`: Die Entwurfskette wird einmal mit x = 1 ausgewertet, dazu die maximale
+Nachbardichte je Lastknoten. Es ist **keine FE-Lösung** nötig. Die Schwelle 0,1 trennt den gemessenen Filterrest 0,004975 deutlich von vollem
+Material. Je Lastfall werden die betroffenen Knoten gemeldet.
+
+`fuehre_lauf_aus` führt die Prüfung vor der Optimierung aus und gibt eine Vorabwarnung in `Laufergebnis.warnungen` mit. Der Wortlaut nennt
+Lastfall, Anzahl, Dichteschwelle, die Trennung durch den Überhangfilter und die beiden Abhilfen: andere Voxelkante oder Schutz der Lasteinleitung.
+Die Optimierung selbst, Zonen und Filter bleiben unverändert. Es wird nicht automatisch Material geschützt, weil das eine Entscheidung über die
+Aufgabe wäre.
+
+Ein echter Lauf mit h = 1,5 mm und einer Iteration meldet erwartungsgemäß: „Im Volldesign hängen 34 Lastknoten in Lastfall 1 nur an Elementen
+mit Dichte < 0,1 …“. Die Warnung ist damit nicht nur isoliert getestet, sondern im Lauf erreicht.
+
+### Befund und Grenzen
+
+- Der bisher offene Punkt ist in der Ursache beantwortet und wird nun vor dem Lauf sichtbar gemacht.
+- Ob die Aufgabe stattdessen durch Schutz der Lasteinleitung oder durch eine andere Voxelkante gelöst werden soll, bleibt eine Nutzerentscheidung.
+  Die Prüfung verändert keine Geometrie und verspricht keine Konvergenz.
+- Andere h und andere Bauteile bleiben zu prüfen. Die Regel ist für das gemessene Volldesign klar getrennt; ein allgemeiner Schwellenwert für
+  beliebige graue Entwürfe wurde nicht untersucht und ist auch nicht Zweck dieser Vorabprüfung.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* c mit/ohne Filter, 34 betroffene Lastknoten, Dichte 0,004975, die echte Warnung im Lauf. *[A]:* Verhalten bei
+   anderen Bauteilen und die passende Abhilfe. *Gilt nicht mehr unbesehen:* die Ursache ist nicht mehr nur durch Ausschluss vermutet.
+2. **Aufräumen.** Die Messung nutzt die Produktkette; es gibt keine zweite Herleitung des Filters. Die Erkennung liegt einmal in
+   `optimize/lauf.py` und wird von `fuehre_lauf_aus` benutzt.
+3. **Optimierung.** Keine Laufzeitoptimierung. Die Prüfung braucht nur eine Vorwärtsauswertung bei x = 1, keine Gleichungslösung.
+4. **Richtigkeit.** Zwei neue Tests in `tests/test_optimize.py`: Ein Lastknoten mit nur weichem Nachbarelement wird erkannt; ein tragendes
+   Nachbarelement genügt. Die 31 Tests der Datei sind grün, ebenso die reale Probe. Ruff und Formatierung für das Projekt sauber. Vollständige
+   Suite: **2.584 bestanden, 1 übersprungen** in 509 s; der übersprungene Test benötigt pypardiso in `so`.
+
+## Degenerierte Dreiecke automatisch entfernen (04.11.2026)
+
+Anlass: Der Winkel-Nachweis scheiterte zunächst an zwei Kanten mit vier Dreiecken. Ursache waren zwei degenerierte Dreiecke nach dem STL-Schreiben.
+Der Nutzer hat die automatische Behandlung freigegeben; die Hauptkörperregel bleibt ausdrücklich unangetastet, weil er sie später besprechen will.
+
+`validation/am_netz.py::_lies_haut` entfernt nach dem Zusammenführen der STL-Knoten jetzt nichtdegenerierte Flächen mit
+`update_faces(nondegenerate_faces())` und danach unbenutzte Knoten. Das ursprüngliche STL bleibt unverändert; bereinigt wird nur die Eingabehaut des
+Nachweises. Ein neuer Test hängt an einen vollständigen Quader ein entartetes Dreieck und verlangt danach wieder genau dessen zwölf Dreiecke und acht
+Knoten.
+
+Die End-to-End-Probe verwendet das ursprüngliche `ergebnisse/winkel_test/verdicken/verdicken.stl`, nicht mehr die zuvor von Hand bereinigte Datei.
+fTetWild läuft erfolgreich: c = 5,08091 N·mm, Auslastung 0,117493, 39.363 Tetraeder. Gegen die manuelle Bereinigung (5,08553 / 0,117680) sind das
+−0,091 % bei c und −0,159 % bei der Auslastung, innerhalb der bekannten Streuung. Die automatische Behandlung ersetzt die manuelle Reparatur also
+messbar korrekt.
+
+Durchsicht: Gemessen ist der echte Nachweis mit dem Original-STL; keine Aussage über andere Entartungen. Keine Änderung an Hauptkörpern, Zonen,
+Optimierung oder der auszugebenden STL-Datei. Keine neue Abhängigkeit. Ruff und Formatierung sauber. Vollständige Suite:
+**2.585 bestanden, 1 übersprungen** in 506 s; der übersprungene Test benötigt pypardiso in `so`.
+
+## Vorgemerkt für später: Exakte CAD-Offsetkörper und drei Ansichten (04.11.2026)
+
+**Status: Zukunftswunsch des Nutzers, noch nicht gebaut.** Kein Code wurde dafür geändert.
+
+### Dualer CAD-/Mesh-Pfad für Offset-Bereiche
+
+Beim Anlegen eines Offsets an Lager, Kräften oder geschützten Bereichen sollen die betroffenen Volumina aus dem originalen STEP-Körper als eigene
+CAD-Körper ausgeschnitten und zusammen mit ihrer Lage gespeichert werden. Eine zweite Kopie wird wie bisher voxelisiert und optimiert; die Bereiche
+bleiben dort als geschützte Voxel erhalten. Nach der Optimierung werden die exakten CAD-Körper wieder an derselben Stelle eingesetzt.
+
+- **STEP-Export:** Das optimierte Mesh wird als facettierte STEP-Geometrie aufgebaut und mit den exakten Offset-CAD-Körpern vereinigt. Bohrungen
+  und Anschlussflächen bleiben dadurch echte CAD-Geometrie, der optimierte Anteil bleibt eine facettierte Mesh-Geometrie.
+- **STL-Export:** Beide Anteile werden als Netze vereinigt und als druckbares STL ausgegeben.
+
+Das ersetzt bei einer späteren Umsetzung die heutige Rekonstruktion geschützter Bereiche aus `zonennetz` durch die aufbewahrten exakten CAD-Körper.
+Der aufwendige Teil ist der Aufbau des Faceted B-Rep und die CAD-Vereinigung in OpenCASCADE; das ist keine kleine Exportoption.
+
+### Umschaltbare Ergebnisansicht
+
+Die Oberfläche soll zwischen drei Ansichten wechseln können:
+
+1. **Originalkörper** aus dem CAD,
+2. **optimierter Körper als Mesh** ohne die wieder eingesetzten CAD-Offsetkörper,
+3. **optimierter Körper mit den wieder eingefügten Offset-Volumina**.
+
+Damit lassen sich Optimierungsergebnis, Originalgeometrie und die Wiedereinsetzung getrennt kontrollieren. Die Auswahl gehört zu diesem Zukunftspaket;
+sie wird nicht als bereits vorhandene Funktion dargestellt.
+
+## Funktionsbasierte statt größenbasierter Körperauswahl (04.11.2026)
+
+Anlass: Die Morphologie behielt bisher nur den größten zusammenhängenden Körper. Der Nutzer hat die zuvor besprochene Regel freigegeben: Entscheidend
+sind Lager, Kräfte und geschützte Bereiche, nicht das Volumen. Umgesetzt nur im Spike `spikes/morphologie_nachbearbeitung.py`; Produktcode und
+Hauptoptimierung unverändert.
+
+`behalte_koerper_mit_referenzen` teilt das Netz nach dem CAD-Boolean in Körper und misst je Körper den Bezug zu jeder Auswahl. Flächenauswahlen
+verwenden dieselbe Erreichbarkeitstoleranz von einer halben Voxelkante; Volumenauswahlen werden an Knoten und Dreiecksmitten geprüft. Genau ein
+Körper muss alle erforderlichen Bezüge enthalten. Körper ohne Bezug können entfernt werden, mit Volumen und Trefferliste im Protokoll. Liegen Lager
+und Last auf getrennten Körpern, bricht der Spike mit einer klaren Meldung ab, statt den größten zu behalten.
+
+Die Reihenfolge im Spike ist jetzt **fixierte Bettglättung → CAD-Boolean → funktionsbasierte Auswahl**. Dadurch können wieder eingesetzte CAD-Bereiche
+noch zur Verbindung beitragen. Die alte Funktion `behalte_groessten_koerper` und ihr Test sind entfernt.
+
+Zwei neue Tests: (1) Der kleinere Körper wird behalten, wenn er alle Referenzen trägt. (2) Getrenntes Lager und Last werden abgelehnt. Insgesamt
+sind die 12 Tests des Spikes grün.
+
+Alle vier bestehenden Fälle (Winkel und synthetischer Kragarm, jeweils Basis und Verdicken mit Zielvolumen) wurden neu erzeugt. Die Netzvolumina
+stimmen exakt mit der alten Regel überein, ebenso die Flächen und alle Messwerte. Die Winkel-STLs unterscheiden sich in den Bytes wegen der
+Reihenfolge von Knoten und Dreiecken; die Knotenzahl und Dreieckszahl sind gleich, und der größte Abstand der Knoten zur jeweils anderen Oberfläche
+ist in beiden Richtungen **0,0 mm**. Die alte Regel hat in diesen Fällen also denselben funktionstragenden Körper getroffen, ohne dass die neue Regel
+die Geometrie ändert.
+
+Durchsicht: *Gemessen:* beide neuen Regelfälle und alle vier bestehenden Netze. *Offen:* Verhalten an weiteren Bauteilen und eine eventuelle spätere
+Produktintegration. Die Regel ist bewusst nicht in den Produktcode gewandert. Keine neue Abhängigkeit, kein Commit. Ruff und Formatierung sauber.
+Vollständige Suite: **2.586 bestanden, 1 übersprungen** in 499 s; der übersprungene Test benötigt pypardiso in `so`.

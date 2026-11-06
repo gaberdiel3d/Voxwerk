@@ -187,9 +187,15 @@ def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
     bis zum 24.10.2026 weiter als passend -- und `fortsetze` rechnete
     bitgenau an einem anderen Bauteil weiter. Deshalb stehen die
     Inhaltshashes beider Dateien hier mit drin.
+
+    **Dasselbe galt fuer Markerdateien** (STL-Flaechen fuer Lager, Kraefte
+    und geschuetzte Zonen): Aenderte sich eine bei gleichem Pfad, passte der
+    Checkpoint bis zum 04.11.2026 trotz anderer Lasteinleitung. Seitdem steht
+    `marker` mit drin -- nur wenn es Markerdateien gibt, damit die Kennung
+    ohne sie bitgleich bleibt.
     """
     gitter = aufbau.aufgabe.gitter
-    return {
+    kennung = {
         "konfiguration": schreibe_konfiguration_hash(pfad),
         "bauteil": datei_hash(konfiguration.bauraum_datei),
         "werkstoff": _werkstoff_hash(konfiguration),
@@ -197,6 +203,31 @@ def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
         "gitter": f"{gitter.nelx}x{gitter.nely}x{gitter.nelz}",
         "aktive_elemente": str(aufbau.aufgabe.zonen.n_aktiv),
     }
+    marker = _marker_hash(konfiguration)
+    if marker is not None:
+        kennung["marker"] = marker
+    return kennung
+
+
+def _marker_hash(konfiguration) -> str | None:
+    """Ein Hash ueber den Inhalt aller Markerdateien, `None` ohne solche.
+
+    Reihenfolge: Lager, Kraefte, geschuetzte Zonen, je in der Reihenfolge
+    der Konfiguration. Dieselbe Datei als Lager oder als Kraft ist eine
+    andere Aufgabe, deshalb zaehlt die Reihenfolge mit. Eine fehlende Datei
+    meldet `datei_hash`.
+    """
+    import hashlib
+
+    einzeln = [
+        datei_hash(markerpfad)
+        for eintraege in (konfiguration.lager, konfiguration.kraefte, konfiguration.geschuetzt)
+        for eintrag in eintraege
+        if (markerpfad := eintrag.auswahl.markerpfad()) is not None
+    ]
+    if not einzeln:
+        return None
+    return hashlib.sha256("\n".join(einzeln).encode("ascii")).hexdigest()
 
 
 def _werkstoff_hash(konfiguration) -> str:

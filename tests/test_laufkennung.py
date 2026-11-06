@@ -100,6 +100,131 @@ class TestDieKennung:
         assert self._kennung(projekt) == self._kennung(projekt)
 
 
+class TestDieMarkerdateien:
+    """Markerdateien gehoeren zur Aufgabe wie STEP und Materialprofil.
+
+    Aendert sich eine Marker-STL bei gleichem Pfad und gleicher YAML, ist
+    die Lasteinleitung eine andere; der Checkpoint darf dann nicht passen.
+    """
+
+    @pytest.fixture
+    def ordner(self, tmp_path: Path) -> Path:
+        from test_config import KONFIGURATION as KONFIG_TEXT
+        from test_config import MATERIAL
+
+        (tmp_path / "materials").mkdir()
+        (tmp_path / "materials" / "pruefmaterial.yaml").write_text(MATERIAL, encoding="utf-8")
+        (tmp_path / "lauf.yaml").write_text(KONFIG_TEXT, encoding="utf-8")
+        (tmp_path / "bauteil.stl").write_text("", encoding="utf-8")
+        return tmp_path
+
+    @staticmethod
+    def _dreieck(pfad: Path, z: float) -> None:
+        netz = trimesh.Trimesh(
+            vertices=[[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]], faces=[[0, 1, 2]], process=False
+        )
+        netz.export(str(pfad))
+
+    @staticmethod
+    def _lies(ordner: Path, aenderung):
+        from test_config import schreibe
+
+        from strukturoptimierer.config.lesen import lies_konfiguration
+
+        pfad = schreibe(ordner, aenderung)
+        return pfad, lies_konfiguration(pfad)
+
+    @staticmethod
+    def _aufbau():
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            aufgabe=SimpleNamespace(
+                gitter=SimpleNamespace(nelx=4, nely=3, nelz=2),
+                zonen=SimpleNamespace(n_aktiv=17),
+            ),
+            bettflaeche=SimpleNamespace(name="flach"),
+        )
+
+    def test_ohne_markerdatei_kein_hash(self, ordner: Path):
+        from strukturoptimierer.projekt import _marker_hash
+
+        _, konfiguration = self._lies(ordner, lambda _d: None)
+        assert _marker_hash(konfiguration) is None
+
+    def test_gleicher_inhalt_gleicher_hash_anderer_inhalt_anderer(self, ordner: Path):
+        from test_config import _mit_markerdatei
+
+        from strukturoptimierer.projekt import _marker_hash
+
+        self._dreieck(ordner / "flaeche.stl", 0.0)
+        _, konfiguration = self._lies(ordner, _mit_markerdatei)
+        vorher = _marker_hash(konfiguration)
+        assert vorher is not None and len(vorher) == 64
+        assert _marker_hash(konfiguration) == vorher
+
+        self._dreieck(ordner / "flaeche.stl", 2.0)  # gleicher Pfad, anderer Inhalt
+        assert _marker_hash(konfiguration) != vorher
+
+    def test_vertauschte_markerdateien_aendern_den_hash(self, ordner: Path):
+        from strukturoptimierer.projekt import _marker_hash
+
+        self._dreieck(ordner / "a.stl", 0.0)
+        self._dreieck(ordner / "b.stl", 3.0)
+
+        def lager_a_kraft_b(daten) -> None:
+            daten["lager"][0]["auswahl"] = {"markerdatei": {"datei": "a.stl"}}
+            daten["kraefte"][0]["auswahl"] = {"markerdatei": {"datei": "b.stl"}}
+
+        def lager_b_kraft_a(daten) -> None:
+            daten["lager"][0]["auswahl"] = {"markerdatei": {"datei": "b.stl"}}
+            daten["kraefte"][0]["auswahl"] = {"markerdatei": {"datei": "a.stl"}}
+
+        _, eins = self._lies(ordner, lager_a_kraft_b)
+        _, zwei = self._lies(ordner, lager_b_kraft_a)
+        assert _marker_hash(eins) != _marker_hash(zwei)
+
+    def test_eine_fehlende_markerdatei_wird_gemeldet(self, ordner: Path):
+        from test_config import _mit_markerdatei
+
+        from strukturoptimierer.projekt import _marker_hash
+
+        _, konfiguration = self._lies(ordner, _mit_markerdatei)
+        with pytest.raises(FileNotFoundError, match="flaeche.stl"):
+            _marker_hash(konfiguration)
+
+    def test_die_kennung_nennt_marker_nur_mit_markerdatei(self, ordner: Path):
+        from test_config import _mit_markerdatei
+
+        from strukturoptimierer.projekt import _kennung
+
+        pfad, ohne = self._lies(ordner, lambda _d: None)
+        assert "marker" not in _kennung(pfad, self._aufbau(), ohne)
+
+        self._dreieck(ordner / "flaeche.stl", 0.0)
+        pfad, mit = self._lies(ordner, _mit_markerdatei)
+        assert "marker" in _kennung(pfad, self._aufbau(), mit)
+
+    def test_der_checkpoint_meldet_eine_geaenderte_markerdatei(self, tmp_path: Path):
+        import numpy as np
+
+        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+
+        datei = tmp_path / "c.npz"
+        schreibe_checkpoint(datei, np.full(5, 0.4), 7, 1.0, {}, {"lage": "flach", "marker": "a"})
+        abweichungen = lies_checkpoint(datei).passt_zu({"lage": "flach", "marker": "b"})
+        assert len(abweichungen) == 1 and abweichungen[0].startswith("marker")
+
+    def test_ein_alter_checkpoint_ohne_marker_gilt_nicht_als_abweichend(self, tmp_path: Path):
+        import numpy as np
+
+        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+
+        datei = tmp_path / "c.npz"
+        schreibe_checkpoint(datei, np.full(5, 0.4), 7, 1.0, {}, {"lage": "flach"})
+        assert lies_checkpoint(datei).passt_zu({"lage": "flach", "marker": "b"}) == []
+
+
 class TestDerUeberschreibschutz:
     def test_ein_zweiter_lauf_in_denselben_ordner_bricht_ab(self, projekt: Path):
         from strukturoptimierer import projekt as modul

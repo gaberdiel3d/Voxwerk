@@ -618,3 +618,47 @@ class TestDerGedrehteQuader:
         )
         with pytest.raises(ValueError):
             lies_konfiguration(pfad)
+
+
+# --------------------------------------------------------------------------- #
+# Markerdateien und unbekannte Auswahlarten
+# --------------------------------------------------------------------------- #
+
+
+def _mit_markerdatei(daten) -> None:
+    daten["kraefte"][0]["auswahl"] = {"markerdatei": {"datei": "flaeche.stl"}}
+
+
+def test_markerdatei_wird_relativ_zur_konfiguration_gelesen(ordner: Path) -> None:
+    trimesh = pytest.importorskip("trimesh")
+    punkte = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    netz = trimesh.Trimesh(vertices=punkte, faces=np.array([[0, 1, 2]]), process=False)
+    netz.export(str(ordner / "flaeche.stl"))
+
+    k = lies_konfiguration(schreibe(ordner, _mit_markerdatei))
+
+    angabe = k.kraefte[0].auswahl
+    assert angabe.art == "markerdatei"
+    assert angabe.basis == ordner.resolve()
+    # Die Auswahlen ohne Markerdatei bekommen keinen Ordner.
+    assert k.lager[0].auswahl.basis is None
+
+    drehung = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    verschiebung = np.array([0.0, 0.0, 2.0])
+    auswahl = angabe.erzeuge("markiert", drehung, verschiebung)
+    erwartet = punkte @ drehung.T + verschiebung
+    assert np.allclose(np.asarray(auswahl.netz.vertices), erwartet)
+
+
+def test_fehlende_markerdatei_wird_beim_erzeugen_gemeldet(ordner: Path) -> None:
+    k = lies_konfiguration(schreibe(ordner, _mit_markerdatei))
+    with pytest.raises(ValueError, match="gibt es nicht"):
+        k.kraefte[0].auswahl.erzeuge("markiert", np.eye(3), np.zeros(3))
+
+
+def test_unbekannte_auswahlart_nennt_die_art() -> None:
+    from strukturoptimierer.config.lesen import AuswahlAngabe
+
+    angabe = AuswahlAngabe(art="kugel", werte={})  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Unbekannte Auswahlart 'kugel'.*markerdatei"):
+        angabe.erzeuge("probe", np.eye(3), np.zeros(3))

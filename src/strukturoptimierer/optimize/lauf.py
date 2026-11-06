@@ -62,6 +62,7 @@ class Laufergebnis:
     kette: Entwurfskette
     funktionale: Funktionale
     r_xy_mm: float
+    vorabwarnungen: tuple[str, ...] = ()
 
     @property
     def dichte(self) -> np.ndarray:
@@ -102,7 +103,7 @@ class Laufergebnis:
     @property
     def warnungen(self) -> tuple[str, ...]:
         """Warnungen der Aufgabe und des Laufs zusammen."""
-        return tuple(self.aufgabe.warnungen) + tuple(self.ergebnis.warnungen)
+        return tuple(self.aufgabe.warnungen) + self.vorabwarnungen + tuple(self.ergebnis.warnungen)
 
 
 def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Entwurfskette:
@@ -202,6 +203,36 @@ def baue_funktionale(
     )
 
 
+def lastknoten_ohne_tragendes_material(
+    aufgabe: Aufgabe,
+    kette: Entwurfskette,
+    schwelle: float = 0.1,
+) -> dict[int, list[int]]:
+    """Lastknoten, die im vollen Entwurfsraum nur noch an weichen Elementen hängen.
+
+    Die Kette wird mit x = 1 ausgewertet, also ohne FE-Lösung. Für jeden Lastknoten
+    zählt die größte Dichte der angrenzenden Elemente; leere Nachbarn allein sind
+    kein Fehler. Die Schwelle 0,1 trennt den gemessenen Filterrest 0,004975 deutlich
+    vom vollen Material (Dichte 1).
+    """
+    if not 0.0 < schwelle < 1.0:
+        raise ValueError(f"Die Dichteschwelle muss in (0, 1) liegen, angegeben ist {schwelle}.")
+    gitter = aufgabe.gitter
+    dichte = np.asarray(kette.forward(np.ones(aufgabe.zonen.n_aktiv)), dtype=np.float64)
+    if dichte.shape != (gitter.nel,):
+        raise ValueError(f"Die Kette liefert {dichte.shape}, erwartet wird ({gitter.nel},).")
+
+    maxima = np.zeros(gitter.nknoten, dtype=np.float64)
+    np.maximum.at(maxima, gitter.elementknoten().ravel(), np.repeat(dichte, 8))
+    ergebnis: dict[int, list[int]] = {}
+    for fall in aufgabe.lastfaelle:
+        knoten = np.unique(np.flatnonzero(fall.kraft_N) // 3)
+        betroffen = knoten[maxima[knoten] < schwelle]
+        if betroffen.size:
+            ergebnis[fall.nummer] = [int(knoten) for knoten in betroffen]
+    return ergebnis
+
+
 def fuehre_lauf_aus(
     aufgabe: Aufgabe,
     optimierer: str = "mma",
@@ -288,6 +319,14 @@ def fuehre_lauf_aus(
         warmstartvektoren=warmstartvektoren,
         hierarchie_halten=hierarchie_halten,
     )
+    betroffen = lastknoten_ohne_tragendes_material(aufgabe, kette)
+    vorabwarnungen = tuple(
+        f"Im Volldesign hängen {len(knoten)} Lastknoten in Lastfall {nummer} nur an "
+        "Elementen mit Dichte < 0,1. Der Überhangfilter trennt dort die Lasteinleitung "
+        "von tragendem Material; die Aufgabe kann entarten. Eine andere Voxelkante wählen "
+        "oder die Lasteinleitung gegen den Filter schützen."
+        for nummer, knoten in betroffen.items()
+    )
     ergebnis = optimiere(
         funktionale,
         ziel_volumenanteil=aufgabe.ziel.verbleibender_anteil,
@@ -311,4 +350,5 @@ def fuehre_lauf_aus(
         kette=kette,
         funktionale=funktionale,
         r_xy_mm=radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm),
+        vorabwarnungen=vorabwarnungen,
     )

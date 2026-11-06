@@ -476,7 +476,8 @@ def _lies_haut(stl: Path) -> tuple[np.ndarray, np.ndarray]:
     """Knoten und Dreiecke einer STL, doppelte Punkte zusammengeführt.
 
     Ein STL speichert jedes Dreieck mit eigenen Ecken; ohne Zusammenführen wäre
-    die Haut für den Vernetzer lauter lose Dreiecke und nicht dicht.
+    die Haut für den Vernetzer lauter lose Dreiecke und nicht dicht. Degenerierte
+    Dreiecke werden entfernt; sie können sonst Kanten mit vier Anknüpfungen erzeugen.
     """
     import trimesh
 
@@ -484,6 +485,8 @@ def _lies_haut(stl: Path) -> tuple[np.ndarray, np.ndarray]:
     if not isinstance(netz, trimesh.Trimesh):
         raise ValueError(f"'{stl.name}' enthält kein Dreiecksnetz.")
     netz.merge_vertices()
+    netz.update_faces(netz.nondegenerate_faces())
+    netz.remove_unreferenced_vertices()
     return np.asarray(netz.vertices, dtype=np.float64), np.asarray(netz.faces, dtype=np.int64)
 
 

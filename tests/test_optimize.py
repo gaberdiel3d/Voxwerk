@@ -390,3 +390,85 @@ class TestOptimiererAmBalken:
                 f"{type(optimierer).__name__} verfehlt das Volumen"
             )
             assert letzte > 0.0
+
+
+class TestLastknotenVorDemLauf:
+    def _aufgabe(self, dichten: np.ndarray):
+        from types import SimpleNamespace
+
+        gitter = Gitter(2, 1, 1, h_mm=1.0)
+        zonen = Zonen(
+            aktiv=np.ones(gitter.nel, dtype=bool),
+            fest=np.zeros(gitter.nel, dtype=bool),
+            leer=np.zeros(gitter.nel, dtype=bool),
+        )
+        kraft = np.zeros(gitter.ndof)
+        kraft[0] = 1.0  # Knoten 0 hängt nur am ersten Element.
+        kette = SimpleNamespace(forward=lambda _x: dichten)
+        return SimpleNamespace(
+            gitter=gitter,
+            zonen=zonen,
+            lastfaelle=(Lastfall(nummer=1, kraft_N=kraft),),
+            kette=kette,
+        )
+
+    def test_knoten_ohne_tragendes_element_wird_erkannt(self):
+        from strukturoptimierer.optimize.lauf import lastknoten_ohne_tragendes_material
+
+        aufgabe = self._aufgabe(np.array([0.004975, 1.0]))
+        betroffen = lastknoten_ohne_tragendes_material(aufgabe, aufgabe.kette)
+        assert betroffen == {1: [0]}
+
+    def test_ein_tragendes_nachbarelement_genuegt(self):
+        from strukturoptimierer.optimize.lauf import lastknoten_ohne_tragendes_material
+
+        aufgabe = self._aufgabe(np.ones(2))
+        assert lastknoten_ohne_tragendes_material(aufgabe, aufgabe.kette) == {}
+
+    def test_warnungen_in_der_reihenfolge_aufgabe_vorab_ergebnis(self):
+        from types import SimpleNamespace
+
+        from strukturoptimierer.optimize.lauf import Laufergebnis
+
+        lauf = Laufergebnis(
+            aufgabe=SimpleNamespace(warnungen=["Aufgabe"]),
+            ergebnis=SimpleNamespace(warnungen=["Ergebnis"]),
+            kette=None,
+            funktionale=None,
+            r_xy_mm=1.0,
+            vorabwarnungen=("Vorab",),
+        )
+        assert lauf.warnungen == ("Aufgabe", "Vorab", "Ergebnis")
+
+    def test_fuehre_lauf_aus_legt_die_vorabwarnung_ab(self, monkeypatch):
+        """Ohne FE-Rechnung: Kette, Funktionale und Schleife sind ersetzt."""
+        from types import SimpleNamespace
+
+        from strukturoptimierer.optimize import lauf as lauf_modul
+
+        kette = object()
+        monkeypatch.setattr(lauf_modul, "baue_entwurfskette", lambda _a, beta_start: kette)
+        monkeypatch.setattr(lauf_modul, "baue_funktionale", lambda *_a, **_k: "funktionale")
+
+        def ohne_material(_aufgabe, k):
+            assert k is kette
+            return {2: [4, 7, 9]}
+
+        monkeypatch.setattr(lauf_modul, "lastknoten_ohne_tragendes_material", ohne_material)
+        monkeypatch.setattr(
+            lauf_modul,
+            "optimiere",
+            lambda *_a, **_k: SimpleNamespace(warnungen=("Ergebnis",)),
+        )
+        aufgabe = SimpleNamespace(
+            warnungen=("Aufgabe",),
+            drucker=SimpleNamespace(min_durchmesser_xy_mm=3.0),
+            ziel=SimpleNamespace(verbleibender_anteil=0.4),
+        )
+
+        ergebnis = lauf_modul.fuehre_lauf_aus(aufgabe)
+
+        assert len(ergebnis.vorabwarnungen) == 1
+        vorab = ergebnis.vorabwarnungen[0]
+        assert "3 Lastknoten in Lastfall 2" in vorab
+        assert ergebnis.warnungen == ("Aufgabe", vorab, "Ergebnis")
