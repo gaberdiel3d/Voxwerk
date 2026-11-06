@@ -46,7 +46,11 @@ from strukturoptimierer.geometry_in.auswahl import (
     Quader,
     Zylinder,
 )
-from strukturoptimierer.geometry_in.laden import einheit_faktor
+from strukturoptimierer.geometry_in.laden import (
+    STEP_ENDUNGEN,
+    einheit_faktor,
+    lies_step_einheit,
+)
 from strukturoptimierer.material import Werkstoffprofil
 
 BEKANNTE_VERSIONEN = (1,)
@@ -115,6 +119,16 @@ class AuswahlAngabe:
     werte: dict[str, Any]
     basis: Path | None = None
     """Ordner der Konfiguration für relative Markerdateien."""
+    marker_faktor_nach_mm: float = 1.0
+    """Faktor der Längeneinheit der Markerdatei nach mm (nur Markerdateien).
+
+    Eine STL trägt keine Einheit. Die Markerdatei stammt aus demselben
+    CAD-System wie der Bauraum und hat dessen Einheit; `lies_konfiguration`
+    setzt hier den Faktor von `bauraum.einheit`. Ohne diese Angabe (`None`,
+    zum Beispiel bei STEP, den der Leser selbst auf mm umrechnet) gilt
+    Faktor 1, also mm. Skaliert wird beim Laden, vor Drehen und
+    Verschieben. Bei allen anderen Auswahlarten ohne Wirkung.
+    """
 
     def markerpfad(self) -> Path | None:
         """Der aufgeloeste Pfad der Markerdatei, `None` bei anderen Arten.
@@ -185,6 +199,8 @@ class AuswahlAngabe:
             netz = trimesh.load_mesh(str(datei), process=False)
             if isinstance(netz, trimesh.Scene):
                 netz = trimesh.util.concatenate(list(netz.geometry.values()))
+            if self.marker_faktor_nach_mm != 1.0:
+                netz.apply_scale(self.marker_faktor_nach_mm)  # vor Drehen und Verschieben
             verwandlung = np.eye(4)
             verwandlung[:3, :3] = r
             verwandlung[:3, 3] = v
@@ -402,6 +418,14 @@ class Konfiguration:
     derselbe Profilname im Projektordner **und** unter den
     mitgelieferten, ist sonst nicht zu sagen, welcher gerechnet wurde.
     """
+    marker_einheit: str | None = None
+    """Die Einheit, in der die Markerdateien gelesen werden (`inch`, `mm`, ...).
+
+    `None`, wenn es keine Markerdatei gibt oder die Einheit hier nicht zu
+    bestimmen war (Bauraum ohne Einheitenangabe in der Datei und ohne
+    `bauraum.einheit`; das meldet dann der Lader beim Einlesen)."""
+    marker_einheit_quelle: str | None = None
+    """Woher `marker_einheit` stammt: `bauraum.einheit` oder `STEP-Datei`."""
 
     @property
     def lastfaelle(self) -> tuple[int, ...]:
@@ -650,6 +674,37 @@ def vorgabenwarnungen(
     return tuple(hinweise)
 
 
+def _marker_einheit(
+    eintraege: tuple[Any, ...], bauraum_datei: Path, bauraum_einheit: str | None, wo: str
+) -> tuple[float, str | None, str | None]:
+    """Faktor nach mm, Einheitenname und Quelle fuer die Markerdateien.
+
+    Die Marker-STL stammt aus demselben CAD wie der Bauraum und hat dessen
+    Einheit. Reihenfolge: (1) `bauraum.einheit`, wenn angegeben; (2) sonst bei
+    einem STEP-Bauraum die Einheit aus der STEP-Datei -- der Lader rechnet das
+    STEP selbst auf mm um, die Marker-STL aber liegt noch in der Einheit des
+    CAD und wuerde sonst ohne Meldung um den Faktor der Einheit falsch gelesen;
+    (3) sonst (Bauraum ohne Einheit in der Datei) gilt wie bisher Faktor 1, und
+    der Lader meldet das Fehlen der Einheit beim Einlesen.
+
+    Ohne Markerdatei wird nichts gelesen und die STEP-Datei nicht geoeffnet.
+    """
+    if not any(e.auswahl.art == "markerdatei" for e in eintraege):
+        return 1.0, None, None
+    if bauraum_einheit is not None:
+        return einheit_faktor(bauraum_einheit), bauraum_einheit, "bauraum.einheit"
+    if bauraum_datei.suffix.lower() in STEP_ENDUNGEN and bauraum_datei.is_file():
+        try:
+            name, faktor = lies_step_einheit(bauraum_datei)
+        except (ValueError, OSError) as fehler:
+            raise ValueError(
+                f"Für die Markerdateien in {wo} ist die Einheit des Bauraums nicht bestimmbar: "
+                f"{fehler} Bitte `bauraum.einheit` angeben (zum Beispiel 'mm' oder 'inch')."
+            ) from fehler
+        return faktor, name, "STEP-Datei"
+    return 1.0, None, None
+
+
 def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = None) -> Konfiguration:
     """Liest eine Konfigurationsdatei und prueft sie, soweit es ohne Geometrie geht.
 
@@ -698,10 +753,21 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     ziel = _lies_ziel(abschnitt(daten, "ziel", wo), wo)
     lager, kraefte, geschuetzt = _lies_lasten(daten, wo)
 
+    marker_faktor, marker_einheit, marker_einheit_quelle = _marker_einheit(
+        lager + kraefte + geschuetzt, bauraum_datei, bauraum_einheit, wo
+    )
+
     def mit_basis(eintrag):
         if eintrag.auswahl.art != "markerdatei":
             return eintrag
-        return replace(eintrag, auswahl=replace(eintrag.auswahl, basis=pfad.parent.resolve()))
+        return replace(
+            eintrag,
+            auswahl=replace(
+                eintrag.auswahl,
+                basis=pfad.parent.resolve(),
+                marker_faktor_nach_mm=marker_faktor,
+            ),
+        )
 
     lager = tuple(mit_basis(eintrag) for eintrag in lager)
     kraefte = tuple(mit_basis(eintrag) for eintrag in kraefte)
@@ -745,6 +811,8 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         experte=experte,
         warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),
         quelle=pfad,
+        marker_einheit=marker_einheit,
+        marker_einheit_quelle=marker_einheit_quelle,
     )
 
 

@@ -64,6 +64,7 @@ from strukturoptimierer.report import (
     VERLAUF_JSONL,
     baue_bericht,
     kopiere_konfiguration,
+    kopiere_markerdateien,
     schreibe_bericht,
     schreibe_dichtefeld,
     schreibe_stl,
@@ -503,6 +504,11 @@ def rechne_projekt(
     pfad = Path(konfigurationsdatei)
     konfiguration = _lies(pfad)
     melde(f"Konfiguration '{pfad.name}' gelesen und geprüft.")
+    if konfiguration.marker_einheit is not None:
+        melde(
+            f"  Markerdateien: Einheit {konfiguration.marker_einheit} "
+            f"({konfiguration.marker_einheit_quelle})"
+        )
     _pruefe_lage(konfiguration, lage)
 
     ziel = _ausgabeordner(ausgabe, pfad)
@@ -671,6 +677,10 @@ def rechne_projekt(
     )
     schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, ergebnis.dichte, aufgabe.gitter)
     _, hash_ = kopiere_konfiguration(pfad, ziel / KONFIGURATION_YAML)
+    # Die Kopie der YAML soll allein lauffaehig sein: Markerdateien kommen mit.
+    for satz in kopiere_markerdateien(konfiguration, ziel):
+        warnungen.append(satz)
+        melde(f"  ACHTUNG: {satz.splitlines()[0]}")
 
     brueckenbefund = pruefe_bruecken(
         netz,

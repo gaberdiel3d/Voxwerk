@@ -656,6 +656,198 @@ def test_fehlende_markerdatei_wird_beim_erzeugen_gemeldet(ordner: Path) -> None:
         k.kraefte[0].auswahl.erzeuge("markiert", np.eye(3), np.zeros(3))
 
 
+def _schreibe_marker_dreieck(pfad: Path) -> np.ndarray:
+    """Eine Marker-STL mit Kantenlaenge 1 (Eckpunkte auf den Achsen)."""
+    trimesh = pytest.importorskip("trimesh")
+    punkte = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    netz = trimesh.Trimesh(vertices=punkte, faces=np.array([[0, 1, 2]]), process=False)
+    netz.export(str(pfad))
+    return punkte
+
+
+@pytest.mark.parametrize(
+    ("einheit", "faktor"), [("mm", 1.0), ("cm", 10.0), ("m", 1000.0), ("inch", 25.4)]
+)
+def test_markerdatei_wird_mit_der_bauraum_einheit_nach_mm_skaliert(
+    ordner: Path, einheit: str, faktor: float
+) -> None:
+    """Die Marker-STL hat die Einheit des Bauraums; skaliert wird VOR Drehen/Verschieben."""
+    punkte = _schreibe_marker_dreieck(ordner / "flaeche.stl")
+
+    def aendern(daten) -> None:
+        _mit_markerdatei(daten)
+        daten["bauraum"]["einheit"] = einheit
+
+    k = lies_konfiguration(schreibe(ordner, aendern))
+    angabe = k.kraefte[0].auswahl
+    assert angabe.marker_faktor_nach_mm == pytest.approx(faktor)
+
+    drehung = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    verschiebung = np.array([5.0, 0.0, 2.0])
+    auswahl = angabe.erzeuge("markiert", drehung, verschiebung)
+
+    # Handrechnung: erst mal Faktor, dann drehen, dann verschieben. Mit der
+    # Verschiebung vor der Skalierung kaeme etwas anderes heraus.
+    erwartet = (punkte * faktor) @ drehung.T + verschiebung
+    assert np.allclose(np.asarray(auswahl.netz.vertices), erwartet)
+    if faktor != 1.0:
+        falsch = (punkte @ drehung.T + verschiebung) * faktor
+        assert not np.allclose(np.asarray(auswahl.netz.vertices), falsch)
+
+
+def test_markerdatei_ohne_bauraum_einheit_bleibt_in_mm(ordner: Path) -> None:
+    """Ohne `bauraum.einheit` (etwa STEP, der intern in mm vorliegt) gilt Faktor 1."""
+    punkte = _schreibe_marker_dreieck(ordner / "flaeche.stl")
+
+    k = lies_konfiguration(schreibe(ordner, _mit_markerdatei))
+
+    angabe = k.kraefte[0].auswahl
+    assert k.bauraum_einheit is None
+    assert angabe.marker_faktor_nach_mm == 1.0
+    auswahl = angabe.erzeuge("markiert", np.eye(3), np.zeros(3))
+    assert np.allclose(np.asarray(auswahl.netz.vertices), punkte)
+
+
+def test_die_einheit_betrifft_nur_markerdateien(ordner: Path) -> None:
+    """Lager und Zylinder bleiben bitgleich; sie tragen den Faktor nicht."""
+    k = lies_konfiguration(schreibe(ordner, lambda d: d["bauraum"].update(einheit="m")))
+    assert k.lager[0].auswahl.marker_faktor_nach_mm == 1.0
+    auswahl = k.lager[0].auswahl.erzeuge("lager", np.eye(3), np.zeros(3))
+    assert np.allclose(auswahl.mittelpunkt_mm, [10.0, 20.0, 5.0])
+
+
+_STEP_KOPF = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n"
+_STEP_FUSS = "ENDSEC;\nEND-ISO-10303-21;\n"
+_STEP_ZOLL = "#1=( CONVERSION_BASED_UNIT('INCH',#2) LENGTH_UNIT() NAMED_UNIT(#3) );\n"
+_STEP_MM = "#1=( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n"
+
+
+def _schreibe_step_text(pfad: Path, einheitszeile: str) -> Path:
+    """Ein STEP-Text, der nur die Laengeneinheit traegt (mehr liest `lies_step_einheit` nicht)."""
+    pfad.write_text(_STEP_KOPF + einheitszeile + _STEP_FUSS, encoding="utf-8")
+    return pfad
+
+
+def _mit_step_und_marker(dateiname: str, einheit: str | None = None):
+    def aendern(daten) -> None:
+        _mit_markerdatei(daten)
+        daten["bauraum"]["datei"] = dateiname
+        if einheit is not None:
+            daten["bauraum"]["einheit"] = einheit
+
+    return aendern
+
+
+def _zaehle_step_aufrufe(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """Ersetzt `lies_step_einheit` im Leser durch eine zaehlende Hülle des Originals."""
+    from strukturoptimierer.config import lesen
+
+    original = lesen.lies_step_einheit
+    aufrufe: list[Path] = []
+
+    def zaehlend(pfad: Path):
+        aufrufe.append(pfad)
+        return original(pfad)
+
+    monkeypatch.setattr(lesen, "lies_step_einheit", zaehlend)
+    return aufrufe
+
+
+@pytest.mark.parametrize("dateiname", ["bauteil.step", "bauteil.STP", "bauteil.Step"])
+def test_markerdatei_step_in_zoll_ohne_bauraum_einheit_gibt_faktor_25_4(
+    ordner: Path, monkeypatch: pytest.MonkeyPatch, dateiname: str
+) -> None:
+    """Das STEP wird vom Lader auf mm umgerechnet, die Marker-STL aus demselben CAD
+    liegt aber ebenfalls in Zoll: Die Einheit kommt aus der STEP-Datei."""
+    _schreibe_step_text(ordner / dateiname, _STEP_ZOLL)
+    aufrufe = _zaehle_step_aufrufe(monkeypatch)
+
+    k = lies_konfiguration(schreibe(ordner, _mit_step_und_marker(dateiname)))
+
+    assert k.bauraum_einheit is None  # die Konfiguration selbst bleibt unveraendert
+    assert k.kraefte[0].auswahl.marker_faktor_nach_mm == pytest.approx(25.4)
+    assert k.marker_einheit == "inch"
+    assert k.marker_einheit_quelle == "STEP-Datei"
+    assert len(aufrufe) == 1
+
+
+def test_markerdatei_step_in_mm_gibt_faktor_1(ordner: Path) -> None:
+    _schreibe_step_text(ordner / "bauteil.step", _STEP_MM)
+
+    k = lies_konfiguration(schreibe(ordner, _mit_step_und_marker("bauteil.step")))
+
+    assert k.kraefte[0].auswahl.marker_faktor_nach_mm == 1.0
+    assert k.marker_einheit == "mm"
+    assert k.marker_einheit_quelle == "STEP-Datei"
+
+
+def test_bauraum_einheit_in_der_yaml_hat_vorrang_vor_der_step_einheit(
+    ordner: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _schreibe_step_text(ordner / "bauteil.step", _STEP_ZOLL)
+    aufrufe = _zaehle_step_aufrufe(monkeypatch)
+
+    k = lies_konfiguration(schreibe(ordner, _mit_step_und_marker("bauteil.step", "cm")))
+
+    assert k.kraefte[0].auswahl.marker_faktor_nach_mm == pytest.approx(10.0)
+    assert k.marker_einheit == "cm"
+    assert k.marker_einheit_quelle == "bauraum.einheit"
+    assert aufrufe == []  # die STEP-Datei wird dafuer nicht geoeffnet
+
+
+def test_ohne_markerdatei_wird_die_step_datei_nicht_geoeffnet(
+    ordner: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Ein Dummy ohne jede Einheit: Wuerde er gelesen, bräche das Lesen ab.
+    (ordner / "bauteil.step").write_text("", encoding="utf-8")
+    aufrufe = _zaehle_step_aufrufe(monkeypatch)
+
+    k = lies_konfiguration(schreibe(ordner, lambda d: d["bauraum"].update(datei="bauteil.step")))
+
+    assert aufrufe == []
+    assert k.marker_einheit is None
+    assert k.marker_einheit_quelle is None
+    assert k.kraefte[0].auswahl.marker_faktor_nach_mm == 1.0
+
+
+def test_markerdatei_mit_nicht_lesbarer_step_einheit_bricht_ab(ordner: Path) -> None:
+    (ordner / "bauteil.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"bestimmbar.*bauraum\.einheit"):
+        lies_konfiguration(schreibe(ordner, _mit_step_und_marker("bauteil.step")))
+
+
+def test_markerdatei_bei_fehlender_step_datei_laesst_den_bestehenden_fehlerpfad_entscheiden(
+    ordner: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Das Fehlen der Datei meldet später der Lader ("gibt es nicht"), nicht das Lesen."""
+    aufrufe = _zaehle_step_aufrufe(monkeypatch)
+
+    k = lies_konfiguration(schreibe(ordner, _mit_step_und_marker("gibtsnicht.step")))
+
+    assert aufrufe == []
+    assert k.marker_einheit is None
+
+
+def test_markerdatei_mit_stl_bauraum_ohne_einheit_bleibt_wie_bisher(ordner: Path) -> None:
+    """Bei einem Bauraum ohne Einheitenangabe in der Datei (STL) ändert sich nichts."""
+    k = lies_konfiguration(schreibe(ordner, _mit_markerdatei))
+
+    assert k.kraefte[0].auswahl.marker_faktor_nach_mm == 1.0
+    assert k.marker_einheit is None
+
+
+def test_markerdatei_mit_bauraum_einheit_meldet_die_einheit_aus_der_yaml(ordner: Path) -> None:
+    def aendern(daten) -> None:
+        _mit_markerdatei(daten)
+        daten["bauraum"]["einheit"] = "zoll"
+
+    k = lies_konfiguration(schreibe(ordner, aendern))
+
+    assert k.marker_einheit == "zoll"
+    assert k.marker_einheit_quelle == "bauraum.einheit"
+
+
 def test_unbekannte_auswahlart_nennt_die_art() -> None:
     from strukturoptimierer.config.lesen import AuswahlAngabe
 

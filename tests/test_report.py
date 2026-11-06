@@ -27,6 +27,7 @@ from strukturoptimierer.report.ausgabe import (  # noqa: E402
     ERGEBNIS_STL,
     VERLAUF_JSONL,
     kopiere_konfiguration,
+    kopiere_markerdateien,
     lies_dichtefeld,
     lies_verlauf,
     schreibe_dichtefeld,
@@ -178,6 +179,185 @@ class TestKonfiguration:
     def test_fehlende_datei_wird_gemeldet(self, tmp_path):
         with pytest.raises(FileNotFoundError, match="nicht vorhanden"):
             kopiere_konfiguration(tmp_path / "weg.yaml", tmp_path / "ziel.yaml")
+
+
+class TestMarkerdateienImArchiv:
+    """Die Kopie der YAML im Ergebnisordner soll allein lauffaehig sein.
+
+    Das geht nur, wenn die Markerdateien unter demselben relativen Pfad
+    daneben liegen. Was sich so nicht abbilden laesst, wird zur Dokumentation
+    nach `marker_extern/` kopiert -- und gemeldet.
+    """
+
+    @staticmethod
+    def _projekt(tmp_path, lager: str | None, kraft: str | None):
+        """Ein Projektordner `projekt/` mit Material; gibt (Konfigurationspfad, Ordner) zurueck."""
+        from test_config import MATERIAL, schreibe
+
+        ordner = tmp_path / "projekt"
+        (ordner / "materials").mkdir(parents=True)
+        (ordner / "materials" / "pruefmaterial.yaml").write_text(MATERIAL, encoding="utf-8")
+        (ordner / "bauteil.stl").write_text("", encoding="utf-8")
+
+        def aendern(daten) -> None:
+            if lager is not None:
+                daten["lager"][0]["auswahl"] = {"markerdatei": {"datei": lager}}
+            if kraft is not None:
+                daten["kraefte"][0]["auswahl"] = {"markerdatei": {"datei": kraft}}
+
+        return schreibe(ordner, aendern), ordner
+
+    @staticmethod
+    def _marker(pfad, z: float = 0.0) -> None:
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        netz = trimesh.Trimesh(
+            vertices=[[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]], faces=[[0, 1, 2]], process=False
+        )
+        netz.export(str(pfad))
+
+    def test_relative_marker_liegt_danach_unter_demselben_pfad(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        pfad, ordner = self._projekt(tmp_path, "marker/lager.stl", "kraft.stl")
+        self._marker(ordner / "marker" / "lager.stl", 0.0)
+        self._marker(ordner / "kraft.stl", 3.0)
+        konfiguration = lies_konfiguration(pfad)
+        ergebnis = ordner / "ergebnis"
+
+        warnungen = kopiere_markerdateien(konfiguration, ergebnis)
+
+        assert warnungen == []
+        assert (ergebnis / "marker" / "lager.stl").read_bytes() == (
+            ordner / "marker" / "lager.stl"
+        ).read_bytes()
+        assert (ergebnis / "kraft.stl").read_bytes() == (ordner / "kraft.stl").read_bytes()
+        assert not (ergebnis / "marker_extern").exists()
+
+    def test_die_kopierte_yaml_ist_aus_dem_ergebnisordner_lesbar(self, tmp_path):
+        import numpy as np
+
+        from strukturoptimierer.config import lies_konfiguration
+
+        pfad, ordner = self._projekt(tmp_path, "marker/lager.stl", "kraft.stl")
+        self._marker(ordner / "marker" / "lager.stl", 0.0)
+        self._marker(ordner / "kraft.stl", 3.0)
+        ergebnis = tmp_path / "woanders" / "ergebnis"
+        kopiere_konfiguration(pfad, ergebnis / "konfiguration.yaml")
+        kopiere_markerdateien(lies_konfiguration(pfad), ergebnis)
+        # Das Original darf fehlen: Die Kopie muss fuer sich stehen.
+        for datei in (ordner / "marker" / "lager.stl", ordner / "kraft.stl"):
+            datei.unlink()
+
+        kopie = lies_konfiguration(ergebnis / "konfiguration.yaml", ordner / "materials")
+
+        assert kopie.lager[0].auswahl.markerpfad() == ergebnis.resolve() / "marker" / "lager.stl"
+        for eintrag in (kopie.lager[0], kopie.kraefte[0]):
+            auswahl = eintrag.auswahl.erzeuge("m", np.eye(3), np.zeros(3))
+            assert len(auswahl.netz.faces) == 1
+        assert np.asarray(
+            kopie.kraefte[0].auswahl.erzeuge("m", np.eye(3), np.zeros(3)).netz.vertices
+        )[:, 2].tolist() == [3.0, 3.0, 3.0]
+
+    def test_dieselbe_datei_als_lager_und_kraft_wird_einmal_kopiert(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        pfad, ordner = self._projekt(tmp_path, "f.stl", "f.stl")
+        self._marker(ordner / "f.stl")
+
+        warnungen = kopiere_markerdateien(lies_konfiguration(pfad), ordner / "ergebnis")
+
+        assert warnungen == []
+        assert (ordner / "ergebnis" / "f.stl").is_file()
+
+    def test_absoluter_marker_landet_in_marker_extern_mit_warnung(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        fremd = tmp_path / "fremd" / "lager.stl"
+        self._marker(fremd)
+        pfad, ordner = self._projekt(tmp_path, str(fremd), "kraft.stl")
+        self._marker(ordner / "kraft.stl", 3.0)
+        ergebnis = ordner / "ergebnis"
+
+        warnungen = kopiere_markerdateien(lies_konfiguration(pfad), ergebnis)
+
+        assert (ergebnis / "marker_extern" / "lager.stl").read_bytes() == fremd.read_bytes()
+        assert (ergebnis / "kraft.stl").is_file()  # die relative bleibt, wo sie hingehoert
+        assert len(warnungen) == 1
+        assert "nicht allein lauffähig" in warnungen[0]
+        assert "lager.stl" in warnungen[0]
+
+    def test_marker_ausserhalb_des_konfigurationsordners_ist_extern(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        self._marker(tmp_path / "daneben" / "flaeche.stl")
+        pfad, ordner = self._projekt(tmp_path, "../daneben/flaeche.stl", None)
+        ergebnis = ordner / "ergebnis"
+
+        warnungen = kopiere_markerdateien(lies_konfiguration(pfad), ergebnis)
+
+        assert (ergebnis / "marker_extern" / "flaeche.stl").is_file()
+        assert not (tmp_path / "daneben" / "daneben").exists()
+        assert len(warnungen) == 1 and "nicht allein lauffähig" in warnungen[0]
+
+    def test_gleiche_dateinamen_ausserhalb_werden_eindeutig(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        eins, zwei = tmp_path / "a" / "f.stl", tmp_path / "b" / "f.stl"
+        self._marker(eins, 0.0)
+        self._marker(zwei, 5.0)
+        pfad, ordner = self._projekt(tmp_path, str(eins), str(zwei))
+        ergebnis = ordner / "ergebnis"
+
+        warnungen = kopiere_markerdateien(lies_konfiguration(pfad), ergebnis)
+
+        kopien = sorted(p.name for p in (ergebnis / "marker_extern").iterdir())
+        assert len(kopien) == 2 and len(set(kopien)) == 2
+        inhalte = {(ergebnis / "marker_extern" / n).read_bytes() for n in kopien}
+        assert inhalte == {eins.read_bytes(), zwei.read_bytes()}
+        assert len(warnungen) == 2
+
+    def test_ohne_markerdateien_passiert_nichts(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        pfad, ordner = self._projekt(tmp_path, None, None)
+        ergebnis = ordner / "ergebnis"
+
+        assert kopiere_markerdateien(lies_konfiguration(pfad), ergebnis) == []
+        assert not ergebnis.exists()
+
+    def test_ergebnisordner_gleich_konfigurationsordner_ist_kein_fehler(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        pfad, ordner = self._projekt(tmp_path, "f.stl", None)
+        self._marker(ordner / "f.stl")
+        vorher = (ordner / "f.stl").read_bytes()
+
+        assert kopiere_markerdateien(lies_konfiguration(pfad), ordner) == []
+        assert (ordner / "f.stl").read_bytes() == vorher
+
+    def test_eine_bestehende_ausgabedatei_wird_nicht_ueberschrieben(self, tmp_path):
+        """Ein Marker namens `ergebnis.stl` darf das Ergebnis nicht ersetzen."""
+        from strukturoptimierer.config import lies_konfiguration
+
+        pfad, ordner = self._projekt(tmp_path, "ergebnis.stl", None)
+        self._marker(ordner / "ergebnis.stl")
+        ergebnis = ordner / "ergebnis"
+        ergebnis.mkdir()
+        (ergebnis / "ergebnis.stl").write_bytes(b"das fertige Netz")
+
+        warnungen = kopiere_markerdateien(lies_konfiguration(pfad), ergebnis)
+
+        assert (ergebnis / "ergebnis.stl").read_bytes() == b"das fertige Netz"
+        assert (ergebnis / "marker_extern" / "ergebnis.stl").is_file()
+        assert len(warnungen) == 1
+
+    def test_fehlende_markerdatei_wird_gemeldet(self, tmp_path):
+        from strukturoptimierer.config import lies_konfiguration
+
+        pfad, ordner = self._projekt(tmp_path, "fehlt.stl", None)
+
+        with pytest.raises(FileNotFoundError, match="fehlt.stl.*nicht vorhanden"):
+            kopiere_markerdateien(lies_konfiguration(pfad), ordner / "ergebnis")
 
 
 class TestBerichtHtml:
