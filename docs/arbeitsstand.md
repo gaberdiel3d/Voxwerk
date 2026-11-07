@@ -8960,3 +8960,11 @@ vor und nach der Änderung, 2 mm); Bitgleichheit des Zusammenbauers an kleinen G
    folgt der Lagerliste, `datamap` wird für Einträge mit gesperrter Zeile **oder** Spalte auf `bcadd[0]` gelenkt --
    beides nachgebaut. Anders als pyMOTO verlangt der Zusammenbauer eine streng aufsteigende Lagerliste (der
    Operator liefert sie mit `np.unique`).
+
+## Aufräumen: Platz, Spikes, Verweise (08.11.2026)
+
+Auf Bestätigung des Nutzers. **Platz:** Projektordner von 3,77 GB auf 0,38 GB. Gelöscht (alle nicht im Git, nirgends im Code oder Dokument gebraucht, neu erzeugbar): sieben Netz-Vergleichsordner in `ergebnisse/` (1,9 GB), Z88-Installer, ZIP und Quellen in `downloads/` (1,4 GB), `spikes/_abbruch`, `_aenderung`, `_ausgabe`, `_m7_abnahme`, `.mypy_cache`, `__tracked_surface.stl`, Z88-Logs und -Steuerdateien im Projektordner. **Behalten:** die 1-mm-Bezugsläufe `ergebnisse/amg_150_*`, `hybrid_*` (Spikes und der Kommentar in `fem/loeser.py` verweisen darauf), die Z88-Lizenzdateien (Beleg der Lizenzprüfung).
+
+**Spikes:** 45 von 101 Dateien in `spikes/` kommen nach `spikes/archiv/` (`git mv`, mit Hinweisdatei). Kriterium: Der Dateiname kommt in keinem Test, in `src`, `scripts`, `pyproject.toml` und in keinem anderen Spike vor. Die 51 übrigen bleiben. **Nicht mitgeprüft:** Verweise im Arbeitsstand auf `spikes/<name>.py` für verschobene Dateien stehen weiter dort (Geschichte, nicht ändern); sie meinen jetzt `spikes/archiv/<name>.py`. Die dokumentierte doppelte Herleitung von Gl. 13 in den Mindestgrößen-Spikes ist nicht zusammengeführt (die Spikes laufen weiter als Messskripte).
+
+**Nicht gemacht (Entscheidung beim Nutzer):** Zusammenfassen von `docs/arbeitsstand.md` (648 KB) und `docs/befunde.md` (292 KB). `ruff check`, `ruff format --check` über `src tests spikes` sauber; `test_umlaute` grün.
