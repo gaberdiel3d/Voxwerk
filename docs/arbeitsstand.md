@@ -8767,3 +8767,31 @@ Gemessen: `ero` und `aus` liefern bei x = 50 dieselben dünnen Stellen (123 gege
 4. **Richtigkeit.** Kein Code geändert; die letzte Vollsuite lief vor der Messreihe (2.639 bestanden, 1 übersprungen, `ruff check` und `ruff format --check` sauber). Durchsicht gegen den Auftrag: Die
    Läufe verwenden dieselben Aufrufe wie am 04.11. mit der einen genannten Abweichung (aus statt ero bei x = 50); Mess- und Auswerteskripte lesen nur `abgleich.jsonl`. Die Entscheidungsregel wurde vor der
    Auswertung dem Abschnitt vom 04.11. entnommen, nicht angepasst.
+
+## Mindestgröße: b1n im Produkt, Produktlauf bei 1 mm und Durchsicht (07.11.2026)
+
+Eingebaut in Commit 574dde2 (Tests zuerst, 66 neue Tests in `tests/test_mindestgroesse_b1n.py`, neues Modul `optimize/robust.py`); Konzept: Abschnitt „Mindestgröße“, Commit 47d30f1. Umschaltung: ab p ≥ 3 und β ≥ 4, sobald der Grauanteil der **vorigen** Iteration höchstens 0,30 beträgt [A: Schwelle stützt sich auf einen Messpunkt; „ab dieser Stufe in jeder Iteration“, nicht nur an Stufenwechseln].
+
+### Produktlauf (`rechne`, Beispielbauteil, 1 mm, 270.525 aktive Elemente, 150 Iterationen, 71,4 min, ca. 25 s je Iteration)
+
+| | Produkt | Hybrid `b50` (aus) | Hybrid `b50_ero` |
+|---|---:|---:|---:|
+| Umschaltung | Iteration 50, Grauanteil davor 0,283 | 50 | 50 |
+| c der ersten b1n-Iteration | 42,14 | 42,14 | 42,14 |
+| V\*\_dil bei Umschaltung / nach dem Stauchen | 0,6548 / 0,5541 | 0,6548 / 0,5541 | – |
+| größter Ausschlag von c | 325,4 (It. 63) | 460,9 | 325,4 |
+| Netz < 3 mm (am `ergebnis.stl`, 69.350 Dreiecke) | **0,126 %** | 0,129 % | 0,123 % |
+| Stellen / Brücken | 86 / 0 | 86 / 0 | 87 / 0 |
+
+Ende: c = 11,04, Grauanteil 2,04 %, keine Rückfälle, V\_dil 0,5674 ohne und 0,5678 mit Überhangfilter (−0,06 %). Das Produkt reproduziert damit die Hybridmessung (Netzmaß von `ergebnis.stl` mit `finde_duenne_stellen` und `pruefe_bruecken`, wie im Spike). Gemessen ist ein Lauf; Streuung nicht bestimmt.
+
+### Befund: der Nachweis am fertigen Netz scheitert bei 1 mm am Speicher (nicht durch b1n)
+
+Der Produktlauf brach nach Netz, Festigkeitsprüfung und Vergröberung auf 22.438 Dreiecke im Nachweis ab („Out of memory during gssv“), es entstanden weder Bericht noch Nachweis. Getrennte Messung (Skript im Scratchpad, Speicherwache 21 GB System von 24 GB): Der Nachweis **allein** auf `ergebnis.stl` reißt die Grenze nach 924 s (Start 5,75 GB belegt); derselbe Nachweis mit dem Quellstand **vor** 3e2bd01 (Haut ohne Entfernung degenerierter Dreiecke) nach 1.063 s (Start 6,44 GB). Beides ist **nicht** b1n und **nicht** die heutige Änderung der Haut. Der Abschnitt zum Nachweis bei 1 mm (um Zeile 2987 und 3057) hatte den Speicher bereits als Problem benannt; die damals getroffene Entkopplung der Netzgröße von der Voxelkante genügt für dieses Bauteil nicht. Ursache im Löser (SuperLU auf quadratischen Tetraedern, `loeser="automatisch"`) ist **vermutet, nicht untersucht** [A]. Offen: Wahl eines iterativen Lösers oder gröberes Nachweisnetz; eine Entscheidung des Nutzers.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* Umschaltpunkt, c-Verlauf, Schranken, Netzmaß im Produkt gegen Hybrid (oben); Nachweis-Speicher. *[A], bleibt offen:* Schwelle 0,30 und Zeitpunkt der Umschaltung bei anderen Bauteilen; Streuung; die Voreinstellung `mindestgroesse_robust=False` in `fuehre_lauf_aus` (an in `rechne_projekt` und Nachrechnung) wegen kurzer Testläufe, deren erodierter Entwurf bei der Umschaltung fast leer ist; Pendelwarnung nach der Umschaltung (Ausschlag beim Stauchen von V\*\_dil); Tetraederpfad, AMG mit `hierarchie_halten` und Mehrgitter oberhalb der Lösergrenze mit b1n nicht geprüft; Festlegungen ohne Konzeptstelle: V\*\_dil wird bei Nachrechnung und Stufenlauf mit neuem Ziel neu nach Gl. 13 gesetzt, „Nachgiebigkeit“ im Ergebnis ist die des gedruckten Entwurfs, G die am erodierten. *Gilt nicht mehr unbesehen:* Zahlen des Produkts vor 574dde2 bei Läufen über 50 Iterationen mit Mindestgröße ≠ b1n (das Produkt rechnet jetzt b1n ab Grauanteil 0,30); der Abschnitt „Mindestgröße“ im Konzept ist nun Beschreibung des Produkts.
+2. **Aufräumen.** Die Gl.-13-Herleitung steht im Produkt in `robust.py`, im Spike `mindestgroesse_vorschlag.py` noch einmal: Umstellung der Spikes auf `robust.py` oder Löschen nach Bestandsaufnahme steht aus (Aufräum-Vormerkung). Scratchpad-Skripte kommen nicht ins Repo.
+3. **Optimierung.** Keine. Zeit je Iteration im Produktlauf ca. 25 s, in der Größe der Hybridläufe (22 bis 26 s); ohne Vorher-Nachher-Zahl keine Änderung.
+4. **Richtigkeit.** `python -m pytest`: 2.705 bestanden, 1 übersprungen; `ruff check` und `ruff format --check` sauber (311 Dateien). Abgleich gegen den Spike auf einer kleinen Aufgabe: bis Iteration 49 bitgleich, danach 6e-12 (Ursache: andere Normierung der Volumenbedingung). Durchsicht von `robust.py` gegen das Konzept durch mich; die Berichtsausgabe von b1n ist wegen des abgebrochenen Nachweises am Beispielbauteil **nicht** gesehen, nur im `rechne`-Test der kleinen Aufgabe.
