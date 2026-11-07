@@ -509,6 +509,29 @@ def loese_tetraeder(
     )
 
 
+def komponenten_ohne_lager(k: Any, gesperrt: np.ndarray) -> tuple[int, int, int, int]:
+    """Zusammenhangskomponenten der Steifigkeitsmatrix und die, die nicht gelagert sind.
+
+    Eine Komponente ohne gesperrten Freiheitsgrad schwebt: Ihre Matrix ist
+    singulaer (Starrkoerperbewegung), das CG konvergiert dort nicht. Das ist
+    die erste Frage, wenn der iterative Loeser scheitert (ein Netzteil, das
+    nur ueber eine Kante haengt oder gar nicht angebunden ist).
+
+    Gibt (Komponenten, davon ohne Lager, Groesse der kleinsten, Groesse der
+    groessten Komponente ohne Lager) zurueck; die Groessen zaehlen
+    Freiheitsgrade und sind 0, wenn es keine solche Komponente gibt.
+    """
+    from scipy.sparse.csgraph import connected_components
+
+    anzahl, marke = connected_components(k, directed=False)
+    gelagert = np.zeros(anzahl, dtype=bool)
+    gelagert[marke[np.asarray(gesperrt, dtype=np.int64)]] = True
+    groessen = np.bincount(marke, minlength=anzahl)[~gelagert]
+    if groessen.size == 0:
+        return int(anzahl), 0, 0, 0
+    return int(anzahl), int(groessen.size), int(groessen.min()), int(groessen.max())
+
+
 def _loese_iterativ(
     basis: Basis, k: Any, f: np.ndarray, gesperrt: np.ndarray
 ) -> tuple[np.ndarray, int, float]:
@@ -525,7 +548,6 @@ def _loese_iterativ(
     frei = np.setdiff1d(np.arange(basis.N), gesperrt)
     moden = np.ascontiguousarray(tet_starrkoerpermoden(basis)[frei])
     a = k[frei][:, frei].tocsr()
-    del k
     u = np.zeros(basis.N)
     if not np.any(f[frei]):
         return u, 0, 0.0
@@ -533,6 +555,7 @@ def _loese_iterativ(
     try:
         u[frei] = amg.solve(f[frei])
     except RuntimeError as fehler:
+        komponenten, ohne_lager, klein, gross = komponenten_ohne_lager(k, gesperrt)
         raise RuntimeError(
             "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht konvergiert: "
             f"nach {amg.iterationen} von höchstens {ITERATIV_MAXIT} Schritten ein Residuum "
@@ -541,7 +564,14 @@ def _loese_iterativ(
             "ausgewichen. Abhilfe: PARDISO installieren, ausdrücklich loeser='superlu' "
             "wählen (braucht bei feinem Netz sehr viel Speicher) oder mit größerer "
             "mindestkante_mm nachweisen. Ein schlecht angebundener Netzteil (Insel, "
-            "nur über eine Kante hängend) kann ebenfalls die Ursache sein."
+            "nur über eine Kante hängend) kann ebenfalls die Ursache sein. "
+            f"Die Matrix hat {komponenten} Zusammenhangskomponenten, davon {ohne_lager} ohne Lager"
+            + (
+                f" (zwischen {klein} und {gross} Freiheitsgrade; sie schweben, "
+                "die Matrix ist dort singulär)."
+                if ohne_lager
+                else "."
+            )
         ) from fehler
     assert amg.iterationen is not None and amg.residuum is not None
     return u, int(amg.iterationen), float(amg.residuum)

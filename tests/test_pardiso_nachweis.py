@@ -222,6 +222,38 @@ class TestIterativerLoeser:
         with pytest.raises(RuntimeError, match="nicht konvergiert.*nicht auf SuperLU"):
             loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, loeser="iterativ")
 
+    def test_meldung_nennt_die_zusammenhangskomponenten(self, monkeypatch):
+        """Ein Nachweis, der nicht konvergiert, soll sich untersuchen lassen."""
+        import strukturoptimierer.validation.tetraeder_fe as tf
+
+        basis, gesperrt, kraft = _kragarm()
+        monkeypatch.setattr(tf, "ITERATIV_MAXIT", 1)
+        with pytest.raises(RuntimeError, match=r"Zusammenhangskomponenten.*ohne Lager"):
+            loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, loeser="iterativ")
+
+
+class TestInselnOhneLager:
+    def test_zwei_bloecke_einer_ohne_lager(self):
+        import scipy.sparse as sp
+
+        from strukturoptimierer.validation.tetraeder_fe import komponenten_ohne_lager
+
+        block = sp.csr_matrix(np.array([[2.0, -1.0], [-1.0, 2.0]]))
+        k = sp.block_diag([block, block, sp.csr_matrix([[1.0]])]).tocsr()
+        # Lager im ersten Block; zweiter Block (2 Dofs) und ein Einzelner (1 Dof) schweben.
+        anzahl, ohne, kleinste, groesste = komponenten_ohne_lager(k, np.array([0]))
+        assert anzahl == 3
+        assert ohne == 2
+        assert (kleinste, groesste) == (1, 2)
+
+    def test_alles_verbunden_und_gelagert(self):
+        import scipy.sparse as sp
+
+        from strukturoptimierer.validation.tetraeder_fe import komponenten_ohne_lager
+
+        k = sp.csr_matrix(np.array([[2.0, -1.0], [-1.0, 2.0]]))
+        assert komponenten_ohne_lager(k, np.array([1])) == (1, 0, 0, 0)
+
 
 class TestNachweisSchnittstelle:
     def test_nachweis_bietet_dieselbe_loeserwahl(self):
