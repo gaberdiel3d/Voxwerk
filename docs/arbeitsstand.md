@@ -8679,8 +8679,7 @@ kaum (500 → 348), bei 50 deutlich (86).
 ### Vergleich mit den Zahlen vom 04.11.
 
 - Die Rangfolge und der Gang über x sind **erhalten**; die Beträge liegen bei x = 0, 10 und 25 innerhalb von etwa ±20 %, bei x = 50 aber **höher**: 0,129 % / 86 / 324 gegen 0,0605 % / 43 / 202.
-  Die Ursache ist **nicht getrennt**: Der Lauf x = 50 unterscheidet sich zugleich in der Festigkeitsbehandlung (aus statt ero) und in der Kette (Lastschutz). Bei 1 mm lag der Unterschied
-  ero/aus im Vollauf bei +8 % in der Netzfläche; ein Faktor 2 liegt darüber. Ein weiterer Lauf x = 50 mit `ero` und neuer Kette (rund 46 min) würde es trennen; **nicht gerechnet**.
+  Der Lauf mit `ero` (siehe „Nachlauf x = 50 mit ero“ unten) liefert 0,123 % / 87 / 265, also praktisch dasselbe wie `aus`: Die Festigkeitsbehandlung erklärt den Unterschied **nicht**.
 - Vorlauf-Kontrolle: Der Vorlauf bis 50 liefert c = 10,62 in der letzten Iteration; die Vorläufe 10 und 25 enden bei 8,20 und 11,35. Bitgleichheit gegen die 04.11.-Vorläufe wird nicht
   erwartet und wurde nicht geprüft (die Kette hat sich geändert).
 - Dünne Voxel bei der Umschaltung (Schwelle 0,5): x = 10 **246**, x = 25 **606**, x = 50 **1.153** (04.11.: 255 / 653 / 1.119). Grau ξ bei der Umschaltung 74,8 % / 59,1 % / 27,8 %.
@@ -8719,11 +8718,28 @@ Umschaltung** bei x = 10 (246 → 1.526) und x = 25 (606 → 1.066), während si
 abgebaut, bei x ≤ 25 entstehen neue dünne Stellen, weil der Entwurf zur Umschaltung noch nicht ausgebildet ist; b1n beseitigt sie danach nur teilweise. Von +74 bis zum Ende steigt die Zahl bei
 x = 50 wieder leicht (287 → 324).
 
+### Nachlauf x = 50 mit ero (Messung, 07.11.2026)
+
+Frage: Erklärt `ero` statt `aus` den Unterschied zum Lauf vom 04.11.? Aufruf wie `b50`, nur `--festigkeit ero`, Start `v50\checkpoint.npz` (derselbe Vorlauf), 100 Iterationen, 12:02 bis 12:56 (3.097 s), Rückgabe 0, keine Rückfälle.
+
+| | x = 50, aus | x = 50, **ero** | 04.11. (ero, alte Kette) |
+|---|---:|---:|---:|
+| Netz < 3 mm | 0,129 % | **0,123 %** | 0,0605 % |
+| Stellen | 86 | **87** | 43 |
+| dünne Voxel | 324 | **265** | 202 |
+| Voxel ξ < 3 mm | 0,170 % | 0,142 % | 0,102 % |
+| c Kette / c binär | 9,384 / 9,365 | 9,342 / 9,341 | 9,269 / 9,267 |
+| V_dil exakt / ohne | 0,5671 / 0,5672 | 0,5678 / 0,5674 | 0,5679 / 0,5677 |
+| Median s je Iteration | 23,4 | 26,4 | – |
+| größtes c (Iteration) | 460,9 (63) | 325,4 (63) | 183,9 (63) |
+
+Gemessen: `ero` und `aus` liefern bei x = 50 dieselben dünnen Stellen (123 gegen 129 in der Netzfläche, 87 gegen 86 Stellen); die Festigkeitsbedingung am erodierten Entwurf kostet 3 s je Iteration und ändert die Wirkung von b1n auf die dünnen Stellen nicht. Der erste Wert nach der Umschaltung (c = 42,14) ist bitgleich, wie zu erwarten (gleicher Start, Festigkeit erst danach wirksam). Der Unterschied zum 04.11. (Faktor 2 in Netz und Stellen) bleibt, und der Ausschlag bei It. 63 ist auch mit `ero` größer als damals (325 gegen 184). Beide gehen auf die geänderte Kette (Lastschutz) oder auf die Streuung zurück; **[A]**, nicht getrennt. Folge für die Festlegung von x: Die Wirkung bei x = 50 ist mit 0,12 bis 0,13 % gegen 0,74 % bei v0 gesichert, der genaue Betrag ist es nur auf etwa einen Faktor 2.
+
 ### Grenzen
 
 - **Ein Lauf je Konfiguration, keine Streuung gemessen.** Unterschiede von rund 10 bis 20 % in einzelnen Maßen (zum Beispiel x = 0: 500 gegen 500 Stellen, aber 1,236 % gegen 1,121 %) liegen in der Größe dessen, was die
   Schwelle der Netzerzeugung und die Kette ändern; bewertet wird deshalb der Gang über x, nicht einzelne Beträge.
-- **Der Lauf x = 50 ist nicht mit dem vom 04.11. vergleichbar** (ero gegen aus und Lastschutz zugleich). **[A]:** Der größere Wert 0,129 % kommt zu einem Teil aus `aus` statt `ero`; ungeprüft.
+- **Der Lauf x = 50 liegt höher als der vom 04.11.** (0,129 % / 86 / 324 gegen 0,0605 % / 43 / 202), und zwar nicht wegen ero/aus (Nachlauf: 0,123 % / 87 / 265). **[A]:** Ursache ist die Kette mit Lastschutz (auch der Vorlauf bis 50 lief mit ihr) oder die Streuung zwischen Läufen; nicht getrennt, weil dafür ein Lauf mit der alten Kette nötig wäre.
 - **Nur ein Bauteil, ein Lastfall [A].** Dass der Schwellwert bei 1 mm zwischen 25 und 50 liegt, gilt für dieses Bauteil; am Winkelbeispiel oder anderen Rastern ist nichts gemessen.
   Auch die Reife (Grau ξ, dünne Voxel zur Umschaltung) ist bauteilabhängig; x als Iterationszahl ist ein Ersatz für ein Reifemaß, kein Maß.
 - **Druckbarkeit und Festigkeit nicht bewertet.** Die Kennzahlen sind Geometrie (dünne Stellen) und Steifigkeit (c); Festigkeit läuft in der Fortsetzung bewusst aus.
@@ -8741,7 +8757,7 @@ x = 50 wieder leicht (287 → 324).
 ### Durchsicht
 
 1. **Analyse.** *Gemessen:* Alle Zahlen oben stammen aus acht Läufen mit der Kette samt Lastschutz; die Abnahme der Ausschläge bei der Umschaltung und den β-Wechseln gegenüber dem 04.11.
-   (Zeile „Ausschläge“). *[A], bleibt offen:* Streuung; Ursache der höheren Werte bei x = 50 (ero/aus gegen Lastschutz); Lage des Schwellwerts zwischen 25 und 50; Übertragbarkeit auf andere
+   (Zeile „Ausschläge“). *[A], bleibt offen:* Streuung; Ursache der höheren Werte bei x = 50 (Lastschutz oder Streuung; ero/aus ist ausgeschlossen); Lage des Schwellwerts zwischen 25 und 50; Übertragbarkeit auf andere
    Bauteile und Raster; ein Lauf ohne Lastschutz mit der neuen Auswertung wurde nicht gerechnet. *Gilt nicht mehr unbesehen:* Die Tabellen und Ausschlagszahlen im Abschnitt vom 04.11.2026 (und die Abgleiche davor,
    etwa „Anfangsschranke bei 1 mm und Vollauf bei 1,5 mm“, „1-mm-Vollauf b1n ohne Festigkeit“) beschreiben die Kette **vor** dem Schutz; für Betragsvergleiche gilt dieser Abschnitt, für die Rangfolge beide.
    Die Aussage dort, der Ausschlag bei der Umschaltung sei ein Problem der späten Umschaltung (×184), ist mit der neuen Kette nicht mehr richtig (×4).
