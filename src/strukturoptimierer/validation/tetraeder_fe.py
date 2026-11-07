@@ -35,6 +35,7 @@ if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
     from skfem import Basis, FacetBasis
 
 from strukturoptimierer.fem.lasten import Vektor3
+from strukturoptimierer.fem.loeser import STANDARD_TOLERANZ
 
 # Voigt-Reihenfolge des Projekts. Die Eintraege 3 bis 5 sind Schubanteile und
 # gehen mit dem Faktor zwei ein (technische Schubverzerrung).
@@ -44,12 +45,78 @@ _SCHUB_AB = 3
 
 @dataclass(frozen=True)
 class TetErgebnis:
-    """Was eine Nachweisrechnung liefert."""
+    """Was eine Nachweisrechnung liefert.
+
+    `loeser` ist das Verfahren, mit dem **tatsaechlich** gerechnet wurde
+    ("pardiso", "iterativ" oder "superlu") -- bei `automatisch` also das
+    gewaehlte, nicht die Anfrage. `iterationen` und `residuum` (das echte
+    ||K u - f|| / ||f|| auf den freien Freiheitsgraden) gibt es nur beim
+    iterativen Loeser; bei den direkten sind sie `None`.
+    """
 
     verschiebung: np.ndarray
     nachgiebigkeit: float
     ndof: int
     anzahl_tetraeder: int
+    loeser: str
+    iterationen: int | None
+    residuum: float | None
+
+
+LOESER = ("automatisch", "pardiso", "iterativ", "superlu")
+"""Die Verfahren von `loese_tetraeder`.
+
+`automatisch` nimmt PARDISO, wenn `pypardiso` installiert ist, **sonst den
+iterativen Loeser**, nicht mehr SuperLU: SuperLU sprengte am Bauteil aus
+`examples` bei 1 mm Voxelkante (2-mm-Nachweisnetz) die 24 GB des Rechners
+("Out of memory during gssv", docs/arbeitsstand.md, 07.11.2026). SuperLU
+bleibt als `superlu` waehlbar.
+"""
+
+ITERATIV_TOLERANZ = STANDARD_TOLERANZ
+"""Abbruch des CG im iterativen Loeser: ||r|| <= Toleranz * ||f||.
+
+**Dieselbe Toleranz wie jede Nachweisrechnung des Projekts**
+(`fem.loeser.STANDARD_TOLERANZ` = 1e-8; "Der Nachweis bleibt bei
+STANDARD_TOLERANZ"), kein eigener Wert. Gemessen am Bauteil aus `examples`
+(`spikes/tet_amg_nachweis.py`, 07.11.2026, `ergebnis.stl` des 1-mm-Laufs auf
+4-mm-Nachweisnetz, 48.084 Tetraeder, 235.113 freie Freiheitsgrade) gegen
+SuperLU auf derselben Matrix:
+
+| Toleranz | CG-Schritte | Zeit | c relativ | Auslastung relativ | u max relativ |
+|---|---|---|---|---|---|
+| 1e-6  | 106 | 21,8 s | 3,0e-12 | 4,2e-9  | 6,6e-8  |
+| 1e-8  | 136 | 28,3 s | 3,0e-12 | 2,4e-11 | 5,9e-10 |
+| 1e-10 | 161 | 33,1 s | 3,0e-12 | 3,9e-12 | 6,4e-12 |
+
+Gefordert war "Nachgiebigkeit und Auslastung auf etwa 1e-6 relativ gleich";
+das hielte schon 1e-6. 1e-8 lässt dazu zwei bis vier Stellen Abstand, auch
+fuer schlechter konditionierte Bauteile, und kostet ein Viertel mehr
+Schritte als 1e-6. SuperLU brauchte auf derselben Matrix 227 s und 7,9 GB
+Arbeitssatz, der AMG-Weg (Aufbau 4,1 s plus Lösung) 1,6 GB.
+
+Am echten Fall (2-mm-Netz des 1-mm-Laufs, 183.897 Tetraeder, 827.361 freie
+Freiheitsgrade; SuperLU scheitert dort am Speicher) gegen 1e-10 als Bezug:
+1e-6 100 Schritte / 85 s, 1e-8 122 / 102 s, 1e-10 147 / 130 s; c relativ
+8e-14, Auslastung 1,3e-10, u 2,4e-10 bei 1e-8. Die Speicherspitze des
+Prozesses (9,7 GB) lag dabei im Zusammenbau der Matrix durch scikit-fem
+(Arbeitssatz 9,0 GB), nicht im Loeser (Arbeitssatz des Prozesses waehrend
+des AMG-Aufbaus 4,9 GB, waehrend des CG 2,5 GB).
+"""
+
+ITERATIV_MAXIT = 500
+"""Hoechstzahl der CG-Schritte im iterativen Loeser.
+
+Muster wie `fem.loeser.DECKEL_FAKTOR`: gut das Dreifache des Gemessenen.
+Gemessen bei `ITERATIV_TOLERANZ` (`spikes/tet_amg_nachweis.py`, 07.11.2026,
+Bauteil aus `examples`): 136 Schritte am 4-mm-Netz (235.113 freie
+Freiheitsgrade), 122 am 2-mm-Netz des 1-mm-Laufs (827.361; etwa 0,83 s je
+Schritt). Die Schrittzahl waechst mit der Netzgroesse nicht. Ein Fehlschlag
+kostet am 2-mm-Netz damit hoechstens rund sieben Minuten statt der halben
+Stunde, die `STANDARD_MAXIT` (2000) erlauben würde. Dass 500 fuer andere,
+zierlichere Bauteile reicht, ist nicht gemessen [A]; reicht es nicht, bricht
+der Nachweis mit Meldung ab.
+"""
 
 
 def quadernetz(
@@ -186,6 +253,34 @@ def dof_richtungen(basis: Basis) -> np.ndarray:
     return np.arange(basis.N) % 3
 
 
+def tet_starrkoerpermoden(basis: Basis) -> np.ndarray:
+    """Die sechs Starrkoerperbewegungen ueber alle Freiheitsgrade, Form (N, 6).
+
+    **Dieselbe Formel wie auf dem Voxelgitter** (`fem.loeser.starrkoerpermoden`,
+    Freiheitsgrad = 3 * Punkt + Richtung). Sie passt hier, weil `ElementVector`
+    die Freiheitsgrade je Punkt als x, y, z hintereinander legt
+    (`dof_richtungen`); bei P2 sind die Punkte Ecken und Kantenmitten. Das
+    wird nicht vorausgesetzt, sondern an den Orten geprueft: Die drei
+    Freiheitsgrade eines Punkts muessen am selben Ort sitzen. Ob die Moden
+    wirklich im Nullraum liegen (K B = 0 ohne Lager), prueft
+    `tests/test_pardiso_nachweis.py`.
+
+    Raises:
+        ValueError: wenn die Freiheitsgrade nicht je Punkt als x, y, z liegen.
+    """
+    from strukturoptimierer.fem.loeser import starrkoerpermoden
+
+    orte = doflagen(basis)
+    if orte.shape[0] % 3 or not (
+        np.array_equal(orte[0::3], orte[1::3]) and np.array_equal(orte[0::3], orte[2::3])
+    ):
+        raise ValueError(
+            "Die Freiheitsgrade der Basis liegen nicht je Punkt als x, y, z hintereinander; "
+            "die Starrkörpermoden für den iterativen Löser lassen sich so nicht bilden."
+        )
+    return starrkoerpermoden(orte[0::3])
+
+
 def freiheitsgrade_in(
     basis: Basis, maske: np.ndarray, richtungen: Sequence[int] = (0, 1, 2)
 ) -> np.ndarray:
@@ -319,19 +414,35 @@ def loese_tetraeder(
         c_matrix: Die Konstitutivmatrix, 6x6 in Voigt-Reihenfolge.
         gesperrte_dofs: Die festgehaltenen Freiheitsgrade.
         kraft: Knotenkraefte ueber alle Freiheitsgrade.
-        loeser: `automatisch` nutzt PARDISO, wenn vorhanden, sonst SuperLU.
-            `pardiso` erzwingt PARDISO, `superlu` erzwingt den bisherigen Weg.
+        loeser: Eines von `LOESER`. `automatisch` nutzt PARDISO, wenn
+            vorhanden, sonst den iterativen Loeser. `pardiso`, `iterativ` und
+            `superlu` erzwingen das Verfahren.
+
+    **Der iterative Loeser** ist CG mit algebraischem Mehrgitter
+    (`fem.loeser.AmgLoeser`, pyamg smoothed aggregation mit dessen
+    Vorgabeparametern, fester Keim `LOESER_KEIM`) auf der **kondensierten**
+    Matrix: Die gelagerten Freiheitsgrade sind entfernt, die Starrkoerper-
+    moden (`tet_starrkoerpermoden`) als Nahnullraum auf die freien
+    eingeschraenkt. Geprueft wird am echten Residuum (`AmgLoeser.solve`,
+    Grenze `RESIDUUM_FAKTOR * ITERATIV_TOLERANZ`). Kommt er nicht an, gibt es
+    einen Fehler und **keinen Rueckfall auf SuperLU**: Der wuerde genau dort
+    gewaehlt, wo SuperLU den Speicher sprengt. Toleranz und Schrittgrenze
+    mit ihren Messungen: `ITERATIV_TOLERANZ`, `ITERATIV_MAXIT`.
 
     Raises:
-        ValueError: wenn gar nichts gelagert ist oder der Kraftvektor nicht
-            passt. Ein ungelagertes Modell hat keine eindeutige Loesung; das
-            stillschweigend zu uebergehen waere schlimmer als ein Abbruch.
-        RuntimeError: wenn PARDISO erzwungen wird, aber nicht installiert ist.
+        ValueError: wenn gar nichts gelagert ist, der Kraftvektor nicht
+            passt oder der Loeser unbekannt ist. Ein ungelagertes Modell hat
+            keine eindeutige Loesung; das stillschweigend zu uebergehen waere
+            schlimmer als ein Abbruch.
+        RuntimeError: wenn PARDISO erzwungen wird, aber nicht installiert
+            ist, oder wenn der iterative Loeser nicht konvergiert.
     """
     from skfem import condense, solve
 
-    if loeser not in ("automatisch", "pardiso", "superlu"):
-        raise ValueError(f"Unbekannter Löser '{loeser}'.")
+    if loeser not in LOESER:
+        raise ValueError(
+            f"Unbekannter Löser '{loeser}'. Möglich sind {', '.join(repr(n) for n in LOESER)}."
+        )
     gesperrt = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64))
     if gesperrt.size == 0:
         raise ValueError(
@@ -344,22 +455,30 @@ def loese_tetraeder(
             f"Der Kraftvektor muss die Form ({basis.N},) haben, angegeben ist {f.shape}."
         )
 
-    k = steifigkeitsmatrix(basis, c_matrix)
     pardiso = None
-    if loeser != "superlu":
+    verfahren = loeser
+    if loeser in ("automatisch", "pardiso"):
         try:
             import pypardiso as pardiso
         except ImportError as fehler:
             if loeser == "pardiso":
                 raise RuntimeError(
                     "PARDISO wurde ausgewählt, ist aber nicht installiert. "
-                    "Installiere `pypardiso` mit seiner MKL oder wähle `superlu`."
+                    "Installiere `pypardiso` mit seiner MKL oder wähle `iterativ`."
                 ) from fehler
-    if pardiso is None:
+        verfahren = "iterativ" if pardiso is None else "pardiso"
+
+    k = steifigkeitsmatrix(basis, c_matrix)
+    iterationen: int | None = None
+    residuum: float | None = None
+    if verfahren == "superlu":
         u = solve(*condense(k, f, D=gesperrt))
+    elif verfahren == "iterativ":
+        u, iterationen, residuum = _loese_iterativ(basis, k, f, gesperrt)
     else:
         import scipy.sparse as sp
 
+        assert pardiso is not None
         # **Symmetrisch positiv definit (mtype 2), nicht `pypardiso.spsolve`.**
         # `spsolve` zerlegt immer als unsymmetrische Matrix (mtype 11, LU) und
         # haelt die Faktoren nach dem Aufruf im Speicher. Die gelagerte
@@ -384,7 +503,48 @@ def loese_tetraeder(
         nachgiebigkeit=float(f @ u),
         ndof=int(basis.N),
         anzahl_tetraeder=int(basis.mesh.t.shape[1]),
+        loeser=verfahren,
+        iterationen=iterationen,
+        residuum=residuum,
     )
+
+
+def _loese_iterativ(
+    basis: Basis, k: Any, f: np.ndarray, gesperrt: np.ndarray
+) -> tuple[np.ndarray, int, float]:
+    """CG mit AMG auf der kondensierten Matrix; siehe `loese_tetraeder`.
+
+    Gibt die Verschiebung ueber alle Freiheitsgrade, die CG-Schritte und das
+    echte relative Residuum zurueck.
+
+    Raises:
+        RuntimeError: wenn das CG die Toleranz nicht erreicht.
+    """
+    from strukturoptimierer.fem.loeser import RESIDUUM_FAKTOR, AmgLoeser
+
+    frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+    moden = np.ascontiguousarray(tet_starrkoerpermoden(basis)[frei])
+    a = k[frei][:, frei].tocsr()
+    del k
+    u = np.zeros(basis.N)
+    if not np.any(f[frei]):
+        return u, 0, 0.0
+    amg = AmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
+    try:
+        u[frei] = amg.solve(f[frei])
+    except RuntimeError as fehler:
+        raise RuntimeError(
+            "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht konvergiert: "
+            f"nach {amg.iterationen} von höchstens {ITERATIV_MAXIT} Schritten ein Residuum "
+            f"von {amg.residuum:.3e} statt höchstens "
+            f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:.3e}. Es wird nicht auf SuperLU "
+            "ausgewichen. Abhilfe: PARDISO installieren, ausdrücklich loeser='superlu' "
+            "wählen (braucht bei feinem Netz sehr viel Speicher) oder mit größerer "
+            "mindestkante_mm nachweisen. Ein schlecht angebundener Netzteil (Insel, "
+            "nur über eine Kante hängend) kann ebenfalls die Ursache sein."
+        ) from fehler
+    assert amg.iterationen is not None and amg.residuum is not None
+    return u, int(amg.iterationen), float(amg.residuum)
 
 
 def tetspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.ndarray:

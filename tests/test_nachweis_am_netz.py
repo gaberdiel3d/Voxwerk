@@ -558,6 +558,55 @@ class TestFehlendeVergleichswerteSindKeineNullen:
         assert "+25" in nachweis.als_text()
 
 
+class TestDerLoeserIstSichtbar:
+    """Seit 07.11.2026: `automatisch` waehlt ohne PARDISO den iterativen Loeser.
+
+    Welcher gerechnet hat, steht im Nachweis und im Bericht -- keine stille Wahl.
+    """
+
+    def _nachweis(self):
+        from strukturoptimierer.validation.am_netz import Netznachweis
+
+        return Netznachweis(
+            nachgiebigkeit_netz=5.0,
+            auslastung_netz=0.8,
+            tetraeder=12,
+            freiheitsgrade=99,
+            loeser="iterativ",
+            iterationen=180,
+            residuum=9.2e-11,
+        )
+
+    def test_der_text_nennt_loeser_iterationen_und_residuum(self):
+        text = self._nachweis().als_text()
+        assert "iterativ" in text and "180 Iterationen" in text and "9.2e-11" in text
+
+    def test_ein_direkter_loeser_steht_ohne_iterationen_da(self):
+        from strukturoptimierer.validation.am_netz import Netznachweis
+
+        nachweis = Netznachweis(nachgiebigkeit_netz=5.0, loeser="superlu")
+        assert nachweis.loeser_text == "superlu"
+
+    def test_der_bericht_hat_eine_zeile_loeser(self):
+        from strukturoptimierer.report.bericht import Bericht, _netznachweis_in_bericht
+
+        bericht = Bericht(titel="t")
+        _netznachweis_in_bericht(bericht, self._nachweis())
+        zeilen = {z.name: z for z in bericht.abschnitt("Nachweis am fertigen Netz").zeilen}
+        assert zeilen["Löser"].wert == "iterativ"
+        assert "180 Iterationen" in zeilen["Löser"].anmerkung
+
+    def test_toleranz_und_schrittgrenze_stehen_bei_den_konstanten(self):
+        from strukturoptimierer.validation.am_netz import interne_konstanten
+        from strukturoptimierer.validation.tetraeder_fe import ITERATIV_MAXIT, ITERATIV_TOLERANZ
+
+        konstanten = interne_konstanten(1.0)
+        toleranz = konstanten["Toleranz des iterativen Nachweislösers"]
+        assert f"{ITERATIV_TOLERANZ:g}" in toleranz[0]
+        assert toleranz[1].startswith("ITERATIV_TOLERANZ")
+        assert konstanten["Schrittgrenze des iterativen Nachweislösers"][0] == f"{ITERATIV_MAXIT}"
+
+
 class TestDerEntwurfIstKeinVergleichswert:
     """Drei Modelle, drei Zahlen -- und nur zwei davon sind vergleichbar."""
 

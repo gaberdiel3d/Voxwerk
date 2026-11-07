@@ -198,6 +198,12 @@ das an **einem** Bauteil, dessen dünnste Richtung 25 mm misst. Ein
 zierlicheres Teil braucht ein feineres Netz, und 2,0 mm lässt dafür
 Luft, ohne an die Speichergrenze zu kommen (1,25 mm scheitert schon).
 Wer es genauer braucht, setzt `mindestkante_mm`.
+
+**Die Speicherzahlen der Tabelle gelten für SuperLU.** Am 07.11.2026
+scheiterte auch das 2-mm-Netz eines 1-mm-Laufs an SuperLU; seitdem rechnet
+`automatisch` ohne PARDISO iterativ (CG mit AMG, `tetraeder_fe.LOESER`), und
+dasselbe Netz braucht 9,7 GB Prozessspitze, die im Zusammenbau der Matrix
+liegt. Ob 1,0 und 1,25 mm damit durchführbar werden, ist nicht gemessen.
 """
 
 ORDNUNG = 2
@@ -316,6 +322,28 @@ class Netznachweis:
     die Geometrie, auf der nachgewiesen wird, um einen ausgewiesenen Betrag;
     das gehört neben die Zahlen und nicht in die Konsole allein.
     """
+    loeser: str = ""
+    """Das Verfahren, mit dem gerechnet wurde ("pardiso", "iterativ", "superlu").
+
+    Leer, wenn nicht gerechnet wurde. Bei `automatisch` steht hier, was
+    gewählt wurde -- keine stille Wahl.
+    """
+    iterationen: int | None = None
+    """CG-Schritte des iterativen Lösers, bei mehreren Lastfällen der größte Wert."""
+    residuum: float | None = None
+    """Echtes relatives Restresiduum des iterativen Lösers, der größte Wert."""
+
+    @property
+    def loeser_text(self) -> str:
+        """Löser mit Iterationen und Restresiduum, für Konsole und Bericht."""
+        if not self.loeser:
+            return "kein Löser"
+        if self.iterationen is None or self.residuum is None:
+            return self.loeser
+        return (
+            f"{self.loeser} (CG mit AMG, {self.iterationen} Iterationen, "
+            f"Restresiduum {self.residuum:.1e})"
+        )
 
     @property
     def gelaufen(self) -> bool:
@@ -349,8 +377,8 @@ class Netznachweis:
             f"N*mm {_klammer(self.abweichung_nachgiebigkeit)}; Auslastung "
             f"{_gegen(self.auslastung_voxel, self.auslastung_netz, 4)} "
             f"{_klammer(self.abweichung_auslastung)}; {self.tetraeder} Tetraeder, "
-            f"{self.freiheitsgrade} Freiheitsgrade, {self.sekunden:.1f} s"
-            + (f". {self.netzhinweis}" if self.netzhinweis else "")
+            f"{self.freiheitsgrade} Freiheitsgrade, {self.sekunden:.1f} s; "
+            f"Löser {self.loeser_text}" + (f". {self.netzhinweis}" if self.netzhinweis else "")
         )
 
 
@@ -556,7 +584,9 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
     Raises:
         ValueError: bei unbrauchbarer Voxelkante.
     """
+    from strukturoptimierer.fem.loeser import LOESER_KEIM, RESIDUUM_FAKTOR
     from strukturoptimierer.validation import ftetwild
+    from strukturoptimierer.validation.tetraeder_fe import ITERATIV_MAXIT, ITERATIV_TOLERANZ
 
     kante = nachweisnetzgroesse(voxelkante_mm, NACHWEIS_MINDESTKANTE_MM)
     grenze = ANTEIL_VOXELKANTE * voxelkante_mm
@@ -595,6 +625,19 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
             "so weit (relativ zur Diagonale des Begrenzungsquaders) von der Oberfläche, "
             "auf der nachgewiesen wird; das Volumen stimmt deshalb nur auf diese Hülle.",
         ),
+        "Toleranz des iterativen Nachweislösers": (
+            f"{ITERATIV_TOLERANZ:g} relativ (echtes Residuum höchstens "
+            f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:g})",
+            "ITERATIV_TOLERANZ: CG mit AMG (pyamg, smoothed aggregation mit dessen "
+            "Vorgabeparametern, Starrkörpermoden als Nahnullraum, Keim "
+            f"{LOESER_KEIM}) bricht ab, wenn das Residuum so weit unter der Last liegt; "
+            "gilt, wenn ohne PARDISO iterativ gerechnet wird.",
+        ),
+        "Schrittgrenze des iterativen Nachweislösers": (
+            f"{ITERATIV_MAXIT}",
+            "ITERATIV_MAXIT: Kommt das CG bis dahin nicht an, bricht der Nachweis mit "
+            "Meldung ab; es wird nicht auf SuperLU ausgewichen.",
+        ),
     }
 
 
@@ -627,8 +670,10 @@ def nachweis_am_netz(
     **Scheitert er, wirft er den Lauf nicht weg.** Der Grund steht im
     Ergebnis und im Bericht.
 
-    `loeser` wird an `loese_tetraeder` durchgereicht: `automatisch` mit
-    optionalem PARDISO, `pardiso` oder `superlu`.
+    `loeser` wird an `loese_tetraeder` durchgereicht (`tetraeder_fe.LOESER`):
+    `automatisch` nimmt PARDISO, wenn installiert, sonst den iterativen
+    Löser; `pardiso`, `iterativ` und `superlu` erzwingen. Was gerechnet hat,
+    steht in `Netznachweis.loeser`.
     """
     import time
 
@@ -704,9 +749,23 @@ def nachweis_am_netz(
 
     nachgiebigkeit = 0.0
     hoechste = 0.0
+    verfahren: set[str] = set()
+    iterationen: int | None = None
+    residuum: float | None = None
     try:
         for nummer, kraft in sorted(lasten.items()):
             ergebnis = loese_tetraeder(basis, c, gesperrt, kraft, loeser=loeser)
+            verfahren.add(ergebnis.loeser)
+            if ergebnis.iterationen is not None:
+                iterationen = max(iterationen or 0, ergebnis.iterationen)
+            if ergebnis.residuum is not None:
+                residuum = max(residuum or 0.0, ergebnis.residuum)
+            zusatz = (
+                ""
+                if ergebnis.iterationen is None
+                else f", {ergebnis.iterationen} Iterationen, Restresiduum {ergebnis.residuum:.1e}"
+            )
+            sag(f"  Lastfall {nummer}: Löser {ergebnis.loeser}{zusatz}")
             nachgiebigkeit += gewichte.get(nummer, 1.0) * ergebnis.nachgiebigkeit
 
             spannungen = tetspannungen(basis, ergebnis.verschiebung, c)
@@ -739,4 +798,8 @@ def nachweis_am_netz(
         elementgroesse_mm=groesse,
         sekunden=time.perf_counter() - beginn,
         netzhinweis=netzhinweis,
+        # Je Aufruf derselbe Weg; die Menge hat also ein Element.
+        loeser=", ".join(sorted(verfahren)),
+        iterationen=iterationen,
+        residuum=residuum,
     )

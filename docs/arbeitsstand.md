@@ -8795,3 +8795,37 @@ Der Produktlauf brach nach Netz, Festigkeitsprüfung und Vergröberung auf 22.43
 2. **Aufräumen.** Die Gl.-13-Herleitung steht im Produkt in `robust.py`, im Spike `mindestgroesse_vorschlag.py` noch einmal: Umstellung der Spikes auf `robust.py` oder Löschen nach Bestandsaufnahme steht aus (Aufräum-Vormerkung). Scratchpad-Skripte kommen nicht ins Repo.
 3. **Optimierung.** Keine. Zeit je Iteration im Produktlauf ca. 25 s, in der Größe der Hybridläufe (22 bis 26 s); ohne Vorher-Nachher-Zahl keine Änderung.
 4. **Richtigkeit.** `python -m pytest`: 2.705 bestanden, 1 übersprungen; `ruff check` und `ruff format --check` sauber (311 Dateien). Abgleich gegen den Spike auf einer kleinen Aufgabe: bis Iteration 49 bitgleich, danach 6e-12 (Ursache: andere Normierung der Volumenbedingung). Durchsicht von `robust.py` gegen das Konzept durch mich; die Berichtsausgabe von b1n ist wegen des abgebrochenen Nachweises am Beispielbauteil **nicht** gesehen, nur im `rechne`-Test der kleinen Aufgabe.
+
+## Netznachweis: iterativer Löser (CG mit AMG) statt SuperLU (07.11.2026)
+
+Anlass: Der Nachweis am fertigen Netz scheiterte im 1-mm-Produktlauf an SuperLU („Out of memory during gssv", Abschnitt oben). Entscheidung des Nutzers: iterativer Löser. Eingebaut als `loeser="iterativ"` in `validation/tetraeder_fe.py::loese_tetraeder`; `automatisch` nimmt PARDISO, wenn installiert, sonst **iterativ** (bisher SuperLU); `superlu` bleibt ausdrücklich wählbar. Wiederverwendet: `fem.loeser.AmgLoeser` (pyamg smoothed aggregation, Vorgabeparameter, Keim `LOESER_KEIM`, Prüfung des echten Residuums) und `fem.loeser.starrkoerpermoden`; neu nur `tet_starrkoerpermoden` (prüft, dass die Freiheitsgrade je Punkt x, y, z am selben Ort liegen) und `_loese_iterativ` (kondensierte Matrix, Moden auf die freien Freiheitsgrade eingeschränkt, deutscher Fehler ohne Rückfall auf SuperLU).
+
+### Spike (`spikes/tet_amg_nachweis.py`, Bauteil aus `examples`, `ergebnis.stl` des 1-mm-Laufs, Speicherwache 21 GB)
+
+Dof-Zuordnung: Orte der drei Freiheitsgrade je Punkt gleich; |K B| / (|K| |B|) ohne Lager 2e-19 bis 5e-19, in Blockordnung (falsche Zuordnung) 1e-3.
+
+4-mm-Netz (48.084 Tetraeder, 235.113 freie Freiheitsgrade), gegen SuperLU auf derselben Matrix:
+
+| Verfahren | Schritte | Zeit | c relativ | Auslastung relativ | u max relativ | Arbeitssatz in der Phase |
+|---|---|---|---|---|---|---|
+| AMG 1e-6 | 106 | 21,8 s | 3,0e-12 | 4,2e-9 | 6,6e-8 | 1,2 GB |
+| AMG 1e-8 | 136 | 28,3 s | 3,0e-12 | 2,4e-11 | 5,9e-10 | 1,2 GB |
+| AMG 1e-10 | 161 | 33,1 s | 3,0e-12 | 3,9e-12 | 6,4e-12 | 1,2 GB |
+| SuperLU | -- | 227 s | Bezug | Bezug | Bezug | 7,9 GB |
+
+AMG-Aufbau 4,1 s, Ebenen 235.113 / 5.544 / 108 / 6, Operatorkomplexität 1,07. Ein erster Lauf auf einem anderen fTetWild-Netz (52.119 Tetraeder) gab 122 / 153 / 179 Schritte und SuperLU 289 s, 8,5 GB.
+
+2-mm-Netz, der echte Fall (183.897 Tetraeder, 827.361 freie Freiheitsgrade; ohne SuperLU, Bezug 1e-10): 1e-6 100 Schritte / 85 s, 1e-8 122 / 102 s, 1e-10 147 / 130 s; bei 1e-8 c 8e-14, Auslastung 1,3e-10, u 2,4e-10 relativ. Zusammenbau 79,5 s mit 9,0 GB Arbeitssatz -- **die Speicherspitze liegt im Zusammenbau durch scikit-fem, nicht im Löser** (AMG-Aufbau 17 s, Arbeitssatz in der Phase 4,9 GB, CG 2,5 GB). Prozessspitze 9,7 GB.
+
+Wahl: `ITERATIV_TOLERANZ` = `STANDARD_TOLERANZ` = 1e-8 (dieselbe wie jeder Nachweis im Projekt; gefordert waren etwa 1e-6 relativ gleich, 1e-8 hält zwei bis vier Stellen Abstand), `ITERATIV_MAXIT` = 500 (gut das Dreifache von 136, Muster `DECKEL_FAKTOR`). Beide im Code begründet, im Konzept und im Bericht unter „Interne Konstanten".
+
+### Produkt am echten Fall (`nachweis_allein.py` im Scratchpad, `loeser="automatisch"`, ohne PARDISO)
+
+188.155 Tetraeder, 849.969 Freiheitsgrade, Löser iterativ, 137 Iterationen, Restresiduum 8,9e-9; c = 9,606 N*mm, Auslastung 0,0521; 343 s gesamt (Nachweis 339 s); Spitze Prozess 9,9 GB, Spitze System 18,7 GB (Start 9,2 GB belegt). Kein Vergleich mit dem Voxelmodell in diesem Lauf (Werte nicht übergeben).
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* Gleichheit mit SuperLU am 4-mm-Netz, Schritte, Zeit, Speicher an 4- und 2-mm-Netz, Lauf des Produkts am echten Fall. *[A]:* dass 500 Schritte für zierlichere oder schlechter angebundene Bauteile genügen; dass pyamg-Vorgaben für andere Werkstoffe (stärkere Anisotropie) gleich gut vorkonditionieren; die Speicherzahlen der Tabelle bei `NACHWEIS_MINDESTKANTE_MM` (1,0 und 1,25 mm „Speicher erschöpft") galten für SuperLU und sind mit dem iterativen Löser nicht neu gemessen. *Nicht mehr unbesehen gültig:* jede Nachweiszahl, die ohne PARDISO unter `automatisch` entstand, kam bisher aus SuperLU; Tests, die `loese_tetraeder` ohne Löserangabe rufen, rechnen jetzt iterativ.
+2. **Aufräumen.** Keine Herleitung doppelt: AMG, Moden, Residuumprüfung kommen aus `fem/loeser.py`. Der Spike bleibt als Messquelle der Konstanten.
+3. **Optimierung.** Keine über den Löserwechsel hinaus. Beobachtet, nicht geändert: In `loese_tetraeder` bleibt die volle Matrix `k` während des CG referenziert (`del k` in `_loese_iterativ` löst nur den lokalen Namen); die Spitze liegt aber im Zusammenbau, nicht hier.
+4. **Richtigkeit.** Tests zuerst (`tests/test_pardiso_nachweis.py`: Nullraum der Moden mit Gegenprobe, iterativ gegen SuperLU, Ergebnisfelder, kein Rückfall bei Nichtkonvergenz; `tests/test_nachweis_am_netz.py`: Text, Berichtszeile, interne Konstanten). Angepasst: `test_automatisch_faellt_ohne_paket_auf_superlu_zurueck` heißt jetzt `test_automatisch_nimmt_ohne_paket_den_iterativen_loeser`. `python -m pytest`: 2.714 bestanden, 1 übersprungen (Exit 0); `ruff check` und `ruff format --check` über src, tests, spikes sauber (312 Dateien). Kein Commit.

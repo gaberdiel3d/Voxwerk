@@ -82,13 +82,25 @@ class TestLoeserwahl:
         loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft)
         assert aufgerufen
 
-    def test_automatisch_faellt_ohne_paket_auf_superlu_zurueck(self, monkeypatch):
+    def test_automatisch_nimmt_ohne_paket_den_iterativen_loeser(self, monkeypatch):
+        """Bis zum 07.11.2026 fiel `automatisch` ohne PARDISO auf SuperLU zurueck."""
         basis, gesperrt, kraft = _fall()
         c = steifigkeit(ISOTROP_TET)
         referenz = loese_tetraeder(basis, c, gesperrt, kraft, loeser="superlu")
         _import_ohne_pardiso(monkeypatch)
         aktuell = loese_tetraeder(basis, c, gesperrt, kraft)
+        assert aktuell.loeser == "iterativ"
+        assert aktuell.iterationen is not None and aktuell.iterationen > 0
         assert np.allclose(aktuell.verschiebung, referenz.verschiebung)
+
+    def test_das_ergebnis_nennt_den_gewaehlten_loeser(self, monkeypatch):
+        basis, gesperrt, kraft = _fall()
+        c = steifigkeit(ISOTROP_TET)
+        direkt = loese_tetraeder(basis, c, gesperrt, kraft, loeser="superlu")
+        assert (direkt.loeser, direkt.iterationen, direkt.residuum) == ("superlu", None, None)
+        monkeypatch.setitem(__import__("sys").modules, "pypardiso", _falsches_pardiso([]))
+        mit_pardiso = loese_tetraeder(basis, c, gesperrt, kraft)
+        assert (mit_pardiso.loeser, mit_pardiso.iterationen) == ("pardiso", None)
 
     def test_erzwungenes_pardiso_meldet_fehlendes_paket(self, monkeypatch):
         basis, gesperrt, kraft = _fall()
@@ -138,6 +150,77 @@ class TestPardisoAlsSymmetrischPositivDefinit:
         bezug = np.max(np.abs(referenz.verschiebung))
         assert np.max(np.abs(aktuell.verschiebung - referenz.verschiebung)) <= 1e-10 * bezug
         assert aktuell.nachgiebigkeit == pytest.approx(referenz.nachgiebigkeit, rel=1e-10)
+
+
+def _kragarm():
+    """Ein schlanker Kragarm, damit das CG wirklich etwas zu tun hat."""
+    knoten, tets = quadernetz((20.0, 4.0, 4.0), (10, 2, 2))
+    basis = baue_basis(knoten, tets, 2, quadraturgrad=2)
+    from strukturoptimierer.validation.tetraeder_fe import doflagen
+
+    orte = doflagen(basis)
+    gesperrt = np.flatnonzero(orte[:, 0] < 1e-9)
+    kraft = np.zeros(basis.N)
+    angriff = np.flatnonzero((orte[:, 0] > 20.0 - 1e-9) & (np.arange(basis.N) % 3 == 2))
+    kraft[angriff] = -10.0 / len(angriff)
+    return basis, gesperrt, kraft
+
+
+class TestIterativerLoeser:
+    """CG mit AMG fuer den Nachweis (07.11.2026), statt SuperLU ohne PARDISO."""
+
+    def test_die_starrkoerpermoden_liegen_im_nullraum(self):
+        """Ohne Lager: K B = 0 bis auf die Rundung -- also stimmt die Dof-Zuordnung."""
+        from strukturoptimierer.validation.tetraeder_fe import (
+            steifigkeitsmatrix,
+            tet_starrkoerpermoden,
+        )
+
+        basis, _, _ = _kragarm()
+        k = steifigkeitsmatrix(basis, steifigkeit(ISOTROP_TET))
+        moden = tet_starrkoerpermoden(basis)
+        assert moden.shape == (basis.N, 6)
+        bezug = abs(k).max() * np.abs(moden).max(axis=0)
+        assert np.all(np.abs(k @ moden).max(axis=0) <= 1e-10 * bezug)
+        # Gegenprobe: in Blockordnung (erst alle x, dann y, dann z) sind sie es nicht.
+        falsch = moden.reshape(-1, 3, 6).transpose(1, 0, 2).reshape(basis.N, 6)
+        assert np.all(np.abs(k @ falsch).max(axis=0) > 1e-3 * bezug)
+
+    def test_iterativ_trifft_superlu(self):
+        basis, gesperrt, kraft = _kragarm()
+        c = steifigkeit(ISOTROP_TET)
+        referenz = loese_tetraeder(basis, c, gesperrt, kraft, loeser="superlu")
+        aktuell = loese_tetraeder(basis, c, gesperrt, kraft, loeser="iterativ")
+        bezug = np.max(np.abs(referenz.verschiebung))
+        assert np.max(np.abs(aktuell.verschiebung - referenz.verschiebung)) <= 1e-8 * bezug
+        assert aktuell.nachgiebigkeit == pytest.approx(referenz.nachgiebigkeit, rel=1e-9)
+        assert np.all(aktuell.verschiebung[gesperrt] == 0.0)
+
+    def test_iterationen_und_residuum_stehen_im_ergebnis(self):
+        from strukturoptimierer.fem.loeser import RESIDUUM_FAKTOR
+        from strukturoptimierer.validation.tetraeder_fe import ITERATIV_TOLERANZ
+
+        basis, gesperrt, kraft = _kragarm()
+        ergebnis = loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, "iterativ")
+        assert ergebnis.loeser == "iterativ"
+        assert 0 < ergebnis.iterationen
+        assert 0.0 <= ergebnis.residuum <= RESIDUUM_FAKTOR * ITERATIV_TOLERANZ
+
+    def test_keine_konvergenz_ist_ein_fehler_ohne_rueckfall(self, monkeypatch):
+        """Kein stilles Ausweichen auf SuperLU -- genau dort sprengte es den Speicher."""
+        import skfem
+
+        import strukturoptimierer.validation.tetraeder_fe as tf
+
+        basis, gesperrt, kraft = _kragarm()
+        monkeypatch.setattr(tf, "ITERATIV_MAXIT", 1)
+
+        def kein_superlu(*_args, **_kwargs):
+            raise AssertionError("SuperLU darf hier nicht gerufen werden")
+
+        monkeypatch.setattr(skfem, "solve", kein_superlu)
+        with pytest.raises(RuntimeError, match="nicht konvergiert.*nicht auf SuperLU"):
+            loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, loeser="iterativ")
 
 
 class TestNachweisSchnittstelle:

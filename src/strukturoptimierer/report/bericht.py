@@ -327,6 +327,13 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
             f"{_zahl(nachweis.sekunden, 1, 's')}",
         )
     )
+    abschnitt.zeilen.append(
+        Zeile(
+            "Löser",
+            nachweis.loeser or "nicht angegeben",
+            nachweis.loeser_text,
+        )
+    )
 
 
 def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None) -> None:
