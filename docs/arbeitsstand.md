@@ -8611,7 +8611,7 @@ Punkte 73 s. Der Zeitunterschied zwischen mit und ohne Schutz liegt im Rauschen 
   für sie eine neue Messung. Betroffen sind insbesondere die Hybridläufe und Abgleiche des Mindestgrößen-Blocks bei 1 mm, die hier **nicht** neu gerechnet wurden.
 - Rechenzeit: je ein Lauf, nur Wanduhrzeit; Streuung nicht bestimmt.
 
-### Vorschlag für `docs/konzept.md` (nicht umgesetzt, wartet auf Freigabe)
+### Vorschlag für `docs/konzept.md` (vom Nutzer am 07.11.2026 freigegeben und im Konzept, Abschnitt Überhangfilter, eingetragen)
 
 Im Abschnitt zum Überhangfilter steht: „…leere als nicht stützend (ξ = 0); gefiltert werden nur aktive Elemente.“ Vorschlag zur Ergänzung: „Gefiltert werden nur aktive Elemente.
 **Ausgenommen sind die aktiven Elemente, die an einem Lastknoten irgendeines Lastfalls hängen** (Lastknoten: Knoten mit einer Kraftkomponente ≠ 0): Für sie gilt am Stufenausgang
@@ -8635,3 +8635,119 @@ Lastknoten, die an keinem aktiven oder festen Element hängen. Ob der Schutz auf
 4. **Richtigkeit.** `python -m pytest tests/test_lastschutz.py tests/test_optimize.py -q`: **48 bestanden**; `ruff check src tests`: sauber; `ruff format --check src tests spikes`: sauber (309 Dateien). Vollständige
    Suite (vom Auftraggeber gemeldet, hier nicht erneut gelaufen): 2.639 bestanden, 1 übersprungen. Durchsicht gegen das Konzept: Der Schutz weicht von „gefiltert werden nur aktive Elemente“ ab (Ausnahme für Elemente an
    Lastknoten); die Abweichung steht oben als Vorschlag, `docs/konzept.md` ist nicht geändert. Die Werte ohne Schutz stimmen mit der früheren Messung überein; damit ist der Messaufbau nachgeprüft.
+
+## Mindestgröße: Hybridläufe v0 dann b1n bei 1 mm, neu mit Lastschutz (Messung, 07.11.2026)
+
+Anlass: Die Hybridläufe vom 04.11.2026 liefen mit der Kette **vor** dem Schutz der Lasteinleitung (Commit 9ec4ab9, siehe „Entartete Aufgabe“ und „Lasteinleitung geschützt“); der
+Abschnitt dort nennt sie als nicht mehr bitgleich. Frage des Nutzers (07.11.2026): erst neu messen, dann den Umschaltpunkt x für den Einbau von b1n festlegen. Entscheidungsregel
+unverändert von 04.11.: Wirkt b1n bei x = 10 und 25 wie bei 50 (Netz < 3 mm unter 0,2 %), ist die Wirkung keine Funktion der Reife; wirkt es erst bei 50, liegt ein Schwellwert zwischen
+25 und 50; dazwischen ist es eine Funktion von x.
+
+Spike `spikes/mindestgroesse_abgleich.py` **unverändert**, Aufrufe wie am 04.11. (Skript `hybrid_neu.ps1` im Scratchpad), **eine** Abweichung: Der Lauf x = 50 verwendet jetzt wie die
+anderen Fortsetzungen `--festigkeit aus` (04.11.: `ero`). Beispielbauteil `examples\.lauf_claude.yaml`, 1 mm, 270.525 aktive Elemente, Interpreter `so`. Acht Läufe nacheinander als
+Hintergrundjob (00:24 bis 06:31, 6,1 h), kein fremder Rechenlauf; alle Rückgabewerte 0, Rückfälle 0, Speicherwache nie ausgelöst (Spitze Arbeitssatz Kind 8,0 GB, System 16,5 GB).
+Alle Zahlen stammen aus `abgleich.jsonl` je Lauf (Scratchpad-Skripte `hybrid_neu_auswerten.py`, `hybrid_neu_detail.py`); nichts geschätzt. Vorläufe liefen mit Schwelle 0,5, die
+Endbewertung der Fortsetzungen mit der Bisektionsschwelle.
+
+### Ergebnis: Endwerte (Iteration 150, mittlerer Entwurf, β = 16); in Klammern der Wert vom 04.11. (alte Kette)
+
+| | v0 | x = 0 (Vollauf) | **x = 10** | **x = 25** | **x = 50** |
+|---|---:|---:|---:|---:|---:|
+| Netz < 3 mm | 0,742 % (0,717) | 1,121 % (1,236) | **0,953 %** (1,117) | **0,639 %** (0,517) | **0,129 %** (0,0605, ero) |
+| Stellen | 382 (365) | 500 (500) | **384** (396) | **348** (358) | **86** (43, ero) |
+| Brücken | 1 | 0 | 0 | 0 | 0 |
+| Voxel ξ < 3 mm | 0,800 % | 0,628 % | 0,527 % | 0,439 % | 0,170 % |
+| dünne Voxel | 1.292 (1.251) | 1.020 (1.117) | **845** (869) | **741** (631) | **324** (202, ero) |
+| c Kette | 8,801 | 9,167 | 8,860 | 9,503 | 9,384 |
+| c binär | 8,745 | 9,161 (+4,76 %) | 8,836 (+1,03 %) | 9,492 (+8,54 %) | 9,365 (+7,09 %) |
+| V ξ | 0,49995 | 0,50011 | 0,50013 | 0,50002 | 0,50013 |
+| V_dil exakt / ohne | – | 0,5695 / 0,5679 | 0,5757 / 0,5738 | 0,5639 / 0,5636 | 0,5671 / 0,5672 |
+| Abweichung ohne gegen exakt | – | −0,27 % | −0,33 % | −0,05 % | +0,02 % |
+| Grau ξ | 3,69 % | 2,21 % | 2,45 % | 1,97 % | 2,05 % |
+| Schwelle (Netz) | 0,4771 | 0,4807 | 0,4828 | 0,4772 | 0,4795 |
+| Wandzeit Fortsetzung | 3.304 s | 4.133 s | 3.520 s | 3.560 s | 2.619 s |
+| Median s je Iteration | 27,7 | 21,8 | 21,7 | 24,3 | 23,4 |
+
+Relativ zu v0: Netzfläche x = 0 +51 %, x = 10 +28 %, x = 25 −14 %, x = 50 **−83 %**; Stellen +31 %, +0,5 %, −9 %, **−77 %**; dünne Voxel −21 %, −35 %, −43 %, **−75 %**. Alle drei Maße
+ändern sich über x = 0, 10, 25, 50 **monoton**, so wie am 04.11. Die Schwelle der Netzerzeugung liegt bei allen Läufen zwischen 0,477 und 0,483 (am 04.11. 0,5000 bei x = 0 und 10, daher
+sind die Netzzahlen von damals und jetzt bei diesen beiden nicht gleich zu lesen).
+
+**Entscheidungsregel angewendet:** Bei x = 10 und 25 liegt das Netzmaß mit 0,953 % und 0,639 % **weit über** 0,2 %; nur x = 50 (0,129 %) liegt darunter. Damit gilt der zweite Fall
+(Wirkung erst bei später Umschaltung), mit einem Schwellwert **zwischen 25 und 50**, der nicht lokalisiert ist (kein Punkt dazwischen gerechnet). Die Zahl der Stellen sinkt bei x ≤ 25
+kaum (500 → 348), bei 50 deutlich (86).
+
+### Vergleich mit den Zahlen vom 04.11.
+
+- Die Rangfolge und der Gang über x sind **erhalten**; die Beträge liegen bei x = 0, 10 und 25 innerhalb von etwa ±20 %, bei x = 50 aber **höher**: 0,129 % / 86 / 324 gegen 0,0605 % / 43 / 202.
+  Die Ursache ist **nicht getrennt**: Der Lauf x = 50 unterscheidet sich zugleich in der Festigkeitsbehandlung (aus statt ero) und in der Kette (Lastschutz). Bei 1 mm lag der Unterschied
+  ero/aus im Vollauf bei +8 % in der Netzfläche; ein Faktor 2 liegt darüber. Ein weiterer Lauf x = 50 mit `ero` und neuer Kette (rund 46 min) würde es trennen; **nicht gerechnet**.
+- Vorlauf-Kontrolle: Der Vorlauf bis 50 liefert c = 10,62 in der letzten Iteration; die Vorläufe 10 und 25 enden bei 8,20 und 11,35. Bitgleichheit gegen die 04.11.-Vorläufe wird nicht
+  erwartet und wurde nicht geprüft (die Kette hat sich geändert).
+- Dünne Voxel bei der Umschaltung (Schwelle 0,5): x = 10 **246**, x = 25 **606**, x = 50 **1.153** (04.11.: 255 / 653 / 1.119). Grau ξ bei der Umschaltung 74,8 % / 59,1 % / 27,8 %.
+
+### Ausschläge von c: hier hat der Lastschutz viel verändert
+
+| Anlass | x = 0 | x = 10 | x = 25 | x = 50 |
+|---|---|---|---|---|
+| erste b1n-Iteration, c gegen letzte v0-Iteration | – | 11,70 (×1,43; 04.11. ×1,4) | **32,0** (×2,8; 04.11. ×4,3) | **42,1** (×3,97; 04.11. **×184**, 1.954) |
+| CG Zustand in der ersten Iteration | – | 9 | 19 | 43 |
+| β 1 → 2 (It. 25/26) | 23,98 (×1,36; 04.11. 25,80) | 24,22 (×1,44; 04.11. 24,85) | – | – |
+| β 2 → 4 (It. 50) | **20,5** (×1,81; 04.11. **674,96**) | **21,2** (×1,89; 04.11. **423,10**) | 18,8 (×1,61; 04.11. 75,65) | (fällt mit der Umschaltung zusammen) |
+| erste Stauchung von V*_dil | ohne Ausschlag | It. 20 ohne Ausschlag | It. 35: V* 0,6539 → 0,5413; c 9,96 → **33,4** bei It. 37 (×3,4; 04.11. ×3,1), V_int bis 0,4395 | It. 60: V* 0,6541 → 0,5541; c 9,36 → **460,9** bei It. 63 (×49; 04.11. 183,9, ×19), V_int bis 0,4400 |
+| β 4 → 8 (It. 75) | 15,18 | 12,39 | 12,87 | 11,51 |
+| β 8 → 16 (It. 100) | 11,04 | 10,80 | 11,33 | 11,11 |
+| größtes c / Iterationen mit c > 20 | 23,98 bei It. 26; It. 26, 50 | 24,22 bei It. 26; It. 26, 50 | 33,4 bei It. 37; It. 25, 37, 38, 51, 52 | **460,9 bei It. 63**; It. 50, 63, 64 |
+
+Gemessen: (1) Der Sprung bei der Umschaltung bei x = 50 ist von ×184 auf ×4 gefallen, die β-Sprünge bei It. 50 von ×60 / ×38 / ×6,4 auf ×1,8 / ×1,9 / ×1,6. Das stützt, dass die
+abgetrennte Lasteinleitung die Ausschläge der 04.11.-Läufe **mitverursacht** hat (nicht bewiesen, dass sie die einzige Ursache war; ohne Schutz wurde nichts neu gerechnet). (2) Der Ausschlag bei der
+**Stauchung** der Anfangsschranke ist dagegen **nicht** verschwunden und bei x = 50 größer geworden (×49 gegen ×19). Er hängt am Stauchen von V*_dil von 0,654 auf 0,554 (V_int fällt dabei von 0,59 auf 0,44),
+also an der Schranke, nicht an der Lasteinleitung. Bei x = 0 und 10, deren Schranke nur von 0,55 auf 0,53 geht, gibt es ihn nicht. **[A]:** Die Größe des Ausschlags wächst mit dem Betrag der
+Stauchung (0,654 → 0,541 bei x = 25, 0,654 → 0,554 bei x = 50); die Kleinheit der Stichprobe (zwei Läufe) lässt keine Gesetzmäßigkeit zu.
+
+### Verlauf der dünnen Voxel (Voxelöffnung 3 mm, Schwelle 0,5, ohne Netz; Zwischenstände)
+
+| Lauf | Umschaltung | +24/25 | +49/50 | +74/75 | +99/100 | +124/125 | Ende (150) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| x = 0 (It. 24 / 49 / 74 / 99 / 124) | – | 3.151 | 1.579 | 1.391 | 1.178 | 1.129 | 1.020 |
+| x = 10 (It. 34 / 59 / 84 / 109 / 134) | 246 | 1.526 | 1.286 | 980 | 924 | 877 | 845 |
+| x = 25 (It. 49 / 74 / 99 / 124) | 606 | 1.066 | 907 | 956 | 832 | – | 741 |
+| x = 50 (It. 74 / 99 / 124) | 1.153 | **287** | 281 | 344 | – | – | 324 |
+| v0 (It. 74 / 99 / 124 / 150) | 1.153 | 963 | 1.155 | 1.307 | – | – | 1.292 |
+
+(Spaltenüberschrift „+24/25“ = Zwischenstände nach 25 Iterationen der Fortsetzung, absolute Iteration in der Zeilenbeschriftung.) Die Zahl der dünnen Voxel **steigt unmittelbar nach der
+Umschaltung** bei x = 10 (246 → 1.526) und x = 25 (606 → 1.066), während sie bei x = 50 von 1.153 auf 287 fällt, wie am 04.11. (255 → 1.481, 653 → 1.213, 1.119 → 175). Bei x = 50 wird also
+abgebaut, bei x ≤ 25 entstehen neue dünne Stellen, weil der Entwurf zur Umschaltung noch nicht ausgebildet ist; b1n beseitigt sie danach nur teilweise. Von +74 bis zum Ende steigt die Zahl bei
+x = 50 wieder leicht (287 → 324).
+
+### Grenzen
+
+- **Ein Lauf je Konfiguration, keine Streuung gemessen.** Unterschiede von rund 10 bis 20 % in einzelnen Maßen (zum Beispiel x = 0: 500 gegen 500 Stellen, aber 1,236 % gegen 1,121 %) liegen in der Größe dessen, was die
+  Schwelle der Netzerzeugung und die Kette ändern; bewertet wird deshalb der Gang über x, nicht einzelne Beträge.
+- **Der Lauf x = 50 ist nicht mit dem vom 04.11. vergleichbar** (ero gegen aus und Lastschutz zugleich). **[A]:** Der größere Wert 0,129 % kommt zu einem Teil aus `aus` statt `ero`; ungeprüft.
+- **Nur ein Bauteil, ein Lastfall [A].** Dass der Schwellwert bei 1 mm zwischen 25 und 50 liegt, gilt für dieses Bauteil; am Winkelbeispiel oder anderen Rastern ist nichts gemessen.
+  Auch die Reife (Grau ξ, dünne Voxel zur Umschaltung) ist bauteilabhängig; x als Iterationszahl ist ein Ersatz für ein Reifemaß, kein Maß.
+- **Druckbarkeit und Festigkeit nicht bewertet.** Die Kennzahlen sind Geometrie (dünne Stellen) und Steifigkeit (c); Festigkeit läuft in der Fortsetzung bewusst aus.
+- Wandzeiten: je ein Lauf, nur Wanduhrzeit; v0 braucht mit Festigkeit `mittel` 27,7 s je Iteration, b1n ohne Festigkeit 21,7 bis 24,3 s. Das ist kein Vergleich der Variante allein.
+
+### Folgerung (zur Entscheidung durch den Nutzer; nichts eingebaut)
+
+- Die Wirkung von b1n auf die dünnen Stellen ist eine Funktion des Umschaltzeitpunkts mit einem Schwellwert zwischen x = 25 und x = 50. Bei x ≤ 25 wirkt b1n nicht ausreichend
+  (Netz 0,64 bis 1,12 % gegen 0,74 % bei v0), bei x = 50 ja (0,129 %).
+- Der Preis des späten Umschaltens ist der Anstieg von c binär gegenüber v0 (+7,1 % bei x = 50, +8,5 % bei x = 25, +1,0 % bei x = 10) und der Ausschlag bei der Stauchung der Anfangsschranke
+  (bis ×49 bei x = 50). Der Ausschlag bei der Umschaltung selbst ist durch den Schutz klein geworden (×4 statt ×184), Rückfälle gab es keine.
+- Offen für die Festlegung: (a) x = 50 oder ein Wert dazwischen (35 bis 45; je ein Lauf ca. 1,2 h Fortsetzung plus Vorlauf); (b) ob die Umschaltung an eine Reifegröße (Grau ξ unter 30 %) statt an eine feste
+  Iterationszahl gebunden wird; (c) ob die Schranke bei der Umschaltung anders als bei Gl. 13 gestaucht wird, um den Ausschlag bei der Stauchung zu verringern. Alle drei sind Entscheidungen, keine Messungen.
+
+### Durchsicht
+
+1. **Analyse.** *Gemessen:* Alle Zahlen oben stammen aus acht Läufen mit der Kette samt Lastschutz; die Abnahme der Ausschläge bei der Umschaltung und den β-Wechseln gegenüber dem 04.11.
+   (Zeile „Ausschläge“). *[A], bleibt offen:* Streuung; Ursache der höheren Werte bei x = 50 (ero/aus gegen Lastschutz); Lage des Schwellwerts zwischen 25 und 50; Übertragbarkeit auf andere
+   Bauteile und Raster; ein Lauf ohne Lastschutz mit der neuen Auswertung wurde nicht gerechnet. *Gilt nicht mehr unbesehen:* Die Tabellen und Ausschlagszahlen im Abschnitt vom 04.11.2026 (und die Abgleiche davor,
+   etwa „Anfangsschranke bei 1 mm und Vollauf bei 1,5 mm“, „1-mm-Vollauf b1n ohne Festigkeit“) beschreiben die Kette **vor** dem Schutz; für Betragsvergleiche gilt dieser Abschnitt, für die Rangfolge beide.
+   Die Aussage dort, der Ausschlag bei der Umschaltung sei ein Problem der späten Umschaltung (×184), ist mit der neuen Kette nicht mehr richtig (×4).
+2. **Aufräumen.** Keine Änderung an `src/`, `tests/` oder `spikes/`. Die Scratchpad-Skripte (`hybrid_neu.ps1`, `hybrid_neu_auswerten.py`, `hybrid_neu_detail.py`) haben ihre Frage beantwortet und
+   kommen nicht ins Repo. Der Spike `mindestgroesse_abgleich.py` bleibt, weil der Einbau von b1n und die Festlegung von x noch Läufe brauchen.
+3. **Optimierung.** Keine; Zeitgewinne nur gemessen, kein Eingriff, daher keine Vorher-Nachher-Zahl.
+4. **Richtigkeit.** Kein Code geändert; die letzte Vollsuite lief vor der Messreihe (2.639 bestanden, 1 übersprungen, `ruff check` und `ruff format --check` sauber). Durchsicht gegen den Auftrag: Die
+   Läufe verwenden dieselben Aufrufe wie am 04.11. mit der einen genannten Abweichung (aus statt ero bei x = 50); Mess- und Auswerteskripte lesen nur `abgleich.jsonl`. Die Entscheidungsregel wurde vor der
+   Auswertung dem Abschnitt vom 04.11. entnommen, nicht angepasst.
