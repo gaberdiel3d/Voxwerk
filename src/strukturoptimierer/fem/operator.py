@@ -4,12 +4,14 @@ Konzept, "Code-Architektur": "`FEOperator`: `assemble(scale)`, `factorize(K)`,
 `element_energy(u)`. Die Matrix wird aus einem festen Nichtnullmuster und einem
 neuen Wertevektor gebildet."
 
-Der Zusammenbau laeuft ueber `AssembleGeneral` von pyMOTO. Das ist kein
-Zufallsgriff: Spike E hat gezeigt, dass pyMOTOs Nummerierung mit unserer
-uebereinstimmt, und `tests/test_fem_operator.py` rechnet den Zusammenbau
-zusaetzlich unabhaengig nach. `reuse_sparsity=True` setzt die Konzeptregel um,
-dass Nichtnullmuster und Indexlisten nur einmal entstehen und je Iteration nur
-der Wertevektor neu gebildet wird.
+Der Zusammenbau laeuft ueber `fem/zusammenbau.py`, bitgleich zu pyMOTOs
+`AssembleGeneral(..., reuse_sparsity=True)`, aber ohne dessen Speicherspitze
+beim Aufbau des Musters (Herleitung und Messung dort). pyMOTO liefert weiter
+das Gitter und die Zuordnung der Freiheitsgrade: Spike E hat gezeigt, dass
+pyMOTOs Nummerierung mit unserer uebereinstimmt, und
+`tests/test_fem_operator.py` rechnet den Zusammenbau zusaetzlich unabhaengig
+nach. Nichtnullmuster und Indexlisten entstehen nur einmal, je Iteration nur
+der Wertevektor (Konzeptregel).
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import scipy.sparse as sp
 from strukturoptimierer.core.problem import Gitter
 from strukturoptimierer.fem.hexaeder import elementsteifigkeit
 from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
+from strukturoptimierer.fem.zusammenbau import Zusammenbauer
 
 
 class FEOperator:
@@ -52,14 +55,12 @@ class FEOperator:
         self.elementmatrix = elementsteifigkeit(konstitutivmatrix, gitter.h_mm)
         self.gesperrte_dofs = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
         if self.gesperrte_dofs.size == 0:
-            # pyMOTOs `AssembleGeneral` bildet `(idx1 - idx0).max()` ueber die
-            # Lagerindizes und scheitert bei einer leeren Liste mit
-            # "zero-size array to reduction operation maximum". Das ist keine
-            # Auskunft -- und ohne Lager ist die Aufgabe ohnehin nicht loesbar.
+            # Ohne Lager ist die Aufgabe nicht loesbar. (pyMOTOs
+            # `AssembleGeneral` scheiterte frueher hier unverstaendlich mit
+            # "zero-size array to reduction operation maximum".)
             raise ValueError(
                 "Das FE-Modell braucht mindestens einen gesperrten Freiheitsgrad. Ohne Lager "
-                "ist die Steifigkeitsmatrix singulär, und der Zusammenbauer von pyMOTO kommt "
-                "mit einer leeren Lagerliste nicht zurecht."
+                "ist die Steifigkeitsmatrix singulär."
             )
         if self.gesperrte_dofs.min() < 0 or self.gesperrte_dofs.max() >= gitter.ndof:
             raise ValueError(
@@ -80,23 +81,21 @@ class FEOperator:
                 f"{self._domain.nel} gegen {gitter.nel} Elemente."
             )
 
-        self._mit_lagern = pym.AssembleGeneral(
-            self._domain, self.elementmatrix, bc=self.gesperrte_dofs, reuse_sparsity=True
+        self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
+        self._mit_lagern = Zusammenbauer(
+            gitter.abmessungen, self._dofzuordnung, self.elementmatrix, self.gesperrte_dofs
         )
         # Der Zusammenbauer ohne Lager entsteht erst, wenn er gebraucht wird.
-        # Er kostet bei 153.600 Elementen rund 1 GB -- genauso viel wie der
-        # erste -- und wird nur fuer die Reaktionskraftprobe benoetigt, also
-        # nicht in der Optimierungsschleife. Bei einer Aufgabe, deren Groesse
-        # ohnehin vom Speicher begrenzt ist, ist das der Unterschied zwischen
-        # 2,2 und 1,2 GB fuer den Operator allein.
-        self._ohne_lager = None
+        # Er kostet so viel wie der erste (bleibend vor allem `datamap`,
+        # nel·576·8 Byte) und wird nur fuer die Reaktionskraftprobe benoetigt,
+        # also nicht in der Optimierungsschleife.
+        self._ohne_lager: Zusammenbauer | None = None
         # Das Feste des geometrischen Mehrgitters (Grobgitter, Muster,
         # Prolongationen), erst beim ersten `faktorisieren`, das das Mehrgitter
         # waehlt ("mehrgitter" oder "automatisch" oberhalb der Grenze).
         # Es haengt nur an Gitter, Lagern und Werkstoff -- wie dieser Operator
         # -- und kostet bei 1 mm einmalig rund 2 s.
         self._mehrgitter = None
-        self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
 
     @property
     def nel(self) -> int:
@@ -144,11 +143,8 @@ class FEOperator:
         beim Erzeugen des Operators -- siehe die Begruendung dort.
         """
         if self._ohne_lager is None:
-            from strukturoptimierer.pymoto_laden import lade  # noqa: PLC0415
-
-            pym = lade()
-            self._ohne_lager = pym.AssembleGeneral(
-                self._domain, self.elementmatrix, reuse_sparsity=True
+            self._ohne_lager = Zusammenbauer(
+                self.gitter.abmessungen, self._dofzuordnung, self.elementmatrix, None
             )
         return self._ohne_lager(self._pruefe_skalierung(skalierung))
 

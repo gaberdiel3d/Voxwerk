@@ -8858,3 +8858,105 @@ Spike `spikes/iteration_profil.py` (Produktpfad, 1 mm, 270.525 Variablen, Checkp
 **Warmstart:** Anfangsresiduum ||b − A x0|| / ||b||. Anlauf: Zustand 0,5 → 0,19, Adjungierte 0,67 → 0,24. Späte Phase: **Zustand 0,86 bis 1,1 (nicht besser als kalt, 1,0)**, Adjungierte 0,02 bis 0,05. Ursache für den Bruch beim Zustand nicht untersucht [A] (weiche Leerstellen, deren Verschiebung bei kleinen Dichteänderungen springt?). Mögliche Folge: Startvektor extrapolieren, erwartet 1 bis 3 s je Iteration [A], nicht getestet.
 
 **Nicht gemessen:** weniger Ankerpaare (Konzeptfrage: ändert das Ergebnis), MTOP, zweistufig grob → fein, Mehrkern am aktuellen Stand (früher 8 bis 14 %). MMA ist mit 1,5 bis 2,3 s kein Hebel.
+
+## Schlanker Operator-Aufbau und Speichersägezahn im Produkt (08.11.2026)
+
+Auftrag: die zwei Hebel aus „Feinste Voxelgröße der Optimierung“ (03.11.2026) ins Produkt übernehmen, damit 0,8 mm
+läuft und 1 mm weniger Speicher braucht. Der Spike `spikes/feinste_voxel.py` bleibt unverändert; seine Schalter
+`--schlank` und `--gc` sind für das Produkt jetzt überflüssig (das Produkt tut beides selbst bzw. braucht `--gc`
+nicht mehr).
+
+### Was geändert ist
+
+- **Neu `src/strukturoptimierer/fem/zusammenbau.py`:** `nichtnullmuster` (reine Funktion) und `Zusammenbauer`.
+  Rechnet `indices`, `indptr`, `datamap`, `bcadd` geschlossen aus der Gitterstruktur, blockweise (Herleitung nur
+  dort, im Modulkopf). `__call__` rechnet wie pyMOTO 2.0.1 `AssembleGeneral.__call__` (Elementwerte, `np.add.at`
+  über `datamap`, Lagerdiagonale = größter Eintrag der Elementmatrix), daher bitgleich. pyMOTO wird **nicht**
+  gepatcht; es liefert weiter Gitter und `get_dofconnectivity`. Gegenüber dem Spike: `rang` per `cumsum` in int8
+  statt int64 (kleiner, Ergebnis gleich), Prüfung der Zuordnung (3·Knoten + Richtung, nur Nachbarknoten je
+  Element) und der Lagerliste (nicht leer, im Bereich, streng aufsteigend) mit deutschen Meldungen.
+- **`fem/operator.py`:** `FEOperator` benutzt den `Zusammenbauer` für beide Zusammenbauer (`_mit_lagern`, das
+  verzögerte `_ohne_lager`). Die Meldung bei leerer Lagerliste bleibt („mindestens einen gesperrten
+  Freiheitsgrad“), ohne den Verweis auf pyMOTO.
+- **Speichersägezahn, Ursache gefunden und behoben** (`fem/mehrgitter.py`): `v_zyklus` hatte eine innere rekursive
+  Funktion `stufe`. Sie hält sich über ihre Closure-Zelle selbst (Zyklus Funktion ↔ Zelle), und die Zelle für `h`
+  hängt daran -- damit blieb nach jedem Löser die ganze `Hierarchie` (feine Matrix, Grobmatrizen, Prolongationen,
+  Restriktionen) liegen, bis Pythons Garbage Collector der Generation 2 lief. Gefunden mit
+  `gc.set_debug(gc.DEBUG_SAVEALL)` nach jeder Iteration im Produktpfad bei 2 mm: je Iteration eine weitere
+  `Hierarchie` und 7 `csr_matrix` im Zyklusmüll. Behoben durch eine Funktion auf Modulebene `_v_stufe(h, nummer,
+  b, grad)`, Rechnung unverändert. Danach findet derselbe Test in den Iterationen 1 und 2 **0** unerreichbare
+  Objekte (vorher wachsend). **Kein `gc.collect()` im Produkt** -- nicht nötig, also keine Kosten.
+- **Tests:** `tests/test_fem_zusammenbau.py` (Bitgleichheit aller Felder und der Matrix gegen pyMOTO an sechs
+  Gittern 1×1×1 bis 12×9×8, mit und ohne Lager, orthotrop/isotrop, zwei Skalierungen; Lager am ersten/letzten
+  Freiheitsgrad; Blockgröße ohne Einfluss; Operator gegen pyMOTO-Referenz mit und ohne Lager; pyMOTO nach
+  Benutzung unverändert; Fehlermeldungen). `tests/test_speicher_zyklen.py` (mit abgeschaltetem GC: Hierarchie wird
+  über die Referenzzählung frei; `v_zyklus` hinterlässt keinen Zyklus; zwei Auswertungen der Funktionale mit
+  Mehrgitter, Festigkeit und Warmstart hinterlassen keine Matrizen, Hierarchien oder Objekte des Pakets im
+  Zyklusmüll). Gegenprobe: mit dem alten `mehrgitter.py` schlagen alle drei fehl.
+
+### Messung (Produktpfad, 4 Iterationen, `examples/.lauf_claude.yaml`, nur `voxelgroesse_mm` ersetzt)
+
+Messweise wie am 03.11. (`spikes/feinste_voxel.py` als Eltern-/Kindpaar, **ohne** `--schlank`/`--gc`),
+Speicherwache auf System > 21 GB gesenkt. Spitze = `peak_wset` des Kindprozesses. Grundlast heute 9,6 bis
+11,6 GB (03.11.: 7,8 bis 8,3 GB).
+
+| h [mm] | Fassung | Operator [s] | vor der Schleife [s] | Iteration [s] (1. / Mittel 2.–4.) | Spitze [GB] | Ausgang |
+|---:|---|---:|---:|---:|---:|---|
+| 1,0 | Produkt 03.11. (pyMOTO) | 17,9 | 36,6 | 23,7 / 20,8 | 14,18 | läuft, System 21,8 GB |
+| 1,0 | Spike schlank + gc 03.11. | – | – | 23,8 / 20,5 | 5,16 | läuft |
+| 1,0 | Spike schlank + gc heute (alter Stand im worktree) | 8,2 | 11,2 | 26,2 / 23,5 | 5,16 | läuft |
+| 1,0 | **Produkt neu** | **8,4** | **13,9** | **25,4 / 22,7** | **5,11** | läuft, System max. 14,6 GB |
+| 0,8 | Produkt 03.11. (pyMOTO) | – | – | – | > 14,59 | Abbruch im Operator |
+| 0,8 | Spike schlank + gc 03.11. | 15,1 | 60,2 | 53,9 / 47,8 | 9,74 | läuft |
+| 0,8 | **Produkt neu** | **16,0** | **24,5** | **59,4 / 52,8** | **9,63** | **läuft**, System max. 20,2 GB (vorher 11,6) |
+| 2,0 | Produkt alt (HEAD, worktree) | 2,6 | 5,6 | 2,8 / 2,7 | 2,45 | läuft |
+| 2,0 | **Produkt neu** | **1,2** | **4,5** | **3,0 / 2,4** | **1,13** | läuft |
+
+- **Bitgleich:** Die Nachgiebigkeit aller 4 Iterationen und das Endergebnis sind bei 2 mm gegen das alte Produkt
+  (HEAD, pyMOTO-Zusammenbau, ohne Schalter) und bei 1 mm gegen den alten Stand mit Spike-Schaltern
+  (`--schlank --gc`) bitgleich (`repr` der Gleitkommazahl gleich; 1 mm: 10,897442792332448 … 9,328137055532725,
+  Ende 8,993947149942596). 0,8 mm hat keine alte Gegenrechnung (die Rohdaten vom 03.11. sind verloren, das alte
+  Produkt läuft dort nicht).
+- Der Sägezahn ist weg: Arbeitssatz nach jeder Iteration bei 1 mm konstant 2,85 GB (alt mit `gc.collect()` nach
+  der Rückmeldung 4,08 GB), bei 2 mm 0,71 GB konstant (alt ohne Schalter 0,90 → 1,08 → 1,28 → 0,90 GB).
+- Iterationszeiten heute 5 bis 10 % über dem 03.11.; der alte Stand mit denselben Schaltern ist am selben Tag
+  genauso langsam (1 mm: 23,5 gegen 22,7 s). Die Abweichung liegt also an der Rechnerlast, nicht an der Änderung.
+- „vor der Schleife“ ist hier aus den Zeitstempeln gerechnet (Beginn der ersten Iteration minus Ende der Aufgabe);
+  ob die Spalte vom 03.11. genau dasselbe abgrenzt, ist nicht nachgeprüft [A]. Der Operator allein ist
+  vergleichbar (eigener Messpunkt): 1 mm 17,9 → 8,4 s.
+
+### Gemessen und angenommen
+
+Gemessen: alle Zahlen der Tabelle (je ein Lauf); Bitgleichheit bei 2 und 1 mm; Ursache des Sägezahns (Zyklusmüll
+vor und nach der Änderung, 2 mm); Bitgleichheit des Zusammenbauers an kleinen Gittern (Tests). [A]:
+
+- Bitgleichheit bei 0,8 mm ist aus der Bauart geschlossen (dieselbe Rechnung, an kleinen Gittern und bei 1/2 mm
+  geprüft), nicht gemessen.
+- Zyklusfreiheit nur für den Pfad geprüft, der in 3 Iterationen bei 2 mm läuft (Mehrgitter, Festigkeit,
+  Warmstart). Nicht durchlaufen: Rückfall auf AMG, robuste Formulierung b1n nach der Umschaltung, Nachrechnung,
+  Nachweis am Netz. Dort kann es weitere Zyklen geben.
+- Der Sägezahn über 150 Iterationen ist nicht gemessen; nach der Ursache sollte er nicht mehr auftreten.
+- Die Spitze bei 0,8 mm (9,63 GB) entsteht in den Iterationen; mit 11,6 GB Grundlast blieb das System bei
+  20,2 GB, also knapp unter der Wache. Mit mehr Grundlast wird 0,8 mm eng.
+
+### Durchsicht
+
+1. **Analyse.** Geändert: Zusammenbau des Operators (neues Modul), V-Zyklus ohne Closure. Gemessen siehe oben.
+   Nicht mehr unbesehen gültig: die Tabelle „Ergebnis im Produktpfad“ vom 03.11. (Spitze 14,18 GB, 0,8/0,9 mm
+   Abbruch) und Punkt 1 und 2 von „Was daraus folgt“ (umgesetzt); der Test-Docstring in
+   `test_fem_operator.py::test_der_zusammenbauer_ohne_lager_entsteht_erst_bei_bedarf` nennt noch die
+   pyMOTO-Zahlen (2212/1166 MB, 153.600 Elemente) -- als Begründung weiter richtig in der Richtung, die Zahlen sind
+   alt.
+2. **Aufräumen.** Kein toter Code im Produkt: `pym.AssembleGeneral` wird im Produkt nicht mehr aufgerufen, nur
+   noch in den Tests als Referenz. Der Spike behält seine Fassung (Messwerkzeug, Rohdaten vom 03.11.
+   nachvollziehbar); die Herleitung steht im Produkt nur in `fem/zusammenbau.py`.
+3. **Optimierung.** Gemessen vorher/nachher siehe Tabelle (Spitze 1 mm 14,18 → 5,11 GB, Operator 17,9 → 8,4 s).
+   Nicht angefasst, nur als mögliche nächste Stelle: `np.add.at` im Zusammenbau je Iteration (1,08 s bei 1 mm am
+   03.11.), `indices` und `datamap` in int32 (würde je Iteration die Umwandlung in SciPy sparen und `datamap`
+   halbieren) -- ohne eigene Messung keine Änderung.
+4. **Richtigkeit.** `python -m pytest`: 2756 bestanden, 1 übersprungen, Exit-Code 0 (8 min 5 s). `ruff check` und
+   `ruff format --check` über `src tests spikes` sauber. Durchsicht gegen die Quelle: `pymoto/modules/assembly.py`
+   (2.0.1, Methode „manual“, Lagerbehandlung `bc_inds`/`bcadd`, `__call__`) gelesen; Reihenfolge von `bcadd`
+   folgt der Lagerliste, `datamap` wird für Einträge mit gesperrter Zeile **oder** Spalte auf `bcadd[0]` gelenkt --
+   beides nachgebaut. Anders als pyMOTO verlangt der Zusammenbauer eine streng aufsteigende Lagerliste (der
+   Operator liefert sie mit `np.unique`).

@@ -564,20 +564,29 @@ def tschebyschow(
 
 def v_zyklus(h: Hierarchie, r: np.ndarray, grad: int) -> np.ndarray:
     """Ein V-Zyklus: z ~ A^-1 r. Symmetrisch, also als CG-Vorkonditionierer geeignet."""
-    unterste = len(h.matrizen) - 1
+    return _v_stufe(h, 0, r, grad)
 
-    def stufe(nummer: int, b: np.ndarray) -> np.ndarray:
-        if nummer == unterste:
-            return np.asarray(h.grob_lu.solve(b))  # type: ignore[attr-defined]
-        a = h.matrizen[nummer]
-        dinv = h.diagonalen_inv[nummer]
-        lmax = h.lambda_max[nummer]
-        x = tschebyschow(a, dinv, lmax, b, None, grad)
-        rest = b - a @ x
-        x = x + h.prolongationen[nummer] @ stufe(nummer + 1, h.restriktionen[nummer] @ rest)
-        return tschebyschow(a, dinv, lmax, b, x, grad)
 
-    return stufe(0, r)
+def _v_stufe(h: Hierarchie, nummer: int, b: np.ndarray, grad: int) -> np.ndarray:
+    """Stufe `nummer` des V-Zyklus, rekursiv bis zur groebsten.
+
+    **Bewusst eine Funktion auf Modulebene und keine innere.** Eine innere
+    rekursive Funktion haelt sich selbst ueber ihre Closure-Zelle -- ein
+    Referenzzyklus, und die Zelle fuer `h` haengt daran. So blieb nach jedem
+    Loeser die ganze Hierarchie (feine Matrix, Grobmatrizen, Uebertragungen;
+    bei 1 mm rund 1,2 GB) liegen, bis Pythons Garbage Collector der
+    Generation 2 lief: gemessen als Saegezahn der Speicherspitze 6,0 -> 9,5 GB
+    ueber die Iterationen (`docs/arbeitsstand.md`, "Speichersägezahn").
+    """
+    if nummer == len(h.matrizen) - 1:
+        return np.asarray(h.grob_lu.solve(b))  # type: ignore[attr-defined]
+    a = h.matrizen[nummer]
+    dinv = h.diagonalen_inv[nummer]
+    lmax = h.lambda_max[nummer]
+    x = tschebyschow(a, dinv, lmax, b, None, grad)
+    rest = b - a @ x
+    x = x + h.prolongationen[nummer] @ _v_stufe(h, nummer + 1, h.restriktionen[nummer] @ rest, grad)
+    return tschebyschow(a, dinv, lmax, b, x, grad)
 
 
 def pcg(
