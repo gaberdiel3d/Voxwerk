@@ -8837,3 +8837,24 @@ Zweiter Produktlauf (`rechne`, `examples\.lauf_claude.yaml`, 1 mm, 150 Iteration
 **Nachweis:** Im Lauf selbst scheiterte der iterative Löser einmal ("0 von 500 Schritten, Residuum 7,9e+02"). **Nicht reproduziert:** Fünf weitere Rechnungen am selben Ergebnis (vier einzeln, eine über `fortsetze` im Produktpfad) liefen sauber: 125 bis 146 Iterationen, Restresiduum unter 1e-8, Auslastung 0,0513 bis 0,0526, 311 bis 392 s, Prozessspitze 9,7 bis 10,1 GB. Im Produktpfad: Nachgiebigkeit 9,345 -> 9,598 N*mm (+2,71 %), Auslastung 0,05114 -> 0,05168 (+1,07 %), Bericht mit b1n-Abschnitt und Löserzeile. Ursache des einen Fehlers offen [A]: ungünstiges fTetWild-Netz (nicht deterministisch) wahrscheinlicher als der Aufruf; 0 Schritte bei Residuum 793 deutet auf eine unbrauchbare Matrix oder Eingabe. Das Netz des Fehlschlags wurde nicht gesichert. Vorschlag (nicht umgesetzt): bei Nichtkonvergenz Netz und Matrixkennzahlen (Zusammenhangskomponenten) mit in die Meldung nehmen.
 
 **Feinste Voxelgröße:** unverändert aus dem Abschnitt vom 03.11.2026 (Produkt 1,0 mm; mit den Spike-Schaltern `--schlank --gc` 0,8 mm; 0,6 mm scheitert). Alle Voxel sind gleich große Würfel, eine Voxelkante für x, y, z.
+
+## Geschwindigkeit der Iteration: Profil, Brücke aus, Glätter, Warmstart (07.11.2026)
+
+Spike `spikes/iteration_profil.py` (Produktpfad, 1 mm, 270.525 Variablen, Checkpoint des zweiten Produktlaufs). **Die Messung war bis heute lückenhaft:** Sie umhüllte nur `AmgLoeser`, das Produkt rechnet mit `MehrgitterLoeser`; Lösen und Krylov standen auf 0,00 und die Löserzeit steckte im „Rest“. Behoben (Umhüllung von `MehrgitterLoeser`, dazu Anfangsresiduum je Lösung und `--grad`).
+
+| je Iteration | Anlauf (p 1, β 1) | späte Phase (p 3, β 16) |
+|---|---:|---:|
+| gesamt | 21,4 s | 26,8 s (25 bis 30, steigend) |
+| Überhangfilter rückwärts / vorwärts | 7,3 / 2,2 s | 7,6 / 2,0 s |
+| Mehrgitter-Aufbau | 2,8 s | 2,9 s |
+| Lösen Zustand (CG-Schritte) | 3,5 s (6) | 7,9 s (13,5) |
+| Lösen Adjungierte (CG-Schritte) | 2,5 s (4,2) | 2,5 s (4) |
+| MMA | 1,5 s | 2,3 s |
+
+**Brücke aus** (`bruecken_laenge_mm: 0`, Winkel 45°): Anlauf 13,0 s (−39 %); Kette vorwärts 0,09 s, rückwärts 0,22 s. Späte Phase nicht gemessen (der Checkpoint gehört zur Konfiguration), erwartet rund −9 s [A]. **Überhangfilter ganz aus gibt es nicht:** 90° wird von `darstellbare_winkel` abgelehnt, die Konfiguration warnt nur „Filter aus“. Das wäre der vorgemerkte Haken (später, Nutzer 07.11.2026). Der Gewinn über „Brücke aus“ hinaus wäre rund 0,3 s.
+
+**Glättergrad** (`TSCHEBYSCHOW_GRAD`, späte Phase, 3 Iterationen): Grad 2: 15,7 Schritte, Lösen Zustand 6,8 s, Iteration 26,1 s; **Grad 3 (heute): 13,5 / 7,9 s / 26,8 s**; Grad 4: 12,3 / 10,4 s / 30,3 s; Grad 5: 11,0 / 10,1 s / 29,3 s. Mehr Glättung spart Schritte, aber nicht Zeit; kein Hebel, heutiger Wert bleibt.
+
+**Warmstart:** Anfangsresiduum ||b − A x0|| / ||b||. Anlauf: Zustand 0,5 → 0,19, Adjungierte 0,67 → 0,24. Späte Phase: **Zustand 0,86 bis 1,1 (nicht besser als kalt, 1,0)**, Adjungierte 0,02 bis 0,05. Ursache für den Bruch beim Zustand nicht untersucht [A] (weiche Leerstellen, deren Verschiebung bei kleinen Dichteänderungen springt?). Mögliche Folge: Startvektor extrapolieren, erwartet 1 bis 3 s je Iteration [A], nicht getestet.
+
+**Nicht gemessen:** weniger Ankerpaare (Konzeptfrage: ändert das Ergebnis), MTOP, zweistufig grob → fein, Mehrkern am aktuellen Stand (früher 8 bis 14 %). MMA ist mit 1,5 bis 2,3 s kein Hebel.

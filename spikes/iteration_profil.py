@@ -44,6 +44,9 @@ import numpy as np
 ZEITEN: dict[str, float] = defaultdict(float)
 AUFRUFE: dict[str, int] = defaultdict(int)
 KRYLOV: dict[str, list[int]] = defaultdict(list)
+# Je Loesung des Mehrgitters: (Phase, Anfangsresiduum ||b - A x0|| / ||b||, Toleranz).
+# Das Anfangsresiduum sagt, wie gut der Warmstart passt (kalt: 1,0).
+ANFANG: list[tuple[str, float, float]] = []
 # Ob gerade die Festigkeitsbedingung rechnet -- dann ist eine Loesung die
 # Adjungierte und keine Zustandsloesung.
 PHASE = {"name": "Zustand"}
@@ -179,6 +182,23 @@ def messpunkte_setzen() -> None:
     _umhuellen(loeser_modul.AmgLoeser, "__init__", "AMG Aufbau")
     _umhuellen(loeser_modul.AmgLoeser, "solve", phase("Loesen"), danach=krylov_merken)
     _umhuellen(MultilevelSolver, "solve", phase("Krylov"))
+    # Das Produkt rechnet mit dem eigenen Mehrgitter (`fem/mehrgitter.py`), nicht
+    # mit `AmgLoeser`: ohne diese Zeilen stehen Loesen und Krylov auf 0 und die
+    # Loeserzeit verschwindet im "Rest" (Fehler der Messung vom 07.11.2026).
+    from strukturoptimierer.fem import mehrgitter as mehrgitter_modul
+
+    _umhuellen(mehrgitter_modul.MehrgitterLoeser, "__init__", "AMG Aufbau")
+    pcg_roh = mehrgitter_modul.pcg
+
+    def pcg_mit_anfang(a, b, m, x0, toleranz, maxit):  # noqa: ANN001, ANN202
+        norm_b = float(np.linalg.norm(b))
+        r0 = 1.0 if x0 is None else float(np.linalg.norm(b - a @ x0)) / norm_b
+        ANFANG.append((PHASE["name"], r0, float(toleranz)))
+        return pcg_roh(a, b, m, x0, toleranz, maxit)
+
+    UMHUELLT.append((mehrgitter_modul, "pcg", pcg_roh))
+    mehrgitter_modul.pcg = pcg_mit_anfang
+    _umhuellen(mehrgitter_modul.MehrgitterLoeser, "solve", phase("Loesen"), danach=krylov_merken)
     _umhuellen(funktionale_modul, "nachgiebigkeit_aus_loesungen", "Nachgiebigkeit+Ableitung")
     _umhuellen(FEOperator, "elementenergie", phase("Elementenergie"))
 
@@ -198,6 +218,7 @@ def _zuruecksetzen() -> None:
     ZEITEN.clear()
     AUFRUFE.clear()
     KRYLOV.clear()
+    ANFANG.clear()
     PHASE["name"] = "Zustand"
 
 
@@ -258,7 +279,10 @@ def ein_lauf(
         print(
             f"    Iteration {zeile.iteration}: {zeile.sekunden:.2f} s, p = "
             f"{zeile.strafexponent}, beta = {zeile.beta}, c = {zeile.nachgiebigkeit:.4f}, "
-            f"Krylov {dict(KRYLOV)}",
+            f"Krylov {dict(KRYLOV)}, Anfangsresiduum "
+            + ", ".join(
+                f"{ph.split()[0] if ph else '?'} {r0:.1e} (tol {t:.0e})" for ph, r0, t in ANFANG
+            ),
             flush=True,
         )
         _zuruecksetzen()
@@ -435,7 +459,15 @@ def main() -> int:
     parser.add_argument("--ausgabe", type=Path, required=True)
     parser.add_argument("--zustand", choices=("a", "b", "beide"), default="beide")
     parser.add_argument("--iterationen", type=int, default=7)
+    parser.add_argument(
+        "--grad", type=int, default=None, help="TSCHEBYSCHOW_GRAD ueberschreiben (nur Messung)"
+    )
     args = parser.parse_args()
+    if args.grad is not None:
+        from strukturoptimierer.fem import mehrgitter as _mg
+
+        _mg.TSCHEBYSCHOW_GRAD = args.grad
+        print(f"TSCHEBYSCHOW_GRAD auf {args.grad} gesetzt (nur diese Messung)", flush=True)
     if args.iterationen < 2:
         raise ValueError("Es braucht mindestens zwei Iterationen -- die erste wird verworfen.")
     if not args.konfig.is_file():
