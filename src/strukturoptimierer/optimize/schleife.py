@@ -30,6 +30,13 @@ from strukturoptimierer.optimize.optimierer import (
     OcOptimierer,
     Optimierer,
 )
+from strukturoptimierer.optimize.robust import (
+    PHASE_ROBUST,
+    PHASE_VOR,
+    RobusteFormulierung,
+    RobusterAbschluss,
+    Umschaltzustand,
+)
 
 
 @dataclass(frozen=True)
@@ -105,6 +112,24 @@ class Konstanten:
     beta_faktor: float = 2.0
     beta_alle: int = 25
 
+    # **Reduziert robuste Formulierung b1n** (Konzept, "Mindestgroesse";
+    # Entscheidungen des Nutzers vom 03., 04. und 07.11.2026). Die Schleife
+    # schaltet um, sobald p und beta diese Stufe erreicht haben und der
+    # Grauanteil der vorigen Iteration (wie in `verlauf.jsonl`) hoechstens
+    # `umschalt_grauanteil` betraegt [A]: gestuetzt auf einen Messpunkt am
+    # Beispielbauteil bei 1 mm (Umschaltung bei Iteration 50, Grauanteil
+    # 0,283). Danach c und Versagensindex am erodierten Entwurf
+    # (`eta_erodiert`), Volumen am dilatierten ohne Ueberhangfilter
+    # (`eta_dilatiert`) gegen V*_dil nach Fernandez u. a. 2020, Gl. 13, alle
+    # `schranke_alle` Iterationen nachgefuehrt. Herleitung und Ablauf in
+    # `optimize/robust.py`.
+    umschalt_strafexponent: float = 3.0
+    umschalt_beta: float = 4.0
+    umschalt_grauanteil: float = 0.30
+    eta_erodiert: float = 0.75
+    eta_dilatiert: float = 0.25
+    schranke_alle: int = 10
+
     def __post_init__(self) -> None:
         if self.max_iterationen < 1:
             raise ValueError(
@@ -124,6 +149,26 @@ class Konstanten:
             )
         if self.beta_faktor <= 1.0 or self.beta_alle < 1:
             raise ValueError("Die Stufen von beta müssen größer als eins sein.")
+        if not 0.0 < self.umschalt_grauanteil <= 1.0:
+            raise ValueError(
+                "Die Grauanteilsschwelle der Umschaltung muss in (0, 1] liegen, angegeben ist "
+                f"{self.umschalt_grauanteil}."
+            )
+        if not self.umschalt_strafexponent > 0.0 or not self.umschalt_beta > 0.0:
+            raise ValueError(
+                "Strafexponent und beta der Umschaltung müssen positiv sein, angegeben sind "
+                f"{self.umschalt_strafexponent} und {self.umschalt_beta}."
+            )
+        if not 0.0 < self.eta_dilatiert < 0.5 < self.eta_erodiert < 1.0:
+            raise ValueError(
+                "Für die robuste Formulierung muss 0 < eta_dilatiert < 0,5 < eta_erodiert < 1 "
+                f"gelten, angegeben sind {self.eta_dilatiert} und {self.eta_erodiert}."
+            )
+        if self.schranke_alle < 1:
+            raise ValueError(
+                "Die Schranke V*_dil muss mindestens jede Iteration nachgeführt werden, "
+                f"angegeben ist alle {self.schranke_alle}."
+            )
 
     def strafexponent(self, iteration: int) -> float:
         """p in dieser Iteration."""
@@ -207,9 +252,31 @@ class Protokollzeile:
     rueckfaelle_zustand_bisher: int | None = None
     rueckfaelle_adjungiert_bisher: int | None = None
 
+    # **Die reduziert robuste Formulierung** (`optimize/robust.py`). Nur in
+    # Laeufen, die umschalten koennen; sonst `None` und nicht im JSON, damit
+    # ein Lauf ohne sie dieselbe Datei schreibt wie vorher. Bedeutung:
+    #
+    # * `phase`: "v0" vor der Umschaltung, "b1n" danach.
+    # * `v_dil`: Volumen am dilatierten Entwurf ohne Ueberhangfilter, das
+    #   die Volumenbedingung haelt (nur b1n); `volumenanteil` bleibt das
+    #   Volumen des gedruckten Entwurfs, `nachgiebigkeit` ist ab b1n die am
+    #   **erodierten** Entwurf.
+    # * `schranke_dil`: die Schranke V*_dil dieser Iteration (nur b1n).
+    phase: str | None = None
+    v_dil: float | None = None
+    schranke_dil: float | None = None
+
     def als_json(self) -> str:
         """Die Zeile als JSON, wie sie in `verlauf.jsonl` steht."""
-        return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
+        daten = asdict(self)
+        for name in _NUR_MIT_UMSCHALTUNG:
+            if daten[name] is None:
+                del daten[name]
+        return json.dumps(daten, ensure_ascii=False, sort_keys=True)
+
+
+# Die Felder der Protokollzeile, die ohne Umschaltung nicht im JSON stehen.
+_NUR_MIT_UMSCHALTUNG = ("phase", "v_dil", "schranke_dil")
 
 
 def loeserfelder(loesungen: Sequence[Loesungsbericht]) -> dict[str, Any]:
@@ -284,6 +351,15 @@ class Ergebnis:
     # in der letzten Protokollzeile; `None` heisst unbekannt.
     rueckfaelle_bisher: tuple[int, int] | None = None
 
+    # **Die reduziert robuste Formulierung**, `None` in einem Lauf ohne sie.
+    # `umschaltung` ist der Zustand am Ende (ob, wann, womit umgeschaltet
+    # wurde); `robust` die Zahlen nach b1n, `None` ohne Umschaltung. Nach der
+    # Umschaltung gilt: `nachgiebigkeit` ist die des **gedruckten** (mittleren)
+    # Entwurfs, eigens am Ende geloest; `festigkeit` die am erodierten Entwurf,
+    # die die Schleife gehalten hat; `volumenanteil` das gedruckte Volumen.
+    umschaltung: Umschaltzustand | None = None
+    robust: RobusterAbschluss | None = None
+
 
 # Vorsilbe fuer die Felder des Optimiererzustands in der Datei. Ohne sie waere
 # ein Feld namens "x" oder "bezug" im Zustand nicht von den eigenen Feldern zu
@@ -294,6 +370,9 @@ ZUSTAND_VORSILBE = "opt_"
 # mit dem Optimiererzustand mischen -- der haengt an den Entwurfsvariablen,
 # diese an den Freiheitsgraden.
 WARMSTART_VORSILBE = "warm_"
+
+# Der Zustand der Umschaltung auf b1n im Checkpoint (`Umschaltzustand`).
+UMSCHALTUNG_VORSILBE = "umschaltung_"
 
 
 class Checkpoint(NamedTuple):
@@ -332,6 +411,15 @@ class Checkpoint(NamedTuple):
     als unbekannt ins Protokoll, statt still bei null anzufangen.
     """
 
+    umschaltung: Umschaltzustand | None = None
+    """Der Zustand der Umschaltung auf b1n (`optimize/robust.py`), oder `None`.
+
+    `None` bei einem Lauf ohne die robuste Formulierung oder einer älteren
+    Datei. Er gehört aus demselben Grund hierher wie die Normierungen: Ohne
+    ihn wüsste die Fortsetzung weder, ob umgeschaltet ist, noch den
+    Grauanteil der letzten Iteration, die Schranke V*_dil oder ihren Takt.
+    """
+
     def passt_zu(self, kennung: dict[str, str]) -> list[str]:
         """Welche Angaben der Kennung nicht uebereinstimmen.
 
@@ -357,6 +445,7 @@ def schreibe_checkpoint(
     normierungen: np.ndarray | None = None,
     warmstart: Warmstart | None = None,
     rueckfaelle_bisher: tuple[int, int] | None = None,
+    umschaltung: Umschaltzustand | None = None,
 ) -> None:
     """Legt den Zustand ab, aus dem ein Lauf fortgesetzt werden kann.
 
@@ -398,6 +487,10 @@ def schreibe_checkpoint(
 
     **Die Summe der Loeser-Rueckfaelle** gehoert nicht zur Rechnung, aber zum
     Verlaufsprotokoll: Ohne sie finge die Fortsetzung dort wieder bei null an.
+
+    **Der Zustand der Umschaltung auf b1n** gehoert zur Rechnung: ob und wann
+    umgeschaltet ist, der Grauanteil der letzten Iteration (das Kriterium der
+    naechsten), V*_dil und der Zaehler ihres Takts.
     """
     pfad = Path(datei)
     pfad.parent.mkdir(parents=True, exist_ok=True)
@@ -413,6 +506,10 @@ def schreibe_checkpoint(
         )
     if rueckfaelle_bisher is not None:
         felder["rueckfaelle_bisher"] = np.asarray(rueckfaelle_bisher, dtype=np.int64)
+    if umschaltung is not None:
+        felder.update(
+            {f"{UMSCHALTUNG_VORSILBE}{name}": w for name, w in umschaltung.als_felder().items()}
+        )
     np.savez(
         pfad,
         x=np.asarray(x, dtype=np.float64),
@@ -459,6 +556,11 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
             if "rueckfaelle_bisher" in daten.files
             else None
         )
+        umschaltung = {
+            name[len(UMSCHALTUNG_VORSILBE) :]: np.array(daten[name])
+            for name in daten.files
+            if name.startswith(UMSCHALTUNG_VORSILBE)
+        }
         return Checkpoint(
             x=np.array(daten["x"], dtype=np.float64),
             iteration=int(daten["iteration"]),
@@ -468,6 +570,7 @@ def lies_checkpoint(datei: Path | str) -> Checkpoint:
             warmstart=Warmstart.aus_feldern(warm) if warm else None,
             normierungen=normierungen,
             rueckfaelle_bisher=rueckfaelle,  # type: ignore[arg-type]
+            umschaltung=Umschaltzustand.aus_feldern(umschaltung) if umschaltung else None,
         )
 
 
@@ -533,6 +636,10 @@ def nebenbedingungen(
 
     Als eigene Funktion und nicht in der Schleife: Dort waere sie nur ueber
     einen ganzen Lauf pruefbar, hier in Millisekunden.
+
+    **Nach der Umschaltung auf b1n** traegt `werte.volumenschranke` die
+    Schranke V*_dil des dilatierten Volumens; normiert wird dann auf sie
+    statt auf den Zielanteil (`V_dil/V*_dil - 1`).
     """
     if not np.isfinite(ziel_volumenanteil) or not 0.0 < ziel_volumenanteil <= 1.0:
         raise ValueError(
@@ -544,8 +651,13 @@ def nebenbedingungen(
             f"Es gibt {len(werte.festigkeit)} Festigkeitswerte, aber "
             f"{len(werte.d_festigkeit)} Ableitungen."
         )
-    g = [werte.volumenanteil / ziel_volumenanteil - 1.0]
-    dg = [werte.d_volumenanteil / ziel_volumenanteil]
+    schranke = ziel_volumenanteil
+    if werte.volumenschranke is not None:
+        schranke = float(werte.volumenschranke)
+        if not math.isfinite(schranke) or not schranke > 0.0:
+            raise ValueError(f"Die Volumenschranke muss positiv sein, angegeben ist {schranke}.")
+    g = [werte.volumenanteil / schranke - 1.0]
+    dg = [werte.d_volumenanteil / schranke]
     for bedingung, ableitung in zip(werte.festigkeit, werte.d_festigkeit, strict=True):
         g.append(bedingung.wert - 1.0)
         dg.append(ableitung)
@@ -745,6 +857,7 @@ def optimiere(
     kennung: dict[str, str] | None = None,
     rueckmeldung: Callable[[Protokollzeile], None] | None = None,
     rueckfaelle_bisher: tuple[int, int] | None = None,
+    umschaltung: RobusteFormulierung | None = None,
 ) -> Ergebnis:
     """Faehrt die SIMP-Schleife bis zur festen Iterationsgrenze.
 
@@ -771,6 +884,12 @@ def optimiere(
             (Zustand, Adjungierte) aus dem Checkpoint. Ohne Angabe beginnt ein
             frischer Lauf bei (0, 0); eine Fortsetzung schreibt die Summen dann
             als unbekannt (`null`) ins Protokoll.
+        umschaltung: Die reduziert robuste Formulierung b1n samt Zustand der
+            Umschaltung (`optimize/robust.py`), gebaut zu **diesen**
+            Funktionalen, diesem Ziel und diesen Konstanten. Ohne Angabe
+            rechnet die Schleife wie vor ihrem Einbau. Vor jeder Iteration
+            wird das Kriterium geprueft; ab der Umschaltung wertet sie
+            `umschaltung.auswerten` statt `funktionale.auswerten` aus.
     """
     k = konstanten if konstanten is not None else Konstanten()
     bisher = _pruefe_rueckfaelle_bisher(rueckfaelle_bisher, erste_iteration)
@@ -780,6 +899,8 @@ def optimiere(
             f"{ziel_volumenanteil}."
         )
     treiber = _baue_optimierer(optimierer, funktionale, ziel_volumenanteil, k)
+    if umschaltung is not None:
+        _pruefe_umschaltung_passt(umschaltung, treiber, funktionale, ziel_volumenanteil, k)
     if optimiererzustand:
         # **Vor dem ersten Schritt, nicht danach.** Der Zustand ist die
         # Vorgeschichte, aus der MMA seine Asymptoten bildet; spaeter
@@ -838,7 +959,16 @@ def optimiere(
             if projektion is not None:
                 projektion.beta = k.beta(iteration)
 
-            werte = funktionale.auswerten(x, strafexponent=p)
+            # Die Umschaltung entscheidet **vor** der Auswertung, mit dem
+            # Grauanteil der vorigen Iteration: eine FE-Loesung je Iteration.
+            robust = umschaltung is not None and umschaltung.pruefe_umschaltung(iteration)
+            if robust:
+                assert umschaltung is not None
+                werte = umschaltung.auswerten(x, strafexponent=p)
+            else:
+                werte = funktionale.auswerten(x, strafexponent=p)
+            if umschaltung is not None:
+                umschaltung.merke_grauanteil(werte.grauanteil)
             if bezug is None:
                 # Konzept: "Zielfunktion auf den Startwert normiert (c/c0)".
                 bezug = werte.nachgiebigkeit if werte.nachgiebigkeit > 0.0 else 1.0
@@ -865,10 +995,15 @@ def optimiere(
                     bisher[0] + angaben["rueckfaelle_zustand"],
                     bisher[1] + angaben["rueckfaelle_adjungiert"],
                 )
+            if umschaltung is not None:
+                angaben["phase"] = PHASE_ROBUST if robust else PHASE_VOR
+                if robust:
+                    angaben["v_dil"] = werte.volumenanteil
+                    angaben["schranke_dil"] = werte.volumenschranke
             zeile = Protokollzeile(
                 iteration=iteration,
                 nachgiebigkeit=werte.nachgiebigkeit,
-                volumenanteil=werte.volumenanteil,
+                volumenanteil=werte.gedrucktes_volumen,
                 grauanteil=werte.grauanteil,
                 aenderung=aenderung,
                 aenderung_rms=aenderung_rms,
@@ -896,6 +1031,7 @@ def optimiere(
                     _normierungen_von(funktionale),
                     funktionale.warmstart,
                     bisher,
+                    None if umschaltung is None else umschaltung.zustand,
                 )
 
     finally:
@@ -913,6 +1049,7 @@ def optimiere(
             _normierungen_von(funktionale),
             funktionale.warmstart,
             bisher,
+            None if umschaltung is None else umschaltung.zustand,
         )
 
     # Der zurueckgegebene Zustand gehoert zum letzten Entwurf, nicht zum
@@ -929,13 +1066,27 @@ def optimiere(
     letzte = erste_iteration + max(geschafft - 1, 0)
     if projektion is not None:
         projektion.beta = k.beta(letzte)
-    werte = funktionale.auswerten(x, strafexponent=k.strafexponent(letzte), nachfuehren=False)
+    #
+    # **Nach der Umschaltung** ist das die Auswertung nach b1n: `G` am
+    # erodierten Entwurf ist das, was MMA gehalten hat, und daran entscheidet
+    # `optimize/ablauf.py`. Die Nachgiebigkeit des Ergebnisses ist dagegen die
+    # des gedruckten Entwurfs -- mit ihr rechnen Bericht und Nachweis --, und
+    # dafuer kostet `abschluss` eine FE-Loesung mehr.
+    p_letzte = k.strafexponent(letzte)
+    abschluss = None
+    if umschaltung is not None and umschaltung.zustand.umgeschaltet:
+        werte = umschaltung.auswerten(x, strafexponent=p_letzte, nachfuehren=False)
+        abschluss = umschaltung.abschluss(x, p_letzte, werte)
+        nachgiebigkeit = abschluss.nachgiebigkeit_gedruckt
+    else:
+        werte = funktionale.auswerten(x, strafexponent=p_letzte, nachfuehren=False)
+        nachgiebigkeit = werte.nachgiebigkeit
 
     return Ergebnis(
         x=x,
         dichte=werte.dichte,
-        nachgiebigkeit=werte.nachgiebigkeit,
-        volumenanteil=werte.volumenanteil,
+        nachgiebigkeit=nachgiebigkeit,
+        volumenanteil=werte.gedrucktes_volumen,
         grauanteil=werte.grauanteil,
         iterationen=geschafft,
         abbruchgrund=abbruchgrund,
@@ -945,4 +1096,39 @@ def optimiere(
         optimiererzustand=treiber.zustand(),
         festigkeit=werte.festigkeit,
         rueckfaelle_bisher=bisher,
+        umschaltung=None if umschaltung is None else umschaltung.zustand,
+        robust=abschluss,
     )
+
+
+def _pruefe_umschaltung_passt(
+    umschaltung: RobusteFormulierung,
+    treiber: Optimierer,
+    funktionale: Funktionale,
+    ziel: float,
+    k: Konstanten,
+) -> None:
+    """Die robuste Formulierung muss zu diesem Lauf gehoeren.
+
+    Sie teilt Kette, Operator und Bedingungen mit den Funktionalen und
+    rechnet Gl. 13 mit ihrem Ziel und ihren Konstanten. Gehoert sie zu einem
+    anderen Lauf, waere das ein still falsches Ergebnis.
+    """
+    if isinstance(treiber, OcOptimierer):
+        raise ValueError(
+            "Die reduziert robuste Formulierung (b1n) braucht MMA: Ihre Volumenbedingung "
+            "hängt am dilatierten Entwurf und an der Schranke V*_dil, die OC-Bisektion "
+            "kennt nur das Volumen der Kette."
+        )
+    if umschaltung.funktionale is not funktionale:
+        raise ValueError("Die robuste Formulierung gehört zu anderen Funktionalen als der Lauf.")
+    if umschaltung.ziel != float(ziel):
+        raise ValueError(
+            f"Die robuste Formulierung rechnet mit dem Ziel {umschaltung.ziel}, der Lauf mit "
+            f"{ziel}."
+        )
+    if umschaltung.konstanten != k:
+        raise ValueError(
+            "Die robuste Formulierung wurde mit anderen Konstanten gebaut als der Lauf; "
+            "Umschaltstufe, Schwellen und Takt müssen dieselben sein."
+        )

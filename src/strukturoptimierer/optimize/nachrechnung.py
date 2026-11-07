@@ -550,6 +550,7 @@ def baue_laeufer(
     verfahren: str = "automatisch",
     mit_festigkeit: bool = True,
     iterationen_je_durchlauf: int | None = None,
+    mindestgroesse_robust: bool = True,
 ) -> Durchlaeufer:
     """Ein Laeufer, der wirklich rechnet -- mit Warmstart.
 
@@ -574,6 +575,9 @@ def baue_laeufer(
             einhalten, und ohne die Bedingung haengt das allein am Volumen.
         iterationen_je_durchlauf: Wie viele Iterationen ein Durchlauf
             zusaetzlich bekommt. `None` nimmt `konstanten.max_iterationen`.
+        mindestgroesse_robust: Ob die Durchlaeufe auf b1n umschalten koennen,
+            wie der Lauf in `rechne_projekt`. Voreingestellt **an**: Die
+            Nachrechnung gehoert zum Produkt.
     """
     from dataclasses import replace as _replace
 
@@ -589,6 +593,11 @@ def baue_laeufer(
 
     def laeufer(aufgabe: Aufgabe, warmstart: Any) -> Durchlauf:
         ab = int(warmstart.iterationen)
+        # **Die Umschaltung auf b1n wandert mit**, damit ein umgeschalteter
+        # Lauf nicht still in die Kette ohne b1n zurueckfaellt. Die Schranke
+        # V*_dil gehoert aber zum alten Ziel; sie wird beim ersten Aufruf nach
+        # Gl. 13 mit dem neuen gesetzt (`Umschaltzustand.neue_schranke`).
+        umschaltung = getattr(warmstart, "umschaltung", None)
         lauf = fuehre_lauf_aus(
             aufgabe,
             konstanten=_replace(k, max_iterationen=ab + zusatz),
@@ -598,6 +607,8 @@ def baue_laeufer(
             erste_iteration=ab,
             bezug=warmstart.bezug,
             optimiererzustand=warmstart.optimiererzustand,
+            mindestgroesse_robust=mindestgroesse_robust,
+            umschaltung=None if umschaltung is None else umschaltung.neue_schranke(),
         )
         return beurteile(aufgabe, lauf.ergebnis)
 

@@ -53,6 +53,8 @@ from strukturoptimierer.optimize.nachrechnung import (
     rechne_nach,
 )
 from strukturoptimierer.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
+from strukturoptimierer.optimize.robust import interne_konstanten as interne_konstanten_von_b1n
+from strukturoptimierer.optimize.robust import kennung as kennung_von_b1n
 from strukturoptimierer.optimize.schleife import Protokollzeile
 from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
 from strukturoptimierer.report import (
@@ -520,6 +522,11 @@ def rechne_projekt(
     _zeige_aufbau(aufbau, melde)
     aufgabe = aufbau.aufgabe
     kennung = _kennung(pfad, aufbau, konfiguration)
+    konstanten = Konstanten() if iterationen is None else Konstanten(max_iterationen=iterationen)
+    # **Die Umschaltung auf b1n gehoert zur Aufgabe des Laufs**: Ein Checkpoint
+    # mit anderen Umschaltwerten traegt einen Zustand, der hier nicht gilt.
+    # Aeltere Dateien ohne diese Angabe gelten nicht als abweichend.
+    kennung["mindestgroesse"] = kennung_von_b1n(konstanten)
 
     if fortsetzung is not None:
         # **Lieber abbrechen als still weiterrechnen.** Ein Checkpoint aus
@@ -537,8 +544,12 @@ def rechne_projekt(
                 "  Hinweis:       Der Checkpoint trägt keinen Optimiererzustand (ältere "
                 "Datei). Der Lauf setzt fort, aber nicht bitgenau."
             )
-
-    konstanten = Konstanten() if iterationen is None else Konstanten(max_iterationen=iterationen)
+        if fortsetzung.umschaltung is None and fortsetzung.iteration > 0:
+            melde(
+                "  Hinweis:       Der Checkpoint trägt keinen Zustand der Umschaltung auf "
+                "b1n (ältere Datei). Der Grauanteil der letzten Iteration ist unbekannt; "
+                "umgeschaltet werden kann erst ab der zweiten Iteration der Fortsetzung."
+            )
 
     # **Vor dem Lauf, nicht danach.** Das Konzept verlangt, dass die
     # Pruefansicht mit dem Ergebnis gespeichert wird. Geschrieben wird sie
@@ -591,12 +602,16 @@ def rechne_projekt(
             warmstartvektoren=None if fortsetzung is None else fortsetzung.warmstart,
             # Nur fuer das Verlaufsprotokoll: die Summe der Loeser-Rueckfaelle.
             rueckfaelle_bisher=None if fortsetzung is None else fortsetzung.rueckfaelle_bisher,
+            # Ob und wann auf b1n umgeschaltet war, samt Schranke und Takt.
+            umschaltung=None if fortsetzung is None else fortsetzung.umschaltung,
             # Nur mit Bedingung: Ein unbeschraenkter Lauf hat keine, und die
             # Normierungen eines Checkpoints wuerden dann nicht passen.
             normierungen=(
                 fortsetzung.normierungen if mit_festigkeit and fortsetzung is not None else None
             ),
             mit_festigkeit=mit_festigkeit,
+            # Konzept, "Mindestgroesse": reduziert robuste Formulierung b1n.
+            mindestgroesse_robust=True,
         )
 
     ablauf = fuehre_festigkeitslauf_aus(_laufe)
@@ -641,6 +656,17 @@ def rechne_projekt(
     # prueft weder Volumen noch Festigkeit; beide stehen deshalb hier.
     zulaessig = zulaessigkeit(lauf)
     melde(f"  {zulaessig.als_text()}")
+    # **Ob b1n eingeschaltet war**, immer gesagt -- auch und gerade, wenn nicht.
+    umschaltung = ergebnis.umschaltung
+    umschalttext = umschaltung.meldung(konstanten) if umschaltung is not None else None
+    if umschalttext is not None:
+        melde(f"  {umschalttext}")
+    if ergebnis.robust is not None:
+        melde(
+            f"  b1n am Ende: V_dil {ergebnis.robust.v_dil:.4f} ohne, "
+            f"{ergebnis.robust.v_dil_exakt:.4f} mit Überhangfilter "
+            f"({ergebnis.robust.abweichung_v_dil:+.2%}), V*_dil {ergebnis.robust.schranke_dil:.4f}"
+        )
 
     # --- Ausgaben ------------------------------------------------------- #
     # **Nachbearbeitung nach dem Konzept**, Abschnitt "Nachbearbeitung":
@@ -652,6 +678,8 @@ def rechne_projekt(
     melde("\nNachbearbeitung ...")
     warnungen = list(lauf.warnungen)
     warnungen.extend(zulaessig.warnungen)
+    if umschaltung is not None and not umschaltung.umgeschaltet and umschalttext is not None:
+        warnungen.append(umschalttext)
     fertig = fertiges_netz(
         ergebnis.dichte,
         aufgabe,
@@ -906,7 +934,12 @@ def rechne_projekt(
             # Die Konstanten des Nachweises und der Warnung vor einer Auswahl
             # neben dem Netz, mit Bedeutung; gelesen aus `validation.am_netz`.
             **interne_konstanten_des_nachweises(aufgabe.gitter.h_mm),
+            # Die Konstanten der reduziert robusten Formulierung b1n.
+            **interne_konstanten_von_b1n(konstanten),
         },
+        umschaltung=umschaltung,
+        umschalttext=umschalttext,
+        robust=ergebnis.robust,
         massen={
             "Zielmasse": aufgabe.zielmasse_t(),
             "erreichte Masse": lauf.erreichte_masse_t,

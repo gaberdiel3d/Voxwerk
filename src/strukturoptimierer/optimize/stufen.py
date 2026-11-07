@@ -21,6 +21,8 @@ Schluss fein.
 | Bezugswert der Zielfunktion | **nein**, die Nachgiebigkeit haengt an der
   Diskretisierung; ein alter Bezug skalierte die neue Stufe falsch |
 | Warmstartvektoren, AMG-Hierarchie | **nein**, sie haengen an den Freiheitsgraden |
+| Zustand der Umschaltung auf b1n | **ja**, aber V*_dil wird neu gesetzt (Gl. 13 auf dem
+  neuen Gitter); sonst fiele ein umgeschalteter Lauf in die Kette ohne b1n zurueck |
 
 Die ersten vier Zeilen sind dieselbe Liste, die das Projekt beim
 Fortsetzen schon dreimal gekostet hat (Bezugswert, Optimiererzustand,
@@ -133,6 +135,7 @@ def fuehre_stufenlauf_aus(
     vorige_aufgabe: Aufgabe | None = None
     gefahren = 0
     normierungen: np.ndarray | None = None
+    umschaltung = None
 
     for nummer, stufe in enumerate(folge, start=1):
         aufgabe = aufgabe_fuer(stufe.voxelgroesse_mm)
@@ -164,6 +167,7 @@ def fuehre_stufenlauf_aus(
             # hiesse, die neue Stufe falsch zu skalieren.
             normierungen=normierungen if mit_festigkeit else None,
             mit_festigkeit=mit_festigkeit,
+            umschaltung=umschaltung,
             **durchreichen,
         )
         # **Aufsummieren, nicht zuweisen.** `Ergebnis.iterationen` zaehlt
@@ -174,6 +178,8 @@ def fuehre_stufenlauf_aus(
         gefahren += ergebnis.ergebnis.iterationen
         vorige_aufgabe = aufgabe
         normierungen = _normierungen_von(ergebnis.funktionale)
+        if ergebnis.ergebnis.umschaltung is not None:
+            umschaltung = ergebnis.ergebnis.umschaltung.neue_schranke()
         sag(
             f"  fertig nach Iteration {gefahren} ({ergebnis.ergebnis.abbruchgrund}), "
             f"Nachgiebigkeit {ergebnis.ergebnis.nachgiebigkeit:.6f}"

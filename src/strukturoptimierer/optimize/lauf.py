@@ -48,6 +48,7 @@ from strukturoptimierer.fem.operator import FEOperator
 from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import steifigkeit
 from strukturoptimierer.optimize.funktionale import Funktionale
+from strukturoptimierer.optimize.robust import RobusteFormulierung, Umschaltzustand
 from strukturoptimierer.optimize.schleife import Ergebnis, Konstanten, optimiere
 from strukturoptimierer.strength.auswertung import (
     lasteinleitungszone,
@@ -292,6 +293,8 @@ def fuehre_lauf_aus(
     warmstartvektoren: Warmstart | None = None,
     hierarchie_halten: bool = False,
     rueckfaelle_bisher: tuple[int, int] | None = None,
+    mindestgroesse_robust: bool = False,
+    umschaltung: Umschaltzustand | None = None,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
@@ -341,6 +344,20 @@ def fuehre_lauf_aus(
             Vorgeschichte der Verschiebungsfelder, nicht nur an `x`.
         rueckfaelle_bisher: Die Summe der Loeser-Rueckfaelle aus einem
             Checkpoint, nur fuer das Verlaufsprotokoll (siehe `optimiere`).
+        mindestgroesse_robust: Ob der Lauf auf die reduziert robuste
+            Formulierung b1n umschalten kann (Konzept, "Mindestgroesse";
+            `optimize/robust.py`). **Das Produkt schaltet sie ein**
+            (`projekt.rechne_projekt`, `nachrechnung.baue_laeufer`).
+            Voreinstellung dieser Funktion ist `False`, also der Lauf wie vor
+            ihrem Einbau: Die kleinen, filterueberlasteten Pruefaufgaben der
+            Tests erodieren bei der Umschaltung fast leer (gemessen c am
+            erodierten Entwurf 6,9e6 an einem 14 x 10 x 4-Kragarm), und ihre
+            Zusagen (Zielvolumen nach 60 Iterationen) gelten fuer die Kette
+            ohne b1n. OC kann b1n nicht.
+        umschaltung: Der Zustand der Umschaltung aus einem Checkpoint oder
+            einem vorigen Lauf. Ohne Angabe beginnt sie frisch; bei einer
+            Fortsetzung ab Iteration > 0 fehlt dann der Grauanteil der
+            letzten Iteration, und die erste Iteration kann nicht umschalten.
 
         Die uebrigen Argumente stehen bei den Funktionen, an die sie
         durchgereicht werden.
@@ -357,6 +374,17 @@ def fuehre_lauf_aus(
         warmstartvektoren=warmstartvektoren,
         hierarchie_halten=hierarchie_halten,
     )
+    robust = None
+    if mindestgroesse_robust:
+        robust = RobusteFormulierung(
+            funktionale, aufgabe.ziel.verbleibender_anteil, k, zustand=umschaltung
+        )
+    elif umschaltung is not None and umschaltung.umgeschaltet:
+        raise ValueError(
+            f"Der Lauf war ab Iteration {umschaltung.iteration} auf die reduziert robuste "
+            "Formulierung (b1n) umgeschaltet; ohne sie fortzusetzen hieße, still "
+            "zurückzuschalten."
+        )
     betroffen = lastknoten_ohne_tragendes_material(aufgabe, kette)
     vorabwarnungen = tuple(
         f"Im Volldesign hängen {len(knoten)} Lastknoten in Lastfall {nummer} trotz Schutz "
@@ -381,6 +409,7 @@ def fuehre_lauf_aus(
         kennung=kennung,
         rueckmeldung=rueckmeldung,
         rueckfaelle_bisher=rueckfaelle_bisher,
+        umschaltung=robust,
     )
     return Laufergebnis(
         aufgabe=aufgabe,

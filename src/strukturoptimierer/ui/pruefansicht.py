@@ -75,6 +75,15 @@ ERKLAERUNG: dict[str, str] = {
     "beta_ende": "Schärfe am Ende; höher heißt binärer, aber schlechter zu optimieren",
     "beta_faktor": "um diesen Faktor steigt beta je Stufe",
     "beta_alle": "alle so viele Iterationen steigt beta",
+    "umschalt_strafexponent": "ab diesem p kann auf die reduziert robuste Formulierung b1n "
+    "umgeschaltet werden",
+    "umschalt_beta": "ab diesem beta kann auf b1n umgeschaltet werden",
+    "umschalt_grauanteil": "umgeschaltet wird, sobald der Grauanteil der vorigen Iteration "
+    "höchstens so groß ist [A]",
+    "eta_erodiert": "Projektionsschwelle des erodierten Entwurfs (c und Festigkeit nach b1n)",
+    "eta_dilatiert": "Projektionsschwelle des dilatierten Entwurfs (Volumen nach b1n, ohne "
+    "Überhangfilter)",
+    "schranke_alle": "alle so viele Iterationen wird V*_dil nach Gl. 13 nachgeführt",
 }
 
 # Konstanten ausserhalb der Schleife, die ein Ergebnis veraendern.

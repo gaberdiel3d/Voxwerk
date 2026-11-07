@@ -479,6 +479,66 @@ def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
     abschnitt.zeilen.append(Zeile("Abbruchgrund", befund.abbruchgrund))
 
 
+def _mindestgroesse_in_bericht(bericht: Bericht, umschaltung, text, robust) -> None:
+    """Ob, wann und womit auf b1n umgeschaltet wurde, und die Volumina danach.
+
+    **Auch ohne Umschaltung steht hier ein Satz** (Konzept: "Wird sie bis zum
+    Ende nicht erreicht, ..., und der Bericht sagt es").
+    """
+    abschnitt = bericht.abschnitt("Mindestgröße (reduziert robuste Formulierung b1n)")
+    if umschaltung is None:
+        abschnitt.offen = True
+        abschnitt.hinweis = "ohne die reduziert robuste Formulierung gerechnet"
+        return
+    abschnitt.hinweis = text or ""
+    if not umschaltung.umgeschaltet:
+        abschnitt.zeilen.append(Zeile("Umschaltung", "nicht erreicht", "Kette ohne b1n"))
+        return
+    abschnitt.zeilen.extend(
+        [
+            Zeile("Umschaltung", f"Iteration {umschaltung.iteration}", "erste Iteration mit b1n"),
+            Zeile(
+                "Grauanteil bei der Umschaltung",
+                _zahl(umschaltung.grauanteil, 3),
+                "der Iteration davor, gedruckte Dichte vor der Zonenmaske",
+            ),
+        ]
+    )
+    if robust is None:
+        return
+    abschnitt.zeilen.extend(
+        [
+            Zeile("Schranke V*_dil", _zahl(robust.schranke_dil, 4), "letzte Iteration"),
+            Zeile(
+                "V_dil ohne Überhangfilter",
+                _zahl(robust.v_dil, 4),
+                "dilatierter Entwurf, wie in der Schleife gehalten",
+            ),
+            Zeile(
+                "V_dil mit Überhangfilter",
+                _zahl(robust.v_dil_exakt, 4),
+                "genaues Volumen des dilatierten Entwurfs, nur ausgewiesen",
+            ),
+            Zeile(
+                "Abweichung der Näherung",
+                _anteil(robust.abweichung_v_dil),
+                "ohne gegen mit Überhangfilter [A]",
+            ),
+            Zeile("V gedruckter Entwurf", _zahl(robust.v_int, 4), "mittlerer Entwurf, eta 0,5"),
+            Zeile(
+                "Nachgiebigkeit erodierter Entwurf",
+                _zahl(robust.nachgiebigkeit_erodiert, 4, "N*mm"),
+                "Zielfunktion von b1n",
+            ),
+            Zeile(
+                "Nachgiebigkeit gedruckter Entwurf",
+                _zahl(robust.nachgiebigkeit_gedruckt, 4, "N*mm"),
+                "eine FE-Lösung am Ende; diese Zahl steht unter Vorher und nachher",
+            ),
+        ]
+    )
+
+
 def baue_bericht(
     titel: str = "Strukturoptimierer -- Bericht",
     eingaben: dict[str, str] | None = None,
@@ -501,6 +561,9 @@ def baue_bericht(
     verworfenes_g: float | None = None,
     warnungen=(),
     urteil=None,
+    umschaltung=None,
+    umschalttext: str | None = None,
+    robust=None,
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
 
@@ -509,6 +572,11 @@ def baue_bericht(
 
     `konstanten` bildet den Namen auf den Wert ab, oder auf das Paar aus
     Wert und Bedeutung; die Bedeutung steht dann in der Anmerkung.
+
+    `umschaltung`, `umschalttext` und `robust` beschreiben die reduziert
+    robuste Formulierung b1n (`optimize/robust.py`): den Zustand der
+    Umschaltung am Ende, den Satz dazu und die Zahlen danach (`None` ohne
+    Umschaltung).
     """
     bericht = Bericht(titel=titel, warnungen=list(warnungen))
 
@@ -552,6 +620,7 @@ def baue_bericht(
 
     _vorher_nachher_in_bericht(bericht, vorher_nachher)
     _zulaessigkeit_in_bericht(bericht, zulaessigkeit)
+    _mindestgroesse_in_bericht(bericht, umschaltung, umschalttext, robust)
 
     # **Was die Rechnung voraussetzt**, gleich nach den Kennzahlen: Ein
     # Bericht, der nur Zahlen zeigt, laesst den Leser glauben, sie seien

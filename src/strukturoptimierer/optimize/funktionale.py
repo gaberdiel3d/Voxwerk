@@ -99,6 +99,20 @@ class Iterationswerte:
     # Verlaufsprotokoll (Verfahren, CG-Schritte, Rueckfaelle).
     loesungen: tuple[Loesungsbericht, ...] = ()
 
+    # **Nur in der reduziert robusten Formulierung** (`optimize/robust.py`).
+    # Dort ist `volumenanteil` das Volumen am dilatierten Entwurf, gehalten
+    # gegen `volumenschranke` (V*_dil) statt gegen den Zielanteil V*, und
+    # `volumen_gedruckt` das Volumen des mittleren, gedruckten Entwurfs.
+    # `None` heisst wie bisher: Schranke ist V*, und `volumenanteil` ist
+    # selbst das gedruckte Volumen.
+    volumenschranke: float | None = None
+    volumen_gedruckt: float | None = None
+
+    @property
+    def gedrucktes_volumen(self) -> float:
+        """Das Volumen des gedruckten (mittleren) Entwurfs, in jeder Formulierung."""
+        return self.volumenanteil if self.volumen_gedruckt is None else self.volumen_gedruckt
+
     @property
     def hoechste_auslastung(self) -> float:
         """Der groesste Bedingungswert ueber alle Lastfaelle, 0 ohne Bedingung."""
