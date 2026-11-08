@@ -9082,3 +9082,21 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **[A], nicht gemessen:** Die Ansicht „Entwurfsraum" gilt hier als „Originalkörper"; ein reiner Original-Ansichtsmodus ohne Markierungen ist nicht gebaut. Das Netz der Optimierung wird nicht auf Dichtheit geprüft (der Befund gehört weiter zu `ergebnis.stl`). Ältere Ergebnisordner haben die Datei nicht; dort fehlt der Eintrag.
 
 **Richtigkeit:** 2926 Tests grün, 1 übersprungen; ruff sauber.
+
+
+## B2/B3-Machbarkeit: exakte Zonenkörper aus dem STEP (Messung, 08.11.2026)
+
+**Frage** (`docs/vorschlag_cad_offsetkoerper.md`): Lassen sich die geschützten Zonen exakt aus dem STEP ausschneiden und mit dem optimierten Netz zu einem dichten Netz vereinigen? Spike `spikes/b2_offsetkoerper.py` (Beispielteil `examples/Test 1.step`, `test1_kragarm.yaml`, 2 mm Voxel, 40 Iterationen, Netz aus `ergebnis_optimiert.stl` von B1; drei Hohlzylinder-Zonen).
+
+**Gemessen:**
+- **Schneiden in OpenCASCADE** (Common des STEP-Körpers mit dem Hohlzylinder): 0,01 s je Zone; das Volumen stimmt mit der Rechnung überein (1884,956 / 1884,956 / 4241,150 mm³; die Zonen liegen hier ganz im Bauteil).
+- **Facettieren** mit Sehnenfehler 0,01 mm: 552 / 552 / 756 Dreiecke, je Zone dicht, 0,05 s; das Netzvolumen liegt systematisch um 0,11 % unter dem exakten (Sehnenfehler).
+- **Vereinigen (Option A):** (optimiertes Netz − um 0,05 mm eingerückte Zone) vereinigt mit dem exakten Körper, dann geschnitten mit dem CAD: 0,4 s, **ein dichter, gültiger Körper** (1 Teil, 0 Kanten mit anderer Flächenzahl als 2, Umlaufsinn einheitlich, `is_volume`). Ein Einrücken von 0,3 mm statt 0,05 mm ändert das Ergebnis nicht.
+- **Wie genau die Zone gefüllt ist** (Anteil der exakten Zone, der im fertigen Netz liegt): Option A 99,99 % in allen drei Zonen; der heutige Weg mit Voxelzonen **88,5 bis 92,6 %** (Wandstärke 3 mm bei 2 mm Voxeln). Gesamtvolumen: A 109 674 mm³, heute 108 863 mm³ (+0,75 %, im Wesentlichen die fehlende Zone).
+- Beobachtung: Das vom heutigen Weg gespeicherte Netz hatte nach dem STL-Export zwei Kanten mit anderer Flächenzahl als 2 und einen Teil mit Volumen 0; Option A nicht. **[A]:** am STL-Rundlauf des Spikes beobachtet, nicht am Lauf des Programms; der Befund des Programms (`schreibe_stl`) wurde nicht verglichen.
+
+**Folgerung:** B2/B3 sind machbar, schnell und messbar genauer als die Voxelzonen. Die Einrück-Überlappung (eine kleine Verkleinerung der abgezogenen Zone) vermeidet aufeinanderliegende Flächen.
+
+**Nicht gemessen [A]:** (1) Zonen, die nicht ganz im Bauteil liegen oder das Bauteil schneiden (Common ändert dann die Form); (2) andere Auswahlarten als Hohlzylinder (Zylinder, Quader mit und ohne Drehung, Ebene mit Offset, Markerdatei; die letzte hat keinen B-Rep und bleibt beim Voxelweg); (3) Lager und Kräfte mit Offset (Kisten aus angeklickten Flächen); (4) die STEP-Ausgabe (B4: facettierter B-Rep und Vereinigung in OpenCASCADE); (5) ein Bauteil mit gedrehter Lage (hier nur `flach`, Drehung über `netz_hin`); (6) feinere und gröbere Voxel; (7) die Wirkung auf den Nachweis am Netz.
+
+**Durchsicht:** Analyse: gemessen sind 1 Bauteil, 3 Zonen, 1 Auswahlart. Aufräumen: Spike bleibt (Grundlage für B2/B3). Optimierung: nicht nötig, 0,4 s. Richtigkeit: Spike mit ruff formatiert; Produktcode unverändert.
