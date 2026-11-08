@@ -9131,3 +9131,14 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **[A], nicht gemessen:** Zonen, die das Bauteil anschneiden (Schnitt im Test mit Quader, am Produkt nicht); Offset-Quader aus der Oberfläche (gedrehter Quader nur im Test); feines Gitter (Zeit und Größe wachsen mit der Dreieckszahl, bei 0,8 mm etwa das Fünffache der Dreiecke); Laden der 55-MB-Datei in einem CAD-Programm (Nutzer soll `ergebnis.step` öffnen); Verkleinern der Datei; Nachweis am Netz mit exakten Zonen; STL-Bauteile haben keine exakten Körper und bleiben bei den Voxelzonen; Zonen ohne Überlappung mit dem Bauteil werden gemeldet und übersprungen.
 
 **Durchsicht:** Analyse: Die Voxelzonen füllten bei 2 mm nur 88,5 bis 92,6 % der Zone, das ist jetzt behoben (STEP-Bauteile). Aufräumen: Spikes `b2_offsetkoerper.py` und `b4_step_ausgabe.py` bleiben als Messgrundlage; `zonennetz` bleibt für STL-Bauteile. Optimierung: nicht gemessen nötig. Richtigkeit: 2966 Tests grün, 1 übersprungen, ruff sauber.
+
+
+### Nachtrag: Spitzen im STEP und dünne Wände (08.11.2026)
+
+**Anlass:** Der Nutzer fand im ersten STEP (Kurzlauf mit 40 Iterationen) kleine Spitzen und dünne Wände. Die Punkte lagen auf der Oberfläche (Fusion-Koordinaten = CAD-Koordinaten, Abstand 0,001 mm).
+
+**Gemessen:** Die Spitzen waren schon im optimierten Netz **vor** dem CAD-Einsetzen (43 bis 49 mm von jeder Zone entfernt), also keine Fehler des Exports. Knoten mit nur vier Dreiecken und Flächenwinkeln von 146 bis 155 Grad: Nadeln aus der Isofläche eines noch grauen Entwurfs (Grauanteil 40 %, b1n nicht eingeschaltet, 7,31 % der Schnittfläche dünner als 6 mm). Im vollen Lauf (150 Iterationen, 6,1 min, b1n ab Iteration 51, Grauanteil 2,45 %): **0** Knoten mit Normalenwinkel über 120 Grad (vorher 29), Nutzer: „jetzt sieht das Teil sauber aus". Export des vollen Laufs 31 s, 12 876 Flächen, 36,6 MB.
+
+**Dünne Stellen im vollen Lauf:** 5,56 % der Schnittfläche (386 Stellen) dünner als 6 mm; **5,47 % davon liegen an den geschützten Ringen** (Wand 3 mm, vom Programm geschützt und nach Konzept von der Mindestdicke-Regel ausgenommen), nur **0,09 %** (11 Stellen) frei im optimierten Teil (größte 242 mm² bei x 68,5, y 16,1, z 70,4). **Befund:** Die Prüfung am fertigen Netz kennt die geschützten Bereiche nicht und meldet sie mit; das Urteil „beanstandet" ist dadurch zu streng. **Vorschlag, Entscheidung des Nutzers steht aus:** Stellen in geschützten Zonen aus der Prüfung nehmen oder getrennt ausweisen.
+
+**[A]:** ein Bauteil, ein Lauf; ob die 11 freien Stellen mit den vom Nutzer gesehenen dünnen Wänden übereinstimmen, ist nicht geklärt.
