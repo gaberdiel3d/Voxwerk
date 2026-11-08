@@ -7,6 +7,8 @@ druck:
   schichthoehe_mm: 0.2
   ueberhangwinkel_grad: 45        # maximal, von der Senkrechten
   bruecken_laenge_mm: 10          # maximal
+  bruecke_aktiv: true             # false = Brueckenterm im Filter aus
+  support_aktiv: true             # false = Ueberhangfilter ganz aus (Stuetzen vorhanden)
   min_durchmesser_xy_mm: 3.0      # kleinster Durchmesser senkrecht zur Druckrichtung
   druckrichtungen:                # eine oder mehrere Bettflächen als Kandidaten
     - name: flach

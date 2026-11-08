@@ -28,6 +28,7 @@ import numpy as np
 from strukturoptimierer.config.material import finde_profil_in_quellen
 from strukturoptimierer.config.pruefung import (
     abschnitt,
+    lies_haken,
     lies_yaml,
     liste,
     name_von,
@@ -77,6 +78,8 @@ FELDER_DRUCK = (
     "schichthoehe_mm",
     "ueberhangwinkel_grad",
     "bruecken_laenge_mm",
+    "bruecke_aktiv",
+    "support_aktiv",
     "min_durchmesser_xy_mm",
     "wandzahl",
     "wandbreite_mm",
@@ -509,6 +512,7 @@ def _lies_druck(
             f"Brücken), angegeben ist {bruecke}."
         )
     min_durchmesser, wandzahl, wandbreite = _lies_mindestdicke(daten, f"{wo}, 'druck'")
+    bruecke_aktiv, support_aktiv, haken_fehlten = lies_haken(daten, f"{wo}, 'druck'")
     drucker = DruckerVorgaben(
         schichthoehe_mm=positive_zahl(daten, "schichthoehe_mm", f"{wo}, 'druck'"),
         ueberhangwinkel_grad=winkel,
@@ -516,6 +520,9 @@ def _lies_druck(
         min_durchmesser_xy_mm=min_durchmesser,
         wandzahl=wandzahl,
         wandbreite_mm=wandbreite,
+        bruecke_aktiv=bruecke_aktiv,
+        support_aktiv=support_aktiv,
+        haken_fehlten=haken_fehlten,
     )
 
     roh = liste(daten, "druckrichtungen", f"{wo}, 'druck'")
@@ -695,18 +702,38 @@ def vorgabenwarnungen(
     rechnen = rechenhinweis(drucker.min_durchmesser_xy_mm, voxelgroesse_mm)
     if rechnen is not None:
         hinweise.append(rechnen)
-    if 0.0 < drucker.ueberhangwinkel_grad < 45.0:
+    if drucker.haken_fehlten:
+        hinweise.append(
+            "Die Felder 'bruecke_aktiv' und 'support_aktiv' fehlen im Abschnitt 'druck'. "
+            "Beide gelten als an (Brücke und Support werden beachtet, wie bisher); "
+            "beim Speichern stehen sie in der Datei."
+        )
+    if not drucker.support_aktiv:
+        hinweise.append(
+            "Support ist aus. Der Überhangfilter entfällt: Das Ergebnis darf beliebige "
+            "Überhänge haben und braucht Stützen."
+        )
+        if drucker.bruecke_ohne_wirkung:
+            hinweise.append(
+                f"Die Brückenlänge {drucker.bruecken_laenge_mm:.3g} mm hat keine Wirkung, "
+                "solange Support aus ist (der Brückenterm gehört zum Überhangfilter)."
+            )
+    if 0.0 < drucker.ueberhangwinkel_grad < 45.0 and drucker.support_aktiv:
         hinweise.append(
             f"Der Überhangwinkel {drucker.ueberhangwinkel_grad:.3g} Grad liegt unter 45 Grad. "
             "Auf einem Würfelgitter wirkt er wie 0 Grad -- es sind dann überhaupt keine "
             "Überhänge erlaubt, nur senkrechte Wände."
         )
-    if drucker.ueberhangwinkel_grad >= 90.0:
+    if drucker.ueberhangwinkel_grad >= 90.0 and drucker.support_aktiv:
         hinweise.append(
             "Der Überhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das Ergebnis "
             "kann Stützmaterial brauchen."
         )
-    if 0.0 < drucker.bruecken_laenge_mm < 2.0 * voxelgroesse_mm:
+    if (
+        0.0 < drucker.bruecken_laenge_mm < 2.0 * voxelgroesse_mm
+        and drucker.bruecke_aktiv
+        and drucker.support_aktiv
+    ):
         hinweise.append(
             f"Die Brückenlänge {drucker.bruecken_laenge_mm:.3g} mm ist kleiner als zwei "
             f"Voxelkanten ({2 * voxelgroesse_mm:.3g} mm). Brücken sind damit nicht "

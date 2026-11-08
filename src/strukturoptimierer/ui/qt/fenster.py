@@ -459,7 +459,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bruecke = self._laenge(0.0, 500.0, 1)
         self._durchmesser = self._laenge(0.01, 100.0, 2)
         bereich.zeile("Schichthöhe", self._schichthoehe)
+        # **Haken** (Konzept, "Haken Brücke/Support"): Support aus = der
+        # Überhangfilter entfällt (schneller); Brücke aus = Filter ohne
+        # Brückenterm. Ohne Haken bei Support hat das Brückenfeld keine Wirkung.
+        self._support_an = QtWidgets.QCheckBox("Support berücksichtigen")
+        self._support_an.setToolTip("Aus: Es gibt Stützmaterial, der Überhangfilter entfällt.")
+        self._bruecke_an = QtWidgets.QCheckBox("Brücken berücksichtigen")
+        self._bruecke_an.setToolTip("Aus: Brücken zählen nicht als gestützt (Länge 0).")
+        self._support_an.setChecked(True)
+        self._bruecke_an.setChecked(True)
+        for haken in (self._support_an, self._bruecke_an):
+            haken.toggled.connect(self._vorgaben_geaendert)
+        bereich.zeile("Support", self._support_an)
         bereich.zeile("Überhangwinkel", self._winkel)
+        bereich.zeile("Brücken", self._bruecke_an)
         bereich.zeile("Brückenlänge", self._bruecke)
         bereich.zeile("kleinster Durchmesser XY", self._durchmesser)
         self._drucker = bereich
@@ -725,8 +738,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _kurz_drucker(self) -> str:
         if self.konfiguration is None:
             return ""
+        winkel = f"{self._winkel.value():.0f}°" if self._support_an.isChecked() else "Support aus"
         return (
-            f"{self._laenge_text(self._schichthoehe.intern())}, {self._winkel.value():.0f}°, "
+            f"{self._laenge_text(self._schichthoehe.intern())}, {winkel}, "
             f"d_min {self._laenge_text(self._durchmesser.intern())}"
         )
 
@@ -946,6 +960,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._schichthoehe,
             self._winkel,
             self._bruecke,
+            self._support_an,
+            self._bruecke_an,
             self._durchmesser,
             self._zielmasse,
         ):
@@ -955,6 +971,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._schichthoehe.setze_intern(d.schichthoehe_mm)
         self._winkel.setValue(d.ueberhangwinkel_grad)
         self._bruecke.setze_intern(d.bruecken_laenge_mm)
+        self._support_an.setChecked(d.support_aktiv)
+        self._bruecke_an.setChecked(d.bruecke_aktiv)
         self._durchmesser.setze_intern(d.min_durchmesser_xy_mm)
         # **Erst die Grenze, dann der Wert.** Andersherum schneidet der
         # Schieber den Wert aus der Datei stillschweigend zurecht -- genau
@@ -1005,6 +1023,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._schichthoehe,
             self._winkel,
             self._bruecke,
+            self._support_an,
+            self._bruecke_an,
             self._durchmesser,
             self._zielmasse,
         ):
@@ -1091,6 +1111,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _vorgaben_geaendert(self) -> None:
         self._veraltet = True
+        self._winkel.setEnabled(self._support_an.isChecked())
+        self._bruecke_an.setEnabled(self._support_an.isChecked())
+        self._bruecke.setEnabled(self._support_an.isChecked() and self._bruecke_an.isChecked())
         self._setze_voxelgrenze(self._durchmesser.intern(), self._voxel.value() / SCHIEBER_JE_MM)
         self._zeige_voxel()
         self._zeige_warnungen()
@@ -1310,6 +1333,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._schichthoehe.setze_intern(v.schichthoehe_mm)
         self._winkel.setValue(v.ueberhangwinkel_grad)
         self._bruecke.setze_intern(v.bruecken_laenge_mm)
+        self._support_an.setChecked(v.support_aktiv)
+        self._bruecke_an.setChecked(v.bruecke_aktiv)
         self._durchmesser.setze_intern(v.min_durchmesser_xy_mm)
 
     # ----------------------------------------------------------------- #
@@ -1415,6 +1440,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 ueberhangwinkel_grad=self._winkel.value(),
                 bruecken_laenge_mm=self._bruecke.intern(),
                 min_durchmesser_xy_mm=self._durchmesser.intern(),
+                bruecke_aktiv=self._bruecke_an.isChecked(),
+                support_aktiv=self._support_an.isChecked(),
             )
         except ValueError as fehler:
             self._warnfeld.setText(str(fehler))
@@ -1449,6 +1476,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 ueberhangwinkel_grad=self._winkel.value(),
                 bruecken_laenge_mm=self._bruecke.intern(),
                 min_durchmesser_xy_mm=self._durchmesser.intern(),
+                bruecke_aktiv=self._bruecke_an.isChecked(),
+                support_aktiv=self._support_an.isChecked(),
             ),
             voxelgroesse_mm=self._voxel.value() / SCHIEBER_JE_MM,
             ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),

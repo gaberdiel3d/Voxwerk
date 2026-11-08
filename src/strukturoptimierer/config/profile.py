@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from strukturoptimierer.config.pruefung import lies_yaml, pruefe_felder, zahl
+from strukturoptimierer.config.pruefung import lies_haken, lies_yaml, pruefe_felder, zahl
 from strukturoptimierer.core import DruckerVorgaben
 
 PFLICHTFELDER = (
@@ -37,6 +37,7 @@ PFLICHTFELDER = (
     "bruecken_laenge_mm",
     "min_durchmesser_xy_mm",
 )
+OPTIONALE_FELDER = ("bruecke_aktiv", "support_aktiv")
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,7 @@ class Druckerprofil:
 
 def druckerprofil_aus_daten(daten: dict[str, Any], wo: str = "dem Druckerprofil") -> Druckerprofil:
     """Baut ein geprueftes Druckerprofil aus bereits gelesenen Daten."""
-    pruefe_felder(daten, PFLICHTFELDER, wo)
+    pruefe_felder(daten, PFLICHTFELDER + OPTIONALE_FELDER, wo)
     for feld in PFLICHTFELDER:
         if feld not in daten:
             raise ValueError(f"Das Feld '{feld}' fehlt in {wo}.")
@@ -58,6 +59,7 @@ def druckerprofil_aus_daten(daten: dict[str, Any], wo: str = "dem Druckerprofil"
     if not isinstance(name, str) or not name.strip():
         raise ValueError(f"Das Feld 'name' in {wo} muss ein nicht leerer Text sein.")
 
+    bruecke_aktiv, support_aktiv, haken_fehlten = lies_haken(daten, wo)
     return Druckerprofil(
         name=name.strip(),
         vorgaben=DruckerVorgaben(
@@ -65,6 +67,9 @@ def druckerprofil_aus_daten(daten: dict[str, Any], wo: str = "dem Druckerprofil"
             ueberhangwinkel_grad=zahl(daten, "ueberhangwinkel_grad", wo),
             bruecken_laenge_mm=zahl(daten, "bruecken_laenge_mm", wo),
             min_durchmesser_xy_mm=zahl(daten, "min_durchmesser_xy_mm", wo),
+            bruecke_aktiv=bruecke_aktiv,
+            support_aktiv=support_aktiv,
+            haken_fehlten=haken_fehlten,
         ),
     )
 

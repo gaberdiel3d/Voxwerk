@@ -352,13 +352,23 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile("Schichthöhe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
             Zeile(
                 "Überhangwinkel",
-                f"{d.ueberhangwinkel_grad:.3g} {uebersetze('Grad')}",
-                "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht",
+                f"{d.ueberhangwinkel_grad:.3g} {uebersetze('Grad')}"
+                if d.support_aktiv
+                else "aus (Support)",
+                "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"
+                if d.support_aktiv
+                else "Support aus: Der Überhangfilter entfällt, Überhänge sind erlaubt",
             ),
             Zeile(
                 "Brückenlänge",
-                f"{d.bruecken_laenge_mm:.3g} mm",
-                "0 heißt: keine Brücken erlaubt",
+                f"{d.bruecken_laenge_mm:.3g} mm"
+                if d.bruecke_aktiv and d.support_aktiv
+                else "aus"
+                if not d.bruecke_aktiv
+                else f"{d.bruecken_laenge_mm:.3g} mm (ohne Wirkung)",
+                "0 heißt: keine Brücken erlaubt"
+                if d.bruecke_aktiv
+                else "Brücke aus: Filter ohne Brückenterm",
             ),
             Zeile(
                 "Mindestdicke Druck d_druck",

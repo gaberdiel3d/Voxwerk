@@ -332,7 +332,7 @@ def baue_aufgabe(
     # aendern, also ist die Aufgabe in diesem Punkt unerfuellbar. Am Testteil
     # ist genau das passiert, und gemerkt hat es erst die Netzpruefung nach 27
     # Minuten Rechnen.
-    if masken:
+    if masken and konfiguration.drucker.support_aktiv:
         unerreichbar = unerreichbare_elemente(
             gitter, im_koerper, konfiguration.drucker.ueberhangwinkel_grad
         )

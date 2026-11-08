@@ -33,7 +33,7 @@ from strukturoptimierer.config.lesen import (
 from strukturoptimierer.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from strukturoptimierer.design.stufen import r_xy_der_aufgabe
 from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken
+from strukturoptimierer.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_bruecken
 from strukturoptimierer.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
@@ -385,6 +385,7 @@ def _gesamturteil(
     festigkeit_gescheitert: str,
     nachweis,
     kein_nachweis: bool,
+    support_aktiv: bool = True,
 ) -> Gesamturteil:
     """Traegt zusammen, was die einzelnen Pruefungen ergeben haben.
 
@@ -439,7 +440,9 @@ def _gesamturteil(
     )
 
     schritte.append(
-        Schritt("bruecken", BESTANDEN)
+        Schritt("bruecken", NICHT_ANGEFORDERT)
+        if not support_aktiv
+        else Schritt("bruecken", BESTANDEN)
         if brueckenbefund.in_ordnung
         else Schritt(
             "bruecken",
@@ -725,12 +728,16 @@ def rechne_projekt(
         warnungen.append(satz)
         melde(f"  ACHTUNG: {satz.splitlines()[0]}")
 
-    brueckenbefund = pruefe_bruecken(
-        netz,
-        schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
-        winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
-        bruecken_laenge_mm=aufgabe.drucker.bruecken_laenge_mm,
-    )
+    if aufgabe.drucker.support_aktiv:
+        brueckenbefund = pruefe_bruecken(
+            netz,
+            schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
+            winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
+            bruecken_laenge_mm=aufgabe.drucker.wirksame_bruecken_laenge_mm,
+        )
+    else:
+        # Support aus: Ueberhaenge sind erlaubt, es gibt nichts zu beanstanden.
+        brueckenbefund = Brueckenbefund(meldungen=(), schichten=0, ungestuetzte_flaeche_mm2=0.0)
 
     # **Am binarisierten Ergebnis, mit drei Materialwerten.** Das kostet drei
     # Faktorisierungen je Lastfall -- am Testteil rund eine Minute gegen 24
@@ -919,6 +926,7 @@ def rechne_projekt(
         festigkeit_gescheitert,
         nachweis,
         kein_nachweis,
+        support_aktiv=aufgabe.drucker.support_aktiv,
     )
 
     bericht = baue_bericht(

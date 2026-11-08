@@ -121,6 +121,8 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         "schichthoehe_mm": _zahl(d.schichthoehe_mm),
         "ueberhangwinkel_grad": _zahl(d.ueberhangwinkel_grad),
         "bruecken_laenge_mm": _zahl(d.bruecken_laenge_mm),
+        "bruecke_aktiv": bool(d.bruecke_aktiv),
+        "support_aktiv": bool(d.support_aktiv),
         **_mindestdicke(d),
         "druckrichtungen": [_bettflaeche(f) for f in konfiguration.bettflaechen],
         "richtung_wahl": konfiguration.richtung_wahl,

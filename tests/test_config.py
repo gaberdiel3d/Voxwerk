@@ -51,6 +51,8 @@ druck:
   schichthoehe_mm: 0.2
   ueberhangwinkel_grad: 45
   bruecken_laenge_mm: 10
+  bruecke_aktiv: true
+  support_aktiv: true
   min_durchmesser_xy_mm: 3.0
   druckrichtungen:
     - name: flach

@@ -49,6 +49,33 @@ def pruefe_felder(daten: dict[str, Any], bekannt: tuple[str, ...], wo: str) -> N
         )
 
 
+def lies_haken(daten: dict[str, Any], wo: str) -> tuple[bool, bool, bool]:
+    """Die Haken `bruecke_aktiv` und `support_aktiv` eines Druckerabschnitts.
+
+    Beide fehlen: Migrationsregel, beide gelten als an (wie vor den Haken); der
+    dritte Wert ist dann True und der Hinweis erscheint. Nur einer fehlt oder
+    ein Wert ist kein Wahrheitswert: Fehler.
+
+    Returns:
+        (bruecke_aktiv, support_aktiv, haken_fehlten)
+    """
+    namen = ("bruecke_aktiv", "support_aktiv")
+    vorhanden = [n for n in namen if n in daten]
+    if not vorhanden:
+        return True, True, True
+    for n in namen:
+        if n not in daten:
+            raise ValueError(
+                f"Das Feld '{n}' fehlt in {wo}. Die beiden Haken 'bruecke_aktiv' und "
+                "'support_aktiv' stehen immer zusammen (true oder false)."
+            )
+        if not isinstance(daten[n], bool):
+            raise ValueError(
+                f"Das Feld '{n}' in {wo} muss true oder false sein, angegeben ist {daten[n]!r}."
+            )
+    return bool(daten["bruecke_aktiv"]), bool(daten["support_aktiv"]), False
+
+
 def zahl(daten: dict[str, Any], feld: str, wo: str, pflicht: bool = True) -> float | None:
     """Holt eine endliche Zahl. Wahrheitswerte gelten nicht als Zahl."""
     if feld not in daten:

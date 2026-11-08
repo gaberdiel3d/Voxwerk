@@ -430,6 +430,29 @@ class DruckerVorgaben:
     `min_durchmesser_xy_mm` (fuer Bericht und Rueckschreiben). `None` heißt:
     nicht angegeben, der Durchmesser wurde direkt eingegeben. Gerechnet wird
     allein mit `min_durchmesser_xy_mm`."""
+    bruecke_aktiv: bool = True
+    support_aktiv: bool = True
+    """Die Haken. Tabelle (Konzept, "Haken Brücke/Support"): Support aus =
+    Überhangfilter entfällt, das Brückenfeld hat dann keine Wirkung;
+    Brücke aus = Filter ohne Brückenterm (Länge 0)."""
+    haken_fehlten: bool = False
+    """Herkunft: Die Datei hatte die Haken nicht, beide gelten als an (Hinweis)."""
+
+    @property
+    def ueberhangfilter_aktiv(self) -> bool:
+        return self.support_aktiv
+
+    @property
+    def wirksame_bruecken_laenge_mm(self) -> float:
+        """Die Brueckenlaenge, mit der der Filter und die Netzpruefung rechnen."""
+        if self.bruecke_aktiv and self.support_aktiv:
+            return self.bruecken_laenge_mm
+        return 0.0
+
+    @property
+    def bruecke_ohne_wirkung(self) -> bool:
+        """Bruecke an, aber Support aus: Das Brueckenfeld hat keine Wirkung."""
+        return self.bruecke_aktiv and not self.support_aktiv and self.bruecken_laenge_mm > 0.0
 
     def __post_init__(self) -> None:
         if (self.wandzahl is None) != (self.wandbreite_mm is None):

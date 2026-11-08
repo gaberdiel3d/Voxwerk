@@ -135,14 +135,20 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     """
     r_xy = r_xy_der_aufgabe(aufgabe.drucker, aufgabe.gitter.h_mm)
     anfang = Konstanten().beta_start if beta_start is None else beta_start
-    return Entwurfskette(
+    vorn = (
         Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy),
         HeavisideProjektion(beta=anfang),
+    )
+    if not aufgabe.drucker.ueberhangfilter_aktiv:
+        # Support aus: Der Drucker stuetzt jeden Ueberhang, der Filter entfaellt.
+        return Entwurfskette(*vorn, Zonenmaske(aufgabe.zonen))
+    return Entwurfskette(
+        *vorn,
         Ueberhangfilter(
             aufgabe.gitter,
             aufgabe.zonen,
             winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
-            bruecken_laenge_mm=aufgabe.drucker.bruecken_laenge_mm,
+            bruecken_laenge_mm=aufgabe.drucker.wirksame_bruecken_laenge_mm,
             lastschutz=lastschutz_der_aufgabe(aufgabe),
         ),
         Zonenmaske(aufgabe.zonen),
