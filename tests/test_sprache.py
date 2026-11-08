@@ -151,9 +151,18 @@ def gemerkte_sprache_bleibt():
     ablage = QSettings("Strukturoptimierer", "Oberflaeche")
     vorher = ablage.value("sprache", "de")
     trenner = ablage.value("dezimaltrennzeichen", zahlen.WIE_SPRACHE)
+    einheiten = {
+        k: ablage.value(k) if ablage.contains(k) else None
+        for k in ("einheit_laenge", "einheit_kraft", "einheit_spannung", "einheit_masse")
+    }
     yield
     ablage.setValue("sprache", vorher)
     ablage.setValue("dezimaltrennzeichen", trenner)
+    for k, v in einheiten.items():
+        if v is None:
+            ablage.remove(k)
+        else:
+            ablage.setValue(k, v)
     zahlen.setze_einstellung(zahlen.WIE_SPRACHE)
 
 
@@ -350,6 +359,11 @@ class TestDieAllgemeinenEinstellungen:
             def gewaehltes_trennzeichen(self):
                 return zahlen.PUNKT
 
+            def gewaehlte_einheiten(self):
+                from strukturoptimierer.ui.einheiten import METRISCH
+
+                return METRISCH
+
         monkeypatch.setattr(fenster_modul, "EinstellungenDialog", Antwort)
         fenster._einstellungen_aendern()
 
@@ -372,6 +386,11 @@ class TestDieAllgemeinenEinstellungen:
 
             def gewaehltes_trennzeichen(self):
                 return zahlen.PUNKT
+
+            def gewaehlte_einheiten(self):
+                from strukturoptimierer.ui.einheiten import METRISCH
+
+                return METRISCH
 
         monkeypatch.setattr(fenster_modul, "EinstellungenDialog", Antwort)
         fenster._einstellungen_aendern()

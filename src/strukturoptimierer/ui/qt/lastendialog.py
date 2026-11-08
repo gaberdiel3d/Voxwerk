@@ -21,12 +21,14 @@ from copy import deepcopy
 import numpy as np
 from PySide6 import QtCore, QtWidgets
 
+from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui.lasten import (
     OFFSET_BEDEUTUNG,
     Zeile,
     uebernimm,
     zeilen_aus,
 )
+from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.sprache import uebersetze
 
 SPALTEN = ("Art", "Name", "Lastfall", "Fx", "Fy", "Fz", "Offset", "Auswahl")
@@ -38,8 +40,11 @@ AUSWAHL = 7
 class LastenDialog(QtWidgets.QDialog):
     """Alle Lager und Kräfte in einer Tabelle."""
 
-    def __init__(self, konfiguration, eltern=None) -> None:
+    def __init__(
+        self, konfiguration, eltern=None, einheiten: eh.Einheitenwahl = eh.METRISCH
+    ) -> None:
         super().__init__(eltern)
+        self._einheiten = einheiten
         self.setWindowTitle(uebersetze("Lager, Kräfte und geschützte Bereiche"))
         self._konfiguration = konfiguration
         self.konfiguration = konfiguration
@@ -58,15 +63,15 @@ class LastenDialog(QtWidgets.QDialog):
         self._vorlagen = deepcopy(self._zeilen)
 
         anordnung = QtWidgets.QVBoxLayout(self)
-        kopf = QtWidgets.QLabel(
-            uebersetze(
-                "Beträge in N, im CAD-Koordinatensystem. Die Auswahlgeometrie "
-                "ändert sich hier nicht -- dafür wird neu markiert. Beim "
-                "geschützten Bereich lässt sich der Offset verstellen: bei einer "
-                "Bohrung die Wandstärke, beim Zapfen der Radius, bei einer Fläche "
-                "die Dicke."
-            )
+        text = uebersetze(
+            "Beträge in N, im CAD-Koordinatensystem. Die Auswahlgeometrie "
+            "ändert sich hier nicht -- dafür wird neu markiert. Beim "
+            "geschützten Bereich lässt sich der Offset verstellen: bei einer "
+            "Bohrung die Wandstärke, beim Zapfen der Radius, bei einer Fläche "
+            "die Dicke."
         )
+        # Der Katalog führt "N" im Satz; die Einstellung ersetzt es (de und en).
+        kopf = QtWidgets.QLabel(text.replace(" in N,", f" in {einheiten.kraft},", 1))
         kopf.setWordWrap(True)
         kopf.setStyleSheet("QLabel { color: #666; }")
         anordnung.addWidget(kopf)
@@ -131,11 +136,8 @@ class LastenDialog(QtWidgets.QDialog):
             if zeile.offset_mm is None:
                 self._leer(nummer, OFFSET)
             else:
-                feld = QtWidgets.QDoubleSpinBox()
-                feld.setDecimals(2)
-                feld.setRange(0.01, 1e4)
-                feld.setValue(float(zeile.offset_mm))
-                feld.setSuffix(" mm")
+                feld = EinheitenFeld("laenge", self._einheiten.einheit("laenge"), 0.01, 0.01, 1e4)
+                feld.setze_intern(float(zeile.offset_mm))
                 feld.setToolTip(
                     uebersetze(OFFSET_BEDEUTUNG.get(zeile.quelle.auswahl.art, "Offset"))
                 )
@@ -147,11 +149,8 @@ class LastenDialog(QtWidgets.QDialog):
             lastfall.setValue(int(zeile.lastfall or 1))
             self.tabelle.setCellWidget(nummer, 2, lastfall)
             for spalte, wert in enumerate(np.asarray(zeile.kraft_N, dtype=float), start=3):
-                feld = QtWidgets.QDoubleSpinBox()
-                feld.setDecimals(2)
-                feld.setRange(-1e9, 1e9)
-                feld.setValue(float(wert))
-                feld.setSuffix(" N")
+                feld = EinheitenFeld("kraft", self._einheiten.einheit("kraft"), 0.01, -1e9, 1e9)
+                feld.setze_intern(float(wert))
                 self.tabelle.setCellWidget(nummer, spalte, feld)
         else:
             # **Ein Lager hat weder Betrag noch Offset.** Leere Felder
@@ -189,7 +188,7 @@ class LastenDialog(QtWidgets.QDialog):
             if zeile.ist_zone:
                 kasten = self.tabelle.cellWidget(nummer, OFFSET)
                 if kasten is not None:
-                    zeile.offset_mm = float(kasten.value())
+                    zeile.offset_mm = kasten.intern()
                 continue
             if not zeile.ist_kraft:
                 continue
@@ -199,7 +198,7 @@ class LastenDialog(QtWidgets.QDialog):
             werte = []
             for spalte in (3, 4, 5):
                 kasten = self.tabelle.cellWidget(nummer, spalte)
-                werte.append(0.0 if kasten is None else float(kasten.value()))
+                werte.append(0.0 if kasten is None else kasten.intern())
             zeile.kraft_N = np.asarray(werte, dtype=float)
         return self._zeilen
 

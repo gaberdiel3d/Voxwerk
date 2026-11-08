@@ -20,10 +20,17 @@ from __future__ import annotations
 
 from PySide6 import QtWidgets
 
+from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui.flaechen import Ebenenfund, Zylinderfund
 from strukturoptimierer.ui.klick import SEITEN
+from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.sprache import uebersetze
-from strukturoptimierer.ui.zahlen import zahl as _zahl
+
+KRAFT_AUFLOESUNG_N = 0.01
+"""Eingabegenauigkeit der Kraft in N (zwei Nachkommastellen, wie bisher)."""
+
+LAENGE_AUFLOESUNG_MM = 0.01
+"""Eingabegenauigkeit des Offsets in mm (zwei Nachkommastellen, wie bisher)."""
 
 BETRAG_VORSCHLAG_N = 100.0
 """Was im Feld "Betrag" steht, wenn der Dialog aufgeht.
@@ -43,19 +50,23 @@ kein Wert, der ungesehen gilt.
 """
 
 
-def beschreibe(fund) -> str:
-    """Was unter dem Klick liegt, in einem Satz."""
+def beschreibe(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
+    """Was unter dem Klick liegt, in einem Satz, in den eingestellten Längeneinheiten."""
+
+    def laenge(mm: float, aufloesung_mm: float) -> str:
+        return eh.formatiere(mm, einheiten.einheit("laenge"), aufloesung_mm)
+
     if isinstance(fund, Zylinderfund):
         was = uebersetze("Loch") if fund.loch else uebersetze("Zapfen")
         return (
             f"{uebersetze('Gefunden')}: {was}, {uebersetze('Radius')} "
-            f"{_zahl(fund.radius_mm, 3)} mm, {uebersetze('Länge')} {_zahl(fund.laenge_mm)} mm"
+            f"{laenge(fund.radius_mm, 0.001)}, {uebersetze('Länge')} {laenge(fund.laenge_mm, 0.01)}"
         )
     if isinstance(fund, Ebenenfund):
         kanten = 2.0 * fund.halbe_kanten_mm
         return (
             f"{uebersetze('Gefunden')}: {uebersetze('ebene Fläche')} "
-            f"{_zahl(kanten[0])} x {_zahl(kanten[1])} mm"
+            f"{laenge(kanten[0], 0.01)} x {laenge(kanten[1], 0.01)}"
         )
     return uebersetze("Keine Fläche erkannt -- markiert wird eine Ebene durch den Treffer.")
 
@@ -83,14 +94,22 @@ def _vorschlagsrichtung(fund):
 class MarkierDialog(QtWidgets.QDialog):
     """Name, Betrag, Offset und Seite einer Markierung."""
 
-    def __init__(self, art: str, vorschlag: str, fund=None, eltern=None) -> None:
+    def __init__(
+        self,
+        art: str,
+        vorschlag: str,
+        fund=None,
+        eltern=None,
+        einheiten: eh.Einheitenwahl = eh.METRISCH,
+    ) -> None:
         super().__init__(eltern)
         self.art = art
+        self._einheiten = einheiten
         self.fund = fund
         self.setWindowTitle(uebersetze(art.capitalize()))
 
         anordnung = QtWidgets.QVBoxLayout(self)
-        kopf = QtWidgets.QLabel(beschreibe(fund))
+        kopf = QtWidgets.QLabel(beschreibe(fund, einheiten))
         kopf.setWordWrap(True)
         kopf.setStyleSheet("QLabel { color: #666; }")
         anordnung.addWidget(kopf)
@@ -99,13 +118,12 @@ class MarkierDialog(QtWidgets.QDialog):
         self._name = QtWidgets.QLineEdit(vorschlag)
         maske.addRow(uebersetze("Name"), self._name)
 
-        self._betrag: QtWidgets.QDoubleSpinBox | None = None
+        self._betrag: EinheitenFeld | None = None
         if art == "kraft":
-            self._betrag = QtWidgets.QDoubleSpinBox()
-            self._betrag.setSuffix(" N")
-            self._betrag.setDecimals(2)
-            self._betrag.setRange(-1e9, 1e9)
-            self._betrag.setValue(BETRAG_VORSCHLAG_N)
+            self._betrag = EinheitenFeld(
+                "kraft", einheiten.einheit("kraft"), KRAFT_AUFLOESUNG_N, -1e9, 1e9
+            )
+            self._betrag.setze_intern(BETRAG_VORSCHLAG_N)
             self._betrag.setToolTip(uebersetze("positiv drückt in das Bauteil hinein"))
             maske.addRow(uebersetze("Betrag"), self._betrag)
 
@@ -140,11 +158,14 @@ class MarkierDialog(QtWidgets.QDialog):
         # **Der Offset.** Bei einem geschuetzten Bereich ist er die Sache
         # selbst und muss groesser als null sein; bei Lager und Kraft ist
         # er eine Zugabe, und null heisst "keine Zone".
-        self._offset = QtWidgets.QDoubleSpinBox()
-        self._offset.setSuffix(" mm")
-        self._offset.setDecimals(2)
-        self._offset.setRange(0.0 if art != "geschuetzt" else 0.01, 1e4)
-        self._offset.setValue(WANDSTAERKE_VORSCHLAG_MM if art == "geschuetzt" else 0.0)
+        self._offset = EinheitenFeld(
+            "laenge",
+            einheiten.einheit("laenge"),
+            LAENGE_AUFLOESUNG_MM,
+            0.0 if art != "geschuetzt" else 0.01,
+            1e4,
+        )
+        self._offset.setze_intern(WANDSTAERKE_VORSCHLAG_MM if art == "geschuetzt" else 0.0)
         self._offset.setToolTip(
             uebersetze(
                 "Wie weit die geschützte Zone über die Fläche hinausreicht. "
@@ -183,7 +204,7 @@ class MarkierDialog(QtWidgets.QDialog):
         return self._name.text().strip()
 
     def betrag_N(self) -> float | None:
-        return None if self._betrag is None else float(self._betrag.value())
+        return None if self._betrag is None else self._betrag.intern()
 
     def richtung(self):
         """Die Kraftrichtung als Einheitsvektor, oder None ohne Kraft.
@@ -205,7 +226,7 @@ class MarkierDialog(QtWidgets.QDialog):
         return werte / laenge
 
     def offset_mm(self) -> float:
-        return float(self._offset.value())
+        return self._offset.intern()
 
     def seite(self) -> str:
         return SEITEN[0] if self._seite is None else str(self._seite.currentData())

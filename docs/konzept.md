@@ -434,6 +434,7 @@ Die GUI schreibt und liest nur die Konfigurationsdatei. Vorbild für die Eingabe
 - **Modellansicht:** 3D-Fenster, in dem Kräfte, Lager, geschützte Bereiche und Bettflächen durch Anklicken markiert werden.
 - **Prüfansicht** vor dem Start (nur lesen) mit den abgeleiteten Größen, internen Konstanten und Warnungen; sie wird mit dem Ergebnis gespeichert.
 - **Ergebnis:** 3D-Ansicht, Kennzahlen vorher und nachher (Masse, Steifigkeit, Auslastungsbereich), Warnungen, STL-Export.
+- **Einheiten (Einstellung):** In den allgemeinen Einstellungen wählt der Nutzer je Größe die Einheit der Zahlenfelder: Länge mm oder in, Kraft N oder lbf, Spannung MPa oder psi, Masse g, kg oder lb (Voreinstellung mm, N, MPa, g). Die Einstellung wirkt nur auf Anzeige und Eingabe der Oberfläche, gilt global (Qt-Ablage, nicht Projektdatei) und berührt weder Konfigurationsdatei, Bericht noch Konsole; intern bleibt alles mm, t, s, N, MPa. Die Einheit der Markerdatei (`bauraum.einheit`) bleibt eine Eigenschaft des Projekts.
 
 Technik: PySide6 und pyvistaqt für die eingebettete 3D-Ansicht \[A\].
 

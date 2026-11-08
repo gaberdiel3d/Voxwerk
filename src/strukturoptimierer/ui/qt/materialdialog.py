@@ -23,12 +23,14 @@ from PySide6 import QtWidgets
 
 from strukturoptimierer.material.klassen import KLASSEN, ergaenze, herkunft, klasse_von
 from strukturoptimierer.material.profil import Werkstoffprofil
+from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui.materialwerte import (
     DATENQUALITAET,
     FELDER,
     profil_aus_werten,
     werte_aus_profil,
 )
+from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.sprache import uebersetze
 
 
@@ -42,7 +44,9 @@ class MaterialDialog(QtWidgets.QDialog):
     nach dem Konzept hingehoert.
     """
 
-    def __init__(self, profil: Werkstoffprofil, eltern=None) -> None:
+    def __init__(
+        self, profil: Werkstoffprofil, eltern=None, einheiten: eh.Einheitenwahl = eh.METRISCH
+    ) -> None:
         super().__init__(eltern)
         self.setWindowTitle(f"{uebersetze('Material')}: {profil.name}")
         self._vorlage = profil
@@ -52,9 +56,29 @@ class MaterialDialog(QtWidgets.QDialog):
         anordnung.addWidget(self._kopfzeile())
 
         maske = QtWidgets.QFormLayout()
-        self._felder: dict[str, QtWidgets.QDoubleSpinBox] = {}
+        self._felder: dict[str, QtWidgets.QDoubleSpinBox | EinheitenFeld] = {}
         werte = werte_aus_profil(profil)
         for feld in FELDER:
+            if feld.einheit == " MPa":
+                # **Nur die Felder in MPa werden umgestellt.** Dichte (g/cm^3),
+                # Prozent und dimensionslose Zahlen bleiben, wie sie sind: Die
+                # Einheiteneinstellung kennt dafür keine Größe. Die Grenzen der
+                # Maske sind keine des Werkstoffs; ein Wert aus der Datei darf
+                # sie überschreiten und wird nicht zurechtgeschnitten.
+                wert = werte[feld.schluessel]
+                kasten = EinheitenFeld(
+                    "spannung",
+                    einheiten.einheit("spannung"),
+                    10.0**-feld.stellen,
+                    min(feld.klein, wert),
+                    max(feld.gross, wert),
+                )
+                kasten.setze_intern(wert)
+                if feld.hinweis:
+                    kasten.setToolTip(uebersetze(feld.hinweis))
+                self._felder[feld.schluessel] = kasten
+                maske.addRow(uebersetze(feld.name), kasten)
+                continue
             kasten = QtWidgets.QDoubleSpinBox()
             kasten.setSuffix(feld.einheit)
             kasten.setDecimals(feld.stellen)
@@ -201,6 +225,10 @@ class MaterialDialog(QtWidgets.QDialog):
     def _setze(self, schluessel: str, wert: float) -> None:
         """Einen Wert ins Feld schreiben, notfalls die Spanne weiten."""
         feld = self._felder[schluessel]
+        if isinstance(feld, EinheitenFeld):
+            feld.setze_bereich_intern(min(feld.klein_intern, wert), max(feld.gross_intern, wert))
+            feld.setze_intern(float(wert))
+            return
         feld.setRange(min(feld.minimum(), wert), max(feld.maximum(), wert))
         feld.setValue(float(wert))
 
@@ -242,7 +270,10 @@ class MaterialDialog(QtWidgets.QDialog):
 
     def werte(self) -> dict[str, float]:
         """Was gerade in den Feldern steht."""
-        return {s: kasten.value() for s, kasten in self._felder.items()}
+        return {
+            s: kasten.intern() if isinstance(kasten, EinheitenFeld) else kasten.value()
+            for s, kasten in self._felder.items()
+        }
 
     def _annehmen(self) -> None:
         """Aus den Feldern ein Profil bauen -- oder sagen, warum nicht.

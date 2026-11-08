@@ -203,6 +203,16 @@ KATALOG: dict[str, str] = {
     "E3 (quer)": "E3 (across)",
     "Eingaben": "Inputs",
     "Einstellungen": "Settings",
+    "Spannung": "Stress",
+    (
+        "Wirkt nur auf Anzeige und Eingabe der Zahlenfelder. Die "
+        "Konfigurationsdatei, der Bericht und die Konsole bleiben in "
+        "mm, N und MPa."
+    ): (
+        "Affects only the display and input of the number fields. The "
+        "configuration file, the report and the console stay in mm, N "
+        "and MPa."
+    ),
     "Elemente": "Elements",
     "Entwurfsraum": "Design space",
     "Ergebnis": "Result",

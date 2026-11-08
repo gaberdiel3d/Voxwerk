@@ -49,6 +49,7 @@ from strukturoptimierer.config.profile import finde_druckerprofil, liste_profiln
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.projekt import SPUREN
 from strukturoptimierer.report.bericht import als_html
+from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui import zahlen
 from strukturoptimierer.ui.eingabe import (
     groesste_voxelgroesse_mm,
@@ -72,6 +73,7 @@ from strukturoptimierer.ui.klick import (
 from strukturoptimierer.ui.materialwerte import weicht_ab
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
+from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.lastendialog import LastenDialog
@@ -130,6 +132,12 @@ diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
 SCHIEBER_JE_MM = 100
+
+MASSE_AUFLOESUNG_T = 0.01 * eh.GRAMM_IN_T
+"""Die Eingabegenauigkeit der Zielmasse: 0,01 g, intern in t."""
+
+LAENGE_AUFLOESUNG_MM = 0.01
+"""Die Genauigkeit, mit der Längen in Zusammenfassungen und Hinweisen stehen."""
 
 MAUSBELEGUNG: dict[str, str] = {
     "left": "pan",
@@ -259,6 +267,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         getrennt = self._einstellungen.value("dezimaltrennzeichen", zahlen.WIE_SPRACHE)
         if getrennt in zahlen.TRENNER:
             zahlen.setze_einstellung(str(getrennt))
+        self._einheiten = self._gemerkte_einheiten()
 
         self._baue_menue()
         self._baue_inhalt()
@@ -405,13 +414,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Konzept: "als Eingabe in Gramm oder Kilogramm". Ein Bauteil von
         # 2,4 kg in Gramm zu tippen ist moeglich, aber nicht das, was jemand
         # tut, der die Masse in kg im Kopf hat.
-        self._zielmasse = QtWidgets.QDoubleSpinBox()
-        self._zielmasse.setDecimals(2)
-        self._zielmasse.setRange(0.0001, 1e7)
-        self._zielmasse.setKeyboardTracking(False)
+        self._zielmasse = EinheitenFeld(
+            "masse",
+            self._einheiten.einheit("masse"),
+            MASSE_AUFLOESUNG_T,
+            0.0001 * eh.GRAMM_IN_T,
+            1e7 * eh.GRAMM_IN_T,
+        )
         self._zielmasse.valueChanged.connect(self._zielmasse_geaendert)
         self._masseneinheit = QtWidgets.QComboBox()
-        self._masseneinheit.addItems(["g", "kg"])
+        self._masseneinheit.addItems(eh.namen("masse"))
+        self._masseneinheit.setCurrentText(self._einheiten.masse)
         self._masseneinheit.currentTextChanged.connect(self._einheit_gewechselt)
         reihe = QtWidgets.QHBoxLayout()
         reihe.setContentsMargins(0, 0, 0, 0)
@@ -441,10 +454,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._druckerprofil.addItem("(aus der Datei)")
         bereich.zeile("Profil", self._druckerprofil)
 
-        self._schichthoehe = self._zahl(" mm", 0.01, 5.0, 2)
+        self._schichthoehe = self._laenge(0.01, 5.0, 2)
         self._winkel = self._zahl(" Grad", 0.0, 90.0, 1)
-        self._bruecke = self._zahl(" mm", 0.0, 500.0, 1)
-        self._durchmesser = self._zahl(" mm", 0.01, 100.0, 2)
+        self._bruecke = self._laenge(0.0, 500.0, 1)
+        self._durchmesser = self._laenge(0.01, 100.0, 2)
         bereich.zeile("Schichthöhe", self._schichthoehe)
         bereich.zeile("Überhangwinkel", self._winkel)
         bereich.zeile("Brückenlänge", self._bruecke)
@@ -497,6 +510,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         feld.setDecimals(stellen)
         feld.setRange(klein, gross)
         feld.setKeyboardTracking(False)
+        feld.valueChanged.connect(self._vorgaben_geaendert)
+        return feld
+
+    def _laenge(self, klein_mm: float, gross_mm: float, stellen_mm: int) -> EinheitenFeld:
+        """Ein Längenfeld: intern mm, angezeigt in der eingestellten Einheit."""
+        feld = EinheitenFeld(
+            "laenge",
+            self._einheiten.einheit("laenge"),
+            10.0**-stellen_mm,
+            klein_mm,
+            gross_mm,
+        )
         feld.valueChanged.connect(self._vorgaben_geaendert)
         return feld
 
@@ -694,14 +719,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _kurz_optimierung(self) -> str:
         if self.konfiguration is None:
             return ""
-        return f"{self._voxel.value() / SCHIEBER_JE_MM:.2f} mm, {self._reduktion.value()} %"
+        h = self._laenge_text(self._voxel.value() / SCHIEBER_JE_MM)
+        return f"{h}, {self._reduktion.value()} %"
 
     def _kurz_drucker(self) -> str:
         if self.konfiguration is None:
             return ""
         return (
-            f"{self._schichthoehe.value():.2f} mm, {self._winkel.value():.0f}°, "
-            f"d_min {self._durchmesser.value():.2f} mm"
+            f"{self._laenge_text(self._schichthoehe.intern())}, {self._winkel.value():.0f}°, "
+            f"d_min {self._laenge_text(self._durchmesser.intern())}"
         )
 
     def _kurz_material(self) -> str:
@@ -720,7 +746,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _einstellungen_aendern(self) -> None:
         """Den Einstellungsdialog zeigen und übernehmen, was gewählt wurde."""
-        dialog = EinstellungenDialog(self)
+        dialog = EinstellungenDialog(self, self._einheiten)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
 
@@ -728,7 +754,50 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zahlen.setze_einstellung(trenner)
         self._einstellungen.setValue("dezimaltrennzeichen", trenner)
         self._trennzeichen_anwenden()
+        self._einheiten_umstellen(dialog.gewaehlte_einheiten())
         self._sprache_umstellen(dialog.gewaehlte_sprache())
+
+    def _laenge_text(self, mm: float) -> str:
+        """Eine Länge (intern mm) in der eingestellten Einheit, mit Einheit."""
+        return eh.formatiere(mm, self._einheiten.einheit("laenge"), LAENGE_AUFLOESUNG_MM)
+
+    def _masse_text(self, gramm: float) -> str:
+        """Eine Masse (intern g) in der eingestellten Einheit, mit Einheit."""
+        return eh.formatiere(
+            gramm * eh.GRAMM_IN_T, self._einheiten.einheit("masse"), MASSE_AUFLOESUNG_T
+        )
+
+    def _gemerkte_einheiten(self) -> eh.Einheitenwahl:
+        """Die Einheiten aus der Qt-Ablage -- global, nicht in der Projektdatei.
+
+        Ein ungültiger oder fehlender Eintrag (etwa von einer älteren
+        Fassung) lässt die Voreinstellung metrisch stehen, je Größe.
+        """
+        gemerkt: dict[str, str] = {}
+        for groesse in eh.GROESSEN:
+            wert = self._einstellungen.value(f"einheit_{groesse}", getattr(eh.METRISCH, groesse))
+            gemerkt[groesse] = (
+                str(wert) if str(wert) in eh.namen(groesse) else getattr(eh.METRISCH, groesse)
+            )
+        return eh.Einheitenwahl.aus_woerterbuch(gemerkt)
+
+    def _einheiten_umstellen(self, wahl: eh.Einheitenwahl) -> None:
+        """Zeigt alle Zahlenfelder in den gewählten Einheiten, ohne einen Wert zu ändern.
+
+        Die Felder merken ihren internen Wert (mm, N, MPa, t); Hin- und
+        Herschalten rundet deshalb nicht.
+        """
+        self._einheiten = wahl
+        for groesse in eh.GROESSEN:
+            self._einstellungen.setValue(f"einheit_{groesse}", getattr(wahl, groesse))
+        for feld in self.findChildren(EinheitenFeld):
+            if feld is not self._zielmasse:
+                feld.setze_einheit(wahl.einheit(feld.groesse))
+        # Die Zielmasse folgt dem Auswahlfeld daneben; es springt auf die gewählte Masse.
+        self._masseneinheit.setCurrentText(wahl.masse)
+        self._beschrifte_neu()
+        if self.konfiguration is not None:
+            self._zeige_voxel()
 
     def _trennzeichen_anwenden(self) -> None:
         """Qt dieselbe Schreibweise beibringen wie dem eigenen Code.
@@ -883,10 +952,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             feld.blockSignals(True)
 
         d = k.drucker
-        self._schichthoehe.setValue(d.schichthoehe_mm)
+        self._schichthoehe.setze_intern(d.schichthoehe_mm)
         self._winkel.setValue(d.ueberhangwinkel_grad)
-        self._bruecke.setValue(d.bruecken_laenge_mm)
-        self._durchmesser.setValue(d.min_durchmesser_xy_mm)
+        self._bruecke.setze_intern(d.bruecken_laenge_mm)
+        self._durchmesser.setze_intern(d.min_durchmesser_xy_mm)
         # **Erst die Grenze, dann der Wert.** Andersherum schneidet der
         # Schieber den Wert aus der Datei stillschweigend zurecht -- genau
         # das ist beim ersten Probelauf passiert: Aus h = 2,0 mm wurden
@@ -982,10 +1051,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_massen()
         self._optimierung.aktualisiere()
 
-    def _gramm_je_einheit(self) -> float:
-        """Wie viel Gramm eine Einheit des Eingabefelds sind."""
-        return 1000.0 if self._masseneinheit.currentText() == "kg" else 1.0
-
     def _einheit_gewechselt(self) -> None:
         """Die Zahl im Feld umrechnen, nicht die Masse aendern.
 
@@ -993,16 +1058,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Die Zahl stehen zu lassen hiesse, das Bauteil tausendmal schwerer
         zu machen -- und der Schieber spraenge mit.
 
-        **Die Nachkommastellen haengen an der Einheit.** Mit zwei Stellen
-        wurden aus 125,66 g beim Umschalten 0,13 kg: Die Masse war
-        gerundet, und wer danach tippte, rechnete mit der gerundeten Zahl
-        weiter. In Kilogramm sind es deshalb fuenf Stellen -- ein Gramm
-        bleibt damit unterscheidbar.
+        **Das Feld merkt sich die Masse in t** (`EinheitenFeld`) und rechnet
+        nur zur Anzeige um; die Nachkommastellen folgen aus der Einheit
+        (`einheiten.stellen`). Mit zwei Stellen wurden früher aus 125,66 g
+        beim Umschalten 0,13 kg: Die Masse war gerundet, und wer danach
+        tippte, rechnete mit der gerundeten Zahl weiter.
         """
-        self._zielmasse.blockSignals(True)
-        self._zielmasse.setDecimals(5 if self._masseneinheit.currentText() == "kg" else 2)
-        self._zielmasse.blockSignals(False)
-        self._zeige_massen()
+        self._zielmasse.setze_einheit(eh.einheit("masse", self._masseneinheit.currentText()))
 
     def _zielmasse_geaendert(self) -> None:
         """Konzept: "eine Eingabe der Zielmasse stellt den Prozentwert um"."""
@@ -1010,9 +1072,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         ausgang = self.aufbau.aufgabe.entwurfsraum_masse_t() * 1e6
         try:
-            prozent = reduktion_aus_zielmasse(
-                self._zielmasse.value() * self._gramm_je_einheit(), ausgang
-            )
+            prozent = reduktion_aus_zielmasse(self._zielmasse.intern() / eh.GRAMM_IN_T, ausgang)
         except ValueError as fehler:
             self.statusBar().showMessage(str(fehler), 8000)
             self._zeige_massen()
@@ -1031,7 +1091,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _vorgaben_geaendert(self) -> None:
         self._veraltet = True
-        self._setze_voxelgrenze(self._durchmesser.value(), self._voxel.value() / SCHIEBER_JE_MM)
+        self._setze_voxelgrenze(self._durchmesser.intern(), self._voxel.value() / SCHIEBER_JE_MM)
         self._zeige_voxel()
         self._zeige_warnungen()
         self._drucker.aktualisiere()
@@ -1085,7 +1145,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Die Maske mit allen Werten des Profils oeffnen."""
         if self.konfiguration is None:
             return
-        dialog = MaterialDialog(self._material_stand(), self)
+        dialog = MaterialDialog(self._material_stand(), self, self._einheiten)
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self._setze_material_entwurf(dialog.profil)
 
@@ -1247,10 +1307,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.warning(self, "Druckerprofil", str(fehler))
             return
         v = profil.vorgaben
-        self._schichthoehe.setValue(v.schichthoehe_mm)
+        self._schichthoehe.setze_intern(v.schichthoehe_mm)
         self._winkel.setValue(v.ueberhangwinkel_grad)
-        self._bruecke.setValue(v.bruecken_laenge_mm)
-        self._durchmesser.setValue(v.min_durchmesser_xy_mm)
+        self._bruecke.setze_intern(v.bruecken_laenge_mm)
+        self._durchmesser.setze_intern(v.min_durchmesser_xy_mm)
 
     # ----------------------------------------------------------------- #
     # Anzeige
@@ -1310,8 +1370,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _zeige_voxel(self) -> None:
         h = self._voxel.value() / SCHIEBER_JE_MM
-        grenze = groesste_voxelgroesse_mm(self._durchmesser.value())
-        text = f"{h:.2f} mm ({uebersetze('höchstens')} {grenze:.2f} mm)"
+        grenze = groesste_voxelgroesse_mm(self._durchmesser.intern())
+        text = f"{self._laenge_text(h)} ({uebersetze('höchstens')} {self._laenge_text(grenze)})"
         if self.aufbau is not None and self._veraltet:
             text += f" — {uebersetze(VERALTET)}"
         self._voxeltext.setText(text)
@@ -1335,12 +1395,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bild = massenbild(
             a.entwurfsraum_masse_t(), a.geschuetzte_masse_t(), float(self._reduktion.value())
         )
-        self._ausgangsmasse.setText(f"{bild.entwurfsraum_g:.2f} g")
+        self._ausgangsmasse.setText(self._masse_text(bild.entwurfsraum_g))
         self._bauteilmasse.setText(
-            f"{bild.bauteil_g:.2f} g  (davon {bild.geschuetzt_g:.2f} g geschützt)"
+            f"{self._masse_text(bild.bauteil_g)}  "
+            f"(davon {self._masse_text(bild.geschuetzt_g)} geschützt)"
         )
         self._zielmasse.blockSignals(True)
-        self._zielmasse.setValue(bild.ziel_entwurfsraum_g / self._gramm_je_einheit())
+        self._zielmasse.setze_intern(bild.ziel_entwurfsraum_g * eh.GRAMM_IN_T)
         self._zielmasse.blockSignals(False)
 
     def _zeige_warnungen(self) -> None:
@@ -1350,10 +1411,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         try:
             drucker = DruckerVorgaben(
-                schichthoehe_mm=self._schichthoehe.value(),
+                schichthoehe_mm=self._schichthoehe.intern(),
                 ueberhangwinkel_grad=self._winkel.value(),
-                bruecken_laenge_mm=self._bruecke.value(),
-                min_durchmesser_xy_mm=self._durchmesser.value(),
+                bruecken_laenge_mm=self._bruecke.intern(),
+                min_durchmesser_xy_mm=self._durchmesser.intern(),
             )
         except ValueError as fehler:
             self._warnfeld.setText(str(fehler))
@@ -1384,10 +1445,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             bettflaechen=bettflaechen,
             geschuetzt=geschuetzt,
             drucker=DruckerVorgaben(
-                schichthoehe_mm=self._schichthoehe.value(),
+                schichthoehe_mm=self._schichthoehe.intern(),
                 ueberhangwinkel_grad=self._winkel.value(),
-                bruecken_laenge_mm=self._bruecke.value(),
-                min_durchmesser_xy_mm=self._durchmesser.value(),
+                bruecken_laenge_mm=self._bruecke.intern(),
+                min_durchmesser_xy_mm=self._durchmesser.intern(),
             ),
             voxelgroesse_mm=self._voxel.value() / SCHIEBER_JE_MM,
             ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
@@ -1732,7 +1793,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 "Wandung einer Bohrung oder auf eine ebene Fläche."
             )
 
-        dialog = MarkierDialog(art, f"{art}{len(self._neue) + 1}", fund, self)
+        dialog = MarkierDialog(art, f"{art}{len(self._neue) + 1}", fund, self, self._einheiten)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
         name = dialog.name()
@@ -1743,7 +1804,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             auswahl = flaeche_aus_fund(self._system, fund)
             if offset > 0.0:
                 zone = wandung_aus_fund(self._system, fund, wandstaerke_mm=offset)
-            beschreibung = f"{'Loch' if fund.loch else 'Zapfen'} r = {fund.radius_mm:.3f} mm"
+            beschreibung = (
+                f"{'Loch' if fund.loch else 'Zapfen'} r = {self._laenge_text(fund.radius_mm)}"
+            )
         else:
             auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
             if offset > 0.0 and isinstance(fund, Ebenenfund):
@@ -1757,7 +1820,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
             self._neue.append((art, name, zone, None))
             self.statusBar().showMessage(
-                f"Geschützter Bereich '{name}' vorgemerkt: {beschreibung}, Offset {offset:g} mm.",
+                f"Geschützter Bereich '{name}' vorgemerkt: {beschreibung}, "
+                f"Offset {self._laenge_text(offset)}.",
                 8000,
             )
             return
@@ -1768,7 +1832,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zusatz = ""
         if zone is not None:
             self._neue.append(("geschuetzt", f"{name}_zone", zone, None))
-            zusatz = f" -- dazu die geschützte Zone '{name}_zone' mit {offset:g} mm"
+            zusatz = f" -- dazu die geschützte Zone '{name}_zone' mit {self._laenge_text(offset)}"
         self.statusBar().showMessage(
             f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
             8000,
@@ -1789,7 +1853,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._neue.clear()
             self._lage_menue_auffrischen()
 
-        dialog = LastenDialog(self.konfiguration, self)
+        dialog = LastenDialog(self.konfiguration, self, self._einheiten)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
         vorher = (len(self.konfiguration.lager), len(self.konfiguration.kraefte))
