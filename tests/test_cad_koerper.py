@@ -1,0 +1,259 @@
+"""Exakte CAD-Körper für geschützte Bereiche und Offset (STL- und STEP-Weg).
+
+Geprüft wird, was die Messungen der Spikes (`spikes/b2_offsetkoerper.py`,
+`spikes/b4_step_ausgabe.py`) zusagen: Die Körper haben das Volumen der Rechnung,
+die Zone wird am Bauteil abgeschnitten, das facettierte Netz bleibt dicht, und
+der STEP-Körper ist gültig und hat das Volumen des Bauteils.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from strukturoptimierer.postprocess.cad_koerper import (
+    EINRUECKUNG_MM,
+    eingerueckt,
+    zonenform,
+)
+
+# --------------------------------------------------------------------------- #
+# Ohne OpenCASCADE
+# --------------------------------------------------------------------------- #
+
+
+class TestZonenform:
+    def test_hohlzylinder(self) -> None:
+        f = zonenform(
+            "loch",
+            "hohlzylinder",
+            {
+                "mittelpunkt_mm": [1, 2, 3],
+                "achse": [0, 0, 2],
+                "innen_radius_mm": 2.5,
+                "aussen_radius_mm": 5.5,
+                "laenge_mm": 10,
+            },
+        )
+        assert f.art == "hohlzylinder"
+        assert np.allclose(f.achse, [0, 0, 1])
+        assert f.volumen_mm3() == pytest.approx(np.pi * (5.5**2 - 2.5**2) * 10)
+
+    def test_quader_aus_ecken(self) -> None:
+        f = zonenform("kiste", "quader", {"unten_mm": [0, 0, 0], "oben_mm": [2, 3, 4]})
+        assert np.allclose(f.mitte, [1, 1.5, 2])
+        assert np.allclose(f.kanten_mm, [2, 3, 4])
+        assert f.volumen_mm3() == pytest.approx(24.0)
+
+    def test_quader_gedreht(self) -> None:
+        achsen = [[0, 1, 0], [-1, 0, 0], [0, 0, 1]]
+        f = zonenform(
+            "k", "quader", {"mittelpunkt_mm": [0, 0, 0], "achsen": achsen, "kanten_mm": [1, 2, 3]}
+        )
+        assert f.volumen_mm3() == pytest.approx(6.0)
+
+    @pytest.mark.parametrize("art", ["zylinder", "ebene", "markerdatei"])
+    def test_flaechenarten_ergeben_keinen_koerper(self, art: str) -> None:
+        with pytest.raises(ValueError, match="Hohlzylinder oder einem Quader"):
+            zonenform("x", art, {})
+
+
+class TestEinrueckung:
+    def test_hohlzylinder_wird_duenner_und_kuerzer(self) -> None:
+        f = zonenform(
+            "loch",
+            "hohlzylinder",
+            {
+                "mittelpunkt_mm": [0, 0, 0],
+                "achse": [0, 1, 0],
+                "innen_radius_mm": 2.5,
+                "aussen_radius_mm": 5.5,
+                "laenge_mm": 25,
+            },
+        )
+        e = eingerueckt(f)
+        assert e.innen_mm == pytest.approx(2.5 + EINRUECKUNG_MM)
+        assert e.aussen_mm == pytest.approx(5.5 - EINRUECKUNG_MM)
+        assert e.laenge_mm == pytest.approx(25 - 2 * EINRUECKUNG_MM)
+
+    def test_quader_wird_kleiner(self) -> None:
+        f = zonenform("k", "quader", {"unten_mm": [0, 0, 0], "oben_mm": [2, 3, 4]})
+        assert np.allclose(eingerueckt(f).kanten_mm, np.array([2, 3, 4]) - 2 * EINRUECKUNG_MM)
+
+    def test_zu_duenne_zone_wird_gemeldet(self) -> None:
+        f = zonenform("duenn", "quader", {"unten_mm": [0, 0, 0], "oben_mm": [5, 5, 0.08]})
+        with pytest.raises(ValueError, match="zu dünn"):
+            eingerueckt(f)
+
+
+# --------------------------------------------------------------------------- #
+# Mit OpenCASCADE
+# --------------------------------------------------------------------------- #
+
+pytest.importorskip("OCP", reason="OpenCASCADE (cadquery-ocp-novtk) ist nicht installiert")
+trimesh = pytest.importorskip("trimesh")
+
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox  # noqa: E402
+from OCP.gp import gp_Pnt  # noqa: E402
+
+from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem  # noqa: E402
+from strukturoptimierer.postprocess.cad_koerper import (  # noqa: E402
+    exakte_zone,
+    exportiere_step,
+    facettiere,
+    facettierter_koerper,
+    ist_gueltig,
+    lies_step_koerper,
+    volumen,
+    zonen_fuer_netz,
+    zonenkoerper,
+)
+
+
+def _kiste_ocp(unten, oben):
+    unten, oben = np.asarray(unten, float), np.asarray(oben, float)
+    return BRepPrimAPI_MakeBox(gp_Pnt(*unten), gp_Pnt(*oben)).Shape()
+
+
+def _system() -> Druckkoordinatensystem:
+    return Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe")
+
+
+HOHL = {
+    "mittelpunkt_mm": [20, 20, 10],
+    "achse": [0, 0, 1],
+    "innen_radius_mm": 3.0,
+    "aussen_radius_mm": 6.0,
+    "laenge_mm": 10,
+}
+
+
+class TestKoerper:
+    def test_hohlzylinder_hat_das_volumen_der_rechnung(self) -> None:
+        f = zonenform("h", "hohlzylinder", HOHL)
+        assert volumen(zonenkoerper(f)) == pytest.approx(f.volumen_mm3(), rel=1e-9)
+
+    def test_voller_zylinder(self) -> None:
+        f = zonenform("h", "hohlzylinder", {**HOHL, "innen_radius_mm": 0.0})
+        assert volumen(zonenkoerper(f)) == pytest.approx(np.pi * 36 * 10, rel=1e-9)
+
+    def test_achsparalleler_quader(self) -> None:
+        f = zonenform("k", "quader", {"unten_mm": [1, 2, 3], "oben_mm": [4, 6, 9]})
+        assert volumen(zonenkoerper(f)) == pytest.approx(3 * 4 * 6, rel=1e-9)
+
+    def test_gedrehter_quader_und_seine_lage(self) -> None:
+        w = np.sqrt(0.5)
+        achsen = [[w, w, 0], [-w, w, 0], [0, 0, 1]]
+        f = zonenform(
+            "k",
+            "quader",
+            {"mittelpunkt_mm": [10, 10, 10], "achsen": achsen, "kanten_mm": [4, 2, 6]},
+        )
+        k = zonenkoerper(f)
+        assert volumen(k) == pytest.approx(48.0, rel=1e-9)
+        netz = facettiere(k)
+        assert np.allclose(netz.bounds.mean(axis=0), [10, 10, 10], atol=1e-6)
+
+    def test_linkshaendige_achsen_ergeben_denselben_koerper(self) -> None:
+        achsen = [[1, 0, 0], [0, 0, 1], [0, 1, 0]]  # Determinante -1
+        f = zonenform(
+            "k",
+            "quader",
+            {"mittelpunkt_mm": [5, 5, 5], "achsen": achsen, "kanten_mm": [2, 3, 4]},
+        )
+        k = zonenkoerper(f)
+        assert volumen(k) == pytest.approx(24.0, rel=1e-9)
+        assert np.allclose(facettiere(k).bounds, [[4, 3, 3.5], [6, 7, 6.5]], atol=1e-6)
+
+
+class TestExakteZone:
+    cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+
+    def test_ganz_im_bauteil(self) -> None:
+        f = zonenform("h", "hohlzylinder", HOHL)
+        z = exakte_zone(self.cad, f)
+        assert volumen(z) == pytest.approx(f.volumen_mm3(), rel=1e-9)
+
+    def test_ragt_aus_dem_bauteil_wird_abgeschnitten(self) -> None:
+        f = zonenform("k", "quader", {"unten_mm": [30, 10, 5], "oben_mm": [50, 20, 15]})
+        z = exakte_zone(self.cad, f)
+        assert volumen(z) == pytest.approx(10 * 10 * 10, rel=1e-9)
+
+    def test_ausserhalb_gibt_none(self) -> None:
+        f = zonenform("k", "quader", {"unten_mm": [100, 100, 100], "oben_mm": [110, 110, 110]})
+        assert exakte_zone(self.cad, f) is None
+
+
+class TestFacettieren:
+    def test_netz_ist_dicht_und_nahe_am_exakten_volumen(self) -> None:
+        f = zonenform("h", "hohlzylinder", HOHL)
+        netz = facettiere(zonenkoerper(f))
+        assert netz.is_watertight
+        assert netz.volume == pytest.approx(f.volumen_mm3(), rel=3e-3)
+
+    def test_facettierter_koerper_mit_hohlraum(self) -> None:
+        aussen = trimesh.creation.box(extents=(10, 10, 10))
+        hohl = trimesh.creation.box(extents=(2, 2, 2))
+        netz = trimesh.boolean.difference([aussen, hohl], engine="manifold")
+        k = facettierter_koerper(np.asarray(netz.vertices), np.asarray(netz.faces))
+        assert ist_gueltig(k)
+        assert volumen(k) == pytest.approx(1000.0 - 8.0, rel=1e-6)
+
+
+class TestStlWeg:
+    def test_zonen_fuer_netz(self) -> None:
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+        formen = [zonenform("h", "hohlzylinder", HOHL)]
+        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(cad, formen, _system())
+        assert geschuetzt.is_watertight and ausgespart.is_watertight
+        assert ausgespart.volume < geschuetzt.volume
+        assert not warnungen
+
+    def test_zone_ausserhalb_wird_gemeldet(self) -> None:
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+        formen = [zonenform("weit", "quader", {"unten_mm": [100] * 3, "oben_mm": [110] * 3})]
+        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(cad, formen, _system())
+        assert geschuetzt is None and ausgespart is None
+        assert any("weit" in w for w in warnungen)
+
+
+class TestStepWeg:
+    def _netz(self):
+        # Das optimierte Netz: ein Quader, in dem die Zone ein Loch gelassen hat.
+        aussen = trimesh.creation.box(extents=(40, 40, 20))
+        aussen.apply_translation([20, 20, 10])
+        loch = trimesh.creation.cylinder(radius=4.5, height=10, sections=96)
+        loch.apply_translation([20, 20, 10])
+        return trimesh.boolean.difference([aussen, loch], engine="manifold")
+
+    def test_schreibt_einen_gueltigen_koerper_mit_dem_bauteilvolumen(self, tmp_path) -> None:
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+        formen = [zonenform("h", "hohlzylinder", HOHL)]
+        ziel = tmp_path / "ergebnis.step"
+        kenn = exportiere_step(self._netz(), cad, formen, _system(), ziel)
+        assert ziel.is_file() and kenn["groesse_mb"] > 0.0
+        # Loch (r 4,5) ist von der Zone (r 3 bis 6) umschlossen: Das Ergebnis fuellt
+        # den Ring wieder, nur die Bohrung (r 3) bleibt frei.
+        erwartet = 40 * 40 * 20 - np.pi * 3.0**2 * 10
+        assert kenn["volumen_mm3"] == pytest.approx(erwartet, rel=5e-3)
+        wieder = lies_step_koerper(ziel)
+        assert ist_gueltig(wieder)
+        assert volumen(wieder) == pytest.approx(kenn["volumen_mm3"], rel=1e-9)
+
+    def test_die_zonenwand_bleibt_eine_exakte_zylinderflaeche(self, tmp_path) -> None:
+        from OCP.BRep import BRep_Tool
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopoDS import TopoDS
+
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+        formen = [zonenform("h", "hohlzylinder", HOHL)]
+        ziel = tmp_path / "ergebnis.step"
+        exportiere_step(self._netz(), cad, formen, _system(), ziel)
+        arten = []
+        explorer = TopExp_Explorer(lies_step_koerper(ziel), TopAbs_FACE)
+        while explorer.More():
+            flaeche = TopoDS.Face(explorer.Current())
+            explorer.Next()
+            arten.append(BRep_Tool.Surface_s(flaeche).DynamicType().Name())
+        assert "Geom_CylindricalSurface" in arten
