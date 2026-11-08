@@ -9028,3 +9028,10 @@ Offene Frage vom 04.11.: Reicht ein Radius zwischen 3 mm und der Formel (5,12 mm
 Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, iterativer Löser 144 Iterationen (Restresiduum 9,0e-9), 356 s, Spitze System 17,8 GB; Auslastung am Netz 0,0573 gegen 0,056 im Voxelmodell (+2 %). Nachgiebigkeit am Netz 9,66 N·mm; sie wurde ohne Vergleichswert gerechnet, ein Vergleich mit dem Voxelwert 11,085 ist nicht ausgewertet.
 **Annahme [A]:** Dass dies die einzige Ursache ist, folgt aus dem einen Lauf; ob der Fehler bei 1 mm je auftrat, ist nicht geprüft. Der einzelne ungeklärte Fehlschlag des 1-mm-Nachweises (iterativer Löser) ist damit nicht erklärt. Die Reparatur deckt nur den Fall „Sliver zwischen zwei Dreiecken“; andere Löcher meldet weiter die Dichtheitsprüfung.
 **Richtigkeit:** Suite 2863 grün, 1 übersprungen; ruff sauber.
+
+
+### Nachtrag: Netz gegen Voxel bei 1 und 0,8 mm; Serie zum Einzelfehler
+
+**Gemessen (je ein Lauf):** Nachgiebigkeit Netz gegen binarisiertes Voxelmodell +2,71 % bei 1 mm (9,345 -> 9,598 N·mm), +3,2 % bei 0,8 mm (9,364 -> 9,66 N·mm); Auslastung +1,07 % bei 1 mm, +2,3 % bei 0,8 mm (0,056 -> 0,0573). Das feinere Gitter liegt nicht näher am Netz. **[A]:** Je ein fTetWild-Netz, die Streuung zwischen Netzen ist nicht gemessen (die Tetraederzahl streut bei 1 mm um etwa ±1 %, siehe unten); der Unterschied 2,7 gegen 3,2 % ist damit nicht belegt. Die Voxelläufe sind zudem verschiedene Entwürfe.
+
+**Gemessen (Einzelfehler des 1-mm-Nachweises):** 12 fTetWild-Netze desselben Ergebnisses (Spike `netzserie`, Scratchpad): alle zusammenhängend (1 Komponente), 182 903 bis 187 812 Tetraeder, 101 bis 127 s je Netz. Die Vermutung „abgetrennter Netzteil ohne Lager" ist für dieses Ergebnis damit nicht gestützt (12 von 12 unauffällig, zusammen mit den 5 früheren erfolgreichen Wiederholungen 17 Netze). **Offen [A]:** Ursache des einen Fehlschlags (Residuum 7,9e+02 nach 0 Schritten) bleibt unbekannt; die Diagnose in der Fehlermeldung (`komponenten_ohne_lager`) benennt sie, falls es wieder auftritt. Nicht geprüft: ob der Fehlschlag am Speicherdruck des laufenden Produktlaufs hing (anderer Aufrufkontext).
