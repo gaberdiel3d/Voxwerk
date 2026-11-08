@@ -63,6 +63,10 @@ class Fertigstellung:
 
     warnungen: tuple[str, ...] = field(default_factory=tuple)
 
+    netz_optimiert: object = None
+    """Das Netz **vor** dem Einsetzen der CAD-Geometrie (Ansicht „optimierter
+    Körper"); dasselbe Objekt wie `netz`, wenn der Boolean nicht lief."""
+
     def masse_t(self, aufgabe: Aufgabe) -> float:
         """Die Masse **des fertigen Netzes**, wie das Konzept sie verlangt."""
         return aufgabe.material.masse_t(self.netzvolumen_mm3)
@@ -136,6 +140,7 @@ def fertiges_netz(
         sag(f"  Schwellenkorrektur gescheitert, weiter mit {SCHWELLE:g}: {fehler}")
 
     netz = zu_netz(dichte, aufgabe.gitter, schwelle, glaettungsschritte)
+    netz_optimiert = netz
 
     boolean = False
     if cad_netz is None:
@@ -165,4 +170,5 @@ def fertiges_netz(
         bisektion=bisektion,
         boolean=boolean,
         warnungen=tuple(warnungen),
+        netz_optimiert=netz_optimiert,
     )

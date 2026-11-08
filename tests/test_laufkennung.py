@@ -305,3 +305,15 @@ class TestDieSpeichergrenze:
             melde=lambda _z: None,
         )
         assert (ziel / "bericht.html").is_file()
+
+
+class TestDasNetzVorDemCad:
+    def test_der_lauf_schreibt_auch_das_netz_der_optimierung(self, projekt: Path):
+        from strukturoptimierer import projekt as modul
+
+        ziel = projekt.parent / "ergebnis"
+        modul.rechne_projekt(
+            projekt, ziel, iterationen=3, kein_nachweis=True, melde=lambda _z: None
+        )
+        assert (ziel / "ergebnis.stl").is_file()
+        assert (ziel / "ergebnis_optimiert.stl").is_file()

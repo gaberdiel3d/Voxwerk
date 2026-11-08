@@ -63,6 +63,7 @@ from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
 from strukturoptimierer.report import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
+    ERGEBNIS_OPTIMIERT_STL,
     ERGEBNIS_STL,
     KONFIGURATION_YAML,
     PRUEFANSICHT_HTML,
@@ -713,6 +714,8 @@ def rechne_projekt(
     netz = fertig.netz
     warnungen.extend(fertig.warnungen)
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
+    if fertig.boolean:
+        schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)
 
     # **Erreicht die Aufgabe das fertige Netz noch?** Gemessen am Testteil:
     # Ohne geschuetzte Zonen lagen Lager und Kraft 2,18 und 2,24 mm neben

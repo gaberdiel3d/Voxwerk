@@ -259,3 +259,31 @@ class TestDieObereGrenzeDerSuche:
         feld = np.full(a.gitter.nel, 1e-5)
         with pytest.raises(ValueError, match="nur Werte bis"):
             schwelle_fuer_volumen(feld, a.gitter, 100.0)
+
+
+class TestDasNetzVorDemCad:
+    """Ansicht „optimierter Körper als Netz": das Netz **vor** dem CAD-Einsetzen."""
+
+    def test_ohne_cad_ist_es_das_fertige_netz(self):
+        a = aufgabe()
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a)
+        assert ergebnis.netz_optimiert is ergebnis.netz
+
+    def test_mit_cad_ist_es_ein_anderes_netz(self):
+        a = aufgabe(fest=True)
+        kasten = trimesh.creation.box(extents=(a.gitter.nelx, a.gitter.nely, a.gitter.nelz))
+        kasten.apply_translation([a.gitter.nelx / 2.0, a.gitter.nely / 2.0, a.gitter.nelz / 2.0])
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, kasten)
+        if not ergebnis.boolean:
+            pytest.skip(f"keine boolesche Maschine: {ergebnis.warnungen}")
+        assert ergebnis.netz_optimiert is not ergebnis.netz
+        # Das Netz der Optimierung wurde vom Boolean nicht verändert.
+        assert ergebnis.netz_optimiert.is_watertight
+
+    def test_ein_gescheiterter_boolean_gibt_das_netz_der_optimierung(self):
+        a = aufgabe()
+        daneben = trimesh.creation.box(extents=(a.gitter.nelx, a.gitter.nely, a.gitter.nelz))
+        daneben.apply_translation([1000.0, 0.0, 0.0])
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, daneben)
+        assert ergebnis.boolean is False
+        assert ergebnis.netz_optimiert is ergebnis.netz

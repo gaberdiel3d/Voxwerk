@@ -3,6 +3,7 @@
 from strukturoptimierer.report.ausgabe import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
+    ERGEBNIS_OPTIMIERT_STL,
     ERGEBNIS_STL,
     KONFIGURATION_YAML,
     PRUEFANSICHT_HTML,
@@ -28,6 +29,7 @@ from strukturoptimierer.report.bericht import (
 __all__ = [
     "BERICHT_HTML",
     "DICHTEFELD_NPZ",
+    "ERGEBNIS_OPTIMIERT_STL",
     "ERGEBNIS_STL",
     "KONFIGURATION_YAML",
     "PRUEFANSICHT_HTML",

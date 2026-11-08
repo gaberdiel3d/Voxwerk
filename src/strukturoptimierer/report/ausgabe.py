@@ -37,6 +37,8 @@ if TYPE_CHECKING:
     from strukturoptimierer.config.lesen import Konfiguration
 
 ERGEBNIS_STL = "ergebnis.stl"
+ERGEBNIS_OPTIMIERT_STL = "ergebnis_optimiert.stl"
+"""Das optimierte Netz vor dem Einsetzen der CAD-Geometrie; nur wenn der Boolean lief."""
 BERICHT_HTML = "bericht.html"
 # Konzept, "Oberflaeche": Die Pruefansicht "wird mit dem Ergebnis gespeichert".
 # Sie entsteht **vor** dem Lauf und sagt, womit gerechnet wurde -- auch dann,

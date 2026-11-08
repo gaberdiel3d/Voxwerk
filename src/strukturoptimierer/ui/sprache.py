@@ -216,6 +216,7 @@ KATALOG: dict[str, str] = {
     "Elemente": "Elements",
     "Entwurfsraum": "Design space",
     "Ergebnis": "Result",
+    "Optimierter Körper": "Optimized body",
     "Ergebnis &exportieren ...": "&Export result ...",
     "Ergebnis exportieren": "Export result",
     "Ergebnis geschrieben": "result written",

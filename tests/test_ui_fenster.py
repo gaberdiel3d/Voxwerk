@@ -371,6 +371,41 @@ class TestDerStlExport:
         assert fenster._exportieren.isEnabled() is False
 
 
+class TestDerOptimierteKoerper:
+    """Ansicht „Optimierter Körper": das Netz vor dem Einsetzen der CAD-Geometrie."""
+
+    def _fertig(self, fenster, ziel, monkeypatch):
+        gezeigt: list[str] = []
+        monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: gezeigt.append(name))
+        monkeypatch.setattr(fenster, "_zeige_bericht", lambda datei: None)
+        fenster._lauf_fertig(0, str(ziel))
+        return gezeigt
+
+    def _eintraege(self, fenster) -> list[str]:
+        return [fenster._ansichtswahl.itemText(i) for i in range(fenster._ansichtswahl.count())]
+
+    def test_mit_der_datei_gibt_es_die_zusatzansicht(self, fenster, tmp_path, monkeypatch):
+        (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+        (tmp_path / "ergebnis_optimiert.stl").write_bytes(INHALT)
+        gezeigt = self._fertig(fenster, tmp_path, monkeypatch)
+        assert self._eintraege(fenster)[-2:] == ["Ergebnis", "Optimierter Körper"]
+        assert fenster._ergebnisnetz_optimiert == tmp_path / "ergebnis_optimiert.stl"
+        assert set(gezeigt) == {"Ergebnis"}  # gezeigt wird zuerst das fertige Ergebnis
+
+    def test_ohne_die_datei_gibt_es_sie_nicht(self, fenster, tmp_path, monkeypatch):
+        (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+        self._fertig(fenster, tmp_path, monkeypatch)
+        assert "Optimierter Körper" not in self._eintraege(fenster)
+        assert fenster._ergebnisnetz_optimiert is None
+
+    def test_ein_zweiter_lauf_doppelt_den_eintrag_nicht(self, fenster, tmp_path, monkeypatch):
+        (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+        (tmp_path / "ergebnis_optimiert.stl").write_bytes(INHALT)
+        self._fertig(fenster, tmp_path, monkeypatch)
+        self._fertig(fenster, tmp_path, monkeypatch)
+        assert self._eintraege(fenster).count("Optimierter Körper") == 1
+
+
 PROJEKT = """version: 1
 bauraum:
   datei: bauteil.stl

@@ -48,6 +48,7 @@ from strukturoptimierer.config.material import (
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.projekt import SPUREN
+from strukturoptimierer.report import ERGEBNIS_OPTIMIERT_STL
 from strukturoptimierer.report.bericht import als_html
 from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui import zahlen
@@ -131,6 +132,9 @@ diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
+ANSICHT_OPTIMIERT = "Optimierter Körper"
+"""Ansicht des optimierten Netzes **vor** dem Einsetzen der CAD-Geometrie."""
+
 SCHIEBER_JE_MM = 100
 
 MASSE_AUFLOESUNG_T = 0.01 * eh.GRAMM_IN_T
@@ -243,6 +247,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.gezeigt: dict[str, int] = {}
         self._laufwerk: Laufwerk | None = None
         self._ergebnisnetz: Path | None = None
+        self._ergebnisnetz_optimiert: Path | None = None
         self._seiten: set[QtWidgets.QDialog] = set()
         self._kalibrierung: Kalibrierung | None = None
         # Was der Planer gemessen hat. Leer heisst: noch nicht kalibriert.
@@ -1578,10 +1583,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # stehen zu lassen hiesse, ein Bauteil zu zeigen, das zu den Zahlen
         # daneben nicht gehoert.
         self._ergebnisnetz = None
+        self._ergebnisnetz_optimiert = None
         self._export_anbieten()
-        wahl = self._ansichtswahl.findText("Ergebnis")
-        if wahl >= 0:
-            self._ansichtswahl.removeItem(wahl)
+        for eintrag in ("Ergebnis", ANSICHT_OPTIMIERT):
+            wahl = self._ansichtswahl.findText(eintrag)
+            if wahl >= 0:
+                self._ansichtswahl.removeItem(wahl)
         self._zeige_modell()
         self._zeige_massen()
         self._zeige_voxel()
@@ -2069,6 +2076,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         if name == "Ergebnis" and self._ergebnisnetz is not None:
             self.gezeigt = zeichne_ergebnis(self.ansicht, self.aufbau, self._ergebnisnetz)
+        elif name == ANSICHT_OPTIMIERT and self._ergebnisnetz_optimiert is not None:
+            self.gezeigt = zeichne_ergebnis(self.ansicht, self.aufbau, self._ergebnisnetz_optimiert)
         else:
             self.gezeigt = zeichne(self.ansicht, self.aufbau)
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
@@ -2239,9 +2248,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
             # **Das Ergebnis zeigen, nicht nur ablegen.** Wer einen Lauf
             # abwartet, will als Erstes sehen, was dabei herausgekommen ist.
             self._ergebnisnetz = netz
+            roh = Path(ziel) / ERGEBNIS_OPTIMIERT_STL
+            self._ergebnisnetz_optimiert = roh if roh.is_file() else None
             self._export_anbieten()
             if self._ansichtswahl.findText("Ergebnis") < 0:
                 self._ansichtswahl.addItem("Ergebnis")
+            if self._ergebnisnetz_optimiert is not None and (
+                self._ansichtswahl.findText(ANSICHT_OPTIMIERT) < 0
+            ):
+                self._ansichtswahl.addItem(ANSICHT_OPTIMIERT)
             self._ansichtswahl.setCurrentText("Ergebnis")
             self._ansicht_gewaehlt("Ergebnis")
         # **Der Bericht wird immer gezeigt**, auch bei 2 und 3: Dann

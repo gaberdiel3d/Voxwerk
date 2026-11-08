@@ -9073,3 +9073,12 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Nicht umgesetzt (gemessen oder bewertet):** Threads im Überhangfilter bringen nichts, weil eine Schicht bei 1 mm nur 4 131 Zellen hat und der feste Aufwand je NumPy-Aufruf zählt (dort ist schon gebündelt). Offen bleibt float32 (verlangt eine Abweichung von „float64" im CLAUDE.md, nur als Vorschlag).
 
 **Richtigkeit:** 2919 Tests grün, 1 übersprungen; ruff sauber.
+
+
+## B1: Ansicht „Optimierter Körper" (08.11.2026)
+
+**Gebaut** (erster Baustein aus `docs/vorschlag_cad_offsetkoerper.md`): `Fertigstellung.netz_optimiert` hält das Netz **vor** dem Einsetzen der CAD-Geometrie (dasselbe Objekt wie `netz`, wenn der Boolean nicht lief). Der Lauf schreibt es als `ergebnis_optimiert.stl` in den Ergebnisordner, nur wenn der Boolean lief (sonst wäre es gleich `ergebnis.stl`). Das Fenster bietet nach dem Lauf neben „Entwurfsraum" und „Ergebnis" die Ansicht „Optimierter Körper"; ein neuer Aufbau entfernt beide Einträge, ein zweiter Lauf doppelt sie nicht. Tests: `TestDasNetzVorDemCad` in `tests/test_fertigstellen.py` und `tests/test_laufkennung.py`, `TestDerOptimierteKoerper` in `tests/test_ui_fenster.py`. Die Ansichten heißen jetzt: Entwurfsraum (Original mit Markierungen), Ergebnis (mit CAD-Teilen), Optimierter Körper (ohne).
+
+**[A], nicht gemessen:** Die Ansicht „Entwurfsraum" gilt hier als „Originalkörper"; ein reiner Original-Ansichtsmodus ohne Markierungen ist nicht gebaut. Das Netz der Optimierung wird nicht auf Dichtheit geprüft (der Befund gehört weiter zu `ergebnis.stl`). Ältere Ergebnisordner haben die Datei nicht; dort fehlt der Eintrag.
+
+**Richtigkeit:** 2926 Tests grün, 1 übersprungen; ruff sauber.
