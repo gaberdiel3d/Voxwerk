@@ -9046,3 +9046,10 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Nicht geändert, vorgemerkt [A]:** Die Druckausrichtung (`stuetzbedarf` in `manufacturing/orientation.py`) wählt weiter nach dem Stützbedarf, auch bei Support aus; ob dort bei Support aus anders zu werten ist, ist offen. Die Oberfläche kennt die Wandfelder weiterhin nicht (bekannt). Die Ergebnisqualität bei Support aus (Masse, Steifigkeit gegen mit Filter) ist nicht gemessen.
 
 **Richtigkeit:** 2888 Tests grün, 1 übersprungen, ruff sauber; neue Tests `tests/test_haken.py` (Tabelle, Kette, Lesen, Schreiben, Profil, Fenster).
+
+
+## RAM-Begrenzer (08.11.2026)
+
+**Gebaut:** `optimize/speichergrenze.py` (Schätzung aus der Elementzahl, Vergleich mit dem freien Speicher über `GlobalMemoryStatusEx`), Prüfung in `rechne_projekt` direkt nach dem Aufbau; Abbruch mit Meldung vor dem Start, wenn die Optimierung (16,1 GB je Million Elemente × 1,15) nicht in den freien Speicher passt; Warnung, wenn nur die Spitze des ganzen Laufs nicht passt; `--speicher-ignorieren` bei `rechne` und `fortsetze`. Die Oberfläche zeigt bei Abbruch die Meldung (kein Schalter dort). Tests `tests/test_speichergrenze.py` und `TestDieSpeichergrenze` in `tests/test_laufkennung.py`.
+
+**Gemessen** (Grundlage der Koeffizienten): Optimierung 1 mm 5,11 GB, 0,8 mm 9,63 GB; Nachweis 9,9 und 10,2 GB; Produktlauf 0,8 mm 14,3 GB über der Grundlast. **[A]:** Alle Koeffizienten von einem Bauteil; die Nachweisspitze hängt an der Tetraederzahl des Teils und ist hier eine Konstante; „plus 0,4 mal Optimierung" ist an einem Punkt angepasst; der Abbruch ist nicht an einem Lauf nahe der Grenze erprobt (nur mit eingesetztem freiem Speicher getestet).

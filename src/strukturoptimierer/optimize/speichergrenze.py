@@ -1,0 +1,134 @@
+"""RAM-Begrenzer: Was ein Lauf an Speicher braucht, bevor er rechnet.
+
+Der Planer (`planer.py`) zählt nur die Löserfelder und übersah die echte Spitze.
+Hier steht die **gemessene** Spitze des ganzen Laufs, aufgeteilt nach den zwei
+Phasen, die sie bestimmen. Auf dem 24-GB-Rechner ist der Speicher die Engstelle;
+statt auszulagern (und den Lauf zu verlangsamen) bricht der Lauf **vor dem
+Start** mit einer Meldung ab, wenn die Optimierung nicht in den freien Speicher
+passt.
+
+**Gemessen (Prozess-Spitze, Produktpfad nach dem schlanken Operator):**
+
+* Optimierung: 1 mm, 318.087 Elemente: 5,11 GB; 0,8 mm, rund 621.000 Elemente:
+  9,63 GB. Daraus 16,1 GB je Million Elemente (der größere der beiden Werte).
+* Nachweis am Netz (fTetWild, quadratische Tetraeder, CG mit AMG): 9,9 GB bei
+  1 mm, 10,2 GB bei 0,8 mm (193.790 Tetraeder). Die Tetraederzahl hängt am Teil
+  und an der Nachweiskante, nicht an der Voxelkante; 10,5 GB gilt **nur für
+  dieses Bauteil [A]**.
+* Ganzer Produktlauf bei 0,8 mm: 22 GB im System bei 7,7 GB Grundlast, also
+  14,3 GB. Das ist mehr als jede Phase allein, weil nach der Optimierung noch
+  Reste im Speicher stehen. Angesetzt: Spitze = größere der beiden Phasen plus
+  0,4 mal die Optimierung (an diesem einen Punkt angepasst [A]).
+
+**Sicherheitsfaktor** 1,15 auf jede Schätzung gegen den freien Speicher.
+Die Koeffizienten stammen von einem Bauteil und zwei Voxelgrößen; sie sind
+Annahmen [A], bis weitere Teile gemessen sind.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import math
+import sys
+from dataclasses import dataclass
+
+GB_JE_MILLION_ELEMENTE: float = 16.1
+"""Spitze der Optimierung je Million Elemente des Gitters (größerer der zwei Messpunkte)."""
+
+NACHWEIS_GB: float = 10.5
+"""Spitze des Nachweises am Netz; gemessen 9,9 und 10,2 GB an einem Bauteil [A]."""
+
+REST_ANTEIL: float = 0.4
+"""Anteil der Optimierungsspitze, der beim Nachweis noch im Speicher steht [A]."""
+
+SICHERHEIT: float = 1.15
+"""Faktor der Schätzung gegen den freien Speicher."""
+
+GB = 1024.0**3
+
+
+@dataclass(frozen=True)
+class Speicherschaetzung:
+    optimierung_gb: float
+    nachweis_gb: float
+    produktspitze_gb: float
+
+
+def schaetze_speicher(elemente: int) -> Speicherschaetzung:
+    """Die erwartete Speicherspitze für ein Gitter mit `elemente` Elementen."""
+    if not isinstance(elemente, int | float) or not math.isfinite(elemente) or not elemente > 0:
+        raise ValueError(f"Die Elementzahl muss positiv sein, angegeben ist {elemente}.")
+    opt = GB_JE_MILLION_ELEMENTE * elemente / 1.0e6
+    spitze = max(opt, NACHWEIS_GB) + REST_ANTEIL * opt
+    return Speicherschaetzung(opt, NACHWEIS_GB, spitze)
+
+
+def verfuegbarer_speicher_gb() -> float | None:
+    """Der freie physische Speicher in GB; ``None``, wenn er nicht zu ermitteln ist."""
+    if sys.platform != "win32":
+        return None
+
+    class _Status(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", ctypes.c_ulong),
+            ("dwMemoryLoad", ctypes.c_ulong),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    status = _Status()
+    status.dwLength = ctypes.sizeof(status)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+        return None
+    return float(status.ullAvailPhys) / GB
+
+
+@dataclass(frozen=True)
+class Speicherurteil:
+    zustand: str  # "ok", "warnung", "abbruch", "unbekannt"
+    text: str
+
+    @property
+    def abbruch(self) -> bool:
+        return self.zustand == "abbruch"
+
+
+def pruefe_speicher(elemente: int, verfuegbar_gb: float | None) -> Speicherurteil:
+    """Vergleicht die Schätzung mit dem freien Speicher.
+
+    Abbruch, wenn die Optimierung nicht passt; Warnung, wenn nur der Nachweis am
+    Ende nicht mehr passt (er lässt sich mit ``--kein-nachweis`` abschalten).
+    """
+    if verfuegbar_gb is not None and (not math.isfinite(verfuegbar_gb) or verfuegbar_gb < 0.0):
+        raise ValueError(
+            f"Der verfügbare Speicher muss ab 0 GB sein, angegeben ist {verfuegbar_gb}."
+        )
+    s = schaetze_speicher(elemente)
+    kopf = (
+        f"Speicher: Optimierung {s.optimierung_gb:.1f} GB, Spitze des ganzen Laufs "
+        f"{s.produktspitze_gb:.1f} GB (Schätzung aus Messungen an einem Bauteil)"
+    )
+    if verfuegbar_gb is None:
+        return Speicherurteil(
+            "unbekannt", f"{kopf}; der freie Speicher wurde nicht ermittelt, keine Prüfung."
+        )
+    frei = f"frei {verfuegbar_gb:.1f} GB"
+    if s.optimierung_gb * SICHERHEIT > verfuegbar_gb:
+        return Speicherurteil(
+            "abbruch",
+            f"{kopf}, {frei}. Die Optimierung passt nicht in den freien Speicher. Mit einer "
+            "größeren Voxelkante oder nach dem Schließen anderer Programme läuft sie; "
+            "'--speicher-ignorieren' rechnet trotzdem (der Rechner lagert dann aus).",
+        )
+    if s.produktspitze_gb * SICHERHEIT > verfuegbar_gb:
+        return Speicherurteil(
+            "warnung",
+            f"{kopf}, {frei}. Die Optimierung passt, der Nachweis am Ende womöglich nicht; "
+            "mit '--kein-nachweis' entfällt er, oder andere Programme vorher schließen.",
+        )
+    return Speicherurteil("ok", f"{kopf}, {frei}.")

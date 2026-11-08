@@ -277,3 +277,31 @@ class TestDerUeberschreibschutz:
         text = str(fehler.value)
         assert "ergebnis" in text
         assert "--ueberschreiben" in text or "--ausgabe" in text
+
+
+class TestDieSpeichergrenze:
+    def test_zu_wenig_freier_speicher_bricht_vor_dem_lauf_ab(self, projekt: Path, monkeypatch):
+        from strukturoptimierer import projekt as modul
+
+        monkeypatch.setattr(modul, "verfuegbarer_speicher_gb", lambda: 0.001)
+        ziel = projekt.parent / "ergebnis"
+        with pytest.raises(ValueError, match="passt nicht in den freien Speicher"):
+            modul.rechne_projekt(
+                projekt, ziel, iterationen=3, kein_nachweis=True, melde=lambda _z: None
+            )
+        assert not (ziel / "bericht.html").exists()
+
+    def test_mit_erlaubnis_rechnet_er_trotzdem(self, projekt: Path, monkeypatch):
+        from strukturoptimierer import projekt as modul
+
+        monkeypatch.setattr(modul, "verfuegbarer_speicher_gb", lambda: 0.001)
+        ziel = projekt.parent / "ergebnis"
+        modul.rechne_projekt(
+            projekt,
+            ziel,
+            iterationen=3,
+            kein_nachweis=True,
+            speicher_ignorieren=True,
+            melde=lambda _z: None,
+        )
+        assert (ziel / "bericht.html").is_file()

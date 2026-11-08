@@ -91,6 +91,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         keine_nachrechnung=getattr(args, "keine_nachrechnung", False),
         kein_nachweis=getattr(args, "kein_nachweis", False),
         ueberschreiben=getattr(args, "ueberschreiben", False),
+        speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
         fortsetzung=fortsetzung,
         melde=print,
         je_iteration=_fortschritt if args.fortschritt else None,
@@ -312,6 +313,12 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         action="store_true",
         help="einen vorhandenen Lauf im Zielordner überschreiben (sonst bricht der Lauf ab)",
     )
+    r.add_argument(
+        "--speicher-ignorieren",
+        dest="speicher_ignorieren",
+        action="store_true",
+        help="trotz zu wenig freiem Speicher rechnen (der Rechner lagert dann aus)",
+    )
     r.set_defaults(fkt=rechne, fortschritt=True, keine_nachrechnung=False, kein_nachweis=False)
 
     fs = unter.add_parser(
@@ -337,6 +344,12 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         dest="fortschritt",
         action="store_false",
         help="keine Zeile je Iteration ausgeben",
+    )
+    fs.add_argument(
+        "--speicher-ignorieren",
+        dest="speicher_ignorieren",
+        action="store_true",
+        help="trotz zu wenig freiem Speicher rechnen (der Rechner lagert dann aus)",
     )
     fs.set_defaults(fkt=fortsetze, fortschritt=True)
 

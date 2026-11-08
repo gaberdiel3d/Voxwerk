@@ -58,6 +58,7 @@ from strukturoptimierer.optimize.planer import aus_zeiten, dauer_als_text, zahl_
 from strukturoptimierer.optimize.robust import interne_konstanten as interne_konstanten_von_b1n
 from strukturoptimierer.optimize.robust import kennung as kennung_von_b1n
 from strukturoptimierer.optimize.schleife import Protokollzeile
+from strukturoptimierer.optimize.speichergrenze import pruefe_speicher, verfuegbarer_speicher_gb
 from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
 from strukturoptimierer.report import (
     BERICHT_HTML,
@@ -517,6 +518,7 @@ def rechne_projekt(
     keine_nachrechnung: bool = False,
     kein_nachweis: bool = False,
     ueberschreiben: bool = False,
+    speicher_ignorieren: bool = False,
     fortsetzung: Checkpoint | None = None,
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
@@ -539,6 +541,10 @@ def rechne_projekt(
     aufbau = baue_aufgabe(konfiguration, bettflaeche=lage)
     _zeige_aufbau(aufbau, melde)
     aufgabe = aufbau.aufgabe
+    speicher = pruefe_speicher(aufgabe.gitter.nel, verfuegbarer_speicher_gb())
+    melde(f"  {speicher.text}")
+    if speicher.abbruch and not speicher_ignorieren:
+        raise ValueError(speicher.text)
     kennung = _kennung(pfad, aufbau, konfiguration)
     konstanten = Konstanten() if iterationen is None else Konstanten(max_iterationen=iterationen)
     # **Die Umschaltung auf b1n gehoert zur Aufgabe des Laufs**: Ein Checkpoint
