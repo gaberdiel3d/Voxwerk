@@ -513,9 +513,51 @@ def _lies_haut(stl: Path) -> tuple[np.ndarray, np.ndarray]:
     if not isinstance(netz, trimesh.Trimesh):
         raise ValueError(f"'{stl.name}' enthält kein Dreiecksnetz.")
     netz.merge_vertices()
-    netz.update_faces(netz.nondegenerate_faces())
+    gut = netz.nondegenerate_faces()
+    flaechen = _schliesse_slivernaehte(
+        np.asarray(netz.vertices, dtype=np.float64),
+        np.asarray(netz.faces, dtype=np.int64),
+        gut,
+    )
+    netz = trimesh.Trimesh(vertices=netz.vertices, faces=flaechen, process=False)
     netz.remove_unreferenced_vertices()
     return np.asarray(netz.vertices, dtype=np.float64), np.asarray(netz.faces, dtype=np.int64)
+
+
+def _schliesse_slivernaehte(
+    knoten: np.ndarray, flaechen: np.ndarray, gut: np.ndarray
+) -> np.ndarray:
+    """Entfernt degenerierte Dreiecke, ohne ein Loch zu hinterlassen.
+
+    Ein Sliver (drei Punkte auf einer Geraden a, b, c mit b zwischen a und c)
+    schliesst oft eine T-Kreuzung: Auf der einen Seite stossen zwei Dreiecke an
+    die Kanten a-b und b-c, auf der anderen eines an die lange Kante a-c.
+    Wird der Sliver nur gestrichen, bleiben drei offene Kanten (gemessen am
+    0,8-mm-Ergebnis des Produktlaufs). Hier wird das Dreieck an der langen
+    Kante stattdessen am Punkt b geteilt (gleiche Umlaufrichtung), dadurch
+    ändert sich die Fläche nicht. Trifft das nicht zu, bleibt es beim Streichen;
+    die Dichtheitsprüfung des Vernetzers meldet dann den Rest.
+    """
+    behalten = flaechen[gut].tolist()
+    for a, b, c in flaechen[~gut]:
+        ecken = [int(a), int(b), int(c)]
+        abstaende = [
+            float(np.linalg.norm(knoten[ecken[(i + 1) % 3]] - knoten[ecken[i]])) for i in range(3)
+        ]
+        i = int(np.argmax(abstaende))  # lange Kante: ecken[i] -> ecken[i+1]
+        p, q, m = ecken[i], ecken[(i + 1) % 3], ecken[(i + 2) % 3]
+        if m in (p, q):
+            continue
+        for j, (u, v, w) in enumerate(behalten):
+            for e0, e1, e2 in ((u, v, w), (v, w, u), (w, u, v)):
+                if {e0, e1} == {p, q}:
+                    behalten[j] = [e0, m, e2]
+                    behalten.append([m, e1, e2])
+                    break
+            else:
+                continue
+            break
+    return np.asarray(behalten, dtype=np.int64).reshape(-1, 3)
 
 
 def ausnahmezone_mm(voxelkante_mm: float) -> float:

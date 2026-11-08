@@ -678,3 +678,30 @@ class TestDieNachweishaut:
             )
             > 0.0
         )
+
+    def test_sliver_an_einer_t_kreuzung_laesst_kein_loch(self, tmp_path):
+        """Ein Sliver (drei Punkte auf einer Geraden) schliesst eine T-Kreuzung.
+
+        Wird er nur entfernt, bleibt ein Loch (gemessen am 0,8-mm-Ergebnis des
+        Produktlaufs, 3 offene Kanten). Die Haut muss danach dicht bleiben.
+        """
+        trimesh = pytest.importorskip("trimesh")
+        from strukturoptimierer.validation.am_netz import _lies_haut
+
+        box = trimesh.creation.box()
+        knoten = box.vertices.copy()
+        flaechen = box.faces.copy()
+        p, q, x = flaechen[0]
+        m = len(knoten)
+        knoten = np.vstack([knoten, 0.37 * knoten[p] + 0.63 * knoten[q]])
+        flaechen = np.vstack([flaechen[1:], [[p, m, x], [m, q, x], [p, m, q]]])
+        netz = trimesh.Trimesh(vertices=knoten, faces=flaechen, process=False)
+        stl = tmp_path / "haut.stl"
+        netz.export(str(stl))
+
+        k, f = _lies_haut(stl)
+
+        kanten = np.sort(f[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+        _u, anzahl = np.unique(kanten, axis=0, return_counts=True)
+        assert np.all(anzahl == 2)
+        assert trimesh.Trimesh(k, f, process=False).volume == pytest.approx(1.0, rel=1e-9)

@@ -9020,3 +9020,11 @@ Offene Frage vom 04.11.: Reicht ein Radius zwischen 3 mm und der Formel (5,12 mm
 **Durchsicht:** Analyse: 0,8 mm läuft im Produkt durch, kostet etwa 2,8 h; der Netznachweis ist die Schwachstelle. Aufräumen: nichts nötig. Optimierung: keine Änderung ohne Messung. Richtigkeit: Code unverändert, Suite zuletzt 2862 grün.
 
 **Vorgemerkt:** Nachweis am 0,8-mm-Ergebnis mit anderer Vergröberung oder Reparatur der Kanten prüfen (Netz liegt in `scratchpad\nacht\p08\ergebnis.stl`).
+
+
+### Nachtrag: Ursache des fehlenden Netznachweises bei 0,8 mm
+
+**Gemessen:** Nicht die Vergröberung, sondern `_lies_haut`. Das Ergebnisnetz (116 503 Dreiecke) hatte schon vor der Vergröberung 3 offene Kanten: ein Sliver-Dreieck (drei Punkte auf einer Geraden, T-Kreuzung bei x = 12,43 mm) wurde als degeneriert gestrichen und hinterließ ein Loch. Reparatur: das Dreieck an der langen Kante wird am Mittelpunkt geteilt (`_schliesse_slivernaehte`, Fläche unverändert); Test `test_sliver_an_einer_t_kreuzung_laesst_kein_loch` (erst rot, dann grün). Das Netz ist danach dicht (116 504 Dreiecke).
+Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, iterativer Löser 144 Iterationen (Restresiduum 9,0e-9), 356 s, Spitze System 17,8 GB; Auslastung am Netz 0,0573 gegen 0,056 im Voxelmodell (+2 %). Nachgiebigkeit am Netz 9,66 N·mm; sie wurde ohne Vergleichswert gerechnet, ein Vergleich mit dem Voxelwert 11,085 ist nicht ausgewertet.
+**Annahme [A]:** Dass dies die einzige Ursache ist, folgt aus dem einen Lauf; ob der Fehler bei 1 mm je auftrat, ist nicht geprüft. Der einzelne ungeklärte Fehlschlag des 1-mm-Nachweises (iterativer Löser) ist damit nicht erklärt. Die Reparatur deckt nur den Fall „Sliver zwischen zwei Dreiecken“; andere Löcher meldet weiter die Dichtheitsprüfung.
+**Richtigkeit:** Suite 2863 grün, 1 übersprungen; ruff sauber.
