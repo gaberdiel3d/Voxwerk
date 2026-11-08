@@ -9007,3 +9007,16 @@ Offene Frage vom 04.11.: Reicht ein Radius zwischen 3 mm und der Formel (5,12 mm
 | Schleife | 2.619 s | 2.770 s |
 
 **Gemessen:** ein Lauf je Radius; die Vorläufe sind gleich. **Folgerung:** Der Zusammenhang ist monoton (3 mm: 0,620 % im anderen Vorlauf, 4 mm: 0,400 %, 5,12 mm: 0,129 %). Die Formel R_xy = d_min/0,59 bleibt; ein kleinerer Radius spart nur etwas c (hier −2,4 %) und kostet das Drei- bis Fünffache an dünner Fläche. **Annahme [A]:** Die Streuung von Lauf zu Lauf ist nicht gemessen; der Vergleich 3 mm gegen die anderen beiden stammt aus verschiedenen Vorläufen (Vorlauf ohne Lastschutz am 04.11.). Beleg im Konzept ergänzt (Absatz „Mindestgröße“).
+
+
+## Produktlauf 0,8 mm (08.11.2026, nachts)
+
+**Gemessen:** `examples/.lauf_08.yaml`, 150 Iterationen, Start 02:26, Ende 05:24 (Rechenzeit der Schleife 2,79 h; Median 64,6 s je Iteration, späte Phase 56,9 s, schnellste 44,7 s, langsamste 137,9 s). Spitze System 22 GB bei 7,7 GB Grundlast, also etwa 14 GB für den Lauf (Wache stand bei 22,5 GB, Abstand klein). b1n schaltete bei Iteration 50 (Grauanteil 0,274 < 0,3); am Ende Grauanteil 0,022, Volumenanteil 0,5001, V_dil 0,5679 = V*_dil. Festigkeit: Auslastung 0,056 (Werkstoffwerte angesetzt, keine Aussage). Mindestdicke: 0,13 % der Fläche unter 3 mm (65 Stellen, beanstandet).
+
+**Befund (neu):** Der Nachweis am Netz entstand nicht: Das auf 21 722 Dreiecke vergröberte Netz hatte 3 Kanten, die nicht zu genau zwei Dreiecken gehören (nicht dicht). Urteil daher „unvollständig“. Bei 1 mm trat das nicht auf. Ursache offen [A]: Vergröberung (Volumen +0,007 %) erzeugt Nichtmannigfaltigkeit, oder schon die Oberfläche des 0,8-mm-Ergebnisses.
+
+**Annahmen [A]:** Spitzenspeicher und Zeit stammen aus einem Lauf, die Streuung ist nicht gemessen. Die 137,9 s Ausreißer sind nicht untersucht (vermutlich Konkurrenz mit anderer Last, nicht belegt).
+
+**Durchsicht:** Analyse: 0,8 mm läuft im Produkt durch, kostet etwa 2,8 h; der Netznachweis ist die Schwachstelle. Aufräumen: nichts nötig. Optimierung: keine Änderung ohne Messung. Richtigkeit: Code unverändert, Suite zuletzt 2862 grün.
+
+**Vorgemerkt:** Nachweis am 0,8-mm-Ergebnis mit anderer Vergröberung oder Reparatur der Kanten prüfen (Netz liegt in `scratchpad\nacht\p08\ergebnis.stl`).
