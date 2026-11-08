@@ -84,7 +84,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
     Der Weg selbst steht dort. Die Kommandozeile uebersetzt nur Argumente in
     Parameter und schreibt die Meldungen auf die Konsole.
     """
-    return rechne_projekt(
+    code = rechne_projekt(
         args.konfiguration,
         getattr(args, "ausgabe", None),
         lage=args.lage,
@@ -97,6 +97,19 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         melde=print,
         je_iteration=_fortschritt if args.fortschritt else None,
     )
+    _werte_in_den_lauf(args)
+    return code
+
+
+def _werte_in_den_lauf(args) -> None:
+    """Bei einem Lauf aus einer Projektdatei: die benutzten Werte in den Laufordner kopieren."""
+    projekt = getattr(args, "projektdatei", None)
+    ordner = getattr(args, "ausgabe", None)
+    if projekt is None or ordner is None or not Path(ordner).is_dir():
+        return
+    from strukturoptimierer.config.projektdatei import schreibe_laufwerte
+
+    schreibe_laufwerte(ordner, projekt)
 
 
 def pruefe(args) -> int:
@@ -333,6 +346,20 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     pi.add_argument("projekt", help="die Projektdatei (.sopt)")
     pi.set_defaults(fkt=projekt_info)
 
+    pl = unter.add_parser("projekt-laeufe", help="die Läufe eines Projekts auflisten")
+    pl.add_argument("projekt", help="die Projektdatei (.sopt)")
+    pl.set_defaults(fkt=projekt_laeufe)
+
+    pz = unter.add_parser(
+        "projekt-archiv", help="Projekt (und Ergebnisse) in ein ZIP zum Weitergeben packen"
+    )
+    pz.add_argument("projekt", help="die Projektdatei (.sopt)")
+    pz.add_argument("--ziel", default=None, metavar="DATEI", help="das Archiv (.zip)")
+    pz.add_argument(
+        "--ohne-ergebnisse", action="store_true", help="nur die Projektdatei, ohne Ergebnisse"
+    )
+    pz.set_defaults(fkt=projekt_archiv)
+
     o = unter.add_parser("oberflaeche", help="die Oberfläche oeffnen")
     o.add_argument(
         "konfiguration",
@@ -480,6 +507,38 @@ def projekt_info(args) -> int:
         print(f"    {art_text(v.art)} {eintrag}: {_STATUSTEXT[v.status]}")
     for satz in hinweise_zum_vergleich(vergleiche):
         print(satz)
+    return 0
+
+
+def projekt_laeufe(args) -> int:
+    """Listet die Läufe eines Projekts."""
+    from strukturoptimierer.config.projektdatei import ergebnisordner, lies_laeufe
+
+    datei = Path(args.projekt)
+    if not datei.is_file():
+        raise FileNotFoundError(f"Die Projektdatei '{datei}' gibt es nicht.")
+    laeufe = lies_laeufe(datei)
+    print(f"Läufe von '{datei.name}' in {ergebnisordner(datei)}:")
+    if not laeufe:
+        print("  Es gibt noch keinen Lauf.")
+        return 0
+    for lauf in laeufe:
+        print(
+            f"  lauf_{lauf.nummer:03d}  {lauf.angelegt:%d.%m.%Y %H:%M}  "
+            f"{lauf.urteil or 'ohne Urteil':<14}"
+            f"{'Ergebnis' if lauf.hat_ergebnis else '-':<9}{'Bericht' if lauf.hat_bericht else '-'}"
+        )
+    return 0
+
+
+def projekt_archiv(args) -> int:
+    """Packt ein Projekt (mit oder ohne Ergebnisse) in ein ZIP zum Weitergeben."""
+    from strukturoptimierer.config.projektdatei import packe_archiv
+
+    datei = Path(args.projekt)
+    ziel = Path(args.ziel) if args.ziel else datei.with_suffix(".zip")
+    fertig = packe_archiv(datei, ziel, mit_ergebnissen=not args.ohne_ergebnisse)
+    print(f"Archiv geschrieben: {fertig} ({fertig.stat().st_size / 1e6:.1f} MB)")
     return 0
 
 

@@ -216,6 +216,27 @@ KATALOG: dict[str, str] = {
     "Elemente": "Elements",
     "Entwurfsraum": "Design space",
     "Ergebnis": "Result",
+    "&Läufe ...": "&Runs ...",
+    "Als &Archiv exportieren ...": "Export as &archive ...",
+    "Läufe": "Runs",
+    "Datum": "Date",
+    "Urteil": "Verdict",
+    "ohne Urteil": "no verdict",
+    "Es gibt noch keinen Lauf.": "There is no run yet.",
+    "Ergebnis öffnen": "Open result",
+    "Bericht öffnen": "Open report",
+    "Als STEP exportieren ...": "Export as STEP ...",
+    "Ordner zeigen": "Show folder",
+    "Schließen": "Close",
+    "Projekt als Archiv exportieren": "Export project as archive",
+    ("Die Ergebnisse der Läufe mit ins Archiv packen?"): (
+        "Include the results of the runs in the archive?"
+    ),
+    "Archiv": "Archive",
+    "Archiv geschrieben": "Archive written",
+    ("Dieser Lauf hat keine Daten für den STEP-Export."): (
+        "This run has no data for the STEP export."
+    ),
     "&Bauteil ersetzen ...": "Replace &part ...",
     "Bauteil ersetzen": "Replace part",
     "Bauteil ersetzt": "Part replaced",

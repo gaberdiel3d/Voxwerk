@@ -82,6 +82,7 @@ from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+from strukturoptimierer.ui.qt.laufdialog import LaufDialog
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk, StepWerk
 from strukturoptimierer.ui.qt.markierdialog import MarkierDialog
 from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
@@ -331,6 +332,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         else:
             name = ""
         stern = "*" if self._geaendert else ""
+        im_projekt = self._projektdatei is not None
+        self._laeufe_aktion.setEnabled(im_projekt)
+        self._archiv_aktion.setEnabled(im_projekt)
         self.setWindowTitle(f"Strukturoptimierer - {name}{stern}" if name else "Strukturoptimierer")
 
     # ----------------------------------------------------------------- #
@@ -369,6 +373,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bauteil_ersetzen_aktion.setEnabled(False)
         self._bauteil_ersetzen_aktion.triggered.connect(self._bauteil_ersetzen)
         datei.addAction(self._bauteil_ersetzen_aktion)
+        self._laeufe_aktion = QtGui.QAction("&Läufe ...", self)
+        self._laeufe_aktion.setEnabled(False)
+        self._laeufe_aktion.triggered.connect(self._laeufe_zeigen)
+        datei.addAction(self._laeufe_aktion)
+        self._archiv_aktion = QtGui.QAction("Als &Archiv exportieren ...", self)
+        self._archiv_aktion.setEnabled(False)
+        self._archiv_aktion.triggered.connect(self._archiv_exportieren)
+        datei.addAction(self._archiv_aktion)
 
         # Konzept, "Ergebnis": "3D-Ansicht, Kennzahlen vorher und nachher,
         # Warnungen, **STL-Export**". Die Datei schreibt der Lauf ohnehin in
@@ -2807,6 +2819,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setVisible(False)
         self._setze_bedienbar(True)
         self.statusBar().showMessage(f"{_urteilssatz(code)} Ergebnisse in '{ziel}'.")
+        # **Die Werte, mit denen der Lauf gerechnet hat, gehoeren in seinen Ordner.** So bleibt er
+        # nachvollziehbar, auch wenn sich Projekt oder Bibliotheken spaeter aendern.
+        if self._projektdatei is not None and Path(ziel).is_dir():
+            try:
+                pdatei.schreibe_laufwerte(Path(ziel), self._projektdatei)
+            except (OSError, ValueError) as fehler:
+                self._protokolliere(f"Die Werte ließen sich nicht in den Lauf kopieren: {fehler}")
+        self._zeige_ergebnis(Path(ziel))
+        # **Der Bericht wird immer gezeigt**, auch bei 2 und 3: Dann
+        # steht dort, was zu tun ist. Nur ein Programmfehler (`code` 1,
+        # ueber `_lauf_gescheitert`) kommt hier gar nicht an.
+        self._zeige_bericht(Path(ziel) / "bericht.html")
+
+    def _zeige_ergebnis(self, ziel: Path) -> None:
+        """Zeigt das Ergebnis eines Laufs (frisch gerechnet oder aus der Liste der Laeufe)."""
         netz = Path(ziel) / "ergebnis.stl"
         if netz.is_file():
             # **Das Ergebnis zeigen, nicht nur ablegen.** Wer einen Lauf
@@ -2817,16 +2844,61 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._export_anbieten()
             if self._ansichtswahl.findText("Ergebnis") < 0:
                 self._ansichtswahl.addItem("Ergebnis")
-            if self._ergebnisnetz_optimiert is not None and (
-                self._ansichtswahl.findText(ANSICHT_OPTIMIERT) < 0
-            ):
+            wahl = self._ansichtswahl.findText(ANSICHT_OPTIMIERT)
+            if self._ergebnisnetz_optimiert is not None and wahl < 0:
                 self._ansichtswahl.addItem(ANSICHT_OPTIMIERT)
+            elif self._ergebnisnetz_optimiert is None and wahl >= 0:
+                self._ansichtswahl.removeItem(wahl)
             self._ansichtswahl.setCurrentText("Ergebnis")
             self._ansicht_gewaehlt("Ergebnis")
-        # **Der Bericht wird immer gezeigt**, auch bei 2 und 3: Dann
-        # steht dort, was zu tun ist. Nur ein Programmfehler (`code` 1,
-        # ueber `_lauf_gescheitert`) kommt hier gar nicht an.
-        self._zeige_bericht(Path(ziel) / "bericht.html")
+
+    # ----------------------------------------------------------------- #
+    # Laeufe und Archiv
+    # ----------------------------------------------------------------- #
+
+    def _laeufe_zeigen(self) -> None:
+        """Die Liste der Laeufe des Projekts."""
+        if self._projektdatei is None:
+            return
+        dialog = LaufDialog(pdatei.lies_laeufe(self._projektdatei), self)
+        dialog.ergebnis_oeffnen.connect(self._zeige_ergebnis)
+        dialog.bericht_oeffnen.connect(lambda ordner: self._zeige_bericht(ordner / "bericht.html"))
+        dialog.step_exportieren.connect(self._step_exportieren_aus)
+        dialog.exec()
+
+    def _archiv_exportieren(self) -> None:
+        """Projekt (und auf Wunsch die Ergebnisse) in ein ZIP zum Weitergeben packen."""
+        if self._projektdatei is None:
+            return
+        if self._geaendert and not self._speichere_projekt(self._projektdatei):
+            return
+        name, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self,
+            uebersetze("Projekt als Archiv exportieren"),
+            str(self._projektdatei.with_suffix(".zip")),
+            "ZIP (*.zip)",
+        )
+        if not name:
+            return
+        mit = False
+        if pdatei.lies_laeufe(self._projektdatei):
+            mit = (
+                QtWidgets.QMessageBox.question(
+                    self,
+                    uebersetze("Projekt als Archiv exportieren"),
+                    uebersetze("Die Ergebnisse der Läufe mit ins Archiv packen?"),
+                )
+                == QtWidgets.QMessageBox.StandardButton.Yes
+            )
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            ziel = pdatei.packe_archiv(self._projektdatei, Path(name), mit_ergebnissen=mit)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Archiv"), str(fehler))
+            return
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+        self.statusBar().showMessage(f"{uebersetze('Archiv geschrieben')}: {ziel}", 8000)
 
     def _lauf_gescheitert(self, meldung: str) -> None:
         self._balken.setVisible(False)
@@ -2881,8 +2953,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         return (Path(self._ergebnisnetz).parent / EXPORT_INFO_JSON).is_file()
 
     def _ergebnis_als_step_exportieren(self) -> None:
-        """Das Ergebnis als STEP schreiben: exakte Zonen und exakte Außenflächen."""
+        """Das gezeigte Ergebnis als STEP schreiben: exakte Zonen und exakte Außenflächen."""
         if not self._step_export_moeglich() or self._ergebnisnetz is None:
+            return
+        self._step_exportieren_aus(Path(self._ergebnisnetz).parent)
+
+    def _step_exportieren_aus(self, ordner: Path) -> None:
+        """Schreibt das Ergebnis eines Laufordners als STEP."""
+        if not (
+            (ordner / ERGEBNIS_OPTIMIERT_STL).is_file() and (ordner / EXPORT_INFO_JSON).is_file()
+        ):
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Ergebnis als STEP exportieren"),
+                uebersetze("Dieser Lauf hat keine Daten für den STEP-Export."),
+            )
             return
         if self._stepwerk is not None and self._stepwerk.isRunning():
             return
@@ -2914,7 +2999,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         self._step_exportieren.setEnabled(False)
         self.statusBar().showMessage(uebersetze("STEP-Export läuft ..."))
-        werk = StepWerk(Path(self._ergebnisnetz).parent, Path(name), aufloesung, self)
+        werk = StepWerk(ordner, Path(name), aufloesung, self)
         werk.meldung.connect(self._protokolliere)
         werk.fertig.connect(self._step_fertig)
         werk.gescheitert.connect(self._step_gescheitert)

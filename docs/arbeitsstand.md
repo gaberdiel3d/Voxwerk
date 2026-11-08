@@ -9268,3 +9268,16 @@ Der Nutzer bemerkte, dass die Flächen der Kraft und der zwei kleinen Lagerbohru
 **Richtigkeit:** 3121 Tests grün, 1 übersprungen, ruff sauber.
 
 **[A], offen:** Umbenennen eines Eintrags gibt es nicht (Speichern unter neuem Namen und Löschen leisten es); Ziel in Masse wird erst nach „Übernehmen" in Prozent umgerechnet; die Wandzahl und Wandbreite einer Maschine bleiben im Fenster unsichtbar (P5: beim Wählen wird nur der Mindestdurchmesser gesetzt, beim Speichern entsteht ein Eintrag mit Mindestdurchmesser); die Dialoge sind nur mit Offscreen-Tests geprüft, nicht von Hand am echten Fenster; ein Absturz des Fensters während „Bauteil ersetzen" hinterlässt eine kopierte Datei im Arbeitsordner (wird beim nächsten Öffnen ersetzt).
+
+
+## P4: Läufe im Projekt (08.11.2026)
+
+**Gebaut** (Auftrag P4 aus `docs/vorschlag_projekt.md`):
+- **Werte im Lauf:** Jeder Lauf aus einer Projektdatei bekommt `werte/` mit `material.yaml`, `maschine.yaml`, `optimierung.yaml` und `projekt_meta.yaml` (Kopie der Einstellungen in der Projektdatei zum Zeitpunkt des Laufs; `config/projektdatei.schreibe_laufwerte`). Die Konfiguration kopiert der Lauf schon vorher (`konfiguration.yaml`). Damit bleibt ein Lauf nachvollziehbar, auch wenn Projekt oder Bibliotheken sich später ändern (Test: Projektdatei gelöscht, die Kopie bleibt gleich). Aus der Kommandozeile (`rechne X.sopt`) und aus dem Fenster (`Generieren`).
+- **Lauflisten:** `lies_laeufe` (Nummer, Urteil aus `status.json`, Datum, Ergebnis und Bericht vorhanden; fremde Ordner und kaputte Statusdateien werden übergangen); Kommandozeile `projekt-laeufe DATEI`; im Fenster **Datei → Läufe ...** (Dialog `ui/qt/laufdialog.py`): Liste mit Ergebnis öffnen (zeigt das Ergebnis des gewählten Laufs erneut, auch Ansicht „Optimierter Körper"), Bericht öffnen, Als STEP exportieren, Ordner zeigen; ein Lauf ohne `ergebnis.stl` hat keinen Ergebnisknopf, ohne `ergebnis_optimiert.stl` oder `export_info.json` keinen STEP-Knopf (ältere Läufe).
+- **Archiv:** `packe_archiv` (Projektdatei und auf Wunsch alle oder bestimmte Läufe in ein ZIP, atomar), Kommandozeile `projekt-archiv DATEI [--ziel --ohne-ergebnisse]`, im Fenster **Datei → Als Archiv exportieren ...** (speichert geänderte Einstellungen vorher, fragt, ob die Ergebnisse mitkommen). Die Projektdatei selbst trägt Bauteil und Werte schon; das Archiv dient dem Weitergeben mit Ergebnissen.
+- Tests: `tests/test_laeufe.py` (20), `tests/test_ui_laeufe.py` (12).
+
+**Richtigkeit:** 3153 Tests grün, 1 übersprungen, ruff sauber.
+
+**[A], offen:** Das Archiv packt synchron im Fenster (bei sehr großen Ergebnissen wartet das Fenster); die Lauflisten zeigen kein Gewicht oder keine Masse (steht im Bericht); ein Lauf kopiert die Werte erst **nach** seinem Ende, ein abgebrochener Lauf hat also kein `werte/`; die Läufe älterer Ordner `ergebnis` (ohne Projekt) bleiben, wie sie sind.

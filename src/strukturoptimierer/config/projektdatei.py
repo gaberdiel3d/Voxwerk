@@ -562,3 +562,124 @@ def letzter_lauf(projekt: Path | str) -> Path | None:
     p = Path(projekt)
     nummern = _lauf_nummern(p)
     return ergebnisordner(p) / f"lauf_{nummern[-1]:03d}" if nummern else None
+
+
+@dataclass(frozen=True)
+class LaufInfo:
+    """Ein Lauf im Ergebnisordner eines Projekts."""
+
+    nummer: int
+    ordner: Path
+    urteil: str | None
+    """Das Urteil aus `status.json`; ``None``, wenn es fehlt oder nicht lesbar ist."""
+
+    angelegt: datetime.datetime
+    hat_ergebnis: bool
+    hat_bericht: bool
+
+
+def lies_laeufe(projekt: Path | str) -> list[LaufInfo]:
+    """Die Läufe eines Projekts nach Nummer, ohne etwas zu verändern.
+
+    Übergangen werden fremde Ordner und Dateien im Ergebnisordner (nur `lauf_NNN` zählt).
+    """
+    import json
+
+    p = Path(projekt)
+    laeufe: list[LaufInfo] = []
+    for nummer in _lauf_nummern(p):
+        ordner = ergebnisordner(p) / f"lauf_{nummer:03d}"
+        urteil = None
+        status = ordner / "status.json"
+        if status.is_file():
+            try:
+                roh = json.loads(status.read_text(encoding="utf-8")).get("urteil")
+                urteil = str(roh) if roh else None
+            except (OSError, ValueError, AttributeError):
+                urteil = None
+        laeufe.append(
+            LaufInfo(
+                nummer=nummer,
+                ordner=ordner,
+                urteil=urteil,
+                angelegt=datetime.datetime.fromtimestamp(ordner.stat().st_mtime),
+                hat_ergebnis=(ordner / "ergebnis.stl").is_file(),
+                hat_bericht=(ordner / "bericht.html").is_file(),
+            )
+        )
+    return laeufe
+
+
+_LAUFWERTE = (
+    ("einstellungen/material.yaml", "material.yaml"),
+    ("einstellungen/maschine.yaml", "maschine.yaml"),
+    ("einstellungen/optimierung.yaml", "optimierung.yaml"),
+    ("meta.yaml", "projekt_meta.yaml"),
+)
+
+
+def schreibe_laufwerte(lauf_ordner: Path | str, projekt: Path | str) -> list[Path]:
+    """Kopiert die Werte der Projektdatei in den Lauf (`werte/`), mit denen er gerechnet hat.
+
+    Damit ist der Lauf in sich nachvollziehbar, auch wenn sich Projekt oder Bibliotheken später
+    ändern. Ein vorhandenes `werte/` wird überschrieben.
+
+    Raises:
+        ValueError: wenn der Laufordner oder die Projektdatei fehlt oder ungültig ist.
+    """
+    ordner = Path(lauf_ordner)
+    if not ordner.is_dir():
+        raise ValueError(f"Den Laufordner '{ordner}' gibt es nicht.")
+    daten = lies_projekt(projekt)  # prueft die Datei
+    ziel = ordner / "werte"
+    ziel.mkdir(exist_ok=True)
+    geschrieben: list[Path] = []
+    with zipfile.ZipFile(daten.pfad) as z:
+        for im_archiv, name in _LAUFWERTE:
+            datei = ziel / name
+            datei.write_bytes(z.read(im_archiv))
+            geschrieben.append(datei)
+    return geschrieben
+
+
+def packe_archiv(
+    projekt: Path | str,
+    ziel: Path | str,
+    *,
+    mit_ergebnissen: bool = True,
+    laeufe: list[int] | None = None,
+) -> Path:
+    """Packt Projektdatei und (auf Wunsch) Ergebnisse in ein ZIP zum Weitergeben.
+
+    Args:
+        projekt: Die Projektdatei.
+        ziel: Das Archiv.
+        mit_ergebnissen: Ob der Ergebnisordner mitkommt.
+        laeufe: Nur diese Laufnummern (ohne Angabe alle).
+
+    Raises:
+        ValueError: wenn die Projektdatei fehlt.
+        OSError: wenn das Schreiben scheitert (ein vorhandenes Archiv bleibt dann heil).
+    """
+    p = Path(projekt)
+    if not p.is_file():
+        raise ValueError(f"Die Projektdatei '{p}' gibt es nicht.")
+    ziel = Path(ziel)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    hilfe = ziel.with_name(ziel.name + ".tmp")
+    try:
+        with zipfile.ZipFile(hilfe, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(p, p.name)
+            if mit_ergebnissen:
+                wurzel = ergebnisordner(p)
+                for lauf in lies_laeufe(p):
+                    if laeufe is not None and lauf.nummer not in laeufe:
+                        continue
+                    for datei in sorted(lauf.ordner.rglob("*")):
+                        if datei.is_file():
+                            z.write(datei, f"{wurzel.name}/{datei.relative_to(wurzel).as_posix()}")
+        os.replace(hilfe, ziel)
+    finally:
+        if hilfe.exists():
+            hilfe.unlink()
+    return ziel
