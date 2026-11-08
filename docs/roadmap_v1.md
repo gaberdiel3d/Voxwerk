@@ -41,6 +41,13 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 - Druckausrichtung: Stützbedarf bei „Support aus" anders werten oder nicht werten.
 - Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm (17 weitere Netze unauffällig).
 
+## 4a. Projekt als Ordner (Wunsch des Nutzers, 08.11.2026)
+
+Alles, was man vor dem Optimieren einstellt (Bauteil, Lasten, Kräfte, Maschine, Material), wird als
+**Projektordner** gespeichert, mit Ergebnissen im Projekt und Kopien von Material und Maschine. Vorschlag
+und Aufträge P1 bis P4: `docs/vorschlag_projekt.md` (noch nicht freigegeben, noch nicht gebaut). Ersetzt
+die kleineren Nachträge zu Speichern, Schließen-Dialog, zuletzt geöffnet und Druckerprofil speichern.
+
 ## 5. Abnahme vor v1
 
 - **Mehrere Bauteile:** Fast alle Messungen stammen von einem Bauteil. Drei bis fünf
