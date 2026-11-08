@@ -9254,3 +9254,17 @@ Der Nutzer bemerkte, dass die Flächen der Kraft und der zwei kleinen Lagerbohru
 **Abweichungen und [A]:** Die Wahl bei Abweichungen („Projektwerte behalten, Bibliothek übernehmen, als neuen Eintrag speichern") gibt es noch nicht; das Fenster sagt nur, es gelten die Projektwerte (P3). Maschine und Optimierung lassen sich im Fenster noch nicht benennen oder speichern; ein geöffnetes Projekt behält die Namen seiner Einträge, ein neues hat keine (P3). Die Iterationsgrenze, Nachrechnung und Nachweis sind im Fenster noch nicht einstellbar (bleiben, wie die Datei sie trägt). Die Frage beim Schließen ist nur mit Offscreen-Tests geprüft, nicht an einem echten Fenster von Hand.
 
 **Richtigkeit:** 3099 Tests grün, 1 übersprungen, ruff sauber.
+
+
+## P3: Bibliotheken im Fenster, Wahl bei Abweichungen, Bauteil ersetzen (08.11.2026)
+
+**Gebaut** (Auftrag P3 aus `docs/vorschlag_projekt.md`):
+- **Maschine:** Die Auswahl „Maschine" im Bereich Drucker zeigt die Einträge der Bibliothek (und die alten `printers/`-Profile); die Wahl setzt die Felder und den Namen im Projekt. „Maschine speichern ..." schreibt die Werte im Fenster als Eintrag (vorhandener Name erst nach Rückfrage, ungültiger Name wird gemeldet), „Maschine löschen" entfernt ihn nach Rückfrage.
+- **Optimierung:** Auswahl „Einstellung" mit Speichern und Löschen (Voxelgröße, Ziel in Prozent, Iterationsgrenze, Nachrechnen, Nachweis); ein Ziel in Gramm oder Kilogramm lässt sich nach dem Übernehmen umrechnen. Neue Felder im Fenster: **Iterationsgrenze** (0 = Voreinstellung des Programms), **Nachrechnen bei überschrittener Festigkeit**, **Nachweis am fertigen Netz**; sie gehen in die Projektdatei und in den Lauf (vorher bei „Generieren" nicht einstellbar).
+- **Wahl bei Abweichungen:** Beim Öffnen fragt das Fenster je abweichendem oder fehlendem Eintrag: Projektwerte behalten (Voreinstellung), Werte der Bibliothek übernehmen oder als Eintrag speichern (bei Abweichung unter neuem Vorschlagsnamen „Name (Projekt)", ein vorhandener Name nur nach Rückfrage; bei fehlendem Eintrag unter dem alten Namen). Gilt für Material, Maschine und Optimierung; das Material aus der Bibliothek wird ohne den Projektordner gesucht (der Schnappschuss im Projekt würde sonst gleichnamige Bibliothekswerte überdecken).
+- **Bauteil ersetzen ...:** wählt ein neues STEP oder STL (bei STL die Einheit), kopiert es ins Projekt (`bauteil/`), baut die Aufgabe damit neu auf; Lasten und Bereiche bleiben. Passt die Aufgabe nicht mehr (der Aufbau meldet es), bleibt alles beim Alten und die kopierte Datei wird entfernt. Gespeichert wird nur das aktuelle Bauteil (das alte steckt danach nicht mehr in der Datei).
+- Tests: `tests/test_ui_bibliothek.py` (22); Anpassung eines P2-Tests, der bei Abweichung nun die Wahl-Frage statt eines Hinweises erwartet.
+
+**Richtigkeit:** 3121 Tests grün, 1 übersprungen, ruff sauber.
+
+**[A], offen:** Umbenennen eines Eintrags gibt es nicht (Speichern unter neuem Namen und Löschen leisten es); Ziel in Masse wird erst nach „Übernehmen" in Prozent umgerechnet; die Wandzahl und Wandbreite einer Maschine bleiben im Fenster unsichtbar (P5: beim Wählen wird nur der Mindestdurchmesser gesetzt, beim Speichern entsteht ein Eintrag mit Mindestdurchmesser); die Dialoge sind nur mit Offscreen-Tests geprüft, nicht von Hand am echten Fenster; ein Absturz des Fensters während „Bauteil ersetzen" hinterlässt eine kopierte Datei im Arbeitsordner (wird beim nächsten Öffnen ersetzt).

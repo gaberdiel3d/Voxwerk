@@ -117,7 +117,7 @@ class TestOeffnen:
         fenster.oeffne(projekt)
         assert fenster.konfiguration.bauraum_datei.is_file()
 
-    def test_eine_abweichung_von_der_bibliothek_wird_gesagt(
+    def test_eine_abweichung_von_der_bibliothek_wird_gefragt(
         self, fenster, projekt: Path, konfig: Path, tmp_path: Path, monkeypatch
     ) -> None:
         import dataclasses
@@ -134,9 +134,16 @@ class TestOeffnen:
             maschine_name="Prusa",
         )
         bib.schreibe_maschine("Prusa", dataclasses.replace(original, schichthoehe_mm=0.3))
-        texte = _keine_dialoge(monkeypatch)
+        _keine_dialoge(monkeypatch)
+        gefragt: list[object] = []
+
+        def frage(v):
+            gefragt.append(v)
+            return "behalten"
+
+        monkeypatch.setattr(fenster, "_frage_abweichung", frage)
         fenster.oeffne(datei)
-        assert any("weicht" in t and "Schichthöhe" in t for t in texte)
+        assert [a.feld for v in gefragt for a in v.abweichungen] == ["Schichthöhe"]
         assert fenster._projektdatei == datei  # sie oeffnet sich trotzdem
 
     def test_eine_kaputte_datei_wird_gemeldet_und_aendert_nichts(

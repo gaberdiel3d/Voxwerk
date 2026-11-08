@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from strukturoptimierer.config import bibliothek as bib
 from strukturoptimierer.config import projektdatei as pdatei
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
@@ -45,6 +46,7 @@ from strukturoptimierer.config.lesen import (
 from strukturoptimierer.config.material import (
     finde_profil_in_quellen,
     profilnamen_aus_quellen,
+    schreibe_profil,
 )
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
@@ -363,6 +365,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._speichern_unter_aktion.setShortcut(QtGui.QKeySequence.StandardKey.SaveAs)
         self._speichern_unter_aktion.triggered.connect(self._speichern_unter)
         datei.addAction(self._speichern_unter_aktion)
+        self._bauteil_ersetzen_aktion = QtGui.QAction("&Bauteil ersetzen ...", self)
+        self._bauteil_ersetzen_aktion.setEnabled(False)
+        self._bauteil_ersetzen_aktion.triggered.connect(self._bauteil_ersetzen)
+        datei.addAction(self._bauteil_ersetzen_aktion)
 
         # Konzept, "Ergebnis": "3D-Ansicht, Kennzahlen vorher und nachher,
         # Warnungen, **STL-Export**". Die Datei schreibt der Lauf ohnehin in
@@ -437,6 +443,25 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _baue_optimierung(self) -> Klappbereich:
         bereich = Klappbereich("Optimierung", self._kurz_optimierung, offen=True)
 
+        # **Bibliothek:** Voxelgroesse, Ziel und die Einstellungen darunter lassen sich als Eintrag
+        # speichern und in jedem Projekt aufrufen.
+        self._optimierungswahl = QtWidgets.QComboBox()
+        self._optimierungswahl.addItem("(aus dem Projekt)")
+        self._optimierungswahl.currentTextChanged.connect(self._optimierung_gewaehlt)
+        bereich.zeile("Einstellung", self._optimierungswahl)
+        self._knopf_opt_speichern = QtWidgets.QPushButton("Einstellung speichern ...")
+        self._knopf_opt_speichern.clicked.connect(self._optimierung_speichern)
+        self._knopf_opt_loeschen = QtWidgets.QPushButton("Einstellung löschen")
+        self._knopf_opt_loeschen.setEnabled(False)
+        self._knopf_opt_loeschen.clicked.connect(self._optimierung_loeschen)
+        reihe_opt = QtWidgets.QHBoxLayout()
+        reihe_opt.setContentsMargins(0, 0, 0, 0)
+        reihe_opt.addWidget(self._knopf_opt_speichern)
+        reihe_opt.addWidget(self._knopf_opt_loeschen)
+        huelle_opt = QtWidgets.QWidget()
+        huelle_opt.setLayout(reihe_opt)
+        bereich.zeile("", huelle_opt)
+
         self._voxel = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
         self._voxel.setRange(int(KLEINSTE_KANTE_MM * SCHIEBER_JE_MM), 200)
         self._voxel.valueChanged.connect(self._voxel_geaendert)
@@ -502,6 +527,25 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bauteilmasse = QtWidgets.QLabel("—")
         bereich.zeile("erwartetes Bauteil", self._bauteilmasse)
 
+        # **Was der Lauf ausserdem braucht** (gehoert zur Optimierungseinstellung, nicht
+        # zum Bauteil):
+        # die Iterationsgrenze (0: Voreinstellung des Programms), ob bei ueberschrittener Festigkeit
+        # nachgerechnet wird und ob der Nachweis am Netz laeuft.
+        self._iterationen = QtWidgets.QSpinBox()
+        self._iterationen.setRange(0, 100000)
+        self._iterationen.setSpecialValueText("Voreinstellung")
+        self._iterationen.setKeyboardTracking(False)
+        self._iterationen.valueChanged.connect(self._extras_geaendert)
+        bereich.zeile("Iterationsgrenze", self._iterationen)
+        self._nachrechnung_an = QtWidgets.QCheckBox("Nachrechnen bei überschrittener Festigkeit")
+        self._nachrechnung_an.setChecked(True)
+        self._nachrechnung_an.toggled.connect(self._extras_geaendert)
+        bereich.zeile("", self._nachrechnung_an)
+        self._nachweis_an = QtWidgets.QCheckBox("Nachweis am fertigen Netz")
+        self._nachweis_an.setChecked(True)
+        self._nachweis_an.toggled.connect(self._extras_geaendert)
+        bereich.zeile("", self._nachweis_an)
+
         self._optimierung = bereich
         return bereich
 
@@ -517,7 +561,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self._druckerprofil = QtWidgets.QComboBox()
         self._druckerprofil.addItem("(aus der Datei)")
-        bereich.zeile("Profil", self._druckerprofil)
+        self._druckerprofil.currentTextChanged.connect(self._druckerprofil_gewaehlt)
+        bereich.zeile("Maschine", self._druckerprofil)
+        self._knopf_masch_speichern = QtWidgets.QPushButton("Maschine speichern ...")
+        self._knopf_masch_speichern.clicked.connect(self._maschine_speichern)
+        self._knopf_masch_loeschen = QtWidgets.QPushButton("Maschine löschen")
+        self._knopf_masch_loeschen.setEnabled(False)
+        self._knopf_masch_loeschen.clicked.connect(self._maschine_loeschen)
+        reihe_masch = QtWidgets.QHBoxLayout()
+        reihe_masch.setContentsMargins(0, 0, 0, 0)
+        reihe_masch.addWidget(self._knopf_masch_speichern)
+        reihe_masch.addWidget(self._knopf_masch_loeschen)
+        huelle_masch = QtWidgets.QWidget()
+        huelle_masch.setLayout(reihe_masch)
+        bereich.zeile("", huelle_masch)
 
         self._schichthoehe = self._laenge(0.01, 5.0, 2)
         self._winkel = self._zahl(" Grad", 0.0, 90.0, 1)
@@ -1049,11 +1106,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._aktualisiere_titel()
         self._merke_zuletzt(pfad)
         if offen is not None:
-            hinweise = pdatei.hinweise_zum_vergleich(pdatei.vergleiche_projekt(offen.daten))
-            if hinweise:
-                QtWidgets.QMessageBox.information(
-                    self, uebersetze("Projekt"), "\n\n".join(hinweise)
-                )
+            self._geaendert = False
+            self._behandle_abweichungen(offen.daten)
 
     def _fuelle_felder(self) -> None:
         k = self.konfiguration
@@ -1112,13 +1166,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._lage.setCurrentIndex(max(stand, 0))
         self._lage.blockSignals(False)
 
-        self._druckerprofil.clear()
-        self._druckerprofil.addItem("(aus der Datei)")
-        try:
-            self._druckerprofil.addItems(liste_profilnamen(_druckerordner(self.pfad)))
-        except ValueError:
-            pass
-        self._druckerprofil.currentTextChanged.connect(self._druckerprofil_gewaehlt)
+        self._fuelle_bibliothekslisten()
+        self._setze_extras_aus_projekt()
         self._materialprofil.currentTextChanged.connect(self._materialprofil_gewaehlt)
 
         for feld in (
@@ -1166,6 +1215,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             teil.setEnabled(an)
         self._speichern.setEnabled(an)
         self._speichern_unter_aktion.setEnabled(an)
+        self._bauteil_ersetzen_aktion.setEnabled(an)
 
     # ----------------------------------------------------------------- #
     # Reaktionen
@@ -1358,6 +1408,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.warning(self, "Materialprofil", str(fehler))
             return
 
+        self._setze_material(profil, name)
+
+    def _setze_material(self, profil, name: str) -> None:
+        """Ein Profil als das geltende Material setzen."""
         from dataclasses import replace
 
         # Ein anderes Profil ist eine andere Rechnung, kein Entwurf: Es
@@ -1429,20 +1483,414 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
     def _druckerprofil_gewaehlt(self, name: str) -> None:
+        self._aktualisiere_loeschknoepfe()
         if not name or name.startswith("("):
+            return
+        if name in bib.liste_eintraege(bib.ART_MASCHINE):
+            try:
+                self._setze_maschine(bib.lies_maschine(name))
+            except ValueError as fehler:
+                QtWidgets.QMessageBox.warning(self, uebersetze("Maschine"), str(fehler))
+                return
+            self._maschine_name = name
+            self._aenderung()
             return
         try:
             profil = finde_druckerprofil(name, _druckerordner(self.pfad))
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, "Druckerprofil", str(fehler))
             return
-        v = profil.vorgaben
+        self._setze_maschine(profil.vorgaben)
+
+    def _setze_maschine(self, v) -> None:
+        """Die Maschinenwerte in die Felder schreiben (die Lage bleibt)."""
         self._schichthoehe.setze_intern(v.schichthoehe_mm)
         self._winkel.setValue(v.ueberhangwinkel_grad)
         self._bruecke.setze_intern(v.bruecken_laenge_mm)
         self._support_an.setChecked(v.support_aktiv)
         self._bruecke_an.setChecked(v.bruecke_aktiv)
         self._durchmesser.setze_intern(v.min_durchmesser_xy_mm)
+
+    # ----------------------------------------------------------------- #
+    # Bibliotheken: Maschine und Optimierung
+    # ----------------------------------------------------------------- #
+
+    def _fuelle_bibliothekslisten(self) -> None:
+        """Die Auswahllisten aus den Bibliotheken fuellen; wirkt nicht auf die Felder."""
+        maschinen = list(bib.liste_eintraege(bib.ART_MASCHINE))
+        try:
+            alt = [n for n in liste_profilnamen(_druckerordner(self.pfad)) if n not in maschinen]
+        except ValueError:
+            alt = []
+        self._druckerprofil.blockSignals(True)
+        self._druckerprofil.clear()
+        self._druckerprofil.addItem("(aus der Datei)")
+        self._druckerprofil.addItems(maschinen + alt)
+        if self._maschine_name in maschinen:
+            self._druckerprofil.setCurrentText(self._maschine_name)
+        self._druckerprofil.blockSignals(False)
+
+        self._optimierungswahl.blockSignals(True)
+        self._optimierungswahl.clear()
+        self._optimierungswahl.addItem("(aus dem Projekt)")
+        eintraege = list(bib.liste_eintraege(bib.ART_OPTIMIERUNG))
+        self._optimierungswahl.addItems(eintraege)
+        if self._optimierung_name in eintraege:
+            self._optimierungswahl.setCurrentText(self._optimierung_name)
+        self._optimierungswahl.blockSignals(False)
+        self._aktualisiere_loeschknoepfe()
+
+    def _aktualisiere_loeschknoepfe(self) -> None:
+        self._knopf_masch_loeschen.setEnabled(
+            self._druckerprofil.currentText() in bib.liste_eintraege(bib.ART_MASCHINE)
+        )
+        self._knopf_opt_loeschen.setEnabled(
+            self._optimierungswahl.currentText() in bib.liste_eintraege(bib.ART_OPTIMIERUNG)
+        )
+
+    def _frage_eintragsname(self, titel: str, vorschlag: str, art: str) -> str | None:
+        """Fragt nach dem Namen eines Eintrags; ``None`` bei Abbruch oder ungueltigem Namen.
+
+        Ein vorhandener Name wird erst nach Rueckfrage ersetzt.
+        """
+        name, ok = QtWidgets.QInputDialog.getText(
+            self,
+            uebersetze(titel),
+            uebersetze(
+                "Name des Eintrags (gilt für alle Projekte; ein vorhandener Name wird ersetzt):"
+            ),
+            text=vorschlag,
+        )
+        if not ok:
+            return None
+        try:
+            name = bib.pruefe_name(name)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze(titel), str(fehler))
+            return None
+        if name in bib.liste_eintraege(art):
+            antwort = QtWidgets.QMessageBox.question(
+                self,
+                uebersetze(titel),
+                f"'{name}' {uebersetze('gibt es schon. Ersetzen?')}",
+            )
+            if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+                return None
+        return name
+
+    def _maschine_speichern(self) -> None:
+        """Die Maschinenwerte im Fenster als Bibliothekseintrag speichern."""
+        if self.konfiguration is None:
+            return
+        name = self._frage_eintragsname(
+            "Maschine speichern", self._maschine_name or "", bib.ART_MASCHINE
+        )
+        if name is None:
+            return
+        try:
+            bib.schreibe_maschine(name, self.aktuelle_konfiguration().drucker)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Maschine speichern"), str(fehler))
+            return
+        self._maschine_name = name
+        self._fuelle_bibliothekslisten()
+        self._aenderung()
+        self.statusBar().showMessage(f"{uebersetze('Maschine gespeichert')}: {name}", 6000)
+
+    def _maschine_loeschen(self) -> None:
+        name = self._druckerprofil.currentText()
+        if name not in bib.liste_eintraege(bib.ART_MASCHINE):
+            return
+        antwort = QtWidgets.QMessageBox.question(
+            self,
+            uebersetze("Maschine löschen"),
+            f"'{name}' {uebersetze('aus der Bibliothek löschen?')}",
+        )
+        if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        try:
+            bib.loesche_eintrag(bib.ART_MASCHINE, name)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Maschine löschen"), str(fehler))
+            return
+        if self._maschine_name == name:
+            self._maschine_name = None
+            self._aenderung()
+        self._fuelle_bibliothekslisten()
+
+    def _opt_extras(self) -> tuple[int | None, bool, bool]:
+        """Einstellungen neben Voxelgroesse und Ziel: Iterationsgrenze, Nachrechnung, Nachweis."""
+        n = self._iterationen.value()
+        return (
+            (n if n > 0 else None),
+            self._nachrechnung_an.isChecked(),
+            self._nachweis_an.isChecked(),
+        )
+
+    def _extras_geaendert(self) -> None:
+        self._aenderung()
+
+    def _setze_extras_aus_projekt(self) -> None:
+        """Beim Oeffnen: Iterationsgrenze, Nachrechnung, Nachweis aus der Datei (sonst Standard)."""
+        o = self._projekt.daten.optimierung if self._projekt is not None else None
+        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+            feld.blockSignals(True)
+        self._iterationen.setValue(o.iterationen or 0 if o is not None else 0)
+        self._nachrechnung_an.setChecked(o.nachrechnung if o is not None else True)
+        self._nachweis_an.setChecked(o.nachweis if o is not None else True)
+        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+            feld.blockSignals(False)
+
+    def _optimierung_aus_fenster(self) -> bib.Optimierungsvorgaben:
+        n, nachrechnung, nachweis = self._opt_extras()
+        return bib.Optimierungsvorgaben(
+            self._voxel.value() / SCHIEBER_JE_MM,
+            "prozent",
+            float(self._reduktion.value()),
+            n,
+            nachrechnung,
+            nachweis,
+        )
+
+    def _setze_optimierung(self, o: bib.Optimierungsvorgaben) -> None:
+        self._voxel.setValue(int(round(o.voxelgroesse_mm * SCHIEBER_JE_MM)))
+        prozent: float | None = None
+        if o.einheit == "prozent":
+            prozent = o.wert
+        elif self.aufbau is not None:
+            gramm = o.wert * (1000.0 if o.einheit == "kg" else 1.0)
+            ausgang = self.aufbau.aufgabe.entwurfsraum_masse_t() * 1e6
+            try:
+                prozent = reduktion_aus_zielmasse(gramm, ausgang)
+            except ValueError as fehler:
+                self.statusBar().showMessage(str(fehler), 8000)
+        else:
+            self.statusBar().showMessage(
+                uebersetze(
+                    "Das Ziel steht in Masse; es lässt sich erst nach dem Übernehmen umrechnen."
+                ),
+                8000,
+            )
+        if prozent is not None:
+            self._reduktion.setValue(int(round(prozent)))
+        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+            feld.blockSignals(True)
+        self._iterationen.setValue(o.iterationen or 0)
+        self._nachrechnung_an.setChecked(o.nachrechnung)
+        self._nachweis_an.setChecked(o.nachweis)
+        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+            feld.blockSignals(False)
+
+    def _optimierung_gewaehlt(self, name: str) -> None:
+        self._aktualisiere_loeschknoepfe()
+        if not name or name.startswith("(") or self.konfiguration is None:
+            return
+        try:
+            self._setze_optimierung(bib.lies_optimierung(name))
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Optimierung"), str(fehler))
+            return
+        self._optimierung_name = name
+        self._aenderung()
+
+    def _optimierung_speichern(self) -> None:
+        if self.konfiguration is None:
+            return
+        name = self._frage_eintragsname(
+            "Einstellung speichern", self._optimierung_name or "", bib.ART_OPTIMIERUNG
+        )
+        if name is None:
+            return
+        try:
+            bib.schreibe_optimierung(name, self._optimierung_aus_fenster())
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Einstellung speichern"), str(fehler))
+            return
+        self._optimierung_name = name
+        self._fuelle_bibliothekslisten()
+        self._aenderung()
+        self.statusBar().showMessage(f"{uebersetze('Einstellung gespeichert')}: {name}", 6000)
+
+    def _optimierung_loeschen(self) -> None:
+        name = self._optimierungswahl.currentText()
+        if name not in bib.liste_eintraege(bib.ART_OPTIMIERUNG):
+            return
+        antwort = QtWidgets.QMessageBox.question(
+            self,
+            uebersetze("Einstellung löschen"),
+            f"'{name}' {uebersetze('aus der Bibliothek löschen?')}",
+        )
+        if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        try:
+            bib.loesche_eintrag(bib.ART_OPTIMIERUNG, name)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Einstellung löschen"), str(fehler))
+            return
+        if self._optimierung_name == name:
+            self._optimierung_name = None
+            self._aenderung()
+        self._fuelle_bibliothekslisten()
+
+    # ----------------------------------------------------------------- #
+    # Abweichungen von der Bibliothek beim Oeffnen
+    # ----------------------------------------------------------------- #
+
+    def _frage_abweichung(self, v) -> str:
+        """Fragt bei einer Abweichung, was gilt: ``behalten``, ``bibliothek``, ``speichern``."""
+        wer = f"{pdatei.art_text(v.art)} '{v.name}'"
+        if v.status == pdatei.GEAENDERT:
+            felder = "\n".join(
+                f"  {a.feld}: {uebersetze('Projekt')} {a.projekt}, "
+                f"{uebersetze('Bibliothek')} {a.bibliothek}"
+                for a in v.abweichungen
+            )
+            text = f"{wer} {uebersetze('weicht von der Bibliothek ab')}:\n{felder}"
+        else:
+            text = f"{wer} {uebersetze('gibt es in der Bibliothek nicht.')}"
+        kasten = QtWidgets.QMessageBox(self)
+        kasten.setIcon(QtWidgets.QMessageBox.Icon.Question)
+        kasten.setWindowTitle(uebersetze("Projekt"))
+        kasten.setText(text + "\n\n" + uebersetze("Welche Werte sollen gelten?"))
+        behalten = kasten.addButton(
+            uebersetze("Projektwerte behalten"), QtWidgets.QMessageBox.ButtonRole.AcceptRole
+        )
+        bibliothek = None
+        if v.status == pdatei.GEAENDERT:
+            bibliothek = kasten.addButton(
+                uebersetze("Werte der Bibliothek übernehmen"),
+                QtWidgets.QMessageBox.ButtonRole.ActionRole,
+            )
+        speichern = kasten.addButton(
+            uebersetze("Als Eintrag speichern ..."), QtWidgets.QMessageBox.ButtonRole.ActionRole
+        )
+        kasten.setDefaultButton(behalten)
+        kasten.exec()
+        if bibliothek is not None and kasten.clickedButton() is bibliothek:
+            return "bibliothek"
+        if kasten.clickedButton() is speichern:
+            return "speichern"
+        return "behalten"
+
+    def _behandle_abweichungen(self, daten) -> None:
+        for v in pdatei.vergleiche_projekt(daten):
+            if v.status not in (pdatei.GEAENDERT, pdatei.FEHLT):
+                continue
+            wahl = self._frage_abweichung(v)
+            if wahl == "bibliothek":
+                self._uebernehme_aus_bibliothek(v)
+            elif wahl == "speichern":
+                self._speichere_als_eintrag(v)
+
+    def _uebernehme_aus_bibliothek(self, v) -> None:
+        try:
+            if v.art == bib.ART_MASCHINE:
+                self._setze_maschine(bib.lies_maschine(v.name))
+                self._maschine_name = v.name
+            elif v.art == bib.ART_OPTIMIERUNG:
+                self._setze_optimierung(bib.lies_optimierung(v.name))
+                self._optimierung_name = v.name
+            else:
+                profil = finde_profil_in_quellen(v.name, profilquellen(None))[0]
+                self._setze_material(profil, v.name)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Projekt"), str(fehler))
+            return
+        self._fuelle_bibliothekslisten()
+        self._aenderung()
+
+    def _speichere_als_eintrag(self, v) -> None:
+        """Die Projektwerte als Bibliothekseintrag speichern (bei Abweichung unter neuem Namen)."""
+        vorschlag = v.name if v.status == pdatei.FEHLT else f"{v.name} ({uebersetze('Projekt')})"
+        titel = {
+            bib.ART_MASCHINE: "Maschine speichern",
+            bib.ART_OPTIMIERUNG: "Einstellung speichern",
+            bib.ART_MATERIAL: "Profil speichern",
+        }[v.art]
+        name = self._frage_eintragsname(titel, vorschlag, v.art)
+        if name is None:
+            return
+        try:
+            if v.art == bib.ART_MASCHINE:
+                bib.schreibe_maschine(name, self.aktuelle_konfiguration().drucker)
+                self._maschine_name = name
+            elif v.art == bib.ART_OPTIMIERUNG:
+                bib.schreibe_optimierung(name, self._optimierung_aus_fenster())
+                self._optimierung_name = name
+            else:
+                from dataclasses import replace
+
+                schreibe_profil(eigene_profile() / f"{name}.yaml", self._material_stand())
+                self.konfiguration = replace(self.konfiguration, material_name=name)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze(titel), str(fehler))
+            return
+        self._fuelle_bibliothekslisten()
+        self._aenderung()
+
+    # ----------------------------------------------------------------- #
+    # Bauteil ersetzen
+    # ----------------------------------------------------------------- #
+
+    def _bauteil_ersetzen(self) -> None:
+        """Tauscht das (eingebettete) Bauteil aus, Lasten und Bereiche bleiben.
+
+        Passt die Aufgabe zum neuen Bauteil nicht mehr (zum Beispiel trifft ein Lager nichts),
+        meldet der Aufbau es, und alles bleibt beim Alten.
+        """
+        from dataclasses import replace
+
+        from strukturoptimierer.ui.entwurf import MODELLENDUNGEN
+
+        if self.konfiguration is None or self.pfad is None:
+            return
+        muster = " ".join(f"*{e}" for e in MODELLENDUNGEN)
+        name, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, uebersetze("Bauteil ersetzen"), "", f"3D-Modell ({muster})"
+        )
+        if not name:
+            return
+        neu = Path(name)
+        einheit: str | None = None
+        if neu.suffix.lower() == ".stl":
+            einheit, ok = QtWidgets.QInputDialog.getItem(
+                self,
+                uebersetze("Längeneinheit"),
+                uebersetze(
+                    "STL enthält keine Einheit -- die Datei besteht nur aus Zahlen.\n"
+                    "In welcher Einheit ist das Modell gezeichnet?"
+                ),
+                ["mm", "cm", "m", "inch"],
+                0,
+                False,
+            )
+            if not ok:
+                return
+
+        zuvor = self.aktuelle_konfiguration()
+        vorher_aufbau = self.aufbau
+        angelegt: Path | None = None
+        ziel = neu
+        if self._projektdatei is not None:
+            ordner = self.pfad.parent / "bauteil"
+            ordner.mkdir(parents=True, exist_ok=True)
+            ziel = ordner / neu.name
+            if not ziel.exists():
+                angelegt = ziel
+            if neu.resolve() != ziel.resolve():
+                shutil.copyfile(neu, ziel)
+        self._neue.clear()
+        self.konfiguration = replace(zuvor, bauraum_datei=ziel, bauraum_einheit=einheit)
+        self._uebernehmen()
+        if vorher_aufbau is not None and self.aufbau is vorher_aufbau:
+            # Der Aufbau hat gemeldet, dass es nicht passt: zurueck zum alten Stand.
+            self.konfiguration = zuvor
+            if angelegt is not None:
+                angelegt.unlink(missing_ok=True)
+            return
+        self._bauteil_beschriften()
+        self._aenderung()
+        self.statusBar().showMessage(f"{uebersetze('Bauteil ersetzt')}: {ziel.name}", 6000)
 
     # ----------------------------------------------------------------- #
     # Anzeige
@@ -2323,13 +2771,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration da ist
         self._setze_bedienbar(False)
 
-        o = self._projekt.daten.optimierung if self._projekt is not None else None
+        iterationen, nachrechnung, nachweis = self._opt_extras()
         self._laufwerk = Laufwerk(
             gerechnete_datei,
             ziel,
-            iterationen=o.iterationen if o is not None else None,
-            kein_nachweis=kein_nachweis or (o is not None and not o.nachweis),
-            keine_nachrechnung=o is not None and not o.nachrechnung,
+            iterationen=iterationen,
+            kein_nachweis=kein_nachweis or not nachweis,
+            keine_nachrechnung=not nachrechnung,
             ueberschreiben=ueberschreiben,
         )
         self._laufwerk.meldung.connect(self._protokolliere)
@@ -2613,16 +3061,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if daten is not None and ziel == self._projektdatei
             else ziel.stem
         )
-        opt = daten.optimierung if daten is not None else None
+        iterationen, nachrechnung, nachweis = self._opt_extras()
         try:
             schreibe_konfiguration(stand, self.aktuelle_konfiguration())
             pdatei.packe_projekt(
                 ziel,
                 stand,
                 name=name,
-                iterationen=opt.iterationen if opt is not None else None,
-                nachrechnung=opt.nachrechnung if opt is not None else True,
-                nachweis=opt.nachweis if opt is not None else True,
+                iterationen=iterationen,
+                nachrechnung=nachrechnung,
+                nachweis=nachweis,
                 maschine_name=self._maschine_name,
                 optimierung_name=self._optimierung_name,
             )
