@@ -9062,3 +9062,14 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Gemessen** (1 mm, Zustand b, Iterationen 151 bis 156, Produktpfad, je Lauf ungestört gemessen, n = 6 ohne die erste): ohne Extrapolation 25,96 s je Iteration, CG-Schritte Zustand 14,0; a = 1,0: 26,50 s, 13,5 Schritte (Streuung 8 bis 19); a = 0,5: 27,52 s, 13,8 Schritte (10 bis 18). Die Adjungierte ist in allen drei Läufen gleich (5,2).
 
 **Ergebnis:** Kein Gewinn. Die Schrittzahl ändert sich um höchstens 0,5, die Zeit liegt innerhalb der Streuung (Spanne eines Laufs 24,7 bis 28,6 s), der Mittelwert ist eher schlechter. Der Hebel „Warmstart für den Zustand" ist damit abgehakt; das Anfangsresiduum bleibt bei etwa 1, weil sich die Steifigkeit zwischen Iterationen zu stark ändert. **[A]:** je ein Lauf, sechs Iterationen, nur Zustand b bei einem Bauteil; der Spike-Schalter ist nicht übernommen (Änderung am Skript zurückgenommen).
+
+
+## Zeilenblock-Threads im Mehrgitterlöser (08.11.2026)
+
+**Gebaut:** `fem/parallel.py` (`ParallelCsr`, `parallelisiere`; `THREADS = 4`, `THREAD_SCHWELLE = 100 000` Zeilen) und Einbau in `MehrgitterLoeser`: Stufenmatrizen, Prolongationen, Restriktionen und das äußere CG-Produkt mit mehr als 100 000 Zeilen rechnen in vier Zeilenblöcken auf einem gemeinsamen Thread-Pool; Aufbau (Galerkin, Lanczos) bleibt auf den scipy-Matrizen. Keine neue Abhängigkeit. Die Blöcke sind Ansichten (der Konstruktor von `csr_matrix` kopierte auch mit `copy=False`; deshalb werden `data`, `indices`, `indptr` zugewiesen). Tests `tests/test_fem_parallel.py` (bitgleich, nichtquadratisch, leere Zeilen, Ansichten, Löser bitgleich mit und ohne Threads).
+
+**Gemessen** (1 mm, Zustand b, Iterationen 151 bis 156, Produktpfad, ungestört): 23,04 s je Iteration gegen 25,96 s ohne Threads (−11,2 %); CG-Schritte und Nachgiebigkeit je Iteration **identisch** (z. B. c = 9,3483 / 9,3294 / 9,3190). Das entspricht der Messung im Archivspike (8 bis 14 %). **[A]:** je ein Lauf je Variante; Speicherspitze mit Threads nicht gemessen (die Blöcke sind Ansichten, es kommen nur Zeigerfelder dazu); Frühphase und 0,8 mm nicht gemessen; der Gewinn hängt an der Speicherbandbreite des Rechners.
+
+**Nicht umgesetzt (gemessen oder bewertet):** Threads im Überhangfilter bringen nichts, weil eine Schicht bei 1 mm nur 4 131 Zellen hat und der feste Aufwand je NumPy-Aufruf zählt (dort ist schon gebündelt). Offen bleibt float32 (verlangt eine Abweichung von „float64" im CLAUDE.md, nur als Vorschlag).
+
+**Richtigkeit:** 2919 Tests grün, 1 übersprungen; ruff sauber.

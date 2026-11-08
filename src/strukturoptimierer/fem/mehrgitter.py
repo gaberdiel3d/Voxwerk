@@ -67,6 +67,7 @@ from strukturoptimierer.fem.loeser import (
     AmgLoeser,
     starrkoerpermoden,
 )
+from strukturoptimierer.fem.parallel import THREAD_SCHWELLE, parallelisiere
 
 # **Bis zu welcher Groesse die groebste Stufe direkt zerlegt wird.** Es wird
 # vergroebert, solange eine Stufe mehr Freiheitsgrade hat. Beim Bauteil aus
@@ -82,6 +83,9 @@ GROBSTE_NDOF = 5000
 # 12,4 s, Jacobi mit zwei Schritten 26/3 bei 14,2 s. Grad 3 ist der einzige,
 # der die vorab festgelegte Abnahme "nicht mehr CG-Schritte als AMG (21)"
 # streng erfuellt.
+THREAD_SCHWELLE_LOESER = THREAD_SCHWELLE
+"""Ab so vielen Zeilen rechnen Stufen mit Threads (`fem/parallel.py`); Tests setzen sie klein."""
+
 TSCHEBYSCHOW_GRAD = 3
 
 # Untere Grenze des Tschebyschow-Intervalls als Anteil von lambda_max. Der
@@ -696,6 +700,20 @@ class MehrgitterLoeser:
         except GrobstufeSingulaer:
             self._hierarchie = None
             self.rueckfallgrund = "grobstufe"
+        # Zeilenblock-Threads fuer die grossen Stufen, bitgleich (`fem/parallel.py`).
+        # Erst nach dem Aufbau: Galerkin und Lanczos laufen auf den scipy-Matrizen.
+        schwelle = THREAD_SCHWELLE_LOESER
+        self._matrix_par = parallelisiere(self._matrix, schwelle)
+        if self._hierarchie is not None:
+            h = self._hierarchie
+            self._hierarchie = Hierarchie(
+                matrizen=[parallelisiere(a, schwelle) for a in h.matrizen],
+                prolongationen=[parallelisiere(p, schwelle) for p in h.prolongationen],
+                restriktionen=[parallelisiere(r, schwelle) for r in h.restriktionen],
+                diagonalen_inv=h.diagonalen_inv,
+                lambda_max=h.lambda_max,
+                grob_lu=h.grob_lu,
+            )
 
     @property
     def stufen_ndof(self) -> tuple[int, ...]:
@@ -732,10 +750,10 @@ class MehrgitterLoeser:
 
         deckel = min(self._maxit, MEHRGITTER_DECKEL)
         u, schritte, grund = pcg(
-            self._matrix, b, self._vorkonditioniere, x0, self._toleranz, deckel
+            self._matrix_par, b, self._vorkonditioniere, x0, self._toleranz, deckel
         )
         if grund == "konvergiert":
-            residuum = float(np.linalg.norm(self._matrix @ u - b) / norm_b)
+            residuum = float(np.linalg.norm(self._matrix_par @ u - b) / norm_b)
             if residuum <= RESIDUUM_FAKTOR * self._toleranz:
                 self.iterationen, self.residuum = schritte, residuum
                 self.verfahren_zuletzt = "mehrgitter"
