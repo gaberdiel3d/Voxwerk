@@ -9170,3 +9170,21 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Offen / [A]:** Die Suche nach der Reduktion kostet 26 s bei 140 000 Dreiecken (7 Halbierungen je Dekimierung und Abweichungsmessung); weniger Schritte oder kleinere Stichprobe könnten sie kürzen, nicht gemessen. Die Abweichung ist an einer Stichprobe gemessen, nicht an jedem Punkt. Ein Bauteil, ein Lauf. Dünne Stege und scharfe Kanten unter 0,05 mm Abweichung ändern sich nicht merklich, an Bauteilen mit sehr dünnen Merkmalen nicht geprüft.
 
 **Richtigkeit:** 2983 Tests grün, 1 übersprungen, ruff sauber.
+
+
+## Stufe B (Machbarkeit): Ebenen und Zylinder im optimierten Netz (08.11.2026)
+
+**Frage** (`docs/roadmap_v1.md`, 1.2): Wie viel der Oberfläche eines optimierten Netzes ist eben oder zylindrisch, also durch exakte CAD-Flächen ersetzbar? Spike `spikes/b_ebenen_zylinder.py`: Zusammenhangsgebiete aus Dreiecken mit kleinem Winkel zum Nachbarn, je Gebiet Ausgleichsebene beziehungsweise Zylinder (Achse aus den Normalen, Kreis in der Querebene) mit größter Knotenabweichung.
+
+**Gemessen** (optimiertes Netz vor dem CAD-Einsetzen):
+
+| Netz | Kriterium | Ebenen: Fläche / Dreiecke | Zylinder | bleibt Freiform |
+|---|---|---|---|---|
+| 0,8 mm, 139 974 Dreiecke | Winkel < 1 Grad, Abweichung ≤ 0,02 mm, ≥ 10 mm² | 9,1 % / 6,0 % (94 Gebiete) | 0 Gebiete | 94 % der Dreiecke |
+| 0,8 mm | Winkel < 2 Grad, ≤ 0,08 mm, ≥ 4 mm² | 32,4 % / 28,0 % (380 Gebiete) | 0 | 72 % |
+| 2 mm, 14 224 Dreiecke | streng | 21,1 % / 6,3 % (22 Gebiete) | 0 | 94 % |
+| 2 mm | locker | 42,3 % / 30,6 % (339 Gebiete) | 1 (R 6,23 mm, 8 mm²) | 69 % |
+
+**Folge:** Zylinder kommen in der Freiformoberfläche praktisch nicht vor (die Zonenwände und Bohrungen sind schon exakte Zylinder aus Stufe B2 bis B4). Ebenen sind groß, aber aus wenigen großen Dreiecken: strenge Auslegung ersetzt 6 % der Dreiecke (Flächenzahl im STEP 94 % des heutigen Wertes), lockere bis 28 bis 31 % mit Abweichungen bis 0,08 mm. Nach der Vereinfachung (Stufe A, 25 414 Dreiecke) ist der Gewinn noch kleiner. **Stufe B verkleinert die Datei also kaum.** Sie würde ebene Flächen exakt machen (Auswahl als Ebene im CAD, Bettfläche), ein Qualitäts- und kein Größengewinn.
+
+**[A]:** zwei Netze eines Bauteils; die Schwellen sind nicht optimiert; die Zylindererkennung ist einfach (Normalen in einer Ebene, Kreis), RANSAC-Verfahren fänden mehr; die Wirkung auf die Dateigröße nach Stufe A nicht gemessen. **Entscheidung des Nutzers steht aus:** Stufe B zurückstellen und stattdessen 1.3 (Glättung einstellbar) und 1.4 (Zonen am echten Teil) vorziehen.
