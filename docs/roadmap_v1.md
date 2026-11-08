@@ -1,0 +1,67 @@
+# Fahrplan bis zum Ende von v1
+
+**Stand 08.11.2026.** Das ist eine Arbeitsliste, kein Konzept. Verbindlich bleibt
+`docs/konzept.md`; was hier steht und das Konzept ändert, wird dort erst nach
+Vorschlag und Freigabe eingetragen. Der Nutzer streicht und sortiert um.
+Reihenfolge nach Empfehlung; Abnahme je Punkt: Tests grün, Durchsicht in
+`docs/arbeitsstand.md` (CLAUDE.md).
+
+## 1. STEP-Ausgabe (beschlossen 08.11.2026)
+
+Hintergrund: Offset-Bereiche und alle geschützten Bereiche kommen als exakte
+CAD-Körper in die STEP-Datei zurück (gebaut, `docs/vorschlag_cad_offsetkoerper.md`).
+STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
+
+| Nr | Punkt | Stand |
+|---|---|---|
+| 1.1 | **Stufe A:** Auflösung vor dem Export festlegen (Netzvereinfachung, Regler im Exportdialog, `--aufloesung`) | offen, zuerst messen |
+| 1.2 | **Stufe B:** Ebenen und Zylinder im Netz erkennen und als exakte Flächen setzen (kleinere Dateien) | offen |
+| 1.3 | Glättung einstellbar (heute fest: 10 Taubin-Schritte), Hinweis auf dünne Stege | offen |
+| 1.4 | Zonen, die das Bauteil anschneiden, und Offset-Quader aus der Oberfläche am echten Teil prüfen | offen (im Test geprüft, nicht am Produktlauf) |
+| 1.5 | Große STEP-Dateien im CAD des Nutzers (290 MB bei 0,8 mm) | Nutzer prüft |
+
+## 2. Ansichten und Auswertung
+
+| Nr | Punkt | Stand |
+|---|---|---|
+| 2.1 | Reine Originalansicht ohne Markierungen (Ansichten Entwurfsraum, Ergebnis, Optimierter Körper sind da) | offen |
+| 2.2 | **Spannungsbild** (von Mises in MPa, ohne Verformung) am Original und am optimierten Teil, gleiche Farbskala, umschaltbar | offen (Entscheidung vom 08.11.) |
+
+## 3. Entscheidungen des Nutzers
+
+| Nr | Punkt | Stand |
+|---|---|---|
+| 3.1 | Mindestdicke-Prüfung am Netz: geschützte Bereiche eigene Zeile statt Mangel (5,47 % von 5,56 % der Schnittfläche am Beispielteil sind die 3-mm-Ringe) | Entscheidung offen |
+| 3.2 | Mindestgröße, Variante B: fünf Entscheidungen, einzeln mit Rückfrage | offen |
+
+## 4. Kleinere Nachträge
+
+- Oberfläche: Wandfelder (Wandzahl, Wandbreite) einstellbar machen.
+- Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten.
+- Druckausrichtung: Stützbedarf bei „Support aus" anders werten oder nicht werten.
+- Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm (17 weitere Netze unauffällig).
+
+## 5. Abnahme vor v1
+
+- **Mehrere Bauteile:** Fast alle Messungen stammen von einem Bauteil. Drei bis fünf
+  verschiedene Teile durchlaufen lassen (Zonen, Lasten, Lagen).
+- **Nachweis am Netz eichen:** Die Auswertevorschrift ist laut Bericht nicht
+  geeicht; gegen eine unabhängige Rechnung (CalculiX) oder Messung.
+- **Werkstoffwerte messen:** Kennwerte sind angesetzt, nicht gemessen. Zugproben aus
+  dem eigenen Drucker liefert nur der Nutzer.
+
+## 6. Aufräumen und Auslieferung
+
+- `docs/arbeitsstand.md` und `docs/befunde.md` zusammenfassen.
+- Lizenzen: übrige Fremd-DLLs von OCP gegen ihre Texte lesen (nur FreeImage und
+  LibRaw sind gelesen), Lizenztexte beschaffen, Drittanbieterhinweise für den
+  Installer, Anwaltsprüfung vor dem ersten Verkauf (`docs/stueckliste.md`).
+- Installer und Auslieferung (in der Stückliste vorgesehen, noch nichts gebaut).
+
+## 7. Nach v1
+
+1. **Isotroper Modus** (Nutzer, 08.11.2026: am Ende von v1).
+2. **Stufe C:** Freiform-NURBS-Flächen über dem Netz (wie bei Siemens NX); vorher
+   mehrwöchige Machbarkeitsstudie, Schätzung nicht gemessen.
+3. Mehrkern über das Matrix-Vektor-Produkt hinaus, float32 (verlangt eine
+   Abweichung von „float64" in CLAUDE.md), nur nach Messung und Rückfrage.
