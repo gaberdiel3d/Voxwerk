@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from strukturoptimierer.config import projektdatei as pdatei
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
     eigene_profile,
@@ -262,7 +263,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # die Konfigurationsdatei einen Profilnamen genannt und das
         # Fenster mit anderen Zahlen gerechnet.
         self._material_entwurf = None
-        self._veraltet = False
+        # **Das Projekt.** `None`: eine alte Konfigurationsdatei oder ein neuer Entwurf. Sonst die
+        # Projektdatei (.sopt) und das, was `oeffne_projekt` entpackt hat; `self.pfad` zeigt dann
+        # auf die entpackte Konfiguration im Arbeitsordner.
+        self._projektdatei: Path | None = None
+        self._projekt: pdatei.Geoeffnet | None = None
+        self._maschine_name: str | None = None
+        self._optimierung_name: str | None = None
+        # Ungespeicherte Aenderungen (Stern im Titel, Frage beim Schliessen).
+        self._geaendert = False
+        self._veraltet_wert = False
 
         from PySide6.QtCore import QSettings
 
@@ -274,6 +284,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if getrennt in zahlen.TRENNER:
             zahlen.setze_einstellung(str(getrennt))
         self._einheiten = self._gemerkte_einheiten()
+        gemerkt_fenster = self._einstellungen.value("fenster_geometrie")
+        if gemerkt_fenster is not None:
+            self.restoreGeometry(gemerkt_fenster)
 
         self._baue_menue()
         self._baue_inhalt()
@@ -286,6 +299,37 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._setze_bedienbar(False)
         if pfad is not None:
             self.oeffne(Path(pfad))
+
+    @property
+    def _veraltet(self) -> bool:
+        """Die Voxelisierung ist nicht auf dem Stand des Dialogs.
+
+        Jede Aenderung, die das setzt, ist zugleich eine **ungespeicherte Aenderung** des Projekts.
+        """
+        return self._veraltet_wert
+
+    @_veraltet.setter
+    def _veraltet(self, wert: bool) -> None:
+        self._veraltet_wert = bool(wert)
+        if wert:
+            self._aenderung()
+
+    def _aenderung(self) -> None:
+        """Merkt eine ungespeicherte Aenderung und setzt den Stern in den Titel."""
+        if self.konfiguration is None or self._geaendert:
+            return
+        self._geaendert = True
+        self._aktualisiere_titel()
+
+    def _aktualisiere_titel(self) -> None:
+        if self._projektdatei is not None:
+            name = self._projektdatei.stem
+        elif self.pfad is not None:
+            name = self.pfad.stem
+        else:
+            name = ""
+        stern = "*" if self._geaendert else ""
+        self.setWindowTitle(f"Strukturoptimierer - {name}{stern}" if name else "Strukturoptimierer")
 
     # ----------------------------------------------------------------- #
     # Aufbau
@@ -308,10 +352,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
         oeffnen.triggered.connect(self._oeffnen_waehlen)
         datei.addAction(oeffnen)
 
+        self._zuletzt_menue = datei.addMenu("&Zuletzt geöffnet")
+        self._baue_zuletzt_menue()
+
         self._speichern = QtGui.QAction("&Speichern", self)
         self._speichern.setShortcut(QtGui.QKeySequence.StandardKey.Save)
         self._speichern.triggered.connect(self._speichern_jetzt)
         datei.addAction(self._speichern)
+        self._speichern_unter_aktion = QtGui.QAction("Speichern &unter ...", self)
+        self._speichern_unter_aktion.setShortcut(QtGui.QKeySequence.StandardKey.SaveAs)
+        self._speichern_unter_aktion.triggered.connect(self._speichern_unter)
+        datei.addAction(self._speichern_unter_aktion)
 
         # Konzept, "Ergebnis": "3D-Ansicht, Kennzahlen vorher und nachher,
         # Warnungen, **STL-Export**". Die Datei schreibt der Lauf ohnehin in
@@ -882,7 +933,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _oeffnen_waehlen(self) -> None:
         name, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Konfiguration oeffnen", "", "Konfiguration (*.yaml *.yml)"
+            self,
+            uebersetze("Projekt öffnen"),
+            "",
+            "Projekt (*.sopt);;Konfiguration (*.yaml *.yml)",
         )
         if name:
             self.oeffne(Path(name))
@@ -898,6 +952,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         from strukturoptimierer.ui.entwurf import MODELLENDUNGEN, entwurf_aus_modell
 
+        if not self._darf_verlassen():
+            return
         muster = " ".join(f"*{e}" for e in MODELLENDUNGEN)
         name, _ = QtWidgets.QFileDialog.getOpenFileName(
             self, uebersetze("3D-Modell öffnen"), "", f"3D-Modell ({muster})"
@@ -934,11 +990,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         # Die Konfiguration gehört neben das Modell; geschrieben wird sie
         # erst beim Speichern, wenn Lager und Kraft stehen.
+        self._projektdatei = None
+        self._projekt = None
+        self._maschine_name = None
+        self._optimierung_name = None
         self.pfad = modell.with_suffix(".yaml")
         self.konfiguration = entwurf
         self._fuelle_felder()
         self._setze_bedienbar(True)
         self._uebernehmen()
+        self._geaendert = False
+        self._aenderung()  # ein neuer Entwurf ist noch nirgends gespeichert
         self._zeige_was_fehlt()
 
     def _zeige_was_fehlt(self) -> None:
@@ -952,18 +1014,46 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.statusBar().showMessage(uebersetze(offen[0]))
 
     def oeffne(self, pfad: Path) -> None:
-        """Liest eine Konfiguration und baut die Aufgabe auf."""
+        """Oeffnet ein Projekt (.sopt) oder eine Konfiguration und baut die Aufgabe auf.
+
+        Bei ungespeicherten Aenderungen fragt das Fenster zuerst.
+        """
+        if not self._darf_verlassen():
+            return
+        pfad = Path(pfad)
+        offen: pdatei.Geoeffnet | None = None
+        konfig_pfad = pfad
+        if pfad.suffix.lower() == pdatei.ENDUNG:
+            try:
+                offen = pdatei.oeffne_projekt(pfad)
+            except (OSError, ValueError) as fehler:
+                QtWidgets.QMessageBox.critical(self, uebersetze("Projekt"), str(fehler))
+                return
+            konfig_pfad = offen.konfiguration
         try:
-            konfiguration = lies_konfiguration(pfad)
+            konfiguration = lies_konfiguration(konfig_pfad)
         except (OSError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, "Konfiguration", str(fehler))
             return
 
-        self.pfad = pfad
+        self._projektdatei = pfad if offen is not None else None
+        self._projekt = offen
+        self._maschine_name = offen.daten.maschine_name if offen is not None else None
+        self._optimierung_name = offen.daten.optimierung_name if offen is not None else None
+        self.pfad = konfig_pfad
         self.konfiguration = konfiguration
         self._fuelle_felder()
         self._setze_bedienbar(True)
         self._uebernehmen()
+        self._geaendert = False
+        self._aktualisiere_titel()
+        self._merke_zuletzt(pfad)
+        if offen is not None:
+            hinweise = pdatei.hinweise_zum_vergleich(pdatei.vergleiche_projekt(offen.daten))
+            if hinweise:
+                QtWidgets.QMessageBox.information(
+                    self, uebersetze("Projekt"), "\n\n".join(hinweise)
+                )
 
     def _fuelle_felder(self) -> None:
         k = self.konfiguration
@@ -1075,12 +1165,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         ):
             teil.setEnabled(an)
         self._speichern.setEnabled(an)
+        self._speichern_unter_aktion.setEnabled(an)
 
     # ----------------------------------------------------------------- #
     # Reaktionen
     # ----------------------------------------------------------------- #
 
     def _reduktion_geaendert(self) -> None:
+        self._aenderung()
         self._reduktionstext.setText(f"{self._reduktion.value()} %")
         self._zeige_massen()
         self._optimierung.aktualisiere()
@@ -1104,6 +1196,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Konzept: "eine Eingabe der Zielmasse stellt den Prozentwert um"."""
         if self.aufbau is None:
             return
+        self._aenderung()
         ausgang = self.aufbau.aufgabe.entwurfsraum_masse_t() * 1e6
         try:
             prozent = reduktion_aus_zielmasse(self._zielmasse.intern() / eh.GRAMM_IN_T, ausgang)
@@ -1783,6 +1876,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     return
                 flaeche = bettflaeche_aus_klick(self._system, ort, normale, name=name)
                 self._neue.append(("bettflaeche", flaeche, None, None))
+                self._aenderung()
                 self.statusBar().showMessage(
                     f"Bettfläche '{flaeche.name}' vorgemerkt: Punkt "
                     f"{_punkttext(flaeche.punkt_mm)}, Normale {_punkttext(flaeche.normale)} "
@@ -1864,6 +1958,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if zone is None:
                 raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
             self._neue.append((art, name, zone, None))
+            self._aenderung()
             self.statusBar().showMessage(
                 f"Geschützter Bereich '{name}' vorgemerkt: {beschreibung}, "
                 f"Offset {self._laenge_text(offset)}.",
@@ -1874,9 +1969,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         betrag = dialog.betrag_N()
         richtung = dialog.richtung()
         self._neue.append((art, name, auswahl, None if betrag is None else (betrag, richtung)))
+        self._aenderung()
         zusatz = ""
         if zone is not None:
             self._neue.append(("geschuetzt", f"{name}_zone", zone, None))
+            self._aenderung()
             zusatz = f" -- dazu die geschützte Zone '{name}_zone' mit {self._laenge_text(offset)}"
         self.statusBar().showMessage(
             f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
@@ -2193,13 +2290,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if antwort == QtWidgets.QMessageBox.StandardButton.Yes:
                 return
 
-        ziel = self.pfad.parent / "ergebnis"
+        # **Im Projekt:** Die Einstellungen werden vor dem Lauf gespeichert (der Lauf kopiert sie
+        # ohnehin), der Lauf bekommt einen eigenen Ordner neben der Projektdatei.
+        if self._projektdatei is not None:
+            if self._geaendert and not self._speichere_projekt(self._projektdatei):
+                return
+            ziel = pdatei.naechster_lauf(self._projektdatei)
+        else:
+            ziel = self.pfad.parent / "ergebnis"
         # **Nicht stillschweigend ueberschreiben.** Der Ablauf bricht
         # sonst ab; hier wird gefragt, weil ein Nutzer am Fenster den
         # vorigen Lauf meist wirklich ersetzen will -- aber eben
         # wissentlich.
         ueberschreiben = False
-        if any((ziel / name).is_file() for name in SPUREN):
+        if self._projektdatei is None and any((ziel / name).is_file() for name in SPUREN):
             antwort = QtWidgets.QMessageBox.question(
                 self,
                 uebersetze("Generieren"),
@@ -2219,10 +2323,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._balken.setRange(0, 0)  # unbestimmt, bis die erste Iteration da ist
         self._setze_bedienbar(False)
 
+        o = self._projekt.daten.optimierung if self._projekt is not None else None
         self._laufwerk = Laufwerk(
             gerechnete_datei,
             ziel,
-            kein_nachweis=kein_nachweis,
+            iterationen=o.iterationen if o is not None else None,
+            kein_nachweis=kein_nachweis or (o is not None and not o.nachweis),
+            keine_nachrechnung=o is not None and not o.nachrechnung,
             ueberschreiben=ueberschreiben,
         )
         self._laufwerk.meldung.connect(self._protokolliere)
@@ -2427,13 +2534,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         self._zeige_seite("Hilfe", HILFE, breite=680, hoehe=560)
 
-    def _speichern_jetzt(self) -> None:
-        if self.konfiguration is None or self.pfad is None:
-            return
+    def _speichern_jetzt(self) -> bool:
+        """Speichern (Strg+S): im Projekt ohne Dateidialog, sonst wie `Speichern unter`.
 
-        # **Keine Datei, die der Leser gleich wieder ablehnt.** Ein
-        # Entwurf ohne Lager laesst sich schreiben, aber nicht mehr
-        # oeffnen -- der Nutzer haette eine Datei und keinen Weg zurueck.
+        Returns:
+            ``False``, wenn nichts gespeichert wurde (Abbruch oder Fehler).
+        """
+        if self.konfiguration is None or self.pfad is None:
+            return True
+        if not self._aufgabe_vollstaendig():
+            return False
+        if self._projektdatei is not None:
+            return self._speichere_projekt(self._projektdatei)
+        return self._speichern_unter()
+
+    def _aufgabe_vollstaendig(self) -> bool:
+        # **Keine Datei, die der Leser gleich wieder ablehnt.** Ein Entwurf ohne Lager laesst sich
+        # schreiben, aber nicht mehr oeffnen -- der Nutzer haette eine Datei und keinen Weg zurueck.
         from strukturoptimierer.ui.entwurf import was_fehlt
 
         offen = was_fehlt(self.aktuelle_konfiguration())
@@ -2445,25 +2562,177 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 + "\n\n- "
                 + "\n- ".join(uebersetze(satz) for satz in offen),
             )
-            return
+            return False
+        return True
 
+    def _speichern_unter(self) -> bool:
+        """Speichern unter: ein Projekt (.sopt) oder eine alte Konfiguration (.yaml)."""
+        if self.konfiguration is None or self.pfad is None:
+            return True
+        if not self._aufgabe_vollstaendig():
+            return False
+        vorschlag = self._projektdatei or self.pfad.with_suffix(pdatei.ENDUNG)
         name, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self, "Konfiguration speichern", str(self.pfad), "Konfiguration (*.yaml)"
+            self,
+            uebersetze("Projekt speichern"),
+            str(vorschlag),
+            "Projekt (*.sopt);;Konfiguration (*.yaml)",
         )
         if not name:
-            return
-        # **Erst sagen, dann tun.** YAML verliert Kommentare beim Lesen; ein
-        # von Hand geschriebener Erklaertext waere nach dem Speichern weg.
-        antwort = QtWidgets.QMessageBox.question(
-            self,
-            "Speichern",
-            "Kommentare in der Datei gehen beim Speichern verloren -- YAML "
-            "verliert sie schon beim Lesen. Trotzdem speichern?",
+            return False
+        ziel = Path(name)
+        if ziel.suffix.lower() in (".yaml", ".yml"):
+            # **Erst sagen, dann tun.** YAML verliert Kommentare beim Lesen.
+            antwort = QtWidgets.QMessageBox.question(
+                self,
+                "Speichern",
+                "Kommentare in der Datei gehen beim Speichern verloren -- YAML "
+                "verliert sie schon beim Lesen. Trotzdem speichern?",
+            )
+            if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+                return False
+            gespeichert = schreibe_konfiguration(ziel, self.aktuelle_konfiguration())
+            self.statusBar().showMessage(f"Gespeichert: {gespeichert}", 6000)
+            return True
+        if ziel.suffix.lower() != pdatei.ENDUNG:
+            ziel = ziel.with_name(ziel.name + pdatei.ENDUNG)
+        if not self._speichere_projekt(ziel):
+            return False
+        if ziel != self._projektdatei:
+            self._wechsle_zu_projekt(ziel)
+        return True
+
+    def _speichere_projekt(self, ziel: Path) -> bool:
+        """Packt die Konfiguration, wie sie im Fenster steht, in die Projektdatei `ziel`."""
+        if self.pfad is None:
+            return False
+        stand = self.pfad.parent / ".sopt_stand.yaml"
+        daten = self._projekt.daten if self._projekt is not None else None
+        name = (
+            str(daten.meta.get("name"))
+            if daten is not None and ziel == self._projektdatei
+            else ziel.stem
         )
-        if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+        opt = daten.optimierung if daten is not None else None
+        try:
+            schreibe_konfiguration(stand, self.aktuelle_konfiguration())
+            pdatei.packe_projekt(
+                ziel,
+                stand,
+                name=name,
+                iterationen=opt.iterationen if opt is not None else None,
+                nachrechnung=opt.nachrechnung if opt is not None else True,
+                nachweis=opt.nachweis if opt is not None else True,
+                maschine_name=self._maschine_name,
+                optimierung_name=self._optimierung_name,
+            )
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, uebersetze("Speichern"), str(fehler))
+            return False
+        finally:
+            stand.unlink(missing_ok=True)
+        self._geaendert = False
+        self._aktualisiere_titel()
+        self._merke_zuletzt(ziel)
+        self.statusBar().showMessage(f"{uebersetze('Gespeichert')}: {ziel}", 6000)
+        return True
+
+    def _wechsle_zu_projekt(self, ziel: Path) -> None:
+        """Nach dem ersten Speichern als Projekt: aus der Datei weiterarbeiten.
+
+        Ab hier zeigt `self.pfad` auf die entpackte Konfiguration, und ein Lauf geht neben das
+        Projekt.
+        Die Aufgabe ist eben gespeichert; es gibt nichts zu verlieren, deshalb keine Frage.
+        """
+        self._geaendert = False
+        self.oeffne(ziel)
+
+    # ----------------------------------------------------------------- #
+    # Schliessen und Zuletzt geoeffnet
+    # ----------------------------------------------------------------- #
+
+    def _frage_ungespeichert(self) -> str:
+        """Fragt, was mit ungespeicherten Aenderungen geschieht: speichern, verwerfen, abbrechen."""
+        kasten = QtWidgets.QMessageBox(self)
+        kasten.setIcon(QtWidgets.QMessageBox.Icon.Question)
+        kasten.setWindowTitle(uebersetze("Ungespeicherte Änderungen"))
+        kasten.setText(uebersetze("Das Projekt hat Änderungen, die noch nicht gespeichert sind."))
+        speichern = kasten.addButton(
+            uebersetze("Speichern"), QtWidgets.QMessageBox.ButtonRole.AcceptRole
+        )
+        verwerfen = kasten.addButton(
+            uebersetze("Verwerfen"), QtWidgets.QMessageBox.ButtonRole.DestructiveRole
+        )
+        kasten.addButton(uebersetze("Abbrechen"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+        kasten.setDefaultButton(speichern)
+        kasten.exec()
+        if kasten.clickedButton() is speichern:
+            return "speichern"
+        if kasten.clickedButton() is verwerfen:
+            return "verwerfen"
+        return "abbrechen"
+
+    def _darf_verlassen(self) -> bool:
+        """Ob das Fenster das jetzige Projekt loslassen darf (Schliessen, anderes Projekt oeffnen).
+
+        Ohne Aenderungen oder bei einem Fenster, das gar nicht zu sehen ist, ohne Frage.
+        """
+        if self.konfiguration is None or not self._geaendert or not self.isVisible():
+            return True
+        antwort = self._frage_ungespeichert()
+        if antwort == "verwerfen":
+            return True
+        if antwort == "speichern":
+            return self._speichern_jetzt() is not False
+        return False
+
+    def closeEvent(self, ereignis) -> None:  # noqa: N802 -- Qt gibt den Namen vor
+        if not self._darf_verlassen():
+            ereignis.ignore()
             return
-        ziel = schreibe_konfiguration(name, self.aktuelle_konfiguration())
-        self.statusBar().showMessage(f"Gespeichert: {ziel}", 6000)
+        if self.isVisible():
+            self._einstellungen.setValue("fenster_geometrie", self.saveGeometry())
+        super().closeEvent(ereignis)
+
+    MAX_ZULETZT = 8
+
+    def _zuletzt(self) -> list[str]:
+        roh = self._einstellungen.value("zuletzt", [])
+        if roh is None:
+            return []
+        if isinstance(roh, str):
+            return [roh] if roh else []
+        return [str(p) for p in roh]
+
+    def _merke_zuletzt(self, pfad: Path) -> None:
+        liste = [p for p in self._zuletzt() if p != str(pfad)]
+        liste.insert(0, str(pfad))
+        self._einstellungen.setValue("zuletzt", liste[: self.MAX_ZULETZT])
+        self._baue_zuletzt_menue()
+
+    def _baue_zuletzt_menue(self) -> None:
+        self._zuletzt_menue.clear()
+        liste = self._zuletzt()
+        if not liste:
+            leer = self._zuletzt_menue.addAction(uebersetze("(leer)"))
+            leer.setEnabled(False)
+            return
+        for p in liste:
+            aktion = self._zuletzt_menue.addAction(Path(p).name)
+            aktion.setToolTip(p)
+            aktion.triggered.connect(lambda _=False, p=p: self._oeffne_zuletzt(p))
+
+    def _oeffne_zuletzt(self, pfad: str) -> None:
+        if not Path(pfad).is_file():
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Zuletzt geöffnet"),
+                f"{uebersetze('Die Datei gibt es nicht mehr')}:\n{pfad}",
+            )
+            self._einstellungen.setValue("zuletzt", [p for p in self._zuletzt() if p != pfad])
+            self._baue_zuletzt_menue()
+            return
+        self.oeffne(Path(pfad))
 
 
 def _punkttext(werte) -> str:

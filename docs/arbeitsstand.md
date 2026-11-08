@@ -9239,3 +9239,18 @@ Der Nutzer bemerkte, dass die Flächen der Kraft und der zwei kleinen Lagerbohru
 **Nicht gebaut / offen:** Fenster (P2), Bibliotheken im Fenster, Bauteil ersetzen (P3), Läufe mit Kopie der Werte (P4), Wandfelder im Fenster (P5); Vorschaubild nur als Feld; Zip-Bomben sind nur über die Größe begrenzt (kein Verhältnis geprüft).
 
 **Richtigkeit:** 3075 Tests grün, 1 übersprungen, ruff sauber.
+
+
+## P2: Projekt im Fenster (08.11.2026)
+
+**Gebaut** (Auftrag P2 aus `docs/vorschlag_projekt.md`):
+- **Öffnen:** `Datei → Öffnen ...` nimmt `.sopt` und alte `.yaml`; eine Projektdatei wird in den Arbeitsordner entpackt, das Fenster arbeitet aus der entpackten Konfiguration (Bauteil und Material kommen aus der Datei). Abweichungen von den Bibliotheken werden in einem Hinweisfenster gesagt; es gelten die Werte des Projekts. Eine kaputte Datei wird gemeldet und ändert nichts.
+- **Speichern (Strg+S):** im Projekt **ohne Dateidialog**, atomar (Hilfsdatei, dann umbenannt); eine unvollständige Aufgabe (zum Beispiel ohne Lager) wird nicht gespeichert, das Fenster sagt warum. **Speichern unter ...** (Strg+Umschalt+S) schreibt ein neues Projekt (`.sopt`) oder, auf Wunsch, eine alte Konfiguration (`.yaml`, mit der Warnung vor verlorenen Kommentaren) und arbeitet danach aus der gespeicherten Projektdatei weiter. Die Kommentar-Warnung entfällt beim Projekt.
+- **Ungespeicherte Änderungen:** Stern im Titel (`Strukturoptimierer - Name*`); gesetzt von jeder Änderung, die die Voxelisierung veraltet (Voxelgröße, Maschinenwerte, Lage, Lasten, Markierungen) und von Reduktion und Zielmasse. Beim **Schließen** und beim **Öffnen eines anderen Projekts** fragt das Fenster: Speichern, Verwerfen, Abbrechen (nur bei sichtbarem Fenster; ein Speichern, das scheitert, hält das Fenster offen).
+- **Zuletzt geöffnet:** Untermenü mit bis zu 8 Dateien (neueste zuerst, ohne Doppelte); eine fehlende Datei wird gemeldet und aus der Liste genommen. **Fenstergröße und Lage** werden beim Schließen gemerkt und beim Start wiederhergestellt.
+- **Läufe im Projekt:** `Generieren` speichert geänderte Einstellungen vorher ins Projekt und rechnet in `<Name>_ergebnisse/lauf_NNN` (kein „überschreiben?" mehr); Iterationsgrenze, Nachweis und Nachrechnung kommen aus der Datei.
+- Tests: `tests/test_ui_projekt.py` (24, Offscreen-Qt, Dialoge ersetzt).
+
+**Abweichungen und [A]:** Die Wahl bei Abweichungen („Projektwerte behalten, Bibliothek übernehmen, als neuen Eintrag speichern") gibt es noch nicht; das Fenster sagt nur, es gelten die Projektwerte (P3). Maschine und Optimierung lassen sich im Fenster noch nicht benennen oder speichern; ein geöffnetes Projekt behält die Namen seiner Einträge, ein neues hat keine (P3). Die Iterationsgrenze, Nachrechnung und Nachweis sind im Fenster noch nicht einstellbar (bleiben, wie die Datei sie trägt). Die Frage beim Schließen ist nur mit Offscreen-Tests geprüft, nicht an einem echten Fenster von Hand.
+
+**Richtigkeit:** 3099 Tests grün, 1 übersprungen, ruff sauber.
