@@ -9053,3 +9053,12 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Gebaut:** `optimize/speichergrenze.py` (Schätzung aus der Elementzahl, Vergleich mit dem freien Speicher über `GlobalMemoryStatusEx`), Prüfung in `rechne_projekt` direkt nach dem Aufbau; Abbruch mit Meldung vor dem Start, wenn die Optimierung (16,1 GB je Million Elemente × 1,15) nicht in den freien Speicher passt; Warnung, wenn nur die Spitze des ganzen Laufs nicht passt; `--speicher-ignorieren` bei `rechne` und `fortsetze`. Die Oberfläche zeigt bei Abbruch die Meldung (kein Schalter dort). Tests `tests/test_speichergrenze.py` und `TestDieSpeichergrenze` in `tests/test_laufkennung.py`.
 
 **Gemessen** (Grundlage der Koeffizienten): Optimierung 1 mm 5,11 GB, 0,8 mm 9,63 GB; Nachweis 9,9 und 10,2 GB; Produktlauf 0,8 mm 14,3 GB über der Grundlast. **[A]:** Alle Koeffizienten von einem Bauteil; die Nachweisspitze hängt an der Tetraederzahl des Teils und ist hier eine Konstante; „plus 0,4 mal Optimierung" ist an einem Punkt angepasst; der Abbruch ist nicht an einem Lauf nahe der Grenze erprobt (nur mit eingesetztem freiem Speicher getestet).
+
+
+## Warmstart des Zustands mit Extrapolation (08.11.2026)
+
+**Frage:** Bringt der Startvektor u1 + a·(u1 − u0) statt u1 für den Zustand in der späten Phase etwas (offen aus der Profilierung: Anfangsresiduum bei Warmstart ≈ 0,9 bis 1,1)?
+
+**Gemessen** (1 mm, Zustand b, Iterationen 151 bis 156, Produktpfad, je Lauf ungestört gemessen, n = 6 ohne die erste): ohne Extrapolation 25,96 s je Iteration, CG-Schritte Zustand 14,0; a = 1,0: 26,50 s, 13,5 Schritte (Streuung 8 bis 19); a = 0,5: 27,52 s, 13,8 Schritte (10 bis 18). Die Adjungierte ist in allen drei Läufen gleich (5,2).
+
+**Ergebnis:** Kein Gewinn. Die Schrittzahl ändert sich um höchstens 0,5, die Zeit liegt innerhalb der Streuung (Spanne eines Laufs 24,7 bis 28,6 s), der Mittelwert ist eher schlechter. Der Hebel „Warmstart für den Zustand" ist damit abgehakt; das Anfangsresiduum bleibt bei etwa 1, weil sich die Steifigkeit zwischen Iterationen zu stark ändert. **[A]:** je ein Lauf, sechs Iterationen, nur Zustand b bei einem Bauteil; der Spike-Schalter ist nicht übernommen (Änderung am Skript zurückgenommen).
