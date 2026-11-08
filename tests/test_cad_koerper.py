@@ -257,3 +257,70 @@ class TestStepWeg:
             explorer.Next()
             arten.append(BRep_Tool.Surface_s(flaeche).DynamicType().Name())
         assert "Geom_CylindricalSurface" in arten
+
+
+class TestReparatur:
+    """Die Reparatur des facettierten Körpers (`ShapeFix_Shape`) kostet bei 0,8 mm 53 s.
+
+    Gemessen: Ohne sie ist das Ergebnis gleich (Volumen und Flächenzahl bis auf die
+    Stelle). Der Export versucht es deshalb zuerst ohne und wiederholt mit Reparatur,
+    wenn der Körper ungültig ist oder das Volumen nicht stimmt.
+    """
+
+    def _args(self, tmp_path):
+        aussen = trimesh.creation.box(extents=(40, 40, 20))
+        aussen.apply_translation([20, 20, 10])
+        loch = trimesh.creation.cylinder(radius=4.5, height=10, sections=96)
+        loch.apply_translation([20, 20, 10])
+        netz = trimesh.boolean.difference([aussen, loch], engine="manifold")
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+        formen = [zonenform("h", "hohlzylinder", HOHL)]
+        return netz, cad, formen, _system(), tmp_path / "e.step"
+
+    def test_ohne_und_mit_reparatur_gleiches_volumen(self, tmp_path) -> None:
+        netz, cad, formen, system, ziel = self._args(tmp_path)
+        ohne = exportiere_step(netz, cad, formen, system, ziel, reparieren=False)
+        mit = exportiere_step(netz, cad, formen, system, ziel, reparieren=True)
+        assert ohne["volumen_mm3"] == pytest.approx(mit["volumen_mm3"], rel=1e-6)
+
+    def test_ungueltig_wird_mit_reparatur_wiederholt(self, tmp_path, monkeypatch) -> None:
+        from strukturoptimierer.postprocess import cad_koerper as modul
+
+        aufrufe: list[bool] = []
+        echt = modul.facettierter_koerper
+
+        def merke(knoten, dreiecke, reparieren=True):
+            aufrufe.append(reparieren)
+            return echt(knoten, dreiecke, reparieren)
+
+        erster_aufruf = [True]
+        echt_gueltig = modul.ist_gueltig
+
+        def gueltig(form):
+            if erster_aufruf[0]:
+                erster_aufruf[0] = False
+                return False  # das erste Ergebnis gilt als ungueltig
+            return echt_gueltig(form)
+
+        monkeypatch.setattr(modul, "facettierter_koerper", merke)
+        monkeypatch.setattr(modul, "ist_gueltig", gueltig)
+        netz, cad, formen, system, ziel = self._args(tmp_path)
+        meldungen: list[str] = []
+        modul.exportiere_step(netz, cad, formen, system, ziel, meldungen.append)
+        assert aufrufe == [False, True]
+        assert any("Reparatur" in m for m in meldungen)
+
+    def test_erzwungene_reparatur_rechnet_nur_einmal(self, tmp_path, monkeypatch) -> None:
+        from strukturoptimierer.postprocess import cad_koerper as modul
+
+        aufrufe: list[bool] = []
+        echt = modul.facettierter_koerper
+
+        def merke(knoten, dreiecke, reparieren=True):
+            aufrufe.append(reparieren)
+            return echt(knoten, dreiecke, reparieren)
+
+        monkeypatch.setattr(modul, "facettierter_koerper", merke)
+        netz, cad, formen, system, ziel = self._args(tmp_path)
+        modul.exportiere_step(netz, cad, formen, system, ziel, reparieren=True)
+        assert aufrufe == [True]

@@ -9142,3 +9142,18 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Dünne Stellen im vollen Lauf:** 5,56 % der Schnittfläche (386 Stellen) dünner als 6 mm; **5,47 % davon liegen an den geschützten Ringen** (Wand 3 mm, vom Programm geschützt und nach Konzept von der Mindestdicke-Regel ausgenommen), nur **0,09 %** (11 Stellen) frei im optimierten Teil (größte 242 mm² bei x 68,5, y 16,1, z 70,4). **Befund:** Die Prüfung am fertigen Netz kennt die geschützten Bereiche nicht und meldet sie mit; das Urteil „beanstandet" ist dadurch zu streng. **Vorschlag, Entscheidung des Nutzers steht aus:** Stellen in geschützten Zonen aus der Prüfung nehmen oder getrennt ausweisen.
 
 **[A]:** ein Bauteil, ein Lauf; ob die 11 freien Stellen mit den vom Nutzer gesehenen dünnen Wänden übereinstimmen, ist nicht geklärt.
+
+
+## STEP-Export bei 0,8 mm gemessen und beschleunigt (08.11.2026)
+
+**Gemessen** (0,8-mm-Ergebnis des Nachtlaufs, neu fertiggestellt mit dem Weg der exakten Zonen; ein gedrehter Quader als geschützter Bereich, aus dem Offset an einer Fläche): Netz 113 320 Dreiecke im Ergebnis, 139 974 im optimierten Netz; Fertigstellen 9 s. Der gedrehte Quader kam als exakter Körper (5 625,0 mm³) zurück. **STEP-Export 310 s**, 107 605 Flächen, **290,2 MB**, Volumen 139 037,1 mm³ (STL 139 070,3). Verteilung: Zonen 0,3 s, facettierter Körper 202 s, Vereinigen und Schneiden 57 s, Rest Prüfen und Schreiben.
+
+**Zerlegung des facettierten Körpers** (134 376 Dreiecke): Flächen bauen 15 s, **Vernähen 110 s**, Prüfen roh 16 s (ungültig), **Reparatur `ShapeFix_Shape` 53 s**, Prüfen danach 16 s. Gegenüber 31 000 Dreiecken (9,5 s Vernähen, 11 s Reparatur) wachsen beide stärker als linear.
+
+**Varianten:** (a) Vernähtoleranz 1e-3 statt 1e-4 mm: Vernähen unverändert 110,7 s, kein Gewinn. (b) Dünne Dreiecke vorher zusammenziehen (Höhe unter 1e-3 mm: 4 von 134 376; unter 1e-2 mm: 180): der Körper bleibt ungültig; mit der Schwelle 1e-2 wird das Netz undicht (einfaches Zusammenziehen zerstört dort die Topologie), nicht weiterverfolgt. (c) **Ganz ohne Reparatur:** Ergebnis gültig, Volumen 139 037,1 mm³ und 107 605 Flächen **gleich** wie mit Reparatur, Export **228 s** (−26 %).
+
+**Umgesetzt:** `exportiere_step(..., reparieren=None)`: zuerst ohne `ShapeFix_Shape`; ist das Ergebnis ungültig oder das Volumen außerhalb von 0,95 bis 1,01 mal dem erwarteten (Netz ohne Zonen plus exakte Zonen), noch einmal mit Reparatur (`True`/`False` erzwingt eines). Gegenprobe im Programm: 228 s (125 s facettierter Körper, 56 s Vereinigen und Schneiden). Tests `TestReparatur` in `tests/test_cad_koerper.py` (gleiches Volumen mit und ohne, Wiederholung bei ungültigem Ergebnis, erzwungene Reparatur nur einmal).
+
+**Wo die Zeit bleibt:** Vernähen 110 s (nicht schneller mit größerer Toleranz), Vereinigen und Schneiden 56 s, Prüfen 16 s. **Offen:** Weniger Dreiecke für den STEP würde Vernähen und Boolean überproportional kürzen (brauchte ein Vereinfachungsverfahren; in der Umgebung ist keines installiert, neue Abhängigkeit nur nach Rückfrage und Lizenzprüfung); lokales Boolean nur an Zonen und Rand; Dateigröße 290 MB bei 0,8 mm. **[A]:** ein Bauteil, je ein Lauf; Verhalten bei anderen Netzen (Rückfall auf die Reparatur ist vorgesehen, an echten Netzen nicht ausgelöst); Laden der 290-MB-Datei in einem CAD-Programm nicht getestet.
+
+**Richtigkeit:** 2969 Tests grün, 1 übersprungen, ruff sauber.
