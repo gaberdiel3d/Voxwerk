@@ -585,6 +585,30 @@ eine Auslegung braucht.
     GPL-2/GPL-3 oder der FreeImage Public License (FIPL)** — welche gilt und was die FIPL verlangt, ist
     zu klären; ebenso libraw (LGPL-2.1 oder CDDL-1.0) [A, Lizenzen nicht gegen die Texte gelesen].
     STEP braucht keine Bildformate; ob sich die DLLs weglassen lassen, ist ungeprüft.
+    **Nachtrag 08.11.2026 (gemessen und gelesen):**
+    *Weglassen geht nicht.* `TKService` (OCCT) importiert `FreeImage` und `freetype` fest; in einer Kopie
+    der Pakete ohne die FreeImage-DLL scheitert schon `import OCP` ("DLL load failed"), mit ihr läuft ein
+    Probekörper. FreeImage zieht seinerseits libraw, OpenEXR u. a. nach. Die DLLs müssen also mitgeliefert
+    werden; eine eigene Attrappen-DLL wäre Eigenbau und ungeprüft.
+    *FreeImage (FIPL 1.0, gelesen: freeimage.sourceforge.io/license.html und freeimage-license.txt):* Der Nutzer
+    wählt zwischen GPL-2, GPL-3 und FIPL; für kommerzielle Nutzung empfiehlt das Projekt die FIPL. FIPL: gebührenfrei
+    (§2.1), Auslieferung der ausführbaren Form unter eigener Lizenz erlaubt (§3.6), solange sie die Rechte am Quelltext
+    nicht einschränkt; Pflichten laut Projektseite: Lizenztext als Textdatei mitliefern und im Über-Dialog oder
+    Handbuch nennen („This software uses the FreeImage open source image library.", mit Lizenz und Version); Hinweis, wo
+    der Quelltext unter der FIPL erhältlich ist (§3.2/§3.6). Veröffentlichungspflicht gilt nur für eigene Änderungen
+    (§3.2, §3.3). Gewährleistung und Haftung ausgeschlossen (§7, §9); niederländisches Recht, Gericht Almelo (§11).
+    Einstufung: **erlaubt mit Pflichten**, kein Sperrpunkt, solange die DLL unverändert bleibt. Die GPL-Option wählen wir
+    nicht. [A, Auslegung]: ob §3.6 für eine unveränderte Binärdatei ein eigenes Quelltext-Angebot verlangt.
+    *LibRaw (gelesen: libraw.org, COPYRIGHT, LICENSE.LGPL, LICENSE.CDDL):* Wahl zwischen LGPL-2.1 und CDDL-1.0.
+    Beide erlauben proprietäre Auslieferung ohne Gebühr; Pflichten: Lizenztext und Copyright-Hinweise beilegen,
+    Quelltext der verwendeten Version zugänglich machen (LGPL §4; CDDL §3.1). LGPL: DLL bleibt austauschbar (§6b), die
+    CDDL-Quellpflicht gilt nur für LibRaw. Zu dokumentieren, welche Lizenz gewählt ist. Einstufung: **erlaubt mit Pflichten**.
+    libraw.org warnt, dass sich die Lizenz in späteren Versionen ändern kann: vor jedem Update prüfen. LibRaw enthält
+    Teile unter BSD und MIT (DCB/FBDD, X3F, Adobe DNG SDK 1.4), deren Texte nicht gelesen sind [A].
+    *Weiter offen:* die übrigen Fremd-DLLs (freetype, OpenEXR/Imath, libtiff, libjpeg, libpng, libwebp, openjpeg,
+    openjph, lcms2, Lerc, liblzma, zlib, zstd, deflate) sind nicht gegen ihre Texte gelesen; für ein vollständiges
+    Dritthinweis-Verzeichnis fehlen die Lizenztexte, die selbst zu beschaffen sind. Der Stand ist Grundlage für die
+    Anwaltsprüfung, keine Rechtsberatung.
 
 ---
 
