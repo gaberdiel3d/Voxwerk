@@ -307,6 +307,32 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     )
     e.set_defaults(fkt=export_step, ebenen=True)
 
+    pa = unter.add_parser(
+        "projekt-anlegen",
+        help="eine Konfiguration als Projektdatei (.sopt) speichern: Bauteil und Werte eingebettet",
+    )
+    pa.add_argument("konfiguration", help="die Konfiguration, aus der gepackt wird")
+    pa.add_argument("--ziel", default=None, metavar="DATEI", help="die Projektdatei (.sopt)")
+    pa.add_argument("--name", default=None, help="Projektname; ohne Angabe der Dateiname")
+    pa.add_argument("--maschine", default=None, metavar="NAME", help="Name des Maschineneintrags")
+    pa.add_argument(
+        "--optimierung", default=None, metavar="NAME", help="Name des Optimierungseintrags"
+    )
+    pa.add_argument(
+        "--iterationen", type=int, default=None, metavar="N", help="Iterationsgrenze der Datei"
+    )
+    pa.add_argument("--kein-nachweis", action="store_true", help="der Nachweis am Netz läuft nicht")
+    pa.add_argument(
+        "--keine-nachrechnung", action="store_true", help="keine Nachrechnung bei Überschreitung"
+    )
+    pa.set_defaults(fkt=projekt_anlegen)
+
+    pi = unter.add_parser(
+        "projekt-info", help="Inhalt einer Projektdatei und Vergleich mit den Bibliotheken"
+    )
+    pi.add_argument("projekt", help="die Projektdatei (.sopt)")
+    pi.set_defaults(fkt=projekt_info)
+
     o = unter.add_parser("oberflaeche", help="die Oberfläche oeffnen")
     o.add_argument(
         "konfiguration",
@@ -398,12 +424,115 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     return zerleger, tuple(unter.choices)
 
 
+def projekt_anlegen(args) -> int:
+    """Packt eine bestehende Konfiguration in eine Projektdatei (Bauteil und Werte eingebettet)."""
+    from strukturoptimierer.config.projektdatei import ENDUNG, packe_projekt
+
+    quelle = Path(args.konfiguration)
+    ziel = Path(args.ziel) if args.ziel else quelle.with_suffix(ENDUNG)
+    datei = packe_projekt(
+        ziel,
+        quelle,
+        name=args.name or ziel.stem,
+        iterationen=args.iterationen,
+        nachrechnung=not args.keine_nachrechnung,
+        nachweis=not args.kein_nachweis,
+        maschine_name=args.maschine,
+        optimierung_name=args.optimierung,
+    )
+    print(f"Projekt geschrieben: {datei} ({datei.stat().st_size / 1e6:.1f} MB)")
+    return 0
+
+
+_STATUSTEXT = {
+    "gleich": "gleich wie die Bibliothek",
+    "geaendert": "weicht von der Bibliothek ab",
+    "fehlt": "fehlt in der Bibliothek",
+    "ohne_namen": "stammt aus keinem Eintrag",
+}
+
+
+def projekt_info(args) -> int:
+    """Zeigt, was in einer Projektdatei steht, und den Vergleich mit den Bibliotheken."""
+    from strukturoptimierer.config.projektdatei import (
+        art_text,
+        ergebnisordner,
+        hinweise_zum_vergleich,
+        lies_projekt,
+        vergleiche_projekt,
+    )
+
+    datei = Path(args.projekt)
+    daten = lies_projekt(datei)
+    print(f"Projekt '{daten.meta.get('name', datei.stem)}' ({datei.name})")
+    print(
+        f"  Format {daten.meta.get('format')}, angelegt {daten.meta.get('angelegt')}, "
+        f"Programmversion {daten.meta.get('programmversion')}"
+    )
+    print(f"  Ergebnisse: {ergebnisordner(datei)}")
+    print("  Eingebettet:")
+    for name in daten.dateien:
+        print(f"    {name}")
+    print("  Einstellungen:")
+    vergleiche = vergleiche_projekt(daten)
+    for v in vergleiche:
+        eintrag = f"'{v.name}'" if v.name else "(ohne Namen)"
+        print(f"    {art_text(v.art)} {eintrag}: {_STATUSTEXT[v.status]}")
+    for satz in hinweise_zum_vergleich(vergleiche):
+        print(satz)
+    return 0
+
+
+def _projekt_oeffnen(args) -> None:
+    """Ist die Konfiguration eine Projektdatei, wird sie geöffnet und ihre Werte gelten.
+
+    Entpackt in den Arbeitsordner, sagt Abweichungen von den Bibliotheken (blockiert nicht) und
+    setzt für `rechne` den Ergebnisordner (`<Name>_ergebnisse/lauf_NNN`) und die Einstellungen der
+    Optimierung aus der Datei, soweit auf der Kommandozeile nichts anderes steht.
+    """
+    from strukturoptimierer.config.projektdatei import (
+        ENDUNG,
+        hinweise_zum_vergleich,
+        letzter_lauf,
+        naechster_lauf,
+        oeffne_projekt,
+        vergleiche_projekt,
+    )
+
+    pfad = getattr(args, "konfiguration", None)
+    if not pfad or Path(pfad).suffix.lower() != ENDUNG:
+        return
+    projekt = Path(pfad)
+    offen = oeffne_projekt(projekt)
+    print(f"Projekt '{projekt.name}' geöffnet.")
+    for satz in hinweise_zum_vergleich(vergleiche_projekt(offen.daten)):
+        print(satz)
+    args.konfiguration = str(offen.konfiguration)
+    args.projektdatei = projekt
+    if args.fkt is rechne:
+        if args.ausgabe is None:
+            args.ausgabe = str(naechster_lauf(projekt))
+        o = offen.daten.optimierung
+        if args.iterationen is None:
+            args.iterationen = o.iterationen
+        args.kein_nachweis = bool(args.kein_nachweis) or not o.nachweis
+        args.keine_nachrechnung = bool(args.keine_nachrechnung) or not o.nachrechnung
+    elif args.fkt is fortsetze and getattr(args, "ausgabe", None) is None:
+        letzter = letzter_lauf(projekt)
+        if letzter is None:
+            raise ValueError(
+                f"Im Projekt '{projekt.name}' gibt es noch keinen Lauf zum Fortsetzen."
+            )
+        args.ausgabe = str(letzter)
+
+
 def haupt(argumente: list[str] | None = None) -> int:
     """Einstiegspunkt. Gibt den Rueckgabewert zurueck, statt zu beenden."""
     _ausgabe_auf_utf8()
     zerleger, _befehle = baue_zerleger()
     args = zerleger.parse_args(argumente)
     try:
+        _projekt_oeffnen(args)
         return int(args.fkt(args))
     except (ValueError, FileNotFoundError, RuntimeError, MemoryError) as fehler:
         # Eine Abbruchspur waere fuer einen Nutzer keine Auskunft. Die Meldungen

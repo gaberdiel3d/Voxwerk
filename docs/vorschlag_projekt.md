@@ -42,7 +42,6 @@ Eine Datei, zum Beispiel `MeinBauteil.sopt`, intern ein ZIP (Endung vorläufig):
 
 ```text
 MeinBauteil.sopt
-  [Content_Types].xml        OPC-Pflichtteil (damit gängige ZIP- und OPC-Werkzeuge sie lesen)
   projekt.yaml               Aufgabe: Lage, Lasten, Kräfte, Lager, geschützte Bereiche, Offsets, Zielwerte
   einstellungen/
     material.yaml            vollständige Werte, mit dem Namen des Bibliothekseintrags
