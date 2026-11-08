@@ -14,7 +14,7 @@ Gemessen wird, je Schritt: Zeit, Volumen gegen die Rechnung, Dichtheit.
   `--heute` ein Netz nennt.
 
 Aufruf (PowerShell):
-    python spikes\b2_offsetkoerper.py --step "examples\Test 1.step" `
+    python spikes\b2_offsetkoerper.py --step "examples\\Test 1.step" `
         --netz <ergebnis_optimiert.stl> `
         --konfig examples\\test1_kragarm.yaml [--tol 0.01] [--inset 0.05]
 """
