@@ -10,6 +10,7 @@ from strukturoptimierer.design.stufen import (
     HeavisideProjektion,
     Zonenmaske,
     kegelgewichte,
+    r_xy_der_aufgabe,
     radius_aus_mindestdurchmesser,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "HeavisideProjektion",
     "Zonenmaske",
     "kegelgewichte",
+    "r_xy_der_aufgabe",
     "radius_aus_mindestdurchmesser",
 ]

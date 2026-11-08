@@ -21,7 +21,12 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from strukturoptimierer.core.problem import Gitter, Zonen
+from strukturoptimierer.core.problem import (
+    DruckerVorgaben,
+    Gitter,
+    Zonen,
+    wirksamer_mindestdurchmesser,
+)
 
 # Konzept, "Mindestgroesse": "R_z ist eine interne Konstante (1,5-fache
 # Voxelgroesse [A])."
@@ -127,6 +132,17 @@ def radius_aus_mindestdurchmesser(min_durchmesser_xy_mm: float) -> float:
             f"Der Mindestdurchmesser muss positiv sein, angegeben ist {min_durchmesser_xy_mm}."
         )
     return min_durchmesser_xy_mm / WAND_FAKTOR
+
+
+def r_xy_der_aufgabe(drucker: DruckerVorgaben, h_mm: float) -> float:
+    """R_xy aus dem **wirksamen** Mindestdurchmesser (groesser von d_druck und 3 h).
+
+    Die eine Stelle, an der der Filterradius einer Aufgabe entsteht; Lauf,
+    Kette und Pruefansicht rufen sie auf.
+    """
+    return radius_aus_mindestdurchmesser(
+        wirksamer_mindestdurchmesser(drucker.min_durchmesser_xy_mm, h_mm).wert
+    )
 
 
 class Dichtefilter(Entwurfsstufe):

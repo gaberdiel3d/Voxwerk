@@ -41,7 +41,7 @@ from strukturoptimierer.design.stufen import (
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
-    radius_aus_mindestdurchmesser,
+    r_xy_der_aufgabe,
 )
 from strukturoptimierer.fem.loeser import SUCHTOLERANZ, Warmstart
 from strukturoptimierer.fem.operator import FEOperator
@@ -133,7 +133,7 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     **Die Elemente an den Lastknoten sind vom Ueberhangfilter ausgenommen**
     (Schutz der Lasteinleitung, `lastschutz_der_aufgabe`).
     """
-    r_xy = radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm)
+    r_xy = r_xy_der_aufgabe(aufgabe.drucker, aufgabe.gitter.h_mm)
     anfang = Konstanten().beta_start if beta_start is None else beta_start
     return Entwurfskette(
         Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy),
@@ -416,6 +416,6 @@ def fuehre_lauf_aus(
         ergebnis=ergebnis,
         kette=kette,
         funktionale=funktionale,
-        r_xy_mm=radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm),
+        r_xy_mm=r_xy_der_aufgabe(aufgabe.drucker, aufgabe.gitter.h_mm),
         vorabwarnungen=vorabwarnungen,
     )

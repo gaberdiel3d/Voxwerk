@@ -40,8 +40,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from strukturoptimierer.config.lesen import VOXELTEILER
-from strukturoptimierer.core.problem import Zielvorgabe
+from strukturoptimierer.core.problem import VOXELTEILER, Zielvorgabe
 
 # Eine Tonne in Gramm. Intern wird in Tonnen gerechnet (Konzept, Einheiten),
 # angezeigt wird in Gramm.

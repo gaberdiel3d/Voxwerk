@@ -300,7 +300,7 @@ def test_kraft_am_lager_wird_abgewiesen() -> None:
 def test_warnung_wenn_voxel_zu_gross_fuer_den_mindestdurchmesser() -> None:
     """Konzept: Faustregel dreifache Elementkante; Verletzung ist eine Warnung, kein Abbruch."""
     aufgabe = baue_aufgabe(gitter=Gitter(4, 3, 2, h_mm=2.0))  # 2.0 > 3.0/3
-    assert any("Drittel" in w for w in aufgabe.warnungen)
+    assert any("Druckbarkeit" in w for w in aufgabe.warnungen)
 
 
 def test_warnung_bei_ueberhangwinkel_unter_45_grad() -> None:

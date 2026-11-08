@@ -421,6 +421,6 @@ class TestLaufergebnis:
             ),
             ziel=grob.ziel,
         )
-        assert any("Voxelgröße" in w for w in zu_grob.warnungen)
+        assert any("Druckbarkeit" in w for w in zu_grob.warnungen)
         lauf = fuehre_lauf_aus(zu_grob, konstanten=Konstanten(max_iterationen=3))
         assert set(zu_grob.warnungen) <= set(lauf.warnungen)

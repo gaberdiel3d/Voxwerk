@@ -9,10 +9,13 @@ an der anderen auffaellt. Genau so ist sie einmal falsch geblieben (siehe
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
+import pytest
 
 from strukturoptimierer.manufacturing import Ueberhangfilter
 from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: F401
@@ -24,6 +27,32 @@ from strukturoptimierer.validation.tetraeder_fe import (
     loese_tetraeder,
     quadernetz,
 )
+
+
+@contextmanager
+def alte_mindestdicke_regel() -> Iterator[None]:
+    """Der Filterradius folgt wieder allein dem Mindestdurchmesser (Stand vor 08.11.2026).
+
+    Seit der Rechenuntergrenze (Wandbreite) rechnet der Lauf mit
+    max(d_druck, 3 h). Einige Mechanismus-Tests laufen **wissentlich** auf
+    winzigen, filterueberlasteten Gittern mit h > d_min / 3 (ihre
+    Docstrings sagen es) und pruefen dort einen Mechanismus, keine
+    Konvergenzguete. Sie behalten ihr Verhalten, indem sie die Rechenuntergrenze
+    fuer die Dauer des Laufs abschalten; die Regel selbst prueft
+    `test_wandbreite.py`.
+    """
+    from strukturoptimierer.core.problem import VOXELTEILER, WirksamerMindestdurchmesser
+    from strukturoptimierer.design import stufen
+
+    def nur_druck(d_druck: float, h_mm: float) -> WirksamerMindestdurchmesser:
+        return WirksamerMindestdurchmesser(d_druck, "druck", d_druck, VOXELTEILER * h_mm)
+
+    eingriff = pytest.MonkeyPatch()
+    eingriff.setattr(stufen, "wirksamer_mindestdurchmesser", nur_druck)
+    try:
+        yield
+    finally:
+        eingriff.undo()
 
 
 def _ein_schritt(filter_: Ueberhangfilter, r: float, n_stuetzen: int) -> float:

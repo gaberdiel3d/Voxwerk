@@ -47,6 +47,7 @@ if TYPE_CHECKING:
         Bettflaeche,
         Konfiguration,
     )
+    from strukturoptimierer.core.problem import DruckerVorgaben
 
 # Die Reihenfolge der Abschnitte, wie das Konzept sie fuehrt. Eine Datei, die
 # jedes Mal anders sortiert ist, laesst sich nicht vergleichen.
@@ -95,6 +96,13 @@ def _bettflaeche(flaeche: Bettflaeche) -> dict[str, Any]:
     }
 
 
+def _mindestdicke(d: DruckerVorgaben) -> dict[str, Any]:
+    """Die Quelle der Mindestdicke, wie sie eingegeben wurde -- nie beide."""
+    if d.wandzahl is not None and d.wandbreite_mm is not None:
+        return {"wandzahl": int(d.wandzahl), "wandbreite_mm": _zahl(d.wandbreite_mm)}
+    return {"min_durchmesser_xy_mm": _zahl(d.min_durchmesser_xy_mm)}
+
+
 def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[str, Any]:
     """Die Konfiguration als gewoehnliche Python-Daten.
 
@@ -113,7 +121,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         "schichthoehe_mm": _zahl(d.schichthoehe_mm),
         "ueberhangwinkel_grad": _zahl(d.ueberhangwinkel_grad),
         "bruecken_laenge_mm": _zahl(d.bruecken_laenge_mm),
-        "min_durchmesser_xy_mm": _zahl(d.min_durchmesser_xy_mm),
+        **_mindestdicke(d),
         "druckrichtungen": [_bettflaeche(f) for f in konfiguration.bettflaechen],
         "richtung_wahl": konfiguration.richtung_wahl,
     }

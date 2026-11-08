@@ -337,6 +337,81 @@ class Lastfall:
         return int(self.kraft_N.size)
 
 
+# Konzept, "Pruefungen vor dem Rechnen": "Der Mindestdurchmesser in der
+# XY-Ebene und die Voxelgroesse muessen zusammenpassen; als Faustregel gilt
+# die dreifache Elementkante [A]." Die Rechenuntergrenze ist
+# d_rechnen = VOXELTEILER * Voxelkante -- die einzige Stelle dieser Regel; die
+# Oberflaeche rechnet daraus die obere Grenze ihres Voxelschiebers.
+VOXELTEILER = 3.0
+
+# docs/vorschlag_wandbreite.md: "Die Wandzahl 1 wird abgelehnt: Eine einzelne
+# Linie je Seite ist ein Strich, der kaum traegt."
+WANDZAHL_MIN = 2
+
+_GLEICHSTAND = 1e-9
+
+
+def mindestdicke_aus_wand(wandzahl: int, wandbreite_mm: float) -> float:
+    """d_druck = 2 * Wandzahl * Wandbreite (Umrisslinien je Seite eines Stegs)."""
+    if isinstance(wandzahl, bool) or not isinstance(wandzahl, int):
+        raise ValueError(f"Die Wandzahl muss eine ganze Zahl sein, angegeben ist {wandzahl!r}.")
+    if wandzahl < WANDZAHL_MIN:
+        raise ValueError(
+            f"Die Wandzahl muss mindestens {WANDZAHL_MIN} sein, angegeben ist {wandzahl}"
+            + (" (ein Strich trägt kaum)." if wandzahl == 1 else ".")
+        )
+    if not math.isfinite(wandbreite_mm) or wandbreite_mm <= 0.0:
+        raise ValueError(f"Die Wandbreite muss positiv sein, angegeben ist {wandbreite_mm}.")
+    return 2.0 * wandzahl * wandbreite_mm
+
+
+@dataclass(frozen=True)
+class WirksamerMindestdurchmesser:
+    """Der Wert, mit dem die Optimierung rechnet, und woher er stammt."""
+
+    wert: float
+    bindet: Literal["druck", "rechnen"]
+    d_druck: float
+    d_rechnen: float
+
+
+def wirksamer_mindestdurchmesser(d_druck: float, h_mm: float) -> WirksamerMindestdurchmesser:
+    """Der groessere von d_druck und d_rechnen = 3 * Voxelkante.
+
+    Bei Gleichstand (innerhalb 1e-9 relativ) bindet die Druckbarkeit.
+    """
+    for name, wert in (("Der Mindestdurchmesser", d_druck), ("Die Voxelgröße", h_mm)):
+        if not math.isfinite(wert) or wert <= 0.0:
+            raise ValueError(f"{name} muss positiv sein, angegeben ist {wert}.")
+    d_rechnen = VOXELTEILER * h_mm
+    if d_rechnen > d_druck * (1.0 + _GLEICHSTAND):
+        return WirksamerMindestdurchmesser(d_rechnen, "rechnen", d_druck, d_rechnen)
+    return WirksamerMindestdurchmesser(d_druck, "druck", d_druck, d_rechnen)
+
+
+def herkunft_mindestdicke(wandzahl: int | None, wandbreite_mm: float | None, d_druck: float) -> str:
+    """Woraus d_druck stammt, als kurzer Text fuer Bericht und Konsole."""
+    if wandzahl is not None and wandbreite_mm is not None:
+        return f"{wandzahl} Wände je Seite x {wandbreite_mm:.3g} mm Wandbreite"
+    return "direkt eingegeben (min_durchmesser_xy_mm)"
+
+
+def rechenhinweis(d_druck: float, h_mm: float) -> str | None:
+    """Der Hinweis, wenn die Rechenuntergrenze bindet, sonst `None`.
+
+    Die **einzige** Fassung dieses Satzes (Lektion 27): Konfiguration,
+    Pruefansicht und Aufgabe benutzen sie.
+    """
+    w = wirksamer_mindestdurchmesser(d_druck, h_mm)
+    if w.bindet != "rechnen":
+        return None
+    return (
+        f"Die Druckbarkeit verlangt {d_druck:.3g} mm, das Gitter löst erst "
+        f"{w.d_rechnen:.3g} mm auf; es gilt {w.d_rechnen:.3g} mm. "
+        f"Mit Voxelkante {d_druck / VOXELTEILER:.3g} mm gälte {d_druck:.3g} mm."
+    )
+
+
 @dataclass(frozen=True)
 class DruckerVorgaben:
     """Die Druckeingaben des Nutzers.
@@ -349,8 +424,27 @@ class DruckerVorgaben:
     ueberhangwinkel_grad: float
     bruecken_laenge_mm: float
     min_durchmesser_xy_mm: float
+    wandzahl: int | None = None
+    wandbreite_mm: float | None = None
+    """`wandzahl` und `wandbreite_mm` sind nur die **Herkunft** von
+    `min_durchmesser_xy_mm` (fuer Bericht und Rueckschreiben). `None` heißt:
+    nicht angegeben, der Durchmesser wurde direkt eingegeben. Gerechnet wird
+    allein mit `min_durchmesser_xy_mm`."""
 
     def __post_init__(self) -> None:
+        if (self.wandzahl is None) != (self.wandbreite_mm is None):
+            raise ValueError(
+                "Wandzahl und Wandbreite gehören zusammen: Es ist nur eines der beiden "
+                f"angegeben (wandzahl={self.wandzahl}, wandbreite_mm={self.wandbreite_mm})."
+            )
+        if self.wandzahl is not None and self.wandbreite_mm is not None:
+            abgeleitet = mindestdicke_aus_wand(self.wandzahl, self.wandbreite_mm)
+            if not math.isclose(abgeleitet, self.min_durchmesser_xy_mm, rel_tol=1e-9):
+                raise ValueError(
+                    f"Die Angaben sind widersprüchlich: Wandzahl {self.wandzahl} und Wandbreite "
+                    f"{self.wandbreite_mm:.3g} mm ergeben {abgeleitet:.3g} mm, der "
+                    f"Mindestdurchmesser ist aber {self.min_durchmesser_xy_mm:.3g} mm."
+                )
         for name, wert in (
             ("schichthoehe_mm", self.schichthoehe_mm),
             ("min_durchmesser_xy_mm", self.min_durchmesser_xy_mm),
@@ -487,14 +581,12 @@ class Aufgabe:
 
         # Konzept: "Der Mindestdurchmesser in der XY-Ebene und die Voxelgroesse
         # muessen zusammenpassen; als Faustregel gilt die dreifache Elementkante."
+        # Derselbe Satz wie in der Konfiguration (`rechenhinweis`); steht er schon
+        # in der Liste, kommt er nicht noch einmal.
         warnungen = list(self.warnungen)
-        if self.gitter.h_mm > self.drucker.min_durchmesser_xy_mm / 3.0:
-            warnungen.append(
-                f"Die Voxelgröße {self.gitter.h_mm:.3g} mm ist größer als ein Drittel des "
-                f"kleinsten Durchmessers {self.drucker.min_durchmesser_xy_mm:.3g} mm. Die "
-                "Faustregel verlangt mindestens drei Elemente über die Dicke; dünne Stege "
-                "können sonst zu steif herauskommen (Schublocking)."
-            )
+        hinweis = rechenhinweis(self.drucker.min_durchmesser_xy_mm, self.gitter.h_mm)
+        if hinweis is not None and hinweis not in warnungen:
+            warnungen.append(hinweis)
         if 0.0 < self.drucker.ueberhangwinkel_grad < 45.0:
             warnungen.append(
                 f"Der Überhangwinkel {self.drucker.ueberhangwinkel_grad:.3g} Grad liegt unter "

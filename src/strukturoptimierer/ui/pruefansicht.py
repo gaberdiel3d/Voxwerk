@@ -38,7 +38,8 @@ from dataclasses import fields
 from typing import TYPE_CHECKING
 
 from strukturoptimierer.config.lesen import vorgabenwarnungen
-from strukturoptimierer.design.stufen import R_Z_FAKTOR, radius_aus_mindestdurchmesser
+from strukturoptimierer.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
+from strukturoptimierer.design.stufen import R_Z_FAKTOR, r_xy_der_aufgabe
 from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF
 from strukturoptimierer.optimize.planer import groessen, zahl_als_text
 from strukturoptimierer.optimize.schleife import Konstanten
@@ -343,7 +344,8 @@ def _massen_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
 def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     a = bericht.abschnitt("Fertigung und Filter")
     d = aufgabe.drucker
-    r_xy = radius_aus_mindestdurchmesser(d.min_durchmesser_xy_mm)
+    wirksam = wirksamer_mindestdurchmesser(d.min_durchmesser_xy_mm, aufgabe.gitter.h_mm)
+    r_xy = r_xy_der_aufgabe(d, aufgabe.gitter.h_mm)
     grenze = groesste_voxelgroesse_mm(d.min_durchmesser_xy_mm)
     a.zeilen.extend(
         [
@@ -359,14 +361,30 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 "0 heißt: keine Brücken erlaubt",
             ),
             Zeile(
-                "kleinster Durchmesser XY",
-                f"{d.min_durchmesser_xy_mm:.3g} mm",
-                "begrenzt die Voxelgröße",
+                "Mindestdicke Druck d_druck",
+                f"{wirksam.d_druck:.3g} mm",
+                herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm, wirksam.d_druck)
+                + "; Wandzahl und Wandbreite oder direkt, genau eine Quelle",
+            ),
+            Zeile(
+                "Rechenuntergrenze d_rechnen",
+                f"{wirksam.d_rechnen:.3g} mm",
+                f"3 * Voxelkante {aufgabe.gitter.h_mm:.3g} mm (Faustregel [A])",
+            ),
+            Zeile(
+                "wirksamer Mindestdurchmesser",
+                f"{wirksam.wert:.3g} mm",
+                "der größere von beiden gilt; "
+                + (
+                    "die Rechenuntergrenze bindet"
+                    if wirksam.bindet == "rechnen"
+                    else "die Druckbarkeit bindet"
+                ),
             ),
             Zeile(
                 "Filterradius R_xy",
                 f"{r_xy:.3g} mm",
-                "1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten",
+                "1,7 * wirksamer Mindestdurchmesser, damit auch Wände ihn einhalten",
             ),
             Zeile(
                 "Filterradius R_z",

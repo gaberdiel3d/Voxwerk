@@ -18,7 +18,7 @@ from functools import lru_cache
 
 import numpy as np
 import pytest
-from hilfen import gesaettigter_rest
+from hilfen import alte_mindestdicke_regel, gesaettigter_rest
 
 from strukturoptimierer.core import (
     Aufgabe,
@@ -205,11 +205,12 @@ class TestLauf:
         dem Fixpunkt 0,0319.
         """
         a = aufgabe(nelx=14, nely=10, nelz=4)
-        lauf = fuehre_lauf_aus(
-            a,
-            konstanten=Konstanten(max_iterationen=60, strafexponent_alle=10, beta_alle=12),
-            verfahren="direkt",
-        )
+        with alte_mindestdicke_regel():  # h = 1 > d_min / 3, wissentlich (siehe Hilfe)
+            lauf = fuehre_lauf_aus(
+                a,
+                konstanten=Konstanten(max_iterationen=60, strafexponent_alle=10, beta_alle=12),
+                verfahren="direkt",
+            )
         dichte = lauf.ergebnis.dichte
         filter_ = Ueberhangfilter(a.gitter, a.zonen, winkel_grad=45.0)
         nochmal = filter_.gedruckte_dichte(dichte[a.zonen.aktiv])
@@ -351,8 +352,9 @@ def _abnahmelaeufe():
     """
     a = aufgabe(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=TestLaufMitFestigkeitsbedingung.LAST_N)
     k = Konstanten(max_iterationen=150)
-    ohne = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt").ergebnis
-    mit = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt", mit_festigkeit=True).ergebnis
+    with alte_mindestdicke_regel():  # filterueberlastet, wissentlich (siehe Klasse unten)
+        ohne = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt").ergebnis
+        mit = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt", mit_festigkeit=True).ergebnis
     return a, ohne, mit
 
 

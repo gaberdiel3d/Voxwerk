@@ -37,7 +37,12 @@ from strukturoptimierer.config.pruefung import (
     vektor,
     zahl,
 )
-from strukturoptimierer.core.problem import DruckerVorgaben, Zielvorgabe
+from strukturoptimierer.core.problem import (
+    DruckerVorgaben,
+    Zielvorgabe,
+    mindestdicke_aus_wand,
+    rechenhinweis,
+)
 from strukturoptimierer.geometry_in.auswahl import (
     Auswahl,
     Ebene,
@@ -54,13 +59,6 @@ from strukturoptimierer.geometry_in.laden import (
 from strukturoptimierer.material import Werkstoffprofil
 
 BEKANNTE_VERSIONEN = (1,)
-
-# Konzept, "Pruefungen vor dem Rechnen": "Der Mindestdurchmesser in der
-# XY-Ebene und die Voxelgroesse muessen zusammenpassen; als Faustregel gilt
-# die dreifache Elementkante." Als Konstante, weil die Oberflaeche daraus die
-# obere Grenze ihres Voxelschiebers rechnet -- die Regel steht an einer
-# Stelle, nicht an zweien (Lektion 27).
-VOXELTEILER = 3.0
 
 FELDER_OBEN = (
     "version",
@@ -80,6 +78,8 @@ FELDER_DRUCK = (
     "ueberhangwinkel_grad",
     "bruecken_laenge_mm",
     "min_durchmesser_xy_mm",
+    "wandzahl",
+    "wandbreite_mm",
     "druckrichtungen",
     "richtung_wahl",
 )
@@ -448,6 +448,52 @@ class Konfiguration:
 # --------------------------------------------------------------------------- #
 
 
+def _lies_mindestdicke(daten: dict[str, Any], wo: str) -> tuple[float, int | None, float | None]:
+    """Mindestdurchmesser, Wandzahl, Wandbreite -- genau eine der beiden Quellen.
+
+    Entweder `min_durchmesser_xy_mm` **oder** das Paar `wandzahl` und
+    `wandbreite_mm` (d = 2 * Wandzahl * Wandbreite). Alles andere bricht ab;
+    es gibt keinen Standardwert.
+    """
+    direkt = "min_durchmesser_xy_mm" in daten
+    hat_zahl = "wandzahl" in daten
+    hat_breite = "wandbreite_mm" in daten
+    if hat_zahl != hat_breite:
+        raise ValueError(
+            f"In {wo} ist nur eines der Felder 'wandzahl' und 'wandbreite_mm' angegeben. "
+            "Beide gehören zusammen."
+        )
+    if direkt and hat_zahl:
+        raise ValueError(
+            f"In {wo} stehen 'min_durchmesser_xy_mm' und 'wandzahl' mit 'wandbreite_mm' "
+            "zugleich. Es gilt entweder 'min_durchmesser_xy_mm' oder das Paar 'wandzahl' "
+            "und 'wandbreite_mm'."
+        )
+    if not direkt and not hat_zahl:
+        raise ValueError(
+            f"In {wo} fehlt die Mindestdicke. Angeben: entweder 'min_durchmesser_xy_mm' "
+            "oder 'wandzahl' mit 'wandbreite_mm'."
+        )
+    if direkt:
+        return positive_zahl(daten, "min_durchmesser_xy_mm", wo), None, None
+
+    roh = daten["wandzahl"]
+    if (
+        isinstance(roh, bool)
+        or not isinstance(roh, int | float)
+        or (isinstance(roh, float) and not roh.is_integer())
+    ):
+        raise ValueError(
+            f"Das Feld 'wandzahl' in {wo} muss eine ganze Zahl sein, angegeben ist {roh!r}."
+        )
+    wandzahl = int(roh)
+    breite = positive_zahl(daten, "wandbreite_mm", wo)
+    try:
+        return mindestdicke_aus_wand(wandzahl, breite), wandzahl, breite
+    except ValueError as fehler:
+        raise ValueError(f"Das Feld 'wandzahl' in {wo}: {fehler}") from fehler
+
+
 def _lies_druck(
     daten: dict[str, Any], wo: str
 ) -> tuple[DruckerVorgaben, tuple[Bettflaeche, ...], str]:
@@ -462,11 +508,14 @@ def _lies_druck(
             f"'bruecken_laenge_mm' in {wo} darf nicht negativ sein (0 heißt: keine "
             f"Brücken), angegeben ist {bruecke}."
         )
+    min_durchmesser, wandzahl, wandbreite = _lies_mindestdicke(daten, f"{wo}, 'druck'")
     drucker = DruckerVorgaben(
         schichthoehe_mm=positive_zahl(daten, "schichthoehe_mm", f"{wo}, 'druck'"),
         ueberhangwinkel_grad=winkel,
         bruecken_laenge_mm=bruecke,
-        min_durchmesser_xy_mm=positive_zahl(daten, "min_durchmesser_xy_mm", f"{wo}, 'druck'"),
+        min_durchmesser_xy_mm=min_durchmesser,
+        wandzahl=wandzahl,
+        wandbreite_mm=wandbreite,
     )
 
     roh = liste(daten, "druckrichtungen", f"{wo}, 'druck'")
@@ -643,12 +692,9 @@ def vorgabenwarnungen(
     spaeter im Bericht steht -- nicht einen aehnlichen.
     """
     hinweise: list[str] = []
-    if voxelgroesse_mm > drucker.min_durchmesser_xy_mm / VOXELTEILER:
-        hinweise.append(
-            f"Die Voxelgröße {voxelgroesse_mm:.3g} mm ist größer als ein Drittel des "
-            f"kleinsten Durchmessers {drucker.min_durchmesser_xy_mm:.3g} mm. Die Faustregel "
-            "verlangt mindestens drei Elemente über die Dicke."
-        )
+    rechnen = rechenhinweis(drucker.min_durchmesser_xy_mm, voxelgroesse_mm)
+    if rechnen is not None:
+        hinweise.append(rechnen)
     if 0.0 < drucker.ueberhangwinkel_grad < 45.0:
         hinweise.append(
             f"Der Überhangwinkel {drucker.ueberhangwinkel_grad:.3g} Grad liegt unter 45 Grad. "

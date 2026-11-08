@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from hilfen import alte_mindestdicke_regel
 from test_kette_mit_filter import aufgabe as kragarm
 
 from strukturoptimierer.core.problem import Zielvorgabe
@@ -469,7 +470,8 @@ class TestDieVorabpruefung:
         from strukturoptimierer.optimize.nachrechnung import beurteile
 
         a = kragarm(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=120.0)
-        lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=25), verfahren="direkt")
+        with alte_mindestdicke_regel():  # h = 1 > d_min / 3, wissentlich (siehe Hilfe)
+            lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=25), verfahren="direkt")
         erster = beurteile(a, lauf.ergebnis)
         assert not erster.haelt, "Der Pruefkoerper hält schon -- dann prueft der Test nichts."
 
@@ -552,7 +554,8 @@ class TestDieNachrechnungRechnetWirklich:
         from strukturoptimierer.optimize.nachrechnung import beurteile
 
         a = kragarm(nelx=8, nely=5, nelz=3, d_min=1.5, last_N=100.0)
-        lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=15), verfahren="direkt")
+        with alte_mindestdicke_regel():  # h = 1 > d_min / 3, wissentlich (siehe Hilfe)
+            lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=15), verfahren="direkt")
         d = beurteile(a, lauf.ergebnis)
         assert d.g_max is None
         assert d.bedingung_erfuellt

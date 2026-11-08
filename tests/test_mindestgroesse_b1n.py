@@ -31,6 +31,7 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
+from strukturoptimierer.core.problem import wirksamer_mindestdurchmesser
 from strukturoptimierer.design import (
     Dichtefilter,
     Entwurfskette,
@@ -75,13 +76,21 @@ SCHNELL = {"strafexponent_alle": 2, "beta_alle": 3}
 STUFE = 8
 
 
-def aufgabe(nelx: int = 8, nely: int = 5, nelz: int = 4, bruecke: float = 0.0) -> Aufgabe:
-    """Kragarm, links eingespannt, Last unten rechts; 160 Elemente."""
-    gitter = Gitter(nelx, nely, nelz, h_mm=1.0)
+# Dieselbe Platte in mm (8 x 5 x 4) mit Voxelkante 0,5 statt 1: Seit der
+# Rechenuntergrenze 3 h (08.11.2026) rechnet der Lauf bei d_min = 1,5 mm nur mit
+# h <= 0,5 mm mit dem Filterradius, den die Tests meinen.
+FEIN = {"nelx": 16, "nely": 10, "nelz": 8, "h": 0.5}
+
+
+def aufgabe(
+    nelx: int = 8, nely: int = 5, nelz: int = 4, bruecke: float = 0.0, h: float = 1.0
+) -> Aufgabe:
+    """Kragarm, links eingespannt, Last unten rechts; 160 Elemente (Standard)."""
+    gitter = Gitter(nelx, nely, nelz, h_mm=h)
     nel = gitter.nel
     knoten = gitter.knotenkoordinaten()
     kraft = np.zeros(gitter.ndof)
-    angriff = np.flatnonzero((knoten[:, 0] > nelx - 1e-9) & (knoten[:, 1] < 1e-9))
+    angriff = np.flatnonzero((knoten[:, 0] > nelx * h - 1e-9) & (knoten[:, 1] < 1e-9))
     kraft[angriff * 3 + 1] = -50.0 / angriff.size
     return Aufgabe(
         gitter=gitter,
@@ -340,7 +349,11 @@ def unabhaengige_kette(a: Aufgabe, eta: float, beta: float, mit_ueberhang: bool)
     d = a.drucker
     stufen = [
         Dichtefilter(
-            a.gitter, a.zonen, r_xy_mm=radius_aus_mindestdurchmesser(d.min_durchmesser_xy_mm)
+            a.gitter,
+            a.zonen,
+            r_xy_mm=radius_aus_mindestdurchmesser(
+                wirksamer_mindestdurchmesser(d.min_durchmesser_xy_mm, a.gitter.h_mm).wert
+            ),
         ),
         HeavisideProjektion(beta=beta, eta=eta),
     ]
@@ -505,9 +518,13 @@ class TestGradienten:
 # --------------------------------------------------------------------------- #
 
 
-def lauf(k: Konstanten, robust: bool = True, **mehr):
+def lauf(k: Konstanten, robust: bool = True, fein: bool = False, **mehr):
     return fuehre_lauf_aus(
-        aufgabe(), konstanten=k, verfahren="direkt", mindestgroesse_robust=robust, **mehr
+        aufgabe(**FEIN) if fein else aufgabe(),
+        konstanten=k,
+        verfahren="direkt",
+        mindestgroesse_robust=robust,
+        **mehr,
     )
 
 
@@ -574,7 +591,7 @@ class TestOhneUmschaltungBitgleich:
 def umschaltlauf():
     """Umschaltung an der Stufe (Schwelle 1), Nachfuehrung nach zehn Iterationen."""
     k = Konstanten(max_iterationen=STUFE + 12, umschalt_grauanteil=1.0, **SCHNELL)
-    return k, lauf(k)
+    return k, lauf(k, fein=True)
 
 
 class TestDerLaufSchaltetUm:
@@ -616,7 +633,7 @@ class TestDerLaufSchaltetUm:
         assert r.schranke_dil == e.protokoll[-1].schranke_dil
         assert np.isfinite(r.abweichung_v_dil)
         # Genaues Volumen: dieselbe Rechnung von Hand.
-        a = aufgabe()
+        a = aufgabe(**FEIN)
         exakt = unabhaengige_kette(a, 0.25, Konstanten(**SCHNELL).beta(len(e.protokoll) - 1), True)
         exakt.forward(e.x)
         assert r.v_dil_exakt == pytest.approx(float(exakt.zwischenwert(2).mean()), rel=1e-14)

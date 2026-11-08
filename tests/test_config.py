@@ -201,7 +201,7 @@ def test_beispiel_aus_dem_konzept_warnt_vor_der_voxelgroesse() -> None:
     k = lies_konfiguration(
         PROJEKT / "examples" / "beispiel_konfiguration.yaml", mitgelieferte_profile()
     )
-    assert any("Drittel" in w for w in k.warnungen)
+    assert any("Druckbarkeit" in w for w in k.warnungen)
 
 
 def test_vollstaendige_konfiguration(ordner: Path) -> None:
@@ -467,7 +467,7 @@ def test_fehlender_materialordner_wird_gemeldet(tmp_path: Path) -> None:
 
 def test_warnung_bei_zu_grober_voxelgroesse(ordner: Path) -> None:
     pfad = schreibe(ordner, lambda d: d.update(voxelgroesse_mm=2.0))
-    assert any("Drittel" in w for w in lies_konfiguration(pfad).warnungen)
+    assert any("Druckbarkeit" in w for w in lies_konfiguration(pfad).warnungen)
 
 
 def test_warnung_bei_winkel_unter_45_grad(ordner: Path) -> None:

@@ -23,8 +23,11 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.config.lesen import VOXELTEILER
-from strukturoptimierer.core.problem import REDUKTION_MAX_PROZENT, REDUKTION_MIN_PROZENT
+from strukturoptimierer.core.problem import (
+    REDUKTION_MAX_PROZENT,
+    REDUKTION_MIN_PROZENT,
+    VOXELTEILER,
+)
 from strukturoptimierer.ui.eingabe import (
     Massenbild,
     groesste_voxelgroesse_mm,
@@ -155,7 +158,7 @@ class TestDieWarnungKommtAusDerKonfiguration:
         )
         zu_grob = groesste_voxelgroesse_mm(3.0) * 1.5
         hinweise = vorgabenwarnungen(drucker, zu_grob, ())
-        assert any("Voxelgröße" in h and "Drittel" in h for h in hinweise)
+        assert any("Druckbarkeit" in h and "löst erst" in h for h in hinweise)
 
     def test_genau_auf_der_grenze_wird_nicht_gewarnt(self):
         from strukturoptimierer.config.lesen import DruckerVorgaben, vorgabenwarnungen
@@ -167,4 +170,4 @@ class TestDieWarnungKommtAusDerKonfiguration:
             min_durchmesser_xy_mm=3.0,
         )
         hinweise = vorgabenwarnungen(drucker, groesste_voxelgroesse_mm(3.0), ())
-        assert not any("Drittel" in h for h in hinweise)
+        assert not any("Druckbarkeit" in h for h in hinweise)

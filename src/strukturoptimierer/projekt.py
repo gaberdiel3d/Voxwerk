@@ -30,6 +30,8 @@ from strukturoptimierer.config.lesen import (
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
+from strukturoptimierer.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
+from strukturoptimierer.design.stufen import r_xy_der_aufgabe
 from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
 from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken
 from strukturoptimierer.manufacturing.mindestdurchmesser import (
@@ -253,6 +255,18 @@ def _werkstoff_hash(konfiguration) -> str:
         return f"Profil '{konfiguration.material_name}' (Datei nicht gefunden)"
 
 
+def _mindestdicke_text(aufgabe) -> str:
+    """d_druck mit Herkunft, d_rechnen, was bindet, und R_xy -- eine Zeile."""
+    d = aufgabe.drucker
+    w = wirksamer_mindestdurchmesser(d.min_durchmesser_xy_mm, aufgabe.gitter.h_mm)
+    herkunft = herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm, w.d_druck)
+    bindet = "Druckbarkeit" if w.bindet == "druck" else "Rechenuntergrenze"
+    return (
+        f"d_druck {w.d_druck:.3g} mm ({herkunft}), d_rechnen {w.d_rechnen:.3g} mm, "
+        f"es bindet die {bindet}; R_xy {r_xy_der_aufgabe(d, aufgabe.gitter.h_mm):.3g} mm"
+    )
+
+
 def _zeige_aufbau(aufbau, melde) -> None:
     """Was ein Nutzer sehen muss, um zu erkennen, ob er das Richtige rechnet."""
     gitter = aufbau.aufgabe.gitter
@@ -277,6 +291,7 @@ def _zeige_aufbau(aufbau, melde) -> None:
         f"von {zahl_als_text(g.freiheitsgrade)}, Matrix "
         f"{zahl_als_text(g.matrixeintraege)} Einträge ({g.matrixspeicher_mb:.1f} MB)"
     )
+    melde(f"  Mindestdicke:  {_mindestdicke_text(aufbau.aufgabe)}")
     melde(f"  Zielmasse:     {aufbau.aufgabe.zielmasse_t() * 1e6:.3f} g")
     melde(f"  Voxelvolumen:  {aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen")
     for warnung in aufbau.warnungen:
@@ -913,6 +928,7 @@ def rechne_projekt(
             "Bauteil": konfiguration.bauraum_datei.name,
             "Bauteillage": aufbau.bettflaeche.name,
             "Voxelkante": f"{aufgabe.gitter.h_mm:.3g} mm",
+            "Mindestdicke": _mindestdicke_text(aufgabe),
             "Elemente": f"{aufgabe.gitter.nel} ({aufgabe.zonen.n_aktiv} aktiv)",
             # Konzept, Bericht: "das Materialprofil mit Sicherheitsfaktor,
             # Datenqualitaet und Probenprofil".

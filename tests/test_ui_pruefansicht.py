@@ -223,7 +223,7 @@ class TestWarnungen:
             ziel=eng.ziel,
         )
         bericht = pruefansicht(eng)
-        assert any("Drittel" in w for w in bericht.warnungen), bericht.warnungen
+        assert any("Druckbarkeit" in w for w in bericht.warnungen), bericht.warnungen
 
 
 class TestAlsHtml:
