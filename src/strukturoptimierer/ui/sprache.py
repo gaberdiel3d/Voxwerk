@@ -222,6 +222,14 @@ KATALOG: dict[str, str] = {
     "Ergebnis als &STEP exportieren ...": "Export result as &STEP ...",
     "Ergebnis als STEP exportieren": "Export result as STEP",
     "STEP-Export läuft ...": "STEP export running ...",
+    "Auflösung des STEP-Exports": "Resolution of the STEP export",
+    (
+        "Größte Abweichung der Netzvereinfachung in mm (0 = volle Auflösung, "
+        "langsamer und größere Datei):"
+    ): (
+        "Largest deviation of the mesh simplification in mm (0 = full resolution, "
+        "slower and larger file):"
+    ),
     "Der STEP-Export ist gescheitert.": "The STEP export failed.",
     "Ergebnis geschrieben": "result written",
     "Erzeugt am": "Created on",

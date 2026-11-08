@@ -324,3 +324,32 @@ class TestReparatur:
         netz, cad, formen, system, ziel = self._args(tmp_path)
         modul.exportiere_step(netz, cad, formen, system, ziel, reparieren=True)
         assert aufrufe == [True]
+
+
+class TestAufloesung:
+    """Netzvereinfachung vor dem STEP-Export (`aufloesung_mm`)."""
+
+    def _args(self, tmp_path):
+        aussen = trimesh.creation.box(extents=(40, 40, 20)).subdivide().subdivide()
+        aussen.apply_translation([20, 20, 10])
+        loch = trimesh.creation.cylinder(radius=4.5, height=10, sections=128)
+        loch.apply_translation([20, 20, 10])
+        netz = trimesh.boolean.difference([aussen, loch], engine="manifold")
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+        formen = [zonenform("h", "hohlzylinder", HOHL)]
+        return netz, cad, formen, _system(), tmp_path / "e.step"
+
+    def test_weniger_dreiecke_gleiches_bauteil(self, tmp_path) -> None:
+        netz, cad, formen, system, ziel = self._args(tmp_path)
+        voll = exportiere_step(netz, cad, formen, system, ziel, aufloesung_mm=0.0)
+        grob = exportiere_step(netz, cad, formen, system, ziel, aufloesung_mm=0.05)
+        assert grob["dreiecke_nachher"] < grob["dreiecke_vorher"]
+        assert voll["dreiecke_nachher"] == voll["dreiecke_vorher"]
+        assert grob["flaechen"] < voll["flaechen"]
+        assert grob["volumen_mm3"] == pytest.approx(voll["volumen_mm3"], rel=2e-3)
+        assert grob["abweichung_mm"] <= 0.05 + 1e-9
+
+    def test_ohne_angabe_keine_vereinfachung(self, tmp_path) -> None:
+        netz, cad, formen, system, ziel = self._args(tmp_path)
+        kenn = exportiere_step(netz, cad, formen, system, ziel)
+        assert kenn["dreiecke_nachher"] == kenn["dreiecke_vorher"]

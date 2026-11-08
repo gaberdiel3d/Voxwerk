@@ -63,6 +63,7 @@ from strukturoptimierer.projekt import (
     _zeige_aufbau,
     rechne_projekt,
 )
+from strukturoptimierer.step_export import AUFLOESUNG_STANDARD_MM
 
 
 def _fortschritt(zeile) -> None:
@@ -133,7 +134,9 @@ def export_step(args) -> int:
     """Schreibt das Ergebnis eines Laufs als STEP (exakte Zonen, exakte Außenflächen)."""
     from strukturoptimierer.step_export import exportiere_ergebnis_step
 
-    exportiere_ergebnis_step(args.ergebnisordner, args.ziel, melde=print)
+    exportiere_ergebnis_step(
+        args.ergebnisordner, args.ziel, melde=print, aufloesung_mm=args.aufloesung
+    )
     return 0
 
 
@@ -283,6 +286,14 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         default=None,
         metavar="DATEI",
         help="die STEP-Datei; ohne Angabe 'ergebnis.step' im Ergebnisordner",
+    )
+    e.add_argument(
+        "--aufloesung",
+        type=float,
+        default=AUFLOESUNG_STANDARD_MM,
+        metavar="MM",
+        help="größte Abweichung der Netzvereinfachung in mm (0 = volle Auflösung, "
+        f"Voreinstellung {AUFLOESUNG_STANDARD_MM} mm)",
     )
     e.set_defaults(fkt=export_step)
 

@@ -109,17 +109,24 @@ class StepWerk(QtCore.QThread):
     gescheitert = QtCore.Signal(str)
 
     def __init__(
-        self, ergebnisordner: Path, ziel: Path, parent: QtCore.QObject | None = None
+        self,
+        ergebnisordner: Path,
+        ziel: Path,
+        aufloesung_mm: float,
+        parent: QtCore.QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._ordner = Path(ergebnisordner)
         self._ziel = Path(ziel)
+        self._aufloesung = float(aufloesung_mm)
 
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
         from strukturoptimierer.step_export import exportiere_ergebnis_step
 
         try:
-            datei = exportiere_ergebnis_step(self._ordner, self._ziel, melde=self.meldung.emit)
+            datei = exportiere_ergebnis_step(
+                self._ordner, self._ziel, melde=self.meldung.emit, aufloesung_mm=self._aufloesung
+            )
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}")
             return

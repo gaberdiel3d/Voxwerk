@@ -443,6 +443,25 @@ class TestDerStepExport:
         fenster._ergebnis_als_step_exportieren()
         assert fenster._stepwerk is None
 
+    def test_ein_abbruch_bei_der_aufloesung_startet_nichts(self, fenster, tmp_path, monkeypatch):
+        (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+        (tmp_path / "ergebnis_optimiert.stl").write_bytes(INHALT)
+        (tmp_path / "export_info.json").write_text("{}", encoding="utf-8")
+        fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
+        fenster._ergebnisnetz_optimiert = tmp_path / "ergebnis_optimiert.stl"
+        fenster._export_anbieten()
+        monkeypatch.setattr(
+            qt.QFileDialog,
+            "getSaveFileName",
+            staticmethod(lambda *a, **k: (str(tmp_path / "x.step"), "")),
+        )
+        monkeypatch.setattr(
+            qt.QInputDialog, "getDouble", staticmethod(lambda *a, **k: (0.05, False))
+        )
+        fenster._ergebnis_als_step_exportieren()
+        assert fenster._stepwerk is None
+        assert fenster._step_exportieren.isEnabled() is True
+
     def test_ein_fehler_im_faden_wird_gemeldet_und_der_eintrag_wieder_frei(
         self, fenster, tmp_path, monkeypatch
     ):

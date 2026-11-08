@@ -24,11 +24,19 @@ from strukturoptimierer.report import ERGEBNIS_OPTIMIERT_STL, EXPORT_INFO_JSON
 
 STEP_STANDARDNAME = "ergebnis.step"
 
+AUFLOESUNG_STANDARD_MM = 0.05
+"""Größte Abweichung der Netzvereinfachung vor dem Export, wenn der Nutzer nichts wählt.
+
+Gemessen am 0,8-mm-Ergebnis: 0,036 mm (99 % der Fläche) und 0,079 mm (schlimmster Punkt)
+bei 90 % weniger Dreiecken (`postprocess/vereinfachen.py`); unter der Fertigungsgenauigkeit
+von FDM. 0 heißt volle Auflösung."""
+
 
 def exportiere_ergebnis_step(
     ergebnisordner: str | Path,
     ziel: str | Path | None = None,
     melde: Callable[[str], None] = print,
+    aufloesung_mm: float = AUFLOESUNG_STANDARD_MM,
 ) -> Path:
     """Schreibt das Ergebnis eines Laufs als STEP-Datei.
 
@@ -36,6 +44,8 @@ def exportiere_ergebnis_step(
         ergebnisordner: Der Ordner eines abgeschlossenen Laufs.
         ziel: Die STEP-Datei; ohne Angabe `ergebnis.step` im Ergebnisordner.
         melde: Für Zwischenstände.
+        aufloesung_mm: Größte Abweichung der Netzvereinfachung in mm; 0 = volle
+            Auflösung (langsamer, größere Datei).
 
     Returns:
         Der Pfad der geschriebenen Datei.
@@ -88,7 +98,9 @@ def exportiere_ergebnis_step(
     melde(f"STEP-Export nach '{datei}' ...")
     netz = trimesh.load(str(netzdatei), force="mesh")
     cad = lies_step_koerper(bauraum)
-    kennzahlen = exportiere_step(netz, cad, formen, system, datei, melde)
+    kennzahlen = exportiere_step(
+        netz, cad, formen, system, datei, melde, aufloesung_mm=aufloesung_mm
+    )
     melde(
         f"  fertig in {kennzahlen['sekunden']:.0f} s: {kennzahlen['flaechen']:.0f} Flächen, "
         f"{kennzahlen['groesse_mb']:.1f} MB, Volumen {kennzahlen['volumen_mm3']:.1f} mm^3"

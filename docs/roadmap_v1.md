@@ -14,7 +14,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 
 | Nr | Punkt | Stand |
 |---|---|---|
-| 1.1 | **Stufe A:** Auflösung vor dem Export festlegen (Netzvereinfachung, Regler im Exportdialog, `--aufloesung`) | offen, zuerst messen |
+| 1.1 | **Stufe A:** Auflösung vor dem Export festlegen (Netzvereinfachung, Abfrage im Exportdialog, `--aufloesung`) | **erledigt 08.11.2026** (57 s statt 228 s, 65 MB statt 290 MB bei 0,8 mm) |
 | 1.2 | **Stufe B:** Ebenen und Zylinder im Netz erkennen und als exakte Flächen setzen (kleinere Dateien) | offen |
 | 1.3 | Glättung einstellbar (heute fest: 10 Taubin-Schritte), Hinweis auf dünne Stege | offen |
 | 1.4 | Zonen, die das Bauteil anschneiden, und Offset-Quader aus der Oberfläche am echten Teil prüfen | offen (im Test geprüft, nicht am Produktlauf) |

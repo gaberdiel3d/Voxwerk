@@ -417,6 +417,7 @@ def exportiere_step(
     ziel: Path,
     melde=None,
     reparieren: bool | None = None,
+    aufloesung_mm: float | None = None,
 ) -> dict[str, float]:
     """Schreibt das Ergebnis als STEP mit exakten Zonen und exakten Außenflächen.
 
@@ -432,6 +433,9 @@ def exportiere_step(
             `True` oder `False` erzwingt eines von beiden. Gemessen bei 0,8 mm
             (134.000 Dreiecke): ohne Reparatur 228 s statt 310 s, gleiches
             Volumen und gleiche Flächenzahl.
+        aufloesung_mm: Die größte zulässige Abweichung der Vereinfachung des
+            optimierten Netzes in mm (`postprocess/vereinfachen.py`). ``None``
+            oder 0: volle Auflösung.
 
     Returns:
         Zeiten und Kennzahlen (Sekunden, Volumen, Flächenzahl, Größe).
@@ -444,9 +448,18 @@ def exportiere_step(
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
 
+    from strukturoptimierer.postprocess.vereinfachen import vereinfache
+
     sag = melde if melde is not None else (lambda _t: None)
     t0 = time.perf_counter()
-    netz = netz_optimiert
+    einfach = vereinfache(netz_optimiert, aufloesung_mm)
+    netz = einfach.netz
+    if aufloesung_mm:
+        sag(
+            f"  Netz vereinfacht: {einfach.dreiecke_vorher} auf {einfach.dreiecke_nachher} "
+            f"Dreiecke, größte Abweichung {einfach.abweichung_mm:.3f} mm "
+            f"({time.perf_counter() - t0:.1f} s)"
+        )
     exakt = []
     for form in formen:
         zone = exakte_zone(cad, form)
@@ -499,4 +512,7 @@ def exportiere_step(
         "volumen_mm3": volumen(ergebnis),
         "flaechen": float(flaechen),
         "groesse_mb": Path(ziel).stat().st_size / 1e6,
+        "dreiecke_vorher": float(einfach.dreiecke_vorher),
+        "dreiecke_nachher": float(einfach.dreiecke_nachher),
+        "abweichung_mm": float(einfach.abweichung_mm),
     }

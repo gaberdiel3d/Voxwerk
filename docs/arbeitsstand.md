@@ -9157,3 +9157,16 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Wo die Zeit bleibt:** Vernähen 110 s (nicht schneller mit größerer Toleranz), Vereinigen und Schneiden 56 s, Prüfen 16 s. **Offen:** Weniger Dreiecke für den STEP würde Vernähen und Boolean überproportional kürzen (brauchte ein Vereinfachungsverfahren; in der Umgebung ist keines installiert, neue Abhängigkeit nur nach Rückfrage und Lizenzprüfung); lokales Boolean nur an Zonen und Rand; Dateigröße 290 MB bei 0,8 mm. **[A]:** ein Bauteil, je ein Lauf; Verhalten bei anderen Netzen (Rückfall auf die Reparatur ist vorgesehen, an echten Netzen nicht ausgelöst); Laden der 290-MB-Datei in einem CAD-Programm nicht getestet.
 
 **Richtigkeit:** 2969 Tests grün, 1 übersprungen, ruff sauber.
+
+
+## Stufe A: Auflösung vor dem STEP-Export (08.11.2026)
+
+**Gemessen** (0,8-mm-Ergebnis, 139 974 Dreiecke, `spikes`-frei im Scratchpad): Netzvereinfachung mit `vtkQuadricDecimation` (`pyvista.PolyData.decimate`, Volumenerhaltung) gegen `decimate_pro`: 50 % weniger Dreiecke 0,002 / 0,004 mm (99 % der Fläche / schlimmster Punkt), 75 % weniger 0,012 / 0,024 mm, 90 % weniger **13 996 Dreiecke, 0,036 / 0,079 mm, Volumen +0,02 %, dicht, 1,2 s**. `decimate_pro` bei 90 %: 0,34 / 0,74 mm und undicht, deshalb nicht gewählt.
+
+**Gebaut:** `postprocess/vereinfachen.py` (`vereinfache(netz, max_abweichung)`: Halbierung auf die größte Reduktion, die die Schranke hält und das Netz dicht lässt; `max_abweichung_mm` an 20 000 Stichprobenpunkten je Netz, fester Samen), `exportiere_step(..., aufloesung_mm=)`, `step_export` (Standard `AUFLOESUNG_STANDARD_MM = 0.05`), CLI `export-step --aufloesung MM`, Abfrage im Fenster nach dem Dateinamen (0 = volle Auflösung). Keine neue Abhängigkeit (VTK kommt über pyvista aus dem Export-Paket). Tests `tests/test_vereinfachen.py` (11), `TestAufloesung` in `test_cad_koerper.py`, Fenstertest.
+
+**Gemessen im Programm** (derselbe Lauf, Standard 0,05 mm): Vereinfachung 139 974 auf **25 414** Dreiecke, größte gemessene Abweichung 0,039 mm (25,8 s, davon die Suche); facettierter Körper 12,2 s, Vereinigen und Schneiden 9,0 s. **STEP-Export gesamt 57 s statt 228 s, 24 540 Flächen statt 107 605, 65,0 MB statt 290,2 MB**, Volumen 139 044,1 mm³ (voll: 139 037,1; +0,005 %).
+
+**Offen / [A]:** Die Suche nach der Reduktion kostet 26 s bei 140 000 Dreiecken (7 Halbierungen je Dekimierung und Abweichungsmessung); weniger Schritte oder kleinere Stichprobe könnten sie kürzen, nicht gemessen. Die Abweichung ist an einer Stichprobe gemessen, nicht an jedem Punkt. Ein Bauteil, ein Lauf. Dünne Stege und scharfe Kanten unter 0,05 mm Abweichung ändern sich nicht merklich, an Bauteilen mit sehr dünnen Merkmalen nicht geprüft.
+
+**Richtigkeit:** 2983 Tests grün, 1 übersprungen, ruff sauber.
