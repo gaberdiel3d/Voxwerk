@@ -36,16 +36,18 @@ from scipy.sparse.csgraph import connected_components
 EBENEN_WINKEL_GRAD: float = 1.0
 """Größter Winkel zwischen benachbarten Dreiecken eines Gebiets (Messung: 1 Grad streng)."""
 
-EBENEN_TOLERANZ_MM: float = 0.02
-"""Größte Abweichung eines Knotens von der Ausgleichsebene; darunter der Vereinfachungsfehler
-von 0,05 mm (`vereinfachen.py`)."""
+EBENEN_TOLERANZ_MM: float = 0.05
+"""Größte Abweichung eines Knotens von der Ausgleichsebene. So groß wie der Fehler der
+Vereinfachung (`vereinfachen.py`, 0,05 mm): Eine ebene Fläche, die die Vereinfachung leicht
+verbeult hat, soll wieder eine Ebene werden. Gemessen am 0,8-mm-Ergebnis: mit 0,02 mm werden
+19,7 %, mit 0,05 mm 54,8 % der Oberfläche zu gültigen Ebenen."""
 
 EBENEN_MINDESTFLAECHE_MM2: float = 10.0
 """Kleinere Gebiete bleiben Dreiecke. Gemessen nach der Vereinfachung: Mit 2 mm² gab es 1.267
 Gebiete, im Median zwei Dreiecke (Flicken in Freiformflächen, für CAD ohne Wert); mit 20 mm²
 97 Gebiete."""
 
-EBENEN_MAX_VERSCHIEBUNG_MM: float = 0.05
+EBENEN_MAX_VERSCHIEBUNG_MM: float = 0.1
 """Größte Verschiebung eines Knotens bei der Projektion. Fast parallele Ebenen an einem Knoten
 schneiden sich weit weg (gemessen: Verschiebungen von 35 bis 116 mm); solche Gebiete bleiben
 Dreiecke."""
@@ -75,6 +77,62 @@ def _ausgleichsebene(knoten: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]
     return n, mitte, float(np.abs((knoten - mitte) @ n).max())
 
 
+EBENEN_GLEICH_WINKEL_GRAD: float = 3.0
+"""Gebiete, die sich berühren und deren Ebenen um weniger als das gegeneinander geneigt sind,
+gelten als dieselbe Ebene, wenn eine gemeinsame Ausgleichsebene ihre Knoten innerhalb der
+Toleranz trifft. Gemessen am 0,8-mm-Ergebnis stießen 87 + 47 Knoten an zwei Ebenen unter 3 Grad,
+fast alle mit Verschiebungen über 0,1 mm; es waren Teile derselben Fläche."""
+
+
+def _ebene_der_gruppe(netz, marke: np.ndarray, gruppe: int, toleranz_mm: float):
+    ids = np.flatnonzero(marke == gruppe)
+    return _ausgleichsebene(netz.vertices[np.unique(netz.faces[ids])])
+
+
+def _gleiche_ebenen(netz, regionen: list[np.ndarray], toleranz_mm: float) -> np.ndarray:
+    """Gruppennummer je Gebiet: Berührende Gebiete mit gemeinsamer Ebene bekommen dieselbe."""
+    n = len(regionen)
+    ebene = [_ausgleichsebene(netz.vertices[np.unique(netz.faces[r])]) for r in regionen]
+    normalen = np.array([e[0] for e in ebene])
+    knoten_von = [np.unique(netz.faces[r]) for r in regionen]
+    je_knoten: dict[int, list[int]] = {}
+    for i, k in enumerate(knoten_von):
+        for v in k:
+            je_knoten.setdefault(int(v), []).append(i)
+    paare: set[tuple[int, int]] = set()
+    for liste in je_knoten.values():
+        for a in range(len(liste)):
+            for b in range(a + 1, len(liste)):
+                paare.add((liste[a], liste[b]))
+    kandidaten = []
+    for i, j in paare:
+        w = np.degrees(np.arccos(np.clip(abs(normalen[i] @ normalen[j]), -1.0, 1.0)))
+        if w < EBENEN_GLEICH_WINKEL_GRAD:
+            kandidaten.append((w, i, j))
+    kandidaten.sort()
+    eltern = list(range(n))
+
+    def wurzel(x: int) -> int:
+        while eltern[x] != x:
+            eltern[x] = eltern[eltern[x]]
+            x = eltern[x]
+        return x
+
+    mitglieder = {i: [i] for i in range(n)}
+    for _, i, j in kandidaten:
+        ri, rj = wurzel(i), wurzel(j)
+        if ri == rj:
+            continue
+        gemeinsam = np.unique(
+            np.concatenate([knoten_von[m] for m in mitglieder[ri] + mitglieder[rj]])
+        )
+        _, _, abw = _ausgleichsebene(netz.vertices[gemeinsam])
+        if abw <= toleranz_mm:
+            eltern[rj] = ri
+            mitglieder[ri] = mitglieder[ri] + mitglieder.pop(rj)
+    return np.array([wurzel(i) for i in range(n)])
+
+
 def finde_ebenen(
     netz,
     winkel_grad: float = EBENEN_WINKEL_GRAD,
@@ -89,13 +147,36 @@ def finde_ebenen(
     graph = sp.coo_matrix((np.ones(int(ok.sum())), (adj[ok, 0], adj[ok, 1])), shape=(n, n))
     _, etikett = connected_components(graph, directed=False)
     zahl = np.bincount(etikett)
-    ebenen: list[Ebene] = []
+    regionen: list[np.ndarray] = []
     for g in np.flatnonzero(zahl >= 2):
         ids = np.flatnonzero(etikett == g)
-        if float(netz.area_faces[ids].sum()) < mindestflaeche_mm2:
+        if float(netz.area_faces[ids].sum()) < 0.25 * mindestflaeche_mm2:
             continue
-        normale, punkt, abw = _ausgleichsebene(netz.vertices[np.unique(netz.faces[ids])])
-        if abw > toleranz_mm:
+        _, _, abw = _ausgleichsebene(netz.vertices[np.unique(netz.faces[ids])])
+        if abw <= toleranz_mm:
+            regionen.append(ids)
+    if not regionen:
+        return []
+    gruppe = _gleiche_ebenen(netz, regionen, toleranz_mm)
+
+    # Dreiecke tragen die Nummer ihrer Ebenengruppe; Gebiete sind die Zusammenhangsgebiete
+    # (über Kanten) innerhalb einer Gruppe.
+    marke = np.full(n, -1, dtype=np.int64)
+    for ids, g in zip(regionen, gruppe, strict=True):
+        marke[ids] = g
+    gleich = (marke[adj[:, 0]] == marke[adj[:, 1]]) & (marke[adj[:, 0]] >= 0)
+    graph2 = sp.coo_matrix(
+        (np.ones(int(gleich.sum())), (adj[gleich, 0], adj[gleich, 1])), shape=(n, n)
+    )
+    _, etikett2 = connected_components(graph2, directed=False)
+    ebenen: list[Ebene] = []
+    for g2 in np.unique(etikett2[marke >= 0]):
+        ids = np.flatnonzero((etikett2 == g2) & (marke >= 0))
+        if len(ids) < 2 or float(netz.area_faces[ids].sum()) < mindestflaeche_mm2:
+            continue
+        knoten = netz.vertices[np.unique(netz.faces[ids])]
+        normale, punkt, abw = _ebene_der_gruppe(netz, marke, int(marke[ids[0]]), toleranz_mm)
+        if float(np.abs((knoten - punkt) @ normale).max()) > toleranz_mm:
             continue
         mittel = (netz.face_normals[ids] * netz.area_faces[ids][:, None]).sum(axis=0)
         if normale @ mittel < 0.0:
@@ -139,21 +220,27 @@ def projiziere_auf_ebenen(
             gram = np.einsum("mck,mjk->mcj", n, n)
             korrektur = np.linalg.pinv(gram, rcond=1e-9) @ rest[..., None]
             neu[eindeutig[sel]] = x - np.einsum("mck,mc->mk", n, korrektur[..., 0])
-        # Verträglichkeit prüfen: exakt in der Ebene und keine große Verschiebung
+        # Verträglichkeit prüfen: exakt in der Ebene und keine große Verschiebung. Wo ein Knoten
+        # nicht passt, fällt das **kleinste** seiner Gebiete heraus -- die großen, eigentlichen
+        # Flächen bleiben, und die Prüfung läuft ohne das Gebiet neu.
         schritt = np.linalg.norm(neu - knoten, axis=1)
-        schlecht = []
+        schlechte_knoten = set()
         for i in aktiv:
             ids = np.unique(dreiecke[ebenen[i].dreiecke])
-            p = neu[ids]
-            if (
-                np.abs(p @ ebenen[i].normale - abstaende[i]).max() > EXAKT_MM
-                or schritt[ids].max() > EBENEN_MAX_VERSCHIEBUNG_MM
-            ):
-                schlecht.append(i)
-        if not schlecht:
+            ungenau = np.abs(neu[ids] @ ebenen[i].normale - abstaende[i]) > EXAKT_MM
+            zu_weit = schritt[ids] > EBENEN_MAX_VERSCHIEBUNG_MM
+            schlechte_knoten.update(int(v) for v in ids[ungenau | zu_weit])
+        if not schlechte_knoten:
             verschiebung = float(schritt.max())
             return neu, [ebenen[i] for i in aktiv], verschiebung
-        aktiv = [i for i in aktiv if i not in set(schlecht)]
+        flaeche = {i: len(ebenen[i].dreiecke) for i in aktiv}
+        faellt = set()
+        for v in schlechte_knoten:
+            pos = int(np.searchsorted(eindeutig, v))
+            beteiligt = [int(e) for e in paare_e[anfang[pos] : anfang[pos] + anzahl[pos]]]
+            if beteiligt:
+                faellt.add(min(beteiligt, key=lambda i: flaeche[i]))
+        aktiv = [i for i in aktiv if i not in faellt]
     return np.array(knoten, dtype=np.float64, copy=True), [], 0.0
 
 

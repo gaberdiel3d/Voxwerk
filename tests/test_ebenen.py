@@ -22,6 +22,7 @@ trimesh = pytest.importorskip("trimesh")
 
 from strukturoptimierer.postprocess.ebenen import (  # noqa: E402
     EBENEN_MAX_VERSCHIEBUNG_MM,
+    Ebene,
     finde_ebenen,
     projiziere_auf_ebenen,
     randschleifen,
@@ -197,3 +198,89 @@ class TestAusreisser:
         _, gueltig, verschiebung = projiziere_auf_ebenen(k.vertices, k.faces, ebenen)
         assert len(gueltig) == 6
         assert verschiebung <= EBENEN_MAX_VERSCHIEBUNG_MM
+
+
+class TestGleicheEbenenZusammenfassen:
+    """Gebiete, die fast in derselben Ebene liegen und sich berühren, teilen sich **eine** Ebene.
+
+    Gemessen am 0,8-mm-Ergebnis: Von 304 erkannten Gebieten fielen 150 bei der Projektion
+    heraus, weil an einem Knoten zwei fast parallele Ebenen (unter 10 Grad) zusammenstoßen und die
+    Schnittgerade weit weg liegt (Verschiebung bis 1 mm). Das waren Teile derselben großen Fläche
+    und nicht getrennte Ebenen.
+    """
+
+    def _zwei_flicken(self) -> trimesh.Trimesh:
+        neigung = np.tan(np.radians(0.1))
+        v = np.array(
+            [
+                [0, 0, 0],
+                [1, 0, 0],
+                [1, 1, 0.004],
+                [0, 1, 0],
+                [2, 1, 0.004],
+                [2, 2, 0.004 + neigung],
+                [1, 2, 0.004 + neigung],
+            ],
+            float,
+        )
+        f = np.array([[0, 1, 2], [0, 2, 3], [2, 4, 5], [2, 5, 6]])
+        return trimesh.Trimesh(v, f, process=False)
+
+    def test_beruehrende_flicken_teilen_eine_ebene(self) -> None:
+        netz = self._zwei_flicken()
+        ebenen = finde_ebenen(netz, 1.0, 0.02, 0.1)
+        assert len(ebenen) == 2
+        assert np.allclose(ebenen[0].normale, ebenen[1].normale, atol=1e-12)
+        assert np.allclose(ebenen[0].punkt @ ebenen[0].normale, ebenen[1].punkt @ ebenen[0].normale)
+
+    def test_die_projektion_verschiebt_dann_kaum(self) -> None:
+        netz = self._zwei_flicken()
+        ebenen = finde_ebenen(netz, 1.0, 0.02, 0.1)
+        _, gueltig, verschiebung = projiziere_auf_ebenen(netz.vertices, netz.faces, ebenen)
+        assert len(gueltig) == 2
+        assert verschiebung < 0.01
+
+    def test_eine_echte_kante_bleibt_zwei_ebenen(self) -> None:
+        k = _kiste()
+        ebenen = finde_ebenen(k, 1.0, 0.01, 1.0)
+        assert len(ebenen) == 6
+        normalen = np.array([e.normale for e in ebenen])
+        skalar = normalen @ normalen.T
+        for i in range(6):
+            for j in range(i + 1, 6):
+                # gegenueber (-1) oder senkrecht (0), nie gleichgesetzt (+1)
+                assert abs(skalar[i, j]) < 1e-9 or abs(skalar[i, j] + 1.0) < 1e-9
+
+    def test_benachbarte_gebiete_in_einer_ebene_werden_ein_gebiet(self) -> None:
+        # Eine Platte, deren Oberseite in der Mitte um 1,5 Grad geknickt ist, aber innerhalb der
+        # Toleranz einer gemeinsamen Ebene liegt: ein Gebiet statt zwei.
+        platte = trimesh.creation.box(extents=(2, 2, 0.5)).subdivide().subdivide()
+        oben = platte.vertices[:, 2] > 0.2
+        platte.vertices[oben, 2] += 0.0087 * np.abs(platte.vertices[oben, 0]) * 0.5
+        ebenen = finde_ebenen(platte, winkel_grad=0.2, toleranz_mm=0.02, mindestflaeche_mm2=0.5)
+        oben_ebenen = [e for e in ebenen if e.normale[2] > 0.9]
+        assert len(oben_ebenen) == 1
+
+
+class TestKleineGebieteZuerstFallenLassen:
+    def test_die_groessere_ebene_bleibt_bei_einem_konflikt(self) -> None:
+        """An einem unvertraeglichen Knoten faellt das kleinere Gebiet heraus, nicht beide."""
+        # Pyramide aus der Kiste: Nur die Aufgabe, dass bei einem Konflikt eines bleibt.
+        k = _kiste()
+        ebenen = finde_ebenen(k, 1.0, 0.01, 1.0)
+        # ein kleines Gebiet in einer fast gleichen, aber um 0.2 Grad gekippten Ebene hinzufuegen
+        grosse = max(ebenen, key=lambda e: len(e.dreiecke))
+        kleine = Ebene(
+            dreiecke=grosse.dreiecke[:2],
+            normale=np.array(
+                [
+                    grosse.normale[0],
+                    grosse.normale[1] + 0.2,
+                    grosse.normale[2],
+                ]
+            )
+            / np.linalg.norm(grosse.normale + np.array([0.0, 0.2, 0.0])),
+            punkt=grosse.punkt + np.array([0.0, 0.0, 0.5]),
+        )
+        _, gueltig, _ = projiziere_auf_ebenen(k.vertices, k.faces, [grosse, kleine])
+        assert any(e is grosse for e in gueltig)
