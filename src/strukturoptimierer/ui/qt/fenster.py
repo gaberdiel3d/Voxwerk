@@ -50,6 +50,8 @@ from strukturoptimierer.config.material import (
 )
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
+from strukturoptimierer.core import DruckerVorgaben
+from strukturoptimierer.core.problem import mindestdicke_aus_wand
 from strukturoptimierer.projekt import SPUREN
 from strukturoptimierer.report import ERGEBNIS_OPTIMIERT_STL, EXPORT_INFO_JSON
 from strukturoptimierer.report.bericht import als_html
@@ -592,6 +594,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._winkel = self._zahl(" Grad", 0.0, 90.0, 1)
         self._bruecke = self._laenge(0.0, 500.0, 1)
         self._durchmesser = self._laenge(0.01, 100.0, 2)
+        # **Wände** (docs/vorschlag_wandbreite.md): Wandzahl je Seite und Wandbreite
+        # bestimmen die Mindestdicke 2 * Zahl * Breite. Wer den Durchmesser selbst
+        # eintippt, gibt die Herkunft auf (Wand None).
+        self._wandzahl = QtWidgets.QSpinBox()
+        self._wandzahl.setRange(2, 20)
+        self._wandzahl.setValue(2)
+        self._wandzahl.setToolTip("Wände je Seite; eine einzelne Wand trägt kaum (mindestens 2).")
+        self._wandbreite = self._laenge(0.05, 5.0, 2)
+        self._wandbreite.blockSignals(True)
+        self._wandbreite.setze_intern(0.45)
+        self._wandbreite.blockSignals(False)
+        self._wand_gilt = True
+        self._wandzahl.valueChanged.connect(self._wand_geaendert)
+        self._wandbreite.valueChanged.connect(self._wand_geaendert)
+        self._durchmesser.valueChanged.connect(self._durchmesser_getippt)
         bereich.zeile("Schichthöhe", self._schichthoehe)
         # **Haken** (Konzept, "Haken Brücke/Support"): Support aus = der
         # Überhangfilter entfällt (schneller); Brücke aus = Filter ohne
@@ -608,6 +625,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("Überhangwinkel", self._winkel)
         bereich.zeile("Brücken", self._bruecke_an)
         bereich.zeile("Brückenlänge", self._bruecke)
+        bereich.zeile("Wände je Seite", self._wandzahl)
+        bereich.zeile("Wandbreite", self._wandbreite)
         bereich.zeile("kleinster Durchmesser XY", self._durchmesser)
         self._drucker = bereich
         return bereich
@@ -1133,6 +1152,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._support_an,
             self._bruecke_an,
             self._durchmesser,
+            self._wandzahl,
+            self._wandbreite,
             self._zielmasse,
         ):
             feld.blockSignals(True)
@@ -1144,6 +1165,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._support_an.setChecked(d.support_aktiv)
         self._bruecke_an.setChecked(d.bruecke_aktiv)
         self._durchmesser.setze_intern(d.min_durchmesser_xy_mm)
+        self._setze_wand(d)
         # **Erst die Grenze, dann der Wert.** Andersherum schneidet der
         # Schieber den Wert aus der Datei stillschweigend zurecht -- genau
         # das ist beim ersten Probelauf passiert: Aus h = 2,0 mm wurden
@@ -1191,6 +1213,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._support_an,
             self._bruecke_an,
             self._durchmesser,
+            self._wandzahl,
+            self._wandbreite,
             self._zielmasse,
         ):
             feld.blockSignals(False)
@@ -1277,6 +1301,49 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._veraltet = True
         self._zeige_voxel()
         self._optimierung.aktualisiere()
+
+    def _wand_geaendert(self, *_: object) -> None:
+        """Wandzahl oder Wandbreite gestellt: der Durchmesser folgt (2 * Zahl * Breite)."""
+        self._wand_gilt = True
+        self._durchmesser.blockSignals(True)
+        self._durchmesser.setze_intern(
+            mindestdicke_aus_wand(self._wandzahl.value(), self._wandbreite.intern())
+        )
+        self._durchmesser.blockSignals(False)
+        self._vorgaben_geaendert()
+
+    def _durchmesser_getippt(self, *_: object) -> None:
+        self._wand_gilt = False
+
+    def _setze_wand(self, d) -> None:
+        """Die Wandfelder aus den Vorgaben; ohne Herkunft bleibt die Wand ungültig."""
+        for feld in (self._wandzahl, self._wandbreite):
+            feld.blockSignals(True)
+        if d.wandzahl is not None and d.wandbreite_mm is not None:
+            self._wandzahl.setValue(d.wandzahl)
+            self._wandbreite.setze_intern(d.wandbreite_mm)
+            self._wand_gilt = True
+        else:
+            self._wand_gilt = False
+        for feld in (self._wandzahl, self._wandbreite):
+            feld.blockSignals(False)
+
+    def _drucker_vorgaben(self):
+        """Die Druckwerte aus den Feldern; wirft ValueError bei Widerspruch."""
+        wand = {}
+        d = self._durchmesser.intern()
+        if self._wand_gilt:
+            d = mindestdicke_aus_wand(self._wandzahl.value(), self._wandbreite.intern())
+            wand = {"wandzahl": self._wandzahl.value(), "wandbreite_mm": self._wandbreite.intern()}
+        return DruckerVorgaben(
+            schichthoehe_mm=self._schichthoehe.intern(),
+            ueberhangwinkel_grad=self._winkel.value(),
+            bruecken_laenge_mm=self._bruecke.intern(),
+            min_durchmesser_xy_mm=d,
+            bruecke_aktiv=self._bruecke_an.isChecked(),
+            support_aktiv=self._support_an.isChecked(),
+            **wand,
+        )
 
     def _vorgaben_geaendert(self) -> None:
         self._veraltet = True
@@ -1522,6 +1589,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._support_an.setChecked(v.support_aktiv)
         self._bruecke_an.setChecked(v.bruecke_aktiv)
         self._durchmesser.setze_intern(v.min_durchmesser_xy_mm)
+        self._setze_wand(v)
 
     # ----------------------------------------------------------------- #
     # Bibliotheken: Maschine und Optimierung
@@ -1999,17 +2067,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _zeige_warnungen(self) -> None:
         if self.konfiguration is None:
             return
-        from strukturoptimierer.core import DruckerVorgaben
 
         try:
-            drucker = DruckerVorgaben(
-                schichthoehe_mm=self._schichthoehe.intern(),
-                ueberhangwinkel_grad=self._winkel.value(),
-                bruecken_laenge_mm=self._bruecke.intern(),
-                min_durchmesser_xy_mm=self._durchmesser.intern(),
-                bruecke_aktiv=self._bruecke_an.isChecked(),
-                support_aktiv=self._support_an.isChecked(),
-            )
+            drucker = self._drucker_vorgaben()
         except ValueError as fehler:
             self._warnfeld.setText(str(fehler))
             return
@@ -2027,7 +2087,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         from dataclasses import replace
 
         from strukturoptimierer.config.lesen import ZielAngabe
-        from strukturoptimierer.core import DruckerVorgaben
 
         k = self.konfiguration
         assert k is not None
@@ -2038,14 +2097,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             kraefte=kraefte,
             bettflaechen=bettflaechen,
             geschuetzt=geschuetzt,
-            drucker=DruckerVorgaben(
-                schichthoehe_mm=self._schichthoehe.intern(),
-                ueberhangwinkel_grad=self._winkel.value(),
-                bruecken_laenge_mm=self._bruecke.intern(),
-                min_durchmesser_xy_mm=self._durchmesser.intern(),
-                bruecke_aktiv=self._bruecke_an.isChecked(),
-                support_aktiv=self._support_an.isChecked(),
-            ),
+            drucker=self._drucker_vorgaben(),
             voxelgroesse_mm=self._voxel.value() / SCHIEBER_JE_MM,
             ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
             richtung_wahl=self._gewaehlte_lage() or k.richtung_wahl,

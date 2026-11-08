@@ -61,7 +61,9 @@ VORGABE_DRUCKER = DruckerVorgaben(
     schichthoehe_mm=0.2,
     ueberhangwinkel_grad=45.0,
     bruecken_laenge_mm=10.0,
-    min_durchmesser_xy_mm=3.0,
+    min_durchmesser_xy_mm=1.8,
+    wandzahl=2,
+    wandbreite_mm=0.45,
 )
 """Die Druckwerte, mit denen ein Entwurf anfaengt.
 

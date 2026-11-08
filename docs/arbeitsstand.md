@@ -9281,3 +9281,11 @@ Der Nutzer bemerkte, dass die Flächen der Kraft und der zwei kleinen Lagerbohru
 **Richtigkeit:** 3153 Tests grün, 1 übersprungen, ruff sauber.
 
 **[A], offen:** Das Archiv packt synchron im Fenster (bei sehr großen Ergebnissen wartet das Fenster); die Lauflisten zeigen kein Gewicht oder keine Masse (steht im Bericht); ein Lauf kopiert die Werte erst **nach** seinem Ende, ein abgebrochener Lauf hat also kein `werte/`; die Läufe älterer Ordner `ergebnis` (ohne Projekt) bleiben, wie sie sind.
+
+## P5: Wände im Fenster, Entwurf mit 2 x 0,45 mm (08.11.2026)
+
+Auftrag des Nutzers: „Mache 2 Wände mit 0,45 mm". Umgesetzt als Felder **Wände je Seite** (ganze Zahl, mindestens 2) und **Wandbreite** im Druckerbereich; der kleinste Durchmesser folgt als 2 x Zahl x Breite (`mindestdicke_aus_wand`). Wer den Durchmesser selbst eintippt, gibt die Herkunft auf (`wandzahl`/`wandbreite_mm` None, wie in der Konfiguration vorgesehen). Der Entwurf beginnt mit 2 x 0,45 mm = 1,8 mm (`VORGABE_DRUCKER`, vorher 3,0 mm). Maschinenbibliothek und Projektdatei speichern die Wandangabe schon (`maschine_als_daten`); beim Öffnen füllt `_setze_wand` die Felder.
+
+**Folge (gemessen am Test, nicht am Lauf):** Die Rechenuntergrenze 3 x Voxelkante gilt weiter, die größte Voxelkante des Entwurfs sinkt damit von 1,0 mm auf 0,6 mm; neue Entwürfe haben bei gleichem Bauteil mehr Elemente. Der Test zum flachen Teil (`test_entwurf`) nimmt deshalb ein 1,5-mm-Blech statt 5 mm.
+
+**[A], offen:** Die Elementzahl und Rechenzeit eines großen Teils bei 0,6 mm Voxel sind nicht neu gemessen; der Speicherbegrenzer warnt vorher. Die Kachel „Mindestdicke" im Bericht zeigt die Herkunft (2 Wände x 0,45 mm) wie bisher.

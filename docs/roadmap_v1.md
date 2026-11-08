@@ -49,7 +49,7 @@ Optimierung, mit den Namen ihrer Bibliothekseinträge), Bibliotheken für alle P
 `docs/vorschlag_projekt.md`. **P1 (Bibliotheken, Projektdatei `.sopt`, Kommandozeile) und P2 (Projekt im
 Fenster: öffnen, speichern ohne Dialog, speichern unter, Schließen-Dialog, zuletzt geöffnet,
 Läufe im Projekt) und P3 (Bibliotheken im Fenster, Wahl bei Abweichungen, Bauteil ersetzen) und P4 (Läufe mit Kopie der
-Werte, Lauflisten, Archiv-Export) erledigt 08.11.2026**; P5 (Wandfelder im Fenster) offen. Ersetzt die kleineren Nachträge zu Speichern,
+Werte, Lauflisten, Archiv-Export) und P5 (Wandfelder im Fenster, Entwurf 2 x 0,45 mm) erledigt 08.11.2026**. Ersetzt die kleineren Nachträge zu Speichern,
 Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
 
 ## 5. Abnahme vor v1

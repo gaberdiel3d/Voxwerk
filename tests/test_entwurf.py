@@ -109,7 +109,7 @@ class TestDieVoxelgroesse:
                 pfad, quellen=profilquellen(None), einheit="mm"
             ).voxelgroesse_mm
 
-        assert mit_hoehe(5.0) < mit_hoehe(60.0)
+        assert mit_hoehe(1.5) < mit_hoehe(60.0)
 
 
 class TestWasNochFehlt:
