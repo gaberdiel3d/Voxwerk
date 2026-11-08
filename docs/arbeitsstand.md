@@ -9188,3 +9188,19 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Folge:** Zylinder kommen in der Freiformoberfläche praktisch nicht vor (die Zonenwände und Bohrungen sind schon exakte Zylinder aus Stufe B2 bis B4). Ebenen sind groß, aber aus wenigen großen Dreiecken: strenge Auslegung ersetzt 6 % der Dreiecke (Flächenzahl im STEP 94 % des heutigen Wertes), lockere bis 28 bis 31 % mit Abweichungen bis 0,08 mm. Nach der Vereinfachung (Stufe A, 25 414 Dreiecke) ist der Gewinn noch kleiner. **Stufe B verkleinert die Datei also kaum.** Sie würde ebene Flächen exakt machen (Auswahl als Ebene im CAD, Bettfläche), ein Qualitäts- und kein Größengewinn.
 
 **[A]:** zwei Netze eines Bauteils; die Schwellen sind nicht optimiert; die Zylindererkennung ist einfach (Normalen in einer Ebene, Kreis), RANSAC-Verfahren fänden mehr; die Wirkung auf die Dateigröße nach Stufe A nicht gemessen. **Entscheidung des Nutzers steht aus:** Stufe B zurückstellen und stattdessen 1.3 (Glättung einstellbar) und 1.4 (Zonen am echten Teil) vorziehen.
+
+
+## Stufe B gebaut: Ebenen werden CAD-Flächen (08.11.2026)
+
+**Entscheidung des Nutzers:** Stufe B bleibt, obwohl die Datei kaum kleiner wird: Dreiecke, die alle in einer Ebene liegen, zu **einer** CAD-Fläche zu machen ist für CAD sehr gut (auswählen, bemaßen, Skizzenebene). (Meine Empfehlung vom selben Tag, sie zurückzustellen, war auf die Dateigröße bezogen.) Zylinder werden nicht erkannt: gemessen praktisch keine in der Freiformoberfläche.
+
+**Gebaut:** `postprocess/ebenen.py` (rein NumPy): `finde_ebenen` (Gebiete aus Dreiecken mit Nachbarwinkel unter 1 Grad und Knotenabweichung unter 0,02 mm von der Ausgleichsebene, mindestens 10 mm²), `projiziere_auf_ebenen` (Knoten exakt in die Ebene, an mehreren Ebenen auf Schnittgerade oder Schnittpunkt; Gebiete, die sich an einem Knoten nicht vertragen oder einen Knoten um mehr als 0,05 mm verschieben würden, bleiben Dreiecke), `randschleifen` (Rand außen zuerst, Löcher danach). In `cad_koerper.py`: `ebenen_fuer_koerper`, `facettierter_koerper(..., ebenen=)` (je Gebiet eine ebene Fläche mit Löchern, `ShapeFix_Face`), `exportiere_step(..., ebenen=True)` mit Rückfall (ohne Reparatur, mit Reparatur, ganz ohne Ebenen); CLI `export-step --keine-ebenen`. Tests `tests/test_ebenen.py` (14), `TestEbenenFlaechen` (5) in `tests/test_cad_koerper.py`.
+
+**Gemessen am 0,8-mm-Ergebnis:**
+- **Erster Versuch scheiterte:** 1 127 Gebiete mit im Median zwei Dreiecken (Flicken in Freiformflächen) und Projektionen, die einzelne Knoten um 35 bis 116 mm verschoben (fast parallele Ebenen an einem Knoten, 89 umgeklappte Dreiecke); der Körper war mit und ohne Reparatur ungültig, der Rückfall auf Dreiecke lieferte das gültige Ergebnis (189 s).
+- **Zwei Änderungen:** Mindestfläche 10 statt 2 mm², Schranke 0,05 mm für die Verschiebung eines Knotens (Test: ohne Schranke wandert ein gemeinsamer Knoten zweier fast paralleler Flicken um 0,5 mm).
+- **Danach:** 161 Gebiete mit 871 Dreiecken werden je eine ebene Fläche (0,9 s), facettierter Körper 12,1 s, Vereinigen und Schneiden 8,8 s, **Export 57 s**, 24 028 Flächen (vorher 24 540), 63,8 MB, Volumen 139 043,1 mm³, gültig im ersten Versuch. Auf dem vereinfachten Netz sind 22,4 % der Oberfläche (8 437 mm² in 253 Gebieten) eben, die größten 1 336, 824 und 272 mm²; ein Teil davon fällt beim Zonen-Abziehen und bei der Verträglichkeitsprüfung heraus.
+
+**[A]:** ein Bauteil, ein Lauf; Schwellen (1 Grad, 0,02 mm, 10 mm², 0,05 mm) nicht optimiert; die Zahl der Flächen sinkt nur um 2 %, der Nutzen liegt in den großen ebenen Flächen für CAD, nicht in der Größe; ob das CAD-Programm des Nutzers die Flächen als Ebenen erkennt, nicht getestet (Nutzer prüft); Rückfall wurde im ersten Versuch am echten Netz ausgelöst und funktionierte.
+
+**Richtigkeit:** 3002 Tests grün (nach Anpassung eines Tests an die neue Mindestfläche), 1 übersprungen, ruff sauber.

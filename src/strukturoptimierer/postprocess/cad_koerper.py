@@ -289,12 +289,60 @@ def facettiere(form_ocp, sehnenfehler_mm: float = SEHNENFEHLER_MM):
     return netz
 
 
-def facettierter_koerper(knoten: np.ndarray, dreiecke: np.ndarray, reparieren: bool = True):
+def ebenen_fuer_koerper(knoten: np.ndarray, netz, mindestflaeche_mm2: float | None = None):
+    """Die ebenen Gebiete eines Netzes vorbereiten: Knoten in die Ebenen, Ränder bestimmen.
+
+    Args:
+        knoten: Die Knoten des Netzes (n, 3), im selben System wie `netz`.
+        netz: Das trimesh-Netz (Dreiecke `netz.faces`).
+        mindestflaeche_mm2: Kleinere Gebiete bleiben Dreiecke; ohne Angabe
+            `EBENEN_MINDESTFLAECHE_MM2`.
+
+    Returns:
+        ``(neue Knoten, [(Ebene, Schleifen), ...])``: Die Knoten sind in ihre Ebenen gerückt
+        (höchstens um `EBENEN_TOLERANZ_MM`), die Schleifen sind Knotenfolgen, außen zuerst.
+        Gebiete ohne vertragliche Ebenen oder ohne einfachen Rand fehlen und bleiben Dreiecke.
+    """
+    import trimesh
+
+    from strukturoptimierer.postprocess.ebenen import (
+        finde_ebenen,
+        projiziere_auf_ebenen,
+        randschleifen,
+    )
+
+    ebenen = (
+        finde_ebenen(netz)
+        if mindestflaeche_mm2 is None
+        else finde_ebenen(netz, mindestflaeche_mm2=mindestflaeche_mm2)
+    )
+    neu, gueltig, _ = projiziere_auf_ebenen(knoten, np.asarray(netz.faces), ebenen)
+    projiziert = trimesh.Trimesh(neu, netz.faces, process=False)
+    ergebnis = []
+    for e in gueltig:
+        schleifen = randschleifen(projiziert, e.dreiecke)
+        if schleifen is not None:
+            ergebnis.append((e, schleifen))
+    # Gebiete ohne Schleife haben ihre Knoten trotzdem verschoben (um höchstens die Toleranz);
+    # das Netz bleibt dicht, und sie werden als Dreiecke gebaut.
+    return neu, ergebnis
+
+
+def facettierter_koerper(
+    knoten: np.ndarray, dreiecke: np.ndarray, reparieren: bool = True, ebenen=None
+):
     """Ein B-Rep-Körper aus lauter ebenen Dreiecksflächen (vernäht, repariert).
 
     Mehrere Schalen (äußere und Hohlräume) kommen in **einen** Körper;
     nur die erste zu nehmen verlor die Hauptschale (gemessen). Einzelne dünne
     Dreiecke machen das Vernähte ungültig, `ShapeFix_Shape` repariert das.
+
+    Args:
+        knoten, dreiecke: Das Netz.
+        reparieren: Ob `ShapeFix_Shape` nach dem Vernähen läuft.
+        ebenen: ``[(Ebene, Schleifen)]`` aus `ebenen_fuer_koerper`: Diese Gebiete werden je
+            **eine** ebene Fläche (mit Löchern), nicht je Dreieck. Ihre Knoten müssen schon
+            in der Ebene liegen.
 
     Raises:
         RuntimeError: wenn das Vernähen keine Schale ergibt.
@@ -316,7 +364,14 @@ def facettierter_koerper(knoten: np.ndarray, dreiecke: np.ndarray, reparieren: b
     baustein = BRep_Builder()
     huelle = TopoDS_Compound()
     baustein.MakeCompound(huelle)
-    for a, b, c in dreiecke:
+    in_ebene = np.zeros(len(dreiecke), dtype=bool)
+    for ebene, schleifen in ebenen or []:
+        flaeche = _ebene_als_flaeche(knoten, schleifen)
+        if flaeche is not None:
+            baustein.Add(huelle, flaeche)
+            in_ebene[ebene.dreiecke] = True
+    for i in np.flatnonzero(~in_ebene):
+        a, b, c = dreiecke[i]
         poly = BRepBuilderAPI_MakePolygon(punkte[a], punkte[b], punkte[c], True)
         if not poly.IsDone():
             continue
@@ -344,6 +399,42 @@ def facettierter_koerper(knoten: np.ndarray, dreiecke: np.ndarray, reparieren: b
     reparatur = ShapeFix_Shape(solid)
     reparatur.Perform()
     return reparatur.Shape()
+
+
+def _ebene_als_flaeche(knoten: np.ndarray, schleifen: list[list[int]]):
+    """Eine ebene CAD-Fläche aus Außenschleife und Löchern; ``None``, wenn sie nicht gelingt."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    from OCP.ShapeFix import ShapeFix_Face
+
+    aussen = knoten[schleifen[0]]
+    normale = 0.5 * np.cross(aussen, np.roll(aussen, -1, axis=0)).sum(axis=0)
+    laenge = float(np.linalg.norm(normale))
+    if laenge <= 0.0:
+        return None
+    ebene = gp_Pln(gp_Pnt(*aussen[0]), gp_Dir(*(normale / laenge)))
+
+    def draht(punkte):
+        poly = BRepBuilderAPI_MakePolygon()
+        for p in punkte:
+            poly.Add(gp_Pnt(float(p[0]), float(p[1]), float(p[2])))
+        poly.Close()
+        return poly.Wire() if poly.IsDone() else None
+
+    aussendraht = draht(aussen)
+    if aussendraht is None:
+        return None
+    bauer = BRepBuilderAPI_MakeFace(ebene, aussendraht, True)
+    for loch in schleifen[1:]:
+        lochdraht = draht(knoten[loch])
+        if lochdraht is None:
+            return None
+        bauer.Add(lochdraht)
+    if not bauer.IsDone():
+        return None
+    fix = ShapeFix_Face(bauer.Face())
+    fix.Perform()
+    return fix.Face()
 
 
 def ist_gueltig(form_ocp) -> bool:
@@ -418,6 +509,7 @@ def exportiere_step(
     melde=None,
     reparieren: bool | None = None,
     aufloesung_mm: float | None = None,
+    ebenen: bool = True,
 ) -> dict[str, float]:
     """Schreibt das Ergebnis als STEP mit exakten Zonen und exakten Außenflächen.
 
@@ -436,6 +528,8 @@ def exportiere_step(
         aufloesung_mm: Die größte zulässige Abweichung der Vereinfachung des
             optimierten Netzes in mm (`postprocess/vereinfachen.py`). ``None``
             oder 0: volle Auflösung.
+        ebenen: Ebene Gebiete des Netzes werden je **eine** CAD-Fläche (Stufe B,
+            `postprocess/ebenen.py`). Scheitert der Körper damit, noch einmal ohne.
 
     Returns:
         Zeiten und Kennzahlen (Sekunden, Volumen, Flächenzahl, Größe).
@@ -475,15 +569,34 @@ def exportiere_step(
     # mit dem Original nimmt davon höchstens die Ausbuchtungen der Glättung weg.
     erwartet = float(netz.volume) + sum(volumen(z) for z in exakt)
     knoten_cad = system.punkt_zurueck(np.asarray(netz.vertices))
-    versuche = [reparieren] if reparieren is not None else [False, True]
+    ebenen_liste: list = []
+    knoten_eben = knoten_cad
+    if ebenen:
+        t3 = time.perf_counter()
+        neu, ebenen_liste = ebenen_fuer_koerper(np.asarray(netz.vertices), netz)
+        knoten_eben = system.punkt_zurueck(neu)
+        sag(
+            f"  Ebenen: {len(ebenen_liste)} Gebiete mit "
+            f"{sum(len(e.dreiecke) for e, _ in ebenen_liste)} Dreiecken werden je eine Fläche "
+            f"({time.perf_counter() - t3:.1f} s)"
+        )
+    reparaturen = [reparieren] if reparieren is not None else [False, True]
+    versuche = [(bool(ebenen_liste), r) for r in reparaturen]
+    if ebenen_liste:
+        versuche.append((False, True))  # Rückfall: ganz ohne Ebenen, mit Reparatur
 
     ergebnis = None
-    for mit_reparatur in versuche:
+    for mit_ebenen, mit_reparatur in versuche:
         t1 = time.perf_counter()
-        koerper = facettierter_koerper(knoten_cad, netz.faces, mit_reparatur)
+        if mit_ebenen:
+            koerper = facettierter_koerper(
+                knoten_eben, netz.faces, mit_reparatur, ebenen=ebenen_liste
+            )
+        else:
+            koerper = facettierter_koerper(knoten_cad, netz.faces, mit_reparatur)
         sag(
-            f"  facettierter Körper{' mit Reparatur' if mit_reparatur else ''} "
-            f"({time.perf_counter() - t1:.1f} s)"
+            f"  facettierter Körper{' mit Ebenen' if mit_ebenen else ''}"
+            f"{' mit Reparatur' if mit_reparatur else ''} ({time.perf_counter() - t1:.1f} s)"
         )
         t2 = time.perf_counter()
         for zone in exakt:
@@ -493,8 +606,7 @@ def exportiere_step(
         if ist_gueltig(kandidat) and 0.95 * erwartet <= volumen(kandidat) <= 1.01 * erwartet:
             ergebnis = kandidat
             break
-        if mit_reparatur is not True and reparieren is None:
-            sag("  Ergebnis ungültig oder im Volumen abweichend, noch einmal mit Reparatur ...")
+        sag("  Ergebnis ungültig oder im Volumen abweichend, noch ein Versuch ...")
     if ergebnis is None:
         raise ValueError(
             "Aus dem Netz und den exakten Bereichen entstand kein gültiger STEP-Körper; "
@@ -515,4 +627,6 @@ def exportiere_step(
         "dreiecke_vorher": float(einfach.dreiecke_vorher),
         "dreiecke_nachher": float(einfach.dreiecke_nachher),
         "abweichung_mm": float(einfach.abweichung_mm),
+        "ebenen_gebiete": float(len(ebenen_liste)),
+        "ebenen_dreiecke": float(sum(len(e.dreiecke) for e, _ in ebenen_liste)),
     }

@@ -15,7 +15,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 | Nr | Punkt | Stand |
 |---|---|---|
 | 1.1 | **Stufe A:** Auflösung vor dem Export festlegen (Netzvereinfachung, Abfrage im Exportdialog, `--aufloesung`) | **erledigt 08.11.2026** (57 s statt 228 s, 65 MB statt 290 MB bei 0,8 mm) |
-| 1.2 | **Stufe B:** Ebenen und Zylinder im Netz erkennen und als exakte Flächen setzen | gemessen 08.11.2026: Zylinder fast keine, Ebenen 9 bis 21 % der Fläche aber nur 6 % der Dreiecke (streng), Datei kaum kleiner; **Entscheidung offen** (zurückstellen vorgeschlagen) |
+| 1.2 | **Stufe B:** Ebenen im Netz erkennen und als je eine exakte CAD-Fläche setzen (Zylinder: praktisch keine gefunden, nicht gebaut) | **erledigt 08.11.2026** (Nutzer wollte sie behalten; 161 Ebenen-Flächen am 0,8-mm-Ergebnis, Export 57 s) |
 | 1.3 | Glättung einstellbar (heute fest: 10 Taubin-Schritte), Hinweis auf dünne Stege | offen |
 | 1.4 | Zonen, die das Bauteil anschneiden, und Offset-Quader aus der Oberfläche am echten Teil prüfen | offen (im Test geprüft, nicht am Produktlauf) |
 | 1.5 | Große STEP-Dateien im CAD des Nutzers (290 MB bei 0,8 mm) | Nutzer prüft |

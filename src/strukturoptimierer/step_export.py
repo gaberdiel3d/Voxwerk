@@ -37,6 +37,7 @@ def exportiere_ergebnis_step(
     ziel: str | Path | None = None,
     melde: Callable[[str], None] = print,
     aufloesung_mm: float = AUFLOESUNG_STANDARD_MM,
+    ebenen: bool = True,
 ) -> Path:
     """Schreibt das Ergebnis eines Laufs als STEP-Datei.
 
@@ -46,6 +47,7 @@ def exportiere_ergebnis_step(
         melde: Für Zwischenstände.
         aufloesung_mm: Größte Abweichung der Netzvereinfachung in mm; 0 = volle
             Auflösung (langsamer, größere Datei).
+        ebenen: Dreiecke in einer Ebene werden je **eine** CAD-Fläche (Voreinstellung).
 
     Returns:
         Der Pfad der geschriebenen Datei.
@@ -99,7 +101,7 @@ def exportiere_ergebnis_step(
     netz = trimesh.load(str(netzdatei), force="mesh")
     cad = lies_step_koerper(bauraum)
     kennzahlen = exportiere_step(
-        netz, cad, formen, system, datei, melde, aufloesung_mm=aufloesung_mm
+        netz, cad, formen, system, datei, melde, aufloesung_mm=aufloesung_mm, ebenen=ebenen
     )
     melde(
         f"  fertig in {kennzahlen['sekunden']:.0f} s: {kennzahlen['flaechen']:.0f} Flächen, "

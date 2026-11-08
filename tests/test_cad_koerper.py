@@ -289,9 +289,9 @@ class TestReparatur:
         aufrufe: list[bool] = []
         echt = modul.facettierter_koerper
 
-        def merke(knoten, dreiecke, reparieren=True):
+        def merke(knoten, dreiecke, reparieren=True, ebenen=None):
             aufrufe.append(reparieren)
-            return echt(knoten, dreiecke, reparieren)
+            return echt(knoten, dreiecke, reparieren, ebenen)
 
         erster_aufruf = [True]
         echt_gueltig = modul.ist_gueltig
@@ -316,9 +316,9 @@ class TestReparatur:
         aufrufe: list[bool] = []
         echt = modul.facettierter_koerper
 
-        def merke(knoten, dreiecke, reparieren=True):
+        def merke(knoten, dreiecke, reparieren=True, ebenen=None):
             aufrufe.append(reparieren)
-            return echt(knoten, dreiecke, reparieren)
+            return echt(knoten, dreiecke, reparieren, ebenen)
 
         monkeypatch.setattr(modul, "facettierter_koerper", merke)
         netz, cad, formen, system, ziel = self._args(tmp_path)
@@ -341,8 +341,8 @@ class TestAufloesung:
 
     def test_weniger_dreiecke_gleiches_bauteil(self, tmp_path) -> None:
         netz, cad, formen, system, ziel = self._args(tmp_path)
-        voll = exportiere_step(netz, cad, formen, system, ziel, aufloesung_mm=0.0)
-        grob = exportiere_step(netz, cad, formen, system, ziel, aufloesung_mm=0.05)
+        voll = exportiere_step(netz, cad, formen, system, ziel, aufloesung_mm=0.0, ebenen=False)
+        grob = exportiere_step(netz, cad, formen, system, ziel, aufloesung_mm=0.05, ebenen=False)
         assert grob["dreiecke_nachher"] < grob["dreiecke_vorher"]
         assert voll["dreiecke_nachher"] == voll["dreiecke_vorher"]
         assert grob["flaechen"] < voll["flaechen"]
@@ -353,3 +353,93 @@ class TestAufloesung:
         netz, cad, formen, system, ziel = self._args(tmp_path)
         kenn = exportiere_step(netz, cad, formen, system, ziel)
         assert kenn["dreiecke_nachher"] == kenn["dreiecke_vorher"]
+
+
+class TestEbenenFlaechen:
+    """Dreiecke in einer Ebene werden **eine** CAD-Fläche (Stufe B)."""
+
+    def _flaechen(self, form):
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopoDS import TopoDS
+
+        e = TopExp_Explorer(form, TopAbs_FACE)
+        while e.More():
+            yield TopoDS.Face(e.Current())
+            e.Next()
+
+    def _anzahl(self, form, typ: str) -> int:
+        from OCP.BRep import BRep_Tool
+
+        return sum(
+            1 for f in self._flaechen(form) if BRep_Tool.Surface_s(f).DynamicType().Name() == typ
+        )
+
+    def _loecher(self, flaeche) -> int:
+        from OCP.TopAbs import TopAbs_WIRE
+        from OCP.TopExp import TopExp_Explorer
+
+        e = TopExp_Explorer(flaeche, TopAbs_WIRE)
+        n = 0
+        while e.More():
+            n += 1
+            e.Next()
+        return n
+
+    def test_kiste_wird_zu_sechs_flaechen(self) -> None:
+        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
+
+        k = trimesh.creation.box(extents=(10, 20, 30)).subdivide().subdivide()
+        knoten, ebenen = ebenen_fuer_koerper(np.asarray(k.vertices), k)
+        koerper = facettierter_koerper(knoten, np.asarray(k.faces), ebenen=ebenen)
+        assert ist_gueltig(koerper)
+        assert volumen(koerper) == pytest.approx(6000.0, rel=1e-9)
+        assert sum(1 for _ in self._flaechen(koerper)) == 6
+        assert self._anzahl(koerper, "Geom_Plane") == 6
+
+    def test_platte_mit_loch_hat_eine_obere_flaeche_mit_loch(self) -> None:
+        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
+
+        platte = trimesh.creation.box(extents=(40, 40, 4))
+        loch = trimesh.creation.cylinder(radius=6, height=10, sections=48)
+        k = trimesh.boolean.difference([platte, loch], engine="manifold")
+        knoten, ebenen = ebenen_fuer_koerper(np.asarray(k.vertices), k, mindestflaeche_mm2=1.0)
+        koerper = facettierter_koerper(knoten, np.asarray(k.faces), ebenen=ebenen)
+        assert ist_gueltig(koerper)
+        assert volumen(koerper) == pytest.approx(k.volume, rel=1e-6)
+        mit_loch = [f for f in self._flaechen(koerper) if self._loecher(f) == 2]
+        assert len(mit_loch) == 2  # oben und unten
+        # oben, unten, vier Seiten und je eine ebene Wandfläche je Facette des Lochs
+        assert self._anzahl(koerper, "Geom_Plane") == 6 + 48
+
+    def test_ohne_ebenen_bleibt_alles_dreiecke(self) -> None:
+        k = trimesh.creation.box(extents=(10, 20, 30)).subdivide()
+        koerper = facettierter_koerper(np.asarray(k.vertices), np.asarray(k.faces))
+        assert sum(1 for _ in self._flaechen(koerper)) == len(k.faces)
+
+    def test_die_ebenen_aendern_das_volumen_hoechstens_um_die_toleranz(self) -> None:
+        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
+        from strukturoptimierer.postprocess.ebenen import EBENEN_TOLERANZ_MM
+
+        rng = np.random.default_rng(3)
+        k = trimesh.creation.box(extents=(40, 40, 20)).subdivide().subdivide()
+        k.vertices += rng.normal(scale=0.004, size=k.vertices.shape)
+        knoten, ebenen = ebenen_fuer_koerper(np.asarray(k.vertices), k)
+        koerper = facettierter_koerper(knoten, np.asarray(k.faces), ebenen=ebenen)
+        assert ist_gueltig(koerper)
+        assert (
+            abs(volumen(koerper) - k.volume) <= 2.0 * (40 * 40 + 80 * 20 * 2) * EBENEN_TOLERANZ_MM
+        )
+
+    def test_export_mit_ebenen_hat_weniger_flaechen_und_gleiches_volumen(self, tmp_path) -> None:
+        aussen = trimesh.creation.box(extents=(40, 40, 20)).subdivide().subdivide()
+        aussen.apply_translation([20, 20, 10])
+        loch = trimesh.creation.cylinder(radius=4.5, height=10, sections=128)
+        loch.apply_translation([20, 20, 10])
+        netz = trimesh.boolean.difference([aussen, loch], engine="manifold")
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 20])
+        formen = [zonenform("h", "hohlzylinder", HOHL)]
+        ohne = exportiere_step(netz, cad, formen, _system(), tmp_path / "a.step", ebenen=False)
+        mit = exportiere_step(netz, cad, formen, _system(), tmp_path / "b.step", ebenen=True)
+        assert mit["flaechen"] < ohne["flaechen"]
+        assert mit["volumen_mm3"] == pytest.approx(ohne["volumen_mm3"], rel=2e-3)

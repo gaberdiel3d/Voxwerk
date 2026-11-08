@@ -135,7 +135,11 @@ def export_step(args) -> int:
     from strukturoptimierer.step_export import exportiere_ergebnis_step
 
     exportiere_ergebnis_step(
-        args.ergebnisordner, args.ziel, melde=print, aufloesung_mm=args.aufloesung
+        args.ergebnisordner,
+        args.ziel,
+        melde=print,
+        aufloesung_mm=args.aufloesung,
+        ebenen=args.ebenen,
     )
     return 0
 
@@ -295,7 +299,13 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         help="größte Abweichung der Netzvereinfachung in mm (0 = volle Auflösung, "
         f"Voreinstellung {AUFLOESUNG_STANDARD_MM} mm)",
     )
-    e.set_defaults(fkt=export_step)
+    e.add_argument(
+        "--keine-ebenen",
+        dest="ebenen",
+        action="store_false",
+        help="Dreiecke in einer Ebene nicht zu einer CAD-Fläche zusammenfassen",
+    )
+    e.set_defaults(fkt=export_step, ebenen=True)
 
     o = unter.add_parser("oberflaeche", help="die Oberfläche oeffnen")
     o.add_argument(
