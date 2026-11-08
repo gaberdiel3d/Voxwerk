@@ -8989,3 +8989,21 @@ Auf Freigabe des Nutzers (`docs/vorschlag_wandbreite.md`). **Geändert:** `druck
 **Nicht umgestellt:** Dichte (g/cm^3), Prozentfelder, Sicherheitsfaktor, Winkel, Querdehnzahlen; Prüfansicht (Texte mit mm/MPa); Beschreibungstexte der Auswahl in `ui/lasten.py` ("Zylinder r = ... mm"), Punktangaben (`_punkttext`) in Meldungen; Kalibrier-Protokoll ("Kalibrieren bei 2.00 mm"); Voxelschieber selbst (hat keine Zahl). YAML, Bericht, Konsole bleiben mm/N/MPa. Die Einheit der Markerdatei (`bauraum.einheit`) ist unberührt. Die Oberfläche schreibt weiter `min_durchmesser_xy_mm` (bekannt, unverändert).
 
 **Gemessen:** nur Tests (`tests/test_ui_einheiten.py` 41, `tests/test_ui_einheiten_fenster.py` 25): exakte Faktoren, 100facher Rundlauf ohne Drift (rel. 1e-14), Stellenzahl, Rundlauf gerundete Anzeige innerhalb der halben Eingabeauflösung, Ablehnung unbekannter Einheiten, Dialog gibt nur zurück, Ablage lesen/schreiben, Suffix und Anzeige wechseln bei unverändertem internen Wert, 50 Umschaltungen ohne Änderung, Material bitgenau, Konfiguration aus dem Fenster unverändert. Zwei bestehende Tests angepasst (`test_sprache`: Attrappe des Dialogs bekam `gewaehlte_einheiten`, die Ablage-Sicherung deckt die neuen Schlüssel). Die Oberfläche wurde nicht von Hand geöffnet. **Angenommen \[A\]:** Die Eingabeauflösung je Feld (0,01 mm, 0,1 mm, 0,01 N, 10^-Stellen MPa) ist der bisherige Schritt des Feldes; 5 Stellen für lb und kg sind für Anzeigefelder mehr als nötig (Rundlaufregel gilt einheitlich); Masse-Bezeichner "g/kg/lb" ohne Unterscheidung lbm. Teststand siehe Abgabe (Teilmenge UI/Sprache: 382 bestanden; die volle Suite lief wegen eines parallelen Spike-Laufs nur bis 52 % ohne Fehler und wurde abgebrochen).
+
+## Mindestgröße: R_xy = 4 mm bei 1 mm (Messung, 08.11.2026)
+
+Offene Frage vom 04.11.: Reicht ein Radius zwischen 3 mm und der Formel (5,12 mm)? Fortsetzung ab dem v0-Vorlauf bei Iteration 50 (`hybrid_neu50`, mit Lastschutz), b1n, ero abgeschaltet (`--festigkeit aus`), 100 Iterationen, `--r-xy 4.0`, sonst wie der Lauf `b50`.
+
+| | b1n R = 5,12 mm (`b50`) | **b1n R = 4,0 mm** |
+|---|---:|---:|
+| Netz < 3 mm | 0,129 % | **0,400 %** |
+| Stellen | 86 | **182** |
+| Brücken | 0 | 0 |
+| Voxel ξ < 3 mm | 0,170 % | 0,293 % |
+| dünne Voxel | 324 | 473 |
+| c binär | 9,365 | 9,139 (−2,4 %) |
+| Grau ξ | 2,05 % | 1,03 % |
+| Median s je Iteration | 23,4 | 23,8 |
+| Schleife | 2.619 s | 2.770 s |
+
+**Gemessen:** ein Lauf je Radius; die Vorläufe sind gleich. **Folgerung:** Der Zusammenhang ist monoton (3 mm: 0,620 % im anderen Vorlauf, 4 mm: 0,400 %, 5,12 mm: 0,129 %). Die Formel R_xy = d_min/0,59 bleibt; ein kleinerer Radius spart nur etwas c (hier −2,4 %) und kostet das Drei- bis Fünffache an dünner Fläche. **Annahme [A]:** Die Streuung von Lauf zu Lauf ist nicht gemessen; der Vergleich 3 mm gegen die anderen beiden stammt aus verschiedenen Vorläufen (Vorlauf ohne Lastschutz am 04.11.). Beleg im Konzept ergänzt (Absatz „Mindestgröße“).
