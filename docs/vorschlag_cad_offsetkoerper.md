@@ -74,17 +74,29 @@ Jeder Auftrag hat Tests zuerst und eine Durchsicht.
   Körper als Teil des Netzes. Ob das die Auslastung am Rand der Zonen verändert,
   ist offen [A].
 
-## Offen, vor dem Bau zu entscheiden
+## Spannungsbild (Entscheidung des Nutzers, 08.11.2026)
 
-1. **„FE-Analyse am Originalteil" als eigene Ansicht?** Gemeint ist
-   vermutlich: dieselben Lasten und Lager am unveränderten Bauteil gerechnet,
-   zum Vergleich mit dem optimierten. Das ist eine eigene Rechnung (Voxel-FE
-   mit Dichte 1 überall, oder am Netz) und kein Teil der drei Ansichten.
-   Vorschlag: getrennter Auftrag, nach B5, nur wenn der Nutzer den Vergleich
-   will. (Die Nachgiebigkeit des vollen Bauraums „vorher" steht schon im
-   Bericht; Spannungen am Original nicht.)
-2. **STEP-Ausgabe: Ein Körper oder zwei?** Erst nach der Messung zu B4
+„FE-Analyse am Originalteil" heißt: Das Bauteil wird mit den Lasten gerechnet
+und zeigt farbig, wo es wie stark belastet ist (Vorbild: Spannungsbild eines
+CAD-Programms). Entschieden: **ohne Verformung, Farbe als Spannung in MPa**
+(von Mises). Eigener Auftrag **nach B5**, zwei umschaltbare Bilder mit
+derselben Farbskala: das volle Originalteil und das optimierte Teil.
+
+- Grundlage ist das Voxel-FE, das Spannungsfeld je Element liegt für das volle
+  Bauteil und das Ergebnis schon vor (Auslastung des vollen Entwurfsraums im
+  Bericht). Die Darstellung hat dadurch Treppenkanten; eine glatte Version am
+  Netz ist ein späterer, getrennter Schritt (Nachweis am Netz).
+- **von Mises ist hier eine reine Darstellung \[A\].** Für den anisotropen
+  FDM-Werkstoff ist es kein Versagenskriterium (das ist der Versagensindex
+  der Optimierung); die Skala sagt „höchste Vergleichsspannung", nicht „Bruch".
+  Die Beschriftung sagt das.
+- Die Einheit folgt der Einstellung der Oberfläche (MPa oder psi, global).
+- Offen: ob ein Versagensindex als zweite Farbskala umschaltbar dazukommt (nicht
+  beschlossen).
+
+## Offen, vor dem Bau zu entscheiden
+1. **STEP-Ausgabe: Ein Körper oder zwei?** Erst nach der Messung zu B4
    entscheidbar.
-3. **Genauigkeit der CAD-Facettierung** für die Vereinigung: heute
+2. **Genauigkeit der CAD-Facettierung** für die Vereinigung: heute
    `netzfeinheit_mm` beim Einlesen; für die Exakt-Körper-Ausgabe eigene,
    feinere Toleranz? Wird mit B3 gemessen.
