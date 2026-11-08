@@ -48,7 +48,7 @@ from strukturoptimierer.config.material import (
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.projekt import SPUREN
-from strukturoptimierer.report import ERGEBNIS_OPTIMIERT_STL
+from strukturoptimierer.report import ERGEBNIS_OPTIMIERT_STL, EXPORT_INFO_JSON
 from strukturoptimierer.report.bericht import als_html
 from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui import zahlen
@@ -78,7 +78,7 @@ from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.lastendialog import LastenDialog
-from strukturoptimierer.ui.qt.laufwerk import Laufwerk
+from strukturoptimierer.ui.qt.laufwerk import Laufwerk, StepWerk
 from strukturoptimierer.ui.qt.markierdialog import MarkierDialog
 from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
 from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
@@ -320,6 +320,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._exportieren.setEnabled(False)
         self._exportieren.triggered.connect(self._ergebnis_exportieren)
         datei.addAction(self._exportieren)
+        # STEP nur auf Wunsch: Der Export dauert (etwa eine Minute bei 24.000
+        # Dreiecken) und schreibt eine große Datei. Der STL-Export daneben
+        # kopiert nur das fertige Netz.
+        self._step_exportieren = QtGui.QAction("Ergebnis als &STEP exportieren ...", self)
+        self._step_exportieren.setEnabled(False)
+        self._step_exportieren.triggered.connect(self._ergebnis_als_step_exportieren)
+        datei.addAction(self._step_exportieren)
+        self._stepwerk: StepWerk | None = None
 
         datei.addSeparator()
         schliessen = QtGui.QAction("Schlie&ssen", self)
@@ -2281,6 +2289,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Zahlen daneben nicht gehoert.
         """
         self._exportieren.setEnabled(self._ergebnisnetz is not None)
+        self._step_exportieren.setEnabled(self._step_export_moeglich())
 
     def _ergebnis_exportieren(self) -> None:
         """Das Ergebnisnetz dorthin legen, wo der Nutzer es braucht."""
@@ -2308,6 +2317,47 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         self.statusBar().showMessage(f"{uebersetze('Ergebnis geschrieben')}: {name}", 8000)
         self._protokolliere(f"Ergebnis exportiert: {name}")
+
+    def _step_export_moeglich(self) -> bool:
+        """Der STEP-Export braucht das Netz vor dem CAD und die Exportangaben."""
+        if self._ergebnisnetz is None or self._ergebnisnetz_optimiert is None:
+            return False
+        return (Path(self._ergebnisnetz).parent / EXPORT_INFO_JSON).is_file()
+
+    def _ergebnis_als_step_exportieren(self) -> None:
+        """Das Ergebnis als STEP schreiben: exakte Zonen und exakte Außenflächen."""
+        if not self._step_export_moeglich() or self._ergebnisnetz is None:
+            return
+        if self._stepwerk is not None and self._stepwerk.isRunning():
+            return
+        vorschlag = self._exportname().with_suffix(".step")
+        name, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self,
+            uebersetze("Ergebnis als STEP exportieren"),
+            str(vorschlag),
+            "STEP (*.step *.stp)",
+        )
+        if not name:
+            return
+        self._step_exportieren.setEnabled(False)
+        self.statusBar().showMessage(uebersetze("STEP-Export läuft ..."))
+        werk = StepWerk(Path(self._ergebnisnetz).parent, Path(name), self)
+        werk.meldung.connect(self._protokolliere)
+        werk.fertig.connect(self._step_fertig)
+        werk.gescheitert.connect(self._step_gescheitert)
+        self._stepwerk = werk
+        werk.start()
+
+    def _step_fertig(self, name: str) -> None:
+        self._step_exportieren.setEnabled(self._step_export_moeglich())
+        self.statusBar().showMessage(f"{uebersetze('Ergebnis geschrieben')}: {name}", 8000)
+        self._protokolliere(f"Ergebnis als STEP exportiert: {name}")
+
+    def _step_gescheitert(self, meldung: str) -> None:
+        self._step_exportieren.setEnabled(self._step_export_moeglich())
+        self.statusBar().showMessage(uebersetze("Der STEP-Export ist gescheitert."), 8000)
+        self._protokolliere(f"FEHLER: {meldung}")
+        QtWidgets.QMessageBox.critical(self, "STEP-Export", meldung)
 
     def _exportname(self) -> Path:
         """Ein Vorschlag fuer den Dateinamen: Bauteil plus "_optimiert".

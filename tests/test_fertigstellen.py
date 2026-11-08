@@ -287,3 +287,38 @@ class TestDasNetzVorDemCad:
         ergebnis = fertiges_netz(verlaufendes_feld(a), a, daneben)
         assert ergebnis.boolean is False
         assert ergebnis.netz_optimiert is ergebnis.netz
+
+
+class TestExakteZonen:
+    """Exakte Zonen ersetzen die Voxelzonen im Boolean (docs/vorschlag_cad_offsetkoerper.md)."""
+
+    def _kasten(self, a: Aufgabe):
+        kasten = trimesh.creation.box(extents=(a.gitter.nelx, a.gitter.nely, a.gitter.nelz))
+        kasten.apply_translation([a.gitter.nelx / 2.0, a.gitter.nely / 2.0, a.gitter.nelz / 2.0])
+        return kasten
+
+    def test_die_voxelzonen_werden_nicht_mehr_gebraucht(self, monkeypatch):
+        from strukturoptimierer.postprocess import fertigstellen
+
+        a = aufgabe(fest=True)
+        zone = trimesh.creation.box(extents=(3.0, 8.0, 8.0))
+        zone.apply_translation([1.5, 4.0, 4.0])
+        eingerueckt = trimesh.creation.box(extents=(2.9, 7.9, 7.9))
+        eingerueckt.apply_translation([1.5, 4.0, 4.0])
+
+        def nie(*_a, **_k):
+            raise AssertionError("zonennetz darf nicht aufgerufen werden")
+
+        monkeypatch.setattr(fertigstellen, "zonennetz", nie)
+        ergebnis = fertiges_netz(
+            verlaufendes_feld(a), a, self._kasten(a), zonen_exakt=(zone, eingerueckt)
+        )
+        if not ergebnis.boolean:
+            pytest.skip(f"keine boolesche Maschine: {ergebnis.warnungen}")
+        im_ring = trimesh.boolean.intersection([ergebnis.netz, zone], engine="manifold").volume
+        assert im_ring / zone.volume > 0.99
+
+    def test_ohne_exakte_zonen_bleibt_es_wie_vorher(self):
+        a = aufgabe(fest=True)
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, self._kasten(a))
+        assert ergebnis.netz is not None

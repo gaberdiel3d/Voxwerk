@@ -9115,3 +9115,19 @@ Nachweis am 0,8-mm-Ergebnis danach: 193 790 Tetraeder, 874 812 Freiheitsgrade, i
 **Wirkung auf die Folgerung zu B2/B3:** Der STL-Weg (Mesh-Boolean) und der STEP-Weg teilen den Anfang (Zonen exakt aus dem STEP, eingerücktes Abziehen); der STEP-Weg bleibt im B-Rep, der STL-Weg tessellierte die exakten Körper und vereinigt als Netz.
 
 **Nicht gemessen [A]:** (1) Zeit und Dateigröße bei feinerem Gitter: bei 0,8 mm liegt das Netz bei etwa 116 000 Dreiecken, also grob das Fünffache (Vernähen und Reparatur wachsen vermutlich stärker als linear); (2) wie ein CAD-Programm die 55-MB-Datei mit 20 000 Flächen lädt (Solid Edge, SolidWorks u. a. nicht getestet); (3) Verkleinerung der Datei (Netz vereinfachen, ebene Nachbardreiecke zusammenfassen); (4) andere Auswahlarten und Zonen, die das Bauteil anschneiden (wie bei B2/B3); (5) Wirkung auf den Nachweis am Netz.
+
+
+## B2/B3/B4 gebaut: exakte CAD-Körper und STEP-Export (08.11.2026)
+
+**Gebaut** (Nutzer, 08.11.2026: alle geschützten Bereiche und Offset-Körper kommen als exakte CAD-Körper zurück, in der **STEP-Ausgabe** wichtigstes Ziel; **STL-Export** vereinigt alles zu **einem** Netzkörper; STEP **nur beim Export**):
+- `postprocess/cad_koerper.py`: `Zonenform` (Hohlzylinder, Quader, auch gedreht und aus dem Offset an einer Fläche), `eingerueckt` (0,05 mm), exakte Zone aus dem STEP (`exakte_zone`: Common), `facettiere` (Sehnenfehler 0,01 mm), `facettierter_koerper` (alle Schalen, `ShapeFix_Shape`), `zonen_fuer_netz` (STL-Weg) und `exportiere_step` (STEP-Weg: Netz minus eingerückte Zonen, facettierter B-Rep, Fuse mit den exakten Zonen, Common mit dem exakten Original, STEP schreiben).
+- **STL-Weg im Lauf:** `fertiges_netz(..., zonen_exakt=)` und `setze_cad_wieder_ein(..., ausgespart=, geschuetzt_zugeschnitten=)`; bei STEP-Bauteil mit geschützten Bereichen setzt der Lauf die exakten Zonen statt der Voxelzonen ein (`projekt._exakte_zonen`), sonst oder bei Fehler Voxelzonen mit Warnung im Bericht.
+- Der Lauf schreibt `ergebnis_optimiert.stl` (B1) und `export_info.json` (Bauteil, Lage, Drehung, Zonen; in sich vollständig).
+- **Export:** `step_export.exportiere_ergebnis_step`, CLI `export-step ORDNER [--ziel DATEI]`, Menüpunkt „Ergebnis als STEP exportieren ..." (eigener Faden, nur mit Netz und Angaben).
+- Tests: `tests/test_cad_koerper.py` (23), `tests/test_step_export.py` (7, ganzer Weg), Erweiterungen in `test_postprocess_boolean.py`, `test_fertigstellen.py`, `test_ui_fenster.py`.
+
+**Gemessen am Produktlauf** (`test1_kragarm.yaml`, 2 mm, 40 Iterationen, ohne Nachweis): Die drei Zonen kommen exakt (1885,0 / 1885,0 / 4241,2 mm³), Netz 109 703,8 mm³; der Export brauchte **43 s** (facettierter Körper 17,7 s, Vereinigen und Schneiden 17,4 s), 19 933 Flächen, **54,7 MB**, Volumen 109 672,0 mm³ (0,03 % unter dem Netz, Sehnenfehler), Körper gültig, aus der Datei wieder lesbar.
+
+**[A], nicht gemessen:** Zonen, die das Bauteil anschneiden (Schnitt im Test mit Quader, am Produkt nicht); Offset-Quader aus der Oberfläche (gedrehter Quader nur im Test); feines Gitter (Zeit und Größe wachsen mit der Dreieckszahl, bei 0,8 mm etwa das Fünffache der Dreiecke); Laden der 55-MB-Datei in einem CAD-Programm (Nutzer soll `ergebnis.step` öffnen); Verkleinern der Datei; Nachweis am Netz mit exakten Zonen; STL-Bauteile haben keine exakten Körper und bleiben bei den Voxelzonen; Zonen ohne Überlappung mit dem Bauteil werden gemeldet und übersprungen.
+
+**Durchsicht:** Analyse: Die Voxelzonen füllten bei 2 mm nur 88,5 bis 92,6 % der Zone, das ist jetzt behoben (STEP-Bauteile). Aufräumen: Spikes `b2_offsetkoerper.py` und `b4_step_ausgabe.py` bleiben als Messgrundlage; `zonennetz` bleibt für STL-Bauteile. Optimierung: nicht gemessen nötig. Richtigkeit: 2966 Tests grün, 1 übersprungen, ruff sauber.

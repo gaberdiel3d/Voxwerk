@@ -129,6 +129,14 @@ def oberflaeche(args) -> int:
     return starte(pfad)
 
 
+def export_step(args) -> int:
+    """Schreibt das Ergebnis eines Laufs als STEP (exakte Zonen, exakte Außenflächen)."""
+    from strukturoptimierer.step_export import exportiere_ergebnis_step
+
+    exportiere_ergebnis_step(args.ergebnisordner, args.ziel, melde=print)
+    return 0
+
+
 def ausrichtung(args) -> int:
     """Die Kurzrechnung: welche der genannten Druckrichtungen traegt am besten.
 
@@ -264,6 +272,19 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         help="die genannten Druckrichtungen kurz durchrechnen und eine vorschlagen",
     )
     a.set_defaults(fkt=ausrichtung)
+
+    e = unter.add_parser(
+        "export-step",
+        help="das Ergebnis eines Laufs als STEP schreiben (exakte Zonen und Außenflächen)",
+    )
+    e.add_argument("ergebnisordner", help="der Ordner eines abgeschlossenen Laufs")
+    e.add_argument(
+        "--ziel",
+        default=None,
+        metavar="DATEI",
+        help="die STEP-Datei; ohne Angabe 'ergebnis.step' im Ergebnisordner",
+    )
+    e.set_defaults(fkt=export_step)
 
     o = unter.add_parser("oberflaeche", help="die Oberfläche oeffnen")
     o.add_argument(

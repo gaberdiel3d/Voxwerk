@@ -57,7 +57,9 @@ def _rechne(aufruf, was: str):
         raise
 
 
-def setze_cad_wieder_ein(netz, cad_koerper, geschuetzt=None):
+def setze_cad_wieder_ein(
+    netz, cad_koerper, geschuetzt=None, *, ausgespart=None, geschuetzt_zugeschnitten=False
+):
     """Setzt Bohrungen, Aussparungen und Aussenkanten aus dem CAD wieder ein.
 
     Args:
@@ -65,6 +67,13 @@ def setze_cad_wieder_ein(netz, cad_koerper, geschuetzt=None):
         cad_koerper: Der unveraenderte Bauteilkoerper aus dem CAD.
         geschuetzt: Die geschuetzten Bereiche als Koerper. Ohne Angabe
             entfaellt der Vereinigungsschritt.
+        ausgespart: Die um eine Einrueckung verkleinerten geschuetzten Bereiche;
+            sie werden **vor** dem Vereinigen vom Netz abgezogen, damit die
+            Flaechen des exakten Koerpers nicht auf denen des Netzes liegen
+            (`postprocess/cad_koerper.py`).
+        geschuetzt_zugeschnitten: Wahr, wenn `geschuetzt` schon aus dem CAD
+            ausgeschnitten ist (exakte Zonen); dann entfaellt der Schnitt mit
+            dem facettierten CAD-Koerper, der an Bohrungen Splitter erzeugte.
 
     Returns:
         Das fertige Netz. Seine Masse ist die des Bauteils -- das Konzept
@@ -79,12 +88,21 @@ def setze_cad_wieder_ein(netz, cad_koerper, geschuetzt=None):
     _pruefe_geschlossen(cad_koerper, "Der CAD-Körper")
 
     ergebnis = netz
+    if ausgespart is not None:
+        _pruefe_geschlossen(ausgespart, "Der ausgesparte Bereich")
+        ergebnis = _rechne(
+            lambda: ergebnis.difference(ausgespart),
+            "das Aussparen der geschützten Bereiche",
+        )
     if geschuetzt is not None:
         _pruefe_geschlossen(geschuetzt, "Der geschützte Bereich")
-        kern = _rechne(
-            lambda: cad_koerper.intersection(geschuetzt),
-            "das Zuschneiden der geschützten Bereiche",
-        )
+        if geschuetzt_zugeschnitten:
+            kern = geschuetzt
+        else:
+            kern = _rechne(
+                lambda: cad_koerper.intersection(geschuetzt),
+                "das Zuschneiden der geschützten Bereiche",
+            )
         if kern is not None and len(kern.faces) > 0:
             ergebnis = _rechne(
                 lambda: ergebnis.union(kern),

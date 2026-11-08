@@ -142,6 +142,43 @@ class TestSetzeCadWiederEin:
             setze_cad_wieder_ein(daneben, cad)
 
 
+class TestExakteZonen:
+    """Zonen als Netz aus exakten Koerpern: abgezogen, vereinigt, nicht noch einmal geschnitten."""
+
+    def _zone(self, radius: float) -> trimesh.Trimesh:
+        zone = trimesh.creation.cylinder(radius=radius, height=HOEHE, sections=128)
+        return zone.difference(trimesh.creation.cylinder(radius=LOCH_RADIUS, height=2 * HOEHE))
+
+    def test_die_ausgesparte_zone_wird_vor_dem_vereinigen_abgezogen(self):
+        netz = grobes_ergebnis()
+        zone = self._zone(3.5)
+        eingerueckt = self._zone(3.45)
+        ergebnis = setze_cad_wieder_ein(
+            netz, cad_koerper(), zone, ausgespart=eingerueckt, geschuetzt_zugeschnitten=True
+        )
+        assert ergebnis.is_watertight
+        # Die Zone ist komplett da: Volumen des Ringes im Ergebnis ueber 99,5 Prozent.
+        im_ring = trimesh.boolean.intersection([ergebnis, zone], engine="manifold").volume
+        assert im_ring / zone.volume > 0.995
+
+    def test_ohne_zuschnitt_wird_die_zone_noch_einmal_geschnitten(self):
+        # Die Voreinstellung bleibt wie vor den exakten Zonen.
+        zone = self._zone(3.5)
+        a = setze_cad_wieder_ein(grobes_ergebnis(), cad_koerper(), zone)
+        b = setze_cad_wieder_ein(
+            grobes_ergebnis(), cad_koerper(), zone, geschuetzt_zugeschnitten=False
+        )
+        assert a.volume == pytest.approx(b.volume, rel=1e-9)
+
+    def test_ein_offenes_ausgespartes_netz_wird_gemeldet(self):
+        offen = trimesh.creation.box(extents=(1, 1, 1))
+        offen.faces = offen.faces[:-2]
+        with pytest.raises(ValueError, match="nicht wasserdicht"):
+            setze_cad_wieder_ein(
+                grobes_ergebnis(), cad_koerper(), self._zone(3.5), ausgespart=offen
+            )
+
+
 class TestFehlendeMaschine:
     def test_klare_meldung_wenn_keine_boolesche_maschine_da_ist(self, monkeypatch):
         import strukturoptimierer.postprocess.boolean as modul

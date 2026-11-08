@@ -93,3 +93,34 @@ class Laufwerk(QtCore.QThread):
             self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}")
             return
         self.fertig.emit(int(code), str(self._ausgabe))
+
+
+class StepWerk(QtCore.QThread):
+    """Schreibt das Ergebnis als STEP (`step_export.exportiere_ergebnis_step`).
+
+    Dauert etwa eine Minute bei 24.000 Dreiecken und länger bei feinerem
+    Gitter; im Faden der Oberfläche würde das Fenster einfrieren.
+    """
+
+    meldung = QtCore.Signal(str)
+    fertig = QtCore.Signal(str)
+    """Der Pfad der geschriebenen Datei."""
+
+    gescheitert = QtCore.Signal(str)
+
+    def __init__(
+        self, ergebnisordner: Path, ziel: Path, parent: QtCore.QObject | None = None
+    ) -> None:
+        super().__init__(parent)
+        self._ordner = Path(ergebnisordner)
+        self._ziel = Path(ziel)
+
+    def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
+        from strukturoptimierer.step_export import exportiere_ergebnis_step
+
+        try:
+            datei = exportiere_ergebnis_step(self._ordner, self._ziel, melde=self.meldung.emit)
+        except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
+            self.gescheitert.emit(f"{type(fehler).__name__}: {fehler}")
+            return
+        self.fertig.emit(str(datei))

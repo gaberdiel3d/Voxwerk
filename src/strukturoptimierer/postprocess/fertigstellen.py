@@ -103,6 +103,7 @@ def fertiges_netz(
     cad_netz=None,
     *,
     glaettungsschritte: int = GLAETTUNGSSCHRITTE,
+    zonen_exakt=None,
     melde=None,
 ) -> Fertigstellung:
     """Dichtefeld -> Schwellenkorrektur -> Netz -> CAD-Boolean.
@@ -114,6 +115,9 @@ def fertiges_netz(
             entfällt der Boolean -- dann ist das Ergebnis das geglättete
             Netz, und eine Warnung sagt es.
         glaettungsschritte: Durchgereicht an `zu_netz`.
+        zonen_exakt: ``(geschuetzt, ausgespart)`` aus
+            `cad_koerper.zonen_fuer_netz` -- die geschuetzten Bereiche als exakte
+            Koerper aus dem STEP. Ohne Angabe werden die Voxelzonen eingesetzt.
         melde: Für Zwischenstände; `None` schweigt.
 
     Returns:
@@ -151,7 +155,16 @@ def fertiges_netz(
         )
     else:
         try:
-            netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
+            if zonen_exakt is not None:
+                netz = setze_cad_wieder_ein(
+                    netz,
+                    cad_netz,
+                    zonen_exakt[0],
+                    ausgespart=zonen_exakt[1],
+                    geschuetzt_zugeschnitten=True,
+                )
+            else:
+                netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
             boolean = True
             sag(f"  CAD-Geometrie eingesetzt, Netzvolumen {netz.volume:.1f} mm^3")
         except (BooleanFehlt, ValueError) as fehler:

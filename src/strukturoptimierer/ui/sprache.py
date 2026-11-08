@@ -219,6 +219,10 @@ KATALOG: dict[str, str] = {
     "Optimierter Körper": "Optimized body",
     "Ergebnis &exportieren ...": "&Export result ...",
     "Ergebnis exportieren": "Export result",
+    "Ergebnis als &STEP exportieren ...": "Export result as &STEP ...",
+    "Ergebnis als STEP exportieren": "Export result as STEP",
+    "STEP-Export läuft ...": "STEP export running ...",
+    "Der STEP-Export ist gescheitert.": "The STEP export failed.",
     "Ergebnis geschrieben": "result written",
     "Erzeugt am": "Created on",
     (

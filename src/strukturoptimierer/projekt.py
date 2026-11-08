@@ -73,6 +73,7 @@ from strukturoptimierer.report import (
     kopiere_markerdateien,
     schreibe_bericht,
     schreibe_dichtefeld,
+    schreibe_export_info,
     schreibe_stl,
 )
 from strukturoptimierer.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
@@ -352,6 +353,43 @@ def _fortschritt_mit_hochrechnung(aufgabe, konstanten, ab, melde, je_iteration):
 
 #: Woran ein Ordner als "da liegt schon ein Lauf" erkannt wird.
 SPUREN: tuple[str, ...] = (BERICHT_HTML, ERGEBNIS_STL, DICHTEFELD_NPZ, CHECKPOINT_NPZ)
+
+
+def _exakte_zonen(konfiguration, aufbau, melde):
+    """Die geschuetzten Bereiche als exakte Koerper aus dem STEP -- oder ``None``.
+
+    Nur bei einem STEP-Bauteil mit geschuetzten Bereichen. Scheitert etwas,
+    bleibt es bei den Voxelzonen, und eine Warnung sagt es (Bericht).
+
+    Returns:
+        ``((geschuetzt, ausgespart) oder None, Warnungen)``
+    """
+    from strukturoptimierer.postprocess.cad_koerper import (
+        formen_aus_konfiguration,
+        lies_step_koerper,
+        zonen_fuer_netz,
+    )
+
+    if not konfiguration.geschuetzt:
+        return None, []
+    if konfiguration.bauraum_datei.suffix.lower() not in (".step", ".stp"):
+        return None, [
+            "Das Bauteil ist kein STEP; die geschützten Bereiche kommen aus den Voxeln "
+            "zurück (Treppenkanten), nicht als exakte CAD-Körper."
+        ]
+    try:
+        cad = lies_step_koerper(konfiguration.bauraum_datei)
+        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(
+            cad, formen_aus_konfiguration(konfiguration), aufbau.system, melde
+        )
+    except (RuntimeError, ValueError, OSError) as fehler:
+        return None, [
+            "Die geschützten Bereiche konnten nicht als exakte CAD-Körper eingesetzt werden; "
+            f"sie kommen aus den Voxeln zurück. Grund: {fehler}"
+        ]
+    if geschuetzt is None:
+        return None, warnungen
+    return (geschuetzt, ausgespart), warnungen
 
 
 def _pruefe_frei(ziel: Path) -> None:
@@ -705,10 +743,13 @@ def rechne_projekt(
     warnungen.extend(zulaessig.warnungen)
     if umschaltung is not None and not umschaltung.umgeschaltet and umschalttext is not None:
         warnungen.append(umschalttext)
+    zonen_exakt, zonenwarnungen = _exakte_zonen(konfiguration, aufbau, melde)
+    warnungen.extend(zonenwarnungen)
     fertig = fertiges_netz(
         ergebnis.dichte,
         aufgabe,
         aufbau.system.netz_hin(aufbau.geometrie.netz),
+        zonen_exakt=zonen_exakt,
         melde=melde,
     )
     netz = fertig.netz
@@ -716,6 +757,7 @@ def rechne_projekt(
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)
+    schreibe_export_info(ziel, konfiguration, aufbau.system)
 
     # **Erreicht die Aufgabe das fertige Netz noch?** Gemessen am Testteil:
     # Ohne geschuetzte Zonen lagen Lager und Kraft 2,18 und 2,24 mm neben

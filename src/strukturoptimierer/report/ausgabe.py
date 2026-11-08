@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 
 ERGEBNIS_STL = "ergebnis.stl"
 ERGEBNIS_OPTIMIERT_STL = "ergebnis_optimiert.stl"
+EXPORT_INFO_JSON = "export_info.json"
+"""Was der STEP-Export braucht: Bauteildatei, Lage, Konfiguration (Kopie im Ordner)."""
 """Das optimierte Netz vor dem Einsetzen der CAD-Geometrie; nur wenn der Boolean lief."""
 BERICHT_HTML = "bericht.html"
 # Konzept, "Oberflaeche": Die Pruefansicht "wird mit dem Ergebnis gespeichert".
@@ -268,3 +270,43 @@ def lies_verlauf(pfad: Path | str) -> list[dict]:
                 f"Zeile {nummer} von '{quelle.name}' ist kein gültiges JSON: {fehler}"
             ) from fehler
     return zeilen
+
+
+def schreibe_export_info(ziel: Path | str, konfiguration: Konfiguration, system) -> Path:
+    """Legt ab, womit das Ergebnis entstand, damit der STEP-Export es wiederfindet.
+
+    Das Netz im Ergebnisordner liegt im Druckkoordinatensystem **einer**
+    Bauteillage. Die Datei ist **in sich vollständig**: Bauteildatei (absoluter
+    Pfad), Drehung und Bettpunkt der Lage und die geschützten Bereiche, alles im
+    CAD-System. Der Export muss die Konfiguration nicht noch einmal lesen
+    (ihre Pfade gelten vom Ordner der Konfiguration aus, nicht vom
+    Ergebnisordner).
+    """
+    import json
+
+    pfad = Path(ziel) / EXPORT_INFO_JSON
+    daten = {
+        "bauraum": str(Path(konfiguration.bauraum_datei).resolve()),
+        "lage": system.name,
+        "drehmatrix": np.asarray(system.drehmatrix).tolist(),
+        "bettpunkt_cad_mm": np.asarray(system.bettpunkt_cad_mm).tolist(),
+        "geschuetzt": [
+            {"name": g.name, "art": g.auswahl.art, "werte": _jsonfaehig(g.auswahl.werte)}
+            for g in konfiguration.geschuetzt
+        ],
+    }
+    pfad.write_text(json.dumps(daten, indent=2, ensure_ascii=False), encoding="utf-8")
+    return pfad
+
+
+def _jsonfaehig(wert):
+    """Zahlenfelder und Zahlen aus NumPy in Listen und Python-Zahlen."""
+    if isinstance(wert, dict):
+        return {k: _jsonfaehig(v) for k, v in wert.items()}
+    if isinstance(wert, np.ndarray):
+        return wert.tolist()
+    if isinstance(wert, list | tuple):
+        return [_jsonfaehig(v) for v in wert]
+    if isinstance(wert, np.generic):
+        return wert.item()
+    return wert
