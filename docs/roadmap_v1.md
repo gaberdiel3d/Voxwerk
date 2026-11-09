@@ -41,7 +41,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 - ~~Voxelschieber: Obergrenze aufheben mit Hinweis~~ erledigt 09.11.2026 (bis 2,0 mm).
 - ~~Projekt zeigt das letzte Ergebnis beim Öffnen~~ erledigt 09.11.2026.
 - ~~Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten~~ erledigt 09.11.2026.
-- Druckausrichtung: Stützbedarf bei „Support aus" anders werten oder nicht werten.
+- ~~Druckausrichtung: Stützbedarf bei Support aus~~ erledigt 09.11.2026 (zählt nicht mehr).
 - Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm: nicht reproduzierbar; dabei ein anderer, reproduzierbarer Fehler gefunden und behoben (09.11.2026, Vergröberung öffnete das Netz).
 
 ## 4a. Projektdatei wie eine 3MF und Bibliotheken (Wunsch des Nutzers, 08.11.2026)
