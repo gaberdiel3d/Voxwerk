@@ -38,7 +38,6 @@ Bauteils, und die hat kein Test im Haus.
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 
 from PySide6 import QtCore
 
@@ -149,11 +148,3 @@ def zeitzeile(punkte, aufgabe, iterationen: int, h_mm: float | None = None) -> s
     if s.warnungen:
         text += f"\n{s.warnungen[0]}"
     return text
-
-
-def ordner_der_profile(pfad: Path | None) -> Path | None:
-    """Wo die Materialprofile liegen -- fuer das Nachbauen der Aufgabe."""
-    if pfad is None:
-        return None
-    neben = Path(pfad).parent / "materials"
-    return neben if neben.is_dir() else None

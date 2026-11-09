@@ -81,3 +81,36 @@ Löschen: Einige sind Teile geplanter Funktionen (etwa das Wiedereinlesen von Ve
 2. Spikes A löschen, B nach Prüfung der Tests, C und D nach `spikes/verworfen/` oder löschen.
 3. `src` (E) nur mit Tests, kleine Commits.
 4. Je Schritt `python -m pytest` und `ruff check` grün, nicht parallel zu Zeitmessungen.
+
+## Stand der Ausführung (09.11.2026, nach Freigabe „alles was nicht mehr gebraucht wird kann weg")
+
+**Korrektur der Liste oben.** Gruppe A war falsch begründet: Ich hatte nur `spikes/*.py` durchsucht, nicht
+`spikes/archiv/` und nicht die Docstrings in `src`. Drei der acht Spikes wurden von archivierten Spikes
+importiert, einer wird in `src/.../tetfunktionale.py` zitiert. Gelöscht wurde deshalb nach einer neuen, vollständigen
+Suche (Dokumente, `src`, Tests, alle Spikes einschließlich Archiv; wiederholt, bis nichts mehr ohne Verweis
+dastand).
+
+**Erledigt:**
+- 14 Spikes entfernt (je null Verweise): `spikes/archiv/` `abbruchkriterium`, `m8_dreid_markierung`,
+  `m8_kalibrieren`, `m8_lauf_aus_dem_fenster`, `m8_materialmaske`, `mtop_hybrid`, `nachweis_im_lauf`,
+  `netgen_vergleich`, `stufen_diagnose`, `tet_kreuzbewertung`, `tet_profil`; und `spikes/` `abbruch_schwelle`,
+  `tet_vergleich_lauf`, `iterationsbudget` (nur von den archivierten abhängig). Wiederherstellbar über Git.
+- `ordner_der_profile` in `ui/qt/kalibrieren.py` entfernt (keine Verwendung).
+
+**Bewusst nicht angefasst (mit Grund):**
+- B: Die vier Spikes `m2_mbb`, `m2_mindestgroesse`, `m8_markieren`, `m8_zylinderfit` werden von
+  Abnahmetests und Fenstertests importiert; ohne sie schlagen diese fehl.
+- C und D (Gmsh, Mehrgitter, Brückenfassungen, Mindestgröße): Ihre Zahlen stehen im Arbeitsstand
+  („Spikes, die ihre Frage beantwortet haben, bleiben als Reproduktionsmessung, wenn ihr Befund zitiert wird").
+- `arbeitsstand.md` und `befunde.md` nicht geteilt: 65 Verweise aus 23 Quelldateien zeigen auf Überschriften
+  darin; beim Auslagern zeigten sie ins Leere.
+- Die vierzehn Namen in `src`, die nur Tests oder Spikes nutzen (Abschnitt E): bleiben, weil einige Teile
+  geplanter Funktionen sind.
+- `vorschlag_projekt.md`, `vorschlag_wandbreite.md`, `vorschlag_cad_offsetkoerper.md`: werden von Quelltexten
+  und Dokumenten verlinkt; ein Verschieben nach `docs/archiv/` bräuchte erst die Pfade im Code. Offen.
+
+**Wartet auf die Entscheidung des Nutzers:** 89 Einträge in `ergebnisse/` (293 MB, nicht in Git, also
+unwiederbringlich), die kein Dokument, kein Test und kein Skript beim Namen nennt, keiner jünger als der 07.11.
+Die Liste steht in `docs/aufraeumen_ergebnisse_loeschliste.txt`. Die Löschung wurde vom Sicherheitssystem der
+Arbeitsumgebung blockiert und nicht umgangen. Vorsicht: Skripte könnten Dateinamen aus Teilen zusammensetzen
+(zum Beispiel `hybrid_<a>_<b>_fein_checkpoint.npz`); die Namenssuche würde das nicht sehen.
