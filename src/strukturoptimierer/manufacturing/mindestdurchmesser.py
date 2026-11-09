@@ -23,6 +23,7 @@ vollflaechig und liefert kein brauchbares Polygon.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -286,6 +287,15 @@ class Duennebefund:
     schnitt_flaeche_mm2: float
     min_durchmesser_mm: float
     mindestflaeche_mm2: float
+    stellen_geschuetzt: tuple[DuenneStelle, ...] = ()
+    """Dünne Stellen **in geschützten Zonen**: vom Nutzer so gewählt, nicht vom
+    Optimierer geformt. Sie zählen nicht zu `stellen`, `anteil` und `in_ordnung`,
+    stehen aber im Bericht."""
+
+    @property
+    def flaeche_geschuetzt_mm2(self) -> float:
+        """Dünne Fläche in geschützten Zonen, über alle Schichten summiert."""
+        return sum(s.flaeche_mm2 for s in self.stellen_geschuetzt)
 
     @property
     def in_ordnung(self) -> bool:
@@ -313,6 +323,7 @@ def finde_duenne_stellen(
     schichthoehe_mm: float,
     min_durchmesser_mm: float,
     mindestflaeche_mm2: float | None = None,
+    geschuetzt: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> Duennebefund:
     """Sucht je Schicht die Gebiete, die duenner sind als der Mindestdurchmesser.
 
@@ -340,6 +351,10 @@ def finde_duenne_stellen(
         mindestflaeche_mm2: Ab welcher Flaeche eine Stelle gemeldet wird. Ohne
             Angabe der Rest eines ganzen rechtwinkligen Endes,
             `4 * (1 - pi/4) * R^2` -- siehe `ECKENREST_ANTEIL`.
+        geschuetzt: Optional. Nimmt Punkte `(n, 3)` in mm (Druckkoordinaten) und
+            gibt je Punkt zurueck, ob er in einer geschuetzten Zone liegt. Dort
+            gefundene Stellen kommen in `stellen_geschuetzt` und zaehlen nicht
+            als Mangel.
 
     Returns:
         Der Befund: die Stellen, groesste zuerst, dazu die geschnittene Flaeche
@@ -374,6 +389,7 @@ def finde_duenne_stellen(
     unten, oben = float(netz.bounds[0][2]), float(netz.bounds[1][2])
     anzahl = max(1, int(math.floor((oben - unten) / schichthoehe_mm)))
     stellen: list[DuenneStelle] = []
+    stellen_gesch: list[DuenneStelle] = []
     geschnitten = 0.0
     schichten = 0
 
@@ -398,14 +414,18 @@ def finde_duenne_stellen(
                     continue
                 mitte = teil.representative_point()
                 ort = nach_3d @ _np.array([mitte.x, mitte.y, 0.0, 1.0])
-                stellen.append(
-                    DuenneStelle(
-                        schicht=i,
-                        z_mm=z,
-                        flaeche_mm2=float(teil.area),
-                        ort_mm=(float(ort[0]), float(ort[1]), float(ort[2])),
-                    )
+                stelle = DuenneStelle(
+                    schicht=i,
+                    z_mm=z,
+                    flaeche_mm2=float(teil.area),
+                    ort_mm=(float(ort[0]), float(ort[1]), float(ort[2])),
                 )
+                if geschuetzt is not None and bool(
+                    geschuetzt(_np.array([stelle.ort_mm], dtype=_np.float64))[0]
+                ):
+                    stellen_gesch.append(stelle)
+                else:
+                    stellen.append(stelle)
         schichten += int(getroffen)
 
     return Duennebefund(
@@ -414,4 +434,5 @@ def finde_duenne_stellen(
         schnitt_flaeche_mm2=geschnitten,
         min_durchmesser_mm=float(min_durchmesser_mm),
         mindestflaeche_mm2=grenze,
+        stellen_geschuetzt=tuple(sorted(stellen_gesch, key=lambda t: -t.flaeche_mm2)),
     )

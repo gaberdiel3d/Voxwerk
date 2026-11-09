@@ -874,3 +874,23 @@ class TestAbschnittFestigkeitMitVorschlag:
             .zeilen
         }
         assert "verworfener Lauf" not in zeilen
+
+
+class TestDuenneGeschuetztImBericht:
+    def test_geschuetzte_stellen_stehen_getrennt_und_zaehlen_nicht(self):
+        from strukturoptimierer.manufacturing import DuenneStelle, Duennebefund
+
+        stelle = DuenneStelle(schicht=1, z_mm=0.2, flaeche_mm2=5.0, ort_mm=(0.0, 0.0, 0.2))
+        befund = Duennebefund(
+            stellen=(),
+            schichten=4,
+            schnitt_flaeche_mm2=1000.0,
+            min_durchmesser_mm=3.0,
+            mindestflaeche_mm2=0.48,
+            stellen_geschuetzt=(stelle,),
+        )
+        bericht = baue_bericht(duennebefund=befund, mindestdurchmesser_mm=3.0)
+        zeilen = {z.name: z for z in bericht.abschnitt("Fertigung").zeilen}
+        assert zeilen["zu dünne Fläche"].wert == "0,00 %"
+        assert zeilen["dünn, aber geschützt"].wert == "1"
+        assert "nicht als Mangel" in zeilen["dünn, aber geschützt"].anmerkung

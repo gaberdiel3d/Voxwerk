@@ -24,6 +24,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
+
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
     datei_hash,
@@ -353,6 +355,41 @@ def _fortschritt_mit_hochrechnung(aufgabe, konstanten, ab, melde, je_iteration):
 
 #: Woran ein Ordner als "da liegt schon ein Lauf" erkannt wird.
 SPUREN: tuple[str, ...] = (BERICHT_HTML, ERGEBNIS_STL, DICHTEFELD_NPZ, CHECKPOINT_NPZ)
+
+
+def geschuetzt_test(aufgabe) -> Callable[[np.ndarray], np.ndarray] | None:
+    """Ein Test "liegt der Punkt in einer geschuetzten Zone?" fuer die Duennmessung.
+
+    Die Zone ist die der festen Voxel, **um eine Voxelkante erweitert**: Das Netz
+    liegt nach Glaettung und Schnitt nicht genau auf dem Voxelraster, ein duenner
+    Rand an der Zone gehoert noch zu ihr. [A] -- die eine Kante ist gewaehlt, nicht
+    gemessen. Ohne feste Voxel gibt es keinen Test (``None``).
+    """
+    from scipy.ndimage import binary_dilation
+
+    zonen, gitter = aufgabe.zonen, aufgabe.gitter
+    if not bool(zonen.fest.any()):
+        return None
+    feld = np.asarray(zonen.fest, dtype=bool).reshape(gitter.nelz, gitter.nely, gitter.nelx)
+    feld = binary_dilation(feld, structure=np.ones((3, 3, 3), dtype=bool))
+    ursprung = np.asarray(gitter.ursprung_mm, dtype=np.float64)
+
+    def test(punkte: np.ndarray) -> np.ndarray:
+        idx = np.floor((np.asarray(punkte, dtype=np.float64) - ursprung) / gitter.h_mm).astype(int)
+        drin = (
+            (idx[:, 0] >= 0)
+            & (idx[:, 0] < gitter.nelx)
+            & (idx[:, 1] >= 0)
+            & (idx[:, 1] < gitter.nely)
+            & (idx[:, 2] >= 0)
+            & (idx[:, 2] < gitter.nelz)
+        )
+        aus = np.zeros(len(idx), dtype=bool)
+        i = idx[drin]
+        aus[drin] = feld[i[:, 2], i[:, 1], i[:, 0]]
+        return aus
+
+    return test
 
 
 def _exakte_zonen(konfiguration, aufbau, melde):
@@ -901,6 +938,7 @@ def rechne_projekt(
         netz,
         schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
         min_durchmesser_mm=gefordert,
+        geschuetzt=geschuetzt_test(aufgabe),
     )
     mindestmessung = miss_am_netz(
         netz,
@@ -1071,6 +1109,11 @@ def rechne_projekt(
             f"{duennebefund.anteil:.2%} der geschnittenen Fläche ist dünner als die "
             f"geforderten {gefordert:.3g} mm ({len(duennebefund.stellen)} Stellen in "
             f"{duennebefund.schichten} Schichten) -- Einzelheiten im Bericht."
+        )
+    if duennebefund.stellen_geschuetzt:
+        melde(
+            f"Zusätzlich {len(duennebefund.stellen_geschuetzt)} dünne Stellen in geschützten "
+            "Zonen (von dir so gewählt, zählen nicht als Mangel)."
         )
 
     # **Der Lauf ist durch; das Bauteil ist damit nicht geprueft.** Was

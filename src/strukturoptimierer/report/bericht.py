@@ -775,6 +775,15 @@ def baue_bericht(
                 )
             if len(stellen) > 10:
                 fertigung.zeilen.append(Zeile("  ...", f"{len(stellen) - 10} weitere", ""))
+            if duennebefund.stellen_geschuetzt:
+                fertigung.zeilen.append(
+                    Zeile(
+                        "dünn, aber geschützt",
+                        str(len(duennebefund.stellen_geschuetzt)),
+                        f"{_zahl(duennebefund.flaeche_geschuetzt_mm2, 1, 'mm2')} in geschützten "
+                        "Zonen (vom Nutzer gewählt); zählen nicht als Mangel",
+                    )
+                )
 
     bruecken = bericht.abschnitt("Brücken und Überhänge")
     if brueckenbefund is None:
