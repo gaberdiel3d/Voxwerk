@@ -52,6 +52,11 @@ EBENEN_MAX_VERSCHIEBUNG_MM: float = 0.1
 schneiden sich weit weg (gemessen: Verschiebungen von 35 bis 116 mm); solche Gebiete bleiben
 Dreiecke."""
 
+EBENEN_REST_ANTEIL: float = 0.5
+"""Ein Gebiet, das die Toleranz überschreitet, wird am Rand abgetragen. Es bleibt nur, wenn
+mindestens dieser Anteil seiner Fläche übrig bleibt; sonst war es keine Ebene mit einem Saum,
+sondern eine gekrümmte Fläche (Kugel: bleibt ohne Ebene). [A] -- der Anteil ist gewählt."""
+
 EXAKT_MM: float = 1e-9
 """Wie genau die Knoten nach der Projektion in ihrer Ebene liegen müssen."""
 
@@ -87,6 +92,51 @@ fast alle mit Verschiebungen über 0,1 mm; es waren Teile derselben Fläche."""
 def _ebene_der_gruppe(netz, marke: np.ndarray, gruppe: int, toleranz_mm: float):
     ids = np.flatnonzero(marke == gruppe)
     return _ausgleichsebene(netz.vertices[np.unique(netz.faces[ids])])
+
+
+def _beschneide(netz, ids: np.ndarray, toleranz_mm: float, mindestflaeche_mm2: float):
+    """Trägt den Rand eines Gebiets ab, bis seine Knoten in der Toleranz liegen.
+
+    Ein Gebiet hängt über Nachbarwinkel unter dem Grenzwinkel zusammen, auch wenn sich diese
+    Winkel über viele Dreiecke zu einer leichten Krümmung summieren: eine große Ebene mit einem
+    sanft gebogenen Saum. Als Ganzes hält sie die Toleranz nicht, und früher fiel sie
+    komplett heraus (gemessen: 3941 mm² Ebene wegen 0,005 mm). Jetzt fallen die Dreiecke mit
+    Knoten außerhalb der Toleranz weg; der größte zusammenhängende Rest wird neu angepasst.
+
+    Returns:
+        Die Dreiecke des Rests, oder ``None``, wenn nichts Ebenes bleibt (zu wenig Fläche).
+    """
+    ursprung = float(netz.area_faces[ids].sum())
+    for _ in range(25):
+        knoten_ids = np.unique(netz.faces[ids])
+        n, mitte, abw = _ausgleichsebene(netz.vertices[knoten_ids])
+        if abw <= toleranz_mm:
+            return ids
+        abstand = np.zeros(len(netz.vertices))
+        abstand[knoten_ids] = np.abs((netz.vertices[knoten_ids] - mitte) @ n)
+        behalten = ids[abstand[netz.faces[ids]].max(axis=1) <= toleranz_mm]
+        if len(behalten) < 2:
+            return None
+        # größter zusammenhängender Rest (über Kanten)
+        adj = netz.face_adjacency
+        in_rest = np.zeros(len(netz.faces), dtype=bool)
+        in_rest[behalten] = True
+        kante = in_rest[adj[:, 0]] & in_rest[adj[:, 1]]
+        graph = sp.coo_matrix(
+            (np.ones(int(kante.sum())), (adj[kante, 0], adj[kante, 1])),
+            shape=(len(netz.faces), len(netz.faces)),
+        )
+        _, etikett = connected_components(graph, directed=False)
+        zahl = np.bincount(etikett[behalten], weights=netz.area_faces[behalten])
+        bester = int(np.argmax(zahl))
+        neu = behalten[etikett[behalten] == bester]
+        flaeche = float(netz.area_faces[neu].sum())
+        if len(neu) < 2 or flaeche < max(mindestflaeche_mm2, EBENEN_REST_ANTEIL * ursprung):
+            return None
+        if len(neu) == len(ids):
+            return None
+        ids = neu
+    return None
 
 
 def _gleiche_ebenen(netz, regionen: list[np.ndarray], toleranz_mm: float) -> np.ndarray:
@@ -152,9 +202,9 @@ def finde_ebenen(
         ids = np.flatnonzero(etikett == g)
         if float(netz.area_faces[ids].sum()) < 0.25 * mindestflaeche_mm2:
             continue
-        _, _, abw = _ausgleichsebene(netz.vertices[np.unique(netz.faces[ids])])
-        if abw <= toleranz_mm:
-            regionen.append(ids)
+        rest = _beschneide(netz, ids, toleranz_mm, mindestflaeche_mm2)
+        if rest is not None:
+            regionen.append(rest)
     if not regionen:
         return []
     gruppe = _gleiche_ebenen(netz, regionen, toleranz_mm)
@@ -242,6 +292,75 @@ def projiziere_auf_ebenen(
                 faellt.add(min(beteiligt, key=lambda i: flaeche[i]))
         aktiv = [i for i in aktiv if i not in faellt]
     return np.array(knoten, dtype=np.float64, copy=True), [], 0.0
+
+
+def _beruehrungsknoten(netz, dreiecke: np.ndarray) -> list[int]:
+    """Knoten, an denen der Rand des Gebiets sich selbst berührt (mehrere ausgehende Randkanten)."""
+    f = netz.faces[dreiecke]
+    kanten = np.stack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]], axis=1).reshape(-1, 2)
+    vorhanden = {(int(a), int(b)) for a, b in kanten}
+    zaehler: dict[int, int] = {}
+    for a, b in vorhanden:
+        if (b, a) not in vorhanden:
+            zaehler[a] = zaehler.get(a, 0) + 1
+    return sorted(a for a, n in zaehler.items() if n > 1)
+
+
+def entschaerfe(netz, dreiecke: np.ndarray) -> np.ndarray | None:
+    """Nimmt an jedem Berührungsknoten den kleineren Fächer weg, bis der Rand einfach ist.
+
+    Ein Gebiet, dessen Rand sich an einem Knoten berührt, hat keine einfache Randschleife
+    und blieb bisher lauter Dreiecke -- gemessen die größte Ebene eines Ergebnisses (4704 mm²).
+    Am Berührungsknoten stoßen zwei (oder mehr) Fächer aus Dreiecken des Gebiets zusammen;
+    behalten wird der mit der größten Fläche, die übrigen Dreiecke bleiben Dreiecke (sie liegen
+    ohnehin in der Ebene). Danach zählt der größte Zusammenhang.
+
+    Returns:
+        Die Dreiecke des Rests, oder ``None``, wenn nichts übrig bleibt.
+    """
+    ids = np.asarray(dreiecke)
+    adj = netz.face_adjacency
+    for _ in range(50):
+        knoten = _beruehrungsknoten(netz, ids)
+        if not knoten:
+            return ids
+        weg: set[int] = set()
+        for v in knoten:
+            lokal = ids[(netz.faces[ids] == v).any(axis=1)]
+            gruppen: list[set[int]] = []
+            for t in (int(x) for x in lokal):
+                ecken = set(int(x) for x in netz.faces[t]) - {v}
+                treffer = [
+                    g for g in gruppen if any(ecken & set(int(x) for x in netz.faces[u]) for u in g)
+                ]
+                neu = {t}
+                for g in treffer:
+                    neu |= g
+                    gruppen.remove(g)
+                gruppen.append(neu)
+            if len(gruppen) < 2:
+                continue
+            flaechen = [float(netz.area_faces[list(g)].sum()) for g in gruppen]
+            beste = int(np.argmax(flaechen))
+            for i, g in enumerate(gruppen):
+                if i != beste:
+                    weg |= g
+        if not weg:
+            return None
+        rest = np.array([t for t in ids if int(t) not in weg], dtype=ids.dtype)
+        if len(rest) < 2:
+            return None
+        in_rest = np.zeros(len(netz.faces), dtype=bool)
+        in_rest[rest] = True
+        kante = in_rest[adj[:, 0]] & in_rest[adj[:, 1]]
+        graph = sp.coo_matrix(
+            (np.ones(int(kante.sum())), (adj[kante, 0], adj[kante, 1])),
+            shape=(len(netz.faces), len(netz.faces)),
+        )
+        _, etikett = connected_components(graph, directed=False)
+        zahl = np.bincount(etikett[rest], weights=netz.area_faces[rest])
+        ids = rest[etikett[rest] == int(np.argmax(zahl))]
+    return None
 
 
 def randschleifen(netz, dreiecke: np.ndarray) -> list[list[int]] | None:

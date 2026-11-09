@@ -9289,3 +9289,13 @@ Auftrag des Nutzers: „Mache 2 Wände mit 0,45 mm". Umgesetzt als Felder **Wän
 **Folge (gemessen am Test, nicht am Lauf):** Die Rechenuntergrenze 3 x Voxelkante gilt weiter, die größte Voxelkante des Entwurfs sinkt damit von 1,0 mm auf 0,6 mm; neue Entwürfe haben bei gleichem Bauteil mehr Elemente. Der Test zum flachen Teil (`test_entwurf`) nimmt deshalb ein 1,5-mm-Blech statt 5 mm.
 
 **[A], offen:** Die Elementzahl und Rechenzeit eines großen Teils bei 0,6 mm Voxel sind nicht neu gemessen; der Speicherbegrenzer warnt vorher. Die Kachel „Mindestdicke" im Bericht zeigt die Herkunft (2 Wände x 0,45 mm) wie bisher.
+
+## Ebenen: Rand abtragen und Berührungsknoten entschärfen (09.11.2026)
+
+Anlass: Der Nutzer sah in Fusion große Dreiecksfächer, die in einer Ebene liegen und eine Fläche sein sollten. Gemessen an einem Lauf von „Test 1" (0,9 mm Voxel, vereinfacht auf 33.682 Dreiecke): Zwei Ursachen. (1) Ein ebenes Gebiet von 3941 mm² (274 Dreiecke) hing über Nachbarwinkel unter 1 Grad an einem sanft gekrümmten Saum und wich 0,055 mm von seiner Ausgleichsebene ab, 0,005 mm über der Toleranz; das ganze Gebiet fiel heraus. (2) Die größte Ebene (4704 mm², 416 Dreiecke) berührte sich an zwei Knoten und hatte keine einfache Randschleife.
+
+Änderung (`postprocess/ebenen.py`, `cad_koerper.py`): `_beschneide` trägt den Rand ab, bis die Toleranz hält (nur wenn mindestens `EBENEN_REST_ANTEIL` = 0,5 der Fläche bleibt, damit gekrümmte Flächen keine Ebene bekommen); `entschaerfe` nimmt an Berührungsknoten den kleineren Fächer weg. Gemessen: Ebenenanteil der Oberfläche 14.410 auf 17.854 mm² (42 auf 52 %), Volumen des STEP unverändert (139.485 mm³); Lager- und Kraftbohrungen und die Ringe liegen als exakte Zylinder im STEP. Tests: 27 in `test_ebenen.py`, Suite 3174 grün, ruff sauber.
+
+Ebenfalls neu: dünne Stellen in geschützten Zonen werden getrennt ausgewiesen (`Duennebefund.stellen_geschuetzt`, Zeile „dünn, aber geschützt"), gerechnet mit der festen Zone plus einer Voxelkante.
+
+**[A], offen:** `EBENEN_REST_ANTEIL` und die eine Voxelkante Rand der geschützten Zone sind gewählt, nicht gemessen. Ob die Flächen am Punkt des Nutzers jetzt in Fusion eine Fläche sind, ist noch nicht bestätigt (`ergebnisse/step_probe/test1_09mm_ebenen_v3.step`). Die 31 Gebiete, die bei der Projektion herausfallen (Konflikt an Knoten), bleiben Dreiecke.

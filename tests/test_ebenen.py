@@ -284,3 +284,107 @@ class TestKleineGebieteZuerstFallenLassen:
         )
         _, gueltig, _ = projiziere_auf_ebenen(k.vertices, k.faces, [grosse, kleine])
         assert any(e is grosse for e in gueltig)
+
+
+class TestRandBeschneiden:
+    """Eine große Ebene, die an einer Seite sanft in eine Krümmung übergeht.
+
+    Gemessen am Ergebnis von 'Test 1' (09.11.2026): Ein ebenes Gebiet von 3941 mm² hing über
+    Nachbarwinkel unter 1 Grad an einer leicht gekrümmten Fläche und wich insgesamt 0,055 mm von
+    seiner Ausgleichsebene ab -- 0,005 mm über der Toleranz. Das **ganze** Gebiet fiel heraus.
+    Jetzt wird der Rand abgetragen, bis der Rest hält.
+    """
+
+    @staticmethod
+    def _platte_mit_aufbiegung() -> trimesh.Trimesh:
+        """Platte 40 x 40 mm (z = 0), deren rechte 5 mm leicht nach oben biegen (max. 0,2 mm)."""
+        n = 41
+        x, y = np.meshgrid(np.linspace(0.0, 40.0, n), np.linspace(0.0, 40.0, n))
+        z = np.where(x > 35.0, 0.2 * ((x - 35.0) / 5.0) ** 2, 0.0)
+        knoten = np.column_stack([x.ravel(), y.ravel(), z.ravel()])
+        dreiecke = []
+        for j in range(n - 1):
+            for i in range(n - 1):
+                a = j * n + i
+                dreiecke.append([a, a + 1, a + n + 1])
+                dreiecke.append([a, a + n + 1, a + n])
+        return trimesh.Trimesh(knoten, np.array(dreiecke), process=False)
+
+    def test_die_flache_mitte_wird_zur_ebene(self) -> None:
+        platte = self._platte_mit_aufbiegung()
+        ebenen = finde_ebenen(platte, 1.0, 0.05, 10.0)
+        assert len(ebenen) == 1
+        gefunden = float(platte.area_faces[ebenen[0].dreiecke].sum())
+        assert gefunden > 0.8 * float(platte.area_faces.sum())
+
+    def test_die_ebene_haelt_die_toleranz(self) -> None:
+        platte = self._platte_mit_aufbiegung()
+        for e in finde_ebenen(platte, 1.0, 0.05, 10.0):
+            _, _, abw = e.abweichung(platte)
+            assert abw <= 0.05
+
+    def test_eine_wirklich_gekruemmte_flaeche_bleibt_ohne_ebene(self) -> None:
+        kugel = trimesh.creation.icosphere(subdivisions=4, radius=20.0)
+        assert finde_ebenen(kugel, 1.0, 0.05, 5.0) == []
+
+
+class TestEntschaerfeBerührung:
+    """Ein Gebiet, das sich an einem Knoten selbst berührt, hat keine einfache Randschleife.
+
+    Gemessen am Ergebnis von 'Test 1' (09.11.2026): die größte Ebene (4704 mm², 416 Dreiecke)
+    berührte sich an zwei Knoten und blieb deshalb lauter Dreiecke. `entschaerfe` nimmt an
+    jedem solchen Knoten den kleineren Fächer weg; der Rest hat eine Schleife.
+    """
+
+    @staticmethod
+    def _platte_mit_zwei_diagonalen_luecken():
+        n = 8
+        x, y = np.meshgrid(np.arange(n, dtype=float), np.arange(n, dtype=float))
+        knoten = np.column_stack([x.ravel(), y.ravel(), np.zeros(n * n)])
+        dreiecke = []
+        for j in range(n - 1):
+            for i in range(n - 1):
+                if (i, j) in ((3, 3), (4, 4)):  # zwei Zellen, die sich an Knoten (4, 4) berühren
+                    continue
+                a = j * n + i
+                dreiecke.append([a, a + 1, a + n + 1])
+                dreiecke.append([a, a + n + 1, a + n])
+        netz = trimesh.Trimesh(knoten, np.array(dreiecke), process=False)
+        return netz
+
+    def test_ohne_entschaerfen_gibt_es_keine_schleife(self) -> None:
+        netz = self._platte_mit_zwei_diagonalen_luecken()
+        assert randschleifen(netz, np.arange(len(netz.faces))) is None
+
+    def test_danach_gibt_es_eine_aussenschleife(self) -> None:
+        from strukturoptimierer.postprocess.ebenen import entschaerfe
+
+        netz = self._platte_mit_zwei_diagonalen_luecken()
+        ids = entschaerfe(netz, np.arange(len(netz.faces)))
+        assert ids is not None
+        assert randschleifen(netz, ids) is not None
+
+    def test_nur_ein_kleiner_teil_geht_verloren(self) -> None:
+        from strukturoptimierer.postprocess.ebenen import entschaerfe
+
+        netz = self._platte_mit_zwei_diagonalen_luecken()
+        ids = entschaerfe(netz, np.arange(len(netz.faces)))
+        assert len(ids) >= len(netz.faces) - 4
+
+    def test_ein_gebiet_ohne_beruehrung_bleibt_unveraendert(self) -> None:
+        from strukturoptimierer.postprocess.ebenen import entschaerfe
+
+        k = _kiste()
+        ids = np.arange(len(k.faces))
+        rest = entschaerfe(k, ids)
+        assert np.array_equal(np.sort(rest), ids)
+
+    def test_ebenen_fuer_koerper_nimmt_das_entschaerfte_gebiet(self) -> None:
+        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
+
+        netz = self._platte_mit_zwei_diagonalen_luecken()
+        _, liste = ebenen_fuer_koerper(np.asarray(netz.vertices), netz, mindestflaeche_mm2=1.0)
+        assert len(liste) == 1
+        ebene, schleifen = liste[0]
+        assert len(ebene.dreiecke) >= len(netz.faces) - 4
+        assert len(schleifen) >= 1

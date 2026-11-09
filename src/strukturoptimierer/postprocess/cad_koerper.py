@@ -306,6 +306,8 @@ def ebenen_fuer_koerper(knoten: np.ndarray, netz, mindestflaeche_mm2: float | No
     import trimesh
 
     from strukturoptimierer.postprocess.ebenen import (
+        Ebene,
+        entschaerfe,
         finde_ebenen,
         projiziere_auf_ebenen,
         randschleifen,
@@ -321,6 +323,13 @@ def ebenen_fuer_koerper(knoten: np.ndarray, netz, mindestflaeche_mm2: float | No
     ergebnis = []
     for e in gueltig:
         schleifen = randschleifen(projiziert, e.dreiecke)
+        if schleifen is None:
+            # Berührt sich der Rand an einem Knoten, fallen die kleineren Fächer dort weg
+            # (`entschaerfe`); gemessen war das die größte Ebene eines Ergebnisses.
+            rest = entschaerfe(projiziert, e.dreiecke)
+            if rest is not None:
+                e = Ebene(rest, e.normale, e.punkt)
+                schleifen = randschleifen(projiziert, rest)
         if schleifen is not None:
             ergebnis.append((e, schleifen))
     # Gebiete ohne Schleife haben ihre Knoten trotzdem verschoben (um höchstens die Toleranz);

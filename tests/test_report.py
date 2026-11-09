@@ -878,7 +878,7 @@ class TestAbschnittFestigkeitMitVorschlag:
 
 class TestDuenneGeschuetztImBericht:
     def test_geschuetzte_stellen_stehen_getrennt_und_zaehlen_nicht(self):
-        from strukturoptimierer.manufacturing import DuenneStelle, Duennebefund
+        from strukturoptimierer.manufacturing import Duennebefund, DuenneStelle
 
         stelle = DuenneStelle(schicht=1, z_mm=0.2, flaeche_mm2=5.0, ort_mm=(0.0, 0.0, 0.2))
         befund = Duennebefund(
