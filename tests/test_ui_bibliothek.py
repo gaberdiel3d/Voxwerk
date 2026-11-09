@@ -181,7 +181,7 @@ class TestOptimierung:
         _name_eingeben(monkeypatch, "Grob")
         fenster._optimierung_speichern()
         eintrag = bib.lies_optimierung("Grob")
-        assert eintrag == bib.Optimierungsvorgaben(1.5, "prozent", 40.0, 70, True, False)
+        assert eintrag == bib.Optimierungsvorgaben(1.5, "prozent", 40.0, 70, True, False, 10)
 
         fenster._voxel.setValue(200)
         fenster._reduktion.setValue(60)
@@ -420,3 +420,47 @@ class TestBauteilErsetzen:
         )
         fenster._bauteil_ersetzen()
         assert fenster.konfiguration.bauraum_datei == zuvor and not fenster._geaendert
+
+
+class TestGlaettungInDerBibliothekImFenster:
+    def test_speichern_und_waehlen_nimmt_die_glaettung_mit(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        _offen(fenster, konfig, tmp_path, monkeypatch)
+        fenster._glaettung.setValue(25)
+        _name_eingeben(monkeypatch, "Weich")
+        fenster._optimierung_speichern()
+        assert bib.lies_optimierung("Weich").glaettungsschritte == 25
+
+        fenster._glaettung.setValue(3)
+        fenster._optimierungswahl.setCurrentIndex(0)
+        fenster._optimierungswahl.setCurrentText("Weich")
+        assert fenster._glaettung.value() == 25
+
+    def test_eine_zeile_ohne_angabe_setzt_die_voreinstellung(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        _offen(fenster, konfig, tmp_path, monkeypatch)
+        bib.schreibe_optimierung(
+            "Alt", bib.Optimierungsvorgaben(1.0, "prozent", 50.0, None, True, True)
+        )
+        fenster._fuelle_bibliothekslisten()
+        fenster._glaettung.setValue(30)
+        fenster._optimierungswahl.setCurrentText("Alt")
+        assert fenster._glaettung.value() == 10
+
+    def test_beim_oeffnen_uebernimmt_die_bibliothek_auch_die_glaettung(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Nur die Glättung weicht ab: Ihre Übernahme muss das Projekt als geändert melden."""
+        original = bib.Optimierungsvorgaben(
+            lies_konfiguration(konfig).voxelgroesse_mm, "prozent", 50.0, None, True, True, 10
+        )
+        bib.schreibe_optimierung("Weich", original)
+        projekt = _packe(konfig, tmp_path, optimierung_name="Weich")
+        bib.schreibe_optimierung("Weich", dataclasses.replace(original, glaettungsschritte=25))
+        _ohne_dialoge(monkeypatch)
+        monkeypatch.setattr(fenster, "_frage_abweichung", lambda v: "bibliothek")
+        fenster.oeffne(projekt)
+        assert fenster._glaettung.value() == 25
+        assert fenster._geaendert is True

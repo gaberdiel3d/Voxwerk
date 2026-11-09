@@ -85,7 +85,7 @@ def test_die_wahl_ruft_die_zeichnung_mit_der_richtigen_seite(fenster, tmp_path, 
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz: (
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: (
             aufrufe.append(welche) or netze.append(netz) or {"dreiecke": 1}
         ),
     )
@@ -106,7 +106,10 @@ def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, mo
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz: {"dreiecke": 1, "skala_max": 1.6},
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+            "dreiecke": 1,
+            "skala_max": 1.6,
+        },
     )
     monkeypatch.setattr(modul, "zeichne_vorschau", lambda ansicht, quelle: {"bauteil": 1})
     fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
@@ -118,3 +121,90 @@ def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, mo
     assert fenster._farbskala.maximum == 1.6
     fenster._ansicht_gewaehlt("Original")
     assert fenster._farbskala.isHidden()
+
+
+def test_die_netzdatei_liegt_neben_dem_spannungsbild_und_die_skala_nennt_die_quelle(
+    fenster, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from strukturoptimierer.ui.qt import fenster as modul
+
+    gesehen: list[object] = []
+
+    def zeichne(ansicht, aufbau, datei, welche, netz, netzdatei=None):
+        gesehen.append(netzdatei)
+        return {"dreiecke": 1, "skala_max": 2.0, "netz": 1.0 if netzdatei else 0.0}
+
+    monkeypatch.setattr(modul, "zeichne_spannung", zeichne)
+    fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
+    fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
+    fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
+    fenster._ansicht_gewaehlt("Spannung optimiert")
+    assert gesehen == [tmp_path / "spannung_netz.npz"]
+    assert "Tetraedernetz" in fenster._farbskala.titel
+
+
+def test_ohne_netzwerte_nennt_die_skala_das_voxelmodell(fenster, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from strukturoptimierer.ui.qt import fenster as modul
+
+    monkeypatch.setattr(
+        modul,
+        "zeichne_spannung",
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+            "dreiecke": 1,
+            "skala_max": 2.0,
+            "netz": 0.0,
+        },
+    )
+    fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
+    fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
+    fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
+    fenster._ansicht_gewaehlt("Spannung optimiert")
+    assert "Voxelmodell" in fenster._farbskala.titel
+
+
+def test_liegt_die_skala_unter_der_spitze_steht_die_spitze_im_titel(fenster, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from strukturoptimierer.ui.qt import fenster as modul
+
+    monkeypatch.setattr(
+        modul,
+        "zeichne_spannung",
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+            "dreiecke": 1,
+            "skala_max": 2.3,
+            "spitze": 4.8,
+            "netz": 1.0,
+        },
+    )
+    fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
+    fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
+    fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
+    fenster._ansicht_gewaehlt("Spannung optimiert")
+    assert "4.8" in fenster._farbskala.titel and "Spitze" in fenster._farbskala.titel
+
+
+def test_ohne_spitze_ueber_der_skala_steht_nichts_im_titel(fenster, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from strukturoptimierer.ui.qt import fenster as modul
+
+    monkeypatch.setattr(
+        modul,
+        "zeichne_spannung",
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+            "dreiecke": 1,
+            "skala_max": 2.3,
+            "spitze": 2.3,
+            "netz": 1.0,
+        },
+    )
+    fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
+    fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
+    fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
+    fenster._ansicht_gewaehlt("Spannung optimiert")
+    assert "Spitze" not in fenster._farbskala.titel

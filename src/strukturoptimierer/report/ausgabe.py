@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 
 ERGEBNIS_STL = "ergebnis.stl"
 ERGEBNIS_OPTIMIERT_STL = "ergebnis_optimiert.stl"
+SPANNUNG_NETZ_NPZ = "spannung_netz.npz"
+"""Von Mises je Tetraeder am Netz des Nachweises (`strength/netzspannung.py`), nur bei Nachweis."""
 SPANNUNGSBILD_NPZ = "spannungsbild.npz"
 """Von Mises je Element am Original und am optimierten Teil (`strength/spannungsbild.py`)."""
 EXPORT_INFO_JSON = "export_info.json"

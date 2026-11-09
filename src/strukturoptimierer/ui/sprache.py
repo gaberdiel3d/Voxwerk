@@ -222,6 +222,9 @@ KATALOG: dict[str, str] = {
         "Stronger smoothing thins thin webs and shifts edges."
     ),
     "von Mises [MPa]": "von Mises [MPa]",
+    "Tetraedernetz": "tetrahedral mesh",
+    "Spitze": "peak",
+    "Voxelmodell": "voxel model",
     "Entschieden wird am binarisierten Voxelmodell. Daneben rechnet ein unabhängiges Tetraedernetz des geglätteten, geschnittenen Bauteils mit: andere Diskretisierung und andere Geometrie, aber dieselbe Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis.": (  # noqa: E501
         "The decision is made on the binarized voxel model. Alongside it, an independent tetrahedral mesh of the smoothed, cut part is solved: different discretization, different geometry, but the same strength formula and the same material."  # noqa: E501
     ),

@@ -20,6 +20,7 @@ dieselben Saetze wie vorher.
 
 from __future__ import annotations
 
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -74,6 +75,7 @@ from strukturoptimierer.report import (
     ERGEBNIS_STL,
     KONFIGURATION_YAML,
     PRUEFANSICHT_HTML,
+    SPANNUNG_NETZ_NPZ,
     SPANNUNGSBILD_NPZ,
     VERLAUF_JSONL,
     baue_bericht,
@@ -85,6 +87,7 @@ from strukturoptimierer.report import (
     schreibe_stl,
 )
 from strukturoptimierer.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
+from strukturoptimierer.strength.netzspannung import schreibe_netzspannung
 from strukturoptimierer.strength.spannungsbild import schreibe_spannungsbild, spannungsbild
 from strukturoptimierer.strength.urteil import festigkeitsurteil
 from strukturoptimierer.ui.pruefansicht import pruefansicht
@@ -457,6 +460,57 @@ def _pruefe_frei(ziel: Path) -> None:
         "--ausgabe angeben oder das Überschreiben mit --ueberschreiben ausdrücklich "
         "erlauben."
     )
+
+
+def _schreibe_netzspannung(
+    aufgabe, konfiguration, aufbau, feld_optimiert: dict, ziel: Path, warnungen: list, melde
+) -> None:
+    """Legt die Spannung am Tetraedernetz ab (Original und optimiert), für die Spannungsansicht.
+
+    Das optimierte Feld hat der Nachweis schon berechnet. Das Original (der voll gefüllte Bauraum,
+    CAD-Geometrie im Druckkoordinatensystem) rechnet eine zweite Nachweisrechnung am selben Weg:
+    gleiche Lager, gleiche Lasten, gleicher Werkstoff, gleiche Kantenlänge. Das kostet etwa so
+    viel Zeit wie der Nachweis selbst. Scheitert sie, bleibt das optimierte Feld allein (Warnung);
+    scheitert das Ablegen, bleibt die Voxelansicht.
+    """
+    feld_original: dict = {}
+    try:
+        melde("  Spannung am Original (zweite Rechnung am Netz) ...")
+        with tempfile.TemporaryDirectory(prefix="so_original_") as ordner:
+            original = Path(ordner) / "original.stl"
+            aufbau.system.netz_hin(aufbau.geometrie.netz).export(str(original))
+            ergebnis = nachweis_am_netz(
+                aufgabe,
+                konfiguration,
+                aufbau.system,
+                original,
+                nachgiebigkeit_entwurf=None,
+                nachgiebigkeit_voxel=None,
+                auslastung_voxel=None,
+                melde=melde,
+                spannungsfeld=feld_original,
+            )
+        if not ergebnis.gelaufen:
+            feld_original = {}
+            warnungen.append(
+                "Die Spannung am Original ließ sich am Netz nicht berechnen; die Ansicht zeigt "
+                f"dort die Voxelwerte. Grund: {ergebnis.grund}"
+            )
+    except (OSError, ValueError, RuntimeError) as fehler:
+        feld_original = {}
+        warnungen.append(f"Die Spannung am Original am Netz scheiterte: {fehler}")
+
+    def tripel(feld: dict):
+        return (feld["knoten"], feld["tetraeder"], feld["werte"]) if feld else None
+
+    try:
+        schreibe_netzspannung(
+            ziel / SPANNUNG_NETZ_NPZ,
+            original=tripel(feld_original),
+            optimiert=tripel(feld_optimiert),
+        )
+    except (OSError, ValueError) as fehler:
+        warnungen.append(f"Die Spannung am Netz ließ sich nicht ablegen: {fehler}")
 
 
 def _gesamturteil(
@@ -1010,6 +1064,7 @@ def rechne_projekt(
     # Gemessen am Testteil: 0,5 s vernetzen, 2,1 s rechnen gegen 19,4 s
     # Lauf.
     nachweis = Netznachweis(grund="auf Wunsch uebersprungen (--kein-nachweis)")
+    feld_optimiert: dict = {}
     if not kein_nachweis:
         melde("\nNachweis am fertigen Netz ...")
         nachweis = nachweis_am_netz(
@@ -1026,8 +1081,13 @@ def rechne_projekt(
             nachgiebigkeit_voxel=(festigkeit.nachgiebigkeit if festigkeit is not None else None),
             auslastung_voxel=(festigkeit.auslastung() if festigkeit is not None else None),
             melde=melde,
+            spannungsfeld=feld_optimiert,
         )
         melde(f"  {nachweis.als_text()}")
+        if nachweis.gelaufen and feld_optimiert:
+            _schreibe_netzspannung(
+                aufgabe, konfiguration, aufbau, feld_optimiert, ziel, warnungen, melde
+            )
         hoeher = nachweis.abweichung_auslastung
         if nachweis.gelaufen and hoeher is not None and hoeher > 0.0:
             warnungen.append(

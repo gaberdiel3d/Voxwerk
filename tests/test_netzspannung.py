@@ -1,0 +1,356 @@
+"""Spannungsbild am Tetraedernetz (Roadmap, Nutzerwunsch 09.11.2026).
+
+Der Nachweis am Netz rechnet schon mit quadratischen Tetraedern auf dem geglätteten, geschnittenen
+Bauteil. Statt der groben Voxelwerte zeigt die Spannungsansicht dann diese Werte, übertragen auf
+die Punkte des feinen Ergebnisnetzes (runde Löcher, keine Treppen).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from strukturoptimierer.strength.netzspannung import (
+    Netzspannung,
+    lies_netzspannung,
+    schreibe_netzspannung,
+    werte_auf_punkte,
+)
+
+
+def _zwei_tetraeder():
+    knoten = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]], dtype=np.float64)
+    tetraeder = np.array([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=np.int64)
+    return knoten, tetraeder
+
+
+class TestWerteAufPunkte:
+    def test_ein_konstantes_feld_gibt_ueberall_den_wert(self) -> None:
+        knoten, tet = _zwei_tetraeder()
+        punkte = np.array([[0.1, 0.1, 0.1], [0.5, 0.5, 0.5], [0.9, 0.9, 0.9], [2.0, 2.0, 2.0]])
+        werte = werte_auf_punkte(punkte, knoten, tet, np.array([5.0, 5.0]))
+        assert werte == pytest.approx(5.0)
+
+    def test_nahe_am_ersten_tetraeder_gilt_dessen_wert(self) -> None:
+        knoten, tet = _zwei_tetraeder()
+        w = werte_auf_punkte(
+            np.array([[0.05, 0.05, 0.05]]), knoten, tet, np.array([1.0, 100.0]), k=1
+        )
+        assert w[0] == 1.0
+
+    def test_mit_mehreren_nachbarn_wird_gemittelt(self) -> None:
+        knoten, tet = _zwei_tetraeder()
+        mitten = knoten[tet].mean(axis=1)
+        gleichweit = mitten.mean(axis=0, keepdims=True)  # zwischen beiden Mitten
+        w = werte_auf_punkte(gleichweit, knoten, tet, np.array([2.0, 4.0]), k=2)
+        assert 2.0 < w[0] < 4.0
+
+    def test_ein_punkt_weit_ausserhalb_bekommt_den_naechsten_wert(self) -> None:
+        knoten, tet = _zwei_tetraeder()
+        w = werte_auf_punkte(np.array([[50.0, 0.0, 0.0]]), knoten, tet, np.array([3.0, 7.0]))
+        assert w[0] in (3.0, 7.0) or 3.0 <= w[0] <= 7.0
+
+    def test_falsche_laenge_der_werte_wird_abgelehnt(self) -> None:
+        knoten, tet = _zwei_tetraeder()
+        with pytest.raises(ValueError, match="Tetraeder"):
+            werte_auf_punkte(np.zeros((1, 3)), knoten, tet, np.array([1.0]))
+
+    def test_k_muss_positiv_sein(self) -> None:
+        knoten, tet = _zwei_tetraeder()
+        with pytest.raises(ValueError, match="positiv"):
+            werte_auf_punkte(np.zeros((1, 3)), knoten, tet, np.array([1.0, 2.0]), k=0)
+
+
+class TestAblage:
+    def _feld(self, faktor: float = 1.0):
+        knoten, tet = _zwei_tetraeder()
+        return knoten, tet, np.array([1.0, 3.0]) * faktor
+
+    def test_schreiben_und_lesen(self, tmp_path) -> None:
+        schreibe_netzspannung(tmp_path / "n.npz", original=self._feld(), optimiert=self._feld(2.0))
+        n = lies_netzspannung(tmp_path / "n.npz")
+        assert isinstance(n, Netzspannung)
+        k, t, v = n.feld("optimiert")
+        assert np.allclose(v, [2.0, 6.0]) and t.shape == (2, 4) and k.shape == (5, 3)
+        assert np.allclose(n.feld("original")[2], [1.0, 3.0])
+
+    def test_die_skala_ist_fuer_beide_gleich(self, tmp_path) -> None:
+        schreibe_netzspannung(tmp_path / "n.npz", original=self._feld(), optimiert=self._feld(2.0))
+        assert lies_netzspannung(tmp_path / "n.npz").skala_max == pytest.approx(6.0)
+
+    def test_eine_seite_darf_fehlen(self, tmp_path) -> None:
+        schreibe_netzspannung(tmp_path / "n.npz", original=None, optimiert=self._feld())
+        n = lies_netzspannung(tmp_path / "n.npz")
+        assert n.hat("optimiert") and not n.hat("original")
+        assert n.skala_max == pytest.approx(3.0)
+
+    def test_nichts_zu_schreiben_wird_abgelehnt(self, tmp_path) -> None:
+        with pytest.raises(ValueError, match="nichts"):
+            schreibe_netzspannung(tmp_path / "n.npz", original=None, optimiert=None)
+
+    def test_fehlende_datei_wird_gemeldet(self, tmp_path) -> None:
+        with pytest.raises(ValueError, match="gibt es nicht"):
+            lies_netzspannung(tmp_path / "weg.npz")
+
+    def test_eine_unbekannte_seite_wird_abgelehnt(self, tmp_path) -> None:
+        schreibe_netzspannung(tmp_path / "n.npz", original=None, optimiert=self._feld())
+        with pytest.raises(ValueError, match="Seite"):
+            lies_netzspannung(tmp_path / "n.npz").feld("links")
+
+
+class TestImNachweis:
+    """`nachweis_am_netz` gibt auf Wunsch das Spannungsfeld heraus (an einem Balken)."""
+
+    def _lauf(self, tmp_path, spannungsfeld):
+        pytest.importorskip("pytetwild")
+        pytest.importorskip("skfem")
+        trimesh = pytest.importorskip("trimesh")
+        from types import SimpleNamespace
+
+        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+        from strukturoptimierer.validation.am_netz import nachweis_am_netz
+
+        laenge = 60.0
+        haut = trimesh.creation.box(extents=(laenge, 10.0, 10.0))
+        haut.apply_translation((laenge / 2.0, 5.0, 5.0))
+        stl = tmp_path / "ergebnis.stl"
+        haut.export(str(stl))
+
+        def ebene(punkt, normale):
+            return AuswahlAngabe(
+                art="ebene",
+                werte={
+                    "punkt_mm": np.asarray(punkt, dtype=float),
+                    "normale": np.asarray(normale, dtype=float),
+                },
+            )
+
+        konfiguration = SimpleNamespace(
+            lager=(SimpleNamespace(name="links", auswahl=ebene((0, 0, 0), (-1, 0, 0))),),
+            kraefte=(
+                SimpleNamespace(
+                    name="rechts",
+                    lastfall=1,
+                    auswahl=ebene((laenge, 0, 0), (1, 0, 0)),
+                    kraft_N=np.array([0.0, 0.0, -100.0]),
+                    moment_Nmm=np.zeros(3),
+                    verteilung="gleichmaessig",
+                ),
+            ),
+        )
+        profil = Werkstoffprofil(
+            name="PLA Nachweis",
+            steifigkeit=OrthotropeKennwerte(
+                E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0
+            ),
+            festigkeit=Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0),
+            dichte_t_mm3=1.24e-9,
+        )
+        aufgabe = SimpleNamespace(gitter=SimpleNamespace(h_mm=4.0), material=profil)
+        system = Druckkoordinatensystem.aus_bettflaeche(
+            np.zeros(3), np.array([0.0, 0.0, 1.0]), "flach"
+        )
+        return nachweis_am_netz(
+            aufgabe,
+            konfiguration,
+            system,
+            stl,
+            nachgiebigkeit_entwurf=None,
+            nachgiebigkeit_voxel=None,
+            auslastung_voxel=None,
+            loeser="superlu",
+            spannungsfeld=spannungsfeld,
+        )
+
+    def test_das_feld_wird_gefuellt(self, tmp_path) -> None:
+        feld: dict = {}
+        nachweis = self._lauf(tmp_path, feld)
+        assert nachweis.gelaufen, nachweis.grund
+        assert feld["tetraeder"].shape == (nachweis.tetraeder, 4)
+        assert feld["werte"].shape == (nachweis.tetraeder,)
+        assert feld["knoten"].shape[1] == 3
+        assert np.all(feld["werte"] >= 0.0) and feld["werte"].max() > 0.0
+
+    def test_ohne_wunsch_aendert_sich_nichts(self, tmp_path) -> None:
+        nachweis = self._lauf(tmp_path, None)
+        assert nachweis.gelaufen, nachweis.grund
+
+    def test_die_biegespannung_am_rand_stimmt_grob_mit_der_handrechnung(self, tmp_path) -> None:
+        """Kragbalken 60 x 10 x 10 mm, 100 N am Ende: sigma = M c / I = 100 N x 5 mm / (10^4/12).
+
+        An der Einspannung (x = 0) sind das 36 MPa; die Netzwerte dort liegen darunter (Mittelpunkt
+        der Tetraeder, Randeffekt der Einspannung), aber in der Größenordnung."""
+        feld: dict = {}
+        self._lauf(tmp_path, feld)
+        mitten = feld["knoten"][feld["tetraeder"]].mean(axis=1)
+        nahe_lager = feld["werte"][(mitten[:, 0] > 5.0) & (mitten[:, 0] < 15.0)]
+        assert nahe_lager.max() > 10.0
+        assert nahe_lager.max() < 60.0
+        weit_weg = feld["werte"][mitten[:, 0] > 50.0]
+        assert nahe_lager.max() > weit_weg.mean()  # nahe der Einspannung ist die Biegung größer
+
+
+class TestImLauf:
+    """Ein Lauf mit Nachweis legt `spannung_netz.npz` ab (Original und optimiert)."""
+
+    @pytest.fixture(autouse=True)
+    def eigene_ordner(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
+        monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / "arbeit"))
+
+    def _projekt(self, tmp_path):
+        import shutil
+
+        trimesh = pytest.importorskip("trimesh")
+        from test_projekt import KONFIGURATION
+
+        from strukturoptimierer.config import projektdatei as pd
+        from strukturoptimierer.config.lesen import mitgelieferte_profile
+
+        ordner = tmp_path / "alt"
+        ordner.mkdir()
+        netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
+        netz.apply_translation([12.0, 6.0, 3.0])
+        netz.export(ordner / "bauteil.stl")
+        (ordner / "lauf.yaml").write_text(KONFIGURATION, encoding="utf-8")
+        (ordner / "materials").mkdir()
+        shutil.copy(
+            mitgelieferte_profile() / "pla_basic.yaml", ordner / "materials" / "pla_basic.yaml"
+        )
+        return pd.packe_projekt(
+            tmp_path / "Teil.sopt",
+            ordner / "lauf.yaml",
+            name="Teil",
+            iterationen=3,
+            nachrechnung=False,
+            nachweis=True,
+        )
+
+    @staticmethod
+    def _ersatz(scheitert_beim_aufruf: int | None = None):
+        """Ein Nachweis mit kleinem Spannungsfeld (die echte Rechnung deckt `TestImNachweis`).
+
+        Am Testkörper erreicht das Ergebnis nach drei Iterationen die Kraftfläche nicht, der echte
+        Nachweis liefe also gar nicht; hier geht es nur um den Weg in die Datei.
+        """
+        from strukturoptimierer.validation.am_netz import Netznachweis
+
+        knoten = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]], dtype=np.float64)
+        tetraeder = np.array([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=np.int64)
+        aufrufe: list[int] = []
+
+        def ersatz(*args, spannungsfeld=None, **kwargs):
+            aufrufe.append(1)
+            if scheitert_beim_aufruf == len(aufrufe):
+                raise RuntimeError("Probe: das Original ließ sich nicht rechnen")
+            if spannungsfeld is not None:
+                spannungsfeld.update(
+                    knoten=knoten, tetraeder=tetraeder, werte=np.array([1.0, 2.0 * len(aufrufe)])
+                )
+            return Netznachweis(
+                nachgiebigkeit_netz=1.0,
+                auslastung_netz=0.1,
+                tetraeder=2,
+                freiheitsgrade=15,
+                elementgroesse_mm=2.0,
+                sekunden=0.1,
+            )
+
+        return ersatz, aufrufe
+
+    def test_die_datei_liegt_im_laufordner(self, tmp_path, monkeypatch) -> None:
+        from strukturoptimierer import projekt as modul
+        from strukturoptimierer.cli import haupt
+        from strukturoptimierer.config import projektdatei as pd
+
+        ersatz, aufrufe = self._ersatz()
+        monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
+        projekt = self._projekt(tmp_path)
+        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
+        assert len(aufrufe) == 2  # optimiert und Original
+        n = lies_netzspannung(pd.ergebnisordner(projekt) / "lauf_001" / "spannung_netz.npz")
+        assert n.hat("optimiert") and n.hat("original")
+        assert n.feld("optimiert")[2].tolist() == [1.0, 2.0]
+        assert n.feld("original")[2].tolist() == [1.0, 4.0]
+
+    def test_scheitert_das_original_bleibt_das_optimierte_feld(self, tmp_path, monkeypatch) -> None:
+        from strukturoptimierer import projekt as modul
+        from strukturoptimierer.cli import haupt
+        from strukturoptimierer.config import projektdatei as pd
+
+        ersatz, _ = self._ersatz(scheitert_beim_aufruf=2)
+        monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
+        projekt = self._projekt(tmp_path)
+        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
+        lauf = pd.ergebnisordner(projekt) / "lauf_001"
+        n = lies_netzspannung(lauf / "spannung_netz.npz")
+        assert n.hat("optimiert") and not n.hat("original")
+        assert "Original am Netz scheiterte" in (lauf / "bericht.html").read_text(encoding="utf-8")
+
+    def test_ohne_nachweis_gibt_es_keine_datei(self, tmp_path) -> None:
+        from strukturoptimierer.cli import haupt
+        from strukturoptimierer.config import projektdatei as pd
+
+        projekt = self._projekt(tmp_path)
+        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung", "--kein-nachweis"])
+        assert not (pd.ergebnisordner(projekt) / "lauf_001" / "spannung_netz.npz").exists()
+
+
+class TestSkalaBisZumQuantil:
+    """Einzelne Spitzen (Kanten, Lasteinleitung) sollen die Farbskala nicht auseinanderziehen.
+
+    Gemessen an „Winkel test" (1,5 mm): Höchstwert am Netz 4,755 MPa, 99,9-%-Wert 2,324 MPa, Median
+    0,663 MPa. Bis zum Höchstwert wäre fast das ganze Teil blau gewesen.
+    """
+
+    def test_das_gewichtete_quantil_folgt_den_gewichten(self) -> None:
+        from strukturoptimierer.strength.netzspannung import gewichtetes_quantil
+
+        werte = np.array([1.0, 2.0, 3.0, 100.0])
+        gleich = np.ones(4)
+        assert gewichtetes_quantil(werte, gleich, 0.5) == 2.0
+        assert gewichtetes_quantil(werte, gleich, 1.0) == 100.0
+        # Die Spitze trägt fast kein Volumen: Das 99-%-Quantil ignoriert sie
+        gewichte = np.array([100.0, 100.0, 100.0, 0.1])
+        assert gewichtetes_quantil(werte, gewichte, 0.99) == 3.0
+
+    def test_ein_leeres_feld_gibt_null(self) -> None:
+        from strukturoptimierer.strength.netzspannung import gewichtetes_quantil
+
+        assert gewichtetes_quantil(np.array([]), np.array([]), 0.9) == 0.0
+
+    def test_das_quantil_muss_zwischen_null_und_eins_liegen(self) -> None:
+        from strukturoptimierer.strength.netzspannung import gewichtetes_quantil
+
+        with pytest.raises(ValueError, match="Quantil"):
+            gewichtetes_quantil(np.array([1.0]), np.array([1.0]), 1.5)
+
+    def _viele(self, tmp_path):
+        """1000 gleich große Tetraeder: eines mit der Spitze 100, der Rest bei 1."""
+        k = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float64)
+        knoten = np.vstack([k + [i * 2.0, 0, 0] for i in range(1000)])
+        tetraeder = np.arange(4000).reshape(1000, 4)
+        werte = np.ones(1000)
+        werte[0] = 100.0
+        datei = tmp_path / "n.npz"
+        schreibe_netzspannung(datei, original=None, optimiert=(knoten, tetraeder, werte))
+        return lies_netzspannung(datei)
+
+    def test_die_skala_liegt_unter_der_spitze(self, tmp_path) -> None:
+        n = self._viele(tmp_path)
+        assert n.spitze == pytest.approx(100.0)
+        assert n.skala == pytest.approx(1.0)
+        assert n.skala_max == pytest.approx(100.0)  # der alte Höchstwert bleibt abrufbar
+
+    def test_ohne_spitze_ist_die_skala_der_hoechstwert(self, tmp_path) -> None:
+        knoten = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float64)
+        schreibe_netzspannung(
+            tmp_path / "n.npz",
+            original=None,
+            optimiert=(knoten, np.array([[0, 1, 2, 3]]), np.array([5.0])),
+        )
+        n = lies_netzspannung(tmp_path / "n.npz")
+        assert n.skala == pytest.approx(5.0) and n.spitze == pytest.approx(5.0)

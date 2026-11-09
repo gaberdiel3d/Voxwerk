@@ -62,6 +62,7 @@ from strukturoptimierer.projekt import SPUREN
 from strukturoptimierer.report import (
     ERGEBNIS_OPTIMIERT_STL,
     EXPORT_INFO_JSON,
+    SPANNUNG_NETZ_NPZ,
     SPANNUNGSBILD_NPZ,
 )
 from strukturoptimierer.report.bericht import als_html
@@ -1827,6 +1828,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             n,
             nachrechnung,
             nachweis,
+            self._glaettung.value(),
         )
 
     def _setze_optimierung(self, o: bib.Optimierungsvorgaben) -> None:
@@ -1857,6 +1859,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._nachweis_an.setChecked(o.nachweis)
         for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
             feld.blockSignals(False)
+        # Die Glättung steht nicht in jeder Bibliothekszeile; ohne Angabe gilt die Voreinstellung.
+        # Gemeldet wird nur, was sich wirklich ändert (das Feld blockiert seine eigenen Signale).
+        vorher = self._glaettung.value()
+        self._setze_glaettung(
+            {} if o.glaettungsschritte is None else {"glaettungsschritte": o.glaettungsschritte}
+        )
+        if self._glaettung.value() != vorher:
+            self._aenderung()
 
     def _optimierung_gewaehlt(self, name: str) -> None:
         self._aktualisiere_loeschknoepfe()
@@ -2831,11 +2841,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     self._spannungsdatei,
                     "original" if original else "optimiert",
                     self._ergebnisnetz,
+                    netzdatei=self._spannungsdatei.parent / SPANNUNG_NETZ_NPZ,
                 )
             except ValueError as fehler:
                 QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
                 return
-            self._farbskala.setze(self.gezeigt.get("skala_max", 0.0), uebersetze("von Mises [MPa]"))
+            # Die Quelle der Werte steht in der Skala: Tetraedernetz (Nachweis) oder Voxelmodell.
+            quelle = uebersetze("Tetraedernetz" if self.gezeigt.get("netz") else "Voxelmodell")
+            skala = self.gezeigt.get("skala_max", 0.0)
+            titel = f"{uebersetze('von Mises [MPa]')} ({quelle})"
+            spitze = self.gezeigt.get("spitze", skala)
+            if spitze > skala * 1.02:  # die Skala endet unter der Spitze
+                titel += f"\n{uebersetze('Spitze')} {spitze:.1f}"
+            self._farbskala.setze(skala, titel)
             self._farbskala.show()
         elif name == "Ergebnis" and self._ergebnisnetz is not None:
             self.gezeigt = zeichne_ergebnis(

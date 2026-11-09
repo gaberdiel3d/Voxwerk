@@ -209,7 +209,31 @@ class TestImFenster:
 
 class TestUngueltigerWertWirdGemeldet:
     """Ein ungültiger Wert in der Konfiguration darf nicht still durch die Voreinstellung ersetzt
-    werden (CLAUDE.md: keine stillen Standardwerte; Durchsicht 09.11.2026)."""
+    werden (CLAUDE.md: keine stillen Standardwerte; Durchsicht 09.11.2026).
+
+    Ein Projekt mit so einem Wert lässt sich nicht mehr packen (die Bibliothek prüft den Bereich);
+    eine einfache Konfigurationsdatei dagegen kann ihn tragen und wird im Fenster gemeldet.
+    """
+
+    @staticmethod
+    def _konfiguration(tmp_path: Path, experte: str) -> Path:
+        trimesh = pytest.importorskip("trimesh")
+        from test_projekt import KONFIGURATION
+
+        ordner = tmp_path / "lose"
+        ordner.mkdir()
+        netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
+        netz.apply_translation([12.0, 6.0, 3.0])
+        netz.export(ordner / "bauteil.stl")
+        (ordner / "materials").mkdir()
+        from strukturoptimierer.config.lesen import mitgelieferte_profile
+
+        shutil.copy(
+            mitgelieferte_profile() / "pla_basic.yaml", ordner / "materials" / "pla_basic.yaml"
+        )
+        pfad = ordner / "lauf.yaml"
+        pfad.write_text(KONFIGURATION.replace("experte: {}", experte), encoding="utf-8")
+        return pfad
 
     def test_das_fenster_meldet_den_ungueltigen_wert(
         self, fenster, tmp_path: Path, monkeypatch
@@ -217,9 +241,7 @@ class TestUngueltigerWertWirdGemeldet:
         _dialoge(monkeypatch)
         meldungen: list[str] = []
         monkeypatch.setattr(fenster, "_protokolliere", lambda text: meldungen.append(text))
-        fenster.oeffne(
-            TestImLauf._projekt(TestImLauf(), tmp_path, "experte:\n  glaettungsschritte: 99")
-        )
+        fenster.oeffne(self._konfiguration(tmp_path, "experte:\n  glaettungsschritte: 99"))
         assert fenster._glaettung.value() == GLAETTUNG_STANDARD
         assert any("glaettungsschritte" in m and "Voreinstellung" in m for m in meldungen)
 
@@ -227,5 +249,5 @@ class TestUngueltigerWertWirdGemeldet:
         _dialoge(monkeypatch)
         meldungen: list[str] = []
         monkeypatch.setattr(fenster, "_protokolliere", lambda text: meldungen.append(text))
-        fenster.oeffne(TestImLauf._projekt(TestImLauf(), tmp_path, "experte: {}"))
+        fenster.oeffne(self._konfiguration(tmp_path, "experte: {}"))
         assert not any("glaettungsschritte" in m for m in meldungen)

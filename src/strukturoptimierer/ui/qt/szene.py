@@ -719,7 +719,9 @@ MAX_DREIECKE_SPANNUNG = 600_000
 SPANNUNG_TITEL = "von Mises [MPa]"
 
 
-def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> dict[str, float]:
+def zeichne_spannung(
+    ansicht, aufbau: Aufbau, datei, welche: str, netz=None, netzdatei=None
+) -> dict[str, float]:
     """Das Bauteil, gefärbt nach der Vergleichsspannung von Mises in MPa (ohne Verformung).
 
     Args:
@@ -728,6 +730,9 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
         datei: Die Datei `spannungsbild.npz` des Laufs.
         welche: ``"original"`` oder ``"optimiert"``.
         netz: Pfad des optimierten Netzes (nur für ``"optimiert"``).
+        netzdatei: Optional die Datei `spannung_netz.npz`. Hat sie die gewünschte Seite, zeigt die
+            Ansicht die Werte des Nachweises am Tetraedernetz (genauer, siehe
+            `strength/netzspannung.py`); sonst die Voxelwerte aus `datei`.
 
     **Eine Farbskala für beide**: von null bis zum größeren der beiden Höchstwerte, damit die
     Bilder vergleichbar sind. Die Werte sind Elementwerte aus dem Voxelmodell, auf die Knoten
@@ -739,6 +744,11 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
     import pyvista as pv
     import trimesh
 
+    from strukturoptimierer.strength.netzspannung import (
+        SEITEN,
+        lies_netzspannung,
+        werte_auf_punkte,
+    )
     from strukturoptimierer.strength.spannungsbild import lies_spannungsbild, werte_am_netz
 
     if welche not in ("original", "optimiert"):
@@ -761,13 +771,33 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
         knoten, flaechen, SPANNUNG_KANTE_VOXEL * gitter.h_mm, MAX_DREIECKE_SPANNUNG
     )
     poly = pv.PolyData(knoten, _flaechen(flaechen))
-    poly.point_data["spannung"] = werte_am_netz(knoten, werte, gitter)
+    skala = spitze = bild.skala_max
+    aus_netz = None
+    if netzdatei is not None:
+        try:
+            geladen_netz = lies_netzspannung(netzdatei)
+        except ValueError:
+            geladen_netz = None  # kaputt oder fehlt: dann die Voxelwerte
+        if geladen_netz is not None and geladen_netz.hat(welche):
+            aus_netz = geladen_netz.feld(welche)
+            # gemeinsame Skala: das Quantil der Netzwerte (Spitzen sättigen); eine Seite, die
+            # nicht am Netz gerechnet ist, geht mit ihrem Voxelhöchstwert ein
+            skala = geladen_netz.skala
+            spitze = geladen_netz.spitze
+            for s in SEITEN:
+                if not geladen_netz.hat(s):
+                    skala = max(skala, float(getattr(bild, s).max()))
+                    spitze = max(spitze, float(getattr(bild, s).max()))
+    if aus_netz is not None:
+        poly.point_data["spannung"] = werte_auf_punkte(knoten, *aus_netz)
+    else:
+        poly.point_data["spannung"] = werte_am_netz(knoten, werte, gitter)
     _leere(ansicht)
     ansicht.add_mesh(
         poly,
         scalars="spannung",
         cmap="turbo",
-        clim=(0.0, bild.skala_max),
+        clim=(0.0, skala),
         show_scalar_bar=False,  # die Skala zeichnet Qt neben dem Bild (`ui/qt/farbskala.py`)
         scalar_bar_args={
             "title": SPANNUNG_TITEL,
@@ -791,6 +821,8 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
     ansicht.reset_camera()
     return {
         "dreiecke": int(len(flaechen)),
-        "skala_max_mpa": int(round(bild.skala_max)),
-        "skala_max": float(bild.skala_max),
+        "skala_max_mpa": int(round(skala)),
+        "skala_max": float(skala),
+        "netz": 1.0 if aus_netz is not None else 0.0,
+        "spitze": float(spitze),
     }

@@ -294,3 +294,30 @@ class TestVergleich:
         v = {x.art: x for x in pd.vergleiche_projekt(pd.lies_projekt(datei))}
         assert v[bib.ART_MASCHINE].status == pd.OHNE_NAMEN
         assert v[bib.ART_OPTIMIERUNG].status == pd.OHNE_NAMEN
+
+
+class TestGlaettungImProjekt:
+    """Die Zahl steht in `experte.glaettungsschritte` und in `einstellungen/optimierung.yaml`."""
+
+    @staticmethod
+    def _mit_experte(quelle: Path, text: str) -> Path:
+        t = quelle.read_text(encoding="utf-8")
+        assert "experte: {}" in t
+        quelle.write_text(t.replace("experte: {}", text), encoding="utf-8")
+        return quelle
+
+    def test_eine_angabe_wird_uebernommen(self, quelle: Path, tmp_path: Path) -> None:
+        q = self._mit_experte(quelle, "experte:\n  glaettungsschritte: 7")
+        daten = pd.lies_projekt(_packe(q, tmp_path / "A.sopt"))
+        assert daten.optimierung.glaettungsschritte == 7
+
+    def test_ohne_angabe_bleibt_es_die_voreinstellung(self, quelle: Path, tmp_path: Path) -> None:
+        daten = pd.lies_projekt(_packe(quelle, tmp_path / "B.sopt"))
+        assert daten.optimierung.glaettungsschritte is None
+
+    def test_ein_ungueltiger_wert_wird_beim_packen_abgelehnt(
+        self, quelle: Path, tmp_path: Path
+    ) -> None:
+        q = self._mit_experte(quelle, "experte:\n  glaettungsschritte: 99")
+        with pytest.raises(ValueError, match="glaettungsschritte"):
+            _packe(q, tmp_path / "C.sopt")

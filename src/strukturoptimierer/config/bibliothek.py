@@ -29,7 +29,14 @@ from typing import Any
 
 import yaml
 
-from strukturoptimierer.config.pruefung import lies_haken, lies_yaml, pruefe_felder, zahl
+from strukturoptimierer.config.pruefung import (
+    GLAETTUNG_STANDARD,
+    lies_glaettungsschritte,
+    lies_haken,
+    lies_yaml,
+    pruefe_felder,
+    zahl,
+)
 from strukturoptimierer.core import DruckerVorgaben
 from strukturoptimierer.core.problem import mindestdicke_aus_wand
 
@@ -261,6 +268,11 @@ class Optimierungsvorgaben:
 
     nachrechnung: bool
     nachweis: bool
+    glaettungsschritte: int | None = None
+    """Taubin-Schritte der Glättung (0 bis `GLAETTUNG_MAX`); ``None``: Voreinstellung (10).
+
+    Wie `iterationen` optional, damit Bibliothekszeilen und Projekte von vor dem 09.11.2026 weiter
+    lesbar sind. Im Projekt steht die Zahl in `experte.glaettungsschritte` der Konfiguration."""
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.voxelgroesse_mm) or self.voxelgroesse_mm <= 0.0:
@@ -286,9 +298,18 @@ class Optimierungsvorgaben:
         for name, wert in (("nachrechnung", self.nachrechnung), ("nachweis", self.nachweis)):
             if not isinstance(wert, bool):
                 raise ValueError(f"'{name}' muss true oder false sein, angegeben ist {wert!r}.")
+        if self.glaettungsschritte is not None:
+            lies_glaettungsschritte({"glaettungsschritte": self.glaettungsschritte})
 
 
-_FELDER_OPTIMIERUNG = ("voxelgroesse_mm", "ziel", "iterationen", "nachrechnung", "nachweis")
+_FELDER_OPTIMIERUNG = (
+    "voxelgroesse_mm",
+    "ziel",
+    "iterationen",
+    "nachrechnung",
+    "nachweis",
+    "glaettungsschritte",
+)
 
 
 def optimierung_als_daten(o: Optimierungsvorgaben) -> dict[str, Any]:
@@ -300,6 +321,8 @@ def optimierung_als_daten(o: Optimierungsvorgaben) -> dict[str, Any]:
         daten["iterationen"] = int(o.iterationen)
     daten["nachrechnung"] = bool(o.nachrechnung)
     daten["nachweis"] = bool(o.nachweis)
+    if o.glaettungsschritte is not None:
+        daten["glaettungsschritte"] = int(o.glaettungsschritte)
     return daten
 
 
@@ -329,6 +352,7 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
             daten.get("iterationen"),
             daten["nachrechnung"],
             daten["nachweis"],
+            daten.get("glaettungsschritte"),
         )
     except ValueError as fehler:
         raise ValueError(f"{fehler} (in {wo})") from fehler
@@ -403,5 +427,16 @@ def vergleiche_optimierung(
             ("Iterationsgrenze", projekt.iterationen, bibliothek.iterationen),
             ("Nachrechnung", projekt.nachrechnung, bibliothek.nachrechnung),
             ("Nachweis", projekt.nachweis, bibliothek.nachweis),
+            # Fehlt die Angabe, gilt die Voreinstellung wie im Lauf; sonst meldete jede alte
+            # Bibliothekszeile eine Abweichung zu einem Projekt mit den üblichen 10 Schritten.
+            (
+                "Glättung",
+                _glaettung_oder_standard(projekt.glaettungsschritte),
+                _glaettung_oder_standard(bibliothek.glaettungsschritte),
+            ),
         ]
     )
+
+
+def _glaettung_oder_standard(schritte: int | None) -> int:
+    return GLAETTUNG_STANDARD if schritte is None else schritte

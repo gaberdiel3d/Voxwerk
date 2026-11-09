@@ -102,3 +102,4 @@ Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
    Zahl geschätzt (billig, grobes Gitter) oder gerechnet (ein Lauf mit freiem Volumenziel) wird, und wie sie
    im Fenster neben dem Zielwert steht. Zusammenhang: Der Speicherbegrenzer und die Hochrechnung der Laufzeit
    liefern ähnliche Vorabzahlen. Vor dem Bau eine Machbarkeitsstudie, Aufwand nicht gemessen.
+- Nachtrag 09.11.2026: Glättung in der Optimierungsbibliothek und Spannungsansicht am Tetraedernetz erledigt (siehe Arbeitsstand).

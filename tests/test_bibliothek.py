@@ -23,6 +23,7 @@ from strukturoptimierer.config.bibliothek import (
     lies_optimierung,
     liste_eintraege,
     loesche_eintrag,
+    optimierung_als_daten,
     schreibe_maschine,
     schreibe_optimierung,
     vergleiche_maschine,
@@ -203,3 +204,63 @@ class TestVergleich:
         a = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True)
         b = Optimierungsvorgaben(0.8, "prozent", 60.0, 150, True, True)
         assert [x.feld for x in vergleiche_optimierung(a, b)] == ["Voxelgröße"]
+
+
+class TestGlaettungInDerBibliothek:
+    """Die Zahl der Taubin-Schritte gehört zu den Einstellungen der Optimierung (Roadmap 1.3)."""
+
+    def test_rundreise_mit_glaettung(self) -> None:
+        o = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, False, 25)
+        schreibe_optimierung("Weich", o)
+        gelesen = lies_optimierung("Weich")
+        assert gelesen == o and gelesen.glaettungsschritte == 25
+
+    def test_null_ist_eine_angabe_keine_voreinstellung(self) -> None:
+        o = Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True, 0)
+        schreibe_optimierung("Roh", o)
+        assert lies_optimierung("Roh").glaettungsschritte == 0
+
+    def test_ohne_angabe_ist_es_die_voreinstellung(self) -> None:
+        o = Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True)
+        assert o.glaettungsschritte is None
+        daten = optimierung_als_daten(o)
+        assert "glaettungsschritte" not in daten
+        schreibe_optimierung("Alt", o)
+        assert lies_optimierung("Alt").glaettungsschritte is None
+
+    def test_eine_alte_datei_ohne_das_feld_wird_gelesen(self, eigener_ordner: Path) -> None:
+        ordner = eigener_ordner / "optimierung"
+        ordner.mkdir(parents=True)
+        (ordner / "alt.yaml").write_text(
+            "voxelgroesse_mm: 1\nziel: {prozent: 50}\nnachrechnung: true\nnachweis: true\n",
+            encoding="utf-8",
+        )
+        assert lies_optimierung("alt").glaettungsschritte is None
+
+    @pytest.mark.parametrize("wert", [-1, 51, 2.5, True, "10"])
+    def test_ungueltige_werte_werden_abgelehnt(self, wert) -> None:
+        with pytest.raises(ValueError, match="glaettungsschritte"):
+            Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True, wert)
+
+    def test_ein_ungueltiger_wert_in_der_datei_nennt_die_datei(self, eigener_ordner: Path) -> None:
+        ordner = eigener_ordner / "optimierung"
+        ordner.mkdir(parents=True)
+        (ordner / "x.yaml").write_text(
+            "voxelgroesse_mm: 1\nziel: {prozent: 50}\nnachrechnung: true\nnachweis: true\n"
+            "glaettungsschritte: 99\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="glaettungsschritte.*x.yaml"):
+            lies_optimierung("x")
+
+    def test_der_vergleich_nennt_eine_abweichung(self) -> None:
+        a = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 25)
+        b = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 10)
+        felder = [x.feld for x in vergleiche_optimierung(a, b)]
+        assert felder == ["Glättung"]
+
+    def test_fehlend_und_zehn_sind_dasselbe(self) -> None:
+        """Eine alte Bibliothekszeile (ohne Angabe) gilt als 10 Schritte, wie im Lauf."""
+        a = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, None)
+        b = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 10)
+        assert vergleiche_optimierung(a, b) == []

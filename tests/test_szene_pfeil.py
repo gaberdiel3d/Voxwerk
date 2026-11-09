@@ -128,3 +128,65 @@ class TestSkalaIstKeinVtkAkteur:
         )
         szene.zeichne_spannung(plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "n.stl")
         assert TestTiefenschattierungBleibtNichtHaengen._edl_an(plotter)
+
+
+class TestSpannungAmTetraedernetz:
+    """Mit `spannung_netz.npz` zeigt die Ansicht die Werte des Nachweises statt der Voxelwerte."""
+
+    def _netzdatei(self, tmp_path, werte_optimiert, werte_original=None):
+        from strukturoptimierer.strength.netzspannung import schreibe_netzspannung
+
+        knoten = np.array([[0, 0, 0], [3, 0, 0], [0, 3, 0], [0, 0, 3], [3, 3, 3]], dtype=np.float64)
+        tetraeder = np.array([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=np.int64)
+
+        def feld(w):
+            return None if w is None else (knoten, tetraeder, np.asarray(w, dtype=np.float64))
+
+        datei = tmp_path / "spannung_netz.npz"
+        schreibe_netzspannung(datei, original=feld(werte_original), optimiert=feld(werte_optimiert))
+        return datei
+
+    def test_die_netzwerte_bestimmen_die_skala(self, tmp_path, monkeypatch) -> None:
+        plotter, aufbau, szene = TestTiefenschattierungBleibtNichtHaengen()._vorbereiten(
+            tmp_path, monkeypatch
+        )
+        netz = self._netzdatei(tmp_path, [4.0, 9.0], [2.0, 3.0])
+        gezeigt = szene.zeichne_spannung(
+            plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "n.stl", netzdatei=netz
+        )
+        assert gezeigt["netz"] == 1.0
+        assert gezeigt["skala_max"] == pytest.approx(9.0)
+
+    def test_ohne_datei_bleiben_es_die_voxelwerte(self, tmp_path, monkeypatch) -> None:
+        plotter, aufbau, szene = TestTiefenschattierungBleibtNichtHaengen()._vorbereiten(
+            tmp_path, monkeypatch
+        )
+        gezeigt = szene.zeichne_spannung(
+            plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "n.stl", netzdatei=None
+        )
+        assert gezeigt["netz"] == 0.0
+        assert gezeigt["skala_max"] == pytest.approx(1.0)
+
+    def test_fehlt_die_seite_im_netz_gelten_die_voxelwerte(self, tmp_path, monkeypatch) -> None:
+        plotter, aufbau, szene = TestTiefenschattierungBleibtNichtHaengen()._vorbereiten(
+            tmp_path, monkeypatch
+        )
+        netz = self._netzdatei(tmp_path, None, [2.0, 3.0])  # nur das Original ist am Netz gerechnet
+        gezeigt = szene.zeichne_spannung(
+            plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "n.stl", netzdatei=netz
+        )
+        assert gezeigt["netz"] == 0.0
+        assert gezeigt["skala_max"] == pytest.approx(1.0)
+
+    def test_eine_kaputte_netzdatei_faellt_auf_die_voxelwerte_zurueck(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        plotter, aufbau, szene = TestTiefenschattierungBleibtNichtHaengen()._vorbereiten(
+            tmp_path, monkeypatch
+        )
+        kaputt = tmp_path / "spannung_netz.npz"
+        kaputt.write_bytes(b"kein npz")
+        gezeigt = szene.zeichne_spannung(
+            plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "n.stl", netzdatei=kaputt
+        )
+        assert gezeigt["netz"] == 0.0

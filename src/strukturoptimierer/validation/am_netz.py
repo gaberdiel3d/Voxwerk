@@ -695,6 +695,7 @@ def nachweis_am_netz(
     mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM,
     loeser: str = "automatisch",
     melde: Callable[[str], None] | None = None,
+    spannungsfeld: dict[str, np.ndarray] | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
@@ -711,6 +712,11 @@ def nachweis_am_netz(
 
     **Scheitert er, wirft er den Lauf nicht weg.** Der Grund steht im
     Ergebnis und im Bericht.
+
+    `spannungsfeld`: Ein leeres Wörterbuch, in das der Nachweis sein Ergebnis schreibt, damit die
+    Spannungsansicht es zeigen kann (`strength/netzspannung.py`): `knoten` und `tetraeder` des
+    Tetraedernetzes und `werte`, die von-Mises-Spannung je Tetraeder (MPa, Hüllkurve über die
+    Lastfälle). Ohne Angabe bleibt alles wie bisher.
 
     `loeser` wird an `loese_tetraeder` durchgereicht (`tetraeder_fe.LOESER`):
     `automatisch` nimmt PARDISO, wenn installiert, sonst den iterativen
@@ -763,6 +769,7 @@ def nachweis_am_netz(
         return Netznachweis(grund=f"Das Tetraedernetz entstand nicht: {fehler}")
 
     from strukturoptimierer.material import steifigkeit
+    from strukturoptimierer.strength.spannungsbild import von_mises
     from strukturoptimierer.strength.versagen import auslastung
     from strukturoptimierer.validation.festigkeit_netz import (
         glaette_im_radius,
@@ -811,6 +818,12 @@ def nachweis_am_netz(
             nachgiebigkeit += gewichte.get(nummer, 1.0) * ergebnis.nachgiebigkeit
 
             spannungen = tetspannungen(basis, ergebnis.verschiebung, c)
+            if spannungsfeld is not None:
+                vergleich = von_mises(spannungen)
+                alt = spannungsfeld.get("werte")
+                spannungsfeld["knoten"] = np.asarray(knoten)
+                spannungsfeld["tetraeder"] = np.asarray(tetraeder)
+                spannungsfeld["werte"] = vergleich if alt is None else np.maximum(alt, vergleich)
             mitten, volumen = tetmittelpunkte(basis), tetvolumen(basis)
             roh = auslastung(spannungen, aufgabe.material)
             geglaettet = glaette_im_radius(roh, mitten, volumen, radius_mm=h)

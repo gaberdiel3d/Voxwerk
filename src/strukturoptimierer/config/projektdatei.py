@@ -228,6 +228,8 @@ def packe_projekt(
         iterationen,
         nachrechnung,
         nachweis,
+        # Die Zahl steht in der Konfiguration (`experte`); ohne Angabe die Voreinstellung.
+        konf.experte.get("glaettungsschritte"),
     )
     meta = {
         "format": FORMAT_VERSION,
