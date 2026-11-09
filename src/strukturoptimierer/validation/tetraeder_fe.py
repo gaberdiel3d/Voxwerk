@@ -366,7 +366,8 @@ def steifigkeitsform(c_matrix: np.ndarray) -> Any:
     """Die Bilinearform der Steifigkeit, noch nicht auf ein Netz angewandt.
 
     Als eigene Funktion, weil der Tetraeder-Operator der Optimierung
-    (`fem/tetoperator.py`) die **Elementmatrizen** braucht und nicht die
+    (ehemals `fem/tetoperator.py`, aus dem Git-Verlauf zu holen) die **Elementmatrizen** braucht
+    und nicht die
     zusammengebaute Matrix: Sie aendern sich je Iteration nur in ihrer
     Skalierung und werden deshalb einmal berechnet.
     """

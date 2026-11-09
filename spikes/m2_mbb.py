@@ -29,6 +29,10 @@ Aufruf (PowerShell, in der Umgebung "so"):
     python spikes/m2_mbb.py --voll      # 300 x 100, wie in der Quelle
 """
 
+# Hinweis (09.11.2026): Die Messung der Mindestgroesse am Voxelfeld (`design/mindestgroesse.py`) ist
+# entfernt (aus dem Git-Verlauf zu holen); dieser Spike liefert nur noch den MBB-Aufbau fuer
+# `tests/test_m2_abnahme.py`.
+
 from __future__ import annotations
 
 import argparse
@@ -47,10 +51,6 @@ from strukturoptimierer.design import (  # noqa: E402
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
-)
-from strukturoptimierer.design.mindestgroesse import (  # noqa: E402
-    faustregel_voxelkante,
-    miss_mindestgroesse,
 )
 from strukturoptimierer.fem.operator import FEOperator  # noqa: E402
 from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
@@ -247,18 +247,12 @@ def main() -> int:
             nelx, nely, r_min, argumente.iterationen, optimierer, variante
         )
         ergebnisse[optimierer] = ergebnis
-        messung = miss_mindestgroesse(ergebnis.dichte, aufbau.gitter, verfeinerung=4)
         print(f"{optimierer.upper()}")
         print(
             f"  c = {ergebnis.nachgiebigkeit:10.4f}   Volumenanteil "
             f"{ergebnis.volumenanteil:.5f}   Grauanteil {ergebnis.grauanteil:.4f}"
         )
         print(f"  {ergebnis.iterationen} Iterationen ({ergebnis.abbruchgrund}), {dauer:.1f} s")
-        print(
-            f"  kleinstes Merkmal {messung.durchmesser_mm:.3f} mm "
-            f"(+/- {messung.unsicherheit_mm:.3f}), das sind "
-            f"{faustregel_voxelkante(messung.durchmesser_mm, aufbau.gitter.h_mm):.2f} Voxelkanten"
-        )
         print(f"  gegenueber der Literatur: {ergebnis.nachgiebigkeit / literatur_c - 1:+.2%}")
         print()
 

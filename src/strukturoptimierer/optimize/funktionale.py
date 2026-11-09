@@ -245,7 +245,8 @@ class Funktionale:
 
         Als eigene Methode, damit sich der FE-Teil austauschen laesst, ohne die
         Kette und die Ableitung darum anzufassen: Die Tetraeder-Variante
-        (`optimize/tetfunktionale.py`) ersetzt diesen Zustand und `_festigkeit`.
+        (ehemals `optimize/tetfunktionale.py`, aus dem Git-Verlauf zu holen) ersetzte
+        diesen Zustand und `_festigkeit`.
         Am Verhalten dieser Klasse aendert sich nichts.
         """
         skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)

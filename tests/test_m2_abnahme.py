@@ -22,11 +22,6 @@ from strukturoptimierer.design import (
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
-    radius_aus_mindestdurchmesser,
-)
-from strukturoptimierer.design.mindestgroesse import (
-    faustregel_voxelkante,
-    miss_mindestgroesse,
 )
 from strukturoptimierer.fem.operator import FEOperator
 from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
@@ -170,48 +165,6 @@ class TestMmaGegenOc:
         # "Vergleichbar", nicht "gleich": Die beiden Verfahren laufen
         # verschiedene Wege und landen in benachbarten oertlichen Minima.
         assert abs(c_oc / c_mma - 1.0) < 0.10, f"MMA {c_mma:.4f}, OC {c_oc:.4f}"
-
-
-class TestMindestgroesse:
-    """Konzept, Abnahme: Mindestgroesse am binarisierten Ergebnis."""
-
-    def test_der_filter_haelt_den_mindestdurchmesser_ein(self):
-        """R_xy = d_min / 0,59 soll Merkmale unter d_min verhindern.
-
-        Das Konzept nennt die Herleitung als Startwert und laesst zu, R_xy
-        nach der Messung einmal anzupassen. Gemessen wurde (Kragarm
-        60 x 30 mm, Volumenanteil 0,2, d_min = 2 mm): Der duennste tragende
-        Steg liegt beim Konzeptwert beim 2,51-fachen von d_min, bei kleinerem
-        R_xy immer noch beim 1,44-fachen. Der Mindestdurchmesser wird also
-        eingehalten, und **R_xy bleibt beim Konzeptwert** -- die Messung gibt
-        keinen Anlass, ihn zu aendern. Die ganze Messreihe steht in
-        `docs/befunde.md`, der Spike dazu ist `spikes/m2_mindestgroesse.py`.
-        """
-        d_min = 3.0
-        h = d_min / 4.0
-        r_xy = radius_aus_mindestdurchmesser(d_min)
-        gitter, _, f = kragarm(30.0, 15.0, 1.5, h_mm=h, r_xy_mm=r_xy)
-        ergebnis = optimiere(
-            f,
-            ziel_volumenanteil=0.35,
-            konstanten=Konstanten(max_iterationen=60, strafexponent_alle=10, beta_alle=15),
-        )
-        # Vier Voxel Flaeche trennen ein Bauteil von einem Bruchstueck. Ohne
-        # diese Trennung misst der Test die Voxelkante statt der Stegbreite,
-        # weil die Binarisierung duenne Stege zerschneidet.
-        messung = miss_mindestgroesse(
-            ergebnis.dichte, gitter, verfeinerung=4, kruemelgrenze_mm2=4 * h * h
-        )
-        zu_klein = messung.unter(d_min)
-        assert not zu_klein, (
-            f"{len(zu_klein)} Merkmale unter {d_min} mm, kleinstes "
-            f"{zu_klein[0].durchmesser_mm:.3f} mm bei {zu_klein[0].ort_mm}"
-        )
-
-    def test_die_faustregel_der_voxelkante_wird_ausgewiesen(self):
-        """Konzept: h <= d_min / 3, also mindestens drei Voxelkanten."""
-        assert faustregel_voxelkante(3.0, 1.0) == pytest.approx(3.0)
-        assert faustregel_voxelkante(3.0, 0.75) == pytest.approx(4.0)
 
 
 class TestMbbBalken:

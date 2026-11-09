@@ -152,3 +152,32 @@ Programmstart, Datenfelder ohne Lesezugriff. 120 Module, 47.000 Zeilen in `src` 
 
 **Korrektur:** „Mindestgröße, Variante B: fünf Entscheidungen offen" (Roadmap 3.2) war veraltet; die Entscheidungen
 sind am 03. und 04.11.2026 gefallen und b1n ist im Produkt. Roadmap und Notiz sind berichtigt.
+
+## I. Ausgeführt nach der Freigabe vom 09.11.2026 („alles was auf Git ist, kann man löschen")
+
+Alles Folgende steht im Git-Verlauf und lässt sich holen, zum Beispiel mit
+`git show 89cd9ea:src/strukturoptimierer/optimize/stufen.py` (89cd9ea ist der Stand davor).
+
+**Module in `src` (7, 1.274 Zeilen):** `design/tetabbildung`, `fem/tetoperator`, `optimize/tetfestigkeit`,
+`optimize/tetfunktionale` (Tetraeder-Pfad), `optimize/stufen`, `design/gitterwechsel` (Grob-zu-fein),
+`design/mindestgroesse` (Voxelmessung der Mindestgröße).
+**Tests (7 Dateien, 1 Klasse):** `test_tetabbildung`, `test_tetoperator`, `test_tetfestigkeit`, `test_tetfunktionale`,
+`test_stufenlauf`, `test_gitterwechsel`, `test_mindestgroesse`; in `test_m2_abnahme.py` die Klasse
+`TestMindestgroesse`. Die Zahl der Tests sank von 3300 auf 3171 (129 weniger, alle zu den entfernten Modulen).
+**Spikes (8):** `spikes/beta_ende`, `beta_fahrplan`, `m2_mindestgroesse`, `tet_genauigkeit`,
+`archiv/aenderungsmass`, `archiv/m5_nachmessungen`, `archiv/stufen_vergleich` (importierten entfernte Module)
+und `tet_genauigkeit` (danach ohne Verweis).
+
+**Beinahe-Fehler, gefunden und behoben:** Der Spike `m2_mbb.py` wurde zunächst mit entfernt, weil er
+`design/mindestgroesse` importierte. `tests/test_m2_abnahme.py::TestMbbBalken` (MBB-Balken gegen den
+Literaturwert, Abnahme von M2) lädt ihn aber über `pytest.importorskip` und wurde dadurch **stumm übersprungen**
+(2 statt 1 Skip in der Suite). Der Spike ist wiederhergestellt, nur ohne die Voxelmessung (die stand nur in seinem
+`main()`); der Test läuft wieder. Lehre: Nach dem Löschen die Zahl der Skips und nicht nur die der Fehlschläge prüfen.
+
+**Dangling-Verweise (nur Kommentare und Docstrings, keine Funktion):** `tests/test_schleife.py` nennt
+`spikes/beta_ende.py`, `tests/test_m2_abnahme.py` nennt `spikes/m2_mindestgroesse.py`, und der Arbeitsstand zitiert
+viele der entfernten Spikes und Module in seinen alten Abschnitten. Das bleibt als Verlauf stehen.
+
+**Nicht gelöscht, weil kein Code:** `docs/vorschlag_grob_zu_fein.md` (beschreibt die Option, die die adaptiven
+Voxel nach v1 aufgreifen könnten) und der Abschnitt „Mehrfachauflösung (grob zu fein) ist eine spätere Option" im
+Konzept. **Offen:** der Zweig `versuch/tetraeder` (Entscheidung des Nutzers), die 89 Einträge in `ergebnisse/`.
