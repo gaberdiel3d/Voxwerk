@@ -243,3 +243,29 @@ class TestScheiternInDerNachbearbeitung:
         assert haupt(["rechne", str(projekt), "--still"]) != 0  # Fehler, nicht Absturz
         lauf = pd.ergebnisordner(projekt) / "lauf_001"
         assert (lauf / "dichtefeld.npz").is_file()
+
+
+class TestSpannungsbildImLauf:
+    def test_ein_lauf_schreibt_das_spannungsbild(self, projekt: Path) -> None:
+        haupt(["rechne", str(projekt), "--still"])
+        datei = pd.ergebnisordner(projekt) / "lauf_001" / "spannungsbild.npz"
+        assert datei.is_file()
+        from strukturoptimierer.strength.spannungsbild import lies_spannungsbild
+
+        bild, gitter = lies_spannungsbild(datei)
+        assert bild.original.size == gitter.nel
+        assert bild.skala_max > 0.0
+
+    def test_scheitert_es_laeuft_der_lauf_trotzdem_durch(
+        self, projekt: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from strukturoptimierer import projekt as modul
+
+        def kaputt(*a, **k):
+            raise ValueError("Spannung nicht zu rechnen (Probe)")
+
+        monkeypatch.setattr(modul, "spannungsbild", kaputt)
+        assert haupt(["rechne", str(projekt), "--still"]) in (0, 2, 3)
+        lauf = pd.ergebnisordner(projekt) / "lauf_001"
+        assert (lauf / "ergebnis.stl").is_file()
+        assert not (lauf / "spannungsbild.npz").exists()

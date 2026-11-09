@@ -24,8 +24,8 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 
 | Nr | Punkt | Stand |
 |---|---|---|
-| 2.1 | Reine Originalansicht ohne Markierungen (Ansichten Entwurfsraum, Ergebnis, Optimierter Körper sind da) | offen |
-| 2.2 | **Spannungsbild** (von Mises in MPa, ohne Verformung) am Original und am optimierten Teil, gleiche Farbskala, umschaltbar | offen (Entscheidung vom 08.11.) |
+| 2.1 | Reine Originalansicht ohne Markierungen (Ansichten Entwurfsraum, Ergebnis, Optimierter Körper sind da) | erledigt 09.11.2026 |
+| 2.2 | **Spannungsbild** (von Mises in MPa, ohne Verformung) am Original und am optimierten Teil, gleiche Farbskala, umschaltbar | erledigt 09.11.2026 (Voxelwerte, Hinweise im Arbeitsstand) |
 
 ## 3. Entscheidungen des Nutzers
 

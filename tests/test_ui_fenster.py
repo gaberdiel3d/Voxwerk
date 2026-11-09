@@ -1919,3 +1919,32 @@ class TestNeuAusDreiDModell:
         assert gesehen, "Es muss eine Auskunft kommen."
         assert "Lager" in gesehen[0] and "Kraft" in gesehen[0]
         assert fenster._laufwerk is None, "Gerechnet werden darf hier nichts."
+
+
+class TestDieOriginalansicht:
+    """Ansicht „Original": das Bauteil allein, ohne Lager, Kräfte, Zonen und Markierungen."""
+
+    def test_der_eintrag_steht_nach_dem_entwurfsraum(self, fenster):
+        eintraege = [
+            fenster._ansichtswahl.itemText(i) for i in range(fenster._ansichtswahl.count())
+        ]
+        assert eintraege[:2] == ["Entwurfsraum", "Original"]
+
+    def test_ohne_aufbau_passiert_nichts(self, fenster):
+        fenster._ansicht_gewaehlt("Original")  # kein Absturz
+
+    def test_sie_zeigt_nur_das_bauteil(self, fenster, monkeypatch):
+        from types import SimpleNamespace
+
+        aufrufe: list[object] = []
+        from strukturoptimierer.ui.qt import fenster as modul
+
+        monkeypatch.setattr(
+            modul,
+            "zeichne_vorschau",
+            lambda ansicht, quelle: aufrufe.append(quelle) or {"bauteil": 7},
+        )
+        fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
+        fenster._ansicht_gewaehlt("Original")
+        assert aufrufe == [fenster.aufbau]
+        assert fenster.gezeigt == {"bauteil": 7}

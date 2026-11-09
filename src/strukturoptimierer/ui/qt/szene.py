@@ -580,3 +580,58 @@ def _flaechen(dreiecke) -> np.ndarray:
     """trimesh-Dreiecke in die Form, die pyvista erwartet."""
     f = np.asarray(dreiecke, dtype=np.int64)
     return np.hstack([np.full((len(f), 1), 3, dtype=np.int64), f]).ravel()
+
+
+SPANNUNG_TITEL = "von Mises [MPa]"
+
+
+def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> dict[str, int]:
+    """Das Bauteil, gefärbt nach der Vergleichsspannung von Mises in MPa (ohne Verformung).
+
+    Args:
+        ansicht: Der pyvista-Plotter.
+        aufbau: Für das Original (Bauteil im Druckkoordinatensystem).
+        datei: Die Datei `spannungsbild.npz` des Laufs.
+        welche: ``"original"`` oder ``"optimiert"``.
+        netz: Pfad des optimierten Netzes (nur für ``"optimiert"``).
+
+    **Eine Farbskala für beide**: von null bis zum größeren der beiden Höchstwerte, damit die
+    Bilder vergleichbar sind. Die Werte sind Elementwerte aus dem Voxelmodell, auf die Knoten
+    des Netzes übertragen (`werte_am_netz`) -- ein Bild zum Ansehen, kein Festigkeitsurteil.
+
+    Raises:
+        ValueError: bei unbekannter Seite, fehlender Datei oder fehlendem Netz.
+    """
+    import pyvista as pv
+    import trimesh
+
+    from strukturoptimierer.strength.spannungsbild import lies_spannungsbild, werte_am_netz
+
+    if welche not in ("original", "optimiert"):
+        raise ValueError(f"Unbekannte Spannungsseite '{welche}'.")
+    bild, gitter = lies_spannungsbild(datei)
+    if welche == "original":
+        gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
+        knoten, flaechen = np.asarray(gedreht.vertices), np.asarray(gedreht.faces)
+        werte = bild.original
+    else:
+        if netz is None:
+            raise ValueError("Für die optimierte Spannung fehlt das Netz des Ergebnisses.")
+        geladen = trimesh.load(str(netz))
+        knoten, flaechen = np.asarray(geladen.vertices), np.asarray(geladen.faces)
+        werte = bild.optimiert
+    poly = pv.PolyData(knoten, _flaechen(flaechen))
+    poly.point_data["spannung"] = werte_am_netz(knoten, werte, gitter)
+    ansicht.clear()
+    ansicht.add_mesh(
+        poly,
+        scalars="spannung",
+        cmap="turbo",
+        clim=(0.0, bild.skala_max),
+        scalar_bar_args={"title": SPANNUNG_TITEL},
+        name="spannung",
+    )
+    ansicht.add_axes()
+    ansicht.view_isometric()
+    ansicht.reset_camera()
+    return {"dreiecke": int(len(flaechen)), "skala_max_mpa": int(round(bild.skala_max))}

@@ -53,7 +53,11 @@ from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.core import DruckerVorgaben
 from strukturoptimierer.core.problem import mindestdicke_aus_wand
 from strukturoptimierer.projekt import SPUREN
-from strukturoptimierer.report import ERGEBNIS_OPTIMIERT_STL, EXPORT_INFO_JSON
+from strukturoptimierer.report import (
+    ERGEBNIS_OPTIMIERT_STL,
+    EXPORT_INFO_JSON,
+    SPANNUNGSBILD_NPZ,
+)
 from strukturoptimierer.report.bericht import als_html
 from strukturoptimierer.step_export import AUFLOESUNG_STANDARD_MM
 from strukturoptimierer.ui import einheiten as eh
@@ -88,7 +92,12 @@ from strukturoptimierer.ui.qt.laufdialog import LaufDialog
 from strukturoptimierer.ui.qt.laufwerk import Laufwerk, StepWerk
 from strukturoptimierer.ui.qt.markierdialog import MarkierDialog
 from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
-from strukturoptimierer.ui.qt.szene import zeichne, zeichne_ergebnis
+from strukturoptimierer.ui.qt.szene import (
+    zeichne,
+    zeichne_ergebnis,
+    zeichne_spannung,
+    zeichne_vorschau,
+)
 from strukturoptimierer.ui.qt.uebersetzen import Uebersetzer
 from strukturoptimierer.ui.sprache import (
     SPRACHEN,
@@ -140,6 +149,9 @@ diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
 ANSICHT_OPTIMIERT = "Optimierter Körper"
+ANSICHT_ORIGINAL = "Original"
+ANSICHT_SPANNUNG_ORIGINAL = "Spannung Original"
+ANSICHT_SPANNUNG_OPTIMIERT = "Spannung optimiert"
 """Ansicht des optimierten Netzes **vor** dem Einsetzen der CAD-Geometrie."""
 
 SCHIEBER_JE_MM = 100
@@ -255,6 +267,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._laufwerk: Laufwerk | None = None
         self._ergebnisnetz: Path | None = None
         self._ergebnisnetz_optimiert: Path | None = None
+        self._spannungsdatei: Path | None = None
         self._seiten: set[QtWidgets.QDialog] = set()
         self._kalibrierung: Kalibrierung | None = None
         # Was der Planer gemessen hat. Leer heisst: noch nicht kalibriert.
@@ -737,6 +750,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         kopf = QtWidgets.QHBoxLayout()
         self._ansichtswahl = QtWidgets.QComboBox()
         self._ansichtswahl.addItem("Entwurfsraum")
+        self._ansichtswahl.addItem(ANSICHT_ORIGINAL)
         self._ansichtswahl.currentTextChanged.connect(self._ansicht_gewaehlt)
         kopf.addWidget(QtWidgets.QLabel("Ansicht"))
         kopf.addWidget(self._ansichtswahl)
@@ -2198,8 +2212,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # daneben nicht gehoert.
         self._ergebnisnetz = None
         self._ergebnisnetz_optimiert = None
+        self._spannungsdatei = None
         self._export_anbieten()
-        for eintrag in ("Ergebnis", ANSICHT_OPTIMIERT):
+        for eintrag in (
+            "Ergebnis",
+            ANSICHT_OPTIMIERT,
+            ANSICHT_SPANNUNG_ORIGINAL,
+            ANSICHT_SPANNUNG_OPTIMIERT,
+        ):
             wahl = self._ansichtswahl.findText(eintrag)
             if wahl >= 0:
                 self._ansichtswahl.removeItem(wahl)
@@ -2234,7 +2254,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _zeige_vorschau(self) -> None:
         """Zeigt das Bauteil allein -- der Entwurf ist noch nicht vollstaendig."""
         from strukturoptimierer.geometry_in.aufbau import lade_vorschau
-        from strukturoptimierer.ui.qt.szene import zeichne_vorschau
 
         self.statusBar().showMessage(uebersetze("Bauteil wird geladen ..."))
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
@@ -2692,7 +2711,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Zwischen Entwurfsraum und Ergebnis umschalten."""
         if self.aufbau is None:
             return
-        if name == "Ergebnis" and self._ergebnisnetz is not None:
+        if name == ANSICHT_ORIGINAL:
+            # Das Bauteil allein, massiv, ohne Lager, Kräfte, Zonen und Markierungen.
+            self.gezeigt = zeichne_vorschau(self.ansicht, self.aufbau)
+            self.ansicht.add_axes()
+        elif name in (ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_OPTIMIERT) and (
+            self._spannungsdatei is not None
+        ):
+            original = name == ANSICHT_SPANNUNG_ORIGINAL
+            try:
+                self.gezeigt = zeichne_spannung(
+                    self.ansicht,
+                    self.aufbau,
+                    self._spannungsdatei,
+                    "original" if original else "optimiert",
+                    self._ergebnisnetz_optimiert or self._ergebnisnetz,
+                )
+            except ValueError as fehler:
+                QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
+                return
+        elif name == "Ergebnis" and self._ergebnisnetz is not None:
             self.gezeigt = zeichne_ergebnis(self.ansicht, self.aufbau, self._ergebnisnetz)
         elif name == ANSICHT_OPTIMIERT and self._ergebnisnetz_optimiert is not None:
             self.gezeigt = zeichne_ergebnis(self.ansicht, self.aufbau, self._ergebnisnetz_optimiert)
@@ -2901,6 +2939,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._ansichtswahl.addItem(ANSICHT_OPTIMIERT)
             elif self._ergebnisnetz_optimiert is None and wahl >= 0:
                 self._ansichtswahl.removeItem(wahl)
+            spannung = Path(ziel) / SPANNUNGSBILD_NPZ
+            self._spannungsdatei = spannung if spannung.is_file() else None
+            for eintrag in (ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_OPTIMIERT):
+                vorhanden = self._ansichtswahl.findText(eintrag)
+                if self._spannungsdatei is not None and vorhanden < 0:
+                    self._ansichtswahl.addItem(eintrag)
+                elif self._spannungsdatei is None and vorhanden >= 0:
+                    self._ansichtswahl.removeItem(vorhanden)
             self._ansichtswahl.setCurrentText("Ergebnis")
             self._ansicht_gewaehlt("Ergebnis")
 

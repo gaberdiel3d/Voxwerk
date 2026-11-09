@@ -69,6 +69,7 @@ from strukturoptimierer.report import (
     ERGEBNIS_STL,
     KONFIGURATION_YAML,
     PRUEFANSICHT_HTML,
+    SPANNUNGSBILD_NPZ,
     VERLAUF_JSONL,
     baue_bericht,
     kopiere_konfiguration,
@@ -79,6 +80,7 @@ from strukturoptimierer.report import (
     schreibe_stl,
 )
 from strukturoptimierer.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
+from strukturoptimierer.strength.spannungsbild import schreibe_spannungsbild, spannungsbild
 from strukturoptimierer.strength.urteil import festigkeitsurteil
 from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.urteil import (
@@ -798,6 +800,18 @@ def rechne_projekt(
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)
     schreibe_export_info(ziel, konfiguration, aufbau.system)
+
+    # Das Spannungsbild (von Mises in MPa, Original und optimiert) ist zum Ansehen da; scheitert
+    # es, ist der Lauf trotzdem gültig -- eine Warnung sagt es.
+    try:
+        schreibe_spannungsbild(
+            ziel / SPANNUNGSBILD_NPZ,
+            spannungsbild(aufgabe, ergebnis.dichte),
+            aufgabe.gitter,
+        )
+    except (ValueError, RuntimeError, MemoryError) as fehler:
+        warnungen.append(f"Das Spannungsbild konnte nicht berechnet werden: {fehler}")
+        melde(f"  Spannungsbild nicht berechnet: {fehler}")
 
     # **Erreicht die Aufgabe das fertige Netz noch?** Gemessen am Testteil:
     # Ohne geschuetzte Zonen lagen Lager und Kraft 2,18 und 2,24 mm neben

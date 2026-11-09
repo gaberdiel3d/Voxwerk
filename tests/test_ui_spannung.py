@@ -1,0 +1,94 @@
+"""Ansichten „Spannung Original" und „Spannung optimiert" (von Mises, MPa), Roadmap 2.2.
+
+Offscreen-Qt wie `test_ui_fenster.py`; die Zeichnung selbst wird ersetzt.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
+pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
+
+INHALT = b"solid x\nendsolid x\n"
+
+
+@pytest.fixture(scope="module")
+def anwendung():
+    yield qt.QApplication.instance() or qt.QApplication([])
+
+
+@pytest.fixture
+def fenster(anwendung, tmp_path: Path):
+    from PySide6.QtCore import QSettings
+
+    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+
+    f = Hauptfenster()
+    f._einstellungen = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)
+    yield f
+    f.close()
+
+
+def _fertig(fenster, ziel: Path, monkeypatch) -> None:
+    monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: None)
+    monkeypatch.setattr(fenster, "_zeige_bericht", lambda datei: None)
+    fenster._lauf_fertig(0, str(ziel))
+
+
+def _eintraege(fenster) -> list[str]:
+    return [fenster._ansichtswahl.itemText(i) for i in range(fenster._ansichtswahl.count())]
+
+
+def test_mit_der_datei_gibt_es_beide_ansichten(fenster, tmp_path, monkeypatch):
+    (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+    (tmp_path / "spannungsbild.npz").write_bytes(b"x")
+    _fertig(fenster, tmp_path, monkeypatch)
+    eintraege = _eintraege(fenster)
+    assert "Spannung Original" in eintraege and "Spannung optimiert" in eintraege
+    assert fenster._spannungsdatei == tmp_path / "spannungsbild.npz"
+
+
+def test_ohne_die_datei_gibt_es_sie_nicht(fenster, tmp_path, monkeypatch):
+    (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+    _fertig(fenster, tmp_path, monkeypatch)
+    assert "Spannung Original" not in _eintraege(fenster)
+    assert fenster._spannungsdatei is None
+
+
+def test_ein_zweiter_lauf_doppelt_die_eintraege_nicht(fenster, tmp_path, monkeypatch):
+    (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+    (tmp_path / "spannungsbild.npz").write_bytes(b"x")
+    _fertig(fenster, tmp_path, monkeypatch)
+    _fertig(fenster, tmp_path, monkeypatch)
+    assert _eintraege(fenster).count("Spannung Original") == 1
+
+
+def test_ein_lauf_ohne_datei_nimmt_die_eintraege_des_vorigen_weg(fenster, tmp_path, monkeypatch):
+    (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+    (tmp_path / "spannungsbild.npz").write_bytes(b"x")
+    _fertig(fenster, tmp_path, monkeypatch)
+    (tmp_path / "spannungsbild.npz").unlink()
+    _fertig(fenster, tmp_path, monkeypatch)
+    assert "Spannung Original" not in _eintraege(fenster)
+
+
+def test_die_wahl_ruft_die_zeichnung_mit_der_richtigen_seite(fenster, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from strukturoptimierer.ui.qt import fenster as modul
+
+    aufrufe: list[str] = []
+    monkeypatch.setattr(
+        modul,
+        "zeichne_spannung",
+        lambda ansicht, aufbau, datei, welche, netz: aufrufe.append(welche) or {"dreiecke": 1},
+    )
+    fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
+    fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
+    fenster._ergebnisnetz_optimiert = tmp_path / "ergebnis_optimiert.stl"
+    fenster._ansicht_gewaehlt("Spannung Original")
+    fenster._ansicht_gewaehlt("Spannung optimiert")
+    assert aufrufe == ["original", "optimiert"]

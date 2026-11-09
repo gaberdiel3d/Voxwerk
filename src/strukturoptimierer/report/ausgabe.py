@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 
 ERGEBNIS_STL = "ergebnis.stl"
 ERGEBNIS_OPTIMIERT_STL = "ergebnis_optimiert.stl"
+SPANNUNGSBILD_NPZ = "spannungsbild.npz"
+"""Von Mises je Element am Original und am optimierten Teil (`strength/spannungsbild.py`)."""
 EXPORT_INFO_JSON = "export_info.json"
 """Was der STEP-Export braucht: Bauteildatei, Lage, Konfiguration (Kopie im Ordner)."""
 """Das optimierte Netz vor dem Einsetzen der CAD-Geometrie; nur wenn der Boolean lief."""
