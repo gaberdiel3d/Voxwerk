@@ -7,7 +7,6 @@ from strukturoptimierer.fem.hexaeder import (
     LOKALE_KNOTEN,
     b_matrizen,
     elementsteifigkeit,
-    elementvolumen,
     knotenkoordinaten,
 )
 from strukturoptimierer.fem.lasten import (
@@ -51,7 +50,6 @@ __all__ = [
     "nachgiebigkeit_und_ableitung",
     "pruefe_resultierende",
     "elementsteifigkeit",
-    "elementvolumen",
     "knotenkoordinaten",
     "simp_skalierung",
     "starrkoerpermoden",

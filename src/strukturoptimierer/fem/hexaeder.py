@@ -191,9 +191,3 @@ def elementsteifigkeit(c: np.ndarray, h: float) -> np.ndarray:
     # Symmetrie gegen Rundungsfehler absichern.
     k_einheit = 0.5 * (k_einheit + k_einheit.T)
     return h * k_einheit
-
-
-def elementvolumen(h: float) -> float:
-    """Volumen eines Wuerfelelements in mm^3."""
-    _pruefe_kantenlaenge(h)
-    return h**3

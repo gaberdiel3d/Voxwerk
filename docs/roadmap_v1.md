@@ -32,7 +32,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 | Nr | Punkt | Stand |
 |---|---|---|
 | 3.1 | Mindestdicke-Prüfung am Netz: geschützte Bereiche eigene Zeile statt Mangel (5,47 % von 5,56 % der Schnittfläche am Beispielteil sind die 3-mm-Ringe) | **erledigt 09.11.2026** (Nutzer: ja; eigene Zeile „dünn, aber geschützt“, zählt nicht als Mangel) |
-| 3.2 | Mindestgröße, Variante B: fünf Entscheidungen, einzeln mit Rückfrage | offen |
+| 3.2 | Mindestgröße, Variante B: fünf Entscheidungen, einzeln mit Rückfrage | **erledigt** (Entscheidungen vom 03. und 04.11.2026; b1n ist im Produkt, `optimize/robust.py`, Abschnitt im Bericht). Der Eintrag stand hier fälschlich noch als offen. |
 
 ## 4. Kleinere Nachträge
 

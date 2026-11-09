@@ -291,7 +291,6 @@ class Netzbefund:
     """Was die Pruefung ueber ein Netz sagt."""
 
     wasserdicht: bool
-    nach_aussen: bool
     anzahl_koerper: int
     anzahl_dreiecke: int
     volumen_mm3: float
@@ -330,7 +329,6 @@ def pruefe_netz(netz) -> Netzbefund:
         )
     return Netzbefund(
         wasserdicht=wasserdicht,
-        nach_aussen=volumen > 0.0,
         anzahl_koerper=koerper,
         anzahl_dreiecke=int(len(netz.faces)),
         volumen_mm3=volumen,

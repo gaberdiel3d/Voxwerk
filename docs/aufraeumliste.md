@@ -114,3 +114,41 @@ unwiederbringlich), die kein Dokument, kein Test und kein Skript beim Namen nenn
 Die Liste steht in `docs/aufraeumen_ergebnisse_loeschliste.txt`. Die Löschung wurde vom Sicherheitssystem der
 Arbeitsumgebung blockiert und nicht umgangen. Vorsicht: Skripte könnten Dateinamen aus Teilen zusammensetzen
 (zum Beispiel `hybrid_<a>_<b>_fein_checkpoint.npz`); die Namenssuche würde das nicht sehen.
+
+## H. Durchgang durch das ganze Programm (09.11.2026, Auftrag „von vorne bis hinten")
+
+**Werkzeuge:** `coverage` und `vulture` sind nicht installiert; neue Werkzeuge nur nach Rückfrage. Stattdessen
+eigene Auswertung per `ast` (nichts wird verändert): Definitionen ohne Verwendung, Erreichbarkeit vom
+Programmstart, Datenfelder ohne Lesezugriff. 120 Module, 47.000 Zeilen in `src` (davon `ui` 10.400,
+`optimize` 4.800, `validation` 3.400, `fem` 3.300), 41.900 Zeilen in `tests`.
+
+**Gemessen:**
+- Ohne jede Verwendung (in `src`, Tests, Spikes): vier Definitionen. `paintEvent` ist ein Qt-Überschreiber und
+  kein toter Code. Entfernt: `fem.hexaeder.elementvolumen` (mit Re-Export) und das Feld `Netzbefund.nach_aussen`
+  (nie gelesen). Behalten: `OrthotropeKennwerte.nu21` und `nu32` (vollständiger Satz Querkontraktionszahlen,
+  zwei Einzeiler).
+- Nur von Tests genutzt: 17 Namen; nur von Spikes genutzt: 10 (Liste in Abschnitt E, dort bereits genannt, zuzüglich
+  `ZOLL`, `RUECKGABE_PROGRAMMFEHLER`, `anzahl_schichten`, `smin_ueber_viele`, `zulaessige_spannung_MPa`,
+  `reaktionskraefte`, `gesamtvolumen_mm3`, `druckrichtung_cad`, `als_woerterbuch`). Ohne Entscheidung nicht gelöscht.
+- Datenfelder ohne Lesezugriff in `src`: 29; fast alle sind Protokoll- und Diagnosefelder, die in Verlaufsdatei
+  oder Bericht geschrieben werden (`Protokollzeile`), oder werden über `getattr` oder `fields()` gelesen. Kein
+  Löschkandidat gefunden.
+- **Vom Programmstart aus nicht erreichbar: 7 Module, 1.274 Zeilen**, alle nur von Tests und Spikes importiert:
+  `design/tetabbildung`, `fem/tetoperator`, `optimize/tetfestigkeit`, `optimize/tetfunktionale` (zusammen 707 Zeilen,
+  der Tetraeder-Pfad „Entwurf auf Voxeln, FE auf Tetraedern", Versuchszweig); `optimize/stufen` (192) und
+  `design/gitterwechsel` (115) (Grob-zu-fein); `design/mindestgroesse` (260, Mindestgröße am Voxelfeld; das
+  Produkt misst am Netz).
+
+**Entscheidungen, die beim Nutzer liegen** (kein Löschen ohne Antwort):
+1. Tetraeder-Pfad (4 Module, 707 Zeilen, dazu Tests und `spikes/tet_genauigkeit.py`, das in `tetfunktionale.py`
+   zitiert wird): in den Dokumenten steht kein ausdrücklicher Beschluss, ob er verworfen ist. Nur `validation/
+   tetraeder_fe` und `ftetwild` (Nachweis am Netz) gehören zum Produkt und bleiben.
+2. Grob-zu-fein (`stufen`, `gitterwechsel`, `docs/vorschlag_grob_zu_fein.md`): vorbereitet, nicht eingebaut. Die
+   Roadmap plant adaptive Voxel nach v1; sie könnten es ersetzen.
+3. `design/mindestgroesse` (Voxelmessung): wird von Abnahmetests und Spikes genutzt, nicht vom Produkt.
+4. Der Zweig: `versuch/tetraeder` liegt 134 Commits vor `main`, `main` hat keinen, der sich dort nicht findet.
+   Die ganze Entwicklung läuft auf diesem Zweig; der Name stammt aus dem Versuch. Zusammenführen oder
+   umbenennen ist eine Entscheidung des Nutzers.
+
+**Korrektur:** „Mindestgröße, Variante B: fünf Entscheidungen offen" (Roadmap 3.2) war veraltet; die Entscheidungen
+sind am 03. und 04.11.2026 gefallen und b1n ist im Produkt. Roadmap und Notiz sind berichtigt.
