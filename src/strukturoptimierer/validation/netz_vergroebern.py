@@ -67,6 +67,8 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 ZIELZAHL_TOLERANZ = 1.5
 """Ab dem Wievielfachen der Zielzahl vergröbert wird.
 
@@ -74,6 +76,14 @@ Ein Netz, das nur wenig feiner ist als nötig, bleibt unberührt: Vergröbern
 ändert die Geometrie, und ein kleiner Überschuss rechtfertigt das nicht. Der
 3-mm-Entwurf liegt bei 0,94 der Zielzahl und der 1-mm-Entwurf bei 9,8.
 """
+
+ABSCHWAECHUNG = (1.0, 0.85, 0.7, 0.5)
+"""Faktoren auf die Reduktion, wenn die Vergröberung das Netz öffnet.
+
+Gemessen (09.11.2026) am 1-mm-Ergebnis von „Test 1": 73 % weniger Dreiecke ließen drei kaputte
+Kanten zurück, 60 % weniger blieben dicht. Es wird der Reihe nach sanfter versucht; geht keiner
+durch, gilt das unveränderte Netz (für fTetWild gemessen nicht nötig zu vergröbern). [A] -- die
+Faktoren sind gewählt, nicht gemessen."""
 
 VOLUMENGRENZE = 0.01
 """Wie weit das Volumen durch die Vergröberung abweichen darf (relativ).
@@ -113,6 +123,8 @@ class VergroebertesNetz:
     dreiecke_nachher: int
     volumen_vorher: float
     volumen_nachher: float
+    hinweis: str = ""
+    """Warum nicht (oder nicht wie vorgesehen) vergröbert wurde; leer, wenn alles glatt lief."""
 
     @property
     def volumenabweichung(self) -> float:
@@ -121,7 +133,8 @@ class VergroebertesNetz:
 
     def als_text(self) -> str:
         if not self.vergroebert:
-            return f"Netz für den Nachweis unverändert: {self.dreiecke_vorher} Dreiecke."
+            zusatz = f" ({self.hinweis})" if self.hinweis else ""
+            return f"Netz für den Nachweis unverändert: {self.dreiecke_vorher} Dreiecke{zusatz}."
         return (
             f"Netz für den Nachweis vergröbert: {self.dreiecke_vorher} auf "
             f"{self.dreiecke_nachher} Dreiecke, Volumen {self.volumenabweichung * 100:+.3f} %."
@@ -134,6 +147,21 @@ def _lade(stl: Path):
     netz = trimesh.load(str(stl), force="mesh")
     netz.merge_vertices()
     return netz
+
+
+def _defekt(netz) -> str:
+    """Warum das Netz nach der Vergröberung nicht brauchbar ist; leer, wenn es brauchbar ist.
+
+    Brauchbar heißt dasselbe wie später beim Lesen der Haut (`validation.am_netz._lies_haut`):
+    dicht **und** ohne degenerierte Dreiecke. Gemessen am 1-mm-Ergebnis von „Test 1": Ein
+    degeneriertes Dreieck (drei Punkte auf einer Geraden) ließ das Netz dicht aussehen; das Lesen
+    strich es und fand eine Kante mit vier Dreiecken.
+    """
+    if not netz.is_watertight:
+        return "die Vergröberung hat das Netz geöffnet"
+    if not bool(np.all(netz.nondegenerate_faces())):
+        return "die Vergröberung hat ein degeneriertes Dreieck hinterlassen"
+    return ""
 
 
 def vergroebere_fuer_nachweis(
@@ -177,25 +205,40 @@ def vergroebere_fuer_nachweis(
 
     ziel_pfad = Path(ziel)
     ziel_pfad.parent.mkdir(parents=True, exist_ok=True)
-    _vtk_vergroebern(quelle, ziel_pfad, 1.0 - soll / vorher)
-
-    grob = _lade(ziel_pfad)
-    if not grob.is_watertight:
-        raise RuntimeError(
-            "Die Vergröberung hat das Netz geöffnet; ein Nachweis daran wäre keiner. "
-            f"Vorher {vorher} Dreiecke, nachher {len(grob.faces)}."
+    reduktion = 1.0 - soll / vorher
+    grund = ""
+    for faktor in ABSCHWAECHUNG:
+        _vtk_vergroebern(quelle, ziel_pfad, reduktion * faktor)
+        grob = _lade(ziel_pfad)
+        defekt = _defekt(grob)
+        if defekt:
+            grund = defekt
+            continue
+        volumen_nachher = float(grob.volume)
+        abweichung = abs(volumen_nachher - volumen_vorher) / volumen_vorher
+        if abweichung > VOLUMENGRENZE:
+            grund = (
+                f"die Vergröberung hat das Volumen um {abweichung * 100:.2f} % verändert "
+                f"(erlaubt sind {VOLUMENGRENZE * 100:.0f} %)"
+            )
+            continue
+        hinweis = (
+            ""
+            if faktor == 1.0
+            else f"Reduktion auf das {faktor:g}fache abgeschwächt, weil sie sonst das Netz öffnete"
         )
-    volumen_nachher = float(grob.volume)
-    abweichung = abs(volumen_nachher - volumen_vorher) / volumen_vorher
-    if abweichung > VOLUMENGRENZE:
-        raise RuntimeError(
-            f"Die Vergröberung hat das Volumen um {abweichung * 100:.2f} % verändert "
-            f"(erlaubt sind {VOLUMENGRENZE * 100:.0f} %); der Nachweis liefe auf einer anderen "
-            "Geometrie als das Bauteil."
+        return VergroebertesNetz(
+            ziel_pfad,
+            True,
+            vorher,
+            len(grob.faces),
+            volumen_vorher,
+            volumen_nachher,
+            hinweis,
         )
-    return VergroebertesNetz(
-        ziel_pfad, True, vorher, len(grob.faces), volumen_vorher, volumen_nachher
-    )
+    # Keine Stufe hielt: Das unveränderte Netz nehmen, statt den Nachweis ausfallen zu lassen.
+    ziel_pfad.unlink(missing_ok=True)
+    return VergroebertesNetz(quelle, False, vorher, vorher, volumen_vorher, volumen_vorher, grund)
 
 
 def _vtk_vergroebern(quelle: Path, ziel: Path, reduktion: float) -> None:

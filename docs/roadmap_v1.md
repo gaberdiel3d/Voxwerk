@@ -17,7 +17,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 | 1.1 | **Stufe A:** Auflösung vor dem Export festlegen (Netzvereinfachung, Abfrage im Exportdialog, `--aufloesung`) | **erledigt 08.11.2026** (57 s statt 228 s, 65 MB statt 290 MB bei 0,8 mm) |
 | 1.2 | **Stufe B:** Ebenen im Netz erkennen und als je eine exakte CAD-Fläche setzen (Zylinder: praktisch keine gefunden, nicht gebaut) | **erledigt 08.11.2026** (Nutzer wollte sie behalten; 161 Ebenen-Flächen am 0,8-mm-Ergebnis, Export 57 s) |
 | 1.3 | Glättung einstellbar (heute fest: 10 Taubin-Schritte), Hinweis auf dünne Stege | **erledigt 09.11.2026** (0 bis 50 Schritte, Feld im Fenster, `experte.glaettungsschritte`) |
-| 1.4 | Zonen, die das Bauteil anschneiden, und Offset-Quader aus der Oberfläche am echten Teil prüfen | offen (im Test geprüft, nicht am Produktlauf) |
+| 1.4 | Zonen, die das Bauteil anschneiden, und Offset-Quader aus der Oberfläche am echten Teil prüfen | **erledigt 09.11.2026** (an „Test 1“, kein Fehler) |
 | 1.5 | Große STEP-Dateien im CAD des Nutzers (290 MB bei 0,8 mm) | Nutzer prüft |
 
 ## 2. Ansichten und Auswertung
@@ -40,9 +40,9 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 - ~~Bericht: Abdeckung der Lager- und Kraftflächen ausweisen~~ erledigt 09.11.2026 (nur Anzeige).
 - ~~Voxelschieber: Obergrenze aufheben mit Hinweis~~ erledigt 09.11.2026 (bis 2,0 mm).
 - ~~Projekt zeigt das letzte Ergebnis beim Öffnen~~ erledigt 09.11.2026.
-- Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten.
+- ~~Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten~~ erledigt 09.11.2026.
 - Druckausrichtung: Stützbedarf bei „Support aus" anders werten oder nicht werten.
-- Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm (17 weitere Netze unauffällig).
+- Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm: nicht reproduzierbar; dabei ein anderer, reproduzierbarer Fehler gefunden und behoben (09.11.2026, Vergröberung öffnete das Netz).
 
 ## 4a. Projektdatei wie eine 3MF und Bibliotheken (Wunsch des Nutzers, 08.11.2026)
 

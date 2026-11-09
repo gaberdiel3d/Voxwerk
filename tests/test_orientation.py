@@ -747,3 +747,37 @@ class TestWarnungenGehenDurch:
         v = rangfolge([befund("a", 0.4), befund("b", 0.9)])
         assert v.warnungen == ()
         assert "Warnungen" not in str(v)
+
+
+class TestSupportAus:
+    """Bei „Support aus" gibt es Stützmaterial: Der Stützbedarf zählt nicht mehr.
+
+    Er bleibt in der Tabelle als Auskunft, entscheidet aber auch bei gleichem Index nicht mehr.
+    """
+
+    def test_bei_gleichem_index_entscheidet_jetzt_die_bettflaeche(self):
+        befunde = [
+            befund("viel", 0.40, stuetzbedarf=0.60, bettflaeche_mm2=500.0),
+            befund("wenig", 0.40, stuetzbedarf=0.05, bettflaeche_mm2=100.0),
+        ]
+        assert rangfolge(befunde).empfohlen.name == "wenig"  # Support an: Stützbedarf entscheidet
+        assert rangfolge(befunde, support_aktiv=False).empfohlen.name == "viel"
+
+    def test_der_index_entscheidet_weiter_zuerst(self):
+        v = rangfolge(
+            [befund("a", 0.42, stuetzbedarf=0.05), befund("b", 0.40, stuetzbedarf=0.60)],
+            support_aktiv=False,
+        )
+        assert v.empfohlen.name == "b"
+
+    def test_der_vorschlag_merkt_sich_den_haken(self):
+        v = rangfolge([befund("a", 0.4), befund("b", 0.5)], support_aktiv=False)
+        assert v.support_aktiv is False
+        assert rangfolge([befund("a", 0.4), befund("b", 0.5)]).support_aktiv is True
+
+    def test_die_ausgabe_sagt_dass_der_stuetzbedarf_nicht_zaehlt(self):
+        v = rangfolge([befund("a", 0.4), befund("b", 0.5)], support_aktiv=False)
+        text = str(v)
+        assert "Support aus" in text
+        assert "Stützbedarf" in text  # bleibt als Auskunft
+        assert "Support aus" not in str(rangfolge([befund("a", 0.4), befund("b", 0.5)]))

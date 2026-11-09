@@ -9374,3 +9374,17 @@ Die Wahl der **Art** der Glättung (keine, Taubin, NX-/Solid-Edge-artig mit NURB
 Tests: `test_glaettung_einstellbar.py` (19); Suite 3286 grün, ruff sauber.
 
 **[A], offen:** Die Obergrenze 50 ist gewählt, nicht gemessen. Der STEP-Export nimmt das beim Lauf geglättete Netz; ein nachträgliches Umglätten gibt es nicht.
+
+## Kleinigkeiten und Prüfungen am echten Teil (09.11.2026)
+
+**1.4 Zonen am echten Teil.** In „Test 1" (Bauraum x 0 bis 150, y 0 bis 25, z 0 bis 75 mm) wurden ein Quader und ein Hohlzylinder eingesetzt, die über die Außenfläche bei x = 0 hinausragen (Lauf bei 2 mm, 25 Iterationen, STEP-Export 37 s). Gemessen: Die exakten Körper haben das Volumen des Anteils im Bauteil (900 mm³ und 824,7 mm³, von Hand gerechnet 6 x 15 x 10 und pi/2 x 21 x 25); die STEP ist gültig (BRepCheck), ihre Box beginnt bei x = -0,0, nichts ragt über das Original hinaus; die beiden frei stehenden Zonen sind eigene Körper (985,6 und 985,5 mm³, mit Voxelrand), und der Lauf meldet „3 lose Teile". Kein Fehler.
+
+**Support aus und Druckausrichtung.** `rangfolge(..., support_aktiv=False)`: Der Stützbedarf bleibt als Auskunft in der Tabelle („Support aus"), entscheidet aber nicht mehr, auch nicht bei gleichem Zwischenschicht-Index; die Kurzrechnung reicht den Haken durch. Tests in `test_orientation.py`.
+
+**Übersetzungen.** Der Lasten-Dialog hatte keinen festen deutschen Text ohne Übersetzung; in der Prüfansicht blieben fünf (plus die zweite Variante „die Druckbarkeit bindet") und sind jetzt im Katalog; `test_ui_pruefansicht.py` sichert es (feste Texte ohne Zahlen). Sätze mit Zahlen bleiben absichtlich deutsch.
+
+**Nachweis am Netz bei 1 mm (anderer Befund als der gesuchte Einzelfall).** Am echten 1-mm-Ergebnis von „Test 1" (richtung7, ASA) entstand der Nachweis **gar nicht**: Die Vergröberung für den Nachweis (83.210 auf 22.213 Dreiecke) ließ ein degeneriertes Dreieck (drei Punkte auf einer Geraden) an einer 20 mm langen Zylinderkante zurück; danach hatte eine Kante vier Dreiecke, und die Dichtheitsprüfung für fTetWild lehnte die Haut ab. Gemessen: bei 73 % weniger Dreiecke drei kaputte Kanten, bei 60 % dicht; das unvergröberte Netz hatte 0 schlechte Kanten. Änderung (`validation/netz_vergroebern.py`): `_defekt` verlangt nach der Vergröberung dicht **und** ohne degenerierte Dreiecke (wie später `_lies_haut`); bei einem Defekt wird mit den Faktoren `ABSCHWAECHUNG` = 1,0 / 0,85 / 0,7 / 0,5 auf die Reduktion wiederholt, hält keiner, gilt das unveränderte Netz; `VergroebertesNetz.hinweis` und der Bericht nennen es. Danach lief der Nachweis durch: 31.362 Dreiecke, Volumen unverändert, 192.913 Tetraeder, 873.111 Freiheitsgrade, iterativer Löser 94 Iterationen (Restresiduum 9,7e-09), 870 s, Auslastung am Netz 0,0372, Nachgiebigkeit 7,855 N*mm (ohne Vergleichswert gerechnet).
+
+**[A], offen:** Die Faktoren der Abschwächung sind gewählt, nicht gemessen. Ob der frühere einzelne Fehlschlag des iterativen Lösers bei 1 mm dieselbe Ursache hatte, ist nicht gezeigt (keine Datei dazu). Der Nachweis ist weiter nicht geeicht. Die Zonenprüfung (1.4) ist an einem Bauteil mit zwei Zonen gemacht.
+
+Tests: `test_netz_vergroebern.py` (7 neue), `test_orientation.py`, `test_ui_pruefansicht.py`; Suite 3297 grün, ruff sauber.

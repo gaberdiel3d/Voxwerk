@@ -333,3 +333,40 @@ class TestDerWerkstoffStehtDa:
         """Eine leere Zeile saehe aus wie ein Darstellungsfehler."""
         werte = alle_zeilen(pruefansicht(aufgabe()))
         assert werte["Probenprofil"].strip()
+
+
+class TestUebersetzung:
+    """Die festen Texte der Prüfansicht stehen im Katalog (Nutzer-Nachtrag, 09.11.2026).
+
+    Gemessen am Beispielteil: Fünf feste deutsche Sätze blieben auf Englisch deutsch. Sätze mit
+    Zahlen entstehen erst zur Laufzeit und bleiben absichtlich deutsch (`ui/sprache.py`).
+    """
+
+    @staticmethod
+    def _texte(bericht) -> set[str]:
+        texte = {bericht.titel}
+        for a in bericht.abschnitte:
+            texte.update([a.titel, a.hinweis or ""])
+            for z in a.zeilen:
+                texte.update([z.name, z.wert, z.anmerkung])
+        return texte
+
+    def test_kein_fester_deutscher_text_bleibt_unuebersetzt(self):
+        import re
+
+        from strukturoptimierer.ui.sprache import KATALOG, UNUEBERSETZT
+
+        deutsch = re.compile(
+            r"[äöüÄÖÜß]|\b(der|die|das|und|ist|nicht|mit|für|von|wird|oder|bei|zum|zur|ein|eine)\b"
+        )
+        bericht = pruefansicht(aufgabe(), konstanten=Konstanten())
+        fehlend = sorted(
+            t
+            for t in self._texte(bericht)
+            if t.strip()
+            and t.strip() not in UNUEBERSETZT
+            and t not in KATALOG
+            and deutsch.search(t)
+            and not re.search(r"\d", t)
+        )
+        assert fehlend == []

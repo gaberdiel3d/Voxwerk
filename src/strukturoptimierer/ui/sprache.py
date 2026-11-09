@@ -222,6 +222,22 @@ KATALOG: dict[str, str] = {
         "Stronger smoothing thins thin webs and shifts edges."
     ),
     "von Mises [MPa]": "von Mises [MPa]",
+    "Entschieden wird am binarisierten Voxelmodell. Daneben rechnet ein unabhängiges Tetraedernetz des geglätteten, geschnittenen Bauteils mit: andere Diskretisierung und andere Geometrie, aber dieselbe Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis.": (  # noqa: E501
+        "The decision is made on the binarized voxel model. Alongside it, an independent tetrahedral mesh of the smoothed, cut part is solved: different discretization, different geometry, but the same strength formula and the same material."  # noqa: E501
+    ),
+    "Voxelmodell, dazu das fertige Netz": ("voxel model, plus the finished mesh"),
+    "der größere von beiden gilt; die Druckbarkeit bindet": (
+        "the larger of the two applies; printability binds"
+    ),
+    "der größere von beiden gilt; die Rechenuntergrenze bindet": (
+        "the larger of the two applies; the computation limit binds"
+    ),
+    "direkt eingegeben (min_durchmesser_xy_mm); Wandzahl und Wandbreite oder direkt, genau eine Quelle": (  # noqa: E501
+        "entered directly (min_durchmesser_xy_mm); wall count and wall width or direct, exactly one source"  # noqa: E501
+    ),
+    "umgeschaltet wird, sobald der Grauanteil der vorigen Iteration höchstens so groß ist [A]": (
+        "switched as soon as the gray share of the previous iteration is at most this large [A]"
+    ),
     "Spannung optimiert": "Stress optimized",
     "Ergebnis": "Result",
     "&Läufe ...": "&Runs ...",

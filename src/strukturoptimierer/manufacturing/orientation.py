@@ -196,6 +196,10 @@ class Ausrichtungsvorschlag:
     Liste ist eine Ordnung, eine Empfehlung ist eine Aussage.
     """
 
+    support_aktiv: bool = True
+    """Ob der Stützbedarf zählt. Bei „Support aus" gibt es Stützmaterial: Er bleibt in der Tabelle
+    als Auskunft, entscheidet aber nicht mehr (auch nicht bei gleichem Index)."""
+
     warnungen: tuple[str, ...] = ()
     """Was beim Aufbau der Ausrichtungen aufgefallen ist, mit Namen davor.
 
@@ -220,7 +224,7 @@ class Ausrichtungsvorschlag:
             f"  {'>' if b is self.empfohlen else ' '} {b.name:<20}"
             f"Zwischenschicht {b.zwischenschicht:7.3f}   "
             f"über {SCHWELLE:g}: {b.anteil_ueber_schwelle:6.1%}   "
-            f"Stützbedarf {b.stuetzbedarf:6.1%}   "
+            f"Stützbedarf {b.stuetzbedarf:6.1%}{'' if self.support_aktiv else ' (Support aus)'}   "
             f"Bett {b.bettflaeche_mm2:8.1f} mm^2"
             for b in self.befunde
         ]
@@ -234,6 +238,11 @@ class Ausrichtungsvorschlag:
             "Kurzrechnung nach der Optimierung nur 1,004 bis 1,8. Stützbedarf und "
             "Bettfläche stehen daneben, damit du sie abwägen kannst."
         )
+        if not self.support_aktiv:
+            kopf += (
+                "\n  Support aus: Es gibt Stützmaterial, der Stützbedarf ist nur Auskunft und "
+                "entscheidet nicht."
+            )
         if self.warnungen:
             zeilen.append("  Warnungen:")
             zeilen.extend(f"    {w}" for w in self.warnungen)
@@ -241,7 +250,9 @@ class Ausrichtungsvorschlag:
 
 
 def rangfolge(
-    befunde: Sequence[Ausrichtungsbefund], warnungen: Sequence[str] = ()
+    befunde: Sequence[Ausrichtungsbefund],
+    warnungen: Sequence[str] = (),
+    support_aktiv: bool = True,
 ) -> Ausrichtungsvorschlag:
     """Ordnet die Ausrichtungen nach dem Zwischenschicht-Index.
 
@@ -272,10 +283,20 @@ def rangfolge(
             f"{len(befunde)}. Bei nur einer Richtung gibt es nichts zu vergleichen."
         )
     geordnet = tuple(
-        sorted(befunde, key=lambda b: (b.zwischenschicht, b.stuetzbedarf, -b.bettflaeche_mm2))
+        sorted(
+            befunde,
+            key=lambda b: (
+                b.zwischenschicht,
+                b.stuetzbedarf if support_aktiv else 0.0,
+                -b.bettflaeche_mm2,
+            ),
+        )
     )
     return Ausrichtungsvorschlag(
-        befunde=geordnet, empfohlen=geordnet[0], warnungen=tuple(warnungen)
+        befunde=geordnet,
+        empfohlen=geordnet[0],
+        support_aktiv=support_aktiv,
+        warnungen=tuple(warnungen),
     )
 
 
@@ -567,4 +588,6 @@ def kurzrechnung(
                 bewertete_elemente=fest.bewertete_elemente,
             )
         )
-    return rangfolge(befunde, warnungen=warnungen)
+    return rangfolge(
+        befunde, warnungen=warnungen, support_aktiv=konfiguration.drucker.support_aktiv
+    )

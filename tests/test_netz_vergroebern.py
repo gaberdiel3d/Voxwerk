@@ -194,3 +194,122 @@ class TestDerNachweisBenutztEs:
 
         quelle = inspect.getsource(am_netz.nachweis_am_netz)
         assert "vergroebere_fuer_nachweis(" in quelle
+
+
+class TestWennDieVergroeberungDasNetzOeffnet:
+    """Gemessen (09.11.2026) am echten 1-mm-Ergebnis von „Test 1": 73 % weniger Dreiecke ließen
+    drei kaputte Kanten zurück (zwei offene, eine mit drei Dreiecken); bei 60 % weniger war das Netz
+    noch dicht. Der Nachweis entstand deshalb gar nicht. Jetzt: sanfter wiederholen, zuletzt das
+    unveränderte Netz nehmen (für fTetWild gemessen nicht nötig zu vergröbern).
+    """
+
+    @staticmethod
+    def _kaputt_machen(monkeypatch, wann):
+        """`_vtk_vergroebern` liefert für bestimmte Reduktionen ein offenes Netz."""
+        from strukturoptimierer.validation import netz_vergroebern as nv
+
+        echt = nv._vtk_vergroebern
+        aufrufe: list[float] = []
+
+        def spion(quelle, ziel, reduktion):
+            aufrufe.append(reduktion)
+            echt(quelle, ziel, reduktion)
+            if wann(len(aufrufe)):
+                netz = trimesh.load(str(ziel), force="mesh")
+                offen = trimesh.Trimesh(netz.vertices, netz.faces[: len(netz.faces) - 3])
+                offen.export(str(ziel))
+
+        monkeypatch.setattr(nv, "_vtk_vergroebern", spion)
+        return aufrufe
+
+    def test_ein_zweiter_versuch_mit_weniger_reduktion_rettet_es(self, tmp_path, monkeypatch):
+        aufrufe = self._kaputt_machen(monkeypatch, lambda n: n == 1)
+        stl = _schreibe(_kugel(), tmp_path)
+        ergebnis = vergroebere_fuer_nachweis(stl, tmp_path / "grob.stl", 2.0)
+        assert ergebnis.vergroebert
+        assert len(aufrufe) == 2 and aufrufe[1] < aufrufe[0]
+        neu = trimesh.load(str(ergebnis.pfad), force="mesh")
+        assert neu.is_watertight
+
+    def test_scheitern_alle_versuche_gilt_das_unveraenderte_netz(self, tmp_path, monkeypatch):
+        self._kaputt_machen(monkeypatch, lambda n: True)
+        stl = _schreibe(_kugel(), tmp_path)
+        ergebnis = vergroebere_fuer_nachweis(stl, tmp_path / "grob.stl", 2.0)
+        assert not ergebnis.vergroebert
+        assert ergebnis.pfad == stl
+        assert ergebnis.dreiecke_nachher == ergebnis.dreiecke_vorher
+        assert "unverändert" in ergebnis.als_text()
+        assert "geöffnet" in ergebnis.als_text()
+
+    def test_ohne_probleme_bleibt_es_bei_einem_versuch(self, tmp_path, monkeypatch):
+        aufrufe = self._kaputt_machen(monkeypatch, lambda n: False)
+        vergroebere_fuer_nachweis(_schreibe(_kugel(), tmp_path), tmp_path / "grob.stl", 2.0)
+        assert len(aufrufe) == 1
+
+
+class TestEinDegeneriertesDreieckZaehltAlsDefekt:
+    """Gemessen (09.11.2026): Die Vergröberung ließ im 1-mm-Ergebnis ein degeneriertes Dreieck
+    (drei Punkte auf einer Geraden) zurück. Das Netz galt als dicht, das Lesen der Haut für fTetWild
+    (`_lies_haut`) strich das Dreieck und fand eine Kante mit vier Dreiecken. Die Prüfung nach der
+    Vergröberung verlangt deshalb auch: kein degeneriertes Dreieck."""
+
+    @staticmethod
+    def _box_mit_sliver():
+        """Ein geschlossener Quader mit einem Sliver, der das Netz dicht lässt.
+
+        Zwei Dreiecke A und B teilen die Kante a-b. A wird am Mittelpunkt m der Kante geteilt, und
+        der Sliver S = (a, b, m) (drei Punkte auf einer Geraden) schließt die Naht: Jede Kante
+        gehört weiter zu genau zwei Dreiecken.
+        """
+        box = trimesh.creation.box(extents=(4.0, 4.0, 4.0))
+        v, f = np.asarray(box.vertices), np.asarray(box.faces)
+        kanten: dict[tuple[int, int], list[int]] = {}
+        for i, dreieck in enumerate(f):
+            for j in range(3):
+                u, w = int(dreieck[j]), int(dreieck[(j + 1) % 3])
+                kanten.setdefault((min(u, w), max(u, w)), []).append(i)
+        (u, w), (ia, ib) = next((k, t) for k, t in kanten.items() if len(t) == 2)
+
+        # A = das Dreieck, das die Kante als u->w durchläuft
+        def laeuft(dreieck, x, y):
+            return any((int(dreieck[j]), int(dreieck[(j + 1) % 3])) == (x, y) for j in range(3))
+
+        ia, ib = (ia, ib) if laeuft(f[ia], u, w) else (ib, ia)
+        a, b = u, w
+        c = next(int(x) for x in f[ia] if int(x) not in (a, b))
+        m = len(v)
+        punkte = np.vstack([v, 0.5 * (v[a] + v[b])])
+        rest = [f[i].tolist() for i in range(len(f)) if i != ia]
+        flaechen = np.array(rest + [[a, m, c], [m, b, c], [a, b, m]])
+        return trimesh.Trimesh(punkte, flaechen, process=False)
+
+    def test_der_testkoerper_ist_dicht_und_hat_einen_sliver(self):
+        netz = self._box_mit_sliver()
+        assert netz.is_watertight
+        assert not bool(np.all(netz.nondegenerate_faces()))
+
+    def test_die_pruefung_nennt_den_sliver(self):
+        from strukturoptimierer.validation.netz_vergroebern import _defekt
+
+        assert "degeneriert" in _defekt(self._box_mit_sliver())
+        assert _defekt(trimesh.creation.box(extents=(4.0, 4.0, 4.0))) == ""
+
+    def test_ein_sliver_loest_den_zweiten_versuch_aus(self, tmp_path, monkeypatch):
+        from strukturoptimierer.validation import netz_vergroebern as nv
+
+        echt = nv._vtk_vergroebern
+        aufrufe: list[float] = []
+
+        def spion(quelle, ziel, reduktion):
+            aufrufe.append(reduktion)
+            echt(quelle, ziel, reduktion)
+            if len(aufrufe) == 1:
+                self._box_mit_sliver().export(str(ziel))
+
+        monkeypatch.setattr(nv, "_vtk_vergroebern", spion)
+        stl = _schreibe(_kugel(), tmp_path)
+        ergebnis = vergroebere_fuer_nachweis(stl, tmp_path / "grob.stl", 2.0)
+        assert len(aufrufe) == 2
+        assert ergebnis.vergroebert
+        neu = trimesh.load(str(ergebnis.pfad), force="mesh")
+        assert bool(np.all(neu.nondegenerate_faces()))
