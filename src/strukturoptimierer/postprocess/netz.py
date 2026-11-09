@@ -130,6 +130,13 @@ def _unten_abschneiden(netz, bettebene_mm: float, trimesh):
             "übrig gelassen. Prüfe Dichtefeld und Schwelle."
         )
     if not geschnitten.is_watertight:
+        # Kleine Löcher (ein oder zwei fehlende Dreiecke) schließen, bevor der Lauf scheitert:
+        # Ein Lauf von 56 Minuten brach sonst hier ab (gemessen 09.11.2026). Große Schäden
+        # bleiben ein Fehler -- ein geflicktes Netz ist nur dann ein Ergebnis, wenn es danach
+        # wirklich geschlossen ist.
+        trimesh.repair.fill_holes(geschnitten)
+        trimesh.repair.fix_normals(geschnitten)
+    if not geschnitten.is_watertight:
         raise ValueError(
             f"Das Netz ist nach dem Abschneiden an der Bettebene {bettebene_mm:.6g} mm "
             "nicht geschlossen. Ohne geschlossenes Netz sind Volumen und "

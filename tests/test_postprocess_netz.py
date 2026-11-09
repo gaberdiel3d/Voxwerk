@@ -409,3 +409,45 @@ def test_die_bettebene_richtet_sich_nach_der_schwelle():
     )
     # Mit einer niedrigeren Schwelle zaehlt die graue Schicht mit.
     assert bettebene_aus_feld(feld, gitter, 0.2) == pytest.approx(gitter.ursprung_mm[2], abs=1e-12)
+
+
+class TestAbschneidenRobust:
+    """Das Abschneiden an der Bettebene darf einen Lauf nicht am Ende scheitern lassen.
+
+    Gemessen (09.11.2026): Ein Lauf von „Test 1" (richtung7, 1,0 mm Voxel) rechnete 56 Minuten
+    und brach dann ab: „Das Netz ist nach dem Abschneiden an der Bettebene 0 mm nicht
+    geschlossen" -- bei der Schwelle aus der Bisektion und danach auch bei 0,5. Dasselbe Dichtefeld
+    nach einer weiteren Iteration ging für 40 Schwellen von 0,05 bis 0,95. Die Ursache am
+    Originalfeld ist nicht nachgemessen; der Fall ist hier nachgestellt: ein Netz mit einem
+    winzigen Loch oberhalb der Bettebene.
+    """
+
+    @staticmethod
+    def _kiste_mit_loch():
+        import trimesh
+
+        k = trimesh.creation.box(extents=(10, 10, 10))
+        k.apply_translation([5, 5, 4])  # z von -1 bis 9, Bettebene 0
+        behalten = np.ones(len(k.faces), dtype=bool)
+        behalten[np.flatnonzero(k.triangles_center[:, 2] > 8.9)[0]] = False
+        return trimesh.Trimesh(k.vertices, k.faces[behalten], process=False)
+
+    def test_ein_kleines_loch_wird_geschlossen(self) -> None:
+        import trimesh
+
+        from strukturoptimierer.postprocess.netz import _unten_abschneiden
+
+        netz = _unten_abschneiden(self._kiste_mit_loch(), 0.0, trimesh)
+        assert netz.is_watertight
+        assert float(netz.bounds[0][2]) >= -1e-9
+
+    def test_ein_unheilbares_netz_wird_weiter_abgelehnt(self) -> None:
+        import trimesh
+
+        from strukturoptimierer.postprocess.netz import _unten_abschneiden
+
+        k = trimesh.creation.box(extents=(10, 10, 10))
+        k.apply_translation([5, 5, 4])
+        zerfetzt = trimesh.Trimesh(k.vertices, k.faces[::2], process=False)
+        with pytest.raises(ValueError, match="nicht geschlossen"):
+            _unten_abschneiden(zerfetzt, 0.0, trimesh)

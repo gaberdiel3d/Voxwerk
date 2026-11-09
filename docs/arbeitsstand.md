@@ -9299,3 +9299,13 @@ Anlass: Der Nutzer sah in Fusion große Dreiecksfächer, die in einer Ebene lieg
 Ebenfalls neu: dünne Stellen in geschützten Zonen werden getrennt ausgewiesen (`Duennebefund.stellen_geschuetzt`, Zeile „dünn, aber geschützt"), gerechnet mit der festen Zone plus einer Voxelkante.
 
 **[A], offen:** `EBENEN_REST_ANTEIL` und die eine Voxelkante Rand der geschützten Zone sind gewählt, nicht gemessen. Ob die Flächen am Punkt des Nutzers jetzt in Fusion eine Fläche sind, ist noch nicht bestätigt (`ergebnisse/step_probe/test1_09mm_ebenen_v3.step`). Die 31 Gebiete, die bei der Projektion herausfallen (Konflikt an Knoten), bleiben Dreiecke.
+
+## Nachbearbeitung robuster (09.11.2026)
+
+Gemessen: Ein Lauf von „Test 1" (richtung7, Polymaker ASA, 1,0 mm Voxel, 150 Iterationen, 56 min) brach in der Nachbearbeitung ab: „Das Netz ist nach dem Abschneiden an der Bettebene 0 mm nicht geschlossen", zuerst bei der Schwelle der Bisektion, dann auch bei 0,5; kein Ergebnis wurde geschrieben. Mit `fortsetze --iterationen 151` lief dasselbe Teil durch, und dieses Feld ging für 40 Schwellen von 0,05 bis 0,95. **Die Ursache am Originalfeld ist nicht nachgemessen** (das Feld der Iteration 150 liegt nur als Checkpoint vor).
+
+Änderungen: `_unten_abschneiden` schließt kleine Löcher (`fill_holes`) vor der Prüfung; ein unheilbares Netz bleibt ein Fehler. `projekt.py` schreibt `dichtefeld.npz` **vor** der Nachbearbeitung. Tests in `test_postprocess_netz.py` und `test_laeufe.py`; Suite 3177 grün, ruff sauber.
+
+Fehler beim Prüfen der Läufe: Ich habe zuerst mit einer alten Kopie der Projektdatei gerechnet (Lage „flach", ABS) statt der gespeicherten (richtung7, ASA); das Änderungsdatum der Datei war nicht geprüft. Lehre: vor einem Lauf aus einer Nutzerdatei Datum und Lage der Datei lesen.
+
+**[A], offen:** Ob `fill_holes` den ursprünglichen Fehler behebt, ist nicht gezeigt; nur der nachgestellte Fall (Loch oberhalb der Bettebene) ist getestet.

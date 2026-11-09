@@ -775,6 +775,9 @@ def rechne_projekt(
     # vorher nahm er die feste Schwelle 0,5 und schrieb das ungeschnittene
     # Netz -- der Bericht sagte "Ziel erreicht" ueber eine andere Geometrie
     # als die, die gedruckt wird.
+    # Das Dichtefeld zuerst: Scheitert die Nachbearbeitung (gemessen: Netz nach dem Abschneiden
+    # nicht geschlossen, nach 56 Minuten Rechnung), ist das Ergebnis der Optimierung nicht weg.
+    schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, ergebnis.dichte, aufgabe.gitter)
     melde("\nNachbearbeitung ...")
     warnungen = list(lauf.warnungen)
     warnungen.extend(zulaessig.warnungen)

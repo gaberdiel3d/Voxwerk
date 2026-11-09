@@ -225,3 +225,21 @@ class TestKommandozeile:
         )
         with zipfile.ZipFile(ziel) as z:
             assert z.namelist() == ["Teil.sopt"]
+
+
+class TestScheiternInDerNachbearbeitung:
+    def test_das_dichtefeld_ist_dann_gespeichert(
+        self, projekt: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Gemessen: Ein Lauf von 56 Minuten brach in der Nachbearbeitung ab (Netz nicht
+        geschlossen) und hinterließ kein Dichtefeld. Es wird jetzt vor der Nachbearbeitung
+        geschrieben."""
+        from strukturoptimierer import projekt as modul
+
+        def kaputt(*a, **k):
+            raise ValueError("Netz nicht geschlossen (Probe)")
+
+        monkeypatch.setattr(modul, "fertiges_netz", kaputt)
+        assert haupt(["rechne", str(projekt), "--still"]) != 0  # Fehler, nicht Absturz
+        lauf = pd.ergebnisordner(projekt) / "lauf_001"
+        assert (lauf / "dichtefeld.npz").is_file()
