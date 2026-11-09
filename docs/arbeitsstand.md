@@ -9317,3 +9317,28 @@ Wunsch des Nutzers: Original, optimiertes Mesh (ohne Lager, Offset usw.), Bautei
 Spannungsbild (`strength/spannungsbild.py`): von Mises in MPa je Element, ohne Verformung, Hüllkurve über die Lastfälle, **eine gemeinsame Farbskala** (0 bis zum größeren Höchstwert). Original = voll gefüllter Entwurfsraum (leere Zonen bleiben leer), optimiert = binarisiert bei 0,5 mit geschützten Zonen als Material, beide am Voxelmodell mit `FEOperator` und `elementspannungen`. Der Lauf schreibt `spannungsbild.npz` (float32) in den Laufordner; scheitert die Berechnung, läuft er mit Warnung weiter. Die Werte kommen mit `werte_am_netz` auf die Netzknoten (Mittel der tragenden Elemente um den nächsten Gitterknoten). Tests: `test_spannungsbild.py` (17, darunter Handrechnungen für von Mises und den Zugblock), `test_ui_spannung.py`, `test_ui_fenster.py`, `test_laeufe.py`; Suite 3204 grün, ruff sauber. Gemessen an einem groben Lauf (2,0 mm, 25 Iterationen): Skala 0 bis 1,79 MPa bei 100 N; das Bild zeigt Spitzen an den Ringen um Lager und Kraft.
 
 **[A], offen:** (1) Von Mises gilt für isotrope Werkstoffe, das Material ist orthotrop; das Bild ist eine Vergleichsspannung zum Ansehen, kein Festigkeitsurteil. (2) Voxelwerte: Spitzen an Kanten und Bohrungen sind bei grober Voxelkante nur grob getroffen; genauer wäre das Tetraedermodell des Nachweises (nicht gebaut, Nachweis nicht geeicht). (3) Rechenzeit und Speicher des Spannungsbildes bei 0,6 mm Voxel nicht gemessen (zwei Lösungen je Lastfall). (4) Die Ansicht „Original" und die Spannungsansichten sind nur offscreen getestet, nicht mit Fensteransicht des Nutzers.
+
+## Darstellung: schattierter Körper, Zonen als Umrisse (09.11.2026)
+
+Rückmeldung des Nutzers an den Ansichten „Ergebnis" und „Optimierter Körper": Der Körper wirkt „wie eine Wolke ohne 3D-View"; die Offset-Körper (Schutzzonen) gefallen nicht als gefüllte Voxel.
+
+Gemessen am Bild: Eine einfarbige, glatte Fläche zeigt unter dem einfachen Licht keine Tiefe, weich schattierte Normalen allein ändern an einer ebenen Wand nichts. Hilfreich war erst die Kombination aus **Kanten** (Knicke und Ränder wie beim Bauteil) und **Eye-Dome-Lighting** (`_tiefe_und_kanten`); dazu Punktnormalen (`_koerper_schattiert`, Knickwinkel 40 Grad) und die Farbe Orange (`FARBE_ERGEBNIS`), heller gewählt, weil die Tiefenschattierung dunkel macht. Dieselbe Darstellung gilt für die Spannungsansichten.
+
+Schutzzonen: `ui/zonenumriss.py` (reiner NumPy-Teil, `test_zonenumriss.py`) zeichnet einen Hohlzylinder als vier Kreise (innen/außen, Kopf/Boden) mit acht Längslinien je Radius, einen Quader als zwölf Kanten. Ist eine Zone nicht als Umriss zeichenbar, bleibt es für alle bei den Voxeln.
+
+**[A], offen:** Die Werte (40 Grad, 48 Kreissegmente, 8 Längslinien, die Farbe) sind gewählt, nicht gemessen. Gesehen habe ich nur Offscreen-Bilder, nicht das Fenster des Nutzers; Eye-Dome-Lighting auf der Grafikkarte des Nutzers ist ungeprüft. Das allgemeine Design ist als Punkt 5 nach v1 vorgemerkt (`docs/roadmap_v1.md`, Abschnitt 7).
+
+## Darstellung, zweite Runde (09.11.2026)
+
+Rückmeldungen des Nutzers und was gemessen wurde:
+
+- **Dreiecke traten hervor:** Die Kantenlinien vom Vormittag zeichneten am geglätteten Netz die Dreiecke nach; sie entfallen für Ergebnis und Spannung (Kanten bleiben nur am Original-Bauteil).
+- **Kräfte „am Mesh":** Die Knotenpunkte von Lagern und Lastknoten liegen am Voxelgitter, nicht an der Oberfläche des geglätteten Teils. Im Ergebnis entfallen sie; gezeigt werden Umrisse der Auswahlen (Lager blau, Kraft rot, Zonen grün) und der Pfeil. Die Spitze des Pfeils saß nach dem größten Abstand der Lastknoten von ihrer Mitte (enthält die Bohrungslänge) weit vor dem Loch; sie sitzt jetzt am Rand der Bohrung auf der oberen Stirnseite (`_stirnseitenversatz`).
+- **Entwurfsraum:** Zonen, Lager und Kräfte nur als Umriss (`ui/zonenumriss.py`: Hohlzylinder, Zylinderfläche, Quader), sonst Rückfall auf Voxel und Punkte.
+- **„Optimierter Körper" entfällt** (dieselbe Ansicht wie „Ergebnis" für den Nutzer); `ergebnis_optimiert.stl` bleibt für den STEP-Export.
+- **Eingefügte Zonenkörper dunkelgrau** im Ergebnis (`dreiecke_in_zonen`, Lage der Dreiecke, Toleranz 0,05 mm).
+- **Spannung:** Skala senkrecht, ohne Tiefenschattierung (verschmierte den Text); die Ansicht „optimiert" nimmt `ergebnis.stl` mit den exakten Zylindern (Löcher rund statt eckig). **Gemessen:** pyvistas `subdivide_adaptive` ließ an einem geschlossenen Netz mit 83.210 Dreiecken 231.328 offene Kanten (Risse, im Bild weiße Punkte); ersetzt durch eine eigene, geschlossene Unterteilung (`ui/netzverfeinern.py`, Fläche und Volumen unverändert, getestet), Kantengrenze 2,5 Voxelkanten.
+
+Tests: `test_zonenumriss.py`, `test_netzverfeinern.py`, `test_szene_pfeil.py`, geänderte Fenstertests; Suite 3230 grün, ruff sauber.
+
+**[A], offen:** Die Werte (Kantengrenze 2,5, Toleranz 0,05 mm, 48 Kreissegmente, Farben) sind gewählt, nicht gemessen. Gesehen sind nur Offscreen-Bilder, nicht das Fenster des Nutzers. Ein Dreieck am Rand einer Zone kann falsch eingefärbt sein. Der Pfeil liegt nur bei länglichen Lastflächen (Bohrungen) auf der Stirnseite; für andere Flächen gilt weiter die Lage am Rand der Lastknoten in Kraftrichtung.

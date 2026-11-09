@@ -287,7 +287,6 @@ KATALOG: dict[str, str] = {
     "(leer)": "(empty)",
     "Zuletzt geöffnet": "Recent",
     "Die Datei gibt es nicht mehr": "The file no longer exists",
-    "Optimierter Körper": "Optimized body",
     "Ergebnis &exportieren ...": "&Export result ...",
     "Ergebnis exportieren": "Export result",
     "Ergebnis als &STEP exportieren ...": "Export result as &STEP ...",

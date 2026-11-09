@@ -84,3 +84,10 @@ Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
    Das ist ein Umbau der Rechenkette (Octree mit hängenden Knoten, Filter, Mehrgitter, Mindestgröße,
    Gradiententests je Stufe) und ändert das Konzept; Aufwand nicht gemessen, vorher Machbarkeitsstudie.
    Übergangslösung bis dahin offen: Obergrenze des Voxelschiebers aufheben mit Hinweis (wartet auf Freigabe).
+
+5. **Design und Darstellung des ganzen Programms** (Nutzer, 09.11.2026: nach Abschluss von v1). Anlass:
+   Die Ansichten sind noch schlicht. Vorbilder des Nutzers: Siemens-NX-artige Bilder (Körper orange, Offset-Körper
+   als durchsichtige Zylinder, Lastpfeile) und die Lasteingabe mit Zylinder, Pfeilen und Offset-Feld. Umgesetzt
+   sind vorab nur zwei Punkte (siehe Arbeitsstand, „Darstellung"): schattierter Körper mit Kanten und
+   Tiefenschattierung, Schutzzonen als Umrisse mit Längslinien. Offen: einheitliches Erscheinungsbild,
+   Beschriftung am Körper, durchsichtige Zonenkörper, Messwerkzeug, Farben und Symbole.

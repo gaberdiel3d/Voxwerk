@@ -122,6 +122,16 @@ def _volumenauswahl(angabe, name: str, system: Druckkoordinatensystem):
     return auswahl
 
 
+def flaechenauswahl_fuer(angabe, name: str, system: Druckkoordinatensystem):
+    """Die Flächenauswahl einer Angabe im Druckkoordinatensystem (für die Ansicht)."""
+    return _flaechenauswahl(angabe, name, system, "Die Auswahl")
+
+
+def volumenauswahl_fuer(angabe, name: str, system: Druckkoordinatensystem):
+    """Die Volumenauswahl einer Angabe im Druckkoordinatensystem (für die Ansicht)."""
+    return _volumenauswahl(angabe, name, system)
+
+
 def _verschiebung(system: Druckkoordinatensystem) -> np.ndarray:
     """Die Verschiebung, die zur Drehmatrix gehoert: Bettebene auf z = 0."""
     return system.punkt_hin(np.zeros(3))

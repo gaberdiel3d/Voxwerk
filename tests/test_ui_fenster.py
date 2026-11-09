@@ -372,7 +372,10 @@ class TestDerStlExport:
 
 
 class TestDerOptimierteKoerper:
-    """Ansicht „Optimierter Körper": das Netz vor dem Einsetzen der CAD-Geometrie."""
+    """Die Ansicht „Optimierter Körper" entfällt (Nutzer, 09.11.2026: dieselbe wie „Ergebnis").
+
+    Die Datei `ergebnis_optimiert.stl` bleibt für den STEP-Export gemerkt.
+    """
 
     def _fertig(self, fenster, ziel, monkeypatch):
         gezeigt: list[str] = []
@@ -384,26 +387,24 @@ class TestDerOptimierteKoerper:
     def _eintraege(self, fenster) -> list[str]:
         return [fenster._ansichtswahl.itemText(i) for i in range(fenster._ansichtswahl.count())]
 
-    def test_mit_der_datei_gibt_es_die_zusatzansicht(self, fenster, tmp_path, monkeypatch):
+    def test_es_gibt_keine_zusatzansicht_mehr(self, fenster, tmp_path, monkeypatch):
         (tmp_path / "ergebnis.stl").write_bytes(INHALT)
         (tmp_path / "ergebnis_optimiert.stl").write_bytes(INHALT)
         gezeigt = self._fertig(fenster, tmp_path, monkeypatch)
-        assert self._eintraege(fenster)[-2:] == ["Ergebnis", "Optimierter Körper"]
-        assert fenster._ergebnisnetz_optimiert == tmp_path / "ergebnis_optimiert.stl"
-        assert set(gezeigt) == {"Ergebnis"}  # gezeigt wird zuerst das fertige Ergebnis
-
-    def test_ohne_die_datei_gibt_es_sie_nicht(self, fenster, tmp_path, monkeypatch):
-        (tmp_path / "ergebnis.stl").write_bytes(INHALT)
-        self._fertig(fenster, tmp_path, monkeypatch)
         assert "Optimierter Körper" not in self._eintraege(fenster)
-        assert fenster._ergebnisnetz_optimiert is None
+        assert "Ergebnis" in self._eintraege(fenster)
+        assert set(gezeigt) == {"Ergebnis"}
 
-    def test_ein_zweiter_lauf_doppelt_den_eintrag_nicht(self, fenster, tmp_path, monkeypatch):
+    def test_die_datei_bleibt_fuer_den_export_gemerkt(self, fenster, tmp_path, monkeypatch):
         (tmp_path / "ergebnis.stl").write_bytes(INHALT)
         (tmp_path / "ergebnis_optimiert.stl").write_bytes(INHALT)
         self._fertig(fenster, tmp_path, monkeypatch)
+        assert fenster._ergebnisnetz_optimiert == tmp_path / "ergebnis_optimiert.stl"
+
+    def test_ohne_die_datei_ist_nichts_gemerkt(self, fenster, tmp_path, monkeypatch):
+        (tmp_path / "ergebnis.stl").write_bytes(INHALT)
         self._fertig(fenster, tmp_path, monkeypatch)
-        assert self._eintraege(fenster).count("Optimierter Körper") == 1
+        assert fenster._ergebnisnetz_optimiert is None
 
 
 class TestDerStepExport:

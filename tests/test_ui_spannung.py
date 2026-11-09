@@ -81,14 +81,18 @@ def test_die_wahl_ruft_die_zeichnung_mit_der_richtigen_seite(fenster, tmp_path, 
     from strukturoptimierer.ui.qt import fenster as modul
 
     aufrufe: list[str] = []
+    netze: list[object] = []
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz: aufrufe.append(welche) or {"dreiecke": 1},
+        lambda ansicht, aufbau, datei, welche, netz: (
+            aufrufe.append(welche) or netze.append(netz) or {"dreiecke": 1}
+        ),
     )
     fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
     fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
-    fenster._ergebnisnetz_optimiert = tmp_path / "ergebnis_optimiert.stl"
+    fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
     fenster._ansicht_gewaehlt("Spannung Original")
     fenster._ansicht_gewaehlt("Spannung optimiert")
     assert aufrufe == ["original", "optimiert"]
+    assert netze[-1] == tmp_path / "ergebnis.stl"

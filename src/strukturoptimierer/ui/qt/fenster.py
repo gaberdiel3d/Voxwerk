@@ -52,6 +52,7 @@ from strukturoptimierer.config.profile import finde_druckerprofil, liste_profiln
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.core import DruckerVorgaben
 from strukturoptimierer.core.problem import mindestdicke_aus_wand
+from strukturoptimierer.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
 from strukturoptimierer.projekt import SPUREN
 from strukturoptimierer.report import (
     ERGEBNIS_OPTIMIERT_STL,
@@ -148,7 +149,9 @@ diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
 # ganze Zahlen, und 0,01 mm ist feiner, als eine Voxelkante je sein wird.
-ANSICHT_OPTIMIERT = "Optimierter Körper"
+# Die frühere Ansicht „Optimierter Körper" (Netz vor dem Einsetzen der CAD-Zonen) entfällt:
+# Der Nutzer sah sie als dieselbe wie „Ergebnis" (09.11.2026). Die Datei bleibt für den
+# STEP-Export (`_ergebnisnetz_optimiert`).
 ANSICHT_ORIGINAL = "Original"
 ANSICHT_SPANNUNG_ORIGINAL = "Spannung Original"
 ANSICHT_SPANNUNG_OPTIMIERT = "Spannung optimiert"
@@ -2216,7 +2219,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._export_anbieten()
         for eintrag in (
             "Ergebnis",
-            ANSICHT_OPTIMIERT,
             ANSICHT_SPANNUNG_ORIGINAL,
             ANSICHT_SPANNUNG_OPTIMIERT,
         ):
@@ -2342,10 +2344,28 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Bauteil, geschützte Bereiche, Lager und Kräfte -- siehe `szene`."""
         if self.aufbau is None:
             return
-        self.gezeigt = zeichne(self.ansicht, self.aufbau)
+        self.gezeigt = zeichne(self.ansicht, self.aufbau, self._umrisse())
         # Noch einmal einpassen, wenn das Fenster steht: Beim Oeffnen hat der
         # Teiler seine endgueltige Breite noch nicht.
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
+
+    def _umrisse(self) -> dict:
+        """Zonen, Lager und Kräfte als Auswahlen im Druckkoordinatensystem (für die Umrisse).
+
+        Eine Auswahl, die sich nicht bauen lässt, macht ihre Liste leer; die Ansicht bleibt dann
+        bei Voxeln und Knotenpunkten.
+        """
+        if self.aufbau is None or self.konfiguration is None:
+            return {}
+        k, system = self.konfiguration, self.aufbau.system
+        try:
+            return {
+                "zonen": [volumenauswahl_fuer(a.auswahl, a.name, system) for a in k.geschuetzt],
+                "lager": [flaechenauswahl_fuer(a.auswahl, a.name, system) for a in k.lager],
+                "kraefte": [flaechenauswahl_fuer(a.auswahl, a.name, system) for a in k.kraefte],
+            }
+        except ValueError:
+            return {}
 
     def _kamera_einpassen(self) -> None:
         """Passt die Kamera auf die jetzige Fenstergroesse ein."""
@@ -2725,17 +2745,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     self.aufbau,
                     self._spannungsdatei,
                     "original" if original else "optimiert",
-                    self._ergebnisnetz_optimiert or self._ergebnisnetz,
+                    self._ergebnisnetz,
                 )
             except ValueError as fehler:
                 QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
                 return
         elif name == "Ergebnis" and self._ergebnisnetz is not None:
-            self.gezeigt = zeichne_ergebnis(self.ansicht, self.aufbau, self._ergebnisnetz)
-        elif name == ANSICHT_OPTIMIERT and self._ergebnisnetz_optimiert is not None:
-            self.gezeigt = zeichne_ergebnis(self.ansicht, self.aufbau, self._ergebnisnetz_optimiert)
+            self.gezeigt = zeichne_ergebnis(
+                self.ansicht, self.aufbau, self._ergebnisnetz, self._umrisse()
+            )
         else:
-            self.gezeigt = zeichne(self.ansicht, self.aufbau)
+            self.gezeigt = zeichne(self.ansicht, self.aufbau, self._umrisse())
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
 
     def _zeige_pruefansicht(self) -> None:
@@ -2934,11 +2954,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._export_anbieten()
             if self._ansichtswahl.findText("Ergebnis") < 0:
                 self._ansichtswahl.addItem("Ergebnis")
-            wahl = self._ansichtswahl.findText(ANSICHT_OPTIMIERT)
-            if self._ergebnisnetz_optimiert is not None and wahl < 0:
-                self._ansichtswahl.addItem(ANSICHT_OPTIMIERT)
-            elif self._ergebnisnetz_optimiert is None and wahl >= 0:
-                self._ansichtswahl.removeItem(wahl)
             spannung = Path(ziel) / SPANNUNGSBILD_NPZ
             self._spannungsdatei = spannung if spannung.is_file() else None
             for eintrag in (ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_OPTIMIERT):

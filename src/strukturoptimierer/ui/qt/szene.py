@@ -53,6 +53,9 @@ verlassen, hier darum, eine Kante zu **sehen**. Enger zu zeichnen als
 zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
 übersprungene Fläche nicht.
 """
+from strukturoptimierer.ui.netzverfeinern import verfeinere  # noqa: E402
+from strukturoptimierer.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umriss  # noqa: E402
+
 FARBE_GESCHUETZT = "mediumseagreen"
 FARBE_LAGER = "royalblue"
 """Blau für das Festgehaltene.
@@ -63,7 +66,9 @@ sind schlimmer als eine ungewohnte. Blau stößt sich weder am grünen
 Geschützt noch am roten Kraftpfeil (24.10.2026).
 """
 FARBE_KRAFT = "crimson"
-FARBE_ERGEBNIS = "steelblue"
+FARBE_ERGEBNIS = "#ffc566"
+FARBE_ZONENKOERPER = "#555555"
+"""Dunkelgrau: die aus dem STEP wieder eingefügten Zonenkörper (Nutzer, 09.11.2026)."""
 
 # Wie lang ein Kraftpfeil im Verhaeltnis zur groessten Bauteilkante wird.
 # Die Kraftbetraege taugen nicht als Laenge: 100 N und 100.000 N sollen
@@ -423,12 +428,16 @@ def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
     }
 
 
-def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
+def zeichne(ansicht, aufbau: Aufbau, umrisse=None) -> dict[str, int]:
     """Baut die Szene neu auf und sagt, was sie zeigt.
 
     Args:
         ansicht: Der pyvista-Plotter (`QtInteractor`).
         aufbau: Das Ergebnis von `baue_aufgabe`.
+        umrisse: ``{'zonen': [...], 'lager': [...], 'kraefte': [...]}`` mit den Auswahlen
+            im Druckkoordinatensystem. Sind alle einer Art als Umriss zeichenbar (Kreise
+            und Längslinien), erscheinen sie als Linien, sonst als Voxel beziehungsweise
+            Knotenpunkte.
 
     Returns:
         Je Art die Zahl der gezeigten Dinge -- fuer die Statuszeile und
@@ -445,7 +454,9 @@ def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
     gitter = aufgabe.gitter
 
     fest = np.flatnonzero(aufgabe.zonen.fest)
-    if fest.size:
+    umrisse = umrisse or {}
+    zonenlinien = _zeichne_umrisse(ansicht, umrisse.get("zonen"), FARBE_GESCHUETZT, "zone")
+    if not zonenlinien and fest.size:
         mitten = gitter.elementmittelpunkte()[fest]
         wuerfel = pv.PolyData(mitten).glyph(
             geom=pv.Cube(x_length=gitter.h_mm, y_length=gitter.h_mm, z_length=gitter.h_mm),
@@ -457,7 +468,8 @@ def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
 
     knoten = gitter.knotenkoordinaten()
     gelagert = np.unique(np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3)
-    if gelagert.size:
+    lagerlinien = _zeichne_umrisse(ansicht, umrisse.get("lager"), FARBE_LAGER, "lagerumriss")
+    if gelagert.size and not lagerlinien:
         ansicht.add_mesh(
             pv.PolyData(knoten[gelagert]),
             color=FARBE_LAGER,
@@ -467,7 +479,8 @@ def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
         )
     gezeigt["lager"] = int(gelagert.size)
 
-    gezeigt["lastfaelle"] = _zeichne_kraefte(ansicht, aufgabe, knoten)
+    kraftlinien = _zeichne_umrisse(ansicht, umrisse.get("kraefte"), FARBE_KRAFT, "kraftumriss")
+    gezeigt["lastfaelle"] = _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=not kraftlinien)
 
     ansicht.add_axes()
     ansicht.view_isometric()
@@ -475,7 +488,7 @@ def zeichne(ansicht, aufbau: Aufbau) -> dict[str, int]:
     return gezeigt
 
 
-def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei) -> dict[str, int]:
+def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[str, int]:
     """Das optimierte Bauteil, dazu Lager und Kraefte zum Einordnen.
 
     **Dasselbe Koordinatensystem wie der Entwurfsraum.** `zu_netz` arbeitet
@@ -491,24 +504,35 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei) -> dict[str, int]:
 
     netz = trimesh.load(str(netzdatei))
     ansicht.clear()
-    ansicht.add_mesh(
-        pv.PolyData(np.asarray(netz.vertices), _flaechen(netz.faces)),
-        color=FARBE_ERGEBNIS,
-        name="ergebnis",
+    umrisse = umrisse or {}
+    koerper = pv.PolyData(np.asarray(netz.vertices), _flaechen(netz.faces))
+    # Die eingefügten Zonenkörper dunkelgrau, der Rest orange: das Netz trägt keine Kennzeichnung,
+    # sie folgt aus der Lage der Dreiecke (`dreiecke_in_zonen`).
+    in_zone = dreiecke_in_zonen(
+        np.asarray(netz.vertices), np.asarray(netz.faces), umrisse.get("zonen") or []
     )
+    farben = np.tile(_rgb(FARBE_ERGEBNIS), (koerper.n_cells, 1)).astype(np.uint8)
+    farben[in_zone] = _rgb(FARBE_ZONENKOERPER)
+    koerper.cell_data[FARBFELD] = farben
+    ansicht.add_mesh(
+        _koerper_schattiert(koerper),
+        scalars=FARBFELD,
+        rgb=True,
+        name="ergebnis",
+        **SCHATTIERUNG,
+    )
+    _tiefe(ansicht)
 
     aufgabe = aufbau.aufgabe
     knoten = aufgabe.gitter.knotenkoordinaten()
     gelagert = np.unique(np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3)
-    if gelagert.size:
-        ansicht.add_mesh(
-            pv.PolyData(knoten[gelagert]),
-            color=FARBE_LAGER,
-            point_size=9,
-            render_points_as_spheres=True,
-            name="lager",
-        )
-    lastfaelle = _zeichne_kraefte(ansicht, aufgabe, knoten)
+    # Im Ergebnis keine Knotenpunkte: Sie liegen am Voxelgitter, nicht an der Oberfläche des
+    # geglätteten Bauteils, und die Pfeile sähen dort am Netz statt am Körper zu hängen
+    # (Nutzer, 09.11.2026). Gezeigt werden nur die Umrisse der Auswahlen und die Pfeile.
+    umrisse = umrisse or {}
+    _zeichne_umrisse(ansicht, umrisse.get("lager"), FARBE_LAGER, "lagerumriss")
+    _zeichne_umrisse(ansicht, umrisse.get("kraefte"), FARBE_KRAFT, "kraftumriss")
+    lastfaelle = _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=False)
 
     ansicht.add_axes()
     ansicht.view_isometric()
@@ -516,7 +540,7 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei) -> dict[str, int]:
     return {"dreiecke": int(len(netz.faces)), "lager": int(gelagert.size), "lastfaelle": lastfaelle}
 
 
-def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray) -> int:
+def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = True) -> int:
     """**Ein** Pfeil je Lastfall, dazu die Knoten, an denen er angreift.
 
     Der erste Entwurf setzte einen Pfeil an **jeden** belasteten Knoten. Am
@@ -549,13 +573,16 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray) -> int:
         # stehen im Dialog und im Bericht.
         richtung = gesamt / laenge
         mitte = knoten[traeger].mean(axis=0)
-        # **Der Pfeil endet draussen, nicht in der Mitte der Lastflaeche.**
-        # Die Lasten greifen hier an einer Lochwandung an, und die ist als
-        # geschuetzte Zone undurchsichtig gezeichnet -- ein Pfeil bis zur
-        # Mitte verschwindet darin, und im Bild blieb nur ein Stummel.
-        # Seine Spitze sitzt deshalb am aeusseren Rand der Lastknoten.
-        abstand = float(np.linalg.norm(knoten[traeger] - mitte, axis=1).max())
-        spitze = mitte - richtung * abstand
+        # **Die Spitze sitzt an der Wand, an der die Last angreift** (Nutzer, 09.11.2026:
+        # die Kräfte sollen an der Oberfläche des Bauteils hängen, nicht im Leeren davor).
+        # Gemessen wird die Ausdehnung der Lastknoten **in Kraftrichtung** (bei einer
+        # Bohrung der Radius), nicht ihr größter Abstand von der Mitte -- der enthält die
+        # Bohrungslänge und ließ die Spitze weit vor dem Loch stehen.
+        abstand = float(np.abs((knoten[traeger] - mitte) @ richtung).max())
+        spitze = mitte + richtung * abstand
+        # Eine Bohrung ist länglich (Länge größer als Durchmesser): Der Pfeil liegt am Rand der
+        # Bohrung, auf der oberen Stirnseite, damit er nicht im Bohrungsinneren verschwindet.
+        spitze = spitze + _stirnseitenversatz(knoten[traeger], mitte)
         pfeil = pv.Arrow(
             start=spitze - richtung * PFEILANTEIL * kante,
             direction=richtung,
@@ -564,7 +591,7 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray) -> int:
         ansicht.add_mesh(pfeil, color=FARBE_KRAFT, name=f"kraft{lastfall.nummer}")
         gezeigt += 1
 
-    if alle_angriffe:
+    if alle_angriffe and mit_punkten:
         orte = np.vstack(alle_angriffe)
         ansicht.add_mesh(
             pv.PolyData(orte),
@@ -576,10 +603,103 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray) -> int:
     return gezeigt
 
 
+def _zeichne_umrisse(ansicht, auswahlen, farbe: str, name: str) -> bool:
+    """Zeichnet die Umrisse der Auswahlen als Linien; ``False``, wenn nichts gezeichnet wurde.
+
+    Es wird nur gezeichnet, wenn **alle** Auswahlen als Umriss zeichenbar sind
+    (`zonen_als_umriss`); sonst bleibt der Aufrufer bei Voxeln oder Knotenpunkten.
+    """
+    import pyvista as pv
+
+    umrisse = zonen_als_umriss(auswahlen or [])
+    if umrisse is None:
+        return False
+    for i, (punkte, linien) in enumerate(umrisse):
+        zellen = np.hstack([np.full((len(linien), 1), 2, dtype=np.int64), linien]).ravel()
+        ansicht.add_mesh(
+            pv.PolyData(punkte, lines=zellen), color=farbe, line_width=2, name=f"{name}_{i}"
+        )
+    return True
+
+
+def _stirnseitenversatz(punkte: np.ndarray, mitte: np.ndarray) -> np.ndarray:
+    """Verschiebung zur oberen Stirnseite, wenn die Lastknoten eine längliche Bohrung bilden.
+
+    Die Hauptachse der Knotenwolke gilt als Bohrungsachse, sobald die Wolke in ihrer Richtung
+    mindestens 1,2-mal so ausgedehnt ist wie quer dazu. Verschoben wird auf die Stirnseite, die
+    nach oben (+z) zeigt, bei waagerechter Achse auf die mit der größeren z-Komponente. Sonst
+    (flache Lastfläche) null.
+    """
+    rel = np.asarray(punkte, dtype=np.float64) - mitte
+    if len(rel) < 3:
+        return np.zeros(3)
+    _, werte, vt = np.linalg.svd(rel, full_matrices=False)
+    if werte[1] <= 0.0 or werte[0] < 1.2 * werte[1]:
+        return np.zeros(3)
+    achse = vt[0] if vt[0][2] >= 0.0 else -vt[0]
+    return achse * float((rel @ achse).max())
+
+
+KNICKWINKEL_SCHATTIERUNG_GRAD = 40.0
+"""Ab diesem Winkel zwischen Nachbardreiecken gilt eine Kante als Knick (hart schattiert),
+darunter wird weich verlaufen. [A] -- gewählt, nicht gemessen."""
+
+
+def _koerper_schattiert(poly):
+    """Das Netz mit weichen Normalen: sonst wirkt ein Körper wie eine flache Wolke.
+
+    Nutzer (09.11.2026): "der optimierte Körper ist in dieser Form eher schlecht sichtbar. Es sieht
+    aus wie eine Wolke ohne 3D-View." Eine einzige Farbe mit je Dreieck einer Normalen zeigt
+    keine Rundung; Punktnormalen mit Knickwinkel und etwas Glanz tun es.
+    """
+    try:
+        return poly.compute_normals(
+            cell_normals=False,
+            point_normals=True,
+            split_vertices=True,
+            feature_angle=KNICKWINKEL_SCHATTIERUNG_GRAD,
+            auto_orient_normals=False,
+            inplace=False,
+        )
+    except (RuntimeError, ValueError, TypeError):
+        return poly
+
+
+def _tiefe(ansicht) -> None:
+    """Tiefenschattierung (Eye-Dome-Lighting), damit ein Körper nicht wie eine Wolke wirkt.
+
+    Eine glatte Fläche in einer Farbe hat unter einfachem Licht keinen Tiefenhinweis; das
+    Eye-Dome-Lighting dunkelt Tiefenunterschiede aus. **Keine Kantenlinien** am geglätteten Netz:
+    Sie zeichneten dort die Dreiecke nach, und die Dreiecke traten stark hervor (Nutzer,
+    09.11.2026). Eine Lesehilfe: Scheitert es an der Grafikkarte, bleibt der Körper sichtbar.
+    """
+    try:
+        ansicht.enable_eye_dome_lighting()
+    except (RuntimeError, AttributeError, ValueError):
+        pass
+
+
+SCHATTIERUNG = {
+    "smooth_shading": True,
+    "specular": 0.45,
+    "specular_power": 18,
+    "diffuse": 0.8,
+    "ambient": 0.45,
+}
+"""Darstellung eines Körpers aus dem Netz: weich schattiert, mit etwas Glanz."""
+
+
 def _flaechen(dreiecke) -> np.ndarray:
     """trimesh-Dreiecke in die Form, die pyvista erwartet."""
     f = np.asarray(dreiecke, dtype=np.int64)
     return np.hstack([np.full((len(f), 1), 3, dtype=np.int64), f]).ravel()
+
+
+SPANNUNG_KANTE_VOXEL = 2.5
+"""Größte Dreieckskante der Spannungsansicht in Voxelkanten. [A] -- gewählt, nicht gemessen."""
+
+MAX_DREIECKE_SPANNUNG = 600_000
+"""Obergrenze, damit die Unterteilung bei feinem Gitter und großem Bauteil nicht ausufert."""
 
 
 SPANNUNG_TITEL = "von Mises [MPa]"
@@ -620,6 +740,12 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
         geladen = trimesh.load(str(netz))
         knoten, flaechen = np.asarray(geladen.vertices), np.asarray(geladen.faces)
         werte = bild.optimiert
+    # Große ebene Dreiecke (CAD-Flächen, Original) würden die Farbe in Streifen und Keilen
+    # über die Fläche ziehen; deshalb auf etwa eine Voxelkante unterteilen (geschlossen, siehe
+    # `ui/netzverfeinern.py`).
+    knoten, flaechen = verfeinere(
+        knoten, flaechen, SPANNUNG_KANTE_VOXEL * gitter.h_mm, MAX_DREIECKE_SPANNUNG
+    )
     poly = pv.PolyData(knoten, _flaechen(flaechen))
     poly.point_data["spannung"] = werte_am_netz(knoten, werte, gitter)
     ansicht.clear()
@@ -628,8 +754,21 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
         scalars="spannung",
         cmap="turbo",
         clim=(0.0, bild.skala_max),
-        scalar_bar_args={"title": SPANNUNG_TITEL},
+        scalar_bar_args={
+            "title": SPANNUNG_TITEL,
+            "fmt": "%.1f",
+            "n_labels": 6,
+            "title_font_size": 16,
+            "label_font_size": 14,
+            "color": "black",
+            "position_x": 0.88,
+            "position_y": 0.2,
+            "width": 0.06,
+            "height": 0.6,
+            "vertical": True,
+        },
         name="spannung",
+        **{**SCHATTIERUNG, "smooth_shading": False},
     )
     ansicht.add_axes()
     ansicht.view_isometric()
