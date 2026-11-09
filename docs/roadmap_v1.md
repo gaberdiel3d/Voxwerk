@@ -76,3 +76,11 @@ Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
    mehrwöchige Machbarkeitsstudie, Schätzung nicht gemessen.
 3. Mehrkern über das Matrix-Vektor-Produkt hinaus, float32 (verlangt eine
    Abweichung von „float64" in CLAUDE.md), nur nach Messung und Rückfrage.
+
+4. **Adaptive Voxel** (Nutzer, 09.11.2026: nach v1). Die im Programm eingestellte Voxelgröße ist die
+   Grundgröße; kleinere Zellen entstehen nur dort, wo sie nötig sind (dünne Wände, Lager, Lasten,
+   geschützte Ringe). Anlass: Bei 2 x 0,45 mm Wand ist die Voxelkante auf 0,6 mm begrenzt
+   (Drittelregel), das Teil „Test 1" hat dann 1,4 Mio. Elemente und braucht rund 23 GB Speicher.
+   Das ist ein Umbau der Rechenkette (Octree mit hängenden Knoten, Filter, Mehrgitter, Mindestgröße,
+   Gradiententests je Stufe) und ändert das Konzept; Aufwand nicht gemessen, vorher Machbarkeitsstudie.
+   Übergangslösung bis dahin offen: Obergrenze des Voxelschiebers aufheben mit Hinweis (wartet auf Freigabe).
