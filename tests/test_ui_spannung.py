@@ -96,3 +96,25 @@ def test_die_wahl_ruft_die_zeichnung_mit_der_richtigen_seite(fenster, tmp_path, 
     fenster._ansicht_gewaehlt("Spannung optimiert")
     assert aufrufe == ["original", "optimiert"]
     assert netze[-1] == tmp_path / "ergebnis.stl"
+
+
+def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from strukturoptimierer.ui.qt import fenster as modul
+
+    monkeypatch.setattr(
+        modul,
+        "zeichne_spannung",
+        lambda ansicht, aufbau, datei, welche, netz: {"dreiecke": 1, "skala_max": 1.6},
+    )
+    monkeypatch.setattr(modul, "zeichne_vorschau", lambda ansicht, quelle: {"bauteil": 1})
+    fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
+    fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
+    fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
+    assert fenster._farbskala.isHidden()
+    fenster._ansicht_gewaehlt("Spannung optimiert")
+    assert not fenster._farbskala.isHidden()
+    assert fenster._farbskala.maximum == 1.6
+    fenster._ansicht_gewaehlt("Original")
+    assert fenster._farbskala.isHidden()

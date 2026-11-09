@@ -9342,3 +9342,13 @@ Rückmeldungen des Nutzers und was gemessen wurde:
 Tests: `test_zonenumriss.py`, `test_netzverfeinern.py`, `test_szene_pfeil.py`, geänderte Fenstertests; Suite 3230 grün, ruff sauber.
 
 **[A], offen:** Die Werte (Kantengrenze 2,5, Toleranz 0,05 mm, 48 Kreissegmente, Farben) sind gewählt, nicht gemessen. Gesehen sind nur Offscreen-Bilder, nicht das Fenster des Nutzers. Ein Dreieck am Rand einer Zone kann falsch eingefärbt sein. Der Pfeil liegt nur bei länglichen Lastflächen (Bohrungen) auf der Stirnseite; für andere Flächen gilt weiter die Lage am Rand der Lastknoten in Kraftrichtung.
+
+## Skala der Spannungsansichten als Qt-Element (09.11.2026)
+
+Rückmeldung des Nutzers: Die Skala sei verschwommen; nach meiner ersten Änderung zusätzlich, ich hätte das 3D-Bild der Spannungsansicht verändert, das ihm gefiel. **Fehler von mir:** Ich hatte die Tiefenschattierung (Eye-Dome-Lighting) in den Spannungsansichten abgeschaltet, obwohl nur die Skala beanstandet war; sein gutes Bild kam gerade daher, dass die Tiefenschattierung der Ansicht „Ergebnis" beim Wechsel am Plotter hängen blieb (`clear()` schaltet sie nicht ab, gemessen). Wiederhergestellt: Ergebnis und Spannung haben sie, Entwurf und Original nicht.
+
+Gemessen: Die Nachbearbeitung läuft über das ganze Bild und gibt der Schrift der VTK-Skala einen Schatten; eine zweite Renderebene (Layer 1) mit der Skala ließ sie mit der Tiefenschattierung ganz verschwinden. Mein erster Test verglich zwei Bilder, die beide die Tiefenschattierung hatten, und prüfte deshalb nichts. Lösung: `ui/qt/farbskala.py` zeichnet die Skala als Qt-Element **neben** dem 3D-Bild (Systemschrift, Windows-Skalierung), sichtbar nur in den Spannungsansichten; `zeichne_spannung` gibt den Höchstwert zurück (`skala_max`) und zeichnet keine VTK-Skala. Tests: `test_farbskala.py`, `test_szene_pfeil.py`, `test_ui_spannung.py`; Suite 3244 grün, ruff sauber.
+
+**[A], offen:** Zahlen und Schrift der Skala sind im Offscreen-Test (keine Schriften, Kästchen) nicht geprüft; Verlauf, Marken und Lage sind getestet. Ob sie in der Oberfläche des Nutzers scharf ist, ist noch nicht bestätigt.
+
+Neu vorgemerkt: Knopf „kleinstmögliche Masse" nach v1 (`docs/roadmap_v1.md`, Abschnitt 7 Punkt 6).

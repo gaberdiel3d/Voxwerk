@@ -87,6 +87,7 @@ from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+from strukturoptimierer.ui.qt.farbskala import Farbskala
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.lastendialog import LastenDialog
 from strukturoptimierer.ui.qt.laufdialog import LaufDialog
@@ -767,7 +768,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
-        senkrecht.addWidget(self.ansicht.interactor)
+        # Die Farbskala der Spannungsansichten steht neben dem 3D-Bild, nicht darin: Die
+        # Tiefenschattierung verschmierte die Schrift einer Skala im Bild (Nutzer, 09.11.2026).
+        flaeche = QtWidgets.QWidget()
+        nebeneinander = QtWidgets.QHBoxLayout(flaeche)
+        nebeneinander.setContentsMargins(0, 0, 0, 0)
+        nebeneinander.addWidget(self.ansicht.interactor, 1)
+        self._farbskala = Farbskala()
+        nebeneinander.addWidget(self._farbskala, 0)
+        senkrecht.addWidget(flaeche)
 
         # **Das Protokoll gehoert ins Fenster, nicht auf eine Konsole.** Ein
         # Lauf dauert Minuten; wer nicht sieht, was er tut, weiss nicht, ob
@@ -2731,6 +2740,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Zwischen Entwurfsraum und Ergebnis umschalten."""
         if self.aufbau is None:
             return
+        self._farbskala.hide()
         if name == ANSICHT_ORIGINAL:
             # Das Bauteil allein, massiv, ohne Lager, Kräfte, Zonen und Markierungen.
             self.gezeigt = zeichne_vorschau(self.ansicht, self.aufbau)
@@ -2750,6 +2760,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             except ValueError as fehler:
                 QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
                 return
+            self._farbskala.setze(self.gezeigt.get("skala_max", 0.0), uebersetze("von Mises [MPa]"))
+            self._farbskala.show()
         elif name == "Ergebnis" and self._ergebnisnetz is not None:
             self.gezeigt = zeichne_ergebnis(
                 self.ansicht, self.aufbau, self._ergebnisnetz, self._umrisse()

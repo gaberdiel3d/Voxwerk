@@ -217,6 +217,7 @@ KATALOG: dict[str, str] = {
     "Entwurfsraum": "Design space",
     "Original": "Original",
     "Spannung Original": "Stress original",
+    "von Mises [MPa]": "von Mises [MPa]",
     "Spannung optimiert": "Stress optimized",
     "Ergebnis": "Result",
     "&Läufe ...": "&Runs ...",

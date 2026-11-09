@@ -418,7 +418,7 @@ def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
     werden Lager im Fenster **angeklickt** -- dafuer muss das Teil erst
     zu sehen sein. Gemeldet vom Nutzer am 24.10.2026.
     """
-    ansicht.clear()
+    _leere(ansicht)
     # **Massiv**: In einem frischen Entwurf liegt nichts im Bauteil, und
     # die Durchsicht zeigt dann nur die Kanten der Rueckseite.
     return {
@@ -445,7 +445,7 @@ def zeichne(ansicht, aufbau: Aufbau, umrisse=None) -> dict[str, int]:
     """
     import pyvista as pv
 
-    ansicht.clear()
+    _leere(ansicht)
     gezeigt: dict[str, int] = {}
 
     gezeigt["bauteil"] = _zeichne_bauteil(ansicht, aufbau.system, aufbau.geometrie)
@@ -503,7 +503,7 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
     import trimesh
 
     netz = trimesh.load(str(netzdatei))
-    ansicht.clear()
+    _leere(ansicht)
     umrisse = umrisse or {}
     koerper = pv.PolyData(np.asarray(netz.vertices), _flaechen(netz.faces))
     # Die eingefügten Zonenkörper dunkelgrau, der Rest orange: das Netz trägt keine Kennzeichnung,
@@ -665,6 +665,20 @@ def _koerper_schattiert(poly):
         return poly
 
 
+def _leere(ansicht) -> None:
+    """Die Szene leeren **und** die Tiefenschattierung ausschalten.
+
+    `clear()` lässt das Eye-Dome-Lighting stehen (gemessen 09.11.2026). Wer erst „Ergebnis" und
+    dann „Spannung" wählte, bekam die Skala verschmiert. Nur die Ansicht „Ergebnis" schaltet es
+    wieder ein (`_tiefe`).
+    """
+    ansicht.clear()
+    try:
+        ansicht.disable_eye_dome_lighting()
+    except (RuntimeError, AttributeError, ValueError):
+        pass
+
+
 def _tiefe(ansicht) -> None:
     """Tiefenschattierung (Eye-Dome-Lighting), damit ein Körper nicht wie eine Wolke wirkt.
 
@@ -705,7 +719,7 @@ MAX_DREIECKE_SPANNUNG = 600_000
 SPANNUNG_TITEL = "von Mises [MPa]"
 
 
-def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> dict[str, int]:
+def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> dict[str, float]:
     """Das Bauteil, gefärbt nach der Vergleichsspannung von Mises in MPa (ohne Verformung).
 
     Args:
@@ -748,12 +762,13 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
     )
     poly = pv.PolyData(knoten, _flaechen(flaechen))
     poly.point_data["spannung"] = werte_am_netz(knoten, werte, gitter)
-    ansicht.clear()
+    _leere(ansicht)
     ansicht.add_mesh(
         poly,
         scalars="spannung",
         cmap="turbo",
         clim=(0.0, bild.skala_max),
+        show_scalar_bar=False,  # die Skala zeichnet Qt neben dem Bild (`ui/qt/farbskala.py`)
         scalar_bar_args={
             "title": SPANNUNG_TITEL,
             "fmt": "%.1f",
@@ -770,7 +785,12 @@ def zeichne_spannung(ansicht, aufbau: Aufbau, datei, welche: str, netz=None) -> 
         name="spannung",
         **{**SCHATTIERUNG, "smooth_shading": False},
     )
+    _tiefe(ansicht)
     ansicht.add_axes()
     ansicht.view_isometric()
     ansicht.reset_camera()
-    return {"dreiecke": int(len(flaechen)), "skala_max_mpa": int(round(bild.skala_max))}
+    return {
+        "dreiecke": int(len(flaechen)),
+        "skala_max_mpa": int(round(bild.skala_max)),
+        "skala_max": float(bild.skala_max),
+    }

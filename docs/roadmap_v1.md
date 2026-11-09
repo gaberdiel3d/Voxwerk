@@ -31,12 +31,15 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 
 | Nr | Punkt | Stand |
 |---|---|---|
-| 3.1 | Mindestdicke-Prüfung am Netz: geschützte Bereiche eigene Zeile statt Mangel (5,47 % von 5,56 % der Schnittfläche am Beispielteil sind die 3-mm-Ringe) | Entscheidung offen |
+| 3.1 | Mindestdicke-Prüfung am Netz: geschützte Bereiche eigene Zeile statt Mangel (5,47 % von 5,56 % der Schnittfläche am Beispielteil sind die 3-mm-Ringe) | **erledigt 09.11.2026** (Nutzer: ja; eigene Zeile „dünn, aber geschützt“, zählt nicht als Mangel) |
 | 3.2 | Mindestgröße, Variante B: fünf Entscheidungen, einzeln mit Rückfrage | offen |
 
 ## 4. Kleinere Nachträge
 
-- Oberfläche: Wandfelder (Wandzahl, Wandbreite) einstellbar machen.
+- ~~Oberfläche: Wandfelder (Wandzahl, Wandbreite) einstellbar machen.~~ erledigt 09.11.2026 (P5).
+- Bericht: Abdeckung der Lager- und Kraftflächen im Ergebnis ausweisen (Nutzer: erst nur Anzeige, kein automatischer Ring) -- offen.
+- Voxelschieber: Obergrenze (Drittelregel) aufheben mit Hinweis im Fenster -- wartet auf Freigabe.
+- Ein Projekt mit vorhandenem Lauf soll das letzte Ergebnis beim Öffnen zeigen -- angeboten, offen.
 - Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten.
 - Druckausrichtung: Stützbedarf bei „Support aus" anders werten oder nicht werten.
 - Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm (17 weitere Netze unauffällig).
@@ -91,3 +94,10 @@ Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
    sind vorab nur zwei Punkte (siehe Arbeitsstand, „Darstellung"): schattierter Körper mit Kanten und
    Tiefenschattierung, Schutzzonen als Umrisse mit Längslinien. Offen: einheitliches Erscheinungsbild,
    Beschriftung am Körper, durchsichtige Zonenkörper, Messwerkzeug, Farben und Symbole.
+6. **Knopf "kleinstmögliche Masse"** (Nutzer, 09.11.2026: nach v1). Vor dem Optimieren soll ein Knopf die
+   kleinste Masse berechnen, die das Bauteil nach dem Optimieren erreichen könnte (untere Schranke der
+   Gewichtsreduktion bei den gegebenen Lasten, Lagern, Zonen, Mindestdicke und Druckvorgaben). Offen vor dem
+   Bau: Was „möglich" heißt (nur Steifigkeit? mit Festigkeitsgrenze G <= 1 und Sicherheitsfaktor?), ob die
+   Zahl geschätzt (billig, grobes Gitter) oder gerechnet (ein Lauf mit freiem Volumenziel) wird, und wie sie
+   im Fenster neben dem Zielwert steht. Zusammenhang: Der Speicherbegrenzer und die Hochrechnung der Laufzeit
+   liefern ähnliche Vorabzahlen. Vor dem Bau eine Machbarkeitsstudie, Aufwand nicht gemessen.
