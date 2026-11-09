@@ -214,6 +214,8 @@ auszuschließen -- dann liegt der Punkt um Größenordnungen weiter weg.
 # Schieber muss trotzdem irgendwo anfangen; was eine feine Kante kostet,
 # sagt die Zeile darunter, nicht eine Sperre.
 KLEINSTE_KANTE_MM = 0.1
+VOXEL_MAX_MM = 2.0
+"""Obere Grenze des Voxelschiebers; darüber kommt keine Auflösung mehr, die ein Bauteil trägt."""
 
 
 UEBERNEHMEN_RECHNET = "'Übernehmen' rechnet damit weiter."
@@ -1165,6 +1167,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if offen is not None:
             self._geaendert = False
             self._behandle_abweichungen(offen.daten)
+            self._zeige_letztes_ergebnis(pfad)
+
+    def _zeige_letztes_ergebnis(self, projekt: Path) -> None:
+        """Zeigt das Ergebnis des letzten Laufs mit `ergebnis.stl` (Nutzer, 09.11.2026).
+
+        Wer ein Projekt mit Läufen öffnet, will meist sehen, was dabei herausgekommen ist, und
+        nicht erst den Umweg über „Läufe ..." gehen. Scheitert das Zeigen, bleibt das Projekt
+        trotzdem offen; der Lauf ist dann über „Läufe ..." erreichbar.
+        """
+        # Das Zeigen ändert das Projekt nicht; den Zustand von vorher (etwa nach einer Wahl bei
+        # Abweichungen zur Bibliothek) stellen wir danach genau so wieder her.
+        geaendert = self._geaendert
+        try:
+            mit_ergebnis = [x for x in pdatei.lies_laeufe(projekt) if x.hat_ergebnis]
+            if mit_ergebnis:
+                self._zeige_ergebnis(mit_ergebnis[-1].ordner)
+        except (OSError, ValueError, RuntimeError):
+            pass
+        self._geaendert = geaendert
+        self._aktualisiere_titel()
 
     def _fuelle_felder(self) -> None:
         k = self.konfiguration
@@ -1326,6 +1348,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _voxel_geaendert(self) -> None:
         self._veraltet = True
         self._zeige_voxel()
+        self._zeige_warnungen()  # über d_min / 3 steht der Hinweis, sobald der Schieber dort ist
         self._optimierung.aktualisiere()
 
     def _wand_geaendert(self, *_: object) -> None:
@@ -2003,15 +2026,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
     # ----------------------------------------------------------------- #
 
     def _setze_voxelgrenze(self, d_min_mm: float, mindestens_mm: float = 0.0) -> None:
-        """Stellt den Schieber auf den Bereich, den d_min zulaesst.
+        """Stellt den Schieber auf seinen Bereich: immer bis `VOXEL_MAX_MM` (2,0 mm).
 
-        Der Hoechstwert ist `d_min / 3` -- aber **nie kleiner als der Wert,
-        der schon eingestellt ist**. Das Konzept fuehrt die Regel als
-        Warnung, nicht als Abbruch; ein Schieber, der eine gueltige
-        Konfiguration nicht darstellen kann, wuerde sie beim Oeffnen
-        veraendern.
+        **Keine Sperre aus der Mindestdicke mehr** (Nutzer, 09.11.2026). Vorher war der Höchstwert
+        `d_min / 3` -- bei 2 x 0,45 mm = 1,8 mm nur 0,6 mm, und ein Teil brauchte dann 23 GB. Das
+        Konzept führt die Drittelregel als Warnung, nicht als Abbruch: Über `d_min / 3` zeigt das
+        Fenster den Hinweis (`vorgabenwarnungen`), und die Rechnung hebt die Mindestdicke auf
+        3 x Voxelkante an. Nie kleiner als der Wert, der schon eingestellt ist: Ein Schieber, der
+        eine gültige Konfiguration nicht darstellen kann, würde sie beim Öffnen verändern.
+        `d_min_mm` bleibt als Parameter, die Empfehlung steht im Text unter dem Schieber.
         """
-        grenze = max(groesste_voxelgroesse_mm(d_min_mm), mindestens_mm)
+        grenze = max(VOXEL_MAX_MM, mindestens_mm)
         oben = max(int(round(grenze * SCHIEBER_JE_MM)), self._voxel.minimum() + 1)
         war = self._voxel.value()
         self._voxel.blockSignals(True)
@@ -2057,7 +2082,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _zeige_voxel(self) -> None:
         h = self._voxel.value() / SCHIEBER_JE_MM
         grenze = groesste_voxelgroesse_mm(self._durchmesser.intern())
-        text = f"{self._laenge_text(h)} ({uebersetze('höchstens')} {self._laenge_text(grenze)})"
+        empfohlen = uebersetze("empfohlen höchstens")
+        text = f"{self._laenge_text(h)} ({empfohlen} {self._laenge_text(grenze)})"
         if self.aufbau is not None and self._veraltet:
             text += f" — {uebersetze(VERALTET)}"
         self._voxeltext.setText(text)

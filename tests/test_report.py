@@ -894,3 +894,31 @@ class TestDuenneGeschuetztImBericht:
         assert zeilen["zu dünne Fläche"].wert == "0,00 %"
         assert zeilen["dünn, aber geschützt"].wert == "1"
         assert "nicht als Mangel" in zeilen["dünn, aber geschützt"].anmerkung
+
+
+class TestAbdeckungImBericht:
+    def test_der_abschnitt_zeigt_je_flaeche_den_anteil(self):
+        from strukturoptimierer.postprocess.abdeckung import Abdeckung
+
+        bericht = baue_bericht(
+            abdeckung=[
+                Abdeckung("Lager", "lager1", 200, 200),
+                Abdeckung("Kraft", "kraft5", 100, 40),
+            ]
+        )
+        zeilen = {z.name: z for z in bericht.abschnitt("Lager und Kräfte im Ergebnis").zeilen}
+        assert zeilen["Lager 'lager1'"].wert == "100 %"
+        assert zeilen["Kraft 'kraft5'"].wert == "40 %"
+        assert "40 von 100" in zeilen["Kraft 'kraft5'"].anmerkung
+        assert "frei" in zeilen["Kraft 'kraft5'"].anmerkung
+
+    def test_ohne_angabe_ist_der_abschnitt_offen(self):
+        bericht = baue_bericht()
+        assert bericht.abschnitt("Lager und Kräfte im Ergebnis").offen
+
+    def test_eine_volle_abdeckung_hat_keinen_freihinweis(self):
+        from strukturoptimierer.postprocess.abdeckung import Abdeckung
+
+        bericht = baue_bericht(abdeckung=[Abdeckung("Lager", "a", 10, 10)])
+        z = bericht.abschnitt("Lager und Kräfte im Ergebnis").zeilen[0]
+        assert "frei" not in z.anmerkung

@@ -34,7 +34,7 @@ from strukturoptimierer.config.lesen import (
 )
 from strukturoptimierer.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from strukturoptimierer.design.stufen import r_xy_der_aufgabe
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+from strukturoptimierer.geometry_in.aufbau import baue_aufgabe, flaechenauswahl_fuer
 from strukturoptimierer.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_bruecken
 from strukturoptimierer.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
@@ -61,6 +61,10 @@ from strukturoptimierer.optimize.robust import interne_konstanten as interne_kon
 from strukturoptimierer.optimize.robust import kennung as kennung_von_b1n
 from strukturoptimierer.optimize.schleife import Protokollzeile
 from strukturoptimierer.optimize.speichergrenze import pruefe_speicher, verfuegbarer_speicher_gb
+from strukturoptimierer.postprocess.abdeckung import (
+    abdeckung_der_auswahlen,
+    warnungen_zur_abdeckung,
+)
 from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
 from strukturoptimierer.report import (
     BERICHT_HTML,
@@ -819,6 +823,22 @@ def rechne_projekt(
     # an der Einleitung weg, die Glaettung zieht die Flaeche weiter ein, und
     # der Boolean setzt nichts zurueck. Das Voxel-FE merkt davon nichts.
     erreichbarkeit = pruefe_erreichbarkeit(konfiguration, aufbau.system, netz, aufgabe.gitter.h_mm)
+    # Wie viel jeder Lager- und Kraftfläche im Ergebnis noch an Material hängt (nur Anzeige).
+    try:
+        abdeckung = abdeckung_der_auswahlen(
+            aufgabe.gitter,
+            aufgabe.zonen,
+            ergebnis.dichte,
+            [
+                (art, a.name, flaechenauswahl_fuer(a.auswahl, a.name, aufbau.system))
+                for art, liste in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte))
+                for a in liste
+            ],
+        )
+    except ValueError as fehler:
+        abdeckung = []
+        warnungen.append(f"Die Abdeckung von Lager und Kraft ließ sich nicht berechnen: {fehler}")
+    warnungen.extend(warnungen_zur_abdeckung(abdeckung))
     for satz in erreichbarkeitswarnungen(erreichbarkeit):
         warnungen.append(satz)
         melde(f"  ACHTUNG: {satz.splitlines()[0]}")
@@ -1083,6 +1103,7 @@ def rechne_projekt(
         zulaessigkeit=zulaessig,
         netzbefund=netzbefund,
         erreichbarkeit=erreichbarkeit,
+        abdeckung=abdeckung,
         netznachweis=nachweis,
         mindestmessung=mindestmessung,
         duennebefund=duennebefund,

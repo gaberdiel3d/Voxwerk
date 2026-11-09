@@ -237,3 +237,77 @@ class TestImFenster:
         )
         fenster._archiv_exportieren()
         assert not list(tmp_path.glob("*.zip"))
+
+
+class TestBeimOeffnenDasLetzteErgebnis:
+    """Ein Projekt mit Lauf zeigt dessen Ergebnis gleich beim Öffnen (Nutzer, 09.11.2026)."""
+
+    def _vorbereiten(self, fenster, monkeypatch) -> list[str]:
+        _dialoge(monkeypatch)
+        gezeigt: list[str] = []
+        monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: gezeigt.append(name))
+        return gezeigt
+
+    def test_der_letzte_lauf_mit_ergebnis_wird_gezeigt(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        gezeigt = self._vorbereiten(fenster, monkeypatch)
+        _lauf(projekt, 1, "bestanden")
+        zweiter = _lauf(projekt, 2, "bestanden")
+        fenster.oeffne(projekt)
+        assert fenster._ergebnisnetz == zweiter / "ergebnis.stl"
+        assert "Ergebnis" in gezeigt
+
+    def test_ein_lauf_ohne_ergebnis_wird_uebersprungen(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._vorbereiten(fenster, monkeypatch)
+        erster = _lauf(projekt, 1, "bestanden")
+        zweiter = _lauf(projekt, 2, "bestanden")
+        (zweiter / "ergebnis.stl").unlink()
+        fenster.oeffne(projekt)
+        assert fenster._ergebnisnetz == erster / "ergebnis.stl"
+
+    def test_ohne_lauf_wird_nichts_gezeigt(self, fenster, projekt: Path, monkeypatch) -> None:
+        gezeigt = self._vorbereiten(fenster, monkeypatch)
+        fenster.oeffne(projekt)
+        assert fenster._ergebnisnetz is None
+        assert "Ergebnis" not in gezeigt
+
+    def test_scheitert_das_zeigen_ist_das_projekt_trotzdem_offen(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._vorbereiten(fenster, monkeypatch)
+        _lauf(projekt, 1, "bestanden")
+
+        def kaputt(ordner):
+            raise ValueError("Ergebnis nicht lesbar (Probe)")
+
+        monkeypatch.setattr(fenster, "_zeige_ergebnis", kaputt)
+        fenster.oeffne(projekt)
+        assert fenster.konfiguration is not None
+        assert fenster._projektdatei == projekt
+
+    def test_nach_dem_oeffnen_ist_das_projekt_nicht_veraendert(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._vorbereiten(fenster, monkeypatch)
+        _lauf(projekt, 1, "bestanden")
+        fenster.oeffne(projekt)
+        assert not fenster._geaendert
+
+    def test_eine_aenderung_beim_oeffnen_bleibt_erhalten(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        """Wählt der Nutzer bei Abweichungen die Werte der Bibliothek, ist das Projekt geändert;
+        das Zeigen des Ergebnisses darf das nicht zurücknehmen (Fehler beim ersten Wurf)."""
+        self._vorbereiten(fenster, monkeypatch)
+        _lauf(projekt, 1, "bestanden")
+
+        def abweichung(daten):
+            fenster._geaendert = True
+
+        monkeypatch.setattr(fenster, "_behandle_abweichungen", abweichung)
+        fenster.oeffne(projekt)
+        assert fenster._geaendert is True
+        assert fenster._ergebnisnetz is not None

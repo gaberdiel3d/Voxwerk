@@ -9352,3 +9352,13 @@ Gemessen: Die Nachbearbeitung läuft über das ganze Bild und gibt der Schrift d
 **[A], offen:** Zahlen und Schrift der Skala sind im Offscreen-Test (keine Schriften, Kästchen) nicht geprüft; Verlauf, Marken und Lage sind getestet. Ob sie in der Oberfläche des Nutzers scharf ist, ist noch nicht bestätigt.
 
 Neu vorgemerkt: Knopf „kleinstmögliche Masse" nach v1 (`docs/roadmap_v1.md`, Abschnitt 7 Punkt 6).
+
+## Drei Punkte nach der Darstellung (09.11.2026)
+
+1. **Letztes Ergebnis beim Öffnen** (`_zeige_letztes_ergebnis`): Ein Projekt mit Lauf zeigt das Ergebnis des letzten Laufs mit `ergebnis.stl`. Scheitert das Zeigen, bleibt das Projekt offen. **Fehler beim ersten Wurf, von der Suite gefunden:** Ich setzte `_geaendert` danach auf „nicht geändert" zurück und löschte damit die Wahl bei Abweichungen zur Bibliothek („Werte der Bibliothek übernehmen" macht das Projekt geändert). Jetzt wird der Zustand vorher gemerkt und wiederhergestellt; Regressionstest in `test_ui_laeufe.py`.
+2. **Voxelschieber bis 2,0 mm** (Entscheidung des Nutzers, Abweichung vom Konzept, das die Drittelregel als Warnung führt): Der Schieber geht immer bis `VOXEL_MAX_MM` = 2,0 mm; über `d_min / 3` zeigt das Fenster den Hinweis (`vorgabenwarnungen`), unter dem Schieber steht „empfohlen höchstens ...". Die Rechnung hebt die Mindestdicke weiter auf 3 x Voxelkante an. Gefunden: Das Warnfeld wurde beim Bewegen des Schiebers nicht aktualisiert; behoben (`_voxel_geaendert` ruft `_zeige_warnungen`).
+3. **Abdeckung von Lager und Kraft im Bericht** (`postprocess/abdeckung.py`, Abschnitt „Lager und Kräfte im Ergebnis"): Anteil der Angriffsknoten jeder Fläche, die im fertigen Teil (Voxelmodell, Dichte über 0,5 oder geschützt) an Material hängen. Unter 90 % steht „die Fläche liegt zum Teil frei" und eine Warnung; nur Anzeige, kein automatischer Ring. Am Ergebnis von „Test 1" (1,0 mm, richtung7): Lager 1, Lager 3 und Kraft zu 100 % (die Ringe sind geschützt).
+
+Tests: `test_abdeckung.py` (10), `test_report.py`, `test_ui_wandfelder.py`, `test_ui_laeufe.py`; Suite 3267 grün, ruff sauber.
+
+**[A], offen:** Die Grenze 90 % ist gewählt, nicht gemessen. Die Abdeckung wertet das Voxelmodell, nicht das geglättete Netz (dafür gibt es „Lager und Kräfte am Netz"). Ein Fall mit freigelegter Fläche ist nur nachgestellt (Test), nicht an einem echten Lauf gesehen.

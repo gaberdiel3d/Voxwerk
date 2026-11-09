@@ -37,9 +37,9 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 ## 4. Kleinere Nachträge
 
 - ~~Oberfläche: Wandfelder (Wandzahl, Wandbreite) einstellbar machen.~~ erledigt 09.11.2026 (P5).
-- Bericht: Abdeckung der Lager- und Kraftflächen im Ergebnis ausweisen (Nutzer: erst nur Anzeige, kein automatischer Ring) -- offen.
-- Voxelschieber: Obergrenze (Drittelregel) aufheben mit Hinweis im Fenster -- wartet auf Freigabe.
-- Ein Projekt mit vorhandenem Lauf soll das letzte Ergebnis beim Öffnen zeigen -- angeboten, offen.
+- ~~Bericht: Abdeckung der Lager- und Kraftflächen ausweisen~~ erledigt 09.11.2026 (nur Anzeige).
+- ~~Voxelschieber: Obergrenze aufheben mit Hinweis~~ erledigt 09.11.2026 (bis 2,0 mm).
+- ~~Projekt zeigt das letzte Ergebnis beim Öffnen~~ erledigt 09.11.2026.
 - Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten.
 - Druckausrichtung: Stützbedarf bei „Support aus" anders werten oder nicht werten.
 - Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm (17 weitere Netze unauffällig).

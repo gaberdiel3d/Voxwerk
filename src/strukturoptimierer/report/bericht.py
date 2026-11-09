@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from strukturoptimierer.postprocess.abdeckung import GRENZE_ANTEIL
 from strukturoptimierer.report.annahmen import annahmen_in_bericht
 
 # Was ein Abschnitt sagt, der auf einen spaeteren Meilenstein wartet.
@@ -256,6 +257,30 @@ def _erreichbarkeit_in_bericht(bericht: Bericht, befunde) -> None:
                 _zahl(befund.abstand_mm, 3, "mm"),
                 "am Netz" if befund.erreicht else "**liegt neben dem Bauteil**",
             )
+        )
+
+
+def _abdeckung_in_bericht(bericht: Bericht, abdeckungen) -> None:
+    """Wie viel jeder Lager- und Kraftfläche im Ergebnis noch an Material hängt.
+
+    Nutzer (09.11.2026): Der Bericht soll ausweisen, wie viel der gewählten Fläche erhalten ist
+    (nur Anzeige, kein automatischer Schutzring). Gemessen am Voxelmodell des Ergebnisses.
+    """
+    abschnitt = bericht.abschnitt("Lager und Kräfte im Ergebnis")
+    if not abdeckungen:
+        abschnitt.offen = True
+        abschnitt.hinweis = f"{NOCH_NICHT} -- es wurde keine Abdeckung berechnet."
+        return
+    abschnitt.hinweis = (
+        "Anteil der Knoten jeder Fläche, die im fertigen Teil an Material hängen "
+        "(Voxelmodell, Dichte über der Schwelle oder geschützte Zone)."
+    )
+    for a in abdeckungen:
+        anmerkung = f"{a.mit_material} von {a.knoten} Knoten"
+        if a.anteil < GRENZE_ANTEIL:
+            anmerkung += " -- **die Fläche liegt zum Teil frei**"
+        abschnitt.zeilen.append(
+            Zeile(f"{a.art} '{a.name}'", f"{a.anteil * 100.0:.0f} %", anmerkung)
         )
 
 
@@ -571,6 +596,7 @@ def baue_bericht(
     umschaltung=None,
     umschalttext: str | None = None,
     robust=None,
+    abdeckung=(),
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
 
@@ -634,6 +660,7 @@ def baue_bericht(
     # voraussetzungslos.
     annahmen_in_bericht(bericht)
     _erreichbarkeit_in_bericht(bericht, erreichbarkeit)
+    _abdeckung_in_bericht(bericht, abdeckung)
     _netznachweis_in_bericht(bericht, netznachweis)
 
     steifigkeit = bericht.abschnitt("Steifigkeit")

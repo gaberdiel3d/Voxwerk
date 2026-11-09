@@ -129,3 +129,56 @@ class TestFelder:
         fenster.oeffne(projekt)
         assert fenster._wandzahl.value() == 3
         assert fenster._wandbreite.intern() == pytest.approx(0.42)
+
+
+class TestVoxelschieberBisZweiMillimeter:
+    """Der Schieber geht immer bis 2,0 mm; über d_min/3 warnt das Fenster (Nutzer, 09.11.2026).
+
+    Vorher sank seine Obergrenze mit der Mindestdicke: bei 2 x 0,45 mm = 1,8 mm nur 0,6 mm, und das
+    Teil „Test 1" brauchte dann 23 GB. Die Drittelregel bleibt als Hinweis (die Rechnung hebt die
+    Mindestdicke auf 3 x Voxelkante an), nicht als Sperre.
+    """
+
+    def test_die_obergrenze_ist_zwei_millimeter_auch_bei_kleiner_mindestdicke(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+        fenster._wandzahl.setValue(3)
+        fenster._wandzahl.setValue(2)
+        fenster._wandbreite.setze_intern(0.45)  # d_min = 1,8 mm, Drittel = 0,6 mm
+        assert fenster._voxel.maximum() == 200
+
+    def test_ein_wert_ueber_der_drittelregel_ist_einstellbar(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+        fenster._wandzahl.setValue(3)
+        fenster._wandzahl.setValue(2)
+        fenster._wandbreite.setze_intern(0.45)
+        fenster._voxel.setValue(100)  # 1,0 mm > 0,6 mm
+        assert fenster._voxel.value() == 100
+
+    def test_darueber_steht_ein_hinweis_im_fenster(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+        fenster._wandzahl.setValue(3)
+        fenster._wandzahl.setValue(2)
+        fenster._wandbreite.setze_intern(0.45)
+        fenster._voxel.setValue(100)
+        text = fenster._warnfeld.text()
+        assert "1.8" in text or "1,8" in text
+        assert "3" in text  # die wirksame Mindestdicke 3 x Voxelkante
+
+    def test_der_text_unter_dem_schieber_nennt_die_empfehlung(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+        fenster._wandzahl.setValue(3)
+        fenster._wandzahl.setValue(2)
+        fenster._wandbreite.setze_intern(0.45)
+        assert "empfohlen" in fenster._voxeltext.text()
