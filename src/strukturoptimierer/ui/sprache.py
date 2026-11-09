@@ -217,6 +217,10 @@ KATALOG: dict[str, str] = {
     "Entwurfsraum": "Design space",
     "Original": "Original",
     "Spannung Original": "Stress original",
+    "Glättung (Schritte)": "Smoothing (steps)",
+    "Stärkere Glättung macht dünne Stege dünner und verschiebt Kanten.": (
+        "Stronger smoothing thins thin webs and shifts edges."
+    ),
     "von Mises [MPa]": "von Mises [MPa]",
     "Spannung optimiert": "Stress optimized",
     "Ergebnis": "Result",

@@ -9362,3 +9362,15 @@ Neu vorgemerkt: Knopf „kleinstmögliche Masse" nach v1 (`docs/roadmap_v1.md`, 
 Tests: `test_abdeckung.py` (10), `test_report.py`, `test_ui_wandfelder.py`, `test_ui_laeufe.py`; Suite 3267 grün, ruff sauber.
 
 **[A], offen:** Die Grenze 90 % ist gewählt, nicht gemessen. Die Abdeckung wertet das Voxelmodell, nicht das geglättete Netz (dafür gibt es „Lager und Kräfte am Netz"). Ein Fall mit freigelegter Fläche ist nur nachgestellt (Test), nicht an einem echten Lauf gesehen.
+
+## Glättung einstellbar (Roadmap 1.3, 09.11.2026)
+
+Die Zahl der Taubin-Schritte steht jetzt in `experte.glaettungsschritte` der Konfiguration (ganze Zahl 0 bis 50, fehlt sie: 10 wie bisher), wird im Fenster unter „Optimierung" als **Glättung (Schritte)** gezeigt und geändert und geht in `fertiges_netz(glaettungsschritte=...)`. Der Bericht nennt die Zahl und ob es die Voreinstellung war („Glättungsschritte (Taubin)" bei den internen Konstanten). Über 10 Schritten steht im Fenster der Hinweis, dass stärkere Glättung dünne Stege dünner macht und Kanten verschiebt. Die Angabe wandert mit der Konfiguration ins Projekt (`.sopt`); die Optimierungsbibliothek kennt sie noch nicht (offen).
+
+Gemessen am Ergebnis von „Test 1" (Dichtefeld, Schwelle 0,4781): 0 / 10 / 30 Schritte geben 140.522 / 140.470 / 140.426 mm³ (0,07 % Unterschied) bei 86.500 / 87.180 / 87.110 Dreiecken. Im Bild zeigt 0 Schritte Treppenstufen und achteckige Bohrungen; 30 Schritte glatte Flächen, aber abgerundete Kanten.
+
+Die Wahl der **Art** der Glättung (keine, Taubin, NX-/Solid-Edge-artig mit NURBS) kommt nach v1 mit Stufe C (`docs/roadmap_v1.md`, Abschnitt 7 Punkt 2). „Keine" ist schon über 0 Schritte möglich.
+
+Tests: `test_glaettung_einstellbar.py` (19); Suite 3286 grün, ruff sauber.
+
+**[A], offen:** Die Obergrenze 50 ist gewählt, nicht gemessen. Der STEP-Export nimmt das beim Lauf geglättete Netz; ein nachträgliches Umglätten gibt es nicht.

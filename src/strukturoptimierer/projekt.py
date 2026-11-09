@@ -32,6 +32,7 @@ from strukturoptimierer.config.lesen import (
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
+from strukturoptimierer.config.pruefung import lies_glaettungsschritte
 from strukturoptimierer.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from strukturoptimierer.design.stufen import r_xy_der_aufgabe
 from strukturoptimierer.geometry_in.aufbau import baue_aufgabe, flaechenauswahl_fuer
@@ -791,10 +792,12 @@ def rechne_projekt(
         warnungen.append(umschalttext)
     zonen_exakt, zonenwarnungen = _exakte_zonen(konfiguration, aufbau, melde)
     warnungen.extend(zonenwarnungen)
+    glaettung, glaettung_voreinstellung = lies_glaettungsschritte(konfiguration.experte)
     fertig = fertiges_netz(
         ergebnis.dichte,
         aufgabe,
         aufbau.system.netz_hin(aufbau.geometrie.netz),
+        glaettungsschritte=glaettung,
         zonen_exakt=zonen_exakt,
         melde=melde,
     )
@@ -1080,6 +1083,8 @@ def rechne_projekt(
             "Projektionsschärfe beta": f"{konstanten.beta_start:.3g} bis "
             f"{konstanten.beta_ende:.3g}",
             "Filterradius R_xy": f"{lauf.r_xy_mm:.3g} mm",
+            "Glättungsschritte (Taubin)": f"{glaettung} "
+            f"({'Voreinstellung' if glaettung_voreinstellung else 'aus der Konfiguration'})",
             "Abbruchgrund": ergebnis.abbruchgrund,
             # Die Konstanten des Nachweises und der Warnung vor einer Auswahl
             # neben dem Netz, mit Bedeutung; gelesen aus `validation.am_netz`.

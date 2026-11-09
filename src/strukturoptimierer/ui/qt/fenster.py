@@ -49,6 +49,11 @@ from strukturoptimierer.config.material import (
     schreibe_profil,
 )
 from strukturoptimierer.config.profile import finde_druckerprofil, liste_profilnamen
+from strukturoptimierer.config.pruefung import (
+    GLAETTUNG_MAX,
+    GLAETTUNG_STANDARD,
+    lies_glaettungsschritte,
+)
 from strukturoptimierer.config.schreiben import schreibe_konfiguration
 from strukturoptimierer.core import DruckerVorgaben
 from strukturoptimierer.core.problem import mindestdicke_aus_wand
@@ -570,6 +575,22 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._iterationen.setKeyboardTracking(False)
         self._iterationen.valueChanged.connect(self._extras_geaendert)
         bereich.zeile("Iterationsgrenze", self._iterationen)
+
+        # **Glättung** (Roadmap 1.3): Zahl der Taubin-Schritte am Ende des Laufs. Mehr Schritte
+        # runden den Treppeneffekt stärker ab, machen aber dünne Stege dünner. Gespeichert
+        # wird sie in `experte.glaettungsschritte` der Konfiguration (und damit im Projekt).
+        self._glaettung = QtWidgets.QSpinBox()
+        self._glaettung.setRange(0, GLAETTUNG_MAX)
+        self._glaettung.setValue(GLAETTUNG_STANDARD)
+        self._glaettung.setKeyboardTracking(False)
+        self._glaettung.setToolTip(
+            "Taubin-Schritte, die das Netz am Ende glätten (0 = keine). Voreinstellung 10."
+        )
+        self._glaettung.valueChanged.connect(self._glaettung_geaendert)
+        bereich.zeile("Glättung (Schritte)", self._glaettung)
+        self._glaettungstext = QtWidgets.QLabel("")
+        self._glaettungstext.setWordWrap(True)
+        bereich.zeile("", self._glaettungstext)
         self._nachrechnung_an = QtWidgets.QCheckBox("Nachrechnen bei überschrittener Festigkeit")
         self._nachrechnung_an.setChecked(True)
         self._nachrechnung_an.toggled.connect(self._extras_geaendert)
@@ -1219,6 +1240,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # das ist beim ersten Probelauf passiert: Aus h = 2,0 mm wurden
         # 1,0 mm und aus 46.800 Elementen 318.087, ohne ein Wort.
         self._setze_voxelgrenze(d.min_durchmesser_xy_mm, k.voxelgroesse_mm)
+        self._setze_glaettung(k.experte)
         self._voxel.setValue(int(round(k.voxelgroesse_mm * SCHIEBER_JE_MM)))
         if k.ziel.einheit == "prozent":
             self._reduktion.setValue(int(round(k.ziel.wert)))
@@ -1759,6 +1781,30 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _extras_geaendert(self) -> None:
         self._aenderung()
 
+    def _glaettung_geaendert(self) -> None:
+        """Über der Voreinstellung steht der Hinweis auf dünne Stege."""
+        self._zeige_glaettungshinweis()
+        self._aenderung()
+
+    def _zeige_glaettungshinweis(self) -> None:
+        mehr = self._glaettung.value() > GLAETTUNG_STANDARD
+        self._glaettungstext.setText(
+            uebersetze("Stärkere Glättung macht dünne Stege dünner und verschiebt Kanten.")
+            if mehr
+            else ""
+        )
+
+    def _setze_glaettung(self, experte: dict) -> None:
+        """Das Feld aus der Konfiguration füllen (ohne die Änderung zu melden)."""
+        try:
+            schritte, _ = lies_glaettungsschritte(experte)
+        except ValueError:
+            schritte = GLAETTUNG_STANDARD
+        self._glaettung.blockSignals(True)
+        self._glaettung.setValue(schritte)
+        self._glaettung.blockSignals(False)
+        self._zeige_glaettungshinweis()
+
     def _setze_extras_aus_projekt(self) -> None:
         """Beim Oeffnen: Iterationsgrenze, Nachrechnung, Nachweis aus der Datei (sonst Standard)."""
         o = self._projekt.daten.optimierung if self._projekt is not None else None
@@ -2153,6 +2199,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             voxelgroesse_mm=self._voxel.value() / SCHIEBER_JE_MM,
             ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
             richtung_wahl=self._gewaehlte_lage() or k.richtung_wahl,
+            experte={**k.experte, "glaettungsschritte": self._glaettung.value()},
         )
 
     def _lage_menue_auffrischen(self) -> None:

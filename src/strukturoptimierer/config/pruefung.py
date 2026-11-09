@@ -49,6 +49,41 @@ def pruefe_felder(daten: dict[str, Any], bekannt: tuple[str, ...], wo: str) -> N
         )
 
 
+GLAETTUNG_STANDARD = 10
+"""Voreinstellung der Taubin-Schritte; dieselbe Zahl wie `postprocess.netz.GLAETTUNGSSCHRITTE`
+(ein Test hält sie gleich). Hier steht sie, weil `config` nichts aus `postprocess` importiert."""
+
+GLAETTUNG_MAX = 50
+"""Obergrenze der Taubin-Schritte. [A] -- gewählt, nicht gemessen: Darüber verschiebt die Glättung
+dünne Stege und Kanten spürbar, ohne dass das Netz noch glatter wird."""
+
+
+def lies_glaettungsschritte(experte: dict[str, Any]) -> tuple[int, bool]:
+    """Die Zahl der Taubin-Schritte aus `experte.glaettungsschritte` (Roadmap 1.3).
+
+    Returns:
+        ``(Schritte, war_voreinstellung)``. Fehlt die Angabe, gilt `GLAETTUNG_STANDARD` und der
+        zweite Wert ist True (der Bericht sagt es).
+
+    Raises:
+        ValueError: bei etwas anderem als einer ganzen Zahl von 0 bis `GLAETTUNG_MAX`.
+    """
+    if "glaettungsschritte" not in experte:
+        return GLAETTUNG_STANDARD, True
+    wert = experte["glaettungsschritte"]
+    if isinstance(wert, bool) or not isinstance(wert, int) or wert < 0:
+        raise ValueError(
+            "Das Feld 'experte.glaettungsschritte' muss eine ganze Zahl ab 0 sein, angegeben ist "
+            f"{wert!r}."
+        )
+    if wert > GLAETTUNG_MAX:
+        raise ValueError(
+            f"Das Feld 'experte.glaettungsschritte' darf höchstens {GLAETTUNG_MAX} sein, "
+            f"angegeben ist {wert}."
+        )
+    return wert, False
+
+
 def lies_haken(daten: dict[str, Any], wo: str) -> tuple[bool, bool, bool]:
     """Die Haken `bruecke_aktiv` und `support_aktiv` eines Druckerabschnitts.
 
