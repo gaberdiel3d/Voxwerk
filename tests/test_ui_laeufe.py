@@ -311,3 +311,16 @@ class TestBeimOeffnenDasLetzteErgebnis:
         fenster.oeffne(projekt)
         assert fenster._geaendert is True
         assert fenster._ergebnisnetz is not None
+
+    def test_scheitert_das_zeigen_steht_ein_grund_in_der_statuszeile(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._vorbereiten(fenster, monkeypatch)
+        _lauf(projekt, 1, "bestanden")
+
+        def kaputt(ordner):
+            raise ValueError("Ergebnis nicht lesbar (Probe)")
+
+        monkeypatch.setattr(fenster, "_zeige_ergebnis", kaputt)
+        fenster.oeffne(projekt)
+        assert "nicht lesbar" in fenster.statusBar().currentMessage()

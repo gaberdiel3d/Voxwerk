@@ -36,6 +36,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from strukturoptimierer.config.pruefung import GLAETTUNG_STANDARD
 from strukturoptimierer.core.problem import Gitter
 
 # Interne Konstanten (Konzept: "Interne Programmkonstanten sind im Konzept
@@ -54,7 +55,7 @@ Bisektion auf das Zielvolumen sucht (),
 ist sie der **Rückfall** -- und ein Rückfall gehört benannt.
 """
 
-GLAETTUNGSSCHRITTE = 10
+GLAETTUNGSSCHRITTE = GLAETTUNG_STANDARD
 TAUBIN_LAMBDA = 0.5
 TAUBIN_NU = 0.53
 

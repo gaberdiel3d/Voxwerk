@@ -1204,8 +1204,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             mit_ergebnis = [x for x in pdatei.lies_laeufe(projekt) if x.hat_ergebnis]
             if mit_ergebnis:
                 self._zeige_ergebnis(mit_ergebnis[-1].ordner)
-        except (OSError, ValueError, RuntimeError):
-            pass
+        except (OSError, ValueError, RuntimeError) as fehler:
+            self.statusBar().showMessage(f"Das letzte Ergebnis ließ sich nicht zeigen: {fehler}")
         self._geaendert = geaendert
         self._aktualisiere_titel()
 
@@ -1798,8 +1798,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Das Feld aus der Konfiguration füllen (ohne die Änderung zu melden)."""
         try:
             schritte, _ = lies_glaettungsschritte(experte)
-        except ValueError:
+        except ValueError as fehler:
+            # Nicht still ersetzen: Beim Speichern stünde sonst die Voreinstellung in der Datei.
             schritte = GLAETTUNG_STANDARD
+            self._protokolliere(f"Warnung: {fehler} Das Feld steht auf der Voreinstellung.")
         self._glaettung.blockSignals(True)
         self._glaettung.setValue(schritte)
         self._glaettung.blockSignals(False)

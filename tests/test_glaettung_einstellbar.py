@@ -205,3 +205,27 @@ class TestImFenster:
         assert "Stege" in fenster._glaettungstext.text()
         fenster._glaettung.setValue(10)
         assert "Stege" not in fenster._glaettungstext.text()
+
+
+class TestUngueltigerWertWirdGemeldet:
+    """Ein ungültiger Wert in der Konfiguration darf nicht still durch die Voreinstellung ersetzt
+    werden (CLAUDE.md: keine stillen Standardwerte; Durchsicht 09.11.2026)."""
+
+    def test_das_fenster_meldet_den_ungueltigen_wert(
+        self, fenster, tmp_path: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        meldungen: list[str] = []
+        monkeypatch.setattr(fenster, "_protokolliere", lambda text: meldungen.append(text))
+        fenster.oeffne(
+            TestImLauf._projekt(TestImLauf(), tmp_path, "experte:\n  glaettungsschritte: 99")
+        )
+        assert fenster._glaettung.value() == GLAETTUNG_STANDARD
+        assert any("glaettungsschritte" in m and "Voreinstellung" in m for m in meldungen)
+
+    def test_ohne_angabe_gibt_es_keine_meldung(self, fenster, tmp_path: Path, monkeypatch) -> None:
+        _dialoge(monkeypatch)
+        meldungen: list[str] = []
+        monkeypatch.setattr(fenster, "_protokolliere", lambda text: meldungen.append(text))
+        fenster.oeffne(TestImLauf._projekt(TestImLauf(), tmp_path, "experte: {}"))
+        assert not any("glaettungsschritte" in m for m in meldungen)

@@ -849,7 +849,6 @@ def rechne_projekt(
         f"  Netz: {fertig.netzvolumen_mm3:.1f} mm^3 gegen {fertig.zielvolumen_mm3:.1f} mm^3 "
         f"Ziel, Masse {fertig.masse_t(aufgabe) * 1e6:.3f} g"
     )
-    schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, ergebnis.dichte, aufgabe.gitter)
     _, hash_ = kopiere_konfiguration(pfad, ziel / KONFIGURATION_YAML)
     # Die Kopie der YAML soll allein lauffaehig sein: Markerdateien kommen mit.
     for satz in kopiere_markerdateien(konfiguration, ziel):
