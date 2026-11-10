@@ -1,0 +1,29 @@
+name: Nylon
+steifigkeit:
+  E1_MPa: 2349.0
+  E3_MPa: 1926.1799999999998
+  nu12: 0.39
+  nu13: 0.39
+  G13_MPa: 692.8705035971221
+festigkeit:
+  Xt_MPa: 66.15
+  Xc_MPa: 66.15
+  Zt_MPa: 39.0285
+  Zc_MPa: 39.0285
+  S_MPa: 23.4171
+streuung:
+  Zt: 0.3
+  S: 0.3
+  G13: 0.4
+dichte_t_mm3: 1.1200000000000003e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Generisches Profil Nylon: Dichte, E1 und Xt sind der Median der Einträge
+  ohne Glas- oder Kohlefaser aus filamentdb.app (Herstellerdatenblätter; n = 11 /
+  3 / 6). E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. Nicht gemessen und
+  nach Klasse Nylon angesetzt: nu12 = 0,39, nu13 = 0,39, G13 = E3 / (2 (1 + nu13))
+  (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. Annahme: nur zwei
+  Nylons ohne Faser mit Z-Werten in der Datenbank; Werte hängen stark an Feuchte und
+  Trocknung.'
+hersteller: Generisch
+klasse: Nylon

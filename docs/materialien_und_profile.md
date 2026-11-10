@@ -124,3 +124,21 @@ Minimum 0,35. Ungefüllte Typen liegen bei E Z/XY meist bei 0,8 bis 0,9, Carbon-
 Auffälligkeiten: Ein Eintrag fällt aus der Reihe (PETG ToughPETG-HF von Qidi: Zug Z/XY 1,95, vermutlich
 Datenfehler). Die Werte stammen aus Datenblättern verschiedener Hersteller mit verschiedenen Prüfaufbauten und gelten nur
 als Größenordnung. Die Auswertung stützt sich nur auf Zug; für Druck, Schub und G13 hat die Datenbank keine Werte.
+
+## 6. Stand der Umsetzung (10.11.2026)
+
+Teile des Vorschlags aus Abschnitt 3 stehen schon im Programm (`material/klassen.py`, Material-Dialog mit
+Klassenfeld, 13 Profile aus `daten/filamente_datenblaetter.csv`). Abschnitte 1 bis 4 sind vor dieser Erkenntnis
+geschrieben; Aussagen wie „Profilformat ändert sich" oder „Tabelle nicht im Projekt" gelten so nicht mehr.
+
+**Gebaut:**
+- Klassen PLA, PETG, ABS, ASA, Nylon mit Z/XY-Verhältnissen aus Abschnitt 5 (PLA n = 34, PETG 12, ABS und ASA je 4,
+  Nylon n = 1 bis 2 als Annahme). PET-CF bleibt vorerst als Faserklasse.
+- **Generische Profile** `materials/generisch_{pla,petg,abs,asa,nylon}.yaml`, Name gleich Klassenname, Hersteller
+  „Generisch". Dichte, E1 und Xt sind der Median der Einträge ohne Faserzusatz (Datenbank), alles Übrige folgt
+  aus der Klasse. Quelle der Zahlen: `GENERISCHE_KLASSEN` in `material/klassen.py`; die Dateien sind daraus erzeugt
+  (Test `tests/test_generische_profile.py` prüft die Übereinstimmung).
+
+**Offen (Nutzer denkt nach):** Behandlung der Faserwerkstoffe (CF/GF) und der übrigen Tabellenzeilen; Import der
+26 Zeilen (TSV liegt nur als Chat-Anhang vor); Verknüpfung im Dialog (einmal ausfüllen, kein Live-Verweis).
+Matrix-Rückfall für Fasertypen (PA-CF → Nylon) nur wo Klasse und Polymer übereinstimmen; PET ist nicht PETG.

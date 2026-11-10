@@ -1,0 +1,28 @@
+name: PETG
+steifigkeit:
+  E1_MPa: 1756.0
+  E3_MPa: 1668.1999999999998
+  nu12: 0.38
+  nu13: 0.38
+  G13_MPa: 604.4202898550725
+festigkeit:
+  Xt_MPa: 47.9
+  Xc_MPa: 47.9
+  Zt_MPa: 33.4342
+  Zc_MPa: 33.4342
+  S_MPa: 20.060519999999997
+streuung:
+  Zt: 0.2
+  S: 0.3
+  G13: 0.3
+dichte_t_mm3: 1.2700000000000002e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Generisches Profil PETG: Dichte, E1 und Xt sind der Median der Einträge
+  ohne Glas- oder Kohlefaser aus filamentdb.app (Herstellerdatenblätter; n = 24 /
+  9 / 13). E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. Nicht gemessen
+  und nach Klasse PETG angesetzt: nu12 = 0,38, nu13 = 0,38, G13 = E3 / (2 (1 + nu13))
+  (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. konservativ wie
+  PLA.'
+hersteller: Generisch
+klasse: PETG

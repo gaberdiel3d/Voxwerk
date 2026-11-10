@@ -143,7 +143,7 @@ KLASSEN: dict[str, Klasse] = {
         # niedrig angesetztes Zt macht das Bauteil schwerer, ein zu hohes
         # macht es unsicher.
         # Stand 10.11.2026: PLA, PETG, ABS, ASA aus den 103 Datenbankeinträgen
-        # (filamentdb.app, nur Herstellerdatenblatt-Werte, ungefüllte Typen),
+        # (filamentdb.app, nur Herstellerdatenblatt-Werte, Typen ohne Glas- oder Kohlefaser),
         # Modul Median, Festigkeit 25-%-Wert (kleinster Wert wäre bei PLA ein
         # Ausreißer: 0,353). Siehe `docs/materialien_und_profile.md`, Abschnitt 5.
         Klasse(
@@ -179,8 +179,8 @@ KLASSEN: dict[str, Klasse] = {
             begruendung="konservativ wie PLA",
         ),
         Klasse(
-            # Ungefülltes Nylon (PA6, PA12, Copolyamid). **Annahme**: Nur
-            # zwei von neun ungefüllten Einträgen der Datenbank nennen Z-Werte
+            # Nylon ohne Glas- oder Kohlefaser (PA6, PA12, Copolyamid). **Annahme**: Nur
+            # zwei von neun Einträgen ohne Faser in der Datenbank nennen Z-Werte
             # (Polymaker PolyMide CoPA: Zugfestigkeit 0,59, Modul 0,82;
             # Overture Easy Nylon: Zugfestigkeit 0,71). nu = 0,39 ist ein
             # üblicher Literaturwert für PA, hier nicht geprüft.
@@ -192,7 +192,7 @@ KLASSEN: dict[str, Klasse] = {
             streuung_Zt=0.3,
             streuung_G13=0.4,
             begruendung=(
-                "Annahme: nur zwei ungefüllte Nylons mit Z-Werten in der Datenbank; "
+                "Annahme: nur zwei Nylons ohne Faser mit Z-Werten in der Datenbank; "
                 "Werte hängen stark an Feuchte und Trocknung"
             ),
         ),
@@ -213,6 +213,77 @@ KLASSEN: dict[str, Klasse] = {
     )
 }
 """Die Klassen, die das Programm kennt."""
+
+
+GENERISCHE_KLASSEN: dict[str, tuple[float, float, float, tuple[int, int, int]]] = {
+    # Klasse: (Dichte g/cm^3, E1 MPa, Xt MPa, (n Dichte, n E1, n Xt)).
+    # Median der Einträge **ohne Glas- oder Kohlefaser** aus filamentdb.app (nur
+    # Herstellerdatenblatt-Werte, Stand 10.11.2026), siehe `docs/materialien_und_profile.md`.
+    # Die Zahl n steht im Profil.
+    "PLA": (1.24, 2300.0, 43.1, (63, 28, 38)),
+    "PETG": (1.27, 1756.0, 47.9, (24, 9, 13)),
+    "ABS": (1.05, 2258.3, 35.0, (17, 6, 9)),
+    "ASA": (1.07, 2344.5, 37.0, (15, 6, 9)),
+    "Nylon": (1.12, 2349.0, 66.15, (11, 3, 6)),
+}
+"""Absolutwerte der generischen Profile je Klasse (Median der Datenbank)."""
+
+
+def generisches_profil(name: str):
+    """Das generische Profil einer Klasse (PLA, PETG, ABS, ASA, Nylon).
+
+    Dichte, E1 und Xt sind der Median der Datenbank, alles Übrige folgt aus den Verhältnissen der
+    Klasse (`ergaenze`, `z_werte_aus`). Es ist Vorlage und Rückfall, kein Ersatz für ein Datenblatt.
+
+    Raises:
+        ValueError: bei einer Klasse ohne generische Werte (etwa einer Faserklasse).
+    """
+    from strukturoptimierer.material.profil import (
+        Festigkeiten,
+        OrthotropeKennwerte,
+        Streuung,
+        Werkstoffprofil,
+    )
+
+    if name not in GENERISCHE_KLASSEN:
+        raise ValueError(
+            f"Für '{name}' gibt es keine generischen Werte. Es gibt sie für: "
+            f"{', '.join(GENERISCHE_KLASSEN)}."
+        )
+    dichte, E1, Xt, (n_d, n_E, n_X) = GENERISCHE_KLASSEN[name]
+    klasse = KLASSEN[name]
+    z = klasse.z_werte_aus(E1, Xt)
+    rest = ergaenze(klasse, E3_MPa=z["E3_MPa"], Xt_MPa=Xt, Zt_MPa=z["Zt_MPa"])
+    quelle = (
+        f"Generisches Profil {name}: Dichte, E1 und Xt sind der Median der Einträge ohne "
+        f"Glas- oder Kohlefaser aus filamentdb.app (Herstellerdatenblätter; "
+        f"n = {n_d} / {n_E} / {n_X}). "
+        "E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. "
+    )
+    return Werkstoffprofil(
+        name=name,
+        steifigkeit=OrthotropeKennwerte(
+            E1_MPa=E1,
+            E3_MPa=z["E3_MPa"],
+            nu12=rest["nu12"],
+            nu13=rest["nu13"],
+            G13_MPa=rest["G13_MPa"],
+        ),
+        festigkeit=Festigkeiten(
+            Xt_MPa=Xt,
+            Xc_MPa=rest["Xc_MPa"],
+            Zt_MPa=z["Zt_MPa"],
+            Zc_MPa=rest["Zc_MPa"],
+            S_MPa=rest["S_MPa"],
+        ),
+        dichte_t_mm3=dichte * 1.0e-9,
+        sicherheitsfaktor=2.0,
+        streuung=Streuung(Zt=klasse.streuung_Zt, S=klasse.streuung_S, G13=klasse.streuung_G13),
+        datenqualitaet=1,
+        probenprofil=quelle + angesetzt(klasse),
+        hersteller="Generisch",
+        klasse=klasse.name,
+    )
 
 
 def klasse_von(name: str) -> Klasse:
@@ -272,19 +343,13 @@ def ergaenze(
     }
 
 
-def herkunft(klasse: Klasse, quelle: str) -> str:
-    """Ein Satz für `probenprofil`: was gemessen ist und was nicht.
-
-    Er steht später im Bericht und in der Prüfansicht. Ohne ihn sähe
-    ein Leser elf Zahlen, von denen sechs abgeleitet sind, und keine
-    sagte es ihm.
-    """
+def angesetzt(klasse: Klasse) -> str:
+    """Der Satz, der die nach Klasse angesetzten Werte benennt (für `probenprofil`)."""
     # Die Zahlen folgen der eingestellten Schreibweise: Der Satz steht
     # spaeter im Bericht, neben lauter Zahlen mit Komma.
     from strukturoptimierer.ui.zahlen import zahl
 
     return (
-        f"Dichte, E1, E3, Xt und Zt aus {quelle}. "
         f"Nicht gemessen und nach Klasse {klasse.name} angesetzt: "
         f"nu12 = {zahl(klasse.nu12)}, nu13 = {zahl(klasse.nu13)}, "
         f"G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), "
@@ -293,3 +358,13 @@ def herkunft(klasse: Klasse, quelle: str) -> str:
         f"S = {zahl(klasse.schub_zu_zug_quer, 1)} * Zt. "
         f"{klasse.begruendung}."
     )
+
+
+def herkunft(klasse: Klasse, quelle: str) -> str:
+    """Ein Satz für `probenprofil`: was gemessen ist und was nicht.
+
+    Er steht später im Bericht und in der Prüfansicht. Ohne ihn sähe
+    ein Leser elf Zahlen, von denen sechs abgeleitet sind, und keine
+    sagte es ihm.
+    """
+    return f"Dichte, E1, E3, Xt und Zt aus {quelle}. {angesetzt(klasse)}"

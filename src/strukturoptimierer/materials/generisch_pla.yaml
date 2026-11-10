@@ -1,0 +1,28 @@
+name: PLA
+steifigkeit:
+  E1_MPa: 2300.0
+  E3_MPa: 2012.5
+  nu12: 0.36
+  nu13: 0.36
+  G13_MPa: 739.889705882353
+festigkeit:
+  Xt_MPa: 43.1
+  Xc_MPa: 43.1
+  Zt_MPa: 26.2048
+  Zc_MPa: 26.2048
+  S_MPa: 15.722879999999998
+streuung:
+  Zt: 0.2
+  S: 0.3
+  G13: 0.3
+dichte_t_mm3: 1.24e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Generisches Profil PLA: Dichte, E1 und Xt sind der Median der Einträge
+  ohne Glas- oder Kohlefaser aus filamentdb.app (Herstellerdatenblätter; n = 63 /
+  28 / 38). E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. Nicht gemessen
+  und nach Klasse PLA angesetzt: nu12 = 0,36, nu13 = 0,36, G13 = E3 / (2 (1 + nu13))
+  (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. konservativ: kein
+  Druckbonus, Schub am unteren Rand.'
+hersteller: Generisch
+klasse: PLA
