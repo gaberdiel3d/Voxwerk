@@ -165,3 +165,100 @@ Gelesen (HTTP 200): `resources/profiles/BBL/filament/fdm_filament_{common,pla,pe
   Die Klassenwerte der Slicer sind Druckparameter; für die Festigkeit liefern sie nichts.
 - **Nicht gelesen:** PrusaSlicer. Die Pfade `resources/profiles/PrusaResearch.ini` und `Prusa.ini` liefern
   HTTP 404; die Profile liegen offenbar an anderer Stelle. Offen.
+
+## Nachtrag 5: Fehlende Werte bei gedruckten Faserwerkstoffen (10.11.2026)
+
+Vier parallele Recherchen (Unteragenten), Ergebnisse hier mit Trennung **gelesen** / **nur Suchtreffer** /
+**nicht gelesen**. Umrechnung 1 ksi = 6,895 MPa. Zahlen aus Suchtreffern sind nicht übernommen.
+
+### 5.1 Wie Simulationsprogramme es machen
+
+Gelesen: Digimat-AM User's Guide 2021.4 (Hexagon), Ansys-Hilfe zu Material Designer (Kurzfaser, Mori-Tanaka),
+nTop-Dokumentation, die Fusion-360-Bibliothek `alecGraves/Fusion360PrinterMaterials` (GitHub).
+
+- **Kein dokumentiertes Verfahren "Datenblatt → vollständiger Satz".** Digimat und Ansys verlangen Phasendaten
+  (Matrix, Faser, Faseranteil, Seitenverhältnis) und homogenisieren (Mori-Tanaka, Orientierungsmittelung nach
+  Advani/Tucker). Der Orientierungstensor kommt bei FFF aus dem Werkzeugpfad, je Element. Oder man gibt
+  gemessene Werte ein (nTop-Block "Orthotropic Material").
+- Ansys Material Designer (Beta) schätzt orientierungsabhängige Spannungsgrenzen und kennt einen optionalen
+  "Compressive Strength Factor"; ohne ihn gilt Druck gleich Zug (die Rechenmethode steht dort nicht).
+- Fusion-Bibliothek: "some parameters needed to be estimated", ohne Methode oder Zahlen.
+- **Nicht gelesen:** Altair, Autodesk (offiziell), Dassault, Simufact (nur Foren-Treffer); Digimat 2023.3 (zu groß);
+  Studie Yan/Demirci/Gleadall 2023 (403). Aus deren Suchtreffer, **nicht geprüft**: 17 klassische Modelle,
+  Längsfestigkeit von allen Modellen etwa 1,5- bis 2-fach überschätzt; Kelly/Cox am besten beim Längsmodul.
+
+### 5.2 Normen, Handbücher, Hersteller-Leitfäden
+
+- **NCAMP/FAA (JAMS 2019, gelesen):** "No existing public qualification of an additive material prior";
+  "No substantial database exists". Z wird als eigene Orientierung mit eigenem B-Basiswert geführt, nicht als
+  Abminderungsfaktor. Je Orientierung und Umgebung 24 Proben aus 3 Losen.
+- **Stratasys-Whitepaper (gelesen):** ZX (stehend) gilt als "worst case"; Z-Festigkeit müsse für
+  "design limits and safety factors" berücksichtigt werden. **Keine Zahl** für den Faktor.
+- **Stratasys-Datenblatt Nylon 12CF:** "typical values ... should not be used for design specifications".
+- **Markforged Composites Design Guide v1.2 (gelesen):** qualitativ, keine Faktoren.
+- **NIST NISTIR 8059 (gelesen):** Faserverbund-Schubnormen (D2344, D3518, ISO 14129/14130) seien für AM "not
+  directly applicable"; für Druck D695/ISO 604, für Faserverbunde D3410/ISO 14126.
+- **Ergebnis:** Keine Norm und kein Hersteller nennt einen Zahlenfaktor für Z, Druck oder Schub. CMH-17
+  (Volume 3 Rev. H, AM-Volume): Inhalt hinter Bezahlschranke, nicht gelesen. MMPDS, Senvol, MatWeb, Granta nicht
+  gelesen. Keine offene Datenbank gedruckter Werte mit Druck und Schub gefunden.
+
+### 5.3 Gelesene Zahlen aus Datenblättern und Berichten (Orientierung, Norm in Klammern)
+
+| Material | Größe | Wert | Quelle |
+| --- | --- | --- | --- |
+| Stratasys Nylon 12CF (Kurzfaser), XZ / ZX | Zug-Streckgrenze, E | 77,5 / 38,3 MPa; 7,91 / 2,64 GPa (D638) | mds_fdm_nylon-12cf_0824a.pdf |
+| dito | Druck, Spitzenwert; E | 105 / 135 MPa; 2,73 / 2,44 GPa (D695) | dito |
+| ULTEM 9085 (ohne Fasern), NCAMP, X / Y / Z | Zug-Bruch | 67,1 / 77,1 / 59,0 MPa (D638) | NCP-RP-2018-007 |
+| dito | Druck 1 % Offset | 84,5 / 115 / 93,2 MPa | dito |
+| dito, X | Schub V-Kerb, 0,2 % / Ultimate / G | 24,2 / 33,2 MPa / 0,94 GPa | dito |
+| Onyx FR-A mit **Endlosfaser** (Vollfaser), XY / XZ | Zug / Druck | 592 / 436 MPa; 270 / 162 MPa (D3039 / D6641) | NCP-RP-2023-007 |
+| dito, XY | Schub in der Ebene 0,2 % / max.; G | 21,4 / 46,5 MPa; 1,73 GPa (D3518) | dito |
+| Onyx FR-A, ZX ohne Faser | Zug / Druck 0,2 % | 19,5 / 21,2 MPa | dito |
+| Bambu PAHT-CF | Zug Z/XY; E Z/XY | 64/88 = 0,73; 2180/3860 = 0,56 | Bambu-Datenblatt |
+| Ultimaker Nylon CF Slide | Zug Z/XY; E Z/XY | 0,78; 0,60 | Ultimaker-TDS |
+| Essentium PA-CF (ZX gegen XY) | Zug Z/XY | 19,3/55,9 = 0,35 | Essentium-TDS |
+
+**Wichtig:** Die Onyx-Werte mit "Vollfaser" gelten für **Endlosfaser**, nicht für Kurzfaser-Filamente (z. B.
+PA-CF). Aus ihnen folgt für Kurzfasern **nichts** über Xc/Xt (dort 0,46 und 0,37). Eine frühere Aussage in
+der Unterhaltung, Xc = Xt sei bei Fasern deshalb die unsichere Seite, ist zurückgenommen.
+
+Verhältnisse aus den gelesenen Datenblättern (Einzelwerte, keine Statistik): Nylon 12CF (Kurzfaser): Xc/Xt =
+1,35 (XZ); ULTEM 9085: Xc/Xt = 1,26, Zc/Zt = 1,58. Zc/Zt = 3,5 bei Nylon 12CF und ULTEM-ZX 342 MPa sind
+vermutlich Artefakte von D695 bei großer Dehnung und werden nicht verwendet. Ein einzelner Datenpunkt zeigt nur,
+dass Xc = Xt für dieses Material nicht offensichtlich zu hoch liegt; er begründet keine allgemeine Untergrenze.
+
+**Poisson-Zahl:** in keinem gelesenen Datenblatt oder NCAMP-Bericht genannt.
+
+### 5.4 Fachliteratur: gemessene Verhältnisse bei Kurzfaser-FFF
+
+| Werkstoff, Raster | Größe | Wert | Proben | Quelle |
+| --- | --- | --- | --- | --- |
+| PEEK-CF 30 Gew.-%, 0° / 90° | E1 / E2 | 16,6 / 3,2 GPa (E2/E1 = 0,19) | 4 je Stapelung | Lingua 2023, Tab. 2 |
+| dito | nu12 | 0,36 | nicht genannt | dito |
+| PA-CF (PAHT CF15), 0° / 90° | E; Zugfestigkeit | 8846 / 2662 MPa; 95,4 / 31,4 MPa (E2/E1 = 0,30; Yt/Xt = 0,33) | 5 | PMC9823968, Tab. 4 |
+| Nylon + CF (~20 Gew.-%), ±45° | E3/E1; Zt/Xt | 1200/2215 = 0,54; 39,4/53,8 = 0,73 | nicht genannt | PMC8399301, Tab. 2 |
+| dito | nu; G | nu = 0,4 für alle; G aus E und nu berechnet (791 / 630 MPa) | – | PMC8399301, Tab. 6 |
+| Onyx (Nylon + 14 Gew.-% CF), Druck, flach / stehend | E; nu | 1,13 GPa; 0,38 / 0,57 GPa; 0,22 (E3/E1 ≈ 0,5) | ≥ 4 | Fisher 2023, Tab. 3 |
+| Polymaker PA6-CF 20 Gew.-%, Datenblatt XY / Z | E; Zugfestigkeit | 7,4 / 4,3 GPa; 105 / 67,7 MPa | Datenblatt | Cambridge-Paper (zitiert) |
+
+- **Mikromechanik gegen Messung (gelesen):** FFT-Homogenisierung bei PEEK-CF: E1 15,6 (gemessen 16,6), E2 4,4
+  (gemessen 3,2) GPa, Querrichtung etwa 38 % überschätzt (Lingua 2023). Spritzguss-PA6-CF (kein FFF):
+  Steifigkeit und Festigkeit bei 0° etwa 1,7-fach überschätzt, bei gemessener Faserlänge (PMC9099609).
+- **Nur Suchtreffer, nicht im Volltext geprüft:** Fehler bei FFF mehr als doppelt so groß wie bei Spritzguss (PLA/
+  Basalt, 2022); modifiziertes Halpin-Tsai, Mittelfehler etwa 7 % (Modul) und 18 % (Zugfestigkeit), 2025;
+  Mori-Tanaka als untere Schranke für CF-PA.
+- **In keiner gelesenen Quelle gemessen:** G13 und G23 (nur berechnet), nu13 getrennt von nu12, S13,
+  Zc und Zt gepaart bei Kurzfaser, Faserknicken nicht quantifiziert. Druck gepaart zum Zug in der Ebene bei
+  CF-FFF: keine Tabelle gelesen (nur Abstract: bis +130 % Druckfestigkeit bei Druckpfad parallel zur Last).
+- **Nicht gelesen (Zugang gesperrt):** Athale 2022, Gupta (PC-CF), Utzeri 2021, Arcan-Studie PA12/CF15, Tóth 2025.
+
+### 5.5 Schlussfolgerung für den Strukturoptimierer
+
+- Kein belegtes Verfahren, aus einem Datenblatt die sechs fehlenden Werte (nu12, nu13, G13, Xc, Zc, S) bei
+  Fasertypen zu gewinnen. Mikromechanik braucht Phasendaten und Faserorientierung (Druckpfad) und liegt bei
+  FFF im Fehler zwischen 7 % und 2-fach.
+- Für Fasertypen: keine Faserklassen, Herstellerwerte übernehmen, fehlende Werte nur nach ausdrücklicher
+  Bestätigung als Annahme ergänzen und im Bericht als solche kennzeichnen (Entwurfsrechnung, kein
+  messtechnisch abgesicherter Festigkeitsnachweis). Eine Messanleitung wäre sinnvoll: stehende Zugprobe (Zt),
+  Druckprobe in der Schichtebene (Xc) und in Baurichtung (Zc); Schub (S, G13) später, nicht aus Zugwerten
+  ableiten. Bei Druckproben Probenform, Knicken und Fließgrenze gegen Maximum unterscheiden.
