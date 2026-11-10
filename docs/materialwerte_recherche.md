@@ -73,3 +73,43 @@ Belegt sind nur PLA (ein Set, Sonderfall 100 % Linienfüllung), ABS (Schub und �
 PA-CF fehlen G13, S, Xc, Zc ganz. Praxis der Hersteller: mehrere Richtungen messen, Z als Worst Case zeigen,
 Druck selten angeben. Ein Klassenwert muss deshalb als Annahme gekennzeichnet werden und die Streuung groß
 ansetzen; er ersetzt keine eigene Messung (Schubproben nach D5379 oder Zug-Off-Axis).
+
+## Nachtrag 2: CF-Nylon und Druckfestigkeit PLA/ABS
+
+### Carbonfaser-Polyamide (Volltext)
+
+| Material | Wert | Probe, Druck | Quelle |
+| --- | --- | --- | --- |
+| „Nylforce Carbon" (PA, bis 20 Gew.-% CF) | Exx = Eyy = 1431, Ezz = 863 MPa (E3/E1 = 0,60); Gxy 511, Gxz = Gyz 331 MPa; νzx = νzy 0,22, νxy 0,45; Streckgrenze 21,1 (0°) bis 11,3 MPa (90°). Tabelle trägt „GPa", laut Text MPa | Ultimaker S5, Düse 0,6 mm, 275 °C, 100 % Füllung, Raster ±45° | PMC9823949 |
+| Ultrafuse PAHT CF15 | Raster 0°: E 8846 MPa, σ 95,4; Raster 90°: E 2662, σ 31,4 (**E2/E1 = 0,30**); ±45°: E 3820, σ 58,4; mit Kontur 45° E 5799 | ASTM D638 Typ 1, Ender 3 Pro, Düse 0,8 mm, 275 °C, 100 % Füllung. Kein ν, G, Z | PMC9823968 |
+| PA6-CF15 | Zwischenschichtschub (ZX) im Mittel 13,6, Maximum ca. 21 MPa; Messwerte 8,4 bis 18,8; reines PA6: 9,3 bis 19,2 MPa, also nicht höher | ASTM D7078 (V-Notch), Düse 0,6 mm | Hartomacioglu et al., J. Mater. Res. Technol. 38 (2025) |
+| PA12-CF (PolyMide, Datenblatt) | XY: E 3304, σ 71,6; Z: E 1801 (**0,55**), σ 43,3 (0,60) | ISO 527, getempert; Bahnrichtung nicht genannt | Herstellerdatenblatt PolyMide PA12-CF V5.1 |
+| CF-PEI 20 Gew.-% (Raupen, kein Filament, kein PA) | E1 15,42, E2 5,14, E3 4,12 GPa; G12 4,22, G13 2,52, G23 1,88 GPa (vorhergesagt); ν12 0,35, ν13 0,36, ν23 0,45 | Mori-Tanaka mit Orientierungstensor a11 0,75, a22 0,17, a33 0,08 | Thomas, Barocio, Pipes 2022 (osti.gov purl 1977021) |
+
+**Folgerungen.** E3/E1 ≈ 0,5 bis 0,6 bei CF-Polyamid. Die Ebene ist bei fester Bahnrichtung orthotrop
+(E1/E2 ≈ 3 bei PAHT-CF15 und bei CF-PEI); eine Quelle modelliert sie nur für ±45°-Raster transversal isotrop.
+FE-Praxis: Mori-Tanaka mit Orientierungstensor (Digimat- und Moldflow-Weg), gilt für niedrige Faseranteile.
+Zwischenschichtschub wird durch Fasern nicht erhöht („limited fiber bridging"). Nicht gefunden: G12/G13/G23,
+ν12 und Druckfestigkeit für Filament-CF-Nylon; nichts zu PPA-CF. Springer-Artikel (Login), MDPI Polymers 18/9/1048
+und Polito-Arbeit waren nicht zugänglich.
+
+### Druckfestigkeit PLA und ABS (Baker et al., LANL, LA-UR-17-24403, https://www.osti.gov/servlets/purl/1463519)
+
+Zylinder 25,4 × 12,7 mm, 100 % Linienfüllung ohne Konturen, 0,2 mm Schicht, Düse 0,5 mm; PLA 210 °C, ABS 228 °C.
+**Werte aus Balkendiagrammen abgelesen, ±2 MPa, nicht im Text genannt.**
+
+| Wert | PLA | ABS |
+| --- | --- | --- |
+| Max. Druckspannung axial (Z) / quer (XY) | ca. 76 / 68 MPa | ca. 36 / 42 MPa |
+| Druckfließspannung axial / quer | ca. 77 / 69,5 | ca. 31,5 / 41,5 |
+| Druck-E axial / quer / Vollmaterial | ca. 2,77 / 3,05 / 3,5 GPa | ca. 0,98 / 1,30 / 1,63 GPa |
+
+Bei PLA ist Druck in Z etwas höher als in XY, bei ABS niedriger: Bei Druck wirkt die Schichthaftung weniger als
+bei Zug. Die Autoren nehmen den Schubmodul als halben E-Modul an (Annahme, keine Messung). Nur qualitativ, nicht im
+Volltext: Chantarapanich et al. 2022 (PLA stehend: Zug am schwächsten, Druck am höchsten).
+
+### Nicht zugänglich oder nicht belegt (Nachtrag 2)
+
+Casavola 2016 (G12 nach D3518), J. Mater. Res. Technol. 2023 (Iosipescu PLA/ABS/PC), PMC8157110 und PMC9029895
+(Prüfseite statt Text), Springer-Artikel zu PA/CF. Kein belegter Zwischenschichtschub oder Schubmodul für gedrucktes
+PLA und ABS außer den bereits eingetragenen Quellen. PETG und ASA: Auftrag läuft, Ergebnis folgt.
