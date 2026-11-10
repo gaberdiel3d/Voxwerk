@@ -142,37 +142,59 @@ KLASSEN: dict[str, Klasse] = {
         # **Festigkeit** steht der niedrigste gemessene Wert: Ein zu
         # niedrig angesetztes Zt macht das Bauteil schwerer, ein zu hohes
         # macht es unsicher.
+        # Stand 10.11.2026: PLA, PETG, ABS, ASA aus den 103 Datenbankeinträgen
+        # (filamentdb.app, nur Herstellerdatenblatt-Werte, ungefüllte Typen),
+        # Modul Median, Festigkeit 25-%-Wert (kleinster Wert wäre bei PLA ein
+        # Ausreißer: 0,353). Siehe `docs/materialien_und_profile.md`, Abschnitt 5.
         Klasse(
             name="PLA",
             nu12=0.36,
             nu13=0.36,
-            modul_z_zu_xy=0.888,  # n = 6, Median; Spanne 0,798 bis 1,032
-            festigkeit_z_zu_xy=0.486,  # n = 6, kleinster Wert; Median 0,685
+            modul_z_zu_xy=0.875,  # n = 34, Median; Spanne 0,823 bis 1,032 (25 % / max)
+            festigkeit_z_zu_xy=0.608,  # n = 34, 25-%-Wert; Median 0,766, kleinster 0,353
             begruendung="konservativ: kein Druckbonus, Schub am unteren Rand",
         ),
         Klasse(
             name="ABS",
             nu12=0.35,
             nu13=0.35,
-            modul_z_zu_xy=0.909,  # n = 2; Spanne 0,891 bis 0,926
-            festigkeit_z_zu_xy=0.848,  # n = 2, kleinster Wert; Median 0,869
-            begruendung="konservativ wie PLA",
+            modul_z_zu_xy=0.898,  # n = 4, Median
+            festigkeit_z_zu_xy=0.691,  # n = 4, 25-%-Wert; kleinster 0,626
+            begruendung="konservativ wie PLA; nur vier Einträge",
         ),
         Klasse(
             name="ASA",
             nu12=0.35,
             nu13=0.35,
-            modul_z_zu_xy=0.846,  # n = 2; Spanne 0,826 bis 0,865
-            festigkeit_z_zu_xy=0.731,  # n = 2, kleinster Wert; Median 0,784
-            begruendung="konservativ wie ABS",
+            modul_z_zu_xy=0.846,  # n = 4, Median
+            festigkeit_z_zu_xy=0.712,  # n = 4, 25-%-Wert; kleinster 0,656
+            begruendung="konservativ wie ABS; nur vier Einträge",
         ),
         Klasse(
             name="PETG",
             nu12=0.38,
             nu13=0.38,
-            modul_z_zu_xy=0.867,  # n = 2; Spanne 0,816 bis 0,917
-            festigkeit_z_zu_xy=0.390,  # n = 2, kleinster Wert; Median 0,538
+            modul_z_zu_xy=0.950,  # n = 12, Median
+            festigkeit_z_zu_xy=0.698,  # n = 12, 25-%-Wert; kleinster 0,465
             begruendung="konservativ wie PLA",
+        ),
+        Klasse(
+            # Ungefülltes Nylon (PA6, PA12, Copolyamid). **Annahme**: Nur
+            # zwei von neun ungefüllten Einträgen der Datenbank nennen Z-Werte
+            # (Polymaker PolyMide CoPA: Zugfestigkeit 0,59, Modul 0,82;
+            # Overture Easy Nylon: Zugfestigkeit 0,71). nu = 0,39 ist ein
+            # üblicher Literaturwert für PA, hier nicht geprüft.
+            name="Nylon",
+            nu12=0.39,
+            nu13=0.39,
+            modul_z_zu_xy=0.82,  # n = 1
+            festigkeit_z_zu_xy=0.59,  # n = 2, kleinster Wert
+            streuung_Zt=0.3,
+            streuung_G13=0.4,
+            begruendung=(
+                "Annahme: nur zwei ungefüllte Nylons mit Z-Werten in der Datenbank; "
+                "Werte hängen stark an Feuchte und Trocknung"
+            ),
         ),
         Klasse(
             name="PET-CF",

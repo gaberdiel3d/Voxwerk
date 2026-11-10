@@ -146,3 +146,22 @@ SDSU-ASA-Thesis, core.ac.uk (Galati), MDPI 2504-4494/10/8/266, Springer s40964-0
 
 **Lücken:** PETG: S, G13, Zc, E3, Zt, ν. ASA: S, Druckfestigkeit; G nur von Stratasys-Material.
 Nächste Schritte (manuell im Browser, Hochschulzugang): UTS-PETG-Arbeit und SDSU-ASA-Thesis.
+
+## Nachtrag 4: Wie OrcaSlicer Filamentklassen anlegt (10.11.2026)
+
+Gelesen (HTTP 200): `resources/profiles/BBL/filament/fdm_filament_{common,pla,pet,abs,asa,pa,pc,tpu}.json`,
+`Bambu ABS-GF @base.json`, `Bambu PA-CF @BBL A1.json` im Repository `SoftFever/OrcaSlicer`.
+
+- **Aufbau:** Eine Basis `fdm_filament_common` (ohne Vererbung, rund 130 Schlüssel), darüber je Klasse eine
+  Datei `fdm_filament_<klasse>` mit nur den Abweichungen (`inherits`), darunter die Hersteller- und
+  Druckerprofile, die wieder erben. Das ist dieselbe Dreistufung wie hier: Klasse, Datenblatt, eigener Wert.
+- **Klassen** (`filament_type`): PLA, PETG, ABS, ASA, PA, PC, TPU. Nylon ist **eine** Klasse `PA`, ohne
+  Trennung PA6/PA12.
+- **Fasern:** keine eigene Basisklasse. `Bambu ABS-GF @base` erbt von `fdm_filament_abs` und hat nur den
+  Typ-String `ABS-GF`, eigene Dichte (1,08 gegen 1,04) und eigenen Schlagwert. Für CF-Typen (PA-CF) nur über
+  den Dateinamen belegt; die Elterndatei ist nicht gelesen.
+- **Mechanik:** Es gibt **keine** Zugfestigkeit, keinen E-Modul, keine Druck- oder Schubwerte. Nächste
+  Größen: `impact_strength_z` (10; ASA 4,9; ABS-GF 5,3), `temperature_vitrification`, Dichte.
+  Die Klassenwerte der Slicer sind Druckparameter; für die Festigkeit liefern sie nichts.
+- **Nicht gelesen:** PrusaSlicer. Die Pfade `resources/profiles/PrusaResearch.ini` und `Prusa.ini` liefern
+  HTTP 404; die Profile liegen offenbar an anderer Stelle. Offen.

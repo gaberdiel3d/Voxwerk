@@ -35,10 +35,23 @@ from strukturoptimierer.material.klassen import (
 
 
 class TestDieKlassen:
-    def test_die_fuenf_klassen_der_tabelle_gibt_es(self):
-        """ABS, ASA, PETG, PLA und PET-CF kommen in der Tabelle des
-        Nutzers vor."""
-        assert set(KLASSEN) == {"PLA", "ABS", "ASA", "PETG", "PET-CF"}
+    def test_die_klassen_gibt_es(self):
+        """PLA, PETG, ABS, ASA und Nylon (ungefüllt) sind die allgemeinen
+        Klassen; PET-CF ist eine Faserklasse und bleibt, bis über
+        Faserwerkstoffe entschieden ist."""
+        assert set(KLASSEN) == {"PLA", "ABS", "ASA", "PETG", "Nylon", "PET-CF"}
+
+    def test_nylon_ist_als_annahme_gekennzeichnet(self):
+        """Nur zwei ungefüllte Nylons der Datenbank nennen Z-Werte; das
+        steht in der Begründung, die im Bericht erscheint."""
+        assert "Annahme" in KLASSEN["Nylon"].begruendung
+
+    def test_die_verhaeltnisse_der_grossen_klassen_stammen_aus_der_datenbank(self):
+        """PLA (n = 34) und PETG (n = 12): Modul Median, Festigkeit 25-%-Wert."""
+        assert KLASSEN["PLA"].modul_z_zu_xy == pytest.approx(0.875, abs=0.001)
+        assert KLASSEN["PLA"].festigkeit_z_zu_xy == pytest.approx(0.608, abs=0.001)
+        assert KLASSEN["PETG"].modul_z_zu_xy == pytest.approx(0.950, abs=0.001)
+        assert KLASSEN["PETG"].festigkeit_z_zu_xy == pytest.approx(0.698, abs=0.001)
 
     def test_der_name_wird_unabhaengig_von_der_schreibweise_gefunden(self):
         assert klasse_von("pla").name == "PLA"
@@ -49,11 +62,11 @@ class TestDieKlassen:
         """Still auf PLA zurueckzufallen waere der Vorgabewert, den die
         Projektregeln verbieten."""
         with pytest.raises(ValueError, match="nicht bekannt"):
-            klasse_von("Nylon")
+            klasse_von("Titan")
 
     def test_die_meldung_nennt_die_bekannten(self):
         with pytest.raises(ValueError, match="PETG"):
-            klasse_von("Nylon")
+            klasse_von("Titan")
 
 
 class TestDieAnsaetzeSindKonservativ:
@@ -167,12 +180,13 @@ class TestAusEinemWert:
         assert 0.6 <= klasse.modul_z_zu_xy <= 1.05
         assert 0.35 <= klasse.festigkeit_z_zu_xy <= 0.9
 
-    def test_die_festigkeit_ist_konservativer_als_der_median(self):
-        """Beim Modul steht der Median, bei der Festigkeit der
-        niedrigste gemessene Wert: Ein zu hohes Zt macht das Bauteil
-        unsicher, ein zu niedriges nur schwerer."""
-        assert KLASSEN["PLA"].festigkeit_z_zu_xy == pytest.approx(0.486)
-        assert KLASSEN["PETG"].festigkeit_z_zu_xy == pytest.approx(0.390)
+    def test_die_festigkeit_liegt_unter_dem_median(self):
+        """Beim Modul steht der Median, bei der Festigkeit der 25-%-Wert
+        der Datenbank (PLA: Median 0,766, kleinster Wert 0,353 ist ein
+        Ausreißer): Ein zu hohes Zt macht das Bauteil unsicher, ein zu
+        niedriges nur schwerer."""
+        assert KLASSEN["PLA"].festigkeit_z_zu_xy < 0.766
+        assert KLASSEN["PETG"].festigkeit_z_zu_xy < 0.825
 
     def test_der_faserwerkstoff_ist_beim_modul_am_anisotropsten(self):
         """Kurzfasern liegen in der Bahn; quer dazu traegt nur die
@@ -181,13 +195,8 @@ class TestAusEinemWert:
         werte = {n: k.modul_z_zu_xy for n, k in KLASSEN.items()}
         assert werte["PET-CF"] == min(werte.values())
 
-    def test_bei_der_festigkeit_liegt_aber_petg_vorn(self):
-        """**Gegen meine Erwartung.** Ich hatte PET-CF auch hier als
-        schlechtesten Fall angenommen; gemessen ist Polymaker PETG mit
-        0,390 noch darunter (PET-CF: 0,423). Eine schwache
-        Schichthaftung schlaegt die Faseranisotropie -- und weil hier
-        der **kleinste** gemessene Wert je Klasse steht, traegt PETG
-        den Ausreisser."""
+    def test_der_faserwerkstoff_ist_auch_bei_der_festigkeit_am_niedrigsten(self):
+        """Mit den größeren Stichproben (früher n = 2 bei PETG) trägt kein
+        Ausreißer mehr den kleinsten Wert: PET-CF liegt unter allen."""
         werte = {n: k.festigkeit_z_zu_xy for n, k in KLASSEN.items()}
-        assert werte["PETG"] == min(werte.values())
-        assert werte["PETG"] < werte["PET-CF"]
+        assert werte["PET-CF"] == min(werte.values())
