@@ -112,4 +112,37 @@ Volltext: Chantarapanich et al. 2022 (PLA stehend: Zug am schwächsten, Druck am
 
 Casavola 2016 (G12 nach D3518), J. Mater. Res. Technol. 2023 (Iosipescu PLA/ABS/PC), PMC8157110 und PMC9029895
 (Prüfseite statt Text), Springer-Artikel zu PA/CF. Kein belegter Zwischenschichtschub oder Schubmodul für gedrucktes
-PLA und ABS außer den bereits eingetragenen Quellen. PETG und ASA: Auftrag läuft, Ergebnis folgt.
+PLA und ABS außer den bereits eingetragenen Quellen. PETG und ASA: siehe Nachtrag 3.
+
+## Nachtrag 3: PETG und ASA (Volltext)
+
+### ASA (Yap et al., NTU; https://dr.ntu.edu.sg/server/api/core/bitstreams/4f758a95-e70a-4056-8d0e-f72ba5f80ffa/content)
+
+Stratasys Fortus 450mc, T12-Tip, Schicht 0,1778 mm, Raster 0,3556 mm, Air Gap 0, ρ = 1,016 g/cm³; Temperaturen nicht
+genannt. **Industriematerial, nicht ohne Weiteres auf Desktop-ASA übertragbar.**
+
+| Wert | Raster 0° | Raster 0°/90° | Verfahren |
+| --- | --- | --- | --- |
+| G12 / G13 / G23 (GPa) | 0,79 / 0,77 / 0,71 | 0,79 / 0,75 / 0,76 | Ultraschall (dynamisch) |
+| E1 / E2 / E3 (GPa), dynamisch | 2,37 / 1,94 / 1,93 | 2,17 / 2,21 / 1,96 | Ultraschall |
+| E1 / E2 / E3 (GPa), Zug | 1,96 / 1,62 / 1,79 | E1 1,99, E3 1,93 | ASTM D638 |
+| ν12 / ν31 / ν23 | 0,349 / 0,324 / 0,39 | ν12 0,367, ν23 0,39 | ASTM D638 |
+| Zugfestigkeit MPa | X 34,0, Y 23,1, Z 23,4 | X 28,9, Z 20 | ASTM D638 |
+
+Weiter: Stratasys-ASA, nur XY, Schicht 0,254 mm, ±45°: E 1423 ± 46 MPa, Zugfestigkeit 31,7 ± 0,3 MPa (PMC12845617).
+
+### PETG
+
+| Wert | Angabe | Quelle | Bemerkung |
+| --- | --- | --- | --- |
+| E1 (Faserrichtung) | 1756 bis 2055 MPa; Zugfestigkeit ca. 39 bis 48 MPa, nur in der Ebene | Özen et al., Appl. Compos. Mater. 28 (2021) | ISO 527-2; Zuordnung der UTS-Zahlen unsicher (Tabelle verstümmelt) |
+| Homogenisierte C-Matrix | 2514 / 1064 / 1064 / 1860 / 1181 / 339 / 406 / 406 MPa | wie oben | Rechenergebnis, keine Messung |
+| Druckfestigkeit | 18,9 bis 23,8 MPa (100 % Füllung), 6,3 bis 12 MPa (50 %); Orientierung nicht angegeben | PMC13211238 | ISO 604, Qidi Q1 Pro, 250 °C |
+| Druckfestigkeit / E (Druck) | 25,9 MPa / 2,87 GPa; Zug 43,1 MPa / 1,18 GPa | PMC12694470 | D695/D638; nur Tabellenzeile gelesen |
+
+Nur Suchtext, **nicht belegt**: PETG-Schub (45° flach 36 MPa bei 1,55 GPa, aufrecht 18 MPa bei 0,95 GPa) aus einem
+nicht verifizierten Auszug (vermutlich Galati, gup.ugal.ro). Nicht zugänglich: UTS-PETG-Neun-Konstanten-Arbeit,
+SDSU-ASA-Thesis, core.ac.uk (Galati), MDPI 2504-4494/10/8/266, Springer s40964-026-01886-3.
+
+**Lücken:** PETG: S, G13, Zc, E3, Zt, ν. ASA: S, Druckfestigkeit; G nur von Stratasys-Material.
+Nächste Schritte (manuell im Browser, Hochschulzugang): UTS-PETG-Arbeit und SDSU-ASA-Thesis.
