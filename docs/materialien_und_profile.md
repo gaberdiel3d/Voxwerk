@@ -13,7 +13,7 @@ Polymaker, Prusa); Prüfbedingungen der Hersteller sind nicht einheitlich. Die T
 (Bruchdehnung, Biegemodul und -festigkeit, Kerbschlag- und Schlagzähigkeit jeweils XY und Z), die das Programm
 heute nicht braucht. Auszug der verwendeten Spalten, Verhältnisse gerechnet:
 
-| Kategorie | Filament | Dichte g/cm� | E XY | E Z | E Z/XY | Zug XY | Zug Z | Zug Z/XY |
+| Kategorie | Filament | Dichte g/cm³ | E XY | E Z | E Z/XY | Zug XY | Zug Z | Zug Z/XY |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ABS | Bambu ABS | 1.050 | 2200 | 1960 | 0.89 | 33.0 | 28.0 | 0.85 |
 | ABS | Polymaker ABS | 1.040 | 2246.6 | 2080.9 | 0.93 | 33.4 | 29.7 | 0.89 |
@@ -36,7 +36,7 @@ heute nicht braucht. Auszug der verwendeten Spalten, Verhältnisse gerechnet:
 | PLA Matte | Bambu PLA Matte | 1.310 | 1960 | 1670 | 0.85 | 30 | 22 | 0.73 |
 | PLA Matte | Polymaker PolyTerra PLA | 1.310 | 1882 | 1869.7 | 0.99 | 20.9 | 18 | 0.86 |
 | PLA Standard | Bambu PLA Basic | 1.240 | 2580 | 2060 | 0.80 | 35 | 31 | 0.89 |
-| PLA Standard | Polymaker PolyLite PLA | 1.205 | 2636 | � | � | 46.6 | 43.5 | 0.93 |
+| PLA Standard | Polymaker PolyLite PLA | 1.205 | 2636 | – | – | 46.6 | 43.5 | 0.93 |
 | PLA Standard | Prusament PLA | 1.240 | 2400 | 2300 | 0.96 | 59.51 | 51 | 0.86 |
 | PLA Tough | Bambu PLA Tough+ | 1.210 | 1860 | 1920 | 1.03 | 34.9 | 20.9 | 0.60 |
 | PLA Tough | Polymaker PLA Pro | 1.237 | 2531.08 | 2265.58 | 0.90 | 39.93 | 25.39 | 0.64 |
@@ -90,3 +90,37 @@ Klassenverweis) ist Konzeptänderung und liegt dem Nutzer vor dem Bau zur Freiga
 - **Welche Materialien sind Standard?** Alle 26 Zeilen oder eine Auswahl? Offen.
 - **Wo liegen die Profile?** Mitgelieferte Profile in `src/strukturoptimierer/` (`mitgelieferte_profile()`); die
   Tabelle selbst (TSV) sollte zur Nachprüfbarkeit im Projekt liegen (Entscheidung steht aus).
+
+## 5. Klassenverhältnisse aus der Gesamtdatenbank (filamentdb.app)
+
+Stand 10.11.2026. Grundlage: die 103 von 531 Einträgen der Seite `https://filamentdb.app/`, die E-Modul und
+Zugfestigkeit in XY und Z haben (Herstellerdatenblattwerte, laut Seite aus Technical Data Sheets; ohne Quelle, Datum
+und Prüfnorm je Eintrag). Das GitHub-Repo `bossman-lab/filamentdb` enthält keine mechanischen Werte. Hier stehen
+nur abgeleitete Verhältnisse, nicht die Rohdaten. Lizenz der Webseitendaten: nicht gefunden; der Nutzer hält die
+öffentlichen Zahlenwerte für verwendbar (10.11.2026). Eine rechtliche Prüfung vor dem Verkauf steht aus (keine
+Rechtsberatung). Klassen mit weniger als 3 Einträgen sind weggelassen. „CF/GF" heißt: Name oder Variante nennt
+Carbon, Glas oder Faser (Zuordnung nach Stichwort, nicht geprüft).
+
+| Klasse | Füllung | Anzahl | E Z/XY: min / 25 % / Median / max | Zug Z/XY: min / 25 % / Median / max |
+| --- | --- | --- | --- | --- |
+| PLA | ungefüllt | 34 | 0.61 / 0.82 / 0.87 / 1.03 | 0.35 / 0.61 / 0.77 / 0.91 |
+| PETG | ungefüllt | 12 | 0.60 / 0.89 / 0.95 / 1.07 | 0.47 / 0.70 / 0.82 / 1.95 |
+| PET | CF/GF | 6 | 0.46 / 0.58 / 0.63 / 0.83 | 0.39 / 0.44 / 0.47 / 0.80 |
+| PC | ungefüllt | 5 | 0.69 / 0.87 / 0.88 / 1.04 | 0.35 / 0.69 / 0.76 / 0.90 |
+| PPA | CF/GF | 5 | 0.36 / 0.47 / 0.52 / 0.77 | 0.34 / 0.53 / 0.55 / 0.71 |
+| ABS | ungefüllt | 4 | 0.84 / 0.88 / 0.90 / 0.93 | 0.63 / 0.69 / 0.78 / 0.89 |
+| ASA | ungefüllt | 4 | 0.59 / 0.77 / 0.85 / 0.88 | 0.66 / 0.71 / 0.78 / 0.86 |
+| PA6 | CF/GF | 4 | 0.44 / 0.48 / 0.56 / 0.68 | 0.36 / 0.44 / 0.48 / 0.76 |
+| PLA | CF/GF | 4 | 0.67 / 0.72 / 0.75 / 0.80 | 0.44 / 0.46 / 0.48 / 0.68 |
+| TPU | ungefüllt | 4 | 0.50 / 0.69 / 0.76 / 0.83 | 0.50 / 0.73 / 0.81 / 0.88 |
+| PPS | CF/GF | 4 | 0.35 / 0.47 / 0.54 / 0.56 | 0.28 / 0.34 / 0.36 / 0.54 |
+| PETG | CF/GF | 3 | 0.54 / 0.63 / 0.71 / 0.82 | 0.57 / 0.63 / 0.69 / 0.83 |
+| ASA | CF/GF | 3 | 0.53 / 0.54 / 0.55 / 0.57 | 0.57 / 0.60 / 0.62 / 0.88 |
+
+Lesehilfe: Bei großer Streuung ist der Mittelwert ein schlechter Klassenwert; für die Festigkeit gilt der
+vorsichtige Rand (25-%-Wert oder Minimum). Beispiel PLA (34 Einträge): Zug Z/XY Median 0,77, 25-%-Wert 0,61,
+Minimum 0,35. Ungefüllte Typen liegen bei E Z/XY meist bei 0,8 bis 0,9, Carbon- und Glasfasertypen bei 0,47 bis 0,63.
+
+Auffälligkeiten: Ein Eintrag fällt aus der Reihe (PETG ToughPETG-HF von Qidi: Zug Z/XY 1,95, vermutlich
+Datenfehler). Die Werte stammen aus Datenblättern verschiedener Hersteller mit verschiedenen Prüfaufbauten und gelten nur
+als Größenordnung. Die Auswertung stützt sich nur auf Zug; für Druck, Schub und G13 hat die Datenbank keine Werte.
