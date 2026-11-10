@@ -103,3 +103,4 @@ Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
    im Fenster neben dem Zielwert steht. Zusammenhang: Der Speicherbegrenzer und die Hochrechnung der Laufzeit
    liefern ähnliche Vorabzahlen. Vor dem Bau eine Machbarkeitsstudie, Aufwand nicht gemessen.
 - Nachtrag 09.11.2026: Glättung in der Optimierungsbibliothek und Spannungsansicht am Tetraedernetz erledigt (siehe Arbeitsstand).
+- Nachtrag 10.11.2026: Punkte nach v1 stehen jetzt in docs/v2.md; Verworfenes in docs/verworfen_und_nicht_gebaut.md.
