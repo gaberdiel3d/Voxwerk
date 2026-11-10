@@ -18,12 +18,11 @@ streuung:
 dichte_t_mm3: 1.1200000000000003e-09
 sicherheitsfaktor: 2.0
 datenqualitaet: 1
-probenprofil: 'Generisches Profil Nylon: Dichte, E1 und Xt sind der Median der Einträge
-  ohne Glas- oder Kohlefaser aus filamentdb.app (Herstellerdatenblätter; n = 11 /
-  3 / 6). E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. Nicht gemessen und
-  nach Klasse Nylon angesetzt: nu12 = 0,39, nu13 = 0,39, G13 = E3 / (2 (1 + nu13))
-  (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. Annahme: nur zwei
-  Nylons ohne Faser mit Z-Werten in der Datenbank; Werte hängen stark an Feuchte und
-  Trocknung.'
+probenprofil: 'Generisches Profil Nylon: Dichte, E1 und Xt sind der Median der Nylon-Einträge
+  aus filamentdb.app (Herstellerdatenblätter; n = 11 / 3 / 6). E3 und Zt folgen aus
+  den Z/XY-Verhältnissen der Klasse. Nicht gemessen und nach Klasse Nylon angesetzt:
+  nu12 = 0,39, nu13 = 0,39, G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0
+  * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. Annahme: nur zwei Nylons mit Z-Werten in der
+  Datenbank; Werte hängen stark an Feuchte und Trocknung.'
 hersteller: Generisch
 klasse: Nylon

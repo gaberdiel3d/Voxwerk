@@ -36,13 +36,13 @@ from strukturoptimierer.material.klassen import (
 
 class TestDieKlassen:
     def test_die_klassen_gibt_es(self):
-        """PLA, PETG, ABS, ASA und Nylon (ohne Glas- oder Kohlefaser) sind die allgemeinen
+        """PLA, PETG, ABS, ASA und Nylon sind die allgemeinen
         Klassen; PET-CF ist eine Faserklasse und bleibt, bis über
         Faserwerkstoffe entschieden ist."""
         assert set(KLASSEN) == {"PLA", "ABS", "ASA", "PETG", "Nylon", "PET-CF"}
 
     def test_nylon_ist_als_annahme_gekennzeichnet(self):
-        """Nur zwei Nylons ohne Faser der Datenbank nennen Z-Werte; das
+        """Nur zwei Nylons der Datenbank nennen Z-Werte; das
         steht in der Begründung, die im Bericht erscheint."""
         assert "Annahme" in KLASSEN["Nylon"].begruendung
 

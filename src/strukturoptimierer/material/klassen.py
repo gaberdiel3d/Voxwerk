@@ -143,7 +143,7 @@ KLASSEN: dict[str, Klasse] = {
         # niedrig angesetztes Zt macht das Bauteil schwerer, ein zu hohes
         # macht es unsicher.
         # Stand 10.11.2026: PLA, PETG, ABS, ASA aus den 103 Datenbankeinträgen
-        # (filamentdb.app, nur Herstellerdatenblatt-Werte, Typen ohne Glas- oder Kohlefaser),
+        # (filamentdb.app, nur Herstellerdatenblatt-Werte),
         # Modul Median, Festigkeit 25-%-Wert (kleinster Wert wäre bei PLA ein
         # Ausreißer: 0,353). Siehe `docs/materialien_und_profile.md`, Abschnitt 5.
         Klasse(
@@ -179,8 +179,8 @@ KLASSEN: dict[str, Klasse] = {
             begruendung="konservativ wie PLA",
         ),
         Klasse(
-            # Nylon ohne Glas- oder Kohlefaser (PA6, PA12, Copolyamid). **Annahme**: Nur
-            # zwei von neun Einträgen ohne Faser in der Datenbank nennen Z-Werte
+            # Nylon (PA6, PA12, Copolyamid). **Annahme**: Nur
+            # zwei von neun Nylon-Einträgen der Datenbank nennen Z-Werte
             # (Polymaker PolyMide CoPA: Zugfestigkeit 0,59, Modul 0,82;
             # Overture Easy Nylon: Zugfestigkeit 0,71). nu = 0,39 ist ein
             # üblicher Literaturwert für PA, hier nicht geprüft.
@@ -192,7 +192,7 @@ KLASSEN: dict[str, Klasse] = {
             streuung_Zt=0.3,
             streuung_G13=0.4,
             begruendung=(
-                "Annahme: nur zwei Nylons ohne Faser mit Z-Werten in der Datenbank; "
+                "Annahme: nur zwei Nylons mit Z-Werten in der Datenbank; "
                 "Werte hängen stark an Feuchte und Trocknung"
             ),
         ),
@@ -217,7 +217,7 @@ KLASSEN: dict[str, Klasse] = {
 
 GENERISCHE_KLASSEN: dict[str, tuple[float, float, float, tuple[int, int, int]]] = {
     # Klasse: (Dichte g/cm^3, E1 MPa, Xt MPa, (n Dichte, n E1, n Xt)).
-    # Median der Einträge **ohne Glas- oder Kohlefaser** aus filamentdb.app (nur
+    # Median der Einträge der Klasse aus filamentdb.app (nur
     # Herstellerdatenblatt-Werte, Stand 10.11.2026), siehe `docs/materialien_und_profile.md`.
     # Die Zahl n steht im Profil.
     "PLA": (1.24, 2300.0, 43.1, (63, 28, 38)),
@@ -255,8 +255,8 @@ def generisches_profil(name: str):
     z = klasse.z_werte_aus(E1, Xt)
     rest = ergaenze(klasse, E3_MPa=z["E3_MPa"], Xt_MPa=Xt, Zt_MPa=z["Zt_MPa"])
     quelle = (
-        f"Generisches Profil {name}: Dichte, E1 und Xt sind der Median der Einträge ohne "
-        f"Glas- oder Kohlefaser aus filamentdb.app (Herstellerdatenblätter; "
+        f"Generisches Profil {name}: Dichte, E1 und Xt sind der Median der "
+        f"{name}-Einträge aus filamentdb.app (Herstellerdatenblätter; "
         f"n = {n_d} / {n_E} / {n_X}). "
         "E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. "
     )

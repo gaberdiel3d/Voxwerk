@@ -1,7 +1,7 @@
 """Generische Profile der fünf Materialklassen (PLA, PETG, ABS, ASA, Nylon).
 
-Nutzer, 10.11.2026: ein Profil je Klasse, ohne Glas- oder Kohlefasern, unter dem Klassennamen.
-Die Absolutwerte (Dichte, E1, Xt) sind Mediane der Einträge ohne Faserzusatz aus filamentdb.app
+Nutzer, 10.11.2026: ein Profil je Klasse unter dem Klassennamen.
+Die Absolutwerte (Dichte, E1, Xt) sind Mediane der Klasseneinträge aus filamentdb.app
 (nur Herstellerdatenblatt-Werte). Z-Werte und die übrigen Werte folgen aus der Klasse.
 
 Die Dateien in `materials/` sind aus `generisches_profil` erzeugt; der Test prüft, dass beide
