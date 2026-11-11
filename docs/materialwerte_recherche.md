@@ -318,3 +318,86 @@ gelesen** und gegen die genannten Zahlen geprüft. Was nicht gelesen wurde, ist 
 - Die Annahme E1 = E2 stimmt für unidirektionale Bahnen nicht (E2/E1 = 0,19 bis 0,52); sie gilt allenfalls als
   Näherung für eine gleichmäßig verteilte Kreuzlage (±45°, wie bei Nylforce).
 - Bei Schubproben stets "angelehnt an D7078/D5379" schreiben, nicht "nach Norm".
+
+## Nachtrag 7: Wie Ingenieure mit fehlenden Werten umgehen (11.11.2026)
+
+Vier Recherchen (Unteragenten), ausdrücklich unter dem Blickwinkel Ingenieurpraxis. Nur Selbstgelesenes ist
+aufgeführt; Paywall, 403 und 404 gelten als nicht gelesen. Verhältnisse und Umrechnungen stammen vom Berichtenden.
+
+### 7.1 Faustregeln aus Konstruktionshandbüchern (Spritzguss, nicht gedruckt)
+
+- **Schub (Ticona, "Designing with Plastic", Abschn. 3.1.5 ff., gelesen):** Für reinen Schub gilt eine
+  Schubfestigkeit gleich der halben Zugfestigkeit (Tresca, S/Xt = 0,5) oder dem Datenblatt-Schubwert, je nachdem was
+  kleiner ist. Der ASTM-D732-Wert sei ein Durchstanzversuch mit Biege- und Druckanteil und nur für ähnliche
+  Direktschubfälle zulässig. Die Spanne 0,6–0,75 · Zug ist nicht belegt gefunden worden.
+- **Querkontraktion:** Ticona: "wenn unbekannt, 0,35". DuPont (Zytel/Minlon-Designinfo, gelesen): ν = 0,40 für
+  E 500–1500 MPa, ν = 0,35 für E 1500–10000 MPa, gedacht als FE-Eingabe. Nicht abgedeckt: E über 10000 MPa. Gemessen:
+  0,34 (PA66-GF33, ISO 527, Zytel 70G33HS1L).
+- **Schubmodul:** E = 2G(1+ν); für faserverstärkte Werkstoffe wegen Anisotropie Vorsicht (Ticona). Ein gemessenes G aus
+  einem Datenblatt wurde nicht gefunden.
+- **Druck:** Bei kleinen Dehnungen sind Zug- und Druckkurve praktisch gleich, Ec = Et (DuPont); Druck führt meist zu
+  langsamem Fließen statt Bruch, die Druckfestigkeit wird deshalb bei fester Stauchung angegeben (Ticona).
+- **Spritzguss-Datenblätter (gelesen):** Zytel 70G13L (PA66-GF13): Xt 121, S 76 (D732), S/Xt = 0,63. Zytel HTN 51G35HSL
+  (**PPA**-GF35, kein PA66): Xt 214/220, Xc 335 (D695) / 265 (ISO 604), S 99 (D732); Xc/Xt = 1,57 bzw. 1,20 (je nach
+  Norm), S/Xt = 0,46. PA66-GF30-Halbzeuge: Xc/Xt = 1,14–1,39, aber als Spannung bei 5 oder 10 % Stauchung, nicht als
+  Bruchfestigkeit. Für CF-Nylon (Xc, S, ν) wurde **kein** Datenblatt mit diesen Werten gefunden (nur Xt und E).
+  Mindestziel von vier vollständigen Datenblättern verfehlt; Prospector, SpecialChem, MatWeb nicht zugänglich.
+
+### 7.2 Umgang mit Unsicherheit in der Auslegung
+
+- **EN 1990, Anhang D (gelesen, OCR-Kopie):** x_k = Mittelwert − k_n · s; k_n bei unbekanntem Variationskoeffizienten
+  n = 3: 3,37; 5: 2,33; 6: 2,18; 10: 1,92; ∞: 1,64. Ist Vx unbekannt, soll es "nicht kleiner als 0,10" angenommen
+  werden; oft sei eine konservative Obergrenze besser als die Regel für unbekanntes Vx.
+- **CNR-DT 205/2007 (GFK-Pultrusion, gelesen):** γ_f = γ_f1 · γ_f2; γ_f1 = 1,10 (Vx ≤ 0,1) bis 1,15 (Vx ≤ 0,2);
+  γ_f2 = 1,30 wegen Sprödigkeit. Gilt für Pultrusionsprofile, nicht für gedruckte Teile.
+- **Topologieoptimierung mit Materialunsicherheit (arXiv 1812.04906, gelesen):** E-Modul als Worst-Case-Bereich
+  (±30 % für additives Metall nach VDI 3405-2; bei wiederverwendetem Polyamidpulver bis etwa die Hälfte).
+- **3D-Druck-Praxis:** Ein Blog (kein Standard) empfiehlt Sicherheitsfaktor 2,0–3,0 für tragende ABS-Teile und
+  mindestens 5 Proben. Stratasys (Blog): pauschal große Sicherheitsfaktoren, weil Werkzeugpfade nicht berücksichtigt
+  werden; Simulation 5–18 % Abweichung zum Versuch bei kalibrierten Eigenschaften je Material, Schichthöhe, Drucker.
+- Nicht belegt: Hubs, Xometry, Protolabs, Formlabs, Ultimaker, Fictiv, VDI 3405 Blatt 3.x, Eurocomp, DNV, ASME.
+- **Prüfplan:** ASTM D732 (Stanzscherversuch, Scheibe oder Quadrat 50 mm, Dicke 1,27–12,7 mm; nicht gelesen im
+  Volltext). D5379, D2344, D695: Probenzahlen nicht gelesen.
+
+### 7.3 Schätzformeln für Kurzfaser (Ingenieurformeln)
+
+- **Gelesen (Zak 2000):** E1 = η2·φf·Ef + φm·Em (Gl. 3) mit η2 = tanh(nc·s)/(nc·s), s = l/d (Gl. 4), nc aus Gm, Ef
+  (Gl. 2); Orientierungsfaktor η1 = 3/8 (eben, zufällig) bzw. 1/5 (räumlich) (Gl. 5). Genauigkeit laut Quelle
+  "innerhalb 10 %", aber an einem UV-Harz-Laborverbund mit gemessener Faserverteilung. Braucht l/d und Orientierung,
+  die in Filament-Datenblättern fehlen.
+- **Moldflow (Hilfeseite, gelesen):** Tandon-Weng (E), Halpin-Tsai (Schub, ν), Mittelung über die Orientierung.
+  Eingaben Faser E1, E2, ν12, G12, Matrixdaten, Faserlänge, Durchmesser, Volumenanteil. Gleichungen als Bilder, keine
+  Genauigkeitsangabe. Herstellerangaben (Digimat/Moldflow) 2,5–5 % bei gemessener Orientierung: nicht gelesen.
+- Gewichtsanteil → Volumenanteil: V_f = w·ρm / (w·ρm + (1−w)·ρf) (Umformung des Berichtenden).
+- Granta-/MatWeb-Schätzmethoden, Nielsen-Modell, ISO-10350-Tabelle 2 (Pflichtkennwerte): nicht belegt.
+
+### 7.4 Gedruckte Fasern: Fallstudien mit lückenhaften Daten
+
+- **Scapin et al. 2021 (PMC8399301, Nylforce Carbon, gelesen):** Nur zwei Zugproben (in der Ebene, in Z) gemessen
+  (E 2215 / 1200 MPa, Festigkeit 53,8 / 39,4 MPa). Transversal isotropes Modell mit fünf Konstanten; Gxy = Exx/(2(1+ν))
+  = 791 MPa; **Gzx mit der Huber-Näherung für orthotrope Platten** (630 MPa), ohne Schubversuch. Die Autoren: ein
+  Schubversuch sei "in general quite complex". Geprüft an Vierpunkt-Biegung (Blöcke mit Dreiecks-Infill), "good level
+  of accuracy" (nur Diagramme, keine Prozentzahl). Der Huber-Ansatz ist damit ein zitierfähiges Verfahren für ein fehlendes
+  Gzx; die Formel (Gl. 3) wurde nicht im Wortlaut geprüft.
+- Dasselbe Datenblatt nennt Z-Zug 12,64 MPa, gemessen wurden 39,4 MPa: **Datenblattwerte sind für gedruckte Teile nicht
+  verlässlich vorhersagbar konservativ.**
+- **Garcia et al. 2025 (PMC12349369, Nylon 12CF):** Aus Schwingungsmessung E33 = 3,52 GPa gegen Datenblatt ZX 3,00 GPa
+  (+14,8 %). ν12 = 0,55 und ν23 = 0,54 aus der Schwingungsmessung (physikalisch auffällig hoch, nicht übernehmen).
+- **Almeida et al. 2023 (Onyx):** Eigene Messung E1 1,26, E2 0,33, G12 0,37 GPa, ν12 0,39; Rechnung gegen
+  Biegeversuch 0–14 % Abweichung.
+- **Hartomacıoğlu et al. 2025 (PA6-CF15, ZX-Schub):** 8,4–18,8 MPa, reines PA6 im selben Bereich (9,3–19,2 MPa):
+  Kurzfasern bringen im Z-Schub offenbar kaum etwas (Autoren: fehlende Faserüberbrückung, SEM).
+- **Stratasys-Whitepaper:** Nylon-CF10 mit unidirektionalen Bahnen +152 % Modul und +94 % Streckgrenze gegenüber
+  veröffentlichten Daten; ZX gilt als "worst case ... plenty of safety margin".
+- Keine gelesene Arbeit nutzt eine isotrope Näherung mit Abminderungsfaktor; alle nehmen transversal isotrope oder
+  orthotrope Konstanten. Keine Studie mit Sicherheitsfaktor für Carbon-Nylon, keine mit S/Zt am selben Material.
+
+### 7.5 Folgerung
+
+- Ingenieure schließen Lücken in drei Schritten: (1) Handbuch-Faustregeln als Startwerte (S ≈ 0,5·Xt, ν = 0,35,
+  E = 2G(1+ν), Druck ≈ Zug), (2) Unsicherheit durch Zusatzfaktoren oder Worst-Case-Bereich statt durch eine Zahl,
+  (3) wenige Versuche. Eine geprüfte Methode, aus einem Filament-Datenblatt den vollständigen Satz zu gewinnen, gibt es
+  nicht; die Faustregeln gelten für Spritzguss, nicht für gedruckte Teile.
+- Für unser Programm folgt: G13 besser nach Huber (Scapin) als isotrop, wenn Exx, Ezz, ν bekannt sind; Streuung
+  statt Einzelwert führen; fehlende Streuung nicht als null, sondern mit mindestens Vx = 0,10 ansetzen (EN 1990).
+  Beides noch **nicht** im Programm; Änderung am Profil wäre Konzeptsache und wird erst vorgeschlagen.
