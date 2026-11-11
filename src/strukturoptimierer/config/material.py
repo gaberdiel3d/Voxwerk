@@ -11,6 +11,7 @@ Probenprofil), haben hier einen Standardwert.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,8 @@ from strukturoptimierer.material import (
     Streuung,
     Werkstoffprofil,
 )
+from strukturoptimierer.material.profil import Datenblattwerte
+from strukturoptimierer.material.schaetzung import STREUUNG, ergaenze_profilwerte
 
 PFLICHTFELDER = ("name", "steifigkeit", "festigkeit", "dichte_t_mm3")
 BEKANNTE_FELDER = (
@@ -36,10 +39,22 @@ BEKANNTE_FELDER = (
     "probenprofil",
     "hersteller",
     "klasse",
+    "datenblatt",
 )
 STEIFIGKEIT_FELDER = ("E1_MPa", "E3_MPa", "nu12", "nu13", "G13_MPa")
 FESTIGKEIT_FELDER = ("Xt_MPa", "Xc_MPa", "Zt_MPa", "Zc_MPa", "S_MPa")
 STREUUNG_FELDER = ("Zt", "S", "G13")
+DATENBLATT_FELDER = (
+    "bruchdehnung_xy_prozent",
+    "bruchdehnung_z_prozent",
+    "biegemodul_xy_MPa",
+    "biegemodul_z_MPa",
+    "biegefestigkeit_xy_MPa",
+    "biegefestigkeit_z_MPa",
+    "charpy_gekerbt_xy_kJ_m2",
+    "charpy_ungekerbt_xy_kJ_m2",
+    "charpy_ungekerbt_z_kJ_m2",
+)
 
 
 def profil_aus_daten(daten: dict[str, Any], wo: str = "dem Materialprofil") -> Werkstoffprofil:
@@ -55,25 +70,43 @@ def profil_aus_daten(daten: dict[str, Any], wo: str = "dem Materialprofil") -> W
 
     steif = abschnitt(daten, "steifigkeit", wo)
     pruefe_felder(steif, STEIFIGKEIT_FELDER, f"{wo}, Abschnitt 'steifigkeit'")
-    kennwerte = OrthotropeKennwerte(
-        E1_MPa=zahl(steif, "E1_MPa", wo),
-        E3_MPa=zahl(steif, "E3_MPa", wo),
-        nu12=zahl(steif, "nu12", wo),
-        nu13=zahl(steif, "nu13", wo),
-        G13_MPa=zahl(steif, "G13_MPa", wo),
-    )
-
     fest = abschnitt(daten, "festigkeit", wo)
     pruefe_felder(fest, FESTIGKEIT_FELDER, f"{wo}, Abschnitt 'festigkeit'")
+
+    # **Datenblatt-Modus:** Pflicht sind Dichte, E1, E3, Xt, Zt. nu12, nu13, G13, Xc, Zc, S sind
+    # Experten-Werte; fehlen sie, werden sie geschaetzt und als angenommen vermerkt.
+    E1 = zahl(steif, "E1_MPa", wo)
+    E3 = zahl(steif, "E3_MPa", wo)
+    Xt = zahl(fest, "Xt_MPa", wo)
+    Zt = zahl(fest, "Zt_MPa", wo)
+    gegeben = {
+        "nu12": zahl(steif, "nu12", wo, pflicht=False),
+        "nu13": zahl(steif, "nu13", wo, pflicht=False),
+        "G13_MPa": zahl(steif, "G13_MPa", wo, pflicht=False),
+        "Xc_MPa": zahl(fest, "Xc_MPa", wo, pflicht=False),
+        "Zc_MPa": zahl(fest, "Zc_MPa", wo, pflicht=False),
+        "S_MPa": zahl(fest, "S_MPa", wo, pflicht=False),
+    }
+    sechs, angenommen = ergaenze_profilwerte(
+        E1_MPa=E1, E3_MPa=E3, Xt_MPa=Xt, Zt_MPa=Zt, gegeben=gegeben
+    )
+    kennwerte = OrthotropeKennwerte(
+        E1_MPa=E1,
+        E3_MPa=E3,
+        nu12=sechs["nu12"],
+        nu13=sechs["nu13"],
+        G13_MPa=sechs["G13_MPa"],
+    )
     festigkeiten = Festigkeiten(
-        Xt_MPa=zahl(fest, "Xt_MPa", wo),
-        Xc_MPa=zahl(fest, "Xc_MPa", wo),
-        Zt_MPa=zahl(fest, "Zt_MPa", wo),
-        Zc_MPa=zahl(fest, "Zc_MPa", wo),
-        S_MPa=zahl(fest, "S_MPa", wo),
+        Xt_MPa=Xt,
+        Xc_MPa=sechs["Xc_MPa"],
+        Zt_MPa=Zt,
+        Zc_MPa=sechs["Zc_MPa"],
+        S_MPa=sechs["S_MPa"],
     )
 
-    streuung = Streuung()
+    # Ohne eigene Streuung: bei geschaetzten Werten die angesetzte, sonst keine (wie bisher).
+    streuung = Streuung(**STREUUNG) if angenommen else Streuung()
     if "streuung" in daten:
         roh = abschnitt(daten, "streuung", wo)
         pruefe_felder(roh, STREUUNG_FELDER, f"{wo}, Abschnitt 'streuung'")
@@ -82,6 +115,12 @@ def profil_aus_daten(daten: dict[str, Any], wo: str = "dem Materialprofil") -> W
             S=float(roh.get("S", 0.0)),
             G13=float(roh.get("G13", 0.0)),
         )
+
+    datenblatt = Datenblattwerte()
+    if "datenblatt" in daten:
+        roh = abschnitt(daten, "datenblatt", wo)
+        pruefe_felder(roh, DATENBLATT_FELDER, f"{wo}, Abschnitt 'datenblatt'")
+        datenblatt = Datenblattwerte(**{k: zahl(roh, k, wo, pflicht=False) for k in roh})
 
     datenqualitaet = daten.get("datenqualitaet", 1)
     if isinstance(datenqualitaet, bool) or not isinstance(datenqualitaet, int):
@@ -116,6 +155,8 @@ def profil_aus_daten(daten: dict[str, Any], wo: str = "dem Materialprofil") -> W
         probenprofil=probenprofil,
         hersteller=texte["hersteller"],
         klasse=texte["klasse"],
+        datenblatt=datenblatt,
+        angenommen=angenommen,
     )
 
 
@@ -154,22 +195,25 @@ def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
             "zuzulassen als der Werkstoff trägt."
         )
 
+    st, fe = profil.steifigkeit, profil.festigkeit
+    gesch = set(profil.angenommen)
+    steifigkeit = {"E1_MPa": st.E1_MPa, "E3_MPa": st.E3_MPa}
+    for name, wert in (("nu12", st.nu12), ("nu13", st.nu13), ("G13_MPa", st.G13_MPa)):
+        if name not in gesch:
+            steifigkeit[name] = wert
+    festigkeit = {"Xt_MPa": fe.Xt_MPa}
+    for name, wert in (("Xc_MPa", fe.Xc_MPa),):
+        if name not in gesch:
+            festigkeit[name] = wert
+    festigkeit["Zt_MPa"] = fe.Zt_MPa
+    for name, wert in (("Zc_MPa", fe.Zc_MPa), ("S_MPa", fe.S_MPa)):
+        if name not in gesch:
+            festigkeit[name] = wert
+
     daten = {
         "name": profil.name,
-        "steifigkeit": {
-            "E1_MPa": profil.steifigkeit.E1_MPa,
-            "E3_MPa": profil.steifigkeit.E3_MPa,
-            "nu12": profil.steifigkeit.nu12,
-            "nu13": profil.steifigkeit.nu13,
-            "G13_MPa": profil.steifigkeit.G13_MPa,
-        },
-        "festigkeit": {
-            "Xt_MPa": profil.festigkeit.Xt_MPa,
-            "Xc_MPa": profil.festigkeit.Xc_MPa,
-            "Zt_MPa": profil.festigkeit.Zt_MPa,
-            "Zc_MPa": profil.festigkeit.Zc_MPa,
-            "S_MPa": profil.festigkeit.S_MPa,
-        },
+        "steifigkeit": steifigkeit,
+        "festigkeit": festigkeit,
         "streuung": {
             "Zt": profil.streuung.Zt,
             "S": profil.streuung.S,
@@ -182,6 +226,9 @@ def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
         "hersteller": profil.hersteller,
         "klasse": profil.klasse,
     }
+    vorhanden = {k: v for k, v in asdict(profil.datenblatt).items() if v is not None}
+    if vorhanden:
+        daten["datenblatt"] = vorhanden
     # Die Probe, bevor etwas auf die Platte geht.
     profil_aus_daten(daten, "dem zu schreibenden Profil")
 

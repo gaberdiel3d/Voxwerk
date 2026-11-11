@@ -112,6 +112,55 @@ def schaetze_fehlende(
     return werte
 
 
+def ergaenze_profilwerte(
+    *,
+    E1_MPa: float,
+    E3_MPa: float,
+    Xt_MPa: float,
+    Zt_MPa: float,
+    gegeben: dict[str, float | None],
+) -> tuple[dict[str, float], tuple[str, ...]]:
+    """Die sechs Werte eines Profils: gegebene bleiben, fehlende werden geschätzt.
+
+    Args:
+        gegeben: Werte aus dem Experten-Modus der Profildatei; `None` oder fehlend heißt "schätzen".
+
+    Returns:
+        Alle sechs Werte und die Namen der geschätzten (in der Reihenfolge von
+        `NICHT_IM_DATENBLATT`).
+
+    Raises:
+        ValueError: bei unbrauchbaren Datenblattwerten, oder wenn E1 über der Quellengrenze liegt
+            und nu12 oder nu13 fehlen.
+    """
+    fehlt = [n for n in NICHT_IM_DATENBLATT if gegeben.get(n) is None]
+    werte = {n: gegeben[n] for n in NICHT_IM_DATENBLATT if gegeben.get(n) is not None}
+    if not fehlt:
+        return {n: float(werte[n]) for n in NICHT_IM_DATENBLATT}, ()
+    # nu nur schätzen, wenn es fehlt; sonst gilt die Grenze der Quelle nicht.
+    nu_gegeben = [n for n in ("nu12", "nu13") if n in werte]
+    if len(nu_gegeben) == 2:
+        nu_geschaetzt = None
+    else:
+        nu_geschaetzt = poisson_aus_modul(E1_MPa)
+    nu12 = werte.get("nu12", nu_geschaetzt)
+    nu13 = werte.get("nu13", nu_geschaetzt)
+    E1 = _positiv("E1_MPa", E1_MPa)
+    E3 = _positiv("E3_MPa", E3_MPa)
+    Xt = _positiv("Xt_MPa", Xt_MPa)
+    Zt = _positiv("Zt_MPa", Zt_MPa)
+    schaetzung = {
+        "nu12": nu12,
+        "nu13": nu13,
+        "G13_MPa": g13_huber(E1, E3, nu13),
+        "Xc_MPa": Xt,
+        "Zc_MPa": Zt,
+        "S_MPa": SCHUB_ZU_ZUG_QUER * Zt,
+    }
+    ergebnis = {n: float(werte.get(n, schaetzung[n])) for n in NICHT_IM_DATENBLATT}
+    return ergebnis, tuple(n for n in NICHT_IM_DATENBLATT if n in fehlt)
+
+
 def schaetzung_herkunft(quelle: str) -> str:
     """Ein Satz für `probenprofil`: was gemessen ist und was angenommen."""
     return (

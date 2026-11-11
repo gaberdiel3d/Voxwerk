@@ -9,7 +9,7 @@ Alle Groessen in internen Einheiten: MPa, t/mm^3.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 
 from strukturoptimierer.material.orthotrop import OrthotropeKennwerte, nachgiebigkeit
 
@@ -66,6 +66,34 @@ class Streuung:
 
 
 @dataclass(frozen=True)
+class Datenblattwerte:
+    """Die weiteren Zahlen eines Filament-Datenblatts (Nutzer-Bild, 11.11.2026).
+
+    **Sie gehen nicht in die Rechnung ein.** Sie stehen im Profil und in der Anzeige. Alle sind
+    freiwillig; ein fehlender Wert ist `None`.
+    """
+
+    bruchdehnung_xy_prozent: float | None = None
+    bruchdehnung_z_prozent: float | None = None
+    biegemodul_xy_MPa: float | None = None
+    biegemodul_z_MPa: float | None = None
+    biegefestigkeit_xy_MPa: float | None = None
+    biegefestigkeit_z_MPa: float | None = None
+    charpy_gekerbt_xy_kJ_m2: float | None = None
+    charpy_ungekerbt_xy_kJ_m2: float | None = None
+    charpy_ungekerbt_z_kJ_m2: float | None = None
+
+    def __post_init__(self) -> None:
+        for f in fields(self):
+            wert = getattr(self, f.name)
+            if wert is not None and (not math.isfinite(wert) or wert <= 0.0):
+                raise ValueError(
+                    f"Der Datenblattwert {f.name} muss eine positive Zahl sein, "
+                    f"angegeben ist {wert}."
+                )
+
+
+@dataclass(frozen=True)
 class Werkstoffprofil:
     """Ein vollstaendiges Materialprofil.
 
@@ -91,6 +119,16 @@ class Werkstoffprofil:
     Zum Sortieren **und** für die Rückfallwerte: Wer ein Profil aus
     einem dünnen Datenblatt anlegt, bekommt darüber die Zahlen, die das
     Blatt nicht nennt. Leer heißt: nicht zugeordnet.
+    """
+
+    datenblatt: Datenblattwerte = field(default_factory=Datenblattwerte)
+    """Bruchdehnung, Biegung und Charpy aus dem Datenblatt (nur Information)."""
+
+    angenommen: tuple[str, ...] = ()
+    """Welche der sechs Werte `NICHT_IM_DATENBLATT` geschätzt und nicht gegeben sind.
+
+    Leer bei einem vollständigen Profil. Der Bericht nennt diese Werte als angenommen; beim
+    Schreiben der Profildatei entfallen sie, damit die Datei Datenblatt-Form behält.
     """
 
     def __post_init__(self) -> None:
@@ -138,7 +176,8 @@ class Werkstoffprofil:
             return self
         vorzeichen = -1.0 if stufe == "niedrig" else 1.0
         s = self.steifigkeit
-        return Werkstoffprofil(
+        return replace(
+            self,
             name=f"{self.name} ({stufe})",
             steifigkeit=OrthotropeKennwerte(
                 E1_MPa=s.E1_MPa,
@@ -154,9 +193,4 @@ class Werkstoffprofil:
                 Zc_MPa=self.festigkeit.Zc_MPa,
                 S_MPa=self.festigkeit.S_MPa * (1.0 + vorzeichen * self.streuung.S),
             ),
-            dichte_t_mm3=self.dichte_t_mm3,
-            sicherheitsfaktor=self.sicherheitsfaktor,
-            streuung=self.streuung,
-            datenqualitaet=self.datenqualitaet,
-            probenprofil=self.probenprofil,
         )

@@ -99,6 +99,9 @@ class TestDieMaskeIstVollstaendig:
         # Name, Stufe, Text und die beiden Kategorien stehen nicht als
         # Zahlenfeld in der Maske, sondern als Eingabe eigener Art.
         daneben = {"name", "datenqualitaet", "probenprofil", "hersteller", "klasse"}
+        # TODO Stufe 3 (Dialog, Datenblatt-Modus): `datenblatt` bekommt Felder in der Maske;
+        # `angenommen` ist abgeleitet und gehört nie in eine Maske.
+        daneben |= {"datenblatt", "angenommen"}
         # Die zusammengesetzten Werte stehen aufgeloest darin.
         zusammengesetzt = {"steifigkeit", "festigkeit", "streuung", "dichte_t_mm3"}
         namen = {f.name for f in fields(Werkstoffprofil)}
