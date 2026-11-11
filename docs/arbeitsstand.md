@@ -9484,3 +9484,33 @@ statt nach neun Minuten mit einer unbrauchbaren Zahl.
 zwei losen Teilen bestand. Wie oft das bei ausgerechneten Läufen vorkommt, ist nicht untersucht. Der Test
 `test_ohne_festigkeitsbedingung_bleibt_g_leer` rechnet jetzt 30 statt 15 Iterationen: Nach 15 zerfiel das dortige Bauteil
 (32 Elemente Material, 25 am Lager), die frühere Prüfung rechnete dafür eine Zahl ohne Aussage aus.
+
+## Mehrgitter-Hierarchie über mehrere Iterationen wiederverwenden: gemessen, nicht gebaut (11.11.2026)
+
+**Frage.** Der Aufbau der Mehrgitter-Hierarchie kostete in der Profilmessung 0,7 s je Lösung (einkernig) und war der größte
+einkernige Posten der Schleife. Kann man sie über mehrere Iterationen behalten und nur die feinste Matrix tauschen?
+
+**Messung** (`spikes/archiv/hierarchie_wiederverwenden.py`): Test 1 (46 800 Elemente, 155 472 Freiheitsgrade), die echte
+Optimierung über 15 Iterationen, danach je Iteration die Hierarchie der Iteration i−k als Vorkonditionierer für die Matrix der
+Iteration i, gegen eine frisch gebaute. Toleranz 1e-4 (Suchtoleranz).
+
+| k (Iterationen alt) | CG-Schritte (frisch) | Lösezeit (frisch) | Rückfall auf AMG |
+| --- | --- | --- | --- |
+| 0 (frisch) | 10,3 | 0,61 s, Aufbau 0,61 s | nie |
+| 1 | 15,3 (10,3) | 0,91 s (0,61 s) | 0 von 14 |
+| 2 | 22,0 (10,4) | 1,30 s (0,62 s) | 0 von 13 |
+| 3 | 32,5 (10,5) | 1,91 s (0,63 s) | 0 von 12 |
+| 5 | 47,0 (10,6) | 2,75 s (0,63 s) | 0 von 10 |
+
+**Befund.** Die Konvergenz verschlechtert sich schon bei k = 1 um etwa die Hälfte (10 → 15 Schritte) und wächst mit dem Alter
+etwa linear. Jede Lösung mit veralteter Hierarchie kostet bei k = 1 etwa 0,30 s mehr; der gesparte Aufbau beträgt 0,61 s. Je
+Faktorisierung folgen in der Schleife mindestens zwei Lösungen (Zustand und Adjungierte, zusammen etwa 13 CG-Schritte), also
++0,6 s gegen −0,61 s: **kein Gewinn bei k = 1, Verlust ab k = 2.** Die Hierarchie bricht dabei nie ab (kein Rückfall).
+
+**Entscheidung.** Nicht gebaut. Der Aufbau (0,6 s) ist teurer als der Gewinn durch die gesparten Schritte erst bei einer Hierarchie,
+die kaum veraltet; die Dichte ändert sich je Iteration zu stark (Änderung der Entwurfsvariablen in den ersten Iterationen
+0,19 und 0,20, siehe `verlauf.jsonl`).
+
+**Einschränkungen [A].** Gemessen an einem Bauteil und den ersten 15 Iterationen (kräftige Änderungen); in späten Iterationen
+mit kleiner Änderung könnte k = 1 besser abschneiden. Nicht gemessen: Wiederverwendung nur der Prolongationen und Aufbau der
+Galerkin-Matrizen ohne Lanczos-Schätzung (der Aufbau teilt sich in Galerkin und Eigenwertschätzung).

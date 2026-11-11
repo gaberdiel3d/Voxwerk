@@ -127,3 +127,13 @@ Gemäß CLAUDE.md ändere ich das Konzept nicht eigenmächtig. Zur Freigabe:
 6. **Spannungsansichten** und **`spannung_netz.npz` / `spannungsbild.npz`** stehen unter „Bericht und
    Ausgabedateien" nicht in der Dateiliste (nur in den Aufzählungspunkten oben im Konzept).
 7. ~~Einheiten-Einstellung~~: **gebaut am 08.11.2026** (Commit `362de6a`, `ui/einheiten.py`); der frühere Eintrag "nicht gebaut" war falsch und ist berichtigt (11.11.2026). Offen sind nur Messwerkzeug und Offset-Feld (`docs/v2.md` Punkt 8).
+
+## D. Nach dem Messen nicht gebaut (11.11.2026)
+
+- **Mehrgitter-Hierarchie über mehrere Iterationen wiederverwenden.** Gemessen: Bei k = 1 steigen die CG-Schritte von 10 auf 15,
+  die Lösezeit um 0,30 s je Lösung gegen 0,61 s gesparten Aufbau bei mindestens zwei Lösungen je Faktorisierung; ab k = 2 ein
+  Verlust. Messung und Einschränkungen: `docs/arbeitsstand.md`, Abschnitt "Mehrgitter-Hierarchie ... gemessen, nicht gebaut",
+  Skript `spikes/archiv/hierarchie_wiederverwenden.py`.
+- **Grafikkarte (OpenCL) und mehr Kerne in der Optimierungsschleife.** Nach der Profilmessung nicht gebaut (Schleife 1,9 s je
+  Iteration bei 47 000 Elementen, Produkt schon auf vier Threads und bandbreitenbegrenzt, Karte mit 8 GB für große Fälle zu
+  klein); kein Prototyp, Einschätzung. Siehe `docs/arbeitsstand.md`, "Profilmessung einer Iteration".
