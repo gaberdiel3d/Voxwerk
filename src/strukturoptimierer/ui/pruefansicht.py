@@ -263,6 +263,17 @@ def _werkstoff_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 "wie die Proben gedruckt wurden, aus denen die Kennwerte stammen",
             ),
             Zeile(
+                "Angenommene Werte",
+                ", ".join(m.angenommen) if m.angenommen else uebersetze("keine"),
+                uebersetze(
+                    "aus den Datenblattwerten geschätzt, nicht gemessen; damit ist das "
+                    "Ergebnis eine Entwurfsrechnung ohne messtechnisch abgesicherten "
+                    "Festigkeitsnachweis"
+                )
+                if m.angenommen
+                else uebersetze("alle Werkstoffwerte sind gegeben (Datenblatt oder Messung)"),
+            ),
+            Zeile(
                 "Dichte",
                 f"{m.dichte_t_mm3 * DICHTE_G_CM3:.4g} g/cm^3",
                 "für die Massenrechnung",

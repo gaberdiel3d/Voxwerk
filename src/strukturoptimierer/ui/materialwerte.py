@@ -24,12 +24,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from strukturoptimierer.material.klassen import NICHT_IM_DATENBLATT
 from strukturoptimierer.material.profil import (
+    Datenblattwerte,
     Festigkeiten,
     OrthotropeKennwerte,
     Streuung,
     Werkstoffprofil,
 )
+from strukturoptimierer.material.schaetzung import STREUUNG, ergaenze_profilwerte
 
 DICHTE_G_CM3 = 1.0e9
 """Umrechnung t/mm^3 -> g/cm^3.
@@ -276,6 +279,137 @@ FELDER: tuple[Feld, ...] = (
 )
 
 
+EXPERTENFELDER: tuple[str, ...] = (
+    "nu12",
+    "nu13",
+    "G13_MPa",
+    "Xc_MPa",
+    "Zc_MPa",
+    "S_MPa",
+    "streuung_Zt",
+    "streuung_S",
+    "streuung_G13",
+)
+"""Die Felder des Experten-Modus: die sechs Werte, die kein Datenblatt nennt, und die Streuungen.
+
+Im normalen Modus sind sie **angenommen** und folgen aus Dichte, E1, E3, Xt und Zt
+(`material/schaetzung.py`); im Experten-Modus sind sie Eingaben."""
+
+DATENBLATT_FELDER: tuple[Feld, ...] = (
+    Feld(
+        "bruchdehnung_xy_prozent",
+        "Bruchdehnung (X-Y)",
+        " %",
+        0.0,
+        1000.0,
+        1,
+        hinweis="Aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+    Feld(
+        "bruchdehnung_z_prozent",
+        "Bruchdehnung (Z)",
+        " %",
+        0.0,
+        1000.0,
+        1,
+        hinweis="Aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+    Feld(
+        "biegemodul_xy_MPa",
+        "Biegemodul (X-Y)",
+        " MPa",
+        0.0,
+        1.0e6,
+        1,
+        hinweis="Aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+    Feld(
+        "biegemodul_z_MPa",
+        "Biegemodul (Z)",
+        " MPa",
+        0.0,
+        1.0e6,
+        1,
+        hinweis="Aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+    Feld(
+        "biegefestigkeit_xy_MPa",
+        "Biegefestigkeit (X-Y)",
+        " MPa",
+        0.0,
+        1.0e5,
+        2,
+        hinweis=(
+            "Aus dem Datenblatt. Geht nicht in die Rechnung ein: Sie folgt aus der Prüfmechanik "
+            "und sagt nichts über Druck- oder Schubfestigkeit."
+        ),
+    ),
+    Feld(
+        "biegefestigkeit_z_MPa",
+        "Biegefestigkeit (Z)",
+        " MPa",
+        0.0,
+        1.0e5,
+        2,
+        hinweis="Aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+    Feld(
+        "charpy_gekerbt_xy_kJ_m2",
+        "Charpy gekerbt (X-Y)",
+        " kJ/m^2",
+        0.0,
+        1000.0,
+        1,
+        hinweis="Schlagzähigkeit aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+    Feld(
+        "charpy_ungekerbt_xy_kJ_m2",
+        "Charpy ungekerbt (X-Y)",
+        " kJ/m^2",
+        0.0,
+        1000.0,
+        1,
+        hinweis="Schlagzähigkeit aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+    Feld(
+        "charpy_ungekerbt_z_kJ_m2",
+        "Charpy ungekerbt (Z)",
+        " kJ/m^2",
+        0.0,
+        1000.0,
+        1,
+        hinweis="Schlagzähigkeit aus dem Datenblatt. Geht nicht in die Rechnung ein.",
+    ),
+)
+"""Die weiteren Datenblattwerte (Bild des Nutzers, 11.11.2026). Alle freiwillig, ohne Rechenwirkung.
+
+Ein leeres Feld ist `None`; in der Maske steht dafür der Wert null."""
+
+
+def datenblattwerte_aus_profil(profil: Werkstoffprofil) -> dict[str, float | None]:
+    """Die weiteren Datenblattwerte eines Profils; `None`, wo keiner steht."""
+    return {f.schluessel: getattr(profil.datenblatt, f.schluessel) for f in DATENBLATT_FELDER}
+
+
+def schaetzung_fuer_anzeige(werte: dict[str, float]) -> dict[str, float] | None:
+    """Die sechs angenommenen Werte aus den vier Datenblattwerten der Maske, für die Anzeige.
+
+    Gibt `None` zurück, wenn sich aus den Werten nichts schätzen lässt (unbrauchbarer Wert oder E1
+    über der Grenze der Querkontraktionsquelle); die Maske zeigt dann nichts an, statt zu raten.
+    """
+    try:
+        sechs, _ = ergaenze_profilwerte(
+            E1_MPa=float(werte["E1_MPa"]),
+            E3_MPa=float(werte["E3_MPa"]),
+            Xt_MPa=float(werte["Xt_MPa"]),
+            Zt_MPa=float(werte["Zt_MPa"]),
+            gegeben={},
+        )
+    except ValueError:
+        return None
+    return sechs
+
+
 def werte_aus_profil(profil: Werkstoffprofil) -> dict[str, float]:
     """Die Zahlen eines Profils in den Einheiten der Maske."""
     return {
@@ -306,20 +440,31 @@ def profil_aus_werten(
     probenprofil: str | None = None,
     hersteller: str | None = None,
     klasse: str | None = None,
+    datenblatt: dict[str, float | None] | None = None,
+    experte: bool | None = None,
 ) -> Werkstoffprofil:
     """Baut aus den Zahlen der Maske wieder ein Profil.
 
-    `vorlage` gibt, was die Maske nicht fuehrt (Name, Datenqualitaet,
-    Probenprofil, Hersteller, Klasse), soweit nichts anderes
-    uebergeben wird. So kann die
-    Maske wachsen, ohne dass hier etwas still verloren geht.
+    `vorlage` gibt, was die Maske nicht fuehrt (Name, Datenqualitaet, Probenprofil, Hersteller,
+    Klasse), soweit nichts anderes uebergeben wird. So kann die Maske wachsen, ohne dass hier etwas
+    still verloren geht.
+
+    **Normaler Modus** (`experte=False`): nu12, nu13, G13, Xc, Zc und S sind angenommen und
+    folgen aus Dichte, E1, E3, Xt und Zt; die Streuungen bleiben, wie das Profil sie hat, solange
+    es ein Datenblattprofil war, sonst gelten die angesetzten. **Experten-Modus**
+    (`experte=True`): Was der Nutzer gegenueber dem Profil aendert, ist gegeben; was er nicht
+    aendert, behaelt seinen Stand (ein geschaetzter Wert folgt weiter den Datenblattwerten). Ohne
+    Angabe (`None`) gilt Experte, wenn das Profil gegebene Werte hat.
+
+    Args:
+        datenblatt: Die weiteren Datenblattwerte; `None` je Wert heisst "nicht angegeben". Ohne
+            Angabe bleiben die der Vorlage.
 
     Raises:
-        KeyError: wenn ein Feld fehlt. Lieber eine Meldung als ein
-            stiller Vorgabewert -- die Projektregeln verbieten ihn.
-        ValueError: wenn die Werte kein gueltiges Profil ergeben. Die
-            Pruefung machen die Datenklassen selbst (positive
-            Definitheit, Sicherheitsfaktor, Datenqualitaet); hier wird
+        KeyError: wenn ein Feld fehlt. Lieber eine Meldung als ein stiller Vorgabewert -- die
+            Projektregeln verbieten ihn.
+        ValueError: wenn die Werte kein gueltiges Profil ergeben. Die Pruefung machen die
+            Datenklassen selbst (positive Definitheit, Sicherheitsfaktor, Datenqualitaet); hier wird
             nichts noch einmal geprueft, damit es nur eine Wahrheit gibt.
     """
     fehlen = [f.schluessel for f in FELDER if f.schluessel not in werte]
@@ -327,49 +472,95 @@ def profil_aus_werten(
         raise KeyError(f"Es fehlen Werte für: {', '.join(fehlen)}.")
 
     alt = werte_aus_profil(vorlage)
+    if experte is None:
+        experte = len(vorlage.angenommen) < len(NICHT_IM_DATENBLATT)
 
     def zahl(schluessel: str, intern_alt: float, faktor: float) -> float:
         """Den internen Wert aus der Anzeige -- oder den alten, bitgenau.
 
-        **Ohne diesen Umweg verliert der Rundweg Stellen.** 1,24e-9 mal
-        1e9 und wieder geteilt ergibt 1,2399999999999999e-09, und die
-        Oberflaeche haette nach einem Dialog, in dem niemand etwas
-        geaendert hat, behauptet, das Profil weiche von der Datei ab.
-        Steht im Feld noch genau die angezeigte Zahl, bleibt der alte
-        Wert stehen.
+        **Ohne diesen Umweg verliert der Rundweg Stellen.** 1,24e-9 mal 1e9 und wieder geteilt
+        ergibt 1,2399999999999999e-09, und die Oberflaeche haette nach einem Dialog, in dem niemand
+        etwas geaendert hat, behauptet, das Profil weiche von der Datei ab. Steht im Feld noch genau
+        die angezeigte Zahl, bleibt der alte Wert stehen.
         """
         if float(werte[schluessel]) == alt[schluessel]:
             return intern_alt
         return float(werte[schluessel]) * faktor
 
+    stellen = {f.schluessel: f.stellen for f in FELDER}
+    vorlage_wert = {
+        "nu12": vorlage.steifigkeit.nu12,
+        "nu13": vorlage.steifigkeit.nu13,
+        "G13_MPa": vorlage.steifigkeit.G13_MPa,
+        "Xc_MPa": vorlage.festigkeit.Xc_MPa,
+        "Zc_MPa": vorlage.festigkeit.Zc_MPa,
+        "S_MPa": vorlage.festigkeit.S_MPa,
+    }
+    E1 = float(werte["E1_MPa"])
+    E3 = float(werte["E3_MPa"])
+    Xt = float(werte["Xt_MPa"])
+    Zt = float(werte["Zt_MPa"])
+
+    gegeben: dict[str, float | None] = {}
+    if experte:
+        for schluessel in NICHT_IM_DATENBLATT:
+            unveraendert = round(float(werte[schluessel]), stellen[schluessel]) == round(
+                alt[schluessel], stellen[schluessel]
+            )
+            if unveraendert:
+                # Behaelt seinen Stand: gegeben bleibt gegeben (bitgenau), geschaetzt folgt weiter.
+                if schluessel not in vorlage.angenommen:
+                    gegeben[schluessel] = vorlage_wert[schluessel]
+            else:
+                gegeben[schluessel] = float(werte[schluessel])
+    sechs, angenommen = ergaenze_profilwerte(
+        E1_MPa=E1, E3_MPa=E3, Xt_MPa=Xt, Zt_MPa=Zt, gegeben=gegeben
+    )
+
+    if experte:
+        streuung = Streuung(
+            Zt=zahl("streuung_Zt", vorlage.streuung.Zt, 0.01),
+            S=zahl("streuung_S", vorlage.streuung.S, 0.01),
+            G13=zahl("streuung_G13", vorlage.streuung.G13, 0.01),
+        )
+    elif len(vorlage.angenommen) == len(NICHT_IM_DATENBLATT):
+        streuung = vorlage.streuung
+    else:
+        streuung = Streuung(**STREUUNG)
+
+    if datenblatt is None:
+        datenblattwerte = vorlage.datenblatt
+    else:
+        datenblattwerte = Datenblattwerte(
+            **{f.schluessel: datenblatt.get(f.schluessel) for f in DATENBLATT_FELDER}
+        )
+
     return replace(
         vorlage,
         name=vorlage.name if name is None else name,
         steifigkeit=OrthotropeKennwerte(
-            E1_MPa=float(werte["E1_MPa"]),
-            E3_MPa=float(werte["E3_MPa"]),
-            nu12=float(werte["nu12"]),
-            nu13=float(werte["nu13"]),
-            G13_MPa=float(werte["G13_MPa"]),
+            E1_MPa=E1,
+            E3_MPa=E3,
+            nu12=sechs["nu12"],
+            nu13=sechs["nu13"],
+            G13_MPa=sechs["G13_MPa"],
         ),
         festigkeit=Festigkeiten(
-            Xt_MPa=float(werte["Xt_MPa"]),
-            Xc_MPa=float(werte["Xc_MPa"]),
-            Zt_MPa=float(werte["Zt_MPa"]),
-            Zc_MPa=float(werte["Zc_MPa"]),
-            S_MPa=float(werte["S_MPa"]),
+            Xt_MPa=Xt,
+            Xc_MPa=sechs["Xc_MPa"],
+            Zt_MPa=Zt,
+            Zc_MPa=sechs["Zc_MPa"],
+            S_MPa=sechs["S_MPa"],
         ),
         dichte_t_mm3=zahl("dichte_g_cm3", vorlage.dichte_t_mm3, 1.0 / DICHTE_G_CM3),
         sicherheitsfaktor=float(werte["sicherheitsfaktor"]),
-        streuung=Streuung(
-            Zt=zahl("streuung_Zt", vorlage.streuung.Zt, 0.01),
-            S=zahl("streuung_S", vorlage.streuung.S, 0.01),
-            G13=zahl("streuung_G13", vorlage.streuung.G13, 0.01),
-        ),
+        streuung=streuung,
         datenqualitaet=(vorlage.datenqualitaet if datenqualitaet is None else int(datenqualitaet)),
         probenprofil=(vorlage.probenprofil if probenprofil is None else probenprofil),
         hersteller=(vorlage.hersteller if hersteller is None else hersteller.strip()),
         klasse=(vorlage.klasse if klasse is None else klasse.strip()),
+        datenblatt=datenblattwerte,
+        angenommen=angenommen,
     )
 
 

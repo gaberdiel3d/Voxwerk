@@ -58,6 +58,67 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    ("Experten-Modus (gemessene Werte eintragen)"): ("Expert mode (enter measured values)"),
+    (
+        "Aus: Nur die Datenblattwerte werden eingegeben; nu12, nu13, G13, Xc, Zc und S "
+        "sind angenommen und folgen daraus. An: auch diese Werte (und die Streuungen) "
+        "sind Eingaben, etwa aus eigenen Messungen."
+    ): (
+        "Off: only the datasheet values are entered; nu12, nu13, G13, Xc, Zc and S are "
+        "assumed and follow from them. On: these values (and the scatter) are inputs too, "
+        "for example from your own measurements."
+    ),
+    "Datenblattwerte": "Datasheet values",
+    ("Weitere Datenblattwerte (ohne Rechenwirkung)"): (
+        "Further datasheet values (not used in the calculation)"
+    ),
+    "Angenommene Werte": "Assumed values",
+    "Werte aus Messung (Experten-Modus)": "Values from measurement (expert mode)",
+    ("Angenommene Werte (aus den Datenblattwerten geschätzt)"): (
+        "Assumed values (estimated from the datasheet values)"
+    ),
+    "Z-Verhältnisse aus Klasse": "Z ratios from class",
+    (
+        "Im normalen Modus sind nu12, nu13, G13, Xc, Zc, S und die Streuungen angenommen. "
+        "Die Werte, die du im Experten-Modus eingetragen hast, gehen dabei verloren. "
+        "Trotzdem wechseln?"
+    ): (
+        "In normal mode nu12, nu13, G13, Xc, Zc, S and the scatter are assumed. The "
+        "values you entered in expert mode are lost. Switch anyway?"
+    ),
+    "Bruchdehnung (X-Y)": "Elongation at break (X-Y)",
+    "Bruchdehnung (Z)": "Elongation at break (Z)",
+    "Biegemodul (X-Y)": "Bending modulus (X-Y)",
+    "Biegemodul (Z)": "Bending modulus (Z)",
+    "Biegefestigkeit (X-Y)": "Bending strength (X-Y)",
+    "Biegefestigkeit (Z)": "Bending strength (Z)",
+    "Charpy gekerbt (X-Y)": "Charpy notched (X-Y)",
+    "Charpy ungekerbt (X-Y)": "Charpy un-notched (X-Y)",
+    "Charpy ungekerbt (Z)": "Charpy un-notched (Z)",
+    ("Aus dem Datenblatt. Geht nicht in die Rechnung ein."): (
+        "From the datasheet. Not used in the calculation."
+    ),
+    (
+        "Aus dem Datenblatt. Geht nicht in die Rechnung ein: Sie folgt aus der "
+        "Prüfmechanik und sagt nichts über Druck- oder Schubfestigkeit."
+    ): (
+        "From the datasheet. Not used in the calculation: it follows from the test "
+        "mechanics and says nothing about compressive or shear strength."
+    ),
+    ("Schlagzähigkeit aus dem Datenblatt. Geht nicht in die Rechnung ein."): (
+        "Impact strength from the datasheet. Not used in the calculation."
+    ),
+    "keine": "none",
+    (
+        "aus den Datenblattwerten geschätzt, nicht gemessen; damit ist das Ergebnis eine "
+        "Entwurfsrechnung ohne messtechnisch abgesicherten Festigkeitsnachweis"
+    ): (
+        "estimated from the datasheet values, not measured; the result is therefore a "
+        "design calculation without a measurement-backed strength verification"
+    ),
+    ("alle Werkstoffwerte sind gegeben (Datenblatt oder Messung)"): (
+        "all material values are given (datasheet or measurement)"
+    ),
     "&Einstellungen": "&Settings",
     "&Einstellungen ...": "&Settings ...",
     "&Speichern": "&Save",
@@ -79,7 +140,6 @@ KATALOG: dict[str, str] = {
         "Everything here follows from the inputs. **Nothing was computed** -- "
         "no system of equations was set up and none was solved."
     ),
-    "Angesetzt aus der Klasse": "Taken from class",
     "Ansicht": "View",
     ("Anteil der Ausgangsmasse, die stehen geblieben ist"): (
         "share of the starting mass that remains"
@@ -334,7 +394,6 @@ KATALOG: dict[str, str] = {
         "exponent of the P-norm that collects the stresses of a load case "
         "into one number; higher means closer to the maximum"
     ),
-    "Fehlende ansetzen": "Fill in missing",
     "Fertigung": "Manufacturing",
     "Fertigung und Filter": "Manufacturing and filters",
     "Festigkeit": "Strength",
@@ -483,12 +542,6 @@ KATALOG: dict[str, str] = {
         "sharpness of the projection at the start; 1 is almost linear"
     ),
     "Seite": "Side",
-    (
-        "Setzt nu12, nu13, G13, Xc, Zc und S aus der Klasse an -- aus den "
-        "eingetragenen Werten für E3, Xt und Zt."
-    ): (
-        "Sets nu12, nu13, G13, Xc, Zc and S from the class, derived from the entered E3, Xt and Zt."
-    ),
     "Sicherheitsfaktor": "Safety factor",
     "Speicher (Löser)": "Memory (solver)",
     "Speichern": "Save",

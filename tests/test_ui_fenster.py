@@ -1242,21 +1242,33 @@ class TestDieListeDerLagerUndKraefte:
         assert mit_bohrung._neue == []
 
 
-class TestDieMaterialklasseImDialog:
-    """Der Nutzer: "Einen generischen Wert fuer jedes Material anlegen,
-    der auch, wenn ein Nutzer ein Material anlegt und sagt es ist ABS,
-    genommen wird -- oder kann man die Werte aus den anderen
-    berechnen?"
+class TestDerDatenblattModusImDialog:
+    """Datenblatt-Modus (Nutzer, 11.11.2026): ein Wahlschalter zwischen normal und Experte.
 
-    Berechnen geht nicht: G13 ist eine eigene Konstante, Druck- und
-    Schubfestigkeit sind eigene Groessen. Also ansetzen -- aber
-    **sichtbar**, in den Feldern, und konservativ.
+    Normal: Nur die Datenblattwerte (Dichte, E1, E3, Xt, Zt, dazu die weiteren Werte des Bildes)
+    werden eingegeben; nu12, nu13, G13, Xc, Zc und S sind angenommen und folgen daraus (sichtbar,
+    aber nicht bedienbar). Experte: Sie sind Eingaben, etwa aus eigenen Messungen.
     """
+
+    KERN = (
+        "name: Datenblatt\n"
+        "steifigkeit: {E1_MPa: 3000.0, E3_MPa: 2000.0}\n"
+        "festigkeit: {Xt_MPa: 50.0, Zt_MPa: 30.0}\n"
+        "dichte_t_mm3: 1.2e-9\n"
+    )
 
     def _dialog(self, profil):
         from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
 
         return MaterialDialog(profil)
+
+    @pytest.fixture
+    def datenblattprofil(self, tmp_path):
+        from strukturoptimierer.config.material import lies_profil
+
+        pfad = tmp_path / "datenblatt.yaml"
+        pfad.write_text(self.KERN, encoding="utf-8")
+        return lies_profil(pfad)
 
     def test_die_klassen_stehen_zur_wahl(self, geladen):
         dialog = self._dialog(geladen.konfiguration.material)
@@ -1268,9 +1280,89 @@ class TestDieMaterialklasseImDialog:
         finally:
             dialog.close()
 
-    def test_ohne_klasse_und_ohne_bestaetigung_passiert_nichts(self, geladen, monkeypatch):
-        """Still auf PLA zurueckzufallen waere der Vorgabewert, den die
-        Projektregeln verbieten. Ohne Klasse fragt der Dialog nach."""
+    def test_den_knopf_fehlende_ansetzen_gibt_es_nicht_mehr(self, geladen):
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            assert not hasattr(dialog, "_knopf_ansetzen")
+        finally:
+            dialog.close()
+
+    def test_ein_datenblattprofil_startet_im_normalen_modus(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            assert dialog._experte.isChecked() is False
+            for schluessel in ("nu12", "nu13", "G13_MPa", "Xc_MPa", "Zc_MPa", "S_MPa"):
+                assert dialog._felder[schluessel].isEnabled() is False
+            for schluessel in ("E1_MPa", "E3_MPa", "Xt_MPa", "Zt_MPa", "dichte_g_cm3"):
+                assert dialog._felder[schluessel].isEnabled() is True
+        finally:
+            dialog.close()
+
+    def test_ein_vollprofil_startet_im_experten_modus(self, geladen):
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            assert dialog._experte.isChecked() is True
+            assert dialog._felder["S_MPa"].isEnabled() is True
+        finally:
+            dialog.close()
+
+    def test_im_normalen_modus_zeigen_die_felder_die_schaetzung(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            werte = dialog.werte()
+            assert werte["nu12"] == pytest.approx(0.35)
+            assert werte["Xc_MPa"] == pytest.approx(50.0)
+            assert werte["Zc_MPa"] == pytest.approx(30.0)
+            assert werte["S_MPa"] == pytest.approx(15.0, abs=0.01)
+        finally:
+            dialog.close()
+
+    def test_ein_geaendertes_e1_zieht_die_anzeige_nach(self, datenblattprofil):
+        from strukturoptimierer.material.schaetzung import g13_huber
+
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._felder["E1_MPa"].setValue(4000.0)
+            assert dialog.werte()["G13_MPa"] == pytest.approx(
+                g13_huber(4000.0, 2000.0, 0.35), abs=0.1
+            )
+        finally:
+            dialog.close()
+
+    def test_im_experten_modus_wird_die_anzeige_nicht_ueberschrieben(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._experte.setChecked(True)
+            dialog._felder["S_MPa"].setValue(20.0)
+            dialog._felder["E1_MPa"].setValue(4000.0)
+            assert dialog.werte()["S_MPa"] == pytest.approx(20.0)
+        finally:
+            dialog.close()
+
+    def test_der_wechsel_in_den_experten_modus_macht_die_felder_bedienbar(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._experte.setChecked(True)
+            assert dialog._felder["S_MPa"].isEnabled() is True
+        finally:
+            dialog.close()
+
+    def test_ein_expertenwert_wird_gegeben_und_der_rest_bleibt_angenommen(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._experte.setChecked(True)
+            dialog._felder["S_MPa"].setValue(20.0)
+            dialog._annehmen()
+            profil = dialog.profil
+        finally:
+            dialog.close()
+        assert profil.festigkeit.S_MPa == pytest.approx(20.0)
+        assert "S_MPa" not in profil.angenommen
+        assert "Xc_MPa" in profil.angenommen
+
+    def test_zurueckschalten_mit_geaendertem_wert_fragt_nach_und_nein_bleibt(
+        self, datenblattprofil, monkeypatch
+    ):
         gefragt: list[str] = []
         monkeypatch.setattr(
             qt.QMessageBox,
@@ -1281,144 +1373,128 @@ class TestDieMaterialklasseImDialog:
                 )
             ),
         )
-        dialog = self._dialog(geladen.konfiguration.material)
+        dialog = self._dialog(datenblattprofil)
         try:
-            dialog._klasse.setCurrentIndex(0)
-            vorher = dialog.werte()["G13_MPa"]
-            dialog._fehlende_ansetzen()
-            assert dialog.werte()["G13_MPa"] == pytest.approx(vorher)
+            dialog._experte.setChecked(True)
+            dialog._felder["S_MPa"].setValue(20.0)
+            dialog._experte.setChecked(False)
+            assert dialog._experte.isChecked() is True
+            assert dialog.werte()["S_MPa"] == pytest.approx(20.0)
         finally:
             dialog.close()
-        assert gefragt and "Annahme" in gefragt[0]
+        assert gefragt
 
-    def test_ohne_klasse_mit_bestaetigung_stehen_die_schaetzwerte_in_den_feldern(
-        self, geladen, monkeypatch
+    def test_zurueckschalten_mit_ja_setzt_die_schaetzung_wieder_ein(
+        self, datenblattprofil, monkeypatch
     ):
-        """Fasertypen: Schaetzung aus E1, E3, Xt, Zt; sichtbar und aenderbar."""
-        from strukturoptimierer.material.schaetzung import g13_huber
-
         monkeypatch.setattr(
             qt.QMessageBox,
             "question",
             staticmethod(lambda *a, **k: qt.QMessageBox.StandardButton.Yes),
         )
-        dialog = self._dialog(geladen.konfiguration.material)
+        dialog = self._dialog(datenblattprofil)
         try:
-            dialog._klasse.setCurrentIndex(0)
-            dialog._probenprofil.setText("")
-            for name, wert in (
-                ("E1_MPa", 5481.0),
-                ("E3_MPa", 3568.8),
-                ("Xt_MPa", 65.9),
-                ("Zt_MPa", 27.9),
-            ):
-                dialog._felder[name].setValue(wert)
-            dialog._fehlende_ansetzen()
-            werte = dialog.werte()
-            assert werte["nu12"] == pytest.approx(0.35)
-            assert werte["G13_MPa"] == pytest.approx(g13_huber(5481.0, 3568.8, 0.35), abs=0.05)
-            assert werte["Xc_MPa"] == pytest.approx(65.9)
-            assert werte["Zc_MPa"] == pytest.approx(27.9)
-            assert werte["S_MPa"] == pytest.approx(0.5 * 27.9, abs=0.05)
-            assert "Annahme" in dialog._probenprofil.text()
-            assert "Annahme" in dialog._hinweis.text()
+            dialog._experte.setChecked(True)
+            dialog._felder["S_MPa"].setValue(20.0)
+            dialog._experte.setChecked(False)
+            assert dialog._experte.isChecked() is False
+            assert dialog.werte()["S_MPa"] == pytest.approx(15.0, abs=0.01)
+            assert dialog._felder["S_MPa"].isEnabled() is False
         finally:
             dialog.close()
 
-    def test_ohne_klasse_ueber_der_quellengrenze_gibt_es_eine_meldung(self, geladen, monkeypatch):
-        gemeldet: list[str] = []
-        monkeypatch.setattr(
-            qt.QMessageBox,
-            "question",
-            staticmethod(lambda *a, **k: qt.QMessageBox.StandardButton.Yes),
+    def test_zurueckschalten_ohne_aenderung_fragt_nicht(self, datenblattprofil, monkeypatch):
+        def keine_frage(*a, **k):
+            raise AssertionError("Es gibt nichts zu verlieren, also auch nichts zu fragen.")
+
+        monkeypatch.setattr(qt.QMessageBox, "question", staticmethod(keine_frage))
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._experte.setChecked(True)
+            dialog._experte.setChecked(False)
+            assert dialog._experte.isChecked() is False
+        finally:
+            dialog.close()
+
+    def test_der_normale_modus_gibt_ein_datenblattprofil_zurueck(self, datenblattprofil):
+        from strukturoptimierer.material.klassen import NICHT_IM_DATENBLATT
+
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._annehmen()
+            profil = dialog.profil
+        finally:
+            dialog.close()
+        assert set(profil.angenommen) == set(NICHT_IM_DATENBLATT)
+        assert "Annahme" in profil.probenprofil
+
+    def test_ein_vorhandener_probenprofil_text_bleibt(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._probenprofil.setText("selbst gedruckt, 0,2 mm")
+            dialog._annehmen()
+            assert dialog.profil.probenprofil == "selbst gedruckt, 0,2 mm"
+        finally:
+            dialog.close()
+
+    def test_die_weiteren_datenblattwerte_kommen_ins_profil(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            dialog._datenblatt["biegemodul_xy_MPa"].setValue(1900.0)
+            dialog._datenblatt["bruchdehnung_z_prozent"].setValue(4.5)
+            assert dialog.datenblattwerte()["biegemodul_xy_MPa"] == pytest.approx(1900.0)
+            dialog._annehmen()
+            profil = dialog.profil
+        finally:
+            dialog.close()
+        assert profil.datenblatt.biegemodul_xy_MPa == pytest.approx(1900.0)
+        assert profil.datenblatt.bruchdehnung_z_prozent == pytest.approx(4.5)
+        assert profil.datenblatt.charpy_gekerbt_xy_kJ_m2 is None
+
+    def test_leere_felder_sind_nicht_angegeben(self, datenblattprofil):
+        dialog = self._dialog(datenblattprofil)
+        try:
+            assert all(wert is None for wert in dialog.datenblattwerte().values())
+            assert dialog._datenblatt["biegemodul_xy_MPa"].specialValueText() == "–"
+        finally:
+            dialog.close()
+
+    def test_die_datenblattwerte_eines_profils_stehen_in_der_maske(self, tmp_path):
+        from strukturoptimierer.config.material import lies_profil
+
+        pfad = tmp_path / "mit.yaml"
+        pfad.write_text(
+            self.KERN + "datenblatt:\n  charpy_ungekerbt_z_kJ_m2: 12.0\n", encoding="utf-8"
         )
-        monkeypatch.setattr(
-            qt.QMessageBox,
-            "warning",
-            staticmethod(lambda _e, _t, text, *a, **k: gemeldet.append(text)),
-        )
-        dialog = self._dialog(geladen.konfiguration.material)
+        dialog = self._dialog(lies_profil(pfad))
         try:
-            dialog._klasse.setCurrentIndex(0)
-            dialog._felder["E1_MPa"].setValue(15000.0)
-            vorher = dialog.werte()["G13_MPa"]
-            dialog._fehlende_ansetzen()
-            assert dialog.werte()["G13_MPa"] == pytest.approx(vorher)
-        finally:
-            dialog.close()
-        assert gemeldet and "10000" in gemeldet[0]
-
-    def test_mit_klasse_stehen_die_werte_in_den_feldern(self, geladen):
-        """Nicht erst beim Rechnen -- der Nutzer soll sie sehen und
-        aendern koennen."""
-        from strukturoptimierer.material.klassen import KLASSEN
-
-        dialog = self._dialog(geladen.konfiguration.material)
-        try:
-            dialog._klasse.setCurrentText("PLA")
-            dialog._felder["E3_MPa"].setValue(2060.0)
-            dialog._felder["Xt_MPa"].setValue(35.0)
-            dialog._felder["Zt_MPa"].setValue(31.0)
-            dialog._fehlende_ansetzen()
-
-            werte = dialog.werte()
-            assert werte["nu12"] == pytest.approx(KLASSEN["PLA"].nu12)
-            # Das Feld hat eine Nachkommastelle: 757,3529 wird zu 757,4.
-            # **Das ist gewollt** -- gespeichert wird, was dasteht, nicht
-            # ein Wert hinter der Anzeige. Bei einer angesetzten Groesse
-            # sind 0,006 Prozent ohnehin Zierat.
-            assert werte["G13_MPa"] == pytest.approx(2060.0 / (2.0 * 1.36), abs=0.05)
-            assert werte["Xc_MPa"] == pytest.approx(35.0)
-            assert werte["Zc_MPa"] == pytest.approx(31.0)
-            assert werte["S_MPa"] == pytest.approx(0.6 * 31.0)
+            assert dialog.datenblattwerte()["charpy_ungekerbt_z_kJ_m2"] == pytest.approx(12.0)
         finally:
             dialog.close()
 
-    def test_die_gemessenen_werte_bleiben_unberuehrt(self, geladen):
-        dialog = self._dialog(geladen.konfiguration.material)
+    def test_jedes_datenblattfeld_traegt_hinweis_und_einheit(self, datenblattprofil):
+        from strukturoptimierer.ui.materialwerte import DATENBLATT_FELDER
+
+        dialog = self._dialog(datenblattprofil)
         try:
-            dialog._felder["E1_MPa"].setValue(2580.0)
-            dialog._felder["Zt_MPa"].setValue(31.0)
-            dialog._klasse.setCurrentText("PLA")
-            dialog._fehlende_ansetzen()
-            assert dialog.werte()["E1_MPa"] == pytest.approx(2580.0)
-            assert dialog.werte()["Zt_MPa"] == pytest.approx(31.0)
+            for feld in DATENBLATT_FELDER:
+                kasten = dialog._datenblatt[feld.schluessel]
+                assert kasten.toolTip().strip(), feld.schluessel
+                assert kasten.suffix() == feld.einheit
         finally:
             dialog.close()
 
-    def test_die_herkunft_landet_im_probenprofil(self, geladen):
-        """Sonst stuenden im Bericht elf Zahlen, von denen sechs
-        angesetzt sind, und keine sagte es."""
+    def test_der_rundweg_eines_vollprofils_bleibt_unveraendert(self, geladen):
+        """Ein altes Profil mit gegebenen Werten startet als Experte und bleibt, wie es ist."""
         dialog = self._dialog(geladen.konfiguration.material)
         try:
-            dialog._probenprofil.setText("")
-            dialog._klasse.setCurrentText("ABS")
-            dialog._fehlende_ansetzen()
-            assert "nach Klasse ABS angesetzt" in dialog._probenprofil.text()
+            dialog._annehmen()
+            profil = dialog.profil
         finally:
             dialog.close()
-
-    def test_ein_vorhandener_text_wird_nicht_ueberschrieben(self, geladen):
-        """Was der Nutzer ueber seine Proben geschrieben hat, ist mehr
-        wert als mein Satz."""
-        dialog = self._dialog(geladen.konfiguration.material)
-        try:
-            dialog._probenprofil.setText("0,2 mm, 100 % Füllung, selbst gemessen")
-            dialog._klasse.setCurrentText("ABS")
-            dialog._fehlende_ansetzen()
-            assert dialog._probenprofil.text() == "0,2 mm, 100 % Füllung, selbst gemessen"
-        finally:
-            dialog.close()
-
-    def test_der_hinweis_sagt_was_angesetzt_wurde(self, geladen):
-        dialog = self._dialog(geladen.konfiguration.material)
-        try:
-            dialog._klasse.setCurrentText("PETG")
-            dialog._fehlende_ansetzen()
-            assert "PETG" in dialog._hinweis.text()
-            assert "G13_MPa" in dialog._hinweis.text()
-        finally:
-            dialog.close()
+        assert profil.angenommen == ()
+        assert profil.festigkeit == geladen.konfiguration.material.festigkeit
+        assert profil.steifigkeit == geladen.konfiguration.material.steifigkeit
 
 
 class TestDerKnopfFuerEinenWert:

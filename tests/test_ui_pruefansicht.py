@@ -370,3 +370,39 @@ class TestUebersetzung:
             and not re.search(r"\d", t)
         )
         assert fehlend == []
+
+
+class TestAngenommeneWerkstoffwerte:
+    """Datenblatt-Modus: Der Bericht nennt die angenommenen, nicht gemessenen Werkstoffwerte."""
+
+    def _bericht(self, **werkstoff) -> Bericht:
+        a = aufgabe()
+        material = Werkstoffprofil(
+            name="PLA",
+            steifigkeit=PLA,
+            festigkeit=FEST,
+            dichte_t_mm3=1.24e-9,
+            **werkstoff,
+        )
+        from dataclasses import replace
+
+        return pruefansicht(replace(a, material=material), warnungen=())
+
+    def _zeile(self, bericht: Bericht, name: str):
+        abschnitt = next(x for x in bericht.abschnitte if x.titel == "Werkstoff")
+        return next((z for z in abschnitt.zeilen if z.name == name), None)
+
+    def test_ohne_annahmen_steht_dort_keine(self):
+        zeile = self._zeile(self._bericht(), "Angenommene Werte")
+        assert zeile is not None and "keine" in zeile.wert
+
+    def test_sie_werden_namentlich_genannt(self):
+        bericht = self._bericht(angenommen=("nu12", "G13_MPa", "S_MPa"))
+        zeile = self._zeile(bericht, "Angenommene Werte")
+        assert "nu12" in zeile.wert and "G13_MPa" in zeile.wert and "S_MPa" in zeile.wert
+
+    def test_der_hinweis_sagt_was_das_fuer_das_ergebnis_heisst(self):
+        bericht = self._bericht(angenommen=("S_MPa",))
+        zeile = self._zeile(bericht, "Angenommene Werte")
+        assert "Entwurfsrechnung" in zeile.anmerkung
+        assert "Festigkeitsnachweis" in zeile.anmerkung

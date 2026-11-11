@@ -21,13 +21,16 @@ from __future__ import annotations
 
 from PySide6 import QtWidgets
 
-from strukturoptimierer.material.klassen import KLASSEN, ergaenze, herkunft, klasse_von
+from strukturoptimierer.material.klassen import KLASSEN, NICHT_IM_DATENBLATT, klasse_von
 from strukturoptimierer.material.profil import Werkstoffprofil
-from strukturoptimierer.material.schaetzung import schaetze_fehlende, schaetzung_herkunft
+from strukturoptimierer.material.schaetzung import schaetzung_herkunft
 from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui.materialwerte import (
+    DATENBLATT_FELDER,
     DATENQUALITAET,
+    EXPERTENFELDER,
     FELDER,
+    datenblattwerte_aus_profil,
     profil_aus_werten,
     werte_aus_profil,
 )
@@ -56,10 +59,28 @@ class MaterialDialog(QtWidgets.QDialog):
         anordnung = QtWidgets.QVBoxLayout(self)
         anordnung.addWidget(self._kopfzeile())
 
+        # **Datenblatt-Modus.** Normal: Dichte, E1, E3, Xt, Zt (und weitere Datenblattwerte) werden
+        # eingegeben; die sechs Werte, die kein Datenblatt nennt, sind angenommen und folgen daraus.
+        # Experten-Modus: auch sie sind Eingaben (gemessene Werte). Siehe `material/schaetzung.py`.
+        self._experte = QtWidgets.QCheckBox(
+            uebersetze("Experten-Modus (gemessene Werte eintragen)")
+        )
+        self._experte.setToolTip(
+            uebersetze(
+                "Aus: Nur die Datenblattwerte werden eingegeben; nu12, nu13, G13, Xc, Zc und S "
+                "sind angenommen und folgen daraus. An: auch diese Werte (und die Streuungen) "
+                "sind Eingaben, etwa aus eigenen Messungen."
+            )
+        )
+        self._experte.setChecked(len(profil.angenommen) < len(NICHT_IM_DATENBLATT))
+        anordnung.addWidget(self._experte)
+
         maske = QtWidgets.QFormLayout()
+        experten_maske = QtWidgets.QFormLayout()
         self._felder: dict[str, QtWidgets.QDoubleSpinBox | EinheitenFeld] = {}
         werte = werte_aus_profil(profil)
         for feld in FELDER:
+            ziel = experten_maske if feld.schluessel in EXPERTENFELDER else maske
             if feld.einheit == " MPa":
                 # **Nur die Felder in MPa werden umgestellt.** Dichte (g/cm^3),
                 # Prozent und dimensionslose Zahlen bleiben, wie sie sind: Die
@@ -78,7 +99,7 @@ class MaterialDialog(QtWidgets.QDialog):
                 if feld.hinweis:
                     kasten.setToolTip(uebersetze(feld.hinweis))
                 self._felder[feld.schluessel] = kasten
-                maske.addRow(uebersetze(feld.name), kasten)
+                ziel.addRow(uebersetze(feld.name), kasten)
                 continue
             kasten = QtWidgets.QDoubleSpinBox()
             kasten.setSuffix(feld.einheit)
@@ -95,7 +116,36 @@ class MaterialDialog(QtWidgets.QDialog):
             if feld.hinweis:
                 kasten.setToolTip(uebersetze(feld.hinweis))
             self._felder[feld.schluessel] = kasten
-            maske.addRow(uebersetze(feld.name), kasten)
+            ziel.addRow(uebersetze(feld.name), kasten)
+
+        # Die weiteren Datenblattwerte: freiwillig, ohne Rechenwirkung; null heißt "nicht
+        # angegeben".
+        datenblatt_maske = QtWidgets.QFormLayout()
+        self._datenblatt: dict[str, QtWidgets.QDoubleSpinBox | EinheitenFeld] = {}
+        vorhanden = datenblattwerte_aus_profil(profil)
+        for feld in DATENBLATT_FELDER:
+            wert = vorhanden[feld.schluessel] or 0.0
+            if feld.einheit == " MPa":
+                kasten = EinheitenFeld(
+                    "spannung",
+                    einheiten.einheit("spannung"),
+                    10.0**-feld.stellen,
+                    0.0,
+                    max(feld.gross, wert),
+                )
+                kasten.setze_intern(wert)
+            else:
+                kasten = QtWidgets.QDoubleSpinBox()
+                kasten.setSuffix(feld.einheit)
+                kasten.setDecimals(feld.stellen)
+                kasten.setKeyboardTracking(False)
+                kasten.setRange(0.0, max(feld.gross, wert))
+                kasten.setValue(wert)
+            kasten.setSpecialValueText("–")
+            if feld.hinweis:
+                kasten.setToolTip(uebersetze(feld.hinweis))
+            self._datenblatt[feld.schluessel] = kasten
+            datenblatt_maske.addRow(uebersetze(feld.name), kasten)
 
         self._qualitaet = QtWidgets.QComboBox()
         for stufe, text in sorted(DATENQUALITAET.items()):
@@ -138,16 +188,7 @@ class MaterialDialog(QtWidgets.QDialog):
         )
         self._knopf_z.clicked.connect(self._z_ableiten)
         waehler.addWidget(self._knopf_z)
-        self._knopf_ansetzen = QtWidgets.QPushButton(uebersetze("Fehlende ansetzen"))
-        self._knopf_ansetzen.setToolTip(
-            uebersetze(
-                "Setzt nu12, nu13, G13, Xc, Zc und S aus der Klasse an -- "
-                "aus den eingetragenen Werten für E3, Xt und Zt."
-            )
-        )
-        self._knopf_ansetzen.clicked.connect(self._fehlende_ansetzen)
-        waehler.addWidget(self._knopf_ansetzen)
-        maske.addRow(uebersetze("Materialklasse"), waehler)
+        maske.addRow(uebersetze("Z-Verhältnisse aus Klasse"), waehler)
 
         self._probenprofil = QtWidgets.QLineEdit(profil.probenprofil)
         # Ein langer Text scrollt sonst ans Ende und zeigt seinen Schluss.
@@ -157,7 +198,22 @@ class MaterialDialog(QtWidgets.QDialog):
         )
         maske.addRow(uebersetze("Probenprofil"), self._probenprofil)
 
-        anordnung.addLayout(maske)
+        gruppe_daten = QtWidgets.QGroupBox(uebersetze("Datenblattwerte"))
+        gruppe_daten.setLayout(maske)
+        anordnung.addWidget(gruppe_daten)
+        gruppe_weitere = QtWidgets.QGroupBox(
+            uebersetze("Weitere Datenblattwerte (ohne Rechenwirkung)")
+        )
+        gruppe_weitere.setLayout(datenblatt_maske)
+        anordnung.addWidget(gruppe_weitere)
+        self._gruppe_experte = QtWidgets.QGroupBox(uebersetze("Angenommene Werte"))
+        self._gruppe_experte.setLayout(experten_maske)
+        anordnung.addWidget(self._gruppe_experte)
+
+        self._experte.toggled.connect(self._experte_umgeschaltet)
+        for schluessel in ("E1_MPa", "E3_MPa", "Xt_MPa", "Zt_MPa"):
+            self._felder[schluessel].valueChanged.connect(self._schaetzung_nachziehen)
+        self._experten_bedienbar()
 
         self._hinweis = QtWidgets.QLabel("")
         self._hinweis.setWordWrap(True)
@@ -233,83 +289,79 @@ class MaterialDialog(QtWidgets.QDialog):
         feld.setRange(min(feld.minimum(), wert), max(feld.maximum(), wert))
         feld.setValue(float(wert))
 
-    def _fehlende_ansetzen(self) -> None:
-        """Die sechs Werte aus der Klasse in die Felder schreiben.
+    # ------------------------------------------------------------------ #
+    # Normaler Modus und Experten-Modus
+    # ------------------------------------------------------------------ #
 
-        **In die Felder, nicht an ihnen vorbei.** Der Nutzer sieht
-        danach, was angesetzt wurde, und kann jede Zahl noch ändern --
-        ein Wert, der erst beim Rechnen entsteht, wäre der stille
-        Vorgabewert, den die Projektregeln verbieten.
-        """
-        if self._klasse.currentData() is None:
-            self._ansetzen_ohne_klasse()
-            return
-        klasse = self._klasse_oder_meldung()
-        if klasse is None:
-            return
-        werte = self.werte()
+    def _experten_bedienbar(self) -> None:
+        """Im Experten-Modus sind die angenommenen Werte Eingaben, sonst nur Anzeige."""
+        an = self._experte.isChecked()
+        for schluessel in EXPERTENFELDER:
+            self._felder[schluessel].setEnabled(an)
+        self._gruppe_experte.setTitle(
+            uebersetze("Werte aus Messung (Experten-Modus)")
+            if an
+            else uebersetze("Angenommene Werte (aus den Datenblattwerten geschätzt)")
+        )
+
+    def _normale_werte(self) -> dict[str, float] | None:
+        """Die Werte der Maske, wie der normale Modus sie ergibt; `None`, wenn nicht schätzbar."""
         try:
-            angesetzt = ergaenze(
-                klasse,
-                E3_MPa=werte["E3_MPa"],
-                Xt_MPa=werte["Xt_MPa"],
-                Zt_MPa=werte["Zt_MPa"],
+            normal = profil_aus_werten(self._vorlage, self.werte(), experte=False)
+        except (KeyError, ValueError):
+            return None
+        return werte_aus_profil(normal)
+
+    def _schaetzung_nachziehen(self, *_args) -> None:
+        """Im normalen Modus zeigen die angenommenen Felder, was aus den Datenblattwerten folgt."""
+        if self._experte.isChecked():
+            return
+        self._expertenfelder_setzen(self._normale_werte())
+
+    def _expertenfelder_setzen(self, werte: dict[str, float] | None) -> None:
+        if werte is None:
+            return
+        for schluessel in EXPERTENFELDER:
+            self._setze(schluessel, werte[schluessel])
+
+    def _expertenwerte_weichen_ab(self) -> bool:
+        """Stehen im Experten-Feld Werte, die der normale Modus anders hätte?"""
+        normal = self._normale_werte()
+        if normal is None:
+            return False
+        jetzt = self.werte()
+        stellen = {f.schluessel: f.stellen for f in FELDER}
+        return any(
+            round(jetzt[k], stellen[k]) != round(normal[k], stellen[k]) for k in EXPERTENFELDER
+        )
+
+    def _experte_umgeschaltet(self, an: bool) -> None:
+        if not an and self._expertenwerte_weichen_ab():
+            antwort = QtWidgets.QMessageBox.question(
+                self,
+                uebersetze("Material"),
+                uebersetze(
+                    "Im normalen Modus sind nu12, nu13, G13, Xc, Zc, S und die Streuungen "
+                    "angenommen. Die Werte, die du im Experten-Modus eingetragen hast, gehen "
+                    "dabei verloren. Trotzdem wechseln?"
+                ),
             )
-        except ValueError as fehler:
-            QtWidgets.QMessageBox.warning(self, uebersetze("Material"), str(fehler))
-            return
+            if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+                self._experte.blockSignals(True)
+                self._experte.setChecked(True)
+                self._experte.blockSignals(False)
+                return
+        if not an:
+            self._expertenfelder_setzen(self._normale_werte())
+        self._experten_bedienbar()
 
-        for schluessel, wert in angesetzt.items():
-            self._setze(schluessel, wert)
-
-        # Die Herkunft gehoert dazu -- aber ein vorhandener Text des
-        # Nutzers wird nicht ueberschrieben.
-        if not self._probenprofil.text().strip():
-            self._probenprofil.setText(herkunft(klasse, "dem Datenblatt"))
-        self._hinweis.setText(
-            uebersetze("Angesetzt aus der Klasse")
-            + f" {klasse.name}: "
-            + ", ".join(sorted(angesetzt))
-        )
-
-    def _ansetzen_ohne_klasse(self) -> None:
-        """Ohne Klasse (Fasertypen, eigene Werkstoffe): Schaetzung aus E1, E3, Xt, Zt.
-
-        Es gibt fuer Faserwerkstoffe keine Klasse -- Glas und Carbon unterscheiden sich, und die
-        Matrix wechselt. Die Werte sind Annahmen und nicht als konservativ belegt; deshalb fragt
-        der Dialog **vorher** und schreibt sie danach sichtbar in die Felder.
-        """
-        QMB = QtWidgets.QMessageBox
-        werte = self.werte()
-        try:
-            geschaetzt = schaetze_fehlende(
-                E1_MPa=werte["E1_MPa"],
-                E3_MPa=werte["E3_MPa"],
-                Xt_MPa=werte["Xt_MPa"],
-                Zt_MPa=werte["Zt_MPa"],
-            )
-        except ValueError as fehler:
-            QMB.warning(self, uebersetze("Material"), str(fehler))
-            return
-        antwort = QMB.question(
-            self,
-            uebersetze("Material"),
-            uebersetze(
-                "Ohne Materialklasse werden nu12, nu13, G13, Xc, Zc und S aus E1, E3, Xt und Zt "
-                "geschätzt (Quellen im Probenprofil). Das sind Annahmen, keine Messwerte und nicht "
-                "als konservativ belegt; das Ergebnis ist eine Entwurfsrechnung ohne messtechnisch "
-                "abgesicherten Festigkeitsnachweis. Ansetzen?"
-            ),
-        )
-        if antwort != QMB.StandardButton.Yes:
-            return
-        for schluessel, wert in geschaetzt.items():
-            self._setze(schluessel, wert)
-        if not self._probenprofil.text().strip():
-            self._probenprofil.setText(schaetzung_herkunft("dem Datenblatt"))
-        self._hinweis.setText(
-            uebersetze("Als Annahme geschätzt, ohne Klasse") + ": " + ", ".join(sorted(geschaetzt))
-        )
+    def datenblattwerte(self) -> dict[str, float | None]:
+        """Die weiteren Datenblattwerte der Maske; `None`, wo das Feld leer (null) ist."""
+        ergebnis: dict[str, float | None] = {}
+        for schluessel, kasten in self._datenblatt.items():
+            wert = kasten.intern() if isinstance(kasten, EinheitenFeld) else kasten.value()
+            ergebnis[schluessel] = None if wert == 0.0 else float(wert)
+        return ergebnis
 
     def werte(self) -> dict[str, float]:
         """Was gerade in den Feldern steht."""
@@ -327,13 +379,20 @@ class MaterialDialog(QtWidgets.QDialog):
         der Nutzer muesste raten, welcher Wert gemeint war.
         """
         try:
+            probenprofil = self._probenprofil.text()
+            if not self._experte.isChecked() and not probenprofil.strip():
+                # Die Herkunft gehört dazu: Sonst stünden im Bericht elf Zahlen, von denen sechs
+                # angenommen sind, und keine sagte es.
+                probenprofil = schaetzung_herkunft("dem Datenblatt")
             self.profil = profil_aus_werten(
                 self._vorlage,
                 self.werte(),
                 datenqualitaet=self._qualitaet.currentData(),
-                probenprofil=self._probenprofil.text(),
+                probenprofil=probenprofil,
                 hersteller=self._hersteller.text(),
                 klasse=self._klasse.currentData() or "",
+                datenblatt=self.datenblattwerte(),
+                experte=self._experte.isChecked(),
             )
         except (KeyError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, "Material", str(fehler))
