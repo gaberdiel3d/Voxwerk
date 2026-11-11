@@ -9443,8 +9443,11 @@ bestand das Bauteil aus 2 losen Teilen, das System war singulär ("Residuum 3,5e
 Lauf, der nach 10 Iterationen abgebrochen ist, ist kein Normalfall; der Befund zeigt aber, dass eine
 Zusammenhangsprüfung vor dem Lösen (Diotopo hat sie: "Checking supports on the solid part") den Rückfall sparen
 würde. **Offen, nicht untersucht:** ob das bei einem ausgerechneten Lauf vorkommt.
-Außerdem 2 × 23 s für das Einlesen des STEP-Körpers (`cad_koerper.lies_step_koerper`), 49 s Brückenprüfung, 5,7 s
-Nichtnullmuster.
+Außerdem 23 s für das Einlesen des STEP-Körpers für die exakten Zonen (`cad_koerper.lies_step_koerper`, ein Aufruf in
+`projekt.py`) und weitere 23 s für `cad_koerper.volumen` (Volumen des Schnitts aus Zone und CAD-Körper, Boolesche
+Operation in OpenCASCADE), 49 s Brückenprüfung, 5,7 s Nichtnullmuster. **Berichtigung:** Eine frühere Fassung dieses
+Abschnitts sprach von zweimaligem Einlesen; das stimmt nicht, der zweite Posten ist die Volumenberechnung. Die
+Zuordnung stammt aus dem Profil; bei C-Aufrufen und Threads ist die Zeit nicht sicher einer Funktion zugeordnet.
 
 **Schlussfolgerung.**
 
