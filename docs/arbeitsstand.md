@@ -9411,3 +9411,49 @@ Tests: `test_netz_vergroebern.py` (7 neue), `test_orientation.py`, `test_ui_prue
 **Fehler beim Bauen, von den Tests gefunden:** (1) `tempfile` fehlte in `projekt.py`, das Ablegen scheiterte leise (der Test sah es); (2) Der Testkörper erreicht nach drei Iterationen die Kraftfläche nicht, der echte Nachweis läuft dort nicht; der Laufweg ist deshalb mit einem Ersatz für den Nachweis getestet, die echte Rechnung an einem Balken (`TestImNachweis`).
 
 **[A], offen:** `SKALA_QUANTIL` = 0,999 und `NAECHSTE_TETRAEDER` = 4 sind gewählt, nicht gemessen. Die zweite Nachweisrechnung (Original) verdoppelt die Zeit des Nachweises; bei 1 mm Voxel bei „Test 1" etwa +15 Minuten bei 56 Minuten Laufzeit (nicht gemessen, nur aus dem Nachweis von 870 s geschätzt). Spitzen an Lasteinleitung und Lagern bleiben Randeffekte der Randbedingungen. Von Mises ist bei orthotropem Material keine Festigkeitsaussage. Die Ansicht „Original" zeigt bei fehlendem Netzfeld weiter die Voxelwerte.
+
+
+## Profilmessung einer Iteration (11.11.2026)
+
+Anlass: Der Nutzer fragte, ob Mehrkern und Grafikkarte (OpenCL) wie bei Diotopo bei uns nutzbar wären. Regel: zuerst
+messen. Messung mit `cProfile` (`-m cProfile -m strukturoptimierer rechne ...`).
+
+**Aufbau.** `examples/test1_kragarm.yaml` (Test 1, Voxel 2 mm, PLA), 78 × 40 × 15 = 46 800 Elemente, 154 146 freie
+Freiheitsgrade, 10 Iterationen (`--iterationen 10 --kein-nachweis --keine-nachrechnung`). Rechner: Ryzen 5 3600
+(6 Kerne, 12 Threads), 24 GB, Radeon RX 5700. Die Zeiten enthalten den Mehraufwand des Profilers.
+
+**Gemessen.**
+
+- **Optimierungsschleife:** 20,1 s für 10 Iterationen, **1,9 s je Iteration** (erste 2,2 s, dann 1,8 bis 2,1 s), das
+  sind etwa 41 µs je Element und Iteration. Zum Vergleich dasselbe in einer fremden Software (Diotopo 1.0, nur
+  CPU, Kragbalken, 34 560 Elemente): 1,06 s je Iteration, 31 µs je Element. Die Aufgaben sind nicht gleich (unser
+  Lauf enthält Festigkeitsterm, Druckregeln, Anisotropie), die Größenordnung aber ja.
+- **Anteil in der Schleife** (11 Auswertungen, 19,4 s): Zustandsrechnung (FE-Lösung) 12,8 s (66 %),
+  Festigkeitsterm 3,2 s (17 %), der Rest (Filter, Projektion, Druckregeln) 3,4 s (17 %).
+- **Matrix-Vektor-Produkt auf 4 Threads** (`fem/parallel.py`): 13,9 s kumuliert im ganzen Lauf, bekannt
+  bandbreitenbegrenzt (Arbeitsstand: 1,8-fach).
+- **Aufbau des Mehrgitters je Lösung** (`faktorisieren`, `baue_hierarchie`, Galerkin-Grobmatrizen): 10,7 s
+  in 15 Aufrufen (0,7 s je Aufruf), einkernig. Das ist der größte Einzelposten der Schleife, den man
+  prüfen sollte (Wiederverwendung der Hierarchie über mehrere Iterationen). **Nicht gemessen:** ob das
+  die Konvergenz verschlechtert.
+
+**Auffällig (kein Teil der Schleife).** Von 11 Minuten Gesamtlaufzeit entfielen **547 s auf den Rückfall des
+AMG-Lösers** in der Spannungsansicht (`mehrgitter.py::_rueckfall`, danach direktes Lösen): Nach 10 Iterationen
+bestand das Bauteil aus 2 losen Teilen, das System war singulär ("Residuum 3,5e-3 nach 2000 Iterationen"). Ein
+Lauf, der nach 10 Iterationen abgebrochen ist, ist kein Normalfall; der Befund zeigt aber, dass eine
+Zusammenhangsprüfung vor dem Lösen (Diotopo hat sie: "Checking supports on the solid part") den Rückfall sparen
+würde. **Offen, nicht untersucht:** ob das bei einem ausgerechneten Lauf vorkommt.
+Außerdem 2 × 23 s für das Einlesen des STEP-Körpers (`cad_koerper.lies_step_koerper`), 49 s Brückenprüfung, 5,7 s
+Nichtnullmuster.
+
+**Schlussfolgerung.**
+
+- **Mehrkern:** Der Kern der Schleife ist schon nahe an Diotopo. Das Produkt läuft bereits auf 4 Threads, und
+  mehr bringt nach früherer Messung nichts (Bandbreite). Der größte noch einkernige Posten ist der Aufbau des
+  Mehrgitters (0,7 s je Lösung), nicht das Produkt.
+- **Grafikkarte:** Der Gewinn hängt am Glätter und den Mehrgitter-Vektoren auf der Karte und ist unter 8 GB
+  Kartenspeicher begrenzt (Test 1 bei 1 mm: 23 GB). Nicht gemessen, kein Prototyp; würde `pyopencl`
+  verlangen (neue Abhängigkeit, Lizenzprüfung und Rückfrage). **Nicht empfohlen, solange die Schleife bei
+  rund 2 s je Iteration und 47 000 Elementen liegt.**
+- **Annahmen [A]:** Die Aussage über die Wiederverwendung der Hierarchie ist ungemessen. Die Aussage über die
+  Grafikkarte ist eine Einschätzung ohne Messung.
