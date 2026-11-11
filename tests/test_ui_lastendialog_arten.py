@@ -434,3 +434,33 @@ class TestFederlagerImDialog:
             assert len(dialog.konfiguration.federn) == 1
         finally:
             dialog.close()
+
+
+class TestSymmetrieImDialog:
+    @staticmethod
+    def _konfig():
+        from strukturoptimierer.config.lesen import SymmetrieAngabe
+
+        e = SymmetrieAngabe(
+            name="mitte", punkt_mm=np.array([0.0, 10.0, 0.0]), normale=np.array([0, 1, 0])
+        )
+        return konfiguration(symmetrie=(e,))
+
+    def test_die_zeile_bleibt_beim_ok_erhalten(self, anwendung):
+        dialog = _dialog(anwendung, self._konfig())
+        try:
+            dialog._annehmen()
+            assert len(dialog.konfiguration.symmetrie) == 1
+        finally:
+            dialog.close()
+
+    def test_loeschen_nimmt_die_ebene_heraus(self, anwendung):
+        dialog = _dialog(anwendung, self._konfig())
+        try:
+            nummer = next(i for i, z in enumerate(dialog._zeilen) if z.art == "symmetrie")
+            dialog.tabelle.selectRow(nummer)
+            dialog.loesche_ausgewaehlte()
+            dialog._annehmen()
+            assert dialog.konfiguration.symmetrie == ()
+        finally:
+            dialog.close()

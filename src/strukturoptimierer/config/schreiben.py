@@ -60,6 +60,7 @@ REIHENFOLGE = (
     "ziel",
     "lager",
     "federn",
+    "symmetrie",
     "kraefte",
     "geschuetzt",
     "schwerkraft",
@@ -174,6 +175,14 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
                 "steifigkeit_N_mm": _zahl(f.steifigkeit_N_mm),
             }
             for f in konfiguration.federn
+        ]
+    if konfiguration.symmetrie:
+        ergebnis["symmetrie"] = [
+            {
+                "name": s.name,
+                "ebene": {"punkt_mm": _zahl(s.punkt_mm), "normale": _zahl(s.normale)},
+            }
+            for s in konfiguration.symmetrie
         ]
     sw = konfiguration.schwerkraft
     if sw is not None:

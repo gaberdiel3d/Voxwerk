@@ -753,6 +753,7 @@ KATALOG: dict[str, str] = {
     "kleinster Durchmesser XY": "smallest diameter in XY",
     "kraft": "force",
     "feder": "spring support",
+    "symmetrie": "symmetry",
     "lager": "support",
     "leere Elemente": "empty elements",
     "meist die schwache Richtung": "usually the weak direction",

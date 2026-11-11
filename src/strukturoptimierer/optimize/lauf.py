@@ -43,6 +43,7 @@ from strukturoptimierer.design.stufen import (
     Zonenmaske,
     r_xy_der_aufgabe,
 )
+from strukturoptimierer.design.symmetrie import Symmetriestufe, spiegelpartner
 from strukturoptimierer.fem.loeser import SUCHTOLERANZ, Warmstart
 from strukturoptimierer.fem.operator import FEOperator
 from strukturoptimierer.manufacturing import Ueberhangfilter
@@ -135,7 +136,13 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     """
     r_xy = r_xy_der_aufgabe(aufgabe.drucker, aufgabe.gitter.h_mm)
     anfang = Konstanten().beta_start if beta_start is None else beta_start
+    # Die Symmetrie steht ganz vorn: Sie mittelt die Variablen selbst (linear, volumentreu), alles
+    # danach sieht einen symmetrischen Entwurf. Das Volumen bleibt "vorletzte Stufe".
+    symmetrie = tuple(
+        Symmetriestufe(aufgabe.gitter, aufgabe.zonen, e.achse, e.lage_mm) for e in aufgabe.symmetrie
+    )
     vorn = (
+        *symmetrie,
         Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy),
         HeavisideProjektion(beta=anfang),
     )
@@ -178,8 +185,13 @@ def lastschutz_der_aufgabe(aufgabe: Aufgabe) -> np.ndarray:
     mengen = [m for m in mengen if m.size]
     if not mengen:
         return np.zeros(0, dtype=np.int64)
-    an_lastknoten = lasteinleitungszone(aufgabe.gitter, mengen, lagen=0)
-    return np.flatnonzero(an_lastknoten & aufgabe.zonen.aktiv).astype(np.int64)
+    an_lastknoten = lasteinleitungszone(aufgabe.gitter, mengen, lagen=0) & aufgabe.zonen.aktiv
+    # Bei Symmetrie gilt der Schutz auch fuer die Spiegelbilder: Sonst waere die Ausnahme vom
+    # Ueberhangfilter einseitig und der gefilterte Entwurf nicht mehr symmetrisch.
+    for ebene in aufgabe.symmetrie:
+        partner, _ = spiegelpartner(aufgabe.gitter, aufgabe.zonen, ebene.achse, ebene.lage_mm)
+        an_lastknoten = an_lastknoten | an_lastknoten[partner]
+    return np.flatnonzero(an_lastknoten).astype(np.int64)
 
 
 def baue_festigkeitsbedingungen(aufgabe: Aufgabe) -> list[Festigkeitsbedingung]:

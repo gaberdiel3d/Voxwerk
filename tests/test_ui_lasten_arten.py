@@ -340,3 +340,38 @@ class TestFederlagerInDerListe:
         k = self._mit_feder()
         zeilen = [z for z in zeilen_aus(k) if z.art != "lager"]
         assert uebernimm(k, zeilen).lager == ()
+
+
+class TestSymmetrieInDerListe:
+    """Symmetrieebenen stehen als Zeilen in der Liste, sonst ginge eine Ebene beim OK verloren."""
+
+    @staticmethod
+    def _mit_ebene(name="mitte", **felder):
+        from strukturoptimierer.config.lesen import SymmetrieAngabe
+
+        e = SymmetrieAngabe(
+            name=name, punkt_mm=np.array([0.0, 10.0, 0.0]), normale=np.array([0, 1, 0])
+        )
+        return konfiguration(symmetrie=(e,), **felder)
+
+    def test_die_zeile_ist_da(self):
+        zeilen = [z for z in zeilen_aus(self._mit_ebene()) if z.art == "symmetrie"]
+        assert len(zeilen) == 1 and zeilen[0].name == "mitte"
+        assert "Normale" in zeilen[0].beschreibung
+
+    def test_der_rundweg_aendert_nichts(self):
+        k = self._mit_ebene()
+        neu = uebernimm(k, zeilen_aus(k))
+        assert len(neu.symmetrie) == 1
+        assert np.array_equal(neu.symmetrie[0].punkt_mm, k.symmetrie[0].punkt_mm)
+
+    def test_loeschen_entfernt_die_ebene(self):
+        k = self._mit_ebene()
+        zeilen = [z for z in zeilen_aus(k) if z.art != "symmetrie"]
+        assert uebernimm(k, zeilen).symmetrie == ()
+
+    def test_umbenennen(self):
+        k = self._mit_ebene()
+        zeilen = zeilen_aus(k)
+        next(z for z in zeilen if z.art == "symmetrie").name = "neu"
+        assert uebernimm(k, zeilen).symmetrie[0].name == "neu"

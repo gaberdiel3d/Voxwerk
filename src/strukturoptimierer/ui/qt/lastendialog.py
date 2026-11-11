@@ -167,6 +167,10 @@ class LastenDialog(QtWidgets.QDialog):
                     uebersetze(OFFSET_BEDEUTUNG.get(zeile.quelle.auswahl.art, "Offset"))
                 )
                 self.tabelle.setCellWidget(nummer, OFFSET, feld)
+        elif zeile.ist_symmetrie:
+            # Nur Name und Beschreibung; die Ebene ändert man durch neu Anlegen.
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, RICHTUNGEN, OFFSET):
+                self._leer(nummer, spalte)
         elif zeile.ist_feder:
             # Drei Steifigkeiten in den Spalten der Kraft; Null heißt: in der Richtung keine Feder.
             for spalte in (2, DRUCK, TORSION, RICHTUNGEN, OFFSET):
@@ -334,6 +338,8 @@ class LastenDialog(QtWidgets.QDialog):
                 kasten = self.tabelle.cellWidget(nummer, OFFSET)
                 if kasten is not None:
                     zeile.offset_mm = kasten.intern()
+                continue
+            if zeile.ist_symmetrie:
                 continue
             if zeile.ist_feder:
                 zeile.steifigkeit_N_mm = np.array(

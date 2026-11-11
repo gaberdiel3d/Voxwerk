@@ -70,6 +70,7 @@ FELDER_OBEN = (
     "ziel",
     "lager",
     "federn",
+    "symmetrie",
     "kraefte",
     "geschuetzt",
     "schwerkraft",
@@ -95,6 +96,7 @@ FELDER_ZIEL = ("gewichtsreduktion",)
 FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
 FELDER_LAGER = ("name", "auswahl", "richtungen")
 FELDER_FEDER = ("name", "auswahl", "steifigkeit_N_mm")
+FELDER_SYMMETRIE = ("name", "ebene")
 RICHTUNGEN = ("x", "y", "z")
 FELDER_KRAFT = (
     "name",
@@ -389,6 +391,27 @@ class FederAngabe:
 
 
 @dataclass(frozen=True)
+class SymmetrieAngabe:
+    """Eine Symmetrieebene des Entwurfs: Punkt und Normale in CAD-Koordinaten."""
+
+    name: str
+    punkt_mm: np.ndarray
+    normale: np.ndarray
+
+    def __post_init__(self) -> None:
+        punkt = np.asarray(self.punkt_mm, dtype=np.float64)
+        normale = np.asarray(self.normale, dtype=np.float64)
+        laenge = float(np.linalg.norm(normale))
+        if laenge < 1e-12:
+            raise ValueError(
+                f"Die Normale der Symmetrieebene '{self.name}' hat die Länge null; sie braucht "
+                "eine Richtung."
+            )
+        object.__setattr__(self, "punkt_mm", punkt)
+        object.__setattr__(self, "normale", normale / laenge)
+
+
+@dataclass(frozen=True)
 class KraftAngabe:
     """Eine Last auf einer Auswahl, einem Lastfall zugeordnet."""
 
@@ -470,6 +493,7 @@ class Konfiguration:
     experte: dict[str, Any] = field(default_factory=dict)
     schwerkraft: SchwerkraftAngabe | None = None
     federn: tuple[FederAngabe, ...] = ()
+    symmetrie: tuple[SymmetrieAngabe, ...] = ()
     warnungen: tuple[str, ...] = ()
     quelle: Path | None = None
     material_quelle: Path | None = None
@@ -764,6 +788,32 @@ def _lies_federn(daten: dict[str, Any], wo: str) -> tuple[FederAngabe, ...]:
     return tuple(federn)
 
 
+def _lies_symmetrie(daten: dict[str, Any], wo: str) -> tuple[SymmetrieAngabe, ...]:
+    """Der Abschnitt `symmetrie`; fehlt er, gibt es keine.
+
+    Raises:
+        ValueError: bei fehlender Ebene, Normale der Länge null und doppelten Namen.
+    """
+    ebenen: list[SymmetrieAngabe] = []
+    for i, eintrag in enumerate(daten.get("symmetrie") or []):
+        stelle = f"{wo}, Symmetrie {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_SYMMETRIE, stelle)
+        name = name_von(eintrag, stelle)
+        ebene = abschnitt(eintrag, "ebene", f"{stelle} ('{name}')")
+        pruefe_felder(ebene, FELDER_EBENE, f"{stelle} ('{name}'), 'ebene'")
+        ebenen.append(
+            SymmetrieAngabe(
+                name=name,
+                punkt_mm=vektor(ebene, "punkt_mm", f"{stelle} ('{name}'), 'ebene'"),
+                normale=vektor(ebene, "normale", f"{stelle} ('{name}'), 'ebene'"),
+            )
+        )
+    pruefe_namen_eindeutig([x.name for x in ebenen], f"{wo}, 'symmetrie'")
+    return tuple(ebenen)
+
+
 def _lies_lasten(
     daten: dict[str, Any], wo: str
 ) -> tuple[tuple[LagerAngabe, ...], tuple[KraftAngabe, ...], tuple[GeschuetztAngabe, ...]]:
@@ -1032,6 +1082,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     ziel = _lies_ziel(abschnitt(daten, "ziel", wo), wo)
     lager, kraefte, geschuetzt = _lies_lasten(daten, wo)
     federn = _lies_federn(daten, wo)
+    symmetrie = _lies_symmetrie(daten, wo)
     if not lager and not federn:
         raise ValueError(
             f"In {wo} ist kein Lager angegeben. Ohne Lager ist das Gleichungssystem nicht lösbar "
@@ -1100,6 +1151,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         experte=experte,
         schwerkraft=schwerkraft,
         federn=federn,
+        symmetrie=symmetrie,
         warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),
         quelle=pfad,
         marker_einheit=marker_einheit,

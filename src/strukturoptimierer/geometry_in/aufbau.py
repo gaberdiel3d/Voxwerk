@@ -126,6 +126,59 @@ def _druckkraft(netz, system: Druckkoordinatensystem, auswahl, h_mm: float, anga
     return druck_resultierende(ecken[nah], angabe.druck_MPa)
 
 
+def _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):
+    """Die Symmetrieebenen im Druckkoordinatensystem, auf die Gitterebene gelegt.
+
+    Warnt, wenn eine Ebene dafür verschoben werden musste und wie viele aktive Elemente keinen
+    aktiven Spiegelpartner haben.
+
+    Raises:
+        ValueError: bei einer Ebene, deren Normale im Druckkoordinatensystem keine Achse ist, und
+            bei einer Ebene, die das Gitter nicht schneidet.
+    """
+    from strukturoptimierer.core.problem import Symmetrieebene
+    from strukturoptimierer.design.symmetrie import ACHSEN, Symmetriestufe
+
+    ebenen = []
+    for angabe in konfiguration.symmetrie:
+        n = system.richtung_hin(angabe.normale)
+        achse = int(np.argmax(np.abs(n)))
+        if abs(n[achse]) < 1.0 - 1e-6:
+            raise ValueError(
+                f"Die Symmetrieebene '{angabe.name}' steht im Druckkoordinatensystem schräg. Sie "
+                "braucht eine achsparallele Lage (die Normale in CAD muss auf eine Achse des "
+                "gedrehten Bauteils fallen, nicht schräg dazu)."
+            )
+        if achse == 2 and konfiguration.drucker.ueberhangfilter_aktiv:
+            raise ValueError(
+                f"Die Symmetrieebene '{angabe.name}' steht senkrecht zur Druckrichtung. Der "
+                "Überhangfilter macht den Entwurf nach oben druckbar, ein nach oben und unten "
+                "spiegelbildlicher Entwurf hätte auf einer Seite Überhänge: Beides zugleich geht "
+                "nicht. Wähle eine Ebene in x oder y, eine andere Bauteillage oder schalte den "
+                "Überhangfilter aus (Stützen im Druck)."
+            )
+        lage = float(system.punkt_hin(angabe.punkt_mm)[achse])
+        try:
+            stufe = Symmetriestufe(gitter, zonen, achse, lage)
+        except ValueError as fehler:
+            raise ValueError(f"Symmetrieebene '{angabe.name}': {fehler}") from fehler
+        verschoben = stufe.lage_gitter_mm - lage
+        if abs(verschoben) > 1e-6 * gitter.h_mm:
+            warnungen.append(
+                f"Symmetrie '{angabe.name}': Die Ebene liegt nicht auf dem Voxelgitter und wurde "
+                f"in der {ACHSEN[achse]}-Achse um {verschoben:+.3g} mm auf die nächste Gitterebene "
+                f"verschoben (höchstens eine Viertel-Voxelkante, hier {gitter.h_mm / 4:.3g} mm)."
+            )
+        if stufe.ohne_partner:
+            warnungen.append(
+                f"Symmetrie '{angabe.name}': {stufe.ohne_partner} von {stufe.n_aktiv} aktiven "
+                "Elementen haben keinen aktiven Spiegelpartner (Rand des Gitters, feste oder "
+                "leere Zone gegenüber); sie bleiben frei, der Entwurf ist dort nicht symmetrisch."
+            )
+        ebenen.append(Symmetrieebene(name=angabe.name, achse=achse, lage_mm=stufe.lage_gitter_mm))
+    return tuple(ebenen)
+
+
 def _federn_aus(
     konfiguration, system, gitter, zonen, gesperrte_dofs, gestuetzt: set[int], warnungen: list[str]
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -474,6 +527,7 @@ def baue_aufgabe(
     feder_dofs, feder_k = _federn_aus(
         konfiguration, system, gitter, zonen, gesperrte_dofs, gestuetzt, warnungen
     )
+    symmetrie = _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen)
     if not gesperrt and feder_dofs.size == 0:
         # Ohne diese Zeile meldete NumPy "need at least one array to
         # concatenate" -- eine Abbruchspur, die einem Nutzer nichts sagt.
@@ -585,6 +639,7 @@ def baue_aufgabe(
         warnungen=tuple(warnungen),
         feder_dofs=feder_dofs,
         feder_N_mm=feder_k,
+        symmetrie=symmetrie,
     )
     return Aufbau(
         aufgabe=aufgabe,

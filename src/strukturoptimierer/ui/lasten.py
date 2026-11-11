@@ -42,10 +42,11 @@ from strukturoptimierer.config.lesen import (
     KraftAngabe,
     LagerAngabe,
     SchwerkraftAngabe,
+    SymmetrieAngabe,
 )
 from strukturoptimierer.ui.zahlen import zahl as _zahl
 
-ARTEN: tuple[str, ...] = ("lager", "feder", "kraft", "geschuetzt")
+ARTEN: tuple[str, ...] = ("lager", "feder", "symmetrie", "kraft", "geschuetzt")
 
 OFFSET_BEDEUTUNG: dict[str, str] = {
     "hohlzylinder": "Wandstärke: außen minus innen",
@@ -75,7 +76,7 @@ class Zeile:
     art: str
     name: str
     beschreibung: str
-    quelle: LagerAngabe | FederAngabe | KraftAngabe | GeschuetztAngabe
+    quelle: LagerAngabe | FederAngabe | SymmetrieAngabe | KraftAngabe | GeschuetztAngabe
     lastfall: int | None = None
     kraft_N: np.ndarray | None = None
     moment_Nmm: np.ndarray | None = None
@@ -96,6 +97,10 @@ class Zeile:
     @property
     def ist_kraft(self) -> bool:
         return self.art == "kraft"
+
+    @property
+    def ist_symmetrie(self) -> bool:
+        return self.art == "symmetrie"
 
     @property
     def ist_feder(self) -> bool:
@@ -212,6 +217,22 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
     )
     liste.extend(
         Zeile(
+            art="symmetrie",
+            name=ebene.name,
+            beschreibung=(
+                "Ebene durch "
+                + "("
+                + ", ".join(_zahl(x, 1) for x in ebene.punkt_mm)
+                + "), Normale ("
+                + ", ".join(_zahl(x, 3) for x in ebene.normale)
+                + ")"
+            ),
+            quelle=ebene,
+        )
+        for ebene in konfiguration.symmetrie
+    )
+    liste.extend(
+        Zeile(
             art="kraft",
             name=kraft.name,
             beschreibung=beschreibe_auswahl(kraft.auswahl),
@@ -258,6 +279,7 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
     """
     lager: list[LagerAngabe] = []
     federn: list[FederAngabe] = []
+    ebenen: list[SymmetrieAngabe] = []
     kraefte: list[KraftAngabe] = []
     zonen: list[GeschuetztAngabe] = []
 
@@ -274,6 +296,10 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             if zeile.offset_mm is not None and alt is not None and zeile.offset_mm != alt:
                 auswahl = mit_offset(auswahl, zeile.offset_mm)
             zonen.append(replace(zeile.quelle, name=name, auswahl=auswahl))
+            continue
+
+        if zeile.ist_symmetrie:
+            ebenen.append(replace(zeile.quelle, name=name))
             continue
 
         if zeile.ist_feder:
@@ -295,6 +321,7 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
         kraefte.append(_kraft_aus_zeile(zeile, name))
 
     _pruefe_namen([x.name for x in lager] + [x.name for x in federn], "Lager und Federn")
+    _pruefe_namen([x.name for x in ebenen], "Symmetrieebenen")
     _pruefe_namen([x.name for x in kraefte], "Kräfte")
     _pruefe_namen([x.name for x in zonen], "geschützte Bereiche")
 
@@ -312,6 +339,7 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
         konfiguration,
         lager=tuple(lager),
         federn=tuple(federn),
+        symmetrie=tuple(ebenen),
         kraefte=tuple(kraefte),
         geschuetzt=tuple(zonen),
     )

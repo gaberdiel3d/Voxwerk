@@ -545,6 +545,19 @@ class Zielvorgabe:
 
 
 @dataclass(frozen=True)
+class Symmetrieebene:
+    """Eine Symmetrieebene des Entwurfs im Druckkoordinatensystem.
+
+    Sie steht senkrecht auf einer Achse (`achse` 0, 1, 2 für x, y, z) und liegt bei `lage_mm` auf
+    dieser Achse. Die Lage wird beim Bau der Stufe auf die nächste Gitterebene gelegt.
+    """
+
+    name: str
+    achse: int
+    lage_mm: float
+
+
+@dataclass(frozen=True)
 class Aufgabe:
     """Die vollstaendige, gepruefte Aufgabe im Druckkoordinatensystem.
 
@@ -562,6 +575,8 @@ class Aufgabe:
     warnungen: tuple[str, ...] = field(default=())
     feder_dofs: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
     """Freiheitsgrade mit einer Feder gegen die Einspannung (Federlager), aufsteigend."""
+    symmetrie: tuple[Symmetrieebene, ...] = field(default=())
+    """Symmetrieebenen des Entwurfs (höchstens eine je Achse)."""
     feder_N_mm: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
     """Federsteifigkeit je Freiheitsgrad von `feder_dofs`, in N/mm; die Summe je Richtung ist der
     Gesamtwert der Auswahl."""
@@ -614,6 +629,19 @@ class Aufgabe:
                     "ohnehin fest und die Feder wäre wirkungslos; ein Freiheitsgrad ist entweder "
                     "gesperrt oder gefedert."
                 )
+        for ebene in self.symmetrie:
+            if ebene.achse not in (0, 1, 2) or not math.isfinite(ebene.lage_mm):
+                raise ValueError(
+                    f"Die Symmetrieebene '{ebene.name}' ist unbrauchbar: Achse {ebene.achse} "
+                    f"(möglich 0, 1, 2), Lage {ebene.lage_mm} mm."
+                )
+        achsen = [e.achse for e in self.symmetrie]
+        if len(set(achsen)) != len(achsen):
+            raise ValueError(
+                "Zwei Symmetrieebenen stehen senkrecht auf derselben Achse. Je Achse ist eine "
+                "möglich; zwei Ebenen in verschiedenen Achsen ergeben die vierfache Symmetrie."
+            )
+        object.__setattr__(self, "symmetrie", tuple(self.symmetrie))
         object.__setattr__(self, "feder_dofs", _festschreiben(feder_dofs))
         object.__setattr__(self, "feder_N_mm", _festschreiben(feder_k))
         object.__setattr__(self, "gesperrte_dofs", _festschreiben(gesperrt))
