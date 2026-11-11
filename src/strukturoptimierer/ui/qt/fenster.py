@@ -198,6 +198,28 @@ Klick zum Markieren verschiebt nichts.
 """
 
 AUS = "aus"
+
+SYMMETRIE_HINWEISE: dict[str, tuple[str, str]] = {
+    "symmetrie.mitte": (
+        "Erste Fläche anklicken; danach die zweite. Die Symmetrieebene liegt genau dazwischen.",
+        "Erste Fläche gemerkt. Jetzt die zweite, parallele Fläche anklicken.",
+    ),
+    "symmetrie.senkrecht": (
+        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene steht senkrecht "
+        "in der Mitte der Linie.",
+        "Erster Punkt gemerkt. Jetzt den zweiten Punkt anklicken.",
+    ),
+    "symmetrie.linie": (
+        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene enthält die "
+        "Linie, der Drehwinkel wird danach gefragt.",
+        "Erster Punkt gemerkt. Jetzt den zweiten Punkt anklicken.",
+    ),
+}
+"""Je Symmetrie-Markierart: der Satz beim Einschalten und der nach dem ersten Klick."""
+
+SYMMETRIE_PUNKTMODI = ("symmetrie.senkrecht", "symmetrie.linie")
+"""Hier zählen Punkte, nicht Flächen: Die Fläche unter dem Zeiger wird nicht eingefärbt."""
+
 """Keine Markierart aktiv -- dann dreht und zoomt man nur."""
 
 HOVER_RUHE_MS = 90
@@ -286,6 +308,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._messpunkte: list = []
         # Was angeklickt wurde und noch nicht in der Datei steht.
         self._neue: list[tuple] = []
+        self._symmetrie_gemerkt: list[tuple[np.ndarray, np.ndarray]] = []
         # **Der Materialentwurf.** `None` heisst: Es gilt, was in der
         # Profildatei steht. Alles andere ist ein geaenderter, aber noch
         # **nicht geschriebener** Satz Werte. Gerechnet wird nie mit ihm
@@ -857,9 +880,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         neu = AUS if art == self._markierung else art
         self._markierung = neu
+        self._symmetrie_gemerkt = []
+        aktiv = neu if neu.startswith("symmetrie.") else f"markieren.{neu}"
         for kennung, knopf in self._knoepfe.items():
-            if kennung.startswith("markieren.") and knopf.isCheckable():
-                knopf.setChecked(kennung == f"markieren.{neu}")
+            if kennung.startswith(("markieren.", "symmetrie.")) and knopf.isCheckable():
+                knopf.setChecked(kennung == aktiv)
         if neu == AUS:
             from strukturoptimierer.ui.qt.szene import setze_farben_zurueck
 
@@ -867,10 +892,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._hoverflaeche = None
             self._zeige_markierungen()
             self.ansicht.render()
+        elif neu in SYMMETRIE_HINWEISE:
+            self.statusBar().showMessage(uebersetze(SYMMETRIE_HINWEISE[neu][0]))
         else:
             self.statusBar().showMessage(
                 uebersetze("Fläche im Bauteil anklicken. Gedreht wird mit dem Mausrad.")
             )
+
+    def _markiermodus_symmetrie_mitte(self) -> None:
+        self._setze_markierung("symmetrie.mitte")
+
+    def _markiermodus_symmetrie_senkrecht(self) -> None:
+        self._setze_markierung("symmetrie.senkrecht")
+
+    def _markiermodus_symmetrie_linie(self) -> None:
+        self._setze_markierung("symmetrie.linie")
 
     def _markiermodus_lager(self) -> None:
         self._setze_markierung("lager")
@@ -888,6 +924,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Startet die Wartezeit neu -- gerechnet wird erst in der Ruhe."""
         if self._markierung == AUS or self._system is None:
             return
+        if self._markierung in SYMMETRIE_PUNKTMODI:
+            return  # Punkte statt Flächen: Das Einfärben der Fläche unter dem Zeiger stört nur.
         self._hoverzeit.start()
 
     def _zeige_flaeche_unter_zeiger(self) -> None:
@@ -2200,9 +2238,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         k = self.konfiguration
         assert k is not None
-        lager, kraefte, bettflaechen, geschuetzt = self._markierungen(k)
+        lager, kraefte, bettflaechen, geschuetzt, symmetrie = self._markierungen(k)
         return replace(
             k,
+            symmetrie=symmetrie,
             lager=lager,
             kraefte=kraefte,
             bettflaechen=bettflaechen,
@@ -2513,6 +2552,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         ort, normale = treffer
         vorher = len(self._neue)
+        if art.startswith("symmetrie."):
+            self._symmetrie_klick(art, ort, normale)
+            if len(self._neue) > vorher:
+                self._protokolliere(f"Markiert: symmetrie -- {self.statusBar().currentMessage()}")
+                self._zeige_markierungen()
+            return
 
         try:
             if art == "bettflaeche":
@@ -2546,6 +2591,69 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # "Übernehmen" -- und das braucht eine vollständige Aufgabe. Im
         # Entwurf setzte man das erste Lager also blind.
         self._zeige_markierungen()
+
+    def _symmetrie_klick(self, art: str, ort, normale) -> None:
+        """Zwei Klicks ergeben eine Symmetrieebene.
+
+        Der erste Klick wird nur gemerkt. Der zweite rechnet die Ebene
+        (`geometry_in.symmetrieebene`), fragt beim Drehwinkel nach und legt sie unter einem Namen
+        ab. Alles in CAD-Koordinaten wie
+        die übrigen Markierungen. Ein Fehler (nicht parallele Flächen, aufeinanderliegende Punkte)
+        verwirft die Klicks und sagt, warum.
+        """
+        from strukturoptimierer.geometry_in.symmetrieebene import (
+            ebene_durch_linie,
+            mittelebene,
+            senkrechte_ebene,
+        )
+
+        klick = auswahl_aus_klick(self._system, ort, normale, art="ebene")
+        punkt, richtung = klick.werte["punkt_mm"], klick.werte["normale"]
+        self._symmetrie_gemerkt.append((np.asarray(punkt, float), np.asarray(richtung, float)))
+        if len(self._symmetrie_gemerkt) < 2:
+            self.statusBar().showMessage(uebersetze(SYMMETRIE_HINWEISE[art][1]))
+            return
+        (p1, n1), (p2, n2) = self._symmetrie_gemerkt
+        self._symmetrie_gemerkt = []
+        try:
+            if art == "symmetrie.mitte":
+                punkt_e, normale_e = mittelebene(p1, n1, p2, n2)
+            elif art == "symmetrie.senkrecht":
+                punkt_e, normale_e = senkrechte_ebene(p1, p2)
+            else:
+                winkel, ok = QtWidgets.QInputDialog.getDouble(
+                    self,
+                    uebersetze("Ebene durch Linie"),
+                    uebersetze(
+                        "Drehwinkel um die Linie in Grad. Bei 0 enthält die Ebene zusätzlich "
+                        "die Hochrichtung z des CAD; 90 steht quer dazu."
+                    ),
+                    0.0,
+                    -360.0,
+                    360.0,
+                    1,
+                )
+                if not ok:
+                    return
+                punkt_e, normale_e = ebene_durch_linie(p1, p2, winkel)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Symmetrie"), str(fehler))
+            return
+        name = self._frage_nach_namen("Symmetrie", f"symmetrie{len(self._symmetrieebenen()) + 1}")
+        if name is None:
+            return
+        self._neue.append(("symmetrie", name, punkt_e, normale_e))
+        self._aenderung()
+        self.statusBar().showMessage(
+            f"Symmetrieebene '{name}' vorgemerkt: Punkt {_punkttext(punkt_e)}, "
+            f"Normale {_punkttext(normale_e)} (im CAD-System).",
+            8000,
+        )
+
+    def _symmetrieebenen(self) -> list:
+        """Die Symmetrieebenen der Konfiguration und die neu angeklickten."""
+        vorhanden = list(self.konfiguration.symmetrie) if self.konfiguration is not None else []
+        return vorhanden + [e for e in self._neue if e[0] == "symmetrie"]
 
     def _markiere_mit_zone(self, art: str, ort, normale) -> None:
         """Lager, Kraft oder geschützter Bereich -- samt Offset.
@@ -2881,8 +2989,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             GeschuetztAngabe,
             KraftAngabe,
             LagerAngabe,
+            SymmetrieAngabe,
         )
 
+        symmetrie = list(k.symmetrie)
         lager = list(k.lager)
         kraefte = list(k.kraefte)
         bettflaechen = list(k.bettflaechen)
@@ -2892,6 +3002,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             art = eintrag[0]
             if art == "bettflaeche":
                 bettflaechen.append(eintrag[1])
+            elif art == "symmetrie":
+                symmetrie.append(
+                    SymmetrieAngabe(name=eintrag[1], punkt_mm=eintrag[2], normale=eintrag[3])
+                )
             elif art == "lager":
                 lager.append(LagerAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "geschuetzt":
@@ -2914,7 +3028,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
                         moment_Nmm=np.zeros(3),
                     )
                 )
-        return tuple(lager), tuple(kraefte), tuple(bettflaechen), tuple(geschuetzt)
+        return (
+            tuple(lager),
+            tuple(kraefte),
+            tuple(bettflaechen),
+            tuple(geschuetzt),
+            tuple(symmetrie),
+        )
 
     def _vorschau_rechnen(self) -> None:
         """Wie `_generieren`, aber ohne den unabhaengigen Nachweis.

@@ -59,6 +59,7 @@ from strukturoptimierer.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umris
 FARBE_GESCHUETZT = "mediumseagreen"
 FARBE_LAGER = "royalblue"
 FARBE_FEDER = "mediumturquoise"
+FARBE_SYMMETRIE = "mediumorchid"
 """Blau für das Festgehaltene.
 
 Vorher Orange. Der Nutzer schlug Grün vor -- das ist aber schon die
@@ -272,7 +273,40 @@ def zeichne_markierungen(
 
     gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration)
     gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
+    gezeigt["symmetrie"] = _zeichne_symmetrie(ansicht, system, punkte, konfiguration)
     return gezeigt
+
+
+def _zeichne_symmetrie(ansicht, system, punkte: np.ndarray, konfiguration) -> int:
+    """Die Symmetrieebenen als durchsichtige Scheiben, so groß wie das Bauteil.
+
+    Nicht pickbar: Der Picker sucht nur im Bauteil (`_picke`), die Scheibe nimmt also keinen Klick
+    weg. Eine Ebene, die gelöscht wurde, verschwindet: Alle alten Scheiben werden zuerst entfernt.
+    """
+    import pyvista as pv
+
+    for name in [n for n in list(ansicht.actors) if str(n).startswith("symmetrie_")]:
+        ansicht.remove_actor(name, render=False)
+    ebenen = getattr(konfiguration, "symmetrie", ())
+    if not ebenen or len(punkte) == 0:
+        return 0
+    mitte = 0.5 * (punkte.min(axis=0) + punkte.max(axis=0))
+    groesse = 1.2 * float(np.linalg.norm(punkte.max(axis=0) - punkte.min(axis=0)))
+    for ebene in ebenen:
+        ort = np.asarray(system.punkt_hin(np.asarray(ebene.punkt_mm, dtype=float)))
+        richtung = np.asarray(system.richtung_hin(np.asarray(ebene.normale, dtype=float)))
+        # Die Scheibe sitzt in der Ebene, mittig über dem Bauteil (Fußpunkt der Mitte).
+        fuss = mitte + ((ort - mitte) @ richtung) * richtung
+        scheibe = pv.Plane(center=fuss, direction=richtung, i_size=groesse, j_size=groesse)
+        ansicht.add_mesh(
+            scheibe,
+            color=FARBE_SYMMETRIE,
+            opacity=0.22,
+            pickable=False,
+            name=f"symmetrie_{ebene.name}",
+            reset_camera=False,
+        )
+    return len(ebenen)
 
 
 def _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz: float, wissen):

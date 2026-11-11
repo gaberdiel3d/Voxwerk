@@ -40,6 +40,7 @@ from strukturoptimierer.ui.qt.szene import (
     FARBE_GESCHUETZT,
     FARBE_KRAFT,
     FARBE_LAGER,
+    FARBE_SYMMETRIE,
 )
 
 STRICH = "#3c3c3c"
@@ -158,6 +159,41 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "Betrag und Offset lassen sich dort nachträglich verstellen.",
                 "liste",
                 "_lasten_bearbeiten",
+            ),
+        ),
+    ),
+    Gruppe(
+        "SYMMETRIE",
+        (
+            Befehl(
+                "symmetrie.mitte",
+                "Mitte",
+                "Zwei Flächen anklicken: Die Symmetrieebene liegt genau in der Mitte dazwischen. "
+                "Die Flächen müssen parallel sein.",
+                "symmetrie_mitte",
+                "_markiermodus_symmetrie_mitte",
+                schaltet=True,
+                farbe=FARBE_SYMMETRIE,
+            ),
+            Befehl(
+                "symmetrie.senkrecht",
+                "Senkrecht",
+                "Zwei Punkte auf dem Bauteil anklicken: Die Symmetrieebene steht in der Mitte der "
+                "Verbindungslinie, senkrecht zu ihr.",
+                "symmetrie_senkrecht",
+                "_markiermodus_symmetrie_senkrecht",
+                schaltet=True,
+                farbe=FARBE_SYMMETRIE,
+            ),
+            Befehl(
+                "symmetrie.linie",
+                "Durch Linie",
+                "Zwei Punkte anklicken: Die Symmetrieebene enthält die Verbindungslinie. Ein "
+                "Dialog fragt den Drehwinkel um die Linie.",
+                "symmetrie_linie",
+                "_markiermodus_symmetrie_linie",
+                schaltet=True,
+                farbe=FARBE_SYMMETRIE,
             ),
         ),
     ),
@@ -342,6 +378,41 @@ def _bettflaeche(m: QtGui.QPainter, k: float) -> None:
         m.drawLine(QtCore.QPointF(x, 0.72 * k), QtCore.QPointF(x - 0.07 * k, 0.86 * k))
 
 
+def _symmetrie_mitte(m: QtGui.QPainter, k: float) -> None:
+    """Zwei Flächen und die gestrichelte Mitte dazwischen."""
+    m.drawLine(QtCore.QPointF(0.14 * k, 0.16 * k), QtCore.QPointF(0.14 * k, 0.84 * k))
+    m.drawLine(QtCore.QPointF(0.86 * k, 0.16 * k), QtCore.QPointF(0.86 * k, 0.84 * k))
+    for i in range(4):
+        y = (0.14 + 0.20 * i) * k
+        m.drawLine(QtCore.QPointF(0.5 * k, y), QtCore.QPointF(0.5 * k, y + 0.11 * k))
+
+
+def _symmetrie_senkrecht(m: QtGui.QPainter, k: float) -> None:
+    """Zwei Punkte, die Linie und die Ebene quer dazu in der Mitte."""
+    m.drawLine(QtCore.QPointF(0.14 * k, 0.5 * k), QtCore.QPointF(0.86 * k, 0.5 * k))
+    m.drawEllipse(QtCore.QRectF(0.10 * k, 0.46 * k, 0.08 * k, 0.08 * k))
+    m.drawEllipse(QtCore.QRectF(0.82 * k, 0.46 * k, 0.08 * k, 0.08 * k))
+    for i in range(4):
+        y = (0.12 + 0.20 * i) * k
+        m.drawLine(QtCore.QPointF(0.5 * k, y), QtCore.QPointF(0.5 * k, y + 0.11 * k))
+
+
+def _symmetrie_linie(m: QtGui.QPainter, k: float) -> None:
+    """Eine Linie zwischen zwei Punkten, darüber eine schräge Ebene."""
+    m.drawLine(QtCore.QPointF(0.14 * k, 0.70 * k), QtCore.QPointF(0.86 * k, 0.70 * k))
+    m.drawEllipse(QtCore.QRectF(0.10 * k, 0.66 * k, 0.08 * k, 0.08 * k))
+    m.drawEllipse(QtCore.QRectF(0.82 * k, 0.66 * k, 0.08 * k, 0.08 * k))
+    ebene = QtGui.QPolygonF(
+        [
+            QtCore.QPointF(0.14 * k, 0.70 * k),
+            QtCore.QPointF(0.86 * k, 0.70 * k),
+            QtCore.QPointF(0.74 * k, 0.20 * k),
+            QtCore.QPointF(0.26 * k, 0.20 * k),
+        ]
+    )
+    m.drawPolygon(ebene)
+
+
 def _liste(m: QtGui.QPainter, k: float) -> None:
     """Drei Zeilen mit Punkten."""
     for i in range(3):
@@ -431,6 +502,9 @@ SYMBOLE: dict[str, object] = {
     "kraft": _kraft,
     "geschuetzt": _geschuetzt,
     "bettflaeche": _bettflaeche,
+    "symmetrie_mitte": _symmetrie_mitte,
+    "symmetrie_senkrecht": _symmetrie_senkrecht,
+    "symmetrie_linie": _symmetrie_linie,
     "liste": _liste,
     "werkstoff": _werkstoff,
     "profil": _profil,

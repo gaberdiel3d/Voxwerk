@@ -58,6 +58,63 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    "SYMMETRIE": "SYMMETRY",
+    "Mitte": "Middle",
+    "Senkrecht": "Perpendicular",
+    "Durch Linie": "Through line",
+    "Symmetrie": "Symmetry",
+    "Ebene durch Linie": "Plane through line",
+    (
+        "Zwei Flächen anklicken: Die Symmetrieebene liegt genau in der Mitte dazwischen. "
+        "Die Flächen müssen parallel sein."
+    ): (
+        "Click two faces: the plane of symmetry lies exactly midway between them. The "
+        "faces must be parallel."
+    ),
+    (
+        "Zwei Punkte auf dem Bauteil anklicken: Die Symmetrieebene steht in der Mitte der "
+        "Verbindungslinie, senkrecht zu ihr."
+    ): (
+        "Click two points on the part: the plane of symmetry stands at the middle of the "
+        "connecting line, perpendicular to it."
+    ),
+    (
+        "Zwei Punkte anklicken: Die Symmetrieebene enthält die Verbindungslinie. Ein "
+        "Dialog fragt den Drehwinkel um die Linie."
+    ): (
+        "Click two points: the plane of symmetry contains the connecting line. A dialog "
+        "asks for the rotation angle about the line."
+    ),
+    ("Erste Fläche anklicken; danach die zweite. Die Symmetrieebene liegt genau dazwischen."): (
+        "Click the first face, then the second. The plane of symmetry lies exactly between them."
+    ),
+    ("Erste Fläche gemerkt. Jetzt die zweite, parallele Fläche anklicken."): (
+        "First face noted. Now click the second, parallel face."
+    ),
+    (
+        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene steht "
+        "senkrecht in der Mitte der Linie."
+    ): (
+        "Click the first point on the part, then the second. The plane stands "
+        "perpendicular at the middle of the line."
+    ),
+    ("Erster Punkt gemerkt. Jetzt den zweiten Punkt anklicken."): (
+        "First point noted. Now click the second point."
+    ),
+    (
+        "Ersten Punkt auf dem Bauteil anklicken; danach den zweiten. Die Ebene enthält "
+        "die Linie, der Drehwinkel wird danach gefragt."
+    ): (
+        "Click the first point on the part, then the second. The plane contains the line; "
+        "the rotation angle is asked afterwards."
+    ),
+    (
+        "Drehwinkel um die Linie in Grad. Bei 0 enthält die Ebene zusätzlich die "
+        "Hochrichtung z des CAD; 90 steht quer dazu."
+    ): (
+        "Rotation angle about the line in degrees. At 0 the plane also contains the CAD "
+        "up direction z; 90 stands across it."
+    ),
     (
         "Gesamtsteifigkeit der Feder in dieser Richtung (CAD-Koordinaten), gleichmäßig auf die "
         "Fläche verteilt; null heißt: keine Feder."
