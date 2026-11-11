@@ -111,9 +111,9 @@ vorhanden. Die, die weitergeführt werden sollen, stehen in `docs/v2.md`.
 Mit [prüfen] markierte Zeilen habe ich nicht gegen den Code abgeglichen; sie sind aus dem Konzepttext
 übernommen.
 
-## C. Stellen im Konzept, die dem Programm heute widersprechen (Vorschlag, nicht angewendet)
+## C. Stellen im Konzept, die dem Programm heute widersprachen (angewendet am 11.11.2026)
 
-Gemäß CLAUDE.md ändere ich das Konzept nicht eigenmächtig. Zur Freigabe:
+Gemäß CLAUDE.md wird das Konzept nicht eigenmächtig geändert. Der Nutzer hat die Änderungen am 11.11.2026 freigegeben; sie stehen jetzt im Konzept (Punkt 7 entfiel, die Einheiten-Einstellung ist gebaut):
 
 1. **Projektstruktur** nennt den Ordner `gui`; im Programm heißt er `ui` (`ui/qt`). Der leere Ordner
    `src/strukturoptimierer/gui` ist nicht versioniert.

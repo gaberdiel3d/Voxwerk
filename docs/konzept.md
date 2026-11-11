@@ -33,7 +33,7 @@ Eigenständiges Python-Programm, kein CAD-Plugin; die Geometrie kommt als STEP a
 - `optimize`: Funktionale, MMA (OC als Vergleich), Optimierungsschleife
 - `strength`: Spannungen, Versagensindex, Festigkeitsbedingung (P-Norm, Adjungierte), Prüfung und Vorschlag
 - `postprocess`: Isofläche, Glättung, Bohrungen einsetzen, STL
-- `validation` (fTetWild, CalculiX, STEP-Einlesen über OCP; kein Gmsh im Produkt), `report`, `gui`
+- `validation` (fTetWild, CalculiX, STEP-Einlesen über OCP; kein Gmsh im Produkt), `report`, `ui` (Oberfläche, `ui/qt`)
 
 **Einheiten** intern mm-t-s-N-MPa (Dichte in t/mm³), Eingabe beliebig über `pint`.
 
@@ -120,7 +120,7 @@ Konfiguration → `Problem` → `Discretization` → `FEOperator` → `DesignCha
 - **Abdeckung von Lager und Kraft.** Der Bericht weist je Fläche aus, wie viele Angriffsknoten im Ergebnis an Material hängen (unter 90 % eine Warnung); nur Anzeige, kein automatischer Schutzring.
 - **Voxelschieber bis 2,0 mm.** Die Drittelregel (Voxelkante höchstens ein Drittel der Mindestdicke) bleibt als Hinweis im Fenster und hebt die wirksame Mindestdicke auf 3 x Voxelkante an; sie sperrt den Schieber nicht mehr.
 - **Nachweis am Netz: Vergröberung mit Rückfall.** Nach der Vergröberung müssen dicht **und** ohne degenerierte Dreiecke gelten; sonst wird mit 0,85, 0,7, 0,5 der geplanten Reduktion wiederholt, zuletzt gilt das unveränderte Netz. [A] Die Faktoren sind gewählt.
-- Optimierung auf grobem Gitter; Feinheit kommt aus Glättung und den exakten CAD-Teilen. Mehrfachauflösung (grob zu fein) ist eine spätere Option.
+- Optimierung auf grobem Gitter; Feinheit kommt aus Glättung und den exakten CAD-Teilen. Mehrfachauflösung (grob zu fein) wurde ausprobiert und entfernt (`docs/verworfen_und_nicht_gebaut.md`, A2); ihre Idee lebt als adaptive Voxel in `docs/v2.md` weiter.
 - Checkpoints: Dichtefeld und Zustand werden regelmäßig gespeichert, ein Lauf lässt sich fortsetzen.
 - Keine stillen Annahmen bei Nutzereingaben: Fehlende oder widersprüchliche Angaben führen zu einer klaren Meldung und zu Abbruch, nicht zu einem Standardwert. Interne Programmkonstanten sind im Konzept dokumentiert und stehen im Bericht.
 
@@ -148,7 +148,7 @@ strukturoptimierer/
   src/strukturoptimierer/
     config/  core/  geometry_in/  material/  fem/
     design/  optimize/  manufacturing/  strength/  postprocess/
-    validation/  report/  gui/
+    validation/  report/  ui/
   tests/                Tests je Modul
   examples/             Beispielbauteile (STEP, Konfiguration)
   docs/                 dieses Konzept, Versionshinweise
@@ -315,7 +315,7 @@ Werkzeuge: trimesh zum Schneiden, shapely für Vergrößern, Differenz und Haupt
 
 ### Mindestgröße
 
-Start: anisotroper Dichtefilter mit Projektion (Gewicht siehe „Mathematische Festlegungen“); der Filterradius in der Schichtebene ist die Stellgröße und folgt aus dem Mindestdurchmesser. Ein Mindestabstand zwischen Strukturen ist keine Nutzereingabe. Ausbau: robuste Formulierung mit erodiertem, mittlerem und dilatiertem Entwurf, die Mindestgröße von Material und Hohlraum sowie Höchstgröße und Mindestabstand gemeinsam vorgibt (Fernández et al. 2020) \[L\].
+Start: anisotroper Dichtefilter mit Projektion (Gewicht siehe „Mathematische Festlegungen“); der Filterradius in der Schichtebene ist die Stellgröße und folgt aus dem Mindestdurchmesser. Ein Mindestabstand zwischen Strukturen ist keine Nutzereingabe. Die robuste Formulierung mit erodiertem, mittlerem und dilatiertem Entwurf (Fernández et al. 2020) \[L\] ist als reduzierte Fassung b1n gebaut (`optimize/robust.py`, Beschreibung weiter unten im Abschnitt); Höchstgröße und Mindestabstand gemeinsam sind nicht gebaut.
 
 **Reduziert robuste Formulierung (Variante b1n; Entscheidungen vom 03., 04. und 07.11.2026).** Bis zur Umschaltung läuft die Kette wie oben. Ab der Umschaltung gilt: Nachgiebigkeit und, soweit aktiv, der Versagensindex werden am **erodierten** Entwurf gebildet (Projektion mit η = 0,75, danach Überhangfilter und Zonenmaske; eine FE-Lösung je Iteration); das Volumen wird am **dilatierten** Entwurf gebildet (Projektion mit η = 0,25, **ohne** Überhangfilter) und gegen die Schranke V\*\_dil = V\* · V\_dil / V\_int gehalten (Fernández et al. 2020, Gl. 13 \[L\]; V\_dil und V\_int aus dem Zustand bei der Umschaltung, danach alle 10 Iterationen nachgeführt). Der Verzicht auf den Überhangfilter beim dilatierten Volumen ist eine Näherung \[A\] (gemessen am Beispielbauteil bei 1 mm: Abweichung gegen das genaue Volumen −0,3 % bis +0,02 %); das genaue Volumen wird im Nachweis und im Bericht ausgewiesen. Der Filterradius bleibt R\_xy = d\_min / 0,59. **Umschaltung \[A\]:** an der ersten Fortsetzungsstufe mit p = 3 und β ≥ 4, sobald der Grauanteil (Mittel von 4ρ(1 − ρ), gedruckte Dichte vor der Zonenmaske, wie in `verlauf.jsonl`) höchstens 0,30 beträgt; die Schwelle 0,30 ist eine interne Konstante und steht im Bericht. Wird sie bis zum Ende nicht erreicht, bleibt der Lauf in der Kette ohne b1n, und der Bericht sagt es. Grund: Am Beispielbauteil (1 mm, 270.525 aktive Elemente) beseitigt b1n die dünnen Stellen nur, wenn es bei ausgereiftem Entwurf beginnt (Umschaltung bei Iteration 50, Grauanteil 0,28: Netzfläche unter 3 mm 0,13 % gegen 0,74 % ohne b1n); bei Iteration 25 (Grauanteil 0,59) sind es 0,64 %, bei Iteration 10 0,95 % (Messungen vom 07.11.2026). Der Preis ist c binär +7 % gegenüber der Kette ohne b1n \[A: ein Bauteil, ein Lauf je Punkt\]. Der Wert zwischen Iteration 25 und 50 ist nicht gemessen; die Wahl 0,30 stützt sich auf den einen gemessenen Punkt. **Schalter:** `fuehre_lauf_aus` rechnet standardmäßig **ohne** b1n (`mindestgroesse_robust=False`), damit die v0-Bezugsläufe der Messungen und die Tests unverändert bleiben; `rechne_projekt` und die Nachrechnung schalten es ausdrücklich ein. Bei Nachrechnung und Stufenlauf wird V\*\_dil neu gesetzt (`Umschaltzustand.neue_schranke`), die Umschaltung bleibt erhalten.
 
@@ -382,7 +382,7 @@ Drei Ebenen:
 
 **Lager und Last am Tetraedernetz.** Dieselben Auswahlobjekte wie im Voxelmodell. Zur Auswahl gehören die Randfacetten des Netzes, deren Mittelpunkt höchstens 0,5 mm von ihr entfernt liegt (interne Programmkonstante `RAND_TOLERANZ_MM`, unabhängig von der Voxelkante). Das Lager sperrt alle Knoten dieser Facetten (Ecken und Kantenmitten) in allen drei Richtungen, keine inneren Knoten; die Last wird über dieselben Facetten integriert. Trifft eine Auswahl keine Randfacette, wird der Nachweis mit Meldung nicht gerechnet. Begründung, gemessen (`docs/arbeitsstand.md`, Abschnitt „Lagerregel, eigenes Gitter-Netz und Verkaufsfrage"): Die frühere Regel sperrte alle Knoten im Band der Voxelkante, auch innere; das Ergebnis hing dann stark von der Toleranz ab, und je nach Vernetzer wurden verschieden viele Knoten geklemmt. Mit der Facettenregel ändert 0,5 gegen 0,3 mm die Nachgiebigkeit um 0,1 bis 0,2 %. Gemessen an einem Bauteil bei 1 mm Voxelkante; dass das Band für andere Bauteile und gröbere Häute genügt, ist \[A\].
 
-**Vernetzer.** Das Tetraedernetz des Nachweises erzeugt fTetWild (Paket `pytetwild`, MPL-2.0, im selben Prozess; `validation/ftetwild.py`), seit dem 01.11.2026 statt Gmsh (GPL-2+, sperrt den Verkauf). fTetWild vernetzt die Oberfläche neu und hält ihre Randknoten innerhalb einer Hülle von `HUELLE_RELATIV` = 0,001 der Diagonale des Begrenzungsquaders (interne Programmkonstante, im Bericht); das Volumen stimmt deshalb nur auf diese Hülle, nicht exakt. Die Tetraeder werden vor der Rechnung einheitlich positiv orientiert. fTetWild ist nicht deterministisch und bietet keinen Startwert an: Dieselbe Haut ergibt bei jedem Aufruf ein anderes Netz; gemessen am Bauteil aus `examples` (1 mm Voxel, Kante 2 mm, drei Läufe, 01.11.2026) streut die Nachgiebigkeit um 0,16 %, die Auslastung um 0,9 %. Vor dem Vernetzen wird die Haut auf die Nachweiskante vergröbert (`validation/netz_vergroebern.py`, eingeführt für Gmsh); mit fTetWild ist das am Bauteil gemessen nicht mehr nötig (gleiche Laufzeit des Vernetzers, Ergebnis in der Streuung), bleibt aber bis zur Entscheidung im Ablauf.
+**Vernetzer.** Das Tetraedernetz des Nachweises erzeugt fTetWild (Paket `pytetwild`, MPL-2.0, im selben Prozess; `validation/ftetwild.py`), seit dem 01.11.2026 statt Gmsh (GPL-2+, sperrt den Verkauf). fTetWild vernetzt die Oberfläche neu und hält ihre Randknoten innerhalb einer Hülle von `HUELLE_RELATIV` = 0,001 der Diagonale des Begrenzungsquaders (interne Programmkonstante, im Bericht); das Volumen stimmt deshalb nur auf diese Hülle, nicht exakt. Die Tetraeder werden vor der Rechnung einheitlich positiv orientiert. fTetWild ist nicht deterministisch und bietet keinen Startwert an: Dieselbe Haut ergibt bei jedem Aufruf ein anderes Netz; gemessen am Bauteil aus `examples` (1 mm Voxel, Kante 2 mm, drei Läufe, 01.11.2026) streut die Nachgiebigkeit um 0,16 %, die Auslastung um 0,9 %. Vor dem Vernetzen wird die Haut auf die Nachweiskante vergröbert (`validation/netz_vergroebern.py`, eingeführt für Gmsh); mit fTetWild ist das am Bauteil gemessen nicht mehr nötig (gleiche Laufzeit des Vernetzers, Ergebnis in der Streuung), bleibt aber im Ablauf (entschieden 11.11.2026: mit Abschwächungsstufen und Rückfall auf das unveränderte Netz, siehe „Nachweis am Netz: Vergröberung mit Rückfall“).
 
 **Netz und Warnung, interne Programmkonstanten** (`validation/am_netz.py`, im Bericht unter „Interne Konstanten" mit dem Wert des Laufs): Die Tetraederkante des Nachweises ist die Voxelkante, aber nie feiner als `NACHWEIS_MINDESTKANTE_MM` = 2,0 mm (gemessen: Genauigkeit von 1,5 bis 4 mm flach, 1,25 mm sprengt den Speicher). Die Tetraeder sind quadratisch (`ORDNUNG` = 2), lineare sind bei Biegung zu steif. Vor dem Nachweis misst der Lauf den kleinsten Abstand eines Eckpunkts des fertigen Netzes zu jeder Lager- und Kraftauswahl und warnt (und beanstandet) ab `ANTEIL_VOXELKANTE` = 0,5 Voxelkanten. Die Warnung misst das gedruckte Teil (erreicht es die Auswahl nach Binarisierung und Glättung noch?), nicht den Nachweis; sie ist unabhängig von `RAND_TOLERANZ_MM` und gilt auch ohne Nachweis. Scheitert der Nachweis am Band (Haut weiter als `RAND_TOLERANZ_MM` von der Auswahl), meldet er das selbst, mit Toleranz und Abhilfe. Ein weiteres Band ist gemessen schlechter (`spikes/rand_regel_vergleich.py`, Facettenregel, Nachgiebigkeit am Bauteil bei 3 mm Netz, Band 0,3 / 0,5 / 0,75 / 1,0 / 1,5 mm): Gmsh 8,383 / 8,377 / 8,264 / 8,244 / 8,227, fTetWild 9,059 / 9,040 / 8,963 / 8,878 / 8,797; ab 0,75 mm verschiebt sich die Nachgiebigkeit um 0,9 bis 2,7 %.
 
@@ -401,6 +401,9 @@ Pro Lauf entsteht ein Ordner mit Zeitstempel:
 - `konfiguration.yaml`: Kopie der Eingaben mit Hash
 - `dichtefeld.npz`: das Dichtefeld, damit sich ein Lauf fortsetzen oder neu auswerten lässt
 - `verlauf.jsonl`: Nachgiebigkeit, Volumen, G\_k je Lastfall, Grauanteil und Änderung je Iteration
+- `checkpoint.npz`: Zwischenstand, mit dem `fortsetze` einen abgebrochenen Lauf weiterführt
+- `status.json`: das Urteil des Laufs (Bedeutung in `urteil.py`)
+- `spannungsbild.npz` und `spannung_netz.npz`: von Mises in MPa am Original und am optimierten Teil (Voxelmodell) und die Spannung am Tetraedernetz des Nachweises, für die Ansichten „Spannung Original“ und „Spannung optimiert“
 
 Der Bericht enthält:
 
@@ -419,7 +422,7 @@ Neun Meilensteine (M0 bis M8); M0 bis M7 bauen die Engine, M8 die Oberfläche; j
 1. **M0 Grundlagen und Spike-Tests.** Konfigurationsformat mit Versionsnummer, Einheiten mm-t-s-N-MPa. *Spike A:* Löser auf deiner Hardware messen (Jacobi-CG, PARDISO, AMG mit Nullraum) bei rund 16.000, 57.000 und 150.000 Elementen mit Hohlräumen, dazu Speicherbedarf. *Spike C:* CalculiX-Würfel mit `ENGINEERING CONSTANTS` gegen die E(α)-Formel, dazu der isotrope Sonderfall. *Spike D:* Dichtefeld zu Isofläche (Marching Cubes und manifold3d), Glättung, Bohrung per Boolean wieder einsetzen. Spike E: Framework-Prüfung mit pyMOTO: 3D-Beispiel laufen lassen, feste und leere Zonen setzen, Zeit auf deinem Rechner messen (die orthotrope Elementmatrix ist vorab geprüft); bei Misserfolg torch-fem oder eigener Kern. *Abnahme:* alle vier Spikes (A, C, D, E) dokumentiert, Framework, Löser und Gittergröße entschieden.
 2. **M1 Isotroper 3D-Kern.** Eigenes Hexaeder-FE, geschützte (feste) und leere Zonen außerhalb der Optimierung, mehrere Lastfälle, Lasteinleitung an markierten Flächen. Aufbau auf dem in Spike E gewählten Gerüst; PyTopo3D dient als Vergleichsrechnung. *Abnahme:* Kragbalken stimmt mit der Handrechnung, Patchtest, Starrkörper- und Gleichgewichtsprüfung, Gradiententest gegen Differenzenquotient, Vergleich mit CalculiX auf demselben Modell.
 3. **M2 Filter, Projektion, Mindestgröße, Zielmasse.** Dichtefilter, Heaviside-Projektion mit Fortsetzung, MMA (pyMOTO) unter der Volumenbedingung, OC als Vergleich. Die internen Konstanten für Iterationsgrenze und β-Fortsetzung werden hier festgelegt (die Abbruchtoleranz entfiel am 29.10.2026 mit dem Konvergenzabbruch). *Abnahme:* Mindestgröße am binarisierten Ergebnis gemessen, Verhältnis von Filterradius zu Voxelkante ermittelt (die Faustregel „dreifach“ wird geprüft), Zielmasse getroffen; MBB-Balken gegen den Literaturwert; MMA und OC erreichen dort vergleichbare Nachgiebigkeit.
-4. **M3 Geometrie-Ausgabe und Nachweis.** Isofläche, Glättung, Bohrungen einsetzen, STL, Gmsh, CalculiX. *Abnahme:* Netz wasserdicht, Steifigkeit des geglätteten Netzes gegenüber dem Voxelmodell berichtet, Auswertevorschrift für Spitzenspannungen festgelegt.
+4. **M3 Geometrie-Ausgabe und Nachweis.** Isofläche, Glättung, Bohrungen einsetzen, STL, Tetraedernetz (ursprünglich Gmsh, seit 01.11.2026 fTetWild, siehe „Vernetzer“), CalculiX. *Abnahme:* Netz wasserdicht, Steifigkeit des geglätteten Netzes gegenüber dem Voxelmodell berichtet, Auswertevorschrift für Spitzenspannungen festgelegt.
 5. **M4 Orthotrope Steifigkeit.** Material aus dem Profil des Nutzers, Konstitutivmatrix je Element konstant. *Abnahme:* isotroper Würfel reproduziert, E(α) gegen die CalculiX-Gegenprobe, Sensitivitäten gegen Differenzenquotient geprüft.
 6. **M5 Überhang- und Brückenfilter.** Zuerst die Formulierung lesen (Langelaar 2016, 2017). *Abnahme:* Testkörper zeigt im Slicer keine Überhänge über dem Filterwinkel; Kosten in Masse und Steifigkeit berichtet; Brücken bis zur Brückenlänge bleiben erhalten, längere verschwinden; mit Brückenlänge 0 stimmt der Filter mit pyMOTO überein; die Prüfung am Netz wie im Slicer meldet zu lange und einseitig gestützte Flächen richtig.
 7. **M6 Festigkeit.** Spannungen und Versagensindex, Festigkeitsbedingung in der Optimierung (Spannungsrelaxierung, geglättete Moden, P-Norm mit adaptiver Normierung, adjungierte Lösung, MMA), Prüfung am binarisierten Ergebnis, Vorschlag bei Unerfüllbarkeit. *Abnahme:* Gradiententest der Festigkeitsbedingung gegen den Differenzenquotienten; Index stimmt mit der CalculiX-Nachrechnung überein; an drei Testteilen hält das Ergebnis die Grenze, oder das Programm meldet die Unerfüllbarkeit mit Vorschlag.
@@ -530,7 +533,7 @@ Meilensteine dort nicht eigenmächtig ändern; Abweichungen zuerst mit Begründu
 
 ## Ordner
 src/strukturoptimierer/{config,core,geometry_in,material,fem,design,optimize,manufacturing,strength,
-postprocess,validation,report,gui}, tests/, examples/, docs/
+postprocess,validation,report,ui}, tests/, examples/, docs/
 ```
 
 ## Schnittstellen (nur Signaturen)
@@ -710,8 +713,8 @@ Jeder Auftrag wird einzeln in den Assistenten kopiert, zusammen mit den Abschnit
 
 ### M3 Netz, Nachweis
 
-- **Dateien:** `postprocess/`, `validation/` (Gmsh, CalculiX-Eingabe und Ergebnis lesen) sowie report/ (Bericht und Ausgabedateien).
-- **Vorgaben:** Schwelle per Bisektion auf das geglättete Netzvolumen (Marching Cubes interpoliert zwischen Elementmitten, deshalb nicht auf die Voxelzahl); Polster um das Feld; Flächen nach außen; Taubin; Bohrungen aus dem CAD wieder einsetzen; Tetraedernetz mit Gmsh; Material über `ENGINEERING CONSTANTS`. *(Gmsh dort historisch: seit dem 01.11.2026 vernetzt fTetWild, STEP liest OCP.)*
+- **Dateien:** `postprocess/`, `validation/` (Vernetzer, ursprünglich Gmsh, seit 01.11.2026 fTetWild; CalculiX-Eingabe und Ergebnis lesen) sowie report/ (Bericht und Ausgabedateien).
+- **Vorgaben:** Schwelle per Bisektion auf das geglättete Netzvolumen (Marching Cubes interpoliert zwischen Elementmitten, deshalb nicht auf die Voxelzahl); Polster um das Feld; Flächen nach außen; Taubin; Bohrungen aus dem CAD wieder einsetzen; Tetraedernetz mit fTetWild (ursprünglich Gmsh); Material über `ENGINEERING CONSTANTS`. *(Gmsh dort historisch: seit dem 01.11.2026 vernetzt fTetWild, STEP liest OCP.)*
 - **Tests:** Netz wasserdicht, Volumen innerhalb von 0,3 % des Ziels; Kragbalken in CalculiX gegen das eigene FE; Auswertevorschrift für Spitzenspannungen.
 
 ### M4 Orthotrope Steifigkeit
@@ -770,7 +773,7 @@ Diese Punkte sind aus der Planung bekannt und führen zu stillen, falschen Ergeb
 * **Normale der Bettfläche zeigt nach außen statt ins Bauteil:** Das Bauteil steht auf dem Kopf. Kontrolle: Test der Drehung.
 * **Randvoxel falsch gezählt:** Voxelvolumen und CAD-Volumen weichen stark ab. Kontrolle: Test mit Quader und Zylinder.
 
-- **Pfade mit Leerzeichen oder Umlauten** beim Aufruf von CalculiX und Gmsh: Der Aufruf scheitert oder liest eine falsche Datei. Kontrolle: Aufruf mit Argumentliste, Test mit einem Ordner mit Leerzeichen im Namen.
+- **Pfade mit Leerzeichen oder Umlauten** beim Aufruf von CalculiX und dem Vernetzer (ursprünglich Gmsh): Der Aufruf scheitert oder liest eine falsche Datei. Kontrolle: Aufruf mit Argumentliste, Test mit einem Ordner mit Leerzeichen im Namen.
 
 * **Brückenterm mit der gedruckten Dichte derselben Schicht gebildet:** Es entsteht eine implizite Gleichung, die Ableitungen stimmen nicht mehr. Kontrolle: Anker nur aus ρ und der Schicht darunter; Gradiententest.
 
