@@ -750,7 +750,7 @@ def flaechenlast_aus_auswahl(
     -- als Traktionsfeld ueber die Flaeche integriert.
 
     **Dieselben Formeln wie auf Knoten.** Die Gewichte kommen aus
-    `fem.lasten.bolzengewicht` und `fem.lasten.momentenfeld`; normiert wird
+    `fem.lasten.bolzengewicht` und `fem.lasten.kraeftepaar_feld`; normiert wird
     hier nur anders, naemlich ueber das Flaechenintegral statt ueber die
     Summe. Zwei Herleitungen waeren zwei Gelegenheiten, sie verschieden falsch
     zu machen (Lektion 27).
@@ -772,7 +772,7 @@ def flaechenlast_aus_auswahl(
     """
     from skfem import FacetBasis, LinearForm
 
-    from strukturoptimierer.fem.lasten import bolzengewicht, momentenfeld
+    from strukturoptimierer.fem.lasten import bolzengewicht, kraeftepaar_feld
 
     nummern = np.asarray(facetten, dtype=np.int64).ravel()
     if nummern.size == 0:
@@ -817,15 +817,7 @@ def flaechenlast_aus_auswahl(
             )
 
     if np.any(moment):
-        kreuz, hebel = momentenfeld(punkte, moment, mitte=mitte)
-        nenner = float(np.sum(hebel * gewichte))
-        if nenner < 1e-15:
-            raise ValueError(
-                "Die ganze Lastfläche liegt auf der Momentenachse. Ein Moment lässt sich "
-                "darauf nicht als Kräftepaar verteilen -- die Auswahl braucht Ausdehnung "
-                "quer zur Achse."
-            )
-        traktion = traktion + (float(np.linalg.norm(moment)) / nenner) * kreuz
+        traktion = traktion + kraeftepaar_feld(punkte, moment, gewichte=gewichte, mitte=mitte)
 
     # (Punkte, 3) zurueck auf die Form, die die Form erwartet: (3, Facetten,
     # Integrationspunkte).

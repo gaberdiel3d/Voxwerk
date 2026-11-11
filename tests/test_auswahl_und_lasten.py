@@ -298,18 +298,19 @@ def test_ebene_knotenmenge_ist_immer_exakt() -> None:
         assert np.allclose(np.cross(relativ, f).sum(axis=0), moment, atol=1e-9)
 
 
-def test_raeumlich_unsymmetrische_knotenmenge_wird_gemeldet() -> None:
-    """Hier versagt die Formel wirklich -- und die Probe faengt es ab.
+def test_raeumlich_unsymmetrische_knotenmenge_ist_jetzt_exakt() -> None:
+    """Hier lag die frühere Formel 3,7 Prozent daneben; die Probe fing es ab.
 
-    Eine Zylinderwand, die auf einer Seite laenger ist als auf der anderen:
-    Die Knoten liegen nicht mehr in einer Ebene und sind entlang der
-    Momentenachse unsymmetrisch verteilt. Nachgemessener Fehler rund
-    3,7 Prozent -- genug, um ein Ergebnis unbrauchbar zu machen, und zu wenig,
-    um ohne Probe aufzufallen.
+    Eine Zylinderwand, die auf einer Seite länger ist als auf der anderen: Die Knoten liegen nicht
+    in einer Ebene und sind entlang der Momentenachse unsymmetrisch verteilt. Seit der Verteilung
+    über den Trägheitstensor (`kraeftepaar_feld`, 11.11.2026) ist das Moment für jede Knotenmenge
+    exakt; die Probe bleibt als Absicherung.
     """
     einseitig = np.vstack([ring(n=16, hoehe=0.0), ring(n=16, hoehe=2.0)[:8]])
-    with pytest.raises(ValueError, match="Moment der Knotenkräfte"):
-        knotenkraefte(einseitig, moment_Nmm=[100.0, 0.0, 0.0])
+    f = knotenkraefte(einseitig, moment_Nmm=[100.0, 0.0, 0.0])
+    relativ = einseitig - einseitig.mean(axis=0)
+    assert np.allclose(np.cross(relativ, f).sum(axis=0), [100.0, 0.0, 0.0], atol=1e-9)
+    assert np.allclose(f.sum(axis=0), 0.0, atol=1e-9)
 
 
 def test_moment_auf_der_achse_wird_abgewiesen() -> None:

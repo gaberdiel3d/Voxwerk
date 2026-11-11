@@ -5756,3 +5756,8 @@ Durchsicht gegen das Konzept fand:
   brauchen Achse, Radius oder Kantenlängen.
 * **Die Auslastung "vorher"** im Bericht, weil sie drei Faktorisierungen je
   Lastfall kostet.
+
+**Nachtrag 11.11.2026.** Die in diesem Abschnitt vermessene Momentenformel ist durch die Verteilung über den
+Trägheitstensor ersetzt (`fem.lasten.kraeftepaar_feld`, `I omega = M`); sie ist für jede Knotenmenge und jede Richtung exakt.
+Die Fehler der Tabelle (3,7 und 13 Prozent) treten nicht mehr auf. Anlass war die Fernkraft (`angriffspunkt_mm`), deren
+Hebelarm fast nie genau in der Momentenachse liegt.

@@ -139,6 +139,8 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             eintrag["druck_MPa"] = float(k.druck_MPa)
         else:
             eintrag["kraft_N"] = _zahl(k.kraft_N)
+        if k.angriffspunkt_mm is not None:
+            eintrag["angriffspunkt_mm"] = _zahl(k.angriffspunkt_mm)
         eintrag["moment_Nmm"] = _zahl(k.moment_Nmm)
         # Nur schreiben, was vom Vorgabewert abweicht -- sonst waechst die
         # Datei mit Zeilen, die nichts sagen.

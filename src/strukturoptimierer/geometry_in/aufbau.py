@@ -412,10 +412,16 @@ def baue_aufgabe(
                 kraft_druck = _druckkraft(geometrie.netz, system, auswahl, gitter.h_mm, angabe)
             else:
                 kraft_druck = system.richtung_hin(angabe.kraft_N)
+            moment = system.richtung_hin(angabe.moment_Nmm)
+            if angabe.angriffspunkt_mm is not None:
+                # Fernkraft: dieselbe Kraft im Schwerpunkt der Auswahlknoten plus das Moment des
+                # Hebelarms (Angriffspunkt - Schwerpunkt) x Kraft.
+                punkt = system.punkt_hin(angabe.angriffspunkt_mm)
+                moment = moment + np.cross(punkt - koordinaten.mean(axis=0), kraft_druck)
             kraefte = knotenkraefte(
                 koordinaten,
                 kraft_N=kraft_druck,
-                moment_Nmm=system.richtung_hin(angabe.moment_Nmm),
+                moment_Nmm=moment,
                 verteilung=angabe.verteilung,
                 achse=achse,
             )

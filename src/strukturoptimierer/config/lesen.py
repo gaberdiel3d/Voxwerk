@@ -97,6 +97,7 @@ FELDER_KRAFT = (
     "auswahl",
     "kraft_N",
     "druck_MPa",
+    "angriffspunkt_mm",
     "moment_Nmm",
     "verteilung",
 )
@@ -369,6 +370,9 @@ class KraftAngabe:
     kraft_N: np.ndarray
     moment_Nmm: np.ndarray
     verteilung: str = "gleichmaessig"
+    angriffspunkt_mm: np.ndarray | None = None
+    """Fernkraft: der Punkt (CAD-Koordinaten), an dem `kraft_N` wirkt. Das Moment der Kraft um den
+    Schwerpunkt der Auswahlknoten kommt beim Aufbau zum Moment dazu."""
     druck_MPa: float | None = None
     """Flächendruck statt Kraft (positiv drückt ins Bauteil). Dann ist `kraft_N` Null und die
     Resultierende folgt beim Aufbau aus der Fläche der Auswahl
@@ -653,6 +657,15 @@ def _lies_lasten(
         else:
             kraft = vektor(eintrag, "kraft_N", stelle)
         moment = vektor(eintrag, "moment_Nmm", stelle) if "moment_Nmm" in eintrag else np.zeros(3)
+        angriffspunkt = None
+        if "angriffspunkt_mm" in eintrag:
+            if druck is not None or not np.any(kraft):
+                raise ValueError(
+                    f"{stelle} ('{name}') nennt 'angriffspunkt_mm', hat aber keine 'kraft_N'. Der "
+                    "Angriffspunkt gehört zu einer Kraft; bei einem Druck oder einem reinen Moment "
+                    "gibt es keinen."
+                )
+            angriffspunkt = vektor(eintrag, "angriffspunkt_mm", stelle)
         if not np.any(kraft) and not np.any(moment) and not druck:
             raise ValueError(
                 f"{stelle} ('{name}') hat weder Kraft noch Moment. Eine Last ohne Betrag "
@@ -685,6 +698,7 @@ def _lies_lasten(
                 kraft_N=kraft,
                 moment_Nmm=moment,
                 verteilung=verteilung,
+                angriffspunkt_mm=angriffspunkt,
                 druck_MPa=druck,
             )
         )

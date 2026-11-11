@@ -213,18 +213,34 @@ def bolzenpressung(knotenkoordinaten: np.ndarray, kraft_N: Vektor3, achse: Vekto
     return np.outer(gewicht / summe, kraft)
 
 
-def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm: Vektor3) -> np.ndarray:
-    """Verteilt ein Moment als Kraeftepaar auf die Knoten. Form (n, 3).
+def kraeftepaar_feld(
+    knotenkoordinaten: np.ndarray,
+    moment_Nmm: Vektor3,
+    gewichte: np.ndarray | None = None,
+    mitte: Vektor3 | None = None,
+) -> np.ndarray:
+    """Das Kräftefeld eines reinen Moments, **exakt für jede Punktmenge und jede Richtung**.
 
-    Konzept: "ein Moment als Kraeftepaar f_i = a * (m x r_i) mit
-    a = |M| / Summe |r_i,senkrecht|^2 (m Richtung des Moments, r_i Abstand vom
-    Schwerpunkt der Knotenmenge, senkrecht zu m; gueltig fuer symmetrische
-    Knotenmengen)."
+    Gesucht ist ein Feld f_i = w_i (omega x r_i), r_i = x_i - Schwerpunkt, dessen Summe null ist und
+    dessen Moment Summe w_i r_i x f_i gleich M ist. Mit I = Summe w_i (|r_i|^2 E - r_i r_i^T)
+    (Trägheitstensor der gewichteten Punktmenge) gilt r x (omega x r) = |r|^2 omega - r (r . omega),
+    also Moment = I omega; man löst I omega = M. Die Summe der Kräfte ist null, weil
+    Summe w_i r_i = 0 ist. Bei symmetrischen Mengen entsteht dasselbe wie in der früheren Formel
+    f_i = a (m x r_i) (Konzept); sonst war sie bis zu 13 % daneben.
 
-    Die Formel liefert eine Resultierende von null -- die Kraefte heben sich
-    auf, wie es bei einem reinen Moment sein muss. Das **Moment** stimmt nur
-    bei symmetrischer Knotenmenge genau; `pruefe_resultierende` rechnet es
-    deshalb nach.
+    Args:
+        knotenkoordinaten: Form (n, 3).
+        moment_Nmm: Das Moment.
+        gewichte: Gewicht je Punkt (Knoten: eins; Randfläche: Flächengewicht). Ohne Angabe eins.
+        mitte: Bezugspunkt; ohne Angabe der gewichtete Schwerpunkt.
+
+    Returns:
+        omega x r_i je Punkt, Form (n, 3). Die Kraft am Punkt ist dieses Feld mal sein Gewicht (bei
+        Gewicht eins das Feld selbst; bei Flächengewichten ist es die Traktion in N/mm^2).
+
+    Raises:
+        ValueError: bei unbrauchbaren Eingaben oder wenn die Punkte keine Hebelarme um die
+            Momentenachse haben (alle auf der Achse, oder nur ein Punkt).
     """
     koordinaten = _pruefe_knoten(knotenkoordinaten)
     moment = np.asarray(moment_Nmm, dtype=np.float64).ravel()
@@ -232,61 +248,49 @@ def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm: Vektor3) -
         raise ValueError(f"Das Moment braucht drei Werte, angegeben sind {moment.size}.")
     if not np.all(np.isfinite(moment)):
         raise ValueError(f"Das Moment enthält Werte, die keine Zahlen sind: {moment}.")
-
+    if gewichte is None:
+        w = np.ones(koordinaten.shape[0])
+    else:
+        w = np.asarray(gewichte, dtype=np.float64).ravel()
+        if w.shape[0] != koordinaten.shape[0] or not np.all(np.isfinite(w)) or np.any(w < 0.0):
+            raise ValueError(
+                "Die Gewichte müssen je Punkt eine nicht negative Zahl sein; angegeben sind "
+                f"{w.shape[0]} Gewichte für {koordinaten.shape[0]} Punkte, oder sie sind negativ."
+            )
+        if float(w.sum()) <= 0.0:
+            raise ValueError(
+                "Die Gewichte summieren sich zu null; darauf lässt sich nichts verteilen."
+            )
     betrag = float(np.linalg.norm(moment))
     if betrag < 1e-15:
         return np.zeros_like(koordinaten)
 
-    kreuz, hebel = momentenfeld(koordinaten, moment)
-    nenner = float(np.sum(hebel))
-    if nenner < 1e-15:
+    bezug = (
+        (koordinaten * w[:, None]).sum(axis=0) / w.sum()
+        if mitte is None
+        else np.asarray(mitte, dtype=np.float64)
+    )
+    r = koordinaten - bezug
+    traegheit = np.einsum("i,i->", w, np.sum(r * r, axis=1)) * np.eye(3) - np.einsum(
+        "i,ij,ik->jk", w, r, r
+    )
+    omega = np.linalg.pinv(traegheit, rcond=1e-12, hermitian=True) @ moment
+    if np.linalg.norm(traegheit @ omega - moment) > 1e-9 * betrag:
         raise ValueError(
             "Alle Knoten liegen auf der Momentenachse. Ein Moment lässt sich darauf nicht "
             "als Kräftepaar verteilen -- die Auswahl braucht Ausdehnung quer zur Achse."
         )
-    return (betrag / nenner) * kreuz
+    return np.cross(omega, r)
 
 
-def momentenfeld(
-    knotenkoordinaten: np.ndarray, moment_Nmm: Vektor3, mitte: Vektor3 | None = None
-) -> tuple[np.ndarray, np.ndarray]:
-    """Das Kraeftepaar-Feld m x r und der Hebelterm |r_senkrecht|^2 je Punkt.
+def moment_als_kraeftepaar(knotenkoordinaten: np.ndarray, moment_Nmm: Vektor3) -> np.ndarray:
+    """Verteilt ein Moment als Kräftepaar auf die Knoten. Form (n, 3).
 
-    Konzept: "ein Moment als Kraeftepaar f_i = a * (m x r_i) mit
-    a = |M| / Summe |r_i,senkrecht|^2". Hier stehen die beiden Bausteine
-    einzeln: das **unnormierte** Feld und der Term, ueber den normiert wird.
-
-    **Warum getrennt.** Auf Knoten wird ueber die Summe normiert, auf
-    Randflaechen ueber das Flaechenintegral. Beide Wege brauchen dieselbe
-    Formel, und die steht deshalb nur hier (Lektion 27).
-
-    Args:
-        knotenkoordinaten: Form (n, 3).
-        moment_Nmm: Das Moment -- gebraucht wird nur seine Richtung.
-        mitte: Der Bezugspunkt. Ohne Angabe der Schwerpunkt der Punkte; auf
-            Randflaechen gehoert der flaechengewichtete Schwerpunkt hinein.
-
-    Returns:
-        (kreuz, hebel): das Feld m x r der Form (n, 3) und |r_senkrecht|^2
-        der Form (n,).
-
-    Raises:
-        ValueError: wenn das Moment null ist -- dann hat es keine Richtung.
+    Exakt für jede Knotenmenge (siehe `kraeftepaar_feld`); die Summe der Kräfte ist null, das
+    Moment um den Schwerpunkt der Knoten gleich der Vorgabe. `pruefe_resultierende` rechnet es
+    trotzdem nach.
     """
-    koordinaten = _pruefe_knoten(knotenkoordinaten)
-    moment = np.asarray(moment_Nmm, dtype=np.float64).ravel()
-    if moment.size != 3:
-        raise ValueError(f"Das Moment braucht drei Werte, angegeben sind {moment.size}.")
-    betrag = float(np.linalg.norm(moment))
-    if betrag < 1e-15:
-        raise ValueError("Das Moment ist null; es hat dann keine Richtung, um die zu drehen wäre.")
-
-    richtung = moment / betrag
-    bezug = koordinaten.mean(axis=0) if mitte is None else np.asarray(mitte, dtype=np.float64)
-    relativ = koordinaten - bezug
-    senkrecht = relativ - np.outer(relativ @ richtung, richtung)
-    kreuz = np.cross(np.broadcast_to(richtung, relativ.shape), relativ)
-    return kreuz, np.sum(senkrecht**2, axis=1)
+    return kraeftepaar_feld(knotenkoordinaten, moment_Nmm)
 
 
 def pruefe_resultierende(
