@@ -98,7 +98,6 @@ vorhanden. Die, die weitergeführt werden sollen, stehen in `docs/v2.md`.
 | Mehrkern über das Matrix-Vektor-Produkt hinaus, float32 | nicht gebaut; nur nach Messung und Rückfrage | Roadmap 7.3 → `docs/v2.md` |
 | Design und Darstellung des ganzen Programms | teilweise (orange Körper, Kanten, Zonenumrisse) | Roadmap 7.5 → `docs/v2.md` |
 | Knopf „kleinstmögliche Masse" | nicht gebaut, Fragen offen | Roadmap 7.6 → `docs/v2.md` |
-| Einheiten-Einstellung (in, lbf, psi, lb) für Anzeige und Eingabe | nicht gebaut; Konzept „Oberfläche" beschreibt sie | → `docs/v2.md` |
 | Kriechen | nicht gebaut (braucht zeitabhängiges Material und Messwerte) | Konzept „Version 2 und 3" |
 | Schlechtester Lastfall statt gewichteter Summe | nicht gebaut; Gewichte w_k sind fest 1 | Konzept „Version 2 und 3" |
 | Druckpfad (Bahnen, Wände, Füllung, Muster) im Material- und Festigkeitsmodell | nicht gebaut | Konzept „Version 2 und 3" |
@@ -127,4 +126,4 @@ Gemäß CLAUDE.md ändere ich das Konzept nicht eigenmächtig. Zur Freigabe:
    steht im selben Abschnitt darunter. Der Ausblicksatz ist überholt.
 6. **Spannungsansichten** und **`spannung_netz.npz` / `spannungsbild.npz`** stehen unter „Bericht und
    Ausgabedateien" nicht in der Dateiliste (nur in den Aufzählungspunkten oben im Konzept).
-7. **Einheiten-Einstellung** („Oberfläche") ist beschrieben, aber nicht gebaut.
+7. ~~Einheiten-Einstellung~~: **gebaut am 08.11.2026** (Commit `362de6a`, `ui/einheiten.py`); der frühere Eintrag "nicht gebaut" war falsch und ist berichtigt (11.11.2026). Offen sind nur Messwerkzeug und Offset-Feld (`docs/v2.md` Punkt 8).
