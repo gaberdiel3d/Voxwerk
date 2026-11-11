@@ -56,14 +56,14 @@ Festigkeitsnachweis.
 - **Bericht:** eine feste Zeile zu den angenommenen Werten.
 - **Migration:** bestehende Profile bleiben lesbar (die sechs Werte stehen dort schon).
 
-## 5. Offene Fragen an den Nutzer
+## 5. Entscheidungen des Nutzers (11.11.2026)
 
-1. Dichte als Pflichtfeld beibehalten (ja, wenn Gramm ausgegeben werden)?
-2. Biegemodul und Biegefestigkeit: nur anzeigen, oder eine Warnung ausgeben, wenn der Biegemodul
-   stark vom Zug-E-Modul abweicht (Hinweis auf eine unzuverlässige Datenzeile)?
-3. Bruchdehnung in Z: ein sehr kleiner Wert zeigt ein sprödes Zwischenschichtverhalten. Soll das
-   Programm dazu einen Hinweis geben (keine Rechenwirkung)?
-4. Messwerte (G13, Xc, S aus eigenen Proben) nur im Expertenfeld erlauben, oder ganz streichen?
+1. **Dichte ist Pflicht.**
+2. **Biegemodul und Biegefestigkeit:** nur speichern und anzeigen, keine Warnung (Entscheidung des
+   Assistenten: eine Abweichungsschwelle wäre erfunden, und Biegewerte stammen oft aus anderen Aufbauten).
+3. **Bruchdehnung (XY, Z):** nur speichern und anzeigen, kein Hinweis (gleicher Grund: keine belegte Schwelle).
+4. **Gemessene Werte (nu12, nu13, G13, Xc, Zc, S):** nur im **Experten-Modus** (Dialog und Expertenabschnitt
+   der Profildatei).
 
 ## 6. Aufwand und Tests (vor dem Bau)
 
