@@ -168,7 +168,7 @@ class TestOhneFTetWild:
         )
         nachweis = nachweis_am_netz(
             aufgabe=SimpleNamespace(gitter=SimpleNamespace(h_mm=2.0)),
-            konfiguration=SimpleNamespace(lager=(), kraefte=()),
+            konfiguration=SimpleNamespace(lager=(), kraefte=(), schwerkraft=None),
             system=None,
             stl="gibt_es_nicht.stl",
             nachgiebigkeit_entwurf=1.2,
@@ -211,6 +211,7 @@ class TestDieRandbedingungen:
             )
 
         return SimpleNamespace(
+            schwerkraft=None,
             lager=(SimpleNamespace(name="links", auswahl=ebene((0, 0, 0), (-1, 0, 0))),),
             kraefte=(
                 SimpleNamespace(
@@ -219,6 +220,9 @@ class TestDieRandbedingungen:
                     auswahl=ebene((20, 0, 0), (1, 0, 0)),
                     kraft_N=np.array([0.0, 0.0, -100.0]),
                     moment_Nmm=np.zeros(3),
+                    druck_MPa=None,
+                    torsion_Nmm=None,
+                    angriffspunkt_mm=None,
                     verteilung="gleichmaessig",
                 ),
             ),

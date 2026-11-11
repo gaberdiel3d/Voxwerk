@@ -71,8 +71,10 @@ FELDER_OBEN = (
     "lager",
     "kraefte",
     "geschuetzt",
+    "schwerkraft",
     "experte",
 )
+FELDER_SCHWERKRAFT = ("lastfall", "richtung", "beschleunigung_m_s2")
 FELDER_BAURAUM = ("datei", "einheit")
 FELDER_DRUCK = (
     "schichthoehe_mm",
@@ -98,6 +100,7 @@ FELDER_KRAFT = (
     "kraft_N",
     "druck_MPa",
     "angriffspunkt_mm",
+    "torsion_Nmm",
     "moment_Nmm",
     "verteilung",
 )
@@ -373,6 +376,8 @@ class KraftAngabe:
     angriffspunkt_mm: np.ndarray | None = None
     """Fernkraft: der Punkt (CAD-Koordinaten), an dem `kraft_N` wirkt. Das Moment der Kraft um den
     Schwerpunkt der Auswahlknoten kommt beim Aufbau zum Moment dazu."""
+    torsion_Nmm: float | None = None
+    """Torsion: Moment um die Achse der Zylinderauswahl (Rechte-Hand-Regel um die Achsrichtung)."""
     druck_MPa: float | None = None
     """Flächendruck statt Kraft (positiv drückt ins Bauteil). Dann ist `kraft_N` Null und die
     Resultierende folgt beim Aufbau aus der Fläche der Auswahl
@@ -407,6 +412,16 @@ class ZielAngabe:
 
 
 @dataclass(frozen=True)
+class SchwerkraftAngabe:
+    """Eigengewicht als Last eines Lastfalls (Abschnitt `schwerkraft`)."""
+
+    lastfall: int
+    richtung: np.ndarray
+    """Richtung der Beschleunigung in CAD-Koordinaten, normiert (zum Beispiel (0, 0, -1))."""
+    beschleunigung_m_s2: float = 9.80665
+
+
+@dataclass(frozen=True)
 class Konfiguration:
     """Eine gelesene und soweit wie moeglich gepruefte Konfigurationsdatei."""
 
@@ -428,6 +443,7 @@ class Konfiguration:
     kraefte: tuple[KraftAngabe, ...]
     geschuetzt: tuple[GeschuetztAngabe, ...]
     experte: dict[str, Any] = field(default_factory=dict)
+    schwerkraft: SchwerkraftAngabe | None = None
     warnungen: tuple[str, ...] = ()
     quelle: Path | None = None
     material_quelle: Path | None = None
@@ -610,6 +626,51 @@ def _lies_ziel(daten: dict[str, Any], wo: str) -> ZielAngabe:
     return angabe
 
 
+def _lies_schwerkraft(
+    daten: dict[str, Any], wo: str, kraefte: tuple[KraftAngabe, ...]
+) -> SchwerkraftAngabe | None:
+    """Der Abschnitt `schwerkraft`: Lastfall und Richtung sind Pflicht, die Beschleunigung nicht.
+
+    Die Beschleunigung gilt in m/s^2 und hat die Normfallbeschleunigung als Programmkonstante, wenn
+    sie fehlt (kein stiller Nutzerwert: eine physikalische Konstante, im Konzept genannt).
+    """
+    if "schwerkraft" not in daten or daten["schwerkraft"] is None:
+        return None
+    stelle = f"{wo}, Abschnitt 'schwerkraft'"
+    roh = abschnitt(daten, "schwerkraft", wo)
+    pruefe_felder(roh, FELDER_SCHWERKRAFT, stelle)
+    nummer = roh.get("lastfall")
+    if isinstance(nummer, bool) or not isinstance(nummer, int) or nummer < 1:
+        raise ValueError(
+            f"Das Feld 'lastfall' in {stelle} muss eine ganze Zahl ab 1 sein, angegeben ist "
+            f"{nummer!r}."
+        )
+    richtung = vektor(roh, "richtung", stelle)
+    laenge = float(np.linalg.norm(richtung))
+    if not laenge > 0.0:
+        raise ValueError(
+            f"Die 'richtung' in {stelle} darf nicht null sein; sie sagt, wohin die Schwerkraft "
+            "zeigt, zum Beispiel [0, 0, -1]."
+        )
+    beschleunigung = 9.80665
+    if "beschleunigung_m_s2" in roh:
+        beschleunigung = zahl(roh, "beschleunigung_m_s2", stelle)
+        if not beschleunigung > 0.0:
+            raise ValueError(
+                f"Die 'beschleunigung_m_s2' in {stelle} muss positiv sein, angegeben ist "
+                f"{beschleunigung}."
+            )
+    if nummer not in {k.lastfall for k in kraefte}:
+        raise ValueError(
+            f"Die Schwerkraft in {stelle} gehört zu Lastfall {nummer}, in dem keine Kraft "
+            "angegeben ist. Lastfälle entstehen aus den Kräften; trage dort eine Kraft für "
+            "diesen Lastfall ein."
+        )
+    return SchwerkraftAngabe(
+        lastfall=nummer, richtung=richtung / laenge, beschleunigung_m_s2=beschleunigung
+    )
+
+
 def _lies_lasten(
     daten: dict[str, Any], wo: str
 ) -> tuple[tuple[LagerAngabe, ...], tuple[KraftAngabe, ...], tuple[GeschuetztAngabe, ...]]:
@@ -655,7 +716,12 @@ def _lies_lasten(
             druck = zahl(eintrag, "druck_MPa", stelle)
             kraft = np.zeros(3)
         else:
-            kraft = vektor(eintrag, "kraft_N", stelle)
+            kraft = (
+                vektor(eintrag, "kraft_N", stelle)
+                if "kraft_N" in eintrag or "torsion_Nmm" not in eintrag
+                else np.zeros(3)
+            )
+        torsion = zahl(eintrag, "torsion_Nmm", stelle) if "torsion_Nmm" in eintrag else None
         moment = vektor(eintrag, "moment_Nmm", stelle) if "moment_Nmm" in eintrag else np.zeros(3)
         angriffspunkt = None
         if "angriffspunkt_mm" in eintrag:
@@ -666,7 +732,7 @@ def _lies_lasten(
                     "gibt es keinen."
                 )
             angriffspunkt = vektor(eintrag, "angriffspunkt_mm", stelle)
-        if not np.any(kraft) and not np.any(moment) and not druck:
+        if not np.any(kraft) and not np.any(moment) and not druck and not torsion:
             raise ValueError(
                 f"{stelle} ('{name}') hat weder Kraft noch Moment. Eine Last ohne Betrag "
                 "ergibt keine Rechnung."
@@ -684,6 +750,12 @@ def _lies_lasten(
                 f"'{auswahl.art}'. Eine Bolzenpressung setzt eine Bohrungswandung voraus, "
                 "also eine Zylinderauswahl."
             )
+        if torsion is not None and auswahl.art != "zylinder":
+            raise ValueError(
+                f"{stelle} ('{name}') nennt 'torsion_Nmm', die Auswahl ist aber '{auswahl.art}'. "
+                "Die Torsion dreht um die Achse einer Bohrung oder Welle; sie braucht eine "
+                "Zylinderauswahl. Für andere Flächen das Moment als Vektor in 'moment_Nmm' angeben."
+            )
         if druck is not None and verteilung == "bolzenpressung":
             raise ValueError(
                 f"{stelle} ('{name}') verbindet Druck mit einer Bolzenpressung. Die Bolzenpressung "
@@ -699,6 +771,7 @@ def _lies_lasten(
                 moment_Nmm=moment,
                 verteilung=verteilung,
                 angriffspunkt_mm=angriffspunkt,
+                torsion_Nmm=torsion,
                 druck_MPa=druck,
             )
         )
@@ -889,6 +962,8 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     kraefte = tuple(mit_basis(eintrag) for eintrag in kraefte)
     geschuetzt = tuple(mit_basis(eintrag) for eintrag in geschuetzt)
 
+    schwerkraft = _lies_schwerkraft(daten, wo, kraefte)
+
     if "material" not in daten or not isinstance(daten["material"], str):
         raise ValueError(f"Das Feld 'material' in {wo} muss der Name eines Profils sein.")
     # **Alle Quellen, nicht nur der Projektordner.** Bis zum 24.10.2026
@@ -925,6 +1000,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         kraefte=kraefte,
         geschuetzt=geschuetzt,
         experte=experte,
+        schwerkraft=schwerkraft,
         warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),
         quelle=pfad,
         marker_einheit=marker_einheit,

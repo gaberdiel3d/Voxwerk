@@ -66,6 +66,56 @@ def _pruefe_knoten(knotenkoordinaten: np.ndarray) -> np.ndarray:
     return koordinaten
 
 
+ERDBESCHLEUNIGUNG_M_S2: float = 9.80665
+"""Normfallbeschleunigung (DIN 1305) in m/s^2; Programmkonstante, im Konzept genannt."""
+
+M_ZU_MM: float = 1000.0
+
+
+def schwerkraft_knotenkraefte(
+    elementknoten: np.ndarray,
+    ndof: int,
+    materiell: np.ndarray,
+    element_volumen_mm3: float,
+    dichte_t_mm3: float,
+    richtung: Vektor3,
+    beschleunigung_m_s2: float,
+) -> np.ndarray:
+    """Das Eigengewicht des vollen Entwurfsraums als Knotenlast, Form (ndof,).
+
+    Jedes materielle Element (fest oder aktiv) mit Dichte eins trägt rho V g in `richtung`; die
+    Last geht zu gleichen Teilen auf seine acht Knoten. **Näherung:** Das Gewicht hängt in
+    Wahrheit von der Entwurfsdichte ab; die Optimierung leitet diese Abhängigkeit nicht mit ab. Die
+    feste Last aus dem vollen Raum überschätzt das Gewicht des fertigen Teils.
+
+    Einheiten: t/mm^3 * mm^3 * mm/s^2 = N.
+    """
+    knoten = np.asarray(elementknoten, dtype=np.int64)
+    maske = np.asarray(materiell, dtype=bool)
+    r = np.asarray(richtung, dtype=np.float64).ravel()
+    if r.size != 3 or not np.all(np.isfinite(r)) or not np.linalg.norm(r) > 0.0:
+        raise ValueError(f"Die Richtung der Schwerkraft braucht drei Zahlen ungleich null: {r}.")
+    if not (np.isfinite(beschleunigung_m_s2) and beschleunigung_m_s2 > 0.0):
+        raise ValueError(
+            f"Die Beschleunigung muss positiv sein, angegeben ist {beschleunigung_m_s2}."
+        )
+    r = r / np.linalg.norm(r)
+    gewicht_je_element = dichte_t_mm3 * element_volumen_mm3 * beschleunigung_m_s2 * M_ZU_MM  # N
+    anteil = gewicht_je_element / knoten.shape[1]
+    vektor = np.zeros(ndof, dtype=np.float64)
+    nummern = knoten[maske].ravel()
+    for richtung_i in range(3):
+        np.add.at(vektor, nummern * 3 + richtung_i, anteil * r[richtung_i])
+    return vektor
+
+
+def schwerkraft_gewicht_N(
+    volumen_mm3: float, dichte_t_mm3: float, beschleunigung_m_s2: float
+) -> float:
+    """Das Gewicht eines Volumens in N (t/mm^3 * mm^3 * mm/s^2)."""
+    return dichte_t_mm3 * volumen_mm3 * beschleunigung_m_s2 * M_ZU_MM
+
+
 def druck_resultierende(dreiecke: np.ndarray, druck_MPa: float) -> np.ndarray:
     """Die Resultierende eines gleichmäßigen Flächendrucks auf Dreiecke.
 
@@ -94,10 +144,22 @@ def druck_resultierende(dreiecke: np.ndarray, druck_MPa: float) -> np.ndarray:
     if not np.isfinite(p):
         raise ValueError(f"Der Druck muss eine Zahl sein, angegeben ist {druck_MPa}.")
     flaechenvektor = 0.5 * np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])  # A_i * n_i
-    summe = flaechenvektor.sum(axis=0)
     gesamt = float(np.linalg.norm(flaechenvektor, axis=1).sum())
+    return druckkraft_aus_flaechenvektor(flaechenvektor.sum(axis=0), gesamt, p)
+
+
+def druckkraft_aus_flaechenvektor(summe: np.ndarray, gesamt: float, druck_MPa: float) -> np.ndarray:
+    """F = -p * Vektorfläche, mit der Prüfung auf Flächen verschiedener Richtung.
+
+    Gemeinsam für Dreiecke des Voxelmodells (`druck_resultierende`) und Randfacetten des Netzes
+    (`validation.tetraeder_fe.druck_resultierende_facetten`): eine Herleitung (Lektion 27).
+
+    Args:
+        summe: Die Vektorfläche Summe A_i n_i in mm^2.
+        gesamt: Die Summe der Beträge A_i in mm^2.
+    """
     if gesamt <= 0.0:
-        raise ValueError("Die getroffenen Dreiecke haben keine Fläche.")
+        raise ValueError("Die getroffenen Flächen haben keinen Inhalt.")
     if np.linalg.norm(summe) < 0.5 * gesamt:
         raise ValueError(
             "Die Auswahl enthält Flächen verschiedener Richtung (die Vektorfläche hebt sich auf, "
@@ -105,7 +167,27 @@ def druck_resultierende(dreiecke: np.ndarray, druck_MPa: float) -> np.ndarray:
             "einheitlich ausgerichtete Fläche; für eine Bohrung die Bolzenpressung mit einer Kraft "
             "verwenden."
         )
-    return -p * summe
+    return -float(druck_MPa) * np.asarray(summe, dtype=np.float64)
+
+
+def wirkendes_moment(
+    moment_Nmm: Vektor3, torsion_Nmm: float | None = None, achse: Vektor3 | None = None
+) -> np.ndarray:
+    """Das Moment einer Last: das gegebene Moment plus die Torsion um die Zylinderachse.
+
+    Gemeinsam für Voxelmodell und Netz. `achse` ist die Achse der Zylinderauswahl im
+    Druckkoordinatensystem; die Torsion dreht nach der Rechte-Hand-Regel um ihre Richtung.
+
+    Raises:
+        ValueError: bei Torsion ohne Achse.
+    """
+    moment = np.asarray(moment_Nmm, dtype=np.float64).ravel().copy()
+    if torsion_Nmm:
+        if achse is None:
+            raise ValueError("Für die Torsion wird die Achse der Zylinderauswahl gebraucht.")
+        richtung = np.asarray(achse, dtype=np.float64).ravel()
+        moment = moment + float(torsion_Nmm) * richtung / np.linalg.norm(richtung)
+    return moment
 
 
 def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N: Vektor3) -> np.ndarray:
@@ -351,6 +433,7 @@ def knotenkraefte(
     moment_Nmm: Vektor3 = (0.0, 0.0, 0.0),
     verteilung: str = "gleichmaessig",
     achse: Vektor3 | None = None,
+    angriffspunkt: Vektor3 | None = None,
 ) -> np.ndarray:
     """Baut die Knotenkraefte aus Kraft und Moment und prueft sie nach.
 
@@ -360,6 +443,8 @@ def knotenkraefte(
         moment_Nmm: Moment um den Schwerpunkt der Knotenmenge.
         verteilung: "gleichmaessig" oder "bolzenpressung".
         achse: Bohrungsachse; nur fuer "bolzenpressung" noetig.
+        angriffspunkt: Fernkraft: der Punkt, an dem die Kraft wirkt. Das Moment (Angriffspunkt -
+            Schwerpunkt) x Kraft kommt zum Moment dazu.
 
     Returns:
         Knotenkraefte, Form (n, 3), in N.
@@ -373,6 +458,10 @@ def knotenkraefte(
     if not np.any(kraft) and not np.any(moment):
         raise ValueError(
             "Weder Kraft noch Moment sind angegeben. Eine Last ohne Betrag ergibt keine Rechnung."
+        )
+    if angriffspunkt is not None:
+        moment = moment + np.cross(
+            np.asarray(angriffspunkt, dtype=np.float64).ravel() - koordinaten.mean(axis=0), kraft
         )
 
     if verteilung == "gleichmaessig":

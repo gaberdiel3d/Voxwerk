@@ -414,9 +414,11 @@ def randbedingungen_am_netz(
             trifft. Dann ist der Nachweis nicht zu rechnen -- und das ist
             ein Befund über das Bauteil, kein Fehler des Werkzeugs.
     """
+    from strukturoptimierer.fem.lasten import wirkendes_moment
     from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
     from strukturoptimierer.validation.tetraeder_fe import (
         doflagen,
+        druck_resultierende_facetten,
         flaechenlast_aus_auswahl,
         randfacetten_nahe,
     )
@@ -460,15 +462,38 @@ def randbedingungen_am_netz(
                 "(Toleranz) an der Auswahl. Eine Flächenlast braucht eine Fläche, auf der "
                 f"sie angreift. {ABHILFE}"
             )
+        achse = getattr(auswahl, "achse", None)
+        if angabe.druck_MPa is not None:
+            kraft = druck_resultierende_facetten(basis, facetten, angabe.druck_MPa)
+        else:
+            kraft = system.richtung_hin(angabe.kraft_N)
         vektor = flaechenlast_aus_auswahl(
             basis,
             facetten,
-            kraft_N=system.richtung_hin(angabe.kraft_N),
-            moment_Nmm=system.richtung_hin(angabe.moment_Nmm),
+            kraft_N=kraft,
+            moment_Nmm=wirkendes_moment(
+                system.richtung_hin(angabe.moment_Nmm), angabe.torsion_Nmm, achse
+            ),
             verteilung=angabe.verteilung,
-            achse=getattr(auswahl, "achse", None),
+            achse=achse,
+            angriffspunkt=(
+                None
+                if angabe.angriffspunkt_mm is None
+                else system.punkt_hin(angabe.angriffspunkt_mm)
+            ),
         )
         lasten[angabe.lastfall] = lasten.get(angabe.lastfall, 0.0) + vektor
+
+    if konfiguration.schwerkraft is not None:
+        from strukturoptimierer.validation.tetraeder_fe import schwerkraft_last
+
+        sw = konfiguration.schwerkraft
+        lasten[sw.lastfall] = lasten.get(sw.lastfall, 0.0) + schwerkraft_last(
+            basis,
+            konfiguration.material.dichte_t_mm3,
+            system.richtung_hin(sw.richtung),
+            sw.beschleunigung_m_s2,
+        )
 
     if not gesperrt:
         raise ValueError("Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.")

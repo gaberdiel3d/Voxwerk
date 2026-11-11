@@ -25,7 +25,14 @@ import numpy as np
 
 from strukturoptimierer.config.lesen import KURZSIMULATION, Bettflaeche, Konfiguration
 from strukturoptimierer.core.problem import Aufgabe, Gitter, Lastfall, Zonen
-from strukturoptimierer.fem.lasten import druck_resultierende, in_kraftvektor, knotenkraefte
+from strukturoptimierer.fem.lasten import (
+    druck_resultierende,
+    in_kraftvektor,
+    knotenkraefte,
+    schwerkraft_gewicht_N,
+    schwerkraft_knotenkraefte,
+    wirkendes_moment,
+)
 from strukturoptimierer.geometry_in.achsvertauschung import (
     abbildung_zwischen,
     kuerzeste_achse,
@@ -412,24 +419,57 @@ def baue_aufgabe(
                 kraft_druck = _druckkraft(geometrie.netz, system, auswahl, gitter.h_mm, angabe)
             else:
                 kraft_druck = system.richtung_hin(angabe.kraft_N)
-            moment = system.richtung_hin(angabe.moment_Nmm)
-            if angabe.angriffspunkt_mm is not None:
-                # Fernkraft: dieselbe Kraft im Schwerpunkt der Auswahlknoten plus das Moment des
-                # Hebelarms (Angriffspunkt - Schwerpunkt) x Kraft.
-                punkt = system.punkt_hin(angabe.angriffspunkt_mm)
-                moment = moment + np.cross(punkt - koordinaten.mean(axis=0), kraft_druck)
+            moment = wirkendes_moment(
+                system.richtung_hin(angabe.moment_Nmm), angabe.torsion_Nmm, achse
+            )
             kraefte = knotenkraefte(
                 koordinaten,
                 kraft_N=kraft_druck,
                 moment_Nmm=moment,
                 verteilung=angabe.verteilung,
                 achse=achse,
+                angriffspunkt=(
+                    None
+                    if angabe.angriffspunkt_mm is None
+                    else system.punkt_hin(angabe.angriffspunkt_mm)
+                ),
             )
         except ValueError as fehler:
             raise ValueError(f"Kraft '{angabe.name}': {fehler}") from fehler
 
         vorhanden = je_lastfall.get(angabe.lastfall)
         je_lastfall[angabe.lastfall] = in_kraftvektor(gitter.ndof, knoten, kraefte, vorhanden)
+
+    sw = konfiguration.schwerkraft
+    if sw is not None:
+        eigengewicht = schwerkraft_knotenkraefte(
+            gitter.elementknoten(),
+            gitter.ndof,
+            zonen.materiell,
+            gitter.elementvolumen_mm3,
+            konfiguration.material.dichte_t_mm3,
+            system.richtung_hin(sw.richtung),
+            sw.beschleunigung_m_s2,
+        )
+        # Was an gesperrten Freiheitsgraden angreift, trägt das Lager; es bliebe sonst wirkungslos
+        # und die Aufgabe würde mit "greift an gesperrten Freiheitsgraden an" abgelehnt.
+        eigengewicht[gesperrte_dofs] = 0.0
+        je_lastfall[sw.lastfall] = je_lastfall[sw.lastfall] + eigengewicht
+        gewicht_n = float(
+            np.count_nonzero(zonen.materiell)
+            * schwerkraft_gewicht_N(
+                gitter.elementvolumen_mm3,
+                konfiguration.material.dichte_t_mm3,
+                sw.beschleunigung_m_s2,
+            )
+        )
+        warnungen.append(
+            f"Schwerkraft in Lastfall {sw.lastfall}: Näherung. Das Eigengewicht des vollen "
+            f"Entwurfsraums ({gewicht_n:.3g} N) wirkt als feste Last; das Gewicht hängt in "
+            "Wahrheit von der Entwurfsdichte ab, und die Optimierung leitet das nicht mit ab. "
+            "Die Last überschätzt das Gewicht des fertigen Teils. Der Nachweis am Netz rechnet "
+            "mit dem tatsächlichen Gewicht."
+        )
 
     lastfaelle = tuple(
         Lastfall(nummer=nummer, kraft_N=je_lastfall[nummer]) for nummer in sorted(je_lastfall)

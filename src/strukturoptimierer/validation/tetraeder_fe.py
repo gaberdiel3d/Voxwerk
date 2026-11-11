@@ -732,6 +732,68 @@ def _pruefe_randresultierende(
         )
 
 
+def schwerkraft_last(
+    basis: Basis,
+    dichte_t_mm3: float,
+    richtung: Vektor3,
+    beschleunigung_m_s2: float,
+) -> np.ndarray:
+    """Das tatsächliche Eigengewicht des Netzes als Last: Volumenintegral rho g v.
+
+    Anders als im Voxelmodell (feste Last aus dem vollen Entwurfsraum) ist das Netz das fertige
+    Teil; das Gewicht ist hier exakt. Einheiten: t/mm^3 * mm/s^2 = N/mm^3, integriert über mm^3
+    ergibt N.
+
+    Returns:
+        Der Kraftvektor über alle Freiheitsgrade, in Newton.
+    """
+    from skfem import LinearForm
+
+    from strukturoptimierer.fem.lasten import M_ZU_MM
+
+    r = np.asarray(richtung, dtype=np.float64).ravel()
+    if r.size != 3 or not np.linalg.norm(r) > 0.0:
+        raise ValueError(f"Die Richtung der Schwerkraft braucht drei Zahlen ungleich null: {r}.")
+    if not (np.isfinite(beschleunigung_m_s2) and beschleunigung_m_s2 > 0.0):
+        raise ValueError(
+            f"Die Beschleunigung muss positiv sein, angegeben ist {beschleunigung_m_s2}."
+        )
+    f = dichte_t_mm3 * beschleunigung_m_s2 * M_ZU_MM * r / np.linalg.norm(r)
+
+    @LinearForm
+    def last(v, _w):
+        return f[0] * v[0] + f[1] * v[1] + f[2] * v[2]
+
+    return np.asarray(last.assemble(basis), dtype=np.float64)
+
+
+def druck_resultierende_facetten(
+    basis: Basis, facetten: np.ndarray, druck_MPa: float
+) -> np.ndarray:
+    """Die Resultierende eines Flächendrucks auf Randfacetten des Netzes: F = -p * Summe A_i n_i.
+
+    Wie `fem.lasten.druck_resultierende`, nur auf den Facetten des fertigen Netzes (Normale nach
+    außen); beide benutzen `druckkraft_aus_flaechenvektor`.
+
+    Raises:
+        ValueError: ohne Facetten oder bei Flächen verschiedener Richtung.
+    """
+    from skfem import FacetBasis
+
+    from strukturoptimierer.fem.lasten import druckkraft_aus_flaechenvektor
+
+    nummern = np.asarray(facetten, dtype=np.int64).ravel()
+    if nummern.size == 0:
+        raise ValueError(
+            "Die Lastfläche trifft keine einzige Randfläche; ein Druck braucht eine Fläche."
+        )
+    rand = FacetBasis(basis.mesh, basis.elem, facets=nummern)
+    dx = np.asarray(rand.dx, dtype=np.float64)
+    normalen = np.asarray(rand.normals, dtype=np.float64)  # (3, Facetten, Integrationspunkte)
+    flaechenvektor = (normalen * dx[None, :, :]).sum(axis=(1, 2))
+    return druckkraft_aus_flaechenvektor(flaechenvektor, float(dx.sum()), druck_MPa)
+
+
 def flaechenlast_aus_auswahl(
     basis: Basis,
     facetten: np.ndarray,
@@ -740,6 +802,7 @@ def flaechenlast_aus_auswahl(
     moment_Nmm: Vektor3 = (0.0, 0.0, 0.0),
     verteilung: str = "gleichmaessig",
     achse: Vektor3 | None = None,
+    angriffspunkt: Vektor3 | None = None,
 ) -> np.ndarray:
     """Kraft und Moment einer Auswahl als Last auf den Randflaechen.
 
@@ -762,6 +825,8 @@ def flaechenlast_aus_auswahl(
         moment_Nmm: Das Moment um den Flaechenschwerpunkt.
         verteilung: "gleichmaessig" oder "bolzenpressung".
         achse: Die Bohrungsachse; nur fuer "bolzenpressung" noetig.
+        angriffspunkt: Fernkraft: der Punkt, an dem die Kraft wirkt. Das Moment (Angriffspunkt -
+            Flaechenschwerpunkt) x Kraft kommt zum Moment dazu.
 
     Returns:
         Der Kraftvektor ueber alle Freiheitsgrade, in Newton.
@@ -791,6 +856,10 @@ def flaechenlast_aus_auswahl(
 
     rand = FacetBasis(basis.mesh, basis.elem, facets=nummern)
     punkte, gewichte, flaeche, mitte = _randmass(rand)
+    if angriffspunkt is not None:
+        moment = moment + np.cross(
+            np.asarray(angriffspunkt, dtype=np.float64).ravel() - mitte, kraft
+        )
 
     traktion = np.zeros_like(punkte)
     if np.any(kraft):

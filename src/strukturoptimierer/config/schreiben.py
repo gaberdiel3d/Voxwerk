@@ -61,6 +61,7 @@ REIHENFOLGE = (
     "lager",
     "kraefte",
     "geschuetzt",
+    "schwerkraft",
     "experte",
 )
 
@@ -141,6 +142,8 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             eintrag["kraft_N"] = _zahl(k.kraft_N)
         if k.angriffspunkt_mm is not None:
             eintrag["angriffspunkt_mm"] = _zahl(k.angriffspunkt_mm)
+        if k.torsion_Nmm is not None:
+            eintrag["torsion_Nmm"] = float(k.torsion_Nmm)
         eintrag["moment_Nmm"] = _zahl(k.moment_Nmm)
         # Nur schreiben, was vom Vorgabewert abweicht -- sonst waechst die
         # Datei mit Zeilen, die nichts sagen.
@@ -148,7 +151,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             eintrag["verteilung"] = k.verteilung
         kraefte.append(eintrag)
 
-    return {
+    ergebnis = {
         "version": int(konfiguration.version),
         "bauraum": bauraum,
         "druck": druck,
@@ -162,6 +165,16 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         ],
         "experte": _zahl(dict(konfiguration.experte)),
     }
+    sw = konfiguration.schwerkraft
+    if sw is not None:
+        eintrag_sw: dict[str, Any] = {
+            "lastfall": int(sw.lastfall),
+            "richtung": _zahl(sw.richtung),
+        }
+        if sw.beschleunigung_m_s2 != 9.80665:
+            eintrag_sw["beschleunigung_m_s2"] = float(sw.beschleunigung_m_s2)
+        ergebnis["schwerkraft"] = eintrag_sw
+    return ergebnis
 
 
 def _geometriepfad(datei: Path, bezug: Path | None) -> str:

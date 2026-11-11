@@ -358,6 +358,7 @@ class TestKeinGmshImNachweis:
             )
 
         konfiguration = SimpleNamespace(
+            schwerkraft=None,
             lager=(SimpleNamespace(name="links", auswahl=ebene((0, 0, 0), (-1, 0, 0))),),
             kraefte=(
                 SimpleNamespace(
@@ -366,6 +367,9 @@ class TestKeinGmshImNachweis:
                     auswahl=ebene((laenge, 0, 0), (1, 0, 0)),
                     kraft_N=np.array([0.0, 0.0, -100.0]),
                     moment_Nmm=np.zeros(3),
+                    druck_MPa=None,
+                    torsion_Nmm=None,
+                    angriffspunkt_mm=None,
                     verteilung="gleichmaessig",
                 ),
             ),
