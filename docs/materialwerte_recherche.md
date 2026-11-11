@@ -262,3 +262,59 @@ dass Xc = Xt für dieses Material nicht offensichtlich zu hoch liegt; er begrün
   messtechnisch abgesicherter Festigkeitsnachweis). Eine Messanleitung wäre sinnvoll: stehende Zugprobe (Zt),
   Druckprobe in der Schichtebene (Xc) und in Baurichtung (Zc); Schub (S, G13) später, nicht aus Zugwerten
   ableiten. Bei Druckproben Probenform, Knicken und Fließgrenze gegen Maximum unterscheiden.
+
+## Nachtrag 6: Gegengelesene Einzelmessungen an Kurzfaser-FFF (11.11.2026)
+
+Ein zweiter Prüfer (Kimi) nannte weitere Einzeldaten. Vier Quellen wurden von einem Unteragenten **selbst
+gelesen** und gegen die genannten Zahlen geprüft. Was nicht gelesen wurde, ist ausdrücklich so markiert.
+
+### 6.1 Gelesen und bestätigt
+
+| Werkstoff, Raster | Größe | Wert | Proben | Fundstelle |
+| --- | --- | --- | --- | --- |
+| PLA + 15 Gew.-% Kurzcarbonfaser (Proto-Pasta), Schichten in der Druckebene | E1 (0°) / E2 (90°) | 7541 ± 96 / 3920 ± 167 MPa (E2/E1 = 0,52); reines PLA 3376 / 3125 | je 5 | Ferreira et al., Tab. 3 |
+| dito | G12 (±45°) | 1268 ± 5 MPa (PLA 1092) | 5 | Tab. 3 |
+| dito | nu12 / nu21 | 0,400 ± 0,012 / 0,150 ± 0,008 (PLA 0,331 / 0,325) | 5 | Tab. 4 |
+| dito | Zugfestigkeit 0° / 90°; In-Ebenen-Schub | 53,4 / 35,4 MPa; 18,9 MPa (PLA 54,7 / 37,1; 18,0) | 5 | Tab. 5 |
+| Nylforce Carbon (bis 20 Gew.-% Kurzfaser), ±45°, 100 % Infill | Exx = Eyy / Ezz | 1431 / 863 MPa (E3/E1 = 0,60) | Einzelwerte, 7 Winkel + 1 | Bandinelli et al. (PMC9823949), Tab. 3 |
+| dito | Gxy / Gxz = Gyz; nu_xy / nu_zx = nu_zy | 511 / 331 MPa; 0,45 / 0,22 | dito | Tab. 3 |
+| GF-PA6 (Nylstrong, mit Glaskugeln), ISO 604, 90°-Raster | Druck-Bruchspannung X / Z | 19,4 ± 2,8 / 23,4 ± 2,3 MPa | n = 5 / 6 | PMC7023638, Tab. 8 / 7 |
+| dito | Druck-Fließspannung X / Z; Ec X / Z | 17,1 / 18,5 MPa; 1354 / 960 MPa | n = 5 / 6 | dito |
+| PA6-CF15, ZX, V-Kerb (D7078-ähnlich), L9-Plan | gemessene mittlere Schubfestigkeit je Versuch | 12,43; 15,02; 10,05; 13,60; 15,20; 9,50; 18,76; 11,26; 8,41 MPa (Mittel ≈ 12,7) | 9 Kombinationen, je 3 Wiederholungen laut Text | Hartomacıoğlu et al. 2025, Tab. 5 |
+
+### 6.2 Einschränkungen aus dem Gegenlesen
+
+- **Ferreira:** Die Autoren schreiben, die Festigkeiten von PLA+CF seien etwa gleich wie bei reinem PLA; die
+  Fasern erhöhten Steifigkeit, nicht Festigkeit. Die Richtungen 1 und 2 liegen in der Druckebene; es gibt
+  keine Z- oder G13-Werte.
+- **Bandinelli:** Die Spaltenköpfe in Tab. 3 sind mit GPa beschriftet; gemeint sind MPa (Druckfehler).
+  Gxy ist nach Gl. (3) als Exx/(2(1+nu_xy)) berechnet, nicht gemessen; mit den Tabellenwerten ergibt das
+  etwa 493 und nicht 511 MPa (Unstimmigkeit im Paper). **Gxz ist angepasst**, nicht direkt gemessen (7
+  Zugwinkel, Gl. 9 und 10). Wie nu_zx definiert ist, geht aus dem Text nicht eindeutig hervor.
+- **GF-PA6:** Zugwerte des gedruckten Teils in X und Z sind nicht genannt (nur ein Filament-Datenblattwert
+  von 160 MPa ohne Richtung, nicht verwendbar). **Xc/Xt und Zc/Zt sind daraus nicht zu bilden.** Der
+  Werkstoff enthält neben Glasfaser Glaskugeln; kein Gewichtsanteil genannt. Bruch in X durch Delamination.
+- **Hartomacıoğlu:** Die zuvor genannte Zahl **13,62 MPa ist kein gemessener Mittelwert**, sondern der Mittelwert
+  von 81 aus einer Taguchi-Formel vorhergesagten Kombinationen (Tab. 6). Tab. 5 nennt einen Wert je Kombination
+  ohne Streuung. Die Schubfestigkeit ist Last durch Fläche; die lokale Spitze liegt deutlich darüber (Text:
+  Versuch 7, 151,6 MPa maximal gegen 23,4 MPa mittlere Schubspannung aus FEA). Starker Einfluss von Prozessparametern:
+  Spanne 8,41 bis 18,76 MPa innerhalb eines einzigen Materials.
+
+### 6.3 Nicht selbst gelesen (nur von Kimi gemeldet)
+
+- Stratasys Nylon 12CF, Datenblatt Rev. 0925a, Tabelle 7 (Zug 77,5 / 38,3 MPa; Druck 105 / 135 MPa): Dieselben
+  Zahlen wie in der Revision 0824a (Nachtrag 5, dort gelesen). Die neuere Revision wurde nicht geöffnet.
+- Sun et al. 2023 (MDPI Polymers 15, 3722): PA6-CF25, nach Wärmebehandlung bis 42 MPa ILSS.
+- Fisher et al. (PMC10096896): Zug-nu etwa 0,40 bis 0,54, Druck-nu 0,22 bis 0,40; im Nachtrag 5 sind die
+  Druckwerte (Tab. 3) gelesen, die Zug-ν-Spanne nur gemeldet.
+- Thomas et al. (OSTI 1977021) und Lei et al. (PMC11683445) zur Homogenisierung.
+
+### 6.4 Folgerung
+
+- Echte Einzelmessungen für Kurzfaser-FFF existieren: E2/E1 = 0,19 bis 0,52 (je nach Faser, Anteil und Raster),
+  nu12 = 0,36 bis 0,45, nu21 bis 0,15, E3/E1 = 0,54 bis 0,60, Zt/Xt = 0,64 bis 0,73. Sie streuen so stark mit
+  Material, Raster und Prozess, dass daraus **keine allgemeinen Faser-Faktoren** folgen.
+- nu = 0,4 ist keine verlässliche Konstante für Fasern (Spanne 0,15 bis 0,54 je nach Richtung und Last).
+- Die Annahme E1 = E2 stimmt für unidirektionale Bahnen nicht (E2/E1 = 0,19 bis 0,52); sie gilt allenfalls als
+  Näherung für eine gleichmäßig verteilte Kreuzlage (±45°, wie bei Nylforce).
+- Bei Schubproben stets "angelehnt an D7078/D5379" schreiben, nicht "nach Norm".
