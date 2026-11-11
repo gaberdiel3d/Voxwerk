@@ -158,7 +158,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         "material": konfiguration.material_name,
         "voxelgroesse_mm": _zahl(konfiguration.voxelgroesse_mm),
         "ziel": {"gewichtsreduktion": {konfiguration.ziel.einheit: _zahl(konfiguration.ziel.wert)}},
-        "lager": [{"name": g.name, "auswahl": _auswahl(g.auswahl)} for g in konfiguration.lager],
+        "lager": [_lager(g) for g in konfiguration.lager],
         "kraefte": kraefte,
         "geschuetzt": [
             {"name": g.name, "auswahl": _auswahl(g.auswahl)} for g in konfiguration.geschuetzt
@@ -175,6 +175,14 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             eintrag_sw["beschleunigung_m_s2"] = float(sw.beschleunigung_m_s2)
         ergebnis["schwerkraft"] = eintrag_sw
     return ergebnis
+
+
+def _lager(g) -> dict[str, Any]:
+    """Ein Lager; die Richtungen stehen nur in der Datei, wenn es nicht alle drei sind."""
+    eintrag: dict[str, Any] = {"name": g.name, "auswahl": _auswahl(g.auswahl)}
+    if tuple(g.richtungen) != ("x", "y", "z"):
+        eintrag["richtungen"] = list(g.richtungen)
+    return eintrag
 
 
 def _geometriepfad(datei: Path, bezug: Path | None) -> str:

@@ -314,3 +314,55 @@ class TestSchwerkraft:
             assert dialog.knopf_schwerkraft.text() != aus
         finally:
             dialog.close()
+
+
+class TestLagerRichtungenImDialog:
+    def _kaesten(self, dialog, nummer):
+        from strukturoptimierer.ui.qt.lastendialog import RICHTUNGEN
+
+        widget = dialog.tabelle.cellWidget(nummer, RICHTUNGEN)
+        return widget.findChildren(qt.QCheckBox)
+
+    def test_ein_lager_hat_drei_kaesten_alle_an(self, anwendung):
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            kaesten = self._kaesten(dialog, 0)
+            assert [k.text() for k in kaesten] == ["x", "y", "z"]
+            assert all(k.isChecked() for k in kaesten)
+        finally:
+            dialog.close()
+
+    def test_ein_abgewaehlter_kasten_kommt_an(self, anwendung):
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            self._kaesten(dialog, 0)[1].setChecked(False)
+            dialog._annehmen()
+            assert dialog.konfiguration.lager[0].richtungen == ("x", "z")
+        finally:
+            dialog.close()
+
+    def test_ohne_jeden_haken_gibt_es_eine_meldung(self, anwendung, monkeypatch):
+        meldungen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "warning",
+            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
+        )
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            for k in self._kaesten(dialog, 0):
+                k.setChecked(False)
+            dialog._annehmen()
+            assert meldungen and "mindestens" in meldungen[0]
+        finally:
+            dialog.close()
+
+    def test_eine_kraft_hat_keine_richtungskaesten(self, anwendung):
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            from strukturoptimierer.ui.qt.lastendialog import RICHTUNGEN
+
+            nummer = _zeile_der_kraft(dialog)
+            assert dialog.tabelle.cellWidget(nummer, RICHTUNGEN) is None
+        finally:
+            dialog.close()

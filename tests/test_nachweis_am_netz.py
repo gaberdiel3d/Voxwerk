@@ -212,7 +212,11 @@ class TestDieRandbedingungen:
 
         return SimpleNamespace(
             schwerkraft=None,
-            lager=(SimpleNamespace(name="links", auswahl=ebene((0, 0, 0), (-1, 0, 0))),),
+            lager=(
+                SimpleNamespace(
+                    name="links", richtungen=("x", "y", "z"), auswahl=ebene((0, 0, 0), (-1, 0, 0))
+                ),
+            ),
             kraefte=(
                 SimpleNamespace(
                     name="rechts",
@@ -333,7 +337,7 @@ class TestDieLagerregelIstDieFacettenregel:
 
     def _mit_lager(self, auswahl):
         k = self._pruefstand._konfiguration()
-        k.lager = (SimpleNamespace(name="lager", auswahl=auswahl),)
+        k.lager = (SimpleNamespace(name="lager", richtungen=("x", "y", "z"), auswahl=auswahl),)
         return k
 
     def test_an_einer_aussenflaeche_genau_deren_knoten(self):
@@ -442,7 +446,11 @@ class TestEineHautNebenDemBand:
 
     def test_ein_lager_0_7_mm_neben_der_haut(self):
         k = self._pruefstand._konfiguration()
-        k.lager = (SimpleNamespace(name="links", auswahl=_ebene((-0.7, 0, 0), (-1, 0, 0))),)
+        k.lager = (
+            SimpleNamespace(
+                name="links", richtungen=("x", "y", "z"), auswahl=_ebene((-0.7, 0, 0), (-1, 0, 0))
+            ),
+        )
         with pytest.raises(
             ValueError, match="Das Lager 'links' trifft das fertige Netz nicht"
         ) as info:

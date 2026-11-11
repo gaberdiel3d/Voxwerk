@@ -92,7 +92,8 @@ FELDER_RICHTUNG = ("name", "ebene")
 FELDER_EBENE = ("punkt_mm", "normale")
 FELDER_ZIEL = ("gewichtsreduktion",)
 FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
-FELDER_LAGER = ("name", "auswahl")
+FELDER_LAGER = ("name", "auswahl", "richtungen")
+RICHTUNGEN = ("x", "y", "z")
 FELDER_KRAFT = (
     "name",
     "lastfall",
@@ -357,10 +358,14 @@ class Bettflaeche:
 
 @dataclass(frozen=True)
 class LagerAngabe:
-    """Ein Lager: alle drei Freiheitsgrade der Auswahl werden gesperrt."""
+    """Ein Lager: die gewählten Richtungen der Auswahl werden gesperrt.
+
+    Ohne Angabe sind es alle drei (x, y, z in CAD-Koordinaten).
+    """
 
     name: str
     auswahl: AuswahlAngabe
+    richtungen: tuple[str, ...] = RICHTUNGEN
 
 
 @dataclass(frozen=True)
@@ -671,6 +676,37 @@ def _lies_schwerkraft(
     )
 
 
+def _lies_richtungen(eintrag: dict[str, Any], stelle: str, name: str) -> tuple[str, ...]:
+    """Die gesperrten Richtungen eines Lagers; ohne Angabe alle drei.
+
+    Raises:
+        ValueError: bei etwas, das keine Liste aus 'x', 'y', 'z' ist, bei Doppelten und bei einer
+            leeren Liste (ein Lager ohne gesperrte Richtung hielte nichts).
+    """
+    if "richtungen" not in eintrag:
+        return RICHTUNGEN
+    roh = eintrag["richtungen"]
+    if not isinstance(roh, list):
+        raise ValueError(
+            f"Das Feld 'richtungen' in {stelle} ('{name}') muss eine Liste sein, zum Beispiel "
+            f"[x, z]; angegeben ist {roh!r}."
+        )
+    if not roh:
+        raise ValueError(
+            f"Das Lager '{name}' in {stelle} sperrt keine Richtung. Es braucht mindestens eine "
+            "('x', 'y' oder 'z'); ohne die Angabe 'richtungen' gelten alle drei."
+        )
+    for eintrag_r in roh:
+        if eintrag_r not in RICHTUNGEN:
+            raise ValueError(
+                f"Die Richtung '{eintrag_r}' in {stelle} ('{name}') gibt es nicht. Möglich sind "
+                f"{', '.join(repr(r) for r in RICHTUNGEN)}."
+            )
+    if len(set(roh)) != len(roh):
+        raise ValueError(f"Eine Richtung steht in {stelle} ('{name}') doppelt: {roh}.")
+    return tuple(r for r in RICHTUNGEN if r in roh)
+
+
 def _lies_lasten(
     daten: dict[str, Any], wo: str
 ) -> tuple[tuple[LagerAngabe, ...], tuple[KraftAngabe, ...], tuple[GeschuetztAngabe, ...]]:
@@ -685,6 +721,7 @@ def _lies_lasten(
             LagerAngabe(
                 name=name,
                 auswahl=_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Lager '{name}'"),
+                richtungen=_lies_richtungen(eintrag, stelle, name),
             )
         )
     if not lager:

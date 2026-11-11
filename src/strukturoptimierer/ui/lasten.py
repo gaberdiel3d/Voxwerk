@@ -84,6 +84,8 @@ class Zeile:
     """Torsion um die Achse einer Zylinderauswahl; `None` heißt: keine."""
     angriffspunkt_mm: np.ndarray | None = None
     """Fernkraft: der Punkt (CAD-Koordinaten), an dem die Kraft wirkt; `None` heißt: keiner."""
+    richtungen: tuple[str, ...] = ("x", "y", "z")
+    """Nur bei Lagern: die gesperrten Richtungen (CAD)."""
     offset_mm: float | None = None
     """Nur bei geschützten Bereichen, und nur bei den Formen aus
     `OFFSET_BEDEUTUNG`. `None` heißt: nicht aenderbar."""
@@ -187,6 +189,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
             name=lager.name,
             beschreibung=beschreibe_auswahl(lager.auswahl),
             quelle=lager,
+            richtungen=tuple(lager.richtungen),
         )
         for lager in konfiguration.lager
     ]
@@ -256,7 +259,9 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             continue
 
         if not zeile.ist_kraft:
-            lager.append(replace(zeile.quelle, name=name))
+            lager.append(
+                replace(zeile.quelle, name=name, richtungen=_richtungen_aus_zeile(zeile, name))
+            )
             continue
 
         if zeile.lastfall is None or zeile.lastfall < 1:
@@ -294,6 +299,22 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             "Kraft mehr steht. Ändere zuerst die Schwerkraft (anderer Lastfall oder entfernen)."
         )
     return neu
+
+
+def _richtungen_aus_zeile(zeile: Zeile, name: str) -> tuple[str, ...]:
+    """Die gesperrten Richtungen eines Lagers in der Reihenfolge x, y, z.
+
+    Raises:
+        ValueError: bei einer unbekannten Richtung oder keiner einzigen.
+    """
+    for r in zeile.richtungen:
+        if r not in ("x", "y", "z"):
+            raise ValueError(f"Die Richtung '{r}' im Lager '{name}' gibt es nicht (x, y, z).")
+    if not zeile.richtungen:
+        raise ValueError(
+            f"Das Lager '{name}' sperrt keine Richtung. Es braucht mindestens eine: x, y oder z."
+        )
+    return tuple(r for r in ("x", "y", "z") if r in zeile.richtungen)
 
 
 def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:

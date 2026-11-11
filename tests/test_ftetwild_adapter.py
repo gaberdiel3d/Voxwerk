@@ -359,7 +359,11 @@ class TestKeinGmshImNachweis:
 
         konfiguration = SimpleNamespace(
             schwerkraft=None,
-            lager=(SimpleNamespace(name="links", auswahl=ebene((0, 0, 0), (-1, 0, 0))),),
+            lager=(
+                SimpleNamespace(
+                    name="links", richtungen=("x", "y", "z"), auswahl=ebene((0, 0, 0), (-1, 0, 0))
+                ),
+            ),
             kraefte=(
                 SimpleNamespace(
                     name="rechts",

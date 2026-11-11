@@ -126,6 +126,36 @@ def _druckkraft(netz, system: Druckkoordinatensystem, auswahl, h_mm: float, anga
     return druck_resultierende(ecken[nah], angabe.druck_MPa)
 
 
+def druckachsen(system, richtungen: tuple[str, ...]) -> tuple[int, ...]:
+    """Die Achsen des Druckkoordinatensystems, die den CAD-Richtungen entsprechen.
+
+    CAD-x, -y, -z werden mit dem Bauteil ins Druckkoordinatensystem gedreht. Ist die Drehung eine
+    Achsvertauschung (jede CAD-Achse fällt auf eine Druckachse), ist das Ergebnis eindeutig und
+    folgt der Reihenfolge von `richtungen`. Bei einer schrägen Drehung gäbe es kein Lager "in x" im
+    Druckkoordinatensystem: Sind ohnehin alle drei Richtungen gesperrt, ist die Lage egal und das
+    Ergebnis (0, 1, 2); sonst wird es gemeldet.
+
+    Raises:
+        ValueError: bei einer schrägen Drehung und einer Auswahl von weniger als drei Richtungen.
+    """
+    spalten = np.asarray(system.drehmatrix, dtype=np.float64)
+    ergebnis: list[int] = []
+    for name in richtungen:
+        spalte = spalten[:, "xyz".index(name)]
+        achse = int(np.argmax(np.abs(spalte)))
+        if not np.isclose(abs(spalte[achse]), 1.0, atol=1e-6):
+            if tuple(sorted(richtungen)) == ("x", "y", "z"):
+                return (0, 1, 2)
+            raise ValueError(
+                f"Das Bauteil liegt schräg im Druckkoordinatensystem; die CAD-Richtung '{name}' "
+                "ist dort keine Achse. Lager mit gewählten Richtungen brauchen eine achsparallele "
+                "Lage (das Bauteil wird nur um 90 Grad gekippt, nicht schräg gestellt). Wähle eine "
+                "andere Bettfläche oder sperre alle drei Richtungen."
+            )
+        ergebnis.append(achse)
+    return tuple(ergebnis)
+
+
 def _flaechenauswahl(angabe, name: str, system: Druckkoordinatensystem, wofuer: str):
     """Baut eine Flaechenauswahl und prueft, dass es auch eine ist."""
     auswahl = angabe.erzeuge(name, system.drehmatrix, _verschiebung(system))
@@ -390,9 +420,15 @@ def baue_aufgabe(
 
     # --- Lager ------------------------------------------------------------ #
     gesperrt: list[np.ndarray] = []
+    gestuetzt: set[int] = set()
     for angabe in konfiguration.lager:
         auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Das Lager")
-        gesperrt.append(auswahl.freiheitsgrade(gitter, zonen.materiell))
+        achsen = druckachsen(system, angabe.richtungen)
+        gestuetzt.update(achsen)
+        knoten = auswahl.knoten(gitter, zonen.materiell)
+        gesperrt.append(
+            np.concatenate([3 * np.asarray(knoten, dtype=np.int64) + a for a in achsen])
+        )
     if not gesperrt:
         # Ohne diese Zeile meldete NumPy "need at least one array to
         # concatenate" -- eine Abbruchspur, die einem Nutzer nichts sagt.
@@ -405,6 +441,15 @@ def baue_aufgabe(
             "der es gehalten wird."
         )
     gesperrte_dofs = np.unique(np.concatenate(gesperrt))
+    # Jede Verschiebungsrichtung braucht irgendwo eine Lagerung, sonst rutscht das Bauteil weg und
+    # das System ist singulär. (Drehungen werden hier nicht geprüft [A].)
+    frei = [name for name, a in zip("xyz", (0, 1, 2), strict=True) if a not in gestuetzt]
+    if frei:
+        raise ValueError(
+            f"Keine Lagerung sperrt die Druckrichtung {' und '.join(frei)}. Das Bauteil könnte in "
+            "dieser Richtung wegrutschen, und das Gleichungssystem wäre nicht lösbar. Sperre die "
+            "Richtung in einem Lager."
+        )
 
     # --- Lasten ----------------------------------------------------------- #
     je_lastfall: dict[int, np.ndarray] = {}

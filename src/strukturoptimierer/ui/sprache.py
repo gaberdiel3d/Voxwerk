@@ -58,6 +58,10 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    "Gesperrt in": "Locked in",
+    ("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei."): (
+        "Locked directions of the support (CAD coordinates). Unchecked: free."
+    ),
     "Druck": "Pressure",
     "Torsion": "Torsion",
     "Moment": "Moment",

@@ -34,12 +34,25 @@ from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.qt.lastdetails import KraftDetailDialog, SchwerkraftDialog
 from strukturoptimierer.ui.sprache import uebersetze
 
-SPALTEN = ("Art", "Name", "Lastfall", "Fx", "Fy", "Fz", "Druck", "Torsion", "Offset", "Auswahl")
+SPALTEN = (
+    "Art",
+    "Name",
+    "Lastfall",
+    "Fx",
+    "Fy",
+    "Fz",
+    "Druck",
+    "Torsion",
+    "Gesperrt in",
+    "Offset",
+    "Auswahl",
+)
 
 DRUCK = 6
 TORSION = 7
-OFFSET = 8
-AUSWAHL = 9
+RICHTUNGEN = 8
+OFFSET = 9
+AUSWAHL = 10
 
 
 class LastenDialog(QtWidgets.QDialog):
@@ -85,6 +98,7 @@ class LastenDialog(QtWidgets.QDialog):
         # gemeint ist.
         for spalte in (3, 4, 5, DRUCK, TORSION):
             self.tabelle.setColumnWidth(spalte, 95)
+        self.tabelle.setColumnWidth(RICHTUNGEN, 120)
         self.tabelle.setColumnWidth(OFFSET, 95)
         self.tabelle.horizontalHeader().setSectionResizeMode(
             AUSWAHL, QtWidgets.QHeaderView.ResizeMode.Stretch
@@ -142,7 +156,7 @@ class LastenDialog(QtWidgets.QDialog):
             # **Nur der Offset.** Die Geometrie aendert man durch neues
             # Markieren; eine Mitte in Zahlen zu verstellen, ohne sie zu
             # sehen, waere Raten.
-            for spalte in (2, 3, 4, 5, DRUCK, TORSION):
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, RICHTUNGEN):
                 self._leer(nummer, spalte)
             if zeile.offset_mm is None:
                 self._leer(nummer, OFFSET)
@@ -155,6 +169,7 @@ class LastenDialog(QtWidgets.QDialog):
                 self.tabelle.setCellWidget(nummer, OFFSET, feld)
         elif zeile.ist_kraft:
             self._leer(nummer, OFFSET)
+            self._leer(nummer, RICHTUNGEN)
             lastfall = QtWidgets.QSpinBox()
             lastfall.setRange(1, 99)
             lastfall.setValue(int(zeile.lastfall or 1))
@@ -196,10 +211,25 @@ class LastenDialog(QtWidgets.QDialog):
             # Missverstaendnis.
             for spalte in (2, 3, 4, 5, DRUCK, TORSION, OFFSET):
                 self._leer(nummer, spalte)
+            self.tabelle.setCellWidget(nummer, RICHTUNGEN, self._richtungskaesten(zeile))
 
         auswahl = QtWidgets.QTableWidgetItem(zeile.beschreibung)
         auswahl.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
         self.tabelle.setItem(nummer, AUSWAHL, auswahl)
+
+    def _richtungskaesten(self, zeile: Zeile) -> QtWidgets.QWidget:
+        """Drei Kästchen x, y, z: Welche Richtungen das Lager sperrt (CAD-Koordinaten)."""
+        behaelter = QtWidgets.QWidget()
+        reihe = QtWidgets.QHBoxLayout(behaelter)
+        reihe.setContentsMargins(4, 0, 4, 0)
+        for r in ("x", "y", "z"):
+            kasten = QtWidgets.QCheckBox(r)
+            kasten.setChecked(r in zeile.richtungen)
+            kasten.setToolTip(
+                uebersetze("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei.")
+            )
+            reihe.addWidget(kasten)
+        return behaelter
 
     def _leer(self, nummer: int, spalte: int) -> None:
         """Ein Strich statt eines Feldes, das nichts tun wuerde."""
@@ -288,6 +318,13 @@ class LastenDialog(QtWidgets.QDialog):
                     zeile.offset_mm = kasten.intern()
                 continue
             if not zeile.ist_kraft:
+                behaelter = self.tabelle.cellWidget(nummer, RICHTUNGEN)
+                if behaelter is not None:
+                    zeile.richtungen = tuple(
+                        k.text()
+                        for k in behaelter.findChildren(QtWidgets.QCheckBox)
+                        if k.isChecked()
+                    )
                 continue
             lastfall = self.tabelle.cellWidget(nummer, 2)
             if lastfall is not None:

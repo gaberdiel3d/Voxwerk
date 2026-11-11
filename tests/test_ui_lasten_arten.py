@@ -242,3 +242,43 @@ class TestDieSchwerkraft:
         zeilen = [z for z in zeilen_aus(k) if z.name != "b"]
         with pytest.raises(ValueError, match="Schwerkraft"):
             uebernimm(k, zeilen)
+
+
+class TestLagerRichtungenInDerListe:
+    """Ein Lager sperrt die gewählten Richtungen (`LagerAngabe.richtungen`)."""
+
+    def test_die_zeile_traegt_die_richtungen(self):
+        zeile = zeilen_aus(konfiguration())[0]
+        assert zeile.art == "lager" and zeile.richtungen == ("x", "y", "z")
+
+    def test_der_rundweg_aendert_nichts(self):
+        k = konfiguration()
+        assert [lg.richtungen for lg in uebernimm(k, zeilen_aus(k)).lager] == [
+            lg.richtungen for lg in k.lager
+        ]
+
+    def test_geaenderte_richtungen_kommen_an(self):
+        k = konfiguration()
+        zeilen = zeilen_aus(k)
+        zeilen[0].richtungen = ("x", "z")
+        assert uebernimm(k, zeilen).lager[0].richtungen == ("x", "z")
+
+    def test_keine_richtung_wird_gemeldet(self):
+        k = konfiguration()
+        zeilen = zeilen_aus(k)
+        zeilen[0].richtungen = ()
+        with pytest.raises(ValueError, match="mindestens"):
+            uebernimm(k, zeilen)
+
+    def test_eine_unbekannte_richtung_wird_gemeldet(self):
+        k = konfiguration()
+        zeilen = zeilen_aus(k)
+        zeilen[0].richtungen = ("x", "w")
+        with pytest.raises(ValueError, match="'w'"):
+            uebernimm(k, zeilen)
+
+    def test_die_reihenfolge_ist_immer_xyz(self):
+        k = konfiguration()
+        zeilen = zeilen_aus(k)
+        zeilen[0].richtungen = ("z", "x")
+        assert uebernimm(k, zeilen).lager[0].richtungen == ("x", "z")

@@ -415,7 +415,7 @@ def randbedingungen_am_netz(
             ein Befund über das Bauteil, kein Fehler des Werkzeugs.
     """
     from strukturoptimierer.fem.lasten import wirkendes_moment
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, druckachsen
     from strukturoptimierer.validation.tetraeder_fe import (
         doflagen,
         druck_resultierende_facetten,
@@ -443,7 +443,7 @@ def randbedingungen_am_netz(
                 f"(Hautfehler, zu grobe Facettierung). Im zweiten Fall: {ABHILFE}"
             )
         treffer = np.unique(basis.get_dofs(facetten).all() // 3)
-        gesperrt.extend(3 * treffer + richtung for richtung in range(3))
+        gesperrt.extend(3 * treffer + achse for achse in druckachsen(system, angabe.richtungen))
 
     lasten: dict[int, np.ndarray] = {}
     for angabe in konfiguration.kraefte:
