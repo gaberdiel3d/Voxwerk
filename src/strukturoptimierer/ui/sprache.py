@@ -58,6 +58,71 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    "Druck": "Pressure",
+    "Torsion": "Torsion",
+    "Moment": "Moment",
+    "Fernkraft und Moment ...": "Remote force and moment ...",
+    "Fernkraft und Moment": "Remote force and moment",
+    "Fernkraft am Punkt": "Remote force at point",
+    "Fernkraft (Angriffspunkt)": "Remote force (point of application)",
+    "Zusätzliches Moment": "Additional moment",
+    "Schwerkraft": "Gravity",
+    "Schwerkraft ... (aus)": "Gravity ... (off)",
+    "Schwerkraft (Eigengewicht) berücksichtigen": "Include gravity (self-weight)",
+    "Richtung": "Direction",
+    "Beschleunigung": "Acceleration",
+    (
+        "Für die gewählte Kraft: ein Angriffspunkt außerhalb der Auswahl (Fernkraft) und "
+        "ein zusätzliches Moment."
+    ): (
+        "For the selected force: a point of application outside the selection (remote "
+        "force) and an additional moment."
+    ),
+    (
+        "Flächendruck statt Kraft; positiv drückt ins Bauteil, null heißt: kein Druck. "
+        "Kraft und Druck zugleich gibt es nicht."
+    ): (
+        "Surface pressure instead of a force; positive pushes into the part, zero means "
+        "no pressure. Force and pressure at the same time are not possible."
+    ),
+    (
+        "Moment um die Achse des Zylinders (Rechte-Hand-Regel um die Achsrichtung der "
+        "Auswahl); null heißt: keine Torsion."
+    ): (
+        "Moment about the axis of the cylinder (right-hand rule about the axis direction "
+        "of the selection); zero means no torsion."
+    ),
+    (
+        "Fernkraft: Die Kraft wirkt am Angriffspunkt (CAD-Koordinaten). Das Programm "
+        "rechnet das Moment des Hebelarms zur Auswahl dazu. Nur mit einer Kraft, nicht "
+        "mit einem Druck."
+    ): (
+        "Remote force: the force acts at the point of application (CAD coordinates). The "
+        "program adds the moment of the lever arm to the selection. Only with a force, "
+        "not with a pressure."
+    ),
+    (
+        "Näherung: Das Eigengewicht des vollen Entwurfsraums wirkt als feste Last, das "
+        "überschätzt das Gewicht des fertigen Teils. Der Nachweis am Netz rechnet mit dem "
+        "tatsächlichen Gewicht. Die Richtung steht in CAD-Koordinaten."
+    ): (
+        "Approximation: the self-weight of the full design space acts as a fixed load, "
+        "which overestimates the weight of the finished part. The check on the mesh uses "
+        "the actual weight. The direction is in CAD coordinates."
+    ),
+    (
+        "Beträge in N, im CAD-Koordinatensystem; ein Druck in MPa statt einer Kraft, eine "
+        "Torsion in N mm um die Achse eines Zylinders. Die Auswahlgeometrie ändert sich "
+        "hier nicht -- dafür wird neu markiert. Beim geschützten Bereich lässt sich der "
+        "Offset verstellen: bei einer Bohrung die Wandstärke, beim Zapfen der Radius, bei "
+        "einer Fläche die Dicke."
+    ): (
+        "Amounts in N, in the CAD coordinate system; a pressure in MPa instead of a "
+        "force, a torsion in N mm about the axis of a cylinder. The selection geometry "
+        "does not change here -- mark again for that. For a protected region the offset "
+        "can be adjusted: the wall thickness for a bore, the radius for a pin, the "
+        "thickness for a face."
+    ),
     ("Experten-Modus (gemessene Werte eintragen)"): ("Expert mode (enter measured values)"),
     (
         "Aus: Nur die Datenblattwerte werden eingegeben; nu12, nu13, G13, Xc, Zc und S "

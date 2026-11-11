@@ -40,6 +40,7 @@ from strukturoptimierer.config.lesen import (
     Konfiguration,
     KraftAngabe,
     LagerAngabe,
+    SchwerkraftAngabe,
 )
 from strukturoptimierer.ui.zahlen import zahl as _zahl
 
@@ -76,6 +77,13 @@ class Zeile:
     quelle: LagerAngabe | KraftAngabe | GeschuetztAngabe
     lastfall: int | None = None
     kraft_N: np.ndarray | None = None
+    moment_Nmm: np.ndarray | None = None
+    druck_MPa: float | None = None
+    """Flächendruck statt Kraft; `None` heißt: keiner."""
+    torsion_Nmm: float | None = None
+    """Torsion um die Achse einer Zylinderauswahl; `None` heißt: keine."""
+    angriffspunkt_mm: np.ndarray | None = None
+    """Fernkraft: der Punkt (CAD-Koordinaten), an dem die Kraft wirkt; `None` heißt: keiner."""
     offset_mm: float | None = None
     """Nur bei geschützten Bereichen, und nur bei den Formen aus
     `OFFSET_BEDEUTUNG`. `None` heißt: nicht aenderbar."""
@@ -190,6 +198,14 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
             quelle=kraft,
             lastfall=kraft.lastfall,
             kraft_N=np.asarray(kraft.kraft_N, dtype=float).copy(),
+            moment_Nmm=np.asarray(kraft.moment_Nmm, dtype=float).copy(),
+            druck_MPa=kraft.druck_MPa,
+            torsion_Nmm=kraft.torsion_Nmm,
+            angriffspunkt_mm=(
+                None
+                if kraft.angriffspunkt_mm is None
+                else np.asarray(kraft.angriffspunkt_mm, dtype=float).copy()
+            ),
         )
         for kraft in konfiguration.kraefte
     )
@@ -247,18 +263,7 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             raise ValueError(
                 f"Die Kraft '{name}' braucht einen Lastfall ab 1, angegeben ist {zeile.lastfall}."
             )
-        kraft = np.asarray(zeile.kraft_N, dtype=float)
-        if kraft.shape != (3,) or not np.all(np.isfinite(kraft)):
-            raise ValueError(f"Die Kraft '{name}' braucht drei endliche Zahlen in N.")
-        if not np.any(kraft):
-            raise ValueError(
-                f"Die Kraft '{name}' ist null. Ein Lastfall ohne Last verschiebt nichts "
-                "und macht den Festigkeitsnachweis wertlos -- lösche die Zeile, wenn sie "
-                "nicht mehr gebraucht wird."
-            )
-        kraefte.append(
-            replace(zeile.quelle, name=name, lastfall=int(zeile.lastfall), kraft_N=kraft)
-        )
+        kraefte.append(_kraft_aus_zeile(zeile, name))
 
     _pruefe_namen([x.name for x in lager], "Lager")
     _pruefe_namen([x.name for x in kraefte], "Kräfte")
@@ -274,11 +279,136 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             f"{nummern}. Es fehlt mindestens eine Nummer dazwischen."
         )
 
-    return replace(
+    neu = replace(
         konfiguration,
         lager=tuple(lager),
         kraefte=tuple(kraefte),
         geschuetzt=tuple(zonen),
+    )
+    # Die Schwerkraft gehört zu einem Lastfall mit Kraft; fällt er weg, ist die Datei nicht mehr
+    # lesbar. Lieber hier melden als beim Schreiben.
+    sw = konfiguration.schwerkraft
+    if sw is not None and sw.lastfall not in nummern:
+        raise ValueError(
+            f"Die Schwerkraft gehört zu Lastfall {sw.lastfall}, in dem nach dieser Änderung keine "
+            "Kraft mehr steht. Ändere zuerst die Schwerkraft (anderer Lastfall oder entfernen)."
+        )
+    return neu
+
+
+def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
+    """Eine Kraftzeile in eine `KraftAngabe`; dieselben Regeln wie im Leser der Konfiguration."""
+    if zeile.lastfall is None or zeile.lastfall < 1:
+        raise ValueError(
+            f"Die Kraft '{name}' braucht einen Lastfall ab 1, angegeben ist {zeile.lastfall}."
+        )
+    kraft = np.asarray(zeile.kraft_N, dtype=float)
+    if kraft.shape != (3,) or not np.all(np.isfinite(kraft)):
+        raise ValueError(f"Die Kraft '{name}' braucht drei endliche Zahlen in N.")
+    moment = (
+        np.asarray(zeile.quelle.moment_Nmm, dtype=float)
+        if zeile.moment_Nmm is None
+        else np.asarray(zeile.moment_Nmm, dtype=float)
+    )
+    if moment.shape != (3,) or not np.all(np.isfinite(moment)):
+        raise ValueError(f"Das Moment der Kraft '{name}' braucht drei endliche Zahlen in N mm.")
+
+    druck = zeile.druck_MPa
+    if druck is not None:
+        if not math.isfinite(druck):
+            raise ValueError(f"Der Druck der Kraft '{name}' muss eine endliche Zahl in MPa sein.")
+        if druck == 0.0:
+            druck = None  # null heißt: kein Druck
+    torsion = zeile.torsion_Nmm
+    if torsion is not None:
+        if not math.isfinite(torsion):
+            raise ValueError(f"Die Torsion der Kraft '{name}' muss eine endliche Zahl sein.")
+        if torsion == 0.0:
+            torsion = None
+    angriffspunkt = zeile.angriffspunkt_mm
+    if angriffspunkt is not None:
+        angriffspunkt = np.asarray(angriffspunkt, dtype=float)
+        if angriffspunkt.shape != (3,) or not np.all(np.isfinite(angriffspunkt)):
+            raise ValueError(
+                f"Der Angriffspunkt der Kraft '{name}' braucht drei endliche Zahlen in mm."
+            )
+
+    if druck is not None and np.any(kraft):
+        raise ValueError(
+            f"Die Last '{name}' hat Kraft und Druck zugleich. Es gilt entweder eine Kraft oder ein "
+            "Druck; beides wäre doppelt gemeint."
+        )
+    if druck is not None and zeile.quelle.verteilung == "bolzenpressung":
+        raise ValueError(
+            f"Die Last '{name}' verbindet Druck mit einer Bolzenpressung. Für einen "
+            "Flächendruck gilt die gleichmäßige Verteilung."
+        )
+    if torsion is not None and zeile.quelle.auswahl.art != "zylinder":
+        raise ValueError(
+            f"Die Last '{name}' hat eine Torsion, die Auswahl ist aber "
+            f"'{zeile.quelle.auswahl.art}'. Die Torsion dreht um die Achse einer Bohrung "
+            "oder Welle und braucht eine Zylinderauswahl."
+        )
+    if angriffspunkt is not None and (druck is not None or not np.any(kraft)):
+        raise ValueError(
+            f"Die Last '{name}' hat einen Angriffspunkt ohne Kraft. Der Angriffspunkt gehört zu "
+            "einer Kraft; bei einem Druck oder einem reinen Moment gibt es keinen."
+        )
+    if not np.any(kraft) and not np.any(moment) and druck is None and torsion is None:
+        raise ValueError(
+            f"Die Last '{name}' ist null. Ein Lastfall ohne Last verschiebt nichts "
+            "und macht den Festigkeitsnachweis wertlos -- lösche die Zeile, wenn sie "
+            "nicht mehr gebraucht wird."
+        )
+    return replace(
+        zeile.quelle,
+        name=name,
+        lastfall=int(zeile.lastfall),
+        kraft_N=kraft,
+        moment_Nmm=moment,
+        druck_MPa=druck,
+        torsion_Nmm=torsion,
+        angriffspunkt_mm=angriffspunkt,
+    )
+
+
+def mit_schwerkraft(
+    konfiguration: Konfiguration, schwerkraft: SchwerkraftAngabe | None
+) -> Konfiguration:
+    """Dieselbe Konfiguration mit gesetzter, geänderter oder entfernter Schwerkraft.
+
+    Dieselben Regeln wie im Leser (`_lies_schwerkraft` in `config/lesen.py`): Die Richtung ist
+    nicht null und wird normiert, die Beschleunigung ist positiv, der Lastfall hat eine Kraft.
+
+    Raises:
+        ValueError: bei einer Angabe, die der Leser ablehnen würde.
+    """
+    if schwerkraft is None:
+        return replace(konfiguration, schwerkraft=None)
+    richtung = np.asarray(schwerkraft.richtung, dtype=float)
+    laenge = float(np.linalg.norm(richtung)) if richtung.shape == (3,) else 0.0
+    if richtung.shape != (3,) or not np.all(np.isfinite(richtung)) or not laenge > 0.0:
+        raise ValueError(
+            "Die Richtung der Schwerkraft braucht drei endliche Zahlen und darf nicht null sein; "
+            "sie sagt, wohin die Schwerkraft zeigt, zum Beispiel (0, 0, -1)."
+        )
+    g = schwerkraft.beschleunigung_m_s2
+    if not (math.isfinite(g) and g > 0.0):
+        raise ValueError(
+            f"Die Beschleunigung der Schwerkraft muss positiv sein, angegeben ist {g}."
+        )
+    if schwerkraft.lastfall not in {k.lastfall for k in konfiguration.kraefte}:
+        raise ValueError(
+            f"Die Schwerkraft gehört zu Lastfall {schwerkraft.lastfall}, in dem keine Kraft "
+            "angegeben ist. Lastfälle entstehen aus den Kräften; lege dort zuerst eine Kraft an."
+        )
+    return replace(
+        konfiguration,
+        schwerkraft=SchwerkraftAngabe(
+            lastfall=int(schwerkraft.lastfall),
+            richtung=richtung / laenge,
+            beschleunigung_m_s2=float(g),
+        ),
     )
 
 

@@ -1,0 +1,191 @@
+"""Zwei kleine Dialoge zum Lastendialog: Fernkraft mit Moment, und die Schwerkraft.
+
+Beide sind Eingabemasken ohne eigene Entscheidung. Was eine Angabe taugt, prüft `ui/lasten.py`
+(`uebernimm`, `mit_schwerkraft`), mit denselben Regeln wie der Leser der Konfiguration.
+
+**Fernkraft** (`angriffspunkt_mm`): die Kraft wirkt an einem Punkt außerhalb der Auswahl; das
+Programm rechnet das Moment (Angriffspunkt minus Schwerpunkt) mal Kraft dazu. **Moment**
+(`moment_Nmm`): ein Moment, das zusätzlich wirkt. **Schwerkraft**: Eigengewicht als Last eines
+Lastfalls.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from PySide6 import QtWidgets
+
+from strukturoptimierer.config.lesen import SchwerkraftAngabe
+from strukturoptimierer.ui import einheiten as eh
+from strukturoptimierer.ui.lasten import Zeile
+from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
+from strukturoptimierer.ui.sprache import uebersetze
+
+ACHSEN = ("x", "y", "z")
+NORMFALL_M_S2 = 9.80665
+"""Normfallbeschleunigung (DIN 1305); wie `fem.lasten.ERDBESCHLEUNIGUNG_M_S2`."""
+
+
+class KraftDetailDialog(QtWidgets.QDialog):
+    """Fernkraft (Angriffspunkt) und Moment einer Kraftzeile."""
+
+    def __init__(
+        self, zeile: Zeile, eltern=None, einheiten: eh.Einheitenwahl = eh.METRISCH
+    ) -> None:
+        super().__init__(eltern)
+        self.setWindowTitle(f"{uebersetze('Fernkraft und Moment')}: {zeile.name}")
+        anordnung = QtWidgets.QVBoxLayout(self)
+        hinweis = QtWidgets.QLabel(
+            uebersetze(
+                "Fernkraft: Die Kraft wirkt am Angriffspunkt (CAD-Koordinaten). Das Programm "
+                "rechnet das Moment des Hebelarms zur Auswahl dazu. Nur mit einer Kraft, nicht "
+                "mit einem Druck."
+            )
+        )
+        hinweis.setWordWrap(True)
+        hinweis.setStyleSheet("QLabel { color: #666; }")
+        anordnung.addWidget(hinweis)
+
+        self._fern = QtWidgets.QGroupBox(uebersetze("Fernkraft (Angriffspunkt)"))
+        self._fern.setCheckable(True)
+        self._fern.setChecked(zeile.angriffspunkt_mm is not None)
+        form = QtWidgets.QFormLayout(self._fern)
+        punkt = (
+            np.zeros(3)
+            if zeile.angriffspunkt_mm is None
+            else np.asarray(zeile.angriffspunkt_mm, dtype=float)
+        )
+        self._punkt: list[EinheitenFeld] = []
+        for achse, wert in zip(ACHSEN, punkt, strict=True):
+            feld = EinheitenFeld("laenge", einheiten.einheit("laenge"), 0.01, -1e6, 1e6)
+            feld.setze_intern(float(wert))
+            self._punkt.append(feld)
+            form.addRow(achse, feld)
+        anordnung.addWidget(self._fern)
+
+        gruppe = QtWidgets.QGroupBox(uebersetze("Zusätzliches Moment"))
+        form2 = QtWidgets.QFormLayout(gruppe)
+        moment = (
+            np.asarray(zeile.quelle.moment_Nmm, dtype=float)
+            if zeile.moment_Nmm is None
+            else np.asarray(zeile.moment_Nmm, dtype=float)
+        )
+        self._moment: list[QtWidgets.QDoubleSpinBox] = []
+        for achse, wert in zip(ACHSEN, moment, strict=True):
+            kasten = QtWidgets.QDoubleSpinBox()
+            kasten.setRange(-1e9, 1e9)
+            kasten.setDecimals(3)
+            kasten.setSuffix(" N·mm")
+            kasten.setKeyboardTracking(False)
+            kasten.setValue(float(wert))
+            self._moment.append(kasten)
+            form2.addRow(achse, kasten)
+        anordnung.addWidget(gruppe)
+
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
+        knoepfe.accepted.connect(self.accept)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+
+    def ergebnis(self) -> tuple[np.ndarray | None, np.ndarray]:
+        """(Angriffspunkt oder `None`, Moment) wie in der Maske."""
+        punkt = (
+            np.array([f.intern() for f in self._punkt], dtype=float)
+            if self._fern.isChecked()
+            else None
+        )
+        moment = np.array([k.value() for k in self._moment], dtype=float)
+        return punkt, moment
+
+
+class SchwerkraftDialog(QtWidgets.QDialog):
+    """Das Eigengewicht als Last: Lastfall, Richtung und Beschleunigung."""
+
+    def __init__(
+        self,
+        schwerkraft: SchwerkraftAngabe | None,
+        lastfaelle: tuple[int, ...],
+        eltern=None,
+    ) -> None:
+        super().__init__(eltern)
+        self.setWindowTitle(uebersetze("Schwerkraft"))
+        anordnung = QtWidgets.QVBoxLayout(self)
+        hinweis = QtWidgets.QLabel(
+            uebersetze(
+                "Näherung: Das Eigengewicht des vollen Entwurfsraums wirkt als feste Last, das "
+                "überschätzt das Gewicht des fertigen Teils. Der Nachweis am Netz rechnet mit dem "
+                "tatsächlichen Gewicht. Die Richtung steht in CAD-Koordinaten."
+            )
+        )
+        hinweis.setWordWrap(True)
+        hinweis.setStyleSheet("QLabel { color: #666; }")
+        anordnung.addWidget(hinweis)
+
+        self._an = QtWidgets.QCheckBox(uebersetze("Schwerkraft (Eigengewicht) berücksichtigen"))
+        self._an.setChecked(schwerkraft is not None)
+        anordnung.addWidget(self._an)
+
+        form = QtWidgets.QFormLayout()
+        self._lastfall = QtWidgets.QSpinBox()
+        klein, gross = (min(lastfaelle), max(lastfaelle)) if lastfaelle else (1, 1)
+        self._lastfall.setRange(klein, gross)
+        self._lastfall.setValue(klein if schwerkraft is None else int(schwerkraft.lastfall))
+        form.addRow(uebersetze("Lastfall"), self._lastfall)
+
+        richtung = (
+            (0.0, 0.0, -1.0)
+            if schwerkraft is None
+            else tuple(float(x) for x in schwerkraft.richtung)
+        )
+        self._richtung: list[QtWidgets.QDoubleSpinBox] = []
+        for achse, wert in zip(ACHSEN, richtung, strict=True):
+            kasten = QtWidgets.QDoubleSpinBox()
+            kasten.setRange(-1e6, 1e6)
+            kasten.setDecimals(4)
+            kasten.setKeyboardTracking(False)
+            kasten.setValue(wert)
+            self._richtung.append(kasten)
+            form.addRow(f"{uebersetze('Richtung')} {achse}", kasten)
+
+        self._g = QtWidgets.QDoubleSpinBox()
+        self._g.setRange(0.001, 1e6)
+        self._g.setDecimals(5)
+        self._g.setSuffix(" m/s²")
+        self._g.setKeyboardTracking(False)
+        self._g.setValue(
+            NORMFALL_M_S2 if schwerkraft is None else float(schwerkraft.beschleunigung_m_s2)
+        )
+        form.addRow(uebersetze("Beschleunigung"), self._g)
+        anordnung.addLayout(form)
+
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
+        knoepfe.accepted.connect(self.accept)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+
+    def ergebnis(self) -> SchwerkraftAngabe | None:
+        """Die Angabe der Maske; `None`, wenn die Schwerkraft ausgeschaltet ist.
+
+        Die Richtung wird hier **nicht** geprüft: Eine Richtung null lehnt `mit_schwerkraft` mit
+        einer Meldung ab, nicht der Dialog.
+        """
+        if not self._an.isChecked():
+            return None
+        richtung = np.array([k.value() for k in self._richtung], dtype=float)
+        laenge = float(np.linalg.norm(richtung))
+        return SchwerkraftAngabe(
+            lastfall=int(self._lastfall.value()),
+            richtung=richtung / laenge if laenge > 0.0 else richtung,
+            beschleunigung_m_s2=float(self._g.value()),
+        )

@@ -270,11 +270,25 @@ class TestWasAbgelehntWird:
             uebernimm(k, liste)
 
     def test_eine_kraft_ohne_betrag(self):
+        """Ohne Kraft, Moment, Druck und Torsion ist die Last null.
+
+        Ein Moment allein zählt als Last (wie im Leser der Konfiguration); seit 11.11.2026 lehnt die
+        Liste ein Moment ohne Kraft nicht mehr ab.
+        """
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        zeile = next(z for z in liste if z.name == "last")
+        zeile.kraft_N = np.zeros(3)
+        zeile.moment_Nmm = np.zeros(3)
+        with pytest.raises(ValueError, match="null"):
+            uebernimm(k, liste)
+
+    def test_ein_moment_ohne_kraft_ist_eine_last(self):
         k = konfiguration()
         liste = zeilen_aus(k)
         next(z for z in liste if z.name == "last").kraft_N = np.zeros(3)
-        with pytest.raises(ValueError, match="null"):
-            uebernimm(k, liste)
+        neu = uebernimm(k, liste)  # das Moment (0, 5, 0) bleibt
+        assert not np.any(neu.kraefte[0].kraft_N)
 
 
 class TestDieBeschreibung:

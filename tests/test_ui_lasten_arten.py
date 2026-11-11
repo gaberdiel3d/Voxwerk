@@ -1,0 +1,244 @@
+"""Die Lastarten in der Liste: Druck, Torsion, Fernkraft, Moment und Schwerkraft.
+
+Auslöser (11.11.2026): Die Konfiguration kennt `druck_MPa`, `torsion_Nmm`, `angriffspunkt_mm`
+und die Schwerkraft; die Liste der Oberfläche kannte nur den Kraftvektor. Ein Dialog, der mit
+einer Druck-Last auf OK ging, lehnte sie als "Kraft ist null" ab. Die Tests halten fest:
+
+* Der Rundweg Konfiguration -> Zeilen -> Konfiguration ändert bei **jeder** Lastart nichts.
+* Jede Lastart lässt sich in der Liste ändern, mit denselben Regeln wie im Leser.
+* Die Schwerkraft gehört zu einem Lastfall, der eine Kraft hat; fällt er weg, wird das gemeldet.
+"""
+
+from __future__ import annotations
+
+from dataclasses import fields, replace
+
+import numpy as np
+import pytest
+from test_ui_lasten import konfiguration, zylinder
+
+from strukturoptimierer.config.lesen import AuswahlAngabe, KraftAngabe, SchwerkraftAngabe
+from strukturoptimierer.ui.lasten import mit_schwerkraft, uebernimm, zeilen_aus
+
+
+def ebene() -> AuswahlAngabe:
+    return AuswahlAngabe(
+        art="ebene",
+        werte={"punkt_mm": np.array([60.0, 10.0, 5.0]), "normale": np.array([1.0, 0.0, 0.0])},
+    )
+
+
+def kraft(**felder) -> KraftAngabe:
+    grund = {
+        "name": "last",
+        "lastfall": 1,
+        "auswahl": zylinder(),
+        "kraft_N": np.zeros(3),
+        "moment_Nmm": np.zeros(3),
+    }
+    grund.update(felder)
+    return KraftAngabe(**grund)
+
+
+def mit_kraft(k: KraftAngabe):
+    return konfiguration(kraefte=(k,))
+
+
+def gleich(a: KraftAngabe, b: KraftAngabe) -> bool:
+    """Feldweise gleich; die Felder sind teils Arrays, ein `==` auf der Angabe ginge nicht."""
+    for feld in fields(KraftAngabe):
+        x, y = getattr(a, feld.name), getattr(b, feld.name)
+        if feld.name == "auswahl":
+            if x.art != y.art or x.werte.keys() != y.werte.keys():
+                return False
+            continue
+        if isinstance(x, np.ndarray) or isinstance(y, np.ndarray):
+            if x is None or y is None or not np.array_equal(x, y):
+                return False
+        elif x != y:
+            return False
+    return True
+
+
+class TestDerRundweg:
+    @pytest.mark.parametrize(
+        "angabe",
+        [
+            kraft(auswahl=ebene(), druck_MPa=2.0),
+            kraft(auswahl=ebene(), druck_MPa=-1.5),
+            kraft(torsion_Nmm=500.0),
+            kraft(torsion_Nmm=-80.0, kraft_N=np.array([10.0, 0.0, 0.0])),
+            kraft(
+                kraft_N=np.array([0.0, 0.0, -100.0]),
+                angriffspunkt_mm=np.array([80.0, 10.0, 5.0]),
+            ),
+            kraft(moment_Nmm=np.array([0.0, 200.0, 0.0])),
+        ],
+        ids=["druck", "saugen", "torsion", "torsion_mit_kraft", "fernkraft", "nur_moment"],
+    )
+    def test_nichts_aendert_sich(self, angabe):
+        k = mit_kraft(angabe)
+        zurueck = uebernimm(k, zeilen_aus(k))
+        assert len(zurueck.kraefte) == 1 and gleich(zurueck.kraefte[0], k.kraefte[0])
+
+    def test_die_zeile_zeigt_die_neuen_werte(self):
+        k = mit_kraft(
+            kraft(
+                auswahl=ebene(),
+                druck_MPa=2.0,
+            )
+        )
+        z = zeilen_aus(k)[2]
+        assert z.druck_MPa == 2.0 and z.torsion_Nmm is None and z.angriffspunkt_mm is None
+
+    def test_die_schwerkraft_bleibt_beim_rundweg(self):
+        sw = SchwerkraftAngabe(lastfall=1, richtung=np.array([0.0, 0.0, -1.0]))
+        k = replace(konfiguration(), schwerkraft=sw)
+        zurueck = uebernimm(k, zeilen_aus(k))
+        assert zurueck.schwerkraft.lastfall == 1
+        assert np.allclose(zurueck.schwerkraft.richtung, sw.richtung)
+
+
+class TestAendern:
+    def test_ein_neuer_druck(self):
+        k = mit_kraft(kraft(auswahl=ebene(), druck_MPa=2.0))
+        zeilen = zeilen_aus(k)
+        zeilen[2].druck_MPa = 3.5
+        assert uebernimm(k, zeilen).kraefte[0].druck_MPa == 3.5
+
+    def test_eine_neue_torsion(self):
+        k = mit_kraft(kraft(torsion_Nmm=500.0))
+        zeilen = zeilen_aus(k)
+        zeilen[2].torsion_Nmm = 750.0
+        assert uebernimm(k, zeilen).kraefte[0].torsion_Nmm == 750.0
+
+    def test_ein_neuer_angriffspunkt(self):
+        k = mit_kraft(
+            kraft(kraft_N=np.array([0.0, 0.0, -50.0]), angriffspunkt_mm=np.array([1.0, 2.0, 3.0]))
+        )
+        zeilen = zeilen_aus(k)
+        zeilen[2].angriffspunkt_mm = np.array([9.0, 8.0, 7.0])
+        assert np.allclose(uebernimm(k, zeilen).kraefte[0].angriffspunkt_mm, [9.0, 8.0, 7.0])
+
+    def test_ein_angriffspunkt_wird_entfernt(self):
+        k = mit_kraft(
+            kraft(kraft_N=np.array([0.0, 0.0, -50.0]), angriffspunkt_mm=np.array([1.0, 2.0, 3.0]))
+        )
+        zeilen = zeilen_aus(k)
+        zeilen[2].angriffspunkt_mm = None
+        assert uebernimm(k, zeilen).kraefte[0].angriffspunkt_mm is None
+
+    def test_aus_einer_kraft_wird_ein_druck(self):
+        k = mit_kraft(kraft(auswahl=ebene(), kraft_N=np.array([0.0, 0.0, -50.0])))
+        zeilen = zeilen_aus(k)
+        zeilen[2].kraft_N = np.zeros(3)
+        zeilen[2].druck_MPa = 1.0
+        neu = uebernimm(k, zeilen).kraefte[0]
+        assert neu.druck_MPa == 1.0 and not np.any(neu.kraft_N)
+
+    def test_ein_moment_wird_geaendert(self):
+        k = mit_kraft(kraft(kraft_N=np.array([0.0, 0.0, -50.0])))
+        zeilen = zeilen_aus(k)
+        zeilen[2].moment_Nmm = np.array([0.0, 0.0, 300.0])
+        assert np.allclose(uebernimm(k, zeilen).kraefte[0].moment_Nmm, [0.0, 0.0, 300.0])
+
+
+class TestWasAbgelehntWird:
+    def test_kraft_und_druck_zugleich(self):
+        k = mit_kraft(kraft(auswahl=ebene(), druck_MPa=2.0))
+        zeilen = zeilen_aus(k)
+        zeilen[2].kraft_N = np.array([0.0, 0.0, -5.0])
+        with pytest.raises(ValueError, match="Kraft und Druck"):
+            uebernimm(k, zeilen)
+
+    def test_torsion_auf_einer_ebene(self):
+        k = mit_kraft(kraft(auswahl=ebene(), kraft_N=np.array([0.0, 0.0, -5.0])))
+        zeilen = zeilen_aus(k)
+        zeilen[2].torsion_Nmm = 100.0
+        with pytest.raises(ValueError, match="Zylinder"):
+            uebernimm(k, zeilen)
+
+    def test_angriffspunkt_ohne_kraft(self):
+        k = mit_kraft(kraft(auswahl=ebene(), druck_MPa=2.0))
+        zeilen = zeilen_aus(k)
+        zeilen[2].angriffspunkt_mm = np.array([1.0, 2.0, 3.0])
+        with pytest.raises(ValueError, match="Angriffspunkt"):
+            uebernimm(k, zeilen)
+
+    def test_eine_last_ohne_jeden_betrag(self):
+        k = mit_kraft(kraft(torsion_Nmm=500.0))
+        zeilen = zeilen_aus(k)
+        zeilen[2].torsion_Nmm = None
+        with pytest.raises(ValueError, match="null"):
+            uebernimm(k, zeilen)
+
+    def test_ein_druck_null_zaehlt_als_kein_druck(self):
+        k = mit_kraft(kraft(auswahl=ebene(), druck_MPa=2.0))
+        zeilen = zeilen_aus(k)
+        zeilen[2].druck_MPa = 0.0
+        with pytest.raises(ValueError, match="null"):
+            uebernimm(k, zeilen)
+
+    def test_ein_unendlicher_druck(self):
+        k = mit_kraft(kraft(auswahl=ebene(), druck_MPa=2.0))
+        zeilen = zeilen_aus(k)
+        zeilen[2].druck_MPa = float("inf")
+        with pytest.raises(ValueError, match="Druck"):
+            uebernimm(k, zeilen)
+
+    def test_ein_angriffspunkt_mit_zwei_zahlen(self):
+        k = mit_kraft(kraft(kraft_N=np.array([0.0, 0.0, -5.0])))
+        zeilen = zeilen_aus(k)
+        zeilen[2].angriffspunkt_mm = np.array([1.0, 2.0])
+        with pytest.raises(ValueError, match="Angriffspunkt"):
+            uebernimm(k, zeilen)
+
+
+class TestDieSchwerkraft:
+    def test_sie_wird_gesetzt(self):
+        k = konfiguration()
+        sw = SchwerkraftAngabe(lastfall=1, richtung=np.array([0.0, 0.0, -1.0]))
+        neu = mit_schwerkraft(k, sw).schwerkraft
+        assert neu.lastfall == 1 and np.allclose(neu.richtung, [0.0, 0.0, -1.0])
+
+    def test_sie_wird_entfernt(self):
+        sw = SchwerkraftAngabe(lastfall=1, richtung=np.array([0.0, 0.0, -1.0]))
+        k = replace(konfiguration(), schwerkraft=sw)
+        assert mit_schwerkraft(k, None).schwerkraft is None
+
+    def test_die_richtung_wird_normiert(self):
+        k = konfiguration()
+        sw = SchwerkraftAngabe(lastfall=1, richtung=np.array([0.0, 0.0, -5.0]))
+        assert np.allclose(mit_schwerkraft(k, sw).schwerkraft.richtung, [0.0, 0.0, -1.0])
+
+    def test_ein_lastfall_ohne_kraft_wird_gemeldet(self):
+        sw = SchwerkraftAngabe(lastfall=7, richtung=np.array([0.0, 0.0, -1.0]))
+        with pytest.raises(ValueError, match="Lastfall 7"):
+            mit_schwerkraft(konfiguration(), sw)
+
+    def test_eine_richtung_null_wird_gemeldet(self):
+        sw = SchwerkraftAngabe(lastfall=1, richtung=np.zeros(3))
+        with pytest.raises(ValueError, match="Richtung"):
+            mit_schwerkraft(konfiguration(), sw)
+
+    def test_eine_beschleunigung_null_wird_gemeldet(self):
+        sw = SchwerkraftAngabe(
+            lastfall=1, richtung=np.array([0.0, 0.0, -1.0]), beschleunigung_m_s2=0.0
+        )
+        with pytest.raises(ValueError, match="Beschleunigung"):
+            mit_schwerkraft(konfiguration(), sw)
+
+    def test_faellt_ihr_lastfall_weg_wird_es_gemeldet(self):
+        sw = SchwerkraftAngabe(lastfall=2, richtung=np.array([0.0, 0.0, -1.0]))
+        k = mit_schwerkraft(
+            konfiguration(
+                kraefte=(
+                    kraft(name="a", lastfall=1, kraft_N=np.array([0.0, 0.0, -1.0])),
+                    kraft(name="b", lastfall=2, kraft_N=np.array([0.0, 0.0, -2.0])),
+                )
+            ),
+            sw,
+        )
+        zeilen = [z for z in zeilen_aus(k) if z.name != "b"]
+        with pytest.raises(ValueError, match="Schwerkraft"):
+            uebernimm(k, zeilen)
