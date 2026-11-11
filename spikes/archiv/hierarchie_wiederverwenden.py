@@ -1,11 +1,12 @@
 """Messspike: Hierarchie des Mehrgitters über mehrere Iterationen wiederverwenden?
 
-Frage: Wie viele CG-Schritte braucht der Löser, wenn die Hierarchie aus einer früheren Iteration (k zurück)
-als Vorkonditionierer für die Matrix der aktuellen Iteration dient, gegen eine frisch gebaute? Und was kostet
-der Aufbau?
+Frage: Wie viele CG-Schritte braucht der Löser, wenn die Hierarchie aus einer früheren Iteration
+(k zurück) als Vorkonditionierer für die Matrix der aktuellen Iteration dient, gegen eine frisch
+gebaute? Und was kostet der Aufbau?
 
-Läuft die echte Optimierung für Test 1 (Voxel 2 mm), hält die Skalierungen je Iteration fest und vergleicht
-danach offline.
+Läuft die echte Optimierung für Test 1 (Voxel 2 mm), hält die Skalierungen je Iteration fest und
+vergleicht danach offline. Ergebnis: `docs/arbeitsstand.md`, Abschnitt "Mehrgitter-Hierarchie ...
+gemessen, nicht gebaut".
 """
 
 import copy
@@ -27,7 +28,7 @@ from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: E402
 
 N_ITER = int(sys.argv[1]) if len(sys.argv) > 1 else 12
 
-konfig = lies_konfiguration(r"E:\Projekte\strukturoptimierer\examples\test1_kragarm.yaml")
+konfig = lies_konfiguration(WURZEL / "examples" / "test1_kragarm.yaml")
 aufbau = baue_aufgabe(konfig)
 aufgabe = aufbau.aufgabe
 print("Elemente:", aufgabe.gitter.nel, "Freiheitsgrade:", aufgabe.gitter.ndof, flush=True)
@@ -79,7 +80,7 @@ for i in range(len(folge)):
     del s
 
 print("\nFrisch gebaut (CG-Schritte, Lösezeit s, Verfahren) und Aufbauzeit s:")
-for i, (f, tb) in enumerate(zip(frisch, bau_zeit)):
+for i, (f, tb) in enumerate(zip(frisch, bau_zeit, strict=True)):
     print(f"  Iteration {i:2d}: {f[0]:3d} Schritte, {f[1]:.2f} s, {f[2]}, Aufbau {tb:.2f} s")
 
 print("\nVeraltete Hierarchie (aus Iteration i-k) fuer Matrix i:")
@@ -99,9 +100,10 @@ for lag in (1, 2, 3, 5):
     its = [z[0] for z in zeilen]
     ok = sum(1 for z in zeilen if z[2] == "mehrgitter")
     fr = [frisch[i][0] for i in range(lag, len(folge))]
+    zeit_frisch = np.mean([frisch[i][1] for i in range(lag, len(folge))])
     print(
         f"  k = {lag}: Schritte im Mittel {np.mean(its):.1f} (frisch {np.mean(fr):.1f}), "
-        f"Zeit {np.mean([z[1] for z in zeilen]):.2f} s (frisch {np.mean([frisch[i][1] for i in range(lag, len(folge))]):.2f} s), "
+        f"Zeit {np.mean([z[1] for z in zeilen]):.2f} s (frisch {zeit_frisch:.2f} s), "
         f"Mehrgitter ohne Rückfall {ok}/{len(zeilen)}"
     )
 print(f"\nAufbau im Mittel {np.mean(bau_zeit):.2f} s")
