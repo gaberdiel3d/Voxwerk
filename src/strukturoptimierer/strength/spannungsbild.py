@@ -27,6 +27,10 @@ from strukturoptimierer.core.problem import Aufgabe
 from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
 from strukturoptimierer.material import steifigkeit
 from strukturoptimierer.strength.spannung import elementspannungen
+from strukturoptimierer.strength.zusammenhang import (
+    kraefte_auf_losem_material,
+    tragende_elemente,
+)
 
 SCHWELLE = 0.5
 """Ab welcher Dichte ein Element als Material gilt (wie im Nachweisschritt)."""
@@ -67,6 +71,17 @@ class Spannungsbild:
 
 def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> np.ndarray:
     """Größte Vergleichsspannung je Element über alle Lastfälle; leere Elemente sind 0."""
+    # Lose Teile (nicht am Lager) tragen nichts und machen das System singulär; sie entfallen vor
+    # dem Lösen (`strength/zusammenhang.py`). Last an einem losen Teil lässt sich nicht lösen.
+    tragend = tragende_elemente(aufgabe.gitter, material, aufgabe.gesperrte_dofs)
+    for lastfall in aufgabe.lastfaelle:
+        if kraefte_auf_losem_material(aufgabe.gitter, tragend, material, lastfall.kraft_N):
+            raise ValueError(
+                f"Lastfall {lastfall.nummer} greift an einem losen Teil an, das nicht am Lager "
+                "hängt; das Spannungsbild lässt sich so nicht berechnen."
+            )
+    dichte = np.where(tragend, dichte, 0.0)
+    material = tragend
     operator = FEOperator(
         aufgabe.gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs
     )

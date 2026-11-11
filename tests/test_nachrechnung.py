@@ -554,8 +554,11 @@ class TestDieNachrechnungRechnetWirklich:
         from strukturoptimierer.optimize.nachrechnung import beurteile
 
         a = kragarm(nelx=8, nely=5, nelz=3, d_min=1.5, last_N=100.0)
+        # 30 Iterationen: Nach 15 zerfiel das Bauteil in lose Teile, an denen die Last hing (32
+        # Elemente Material, nur 25 am Lager). Dafür gibt es keine Festigkeitsprüfung
+        # (`strength/zusammenhang.py`); der Test braucht ein zusammenhängendes Ergebnis.
         with alte_mindestdicke_regel():  # h = 1 > d_min / 3, wissentlich (siehe Hilfe)
-            lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=15), verfahren="direkt")
+            lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=30), verfahren="direkt")
         d = beurteile(a, lauf.ergebnis)
         assert d.g_max is None
         assert d.bedingung_erfuellt

@@ -55,6 +55,10 @@ from strukturoptimierer.strength.versagen import (
     auslastung_mit_wechselwirkung,
     fuehrende_mode,
 )
+from strukturoptimierer.strength.zusammenhang import (
+    kraefte_auf_losem_material,
+    tragende_elemente,
+)
 
 # Die drei Materialstufen aus der Streuung im Profil. Entschieden wird mit
 # "mittel", gewarnt wird mit "niedrig" -- so steht es im Konzept.
@@ -117,6 +121,8 @@ class Festigkeitspruefung:
 
     befunde: tuple[Stufenbefund, ...]
     schwelle: float
+    lose_elemente: int = 0
+    """Wie viele Elemente des Materials nicht am Lager hingen und vor dem Lösen entfielen."""
 
     def auslastung(self, stufe: str = ENTSCHEIDENDE_STUFE) -> float:
         """Die hoechste Auslastung dieser Stufe ueber alle Lastfaelle.
@@ -319,6 +325,24 @@ def pruefe_festigkeit(
             "Da ist nichts zu prüfen."
         )
 
+    # **Lose Teile entfallen vor dem Lösen.** Material, das nicht am Lager hängt, trägt nichts und
+    # macht das System singulär (bei einem Lauf mit zwei losen Teilen: 547 s Rückfall des Lösers).
+    # Last an einem losen Teil lässt sich nicht lösen und wird gemeldet.
+    tragend = tragende_elemente(gitter, materiell, aufgabe.gesperrte_dofs)
+    if not np.any(tragend):
+        raise RuntimeError(
+            "Kein Material des Ergebnisses hängt am Lager (lose Teile). Da ist nichts zu prüfen; "
+            "meist ist die Gewichtsreduktion zu hoch."
+        )
+    for lastfall in aufgabe.lastfaelle:
+        if kraefte_auf_losem_material(gitter, tragend, materiell, lastfall.kraft_N):
+            raise RuntimeError(
+                f"Lastfall {lastfall.nummer} greift an einem losen Teil an, das nicht am Lager "
+                "hängt. Das System ist so nicht lösbar; meist ist die Gewichtsreduktion zu hoch."
+            )
+    lose = int(np.count_nonzero(materiell & ~tragend))
+    materiell = tragend
+
     ausgenommen = lasteinleitungszone_der_aufgabe(aufgabe)
     # Geschuetzte Zonen kommen dazu: Sie sind eine Vorgabe und loesen keine
     # Nachbesserung aus. Berichtet werden sie trotzdem, weiter unten.
@@ -367,4 +391,4 @@ def pruefe_festigkeit(
                     ),
                 )
             )
-    return Festigkeitspruefung(befunde=tuple(befunde), schwelle=float(schwelle))
+    return Festigkeitspruefung(befunde=tuple(befunde), schwelle=float(schwelle), lose_elemente=lose)

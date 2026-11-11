@@ -9460,3 +9460,27 @@ Zuordnung stammt aus dem Profil; bei C-Aufrufen und Threads ist die Zeit nicht s
   rund 2 s je Iteration und 47 000 Elementen liegt.**
 - **Annahmen [A]:** Die Aussage über die Wiederverwendung der Hierarchie ist ungemessen. Die Aussage über die
   Grafikkarte ist eine Einschätzung ohne Messung.
+
+## Zusammenhangsprüfung vor dem Lösen (11.11.2026)
+
+**Geändert.** Neu `strength/zusammenhang.py` (`tragende_elemente`, `kraefte_auf_losem_material`): Material, das über gemeinsame
+Knoten (auch nur Kante oder Ecke, 26er-Nachbarschaft auf dem Elementgitter mit `scipy.ndimage.label`) nicht mit einem
+Lagerknoten zusammenhängt, trägt nichts und entfällt **vor dem Lösen** in `pruefe_festigkeit` und `spannungsbild`. Last an
+losem Material wird gemeldet (Festigkeitsprüfung `RuntimeError`, Spannungsbild `ValueError` → Warnung); Last im Leeren wirkt
+wie bisher. `Festigkeitspruefung.lose_elemente` zählt die entfallenen Elemente.
+
+**Gemessen** (derselbe Lauf wie in der Profilmessung: `examples/test1_kragarm.yaml`, 46 800 Elemente, 10 Iterationen,
+`--kein-nachweis --keine-nachrechnung`, cProfile):
+
+| | Gesamtlauf | Rückfall des AMG-Lösers | Schleife (10 Iterationen) |
+| --- | --- | --- | --- |
+| vorher | 10 min 59 s | 547 s | 20,1 s |
+| nachher | 1 min 34 s | entfällt | 18,8 s |
+
+Das Urteil bleibt "unvollständig", aber mit der Meldung "Lastfall 1 greift an einem losen Teil an, das nicht am Lager hängt"
+statt nach neun Minuten mit einer unbrauchbaren Zahl.
+
+**Einschränkungen [A].** Gemessen ist nur dieser eine Fall: ein nach 10 Iterationen abgebrochener Lauf, dessen Ergebnis aus
+zwei losen Teilen bestand. Wie oft das bei ausgerechneten Läufen vorkommt, ist nicht untersucht. Der Test
+`test_ohne_festigkeitsbedingung_bleibt_g_leer` rechnet jetzt 30 statt 15 Iterationen: Nach 15 zerfiel das dortige Bauteil
+(32 Elemente Material, 25 am Lager), die frühere Prüfung rechnete dafür eine Zahl ohne Aussage aus.
