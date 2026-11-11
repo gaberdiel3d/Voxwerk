@@ -142,3 +142,20 @@ geschrieben; Aussagen wie „Profilformat ändert sich" oder „Tabelle nicht im
 **Offen (Nutzer denkt nach):** Behandlung der Faserwerkstoffe (CF/GF) und der übrigen Tabellenzeilen; Import der
 26 Zeilen (TSV liegt nur als Chat-Anhang vor); Verknüpfung im Dialog (einmal ausfüllen, kein Live-Verweis).
 Matrix-Rückfall für Fasertypen (PA-CF → Nylon) nur wo Klasse und Polymer übereinstimmen; PET ist nicht PETG.
+
+## 7. Datenblatt-Modus (11.11.2026)
+
+**Gebaut.** Ein Profil verlangt nur Dichte, E1, E3, Xt und Zt; dazu kommen neun freiwillige Datenblattwerte (Bruchdehnung,
+Biegemodul, Biegefestigkeit, Charpy, XY und Z) ohne Rechenwirkung (`datenblatt:` in der Profildatei). nu12, nu13, G13,
+Xc, Zc und S sind **angenommen** (`material/schaetzung.py`: nu nach dem Modul, G13 nach Huber, Xc = Xt, Zc = Zt,
+S = 0,5 Zt) oder stehen im Experten-Modus als gemessene Werte in der Datei. Der Material-Dialog hat einen Wahlschalter
+"Experten-Modus"; der Bericht nennt die angenommenen Werte (`Werkstoffprofil.angenommen`).
+
+**Generische Profile** (PLA, PETG, ABS, ASA, Nylon): Dichte, E1, Xt und alle neun weiteren Datenblattwerte sind der Median
+der Klasseneinträge aus filamentdb.app (nur Werte mit mindestens drei Einträgen, sonst leer; Zahl der Einträge steht in
+`GENERISCHE_DATENBLATT`). E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse (Abschnitt 5). Die sechs Werte sind angenommen,
+nicht Teil der Klasse. Die früher klassenabhängigen nu, G13 und S der Klassen gelten nur noch für Profile, die aus der
+Tabelle (`daten/filamente_datenblaetter.csv`) mit Klasse erzeugt wurden.
+
+**Fasertypen** (PET-CF usw.) haben keine Klasse; das mitgelieferte Polymaker-PET-CF17 trägt die Schätzung aus den
+Datenblattwerten (Nachtrag 7 in `docs/materialwerte_recherche.md`).

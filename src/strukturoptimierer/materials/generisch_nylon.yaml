@@ -2,27 +2,29 @@ name: Nylon
 steifigkeit:
   E1_MPa: 2349.0
   E3_MPa: 1926.1799999999998
-  nu12: 0.39
-  nu13: 0.39
-  G13_MPa: 692.8705035971221
 festigkeit:
   Xt_MPa: 66.15
-  Xc_MPa: 66.15
   Zt_MPa: 39.0285
-  Zc_MPa: 39.0285
-  S_MPa: 23.4171
 streuung:
   Zt: 0.3
-  S: 0.3
+  S: 0.4
   G13: 0.4
 dichte_t_mm3: 1.1200000000000003e-09
 sicherheitsfaktor: 2.0
 datenqualitaet: 1
 probenprofil: 'Generisches Profil Nylon: Dichte, E1 und Xt sind der Median der Nylon-Einträge
-  aus filamentdb.app (Herstellerdatenblätter; n = 11 / 3 / 6). E3 und Zt folgen aus
-  den Z/XY-Verhältnissen der Klasse. Nicht gemessen und nach Klasse Nylon angesetzt:
-  nu12 = 0,39, nu13 = 0,39, G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0
-  * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. Annahme: nur zwei Nylons mit Z-Werten in der
-  Datenbank; Werte hängen stark an Feuchte und Trocknung.'
+  aus filamentdb.app (Herstellerdatenblätter; n = 11 / 3 / 6), ebenso die weiteren
+  Datenblattwerte (nur Werte mit mindestens drei Einträgen). E3 und Zt folgen aus
+  den Z/XY-Verhältnissen der Klasse. Nicht gemessen, als Annahme geschätzt: nu12 =
+  nu13 nach dem Modul (DuPont: 0,40 unter 1500 MPa, sonst 0,35), G13 nach Huber aus
+  E1, E3 und nu13 (Scapin et al. 2021), Xc = Xt und Zc = Zt (Druck gleich Zug, nicht
+  als konservativ belegt), S = 0,5 * Zt (Ticona, Spritzguss). Entwurfsrechnung mit
+  angenommenen Werten, kein messtechnisch abgesicherter Festigkeitsnachweis. Annahme:
+  nur zwei Nylons mit Z-Werten in der Datenbank; Werte hängen stark an Feuchte und
+  Trocknung.'
 hersteller: Generisch
 klasse: Nylon
+datenblatt:
+  bruchdehnung_xy_prozent: 23.5
+  biegemodul_xy_MPa: 1956.0
+  biegefestigkeit_xy_MPa: 88.0

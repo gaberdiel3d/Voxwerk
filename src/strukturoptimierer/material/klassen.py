@@ -213,20 +213,81 @@ GENERISCHE_KLASSEN: dict[str, tuple[float, float, float, tuple[int, int, int]]] 
 """Absolutwerte der generischen Profile je Klasse (Median der Datenbank)."""
 
 
-def generisches_profil(name: str):
-    """Das generische Profil einer Klasse (PLA, PETG, ABS, ASA, Nylon).
+GENERISCHE_DATENBLATT: dict[str, dict[str, tuple[float, int]]] = {
+    # Klasse: {Datenblattwert: (Median, Zahl der Einträge)}. Aus filamentdb.app
+    # (Herstellerdatenblätter, Stand 11.11.2026); nur Werte mit mindestens drei Einträgen,
+    # sonst bleibt der Wert leer.
+    "PLA": {
+        "bruchdehnung_xy_prozent": (9.3, 36),
+        "bruchdehnung_z_prozent": (2.98, 22),
+        "biegemodul_xy_MPa": (2933.8, 43),
+        "biegemodul_z_MPa": (2592.0, 15),
+        "biegefestigkeit_xy_MPa": (76.0, 43),
+        "biegefestigkeit_z_MPa": (49.96, 15),
+        "charpy_gekerbt_xy_kJ_m2": (6.73, 18),
+        "charpy_ungekerbt_xy_kJ_m2": (19.3, 18),
+        "charpy_ungekerbt_z_kJ_m2": (15.4, 3),
+    },
+    "PETG": {
+        "bruchdehnung_xy_prozent": (8.4, 13),
+        "bruchdehnung_z_prozent": (3.68, 12),
+        "biegemodul_xy_MPa": (1982.3, 15),
+        "biegemodul_z_MPa": (1935.96, 10),
+        "biegefestigkeit_xy_MPa": (70.0, 15),
+        "biegefestigkeit_z_MPa": (56.0, 11),
+        "charpy_gekerbt_xy_kJ_m2": (5.42, 6),
+        "charpy_ungekerbt_xy_kJ_m2": (25.0, 5),
+    },
+    "ABS": {
+        "bruchdehnung_xy_prozent": (8.2, 9),
+        "bruchdehnung_z_prozent": (3.1, 7),
+        "biegemodul_xy_MPa": (2008.0, 10),
+        "biegemodul_z_MPa": (2133.0, 5),
+        "biegefestigkeit_xy_MPa": (60.02, 10),
+        "biegefestigkeit_z_MPa": (41.24, 5),
+        "charpy_gekerbt_xy_kJ_m2": (14.48, 5),
+    },
+    "ASA": {
+        "bruchdehnung_xy_prozent": (9.2, 9),
+        "bruchdehnung_z_prozent": (2.43, 5),
+        "biegemodul_xy_MPa": (2324.5, 10),
+        "biegemodul_z_MPa": (1650.0, 3),
+        "biegefestigkeit_xy_MPa": (65.75, 10),
+        "biegefestigkeit_z_MPa": (40.0, 3),
+        "charpy_gekerbt_xy_kJ_m2": (12.45, 6),
+        "charpy_ungekerbt_xy_kJ_m2": (36.5, 4),
+    },
+    "Nylon": {
+        "bruchdehnung_xy_prozent": (23.5, 6),
+        "biegemodul_xy_MPa": (1956.0, 6),
+        "biegefestigkeit_xy_MPa": (88.0, 6),
+    },
+}
+"""Die weiteren Datenblattwerte der generischen Profile: Median und Zahl der Einträge je Klasse."""
 
-    Dichte, E1 und Xt sind der Median der Datenbank, alles Übrige folgt aus den Verhältnissen der
-    Klasse (`ergaenze`, `z_werte_aus`). Es ist Vorlage und Rückfall, kein Ersatz für ein Datenblatt.
+
+def generisches_profil(name: str):
+    """Das generische Profil einer Klasse (PLA, PETG, ABS, ASA, Nylon) im Datenblatt-Modus.
+
+    Dichte, E1, Xt und die weiteren Datenblattwerte sind der Median der Datenbank
+    (`GENERISCHE_KLASSEN`, `GENERISCHE_DATENBLATT`); E3 und Zt folgen aus den Z/XY-Verhältnissen der
+    Klasse. nu12, nu13, G13, Xc, Zc und S sind **angenommen** (`material/schaetzung.py`), nicht
+    Teil der Klasse. Es ist Vorlage und Rückfall, kein Ersatz für ein Datenblatt.
 
     Raises:
         ValueError: bei einer Klasse ohne generische Werte (etwa einer Faserklasse).
     """
     from strukturoptimierer.material.profil import (
+        Datenblattwerte,
         Festigkeiten,
         OrthotropeKennwerte,
         Streuung,
         Werkstoffprofil,
+    )
+    from strukturoptimierer.material.schaetzung import (
+        ANNAHMEN_SATZ,
+        STREUUNG,
+        ergaenze_profilwerte,
     )
 
     if name not in GENERISCHE_KLASSEN:
@@ -237,36 +298,43 @@ def generisches_profil(name: str):
     dichte, E1, Xt, (n_d, n_E, n_X) = GENERISCHE_KLASSEN[name]
     klasse = KLASSEN[name]
     z = klasse.z_werte_aus(E1, Xt)
-    rest = ergaenze(klasse, E3_MPa=z["E3_MPa"], Xt_MPa=Xt, Zt_MPa=z["Zt_MPa"])
-    quelle = (
-        f"Generisches Profil {name}: Dichte, E1 und Xt sind der Median der "
-        f"{name}-Einträge aus filamentdb.app (Herstellerdatenblätter; "
-        f"n = {n_d} / {n_E} / {n_X}). "
-        "E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. "
+    sechs, angenommen = ergaenze_profilwerte(
+        E1_MPa=E1, E3_MPa=z["E3_MPa"], Xt_MPa=Xt, Zt_MPa=z["Zt_MPa"], gegeben={}
     )
+    weitere = GENERISCHE_DATENBLATT[name]
+    datenblatt = Datenblattwerte(**{schluessel: wert for schluessel, (wert, _n) in weitere.items()})
+    quelle = (
+        f"Generisches Profil {name}: Dichte, E1 und Xt sind der Median der {name}-Einträge aus "
+        f"filamentdb.app (Herstellerdatenblätter; n = {n_d} / {n_E} / {n_X}), ebenso die weiteren "
+        "Datenblattwerte (nur Werte mit mindestens drei Einträgen). E3 und Zt folgen aus den "
+        "Z/XY-Verhältnissen der Klasse. "
+    )
+    zusatz = f" {klasse.begruendung}." if "Annahme" in klasse.begruendung else ""
     return Werkstoffprofil(
         name=name,
         steifigkeit=OrthotropeKennwerte(
             E1_MPa=E1,
             E3_MPa=z["E3_MPa"],
-            nu12=rest["nu12"],
-            nu13=rest["nu13"],
-            G13_MPa=rest["G13_MPa"],
+            nu12=sechs["nu12"],
+            nu13=sechs["nu13"],
+            G13_MPa=sechs["G13_MPa"],
         ),
         festigkeit=Festigkeiten(
             Xt_MPa=Xt,
-            Xc_MPa=rest["Xc_MPa"],
+            Xc_MPa=sechs["Xc_MPa"],
             Zt_MPa=z["Zt_MPa"],
-            Zc_MPa=rest["Zc_MPa"],
-            S_MPa=rest["S_MPa"],
+            Zc_MPa=sechs["Zc_MPa"],
+            S_MPa=sechs["S_MPa"],
         ),
         dichte_t_mm3=dichte * 1.0e-9,
         sicherheitsfaktor=2.0,
-        streuung=Streuung(Zt=klasse.streuung_Zt, S=klasse.streuung_S, G13=klasse.streuung_G13),
+        streuung=Streuung(**STREUUNG),
         datenqualitaet=1,
-        probenprofil=quelle + angesetzt(klasse),
+        probenprofil=quelle + ANNAHMEN_SATZ + zusatz,
         hersteller="Generisch",
         klasse=klasse.name,
+        datenblatt=datenblatt,
+        angenommen=angenommen,
     )
 
 

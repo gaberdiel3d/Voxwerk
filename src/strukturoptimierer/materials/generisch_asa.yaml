@@ -2,26 +2,32 @@ name: ASA
 steifigkeit:
   E1_MPa: 2344.5
   E3_MPa: 1983.447
-  nu12: 0.35
-  nu13: 0.35
-  G13_MPa: 734.6099999999999
 festigkeit:
   Xt_MPa: 37.0
-  Xc_MPa: 37.0
   Zt_MPa: 26.343999999999998
-  Zc_MPa: 26.343999999999998
-  S_MPa: 15.806399999999998
 streuung:
-  Zt: 0.2
-  S: 0.3
-  G13: 0.3
+  Zt: 0.3
+  S: 0.4
+  G13: 0.4
 dichte_t_mm3: 1.07e-09
 sicherheitsfaktor: 2.0
 datenqualitaet: 1
 probenprofil: 'Generisches Profil ASA: Dichte, E1 und Xt sind der Median der ASA-Einträge
-  aus filamentdb.app (Herstellerdatenblätter; n = 15 / 6 / 9). E3 und Zt folgen aus
-  den Z/XY-Verhältnissen der Klasse. Nicht gemessen und nach Klasse ASA angesetzt:
-  nu12 = 0,35, nu13 = 0,35, G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0
-  * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. konservativ wie ABS; nur vier Einträge.'
+  aus filamentdb.app (Herstellerdatenblätter; n = 15 / 6 / 9), ebenso die weiteren
+  Datenblattwerte (nur Werte mit mindestens drei Einträgen). E3 und Zt folgen aus
+  den Z/XY-Verhältnissen der Klasse. Nicht gemessen, als Annahme geschätzt: nu12 =
+  nu13 nach dem Modul (DuPont: 0,40 unter 1500 MPa, sonst 0,35), G13 nach Huber aus
+  E1, E3 und nu13 (Scapin et al. 2021), Xc = Xt und Zc = Zt (Druck gleich Zug, nicht
+  als konservativ belegt), S = 0,5 * Zt (Ticona, Spritzguss). Entwurfsrechnung mit
+  angenommenen Werten, kein messtechnisch abgesicherter Festigkeitsnachweis.'
 hersteller: Generisch
 klasse: ASA
+datenblatt:
+  bruchdehnung_xy_prozent: 9.2
+  bruchdehnung_z_prozent: 2.43
+  biegemodul_xy_MPa: 2324.5
+  biegemodul_z_MPa: 1650.0
+  biegefestigkeit_xy_MPa: 65.75
+  biegefestigkeit_z_MPa: 40.0
+  charpy_gekerbt_xy_kJ_m2: 12.45
+  charpy_ungekerbt_xy_kJ_m2: 36.5

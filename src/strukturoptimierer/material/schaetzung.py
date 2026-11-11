@@ -1,4 +1,4 @@
-"""Fehlende Werte schätzen, ohne Materialklasse.
+"""Fehlende Werte schätzen aus Dichte, E1, E3, Xt und Zt.
 
 Für Werkstoffe, die zu keiner der Klassen in `klassen.py` passen -- vor allem Fasertypen (CF, GF)
 und eigene Mischungen. Eine Klasse "Faser" gibt es nicht: Glas und Carbon unterscheiden sich, und
@@ -161,13 +161,16 @@ def ergaenze_profilwerte(
     return ergebnis, tuple(n for n in NICHT_IM_DATENBLATT if n in fehlt)
 
 
+ANNAHMEN_SATZ: str = (
+    "Nicht gemessen, als Annahme geschätzt: nu12 = nu13 nach dem Modul (DuPont: 0,40 unter "
+    "1500 MPa, sonst 0,35), G13 nach Huber aus E1, E3 und nu13 (Scapin et al. 2021), "
+    "Xc = Xt und Zc = Zt (Druck gleich Zug, nicht als konservativ belegt), S = 0,5 * Zt "
+    "(Ticona, Spritzguss). Entwurfsrechnung mit angenommenen Werten, kein messtechnisch "
+    "abgesicherter Festigkeitsnachweis."
+)
+"""Der Satz, der die geschätzten Werte benennt; steht in `probenprofil` (eine Herleitung)."""
+
+
 def schaetzung_herkunft(quelle: str) -> str:
     """Ein Satz für `probenprofil`: was gemessen ist und was angenommen."""
-    return (
-        f"Dichte, E1, E3, Xt und Zt aus {quelle}. Nicht gemessen, als Annahme geschätzt "
-        "(ohne Materialklasse): nu12 = nu13 nach dem Modul (DuPont: 0,40 unter 1500 MPa, "
-        "sonst 0,35), G13 nach Huber aus E1, E3 und nu13 (Scapin et al. 2021), Xc = Xt und "
-        "Zc = Zt (Druck gleich Zug, nicht als konservativ belegt), S = 0,5 * Zt (Ticona, "
-        "Spritzguss). Entwurfsrechnung mit angenommenen Werten, kein messtechnisch "
-        "abgesicherter Festigkeitsnachweis."
-    )
+    return f"Dichte, E1, E3, Xt und Zt aus {quelle}. {ANNAHMEN_SATZ}"

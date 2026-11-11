@@ -19,10 +19,10 @@ dichte_t_mm3: 1.3400000000000001e-09
 sicherheitsfaktor: 2.0
 datenqualitaet: 1
 probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
-  Nicht gemessen, als Annahme geschätzt (ohne Materialklasse): nu12 = nu13 nach dem
-  Modul (DuPont: 0,40 unter 1500 MPa, sonst 0,35), G13 nach Huber aus E1, E3 und nu13
-  (Scapin et al. 2021), Xc = Xt und Zc = Zt (Druck gleich Zug, nicht als konservativ
-  belegt), S = 0,5 * Zt (Ticona, Spritzguss). Entwurfsrechnung mit angenommenen Werten,
-  kein messtechnisch abgesicherter Festigkeitsnachweis.'
+  Nicht gemessen, als Annahme geschätzt: nu12 = nu13 nach dem Modul (DuPont: 0,40
+  unter 1500 MPa, sonst 0,35), G13 nach Huber aus E1, E3 und nu13 (Scapin et al. 2021),
+  Xc = Xt und Zc = Zt (Druck gleich Zug, nicht als konservativ belegt), S = 0,5 *
+  Zt (Ticona, Spritzguss). Entwurfsrechnung mit angenommenen Werten, kein messtechnisch
+  abgesicherter Festigkeitsnachweis.'
 hersteller: Polymaker
 klasse: ''

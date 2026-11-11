@@ -2,26 +2,32 @@ name: PETG
 steifigkeit:
   E1_MPa: 1756.0
   E3_MPa: 1668.1999999999998
-  nu12: 0.38
-  nu13: 0.38
-  G13_MPa: 604.4202898550725
 festigkeit:
   Xt_MPa: 47.9
-  Xc_MPa: 47.9
   Zt_MPa: 33.4342
-  Zc_MPa: 33.4342
-  S_MPa: 20.060519999999997
 streuung:
-  Zt: 0.2
-  S: 0.3
-  G13: 0.3
+  Zt: 0.3
+  S: 0.4
+  G13: 0.4
 dichte_t_mm3: 1.2700000000000002e-09
 sicherheitsfaktor: 2.0
 datenqualitaet: 1
 probenprofil: 'Generisches Profil PETG: Dichte, E1 und Xt sind der Median der PETG-Einträge
-  aus filamentdb.app (Herstellerdatenblätter; n = 24 / 9 / 13). E3 und Zt folgen aus
-  den Z/XY-Verhältnissen der Klasse. Nicht gemessen und nach Klasse PETG angesetzt:
-  nu12 = 0,38, nu13 = 0,38, G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0
-  * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt. konservativ wie PLA.'
+  aus filamentdb.app (Herstellerdatenblätter; n = 24 / 9 / 13), ebenso die weiteren
+  Datenblattwerte (nur Werte mit mindestens drei Einträgen). E3 und Zt folgen aus
+  den Z/XY-Verhältnissen der Klasse. Nicht gemessen, als Annahme geschätzt: nu12 =
+  nu13 nach dem Modul (DuPont: 0,40 unter 1500 MPa, sonst 0,35), G13 nach Huber aus
+  E1, E3 und nu13 (Scapin et al. 2021), Xc = Xt und Zc = Zt (Druck gleich Zug, nicht
+  als konservativ belegt), S = 0,5 * Zt (Ticona, Spritzguss). Entwurfsrechnung mit
+  angenommenen Werten, kein messtechnisch abgesicherter Festigkeitsnachweis.'
 hersteller: Generisch
 klasse: PETG
+datenblatt:
+  bruchdehnung_xy_prozent: 8.4
+  bruchdehnung_z_prozent: 3.68
+  biegemodul_xy_MPa: 1982.3
+  biegemodul_z_MPa: 1935.96
+  biegefestigkeit_xy_MPa: 70.0
+  biegefestigkeit_z_MPa: 56.0
+  charpy_gekerbt_xy_kJ_m2: 5.42
+  charpy_ungekerbt_xy_kJ_m2: 25.0

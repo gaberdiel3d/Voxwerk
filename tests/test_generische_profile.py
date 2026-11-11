@@ -80,3 +80,54 @@ def test_eine_unbekannte_klasse_wird_gemeldet():
 def test_die_mitgelieferte_datei_entspricht_der_funktion(name: str):
     gelesen = lies_profil(mitgelieferte_profile() / DATEIEN[name])
     assert gelesen == generisches_profil(name)
+
+
+class TestDatenblattwerteDerGenerischen:
+    """Datenblatt-Modus: Die generischen Profile tragen die Mediane aller Datenblattwerte."""
+
+    def test_pla_traegt_die_mediane(self):
+        d = generisches_profil("PLA").datenblatt
+        assert d.bruchdehnung_xy_prozent == pytest.approx(9.3)
+        assert d.biegemodul_xy_MPa == pytest.approx(2933.8)
+        assert d.biegefestigkeit_xy_MPa == pytest.approx(76.0)
+        assert d.charpy_ungekerbt_z_kJ_m2 == pytest.approx(15.4)
+
+    def test_wo_weniger_als_drei_eintraege_vorliegen_bleibt_der_wert_leer(self):
+        """Nylon: Biegemodul Z hat keinen Eintrag, Charpy gekerbt einen."""
+        d = generisches_profil("Nylon").datenblatt
+        assert d.biegemodul_z_MPa is None
+        assert d.charpy_gekerbt_xy_kJ_m2 is None
+        assert generisches_profil("PETG").datenblatt.charpy_ungekerbt_z_kJ_m2 is None
+
+    def test_jeder_eingetragene_wert_hat_mindestens_drei_eintraege(self):
+        from strukturoptimierer.material.klassen import GENERISCHE_DATENBLATT
+
+        for name, werte in GENERISCHE_DATENBLATT.items():
+            for schluessel, (_median, n) in werte.items():
+                assert n >= 3, (name, schluessel)
+
+    @pytest.mark.parametrize("name", sorted(DATEIEN))
+    def test_die_sechs_werte_sind_angenommen(self, name: str):
+        from strukturoptimierer.material.klassen import NICHT_IM_DATENBLATT
+        from strukturoptimierer.material.schaetzung import STREUUNG
+
+        profil = generisches_profil(name)
+        assert set(profil.angenommen) == set(NICHT_IM_DATENBLATT)
+        assert profil.streuung.Zt == STREUUNG["Zt"]
+
+    @pytest.mark.parametrize("name", sorted(DATEIEN))
+    def test_die_herkunft_nennt_die_annahmen(self, name: str):
+        text = generisches_profil(name).probenprofil
+        assert "Annahme" in text and "Huber" in text and "Ticona" in text
+
+    @pytest.mark.parametrize("name", sorted(DATEIEN))
+    def test_die_datei_haelt_die_datenblattform(self, name: str):
+        """In der Datei stehen nur die Datenblattwerte; nu12, G13, Xc, Zc und S entfallen."""
+        import yaml
+
+        daten = yaml.safe_load(
+            (mitgelieferte_profile() / DATEIEN[name]).read_text(encoding="utf-8")
+        )
+        assert set(daten["steifigkeit"]) == {"E1_MPa", "E3_MPa"}
+        assert set(daten["festigkeit"]) == {"Xt_MPa", "Zt_MPa"}
+        assert "datenblatt" in daten
