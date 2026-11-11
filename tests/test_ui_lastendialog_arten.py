@@ -366,3 +366,71 @@ class TestLagerRichtungenImDialog:
             assert dialog.tabelle.cellWidget(nummer, RICHTUNGEN) is None
         finally:
             dialog.close()
+
+
+class TestFederlagerImDialog:
+    @staticmethod
+    def _konfig(k=(0.0, 20.0, 5.0)):
+        from strukturoptimierer.config.lesen import FederAngabe
+
+        feder = FederAngabe(name="gummi", auswahl=ebene(), steifigkeit_N_mm=np.array(k))
+        return konfiguration(federn=(feder,))
+
+    @staticmethod
+    def _zeile_der_feder(dialog) -> int:
+        return next(i for i, z in enumerate(dialog._zeilen) if z.art == "feder")
+
+    def test_die_federzeile_hat_drei_felder_in_n_pro_mm(self, anwendung):
+        dialog = _dialog(anwendung, self._konfig())
+        try:
+            nummer = self._zeile_der_feder(dialog)
+            werte = [dialog.tabelle.cellWidget(nummer, s).value() for s in (3, 4, 5)]
+            assert werte == pytest.approx([0.0, 20.0, 5.0])
+            assert "N/mm" in dialog.tabelle.cellWidget(nummer, 3).suffix()
+        finally:
+            dialog.close()
+
+    def test_eine_aenderung_kommt_an(self, anwendung):
+        dialog = _dialog(anwendung, self._konfig())
+        try:
+            nummer = self._zeile_der_feder(dialog)
+            dialog.tabelle.cellWidget(nummer, 3).setValue(9.0)
+            dialog._annehmen()
+            assert np.array_equal(dialog.konfiguration.federn[0].steifigkeit_N_mm, [9.0, 20.0, 5.0])
+        finally:
+            dialog.close()
+
+    def test_alle_null_gibt_eine_meldung(self, anwendung, monkeypatch):
+        meldungen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "warning",
+            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
+        )
+        dialog = _dialog(anwendung, self._konfig())
+        try:
+            nummer = self._zeile_der_feder(dialog)
+            for spalte in (3, 4, 5):
+                dialog.tabelle.cellWidget(nummer, spalte).setValue(0.0)
+            dialog._annehmen()
+            assert meldungen and "mindestens" in meldungen[0]
+        finally:
+            dialog.close()
+
+    def test_loeschen_nimmt_die_feder_heraus(self, anwendung):
+        dialog = _dialog(anwendung, self._konfig())
+        try:
+            dialog.tabelle.selectRow(self._zeile_der_feder(dialog))
+            dialog.loesche_ausgewaehlte()
+            dialog._annehmen()
+            assert dialog.konfiguration.federn == ()
+        finally:
+            dialog.close()
+
+    def test_eine_feder_bleibt_beim_ok_erhalten(self, anwendung):
+        dialog = _dialog(anwendung, self._konfig())
+        try:
+            dialog._annehmen()
+            assert len(dialog.konfiguration.federn) == 1
+        finally:
+            dialog.close()

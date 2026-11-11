@@ -259,6 +259,10 @@ class MehrgitterStruktur:
     gesperrt: np.ndarray
     elementmatrix: np.ndarray
     stufen: tuple[Gitterstufe, ...]
+    feder_stufen: tuple[sp.csr_matrix, ...] = ()
+    """Federlager: der Federanteil P^T D P je Grobstufe (gleiche Reihenfolge wie `stufen`), oder
+    leer ohne Federn. Er ist wie die Struktur selbst fest je Aufgabe, hängt also nicht von der
+    Dichte ab und entsteht nur einmal."""
 
     @property
     def ndof(self) -> int:
@@ -272,6 +276,8 @@ class MehrgitterStruktur:
 
     def speicher_bytes(self) -> int:
         summe = 0
+        for d in self.feder_stufen:
+            summe += int(d.data.nbytes + d.indices.nbytes + d.indptr.nbytes)
         for stufe in self.stufen:
             summe += stufe.muster.speicher_bytes()
             summe += int(stufe.p.data.nbytes + stufe.p.indices.nbytes + stufe.p.indptr.nbytes)
@@ -296,6 +302,7 @@ def baue_struktur(
     gesperrt: np.ndarray,
     elementmatrix: np.ndarray,
     grobste_ndof: int,
+    feder_diagonale: np.ndarray | None = None,
 ) -> MehrgitterStruktur:
     """Gitter, Muster und Prolongationen aller Stufen (einmal je Aufgabe).
 
@@ -311,6 +318,10 @@ def baue_struktur(
         gesperrt: bool je Freiheitsgrad, die Lager.
         elementmatrix: K_e (24, 24) ohne Dichteskalierung.
         grobste_ndof: Grenze fuer die groebste Stufe, im Produkt `GROBSTE_NDOF`.
+        feder_diagonale: Federlager: die Federsteifigkeit je Freiheitsgrad des feinen Gitters
+            (Form (ndof,), null ohne Feder), oder None. Sie geht als P^T D P in jede Grobstufe;
+            ohne das stuende die Feder nur auf der feinsten Stufe und der Vorkonditionierer
+            kennte sie nicht.
     """
     abm = tuple(int(n) for n in abmessungen)
     if len(abm) != 3 or min(abm) < 1:
@@ -358,7 +369,21 @@ def baue_struktur(
             )
         )
         fein, fein_ndof = grob, grob_ndof
-    return MehrgitterStruktur(abm, edofs, gesperrt, ke, tuple(stufen))
+    feder_stufen: list[sp.csr_matrix] = []
+    if feder_diagonale is not None:
+        d = np.asarray(feder_diagonale, dtype=np.float64)
+        if d.shape != (ndof,) or np.any(d < 0.0) or not np.all(np.isfinite(d)):
+            raise ValueError(
+                f"Die Federdiagonale muss die Form ({ndof},) und nur Werte ab null haben."
+            )
+        aktuell = sp.diags(d).tocsr()
+        gesperrt_stufe = gesperrt
+        for stufe in stufen:
+            p, tot = _maskiere(stufe.p, gesperrt_stufe)
+            aktuell = (p.T @ aktuell @ p).tocsr()
+            feder_stufen.append(aktuell)
+            gesperrt_stufe = tot
+    return MehrgitterStruktur(abm, edofs, gesperrt, ke, tuple(stufen), tuple(feder_stufen))
 
 
 # ---------------------------------------------------------------------------
@@ -434,6 +459,8 @@ def galerkin_grobmatrizen(
         elemente = neu
         a = stufe.muster.matrix(elemente)
         p, tot = _maskiere(stufe.p, gesperrt)
+        if struktur.feder_stufen:
+            a = (a + struktur.feder_stufen[nummer]).tocsr()
         diagonale = a.diagonal()
         a = (a + sp.diags(np.where(diagonale == 0.0, 1.0, 0.0))).tocsr()
         matrizen.append(a)

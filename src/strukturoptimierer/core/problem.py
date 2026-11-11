@@ -560,6 +560,11 @@ class Aufgabe:
     drucker: DruckerVorgaben
     ziel: Zielvorgabe
     warnungen: tuple[str, ...] = field(default=())
+    feder_dofs: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    """Freiheitsgrade mit einer Feder gegen die Einspannung (Federlager), aufsteigend."""
+    feder_N_mm: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
+    """Federsteifigkeit je Freiheitsgrad von `feder_dofs`, in N/mm; die Summe je Richtung ist der
+    Gesamtwert der Auswahl."""
 
     def __post_init__(self) -> None:
         if self.zonen.nel != self.gitter.nel:
@@ -569,16 +574,48 @@ class Aufgabe:
             )
 
         gesperrt = np.unique(np.asarray(self.gesperrte_dofs, dtype=np.int64).ravel())
-        if gesperrt.size == 0:
+        feder_dofs = np.asarray(self.feder_dofs, dtype=np.int64).ravel()
+        feder_k = np.asarray(self.feder_N_mm, dtype=np.float64).ravel()
+        if gesperrt.size == 0 and feder_dofs.size == 0:
             raise ValueError(
                 "Es ist kein Freiheitsgrad gesperrt. Ohne Lager ist das Gleichungssystem "
                 "nicht lösbar -- mindestens ein Lager ist nötig."
             )
-        if gesperrt.min() < 0 or gesperrt.max() >= self.gitter.ndof:
+        if gesperrt.size and (gesperrt.min() < 0 or gesperrt.max() >= self.gitter.ndof):
             raise ValueError(
                 f"Gesperrte Freiheitsgrade liegen außerhalb von 0 bis {self.gitter.ndof - 1}: "
                 f"kleinster {int(gesperrt.min())}, größter {int(gesperrt.max())}."
             )
+        if feder_k.shape != feder_dofs.shape:
+            raise ValueError(
+                f"Die Federsteifigkeit hat {feder_k.size} Werte für {feder_dofs.size} "
+                "Freiheitsgrade."
+            )
+        reihenfolge = np.argsort(feder_dofs, kind="stable")
+        feder_dofs, feder_k = feder_dofs[reihenfolge], feder_k[reihenfolge]
+        if feder_dofs.size:
+            if feder_dofs[0] < 0 or feder_dofs[-1] >= self.gitter.ndof:
+                raise ValueError(
+                    f"Federn liegen außerhalb der Freiheitsgrade 0 bis {self.gitter.ndof - 1}."
+                )
+            if np.any(np.diff(feder_dofs) == 0):
+                raise ValueError(
+                    "Ein Freiheitsgrad hat die Feder doppelt. Fasse die Steifigkeiten vorher "
+                    "zusammen."
+                )
+            if not np.all(np.isfinite(feder_k)) or np.any(feder_k <= 0.0):
+                raise ValueError(
+                    "Die Federsteifigkeit muss je Freiheitsgrad endlich und größer als null sein; "
+                    f"angegeben sind Werte von {feder_k.min():.4g} bis {feder_k.max():.4g} N/mm."
+                )
+            if np.intersect1d(feder_dofs, gesperrt).size:
+                raise ValueError(
+                    "Eine Feder sitzt an einem gesperrten Freiheitsgrad. Dort hielte das Lager "
+                    "ohnehin fest und die Feder wäre wirkungslos; ein Freiheitsgrad ist entweder "
+                    "gesperrt oder gefedert."
+                )
+        object.__setattr__(self, "feder_dofs", _festschreiben(feder_dofs))
+        object.__setattr__(self, "feder_N_mm", _festschreiben(feder_k))
         object.__setattr__(self, "gesperrte_dofs", _festschreiben(gesperrt))
 
         if not self.lastfaelle:
@@ -644,6 +681,18 @@ class Aufgabe:
     def ndof(self) -> int:
         """Zahl der Freiheitsgrade."""
         return self.gitter.ndof
+
+    @property
+    def federn(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """Die Federn als (Freiheitsgrade, Steifigkeit in N/mm) oder None, wenn es keine gibt."""
+        if self.feder_dofs.size == 0:
+            return None
+        return self.feder_dofs, self.feder_N_mm
+
+    @property
+    def gestuetzte_dofs(self) -> np.ndarray:
+        """Alle Freiheitsgrade, an denen etwas hält: gesperrte und gefederte, aufsteigend."""
+        return np.union1d(self.gesperrte_dofs, self.feder_dofs)
 
     @property
     def freie_dofs(self) -> np.ndarray:

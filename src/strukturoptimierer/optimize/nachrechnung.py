@@ -508,7 +508,12 @@ def nachgiebigkeit_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "aut
     from strukturoptimierer.material import steifigkeit
 
     gitter = aufgabe.gitter
-    operator = FEOperator(gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs)
+    operator = FEOperator(
+        gitter,
+        steifigkeit(aufgabe.material.steifigkeit),
+        aufgabe.gesperrte_dofs,
+        federn=aufgabe.federn,
+    )
     dichte = volles_dichtefeld(aufgabe)
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     matrix = operator.zusammenbauen(skalierung)

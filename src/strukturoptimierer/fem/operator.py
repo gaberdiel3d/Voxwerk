@@ -27,6 +27,52 @@ from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loe
 from strukturoptimierer.fem.zusammenbau import Zusammenbauer
 
 
+def _pruefe_federn(
+    federn: tuple[np.ndarray, np.ndarray] | None, gesperrt: np.ndarray, ndof: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Die Federn sortiert und geprueft: endlich, positiv, im Bereich, ohne Doppelte, ungesperrt."""
+    if federn is None:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float64)
+    dofs = np.asarray(federn[0], dtype=np.int64).ravel()
+    werte = np.asarray(federn[1], dtype=np.float64).ravel()
+    if dofs.shape != werte.shape:
+        raise ValueError(
+            f"Die Federsteifigkeit hat {werte.size} Werte für {dofs.size} Freiheitsgrade."
+        )
+    if dofs.size == 0:
+        return dofs, werte
+    reihenfolge = np.argsort(dofs, kind="stable")
+    dofs, werte = dofs[reihenfolge], werte[reihenfolge]
+    if dofs[0] < 0 or dofs[-1] >= ndof:
+        raise ValueError(f"Federn liegen außerhalb der Freiheitsgrade 0 bis {ndof - 1}.")
+    if np.any(np.diff(dofs) == 0):
+        raise ValueError("Ein Freiheitsgrad hat die Feder doppelt.")
+    if not np.all(np.isfinite(werte)) or np.any(werte <= 0.0):
+        raise ValueError("Die Federsteifigkeit muss endlich und größer als null sein.")
+    if np.intersect1d(dofs, gesperrt).size:
+        raise ValueError(
+            "Eine Feder sitzt an einem gesperrten Freiheitsgrad; dort hielte das Lager "
+            "ohnehin fest."
+        )
+    return dofs, werte
+
+
+def _diagonalplaetze(muster, dofs: np.ndarray) -> np.ndarray:
+    """Die Stelle der Diagonale je Freiheitsgrad im Datenfeld der CSR-Matrix (einmal gesucht)."""
+    if dofs.size == 0:
+        return np.empty(0, dtype=np.int64)
+    breite = int(np.max(np.diff(muster.indptr)))
+    start = muster.indptr[dofs]
+    ende = muster.indptr[dofs + 1]
+    kandidaten = start[:, None] + np.arange(breite)[None, :]
+    gueltig = kandidaten < ende[:, None]
+    spalte = muster.indices[np.minimum(kandidaten, muster.indices.size - 1)]
+    treffer = gueltig & (spalte == dofs[:, None])
+    if not np.all(treffer.any(axis=1)):
+        raise ValueError("Im Nichtnullmuster fehlt ein Diagonalplatz; die Feder hat keinen Platz.")
+    return kandidaten[np.arange(dofs.size), treffer.argmax(axis=1)]
+
+
 class FEOperator:
     """Baut die Steifigkeitsmatrix und wertet Elementgroessen aus.
 
@@ -34,6 +80,10 @@ class FEOperator:
         gitter: Das Voxelgitter.
         konstitutivmatrix: C (6, 6) in Voigt-Reihenfolge, in MPa.
         gesperrte_dofs: Die Freiheitsgrade der Lager.
+        federn: Federlager als (Freiheitsgrade, Steifigkeit in N/mm) oder None. Die Federn kommen
+            als Diagonalterm auf die Matrix: K_gesamt = K(s) + D. Sie sind von der Dichte
+            unabhängig und ändern darum die Ableitung der Nachgiebigkeit nicht. Mit Federn darf
+            `gesperrte_dofs` leer sein (das Bauteil hängt dann nur an den Federn).
     """
 
     def __init__(
@@ -41,6 +91,7 @@ class FEOperator:
         gitter: Gitter,
         konstitutivmatrix: np.ndarray,
         gesperrte_dofs: np.ndarray,
+        federn: tuple[np.ndarray, np.ndarray] | None = None,
     ) -> None:
         from strukturoptimierer.pymoto_laden import lade  # noqa: PLC0415
 
@@ -54,7 +105,8 @@ class FEOperator:
         self.konstitutivmatrix = np.asarray(konstitutivmatrix, dtype=np.float64)
         self.elementmatrix = elementsteifigkeit(konstitutivmatrix, gitter.h_mm)
         self.gesperrte_dofs = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
-        if self.gesperrte_dofs.size == 0:
+        self._feder_dofs, self._feder_k = _pruefe_federn(federn, self.gesperrte_dofs, gitter.ndof)
+        if self.gesperrte_dofs.size == 0 and self._feder_dofs.size == 0:
             # Ohne Lager ist die Aufgabe nicht loesbar. (pyMOTOs
             # `AssembleGeneral` scheiterte frueher hier unverstaendlich mit
             # "zero-size array to reduction operation maximum".)
@@ -62,7 +114,9 @@ class FEOperator:
                 "Das FE-Modell braucht mindestens einen gesperrten Freiheitsgrad. Ohne Lager "
                 "ist die Steifigkeitsmatrix singulär."
             )
-        if self.gesperrte_dofs.min() < 0 or self.gesperrte_dofs.max() >= gitter.ndof:
+        if self.gesperrte_dofs.size and (
+            self.gesperrte_dofs.min() < 0 or self.gesperrte_dofs.max() >= gitter.ndof
+        ):
             raise ValueError(
                 f"Gesperrte Freiheitsgrade liegen außerhalb von 0 bis {gitter.ndof - 1}."
             )
@@ -82,9 +136,14 @@ class FEOperator:
             )
 
         self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
+        # Nur Federn, kein Lager: Muster ohne Sperrplaetze.
         self._mit_lagern = Zusammenbauer(
-            gitter.abmessungen, self._dofzuordnung, self.elementmatrix, self.gesperrte_dofs
+            gitter.abmessungen,
+            self._dofzuordnung,
+            self.elementmatrix,
+            self.gesperrte_dofs if self.gesperrte_dofs.size else None,
         )
+        self._feder_plaetze = _diagonalplaetze(self._mit_lagern.muster, self._feder_dofs)
         # Der Zusammenbauer ohne Lager entsteht erst, wenn er gebraucht wird.
         # Er kostet so viel wie der erste (bleibend vor allem `datamap`,
         # nel·576·8 Byte) und wird nur fuer die Reaktionskraftprobe benoetigt,
@@ -127,9 +186,31 @@ class FEOperator:
             )
         return werte
 
+    @property
+    def federn(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """Die Federn (Freiheitsgrade, N/mm) oder None."""
+        if self._feder_dofs.size == 0:
+            return None
+        return self._feder_dofs, self._feder_k
+
     def zusammenbauen(self, skalierung: np.ndarray) -> sp.csr_matrix:
-        """Steifigkeitsmatrix mit eingebauten Lagern: K = Summe s_e K_e."""
-        return self._mit_lagern(self._pruefe_skalierung(skalierung))
+        """Steifigkeitsmatrix mit eingebauten Lagern und Federn: K = Summe s_e K_e + D."""
+        k = self._mit_lagern(self._pruefe_skalierung(skalierung))
+        if self._feder_dofs.size:
+            # `k.data` ist ein frisches Feld dieses Aufrufs; die Federn kommen auf die Diagonale.
+            k.data[self._feder_plaetze] += self._feder_k
+        return k
+
+    def federkraefte(self, u: np.ndarray) -> np.ndarray:
+        """Die Kraefte der Federn auf das Bauteil, -D u (Form (ndof,), in N).
+
+        Sie halten dem Bauteil das Gleichgewicht: Summe der Federkraefte plus Reaktionen der Lager
+        plus Lasten gleich null.
+        """
+        kraefte = np.zeros(self.ndof)
+        verschiebung = np.asarray(u, dtype=np.float64)
+        kraefte[self._feder_dofs] = -self._feder_k * verschiebung[self._feder_dofs]
+        return kraefte
 
     def zusammenbauen_ohne_lager(self, skalierung: np.ndarray) -> sp.csr_matrix:
         """Dieselbe Matrix ohne Lager.
@@ -195,12 +276,17 @@ class FEOperator:
 
             gesperrt = np.zeros(self.ndof, dtype=bool)
             gesperrt[self.gesperrte_dofs] = True
+            feder = None
+            if self._feder_dofs.size:
+                feder = np.zeros(self.ndof)
+                feder[self._feder_dofs] = self._feder_k
             self._mehrgitter = baue_struktur(
                 (self.gitter.nelx, self.gitter.nely, self.gitter.nelz),
                 self._dofzuordnung,
                 gesperrt,
                 self.elementmatrix,
                 grobste_ndof=GROBSTE_NDOF,
+                feder_diagonale=feder,
             )
         return self._mehrgitter
 

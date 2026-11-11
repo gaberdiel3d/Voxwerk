@@ -495,11 +495,48 @@ def randbedingungen_am_netz(
             sw.beschleunigung_m_s2,
         )
 
-    if not gesperrt:
+    if not gesperrt and not getattr(konfiguration, "federn", ()):
         raise ValueError("Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.")
     if not lasten:
         raise ValueError("Die Aufgabe hat keine Last; ohne Last ist nichts zu rechnen.")
-    return np.unique(np.concatenate(gesperrt)), lasten
+    sperr = np.unique(np.concatenate(gesperrt)) if gesperrt else np.empty(0, dtype=np.int64)
+    return sperr, lasten
+
+
+def federn_am_netz(konfiguration: Any, system: Any, basis: Any, toleranz_mm: float) -> Any | None:
+    """Die Federlager der Aufgabe als Matrix auf den Freiheitsgraden einer Basis, oder None.
+
+    Dieselben Auswahlobjekte und dieselbe Facettenregel wie beim Lager (`randfacetten_nahe`).
+    Die Gesamtsteifigkeit je Richtung kommt aus der Konfiguration (CAD-Richtungen) und wird mit
+    `druckachsen` auf die Druckachsen gelegt. Wo ein Lager sperrt, entfaellt der Federanteil von
+    selbst: gesperrte Freiheitsgrade werden aus dem System genommen.
+
+    Raises:
+        ValueError: wenn eine Auswahl keine Randflaeche trifft.
+    """
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, druckachsen
+    from strukturoptimierer.validation.tetraeder_fe import federmatrix, randfacetten_nahe
+
+    federn = getattr(konfiguration, "federn", ())
+    if not federn:
+        return None
+    summe = None
+    for angabe in federn:
+        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Feder")
+        facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+        if facetten.size == 0:
+            raise ValueError(
+                f"Die Feder '{angabe.name}' trifft keine Randfläche des fertigen Netzes: Kein "
+                f"Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm (Toleranz) an "
+                f"der Auswahl. {ABHILFE}"
+            )
+        k = np.zeros(3)
+        for name, wert in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
+            if wert > 0.0:
+                k[druckachsen(system, (name,))[0]] += float(wert)
+        m = federmatrix(basis, facetten, k)
+        summe = m if summe is None else summe + m
+    return summe
 
 
 def _oder_none(wert: float | None) -> float | None:
@@ -815,6 +852,7 @@ def nachweis_am_netz(
             knoten, tetraeder, ordnung=ORDNUNG, quadraturgrad=exakter_quadraturgrad(ORDNUNG)
         )
         gesperrt, lasten = randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        federn = federn_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
     except ValueError as fehler:
         return Netznachweis(grund=str(fehler))
 
@@ -828,7 +866,7 @@ def nachweis_am_netz(
     residuum: float | None = None
     try:
         for nummer, kraft in sorted(lasten.items()):
-            ergebnis = loese_tetraeder(basis, c, gesperrt, kraft, loeser=loeser)
+            ergebnis = loese_tetraeder(basis, c, gesperrt, kraft, loeser=loeser, federn=federn)
             verfahren.add(ergebnis.loeser)
             if ergebnis.iterationen is not None:
                 iterationen = max(iterationen or 0, ergebnis.iterationen)

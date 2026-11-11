@@ -265,7 +265,10 @@ def schleifenauslastung(
             f"Das Dichtefeld braucht {aufgabe.gitter.nel} Elemente, angegeben sind {rho.size}."
         )
     operator = FEOperator(
-        aufgabe.gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs
+        aufgabe.gitter,
+        steifigkeit(aufgabe.material.steifigkeit),
+        aufgabe.gesperrte_dofs,
+        federn=aufgabe.federn,
     )
     u = operator.loese(
         simp_skalierung(rho, e_min=e_min), aufgabe.lastfaelle[0].kraft_N, verfahren=verfahren
@@ -328,7 +331,7 @@ def pruefe_festigkeit(
     # **Lose Teile entfallen vor dem Lösen.** Material, das nicht am Lager hängt, trägt nichts und
     # macht das System singulär (bei einem Lauf mit zwei losen Teilen: 547 s Rückfall des Lösers).
     # Last an einem losen Teil lässt sich nicht lösen und wird gemeldet.
-    tragend = tragende_elemente(gitter, materiell, aufgabe.gesperrte_dofs)
+    tragend = tragende_elemente(gitter, materiell, aufgabe.gestuetzte_dofs)
     if not np.any(tragend):
         raise RuntimeError(
             "Kein Material des Ergebnisses hängt am Lager (lose Teile). Da ist nichts zu prüfen; "
@@ -354,7 +357,12 @@ def pruefe_festigkeit(
         werkstoff = aufgabe.material.mit_streuung(stufe)
         # Eigener Operator je Stufe: G13 streut mit, also ist die
         # Konstitutivmatrix -- und damit das Verschiebungsfeld -- anders.
-        operator = FEOperator(gitter, steifigkeit(werkstoff.steifigkeit), aufgabe.gesperrte_dofs)
+        operator = FEOperator(
+            gitter,
+            steifigkeit(werkstoff.steifigkeit),
+            aufgabe.gesperrte_dofs,
+            federn=aufgabe.federn,
+        )
         for lastfall in aufgabe.lastfaelle:
             u = operator.loese(skalierung, lastfall.kraft_N, verfahren=verfahren)
             nachgiebigkeit = float(lastfall.kraft_N @ u)

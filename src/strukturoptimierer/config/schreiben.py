@@ -59,6 +59,7 @@ REIHENFOLGE = (
     "voxelgroesse_mm",
     "ziel",
     "lager",
+    "federn",
     "kraefte",
     "geschuetzt",
     "schwerkraft",
@@ -165,6 +166,15 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         ],
         "experte": _zahl(dict(konfiguration.experte)),
     }
+    if konfiguration.federn:
+        ergebnis["federn"] = [
+            {
+                "name": f.name,
+                "auswahl": _auswahl(f.auswahl),
+                "steifigkeit_N_mm": _zahl(f.steifigkeit_N_mm),
+            }
+            for f in konfiguration.federn
+        ]
     sw = konfiguration.schwerkraft
     if sw is not None:
         eintrag_sw: dict[str, Any] = {

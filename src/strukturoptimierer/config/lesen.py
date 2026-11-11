@@ -69,6 +69,7 @@ FELDER_OBEN = (
     "voxelgroesse_mm",
     "ziel",
     "lager",
+    "federn",
     "kraefte",
     "geschuetzt",
     "schwerkraft",
@@ -93,6 +94,7 @@ FELDER_EBENE = ("punkt_mm", "normale")
 FELDER_ZIEL = ("gewichtsreduktion",)
 FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
 FELDER_LAGER = ("name", "auswahl", "richtungen")
+FELDER_FEDER = ("name", "auswahl", "steifigkeit_N_mm")
 RICHTUNGEN = ("x", "y", "z")
 FELDER_KRAFT = (
     "name",
@@ -369,6 +371,24 @@ class LagerAngabe:
 
 
 @dataclass(frozen=True)
+class FederAngabe:
+    """Ein Federlager: Die Auswahl ist elastisch gegen die Einspannung gehalten.
+
+    `steifigkeit_N_mm` ist der **Gesamtwert** der Auswahl je Richtung (x, y, z in CAD-Koordinaten),
+    null heißt: in dieser Richtung keine Feder. Er verteilt sich gleichmäßig auf die Knoten.
+    """
+
+    name: str
+    auswahl: AuswahlAngabe
+    steifigkeit_N_mm: np.ndarray
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "steifigkeit_N_mm", np.asarray(self.steifigkeit_N_mm, dtype=np.float64)
+        )
+
+
+@dataclass(frozen=True)
 class KraftAngabe:
     """Eine Last auf einer Auswahl, einem Lastfall zugeordnet."""
 
@@ -449,6 +469,7 @@ class Konfiguration:
     geschuetzt: tuple[GeschuetztAngabe, ...]
     experte: dict[str, Any] = field(default_factory=dict)
     schwerkraft: SchwerkraftAngabe | None = None
+    federn: tuple[FederAngabe, ...] = ()
     warnungen: tuple[str, ...] = ()
     quelle: Path | None = None
     material_quelle: Path | None = None
@@ -707,6 +728,42 @@ def _lies_richtungen(eintrag: dict[str, Any], stelle: str, name: str) -> tuple[s
     return tuple(r for r in RICHTUNGEN if r in roh)
 
 
+def _lies_federn(daten: dict[str, Any], wo: str) -> tuple[FederAngabe, ...]:
+    """Der Abschnitt `federn`; fehlt er, gibt es keine.
+
+    Raises:
+        ValueError: bei fehlender oder falscher Steifigkeit (drei Zahlen, nicht negativ, mindestens
+            eine größer als null) und bei doppelten Namen.
+    """
+    federn: list[FederAngabe] = []
+    for i, eintrag in enumerate(daten.get("federn") or []):
+        stelle = f"{wo}, Feder {i + 1}"
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"{stelle} muss eine Zuordnung sein.")
+        pruefe_felder(eintrag, FELDER_FEDER, stelle)
+        name = name_von(eintrag, stelle)
+        k = vektor(eintrag, "steifigkeit_N_mm", f"{stelle} ('{name}')")
+        if np.any(k < 0.0):
+            raise ValueError(
+                f"Die Federsteifigkeit in {stelle} ('{name}') darf nicht negativ sein, angegeben "
+                f"ist {k.tolist()}. Null heißt: in dieser Richtung keine Feder."
+            )
+        if not np.any(k > 0.0):
+            raise ValueError(
+                f"Die Feder '{name}' in {stelle} hat in keiner Richtung eine Steifigkeit. Sie "
+                "braucht mindestens eine Richtung über null (N/mm)."
+            )
+        federn.append(
+            FederAngabe(
+                name=name,
+                auswahl=_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Feder '{name}'"),
+                steifigkeit_N_mm=k,
+            )
+        )
+    pruefe_namen_eindeutig([x.name for x in federn], f"{wo}, 'federn'")
+    return tuple(federn)
+
+
 def _lies_lasten(
     daten: dict[str, Any], wo: str
 ) -> tuple[tuple[LagerAngabe, ...], tuple[KraftAngabe, ...], tuple[GeschuetztAngabe, ...]]:
@@ -723,10 +780,6 @@ def _lies_lasten(
                 auswahl=_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Lager '{name}'"),
                 richtungen=_lies_richtungen(eintrag, stelle, name),
             )
-        )
-    if not lager:
-        raise ValueError(
-            f"In {wo} ist kein Lager angegeben. Ohne Lager ist das Gleichungssystem nicht lösbar."
         )
     pruefe_namen_eindeutig([x.name for x in lager], f"{wo}, 'lager'")
 
@@ -978,9 +1031,16 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     voxelgroesse = positive_zahl(daten, "voxelgroesse_mm", wo)
     ziel = _lies_ziel(abschnitt(daten, "ziel", wo), wo)
     lager, kraefte, geschuetzt = _lies_lasten(daten, wo)
+    federn = _lies_federn(daten, wo)
+    if not lager and not federn:
+        raise ValueError(
+            f"In {wo} ist kein Lager angegeben. Ohne Lager ist das Gleichungssystem nicht lösbar "
+            "(ein Federlager unter 'federn' genügt auch)."
+        )
+    pruefe_namen_eindeutig([x.name for x in lager + federn], f"{wo}, 'lager' und 'federn'")
 
     marker_faktor, marker_einheit, marker_einheit_quelle = _marker_einheit(
-        lager + kraefte + geschuetzt, bauraum_datei, bauraum_einheit, wo
+        lager + federn + kraefte + geschuetzt, bauraum_datei, bauraum_einheit, wo
     )
 
     def mit_basis(eintrag):
@@ -996,6 +1056,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         )
 
     lager = tuple(mit_basis(eintrag) for eintrag in lager)
+    federn = tuple(mit_basis(eintrag) for eintrag in federn)
     kraefte = tuple(mit_basis(eintrag) for eintrag in kraefte)
     geschuetzt = tuple(mit_basis(eintrag) for eintrag in geschuetzt)
 
@@ -1038,6 +1099,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         geschuetzt=geschuetzt,
         experte=experte,
         schwerkraft=schwerkraft,
+        federn=federn,
         warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),
         quelle=pfad,
         marker_einheit=marker_einheit,

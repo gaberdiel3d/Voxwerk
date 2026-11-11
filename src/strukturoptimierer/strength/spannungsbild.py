@@ -73,7 +73,7 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
     """Größte Vergleichsspannung je Element über alle Lastfälle; leere Elemente sind 0."""
     # Lose Teile (nicht am Lager) tragen nichts und machen das System singulär; sie entfallen vor
     # dem Lösen (`strength/zusammenhang.py`). Last an einem losen Teil lässt sich nicht lösen.
-    tragend = tragende_elemente(aufgabe.gitter, material, aufgabe.gesperrte_dofs)
+    tragend = tragende_elemente(aufgabe.gitter, material, aufgabe.gestuetzte_dofs)
     for lastfall in aufgabe.lastfaelle:
         if kraefte_auf_losem_material(aufgabe.gitter, tragend, material, lastfall.kraft_N):
             raise ValueError(
@@ -83,7 +83,10 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
     dichte = np.where(tragend, dichte, 0.0)
     material = tragend
     operator = FEOperator(
-        aufgabe.gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs
+        aufgabe.gitter,
+        steifigkeit(aufgabe.material.steifigkeit),
+        aufgabe.gesperrte_dofs,
+        federn=aufgabe.federn,
     )
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     ergebnis = np.zeros(aufgabe.gitter.nel, dtype=np.float64)

@@ -108,7 +108,7 @@ def lasteinleitungszone_der_aufgabe(aufgabe: Any, lagen: int = NACHBARLAGEN) -> 
     Herleitungen auseinander, wuerde der Nachweis etwas anderes pruefen, als
     die Schleife optimiert hat.
     """
-    mengen = [np.unique(np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3)]
+    mengen = [np.unique(np.asarray(aufgabe.gestuetzte_dofs, dtype=np.int64) // 3)]
     for lastfall in aufgabe.lastfaelle:
         getroffen = np.flatnonzero(np.asarray(lastfall.kraft_N) != 0.0)
         if getroffen.size:

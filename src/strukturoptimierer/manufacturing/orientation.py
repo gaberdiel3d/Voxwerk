@@ -361,7 +361,12 @@ def bewerte_festigkeit(
             "das Bauteil ist zu klein gegenüber den Auswahlen."
         )
 
-    operator = FEOperator(gitter, steifigkeit(aufgabe.material.steifigkeit), aufgabe.gesperrte_dofs)
+    operator = FEOperator(
+        gitter,
+        steifigkeit(aufgabe.material.steifigkeit),
+        aufgabe.gesperrte_dofs,
+        federn=aufgabe.federn,
+    )
     skalierung = simp_skalierung(voll)
     bester: Festigkeitsbefund | None = None
     for lastfall in aufgabe.lastfaelle:

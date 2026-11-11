@@ -215,7 +215,7 @@ def baue_funktionale(
     gedreht.
     """
     c = steifigkeit(aufgabe.material.steifigkeit)
-    operator = FEOperator(aufgabe.gitter, c, aufgabe.gesperrte_dofs)
+    operator = FEOperator(aufgabe.gitter, c, aufgabe.gesperrte_dofs, federn=aufgabe.federn)
     return Funktionale(
         aufgabe.zonen,
         kette if kette is not None else baue_entwurfskette(aufgabe),

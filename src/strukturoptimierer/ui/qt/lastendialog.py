@@ -167,6 +167,24 @@ class LastenDialog(QtWidgets.QDialog):
                     uebersetze(OFFSET_BEDEUTUNG.get(zeile.quelle.auswahl.art, "Offset"))
                 )
                 self.tabelle.setCellWidget(nummer, OFFSET, feld)
+        elif zeile.ist_feder:
+            # Drei Steifigkeiten in den Spalten der Kraft; Null heißt: in der Richtung keine Feder.
+            for spalte in (2, DRUCK, TORSION, RICHTUNGEN, OFFSET):
+                self._leer(nummer, spalte)
+            for spalte, wert in enumerate(np.asarray(zeile.steifigkeit_N_mm, dtype=float), start=3):
+                feld = QtWidgets.QDoubleSpinBox()
+                feld.setRange(0.0, 1e9)
+                feld.setDecimals(3)
+                feld.setSuffix(" N/mm")
+                feld.setKeyboardTracking(False)
+                feld.setValue(float(wert))
+                feld.setToolTip(
+                    uebersetze(
+                        "Gesamtsteifigkeit der Feder in dieser Richtung (CAD-Koordinaten), "
+                        "gleichmäßig auf die Fläche verteilt; null heißt: keine Feder."
+                    )
+                )
+                self.tabelle.setCellWidget(nummer, spalte, feld)
         elif zeile.ist_kraft:
             self._leer(nummer, OFFSET)
             self._leer(nummer, RICHTUNGEN)
@@ -316,6 +334,18 @@ class LastenDialog(QtWidgets.QDialog):
                 kasten = self.tabelle.cellWidget(nummer, OFFSET)
                 if kasten is not None:
                     zeile.offset_mm = kasten.intern()
+                continue
+            if zeile.ist_feder:
+                zeile.steifigkeit_N_mm = np.array(
+                    [
+                        (
+                            0.0
+                            if self.tabelle.cellWidget(nummer, s) is None
+                            else float(self.tabelle.cellWidget(nummer, s).value())
+                        )
+                        for s in (3, 4, 5)
+                    ]
+                )
                 continue
             if not zeile.ist_kraft:
                 behaelter = self.tabelle.cellWidget(nummer, RICHTUNGEN)

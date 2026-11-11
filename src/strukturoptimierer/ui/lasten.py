@@ -36,6 +36,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from strukturoptimierer.config.lesen import (
+    FederAngabe,
     GeschuetztAngabe,
     Konfiguration,
     KraftAngabe,
@@ -44,7 +45,7 @@ from strukturoptimierer.config.lesen import (
 )
 from strukturoptimierer.ui.zahlen import zahl as _zahl
 
-ARTEN: tuple[str, ...] = ("lager", "kraft", "geschuetzt")
+ARTEN: tuple[str, ...] = ("lager", "feder", "kraft", "geschuetzt")
 
 OFFSET_BEDEUTUNG: dict[str, str] = {
     "hohlzylinder": "Wandstärke: außen minus innen",
@@ -74,7 +75,7 @@ class Zeile:
     art: str
     name: str
     beschreibung: str
-    quelle: LagerAngabe | KraftAngabe | GeschuetztAngabe
+    quelle: LagerAngabe | FederAngabe | KraftAngabe | GeschuetztAngabe
     lastfall: int | None = None
     kraft_N: np.ndarray | None = None
     moment_Nmm: np.ndarray | None = None
@@ -86,6 +87,8 @@ class Zeile:
     """Fernkraft: der Punkt (CAD-Koordinaten), an dem die Kraft wirkt; `None` heißt: keiner."""
     richtungen: tuple[str, ...] = ("x", "y", "z")
     """Nur bei Lagern: die gesperrten Richtungen (CAD)."""
+    steifigkeit_N_mm: np.ndarray | None = None
+    """Nur bei Federlagern: die Gesamtsteifigkeit je Richtung x, y, z (CAD) in N/mm."""
     offset_mm: float | None = None
     """Nur bei geschützten Bereichen, und nur bei den Formen aus
     `OFFSET_BEDEUTUNG`. `None` heißt: nicht aenderbar."""
@@ -93,6 +96,10 @@ class Zeile:
     @property
     def ist_kraft(self) -> bool:
         return self.art == "kraft"
+
+    @property
+    def ist_feder(self) -> bool:
+        return self.art == "feder"
 
     @property
     def ist_zone(self) -> bool:
@@ -195,6 +202,16 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
     ]
     liste.extend(
         Zeile(
+            art="feder",
+            name=feder.name,
+            beschreibung=beschreibe_auswahl(feder.auswahl),
+            quelle=feder,
+            steifigkeit_N_mm=np.asarray(feder.steifigkeit_N_mm, dtype=float).copy(),
+        )
+        for feder in konfiguration.federn
+    )
+    liste.extend(
+        Zeile(
             art="kraft",
             name=kraft.name,
             beschreibung=beschreibe_auswahl(kraft.auswahl),
@@ -240,6 +257,7 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             Eingaben abzulehnen.
     """
     lager: list[LagerAngabe] = []
+    federn: list[FederAngabe] = []
     kraefte: list[KraftAngabe] = []
     zonen: list[GeschuetztAngabe] = []
 
@@ -258,6 +276,12 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             zonen.append(replace(zeile.quelle, name=name, auswahl=auswahl))
             continue
 
+        if zeile.ist_feder:
+            federn.append(
+                replace(zeile.quelle, name=name, steifigkeit_N_mm=_federwerte(zeile, name))
+            )
+            continue
+
         if not zeile.ist_kraft:
             lager.append(
                 replace(zeile.quelle, name=name, richtungen=_richtungen_aus_zeile(zeile, name))
@@ -270,7 +294,7 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             )
         kraefte.append(_kraft_aus_zeile(zeile, name))
 
-    _pruefe_namen([x.name for x in lager], "Lager")
+    _pruefe_namen([x.name for x in lager] + [x.name for x in federn], "Lager und Federn")
     _pruefe_namen([x.name for x in kraefte], "Kräfte")
     _pruefe_namen([x.name for x in zonen], "geschützte Bereiche")
 
@@ -287,6 +311,7 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
     neu = replace(
         konfiguration,
         lager=tuple(lager),
+        federn=tuple(federn),
         kraefte=tuple(kraefte),
         geschuetzt=tuple(zonen),
     )
@@ -299,6 +324,31 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             "Kraft mehr steht. Ändere zuerst die Schwerkraft (anderer Lastfall oder entfernen)."
         )
     return neu
+
+
+def _federwerte(zeile: Zeile, name: str) -> np.ndarray:
+    """Die Steifigkeit einer Federzeile; dieselben Regeln wie im Leser der Konfiguration.
+
+    Raises:
+        ValueError: bei etwas, das nicht drei endliche Zahlen sind, bei negativen Werten und bei
+            lauter Nullen.
+    """
+    werte = np.asarray(
+        [] if zeile.steifigkeit_N_mm is None else zeile.steifigkeit_N_mm, dtype=float
+    ).ravel()
+    if werte.shape != (3,) or not np.all(np.isfinite(werte)):
+        raise ValueError(f"Die Feder '{name}' braucht drei Steifigkeiten (x, y, z) in N/mm.")
+    if np.any(werte < 0.0):
+        raise ValueError(
+            f"Die Federsteifigkeit der Feder '{name}' darf nicht negativ sein. Null heißt: in "
+            "dieser Richtung keine Feder."
+        )
+    if not np.any(werte > 0.0):
+        raise ValueError(
+            f"Die Feder '{name}' hat in keiner Richtung eine Steifigkeit. Sie braucht "
+            "mindestens eine Richtung über null (N/mm); sonst die Zeile löschen."
+        )
+    return werte
 
 
 def _richtungen_aus_zeile(zeile: Zeile, name: str) -> tuple[str, ...]:

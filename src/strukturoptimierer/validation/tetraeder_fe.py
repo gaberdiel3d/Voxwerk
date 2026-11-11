@@ -407,6 +407,7 @@ def loese_tetraeder(
     gesperrte_dofs: np.ndarray,
     kraft: np.ndarray,
     loeser: str = "automatisch",
+    federn: Any | None = None,
 ) -> TetErgebnis:
     """Loest das Gleichgewicht und gibt Verschiebung und Nachgiebigkeit zurueck.
 
@@ -418,6 +419,8 @@ def loese_tetraeder(
         loeser: Eines von `LOESER`. `automatisch` nutzt PARDISO, wenn
             vorhanden, sonst den iterativen Loeser. `pardiso`, `iterativ` und
             `superlu` erzwingen das Verfahren.
+        federn: Federlager als dünnbesetzte Matrix ueber alle Freiheitsgrade (`federmatrix`), wird
+            auf die Steifigkeit addiert. Mit Federn darf `gesperrte_dofs` leer sein.
 
     **Der iterative Loeser** ist CG mit algebraischem Mehrgitter
     (`fem.loeser.AmgLoeser`, pyamg smoothed aggregation mit dessen
@@ -445,7 +448,7 @@ def loese_tetraeder(
             f"Unbekannter Löser '{loeser}'. Möglich sind {', '.join(repr(n) for n in LOESER)}."
         )
     gesperrt = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64))
-    if gesperrt.size == 0:
+    if gesperrt.size == 0 and federn is None:
         raise ValueError(
             "Es ist kein Lager gesetzt. Ohne Lagerung ist das Gleichgewicht nicht "
             "eindeutig lösbar -- das Bauteil könnte sich frei bewegen."
@@ -470,12 +473,18 @@ def loese_tetraeder(
         verfahren = "iterativ" if pardiso is None else "pardiso"
 
     k = steifigkeitsmatrix(basis, c_matrix)
+    gestuetzt = gesperrt
+    if federn is not None:
+        import scipy.sparse as sp_feder
+
+        k = (k + sp_feder.csr_matrix(federn)).tocsr()
+        gestuetzt = np.union1d(gesperrt, np.flatnonzero(sp_feder.csr_matrix(federn).diagonal()))
     iterationen: int | None = None
     residuum: float | None = None
     if verfahren == "superlu":
         u = solve(*condense(k, f, D=gesperrt))
     elif verfahren == "iterativ":
-        u, iterationen, residuum = _loese_iterativ(basis, k, f, gesperrt)
+        u, iterationen, residuum = _loese_iterativ(basis, k, f, gesperrt, gestuetzt)
     else:
         import scipy.sparse as sp
 
@@ -534,7 +543,11 @@ def komponenten_ohne_lager(k: Any, gesperrt: np.ndarray) -> tuple[int, int, int,
 
 
 def _loese_iterativ(
-    basis: Basis, k: Any, f: np.ndarray, gesperrt: np.ndarray
+    basis: Basis,
+    k: Any,
+    f: np.ndarray,
+    gesperrt: np.ndarray,
+    gestuetzt: np.ndarray | None = None,
 ) -> tuple[np.ndarray, int, float]:
     """CG mit AMG auf der kondensierten Matrix; siehe `loese_tetraeder`.
 
@@ -556,7 +569,9 @@ def _loese_iterativ(
     try:
         u[frei] = amg.solve(f[frei])
     except RuntimeError as fehler:
-        komponenten, ohne_lager, klein, gross = komponenten_ohne_lager(k, gesperrt)
+        komponenten, ohne_lager, klein, gross = komponenten_ohne_lager(
+            k, gesperrt if gestuetzt is None else gestuetzt
+        )
         raise RuntimeError(
             "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht konvergiert: "
             f"nach {amg.iterationen} von höchstens {ITERATIV_MAXIT} Schritten ein Residuum "
@@ -638,6 +653,44 @@ def tetspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) 
 # --------------------------------------------------------------------------- #
 # Lasteinleitung aus einer Auswahl des Projekts
 # --------------------------------------------------------------------------- #
+
+
+def federmatrix(basis: Basis, facetten: np.ndarray, steifigkeit_N_mm: Vektor3) -> Any:
+    """Federlager auf den Randfacetten einer Auswahl als Matrix ueber alle Freiheitsgrade.
+
+    Die Gesamtsteifigkeit je Richtung (N/mm) wird als Flaechenfeder gleichmaessig ueber die
+    Facetten verteilt: k_d / A je Flaeche, als `Integral k u_d v_d dA` zusammengesetzt. Das ist
+    positiv semidefinit (anders als gleich grosse Knotenwerte auf quadratischen Tetraedern, bei
+    denen Ecken negative Anteile haetten) und traegt je Richtung genau `k_d` -- die Summe aller
+    Eintraege der Richtung.
+
+    Raises:
+        ValueError: bei leerer Facettenliste, negativer oder nicht endlicher Steifigkeit.
+    """
+    from skfem import BilinearForm, FacetBasis
+
+    nummern = np.asarray(facetten, dtype=np.int64).ravel()
+    if nummern.size == 0:
+        raise ValueError(
+            "Die Federfläche trifft keine einzige Randfläche. Eine Feder braucht eine Fläche, an "
+            "der sie angreift."
+        )
+    k = np.asarray(steifigkeit_N_mm, dtype=np.float64).ravel()
+    if k.shape != (3,) or not np.all(np.isfinite(k)) or np.any(k < 0.0):
+        raise ValueError(
+            f"Die Federsteifigkeit braucht drei endliche Werte ab null, angegeben ist {k}."
+        )
+    rand = FacetBasis(basis.mesh, basis.elem, facets=nummern)
+    flaeche = _randmass(rand)[2]
+    je_flaeche = k / flaeche
+
+    @BilinearForm
+    def feder(u, v, _w):
+        return (
+            je_flaeche[0] * u[0] * v[0] + je_flaeche[1] * u[1] * v[1] + je_flaeche[2] * u[2] * v[2]
+        )
+
+    return feder.assemble(rand).tocsr()
 
 
 def randfacetten_nahe(

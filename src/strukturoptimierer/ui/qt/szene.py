@@ -58,6 +58,7 @@ from strukturoptimierer.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umris
 
 FARBE_GESCHUETZT = "mediumseagreen"
 FARBE_LAGER = "royalblue"
+FARBE_FEDER = "mediumturquoise"
 """Blau für das Festgehaltene.
 
 Vorher Orange. Der Nutzer schlug Grün vor -- das ist aber schon die
@@ -478,6 +479,16 @@ def zeichne(ansicht, aufbau: Aufbau, umrisse=None) -> dict[str, int]:
             name="lager",
         )
     gezeigt["lager"] = int(gelagert.size)
+    gefedert = np.unique(np.asarray(aufgabe.feder_dofs, dtype=np.int64) // 3)
+    if gefedert.size:
+        ansicht.add_mesh(
+            pv.PolyData(knoten[gefedert]),
+            color=FARBE_FEDER,
+            point_size=9,
+            render_points_as_spheres=True,
+            name="federn",
+        )
+        gezeigt["federn"] = int(gefedert.size)
 
     kraftlinien = _zeichne_umrisse(ansicht, umrisse.get("kraefte"), FARBE_KRAFT, "kraftumriss")
     gezeigt["lastfaelle"] = _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=not kraftlinien)

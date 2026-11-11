@@ -282,3 +282,61 @@ class TestLagerRichtungenInDerListe:
         zeilen = zeilen_aus(k)
         zeilen[0].richtungen = ("z", "x")
         assert uebernimm(k, zeilen).lager[0].richtungen == ("x", "z")
+
+
+class TestFederlagerInDerListe:
+    """Federlager stehen als eigene Zeilen in der Liste; sonst ginge eine Feder beim OK verloren."""
+
+    @staticmethod
+    def _mit_feder(k=(0.0, 20.0, 5.0), name="gummi", **felder):
+        from strukturoptimierer.config.lesen import FederAngabe
+
+        feder = FederAngabe(name=name, auswahl=ebene(), steifigkeit_N_mm=np.array(k, dtype=float))
+        return konfiguration(federn=(feder,), **felder)
+
+    def test_die_zeile_traegt_die_steifigkeit(self):
+        zeilen = [z for z in zeilen_aus(self._mit_feder()) if z.art == "feder"]
+        assert len(zeilen) == 1
+        assert zeilen[0].name == "gummi"
+        assert np.array_equal(zeilen[0].steifigkeit_N_mm, [0.0, 20.0, 5.0])
+
+    def test_der_rundweg_aendert_nichts(self):
+        k = self._mit_feder()
+        neu = uebernimm(k, zeilen_aus(k))
+        assert len(neu.federn) == 1
+        assert neu.federn[0].name == "gummi"
+        assert np.array_equal(neu.federn[0].steifigkeit_N_mm, [0.0, 20.0, 5.0])
+        assert neu.federn[0].auswahl is k.federn[0].auswahl
+
+    def test_geaenderte_steifigkeit_kommt_an(self):
+        k = self._mit_feder()
+        zeilen = zeilen_aus(k)
+        feder = next(z for z in zeilen if z.art == "feder")
+        feder.steifigkeit_N_mm = np.array([7.0, 0.0, 0.0])
+        assert np.array_equal(uebernimm(k, zeilen).federn[0].steifigkeit_N_mm, [7.0, 0.0, 0.0])
+
+    def test_eine_geloeschte_zeile_entfaellt(self):
+        k = self._mit_feder()
+        zeilen = [z for z in zeilen_aus(k) if z.art != "feder"]
+        assert uebernimm(k, zeilen).federn == ()
+
+    @pytest.mark.parametrize(
+        "wert, muster",
+        [([0.0, 0.0, 0.0], "mindestens"), ([1.0, -2.0, 0.0], "nicht negativ")],
+    )
+    def test_unbrauchbare_steifigkeit_wird_gemeldet(self, wert, muster):
+        k = self._mit_feder()
+        zeilen = zeilen_aus(k)
+        next(z for z in zeilen if z.art == "feder").steifigkeit_N_mm = np.array(wert)
+        with pytest.raises(ValueError, match=muster):
+            uebernimm(k, zeilen)
+
+    def test_ein_name_gleich_dem_eines_lagers_wird_gemeldet(self):
+        k = self._mit_feder(name="links")
+        with pytest.raises(ValueError, match="denselben Namen: links"):
+            uebernimm(k, zeilen_aus(k))
+
+    def test_federn_ersetzen_ein_fehlendes_lager(self):
+        k = self._mit_feder()
+        zeilen = [z for z in zeilen_aus(k) if z.art != "lager"]
+        assert uebernimm(k, zeilen).lager == ()

@@ -58,6 +58,13 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    (
+        "Gesamtsteifigkeit der Feder in dieser Richtung (CAD-Koordinaten), gleichmäßig auf die "
+        "Fläche verteilt; null heißt: keine Feder."
+    ): (
+        "Total stiffness of the spring in this direction (CAD coordinates), spread evenly over "
+        "the surface; zero means: no spring."
+    ),
     "Gesperrt in": "Locked in",
     ("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei."): (
         "Locked directions of the support (CAD coordinates). Unchecked: free."
@@ -745,6 +752,7 @@ KATALOG: dict[str, str] = {
     "kein Nachweis gerechnet": "no validation computed",
     "kleinster Durchmesser XY": "smallest diameter in XY",
     "kraft": "force",
+    "feder": "spring support",
     "lager": "support",
     "leere Elemente": "empty elements",
     "meist die schwache Richtung": "usually the weak direction",

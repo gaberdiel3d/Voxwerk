@@ -126,6 +126,40 @@ def _druckkraft(netz, system: Druckkoordinatensystem, auswahl, h_mm: float, anga
     return druck_resultierende(ecken[nah], angabe.druck_MPa)
 
 
+def _federn_aus(
+    konfiguration, system, gitter, zonen, gesperrte_dofs, gestuetzt: set[int], warnungen: list[str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Freiheitsgrade und Steifigkeit der Federlager auf dem Gitter.
+
+    `gestuetzt` (die Druckachsen, die ein Lager sperrt) wird um die Achsen der Federn erweitert;
+    Federn an gesperrten Freiheitsgraden entfallen mit einer Warnung in `warnungen`.
+    """
+    summe: dict[int, float] = {}
+    for angabe in konfiguration.federn:
+        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Feder")
+        knoten = np.asarray(auswahl.knoten(gitter, zonen.materiell), dtype=np.int64)
+        for name, k in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
+            if k <= 0.0:
+                continue
+            achse = druckachsen(system, (name,))[0]
+            gestuetzt.add(achse)
+            for dof in (3 * knoten + achse).tolist():
+                summe[dof] = summe.get(dof, 0.0) + float(k) / knoten.size
+    if not summe:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float64)
+    dofs = np.array(sorted(summe), dtype=np.int64)
+    werte = np.array([summe[int(d)] for d in dofs])
+    frei = ~np.isin(dofs, gesperrte_dofs)
+    if not np.all(frei):
+        namen = ", ".join(f"'{f.name}'" for f in konfiguration.federn)
+        warnungen.append(
+            f"Federn ({namen}): {int(np.count_nonzero(~frei))} von {dofs.size} gefederten "
+            "Freiheitsgraden liegen an gesperrten Knoten eines Lagers; dort fällt die Feder weg, "
+            "das Lager hält fest."
+        )
+    return dofs[frei], werte[frei]
+
+
 def druckachsen(system, richtungen: tuple[str, ...]) -> tuple[int, ...]:
     """Die Achsen des Druckkoordinatensystems, die den CAD-Richtungen entsprechen.
 
@@ -429,7 +463,18 @@ def baue_aufgabe(
         gesperrt.append(
             np.concatenate([3 * np.asarray(knoten, dtype=np.int64) + a for a in achsen])
         )
-    if not gesperrt:
+    gesperrte_dofs = (
+        np.unique(np.concatenate(gesperrt)) if gesperrt else np.empty(0, dtype=np.int64)
+    )
+
+    # --- Federlager ------------------------------------------------------- #
+    # Die Gesamtsteifigkeit je Richtung verteilt sich gleichmäßig auf die Knoten der Auswahl (wie
+    # eine gleichmäßige Kraft). Wo ein Lager schon sperrt, fällt die Feder weg: Ein Freiheitsgrad
+    # ist gesperrt oder gefedert, nicht beides.
+    feder_dofs, feder_k = _federn_aus(
+        konfiguration, system, gitter, zonen, gesperrte_dofs, gestuetzt, warnungen
+    )
+    if not gesperrt and feder_dofs.size == 0:
         # Ohne diese Zeile meldete NumPy "need at least one array to
         # concatenate" -- eine Abbruchspur, die einem Nutzer nichts sagt.
         # Im Fenster kommt der Fall vor: Ein frischer Entwurf hat noch
@@ -440,7 +485,6 @@ def baue_aufgabe(
             "lösbar -- das Bauteil könnte sich frei bewegen. Markiere die Fläche, an "
             "der es gehalten wird."
         )
-    gesperrte_dofs = np.unique(np.concatenate(gesperrt))
     # Jede Verschiebungsrichtung braucht irgendwo eine Lagerung, sonst rutscht das Bauteil weg und
     # das System ist singulär. (Drehungen werden hier nicht geprüft [A].)
     frei = [name for name, a in zip("xyz", (0, 1, 2), strict=True) if a not in gestuetzt]
@@ -539,6 +583,8 @@ def baue_aufgabe(
         drucker=konfiguration.drucker,
         ziel=ziel,
         warnungen=tuple(warnungen),
+        feder_dofs=feder_dofs,
+        feder_N_mm=feder_k,
     )
     return Aufbau(
         aufgabe=aufgabe,
