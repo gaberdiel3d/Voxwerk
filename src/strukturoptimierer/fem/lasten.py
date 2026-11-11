@@ -109,6 +109,80 @@ def schwerkraft_knotenkraefte(
     return vektor
 
 
+# Konsistente Massenmatrix des Würfelelements je Volumen: `int N_a N_b dV / V`. Je Richtung ist der
+# Beitrag 1/3 bei gleichem Knotenbit und 1/6 bei verschiedenem; das Produkt über x, y, z ergibt den
+# Eintrag. Damit ist `int N_a f dV` für ein lineares Feld f exakt.
+def _massenmatrix_je_volumen() -> np.ndarray:
+    bits = np.array([[n & 1, (n >> 1) & 1, (n >> 2) & 1] for n in range(8)])
+    gleich = bits[:, None, :] == bits[None, :, :]
+    return np.prod(np.where(gleich, 1.0 / 3.0, 1.0 / 6.0), axis=2)
+
+
+_MASSE_JE_VOLUMEN = _massenmatrix_je_volumen()
+
+
+def fliehkraft_knotenkraefte(
+    knotenkoordinaten: np.ndarray,
+    elementknoten: np.ndarray,
+    ndof: int,
+    materiell: np.ndarray,
+    element_volumen_mm3: float,
+    dichte_t_mm3: float,
+    punkt_mm: Vektor3,
+    richtung: Vektor3,
+    drehzahl_u_min: float,
+) -> np.ndarray:
+    """Die Fliehkraft des vollen Entwurfsraums als Knotenlast, Form (ndof,).
+
+    Der Körper dreht sich mit `drehzahl_u_min` (Umdrehungen je Minute) um die Achse durch `punkt_mm`
+    mit der Richtung `richtung`. Die Volumenlast ist `f = rho omega^2 r` mit dem senkrechten
+    Abstandsvektor `r` von der Achse (t/mm^3 * 1/s^2 * mm = N/mm^3). Verteilt wird sie
+    **konsistent**: `F_a = sum_b M_ab f_b` mit der Massenmatrix des Würfelelements; für das lineare
+    Feld ist das Integral damit exakt, und die Resultierende ist `rho omega^2 V r(Schwerpunkt)`.
+
+    **Näherung wie bei der Schwerkraft:** Die Last hängt in Wahrheit von der Entwurfsdichte ab; die
+    Optimierung leitet das nicht mit ab. Die feste Last aus dem vollen Raum überschätzt die
+    Fliehkraft
+    des fertigen Teils.
+
+    Raises:
+        ValueError: bei unbrauchbarer Drehzahl, Achse oder Dichte.
+    """
+    if not (np.isfinite(drehzahl_u_min) and drehzahl_u_min > 0.0):
+        raise ValueError(
+            f"Die Drehzahl muss positiv und endlich sein (Umdrehungen je Minute), angegeben ist "
+            f"{drehzahl_u_min}."
+        )
+    d = np.asarray(richtung, dtype=np.float64).ravel()
+    p = np.asarray(punkt_mm, dtype=np.float64).ravel()
+    if d.size != 3 or p.size != 3 or not np.all(np.isfinite(d)) or not np.all(np.isfinite(p)):
+        raise ValueError(
+            "Die Achse der Fliehkraft braucht einen Punkt und eine Richtung aus je drei Zahlen."
+        )
+    if not np.linalg.norm(d) > 0.0:
+        raise ValueError(
+            "Die Achse der Fliehkraft hat die Richtung null; sie braucht eine Richtung."
+        )
+    if not (np.isfinite(dichte_t_mm3) and dichte_t_mm3 >= 0.0):
+        raise ValueError(f"Die Dichte darf nicht negativ sein, angegeben ist {dichte_t_mm3}.")
+    d = d / np.linalg.norm(d)
+    koordinaten = _pruefe_knoten(knotenkoordinaten)
+    knoten = np.asarray(elementknoten, dtype=np.int64)
+    maske = np.asarray(materiell, dtype=bool)
+
+    omega = 2.0 * np.pi * float(drehzahl_u_min) / 60.0
+    relativ = koordinaten - p
+    radial = relativ - np.outer(relativ @ d, d)  # (nknoten, 3), senkrecht zur Achse
+    feld = dichte_t_mm3 * omega**2 * radial  # N/mm^3 an den Knoten
+    je_element = feld[knoten[maske]]  # (n, 8, 3)
+    kraefte = float(element_volumen_mm3) * np.einsum("ab,nbc->nac", _MASSE_JE_VOLUMEN, je_element)
+    vektor = np.zeros(ndof, dtype=np.float64)
+    nummern = knoten[maske]
+    for richtung_i in range(3):
+        np.add.at(vektor, nummern.ravel() * 3 + richtung_i, kraefte[:, :, richtung_i].ravel())
+    return vektor
+
+
 def schwerkraft_gewicht_N(
     volumen_mm3: float, dichte_t_mm3: float, beschleunigung_m_s2: float
 ) -> float:

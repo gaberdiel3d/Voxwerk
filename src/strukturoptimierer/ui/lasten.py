@@ -37,6 +37,7 @@ import numpy as np
 
 from strukturoptimierer.config.lesen import (
     FederAngabe,
+    FliehkraftAngabe,
     GeschuetztAngabe,
     Konfiguration,
     KraftAngabe,
@@ -351,6 +352,12 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             f"Die Schwerkraft gehört zu Lastfall {sw.lastfall}, in dem nach dieser Änderung keine "
             "Kraft mehr steht. Ändere zuerst die Schwerkraft (anderer Lastfall oder entfernen)."
         )
+    fl = konfiguration.fliehkraft
+    if fl is not None and fl.lastfall not in nummern:
+        raise ValueError(
+            f"Die Fliehkraft gehört zu Lastfall {fl.lastfall}, in dem nach dieser Änderung keine "
+            "Kraft mehr steht. Ändere zuerst die Fliehkraft (anderer Lastfall oder entfernen)."
+        )
     return neu
 
 
@@ -507,6 +514,52 @@ def mit_schwerkraft(
             lastfall=int(schwerkraft.lastfall),
             richtung=richtung / laenge,
             beschleunigung_m_s2=float(g),
+        ),
+    )
+
+
+def mit_fliehkraft(
+    konfiguration: Konfiguration, fliehkraft: FliehkraftAngabe | None
+) -> Konfiguration:
+    """Dieselbe Konfiguration mit gesetzter, geänderter oder entfernter Fliehkraft.
+
+    Dieselben Regeln wie im Leser (`_lies_fliehkraft` in `config/lesen.py`): Die Achse hat einen
+    Punkt und eine Richtung ungleich null (wird normiert), die Drehzahl ist positiv, der Lastfall
+    hat eine Kraft.
+
+    Raises:
+        ValueError: bei einer Angabe, die der Leser ablehnen würde.
+    """
+    if fliehkraft is None:
+        return replace(konfiguration, fliehkraft=None)
+    punkt = np.asarray(fliehkraft.achse_punkt_mm, dtype=float)
+    richtung = np.asarray(fliehkraft.achse_richtung, dtype=float)
+    if punkt.shape != (3,) or not np.all(np.isfinite(punkt)):
+        raise ValueError("Der Punkt der Drehachse braucht drei endliche Zahlen (CAD-Koordinaten).")
+    laenge = float(np.linalg.norm(richtung)) if richtung.shape == (3,) else 0.0
+    if richtung.shape != (3,) or not np.all(np.isfinite(richtung)) or not laenge > 0.0:
+        raise ValueError(
+            "Die Richtung der Achse braucht drei endliche Zahlen und darf nicht null sein; sie "
+            "sagt, in welche Richtung die Drehachse läuft, zum Beispiel (0, 0, 1)."
+        )
+    n = fliehkraft.drehzahl_U_min
+    if not (math.isfinite(n) and n > 0.0):
+        raise ValueError(
+            f"Die Drehzahl der Fliehkraft muss positiv sein (Umdrehungen je Minute), "
+            f"angegeben ist {n}."
+        )
+    if fliehkraft.lastfall not in {k.lastfall for k in konfiguration.kraefte}:
+        raise ValueError(
+            f"Die Fliehkraft gehört zu Lastfall {fliehkraft.lastfall}, in dem keine Kraft "
+            "angegeben ist. Lastfälle entstehen aus den Kräften; lege dort zuerst eine Kraft an."
+        )
+    return replace(
+        konfiguration,
+        fliehkraft=FliehkraftAngabe(
+            lastfall=int(fliehkraft.lastfall),
+            achse_punkt_mm=punkt,
+            achse_richtung=richtung / laenge,
+            drehzahl_U_min=float(n),
         ),
     )
 

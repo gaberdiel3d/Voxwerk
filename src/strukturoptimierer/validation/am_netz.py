@@ -495,6 +495,18 @@ def randbedingungen_am_netz(
             sw.beschleunigung_m_s2,
         )
 
+    fl = getattr(konfiguration, "fliehkraft", None)
+    if fl is not None:
+        from strukturoptimierer.validation.tetraeder_fe import fliehkraft_last
+
+        lasten[fl.lastfall] = lasten.get(fl.lastfall, 0.0) + fliehkraft_last(
+            basis,
+            konfiguration.material.dichte_t_mm3,
+            system.punkt_hin(fl.achse_punkt_mm),
+            system.richtung_hin(fl.achse_richtung),
+            fl.drehzahl_U_min,
+        )
+
     if not gesperrt and not getattr(konfiguration, "federn", ()):
         raise ValueError("Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.")
     if not lasten:

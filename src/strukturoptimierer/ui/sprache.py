@@ -58,6 +58,23 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    "Fliehkraft": "Centrifugal force",
+    "Fliehkraft ... (aus)": "Centrifugal force ... (off)",
+    "Fliehkraft berücksichtigen": "Include centrifugal force",
+    "Punkt der Achse": "Point on axis",
+    "Richtung der Achse": "Direction of axis",
+    "Drehzahl": "Rotational speed",
+    (
+        "Der Körper dreht sich um die Achse. Näherung: Die Fliehkraft des vollen "
+        "Entwurfsraums wirkt als feste Last, das überschätzt die des fertigen Teils. Der "
+        "Nachweis am Netz rechnet mit dem tatsächlichen Teil. Punkt und Richtung der "
+        "Achse stehen in CAD-Koordinaten."
+    ): (
+        "The body rotates about the axis. Approximation: the centrifugal force of the "
+        "full design space acts as a fixed load, which overestimates that of the finished "
+        "part. The check on the mesh uses the actual part. Point and direction of the "
+        "axis are in CAD coordinates."
+    ),
     "SYMMETRIE": "SYMMETRY",
     "Mitte": "Middle",
     "Senkrecht": "Perpendicular",

@@ -464,3 +464,102 @@ class TestSymmetrieImDialog:
             assert dialog.konfiguration.symmetrie == ()
         finally:
             dialog.close()
+
+
+class TestFliehkraftImDialog:
+    @staticmethod
+    def _angabe(lastfall=1):
+        from strukturoptimierer.config.lesen import FliehkraftAngabe
+
+        return FliehkraftAngabe(
+            lastfall=lastfall,
+            achse_punkt_mm=np.array([-30.0, 0.0, 0.0]),
+            achse_richtung=np.array([0.0, 0.0, 1.0]),
+            drehzahl_U_min=3000.0,
+        )
+
+    def test_der_dialog_ohne_fliehkraft(self, anwendung):
+        from strukturoptimierer.ui.qt.lastdetails import FliehkraftDialog
+
+        dialog = FliehkraftDialog(None, lastfaelle=(1, 2))
+        try:
+            assert dialog._an.isChecked() is False and dialog.ergebnis() is None
+        finally:
+            dialog.close()
+
+    def test_eingeschaltet_liefert_er_eine_normierte_angabe(self, anwendung):
+        from strukturoptimierer.ui.qt.lastdetails import FliehkraftDialog
+
+        dialog = FliehkraftDialog(None, lastfaelle=(1, 2))
+        try:
+            dialog._an.setChecked(True)
+            dialog._lastfall.setValue(2)
+            for kasten, wert in zip(dialog._richtung, (0.0, 3.0, 0.0), strict=True):
+                kasten.setValue(wert)
+            dialog._drehzahl.setValue(1200.0)
+            fl = dialog.ergebnis()
+            assert fl.lastfall == 2 and fl.drehzahl_U_min == pytest.approx(1200.0)
+            assert np.allclose(fl.achse_richtung, [0.0, 1.0, 0.0])
+        finally:
+            dialog.close()
+
+    def test_eine_vorhandene_fliehkraft_steht_im_dialog(self, anwendung):
+        from strukturoptimierer.ui.qt.lastdetails import FliehkraftDialog
+
+        dialog = FliehkraftDialog(self._angabe(2), lastfaelle=(1, 2))
+        try:
+            assert dialog._an.isChecked() and dialog._lastfall.value() == 2
+            assert dialog._drehzahl.value() == pytest.approx(3000.0)
+            assert np.allclose(dialog.ergebnis().achse_punkt_mm, [-30.0, 0.0, 0.0])
+        finally:
+            dialog.close()
+
+    def test_die_fliehkraft_kommt_beim_ok_an(self, anwendung):
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            dialog._fliehkraft_setzen(self._angabe())
+            dialog._annehmen()
+            assert dialog.konfiguration.fliehkraft.drehzahl_U_min == pytest.approx(3000.0)
+        finally:
+            dialog.close()
+
+    def test_der_knopf_zeigt_den_zustand(self, anwendung):
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            assert "aus" in dialog.knopf_fliehkraft.text()
+            dialog._fliehkraft_setzen(self._angabe())
+            assert "3000" in dialog.knopf_fliehkraft.text()
+        finally:
+            dialog.close()
+
+    def test_wer_die_kraft_ihres_lastfalls_loescht_bekommt_eine_meldung(
+        self, anwendung, monkeypatch
+    ):
+        meldungen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "warning",
+            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
+        )
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            dialog._fliehkraft_setzen(self._angabe(2))
+            nummer = next(
+                i for i, z in enumerate(dialog._zeilen) if z.ist_kraft and z.lastfall == 2
+            )
+            dialog.tabelle.selectRow(nummer)
+            dialog.loesche_ausgewaehlte()
+            dialog._annehmen()
+            assert meldungen and "Fliehkraft" in meldungen[0]
+        finally:
+            dialog.close()
+
+    def test_die_vorhandene_fliehkraft_bleibt_ohne_anruehren(self, anwendung):
+        from dataclasses import replace
+
+        dialog = _dialog(anwendung, replace(konfiguration(), fliehkraft=self._angabe()))
+        try:
+            dialog._annehmen()
+            assert dialog.konfiguration.fliehkraft is not None
+        finally:
+            dialog.close()

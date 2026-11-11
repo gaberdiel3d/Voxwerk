@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 from PySide6 import QtWidgets
 
-from strukturoptimierer.config.lesen import SchwerkraftAngabe
+from strukturoptimierer.config.lesen import FliehkraftAngabe, SchwerkraftAngabe
 from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui.lasten import Zeile
 from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
@@ -188,4 +188,105 @@ class SchwerkraftDialog(QtWidgets.QDialog):
             lastfall=int(self._lastfall.value()),
             richtung=richtung / laenge if laenge > 0.0 else richtung,
             beschleunigung_m_s2=float(self._g.value()),
+        )
+
+
+class FliehkraftDialog(QtWidgets.QDialog):
+    """Die Fliehkraft als Last: Lastfall, Drehachse (Punkt, Richtung) und Drehzahl."""
+
+    def __init__(
+        self,
+        fliehkraft: FliehkraftAngabe | None,
+        lastfaelle: tuple[int, ...],
+        eltern=None,
+        einheiten: eh.Einheitenwahl = eh.METRISCH,
+    ) -> None:
+        super().__init__(eltern)
+        self.setWindowTitle(uebersetze("Fliehkraft"))
+        anordnung = QtWidgets.QVBoxLayout(self)
+        hinweis = QtWidgets.QLabel(
+            uebersetze(
+                "Der Körper dreht sich um die Achse. Näherung: Die Fliehkraft des vollen "
+                "Entwurfsraums wirkt als feste Last, das überschätzt die des fertigen Teils. Der "
+                "Nachweis am Netz rechnet mit dem tatsächlichen Teil. Punkt und Richtung der Achse "
+                "stehen in CAD-Koordinaten."
+            )
+        )
+        hinweis.setWordWrap(True)
+        hinweis.setStyleSheet("QLabel { color: #666; }")
+        anordnung.addWidget(hinweis)
+
+        self._an = QtWidgets.QCheckBox(uebersetze("Fliehkraft berücksichtigen"))
+        self._an.setChecked(fliehkraft is not None)
+        anordnung.addWidget(self._an)
+
+        form = QtWidgets.QFormLayout()
+        self._lastfall = QtWidgets.QSpinBox()
+        klein, gross = (min(lastfaelle), max(lastfaelle)) if lastfaelle else (1, 1)
+        self._lastfall.setRange(klein, gross)
+        self._lastfall.setValue(klein if fliehkraft is None else int(fliehkraft.lastfall))
+        form.addRow(uebersetze("Lastfall"), self._lastfall)
+
+        punkt = (
+            (0.0, 0.0, 0.0)
+            if fliehkraft is None
+            else tuple(float(x) for x in fliehkraft.achse_punkt_mm)
+        )
+        self._punkt: list[EinheitenFeld] = []
+        for achse, wert in zip(ACHSEN, punkt, strict=True):
+            feld = EinheitenFeld("laenge", einheiten.einheit("laenge"), 0.01, -1e6, 1e6)
+            feld.setze_intern(wert)
+            self._punkt.append(feld)
+            form.addRow(f"{uebersetze('Punkt der Achse')} {achse}", feld)
+
+        richtung = (
+            (0.0, 0.0, 1.0)
+            if fliehkraft is None
+            else tuple(float(x) for x in fliehkraft.achse_richtung)
+        )
+        self._richtung: list[QtWidgets.QDoubleSpinBox] = []
+        for achse, wert in zip(ACHSEN, richtung, strict=True):
+            kasten = QtWidgets.QDoubleSpinBox()
+            kasten.setRange(-1e6, 1e6)
+            kasten.setDecimals(4)
+            kasten.setKeyboardTracking(False)
+            kasten.setValue(wert)
+            self._richtung.append(kasten)
+            form.addRow(f"{uebersetze('Richtung der Achse')} {achse}", kasten)
+
+        self._drehzahl = QtWidgets.QDoubleSpinBox()
+        self._drehzahl.setRange(0.001, 1e9)
+        self._drehzahl.setDecimals(3)
+        self._drehzahl.setSuffix(" U/min")
+        self._drehzahl.setKeyboardTracking(False)
+        self._drehzahl.setValue(1000.0 if fliehkraft is None else float(fliehkraft.drehzahl_U_min))
+        form.addRow(uebersetze("Drehzahl"), self._drehzahl)
+        anordnung.addLayout(form)
+
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
+        knoepfe.accepted.connect(self.accept)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+
+    def ergebnis(self) -> FliehkraftAngabe | None:
+        """Die Angabe der Maske; `None`, wenn die Fliehkraft ausgeschaltet ist.
+
+        Die Richtung wird hier **nicht** geprüft: Eine Richtung null lehnt `mit_fliehkraft` mit
+        einer Meldung ab, nicht der Dialog.
+        """
+        if not self._an.isChecked():
+            return None
+        richtung = np.array([k.value() for k in self._richtung], dtype=float)
+        laenge = float(np.linalg.norm(richtung))
+        return FliehkraftAngabe(
+            lastfall=int(self._lastfall.value()),
+            achse_punkt_mm=np.array([f.intern() for f in self._punkt], dtype=float),
+            achse_richtung=richtung / laenge if laenge > 0.0 else richtung,
+            drehzahl_U_min=float(self._drehzahl.value()),
         )

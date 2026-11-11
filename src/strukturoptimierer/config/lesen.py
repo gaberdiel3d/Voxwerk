@@ -74,9 +74,11 @@ FELDER_OBEN = (
     "kraefte",
     "geschuetzt",
     "schwerkraft",
+    "fliehkraft",
     "experte",
 )
 FELDER_SCHWERKRAFT = ("lastfall", "richtung", "beschleunigung_m_s2")
+FELDER_FLIEHKRAFT = ("lastfall", "achse_punkt_mm", "achse_richtung", "drehzahl_U_min")
 FELDER_BAURAUM = ("datei", "einheit")
 FELDER_DRUCK = (
     "schichthoehe_mm",
@@ -470,6 +472,19 @@ class SchwerkraftAngabe:
 
 
 @dataclass(frozen=True)
+class FliehkraftAngabe:
+    """Fliehkraft als Last eines Lastfalls (Abschnitt `fliehkraft`): Drehung um eine Achse."""
+
+    lastfall: int
+    achse_punkt_mm: np.ndarray
+    """Ein Punkt auf der Drehachse, CAD-Koordinaten in mm."""
+    achse_richtung: np.ndarray
+    """Richtung der Drehachse in CAD-Koordinaten, normiert."""
+    drehzahl_U_min: float
+    """Umdrehungen je Minute."""
+
+
+@dataclass(frozen=True)
 class Konfiguration:
     """Eine gelesene und soweit wie moeglich gepruefte Konfigurationsdatei."""
 
@@ -492,6 +507,7 @@ class Konfiguration:
     geschuetzt: tuple[GeschuetztAngabe, ...]
     experte: dict[str, Any] = field(default_factory=dict)
     schwerkraft: SchwerkraftAngabe | None = None
+    fliehkraft: FliehkraftAngabe | None = None
     federn: tuple[FederAngabe, ...] = ()
     symmetrie: tuple[SymmetrieAngabe, ...] = ()
     warnungen: tuple[str, ...] = ()
@@ -718,6 +734,53 @@ def _lies_schwerkraft(
         )
     return SchwerkraftAngabe(
         lastfall=nummer, richtung=richtung / laenge, beschleunigung_m_s2=beschleunigung
+    )
+
+
+def _lies_fliehkraft(
+    daten: dict[str, Any], wo: str, kraefte: tuple[KraftAngabe, ...]
+) -> FliehkraftAngabe | None:
+    """Der Abschnitt `fliehkraft`: Lastfall, Achse (Punkt, Richtung) und Drehzahl sind Pflicht.
+
+    Raises:
+        ValueError: bei fehlenden oder unbrauchbaren Feldern und bei einem Lastfall ohne Kraft.
+    """
+    if "fliehkraft" not in daten or daten["fliehkraft"] is None:
+        return None
+    stelle = f"{wo}, Abschnitt 'fliehkraft'"
+    roh = abschnitt(daten, "fliehkraft", wo)
+    pruefe_felder(roh, FELDER_FLIEHKRAFT, stelle)
+    nummer = roh.get("lastfall")
+    if isinstance(nummer, bool) or not isinstance(nummer, int) or nummer < 1:
+        raise ValueError(
+            f"Das Feld 'lastfall' in {stelle} muss eine ganze Zahl ab 1 sein, angegeben ist "
+            f"{nummer!r}."
+        )
+    punkt = vektor(roh, "achse_punkt_mm", stelle)
+    richtung = vektor(roh, "achse_richtung", stelle)
+    laenge = float(np.linalg.norm(richtung))
+    if not laenge > 0.0:
+        raise ValueError(
+            f"Die 'achse_richtung' in {stelle} darf nicht null sein; sie sagt, in welche Richtung "
+            "die Drehachse läuft, zum Beispiel [0, 0, 1]."
+        )
+    drehzahl = zahl(roh, "drehzahl_U_min", stelle)
+    if not drehzahl > 0.0:
+        raise ValueError(
+            f"Die 'drehzahl_U_min' in {stelle} muss positiv sein (Umdrehungen je Minute), "
+            f"angegeben ist {drehzahl}."
+        )
+    if nummer not in {k.lastfall for k in kraefte}:
+        raise ValueError(
+            f"Die Fliehkraft in {stelle} gehört zu Lastfall {nummer}, in dem keine Kraft "
+            "angegeben ist. Lastfälle entstehen aus den Kräften; trage dort eine Kraft für "
+            "diesen Lastfall ein."
+        )
+    return FliehkraftAngabe(
+        lastfall=nummer,
+        achse_punkt_mm=punkt,
+        achse_richtung=richtung / laenge,
+        drehzahl_U_min=float(drehzahl),
     )
 
 
@@ -1112,6 +1175,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     geschuetzt = tuple(mit_basis(eintrag) for eintrag in geschuetzt)
 
     schwerkraft = _lies_schwerkraft(daten, wo, kraefte)
+    fliehkraft = _lies_fliehkraft(daten, wo, kraefte)
 
     if "material" not in daten or not isinstance(daten["material"], str):
         raise ValueError(f"Das Feld 'material' in {wo} muss der Name eines Profils sein.")
@@ -1150,6 +1214,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         geschuetzt=geschuetzt,
         experte=experte,
         schwerkraft=schwerkraft,
+        fliehkraft=fliehkraft,
         federn=federn,
         symmetrie=symmetrie,
         warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),

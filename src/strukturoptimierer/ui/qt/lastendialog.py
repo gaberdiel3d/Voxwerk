@@ -26,12 +26,17 @@ from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui.lasten import (
     OFFSET_BEDEUTUNG,
     Zeile,
+    mit_fliehkraft,
     mit_schwerkraft,
     uebernimm,
     zeilen_aus,
 )
 from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
-from strukturoptimierer.ui.qt.lastdetails import KraftDetailDialog, SchwerkraftDialog
+from strukturoptimierer.ui.qt.lastdetails import (
+    FliehkraftDialog,
+    KraftDetailDialog,
+    SchwerkraftDialog,
+)
 from strukturoptimierer.ui.sprache import uebersetze
 
 SPALTEN = (
@@ -68,6 +73,7 @@ class LastenDialog(QtWidgets.QDialog):
         self.konfiguration = konfiguration
         self._zeilen: list[Zeile] = deepcopy(zeilen_aus(konfiguration))
         self._schwerkraft = konfiguration.schwerkraft
+        self._fliehkraft = konfiguration.fliehkraft
         self._vorlagen = deepcopy(self._zeilen)
 
         anordnung = QtWidgets.QVBoxLayout(self)
@@ -123,6 +129,10 @@ class LastenDialog(QtWidgets.QDialog):
         self.knopf_schwerkraft.clicked.connect(self._schwerkraft_bearbeiten)
         unten.addWidget(self.knopf_schwerkraft)
         self._schwerkraft_setzen(self._schwerkraft)
+        self.knopf_fliehkraft = QtWidgets.QPushButton()
+        self.knopf_fliehkraft.clicked.connect(self._fliehkraft_bearbeiten)
+        unten.addWidget(self.knopf_fliehkraft)
+        self._fliehkraft_setzen(self._fliehkraft)
         self.tabelle.itemSelectionChanged.connect(self._auswahl_geaendert)
         unten.addStretch(1)
         anordnung.addLayout(unten)
@@ -318,6 +328,25 @@ class LastenDialog(QtWidgets.QDialog):
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self._schwerkraft_setzen(dialog.ergebnis())
 
+    def _fliehkraft_setzen(self, fliehkraft) -> None:
+        self._fliehkraft = fliehkraft
+        if fliehkraft is None:
+            text = uebersetze("Fliehkraft ... (aus)")
+        else:
+            lastfall = f"{uebersetze('Lastfall')} {fliehkraft.lastfall}"
+            text = (
+                f"{uebersetze('Fliehkraft')} ... ({lastfall}, {fliehkraft.drehzahl_U_min:g} U/min)"
+            )
+        self.knopf_fliehkraft.setText(text)
+
+    def _fliehkraft_bearbeiten(self) -> None:
+        lastfaelle = tuple(
+            sorted({int(z.lastfall) for z in self.gelesene_zeilen() if z.ist_kraft and z.lastfall})
+        )
+        dialog = FliehkraftDialog(self._fliehkraft, lastfaelle, self, self._einheiten)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._fliehkraft_setzen(dialog.ergebnis())
+
     def loesche_ausgewaehlte(self) -> None:
         """Die ausgewählten Zeilen aus der Tabelle nehmen.
 
@@ -388,9 +417,11 @@ class LastenDialog(QtWidgets.QDialog):
         try:
             # Die Schwerkraft wird erst nach den Kräften geprüft: Sie gehört zu einem Lastfall, der
             # eine Kraft hat, und die Kräfte können sich in diesem Dialog geändert haben.
-            basis = replace(self._konfiguration, schwerkraft=None)
+            basis = replace(self._konfiguration, schwerkraft=None, fliehkraft=None)
             neu = uebernimm(basis, self.gelesene_zeilen())
-            self.konfiguration = mit_schwerkraft(neu, self._schwerkraft)
+            self.konfiguration = mit_fliehkraft(
+                mit_schwerkraft(neu, self._schwerkraft), self._fliehkraft
+            )
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, uebersetze("Lager und Kräfte"), str(fehler))
             return

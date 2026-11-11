@@ -820,6 +820,51 @@ def schwerkraft_last(
     return np.asarray(last.assemble(basis), dtype=np.float64)
 
 
+def fliehkraft_last(
+    basis: Basis,
+    dichte_t_mm3: float,
+    punkt_mm: Vektor3,
+    richtung: Vektor3,
+    drehzahl_u_min: float,
+) -> np.ndarray:
+    """Die tatsächliche Fliehkraft des Netzes als Last: Volumenintegral rho omega^2 r.
+
+    Wie bei der Schwerkraft ist das Netz das fertige Teil, die Last also exakt (anders als die feste
+    Last aus dem vollen Raum im Voxelmodell). `r` ist der senkrechte Abstandsvektor von der Achse.
+
+    Returns:
+        Der Kraftvektor über alle Freiheitsgrade, in Newton.
+
+    Raises:
+        ValueError: bei unbrauchbarer Drehzahl, Achse oder Dichte.
+    """
+    from skfem import LinearForm
+
+    if not (np.isfinite(drehzahl_u_min) and drehzahl_u_min > 0.0):
+        raise ValueError(
+            f"Die Drehzahl muss positiv und endlich sein (Umdrehungen je Minute), angegeben ist "
+            f"{drehzahl_u_min}."
+        )
+    d = np.asarray(richtung, dtype=np.float64).ravel()
+    p = np.asarray(punkt_mm, dtype=np.float64).ravel()
+    if d.size != 3 or p.size != 3 or not np.linalg.norm(d) > 0.0:
+        raise ValueError(
+            "Die Achse der Fliehkraft braucht einen Punkt und eine Richtung ungleich null."
+        )
+    if not (np.isfinite(dichte_t_mm3) and dichte_t_mm3 >= 0.0):
+        raise ValueError(f"Die Dichte darf nicht negativ sein, angegeben ist {dichte_t_mm3}.")
+    d = d / np.linalg.norm(d)
+    faktor = float(dichte_t_mm3) * (2.0 * np.pi * float(drehzahl_u_min) / 60.0) ** 2
+
+    @LinearForm
+    def last(v, w):
+        rel = [w.x[i] - p[i] for i in range(3)]
+        anteil = rel[0] * d[0] + rel[1] * d[1] + rel[2] * d[2]
+        return faktor * sum((rel[i] - anteil * d[i]) * v[i] for i in range(3))
+
+    return np.asarray(last.assemble(basis), dtype=np.float64)
+
+
 def druck_resultierende_facetten(
     basis: Basis, facetten: np.ndarray, druck_MPa: float
 ) -> np.ndarray:

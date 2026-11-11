@@ -64,6 +64,7 @@ REIHENFOLGE = (
     "kraefte",
     "geschuetzt",
     "schwerkraft",
+    "fliehkraft",
     "experte",
 )
 
@@ -193,6 +194,14 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         if sw.beschleunigung_m_s2 != 9.80665:
             eintrag_sw["beschleunigung_m_s2"] = float(sw.beschleunigung_m_s2)
         ergebnis["schwerkraft"] = eintrag_sw
+    fl = konfiguration.fliehkraft
+    if fl is not None:
+        ergebnis["fliehkraft"] = {
+            "lastfall": int(fl.lastfall),
+            "achse_punkt_mm": _zahl(fl.achse_punkt_mm),
+            "achse_richtung": _zahl(fl.achse_richtung),
+            "drehzahl_U_min": float(fl.drehzahl_U_min),
+        }
     return ergebnis
 
 

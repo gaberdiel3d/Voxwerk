@@ -375,3 +375,70 @@ class TestSymmetrieInDerListe:
         zeilen = zeilen_aus(k)
         next(z for z in zeilen if z.art == "symmetrie").name = "neu"
         assert uebernimm(k, zeilen).symmetrie[0].name == "neu"
+
+
+class TestDieFliehkraft:
+    @staticmethod
+    def _angabe(**felder):
+        from strukturoptimierer.config.lesen import FliehkraftAngabe
+
+        grund = {
+            "lastfall": 1,
+            "achse_punkt_mm": np.array([-30.0, 0.0, 0.0]),
+            "achse_richtung": np.array([0.0, 0.0, 1.0]),
+            "drehzahl_U_min": 3000.0,
+        }
+        grund.update(felder)
+        return FliehkraftAngabe(**grund)
+
+    def test_sie_wird_gesetzt_und_die_richtung_normiert(self):
+        from strukturoptimierer.ui.lasten import mit_fliehkraft
+
+        neu = mit_fliehkraft(
+            konfiguration(), self._angabe(achse_richtung=np.array([0.0, 0.0, 5.0]))
+        )
+        assert neu.fliehkraft.drehzahl_U_min == 3000.0
+        assert np.allclose(neu.fliehkraft.achse_richtung, [0.0, 0.0, 1.0])
+
+    def test_sie_wird_entfernt(self):
+        from strukturoptimierer.ui.lasten import mit_fliehkraft
+
+        k = replace(konfiguration(), fliehkraft=self._angabe())
+        assert mit_fliehkraft(k, None).fliehkraft is None
+
+    @pytest.mark.parametrize(
+        "felder, muster",
+        [
+            ({"lastfall": 7}, "Lastfall 7"),
+            ({"achse_richtung": np.zeros(3)}, "Achse"),
+            ({"achse_richtung": np.array([0.0, 1.0])}, "Achse"),
+            ({"drehzahl_U_min": 0.0}, "Drehzahl"),
+            ({"drehzahl_U_min": float("nan")}, "Drehzahl"),
+            ({"achse_punkt_mm": np.array([0.0, 1.0])}, "Punkt"),
+        ],
+    )
+    def test_unbrauchbare_angaben_werden_gemeldet(self, felder, muster):
+        from strukturoptimierer.ui.lasten import mit_fliehkraft
+
+        with pytest.raises(ValueError, match=muster):
+            mit_fliehkraft(konfiguration(), self._angabe(**felder))
+
+    def test_faellt_ihr_lastfall_weg_wird_es_gemeldet(self):
+        from strukturoptimierer.ui.lasten import mit_fliehkraft
+
+        k = mit_fliehkraft(
+            konfiguration(
+                kraefte=(
+                    kraft(name="a", lastfall=1, kraft_N=np.array([0.0, 0.0, -1.0])),
+                    kraft(name="b", lastfall=2, kraft_N=np.array([0.0, 0.0, -2.0])),
+                )
+            ),
+            self._angabe(lastfall=2),
+        )
+        zeilen = [z for z in zeilen_aus(k) if z.name != "b"]
+        with pytest.raises(ValueError, match="Fliehkraft"):
+            uebernimm(k, zeilen)
+
+    def test_der_rundweg_laesst_sie_unangetastet(self):
+        k = replace(konfiguration(), fliehkraft=self._angabe())
+        assert uebernimm(k, zeilen_aus(k)).fliehkraft is k.fliehkraft

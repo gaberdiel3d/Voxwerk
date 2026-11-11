@@ -27,6 +27,7 @@ from strukturoptimierer.config.lesen import KURZSIMULATION, Bettflaeche, Konfigu
 from strukturoptimierer.core.problem import Aufgabe, Gitter, Lastfall, Zonen
 from strukturoptimierer.fem.lasten import (
     druck_resultierende,
+    fliehkraft_knotenkraefte,
     in_kraftvektor,
     knotenkraefte,
     schwerkraft_gewicht_N,
@@ -612,6 +613,30 @@ def baue_aufgabe(
             "Wahrheit von der Entwurfsdichte ab, und die Optimierung leitet das nicht mit ab. "
             "Die Last überschätzt das Gewicht des fertigen Teils. Der Nachweis am Netz rechnet "
             "mit dem tatsächlichen Gewicht."
+        )
+
+    fl = konfiguration.fliehkraft
+    if fl is not None:
+        zentrifugal = fliehkraft_knotenkraefte(
+            gitter.knotenkoordinaten(),
+            gitter.elementknoten(),
+            gitter.ndof,
+            zonen.materiell,
+            gitter.elementvolumen_mm3,
+            konfiguration.material.dichte_t_mm3,
+            system.punkt_hin(fl.achse_punkt_mm),
+            system.richtung_hin(fl.achse_richtung),
+            fl.drehzahl_U_min,
+        )
+        # Was an gesperrten Freiheitsgraden angreift, trägt das Lager (wie bei der Schwerkraft).
+        zentrifugal[gesperrte_dofs] = 0.0
+        je_lastfall[fl.lastfall] = je_lastfall[fl.lastfall] + zentrifugal
+        warnungen.append(
+            f"Fliehkraft in Lastfall {fl.lastfall} bei {fl.drehzahl_U_min:g} U/min: Näherung. Die "
+            "Last des vollen Entwurfsraums wirkt als feste Last; die Fliehkraft hängt in Wahrheit "
+            "von der Entwurfsdichte ab, und die Optimierung leitet das nicht mit ab. Die Last "
+            "überschätzt die Fliehkraft des fertigen Teils. Der Nachweis am Netz rechnet mit dem "
+            "tatsächlichen Teil."
         )
 
     lastfaelle = tuple(
