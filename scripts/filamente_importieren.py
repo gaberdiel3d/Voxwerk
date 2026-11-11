@@ -52,6 +52,11 @@ from strukturoptimierer.material.profil import (  # noqa: E402
     Streuung,
     Werkstoffprofil,
 )
+from strukturoptimierer.material.schaetzung import (  # noqa: E402
+    STREUUNG,
+    schaetze_fehlende,
+    schaetzung_herkunft,
+)
 
 SPALTEN = {
     "kategorie": "Filament Kategorie / Material Sorte",
@@ -66,11 +71,11 @@ SPALTEN = {
 # Die Kategorien der Tabelle auf die Klassen abbilden. "PLA Tough / Pro"
 # und "HT-PLA" sind PLA-Abwandlungen; sie bekommen die PLA-Ansaetze, und
 # das steht in ihrem Profil.
-KATEGORIEN: dict[str, str] = {
+KATEGORIEN: dict[str, str | None] = {
     "ABS": "ABS",
     "ASA": "ASA",
     "HT-PLA": "PLA",
-    "PET-CF": "PET-CF",
+    "PET-CF": None,  # Fasertyp: keine Klasse, Schaetzung aus den Datenblattwerten
     "PETG": "PETG",
     "PLA High Speed / Basic": "PLA",
     "PLA Matte": "PLA",
@@ -165,7 +170,8 @@ def baue_profil(zeile: Zeile, quelle: str) -> Werkstoffprofil:
             f"Die Kategorie '{zeile.kategorie}' ist keiner Materialklasse zugeordnet. "
             f"Bekannt sind: {', '.join(sorted(KATEGORIEN))}."
         )
-    klasse = klasse_von(KATEGORIEN[zeile.kategorie])
+    klassenname = KATEGORIEN[zeile.kategorie]
+    klasse = klasse_von(klassenname) if klassenname else None
 
     fehlend = [
         name
@@ -185,7 +191,16 @@ def baue_profil(zeile: Zeile, quelle: str) -> Werkstoffprofil:
             "übrigen nicht ableiten."
         )
 
-    abgeleitet = ergaenze(klasse, E3_MPa=zeile.E3_MPa, Xt_MPa=zeile.Xt_MPa, Zt_MPa=zeile.Zt_MPa)
+    if klasse is None:
+        abgeleitet = schaetze_fehlende(
+            E1_MPa=zeile.E1_MPa, E3_MPa=zeile.E3_MPa, Xt_MPa=zeile.Xt_MPa, Zt_MPa=zeile.Zt_MPa
+        )
+        streuung = Streuung(**STREUUNG)
+        probenprofil = schaetzung_herkunft(quelle)
+    else:
+        abgeleitet = ergaenze(klasse, E3_MPa=zeile.E3_MPa, Xt_MPa=zeile.Xt_MPa, Zt_MPa=zeile.Zt_MPa)
+        streuung = Streuung(Zt=klasse.streuung_Zt, S=klasse.streuung_S, G13=klasse.streuung_G13)
+        probenprofil = herkunft(klasse, quelle)
     return Werkstoffprofil(
         name=zeile.name,
         steifigkeit=OrthotropeKennwerte(
@@ -204,11 +219,11 @@ def baue_profil(zeile: Zeile, quelle: str) -> Werkstoffprofil:
         ),
         dichte_t_mm3=zeile.dichte_g_cm3 / DICHTE_G_CM3,
         sicherheitsfaktor=2.0,
-        streuung=Streuung(Zt=klasse.streuung_Zt, S=klasse.streuung_S, G13=klasse.streuung_G13),
+        streuung=streuung,
         datenqualitaet=1,
-        probenprofil=herkunft(klasse, quelle),
+        probenprofil=probenprofil,
         hersteller=zeile.hersteller,
-        klasse=klasse.name,
+        klasse=klasse.name if klasse else "",
     )
 
 

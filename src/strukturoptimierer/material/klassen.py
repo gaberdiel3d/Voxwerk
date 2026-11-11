@@ -47,7 +47,7 @@ schwach. Wer es besser weiß, trägt den gemessenen Wert ein -- dafür
 gibt es den Material-Dialog und das Feld `datenqualitaet`.
 
 **Die Verhältnisse hängen an den gemessenen Werten**, nicht an festen
-Zahlen je Klasse: Ein PET-CF mit 65,9 MPa Zugfestigkeit und ein PLA
+Zahlen je Klasse: Ein PETG mit 47 MPa Zugfestigkeit und ein PLA
 Matte mit 20,9 MPa sollen sich unterscheiden. Nur nu12 und nu13 sind
 absolute Werte -- sie haben nichts, woran sie sich messen könnten.
 """
@@ -127,10 +127,8 @@ class Klasse:
 
 # **Querkontraktion.** 0,36 ist der Wert des handgepflegten
 # `materials/pla_basic.yaml` und liegt im ueblichen Band fuer
-# thermoplastische Kunststoffe (0,33 bis 0,40). Fuer PET-CF liegt er
-# wegen der Fasern niedriger; 0,33 ist dort der vorsichtigere Wert,
-# weil eine kleinere Querkontraktion eine steifere Querrichtung
-# bedeutet und damit **nicht** zugunsten des Entwurfs wirkt.
+# thermoplastische Kunststoffe (0,33 bis 0,40). Fasertypen haben keine
+# Klasse; fuer sie gibt es `material/schaetzung.py`.
 KLASSEN: dict[str, Klasse] = {
     klasse.name: klasse
     for klasse in (
@@ -194,20 +192,6 @@ KLASSEN: dict[str, Klasse] = {
             begruendung=(
                 "Annahme: nur zwei Nylons mit Z-Werten in der Datenbank; "
                 "Werte hängen stark an Feuchte und Trocknung"
-            ),
-        ),
-        Klasse(
-            name="PET-CF",
-            nu12=0.33,
-            nu13=0.33,
-            modul_z_zu_xy=0.651,  # n = 1
-            festigkeit_z_zu_xy=0.423,  # n = 1
-            streuung_Zt=0.3,
-            streuung_S=0.3,
-            streuung_G13=0.4,
-            begruendung=(
-                "konservativ; größere Streuung, weil kurzfaserverstärkte "
-                "Werkstoffe stärker von der Faserlage abhängen"
             ),
         ),
     )

@@ -23,6 +23,7 @@ from PySide6 import QtWidgets
 
 from strukturoptimierer.material.klassen import KLASSEN, ergaenze, herkunft, klasse_von
 from strukturoptimierer.material.profil import Werkstoffprofil
+from strukturoptimierer.material.schaetzung import schaetze_fehlende, schaetzung_herkunft
 from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui.materialwerte import (
     DATENQUALITAET,
@@ -240,6 +241,9 @@ class MaterialDialog(QtWidgets.QDialog):
         ein Wert, der erst beim Rechnen entsteht, wäre der stille
         Vorgabewert, den die Projektregeln verbieten.
         """
+        if self._klasse.currentData() is None:
+            self._ansetzen_ohne_klasse()
+            return
         klasse = self._klasse_oder_meldung()
         if klasse is None:
             return
@@ -266,6 +270,45 @@ class MaterialDialog(QtWidgets.QDialog):
             uebersetze("Angesetzt aus der Klasse")
             + f" {klasse.name}: "
             + ", ".join(sorted(angesetzt))
+        )
+
+    def _ansetzen_ohne_klasse(self) -> None:
+        """Ohne Klasse (Fasertypen, eigene Werkstoffe): Schaetzung aus E1, E3, Xt, Zt.
+
+        Es gibt fuer Faserwerkstoffe keine Klasse -- Glas und Carbon unterscheiden sich, und die
+        Matrix wechselt. Die Werte sind Annahmen und nicht als konservativ belegt; deshalb fragt
+        der Dialog **vorher** und schreibt sie danach sichtbar in die Felder.
+        """
+        QMB = QtWidgets.QMessageBox
+        werte = self.werte()
+        try:
+            geschaetzt = schaetze_fehlende(
+                E1_MPa=werte["E1_MPa"],
+                E3_MPa=werte["E3_MPa"],
+                Xt_MPa=werte["Xt_MPa"],
+                Zt_MPa=werte["Zt_MPa"],
+            )
+        except ValueError as fehler:
+            QMB.warning(self, uebersetze("Material"), str(fehler))
+            return
+        antwort = QMB.question(
+            self,
+            uebersetze("Material"),
+            uebersetze(
+                "Ohne Materialklasse werden nu12, nu13, G13, Xc, Zc und S aus E1, E3, Xt und Zt "
+                "geschätzt (Quellen im Probenprofil). Das sind Annahmen, keine Messwerte und nicht "
+                "als konservativ belegt; das Ergebnis ist eine Entwurfsrechnung ohne messtechnisch "
+                "abgesicherten Festigkeitsnachweis. Ansetzen?"
+            ),
+        )
+        if antwort != QMB.StandardButton.Yes:
+            return
+        for schluessel, wert in geschaetzt.items():
+            self._setze(schluessel, wert)
+        if not self._probenprofil.text().strip():
+            self._probenprofil.setText(schaetzung_herkunft("dem Datenblatt"))
+        self._hinweis.setText(
+            uebersetze("Als Annahme geschätzt, ohne Klasse") + ": " + ", ".join(sorted(geschaetzt))
         )
 
     def werte(self) -> dict[str, float]:

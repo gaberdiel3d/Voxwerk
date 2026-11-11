@@ -36,10 +36,9 @@ from strukturoptimierer.material.klassen import (
 
 class TestDieKlassen:
     def test_die_klassen_gibt_es(self):
-        """PLA, PETG, ABS, ASA und Nylon sind die allgemeinen
-        Klassen; PET-CF ist eine Faserklasse und bleibt, bis über
-        Faserwerkstoffe entschieden ist."""
-        assert set(KLASSEN) == {"PLA", "ABS", "ASA", "PETG", "Nylon", "PET-CF"}
+        """PLA, PETG, ABS, ASA und Nylon sind die Klassen. Fasertypen haben keine
+        (Nutzer, 11.11.2026); für sie gibt es `material/schaetzung.py`."""
+        assert set(KLASSEN) == {"PLA", "ABS", "ASA", "PETG", "Nylon"}
 
     def test_nylon_ist_als_annahme_gekennzeichnet(self):
         """Nur zwei Nylons der Datenbank nennen Z-Werte; das
@@ -56,7 +55,6 @@ class TestDieKlassen:
     def test_der_name_wird_unabhaengig_von_der_schreibweise_gefunden(self):
         assert klasse_von("pla").name == "PLA"
         assert klasse_von("  PETG ").name == "PETG"
-        assert klasse_von("pet_cf").name == "PET-CF"
 
     def test_eine_unbekannte_klasse_wird_gemeldet(self):
         """Still auf PLA zurueckzufallen waere der Vorgabewert, den die
@@ -106,10 +104,10 @@ class TestDieAbleitung:
         assert set(werte) == set(NICHT_IM_DATENBLATT)
 
     def test_die_festigkeiten_haengen_an_den_gemessenen(self):
-        """Ein PET-CF mit 65,9 MPa und ein PLA Matte mit 20,9 MPa
+        """Ein PETG mit 47 MPa und ein PLA Matte mit 20,9 MPa
         sollen sich unterscheiden -- feste Zahlen je Klasse haetten das
         eingeebnet."""
-        stark = ergaenze(KLASSEN["PET-CF"], E3_MPa=3568.8, Xt_MPa=65.9, Zt_MPa=27.9)
+        stark = ergaenze(KLASSEN["PETG"], E3_MPa=1900.0, Xt_MPa=47.0, Zt_MPa=30.0)
         schwach = ergaenze(KLASSEN["PLA"], E3_MPa=1670.0, Xt_MPa=30.0, Zt_MPa=22.0)
         assert stark["Xc_MPa"] > schwach["Xc_MPa"]
         assert stark["S_MPa"] > schwach["S_MPa"]
@@ -187,16 +185,3 @@ class TestAusEinemWert:
         niedriges nur schwerer."""
         assert KLASSEN["PLA"].festigkeit_z_zu_xy < 0.766
         assert KLASSEN["PETG"].festigkeit_z_zu_xy < 0.825
-
-    def test_der_faserwerkstoff_ist_beim_modul_am_anisotropsten(self):
-        """Kurzfasern liegen in der Bahn; quer dazu traegt nur die
-        Matrix. Beim Modul zeigt die Tabelle das deutlich: 0,651 gegen
-        0,85 bis 0,91 bei den uebrigen."""
-        werte = {n: k.modul_z_zu_xy for n, k in KLASSEN.items()}
-        assert werte["PET-CF"] == min(werte.values())
-
-    def test_der_faserwerkstoff_ist_auch_bei_der_festigkeit_am_niedrigsten(self):
-        """Mit den größeren Stichproben (früher n = 2 bei PETG) trägt kein
-        Ausreißer mehr den kleinsten Wert: PET-CF liegt unter allen."""
-        werte = {n: k.festigkeit_z_zu_xy for n, k in KLASSEN.items()}
-        assert werte["PET-CF"] == min(werte.values())

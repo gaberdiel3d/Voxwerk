@@ -1263,27 +1263,90 @@ class TestDieMaterialklasseImDialog:
         try:
             namen = [dialog._klasse.itemText(i) for i in range(dialog._klasse.count())]
             assert "PLA" in namen
-            assert "PET-CF" in namen
+            assert "Nylon" in namen
+            assert "PET-CF" not in namen  # Fasertypen haben keine Klasse
         finally:
             dialog.close()
 
-    def test_ohne_klasse_passiert_nichts_ausser_einer_meldung(self, geladen, monkeypatch):
+    def test_ohne_klasse_und_ohne_bestaetigung_passiert_nichts(self, geladen, monkeypatch):
         """Still auf PLA zurueckzufallen waere der Vorgabewert, den die
-        Projektregeln verbieten."""
-        gemeldet: list[str] = []
+        Projektregeln verbieten. Ohne Klasse fragt der Dialog nach."""
+        gefragt: list[str] = []
         monkeypatch.setattr(
             qt.QMessageBox,
-            "information",
-            staticmethod(lambda _e, _t, text, *a, **k: gemeldet.append(text)),
+            "question",
+            staticmethod(
+                lambda _e, _t, text, *a, **k: (
+                    gefragt.append(text) or qt.QMessageBox.StandardButton.No
+                )
+            ),
         )
         dialog = self._dialog(geladen.konfiguration.material)
         try:
+            dialog._klasse.setCurrentIndex(0)
             vorher = dialog.werte()["G13_MPa"]
             dialog._fehlende_ansetzen()
             assert dialog.werte()["G13_MPa"] == pytest.approx(vorher)
         finally:
             dialog.close()
-        assert gemeldet
+        assert gefragt and "Annahme" in gefragt[0]
+
+    def test_ohne_klasse_mit_bestaetigung_stehen_die_schaetzwerte_in_den_feldern(
+        self, geladen, monkeypatch
+    ):
+        """Fasertypen: Schaetzung aus E1, E3, Xt, Zt; sichtbar und aenderbar."""
+        from strukturoptimierer.material.schaetzung import g13_huber
+
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "question",
+            staticmethod(lambda *a, **k: qt.QMessageBox.StandardButton.Yes),
+        )
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._klasse.setCurrentIndex(0)
+            dialog._probenprofil.setText("")
+            for name, wert in (
+                ("E1_MPa", 5481.0),
+                ("E3_MPa", 3568.8),
+                ("Xt_MPa", 65.9),
+                ("Zt_MPa", 27.9),
+            ):
+                dialog._felder[name].setValue(wert)
+            dialog._fehlende_ansetzen()
+            werte = dialog.werte()
+            assert werte["nu12"] == pytest.approx(0.35)
+            assert werte["G13_MPa"] == pytest.approx(g13_huber(5481.0, 3568.8, 0.35), abs=0.05)
+            assert werte["Xc_MPa"] == pytest.approx(65.9)
+            assert werte["Zc_MPa"] == pytest.approx(27.9)
+            assert werte["S_MPa"] == pytest.approx(0.5 * 27.9, abs=0.05)
+            assert "Annahme" in dialog._probenprofil.text()
+            assert "Annahme" in dialog._hinweis.text()
+        finally:
+            dialog.close()
+
+    def test_ohne_klasse_ueber_der_quellengrenze_gibt_es_eine_meldung(self, geladen, monkeypatch):
+        gemeldet: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "question",
+            staticmethod(lambda *a, **k: qt.QMessageBox.StandardButton.Yes),
+        )
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "warning",
+            staticmethod(lambda _e, _t, text, *a, **k: gemeldet.append(text)),
+        )
+        dialog = self._dialog(geladen.konfiguration.material)
+        try:
+            dialog._klasse.setCurrentIndex(0)
+            dialog._felder["E1_MPa"].setValue(15000.0)
+            vorher = dialog.werte()["G13_MPa"]
+            dialog._fehlende_ansetzen()
+            assert dialog.werte()["G13_MPa"] == pytest.approx(vorher)
+        finally:
+            dialog.close()
+        assert gemeldet and "10000" in gemeldet[0]
 
     def test_mit_klasse_stehen_die_werte_in_den_feldern(self, geladen):
         """Nicht erst beim Rechnen -- der Nutzer soll sie sehen und

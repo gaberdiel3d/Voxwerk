@@ -213,6 +213,24 @@ class TestDieKategorien:
         )
         assert zeile.hersteller == "Polymaker"
 
+    def test_ein_fasertyp_bekommt_keine_klasse_aber_die_schaetzung(self):
+        """CF und GF sind keine Klasse (Nutzer, 11.11.2026): Die fehlenden Werte kommen aus den
+        Datenblattwerten, nicht aus einem Satz je Klasse."""
+        zeile = importieren.Zeile(
+            kategorie="PET-CF",
+            name="Polymaker Fiberon PET-CF17",
+            dichte_g_cm3=1.34,
+            E1_MPa=5481.0,
+            E3_MPa=3568.8,
+            Xt_MPa=65.9,
+            Zt_MPa=27.9,
+        )
+        profil = importieren.baue_profil(zeile, "dem Datenblatt")
+        assert profil.klasse == ""
+        assert profil.steifigkeit.nu12 == pytest.approx(0.35)
+        assert profil.festigkeit.S_MPa == pytest.approx(0.5 * 27.9)
+        assert "Annahme" in profil.probenprofil
+
     def test_die_klasse_steht_im_profil(self, tabelle: Path):
         profil = importieren.baue_profil(importieren.lies_tabelle(tabelle)[0], "dem Datenblatt")
         assert profil.klasse == "PLA"

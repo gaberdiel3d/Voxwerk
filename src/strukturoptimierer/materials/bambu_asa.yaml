@@ -21,6 +21,6 @@ datenqualitaet: 1
 probenprofil: 'Dichte, E1, E3, Xt und Zt aus den technischen Datenblättern der Hersteller.
   Nicht gemessen und nach Klasse ASA angesetzt: nu12 = 0,35, nu13 = 0,35, G13 = E3
   / (2 (1 + nu13)) (isotrope Schätzung), Xc = 1,0 * Xt, Zc = 1,0 * Zt, S = 0,6 * Zt.
-  konservativ wie ABS.'
+  konservativ wie ABS; nur vier Einträge.'
 hersteller: Bambu
 klasse: ASA
