@@ -91,7 +91,15 @@ FELDER_EBENE = ("punkt_mm", "normale")
 FELDER_ZIEL = ("gewichtsreduktion",)
 FELDER_REDUKTION = ("prozent", "gramm", "kilogramm")
 FELDER_LAGER = ("name", "auswahl")
-FELDER_KRAFT = ("name", "lastfall", "auswahl", "kraft_N", "moment_Nmm", "verteilung")
+FELDER_KRAFT = (
+    "name",
+    "lastfall",
+    "auswahl",
+    "kraft_N",
+    "druck_MPa",
+    "moment_Nmm",
+    "verteilung",
+)
 FELDER_GESCHUETZT = ("name", "auswahl")
 
 VERTEILUNGEN = ("gleichmaessig", "bolzenpressung")
@@ -361,6 +369,10 @@ class KraftAngabe:
     kraft_N: np.ndarray
     moment_Nmm: np.ndarray
     verteilung: str = "gleichmaessig"
+    druck_MPa: float | None = None
+    """Flächendruck statt Kraft (positiv drückt ins Bauteil). Dann ist `kraft_N` Null und die
+    Resultierende folgt beim Aufbau aus der Fläche der Auswahl
+    (`fem.lasten.druck_resultierende`)."""
 
 
 @dataclass(frozen=True)
@@ -629,9 +641,19 @@ def _lies_lasten(
                 f"Das Feld 'lastfall' in {stelle} muss eine ganze Zahl ab 1 sein, angegeben "
                 f"ist {nummer!r}."
             )
-        kraft = vektor(eintrag, "kraft_N", stelle)
+        druck = None
+        if "druck_MPa" in eintrag:
+            if "kraft_N" in eintrag:
+                raise ValueError(
+                    f"{stelle} ('{name}') nennt 'kraft_N' und 'druck_MPa' zugleich. Es gilt "
+                    "entweder eine Kraft oder ein Druck; beides wäre doppelt gemeint."
+                )
+            druck = zahl(eintrag, "druck_MPa", stelle)
+            kraft = np.zeros(3)
+        else:
+            kraft = vektor(eintrag, "kraft_N", stelle)
         moment = vektor(eintrag, "moment_Nmm", stelle) if "moment_Nmm" in eintrag else np.zeros(3)
-        if not np.any(kraft) and not np.any(moment):
+        if not np.any(kraft) and not np.any(moment) and not druck:
             raise ValueError(
                 f"{stelle} ('{name}') hat weder Kraft noch Moment. Eine Last ohne Betrag "
                 "ergibt keine Rechnung."
@@ -649,6 +671,12 @@ def _lies_lasten(
                 f"'{auswahl.art}'. Eine Bolzenpressung setzt eine Bohrungswandung voraus, "
                 "also eine Zylinderauswahl."
             )
+        if druck is not None and verteilung == "bolzenpressung":
+            raise ValueError(
+                f"{stelle} ('{name}') verbindet Druck mit einer Bolzenpressung. Die Bolzenpressung "
+                "verteilt eine Kraft auf eine Bohrungswand; für einen Flächendruck gilt die "
+                "gleichmäßige Verteilung."
+            )
         kraefte.append(
             KraftAngabe(
                 name=name,
@@ -657,6 +685,7 @@ def _lies_lasten(
                 kraft_N=kraft,
                 moment_Nmm=moment,
                 verteilung=verteilung,
+                druck_MPa=druck,
             )
         )
     if not kraefte:

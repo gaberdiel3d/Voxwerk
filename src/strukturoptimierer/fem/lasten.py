@@ -66,6 +66,48 @@ def _pruefe_knoten(knotenkoordinaten: np.ndarray) -> np.ndarray:
     return koordinaten
 
 
+def druck_resultierende(dreiecke: np.ndarray, druck_MPa: float) -> np.ndarray:
+    """Die Resultierende eines gleichmäßigen Flächendrucks auf Dreiecke.
+
+    F = -p * Summe(A_i * n_i), n_i die Normale nach außen, A_i die Dreiecksfläche. Die Summe ist
+    die **Vektorfläche**; sie liefert die Resultierende für beliebig geformte Flächen exakt (eine
+    Halbschale gibt p mal Durchmesser mal Länge, nicht p mal Bogenfläche). Positiver Druck drückt
+    ins Bauteil, negativer zieht.
+
+    Args:
+        dreiecke: Form (n, 3, 3), im Druckkoordinatensystem, Normalen nach außen (Flächen des
+            Bauteils).
+        druck_MPa: Der Druck in MPa.
+
+    Raises:
+        ValueError: ohne Dreiecke, oder wenn die Auswahl Flächen verschiedener Richtung enthält,
+            deren Vektorfläche sich zu mehr als der Hälfte aufhebt (etwa ein ganzer Zylinder oder
+            zwei Gegenseiten): Dann ist "Druck" auf diese Auswahl nicht eindeutig.
+    """
+    t = np.asarray(dreiecke, dtype=np.float64)
+    if t.ndim != 3 or t.shape[1:] != (3, 3) or t.shape[0] == 0:
+        raise ValueError(
+            "Für den Druck braucht die Auswahl Dreiecke des Bauteils; "
+            "es wurde kein Dreieck getroffen."
+        )
+    p = float(druck_MPa)
+    if not np.isfinite(p):
+        raise ValueError(f"Der Druck muss eine Zahl sein, angegeben ist {druck_MPa}.")
+    flaechenvektor = 0.5 * np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])  # A_i * n_i
+    summe = flaechenvektor.sum(axis=0)
+    gesamt = float(np.linalg.norm(flaechenvektor, axis=1).sum())
+    if gesamt <= 0.0:
+        raise ValueError("Die getroffenen Dreiecke haben keine Fläche.")
+    if np.linalg.norm(summe) < 0.5 * gesamt:
+        raise ValueError(
+            "Die Auswahl enthält Flächen verschiedener Richtung (die Vektorfläche hebt sich auf, "
+            f"{np.linalg.norm(summe):.3g} von {gesamt:.3g} mm^2). Druck braucht eine ebene oder "
+            "einheitlich ausgerichtete Fläche; für eine Bohrung die Bolzenpressung mit einer Kraft "
+            "verwenden."
+        )
+    return -p * summe
+
+
 def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N: Vektor3) -> np.ndarray:
     """Verteilt eine Kraft zu gleichen Teilen auf die Knoten. Form (n, 3)."""
     koordinaten = _pruefe_knoten(knotenkoordinaten)

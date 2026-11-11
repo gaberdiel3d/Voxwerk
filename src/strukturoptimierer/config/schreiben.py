@@ -134,9 +134,12 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
             "name": k.name,
             "lastfall": int(k.lastfall),
             "auswahl": _auswahl(k.auswahl),
-            "kraft_N": _zahl(k.kraft_N),
-            "moment_Nmm": _zahl(k.moment_Nmm),
         }
+        if k.druck_MPa is not None:
+            eintrag["druck_MPa"] = float(k.druck_MPa)
+        else:
+            eintrag["kraft_N"] = _zahl(k.kraft_N)
+        eintrag["moment_Nmm"] = _zahl(k.moment_Nmm)
         # Nur schreiben, was vom Vorgabewert abweicht -- sonst waechst die
         # Datei mit Zeilen, die nichts sagen.
         if k.verteilung != "gleichmaessig":

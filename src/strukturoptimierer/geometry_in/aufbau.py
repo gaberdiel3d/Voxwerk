@@ -25,7 +25,7 @@ import numpy as np
 
 from strukturoptimierer.config.lesen import KURZSIMULATION, Bettflaeche, Konfiguration
 from strukturoptimierer.core.problem import Aufgabe, Gitter, Lastfall, Zonen
-from strukturoptimierer.fem.lasten import in_kraftvektor, knotenkraefte
+from strukturoptimierer.fem.lasten import druck_resultierende, in_kraftvektor, knotenkraefte
 from strukturoptimierer.geometry_in.achsvertauschung import (
     abbildung_zwischen,
     kuerzeste_achse,
@@ -96,6 +96,27 @@ def _waehle_bettflaeche(konfiguration: Konfiguration, vorgabe: str | None) -> Be
     gewaehlt = konfiguration.gewaehlte_bettflaeche()
     assert gewaehlt is not None
     return gewaehlt
+
+
+def _druckkraft(netz, system: Druckkoordinatensystem, auswahl, h_mm: float, angabe) -> np.ndarray:
+    """Die Resultierende eines Flächendrucks, im Druckkoordinatensystem.
+
+    Genommen werden die Dreiecke des Bauteils, deren Ecken alle höchstens eine Voxelkante von der
+    Auswahlfläche entfernt liegen (wie bei den Knoten der Auswahl). Bei einer Ebene zählen nur
+    Dreiecke, deren Normale zur Ebenennormalen zeigt; sonst kämen Randstreifen angrenzender Flächen
+    dazu.
+    """
+    punkte = system.punkt_hin(np.asarray(netz.vertices, dtype=np.float64))
+    flaechen = np.asarray(netz.faces)
+    ecken = punkte[flaechen]  # (n, 3, 3)
+    nah = np.all(auswahl.abstand(ecken.reshape(-1, 3)).reshape(-1, 3) <= h_mm, axis=1)
+    normalen = np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0])
+    laenge = np.linalg.norm(normalen, axis=1)
+    normalen = normalen / np.where(laenge > 0, laenge, 1.0)[:, None]
+    ebenennormale = getattr(auswahl, "normale", None)
+    if ebenennormale is not None:
+        nah &= (normalen @ np.asarray(ebenennormale)) >= 0.9
+    return druck_resultierende(ecken[nah], angabe.druck_MPa)
 
 
 def _flaechenauswahl(angabe, name: str, system: Druckkoordinatensystem, wofuer: str):
@@ -387,9 +408,13 @@ def baue_aufgabe(
 
         achse = getattr(auswahl, "achse", None)
         try:
+            if angabe.druck_MPa is not None:
+                kraft_druck = _druckkraft(geometrie.netz, system, auswahl, gitter.h_mm, angabe)
+            else:
+                kraft_druck = system.richtung_hin(angabe.kraft_N)
             kraefte = knotenkraefte(
                 koordinaten,
-                kraft_N=system.richtung_hin(angabe.kraft_N),
+                kraft_N=kraft_druck,
                 moment_Nmm=system.richtung_hin(angabe.moment_Nmm),
                 verteilung=angabe.verteilung,
                 achse=achse,
