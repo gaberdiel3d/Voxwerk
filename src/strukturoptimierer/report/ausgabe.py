@@ -199,7 +199,12 @@ def kopiere_markerdateien(konfiguration: Konfiguration, ergebnisordner: Path | s
     fertig: set[Path] = set()  # bereits behandelte Quellen (Lager und Kraft koennen sich teilen)
     belegt: dict[Path, Path] = {}  # Ziel in marker_extern -> Quelle
 
-    for eintraege in (konfiguration.lager, konfiguration.kraefte, konfiguration.geschuetzt):
+    for eintraege in (
+        konfiguration.lager,
+        getattr(konfiguration, "federn", ()),
+        konfiguration.kraefte,
+        konfiguration.geschuetzt,
+    ):
         for eintrag in eintraege:
             quelle = eintrag.auswahl.markerpfad()
             if quelle is None:

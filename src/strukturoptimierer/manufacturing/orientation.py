@@ -572,10 +572,22 @@ def kurzrechnung(
 
     befunde = []
     warnungen: list[str] = []
+    nicht_aufgebaut: list[str] = []
     for flaeche in flaechen:
         if rueckmeldung is not None:
             rueckmeldung(flaeche.name)
-        aufbau = baue_aufgabe(grob, bettflaeche=flaeche.name, referenz=referenz)
+        try:
+            aufbau = baue_aufgabe(grob, bettflaeche=flaeche.name, referenz=referenz)
+        except ValueError as fehler:
+            # Manche Eingaben gelten nur in einer Lage nicht, etwa eine Symmetrieebene senkrecht
+            # zur Druckrichtung bei aktivem Überhangfilter. Die übrigen Lagen werden bewertet;
+            # wo keine gelingt, wird der erste Grund gemeldet.
+            nicht_aufgebaut.append(f"{flaeche.name}: {fehler}")
+            warnungen.append(
+                f"{flaeche.name}: Diese Lage ist mit den Eingaben nicht möglich und wird nicht "
+                f"bewertet. {fehler}"
+            )
+            continue
         warnungen.extend(
             f"{flaeche.name}: {w}"
             for w in (*aufbau.warnungen, *aufbau.aufgabe.warnungen)
@@ -592,6 +604,16 @@ def kurzrechnung(
                 bettflaeche_mm2=bettflaeche_mm2(gedreht),
                 bewertete_elemente=fest.bewertete_elemente,
             )
+        )
+    if len(befunde) < MINDESTKANDIDATEN:
+        was = (
+            "Keine der genannten Lagen lässt sich aufbauen"
+            if not befunde
+            else f"Nur eine der genannten Lagen lässt sich aufbauen ({befunde[0].name})"
+        )
+        raise ValueError(
+            f"{was}, es gibt nichts zu vergleichen. Wähle die Lage ausdrücklich, oder ändere die "
+            f"Eingaben. Erster Grund -- {nicht_aufgebaut[0]}"
         )
     return rangfolge(
         befunde, warnungen=warnungen, support_aktiv=konfiguration.drucker.support_aktiv

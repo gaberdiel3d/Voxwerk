@@ -241,7 +241,12 @@ def _marker_hash(konfiguration) -> str | None:
 
     einzeln = [
         datei_hash(markerpfad)
-        for eintraege in (konfiguration.lager, konfiguration.kraefte, konfiguration.geschuetzt)
+        for eintraege in (
+            konfiguration.lager,
+            getattr(konfiguration, "federn", ()),
+            konfiguration.kraefte,
+            konfiguration.geschuetzt,
+        )
         for eintrag in eintraege
         if (markerpfad := eintrag.auswahl.markerpfad()) is not None
     ]
@@ -888,7 +893,11 @@ def rechne_projekt(
             ergebnis.dichte,
             [
                 (art, a.name, flaechenauswahl_fuer(a.auswahl, a.name, aufbau.system))
-                for art, liste in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte))
+                for art, liste in (
+                    ("Lager", konfiguration.lager),
+                    ("Feder", konfiguration.federn),
+                    ("Kraft", konfiguration.kraefte),
+                )
                 for a in liste
             ],
         )

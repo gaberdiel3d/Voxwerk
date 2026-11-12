@@ -1,4 +1,4 @@
-"""Hilfen, um eine Symmetrieebene zu bestimmen: Mittelebene, Fläche, Mitte des Bauraums.
+"""Hilfen für die Symmetrieebene: Mittelebene, senkrechte Ebene, Ebene durch eine Linie.
 
 Alles in CAD-Koordinaten (mm); das Ergebnis ist Punkt und Normale, wie `symmetrie:` sie erwartet.
 Die Hilfen sind rein rechnerisch; das Anklicken der Flächen gehört zur Oberfläche.
@@ -53,22 +53,6 @@ def mittelebene(punkt_a, normale_a, punkt_b, normale_b) -> tuple[np.ndarray, np.
             "Die beiden Flächen liegen in derselben Ebene; dazwischen gibt es keine Mitte."
         )
     return pa + 0.5 * abstand * na, na
-
-
-def bauraummitte(minimum_mm, maximum_mm, achse: int) -> tuple[np.ndarray, np.ndarray]:
-    """Die Ebene in der Mitte des Bauraums, senkrecht zur Achse 0 (x), 1 (y) oder 2 (z)."""
-    if achse not in (0, 1, 2):
-        raise ValueError(f"Die Achse muss 0, 1 oder 2 sein, angegeben ist {achse}.")
-    lo = np.asarray(minimum_mm, dtype=np.float64).ravel()
-    hi = np.asarray(maximum_mm, dtype=np.float64).ravel()
-    if lo.shape != (3,) or hi.shape != (3,) or np.any(hi <= lo):
-        raise ValueError(
-            "Der Bauraum braucht je drei Werte, und das Maximum muss über dem Minimum liegen."
-        )
-    punkt = 0.5 * (lo + hi)
-    normale = np.zeros(3)
-    normale[achse] = 1.0
-    return punkt, normale
 
 
 def _linie(punkt_a, punkt_b) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

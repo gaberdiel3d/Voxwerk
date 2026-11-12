@@ -781,3 +781,56 @@ class TestSupportAus:
         assert "Support aus" in text
         assert "Stützbedarf" in text  # bleibt als Auskunft
         assert "Support aus" not in str(rangfolge([befund("a", 0.4), befund("b", 0.5)]))
+
+
+class TestEineLageDieSichNichtAufbauenLaesst:
+    """Durchsicht 12.11.2026: Eine Symmetrieebene senkrecht zur Druckrichtung ist in einer Lage
+    nicht erlaubt (Überhangfilter), in einer anderen schon. Die Kurzrechnung darf daran nicht
+    scheitern, sondern bewertet die übrigen und sagt, welche Lage warum fehlt."""
+
+    SYMMETRIE = (
+        "symmetrie:\n  - name: mitte\n    ebene: {punkt_mm: [24, 0, 0], normale: [1, 0, 0]}\n"
+    )
+
+    def _text(self, dritte=True):
+        # in "flach" und "quer" ist x eine Achse der Ebene (erlaubt), in "hochkant" wird x zur
+        # Druckrichtung (nicht erlaubt)
+        text = ZWEI_RICHTUNGEN.replace("kraefte:", self.SYMMETRIE + "kraefte:", 1)
+        if dritte:
+            text = text.replace(
+                "  richtung_wahl: kurzsimulation",
+                "    - name: quer\n      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}\n"
+                "  richtung_wahl: kurzsimulation",
+                1,
+            )
+        return text
+
+    def test_die_uebrigen_lagen_werden_bewertet_und_die_fehlende_genannt(self, tmp_path):
+        from strukturoptimierer.config.lesen import lies_konfiguration
+        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+
+        pfad = lege_projekt_an(tmp_path / "symm", self._text())
+        ergebnis = kurzrechnung(lies_konfiguration(pfad), verfahren="direkt")
+        assert sorted(b.name for b in ergebnis.befunde) == ["flach", "quer"]
+        assert any("hochkant" in w and "nicht möglich" in w for w in ergebnis.warnungen)
+
+    def test_bleibt_nur_eine_lage_wird_nicht_still_gewaehlt(self, tmp_path):
+        from strukturoptimierer.config.lesen import lies_konfiguration
+        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+
+        pfad = lege_projekt_an(tmp_path / "eine", self._text(dritte=False))
+        with pytest.raises(ValueError, match="Nur eine der genannten Lagen"):
+            kurzrechnung(lies_konfiguration(pfad), verfahren="direkt")
+
+    def test_geht_keine_lage_wird_der_erste_grund_gemeldet(self, tmp_path):
+        from strukturoptimierer.config.lesen import lies_konfiguration
+        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+
+        text = self._text(dritte=False).replace(
+            "ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}",
+            "ebene: {punkt_mm: [0, 0, 0], normale: [1, 0, 0]}",
+            1,
+        )
+        pfad = lege_projekt_an(tmp_path / "keine", text)
+        with pytest.raises(ValueError, match="Keine der genannten Lagen"):
+            kurzrechnung(lies_konfiguration(pfad), verfahren="direkt")

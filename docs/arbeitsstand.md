@@ -9514,3 +9514,75 @@ die kaum veraltet; die Dichte ändert sich je Iteration zu stark (Änderung der 
 **Einschränkungen [A].** Gemessen an einem Bauteil und den ersten 15 Iterationen (kräftige Änderungen); in späten Iterationen
 mit kleiner Änderung könnte k = 1 besser abschneiden. Nicht gemessen: Wiederverwendung nur der Prolongationen und Aufbau der
 Galerkin-Matrizen ohne Lanczos-Schätzung (der Aufbau teilt sich in Galerkin und Eigenwertschätzung).
+
+
+### Durchsicht nach Lager-Richtungen, Federlager, Symmetrie und Fliehkraft (12.11.2026)
+
+Gemeint sind die Commits `affd993` (Lager mit wählbaren Richtungen), `8558962` (Federlager), `8333689` und `99765d4`
+(Symmetrie, Kern und drei Knöpfe im 3D-Fenster) und `eaf98dc` (Fliehkraft, v2-Liste).
+
+**1. Analyse.**
+*Gemessen:*
+- Laufzeit, Test 1 bei 2 mm (46 800 Elemente), 10 Iterationen, alter Stand `1be8ff7` (09.11.) gegen jetzt, je zweimal im Wechsel:
+  2,14 s und 2,18 s gegen 2,16 s und 2,17 s je Iteration; Aufbau 2,25 und 2,07 s gegen 1,96 und 1,92 s. Nachgiebigkeit in beiden
+  Ständen 5,68247, die Rechnung ist unverändert.
+- Aufwand der neuen Funktionen (derselbe Fall, ein Lauf je Variante, danach Wiederholung): ohne 2,08 s (erster Lauf) und 1,81 s
+  (Wiederholung); mit Federlager 1,80 s und 1,79 s; mit Symmetrie 1,87 s. Der erste Lauf eines Prozesses ist etwa 15 % langsamer als
+  die Wiederholung (Anlauf), das erklärt die Reihenfolge der ersten Messung. Ein Mehraufwand der Features ist nicht erkennbar.
+- Federlager am Netz: Bei einer Feder von 10 N/mm gegen einen Block von etwa 1e8 N/mm konvergiert der iterative Löser (CG mit AMG)
+  nicht (500 Schritte, Residuum 3,26); der direkte Löser rechnet es. Mit 100 N/mm gegen 7e5 N/mm konvergieren beide.
+- Symmetrie: Ohne Schutz der Spiegelbilder der Lastelemente vor dem Überhangfilter wich im Lauftest ein einzelnes Lastelement von
+  der Symmetrie ab (0,4371 gegen 0,9889); seit dem Schutz der Spiegelbilder ist der Entwurf symmetrisch (Toleranz 1e-6).
+- Fliehkraft: Ein Würfel von 10 mm Kante, 50 mm von der Achse, 3000 U/min und Dichte 1,24e-9 t/mm³ ergibt 6,12 N (Test, gerechnet
+  und aus der Last abgelesen). Voxel- und Netzlast haben dieselbe Resultierende und dasselbe Moment (Test, relativ 1e-9).
+- Mit einem Federlager von 500 N/mm am freien Ende sinkt die Nachgiebigkeit von 5,6825 auf 4,2231 (10 Iterationen, Test 1).
+  Mit Symmetrieebene in der Mitte steigt sie von 5,6825 auf 5,7355 (+0,9 %, nur 10 Iterationen, nicht konvergiert).
+
+*Angenommen und offen [A]:*
+- Federlager: Voxelmodell (gleich verteilt auf die Knoten) und Netz (Flächenfeder, Integral über die Randfacetten) sind zwei
+  Diskretisierungen derselben Feder. Wie weit sie bei Verfeinerung auseinanderliegen, ist nicht gemessen.
+- Symmetrie: Eine Ebene zwischen zwei Gitterebenen wird bis zu einer Viertel-Voxelkante verschoben. Der Einfluss auf Form und
+  Nachgiebigkeit ist nicht gemessen. Drehungen am Lager werden nicht geprüft; es wird nur geprüft, dass jede Verschiebungsrichtung
+  irgendwo gestützt ist.
+- Fliehkraft und Schwerkraft: Das Voxelmodell nimmt den vollen Entwurfsraum als feste Last (Näherung). Wie stark das die Last des
+  fertigen Teils überschätzt, ist nicht gemessen; der Nachweis am Netz rechnet mit dem tatsächlichen Teil.
+- Eine Ebene durch eine Linie mit beliebigem Winkel liegt meist schräg; das erkennt der Aufbau erst beim Laden (Meldung), die
+  Oberfläche warnt beim Anlegen noch nicht.
+- Die Messungen oben gelten für ein Bauteil bei 2 mm und 10 Iterationen. Späte Phase und 1 mm sind nicht neu gemessen.
+
+*Frühere Befunde, die nicht mehr unbesehen gelten:*
+- Annahme „Lagerung starr, alle drei Richtungen" (Bericht, `report/annahmen.py`): gilt nur noch als Standard; Richtungen sind wählbar
+  und ein Federlager gibt nach. Text angepasst; die 36 % bleiben die Messung am starren Lager.
+- Konzept, Abschnitt Lastarten: „Eigengewicht ist weiterhin nicht gebaut" stand seit der Schwerkraft falsch da. Gestrichen.
+- Konzept, „Lager: Alle drei Freiheitsgrade …": ersetzt durch den Absatz mit Richtungen, Federlager, Symmetrie (die Änderung am Konzept
+  war vom Nutzer beauftragt, 11.11.2026).
+
+**2. Aufräumen.**
+- Gefunden und behoben: Federlager wurden an fünf Stellen übersehen, die nur Lager und Kräfte kannten. Jede Stelle hat jetzt einen
+  Test (`tests/test_federn_ueberall.py`, vorher rot):
+  `ui/entwurf.py` (`was_fehlt`: ein Bauteil nur an Federn galt als „ohne Lager", die Oberfläche lehnte es ab),
+  `validation/am_netz.py` (Ausnahmezone am Netz: Spannungen an der Feder wurden bewertet, am Lager nicht; Erreichbarkeit der Feder),
+  `projekt.py` und `report/ausgabe.py` (Markerdateien einer Feder fehlten im Hash der Checkpoint-Kennung und beim Kopieren in den
+  Ergebnisordner). Dazu `projekt.py`, Abdeckung der Flächen im Ergebnis (Feder dabei, ohne eigenen Test).
+- Gefunden und behoben: Die Kurzrechnung der Ausrichtung (`manufacturing/orientation.py`) brach ab, sobald sich eine Lage mit den
+  Eingaben nicht aufbauen ließ (Symmetrieebene senkrecht zur Druckrichtung bei aktivem Überhangfilter). Jetzt wird die Lage mit
+  Grund übersprungen; bleibt weniger als zwei, bricht die Kurzrechnung mit dem ersten Grund ab, ohne still zu wählen. Im Konzept
+  (Zusatzfunktion, Schritt 2) ergänzt. Tests: `TestEineLageDieSichNichtAufbauenLaesst`.
+- Toter Code entfernt: `bauraummitte` (Mitte des Bauraums je Achse; kein Aufrufer, nicht verlangt) samt Tests und Konzeptsatz.
+- Nicht entfernt: `FEOperator.federkraefte` (nur im Test; ergänzt `reaktionskraefte` für die Gleichgewichtsprobe mit Federn).
+- Der Vergleichsstand (Worktree `../so_alt`) ist wieder entfernt. Unversionierte Dateien in `examples/` (`.lauf_08.yaml`, `Test 1 V1.sopt`,
+  `Winkel test.STEP`, `Winkel_lastflaeche.stl`, `winkel_test.yaml`) stammen nicht aus diesen Arbeiten und blieben unberührt.
+- **Wartet auf Freigabe:** Im Ordner `ergebnisse/` (nicht versioniert) liegen unreferenzierte Einträge (Stand der Bestandsaufnahme: 87 von
+  89, 235 MB); nichts davon ist gelöscht.
+
+**3. Optimierung.** Keine. Gemessen wurde nur der Mehraufwand der neuen Funktionen (siehe oben); er liegt im Rauschen, also gab es
+nichts zu verbessern.
+
+**4. Richtigkeit.** pytest: 3760 bestanden, 1 übersprungen (`tests/test_pardiso_nachweis.py`: `pypardiso` ist in dieser Umgebung nicht installiert, siehe die Notiz zu den
+Umgebungen; `tests/test_occ_step.py` läuft hier und besteht mit 16); `ruff check` und `ruff format --check` über `src tests spikes`: sauber.
+Durchsicht gegen das Konzept: Lager (Richtungen, Abstützungsprüfung), Federlager (K + D, Ableitung der Nachgiebigkeit unverändert,
+Galerkin-Anteil P^T D P je Grobstufe, Flächenfeder am Netz), Symmetrie (lineare Projektion, Volumen erhalten, Ableitung (g + P g)/2 mit
+Gradiententest) und Fliehkraft (ρ ω² r, konsistente Verteilung, Resultierende gegen Analytik) stimmen mit dem Konzept überein. Die
+Konventionen (Druckkoordinatensystem, Einheiten mm/t/s/N/MPa, Voigt) sind eingehalten. Offene Konzeptfragen aus dieser Arbeit: keine;
+die geänderten Absätze sind im Konzept eingetragen. Nicht gebaut, in `docs/v2.md` vermerkt: Bolzenlager, erzwungene Verschiebung,
+Eigenfrequenz, Temperatur, Schraubenvorspannung, Beulen, Kontakt.

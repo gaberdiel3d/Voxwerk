@@ -1,11 +1,11 @@
-"""Hilfen zur Symmetrieebene: Mittelebene zwischen zwei Flächen, Mitte des Bauraums."""
+"""Hilfen zur Symmetrieebene: Mittelebene, senkrechte Ebene, Ebene durch eine Linie."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from strukturoptimierer.geometry_in.symmetrieebene import bauraummitte, mittelebene
+from strukturoptimierer.geometry_in.symmetrieebene import mittelebene
 
 
 class TestMittelebene:
@@ -39,20 +39,6 @@ class TestMittelebene:
     def test_normale_null(self):
         with pytest.raises(ValueError, match="Normale"):
             mittelebene((0, 0, 0), (0, 0, 0), (1, 0, 0), (1, 0, 0))
-
-
-class TestBauraummitte:
-    @pytest.mark.parametrize("achse", [0, 1, 2])
-    def test_die_mitte_je_achse(self, achse):
-        p, n = bauraummitte((0, 0, 0), (60, 20, 10), achse)
-        assert np.allclose(p, [30, 10, 5])
-        assert np.allclose(n, np.eye(3)[achse])
-
-    def test_falsche_angaben(self):
-        with pytest.raises(ValueError, match="Achse"):
-            bauraummitte((0, 0, 0), (1, 1, 1), 3)
-        with pytest.raises(ValueError, match="Maximum"):
-            bauraummitte((0, 0, 0), (0, 1, 1), 0)
 
 
 class TestSenkrechteEbene:

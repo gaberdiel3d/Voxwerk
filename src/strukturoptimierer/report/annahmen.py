@@ -25,8 +25,10 @@ from __future__ import annotations
 ANNAHMEN: tuple[tuple[str, str, str], ...] = (
     (
         "Lagerung",
-        "starr, alle drei Richtungen",
-        "Die Knoten der Lagerauswahl sind in x, y und z gesperrt. Gemessen an "
+        "starr (Standard: alle drei Richtungen)",
+        "Die Knoten der Lagerauswahl sind standardmäßig in x, y und z gesperrt; "
+        "je Lager lassen sich einzelne Richtungen wählen, und ein Federlager "
+        "gibt elastisch nach. Gemessen an "
         "einem Testteil: Eine starre Wandung macht das Bauteil 36 % steifer als "
         "die nachgiebige Vergleichsrechnung und zeigt am Lager ein Fünftel der "
         "Beanspruchung. Eine Schraube oder ein Bolzen stützt in Wirklichkeit "

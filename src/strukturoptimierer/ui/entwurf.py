@@ -203,10 +203,11 @@ def was_fehlt(konfiguration: Konfiguration) -> tuple[str, ...]:
     soll.
     """
     fehlt: list[str] = []
-    if not konfiguration.lager:
+    if not konfiguration.lager and not konfiguration.federn:
         fehlt.append(
             "Es fehlt ein Lager. Klicke im Fenster die Fläche an, an der das Bauteil "
-            "gehalten wird -- ohne Lager ist das Gleichungssystem nicht lösbar."
+            "gehalten wird -- ohne Lager ist das Gleichungssystem nicht lösbar. Ein Federlager "
+            "(Abschnitt 'federn' der Datei) genügt auch."
         )
     if not konfiguration.kraefte:
         fehlt.append(

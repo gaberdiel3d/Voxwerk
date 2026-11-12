@@ -142,7 +142,11 @@ def pruefe_erreichbarkeit(
 
     grenze = float(anteil) * float(voxelkante_mm)
     befunde: list[Erreichbarkeit] = []
-    for art, angaben in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte)):
+    for art, angaben in (
+        ("Lager", konfiguration.lager),
+        ("Feder", getattr(konfiguration, "federn", ())),
+        ("Kraft", konfiguration.kraefte),
+    ):
         for angabe in angaben:
             auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
             befunde.append(
@@ -567,7 +571,11 @@ def _ausgenommen_um_auswahl(
     aus = np.zeros(len(mitten), dtype=bool)
     from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
 
-    for art, angaben in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte)):
+    for art, angaben in (
+        ("Lager", konfiguration.lager),
+        ("Feder", getattr(konfiguration, "federn", ())),
+        ("Kraft", konfiguration.kraefte),
+    ):
         for angabe in angaben:
             auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
             aus |= auswahl.abstand(mitten) <= zone_mm
