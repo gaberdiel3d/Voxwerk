@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from strukturoptimierer.config.lesen import auswahlen_von
 from strukturoptimierer.core.problem import Gitter
 from strukturoptimierer.postprocess.netz import Netzbefund, pruefe_netz
 
@@ -206,60 +207,61 @@ def kopiere_markerdateien(konfiguration: Konfiguration, ergebnisordner: Path | s
         konfiguration.geschuetzt,
     ):
         for eintrag in eintraege:
-            quelle = eintrag.auswahl.markerpfad()
-            if quelle is None:
-                continue
-            if not quelle.is_file():
-                raise FileNotFoundError(f"Die Markerdatei '{quelle}' ist nicht vorhanden.")
-            aufgeloest = quelle.resolve()
-            if aufgeloest in fertig:
-                continue
-            fertig.add(aufgeloest)
-
-            # Relativ und innerhalb des Konfigurationsordners? `relative_to` auf den
-            # aufgeloesten Pfaden schliesst ein `..` hinaus ebenso aus wie Verknuepfungen.
-            relativ: Path | None = None
-            angabe = Path(eintrag.auswahl.werte["datei"])
-            basis = eintrag.auswahl.basis
-            if not angabe.is_absolute() and basis is not None:
-                try:
-                    relativ = aufgeloest.relative_to(basis.resolve())
-                except ValueError:
-                    relativ = None
-
-            if relativ is not None:
-                ziel = ziel_ordner / relativ
-                if ziel.exists() and ziel.resolve() == aufgeloest:
-                    continue  # Ergebnisordner ist der Konfigurationsordner
-                if not ziel.exists() or _gleicher_inhalt(aufgeloest, ziel):
-                    ziel.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(aufgeloest, ziel)
+            for auswahl in auswahlen_von(eintrag):
+                quelle = auswahl.markerpfad()
+                if quelle is None:
                     continue
-                grund = (
-                    f"Am Zielpfad '{relativ.as_posix()}' im Ergebnisordner liegt schon eine "
-                    "andere Datei."
-                )
-            else:
-                grund = (
-                    "Sie ist mit absolutem Pfad angegeben oder liegt nicht unterhalb des "
-                    "Ordners der Konfiguration."
-                )
+                if not quelle.is_file():
+                    raise FileNotFoundError(f"Die Markerdatei '{quelle}' ist nicht vorhanden.")
+                aufgeloest = quelle.resolve()
+                if aufgeloest in fertig:
+                    continue
+                fertig.add(aufgeloest)
 
-            extern = ziel_ordner / MARKER_EXTERN
-            extern.mkdir(parents=True, exist_ok=True)
-            ziel = extern / aufgeloest.name
-            nummer = 1
-            while ziel in belegt or ziel.exists():
-                nummer += 1
-                ziel = extern / f"{aufgeloest.stem}_{nummer}{aufgeloest.suffix}"
-            belegt[ziel] = aufgeloest
-            shutil.copyfile(aufgeloest, ziel)
-            warnungen.append(
-                f"Die Markerdatei '{quelle}' kann nicht an ihrem Pfad in den Ergebnisordner "
-                f"kopiert werden. {grund} Sie liegt zur Dokumentation unter "
-                f"'{MARKER_EXTERN}/{ziel.name}'; die Kopie der Konfiguration verweist aber "
-                "weiter auf den ursprünglichen Pfad und ist deshalb nicht allein lauffähig."
-            )
+                # Relativ und innerhalb des Konfigurationsordners? `relative_to` auf den
+                # aufgeloesten Pfaden schliesst ein `..` hinaus ebenso aus wie Verknuepfungen.
+                relativ: Path | None = None
+                angabe = Path(auswahl.werte["datei"])
+                basis = auswahl.basis
+                if not angabe.is_absolute() and basis is not None:
+                    try:
+                        relativ = aufgeloest.relative_to(basis.resolve())
+                    except ValueError:
+                        relativ = None
+
+                if relativ is not None:
+                    ziel = ziel_ordner / relativ
+                    if ziel.exists() and ziel.resolve() == aufgeloest:
+                        continue  # Ergebnisordner ist der Konfigurationsordner
+                    if not ziel.exists() or _gleicher_inhalt(aufgeloest, ziel):
+                        ziel.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(aufgeloest, ziel)
+                        continue
+                    grund = (
+                        f"Am Zielpfad '{relativ.as_posix()}' im Ergebnisordner liegt schon eine "
+                        "andere Datei."
+                    )
+                else:
+                    grund = (
+                        "Sie ist mit absolutem Pfad angegeben oder liegt nicht unterhalb des "
+                        "Ordners der Konfiguration."
+                    )
+
+                extern = ziel_ordner / MARKER_EXTERN
+                extern.mkdir(parents=True, exist_ok=True)
+                ziel = extern / aufgeloest.name
+                nummer = 1
+                while ziel in belegt or ziel.exists():
+                    nummer += 1
+                    ziel = extern / f"{aufgeloest.stem}_{nummer}{aufgeloest.suffix}"
+                belegt[ziel] = aufgeloest
+                shutil.copyfile(aufgeloest, ziel)
+                warnungen.append(
+                    f"Die Markerdatei '{quelle}' kann nicht an ihrem Pfad in den Ergebnisordner "
+                    f"kopiert werden. {grund} Sie liegt zur Dokumentation unter "
+                    f"'{MARKER_EXTERN}/{ziel.name}'; die Kopie der Konfiguration verweist aber "
+                    "weiter auf den ursprünglichen Pfad und ist deshalb nicht allein lauffähig."
+                )
     return warnungen
 
 

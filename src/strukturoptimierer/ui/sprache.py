@@ -58,6 +58,31 @@ UNUEBERSETZT: frozenset[str] = frozenset(
 )
 
 KATALOG: dict[str, str] = {
+    "Kraft mehrfach": "Force on several",
+    (
+        "Eine Kraft auf mehrere Flächen oder Bohrungen zugleich, etwa bei einer Auflage "
+        "oder Verschraubung. Nacheinander anklicken, dann den Knopf erneut drücken; das "
+        "Programm verteilt die Kraft nach Fläche."
+    ): (
+        "A force on several faces or holes at once, for example for a support or a bolted "
+        "joint. Click them one after another, then press the button again; the program "
+        "distributes the force by area."
+    ),
+    (
+        "Nacheinander die Flächen und Bohrungen anklicken, auf die sich die Kraft "
+        "verteilen soll. Danach den Knopf erneut drücken: Betrag und Richtung fragt der "
+        "Dialog, das Programm verteilt die Kraft nach Fläche."
+    ): (
+        "Click the faces and holes the force is to be distributed over, one after "
+        "another. Then press the button again: the dialog asks for magnitude and "
+        "direction, and the program distributes the force by area."
+    ),
+    "Stellen für die Kraft gesammelt.": "places collected for the force.",
+    ("Weitere anklicken oder den Knopf erneut drücken, um die Kraft festzulegen."): (
+        "Click more, or press the button again to set the force."
+    ),
+    "Stellen": "places",
+    "verteilt nach Fläche": "distributed by area",
     "Fliehkraft": "Centrifugal force",
     "Fliehkraft ... (aus)": "Centrifugal force ... (off)",
     "Fliehkraft berücksichtigen": "Include centrifugal force",

@@ -130,7 +130,8 @@ def pruefe_erreichbarkeit(
         ValueError: wenn das Netz keine Punkte hat oder die Voxelkante
             unbrauchbar ist.
     """
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+    from strukturoptimierer.config.lesen import auswahlen_von
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, auswahlname
 
     if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
         raise ValueError(
@@ -148,15 +149,17 @@ def pruefe_erreichbarkeit(
         ("Kraft", konfiguration.kraefte),
     ):
         for angabe in angaben:
-            auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
-            befunde.append(
-                Erreichbarkeit(
-                    art=art,
-                    name=angabe.name,
-                    abstand_mm=float(np.min(auswahl.abstand(punkte))),
-                    grenze_mm=grenze,
+            for i, roh in enumerate(auswahlen_von(angabe)):
+                name = auswahlname(angabe.name, i)
+                auswahl = _flaechenauswahl(roh, name, system, art)
+                befunde.append(
+                    Erreichbarkeit(
+                        art=art,
+                        name=name,
+                        abstand_mm=float(np.min(auswahl.abstand(punkte))),
+                        grenze_mm=grenze,
+                    )
                 )
-            )
     return tuple(befunde)
 
 
@@ -418,8 +421,13 @@ def randbedingungen_am_netz(
             trifft. Dann ist der Nachweis nicht zu rechnen -- und das ist
             ein Befund über das Bauteil, kein Fehler des Werkzeugs.
     """
+    from strukturoptimierer.config.lesen import auswahlen_von
     from strukturoptimierer.fem.lasten import wirkendes_moment
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, druckachsen
+    from strukturoptimierer.geometry_in.aufbau import (
+        _flaechenauswahl,
+        auswahlname,
+        druckachsen,
+    )
     from strukturoptimierer.validation.tetraeder_fe import (
         doflagen,
         druck_resultierende_facetten,
@@ -451,22 +459,31 @@ def randbedingungen_am_netz(
 
     lasten: dict[int, np.ndarray] = {}
     for angabe in konfiguration.kraefte:
-        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Kraft")
-        treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
-        if treffer.size == 0:
-            raise ValueError(
-                f"Die Kraft '{angabe.name}' trifft das fertige Netz nicht: Kein Knoten "
-                f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
-            )
-        facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
-        if facetten.size == 0:
-            raise ValueError(
-                f"Die Kraft '{angabe.name}' trifft keine Randfläche des fertigen Netzes: "
-                f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
-                "(Toleranz) an der Auswahl. Eine Flächenlast braucht eine Fläche, auf der "
-                f"sie angreift. {ABHILFE}"
-            )
-        achse = getattr(auswahl, "achse", None)
+        # Mehrere Auswahlen: gleichmaessig ueber die Vereinigung der Randfacetten (statisch nach
+        # Flaeche); eine Facette in zwei Auswahlen zaehlt einmal.
+        facettenlisten = []
+        auswahlen = []
+        for i, roh in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(roh, name, system, "Die Kraft")
+            auswahlen.append(auswahl)
+            treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
+            if treffer.size == 0:
+                raise ValueError(
+                    f"Die Kraft '{name}' trifft das fertige Netz nicht: Kein Knoten "
+                    f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
+                )
+            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+            if facetten.size == 0:
+                raise ValueError(
+                    f"Die Kraft '{name}' trifft keine Randfläche des fertigen Netzes: "
+                    f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                    "(Toleranz) an der Auswahl. Eine Flächenlast braucht eine Fläche, auf der "
+                    f"sie angreift. {ABHILFE}"
+                )
+            facettenlisten.append(facetten)
+        facetten = np.unique(np.concatenate(facettenlisten))
+        achse = getattr(auswahlen[0], "achse", None) if len(auswahlen) == 1 else None
         if angabe.druck_MPa is not None:
             kraft = druck_resultierende_facetten(basis, facetten, angabe.druck_MPa)
         else:
@@ -569,7 +586,8 @@ def _ausgenommen_um_auswahl(
     statt in Lagen -- auf einem Tetraedernetz gibt es keine Lagen.
     """
     aus = np.zeros(len(mitten), dtype=bool)
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+    from strukturoptimierer.config.lesen import auswahlen_von
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, auswahlname
 
     for art, angaben in (
         ("Lager", konfiguration.lager),
@@ -577,8 +595,9 @@ def _ausgenommen_um_auswahl(
         ("Kraft", konfiguration.kraefte),
     ):
         for angabe in angaben:
-            auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
-            aus |= auswahl.abstand(mitten) <= zone_mm
+            for i, roh in enumerate(auswahlen_von(angabe)):
+                auswahl = _flaechenauswahl(roh, auswahlname(angabe.name, i), system, art)
+                aus |= auswahl.abstand(mitten) <= zone_mm
     return aus
 
 

@@ -9586,3 +9586,52 @@ Gradiententest) und Fliehkraft (ρ ω² r, konsistente Verteilung, Resultierende
 Konventionen (Druckkoordinatensystem, Einheiten mm/t/s/N/MPa, Voigt) sind eingehalten. Offene Konzeptfragen aus dieser Arbeit: keine;
 die geänderten Absätze sind im Konzept eingetragen. Nicht gebaut, in `docs/v2.md` vermerkt: Bolzenlager, erzwungene Verschiebung,
 Eigenfrequenz, Temperatur, Schraubenvorspannung, Beulen, Kontakt.
+
+
+## Prüfung des Kimi-Funds, Messung der Lösertoleranz, Kraft auf mehrere Flächen (12.11.2026)
+
+**Prüfung des Funds** (Beschleunigungsvorschläge von Kimi, gegen Code und diese Datei gelesen, nichts neu gemessen außer unten):
+Bestätigt sind: Matrix und Hierarchie werden je Lastfall neu gebaut (`strength/pruefung.py`, `strength/spannungsbild.py`,
+`manufacturing/orientation.py`, am Netz `validation/am_netz.py` mit `loese_tetraeder`; Gewinn nur bei zwei oder mehr Lastfällen, Test 1
+hat einen); der volle Entwurfsraum wird in der Nachbearbeitung mehrfach gelöst (Nachgiebigkeit „vorher", Spannungsbild Original,
+Auslastung „vorher") mit nach dem Code gleicher Matrix; die zweite Netzrechnung für „Spannung Original" (`projekt._schreibe_netzspannung`,
+nach eigenem Docstring so teuer wie der Nachweis); der Operator baut über den ganzen Quader (Test 1 bei 2 mm: 14 148 von 46 800
+Elementen, 30,2 %, dauerhaft leer); b1n rechnet Dichtefilter und Projektion dreimal; die Brücken-Rückwärtsmessung (2,3 bis 3,3 s von
+etwa 27 s je Iteration, nicht bitgleich, Entscheidung des Nutzers offen) ist schon im Spike gemessen. **Nicht übernommen:** der
+Konvergenzabbruch (seit 29.10.2026 auf Entscheidung des Nutzers entfernt, `optimize/schleife.py`); float32 liegt mit 2,4 bis 4,4 %
+unter Kimis 4 bis 7 % und berührt die Regel float64. Ein Befund nebenbei: `projekt.py` prüft die Festigkeit mit `fertig.schwelle`,
+`beurteile()` mit dem Vorgabewert 0,5 (offen, nicht untersucht).
+
+**Konvergenzprotokoll** (`ergebnisse/ansicht_probe/.../lauf_001/verlauf.jsonl`, 1 mm, 150 Iterationen; das 0,8-mm-Protokoll vom 08.11. liegt
+nicht im Repository): β und p erreichen ihre Endwerte erst bei Iteration 100. Danach sinkt die Nachgiebigkeit noch von 9,0023 auf
+8,9196 (−0,9 %). Ein Abbruch nach „RMS-Änderung unter 0,005 bis 0,01 und Nachgiebigkeit über 10 Iterationen stabil" hätte bei Iteration
+121 bis 146 gegriffen: 3 bis 28 Iterationen gespart (2 bis 19 %), Nachgiebigkeit 0,04 bis 0,37 % über dem Endwert. Ein Lauf, ein Bauteil.
+
+**Messung der Lösertoleranz** (`SUCHTOLERANZ`, Test 1, 2 mm, 46 800 Elemente, Produktpfad mit Festigkeit und b1n, 150 Iterationen,
+Skript im Scratchpad `bench_tol.py`, Nachgiebigkeit je Variante bei 1e-8 nachgerechnet; Grundvariante dreimal 322,7 / 323,9 / 323,4 s,
+Ergebnis bit-gleich):
+
+| Variante | Zeit | Nachgiebigkeit | gewechselte Voxel gegen A |
+| --- | --- | --- | --- |
+| A 1e-4 (heute) | 323 s | 7,21819 | 0 |
+| B 1e-3 immer | 282 s, in der Wiederholung 362 s | 7,21811 | 469 |
+| C 1e-2 immer | 245 s | 7,30733 (+1,2 %) | 1449 |
+| D 1e-2 bis It. 99, danach 1e-4 | 277 s | 7,30722 (+1,2 %) | 1450 |
+| E 1e-3 bis It. 99, danach 1e-4 | 320 s | 7,21846 | 469 |
+| F 1e-4 bis It. 99, danach 1e-3 | 315 s | 7,21815 | 1 |
+| G 1e-4 bis It. 99, danach 1e-2 | 319 s | 7,21855 | 7 |
+
+**Befund:** Eine gelockerte Toleranz ist kein verlässlicher Zeitgewinn. 1e-2 in der frühen Phase spart 14 bis 24 %, macht aber das
+Ergebnis um 1,2 % weicher (der Entwurf liegt dann anders, auch wenn man später auf 1e-4 zurückgeht). Nur spät zu lockern spart 1 bis 3 %
+bei praktisch gleichem Entwurf. Bei B weichen zwei Läufe mit bit-gleichem Ergebnis in der Zeit um 80 s voneinander ab (282 und 362 s), die
+Grundvariante um 1 s; der Grund ist nicht gefunden. Die mittleren CG-Schritte (A 9,25, B 6,79, C 4,38) folgen der Zeit nicht. **Keine
+Änderung am Produkt.** *[A]:* ein Bauteil, 2 mm; die Messung von 2014/2021 (Amir u. a.) und die frühere Messung bei 3 mm mit dem AMG-Löser
+sind damit nicht bestätigt, sondern nur nicht widerlegt.
+
+**Kraft auf mehrere Flächen oder Bohrungen** (Nutzer, 12.11.2026; Entscheidung des Nutzers: statisch nach Fläche, die starre Kopplung ist
+v2): Konzept, Abschnitt Lastarten, und `docs/v2.md` (Punkt 12) sind ergänzt. Gebaut: `auswahl` einer Kraft darf eine Liste sein
+(`KraftAngabe.weitere_auswahlen`, `auswahlen_von`); Voxel gleich je Knoten der Vereinigung, Netz gleichmäßige Flächenlast über die
+Vereinigung der Randfacetten, Druck über die Vereinigung der Dreiecke; Erreichbarkeit, Ausnahmezone, Abdeckung, Marker, Liste und Szene
+zählen alle Auswahlen; im 3D-Fenster der Knopf „Kraft mehrfach". Tests: `tests/test_kraft_mehrere_flaechen.py` (33) und
+`tests/test_ui_kraft_mehrere.py` (10). *[A]:* Auf dem Voxelgitter ist „gleich je Knoten" nur näherungsweise proportional zur Fläche (Rand-
+und Eckknoten); der Netzweg ist exakt. Nicht gebaut: starre Kopplung (Verteilung nach Steifigkeit), Pfeil je Stelle im Bild.

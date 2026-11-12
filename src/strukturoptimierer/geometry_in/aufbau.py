@@ -23,7 +23,12 @@ from typing import Any
 
 import numpy as np
 
-from strukturoptimierer.config.lesen import KURZSIMULATION, Bettflaeche, Konfiguration
+from strukturoptimierer.config.lesen import (
+    KURZSIMULATION,
+    Bettflaeche,
+    Konfiguration,
+    auswahlen_von,
+)
 from strukturoptimierer.core.problem import Aufgabe, Gitter, Lastfall, Zonen
 from strukturoptimierer.fem.lasten import (
     druck_resultierende,
@@ -106,25 +111,35 @@ def _waehle_bettflaeche(konfiguration: Konfiguration, vorgabe: str | None) -> Be
     return gewaehlt
 
 
-def _druckkraft(netz, system: Druckkoordinatensystem, auswahl, h_mm: float, angabe) -> np.ndarray:
+def auswahlname(name: str, nummer: int) -> str:
+    """Der Name in Meldungen: die erste Auswahl heisst wie die Kraft, die weiteren `(Auswahl 2)`."""
+    return name if nummer == 0 else f"{name} (Auswahl {nummer + 1})"
+
+
+def _druckkraft(netz, system: Druckkoordinatensystem, auswahlen, h_mm: float, angabe) -> np.ndarray:
     """Die Resultierende eines Flächendrucks, im Druckkoordinatensystem.
 
     Genommen werden die Dreiecke des Bauteils, deren Ecken alle höchstens eine Voxelkante von der
     Auswahlfläche entfernt liegen (wie bei den Knoten der Auswahl). Bei einer Ebene zählen nur
     Dreiecke, deren Normale zur Ebenennormalen zeigt; sonst kämen Randstreifen angrenzender Flächen
-    dazu.
+    dazu. Bei mehreren Auswahlen zählt ein Dreieck, das in mehreren liegt, **einmal**.
     """
+    if not isinstance(auswahlen, list | tuple):
+        auswahlen = [auswahlen]
     punkte = system.punkt_hin(np.asarray(netz.vertices, dtype=np.float64))
     flaechen = np.asarray(netz.faces)
     ecken = punkte[flaechen]  # (n, 3, 3)
-    nah = np.all(auswahl.abstand(ecken.reshape(-1, 3)).reshape(-1, 3) <= h_mm, axis=1)
     normalen = np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0])
     laenge = np.linalg.norm(normalen, axis=1)
     normalen = normalen / np.where(laenge > 0, laenge, 1.0)[:, None]
-    ebenennormale = getattr(auswahl, "normale", None)
-    if ebenennormale is not None:
-        nah &= (normalen @ np.asarray(ebenennormale)) >= 0.9
-    return druck_resultierende(ecken[nah], angabe.druck_MPa)
+    gewaehlt = np.zeros(len(flaechen), dtype=bool)
+    for auswahl in auswahlen:
+        nah = np.all(auswahl.abstand(ecken.reshape(-1, 3)).reshape(-1, 3) <= h_mm, axis=1)
+        ebenennormale = getattr(auswahl, "normale", None)
+        if ebenennormale is not None:
+            nah &= (normalen @ np.asarray(ebenennormale)) >= 0.9
+        gewaehlt |= nah
+    return druck_resultierende(ecken[gewaehlt], angabe.druck_MPa)
 
 
 def _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):
@@ -553,14 +568,19 @@ def baue_aufgabe(
     # --- Lasten ----------------------------------------------------------- #
     je_lastfall: dict[int, np.ndarray] = {}
     for angabe in konfiguration.kraefte:
-        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Kraft")
-        knoten = auswahl.knoten(gitter, zonen.materiell)
+        # Eine Kraft auf mehrere Auswahlen gilt fuer deren Vereinigung: Jeder Knoten zaehlt einmal
+        # und traegt gleich viel (statisch nach Flaeche), Kraft und Moment der Gesamtheit stimmen.
+        auswahlen = [
+            _flaechenauswahl(a, auswahlname(angabe.name, i), system, "Die Kraft")
+            for i, a in enumerate(auswahlen_von(angabe))
+        ]
+        knoten = np.unique(np.concatenate([a.knoten(gitter, zonen.materiell) for a in auswahlen]))
         koordinaten = gitter.knotenkoordinaten()[knoten]
 
-        achse = getattr(auswahl, "achse", None)
+        achse = getattr(auswahlen[0], "achse", None) if len(auswahlen) == 1 else None
         try:
             if angabe.druck_MPa is not None:
-                kraft_druck = _druckkraft(geometrie.netz, system, auswahl, gitter.h_mm, angabe)
+                kraft_druck = _druckkraft(geometrie.netz, system, auswahlen, gitter.h_mm, angabe)
             else:
                 kraft_druck = system.richtung_hin(angabe.kraft_N)
             moment = wirkendes_moment(

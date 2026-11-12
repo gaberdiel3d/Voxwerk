@@ -29,6 +29,7 @@ import numpy as np
 
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
+    auswahlen_von,
     datei_hash,
     lies_konfiguration,
     schreibe_konfiguration_hash,
@@ -36,7 +37,7 @@ from strukturoptimierer.config.lesen import (
 from strukturoptimierer.config.pruefung import lies_glaettungsschritte
 from strukturoptimierer.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from strukturoptimierer.design.stufen import r_xy_der_aufgabe
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe, flaechenauswahl_fuer
+from strukturoptimierer.geometry_in.aufbau import auswahlname, baue_aufgabe, flaechenauswahl_fuer
 from strukturoptimierer.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_bruecken
 from strukturoptimierer.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
@@ -248,7 +249,8 @@ def _marker_hash(konfiguration) -> str | None:
             konfiguration.geschuetzt,
         )
         for eintrag in eintraege
-        if (markerpfad := eintrag.auswahl.markerpfad()) is not None
+        for auswahl in auswahlen_von(eintrag)
+        if (markerpfad := auswahl.markerpfad()) is not None
     ]
     if not einzeln:
         return None
@@ -892,13 +894,14 @@ def rechne_projekt(
             aufgabe.zonen,
             ergebnis.dichte,
             [
-                (art, a.name, flaechenauswahl_fuer(a.auswahl, a.name, aufbau.system))
+                (art, auswahlname(a.name, i), flaechenauswahl_fuer(roh, a.name, aufbau.system))
                 for art, liste in (
                     ("Lager", konfiguration.lager),
                     ("Feder", konfiguration.federn),
                     ("Kraft", konfiguration.kraefte),
                 )
                 for a in liste
+                for i, roh in enumerate(auswahlen_von(a))
             ],
         )
     except ValueError as fehler:

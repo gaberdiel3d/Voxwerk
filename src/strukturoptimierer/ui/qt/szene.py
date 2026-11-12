@@ -53,6 +53,7 @@ verlassen, hier darum, eine Kante zu **sehen**. Enger zu zeichnen als
 zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
 übersprungene Fläche nicht.
 """
+from strukturoptimierer.config.lesen import auswahlen_von  # noqa: E402
 from strukturoptimierer.ui.netzverfeinern import verfeinere  # noqa: E402
 from strukturoptimierer.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umriss  # noqa: E402
 
@@ -266,8 +267,9 @@ def zeichne_markierungen(
     ):
         getroffen: list[np.ndarray] = []
         for angabe in angaben:
-            auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, art)
-            getroffen.append(_dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen))
+            for roh in auswahlen_von(angabe):
+                auswahl = _flaechenauswahl(roh, angabe.name, system, art)
+                getroffen.append(_dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen))
         alle = np.unique(np.concatenate(getroffen)) if getroffen else np.zeros(0, dtype=np.int64)
         gezeigt[art] = faerbe_flaechen(ansicht, alle, farbe)
 
@@ -427,8 +429,11 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     laenge = PFEILANTEIL * float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
     gezeichnet = 0
     for nummer, angabe in enumerate(konfiguration.kraefte):
-        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "kraft")
-        getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
+        nah = np.zeros(len(punkte), dtype=bool)
+        for roh in auswahlen_von(angabe):
+            auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
+            nah |= auswahl.abstand(punkte) <= toleranz
+        getroffen = punkte[nah]
         richtung = np.asarray(system.richtung_hin(angabe.kraft_N), dtype=np.float64)
         betrag = float(np.linalg.norm(richtung))
         if not getroffen.size or betrag < 1e-12:

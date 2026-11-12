@@ -432,6 +432,20 @@ class KraftAngabe:
     """Flächendruck statt Kraft (positiv drückt ins Bauteil). Dann ist `kraft_N` Null und die
     Resultierende folgt beim Aufbau aus der Fläche der Auswahl
     (`fem.lasten.druck_resultierende`)."""
+    weitere_auswahlen: tuple[AuswahlAngabe, ...] = ()
+    """Weitere Flächen oder Bohrungen, auf die sich dieselbe Last verteilt (12.11.2026). Die Last
+    gilt für die **Vereinigung** von `auswahl` und diesen; verteilt wird statisch nach Fläche (auf
+    dem Voxelgitter gleich je Knoten, am Netz gleichmäßig über die Randfacetten)."""
+
+    @property
+    def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
+        """Alle Auswahlen dieser Kraft, die erste zuerst."""
+        return (self.auswahl, *self.weitere_auswahlen)
+
+
+def auswahlen_von(eintrag) -> tuple[AuswahlAngabe, ...]:
+    """Alle Auswahlen eines Eintrags: bei einer Kraft die Liste, sonst die eine `auswahl`."""
+    return tuple(getattr(eintrag, "auswahlen", (eintrag.auswahl,)))
 
 
 @dataclass(frozen=True)
@@ -877,6 +891,26 @@ def _lies_symmetrie(daten: dict[str, Any], wo: str) -> tuple[SymmetrieAngabe, ..
     return tuple(ebenen)
 
 
+def _lies_auswahlen(eintrag: dict[str, Any], stelle: str, name: str) -> tuple[AuswahlAngabe, ...]:
+    """Die Auswahl einer Kraft: eine Zuordnung oder eine Liste von Zuordnungen.
+
+    Raises:
+        ValueError: bei einer leeren Liste und bei einem Fehler in einer Auswahl, dann mit deren
+            Nummer (`Auswahl 2`).
+    """
+    roh = eintrag.get("auswahl")
+    if not isinstance(roh, list):
+        return (_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Kraft '{name}'"),)
+    if not roh:
+        raise ValueError(
+            f"Die Liste 'auswahl' in {stelle} ('{name}') ist leer. Sie braucht mindestens eine "
+            "Auswahl."
+        )
+    return tuple(
+        _lies_auswahl(daten, f"Kraft '{name}', Auswahl {i + 1}") for i, daten in enumerate(roh)
+    )
+
+
 def _lies_lasten(
     daten: dict[str, Any], wo: str
 ) -> tuple[tuple[LagerAngabe, ...], tuple[KraftAngabe, ...], tuple[GeschuetztAngabe, ...]]:
@@ -946,7 +980,15 @@ def _lies_lasten(
                 f"Das Feld 'verteilung' in {stelle} muss '{VERTEILUNGEN[0]}' oder "
                 f"'{VERTEILUNGEN[1]}' sein, angegeben ist {verteilung!r}."
             )
-        auswahl = _lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Kraft '{name}'")
+        auswahlen = _lies_auswahlen(eintrag, stelle, name)
+        auswahl = auswahlen[0]
+        if len(auswahlen) > 1 and (verteilung == "bolzenpressung" or torsion is not None):
+            raise ValueError(
+                f"{stelle} ('{name}') nennt {len(auswahlen)} Auswahlen und zugleich "
+                f"{'eine Bolzenpressung' if verteilung == 'bolzenpressung' else 'eine Torsion'}. "
+                "Beides gilt nur für eine einzelne Bohrung (Achse und Wandung); für mehrere "
+                "Flächen verteilt sich die Last gleichmäßig nach Fläche."
+            )
         if verteilung == "bolzenpressung" and auswahl.art != "zylinder":
             raise ValueError(
                 f"{stelle} ('{name}') verlangt eine Bolzenpressung, die Auswahl ist aber "
@@ -976,6 +1018,7 @@ def _lies_lasten(
                 angriffspunkt_mm=angriffspunkt,
                 torsion_Nmm=torsion,
                 druck_MPa=druck,
+                weitere_auswahlen=auswahlen[1:],
             )
         )
     if not kraefte:
@@ -1081,7 +1124,7 @@ def _marker_einheit(
 
     Ohne Markerdatei wird nichts gelesen und die STEP-Datei nicht geoeffnet.
     """
-    if not any(e.auswahl.art == "markerdatei" for e in eintraege):
+    if not any(a.art == "markerdatei" for e in eintraege for a in auswahlen_von(e)):
         return 1.0, None, None
     if bauraum_einheit is not None:
         return einheit_faktor(bauraum_einheit), bauraum_einheit, "bauraum.einheit"
@@ -1157,17 +1200,20 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         lager + federn + kraefte + geschuetzt, bauraum_datei, bauraum_einheit, wo
     )
 
+    def _basis(auswahl):
+        if auswahl.art != "markerdatei":
+            return auswahl
+        return replace(auswahl, basis=pfad.parent.resolve(), marker_faktor_nach_mm=marker_faktor)
+
     def mit_basis(eintrag):
-        if eintrag.auswahl.art != "markerdatei":
+        if all(a.art != "markerdatei" for a in auswahlen_von(eintrag)):
             return eintrag
-        return replace(
-            eintrag,
-            auswahl=replace(
-                eintrag.auswahl,
-                basis=pfad.parent.resolve(),
-                marker_faktor_nach_mm=marker_faktor,
-            ),
-        )
+        neu = replace(eintrag, auswahl=_basis(eintrag.auswahl))
+        if getattr(eintrag, "weitere_auswahlen", ()):
+            neu = replace(
+                neu, weitere_auswahlen=tuple(_basis(a) for a in eintrag.weitere_auswahlen)
+            )
+        return neu
 
     lager = tuple(mit_basis(eintrag) for eintrag in lager)
     federn = tuple(mit_basis(eintrag) for eintrag in federn)

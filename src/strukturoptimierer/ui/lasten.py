@@ -144,6 +144,15 @@ def beschreibe_auswahl(angabe) -> str:
     return angabe.art
 
 
+def beschreibe_kraft(kraft: KraftAngabe) -> str:
+    """Die Auswahl einer Kraft; bei mehreren: ihre Zahl und die erste, damit man sie erkennt."""
+    if not kraft.weitere_auswahlen:
+        return beschreibe_auswahl(kraft.auswahl)
+    return f"{len(kraft.auswahlen)} Auswahlen, verteilt nach Fläche: " + "; ".join(
+        beschreibe_auswahl(a) for a in kraft.auswahlen
+    )
+
+
 def offset_von(angabe) -> float | None:
     """Die Zahl, die beim Anlegen der Offset war -- oder None.
 
@@ -236,7 +245,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
         Zeile(
             art="kraft",
             name=kraft.name,
-            beschreibung=beschreibe_auswahl(kraft.auswahl),
+            beschreibung=beschreibe_kraft(kraft),
             quelle=kraft,
             lastfall=kraft.lastfall,
             kraft_N=np.asarray(kraft.kraft_N, dtype=float).copy(),
@@ -448,6 +457,14 @@ def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:
         raise ValueError(
             f"Die Last '{name}' verbindet Druck mit einer Bolzenpressung. Für einen "
             "Flächendruck gilt die gleichmäßige Verteilung."
+        )
+    if len(zeile.quelle.auswahlen) > 1 and (
+        torsion is not None or zeile.quelle.verteilung == "bolzenpressung"
+    ):
+        raise ValueError(
+            f"Die Last '{name}' hat {len(zeile.quelle.auswahlen)} Auswahlen und zugleich eine "
+            f"{'Torsion' if torsion is not None else 'Bolzenpressung'}. Beides gilt nur für eine "
+            "einzelne Bohrung; für mehrere Flächen verteilt sich die Last gleichmäßig nach Fläche."
         )
     if torsion is not None and zeile.quelle.auswahl.art != "zylinder":
         raise ValueError(

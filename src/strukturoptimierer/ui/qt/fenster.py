@@ -38,6 +38,7 @@ from strukturoptimierer.config import bibliothek as bib
 from strukturoptimierer.config import projektdatei as pdatei
 from strukturoptimierer.config.lesen import (
     KURZSIMULATION,
+    auswahlen_von,
     eigene_profile,
     lies_konfiguration,
     profilquellen,
@@ -198,6 +199,13 @@ Klick zum Markieren verschiebt nichts.
 """
 
 AUS = "aus"
+"""Keine Markierart aktiv -- dann dreht und zoomt man nur."""
+
+KRAFT_MEHRERE_HINWEIS = (
+    "Nacheinander die Flächen und Bohrungen anklicken, auf die sich die Kraft verteilen soll. "
+    "Danach den Knopf erneut drücken: Betrag und Richtung fragt der Dialog, das Programm "
+    "verteilt die Kraft nach Fläche."
+)
 
 SYMMETRIE_HINWEISE: dict[str, tuple[str, str]] = {
     "symmetrie.mitte": (
@@ -219,8 +227,6 @@ SYMMETRIE_HINWEISE: dict[str, tuple[str, str]] = {
 
 SYMMETRIE_PUNKTMODI = ("symmetrie.senkrecht", "symmetrie.linie")
 """Hier zählen Punkte, nicht Flächen: Die Fläche unter dem Zeiger wird nicht eingefärbt."""
-
-"""Keine Markierart aktiv -- dann dreht und zoomt man nur."""
 
 HOVER_RUHE_MS = 90
 """Wie lange der Zeiger stehen muss, bevor die Fläche hervorgehoben wird.
@@ -309,6 +315,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Was angeklickt wurde und noch nicht in der Datei steht.
         self._neue: list[tuple] = []
         self._symmetrie_gemerkt: list[tuple[np.ndarray, np.ndarray]] = []
+        self._kraft_sammlung: list = []
         # **Der Materialentwurf.** `None` heisst: Es gilt, was in der
         # Profildatei steht. Alles andere ist ein geaenderter, aber noch
         # **nicht geschriebener** Satz Werte. Gerechnet wird nie mit ihm
@@ -878,9 +885,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         ausschließend, und welcher gedrückt ist, zeigt den Zustand --
         das konnte ein Auswahlmenü auch, nur hat es niemand gesehen.
         """
+        vorher = self._markierung
         neu = AUS if art == self._markierung else art
         self._markierung = neu
         self._symmetrie_gemerkt = []
+        if vorher == "kraft_mehrere" and neu != "kraft_mehrere":
+            self._kraft_mehrere_abschliessen()
         aktiv = neu if neu.startswith("symmetrie.") else f"markieren.{neu}"
         for kennung, knopf in self._knoepfe.items():
             if kennung.startswith(("markieren.", "symmetrie.")) and knopf.isCheckable():
@@ -894,6 +904,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.ansicht.render()
         elif neu in SYMMETRIE_HINWEISE:
             self.statusBar().showMessage(uebersetze(SYMMETRIE_HINWEISE[neu][0]))
+        elif neu == "kraft_mehrere":
+            self.statusBar().showMessage(uebersetze(KRAFT_MEHRERE_HINWEIS))
         else:
             self.statusBar().showMessage(
                 uebersetze("Fläche im Bauteil anklicken. Gedreht wird mit dem Mausrad.")
@@ -913,6 +925,64 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _markiermodus_kraft(self) -> None:
         self._setze_markierung("kraft")
+
+    def _markiermodus_kraft_mehrere(self) -> None:
+        self._setze_markierung("kraft_mehrere")
+
+    def _kraft_mehrere_klick(self, ort, normale) -> None:
+        """Ein Klick im Modus "Kraft auf mehrere Stellen": die Fläche oder Bohrung wird gesammelt.
+
+        Die Kraft entsteht erst beim erneuten Drücken des Knopfs (`_kraft_mehrere_abschliessen`);
+        bis dahin sind die gesammelten Stellen im Bild in der Kraftfarbe eingefärbt.
+        """
+        from strukturoptimierer.ui.qt.szene import FARBE_KRAFT, faerbe_flaechen
+
+        fund = self._flaechenfund(ort)
+        if isinstance(fund, Zylinderfund):
+            auswahl = flaeche_aus_fund(self._system, fund)
+        else:
+            auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
+        self._kraft_sammlung.append(auswahl)
+        try:
+            punkte, dreiecke = self._gedrehtes_netz()
+            zelle = self._dreieck_zu(punkte, dreiecke, np.asarray(ort, dtype=np.float64))
+            wissen = self._flaechenwissen(punkte, dreiecke)
+            faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), FARBE_KRAFT)
+            self._merke_grundfarben()
+            self.ansicht.render()
+        except (ValueError, RuntimeError, IndexError) as fehler:
+            self._protokolliere(f"Markierung nicht eingefärbt: {fehler}")
+        self.statusBar().showMessage(
+            f"{len(self._kraft_sammlung)} {uebersetze('Stellen für die Kraft gesammelt.')} "
+            + uebersetze(
+                "Weitere anklicken oder den Knopf erneut drücken, um die Kraft festzulegen."
+            )
+        )
+
+    def _kraft_mehrere_abschliessen(self) -> None:
+        """Legt aus den gesammelten Stellen eine Kraft an; der Dialog fragt Name und Betrag."""
+        auswahlen, self._kraft_sammlung = self._kraft_sammlung, []
+        if not auswahlen:
+            return
+        dialog = MarkierDialog("kraft", f"kraft{len(self._neue) + 1}", None, self, self._einheiten)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            self._stelle_grundfarben_her()
+            self._zeige_markierungen()
+            self.ansicht.render()
+            return
+        name = dialog.name()
+        betrag = dialog.betrag_N()
+        richtung = dialog.richtung()
+        self._neue.append(
+            ("kraft", name, list(auswahlen), None if betrag is None else (betrag, richtung))
+        )
+        self._aenderung()
+        self._zeige_markierungen()
+        self.statusBar().showMessage(
+            f"Kraft '{name}' auf {len(auswahlen)} {uebersetze('Stellen')} vorgemerkt "
+            f"({uebersetze('verteilt nach Fläche')}).",
+            8000,
+        )
 
     def _markiermodus_geschuetzt(self) -> None:
         self._setze_markierung("geschuetzt")
@@ -2495,7 +2565,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return {
                 "zonen": [volumenauswahl_fuer(a.auswahl, a.name, system) for a in k.geschuetzt],
                 "lager": [flaechenauswahl_fuer(a.auswahl, a.name, system) for a in k.lager],
-                "kraefte": [flaechenauswahl_fuer(a.auswahl, a.name, system) for a in k.kraefte],
+                "kraefte": [
+                    flaechenauswahl_fuer(roh, a.name, system)
+                    for a in k.kraefte
+                    for roh in auswahlen_von(a)
+                ],
             }
         except ValueError:
             return {}
@@ -2552,6 +2626,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         ort, normale = treffer
         vorher = len(self._neue)
+        if art == "kraft_mehrere":
+            self._kraft_mehrere_klick(ort, normale)
+            return
         if art.startswith("symmetrie."):
             self._symmetrie_klick(art, ort, normale)
             if len(self._neue) > vorher:
@@ -3019,13 +3096,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 # legte (24.10.2026, vom Nutzer gesehen).
                 betrag, richtung = last
                 richtung = np.asarray(richtung, dtype=float)
+                # Mehrere Stellen (Modus "Kraft auf mehrere Stellen"): eine Liste von Auswahlen
+                auswahlen = list(angabe) if isinstance(angabe, list | tuple) else [angabe]
                 kraefte.append(
                     KraftAngabe(
                         name=name,
                         lastfall=max((kr.lastfall for kr in kraefte), default=0) or 1,
-                        auswahl=angabe,
+                        auswahl=auswahlen[0],
                         kraft_N=richtung * float(betrag),
                         moment_Nmm=np.zeros(3),
+                        weitere_auswahlen=tuple(auswahlen[1:]),
                     )
                 )
         return (

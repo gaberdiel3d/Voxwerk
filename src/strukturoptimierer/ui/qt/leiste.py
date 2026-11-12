@@ -134,6 +134,17 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 farbe=FARBE_KRAFT,
             ),
             Befehl(
+                "markieren.kraft_mehrere",
+                "Kraft mehrfach",
+                "Eine Kraft auf mehrere Flächen oder Bohrungen zugleich, etwa bei einer Auflage "
+                "oder Verschraubung. Nacheinander anklicken, dann den Knopf erneut drücken; das "
+                "Programm verteilt die Kraft nach Fläche.",
+                "kraft_mehrere",
+                "_markiermodus_kraft_mehrere",
+                schaltet=True,
+                farbe=FARBE_KRAFT,
+            ),
+            Befehl(
                 "markieren.geschuetzt",
                 "Geschützt",
                 "Material, das die Optimierung nicht anfassen darf -- etwa eine "
@@ -378,6 +389,14 @@ def _bettflaeche(m: QtGui.QPainter, k: float) -> None:
         m.drawLine(QtCore.QPointF(x, 0.72 * k), QtCore.QPointF(x - 0.07 * k, 0.86 * k))
 
 
+def _kraft_mehrere(m: QtGui.QPainter, k: float) -> None:
+    """Ein Pfeil, der sich auf drei Stellen verteilt."""
+    m.drawLine(QtCore.QPointF(0.16 * k, 0.30 * k), QtCore.QPointF(0.46 * k, 0.50 * k))
+    for y in (0.22, 0.50, 0.78):
+        m.drawLine(QtCore.QPointF(0.46 * k, 0.50 * k), QtCore.QPointF(0.78 * k, y * k))
+        m.drawEllipse(QtCore.QRectF(0.78 * k, (y - 0.05) * k, 0.10 * k, 0.10 * k))
+
+
 def _symmetrie_mitte(m: QtGui.QPainter, k: float) -> None:
     """Zwei Flächen und die gestrichelte Mitte dazwischen."""
     m.drawLine(QtCore.QPointF(0.14 * k, 0.16 * k), QtCore.QPointF(0.14 * k, 0.84 * k))
@@ -502,6 +521,7 @@ SYMBOLE: dict[str, object] = {
     "kraft": _kraft,
     "geschuetzt": _geschuetzt,
     "bettflaeche": _bettflaeche,
+    "kraft_mehrere": _kraft_mehrere,
     "symmetrie_mitte": _symmetrie_mitte,
     "symmetrie_senkrecht": _symmetrie_senkrecht,
     "symmetrie_linie": _symmetrie_linie,

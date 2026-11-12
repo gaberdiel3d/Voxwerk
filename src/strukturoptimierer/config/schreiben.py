@@ -137,7 +137,11 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         eintrag: dict[str, Any] = {
             "name": k.name,
             "lastfall": int(k.lastfall),
-            "auswahl": _auswahl(k.auswahl),
+            "auswahl": (
+                _auswahl(k.auswahl)
+                if not k.weitere_auswahlen
+                else [_auswahl(a) for a in k.auswahlen]
+            ),
         }
         if k.druck_MPa is not None:
             eintrag["druck_MPa"] = float(k.druck_MPa)
