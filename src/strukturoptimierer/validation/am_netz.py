@@ -439,21 +439,26 @@ def randbedingungen_am_netz(
 
     gesperrt: list[np.ndarray] = []
     for angabe in konfiguration.lager:
-        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Das Lager")
-        if not np.any(auswahl.abstand(punkte) <= toleranz_mm):
-            raise ValueError(
-                f"Das Lager '{angabe.name}' trifft das fertige Netz nicht: Kein Knoten "
-                f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
-            )
-        facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
-        if facetten.size == 0:
-            raise ValueError(
-                f"Das Lager '{angabe.name}' trifft keine Randfläche des fertigen Netzes: "
-                f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
-                "(Toleranz) an der Auswahl. Entweder liegt die Auswahl im Inneren des "
-                "Bauteils, oder die Haut weicht dort weiter von ihr ab als die Toleranz "
-                f"(Hautfehler, zu grobe Facettierung). Im zweiten Fall: {ABHILFE}"
-            )
+        facettenlisten = []
+        for i, roh in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(roh, name, system, "Das Lager")
+            if not np.any(auswahl.abstand(punkte) <= toleranz_mm):
+                raise ValueError(
+                    f"Das Lager '{name}' trifft das fertige Netz nicht: Kein Knoten "
+                    f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
+                )
+            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+            if facetten.size == 0:
+                raise ValueError(
+                    f"Das Lager '{name}' trifft keine Randfläche des fertigen Netzes: "
+                    f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                    "(Toleranz) an der Auswahl. Entweder liegt die Auswahl im Inneren des "
+                    "Bauteils, oder die Haut weicht dort weiter von ihr ab als die Toleranz "
+                    f"(Hautfehler, zu grobe Facettierung). Im zweiten Fall: {ABHILFE}"
+                )
+            facettenlisten.append(facetten)
+        facetten = np.unique(np.concatenate(facettenlisten))
         treffer = np.unique(basis.get_dofs(facetten).all() // 3)
         gesperrt.extend(3 * treffer + achse for achse in druckachsen(system, angabe.richtungen))
 
@@ -473,7 +478,13 @@ def randbedingungen_am_netz(
                     f"Die Kraft '{name}' trifft das fertige Netz nicht: Kein Knoten "
                     f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
                 )
-            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+            facetten = randfacetten_nahe(
+                basis,
+                auswahl.abstand,
+                toleranz_mm,
+                normale=getattr(auswahl, "normale", None),
+                mit_vorzeichen=angabe.druck_MPa is not None,
+            )
             if facetten.size == 0:
                 raise ValueError(
                     f"Die Kraft '{name}' trifft keine Randfläche des fertigen Netzes: "
@@ -547,7 +558,8 @@ def federn_am_netz(konfiguration: Any, system: Any, basis: Any, toleranz_mm: flo
     Raises:
         ValueError: wenn eine Auswahl keine Randflaeche trifft.
     """
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, druckachsen
+    from strukturoptimierer.config.lesen import auswahlen_von
+    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, auswahlname, druckachsen
     from strukturoptimierer.validation.tetraeder_fe import federmatrix, randfacetten_nahe
 
     federn = getattr(konfiguration, "federn", ())
@@ -555,14 +567,19 @@ def federn_am_netz(konfiguration: Any, system: Any, basis: Any, toleranz_mm: flo
         return None
     summe = None
     for angabe in federn:
-        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Feder")
-        facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
-        if facetten.size == 0:
-            raise ValueError(
-                f"Die Feder '{angabe.name}' trifft keine Randfläche des fertigen Netzes: Kein "
-                f"Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm (Toleranz) an "
-                f"der Auswahl. {ABHILFE}"
-            )
+        facettenlisten = []
+        for i, roh in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(roh, name, system, "Die Feder")
+            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+            if facetten.size == 0:
+                raise ValueError(
+                    f"Die Feder '{name}' trifft keine Randfläche des fertigen Netzes: Kein "
+                    f"Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                    f"(Toleranz) an der Auswahl. {ABHILFE}"
+                )
+            facettenlisten.append(facetten)
+        facetten = np.unique(np.concatenate(facettenlisten))
         k = np.zeros(3)
         for name, wert in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
             if wert > 0.0:
@@ -881,7 +898,7 @@ def nachweis_am_netz(
     from strukturoptimierer.validation.tetraeder_fe import (
         baue_basis,
         exakter_quadraturgrad,
-        loese_tetraeder,
+        loese_tetraeder_mehrere,
     )
 
     try:
@@ -904,8 +921,12 @@ def nachweis_am_netz(
     iterationen: int | None = None
     residuum: float | None = None
     try:
-        for nummer, kraft in sorted(lasten.items()):
-            ergebnis = loese_tetraeder(basis, c, gesperrt, kraft, loeser=loeser, federn=federn)
+        nummern = sorted(lasten)
+        # Steifigkeit und Zerlegung einmal, alle Lastfaelle darin geloest.
+        ergebnisse = loese_tetraeder_mehrere(
+            basis, c, gesperrt, [lasten[n] for n in nummern], loeser=loeser, federn=federn
+        )
+        for nummer, ergebnis in zip(nummern, ergebnisse, strict=True):
             verfahren.add(ergebnis.loeser)
             if ergebnis.iterationen is not None:
                 iterationen = max(iterationen or 0, ergebnis.iterationen)

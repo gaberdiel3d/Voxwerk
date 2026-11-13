@@ -195,6 +195,21 @@ def _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):
     return tuple(ebenen)
 
 
+def _knoten_aller_auswahlen(angabe, system, gitter, zonen, was: str) -> np.ndarray:
+    """Die Knoten der Vereinigung aller Auswahlen eines Eintrags, aufsteigend, jeder einmal.
+
+    Raises:
+        ValueError: wenn eine Auswahl keinen Knoten trifft, mit deren Nummer (`Auswahl 2`).
+    """
+    listen = [
+        _flaechenauswahl(a, auswahlname(angabe.name, i), system, was).knoten(
+            gitter, zonen.materiell
+        )
+        for i, a in enumerate(auswahlen_von(angabe))
+    ]
+    return np.unique(np.concatenate(listen)).astype(np.int64)
+
+
 def _federn_aus(
     konfiguration, system, gitter, zonen, gesperrte_dofs, gestuetzt: set[int], warnungen: list[str]
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -205,8 +220,8 @@ def _federn_aus(
     """
     summe: dict[int, float] = {}
     for angabe in konfiguration.federn:
-        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Feder")
-        knoten = np.asarray(auswahl.knoten(gitter, zonen.materiell), dtype=np.int64)
+        # Die Gesamtsteifigkeit verteilt sich auf die Vereinigung aller Auswahlen.
+        knoten = _knoten_aller_auswahlen(angabe, system, gitter, zonen, "Die Feder")
         for name, k in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
             if k <= 0.0:
                 continue
@@ -525,10 +540,10 @@ def baue_aufgabe(
     gesperrt: list[np.ndarray] = []
     gestuetzt: set[int] = set()
     for angabe in konfiguration.lager:
-        auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Das Lager")
         achsen = druckachsen(system, angabe.richtungen)
         gestuetzt.update(achsen)
-        knoten = auswahl.knoten(gitter, zonen.materiell)
+        # Mehrere Auswahlen: das Lager sperrt deren Vereinigung (ein Knoten zaehlt einmal).
+        knoten = _knoten_aller_auswahlen(angabe, system, gitter, zonen, "Das Lager")
         gesperrt.append(
             np.concatenate([3 * np.asarray(knoten, dtype=np.int64) + a for a in achsen])
         )

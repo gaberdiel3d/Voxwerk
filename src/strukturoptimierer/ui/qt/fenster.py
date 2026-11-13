@@ -28,6 +28,7 @@ das bei jedem Zug am Schieber einfriert.
 
 from __future__ import annotations
 
+import math
 import shutil
 from pathlib import Path
 
@@ -198,13 +199,28 @@ dort "Vorgabeverhalten". Schieben ist davon das Harmloseste -- ein
 Klick zum Markieren verschiebt nichts.
 """
 
+
+def _als_liste(auswahl) -> list:
+    """Eine vorgemerkte Auswahl als Liste: eine einzelne oder die gesammelten Stellen."""
+    return list(auswahl) if isinstance(auswahl, list | tuple) else [auswahl]
+
+
 AUS = "aus"
 """Keine Markierart aktiv -- dann dreht und zoomt man nur."""
 
+MEHRFACH_ARTEN: dict[str, str] = {
+    "kraft": "Kraft",
+    "druck": "Druck",
+    "moment": "Moment",
+    "lager": "Lager",
+    "feder": "Federlager",
+}
+"""Was sich aus den gesammelten Stellen anlegen lässt (Schlüssel -> Anzeige)."""
+
 KRAFT_MEHRERE_HINWEIS = (
-    "Nacheinander die Flächen und Bohrungen anklicken, auf die sich die Kraft verteilen soll. "
-    "Danach den Knopf erneut drücken: Betrag und Richtung fragt der Dialog, das Programm "
-    "verteilt die Kraft nach Fläche."
+    "Nacheinander die Flächen und Bohrungen anklicken, die zusammengehören. Danach den Knopf "
+    "erneut drücken: Ein Dialog fragt, ob daraus eine Kraft, ein Druck, ein Moment, ein Lager "
+    "oder ein Federlager wird. Lasten verteilt das Programm nach Fläche."
 )
 
 SYMMETRIE_HINWEISE: dict[str, tuple[str, str]] = {
@@ -960,29 +976,120 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
     def _kraft_mehrere_abschliessen(self) -> None:
-        """Legt aus den gesammelten Stellen eine Kraft an; der Dialog fragt Name und Betrag."""
+        """Legt aus den gesammelten Stellen einen Eintrag an; gefragt wird, welchen.
+
+        Kraft, Druck, Moment, Lager oder Federlager: dieselben Stellen, dieselbe Vereinigung
+        (die Last verteilt sich nach Fläche, das Lager sperrt alle, die Federsteifigkeit gilt für
+        alle zusammen). Torsion fehlt mit Absicht: Sie dreht um die Achse einer einzelnen Bohrung.
+        """
         auswahlen, self._kraft_sammlung = self._kraft_sammlung, []
         if not auswahlen:
             return
-        dialog = MarkierDialog("kraft", f"kraft{len(self._neue) + 1}", None, self, self._einheiten)
-        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+        art = self._frage_nach_art_der_sammlung()
+        eintrag = None if art is None else self._eintrag_aus_sammlung(art, list(auswahlen))
+        if eintrag is None:
             self._stelle_grundfarben_her()
             self._zeige_markierungen()
             self.ansicht.render()
             return
-        name = dialog.name()
-        betrag = dialog.betrag_N()
-        richtung = dialog.richtung()
-        self._neue.append(
-            ("kraft", name, list(auswahlen), None if betrag is None else (betrag, richtung))
-        )
+        self._neue.append(eintrag)
         self._aenderung()
         self._zeige_markierungen()
         self.statusBar().showMessage(
-            f"Kraft '{name}' auf {len(auswahlen)} {uebersetze('Stellen')} vorgemerkt "
-            f"({uebersetze('verteilt nach Fläche')}).",
+            f"{uebersetze(MEHRFACH_ARTEN[art])} '{eintrag[1]}' auf {len(auswahlen)} "
+            f"{uebersetze('Stellen')} vorgemerkt.",
             8000,
         )
+
+    def _frage_nach_art_der_sammlung(self) -> str | None:
+        """Was aus den gesammelten Stellen werden soll; `None` bei Abbruch."""
+        namen = [uebersetze(text) for text in MEHRFACH_ARTEN.values()]
+        wahl, ok = QtWidgets.QInputDialog.getItem(
+            self,
+            uebersetze("Mehrere Stellen"),
+            uebersetze("Was soll auf den gesammelten Stellen gelten?"),
+            namen,
+            0,
+            False,
+        )
+        if not ok or wahl not in namen:
+            return None
+        return list(MEHRFACH_ARTEN)[namen.index(wahl)]
+
+    def _eintrag_aus_sammlung(self, art: str, auswahlen: list):
+        """Der vorgemerkte Eintrag für `art`, oder `None`, wenn der Nutzer abbricht."""
+        vorschlag = f"{art}{len(self._neue) + 1}"
+        if art in ("kraft", "lager"):
+            dialog = MarkierDialog(art, vorschlag, None, self, self._einheiten)
+            if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+                return None
+            if art == "lager":
+                return ("lager", dialog.name(), auswahlen, None)
+            betrag = dialog.betrag_N()
+            return (
+                "kraft",
+                dialog.name(),
+                auswahlen,
+                None if betrag is None else (betrag, dialog.richtung()),
+            )
+        name = self._frage_nach_namen(MEHRFACH_ARTEN[art], vorschlag)
+        if name is None:
+            return None
+        if art == "druck":
+            werte = self._frage_nach_zahlen(
+                "Druck", "Druck in MPa (positiv drückt ins Bauteil):", 1, ungleich_null=True
+            )
+            return None if werte is None else ("druck", name, auswahlen, werte[0])
+        if art == "moment":
+            werte = self._frage_nach_zahlen(
+                "Moment",
+                "Moment Mx, My, Mz in N mm, durch Leerzeichen getrennt:",
+                3,
+                ungleich_null=True,
+            )
+            return None if werte is None else ("moment", name, auswahlen, werte)
+        werte = self._frage_nach_zahlen(
+            "Federlager",
+            "Steifigkeit kx, ky, kz in N/mm für alle Stellen zusammen, durch Leerzeichen "
+            "getrennt (null heißt: in der Richtung keine Feder):",
+            3,
+            nicht_negativ=True,
+            ungleich_null=True,
+        )
+        return None if werte is None else ("feder", name, auswahlen, werte)
+
+    def _frage_nach_zahlen(
+        self,
+        titel: str,
+        frage: str,
+        anzahl: int,
+        nicht_negativ: bool = False,
+        ungleich_null: bool = False,
+    ) -> tuple[float, ...] | None:
+        """Fragt nach `anzahl` Zahlen, durch Komma oder Strichpunkt getrennt; `None` bei Abbruch.
+
+        Eine unbrauchbare Eingabe wird gemeldet und führt zum Abbruch -- geraten wird nichts.
+        """
+        text, ok = QtWidgets.QInputDialog.getText(self, uebersetze(titel), uebersetze(frage))
+        if not ok:
+            return None
+        # Getrennt wird mit Leerzeichen oder Strichpunkt; das Komma bleibt Dezimalzeichen.
+        teile = text.replace(";", " ").split()
+        try:
+            werte = tuple(float(t.replace(",", ".")) for t in teile)
+        except ValueError:
+            werte = ()
+        fehler = None
+        if len(werte) != anzahl or not all(math.isfinite(w) for w in werte):
+            fehler = f"Es werden genau {anzahl} Zahl(en) gebraucht."
+        elif nicht_negativ and any(w < 0.0 for w in werte):
+            fehler = "Die Werte dürfen nicht negativ sein."
+        elif ungleich_null and not any(w != 0.0 for w in werte):
+            fehler = "Mindestens ein Wert muss von null verschieden sein."
+        if fehler is not None:
+            QtWidgets.QMessageBox.warning(self, uebersetze(titel), uebersetze(fehler))
+            return None
+        return werte
 
     def _markiermodus_geschuetzt(self) -> None:
         self._setze_markierung("geschuetzt")
@@ -2308,10 +2415,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         k = self.konfiguration
         assert k is not None
-        lager, kraefte, bettflaechen, geschuetzt, symmetrie = self._markierungen(k)
+        lager, kraefte, bettflaechen, geschuetzt, symmetrie, federn = self._markierungen(k)
         return replace(
             k,
             symmetrie=symmetrie,
+            federn=federn,
             lager=lager,
             kraefte=kraefte,
             bettflaechen=bettflaechen,
@@ -2564,7 +2672,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         try:
             return {
                 "zonen": [volumenauswahl_fuer(a.auswahl, a.name, system) for a in k.geschuetzt],
-                "lager": [flaechenauswahl_fuer(a.auswahl, a.name, system) for a in k.lager],
+                "lager": [
+                    flaechenauswahl_fuer(roh, a.name, system)
+                    for a in k.lager
+                    for roh in auswahlen_von(a)
+                ],
                 "kraefte": [
                     flaechenauswahl_fuer(roh, a.name, system)
                     for a in k.kraefte
@@ -3063,6 +3175,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         unangenehmste Art, Arbeit zu verlieren.
         """
         from strukturoptimierer.config.lesen import (
+            FederAngabe,
             GeschuetztAngabe,
             KraftAngabe,
             LagerAngabe,
@@ -3070,6 +3183,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
         symmetrie = list(k.symmetrie)
+        federn = list(k.federn)
         lager = list(k.lager)
         kraefte = list(k.kraefte)
         bettflaechen = list(k.bettflaechen)
@@ -3084,7 +3198,41 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     SymmetrieAngabe(name=eintrag[1], punkt_mm=eintrag[2], normale=eintrag[3])
                 )
             elif art == "lager":
-                lager.append(LagerAngabe(name=eintrag[1], auswahl=eintrag[2]))
+                auswahlen = _als_liste(eintrag[2])
+                lager.append(
+                    LagerAngabe(
+                        name=eintrag[1],
+                        auswahl=auswahlen[0],
+                        weitere_auswahlen=tuple(auswahlen[1:]),
+                    )
+                )
+            elif art == "feder":
+                auswahlen = _als_liste(eintrag[2])
+                federn.append(
+                    FederAngabe(
+                        name=eintrag[1],
+                        auswahl=auswahlen[0],
+                        steifigkeit_N_mm=np.asarray(eintrag[3], dtype=float),
+                        weitere_auswahlen=tuple(auswahlen[1:]),
+                    )
+                )
+            elif art in ("druck", "moment"):
+                # Druck und Moment sind Arten der Last wie die Kraft: derselbe Lastfall (der
+                # höchste vorhandene), dieselbe Vereinigung der gesammelten Stellen.
+                auswahlen = _als_liste(eintrag[2])
+                kraefte.append(
+                    KraftAngabe(
+                        name=eintrag[1],
+                        lastfall=max((kr.lastfall for kr in kraefte), default=0) or 1,
+                        auswahl=auswahlen[0],
+                        kraft_N=np.zeros(3),
+                        moment_Nmm=(
+                            np.asarray(eintrag[3], dtype=float) if art == "moment" else np.zeros(3)
+                        ),
+                        druck_MPa=float(eintrag[3]) if art == "druck" else None,
+                        weitere_auswahlen=tuple(auswahlen[1:]),
+                    )
+                )
             elif art == "geschuetzt":
                 geschuetzt.append(GeschuetztAngabe(name=eintrag[1], auswahl=eintrag[2]))
             elif art == "kraft":
@@ -3114,6 +3262,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             tuple(bettflaechen),
             tuple(geschuetzt),
             tuple(symmetrie),
+            tuple(federn),
         )
 
     def _vorschau_rechnen(self) -> None:

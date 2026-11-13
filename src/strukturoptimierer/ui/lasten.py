@@ -144,8 +144,8 @@ def beschreibe_auswahl(angabe) -> str:
     return angabe.art
 
 
-def beschreibe_kraft(kraft: KraftAngabe) -> str:
-    """Die Auswahl einer Kraft; bei mehreren: ihre Zahl und die erste, damit man sie erkennt."""
+def beschreibe_kraft(kraft: KraftAngabe | LagerAngabe | FederAngabe) -> str:
+    """Die Auswahl einer Kraft (oder eines Lagers, einer Feder); bei mehreren: Zahl und alle."""
     if not kraft.weitere_auswahlen:
         return beschreibe_auswahl(kraft.auswahl)
     return f"{len(kraft.auswahlen)} Auswahlen, verteilt nach Fläche: " + "; ".join(
@@ -209,7 +209,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
         Zeile(
             art="lager",
             name=lager.name,
-            beschreibung=beschreibe_auswahl(lager.auswahl),
+            beschreibung=beschreibe_kraft(lager),
             quelle=lager,
             richtungen=tuple(lager.richtungen),
         )
@@ -219,7 +219,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
         Zeile(
             art="feder",
             name=feder.name,
-            beschreibung=beschreibe_auswahl(feder.auswahl),
+            beschreibung=beschreibe_kraft(feder),
             quelle=feder,
             steifigkeit_N_mm=np.asarray(feder.steifigkeit_N_mm, dtype=float).copy(),
         )

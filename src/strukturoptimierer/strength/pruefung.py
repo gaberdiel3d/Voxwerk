@@ -363,8 +363,11 @@ def pruefe_festigkeit(
             aufgabe.gesperrte_dofs,
             federn=aufgabe.federn,
         )
-        for lastfall in aufgabe.lastfaelle:
-            u = operator.loese(skalierung, lastfall.kraft_N, verfahren=verfahren)
+        # Eine Matrix und eine Zerlegung je Stufe, alle Lastfaelle darin geloest.
+        verschiebungen = operator.loese_mehrere(
+            skalierung, [lastfall.kraft_N for lastfall in aufgabe.lastfaelle], verfahren=verfahren
+        )
+        for lastfall, u in zip(aufgabe.lastfaelle, verschiebungen, strict=True):
             nachgiebigkeit = float(lastfall.kraft_N @ u)
             # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
             spannungen = elementspannungen(operator, u)

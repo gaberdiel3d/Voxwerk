@@ -135,10 +135,10 @@ GRUPPEN: tuple[Gruppe, ...] = (
             ),
             Befehl(
                 "markieren.kraft_mehrere",
-                "Kraft mehrfach",
-                "Eine Kraft auf mehrere Flächen oder Bohrungen zugleich, etwa bei einer Auflage "
-                "oder Verschraubung. Nacheinander anklicken, dann den Knopf erneut drücken; das "
-                "Programm verteilt die Kraft nach Fläche.",
+                "Mehrfach",
+                "Mehrere Flächen oder Bohrungen zusammen markieren, etwa bei einer Auflage oder "
+                "Verschraubung: für eine Kraft, einen Druck, ein Moment, ein Lager oder ein "
+                "Federlager. Nacheinander anklicken, dann den Knopf erneut drücken.",
                 "kraft_mehrere",
                 "_markiermodus_kraft_mehrere",
                 schaltet=True,

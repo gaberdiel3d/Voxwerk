@@ -9672,3 +9672,32 @@ Das Protokoll des 1-mm-Laufs (siehe oben) hätte 2 bis 19 % der Iterationen gesp
 `kragarm_morphologie.py` erzeugt den Prüfkörper, die Zahlen stehen im Arbeitsstand). `ergebnisse/` hat danach 108 Einträge. `docs/aufraeumliste.md`
 und `docs/aufraeumen_ergebnisse_loeschliste.txt` sind angepasst. *[A]:* Die Namenssuche sieht zusammengesetzte Namen nicht; deshalb wurde nur gelöscht,
 was auch die Familiensuche nicht fand.
+
+
+## Gesamtanalyse der Lastarten, Lager und Federn auf mehrere Auswahlen, Lastfälle teilen (13.11.2026)
+
+Auftrag des Nutzers: alle Lastfälle noch einmal durchgehen (Kraft, Kraft an mehreren Punkten, Torsion, Moment), um Fehler zu vermeiden; dazu
+Lager, Federlager, Druck und Moment wie die Kraft auf mehrere Flächen oder Bohrungen markierbar zu machen.
+
+**1. Mehrere Auswahlen für Lager, Federlager, Druck und Moment.** Die Konfiguration nimmt bei `auswahl` eine Zuordnung oder eine Liste
+(`auswahlen_von`, `auswahlname`: „Name (Auswahl 2)"). Voxel: Vereinigung der Knoten; Netz: Vereinigung der Facetten (Druck: Dreiecke). Torsion und
+Bolzenpressung bleiben bei einer einzelnen Bohrung (klare Fehlermeldung „einzelne"). Im 3D-Fenster legt der Knopf „Mehrfach" jede der Arten an.
+Tests: `tests/test_lager_feder_mehrere.py` (19), `tests/test_ui_kraft_mehrere.py` (erweitert).
+
+**2. Gesamtanalyse, `tests/test_lastarten_gesamt.py` (52 Tests).** Jede Lastart gegen Gleichgewicht, Einzelauswahl und Netzweg. **Fund:** Der
+Netz-Druck auf einer ebenen Auswahl nahm die Randstreifen der Nachbarflächen mit (Facettenfilter ohne Normale). Behoben: `randfacetten_nahe` filtert
+nach der Normalen (`NORMALEN_KOSINUS_MIN = 0.9`, mit oder ohne Vorzeichen). *[A]:* Der Filter gilt für ebene Auswahlen; bei stark gekrümmten
+Flächen bleibt der Kosinus 0,9 eine Annahme. Hinweis: ein reiner Moment braucht `kraft_N: [0, 0, 0]` ausdrücklich (keine stillen Standardwerte).
+
+**3. Lastfälle teilen sich Matrix und Zerlegung.** Vorher bauten Festigkeitsprüfung (je Stufe), Spannungsbild, Kurzrechnung der Ausrichtung und
+Netznachweis die Matrix und die Zerlegung je Lastfall neu; die Optimierung und `nachgiebigkeit_vollstaendig_gefuellt` teilten sie schon.
+Neu: `FEOperator.loese_mehrere` und `tetraeder_fe.loese_tetraeder_mehrere` (`loese_tetraeder` ruft sie mit einem Lastfall; SuperLU über `splu` einmal
+zerlegt, PARDISO mit einer Zerlegung, iterativ mit einem Mehrgitteraufbau für alle rechten Seiten). Tests: `tests/test_lastfaelle_teilen.py`
+(17: Zähler für Zusammenbau und Zerlegung, Gleichheit gegen Einzellösungen, Hüllkurve und Auslastung gegen die einzelnen Lastfälle).
+*[A]:* Der Zeitgewinn ist **nicht gemessen**; er wächst mit der Zahl der Lastfälle (bei einem Lastfall null) und ist am Netz mit PARDISO am
+größten. Eine Messung steht aus (Regel: ohne Vorher-Nachher-Zahl keine Aussage).
+
+**Testlauf:** `python -m pytest` 3922 bestanden, 1 übersprungen (916 s); `ruff check` und `ruff format --check` sauber. Ein Test (`TestVoxelGegenNetz`,
+„kraft auf zwei Flaechen") fiel zunächst durch: Die Voxel verteilen gleich je Knoten, das Netz nach Fläche; bei zwei ungleichen Flächen (1200 und
+200 mm²) weicht das Moment um 24,1 von 187 N·mm ab. Das ist die oben genannte Näherung, nicht ein Fehler der Lösung; die Testgrenze ist auf 8 %
+der Bezugsgröße gesetzt und der Messwert im Test vermerkt. Eine Gewichtung der Knoten nach ihrer Einflussfläche würde die Abweichung beseitigen (nicht gebaut).

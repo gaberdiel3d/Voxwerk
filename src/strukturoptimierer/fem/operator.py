@@ -334,19 +334,38 @@ class FEOperator:
         Zusammenbau, Faktorisierung und Loesen getrennt aufgerufen, damit sich
         mehrere Lastfaelle eine Faktorisierung teilen.
         """
-        kraftvektor = np.asarray(kraft, dtype=np.float64)
-        if kraftvektor.shape != (self.ndof,):
-            raise ValueError(
-                f"Der Kraftvektor muss die Form ({self.ndof},) haben, angegeben ist "
-                f"{kraftvektor.shape}."
-            )
-        if np.any(kraftvektor[self.gesperrte_dofs] != 0.0):
-            raise ValueError(
-                "Es greifen Kräfte an gesperrten Freiheitsgraden an. Dort laufen sie "
-                "unmittelbar ins Lager und bleiben wirkungslos."
-            )
+        return self.loese_mehrere(skalierung, [kraft], verfahren)[0]
+
+    def loese_mehrere(
+        self,
+        skalierung: np.ndarray,
+        kraefte: Sequence[np.ndarray],
+        verfahren: str = "automatisch",
+    ) -> list[np.ndarray]:
+        """Loest mehrere Lastfaelle mit **einem** Zusammenbau und **einer** Faktorisierung.
+
+        Je Kraftvektor kommt die Verschiebung zurueck, in der Reihenfolge von `kraefte`. Ohne
+        Kraefte gibt es eine leere Liste und keine Rechnung.
+        """
+        vektoren = []
+        for kraft in kraefte:
+            kraftvektor = np.asarray(kraft, dtype=np.float64)
+            if kraftvektor.shape != (self.ndof,):
+                raise ValueError(
+                    f"Der Kraftvektor muss die Form ({self.ndof},) haben, angegeben ist "
+                    f"{kraftvektor.shape}."
+                )
+            if np.any(kraftvektor[self.gesperrte_dofs] != 0.0):
+                raise ValueError(
+                    "Es greifen Kräfte an gesperrten Freiheitsgraden an. Dort laufen sie "
+                    "unmittelbar ins Lager und bleiben wirkungslos."
+                )
+            vektoren.append(kraftvektor)
+        if not vektoren:
+            return []
         k = self.zusammenbauen(skalierung)
-        return self.faktorisieren(k, verfahren, skalierung=skalierung).solve(kraftvektor)
+        loeser = self.faktorisieren(k, verfahren, skalierung=skalierung)
+        return [loeser.solve(f) for f in vektoren]
 
 
 # Der Ueberhangfilter liefert Dichten, die **knapp ueber 1** liegen koennen.

@@ -372,6 +372,13 @@ class LagerAngabe:
     name: str
     auswahl: AuswahlAngabe
     richtungen: tuple[str, ...] = RICHTUNGEN
+    weitere_auswahlen: tuple[AuswahlAngabe, ...] = ()
+    """Weitere Flächen oder Bohrungen mit denselben Richtungen (Lager auf der Vereinigung)."""
+
+    @property
+    def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
+        """Alle Auswahlen dieses Lagers, die erste zuerst."""
+        return (self.auswahl, *self.weitere_auswahlen)
 
 
 @dataclass(frozen=True)
@@ -385,11 +392,18 @@ class FederAngabe:
     name: str
     auswahl: AuswahlAngabe
     steifigkeit_N_mm: np.ndarray
+    weitere_auswahlen: tuple[AuswahlAngabe, ...] = ()
+    """Weitere Flächen oder Bohrungen; die Gesamtsteifigkeit verteilt sich auf deren Vereinigung."""
 
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "steifigkeit_N_mm", np.asarray(self.steifigkeit_N_mm, dtype=np.float64)
         )
+
+    @property
+    def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
+        """Alle Auswahlen dieser Feder, die erste zuerst."""
+        return (self.auswahl, *self.weitere_auswahlen)
 
 
 @dataclass(frozen=True)
@@ -854,11 +868,13 @@ def _lies_federn(daten: dict[str, Any], wo: str) -> tuple[FederAngabe, ...]:
                 f"Die Feder '{name}' in {stelle} hat in keiner Richtung eine Steifigkeit. Sie "
                 "braucht mindestens eine Richtung über null (N/mm)."
             )
+        auswahlen = _lies_auswahlen(eintrag, stelle, name, "Feder")
         federn.append(
             FederAngabe(
                 name=name,
-                auswahl=_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Feder '{name}'"),
+                auswahl=auswahlen[0],
                 steifigkeit_N_mm=k,
+                weitere_auswahlen=auswahlen[1:],
             )
         )
     pruefe_namen_eindeutig([x.name for x in federn], f"{wo}, 'federn'")
@@ -891,8 +907,10 @@ def _lies_symmetrie(daten: dict[str, Any], wo: str) -> tuple[SymmetrieAngabe, ..
     return tuple(ebenen)
 
 
-def _lies_auswahlen(eintrag: dict[str, Any], stelle: str, name: str) -> tuple[AuswahlAngabe, ...]:
-    """Die Auswahl einer Kraft: eine Zuordnung oder eine Liste von Zuordnungen.
+def _lies_auswahlen(
+    eintrag: dict[str, Any], stelle: str, name: str, art: str = "Kraft"
+) -> tuple[AuswahlAngabe, ...]:
+    """Die Auswahl einer Kraft, eines Lagers oder einer Feder: eine Zuordnung oder eine Liste.
 
     Raises:
         ValueError: bei einer leeren Liste und bei einem Fehler in einer Auswahl, dann mit deren
@@ -900,14 +918,14 @@ def _lies_auswahlen(eintrag: dict[str, Any], stelle: str, name: str) -> tuple[Au
     """
     roh = eintrag.get("auswahl")
     if not isinstance(roh, list):
-        return (_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Kraft '{name}'"),)
+        return (_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"{art} '{name}'"),)
     if not roh:
         raise ValueError(
             f"Die Liste 'auswahl' in {stelle} ('{name}') ist leer. Sie braucht mindestens eine "
             "Auswahl."
         )
     return tuple(
-        _lies_auswahl(daten, f"Kraft '{name}', Auswahl {i + 1}") for i, daten in enumerate(roh)
+        _lies_auswahl(daten, f"{art} '{name}', Auswahl {i + 1}") for i, daten in enumerate(roh)
     )
 
 
@@ -921,11 +939,13 @@ def _lies_lasten(
             raise ValueError(f"{stelle} muss eine Zuordnung sein.")
         pruefe_felder(eintrag, FELDER_LAGER, stelle)
         name = name_von(eintrag, stelle)
+        auswahlen = _lies_auswahlen(eintrag, stelle, name, "Lager")
         lager.append(
             LagerAngabe(
                 name=name,
-                auswahl=_lies_auswahl(abschnitt(eintrag, "auswahl", stelle), f"Lager '{name}'"),
+                auswahl=auswahlen[0],
                 richtungen=_lies_richtungen(eintrag, stelle, name),
+                weitere_auswahlen=auswahlen[1:],
             )
         )
     pruefe_namen_eindeutig([x.name for x in lager], f"{wo}, 'lager'")

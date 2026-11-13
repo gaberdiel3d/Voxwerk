@@ -90,8 +90,8 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
     )
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     ergebnis = np.zeros(aufgabe.gitter.nel, dtype=np.float64)
-    for lastfall in aufgabe.lastfaelle:
-        u = operator.loese(skalierung, lastfall.kraft_N)
+    # Eine Matrix und eine Zerlegung fuer alle Lastfaelle.
+    for u in operator.loese_mehrere(skalierung, [f.kraft_N for f in aufgabe.lastfaelle]):
         wert = von_mises(elementspannungen(operator, u))
         ergebnis = np.maximum(ergebnis, wert)
     return ergebnis * material

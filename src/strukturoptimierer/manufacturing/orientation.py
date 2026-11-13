@@ -369,8 +369,10 @@ def bewerte_festigkeit(
     )
     skalierung = simp_skalierung(voll)
     bester: Festigkeitsbefund | None = None
-    for lastfall in aufgabe.lastfaelle:
-        u = operator.loese(skalierung, lastfall.kraft_N, verfahren=verfahren)
+    # Eine Matrix und eine Zerlegung fuer alle Lastfaelle.
+    for u in operator.loese_mehrere(
+        skalierung, [f.kraft_N for f in aufgabe.lastfaelle], verfahren=verfahren
+    ):
         index = zwischenschichtindex(elementspannungen(operator, u), aufgabe.material.festigkeit)[
             bewertbar
         ]

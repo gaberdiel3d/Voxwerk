@@ -137,11 +137,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         eintrag: dict[str, Any] = {
             "name": k.name,
             "lastfall": int(k.lastfall),
-            "auswahl": (
-                _auswahl(k.auswahl)
-                if not k.weitere_auswahlen
-                else [_auswahl(a) for a in k.auswahlen]
-            ),
+            "auswahl": _auswahlen(k),
         }
         if k.druck_MPa is not None:
             eintrag["druck_MPa"] = float(k.druck_MPa)
@@ -176,7 +172,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         ergebnis["federn"] = [
             {
                 "name": f.name,
-                "auswahl": _auswahl(f.auswahl),
+                "auswahl": _auswahlen(f),
                 "steifigkeit_N_mm": _zahl(f.steifigkeit_N_mm),
             }
             for f in konfiguration.federn
@@ -209,9 +205,16 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
     return ergebnis
 
 
+def _auswahlen(eintrag) -> Any:
+    """Die Auswahl eines Eintrags: eine Zuordnung, bei mehreren eine Liste von Zuordnungen."""
+    if not getattr(eintrag, "weitere_auswahlen", ()):
+        return _auswahl(eintrag.auswahl)
+    return [_auswahl(a) for a in eintrag.auswahlen]
+
+
 def _lager(g) -> dict[str, Any]:
     """Ein Lager; die Richtungen stehen nur in der Datei, wenn es nicht alle drei sind."""
-    eintrag: dict[str, Any] = {"name": g.name, "auswahl": _auswahl(g.auswahl)}
+    eintrag: dict[str, Any] = {"name": g.name, "auswahl": _auswahlen(g)}
     if tuple(g.richtungen) != ("x", "y", "z"):
         eintrag["richtungen"] = list(g.richtungen)
     return eintrag

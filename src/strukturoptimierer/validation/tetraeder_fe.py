@@ -409,13 +409,31 @@ def loese_tetraeder(
     loeser: str = "automatisch",
     federn: Any | None = None,
 ) -> TetErgebnis:
-    """Loest das Gleichgewicht und gibt Verschiebung und Nachgiebigkeit zurueck.
+    """Loest ein Gleichgewicht; Einzelfall von `loese_tetraeder_mehrere` (Argumente dort)."""
+    return loese_tetraeder_mehrere(
+        basis, c_matrix, gesperrte_dofs, [kraft], loeser=loeser, federn=federn
+    )[0]
+
+
+def loese_tetraeder_mehrere(
+    basis: Basis,
+    c_matrix: np.ndarray,
+    gesperrte_dofs: np.ndarray,
+    kraefte: Sequence[np.ndarray],
+    loeser: str = "automatisch",
+    federn: Any | None = None,
+) -> list[TetErgebnis]:
+    """Loest das Gleichgewicht fuer mehrere Lastfaelle mit **einer** Matrix und **einer** Zerlegung.
+
+    Steifigkeit, Zerlegung (PARDISO, SuperLU) beziehungsweise Mehrgitteraufbau (iterativ) entstehen
+    einmal; je Lastfall kommt nur das Loesen dazu. Je Lastfall ein `TetErgebnis`, in der
+    Reihenfolge von `kraefte`.
 
     Args:
         basis: Die Ansatzfunktionen aus `baue_basis`.
         c_matrix: Die Konstitutivmatrix, 6x6 in Voigt-Reihenfolge.
         gesperrte_dofs: Die festgehaltenen Freiheitsgrade.
-        kraft: Knotenkraefte ueber alle Freiheitsgrade.
+        kraefte: Knotenkraefte ueber alle Freiheitsgrade, je Lastfall ein Vektor.
         loeser: Eines von `LOESER`. `automatisch` nutzt PARDISO, wenn
             vorhanden, sonst den iterativen Loeser. `pardiso`, `iterativ` und
             `superlu` erzwingen das Verfahren.
@@ -441,8 +459,6 @@ def loese_tetraeder(
         RuntimeError: wenn PARDISO erzwungen wird, aber nicht installiert
             ist, oder wenn der iterative Loeser nicht konvergiert.
     """
-    from skfem import condense, solve
-
     if loeser not in LOESER:
         raise ValueError(
             f"Unbekannter Löser '{loeser}'. Möglich sind {', '.join(repr(n) for n in LOESER)}."
@@ -453,11 +469,14 @@ def loese_tetraeder(
             "Es ist kein Lager gesetzt. Ohne Lagerung ist das Gleichgewicht nicht "
             "eindeutig lösbar -- das Bauteil könnte sich frei bewegen."
         )
-    f = np.asarray(kraft, dtype=np.float64)
-    if f.shape != (basis.N,):
-        raise ValueError(
-            f"Der Kraftvektor muss die Form ({basis.N},) haben, angegeben ist {f.shape}."
-        )
+    if len(kraefte) == 0:
+        raise ValueError("Es ist keine Last angegeben, es gibt nichts zu lösen.")
+    fs = [np.asarray(kraft, dtype=np.float64) for kraft in kraefte]
+    for f in fs:
+        if f.shape != (basis.N,):
+            raise ValueError(
+                f"Der Kraftvektor muss die Form ({basis.N},) haben, angegeben ist {f.shape}."
+            )
 
     pardiso = None
     verfahren = loeser
@@ -479,12 +498,23 @@ def loese_tetraeder(
 
         k = (k + sp_feder.csr_matrix(federn)).tocsr()
         gestuetzt = np.union1d(gesperrt, np.flatnonzero(sp_feder.csr_matrix(federn).diagonal()))
-    iterationen: int | None = None
-    residuum: float | None = None
+    iterationen: list[int | None] = [None] * len(fs)
+    residuen: list[float | None] = [None] * len(fs)
     if verfahren == "superlu":
-        u = solve(*condense(k, f, D=gesperrt))
+        from scipy.sparse.linalg import splu
+
+        frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+        zerlegung_lu = splu(k[frei][:, frei].tocsc())
+        loesungen = []
+        for f in fs:
+            u = np.zeros(basis.N)
+            u[frei] = zerlegung_lu.solve(f[frei])
+            loesungen.append(u)
     elif verfahren == "iterativ":
-        u, iterationen, residuum = _loese_iterativ(basis, k, f, gesperrt, gestuetzt)
+        einzeln = _loese_iterativ(basis, k, fs, gesperrt, gestuetzt)
+        loesungen = [e[0] for e in einzeln]
+        iterationen = [e[1] for e in einzeln]
+        residuen = [e[2] for e in einzeln]
     else:
         import scipy.sparse as sp
 
@@ -503,20 +533,29 @@ def loese_tetraeder(
         oben = sp.triu(k[frei][:, frei], format="csr")
         del k
         zerlegung = pardiso.PyPardisoSolver(mtype=2)
-        u = np.zeros(basis.N)
+        loesungen = []
         try:
-            u[frei] = np.ravel(zerlegung.solve(oben, f[frei]))
+            # Die erste Loesung zerlegt, die weiteren benutzen die Zerlegung wieder (gleiche
+            # Matrix, gleicher Loeser); `solve` mit einer Matrix als rechter Seite wuerde
+            # alle Spalten auf einmal loesen, braucht aber den Speicher aller Loesungen zugleich.
+            for f in fs:
+                u = np.zeros(basis.N)
+                u[frei] = np.ravel(zerlegung.solve(oben, f[frei]))
+                loesungen.append(u)
         finally:
             zerlegung.free_memory(everything=True)
-    return TetErgebnis(
-        verschiebung=u,
-        nachgiebigkeit=float(f @ u),
-        ndof=int(basis.N),
-        anzahl_tetraeder=int(basis.mesh.t.shape[1]),
-        loeser=verfahren,
-        iterationen=iterationen,
-        residuum=residuum,
-    )
+    return [
+        TetErgebnis(
+            verschiebung=u,
+            nachgiebigkeit=float(f @ u),
+            ndof=int(basis.N),
+            anzahl_tetraeder=int(basis.mesh.t.shape[1]),
+            loeser=verfahren,
+            iterationen=iterationen[i],
+            residuum=residuen[i],
+        )
+        for i, (f, u) in enumerate(zip(fs, loesungen, strict=True))
+    ]
 
 
 def komponenten_ohne_lager(k: Any, gesperrt: np.ndarray) -> tuple[int, int, int, int]:
@@ -545,52 +584,67 @@ def komponenten_ohne_lager(k: Any, gesperrt: np.ndarray) -> tuple[int, int, int,
 def _loese_iterativ(
     basis: Basis,
     k: Any,
-    f: np.ndarray,
+    fs: Sequence[np.ndarray],
     gesperrt: np.ndarray,
     gestuetzt: np.ndarray | None = None,
-) -> tuple[np.ndarray, int, float]:
+) -> list[tuple[np.ndarray, int, float]]:
     """CG mit AMG auf der kondensierten Matrix; siehe `loese_tetraeder`.
 
-    Gibt die Verschiebung ueber alle Freiheitsgrade, die CG-Schritte und das
-    echte relative Residuum zurueck.
+    Das Mehrgitter wird einmal aufgebaut und fuer alle rechten Seiten benutzt. Je Lastfall gibt es
+    die Verschiebung ueber alle Freiheitsgrade, die CG-Schritte und das echte relative Residuum.
 
     Raises:
         RuntimeError: wenn das CG die Toleranz nicht erreicht.
     """
-    from strukturoptimierer.fem.loeser import RESIDUUM_FAKTOR, AmgLoeser
+    from strukturoptimierer.fem.loeser import AmgLoeser
 
     frei = np.setdiff1d(np.arange(basis.N), gesperrt)
+    if not any(np.any(f[frei]) for f in fs):
+        return [(np.zeros(basis.N), 0, 0.0) for _ in fs]
     moden = np.ascontiguousarray(tet_starrkoerpermoden(basis)[frei])
     a = k[frei][:, frei].tocsr()
-    u = np.zeros(basis.N)
-    if not np.any(f[frei]):
-        return u, 0, 0.0
     amg = AmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
-    try:
-        u[frei] = amg.solve(f[frei])
-    except RuntimeError as fehler:
-        komponenten, ohne_lager, klein, gross = komponenten_ohne_lager(
-            k, gesperrt if gestuetzt is None else gestuetzt
+    ergebnisse: list[tuple[np.ndarray, int, float]] = []
+    for f in fs:
+        u = np.zeros(basis.N)
+        if not np.any(f[frei]):
+            ergebnisse.append((u, 0, 0.0))
+            continue
+        try:
+            u[frei] = amg.solve(f[frei])
+        except RuntimeError as fehler:
+            raise _iterativ_fehler(amg, k, gesperrt, gestuetzt) from fehler
+        assert amg.iterationen is not None and amg.residuum is not None
+        ergebnisse.append((u, int(amg.iterationen), float(amg.residuum)))
+    return ergebnisse
+
+
+def _iterativ_fehler(
+    amg: Any, k: Any, gesperrt: np.ndarray, gestuetzt: np.ndarray | None
+) -> RuntimeError:
+    """Die Meldung, wenn der iterative Loeser nicht konvergiert (mit der Ursachenfrage)."""
+    from strukturoptimierer.fem.loeser import RESIDUUM_FAKTOR
+
+    komponenten, ohne_lager, klein, gross = komponenten_ohne_lager(
+        k, gesperrt if gestuetzt is None else gestuetzt
+    )
+    return RuntimeError(
+        "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht konvergiert: "
+        f"nach {amg.iterationen} von höchstens {ITERATIV_MAXIT} Schritten ein Residuum "
+        f"von {amg.residuum:.3e} statt höchstens "
+        f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:.3e}. Es wird nicht auf SuperLU "
+        "ausgewichen. Abhilfe: PARDISO installieren, ausdrücklich loeser='superlu' "
+        "wählen (braucht bei feinem Netz sehr viel Speicher) oder mit größerer "
+        "mindestkante_mm nachweisen. Ein schlecht angebundener Netzteil (Insel, "
+        "nur über eine Kante hängend) kann ebenfalls die Ursache sein. "
+        f"Die Matrix hat {komponenten} Zusammenhangskomponenten, davon {ohne_lager} ohne Lager"
+        + (
+            f" (zwischen {klein} und {gross} Freiheitsgrade; sie schweben, "
+            "die Matrix ist dort singulär)."
+            if ohne_lager
+            else "."
         )
-        raise RuntimeError(
-            "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht konvergiert: "
-            f"nach {amg.iterationen} von höchstens {ITERATIV_MAXIT} Schritten ein Residuum "
-            f"von {amg.residuum:.3e} statt höchstens "
-            f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:.3e}. Es wird nicht auf SuperLU "
-            "ausgewichen. Abhilfe: PARDISO installieren, ausdrücklich loeser='superlu' "
-            "wählen (braucht bei feinem Netz sehr viel Speicher) oder mit größerer "
-            "mindestkante_mm nachweisen. Ein schlecht angebundener Netzteil (Insel, "
-            "nur über eine Kante hängend) kann ebenfalls die Ursache sein. "
-            f"Die Matrix hat {komponenten} Zusammenhangskomponenten, davon {ohne_lager} ohne Lager"
-            + (
-                f" (zwischen {klein} und {gross} Freiheitsgrade; sie schweben, "
-                "die Matrix ist dort singulär)."
-                if ohne_lager
-                else "."
-            )
-        ) from fehler
-    assert amg.iterationen is not None and amg.residuum is not None
-    return u, int(amg.iterationen), float(amg.residuum)
+    )
 
 
 def tetspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.ndarray:
@@ -693,10 +747,17 @@ def federmatrix(basis: Basis, facetten: np.ndarray, steifigkeit_N_mm: Vektor3) -
     return feder.assemble(rand).tocsr()
 
 
+# Wie bei den Dreiecken des Voxelmodells (`geometry_in.aufbau._druckkraft`): Eine Facette zaehlt zu
+# einer ebenen Auswahl, wenn ihre Normale mindestens so gut zur Ebenennormalen zeigt.
+NORMALEN_KOSINUS_MIN = 0.9
+
+
 def randfacetten_nahe(
     basis: Basis,
     abstand: Callable[[np.ndarray], np.ndarray],
     toleranz_mm: float,
+    normale: Vektor3 | None = None,
+    mit_vorzeichen: bool = False,
 ) -> np.ndarray:
     """Die Randfacetten, deren Mittelpunkt nahe genug an einer Auswahl liegt.
 
@@ -712,6 +773,14 @@ def randfacetten_nahe(
             zur Auswahl liefert -- genau die Schnittstelle der
             Auswahlobjekte des Projekts.
         toleranz_mm: Bis zu welchem Abstand eine Facette dazugehoert.
+        normale: Bei einer **ebenen** Auswahl ihre Normale. Dann bleiben nur Facetten, deren
+            Normale in diese Richtung zeigt (Kosinus mindestens `NORMALEN_KOSINUS_MIN`). Ohne
+            das nimmt das Band um die Ebene die Randstreifen der Nachbarflaechen mit: Ein Druck
+            auf zwei Flaechen eines Quaders ergab am Netz um bis zu 12 % falsche Kraefte
+            (Gesamtanalyse der Lastarten, 13.11.2026). Das Lager nutzt das nicht -- seine Regel
+            ist gemessen (`RAND_TOLERANZ_MM`) und nimmt das Band.
+        mit_vorzeichen: Ob die Normale nach aussen zeigen muss, wie die Auswahl sie angibt
+            (Flaechendruck), oder ob die Richtung beider Seiten zaehlt (Kraft, Moment).
 
     Returns:
         Die Nummern der getroffenen Randfacetten.
@@ -722,7 +791,22 @@ def randfacetten_nahe(
     def trifft(mittelpunkte: np.ndarray) -> np.ndarray:
         return np.asarray(abstand(np.ascontiguousarray(mittelpunkte.T))) <= float(toleranz_mm)
 
-    return basis.mesh.facets_satisfying(trifft, boundaries_only=True)
+    facetten = np.asarray(basis.mesh.facets_satisfying(trifft, boundaries_only=True))
+    if normale is None or facetten.size == 0:
+        return facetten
+    richtung = np.asarray(normale, dtype=np.float64).ravel()
+    richtung = richtung / np.linalg.norm(richtung)
+    from skfem import FacetBasis
+
+    rand = FacetBasis(basis.mesh, basis.elem, facets=facetten)
+    nach_aussen = np.asarray(rand.normals, dtype=np.float64)[:, :, 0].T  # (Facetten, 3)
+    kosinus = nach_aussen @ richtung
+    gilt = (
+        kosinus >= NORMALEN_KOSINUS_MIN
+        if mit_vorzeichen
+        else np.abs(kosinus) >= NORMALEN_KOSINUS_MIN
+    )
+    return facetten[gilt]
 
 
 def _randmass(rand: FacetBasis) -> tuple[np.ndarray, np.ndarray, float, np.ndarray]:
