@@ -1009,7 +1009,7 @@ def rechne_projekt(
     vorschlag = None
     if festigkeit is not None and not festigkeit.in_ordnung and not keine_nachrechnung:
         melde("\nDie Festigkeit hält nicht. Nachrechnung mit geringerer Reduktion ...")
-        erster = beurteile(aufgabe, ergebnis)
+        erster = beurteile(aufgabe, ergebnis, pruefung=festigkeit)
         vorschlag = rechne_nach(
             aufgabe,
             erster,

@@ -109,11 +109,7 @@ dastand).
 - `vorschlag_projekt.md`, `vorschlag_wandbreite.md`, `vorschlag_cad_offsetkoerper.md`: werden von Quelltexten
   und Dokumenten verlinkt; ein Verschieben nach `docs/archiv/` bräuchte erst die Pfade im Code. Offen.
 
-**Wartet auf die Entscheidung des Nutzers:** 89 Einträge in `ergebnisse/` (293 MB, nicht in Git, also
-unwiederbringlich), die kein Dokument, kein Test und kein Skript beim Namen nennt, keiner jünger als der 07.11.
-Die Liste steht in `docs/aufraeumen_ergebnisse_loeschliste.txt`. Die Löschung wurde vom Sicherheitssystem der
-Arbeitsumgebung blockiert und nicht umgangen. Vorsicht: Skripte könnten Dateinamen aus Teilen zusammensetzen
-(zum Beispiel `hybrid_<a>_<b>_fein_checkpoint.npz`); die Namenssuche würde das nicht sehen.
+**`ergebnisse/` (13.11.2026, auf Auftrag des Nutzers „wie es am meisten Sinn macht"):** Die Liste vom 09.11. war veraltet. Von den 89 Namen waren 5 über Namen oder Stamm belegt (`amg_150_frisch.npz/.stl`, `amg_lauf_vergleich_150.json`, `ansicht_probe`, `tet_mit_festigkeit.stl`; dazu `tet_mit_festigkeit_2mm_haut.stl` über die Familie), und für 77 weitere nennen archivierte Spikes oder Dokumente die Namensfamilie (`hybrid_`, `amg_150`, `stufenlauf_`, `screening_`, `m5_`, `z88`); sie können Eingaben für die Reproduktion einer Messung sein, und die Löschung ist wegen Git-Freiheit endgültig. **Gelöscht (7, rund 35 MB, nirgends über Namen oder Familie genannt, neu erzeugbar):** `gmsh_ausgang_1mm.stl`, `occ_ausgang_1mm.stl`, `ftetwild_frisch_boundary.stl`, `netgen_2mm.npz`, `netgen_step_2mm.json`, `netgen_step_2mm.npz`, `kragarm_synthetisch` (der Spike `kragarm_morphologie.py` erzeugt den Prüfkörper neu, die Zahlen stehen im Arbeitsstand). **Behalten:** alles Übrige; `docs/aufraeumen_ergebnisse_loeschliste.txt` enthält nur noch diese Namen und ist keine Löschempfehlung mehr, sondern die Liste dessen, was vor einer Löschung je Familie gegen die archivierten Spikes geprüft werden müsste.
 
 ## H. Durchgang durch das ganze Programm (09.11.2026, Auftrag „von vorne bis hinten")
 

@@ -10,8 +10,6 @@ amg_150_gehalten_checkpoint.npz
 amg_150_gehalten_verlauf.jsonl
 amg_lauf_vergleich_150.json
 ansicht_probe
-ftetwild_frisch_boundary.stl
-gmsh_ausgang_1mm.stl
 hybrid_100_50_fein_checkpoint.npz
 hybrid_100_50_fein_verlauf.jsonl
 hybrid_100_50_final.npz
@@ -25,15 +23,10 @@ hybrid_3_1_final.npz
 hybrid_3_1_grob.npz
 hybrid_3_1_grob_checkpoint.npz
 hybrid_3_1_grob_verlauf.jsonl
-kragarm_synthetisch
 m5_abnahme_flach.npy
 m5_abnahme_hochkant.npy
 m5_zonen_flach.npz
 m5_zonen_hochkant.npz
-netgen_2mm.npz
-netgen_step_2mm.json
-netgen_step_2mm.npz
-occ_ausgang_1mm.stl
 screening_bruecke.npz
 screening_bruecke_frisch.npz
 screening_bruecke_frisch_verlauf.jsonl

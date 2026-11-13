@@ -527,17 +527,25 @@ def nachgiebigkeit_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "aut
     return gesamt
 
 
-def beurteile(aufgabe: Aufgabe, ergebnis: Any) -> Durchlauf:
+def beurteile(aufgabe: Aufgabe, ergebnis: Any, pruefung: Any = None) -> Durchlauf:
     """Einen fertigen Lauf nachweisen und bewerten.
 
     Beide Groessen kommen hier zusammen, weil beide Ausloeser der
     Nachrechnung sind: der Nachweis am binarisierten Ergebnis und der
     Bedingungswert aus der Schleife. Wurde ohne Festigkeitsbedingung
     gerechnet, ist `ergebnis.festigkeit` leer und `g_max` bleibt `None`.
+
+    Args:
+        pruefung: Eine schon gerechnete `Festigkeitspruefung` desselben Ergebnisses. Der erste
+            Durchlauf der Nachrechnung ist das **gelieferte** Bauteil; seine Pruefung ist die mit
+            der Schwelle des exportierten Netzes (`projekt`). Ohne Angabe wird mit dem Vorgabewert
+            der Schwelle (0,5) geprueft -- so bewerten die weiteren Durchlaeufe, bei denen die
+            Netzschwelle noch nicht feststeht, alle gleich.
     """
     from strukturoptimierer.strength.pruefung import pruefe_festigkeit
 
-    pruefung = pruefe_festigkeit(aufgabe, ergebnis.dichte)
+    if pruefung is None:
+        pruefung = pruefe_festigkeit(aufgabe, ergebnis.dichte)
     werte = [float(w.wert) for w in ergebnis.festigkeit]
     g_max = max(werte) if werte else None
     return Durchlauf(

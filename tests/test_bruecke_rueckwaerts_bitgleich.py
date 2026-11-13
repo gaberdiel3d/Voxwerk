@@ -1,4 +1,11 @@
-"""Der Rückwärtsweg der Brücke bleibt bitgleich, auch gestapelt.
+"""Der Rückwärtsweg der Brücke gegen die eingefrorene Referenz: vorwärts bitgleich, rückwärts nahe.
+
+Seit 13.11.2026 bündelt der Rückwärtsweg die Gewichte je Verschiebung (siehe
+`test_bruecke_rueckwaerts_buendeln.py`). Die Summationsreihenfolge ändert sich; rückwärts gilt
+deshalb `_nahe` (1e-11 relativ) statt `_gleich`. Unten stehen die Tests der Stufe vom 03.11.2026
+mit ihrer Bedingung "bitgleich", soweit sie noch gilt.
+
+Alte Fassung des Kopfs:
 
 Am 03.11.2026 wurde `Ueberhangfilter._bruecken_rueckwaerts` auf die im Spike
 `spikes/bruecke_buendeln.py` gemessene Fassung D umgestellt: dieselbe
@@ -211,6 +218,14 @@ def _gleich(a: Sequence[np.ndarray], b: Sequence[np.ndarray]) -> bool:
     return len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b, strict=True))
 
 
+def _nahe(a: Sequence[np.ndarray], b: Sequence[np.ndarray]) -> bool:
+    """Gleich bis auf die Summationsreihenfolge des gebuendelten Rueckwaertswegs (13.11.2026)."""
+    return len(a) == len(b) and all(
+        np.allclose(x, y, rtol=1e-11, atol=1e-12 * max(1.0, float(np.max(np.abs(y), initial=0.0))))
+        for x, y in zip(a, b, strict=True)
+    )
+
+
 # --------------------------------------------------------------------------- #
 # (a) backward_many gegen die Referenz
 # --------------------------------------------------------------------------- #
@@ -229,7 +244,7 @@ class TestBackwardManyBitgleichZurReferenz:
             assert np.array_equal(neu.forward(x), alt.forward(x)), name
             ergebnis_neu = neu.backward_many(x, gs)
             ergebnis_alt = alt.backward_many(x, gs)
-            assert _gleich(ergebnis_neu, ergebnis_alt), f"{fall}, {name}"
+            assert _nahe(ergebnis_neu, ergebnis_alt), f"{fall}, {name}"
 
     def test_die_faelle_haben_wirklich_bruecken(self):
         """Sonst prüfte (a) nur den Weg ohne Brückenterm."""
@@ -250,7 +265,7 @@ class TestBackwardManyBitgleichZurReferenz:
             rng = np.random.default_rng(7)
             x = rng.uniform(0.2, 0.9, neu.n_aktiv)
             gs = [rng.standard_normal(neu.n_aktiv) for _ in range(3)]
-            assert _gleich(neu.backward_many(x, gs), alt.backward_many(x, gs)), p
+            assert _nahe(neu.backward_many(x, gs), alt.backward_many(x, gs)), p
 
 
 # --------------------------------------------------------------------------- #
@@ -305,8 +320,8 @@ class TestZurueckschreibenInNachX:
                 nach_traeger,
                 nach_x_vorher,
             )
-            assert _gleich(neu[0], alt[0]), f"Rückgabe, Schicht {schicht}"
-            assert _gleich(neu[1], alt[1]), f"nach_x, Schicht {schicht}"
+            assert _nahe(neu[0], alt[0]), f"Rückgabe, Schicht {schicht}"
+            assert _nahe(neu[1], alt[1]), f"nach_x, Schicht {schicht}"
             andere = np.arange(form[0]) != schicht
             for vorher, nachher in zip(nach_x_vorher, neu[1], strict=True):
                 assert np.array_equal(vorher[andere], nachher[andere])
@@ -378,8 +393,8 @@ class TestZurueckschreibenInNachX:
         alt = _direkt(
             filt, _bruecken_rueckwaerts_referenz, schicht, feld, lauf, nach_traeger, nach_x_vorher
         )
-        assert _gleich(neu[0], alt[0])
-        assert _gleich(neu[1], alt[1])
+        assert _nahe(neu[0], alt[0])
+        assert _nahe(neu[1], alt[1])
 
 
 class TestNormierterAnteil:

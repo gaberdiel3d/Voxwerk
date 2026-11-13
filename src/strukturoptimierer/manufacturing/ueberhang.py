@@ -289,6 +289,21 @@ def _produkt_zurueck_dazu(
         ziel[..., y_v, x_v] += faktor[..., y, x] * gewicht[y, x]
 
 
+def _gewicht_dazu(
+    gewichte: dict[tuple[int, int], np.ndarray], schluessel: tuple[int, int], wert: np.ndarray
+) -> None:
+    """Summiert ein Gewichtsfeld unter seiner Verschiebung in das Woerterbuch.
+
+    `wert` ist ein frisch gerechnetes Feld dieses Aufrufs; das erste wird ohne Kopie abgelegt und
+    spaeter an Ort und Stelle weitergesummiert.
+    """
+    vorhanden = gewichte.get(schluessel)
+    if vorhanden is None:
+        gewichte[schluessel] = wert
+    else:
+        vorhanden += wert
+
+
 def unerreichbare_elemente(
     gitter: Gitter, im_koerper: np.ndarray, winkel_grad: float
 ) -> np.ndarray:
@@ -1023,33 +1038,25 @@ class Ueberhangfilter(Entwurfsstufe):
         Festigkeitsbedingung geht dreimal rueckwaerts durch die Kette und
         rechnete das bisher dreimal.
 
-        **Gestapelt, weil die Felder klein sind** (seit 03.11.2026). Eine
-        Schicht hat bei 1 mm nur 4.131 Zellen; dort zaehlt der feste Aufwand
-        je NumPy-Aufruf mehr als die Rechnung. Deshalb laufen gemeinsam:
-        die Terme eines Paares (Division, Quadratkette fuer `u^P` und
-        `u^(P-1)` einmal, siehe `_normierung` und `_hoch_mehrere`) und die
-        Adjungierten als Achse 0 (`faktor` und das Zurueckstreuen je Term
-        einmal statt je Adjungierter, nur auf dem Ausschnitt). Die Ziele
-        `nach_x[schicht]` werden dafuer in einen Stapel kopiert und am Ende
-        zurueckgeschrieben. Gemessen am 1-mm-Zustand (Spike
-        `bruecke_buendeln`, Fassung D): Brueckenzeit je `backward_many` mit
-        drei Adjungierten 9,29 s -> 6,62 s.
+        **Gewichte je Verschiebung gebuendelt** (seit 13.11.2026). Je Ankerpaar
+        haengt nur `nach_traeger * vor` von der Adjungierten ab; Kandidat,
+        Normierung und die Gewichte `(t_i/M)^(P-1)` sind fuer alle Adjungierten
+        gleich. Weil `Summe_k verschiebe_v(m * W_k) = verschiebe_v(m * Summe_k W_k)`
+        gilt (das Zurueckstreuen ist linear), werden die Gewichte aller Paare
+        je Verschiebung `(sy, sx)` und Ziel (`nach_anker`, `nach_x`) vorweg
+        summiert; danach kostet jede Adjungierte, alle zusammen als Achse 0, nur
+        noch eine Multiplikation und ein Zurueckstreuen je Verschiebung. Gemessen
+        im Spike `bruecke_buendeln` (Fassung A): etwa 2,3 s von 27 s je Iteration
+        bei 1 mm; vorher (Fassung D, 03.11.2026) 9,29 s -> 6,62 s Brueckenzeit je
+        `backward_many` durch Stapeln von Termen und Adjungierten.
 
-        **Bitgleich zum Stand davor, und das ist die Bedingung.** Gestapelt
-        wird nur, was elementweise unabhaengig ist (Multiplikation, Division,
-        Betrag, exaktes Maximum). Die Summe der `u^P` und die Additionen in
-        die Ziele laufen je Element in derselben Reihenfolge wie vorher. Nicht
-        bitgleich und deshalb verworfen: `u^P` als `u^(P-1) * u` und das
-        Buendeln der Gewichte ueber Paare (andere Rundung bzw. andere
-        Summationsreihenfolge). Geprueft gegen eine eingefrorene Kopie der
-        alten Fassung in `tests/test_bruecke_rueckwaerts_bitgleich.py`.
-
-        **Die Klammerung bleibt, wie sie war.** `a * b * c` ist `(a * b) * c`;
-        wer den gemeinsamen Teil zu `b * c` zusammenfasst und dann
-        `a * (b * c)` rechnet, bekommt eine andere letzte Stelle. Deshalb
-        steht `nach_traeger * vor` zuerst und wird erst danach mit der
-        gemeinsamen Potenz multipliziert. So bleibt das Ergebnis je Vektor
-        bitgleich zum Stand davor.
+        **Nicht mehr bitgleich, und das ist beschlossen** (Nutzer, 13.11.2026).
+        Die Summe ueber die Paare laeuft in anderer Reihenfolge als vorher; das
+        Ergebnis weicht um etwa 1e-15 relativ von der eingefrorenen Referenz in
+        `tests/test_bruecke_rueckwaerts_bitgleich.py` ab und wird dort mit
+        Toleranz verglichen (`tests/test_bruecke_rueckwaerts_buendeln.py`). Der
+        Vorwaertsweg bleibt bitgleich. Die Elementrechnung je Paar (Division,
+        Quadratkette fuer `u^P` und `u^(P-1)`, siehe `_normierung`) ist dieselbe.
 
         Die Kandidaten werden neu gerechnet statt gespeichert -- bei vier
         Richtungen und (L/h)^2 Paaren waeren das Hunderte Felder je Schicht.
@@ -1077,8 +1084,11 @@ class Ueberhangfilter(Entwurfsstufe):
         nach_gross_xi = nach_traeger * gemeinsam_gross * vor
         nt_vor = nach_traeger * vor
 
-        nach_anker = np.zeros_like(nach_traeger)
-        ziel_x = np.stack([nach_x[schicht] for nach_x in nach_x_liste])
+        # Gewichte je Verschiebung, getrennt nach Ziel. Gleiche Verschiebung aus
+        # verschiedenen Richtungen (nur v = 0 der Spanne) faellt zusammen -- auch das
+        # ist exakt, weil die Verschiebung dieselbe ist.
+        gewichte_anker: dict[tuple[int, int], np.ndarray] = {}
+        gewichte_x: dict[tuple[int, int], np.ndarray] = {}
         # Derselbe Vorrat wie vorwaerts -- hier wiegt er noch schwerer,
         # weil die Rueckwaertsrechnung jeden Term ein zweites Mal
         # braucht und bisher jede Verschiebung dreimal rechnete: einmal
@@ -1103,13 +1113,21 @@ class Ueberhangfilter(Entwurfsstufe):
                 if gewichte is None:
                     continue  # alle Terme null: vor_k ist null, es kaemen nur Nullen dazu
 
-                # --- und nur das hier haengt an der Adjungierten (Achse 0)
-                faktor = nt_vor * gemeinsam_k * p / k.q * vor_k
+                c = gemeinsam_k * (p / k.q) * vor_k
                 # Reihenfolge wie `k.terme`: Anker -a, Anker b, Spanne.
                 versaetze = (-a, b, *range(-(a - 1), b))
-                ziele = (nach_anker, nach_anker, *(ziel_x,) * (a + b - 1))
+                ziele = (gewichte_anker, gewichte_anker, *(gewichte_x,) * (a + b - 1))
                 for gewicht, versatz, ziel in zip(gewichte, versaetze, ziele, strict=True):
-                    _produkt_zurueck_dazu(ziel, faktor, gewicht, versatz * dy, versatz * dx)
+                    _gewicht_dazu(ziel, (versatz * dy, versatz * dx), c * gewicht)
+
+        # --- und nur das hier haengt an den Adjungierten (Achse 0): je Verschiebung
+        # einmal multiplizieren und zurueckstreuen.
+        nach_anker = np.zeros_like(nach_traeger)
+        ziel_x = np.stack([nach_x[schicht] for nach_x in nach_x_liste])
+        for (sy, sx), gewicht in gewichte_anker.items():
+            _produkt_zurueck_dazu(nach_anker, nt_vor, gewicht, sy, sx)
+        for (sy, sx), gewicht in gewichte_x.items():
+            _produkt_zurueck_dazu(ziel_x, nt_vor, gewicht, sy, sx)
 
         # Anker = smin(rho, Stuetz), nur die leeren Elemente gesetzt. An einem
         # **leeren** Element ist der Anker die feste Null, der Weg endet dort.

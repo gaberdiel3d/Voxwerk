@@ -5396,7 +5396,7 @@ Schichten; die frühere Schätzung „gut 400 MB" galt für das Bündeln über a
 ### Offen / Haken
 
 - Nicht bitgleich (≈1e-15 relativ); der Docstring von `_bruecken_rueckwaerts` fordert Bitgleichheit → Entscheidung
-  des Nutzers.
+  des Nutzers. **Erledigt 13.11.2026:** Der Nutzer hat die Entscheidung freigegeben („wie es am meisten Sinn macht"), das Bündeln steht im Produkt (Abschnitt „Offene Punkte nach der Prüfung des Kimi-Funds" am Ende).
 - Profil der verbleibenden 5,8 s (B) nicht gemessen (Teil e des Spikes vorbereitet, `--teile profil`).
 - Gewinn je Iteration geschätzt aus den Zahlen oben: 2,3 s (A) bzw. 3,3 s (B) von etwa 27 s.
 - Wiederholung der Zeitmessung bei ruhigem Rechner.
@@ -9635,3 +9635,40 @@ Vereinigung der Randfacetten, Druck über die Vereinigung der Dreiecke; Erreichb
 zählen alle Auswahlen; im 3D-Fenster der Knopf „Kraft mehrfach". Tests: `tests/test_kraft_mehrere_flaechen.py` (33) und
 `tests/test_ui_kraft_mehrere.py` (10). *[A]:* Auf dem Voxelgitter ist „gleich je Knoten" nur näherungsweise proportional zur Fläche (Rand-
 und Eckknoten); der Netzweg ist exakt. Nicht gebaut: starre Kopplung (Verteilung nach Steifigkeit), Pfeil je Stelle im Bild.
+
+
+## Offene Punkte nach der Prüfung des Kimi-Funds (13.11.2026)
+
+Auftrag des Nutzers: „mache die 4 Punkte wie es am meisten Sinn macht". Die vier Punkte waren der Brücken-Rückwärtsweg (nicht bitgleich),
+der Widerspruch bei der Festigkeitsschwelle, der Konvergenzabbruch und die Einträge in `ergebnisse/`.
+
+**1. Brücken-Rückwärtsweg gebündelt, nicht mehr bitgleich.** `Ueberhangfilter._bruecken_rueckwaerts` summiert die Gewichte aller Ankerpaare
+je Verschiebung `(sy, sx)` und Ziel vorweg (`_gewicht_dazu`); je Adjungierte bleibt eine Multiplikation und ein Zurückstreuen je
+Verschiebung. Die Elementrechnung je Paar (`_normierung`, geteilte Quadratkette) ist unverändert. Das ist die Fassung A des Spikes
+`spikes/bruecke_buendeln.py`. **Gemessen** (Test 1, 1 mm, 318.087 Elemente, Produktpfad mit Festigkeit und b1n, 7 Iterationen, je zwei
+Läufe im Wechsel, Mittel der Iterationen 2 bis 7): alt 23,81 und 23,89 s, neu 21,59 und 23,06 s je Iteration, also **23,85 → 22,33 s
+(−1,5 s, −6,4 %)**; das Ergebnis (Nachgiebigkeit 5,874295) ist in allen vier Läufen gleich. Der Spike hatte 2,3 s geschätzt; die Streuung
+der neuen Läufe (1,5 s) ist so groß wie der Unterschied, die Zahl ist also grob. *[A]:* nur die ersten 7 Iterationen gemessen; in der späten
+Phase (andere Brückenkandidaten) und bei 0,8 mm nicht. Tests: `tests/test_bruecke_rueckwaerts_buendeln.py` (Zahl der Streuungen je Schicht
+durch die Verschiebungen begrenzt, vorher 2952 gegen höchstens 567; Abstand zur eingefrorenen Referenz unter 1e-12 relativ bei fünf Fällen,
+anderen Strafexponenten und mehreren Adjungierten). Die Tests der Referenz (`test_bruecke_rueckwaerts_bitgleich.py`) vergleichen den
+Rückwärtsweg jetzt mit Toleranz (`_nahe`, 1e-11); der Vorwärtsweg bleibt bitgleich. Der Docstring der Methode sagt das und nennt die Entscheidung.
+
+**2. Festigkeitsschwelle.** `projekt.py` prüfte das gelieferte Bauteil mit `fertig.schwelle`, `beurteile()` dann mit dem Vorgabewert 0,5. Hielt es
+bei der Netzschwelle nicht, bei 0,5 aber doch, meldete das Programm „Die Festigkeit hält nicht", und der erste Nachrechnungs-Durchlauf (bewertet
+bei 0,5) hielt (`GRUND_ERSTER_HAELT`). Jetzt übernimmt `beurteile(aufgabe, ergebnis, pruefung=festigkeit)` die schon gerechnete Prüfung: der erste
+Durchlauf ist das gelieferte Bauteil, und es entfällt eine Lösung je Lastfall und Stufe. Die weiteren Durchläufe der Nachrechnung bewerten weiter
+mit 0,5, weil ihre Netzschwelle erst nach der Nachbearbeitung feststünde. Tests: `TestBeurteileMitSchonGerechneterPruefung` in
+`tests/test_nachrechnung.py`. *[A]:* Wie oft die beiden Schwellen im Betrieb auseinanderliegen, ist nicht gemessen.
+
+**3. Konvergenzabbruch.** Nicht gebaut: seit 29.10.2026 auf Entscheidung des Nutzers entfernt (fester Iterationsbereich, vorhersagbare Laufzeit).
+Das Protokoll des 1-mm-Laufs (siehe oben) hätte 2 bis 19 % der Iterationen gespart; bei Bedarf liegt die Auswertung im Eintrag vom 12.11.2026.
+
+**4. `ergebnisse/`.** Die Liste vom 09.11. (89 Namen) war veraltet: 5 waren über Namen oder Stamm belegt (`amg_150_frisch.npz` und `.stl` nennen
+`spikes/archiv/kernauslastung.py` und `spikes/bruecke_buendeln.py`, `ansicht_probe` ist oben zitiert, `tet_mit_festigkeit.stl`,
+`amg_lauf_vergleich_150.json`), für 77 weitere nennt ein archivierter Spike oder ein Dokument die Namensfamilie. **Gelöscht wurden 7 Einträge**
+(rund 35 MB), die über Namen und Familie nirgends vorkommen und neu erzeugbar sind: `gmsh_ausgang_1mm.stl`, `occ_ausgang_1mm.stl`,
+`ftetwild_frisch_boundary.stl`, `netgen_2mm.npz`, `netgen_step_2mm.json`, `netgen_step_2mm.npz`, `kragarm_synthetisch` (der Spike
+`kragarm_morphologie.py` erzeugt den Prüfkörper, die Zahlen stehen im Arbeitsstand). `ergebnisse/` hat danach 108 Einträge. `docs/aufraeumliste.md`
+und `docs/aufraeumen_ergebnisse_loeschliste.txt` sind angepasst. *[A]:* Die Namenssuche sieht zusammengesetzte Namen nicht; deshalb wurde nur gelöscht,
+was auch die Familiensuche nicht fand.

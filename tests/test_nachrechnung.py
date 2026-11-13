@@ -597,3 +597,55 @@ class TestDieWarnung:
         )
         assert vorschlag.empfohlen is None
         assert vorschlag.warnungen == ()
+
+
+class TestBeurteileMitSchonGerechneterPruefung:
+    """Durchsicht 12./13.11.2026: `projekt` prüft das gelieferte Ergebnis mit der Schwelle des
+    exportierten Netzes (`fertig.schwelle`) und ruft danach `beurteile` auf, das mit dem
+    Vorgabewert 0,5 noch einmal prüfte. Hielt das Teil bei der Netzschwelle nicht, bei 0,5 aber
+    doch, meldete das Programm "Die Festigkeit hält nicht" und rechnete dann einen ersten
+    Durchlauf, der hielt. Der erste Durchlauf soll das gelieferte Bauteil sein: dieselbe Prüfung,
+    ohne zweite Lösung."""
+
+    def _lauf(self):
+        from strukturoptimierer.optimize import Konstanten
+        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+
+        a = kragarm(nelx=8, nely=5, nelz=3, d_min=1.5, last_N=100.0)
+        with alte_mindestdicke_regel():
+            lauf = fuehre_lauf_aus(a, konstanten=Konstanten(max_iterationen=30), verfahren="direkt")
+        return a, lauf
+
+    def test_die_uebergebene_pruefung_wird_benutzt_und_nicht_neu_gerechnet(self, monkeypatch):
+        from strukturoptimierer.optimize.nachrechnung import beurteile
+        from strukturoptimierer.strength import pruefe_festigkeit
+
+        a, lauf = self._lauf()
+        pruefung = pruefe_festigkeit(a, lauf.ergebnis.dichte, schwelle=0.4)
+
+        def verboten(*args, **kwargs):
+            raise AssertionError("Es wurde noch einmal geprüft.")
+
+        monkeypatch.setattr("strukturoptimierer.strength.pruefung.pruefe_festigkeit", verboten)
+        d = beurteile(a, lauf.ergebnis, pruefung=pruefung)
+        assert d.pruefung is pruefung
+        assert d.auslastung == pruefung.auslastung()
+
+    def test_ohne_uebergabe_gilt_weiter_der_vorgabewert(self):
+        from strukturoptimierer.optimize.nachrechnung import beurteile
+        from strukturoptimierer.strength import pruefe_festigkeit
+
+        a, lauf = self._lauf()
+        d = beurteile(a, lauf.ergebnis)
+        assert d.auslastung == pytest.approx(
+            pruefe_festigkeit(a, lauf.ergebnis.dichte).auslastung()
+        )
+
+    def test_die_uebergebene_pruefung_bestimmt_auslastung_und_verhaeltnis(self):
+        from strukturoptimierer.optimize.nachrechnung import beurteile, verhaeltnis
+        from strukturoptimierer.strength import pruefe_festigkeit
+
+        a, lauf = self._lauf()
+        pruefung = pruefe_festigkeit(a, lauf.ergebnis.dichte, schwelle=0.3)
+        d = beurteile(a, lauf.ergebnis, pruefung=pruefung)
+        assert d.r == pytest.approx(verhaeltnis(pruefung))
