@@ -9745,3 +9745,19 @@ Optimierung dadurch verzerrt wird (Vergleich mit einem Lauf ohne die Volumenlast
 Design-dependent loading). Die Ableitung bekommt einen Zusatz: `dc/dρ_e = −p ρ_e^(p−1) u_eᵀ K_e u_e + 2 f_eᵀ u_e`. Leere Knoten tragen dann keine
 Last, und die Näherungswarnung entfällt. Billigere Zwischenlösung: nur die Auswertung (binarisiertes Modell, Festigkeitsprüfung) auf Knoten mit
 Material beschränken; sie behebt (1), nicht (2).
+
+## Dichteabhängige Volumenlasten (13.11.2026)
+
+Auf den Befund oben („feste Volumenlast beherrscht die Nachgiebigkeit") hin umgesetzt, was physikalisch richtig ist: `f(ρ) = f_fest + V ρ`
+(`Lastfall.volumenlast`, `einleitung_N`, `kraft_bei`; `fem/lasten.py`: `schwerkraft_elementlasten`, `fliehkraft_elementlasten`,
+`volumenlast_matrix`). Ableitungen: Nachgiebigkeit `+2 (Vᵀu)`, Festigkeit `−(Vᵀλ)`. **Gradiententests** gegen Differenzenquotienten (1e-5) für beide
+und durch die ganze Kette mit Filter und Projektion (`tests/test_volumenlast_dichte.py`, 15). Festigkeitsprüfung und Spannungsbild rechnen mit der Last
+des tragenden Materials. Die Näherungswarnungen im Bericht entfallen; Konzept angepasst. `python -m pytest`: 3947 bestanden, 1 übersprungen.
+
+**Gemessen** am Beispiel `x_achse_lastarten.yaml` (1,33 mm, 150 Iterationen, 50 %), alt gegen neu:
+- Nachgiebigkeit binarisiertes Voxelmodell gegen Netz: 25.205 → 7,6 N·mm (Faktor 3300) gegen **2,19 → 2,26 N·mm (+2,8 %)**.
+- Masse: Ziel getroffen (+0,04 %). Der Hinweis „Lauf pendelt noch" (6,2 %) steht nicht mehr im Bericht.
+- Nachgiebigkeit gegenüber dem vollen Entwurfsraum jetzt 4,81 → 2,24 N·mm: das leichtere Teil trägt weniger Fliehkraft, also ist es steifer relativ zur
+  Last; vorher war die Zahl durch die feste Last unbrauchbar. Das ist die erwartete Richtung, nicht gesondert geprüft.
+- **Weiter beanstandet:** 3 lose Teile und 3,03 % zu dünne Fläche (277 Stellen). Das hängt nicht an der Volumenlast; bei diesem Bauteil und 50 % wohl
+  zu viel Reduktion (bei `x_achse_test.yaml` genügten 35 %). *[A]:* nicht für diese Konfiguration geprüft.
