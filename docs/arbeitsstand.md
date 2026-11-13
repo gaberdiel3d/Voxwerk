@@ -9767,3 +9767,22 @@ die Angaben „bei 50 %" in den Einträgen zu diesem Beispiel sind falsch. Ein w
 3 lose Teile, 3,03 % zu dünn). Die losen Teile und die dünnen Stellen bei der Lastarten-Variante haben also **nicht** mit zu hoher Reduktion zu tun; die
 Ursache ist offen (Federlager rechts, Druck auf die Stirnseite und die Schutzzonen um sieben Bohrungen sind die Unterschiede zu `x_achse_test.yaml`).
 Die Aussage „zu viel Reduktion" oben gilt nicht. Auslastung am Netz 0,039 gegen 0,033 im Voxelmodell (+17 %, Netzvorschrift nicht geeicht).
+
+## Eingrenzung der losen Teile beim Lastarten-Beispiel (14.11.2026)
+
+Je ein Lauf (35 %, 1,33 mm, 150 Iterationen, ohne Netznachweis) mit Teilen der Lasten von `x_achse_lastarten.yaml`:
+
+| Variante | Lastfälle | Lager | lose Teile | zu dünn |
+|---|---|---|---|---|
+| alle Lasten | 1 (Druck + Fliehkraft), 2 (Moment) | links fest, rechts Feder | **3** | 3,03 % |
+| A: ohne Fliehkraft | 1 (Druck), 2 (Moment) | Feder | **2** | 0,98 % |
+| B: Feder durch festes Lager ersetzt | 1, 2 | beide fest | 0 | 3,43 % |
+| C: nur Moment | 1 | Feder | 0 | 0,21 % |
+| D: nur Druck + Fliehkraft | 1 | Feder | 0 | 0,09 % |
+| E: nur Moment | 1 | beide fest | 0 | 0,10 % |
+
+Lose Teile treten nur auf, wenn **zwei Lastfälle und das Federlager** zusammenkommen; jede Verkleinerung (ein Lastfall, oder festes Lager) beseitigt sie. Die
+Vermutung „Feder + Moment" ist durch C widerlegt. Ein Mechanismus ist nicht belegt; es ist je Variante nur ein Lauf, ein Zufallsbefund ist nicht ausgeschlossen.
+Die dünnen Stellen sind bei den Einzellastfällen klein (0,09 bis 0,21 %) und bei zwei Lastfällen groß (1 bis 3,4 %). *[A]:* Die Optimierung hat keine
+Zusammenhangsbedingung (nur die Prüfung nachher); lose Teile sind ein bekanntes mögliches Ergebnis (`strength/zusammenhang.py` schließt sie vor dem Lösen aus).
+Nicht untersucht: ob eine Zusammenhangsbedingung in der Optimierung oder ein Hinweis in der Oberfläche nötig ist.
