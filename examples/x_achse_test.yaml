@@ -19,7 +19,7 @@ druck:
 material: pla_basic
 voxelgroesse_mm: 1.33
 ziel:
-  gewichtsreduktion: {prozent: 50}
+  gewichtsreduktion: {prozent: 35}
 lager:
   - name: lager_aussen
     auswahl:

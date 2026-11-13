@@ -9701,3 +9701,29 @@ größten. Eine Messung steht aus (Regel: ohne Vorher-Nachher-Zahl keine Aussage
 „kraft auf zwei Flaechen") fiel zunächst durch: Die Voxel verteilen gleich je Knoten, das Netz nach Fläche; bei zwei ungleichen Flächen (1200 und
 200 mm²) weicht das Moment um 24,1 von 187 N·mm ab. Das ist die oben genannte Näherung, nicht ein Fehler der Lösung; die Testgrenze ist auf 8 %
 der Bezugsgröße gesetzt und der Messwert im Test vermerkt. Eine Gewichtung der Knoten nach ihrer Einflussfläche würde die Abweichung beseitigen (nicht gebaut).
+
+
+## Beispiel „x achse test": Volumenlasten und die Lasteinleitungszone (13.11.2026)
+
+Bauteil des Nutzers (`examples/x achse test.step`, 200 × 20 × 25 mm; Lager in zwei 5-mm-Bohrungen, fünf 4-mm-Lastbohrungen). Zwei Konfigurationen:
+`examples/x_achse_test.yaml` (drei Lastfälle: Kraft auf zwei Bohrungen, Torsion, schräge Kraft auf zwei Bohrungen) und `examples/x_achse_lastarten.yaml`
+(Federlager rechts, Druck auf die Stirnseite plus Fliehkraft in Lastfall 1, reines Moment auf zwei Bohrungen in Lastfall 2).
+
+**Fund: Volumenlasten machten das ganze Bauteil zur Lasteinleitungszone.** Zone, Lastschutz vor dem Überhangfilter und die Prüfung der Lastknoten
+nahmen alle Knoten mit Kraft ungleich null. Fliehkraft und Schwerkraft treffen jeden Knoten; der Lauf brach mit „kein Element bewertbar" ab. Die
+Gesamtanalyse vom selben Tag hatte keinen ganzen Lauf mit Volumenlast gerechnet. Behoben: `Lastfall.einleitung_N` und `angriffsknoten`; der Aufbau
+führt die Last an Auswahlen getrennt mit, und Zone, Lastschutz und Knotenprüfung nehmen nur diese. Tests: `tests/test_volumenlast_zone.py` (10).
+Weitere Korrekturen: `packe_projekt` schrieb bei einer Liste in `auswahl` (mehrere Auswahlen) einen Fehler (fehlte beim Mehrfach-Umbau); der
+Netznachweis meldet die Auslastung je Lastfall statt der laufenden Höchsten.
+
+**Gemessen** (1,33 mm Voxelkante, 150 Iterationen, ohne Nachrechnung):
+- `x_achse_test.yaml` bei 50 % Reduktion: 4 lose Teile, 2,58 % zu dünn. Bei 35 %: keine losen Teile, 0,45 % zu dünn (66 Stellen), Festigkeit und
+  Netznachweis bestanden (Auslastung am Netz unter 0,03).
+- `x_achse_lastarten.yaml` bei 50 %: läuft durch, **beanstandet** (2 lose Teile, 1,57 % zu dünn), der Lauf pendelt noch (Nachgiebigkeit schwankt
+  über 20 Iterationen um 6,2 %). Die Nachgiebigkeit des binarisierten Voxelmodells (25.205 N·mm) liegt um den Faktor rund 3300 über der am Netz
+  (7,6 N·mm) und rund 140-fach über dem grauen Entwurf (180 N·mm). *[A]:* Ursache vermutlich die losen Teile (Last auf abgetrenntem Material
+  ergibt im Voxelmodell eine riesige Verschiebung); **nicht geprüft**, ebenso nicht, ob die Fliehkraft am Netz und im Voxelmodell gleich wirkt.
+  Das ist der nächste Schritt, bevor dem Lauf zu trauen ist.
+
+**Nicht geprüft:** dass die „dünnen Stellen" bei 35 % echte dünne Wände sind (der Bericht nennt als dünnstes Merkmal 10 mm; Vermutung: Spitzen an
+Stegverbindungen); Zeitgewinn durch das Teilen der Lastfälle (nicht gemessen).

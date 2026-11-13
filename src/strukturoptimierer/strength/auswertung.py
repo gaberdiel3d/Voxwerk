@@ -110,9 +110,8 @@ def lasteinleitungszone_der_aufgabe(aufgabe: Any, lagen: int = NACHBARLAGEN) -> 
     """
     mengen = [np.unique(np.asarray(aufgabe.gestuetzte_dofs, dtype=np.int64) // 3)]
     for lastfall in aufgabe.lastfaelle:
-        getroffen = np.flatnonzero(np.asarray(lastfall.kraft_N) != 0.0)
-        if getroffen.size:
-            mengen.append(np.unique(getroffen // 3))
+        if lastfall.angriffsknoten.size:
+            mengen.append(lastfall.angriffsknoten)
     return lasteinleitungszone(aufgabe.gitter, mengen, lagen=lagen)
 
 

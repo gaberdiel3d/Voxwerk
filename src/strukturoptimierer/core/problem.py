@@ -305,6 +305,11 @@ class Lastfall:
     nummer: int
     kraft_N: np.ndarray
     gewicht: float = 1.0
+    einleitung_N: np.ndarray | None = None
+    """Nur die Lasten an Auswahlen (ohne Volumenlasten wie Fliehkraft und Schwerkraft).
+
+    Daraus folgen die Angriffsknoten (Lasteinleitungszone, Lastschutz). Ohne Angabe gelten alle
+    Knoten mit Kraft. Eine Volumenlast trifft jeden Knoten und gehört nicht in die Zone."""
 
     def __post_init__(self) -> None:
         if not isinstance(self.nummer, int | np.integer) or self.nummer < 1:
@@ -330,6 +335,20 @@ class Lastfall:
                 f"{self.gewicht}."
             )
         object.__setattr__(self, "kraft_N", _festschreiben(kraft))
+        if self.einleitung_N is not None:
+            einleitung = np.asarray(self.einleitung_N, dtype=np.float64)
+            if einleitung.shape != kraft.shape:
+                raise ValueError(
+                    f"Die Einleitung von Lastfall {self.nummer} hat die Form {einleitung.shape}, "
+                    f"der Kraftvektor {kraft.shape}."
+                )
+            object.__setattr__(self, "einleitung_N", _festschreiben(einleitung))
+
+    @property
+    def angriffsknoten(self) -> np.ndarray:
+        """Die Knoten, an denen eine Last an einer Auswahl angreift (aufsteigend, int64)."""
+        quelle = self.kraft_N if self.einleitung_N is None else self.einleitung_N
+        return np.unique(np.flatnonzero(quelle) // 3).astype(np.int64)
 
     @property
     def ndof(self) -> int:

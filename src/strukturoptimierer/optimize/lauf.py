@@ -178,10 +178,7 @@ def lastschutz_der_aufgabe(aufgabe: Aufgabe) -> np.ndarray:
     Returns:
         Aufsteigende Elementnummern, int64; leer, wenn kein Lastfall eine Kraft traegt.
     """
-    mengen = [
-        np.unique(np.flatnonzero(np.asarray(fall.kraft_N) != 0.0) // 3)
-        for fall in aufgabe.lastfaelle
-    ]
+    mengen = [fall.angriffsknoten for fall in aufgabe.lastfaelle]
     mengen = [m for m in mengen if m.size]
     if not mengen:
         return np.zeros(0, dtype=np.int64)
@@ -283,7 +280,7 @@ def lastknoten_ohne_tragendes_material(
     np.maximum.at(maxima, gitter.elementknoten().ravel(), np.repeat(dichte, 8))
     ergebnis: dict[int, list[int]] = {}
     for fall in aufgabe.lastfaelle:
-        knoten = np.unique(np.flatnonzero(fall.kraft_N) // 3)
+        knoten = fall.angriffsknoten
         betroffen = knoten[maxima[knoten] < schwelle]
         if betroffen.size:
             ergebnis[fall.nummer] = [int(knoten) for knoten in betroffen]

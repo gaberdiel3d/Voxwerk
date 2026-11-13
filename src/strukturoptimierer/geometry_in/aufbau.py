@@ -619,6 +619,11 @@ def baue_aufgabe(
         vorhanden = je_lastfall.get(angabe.lastfall)
         je_lastfall[angabe.lastfall] = in_kraftvektor(gitter.ndof, knoten, kraefte, vorhanden)
 
+    # Volumenlasten (Schwerkraft, Fliehkraft) treffen jeden Knoten und sind keine Lasteinleitung:
+    # Die Angriffsknoten (Lasteinleitungszone, Lastschutz) kommen nur aus den Lasten an Auswahlen.
+    einleitung = {nummer: vektor.copy() for nummer, vektor in je_lastfall.items()}
+    mit_volumenlast: set[int] = set()
+
     sw = konfiguration.schwerkraft
     if sw is not None:
         eigengewicht = schwerkraft_knotenkraefte(
@@ -634,6 +639,7 @@ def baue_aufgabe(
         # und die Aufgabe würde mit "greift an gesperrten Freiheitsgraden an" abgelehnt.
         eigengewicht[gesperrte_dofs] = 0.0
         je_lastfall[sw.lastfall] = je_lastfall[sw.lastfall] + eigengewicht
+        mit_volumenlast.add(sw.lastfall)
         gewicht_n = float(
             np.count_nonzero(zonen.materiell)
             * schwerkraft_gewicht_N(
@@ -666,6 +672,7 @@ def baue_aufgabe(
         # Was an gesperrten Freiheitsgraden angreift, trägt das Lager (wie bei der Schwerkraft).
         zentrifugal[gesperrte_dofs] = 0.0
         je_lastfall[fl.lastfall] = je_lastfall[fl.lastfall] + zentrifugal
+        mit_volumenlast.add(fl.lastfall)
         warnungen.append(
             f"Fliehkraft in Lastfall {fl.lastfall} bei {fl.drehzahl_U_min:g} U/min: Näherung. Die "
             "Last des vollen Entwurfsraums wirkt als feste Last; die Fliehkraft hängt in Wahrheit "
@@ -675,7 +682,12 @@ def baue_aufgabe(
         )
 
     lastfaelle = tuple(
-        Lastfall(nummer=nummer, kraft_N=je_lastfall[nummer]) for nummer in sorted(je_lastfall)
+        Lastfall(
+            nummer=nummer,
+            kraft_N=je_lastfall[nummer],
+            einleitung_N=einleitung[nummer] if nummer in mit_volumenlast else None,
+        )
+        for nummer in sorted(je_lastfall)
     )
 
     # --- Ziel -------------------------------------------------------------- #
