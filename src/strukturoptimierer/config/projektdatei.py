@@ -205,10 +205,15 @@ def packe_projekt(
 
     bauteil = archivname(konf.bauraum_datei, "bauteil")
     daten.setdefault("bauraum", {})["datei"] = bauteil
-    for abschnitt in ("lager", "kraefte", "geschuetzt"):
+    for abschnitt in ("lager", "federn", "kraefte", "geschuetzt"):
         for eintrag in daten.get(abschnitt) or []:
-            marker = (eintrag.get("auswahl") or {}).get("markerdatei")
-            if marker and "datei" in marker:
+            # `auswahl` ist eine Zuordnung oder eine Liste von Zuordnungen (mehrere Auswahlen).
+            roh_auswahl = eintrag.get("auswahl") or {}
+            auswahlen = roh_auswahl if isinstance(roh_auswahl, list) else [roh_auswahl]
+            markers = [a.get("markerdatei") for a in auswahlen]
+            for marker in markers:
+                if not (marker and "datei" in marker):
+                    continue
                 roh = Path(marker["datei"])
                 pfad = roh if roh.is_absolute() else quelle.parent / roh
                 if not pfad.is_file():

@@ -111,6 +111,34 @@ class TestPacken:
             inhalt["kraefte"][0]["auswahl"]["markerdatei"]["datei"] == "bauteil/marker/flaeche.stl"
         )
 
+    def test_mehrere_auswahlen_als_liste_werden_gepackt(self, quelle: Path, tmp_path: Path) -> None:
+        """Eine Last auf mehreren Auswahlen (Liste) mit Markerdatei darin (13.11.2026)."""
+        dreieck = trimesh.Trimesh(
+            vertices=[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            faces=[[0, 1, 2]],
+            process=False,
+        )
+        dreieck.export(str(quelle.parent / "flaeche.stl"))
+        daten = yaml.safe_load(quelle.read_text(encoding="utf-8"))
+        zyl = {
+            "zylinder": {
+                "mittelpunkt_mm": [0, 0, 0],
+                "achse": [0, 1, 0],
+                "radius_mm": 2,
+                "laenge_mm": 5,
+            }
+        }
+        daten["kraefte"][0]["auswahl"] = [zyl, {"markerdatei": {"datei": "flaeche.stl"}}]
+        quelle.write_text(yaml.safe_dump(daten), encoding="utf-8")
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        with zipfile.ZipFile(datei) as z:
+            assert "bauteil/marker/flaeche.stl" in z.namelist()
+        inhalt = yaml.safe_load(pd.lies_projekt(datei).konfiguration_text)
+        assert (
+            inhalt["kraefte"][0]["auswahl"][1]["markerdatei"]["datei"]
+            == "bauteil/marker/flaeche.stl"
+        )
+
     def test_ein_ueberschreiben_ersetzt_die_datei(self, quelle: Path, tmp_path: Path) -> None:
         ziel = tmp_path / "p.sopt"
         _packe(quelle, ziel)

@@ -1,4 +1,4 @@
-version: 1
+﻿version: 1
 # Testteil des Nutzers (x achse test.step), 200 x 20 x 25 mm, Achsen aller Bohrungen in y.
 # Aus der STEP-Datei gelesen:
 #   Lager:  zwei 5-mm-Bohrungen (r = 2,5) bei x = -87,5 und x = +87,5, z = 2,5
@@ -17,7 +17,7 @@ druck:
       ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}
   richtung_wahl: flach
 material: pla_basic
-voxelgroesse_mm: 2.0
+voxelgroesse_mm: 1.33
 ziel:
   gewichtsreduktion: {prozent: 50}
 lager:
