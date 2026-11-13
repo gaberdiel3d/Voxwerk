@@ -72,6 +72,7 @@ def festigkeit_und_ableitung(
     loesungen: Sequence[np.ndarray] | None = None,
     nur: str = "beide",
     warmstart=None,
+    volumen: Sequence | None = None,
 ) -> tuple[list[Bedingungswert], list[np.ndarray]]:
     """Wert und Ableitung jeder Festigkeitsbedingung nach der Dichte.
 
@@ -99,6 +100,10 @@ def festigkeit_und_ableitung(
             der naechsten Iteration (siehe `fem.loeser.Warmstart`). Ohne
             Angabe beginnt jede Loesung bei null -- so rechnet jeder Aufruf
             ausserhalb der Optimierungsschleife.
+
+        volumen: Je Lastfall die Matrix V der Volumenlast (Form (ndof, nel)) oder None; `kraefte`
+            sind dann die Lasten bei dieser Dichte. Die Last haengt von der Dichte ab; der
+            mittelbare Anteil bekommt `- lambda^T V` (mit `K lambda = -dg/du`).
 
     Returns:
         Je Lastfall der Bedingungswert und die Ableitung nach der Dichte,
@@ -141,6 +146,9 @@ def festigkeit_und_ableitung(
 
     werte: list[Bedingungswert] = []
     ableitungen: list[np.ndarray] = []
+    matrizen = [None] * len(lasten) if volumen is None else list(volumen)
+    if len(matrizen) != len(lasten):
+        raise ValueError(f"Es gibt {len(lasten)} Lastfälle, aber {len(matrizen)} Volumenlasten.")
     for nummer, (bedingung, u) in enumerate(zip(bedingungen, loesungen, strict=True)):
         # Die unskalierte Spannung: sie haengt nur an u, nicht an rho.
         roh = elementspannungen(operator, u)  # (nel, 6)
@@ -173,6 +181,8 @@ def festigkeit_und_ableitung(
             if warmstart is not None:
                 warmstart.merke("adjungiert", nummer, lam)
             ableitung += d_s_steif * operator.elementenergie(lam, u)
+            if matrizen[nummer] is not None:
+                ableitung -= np.asarray(matrizen[nummer].T @ lam)
 
         werte.append(wert)
         ableitungen.append(ableitung)

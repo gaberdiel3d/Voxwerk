@@ -75,7 +75,9 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
     # dem Lösen (`strength/zusammenhang.py`). Last an einem losen Teil lässt sich nicht lösen.
     tragend = tragende_elemente(aufgabe.gitter, material, aufgabe.gestuetzte_dofs)
     for lastfall in aufgabe.lastfaelle:
-        if kraefte_auf_losem_material(aufgabe.gitter, tragend, material, lastfall.kraft_N):
+        if kraefte_auf_losem_material(
+            aufgabe.gitter, tragend, material, lastfall.last_an_auswahlen
+        ):
             raise ValueError(
                 f"Lastfall {lastfall.nummer} greift an einem losen Teil an, das nicht am Lager "
                 "hängt; das Spannungsbild lässt sich so nicht berechnen."
@@ -91,7 +93,8 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     ergebnis = np.zeros(aufgabe.gitter.nel, dtype=np.float64)
     # Eine Matrix und eine Zerlegung fuer alle Lastfaelle.
-    for u in operator.loese_mehrere(skalierung, [f.kraft_N for f in aufgabe.lastfaelle]):
+    lasten = [f.kraft_bei(dichte) for f in aufgabe.lastfaelle]
+    for u in operator.loese_mehrere(skalierung, lasten):
         wert = von_mises(elementspannungen(operator, u))
         ergebnis = np.maximum(ergebnis, wert)
     return ergebnis * material

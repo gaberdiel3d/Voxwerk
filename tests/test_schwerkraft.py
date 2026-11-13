@@ -1,9 +1,8 @@
 """Schwerkraft (Eigengewicht) als normale Eingabe: Abschnitt `schwerkraft` der Konfiguration.
 
-Voxelmodell (Optimierung): eine **feste** Last aus dem vollen Entwurfsraum (alle materiellen
-Elemente mit Dichte eins). Das ist eine Näherung: Das Gewicht hängt in Wahrheit von der
-Entwurfsdichte ab, und die Optimierung leitet diese Abhängigkeit nicht mit ab. Die Näherung
-überschätzt das Gewicht des fertigen Teils und steht im Bericht (Warnung). Netz (Nachweis): das
+Voxelmodell (Optimierung): das Gewicht hängt von der Entwurfsdichte ab (`f = einleitung + V rho`,
+seit 13.11.2026; vorher eine feste Last des vollen Raums). `kraft_N` ist die Last bei Dichte eins.
+Netz (Nachweis): das
 tatsächliche Gewicht des fertigen Netzes, ein Volumenintegral rho g v. Lasten an gesperrten
 Freiheitsgraden fallen weg (das Lager trägt sie).
 """
@@ -181,10 +180,14 @@ class TestImVoxelmodell:
         )
         assert np.allclose(b, 2.0 * a, rtol=1e-12)
 
-    def test_im_bericht_steht_dass_es_eine_naeherung_ist(self, ordner):
+    def test_das_gewicht_haengt_von_der_dichte_ab(self, ordner):
+        """Seit 13.11.2026 dichteabhängig (V rho); keine Näherungswarnung mehr."""
         aufbau = self._aufbau(ordner, {"lastfall": 1, "richtung": [0, 0, -1]})
-        text = " ".join(aufbau.aufgabe.warnungen)
-        assert "Schwerkraft" in text and "Näherung" in text
+        lf = aufbau.aufgabe.lastfaelle[0]
+        assert lf.volumenlast is not None
+        assert not any("Näherung" in t for t in aufbau.aufgabe.warnungen)
+        halb = lf.kraft_bei(np.full(aufbau.aufgabe.gitter.nel, 0.5))
+        assert np.allclose(halb - lf.einleitung_N, 0.5 * (lf.kraft_N - lf.einleitung_N))
 
     def test_ohne_schwerkraft_gibt_es_keine_warnung_dazu(self, ordner):
         aufbau = self._aufbau(ordner, None)

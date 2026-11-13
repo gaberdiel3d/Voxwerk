@@ -17,6 +17,7 @@ der Wertevektor (Konzeptregel).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 import scipy.sparse as sp
@@ -483,8 +484,14 @@ def nachgiebigkeit_aus_loesungen(
     gewichte: np.ndarray | None = None,
     e_min: float = 1e-9,
     strafexponent: float = 3.0,
+    volumen: Sequence[Any] | None = None,
 ) -> tuple[float, np.ndarray]:
     """Nachgiebigkeit und Ableitung aus **fertigen** Loesungen.
+
+    `volumen` ist je Lastfall die Matrix V der Volumenlast (Form (ndof, nel)) oder None; `kraefte`
+    sind dann die Lasten bei dieser Dichte (`f = f_fest + V rho`). Die Last haengt von der Dichte
+    ab, also kommt zur Ableitung `+2 V^T u` dazu:
+    `dc/drho = -s'(rho) u_e^T K_e u_e + 2 (V^T u)_e`.
 
     **Warum getrennt.** Die Faktorisierung ist der teure Teil einer Iteration,
     und das Konzept verlangt, dass die adjungierte Loesung der
@@ -502,9 +509,15 @@ def nachgiebigkeit_aus_loesungen(
     )
     nachgiebigkeit = 0.0
     energie = np.zeros(operator.nel, dtype=np.float64)
-    for gewicht, f, u in zip(w, kraefte, loesungen, strict=True):
+    lastterm = np.zeros(operator.nel, dtype=np.float64)
+    matrizen = [None] * len(loesungen) if volumen is None else list(volumen)
+    if len(matrizen) != len(loesungen):
+        raise ValueError(f"Es gibt {len(loesungen)} Lastfälle, aber {len(matrizen)} Volumenlasten.")
+    for gewicht, f, u, v in zip(w, kraefte, loesungen, matrizen, strict=True):
         nachgiebigkeit += float(gewicht) * float(np.asarray(f) @ u)
         energie += float(gewicht) * operator.elementenergie(u)
+        if v is not None:
+            lastterm += float(gewicht) * 2.0 * np.asarray(v.T @ u)
 
     # d s / d rho = p rho^(p-1) (1 - E_min); die Kette ergibt das Minuszeichen.
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -512,4 +525,4 @@ def nachgiebigkeit_aus_loesungen(
     ableitung_der_skalierung = np.where(
         np.isfinite(ableitung_der_skalierung), ableitung_der_skalierung, 0.0
     )
-    return nachgiebigkeit, -ableitung_der_skalierung * energie
+    return nachgiebigkeit, -ableitung_der_skalierung * energie + lastterm

@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -310,6 +310,12 @@ class Lastfall:
 
     Daraus folgen die Angriffsknoten (Lasteinleitungszone, Lastschutz). Ohne Angabe gelten alle
     Knoten mit Kraft. Eine Volumenlast trifft jeden Knoten und gehört nicht in die Zone."""
+    volumenlast: Any = None
+    """Die Volumenlasten (Fliehkraft, Schwerkraft) als dünnbesetzte Matrix V, Form (ndof, nel).
+
+    Spalte e ist die Last von Element e bei Dichte eins; die Last bei der Dichte rho ist
+    `einleitung_N + V rho` (`kraft_bei`). `kraft_N` ist die Last des vollen Entwurfsraums, also bei
+    rho = 1."""
 
     def __post_init__(self) -> None:
         if not isinstance(self.nummer, int | np.integer) or self.nummer < 1:
@@ -343,6 +349,38 @@ class Lastfall:
                     f"der Kraftvektor {kraft.shape}."
                 )
             object.__setattr__(self, "einleitung_N", _festschreiben(einleitung))
+        if self.volumenlast is not None:
+            if self.einleitung_N is None:
+                raise ValueError(
+                    f"Lastfall {self.nummer} hat eine Volumenlast, aber keine Einleitung "
+                    "(`einleitung_N`); die Last bei anderer Dichte ließe sich nicht bilden."
+                )
+            if self.volumenlast.shape[0] != kraft.size:
+                raise ValueError(
+                    f"Die Volumenlast von Lastfall {self.nummer} hat {self.volumenlast.shape[0]} "
+                    f"Zeilen, der Kraftvektor {kraft.size} Einträge."
+                )
+
+    def kraft_bei(self, dichte: np.ndarray) -> np.ndarray:
+        """Die Last bei der Dichte `dichte` (Form (nel,)): `einleitung_N + V rho`.
+
+        Ohne Volumenlast ist das `kraft_N`, unabhängig von der Dichte. Knoten, an denen im Entwurf
+        kein Material steht, tragen keine Volumenlast.
+        """
+        if self.volumenlast is None:
+            return self.kraft_N
+        rho = np.asarray(dichte, dtype=np.float64).ravel()
+        if rho.size != self.volumenlast.shape[1]:
+            raise ValueError(
+                f"Die Dichte braucht {self.volumenlast.shape[1]} Werte (ein Wert je Element), "
+                f"angegeben sind {rho.size}."
+            )
+        return np.asarray(self.einleitung_N + self.volumenlast @ rho)
+
+    @property
+    def last_an_auswahlen(self) -> np.ndarray:
+        """Die Last an Auswahlen ohne Volumenlast (bei Dichte unabhängig); sonst `kraft_N`."""
+        return self.kraft_N if self.einleitung_N is None else self.einleitung_N
 
     @property
     def angriffsknoten(self) -> np.ndarray:

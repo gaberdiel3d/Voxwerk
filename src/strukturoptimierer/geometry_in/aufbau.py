@@ -32,11 +32,11 @@ from strukturoptimierer.config.lesen import (
 from strukturoptimierer.core.problem import Aufgabe, Gitter, Lastfall, Zonen
 from strukturoptimierer.fem.lasten import (
     druck_resultierende,
-    fliehkraft_knotenkraefte,
+    fliehkraft_elementlasten,
     in_kraftvektor,
     knotenkraefte,
-    schwerkraft_gewicht_N,
-    schwerkraft_knotenkraefte,
+    schwerkraft_elementlasten,
+    volumenlast_matrix,
     wirkendes_moment,
 )
 from strukturoptimierer.geometry_in.achsvertauschung import (
@@ -622,70 +622,52 @@ def baue_aufgabe(
     # Volumenlasten (Schwerkraft, Fliehkraft) treffen jeden Knoten und sind keine Lasteinleitung:
     # Die Angriffsknoten (Lasteinleitungszone, Lastschutz) kommen nur aus den Lasten an Auswahlen.
     einleitung = {nummer: vektor.copy() for nummer, vektor in je_lastfall.items()}
-    mit_volumenlast: set[int] = set()
+    volumenlasten: dict[int, Any] = {}
+
+    def _volumenlast_dazu(nummer: int, je_element: np.ndarray) -> None:
+        """Legt die Elementlast (bei Dichte eins) auf den Lastfall; Lager tragen sie selbst."""
+        v = volumenlast_matrix(gitter.elementknoten(), gitter.ndof, je_element).tolil()
+        v[gesperrte_dofs, :] = 0.0  # was an gesperrten Freiheitsgraden angreift, trägt das Lager
+        v = v.tocsr()
+        volumenlasten[nummer] = v if nummer not in volumenlasten else volumenlasten[nummer] + v
+        je_lastfall[nummer] = je_lastfall[nummer] + v @ np.ones(gitter.nel)
 
     sw = konfiguration.schwerkraft
     if sw is not None:
-        eigengewicht = schwerkraft_knotenkraefte(
-            gitter.elementknoten(),
-            gitter.ndof,
-            zonen.materiell,
-            gitter.elementvolumen_mm3,
-            konfiguration.material.dichte_t_mm3,
-            system.richtung_hin(sw.richtung),
-            sw.beschleunigung_m_s2,
-        )
-        # Was an gesperrten Freiheitsgraden angreift, trägt das Lager; es bliebe sonst wirkungslos
-        # und die Aufgabe würde mit "greift an gesperrten Freiheitsgraden an" abgelehnt.
-        eigengewicht[gesperrte_dofs] = 0.0
-        je_lastfall[sw.lastfall] = je_lastfall[sw.lastfall] + eigengewicht
-        mit_volumenlast.add(sw.lastfall)
-        gewicht_n = float(
-            np.count_nonzero(zonen.materiell)
-            * schwerkraft_gewicht_N(
+        _volumenlast_dazu(
+            sw.lastfall,
+            schwerkraft_elementlasten(
+                gitter.elementknoten(),
+                zonen.materiell,
                 gitter.elementvolumen_mm3,
                 konfiguration.material.dichte_t_mm3,
+                system.richtung_hin(sw.richtung),
                 sw.beschleunigung_m_s2,
-            )
-        )
-        warnungen.append(
-            f"Schwerkraft in Lastfall {sw.lastfall}: Näherung. Das Eigengewicht des vollen "
-            f"Entwurfsraums ({gewicht_n:.3g} N) wirkt als feste Last; das Gewicht hängt in "
-            "Wahrheit von der Entwurfsdichte ab, und die Optimierung leitet das nicht mit ab. "
-            "Die Last überschätzt das Gewicht des fertigen Teils. Der Nachweis am Netz rechnet "
-            "mit dem tatsächlichen Gewicht."
+            ),
         )
 
     fl = konfiguration.fliehkraft
     if fl is not None:
-        zentrifugal = fliehkraft_knotenkraefte(
-            gitter.knotenkoordinaten(),
-            gitter.elementknoten(),
-            gitter.ndof,
-            zonen.materiell,
-            gitter.elementvolumen_mm3,
-            konfiguration.material.dichte_t_mm3,
-            system.punkt_hin(fl.achse_punkt_mm),
-            system.richtung_hin(fl.achse_richtung),
-            fl.drehzahl_U_min,
-        )
-        # Was an gesperrten Freiheitsgraden angreift, trägt das Lager (wie bei der Schwerkraft).
-        zentrifugal[gesperrte_dofs] = 0.0
-        je_lastfall[fl.lastfall] = je_lastfall[fl.lastfall] + zentrifugal
-        mit_volumenlast.add(fl.lastfall)
-        warnungen.append(
-            f"Fliehkraft in Lastfall {fl.lastfall} bei {fl.drehzahl_U_min:g} U/min: Näherung. Die "
-            "Last des vollen Entwurfsraums wirkt als feste Last; die Fliehkraft hängt in Wahrheit "
-            "von der Entwurfsdichte ab, und die Optimierung leitet das nicht mit ab. Die Last "
-            "überschätzt die Fliehkraft des fertigen Teils. Der Nachweis am Netz rechnet mit dem "
-            "tatsächlichen Teil."
+        _volumenlast_dazu(
+            fl.lastfall,
+            fliehkraft_elementlasten(
+                gitter.knotenkoordinaten(),
+                gitter.elementknoten(),
+                zonen.materiell,
+                gitter.elementvolumen_mm3,
+                konfiguration.material.dichte_t_mm3,
+                system.punkt_hin(fl.achse_punkt_mm),
+                system.richtung_hin(fl.achse_richtung),
+                fl.drehzahl_U_min,
+            ),
         )
 
     lastfaelle = tuple(
         Lastfall(
             nummer=nummer,
             kraft_N=je_lastfall[nummer],
-            einleitung_N=einleitung[nummer] if nummer in mit_volumenlast else None,
+            einleitung_N=einleitung[nummer] if nummer in volumenlasten else None,
+            volumenlast=volumenlasten.get(nummer),
         )
         for nummer in sorted(je_lastfall)
     )

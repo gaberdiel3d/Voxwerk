@@ -271,7 +271,9 @@ def schleifenauslastung(
         federn=aufgabe.federn,
     )
     u = operator.loese(
-        simp_skalierung(rho, e_min=e_min), aufgabe.lastfaelle[0].kraft_N, verfahren=verfahren
+        simp_skalierung(rho, e_min=e_min),
+        aufgabe.lastfaelle[0].kraft_bei(rho),
+        verfahren=verfahren,
     )
     spannungen = elementspannungen(operator, u, spannungsskalierung(rho))
     bedingung = Festigkeitsbedingung(
@@ -338,7 +340,7 @@ def pruefe_festigkeit(
             "meist ist die Gewichtsreduktion zu hoch."
         )
     for lastfall in aufgabe.lastfaelle:
-        if kraefte_auf_losem_material(gitter, tragend, materiell, lastfall.kraft_N):
+        if kraefte_auf_losem_material(gitter, tragend, materiell, lastfall.last_an_auswahlen):
             raise RuntimeError(
                 f"Lastfall {lastfall.nummer} greift an einem losen Teil an, das nicht am Lager "
                 "hängt. Das System ist so nicht lösbar; meist ist die Gewichtsreduktion zu hoch."
@@ -364,11 +366,13 @@ def pruefe_festigkeit(
             federn=aufgabe.federn,
         )
         # Eine Matrix und eine Zerlegung je Stufe, alle Lastfaelle darin geloest.
-        verschiebungen = operator.loese_mehrere(
-            skalierung, [lastfall.kraft_N for lastfall in aufgabe.lastfaelle], verfahren=verfahren
-        )
-        for lastfall, u in zip(aufgabe.lastfaelle, verschiebungen, strict=True):
-            nachgiebigkeit = float(lastfall.kraft_N @ u)
+        # Volumenlasten (Fliehkraft, Schwerkraft) wirken nur auf das tragende Material.
+        lasten = [
+            lastfall.kraft_bei(materiell.astype(np.float64)) for lastfall in aufgabe.lastfaelle
+        ]
+        verschiebungen = operator.loese_mehrere(skalierung, lasten, verfahren=verfahren)
+        for lastfall, last, u in zip(aufgabe.lastfaelle, lasten, verschiebungen, strict=True):
+            nachgiebigkeit = float(last @ u)
             # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
             spannungen = elementspannungen(operator, u)
             g = auslastung(spannungen, werkstoff) * materiell

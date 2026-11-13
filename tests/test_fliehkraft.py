@@ -4,9 +4,9 @@ Die Volumenlast ist `f = rho omega^2 r_senkrecht` in N/mm^3, mit `omega = 2 pi n
 Dichte in t/mm^3 und dem senkrechten Abstand `r` von der Achse in mm (t mm / s^2 = N, also keine
 Umrechnung). Sie zeigt von der Achse weg.
 
-Im Voxelmodell wirkt sie wie die Schwerkraft als **feste Last des vollen Entwurfsraums** (Näherung,
-die Last hängt in Wahrheit von der Entwurfsdichte ab), verteilt konsistent auf die Knoten: Für ein
-lineares Feld ist das Integral `int N_i f dV` damit exakt. Am Netz ist es das tatsächliche
+Im Voxelmodell hängt sie wie die Schwerkraft von der Entwurfsdichte ab (`f = einleitung + V rho`,
+seit 13.11.2026), verteilt konsistent auf die Knoten: Für ein lineares Feld ist das Integral
+`int N_i f dV` damit exakt. Am Netz ist es das tatsächliche
 Volumenintegral über die Tetraeder.
 """
 
@@ -392,9 +392,14 @@ class TestAufbau:
         summe_cad = seitlich.system.richtung_zurueck(summe_druck)
         assert abs(summe_cad[1]) < 1e-9 * np.abs(summe_cad).max()
 
-    def test_die_warnung_nennt_naeherung_und_lastfall(self, ordner):
-        w = self._aufbau(ordner, ACHSE).warnungen
-        assert any("Fliehkraft" in t and "Näherung" in t and "Lastfall 1" in t for t in w)
+    def test_die_last_haengt_von_der_dichte_ab_und_es_gibt_keine_naeherungswarnung(self, ordner):
+        """Seit 13.11.2026 ist die Fliehkraft dichteabhängig (V rho), nicht mehr fest."""
+        aufbau = self._aufbau(ordner, ACHSE)
+        lf = aufbau.aufgabe.lastfaelle[0]
+        assert lf.volumenlast is not None
+        assert not any("Näherung" in t for t in aufbau.warnungen)
+        assert np.allclose(lf.kraft_bei(np.ones(aufbau.aufgabe.gitter.nel)), lf.kraft_N)
+        assert np.allclose(lf.kraft_bei(np.zeros(aufbau.aufgabe.gitter.nel)), lf.einleitung_N)
 
     def test_ohne_fliehkraft_keine_warnung(self, ordner):
         assert not any("Fliehkraft" in t for t in self._aufbau(ordner, None).warnungen)

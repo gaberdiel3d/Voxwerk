@@ -234,6 +234,15 @@ class Funktionale:
         self.kette.forward(self._pruefe(x))
         return float(self.kette.zwischenwert(self._stufe_volumen).mean())
 
+    def lasten_bei(self, dichte: np.ndarray) -> list[np.ndarray]:
+        """Die Lastvektoren je Lastfall bei dieser Dichte (Volumenlasten haengen von ihr ab)."""
+        return [lastfall.kraft_bei(dichte) for lastfall in self.lastfaelle]
+
+    def _volumenlasten(self) -> list | None:
+        """Die Matrizen der Volumenlasten je Lastfall oder None, wenn keiner eine hat."""
+        matrizen = [lastfall.volumenlast for lastfall in self.lastfaelle]
+        return matrizen if any(m is not None for m in matrizen) else None
+
     def _zustand(
         self,
         dichte: np.ndarray,
@@ -274,6 +283,7 @@ class Funktionale:
             gewichte=gewichte,
             e_min=self.e_min,
             strafexponent=strafexponent,
+            volumen=self._volumenlasten(),
         )
         return loeser, loesungen, nachgiebigkeit, d_dichte
 
@@ -289,6 +299,7 @@ class Funktionale:
             loesungen=loesungen,
             warmstart=self.warmstart,
             nachfuehren=nachfuehren,
+            volumen=self._volumenlasten(),
         )
 
     def auswerten(
@@ -316,7 +327,7 @@ class Funktionale:
         # Nachgiebigkeit und die adjungierten Loesungen der
         # Festigkeitsbedingung. Das Konzept verlangt es ausdruecklich, und die
         # Faktorisierung ist der teure Teil der Iteration.
-        kraefte = [lastfall.kraft_N for lastfall in self.lastfaelle]
+        kraefte = self.lasten_bei(dichte)
         gewichte = np.array([lastfall.gewicht for lastfall in self.lastfaelle])
         mitschrift: list[Loesungsbericht] = []
         self._mitschrift = mitschrift

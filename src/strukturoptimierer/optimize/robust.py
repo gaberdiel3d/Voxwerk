@@ -388,12 +388,12 @@ class RobusteFormulierung:
         f = self.funktionale
         werte = f._pruefe(x)
         self._beta_angleichen()
-        kraefte = [lastfall.kraft_N for lastfall in f.lastfaelle]
         gewichte = np.array([lastfall.gewicht for lastfall in f.lastfaelle])
         mitschrift: list = []
         f._mitschrift = mitschrift
 
         d_ero = self.ero.forward(werte)
+        kraefte = f.lasten_bei(d_ero)
         loeser, loesungen, c_ero, d_dichte = f._zustand(d_ero, kraefte, gewichte, strafexponent)
         if isinstance(loeser, Mitschrift):
             loeser = loeser.als("adjungiert")
@@ -453,7 +453,7 @@ class RobusteFormulierung:
         if werte.volumenschranke is None or werte.volumen_gedruckt is None:
             raise ValueError("Der Abschluss braucht eine Auswertung nach b1n.")
         f = self.funktionale
-        kraefte = [lastfall.kraft_N for lastfall in f.lastfaelle]
+        kraefte = f.lasten_bei(werte.dichte)
         gewichte = np.array([lastfall.gewicht for lastfall in f.lastfaelle])
         eigen, eigene_schrift = f.warmstart, f._mitschrift
         f.warmstart, f._mitschrift = None, []

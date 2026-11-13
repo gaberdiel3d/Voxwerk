@@ -72,21 +72,19 @@ ERDBESCHLEUNIGUNG_M_S2: float = 9.80665
 M_ZU_MM: float = 1000.0
 
 
-def schwerkraft_knotenkraefte(
+def schwerkraft_elementlasten(
     elementknoten: np.ndarray,
-    ndof: int,
     materiell: np.ndarray,
     element_volumen_mm3: float,
     dichte_t_mm3: float,
     richtung: Vektor3,
     beschleunigung_m_s2: float,
 ) -> np.ndarray:
-    """Das Eigengewicht des vollen Entwurfsraums als Knotenlast, Form (ndof,).
+    """Das Eigengewicht je Element bei Dichte eins, Form (nel, 8, 3), in N.
 
-    Jedes materielle Element (fest oder aktiv) mit Dichte eins trägt rho V g in `richtung`; die
-    Last geht zu gleichen Teilen auf seine acht Knoten. **Näherung:** Das Gewicht hängt in
-    Wahrheit von der Entwurfsdichte ab; die Optimierung leitet diese Abhängigkeit nicht mit ab. Die
-    feste Last aus dem vollen Raum überschätzt das Gewicht des fertigen Teils.
+    Jedes materielle Element (fest oder aktiv) trägt rho V g in `richtung`, zu gleichen Teilen auf
+    seine acht Knoten; nicht materielle Elemente tragen nichts. Das Gewicht hängt von der
+    Entwurfsdichte ab: die Last bei Dichte rho_e ist rho_e mal dieser Wert (`volumenlast_matrix`).
 
     Einheiten: t/mm^3 * mm^3 * mm/s^2 = N.
     """
@@ -102,11 +100,51 @@ def schwerkraft_knotenkraefte(
     r = r / np.linalg.norm(r)
     gewicht_je_element = dichte_t_mm3 * element_volumen_mm3 * beschleunigung_m_s2 * M_ZU_MM  # N
     anteil = gewicht_je_element / knoten.shape[1]
-    vektor = np.zeros(ndof, dtype=np.float64)
-    nummern = knoten[maske].ravel()
-    for richtung_i in range(3):
-        np.add.at(vektor, nummern * 3 + richtung_i, anteil * r[richtung_i])
-    return vektor
+    je_element = np.zeros((knoten.shape[0], knoten.shape[1], 3), dtype=np.float64)
+    je_element[maske] = anteil * r
+    return je_element
+
+
+def schwerkraft_knotenkraefte(
+    elementknoten: np.ndarray,
+    ndof: int,
+    materiell: np.ndarray,
+    element_volumen_mm3: float,
+    dichte_t_mm3: float,
+    richtung: Vektor3,
+    beschleunigung_m_s2: float,
+) -> np.ndarray:
+    """Das Eigengewicht des vollen Entwurfsraums (Dichte eins) als Knotenlast, Form (ndof,)."""
+    je_element = schwerkraft_elementlasten(
+        elementknoten,
+        materiell,
+        element_volumen_mm3,
+        dichte_t_mm3,
+        richtung,
+        beschleunigung_m_s2,
+    )
+    return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])
+
+
+def volumenlast_matrix(elementknoten: np.ndarray, ndof: int, je_element: np.ndarray):
+    """Die Elementlasten als dünnbesetzte Matrix V, Form (ndof, nel).
+
+    Die Last bei der Dichte rho ist `V @ rho`; Spalte e ist die Last von Element e bei Dichte eins.
+    Freiheitsgrad = 3 * Knoten + Richtung.
+    """
+    import scipy.sparse as sp
+
+    knoten = np.asarray(elementknoten, dtype=np.int64)
+    werte = np.asarray(je_element, dtype=np.float64)
+    nel, n_knoten = knoten.shape
+    if werte.shape != (nel, n_knoten, 3):
+        raise ValueError(
+            f"Die Elementlasten müssen die Form ({nel}, {n_knoten}, 3) haben, angegeben ist "
+            f"{werte.shape}."
+        )
+    zeilen = (3 * knoten[:, :, None] + np.arange(3)).ravel()
+    spalten = np.repeat(np.arange(nel), n_knoten * 3)
+    return sp.csr_matrix((werte.ravel(), (zeilen, spalten)), shape=(int(ndof), nel))
 
 
 # Konsistente Massenmatrix des Würfelelements je Volumen: `int N_a N_b dV / V`. Je Richtung ist der
@@ -121,10 +159,9 @@ def _massenmatrix_je_volumen() -> np.ndarray:
 _MASSE_JE_VOLUMEN = _massenmatrix_je_volumen()
 
 
-def fliehkraft_knotenkraefte(
+def fliehkraft_elementlasten(
     knotenkoordinaten: np.ndarray,
     elementknoten: np.ndarray,
-    ndof: int,
     materiell: np.ndarray,
     element_volumen_mm3: float,
     dichte_t_mm3: float,
@@ -132,7 +169,7 @@ def fliehkraft_knotenkraefte(
     richtung: Vektor3,
     drehzahl_u_min: float,
 ) -> np.ndarray:
-    """Die Fliehkraft des vollen Entwurfsraums als Knotenlast, Form (ndof,).
+    """Die Fliehkraft je Element bei Dichte eins, Form (nel, 8, 3), in N.
 
     Der Körper dreht sich mit `drehzahl_u_min` (Umdrehungen je Minute) um die Achse durch `punkt_mm`
     mit der Richtung `richtung`. Die Volumenlast ist `f = rho omega^2 r` mit dem senkrechten
@@ -140,10 +177,8 @@ def fliehkraft_knotenkraefte(
     **konsistent**: `F_a = sum_b M_ab f_b` mit der Massenmatrix des Würfelelements; für das lineare
     Feld ist das Integral damit exakt, und die Resultierende ist `rho omega^2 V r(Schwerpunkt)`.
 
-    **Näherung wie bei der Schwerkraft:** Die Last hängt in Wahrheit von der Entwurfsdichte ab; die
-    Optimierung leitet das nicht mit ab. Die feste Last aus dem vollen Raum überschätzt die
-    Fliehkraft
-    des fertigen Teils.
+    Die Last bei der Dichte rho_e ist rho_e mal dieser Wert (`volumenlast_matrix`); nicht materielle
+    Elemente tragen nichts.
 
     Raises:
         ValueError: bei unbrauchbarer Drehzahl, Achse oder Dichte.
@@ -174,13 +209,36 @@ def fliehkraft_knotenkraefte(
     relativ = koordinaten - p
     radial = relativ - np.outer(relativ @ d, d)  # (nknoten, 3), senkrecht zur Achse
     feld = dichte_t_mm3 * omega**2 * radial  # N/mm^3 an den Knoten
-    je_element = feld[knoten[maske]]  # (n, 8, 3)
-    kraefte = float(element_volumen_mm3) * np.einsum("ab,nbc->nac", _MASSE_JE_VOLUMEN, je_element)
-    vektor = np.zeros(ndof, dtype=np.float64)
-    nummern = knoten[maske]
-    for richtung_i in range(3):
-        np.add.at(vektor, nummern.ravel() * 3 + richtung_i, kraefte[:, :, richtung_i].ravel())
-    return vektor
+    je_element = np.zeros((knoten.shape[0], knoten.shape[1], 3), dtype=np.float64)
+    je_element[maske] = float(element_volumen_mm3) * np.einsum(
+        "ab,nbc->nac", _MASSE_JE_VOLUMEN, feld[knoten[maske]]
+    )
+    return je_element
+
+
+def fliehkraft_knotenkraefte(
+    knotenkoordinaten: np.ndarray,
+    elementknoten: np.ndarray,
+    ndof: int,
+    materiell: np.ndarray,
+    element_volumen_mm3: float,
+    dichte_t_mm3: float,
+    punkt_mm: Vektor3,
+    richtung: Vektor3,
+    drehzahl_u_min: float,
+) -> np.ndarray:
+    """Die Fliehkraft des vollen Entwurfsraums (Dichte eins) als Knotenlast, Form (ndof,)."""
+    je_element = fliehkraft_elementlasten(
+        knotenkoordinaten,
+        elementknoten,
+        materiell,
+        element_volumen_mm3,
+        dichte_t_mm3,
+        punkt_mm,
+        richtung,
+        drehzahl_u_min,
+    )
+    return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])
 
 
 def schwerkraft_gewicht_N(
