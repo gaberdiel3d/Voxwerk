@@ -9727,3 +9727,21 @@ Netznachweis meldet die Auslastung je Lastfall statt der laufenden Höchsten.
 
 **Nicht geprüft:** dass die „dünnen Stellen" bei 35 % echte dünne Wände sind (der Bericht nennt als dünnstes Merkmal 10 mm; Vermutung: Spitzen an
 Stegverbindungen); Zeitgewinn durch das Teilen der Lastfälle (nicht gemessen).
+
+**Nachtrag, Prüfung der Fliehkraft (13.11.2026): die Vermutung „lose Teile" oben war falsch, die Ursache ist die feste Volumenlast.** Am
+Ergebnis von `x_achse_lastarten` (binarisiert, Voxel) gerechnet: Lastfall 1 hat 11,1 N Gesamtlast, davon liegen 0,22 N auf Knoten **ohne jedes
+Material**. Mit der vollen Last ist die Nachgiebigkeit 2,486e4 N·mm, ohne die Last auf diesen Knoten 9,06 N·mm (Netz: 7,6). Lastfall 2 (ohne
+Volumenlast) ist in beiden Fällen gleich (0,779). Ein Knoten ohne Material hat nur die Reststeifigkeit E_min, die kleine Kraft erzeugt dort eine
+riesige Verschiebung, und `f·u` wird von ihr beherrscht. Die Auslastung ist davon nicht betroffen (sie rechnet an den tragenden Elementen), deshalb
+stimmen Voxel und Netz dort (0,196 gegen 0,198).
+
+Folgen: (1) Die ausgewiesene Nachgiebigkeit des binarisierten Voxelmodells ist bei Fliehkraft und Schwerkraft wertlos. (2) **Schwerwiegender:**
+in der Optimierung wirkt dieselbe feste Last auf Knoten, die im Entwurf leer werden. Ihre Energie ist riesig und treibt die Sensitivität, der
+Optimierer wird Material dorthin ziehen, wo Last hängt; das passt zu dem pendelnden Lauf (6,2 %) und den losen Teilen. Das ist der Preis der im
+Konzept als Näherung beschriebenen „festen Last des vollen Raums" und stärker, als dort beschrieben. **Nicht gemessen:** wie stark die
+Optimierung dadurch verzerrt wird (Vergleich mit einem Lauf ohne die Volumenlast steht aus).
+
+**Vorschlag (Konzeptänderung, wartet auf Freigabe):** die Volumenlast dichteabhängig machen, `f(ρ) = Σ_e ρ_e f_e` (Bruyneel/Duysinx,
+Design-dependent loading). Die Ableitung bekommt einen Zusatz: `dc/dρ_e = −p ρ_e^(p−1) u_eᵀ K_e u_e + 2 f_eᵀ u_e`. Leere Knoten tragen dann keine
+Last, und die Näherungswarnung entfällt. Billigere Zwischenlösung: nur die Auswertung (binarisiertes Modell, Festigkeitsprüfung) auf Knoten mit
+Material beschränken; sie behebt (1), nicht (2).
