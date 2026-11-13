@@ -1,0 +1,71 @@
+version: 1
+# Testteil des Nutzers (x achse test.step), 200 x 20 x 25 mm, Achsen aller Bohrungen in y.
+# Aus der STEP-Datei gelesen:
+#   Lager:  zwei 5-mm-Bohrungen (r = 2,5) bei x = -87,5 und x = +87,5, z = 2,5
+#   Lasten: fuenf 4-mm-Bohrungen (r = 2) bei x = -65, -32,5, 0, +32,5, +65, z = 0
+# Gedacht zum Testen mehrerer Lastfaelle, Kraft auf mehrere Bohrungen und mehrerer Lastarten.
+# ANGENOMMEN: alle Lastbetraege (nur zum Testen).
+bauraum:
+  datei: x achse test.step
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45
+  bruecken_laenge_mm: 10
+  min_durchmesser_xy_mm: 4.0
+  druckrichtungen:
+    - name: flach
+      ebene: {punkt_mm: [0, 0, 0], normale: [0, 1, 0]}
+  richtung_wahl: flach
+material: pla_basic
+voxelgroesse_mm: 2.0
+ziel:
+  gewichtsreduktion: {prozent: 50}
+lager:
+  - name: lager_aussen
+    auswahl:
+      - zylinder: {mittelpunkt_mm: [-87.5, 10, 2.5], achse: [0, 1, 0], radius_mm: 2.5, laenge_mm: 20}
+      - zylinder: {mittelpunkt_mm: [87.5, 10, 2.5], achse: [0, 1, 0], radius_mm: 2.5, laenge_mm: 20}
+kraefte:
+  # Lastfall 1: Kraft von oben, gleichzeitig an zwei Bohrungen (verteilt sich statisch nach Flaeche)
+  - name: last_zwei_bohrungen
+    lastfall: 1
+    auswahl:
+      - zylinder: {mittelpunkt_mm: [-32.5, 10, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 20}
+      - zylinder: {mittelpunkt_mm: [32.5, 10, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 20}
+    kraft_N: [0, 0, -120]
+  # Lastfall 2: Torsion um die Achse der mittleren Bohrung
+  - name: torsion_mitte
+    lastfall: 2
+    auswahl:
+      zylinder: {mittelpunkt_mm: [0, 10, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 20}
+    torsion_Nmm: 1500
+  # Lastfall 3: schraege Kraft an den beiden aeusseren Lastbohrungen
+  - name: last_schraeg
+    lastfall: 3
+    auswahl:
+      - zylinder: {mittelpunkt_mm: [-65, 10, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 20}
+      - zylinder: {mittelpunkt_mm: [65, 10, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 20}
+    kraft_N: [40, 0, 60]
+geschuetzt:
+  - name: wand_lager_links
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [-87.5, 10, 2.5], achse: [0, 1, 0], innen_radius_mm: 2.4, aussen_radius_mm: 5.5, laenge_mm: 20}
+  - name: wand_lager_rechts
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [87.5, 10, 2.5], achse: [0, 1, 0], innen_radius_mm: 2.4, aussen_radius_mm: 5.5, laenge_mm: 20}
+  - name: wand_last_m65
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [-65, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+  - name: wand_last_m32
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [-32.5, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+  - name: wand_last_0
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [0, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+  - name: wand_last_p32
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [32.5, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+  - name: wand_last_p65
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [65, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+experte: {}

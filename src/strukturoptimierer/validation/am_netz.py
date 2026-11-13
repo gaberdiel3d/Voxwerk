@@ -960,8 +960,9 @@ def nachweis_am_netz(
                         "Tetraeder zu bewerten."
                     )
                 )
-            hoechste = max(hoechste, float(np.max(geglaettet[bewertbar])))
-            sag(f"  Lastfall {nummer}: Auslastung {hoechste:.4f} am Netz")
+            dieser = float(np.max(geglaettet[bewertbar]))
+            hoechste = max(hoechste, dieser)
+            sag(f"  Lastfall {nummer}: Auslastung {dieser:.4f} am Netz")
     except (ValueError, RuntimeError) as fehler:
         return Netznachweis(grund=f"Die Rechnung am Netz scheiterte: {fehler}")
 
