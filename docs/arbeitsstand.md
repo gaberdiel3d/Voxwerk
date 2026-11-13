@@ -9761,3 +9761,9 @@ des tragenden Materials. Die Näherungswarnungen im Bericht entfallen; Konzept a
   Last; vorher war die Zahl durch die feste Last unbrauchbar. Das ist die erwartete Richtung, nicht gesondert geprüft.
 - **Weiter beanstandet:** 3 lose Teile und 3,03 % zu dünne Fläche (277 Stellen). Das hängt nicht an der Volumenlast; bei diesem Bauteil und 50 % wohl
   zu viel Reduktion (bei `x_achse_test.yaml` genügten 35 %). *[A]:* nicht für diese Konfiguration geprüft.
+
+**Berichtigung (13.11.2026):** `x_achse_lastarten.yaml` stand von Anfang an auf **35 %** Reduktion (es entstand aus `x_achse_test.yaml` nach dessen Umstellung auf 35 %);
+die Angaben „bei 50 %" in den Einträgen zu diesem Beispiel sind falsch. Ein weiterer Lauf bei 35 % lieferte erwartungsgemäß dieselben Zahlen (Masse 61,722 g,
+3 lose Teile, 3,03 % zu dünn). Die losen Teile und die dünnen Stellen bei der Lastarten-Variante haben also **nicht** mit zu hoher Reduktion zu tun; die
+Ursache ist offen (Federlager rechts, Druck auf die Stirnseite und die Schutzzonen um sieben Bohrungen sind die Unterschiede zu `x_achse_test.yaml`).
+Die Aussage „zu viel Reduktion" oben gilt nicht. Auslastung am Netz 0,039 gegen 0,033 im Voxelmodell (+17 %, Netzvorschrift nicht geeicht).

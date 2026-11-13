@@ -1,4 +1,4 @@
-﻿version: 1
+version: 1
 # Testteil des Nutzers (x achse test.step), 200 x 20 x 25 mm, Achsen aller Bohrungen in y.
 # Aus der STEP-Datei gelesen:
 #   Lager:  zwei 5-mm-Bohrungen (r = 2,5) bei x = -87,5 und x = +87,5, z = 2,5
