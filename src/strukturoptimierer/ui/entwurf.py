@@ -177,8 +177,10 @@ def voxelgroesse_fuer(ausdehnung: np.ndarray, min_durchmesser_xy_mm: float) -> f
 
     Zwei Schranken, die kleinere gewinnt:
 
-    1. Die Drittelregel des Konzepts -- die Voxelkante darf hoechstens
-       ein Drittel des Mindestdurchmessers sein.
+    1. Die empfohlene groesste Voxelkante `groesste_voxelgroesse_mm`, d / 4
+       (`EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER`, gemessen, [A]). Die
+       Rechenuntergrenze d/3 (`VOXELTEILER`) liegt darueber; mit d/3 kaeme
+       beim Start sofort der Knappheitshinweis.
     2. Die duennste Richtung des Bauteils bekommt mindestens
        `ELEMENTE_UEBER_DIE_DUENNSTE_RICHTUNG` Voxel.
 

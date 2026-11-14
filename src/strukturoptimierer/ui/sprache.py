@@ -892,6 +892,7 @@ KATALOG: dict[str, str] = {
     "häufig die führende Versagensmode": "often the governing failure mode",
     "höchstens": "at most",
     "empfohlen höchstens": "recommended at most",
+    "empfohlen": "recommended",
     "in Druckrichtung": "in build direction",
     "in der Schichtebene": "in the layer plane",
     "in der Schichtebene / quer zu den Schichten": "in the layer plane / across the layers",

@@ -19,8 +19,11 @@ from strukturoptimierer.config import lies_konfiguration, schreibe_konfiguration
 from strukturoptimierer.config.schreiben import als_daten, schreibe_konfiguration
 from strukturoptimierer.core import DruckerVorgaben, Gitter
 from strukturoptimierer.core.problem import (
+    EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
     VOXELTEILER,
+    knappheitshinweis,
     mindestdicke_aus_wand,
+    rechenhinweis,
     wirksamer_mindestdurchmesser,
 )
 from strukturoptimierer.design.stufen import r_xy_der_aufgabe, radius_aus_mindestdurchmesser
@@ -183,8 +186,17 @@ class TestLesen:
         text = next(w for w in k.warnungen if "Druckbarkeit" in w)
         assert text == (
             "Die Druckbarkeit verlangt 1.8 mm, das Gitter löst erst 3 mm auf; es gilt 3 mm. "
-            "Mit Voxelkante 0.6 mm gälte 1.8 mm."
+            "Mit Voxelkante 0.45 mm gälte 1.8 mm."
         )
+
+    def test_der_vorschlag_im_hinweis_loest_keinen_knappheitshinweis_aus(self) -> None:
+        """Die genannte Voxelkante ist die Empfehlung d/4: Wer ihr folgt, bekommt weder den
+        Rechen- noch den Knappheitshinweis (bei d/3 kaeme sonst gleich der naechste)."""
+        d = 1.8
+        h = d / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER
+        assert f"Mit Voxelkante {h:.3g} mm" in (rechenhinweis(d, 1.0) or "")
+        assert rechenhinweis(d, h) is None
+        assert knappheitshinweis(d, h) is None
 
     def test_kein_hinweis_wenn_druck_bindet(self, ordner: Path) -> None:
         k = lies_konfiguration(schreibe(ordner, lambda d: _wand(d, zahl=4, breite=0.45)))
@@ -251,6 +263,16 @@ class TestBericht:
         wert, text = zeilen["wirksamer Mindestdurchmesser"]
         assert wert == "3 mm"
         assert "Rechenuntergrenze bindet" in text
+
+    def test_voxelzeilen_nennen_empfehlung_und_rechenuntergrenze(self) -> None:
+        """Empfohlen ist d/4 (Hinweisgrenze), gerechnet wird mit 3 * Voxelkante."""
+        zeilen = self._zeilen(pruefansicht(_aufgabe_mit_wand(h=0.5)))  # d_druck = 1,8 mm
+        wert, text = zeilen["größte sinnvolle Voxelgröße"]
+        assert wert == f"{1.8 / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER:.3g} mm"  # 0.45 mm
+        assert text.startswith("d_min / 4 (empfohlen);")
+        wert, text = zeilen["Rechenuntergrenze d_rechnen"]
+        assert wert == "1.5 mm"
+        assert text.startswith(f"{VOXELTEILER:g} * Voxelkante 0.5 mm")
 
     def test_druck_bindet_im_bericht(self) -> None:
         zeilen = self._zeilen(pruefansicht(_aufgabe_mit_wand(h=0.5, zahl=3)))  # 2,7 > 1,5

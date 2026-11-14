@@ -46,6 +46,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from strukturoptimierer.core.problem import knappheitshinweis, rechenhinweis
 from strukturoptimierer.material import Festigkeiten
 from strukturoptimierer.strength.versagen import MODEN, versagensmoden
 
@@ -79,14 +80,23 @@ SCHWELLE = 0.5
 # Konzept: "nennt mindestens zwei moegliche Druckrichtungen".
 MINDESTKANDIDATEN = 2
 
-# **Die eine Warnung, die hier erwartet ist und nicht weitergereicht wird.**
-# Mit doppelter Voxelkante reisst die Faustregel "mindestens drei Elemente
-# ueber die Dicke" fast sicher. Sie zielt auf den Entwurf -- duenne Stege,
-# die zu steif herauskommen --, und hier wird kein Entwurf gerechnet, sondern
-# der volle Bauraum einmal linear geloest. **Alle anderen Warnungen gehen
-# durch**: Eine schwebende geschuetzte Zone etwa betrifft das Modell und
-# damit auch die Kurzrechnung.
-ERWARTETE_WARNUNG = "ist größer als ein Drittel des kleinsten Durchmessers"
+
+def erwartete_warnungen(d_druck: float | None, h_mm: float) -> frozenset[str]:
+    """Die Voxelhinweise, die bei dieser Voxelkante erwartet sind und nicht weitergereicht werden.
+
+    Mit doppelter Voxelkante reissen die Voxelregeln (Rechenuntergrenze 3 Voxel, Hinweis unter
+    4 Voxeln) fast sicher. Sie zielen auf den Entwurf -- duenne Stege, die zu steif herauskommen
+    --, und hier wird kein Entwurf gerechnet, sondern der volle Bauraum einmal linear geloest.
+    **Alle anderen Warnungen gehen durch**: Eine schwebende geschuetzte Zone etwa betrifft das
+    Modell und damit auch die Kurzrechnung.
+
+    Die Texte kommen aus `rechenhinweis` und `knappheitshinweis` selbst und nicht aus einem
+    festen Satz: Der alte Filter suchte einen Satz, den es nicht mehr gab, und filterte nichts
+    (Durchsicht 14.11.2026). `None` (Haken Mindestdicke aus) gibt keine Hinweise.
+    """
+    texte = (rechenhinweis(d_druck, h_mm), knappheitshinweis(d_druck, h_mm))
+    return frozenset(t for t in texte if t is not None)
+
 
 # Wie weit ein Dreieck ueber der tiefsten Stelle liegen darf und noch als
 # aufliegend gilt. Ein reales Netz liegt nicht exakt in einer Ebene --
@@ -572,6 +582,12 @@ def kurzrechnung(
     )
     referenz = referenzvoxelisierung(geometrie.netz, h_grob)
 
+    # Die Hinweise stehen schon in der Konfiguration (zur eingestellten Voxelkante) und kommen
+    # beim Aufbau zur groben dazu; beide sind hier erwartet.
+    gefordert = konfiguration.drucker.geforderter_mindestdurchmesser_mm
+    erwartet = erwartete_warnungen(gefordert, h_grob) | erwartete_warnungen(
+        gefordert, konfiguration.voxelgroesse_mm
+    )
     befunde = []
     warnungen: list[str] = []
     nicht_aufgebaut: list[str] = []
@@ -593,7 +609,7 @@ def kurzrechnung(
         warnungen.extend(
             f"{flaeche.name}: {w}"
             for w in (*aufbau.warnungen, *aufbau.aufgabe.warnungen)
-            if ERWARTETE_WARNUNG not in w
+            if w not in erwartet
         )
         fest = bewerte_festigkeit(aufbau.aufgabe, verfahren=verfahren)
         gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)

@@ -22,14 +22,18 @@ Waage hat.
 
 ## Nach oben eine Grenze, nach unten keine
 
-`h <= d_min / 3` ist ausrechenbar und begrenzt den Schieber nach oben. Nach
-unten gibt das Konzept nichts her: kleiner heisst nur genauer und teurer.
+Nach oben ist eine **Empfehlung** ausrechenbar: `h <= d_min / 4`
+(`EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER`, gemessen, [A]); gerechnet wird
+weiter mit der Rechenuntergrenze `3 * h` (`VOXELTEILER`). Die Empfehlung
+steht neben dem Schieber und ist der Startwert eines neuen Entwurfs; den
+Schieber selbst sperrt sie nicht. Nach unten gibt das Konzept nichts her:
+kleiner heisst nur genauer und teurer.
 Hier wird deshalb **keine** untere Grenze erfunden. Was eine feine
 Voxelgroesse kostet, sagt die Schaetzung aus `optimize/planer.py`, die unter
 dem Schieber steht -- eine gesetzte Zahl waere auf dem naechsten Rechner
 falsch.
 
-Und ueberschreiten darf man die obere Grenze: Das Konzept fuehrt die Regel
+Und ueberschreiten darf man die Empfehlung: Das Konzept fuehrt die Regel
 als **Warnung**, nicht als Abbruch. Den Satz dazu liefert
 `config.lesen.vorgabenwarnungen`, damit im Dialog dasselbe steht wie im
 Bericht.
@@ -40,7 +44,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from strukturoptimierer.core.problem import VOXELTEILER, Zielvorgabe
+from strukturoptimierer.core.problem import EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER, Zielvorgabe
 
 # Eine Tonne in Gramm. Intern wird in Tonnen gerechnet (Konzept, Einheiten),
 # angezeigt wird in Gramm.
@@ -125,11 +129,15 @@ def reduktion_aus_zielmasse(ziel_entwurfsraum_g: float, entwurfsraum_g: float) -
 
 
 def groesste_voxelgroesse_mm(min_durchmesser_xy_mm: float) -> float:
-    """Die obere Grenze des Voxelschiebers.
+    """Die **empfohlene** groesste Voxelkante: d_min / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER.
 
-    Konzept, "Pruefungen vor dem Rechnen": "Der Mindestdurchmesser in der
-    XY-Ebene und die Voxelgroesse muessen zusammenpassen; als Faustregel gilt
-    die dreifache Elementkante."
+    Seit 14.11.2026 d_min / 4 statt d_min / 3 (Messung x achse test, 35 %, je ein Lauf, [A]:
+    bei 3 Voxeln je Mindestdurchmesser 0,45 % der Flaeche zu duenn, bei 4 Voxeln 0,01 %).
+    Das ist eine Empfehlung und der Startwert eines neuen Entwurfs, keine Sperre: Gerechnet
+    wird weiter mit der Rechenuntergrenze d_rechnen = VOXELTEILER * Voxelkante (Konzept,
+    "Pruefungen vor dem Rechnen": "als Faustregel gilt die dreifache Elementkante"), siehe
+    `core.problem.wirksamer_mindestdurchmesser`. Wer der Empfehlung folgt, bekommt weder den
+    Rechen- noch den Knappheitshinweis.
 
     **Eine untere Grenze gibt es hier nicht**, und das ist Absicht: Das
     Konzept nennt keine, und eine gesetzte Zahl waere auf dem naechsten
@@ -144,4 +152,4 @@ def groesste_voxelgroesse_mm(min_durchmesser_xy_mm: float) -> float:
             f"Der kleinste Durchmesser in XY muss positiv sein, angegeben ist "
             f"{min_durchmesser_xy_mm} mm."
         )
-    return min_durchmesser_xy_mm / VOXELTEILER
+    return min_durchmesser_xy_mm / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER

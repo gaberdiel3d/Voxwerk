@@ -38,7 +38,12 @@ from dataclasses import fields
 from typing import TYPE_CHECKING
 
 from strukturoptimierer.config.lesen import vorgabenwarnungen
-from strukturoptimierer.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
+from strukturoptimierer.core.problem import (
+    EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
+    VOXELTEILER,
+    herkunft_mindestdicke,
+    wirksamer_mindestdurchmesser,
+)
 from strukturoptimierer.design.stufen import R_Z_FAKTOR, r_xy_der_aufgabe
 from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF
 from strukturoptimierer.optimize.planer import groessen, zahl_als_text
@@ -396,7 +401,9 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                     Zeile(
                         "größte sinnvolle Voxelgröße",
                         f"{groesste_voxelgroesse_mm(wirksam.d_druck):.3g} mm",
-                        f"d_min / 3; {uebersetze('eingestellt sind')} {aufgabe.gitter.h_mm:.3g} mm",
+                        f"d_min / {EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER:g} "
+                        f"({uebersetze('empfohlen')}); "
+                        f"{uebersetze('eingestellt sind')} {aufgabe.gitter.h_mm:.3g} mm",
                     )
                 ]
                 if wirksam.d_druck is not None
@@ -411,7 +418,7 @@ def _mindestdicke_zeilen(d, wirksam, h_mm: float) -> list[Zeile]:
     rechenzeile = Zeile(
         "Rechenuntergrenze d_rechnen",
         f"{wirksam.d_rechnen:.3g} mm",
-        f"3 * Voxelkante {h_mm:.3g} mm (Faustregel [A])",
+        f"{VOXELTEILER:g} * Voxelkante {h_mm:.3g} mm (Faustregel [A])",
     )
     if wirksam.d_druck is None:
         return [

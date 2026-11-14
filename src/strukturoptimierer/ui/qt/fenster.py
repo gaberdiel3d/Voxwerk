@@ -9,7 +9,7 @@ und den Knoepfen Generieren, Schliessen und Hilfe."
 ## Was hier nicht steht
 
 Keine Umrechnung, keine Grenze, kein Warntext. Die Masse rechnet
-`ui.eingabe.massenbild`, die obere Schiebergrenze `groesste_voxelgroesse_mm`,
+`ui.eingabe.massenbild`, die empfohlene Voxelkante `groesste_voxelgroesse_mm`,
 die Warnungen `config.lesen.vorgabenwarnungen`, die Pruefansicht
 `ui.pruefansicht`. Dieses Modul legt Felder aufs Fenster und verbindet
 Signale -- mehr nicht. Wer das aufweicht, bekommt Rechenlogik, die sich nur
@@ -147,8 +147,8 @@ hochgerechnet.</li>
 <li>Die <b>Gewichtsreduktion</b> bezieht sich auf den Entwurfsraum
 <b>ohne</b> die geschützten Bereiche. Gedruckt wird mehr -- die erwartete
 Bauteilmasse steht deshalb daneben.</li>
-<li>Die <b>Voxelgröße</b> darf höchstens ein Drittel des kleinsten
-Durchmessers betragen. Darüber wird gewarnt, nicht gesperrt.</li>
+<li>Die <b>Voxelgröße</b> sollte höchstens den Wert haben, der unter dem
+Schieber als Empfehlung steht. Darüber wird gewarnt, nicht gesperrt.</li>
 <li><b>Speichern</b> schreibt die Konfigurationsdatei neu. Kommentare darin
 gehen dabei verloren -- YAML verliert sie schon beim Lesen.</li>
 <li>Der Nachweis am geglätteten Tetraedernetz läuft <b>nicht</b> aus
@@ -1599,7 +1599,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _voxel_geaendert(self) -> None:
         self._veraltet = True
         self._zeige_voxel()
-        self._zeige_warnungen()  # über d_min / 3 steht der Hinweis, sobald der Schieber dort ist
+        self._zeige_warnungen()  # über d_min / 4 steht ein Hinweis, sobald der Schieber dort ist
         self._optimierung.aktualisiere()
 
     def _wand_geaendert(self, *_: object) -> None:
@@ -2320,11 +2320,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         **Keine Sperre aus der Mindestdicke mehr** (Nutzer, 09.11.2026). Vorher war der Höchstwert
         `d_min / 3` -- bei 2 x 0,45 mm = 1,8 mm nur 0,6 mm, und ein Teil brauchte dann 23 GB. Das
-        Konzept führt die Drittelregel als Warnung, nicht als Abbruch: Über `d_min / 3` zeigt das
-        Fenster den Hinweis (`vorgabenwarnungen`), und die Rechnung hebt die Mindestdicke auf
-        3 x Voxelkante an. Nie kleiner als der Wert, der schon eingestellt ist: Ein Schieber, der
-        eine gültige Konfiguration nicht darstellen kann, würde sie beim Öffnen verändern.
-        `d_min_mm` bleibt als Parameter, die Empfehlung steht im Text unter dem Schieber.
+        Konzept führt die Regel als Warnung, nicht als Abbruch: Über `d_min / 3` (`VOXELTEILER`)
+        zeigt das Fenster den Rechenhinweis und die Rechnung hebt die Mindestdicke auf
+        3 x Voxelkante an; zwischen `d_min / 4` und `d_min / 3` den Knappheitshinweis
+        (`vorgabenwarnungen`). Nie kleiner als der Wert, der schon eingestellt ist: Ein Schieber,
+        der eine gültige Konfiguration nicht darstellen kann, würde sie beim Öffnen verändern.
+        `d_min_mm` bleibt als Parameter; die Empfehlung `groesste_voxelgroesse_mm` (`d_min / 4`,
+        seit 14.11.2026) steht im Text unter dem Schieber.
         """
         grenze = max(VOXEL_MAX_MM, mindestens_mm)
         oben = max(int(round(grenze * SCHIEBER_JE_MM)), self._voxel.minimum() + 1)

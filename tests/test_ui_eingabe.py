@@ -24,6 +24,7 @@ from __future__ import annotations
 import pytest
 
 from strukturoptimierer.core.problem import (
+    EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
     REDUKTION_MAX_PROZENT,
     REDUKTION_MIN_PROZENT,
     VOXELTEILER,
@@ -117,21 +118,26 @@ class TestReduktionAusZielmasse:
 
 
 class TestGroessteVoxelgroesse:
-    """Die obere Grenze des Schiebers ist ausrechenbar, die untere nicht.
+    """Die empfohlene obere Grenze der Voxelkante ist ausrechenbar, die untere nicht.
 
-    Konzept, "Pruefungen vor dem Rechnen": "Der Mindestdurchmesser in der
-    XY-Ebene und die Voxelgroesse muessen zusammenpassen; als Faustregel gilt
-    die dreifache Elementkante." Nach unten gibt das Konzept nichts her --
-    kleiner heisst nur genauer und teurer. Was es kostet, sagt die Schaetzung
-    des Planers; der Schieber sperrt dort nichts.
+    Empfohlen sind 4 Voxel je Mindestdurchmesser (`EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER`,
+    gemessen, je ein Lauf, [A]); die Rechenuntergrenze bleibt 3 Voxel (`VOXELTEILER`). Nach
+    unten gibt das Konzept nichts her -- kleiner heisst nur genauer und teurer. Was es kostet,
+    sagt die Schaetzung des Planers; der Schieber sperrt dort nichts.
     """
 
-    def test_ein_drittel_des_kleinsten_durchmessers(self):
-        assert groesste_voxelgroesse_mm(3.0) == pytest.approx(1.0)
-        assert groesste_voxelgroesse_mm(1.5) == pytest.approx(0.5)
+    def test_ein_viertel_des_kleinsten_durchmessers(self):
+        assert groesste_voxelgroesse_mm(3.0) == pytest.approx(0.75)
+        assert groesste_voxelgroesse_mm(1.8) == pytest.approx(0.45)
 
-    def test_die_regel_steht_an_einer_stelle(self):
-        assert groesste_voxelgroesse_mm(6.0) == pytest.approx(6.0 / VOXELTEILER)
+    def test_die_empfehlung_steht_an_einer_stelle(self):
+        assert groesste_voxelgroesse_mm(6.0) == pytest.approx(
+            6.0 / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER
+        )
+
+    def test_die_empfehlung_liegt_unter_der_rechenuntergrenze(self):
+        """Wer der Empfehlung folgt, bekommt nie den Rechenhinweis: d/4 < d/3."""
+        assert groesste_voxelgroesse_mm(6.0) < 6.0 / VOXELTEILER
 
     @pytest.mark.parametrize("d_min", [0.0, -1.0, float("inf"), float("nan")])
     def test_ein_unbrauchbarer_durchmesser_wird_abgelehnt(self, d_min):
@@ -145,31 +151,42 @@ class TestDieWarnungKommtAusDerKonfiguration:
     Das Konzept fuehrt die Voxelregel als **Warnung**, nicht als Abbruch
     (`config/lesen.py`). Die Oberflaeche darf daraus keinen eigenen Text
     machen: Dann saehe der Nutzer im Dialog etwas anderes als im Bericht.
+
+    Drei Bereiche: ueber d/3 bindet die Rechenuntergrenze ("löst erst"), zwischen d/4 und
+    d/3 bindet die Druckbarkeit, aber knapp ("umfasst nur"), ab der Empfehlung d/4 kein
+    Hinweis.
     """
 
-    def test_derselbe_satz_wie_in_der_konfiguration(self):
-        from strukturoptimierer.config.lesen import DruckerVorgaben, vorgabenwarnungen
+    @staticmethod
+    def _drucker():
+        from strukturoptimierer.config.lesen import DruckerVorgaben
 
-        drucker = DruckerVorgaben(
+        return DruckerVorgaben(
             schichthoehe_mm=0.2,
             ueberhangwinkel_grad=45.0,
             bruecken_laenge_mm=0.0,
             min_durchmesser_xy_mm=3.0,
         )
-        zu_grob = groesste_voxelgroesse_mm(3.0) * 1.5
-        hinweise = vorgabenwarnungen(drucker, zu_grob, ())
+
+    def test_derselbe_satz_wie_in_der_konfiguration(self):
+        from strukturoptimierer.config.lesen import vorgabenwarnungen
+
+        zu_grob = (3.0 / VOXELTEILER) * 1.5
+        hinweise = vorgabenwarnungen(self._drucker(), zu_grob, ())
         assert any("Druckbarkeit" in h and "löst erst" in h for h in hinweise)
 
-    def test_genau_auf_der_grenze_keine_rechenwarnung_nur_der_knappheitshinweis(self):
+    def test_auf_der_rechenuntergrenze_keine_rechenwarnung_nur_der_knappheitshinweis(self):
         """Bei genau d/3 bindet die Druckbarkeit: kein "löst erst", aber 3 < 4 Voxel."""
-        from strukturoptimierer.config.lesen import DruckerVorgaben, vorgabenwarnungen
+        from strukturoptimierer.config.lesen import vorgabenwarnungen
 
-        drucker = DruckerVorgaben(
-            schichthoehe_mm=0.2,
-            ueberhangwinkel_grad=45.0,
-            bruecken_laenge_mm=0.0,
-            min_durchmesser_xy_mm=3.0,
-        )
-        hinweise = vorgabenwarnungen(drucker, groesste_voxelgroesse_mm(3.0), ())
+        hinweise = vorgabenwarnungen(self._drucker(), 3.0 / VOXELTEILER, ())
         assert not any("Druckbarkeit" in h for h in hinweise)
         assert sum("umfasst nur" in h for h in hinweise) == 1
+
+    def test_auf_der_empfehlung_kein_hinweis_zur_voxelkante(self):
+        """Bei genau d/4 (die Empfehlung) weder Rechen- noch Knappheitshinweis."""
+        from strukturoptimierer.config.lesen import vorgabenwarnungen
+
+        hinweise = vorgabenwarnungen(self._drucker(), groesste_voxelgroesse_mm(3.0), ())
+        assert not any("Druckbarkeit" in h for h in hinweise)
+        assert not any("umfasst nur" in h for h in hinweise)

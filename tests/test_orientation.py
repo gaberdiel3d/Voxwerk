@@ -723,13 +723,28 @@ class TestWarnungenGehenDurch:
     geschuetzte Zone waere damit stillschweigend untergegangen.
     """
 
-    def test_die_erwartete_warnung_zur_voxelkante_geht_nicht_durch(self, gerechnet):
-        """Sie gehoert zur Methode: Die Kurzrechnung vergroebert absichtlich,
-        und die Faustregel 'drei Elemente ueber die Dicke' zielt auf den
-        Entwurf, nicht auf eine einzelne lineare Loesung."""
-        from strukturoptimierer.manufacturing.orientation import ERWARTETE_WARNUNG
+    def test_die_erwarteten_warnungen_zur_voxelkante_gehen_nicht_durch(self, gerechnet):
+        """Sie gehoeren zur Methode: Die Kurzrechnung vergroebert absichtlich, und die
+        Voxelregeln (Rechenuntergrenze, Knappheit) zielen auf den Entwurf, nicht auf eine
+        einzelne lineare Loesung.
 
-        assert all(ERWARTETE_WARNUNG not in w for w in gerechnet.warnungen)
+        Der Filter suchte lange einen Satz, den es nicht mehr gab; der Test pruefte damit nichts
+        (Durchsicht 14.11.2026). Jetzt wird nach den **tatsaechlichen** Hinweistexten gefragt.
+        """
+        text = " ".join(gerechnet.warnungen)
+        assert "löst erst" not in text and "umfasst nur" not in text
+
+    def test_der_filter_kennt_beide_voxelhinweise_zur_groben_voxelkante(self):
+        """Bei d = 6 mm und grober Voxelkante 4 mm bindet die Rechenuntergrenze; bei d = 4 mm und
+        h = 1,33 mm die Knappheit. Beide Texte stehen im Filter."""
+        from strukturoptimierer.manufacturing.orientation import erwartete_warnungen
+
+        rechnen = erwartete_warnungen(6.0, 4.0)
+        assert any("löst erst" in t for t in rechnen)
+        knapp = erwartete_warnungen(4.0, 4.0 / 3.0)
+        assert any("umfasst nur" in t for t in knapp)
+        assert erwartete_warnungen(4.0, 0.5) == frozenset()
+        assert erwartete_warnungen(None, 4.0) == frozenset()
 
     def test_jede_andere_warnung_wird_mit_ausrichtung_genannt(self):
         from strukturoptimierer.manufacturing.orientation import rangfolge

@@ -23,6 +23,12 @@ import pytest
 trimesh = pytest.importorskip("trimesh")
 
 from strukturoptimierer.config.lesen import mitgelieferte_profile, profilquellen  # noqa: E402
+from strukturoptimierer.core.problem import (  # noqa: E402
+    EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
+    VOXELTEILER,
+    knappheitshinweis,
+    rechenhinweis,
+)
 from strukturoptimierer.ui.entwurf import (  # noqa: E402
     VORGABE_REDUKTION_PROZENT,
     entwurf_aus_modell,
@@ -82,10 +88,30 @@ class TestDerEntwurfIstBrauchbar:
 
 
 class TestDieVoxelgroesse:
-    def test_sie_haelt_die_drittelregel_ein(self, modell: Path):
-        """Konzept: hoechstens ein Drittel des Mindestdurchmessers."""
+    def test_sie_folgt_der_empfehlung(self, modell: Path):
+        """Hoechstens d / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER (4 Voxel je Mindestdurchmesser,
+        gemessen, [A]); die Rechenuntergrenze d/3 liegt darueber."""
         entwurf = baue(modell)
-        assert entwurf.voxelgroesse_mm <= entwurf.drucker.min_durchmesser_xy_mm / 3.0 + 1e-9
+        d = entwurf.drucker.min_durchmesser_xy_mm
+        assert entwurf.voxelgroesse_mm <= d / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER + 1e-9
+
+    def test_bei_einem_dicken_teil_ist_es_genau_die_empfehlung(self, modell: Path):
+        """60 x 20 x 10 mm: die duennste Richtung (10 / 8 = 1,25 mm) greift nicht, es gilt
+        1,8 / 4 = 0,45 mm (vor dem 14.11.2026: 1,8 / 3 = 0,6 mm)."""
+        entwurf = baue(modell)
+        assert entwurf.drucker.min_durchmesser_xy_mm == pytest.approx(1.8)
+        assert entwurf.voxelgroesse_mm == pytest.approx(0.45)
+
+    def test_der_startwert_loest_keinen_hinweis_zur_voxelkante_aus(self, modell: Path):
+        """Haken Mindestdicke an: Wer mit dem Startwert rechnet, bekommt weder den Rechen- noch
+        den Knappheitshinweis. Mit dem alten Startwert d/3 kam der Knappheitshinweis sofort."""
+        entwurf = baue(modell)
+        d = entwurf.drucker.geforderter_mindestdurchmesser_mm
+        assert d is not None  # Haken an
+        h = entwurf.voxelgroesse_mm
+        assert rechenhinweis(d, h) is None
+        assert knappheitshinweis(d, h) is None
+        assert knappheitshinweis(d, d / VOXELTEILER) is not None  # der alte Startwert
 
     def test_die_duennste_richtung_bekommt_genug_elemente(self, modell: Path):
         """Ein Blech, das zwei Voxel dick ist, kann der Optimierer nicht

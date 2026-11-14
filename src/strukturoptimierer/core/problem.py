@@ -435,7 +435,7 @@ class WirksamerMindestdurchmesser:
 
 
 def wirksamer_mindestdurchmesser(d_druck: float | None, h_mm: float) -> WirksamerMindestdurchmesser:
-    """Der groessere von d_druck und d_rechnen = 3 * Voxelkante.
+    """Der groessere von d_druck und d_rechnen = VOXELTEILER * Voxelkante.
 
     Bei Gleichstand (innerhalb 1e-9 relativ) bindet die Druckbarkeit. `d_druck = None` heißt:
     Der Haken Mindestdicke ist aus (`DruckerVorgaben.geforderter_mindestdurchmesser_mm`); dann
@@ -465,8 +465,10 @@ def rechenhinweis(d_druck: float | None, h_mm: float) -> str | None:
     """Der Hinweis, wenn die Rechenuntergrenze bindet, sonst `None`.
 
     Die **einzige** Fassung dieses Satzes (Lektion 27): Konfiguration,
-    Pruefansicht und Aufgabe benutzen sie. Bei Haken aus (`d_druck = None`) gibt es keine
-    Forderung, die das Gitter verfehlen könnte: kein Hinweis.
+    Pruefansicht und Aufgabe benutzen sie. Vorgeschlagen wird die empfohlene Voxelkante
+    d / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER, nicht d / VOXELTEILER: bei dieser gälte d zwar
+    auch, aber es folgte gleich der Knappheitshinweis. Bei Haken aus (`d_druck = None`) gibt es
+    keine Forderung, die das Gitter verfehlen könnte: kein Hinweis.
     """
     w = wirksamer_mindestdurchmesser(d_druck, h_mm)
     if w.bindet != "rechnen" or d_druck is None:
@@ -474,13 +476,17 @@ def rechenhinweis(d_druck: float | None, h_mm: float) -> str | None:
     return (
         f"Die Druckbarkeit verlangt {d_druck:.3g} mm, das Gitter löst erst "
         f"{w.d_rechnen:.3g} mm auf; es gilt {w.d_rechnen:.3g} mm. "
-        f"Mit Voxelkante {d_druck / VOXELTEILER:.3g} mm gälte {d_druck:.3g} mm."
+        f"Mit Voxelkante {d_druck / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER:.3g} mm "
+        f"gälte {d_druck:.3g} mm."
     )
 
 
 EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER = 4.0
 """Gemessen (x achse test, 35 %): bei 3 Voxeln je Mindestdurchmesser 0,45 % der Fläche zu dünn,
-bei 4 Voxeln 0,01 %. Nur Hinweisgrenze; gerechnet wird mit dem Wert des Nutzers.
+bei 4 Voxeln 0,01 %. Hinweisgrenze (`knappheitshinweis`), empfohlene Voxelkante d / 4
+(`ui.eingabe.groesste_voxelgroesse_mm`, Startwert eines neuen Entwurfs, Vorschlag in
+`rechenhinweis`); gerechnet wird mit dem Wert des Nutzers, die Rechenuntergrenze bleibt
+`VOXELTEILER`.
 
 Einschränkung: je Voxelkante nur ein Lauf an einem Bauteil. Dass die Grenze 4 allgemein trägt,
 ist eine Annahme [A] (docs/arbeitsstand.md, "Entscheidung zur Voxelkante: nur ein Hinweis")."""

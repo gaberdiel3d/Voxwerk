@@ -9875,3 +9875,17 @@ x-Achse-Beispiele haben keine Haken (lesbar, Sammelhinweis). Bericht: Abschnitt 
 ich oder ein Subagent die Testreihe lief. **Behebung:** `tests/conftest.py` setzt `QT_QPA_PLATFORM=offscreen` (mit `setdefault`, zum Ansehen überschreibbar). **Nachher:** 0 sichtbare Fenster bei drei
 UI-Testdateien (darunter `test_ui_projekt.py` mit `show()`); 166 UI-Tests grün. Neuer Test `tests/test_qt_unsichtbar.py`. *[A]:* Der Oberflächenlauf des Programms selbst (nicht der Tests) wurde nicht beobachtet;
 dort sind die Fenster gewollt sichtbar.
+
+### Empfehlung d/4 und Filter der Kurzrechnung (14.11.2026)
+
+**d/4 umgesetzt (Nutzer: "wenn das am besten ist").** `groesste_voxelgroesse_mm(d)` liefert d / `EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER` (4); daran hängen der Text unter dem Schieber,
+die Prüfansicht ("d_min / 4 (empfohlen)"), der Startwert neuer Entwürfe (`voxelgroesse_fuer`) und `rechenhinweis` ("Mit Voxelkante d/4 gälte d"). **Unverändert:** die Rechenuntergrenze
+`VOXELTEILER = 3` und der Wert des Nutzers. Startwert bei d = 1,8 mm: 0,45 statt 0,6 mm, rechnerisch rund 2,4-mal so viele Elemente ((0,6/0,45)^3), also mindestens so viel mehr Zeit und Speicher
+(Elementzahl am x-Achse-Beispiel gemessen: 60.984 bei 1,33 mm, 119.988 bei 1,0 mm, Faktor 1,97). Konzept an vier Stellen ergänzt (121, 184, 661, 804). 501 gezielte Tests grün.
+**Fund bei der Durchsicht (Opus):** `ERWARTETE_WARNUNG` in `manufacturing/orientation.py` suchte den Satz "ist größer als ein Drittel ...", den es seit der Mindestdurchmesser-Regel nicht mehr gibt; der Filter
+filterte nichts, und der zugehörige Test prüfte nichts. Die Kurzrechnung (grobe Voxelkante) reichte "löst erst ..." und "umfasst nur ..." an den Nutzer durch (im Test bestätigt, vor der Korrektur rot).
+Behoben: `erwartete_warnungen(d, h)` bildet die Texte aus `rechenhinweis`/`knappheitshinweis` selbst (zur groben **und** zur eingestellten Voxelkante); 70 Tests der Ausrichtung grün.
+**Offen:** (1) Großes Bauteil: Der Startwert 0,45 mm hat keine Speicherschranke; "Test 1" brauchte schon bei 0,6 mm 23 GB. Nicht gemessen, es greift der RAM-Limiter (63ad8f4) und die Schätzung
+unter dem Schieber [A]. (2) Die Kurzrechnung reicht weiterhin die Brückenwarnung "kleiner als zwei Voxelkanten" zur groben Voxelkante durch; ob sie dort erwartet ist, ist nicht entschieden.
+(3) `test_core_problem.py::test_gitter_nummerierung_stimmt_mit_pymoto` scheitert, wenn vorher in derselben Sitzung eine Qt-Anwendung lief (pymoto lädt das TkAgg-Backend nicht mehr); in der
+vollen Reihe in der Reihenfolge ohne Befund, einzeln grün. Ursache nicht untersucht.
