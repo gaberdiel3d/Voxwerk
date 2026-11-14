@@ -9980,3 +9980,12 @@ pythonw 0,4 s nach dem Auslösen, Fenster nach 6,1 s, Titel "Voxwerk - Mein Baut
 Tests: `tests/test_voxwerk.py` (14: Ressourcen, ICO-Aufbau, Titel, Symbol, Berichtstitel, Dateityp, Taskleisten-Kennung). **Volle Reihe: 4135 bestanden, 1 übersprungen.**
 *[A], nicht geprüft:* Das Symbol der `.sopt` im Explorer (er aktualisiert seinen Symbol-Cache nicht immer sofort); `DefaultIcon` zeigt auf die Datei im Quellordner (`E:\Projekte\strukturoptimierer\src\...`); wird das Paket verschoben, `strukturoptimierer dateizuordnung` neu ausführen;
 kein Logo in Bericht und Prüfansicht (HTML); ein zweiter Doppelklick bei laufendem Programm öffnet ein zweites Fenster (nicht geprüft); ob das Paket in `voxwerk` umbenannt werden soll, ist eine Entscheidung des Nutzers.
+
+### Logo in Berichten und Prüfansicht (14.11.2026)
+
+Punkt 1 der offenen Liste. `als_html` setzt im Kopf jedes Berichts das Logo (96 x 96 PNG, rund 3 KB, **eingebettet** als `data:`-Bild: ein einzeln weitergegebener Bericht braucht keine Bilddatei) links neben die Überschrift, in einer Tabelle (`table.kopf`),
+damit es im Browser und im `QTextBrowser` des Programms gleich aussieht. `ressourcen.logo_klein_png()` und `logo_daten_uri()` (einmal gebildet und gemerkt); `scripts/logo_erzeugen.py` schreibt `voxwerk_logo_96.png` mit. Dieselbe Funktion baut den
+gespeicherten Bericht und die Prüfansicht. **Gemessen:** der Programm-Browser stellt das Bild dar (rund 490 dunkelblaue Pixel mehr als ohne Bild); Probebericht gerendert und angesehen. Tests: 6 in `tests/test_voxwerk.py` (`TestLogoImBericht`). **Volle Reihe: 4141 bestanden, 1 übersprungen.**
+*[A]:* Die Tabellenspalten der Berichte stehen im `QTextBrowser` dicht ("Voxelkante1,33 mm"), weil er den Zellabstand des Stils nicht kennt; das war schon vorher so und ist nicht verändert. **Das Umbenennen des Pakets in `voxwerk` kommt später** (Entscheidung des Nutzers).
+**Nebenfund (Sicherheit):** Ein Ordner `Discord/` (Skripte für den Discord-Server des Nutzers, aus einer anderen Sitzung) lag unversioniert im Projektordner und enthält in `setup_server.py` einen **Bot-Token im Klartext**. Er war nie in Git (0 Commits, kein Remote). Jetzt in `.gitignore`
+und aus `ruff` ausgenommen (`extend-exclude`), damit ihn kein `git add .` mitnimmt. Der Ordner selbst ist unberührt; der Nutzer sollte ihn aus dem Projektordner herausnehmen, und den Token erneuern, falls die Datei je geteilt wurde.

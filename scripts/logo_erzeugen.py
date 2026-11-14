@@ -5,6 +5,7 @@ Aufruf (aus dem Projektordner): ``python scripts/logo_erzeugen.py``
 Schreibt nach `src/strukturoptimierer/ressourcen/`:
 
 * `voxwerk_logo.png`: das Logo, 1024 x 1024 (Fenstersymbol, Anzeige im Programm);
+* `voxwerk_logo_96.png`: das Logo, 96 x 96 (eingebettet in Berichte und Prüfansicht, rund 3 KB);
 * `voxwerk.ico`: das Windows-Symbol für die Dateizuordnung (`.sopt`) und die Programmleiste, mit den
   Größen 16 bis 256 Pixel als PNG im ICO-Container (ab Windows Vista üblich).
 
@@ -64,6 +65,10 @@ def main() -> int:
         return 1
     ZIEL.mkdir(parents=True, exist_ok=True)
     (ZIEL / "voxwerk_logo.png").write_bytes(QUELLE.read_bytes())
+    klein = bild.scaled(
+        96, 96, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
+    (ZIEL / "voxwerk_logo_96.png").write_bytes(png_bytes(klein))
     bilder = []
     for g in GROESSEN:
         klein = bild.scaled(

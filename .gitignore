@@ -59,3 +59,7 @@ examples/*.log
 examples/*.sopt
 examples/*_ergebnisse/
 .lauf_*.yaml
+
+# Skripte fuer den Discord-Server des Nutzers: enthalten einen Bot-Token im Klartext und gehoeren
+# nicht in dieses Repository (14.11.2026)
+Discord/

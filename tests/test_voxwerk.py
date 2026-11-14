@@ -99,6 +99,79 @@ class TestBerichte:
         assert "Voxwerk" in inspect.getsource(calculix)
 
 
+class TestLogoImBericht:
+    """Das Logo steht im Kopf jedes Berichts und der Prüfansicht, **eingebettet** (`data:`): Ein
+    Bericht wird als einzelne Datei weitergegeben und darf nicht auf eine Bilddatei zeigen."""
+
+    @staticmethod
+    def _html() -> str:
+        from strukturoptimierer.report.bericht import Bericht, als_html
+
+        return als_html(Bericht(titel="Probe"))
+
+    def test_das_logo_ist_eingebettet_und_ein_png(self) -> None:
+        import base64
+        import re
+
+        treffer = re.search(r'<img[^>]*src="data:image/png;base64,([^"]+)"', self._html())
+        assert treffer, "Im Bericht fehlt das eingebettete Logo."
+        png = base64.b64decode(treffer.group(1))
+        assert png[:8] == bytes.fromhex("89504e470d0a1a0a")
+        assert struct.unpack(">II", png[16:24]) == (96, 96)
+
+    def test_das_bild_hat_einen_alternativtext(self) -> None:
+        assert 'alt="Voxwerk"' in self._html()
+
+    def test_es_gibt_keinen_verweis_auf_externe_dateien(self) -> None:
+        import re
+
+        html = self._html()
+        assert not re.search(r'(?:src|href)="(?!data:|#)', html)
+        assert "<link" not in html and "<script" not in html
+
+    def test_die_ueberschrift_bleibt_die_erste(self) -> None:
+        html = self._html()
+        assert html.index("<h1>") < html.index("Erzeugt am")
+        assert "<h1>Probe</h1>" in html
+
+    def test_ein_gespeicherter_bericht_traegt_das_logo(self, tmp_path: Path) -> None:
+        from strukturoptimierer.report.bericht import Bericht, schreibe_bericht
+
+        datei = schreibe_bericht(tmp_path / "bericht.html", Bericht(titel="Probe"))
+        assert "data:image/png;base64," in datei.read_text(encoding="utf-8")
+
+    def test_das_programmfenster_stellt_es_dar(self) -> None:
+        """Gemessen: Das Bild ist in der Anzeige zu sehen (dunkelblaue Pixel mehr als ohne Bild)."""
+        import os
+        import re
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        pytest.importorskip("PySide6.QtWidgets")
+        from PySide6.QtWidgets import QApplication, QTextBrowser
+
+        app = QApplication.instance() or QApplication([])
+
+        def dunkel(html: str) -> int:
+            t = QTextBrowser()
+            t.resize(700, 300)
+            t.setHtml(html)
+            t.show()
+            app.processEvents()
+            bild = t.grab().toImage()
+            zaehler = 0
+            for x in range(0, 140, 2):
+                for y in range(0, 140, 2):
+                    f = bild.pixelColor(x, y)
+                    zaehler += (
+                        f.red() < 60 and f.green() < 80 and f.blue() < 120 and f.blue() > f.red()
+                    )
+            return zaehler
+
+        mit = self._html()
+        ohne = re.sub(r"<img[^>]*>", "", mit)
+        assert dunkel(mit) > dunkel(ohne) + 200
+
+
 class TestDateityp:
     def test_namen(self) -> None:
         assert dz.PROGID == "Voxwerk.Projekt"

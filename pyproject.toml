@@ -134,7 +134,8 @@ line-length = 100
 target-version = "py312"
 # konzept.md ist die verbindliche Quelle und bleibt wortgetreu, wie der Nutzer
 # sie uebergeben hat. ruff formatiert sonst die Code-Bloecke darin um.
-extend-exclude = ["docs/konzept.md"]
+# Discord/ gehoert zum Server des Nutzers, nicht zu diesem Programm (und ist nicht in Git).
+extend-exclude = ["docs/konzept.md", "Discord"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "NPY"]

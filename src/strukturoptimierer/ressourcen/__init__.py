@@ -12,6 +12,8 @@ geöffnet" und die Fenstergröße nicht verloren gehen.
 
 from __future__ import annotations
 
+import base64
+from functools import lru_cache
 from pathlib import Path
 
 NAME = "Voxwerk"
@@ -39,3 +41,20 @@ def logo_png() -> Path:
 def logo_ico() -> Path:
     """Das Windows-Symbol (Größen 16 bis 256 Pixel): für `.sopt`-Dateien und die Programmleiste."""
     return _bild("voxwerk.ico")
+
+
+def logo_klein_png() -> Path:
+    """Das Logo als PNG, 96 x 96 (rund 3 KB): für die Einbettung in Berichte."""
+    return _bild("voxwerk_logo_96.png")
+
+
+@lru_cache(maxsize=1)
+def logo_daten_uri() -> str:
+    """Das kleine Logo als `data:`-Adresse für `<img src=...>`.
+
+    **Eingebettet statt verlinkt:** Ein Bericht wird als einzelne Datei weitergegeben; ein Verweis
+    auf eine Bilddatei bräche dort. Die Adresse wird einmal gebildet und gemerkt (die Datei ändert
+    sich im Lauf des Programms nicht).
+    """
+    daten = base64.b64encode(logo_klein_png().read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{daten}"

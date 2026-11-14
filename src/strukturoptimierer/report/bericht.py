@@ -35,6 +35,7 @@ from pathlib import Path
 
 from strukturoptimierer.postprocess.abdeckung import GRENZE_ANTEIL
 from strukturoptimierer.report.annahmen import annahmen_in_bericht
+from strukturoptimierer.ressourcen import NAME, logo_daten_uri
 
 # Was ein Abschnitt sagt, der auf einen spaeteren Meilenstein wartet.
 NOCH_NICHT = "noch nicht gerechnet"
@@ -84,6 +85,8 @@ _STIL = """
 body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0 auto;
        max-width: 52rem; padding: 2rem 1rem; }
 h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
+table.kopf { width: auto; margin-top: 0; }
+table.kopf td { border-bottom: 0; padding: 0 0.8rem 0 0; vertical-align: middle; }
 h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #8884;
      padding-bottom: 0.3rem; }
 .erzeugt { color: #7a7a7a; font-size: 0.9rem; margin-top: 0; }
@@ -158,8 +161,14 @@ def als_html(bericht: Bericht) -> str:
         f"<style>{_STIL}</style>",
         "</head>",
         "<body>",
+        # Kopf: Logo (eingebettet, `ressourcen`) links, Überschrift rechts. Eine Tabelle statt
+        # float/flex: So sieht es im Browser und im `QTextBrowser` des Programms gleich aus.
+        '<table class="kopf"><tr>',
+        f'<td class="logo"><img src="{logo_daten_uri()}" alt="{NAME}" width="48" height="48"></td>',
+        "<td>",
         f"<h1>{html.escape(titel)}</h1>",
         f'<p class="erzeugt">{html.escape(uebersetze("Erzeugt am"))} {html.escape(erzeugt)}</p>',
+        "</td></tr></table>",
     ]
 
     if bericht.warnungen:
