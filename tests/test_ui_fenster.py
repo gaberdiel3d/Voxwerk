@@ -1699,6 +1699,32 @@ class TestNeuAusDreiDModell:
         fenster._neu_aus_modell()
         assert fenster._materialprofil.count() > 0
 
+    def test_der_startwert_der_voxelkante_passt_in_den_freien_speicher(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        """Mit knappem Speicher startet die Voxelkante gröber und das Fenster sagt es."""
+        import trimesh as _trimesh
+
+        netz = _trimesh.creation.box(extents=(202.0, 27.0, 22.0))
+        netz.apply_translation([101.0, 13.5, 11.0])
+        modell = tmp_path / "gross.stl"
+        netz.export(modell)
+        self._waehle(monkeypatch, modell)
+        monkeypatch.setattr(
+            "strukturoptimierer.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: 24.0
+        )
+        fenster._neu_aus_modell()
+        assert fenster.konfiguration.voxelgroesse_mm > 0.45
+        assert "Speicher" in fenster._warnfeld.text()
+
+    def test_ohne_bekannten_speicher_gilt_die_empfehlung(self, fenster, tmp_path, monkeypatch):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        monkeypatch.setattr(
+            "strukturoptimierer.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: None
+        )
+        fenster._neu_aus_modell()
+        assert fenster.konfiguration.voxelgroesse_mm == pytest.approx(0.45)
+
     def test_abbrechen_im_dateidialog_aendert_nichts(self, fenster, monkeypatch):
         monkeypatch.setattr(
             qt.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: ("", ""))

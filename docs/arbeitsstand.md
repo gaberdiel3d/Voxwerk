@@ -9889,3 +9889,13 @@ Behoben: `erwartete_warnungen(d, h)` bildet die Texte aus `rechenhinweis`/`knapp
 unter dem Schieber [A]. (2) Die Kurzrechnung reicht weiterhin die Brückenwarnung "kleiner als zwei Voxelkanten" zur groben Voxelkante durch; ob sie dort erwartet ist, ist nicht entschieden.
 (3) `test_core_problem.py::test_gitter_nummerierung_stimmt_mit_pymoto` scheitert, wenn vorher in derselben Sitzung eine Qt-Anwendung lief (pymoto lädt das TkAgg-Backend nicht mehr); in der
 vollen Reihe in der Reihenfolge ohne Befund, einzeln grün. Ursache nicht untersucht.
+
+### Startwert der Voxelkante und Speicher (14.11.2026)
+
+**Befund (aus der Speicherschätzung berechnet, [A]):** Mit d/4 startet ein neues Projekt (d = 1,8 mm) bei 0,45 mm. Am x-Achse-Bauteil (202 x 27 x 22 mm) sind das 1,3 Mio. Elemente,
+nach `speichergrenze.py` 21 GB für die Optimierung, also **Abbruch vor dem Lauf** (alter Startwert 0,6 mm: 8,9 GB, nur Warnung zum Nachweis). **Behoben:** `groesste_elementzahl(frei_gb)`
+(`optimize/speichergrenze.py`, gleiche Schätzfunktionen und Sicherheit wie `pruefe_speicher`) und `voxelgroesse_fuer(..., verfuegbar_gb)`: die Kante startet so fein, wie es der Speicher zulässt,
+nie feiner als die Empfehlung d/4 und **nie gröber als die Rechenuntergrenze d/3** (sonst höbe sie den Mindestdurchmesser des Nutzers an; erster Entwurf bei 12,4 GB frei ergab 1,4 mm, daher der
+Deckel). Das Fenster liest den freien Speicher (`_neu_aus_modell`) und zeigt bei gröberem Start einen Hinweis (Warnfeld). Beispiel x-Achse: frei 24 GB -> 0,51 mm (925.890 Elemente, Spitze 20,9 GB);
+frei 12,4 GB -> 0,6 mm (Deckel); frei 40 GB -> 0,45 mm. **Annahmen:** die Koeffizienten der Speicherschätzung (ein Bauteil, zwei Voxelkanten); die Quaderzahl der Ausdehnung überschätzt die
+Elementzahl nicht-quaderförmiger Teile (sicher, aber evtl. zu grob). Der freie Speicher wird beim Anlegen gelesen; er schwankt (hier 12,4 GB mit laufendem Browser).

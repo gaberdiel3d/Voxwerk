@@ -45,7 +45,8 @@ import numpy as np
 
 from strukturoptimierer.config.lesen import Bettflaeche, Konfiguration, ZielAngabe
 from strukturoptimierer.config.material import finde_profil_in_quellen, profilnamen_aus_quellen
-from strukturoptimierer.core.problem import DruckerVorgaben
+from strukturoptimierer.core.problem import VOXELTEILER, DruckerVorgaben
+from strukturoptimierer.optimize.speichergrenze import groesste_elementzahl, schaetze_speicher
 
 #: Endungen, aus denen sich ein Entwurf bauen laesst.
 MODELLENDUNGEN: tuple[str, ...] = (".step", ".stp", ".stl")
@@ -94,6 +95,7 @@ def entwurf_aus_modell(
     einheit: str | None = None,
     drucker: DruckerVorgaben = VORGABE_DRUCKER,
     werkstoff: str | None = None,
+    verfuegbar_gb: float | None = None,
 ) -> Konfiguration:
     """Baut aus einem STEP oder STL eine Konfiguration **ohne** Lasten.
 
@@ -107,6 +109,9 @@ def entwurf_aus_modell(
         drucker: Die Druckwerte. Vorbelegt aus dem Beispiel des Konzepts.
         werkstoff: Der Dateiname eines Profils. Ohne Angabe das erste
             aus den Quellen.
+        verfuegbar_gb: Der freie Speicher in GB (die Oberflaeche liest ihn). Mit Angabe startet
+            die Voxelkante nie so fein, dass die Optimierung nicht hineinpasst, siehe
+            `voxelgroesse_fuer`; ohne Angabe gilt nur die Empfehlung.
 
     Returns:
         Eine Konfiguration mit leerem `lager` und `kraefte`. Sie laesst
@@ -149,7 +154,18 @@ def entwurf_aus_modell(
         punkt_mm=np.array([unten[0], unten[1], unten[2]], dtype=np.float64),
         normale=np.array([0.0, 0.0, 1.0]),
     )
-    voxel = voxelgroesse_fuer(oben - unten, drucker.min_durchmesser_xy_mm)
+    ausdehnung = oben - unten
+    empfohlen = voxelgroesse_fuer(ausdehnung, drucker.min_durchmesser_xy_mm)
+    voxel = voxelgroesse_fuer(ausdehnung, drucker.min_durchmesser_xy_mm, verfuegbar_gb)
+    warnungen: tuple[str, ...] = ()
+    if verfuegbar_gb is not None and voxel > empfohlen * (1.0 + 1e-9):
+        feiner = schaetze_speicher(max(int(np.prod(ausdehnung / empfohlen)), 1)).optimierung_gb
+        warnungen = (
+            f"Die Voxelkante startet bei {voxel:.3g} mm statt der empfohlenen {empfohlen:.3g} mm: "
+            f"Mit {empfohlen:.3g} mm bräuchte die Optimierung rund {feiner:.0f} GB, frei sind "
+            f"{verfuegbar_gb:.0f} GB (Schätzung aus Messungen an einem Bauteil). Feiner stellen "
+            "geht, wenn der Speicher reicht.",
+        )
 
     return Konfiguration(
         version=1,
@@ -167,13 +183,23 @@ def entwurf_aus_modell(
         kraefte=(),
         geschuetzt=(),
         experte={},
-        warnungen=(),
+        warnungen=warnungen,
         quelle=None,
     )
 
 
-def voxelgroesse_fuer(ausdehnung: np.ndarray, min_durchmesser_xy_mm: float) -> float:
+def voxelgroesse_fuer(
+    ausdehnung: np.ndarray, min_durchmesser_xy_mm: float, verfuegbar_gb: float | None = None
+) -> float:
     """Ein brauchbarer Anfangswert fuer die Voxelkante, in mm.
+
+    **Speicher als Untergrenze der Kante (14.11.2026).** Mit der Empfehlung d/4 startet ein neues
+    Projekt bei 1,8 mm Mindestdurchmesser mit 0,45 mm; am x-Achse-Bauteil (202 x 27 x 22 mm) waeren
+    das 1,3 Millionen Elemente und nach der Speicherschaetzung 21 GB, also Abbruch vor dem Lauf.
+    Ist `verfuegbar_gb` angegeben, wird die Kante nie so fein, dass die Schaetzung
+    (`optimize/speichergrenze.py`, [A]) fuer die Quaderzahl der Ausdehnung nicht mehr "ok" meldet.
+    Der Wert darf dann groeber sein als die Empfehlung, aber nie groeber als die Rechenuntergrenze
+    d / 3 (der alte Startwert); der Knappheitshinweis sagt es. Ohne Angabe gilt nur das Folgende.
 
     Zwei Schranken, die kleinere gewinnt:
 
@@ -194,7 +220,20 @@ def voxelgroesse_fuer(ausdehnung: np.ndarray, min_durchmesser_xy_mm: float) -> f
         raise ValueError(f"Die Ausdehnung muss drei positive Zahlen sein: {ausdehnung}.")
     aus_durchmesser = groesste_voxelgroesse_mm(min_durchmesser_xy_mm)
     aus_bauteil = float(masse.min()) / ELEMENTE_UEBER_DIE_DUENNSTE_RICHTUNG
-    return min(aus_durchmesser, aus_bauteil)
+    kante = min(aus_durchmesser, aus_bauteil)
+    if verfuegbar_gb is None:
+        return kante
+    # Die feinste Kante, deren Quaderzahl noch in den Speicher passt. Nie feiner als `kante`
+    # (die Empfehlung), nur groeber; passt gar nichts, gilt weiter `kante` und der Begrenzer vor
+    # dem Lauf sagt, was zu tun ist.
+    # Nie groeber als die Rechenuntergrenze d / VOXELTEILER (der Startwert vor d/4): Sonst hobe
+    # sie den Mindestdurchmesser des Nutzers an. Reicht der Speicher auch dafuer nicht, bleibt es
+    # dabei, und der Begrenzer vor dem Lauf meldet es.
+    n_max = groesste_elementzahl(verfuegbar_gb)
+    if n_max <= 0:
+        return kante
+    aus_speicher = float(np.cbrt(np.prod(masse) / n_max))
+    return max(kante, min(aus_speicher, min_durchmesser_xy_mm / VOXELTEILER))
 
 
 def was_fehlt(konfiguration: Konfiguration) -> tuple[str, ...]:

@@ -1345,8 +1345,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 return
             einheit = gewaehlt
 
+        from strukturoptimierer.optimize import speichergrenze
+
         try:
-            entwurf = entwurf_aus_modell(modell, quellen=profilquellen(None), einheit=einheit)
+            # Der freie Speicher begrenzt den Startwert der Voxelkante nach unten (nie so fein,
+            # dass die Optimierung nicht hineinpasst); unbekannt (None) heißt keine Grenze.
+            entwurf = entwurf_aus_modell(
+                modell,
+                quellen=profilquellen(None),
+                einheit=einheit,
+                verfuegbar_gb=speichergrenze.verfuegbarer_speicher_gb(),
+            )
         except (OSError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, uebersetze("Neu aus 3D-Modell"), str(fehler))
             return
@@ -1365,6 +1374,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._geaendert = False
         self._aenderung()  # ein neuer Entwurf ist noch nirgends gespeichert
         self._zeige_was_fehlt()
+        if entwurf.warnungen:  # etwa: der Startwert der Voxelkante ist wegen des Speichers gröber
+            self._warnfeld.setText("\n\n".join(entwurf.warnungen))
 
     def _zeige_was_fehlt(self) -> None:
         """Sagt in der Statuszeile, was bis zum Rechnen noch fehlt."""

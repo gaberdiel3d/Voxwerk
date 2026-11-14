@@ -63,6 +63,45 @@ def schaetze_speicher(elemente: int) -> Speicherschaetzung:
     return Speicherschaetzung(opt, NACHWEIS_GB, spitze)
 
 
+def groesste_elementzahl(verfuegbar_gb: float) -> int:
+    """Die größte Elementzahl, bei der `pruefe_speicher` noch "ok" meldet (Spitze des ganzen Laufs).
+
+    Passt auch ein einzelnes Element nicht ("ok" nie erreichbar, etwa weil der Nachweis allein
+    schon mehr braucht), gilt die Grenze "kein Abbruch": die größte Zahl, bei der die Optimierung
+    noch passt. Ist auch das nicht möglich, ist das Ergebnis 0. Gesucht wird mit denselben
+    Schätzfunktionen und demselben Sicherheitsfaktor wie in `pruefe_speicher`, damit beide nie
+    auseinanderlaufen (Lektion 27).
+
+    Raises:
+        ValueError: bei negativem oder nicht endlichem Speicher.
+    """
+    if not math.isfinite(verfuegbar_gb) or verfuegbar_gb < 0.0:
+        raise ValueError(
+            f"Der verfügbare Speicher muss ab 0 GB sein, angegeben ist {verfuegbar_gb}."
+        )
+
+    def groesste(passt) -> int:
+        unten, oben = 0, 1
+        while passt(oben):  # nach oben gesucht, bis es nicht mehr passt
+            unten, oben = oben, oben * 2
+        while oben - unten > 1:
+            mitte = (unten + oben) // 2
+            if passt(mitte):
+                unten = mitte
+            else:
+                oben = mitte
+        return unten
+
+    def ok(n: int) -> bool:
+        return schaetze_speicher(n).produktspitze_gb * SICHERHEIT <= verfuegbar_gb
+
+    def kein_abbruch(n: int) -> bool:
+        return schaetze_speicher(n).optimierung_gb * SICHERHEIT <= verfuegbar_gb
+
+    n = groesste(ok) if ok(1) else 0
+    return n if n > 0 else groesste(kein_abbruch) if kein_abbruch(1) else 0
+
+
 def verfuegbarer_speicher_gb() -> float | None:
     """Der freie physische Speicher in GB; ``None``, wenn er nicht zu ermitteln ist."""
     if sys.platform != "win32":
