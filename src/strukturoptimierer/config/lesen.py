@@ -41,6 +41,7 @@ from strukturoptimierer.config.pruefung import (
 from strukturoptimierer.core.problem import (
     DruckerVorgaben,
     Zielvorgabe,
+    knappheitshinweis,
     mindestdicke_aus_wand,
     rechenhinweis,
 )
@@ -1084,6 +1085,9 @@ def vorgabenwarnungen(
     rechnen = rechenhinweis(drucker.min_durchmesser_xy_mm, voxelgroesse_mm)
     if rechnen is not None:
         hinweise.append(rechnen)
+    knapp = knappheitshinweis(drucker.min_durchmesser_xy_mm, voxelgroesse_mm)
+    if knapp is not None:
+        hinweise.append(knapp)
     if drucker.haken_fehlten:
         hinweise.append(
             "Die Felder 'bruecke_aktiv' und 'support_aktiv' fehlen im Abschnitt 'druck'. "

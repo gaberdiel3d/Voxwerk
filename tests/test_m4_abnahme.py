@@ -402,7 +402,9 @@ class TestLaufergebnis:
         assert gerade_noch.gitter.h_mm == pytest.approx(
             gerade_noch.drucker.min_durchmesser_xy_mm / 3.0
         )
-        assert gerade_noch.warnungen == ()
+        # Keine Rechenwarnung; nur der Hinweis auf knappe Auflösung (3 < 4 Voxel, 14.11.2026).
+        assert not any("löst erst" in w for w in gerade_noch.warnungen)
+        assert [w for w in gerade_noch.warnungen if "umfasst nur" not in w] == []
 
     def test_warnungen_der_aufgabe_kommen_im_lauf_mit(self):
         """Eine zu grobe Voxelkante muss bis ins Ergebnis durchschlagen."""

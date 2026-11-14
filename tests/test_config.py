@@ -216,7 +216,8 @@ def test_vollstaendige_konfiguration(ordner: Path) -> None:
     assert len(k.kraefte) == 1
     assert len(k.geschuetzt) == 1
     assert k.kraefte[0].verteilung == "gleichmaessig"
-    assert k.warnungen == ()
+    # Genau drei Voxel je Mindestdurchmesser: nur der Hinweis auf knappe Auflösung (14.11.2026).
+    assert [w for w in k.warnungen if "umfasst nur" not in w] == []
 
 
 def test_auswahl_wird_ins_druckkoordinatensystem_gedreht(ordner: Path) -> None:

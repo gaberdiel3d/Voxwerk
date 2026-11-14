@@ -469,6 +469,32 @@ def rechenhinweis(d_druck: float, h_mm: float) -> str | None:
     )
 
 
+EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER = 4.0
+"""Gemessen (x achse test, 35 %): bei 3 Voxeln je Mindestdurchmesser 0,45 % der Fläche zu dünn,
+bei 4 Voxeln 0,01 %. Nur Hinweisgrenze; gerechnet wird mit dem Wert des Nutzers."""
+
+
+def knappheitshinweis(d_druck: float, h_mm: float) -> str | None:
+    """Der Hinweis, wenn der Mindestdurchmesser nur knapp aufgelöst ist, sonst `None`.
+
+    Gilt nur, wenn die Druckbarkeit bindet (sonst erklärt `rechenhinweis` schon, dass mit dem
+    größeren Wert gerechnet wird). Der Wert des Nutzers bleibt unverändert.
+    """
+    w = wirksamer_mindestdurchmesser(d_druck, h_mm)
+    if w.bindet != "druck":
+        return None
+    voxel = d_druck / h_mm
+    if voxel >= EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER * (1.0 - _GLEICHSTAND):
+        return None
+    empfohlen = d_druck / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER
+    return (
+        f"Der Mindestdurchmesser {d_druck:.3g} mm umfasst nur {voxel:.3g} Voxel. Bei weniger "
+        f"als {EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER:.0f} Voxeln können einzelne Streben knapp "
+        f"unter dem Mindestdurchmesser ausfallen. Mit Voxelkante {empfohlen:.3g} mm oder feiner "
+        "ist das selten. Der eingestellte Wert bleibt unverändert."
+    )
+
+
 @dataclass(frozen=True)
 class DruckerVorgaben:
     """Die Druckeingaben des Nutzers.
@@ -732,6 +758,9 @@ class Aufgabe:
         hinweis = rechenhinweis(self.drucker.min_durchmesser_xy_mm, self.gitter.h_mm)
         if hinweis is not None and hinweis not in warnungen:
             warnungen.append(hinweis)
+        knapp = knappheitshinweis(self.drucker.min_durchmesser_xy_mm, self.gitter.h_mm)
+        if knapp is not None and knapp not in warnungen:
+            warnungen.append(knapp)
         if 0.0 < self.drucker.ueberhangwinkel_grad < 45.0:
             warnungen.append(
                 f"Der Überhangwinkel {self.drucker.ueberhangwinkel_grad:.3g} Grad liegt unter "

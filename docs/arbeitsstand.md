@@ -9831,3 +9831,14 @@ Die Warnung des Programms („mit Voxelkante 1,33 mm gälte 4 mm") führt also g
 Kante; die Faustregel „3 Voxel je Mindestdurchmesser" ist im Konzept eine Annahme. **Vorschlag (Konzeptänderung, wartet auf Freigabe):** die Voxelkante für den
 Mindestdurchmesser auf 4 Voxel ansetzen oder die Warnung entsprechend ändern. Auch 3 Stellen (0,01 %) führen zum Urteil „beanstandet"; ob die Meldeschranke dafür
 zu streng ist, ist nicht untersucht.
+
+### Entscheidung zur Voxelkante: nur ein Hinweis (14.11.2026)
+
+Der Nutzer stellt den Mindestdurchmesser selbst ein; das Programm rechnet weiter mit dem größeren von seinem Wert und 3 × Voxelkante
+(`wirksamer_mindestdurchmesser`, unverändert). Die Untergrenze von 3 Voxeln bleibt, der Wert des Nutzers wird nicht angehoben. **Neu:**
+`knappheitshinweis` (`core/problem.py`) meldet, wenn die Druckbarkeit bindet und der Mindestdurchmesser unter 4 Voxeln liegt
+(`EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER = 4`), mit der empfohlenen Voxelkante. Er steht in `vorgabenwarnungen` (Oberfläche, Konfiguration) und in
+den Warnungen der Aufgabe (Bericht), jeweils ohne Doppelung. Die Meldeschranke („beanstandet" ab 3 Stellen) bleibt unverändert.
+*[A]:* Die 4 Voxel stützen sich auf je einen Lauf je Voxelkante (0,45 % gegen 0,01 %). Tests: `tests/test_knappheitshinweis.py` (8); drei bestehende
+Tests, die auf genau 3 Voxeln saßen, prüfen nun „nur dieser Hinweis" bzw. nutzen 4 Voxel. Volle Reihe vor der Testanpassung: 3965 bestanden, 3 davon
+durch den neuen Hinweis erwartbar gescheitert (jetzt angepasst und grün); ruff sauber.

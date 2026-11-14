@@ -341,7 +341,8 @@ def test_keine_warnung_wenn_das_voxel_groesser_ist_als_die_schichthoehe() -> Non
 
 
 def test_keine_warnung_bei_sauberen_eingaben() -> None:
-    aufgabe = baue_aufgabe(gitter=Gitter(4, 3, 2, h_mm=1.0))
+    # 0,75 mm bei 3 mm Mindestdurchmesser = 4 Voxel: keine knappe Auflösung (14.11.2026).
+    aufgabe = baue_aufgabe(gitter=Gitter(4, 3, 2, h_mm=0.75))
     assert aufgabe.warnungen == ()
 
 
