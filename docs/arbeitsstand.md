@@ -9899,3 +9899,17 @@ nie feiner als die Empfehlung d/4 und **nie gröber als die Rechenuntergrenze d/
 Deckel). Das Fenster liest den freien Speicher (`_neu_aus_modell`) und zeigt bei gröberem Start einen Hinweis (Warnfeld). Beispiel x-Achse: frei 24 GB -> 0,51 mm (925.890 Elemente, Spitze 20,9 GB);
 frei 12,4 GB -> 0,6 mm (Deckel); frei 40 GB -> 0,45 mm. **Annahmen:** die Koeffizienten der Speicherschätzung (ein Bauteil, zwei Voxelkanten); die Quaderzahl der Ausdehnung überschätzt die
 Elementzahl nicht-quaderförmiger Teile (sicher, aber evtl. zu grob). Der freie Speicher wird beim Anlegen gelesen; er schwankt (hier 12,4 GB mit laufendem Browser).
+
+### STEP-Export am x-Achse-Bauteil: Volumenprüfung lehnte einen gültigen Körper ab (14.11.2026)
+
+**Anlass:** Ende-zu-Ende-Prüfung des STEP-Exports nach den Änderungen des Tages (Roadmap 1.1 bis 1.4 galten als erledigt). `export-step` am Lauf `x_achse_test_ergebnisse/lauf_001` (35 %, 1,33 mm,
+3 Lastfälle, Hohlzylinder-Zonen) scheiterte nach drei Versuchen: "kein gültiger STEP-Körper". Der Winkel-Lauf desselben Tages exportierte ohne Fehler (16 s, 2.126 Flächen, 5,8 MB, 19.346 mm³).
+**Gemessen:** (1) *Hohlräume widerlegt:* Das Netz des Laufs hatte vier Schalen (Körper plus drei Hohlräume von zusammen 24 Dreiecken, Lauf vor der Hohlraumfüllung). Ohne sie scheiterte der Export genauso;
+mit ihnen gelingt er nach der Korrektur. (2) *Ursache:* `exportiere_step` lehnte den Kandidaten wegen des Volumens ab (46.066 mm³ gegen 95 % der erwarteten 48.895 mm³), nicht wegen Ungültigkeit. Die Erwartung
+nahm das ganze Netz an ("der Schnitt mit dem CAD nimmt höchstens Ausbuchtungen der Glättung weg"); bei diesem dünnen Teil ragt die Voxelfläche außen über das CAD und der Schnitt entfernt 5,8 % des Volumens.
+Der Kandidat stimmte mit dem unabhängig erzeugten `ergebnis.stl` (46.038 mm³) auf 0,06 % überein. **Behoben:** `_erwartetes_volumen` rechnet (Netz ohne Zonen geschnitten mit dem facettierten CAD) plus Zonen
+(Netz-Boolean, unter 0,1 s); am Lauf 46.287 erwartet gegen 46.066 tatsächlich (-0,48 %). Neu: `grund_gegen_kandidat` nennt den Ablehnungsgrund mit Zahlen im Protokoll und in der Fehlermeldung (vorher "ungültig
+oder im Volumen abweichend"). Tests: `TestGrundGegenKandidat` (5), `test_ein_netz_das_ueber_das_cad_hinausragt_wird_nicht_abgelehnt` (dünne Platte; vor der Korrektur rot mit 6.400 gegen 95 % von 8.467 mm³).
+**Ergebnis am unveränderten Lauf:** `export-step` 74 s, 1 Körper (4 Schalen: Außenhaut und drei Hohlräume), im CAD-Kern gültig, 12.363 Flächen, 38,1 MB, Volumen 46.066 mm³ (STL 46.038, +0,06 %).
+*[A]:* Die Erwartung ist an zwei Bauteilen geprüft (Winkel, x-Achse). Die Schranken 0,95 und 1,01 bleiben unverändert. Im CAD des Nutzers wurde die Datei nicht angesehen (Roadmap 1.5).
+Der Fund zeigt: **Der Export war am dünnen Teil seit der Voxelfläche-über-CAD-Lage fehlerhaft, die Tests (Quader mit Loch) bildeten das nicht ab.** Nächster Schritt laut Auftrag: Brückenfilter ansehen und messen (Gedächtnis `todo-brueckenfilter-nach-step-export`).

@@ -509,6 +509,58 @@ def zonen_fuer_netz(cad, formen: list[Zonenform], system, melde=None):
     )
 
 
+VOLUMEN_UNTEN = 0.95
+"""Ein STEP-Kandidat unter diesem Anteil des erwarteten Volumens wird abgelehnt."""
+
+VOLUMEN_OBEN = 1.01
+"""Ein STEP-Kandidat über diesem Anteil des erwarteten Volumens wird abgelehnt (der Schnitt mit dem
+Original nimmt höchstens Ausbuchtungen der Glättung weg, mehr Volumen ist verdächtig)."""
+
+
+def grund_gegen_kandidat(gueltig: bool, volumen_mm3: float, erwartet_mm3: float) -> str | None:
+    """Warum ein STEP-Kandidat abgelehnt wird; ``None``, wenn er gut ist.
+
+    Zwei Bedingungen: Der Körper muss gültig sein, und sein Volumen muss zwischen
+    `VOLUMEN_UNTEN` und `VOLUMEN_OBEN` mal dem erwarteten liegen. Der Grund nennt die Zahlen:
+    Früher stand nur "ungültig oder im Volumen abweichend", und ein Fehlschlag am x-Achse-Ergebnis
+    (14.11.2026) ließ sich damit nicht eingrenzen.
+    """
+    if not gueltig:
+        return "der Körper ist ungültig (BRepCheck)"
+    if volumen_mm3 < VOLUMEN_UNTEN * erwartet_mm3:
+        return (
+            f"das Volumen {volumen_mm3:.0f} mm^3 liegt unter {VOLUMEN_UNTEN:.0%} "
+            f"des erwarteten {erwartet_mm3:.0f} mm^3"
+        )
+    if volumen_mm3 > VOLUMEN_OBEN * erwartet_mm3:
+        return (
+            f"das Volumen {volumen_mm3:.0f} mm^3 liegt über {VOLUMEN_OBEN:.0%} "
+            f"des erwarteten {erwartet_mm3:.0f} mm^3"
+        )
+    return None
+
+
+def _erwartetes_volumen(netz, cad, system, exakt: list) -> float:
+    """Das Volumen, das der STEP-Körper haben sollte: (Netz ohne Zonen ∩ CAD) + exakte Zonen.
+
+    Der Schnitt läuft am facettierten CAD (Netz-Boolean, schnell). Scheitert er oder ist sein
+    Ergebnis leer, gilt das ganze Netz als Obergrenze der Erwartung (die frühere Näherung); die
+    Prüfung gegen den fertigen Körper lehnt dann eher zu viel ab als zu wenig.
+    """
+    import trimesh
+
+    zonen = sum(volumen(z) for z in exakt)
+    try:
+        im_cad = trimesh.boolean.intersection(
+            [netz, system.netz_hin(facettiere(cad))], engine="manifold"
+        )
+        if len(im_cad.faces) > 0 and float(im_cad.volume) > 0.0:
+            return float(im_cad.volume) + zonen
+    except (ValueError, RuntimeError):
+        pass
+    return float(netz.volume) + zonen
+
+
 def exportiere_step(
     netz_optimiert,
     cad,
@@ -574,9 +626,13 @@ def exportiere_step(
         netz = trimesh.boolean.difference([netz, ausgespart], engine="manifold")
     sag(f"  Zonen vorbereitet ({time.perf_counter() - t0:.1f} s)")
 
-    # Das erwartete Volumen: das Netz ohne Zonen plus die exakten Zonen. Der Schnitt
-    # mit dem Original nimmt davon höchstens die Ausbuchtungen der Glättung weg.
-    erwartet = float(netz.volume) + sum(volumen(z) for z in exakt)
+    # Das erwartete Volumen: das Netz ohne Zonen, **geschnitten mit dem Original**, plus die
+    # exakten Zonen. Früher stand hier das ganze Netz: Der Schnitt nehme "höchstens die
+    # Ausbuchtungen der Glättung" weg. Bei einem dünnen Bauteil stimmt das nicht: Die Voxelfläche
+    # ragt außen über das CAD hinaus (x-Achse-Bauteil: 5,8 % des Volumens), der Export lehnte einen
+    # gültigen Körper ab, der mit dem STL auf 0,06 % übereinstimmte (14.11.2026). Der Schnitt als
+    # Netz kostet unter 0,1 s und traf dort auf 0,5 %.
+    erwartet = _erwartetes_volumen(netz, cad, system, exakt)
     knoten_cad = system.punkt_zurueck(np.asarray(netz.vertices))
     ebenen_liste: list = []
     knoten_eben = knoten_cad
@@ -595,6 +651,7 @@ def exportiere_step(
         versuche.append((False, True))  # Rückfall: ganz ohne Ebenen, mit Reparatur
 
     ergebnis = None
+    letzter_grund = "kein Versuch gelaufen"
     for mit_ebenen, mit_reparatur in versuche:
         t1 = time.perf_counter()
         if mit_ebenen:
@@ -612,14 +669,16 @@ def exportiere_step(
             koerper = BRepAlgoAPI_Fuse(koerper, zone).Shape()
         kandidat = BRepAlgoAPI_Common(koerper, cad).Shape()
         sag(f"  Vereinigen und Schneiden ({time.perf_counter() - t2:.1f} s)")
-        if ist_gueltig(kandidat) and 0.95 * erwartet <= volumen(kandidat) <= 1.01 * erwartet:
+        grund = grund_gegen_kandidat(ist_gueltig(kandidat), volumen(kandidat), erwartet)
+        if grund is None:
             ergebnis = kandidat
             break
-        sag("  Ergebnis ungültig oder im Volumen abweichend, noch ein Versuch ...")
+        letzter_grund = grund
+        sag(f"  Ergebnis abgelehnt: {grund}; noch ein Versuch ...")
     if ergebnis is None:
         raise ValueError(
-            "Aus dem Netz und den exakten Bereichen entstand kein gültiger STEP-Körper; "
-            "das STL (ergebnis.stl) ist davon nicht betroffen."
+            "Aus dem Netz und den exakten Bereichen entstand kein gültiger STEP-Körper "
+            f"(zuletzt: {letzter_grund}); das STL (ergebnis.stl) ist davon nicht betroffen."
         )
     schreibe_step(ergebnis, ziel)
 

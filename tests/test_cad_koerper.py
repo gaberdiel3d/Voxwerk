@@ -14,8 +14,42 @@ import pytest
 from strukturoptimierer.postprocess.cad_koerper import (
     EINRUECKUNG_MM,
     eingerueckt,
+    grund_gegen_kandidat,
     zonenform,
 )
+
+# --------------------------------------------------------------------------- #
+# Warum ein STEP-Kandidat abgelehnt wird (14.11.2026)
+# --------------------------------------------------------------------------- #
+
+
+class TestGrundGegenKandidat:
+    """Der Export sagte nur "ungültig oder im Volumen abweichend": Welche der beiden Bedingungen
+    verletzt war und mit welchen Zahlen, stand nirgends. Ohne den Grund ließ sich ein Fehlschlag am
+    x-Achse-Ergebnis nicht eingrenzen."""
+
+    def test_ein_guter_kandidat_hat_keinen_grund(self) -> None:
+        assert grund_gegen_kandidat(True, 1000.0, 1000.0) is None
+        assert grund_gegen_kandidat(True, 960.0, 1000.0) is None  # knapp über 95 %
+        assert grund_gegen_kandidat(True, 1009.0, 1000.0) is None  # knapp unter 101 %
+
+    def test_ein_ungueltiger_koerper_wird_als_ungueltig_benannt(self) -> None:
+        grund = grund_gegen_kandidat(False, 1000.0, 1000.0)
+        assert grund is not None and "ungültig" in grund
+
+    def test_zu_wenig_volumen_nennt_beide_zahlen(self) -> None:
+        grund = grund_gegen_kandidat(True, 900.0, 1000.0)
+        assert grund is not None
+        assert "900" in grund and "1000" in grund and "unter" in grund
+
+    def test_zu_viel_volumen_nennt_beide_zahlen(self) -> None:
+        grund = grund_gegen_kandidat(True, 1100.0, 1000.0)
+        assert grund is not None
+        assert "1100" in grund and "1000" in grund and "über" in grund
+
+    def test_ungueltig_geht_vor_dem_volumen(self) -> None:
+        assert "ungültig" in grund_gegen_kandidat(False, 5.0, 1000.0)  # type: ignore[operator]
+
 
 # --------------------------------------------------------------------------- #
 # Ohne OpenCASCADE
@@ -239,6 +273,18 @@ class TestStepWeg:
         wieder = lies_step_koerper(ziel)
         assert ist_gueltig(wieder)
         assert volumen(wieder) == pytest.approx(kenn["volumen_mm3"], rel=1e-9)
+
+    def test_ein_netz_das_ueber_das_cad_hinausragt_wird_nicht_abgelehnt(self, tmp_path) -> None:
+        """Dünne Platte: Das Netz steht außen über das CAD hinaus, der Schnitt nimmt mehr als 5 %
+        weg. Am x-Achse-Bauteil (14.11.2026) waren es 5,8 %, und der Export scheiterte an der
+        Volumenprüfung, obwohl der Körper gültig war und mit dem STL auf 0,06 % übereinstimmte.
+        Die Erwartung rechnet den Schnitt mit dem CAD seither ein."""
+        cad = _kiste_ocp([0, 0, 0], [40, 40, 4])
+        netz = trimesh.creation.box(extents=(42, 42, 4.8))  # 1 mm seitlich, 0,4 mm oben/unten über
+        netz.apply_translation([20, 20, 2])
+        assert netz.volume * 0.95 > 40 * 40 * 4  # nach der alten Erwartung wäre es abgelehnt
+        kenn = exportiere_step(netz, cad, [], _system(), tmp_path / "platte.step")
+        assert kenn["volumen_mm3"] == pytest.approx(40 * 40 * 4, rel=5e-3)
 
     def test_die_zonenwand_bleibt_eine_exakte_zylinderflaeche(self, tmp_path) -> None:
         from OCP.BRep import BRep_Tool
