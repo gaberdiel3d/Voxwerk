@@ -9,7 +9,7 @@ behoben.
 
 * **Material:** seit M4 in `config/material.py` (`eigene_profile`); hier nur der Ordner.
 * **Maschine:** `DruckerVorgaben` ohne die Lage (Schichthöhe, Überhangwinkel, Brückenlänge,
-  Haken Brücke und Support, Mindestdurchmesser oder Wandzahl und Wandbreite).
+  Haken Brücke, Support und Mindestdicke, Mindestdurchmesser oder Wandzahl und Wandbreite).
 * **Optimierung:** `Optimierungsvorgaben` (Voxelgröße, Ziel, Iterationsgrenze, Nachrechnung,
   Nachweis); **nicht** Lage, Lager, Kräfte (die gehören zum Bauteil).
 
@@ -33,7 +33,9 @@ from strukturoptimierer.config.pruefung import (
     GLAETTUNG_STANDARD,
     lies_glaettungsschritte,
     lies_haken,
+    lies_haken_mindestdicke,
     lies_yaml,
+    ohne_mindestdicke,
     pruefe_felder,
     zahl,
 )
@@ -167,6 +169,7 @@ _FELDER_MASCHINE = (
     "bruecken_laenge_mm",
     "bruecke_aktiv",
     "support_aktiv",
+    "mindestdicke_aktiv",
     "min_durchmesser_xy_mm",
     "wandzahl",
     "wandbreite_mm",
@@ -181,8 +184,11 @@ def maschine_als_daten(m: DruckerVorgaben) -> dict[str, Any]:
         "bruecken_laenge_mm": float(m.bruecken_laenge_mm),
         "bruecke_aktiv": bool(m.bruecke_aktiv),
         "support_aktiv": bool(m.support_aktiv),
+        "mindestdicke_aktiv": bool(m.mindestdicke_aktiv),
     }
-    if m.wandzahl is not None and m.wandbreite_mm is not None:
+    if not m.mindestdicke_angegeben:
+        pass  # Haken aus ohne Angabe: keines der Felder
+    elif m.wandzahl is not None and m.wandbreite_mm is not None:
         daten["wandzahl"] = int(m.wandzahl)
         daten["wandbreite_mm"] = float(m.wandbreite_mm)
     else:
@@ -198,6 +204,7 @@ def maschine_aus_daten(daten: dict[str, Any], wo: str) -> DruckerVorgaben:
     """
     pruefe_felder(daten, _FELDER_MASCHINE, wo)
     bruecke, support, fehlten = lies_haken(daten, wo)
+    mindestdicke_aktiv, mindestdicke_fehlte = lies_haken_mindestdicke(daten, wo)
     wand = ("wandzahl" in daten) or ("wandbreite_mm" in daten)
     if wand and "min_durchmesser_xy_mm" in daten:
         raise ValueError(
@@ -205,7 +212,9 @@ def maschine_aus_daten(daten: dict[str, Any], wo: str) -> DruckerVorgaben:
             "eines von beiden."
         )
     wandzahl = wandbreite = None
-    if wand:
+    if ohne_mindestdicke(daten, mindestdicke_aktiv):
+        mindest = 0.0
+    elif wand:
         roh = daten.get("wandzahl")
         if isinstance(roh, bool) or not isinstance(roh, int | float) or float(roh) != int(roh):
             raise ValueError(
@@ -226,6 +235,8 @@ def maschine_aus_daten(daten: dict[str, Any], wo: str) -> DruckerVorgaben:
         bruecke_aktiv=bruecke,
         support_aktiv=support,
         haken_fehlten=fehlten,
+        mindestdicke_aktiv=mindestdicke_aktiv,
+        mindestdicke_haken_fehlte=mindestdicke_fehlte,
     )
 
 
@@ -406,6 +417,7 @@ def vergleiche_maschine(projekt: DruckerVorgaben, bibliothek: DruckerVorgaben) -
             ("Brückenlänge", projekt.bruecken_laenge_mm, bibliothek.bruecken_laenge_mm),
             ("Brücke", projekt.bruecke_aktiv, bibliothek.bruecke_aktiv),
             ("Support", projekt.support_aktiv, bibliothek.support_aktiv),
+            ("Mindestdicke", projekt.mindestdicke_aktiv, bibliothek.mindestdicke_aktiv),
             ("Mindestdurchmesser", projekt.min_durchmesser_xy_mm, bibliothek.min_durchmesser_xy_mm),
             ("Wandzahl", projekt.wandzahl, bibliothek.wandzahl),
             ("Wandbreite", projekt.wandbreite_mm, bibliothek.wandbreite_mm),

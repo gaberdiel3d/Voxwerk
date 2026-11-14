@@ -138,10 +138,11 @@ def r_xy_der_aufgabe(drucker: DruckerVorgaben, h_mm: float) -> float:
     """R_xy aus dem **wirksamen** Mindestdurchmesser (groesser von d_druck und 3 h).
 
     Die eine Stelle, an der der Filterradius einer Aufgabe entsteht; Lauf,
-    Kette und Pruefansicht rufen sie auf.
+    Kette und Pruefansicht rufen sie auf. Bei Haken Mindestdicke aus gilt 3 h
+    (Regel in `wirksamer_mindestdurchmesser`).
     """
     return radius_aus_mindestdurchmesser(
-        wirksamer_mindestdurchmesser(drucker.min_durchmesser_xy_mm, h_mm).wert
+        wirksamer_mindestdurchmesser(drucker.geforderter_mindestdurchmesser_mm, h_mm).wert
     )
 
 

@@ -307,7 +307,9 @@ class TestAbweichungen:
         _name_eingeben(monkeypatch, "Prusa alt")
         fenster.oeffne(projekt)
         gespeichert = bib.lies_maschine("Prusa alt")
-        assert gespeichert == dataclasses.replace(original, haken_fehlten=False)
+        assert gespeichert == dataclasses.replace(
+            original, haken_fehlten=False, mindestdicke_haken_fehlte=False
+        )
         assert fenster._maschine_name == "Prusa alt"
         assert bib.lies_maschine("Prusa").schichthoehe_mm == pytest.approx(0.3)  # unberuehrt
 

@@ -53,6 +53,7 @@ druck:
   bruecken_laenge_mm: 10
   bruecke_aktiv: true
   support_aktiv: true
+  mindestdicke_aktiv: true
   min_durchmesser_xy_mm: 3.0
   druckrichtungen:
     - name: flach

@@ -517,6 +517,12 @@ KATALOG: dict[str, str] = {
     "direkt eingegeben (min_durchmesser_xy_mm); Wandzahl und Wandbreite oder direkt, genau eine Quelle": (  # noqa: E501
         "entered directly (min_durchmesser_xy_mm); wall count and wall width or direct, exactly one source"  # noqa: E501
     ),
+    "Haken Mindestdicke aus: keine Forderung, Messung und Hinweise entfallen": (
+        "minimum thickness switched off: no requirement, measurement and notes are skipped"
+    ),
+    "ohne Forderung gilt die Rechenuntergrenze (kleinste Größe, die das Gitter trägt)": (
+        "without a requirement the computation limit applies (smallest size the grid supports)"
+    ),
     "umgeschaltet wird, sobald der Grauanteil der vorigen Iteration höchstens so groß ist [A]": (
         "switched as soon as the gray share of the previous iteration is at most this large [A]"
     ),

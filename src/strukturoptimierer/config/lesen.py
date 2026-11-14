@@ -29,9 +29,11 @@ from strukturoptimierer.config.material import finde_profil_in_quellen
 from strukturoptimierer.config.pruefung import (
     abschnitt,
     lies_haken,
+    lies_haken_mindestdicke,
     lies_yaml,
     liste,
     name_von,
+    ohne_mindestdicke,
     positive_zahl,
     pruefe_felder,
     pruefe_namen_eindeutig,
@@ -39,11 +41,13 @@ from strukturoptimierer.config.pruefung import (
     zahl,
 )
 from strukturoptimierer.core.problem import (
+    VOXELTEILER,
     DruckerVorgaben,
     Zielvorgabe,
     knappheitshinweis,
     mindestdicke_aus_wand,
     rechenhinweis,
+    wirksamer_mindestdurchmesser,
 )
 from strukturoptimierer.geometry_in.auswahl import (
     Auswahl,
@@ -87,6 +91,7 @@ FELDER_DRUCK = (
     "bruecken_laenge_mm",
     "bruecke_aktiv",
     "support_aktiv",
+    "mindestdicke_aktiv",
     "min_durchmesser_xy_mm",
     "wandzahl",
     "wandbreite_mm",
@@ -638,7 +643,11 @@ def _lies_druck(
             f"'bruecken_laenge_mm' in {wo} darf nicht negativ sein (0 heißt: keine "
             f"Brücken), angegeben ist {bruecke}."
         )
-    min_durchmesser, wandzahl, wandbreite = _lies_mindestdicke(daten, f"{wo}, 'druck'")
+    mindestdicke_aktiv, mindestdicke_fehlte = lies_haken_mindestdicke(daten, f"{wo}, 'druck'")
+    if ohne_mindestdicke(daten, mindestdicke_aktiv):
+        min_durchmesser, wandzahl, wandbreite = 0.0, None, None
+    else:
+        min_durchmesser, wandzahl, wandbreite = _lies_mindestdicke(daten, f"{wo}, 'druck'")
     bruecke_aktiv, support_aktiv, haken_fehlten = lies_haken(daten, f"{wo}, 'druck'")
     drucker = DruckerVorgaben(
         schichthoehe_mm=positive_zahl(daten, "schichthoehe_mm", f"{wo}, 'druck'"),
@@ -650,6 +659,8 @@ def _lies_druck(
         bruecke_aktiv=bruecke_aktiv,
         support_aktiv=support_aktiv,
         haken_fehlten=haken_fehlten,
+        mindestdicke_aktiv=mindestdicke_aktiv,
+        mindestdicke_haken_fehlte=mindestdicke_fehlte,
     )
 
     roh = liste(daten, "druckrichtungen", f"{wo}, 'druck'")
@@ -1072,6 +1083,32 @@ def _lies_lasten(
     return tuple(lager), tuple(kraefte), tuple(geschuetzt)
 
 
+def _fehlende_haken_hinweis(drucker: DruckerVorgaben) -> str | None:
+    """Ein Satz für alle fehlenden Haken, `None` wenn keiner fehlte.
+
+    Ein Satz und nicht zwei: Fehlen alle drei (Datei von vor den Haken), stünde sonst
+    zweimal fast dasselbe da.
+    """
+    if drucker.haken_fehlten and drucker.mindestdicke_haken_fehlte:
+        return (
+            "Die Felder 'bruecke_aktiv', 'support_aktiv' und 'mindestdicke_aktiv' fehlen im "
+            "Abschnitt 'druck'. Alle gelten als an (Brücke, Support und Mindestdicke werden "
+            "beachtet, wie bisher); beim Speichern stehen sie in der Datei."
+        )
+    if drucker.haken_fehlten:
+        return (
+            "Die Felder 'bruecke_aktiv' und 'support_aktiv' fehlen im Abschnitt 'druck'. "
+            "Beide gelten als an (Brücke und Support werden beachtet, wie bisher); "
+            "beim Speichern stehen sie in der Datei."
+        )
+    if drucker.mindestdicke_haken_fehlte:
+        return (
+            "Das Feld 'mindestdicke_aktiv' fehlt im Abschnitt 'druck'. Es gilt als an (die "
+            "Mindestdicke wird beachtet, wie bisher); beim Speichern steht es in der Datei."
+        )
+    return None
+
+
 def vorgabenwarnungen(
     drucker: DruckerVorgaben, voxelgroesse_mm: float, bettflaechen: tuple[Bettflaeche, ...]
 ) -> tuple[str, ...]:
@@ -1082,17 +1119,22 @@ def vorgabenwarnungen(
     spaeter im Bericht steht -- nicht einen aehnlichen.
     """
     hinweise: list[str] = []
-    rechnen = rechenhinweis(drucker.min_durchmesser_xy_mm, voxelgroesse_mm)
+    gefordert = drucker.geforderter_mindestdurchmesser_mm
+    rechnen = rechenhinweis(gefordert, voxelgroesse_mm)
     if rechnen is not None:
         hinweise.append(rechnen)
-    knapp = knappheitshinweis(drucker.min_durchmesser_xy_mm, voxelgroesse_mm)
+    knapp = knappheitshinweis(gefordert, voxelgroesse_mm)
     if knapp is not None:
         hinweise.append(knapp)
-    if drucker.haken_fehlten:
+    fehlend = _fehlende_haken_hinweis(drucker)
+    if fehlend is not None:
+        hinweise.append(fehlend)
+    if gefordert is None:
+        d_rechnen = wirksamer_mindestdurchmesser(None, voxelgroesse_mm).d_rechnen
         hinweise.append(
-            "Die Felder 'bruecke_aktiv' und 'support_aktiv' fehlen im Abschnitt 'druck'. "
-            "Beide gelten als an (Brücke und Support werden beachtet, wie bisher); "
-            "beim Speichern stehen sie in der Datei."
+            "Die Mindestdicke ist aus. Es gibt keine Forderung an die Wandstärke: Der "
+            f"Dichtefilter rechnet mit der Rechenuntergrenze {d_rechnen:.3g} mm "
+            f"({VOXELTEILER:g} Voxelkanten), und dünne Stellen am Ergebnis werden nicht geprüft."
         )
     if not drucker.support_aktiv:
         hinweise.append(

@@ -9852,3 +9852,17 @@ Gleichstand mit Toleranz, Entdoppelung in `Aufgabe.warnungen` (genau einmal); dr
 `entwurf.py:152/193`, alter Hinweis `rechenhinweis`), sodass jedes neue Projekt den Knappheitshinweis schon beim Öffnen zeigt. Dazu steht die zweite Grenze (4 Voxel) nicht im
 Konzept (121, 184, 659, 802): Abweichung ohne Freigabe, Ergänzung nur als Vorschlag. Feste "3" statt `VOXELTEILER` in `pruefansicht.py:393/418` (älter als dieser Commit).
 Flackern (Python-Fenster): Ein ganzer Lauf (266 s) startet keinen Unterprozess (gemessen, 10-ms-Beobachtung); der Oberflächenlauf ist nicht gemessen; der Nutzer meldet sich, wenn es wiederkommt.
+
+### Haken Mindestdicke (14.11.2026)
+
+Anlass (Nutzer): Wie bei Brücke und Support soll die Mindestdicke abschaltbar sein; was dazu gehört, wird dann nicht mehr gerechnet. **Gebaut:** Haken `mindestdicke_aktiv`
+(`core/problem.py`, `config/*`, `projekt.py`, Fenster, Prüfansicht). Aus = keine Forderung (Feld darf fehlen oder 0 sein), keine Messung "zu dünn" am Netz, keine Hinweise
+(`rechenhinweis`, `knappheitshinweis`), Schritt "mindestdicke" im Urteil "nicht angefordert". Die eine Regel "aus gilt d_rechnen" steht in `wirksamer_mindestdurchmesser`
+(Kennung `bindet == "aus"`). Fehlt der Haken in einer älteren Datei, gilt er als an, mit Hinweis (ein Satz für alle fehlenden Haken, `_fehlende_haken_hinweis`).
+**Gemessen (Zeit je Iteration, Gitter 202 x 27 x 22, Zufallsdaten, nicht der echte Lauf):** Dichtefilter vorwärts plus rückwärts 35 bis 65 ms (3 bis 4 mm Mindestdurchmesser)
+bei rund 4.400 ms je Iteration (Winkel-Lauf, 1 mm), also etwa 1 %; Brückenfilter rückwärts 2.540 ms bei 10 mm Brückenlänge gegen 25 ms bei 0. Darum bleibt der Dichtefilter bei "aus"
+(kleinster Radius, 3 Voxel), er wird nicht entfernt: ohne Filter drohen Schachbrettmuster und Voxelabhängigkeit (Eigenschaft des Verfahrens, hier nicht gemessen [A]).
+Flackern (Python-Fenster): ein ganzer Lauf (266 s) startete keinen Unterprozess (10-ms-Beobachtung); Oberflächenlauf nicht gemessen; Nutzer meldet sich bei Wiederkehr.
+**Offen:** d/4 als Empfehlung (Schiebertext, Prüfansicht "größte sinnvolle Voxelgröße", Startwert `entwurf.py`, alter Hinweis `rechenhinweis`) wartet auf die Entscheidung des Nutzers;
+`vergleiche_maschine` meldet bei "aus" 0 gegen 3 weiterhin als Abweichung beim Mindestdurchmesser (gewollt, der Wert ist verschieden); `printers/fdm_0p4_duese.yaml` und die
+x-Achse-Beispiele haben keine Haken (lesbar, Sammelhinweis). Bericht: Abschnitt Fertigung zeigt bei "aus" keine eigene Zeile "gefordert: aus", nur die Eingabezeile "Mindestdicke".

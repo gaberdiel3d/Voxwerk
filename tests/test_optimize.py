@@ -462,7 +462,9 @@ class TestLastknotenVorDemLauf:
         )
         aufgabe = SimpleNamespace(
             warnungen=("Aufgabe",),
-            drucker=SimpleNamespace(min_durchmesser_xy_mm=3.0),
+            drucker=SimpleNamespace(
+                min_durchmesser_xy_mm=3.0, geforderter_mindestdurchmesser_mm=3.0
+            ),
             gitter=SimpleNamespace(h_mm=1.0),
             ziel=SimpleNamespace(verbleibender_anteil=0.4),
         )

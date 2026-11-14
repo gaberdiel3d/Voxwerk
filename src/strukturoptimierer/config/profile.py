@@ -27,7 +27,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from strukturoptimierer.config.pruefung import lies_haken, lies_yaml, pruefe_felder, zahl
+from strukturoptimierer.config.pruefung import (
+    lies_haken,
+    lies_haken_mindestdicke,
+    lies_yaml,
+    ohne_mindestdicke,
+    pruefe_felder,
+    zahl,
+)
 from strukturoptimierer.core import DruckerVorgaben
 
 PFLICHTFELDER = (
@@ -35,9 +42,10 @@ PFLICHTFELDER = (
     "schichthoehe_mm",
     "ueberhangwinkel_grad",
     "bruecken_laenge_mm",
-    "min_durchmesser_xy_mm",
 )
-OPTIONALE_FELDER = ("bruecke_aktiv", "support_aktiv")
+MINDESTDICKE = "min_durchmesser_xy_mm"
+"""Pflicht, außer bei `mindestdicke_aktiv: false` (dann darf es fehlen)."""
+OPTIONALE_FELDER = ("bruecke_aktiv", "support_aktiv", "mindestdicke_aktiv")
 
 
 @dataclass(frozen=True)
@@ -50,8 +58,10 @@ class Druckerprofil:
 
 def druckerprofil_aus_daten(daten: dict[str, Any], wo: str = "dem Druckerprofil") -> Druckerprofil:
     """Baut ein geprueftes Druckerprofil aus bereits gelesenen Daten."""
-    pruefe_felder(daten, PFLICHTFELDER + OPTIONALE_FELDER, wo)
-    for feld in PFLICHTFELDER:
+    pruefe_felder(daten, PFLICHTFELDER + (MINDESTDICKE,) + OPTIONALE_FELDER, wo)
+    mindestdicke_aktiv, mindestdicke_fehlte = lies_haken_mindestdicke(daten, wo)
+    ohne = ohne_mindestdicke(daten, mindestdicke_aktiv)
+    for feld in PFLICHTFELDER + (() if ohne else (MINDESTDICKE,)):
         if feld not in daten:
             raise ValueError(f"Das Feld '{feld}' fehlt in {wo}.")
 
@@ -66,10 +76,12 @@ def druckerprofil_aus_daten(daten: dict[str, Any], wo: str = "dem Druckerprofil"
             schichthoehe_mm=zahl(daten, "schichthoehe_mm", wo),
             ueberhangwinkel_grad=zahl(daten, "ueberhangwinkel_grad", wo),
             bruecken_laenge_mm=zahl(daten, "bruecken_laenge_mm", wo),
-            min_durchmesser_xy_mm=zahl(daten, "min_durchmesser_xy_mm", wo),
+            min_durchmesser_xy_mm=0.0 if ohne else zahl(daten, MINDESTDICKE, wo),
             bruecke_aktiv=bruecke_aktiv,
             support_aktiv=support_aktiv,
             haken_fehlten=haken_fehlten,
+            mindestdicke_aktiv=mindestdicke_aktiv,
+            mindestdicke_haken_fehlte=mindestdicke_fehlte,
         ),
     )
 

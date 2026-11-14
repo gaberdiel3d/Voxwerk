@@ -101,7 +101,12 @@ def _bettflaeche(flaeche: Bettflaeche) -> dict[str, Any]:
 
 
 def _mindestdicke(d: DruckerVorgaben) -> dict[str, Any]:
-    """Die Quelle der Mindestdicke, wie sie eingegeben wurde -- nie beide."""
+    """Die Quelle der Mindestdicke, wie sie eingegeben wurde -- nie beide.
+
+    Haken aus ohne Angabe: keines der Felder (beim Lesen gilt dann wieder 0, "nicht angegeben").
+    """
+    if not d.mindestdicke_angegeben:
+        return {}
     if d.wandzahl is not None and d.wandbreite_mm is not None:
         return {"wandzahl": int(d.wandzahl), "wandbreite_mm": _zahl(d.wandbreite_mm)}
     return {"min_durchmesser_xy_mm": _zahl(d.min_durchmesser_xy_mm)}
@@ -127,6 +132,7 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         "bruecken_laenge_mm": _zahl(d.bruecken_laenge_mm),
         "bruecke_aktiv": bool(d.bruecke_aktiv),
         "support_aktiv": bool(d.support_aktiv),
+        "mindestdicke_aktiv": bool(d.mindestdicke_aktiv),
         **_mindestdicke(d),
         "druckrichtungen": [_bettflaeche(f) for f in konfiguration.bettflaechen],
         "richtung_wahl": konfiguration.richtung_wahl,

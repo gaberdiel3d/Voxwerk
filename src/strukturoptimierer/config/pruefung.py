@@ -111,6 +111,43 @@ def lies_haken(daten: dict[str, Any], wo: str) -> tuple[bool, bool, bool]:
     return bool(daten["bruecke_aktiv"]), bool(daten["support_aktiv"]), False
 
 
+def lies_haken_mindestdicke(daten: dict[str, Any], wo: str) -> tuple[bool, bool]:
+    """Der Haken `mindestdicke_aktiv` eines Druckerabschnitts.
+
+    Getrennt von `lies_haken`: Brücke und Support stehen immer zusammen, der Haken
+    Mindestdicke kam später (14.11.2026). Dateien von dazwischen haben die beiden ersten und
+    nicht diesen; sie zusammenzuzwingen machte diese Dateien unlesbar.
+
+    Fehlt er: Migrationsregel, er gilt als an (wie vor dem Haken); der zweite Wert ist dann
+    True und der Hinweis erscheint. Kein Wahrheitswert: Fehler.
+
+    Returns:
+        (mindestdicke_aktiv, haken_fehlte)
+    """
+    feld = "mindestdicke_aktiv"
+    if feld not in daten:
+        return True, True
+    if not isinstance(daten[feld], bool):
+        raise ValueError(
+            f"Das Feld '{feld}' in {wo} muss true oder false sein, angegeben ist {daten[feld]!r}."
+        )
+    return bool(daten[feld]), False
+
+
+MINDESTDICKE_FELDER = ("min_durchmesser_xy_mm", "wandzahl", "wandbreite_mm")
+"""Die Felder, aus denen die Mindestdicke stammt (direkt oder Wandzahl mit Wandbreite)."""
+
+
+def ohne_mindestdicke(daten: dict[str, Any], mindestdicke_aktiv: bool) -> bool:
+    """True, wenn die Mindestdicke fehlen darf und fehlt: Haken aus und keines ihrer Felder.
+
+    Dann gilt `min_durchmesser_xy_mm = 0.0` ("nicht angegeben", siehe
+    `DruckerVorgaben.mindestdicke_angegeben`). Bei Haken an bleibt das Fehlen ein Fehler; den
+    meldet der jeweilige Leser wie bisher.
+    """
+    return not mindestdicke_aktiv and not any(f in daten for f in MINDESTDICKE_FELDER)
+
+
 def zahl(daten: dict[str, Any], feld: str, wo: str, pflicht: bool = True) -> float | None:
     """Holt eine endliche Zahl. Wahrheitswerte gelten nicht als Zahl."""
     if feld not in daten:

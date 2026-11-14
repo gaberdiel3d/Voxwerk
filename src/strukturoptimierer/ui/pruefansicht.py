@@ -355,9 +355,8 @@ def _massen_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
 def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     a = bericht.abschnitt("Fertigung und Filter")
     d = aufgabe.drucker
-    wirksam = wirksamer_mindestdurchmesser(d.min_durchmesser_xy_mm, aufgabe.gitter.h_mm)
+    wirksam = wirksamer_mindestdurchmesser(d.geforderter_mindestdurchmesser_mm, aufgabe.gitter.h_mm)
     r_xy = r_xy_der_aufgabe(d, aufgabe.gitter.h_mm)
-    grenze = groesste_voxelgroesse_mm(d.min_durchmesser_xy_mm)
     a.zeilen.extend(
         [
             Zeile("Schichthöhe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
@@ -381,27 +380,7 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 if d.bruecke_aktiv
                 else "Brücke aus: Filter ohne Brückenterm",
             ),
-            Zeile(
-                "Mindestdicke Druck d_druck",
-                f"{wirksam.d_druck:.3g} mm",
-                herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm, wirksam.d_druck)
-                + "; Wandzahl und Wandbreite oder direkt, genau eine Quelle",
-            ),
-            Zeile(
-                "Rechenuntergrenze d_rechnen",
-                f"{wirksam.d_rechnen:.3g} mm",
-                f"3 * Voxelkante {aufgabe.gitter.h_mm:.3g} mm (Faustregel [A])",
-            ),
-            Zeile(
-                "wirksamer Mindestdurchmesser",
-                f"{wirksam.wert:.3g} mm",
-                "der größere von beiden gilt; "
-                + (
-                    "die Rechenuntergrenze bindet"
-                    if wirksam.bindet == "rechnen"
-                    else "die Druckbarkeit bindet"
-                ),
-            ),
+            *_mindestdicke_zeilen(d, wirksam, aufgabe.gitter.h_mm),
             Zeile(
                 "Filterradius R_xy",
                 f"{r_xy:.3g} mm",
@@ -412,13 +391,61 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 f"{R_Z_FAKTOR * d.schichthoehe_mm:.3g} mm",
                 f"{R_Z_FAKTOR:g} * {uebersetze('Schichthöhe')}",
             ),
-            Zeile(
-                "größte sinnvolle Voxelgröße",
-                f"{grenze:.3g} mm",
-                f"d_min / 3; {uebersetze('eingestellt sind')} {aufgabe.gitter.h_mm:.3g} mm",
+            *(
+                [
+                    Zeile(
+                        "größte sinnvolle Voxelgröße",
+                        f"{groesste_voxelgroesse_mm(wirksam.d_druck):.3g} mm",
+                        f"d_min / 3; {uebersetze('eingestellt sind')} {aufgabe.gitter.h_mm:.3g} mm",
+                    )
+                ]
+                if wirksam.d_druck is not None
+                else []
             ),
         ]
     )
+
+
+def _mindestdicke_zeilen(d, wirksam, h_mm: float) -> list[Zeile]:
+    """Die Zeilen zur Mindestdicke; bei Haken aus nur die Rechenuntergrenze, die dann gilt."""
+    rechenzeile = Zeile(
+        "Rechenuntergrenze d_rechnen",
+        f"{wirksam.d_rechnen:.3g} mm",
+        f"3 * Voxelkante {h_mm:.3g} mm (Faustregel [A])",
+    )
+    if wirksam.d_druck is None:
+        return [
+            Zeile(
+                "Mindestdicke Druck d_druck",
+                "aus",
+                "Haken Mindestdicke aus: keine Forderung, Messung und Hinweise entfallen",
+            ),
+            rechenzeile,
+            Zeile(
+                "wirksamer Mindestdurchmesser",
+                f"{wirksam.wert:.3g} mm",
+                "ohne Forderung gilt die Rechenuntergrenze (kleinste Größe, die das Gitter trägt)",
+            ),
+        ]
+    return [
+        Zeile(
+            "Mindestdicke Druck d_druck",
+            f"{wirksam.d_druck:.3g} mm",
+            herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm, wirksam.d_druck)
+            + "; Wandzahl und Wandbreite oder direkt, genau eine Quelle",
+        ),
+        rechenzeile,
+        Zeile(
+            "wirksamer Mindestdurchmesser",
+            f"{wirksam.wert:.3g} mm",
+            "der größere von beiden gilt; "
+            + (
+                "die Rechenuntergrenze bindet"
+                if wirksam.bindet == "rechnen"
+                else "die Druckbarkeit bindet"
+            ),
+        ),
+    ]
 
 
 def _zeit_in_bericht(bericht: Bericht, k: Konstanten, schaetzung) -> None:

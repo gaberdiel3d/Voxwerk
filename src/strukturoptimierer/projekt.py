@@ -278,14 +278,45 @@ def _werkstoff_hash(konfiguration) -> str:
 
 
 def _mindestdicke_text(aufgabe) -> str:
-    """d_druck mit Herkunft, d_rechnen, was bindet, und R_xy -- eine Zeile."""
+    """d_druck mit Herkunft, d_rechnen, was bindet, und R_xy -- eine Zeile.
+
+    Bei Haken aus gibt es kein d_druck; die Zeile sagt "aus" und nennt, womit der Filter
+    trotzdem rechnet (sonst stünde im Bericht ein R_xy ohne Herkunft).
+    """
     d = aufgabe.drucker
-    w = wirksamer_mindestdurchmesser(d.min_durchmesser_xy_mm, aufgabe.gitter.h_mm)
+    w = wirksamer_mindestdurchmesser(d.geforderter_mindestdurchmesser_mm, aufgabe.gitter.h_mm)
+    r_xy = r_xy_der_aufgabe(d, aufgabe.gitter.h_mm)
+    if w.d_druck is None:
+        return (
+            f"aus (keine Forderung); der Filter rechnet mit der Rechenuntergrenze d_rechnen "
+            f"{w.d_rechnen:.3g} mm; R_xy {r_xy:.3g} mm"
+        )
     herkunft = herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm, w.d_druck)
     bindet = "Druckbarkeit" if w.bindet == "druck" else "Rechenuntergrenze"
     return (
         f"d_druck {w.d_druck:.3g} mm ({herkunft}), d_rechnen {w.d_rechnen:.3g} mm, "
-        f"es bindet die {bindet}; R_xy {r_xy_der_aufgabe(d, aufgabe.gitter.h_mm):.3g} mm"
+        f"es bindet die {bindet}; R_xy {r_xy:.3g} mm"
+    )
+
+
+def _duenne_stellen(netz, aufgabe):
+    """Die Messung "zu dünn" am fertigen Netz; `None` bei Haken Mindestdicke aus.
+
+    Gemessen wird am **fertigen Netz**, nicht am Voxelfeld: Das Netz ist, was der Nutzer
+    druckt. `miss_am_netz` gibt die Groesse eines Merkmals, `finde_duenne_stellen` findet eine
+    duenne Stelle *an* einem dicken Koerper. Genau so sehen Optimierungsergebnisse aus: duenne
+    Streben an dicken Knoten, alles ein Zusammenhangsgebiet. Die Begruendung steht bei
+    `finde_duenne_stellen`. Ohne Forderung gibt es nichts zu messen -- eine Messung gegen die
+    Rechenuntergrenze waere eine Pruefung, die der Nutzer abgeschaltet hat.
+    """
+    gefordert = aufgabe.drucker.geforderter_mindestdurchmesser_mm
+    if gefordert is None:
+        return None
+    return finde_duenne_stellen(
+        netz,
+        schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
+        min_durchmesser_mm=gefordert,
+        geschuetzt=geschuetzt_test(aufgabe),
     )
 
 
@@ -531,6 +562,7 @@ def _gesamturteil(
     nachweis,
     kein_nachweis: bool,
     support_aktiv: bool = True,
+    mindestdicke_aktiv: bool = True,
 ) -> Gesamturteil:
     """Traegt zusammen, was die einzelnen Pruefungen ergeben haben.
 
@@ -596,8 +628,17 @@ def _gesamturteil(
         )
     )
 
+    # Haken Mindestdicke aus: keine Forderung, also keine Messung (`_duenne_stellen` gibt
+    # None) -- weder "bestanden" noch "beanstandet", sondern nicht verlangt.
+    if mindestdicke_aktiv and duennebefund is None:
+        raise ValueError(
+            "Die Mindestdicke ist gefordert, aber es liegt keine Messung am Netz vor "
+            "(Programmfehler)."
+        )
     schritte.append(
-        Schritt("mindestdicke", BESTANDEN)
+        Schritt("mindestdicke", NICHT_ANGEFORDERT)
+        if not mindestdicke_aktiv
+        else Schritt("mindestdicke", BESTANDEN)
         if duennebefund.in_ordnung
         else Schritt(
             "mindestdicke",
@@ -1032,19 +1073,12 @@ def rechne_projekt(
     elif festigkeit is not None and not festigkeit.in_ordnung:
         melde("  Nachrechnung abgeschaltet (--keine-nachrechnung).")
 
-    # Gemessen wird am **fertigen Netz**, nicht am Voxelfeld: Das Netz ist, was
-    # der Nutzer druckt. Zwei verschiedene Messungen, beide noetig --
-    # `miss_am_netz` gibt die Groesse eines Merkmals, `finde_duenne_stellen`
-    # findet eine duenne Stelle *an* einem dicken Koerper. Genau so sehen
-    # Optimierungsergebnisse aus: duenne Streben an dicken Knoten, alles ein
-    # Zusammenhangsgebiet. Die Begruendung steht bei `finde_duenne_stellen`.
-    gefordert = aufgabe.drucker.min_durchmesser_xy_mm
-    duennebefund = finde_duenne_stellen(
-        netz,
-        schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
-        min_durchmesser_mm=gefordert,
-        geschuetzt=geschuetzt_test(aufgabe),
-    )
+    # Zwei verschiedene Messungen am fertigen Netz (Begruendung bei
+    # `_duenne_stellen`). Die Groesse der Merkmale (`miss_am_netz`) ist Auskunft
+    # und laeuft immer; die Suche "zu duenn" nur, wenn eine Mindestdicke
+    # gefordert ist.
+    gefordert = aufgabe.drucker.geforderter_mindestdurchmesser_mm
+    duennebefund = _duenne_stellen(netz, aufgabe)
     mindestmessung = miss_am_netz(
         netz,
         schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
@@ -1127,6 +1161,7 @@ def rechne_projekt(
         nachweis,
         kein_nachweis,
         support_aktiv=aufgabe.drucker.support_aktiv,
+        mindestdicke_aktiv=aufgabe.drucker.mindestdicke_aktiv,
     )
 
     bericht = baue_bericht(
@@ -1215,7 +1250,7 @@ def rechne_projekt(
             f"Die Netzprüfung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
             "Einzelheiten im Bericht."
         )
-    if not duennebefund.in_ordnung:
+    if duennebefund is not None and not duennebefund.in_ordnung:
         # Der Anteil zuerst, die Anzahl danach: Die Anzahl waechst mit der Zahl
         # der Schnitte und sagt damit etwas ueber die Abtastung, nicht ueber
         # das Bauteil. Begruendung bei `Duennebefund`.
@@ -1224,7 +1259,7 @@ def rechne_projekt(
             f"geforderten {gefordert:.3g} mm ({len(duennebefund.stellen)} Stellen in "
             f"{duennebefund.schichten} Schichten) -- Einzelheiten im Bericht."
         )
-    if duennebefund.stellen_geschuetzt:
+    if duennebefund is not None and duennebefund.stellen_geschuetzt:
         melde(
             f"Zusätzlich {len(duennebefund.stellen_geschuetzt)} dünne Stellen in geschützten "
             "Zonen (von dir so gewählt, zählen nicht als Mangel)."

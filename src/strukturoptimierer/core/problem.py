@@ -427,20 +427,28 @@ class WirksamerMindestdurchmesser:
     """Der Wert, mit dem die Optimierung rechnet, und woher er stammt."""
 
     wert: float
-    bindet: Literal["druck", "rechnen"]
-    d_druck: float
+    bindet: Literal["druck", "rechnen", "aus"]
+    """"aus": Der Haken Mindestdicke ist aus, es gibt keine Forderung; es gilt d_rechnen."""
+    d_druck: float | None
+    """`None` genau dann, wenn `bindet == "aus"`."""
     d_rechnen: float
 
 
-def wirksamer_mindestdurchmesser(d_druck: float, h_mm: float) -> WirksamerMindestdurchmesser:
+def wirksamer_mindestdurchmesser(d_druck: float | None, h_mm: float) -> WirksamerMindestdurchmesser:
     """Der groessere von d_druck und d_rechnen = 3 * Voxelkante.
 
-    Bei Gleichstand (innerhalb 1e-9 relativ) bindet die Druckbarkeit.
+    Bei Gleichstand (innerhalb 1e-9 relativ) bindet die Druckbarkeit. `d_druck = None` heißt:
+    Der Haken Mindestdicke ist aus (`DruckerVorgaben.geforderter_mindestdurchmesser_mm`); dann
+    gilt d_rechnen, der kleinste Durchmesser, den das Gitter trägt. Die **einzige** Stelle
+    dieser Regel; Filterradius, Hinweise, Bericht und Prüfansicht fragen hier.
     """
-    for name, wert in (("Der Mindestdurchmesser", d_druck), ("Die Voxelgröße", h_mm)):
-        if not math.isfinite(wert) or wert <= 0.0:
-            raise ValueError(f"{name} muss positiv sein, angegeben ist {wert}.")
+    if not math.isfinite(h_mm) or h_mm <= 0.0:
+        raise ValueError(f"Die Voxelgröße muss positiv sein, angegeben ist {h_mm}.")
     d_rechnen = VOXELTEILER * h_mm
+    if d_druck is None:
+        return WirksamerMindestdurchmesser(d_rechnen, "aus", None, d_rechnen)
+    if not math.isfinite(d_druck) or d_druck <= 0.0:
+        raise ValueError(f"Der Mindestdurchmesser muss positiv sein, angegeben ist {d_druck}.")
     if d_rechnen > d_druck * (1.0 + _GLEICHSTAND):
         return WirksamerMindestdurchmesser(d_rechnen, "rechnen", d_druck, d_rechnen)
     return WirksamerMindestdurchmesser(d_druck, "druck", d_druck, d_rechnen)
@@ -453,14 +461,15 @@ def herkunft_mindestdicke(wandzahl: int | None, wandbreite_mm: float | None, d_d
     return "direkt eingegeben (min_durchmesser_xy_mm)"
 
 
-def rechenhinweis(d_druck: float, h_mm: float) -> str | None:
+def rechenhinweis(d_druck: float | None, h_mm: float) -> str | None:
     """Der Hinweis, wenn die Rechenuntergrenze bindet, sonst `None`.
 
     Die **einzige** Fassung dieses Satzes (Lektion 27): Konfiguration,
-    Pruefansicht und Aufgabe benutzen sie.
+    Pruefansicht und Aufgabe benutzen sie. Bei Haken aus (`d_druck = None`) gibt es keine
+    Forderung, die das Gitter verfehlen könnte: kein Hinweis.
     """
     w = wirksamer_mindestdurchmesser(d_druck, h_mm)
-    if w.bindet != "rechnen":
+    if w.bindet != "rechnen" or d_druck is None:
         return None
     return (
         f"Die Druckbarkeit verlangt {d_druck:.3g} mm, das Gitter löst erst "
@@ -477,14 +486,15 @@ Einschränkung: je Voxelkante nur ein Lauf an einem Bauteil. Dass die Grenze 4 a
 ist eine Annahme [A] (docs/arbeitsstand.md, "Entscheidung zur Voxelkante: nur ein Hinweis")."""
 
 
-def knappheitshinweis(d_druck: float, h_mm: float) -> str | None:
+def knappheitshinweis(d_druck: float | None, h_mm: float) -> str | None:
     """Der Hinweis, wenn der Mindestdurchmesser nur knapp aufgelöst ist, sonst `None`.
 
     Gilt nur, wenn die Druckbarkeit bindet (sonst erklärt `rechenhinweis` schon, dass mit dem
-    größeren Wert gerechnet wird). Der Wert des Nutzers bleibt unverändert.
+    größeren Wert gerechnet wird; bei Haken aus, `d_druck = None`, gibt es keine Forderung).
+    Der Wert des Nutzers bleibt unverändert.
     """
     w = wirksamer_mindestdurchmesser(d_druck, h_mm)
-    if w.bindet != "druck":
+    if w.bindet != "druck" or d_druck is None:
         return None
     voxel = d_druck / h_mm
     if voxel >= EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER * (1.0 - _GLEICHSTAND):
@@ -527,6 +537,28 @@ class DruckerVorgaben:
     Brücke aus = Filter ohne Brückenterm (Länge 0)."""
     haken_fehlten: bool = False
     """Herkunft: Die Datei hatte die Haken nicht, beide gelten als an (Hinweis)."""
+    mindestdicke_aktiv: bool = True
+    """Der Haken Mindestdicke (Nutzer, 14.11.2026). Aus = keine Forderung: Der Dichtefilter
+    rechnet mit der Rechenuntergrenze (`wirksamer_mindestdurchmesser(None, h)`), die Messung
+    "zu dünn" und die Hinweise zur Mindestdicke entfallen. `min_durchmesser_xy_mm` darf dann 0
+    sein (nicht angegeben); ein positiver Wert bleibt für das Wiedereinschalten stehen, zählt
+    aber nicht."""
+    mindestdicke_haken_fehlte: bool = False
+    """Herkunft: Die Datei hatte den Haken Mindestdicke nicht, er gilt als an (Hinweis)."""
+
+    @property
+    def geforderter_mindestdurchmesser_mm(self) -> float | None:
+        """Die Forderung des Nutzers an die Mindestdicke; `None` bei Haken aus.
+
+        Was mit der Mindestdicke rechnet, fragt hier und nicht `min_durchmesser_xy_mm`.
+        """
+        return self.min_durchmesser_xy_mm if self.mindestdicke_aktiv else None
+
+    @property
+    def mindestdicke_angegeben(self) -> bool:
+        """Ob eine Mindestdicke eingegeben ist (beim Schreiben: ob ihre Felder in die Datei
+        kommen). Bei Haken an immer; bei Haken aus heißt 0 "nicht angegeben"."""
+        return self.min_durchmesser_xy_mm > 0.0
 
     @property
     def ueberhangfilter_aktiv(self) -> bool:
@@ -558,14 +590,27 @@ class DruckerVorgaben:
                     f"{self.wandbreite_mm:.3g} mm ergeben {abgeleitet:.3g} mm, der "
                     f"Mindestdurchmesser ist aber {self.min_durchmesser_xy_mm:.3g} mm."
                 )
-        for name, wert in (
-            ("schichthoehe_mm", self.schichthoehe_mm),
-            ("min_durchmesser_xy_mm", self.min_durchmesser_xy_mm),
-        ):
-            if not math.isfinite(wert) or wert <= 0.0:
-                raise ValueError(
-                    f"Die Druckereingabe {name} muss eine positive Zahl sein, angegeben ist {wert}."
-                )
+        if not isinstance(self.mindestdicke_aktiv, bool):
+            raise ValueError(
+                "Der Haken mindestdicke_aktiv muss true oder false sein, angegeben ist "
+                f"{self.mindestdicke_aktiv!r}."
+            )
+        if not math.isfinite(self.schichthoehe_mm) or self.schichthoehe_mm <= 0.0:
+            raise ValueError(
+                "Die Druckereingabe schichthoehe_mm muss eine positive Zahl sein, angegeben ist "
+                f"{self.schichthoehe_mm}."
+            )
+        d = self.min_durchmesser_xy_mm
+        if self.mindestdicke_aktiv and (not math.isfinite(d) or d <= 0.0):
+            raise ValueError(
+                f"Die Druckereingabe min_durchmesser_xy_mm muss eine positive Zahl sein, "
+                f"angegeben ist {d}."
+            )
+        if not self.mindestdicke_aktiv and (not math.isfinite(d) or d < 0.0):
+            raise ValueError(
+                "Die Druckereingabe min_durchmesser_xy_mm muss eine positive Zahl sein oder 0 "
+                f"(nicht angegeben, Haken Mindestdicke aus), angegeben ist {d}."
+            )
         if not math.isfinite(self.bruecken_laenge_mm) or self.bruecken_laenge_mm < 0.0:
             raise ValueError(
                 "Die Brückenlänge darf nicht negativ sein (0 heißt: keine Brücken), "
@@ -762,10 +807,11 @@ class Aufgabe:
         # Derselbe Satz wie in der Konfiguration (`rechenhinweis`); steht er schon
         # in der Liste, kommt er nicht noch einmal.
         warnungen = list(self.warnungen)
-        hinweis = rechenhinweis(self.drucker.min_durchmesser_xy_mm, self.gitter.h_mm)
+        gefordert = self.drucker.geforderter_mindestdurchmesser_mm
+        hinweis = rechenhinweis(gefordert, self.gitter.h_mm)
         if hinweis is not None and hinweis not in warnungen:
             warnungen.append(hinweis)
-        knapp = knappheitshinweis(self.drucker.min_durchmesser_xy_mm, self.gitter.h_mm)
+        knapp = knappheitshinweis(gefordert, self.gitter.h_mm)
         if knapp is not None and knapp not in warnungen:
             warnungen.append(knapp)
         if 0.0 < self.drucker.ueberhangwinkel_grad < 45.0:

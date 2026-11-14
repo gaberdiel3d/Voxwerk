@@ -712,6 +712,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("Überhangwinkel", self._winkel)
         bereich.zeile("Brücken", self._bruecke_an)
         bereich.zeile("Brückenlänge", self._bruecke)
+        # Haken Mindestdicke (Nutzer, 14.11.2026): aus = keine Forderung, die Messung und die
+        # Hinweise entfallen; der Dichtefilter rechnet mit der Rechenuntergrenze (3 Voxel).
+        self._dicke_an = QtWidgets.QCheckBox("Mindestdicke berücksichtigen")
+        self._dicke_an.setToolTip(
+            "Aus: keine Forderung. Messung und Hinweise zur Mindestdicke entfallen; der Filter "
+            "rechnet mit der kleinsten Größe, die das Gitter trägt (3 Voxel)."
+        )
+        self._dicke_an.setChecked(True)
+        self._dicke_an.toggled.connect(self._vorgaben_geaendert)
+        bereich.zeile("Mindestdicke", self._dicke_an)
         bereich.zeile("Wände je Seite", self._wandzahl)
         bereich.zeile("Wandbreite", self._wandbreite)
         bereich.zeile("kleinster Durchmesser XY", self._durchmesser)
@@ -1436,6 +1446,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._bruecke,
             self._support_an,
             self._bruecke_an,
+            self._dicke_an,
             self._durchmesser,
             self._wandzahl,
             self._wandbreite,
@@ -1449,6 +1460,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bruecke.setze_intern(d.bruecken_laenge_mm)
         self._support_an.setChecked(d.support_aktiv)
         self._bruecke_an.setChecked(d.bruecke_aktiv)
+        self._dicke_an.setChecked(d.mindestdicke_aktiv)
         self._durchmesser.setze_intern(d.min_durchmesser_xy_mm)
         self._setze_wand(d)
         # **Erst die Grenze, dann der Wert.** Andersherum schneidet der
@@ -1498,6 +1510,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._bruecke,
             self._support_an,
             self._bruecke_an,
+            self._dicke_an,
             self._durchmesser,
             self._wandzahl,
             self._wandbreite,
@@ -1629,6 +1642,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             min_durchmesser_xy_mm=d,
             bruecke_aktiv=self._bruecke_an.isChecked(),
             support_aktiv=self._support_an.isChecked(),
+            mindestdicke_aktiv=self._dicke_an.isChecked(),
             **wand,
         )
 
@@ -1637,6 +1651,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._winkel.setEnabled(self._support_an.isChecked())
         self._bruecke_an.setEnabled(self._support_an.isChecked())
         self._bruecke.setEnabled(self._support_an.isChecked() and self._bruecke_an.isChecked())
+        for feld in (self._wandzahl, self._wandbreite, self._durchmesser):
+            feld.setEnabled(self._dicke_an.isChecked())
         self._setze_voxelgrenze(self._durchmesser.intern(), self._voxel.value() / SCHIEBER_JE_MM)
         self._zeige_voxel()
         self._zeige_warnungen()
@@ -1875,6 +1891,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bruecke.setze_intern(v.bruecken_laenge_mm)
         self._support_an.setChecked(v.support_aktiv)
         self._bruecke_an.setChecked(v.bruecke_aktiv)
+        self._dicke_an.setChecked(v.mindestdicke_aktiv)
         self._durchmesser.setze_intern(v.min_durchmesser_xy_mm)
         self._setze_wand(v)
 
@@ -2354,9 +2371,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _zeige_voxel(self) -> None:
         h = self._voxel.value() / SCHIEBER_JE_MM
-        grenze = groesste_voxelgroesse_mm(self._durchmesser.intern())
-        empfohlen = uebersetze("empfohlen höchstens")
-        text = f"{self._laenge_text(h)} ({empfohlen} {self._laenge_text(grenze)})"
+        if self._dicke_an.isChecked():
+            grenze = groesste_voxelgroesse_mm(self._durchmesser.intern())
+            empfohlen = uebersetze("empfohlen höchstens")
+            text = f"{self._laenge_text(h)} ({empfohlen} {self._laenge_text(grenze)})"
+        else:
+            text = self._laenge_text(h)  # ohne Forderung gibt es keine Empfehlung dazu
         if self.aufbau is not None and self._veraltet:
             text += f" — {uebersetze(VERALTET)}"
         self._voxeltext.setText(text)
