@@ -9786,3 +9786,19 @@ Vermutung „Feder + Moment" ist durch C widerlegt. Ein Mechanismus ist nicht be
 Die dünnen Stellen sind bei den Einzellastfällen klein (0,09 bis 0,21 %) und bei zwei Lastfällen groß (1 bis 3,4 %). *[A]:* Die Optimierung hat keine
 Zusammenhangsbedingung (nur die Prüfung nachher); lose Teile sind ein bekanntes mögliches Ergebnis (`strength/zusammenhang.py` schließt sie vor dem Lösen aus).
 Nicht untersucht: ob eine Zusammenhangsbedingung in der Optimierung oder ein Hinweis in der Oberfläche nötig ist.
+
+## Zeitgewinn durch das Teilen der Lastfälle: gemessen (14.11.2026)
+
+`x_achse_test.yaml`, 1,33 mm, 60.984 Elemente, 3 Lastfälle, direkter Aufruf ohne weitere Last auf dem Rechner, je Verfahren 3 Wiederholungen im
+Wechsel. „Alt" bildet das Verhalten vor der Änderung nach: dieselbe Rechnung einzeln je Lastfall (Matrix und Zerlegung je Lastfall); „neu" ist die
+geteilte Rechnung.
+
+| Rechnung | alt (je Lastfall) | neu (geteilt) | Änderung |
+|---|---|---|---|
+| `pruefe_festigkeit` (3 Stufen × 3 Lastfälle) | 34,5 s (35,1 / 34,3 / 34,1) | 17,1 s (17,4 / 17,0 / 16,9) | **−50 %** |
+| `bewerte_festigkeit` (Kurzrechnung einer Lage) | 11,3 s | 5,6 s | **−51 %** |
+
+Die Streuung liegt unter 3 %. Nicht gemessen: Spannungsbild und Netznachweis (dort spart es eine Steifigkeitszusammensetzung und eine Zerlegung je weiterem
+Lastfall; die Größe hängt von Netz und Löser ab). Bei einem Lastfall ändert sich nichts. *[A]:* Die Nachbildung von „alt" durch drei Einzelaufgaben
+enthält je Aufruf auch die Zusatzarbeit der Prüfung (Zusammenhang, Glättung), die im neuen Weg ebenfalls je Lastfall anfällt; der Unterschied kommt
+aus Zusammenbau und Zerlegung.
