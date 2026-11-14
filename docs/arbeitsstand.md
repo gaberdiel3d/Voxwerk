@@ -10015,3 +10015,10 @@ und der neue Prozess beendet sich leise; das Öffnen im Fenster zeigt einen Hinw
 Geprüft mit einem **echten zweiten Prozess** und der echten `app.exec()`-Schleife (Antwort `True`, Signal einmal ausgelöst). Tests: `tests/test_einzelinstanz.py` (21: Namen, Wache, Fenster, Start; die Zustellung mit Fremdprozess). Volle Reihe siehe unten.
 *[A], nicht geprüft:* Ob Windows das Fenster beim echten Doppelklick wirklich in den Vordergrund holt (`AllowSetForegroundWindow` ist gesetzt, die Taskleiste blinkt sonst); zwei Prozesse, die in derselben Sekunde starten, können sich verpassen; im Test stürzte Qt ab, wenn eine offene, unbeantwortete Verbindung beim Beenden der Wache noch bestand und ein Folgetest eine Ereignisschleife startete (Test beendet die Verbindung jetzt vorher; im Programm schließt `_schliesse` offene Verbindungen).
 **Volle Reihe: 4187 bestanden, 1 übersprungen.**
+
+### Brücke rückwärts: Nachmessung auf weiteren Fällen (15.11.2026)
+
+Auftrag des Nutzers: die offenen [A] zur Brücke messen. **Gemessen** (Rückwärtsweg der Entwurfskette mit 3 Adjungierten, Stand vor der Änderung = Worktree 6bf08a8 gegen jetzt, abwechselnd, je zwei Runden, Bestwert; Zufallsentwurf oder scharfer 0/1-Entwurf; Skripte im Sitzungsordner):
+Winkel 57.288 El, L10/45°: 1,552 -> 1,253 s (-19,3 %), scharf 1,527 -> 1,225 s (-19,8 %); L3: 0,149 -> 0,145 s (-2,7 %); L20: 6,849 -> 4,716 s (-31,2 %); 30°: 1,499 -> 1,218 s (-18,7 %); 60°: 1,531 -> 1,244 s (-18,7 %); x-Achse 1,33 mm scharf 0,475 -> 0,382 s (-19,7 %);
+**Test 1** 2 mm (46.800 El) 0,178 -> 0,155 s (-13,0 %), scharf 0,177 -> 0,154 s (-12,8 %); **Test 1 1 mm (318.087 El) 6,641 -> 4,191 s (-36,9 %)**. Vorwärts unverändert (0,007 bis 0,19 s). Der Gewinn wächst mit Brückenlänge und Größe, bei sehr kurzen Brücken ist er klein; scharf gegen zufällig macht keinen Unterschied.
+*[A]:* ganze Optimierungsläufe (hier nur die Filterkette); der Anteil an der Iteration folgt aus dem früheren Profil (Winkel: rund 1,8 von 4,4 s je Iteration im Brückenrückwärtsweg, jetzt rund 0,3 s weniger, also etwa 7 %), nicht aus einem neuen Lauf.
