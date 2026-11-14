@@ -24,6 +24,10 @@ class LaufDialog(QtWidgets.QDialog):
     bericht_oeffnen = QtCore.Signal(Path)
     step_exportieren = QtCore.Signal(Path)
 
+    zu_loeschen: Path | None = None
+    """Der Ordner des Laufs, den der Nutzer löschen will (nach der Rückfrage); sonst `None`. Der
+    Dialog löscht nicht selbst: Er schließt sich, das Fenster löscht und öffnet ihn neu."""
+
     def __init__(self, laeufe: list[LaufInfo], parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(uebersetze("Läufe"))
@@ -58,8 +62,15 @@ class LaufDialog(QtWidgets.QDialog):
         self.knopf_bericht = QtWidgets.QPushButton(uebersetze("Bericht öffnen"))
         self.knopf_step = QtWidgets.QPushButton(uebersetze("Als STEP exportieren ..."))
         self.knopf_ordner = QtWidgets.QPushButton(uebersetze("Ordner zeigen"))
+        self.knopf_loeschen = QtWidgets.QPushButton(uebersetze("Lauf löschen ..."))
         schliessen = QtWidgets.QPushButton(uebersetze("Schließen"))
-        for knopf in (self.knopf_ergebnis, self.knopf_bericht, self.knopf_step, self.knopf_ordner):
+        for knopf in (
+            self.knopf_ergebnis,
+            self.knopf_bericht,
+            self.knopf_step,
+            self.knopf_ordner,
+            self.knopf_loeschen,
+        ):
             reihe.addWidget(knopf)
         reihe.addStretch(1)
         reihe.addWidget(schliessen)
@@ -69,6 +80,7 @@ class LaufDialog(QtWidgets.QDialog):
         self.knopf_bericht.clicked.connect(lambda: self._sende(self.bericht_oeffnen))
         self.knopf_step.clicked.connect(lambda: self._sende(self.step_exportieren))
         self.knopf_ordner.clicked.connect(self._ordner_zeigen)
+        self.knopf_loeschen.clicked.connect(self._loeschen_fragen)
         schliessen.clicked.connect(self.accept)
         if laeufe:
             self.tabelle.selectRow(len(laeufe) - 1)  # der letzte Lauf ist meist der gemeinte
@@ -90,11 +102,33 @@ class LaufDialog(QtWidgets.QDialog):
             and (lauf.ordner / "export_info.json").is_file()
         )
         self.knopf_ordner.setEnabled(lauf is not None)
+        self.knopf_loeschen.setEnabled(lauf is not None)
 
     def _sende(self, signal) -> None:
         lauf = self.gewaehlt()
         if lauf is not None:
             signal.emit(lauf.ordner)
+
+    def _loeschen_fragen(self) -> None:
+        """Fragt nach und meldet den Lauf zum Löschen; ohne "Ja" geschieht nichts."""
+        lauf = self.gewaehlt()
+        if lauf is None:
+            return
+        text = (
+            f"lauf_{lauf.nummer:03d} ({lauf.angelegt:%d.%m.%Y %H:%M}): "
+            f"{uebersetze('endgültig aus dem Projekt löschen?')}\n\n"
+            f"{uebersetze('Das lässt sich nicht rückgängig machen.')}"
+        )
+        if any(lauf.ordner.rglob("*.step")) or any(lauf.ordner.rglob("*.stp")):
+            # Ein STEP-Export liegt im Laufordner und ginge mit ihm verloren (er steht nicht in der
+            # Projektdatei): Der Nutzer soll das vorher wissen.
+            text += (
+                f"\n\n{uebersetze('Ein dort gespeicherter STEP-Export wird ebenfalls gelöscht.')}"
+            )
+        antwort = QtWidgets.QMessageBox.question(self, uebersetze("Lauf löschen"), text)
+        if antwort == QtWidgets.QMessageBox.StandardButton.Yes:
+            self.zu_loeschen = lauf.ordner
+            self.accept()
 
     def _ordner_zeigen(self) -> None:
         lauf = self.gewaehlt()

@@ -148,11 +148,216 @@ class TestInDieDateiUebernehmen:
         def kaputt(*a, **k):
             raise OSError("Platte voll (Probe)")
 
-        monkeypatch.setattr(pd, "_schreibe_zip_mit_laeufen", kaputt)
+        monkeypatch.setattr(pd.os, "replace", kaputt)  # der letzte Schritt jedes Schreibwegs
         with pytest.raises(OSError, match="Platte voll"):
             pd.uebernimm_laeufe(datei)
         assert datei.read_bytes() == vorher
         assert not list(tmp_path.glob("*.tmp"))
+
+
+class TestSchnellerSchreiben:
+    """Ein **neuer** Lauf wird an die Datei gehängt (rohe Kopie plus neuer Eintrag), statt alle
+    vorhandenen Läufe neu zu komprimieren: 3,6 s bei 20 Läufen vorher (14.11.2026)."""
+
+    @staticmethod
+    def _eintraege(datei: Path) -> dict[str, tuple[int, int, int]]:
+        with zipfile.ZipFile(datei) as z:
+            return {
+                i.filename: (i.header_offset, i.compress_size, i.CRC)
+                for i in z.infolist()
+                if i.filename.startswith("ergebnisse/")
+            }
+
+    def test_vorhandene_eintraege_bleiben_an_ihrer_stelle(
+        self, quelle: Path, tmp_path: Path
+    ) -> None:
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        _lauf(datei, 1)
+        pd.uebernimm_laeufe(datei)
+        vorher = self._eintraege(datei)
+        _lauf(datei, 2, inhalt=b"zwei")
+        pd.uebernimm_laeufe(datei)
+        nachher = self._eintraege(datei)
+        for name, wert in vorher.items():
+            assert nachher[name] == wert, f"{name} wurde neu geschrieben"
+        assert any(n.startswith("ergebnisse/lauf_002/") for n in nachher)
+
+    def test_ein_neuer_lauf_kopiert_keinen_vorhandenen_eintrag_neu(
+        self, quelle: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Gezählt statt geschätzt: Beim Anhängen wird kein vorhandener Eintrag gelesen und neu
+        komprimiert (`_kopiere_eintrag`); beim Neuschreiben wäre es jeder."""
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        _lauf(datei, 1)
+        pd.uebernimm_laeufe(datei)
+        aufrufe: list[str] = []
+        echt = pd._kopiere_eintrag
+
+        def zaehle(z_ein, info, z_aus):
+            aufrufe.append(info.filename)
+            return echt(z_ein, info, z_aus)
+
+        monkeypatch.setattr(pd, "_kopiere_eintrag", zaehle)
+        _lauf(datei, 2, inhalt=b"zwei")
+        pd.uebernimm_laeufe(datei)
+        assert aufrufe == [], f"Neu kopiert wurden: {aufrufe}"
+
+    def test_ein_geaenderter_lauf_schreibt_dagegen_alles_neu(
+        self, quelle: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Die Gegenprobe zum Zähler: Der Zähler darf nicht immer null zeigen."""
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        _lauf(datei, 1, inhalt=b"alt")
+        pd.uebernimm_laeufe(datei)
+        aufrufe: list[str] = []
+        echt = pd._kopiere_eintrag
+        monkeypatch.setattr(
+            pd, "_kopiere_eintrag", lambda a, b, c: (aufrufe.append(b.filename), echt(a, b, c))[1]
+        )
+        _lauf(datei, 1, inhalt=b"NEU")
+        pd.uebernimm_laeufe(datei)
+        assert aufrufe, "Beim Ersetzen müssen die übrigen Einträge neu kopiert werden."
+
+    def test_die_datei_ist_danach_vollstaendig_gueltig(self, quelle: Path, tmp_path: Path) -> None:
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        _lauf(datei, 1)
+        pd.uebernimm_laeufe(datei)
+        _lauf(datei, 2, inhalt=b"zwei")
+        pd.uebernimm_laeufe(datei)
+        with zipfile.ZipFile(datei) as z:
+            assert z.testzip() is None
+            assert len(z.namelist()) == len(set(z.namelist()))
+        assert pd.lies_projekt(datei).meta["name"] == "Probe"
+
+    def test_ein_geaenderter_lauf_wird_ersetzt_ohne_doppelte_eintraege(
+        self, quelle: Path, tmp_path: Path
+    ) -> None:
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        _lauf(datei, 1, inhalt=b"alt")
+        pd.uebernimm_laeufe(datei)
+        _lauf(datei, 1, inhalt=b"NEU")  # derselbe Lauf, anderer Inhalt
+        assert pd.uebernimm_laeufe(datei) is True
+        with zipfile.ZipFile(datei) as z:
+            namen = z.namelist()
+            assert namen.count("ergebnisse/lauf_001/ergebnis.stl") == 1
+            assert z.read("ergebnisse/lauf_001/ergebnis.stl") == b"NEU" * 50
+            assert z.testzip() is None
+
+    def test_mehrere_neue_laeufe_auf_einmal(self, quelle: Path, tmp_path: Path) -> None:
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        for n in (1, 2, 3):
+            _lauf(datei, n, inhalt=bytes([65 + n]))
+        pd.uebernimm_laeufe(datei)
+        namen = _namen(datei)
+        for n in (1, 2, 3):
+            assert f"ergebnisse/lauf_{n:03d}/ergebnis.stl" in namen
+
+
+class TestLaufLoeschen:
+    def _drei(self, quelle: Path, tmp_path: Path) -> Path:
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        for n in (1, 2, 3):
+            _lauf(datei, n, inhalt=bytes([64 + n]))
+        pd.uebernimm_laeufe(datei)
+        return datei
+
+    def test_der_lauf_ist_aus_datei_und_arbeitsordner_weg(
+        self, quelle: Path, tmp_path: Path
+    ) -> None:
+        datei = self._drei(quelle, tmp_path)
+        pd.loesche_lauf(datei, 2)
+        namen = _namen(datei)
+        assert not any(n.startswith("ergebnisse/lauf_002/") for n in namen)
+        assert "ergebnisse/lauf_001/ergebnis.stl" in namen
+        assert "ergebnisse/lauf_003/ergebnis.stl" in namen
+        assert not (pd.ergebnisordner(datei) / "lauf_002").exists()
+        assert [x.nummer for x in pd.lies_laeufe(datei)] == [1, 3]
+
+    def test_die_einstellungen_bleiben_unveraendert(self, quelle: Path, tmp_path: Path) -> None:
+        datei = self._drei(quelle, tmp_path)
+        with zipfile.ZipFile(datei) as z:
+            vorher = {n: z.read(n) for n in z.namelist() if not n.startswith("ergebnisse/")}
+        pd.loesche_lauf(datei, 1)
+        with zipfile.ZipFile(datei) as z:
+            for n, inhalt in vorher.items():
+                assert z.read(n) == inhalt, n
+            assert z.testzip() is None
+
+    def test_ein_geloeschter_lauf_kommt_nicht_von_selbst_zurueck(
+        self, quelle: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        datei = self._drei(quelle, tmp_path)
+        pd.loesche_lauf(datei, 2)
+        assert [x.nummer for x in pd.lies_laeufe(datei)] == [1, 3]  # derselbe Rechner
+        kopie = tmp_path / "k.sopt"
+        shutil.copy2(datei, kopie)
+        _anderer_rechner(tmp_path, monkeypatch)
+        assert [x.nummer for x in pd.lies_laeufe(kopie)] == [1, 3]  # ein anderer Rechner
+
+    def test_ein_unbekannter_lauf_wird_deutsch_gemeldet(self, quelle: Path, tmp_path: Path) -> None:
+        datei = self._drei(quelle, tmp_path)
+        with pytest.raises(ValueError, match="lauf_009"):
+            pd.loesche_lauf(datei, 9)
+        assert [x.nummer for x in pd.lies_laeufe(datei)] == [1, 2, 3]
+
+    def test_ein_fehler_laesst_alles_wie_es_war(
+        self, quelle: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        datei = self._drei(quelle, tmp_path)
+        vorher = datei.read_bytes()
+        echtes_replace = pd.os.replace
+
+        def kaputt(quelle_, ziel_):
+            if str(ziel_).endswith(".sopt"):
+                raise OSError("Platte voll (Probe)")
+            return echtes_replace(quelle_, ziel_)  # das Umbenennen des Laufordners geht
+
+        with monkeypatch.context() as m:  # nur dieser Eingriff; die Ordner der Fixture bleiben
+            m.setattr(pd.os, "replace", kaputt)
+            with pytest.raises(OSError, match="Platte voll"):
+                pd.loesche_lauf(datei, 2)
+        assert datei.read_bytes() == vorher
+        assert (pd.ergebnisordner(datei) / "lauf_002" / "ergebnis.stl").is_file()
+        assert not list(tmp_path.glob("*.tmp"))
+        assert not list(pd.ergebnisordner(datei).glob("*.loeschen"))
+
+    def test_ein_lauf_nur_im_arbeitsordner_laesst_sich_loeschen(
+        self, quelle: Path, tmp_path: Path
+    ) -> None:
+        datei = self._drei(quelle, tmp_path)
+        _lauf(datei, 4)  # fertig, aber noch nicht in der Datei
+        pd.loesche_lauf(datei, 4)
+        assert not (pd.ergebnisordner(datei) / "lauf_004").exists()
+        assert not any(n.startswith("ergebnisse/lauf_004/") for n in _namen(datei))
+
+    def test_ein_lauf_nur_in_der_datei_laesst_sich_loeschen(
+        self, quelle: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        datei = self._drei(quelle, tmp_path)
+        _anderer_rechner(tmp_path, monkeypatch)  # leerer Arbeitsordner, Lauf nur in der Datei
+        pd.loesche_lauf(datei, 3)
+        assert [x.nummer for x in pd.lies_laeufe(datei)] == [1, 2]
+
+    def test_die_nummer_des_geloeschten_letzten_laufs_wird_wieder_vergeben(
+        self, quelle: Path, tmp_path: Path
+    ) -> None:
+        """Dokumentiert, nicht beschönigt: Nach dem Löschen von lauf_003 heißt der nächste wieder
+        lauf_003."""
+        datei = self._drei(quelle, tmp_path)
+        pd.loesche_lauf(datei, 3)
+        assert pd.naechster_lauf(datei).name == "lauf_003"
+
+    def test_ein_alter_ergebnisordner_neben_der_datei_bringt_ihn_nicht_zurueck(
+        self, quelle: Path, tmp_path: Path
+    ) -> None:
+        datei = _packe(quelle, tmp_path / "p.sopt")
+        shutil.rmtree(pd.ergebnisordner(datei))  # diese Datei war hier noch nie offen
+        alt = tmp_path / "p_ergebnisse" / "lauf_001"
+        alt.mkdir(parents=True)
+        (alt / "ergebnis.stl").write_bytes(b"alt")
+        assert [x.nummer for x in pd.lies_laeufe(datei)] == [1]  # wird übernommen
+        pd.loesche_lauf(datei, 1)
+        assert pd.lies_laeufe(datei) == []  # der alte Ordner wird nicht noch einmal übernommen
 
 
 class TestAufEinemAnderenRechner:

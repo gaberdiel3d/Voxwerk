@@ -713,15 +713,34 @@ def _schreibe_zip_mit_laeufen(projekt: Path, hilfe: Path, soll: dict[str, Path])
             z_aus.write(datei, arc)
 
 
-def _schreibe_zip_ohne_laeufe(projekt: Path, hilfe: Path) -> None:
-    """Schreibt `hilfe`: die Projektdatei ohne die eingebetteten Läufe (für das Archiv)."""
+def _schreibe_zip_ohne_laeufe(projekt: Path, hilfe: Path, vorsatz: str = LAEUFE_IM_ARCHIV) -> None:
+    """Schreibt `hilfe`: die Projektdatei ohne die Einträge, die mit `vorsatz` beginnen.
+
+    Ohne Angabe fallen alle eingebetteten Läufe weg (für das Archiv); `ergebnisse/lauf_003/` nimmt
+    nur diesen einen Lauf heraus (Lauf löschen).
+    """
     with (
         zipfile.ZipFile(projekt) as z_ein,
         zipfile.ZipFile(hilfe, "w", zipfile.ZIP_DEFLATED) as z_aus,
     ):
         for info in z_ein.infolist():
-            if not info.is_dir() and not info.filename.startswith(LAEUFE_IM_ARCHIV):
+            if not info.is_dir() and not info.filename.startswith(vorsatz):
                 _kopiere_eintrag(z_ein, info, z_aus)
+
+
+def _haenge_laeufe_an(projekt: Path, hilfe: Path, neu: dict[str, Path]) -> None:
+    """Schreibt `hilfe`: die Projektdatei roh kopiert, dazu nur die neuen Einträge am Ende.
+
+    **Schnell, weil nichts neu komprimiert wird:** Die vorhandenen Einträge bleiben Byte für Byte
+    an ihrer Stelle (Kopie der Datei), angehängt wird nur, was neu ist; `zipfile` schreibt am Ende
+    das Inhaltsverzeichnis neu. Nur für Namen, die **nicht** in der Datei stehen (sonst gäbe es
+    doppelte Einträge); geändert wird nur die Kopie `hilfe`, das Ersetzen der Datei macht der
+    Aufrufer.
+    """
+    shutil.copyfile(projekt, hilfe)
+    with zipfile.ZipFile(hilfe, "a", zipfile.ZIP_DEFLATED) as z:
+        for arc, datei in neu.items():
+            z.write(datei, arc)
 
 
 def uebernimm_laeufe(projekt: Path | str) -> bool:
@@ -744,18 +763,73 @@ def uebernimm_laeufe(projekt: Path | str) -> bool:
     soll = _lauf_dateien(wurzel)
     with zipfile.ZipFile(datei) as z:
         ist = {i.filename: (i.file_size, i.CRC) for i in z.infolist() if not i.is_dir()}
-    if all(arc in ist and ist[arc] == (d.stat().st_size, _crc(d)) for arc, d in soll.items()):
+    neu = {arc: d for arc, d in soll.items() if arc not in ist}
+    geaendert = {
+        arc: d for arc, d in soll.items() if arc in ist and ist[arc] != (d.stat().st_size, _crc(d))
+    }
+    if not neu and not geaendert:
         _schreibe_marke(wurzel, datei)
         return False
     hilfe = datei.with_name(datei.name + ".tmp")
     try:
-        _schreibe_zip_mit_laeufen(datei, hilfe, soll)
+        if geaendert:
+            # Ein vorhandener Eintrag ändert sich: alles neu schreiben (kein doppelter Name).
+            _schreibe_zip_mit_laeufen(datei, hilfe, soll)
+        else:
+            _haenge_laeufe_an(datei, hilfe, neu)  # der Normalfall: ein neuer Lauf
         os.replace(hilfe, datei)
     finally:
         if hilfe.exists():
             hilfe.unlink()
     _schreibe_marke(wurzel, datei)
     return True
+
+
+def loesche_lauf(projekt: Path | str, nummer: int) -> None:
+    """Löscht einen Lauf aus der Projektdatei und aus dem Arbeitsordner (endgültig).
+
+    Atomar in der Reihenfolge: Der Laufordner wird erst umbenannt (geht das nicht, etwa weil eine
+    Datei offen ist, bleibt alles wie es war), dann die Datei ohne den Lauf neu geschrieben
+    (scheitert das, kommt der Ordner zurück), zuletzt der umbenannte Ordner entfernt. Ein
+    gelöschter Lauf kommt nicht von selbst zurück: Er steht weder im Arbeitsordner noch in der
+    Datei, und ein alter Ordner
+    `<Name>_ergebnisse` wird nur einmal übernommen. Die Nummer eines gelöschten **letzten** Laufs
+    wird wieder vergeben.
+
+    Raises:
+        ValueError: wenn es den Lauf weder in der Datei noch im Arbeitsordner gibt.
+        OSError: wenn das Löschen scheitert (dann ist der Stand wie vorher).
+    """
+    datei = Path(projekt)
+    bereite_laeufe_vor(datei)
+    name = f"lauf_{nummer:03d}"
+    vorsatz = f"{LAEUFE_IM_ARCHIV}{name}/"
+    wurzel = ergebnisordner(datei)
+    ordner = wurzel / name
+    with zipfile.ZipFile(datei) as z:
+        in_datei = any(n.startswith(vorsatz) for n in z.namelist())
+    if not in_datei and not ordner.is_dir():
+        raise ValueError(f"Den Lauf '{name}' gibt es in '{datei.name}' nicht.")
+    weg = ordner.with_name(name + ".loeschen")
+    if weg.exists():
+        shutil.rmtree(weg, ignore_errors=True)
+    if ordner.is_dir():
+        os.replace(ordner, weg)  # scheitert hier etwas, hat sich noch nichts geändert
+    try:
+        if in_datei:
+            hilfe = datei.with_name(datei.name + ".tmp")
+            try:
+                _schreibe_zip_ohne_laeufe(datei, hilfe, vorsatz)
+                os.replace(hilfe, datei)
+            finally:
+                if hilfe.exists():
+                    hilfe.unlink()
+    except BaseException:
+        if weg.is_dir() and not ordner.exists():
+            os.replace(weg, ordner)  # der Lauf kommt zurück
+        raise
+    shutil.rmtree(weg, ignore_errors=True)
+    _schreibe_marke(wurzel, datei)
 
 
 def bereite_laeufe_vor(projekt: Path | str) -> None:

@@ -2534,6 +2534,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # **Ein altes Ergebnis passt nicht mehr zu einem neuen Gitter.** Es
         # stehen zu lassen hiesse, ein Bauteil zu zeigen, das zu den Zahlen
         # daneben nicht gehoert.
+        self._ergebnis_vergessen()
+        self._zeige_modell()
+        self._zeige_massen()
+        self._zeige_voxel()
+        self._zeige_warnungen()
+        for bereich in (self._optimierung, self._drucker, self._material):
+            bereich.aktualisiere()
+        self._zeige_zusammenfassung()
+
+    def _ergebnis_vergessen(self) -> None:
+        """Das angezeigte Ergebnis weglegen: Pfade, Export-Knopf und die Ansichten dazu.
+
+        Gebraucht, wenn es nicht mehr zur Aufgabe passt (neues Gitter) oder nicht mehr da ist (der
+        Lauf wurde gelöscht). Zeichnen muss der Aufrufer.
+        """
         self._ergebnisnetz = None
         self._ergebnisnetz_optimiert = None
         self._spannungsdatei = None
@@ -2546,13 +2561,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             wahl = self._ansichtswahl.findText(eintrag)
             if wahl >= 0:
                 self._ansichtswahl.removeItem(wahl)
-        self._zeige_modell()
-        self._zeige_massen()
-        self._zeige_voxel()
-        self._zeige_warnungen()
-        for bereich in (self._optimierung, self._drucker, self._material):
-            bereich.aktualisiere()
-        self._zeige_zusammenfassung()
 
     def _zeige_zusammenfassung(self) -> None:
         """Gitter, Volumenabweichung und Zonen in der Statuszeile.
@@ -3445,11 +3453,28 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Die Liste der Laeufe des Projekts."""
         if self._projektdatei is None:
             return
-        dialog = LaufDialog(pdatei.lies_laeufe(self._projektdatei), self)
-        dialog.ergebnis_oeffnen.connect(self._zeige_ergebnis)
-        dialog.bericht_oeffnen.connect(lambda ordner: self._zeige_bericht(ordner / "bericht.html"))
-        dialog.step_exportieren.connect(self._step_exportieren_aus)
-        dialog.exec()
+        while True:
+            dialog = LaufDialog(pdatei.lies_laeufe(self._projektdatei), self)
+            dialog.ergebnis_oeffnen.connect(self._zeige_ergebnis)
+            dialog.bericht_oeffnen.connect(
+                lambda ordner: self._zeige_bericht(ordner / "bericht.html")
+            )
+            dialog.step_exportieren.connect(self._step_exportieren_aus)
+            dialog.exec()
+            geloescht = dialog.zu_loeschen
+            if geloescht is None:
+                return
+            # Gelöscht wird hier, nicht im Dialog; danach öffnet er sich mit der neuen Liste.
+            try:
+                pdatei.loesche_lauf(self._projektdatei, int(geloescht.name[5:]))
+            except (OSError, ValueError) as fehler:
+                QtWidgets.QMessageBox.critical(self, uebersetze("Lauf löschen"), str(fehler))
+                return
+            gezeigt = [self._ergebnisnetz, self._spannungsdatei]
+            if any(p is not None and geloescht in Path(p).parents for p in gezeigt):
+                self._ergebnis_vergessen()  # das Ergebnis dieses Laufs steht nicht mehr da
+                self._zeige_modell()
+            self.statusBar().showMessage(f"{uebersetze('Gelöscht')}: {geloescht.name}", 6000)
 
     def _archiv_exportieren(self) -> None:
         """Projekt (und auf Wunsch die Ergebnisse) in ein ZIP zum Weitergeben packen."""

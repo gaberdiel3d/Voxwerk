@@ -758,6 +758,14 @@ KATALOG: dict[str, str] = {
     "Streuung Zt": "Scatter Zt",
     "Streuung Zt / S / G13": "Scatter Zt / S / G13",
     "Voxwerk -- Bericht": "Voxwerk -- report",
+    "Lauf löschen ...": "Delete run ...",
+    "Lauf löschen": "Delete run",
+    "endgültig aus dem Projekt löschen?": "delete permanently from the project?",
+    "Das lässt sich nicht rückgängig machen.": "This cannot be undone.",
+    "Ein dort gespeicherter STEP-Export wird ebenfalls gelöscht.": (
+        "A STEP export saved there is deleted as well."
+    ),
+    "Gelöscht": "Deleted",
     "Versagenskriterium": "Failure criterion",
     (
         "Viele Datenblätter nennen nur einen Zugmodul und eine Zugfestigkeit. "

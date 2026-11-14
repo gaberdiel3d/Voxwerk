@@ -77,6 +77,10 @@ def _lauf(projekt: Path, nummer: int, urteil: str) -> Path:
     return ordner
 
 
+def _dialoge_texte(monkeypatch) -> list[str]:
+    return _dialoge(monkeypatch)
+
+
 def _dialoge(monkeypatch) -> list[str]:
     texte: list[str] = []
     for name in ("information", "critical", "warning"):
@@ -134,6 +138,186 @@ class TestLaufDialog:
         dialog.tabelle.selectRow(0)
         assert not dialog.knopf_ergebnis.isEnabled()
         assert dialog.knopf_bericht.isEnabled()
+
+    def test_der_loeschknopf_ist_nur_mit_auswahl_an(self, anwendung, projekt: Path) -> None:
+        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+
+        _lauf(projekt, 1, "bestanden")
+        dialog = LaufDialog(pd.lies_laeufe(projekt))
+        dialog.tabelle.clearSelection()
+        dialog._auswahl_geaendert()
+        assert not dialog.knopf_loeschen.isEnabled()
+        dialog.tabelle.selectRow(0)
+        assert dialog.knopf_loeschen.isEnabled()
+
+    def test_ohne_ja_wird_nichts_geloescht(self, anwendung, projekt: Path, monkeypatch) -> None:
+        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+
+        _lauf(projekt, 1, "bestanden")
+        _dialoge(monkeypatch)  # "question" antwortet Nein
+        dialog = LaufDialog(pd.lies_laeufe(projekt))
+        dialog.tabelle.selectRow(0)
+        dialog.knopf_loeschen.click()
+        assert dialog.zu_loeschen is None
+
+    def test_mit_ja_wird_der_lauf_zum_loeschen_gemeldet(
+        self, anwendung, projekt: Path, monkeypatch
+    ) -> None:
+        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+
+        _lauf(projekt, 1, "bestanden")
+        lauf2 = _lauf(projekt, 2, "bestanden")
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "question",
+            staticmethod(lambda *a, **k: qt.QMessageBox.StandardButton.Yes),
+        )
+        dialog = LaufDialog(pd.lies_laeufe(projekt))
+        dialog.tabelle.selectRow(1)
+        dialog.knopf_loeschen.click()
+        assert dialog.zu_loeschen == lauf2
+        assert dialog.result() == qt.QDialog.DialogCode.Accepted  # der Dialog schließt sich
+
+    def test_die_rueckfrage_nennt_den_lauf_und_dass_es_endgueltig_ist(
+        self, anwendung, projekt: Path, monkeypatch
+    ) -> None:
+        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+
+        _lauf(projekt, 3, "beanstandet")
+        fragen: list[str] = []
+
+        def frage(*a, **k):
+            fragen.append(str(a[2]))
+            return qt.QMessageBox.StandardButton.No
+
+        monkeypatch.setattr(qt.QMessageBox, "question", staticmethod(frage))
+        dialog = LaufDialog(pd.lies_laeufe(projekt))
+        dialog.tabelle.selectRow(0)
+        dialog.knopf_loeschen.click()
+        assert "lauf_003" in fragen[0]
+        assert "endgültig" in fragen[0]
+
+    def test_die_rueckfrage_warnt_vor_einem_step_export_im_lauf(
+        self, anwendung, projekt: Path, monkeypatch
+    ) -> None:
+        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+
+        ordner = _lauf(projekt, 1, "bestanden")
+        (ordner / "ergebnis.step").write_bytes(b"step")
+        fragen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "question",
+            staticmethod(
+                lambda *a, **k: (fragen.append(str(a[2])), qt.QMessageBox.StandardButton.No)[1]
+            ),
+        )
+        dialog = LaufDialog(pd.lies_laeufe(projekt))
+        dialog.tabelle.selectRow(0)
+        dialog.knopf_loeschen.click()
+        assert "STEP" in fragen[0]
+
+    def test_ohne_step_export_keine_step_warnung(
+        self, anwendung, projekt: Path, monkeypatch
+    ) -> None:
+        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+
+        _lauf(projekt, 1, "bestanden")
+        fragen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "question",
+            staticmethod(
+                lambda *a, **k: (fragen.append(str(a[2])), qt.QMessageBox.StandardButton.No)[1]
+            ),
+        )
+        dialog = LaufDialog(pd.lies_laeufe(projekt))
+        dialog.tabelle.selectRow(0)
+        dialog.knopf_loeschen.click()
+        assert "STEP" not in fragen[0]
+
+
+class TestLoeschenImFenster:
+    def _aufbau(self, fenster, projekt: Path, monkeypatch) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+
+    def _mit_dialogfolge(self, monkeypatch, loesche: list[Path | None]):
+        """Ersetzt den Dialog: Er meldet nacheinander diese Läufe zum Löschen (None = schließen)."""
+        from strukturoptimierer.ui.qt import fenster as modul
+
+        gesehen: list[list[int]] = []
+        folge = list(loesche)
+
+        class Attrappe:
+            def __init__(self, laeufe, eltern=None):
+                gesehen.append([x.nummer for x in laeufe])
+                self.zu_loeschen = folge.pop(0) if folge else None
+                for n in ("ergebnis_oeffnen", "bericht_oeffnen", "step_exportieren"):
+                    setattr(self, n, type("S", (), {"connect": staticmethod(lambda *a: None)})())
+
+            def exec(self):
+                return 0
+
+        monkeypatch.setattr(modul, "LaufDialog", Attrappe)
+        return gesehen
+
+    def test_der_lauf_ist_danach_aus_der_projektdatei_weg_und_der_dialog_kommt_wieder(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._aufbau(fenster, projekt, monkeypatch)
+        _lauf(projekt, 1, "bestanden")
+        _lauf(projekt, 2, "bestanden")
+        pd.uebernimm_laeufe(projekt)
+        gesehen = self._mit_dialogfolge(monkeypatch, [pd.ergebnisordner(projekt) / "lauf_001"])
+        fenster._laeufe_zeigen()
+        assert gesehen == [[1, 2], [2]]  # erst beide, nach dem Löschen nur noch lauf_002
+        with zipfile.ZipFile(projekt) as z:
+            namen = z.namelist()
+        assert not any(n.startswith("ergebnisse/lauf_001/") for n in namen)
+        assert "ergebnisse/lauf_002/ergebnis.stl" in namen
+
+    def test_ein_gerade_angezeigtes_ergebnis_wird_danach_nicht_mehr_gezeigt(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._aufbau(fenster, projekt, monkeypatch)
+        lauf = _lauf(projekt, 1, "bestanden")
+        pd.uebernimm_laeufe(projekt)
+        fenster._ergebnisnetz = lauf / "ergebnis.stl"
+        fenster._ergebnisnetz_optimiert = lauf / "ergebnis_optimiert.stl"
+        self._mit_dialogfolge(monkeypatch, [lauf])
+        fenster._laeufe_zeigen()
+        assert fenster._ergebnisnetz is None
+        assert fenster._ergebnisnetz_optimiert is None
+
+    def test_ein_anderes_angezeigtes_ergebnis_bleibt(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._aufbau(fenster, projekt, monkeypatch)
+        lauf1 = _lauf(projekt, 1, "bestanden")
+        lauf2 = _lauf(projekt, 2, "bestanden")
+        pd.uebernimm_laeufe(projekt)
+        fenster._ergebnisnetz = lauf2 / "ergebnis.stl"
+        self._mit_dialogfolge(monkeypatch, [lauf1])
+        fenster._laeufe_zeigen()
+        assert fenster._ergebnisnetz == lauf2 / "ergebnis.stl"
+
+    def test_ein_fehler_beim_loeschen_wird_gesagt_und_laesst_den_lauf_stehen(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        self._aufbau(fenster, projekt, monkeypatch)
+        texte = _dialoge_texte(monkeypatch)  # nach dem Aufbau, der die Dialoge selbst ersetzt
+        lauf = _lauf(projekt, 1, "bestanden")
+        pd.uebernimm_laeufe(projekt)
+
+        def kaputt(*a, **k):
+            raise OSError("Platte voll (Probe)")
+
+        monkeypatch.setattr(pd, "loesche_lauf", kaputt)
+        self._mit_dialogfolge(monkeypatch, [lauf])
+        fenster._laeufe_zeigen()
+        assert any("Platte voll" in t for t in texte)
+        assert [x.nummer for x in pd.lies_laeufe(projekt)] == [1]
 
 
 class TestImFenster:
