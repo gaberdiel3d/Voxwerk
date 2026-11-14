@@ -9913,3 +9913,22 @@ oder im Volumen abweichend"). Tests: `TestGrundGegenKandidat` (5), `test_ein_net
 **Ergebnis am unveränderten Lauf:** `export-step` 74 s, 1 Körper (4 Schalen: Außenhaut und drei Hohlräume), im CAD-Kern gültig, 12.363 Flächen, 38,1 MB, Volumen 46.066 mm³ (STL 46.038, +0,06 %).
 *[A]:* Die Erwartung ist an zwei Bauteilen geprüft (Winkel, x-Achse). Die Schranken 0,95 und 1,01 bleiben unverändert. Im CAD des Nutzers wurde die Datei nicht angesehen (Roadmap 1.5).
 Der Fund zeigt: **Die vorhandenen Tests (Quader mit Loch) bildeten ein dünnes Teil, dessen Netz über das CAD hinausragt, nicht ab.** Seit wann der Export an solchen Teilen scheiterte, ist nicht untersucht. Nächster Schritt laut Auftrag: Brückenfilter ansehen und messen (Gedächtnis `todo-brueckenfilter-nach-step-export`).
+
+### Brücke rückwärts: schneller durch Puffer, Rahmen und Stapel (14.11.2026)
+
+**Auftrag (Nutzer):** Den Brückenfilter nach dem STEP-Export ansehen und messen, ob er schneller wird. **Gemessen, vorher** (Entwurfskette, vorwärts und rückwärts mit 3 Adjungierten, Median, `messe_bruecke.py`, Zufallsentwurf):
+Winkel 57.288 Elemente 1,566 s (Brücke aus 0,049 s), x-Achse 1,33 mm (60.984) 0,491 s, x-Achse 1,0 mm (119.988) 2,076 s; vorwärts 0,01 bis 0,03 s. Im echten Winkel-Lauf (12 Iterationen, cProfile): 1,8 s von 4,42 s je Iteration
+im Brückenrückwärtsweg, davon `_normierung` rund 44 %, `_brueckenkandidat` rund 28 %, `_brueckenvorrat` rund 15 %; etwa 130 Paare je Schicht, rund 0,3 ms je Paar und Schicht. **Hypothese teilweise bestätigt (Opus):** bei kleinen Schichten dominiert
+der Python-Aufwand je NumPy-Aufruf (rund 60 je Paar), bei großen die Rechnung (drei `pow` mit nicht ganzem Exponenten, rund 16 ns je Zelle). **Geändert** (`manufacturing/ueberhang.py`, Opus, 4 bitgleiche und 1 nicht bitgleiche Änderung):
+wiederverwendbare Puffer mit `out=` in `_hoch_mehrere` und `_normierung`; Rechnen nur im Rechteck um die Zellen mit `gemeinsam_k != 0` (`_rahmen_von`, am Winkel im Mittel 41 % der Schicht); Gewichte je Richtung als Stapel über den
+Versatz (`_gewicht_dazu` entfallen); gestapelter Vorrat (`Brueckenvorrat.rho_stapel`). **Nicht bitgleich:** der Vorfaktor der Normierung kommt aus der Wurzel des Kandidaten (`Kandidat.wurzel`) statt aus zwei `pow`
+(`M^(P/q-1) S^(1/q-1) = wurzel/(M S)`), nur bei geradem ganzem P, q > 0 und `M^P >= 1e-290` in jeder Zelle mit M > 0, sonst wie bisher. Abweichung zur Basis höchstens 4,0e-16 im Maß des Tests (Grenze 1e-12), je Element
+mit |g| > 1e-8 max bis 3,3e-12; vorwärts weiter bitgleich; 300 Vergleiche der bitgleichen Teile alle gleich. **Verworfen, mit Zahlen:** Kandidat nur im Rahmen von `summe < 1` rechnen (kein Gewinn, bei P = 2,5 falsch);
+`_hoch` statt `pow` im Rückwärtsvorrat (5 bis 10 % schneller, aber Gradient bis 1,6e-11, über der Testgrenze).
+**Gemessen, nachher** (Opus, abwechselnd, Rückwärtsweg mit 3 Adjungierten): Winkel 1,505 -> 1,216 s (-19,2 %), x-Achse 1,33 mm 0,476 -> 0,381 s (-20,0 %), x-Achse 1,0 mm 1,995 -> 1,460 s (-26,8 %); x-Achse 0,72 mm (310.800 Elemente,
+ein Durchgang, 3 Wiederholungen) 13,75 -> 6,72 s (-51 %). **Unabhängig nachgemessen (Sonnet, nacheinander, gegen die eigene Basis):** -18,3 %, -16,9 %, -26,4 %. Speicherspitze (tracemalloc): 6,1 -> 6,5 MB, 19,1 -> 20,8 MB, 46,9 -> 51,0 MB.
+Tests: `tests/test_bruecke_rueckwaerts_schneller.py` (9: kurzer gegen langen Weg, Rückfall bei kleinem M, Zellen ohne Terme, nur gerades P, `_hoch_mehrere` mit Puffern, `_rahmen_von`); die Bitgleich- und Bündeltests bleiben grün.
+**Volle Reihe: 4074 bestanden, 1 übersprungen.**
+*[A], nicht gemessen:* Test 1 bei 318.000 Elementen; die späte Phase eines Laufs (scharfe Entwürfe, dort greift öfter der lange Weg); andere Brückenlängen und Winkel; ganze Optimierungsläufe (hier nur die Filterkette, mit Zufallsentwurf);
+die Ursache der -51 % bei großen Schichten (vermutlich das Anlegen großer Felder, nicht getrennt gemessen). Der Test zur Änderung entstand **nach** der Änderung (gezeigt, dass er Fehler findet: ohne die Schutzbedingung 3 rote Tests).
+Frühere Einträge zur Brücke (03.11. Fassung D, 13.11. Bündelung) gelten für den Rückwärtsweg nur noch als Vorgeschichte. Die Messskripte liegen im Sitzungsordner (`scratchpad\brueckenprofil`), nicht im Projekt.
