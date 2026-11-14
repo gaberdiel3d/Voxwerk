@@ -96,6 +96,7 @@ from strukturoptimierer.ui.pruefansicht import pruefansicht
 from strukturoptimierer.ui.qt.bausteine import Klappbereich
 from strukturoptimierer.ui.qt.einheitenfeld import EinheitenFeld
 from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+from strukturoptimierer.ui.qt.einzelinstanz import Instanzwache
 from strukturoptimierer.ui.qt.farbskala import Farbskala
 from strukturoptimierer.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from strukturoptimierer.ui.qt.lastendialog import LastenDialog
@@ -282,6 +283,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def __init__(self, pfad: Path | None = None) -> None:
         super().__init__()
+        # **Als Erstes lauschen**, noch vor dem langen Aufbau des Fensters: Ein zweiter
+        # Doppelklick auf dasselbe Projekt soll dieses Fenster finden und kein zweites öffnen
+        # (`einzelinstanz.py`).
+        self._wache = Instanzwache(self)
+        self._wache.angefragt.connect(self._nach_vorne)
+        if pfad is not None and Path(pfad).suffix.lower() == pdatei.ENDUNG:
+            self._wache.bewache(pfad)
         self.setWindowTitle(NAME)
         self.setWindowIcon(QtGui.QIcon(str(logo_png())))
         self.resize(1200, 760)
@@ -1375,15 +1383,30 @@ class Hauptfenster(QtWidgets.QMainWindow):
         offen: pdatei.Geoeffnet | None = None
         konfig_pfad = pfad
         if pfad.suffix.lower() == pdatei.ENDUNG:
+            # **Ein Projekt, ein Fenster:** Ist es in einem anderen Fenster offen, kommt jenes
+            # nach vorn, und hier wird nichts geöffnet (beide teilten sich sonst Arbeitsordner
+            # und Läufe).
+            if not self._wache.bewacht(pfad) and Instanzwache.melde(pfad):
+                QtWidgets.QMessageBox.information(
+                    self,
+                    uebersetze("Projekt"),
+                    uebersetze(
+                        "Dieses Projekt ist schon in einem anderen Fenster geöffnet. "
+                        "Es wurde nach vorn geholt."
+                    ),
+                )
+                return
             try:
                 offen = pdatei.oeffne_projekt(pfad)
             except (OSError, ValueError) as fehler:
+                self._wache.bewache(self._projektdatei)
                 QtWidgets.QMessageBox.critical(self, uebersetze("Projekt"), str(fehler))
                 return
             konfig_pfad = offen.konfiguration
         try:
             konfiguration = lies_konfiguration(konfig_pfad)
         except (OSError, ValueError) as fehler:
+            self._wache.bewache(self._projektdatei)
             QtWidgets.QMessageBox.critical(self, "Konfiguration", str(fehler))
             return
 
@@ -1399,6 +1422,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._geaendert = False
         self._aktualisiere_titel()
         self._merke_zuletzt(pfad)
+        self._wache.bewache(self._projektdatei)  # ab jetzt gehört dieses Projekt diesem Fenster
         if offen is not None:
             self._geaendert = False
             self._behandle_abweichungen(offen.daten)
@@ -3831,10 +3855,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return self._speichern_jetzt() is not False
         return False
 
+    def _nach_vorne(self) -> None:
+        """Ein anderer Start wollte dieses Projekt öffnen: das Fenster nach vorn holen."""
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        # Erlaubt Windows das Vordergrundholen nicht, blinkt wenigstens die Taskleiste.
+        QtWidgets.QApplication.alert(self, 3000)
+
     def closeEvent(self, ereignis) -> None:  # noqa: N802 -- Qt gibt den Namen vor
         if not self._darf_verlassen():
             ereignis.ignore()
             return
+        self._wache.bewache(None)  # das Projekt ist wieder frei
         if self.isVisible():
             self._einstellungen.setValue("fenster_geometrie", self.saveGeometry())
         super().closeEvent(ereignis)
@@ -3944,6 +3978,8 @@ def starte(pfad: Path | None = None) -> int:
     app.setApplicationName(NAME)
     app.setWindowIcon(QtGui.QIcon(str(logo_png())))
     _installiere_fehlerhaken()
+    if pfad is not None and Path(pfad).suffix.lower() == pdatei.ENDUNG and Instanzwache.melde(pfad):
+        return 0  # Das Projekt ist schon offen; sein Fenster ist nach vorn geholt, kein zweites.
     fenster = Hauptfenster(pfad)
     fenster.show()
     return app.exec()

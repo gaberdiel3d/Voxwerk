@@ -766,6 +766,9 @@ KATALOG: dict[str, str] = {
         "A STEP export saved there is deleted as well."
     ),
     "Gelöscht": "Deleted",
+    "Dieses Projekt ist schon in einem anderen Fenster geöffnet. Es wurde nach vorn geholt.": (
+        "This project is already open in another window. It has been brought to the front."
+    ),
     "Versagenskriterium": "Failure criterion",
     (
         "Viele Datenblätter nennen nur einen Zugmodul und eine Zugfestigkeit. "
