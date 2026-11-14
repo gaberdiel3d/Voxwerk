@@ -471,7 +471,10 @@ def rechenhinweis(d_druck: float, h_mm: float) -> str | None:
 
 EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER = 4.0
 """Gemessen (x achse test, 35 %): bei 3 Voxeln je Mindestdurchmesser 0,45 % der Fläche zu dünn,
-bei 4 Voxeln 0,01 %. Nur Hinweisgrenze; gerechnet wird mit dem Wert des Nutzers."""
+bei 4 Voxeln 0,01 %. Nur Hinweisgrenze; gerechnet wird mit dem Wert des Nutzers.
+
+Einschränkung: je Voxelkante nur ein Lauf an einem Bauteil. Dass die Grenze 4 allgemein trägt,
+ist eine Annahme [A] (docs/arbeitsstand.md, "Entscheidung zur Voxelkante: nur ein Hinweis")."""
 
 
 def knappheitshinweis(d_druck: float, h_mm: float) -> str | None:
@@ -487,8 +490,12 @@ def knappheitshinweis(d_druck: float, h_mm: float) -> str | None:
     if voxel >= EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER * (1.0 - _GLEICHSTAND):
         return None
     empfohlen = d_druck / EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER
+    # Nur die Anzeige: auf Hundertstel abrunden, damit z. B. 3,997 nicht als "4" erscheint.
+    # Das kleine Plus fängt Gleitkommareste ab (2,3 * 100 = 229,99...); es kann die Anzeige
+    # nicht auf 4 heben, weil der Hinweis ab 4 * (1 - 1e-9) Voxeln gar nicht erscheint.
+    angezeigt = math.floor(voxel * 100.0 + 1e-9) / 100.0
     return (
-        f"Der Mindestdurchmesser {d_druck:.3g} mm umfasst nur {voxel:.3g} Voxel. Bei weniger "
+        f"Der Mindestdurchmesser {d_druck:.3g} mm umfasst nur {angezeigt:g} Voxel. Bei weniger "
         f"als {EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER:.0f} Voxeln können einzelne Streben knapp "
         f"unter dem Mindestdurchmesser ausfallen. Mit Voxelkante {empfohlen:.3g} mm oder feiner "
         "ist das selten. Der eingestellte Wert bleibt unverändert."

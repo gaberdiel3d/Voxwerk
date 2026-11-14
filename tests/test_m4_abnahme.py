@@ -404,7 +404,8 @@ class TestLaufergebnis:
         )
         # Keine Rechenwarnung; nur der Hinweis auf knappe Auflösung (3 < 4 Voxel, 14.11.2026).
         assert not any("löst erst" in w for w in gerade_noch.warnungen)
-        assert [w for w in gerade_noch.warnungen if "umfasst nur" not in w] == []
+        assert len(gerade_noch.warnungen) == 1
+        assert "umfasst nur 3 Voxel" in gerade_noch.warnungen[0]
 
     def test_warnungen_der_aufgabe_kommen_im_lauf_mit(self):
         """Eine zu grobe Voxelkante muss bis ins Ergebnis durchschlagen."""

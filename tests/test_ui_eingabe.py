@@ -160,7 +160,8 @@ class TestDieWarnungKommtAusDerKonfiguration:
         hinweise = vorgabenwarnungen(drucker, zu_grob, ())
         assert any("Druckbarkeit" in h and "löst erst" in h for h in hinweise)
 
-    def test_genau_auf_der_grenze_wird_nicht_gewarnt(self):
+    def test_genau_auf_der_grenze_keine_rechenwarnung_nur_der_knappheitshinweis(self):
+        """Bei genau d/3 bindet die Druckbarkeit: kein "löst erst", aber 3 < 4 Voxel."""
         from strukturoptimierer.config.lesen import DruckerVorgaben, vorgabenwarnungen
 
         drucker = DruckerVorgaben(
@@ -171,3 +172,4 @@ class TestDieWarnungKommtAusDerKonfiguration:
         )
         hinweise = vorgabenwarnungen(drucker, groesste_voxelgroesse_mm(3.0), ())
         assert not any("Druckbarkeit" in h for h in hinweise)
+        assert sum("umfasst nur" in h for h in hinweise) == 1

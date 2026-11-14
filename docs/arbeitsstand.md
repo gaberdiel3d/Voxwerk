@@ -9842,3 +9842,13 @@ den Warnungen der Aufgabe (Bericht), jeweils ohne Doppelung. Die Meldeschranke (
 *[A]:* Die 4 Voxel stützen sich auf je einen Lauf je Voxelkante (0,45 % gegen 0,01 %). Tests: `tests/test_knappheitshinweis.py` (8); drei bestehende
 Tests, die auf genau 3 Voxeln saßen, prüfen nun „nur dieser Hinweis" bzw. nutzen 4 Voxel. Volle Reihe vor der Testanpassung: 3965 bestanden, 3 davon
 durch den neuen Hinweis erwartbar gescheitert (jetzt angepasst und grün); ruff sauber.
+
+### Nachtrag: Durchsicht des Knappheitshinweises (14.11.2026)
+
+Opus-Durchsicht von dc8ec94 (nur gelesen). **Logik an den Grenzen richtig** (4 Voxel, 3,99, Gleichstand mit der Rechenuntergrenze: stets genau ein Hinweis).
+Behoben: Anzeige 3,995 bis unter 4 Voxel hieß "4" (jetzt abgerundet auf Hundertstel), Docstring der Konstante mit "je ein Lauf, [A]", Tests für 3,99, 3,997,
+Gleichstand mit Toleranz, Entdoppelung in `Aufgabe.warnungen` (genau einmal); drei Tests prüfen nun "genau ein Hinweis" statt "nur dieser Hinweis nicht ausgeschlossen".
+**Offen (Entscheidung des Nutzers):** Die Oberfläche empfiehlt weiter d/3 (Schiebertext `fenster.py:2357`, Prüfansicht `pruefansicht.py:416`, Startwert neuer Entwürfe
+`entwurf.py:152/193`, alter Hinweis `rechenhinweis`), sodass jedes neue Projekt den Knappheitshinweis schon beim Öffnen zeigt. Dazu steht die zweite Grenze (4 Voxel) nicht im
+Konzept (121, 184, 659, 802): Abweichung ohne Freigabe, Ergänzung nur als Vorschlag. Feste "3" statt `VOXELTEILER` in `pruefansicht.py:393/418` (älter als dieser Commit).
+Flackern (Python-Fenster): Ein ganzer Lauf (266 s) startet keinen Unterprozess (gemessen, 10-ms-Beobachtung); der Oberflächenlauf ist nicht gemessen; der Nutzer meldet sich, wenn es wiederkommt.
