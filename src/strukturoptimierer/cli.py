@@ -144,6 +144,35 @@ def oberflaeche(args) -> int:
     return starte(pfad)
 
 
+def dateizuordnung(args) -> int:
+    """Trägt die Endung `.sopt` ein, zeigt den Stand oder nimmt sie weg."""
+    from strukturoptimierer import dateizuordnung as dz
+
+    if args.pruefen:
+        status = dz.pruefe()
+        if status.eingetragen:
+            print(f"{dz.ENDUNG} gehört zu diesem Programm; Öffnen-Befehl:\n  {status.befehl}")
+        elif status.progid:
+            print(f"{dz.ENDUNG} gehört zu '{status.progid}', nicht zu diesem Programm.")
+        else:
+            print(f"{dz.ENDUNG} ist nicht eingetragen (Doppelklick öffnet nichts).")
+        return 0
+    if args.entfernen:
+        print(
+            f"Die Zuordnung für {dz.ENDUNG} wurde entfernt."
+            if dz.entferne()
+            else f"Für {dz.ENDUNG} war keine Zuordnung dieses Programms eingetragen."
+        )
+        return 0
+    pythonw = dz.trage_ein()
+    print(
+        f"{dz.ENDUNG} ist eingetragen (nur dieses Benutzerkonto). Doppelklick öffnet das Projekt "
+        f"mit {pythonw}, ohne Konsolenfenster. Wieder wegnehmen: "
+        "strukturoptimierer dateizuordnung --entfernen"
+    )
+    return 0
+
+
 def export_step(args) -> int:
     """Schreibt das Ergebnis eines Laufs als STEP (exakte Zonen, exakte Außenflächen)."""
     from strukturoptimierer.step_export import exportiere_ergebnis_step
@@ -370,6 +399,16 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     )
     o.set_defaults(fkt=oberflaeche)
 
+    d = unter.add_parser(
+        "dateizuordnung",
+        help="Doppelklick auf eine .sopt öffnet das Projekt (Windows, nur dieses Benutzerkonto)",
+    )
+    d.add_argument("--entfernen", action="store_true", help="die Zuordnung wieder wegnehmen")
+    d.add_argument(
+        "--pruefen", action="store_true", help="nur zeigen, was eingetragen ist; ändert nichts"
+    )
+    d.set_defaults(fkt=dateizuordnung)
+
     r = unter.add_parser("rechne", parents=[gemeinsam], help="den ganzen Lauf rechnen")
     r.add_argument(
         "--ausgabe",
@@ -561,6 +600,11 @@ def _projekt_oeffnen(args) -> None:
 
     pfad = getattr(args, "konfiguration", None)
     if not pfad or Path(pfad).suffix.lower() != ENDUNG:
+        return
+    if args.fkt is oberflaeche:
+        # Die Oberfläche öffnet die Projektdatei selbst (`Hauptfenster.oeffne`): mit Läufeliste und
+        # Speichern in die `.sopt`. Bekäme sie die hier entpackte Konfiguration, sähe sie nur eine
+        # YAML-Datei (Doppelklick auf eine `.sopt`, 14.11.2026).
         return
     projekt = Path(pfad)
     offen = oeffne_projekt(projekt)

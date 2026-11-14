@@ -3862,11 +3862,44 @@ def _druckerordner(pfad: Path | None) -> Path:
     return Path(__file__).resolve().parents[4] / "printers"
 
 
+def _installiere_fehlerhaken() -> None:
+    """Ein unerwarteter Fehler wird protokolliert und in einem Fenster genannt.
+
+    Nach einem Doppelklick auf eine `.sopt` läuft das Programm mit `pythonw`, ohne Konsole: Ohne
+    diesen Haken verschwände jeder Fehler spurlos (`dateizuordnung.py`, `fehlerprotokoll.py`).
+    """
+    import sys
+
+    from strukturoptimierer.fehlerprotokoll import schreibe_fehlerprotokoll
+
+    ursprung = sys.excepthook
+
+    def haken(art, wert, spur) -> None:
+        if issubclass(art, KeyboardInterrupt):
+            ursprung(art, wert, spur)
+            return
+        try:
+            datei = schreibe_fehlerprotokoll((art, wert, spur))
+            ort = f"\n\nProtokoll: {datei}"
+        except OSError:
+            ort = ""
+        if sys.stderr is not None:
+            ursprung(art, wert, spur)
+        QtWidgets.QMessageBox.critical(
+            None,
+            uebersetze("Unerwarteter Fehler"),
+            f"{wert}{ort}",
+        )
+
+    sys.excepthook = haken
+
+
 def starte(pfad: Path | None = None) -> int:
     """Oeffnet das Fenster und laeuft, bis es geschlossen wird."""
     import sys
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    _installiere_fehlerhaken()
     fenster = Hauptfenster(pfad)
     fenster.show()
     return app.exec()

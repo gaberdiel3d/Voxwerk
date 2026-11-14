@@ -9932,3 +9932,17 @@ Tests: `tests/test_bruecke_rueckwaerts_schneller.py` (9: kurzer gegen langen Weg
 *[A], nicht gemessen:* Test 1 bei 318.000 Elementen; die späte Phase eines Laufs (scharfe Entwürfe, dort greift öfter der lange Weg); andere Brückenlängen und Winkel; ganze Optimierungsläufe (hier nur die Filterkette, mit Zufallsentwurf);
 die Ursache der -51 % bei großen Schichten (vermutlich das Anlegen großer Felder, nicht getrennt gemessen). Der Test zur Änderung entstand **nach** der Änderung (gezeigt, dass er Fehler findet: ohne die Schutzbedingung 3 rote Tests).
 Frühere Einträge zur Brücke (03.11. Fassung D, 13.11. Bündelung) gelten für den Rückwärtsweg nur noch als Vorgeschichte. Die Messskripte liegen im Sitzungsordner (`scratchpad\brueckenprofil`), nicht im Projekt.
+
+### Doppelklick auf eine `.sopt`: Dateizuordnung und Korrektur des Öffnens (14.11.2026)
+
+**Auftrag (Nutzer):** "es soll funktionieren wie eine 3MF-Datei beim Drucker": Datei anklicken, das Programm öffnet sich mit allen Werten, dem Bauteil und dem Stand, mit allen Läufen. Zwei Teile; dies ist Teil 1.
+**Gefunden (Test rot gesehen):** `cli.haupt` rief `_projekt_oeffnen` für jeden Befehl mit einer `.sopt` auf, auch für `oberflaeche`. Die Oberfläche bekam dann `...\arbeit\<hash>\projekt.yaml` statt der Projektdatei (keine Läufeliste, "Speichern" nicht in
+die `.sopt`). Behoben: `_projekt_oeffnen` kehrt für `oberflaeche` zurück; `Hauptfenster.oeffne` öffnet die Datei selbst.
+**Gebaut:** `dateizuordnung.py` (Registry, Benutzerzweig `HKCU\Software\Classes`, kein Administrator; `.sopt` -> `Strukturoptimierer.Projekt`, Öffnen-Befehl `"<pythonw.exe>" -m strukturoptimierer oberflaeche "%1"`;
+`trage_ein`, `entferne`, `pruefe`; fremde Zuordnung wird nicht überschrieben, bei `entferne` in Ruhe gelassen; Explorer wird benachrichtigt). Kommando `strukturoptimierer dateizuordnung [--pruefen | --entfernen]`.
+`fehlerprotokoll.py` und ein Fehlerhaken in `starte()`: Ohne Konsole (`pythonw`) gibt es keinen `stderr`; unerwartete Fehler stehen in `%LOCALAPPDATA%\strukturoptimierer\fehler\fehler_<Zeit>.log` und in einem Fenster.
+Tests: `tests/test_sopt_doppelklick.py` (22; die Registry-Tests laufen in einem eigenen Testzweig unter `HKCU\Software\StrukturoptimiererTest\<uuid>`, nie in der echten Zuordnung). Volle Reihe: 4096 bestanden, 1 übersprungen.
+**Gemessen:** der Aufruf, den Windows beim Doppelklick ausführen würde (`pythonw -m strukturoptimierer oberflaeche "x_achse_test.sopt"`, Qt `offscreen`): läuft 20 s ohne Fehler, kein Unterprozess, 466 MB, kein Fehlerprotokoll.
+*[A], nicht geprüft:* die tatsächliche Eintragung in die Registry des Nutzers und ein echter Doppelklick im Explorer (wartet auf das Ja des Nutzers, ändert eine Einstellung seines Kontos); Verhalten bei einem zweiten Doppelklick, während das Programm schon läuft (es öffnet ein zweites Fenster, nicht
+geklärt, ob das gewünscht ist); kein eigenes Dateisymbol (der Explorer zeigt das allgemeine Symbol).
+**Teil 2 offen:** Läufe in die Datei (Gedächtnis `sopt-wie-3mf-doppelklick`): Arbeitsordner als Cache, die `.sopt` ist die Wahrheit, Läufe ohne Checkpoint und ohne STEP-Exporte, Übernahme alter `_ergebnisse`-Ordner.
