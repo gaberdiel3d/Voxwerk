@@ -1,6 +1,6 @@
 """B2/B3-Machbarkeit: exakte CAD-Körper der geschützten Zonen aus dem STEP.
 
-Frage (docs/vorschlag_cad_offsetkoerper.md): Lassen sich die geschützten Zonen
+Frage (docs/archiv/vorschlag_cad_offsetkoerper.md): Lassen sich die geschützten Zonen
 (Hohlzylinder um Löcher) exakt aus dem STEP-Körper ausschneiden, als Netz fein
 facettieren und mit dem optimierten Netz zu einem **dichten** Netz vereinigen?
 

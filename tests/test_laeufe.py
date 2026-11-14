@@ -1,6 +1,6 @@
 """Läufe eines Projekts: auflisten, benutzte Werte in den Lauf kopieren, Archiv (P4).
 
-Docs: `docs/vorschlag_projekt.md`. Ein Lauf liegt neben der Projektdatei
+Docs: `docs/archiv/vorschlag_projekt.md`. Ein Lauf liegt neben der Projektdatei
 (`<Name>_ergebnisse/lauf_NNN`) und trägt eine **Kopie der Werte**, mit denen er gerechnet hat:
 damit bleibt er nachvollziehbar, auch wenn sich das Projekt oder die Bibliotheken später ändern.
 Das Archiv packt Projekt und (auf Wunsch) Ergebnisse in eine Datei zum Weitergeben.

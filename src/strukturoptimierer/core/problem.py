@@ -401,7 +401,7 @@ class Lastfall:
 # Oberflaeche rechnet daraus die obere Grenze ihres Voxelschiebers.
 VOXELTEILER = 3.0
 
-# docs/vorschlag_wandbreite.md: "Die Wandzahl 1 wird abgelehnt: Eine einzelne
+# docs/archiv/vorschlag_wandbreite.md: "Die Wandzahl 1 wird abgelehnt: Eine einzelne
 # Linie je Seite ist ein Strich, der kaum traegt."
 WANDZAHL_MIN = 2
 

@@ -1,6 +1,7 @@
 """Läufe im Fenster: Liste, Ergebnis erneut öffnen, Werte im Lauf, Archiv (P4).
 
-Docs: `docs/vorschlag_projekt.md`. Offscreen-Qt, Dialoge ersetzt (wie in `test_ui_projekt.py`).
+Docs: `docs/archiv/vorschlag_projekt.md`. Offscreen-Qt, Dialoge ersetzt
+(wie in `test_ui_projekt.py`).
 """
 
 from __future__ import annotations

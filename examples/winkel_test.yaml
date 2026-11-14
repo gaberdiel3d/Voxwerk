@@ -1,0 +1,35 @@
+version: 1
+bauraum:
+  datei: Winkel test.STEP
+druck:
+  schichthoehe_mm: 0.2
+  ueberhangwinkel_grad: 45
+  bruecken_laenge_mm: 10
+  min_durchmesser_xy_mm: 3.0
+  druckrichtungen:
+    - name: gelbe_flaeche
+      ebene: {punkt_mm: [30, 0, 10], normale: [0, -1, 0]}
+  richtung_wahl: gelbe_flaeche
+material: bambu_abs
+voxelgroesse_mm: 1.0
+ziel:
+  gewichtsreduktion: {prozent: 50}
+lager:
+  - name: gruene_flaeche
+    auswahl:
+      ebene: {punkt_mm: [0, -20, 10], normale: [-1, 0, 0]}
+kraefte:
+  - name: gelbe_flaeche
+    lastfall: 1
+    auswahl:
+      markerdatei: {datei: Winkel_lastflaeche.stl}
+    kraft_N: [0, 0, -100]
+    moment_Nmm: [0, 0, 0]
+geschuetzt:
+  - name: lagerzone_3mm
+    auswahl:
+      quader: {unten_mm: [0, -40, 0], oben_mm: [3, 0, 20]}
+  - name: lastzone_3mm
+    auswahl:
+      quader: {unten_mm: [5, -3, 0], oben_mm: [60, 0, 20]}
+experte: {}

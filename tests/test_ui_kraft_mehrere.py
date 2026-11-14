@@ -95,7 +95,9 @@ def _abbrechender_dialog():
 
 class TestDieLeiste:
     def test_der_knopf_ist_da_und_rastet_ein(self):
-        from strukturoptimierer.ui.qt.leiste import SYMBOLE, befehl_zu
+        from hilfen_ui import befehl_zu
+
+        from strukturoptimierer.ui.qt.leiste import SYMBOLE
 
         b = befehl_zu("markieren.kraft_mehrere")
         assert b.schaltet and b.symbol in SYMBOLE

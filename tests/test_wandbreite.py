@@ -1,4 +1,4 @@
-"""Mindestdicke aus Wandzahl und Wandbreite (docs/vorschlag_wandbreite.md).
+"""Mindestdicke aus Wandzahl und Wandbreite (docs/archiv/vorschlag_wandbreite.md).
 
 Eingabe `druck.wandzahl` und `druck.wandbreite_mm` statt `min_durchmesser_xy_mm`:
 d_druck = 2 * Wandzahl * Wandbreite. In der Optimierung gilt der groessere von

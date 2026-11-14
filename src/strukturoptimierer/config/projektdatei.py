@@ -1,10 +1,10 @@
 """Die Projektdatei: ein ZIP mit eingebettetem Bauteil und eingebetteten Einstellungen.
 
-So macht es ein Slicer mit der 3MF-Datei (`docs/vorschlag_projekt.md`): **eine** Datei, das Bauteil
-steckt darin, die Einstellungen stecken als vollständiger Satz von Werten darin, dazu der Name des
-Bibliothekseintrags, aus dem sie stammen. Die Bibliotheken (`config/bibliothek.py`) liegen getrennt;
-beim Öffnen vergleicht `vergleiche_projekt` die Werte der Datei mit dem Eintrag gleichen Namens und
-**sagt** Abweichungen, es behebt sie nicht still.
+So macht es ein Slicer mit der 3MF-Datei (`docs/archiv/vorschlag_projekt.md`): **eine** Datei,
+das Bauteil steckt darin, die Einstellungen stecken als vollständiger Satz von Werten darin,
+dazu der Name des Bibliothekseintrags, aus dem sie stammen. Die Bibliotheken
+(`config/bibliothek.py`) liegen getrennt; beim Öffnen vergleicht `vergleiche_projekt` die Werte
+der Datei mit dem Eintrag gleichen Namens und **sagt** Abweichungen, es behebt sie nicht still.
 
 Inhalt (Endung `.sopt`, Format-Version `FORMAT_VERSION`)::
 

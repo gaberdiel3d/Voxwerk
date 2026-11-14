@@ -19,9 +19,10 @@ import numpy as np
 import pytest
 import trimesh
 import yaml
+from hilfen import volle_volumenlast
 
 from strukturoptimierer.core import Gitter
-from strukturoptimierer.fem.lasten import fliehkraft_knotenkraefte
+from strukturoptimierer.fem.lasten import fliehkraft_elementlasten
 
 RHO = 1.24e-9
 
@@ -37,10 +38,9 @@ def _senkrecht(x, punkt, richtung):
 
 
 def _last(gitter: Gitter, materiell, punkt, richtung, n_u_min, dichte=RHO):
-    return fliehkraft_knotenkraefte(
+    je_element = fliehkraft_elementlasten(
         gitter.knotenkoordinaten(),
         gitter.elementknoten(),
-        gitter.ndof,
         materiell,
         gitter.elementvolumen_mm3,
         dichte,
@@ -48,6 +48,7 @@ def _last(gitter: Gitter, materiell, punkt, richtung, n_u_min, dichte=RHO):
         richtung,
         n_u_min,
     )
+    return volle_volumenlast(gitter.elementknoten(), gitter.ndof, je_element)
 
 
 # --------------------------------------------------------------------------- #
@@ -350,10 +351,9 @@ class TestAufbau:
         """Dieselbe Last, direkt aus Achse und Drehzahl im Druckkoordinatensystem gerechnet."""
         a, s = aufbau.aufgabe, aufbau.system
         zonen = a.zonen
-        f = fliehkraft_knotenkraefte(
+        je_element = fliehkraft_elementlasten(
             a.gitter.knotenkoordinaten(),
             a.gitter.elementknoten(),
-            a.gitter.ndof,
             zonen.materiell,
             a.gitter.elementvolumen_mm3,
             a.material.dichte_t_mm3,
@@ -361,6 +361,7 @@ class TestAufbau:
             s.richtung_hin(fliehkraft["achse_richtung"]),
             fliehkraft["drehzahl_U_min"],
         )
+        f = volle_volumenlast(a.gitter.elementknoten(), a.gitter.ndof, je_element)
         f[a.gesperrte_dofs] = 0.0
         return f
 

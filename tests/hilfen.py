@@ -245,3 +245,14 @@ def schreibe_step_zylinder(pfad: Path, radius_mm: float, hoehe_mm: float) -> Pat
 
     achse = gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0))
     return _schreibe_step(BRepPrimAPI_MakeCylinder(achse, radius_mm, hoehe_mm).Shape(), pfad)
+
+
+def volle_volumenlast(elementknoten: np.ndarray, ndof: int, je_element: np.ndarray) -> np.ndarray:
+    """Die Volumenlast des vollen Entwurfsraums (Dichte eins) als Knotenlast, Form (ndof,).
+
+    `V @ 1` mit `V = volumenlast_matrix(...)`, genau wie das Programm die Last bei Dichte eins
+    bildet. Ersetzt die früheren Hüllen `schwerkraft_knotenkraefte` und `fliehkraft_knotenkraefte`.
+    """
+    from strukturoptimierer.fem.lasten import volumenlast_matrix
+
+    return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])

@@ -21,6 +21,7 @@ bleibt, was sie ist.
 from __future__ import annotations
 
 import pytest
+from hilfen_ui import UNUEBERSETZT
 
 from strukturoptimierer.optimize.planer import zahl_als_text
 from strukturoptimierer.report.bericht import Abschnitt, Bericht, Zeile, als_html
@@ -29,7 +30,6 @@ from strukturoptimierer.ui.sprache import (
     KATALOG,
     NAMEN,
     SPRACHEN,
-    UNUEBERSETZT,
     setze_sprache,
     sprache,
     uebersetze,

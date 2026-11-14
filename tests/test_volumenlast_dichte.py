@@ -12,15 +12,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from hilfen import volle_volumenlast
 from test_festigkeit_sensitivitaet import PROFIL
 
 from strukturoptimierer.core import Gitter, Lastfall
 from strukturoptimierer.core.problem import Zonen
 from strukturoptimierer.fem.lasten import (
     fliehkraft_elementlasten,
-    fliehkraft_knotenkraefte,
     schwerkraft_elementlasten,
-    schwerkraft_knotenkraefte,
     volumenlast_matrix,
 )
 from strukturoptimierer.fem.operator import (
@@ -65,6 +64,13 @@ def _aufbau(seed: int = 4):
     return g, op, v, fest, dichte
 
 
+def _knotenlast_von_hand(g: Gitter, je_element: np.ndarray) -> np.ndarray:
+    """Die Elementlasten bei Dichte eins auf die Knoten addiert, ohne `volumenlast_matrix`."""
+    f = np.zeros((g.nknoten, 3))
+    np.add.at(f, g.elementknoten(), je_element)
+    return f.ravel()
+
+
 class TestElementlasten:
     def test_fliehkraft_summiert_sich_zur_knotenlast(self):
         g = Gitter(4, 3, 2, h_mm=1.5)
@@ -73,10 +79,8 @@ class TestElementlasten:
         je = fliehkraft_elementlasten(
             g.knotenkoordinaten(), g.elementknoten(), maske, g.elementvolumen_mm3, *args
         )
-        voll = fliehkraft_knotenkraefte(
-            g.knotenkoordinaten(), g.elementknoten(), g.ndof, maske, g.elementvolumen_mm3, *args
-        )
-        assert np.allclose(volumenlast_matrix(g.elementknoten(), g.ndof, je) @ np.ones(g.nel), voll)
+        voll = volle_volumenlast(g.elementknoten(), g.ndof, je)
+        assert np.allclose(voll, _knotenlast_von_hand(g, je))
 
     def test_schwerkraft_summiert_sich_zur_knotenlast(self):
         g = Gitter(4, 3, 2, h_mm=1.5)
@@ -84,10 +88,8 @@ class TestElementlasten:
         je = schwerkraft_elementlasten(
             g.elementknoten(), maske, g.elementvolumen_mm3, RHO, (0, 1, -1), 9.80665
         )
-        voll = schwerkraft_knotenkraefte(
-            g.elementknoten(), g.ndof, maske, g.elementvolumen_mm3, RHO, (0, 1, -1), 9.80665
-        )
-        assert np.allclose(volumenlast_matrix(g.elementknoten(), g.ndof, je) @ np.ones(g.nel), voll)
+        voll = volle_volumenlast(g.elementknoten(), g.ndof, je)
+        assert np.allclose(voll, _knotenlast_von_hand(g, je))
 
     def test_ein_nicht_materielles_element_traegt_nichts(self):
         g = Gitter(3, 2, 2, h_mm=1.0)

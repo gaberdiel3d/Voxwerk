@@ -1,7 +1,7 @@
 """Bibliotheken im Fenster, Wahl bei Abweichungen, Bauteil ersetzen (P3).
 
-Docs: `docs/vorschlag_projekt.md`. Die Methoden des Fensters werden direkt aufgerufen, Dialoge
-ersetzt (wie in `test_ui_projekt.py`). Geprüft wird:
+Docs: `docs/archiv/vorschlag_projekt.md`. Die Methoden des Fensters werden direkt aufgerufen,
+Dialoge ersetzt (wie in `test_ui_projekt.py`). Geprüft wird:
 
 * **Maschine** und **Optimierung** lassen sich als Bibliothekseintrag speichern, wählen, löschen;
 * die Einstellungen der Optimierung (Iterationsgrenze, Nachrechnung, Nachweis) stehen im Fenster,

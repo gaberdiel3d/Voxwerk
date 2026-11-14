@@ -1,7 +1,8 @@
 """Projekt im Fenster: öffnen, speichern, speichern unter, Schließen-Dialog, zuletzt geöffnet (P2).
 
-Docs: `docs/vorschlag_projekt.md`. Kein Klicken: die Methoden des Fensters werden direkt aufgerufen
-(wie in `test_ui_fenster.py`); Dialoge werden ersetzt, damit nichts blockiert. Was zählt:
+Docs: `docs/archiv/vorschlag_projekt.md`. Kein Klicken: die Methoden des Fensters werden
+direkt aufgerufen (wie in `test_ui_fenster.py`); Dialoge werden ersetzt, damit nichts
+blockiert. Was zählt:
 
 * Eine `.sopt` öffnet sich; das Bauteil kommt aus der Datei, die Werte auch.
 * **Speichern** in einem Projekt fragt **nicht** nach einem Dateinamen und schreibt die Datei neu.

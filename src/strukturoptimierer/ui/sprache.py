@@ -38,25 +38,6 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 
 _aktuell = "de"
 
-# Zeichen und Bruchstücke, die in keiner Sprache anders heißen. Sie stehen
-# hier, damit die Prüfung sie nicht als fehlende Übersetzung meldet.
-UNUEBERSETZT: frozenset[str] = frozenset(
-    {
-        "—",
-        "g",
-        "kg",
-        "mm",
-        "%",
-        " %",
-        " g",
-        ":",
-        ", ",
-        "<b>",
-        ".2f",
-        "Strukturoptimierer",
-    }
-)
-
 KATALOG: dict[str, str] = {
     "Mehrfach": "Several",
     (

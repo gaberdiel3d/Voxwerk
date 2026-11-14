@@ -290,7 +290,10 @@ class TestDasNetzVorDemCad:
 
 
 class TestExakteZonen:
-    """Exakte Zonen ersetzen die Voxelzonen im Boolean (docs/vorschlag_cad_offsetkoerper.md)."""
+    """Exakte Zonen ersetzen die Voxelzonen im Boolean.
+
+    Siehe `docs/archiv/vorschlag_cad_offsetkoerper.md`.
+    """
 
     def _kasten(self, a: Aufgabe):
         kasten = trimesh.creation.box(extents=(a.gitter.nelx, a.gitter.nely, a.gitter.nelz))

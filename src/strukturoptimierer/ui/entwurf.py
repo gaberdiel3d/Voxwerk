@@ -258,11 +258,6 @@ def was_fehlt(konfiguration: Konfiguration) -> tuple[str, ...]:
     return tuple(fehlt)
 
 
-def ist_vollstaendig(konfiguration: Konfiguration) -> bool:
-    """Ob sich die Konfiguration schreiben und wieder lesen laesst."""
-    return not was_fehlt(konfiguration)
-
-
 def _ausmasse(pfad: Path, einheit: str | None) -> tuple[np.ndarray, np.ndarray]:
     """Die untere und obere Ecke des Modells, in mm.
 

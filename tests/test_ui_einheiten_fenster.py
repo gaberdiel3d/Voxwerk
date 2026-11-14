@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from hilfen_ui import ZOLL
 
 from strukturoptimierer.ui import einheiten as eh
 
@@ -73,8 +74,8 @@ class TestDerDialog:
     def test_zeigt_die_uebergebene_wahl(self, anwendung):
         from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
 
-        dialog = EinstellungenDialog(None, eh.ZOLL)
-        assert dialog.gewaehlte_einheiten() == eh.ZOLL
+        dialog = EinstellungenDialog(None, ZOLL)
+        assert dialog.gewaehlte_einheiten() == ZOLL
 
     def test_gibt_die_geaenderte_auswahl_nur_zurueck(self, anwendung):
         from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
@@ -107,11 +108,11 @@ class TestDieAblage:
     ):
         from strukturoptimierer.ui.qt.fenster import Hauptfenster
 
-        fenster._einheiten_umstellen(eh.ZOLL)
+        fenster._einheiten_umstellen(ZOLL)
         assert str(ablage_bleibt_wie_sie_war.value("einheit_laenge")) == "in"
         neu = Hauptfenster()
         try:
-            assert neu._einheiten == eh.ZOLL
+            assert neu._einheiten == ZOLL
             assert neu._schichthoehe.einheit.name == "in"
         finally:
             neu.close()
@@ -132,7 +133,7 @@ class TestDieAblage:
     def test_die_einstellung_steht_nicht_in_der_konfiguration(self, geladen):
         """YAML bleibt in mm: Die Konfiguration aus dem Fenster ist dieselbe."""
         vorher = geladen.aktuelle_konfiguration().drucker
-        geladen._einheiten_umstellen(eh.ZOLL)
+        geladen._einheiten_umstellen(ZOLL)
         nachher = geladen.aktuelle_konfiguration().drucker
         assert nachher == vorher
 
@@ -261,7 +262,7 @@ class TestDieDialoge:
         from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
 
         profil = lies_profil(mitgelieferte_profile() / "pla_basic.yaml")
-        dialog = MaterialDialog(profil, None, eh.ZOLL)
+        dialog = MaterialDialog(profil, None, ZOLL)
         assert dialog._felder["dichte_g_cm3"].suffix() == " g/cm^3"
         assert dialog._felder["streuung_Zt"].suffix() == " %"
 
@@ -289,7 +290,7 @@ class TestDieDialoge:
 
         k = geladen.konfiguration
         metrisch = LastenDialog(k, None, eh.METRISCH)
-        zoll = LastenDialog(k, None, eh.ZOLL)
+        zoll = LastenDialog(k, None, ZOLL)
         a = [(z.name, z.kraft_N, z.offset_mm) for z in metrisch.gelesene_zeilen()]
         b = [(z.name, z.kraft_N, z.offset_mm) for z in zoll.gelesene_zeilen()]
         assert str(a) == str(b)

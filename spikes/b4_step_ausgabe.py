@@ -1,6 +1,6 @@
 """B4-Machbarkeit: STEP-Ausgabe mit facettiertem Körper und exakten CAD-Körpern.
 
-Fragen (docs/vorschlag_cad_offsetkoerper.md, Baustein B4):
+Fragen (docs/archiv/vorschlag_cad_offsetkoerper.md, Baustein B4):
 
 1. Wie lange dauert es, aus einem Dreiecksnetz (optimierter Körper) einen
    facettierten B-Rep-Körper in OpenCASCADE zu bauen, und ist er gültig?

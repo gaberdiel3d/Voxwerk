@@ -391,25 +391,6 @@ def datenblattwerte_aus_profil(profil: Werkstoffprofil) -> dict[str, float | Non
     return {f.schluessel: getattr(profil.datenblatt, f.schluessel) for f in DATENBLATT_FELDER}
 
 
-def schaetzung_fuer_anzeige(werte: dict[str, float]) -> dict[str, float] | None:
-    """Die sechs angenommenen Werte aus den vier Datenblattwerten der Maske, für die Anzeige.
-
-    Gibt `None` zurück, wenn sich aus den Werten nichts schätzen lässt (unbrauchbarer Wert oder E1
-    über der Grenze der Querkontraktionsquelle); die Maske zeigt dann nichts an, statt zu raten.
-    """
-    try:
-        sechs, _ = ergaenze_profilwerte(
-            E1_MPa=float(werte["E1_MPa"]),
-            E3_MPa=float(werte["E3_MPa"]),
-            Xt_MPa=float(werte["Xt_MPa"]),
-            Zt_MPa=float(werte["Zt_MPa"]),
-            gegeben={},
-        )
-    except ValueError:
-        return None
-    return sechs
-
-
 def werte_aus_profil(profil: Werkstoffprofil) -> dict[str, float]:
     """Die Zahlen eines Profils in den Einheiten der Maske."""
     return {

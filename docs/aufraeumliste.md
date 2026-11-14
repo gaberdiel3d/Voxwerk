@@ -227,3 +227,27 @@ würden sonst nicht mehr starten. Dasselbe Muster wie am 09.11.: Verweise in **a
 **Zweig:** `versuch/tetraeder` gelöscht (`git branch -d`, 0 Commits, die nicht in `main` stecken).
 **Offen (Entscheidung des Nutzers):** J2 (zehn Namen, die nur Tests nutzen, darunter `schwerkraft_knotenkraefte`, `fliehkraft_knotenkraefte`: erst die zugehörigen Tests umschreiben), die sechs losen Dateien in `examples/`,
 `ergebnisse/` (719 MB), die vier Dokumente zum Archivieren (J8).
+
+## L. Ausgeführt am 14.11.2026 (Auftrag des Nutzers: die vier offenen Punkte aus K erledigen)
+
+Commit davor: 23a8bc8. Alles Code und Dokumentation steht in Git; **`ergebnisse/` ist nicht in Git, die Löschung dort ist endgültig.**
+
+**1. Die zehn Namen, die nur Tests nutzen** (je Name einzeln entschieden):
+- *Gelöscht:* `ist_vollstaendig` (Tests nutzen `was_fehlt(...) == ()`), `schaetzung_fuer_anzeige` (der Materialdialog zeigt die Schätzung über `profil_aus_werten`; die zwei zugehörigen Tests entfielen),
+  `schwerkraft_knotenkraefte` und `fliehkraft_knotenkraefte` (Opus; die Tests rufen `*_elementlasten` und `volumenlast_matrix` über die neue Testhilfe `volle_volumenlast` in `tests/hilfen.py` auf; zwei Tests in
+  `test_volumenlast_dichte.py` vergleichen jetzt gegen eine unabhängige Summe der Elementlasten auf die Knoten statt gegen denselben Ausdruck, also strenger).
+- *In die Testhilfen verschoben (`tests/hilfen_ui.py`):* `ZOLL`, `UNUEBERSETZT`, `befehl_zu`.
+- *Benutzt statt gelöscht:* `RUECKGABE_PROGRAMMFEHLER`; `cli.py` gab ein nacktes `return 1` zurück und nimmt jetzt die Konstante.
+- *Bewusst geblieben:* `generisches_profil` (steht in `docs/materialien_und_profile.md` als Quelle der fünf mitgelieferten `generisch_*.yaml`; ein Test prüft die Übereinstimmung) und `vergleiche_festigkeit`
+  (mit `Festigkeitsvergleich` und `auslastung_netzmodell`; das Konzept verlangt "Auslastung und Abweichung zum Voxel-FE", ob der Produktpfad dieselbe Aufgabe über `strength/netzspannung.py` löst, ist **nicht geklärt**:
+  erst klären, dann löschen).
+**2. Lose Dateien in `examples/`:** `winkel_test.yaml`, `Winkel test.STEP`, `Winkel_lastflaeche.stl` (zusammen 25 KB; Tests und `netzspannung.py` zitieren "Winkel test" als Messfall) sind in Git.
+`.gitignore` ignoriert jetzt `examples/*.sopt`, `examples/*_ergebnisse/`, `.lauf_*.yaml`. Auf der Platte unverändert: `Test 1 V1.sopt`, `x_achse_test.sopt`, `x_achse_test_ergebnisse/` (17 MB), `.lauf_08.yaml`.
+**3. `ergebnisse/` (753 MB auf 527 MB):** 55 Einträge, 200 MB gelöscht, Protokoll in der Sitzung. Familien ohne jede Verwendung in Code, Tests, Skripten und Spikes (je Familie gegengeprüft): `hybrid_*` (die Spikes
+sind seit 09.11. gelöscht), `amg_150_gehalten*`, `stufenlauf_*` (das Modul `optimize/stufen` ist seit 09.11. gelöscht), `z88*` (Bildschirmfotos, Installationsprotokolle, Handbuchauszüge der Z88-Bewertung, 62 MB), `m5_zonen_*`.
+**Geblieben:** alle `.json`/`.jsonl` (Messprotokolle, zusammen unter 1 MB, die Zahlen hinter den Abnahmen), `step_probe` (382 MB, Bezug für die STEP-Ausgabe), `ansicht_probe`, `winkel_test`, `morphologie_1mm_*`,
+`tet_mit_festigkeit*`, `amg_150_frisch*`, `screening_*`, `m5_abnahme_*`, `bilder`, `m4`. `docs/aufraeumen_ergebnisse_loeschliste.txt` enthält jetzt die verbliebenen Namen.
+**4. Archiviert nach `docs/archiv/`:** `vorschlag_projekt.md`, `vorschlag_wandbreite.md`, `vorschlag_cad_offsetkoerper.md` (Stufe C, NURBS, steht weiter in der Roadmap), `vorschlag_datenblattmodus.md` (gebaut, siehe
+`materialien_und_profile.md` §7). 26 Verweise in 18 Dateien (Quelltexte, Tests, Konzept, Arbeitsstand, Roadmap, zwei Spikes) auf den neuen Pfad gesetzt; diese Liste bleibt als Verlauf unverändert.
+**Offen:** `vergleiche_festigkeit` (siehe oben), `plan_multigrid.md` (Stufe 4 steht noch als offen), `auftrag_fasertypen.md`, `vorschlag_grob_zu_fein.md` (offen, v2), `arbeitsstand.md` 9.900 Zeilen und `befunde.md` 5.763
+(65 Verweise auf Überschriften verhindern das Aufteilen), die Spikes `amg_hierarchie_vergleich` und `xi0_fortsetzung` (von archivierten Spikes importiert).

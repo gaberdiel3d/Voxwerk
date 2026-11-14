@@ -20,9 +20,10 @@ dass die Markierarten vollständig vertreten sind.
 from __future__ import annotations
 
 import pytest
+from hilfen_ui import befehl_zu
 
 from strukturoptimierer.ui.klick import ARTEN
-from strukturoptimierer.ui.qt.leiste import GRUPPEN, Befehl, alle_befehle, befehl_zu
+from strukturoptimierer.ui.qt.leiste import GRUPPEN, Befehl, alle_befehle
 
 
 class TestDasModell:

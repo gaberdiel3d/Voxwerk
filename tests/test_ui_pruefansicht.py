@@ -354,7 +354,9 @@ class TestUebersetzung:
     def test_kein_fester_deutscher_text_bleibt_unuebersetzt(self):
         import re
 
-        from strukturoptimierer.ui.sprache import KATALOG, UNUEBERSETZT
+        from hilfen_ui import UNUEBERSETZT
+
+        from strukturoptimierer.ui.sprache import KATALOG
 
         deutsch = re.compile(
             r"[äöüÄÖÜß]|\b(der|die|das|und|ist|nicht|mit|für|von|wird|oder|bei|zum|zur|ein|eine)\b"

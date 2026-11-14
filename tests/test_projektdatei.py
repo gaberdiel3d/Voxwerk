@@ -1,6 +1,6 @@
 """Die Projektdatei wie eine 3MF (ZIP mit eingebettetem Bauteil und eingebetteten Einstellungen).
 
-Docs: `docs/vorschlag_projekt.md`. Was geprüft wird:
+Docs: `docs/archiv/vorschlag_projekt.md`. Was geprüft wird:
 
 * Packen aus einer bestehenden Konfiguration (Migration): Bauteil und Markerdateien kommen hinein,
   Material, Maschine und Optimierung als **Werte** mit dem Namen ihres Bibliothekseintrags;

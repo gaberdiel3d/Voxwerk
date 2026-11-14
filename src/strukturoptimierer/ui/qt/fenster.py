@@ -656,7 +656,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._winkel = self._zahl(" Grad", 0.0, 90.0, 1)
         self._bruecke = self._laenge(0.0, 500.0, 1)
         self._durchmesser = self._laenge(0.01, 100.0, 2)
-        # **Wände** (docs/vorschlag_wandbreite.md): Wandzahl je Seite und Wandbreite
+        # **Wände** (docs/archiv/vorschlag_wandbreite.md): Wandzahl je Seite und Wandbreite
         # bestimmen die Mindestdicke 2 * Zahl * Breite. Wer den Durchmesser selbst
         # eintippt, gibt die Herkunft auf (Wand None).
         self._wandzahl = QtWidgets.QSpinBox()

@@ -22,7 +22,6 @@ from strukturoptimierer.ui.materialwerte import (
     FELDER,
     datenblattwerte_aus_profil,
     profil_aus_werten,
-    schaetzung_fuer_anzeige,
     werte_aus_profil,
 )
 
@@ -74,28 +73,6 @@ class TestDieFelder:
         assert {f.schluessel for f in DATENBLATT_FELDER} == {
             f.name for f in fields(Datenblattwerte)
         }
-
-
-class TestDieAnzeigeDerSchaetzung:
-    def test_sie_liefert_die_sechs_aus_den_vier_werten(self):
-        s = schaetzung_fuer_anzeige(
-            {"E1_MPa": 3000.0, "E3_MPa": 2000.0, "Xt_MPa": 50.0, "Zt_MPa": 30.0}
-        )
-        assert set(s) == set(NICHT_IM_DATENBLATT)
-        assert s["G13_MPa"] == pytest.approx(g13_huber(3000.0, 2000.0, 0.35))
-        assert s["S_MPa"] == pytest.approx(15.0)
-
-    def test_bei_einem_unbrauchbaren_wert_gibt_es_nichts(self):
-        assert (
-            schaetzung_fuer_anzeige(
-                {"E1_MPa": 15000.0, "E3_MPa": 6000.0, "Xt_MPa": 50.0, "Zt_MPa": 30.0}
-            )
-            is None
-        )
-        assert (
-            schaetzung_fuer_anzeige({"E1_MPa": 0.0, "E3_MPa": 1.0, "Xt_MPa": 1.0, "Zt_MPa": 1.0})
-            is None
-        )
 
 
 class TestNormalerModus:

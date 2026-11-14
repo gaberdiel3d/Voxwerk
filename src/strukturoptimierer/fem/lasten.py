@@ -105,27 +105,6 @@ def schwerkraft_elementlasten(
     return je_element
 
 
-def schwerkraft_knotenkraefte(
-    elementknoten: np.ndarray,
-    ndof: int,
-    materiell: np.ndarray,
-    element_volumen_mm3: float,
-    dichte_t_mm3: float,
-    richtung: Vektor3,
-    beschleunigung_m_s2: float,
-) -> np.ndarray:
-    """Das Eigengewicht des vollen Entwurfsraums (Dichte eins) als Knotenlast, Form (ndof,)."""
-    je_element = schwerkraft_elementlasten(
-        elementknoten,
-        materiell,
-        element_volumen_mm3,
-        dichte_t_mm3,
-        richtung,
-        beschleunigung_m_s2,
-    )
-    return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])
-
-
 def volumenlast_matrix(elementknoten: np.ndarray, ndof: int, je_element: np.ndarray):
     """Die Elementlasten als dünnbesetzte Matrix V, Form (ndof, nel).
 
@@ -214,31 +193,6 @@ def fliehkraft_elementlasten(
         "ab,nbc->nac", _MASSE_JE_VOLUMEN, feld[knoten[maske]]
     )
     return je_element
-
-
-def fliehkraft_knotenkraefte(
-    knotenkoordinaten: np.ndarray,
-    elementknoten: np.ndarray,
-    ndof: int,
-    materiell: np.ndarray,
-    element_volumen_mm3: float,
-    dichte_t_mm3: float,
-    punkt_mm: Vektor3,
-    richtung: Vektor3,
-    drehzahl_u_min: float,
-) -> np.ndarray:
-    """Die Fliehkraft des vollen Entwurfsraums (Dichte eins) als Knotenlast, Form (ndof,)."""
-    je_element = fliehkraft_elementlasten(
-        knotenkoordinaten,
-        elementknoten,
-        materiell,
-        element_volumen_mm3,
-        dichte_t_mm3,
-        punkt_mm,
-        richtung,
-        drehzahl_u_min,
-    )
-    return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])
 
 
 def druck_resultierende(dreiecke: np.ndarray, druck_MPa: float) -> np.ndarray:

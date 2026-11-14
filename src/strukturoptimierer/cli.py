@@ -64,6 +64,7 @@ from strukturoptimierer.projekt import (
     rechne_projekt,
 )
 from strukturoptimierer.step_export import AUFLOESUNG_STANDARD_MM
+from strukturoptimierer.urteil import RUECKGABE_PROGRAMMFEHLER
 
 
 def _fortschritt(zeile) -> None:
@@ -598,7 +599,7 @@ def haupt(argumente: list[str] | None = None) -> int:
         # des Programms nennen die Stelle und sind deutsch; mehr braucht es
         # hier nicht, und weniger waere zu wenig.
         print(f"Fehler: {fehler}", file=sys.stderr)
-        return 1
+        return RUECKGABE_PROGRAMMFEHLER
 
 
 if __name__ == "__main__":

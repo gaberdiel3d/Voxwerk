@@ -32,7 +32,6 @@ from strukturoptimierer.core.problem import (  # noqa: E402
 from strukturoptimierer.ui.entwurf import (  # noqa: E402
     VORGABE_REDUKTION_PROZENT,
     entwurf_aus_modell,
-    ist_vollstaendig,
     was_fehlt,
 )
 
@@ -141,7 +140,7 @@ class TestDieVoxelgroesse:
 class TestWasNochFehlt:
     def test_der_frische_entwurf_ist_unvollstaendig(self, modell: Path):
         entwurf = baue(modell)
-        assert not ist_vollstaendig(entwurf)
+        assert was_fehlt(entwurf)
         fehlt = was_fehlt(entwurf)
         assert any("Lager" in s for s in fehlt)
         assert any("Kraft" in s for s in fehlt)
@@ -233,7 +232,7 @@ class TestDerEntwurfLaesstSichSpeichernUndWiederLesen:
                 ),
             ),
         )
-        assert ist_vollstaendig(fertig)
+        assert was_fehlt(fertig) == ()
 
         ziel = tmp_path / "lauf.yaml"
         schreibe_konfiguration(ziel, fertig)

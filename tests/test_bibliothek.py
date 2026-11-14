@@ -1,6 +1,6 @@
 """Bibliotheken für Maschine und Optimierung (Projektdatei wie 3MF, Auftrag P1).
 
-Docs: `docs/vorschlag_projekt.md`. Material hat seine Bibliothek seit M4
+Docs: `docs/archiv/vorschlag_projekt.md`. Material hat seine Bibliothek seit M4
 (`config/material.py`, `eigene_profile`); neu sind **Maschine** und **Optimierung**: je eine Datei
 je Eintrag in einem Ordner im Benutzerverzeichnis, gültig für alle Projekte. Geprüft wird: Ordner
 und Umgebungsvariable, Schreiben und Lesen (Rundreise mit Haken und Wandfeldern), Auflisten,

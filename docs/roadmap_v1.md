@@ -9,7 +9,7 @@ Reihenfolge nach Empfehlung; Abnahme je Punkt: Tests grün, Durchsicht in
 ## 1. STEP-Ausgabe (beschlossen 08.11.2026)
 
 Hintergrund: Offset-Bereiche und alle geschützten Bereiche kommen als exakte
-CAD-Körper in die STEP-Datei zurück (gebaut, `docs/vorschlag_cad_offsetkoerper.md`).
+CAD-Körper in die STEP-Datei zurück (gebaut, `docs/archiv/vorschlag_cad_offsetkoerper.md`).
 STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 
 | Nr | Punkt | Stand |
@@ -51,7 +51,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 Eine Projektdatei (ZIP) mit eingebettetem Bauteil und eingebetteten Einstellungen (Material, Maschine,
 Optimierung, mit den Namen ihrer Bibliothekseinträge), Bibliotheken für alle Projekte, Vergleich beim
 Öffnen, Ergebnisse daneben, jeder Lauf kopiert die benutzten Werte. Vorschlag und Aufträge P1 bis P5:
-`docs/vorschlag_projekt.md`. **P1 (Bibliotheken, Projektdatei `.sopt`, Kommandozeile) und P2 (Projekt im
+`docs/archiv/vorschlag_projekt.md`. **P1 (Bibliotheken, Projektdatei `.sopt`, Kommandozeile) und P2 (Projekt im
 Fenster: öffnen, speichern ohne Dialog, speichern unter, Schließen-Dialog, zuletzt geöffnet,
 Läufe im Projekt) und P3 (Bibliotheken im Fenster, Wahl bei Abweichungen, Bauteil ersetzen) und P4 (Läufe mit Kopie der
 Werte, Lauflisten, Archiv-Export) und P5 (Wandfelder im Fenster, Entwurf 2 x 0,45 mm) erledigt 08.11.2026**. Ersetzt die kleineren Nachträge zu Speichern,

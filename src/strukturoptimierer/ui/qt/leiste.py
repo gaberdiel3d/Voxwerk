@@ -309,19 +309,6 @@ def alle_befehle() -> tuple[Befehl, ...]:
     return tuple(b for g in GRUPPEN for b in g.befehle)
 
 
-def befehl_zu(kennung: str) -> Befehl:
-    """Der Befehl zu einer Kennung.
-
-    Raises:
-        KeyError: bei unbekannter Kennung -- ein Tippfehler darf nicht
-            stillschweigend einen Knopf verschlucken.
-    """
-    for befehl in alle_befehle():
-        if befehl.kennung == kennung:
-            return befehl
-    raise KeyError(f"Es gibt keinen Befehl '{kennung}'.")
-
-
 # --------------------------------------------------------------------------- #
 # Die Symbole
 # --------------------------------------------------------------------------- #

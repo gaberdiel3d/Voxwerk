@@ -1,6 +1,6 @@
 """Wandzahl und Wandbreite im Fenster (P5): 2 Wände x 0,45 mm = 1,8 mm Mindestdicke.
 
-Docs: `docs/vorschlag_wandbreite.md`. Offscreen-Qt, Dialoge ersetzt.
+Docs: `docs/archiv/vorschlag_wandbreite.md`. Offscreen-Qt, Dialoge ersetzt.
 """
 
 from __future__ import annotations

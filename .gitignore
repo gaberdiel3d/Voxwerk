@@ -53,3 +53,9 @@ examples/*.log
 
 # Persoenliche Claude-Einstellungen (enthalten Pfade dieses Rechners)
 .claude/settings.local.json
+
+# Arbeitsstaende im Beispielordner (14.11.2026): Projektpakete des Nutzers, Ergebnisordner von
+# Beispielläufen und Messaufbauten; keine Quellen
+examples/*.sopt
+examples/*_ergebnisse/
+.lauf_*.yaml

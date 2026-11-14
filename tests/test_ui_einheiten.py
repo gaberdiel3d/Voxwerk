@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen_ui import ZOLL
 
 from strukturoptimierer.ui import einheiten as e
 from strukturoptimierer.ui import zahlen
@@ -85,7 +86,7 @@ class TestAuswahl:
         assert w == e.METRISCH
 
     def test_zoll_ist_komplett(self):
-        w = e.ZOLL
+        w = ZOLL
         assert (w.laenge, w.kraft, w.spannung, w.masse) == ("in", "lbf", "psi", "lb")
 
     def test_die_wahl_prueft_jede_einheit(self):

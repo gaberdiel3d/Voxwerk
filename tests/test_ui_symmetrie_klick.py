@@ -66,7 +66,9 @@ class TestDieLeiste:
         assert {"symmetrie.mitte", "symmetrie.senkrecht", "symmetrie.linie"} <= kennungen
 
     def test_sie_rasten_ein_und_haben_ein_symbol(self):
-        from strukturoptimierer.ui.qt.leiste import SYMBOLE, befehl_zu
+        from hilfen_ui import befehl_zu
+
+        from strukturoptimierer.ui.qt.leiste import SYMBOLE
 
         for k in ("symmetrie.mitte", "symmetrie.senkrecht", "symmetrie.linie"):
             b = befehl_zu(k)

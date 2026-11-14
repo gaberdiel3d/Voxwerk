@@ -183,4 +183,3 @@ class Einheitenwahl:
 
 
 METRISCH = Einheitenwahl()
-ZOLL = Einheitenwahl(laenge="in", kraft="lbf", spannung="psi", masse="lb")

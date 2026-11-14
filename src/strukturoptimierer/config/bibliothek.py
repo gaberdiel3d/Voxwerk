@@ -1,6 +1,6 @@
 """Bibliotheken für Maschine und Optimierung: je eine Datei je Eintrag, für alle Projekte.
 
-Die Projektdatei (`docs/vorschlag_projekt.md`, wie eine 3MF beim Drucker) trägt die **Werte**
+Die Projektdatei (`docs/archiv/vorschlag_projekt.md`, wie eine 3MF beim Drucker) trägt die **Werte**
 von Material, Maschine und Optimierung selbst und dazu den **Namen** ihres Bibliothekseintrags.
 Die Bibliotheken liegen getrennt im Benutzerverzeichnis; neue Einträge speichert man einmal und
 ruft sie in jedem Projekt auf. Beim Öffnen eines Projekts werden die Werte der Datei mit dem
