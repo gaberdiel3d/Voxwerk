@@ -83,6 +83,42 @@ def _feld_in_gitterform(dichte: np.ndarray, gitter: Gitter) -> np.ndarray:
     return werte
 
 
+def fuelle_geschlossene_hohlraeume(
+    dichte: np.ndarray, gitter: Gitter, leer: np.ndarray, schwelle: float = SCHWELLE
+) -> tuple[np.ndarray, int]:
+    """Füllt Hohlräume, die vollständig von Material umschlossen sind.
+
+    Ein Hohlraum (zusammenhängend über Flächen, Dichte unter `schwelle`) ohne Verbindung zum
+    Gitterrand ist ein geschlossener Luftraum im Druckteil: Überhänge darin lassen sich nicht
+    stützen, und die Netzprüfung zählte ihn als eigenen Körper. Er wird mit Dichte eins gefüllt.
+    **Hohlräume, die ein Element der leeren Zone enthalten, bleiben**: Das ist Geometrie des Nutzers
+    (ein geschlossener Hohlraum im CAD-Körper), kein Ergebnis der Optimierung.
+
+    Returns:
+        Das Dichtefeld, Form (nel,), und die Zahl der gefüllten Elemente.
+
+    Raises:
+        ValueError: wenn Feld oder Maske nicht zum Gitter passen.
+    """
+    from scipy import ndimage
+
+    feld = _feld_in_gitterform(dichte, gitter)
+    leer_feld = _feld_in_gitterform(np.asarray(leer, dtype=np.float64), gitter) > 0.5
+    hohl = feld < schwelle
+    etiketten, anzahl = ndimage.label(hohl)  # Flächennachbarn (6er)
+    if anzahl == 0:
+        return feld.ravel().copy(), 0
+    offen = np.zeros(anzahl + 1, dtype=bool)
+    for achse in range(3):
+        for rand in (0, -1):
+            offen[np.unique(np.take(etiketten, rand, axis=achse))] = True
+    offen[np.unique(etiketten[leer_feld])] = True
+    offen[0] = True  # Material ist kein Hohlraum
+    gefuellt = hohl & ~offen[etiketten]
+    neu = np.where(gefuellt, 1.0, feld)
+    return neu.ravel(), int(np.count_nonzero(gefuellt))
+
+
 def bettebene_aus_feld(feld: np.ndarray, gitter: Gitter, schwelle: float) -> float:
     """Die Unterkante der untersten Schicht mit Material, in Millimetern.
 
@@ -314,6 +350,10 @@ def pruefe_netz(netz) -> Netzbefund:
     wasserdicht = bool(netz.is_watertight)
     volumen = float(netz.volume)
     koerper = int(netz.body_count)
+    # Eine Schale mit negativem Volumen ist ein geschlossener Hohlraum im Bauteil, kein loses Teil.
+    schalen = netz.split(only_watertight=False) if koerper > 1 else [netz]
+    hohlraeume = [s for s in schalen if float(s.volume) < 0.0] if koerper > 1 else []
+    feste = koerper - len(hohlraeume)
     maengel: list[str] = []
     if not wasserdicht:
         maengel.append(
@@ -321,11 +361,17 @@ def pruefe_netz(netz) -> Netzbefund:
         )
     if volumen <= 0.0:
         maengel.append("Das Netz hat kein positives Volumen -- seine Flächen zeigen nach innen.")
-    if koerper != 1:
+    if feste > 1:
         maengel.append(
-            f"Das Netz besteht aus {koerper} losen Teilen. Ein druckbares Bauteil ist "
+            f"Das Netz besteht aus {feste} losen Teilen. Ein druckbares Bauteil ist "
             "zusammenhängend; abgesprengte Bruchstücke deuten auf eine zu hohe "
             "Gewichtsreduktion hin."
+        )
+    if hohlraeume:
+        inhalt = sum(-float(s.volume) for s in hohlraeume)
+        maengel.append(
+            f"Das Bauteil enthält {len(hohlraeume)} geschlossene Hohlräume mit zusammen "
+            f"{inhalt:.3g} mm^3. Eingeschlossene Überhänge lassen sich nicht stützen."
         )
     return Netzbefund(
         wasserdicht=wasserdicht,

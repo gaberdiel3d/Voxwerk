@@ -9802,3 +9802,32 @@ Die Streuung liegt unter 3 %. Nicht gemessen: Spannungsbild und Netznachweis (do
 Lastfall; die Größe hängt von Netz und Löser ab). Bei einem Lastfall ändert sich nichts. *[A]:* Die Nachbildung von „alt" durch drei Einzelaufgaben
 enthält je Aufruf auch die Zusatzarbeit der Prüfung (Zusammenhang, Glättung), die im neuen Weg ebenfalls je Lastfall anfällt; der Unterschied kommt
 aus Zusammenbau und Zerlegung.
+
+## Hohlräume statt „loser Teile"; dünne Stellen und Voxelkante (14.11.2026)
+
+**Die „losen Teile" waren geschlossene Hohlräume.** Die STL der beanstandeten Läufe zerfiel in einen Hauptkörper und Schalen mit **negativem** Volumen
+(wasserdicht): beim Lastarten-Lauf zwei Luftblasen (0,07 und 0,42 mm³, je 16 Dreiecke), bei Variante A ein Hohlraum von 710 mm³ (23 × 10 × 5 mm). Die
+Netzprüfung zählte jede Schale als Körper und schrieb „lose Teile … abgesprengte Bruchstücke"; das war falsch benannt. Die früheren Eintragungen zu „losen
+Teilen" (auch die Tabelle der Varianten A bis E und die Vermutung zu Federlager und Mehrlastfall) beschreiben also Hohlräume; dass sie nur bei zwei
+Lastfällen mit Federlager auftraten, ist je Variante ein Lauf und bleibt ungeklärt.
+Umgesetzt: `postprocess/netz.fuelle_geschlossene_hohlraeume` füllt Hohlräume (Flächennachbarn, ohne Verbindung zum Gitterrand, ohne Element der leeren Zone) mit
+Dichte eins; `fertiges_netz` wechselt dazu mit der Schwellensuche ab (höchstens `HOHLRAUM_DURCHGAENGE` = 3 Runden), damit das Zielvolumen stimmt; Warnung mit der
+Zahl der Elemente. `pruefe_netz` unterscheidet lose Teile (positives Volumen) und geschlossene Hohlräume. Gemessen an den vorhandenen Dichtefeldern (ohne
+CAD-Schritt): Variante A 325 Elemente gefüllt, 1 Körper ohne Mangel; Lastarten-Lauf 4 Elemente, 1 Körper. Tests: `tests/test_hohlraeume.py` (12);
+`python -m pytest` 3960 bestanden, 1 übersprungen. *[A]:* Ein Hohlraum in der Optimierung ist damit nicht verhindert, nur nachträglich gefüllt (Masse +1 bis 2 % in
+Variante A, danach durch die Schwellensuche auf das Ziel korrigiert).
+
+**Dünne Stellen.** Die Stellen sind große zusammenhängende Gebiete (75 bis 110 mm² je Schicht über viele Schichten), also zu schmale Streben. Nachgemessen an den
+STL (ohne Ausnahme der geschützten Zonen, 0,4 mm Schichten): bei Forderung 4 mm bleiben 4 bis 8 % der Fläche zu dünn, bei 3,0 mm 0 bis 0,6 % – die Streben sind
+etwa 3,0 bis 3,5 mm breit. **Voxelkante als Ursache gemessen:** `x_achse_test.yaml` (35 %, 3 Lastfälle), Forderung 4 mm:
+
+| Voxelkante | Voxel je 4 mm | zu dünne Fläche (Bericht) |
+|---|---|---|
+| 2,0 mm (Gitter löst 6 mm) | 2 | 0,07 % |
+| 1,33 mm | 3 | 0,45 % (66 Stellen) |
+| 1,0 mm | 4 | **0,01 % (3 Stellen)** |
+
+Die Warnung des Programms („mit Voxelkante 1,33 mm gälte 4 mm") führt also genau an die Grenze, bei der Streben unter das Soll schrumpfen. *[A]:* Je ein Lauf je
+Kante; die Faustregel „3 Voxel je Mindestdurchmesser" ist im Konzept eine Annahme. **Vorschlag (Konzeptänderung, wartet auf Freigabe):** die Voxelkante für den
+Mindestdurchmesser auf 4 Voxel ansetzen oder die Warnung entsprechend ändern. Auch 3 Stellen (0,01 %) führen zum Urteil „beanstandet"; ob die Meldeschranke dafür
+zu streng ist, ist nicht untersucht.

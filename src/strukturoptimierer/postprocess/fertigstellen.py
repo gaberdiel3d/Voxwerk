@@ -42,6 +42,7 @@ from strukturoptimierer.postprocess.boolean import BooleanFehlt, setze_cad_wiede
 from strukturoptimierer.postprocess.netz import (
     GLAETTUNGSSCHRITTE,
     SCHWELLE,
+    fuelle_geschlossene_hohlraeume,
     schwelle_fuer_volumen,
     zu_netz,
 )
@@ -97,6 +98,10 @@ def zonennetz(aufgabe: Aufgabe, dichte: np.ndarray):
     return zu_netz(feld, aufgabe.gitter, SCHWELLE, glaettungsschritte=0)
 
 
+HOHLRAUM_DURCHGAENGE = 3
+"""Höchstzahl der Runden aus Schwellensuche und Hohlraumfüllung in `fertiges_netz`."""
+
+
 def fertiges_netz(
     dichte: np.ndarray,
     aufgabe: Aufgabe,
@@ -129,19 +134,41 @@ def fertiges_netz(
     ziel = zielvolumen_mm3(aufgabe)
     schwelle = SCHWELLE
     bisektion = False
-    try:
-        schwelle = schwelle_fuer_volumen(
-            dichte, aufgabe.gitter, ziel, glaettungsschritte=glaettungsschritte
+    gefuellt_gesamt = 0
+    # **Geschlossene Hohlräume werden gefüllt, bevor das Netz entsteht.** Sie hängen an der
+    # Schwelle, und die Schwellensuche ändert sie; also abwechselnd Schwelle suchen und füllen,
+    # bis nichts mehr zu füllen ist (höchstens `HOHLRAUM_DURCHGAENGE` Runden).
+    for _ in range(HOHLRAUM_DURCHGAENGE):
+        try:
+            schwelle = schwelle_fuer_volumen(
+                dichte, aufgabe.gitter, ziel, glaettungsschritte=glaettungsschritte
+            )
+            bisektion = True
+        except ValueError as fehler:
+            schwelle, bisektion = SCHWELLE, False
+            grund = fehler
+        dichte, gefuellt = fuelle_geschlossene_hohlraeume(
+            dichte, aufgabe.gitter, aufgabe.zonen.leer, schwelle
         )
-        bisektion = True
+        gefuellt_gesamt += gefuellt
+        if not gefuellt:
+            break
+    if bisektion:
         sag(f"  Schwelle {schwelle:.4f} für {ziel:.1f} mm^3 Zielvolumen")
-    except ValueError as fehler:
+    else:
         warnungen.append(
             f"Die Schwelle ließ sich nicht auf das Zielvolumen einstellen; gerechnet "
             f"wurde mit {SCHWELLE:g}. Die Masse des Netzes weicht deshalb von der "
-            f"Zielmasse ab. Grund: {fehler}"
+            f"Zielmasse ab. Grund: {grund}"
         )
-        sag(f"  Schwellenkorrektur gescheitert, weiter mit {SCHWELLE:g}: {fehler}")
+        sag(f"  Schwellenkorrektur gescheitert, weiter mit {SCHWELLE:g}: {grund}")
+    if gefuellt_gesamt:
+        text = (
+            f"{gefuellt_gesamt} Elemente eines geschlossenen Hohlraums wurden aufgefüllt: Ein "
+            "Hohlraum im Druckteil lässt sich nicht stützen."
+        )
+        warnungen.append(text)
+        sag(f"  {text}")
 
     netz = zu_netz(dichte, aufgabe.gitter, schwelle, glaettungsschritte)
     netz_optimiert = netz
