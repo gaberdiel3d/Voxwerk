@@ -177,3 +177,38 @@ viele der entfernten Spikes und Module in seinen alten Abschnitten. Das bleibt a
 **Nicht gelöscht, weil kein Code:** `docs/vorschlag_grob_zu_fein.md` (beschreibt die Option, die die adaptiven
 Voxel nach v1 aufgreifen könnten) und der Abschnitt „Mehrfachauflösung (grob zu fein) ist eine spätere Option" im
 Konzept. **Offen:** der Zweig `versuch/tetraeder` (Entscheidung des Nutzers), die 89 Einträge in `ergebnisse/`.
+
+## J. Bestandsaufnahme vom 14.11.2026 (nichts gelöscht; Anlass: der Fund `ERWARTETE_WARNUNG`)
+
+**Anlass.** Beim Durchsehen der d/4-Änderung fiel auf: `manufacturing/orientation.py` filterte die Kurzrechnung nach einem Satz, den es nicht mehr gab, und der zugehörige Test prüfte damit nichts
+(behoben, Commit 4922c4e). **Gesucht wurde die ganze Klasse:** (1) Definitionen ohne Verwendung, (2) Negativprüfungen auf Texte, die in `src` nirgends vorkommen, (3) Textkonstanten, die als Filter dienen,
+deren Text nirgends erzeugt wird, (4) unbenutzte Parameter und auskommentierter Code (`ruff` mit Zusatzregeln, nur lesend), (5) Tests ohne Prüfung, (6) Spikes (Importe lösen sich auf? Wer nennt sie?), (7) Zweige und lose Dateien.
+**Werkzeuge:** eigene `ast`-Skripte, `ruff --isolated --select F401,F841,F811,ERA001,ARG001,B007`; kein neues Werkzeug.
+
+**J1. Tote Definitionen in `src` (4; keine Verwendung in src, Tests, Skripten, Spikes).**
+`fem/lasten.py:244 schwerkraft_gewicht_N` (Einzeiler, seit den dichteabhängigen Volumenlasten ungenutzt), `material/orthotrop.py:20 _NORMAL` (steht unter dem Kommentar "Voigt-Reihenfolge", wird nirgends gelesen),
+`ui/einheiten.py:33 INTERN` (Tabelle der internen Einheiten, nirgends gelesen), `ui/qt/fenster.py:177 MAUSBELEGUNG` (Tabelle "Maustaste -> Aktion", nirgends angewandt; die Tasten legt also anderer Code fest, die Konstante
+behauptet etwas, das sie nicht bewirkt: erst prüfen, wo die Belegung wirklich steht).
+
+**J2. Nur von Tests benutzt (10, davon 2 neu seit der letzten Liste).** `schwerkraft_knotenkraefte` und `fliehkraft_knotenkraefte` (dünne Hüllen um `*_elementlasten` und `volumenlast_matrix`; seit 14.11. nur
+noch Tests), außerdem die schon bekannten `generisches_profil`, `ZOLL`, `ist_vollstaendig`, `schaetzung_fuer_anzeige`, `befehl_zu`, `UNUEBERSETZT`, `RUECKGABE_PROGRAMMFEHLER`, `vergleiche_festigkeit`.
+Je Name: gehört er zu einer geplanten Funktion, oder weg mit seinen Tests.
+
+**J3. Unbenutzte Parameter (4, `ARG001`).** `core/problem.py:457 herkunft_mindestdicke(..., d_druck)`, `postprocess/ebenen.py:92 _ebene_der_gruppe(..., toleranz_mm)`, `postprocess/fertigstellen.py:88 zonennetz(..., dichte)`,
+`ui/pruefansicht.py:458 _zeit_in_bericht(..., k)`. Jeder Parameter ist ein Überbleibsel einer früheren Fassung; Entfernen ändert die Aufrufer. `herkunft_mindestdicke` liegt im core (Opus).
+
+**J4. Negativprüfungen auf nicht mehr vorhandenen Text: keine weiteren leeren Tests.** 17 Treffer, alle geprüft: gewollte Absicherungen ("entfernt bleibt entfernt", Maskierung von `<script`, Quelltextprüfungen).
+Konstanten als Filter (`ERWARTETE_WARNUNG`-Muster): 24 Textkonstanten werden verglichen; keine zweite mit totem Text (die Gemeldeten sind selbst die Quelle ihrer Texte oder Datennamen).
+**Tests ohne Prüfung (7):** nur "darf nicht abstürzen" (etwa `test_ohne_aufbau_passiert_nichts`) oder Gradiententest über `pym.finite_difference` (prüft dort selbst). Schwach, nicht falsch.
+
+**J5. Spikes (50 in `spikes/`, rund 25 in `spikes/archiv/`, 2,5 MB).** Alle lösen ihre `strukturoptimierer`-Importe noch auf (das heißt **nicht**, dass sie laufen). 18 haben keinen Verweis aus Tests oder `src`.
+Davon nennen Dokumente nur einmal (die Aufräumliste selbst, also praktisch nie): `amg_hierarchie_vergleich`, `m8_fenster_probe`, `tet_loesung_kosten`, `xi0_fortsetzung`; die übrigen sind im Arbeitsstand als Beleg zitiert
+(`iteration_profil` 9, `beanstandungen` 4, `voxel_gegen_netz` 3, `rest_profil` 2, `mehrgitter_lauf` 2, `loeser_vergleich` 2). Die vier ersten standen schon am 09.11. in Gruppe A und blieben stehen.
+
+**J6. Zweig.** `versuch/tetraeder` hat **keinen** Commit, der nicht in `main` steckt (0 voraus, `main` 26 voraus). Die offene Frage aus Abschnitt H ist damit erledigt, der Zweig ist überflüssig (`git branch -d`, kein Datenverlust).
+
+**J7. Lose Dateien.** `examples/`: sechs Dateien und `x_achse_test_ergebnisse/` nicht in Git (`.lauf_08.yaml`, `Test 1 V1.sopt`, `winkel_test.yaml`, `Winkel test.STEP`, `Winkel_lastflaeche.stl`, `x_achse_test.sopt`).
+`__tracked_surface.stl` (84 KB) entsteht im Arbeitsordner jedes Laufs und Tests (Zwischendatei von pytetwild/fTetWild, nicht von uns geschrieben); in `.gitignore` nicht ausdrücklich, aber ignoriert.
+`ergebnisse/` 719 MB, unverändert (Entscheidung vom 13.11.).
+
+**J8. Dokumente.** `arbeitsstand.md` 9.901 Zeilen, `befunde.md` 5.763; die drei `vorschlag_*` (projekt, wandbreite, cad_offsetkoerper) stehen weiter als erledigt vermerkt, aber nicht archiviert (Quelltexte verlinken sie).
