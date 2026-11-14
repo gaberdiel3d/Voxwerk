@@ -84,6 +84,11 @@ Namens und **sagt Abweichungen, es behebt sie nicht still**:
 
 ### Ergebnisse und Läufe
 
+**Geändert am 14.11.2026 (Wunsch des Nutzers: "wie eine 3MF"):** Die Läufe stecken **in der Projektdatei**
+(`ergebnisse/lauf_NNN/...`, ohne Checkpoint und STEP-Exporte), gerechnet wird in einem Arbeitsordner; der
+Ordner `<Name>_ergebnisse` neben der Datei gilt nur noch für ältere Projekte und wird beim ersten Öffnen
+übernommen. Der Absatz darunter beschreibt den ursprünglichen Entwurf.
+
 Wie beim Slicer sind die Ergebnisse eine andere Datei: ein Ordner `MeinBauteil_ergebnisse/lauf_NNN` neben der
 Projektdatei (Ort wählbar). **Jeder Lauf kopiert die Werte, mit denen er gerechnet hat**, in seinen Ordner
 (Konfiguration, Material, Maschine, Optimierung); die Kopie der Konfiguration macht er schon heute. Ein Lauf

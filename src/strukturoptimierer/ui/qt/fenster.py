@@ -3398,6 +3398,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 pdatei.schreibe_laufwerte(Path(ziel), self._projektdatei)
             except (OSError, ValueError) as fehler:
                 self._protokolliere(f"Die Werte ließen sich nicht in den Lauf kopieren: {fehler}")
+            # Die Läufe stecken in der Projektdatei: Dieser kommt jetzt hinein.
+            try:
+                pdatei.uebernimm_laeufe(self._projektdatei)
+            except (OSError, ValueError) as fehler:
+                self._protokolliere(
+                    f"Der Lauf ließ sich nicht in die Projektdatei übernehmen: {fehler}. "
+                    "Er bleibt im Arbeitsordner und kommt beim nächsten Speichern hinein."
+                )
         self._zeige_ergebnis(Path(ziel))
         # **Der Bericht wird immer gezeigt**, auch bei 2 und 3: Dann
         # steht dort, was zu tun ist. Nur ein Programmfehler (`code` 1,
@@ -3734,6 +3742,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 maschine_name=self._maschine_name,
                 optimierung_name=self._optimierung_name,
             )
+            if self._projektdatei is not None and ziel != self._projektdatei:
+                pdatei.kopiere_laeufe(self._projektdatei, ziel)  # Speichern unter: Läufe mit
         except (OSError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, uebersetze("Speichern"), str(fehler))
             return False

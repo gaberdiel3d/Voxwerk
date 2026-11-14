@@ -157,6 +157,50 @@ class TestImFenster:
         assert (lauf / "werte" / "maschine.yaml").is_file()
         assert (lauf / "werte" / "optimierung.yaml").is_file()
 
+    def test_ein_fertiger_lauf_steckt_danach_in_der_projektdatei(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        """Die Läufe gehören in die Datei, nicht neben sie (14.11.2026)."""
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+        lauf = _lauf(projekt, 1, "bestanden")
+        monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: None)
+        monkeypatch.setattr(fenster, "_zeige_bericht", lambda datei: None)
+        fenster._lauf_fertig(0, str(lauf))
+        with zipfile.ZipFile(projekt) as z:
+            namen = set(z.namelist())
+        assert "ergebnisse/lauf_001/ergebnis.stl" in namen
+        assert "ergebnisse/lauf_001/werte/maschine.yaml" in namen  # auch die Werte des Laufs
+
+    def test_speichern_unter_nimmt_die_laeufe_mit(
+        self, fenster, projekt: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+        lauf = _lauf(projekt, 1, "bestanden")
+        monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: None)
+        monkeypatch.setattr(fenster, "_zeige_bericht", lambda datei: None)
+        fenster._lauf_fertig(0, str(lauf))
+        neu = tmp_path / "Kopie.sopt"
+        assert fenster._speichere_projekt(neu)
+        with zipfile.ZipFile(neu) as z:
+            assert "ergebnisse/lauf_001/ergebnis.stl" in z.namelist()
+        with zipfile.ZipFile(projekt) as z:  # die alte Datei behält ihren Lauf
+            assert "ergebnisse/lauf_001/ergebnis.stl" in z.namelist()
+
+    def test_speichern_im_projekt_verliert_keinen_lauf(
+        self, fenster, projekt: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(projekt)
+        lauf = _lauf(projekt, 1, "bestanden")
+        monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: None)
+        monkeypatch.setattr(fenster, "_zeige_bericht", lambda datei: None)
+        fenster._lauf_fertig(0, str(lauf))
+        assert fenster._speichere_projekt(projekt)  # Strg+S packt die Datei neu
+        with zipfile.ZipFile(projekt) as z:
+            assert "ergebnisse/lauf_001/ergebnis.stl" in z.namelist()
+
     def test_ohne_projekt_entsteht_kein_werteordner(
         self, fenster, projekt: Path, tmp_path: Path, monkeypatch
     ) -> None:

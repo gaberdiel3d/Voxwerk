@@ -50,7 +50,8 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 
 Eine Projektdatei (ZIP) mit eingebettetem Bauteil und eingebetteten Einstellungen (Material, Maschine,
 Optimierung, mit den Namen ihrer Bibliothekseinträge), Bibliotheken für alle Projekte, Vergleich beim
-Öffnen, Ergebnisse daneben, jeder Lauf kopiert die benutzten Werte. Vorschlag und Aufträge P1 bis P5:
+Öffnen, jeder Lauf kopiert die benutzten Werte. **Seit 14.11.2026 stecken auch alle Läufe in der Datei**
+(wie bei einer 3MF, Doppelklick öffnet das Projekt; früher lagen sie in `<Name>_ergebnisse` daneben). Vorschlag und Aufträge P1 bis P5:
 `docs/archiv/vorschlag_projekt.md`. **P1 (Bibliotheken, Projektdatei `.sopt`, Kommandozeile) und P2 (Projekt im
 Fenster: öffnen, speichern ohne Dialog, speichern unter, Schließen-Dialog, zuletzt geöffnet,
 Läufe im Projekt) und P3 (Bibliotheken im Fenster, Wahl bei Abweichungen, Bauteil ersetzen) und P4 (Läufe mit Kopie der

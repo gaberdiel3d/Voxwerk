@@ -15,10 +15,19 @@ Inhalt (Endung `.sopt`, Format-Version `FORMAT_VERSION`)::
     einstellungen/optimierung.yaml {name, werte}
     bauteil/...                    das Bauteil, Markerdateien unter bauteil/marker/
     vorschau.png                   optional
+    ergebnisse/lauf_NNN/...        die Läufe (ohne Checkpoint und STEP-Exporte)
 
 **Öffnen** entpackt in einen Arbeitsordner; daraus ist `projekt.yaml` mit dem vorhandenen
 `lies_konfiguration` lesbar (das Material liegt als `materials/<name>.yaml` daneben). Der
 Arbeitsordner trägt eine Markerdatei; nur solche Ordner werden ersetzt, nie ein fremder.
+
+**Läufe (14.11.2026).** Wie bei einer 3MF steckt **alles in der einen Datei**, auch alle Läufe.
+Die Läufe arbeiten in einem Arbeitsordner (`ergebnisordner`, im Arbeitsordner des Programms,
+nicht neben der Datei). Beim Öffnen kommen sie aus der Datei dorthin (`bereite_laeufe_vor`), nach
+jedem Lauf und beim Speichern gehen sie in die Datei (`uebernimm_laeufe`). Die Datei ist die
+Wahrheit; nie wird ein Lauf gelöscht, nur ersetzt oder ergänzt. Nicht in die Datei kommen der
+Checkpoint (nur zum Fortsetzen) und STEP-Exporte (groß, jederzeit neu erzeugbar). Ein Ordner
+`<Name>_ergebnisse` neben der Datei (alter Stil) wird beim ersten Öffnen übernommen.
 
 **Sicherheit:** Eine Projektdatei kann von Dritten kommen. Jeder Pfad im Archiv wird geprüft (kein
 Ausbrechen aus dem Arbeitsordner: weder `..` noch absolute Pfade noch Laufwerke), die entpackte
@@ -36,6 +45,7 @@ import datetime
 import hashlib
 import os
 import shutil
+import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,6 +63,10 @@ MAX_ENTPACKT_BYTES = 4 * 1024**3
 
 ARBEIT_UMGEBUNG = "STRUKTUROPTIMIERER_ARBEIT"
 ARBEIT_MARKE = ".sopt-arbeit"
+LAEUFE_IM_ARCHIV = "ergebnisse/"
+"""Ordner der Läufe in der Projektdatei."""
+STAND_MARKE = ".sopt-stand.json"
+"""Im Arbeitsordner der Läufe: Größe und Zeit der Datei beim letzten Abgleich."""
 
 GLEICH = "gleich"
 GEAENDERT = "geaendert"
@@ -109,8 +123,21 @@ class Vergleich:
 # --------------------------------------------------------------------------- #
 
 
+def _kennung(projekt: Path) -> str:
+    return hashlib.sha1(str(projekt.resolve()).encode("utf-8")).hexdigest()[:12]
+
+
 def ergebnisordner(projekt: Path | str) -> Path:
-    """Der Ordner für die Läufe: `<Name>_ergebnisse` neben der Projektdatei."""
+    """Der Arbeitsordner der Läufe: `<Arbeitsordner des Programms>/<Kennung>_ergebnisse`.
+
+    **Nicht mehr neben der Projektdatei** (14.11.2026): Die Läufe stecken in der Datei, dieser
+    Ordner ist ihre entpackte Arbeitskopie (`bereite_laeufe_vor`, `uebernimm_laeufe`).
+    """
+    return _arbeitswurzel() / f"{_kennung(Path(projekt))}_ergebnisse"
+
+
+def alter_ergebnisordner(projekt: Path | str) -> Path:
+    """Der Ordner der Läufe im alten Stil: `<Name>_ergebnisse` neben der Projektdatei."""
     p = Path(projekt)
     return p.with_name(f"{p.stem}_ergebnisse")
 
@@ -125,8 +152,7 @@ def _arbeitswurzel() -> Path:
 
 
 def _arbeitsordner(projekt: Path) -> Path:
-    kennung = hashlib.sha1(str(projekt.resolve()).encode("utf-8")).hexdigest()[:12]
-    return _arbeitswurzel() / kennung
+    return _arbeitswurzel() / _kennung(projekt)
 
 
 def _programmversion() -> str:
@@ -248,6 +274,13 @@ def packe_projekt(
 
     ziel = Path(ziel)
     ziel.parent.mkdir(parents=True, exist_ok=True)
+    if ziel.is_file():
+        # Eine vorhandene Datei trägt Läufe: erst in den Arbeitsordner holen, damit das Neupacken
+        # (Speichern im Fenster) sie nicht verliert; danach werden sie wieder hineingeschrieben.
+        try:
+            bereite_laeufe_vor(ziel)
+        except (zipfile.BadZipFile, ValueError, OSError):
+            pass  # eine unlesbare alte Datei wurde schon immer einfach überschrieben
     hilfe = ziel.with_name(ziel.name + ".tmp")
     try:
         with zipfile.ZipFile(hilfe, "w", zipfile.ZIP_DEFLATED) as z:
@@ -270,6 +303,7 @@ def packe_projekt(
     finally:
         if hilfe.exists():
             hilfe.unlink()
+    bereite_laeufe_vor(ziel)  # die Läufe aus dem Arbeitsordner in die neue Datei zurück
     return ziel
 
 
@@ -393,8 +427,8 @@ def entpacke_projekt(pfad: Path | str, ziel: Path | str) -> Path:
     gesamt = 0
     with zipfile.ZipFile(daten.pfad) as z:
         for info in z.infolist():
-            if info.is_dir():
-                continue
+            if info.is_dir() or info.filename.startswith(LAEUFE_IM_ARCHIV):
+                continue  # die Läufe haben ihren eigenen Arbeitsordner (`ergebnisordner`)
             ziel_datei = (ordner / info.filename).resolve()
             if wurzel not in ziel_datei.parents:
                 raise ValueError(f"Der Pfad '{info.filename}' bricht aus dem Arbeitsordner aus.")
@@ -436,6 +470,7 @@ def oeffne_projekt(pfad: Path | str) -> Geoeffnet:
             )
         shutil.rmtree(ordner)
     konfiguration = entpacke_projekt(datei, ordner)
+    bereite_laeufe_vor(datei)
     return Geoeffnet(konfiguration=konfiguration, daten=daten, arbeitsordner=ordner)
 
 
@@ -546,7 +581,238 @@ def hinweise_zum_vergleich(vergleiche: list[Vergleich]) -> list[str]:
     return saetze
 
 
+def _lauf_ordner(wurzel: Path) -> list[Path]:
+    """Die Ordner `lauf_NNN` in `wurzel`, nach Nummer."""
+    if not wurzel.is_dir():
+        return []
+    ordner = [
+        p
+        for p in wurzel.iterdir()
+        if p.is_dir() and p.name.startswith("lauf_") and p.name[5:].isdigit()
+    ]
+    return sorted(ordner, key=lambda p: int(p.name[5:]))
+
+
+def _in_die_datei(datei: Path) -> bool:
+    """Checkpoint (nur zum Fortsetzen) und STEP-Exporte (groß, neu erzeugbar) bleiben draußen."""
+    name = datei.name.lower()
+    return name != "checkpoint.npz" and not name.endswith((".step", ".stp"))
+
+
+def _crc(datei: Path) -> int:
+    import zlib
+
+    wert = 0
+    with open(datei, "rb") as f:
+        while block := f.read(1024 * 1024):
+            wert = zlib.crc32(block, wert)
+    return wert
+
+
+def _lauf_dateien(wurzel: Path) -> dict[str, Path]:
+    """{Name in der Projektdatei: Datei} aller Läufe im Arbeitsordner, ohne Ausgeschlossenes."""
+    gefunden: dict[str, Path] = {}
+    for lauf in _lauf_ordner(wurzel):
+        for datei in sorted(lauf.rglob("*")):
+            if datei.is_file() and _in_die_datei(datei):
+                gefunden[f"{LAEUFE_IM_ARCHIV}{datei.relative_to(wurzel).as_posix()}"] = datei
+    return gefunden
+
+
+def _stand(datei: Path) -> dict[str, int]:
+    s = datei.stat()
+    return {"groesse": s.st_size, "mtime_ns": s.st_mtime_ns}
+
+
+def _lies_marke(wurzel: Path) -> dict[str, Any]:
+    import json
+
+    try:
+        roh = json.loads((wurzel / STAND_MARKE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return roh if isinstance(roh, dict) else {}
+
+
+def _schreibe_marke(wurzel: Path, projekt: Path, **zusatz: Any) -> None:
+    import json
+
+    wurzel.mkdir(parents=True, exist_ok=True)
+    alt = _lies_marke(wurzel)
+    alt.update({"stand": _stand(projekt), **zusatz})
+    (wurzel / STAND_MARKE).write_text(json.dumps(alt), encoding="utf-8")
+
+
+def _entpacke_laeufe(projekt: Path, wurzel: Path) -> None:
+    """Die Läufe der Datei in den Arbeitsordner; **die Datei gewinnt** bei gleichem Namen.
+
+    Was im Arbeitsordner zu einem Lauf der Datei gehört, aber in der Datei fehlt (außer Checkpoint
+    und STEP), fällt weg; Läufe, die die Datei nicht kennt, bleiben.
+    """
+    wurzel.mkdir(parents=True, exist_ok=True)
+    ziel_wurzel = wurzel.resolve()
+    gesamt = 0
+    with zipfile.ZipFile(projekt) as z:
+        infos = [
+            i for i in z.infolist() if i.filename.startswith(LAEUFE_IM_ARCHIV) and not i.is_dir()
+        ]
+        namen = {i.filename for i in infos}
+        laeufe = {i.filename.split("/")[1] for i in infos if i.filename.count("/") >= 2}
+        for lauf in laeufe:
+            vorhanden = wurzel / lauf
+            if vorhanden.is_dir():
+                for datei in vorhanden.rglob("*"):
+                    arc = f"{LAEUFE_IM_ARCHIV}{datei.relative_to(wurzel).as_posix()}"
+                    if datei.is_file() and _in_die_datei(datei) and arc not in namen:
+                        datei.unlink()
+        neueste: dict[str, float] = {}
+        for info in infos:
+            relativ = info.filename[len(LAEUFE_IM_ARCHIV) :]
+            ziel = (wurzel / relativ).resolve()
+            if ziel_wurzel not in ziel.parents:
+                raise ValueError(f"Der Pfad '{info.filename}' bricht aus dem Arbeitsordner aus.")
+            ziel.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as quelle, open(ziel, "wb") as ausgabe:
+                while block := quelle.read(1024 * 1024):
+                    gesamt += len(block)
+                    if gesamt > MAX_ENTPACKT_BYTES:
+                        raise ValueError(f"Die Läufe in '{projekt.name}' sind entpackt zu groß.")
+                    ausgabe.write(block)
+            # Die Zeit der Datei bleibt die des Rechnens, nicht die des Entpackens: Die Läufeliste
+            # zeigt, wann gerechnet wurde.
+            zeit = time.mktime((*info.date_time, 0, 0, -1))
+            os.utime(ziel, (zeit, zeit))
+            lauf = info.filename.split("/")[1]
+            neueste[lauf] = max(neueste.get(lauf, 0.0), zeit)
+        for lauf, zeit in neueste.items():
+            os.utime(wurzel / lauf, (zeit, zeit))
+
+
+def _kopiere_eintrag(z_ein: zipfile.ZipFile, info: zipfile.ZipInfo, z_aus: zipfile.ZipFile) -> None:
+    neu = zipfile.ZipInfo(info.filename, info.date_time)
+    neu.compress_type = info.compress_type
+    neu.external_attr = info.external_attr
+    with (
+        z_ein.open(info) as quelle,
+        z_aus.open(neu, "w", force_zip64=info.file_size > 2**30) as ziel,
+    ):
+        shutil.copyfileobj(quelle, ziel, 1024 * 1024)
+
+
+def _schreibe_zip_mit_laeufen(projekt: Path, hilfe: Path, soll: dict[str, Path]) -> None:
+    """Schreibt `hilfe`: alle Teile der Datei, dazu die Läufe aus `soll` (sie ersetzen gleiche)."""
+    with (
+        zipfile.ZipFile(projekt) as z_ein,
+        zipfile.ZipFile(hilfe, "w", zipfile.ZIP_DEFLATED) as z_aus,
+    ):
+        for info in z_ein.infolist():
+            if info.is_dir() or info.filename in soll:
+                continue
+            _kopiere_eintrag(z_ein, info, z_aus)
+        for arc, datei in soll.items():
+            z_aus.write(datei, arc)
+
+
+def _schreibe_zip_ohne_laeufe(projekt: Path, hilfe: Path) -> None:
+    """Schreibt `hilfe`: die Projektdatei ohne die eingebetteten Läufe (für das Archiv)."""
+    with (
+        zipfile.ZipFile(projekt) as z_ein,
+        zipfile.ZipFile(hilfe, "w", zipfile.ZIP_DEFLATED) as z_aus,
+    ):
+        for info in z_ein.infolist():
+            if not info.is_dir() and not info.filename.startswith(LAEUFE_IM_ARCHIV):
+                _kopiere_eintrag(z_ein, info, z_aus)
+
+
+def uebernimm_laeufe(projekt: Path | str) -> bool:
+    """Schreibt die Läufe des Arbeitsordners in die Projektdatei (atomar; nichts geht verloren).
+
+    Läufe, die nur in der Datei stehen, bleiben; gleiche Dateien werden ersetzt. Ohne Änderung wird
+    nicht neu geschrieben.
+
+    Returns:
+        Wahr, wenn die Datei neu geschrieben wurde.
+
+    Raises:
+        ValueError: wenn die Projektdatei fehlt.
+        OSError: wenn das Schreiben scheitert (die alte Datei bleibt dann heil).
+    """
+    datei = Path(projekt)
+    if not datei.is_file():
+        raise ValueError(f"Die Projektdatei '{datei}' gibt es nicht.")
+    wurzel = ergebnisordner(datei)
+    soll = _lauf_dateien(wurzel)
+    with zipfile.ZipFile(datei) as z:
+        ist = {i.filename: (i.file_size, i.CRC) for i in z.infolist() if not i.is_dir()}
+    if all(arc in ist and ist[arc] == (d.stat().st_size, _crc(d)) for arc, d in soll.items()):
+        _schreibe_marke(wurzel, datei)
+        return False
+    hilfe = datei.with_name(datei.name + ".tmp")
+    try:
+        _schreibe_zip_mit_laeufen(datei, hilfe, soll)
+        os.replace(hilfe, datei)
+    finally:
+        if hilfe.exists():
+            hilfe.unlink()
+    _schreibe_marke(wurzel, datei)
+    return True
+
+
+def bereite_laeufe_vor(projekt: Path | str) -> None:
+    """Der Arbeitsordner trägt die Läufe der Datei, und die Datei die des Arbeitsordners.
+
+    Billig, wenn nichts zu tun ist (Größe und Zeit der Datei, Namen der Läufe; keine Inhalte).
+
+    Ändert sich die Datei von außen (anderer Rechner, anderer Stand), kommen ihre Läufe in den
+    Arbeitsordner (die Datei gewinnt); Läufe, die nur im Arbeitsordner stehen (Programm vor dem
+    Übernehmen beendet), und Läufe eines alten Ordners `<Name>_ergebnisse` neben der Datei werden in
+    die Datei übernommen.
+
+    Raises:
+        ValueError: bei einer ungültigen Projektdatei (auch ein Pfad, der ausbricht).
+    """
+    datei = Path(projekt)
+    if not datei.is_file():
+        return
+    wurzel = ergebnisordner(datei)
+    marke = _lies_marke(wurzel)
+    alt = alter_ergebnisordner(datei)
+    alte_laeufe_offen = alt.is_dir() and not marke.get("alte_uebernommen")
+    if marke.get("stand") == _stand(datei) and not alte_laeufe_offen:
+        # Die Datei ist unverändert. Fehlt ihr ein Lauf des Arbeitsordners (Programm vor dem
+        # Übernehmen beendet), wird er jetzt nachgetragen.
+        with zipfile.ZipFile(datei) as z:
+            in_datei = set(z.namelist())
+        if set(_lauf_dateien(wurzel)) <= in_datei:
+            return
+        uebernimm_laeufe(datei)
+        return
+    lies_projekt(datei)  # prüft die Pfade im Archiv, bevor etwas entpackt wird
+    _entpacke_laeufe(datei, wurzel)
+    if alte_laeufe_offen:
+        for lauf in _lauf_ordner(alt):
+            if not (wurzel / lauf.name).exists():
+                shutil.copytree(lauf, wurzel / lauf.name)
+    uebernimm_laeufe(datei)
+    _schreibe_marke(wurzel, datei, alte_uebernommen=True)
+
+
+def kopiere_laeufe(von: Path | str, nach: Path | str) -> bool:
+    """Nimmt die Läufe eines Projekts in ein anderes mit (Speichern unter).
+
+    Returns:
+        Wahr, wenn die Zieldatei neu geschrieben wurde.
+    """
+    quelle, ziel = Path(von), Path(nach)
+    bereite_laeufe_vor(quelle)
+    bereite_laeufe_vor(ziel)
+    for lauf in _lauf_ordner(ergebnisordner(quelle)):
+        shutil.copytree(lauf, ergebnisordner(ziel) / lauf.name, dirs_exist_ok=True)
+    return uebernimm_laeufe(ziel)
+
+
 def _lauf_nummern(projekt: Path) -> list[int]:
+    bereite_laeufe_vor(projekt)
     ordner = ergebnisordner(projekt)
     if not ordner.is_dir():
         return []
@@ -558,7 +824,7 @@ def _lauf_nummern(projekt: Path) -> list[int]:
 
 
 def naechster_lauf(projekt: Path | str) -> Path:
-    """Der Ordner des nächsten Laufs: `<Name>_ergebnisse/lauf_NNN`, nächste freie Nummer."""
+    """Der Arbeitsordner des nächsten Laufs: `lauf_NNN` mit der nächsten freien Nummer."""
     p = Path(projekt)
     nummern = _lauf_nummern(p)
     return ergebnisordner(p) / f"lauf_{(nummern[-1] + 1 if nummern else 1):03d}"
@@ -674,9 +940,13 @@ def packe_archiv(
     ziel = Path(ziel)
     ziel.parent.mkdir(parents=True, exist_ok=True)
     hilfe = ziel.with_name(ziel.name + ".tmp")
+    ohne = ziel.with_name(ziel.name + ".ohne.tmp")
     try:
+        # Die Läufe kommen als Ordner `<Name>_ergebnisse` ins Archiv (mit allem, auch Checkpoint und
+        # STEP, und nur die gewählten); die Projektdatei darin trägt sie nicht noch einmal.
+        _schreibe_zip_ohne_laeufe(p, ohne)
         with zipfile.ZipFile(hilfe, "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(p, p.name)
+            z.write(ohne, p.name)
             if mit_ergebnissen:
                 wurzel = ergebnisordner(p)
                 for lauf in lies_laeufe(p):
@@ -684,9 +954,12 @@ def packe_archiv(
                         continue
                     for datei in sorted(lauf.ordner.rglob("*")):
                         if datei.is_file():
-                            z.write(datei, f"{wurzel.name}/{datei.relative_to(wurzel).as_posix()}")
+                            z.write(
+                                datei, f"{p.stem}_ergebnisse/{datei.relative_to(wurzel).as_posix()}"
+                            )
         os.replace(hilfe, ziel)
     finally:
-        if hilfe.exists():
-            hilfe.unlink()
+        for rest in (hilfe, ohne):
+            if rest.exists():
+                rest.unlink()
     return ziel

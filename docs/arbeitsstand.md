@@ -9946,3 +9946,24 @@ Tests: `tests/test_sopt_doppelklick.py` (22; die Registry-Tests laufen in einem 
 *[A], nicht geprüft:* die tatsächliche Eintragung in die Registry des Nutzers und ein echter Doppelklick im Explorer (wartet auf das Ja des Nutzers, ändert eine Einstellung seines Kontos); Verhalten bei einem zweiten Doppelklick, während das Programm schon läuft (es öffnet ein zweites Fenster, nicht
 geklärt, ob das gewünscht ist); kein eigenes Dateisymbol (der Explorer zeigt das allgemeine Symbol).
 **Teil 2 offen:** Läufe in die Datei (Gedächtnis `sopt-wie-3mf-doppelklick`): Arbeitsordner als Cache, die `.sopt` ist die Wahrheit, Läufe ohne Checkpoint und ohne STEP-Exporte, Übernahme alter `_ergebnisse`-Ordner.
+
+### Läufe in der Projektdatei: wie eine 3MF, alles in einer Datei (14.11.2026)
+
+**Auftrag (Nutzer):** "ich will einfach nur, dass es funktioniert wie eine 3MF-Datei beim Drucker": eine Datei, alles drin, auch alle Läufe. Teil 2 von zwei Teilen (Teil 1: Dateizuordnung, siehe oben).
+**Vorher:** Die Läufe lagen in `<Name>_ergebnisse/lauf_NNN` NEBEN der `.sopt`; wer nur die Datei kopierte, verlor sie.
+**Entwurf (Konzeptänderung am Projekt-Vorschlag `docs/archiv/vorschlag_projekt.md`, dort vermerkt):** Die Datei ist die Wahrheit, die Läufe stehen unter `ergebnisse/lauf_NNN/...`. Gerechnet wird in einem **Arbeitsordner** (`ergebnisordner`,
+jetzt `<Arbeitsordner des Programms>/<Kennung>_ergebnisse`, nicht mehr neben der Datei), sodass der vorhandene Code für Läufe, Läuteliste und Ergebnis-Öffnen unverändert Ordner liest. `bereite_laeufe_vor` holt beim Öffnen die Läufe aus der Datei
+(die Datei gewinnt bei gleichem Namen), trägt Läufe nach, die nur im Arbeitsordner stehen (Programm vor dem Übernehmen beendet), und übernimmt einen alten Ordner `<Name>_ergebnisse` neben der Datei einmalig. `uebernimm_laeufe` schreibt
+die Läufe nach jedem Lauf (Fenster und Kommandozeile) und beim Speichern atomar in die Datei; es geht nie ein Lauf verloren, Läufe werden nur ergänzt oder ersetzt. `kopiere_laeufe` nimmt sie bei "Speichern unter" mit,
+`packe_projekt` behält vorhandene Läufe beim Neupacken (Strg+S). **Nicht in die Datei:** `checkpoint.npz` (rund 10 MB, nur zum Fortsetzen) und STEP-Exporte (38 bis 290 MB, jederzeit neu erzeugbar). Die Dateizeit der Läufe bleibt die des Rechnens
+(Fehler beim Entpacken gefunden und behoben: die Läufeliste zeigte die Entpackzeit). `packe_archiv`: die Projektdatei im Archiv trägt die Läufe nicht noch einmal, sie kommen als Ordner `<Name>_ergebnisse`.
+**Gefunden beim Bau (Test rot gesehen):** ein Lauf, der nie in die Datei kam (Programm vorher beendet), wurde erst beim nächsten Lauf nachgetragen; jetzt prüft `bereite_laeufe_vor` billig die Namen und trägt ihn beim Öffnen nach.
+**Tests:** `tests/test_laeufe_in_datei.py` (22), drei Tests im Fenster (`test_ui_laeufe.py`: fertiger Lauf steckt in der Datei, Speichern unter nimmt Läufe mit, Strg+S verliert keinen); vier alte Tests, die den Ort "daneben" festhielten
+(`test_cli_projekt` 2, `test_ui_projekt` 1, `test_projektdatei` 1), auf den Arbeitsordner und den Inhalt der Datei umgestellt (Aussage unverändert). **Volle Reihe: 4121 bestanden, 1 übersprungen.**
+**Gemessen (Ende zu Ende an einer Kopie von `x_achse_test.sopt`):** alt 8 KB Datei plus 16,9 MB Ergebnisordner daneben; nach dem ersten Öffnen 4,1 MB mit `lauf_001` darin (6,1 MB entpackt, Checkpoint draußen); NUR die umbenannte `.sopt` in einem anderen Ordner
+mit leerem Arbeitsordner listet `lauf_001` ("beanstandet", Zeit 13.11. 13:06) ohne Ergebnisordner daneben; das Fenster (offscreen) öffnet sie in 3,2 s, zeigt das Ergebnis des Laufs, Titel "Strukturoptimierer - Mein Bauteil".
+**Zeit und Größe (gemessen, Läufe = Kopien von lauf_001):** je Lauf rund 4,1 MB in der Datei (20 Läufe = 83 MB). Schreiben der Datei 0,26 s bei 1 Lauf, 0,95 s bei 5, 1,84 s bei 10, **3,6 s bei 20 Läufen** (linear, die Datei wird je Übernahme atomar neu geschrieben,
+vorhandene Einträge werden dabei neu komprimiert); Prüfen ohne Änderung 0,23 s bei 20 Läufen; Öffnen mit 20 Läufen auf einem frischen Rechner 2,1 s, bei schon entpackten Läufen 0,07 s.
+*[A], nicht gemessen / nicht entschieden:* mehr als 20 Läufe oder größere Läufe (bei 0,8 mm ist der Lauf größer); die Rewrite-Zeit könnte durch rohes Kopieren der unveränderten Einträge ohne Neukomprimieren sinken (nicht versucht);
+Läufe lassen sich nicht aus der Datei löschen (es gibt keine Funktion dafür, der Arbeitsordner und die Datei werden nur ergänzt); Konflikt bei gleichem Laufnamen aus zwei Rechnern: die Datei gewinnt, ein lokaler, nie übernommener Lauf gleichen Namens geht dabei verloren
+(durch das Übernehmen nach jedem Lauf selten); die echte Windows-Zuordnung und ein Doppelklick im Explorer sind nicht ausprobiert (warten auf das Ja des Nutzers).

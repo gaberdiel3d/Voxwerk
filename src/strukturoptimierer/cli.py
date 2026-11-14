@@ -103,14 +103,16 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
 
 
 def _werte_in_den_lauf(args) -> None:
-    """Bei einem Lauf aus einer Projektdatei: die benutzten Werte in den Laufordner kopieren."""
+    """Bei einem Lauf aus einer Projektdatei: die benutzten Werte in den Laufordner kopieren und
+    den Lauf in die Projektdatei übernehmen (die Läufe stecken in der Datei)."""
     projekt = getattr(args, "projektdatei", None)
     ordner = getattr(args, "ausgabe", None)
     if projekt is None or ordner is None or not Path(ordner).is_dir():
         return
-    from strukturoptimierer.config.projektdatei import schreibe_laufwerte
+    from strukturoptimierer.config.projektdatei import schreibe_laufwerte, uebernimm_laeufe
 
     schreibe_laufwerte(ordner, projekt)
+    uebernimm_laeufe(projekt)
 
 
 def pruefe(args) -> int:
@@ -525,6 +527,7 @@ def projekt_info(args) -> int:
         art_text,
         ergebnisordner,
         hinweise_zum_vergleich,
+        lies_laeufe,
         lies_projekt,
         vergleiche_projekt,
     )
@@ -536,7 +539,8 @@ def projekt_info(args) -> int:
         f"  Format {daten.meta.get('format')}, angelegt {daten.meta.get('angelegt')}, "
         f"Programmversion {daten.meta.get('programmversion')}"
     )
-    print(f"  Ergebnisse: {ergebnisordner(datei)}")
+    print(f"  Läufe: {len(lies_laeufe(datei))} in der Projektdatei")
+    print(f"  Arbeitsordner der Läufe: {ergebnisordner(datei)}")
     print("  Eingebettet:")
     for name in daten.dateien:
         print(f"    {name}")
@@ -558,7 +562,7 @@ def projekt_laeufe(args) -> int:
     if not datei.is_file():
         raise FileNotFoundError(f"Die Projektdatei '{datei}' gibt es nicht.")
     laeufe = lies_laeufe(datei)
-    print(f"Läufe von '{datei.name}' in {ergebnisordner(datei)}:")
+    print(f"Läufe in '{datei.name}' (Arbeitsordner: {ergebnisordner(datei)}):")
     if not laeufe:
         print("  Es gibt noch keinen Lauf.")
         return 0
@@ -586,8 +590,9 @@ def _projekt_oeffnen(args) -> None:
     """Ist die Konfiguration eine Projektdatei, wird sie geöffnet und ihre Werte gelten.
 
     Entpackt in den Arbeitsordner, sagt Abweichungen von den Bibliotheken (blockiert nicht) und
-    setzt für `rechne` den Ergebnisordner (`<Name>_ergebnisse/lauf_NNN`) und die Einstellungen der
-    Optimierung aus der Datei, soweit auf der Kommandozeile nichts anderes steht.
+    setzt für `rechne` den Arbeitsordner des Laufs (`ergebnisordner(...)/lauf_NNN`; der Lauf kommt
+    danach in die Projektdatei) und die Einstellungen der Optimierung aus der Datei, soweit auf der
+    Kommandozeile nichts anderes steht.
     """
     from strukturoptimierer.config.projektdatei import (
         ENDUNG,

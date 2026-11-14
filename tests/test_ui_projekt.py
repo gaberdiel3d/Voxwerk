@@ -345,7 +345,7 @@ class TestZuletzt:
 
 
 class TestLaeufe:
-    def test_ein_lauf_im_projekt_geht_in_den_ergebnisordner_daneben(
+    def test_ein_lauf_im_projekt_geht_in_den_arbeitsordner_der_laeufe(
         self, fenster, projekt: Path, monkeypatch
     ) -> None:
         from strukturoptimierer.ui.qt import fenster as modul
@@ -368,7 +368,9 @@ class TestLaeufe:
         monkeypatch.setattr(modul, "Laufwerk", Attrappe)
         fenster.oeffne(projekt)
         fenster._generieren()
-        assert aufgerufen[0]["ziel"] == projekt.parent / "Mein Teil_ergebnisse" / "lauf_001"
+        # Nicht mehr neben der Datei: Die Läufe stecken in ihr, gerechnet wird im Arbeitsordner.
+        assert aufgerufen[0]["ziel"] == pd.ergebnisordner(projekt) / "lauf_001"
+        assert aufgerufen[0]["ziel"].parent != projekt.parent
         assert aufgerufen[0].get("ueberschreiben") is False
 
     def test_geaenderte_einstellungen_werden_vor_dem_lauf_gespeichert(

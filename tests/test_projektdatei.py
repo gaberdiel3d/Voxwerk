@@ -211,8 +211,14 @@ class TestOeffnen:
             pd.entpacke_projekt(datei, fremd)
         assert (fremd / "wichtig.txt").is_file()
 
-    def test_ergebnisordner_liegt_daneben(self, tmp_path: Path) -> None:
-        assert pd.ergebnisordner(tmp_path / "Mein Teil.sopt") == tmp_path / "Mein Teil_ergebnisse"
+    def test_ergebnisordner_ist_der_arbeitsordner_nicht_der_ordner_neben_der_datei(
+        self, tmp_path: Path
+    ) -> None:
+        """Die Läufe stecken in der Datei (14.11.2026); `ergebnisordner` ist ihre Arbeitskopie."""
+        projekt = tmp_path / "Mein Teil.sopt"
+        assert pd.ergebnisordner(projekt).parent != tmp_path
+        assert pd.alter_ergebnisordner(projekt) == tmp_path / "Mein Teil_ergebnisse"
+        assert pd.ergebnisordner(projekt) != pd.ergebnisordner(tmp_path / "Anderes.sopt")
 
 
 class TestUngueltigeDateien:

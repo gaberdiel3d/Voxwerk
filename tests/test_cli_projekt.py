@@ -19,6 +19,7 @@ from test_projekt import KONFIGURATION  # noqa: E402
 
 from strukturoptimierer.cli import haupt  # noqa: E402
 from strukturoptimierer.config import bibliothek as bib  # noqa: E402
+from strukturoptimierer.config import projektdatei as pd  # noqa: E402
 from strukturoptimierer.config.lesen import lies_konfiguration, mitgelieferte_profile  # noqa: E402
 
 
@@ -127,10 +128,16 @@ class TestRechnen:
         )
         shutil.rmtree(konfig.parent)  # das Projekt traegt alles selbst
         assert haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"]) in LAUF_ENDET
-        lauf1 = tmp_path / "Teil_ergebnisse" / "lauf_001"
+        # Der Lauf entsteht im Arbeitsordner und steckt danach in der Projektdatei (nicht daneben).
+        lauf1 = pd.ergebnisordner(projekt) / "lauf_001"
         assert (lauf1 / "bericht.html").is_file()
         assert haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"]) in LAUF_ENDET
-        assert (tmp_path / "Teil_ergebnisse" / "lauf_002" / "bericht.html").is_file()
+        assert (pd.ergebnisordner(projekt) / "lauf_002" / "bericht.html").is_file()
+        with zipfile.ZipFile(projekt) as z:
+            namen = set(z.namelist())
+        assert "ergebnisse/lauf_001/bericht.html" in namen
+        assert "ergebnisse/lauf_002/bericht.html" in namen
+        assert not (tmp_path / "Teil_ergebnisse").exists()
 
     def test_die_einstellungen_der_datei_gelten_wenn_nichts_anderes_gesagt_wird(
         self, konfig: Path, tmp_path: Path
@@ -148,7 +155,7 @@ class TestRechnen:
             ]
         )
         haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
-        verlauf = tmp_path / "Teil_ergebnisse" / "lauf_001" / "verlauf.jsonl"
+        verlauf = pd.ergebnisordner(projekt) / "lauf_001" / "verlauf.jsonl"
         assert len(verlauf.read_text(encoding="utf-8").splitlines()) == 3  # Iterationen laut Datei
 
     def test_geaenderte_bibliothek_wird_gesagt_und_blockiert_nicht(
