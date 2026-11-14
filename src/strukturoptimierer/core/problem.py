@@ -454,7 +454,7 @@ def wirksamer_mindestdurchmesser(d_druck: float | None, h_mm: float) -> Wirksame
     return WirksamerMindestdurchmesser(d_druck, "druck", d_druck, d_rechnen)
 
 
-def herkunft_mindestdicke(wandzahl: int | None, wandbreite_mm: float | None, d_druck: float) -> str:
+def herkunft_mindestdicke(wandzahl: int | None, wandbreite_mm: float | None) -> str:
     """Woraus d_druck stammt, als kurzer Text fuer Bericht und Konsole."""
     if wandzahl is not None and wandbreite_mm is not None:
         return f"{wandzahl} Wände je Seite x {wandbreite_mm:.3g} mm Wandbreite"

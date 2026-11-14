@@ -30,9 +30,6 @@ from strukturoptimierer.ui import zahlen
 GROESSEN: tuple[str, ...] = ("laenge", "kraft", "spannung", "masse")
 """Die Größen, für die es eine Einheit zu wählen gibt."""
 
-INTERN: dict[str, str] = {"laenge": "mm", "kraft": "N", "spannung": "MPa", "masse": "t"}
-"""Die interne Einheit je Größe (Konzept: mm, t, s, N, MPa)."""
-
 GRAMM_IN_T = 1.0e-6
 """Eine Masse von einem Gramm in Tonnen -- die Oberfläche rechnet Massen in g."""
 

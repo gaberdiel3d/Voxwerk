@@ -171,7 +171,7 @@ def pruefansicht(
     _werkstoff_in_bericht(bericht, aufgabe)
     _massen_in_bericht(bericht, aufgabe)
     _fertigung_in_bericht(bericht, aufgabe)
-    _zeit_in_bericht(bericht, k, schaetzung)
+    _zeit_in_bericht(bericht, schaetzung)
     # **Vor dem Lauf, nicht erst danach.** Eine Annahme, die man vorher
     # kennt, kann eine Entscheidung aendern; dieselbe Annahme hinterher
     # erklaert nur noch.
@@ -438,7 +438,7 @@ def _mindestdicke_zeilen(d, wirksam, h_mm: float) -> list[Zeile]:
         Zeile(
             "Mindestdicke Druck d_druck",
             f"{wirksam.d_druck:.3g} mm",
-            herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm, wirksam.d_druck)
+            herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm)
             + "; Wandzahl und Wandbreite oder direkt, genau eine Quelle",
         ),
         rechenzeile,
@@ -455,7 +455,7 @@ def _mindestdicke_zeilen(d, wirksam, h_mm: float) -> list[Zeile]:
     ]
 
 
-def _zeit_in_bericht(bericht: Bericht, k: Konstanten, schaetzung) -> None:
+def _zeit_in_bericht(bericht: Bericht, schaetzung) -> None:
     from strukturoptimierer.optimize.planer import dauer_als_text
 
     a = bericht.abschnitt("Rechenaufwand")

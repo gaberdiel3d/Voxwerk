@@ -174,31 +174,6 @@ MASSE_AUFLOESUNG_T = 0.01 * eh.GRAMM_IN_T
 LAENGE_AUFLOESUNG_MM = 0.01
 """Die Genauigkeit, mit der Längen in Zusammenfassungen und Hinweisen stehen."""
 
-MAUSBELEGUNG: dict[str, str] = {
-    "left": "pan",
-    "middle": "rotate",
-    "control_middle": "pan",
-    "shift_middle": "dolly",
-    "right": "rotate",
-}
-"""Welche Maustaste was tut -- nach dem Vorbild der CAD-Programme.
-
-**Links dreht nicht.** SolidCraft führt acht Voreinstellungen, benannt
-nach den Programmen, aus denen die Nutzer kommen (Fusion, SolidWorks,
-Inventor, Alias und weitere, `crates/ui-egui/src/prefs.rs`). In
-**keiner einzigen** dreht die linke Taste: Sie bleibt dem Auswählen
-vorbehalten. Gedreht wird mit der mittleren oder der rechten -- und die
-rechte dreht in allen acht.
-
-Hier steht die SolidWorks-Belegung, weil der Nutzer genau sie verlangt
-hat ("drehen allerdings nur wenn man das Mausrad drückt").
-
-Ganz abschalten lässt sich die linke Taste nicht: pyvista kennt nur
-dolly, environment_rotate, pan, rotate und spin, und `None` bedeutet
-dort "Vorgabeverhalten". Schieben ist davon das Harmloseste -- ein
-Klick zum Markieren verschiebt nichts.
-"""
-
 
 def _als_liste(auswahl) -> list:
     """Eine vorgemerkte Auswahl als Liste: eine einzelne oder die gesammelten Stellen."""

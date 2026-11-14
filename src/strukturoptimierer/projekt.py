@@ -291,7 +291,7 @@ def _mindestdicke_text(aufgabe) -> str:
             f"aus (keine Forderung); der Filter rechnet mit der Rechenuntergrenze d_rechnen "
             f"{w.d_rechnen:.3g} mm; R_xy {r_xy:.3g} mm"
         )
-    herkunft = herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm, w.d_druck)
+    herkunft = herkunft_mindestdicke(d.wandzahl, d.wandbreite_mm)
     bindet = "Druckbarkeit" if w.bindet == "druck" else "Rechenuntergrenze"
     return (
         f"d_druck {w.d_druck:.3g} mm ({herkunft}), d_rechnen {w.d_rechnen:.3g} mm, "

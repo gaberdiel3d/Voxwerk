@@ -241,13 +241,6 @@ def fliehkraft_knotenkraefte(
     return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])
 
 
-def schwerkraft_gewicht_N(
-    volumen_mm3: float, dichte_t_mm3: float, beschleunigung_m_s2: float
-) -> float:
-    """Das Gewicht eines Volumens in N (t/mm^3 * mm^3 * mm/s^2)."""
-    return dichte_t_mm3 * volumen_mm3 * beschleunigung_m_s2 * M_ZU_MM
-
-
 def druck_resultierende(dreiecke: np.ndarray, druck_MPa: float) -> np.ndarray:
     """Die Resultierende eines gleichmäßigen Flächendrucks auf Dreiecke.
 

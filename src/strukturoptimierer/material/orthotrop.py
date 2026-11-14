@@ -16,9 +16,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-# Voigt-Reihenfolge (xx, yy, zz, yz, xz, xy)
-_NORMAL = 3
-
 
 @dataclass(frozen=True)
 class OrthotropeKennwerte:

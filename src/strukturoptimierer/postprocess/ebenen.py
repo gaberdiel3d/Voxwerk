@@ -89,7 +89,7 @@ Toleranz trifft. Gemessen am 0,8-mm-Ergebnis stießen 87 + 47 Knoten an zwei Ebe
 fast alle mit Verschiebungen über 0,1 mm; es waren Teile derselben Fläche."""
 
 
-def _ebene_der_gruppe(netz, marke: np.ndarray, gruppe: int, toleranz_mm: float):
+def _ebene_der_gruppe(netz, marke: np.ndarray, gruppe: int):
     ids = np.flatnonzero(marke == gruppe)
     return _ausgleichsebene(netz.vertices[np.unique(netz.faces[ids])])
 
@@ -225,7 +225,7 @@ def finde_ebenen(
         if len(ids) < 2 or float(netz.area_faces[ids].sum()) < mindestflaeche_mm2:
             continue
         knoten = netz.vertices[np.unique(netz.faces[ids])]
-        normale, punkt, abw = _ebene_der_gruppe(netz, marke, int(marke[ids[0]]), toleranz_mm)
+        normale, punkt, abw = _ebene_der_gruppe(netz, marke, int(marke[ids[0]]))
         if float(np.abs((knoten - punkt) @ normale).max()) > toleranz_mm:
             continue
         mittel = (netz.face_normals[ids] * netz.area_faces[ids][:, None]).sum(axis=0)

@@ -212,3 +212,18 @@ Davon nennen Dokumente nur einmal (die Aufräumliste selbst, also praktisch nie)
 `ergebnisse/` 719 MB, unverändert (Entscheidung vom 13.11.).
 
 **J8. Dokumente.** `arbeitsstand.md` 9.901 Zeilen, `befunde.md` 5.763; die drei `vorschlag_*` (projekt, wandbreite, cad_offsetkoerper) stehen weiter als erledigt vermerkt, aber nicht archiviert (Quelltexte verlinken sie).
+
+## K. Ausgeführt nach der Freigabe vom 14.11.2026 („kannst du löschen, wenn du dir sicher bist")
+
+Alles steht im Git-Verlauf (Commit davor: bb13996) und lässt sich dort holen.
+
+**Gelöscht (J1, 4 tote Definitionen):** `fem/lasten.py schwerkraft_gewicht_N`, `material/orthotrop.py _NORMAL` (mit seinem Kommentar), `ui/einheiten.py INTERN`, `ui/qt/fenster.py MAUSBELEGUNG`. Letztere war nicht nur
+tot, sondern **falsch**: Sie nannte "links = schieben", die gültige Belegung steht in `ui/qt/kamera.py` (links berührt die Kamera nicht).
+**Parameter entfernt (J3, 3 von 4):** `_ebene_der_gruppe(..., toleranz_mm)`, `_zeit_in_bericht(..., k)` und im core `herkunft_mindestdicke(..., d_druck)` (Opus, mit zwei neuen Tests `TestHerkunftMindestdicke`).
+**Bewusst nicht:** `zonennetz(aufgabe, dichte)` behält den Parameter: Tests und die zitierten Spikes `b2_offsetkoerper` und `morphologie_nachbearbeitung` rufen es mit zwei Argumenten auf.
+**Spikes (2 von 4):** `spikes/tet_loesung_kosten.py` (kein Verweis) und `spikes/m8_fenster_probe.py` (nur im Docstring von `archiv/m8_sprache_probe.py` genannt, kein Import) gelöscht. **Nicht gelöscht:**
+`amg_hierarchie_vergleich.py` (importiert von `archiv/amg_parameter.py`) und `xi0_fortsetzung.py` (importiert von `archiv/dichteanstieg_folgen.py`); beide archivierten Spikes sind im Arbeitsstand als Beleg zitiert und
+würden sonst nicht mehr starten. Dasselbe Muster wie am 09.11.: Verweise in **archivierten** Spikes mitprüfen.
+**Zweig:** `versuch/tetraeder` gelöscht (`git branch -d`, 0 Commits, die nicht in `main` stecken).
+**Offen (Entscheidung des Nutzers):** J2 (zehn Namen, die nur Tests nutzen, darunter `schwerkraft_knotenkraefte`, `fliehkraft_knotenkraefte`: erst die zugehörigen Tests umschreiben), die sechs losen Dateien in `examples/`,
+`ergebnisse/` (719 MB), die vier Dokumente zum Archivieren (J8).

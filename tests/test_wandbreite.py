@@ -21,6 +21,7 @@ from strukturoptimierer.core import DruckerVorgaben, Gitter
 from strukturoptimierer.core.problem import (
     EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
     VOXELTEILER,
+    herkunft_mindestdicke,
     knappheitshinweis,
     mindestdicke_aus_wand,
     rechenhinweis,
@@ -289,3 +290,13 @@ class TestBericht:
     def test_hinweis_steht_in_den_warnungen(self) -> None:
         bericht = pruefansicht(_aufgabe_mit_wand())
         assert any("Die Druckbarkeit verlangt 1.8 mm" in w for w in bericht.warnungen)
+
+
+class TestHerkunftMindestdicke:
+    """Herkunftstext von d_druck: nur Wandzahl und Wandbreite entscheiden (Aufraeumliste J3)."""
+
+    def test_wand_gibt_wandtext(self) -> None:
+        assert herkunft_mindestdicke(3, 0.45) == "3 Wände je Seite x 0.45 mm Wandbreite"
+
+    def test_ohne_wand_gibt_direkt(self) -> None:
+        assert herkunft_mindestdicke(None, None) == "direkt eingegeben (min_durchmesser_xy_mm)"
