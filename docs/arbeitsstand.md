@@ -9866,3 +9866,12 @@ Flackern (Python-Fenster): ein ganzer Lauf (266 s) startete keinen Unterprozess 
 **Offen:** d/4 als Empfehlung (Schiebertext, Prüfansicht "größte sinnvolle Voxelgröße", Startwert `entwurf.py`, alter Hinweis `rechenhinweis`) wartet auf die Entscheidung des Nutzers;
 `vergleiche_maschine` meldet bei "aus" 0 gegen 3 weiterhin als Abweichung beim Mindestdurchmesser (gewollt, der Wert ist verschieden); `printers/fdm_0p4_duese.yaml` und die
 x-Achse-Beispiele haben keine Haken (lesbar, Sammelhinweis). Bericht: Abschnitt Fertigung zeigt bei "aus" keine eigene Zeile "gefordert: aus", nur die Eingabezeile "Mindestdicke".
+
+### Flackern des "Python"-Fensters: Ursache gefunden und behoben (14.11.2026)
+
+**Ursache (gemessen):** Die Oberflächentests (`tests/test_ui_*.py`) erzeugten echte, sichtbare Qt-Fenster ohne Titel; Qt nennt sie dann wie das Programm, also "python"
+(Klasse `Qt683QWindowIcon`, 656 x 519). Fensterbeobachtung (`EnumWindows` alle 5 ms) bei einer einzigen UI-Testdatei: 5 sichtbare Fenster in 10 s. **Nicht die Ursache:** ein Lauf
+(266 s, 10-ms-Prozessbeobachtung: kein Unterprozess), das Programm selbst (kein `subprocess` außer CalculiX) und meine Werkzeuge (kein Konsolenfenster). Das Flackern trat auf, wenn
+ich oder ein Subagent die Testreihe lief. **Behebung:** `tests/conftest.py` setzt `QT_QPA_PLATFORM=offscreen` (mit `setdefault`, zum Ansehen überschreibbar). **Nachher:** 0 sichtbare Fenster bei drei
+UI-Testdateien (darunter `test_ui_projekt.py` mit `show()`); 166 UI-Tests grün. Neuer Test `tests/test_qt_unsichtbar.py`. *[A]:* Der Oberflächenlauf des Programms selbst (nicht der Tests) wurde nicht beobachtet;
+dort sind die Fenster gewollt sichtbar.

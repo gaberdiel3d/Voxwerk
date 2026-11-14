@@ -7,10 +7,16 @@ des Pakets; damit Tests sie einbinden koennen, kommt spikes/ auf den Suchpfad.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+# Qt ohne sichtbare Fenster: Die Oberflächentests erzeugten sonst echte Fenster mit dem Titel
+# "python", die auf dem Bildschirm kurz aufblitzten (14.11.2026, gemessen). Muss vor dem ersten
+# QApplication gesetzt sein; `setdefault`, damit man es zum Ansehen bewusst überschreiben kann.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 SPIKES = Path(__file__).resolve().parents[1] / "spikes"
 if str(SPIKES) not in sys.path:
