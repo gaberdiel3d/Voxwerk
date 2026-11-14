@@ -9967,3 +9967,16 @@ vorhandene Einträge werden dabei neu komprimiert); Prüfen ohne Änderung 0,23 
 *[A], nicht gemessen / nicht entschieden:* mehr als 20 Läufe oder größere Läufe (bei 0,8 mm ist der Lauf größer); die Rewrite-Zeit könnte durch rohes Kopieren der unveränderten Einträge ohne Neukomprimieren sinken (nicht versucht);
 Läufe lassen sich nicht aus der Datei löschen (es gibt keine Funktion dafür, der Arbeitsordner und die Datei werden nur ergänzt); Konflikt bei gleichem Laufnamen aus zwei Rechnern: die Datei gewinnt, ein lokaler, nie übernommener Lauf gleichen Namens geht dabei verloren
 (durch das Übernehmen nach jedem Lauf selten); die echte Windows-Zuordnung und ein Doppelklick im Explorer sind nicht ausprobiert (warten auf das Ja des Nutzers).
+
+### Name Voxwerk, Logo und echte Dateizuordnung (14.11.2026)
+
+**Nutzer:** "ja mach das" (Zuordnung eintragen) und: Name **Voxwerk**, Logo in `logo/`. Später: "ja doppelklick funktioniert" (vom Nutzer selbst bestätigt).
+**Name und Logo.** `ressourcen/__init__.py` (`NAME`, `logo_png()`, `logo_ico()`); `scripts/logo_erzeugen.py` erzeugt aus `logo/voxwerk_logo_programm_1024.png` das Logo (1024, RGBA) und `voxwerk.ico` (10 Größen von 16 bis 256, PNG im ICO-Container;
+mit Qt, ohne neue Abhängigkeit); beides steht in `src/strukturoptimierer/ressourcen/` und in `package-data`. Sichtbar: Fenstertitel "Voxwerk - <Projekt>", Fenstersymbol, Anwendungsname (Fenster ohne Titel hießen "python"), Taskleisten-Kennung
+(`setze_programmkennung`, damit die Taskleiste das Logo statt `pythonw` zeigt), Dateityp `Voxwerk.Projekt` / "Voxwerk-Projekt" mit Logo als Dateisymbol (`DefaultIcon`) und "Mit Voxwerk öffnen", Berichtstitel "Voxwerk -- Bericht" (Übersetzung angepasst),
+Titel der CalculiX-Gegenprobe, Fehlerprotokoll. **Bewusst nicht umbenannt:** Paket und Befehl `strukturoptimierer`; der `QSettings`-Schlüssel (sonst gehen "zuletzt geöffnet" und Fenstergröße verloren); `docs/` und `CLAUDE.md`.
+**Eingetragen (auf Ja des Nutzers):** `strukturoptimierer dateizuordnung` schrieb in `HKCU\Software\Classes`: `.sopt` -> `Voxwerk.Projekt`, Dateisymbol, Öffnen-Befehl `"...\pythonw.exe" -m strukturoptimierer oberflaeche "%1"`. **Gemessen (echter Doppelklick, `os.startfile`, an einer Kopie):**
+pythonw 0,4 s nach dem Auslösen, Fenster nach 6,1 s, Titel "Voxwerk - Mein Bauteil", großes und kleines Symbol gesetzt, keine Unterprozesse (keine Konsole), 661 MB, schließt sich nach WM_CLOSE sauber, kein Fehlerprotokoll.
+Tests: `tests/test_voxwerk.py` (14: Ressourcen, ICO-Aufbau, Titel, Symbol, Berichtstitel, Dateityp, Taskleisten-Kennung). **Volle Reihe: 4135 bestanden, 1 übersprungen.**
+*[A], nicht geprüft:* Das Symbol der `.sopt` im Explorer (er aktualisiert seinen Symbol-Cache nicht immer sofort); `DefaultIcon` zeigt auf die Datei im Quellordner (`E:\Projekte\strukturoptimierer\src\...`); wird das Paket verschoben, `strukturoptimierer dateizuordnung` neu ausführen;
+kein Logo in Bericht und Prüfansicht (HTML); ein zweiter Doppelklick bei laufendem Programm öffnet ein zweites Fenster (nicht geprüft); ob das Paket in `voxwerk` umbenannt werden soll, ist eine Entscheidung des Nutzers.

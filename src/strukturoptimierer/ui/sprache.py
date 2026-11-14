@@ -757,7 +757,7 @@ KATALOG: dict[str, str] = {
     "Streuung S": "Scatter S",
     "Streuung Zt": "Scatter Zt",
     "Streuung Zt / S / G13": "Scatter Zt / S / G13",
-    "Strukturoptimierer -- Bericht": "Structure optimiser -- report",
+    "Voxwerk -- Bericht": "Voxwerk -- report",
     "Versagenskriterium": "Failure criterion",
     (
         "Viele Datenblätter nennen nur einen Zugmodul und eine Zugfestigkeit. "

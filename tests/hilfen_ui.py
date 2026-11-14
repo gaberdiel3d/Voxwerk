@@ -29,6 +29,7 @@ UNUEBERSETZT: frozenset[str] = frozenset(
         "<b>",
         ".2f",
         "Strukturoptimierer",
+        "Voxwerk",
     }
 )
 """Zeichen und Bruchstücke, die in keiner Sprache anders heißen. Sie stehen hier, damit die Prüfung

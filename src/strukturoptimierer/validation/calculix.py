@@ -210,7 +210,7 @@ def schreibe_inp(
     kennwerte: OrthotropeKennwerte,
     gesperrte_dofs: np.ndarray,
     kraft: np.ndarray,
-    ueberschrift: str = "Strukturoptimierer: Gegenprobe",
+    ueberschrift: str = "Voxwerk: Gegenprobe",
 ) -> None:
     """Schreibt das Voxelmodell als CalculiX-Eingabedatei.
 

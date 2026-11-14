@@ -6,9 +6,11 @@ Nutzer (14.11.2026): "ich will einfach nur, dass es funktioniert wie eine 3MF-Da
 (`HKEY_CURRENT_USER\\Software\\Classes`): kein Administrator nötig, nur dieses Konto ist
 betroffen, und `entferne` nimmt alles wieder weg.
 
-    .sopt                                   -> Strukturoptimierer.Projekt
-    Strukturoptimierer.Projekt              -> "Strukturoptimierer-Projekt"
-    Strukturoptimierer.Projekt\\shell\\open\\command
+    .sopt                                   -> Voxwerk.Projekt
+    Voxwerk.Projekt                         -> "Voxwerk-Projekt"
+    Voxwerk.Projekt\\DefaultIcon              -> das Logo (`ressourcen/voxwerk.ico`)
+    Voxwerk.Projekt\\shell\\open              -> "Mit Voxwerk öffnen"
+    Voxwerk.Projekt\\shell\\open\\command
         -> "<pythonw.exe>" -m strukturoptimierer oberflaeche "%1"
 
 **`pythonw`, nicht `python`.** `python.exe` öffnet für jeden Aufruf ein Konsolenfenster; ein
@@ -30,9 +32,13 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from strukturoptimierer.ressourcen import NAME, logo_ico
+
 ENDUNG = ".sopt"
-PROGID = "Strukturoptimierer.Projekt"
-ANZEIGENAME = "Strukturoptimierer-Projekt"
+PROGID = f"{NAME}.Projekt"
+ANZEIGENAME = f"{NAME}-Projekt"
+PROGRAMMKENNUNG = f"{NAME}.{NAME}"
+"""Die Kennung des Programms für die Taskleiste (AppUserModelID)."""
 WURZEL_STANDARD = r"Software\Classes"
 """Der Zweig unter HKEY_CURRENT_USER; die Tests nehmen einen eigenen Zweig."""
 
@@ -72,13 +78,40 @@ def befehlszeile(pythonw: Path) -> str:
     return f'"{pythonw}" -m strukturoptimierer oberflaeche "%1"'
 
 
-def registry_eintraege(pythonw: Path) -> dict[str, dict[str, str]]:
-    """Schlüssel (relativ zur Wurzel) und ihre Werte; der Name `""` ist der Standardwert."""
+def registry_eintraege(pythonw: Path, symbol: Path | None = None) -> dict[str, dict[str, str]]:
+    """Schlüssel (relativ zur Wurzel) und ihre Werte; der Name `""` ist der Standardwert.
+
+    Args:
+        pythonw: Das `pythonw.exe` für den Öffnen-Befehl.
+        symbol: Die `.ico` für die Dateien im Explorer; ohne Angabe das Logo des Programms.
+    """
+    ico = symbol if symbol is not None else logo_ico()
     return {
         ENDUNG: {"": PROGID},
         PROGID: {"": ANZEIGENAME},
+        rf"{PROGID}\DefaultIcon": {"": f'"{ico}"'},
+        rf"{PROGID}\shell\open": {"": f"Mit {NAME} öffnen"},
         _BEFEHL_SCHLUESSEL: {"": befehlszeile(pythonw)},
     }
+
+
+def setze_programmkennung(kennung: str = PROGRAMMKENNUNG) -> bool:
+    """Gibt dem Prozess eine eigene Kennung: Die Taskleiste zeigt ihn unter dem Logo des Fensters.
+
+    Ohne sie ordnet Windows ein Fenster, das `pythonw.exe` startet, dem Python-Symbol zu. Muss vor
+    dem ersten Fenster gesetzt werden.
+
+    Returns:
+        Wahr, wenn Windows die Kennung angenommen hat; unter anderen Systemen falsch.
+    """
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    try:
+        return ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(kennung) == 0
+    except (AttributeError, OSError):
+        return False
 
 
 def _winreg():

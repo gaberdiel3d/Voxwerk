@@ -1,0 +1,41 @@
+"""Programmname und Symbole.
+
+Das Programm heißt **Voxwerk** (Nutzer, 14.11.2026). Hier steht der Name an **einer** Stelle und die
+Pfade des Logos. Die Bilder entstehen aus `logo/voxwerk_logo_programm_1024.png` mit
+`scripts/logo_erzeugen.py` und stehen im Paket (`pyproject.toml`, `package-data`).
+
+**Nicht umbenannt:** das Python-Paket `strukturoptimierer` und der Befehl `strukturoptimierer`
+(Umbenennen würde jeden Import, jede Datei und jeden Aufruf ändern; das wäre eine eigene
+Entscheidung) sowie der Schlüssel der gespeicherten Einstellungen (`QSettings`), damit "zuletzt
+geöffnet" und die Fenstergröße nicht verloren gehen.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+NAME = "Voxwerk"
+"""Der Name, wie ihn ein Nutzer sieht (Fenstertitel, Dateityp, Berichte)."""
+
+ORDNER = Path(__file__).resolve().parent
+"""Der Ordner der Bilder; die Tests setzen ihn um."""
+
+
+def _bild(name: str) -> Path:
+    pfad = ORDNER / name
+    if not pfad.is_file():
+        raise FileNotFoundError(
+            f"Die Bilddatei '{name}' fehlt im Programm ({ORDNER}). Sie entsteht mit "
+            "`python scripts/logo_erzeugen.py` aus dem Ordner `logo`."
+        )
+    return pfad
+
+
+def logo_png() -> Path:
+    """Das Logo als PNG, 1024 x 1024, mit durchsichtigen Ecken."""
+    return _bild("voxwerk_logo.png")
+
+
+def logo_ico() -> Path:
+    """Das Windows-Symbol (Größen 16 bis 256 Pixel): für `.sopt`-Dateien und die Programmleiste."""
+    return _bild("voxwerk.ico")

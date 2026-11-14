@@ -42,7 +42,7 @@ def schreibe_fehlerprotokoll(
         datei = ziel / f"fehler_{jetzt:%Y%m%d_%H%M%S}_{nummer}.log"
     ablauf = "".join(traceback.format_exception(*ausnahme))
     datei.write_text(
-        f"Strukturoptimierer, {jetzt:%d.%m.%Y %H:%M:%S}\nPython {sys.version}\n\n{ablauf}",
+        f"Voxwerk, {jetzt:%d.%m.%Y %H:%M:%S}\nPython {sys.version}\n\n{ablauf}",
         encoding="utf-8",
     )
     return datei

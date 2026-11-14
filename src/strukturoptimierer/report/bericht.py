@@ -572,7 +572,7 @@ def _mindestgroesse_in_bericht(bericht: Bericht, umschaltung, text, robust) -> N
 
 
 def baue_bericht(
-    titel: str = "Strukturoptimierer -- Bericht",
+    titel: str = "Voxwerk -- Bericht",
     eingaben: dict[str, str] | None = None,
     konstanten: dict[str, str | tuple[str, str]] | None = None,
     massen: dict[str, float] | None = None,

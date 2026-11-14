@@ -118,7 +118,12 @@ where = ["src"]
 # Die Werkstoffprofile gehoeren ins Paket: Bis zum 24.10.2026 lagen sie
 # in `materials/` im Projektordner, und eine installierte Fassung haette
 # gar keine gehabt.
-strukturoptimierer = ["py.typed", "materials/*.yaml"]
+strukturoptimierer = [
+    "py.typed",
+    "materials/*.yaml",
+    "ressourcen/*.png",
+    "ressourcen/*.ico",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

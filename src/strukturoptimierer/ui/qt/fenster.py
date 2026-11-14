@@ -68,6 +68,7 @@ from strukturoptimierer.report import (
     SPANNUNGSBILD_NPZ,
 )
 from strukturoptimierer.report.bericht import als_html
+from strukturoptimierer.ressourcen import NAME, logo_png
 from strukturoptimierer.step_export import AUFLOESUNG_STANDARD_MM
 from strukturoptimierer.ui import einheiten as eh
 from strukturoptimierer.ui import zahlen
@@ -281,7 +282,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def __init__(self, pfad: Path | None = None) -> None:
         super().__init__()
-        self.setWindowTitle("Strukturoptimierer")
+        self.setWindowTitle(NAME)
+        self.setWindowIcon(QtGui.QIcon(str(logo_png())))
         self.resize(1200, 760)
 
         self.pfad: Path | None = None
@@ -383,7 +385,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         im_projekt = self._projektdatei is not None
         self._laeufe_aktion.setEnabled(im_projekt)
         self._archiv_aktion.setEnabled(im_projekt)
-        self.setWindowTitle(f"Strukturoptimierer - {name}{stern}" if name else "Strukturoptimierer")
+        self.setWindowTitle(f"{NAME} - {name}{stern}" if name else NAME)
 
     # ----------------------------------------------------------------- #
     # Aufbau
@@ -3908,7 +3910,14 @@ def starte(pfad: Path | None = None) -> int:
     """Oeffnet das Fenster und laeuft, bis es geschlossen wird."""
     import sys
 
+    from strukturoptimierer.dateizuordnung import setze_programmkennung
+
+    # Vor dem ersten Fenster: Die Taskleiste führt das Fenster unter diesem Namen und Logo statt
+    # unter `pythonw.exe`; Fenster ohne Titel heißen sonst wie die Anwendung ("python").
+    setze_programmkennung()
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    app.setApplicationName(NAME)
+    app.setWindowIcon(QtGui.QIcon(str(logo_png())))
     _installiere_fehlerhaken()
     fenster = Hauptfenster(pfad)
     fenster.show()
