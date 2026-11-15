@@ -133,33 +133,63 @@ def _schichtpolygone(netz, schichthoehe_mm: float):
     return list(hoehen), flaechen
 
 
-def _testlinien(flaeche, winkel_grad: float, abstand_mm: float):
-    """Parallele Schnittlinien durch die Flaeche, quer zu `winkel_grad`.
+def _enden_der_testlinien(flaeche, winkel_grad: float, abstand_mm: float) -> np.ndarray:
+    """Die Enden aller Testlinien durch die Flaeche, quer zu `winkel_grad`, als (n, 2)-Feld.
 
-    Die Linien laufen in Brueckenrichtung; geprueft wird, worauf ihre Enden
-    fallen. Zurueck kommen die einzelnen Abschnitte innerhalb der Flaeche.
+    Die Linien laufen in Brueckenrichtung; geprueft wird, worauf ihre Enden fallen. Je Abschnitt
+    innerhalb der Flaeche kommen beide Endpunkte zurueck, in Weltkoordinaten.
+
+    **Mit Feldern gerechnet, nicht je Linie.** Die fruehere Fassung schnitt jede Linie einzeln
+    (`LineString.intersection`), drehte jeden Abschnitt als Geometrie zurueck und fragte dann je
+    Ende den Abstand ab. Gemessen am Test 1 (25 Iterationen) waren das 123,8 s von 214 s des ganzen
+    Laufs, rund 88 % davon hier und in der Zaehlung der Enden. Hier laeuft der Schnitt aller Linien
+    in einem Aufruf, und gedreht werden nur die Endpunkte (dieselbe Drehung wie
+    `shapely.affinity.rotate`, auch mit derselben Rundung kleiner Anteile auf null).
     """
+    import shapely  # noqa: PLC0415
     from shapely.affinity import rotate  # noqa: PLC0415
-    from shapely.geometry import LineString  # noqa: PLC0415
 
+    leer = np.empty((0, 2), dtype=np.float64)
+    if flaeche.is_empty:
+        return leer
     mitte = flaeche.centroid
     # In gedrehten Koordinaten rechnen ist einfacher als schraege Linien zu bauen.
     gedreht = rotate(flaeche, -winkel_grad, origin=mitte, use_radians=False)
     x0, y0, x1, y1 = gedreht.bounds
     if not np.isfinite([x0, y0, x1, y1]).all():
-        return []
-    abschnitte = []
-    for y in np.arange(y0 + abstand_mm / 2.0, y1, abstand_mm):
-        linie = LineString([(x0 - 1.0, y), (x1 + 1.0, y)])
-        teil = linie.intersection(gedreht)
-        if teil.is_empty:
-            continue
-        stuecke = [teil] if teil.geom_type == "LineString" else list(teil.geoms)
-        for stueck in stuecke:
-            if stueck.geom_type != "LineString" or stueck.length <= 0.0:
-                continue
-            abschnitte.append(rotate(stueck, winkel_grad, origin=mitte, use_radians=False))
-    return abschnitte
+        return leer
+    hoehen = np.arange(y0 + abstand_mm / 2.0, y1, abstand_mm)
+    if hoehen.size == 0:
+        return leer
+    koordinaten = np.empty((hoehen.size, 2, 2), dtype=np.float64)
+    koordinaten[:, 0, 0] = x0 - 1.0
+    koordinaten[:, 1, 0] = x1 + 1.0
+    koordinaten[:, :, 1] = hoehen[:, None]
+    treffer = shapely.intersection(shapely.linestrings(koordinaten), gedreht)
+
+    # Mehrfachgeometrien in ihre Teile zerlegen (ein Schnitt kann mehrere Abschnitte liefern, bei
+    # Beruehrung auch Punkte); gezaehlt werden nur echte Linienstuecke mit Laenge.
+    teile = shapely.get_parts(treffer)
+    while teile.size and np.isin(shapely.get_type_id(teile), (4, 5, 6, 7)).any():
+        teile = shapely.get_parts(teile)
+    teile = teile[(shapely.get_type_id(teile) == 1) & (shapely.length(teile) > 0.0)]
+    if teile.size == 0:
+        return leer
+
+    koordinaten_alle = shapely.get_coordinates(teile)
+    anzahl = shapely.get_num_coordinates(teile)
+    ende = np.cumsum(anzahl)
+    enden = koordinaten_alle[np.concatenate([ende - anzahl, ende - 1])]
+
+    # Zurueckdrehen um den Schwerpunkt, wie `rotate(stueck, winkel, origin=mitte)`.
+    bogen = math.radians(winkel_grad)
+    cosp, sinp = math.cos(bogen), math.sin(bogen)
+    if abs(cosp) < 2.5e-16:
+        cosp = 0.0
+    if abs(sinp) < 2.5e-16:
+        sinp = 0.0
+    dx, dy = enden[:, 0] - mitte.x, enden[:, 1] - mitte.y
+    return np.column_stack([mitte.x + dx * cosp - dy * sinp, mitte.y + dx * sinp + dy * cosp])
 
 
 # Die Enden der Testlinien liegen genau auf dem Rand der Stuetzflaeche; eine
@@ -167,7 +197,7 @@ def _testlinien(flaeche, winkel_grad: float, abstand_mm: float):
 RANDTOLERANZ_MM = 1e-6
 
 
-def _enden_in_der_luft(abschnitte, stuetzflaeche) -> int:
+def _zaehle_in_der_luft(enden: np.ndarray, stuetzflaeche, puffer=None) -> int:
     """Wie viele Linienenden nicht auf gestuetztem Material landen.
 
     Geprueft wird gegen die **vergroesserte** Flaeche der Schicht darunter,
@@ -177,15 +207,24 @@ def _enden_in_der_luft(abschnitte, stuetzflaeche) -> int:
     `h_s * tan(theta)` von der rohen Schnittflaeche entfernt -- gegen die
     geprueft waere kein einziges Ende je verankert, auch bei einer
     einwandfreien Bruecke nicht.
-    """
-    from shapely.geometry import Point  # noqa: PLC0415
 
-    offen = 0
-    for stueck in abschnitte:
-        for x, y in (stueck.coords[0], stueck.coords[-1]):
-            if stuetzflaeche.distance(Point(x, y)) > RANDTOLERANZ_MM:
-                offen += 1
-    return offen
+    Ohne Stuetzflaeche (leer) gilt wie vorher: kein Ende zaehlt als offen (der Abstand zu einer
+    leeren Flaeche ist keine Zahl, und "groesser als" ist dann falsch).
+
+    `puffer` ist die um `RANDTOLERANZ_MM` vergroesserte Stuetzflaeche (vorbereitet); wer viele
+    Richtungen prueft, bildet sie einmal. "Abstand hoechstens die Toleranz" ist "liegt im
+    Puffer", und das ist eine Punkt-in-Flaeche-Frage, die mit einer vorbereiteten Flaeche viel
+    schneller geht als ein Abstand je Ende.
+    """
+    import shapely  # noqa: PLC0415
+
+    if len(enden) == 0 or stuetzflaeche.is_empty:
+        return 0
+    if puffer is None:
+        puffer = stuetzflaeche.buffer(RANDTOLERANZ_MM)
+        shapely.prepare(puffer)
+    drin = shapely.intersects_xy(puffer, enden[:, 0], enden[:, 1])
+    return int(np.count_nonzero(~drin))
 
 
 def _offene_enden(flaeche, stuetzflaeche, abstand_mm: float) -> int:
@@ -199,12 +238,25 @@ def _offene_enden(flaeche, stuetzflaeche, abstand_mm: float) -> int:
     seit dem 11.10.2026 richtungsfrei gemessen (siehe `_freie_spanne`), und
     eine Richtung, die niemand mehr braucht, soll auch niemand bekommen.
     Gebraucht wird sie nur noch **hier**, um die Verankerung zu entscheiden.
+
+    **Nur so viel rechnen wie noetig (15.11.2026).** Ist die Flaeche rundum verankert, zaehlt nur
+    die eine Richtung quer zur Hauptachse; die anderen elf wurden frueher mitgerechnet und
+    verworfen. Sonst gilt das Minimum ueber alle Richtungen, und sobald eine Richtung null hat,
+    kann keine weitere darunter liegen. Das Ergebnis ist in jedem Fall dasselbe wie bei der
+    Rechnung aller zwoelf (`tests/test_brueckenpruefung_enden_gleich.py`).
     """
+    import shapely  # noqa: PLC0415
+
     winkel = np.arange(0.0, 180.0, WINKELSCHRITT_GRAD)
-    bewertet = []
-    for w in winkel:
-        abschnitte = _testlinien(flaeche, float(w), abstand_mm)
-        bewertet.append((float(w), _enden_in_der_luft(abschnitte, stuetzflaeche), abschnitte))
+    # Einmal gebildet und vorbereitet: Dieselbe Pufferflaeche dient der Frage "rundum verankert?"
+    # und der Zaehlung der Enden in allen Richtungen.
+    puffer = stuetzflaeche.buffer(RANDTOLERANZ_MM)
+    if not puffer.is_empty:
+        shapely.prepare(puffer)
+
+    def zaehle(w: float) -> int:
+        enden = _enden_der_testlinien(flaeche, w, abstand_mm)
+        return _zaehle_in_der_luft(enden, stuetzflaeche, puffer)
 
     # "Rundum verankert" ist eine Eigenschaft der **Flaeche**, nicht einer
     # Richtung: Liegt ihr ganzer Rand an gestuetztem Material? Das zuerst an
@@ -212,7 +264,7 @@ def _offene_enden(flaeche, stuetzflaeche, abstand_mm: float) -> int:
     # Richtung danach aus und bekommt dann unter Umstaenden doch offene Enden,
     # weil die geometrisch kuerzeste Richtung eine andere ist.
     rand = flaeche.exterior
-    frei = rand.difference(stuetzflaeche.buffer(RANDTOLERANZ_MM)).length
+    frei = rand.difference(puffer).length
     if frei <= 0.01 * rand.length:
         # Quer zur laengeren Hauptachse des kleinsten umschliessenden Rechtecks.
         ecken = np.asarray(flaeche.minimum_rotated_rectangle.exterior.coords)[:4]
@@ -220,9 +272,16 @@ def _offene_enden(flaeche, stuetzflaeche, abstand_mm: float) -> int:
         laengen = np.linalg.norm(kanten, axis=1)
         lang = kanten[int(np.argmax(laengen))]
         quer = math.degrees(math.atan2(lang[1], lang[0])) + 90.0
-        gewaehlt = min(bewertet, key=lambda b: abs(((b[0] - quer + 90.0) % 180.0) - 90.0))
-        return gewaehlt[1]
-    return min(bewertet, key=lambda b: b[1])[1]
+        # `min` nimmt bei Gleichstand den ersten, wie in der fruehen Fassung.
+        gewaehlt = min(winkel, key=lambda w: abs(((float(w) - quer + 90.0) % 180.0) - 90.0))
+        return zaehle(float(gewaehlt))
+    kleinste = None
+    for w in winkel:
+        anzahl = zaehle(float(w))
+        kleinste = anzahl if kleinste is None else min(kleinste, anzahl)
+        if kleinste == 0:
+            break
+    return int(kleinste)
 
 
 def _abstand_zur_stuetze(teil, stuetzflaeche, genauigkeit_mm: float) -> float:
@@ -264,11 +323,21 @@ def _abstand_zur_stuetze(teil, stuetzflaeche, genauigkeit_mm: float) -> float:
         minx, miny, maxx, maxy = teil.bounds
         return float(math.hypot(maxx - minx, maxy - miny))
 
-    def gedeckt(radius: float) -> bool:
-        return teil.difference(stuetzflaeche.buffer(radius)).area <= teil.area * 1e-4
+    import shapely  # noqa: PLC0415
 
     minx, miny, maxx, maxy = teil.bounds
     hoch = float(math.hypot(maxx - minx, maxy - miny))
+
+    def gedeckt(radius: float) -> bool:
+        # **Nur die Stuetze in der Naehe zaehlt.** Ein Punkt des Teils liegt hoechstens `radius`
+        # von der Stuetze entfernt, wenn ein Stuetzpunkt in diesem Abstand liegt -- und der liegt
+        # im Umschlag des Teils, um `radius` erweitert. Gepuffert wird also der Ausschnitt statt
+        # der ganzen Schichtflaeche (gemessen am Test 1: 16,5 s von 54,8 s waren diese Puffer).
+        nah = shapely.clip_by_rect(
+            stuetzflaeche, minx - radius, miny - radius, maxx + radius, maxy + radius
+        )
+        return teil.difference(nah.buffer(radius)).area <= teil.area * 1e-4
+
     for _ in range(12):
         if gedeckt(hoch):
             break
