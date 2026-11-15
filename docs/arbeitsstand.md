@@ -10284,3 +10284,22 @@ Je drei Nachweise gleichzeitig (Zeiten damit vergleichbar nur innerhalb derselbe
 Nachweis so lange wie ohne `simplify` (rund 470 s gegen 444 s bei gleicher Last). Ein Vorteil gegenüber heute bleibt bei
 dieser Hülle nicht; Zeitgewinn und Abweichung gehören zusammen. Engere Hüllen (2,5e-4, 1e-4) sind langsamer als heute.
 Stichprobe klein (ein Teil, ein bis vier Läufe je Einstellung, Streuung der Läufe ohne `simplify` rund 1 %).
+
+### Stufe 4, gebaut: Zwischenspeicher für das Spannungsfeld des Originals (15.11.2026)
+
+`validation/netzspeicher.py`, eingebunden in `projekt._schreibe_netzspannung`. Das Original (voll gefüllter Bauraum,
+„Spannung am Original“) hängt nicht vom Optimierungsergebnis ab und wird beim zweiten Lauf am selben Teil mit denselben
+Lagern und Lasten aus `%LOCALAPPDATA%\voxwerk\zwischenspeicher\netzspannung` geladen statt neu gerechnet. Schlüssel:
+SHA-256 über Bauteil- und Markerdatei-Inhalt, Lager, Federn, Symmetrie, Kräfte, Schwer- und Fliehkraft, Voxel- und
+Netzkante, Steifigkeit und Dichte, Bettfläche, fTetWild-Einstellungen und -Version, `VERSION`; **nicht** Ziel,
+Iterationen, `druck`, Sicherheitsfaktor, Festigkeiten, geschützte Zonen, Glättung, Dateiname. Beschädigte oder nicht
+lesbare Einträge gelten als nicht da; es bleiben die 8 jüngsten.
+
+Tests zuerst: `tests/test_netzspeicher.py` (24; Schlüssel empfindlich und unempfindlich an den richtigen Stellen,
+Ablegen und Laden, Aufräumen, ganzer Ablauf mit Ersatz-Nachweis). Gesamtreihe 4392 bestanden. Nebenbefund: Ein Test mit
+Ersatz-Nachweis hatte in den **echten** Ordner des Nutzers geschrieben; `tests/conftest.py` gibt jetzt jedem Test einen
+eigenen Zwischenspeicher.
+
+**Nicht gemessen:** der Zeitgewinn am echten Teil (Schätzung rund 400 bis 500 s, nämlich der zweite Nachweis); er tritt erst
+im **zweiten** Lauf ein. Das abgelegte Feld ist eine Verwirklichung des nicht deterministischen fTetWild-Netzes: Das
+Original streut dadurch zwischen Läufen nicht mehr, die Zahlen des optimierten Teils ändern sich nicht.

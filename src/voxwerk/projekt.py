@@ -102,10 +102,12 @@ from voxwerk.urteil import (
     Schritt,
     schreibe_status,
 )
+from voxwerk.validation import netzspeicher
 from voxwerk.validation.am_netz import (
     VORSCHRIFT_UNGEEICHT,
     Netznachweis,
     nachweis_am_netz,
+    nachweisnetzgroesse,
     pruefe_erreichbarkeit,
 )
 from voxwerk.validation.am_netz import (
@@ -523,6 +525,46 @@ def _schreibe_netzspannung(
     scheitert das Ablegen, bleibt die Voxelansicht.
     """
     feld_original: dict = {}
+    # **Zwischenspeicher** (`validation/netzspeicher.py`): Das Original hängt nicht vom Ergebnis
+    # ab. Hat ein
+    # früherer Lauf mit demselben Teil, denselben Lagern und Lasten es schon gerechnet, entfällt
+    # die Rechnung.
+    try:
+        speicherschluessel = netzspeicher.schluessel_original(
+            konfiguration,
+            aufgabe,
+            aufbau.system,
+            nachweisnetzgroesse(aufgabe.gitter.h_mm),
+        )
+    except (OSError, ValueError):
+        speicherschluessel = None  # ohne Schlüssel wird gerechnet wie bisher
+    abgelegt = (
+        None if speicherschluessel is None else netzspeicher.lade_original(speicherschluessel)
+    )
+    if abgelegt is not None:
+        melde("  Spannung am Original: aus dem Zwischenspeicher (gleiches Teil, gleiche Lasten)")
+        feld_original = abgelegt
+    else:
+        feld_original = _rechne_original(
+            aufgabe, konfiguration, aufbau, warnungen, melde, speicherschluessel
+        )
+
+    def tripel(feld: dict):
+        return (feld["knoten"], feld["tetraeder"], feld["werte"]) if feld else None
+
+    try:
+        schreibe_netzspannung(
+            ziel / SPANNUNG_NETZ_NPZ,
+            original=tripel(feld_original),
+            optimiert=tripel(feld_optimiert),
+        )
+    except (OSError, ValueError) as fehler:
+        warnungen.append(f"Die Spannung am Netz ließ sich nicht ablegen: {fehler}")
+
+
+def _rechne_original(aufgabe, konfiguration, aufbau, warnungen: list, melde, schluessel) -> dict:
+    """Die zweite Nachweisrechnung am voll gefüllten Bauraum; legt das Feld ab, wenn sie gelang."""
+    feld_original: dict = {}
     try:
         melde("  Spannung am Original (zweite Rechnung am Netz) ...")
         with tempfile.TemporaryDirectory(prefix="so_original_") as ordner:
@@ -548,18 +590,9 @@ def _schreibe_netzspannung(
     except (OSError, ValueError, RuntimeError) as fehler:
         feld_original = {}
         warnungen.append(f"Die Spannung am Original am Netz scheiterte: {fehler}")
-
-    def tripel(feld: dict):
-        return (feld["knoten"], feld["tetraeder"], feld["werte"]) if feld else None
-
-    try:
-        schreibe_netzspannung(
-            ziel / SPANNUNG_NETZ_NPZ,
-            original=tripel(feld_original),
-            optimiert=tripel(feld_optimiert),
-        )
-    except (OSError, ValueError) as fehler:
-        warnungen.append(f"Die Spannung am Netz ließ sich nicht ablegen: {fehler}")
+    if feld_original and schluessel is not None:
+        netzspeicher.speichere_original(schluessel, feld_original)
+    return feld_original
 
 
 def _gesamturteil(

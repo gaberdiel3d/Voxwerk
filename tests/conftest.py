@@ -38,3 +38,14 @@ def eigener_profilordner(tmp_path_factory, monkeypatch):
     Test, denn die Stellen, die schreiben, sind nicht alle bekannt.
     """
     monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path_factory.mktemp("eigene_profile")))
+
+
+@pytest.fixture(autouse=True)
+def eigener_zwischenspeicher(tmp_path_factory, monkeypatch):
+    """Kein Test fasst den echten Zwischenspeicher des Nutzers an (`validation/netzspeicher.py`).
+
+    Ein Test mit einem Ersatz-Nachweis hat am 15.11.2026 sein Feld in den echten Ordner gelegt,
+    und ein zweiter Test desselben Teils bekam es von dort zurück statt seines Fehlers. Der
+    Ordner ist je Test ein eigener; Tests, die den Speicher prüfen, setzen die Variable selbst.
+    """
+    monkeypatch.setenv("VOXWERK_ZWISCHENSPEICHER", str(tmp_path_factory.mktemp("zwischenspeicher")))
