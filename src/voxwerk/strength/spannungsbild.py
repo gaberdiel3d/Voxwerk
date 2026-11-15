@@ -28,6 +28,7 @@ from voxwerk.fem.operator import FEOperator, simp_skalierung
 from voxwerk.material import steifigkeit
 from voxwerk.strength.spannung import elementspannungen
 from voxwerk.strength.zusammenhang import (
+    belastete_knoten_der_aufgabe,
     kraefte_auf_losem_material,
     tragende_elemente,
 )
@@ -73,7 +74,9 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
     """Größte Vergleichsspannung je Element über alle Lastfälle; leere Elemente sind 0."""
     # Lose Teile (nicht am Lager) tragen nichts und machen das System singulär; sie entfallen vor
     # dem Lösen (`strength/zusammenhang.py`). Last an einem losen Teil lässt sich nicht lösen.
-    tragend = tragende_elemente(aufgabe.gitter, material, aufgabe.gestuetzte_dofs)
+    tragend = tragende_elemente(
+        aufgabe.gitter, material, aufgabe.gestuetzte_dofs, belastete_knoten_der_aufgabe(aufgabe)
+    )
     for lastfall in aufgabe.lastfaelle:
         if kraefte_auf_losem_material(
             aufgabe.gitter, tragend, material, lastfall.last_an_auswahlen

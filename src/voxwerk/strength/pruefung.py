@@ -56,6 +56,7 @@ from voxwerk.strength.versagen import (
     fuehrende_mode,
 )
 from voxwerk.strength.zusammenhang import (
+    belastete_knoten_der_aufgabe,
     kraefte_auf_losem_material,
     tragende_elemente,
 )
@@ -333,7 +334,9 @@ def pruefe_festigkeit(
     # **Lose Teile entfallen vor dem Lösen.** Material, das nicht am Lager hängt, trägt nichts und
     # macht das System singulär (bei einem Lauf mit zwei losen Teilen: 547 s Rückfall des Lösers).
     # Last an einem losen Teil lässt sich nicht lösen und wird gemeldet.
-    tragend = tragende_elemente(gitter, materiell, aufgabe.gestuetzte_dofs)
+    tragend = tragende_elemente(
+        gitter, materiell, aufgabe.gestuetzte_dofs, belastete_knoten_der_aufgabe(aufgabe)
+    )
     if not np.any(tragend):
         raise RuntimeError(
             "Kein Material des Ergebnisses hängt am Lager (lose Teile). Da ist nichts zu prüfen; "

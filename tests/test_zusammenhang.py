@@ -186,3 +186,108 @@ class TestInDerFestigkeitspruefung:
             _aufgabe(block | blase, last_x=5.0), np.ones(g.nel) * (block | blase)
         )
         assert mit.auslastung() == pytest.approx(ohne.auslastung(), rel=1e-9)
+
+
+class TestDasLagerHaeltAlleStarrkoerperbewegungen:
+    """Ein Teil, das nur an einer Feder in einer Richtung hängt, ist kein tragendes Teil.
+
+    Anlass (15.11.2026): `x_achse_lastarten` hat links ein festes Lager und rechts eine Feder nur in
+    z (`steifigkeit_N_mm: [0, 0, 5000]`). Nach 10 Iterationen hing die Wand um die rechte Bohrung
+    (630 Elemente) vom Rest getrennt allein an dieser Feder. Das ist ein Mechanismus: drei Moden
+    mit Eigenwert 1e-6 gegen 1e-2 beim nächsten, der Mehrgitterlöser fiel auf AMG zurück, und der
+    rechnete 337 s bis zum Scheitern. Berührung eines Lagerknotens genügt nicht; das Lager muss alle
+    sechs Starrkörperbewegungen des Teils sperren.
+    """
+
+    def _block_c(self, g: Gitter) -> np.ndarray:
+        return _feld(
+            g, lambda x, y, z: (9 <= x) & (x <= 10) & (y >= 2) & (y <= 3) & (z >= 1) & (z <= 2)
+        )
+
+    def _knoten(self, g: Gitter, maske: np.ndarray) -> np.ndarray:
+        return np.unique(g.elementknoten()[maske].ravel())
+
+    def test_ein_teil_nur_an_einer_z_feder_traegt_nicht(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: x <= 5)
+        c = self._block_c(g)
+        federn = 3 * self._knoten(g, c) + 2  # nur z
+        stuetz = np.union1d(_lager(g), federn)
+        tragend = tragende_elemente(g, block | c, stuetz)
+        assert np.array_equal(tragend, block)
+
+    def test_ein_teil_an_federn_in_allen_richtungen_traegt(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: x <= 5)
+        c = self._block_c(g)
+        kn = self._knoten(g, c)
+        federn = (3 * kn[:, None] + np.arange(3)).ravel()
+        tragend = tragende_elemente(g, block | c, np.union1d(_lager(g), federn))
+        assert np.array_equal(tragend, block | c)
+
+    def test_ein_teil_an_einem_einzigen_gesperrten_knoten_ist_ein_gelenk(self):
+        g = _gitter()
+        c = self._block_c(g)
+        kn = self._knoten(g, c)[0]
+        stuetz = 3 * kn + np.arange(3)
+        assert not np.any(tragende_elemente(g, c, stuetz))
+
+    def test_ein_teil_an_einer_gesperrten_linie_ist_ein_scharnier(self):
+        """Alle drei Richtungen an Knoten auf einer Geraden: Drehung um die Gerade bleibt frei."""
+        g = _gitter()
+        c = self._block_c(g)
+        koord = g.knotenkoordinaten()
+        kn = self._knoten(g, c)
+        linie = kn[(np.isclose(koord[kn, 1], 2.0)) & (np.isclose(koord[kn, 2], 1.0))]
+        assert linie.size >= 2
+        stuetz = (3 * linie[:, None] + np.arange(3)).ravel()
+        assert not np.any(tragende_elemente(g, c, stuetz))
+
+    def test_drei_nicht_auf_einer_geraden_liegende_knoten_reichen(self):
+        g = _gitter()
+        c = self._block_c(g)
+        koord = g.knotenkoordinaten()
+        kn = self._knoten(g, c)
+        a = kn[
+            np.isclose(koord[kn, 0], 9.0)
+            & np.isclose(koord[kn, 1], 2.0)
+            & np.isclose(koord[kn, 2], 1.0)
+        ][0]
+        b = kn[
+            np.isclose(koord[kn, 0], 11.0)
+            & np.isclose(koord[kn, 1], 2.0)
+            & np.isclose(koord[kn, 2], 1.0)
+        ][0]
+        d = kn[
+            np.isclose(koord[kn, 0], 9.0)
+            & np.isclose(koord[kn, 1], 4.0)
+            & np.isclose(koord[kn, 2], 1.0)
+        ][0]
+        stuetz = (3 * np.array([a, b, d])[:, None] + np.arange(3)).ravel()
+        assert np.array_equal(tragende_elemente(g, c, stuetz), c)
+
+    def test_der_volle_lagerrand_traegt_wie_vorher(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: x <= 5)
+        assert np.array_equal(tragende_elemente(g, block, _lager(g)), block)
+
+    def test_ein_labiles_teil_mit_angreifender_last_bleibt_wie_bisher_in_der_rechnung(self):
+        """Ein Zugstab nur in z gelagert und nur in z belastet ist singulär, aber lösbar."""
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: x <= 5)
+        c = self._block_c(g)
+        federn = 3 * self._knoten(g, c) + 2
+        stuetz = np.union1d(_lager(g), federn)
+        belastet = self._knoten(g, c)[:1]
+        tragend = tragende_elemente(g, block | c, stuetz, belastete_knoten=belastet)
+        assert np.array_equal(tragend, block | c)
+
+    def test_ein_labiles_teil_ohne_last_entfaellt_auch_mit_anderen_lasten(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: x <= 5)
+        c = self._block_c(g)
+        federn = 3 * self._knoten(g, c) + 2
+        stuetz = np.union1d(_lager(g), federn)
+        belastet = self._knoten(g, block)[:1]  # Last nur am festen Block
+        tragend = tragende_elemente(g, block | c, stuetz, belastete_knoten=belastet)
+        assert np.array_equal(tragend, block)

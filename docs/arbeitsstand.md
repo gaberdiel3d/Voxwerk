@@ -10060,3 +10060,19 @@ Im Profil: 88 % von `pruefe_bruecken` in `_offene_enden` (Testlinien je Winkel e
 Tests: `tests/test_brueckenpruefung_enden_gleich.py` (11): eingefrorene alte Fassung als Maßstab, offene Enden und Abstand zur Stütze in 40 bzw. 60 zufälligen Flächen (Rechtecke, Scheiben, Löcher; leere, volle, einseitige, beidseitige und zufällige Stütze) gleich, je Winkel gleich, leere Stütze, ganze Brücke (Pfeiler und Platte: 1 Meldung, 19,28 mm wie vorher). **Volle Reihe: 4243 bestanden, 1 übersprungen.**
 *[A], nicht gemessen:* andere Bauteile (Winkel, x-Achse) und feinere Netze; der Rest der 22,9 s (Schnitt der Testlinien mit der Fläche rund 18 s unter dem Profiler, `_schichtpolygone`); `miss_am_netz` (3,8 s) unverändert; die Festigkeitsprüfung und das Schreiben (zusammen etwa 28 s) sind jetzt die größten Posten nach der Optimierung.
 Ein früherer Verdacht ist **widerlegt**: `lies_step_koerper` kostet ohne Profiler 0,01 bis 0,65 s; die 40 bis 520 s im Profil kamen vom Profiler (Zuordnung der C++-Aufrufe), nicht vom Programm.
+
+## AMG-Rückfall: Abbruch bei Stillstand und Lagerprüfung je Teil (15.11.2026)
+
+**Anlass.** Bei einem nach 10 Iterationen abgebrochenen Lauf von `x_achse_lastarten` (60.984 Elemente, 203.205 Freiheitsgrade) fiel der Mehrgitterlöser (Grund „Residuum“) auf AMG zurück; der rechnete 2000 Iterationen, **337 s**, und scheiterte bei 9,5e11.
+
+**Gemessen.** Das AMG-Residuum fällt bis Iteration 30 auf 2e-3 und steigt danach stetig (7e-3 bei 110, 2e-1 bei 270, 2 bei 400). Ursache des schlecht gestellten Systems: eine Wand um die rechte Bohrung, die nur an einer Feder in z (`steifigkeit_N_mm: [0,0,5000]`) hing. Drei weiche Starrkörpermoden (Eigenwert 1e-6 gegen 1e-2 beim nächsten). `tragende_elemente` prüfte bisher nur „berührt einen Lagerknoten“.
+
+**Änderungen.**
+1. `AmgLoeser`: Abbruch, wenn das beste Residuum seit `max(STAGNATIONSFENSTER, n/4)` Iterationen nicht unterboten wurde (`STAGNATIONSFENSTER = 50`, interne Programmkonstante). Derselbe Fehlertyp (`RuntimeError`), Aufrufer unverändert.
+2. `tragende_elemente`: Ein Teil zählt nur als tragend, wenn seine gestützten Freiheitsgrade alle sechs Starrkörperbewegungen sperren (Rang 6 per SVD, `RANG_TOLERANZ = 1e-6`; Federn zählen nach Richtung). Ausnahme: ein labiles Teil, das eine angreifende Flächenlast berührt, bleibt (z. B. Zugstab nur in z gelagert und belastet: singulär, aber lösbar).
+
+**Zeiten (Vorher → Nachher).** `pruefe_festigkeit` 344,8 → 23,2 s ohne Rückfall; `spannungsbild` ca. 345 → 15,7 s.
+
+**Tests.** `tests/test_amg_aussichtslos.py` (6) und `TestDasLagerHaeltAlleStarrkoerperbewegungen` in `tests/test_zusammenhang.py`. Gesamt: 4257 bestanden, 1 übersprungen; ruff sauber.
+
+**Angenommen / offen.** Volumenlasten zählen im Test „belastet“ nicht mit (dokumentierte Einschränkung). Die 50 Iterationen sind aus einem Fall gemessen, nicht aus mehreren.

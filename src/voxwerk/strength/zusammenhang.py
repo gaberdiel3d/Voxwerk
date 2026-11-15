@@ -12,6 +12,21 @@ einem losen Teil lässt sich nicht lösen und wird gemeldet (`kraefte_auf_losem_
 **Zusammenhang wie in der FE-Rechnung:** Elemente, die einen Knoten teilen -- auch nur eine Kante
 oder Ecke --, sind über die Steifigkeitsmatrix gekoppelt. Gerechnet wird auf dem Elementgitter mit
 26er-Nachbarschaft (`scipy.ndimage.label`); das braucht keine Matrix und kaum Speicher.
+
+**Das Lager muss das ganze Teil festhalten (15.11.2026).** Ein Lagerknoten am Teil genügt nicht: Ein
+Teil, das an einem einzigen Knoten, an einer Geraden von Knoten oder nur an Federn in einer Richtung
+hängt, kann sich um das Lager drehen oder verschieben -- ein Mechanismus, die Matrix ist praktisch
+singulär. Gemessen an `x_achse_lastarten` nach 10 Iterationen (Wand um die rechte Bohrung, allein an
+einer Feder nur in z): drei Moden mit Eigenwert 1e-6 gegen 1e-2 beim nächsten, der Mehrgitterlöser
+fiel auf AMG zurück und der rechnete 337 s bis zum Scheitern. Deshalb zählt ein Teil nur als
+tragend, wenn seine gestützten Freiheitsgrade **alle sechs Starrkörperbewegungen** sperren
+(Rang 6, siehe `_haelt_alle_bewegungen`).
+
+**Aber nur, wenn es nichts zu tragen hat.** Ein Teil, das nicht alle Bewegungen sperrt, aber eine
+angegriffene Last trägt, bleibt in der Rechnung wie bisher: Ein Zugstab, der nur in z gelagert ist
+und nur in z belastet wird, ist singulär, aber lösbar (die Last hat keinen Anteil in den freien
+Bewegungen), und die Rechnung ist mit ihm seit jeher gelaufen. Entfernt werden nur Teile, die
+labil **und** ohne angreifende Last sind: Sie bleiben nach der Rechnung ohnehin unbewegt.
 """
 
 from __future__ import annotations
@@ -23,13 +38,21 @@ _NACHBARSCHAFT = np.ones((3, 3, 3), dtype=bool)
 """26er-Nachbarschaft: Elemente mit gemeinsamem Knoten (Fläche, Kante oder Ecke)."""
 
 
-def tragende_elemente(gitter, materiell: np.ndarray, gesperrte_dofs: np.ndarray) -> np.ndarray:
+def tragende_elemente(
+    gitter,
+    materiell: np.ndarray,
+    gesperrte_dofs: np.ndarray,
+    belastete_knoten: np.ndarray | None = None,
+) -> np.ndarray:
     """Die Elemente des Materials, die über Knoten mit einem Lagerknoten zusammenhängen.
 
     Args:
         gitter: Das Voxelgitter.
         materiell: Elementmaske, Form (nel,): was als Material gilt (fest oder binarisiert).
-        gesperrte_dofs: Die gesperrten Freiheitsgrade des Lagers.
+        gesperrte_dofs: Die gestützten Freiheitsgrade (Lager und Federn).
+        belastete_knoten: Knoten, an denen eine Last angreift (ohne Volumenlast). Ein Teil, das
+            nicht alle Starrkörperbewegungen sperrt, bleibt nur, wenn es einen davon berührt;
+            ohne Angabe gilt keiner als belastet.
 
     Returns:
         Elementmaske, Form (nel,): Teilmenge von `materiell`. Ohne Material am Lager ist sie leer.
@@ -51,9 +74,97 @@ def tragende_elemente(gitter, materiell: np.ndarray, gesperrte_dofs: np.ndarray)
     lagerknoten = np.zeros(gitter.nknoten, dtype=bool)
     lagerknoten[np.unique(np.asarray(gesperrte_dofs, dtype=np.int64) // 3)] = True
     am_lager = lagerknoten[gitter.elementknoten()].any(axis=1) & maske
-    gestuetzt = np.unique(etiketten[am_lager])
-    gestuetzt = gestuetzt[gestuetzt > 0]
-    return maske & np.isin(etiketten, gestuetzt)
+    kandidaten = np.unique(etiketten[am_lager])
+    kandidaten = kandidaten[kandidaten > 0]
+    if kandidaten.size == 0:
+        return np.zeros(gitter.nel, dtype=bool)
+
+    stuetz = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64))
+    stuetz_knoten = stuetz // 3
+    koordinaten = gitter.knotenkoordinaten()
+    elementknoten = gitter.elementknoten()
+    belastet = np.zeros(gitter.nknoten, dtype=bool)
+    if belastete_knoten is not None:
+        belastet[np.asarray(belastete_knoten, dtype=np.int64).ravel()] = True
+    behalten = []
+    for nummer in kandidaten:
+        knoten_des_teils = elementknoten[etiketten == nummer]
+        if _haelt_alle_bewegungen(knoten_des_teils, stuetz, stuetz_knoten, koordinaten):
+            behalten.append(nummer)
+        elif belastet[knoten_des_teils.ravel()].any():
+            behalten.append(nummer)  # labil, aber belastet: wie bisher in der Rechnung
+    return maske & np.isin(etiketten, behalten)
+
+
+RANG_TOLERANZ = 1e-6
+"""Kleinster Singulärwert gegen den größten, ab dem eine Starrkörperbewegung als gesperrt gilt.
+
+Auf einer Geraden liegende Lagerknoten ergeben rechnerisch null (bis auf Rundung, 1e-16); 1e-6
+trennt das von einem Lager, das nur knapp nicht auf einer Geraden liegt und noch festhält.
+"""
+
+
+def _haelt_alle_bewegungen(
+    knoten_des_teils: np.ndarray,
+    stuetz_dofs: np.ndarray,
+    stuetz_knoten: np.ndarray,
+    koordinaten: np.ndarray,
+) -> bool:
+    """Sperren die gestützten Freiheitsgrade eines Teils alle sechs Starrkörperbewegungen?
+
+    Jede gestützte Richtung eines Knotens im Teil ist eine Zeile `(e_c, (r x e_c))` für die drei
+    Verschiebungen und drei Drehungen; das Teil ist festgehalten, wenn diese Zeilen den Rang 6
+    haben. Eine Feder zählt wie ein Lager (es kommt auf die **Richtungen** an, nicht auf ihre
+    Steifigkeit). Ein einzelner Knoten, eine Gerade von Knoten oder eine einzige Richtung ergeben
+    weniger: Das Teil ist ein Gelenk, ein Scharnier oder gleitet.
+
+    Args:
+        knoten_des_teils: Die Elementknoten (m, 8) der Elemente des Teils.
+        stuetz_dofs: Alle gestützten Freiheitsgrade der Aufgabe (sortiert, eindeutig).
+        stuetz_knoten: Dazu die Knoten (`dof // 3`).
+        koordinaten: Die Knotenkoordinaten des Gitters (nknoten, 3).
+    """
+    knoten = np.unique(knoten_des_teils.ravel())
+    im_teil = np.isin(stuetz_knoten, knoten)
+    if not np.any(im_teil):
+        return False
+    dofs = stuetz_dofs[im_teil]
+    ort = koordinaten[dofs // 3]
+    richtung = dofs % 3
+    # Auf den Schwerpunkt der gestützten Knoten bezogen und auf die Ausdehnung normiert, damit
+    # Verschiebungen und Drehungen gleich gewichtet sind.
+    ort = ort - ort.mean(axis=0)
+    ausdehnung = float(np.abs(ort).max())
+    if ausdehnung > 0.0:
+        ort = ort / ausdehnung
+    zeilen = np.zeros((dofs.size, 6), dtype=np.float64)
+    zeilen[np.arange(dofs.size), richtung] = 1.0
+    # Drehung um x: u = (0, -z, y); um y: u = (z, 0, -x); um z: u = (-y, x, 0)
+    x, y, z = ort[:, 0], ort[:, 1], ort[:, 2]
+    drehung = np.stack(
+        [
+            np.stack([np.zeros_like(x), -z, y], axis=1),
+            np.stack([z, np.zeros_like(x), -x], axis=1),
+            np.stack([-y, x, np.zeros_like(x)], axis=1),
+        ],
+        axis=1,
+    )  # (n, 3 Drehungen, 3 Komponenten)
+    zeilen[:, 3:] = drehung[np.arange(dofs.size), :, richtung]
+    singulaer = np.linalg.svd(zeilen, compute_uv=False)
+    return bool(singulaer.size == 6 and singulaer[5] > RANG_TOLERANZ * singulaer[0])
+
+
+def belastete_knoten_der_aufgabe(aufgabe) -> np.ndarray:
+    """Die Knoten, an denen in irgendeinem Lastfall eine Last angreift (ohne Volumenlast).
+
+    Das sind die Lasten der Auswahlen (`Lastfall.last_an_auswahlen`), dieselben, auf die
+    `kraefte_auf_losem_material` achtet.
+    """
+    knoten = [
+        np.flatnonzero(np.asarray(lastfall.last_an_auswahlen)) // 3
+        for lastfall in aufgabe.lastfaelle
+    ]
+    return np.unique(np.concatenate(knoten)) if knoten else np.empty(0, dtype=np.int64)
 
 
 def kraefte_auf_losem_material(

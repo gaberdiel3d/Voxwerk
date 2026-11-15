@@ -206,6 +206,23 @@ class DirekterLoeser:
         return int(self._zerlegung.nnz) * 12 + 2 * (n + 1) * 4 + 2 * n * 4
 
 
+STAGNATIONSFENSTER = 50
+"""So viele Iterationen darf das beste Residuum des AMG-CG stehen bleiben, bevor er aufgibt.
+
+Gemessen an einem schlecht gestellten System (halb optimiertes Bauteil, `x_achse_lastarten`, 60.984
+Elemente, 203.205 Freiheitsgrade): Das Residuum fiel in 30 Iterationen von 11 auf 2e-3 und stieg
+danach stetig (7e-3 bei 110, 2e-1 bei 270, 2 bei 400) -- 2000 Iterationen kosteten 337 s und endeten
+bei 9,5e11. Ein gesunder AMG-CG unterbietet sein bestes Residuum in kurzen Abständen; 50 Iterationen
+ohne neues Bestes (oder ein Viertel der bisherigen, wenn das mehr ist) sind kein Warten mehr.
+Die Zahl ist eine interne Programmkonstante (wie `MEHRGITTER_DECKEL`); Begründung hier und im
+Arbeitsstand vom 15.11.2026.
+"""
+
+
+class _Aussichtslos(Exception):  # noqa: N818 -- kein Fehler, sondern ein Abbruchsignal
+    """Der Rückruf des AMG-CG bricht damit die Iteration ab (siehe `STAGNATIONSFENSTER`)."""
+
+
 class AmgLoeser:
     """CG mit algebraischem Mehrgitter (pyamg, smoothed aggregation).
 
@@ -315,16 +332,49 @@ class AmgLoeser:
                 )
         verlauf: list[float] = []
         if self.neu_gebaut:
-            u = np.asarray(
-                self._hierarchie.solve(
-                    b,
-                    x0=x0,
-                    tol=self._toleranz,
-                    accel="cg",
-                    residuals=verlauf,
-                    maxiter=self._maxit,
+            bestes = {"wert": np.inf, "stelle": 0, "x": x0}
+
+            def beobachte(x: np.ndarray) -> None:
+                """Gibt auf, wenn das beste Residuum lange nicht mehr unterboten wurde."""
+                bestes["x"] = x
+                if not verlauf:
+                    return
+                n = len(verlauf)
+                if verlauf[-1] < bestes["wert"]:
+                    bestes["wert"], bestes["stelle"] = verlauf[-1], n
+                elif n - bestes["stelle"] >= max(STAGNATIONSFENSTER, n // 4):
+                    raise _Aussichtslos
+
+            try:
+                u = np.asarray(
+                    self._hierarchie.solve(
+                        b,
+                        x0=x0,
+                        tol=self._toleranz,
+                        accel="cg",
+                        residuals=verlauf,
+                        maxiter=self._maxit,
+                        callback=beobachte,
+                    )
                 )
-            )
+            except _Aussichtslos:
+                self.iterationen = max(len(verlauf) - 1, 0)
+                letzte = bestes["x"]
+                norm_b = float(np.linalg.norm(b))
+                self.residuum = (
+                    float(np.linalg.norm(self._matrix @ np.asarray(letzte) - b) / norm_b)
+                    if letzte is not None and norm_b > 0.0
+                    else None
+                )
+                raise RuntimeError(
+                    f"Der AMG-Löser ist nach {self.iterationen} Iterationen nicht mehr "
+                    f"vorangekommen: Das beste Residuum {bestes['wert']:.3e} (bei Iteration "
+                    f"{bestes['stelle']}) wurde seit mehr als {STAGNATIONSFENSTER} Iterationen "
+                    "nicht unterboten, die Lösung wird nicht zurückgegeben. "
+                    "Häufige Ursachen: freischwebende Materialinseln oder Gelenke ohne "
+                    "Anbindung an ein Lager (das System ist dann praktisch singulär), oder ein "
+                    "E_min, das zu klein für die Kondition der Aufgabe ist."
+                ) from None
         else:
             # **Eine gehaltene Hierarchie loest nicht, sie konditioniert
             # vor.** `hierarchie.solve(b)` loest `A x = b` mit dem `A`, aus
