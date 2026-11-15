@@ -10216,3 +10216,24 @@ trennt sie nicht. Das ist der nächste Schritt, bevor etwas geändert wird (Rege
 
 **Beobachtung (nicht gemessen, nur gesehen):** Die Festigkeitsprüfung am Ergebnis rechnet drei Materialwerte (niedrig,
 mittel, hoch); bei isotropen Profilen sind sie gleich (keine Streuung), die drei Rechnungen sind dort dieselbe.
+
+### Stufe 4, Nachtrag: wo die Zeit im Nachweis am Netz liegt (15.11.2026, gemessen)
+
+`nachweis_am_netz` an `ergebnis.stl` des isotropen Laufs (143.699 Tetraeder, 643.674 Freiheitsgrade), Zeit je Schritt
+(Wanduhr, Skript im Scratchpad, am Programm nichts geändert):
+
+| Schritt | Zeit | Anteil |
+|---|---|---|
+| **fTetWild vernetzen** | **367 s** | **71 %** |
+| Zusammenbau der Steifigkeitsmatrix (`steifigkeitsmatrix`) | 65 s | 13 % |
+| Lösen (AMG-Aufbau 15 s + CG 63 s, 98 Iterationen) | 78 s | 15 % |
+| Spannungen, Glättung, Rest | 6 s | 1 % |
+| **Gesamt** | **519 s** | |
+
+Der Lauf macht das **zweimal** (Nachweis am optimierten Teil und „Spannung am Original“), also rund 740 s Vernetzung
+von rund 1050 s Laufzeit.
+
+**fTetWild nutzt kaum Kerne:** CPU-Zeit zu Wanduhr 1,21 bei 12 logischen Kernen (gemessen mit Kante 5 mm).
+**Die Vernetzungszeit hängt kaum an der Elementzahl:** Kante 5 mm gibt 25.975 Tetraeder und braucht 281 s; Kante 2 mm
+gibt 143.699 und braucht 367 s. Die Haut (26.274 Dreiecke, mittlere Kante 2,6 mm) ist nicht groß.
+Vermutung (nicht gemessen): feste Kosten der Vorverarbeitung und der Optimierung (`optimize`, 80 Iterationen).
