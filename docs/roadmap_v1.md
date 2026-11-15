@@ -42,7 +42,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 - ~~Projekt zeigt das letzte Ergebnis beim Öffnen~~ erledigt 09.11.2026.
 - ~~Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten~~ erledigt 09.11.2026.
 - ~~Druckausrichtung: Stützbedarf bei Support aus~~ erledigt 09.11.2026 (zählt nicht mehr).
-- **Eine Last auf mehrere Flächen oder Bohrungen zugleich** (Nutzer, 12.11.2026): Wer etwas anschraubt oder auflegt, belastet mehrere Flächen, und die Last verteilt sich darauf. Heute hat eine Kraft genau eine Auswahl. Entwurf und Verteilungsregel (nach Fläche oder gleiche Anteile) warten auf die Antwort des Nutzers.
+- ~~**Eine Last auf mehrere Flächen oder Bohrungen zugleich**~~ erledigt 12.11.2026 (Nutzer: statisch nach Fläche verteilt, Knopf "Kraft mehrfach"; die starre Kopplung ist v2).
 - **Mehrere Lastfälle sind der Normalfall** (Nutzer, 12.11.2026): Die Beispiele haben einen Lastfall, echte Aufgaben mehrere. Das macht das Teilen von Matrix und Faktorisierung über die Lastfälle (Festigkeitsprüfung, Spannungsbild, Kurzrechnung, Nachweis am Netz; siehe Prüfung des Kimi-Funds, 12.11.2026) wichtiger, als die Messung an Test 1 vermuten lässt.
 - Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm: nicht reproduzierbar; dabei ein anderer, reproduzierbarer Fehler gefunden und behoben (09.11.2026, Vergröberung öffnete das Netz).
 
