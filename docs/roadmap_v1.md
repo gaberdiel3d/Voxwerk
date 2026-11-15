@@ -43,7 +43,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 - ~~Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten~~ erledigt 09.11.2026.
 - ~~Druckausrichtung: Stützbedarf bei Support aus~~ erledigt 09.11.2026 (zählt nicht mehr).
 - ~~**Eine Last auf mehrere Flächen oder Bohrungen zugleich**~~ erledigt 12.11.2026 (Nutzer: statisch nach Fläche verteilt, Knopf "Kraft mehrfach"; die starre Kopplung ist v2).
-- **Mehrere Lastfälle sind der Normalfall** (Nutzer, 12.11.2026): Die Beispiele haben einen Lastfall, echte Aufgaben mehrere. Das macht das Teilen von Matrix und Faktorisierung über die Lastfälle (Festigkeitsprüfung, Spannungsbild, Kurzrechnung, Nachweis am Netz; siehe Prüfung des Kimi-Funds, 12.11.2026) wichtiger, als die Messung an Test 1 vermuten lässt.
+- ~~**Mehrere Lastfälle sind der Normalfall**~~ geprüft 15.11.2026: Das Teilen von Matrix und Faktorisierung über die Lastfälle ist überall schon gebaut (`loese_mehrere`, `loese_tetraeder_mehrere`, Nachrechnung mit einer Faktorisierung, `_zustand` einmal je Auswertung); im Profil von `x_achse_lastarten` (60 Iterationen) gibt es keine Faktorisierung je Lastfall. Nichts mehr zu holen.
 - Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm: nicht reproduzierbar; dabei ein anderer, reproduzierbarer Fehler gefunden und behoben (09.11.2026, Vergröberung öffnete das Netz).
 
 ## 4a. Projektdatei wie eine 3MF und Bibliotheken (Wunsch des Nutzers, 08.11.2026)
