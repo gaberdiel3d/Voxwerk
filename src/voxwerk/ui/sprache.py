@@ -766,6 +766,31 @@ KATALOG: dict[str, str] = {
         "A STEP export saved there is deleted as well."
     ),
     "Gelöscht": "Deleted",
+    (
+        "Fläche im Bauteil anklicken. Gedreht wird mit der rechten Maustaste, "
+        "verschoben mit dem gedrückten Mausrad."
+    ): (
+        "Click a face of the part. Rotate with the right mouse button, pan with the pressed wheel."
+    ),
+    "Tasten und Maus in der 3D-Ansicht": "Keys and mouse in the 3D view",
+    "Taste drücken, auch zwei zugleich (zum Beispiel Strg+L). Leer lassen: keine Taste.": (
+        "Press a key, or two at once (for example Ctrl+L). Leave empty for no key."
+    ),
+    "Auf die Vorgaben zurücksetzen": "Reset to defaults",
+    "Ansicht von vorn": "View from the front",
+    "Ansicht von oben": "View from the top",
+    "Ansicht von rechts": "View from the right",
+    "Bauteil ins Bild (Home)": "Fit part to view (home)",
+    "Kraft anlegen": "Create force",
+    "Lager anlegen": "Create support",
+    "Geschützten Bereich anlegen": "Create protected region",
+    "Bauteil verschieben": "Pan part",
+    "Bauteil drehen": "Rotate part",
+    "nichts": "nothing",
+    "Mausrad drücken und ziehen": "Press wheel and drag",
+    "Mausrad doppelklicken": "Double-click wheel",
+    "Rechte Taste drücken und ziehen": "Press right button and drag",
+    "Rechte Taste doppelklicken": "Double-click right button",
     "Dieses Projekt ist schon in einem anderen Fenster geöffnet. Es wurde nach vorn geholt.": (
         "This project is already open in another window. It has been brought to the front."
     ),

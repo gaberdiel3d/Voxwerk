@@ -15,9 +15,10 @@ Ablage von Qt, nicht in der Datei des Projekts.
 
 from __future__ import annotations
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui import einheiten as eh
+from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
 from voxwerk.ui.sprache import NAMEN, SPRACHEN, sprache, uebersetze
 
@@ -38,7 +39,13 @@ class EinstellungenDialog(QtWidgets.QDialog):
     -- so bleibt ein Abbruch folgenlos.
     """
 
-    def __init__(self, eltern=None, einheiten: eh.Einheitenwahl = eh.METRISCH) -> None:
+    def __init__(
+        self,
+        eltern=None,
+        einheiten: eh.Einheitenwahl = eh.METRISCH,
+        kuerzel: dict[str, str] | None = None,
+        maus: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(eltern)
         self.setWindowTitle(uebersetze("Einstellungen"))
 
@@ -46,8 +53,8 @@ class EinstellungenDialog(QtWidgets.QDialog):
         maske = QtWidgets.QFormLayout()
 
         self._sprache = QtWidgets.QComboBox()
-        for kuerzel in SPRACHEN:
-            self._sprache.addItem(NAMEN[kuerzel], kuerzel)
+        for code in SPRACHEN:
+            self._sprache.addItem(NAMEN[code], code)
         self._sprache.setCurrentIndex(self._sprache.findData(sprache()))
         self._sprache.setToolTip(
             uebersetze(
@@ -89,6 +96,7 @@ class EinstellungenDialog(QtWidgets.QDialog):
             maske.addRow(uebersetze(name), auswahl)
 
         anordnung.addLayout(maske)
+        anordnung.addWidget(self._baue_bedienung(kuerzel, maus))
 
         hinweis = QtWidgets.QLabel(
             uebersetze("Die Einstellungen gelten für jedes Projekt, nicht nur für dieses.")
@@ -107,6 +115,81 @@ class EinstellungenDialog(QtWidgets.QDialog):
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
+        self._pruefe_kuerzel()
+
+    def _baue_bedienung(
+        self, kuerzel: dict[str, str] | None, maus: dict[str, str] | None
+    ) -> QtWidgets.QGroupBox:
+        """Tasten und Maus der 3D-Ansicht: je Aktion ein Feld, je Mausplatz eine Auswahl."""
+        gruppe = QtWidgets.QGroupBox(uebersetze("Tasten und Maus in der 3D-Ansicht"))
+        spalte = QtWidgets.QVBoxLayout(gruppe)
+        maske = QtWidgets.QFormLayout()
+        belegung = kuerzel if kuerzel is not None else tk.standardbelegung()
+        self._kuerzelfelder: dict[str, QtWidgets.QKeySequenceEdit] = {}
+        for aktion in tk.AKTIONEN:
+            feld = QtWidgets.QKeySequenceEdit(QtGui.QKeySequence(belegung.get(aktion.kennung, "")))
+            # Eine Taste oder eine Kombination (Strg+L), keine Abfolge hintereinander.
+            feld.setMaximumSequenceLength(1)
+            feld.setClearButtonEnabled(True)
+            feld.setToolTip(
+                uebersetze(
+                    "Taste drücken, auch zwei zugleich (zum Beispiel Strg+L). "
+                    "Leer lassen: keine Taste."
+                )
+            )
+            feld.keySequenceChanged.connect(self._pruefe_kuerzel)
+            self._kuerzelfelder[aktion.kennung] = feld
+            maske.addRow(uebersetze(aktion.beschriftung), feld)
+
+        mausbelegung = maus if maus is not None else tk.mausbelegung_standard()
+        self._mausfelder: dict[str, QtWidgets.QComboBox] = {}
+        for platz in tk.MAUSPLAETZE:
+            auswahl = QtWidgets.QComboBox()
+            for kennung in platz.erlaubt:
+                auswahl.addItem(uebersetze(tk.MAUS_AKTIONEN[kennung]), kennung)
+            auswahl.setCurrentIndex(max(0, auswahl.findData(mausbelegung.get(platz.kennung))))
+            self._mausfelder[platz.kennung] = auswahl
+            maske.addRow(uebersetze(platz.beschriftung), auswahl)
+        spalte.addLayout(maske)
+
+        self._kuerzelhinweis = QtWidgets.QLabel()
+        self._kuerzelhinweis.setWordWrap(True)
+        self._kuerzelhinweis.setStyleSheet("QLabel { color: #b00020; }")
+        spalte.addWidget(self._kuerzelhinweis)
+
+        zuruecksetzen = QtWidgets.QPushButton(uebersetze("Auf die Vorgaben zurücksetzen"))
+        zuruecksetzen.clicked.connect(self._kuerzel_zuruecksetzen)
+        spalte.addWidget(zuruecksetzen, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
+        return gruppe
+
+    def _pruefe_kuerzel(self, *_args) -> None:
+        """Doppelt belegte Tasten melden und OK sperren (ein Abbruch bleibt möglich)."""
+        try:
+            tk.pruefe(self.gewaehlte_kuerzel())
+            hinweis = ""
+        except ValueError as fehler:
+            hinweis = str(fehler)
+        self._kuerzelhinweis.setText(hinweis)
+        knoepfe = self.findChild(QtWidgets.QDialogButtonBox)
+        if knoepfe is not None:
+            knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setEnabled(not hinweis)
+
+    def _kuerzel_zuruecksetzen(self) -> None:
+        for kennung, taste in tk.standardbelegung().items():
+            self._kuerzelfelder[kennung].setKeySequence(QtGui.QKeySequence(taste))
+        for kennung, aktion in tk.mausbelegung_standard().items():
+            feld = self._mausfelder[kennung]
+            feld.setCurrentIndex(feld.findData(aktion))
+
+    def gewaehlte_kuerzel(self) -> dict[str, str]:
+        """Aktion -> Taste im Qt-Textformat (portabel, also unabhängig von der Sprache)."""
+        return {
+            k: f.keySequence().toString(QtGui.QKeySequence.SequenceFormat.PortableText)
+            for k, f in self._kuerzelfelder.items()
+        }
+
+    def gewaehlte_maus(self) -> dict[str, str]:
+        return {k: str(f.currentData()) for k, f in self._mausfelder.items()}
 
     def gewaehlte_sprache(self) -> str:
         return str(self._sprache.currentData())

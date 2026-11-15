@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 import shutil
+import weakref
 from pathlib import Path
 
 import numpy as np
@@ -71,6 +72,7 @@ from voxwerk.report.bericht import als_html
 from voxwerk.ressourcen import NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
 from voxwerk.ui import einheiten as eh
+from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
 from voxwerk.ui.eingabe import (
     groesste_voxelgroesse_mm,
@@ -876,6 +878,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         from voxwerk.ui.qt.kamera import setze_markierstil
 
         self._kamerastil = setze_markierstil(self.ansicht)
+        # **Maus und Tasten der Ansicht** (Wunsch des Nutzers 15.11.2026): belegbar in den
+        # Einstellungen, gemerkt in der Qt-Ablage. Siehe `ui/tastenkuerzel.py`.
+        # Schwach, damit Fenster und Stil keinen Kreis bilden (siehe `kamera._schwach`).
+        fenster_ref = weakref.ref(self)
+
+        def _doppelklick(aktion: str) -> None:
+            fenster = fenster_ref()
+            if fenster is not None:
+                fenster._kamera_aktion(aktion)
+
+        self._kamerastil.bei_doppelklick = _doppelklick
+        self._kamerastil.belegung = tk.maus_aus_ablage(
+            {
+                p.kennung: self._einstellungen.value(f"maus/{p.kennung}")
+                for p in tk.MAUSPLAETZE
+                if self._einstellungen.contains(f"maus/{p.kennung}")
+            }
+        )
+        self._kuerzel: dict[str, QtGui.QShortcut] = {}
+        self._kuerzel_anwenden()
 
         # **Die Fläche unter dem Zeiger hervorheben**, aber nicht bei
         # jeder Mausbewegung: Erst wenn der Zeiger kurz stehenbleibt,
@@ -919,7 +941,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.statusBar().showMessage(uebersetze(KRAFT_MEHRERE_HINWEIS))
         else:
             self.statusBar().showMessage(
-                uebersetze("Fläche im Bauteil anklicken. Gedreht wird mit dem Mausrad.")
+                uebersetze(
+                    "Fläche im Bauteil anklicken. Gedreht wird mit der rechten Maustaste, "
+                    "verschoben mit dem gedrückten Mausrad."
+                )
             )
 
     def _markiermodus_symmetrie_mitte(self) -> None:
@@ -1173,7 +1198,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _einstellungen_aendern(self) -> None:
         """Den Einstellungsdialog zeigen und übernehmen, was gewählt wurde."""
-        dialog = EinstellungenDialog(self, self._einheiten)
+        dialog = EinstellungenDialog(
+            self,
+            self._einheiten,
+            kuerzel=self._kuerzel_aus_einstellungen(),
+            maus=self._kamerastil.belegung,
+        )
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
 
@@ -1183,6 +1213,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._trennzeichen_anwenden()
         self._einheiten_umstellen(dialog.gewaehlte_einheiten())
         self._sprache_umstellen(dialog.gewaehlte_sprache())
+        try:
+            self._kuerzel_setzen(dialog.gewaehlte_kuerzel())
+            self._maus_setzen(dialog.gewaehlte_maus())
+        except ValueError as fehler:  # der Dialog sperrt OK schon vorher; das hier ist der Gurt
+            QtWidgets.QMessageBox.warning(self, uebersetze("Einstellungen"), str(fehler))
 
     def _laenge_text(self, mm: float) -> str:
         """Eine Länge (intern mm) in der eingestellten Einheit, mit Einheit."""
@@ -2727,6 +2762,90 @@ class Hauptfenster(QtWidgets.QMainWindow):
             }
         except ValueError:
             return {}
+
+    # ----------------------------------------------------------------- #
+    # Tasten und Maus der Ansicht
+    # ----------------------------------------------------------------- #
+
+    def _kamera_home(self) -> None:
+        """Das ganze Bauteil in die Bildmitte, so groß wie es passt; die Blickrichtung bleibt."""
+        self.ansicht.reset_camera()
+        self.ansicht.render()
+
+    def _ansicht_vorn(self) -> None:
+        self._ansicht_ausrichten("view_xz")
+
+    def _ansicht_oben(self) -> None:
+        self._ansicht_ausrichten("view_xy")
+
+    def _ansicht_rechts(self) -> None:
+        self._ansicht_ausrichten("view_yz")
+
+    def _ansicht_ausrichten(self, name: str) -> None:
+        """Blick entlang einer Achse, danach das ganze Bauteil im Bild."""
+        getattr(self.ansicht, name)()
+        self.ansicht.reset_camera()
+        self.ansicht.render()
+
+    def _kamera_aktion(self, aktion: str) -> None:
+        """Was ein Doppelklick der Maus auslöst (die Aktion kommt aus der Belegung)."""
+        ziel = {
+            "einpassen": self._kamera_home,
+            "ansicht_vorn": self._ansicht_vorn,
+            "ansicht_oben": self._ansicht_oben,
+            "ansicht_rechts": self._ansicht_rechts,
+        }.get(aktion)
+        if ziel is not None:
+            ziel()
+
+    def _kuerzel_aus_einstellungen(self) -> dict[str, str]:
+        """Die gemerkte Tastenbelegung; Fehlendes nimmt die Vorgabe, Leeres bleibt leer."""
+        werte = {
+            a.kennung: self._einstellungen.value(f"tastenkuerzel/{a.kennung}")
+            for a in tk.AKTIONEN
+            if self._einstellungen.contains(f"tastenkuerzel/{a.kennung}")
+        }
+        return tk.aus_ablage(werte)
+
+    def _kuerzel_anwenden(self) -> None:
+        """Legt die Tastenkürzel nach der gemerkten Belegung an (alte werden entfernt)."""
+        belegung = self._kuerzel_aus_einstellungen()
+        try:
+            tk.pruefe(belegung)
+        except ValueError:
+            belegung = tk.standardbelegung()  # eine kaputte Ablage soll das Fenster nicht sperren
+        for alt in self._kuerzel.values():
+            alt.setEnabled(False)
+            alt.setParent(None)
+            alt.deleteLater()
+        self._kuerzel = {}
+        for aktion in tk.AKTIONEN:
+            kuerzel = QtGui.QShortcut(QtGui.QKeySequence(belegung[aktion.kennung].strip()), self)
+            kuerzel.setContext(QtCore.Qt.ShortcutContext.WindowShortcut)
+            kuerzel.activated.connect(getattr(self, aktion.methode))
+            self._kuerzel[aktion.kennung] = kuerzel
+
+    def _kuerzel_setzen(self, belegung: dict[str, str]) -> None:
+        """Übernimmt und merkt eine Tastenbelegung.
+
+        Raises:
+            ValueError: bei doppelt belegter Taste; dann bleibt alles wie es war.
+        """
+        tk.pruefe(belegung)
+        for kennung, taste in belegung.items():
+            self._einstellungen.setValue(f"tastenkuerzel/{kennung}", taste)
+        self._kuerzel_anwenden()
+
+    def _maus_setzen(self, belegung: dict[str, str]) -> None:
+        """Übernimmt und merkt die Mausbelegung.
+
+        Raises:
+            ValueError: bei einer Aktion, die für den Platz nichts bedeutet.
+        """
+        tk.pruefe_maus(belegung)
+        for kennung, aktion in belegung.items():
+            self._einstellungen.setValue(f"maus/{kennung}", aktion)
+        self._kamerastil.belegung = {**tk.mausbelegung_standard(), **belegung}
 
     def _kamera_einpassen(self) -> None:
         """Passt die Kamera auf die jetzige Fenstergroesse ein."""

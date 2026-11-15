@@ -364,6 +364,16 @@ class TestDieAllgemeinenEinstellungen:
 
                 return METRISCH
 
+            def gewaehlte_kuerzel(self):
+                from voxwerk.ui.tastenkuerzel import standardbelegung
+
+                return standardbelegung()
+
+            def gewaehlte_maus(self):
+                from voxwerk.ui.tastenkuerzel import mausbelegung_standard
+
+                return mausbelegung_standard()
+
         monkeypatch.setattr(fenster_modul, "EinstellungenDialog", Antwort)
         fenster._einstellungen_aendern()
 
