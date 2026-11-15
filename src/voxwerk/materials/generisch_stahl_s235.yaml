@@ -1,0 +1,13 @@
+typ: isotrop
+name: Baustahl S235
+E_MPa: 210000
+nu: 0.3
+streckgrenze_MPa: 235
+dichte_t_mm3: 7.85e-09
+sicherheitsfaktor: 1.5
+datenqualitaet: 1
+probenprofil: 'Richtwerte für Baustahl S235 (Normwerte der Streckgrenze, E = 210 GPa, nu = 0,3, Dichte
+  7,85 g/cm^3). Nicht am eigenen Werkstoff gemessen; der Sicherheitsfaktor 1,5 ist eine Annahme, keine
+  Vorschrift. Entwurfsrechnung, kein Festigkeitsnachweis.'
+hersteller: Generisch
+klasse: Stahl

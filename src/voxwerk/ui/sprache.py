@@ -370,6 +370,15 @@ KATALOG: dict[str, str] = {
     ),
     "Bauteil wird voxelisiert ...": "Voxelising the part ...",
     "Bauteillage": "Part orientation",
+    "Modus": "Mode",
+    "FDM-Druck": "FDM printing",
+    "Isotrop (kein Druckverfahren)": "Isotropic (no printing process)",
+    "Im isotropen Modus gibt es keine Bauteillage und keine Bettfläche.": (
+        "In isotropic mode there is no part orientation and no print bed."
+    ),
+    "Modus gewechselt. 'Übernehmen' rechnet damit weiter.": (
+        "Mode changed. 'Apply' continues with it."
+    ),
     "Bericht": "Report",
     "Betrag": "Magnitude",
     (

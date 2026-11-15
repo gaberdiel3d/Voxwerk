@@ -1,0 +1,41 @@
+version: 2
+modus: isotrop
+# Dasselbe Teil wie test1_kragarm.yaml, aber im isotropen Modus: ein Metallteil (Baustahl S235),
+# kein Druckverfahren. Es gibt keinen Abschnitt 'druck', keine Bauteillage und keine Mindestdicke.
+# Lager, Kraft und geschuetzte Zonen sind dieselben (CAD-Koordinaten, die Lage bleibt wie gezeichnet).
+#
+# ANGENOMMEN, weil nicht angegeben: der Betrag der Kraft, hier 100 N, und der Werkstoff.
+bauraum:
+  datei: Test 1.step
+material: generisch_stahl_s235
+voxelgroesse_mm: 2.0
+ziel:
+  gewichtsreduktion: {prozent: 60}
+lager:
+  - name: schraubenloch_unten
+    auswahl:
+      zylinder: {mittelpunkt_mm: [10, 12.5, 15], achse: [0, 1, 0], radius_mm: 2.5, laenge_mm: 25}
+  - name: schraubenloch_oben
+    auswahl:
+      zylinder: {mittelpunkt_mm: [10, 12.5, 60], achse: [0, 1, 0], radius_mm: 2.5, laenge_mm: 25}
+kraefte:
+  - name: last_am_grossen_loch
+    lastfall: 1
+    auswahl:
+      zylinder: {mittelpunkt_mm: [135, 12.5, 60], achse: [0, 1, 0], radius_mm: 7.5, laenge_mm: 25}
+    kraft_N: [0, 0, -100]
+    moment_Nmm: [0, 0, 0]
+geschuetzt:
+  # Die Wandungen um alle drei Loecher. Ohne sie frisst der Optimierer die
+  # Augen auf, denn Material neben einem Loch tut fuer die Nachgiebigkeit
+  # weniger als Material im Lastpfad.
+  - name: wandung_schraubenloch_unten
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [10, 12.5, 15], achse: [0, 1, 0], innen_radius_mm: 2.5, aussen_radius_mm: 5.5, laenge_mm: 25}
+  - name: wandung_schraubenloch_oben
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [10, 12.5, 60], achse: [0, 1, 0], innen_radius_mm: 2.5, aussen_radius_mm: 5.5, laenge_mm: 25}
+  - name: wandung_grosses_loch
+    auswahl:
+      hohlzylinder: {mittelpunkt_mm: [135, 12.5, 60], achse: [0, 1, 0], innen_radius_mm: 7.5, aussen_radius_mm: 10.5, laenge_mm: 25}
+experte: {}

@@ -28,6 +28,7 @@ from voxwerk.ui import einheiten as eh
 from voxwerk.ui.materialwerte import (
     DATENBLATT_FELDER,
     DATENQUALITAET,
+    DICHTE_G_CM3,
     EXPERTENFELDER,
     FELDER,
     datenblattwerte_aus_profil,
@@ -396,5 +397,92 @@ class MaterialDialog(QtWidgets.QDialog):
             )
         except (KeyError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, "Material", str(fehler))
+            return
+        self.accept()
+
+
+class IsotropMaterialDialog(QtWidgets.QDialog):
+    """Die Werte eines **isotropen** Werkstoffs ändern (isotroper Modus, 15.11.2026).
+
+    Fünf Zahlen statt fünfzehn: Elastizitätsmodul, Querkontraktion, Streckgrenze, Dichte und
+    Sicherheitsfaktor. Das neue Profil entsteht über dieselbe Prüfung wie beim Lesen einer Datei
+    (`profil_aus_daten`, `typ: isotrop`); der Dialog entscheidet nichts. Wie `MaterialDialog`
+    arbeitet er auf einer Kopie: `profil` trägt nach dem Annehmen das neue Profil.
+    """
+
+    def __init__(
+        self, profil: Werkstoffprofil, eltern=None, einheiten: eh.Einheitenwahl = eh.METRISCH
+    ) -> None:
+        super().__init__(eltern)
+        if not profil.ist_isotrop:
+            raise ValueError("Der Dialog gilt nur für isotrope Profile.")
+        self.setWindowTitle(f"{uebersetze('Material')}: {profil.name}")
+        self._vorlage = profil
+        self.profil = profil
+        anordnung = QtWidgets.QVBoxLayout(self)
+        anordnung.addWidget(QtWidgets.QLabel(f"<b>{profil.name}</b>"))
+        maske = QtWidgets.QFormLayout()
+        self._felder: dict[str, QtWidgets.QDoubleSpinBox] = {}
+        werte = {
+            "E_MPa": profil.steifigkeit.E1_MPa,
+            "nu": profil.steifigkeit.nu12,
+            "streckgrenze_MPa": float(profil.streckgrenze_MPa),
+            "dichte_g_cm3": profil.dichte_t_mm3 * DICHTE_G_CM3,
+            "sicherheitsfaktor": profil.sicherheitsfaktor,
+        }
+        for schluessel, name, einheit, stellen, klein, gross in (
+            ("E_MPa", "Elastizitätsmodul E", " MPa", 0, 1.0, 1.0e6),
+            ("nu", "Querkontraktion nu", "", 3, -0.99, 0.499),
+            ("streckgrenze_MPa", "Streckgrenze Re", " MPa", 1, 1.0, 5000.0),
+            ("dichte_g_cm3", "Dichte", " g/cm³", 3, 0.01, 30.0),
+            ("sicherheitsfaktor", "Sicherheitsfaktor", "", 2, 1.0, 20.0),
+        ):
+            kasten = QtWidgets.QDoubleSpinBox()
+            kasten.setSuffix(einheit)
+            kasten.setDecimals(stellen)
+            kasten.setKeyboardTracking(False)
+            # Erst die Spanne, dann der Wert; die Spanne umfasst, was in der Datei steht.
+            wert = werte[schluessel]
+            kasten.setRange(min(klein, wert), max(gross, wert))
+            kasten.setValue(wert)
+            self._felder[schluessel] = kasten
+            maske.addRow(uebersetze(name), kasten)
+        anordnung.addLayout(maske)
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        knoepfe.accepted.connect(self._annehmen)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+
+    def werte(self) -> dict[str, float]:
+        """Die Zahlen, wie sie im Dialog stehen (Dichte in g/cm³)."""
+        return {k: float(f.value()) for k, f in self._felder.items()}
+
+    def _annehmen(self) -> None:
+        from voxwerk.config.material import profil_aus_daten
+
+        w = self.werte()
+        v = self._vorlage
+        try:
+            self.profil = profil_aus_daten(
+                {
+                    "typ": "isotrop",
+                    "name": v.name,
+                    "E_MPa": w["E_MPa"],
+                    "nu": w["nu"],
+                    "streckgrenze_MPa": w["streckgrenze_MPa"],
+                    "dichte_t_mm3": w["dichte_g_cm3"] / DICHTE_G_CM3,
+                    "sicherheitsfaktor": w["sicherheitsfaktor"],
+                    "datenqualitaet": v.datenqualitaet,
+                    "probenprofil": v.probenprofil,
+                    "hersteller": v.hersteller,
+                    "klasse": v.klasse,
+                },
+                "dem Material im Dialog",
+            )
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Material"), str(fehler))
             return
         self.accept()

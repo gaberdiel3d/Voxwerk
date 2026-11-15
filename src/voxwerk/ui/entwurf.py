@@ -38,12 +38,13 @@ in ihren Feldern, und der Nutzer sieht sie, bevor er rechnet.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from voxwerk.config.lesen import Bettflaeche, Konfiguration, ZielAngabe
+from voxwerk.config.lesen import MODELLLAGE, MODI, Bettflaeche, Konfiguration, ZielAngabe
 from voxwerk.config.material import finde_profil_in_quellen, profilnamen_aus_quellen
 from voxwerk.core.problem import VOXELTEILER, DruckerVorgaben
 from voxwerk.optimize.speichergrenze import groesste_elementzahl, schaetze_speicher
@@ -96,6 +97,7 @@ def entwurf_aus_modell(
     drucker: DruckerVorgaben = VORGABE_DRUCKER,
     werkstoff: str | None = None,
     verfuegbar_gb: float | None = None,
+    modus: str = "fdm",
 ) -> Konfiguration:
     """Baut aus einem STEP oder STL eine Konfiguration **ohne** Lasten.
 
@@ -112,6 +114,8 @@ def entwurf_aus_modell(
         verfuegbar_gb: Der freie Speicher in GB (die Oberflaeche liest ihn). Mit Angabe startet
             die Voxelkante nie so fein, dass die Optimierung nicht hineinpasst, siehe
             `voxelgroesse_fuer`; ohne Angabe gilt nur die Empfehlung.
+        modus: `fdm` (Voreinstellung) oder `isotrop` (Nicht-FDM-Modus: kein Druckverfahren,
+            `version` 2, die Druckwerte entfallen, nur ein isotropes Profil gilt).
 
     Returns:
         Eine Konfiguration mit leerem `lager` und `kraefte`. Sie laesst
@@ -131,15 +135,10 @@ def entwurf_aus_modell(
             f"'{pfad.name}' ist weder STEP noch STL. Lesbar sind: {', '.join(MODELLENDUNGEN)}."
         )
 
-    namen = profilnamen_aus_quellen(quellen)
-    if not namen:
-        raise ValueError(
-            "Es ist kein Werkstoffprofil zu finden. Durchsucht wurden: "
-            + (", ".join(str(q) for q in quellen) or "keine Ordner")
-            + "."
-        )
-    name = werkstoff if werkstoff is not None else namen[0]
-    profil, quelle = finde_profil_in_quellen(name, quellen)
+    if modus not in MODI:
+        raise ValueError(f"Der Modus ist {modus!r}. Möglich sind: {', '.join(MODI)}.")
+    isotrop = modus == "isotrop"
+    name, profil, quelle = _waehle_werkstoff(quellen, isotrop, werkstoff)
 
     if pfad.suffix.lower() == ".stl" and not einheit:
         raise ValueError(
@@ -149,6 +148,28 @@ def entwurf_aus_modell(
         )
 
     unten, oben = _ausmasse(pfad, einheit)
+    if isotrop:
+        voxel = voxelgroesse_isotrop(oben - unten, verfuegbar_gb)
+        return Konfiguration(
+            version=2,
+            modus="isotrop",
+            bauraum_datei=pfad,
+            bauraum_einheit=einheit,
+            drucker=DruckerVorgaben.ohne_druck(voxel),
+            bettflaechen=(),
+            richtung_wahl=MODELLLAGE,
+            material=profil,
+            material_name=name,
+            material_quelle=quelle,
+            voxelgroesse_mm=voxel,
+            ziel=ZielAngabe(einheit="prozent", wert=VORGABE_REDUKTION_PROZENT),
+            lager=(),
+            kraefte=(),
+            geschuetzt=(),
+            experte={},
+            warnungen=(),
+            quelle=None,
+        )
     bett = Bettflaeche(
         name="flach",
         punkt_mm=np.array([unten[0], unten[1], unten[2]], dtype=np.float64),
@@ -185,6 +206,107 @@ def entwurf_aus_modell(
         experte={},
         warnungen=warnungen,
         quelle=None,
+    )
+
+
+def _waehle_werkstoff(quellen, isotrop: bool, werkstoff: str | None):
+    """(Name, Profil, Ordner): das gewünschte oder das erste Profil, das zum Modus passt."""
+    namen = profilnamen_aus_quellen(quellen, isotrop=isotrop)
+    if not namen:
+        art = "isotropes " if isotrop else ""
+        raise ValueError(
+            f"Es ist kein {art}Werkstoffprofil zu finden. Durchsucht wurden: "
+            + (", ".join(str(q) for q in quellen) or "keine Ordner")
+            + "."
+            + (" Ein isotropes Profil trägt 'typ: isotrop'." if isotrop else "")
+        )
+    name = werkstoff if werkstoff is not None else namen[0]
+    profil, quelle = finde_profil_in_quellen(name, quellen)
+    if profil.ist_isotrop != isotrop:
+        raise ValueError(
+            f"Das Profil '{name}' ist "
+            f"{'ein isotropes' if profil.ist_isotrop else 'kein isotropes'} Profil, der Modus "
+            f"ist aber '{'isotrop' if isotrop else 'fdm'}'. Im isotropen Modus "
+            "gelten nur isotrope Profile ('typ: isotrop'), im FDM-Modus nur FDM-Profile."
+        )
+    return name, profil, quelle
+
+
+def voxelgroesse_isotrop(ausdehnung: np.ndarray, verfuegbar_gb: float | None = None) -> float:
+    """Ein Anfangswert für die Voxelkante im isotropen Modus, in mm.
+
+    Ohne Mindestdicke (die gehört zum Drucken) gibt es kein Maß, aus dem die Kante folgt. Es gilt
+    nur die Regel für dünne Teile: Die dünnste Richtung bekommt mindestens
+    `ELEMENTE_UEBER_DIE_DUENNSTE_RICHTUNG` Voxel. Mit Angabe des freien Speichers wird die Kante nie
+    so fein, dass die Schätzung (`optimize/speichergrenze.py`, [A]) für die Quaderzahl der
+    Ausdehnung nicht mehr passt; sie wird dann gröber, nie feiner.
+    """
+    masse = np.asarray(ausdehnung, dtype=np.float64).ravel()
+    if masse.size != 3 or np.any(masse <= 0.0):
+        raise ValueError(f"Die Ausdehnung muss drei positive Zahlen sein: {ausdehnung}.")
+    kante = float(masse.min()) / ELEMENTE_UEBER_DIE_DUENNSTE_RICHTUNG
+    if verfuegbar_gb is None:
+        return kante
+    n_max = groesste_elementzahl(verfuegbar_gb)
+    if n_max <= 0:
+        return kante
+    return max(kante, float(np.cbrt(np.prod(masse) / n_max)))
+
+
+def wechsle_modus(
+    konfiguration: Konfiguration, modus: str, *, quellen, verfuegbar_gb: float | None = None
+) -> Konfiguration:
+    """Führt eine Konfiguration in den anderen Modus über; Lager, Kräfte, Zonen und Ziel bleiben.
+
+    Die Auswahlen stehen im CAD-System und hängen weder an einer Bettfläche noch am Druckverfahren.
+
+    - **fdm nach isotrop:** `version` 2, neutrale Vorgaben (`DruckerVorgaben.ohne_druck`), keine
+      Bettfläche, das erste isotrope Profil. Die Voxelkante bleibt.
+    - **isotrop nach fdm:** die Druckvorgaben des Entwurfs (`VORGABE_DRUCKER`), die Bettfläche
+      „flach“ an der Unterkante des Modells, das erste FDM-Profil. Die Voxelkante bleibt; ob sie
+      zum Mindestdurchmesser passt, sagt der Knappheitshinweis im Fenster.
+
+    Das Material wird **nicht** übernommen (ein Profil gilt nur in seinem Modus); der Nutzer wählt
+    es danach im Fenster.
+
+    Raises:
+        ValueError: bei unbekanntem Modus oder wenn es kein Profil des Zielmodus gibt.
+    """
+    if modus not in MODI:
+        raise ValueError(f"Der Modus ist {modus!r}. Möglich sind: {', '.join(MODI)}.")
+    if modus == konfiguration.modus:
+        return konfiguration
+    name, profil, quelle = _waehle_werkstoff(quellen, modus == "isotrop", None)
+    if modus == "isotrop":
+        return replace(
+            konfiguration,
+            version=2,
+            modus="isotrop",
+            drucker=DruckerVorgaben.ohne_druck(konfiguration.voxelgroesse_mm),
+            bettflaechen=(),
+            richtung_wahl=MODELLLAGE,
+            material=profil,
+            material_name=name,
+            material_quelle=quelle,
+            warnungen=(),
+        )
+    unten, _oben = _ausmasse(konfiguration.bauraum_datei, konfiguration.bauraum_einheit)
+    bett = Bettflaeche(
+        name="flach",
+        punkt_mm=np.array([unten[0], unten[1], unten[2]], dtype=np.float64),
+        normale=np.array([0.0, 0.0, 1.0]),
+    )
+    return replace(
+        konfiguration,
+        version=2,
+        modus="fdm",
+        drucker=VORGABE_DRUCKER,
+        bettflaechen=(bett,),
+        richtung_wahl=bett.name,
+        material=profil,
+        material_name=name,
+        material_quelle=quelle,
+        warnungen=(),
     )
 
 

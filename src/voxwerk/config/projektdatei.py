@@ -97,6 +97,8 @@ class Projektdaten:
     optimierung_name: str | None
     dateien: tuple[str, ...] = field(default_factory=tuple)
     vorschau: bytes | None = None
+    modus: str = "fdm"
+    """`fdm` oder `isotrop`, aus `projekt.yaml` (Version 1 hat das Feld nicht und ist FDM)."""
 
 
 @dataclass(frozen=True)
@@ -405,6 +407,7 @@ def lies_projekt(pfad: Path | str) -> Projektdaten:
             optimierung_name=opt.get("name"),
             dateien=dateien,
             vorschau=vorschau,
+            modus=str((konf or {}).get("modus", "fdm")),
         )
 
 
@@ -515,14 +518,20 @@ def vergleiche_projekt(daten: Projektdaten) -> list[Vergleich]:
             Vergleich(bib.ART_MATERIAL, daten.material_name, GEAENDERT if abw else GLEICH, abw)
         )
 
-    # Maschine und Optimierung
+    # Maschine und Optimierung. Im isotropen Modus gibt es keine Maschine (kein Druckverfahren).
     for art, name, projekt_wert, lesen, vergleichen in (
-        (
-            bib.ART_MASCHINE,
-            daten.maschine_name,
-            daten.maschine,
-            bib.lies_maschine,
-            bib.vergleiche_maschine,
+        *(
+            ()
+            if daten.modus == "isotrop"
+            else (
+                (
+                    bib.ART_MASCHINE,
+                    daten.maschine_name,
+                    daten.maschine,
+                    bib.lies_maschine,
+                    bib.vergleiche_maschine,
+                ),
+            )
         ),
         (
             bib.ART_OPTIMIERUNG,

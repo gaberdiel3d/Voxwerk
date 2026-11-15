@@ -1,0 +1,13 @@
+typ: isotrop
+name: Aluminium 6061-T6
+E_MPa: 68900
+nu: 0.33
+streckgrenze_MPa: 240
+dichte_t_mm3: 2.70e-09
+sicherheitsfaktor: 1.5
+datenqualitaet: 1
+probenprofil: 'Richtwerte für EN AW-6061 T6 (Streckgrenze Rp0,2 mindestens 240 MPa, E = 68,9 GPa, nu = 0,33,
+  Dichte 2,70 g/cm^3). Nicht am eigenen Werkstoff gemessen; der Sicherheitsfaktor 1,5 ist eine Annahme,
+  keine Vorschrift. Entwurfsrechnung, kein Festigkeitsnachweis.'
+hersteller: Generisch
+klasse: Aluminium

@@ -496,3 +496,13 @@ class TestIsotroperLaufOhneFdmWoerter:
         text = re.sub(r"<[^>]+>", " ", bericht).lower()
         for wort in self.VERBOTEN:
             assert wort not in text, wort
+
+
+def test_das_isotrope_beispiel_wird_gelesen() -> None:
+    from voxwerk.config.lesen import mitgelieferte_profile
+
+    pfad = Path(__file__).resolve().parents[1] / "examples" / "isotrop_kragarm.yaml"
+    k = lies_konfiguration(pfad, mitgelieferte_profile())
+    assert k.modus == "isotrop" and k.version == 2
+    assert k.material_name == "generisch_stahl_s235" and k.material.ist_isotrop
+    assert k.bettflaechen == () and len(k.lager) == 2 and len(k.geschuetzt) == 3

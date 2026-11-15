@@ -40,6 +40,7 @@ from voxwerk.config import bibliothek as bib
 from voxwerk.config import projektdatei as pdatei
 from voxwerk.config.lesen import (
     KURZSIMULATION,
+    MODELLLAGE,
     auswahlen_von,
     eigene_profile,
     lies_konfiguration,
@@ -105,7 +106,7 @@ from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, StepWerk
 from voxwerk.ui.qt.markierdialog import MarkierDialog
-from voxwerk.ui.qt.materialdialog import MaterialDialog
+from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.szene import (
     zeichne,
     zeichne_ergebnis,
@@ -514,6 +515,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _baue_optimierung(self) -> Klappbereich:
         bereich = Klappbereich("Optimierung", self._kurz_optimierung, offen=True)
+
+        # **Modus** (isotroper Modus, 15.11.2026): FDM-Druck oder isotrop (Nicht-FDM). Im isotropen
+        # Modus gibt es keine Druckeinstellungen; das Material ist ein isotroper Werkstoff.
+        self._modus = QtWidgets.QComboBox()
+        self._modus.addItem("FDM-Druck", "fdm")
+        self._modus.addItem("Isotrop (kein Druckverfahren)", "isotrop")
+        self._modus.activated.connect(self._modus_gewaehlt)
+        bereich.zeile("Modus", self._modus)
 
         # **Bibliothek:** Voxelgroesse, Ziel und die Einstellungen darunter lassen sich als Eintrag
         # speichern und in jedem Projekt aufrufen.
@@ -1115,6 +1124,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._setze_markierung("geschuetzt")
 
     def _markiermodus_bettflaeche(self) -> None:
+        if self.konfiguration is not None and self.konfiguration.modus == "isotrop":
+            self.statusBar().showMessage(
+                uebersetze("Im isotropen Modus gibt es keine Bauteillage und keine Bettfläche."),
+                6000,
+            )
+            return
         self._setze_markierung("bettflaeche")
 
     def _maus_bewegt(self, *_args) -> None:
@@ -1530,6 +1545,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_lasten.setEnabled(True)
         self._material_entwurf = None
 
+        iso = k.modus == "isotrop"
+        self._modus.blockSignals(True)
+        self._modus.setCurrentIndex(max(self._modus.findData(k.modus), 0))
+        self._modus.blockSignals(False)
+        self._drucker.setVisible(not iso)
+
         self._lage.blockSignals(True)
         self._lage.clear()
         # **Bei `kurzsimulation` wird nichts geraten.** Das Konzept laesst
@@ -1579,9 +1600,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             uebersetze("geschützter Bereich"),
             uebersetze("geschützte Bereiche"),
         )
+        lage = "" if k.modus == "isotrop" else f"{uebersetze('Lage')}: {k.richtung_wahl}, "
         self._bauteil.setText(
-            f"<b>{k.bauraum_datei.name}</b><br>{uebersetze('Lage')}: "
-            f"{k.richtung_wahl}, "
+            f"<b>{k.bauraum_datei.name}</b><br>{lage}"
             f"{_anzahl(len(k.lager), uebersetze('Lager'), uebersetze('Lager'))}, "
             f"{_anzahl(len(k.kraefte), uebersetze('Kraft'), uebersetze('Kräfte'))}, "
             f"{bereiche}"
@@ -1754,7 +1775,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Die Maske mit allen Werten des Profils oeffnen."""
         if self.konfiguration is None:
             return
-        dialog = MaterialDialog(self._material_stand(), self, self._einheiten)
+        stand = self._material_stand()
+        klasse = IsotropMaterialDialog if stand.ist_isotrop else MaterialDialog
+        dialog = klasse(stand, self, self._einheiten)
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self._setze_material_entwurf(dialog.profil)
 
@@ -1771,7 +1794,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # installierte Fassung fand damit gar nichts.
         self._profile = {}
         quellen = profilquellen(self.pfad)
-        for name in profilnamen_aus_quellen(quellen):
+        isotrop = self.konfiguration is not None and self.konfiguration.modus == "isotrop"
+        for name in profilnamen_aus_quellen(quellen, isotrop=isotrop):
             try:
                 self._profile[name] = finde_profil_in_quellen(name, quellen)[0]
             except ValueError:
@@ -2462,8 +2486,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.konfiguration is None:
             return
 
+        voxel = self._voxel.value() / SCHIEBER_JE_MM
         try:
-            drucker = self._drucker_vorgaben()
+            drucker = (
+                DruckerVorgaben.ohne_druck(voxel)
+                if self.konfiguration.modus == "isotrop"
+                else self._drucker_vorgaben()
+            )
         except ValueError as fehler:
             self._warnfeld.setText(str(fehler))
             return
@@ -2485,19 +2514,53 @@ class Hauptfenster(QtWidgets.QMainWindow):
         k = self.konfiguration
         assert k is not None
         lager, kraefte, bettflaechen, geschuetzt, symmetrie, federn = self._markierungen(k)
+        voxel = self._voxel.value() / SCHIEBER_JE_MM
+        iso = k.modus == "isotrop"
         return replace(
             k,
             symmetrie=symmetrie,
             federn=federn,
             lager=lager,
             kraefte=kraefte,
-            bettflaechen=bettflaechen,
+            bettflaechen=() if iso else bettflaechen,
             geschuetzt=geschuetzt,
-            drucker=self._drucker_vorgaben(),
-            voxelgroesse_mm=self._voxel.value() / SCHIEBER_JE_MM,
+            drucker=DruckerVorgaben.ohne_druck(voxel) if iso else self._drucker_vorgaben(),
+            voxelgroesse_mm=voxel,
             ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
-            richtung_wahl=self._gewaehlte_lage() or k.richtung_wahl,
+            richtung_wahl=MODELLLAGE if iso else (self._gewaehlte_lage() or k.richtung_wahl),
             experte={**k.experte, "glaettungsschritte": self._glaettung.value()},
+        )
+
+    def _modus_gewaehlt(self, _index: int) -> None:
+        """Der Nutzer hat im Modusfeld gewählt."""
+        self._modus_gewaehlt_programm(self._modus.currentData())
+
+    def _modus_gewaehlt_programm(self, modus: str) -> None:
+        """In den anderen Modus wechseln: Lager, Kräfte, Zonen und Ziel bleiben, der Rest nicht.
+
+        Die Druckeinstellungen verschwinden oder kommen mit den Vorgaben des Entwurfs wieder, das
+        Material wird das erste Profil des neuen Modus. Danach ist der Aufbau veraltet.
+        """
+        from voxwerk.ui.entwurf import wechsle_modus
+
+        if self.konfiguration is None or modus == self.konfiguration.modus:
+            return
+        try:
+            neu = wechsle_modus(
+                self.aktuelle_konfiguration(), modus, quellen=profilquellen(self.pfad)
+            )
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Modus"), str(fehler))
+            self._modus.blockSignals(True)
+            self._modus.setCurrentIndex(max(self._modus.findData(self.konfiguration.modus), 0))
+            self._modus.blockSignals(False)
+            return
+        self.konfiguration = neu
+        self._fuelle_felder()
+        self._veraltet = True
+        self._aenderung()
+        self.statusBar().showMessage(
+            uebersetze("Modus gewechselt. 'Übernehmen' rechnet damit weiter."), 8000
         )
 
     def _lage_menue_auffrischen(self) -> None:
@@ -2543,7 +2606,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Baut die Aufgabe neu -- das Teure, deshalb auf Knopfdruck."""
         from voxwerk.geometry_in import aufbau as aufbau_modul
 
-        if self._gewaehlte_lage() is None:
+        iso = self.konfiguration is not None and self.konfiguration.modus == "isotrop"
+        if not iso and self._gewaehlte_lage() is None:
             # Keine Lage, kein Aufbau -- und eine Meldung, die sagt, wie
             # man zu einer kommt, statt nur "geht nicht".
             QtWidgets.QMessageBox.warning(

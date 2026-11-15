@@ -37,6 +37,8 @@ ISOTROP_FELDER = (
     "typ",
     *ISOTROP_PFLICHTFELDER,
     "sicherheitsfaktor",
+    "datenqualitaet",
+    "probenprofil",
     "hersteller",
     "klasse",
 )
@@ -91,6 +93,15 @@ def _isotropes_profil(daten: dict[str, Any], wo: str) -> Werkstoffprofil:
         if not isinstance(wert, str):
             raise ValueError(f"Das Feld '{feld}' in {wo} muss ein Text sein.")
         texte[feld] = wert.strip()
+    probenprofil = daten.get("probenprofil", "")
+    if not isinstance(probenprofil, str):
+        raise ValueError(f"Das Feld 'probenprofil' in {wo} muss ein Text sein.")
+    datenqualitaet = daten.get("datenqualitaet", 1)
+    if isinstance(datenqualitaet, bool) or not isinstance(datenqualitaet, int):
+        raise ValueError(
+            f"Das Feld 'datenqualitaet' in {wo} muss 1, 2 oder 3 sein, angegeben ist "
+            f"{datenqualitaet!r}."
+        )
     try:
         return Werkstoffprofil(
             name=name,
@@ -104,6 +115,8 @@ def _isotropes_profil(daten: dict[str, Any], wo: str) -> Werkstoffprofil:
             sicherheitsfaktor=zahl(daten, "sicherheitsfaktor", wo)
             if "sicherheitsfaktor" in daten
             else 2.0,
+            datenqualitaet=datenqualitaet,
+            probenprofil=probenprofil,
             hersteller=texte["hersteller"],
             klasse=texte["klasse"],
             streckgrenze_MPa=re,
@@ -264,6 +277,8 @@ def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
             "streckgrenze_MPa": profil.streckgrenze_MPa,
             "dichte_t_mm3": profil.dichte_t_mm3,
             "sicherheitsfaktor": profil.sicherheitsfaktor,
+            "datenqualitaet": profil.datenqualitaet,
+            "probenprofil": profil.probenprofil,
             "hersteller": profil.hersteller,
             "klasse": profil.klasse,
         }
@@ -354,17 +369,37 @@ def finde_profil_in_quellen(name: str, quellen) -> tuple[Werkstoffprofil, Path]:
     )
 
 
-def profilnamen_aus_quellen(quellen) -> list[str]:
+def ist_isotropes_profil(pfad: str | Path) -> bool:
+    """Ob die Profildatei `typ: isotrop` trägt (liest nur die Datei, prüft sie nicht ganz)."""
+    try:
+        daten = lies_yaml(Path(pfad))
+    except (OSError, ValueError):
+        return False
+    return isinstance(daten, dict) and daten.get("typ") == "isotrop"
+
+
+def profilnamen_aus_quellen(quellen, isotrop: bool | None = None) -> list[str]:
     """Alle Profilnamen aus allen Quellen, sortiert und ohne doppelte.
 
     Fuer das Auswahlmenue. Liegt derselbe Name in zwei Ordnern, steht er
     einmal da -- gerechnet wird der aus dem naechsten Ordner, und genau
     den liefert `finde_profil_in_quellen`.
+
+    Args:
+        isotrop: `None` alle; `True` nur isotrope Profile (`typ: isotrop`); `False` nur FDM-Profile.
+            Das Menü zeigt je Modus nur, was dort gilt (ein falsches Profil bricht beim Lesen ab).
     """
     namen: set[str] = set()
+    ausgeschlossen: set[str] = set()
     for ordner in quellen:
-        namen.update(p.stem for p in Path(ordner).glob("*.y*ml"))
-    return sorted(namen)
+        for p in Path(ordner).glob("*.y*ml"):
+            if isotrop is None or ist_isotropes_profil(p) == isotrop:
+                # Der erste Ordner gewinnt: liegt der Name dort mit dem anderen Typ, zählt er nicht.
+                if p.stem not in ausgeschlossen:
+                    namen.add(p.stem)
+            else:
+                ausgeschlossen.add(p.stem)
+    return sorted(namen - ausgeschlossen)
 
 
 def finde_profil(name: str, ordner: str | Path) -> Werkstoffprofil:

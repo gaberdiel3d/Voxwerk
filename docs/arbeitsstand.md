@@ -10154,3 +10154,37 @@ würde den FE-Teil prüfen, nicht das Kriterium. Falls Sie ihn trotzdem wollen, 
 - Das Mindestmaß der Hohlraum-/Stegbreite im Ergebnis wird im isotropen Modus nicht geprüft (keine Mindestdicke).
 - Die Streuung des Werkstoffs (niedrig/mittel/hoch) ist bei isotropen Profilen null; der Bereich der Auslastung ist
   deshalb eine Zahl, nicht ein Band. Ob das für Metall ausreicht, ist offen.
+
+## Isotroper Modus, Stufe 3: Oberfläche, Projektdatei, Profile (15.11.2026)
+
+Tests zuerst: `tests/test_isotrop_stufe3_modell.py` (17), `..._fenster.py` (16), `..._projekt.py` (4).
+
+**Gebaut.**
+- **Modell ohne Qt.** `entwurf_aus_modell(..., modus="isotrop")` (Version 2, neutrale Vorgaben, kein Bett, Voxelkante aus
+  der dünnsten Richtung / 8 und dem freien Speicher, `voxelgroesse_isotrop`); `wechsle_modus(konfiguration, modus)`
+  führt eine Konfiguration in den anderen Modus über, **Lager, Kräfte, Zonen und Ziel bleiben** (CAD-Koordinaten),
+  Material und Druckeinstellungen werden getauscht. `profilnamen_aus_quellen(quellen, isotrop=...)` zeigt je Modus nur
+  die passenden Profile.
+- **Fenster.** Feld „Modus“ (FDM-Druck / Isotrop) als erste Zeile der Optimierung. Im isotropen Modus ist der Bereich
+  „Drucker“ weg (Bauteillage, Maschine, Schichthöhe, Support, Brücken, Mindestdicke), „Bettfläche markieren“ sagt, dass
+  es sie nicht gibt, die Kopfzeile nennt keine Lage, das Materialmenü zeigt nur isotrope Profile. `aktuelle_konfiguration`
+  gibt Modus, neutrale Vorgaben und `MODELLLAGE` zurück. Neues Projekt aus Modell beginnt immer als FDM; der Wechsel geht
+  über das Modusfeld (ohne eigene Rückfrage, damit der Ablauf gleich bleibt).
+- **Materialdialog.** `IsotropMaterialDialog`: E, nu, Streckgrenze, Dichte (g/cm³), Sicherheitsfaktor; das Profil entsteht
+  über dieselbe Prüfung wie beim Lesen (`profil_aus_daten`).
+- **Projektdatei (.sopt).** `Projektdaten.modus`; ein isotropes Projekt packt, öffnet und vergleicht sich (Material gegen
+  die Bibliothek); der Vergleich mit der Maschinenbibliothek entfällt im isotropen Modus. Das Format der Datei selbst
+  bleibt (`maschine.yaml` trägt die neutralen Vorgaben).
+- **Profile und Beispiel.** `generisch_stahl_s235.yaml` (Re 235 MPa) und `generisch_aluminium_6061_t6.yaml` (Re 240 MPa),
+  beide Richtwerte, Sicherheitsfaktor 1,5 als Annahme [A], nicht gemessen. `examples/isotrop_kragarm.yaml` (dasselbe Teil
+  wie `test1_kragarm`, Stahl).
+
+**Nicht gemacht / offen.**
+- Ich habe die Oberfläche **nicht von Hand angeklickt**: Es gibt nur Tests ohne Klicken (Felder, Konfiguration, Dialog).
+  Aussehen, Reihenfolge und Wirkung des Modusfelds müssen Sie ansehen.
+- Der Dialog für „Neu aus 3D-Modell“ fragt den Modus nicht; neue Projekte beginnen als FDM.
+- Das Materialmenü zeigt im Fenster noch die Felder „Hersteller“ und „Material“ (Klasse) wie bei FDM; Hersteller
+  „Generisch“, Klasse „Stahl“/„Aluminium“ sind gesetzt.
+- Prüfansicht (vor dem Lauf): die Annahmen sind isotrop; andere FDM-Abschnitte der Prüfansicht (Fertigung) sind nicht
+  geprüft.
+- Englische Texte: fünf neue Texte ergänzt; die Auswahlfelder des Modus sind nicht übersetzt.
