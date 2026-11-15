@@ -23,7 +23,7 @@ def anwendung():
 
 @pytest.fixture
 def fenster(anwendung):
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     yield f
@@ -60,7 +60,7 @@ def _eintraege(fenster):
 
 class TestDieLeiste:
     def test_die_drei_knoepfe_sind_da(self):
-        from strukturoptimierer.ui.qt.leiste import alle_befehle
+        from voxwerk.ui.qt.leiste import alle_befehle
 
         kennungen = {b.kennung for b in alle_befehle()}
         assert {"symmetrie.mitte", "symmetrie.senkrecht", "symmetrie.linie"} <= kennungen
@@ -68,7 +68,7 @@ class TestDieLeiste:
     def test_sie_rasten_ein_und_haben_ein_symbol(self):
         from hilfen_ui import befehl_zu
 
-        from strukturoptimierer.ui.qt.leiste import SYMBOLE
+        from voxwerk.ui.qt.leiste import SYMBOLE
 
         for k in ("symmetrie.mitte", "symmetrie.senkrecht", "symmetrie.linie"):
             b = befehl_zu(k)

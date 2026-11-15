@@ -18,8 +18,8 @@ import math
 
 import pytest
 
-from strukturoptimierer.material.klassen import NICHT_IM_DATENBLATT
-from strukturoptimierer.material.schaetzung import (
+from voxwerk.material.klassen import NICHT_IM_DATENBLATT
+from voxwerk.material.schaetzung import (
     g13_huber,
     poisson_aus_modul,
     schaetze_fehlende,

@@ -18,8 +18,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.material import Festigkeiten
-from strukturoptimierer.core import (
+from voxwerk.config.material import Festigkeiten
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -27,10 +27,10 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.report.annahmen import ANNAHMEN, annahmen_in_bericht
-from strukturoptimierer.report.bericht import Bericht, baue_bericht
-from strukturoptimierer.ui.pruefansicht import pruefansicht
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.report.annahmen import ANNAHMEN, annahmen_in_bericht
+from voxwerk.report.bericht import Bericht, baue_bericht
+from voxwerk.ui.pruefansicht import pruefansicht
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)
@@ -141,14 +141,14 @@ class TestInDerPruefansicht:
 
 class TestDerWegInsHtml:
     def test_die_annahmen_erscheinen_in_der_seite(self):
-        from strukturoptimierer.report.bericht import als_html
+        from voxwerk.report.bericht import als_html
 
         seite = als_html(baue_bericht())
         assert "Modellannahmen" in seite
         assert "36 %" in seite
 
     def test_und_in_der_pruefansicht(self):
-        from strukturoptimierer.report.bericht import als_html
+        from voxwerk.report.bericht import als_html
 
         seite = als_html(pruefansicht(aufgabe()))
         assert "Lagerung" in seite
@@ -157,6 +157,6 @@ class TestDerWegInsHtml:
 
 @pytest.mark.parametrize("name", [n for n, _w, _a in ANNAHMEN])
 def test_jede_annahme_steht_im_fertigen_bericht(name: str):
-    from strukturoptimierer.report.bericht import als_html
+    from voxwerk.report.bericht import als_html
 
     assert name in als_html(baue_bericht())

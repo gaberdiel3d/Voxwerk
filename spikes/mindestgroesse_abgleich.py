@@ -99,8 +99,8 @@ class Aufbau:
 
 def baue_aufbau(konfig: Path, h: float) -> Aufbau:
     """Aufgabe, CAD-Netz (für das fertige Netz) und Produktkennung zur Konfiguration."""
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.projekt import _kennung, _lies
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.projekt import _kennung, _lies
 
     konfiguration = dataclasses.replace(_lies(konfig), voxelgroesse_mm=float(h))
     aufbau = baue_aufgabe(konfiguration, bettflaeche=None)
@@ -159,7 +159,7 @@ class Einstellung:
 
 def r_produkt(aufgabe) -> float:
     """R_xy des Produkts aus dem Mindestdurchmesser."""
-    from strukturoptimierer.design.stufen import radius_aus_mindestdurchmesser
+    from voxwerk.design.stufen import radius_aus_mindestdurchmesser
 
     return radius_aus_mindestdurchmesser(aufgabe.drucker.min_durchmesser_xy_mm)
 
@@ -179,7 +179,7 @@ class Start:
 
 def lies_start(start: str, aufbau: Aufbau) -> Start:
     """`grund` oder ein Checkpoint im Produktformat; Kennung und Länge werden geprüft."""
-    from strukturoptimierer.optimize.schleife import lies_checkpoint
+    from voxwerk.optimize.schleife import lies_checkpoint
 
     if start == "grund":
         return Start(quelle="grund", iteration=0)
@@ -212,8 +212,8 @@ def lies_start(start: str, aufbau: Aufbau) -> Start:
 
 def _abgleich_klasse():
     """`RobusteFunktionale` aus dem Vorschlag, erweitert um Festigkeit und b1n."""
-    from strukturoptimierer.fem.loeser import Mitschrift, Warmstart
-    from strukturoptimierer.optimize.funktionale import Iterationswerte, grauanteil, stufe_volumen
+    from voxwerk.fem.loeser import Mitschrift, Warmstart
+    from voxwerk.optimize.funktionale import Iterationswerte, grauanteil, stufe_volumen
 
     _, robust = mv._robuste_klasse()
 
@@ -367,8 +367,8 @@ def baue_funktionale_variante(
     verfahren: str = "automatisch",
 ):
     """Funktionale je Variante. `scharf`: ohne Suchtoleranz und Warmstart (Gradiententest)."""
-    from strukturoptimierer.design.stufen import Entwurfskette, Zonenmaske
-    from strukturoptimierer.optimize.lauf import baue_funktionale
+    from voxwerk.design.stufen import Entwurfskette, Zonenmaske
+    from voxwerk.optimize.lauf import baue_funktionale
 
     gemeinsam: dict[str, Any] = {
         "verfahren": verfahren,
@@ -447,7 +447,7 @@ def _bewertung(aufbau: Aufbau, f, e: Einstellung, x: np.ndarray, beta: float, mi
     t0 = time.perf_counter()
     erg = mv.bewerte(aufbau.aufgabe, aufbau.cad, f.kette, x, beta, f.operator, mit_netz)
     if e.variante != "v0":
-        from strukturoptimierer.optimize.funktionale import stufe_volumen
+        from voxwerk.optimize.funktionale import stufe_volumen
 
         v_exakt = f.v_dil_exakt(x)
         f.dil_ohne.forward(np.asarray(x, dtype=np.float64))
@@ -464,7 +464,7 @@ def _bewertung(aufbau: Aufbau, f, e: Einstellung, x: np.ndarray, beta: float, mi
 
 def fahre(aufbau: Aufbau, e: Einstellung, start: Start, ausgabe: Path) -> list[dict[str, Any]]:
     """Ein Fortsetzungslauf; schreibt `abgleich.jsonl` und gibt dessen Zeilen zurück."""
-    from strukturoptimierer.optimize.schleife import Konstanten, optimiere
+    from voxwerk.optimize.schleife import Konstanten, optimiere
 
     aufgabe = aufbau.aufgabe
     ausgabe.mkdir(parents=True, exist_ok=True)
@@ -716,8 +716,8 @@ def _aus_jsonl(zeilen: list[dict[str, Any]], mit_g: bool) -> list[tuple]:
 
 def pruefe(args: argparse.Namespace) -> int:
     """v0 gegen Produkt, Fortsetzung bitgleich, b1 gegen den Vorschlag (2 mm), b1n läuft."""
-    from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-    from strukturoptimierer.optimize.schleife import Konstanten, optimiere
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+    from voxwerk.optimize.schleife import Konstanten, optimiere
 
     aus = args.ausgabe
     aus.mkdir(parents=True, exist_ok=True)

@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import (
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -24,9 +24,9 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.manufacturing import Ueberhangfilter
-from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.optimize.lauf import (
+from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.optimize.lauf import (
     baue_entwurfskette,
     lastknoten_ohne_tragendes_material,
     lastschutz_der_aufgabe,
@@ -247,7 +247,7 @@ class TestKette:
         assert set(lastschutz_der_aufgabe(a)) < set(lastschutz_der_aufgabe(b))
 
     def test_ohne_schutz_gab_es_einen_treffer_mit_schutz_keinen(self):
-        from strukturoptimierer.design import Entwurfskette
+        from voxwerk.design import Entwurfskette
 
         a = _aufgabe_mit_hohlraum()
         kette = baue_entwurfskette(a)

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from strukturoptimierer.geometry_in.auswahl import Hohlzylinder, Quader
-from strukturoptimierer.ui.zonenumriss import LAENGSLINIEN, umriss_linien
+from voxwerk.geometry_in.auswahl import Hohlzylinder, Quader
+from voxwerk.ui.zonenumriss import LAENGSLINIEN, umriss_linien
 
 
 def _hohlzylinder(achse=(0.0, 0.0, 1.0)) -> Hohlzylinder:
@@ -73,18 +73,18 @@ def test_eine_unbekannte_auswahl_hat_keinen_umriss() -> None:
 
 class TestAlleZonen:
     def test_ohne_zonen_gibt_es_keine_umrisse(self) -> None:
-        from strukturoptimierer.ui.zonenumriss import zonen_als_umriss
+        from voxwerk.ui.zonenumriss import zonen_als_umriss
 
         assert zonen_als_umriss([]) is None
 
     def test_alle_zeichenbar_gibt_eine_liste(self) -> None:
-        from strukturoptimierer.ui.zonenumriss import zonen_als_umriss
+        from voxwerk.ui.zonenumriss import zonen_als_umriss
 
         liste = zonen_als_umriss([_hohlzylinder(), _hohlzylinder()])
         assert liste is not None and len(liste) == 2
 
     def test_eine_unbekannte_zone_laesst_alles_auf_die_voxel_zurueckfallen(self) -> None:
-        from strukturoptimierer.ui.zonenumriss import zonen_als_umriss
+        from voxwerk.ui.zonenumriss import zonen_als_umriss
 
         assert zonen_als_umriss([_hohlzylinder(), object()]) is None
 
@@ -94,7 +94,7 @@ class TestZylinderflaeche:
 
     @staticmethod
     def _zylinder():
-        from strukturoptimierer.geometry_in.auswahl import Zylinder
+        from voxwerk.geometry_in.auswahl import Zylinder
 
         return Zylinder(
             name="l",
@@ -114,7 +114,7 @@ class TestZylinderflaeche:
         assert int(np.isclose(laenge, 25.0).sum()) == LAENGSLINIEN
 
     def test_eine_ebene_hat_keinen_umriss(self) -> None:
-        from strukturoptimierer.geometry_in.auswahl import Ebene
+        from voxwerk.geometry_in.auswahl import Ebene
 
         e = Ebene(name="e", punkt_mm=np.zeros(3), normale=np.array([0.0, 0.0, 1.0]))
         assert umriss_linien(e) is None
@@ -139,7 +139,7 @@ class TestDreieckeInZonen:
         )
 
     def test_die_flaechen_in_der_zone_sind_wahr_die_anderen_falsch(self) -> None:
-        from strukturoptimierer.ui.zonenumriss import dreiecke_in_zonen
+        from voxwerk.ui.zonenumriss import dreiecke_in_zonen
 
         k = self._wuerfel()
         maske = dreiecke_in_zonen(
@@ -152,7 +152,7 @@ class TestDreieckeInZonen:
         assert not maske[minus_x].any()
 
     def test_ohne_zonen_ist_alles_falsch(self) -> None:
-        from strukturoptimierer.ui.zonenumriss import dreiecke_in_zonen
+        from voxwerk.ui.zonenumriss import dreiecke_in_zonen
 
         k = self._wuerfel()
         assert not dreiecke_in_zonen(np.asarray(k.vertices), np.asarray(k.faces), []).any()
@@ -160,7 +160,7 @@ class TestDreieckeInZonen:
     def test_ein_hohlzylinder_erfasst_die_aussenwand(self) -> None:
         import trimesh
 
-        from strukturoptimierer.ui.zonenumriss import dreiecke_in_zonen
+        from voxwerk.ui.zonenumriss import dreiecke_in_zonen
 
         rohr = trimesh.creation.annulus(r_min=2.0, r_max=4.0, height=10.0, sections=64)
         zone = _hohlzylinder()

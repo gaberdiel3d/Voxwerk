@@ -20,8 +20,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
-from strukturoptimierer.core import (
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -29,17 +29,17 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.design import Entwurfskette
-from strukturoptimierer.manufacturing import Ueberhangfilter
-from strukturoptimierer.material import (
+from voxwerk.design import Entwurfskette
+from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.material import (
     Festigkeiten,
     OrthotropeKennwerte,
     Werkstoffprofil,
     modul_in_richtung,
     steifigkeit,
 )
-from strukturoptimierer.optimize import Konstanten
-from strukturoptimierer.optimize.lauf import (
+from voxwerk.optimize import Konstanten
+from voxwerk.optimize.lauf import (
     Laufergebnis,
     baue_entwurfskette,
     baue_funktionale,
@@ -109,7 +109,7 @@ class TestDasMaterialKommtAusDemProfil:
     """Konzept: "C aus dem Profil"."""
 
     def test_die_konstitutivmatrix_stammt_aus_den_kennwerten_des_nutzers(self):
-        from strukturoptimierer.fem.hexaeder import elementsteifigkeit
+        from voxwerk.fem.hexaeder import elementsteifigkeit
 
         aufgabe = kragarm(PLA_KENNWERTE)
         funktionale = baue_funktionale(aufgabe)
@@ -163,7 +163,7 @@ class TestProfilAusDerDatei:
     """
 
     def profil_aus_datei(self):
-        from strukturoptimierer.config.material import lies_profil
+        from voxwerk.config.material import lies_profil
 
         pfad = mitgelieferte_profile() / "pla_basic.yaml"
         if not pfad.is_file():
@@ -178,7 +178,7 @@ class TestProfilAusDerDatei:
 
     def test_die_steifigkeitsmatrix_des_laufs_stammt_aus_der_datei(self):
         """Der Weg von der Datei bis in die Elementmatrix, ohne Umweg."""
-        from strukturoptimierer.fem.hexaeder import elementsteifigkeit
+        from voxwerk.fem.hexaeder import elementsteifigkeit
 
         gelesen = self.profil_aus_datei()
         aufgabe = kragarm(PLA_KENNWERTE)

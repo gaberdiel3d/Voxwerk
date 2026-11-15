@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.optimize.ablauf import (
+from voxwerk.optimize.ablauf import (
     TOLERANZ_G,
     fuehre_festigkeitslauf_aus,
 )

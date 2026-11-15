@@ -24,8 +24,8 @@ import pytest
 import trimesh
 import trimesh.ray
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.geometry_in.voxel import volumenanteil, voxelisiere
+from voxwerk.core import Gitter
+from voxwerk.geometry_in.voxel import volumenanteil, voxelisiere
 
 ohne_embree = pytest.mark.skipif(
     not getattr(trimesh.ray, "has_embree", False),

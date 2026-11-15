@@ -24,18 +24,18 @@ import json
 import numpy as np
 import pytest
 
-from strukturoptimierer.fem import mehrgitter as mg
-from strukturoptimierer.fem.loeser import (
+from tests.test_mehrgitter import _aufgabe, _loeser, _modell
+from tests.test_optimize import kragbalken
+from voxwerk.fem import mehrgitter as mg
+from voxwerk.fem.loeser import (
     GRENZE_DIREKT_NDOF,
     Loesungsbericht,
     Mitschrift,
     waehle_loeser,
 )
-from strukturoptimierer.optimize import Konstanten, lies_checkpoint, optimiere
-from strukturoptimierer.optimize.lauf import baue_entwurfskette, baue_funktionale
-from strukturoptimierer.optimize.schleife import loeserfelder, schreibe_checkpoint
-from tests.test_mehrgitter import _aufgabe, _loeser, _modell
-from tests.test_optimize import kragbalken
+from voxwerk.optimize import Konstanten, lies_checkpoint, optimiere
+from voxwerk.optimize.lauf import baue_entwurfskette, baue_funktionale
+from voxwerk.optimize.schleife import loeserfelder, schreibe_checkpoint
 
 KURZ = Konstanten(max_iterationen=3, strafexponent_alle=1, beta_alle=2)
 
@@ -215,8 +215,8 @@ class TestVerlauf:
 
     def test_standard_ueber_der_grenze_rechnet_mit_mehrgitter(self, tmp_path):
         """Der Produktpfad ohne Löserangabe: oberhalb der Grenze das Mehrgitter."""
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: PLC0415
         from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+        from voxwerk.optimize.lauf import fuehre_lauf_aus  # noqa: PLC0415
 
         datei = tmp_path / "verlauf.jsonl"
         aufgabe = _kragarm()
@@ -229,8 +229,8 @@ class TestVerlauf:
             assert (z["rueckfaelle_zustand"], z["rueckfaelle_adjungiert"]) == (0, 0)
 
     def test_amg_ueber_der_grenze_bleibt_erzwingbar(self, tmp_path):
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: PLC0415
         from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+        from voxwerk.optimize.lauf import fuehre_lauf_aus  # noqa: PLC0415
 
         datei = tmp_path / "verlauf.jsonl"
         fuehre_lauf_aus(

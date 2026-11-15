@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import numpy as np  # noqa: E402
 from _bemassung import verlange_brauchbare_bemassung  # noqa: E402
 
-from strukturoptimierer.core.problem import (  # noqa: E402
+from voxwerk.core.problem import (  # noqa: E402
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -55,14 +55,14 @@ from strukturoptimierer.core.problem import (  # noqa: E402
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import (  # noqa: E402
+from voxwerk.material import (  # noqa: E402
     Festigkeiten,
     OrthotropeKennwerte,
     Werkstoffprofil,
 )
-from strukturoptimierer.optimize import Konstanten  # noqa: E402
-from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: E402
-from strukturoptimierer.strength import (  # noqa: E402
+from voxwerk.optimize import Konstanten  # noqa: E402
+from voxwerk.optimize.lauf import fuehre_lauf_aus  # noqa: E402
+from voxwerk.strength import (  # noqa: E402
     pruefe_festigkeit,
     schleifenauslastung,
 )

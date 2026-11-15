@@ -23,7 +23,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from strukturoptimierer.core import (
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -31,19 +31,19 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.fem import mehrgitter as mg
-from strukturoptimierer.fem.loeser import (
+from voxwerk.fem import mehrgitter as mg
+from voxwerk.fem.loeser import (
     GRENZE_DIREKT_NDOF,
     RESIDUUM_FAKTOR,
     AmgLoeser,
     DirekterLoeser,
     waehle_loeser,
 )
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.material.orthotrop import steifigkeit
-from strukturoptimierer.optimize.funktionale import Funktionale
-from strukturoptimierer.optimize.lauf import baue_entwurfskette, baue_funktionale
+from voxwerk.fem.operator import FEOperator, simp_skalierung
+from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.material.orthotrop import steifigkeit
+from voxwerk.optimize.funktionale import Funktionale
+from voxwerk.optimize.lauf import baue_entwurfskette, baue_funktionale
 
 # Transversal isotrop wie im Spike: die Anisotropie gehört zur Aufgabe.
 KENNWERTE = OrthotropeKennwerte(2000.0, 1600.0, 0.35, 0.3, 700.0)

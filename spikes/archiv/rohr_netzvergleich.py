@@ -131,7 +131,7 @@ def _balkentheorie() -> dict[str, float]:
 
 
 def _rechne(knoten: np.ndarray, tets: np.ndarray, toleranz: float) -> dict:
-    from strukturoptimierer.validation.tetraeder_fe import (
+    from voxwerk.validation.tetraeder_fe import (
         baue_basis,
         doflagen,
         flaechenlast_aus_auswahl,

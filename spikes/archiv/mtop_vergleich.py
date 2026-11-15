@@ -10,9 +10,9 @@ from pathlib import Path
 import numpy as np
 from mtop import baue_mtop_funktionale
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.optimize.lauf import baue_funktionale
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.optimize.lauf import baue_funktionale
 
 
 def _zustand(funktionale, dichte: np.ndarray) -> tuple[dict, np.ndarray]:

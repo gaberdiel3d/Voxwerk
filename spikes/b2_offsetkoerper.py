@@ -121,9 +121,9 @@ def main() -> int:
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_Reader
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.postprocess.boolean import setze_cad_wieder_ein
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.postprocess.boolean import setze_cad_wieder_ein
 
     konf = lies_konfiguration(args.konfig)
     aufbau = baue_aufgabe(konf, bettflaeche=konf.richtung_wahl)
@@ -237,7 +237,7 @@ def _zone_eingerueckt(w: dict, inset_mm: float, tol_mm: float, system):
 
 
 def _voxelzonen(aufbau):
-    from strukturoptimierer.postprocess.fertigstellen import zonennetz
+    from voxwerk.postprocess.fertigstellen import zonennetz
 
     a = aufbau.aufgabe
     return zonennetz(a, np.ones(a.gitter.nel))

@@ -25,8 +25,8 @@ sys.path.insert(0, str(WURZEL / "tests"))
 
 import numpy as np  # noqa: E402
 
-from strukturoptimierer.config.material import Festigkeiten  # noqa: E402
-from strukturoptimierer.core import (  # noqa: E402
+from voxwerk.config.material import Festigkeiten  # noqa: E402
+from voxwerk.core import (  # noqa: E402
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -34,8 +34,8 @@ from strukturoptimierer.core import (  # noqa: E402
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil  # noqa: E402
-from strukturoptimierer.optimize.nachrechnung import (  # noqa: E402
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil  # noqa: E402
+from voxwerk.optimize.nachrechnung import (  # noqa: E402
     auslastung_vollstaendig_gefuellt,
     nachgiebigkeit_vollstaendig_gefuellt,
 )

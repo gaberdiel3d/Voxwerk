@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 WURZEL = Path(__file__).resolve().parents[1]
-QUELLE = WURZEL / "src" / "strukturoptimierer"
+QUELLE = WURZEL / "src" / "voxwerk"
 TEIL = WURZEL / "examples" / "Test 1.step"
 
 
@@ -34,7 +34,7 @@ def _eingebunden(pfad: Path) -> set[str]:
             namen.update(a.name for a in knoten.names)
         elif isinstance(knoten, ast.ImportFrom) and knoten.module:
             namen.add(knoten.module)
-            # `from strukturoptimierer.validation import gmsh`
+            # `from voxwerk.validation import gmsh`
             namen.update(f"{knoten.module}.{a.name}" for a in knoten.names)
     return namen
 
@@ -60,13 +60,13 @@ class TestKeinGmshImQuelltext:
             f"{p.relative_to(WURZEL)}: {n}"
             for p in _dateien()
             for n in _eingebunden(p)
-            if n.startswith("strukturoptimierer.validation.gmsh")
+            if n.startswith("voxwerk.validation.gmsh")
         ]
         assert not verstoesse, "\n".join(verstoesse)
 
     def test_der_adapter_liegt_nicht_mehr_im_paket(self):
         assert not (QUELLE / "validation" / "gmsh.py").exists()
-        assert importlib.util.find_spec("strukturoptimierer.validation.gmsh") is None
+        assert importlib.util.find_spec("voxwerk.validation.gmsh") is None
 
     def test_kein_pythonocc_mehr(self):
         """pythonocc-core (`OCC.Core`) ist durch OCP ersetzt, nicht daneben gestellt."""
@@ -83,7 +83,7 @@ class TestOhneOcpEineKlareMeldung:
     """Kein stiller Rückfall: Fehlt OCP, bricht das STEP-Einlesen mit Abhilfe ab."""
 
     def test_meldung_nennt_das_paket_und_den_befehl(self, monkeypatch):
-        from strukturoptimierer.geometry_in.laden import lade_geometrie
+        from voxwerk.geometry_in.laden import lade_geometrie
 
         # Auch schon geladene Untermodule sperren: Sonst fände `from OCP.X
         # import Y` sie im Zwischenspeicher, ohne das Paket zu fragen.
@@ -100,7 +100,7 @@ class TestOhneOcpEineKlareMeldung:
     def test_stl_braucht_ocp_nicht(self, monkeypatch, tmp_path):
         """Nur STEP hängt an OCP; ein Dreiecksnetz lädt auch ohne."""
         trimesh = pytest.importorskip("trimesh")
-        from strukturoptimierer.geometry_in.laden import lade_geometrie
+        from voxwerk.geometry_in.laden import lade_geometrie
 
         for name in [n for n in sys.modules if n == "OCP" or n.startswith("OCP.")]:
             monkeypatch.setitem(sys.modules, name, None)

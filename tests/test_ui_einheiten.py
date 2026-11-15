@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 from hilfen_ui import ZOLL
 
-from strukturoptimierer.ui import einheiten as e
-from strukturoptimierer.ui import zahlen
+from voxwerk.ui import einheiten as e
+from voxwerk.ui import zahlen
 
 
 @pytest.fixture(autouse=True)

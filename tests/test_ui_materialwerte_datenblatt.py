@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile
-from strukturoptimierer.config.material import lies_profil
-from strukturoptimierer.material.klassen import NICHT_IM_DATENBLATT
-from strukturoptimierer.material.schaetzung import STREUUNG, g13_huber
-from strukturoptimierer.ui.materialwerte import (
+from voxwerk.config.lesen import mitgelieferte_profile
+from voxwerk.config.material import lies_profil
+from voxwerk.material.klassen import NICHT_IM_DATENBLATT
+from voxwerk.material.schaetzung import STREUUNG, g13_huber
+from voxwerk.ui.materialwerte import (
     DATENBLATT_FELDER,
     EXPERTENFELDER,
     FELDER,
@@ -68,7 +68,7 @@ class TestDieFelder:
     def test_ihre_schluessel_sind_die_der_datenklasse(self):
         from dataclasses import fields
 
-        from strukturoptimierer.material.profil import Datenblattwerte
+        from voxwerk.material.profil import Datenblattwerte
 
         assert {f.schluessel for f in DATENBLATT_FELDER} == {
             f.name for f in fields(Datenblattwerte)

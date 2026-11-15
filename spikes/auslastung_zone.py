@@ -52,8 +52,8 @@ PRODUKT_RADIUS_MM = 1.0
 
 
 def _aufbau(lauf: Path) -> tuple[Any, Any, Any]:
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.projekt import _lies
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.projekt import _lies
 
     konfiguration = _lies(lauf / "konfig.yaml")
     aufbau = baue_aufgabe(konfiguration, bettflaeche=None)
@@ -62,7 +62,7 @@ def _aufbau(lauf: Path) -> tuple[Any, Any, Any]:
 
 def _auswahlen(konfiguration: Any, system: Any) -> list[tuple[str, str, Any]]:
     """Lager und Kraefte als (Art, Name, Auswahl), Reihenfolge wie im Produkt."""
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl
 
     liste = []
     for art, angaben in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte)):
@@ -74,7 +74,7 @@ def _auswahlen(konfiguration: Any, system: Any) -> list[tuple[str, str, Any]]:
 
 
 def _geschuetzt(konfiguration: Any, system: Any, punkte: np.ndarray) -> np.ndarray:
-    from strukturoptimierer.geometry_in.aufbau import _volumenauswahl
+    from voxwerk.geometry_in.aufbau import _volumenauswahl
 
     drin = np.zeros(len(punkte), dtype=bool)
     for angabe in konfiguration.geschuetzt:
@@ -100,10 +100,10 @@ def _geometrie(auswahlen: list[tuple[str, str, Any]]) -> dict[str, np.ndarray]:
 
 
 def rechne(args: argparse.Namespace) -> int:
-    import strukturoptimierer.validation.am_netz as am_netz
-    import strukturoptimierer.validation.festigkeit_netz as festigkeit_netz
-    from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-    from strukturoptimierer.report.ausgabe import lies_dichtefeld, schreibe_stl
+    import voxwerk.validation.am_netz as am_netz
+    import voxwerk.validation.festigkeit_netz as festigkeit_netz
+    from voxwerk.postprocess.fertigstellen import fertiges_netz
+    from voxwerk.report.ausgabe import lies_dichtefeld, schreibe_stl
 
     ziel = args.ordner / f"netz_{args.name}_{args.wiederholung}.npz"
     if ziel.exists():
@@ -203,18 +203,18 @@ def rechne(args: argparse.Namespace) -> int:
 
 def voxel(args: argparse.Namespace) -> int:
     """Die entscheidende Stufe von `pruefe_festigkeit`, mit allen Feldern."""
-    from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-    from strukturoptimierer.report.ausgabe import lies_dichtefeld
-    from strukturoptimierer.strength.auswertung import (
+    from voxwerk.fem.operator import FEOperator, simp_skalierung
+    from voxwerk.material import steifigkeit
+    from voxwerk.postprocess.fertigstellen import fertiges_netz
+    from voxwerk.report.ausgabe import lies_dichtefeld
+    from voxwerk.strength.auswertung import (
         bewerte_spitzen,
         glaette_elementwerte,
         lasteinleitungszone_der_aufgabe,
     )
-    from strukturoptimierer.strength.pruefung import ENTSCHEIDENDE_STUFE
-    from strukturoptimierer.strength.spannung import elementspannungen
-    from strukturoptimierer.strength.versagen import auslastung
+    from voxwerk.strength.pruefung import ENTSCHEIDENDE_STUFE
+    from voxwerk.strength.spannung import elementspannungen
+    from voxwerk.strength.versagen import auslastung
 
     ziel = args.ordner / f"voxel_{args.name}.npz"
     args.ordner.mkdir(parents=True, exist_ok=True)
@@ -284,7 +284,7 @@ def _std_rel(werte: np.ndarray) -> float:
 
 def _geglaettet(datei: Path, d: Any, radius: float) -> np.ndarray:
     """Geglaettet mit der Produktfunktion; zwischengespeichert neben der Rohdatei."""
-    from strukturoptimierer.validation.festigkeit_netz import glaette_im_radius
+    from voxwerk.validation.festigkeit_netz import glaette_im_radius
 
     cache = datei.with_name(f"{datei.stem}_R{radius:g}.npy")
     if cache.exists():
@@ -295,7 +295,7 @@ def _geglaettet(datei: Path, d: Any, radius: float) -> np.ndarray:
 
 
 def auswerten(args: argparse.Namespace) -> int:
-    from strukturoptimierer.validation.am_netz import _ausgenommen_um_auswahl
+    from voxwerk.validation.am_netz import _ausgenommen_um_auswahl
 
     konfiguration, _, system = _aufbau(args.lauf)
     aus = []

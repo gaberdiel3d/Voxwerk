@@ -24,11 +24,11 @@ WURZEL = Path(__file__).resolve().parents[1]
 
 
 def main() -> int:
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.validation import am_netz as an
-    from strukturoptimierer.validation.tetraeder_fe import baue_basis, loese_tetraeder
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.material import steifigkeit
+    from voxwerk.validation import am_netz as an
+    from voxwerk.validation.tetraeder_fe import baue_basis, loese_tetraeder
 
     ziel = Path(sys.argv[1])
     toleranzen = [float(t) for t in sys.argv[2].split(",")]

@@ -88,7 +88,7 @@ Klassenverweis) ist Konzeptänderung und liegt dem Nutzer vor dem Bau zur Freiga
   messbar. Alle Profile aus dieser Tabelle hätten Datenqualität 1.
 - **Fehlende Werte der Tabelle:** PolyLite PLA (Z), mehrere Polymaker-Spalten für Biegung Z und Schlagzähigkeit.
 - **Welche Materialien sind Standard?** Alle 26 Zeilen oder eine Auswahl? Offen.
-- **Wo liegen die Profile?** Mitgelieferte Profile in `src/strukturoptimierer/` (`mitgelieferte_profile()`); die
+- **Wo liegen die Profile?** Mitgelieferte Profile in `src/voxwerk/` (`mitgelieferte_profile()`); die
   Tabelle selbst (TSV) sollte zur Nachprüfbarkeit im Projekt liegen (Entscheidung steht aus).
 
 ## 5. Klassenverhältnisse aus der Gesamtdatenbank (filamentdb.app)

@@ -21,14 +21,14 @@ from pathlib import Path
 
 import pytest
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile
-from strukturoptimierer.config.profile import (
+from voxwerk.config.lesen import mitgelieferte_profile
+from voxwerk.config.profile import (
     Druckerprofil,
     finde_druckerprofil,
     lies_druckerprofil,
     liste_profilnamen,
 )
-from strukturoptimierer.core import DruckerVorgaben
+from voxwerk.core import DruckerVorgaben
 
 WURZEL = Path(__file__).resolve().parents[1]
 

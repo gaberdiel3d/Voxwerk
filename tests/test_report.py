@@ -19,9 +19,9 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.core import Gitter  # noqa: E402
-from strukturoptimierer.optimize import Protokollzeile  # noqa: E402
-from strukturoptimierer.report.ausgabe import (  # noqa: E402
+from voxwerk.core import Gitter  # noqa: E402
+from voxwerk.optimize import Protokollzeile  # noqa: E402
+from voxwerk.report.ausgabe import (  # noqa: E402
     BERICHT_HTML,
     DICHTEFELD_NPZ,
     ERGEBNIS_STL,
@@ -34,7 +34,7 @@ from strukturoptimierer.report.ausgabe import (  # noqa: E402
     schreibe_stl,
     schreibe_verlauf,
 )
-from strukturoptimierer.report.bericht import (  # noqa: E402
+from voxwerk.report.bericht import (  # noqa: E402
     NOCH_NICHT,
     Abschnitt,
     Bericht,
@@ -216,7 +216,7 @@ class TestMarkerdateienImArchiv:
         netz.export(str(pfad))
 
     def test_relative_marker_liegt_danach_unter_demselben_pfad(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         pfad, ordner = self._projekt(tmp_path, "marker/lager.stl", "kraft.stl")
         self._marker(ordner / "marker" / "lager.stl", 0.0)
@@ -236,7 +236,7 @@ class TestMarkerdateienImArchiv:
     def test_die_kopierte_yaml_ist_aus_dem_ergebnisordner_lesbar(self, tmp_path):
         import numpy as np
 
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         pfad, ordner = self._projekt(tmp_path, "marker/lager.stl", "kraft.stl")
         self._marker(ordner / "marker" / "lager.stl", 0.0)
@@ -259,7 +259,7 @@ class TestMarkerdateienImArchiv:
         )[:, 2].tolist() == [3.0, 3.0, 3.0]
 
     def test_dieselbe_datei_als_lager_und_kraft_wird_einmal_kopiert(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         pfad, ordner = self._projekt(tmp_path, "f.stl", "f.stl")
         self._marker(ordner / "f.stl")
@@ -270,7 +270,7 @@ class TestMarkerdateienImArchiv:
         assert (ordner / "ergebnis" / "f.stl").is_file()
 
     def test_absoluter_marker_landet_in_marker_extern_mit_warnung(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         fremd = tmp_path / "fremd" / "lager.stl"
         self._marker(fremd)
@@ -287,7 +287,7 @@ class TestMarkerdateienImArchiv:
         assert "lager.stl" in warnungen[0]
 
     def test_marker_ausserhalb_des_konfigurationsordners_ist_extern(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         self._marker(tmp_path / "daneben" / "flaeche.stl")
         pfad, ordner = self._projekt(tmp_path, "../daneben/flaeche.stl", None)
@@ -300,7 +300,7 @@ class TestMarkerdateienImArchiv:
         assert len(warnungen) == 1 and "nicht allein lauffähig" in warnungen[0]
 
     def test_gleiche_dateinamen_ausserhalb_werden_eindeutig(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         eins, zwei = tmp_path / "a" / "f.stl", tmp_path / "b" / "f.stl"
         self._marker(eins, 0.0)
@@ -317,7 +317,7 @@ class TestMarkerdateienImArchiv:
         assert len(warnungen) == 2
 
     def test_ohne_markerdateien_passiert_nichts(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         pfad, ordner = self._projekt(tmp_path, None, None)
         ergebnis = ordner / "ergebnis"
@@ -326,7 +326,7 @@ class TestMarkerdateienImArchiv:
         assert not ergebnis.exists()
 
     def test_ergebnisordner_gleich_konfigurationsordner_ist_kein_fehler(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         pfad, ordner = self._projekt(tmp_path, "f.stl", None)
         self._marker(ordner / "f.stl")
@@ -337,7 +337,7 @@ class TestMarkerdateienImArchiv:
 
     def test_eine_bestehende_ausgabedatei_wird_nicht_ueberschrieben(self, tmp_path):
         """Ein Marker namens `ergebnis.stl` darf das Ergebnis nicht ersetzen."""
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         pfad, ordner = self._projekt(tmp_path, "ergebnis.stl", None)
         self._marker(ordner / "ergebnis.stl")
@@ -352,7 +352,7 @@ class TestMarkerdateienImArchiv:
         assert len(warnungen) == 1
 
     def test_fehlende_markerdatei_wird_gemeldet(self, tmp_path):
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         pfad, ordner = self._projekt(tmp_path, "fehlt.stl", None)
 
@@ -437,7 +437,7 @@ class TestBaueBericht:
         assert any("Teile" in w for w in bericht.warnungen)
 
     def _befund(self, *stellen):
-        from strukturoptimierer.manufacturing import Duennebefund
+        from voxwerk.manufacturing import Duennebefund
 
         return Duennebefund(
             stellen=stellen,
@@ -448,7 +448,7 @@ class TestBaueBericht:
         )
 
     def _messung(self, *durchmesser, flaeche=100.0):
-        from strukturoptimierer.manufacturing import Schichtmerkmal, Schichtmessung
+        from voxwerk.manufacturing import Schichtmerkmal, Schichtmessung
 
         merkmale = tuple(
             Schichtmerkmal(
@@ -468,7 +468,7 @@ class TestBaueBericht:
         )
 
     def test_zu_duenne_stellen_werden_mit_ort_aufgefuehrt(self):
-        from strukturoptimierer.manufacturing import DuenneStelle
+        from voxwerk.manufacturing import DuenneStelle
 
         stelle = DuenneStelle(schicht=3, z_mm=0.7, flaeche_mm2=12.5, ort_mm=(1.0, 2.0, 0.7))
         bericht = baue_bericht(
@@ -488,7 +488,7 @@ class TestBaueBericht:
         2,0 mm -- dieselbe Geometrie. Wer nur die Anzahl liest, liest eine
         Eigenschaft der Abtastung.
         """
-        from strukturoptimierer.manufacturing import DuenneStelle
+        from voxwerk.manufacturing import DuenneStelle
 
         stelle = DuenneStelle(schicht=1, z_mm=0.2, flaeche_mm2=25.0, ort_mm=(0.0, 0.0, 0.2))
         bericht = baue_bericht(duennebefund=self._befund(stelle), mindestdurchmesser_mm=3.0)
@@ -565,7 +565,7 @@ class TestBrueckenabschnitt:
 
     @staticmethod
     def befund(meldungen=(), flaeche=0.0, schichten=120):
-        from strukturoptimierer.manufacturing.brueckenpruefung import Brueckenbefund
+        from voxwerk.manufacturing.brueckenpruefung import Brueckenbefund
 
         return Brueckenbefund(
             meldungen=tuple(meldungen),
@@ -596,7 +596,7 @@ class TestBrueckenabschnitt:
         assert nur_zahl == "1925,8"
 
     def test_meldungen_erscheinen_mit_schicht_art_und_spanne(self):
-        from strukturoptimierer.manufacturing.brueckenpruefung import Meldung
+        from voxwerk.manufacturing.brueckenpruefung import Meldung
 
         meldung = Meldung(
             schicht=270,
@@ -621,7 +621,7 @@ class TestBrueckenabschnitt:
         Ein Bericht mit tausend Zeilen wird nicht gelesen, und genau das kam
         am Testteil vor der Mindestbreite heraus (1001 Meldungen).
         """
-        from strukturoptimierer.manufacturing.brueckenpruefung import Meldung
+        from voxwerk.manufacturing.brueckenpruefung import Meldung
 
         viele = [
             Meldung(
@@ -658,7 +658,7 @@ class TestAbschnittFestigkeit:
         gegen einen FE-Lauf; so bleibt dieser Test schnell und zeigt bei einem
         Fehlschlag auf den Bericht und nicht auf die Physik.
         """
-        from strukturoptimierer.strength import Festigkeitspruefung, Spitzenbefund, Stufenbefund
+        from voxwerk.strength import Festigkeitspruefung, Spitzenbefund, Stufenbefund
 
         def stufe(name, wert):
             return Stufenbefund(
@@ -699,7 +699,7 @@ class TestAbschnittFestigkeit:
         niedrige Wert bei 1,1 liegt, aendert am **Urteil** nichts;
         es steht jetzt aber im Wort.
         """
-        from strukturoptimierer.strength.urteil import ABHAENGIG, UEBERSCHRITTEN
+        from voxwerk.strength.urteil import ABHAENGIG, UEBERSCHRITTEN
 
         haelt = baue_bericht(
             werkstoff=WERKSTOFF, festigkeitspruefung=self.pruefung(0.8, niedrig=1.1)
@@ -769,7 +769,7 @@ class TestAbschnittFestigkeitMitVorschlag:
         return TestAbschnittFestigkeit().pruefung(mittel)
 
     def durchlauf(self, anteil: float, index: float, g: float | None = None):
-        from strukturoptimierer.optimize.nachrechnung import Durchlauf
+        from voxwerk.optimize.nachrechnung import Durchlauf
 
         return Durchlauf(
             volumenanteil=anteil,
@@ -781,7 +781,7 @@ class TestAbschnittFestigkeitMitVorschlag:
         )
 
     def vorschlag(self, *durchlaeufe, grund: str = "Grund"):
-        from strukturoptimierer.optimize.nachrechnung import Vorschlag
+        from voxwerk.optimize.nachrechnung import Vorschlag
 
         return Vorschlag(tuple(durchlaeufe), grund)
 
@@ -878,7 +878,7 @@ class TestAbschnittFestigkeitMitVorschlag:
 
 class TestDuenneGeschuetztImBericht:
     def test_geschuetzte_stellen_stehen_getrennt_und_zaehlen_nicht(self):
-        from strukturoptimierer.manufacturing import Duennebefund, DuenneStelle
+        from voxwerk.manufacturing import Duennebefund, DuenneStelle
 
         stelle = DuenneStelle(schicht=1, z_mm=0.2, flaeche_mm2=5.0, ort_mm=(0.0, 0.0, 0.2))
         befund = Duennebefund(
@@ -898,7 +898,7 @@ class TestDuenneGeschuetztImBericht:
 
 class TestAbdeckungImBericht:
     def test_der_abschnitt_zeigt_je_flaeche_den_anteil(self):
-        from strukturoptimierer.postprocess.abdeckung import Abdeckung
+        from voxwerk.postprocess.abdeckung import Abdeckung
 
         bericht = baue_bericht(
             abdeckung=[
@@ -917,7 +917,7 @@ class TestAbdeckungImBericht:
         assert bericht.abschnitt("Lager und Kräfte im Ergebnis").offen
 
     def test_eine_volle_abdeckung_hat_keinen_freihinweis(self):
-        from strukturoptimierer.postprocess.abdeckung import Abdeckung
+        from voxwerk.postprocess.abdeckung import Abdeckung
 
         bericht = baue_bericht(abdeckung=[Abdeckung("Lager", "a", 10, 10)])
         z = bericht.abschnitt("Lager und Kräfte im Ergebnis").zeilen[0]

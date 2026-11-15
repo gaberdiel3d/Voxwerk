@@ -25,7 +25,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from strukturoptimierer.validation.am_netz import (
+from voxwerk.validation.am_netz import (
     VORSCHRIFT_UNGEEICHT,
     Netznachweis,
     ausnahmezone_mm,
@@ -96,7 +96,7 @@ class TestDerHinweisZurVorschrift:
 
     def test_der_hinweis_am_laufende_sagt_es_auch(self):
         """`projekt.FEHLT_NOCH` nennt dieselbe Messung und muss dasselbe sagen."""
-        from strukturoptimierer.projekt import FEHLT_NOCH
+        from voxwerk.projekt import FEHLT_NOCH
 
         assert "nicht geeicht" in FEHLT_NOCH
         assert "fTetWild" in FEHLT_NOCH and "19 %" in FEHLT_NOCH
@@ -117,7 +117,7 @@ class TestDieAusnahmezoneAmNetz:
         assert ausnahmezone_mm(h) == pytest.approx(zone)
 
     def test_sie_folgt_den_nachbarlagen(self, monkeypatch):
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         monkeypatch.setattr(am_netz, "NACHBARLAGEN", 3)
         assert am_netz.ausnahmezone_mm(1.0) == pytest.approx(5.0)
@@ -130,14 +130,14 @@ class TestDieAusnahmezoneAmNetz:
     def test_der_nachweis_benutzt_sie(self):
         import inspect
 
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         quelle = inspect.getsource(am_netz.nachweis_am_netz)
         assert "zone_mm=ausnahmezone_mm(h)" in quelle
         assert "(NACHBARLAGEN + 1) * h" not in quelle
 
     def test_der_bericht_nennt_sie_mit_dem_wert_dieses_laufs(self):
-        from strukturoptimierer.validation.am_netz import interne_konstanten
+        from voxwerk.validation.am_netz import interne_konstanten
 
         treffer = [
             (wert, anmerkung)
@@ -159,7 +159,7 @@ class TestOhneFTetWild:
         """Ein fehlender Vernetzer darf einen fertigen Lauf nicht
         wegwerfen -- aber der Nachweis darf auch nicht als bestanden
         durchgehen."""
-        import strukturoptimierer.validation.ftetwild as ftetwild_modul
+        import voxwerk.validation.ftetwild as ftetwild_modul
 
         monkeypatch.setattr(
             ftetwild_modul,
@@ -192,14 +192,14 @@ class TestDieRandbedingungen:
 
     def _basis(self):
         skfem = pytest.importorskip("skfem")
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+        from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
         knoten, tetraeder = quadernetz((20.0, 10.0, 10.0), (10, 5, 5))
         assert skfem is not None
         return baue_basis(knoten, tetraeder, ordnung=2)
 
     def _konfiguration(self):
-        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from voxwerk.config.lesen import AuswahlAngabe
 
         def ebene(punkt, normale):
             return AuswahlAngabe(
@@ -233,14 +233,14 @@ class TestDieRandbedingungen:
         )
 
     def _system(self):
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
         return Druckkoordinatensystem.aus_bettflaeche(
             np.zeros(3), np.array([0.0, 0.0, 1.0]), "flach"
         )
 
     def test_lager_und_last_finden_ihre_freiheitsgrade(self):
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         basis = self._basis()
         gesperrt, lasten = randbedingungen_am_netz(
@@ -254,7 +254,7 @@ class TestDieRandbedingungen:
         """Verteilt wird sie auf viele Knoten -- die Summe muss die
         eingegebene Kraft sein, sonst rechnet der Nachweis eine andere
         Aufgabe."""
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         basis = self._basis()
         _gesperrt, lasten = randbedingungen_am_netz(
@@ -265,8 +265,8 @@ class TestDieRandbedingungen:
 
     def test_eine_auswahl_neben_dem_netz_wird_gemeldet(self):
         """Und zwar als Befund ueber das Bauteil, nicht als Absturz."""
-        from strukturoptimierer.config.lesen import AuswahlAngabe
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.config.lesen import AuswahlAngabe
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         k = self._konfiguration()
         k.lager = (
@@ -285,7 +285,7 @@ class TestDieRandbedingungen:
             randbedingungen_am_netz(k, self._system(), self._basis(), toleranz_mm=2.0)
 
     def test_ohne_lager_geht_es_nicht(self):
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         k = self._konfiguration()
         k.lager = ()
@@ -304,7 +304,7 @@ def _randknoten(basis) -> np.ndarray:
 
 
 def _ebene(punkt, normale):
-    from strukturoptimierer.config.lesen import AuswahlAngabe
+    from voxwerk.config.lesen import AuswahlAngabe
 
     return AuswahlAngabe(
         art="ebene",
@@ -344,7 +344,7 @@ class TestDieLagerregelIstDieFacettenregel:
         """Band 0,5 mm um x = 0 (Elementkante 2 mm): gesperrt sind genau die
         P2-Knoten der Stirnflaeche, Ecken und Kantenmitten, in allen drei
         Richtungen."""
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         basis = self._basis()
         gesperrt, _lasten = randbedingungen_am_netz(
@@ -363,7 +363,7 @@ class TestDieLagerregelIstDieFacettenregel:
         Innenknoten bei x = 1 und x = 2 gesperrt. Die Facettenregel nimmt
         dann zwar die Seitenfacetten der ersten Lage mit, aber keinen
         Knoten im Inneren."""
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         basis = self._basis()
         gesperrt, _lasten = randbedingungen_am_netz(
@@ -382,7 +382,7 @@ class TestDieLagerregelIstDieFacettenregel:
         den ganzen Querschnitt, die neue nur die Knoten der Randfacetten,
         deren Mittelpunkt naeher als 1 mm liegt (Seitenfacetten bei
         x = 9,33 und 10,67)."""
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         basis = self._basis()
         gesperrt, _lasten = randbedingungen_am_netz(
@@ -401,7 +401,7 @@ class TestDieLagerregelIstDieFacettenregel:
     def test_die_toleranz_aendert_das_ergebnis_nicht(self):
         """0,3 gegen 0,5 mm auf einem sauberen Netz: dieselben gesperrten
         Freiheitsgrade und dieselbe Last."""
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         basis = self._basis()
         k = self._pruefstand._konfiguration()
@@ -415,7 +415,7 @@ class TestDieLagerregelIstDieFacettenregel:
         """Die Ebene x = 10 trifft Knoten (das Netz reicht hin), aber keine
         Randfacette hat ihren Mittelpunkt naeher als 0,3 mm. Dann gibt es
         nichts zu lagern -- gemeldet mit Ursache, nicht still leer."""
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         with pytest.raises(ValueError, match="Das Lager 'lager' trifft keine Randfläche") as info:
             randbedingungen_am_netz(
@@ -438,7 +438,7 @@ class TestEineHautNebenDemBand:
     _pruefstand = TestDieRandbedingungen()
 
     def _rechne(self, k):
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         return randbedingungen_am_netz(
             k, self._pruefstand._system(), self._pruefstand._basis(), 0.5
@@ -484,7 +484,7 @@ class TestDieProgrammkonstanteDesBandes:
 
     def test_sie_liegt_im_gemessenen_bereich(self):
         """Gemessen sind 0,3 und 0,5 mm; beide geben dasselbe c (+0,1 bzw. +0,2 %)."""
-        from strukturoptimierer.validation.am_netz import RAND_TOLERANZ_MM
+        from voxwerk.validation.am_netz import RAND_TOLERANZ_MM
 
         assert RAND_TOLERANZ_MM == pytest.approx(0.5)
         assert 0.3 <= RAND_TOLERANZ_MM <= 0.5
@@ -492,7 +492,7 @@ class TestDieProgrammkonstanteDesBandes:
     def test_der_nachweis_benutzt_sie_statt_der_voxelkante(self):
         import inspect
 
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         quelle = inspect.getsource(am_netz.nachweis_am_netz)
         assert "randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)" in quelle
@@ -509,7 +509,7 @@ class TestDerNachweisRechnetMitExakterQuadratur:
     def test_der_nachweis_baut_die_basis_damit(self):
         import inspect
 
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         quelle = inspect.getsource(am_netz.nachweis_am_netz)
         assert "quadraturgrad=exakter_quadraturgrad(ORDNUNG)" in quelle
@@ -525,7 +525,7 @@ class TestFehlendeVergleichswerteSindKeineNullen:
     """
 
     def test_ohne_voxelwert_gibt_es_keine_abweichung(self):
-        from strukturoptimierer.validation.am_netz import Netznachweis
+        from voxwerk.validation.am_netz import Netznachweis
 
         nachweis = Netznachweis(
             nachgiebigkeit_netz=5.0, auslastung_netz=0.8, tetraeder=1, freiheitsgrade=3
@@ -535,7 +535,7 @@ class TestFehlendeVergleichswerteSindKeineNullen:
 
     def test_eine_null_als_vergleichswert_ebenso(self):
         """Null ist kein Vergleichswert, sondern ein unmoegliches Ergebnis."""
-        from strukturoptimierer.validation.am_netz import Netznachweis
+        from voxwerk.validation.am_netz import Netznachweis
 
         nachweis = Netznachweis(
             nachgiebigkeit_voxel=0.0,
@@ -547,7 +547,7 @@ class TestFehlendeVergleichswerteSindKeineNullen:
         assert nachweis.abweichung_auslastung is None
 
     def test_der_satz_dazu_nennt_die_luecke(self):
-        from strukturoptimierer.validation.am_netz import OHNE_VERGLEICH, Netznachweis
+        from voxwerk.validation.am_netz import OHNE_VERGLEICH, Netznachweis
 
         text = Netznachweis(
             nachgiebigkeit_netz=5.0, auslastung_netz=0.8, tetraeder=12, freiheitsgrade=99
@@ -557,7 +557,7 @@ class TestFehlendeVergleichswerteSindKeineNullen:
         assert "0,0" not in text and "0.0000" not in text
 
     def test_mit_werten_steht_die_abweichung_wieder_da(self):
-        from strukturoptimierer.validation.am_netz import Netznachweis
+        from voxwerk.validation.am_netz import Netznachweis
 
         nachweis = Netznachweis(
             nachgiebigkeit_voxel=4.0,
@@ -577,7 +577,7 @@ class TestDerLoeserIstSichtbar:
     """
 
     def _nachweis(self):
-        from strukturoptimierer.validation.am_netz import Netznachweis
+        from voxwerk.validation.am_netz import Netznachweis
 
         return Netznachweis(
             nachgiebigkeit_netz=5.0,
@@ -594,13 +594,13 @@ class TestDerLoeserIstSichtbar:
         assert "iterativ" in text and "180 Iterationen" in text and "9.2e-11" in text
 
     def test_ein_direkter_loeser_steht_ohne_iterationen_da(self):
-        from strukturoptimierer.validation.am_netz import Netznachweis
+        from voxwerk.validation.am_netz import Netznachweis
 
         nachweis = Netznachweis(nachgiebigkeit_netz=5.0, loeser="superlu")
         assert nachweis.loeser_text == "superlu"
 
     def test_der_bericht_hat_eine_zeile_loeser(self):
-        from strukturoptimierer.report.bericht import Bericht, _netznachweis_in_bericht
+        from voxwerk.report.bericht import Bericht, _netznachweis_in_bericht
 
         bericht = Bericht(titel="t")
         _netznachweis_in_bericht(bericht, self._nachweis())
@@ -609,8 +609,8 @@ class TestDerLoeserIstSichtbar:
         assert "180 Iterationen" in zeilen["Löser"].anmerkung
 
     def test_toleranz_und_schrittgrenze_stehen_bei_den_konstanten(self):
-        from strukturoptimierer.validation.am_netz import interne_konstanten
-        from strukturoptimierer.validation.tetraeder_fe import ITERATIV_MAXIT, ITERATIV_TOLERANZ
+        from voxwerk.validation.am_netz import interne_konstanten
+        from voxwerk.validation.tetraeder_fe import ITERATIV_MAXIT, ITERATIV_TOLERANZ
 
         konstanten = interne_konstanten(1.0)
         toleranz = konstanten["Toleranz des iterativen Nachweislösers"]
@@ -623,7 +623,7 @@ class TestDerEntwurfIstKeinVergleichswert:
     """Drei Modelle, drei Zahlen -- und nur zwei davon sind vergleichbar."""
 
     def test_die_nachgiebigkeit_des_entwurfs_steht_getrennt(self):
-        from strukturoptimierer.validation.am_netz import Netznachweis
+        from voxwerk.validation.am_netz import Netznachweis
 
         nachweis = Netznachweis(
             nachgiebigkeit_entwurf=9.0,
@@ -648,7 +648,7 @@ class TestDieLastWirdIntegriert:
         """Das Kennzeichen der alten, falschen Verteilung."""
         import numpy as np
 
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         pruefstand = TestDieRandbedingungen()
         basis = pruefstand._basis()
@@ -667,7 +667,7 @@ class TestDieLastWirdIntegriert:
 class TestDieNachweishaut:
     def test_degenerierte_dreiecke_werden_entfernt(self, tmp_path):
         trimesh = pytest.importorskip("trimesh")
-        from strukturoptimierer.validation.am_netz import _lies_haut
+        from voxwerk.validation.am_netz import _lies_haut
 
         quader = trimesh.creation.box()
         punkte = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
@@ -698,7 +698,7 @@ class TestDieNachweishaut:
         Produktlaufs, 3 offene Kanten). Die Haut muss danach dicht bleiben.
         """
         trimesh = pytest.importorskip("trimesh")
-        from strukturoptimierer.validation.am_netz import _lies_haut
+        from voxwerk.validation.am_netz import _lies_haut
 
         box = trimesh.creation.box()
         knoten = box.vertices.copy()

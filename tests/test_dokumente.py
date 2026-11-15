@@ -108,7 +108,7 @@ class TestKeinMeilensteinWirdFalschZugeordnet:
     """
 
     def test_der_hinweis_des_ablaufs_nennt_keine_meilensteinnummer(self):
-        from strukturoptimierer.projekt import FEHLT_NOCH
+        from voxwerk.projekt import FEHLT_NOCH
 
         assert not re.search(r"\bM\d\b", FEHLT_NOCH), (
             f"Der Hinweis nennt eine Meilensteinnummer: {FEHLT_NOCH!r}. Sie veraltet "
@@ -136,7 +136,7 @@ class TestDieLueckeStehtNurEinmal:
     """
 
     def test_das_readme_zitiert_den_hinweis_wortgleich(self):
-        from strukturoptimierer.projekt import FEHLT_NOCH
+        from voxwerk.projekt import FEHLT_NOCH
 
         readme = _ohne_umbrueche(README.read_text(encoding="utf-8"))
         assert _ohne_umbrueche(FEHLT_NOCH) in readme, (
@@ -150,7 +150,7 @@ class TestDieDokumentiertenBefehleGibtEs:
     """Ein Befehl, der in der Anleitung steht, muss sich aufrufen lassen.
 
     **Der Anlass.** README und Moduldokumentation nannten
-    `python -m strukturoptimierer pruefe`, angemeldet war aber nur
+    `python -m voxwerk pruefe`, angemeldet war aber nur
     `prüfe` mit Umlaut. Der dokumentierte Aufruf scheiterte mit
     "invalid choice" -- und zwar seit es den Befehl gibt. Gefunden hat
     es eine Durchsicht von aussen, nicht wir: Wir rufen `haupt` in den
@@ -158,15 +158,15 @@ class TestDieDokumentiertenBefehleGibtEs:
 
     Geprueft wird deshalb nicht eine Schreibweise, sondern die Regel:
     Jeder Name, der in einem Dokument hinter `python -m
-    strukturoptimierer` steht, ist ein angemeldeter Unterbefehl.
+    voxwerk` steht, ist ein angemeldeter Unterbefehl.
     """
 
     # Ein Wort aus Buchstaben -- Schalter wie `--lage` faengt das nicht,
     # und das ist richtig so: Hier geht es um die Unterbefehle.
-    AUFRUF = re.compile(r"python -m strukturoptimierer\s+([A-Za-zÄÖÜäöüß]+)")
+    AUFRUF = re.compile(r"python -m voxwerk\s+([A-Za-zÄÖÜäöüß]+)")
 
     def _genannt(self) -> set[str]:
-        from strukturoptimierer import cli
+        from voxwerk import cli
 
         quellen = [README.read_text(encoding="utf-8"), cli.__doc__ or ""]
         namen: set[str] = set()
@@ -179,7 +179,7 @@ class TestDieDokumentiertenBefehleGibtEs:
         assert len(self._genannt()) >= 2
 
     def test_jeder_genannte_befehl_ist_angemeldet(self):
-        from strukturoptimierer.cli import baue_zerleger
+        from voxwerk.cli import baue_zerleger
 
         _zerleger, angemeldet = baue_zerleger()
         fehlen = sorted(self._genannt() - set(angemeldet))
@@ -199,14 +199,14 @@ class TestKeinDokumentBeklagtWasEsSchonGibt:
     """
 
     def test_die_kommandozeile_behauptet_nicht_mehr_er_fehle(self):
-        from strukturoptimierer import cli
+        from voxwerk import cli
 
         text = _ohne_umbrueche(cli.__doc__ or "")
         assert "fehlt, ist der **unabhaengige** Nachweis" not in text
         assert "unabhaengige Nachweis am fertigen Netz" not in text
 
     def test_die_modellannahmen_nennen_den_nachweis_am_netz(self):
-        from strukturoptimierer.report.annahmen import ANNAHMEN
+        from voxwerk.report.annahmen import ANNAHMEN
 
         zeile = next(z for z in ANNAHMEN if z[0] == "Nachweis")
         gesamt = " ".join(zeile)

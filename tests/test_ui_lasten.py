@@ -24,14 +24,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.lesen import (
+from voxwerk.config.lesen import (
     AuswahlAngabe,
     GeschuetztAngabe,
     Konfiguration,
     KraftAngabe,
     LagerAngabe,
 )
-from strukturoptimierer.ui.lasten import (
+from voxwerk.ui.lasten import (
     beschreibe_auswahl,
     mit_offset,
     offset_von,
@@ -334,7 +334,7 @@ class TestDieBeschreibung:
     def test_die_zahlen_folgen_der_sprache(self):
         """Qt schreibt in den Drehfeldern daneben "0,00 N"; ein "2.50 mm"
         in derselben Zeile saehe aus wie ein Fehler."""
-        from strukturoptimierer.ui.sprache import setze_sprache
+        from voxwerk.ui.sprache import setze_sprache
 
         try:
             assert "2,50" in beschreibe_auswahl(zylinder())

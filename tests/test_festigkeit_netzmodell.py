@@ -33,13 +33,13 @@ pytest.importorskip("skfem")
 
 from hilfen import PLA_TET  # noqa: E402
 
-from strukturoptimierer.material import Festigkeiten, Werkstoffprofil  # noqa: E402
-from strukturoptimierer.validation.festigkeit_netz import (  # noqa: E402
+from voxwerk.material import Festigkeiten, Werkstoffprofil  # noqa: E402
+from voxwerk.validation.festigkeit_netz import (  # noqa: E402
     glaette_im_radius,
     tetmittelpunkte,
     tetvolumen,
 )
-from strukturoptimierer.validation.tetraeder_fe import (  # noqa: E402
+from voxwerk.validation.tetraeder_fe import (  # noqa: E402
     baue_basis,
     quadernetz,
 )
@@ -150,7 +150,7 @@ class TestDieZoneUmDieEbenen:
     def test_sie_reicht_drei_voxelkanten_weit(self):
         """Die physikalische Reichweite der Voxelzone: Ein Element an der
         Ebene spannt `[0, h]`, dazu zwei Nachbarlagen."""
-        from strukturoptimierer.validation.festigkeit_netz import ausgenommen_um_ebenen
+        from voxwerk.validation.festigkeit_netz import ausgenommen_um_ebenen
 
         mitten = np.array([[0.0, 0.0, z] for z in (0.5, 2.9, 3.1, 9.0)])
         drin = ausgenommen_um_ebenen(mitten, [(2, 0.0)], zone_mm=3.0)
@@ -159,27 +159,27 @@ class TestDieZoneUmDieEbenen:
     def test_eine_groebere_voxelkante_nimmt_mehr_aus(self):
         """Das ist der Punkt: Die Zone haengt am Gitter der Optimierung, nicht
         am Tetraedernetz."""
-        from strukturoptimierer.validation.festigkeit_netz import ausgenommen_um_ebenen
+        from voxwerk.validation.festigkeit_netz import ausgenommen_um_ebenen
 
         mitten = np.array([[0.0, 0.0, 4.0]])
         assert not ausgenommen_um_ebenen(mitten, [(2, 0.0)], zone_mm=3.0)[0]
         assert ausgenommen_um_ebenen(mitten, [(2, 0.0)], zone_mm=6.0)[0]
 
     def test_mehrere_ebenen_wirken_zusammen(self):
-        from strukturoptimierer.validation.festigkeit_netz import ausgenommen_um_ebenen
+        from voxwerk.validation.festigkeit_netz import ausgenommen_um_ebenen
 
         mitten = np.array([[0.0, 0.0, 5.0], [0.0, 0.0, 1.0], [10.0, 0.0, 5.0]])
         drin = ausgenommen_um_ebenen(mitten, [(2, 0.0), (0, 10.0)], zone_mm=3.0)
         assert drin.tolist() == [False, True, True]
 
     def test_ohne_ebene_wird_gemeldet(self):
-        from strukturoptimierer.validation.festigkeit_netz import ausgenommen_um_ebenen
+        from voxwerk.validation.festigkeit_netz import ausgenommen_um_ebenen
 
         with pytest.raises(ValueError, match="keine Ebene"):
             ausgenommen_um_ebenen(np.zeros((3, 3)), [], zone_mm=3.0)
 
     def test_eine_unbrauchbare_voxelkante_wird_gemeldet(self):
-        from strukturoptimierer.validation.festigkeit_netz import ausgenommen_um_ebenen
+        from voxwerk.validation.festigkeit_netz import ausgenommen_um_ebenen
 
         with pytest.raises(ValueError, match="Zone"):
             ausgenommen_um_ebenen(np.zeros((3, 3)), [(2, 0.0)], zone_mm=0.0)
@@ -203,7 +203,7 @@ class TestDerVergleichAmQuader:
     """
 
     def fall(self, kante: float = 10.0):
-        from strukturoptimierer.validation.nachweis import Nachweisfall
+        from voxwerk.validation.nachweis import Nachweisfall
 
         return Nachweisfall(
             lager_achse=2,
@@ -215,8 +215,8 @@ class TestDerVergleichAmQuader:
         )
 
     def test_beide_modelle_kommen_auf_dieselbe_auslastung(self):
-        from strukturoptimierer.core.problem import Gitter
-        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+        from voxwerk.core.problem import Gitter
+        from voxwerk.validation.festigkeit_netz import vergleiche_festigkeit
 
         kante = 10.0
         knoten, tets = quadernetz((kante, kante, kante), 4)
@@ -236,8 +236,8 @@ class TestDerVergleichAmQuader:
     def test_die_handrechnung_wird_getroffen(self):
         """600 N auf 10 x 10 mm sind 6 MPa; mit Zt = 30 und SF = 2 ergibt das
         eine Auslastung von 0,4."""
-        from strukturoptimierer.core.problem import Gitter
-        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+        from voxwerk.core.problem import Gitter
+        from voxwerk.validation.festigkeit_netz import vergleiche_festigkeit
 
         kante = 10.0
         knoten, tets = quadernetz((kante, kante, kante), 4)
@@ -255,8 +255,8 @@ class TestDerVergleichAmQuader:
         assert vergleich.auslastung_voxel == pytest.approx(erwartet, rel=0.15)
 
     def test_der_text_nennt_beide_zahlen_und_die_abweichung(self):
-        from strukturoptimierer.core.problem import Gitter
-        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+        from voxwerk.core.problem import Gitter
+        from voxwerk.validation.festigkeit_netz import vergleiche_festigkeit
 
         kante = 10.0
         knoten, tets = quadernetz((kante, kante, kante), 4)

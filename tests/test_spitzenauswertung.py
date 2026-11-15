@@ -18,8 +18,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.strength.auswertung import (
+from voxwerk.core import Gitter
+from voxwerk.strength.auswertung import (
     NACHBARLAGEN,
     Spitzenbefund,
     bewerte_spitzen,

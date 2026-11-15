@@ -14,11 +14,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.fem.hexaeder import elementsteifigkeit
-from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF, starrkoerpermoden, waehle_loeser
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.core import Gitter
+from voxwerk.fem.hexaeder import elementsteifigkeit
+from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, starrkoerpermoden, waehle_loeser
+from voxwerk.fem.operator import FEOperator, simp_skalierung
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
 
 E_ISO, NU_ISO = 1.0, 0.3
 ISOTROP = OrthotropeKennwerte(
@@ -230,7 +230,7 @@ def test_amg_meldet_eine_nicht_konvergierte_loesung() -> None:
     Das ist dieselbe Fehlerart wie Fehler 4 in `docs/arbeitsstand.md`: ein
     Abbruchkriterium des Loesers fuer das echte Residuum gehalten.
     """
-    from strukturoptimierer.fem.loeser import AmgLoeser, starrkoerpermoden
+    from voxwerk.fem.loeser import AmgLoeser, starrkoerpermoden
 
     gitter, op, kraft = kragbalken(6, 4, 4, 1.0, C_ISO)
     k = op.zusammenbauen(simp_skalierung(np.full(gitter.nel, 0.5)))
@@ -242,7 +242,7 @@ def test_amg_meldet_eine_nicht_konvergierte_loesung() -> None:
 
 def test_amg_meldet_das_echte_residuum() -> None:
     """Nach einer gelungenen Loesung steht es zum Nachsehen bereit."""
-    from strukturoptimierer.fem.loeser import AmgLoeser, starrkoerpermoden
+    from voxwerk.fem.loeser import AmgLoeser, starrkoerpermoden
 
     gitter, op, kraft = kragbalken(6, 4, 4, 1.0, C_ISO)
     k = op.zusammenbauen(simp_skalierung(np.full(gitter.nel, 0.5)))
@@ -256,7 +256,7 @@ def test_amg_meldet_das_echte_residuum() -> None:
 
 def test_amg_kommt_mit_einer_lastfreien_rechten_seite_zurecht() -> None:
     """Ohne Last ist das Residuum nicht auf die Last beziehbar."""
-    from strukturoptimierer.fem.loeser import AmgLoeser, starrkoerpermoden
+    from voxwerk.fem.loeser import AmgLoeser, starrkoerpermoden
 
     gitter, op, _kraft = kragbalken(4, 3, 3, 1.0, C_ISO)
     k = op.zusammenbauen(simp_skalierung(np.full(gitter.nel, 0.5)))

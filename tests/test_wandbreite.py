@@ -15,10 +15,10 @@ import yaml
 from test_config import KONFIGURATION, MATERIAL, schreibe
 from test_ui_pruefansicht import aufgabe as pruefaufgabe
 
-from strukturoptimierer.config import lies_konfiguration, schreibe_konfiguration_hash
-from strukturoptimierer.config.schreiben import als_daten, schreibe_konfiguration
-from strukturoptimierer.core import DruckerVorgaben, Gitter
-from strukturoptimierer.core.problem import (
+from voxwerk.config import lies_konfiguration, schreibe_konfiguration_hash
+from voxwerk.config.schreiben import als_daten, schreibe_konfiguration
+from voxwerk.core import DruckerVorgaben, Gitter
+from voxwerk.core.problem import (
     EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
     VOXELTEILER,
     herkunft_mindestdicke,
@@ -27,8 +27,8 @@ from strukturoptimierer.core.problem import (
     rechenhinweis,
     wirksamer_mindestdurchmesser,
 )
-from strukturoptimierer.design.stufen import r_xy_der_aufgabe, radius_aus_mindestdurchmesser
-from strukturoptimierer.ui.pruefansicht import pruefansicht
+from voxwerk.design.stufen import r_xy_der_aufgabe, radius_aus_mindestdurchmesser
+from voxwerk.ui.pruefansicht import pruefansicht
 
 # --------------------------------------------------------------------------- #
 # Umrechnung und wirksamer Wert

@@ -18,27 +18,27 @@ import yaml
 from test_config import KONFIGURATION, MATERIAL, schreibe
 from test_ui_pruefansicht import aufgabe as pruefaufgabe
 
-from strukturoptimierer import projekt
-from strukturoptimierer.config import lies_konfiguration
-from strukturoptimierer.config.bibliothek import (
+from voxwerk import projekt
+from voxwerk.config import lies_konfiguration
+from voxwerk.config.bibliothek import (
     lies_maschine,
     maschine_als_daten,
     maschine_aus_daten,
     schreibe_maschine,
     vergleiche_maschine,
 )
-from strukturoptimierer.config.lesen import vorgabenwarnungen
-from strukturoptimierer.config.profile import druckerprofil_aus_daten
-from strukturoptimierer.config.schreiben import als_daten
-from strukturoptimierer.core import DruckerVorgaben
-from strukturoptimierer.core.problem import (
+from voxwerk.config.lesen import vorgabenwarnungen
+from voxwerk.config.profile import druckerprofil_aus_daten
+from voxwerk.config.schreiben import als_daten
+from voxwerk.core import DruckerVorgaben
+from voxwerk.core.problem import (
     VOXELTEILER,
     knappheitshinweis,
     rechenhinweis,
     wirksamer_mindestdurchmesser,
 )
-from strukturoptimierer.design.stufen import r_xy_der_aufgabe, radius_aus_mindestdurchmesser
-from strukturoptimierer.urteil import BEANSTANDET, BESTANDEN, NICHT_ANGEFORDERT
+from voxwerk.design.stufen import r_xy_der_aufgabe, radius_aus_mindestdurchmesser
+from voxwerk.urteil import BEANSTANDET, BESTANDEN, NICHT_ANGEFORDERT
 
 
 def _drucker(d: float = 3.0, **kw) -> DruckerVorgaben:

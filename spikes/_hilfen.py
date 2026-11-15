@@ -1,7 +1,7 @@
 """Gemeinsame Hilfen fuer die Spike-Skripte.
 
 Der CalculiX-Teil ist inzwischen in das Paket gewandert
-(`strukturoptimierer.validation.calculix`) -- dorthin gehoert er laut Konzept
+(`voxwerk.validation.calculix`) -- dorthin gehoert er laut Konzept
 ("Externe Bausteine hinter Adaptern"). Hier stehen nur noch die Weiterleitungen,
 damit die Spike-Skripte unveraendert laufen.
 """
@@ -13,14 +13,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.validation.calculix import (  # noqa: E402
+from voxwerk.validation.calculix import (  # noqa: E402
     CcxLauf,
     ccx_benutzbar,
     lies_dat_block,
     rufe_ccx,
     umgebung_mit_bibliothekspfad,
 )
-from strukturoptimierer.validation.calculix import finde_ccx as _finde_ccx  # noqa: E402
+from voxwerk.validation.calculix import finde_ccx as _finde_ccx  # noqa: E402
 
 
 def finde_programm(name: str) -> Path | None:

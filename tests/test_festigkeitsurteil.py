@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.strength.urteil import (
+from voxwerk.strength.urteil import (
     ABHAENGIG,
     EINGEHALTEN,
     MIT_UNGUENSTIGEN,

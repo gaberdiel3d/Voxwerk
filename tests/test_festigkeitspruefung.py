@@ -33,7 +33,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core.problem import (
+from voxwerk.core.problem import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -41,14 +41,14 @@ from strukturoptimierer.core.problem import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.fem.lasten import flaechenlast_auf_ebene
-from strukturoptimierer.material import (
+from voxwerk.fem.lasten import flaechenlast_auf_ebene
+from voxwerk.material import (
     Festigkeiten,
     OrthotropeKennwerte,
     Streuung,
     Werkstoffprofil,
 )
-from strukturoptimierer.strength.pruefung import STUFEN, pruefe_festigkeit
+from voxwerk.strength.pruefung import STUFEN, pruefe_festigkeit
 
 PLA_STEIF = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=3300.0, nu12=0.36, nu13=0.36, G13_MPa=1250.0)
 PLA_FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=55.0, Zt_MPa=25.0, Zc_MPa=40.0, S_MPa=20.0)
@@ -322,13 +322,13 @@ class TestDieNachgiebigkeitDesBinarisiertenModells:
         assert np.isfinite(pruefung.nachgiebigkeit)
 
     def test_ohne_befunde_ist_sie_null(self):
-        from strukturoptimierer.strength.pruefung import Festigkeitspruefung
+        from voxwerk.strength.pruefung import Festigkeitspruefung
 
         assert Festigkeitspruefung(befunde=(), schwelle=0.5).nachgiebigkeit == 0.0
 
     def test_sie_summiert_die_lastfaelle_gewichtet(self):
-        from strukturoptimierer.strength.auswertung import Spitzenbefund
-        from strukturoptimierer.strength.pruefung import Festigkeitspruefung, Stufenbefund
+        from voxwerk.strength.auswertung import Spitzenbefund
+        from voxwerk.strength.pruefung import Festigkeitspruefung, Stufenbefund
 
         spitze = Spitzenbefund(
             element=0, wert=0.5, ort_mm=(0.0, 0.0, 0.0), anzahl_bewertet=1, anzahl_ausgenommen=0

@@ -22,14 +22,14 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.core import Gitter  # noqa: E402
-from strukturoptimierer.geometry_in import voxel as voxel_modul  # noqa: E402
-from strukturoptimierer.geometry_in.druckkoordinaten import (  # noqa: E402
+from voxwerk.core import Gitter  # noqa: E402
+from voxwerk.geometry_in import voxel as voxel_modul  # noqa: E402
+from voxwerk.geometry_in.druckkoordinaten import (  # noqa: E402
     Druckkoordinatensystem,
     drehmatrix_auf_z,
     pruefe_bettflaeche,
 )
-from strukturoptimierer.geometry_in.voxel import (  # noqa: E402
+from voxwerk.geometry_in.voxel import (  # noqa: E402
     baue_gitter,
     randelemente,
     volumenanteil,

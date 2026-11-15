@@ -22,8 +22,8 @@ from dataclasses import fields
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.material import Festigkeiten
-from strukturoptimierer.core import (
+from voxwerk.config.material import Festigkeiten
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -31,10 +31,10 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.optimize import Konstanten
-from strukturoptimierer.report.bericht import Bericht, als_html
-from strukturoptimierer.ui.pruefansicht import pruefansicht
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.optimize import Konstanten
+from voxwerk.report.bericht import Bericht, als_html
+from voxwerk.ui.pruefansicht import pruefansicht
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)
@@ -230,7 +230,7 @@ class TestAlsHtml:
     """Sie wird mit dem Ergebnis gespeichert -- also muss sie eine Datei werden."""
 
     def test_die_ansicht_laesst_sich_als_html_schreiben(self, tmp_path):
-        from strukturoptimierer.report.bericht import schreibe_bericht
+        from voxwerk.report.bericht import schreibe_bericht
 
         ziel = schreibe_bericht(tmp_path / "pruefansicht.html", pruefansicht(aufgabe()))
         text = ziel.read_text(encoding="utf-8")
@@ -262,7 +262,7 @@ class TestZeitschaetzung:
         )
 
     def test_mit_einer_schaetzung_steht_sie_drin(self):
-        from strukturoptimierer.optimize.planer import aus_zeiten, groessen, schaetze
+        from voxwerk.optimize.planer import aus_zeiten, groessen, schaetze
 
         a = aufgabe()
         g = groessen(a)
@@ -275,7 +275,7 @@ class TestZeitschaetzung:
     def test_die_warnungen_der_schaetzung_kommen_mit(self):
         """Eine Schaetzung aus dem Anlauf ist eine untere Schranke. Wer sie
         anzeigt, muss das mitanzeigen."""
-        from strukturoptimierer.optimize.planer import aus_zeiten, groessen, schaetze
+        from voxwerk.optimize.planer import aus_zeiten, groessen, schaetze
 
         a = aufgabe()
         g = groessen(a)
@@ -356,7 +356,7 @@ class TestUebersetzung:
 
         from hilfen_ui import UNUEBERSETZT
 
-        from strukturoptimierer.ui.sprache import KATALOG
+        from voxwerk.ui.sprache import KATALOG
 
         deutsch = re.compile(
             r"[äöüÄÖÜß]|\b(der|die|das|und|ist|nicht|mit|für|von|wird|oder|bei|zum|zur|ein|eine)\b"

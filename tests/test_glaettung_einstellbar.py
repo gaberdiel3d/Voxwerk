@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from strukturoptimierer.config.pruefung import (
+from voxwerk.config.pruefung import (
     GLAETTUNG_MAX,
     GLAETTUNG_STANDARD,
     lies_glaettungsschritte,
@@ -41,7 +41,7 @@ class TestLiesGlaettungsschritte:
 
     def test_die_voreinstellung_sind_zehn_schritte(self) -> None:
         """Wie bisher fest in `postprocess/netz.py`; hier steht dieselbe Zahl."""
-        from strukturoptimierer.postprocess.netz import GLAETTUNGSSCHRITTE
+        from voxwerk.postprocess.netz import GLAETTUNGSSCHRITTE
 
         assert GLAETTUNG_STANDARD == GLAETTUNGSSCHRITTE == 10
 
@@ -57,8 +57,8 @@ class TestImLauf:
         trimesh = pytest.importorskip("trimesh")
         from test_projekt import KONFIGURATION
 
-        from strukturoptimierer.config import projektdatei as pd
-        from strukturoptimierer.config.lesen import mitgelieferte_profile
+        from voxwerk.config import projektdatei as pd
+        from voxwerk.config.lesen import mitgelieferte_profile
 
         ordner = tmp_path / "alt"
         ordner.mkdir()
@@ -83,8 +83,8 @@ class TestImLauf:
         )
 
     def _rechne_und_fange(self, projekt: Path, monkeypatch) -> dict:
-        from strukturoptimierer import projekt as modul
-        from strukturoptimierer.cli import haupt
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
 
         gesehen: dict = {}
         echt = modul.fertiges_netz
@@ -108,7 +108,7 @@ class TestImLauf:
     def test_der_bericht_nennt_die_schritte_und_die_herkunft(
         self, tmp_path: Path, monkeypatch
     ) -> None:
-        from strukturoptimierer.config import projektdatei as pd
+        from voxwerk.config import projektdatei as pd
 
         projekt = self._projekt(tmp_path, "experte:\n  glaettungsschritte: 4")
         self._rechne_und_fange(projekt, monkeypatch)
@@ -132,7 +132,7 @@ def anwendung():
 def fenster(anwendung, tmp_path: Path, monkeypatch):
     from PySide6.QtCore import QSettings
 
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
     monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
@@ -226,7 +226,7 @@ class TestUngueltigerWertWirdGemeldet:
         netz.apply_translation([12.0, 6.0, 3.0])
         netz.export(ordner / "bauteil.stl")
         (ordner / "materials").mkdir()
-        from strukturoptimierer.config.lesen import mitgelieferte_profile
+        from voxwerk.config.lesen import mitgelieferte_profile
 
         shutil.copy(
             mitgelieferte_profile() / "pla_basic.yaml", ordner / "materials" / "pla_basic.yaml"

@@ -23,7 +23,7 @@ Prüfungen bestanden" -- richtig gezählt, aber irreführend gelesen.
 
 from __future__ import annotations
 
-from strukturoptimierer.urteil import (
+from voxwerk.urteil import (
     BESTANDEN,
     NICHT_ANGEFORDERT,
     Gesamturteil,
@@ -70,14 +70,14 @@ class TestDasUrteilSagtWasFehlt:
 
 class TestDasLaufwerkReichtDenSchalterDurch:
     def test_es_nimmt_kein_nachweis_entgegen(self, tmp_path):
-        from strukturoptimierer.ui.qt.laufwerk import Laufwerk
+        from voxwerk.ui.qt.laufwerk import Laufwerk
 
         werk = Laufwerk(tmp_path / "lauf.yaml", tmp_path / "aus", kein_nachweis=True)
         assert werk._kein_nachweis is True
 
     def test_die_vorgabe_ist_der_volle_nachweis(self, tmp_path):
         """Wer nichts sagt, bekommt die Gegenprobe."""
-        from strukturoptimierer.ui.qt.laufwerk import Laufwerk
+        from voxwerk.ui.qt.laufwerk import Laufwerk
 
         werk = Laufwerk(tmp_path / "lauf.yaml", tmp_path / "aus")
         assert werk._kein_nachweis is False
@@ -85,7 +85,7 @@ class TestDasLaufwerkReichtDenSchalterDurch:
     def test_er_kommt_bei_rechne_projekt_an(self):
         import inspect
 
-        from strukturoptimierer.ui.qt import laufwerk
+        from voxwerk.ui.qt import laufwerk
 
         quelle = inspect.getsource(laufwerk)
         assert "kein_nachweis=self._kein_nachweis" in quelle
@@ -93,29 +93,29 @@ class TestDasLaufwerkReichtDenSchalterDurch:
 
 class TestDieLeisteHatEinenKnopf:
     def test_es_gibt_einen_vorschaubefehl(self):
-        from strukturoptimierer.ui.qt.leiste import GRUPPEN
+        from voxwerk.ui.qt.leiste import GRUPPEN
 
         kennungen = [b.kennung for gruppe in GRUPPEN for b in gruppe.befehle]
         assert "rechnen.vorschau" in kennungen
 
     def test_er_steht_bei_den_rechenbefehlen(self):
-        from strukturoptimierer.ui.qt.leiste import GRUPPEN
+        from voxwerk.ui.qt.leiste import GRUPPEN
 
         rechnen = next(g for g in GRUPPEN if g.name == "RECHNEN")
         assert any(b.kennung == "rechnen.vorschau" for b in rechnen.befehle)
 
     def test_seine_beschreibung_nennt_den_preis(self):
         """Ein Schalter ohne Begruendung wird falsch benutzt."""
-        from strukturoptimierer.ui.qt.leiste import GRUPPEN
+        from voxwerk.ui.qt.leiste import GRUPPEN
 
         befehl = next(b for g in GRUPPEN for b in g.befehle if b.kennung == "rechnen.vorschau")
         assert "Nachweis" in befehl.hinweis
 
     def test_das_fenster_kennt_die_methode(self):
-        from strukturoptimierer.ui.qt.leiste import GRUPPEN
+        from voxwerk.ui.qt.leiste import GRUPPEN
 
         befehl = next(b for g in GRUPPEN for b in g.befehle if b.kennung == "rechnen.vorschau")
-        from strukturoptimierer.ui.qt import fenster as fenstermodul
+        from voxwerk.ui.qt import fenster as fenstermodul
 
         assert f"def {befehl.ruft}" in inspect_quelltext(fenstermodul)
 

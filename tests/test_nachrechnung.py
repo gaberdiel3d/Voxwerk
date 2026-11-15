@@ -26,8 +26,8 @@ import pytest
 from hilfen import alte_mindestdicke_regel
 from test_kette_mit_filter import aufgabe as kragarm
 
-from strukturoptimierer.core.problem import Zielvorgabe
-from strukturoptimierer.optimize.nachrechnung import (
+from voxwerk.core.problem import Zielvorgabe
+from voxwerk.optimize.nachrechnung import (
     ANNAEHERUNG,
     GRUND_DURCHLAEUFE_ERSCHOEPFT,
     GRUND_EINGESCHACHTELT,
@@ -431,8 +431,8 @@ class TestDieVorabpruefung:
         Ergebnis waere zu guenstig."""
         import numpy as np
 
-        from strukturoptimierer.core.problem import Zonen
-        from strukturoptimierer.optimize.nachrechnung import volles_dichtefeld
+        from voxwerk.core.problem import Zonen
+        from voxwerk.optimize.nachrechnung import volles_dichtefeld
 
         a = kragarm(nelx=6, nely=5, nelz=3)
         leer = np.zeros(a.gitter.nel, dtype=bool)
@@ -450,11 +450,11 @@ class TestDieVorabpruefung:
         assert feld[4:].min() == 1.0
 
     def test_sie_stimmt_mit_dem_nachweis_am_vollen_feld(self):
-        from strukturoptimierer.optimize.nachrechnung import (
+        from voxwerk.optimize.nachrechnung import (
             auslastung_vollstaendig_gefuellt,
             volles_dichtefeld,
         )
-        from strukturoptimierer.strength import pruefe_festigkeit
+        from voxwerk.strength import pruefe_festigkeit
 
         a = kragarm(nelx=8, nely=5, nelz=3, last_N=80.0)
         erwartet = pruefe_festigkeit(a, volles_dichtefeld(a)).auslastung()
@@ -465,9 +465,9 @@ class TestDieVorabpruefung:
         Vorabpruefung haetten drei Durchlaeufe das Volumen von 0,40 auf 0,78
         getrieben und am Ende dasselbe gesagt -- auf einer bemassten Aufgabe
         sind das 299 s je Lauf gegen eine Loesung hier."""
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-        from strukturoptimierer.optimize.nachrechnung import beurteile
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize.nachrechnung import beurteile
 
         a = kragarm(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=120.0)
         with alte_mindestdicke_regel():  # h = 1 > d_min / 3, wissentlich (siehe Hilfe)
@@ -506,9 +506,9 @@ class TestDieNachrechnungRechnetWirklich:
     """
 
     def test_ein_ueberlasteter_kragarm_bekommt_mehr_volumen_vorgeschlagen(self):
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-        from strukturoptimierer.optimize.nachrechnung import baue_laeufer, beurteile
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize.nachrechnung import baue_laeufer, beurteile
 
         a = kragarm(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=120.0)
         k = Konstanten(max_iterationen=40)
@@ -549,9 +549,9 @@ class TestDieNachrechnungRechnetWirklich:
     def test_ohne_festigkeitsbedingung_bleibt_g_leer(self):
         """Dann zaehlt allein der Nachweis -- und `beurteile` kommt damit
         zurecht, statt ueber ein fehlendes `G` zu stolpern."""
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-        from strukturoptimierer.optimize.nachrechnung import beurteile
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize.nachrechnung import beurteile
 
         a = kragarm(nelx=8, nely=5, nelz=3, d_min=1.5, last_N=100.0)
         # 30 Iterationen: Nach 15 zerfiel das Bauteil in lose Teile, an denen die Last hing (32
@@ -608,8 +608,8 @@ class TestBeurteileMitSchonGerechneterPruefung:
     ohne zweite Lösung."""
 
     def _lauf(self):
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         a = kragarm(nelx=8, nely=5, nelz=3, d_min=1.5, last_N=100.0)
         with alte_mindestdicke_regel():
@@ -617,8 +617,8 @@ class TestBeurteileMitSchonGerechneterPruefung:
         return a, lauf
 
     def test_die_uebergebene_pruefung_wird_benutzt_und_nicht_neu_gerechnet(self, monkeypatch):
-        from strukturoptimierer.optimize.nachrechnung import beurteile
-        from strukturoptimierer.strength import pruefe_festigkeit
+        from voxwerk.optimize.nachrechnung import beurteile
+        from voxwerk.strength import pruefe_festigkeit
 
         a, lauf = self._lauf()
         pruefung = pruefe_festigkeit(a, lauf.ergebnis.dichte, schwelle=0.4)
@@ -626,14 +626,14 @@ class TestBeurteileMitSchonGerechneterPruefung:
         def verboten(*args, **kwargs):
             raise AssertionError("Es wurde noch einmal geprüft.")
 
-        monkeypatch.setattr("strukturoptimierer.strength.pruefung.pruefe_festigkeit", verboten)
+        monkeypatch.setattr("voxwerk.strength.pruefung.pruefe_festigkeit", verboten)
         d = beurteile(a, lauf.ergebnis, pruefung=pruefung)
         assert d.pruefung is pruefung
         assert d.auslastung == pruefung.auslastung()
 
     def test_ohne_uebergabe_gilt_weiter_der_vorgabewert(self):
-        from strukturoptimierer.optimize.nachrechnung import beurteile
-        from strukturoptimierer.strength import pruefe_festigkeit
+        from voxwerk.optimize.nachrechnung import beurteile
+        from voxwerk.strength import pruefe_festigkeit
 
         a, lauf = self._lauf()
         d = beurteile(a, lauf.ergebnis)
@@ -642,8 +642,8 @@ class TestBeurteileMitSchonGerechneterPruefung:
         )
 
     def test_die_uebergebene_pruefung_bestimmt_auslastung_und_verhaeltnis(self):
-        from strukturoptimierer.optimize.nachrechnung import beurteile, verhaeltnis
-        from strukturoptimierer.strength import pruefe_festigkeit
+        from voxwerk.optimize.nachrechnung import beurteile, verhaeltnis
+        from voxwerk.strength import pruefe_festigkeit
 
         a, lauf = self._lauf()
         pruefung = pruefe_festigkeit(a, lauf.ergebnis.dichte, schwelle=0.3)

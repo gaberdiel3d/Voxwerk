@@ -87,11 +87,11 @@ def main() -> None:
     from scipy.sparse.linalg import norm as spnorm
     from scipy.sparse.linalg import splu
 
-    import strukturoptimierer.validation.tetraeder_fe as tf
-    from strukturoptimierer.fem.loeser import LOESER_KEIM, starrkoerpermoden
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.projekt import _lies
-    from strukturoptimierer.validation import am_netz
+    import voxwerk.validation.tetraeder_fe as tf
+    from voxwerk.fem.loeser import LOESER_KEIM, starrkoerpermoden
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.projekt import _lies
+    from voxwerk.validation import am_netz
 
     gemerkt: dict = {"loesungen": {}, "zahlen": {}}
 
@@ -232,9 +232,9 @@ def main() -> None:
     print(nachweis.als_text(), flush=True)
 
     # Auslastung je Variante, mit denselben Funktionen wie in `nachweis_am_netz`.
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.strength.versagen import auslastung
-    from strukturoptimierer.validation.festigkeit_netz import (
+    from voxwerk.material import steifigkeit
+    from voxwerk.strength.versagen import auslastung
+    from voxwerk.validation.festigkeit_netz import (
         glaette_im_radius,
         tetmittelpunkte,
         tetspannungen,

@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from strukturoptimierer.ui.einheiten import Einheitenwahl
+from voxwerk.ui.einheiten import Einheitenwahl
 
 if TYPE_CHECKING:
-    from strukturoptimierer.ui.qt.leiste import Befehl
+    from voxwerk.ui.qt.leiste import Befehl
 
 ZOLL = Einheitenwahl(laenge="in", kraft="lbf", spannung="psi", masse="lb")
 """Eine vollständige, vom Metrischen abweichende Einheitenwahl für die Tests der Umstellung."""
@@ -43,7 +43,7 @@ def befehl_zu(kennung: str) -> Befehl:
         KeyError: bei unbekannter Kennung -- ein Tippfehler darf nicht stillschweigend einen Knopf
             verschlucken.
     """
-    from strukturoptimierer.ui.qt.leiste import alle_befehle
+    from voxwerk.ui.qt.leiste import alle_befehle
 
     for befehl in alle_befehle():
         if befehl.kennung == kennung:

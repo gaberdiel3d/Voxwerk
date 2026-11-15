@@ -24,12 +24,12 @@ from pathlib import Path
 
 import pytest
 
-from strukturoptimierer.config.lesen import (
+from voxwerk.config.lesen import (
     eigene_profile,
     mitgelieferte_profile,
     profilquellen,
 )
-from strukturoptimierer.config.profile import liste_profilnamen
+from voxwerk.config.profile import liste_profilnamen
 
 
 class TestDieMitgeliefertenProfile:
@@ -37,7 +37,7 @@ class TestDieMitgeliefertenProfile:
         """Nicht neben dem Quelltext: Sonst fehlt er nach `pip install`."""
         ordner = mitgelieferte_profile()
         assert ordner.is_dir()
-        assert ordner.parent.name == "strukturoptimierer"
+        assert ordner.parent.name == "voxwerk"
 
     def test_es_sind_welche_da(self):
         namen = liste_profilnamen(mitgelieferte_profile())
@@ -46,7 +46,7 @@ class TestDieMitgeliefertenProfile:
 
     def test_sie_lassen_sich_alle_lesen(self):
         """Ein kaputtes mitgeliefertes Profil waere ein Fehler von uns."""
-        from strukturoptimierer.config.material import lies_profil
+        from voxwerk.config.material import lies_profil
 
         ordner = mitgelieferte_profile()
         for name in liste_profilnamen(ordner):
@@ -104,7 +104,7 @@ class TestDerEigeneOrdner:
 
 class TestEinProfilAusDenQuellen:
     def test_das_mitgelieferte_wird_gefunden(self, tmp_path, monkeypatch):
-        from strukturoptimierer.config.material import finde_profil_in_quellen
+        from voxwerk.config.material import finde_profil_in_quellen
 
         monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "eigene"))
         profil, woher = finde_profil_in_quellen("pla_basic", profilquellen(None))
@@ -113,7 +113,7 @@ class TestEinProfilAusDenQuellen:
 
     def test_ein_eigenes_schlaegt_das_mitgelieferte(self, tmp_path, monkeypatch):
         """Gleicher Name: Der naehere Ordner gewinnt."""
-        from strukturoptimierer.config.material import finde_profil_in_quellen
+        from voxwerk.config.material import finde_profil_in_quellen
 
         eigen = tmp_path / "eigene"
         eigen.mkdir()
@@ -127,7 +127,7 @@ class TestEinProfilAusDenQuellen:
         assert profil.sicherheitsfaktor == pytest.approx(3.0)
 
     def test_ein_unbekannter_name_nennt_alle_quellen(self, tmp_path, monkeypatch):
-        from strukturoptimierer.config.material import finde_profil_in_quellen
+        from voxwerk.config.material import finde_profil_in_quellen
 
         monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "eigene"))
         with pytest.raises(ValueError) as fehler:
@@ -139,7 +139,7 @@ class TestEinProfilAusDenQuellen:
 
 class TestAlleNamenAusAllenQuellen:
     def test_sie_kommen_zusammen_und_ohne_doppelte(self, tmp_path, monkeypatch):
-        from strukturoptimierer.config.material import profilnamen_aus_quellen
+        from voxwerk.config.material import profilnamen_aus_quellen
 
         eigen = tmp_path / "eigene"
         eigen.mkdir()
@@ -161,5 +161,5 @@ class TestDasPaketLiefertSieAus:
         wurzel = Path(__file__).resolve().parents[1]
         with (wurzel / "pyproject.toml").open("rb") as datei:
             angaben = tomllib.load(datei)
-        daten = angaben["tool"]["setuptools"]["package-data"]["strukturoptimierer"]
+        daten = angaben["tool"]["setuptools"]["package-data"]["voxwerk"]
         assert any("materials" in eintrag for eintrag in daten)

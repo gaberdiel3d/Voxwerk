@@ -15,10 +15,10 @@ import pytest
 import trimesh
 import yaml
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
-from strukturoptimierer.validation.tetraeder_fe import (
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.validation.am_netz import randbedingungen_am_netz
+from voxwerk.validation.tetraeder_fe import (
     baue_basis,
     doflagen,
     druck_resultierende_facetten,
@@ -167,24 +167,24 @@ class TestWirkendesMoment:
     """Voxelmodell und Netz bilden das Moment einer Last mit derselben Funktion."""
 
     def test_torsion_dreht_um_die_achse(self):
-        from strukturoptimierer.fem.lasten import wirkendes_moment
+        from voxwerk.fem.lasten import wirkendes_moment
 
         m = wirkendes_moment([0.0, 0.0, 100.0], 500.0, [0.0, 0.0, 1.0])
         assert np.allclose(m, [0.0, 0.0, 600.0])
 
     def test_die_achse_wird_normiert_und_gibt_die_richtung(self):
-        from strukturoptimierer.fem.lasten import wirkendes_moment
+        from voxwerk.fem.lasten import wirkendes_moment
 
         m = wirkendes_moment([0.0, 0.0, 0.0], 100.0, [0.0, 0.0, -3.0])
         assert np.allclose(m, [0.0, 0.0, -100.0])
 
     def test_ohne_torsion_bleibt_das_moment(self):
-        from strukturoptimierer.fem.lasten import wirkendes_moment
+        from voxwerk.fem.lasten import wirkendes_moment
 
         assert np.allclose(wirkendes_moment([1.0, 2.0, 3.0]), [1.0, 2.0, 3.0])
 
     def test_torsion_ohne_achse_wird_gemeldet(self):
-        from strukturoptimierer.fem.lasten import wirkendes_moment
+        from voxwerk.fem.lasten import wirkendes_moment
 
         with pytest.raises(ValueError, match="Achse"):
             wirkendes_moment([0.0, 0.0, 0.0], 100.0, None)

@@ -10,19 +10,19 @@ from pathlib import Path
 import numpy as np
 import pyamg
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.fem.loeser import (
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.fem.loeser import (
     LOESER_KEIM,
     STANDARD_MAXIT,
     STANDARD_TOLERANZ,
     AmgLoeser,
     starrkoerpermoden,
 )
-from strukturoptimierer.fem.operator import FEOperator
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.material import steifigkeit
-from strukturoptimierer.optimize.lauf import baue_funktionale
-from strukturoptimierer.optimize.schleife import Konstanten, optimiere
+from voxwerk.fem.operator import FEOperator
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.material import steifigkeit
+from voxwerk.optimize.lauf import baue_funktionale
+from voxwerk.optimize.schleife import Konstanten, optimiere
 
 
 class BsrEnergyLoeser(AmgLoeser):

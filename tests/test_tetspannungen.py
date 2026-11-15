@@ -33,7 +33,7 @@ pytest.importorskip("skfem")
 
 from hilfen import ISOTROP_TET, PLA_TET, zugversuch  # noqa: E402
 
-from strukturoptimierer.validation.tetraeder_fe import tetspannungen  # noqa: E402
+from voxwerk.validation.tetraeder_fe import tetspannungen  # noqa: E402
 
 # Die Zugspannung, mit der `zugversuch` rechnet.
 ZUGSPANNUNG = 10.0
@@ -85,8 +85,8 @@ class TestDieIngenieursscherung:
     """
 
     def test_tau_ist_g_mal_gamma(self):
-        from strukturoptimierer.material import steifigkeit
-        from strukturoptimierer.validation.tetraeder_fe import (
+        from voxwerk.material import steifigkeit
+        from voxwerk.validation.tetraeder_fe import (
             baue_basis,
             dof_richtungen,
             doflagen,
@@ -119,11 +119,11 @@ class TestGegenDasHexaederFe:
     """
 
     def test_beide_treffen_die_einachsige_handrechnung(self):
-        from strukturoptimierer.core.problem import Gitter
-        from strukturoptimierer.fem.lasten import flaechenlast_auf_ebene
-        from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-        from strukturoptimierer.material import steifigkeit
-        from strukturoptimierer.strength.spannung import elementspannungen
+        from voxwerk.core.problem import Gitter
+        from voxwerk.fem.lasten import flaechenlast_auf_ebene
+        from voxwerk.fem.operator import FEOperator, simp_skalierung
+        from voxwerk.material import steifigkeit
+        from voxwerk.strength.spannung import elementspannungen
 
         z = zugversuch(PLA_TET, richtung=2)
         tet = tetspannungen(z.basis, z.ergebnis.verschiebung, z.c_matrix)

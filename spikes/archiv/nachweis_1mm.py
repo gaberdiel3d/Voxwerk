@@ -28,9 +28,9 @@ WURZEL = Path(__file__).resolve().parents[1]
 
 
 def main() -> int:
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.validation.am_netz import nachweis_am_netz
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.validation.am_netz import nachweis_am_netz
 
     eingabe = Path(sys.argv[1])
     konf = replace(
@@ -40,8 +40,8 @@ def main() -> int:
     if eingabe.suffix == ".npz":
         import numpy as np
 
-        from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-        from strukturoptimierer.report.ausgabe import schreibe_stl
+        from voxwerk.postprocess.fertigstellen import fertiges_netz
+        from voxwerk.report.ausgabe import schreibe_stl
 
         dichte = np.asarray(np.load(eingabe)["dichte"], dtype=np.float64).ravel()
         fertig = fertiges_netz(

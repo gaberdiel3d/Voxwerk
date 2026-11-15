@@ -34,9 +34,9 @@ importieren = importlib.util.module_from_spec(_spec)
 sys.modules["filamente_importieren"] = importieren
 _spec.loader.exec_module(importieren)
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
-from strukturoptimierer.config.material import lies_profil  # noqa: E402
-from strukturoptimierer.config.profile import liste_profilnamen  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.config.material import lies_profil  # noqa: E402
+from voxwerk.config.profile import liste_profilnamen  # noqa: E402
 
 KOPF = (
     "Filament Kategorie / Material Sorte,Hersteller & Filament Name,Dichte [g/cm³],"

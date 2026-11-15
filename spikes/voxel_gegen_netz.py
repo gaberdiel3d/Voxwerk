@@ -72,7 +72,7 @@ Abbruch `art = "abbruch"`.
 
 Aufruf (PowerShell, Interpreter `so`):
     $py = "C:\\Users\\<user>\\miniforge3\\envs\\so\\python.exe"
-    $lauf = "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\e--Projekte-strukturoptimierer\\" +
+    $lauf = "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\e--Projekte-voxwerk\\" +
         "8bdde739-ceab-430c-aacb-6bfb1d5e01b3\\scratchpad\\lauf1mm"
     & $py -u spikes\\voxel_gegen_netz.py --lauf $lauf --ausgabe <ordner> `
         --h 3 2 1.5 1.25 1.0 [--teilvolumen] [--lagerzone] [--schlank]
@@ -208,8 +208,8 @@ def _aufbau_auf_stl(konfiguration: Any, stl: Any, netzfeinheit_mm: float) -> Any
     teure Punktabfrage am CAD entfällt), und `_voxelisiere_guenstig` belegt das
     so entstandene Gitter mit der echten Voxelisierung der STL.
     """
-    import strukturoptimierer.geometry_in.aufbau as aufbau_modul
-    from strukturoptimierer.geometry_in.voxel import Voxelisierung
+    import voxwerk.geometry_in.aufbau as aufbau_modul
+    from voxwerk.geometry_in.voxel import Voxelisierung
 
     echt_guenstig = aufbau_modul._voxelisiere_guenstig
     echt_voxelisiere = aufbau_modul.voxelisiere
@@ -245,7 +245,7 @@ def _aufbau_auf_stl(konfiguration: Any, stl: Any, netzfeinheit_mm: float) -> Any
 
 def _auswahlen(konfiguration: Any, system: Any) -> list[tuple[str, str, Any]]:
     """Lager und Kräfte als (Art, Name, Auswahl), Reihenfolge wie im Produkt."""
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl
 
     liste = []
     for art, angaben in (("Lager", konfiguration.lager), ("Kraft", konfiguration.kraefte)):
@@ -276,13 +276,13 @@ def _auswertung(
     auswahlen: list[tuple[str, str, Any]],
 ) -> dict[str, Any]:
     """Auslastung nach der Produktvorschrift und bei mm-Zone 4 mm."""
-    from strukturoptimierer.strength.auswertung import (
+    from voxwerk.strength.auswertung import (
         bewerte_spitzen,
         glaette_elementwerte,
         lasteinleitungszone_der_aufgabe,
     )
-    from strukturoptimierer.strength.spannung import elementspannungen
-    from strukturoptimierer.strength.versagen import auslastung
+    from voxwerk.strength.spannung import elementspannungen
+    from voxwerk.strength.versagen import auslastung
 
     gitter = aufgabe.gitter
     fest = np.asarray(aufgabe.zonen.fest, dtype=bool)
@@ -342,7 +342,7 @@ def _lagerzone(
     auswahlen: list[tuple[str, str, Any]],
 ) -> dict[str, Any]:
     """Auswahl im Voxelmodell gegen die Facettenregel auf der STL-Haut."""
-    from strukturoptimierer.validation.am_netz import RAND_TOLERANZ_MM
+    from voxwerk.validation.am_netz import RAND_TOLERANZ_MM
 
     gitter = aufgabe.gitter
     h = gitter.h_mm
@@ -387,11 +387,11 @@ def kind(args: argparse.Namespace) -> int:
 
         schlank_einsetzen()
 
-    from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-    from strukturoptimierer.geometry_in.voxel import randelemente, volumenanteil
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.projekt import _lies
-    from strukturoptimierer.strength.pruefung import ENTSCHEIDENDE_STUFE
+    from voxwerk.fem.operator import FEOperator, simp_skalierung
+    from voxwerk.geometry_in.voxel import randelemente, volumenanteil
+    from voxwerk.material import steifigkeit
+    from voxwerk.projekt import _lies
+    from voxwerk.strength.pruefung import ENTSCHEIDENDE_STUFE
 
     h = float(args.h[0])
     pfad_stl = args.lauf / "ergebnis" / "ergebnis.stl"

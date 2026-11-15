@@ -19,17 +19,17 @@ import yaml
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.config import lies_konfiguration  # noqa: E402
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung  # noqa: E402
-from strukturoptimierer.geometry_in.aufbau import (  # noqa: E402
+from voxwerk.config import lies_konfiguration  # noqa: E402
+from voxwerk.fem.operator import FEOperator, simp_skalierung  # noqa: E402
+from voxwerk.geometry_in.aufbau import (  # noqa: E402
     baue_aufgabe,
     referenzvoxelisierung,
 )
-from strukturoptimierer.geometry_in.laden import (  # noqa: E402
+from voxwerk.geometry_in.laden import (  # noqa: E402
     lade_geometrie,
     lies_step_einheit,
 )
-from strukturoptimierer.material import steifigkeit  # noqa: E402
+from voxwerk.material import steifigkeit  # noqa: E402
 
 # Pruefkoerper: Platte mit zwei durchgehenden Bohrungen, wie im Beispiel des
 # Konzepts, nur kleiner.

@@ -30,7 +30,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.core import (  # noqa: E402
+from voxwerk.core import (  # noqa: E402
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -38,18 +38,18 @@ from strukturoptimierer.core import (  # noqa: E402
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.design.stufen import (  # noqa: E402
+from voxwerk.design.stufen import (  # noqa: E402
     radius_aus_mindestdurchmesser,
 )
-from strukturoptimierer.material import (  # noqa: E402
+from voxwerk.material import (  # noqa: E402
     Festigkeiten,
     OrthotropeKennwerte,
     Werkstoffprofil,
     modul_in_richtung,
 )
-from strukturoptimierer.optimize import Konstanten  # noqa: E402
-from strukturoptimierer.optimize.lauf import baue_funktionale, fuehre_lauf_aus  # noqa: E402
-from strukturoptimierer.optimize.schleife import PRUEFFENSTER  # noqa: E402
+from voxwerk.optimize import Konstanten  # noqa: E402
+from voxwerk.optimize.lauf import baue_funktionale, fuehre_lauf_aus  # noqa: E402
+from voxwerk.optimize.schleife import PRUEFFENSTER  # noqa: E402
 
 # PLA, gedruckt. Die Anisotropie steckt in E3 gegenueber E1.
 ORTHOTROP = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)

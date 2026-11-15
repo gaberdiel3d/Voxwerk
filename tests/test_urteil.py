@@ -18,7 +18,7 @@ import json
 
 import pytest
 
-from strukturoptimierer.urteil import (
+from voxwerk.urteil import (
     BEANSTANDET,
     BESTANDEN,
     NICHT_ANGEFORDERT,

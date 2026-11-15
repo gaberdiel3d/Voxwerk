@@ -19,8 +19,8 @@ trimesh = pytest.importorskip("trimesh")
 
 from test_projekt import KONFIGURATION  # noqa: E402
 
-from strukturoptimierer.config import projektdatei as pd  # noqa: E402
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.config import projektdatei as pd  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +40,7 @@ def anwendung():
 def fenster(anwendung, tmp_path: Path):
     from PySide6.QtCore import QSettings
 
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     f._einstellungen = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)
@@ -97,7 +97,7 @@ def _dialoge(monkeypatch) -> list[str]:
 
 class TestLaufDialog:
     def test_zeigt_die_laeufe(self, anwendung, projekt: Path) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         _lauf(projekt, 1, "bestanden")
         _lauf(projekt, 2, "beanstandet")
@@ -108,7 +108,7 @@ class TestLaufDialog:
         assert "beanstandet" in dialog.tabelle.item(1, 2).text()
 
     def test_ohne_laeufe_sind_die_knoepfe_aus(self, anwendung) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         dialog = LaufDialog([])
         assert dialog.tabelle.rowCount() == 0
@@ -116,7 +116,7 @@ class TestLaufDialog:
         assert not dialog.knopf_bericht.isEnabled()
 
     def test_die_auswahl_sendet_den_ordner(self, anwendung, projekt: Path) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         _lauf(projekt, 1, "bestanden")
         _lauf(projekt, 2, "bestanden")
@@ -130,7 +130,7 @@ class TestLaufDialog:
     def test_ein_lauf_ohne_ergebnis_hat_keinen_ergebnisknopf(
         self, anwendung, projekt: Path
     ) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         ordner = _lauf(projekt, 1, "bestanden")
         (ordner / "ergebnis.stl").unlink()
@@ -140,7 +140,7 @@ class TestLaufDialog:
         assert dialog.knopf_bericht.isEnabled()
 
     def test_der_loeschknopf_ist_nur_mit_auswahl_an(self, anwendung, projekt: Path) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         _lauf(projekt, 1, "bestanden")
         dialog = LaufDialog(pd.lies_laeufe(projekt))
@@ -151,7 +151,7 @@ class TestLaufDialog:
         assert dialog.knopf_loeschen.isEnabled()
 
     def test_ohne_ja_wird_nichts_geloescht(self, anwendung, projekt: Path, monkeypatch) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         _lauf(projekt, 1, "bestanden")
         _dialoge(monkeypatch)  # "question" antwortet Nein
@@ -163,7 +163,7 @@ class TestLaufDialog:
     def test_mit_ja_wird_der_lauf_zum_loeschen_gemeldet(
         self, anwendung, projekt: Path, monkeypatch
     ) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         _lauf(projekt, 1, "bestanden")
         lauf2 = _lauf(projekt, 2, "bestanden")
@@ -181,7 +181,7 @@ class TestLaufDialog:
     def test_die_rueckfrage_nennt_den_lauf_und_dass_es_endgueltig_ist(
         self, anwendung, projekt: Path, monkeypatch
     ) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         _lauf(projekt, 3, "beanstandet")
         fragen: list[str] = []
@@ -200,7 +200,7 @@ class TestLaufDialog:
     def test_die_rueckfrage_warnt_vor_einem_step_export_im_lauf(
         self, anwendung, projekt: Path, monkeypatch
     ) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         ordner = _lauf(projekt, 1, "bestanden")
         (ordner / "ergebnis.step").write_bytes(b"step")
@@ -220,7 +220,7 @@ class TestLaufDialog:
     def test_ohne_step_export_keine_step_warnung(
         self, anwendung, projekt: Path, monkeypatch
     ) -> None:
-        from strukturoptimierer.ui.qt.laufdialog import LaufDialog
+        from voxwerk.ui.qt.laufdialog import LaufDialog
 
         _lauf(projekt, 1, "bestanden")
         fragen: list[str] = []
@@ -244,7 +244,7 @@ class TestLoeschenImFenster:
 
     def _mit_dialogfolge(self, monkeypatch, loesche: list[Path | None]):
         """Ersetzt den Dialog: Er meldet nacheinander diese Läufe zum Löschen (None = schließen)."""
-        from strukturoptimierer.ui.qt import fenster as modul
+        from voxwerk.ui.qt import fenster as modul
 
         gesehen: list[list[int]] = []
         folge = list(loesche)

@@ -7,14 +7,14 @@ from collections.abc import Sequence
 import numpy as np
 import scipy.sparse as sp
 
-from strukturoptimierer.core.problem import Aufgabe, Gitter, Lastfall, Zonen
-from strukturoptimierer.design.stufen import Entwurfskette
-from strukturoptimierer.fem.loeser import SUCHTOLERANZ, Warmstart
-from strukturoptimierer.fem.operator import FEOperator
-from strukturoptimierer.material import steifigkeit
-from strukturoptimierer.optimize.funktionale import Funktionale
-from strukturoptimierer.optimize.lauf import baue_entwurfskette, baue_festigkeitsbedingungen
-from strukturoptimierer.strength.bedingung import Bedingungswert, Festigkeitsbedingung
+from voxwerk.core.problem import Aufgabe, Gitter, Lastfall, Zonen
+from voxwerk.design.stufen import Entwurfskette
+from voxwerk.fem.loeser import SUCHTOLERANZ, Warmstart
+from voxwerk.fem.operator import FEOperator
+from voxwerk.material import steifigkeit
+from voxwerk.optimize.funktionale import Funktionale
+from voxwerk.optimize.lauf import baue_entwurfskette, baue_festigkeitsbedingungen
+from voxwerk.strength.bedingung import Bedingungswert, Festigkeitsbedingung
 
 
 def _achsenabbildung(fein: Gitter, grob: Gitter, achse: int) -> sp.csr_matrix:

@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile
-from strukturoptimierer.config.material import lies_profil
-from strukturoptimierer.material.klassen import (
+from voxwerk.config.lesen import mitgelieferte_profile
+from voxwerk.config.material import lies_profil
+from voxwerk.material.klassen import (
     GENERISCHE_KLASSEN,
     KLASSEN,
     generisches_profil,
@@ -100,7 +100,7 @@ class TestDatenblattwerteDerGenerischen:
         assert generisches_profil("PETG").datenblatt.charpy_ungekerbt_z_kJ_m2 is None
 
     def test_jeder_eingetragene_wert_hat_mindestens_drei_eintraege(self):
-        from strukturoptimierer.material.klassen import GENERISCHE_DATENBLATT
+        from voxwerk.material.klassen import GENERISCHE_DATENBLATT
 
         for name, werte in GENERISCHE_DATENBLATT.items():
             for schluessel, (_median, n) in werte.items():
@@ -108,8 +108,8 @@ class TestDatenblattwerteDerGenerischen:
 
     @pytest.mark.parametrize("name", sorted(DATEIEN))
     def test_die_sechs_werte_sind_angenommen(self, name: str):
-        from strukturoptimierer.material.klassen import NICHT_IM_DATENBLATT
-        from strukturoptimierer.material.schaetzung import STREUUNG
+        from voxwerk.material.klassen import NICHT_IM_DATENBLATT
+        from voxwerk.material.schaetzung import STREUUNG
 
         profil = generisches_profil(name)
         assert set(profil.angenommen) == set(NICHT_IM_DATENBLATT)

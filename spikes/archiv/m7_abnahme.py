@@ -48,12 +48,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import trimesh  # noqa: E402
 from _bemassung import bemassung  # noqa: E402
 
-from strukturoptimierer.config.lesen import lies_konfiguration  # noqa: E402
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe  # noqa: E402
-from strukturoptimierer.manufacturing.orientation import kurzrechnung  # noqa: E402
-from strukturoptimierer.optimize import Konstanten  # noqa: E402
-from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: E402
-from strukturoptimierer.strength import pruefe_festigkeit  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration  # noqa: E402
+from voxwerk.geometry_in.aufbau import baue_aufgabe  # noqa: E402
+from voxwerk.manufacturing.orientation import kurzrechnung  # noqa: E402
+from voxwerk.optimize import Konstanten  # noqa: E402
+from voxwerk.optimize.lauf import fuehre_lauf_aus  # noqa: E402
+from voxwerk.strength import pruefe_festigkeit  # noqa: E402
 
 VORLAGE = """version: 1
 bauraum:

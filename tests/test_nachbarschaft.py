@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.ui.flaechen import Kantennachbarn, _kantennachbarn
+from voxwerk.ui.flaechen import Kantennachbarn, _kantennachbarn
 
 
 def langsam(dreiecke: np.ndarray) -> dict[int, set[int]]:

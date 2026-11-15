@@ -45,16 +45,16 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.core import Gitter, Lastfall, Zonen  # noqa: E402
-from strukturoptimierer.design import (  # noqa: E402
+from voxwerk.core import Gitter, Lastfall, Zonen  # noqa: E402
+from voxwerk.design import (  # noqa: E402
     Dichtefilter,
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
 )
-from strukturoptimierer.fem.operator import FEOperator  # noqa: E402
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
-from strukturoptimierer.optimize import Funktionale, Konstanten, optimiere  # noqa: E402
+from voxwerk.fem.operator import FEOperator  # noqa: E402
+from voxwerk.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
+from voxwerk.optimize import Funktionale, Konstanten, optimiere  # noqa: E402
 
 # Der dokumentierte Testfall T1 aus Ferrari und Sigmund (2020).
 QUELLE = "Ferrari und Sigmund (2020), Tabelle 2"

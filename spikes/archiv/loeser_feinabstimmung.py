@@ -67,8 +67,8 @@ from typing import Any
 import numpy as np
 import scipy.sparse as sp
 
-import strukturoptimierer.fem.mehrgitter as mg
-from strukturoptimierer.fem.loeser import LOESER_KEIM, RESIDUUM_FAKTOR
+import voxwerk.fem.mehrgitter as mg
+from voxwerk.fem.loeser import LOESER_KEIM, RESIDUUM_FAKTOR
 
 KONFIG = Path("examples") / ".lauf_claude.yaml"
 VARIANTEN = ("g3", "g2", "f32", "f32g2", "thr", "f32thr", "mm")
@@ -83,16 +83,16 @@ THREAD_SCHWELLE = 100_000
 
 def _aufgabe():
     """Wie `spikes/mg_prototyp.py`: die Konfiguration des 1-mm-Laufs."""
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
 
     konf = replace(lies_konfiguration(Path.cwd() / KONFIG), voxelgroesse_mm=1.0)
     return baue_aufgabe(konf, bettflaeche=konf.richtung_wahl).aufgabe
 
 
 def befehl_mitschneiden(args: argparse.Namespace) -> int:
-    from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-    from strukturoptimierer.optimize.schleife import Konstanten, lies_checkpoint
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+    from voxwerk.optimize.schleife import Konstanten, lies_checkpoint
 
     ausgabe: Path = args.ausgabe
     ausgabe.mkdir(parents=True, exist_ok=True)

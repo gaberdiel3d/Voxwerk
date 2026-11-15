@@ -16,8 +16,8 @@ import pytest
 import trimesh
 from test_fertigstellen import aufgabe
 
-from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-from strukturoptimierer.postprocess.netz import (
+from voxwerk.postprocess.fertigstellen import fertiges_netz
+from voxwerk.postprocess.netz import (
     fuelle_geschlossene_hohlraeume,
     pruefe_netz,
 )

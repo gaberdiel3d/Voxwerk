@@ -17,8 +17,8 @@ import numpy as np
 import pytest
 from test_ui_lasten import konfiguration, zylinder
 
-from strukturoptimierer.config.lesen import AuswahlAngabe, KraftAngabe, SchwerkraftAngabe
-from strukturoptimierer.ui.lasten import mit_schwerkraft, uebernimm, zeilen_aus
+from voxwerk.config.lesen import AuswahlAngabe, KraftAngabe, SchwerkraftAngabe
+from voxwerk.ui.lasten import mit_schwerkraft, uebernimm, zeilen_aus
 
 
 def ebene() -> AuswahlAngabe:
@@ -289,7 +289,7 @@ class TestFederlagerInDerListe:
 
     @staticmethod
     def _mit_feder(k=(0.0, 20.0, 5.0), name="gummi", **felder):
-        from strukturoptimierer.config.lesen import FederAngabe
+        from voxwerk.config.lesen import FederAngabe
 
         feder = FederAngabe(name=name, auswahl=ebene(), steifigkeit_N_mm=np.array(k, dtype=float))
         return konfiguration(federn=(feder,), **felder)
@@ -347,7 +347,7 @@ class TestSymmetrieInDerListe:
 
     @staticmethod
     def _mit_ebene(name="mitte", **felder):
-        from strukturoptimierer.config.lesen import SymmetrieAngabe
+        from voxwerk.config.lesen import SymmetrieAngabe
 
         e = SymmetrieAngabe(
             name=name, punkt_mm=np.array([0.0, 10.0, 0.0]), normale=np.array([0, 1, 0])
@@ -380,7 +380,7 @@ class TestSymmetrieInDerListe:
 class TestDieFliehkraft:
     @staticmethod
     def _angabe(**felder):
-        from strukturoptimierer.config.lesen import FliehkraftAngabe
+        from voxwerk.config.lesen import FliehkraftAngabe
 
         grund = {
             "lastfall": 1,
@@ -392,7 +392,7 @@ class TestDieFliehkraft:
         return FliehkraftAngabe(**grund)
 
     def test_sie_wird_gesetzt_und_die_richtung_normiert(self):
-        from strukturoptimierer.ui.lasten import mit_fliehkraft
+        from voxwerk.ui.lasten import mit_fliehkraft
 
         neu = mit_fliehkraft(
             konfiguration(), self._angabe(achse_richtung=np.array([0.0, 0.0, 5.0]))
@@ -401,7 +401,7 @@ class TestDieFliehkraft:
         assert np.allclose(neu.fliehkraft.achse_richtung, [0.0, 0.0, 1.0])
 
     def test_sie_wird_entfernt(self):
-        from strukturoptimierer.ui.lasten import mit_fliehkraft
+        from voxwerk.ui.lasten import mit_fliehkraft
 
         k = replace(konfiguration(), fliehkraft=self._angabe())
         assert mit_fliehkraft(k, None).fliehkraft is None
@@ -418,13 +418,13 @@ class TestDieFliehkraft:
         ],
     )
     def test_unbrauchbare_angaben_werden_gemeldet(self, felder, muster):
-        from strukturoptimierer.ui.lasten import mit_fliehkraft
+        from voxwerk.ui.lasten import mit_fliehkraft
 
         with pytest.raises(ValueError, match=muster):
             mit_fliehkraft(konfiguration(), self._angabe(**felder))
 
     def test_faellt_ihr_lastfall_weg_wird_es_gemeldet(self):
-        from strukturoptimierer.ui.lasten import mit_fliehkraft
+        from voxwerk.ui.lasten import mit_fliehkraft
 
         k = mit_fliehkraft(
             konfiguration(

@@ -23,13 +23,13 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.core.problem import (
+from voxwerk.core.problem import (
     EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
     REDUKTION_MAX_PROZENT,
     REDUKTION_MIN_PROZENT,
     VOXELTEILER,
 )
-from strukturoptimierer.ui.eingabe import (
+from voxwerk.ui.eingabe import (
     Massenbild,
     groesste_voxelgroesse_mm,
     massenbild,
@@ -159,7 +159,7 @@ class TestDieWarnungKommtAusDerKonfiguration:
 
     @staticmethod
     def _drucker():
-        from strukturoptimierer.config.lesen import DruckerVorgaben
+        from voxwerk.config.lesen import DruckerVorgaben
 
         return DruckerVorgaben(
             schichthoehe_mm=0.2,
@@ -169,7 +169,7 @@ class TestDieWarnungKommtAusDerKonfiguration:
         )
 
     def test_derselbe_satz_wie_in_der_konfiguration(self):
-        from strukturoptimierer.config.lesen import vorgabenwarnungen
+        from voxwerk.config.lesen import vorgabenwarnungen
 
         zu_grob = (3.0 / VOXELTEILER) * 1.5
         hinweise = vorgabenwarnungen(self._drucker(), zu_grob, ())
@@ -177,7 +177,7 @@ class TestDieWarnungKommtAusDerKonfiguration:
 
     def test_auf_der_rechenuntergrenze_keine_rechenwarnung_nur_der_knappheitshinweis(self):
         """Bei genau d/3 bindet die Druckbarkeit: kein "löst erst", aber 3 < 4 Voxel."""
-        from strukturoptimierer.config.lesen import vorgabenwarnungen
+        from voxwerk.config.lesen import vorgabenwarnungen
 
         hinweise = vorgabenwarnungen(self._drucker(), 3.0 / VOXELTEILER, ())
         assert not any("Druckbarkeit" in h for h in hinweise)
@@ -185,7 +185,7 @@ class TestDieWarnungKommtAusDerKonfiguration:
 
     def test_auf_der_empfehlung_kein_hinweis_zur_voxelkante(self):
         """Bei genau d/4 (die Empfehlung) weder Rechen- noch Knappheitshinweis."""
-        from strukturoptimierer.config.lesen import vorgabenwarnungen
+        from voxwerk.config.lesen import vorgabenwarnungen
 
         hinweise = vorgabenwarnungen(self._drucker(), groesste_voxelgroesse_mm(3.0), ())
         assert not any("Druckbarkeit" in h for h in hinweise)

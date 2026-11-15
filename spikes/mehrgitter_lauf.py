@@ -48,10 +48,10 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-import strukturoptimierer.fem.mehrgitter as mg
-import strukturoptimierer.optimize.lauf as lauf_modul
-import strukturoptimierer.projekt as projekt_modul
-from strukturoptimierer.cli import _fortschritt
+import voxwerk.fem.mehrgitter as mg
+import voxwerk.optimize.lauf as lauf_modul
+import voxwerk.projekt as projekt_modul
+from voxwerk.cli import _fortschritt
 
 
 def spitzenspeicher_gb() -> float:

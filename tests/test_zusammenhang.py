@@ -15,7 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import (
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -23,9 +23,9 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.material.profil import Festigkeiten
-from strukturoptimierer.strength.zusammenhang import (
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.material.profil import Festigkeiten
+from voxwerk.strength.zusammenhang import (
     kraefte_auf_losem_material,
     tragende_elemente,
 )
@@ -166,7 +166,7 @@ def _aufgabe(dichte_traegt: np.ndarray, last_x: float) -> Aufgabe:
 
 class TestInDerFestigkeitspruefung:
     def test_last_an_einem_losen_teil_wird_gemeldet(self):
-        from strukturoptimierer.strength.pruefung import pruefe_festigkeit
+        from voxwerk.strength.pruefung import pruefe_festigkeit
 
         g = _gitter()
         block = _feld(g, lambda x, y, z: x <= 5)
@@ -176,7 +176,7 @@ class TestInDerFestigkeitspruefung:
             pruefe_festigkeit(aufgabe, (block | blase).astype(float))
 
     def test_eine_unbelastete_blase_aendert_das_ergebnis_nicht(self):
-        from strukturoptimierer.strength.pruefung import pruefe_festigkeit
+        from voxwerk.strength.pruefung import pruefe_festigkeit
 
         g = _gitter()
         block = _feld(g, lambda x, y, z: x <= 5)

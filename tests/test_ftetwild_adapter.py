@@ -30,7 +30,7 @@ import sys
 import numpy as np
 import pytest
 
-from strukturoptimierer.validation.ftetwild import (
+from voxwerk.validation.ftetwild import (
     HUELLE_RELATIV,
     FTetWildFehlt,
     ftetwild_benutzbar,
@@ -303,7 +303,7 @@ class TestKeinGmshImNachweis:
         from pathlib import Path
 
         for name in self.NACHWEISMODULE:
-            modul = importlib.import_module(f"strukturoptimierer.validation.{name}")
+            modul = importlib.import_module(f"voxwerk.validation.{name}")
             baum = ast.parse(Path(modul.__file__).read_text(encoding="utf-8"))
             eingebunden: set[str] = set()
             for knoten in ast.walk(baum):
@@ -314,7 +314,7 @@ class TestKeinGmshImNachweis:
             verboten = {
                 e
                 for e in eingebunden
-                if e.split(".")[0] == "gmsh" or e.startswith("strukturoptimierer.validation.gmsh")
+                if e.split(".")[0] == "gmsh" or e.startswith("voxwerk.validation.gmsh")
             }
             assert not verboten, f"{name} bindet Gmsh ein: {verboten}"
 
@@ -327,10 +327,10 @@ class TestKeinGmshImNachweis:
         import sys
         from types import SimpleNamespace
 
-        from strukturoptimierer.config.lesen import AuswahlAngabe
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-        from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
-        from strukturoptimierer.validation.am_netz import nachweis_am_netz
+        from voxwerk.config.lesen import AuswahlAngabe
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+        from voxwerk.validation.am_netz import nachweis_am_netz
 
         def verboten(*_a, **_k):
             raise AssertionError("Im Nachweis wurde Gmsh oder ein Fremdprogramm aufgerufen.")
@@ -338,7 +338,7 @@ class TestKeinGmshImNachweis:
         # Weder das Gmsh-Modul noch der (verschobene) Adapter lässt sich laden.
         monkeypatch.setitem(sys.modules, "gmsh", None)
         monkeypatch.setitem(sys.modules, "gmsh_adapter", None)
-        monkeypatch.setitem(sys.modules, "strukturoptimierer.validation.gmsh", None)
+        monkeypatch.setitem(sys.modules, "voxwerk.validation.gmsh", None)
         monkeypatch.setattr(subprocess, "run", verboten)
         monkeypatch.setattr(subprocess, "Popen", verboten)
 

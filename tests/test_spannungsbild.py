@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from test_festigkeitspruefung import zugblock
 
-from strukturoptimierer.strength.spannungsbild import (
+from voxwerk.strength.spannungsbild import (
     Spannungsbild,
     spannungsbild,
     von_mises,
@@ -83,7 +83,7 @@ class TestSpannungsbild:
         """Je Element zählt der größte Wert über die Lastfälle."""
         from dataclasses import replace
 
-        from strukturoptimierer.core.problem import Lastfall
+        from voxwerk.core.problem import Lastfall
 
         aufgabe = zugblock(5.0)
         zweiter = Lastfall(2, aufgabe.lastfaelle[0].kraft_N * 2.0)
@@ -97,12 +97,12 @@ class TestWerteAmNetz:
 
     @staticmethod
     def _gitter(n: int = 4):
-        from strukturoptimierer.core import Gitter
+        from voxwerk.core import Gitter
 
         return Gitter(n, n, n, h_mm=1.0, ursprung_mm=(0.0, 0.0, 0.0))
 
     def test_ein_konstantes_feld_gibt_ueberall_den_wert(self) -> None:
-        from strukturoptimierer.strength.spannungsbild import werte_am_netz
+        from voxwerk.strength.spannungsbild import werte_am_netz
 
         g = self._gitter()
         wert = np.full(g.nel, 7.0)
@@ -110,7 +110,7 @@ class TestWerteAmNetz:
         assert werte_am_netz(punkte, wert, g) == pytest.approx(7.0)
 
     def test_leere_nachbarn_zaehlen_nicht_in_den_mittelwert(self) -> None:
-        from strukturoptimierer.strength.spannungsbild import werte_am_netz
+        from voxwerk.strength.spannungsbild import werte_am_netz
 
         g = self._gitter()
         wert = np.zeros(g.nel).reshape(g.nelz, g.nely, g.nelx)
@@ -120,14 +120,14 @@ class TestWerteAmNetz:
         assert ergebnis[0] == pytest.approx(10.0)
 
     def test_ohne_material_in_der_naehe_ist_der_wert_null(self) -> None:
-        from strukturoptimierer.strength.spannungsbild import werte_am_netz
+        from voxwerk.strength.spannungsbild import werte_am_netz
 
         g = self._gitter()
         wert = np.zeros(g.nel)
         assert werte_am_netz(np.array([[2.0, 2.0, 2.0]]), wert, g)[0] == 0.0
 
     def test_punkte_ausserhalb_des_gitters_werden_zum_rand_gezogen(self) -> None:
-        from strukturoptimierer.strength.spannungsbild import werte_am_netz
+        from voxwerk.strength.spannungsbild import werte_am_netz
 
         g = self._gitter()
         wert = np.full(g.nel, 3.0)
@@ -136,7 +136,7 @@ class TestWerteAmNetz:
 
 class TestAblage:
     def test_schreiben_und_lesen_ergibt_dasselbe(self, tmp_path) -> None:
-        from strukturoptimierer.strength.spannungsbild import (
+        from voxwerk.strength.spannungsbild import (
             lies_spannungsbild,
             schreibe_spannungsbild,
         )
@@ -156,7 +156,7 @@ class TestAblage:
         assert gitter.h_mm == aufgabe.gitter.h_mm
 
     def test_eine_fehlende_datei_wird_gemeldet(self, tmp_path) -> None:
-        from strukturoptimierer.strength.spannungsbild import lies_spannungsbild
+        from voxwerk.strength.spannungsbild import lies_spannungsbild
 
         with pytest.raises(ValueError, match="gibt es nicht"):
             lies_spannungsbild(tmp_path / "weg.npz")

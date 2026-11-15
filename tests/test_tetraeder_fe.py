@@ -28,11 +28,11 @@ pytest.importorskip("skfem")
 
 from hilfen import zugversuch  # noqa: E402
 
-from strukturoptimierer.material import (  # noqa: E402
+from voxwerk.material import (  # noqa: E402
     OrthotropeKennwerte,
     steifigkeit,
 )
-from strukturoptimierer.validation.tetraeder_fe import (  # noqa: E402
+from voxwerk.validation.tetraeder_fe import (  # noqa: E402
     baue_basis,
     dof_richtungen,
     doflagen,
@@ -216,7 +216,7 @@ class TestSchnellerZusammenbau:
     """
 
     def test_die_faeden_aendern_kein_bit(self):
-        from strukturoptimierer.validation.tetraeder_fe import (
+        from voxwerk.validation.tetraeder_fe import (
             ZUSAMMENBAU_FAEDEN,
             steifigkeitsform,
         )
@@ -236,20 +236,20 @@ class TestSchnellerZusammenbau:
     def test_der_zusammenbau_benutzt_die_faeden(self):
         import inspect
 
-        from strukturoptimierer.validation import tetraeder_fe
+        from voxwerk.validation import tetraeder_fe
 
         quelle = inspect.getsource(tetraeder_fe.steifigkeitsmatrix)
         assert "form.nthreads = ZUSAMMENBAU_FAEDEN" in quelle
 
     @pytest.mark.parametrize(("ordnung", "grad"), [(1, 1), (2, 2)])
     def test_der_exakte_grad(self, ordnung, grad):
-        from strukturoptimierer.validation.tetraeder_fe import exakter_quadraturgrad
+        from voxwerk.validation.tetraeder_fe import exakter_quadraturgrad
 
         assert exakter_quadraturgrad(ordnung) == grad
 
     @pytest.mark.parametrize("ordnung", [0, 3])
     def test_ein_unbekannter_grad_wird_gemeldet(self, ordnung):
-        from strukturoptimierer.validation.tetraeder_fe import exakter_quadraturgrad
+        from voxwerk.validation.tetraeder_fe import exakter_quadraturgrad
 
         with pytest.raises(ValueError, match="Ordnung"):
             exakter_quadraturgrad(ordnung)
@@ -263,7 +263,7 @@ class TestSchnellerZusammenbau:
     @pytest.mark.parametrize("ordnung", [1, 2])
     def test_die_exakte_quadratur_gibt_dieselbe_matrix(self, ordnung):
         """Gerade Tetraeder, konstantes C: der Integrand hat Grad 2 (Ordnung - 1)."""
-        from strukturoptimierer.validation.tetraeder_fe import exakter_quadraturgrad
+        from voxwerk.validation.tetraeder_fe import exakter_quadraturgrad
 
         knoten, tets = _verzerrtes_netz()
         c = steifigkeit(PLA)
@@ -278,7 +278,7 @@ class TestSchnellerZusammenbau:
 
     def test_die_spannungen_bleiben_gleich(self):
         """Der Mittelwert ueber symmetrische Punktregeln ist der Wert im Schwerpunkt."""
-        from strukturoptimierer.validation.tetraeder_fe import (
+        from voxwerk.validation.tetraeder_fe import (
             exakter_quadraturgrad,
             tetspannungen,
         )
@@ -329,7 +329,7 @@ class TestQuadernetz:
         # Seit dem 01.11.2026 hier statt in `validation.gmsh`: eine Volumenformel
         # gehoert nicht an den Gmsh-Adapter, und der Nachweis darf ihn nicht
         # mehr einbinden.
-        from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+        from voxwerk.validation.tetraeder_fe import tetraedervolumen
 
         assert tetraedervolumen(knoten, tets).sum() == pytest.approx(6.0, rel=1e-12)
 
@@ -347,14 +347,14 @@ class TestTetraedervolumen:
     """
 
     def test_einheitstetraeder(self):
-        from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+        from voxwerk.validation.tetraeder_fe import tetraedervolumen
 
         knoten = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
         assert tetraedervolumen(knoten, np.array([[0, 1, 2, 3]]))[0] == pytest.approx(1.0 / 6.0)
 
     def test_volumen_ist_unabhaengig_von_der_knotenreihenfolge(self):
         """Der Betrag zählt; eine umgedrehte Nummerierung ergibt dasselbe."""
-        from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+        from voxwerk.validation.tetraeder_fe import tetraedervolumen
 
         knoten = np.array([[0.0, 0, 0], [2, 0, 0], [0, 3, 0], [0, 0, 4]])
         vorwaerts = tetraedervolumen(knoten, np.array([[0, 1, 2, 3]]))[0]

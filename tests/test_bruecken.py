@@ -33,9 +33,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.design import HeavisideProjektion
-from strukturoptimierer.manufacturing import Ueberhangfilter
+from voxwerk.core import Gitter, Zonen
+from voxwerk.design import HeavisideProjektion
+from voxwerk.manufacturing import Ueberhangfilter
 
 SCHWELLE = 0.5
 

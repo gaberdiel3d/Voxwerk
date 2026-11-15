@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from hilfen_ui import ZOLL
 
-from strukturoptimierer.ui import einheiten as eh
+from voxwerk.ui import einheiten as eh
 
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
 pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
@@ -53,7 +53,7 @@ def anwendung():
 
 @pytest.fixture
 def fenster(anwendung):
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     yield f
@@ -62,7 +62,7 @@ def fenster(anwendung):
 
 @pytest.fixture
 def geladen(fenster):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     fenster.pfad = BEISPIEL
     fenster.konfiguration = lies_konfiguration(BEISPIEL)
@@ -72,13 +72,13 @@ def geladen(fenster):
 
 class TestDerDialog:
     def test_zeigt_die_uebergebene_wahl(self, anwendung):
-        from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+        from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 
         dialog = EinstellungenDialog(None, ZOLL)
         assert dialog.gewaehlte_einheiten() == ZOLL
 
     def test_gibt_die_geaenderte_auswahl_nur_zurueck(self, anwendung):
-        from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+        from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 
         dialog = EinstellungenDialog(None, eh.METRISCH)
         dialog._einheiten["laenge"].setCurrentIndex(dialog._einheiten["laenge"].findData("in"))
@@ -86,7 +86,7 @@ class TestDerDialog:
         assert dialog.gewaehlte_einheiten() == eh.Einheitenwahl(laenge="in", masse="lb")
 
     def test_bietet_je_groesse_genau_die_genannten_einheiten(self, anwendung):
-        from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+        from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 
         dialog = EinstellungenDialog(None, eh.METRISCH)
         for groesse, kasten in dialog._einheiten.items():
@@ -94,7 +94,7 @@ class TestDerDialog:
             assert gezeigt == eh.namen(groesse)
 
     def test_ohne_angabe_ist_es_metrisch(self, anwendung):
-        from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+        from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 
         assert EinstellungenDialog().gewaehlte_einheiten() == eh.METRISCH
 
@@ -106,7 +106,7 @@ class TestDieAblage:
     def test_umstellen_schreibt_in_die_ablage_und_ein_neues_fenster_liest_sie(
         self, fenster, ablage_bleibt_wie_sie_war
     ):
-        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+        from voxwerk.ui.qt.fenster import Hauptfenster
 
         fenster._einheiten_umstellen(ZOLL)
         assert str(ablage_bleibt_wie_sie_war.value("einheit_laenge")) == "in"
@@ -120,7 +120,7 @@ class TestDieAblage:
     def test_ein_ungueltiger_gemerkter_wert_wird_nicht_uebernommen(
         self, anwendung, ablage_bleibt_wie_sie_war
     ):
-        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+        from voxwerk.ui.qt.fenster import Hauptfenster
 
         ablage_bleibt_wie_sie_war.setValue("einheit_laenge", "furlong")
         ablage_bleibt_wie_sie_war.setValue("einheit_kraft", "lbf")
@@ -193,21 +193,21 @@ class TestDasUmschalten:
 
 class TestDieDialoge:
     def test_markierdialog_kraft_in_lbf_behaelt_den_vorschlag_in_n(self, anwendung):
-        from strukturoptimierer.ui.qt.markierdialog import BETRAG_VORSCHLAG_N, MarkierDialog
+        from voxwerk.ui.qt.markierdialog import BETRAG_VORSCHLAG_N, MarkierDialog
 
         dialog = MarkierDialog("kraft", "k1", None, None, eh.Einheitenwahl(kraft="lbf"))
         assert dialog._betrag.suffix() == " lbf"
         assert dialog.betrag_N() == BETRAG_VORSCHLAG_N
 
     def test_markierdialog_getippte_lbf_werden_zu_n(self, anwendung):
-        from strukturoptimierer.ui.qt.markierdialog import MarkierDialog
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
 
         dialog = MarkierDialog("kraft", "k1", None, None, eh.Einheitenwahl(kraft="lbf"))
         dialog._betrag.setValue(10.0)
         assert dialog.betrag_N() == pytest.approx(44.482216152605)
 
     def test_markierdialog_offset_in_zoll(self, anwendung):
-        from strukturoptimierer.ui.qt.markierdialog import (
+        from voxwerk.ui.qt.markierdialog import (
             WANDSTAERKE_VORSCHLAG_MM,
             MarkierDialog,
         )
@@ -219,7 +219,7 @@ class TestDieDialoge:
         assert dialog.offset_mm() == pytest.approx(2.54)
 
     def test_markierdialog_ohne_einheiten_ist_metrisch(self, anwendung):
-        from strukturoptimierer.ui.qt.markierdialog import MarkierDialog
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
 
         dialog = MarkierDialog("kraft", "k1", None, None)
         assert dialog._betrag.suffix() == " N"
@@ -228,8 +228,8 @@ class TestDieDialoge:
     def test_beschreibung_zeigt_zoll(self):
         import numpy as np
 
-        from strukturoptimierer.ui.flaechen import Zylinderfund
-        from strukturoptimierer.ui.qt.markierdialog import beschreibe
+        from voxwerk.ui.flaechen import Zylinderfund
+        from voxwerk.ui.qt.markierdialog import beschreibe
 
         fund = Zylinderfund(
             mittelpunkt_mm=np.zeros(3),
@@ -245,10 +245,10 @@ class TestDieDialoge:
         assert "mm" not in text
 
     def test_materialdialog_in_psi_laesst_die_werte_bitgenau(self, anwendung):
-        from strukturoptimierer.config.lesen import mitgelieferte_profile
-        from strukturoptimierer.config.material import lies_profil
-        from strukturoptimierer.ui.materialwerte import werte_aus_profil
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.config.lesen import mitgelieferte_profile
+        from voxwerk.config.material import lies_profil
+        from voxwerk.ui.materialwerte import werte_aus_profil
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         profil = lies_profil(mitgelieferte_profile() / "pla_basic.yaml")
         dialog = MaterialDialog(profil, None, eh.Einheitenwahl(spannung="psi"))
@@ -257,9 +257,9 @@ class TestDieDialoge:
         assert dialog.werte() == werte_aus_profil(profil)
 
     def test_materialdialog_dichte_und_prozent_bleiben(self, anwendung):
-        from strukturoptimierer.config.lesen import mitgelieferte_profile
-        from strukturoptimierer.config.material import lies_profil
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.config.lesen import mitgelieferte_profile
+        from voxwerk.config.material import lies_profil
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         profil = lies_profil(mitgelieferte_profile() / "pla_basic.yaml")
         dialog = MaterialDialog(profil, None, ZOLL)
@@ -267,9 +267,9 @@ class TestDieDialoge:
         assert dialog._felder["streuung_Zt"].suffix() == " %"
 
     def test_materialdialog_getippte_psi_werden_zu_mpa(self, anwendung):
-        from strukturoptimierer.config.lesen import mitgelieferte_profile
-        from strukturoptimierer.config.material import lies_profil
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.config.lesen import mitgelieferte_profile
+        from voxwerk.config.material import lies_profil
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         profil = lies_profil(mitgelieferte_profile() / "pla_basic.yaml")
         dialog = MaterialDialog(profil, None, eh.Einheitenwahl(spannung="psi"))
@@ -277,7 +277,7 @@ class TestDieDialoge:
         assert dialog.werte()["E1_MPa"] == pytest.approx(500000.0 * 0.006894757293168)
 
     def test_lastendialog_kopfzeile_nennt_die_gewaehlte_krafteinheit(self, geladen):
-        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+        from voxwerk.ui.qt.lastendialog import LastenDialog
 
         dialog = LastenDialog(geladen.konfiguration, None, eh.Einheitenwahl(kraft="lbf"))
         texte = [t.text() for t in dialog.findChildren(qt.QLabel)]
@@ -286,7 +286,7 @@ class TestDieDialoge:
 
     def test_lastendialog_behaelt_n_und_mm_unberuehrt(self, geladen):
         """Ohne Änderung im Dialog kommen dieselben Beträge heraus -- auch in Zoll-Einheiten."""
-        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+        from voxwerk.ui.qt.lastendialog import LastenDialog
 
         k = geladen.konfiguration
         metrisch = LastenDialog(k, None, eh.METRISCH)

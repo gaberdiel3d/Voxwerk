@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from strukturoptimierer.config.lesen import AuswahlAngabe, FederAngabe
+from voxwerk.config.lesen import AuswahlAngabe, FederAngabe
 
 
 def _ebene(punkt, normale) -> AuswahlAngabe:
@@ -35,8 +35,8 @@ class TestVollstaendigkeit:
     def _entwurf(self, tmp_path: Path):
         import trimesh
 
-        from strukturoptimierer.config.lesen import profilquellen
-        from strukturoptimierer.ui.entwurf import entwurf_aus_modell
+        from voxwerk.config.lesen import profilquellen
+        from voxwerk.ui.entwurf import entwurf_aus_modell
 
         netz = trimesh.creation.box(extents=(60.0, 20.0, 10.0))
         netz.apply_translation([30.0, 10.0, 5.0])
@@ -47,18 +47,18 @@ class TestVollstaendigkeit:
     def test_ein_bauteil_nur_an_federn_hat_ein_lager(self, tmp_path):
         from dataclasses import replace
 
-        from strukturoptimierer.ui.entwurf import was_fehlt
+        from voxwerk.ui.entwurf import was_fehlt
 
         entwurf = replace(self._entwurf(tmp_path), federn=(_feder(),))
         assert not any("Lager" in s for s in was_fehlt(entwurf))
 
     def test_ohne_beides_fehlt_weiter_das_lager(self, tmp_path):
-        from strukturoptimierer.ui.entwurf import was_fehlt
+        from voxwerk.ui.entwurf import was_fehlt
 
         assert any("Lager" in s for s in was_fehlt(self._entwurf(tmp_path)))
 
     def test_der_hinweis_nennt_auch_die_feder(self, tmp_path):
-        from strukturoptimierer.ui.entwurf import was_fehlt
+        from voxwerk.ui.entwurf import was_fehlt
 
         satz = next(s for s in was_fehlt(self._entwurf(tmp_path)) if "Lager" in s)
         assert "Feder" in satz
@@ -66,8 +66,8 @@ class TestVollstaendigkeit:
 
 class TestAmNetz:
     def test_die_ausnahmezone_umfasst_auch_die_feder(self):
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-        from strukturoptimierer.validation.am_netz import _ausgenommen_um_auswahl
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.validation.am_netz import _ausgenommen_um_auswahl
 
         system = Druckkoordinatensystem.aus_bettflaeche((0, 0, 0), (0, 0, 1))
         konfig = SimpleNamespace(
@@ -78,8 +78,8 @@ class TestAmNetz:
         assert aus.tolist() == [True, False]
 
     def test_ohne_federn_aendert_sich_nichts(self):
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-        from strukturoptimierer.validation.am_netz import _ausgenommen_um_auswahl
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.validation.am_netz import _ausgenommen_um_auswahl
 
         system = Druckkoordinatensystem.aus_bettflaeche((0, 0, 0), (0, 0, 1))
         konfig = SimpleNamespace(lager=(), kraefte=())  # eine ältere Attrappe ohne `federn`
@@ -89,8 +89,8 @@ class TestAmNetz:
     def test_die_erreichbarkeit_prueft_auch_die_feder(self):
         import trimesh
 
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-        from strukturoptimierer.validation.am_netz import pruefe_erreichbarkeit
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.validation.am_netz import pruefe_erreichbarkeit
 
         system = Druckkoordinatensystem.aus_bettflaeche((0, 0, 0), (0, 0, 1))
         netz = trimesh.creation.box(extents=(10.0, 10.0, 10.0))
@@ -110,7 +110,7 @@ class TestMarkerdateien:
         )
 
     def test_die_marker_einer_feder_gehen_in_den_hash(self, tmp_path):
-        from strukturoptimierer.projekt import _marker_hash
+        from voxwerk.projekt import _marker_hash
 
         datei = tmp_path / "feder.stl"
         datei.write_bytes(b"eins")
@@ -120,13 +120,13 @@ class TestMarkerdateien:
         assert _marker_hash(self._konfig(datei)) != erster
 
     def test_ohne_marker_bleibt_der_hash_none(self):
-        from strukturoptimierer.projekt import _marker_hash
+        from voxwerk.projekt import _marker_hash
 
         konfig = SimpleNamespace(lager=(), kraefte=(), geschuetzt=(), federn=())
         assert _marker_hash(konfig) is None
 
     def test_eine_feder_markerdatei_wird_in_den_ergebnisordner_kopiert(self, tmp_path):
-        from strukturoptimierer.report.ausgabe import kopiere_markerdateien
+        from voxwerk.report.ausgabe import kopiere_markerdateien
 
         quelle = tmp_path / "konfig"
         quelle.mkdir()

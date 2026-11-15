@@ -18,8 +18,8 @@ import pytest
 import trimesh
 import yaml
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.geometry_in.aufbau import baue_aufgabe
 
 LAENGE, BREITE, HOEHE = 60.0, 20.0, 10.0
 VOXEL = 1.5
@@ -115,7 +115,7 @@ class TestDieEingabe:
             _lies(ordner, [{"name": "a", "auswahl": LINKS, "richtungen": richtungen}])
 
     def test_sie_wird_geschrieben_wenn_nicht_alle_drei(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, [{"name": "a", "auswahl": LINKS, "richtungen": ["y"]}])
         daten = yaml.safe_load(
@@ -124,7 +124,7 @@ class TestDieEingabe:
         assert daten["lager"][0]["richtungen"] == ["y"]
 
     def test_alle_drei_stehen_nicht_in_der_datei(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, [{"name": "a", "auswahl": LINKS}])
         daten = yaml.safe_load(
@@ -196,7 +196,7 @@ class TestAchsparallel:
     def test_eine_schraege_drehung_wird_gemeldet(self):
         from types import SimpleNamespace
 
-        from strukturoptimierer.geometry_in.aufbau import druckachsen
+        from voxwerk.geometry_in.aufbau import druckachsen
 
         c, s = np.cos(np.pi / 4), np.sin(np.pi / 4)
         system = SimpleNamespace(drehmatrix=np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]))
@@ -206,7 +206,7 @@ class TestAchsparallel:
     def test_eine_vertauschung_wird_gefunden(self):
         from types import SimpleNamespace
 
-        from strukturoptimierer.geometry_in.aufbau import druckachsen
+        from voxwerk.geometry_in.aufbau import druckachsen
 
         # Druck-z = CAD-y, Druck-y = -CAD-z
         system = SimpleNamespace(drehmatrix=np.array([[1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]]))
@@ -215,7 +215,7 @@ class TestAchsparallel:
     def test_ohne_richtungen_gibt_es_alle_ohne_rechnung(self):
         from types import SimpleNamespace
 
-        from strukturoptimierer.geometry_in.aufbau import druckachsen
+        from voxwerk.geometry_in.aufbau import druckachsen
 
         schief = SimpleNamespace(drehmatrix=np.eye(3) * 0.5)
         assert druckachsen(schief, ("x", "y", "z")) == (0, 1, 2)
@@ -223,8 +223,8 @@ class TestAchsparallel:
 
 class TestImNachweisAmNetz:
     def test_das_netz_sperrt_dieselben_richtungen(self, ordner):
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, doflagen, quadernetz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.tetraeder_fe import baue_basis, doflagen, quadernetz
 
         k = _lies(
             ordner,

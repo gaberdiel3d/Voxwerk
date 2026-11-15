@@ -2,7 +2,7 @@
 
 **Historischer Messstand (02.11.2026).** Seit Stufe 2 steht das Verfahren
 (elementweises Galerkin, Tschebyschow Grad 3) als Produktcode in
-`src/strukturoptimierer/fem/mehrgitter.py`; **dort** ist die gueltige
+`src/voxwerk/fem/mehrgitter.py`; **dort** ist die gueltige
 Herleitung, und dort wird weiterentwickelt. Dieser Spike bleibt unveraendert,
 damit die Zahlen in `docs/arbeitsstand.md` ("Geometrischer Multigrid, Stufe 0
 und 1") nachrechenbar bleiben, und weil er die verworfene Neudiskretisierung und
@@ -52,7 +52,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from strukturoptimierer.fem.hexaeder import LOKALE_KNOTEN
+from voxwerk.fem.hexaeder import LOKALE_KNOTEN
 
 KONFIG = Path("examples") / ".lauf_claude.yaml"
 SPAET_CHECKPOINT = Path("ergebnisse") / "amg_150_frisch_checkpoint.npz"
@@ -544,8 +544,8 @@ def pcg(
 
 def _ke_klein() -> np.ndarray:
     """Elementmatrix eines transversal isotropen Testwerkstoffs, Kante 1 mm."""
-    from strukturoptimierer.fem.hexaeder import elementsteifigkeit
-    from strukturoptimierer.material.orthotrop import OrthotropeKennwerte, steifigkeit
+    from voxwerk.fem.hexaeder import elementsteifigkeit
+    from voxwerk.material.orthotrop import OrthotropeKennwerte, steifigkeit
 
     return elementsteifigkeit(steifigkeit(OrthotropeKennwerte(2000.0, 1600.0, 0.35, 0.3, 700.0)), 1)
 
@@ -657,15 +657,15 @@ def befehl_klein(_args: argparse.Namespace) -> int:
 
 
 def _aufgabe():
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
 
     konf = replace(lies_konfiguration(Path.cwd() / KONFIG), voxelgroesse_mm=1.0)
     return baue_aufgabe(konf, bettflaeche=konf.richtung_wahl).aufgabe
 
 
 def _fortsetzen(checkpoint: Path | None) -> dict[str, Any]:
-    from strukturoptimierer.optimize.schleife import lies_checkpoint
+    from voxwerk.optimize.schleife import lies_checkpoint
 
     if checkpoint is None:
         return {}
@@ -687,8 +687,8 @@ MITTE = 60
 
 
 def befehl_zustaende(args: argparse.Namespace) -> int:
-    from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-    from strukturoptimierer.optimize.schleife import Konstanten
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+    from voxwerk.optimize.schleife import Konstanten
 
     ausgabe: Path = args.ausgabe
     ausgabe.mkdir(parents=True, exist_ok=True)
@@ -735,9 +735,9 @@ class System:
 
 def _mitschneiden(checkpoint: Path) -> tuple[Any, sp.csr_matrix, list[System], dict[str, Any]]:
     """Eine Iteration des Produktpfads ab `checkpoint`; Systeme mitschneiden."""
-    from strukturoptimierer.fem import loeser as loeser_modul
-    from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-    from strukturoptimierer.optimize.schleife import Konstanten
+    from voxwerk.fem import loeser as loeser_modul
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+    from voxwerk.optimize.schleife import Konstanten
 
     aufgabe = _aufgabe()
     fortsetzung = _fortsetzen(checkpoint)
@@ -802,7 +802,7 @@ def _mitschneiden(checkpoint: Path) -> tuple[Any, sp.csr_matrix, list[System], d
     # Dieselbe Dichte, aus der die Matrix stammt: die der Kette nach forward.
     skalierung = None
     dichte = lauf.funktionale.kette.forward(fortsetzung["start"])
-    from strukturoptimierer.fem.operator import simp_skalierung
+    from voxwerk.fem.operator import simp_skalierung
 
     skalierung = simp_skalierung(dichte, strafexponent=konst.strafexponent(ab))
     k_neu = lauf.funktionale.operator.zusammenbauen(skalierung)
@@ -834,7 +834,7 @@ def _residuum(k: sp.csr_matrix, u: np.ndarray, b: np.ndarray) -> float:
 def _messe_amg(k, moden, systeme, wiederholungen):
     import pyamg
 
-    from strukturoptimierer.fem.loeser import LOESER_KEIM
+    from voxwerk.fem.loeser import LOESER_KEIM
 
     laeufe = []
     for wiederholung in range(wiederholungen):
@@ -902,7 +902,7 @@ VARIANTEN = (
 
 
 def _messe_mg(k, stufen, skalierung, ke, systeme, variante, glaetter, schritte, wiederholungen):
-    from strukturoptimierer.fem.loeser import LOESER_KEIM
+    from voxwerk.fem.loeser import LOESER_KEIM
 
     laeufe = []
     for wiederholung in range(wiederholungen):
@@ -955,7 +955,7 @@ def _spitzenspeicher(funktion: Callable[[], Any]) -> int:
 def befehl_messen(args: argparse.Namespace) -> int:
     import pyamg
 
-    from strukturoptimierer.fem.loeser import LOESER_KEIM, starrkoerpermoden
+    from voxwerk.fem.loeser import LOESER_KEIM, starrkoerpermoden
 
     ausgabe: Path = args.ausgabe
     ausgabe.mkdir(parents=True, exist_ok=True)

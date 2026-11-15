@@ -23,8 +23,8 @@ from pathlib import Path
 import pytest
 from test_projektdatei import _packe, eigene_ordner, quelle  # noqa: F401
 
-from strukturoptimierer import dateizuordnung as dz
-from strukturoptimierer.cli import haupt
+from voxwerk import dateizuordnung as dz
+from voxwerk.cli import haupt
 
 trimesh = pytest.importorskip("trimesh")
 
@@ -41,7 +41,7 @@ nur_windows = pytest.mark.skipif(
 class TestDieOberflaecheBekommtDieProjektdatei:
     def test_nicht_die_entpackte_konfiguration(self, quelle: Path, tmp_path, monkeypatch) -> None:  # noqa: F811
         pytest.importorskip("PySide6.QtWidgets")
-        from strukturoptimierer.ui.qt import fenster
+        from voxwerk.ui.qt import fenster
 
         datei = _packe(quelle, tmp_path / "p.sopt")
         gesehen: list = []
@@ -52,7 +52,7 @@ class TestDieOberflaecheBekommtDieProjektdatei:
 
     def test_eine_yaml_datei_geht_weiter_unveraendert(self, quelle: Path, monkeypatch) -> None:  # noqa: F811
         pytest.importorskip("PySide6.QtWidgets")
-        from strukturoptimierer.ui.qt import fenster
+        from voxwerk.ui.qt import fenster
 
         gesehen: list = []
         monkeypatch.setattr(fenster, "starte", lambda pfad=None: gesehen.append(pfad) or 0)
@@ -73,9 +73,7 @@ class TestDieOberflaecheBekommtDieProjektdatei:
 class TestBefehlszeile:
     def test_pfade_mit_leerzeichen_und_die_datei_stehen_in_anfuehrungszeichen(self) -> None:
         zeile = dz.befehlszeile(Path(r"C:\Program Files\Py\pythonw.exe"))
-        assert zeile == (
-            '"C:\\Program Files\\Py\\pythonw.exe" -m strukturoptimierer oberflaeche "%1"'
-        )
+        assert zeile == ('"C:\\Program Files\\Py\\pythonw.exe" -m voxwerk oberflaeche "%1"')
 
     def test_es_ist_pythonw_ohne_konsole_gemeint(self) -> None:
         assert "pythonw.exe" in dz.befehlszeile(Path(r"C:\x\pythonw.exe"))
@@ -233,7 +231,7 @@ class TestKommandozeile:
 
 class TestFehlerprotokoll:
     def test_ein_fehler_landet_in_einer_datei_mit_der_meldung(self, tmp_path: Path) -> None:
-        from strukturoptimierer.fehlerprotokoll import schreibe_fehlerprotokoll
+        from voxwerk.fehlerprotokoll import schreibe_fehlerprotokoll
 
         try:
             raise RuntimeError("Probefehler 4711")
@@ -243,7 +241,7 @@ class TestFehlerprotokoll:
         assert "Probefehler 4711" in text and "Traceback" in text
 
     def test_der_ordner_wird_angelegt(self, tmp_path: Path) -> None:
-        from strukturoptimierer.fehlerprotokoll import schreibe_fehlerprotokoll
+        from voxwerk.fehlerprotokoll import schreibe_fehlerprotokoll
 
         ziel = tmp_path / "noch" / "nicht" / "da"
         try:

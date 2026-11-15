@@ -111,10 +111,10 @@ Danach zwei Befehle:
 
 ```powershell
 # Konfiguration und Aufbau pruefen, ohne zu rechnen -- Sekunden statt Minuten.
-python -m strukturoptimierer pruefe examples/test1_kragarm.yaml
+python -m voxwerk pruefe examples/test1_kragarm.yaml
 
 # Den ganzen Weg: rechnen, STL schreiben, Bericht schreiben.
-python -m strukturoptimierer rechne examples/test1_kragarm.yaml
+python -m voxwerk rechne examples/test1_kragarm.yaml
 ```
 
 `pruefe` zeigt Gitter, Zonen, Zielmasse und die Abweichung des Voxelmodells
@@ -211,7 +211,7 @@ eigens gerechnet.
 ## Die Oberfläche
 
 ```powershell
-python -m strukturoptimierer oberflaeche
+python -m voxwerk oberflaeche
 ```
 
 Links der Dialog, rechts das Bauteil in 3D. Der Lauf läuft in einem
@@ -242,7 +242,7 @@ steht in keiner Geometrie -- die Zahl kommt vom Nutzer.
 **Die Bauteillage** steht als Auswahlmenü im Bereich "Drucker". Nennt
 die Konfiguration `richtung_wahl: kurzsimulation`, wird nichts geraten:
 Das Menü steht auf "(noch nicht gewählt)", und erst nach der Wahl wird
-voxelisiert. Einen Vorschlag rechnet `strukturoptimierer ausrichtung`.
+voxelisiert. Einen Vorschlag rechnet `voxwerk ausrichtung`.
 
 **Die Materialwerte** lassen sich über "Werte ändern ..." vollständig
 überschreiben. Gerechnet wird weiter mit dem Profil aus der Datei, bis

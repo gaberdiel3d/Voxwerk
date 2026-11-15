@@ -15,8 +15,8 @@ import pytest
 import trimesh
 import yaml
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.geometry_in.aufbau import baue_aufgabe
 
 LAENGE, BREITE, HOEHE = 60.0, 20.0, 10.0
 VOXEL = 1.5
@@ -154,7 +154,7 @@ class TestDieAuswahlPasstZumDruck:
             _aufbau(ordner, {"druck_MPa": 1.0}, auswahl)
 
     def test_in_der_datei_bleibt_der_druck_erhalten(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         (ordner / "lauf.yaml").write_text(_text({"druck_MPa": 2.0}), encoding="utf-8")
         konfiguration = lies_konfiguration(ordner / "lauf.yaml")
@@ -172,7 +172,7 @@ class TestDieVektorflaeche:
         return k.triangles, k.face_normals
 
     def test_eine_seite_ergibt_druck_mal_flaeche(self):
-        from strukturoptimierer.fem.lasten import druck_resultierende
+        from voxwerk.fem.lasten import druck_resultierende
 
         dreiecke, normalen = self._box()
         seite = normalen[:, 2] > 0.9  # Oberseite, Fläche 2 x 3 = 6 mm^2
@@ -180,21 +180,21 @@ class TestDieVektorflaeche:
         assert np.allclose(kraft, [0.0, 0.0, -30.0])
 
     def test_ein_geschlossener_koerper_hebt_sich_auf_und_wird_gemeldet(self):
-        from strukturoptimierer.fem.lasten import druck_resultierende
+        from voxwerk.fem.lasten import druck_resultierende
 
         dreiecke, _ = self._box()
         with pytest.raises(ValueError, match="verschiedener Richtung"):
             druck_resultierende(dreiecke, 1.0)
 
     def test_ohne_dreiecke_wird_es_gemeldet(self):
-        from strukturoptimierer.fem.lasten import druck_resultierende
+        from voxwerk.fem.lasten import druck_resultierende
 
         with pytest.raises(ValueError, match="Dreieck"):
             druck_resultierende(np.zeros((0, 3, 3)), 1.0)
 
     def test_eine_gewoelbte_flaeche_nimmt_die_vektorflaeche(self):
         """Halbe Zylinderschale: Resultierende = p * Durchmesser * Länge, nicht p * Bogenfläche."""
-        from strukturoptimierer.fem.lasten import druck_resultierende
+        from voxwerk.fem.lasten import druck_resultierende
 
         z = trimesh.creation.cylinder(radius=5.0, height=10.0, sections=720)
         halb = z.face_normals[:, 0] > 0.05  # Mantel auf der +x-Seite, ohne Deckel

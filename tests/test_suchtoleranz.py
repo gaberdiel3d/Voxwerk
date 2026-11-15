@@ -29,7 +29,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.fem.loeser import (
+from voxwerk.fem.loeser import (
     STANDARD_TOLERANZ,
     SUCHTOLERANZ,
     AmgLoeser,
@@ -37,12 +37,12 @@ from strukturoptimierer.fem.loeser import (
     Warmstart,
     waehle_loeser,
 )
-from strukturoptimierer.fem.operator import FEOperator
+from voxwerk.fem.operator import FEOperator
 
 
 def _kragarm(nelx: int = 16, nely: int = 6, nelz: int = 6):
     """Derselbe Kragarm wie in `test_kette_mit_filter`, klein gehalten."""
-    from strukturoptimierer.core import (
+    from voxwerk.core import (
         Aufgabe,
         DruckerVorgaben,
         Gitter,
@@ -50,7 +50,7 @@ def _kragarm(nelx: int = 16, nely: int = 6, nelz: int = 6):
         Zielvorgabe,
         Zonen,
     )
-    from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+    from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
 
     gitter = Gitter(nelx, nely, nelz, h_mm=1.0)
     knoten = gitter.knotenkoordinaten()
@@ -87,7 +87,7 @@ def _kragarm(nelx: int = 16, nely: int = 6, nelz: int = 6):
 @pytest.fixture
 def balken():
     """Ein eingespannter Quader, gross genug fuer den AMG."""
-    from strukturoptimierer.core.problem import Gitter
+    from voxwerk.core.problem import Gitter
 
     gitter = Gitter(nelx=12, nely=6, nelz=6, h_mm=1.0)
     c = np.eye(6) * 1000.0
@@ -103,7 +103,7 @@ def balken():
 
 
 def _skalierung(operator):
-    from strukturoptimierer.fem.operator import simp_skalierung
+    from voxwerk.fem.operator import simp_skalierung
 
     return simp_skalierung(np.full(operator.nel, 0.5))
 
@@ -161,7 +161,7 @@ class TestDerNachweisBleibtScharf:
         """
         import inspect
 
-        from strukturoptimierer.optimize import nachrechnung
+        from voxwerk.optimize import nachrechnung
 
         quelle = inspect.getsource(nachrechnung)
         assert "SUCHTOLERANZ" not in quelle
@@ -169,7 +169,7 @@ class TestDerNachweisBleibtScharf:
     def test_der_planer_rechnet_ebenfalls_scharf(self):
         import inspect
 
-        from strukturoptimierer.optimize import planer
+        from voxwerk.optimize import planer
 
         assert "SUCHTOLERANZ" not in inspect.getsource(planer)
 
@@ -261,8 +261,8 @@ class TestDerLaufBleibtDerselbe:
     """Die Zusage, auf die es ankommt: derselbe Entwurf, nur schneller."""
 
     def test_locker_und_warm_ergibt_denselben_entwurf(self):
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         aufgabe = _kragarm()
         konstanten = Konstanten(max_iterationen=12)

@@ -28,14 +28,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core.problem import Zonen
-from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.strength.bedingung import (
+from voxwerk.core.problem import Zonen
+from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.strength.bedingung import (
     DAEMPFUNG,
     P_NORM,
     Festigkeitsbedingung,
 )
-from strukturoptimierer.strength.geglaettet import geglaettete_auslastung
+from voxwerk.strength.geglaettet import geglaettete_auslastung
 
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=55.0, Zt_MPa=25.0, Zc_MPa=40.0, S_MPa=20.0)
 PROFIL = Werkstoffprofil(

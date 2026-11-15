@@ -17,9 +17,9 @@ from typing import NamedTuple
 import numpy as np
 import pytest
 
-from strukturoptimierer.manufacturing import Ueberhangfilter
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: F401
-from strukturoptimierer.validation.tetraeder_fe import (
+from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.material import OrthotropeKennwerte, steifigkeit  # noqa: F401
+from voxwerk.validation.tetraeder_fe import (
     baue_basis,
     doflagen,
     flaechenlast,
@@ -41,8 +41,8 @@ def alte_mindestdicke_regel() -> Iterator[None]:
     fuer die Dauer des Laufs abschalten; die Regel selbst prueft
     `test_wandbreite.py`.
     """
-    from strukturoptimierer.core.problem import VOXELTEILER, WirksamerMindestdurchmesser
-    from strukturoptimierer.design import stufen
+    from voxwerk.core.problem import VOXELTEILER, WirksamerMindestdurchmesser
+    from voxwerk.design import stufen
 
     def nur_druck(d_druck: float, h_mm: float) -> WirksamerMindestdurchmesser:
         return WirksamerMindestdurchmesser(d_druck, "druck", d_druck, VOXELTEILER * h_mm)
@@ -253,6 +253,6 @@ def volle_volumenlast(elementknoten: np.ndarray, ndof: int, je_element: np.ndarr
     `V @ 1` mit `V = volumenlast_matrix(...)`, genau wie das Programm die Last bei Dichte eins
     bildet. Ersetzt die früheren Hüllen `schwerkraft_knotenkraefte` und `fliehkraft_knotenkraefte`.
     """
-    from strukturoptimierer.fem.lasten import volumenlast_matrix
+    from voxwerk.fem.lasten import volumenlast_matrix
 
     return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])

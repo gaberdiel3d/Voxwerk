@@ -14,7 +14,7 @@ from test_ui_lasten_arten import ebene, kraft
 
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
 
-from strukturoptimierer.config.lesen import SchwerkraftAngabe  # noqa: E402
+from voxwerk.config.lesen import SchwerkraftAngabe  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -23,7 +23,7 @@ def anwendung():
 
 
 def _dialog(anwendung, k):
-    from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+    from voxwerk.ui.qt.lastendialog import LastenDialog
 
     return LastenDialog(k)
 
@@ -38,12 +38,12 @@ def _zeile_der_kraft(dialog) -> int:
 
 class TestDieTabelle:
     def test_druck_und_torsion_haben_spalten(self, anwendung):
-        from strukturoptimierer.ui.qt.lastendialog import SPALTEN
+        from voxwerk.ui.qt.lastendialog import SPALTEN
 
         assert "Druck" in SPALTEN and "Torsion" in SPALTEN
 
     def test_ein_druck_steht_im_feld(self, anwendung):
-        from strukturoptimierer.ui.qt.lastendialog import DRUCK
+        from voxwerk.ui.qt.lastendialog import DRUCK
 
         dialog = _dialog(anwendung, _mit(kraft(auswahl=ebene(), druck_MPa=2.5)))
         try:
@@ -53,7 +53,7 @@ class TestDieTabelle:
             dialog.close()
 
     def test_die_torsion_ist_nur_beim_zylinder_ein_feld(self, anwendung):
-        from strukturoptimierer.ui.qt.lastendialog import TORSION
+        from voxwerk.ui.qt.lastendialog import TORSION
 
         dialog = _dialog(
             anwendung,
@@ -101,7 +101,7 @@ class TestOkMitDenNeuenLastarten:
             dialog.close()
 
     def test_ein_geaenderter_druck_kommt_an(self, anwendung):
-        from strukturoptimierer.ui.qt.lastendialog import DRUCK
+        from voxwerk.ui.qt.lastendialog import DRUCK
 
         dialog = _dialog(anwendung, _mit(kraft(auswahl=ebene(), druck_MPa=2.0)))
         try:
@@ -113,7 +113,7 @@ class TestOkMitDenNeuenLastarten:
             dialog.close()
 
     def test_eine_geaenderte_torsion_kommt_an(self, anwendung):
-        from strukturoptimierer.ui.qt.lastendialog import TORSION
+        from voxwerk.ui.qt.lastendialog import TORSION
 
         dialog = _dialog(anwendung, _mit(kraft(torsion_Nmm=500.0)))
         try:
@@ -127,7 +127,7 @@ class TestOkMitDenNeuenLastarten:
     def test_kraft_und_druck_zugleich_wird_gemeldet_und_der_dialog_bleibt(
         self, anwendung, monkeypatch
     ):
-        from strukturoptimierer.ui.qt.lastendialog import DRUCK
+        from voxwerk.ui.qt.lastendialog import DRUCK
 
         meldungen: list[str] = []
         monkeypatch.setattr(
@@ -150,8 +150,8 @@ class TestOkMitDenNeuenLastarten:
 
 class TestFernkraftUndMoment:
     def test_der_detaildialog_zeigt_und_liefert(self, anwendung):
-        from strukturoptimierer.ui.lasten import zeilen_aus
-        from strukturoptimierer.ui.qt.lastdetails import KraftDetailDialog
+        from voxwerk.ui.lasten import zeilen_aus
+        from voxwerk.ui.qt.lastdetails import KraftDetailDialog
 
         k = _mit(
             kraft(
@@ -172,8 +172,8 @@ class TestFernkraftUndMoment:
             dialog.close()
 
     def test_ohne_angriffspunkt_ist_die_fernkraft_aus(self, anwendung):
-        from strukturoptimierer.ui.lasten import zeilen_aus
-        from strukturoptimierer.ui.qt.lastdetails import KraftDetailDialog
+        from voxwerk.ui.lasten import zeilen_aus
+        from voxwerk.ui.qt.lastdetails import KraftDetailDialog
 
         zeile = next(
             z for z in zeilen_aus(_mit(kraft(kraft_N=np.array([0.0, 0.0, -5.0])))) if z.ist_kraft
@@ -211,7 +211,7 @@ class TestFernkraftUndMoment:
 
 class TestSchwerkraft:
     def test_der_dialog_ohne_schwerkraft(self, anwendung):
-        from strukturoptimierer.ui.qt.lastdetails import SchwerkraftDialog
+        from voxwerk.ui.qt.lastdetails import SchwerkraftDialog
 
         dialog = SchwerkraftDialog(None, lastfaelle=(1, 2))
         try:
@@ -221,7 +221,7 @@ class TestSchwerkraft:
             dialog.close()
 
     def test_eingeschaltet_liefert_er_eine_normierte_angabe(self, anwendung):
-        from strukturoptimierer.ui.qt.lastdetails import SchwerkraftDialog
+        from voxwerk.ui.qt.lastdetails import SchwerkraftDialog
 
         dialog = SchwerkraftDialog(None, lastfaelle=(1, 2))
         try:
@@ -236,7 +236,7 @@ class TestSchwerkraft:
             dialog.close()
 
     def test_eine_vorhandene_schwerkraft_steht_im_dialog(self, anwendung):
-        from strukturoptimierer.ui.qt.lastdetails import SchwerkraftDialog
+        from voxwerk.ui.qt.lastdetails import SchwerkraftDialog
 
         sw = SchwerkraftAngabe(
             lastfall=2, richtung=np.array([0.0, 1.0, 0.0]), beschleunigung_m_s2=3.71
@@ -250,7 +250,7 @@ class TestSchwerkraft:
             dialog.close()
 
     def test_die_lastfaelle_der_auswahl_sind_die_der_kraefte(self, anwendung):
-        from strukturoptimierer.ui.qt.lastdetails import SchwerkraftDialog
+        from voxwerk.ui.qt.lastdetails import SchwerkraftDialog
 
         dialog = SchwerkraftDialog(None, lastfaelle=(1, 2))
         try:
@@ -318,7 +318,7 @@ class TestSchwerkraft:
 
 class TestLagerRichtungenImDialog:
     def _kaesten(self, dialog, nummer):
-        from strukturoptimierer.ui.qt.lastendialog import RICHTUNGEN
+        from voxwerk.ui.qt.lastendialog import RICHTUNGEN
 
         widget = dialog.tabelle.cellWidget(nummer, RICHTUNGEN)
         return widget.findChildren(qt.QCheckBox)
@@ -360,7 +360,7 @@ class TestLagerRichtungenImDialog:
     def test_eine_kraft_hat_keine_richtungskaesten(self, anwendung):
         dialog = _dialog(anwendung, konfiguration())
         try:
-            from strukturoptimierer.ui.qt.lastendialog import RICHTUNGEN
+            from voxwerk.ui.qt.lastendialog import RICHTUNGEN
 
             nummer = _zeile_der_kraft(dialog)
             assert dialog.tabelle.cellWidget(nummer, RICHTUNGEN) is None
@@ -371,7 +371,7 @@ class TestLagerRichtungenImDialog:
 class TestFederlagerImDialog:
     @staticmethod
     def _konfig(k=(0.0, 20.0, 5.0)):
-        from strukturoptimierer.config.lesen import FederAngabe
+        from voxwerk.config.lesen import FederAngabe
 
         feder = FederAngabe(name="gummi", auswahl=ebene(), steifigkeit_N_mm=np.array(k))
         return konfiguration(federn=(feder,))
@@ -439,7 +439,7 @@ class TestFederlagerImDialog:
 class TestSymmetrieImDialog:
     @staticmethod
     def _konfig():
-        from strukturoptimierer.config.lesen import SymmetrieAngabe
+        from voxwerk.config.lesen import SymmetrieAngabe
 
         e = SymmetrieAngabe(
             name="mitte", punkt_mm=np.array([0.0, 10.0, 0.0]), normale=np.array([0, 1, 0])
@@ -469,7 +469,7 @@ class TestSymmetrieImDialog:
 class TestFliehkraftImDialog:
     @staticmethod
     def _angabe(lastfall=1):
-        from strukturoptimierer.config.lesen import FliehkraftAngabe
+        from voxwerk.config.lesen import FliehkraftAngabe
 
         return FliehkraftAngabe(
             lastfall=lastfall,
@@ -479,7 +479,7 @@ class TestFliehkraftImDialog:
         )
 
     def test_der_dialog_ohne_fliehkraft(self, anwendung):
-        from strukturoptimierer.ui.qt.lastdetails import FliehkraftDialog
+        from voxwerk.ui.qt.lastdetails import FliehkraftDialog
 
         dialog = FliehkraftDialog(None, lastfaelle=(1, 2))
         try:
@@ -488,7 +488,7 @@ class TestFliehkraftImDialog:
             dialog.close()
 
     def test_eingeschaltet_liefert_er_eine_normierte_angabe(self, anwendung):
-        from strukturoptimierer.ui.qt.lastdetails import FliehkraftDialog
+        from voxwerk.ui.qt.lastdetails import FliehkraftDialog
 
         dialog = FliehkraftDialog(None, lastfaelle=(1, 2))
         try:
@@ -504,7 +504,7 @@ class TestFliehkraftImDialog:
             dialog.close()
 
     def test_eine_vorhandene_fliehkraft_steht_im_dialog(self, anwendung):
-        from strukturoptimierer.ui.qt.lastdetails import FliehkraftDialog
+        from voxwerk.ui.qt.lastdetails import FliehkraftDialog
 
         dialog = FliehkraftDialog(self._angabe(2), lastfaelle=(1, 2))
         try:

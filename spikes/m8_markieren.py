@@ -41,8 +41,8 @@ def main() -> int:
     from pyvistaqt import QtInteractor
     from vtkmodules.vtkRenderingCore import vtkCellPicker
 
-    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-    from strukturoptimierer.ui.klick import auswahl_aus_klick, bettflaeche_aus_klick
+    from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+    from voxwerk.ui.klick import auswahl_aus_klick, bettflaeche_aus_klick
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     fenster = QtWidgets.QMainWindow()

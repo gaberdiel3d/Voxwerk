@@ -20,9 +20,9 @@ trimesh = pytest.importorskip("trimesh")
 
 from test_projekt import KONFIGURATION  # noqa: E402
 
-from strukturoptimierer.cli import haupt  # noqa: E402
-from strukturoptimierer.config import projektdatei as pd  # noqa: E402
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.cli import haupt  # noqa: E402
+from voxwerk.config import projektdatei as pd  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -234,7 +234,7 @@ class TestScheiternInDerNachbearbeitung:
         """Gemessen: Ein Lauf von 56 Minuten brach in der Nachbearbeitung ab (Netz nicht
         geschlossen) und hinterließ kein Dichtefeld. Es wird jetzt vor der Nachbearbeitung
         geschrieben."""
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         def kaputt(*a, **k):
             raise ValueError("Netz nicht geschlossen (Probe)")
@@ -250,7 +250,7 @@ class TestSpannungsbildImLauf:
         haupt(["rechne", str(projekt), "--still"])
         datei = pd.ergebnisordner(projekt) / "lauf_001" / "spannungsbild.npz"
         assert datei.is_file()
-        from strukturoptimierer.strength.spannungsbild import lies_spannungsbild
+        from voxwerk.strength.spannungsbild import lies_spannungsbild
 
         bild, gitter = lies_spannungsbild(datei)
         assert bild.original.size == gitter.nel
@@ -259,7 +259,7 @@ class TestSpannungsbildImLauf:
     def test_scheitert_es_laeuft_der_lauf_trotzdem_durch(
         self, projekt: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         def kaputt(*a, **k):
             raise ValueError("Spannung nicht zu rechnen (Probe)")

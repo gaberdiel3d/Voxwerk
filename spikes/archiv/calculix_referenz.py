@@ -56,7 +56,7 @@ WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL / "spikes"))
 
 LAUF = Path(
-    r"C:\Users\<user>\AppData\Local\Temp\claude\e--Projekte-strukturoptimierer"
+    r"C:\Users\<user>\AppData\Local\Temp\claude\e--Projekte-voxwerk"
     r"\8bdde739-ceab-430c-aacb-6bfb1d5e01b3\scratchpad\lauf1mm"
 )
 KONFIG = LAUF / "konfig.yaml"
@@ -101,8 +101,8 @@ def spitzenspeicher_gb() -> float:
 
 def aufbau() -> tuple[Any, Any, Any]:
     """Konfiguration, Druckkoordinatensystem und Aufgabe wie im Lauf."""
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
 
     if not KONFIG.is_file():
         raise SystemExit(f"Konfiguration fehlt: {KONFIG}")
@@ -113,7 +113,7 @@ def aufbau() -> tuple[Any, Any, Any]:
 
 def netzguete(knoten: np.ndarray, tetraeder: np.ndarray) -> np.ndarray:
     """Formguete je Tetraeder: 6*sqrt(2)*V / l_rms^3, 1 fuer den regelmaessigen."""
-    from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+    from voxwerk.validation.tetraeder_fe import tetraedervolumen
 
     p = knoten[tetraeder]
     l2 = np.zeros(len(tetraeder))
@@ -125,7 +125,7 @@ def netzguete(knoten: np.ndarray, tetraeder: np.ndarray) -> np.ndarray:
 
 def speichere_netz(ziel: Path, knoten: np.ndarray, tetraeder: np.ndarray, **info: Any) -> None:
     q = netzguete(knoten, tetraeder)
-    from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+    from voxwerk.validation.tetraeder_fe import tetraedervolumen
 
     info.update(
         tetraeder=int(len(tetraeder)),
@@ -158,10 +158,10 @@ def auswertung(
     spannungen: np.ndarray, basis: Any, profil: Any, konf: Any, system: Any, h_voxel: float
 ) -> dict[str, Any]:
     """Dieselbe Vorschrift wie `nachweis_am_netz`: Glaettung R = h, Zone 3h."""
-    from strukturoptimierer.strength.auswertung import NACHBARLAGEN
-    from strukturoptimierer.strength.versagen import auslastung
-    from strukturoptimierer.validation.am_netz import _ausgenommen_um_auswahl
-    from strukturoptimierer.validation.festigkeit_netz import (
+    from voxwerk.strength.auswertung import NACHBARLAGEN
+    from voxwerk.strength.versagen import auslastung
+    from voxwerk.validation.am_netz import _ausgenommen_um_auswahl
+    from voxwerk.validation.festigkeit_netz import (
         glaette_im_radius,
         tetmittelpunkte,
         tetvolumen,
@@ -240,7 +240,7 @@ def c3d10_verbindung(basis: Any) -> tuple[np.ndarray, np.ndarray]:
     Returns:
         Knotenkoordinaten (n, 3) und Elemente (m, 10), nullbasiert.
     """
-    from strukturoptimierer.validation.tetraeder_fe import doflagen
+    from voxwerk.validation.tetraeder_fe import doflagen
 
     edofs = np.asarray(basis.element_dofs, dtype=np.int64)  # (30, m)
     if edofs.shape[0] != 30:
@@ -303,7 +303,7 @@ def schreibe_inp(
     `*BOUNDARY` je Freiheitsgrad (Knoten, Richtung), wie im Programm; NFIX sind
     die Knoten mit mindestens einem gesperrten Freiheitsgrad (fuer RF).
     """
-    from strukturoptimierer.material import engineering_constants
+    from voxwerk.material import engineering_constants
 
     e1, e2, e3, nu12, nu13, nu23, g12, g13, g23 = engineering_constants(kennwerte)
     with ziel.open("w", encoding="utf-8") as f:
@@ -457,8 +457,8 @@ def loese_ccx(
 
 def modus_quader(ordner: Path) -> None:
     """Quader unter Zug in x und in z: E aus CalculiX gegen E1 und E3."""
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.validation.tetraeder_fe import (
+    from voxwerk.material import steifigkeit
+    from voxwerk.validation.tetraeder_fe import (
         baue_basis,
         doflagen,
         flaechenlast,
@@ -517,9 +517,9 @@ def modus_quader(ordner: Path) -> None:
 
 def modus_netze(ordner: Path, kanten: list[float]) -> None:
     """fTetWild-Netze auf der vergroeberten Haut, wie `nachweis_am_netz`."""
-    from strukturoptimierer.validation.am_netz import _lies_haut
-    from strukturoptimierer.validation.ftetwild import vernetze_tetraeder_ftetwild
-    from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
+    from voxwerk.validation.am_netz import _lies_haut
+    from voxwerk.validation.ftetwild import vernetze_tetraeder_ftetwild
+    from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
 
     for h in kanten:
         haut = ordner / f"haut_{h:g}.stl"
@@ -547,7 +547,7 @@ def modus_gmsh(ordner: Path, kanten: list[float]) -> None:
     """Gmsh-Netze auf derselben vergroeberten Haut (nur Vergleich, GPL)."""
     from gmsh_adapter import lies_msh_tetraeder, vernetze_tetraeder
 
-    from strukturoptimierer.validation.ftetwild import positiv_orientiert
+    from voxwerk.validation.ftetwild import positiv_orientiert
 
     for h in kanten:
         haut = ordner / f"haut_{h:g}.stl"
@@ -561,7 +561,7 @@ def modus_gmsh(ordner: Path, kanten: list[float]) -> None:
         # Gmsh liefert am Bauteil je Netz ein flaches Tetraeder (Volumen exakt 0,
         # vier Knoten in einer Ebene); es macht die Steifigkeitsmatrix singulaer
         # (NaN). Entfernt, das aendert das Volumen nicht.
-        from strukturoptimierer.validation.tetraeder_fe import tetraedervolumen
+        from voxwerk.validation.tetraeder_fe import tetraedervolumen
 
         flach = tetraedervolumen(knoten, tet) <= 0.0
         print(f"  Gmsh {h:g} mm: {int(flach.sum())} Tetraeder mit Volumen 0 entfernt", flush=True)
@@ -581,8 +581,8 @@ def modus_gmsh(ordner: Path, kanten: list[float]) -> None:
 
 
 def _basis_und_rand(netzdatei: Path) -> tuple[Any, ...]:
-    from strukturoptimierer.validation.am_netz import RAND_TOLERANZ_MM, randbedingungen_am_netz
-    from strukturoptimierer.validation.tetraeder_fe import baue_basis
+    from voxwerk.validation.am_netz import RAND_TOLERANZ_MM, randbedingungen_am_netz
+    from voxwerk.validation.tetraeder_fe import baue_basis
 
     konf, system, aufgabe = aufbau()
     knoten, tet, info = lade_netz(netzdatei)
@@ -597,8 +597,8 @@ def _basis_und_rand(netzdatei: Path) -> tuple[Any, ...]:
 
 def modus_programm(ordner: Path, netze: list[Path]) -> None:
     """Programm-FE (P2, scikit-fem, PARDISO) mit derselben Vorschrift."""
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.validation.tetraeder_fe import (
+    from voxwerk.material import steifigkeit
+    from voxwerk.validation.tetraeder_fe import (
         doflagen,
         loese_tetraeder,
         steifigkeitsmatrix,
@@ -676,8 +676,8 @@ def modus_ccx(ordner: Path, netze: list[Path], iterativ: bool = False) -> None:
                 np.linalg.norm(u - up) / np.linalg.norm(up)
             )
             # Prueft auch die Spaltenfolge der Schubspannungen (xy gegen yz).
-            from strukturoptimierer.material import steifigkeit
-            from strukturoptimierer.validation.tetraeder_fe import tetspannungen
+            from voxwerk.material import steifigkeit
+            from voxwerk.validation.tetraeder_fe import tetspannungen
 
             sp = tetspannungen(basis, up, steifigkeit(aufgabe.material.steifigkeit))
             werte["spannung_abweichung_je_komponente_rel"] = [

@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile
+from voxwerk.config.lesen import mitgelieferte_profile
 
 trimesh = pytest.importorskip("trimesh", reason="trimesh ist nicht installiert")
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
@@ -50,7 +50,7 @@ def fenster(anwendung):
     Der Aufbau einer echten Aufgabe kostet Sekunden und braucht die
     Geometriedatei; hier wird nur gelesen und in die Felder geschrieben.
     """
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     yield f
@@ -67,8 +67,8 @@ class TestDasFensterGibtDieDateiWieder:
         Die Grenze liegt also bei 2,0 mm, und der Schieber muss sie
         darstellen koennen.
         """
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.ui.qt.fenster import SCHIEBER_JE_MM
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.ui.qt.fenster import SCHIEBER_JE_MM
 
         k = lies_konfiguration(BEISPIEL)
         fenster.pfad = BEISPIEL
@@ -88,8 +88,8 @@ class TestDasFensterGibtDieDateiWieder:
         """
         from dataclasses import replace
 
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.ui.qt.fenster import SCHIEBER_JE_MM
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.ui.qt.fenster import SCHIEBER_JE_MM
 
         k = replace(lies_konfiguration(BEISPIEL), voxelgroesse_mm=4.0)  # Grenze 2,0
         fenster.pfad = BEISPIEL
@@ -99,7 +99,7 @@ class TestDasFensterGibtDieDateiWieder:
         assert fenster._voxel.value() / SCHIEBER_JE_MM == pytest.approx(4.0)
 
     def test_die_druckerwerte_stehen_unveraendert_in_den_feldern(self, fenster):
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         k = lies_konfiguration(BEISPIEL)
         fenster.pfad = BEISPIEL
@@ -113,7 +113,7 @@ class TestDasFensterGibtDieDateiWieder:
         assert fenster._durchmesser.value() == pytest.approx(d.min_durchmesser_xy_mm)
 
     def test_die_reduktion_steht_unveraendert_da(self, fenster):
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         k = lies_konfiguration(BEISPIEL)
         fenster.pfad = BEISPIEL
@@ -127,7 +127,7 @@ class TestWasDerDialogZurueckgibt:
 
     def test_ohne_aenderung_kommt_dasselbe_heraus(self, fenster):
         """Oeffnen und sofort speichern darf nichts veraendern."""
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         k = lies_konfiguration(BEISPIEL)
         fenster.pfad = BEISPIEL
@@ -142,7 +142,7 @@ class TestWasDerDialogZurueckgibt:
         assert zurueck.material_name == k.material_name
 
     def test_eine_aenderung_am_schieber_kommt_an(self, fenster):
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         k = lies_konfiguration(BEISPIEL)
         fenster.pfad = BEISPIEL
@@ -162,7 +162,7 @@ class TestMarkierungenKommenInDieKonfiguration:
     """
 
     def _geladen(self, fenster):
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         k = lies_konfiguration(BEISPIEL)
         fenster.pfad = BEISPIEL
@@ -173,7 +173,7 @@ class TestMarkierungenKommenInDieKonfiguration:
     def test_ein_markiertes_lager_kommt_dazu(self, fenster):
         import numpy as np
 
-        from strukturoptimierer.ui.klick import auswahl_aus_klick
+        from voxwerk.ui.klick import auswahl_aus_klick
 
         k = self._geladen(fenster)
         system = _system()
@@ -190,7 +190,7 @@ class TestMarkierungenKommenInDieKonfiguration:
 
         Still zu loeschen waere die unangenehmste Art, Arbeit zu verlieren.
         """
-        from strukturoptimierer.ui.klick import auswahl_aus_klick
+        from voxwerk.ui.klick import auswahl_aus_klick
 
         k = self._geladen(fenster)
         fenster._neue.append(
@@ -210,7 +210,7 @@ class TestMarkierungenKommenInDieKonfiguration:
         """
         import numpy as np
 
-        from strukturoptimierer.ui.klick import auswahl_aus_klick
+        from voxwerk.ui.klick import auswahl_aus_klick
 
         self._geladen(fenster)
         angabe = auswahl_aus_klick(_system(), (0.0, 0.0, 10.0), (0.0, 0.0, 1.0), art="kraft")
@@ -224,7 +224,7 @@ class TestMarkierungenKommenInDieKonfiguration:
         assert np.allclose(kraft.moment_Nmm, [0.0, 0.0, 0.0])
 
     def test_eine_bettflaeche_kommt_dazu(self, fenster):
-        from strukturoptimierer.ui.klick import bettflaeche_aus_klick
+        from voxwerk.ui.klick import bettflaeche_aus_klick
 
         k = self._geladen(fenster)
         flaeche = bettflaeche_aus_klick(_system(), (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), "neu")
@@ -239,9 +239,9 @@ class TestMarkierungenKommenInDieKonfiguration:
         gueltige Konfigurationsdatei ergeben."""
         import shutil
 
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
-        from strukturoptimierer.ui.klick import auswahl_aus_klick
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
+        from voxwerk.ui.klick import auswahl_aus_klick
 
         self._geladen(fenster)
         fenster._neue.append(
@@ -267,7 +267,7 @@ def _system():
     `tests/test_ui_klick.py`."""
     import numpy as np
 
-    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+    from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
     return Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe")
 
@@ -523,7 +523,7 @@ def geladen(fenster, tmp_path):
     """
     import shutil
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     (tmp_path / "materials").mkdir()
     quelle = mitgelieferte_profile() / "pla_basic.yaml"
@@ -610,7 +610,7 @@ class TestDieMaterialmaske:
         assert geladen._knopf_material.isEnabled() is True
 
     def test_die_maske_zeigt_die_werte_des_profils(self, geladen):
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         dialog = MaterialDialog(geladen.konfiguration.material)
         try:
@@ -632,7 +632,7 @@ class TestDieMaterialmaske:
         """
         from dataclasses import replace
 
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         hart = replace(
             geladen.konfiguration.material,
@@ -671,8 +671,8 @@ class TestDieMaterialmaske:
         """Dasselbe ueber die Maske selbst: Werte auslesen, Profil daraus
         bauen, hineingeben. Hier fiel die verlorene Stelle in der
         Dichteumrechnung auf (1,24e-9 -> 1,2399999999999999e-09)."""
-        from strukturoptimierer.ui.materialwerte import profil_aus_werten
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.ui.materialwerte import profil_aus_werten
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         dialog = MaterialDialog(geladen.konfiguration.material)
         try:
@@ -687,7 +687,7 @@ class TestDieMaterialmaske:
         Werte haben will."""
         from dataclasses import replace
 
-        from strukturoptimierer.config.material import lies_profil
+        from voxwerk.config.material import lies_profil
 
         geladen._setze_material_entwurf(
             replace(geladen.konfiguration.material, sicherheitsfaktor=2.5)
@@ -701,7 +701,7 @@ class TestDieMaterialmaske:
         # ein Filament vermessen hat, will es in jedem Projekt
         # wiederfinden; die mitgelieferten liegen im Paket und waeren
         # beim naechsten Update weg.
-        from strukturoptimierer.config.lesen import eigene_profile
+        from voxwerk.config.lesen import eigene_profile
 
         geschrieben = eigene_profile() / "pla_eigen.yaml"
         assert geschrieben.is_file()
@@ -749,7 +749,7 @@ def _projekt_mit(tmp_path: Path, yaml_text: str) -> Path:
 
 @pytest.fixture
 def zwei_lagen(fenster, tmp_path):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     datei = _projekt_mit(tmp_path, ZWEI_LAGEN)
     fenster.pfad = datei
@@ -760,7 +760,7 @@ def zwei_lagen(fenster, tmp_path):
 
 @pytest.fixture
 def ohne_wahl(fenster, tmp_path):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     datei = _projekt_mit(tmp_path, OHNE_WAHL)
     fenster.pfad = datei
@@ -813,7 +813,7 @@ class TestOhneWahlWirdNichtsGeraten:
         assert ohne_wahl._lage.currentData() is None
 
     def test_die_konfiguration_behaelt_die_kurzsimulation(self, ohne_wahl):
-        from strukturoptimierer.config.lesen import KURZSIMULATION
+        from voxwerk.config.lesen import KURZSIMULATION
 
         assert ohne_wahl.aktuelle_konfiguration().richtung_wahl == KURZSIMULATION
 
@@ -828,7 +828,7 @@ class TestOhneWahlWirdNichtsGeraten:
         def darf_nicht(*_args, **_kwargs):
             raise AssertionError("Es wurde gebaut, obwohl keine Lage gewählt ist.")
 
-        import strukturoptimierer.geometry_in.aufbau as aufbau
+        import voxwerk.geometry_in.aufbau as aufbau
 
         monkeypatch.setattr(aufbau, "baue_aufgabe", darf_nicht)
         ohne_wahl._uebernehmen()
@@ -861,7 +861,7 @@ class TestGeschuetzteBereicheAusDerAnsicht:
     def test_eine_vorgemerkte_wandung_kommt_in_die_konfiguration(self, geladen):
         """Vorgemerkt heisst: beim naechsten 'Uebernehmen' dabei. Was in
         der Datei steht, bleibt stehen -- ein Klick ergaenzt."""
-        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from voxwerk.config.lesen import AuswahlAngabe
 
         vorher = len(geladen.konfiguration.geschuetzt)
         angabe = AuswahlAngabe(
@@ -888,7 +888,7 @@ class TestGeschuetzteBereicheAusDerAnsicht:
         """
         from types import SimpleNamespace
 
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
         netz = trimesh.creation.cylinder(radius=5.0, height=20.0, sections=48)
         system = Druckkoordinatensystem.aus_bettflaeche(
@@ -921,7 +921,7 @@ def mit_bohrung(geladen):
     """
     from types import SimpleNamespace
 
-    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+    from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
     netz = trimesh.creation.cylinder(radius=2.0, height=25.0, sections=48)
     netz.invert()  # Normalen nach innen: eine Bohrungswand
@@ -935,7 +935,7 @@ def mit_flaeche(geladen):
     """Dasselbe mit einer ebenen Flaeche unter dem Klick."""
     from types import SimpleNamespace
 
-    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+    from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
     netz = trimesh.creation.box(extents=(20.0, 8.0, 4.0))
     system = Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "probe")
@@ -952,7 +952,7 @@ def _dialog_antwortet(
     annehmen: bool = True,
 ):
     """Den Markierdialog durch feste Antworten ersetzen."""
-    from strukturoptimierer.ui.qt import fenster as fenster_modul
+    from voxwerk.ui.qt import fenster as fenster_modul
 
     class Antwort:
         def __init__(self, *_args, **_kwargs):
@@ -1115,7 +1115,7 @@ class TestDieListeDerLagerUndKraefte:
         assert geladen._knopf_lasten.isEnabled() is True
 
     def test_die_tabelle_zeigt_jede_last_als_zeile(self, geladen):
-        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+        from voxwerk.ui.qt.lastendialog import LastenDialog
 
         k = geladen.konfiguration
         dialog = LastenDialog(k)
@@ -1125,7 +1125,7 @@ class TestDieListeDerLagerUndKraefte:
             dialog.close()
 
     def test_ein_geaenderter_betrag_kommt_an(self, geladen):
-        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+        from voxwerk.ui.qt.lastendialog import LastenDialog
 
         dialog = LastenDialog(geladen.konfiguration)
         try:
@@ -1138,7 +1138,7 @@ class TestDieListeDerLagerUndKraefte:
         assert kraft.kraft_N[2] == pytest.approx(-250.0)
 
     def test_ein_geaenderter_lastfall_kommt_an(self, geladen):
-        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+        from voxwerk.ui.qt.lastendialog import LastenDialog
 
         dialog = LastenDialog(geladen.konfiguration)
         try:
@@ -1150,7 +1150,7 @@ class TestDieListeDerLagerUndKraefte:
         assert next(z for z in zeilen if z.ist_kraft).lastfall == 1
 
     def test_loeschen_nimmt_die_zeile_heraus(self, geladen):
-        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+        from voxwerk.ui.qt.lastendialog import LastenDialog
 
         dialog = LastenDialog(geladen.konfiguration)
         try:
@@ -1165,7 +1165,7 @@ class TestDieListeDerLagerUndKraefte:
     def test_ein_lager_hat_keine_kraftfelder(self, geladen):
         """Leere Felder, die nichts tun, waeren eine Einladung zum
         Missverstaendnis."""
-        from strukturoptimierer.ui.qt.lastendialog import LastenDialog
+        from voxwerk.ui.qt.lastendialog import LastenDialog
 
         dialog = LastenDialog(geladen.konfiguration)
         try:
@@ -1178,7 +1178,7 @@ class TestDieListeDerLagerUndKraefte:
         """Und merkt sich, dass die Aufgabe damit veraltet ist."""
         from dataclasses import replace
 
-        from strukturoptimierer.ui.qt import fenster as fenster_modul
+        from voxwerk.ui.qt import fenster as fenster_modul
 
         neue = replace(geladen.konfiguration, lager=())
 
@@ -1198,7 +1198,7 @@ class TestDieListeDerLagerUndKraefte:
     def test_abbrechen_aendert_nichts(self, geladen, monkeypatch):
         from dataclasses import replace
 
-        from strukturoptimierer.ui.qt import fenster as fenster_modul
+        from voxwerk.ui.qt import fenster as fenster_modul
 
         vorher = geladen.konfiguration
 
@@ -1217,7 +1217,7 @@ class TestDieListeDerLagerUndKraefte:
     def test_vorgemerktes_steht_mit_in_der_liste(self, mit_bohrung, monkeypatch):
         """Sonst zeigte die Liste nicht, was gerade angeklickt wurde --
         und ein Loeschen darin erreichte die Markierung nicht."""
-        from strukturoptimierer.ui.qt import fenster as fenster_modul
+        from voxwerk.ui.qt import fenster as fenster_modul
 
         _dialog_antwortet(monkeypatch, "frisch", offset=0.0)
         mit_bohrung._markiere_mit_zone(
@@ -1258,13 +1258,13 @@ class TestDerDatenblattModusImDialog:
     )
 
     def _dialog(self, profil):
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         return MaterialDialog(profil)
 
     @pytest.fixture
     def datenblattprofil(self, tmp_path):
-        from strukturoptimierer.config.material import lies_profil
+        from voxwerk.config.material import lies_profil
 
         pfad = tmp_path / "datenblatt.yaml"
         pfad.write_text(self.KERN, encoding="utf-8")
@@ -1318,7 +1318,7 @@ class TestDerDatenblattModusImDialog:
             dialog.close()
 
     def test_ein_geaendertes_e1_zieht_die_anzeige_nach(self, datenblattprofil):
-        from strukturoptimierer.material.schaetzung import g13_huber
+        from voxwerk.material.schaetzung import g13_huber
 
         dialog = self._dialog(datenblattprofil)
         try:
@@ -1417,7 +1417,7 @@ class TestDerDatenblattModusImDialog:
             dialog.close()
 
     def test_der_normale_modus_gibt_ein_datenblattprofil_zurueck(self, datenblattprofil):
-        from strukturoptimierer.material.klassen import NICHT_IM_DATENBLATT
+        from voxwerk.material.klassen import NICHT_IM_DATENBLATT
 
         dialog = self._dialog(datenblattprofil)
         try:
@@ -1460,7 +1460,7 @@ class TestDerDatenblattModusImDialog:
             dialog.close()
 
     def test_die_datenblattwerte_eines_profils_stehen_in_der_maske(self, tmp_path):
-        from strukturoptimierer.config.material import lies_profil
+        from voxwerk.config.material import lies_profil
 
         pfad = tmp_path / "mit.yaml"
         pfad.write_text(
@@ -1473,7 +1473,7 @@ class TestDerDatenblattModusImDialog:
             dialog.close()
 
     def test_jedes_datenblattfeld_traegt_hinweis_und_einheit(self, datenblattprofil):
-        from strukturoptimierer.ui.materialwerte import DATENBLATT_FELDER
+        from voxwerk.ui.materialwerte import DATENBLATT_FELDER
 
         dialog = self._dialog(datenblattprofil)
         try:
@@ -1501,12 +1501,12 @@ class TestDerKnopfFuerEinenWert:
     """Datenblaetter mit nur einem Zugmodul und einer Zugfestigkeit."""
 
     def _dialog(self, profil):
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         return MaterialDialog(profil)
 
     def test_er_macht_aus_e1_und_xt_die_z_werte(self, geladen):
-        from strukturoptimierer.material.klassen import KLASSEN
+        from voxwerk.material.klassen import KLASSEN
 
         dialog = self._dialog(geladen.konfiguration.material)
         try:
@@ -1563,7 +1563,7 @@ class TestDerKnopfFuerEinenWert:
             dialog.close()
 
     def test_jedes_feld_traegt_seinen_hinweis_als_tooltip(self, geladen):
-        from strukturoptimierer.ui.materialwerte import FELDER
+        from voxwerk.ui.materialwerte import FELDER
 
         dialog = self._dialog(geladen.konfiguration.material)
         try:
@@ -1573,7 +1573,7 @@ class TestDerKnopfFuerEinenWert:
             dialog.close()
 
     def test_und_seine_einheit_als_nachsatz(self, geladen):
-        from strukturoptimierer.ui.materialwerte import FELDER
+        from voxwerk.ui.materialwerte import FELDER
 
         dialog = self._dialog(geladen.konfiguration.material)
         try:
@@ -1631,7 +1631,7 @@ class TestDieProfilkategorien:
         """Ein im Fenster angelegtes Material soll genauso kategorisiert
         sein wie ein importiertes -- sonst waechst neben den sortierten
         Profilen eine unsortierte Sammlung."""
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         dialog = MaterialDialog(geladen.konfiguration.material)
         try:
@@ -1645,8 +1645,8 @@ class TestDieProfilkategorien:
 
     def test_eine_vorhandene_klasse_steht_schon_im_menue(self, geladen):
         """Sonst ginge sie beim naechsten Speichern verloren."""
-        from strukturoptimierer.config.material import lies_profil
-        from strukturoptimierer.ui.qt.materialdialog import MaterialDialog
+        from voxwerk.config.material import lies_profil
+        from voxwerk.ui.qt.materialdialog import MaterialDialog
 
         profil = lies_profil(mitgelieferte_profile() / "bambu_petg_basic.yaml")
         dialog = MaterialDialog(profil)
@@ -1711,7 +1711,7 @@ class TestNeuAusDreiDModell:
         netz.export(modell)
         self._waehle(monkeypatch, modell)
         monkeypatch.setattr(
-            "strukturoptimierer.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: 24.0
+            "voxwerk.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: 24.0
         )
         fenster._neu_aus_modell()
         assert fenster.konfiguration.voxelgroesse_mm > 0.45
@@ -1720,7 +1720,7 @@ class TestNeuAusDreiDModell:
     def test_ohne_bekannten_speicher_gilt_die_empfehlung(self, fenster, tmp_path, monkeypatch):
         self._waehle(monkeypatch, self._modell(tmp_path))
         monkeypatch.setattr(
-            "strukturoptimierer.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: None
+            "voxwerk.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: None
         )
         fenster._neu_aus_modell()
         assert fenster.konfiguration.voxelgroesse_mm == pytest.approx(0.45)
@@ -1827,7 +1827,7 @@ class TestNeuAusDreiDModell:
         aber nur aus der fertigen Aufgabe -- und die gibt es erst, wenn
         Lager **und** Kraft stehen. Man setzte das erste Lager blind.
         """
-        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from voxwerk.config.lesen import AuswahlAngabe
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -1852,7 +1852,7 @@ class TestNeuAusDreiDModell:
         assert fenster.gezeigt.get("lager", 0) > 0, "Das Lager muss im Bild sein."
 
     def test_eine_kraft_bekommt_einen_pfeil(self, fenster, tmp_path, monkeypatch):
-        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from voxwerk.config.lesen import AuswahlAngabe
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -1902,7 +1902,7 @@ class TestNeuAusDreiDModell:
         """Eingefaerbt wird die Geometrie selbst, nicht ein Akteur
         darueber -- so macht es Extrudo, und so kann der Picker nichts
         Falsches treffen."""
-        from strukturoptimierer.ui.qt.szene import FARBFELD
+        from voxwerk.ui.qt.szene import FARBFELD
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -1913,7 +1913,7 @@ class TestNeuAusDreiDModell:
     def test_eine_flaeche_laesst_sich_einfaerben_und_zuruecksetzen(
         self, fenster, tmp_path, monkeypatch
     ):
-        from strukturoptimierer.ui.qt.szene import (
+        from voxwerk.ui.qt.szene import (
             FARBE_UNTER_ZEIGER,
             FARBFELD,
             faerbe_flaechen,
@@ -1954,8 +1954,8 @@ class TestNeuAusDreiDModell:
         Jetzt werden die **Dreiecke** im Farbattribut des Bauteils
         eingefaerbt -- kein eigener Akteur, keine Wolke.
         """
-        from strukturoptimierer.config.lesen import AuswahlAngabe
-        from strukturoptimierer.ui.qt.szene import FARBFELD
+        from voxwerk.config.lesen import AuswahlAngabe
+        from voxwerk.ui.qt.szene import FARBFELD
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -1985,7 +1985,7 @@ class TestNeuAusDreiDModell:
 
     def test_ein_offset_wird_ein_durchsichtiger_koerper(self, fenster, tmp_path, monkeypatch):
         """Damit zu sehen ist, wie weit der Offset reicht."""
-        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from voxwerk.config.lesen import AuswahlAngabe
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -2017,7 +2017,7 @@ class TestNeuAusDreiDModell:
         pyvistas Belegungen kennen kein "nichts tun" -- die linke Taste
         schob. Jetzt haengt ein eigener Stil an der Ansicht.
         """
-        from strukturoptimierer.ui.qt.kamera import Markierstil
+        from voxwerk.ui.qt.kamera import Markierstil
 
         stil = fenster.ansicht.iren.interactor.GetInteractorStyle()
         assert isinstance(stil, Markierstil)
@@ -2041,8 +2041,8 @@ class TestNeuAusDreiDModell:
     def test_der_hover_loescht_die_markierungen_nicht(self, fenster, tmp_path, monkeypatch):
         """Der Hover setzte alle Farben zurueck -- und damit auch die
         Markierungen, bis etwas anderes sie neu malte."""
-        from strukturoptimierer.config.lesen import AuswahlAngabe
-        from strukturoptimierer.ui.qt.szene import FARBFELD
+        from voxwerk.config.lesen import AuswahlAngabe
+        from voxwerk.ui.qt.szene import FARBFELD
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -2103,7 +2103,7 @@ class TestDieOriginalansicht:
         from types import SimpleNamespace
 
         aufrufe: list[object] = []
-        from strukturoptimierer.ui.qt import fenster as modul
+        from voxwerk.ui.qt import fenster as modul
 
         monkeypatch.setattr(
             modul,

@@ -22,8 +22,8 @@ from __future__ import annotations
 import pytest
 from hilfen_ui import befehl_zu
 
-from strukturoptimierer.ui.klick import ARTEN
-from strukturoptimierer.ui.qt.leiste import GRUPPEN, Befehl, alle_befehle
+from voxwerk.ui.klick import ARTEN
+from voxwerk.ui.qt.leiste import GRUPPEN, Befehl, alle_befehle
 
 
 class TestDasModell:
@@ -80,7 +80,7 @@ class TestDieMarkierarten:
 
 class TestDieSymbole:
     def test_jeder_befehl_hat_ein_symbol(self):
-        from strukturoptimierer.ui.qt.leiste import SYMBOLE
+        from voxwerk.ui.qt.leiste import SYMBOLE
 
         for befehl in alle_befehle():
             assert befehl.symbol in SYMBOLE, f"'{befehl.kennung}' hat kein Symbol"
@@ -90,7 +90,7 @@ class TestDieSymbole:
         pytest.importorskip("PySide6.QtWidgets")
         from PySide6 import QtWidgets
 
-        from strukturoptimierer.ui.qt.leiste import SYMBOLE, male_symbol
+        from voxwerk.ui.qt.leiste import SYMBOLE, male_symbol
 
         _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         for name in SYMBOLE:
@@ -102,7 +102,7 @@ class TestDieSymbole:
         pytest.importorskip("PySide6.QtWidgets")
         from PySide6 import QtWidgets
 
-        from strukturoptimierer.ui.qt.leiste import male_symbol
+        from voxwerk.ui.qt.leiste import male_symbol
 
         _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         with pytest.raises(KeyError, match="gibtsnicht"):
@@ -113,7 +113,7 @@ class TestDieFarbenPassenZurSzene:
     def test_lager_kraft_und_geschuetzt_tragen_ihre_farbe(self):
         """Der Knopf soll dieselbe Farbe zeigen wie die Markierung im
         Bild -- sonst muss man sie sich merken."""
-        from strukturoptimierer.ui.qt.szene import (
+        from voxwerk.ui.qt.szene import (
             FARBE_GESCHUETZT,
             FARBE_KRAFT,
             FARBE_LAGER,

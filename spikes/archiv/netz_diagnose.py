@@ -49,11 +49,11 @@ def _flaeche(basis, facetten: np.ndarray) -> float:
 
 
 def main() -> int:
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.validation import am_netz as an
-    from strukturoptimierer.validation.tetraeder_fe import (
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, baue_aufgabe
+    from voxwerk.material import steifigkeit
+    from voxwerk.validation import am_netz as an
+    from voxwerk.validation.tetraeder_fe import (
         baue_basis,
         doflagen,
         loese_tetraeder,

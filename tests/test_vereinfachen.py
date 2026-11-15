@@ -15,7 +15,7 @@ import pytest
 trimesh = pytest.importorskip("trimesh")
 pytest.importorskip("pyvista")
 
-from strukturoptimierer.postprocess.vereinfachen import (  # noqa: E402
+from voxwerk.postprocess.vereinfachen import (  # noqa: E402
     max_abweichung_mm,
     vereinfache,
 )

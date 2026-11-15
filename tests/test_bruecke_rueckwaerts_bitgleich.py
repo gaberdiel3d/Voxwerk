@@ -31,8 +31,8 @@ from types import MethodType
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.manufacturing.ueberhang import (
+from voxwerk.core import Gitter, Zonen
+from voxwerk.manufacturing.ueberhang import (
     GROESSTE_GANZE_POTENZ,
     Durchlauf,
     Ueberhangfilter,
@@ -462,7 +462,7 @@ class TestHochMehrere:
         ],
     )
     def test_bitgleich_zum_alten_hoch(self, exponenten):
-        from strukturoptimierer.manufacturing.ueberhang import _hoch_mehrere
+        from voxwerk.manufacturing.ueberhang import _hoch_mehrere
 
         for name, basis in _basen().items():
             kopie = basis.copy()
@@ -478,7 +478,7 @@ class TestHochMehrere:
             assert np.array_equal(basis, kopie), name
 
     def test_hoch_einzeln_bleibt_bitgleich(self):
-        from strukturoptimierer.manufacturing.ueberhang import _hoch
+        from voxwerk.manufacturing.ueberhang import _hoch
 
         for basis in _basen().values():
             for n in range(-2, GROESSTE_GANZE_POTENZ + 3):
@@ -487,7 +487,7 @@ class TestHochMehrere:
                     assert np.array_equal(_hoch(basis, e), soll, equal_nan=True), e
 
     def test_gleiche_exponenten_geben_getrennte_felder(self):
-        from strukturoptimierer.manufacturing.ueberhang import _hoch_mehrere
+        from voxwerk.manufacturing.ueberhang import _hoch_mehrere
 
         basis = np.linspace(0.0, 1.0, 11)
         erstes, zweites = _hoch_mehrere(basis, (4.0, 4.0))

@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.ui import zahlen
-from strukturoptimierer.ui.sprache import setze_sprache
+from voxwerk.ui import zahlen
+from voxwerk.ui.sprache import setze_sprache
 
 
 @pytest.fixture(autouse=True)
@@ -102,19 +102,19 @@ class TestAuchProzentwerteFolgenDerEinstellung:
     """
 
     def test_mit_komma(self):
-        from strukturoptimierer.report.bericht import _anteil
+        from voxwerk.report.bericht import _anteil
 
         zahlen.setze_einstellung(zahlen.KOMMA)
         assert _anteil(0.5812) == "+58,12 %"
 
     def test_mit_punkt(self):
-        from strukturoptimierer.report.bericht import _anteil
+        from voxwerk.report.bericht import _anteil
 
         zahlen.setze_einstellung(zahlen.PUNKT)
         assert _anteil(0.5812) == "+58.12 %"
 
     def test_das_vorzeichen_bleibt_stehen(self):
-        from strukturoptimierer.report.bericht import _anteil
+        from voxwerk.report.bericht import _anteil
 
         zahlen.setze_einstellung(zahlen.PUNKT)
         assert _anteil(-0.0325) == "-3.25 %"

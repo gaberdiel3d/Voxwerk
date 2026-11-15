@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from test_lastarten_gesamt import EXTRAS, GRUND, _aufgabe, _daten, ordner  # noqa: F401
 
-from strukturoptimierer.core import Lastfall
+from voxwerk.core import Lastfall
 
 
 class TestLastfallMerktDieAngriffsknoten:
@@ -45,14 +45,14 @@ class TestVolumenlastImAufbau:
         assert mit.angriffsknoten.tolist() == ohne.angriffsknoten.tolist()
 
     def test_das_bauteil_bleibt_zu_grossen_teilen_bewertbar(self, ordner, art):  # noqa: F811
-        from strukturoptimierer.strength.auswertung import lasteinleitungszone_der_aufgabe
+        from voxwerk.strength.auswertung import lasteinleitungszone_der_aufgabe
 
         aufgabe = _aufgabe(ordner, _daten(kraefte=[GRUND], extras=EXTRAS[art])).aufgabe
         zone = lasteinleitungszone_der_aufgabe(aufgabe)
         assert np.count_nonzero(zone & aufgabe.zonen.aktiv) < 0.9 * aufgabe.zonen.n_aktiv
 
     def test_der_lastschutz_vor_dem_ueberhangfilter_bleibt_klein(self, ordner, art):  # noqa: F811
-        from strukturoptimierer.optimize.lauf import lastschutz_der_aufgabe
+        from voxwerk.optimize.lauf import lastschutz_der_aufgabe
 
         aufgabe = _aufgabe(ordner, _daten(kraefte=[GRUND], extras=EXTRAS[art])).aufgabe
         assert lastschutz_der_aufgabe(aufgabe).size < 0.5 * aufgabe.zonen.n_aktiv

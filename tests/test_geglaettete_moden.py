@@ -34,13 +34,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.material import Festigkeiten
-from strukturoptimierer.strength.geglaettet import (
+from voxwerk.material import Festigkeiten
+from voxwerk.strength.geglaettet import (
     EPS_ANTEIL,
     geglaettete_moden,
     geglaettete_moden_ableitung,
 )
-from strukturoptimierer.strength.versagen import MODEN, versagensmoden
+from voxwerk.strength.versagen import MODEN, versagensmoden
 
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=55.0, Zt_MPa=25.0, Zc_MPa=40.0, S_MPa=20.0)
 
@@ -277,7 +277,7 @@ class TestGeglaetteteAuslastung:
     mit Sicherheitsfaktor."""
 
     def profil(self, sf: float = 2.0):
-        from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil
+        from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil
 
         return Werkstoffprofil(
             name="Pruefwert",
@@ -290,14 +290,14 @@ class TestGeglaetteteAuslastung:
         )
 
     def test_die_auslastung_ist_die_mode_mal_sicherheitsfaktor(self):
-        from strukturoptimierer.strength.geglaettet import geglaettete_auslastung
+        from voxwerk.strength.geglaettet import geglaettete_auslastung
 
         s = zufaellige_spannungen(20, seed=9)
         erwartet = geglaettete_moden(s, FEST) * 2.0
         assert np.allclose(geglaettete_auslastung(s, self.profil()), erwartet)
 
     def test_die_ableitung_skaliert_mit(self):
-        from strukturoptimierer.strength.geglaettet import geglaettete_auslastung_ableitung
+        from voxwerk.strength.geglaettet import geglaettete_auslastung_ableitung
 
         s = zufaellige_spannungen(20, seed=9)
         erwartet = geglaettete_moden_ableitung(s, FEST) * 2.0
@@ -306,7 +306,7 @@ class TestGeglaetteteAuslastung:
     def test_bei_halber_festigkeit_ist_die_grenze_erreicht(self):
         """Reiner Querzug von Zt/2 bei SF = 2 -- Auslastung 1, bis auf die
         Glaettung."""
-        from strukturoptimierer.strength.geglaettet import geglaettete_auslastung
+        from voxwerk.strength.geglaettet import geglaettete_auslastung
 
         s = np.zeros((1, 6))
         s[0, 2] = 0.5 * FEST.Zt_MPa

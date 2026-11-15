@@ -1,0 +1,984 @@
+"""Prüfungen am fertigen Netz -- erreicht die Aufgabe es überhaupt noch?
+
+## Der Befund, der dieses Modul ausgelöst hat
+
+Beim Bau des Nachweises am Tetraedernetz (24.10.2026) scheiterte schon
+der erste Schritt: Das Lager traf das fertige Netz nicht. Nachgemessen
+am Testteil, 150 Iterationen, 50 % Reduktion:
+
+| | STL reicht von … bis | Lager entfernt | Kraft entfernt |
+|---|---|---|---|
+| ohne geschützte Zonen | 2,18 – 21,76 mm | 2,18 mm | 2,24 mm |
+| mit geschützten Zonen | 0,00 – 24,00 mm | 0,000 mm | 0,000 mm |
+
+**Das gedruckte Teil berührte weder Lager noch Lasteinleitung.** Der
+Optimierer lässt dort graues Material stehen (gemessen: Dichte 0,39 bis
+0,49), die Binarisierung schneidet es weg, die Glättung zieht die
+Flächen weiter ein -- und der CAD-Boolean setzt nichts zurück, er
+schneidet nur zu.
+
+**Das Voxel-FE merkt davon nichts.** Dort existieren die Lastknoten im
+Gitter weiter, und graues Material trägt mit SIMP-Steifigkeit. Der
+Bericht sagte "hält", über ein Bauteil, das die Last gar nicht
+aufnehmen kann.
+
+## Die Abhilfe steht im Programm
+
+Eine geschützte Zone an Lager und Last hält das Material: Sie hat
+Dichte 1, übersteht jede Schwelle, und der Vereinigungsschritt des
+Booleans setzt sie exakt wieder ein. Im Fenster genügt dafür ein
+Offset beim Markieren.
+"""
+
+from __future__ import annotations
+
+import math
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+if TYPE_CHECKING:  # pragma: no cover -- nur fuer die Typpruefung
+    from skfem import Basis
+
+from voxwerk.strength.auswertung import NACHBARLAGEN
+
+ANTEIL_VOXELKANTE = 0.5
+"""Ab welchem Abstand gewarnt wird, als Anteil der Voxelkante.
+
+Gemessen: Im schlechten Fall lagen 2,18 mm zwischen Lagerfläche und
+Netz (Voxelkante 2 mm), im guten 0,000 mm. Dazwischen ist viel Platz;
+die halbe Voxelkante trennt beide sicher und meldet nicht bei jeder
+Facettierung.
+
+**Unabhängig vom Band des Nachweises** (`RAND_TOLERANZ_MM`). Die Warnung
+misst, ob das *gedruckte* Bauteil die Auswahl nach Binarisierung und
+Glättung noch erreicht -- gemessen am kleinsten Abstand eines Eckpunkts
+des fertigen Netzes (`ergebnis.stl`) zur Auswahl. Was dort sinnvoll zu
+melden ist, begrenzt die Voxelauflösung, nicht der Nachweis; sie gilt
+deshalb auch für Läufe ohne Nachweis.
+
+Vom 01.11.2026 an war die Grenze kurz durch das Band gedeckelt, damit die
+Warnung käme, bevor der Nachweis die Auswahl nicht mehr findet. Das war
+ein Fehler: Der Deckel beanstandete auch Läufe mit `--kein-nachweis`, und
+scheitert der Nachweis am Band (Haut weiter als `RAND_TOLERANZ_MM` von der
+Auswahl), meldet er das selbst, mit Toleranz und Abhilfe (siehe
+`randbedingungen_am_netz`). Das Band stattdessen weiter zu machen ist
+gemessen schlechter (siehe `RAND_TOLERANZ_MM`).
+"""
+
+ABHILFE = (
+    "Abhilfe: die Fläche als geschützten Bereich markieren -- im Fenster genügt "
+    "ein Offset beim Markieren."
+)
+"""Was gegen eine Auswahl neben dem gedruckten Teil hilft.
+
+Begründung im Modulkopf ("Die Abhilfe steht im Programm"). Steht bei der
+Warnung und bei jedem Grund, aus dem der Nachweis eine Auswahl nicht findet.
+"""
+
+
+@dataclass(frozen=True)
+class Erreichbarkeit:
+    """Wie weit eine Auswahl vom fertigen Netz entfernt ist."""
+
+    art: str
+    name: str
+    abstand_mm: float
+    grenze_mm: float
+
+    @property
+    def erreicht(self) -> bool:
+        return self.abstand_mm <= self.grenze_mm
+
+    def als_text(self) -> str:
+        if self.erreicht:
+            return f"{self.art} '{self.name}': am Netz ({self.abstand_mm:.3f} mm)"
+        return (
+            f"{self.art} '{self.name}' liegt {self.abstand_mm:.3f} mm vom fertigen Netz "
+            f"entfernt (Grenze {self.grenze_mm:.3f} mm). Das gedruckte Bauteil reicht dort "
+            "nicht hin: Die Binarisierung hat das graue Material an der Einleitung "
+            "weggeschnitten, die Glättung die Fläche weiter eingezogen. **Die Rechnung "
+            f"gilt damit für ein anderes Bauteil als das gedruckte.** {ABHILFE}"
+        )
+
+
+def pruefe_erreichbarkeit(
+    konfiguration: Any,
+    system: Any,
+    netz: Any,
+    voxelkante_mm: float,
+    anteil: float = ANTEIL_VOXELKANTE,
+) -> tuple[Erreichbarkeit, ...]:
+    """Misst für jedes Lager und jede Kraft den Abstand zum fertigen Netz.
+
+    Args:
+        konfiguration: Die gelesene Konfiguration -- sie trägt die
+            Auswahlangaben.
+        system: Das Druckkoordinatensystem des Aufbaus.
+        netz: Das fertige Dreiecksnetz, im Druckkoordinatensystem.
+        voxelkante_mm: Für die Grenze.
+        anteil: Anteil der Voxelkante, ab dem gewarnt wird.
+
+    Returns:
+        Je Lager und Kraft ein Befund, in der Reihenfolge der Datei.
+
+    Raises:
+        ValueError: wenn das Netz keine Punkte hat oder die Voxelkante
+            unbrauchbar ist.
+    """
+    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, auswahlname
+
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(
+            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
+        )
+    punkte = np.asarray(netz.vertices, dtype=np.float64)
+    if punkte.size == 0:
+        raise ValueError("Das Netz hat keine Punkte; daran lässt sich nichts messen.")
+
+    grenze = float(anteil) * float(voxelkante_mm)
+    befunde: list[Erreichbarkeit] = []
+    for art, angaben in (
+        ("Lager", konfiguration.lager),
+        ("Feder", getattr(konfiguration, "federn", ())),
+        ("Kraft", konfiguration.kraefte),
+    ):
+        for angabe in angaben:
+            for i, roh in enumerate(auswahlen_von(angabe)):
+                name = auswahlname(angabe.name, i)
+                auswahl = _flaechenauswahl(roh, name, system, art)
+                befunde.append(
+                    Erreichbarkeit(
+                        art=art,
+                        name=name,
+                        abstand_mm=float(np.min(auswahl.abstand(punkte))),
+                        grenze_mm=grenze,
+                    )
+                )
+    return tuple(befunde)
+
+
+def warnungen(befunde: tuple[Erreichbarkeit, ...]) -> tuple[str, ...]:
+    """Die Sätze zu den Befunden, die nicht erreicht werden."""
+    return tuple(b.als_text() for b in befunde if not b.erreicht)
+
+
+# --------------------------------------------------------------------------- #
+# Der Nachweis am Tetraedernetz
+# --------------------------------------------------------------------------- #
+
+NACHWEIS_MINDESTKANTE_MM = 2.0
+"""Die feinste Tetraederkante, mit der nachgewiesen wird, in mm.
+
+**Bis zum 26.10.2026 folgte die Netzgröße der Voxelkante** (`groesse =
+ELEMENTFAKTOR * h` mit `ELEMENTFAKTOR = 1.0`). Begründet war das mit
+einer Messung, die das gar nicht trägt: "2 mm und 1,5 mm geben 21,86
+und 21,90 N*mm -- 0,2 Prozent auseinander. Die Voxelkante genügt also;
+feiner kostet nur Zeit." Das ist eine Aussage über eine **Obergrenze**,
+aus der eine Kopplung geworden war.
+
+Nachgemessen am Bauteil aus `examples`, am selben STL und diesmal
+**mit dem Festigkeitsindex**, den die alte Messung nicht geprüft hatte:
+
+| Elementgröße | Zeit | Nachgiebigkeit | Auslastung |
+|---|---|---|---|
+| 1,00 mm | 1.033 s | **Speicher erschöpft** | -- |
+| 1,25 mm | 450 s | **Speicher erschöpft** | -- |
+| 1,50 mm | 4.902 s | 8,0030 | 0,03801 |
+| 2,00 mm | 841 s | 8,0207 (+0,22 %) | 0,03804 (+0,09 %) |
+| 3,00 mm | 405 s | 8,0120 (+0,11 %) | 0,03791 (-0,27 %) |
+| 4,00 mm | 387 s | 8,0191 (+0,20 %) | 0,03791 (-0,25 %) |
+
+Zwei Dinge folgen daraus. Erstens ist die Genauigkeit von 1,5 bis 4 mm
+flach -- in Steifigkeit **und** Festigkeit. Zweitens ist der Nachweis
+bei 1 mm gar nicht durchführbar: `skfem.solve` nimmt SuperLU, also eine
+direkte Zerlegung, und die sprengt mit 24 GB RAM den Speicher. Ein
+Lauf mit 1 mm Voxelkante wäre nach drei Stunden genau hier gescheitert.
+
+**Gewählt sind 2,0 mm**, nicht die billigeren 3 oder 4: Gemessen ist
+das an **einem** Bauteil, dessen dünnste Richtung 25 mm misst. Ein
+zierlicheres Teil braucht ein feineres Netz, und 2,0 mm lässt dafür
+Luft, ohne an die Speichergrenze zu kommen (1,25 mm scheitert schon).
+Wer es genauer braucht, setzt `mindestkante_mm`.
+
+**Die Speicherzahlen der Tabelle gelten für SuperLU.** Am 07.11.2026
+scheiterte auch das 2-mm-Netz eines 1-mm-Laufs an SuperLU; seitdem rechnet
+`automatisch` ohne PARDISO iterativ (CG mit AMG, `tetraeder_fe.LOESER`), und
+dasselbe Netz braucht 9,7 GB Prozessspitze, die im Zusammenbau der Matrix
+liegt. Ob 1,0 und 1,25 mm damit durchführbar werden, ist nicht gemessen.
+"""
+
+ORDNUNG = 2
+"""Quadratische Tetraeder. Lineare sind bei Biegung zu steif."""
+
+RAND_TOLERANZ_MM = 0.5
+"""Das Band um Lager und Last auf dem Tetraedernetz, in mm.
+
+Eine Randfacette gehört zur Auswahl, wenn ihr Mittelpunkt höchstens so weit
+entfernt liegt (siehe `randbedingungen_am_netz`).
+
+**Bis zum 31.10.2026 war das die Voxelkante `h`**, und das Lager sperrte jeden
+P2-Knoten im Band, auch innere. Gemessen am Bauteil aus `examples`
+(`spikes/rand_regel_vergleich.py`, docs/arbeitsstand.md, "Lagerregel, eigenes
+Gitter-Netz und Verkaufsfrage"): Mit dieser Regel hing c stark an der Toleranz,
+und sie klemmte bei fTetWild 3.290 statt 1.285 Knoten wie bei Gmsh -- sie
+verdeckte einen Teil des Abstands zwischen den Vernetzern. Mit der
+Facettenregel ändern 0,5 gegen 0,3 mm c um +0,1 % (Gmsh) und +0,2 % (fTetWild).
+
+**Gewählt sind 0,5 mm**, das obere Ende des gemessenen Bereichs: Es lässt der
+Facettierung der Haut am meisten Spiel, ohne dass das Ergebnis sich ändert.
+Gemessen ist das an **einem** Bauteil bei 1 mm Voxelkante.
+
+**Weiter ist gemessen schlechter.** Facettenregel, c am Bauteil bei 3 mm
+Netz (`spikes/rand_regel_vergleich.py`), Band 0,3 / 0,5 / 0,75 / 1,0 / 1,5 mm:
+Gmsh 8,383 / 8,377 / 8,264 / 8,244 / 8,227, fTetWild 9,059 / 9,040 / 8,963 /
+8,878 / 8,797. Ab 0,75 mm verschiebt sich c um 0,9 bis 2,7 %. Eine Auswahl,
+die die Haut um mehr als das Band verfehlt, meldet `randbedingungen_am_netz`
+mit Abhilfe, statt sie mit einem breiteren Band zu suchen.
+"""
+
+VORSCHRIFT_UNGEEICHT = (
+    "Die Auswertevorschrift am Netz ist **nicht geeicht**. Gemessen am "
+    "Testteil mit fTetWild-Netzen (03.11.2026, 1 mm Voxelkante): Bei Zonen bis "
+    "etwa 8 mm sitzt das Maximum am Zonenrand eines Lagers, die Zahl misst also "
+    "den Abfall der Lasteinleitung (etwa 11 % je mm bei 3 mm Zone). Eine Zone "
+    "von 10 statt 6 mm senkt sie um 19 % (0,0411 auf 0,0332), eine Glättung "
+    "über 2 statt 1 mm bei 3 mm Zone um 2,2 %. Über neu erzeugte Netze streut "
+    "sie bei 4 mm Zone um 0,6 % (8 Netze). Das Konzept verlangt dafür eine "
+    "feste Vorschrift; unsere ist aus dem Voxelmodell übernommen und am Netz "
+    "nicht an Versuchen geprüft."
+)
+"""Was zu jeder Zahl aus dem Netznachweis gehört.
+
+Ohne diesen Satz liest jemand "+171 Prozent" und hält es für Physik.
+Es ist die Vorschrift.
+
+**Die Zahlen sind am 03.11.2026 mit fTetWild gemessen**
+(`spikes/auslastung_zone.py`, docs/arbeitsstand.md, "Auslastung am Netz
+gegen Zonenweite und Glättungsradius"; Bauteil aus `examples`, 2 Entwürfe
+je 4 Netze, Nachweiskante 2 mm). Bis dahin standen hier Gmsh-Zahlen vom
+24.10.2026 ("eine Zone von 10 statt 6 mm halbiert sie auf 0,424", Glättung
+4 statt 2 mm auf 0,440); für fTetWild gelten sie nicht. Die Aussage von
+damals, die Auslastung hänge kaum an der Netzfeinheit, ist für fTetWild
+nicht gemessen und steht deshalb nicht mehr im Satz.
+"""
+
+
+OHNE_VERGLEICH = "kein Vergleichswert"
+"""Was dasteht, wo eine Zahl fehlt.
+
+Nicht 0,0 und nicht ein leeres Feld: Beides liest sich wie ein Ergebnis.
+"""
+
+
+def _abweichung(netz: float, voxel: float | None) -> float | None:
+    """Die relative Abweichung, oder None, wenn es nichts zu vergleichen gibt."""
+    if voxel is None or voxel == 0.0:
+        return None
+    return netz / voxel - 1.0
+
+
+def _gegen(voxel: float | None, netz: float, stellen: int = 4) -> str:
+    links = OHNE_VERGLEICH if voxel is None else f"{voxel:.{stellen}g}"
+    return f"{links} -> {netz:.{stellen}g}"
+
+
+def _klammer(abweichung: float | None) -> str:
+    return "(ohne Vergleich)" if abweichung is None else f"({abweichung:+.2%})"
+
+
+@dataclass(frozen=True)
+class Netznachweis:
+    """Was die unabhängige Rechnung am fertigen Netz sagt.
+
+    `grund` ist leer, wenn gerechnet wurde; sonst steht dort, warum
+    nicht. **Ein fehlender Nachweis ist kein Fehler des Laufs** -- aber
+    er muss sichtbar sein, sonst hält ihn jemand für bestanden.
+    """
+
+    nachgiebigkeit_entwurf: float | None = None
+    """Das **graue** Optimierungsmodell mit Strafexponent, in N*mm.
+
+    Steht hier nur zur Einordnung. Ein Vergleich mit dem Netz wäre
+    keiner: Zwischen beiden liegen Binarisierung, Glättung und der
+    CAD-Schnitt, dazu der Strafexponent.
+    """
+    nachgiebigkeit_voxel: float | None = None
+    """Das **binarisierte** Voxelmodell, in N*mm -- der Vergleichswert.
+
+    Gegen diesen wird gerechnet, denn er beschreibt dieselbe Geometrie
+    wie das Netz, nur anders diskretisiert.
+    """
+    nachgiebigkeit_netz: float = 0.0
+    auslastung_voxel: float | None = None
+    auslastung_netz: float = 0.0
+    tetraeder: int = 0
+    freiheitsgrade: int = 0
+    elementgroesse_mm: float = 0.0
+    sekunden: float = 0.0
+    grund: str = ""
+    netzhinweis: str = ""
+    """Was am Netz geändert wurde, bevor nachgewiesen wurde.
+
+    Leer, wenn nichts. Die Vergröberung (`validation.netz_vergroebern`) ändert
+    die Geometrie, auf der nachgewiesen wird, um einen ausgewiesenen Betrag;
+    das gehört neben die Zahlen und nicht in die Konsole allein.
+    """
+    loeser: str = ""
+    """Das Verfahren, mit dem gerechnet wurde ("pardiso", "iterativ", "superlu").
+
+    Leer, wenn nicht gerechnet wurde. Bei `automatisch` steht hier, was
+    gewählt wurde -- keine stille Wahl.
+    """
+    iterationen: int | None = None
+    """CG-Schritte des iterativen Lösers, bei mehreren Lastfällen der größte Wert."""
+    residuum: float | None = None
+    """Echtes relatives Restresiduum des iterativen Lösers, der größte Wert."""
+
+    @property
+    def loeser_text(self) -> str:
+        """Löser mit Iterationen und Restresiduum, für Konsole und Bericht."""
+        if not self.loeser:
+            return "kein Löser"
+        if self.iterationen is None or self.residuum is None:
+            return self.loeser
+        return (
+            f"{self.loeser} (CG mit AMG, {self.iterationen} Iterationen, "
+            f"Restresiduum {self.residuum:.1e})"
+        )
+
+    @property
+    def gelaufen(self) -> bool:
+        return not self.grund
+
+    @property
+    def abweichung_nachgiebigkeit(self) -> float | None:
+        """Netz gegen **binarisiertes** Voxelmodell; positiv heißt weicher.
+
+        `None`, wenn es keinen Vergleichswert gibt. Ein fehlender Wert
+        als 0,0 zu führen war ein Fehler: Die Rechnung teilte dann durch
+        null, und zwar genau dann, wenn die Festigkeitsprüfung
+        gescheitert war -- also im Fall, in dem der Nachweis am
+        dringendsten gebraucht wird.
+        """
+        return _abweichung(self.nachgiebigkeit_netz, self.nachgiebigkeit_voxel)
+
+    @property
+    def abweichung_auslastung(self) -> float | None:
+        """Netz gegen Voxelmodell; positiv heißt höher ausgelastet.
+
+        `None`, wenn es keinen Vergleichswert gibt.
+        """
+        return _abweichung(self.auslastung_netz, self.auslastung_voxel)
+
+    def als_text(self) -> str:
+        if not self.gelaufen:
+            return f"Nicht gerechnet: {self.grund}"
+        return (
+            f"Nachgiebigkeit {_gegen(self.nachgiebigkeit_voxel, self.nachgiebigkeit_netz)} "
+            f"N*mm {_klammer(self.abweichung_nachgiebigkeit)}; Auslastung "
+            f"{_gegen(self.auslastung_voxel, self.auslastung_netz, 4)} "
+            f"{_klammer(self.abweichung_auslastung)}; {self.tetraeder} Tetraeder, "
+            f"{self.freiheitsgrade} Freiheitsgrade, {self.sekunden:.1f} s; "
+            f"Löser {self.loeser_text}" + (f". {self.netzhinweis}" if self.netzhinweis else "")
+        )
+
+
+def randbedingungen_am_netz(
+    konfiguration: Any, system: Any, basis: Basis, toleranz_mm: float
+) -> tuple[np.ndarray, dict[int, np.ndarray]]:
+    """Lager und Lasten der Aufgabe auf die Freiheitsgrade einer Basis.
+
+    **Dieselben Auswahlobjekte wie im Voxelmodell.** Sie rechnen auf
+    Koordinaten, nicht auf Voxeln -- deshalb lassen sie sich ohne
+    Umweg auf ein Tetraedernetz anwenden. Das ist die Voraussetzung
+    dafür, dass beide Rechnungen wirklich dieselbe Aufgabe lösen.
+
+    **Die Last wird integriert, nicht verteilt.** Auf dem Voxelgitter
+    bekommt jeder Knoten einer Lastfläche denselben Anteil; auf
+    quadratischen Tetraedern ist das falsch, weil Eck- und
+    Seitenmittenknoten verschiedene Anteile tragen (bei P2 die Ecken
+    sogar negative). Bis zum 24.10.2026 stand hier `knotenkraefte`, und
+    im Zugversuch mit bekanntem Modul fehlten damit 14 Prozent -- bei
+    exakt stimmender Kräftesumme. Die Messung steht in
+    `tests/test_lasteinleitung_netz.py`.
+
+    **Das Lager sitzt auf denselben Randfacetten wie eine Last.** Gesperrt
+    werden alle Knoten (Ecken und Kantenmitten) der Randfacetten, deren
+    Mittelpunkt höchstens `toleranz_mm` von der Auswahl entfernt liegt, in
+    allen drei Richtungen. Bis zum 31.10.2026 sperrte das Lager jeden Knoten
+    im Band, auch innere; das Ergebnis hing dann an der Toleranz, und
+    Vernetzer mit mehr Knoten im Band wurden steifer gerechnet. Die
+    Messung steht bei `RAND_TOLERANZ_MM`.
+
+    Raises:
+        ValueError: wenn eine Auswahl das Netz oder keine Randfläche
+            trifft. Dann ist der Nachweis nicht zu rechnen -- und das ist
+            ein Befund über das Bauteil, kein Fehler des Werkzeugs.
+    """
+    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.fem.lasten import wirkendes_moment
+    from voxwerk.geometry_in.aufbau import (
+        _flaechenauswahl,
+        auswahlname,
+        druckachsen,
+    )
+    from voxwerk.validation.tetraeder_fe import (
+        doflagen,
+        druck_resultierende_facetten,
+        flaechenlast_aus_auswahl,
+        randfacetten_nahe,
+    )
+
+    punkte = doflagen(basis)[::3]
+
+    gesperrt: list[np.ndarray] = []
+    for angabe in konfiguration.lager:
+        facettenlisten = []
+        for i, roh in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(roh, name, system, "Das Lager")
+            if not np.any(auswahl.abstand(punkte) <= toleranz_mm):
+                raise ValueError(
+                    f"Das Lager '{name}' trifft das fertige Netz nicht: Kein Knoten "
+                    f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
+                )
+            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+            if facetten.size == 0:
+                raise ValueError(
+                    f"Das Lager '{name}' trifft keine Randfläche des fertigen Netzes: "
+                    f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                    "(Toleranz) an der Auswahl. Entweder liegt die Auswahl im Inneren des "
+                    "Bauteils, oder die Haut weicht dort weiter von ihr ab als die Toleranz "
+                    f"(Hautfehler, zu grobe Facettierung). Im zweiten Fall: {ABHILFE}"
+                )
+            facettenlisten.append(facetten)
+        facetten = np.unique(np.concatenate(facettenlisten))
+        treffer = np.unique(basis.get_dofs(facetten).all() // 3)
+        gesperrt.extend(3 * treffer + achse for achse in druckachsen(system, angabe.richtungen))
+
+    lasten: dict[int, np.ndarray] = {}
+    for angabe in konfiguration.kraefte:
+        # Mehrere Auswahlen: gleichmaessig ueber die Vereinigung der Randfacetten (statisch nach
+        # Flaeche); eine Facette in zwei Auswahlen zaehlt einmal.
+        facettenlisten = []
+        auswahlen = []
+        for i, roh in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(roh, name, system, "Die Kraft")
+            auswahlen.append(auswahl)
+            treffer = np.flatnonzero(auswahl.abstand(punkte) <= toleranz_mm)
+            if treffer.size == 0:
+                raise ValueError(
+                    f"Die Kraft '{name}' trifft das fertige Netz nicht: Kein Knoten "
+                    f"liegt näher als {toleranz_mm:g} mm (Toleranz) an der Auswahl. {ABHILFE}"
+                )
+            facetten = randfacetten_nahe(
+                basis,
+                auswahl.abstand,
+                toleranz_mm,
+                normale=getattr(auswahl, "normale", None),
+                mit_vorzeichen=angabe.druck_MPa is not None,
+            )
+            if facetten.size == 0:
+                raise ValueError(
+                    f"Die Kraft '{name}' trifft keine Randfläche des fertigen Netzes: "
+                    f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                    "(Toleranz) an der Auswahl. Eine Flächenlast braucht eine Fläche, auf der "
+                    f"sie angreift. {ABHILFE}"
+                )
+            facettenlisten.append(facetten)
+        facetten = np.unique(np.concatenate(facettenlisten))
+        achse = getattr(auswahlen[0], "achse", None) if len(auswahlen) == 1 else None
+        if angabe.druck_MPa is not None:
+            kraft = druck_resultierende_facetten(basis, facetten, angabe.druck_MPa)
+        else:
+            kraft = system.richtung_hin(angabe.kraft_N)
+        vektor = flaechenlast_aus_auswahl(
+            basis,
+            facetten,
+            kraft_N=kraft,
+            moment_Nmm=wirkendes_moment(
+                system.richtung_hin(angabe.moment_Nmm), angabe.torsion_Nmm, achse
+            ),
+            verteilung=angabe.verteilung,
+            achse=achse,
+            angriffspunkt=(
+                None
+                if angabe.angriffspunkt_mm is None
+                else system.punkt_hin(angabe.angriffspunkt_mm)
+            ),
+        )
+        lasten[angabe.lastfall] = lasten.get(angabe.lastfall, 0.0) + vektor
+
+    if konfiguration.schwerkraft is not None:
+        from voxwerk.validation.tetraeder_fe import schwerkraft_last
+
+        sw = konfiguration.schwerkraft
+        lasten[sw.lastfall] = lasten.get(sw.lastfall, 0.0) + schwerkraft_last(
+            basis,
+            konfiguration.material.dichte_t_mm3,
+            system.richtung_hin(sw.richtung),
+            sw.beschleunigung_m_s2,
+        )
+
+    fl = getattr(konfiguration, "fliehkraft", None)
+    if fl is not None:
+        from voxwerk.validation.tetraeder_fe import fliehkraft_last
+
+        lasten[fl.lastfall] = lasten.get(fl.lastfall, 0.0) + fliehkraft_last(
+            basis,
+            konfiguration.material.dichte_t_mm3,
+            system.punkt_hin(fl.achse_punkt_mm),
+            system.richtung_hin(fl.achse_richtung),
+            fl.drehzahl_U_min,
+        )
+
+    if not gesperrt and not getattr(konfiguration, "federn", ()):
+        raise ValueError("Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.")
+    if not lasten:
+        raise ValueError("Die Aufgabe hat keine Last; ohne Last ist nichts zu rechnen.")
+    sperr = np.unique(np.concatenate(gesperrt)) if gesperrt else np.empty(0, dtype=np.int64)
+    return sperr, lasten
+
+
+def federn_am_netz(konfiguration: Any, system: Any, basis: Any, toleranz_mm: float) -> Any | None:
+    """Die Federlager der Aufgabe als Matrix auf den Freiheitsgraden einer Basis, oder None.
+
+    Dieselben Auswahlobjekte und dieselbe Facettenregel wie beim Lager (`randfacetten_nahe`).
+    Die Gesamtsteifigkeit je Richtung kommt aus der Konfiguration (CAD-Richtungen) und wird mit
+    `druckachsen` auf die Druckachsen gelegt. Wo ein Lager sperrt, entfaellt der Federanteil von
+    selbst: gesperrte Freiheitsgrade werden aus dem System genommen.
+
+    Raises:
+        ValueError: wenn eine Auswahl keine Randflaeche trifft.
+    """
+    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, auswahlname, druckachsen
+    from voxwerk.validation.tetraeder_fe import federmatrix, randfacetten_nahe
+
+    federn = getattr(konfiguration, "federn", ())
+    if not federn:
+        return None
+    summe = None
+    for angabe in federn:
+        facettenlisten = []
+        for i, roh in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(roh, name, system, "Die Feder")
+            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+            if facetten.size == 0:
+                raise ValueError(
+                    f"Die Feder '{name}' trifft keine Randfläche des fertigen Netzes: Kein "
+                    f"Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                    f"(Toleranz) an der Auswahl. {ABHILFE}"
+                )
+            facettenlisten.append(facetten)
+        facetten = np.unique(np.concatenate(facettenlisten))
+        k = np.zeros(3)
+        for name, wert in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
+            if wert > 0.0:
+                k[druckachsen(system, (name,))[0]] += float(wert)
+        m = federmatrix(basis, facetten, k)
+        summe = m if summe is None else summe + m
+    return summe
+
+
+def _oder_none(wert: float | None) -> float | None:
+    return None if wert is None else float(wert)
+
+
+def _ausgenommen_um_auswahl(
+    konfiguration: Any, system: Any, mitten: np.ndarray, zone_mm: float
+) -> np.ndarray:
+    """Tetraeder in Lager- und Lastzone, die nicht bewertet werden.
+
+    Dieselbe Vorschrift wie im Voxelmodell ("die Elemente der Lager- und
+    Kraftauswahl plus zwei Elementlagen darum"), nur in Millimetern
+    statt in Lagen -- auf einem Tetraedernetz gibt es keine Lagen.
+    """
+    aus = np.zeros(len(mitten), dtype=bool)
+    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, auswahlname
+
+    for art, angaben in (
+        ("Lager", konfiguration.lager),
+        ("Feder", getattr(konfiguration, "federn", ())),
+        ("Kraft", konfiguration.kraefte),
+    ):
+        for angabe in angaben:
+            for i, roh in enumerate(auswahlen_von(angabe)):
+                auswahl = _flaechenauswahl(roh, auswahlname(angabe.name, i), system, art)
+                aus |= auswahl.abstand(mitten) <= zone_mm
+    return aus
+
+
+def _lies_haut(stl: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Knoten und Dreiecke einer STL, doppelte Punkte zusammengeführt.
+
+    Ein STL speichert jedes Dreieck mit eigenen Ecken; ohne Zusammenführen wäre
+    die Haut für den Vernetzer lauter lose Dreiecke und nicht dicht. Degenerierte
+    Dreiecke werden entfernt; sie können sonst Kanten mit vier Anknüpfungen erzeugen.
+    """
+    import trimesh
+
+    netz = trimesh.load(str(stl), force="mesh")
+    if not isinstance(netz, trimesh.Trimesh):
+        raise ValueError(f"'{stl.name}' enthält kein Dreiecksnetz.")
+    netz.merge_vertices()
+    gut = netz.nondegenerate_faces()
+    flaechen = _schliesse_slivernaehte(
+        np.asarray(netz.vertices, dtype=np.float64),
+        np.asarray(netz.faces, dtype=np.int64),
+        gut,
+    )
+    netz = trimesh.Trimesh(vertices=netz.vertices, faces=flaechen, process=False)
+    netz.remove_unreferenced_vertices()
+    return np.asarray(netz.vertices, dtype=np.float64), np.asarray(netz.faces, dtype=np.int64)
+
+
+def _schliesse_slivernaehte(
+    knoten: np.ndarray, flaechen: np.ndarray, gut: np.ndarray
+) -> np.ndarray:
+    """Entfernt degenerierte Dreiecke, ohne ein Loch zu hinterlassen.
+
+    Ein Sliver (drei Punkte auf einer Geraden a, b, c mit b zwischen a und c)
+    schliesst oft eine T-Kreuzung: Auf der einen Seite stossen zwei Dreiecke an
+    die Kanten a-b und b-c, auf der anderen eines an die lange Kante a-c.
+    Wird der Sliver nur gestrichen, bleiben drei offene Kanten (gemessen am
+    0,8-mm-Ergebnis des Produktlaufs). Hier wird das Dreieck an der langen
+    Kante stattdessen am Punkt b geteilt (gleiche Umlaufrichtung), dadurch
+    ändert sich die Fläche nicht. Trifft das nicht zu, bleibt es beim Streichen;
+    die Dichtheitsprüfung des Vernetzers meldet dann den Rest.
+    """
+    behalten = flaechen[gut].tolist()
+    for a, b, c in flaechen[~gut]:
+        ecken = [int(a), int(b), int(c)]
+        abstaende = [
+            float(np.linalg.norm(knoten[ecken[(i + 1) % 3]] - knoten[ecken[i]])) for i in range(3)
+        ]
+        i = int(np.argmax(abstaende))  # lange Kante: ecken[i] -> ecken[i+1]
+        p, q, m = ecken[i], ecken[(i + 1) % 3], ecken[(i + 2) % 3]
+        if m in (p, q):
+            continue
+        for j, (u, v, w) in enumerate(behalten):
+            for e0, e1, e2 in ((u, v, w), (v, w, u), (w, u, v)):
+                if {e0, e1} == {p, q}:
+                    behalten[j] = [e0, m, e2]
+                    behalten.append([m, e1, e2])
+                    break
+            else:
+                continue
+            break
+    return np.asarray(behalten, dtype=np.int64).reshape(-1, 3)
+
+
+def ausnahmezone_mm(voxelkante_mm: float) -> float:
+    """Die Ausnahmezone um Lager und Kraft am Netz, in mm.
+
+    Ausgenommen wird jedes Tetraeder, dessen Schwerpunkt höchstens so weit
+    von einer Lager- oder Kraftauswahl entfernt liegt (siehe
+    `_ausgenommen_um_auswahl`). Die Zone ist `(NACHBARLAGEN + 2)`
+    Voxelkanten, bei 1 mm also 4 mm: **so weit reicht die Zone des
+    Voxelmodells tatsächlich.** Gemessen am Bauteil aus `examples`
+    (`spikes/auslastung_zone.py`, 03.11.2026): Die Voxelzone (getroffene
+    Elemente plus `NACHBARLAGEN` Lagen) nimmt Elemente bis 4,52 mm Abstand
+    aus und bewertet ab 4,01 mm. Bis zum 03.11.2026 war die Netzzone
+    `(NACHBARLAGEN + 1)` Voxelkanten; Netz und Voxelmodell nahmen dann
+    verschiedene Bereiche aus, und der Vergleich maß das mit
+    (Auslastung Netz/Voxel 1,176 mit 3 mm, 1,046 mit 4 mm, Mittel über 4
+    Netze).
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(
+            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
+        )
+    return (NACHBARLAGEN + 2) * float(voxelkante_mm)
+
+
+def nachweisnetzgroesse(
+    voxelkante_mm: float, mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM
+) -> float:
+    """Die Tetraederkante des Nachweises, in mm.
+
+    Nie feiner als `mindestkante_mm` -- darüber entscheidet die
+    Genauigkeit, die gemessen ist, und nicht das Entwurfsgitter (siehe
+    `NACHWEIS_MINDESTKANTE_MM`).
+
+    Nie **gröber** als das Entwurfsgitter: Was das Voxelmodell nicht
+    auflöst, steht auch im Netz nicht; feiner nachzurechnen als der
+    Entwurf ist, misst die Glättung statt des Bauteils. Bei grobem
+    Entwurf folgt der Nachweis deshalb der Voxelkante.
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(
+            f"Die Voxelkante muss positiv und endlich sein, angegeben ist {voxelkante_mm} mm."
+        )
+    return max(float(voxelkante_mm), float(mindestkante_mm))
+
+
+def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
+    """Die Programmkonstanten dieses Moduls für den Bericht.
+
+    CLAUDE.md: "Interne Programmkonstanten stehen im Konzept und im
+    Bericht." Je Zeile Wert mit Einheit und ein Satz Bedeutung, der mit dem
+    Namen der Konstante beginnt, damit sie im Code und im Konzept zu finden
+    ist. **Die Werte werden hier aus den Konstanten gelesen**, nicht ein
+    zweites Mal geschrieben. Wo eine Konstante mit der Voxelkante
+    zusammenwirkt, steht der Wert dieses Laufs dabei.
+
+    Nur, was das Ergebnis verändert: `VORSCHRIFT_UNGEEICHT` und
+    `OHNE_VERGLEICH` sind Texte, keine Rechengrößen.
+
+    Raises:
+        ValueError: bei unbrauchbarer Voxelkante.
+    """
+    from voxwerk.fem.loeser import LOESER_KEIM, RESIDUUM_FAKTOR
+    from voxwerk.validation import ftetwild
+    from voxwerk.validation.tetraeder_fe import ITERATIV_MAXIT, ITERATIV_TOLERANZ
+
+    kante = nachweisnetzgroesse(voxelkante_mm, NACHWEIS_MINDESTKANTE_MM)
+    grenze = ANTEIL_VOXELKANTE * voxelkante_mm
+    return {
+        "Warnschwelle Lager und Kräfte am Netz": (
+            f"{ANTEIL_VOXELKANTE:g} x Voxelkante (hier {grenze:.3g} mm)",
+            "ANTEIL_VOXELKANTE: Liegt eine Auswahl weiter vom fertigen Netz entfernt, "
+            "erreicht das gedruckte Teil sie nicht; der Lauf warnt und beanstandet das "
+            "Ergebnis. Unabhängig vom Band des Nachweises, auch ohne Nachweis.",
+        ),
+        "Mindestkante des Nachweisnetzes": (
+            f"{NACHWEIS_MINDESTKANTE_MM:g} mm (hier {kante:g} mm)",
+            "NACHWEIS_MINDESTKANTE_MM: Die Tetraederkante des Nachweises folgt der "
+            "Voxelkante, wird aber nie feiner als dieser Wert.",
+        ),
+        "Ansatzordnung des Nachweisnetzes": (
+            f"{ORDNUNG}",
+            "ORDNUNG: Polynomgrad der Tetraeder im Nachweis; 2 heißt quadratisch, "
+            "lineare Tetraeder sind bei Biegung zu steif.",
+        ),
+        "Band um Lager und Last am Netz": (
+            f"{RAND_TOLERANZ_MM:g} mm",
+            "RAND_TOLERANZ_MM: Eine Randfacette des Tetraedernetzes gehört zu Lager oder "
+            "Last, wenn ihr Mittelpunkt höchstens so weit von der Auswahl entfernt liegt; "
+            "unabhängig von der Voxelkante.",
+        ),
+        "Ausnahmezone um Lager und Kraft am Netz": (
+            f"(NACHBARLAGEN + 2) x Voxelkante (hier {ausnahmezone_mm(voxelkante_mm):g} mm)",
+            "NACHBARLAGEN: Tetraeder, deren Schwerpunkt höchstens so weit von einer "
+            "Lager- oder Kraftauswahl liegt, bewertet der Nachweis nicht; so weit reicht "
+            "die Zone des Voxelmodells (getroffene Elemente plus NACHBARLAGEN Lagen).",
+        ),
+        "Hülle des Nachweisvernetzers": (
+            f"{ftetwild.HUELLE_RELATIV:g} x Diagonale",
+            "HUELLE_RELATIV: fTetWild hält die Randknoten des Tetraedernetzes höchstens "
+            "so weit (relativ zur Diagonale des Begrenzungsquaders) von der Oberfläche, "
+            "auf der nachgewiesen wird; das Volumen stimmt deshalb nur auf diese Hülle.",
+        ),
+        "Toleranz des iterativen Nachweislösers": (
+            f"{ITERATIV_TOLERANZ:g} relativ (echtes Residuum höchstens "
+            f"{RESIDUUM_FAKTOR * ITERATIV_TOLERANZ:g})",
+            "ITERATIV_TOLERANZ: CG mit AMG (pyamg, smoothed aggregation mit dessen "
+            "Vorgabeparametern, Starrkörpermoden als Nahnullraum, Keim "
+            f"{LOESER_KEIM}) bricht ab, wenn das Residuum so weit unter der Last liegt; "
+            "gilt, wenn ohne PARDISO iterativ gerechnet wird.",
+        ),
+        "Schrittgrenze des iterativen Nachweislösers": (
+            f"{ITERATIV_MAXIT}",
+            "ITERATIV_MAXIT: Kommt das CG bis dahin nicht an, bricht der Nachweis mit "
+            "Meldung ab; es wird nicht auf SuperLU ausgewichen.",
+        ),
+    }
+
+
+def nachweis_am_netz(
+    aufgabe: Any,
+    konfiguration: Any,
+    system: Any,
+    stl: Path | str,
+    nachgiebigkeit_entwurf: float | None,
+    nachgiebigkeit_voxel: float | None,
+    auslastung_voxel: float | None,
+    *,
+    mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM,
+    loeser: str = "automatisch",
+    melde: Callable[[str], None] | None = None,
+    spannungsfeld: dict[str, np.ndarray] | None = None,
+) -> Netznachweis:
+    """Rechnet das fertige Netz unabhängig nach.
+
+    Konzept, Ebene 3: "Tetraedernetz des geglätteten Endnetzes
+    (fTetWild) [...] Nachweis am tatsächlichen Bauteil", und: "Bei
+    Grenzwertüberschreitung im Nachweis meldet das Programm Auslastung
+    und Abweichung zum Voxel-FE."
+
+    **Gerechnet wird mit demselben Werkstoff und denselben
+    Auswahlobjekten** wie im Voxelmodell -- sonst verglichen die beiden
+    Rechnungen nicht dieselbe Aufgabe. Unabhängig sind Diskretisierung
+    (Tetraeder statt Hexaeder, quadratisch statt linear) und Geometrie
+    (das geglättete, geschnittene Netz statt des Voxelmodells).
+
+    **Scheitert er, wirft er den Lauf nicht weg.** Der Grund steht im
+    Ergebnis und im Bericht.
+
+    `spannungsfeld`: Ein leeres Wörterbuch, in das der Nachweis sein Ergebnis schreibt, damit die
+    Spannungsansicht es zeigen kann (`strength/netzspannung.py`): `knoten` und `tetraeder` des
+    Tetraedernetzes und `werte`, die von-Mises-Spannung je Tetraeder (MPa, Hüllkurve über die
+    Lastfälle). Ohne Angabe bleibt alles wie bisher.
+
+    `loeser` wird an `loese_tetraeder` durchgereicht (`tetraeder_fe.LOESER`):
+    `automatisch` nimmt PARDISO, wenn installiert, sonst den iterativen
+    Löser; `pardiso`, `iterativ` und `superlu` erzwingen. Was gerechnet hat,
+    steht in `Netznachweis.loeser`.
+    """
+    import time
+
+    sag = melde if melde is not None else (lambda _text: None)
+    beginn = time.perf_counter()
+
+    from voxwerk.validation.ftetwild import (
+        ftetwild_benutzbar,
+        vernetze_tetraeder_ftetwild,
+    )
+    from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
+
+    grund = ftetwild_benutzbar()
+    if grund is not None:
+        return Netznachweis(grund=f"fTetWild ist nicht benutzbar ({grund})")
+
+    # **Drei verschiedene Laengen, und bis zum 26.10.2026 war alles eine.**
+    # `h` ist die Voxelkante; nach ihr richten sich Glaettungsradius und
+    # Ausnahmezone der Auswertung. `groesse` ist die Tetraederkante des
+    # Nachweises und richtet sich nach der gemessenen Genauigkeit (siehe
+    # `nachweisnetzgroesse`). Das Band, in dem Lager und Lasten auf dem Netz
+    # gesucht werden, ist seit dem 31.10.2026 fest (`RAND_TOLERANZ_MM`):
+    # Mit der Facettenregel haengt das Ergebnis nicht mehr daran, und dann
+    # gehoert es nicht an das Entwurfsgitter.
+    h = aufgabe.gitter.h_mm
+    groesse = nachweisnetzgroesse(h, mindestkante_mm)
+    netzhinweis = ""
+    try:
+        with tempfile.TemporaryDirectory(prefix="so_nachweis_") as ordner:
+            # **Die Haut auf die Größe bringen, die der Nachweis hat.**
+            # Eingeführt für Gmsh, das die Oberfläche unverändert übernahm
+            # (bei 1 mm Voxelkante 243.626 Dreiecke von 0,64 mm, ein fast
+            # aufeinanderliegendes Paar ließ es scheitern). fTetWild vernetzt
+            # die Oberfläche selbst neu; gemessen ist die Vergröberung dafür am
+            # Bauteil nicht mehr nötig (Tabelle in `netz_vergroebern`), sie
+            # bleibt bis zur Entscheidung im Ablauf. Vergröbert wird eine Kopie; das
+            # ergebnis.stl bleibt, wie es ist.
+            vorbereitet = vergroebere_fuer_nachweis(stl, Path(ordner) / "haut.stl", groesse)
+            if vorbereitet.vergroebert:
+                netzhinweis = vorbereitet.als_text()
+                sag(f"  {netzhinweis}")
+            haut_knoten, haut_flaechen = _lies_haut(vorbereitet.pfad)
+        knoten, tetraeder = vernetze_tetraeder_ftetwild(haut_knoten, haut_flaechen, groesse)
+    except (OSError, RuntimeError, ValueError) as fehler:
+        return Netznachweis(grund=f"Das Tetraedernetz entstand nicht: {fehler}")
+
+    from voxwerk.material import steifigkeit
+    from voxwerk.strength.spannungsbild import von_mises
+    from voxwerk.strength.versagen import auslastung
+    from voxwerk.validation.festigkeit_netz import (
+        glaette_im_radius,
+        tetmittelpunkte,
+        tetspannungen,
+        tetvolumen,
+    )
+    from voxwerk.validation.tetraeder_fe import (
+        baue_basis,
+        exakter_quadraturgrad,
+        loese_tetraeder_mehrere,
+    )
+
+    try:
+        # Exakte Punktregel (4 statt 11 Punkte bei P2): gleiche Matrix bis auf
+        # die Rundung, Zusammenbau 2,6fach schneller (`exakter_quadraturgrad`).
+        basis = baue_basis(
+            knoten, tetraeder, ordnung=ORDNUNG, quadraturgrad=exakter_quadraturgrad(ORDNUNG)
+        )
+        gesperrt, lasten = randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        federn = federn_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+    except ValueError as fehler:
+        return Netznachweis(grund=str(fehler))
+
+    c = steifigkeit(aufgabe.material.steifigkeit)
+    gewichte = {k.lastfall: 1.0 for k in konfiguration.kraefte}
+
+    nachgiebigkeit = 0.0
+    hoechste = 0.0
+    verfahren: set[str] = set()
+    iterationen: int | None = None
+    residuum: float | None = None
+    try:
+        nummern = sorted(lasten)
+        # Steifigkeit und Zerlegung einmal, alle Lastfaelle darin geloest.
+        ergebnisse = loese_tetraeder_mehrere(
+            basis, c, gesperrt, [lasten[n] for n in nummern], loeser=loeser, federn=federn
+        )
+        for nummer, ergebnis in zip(nummern, ergebnisse, strict=True):
+            verfahren.add(ergebnis.loeser)
+            if ergebnis.iterationen is not None:
+                iterationen = max(iterationen or 0, ergebnis.iterationen)
+            if ergebnis.residuum is not None:
+                residuum = max(residuum or 0.0, ergebnis.residuum)
+            zusatz = (
+                ""
+                if ergebnis.iterationen is None
+                else f", {ergebnis.iterationen} Iterationen, Restresiduum {ergebnis.residuum:.1e}"
+            )
+            sag(f"  Lastfall {nummer}: Löser {ergebnis.loeser}{zusatz}")
+            nachgiebigkeit += gewichte.get(nummer, 1.0) * ergebnis.nachgiebigkeit
+
+            spannungen = tetspannungen(basis, ergebnis.verschiebung, c)
+            if spannungsfeld is not None:
+                vergleich = von_mises(spannungen)
+                alt = spannungsfeld.get("werte")
+                spannungsfeld["knoten"] = np.asarray(knoten)
+                spannungsfeld["tetraeder"] = np.asarray(tetraeder)
+                spannungsfeld["werte"] = vergleich if alt is None else np.maximum(alt, vergleich)
+            mitten, volumen = tetmittelpunkte(basis), tetvolumen(basis)
+            roh = auslastung(spannungen, aufgabe.material)
+            geglaettet = glaette_im_radius(roh, mitten, volumen, radius_mm=h)
+            bewertbar = ~_ausgenommen_um_auswahl(
+                konfiguration, system, mitten, zone_mm=ausnahmezone_mm(h)
+            )
+            if not np.any(bewertbar):
+                return Netznachweis(
+                    grund=(
+                        "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein "
+                        "Tetraeder zu bewerten."
+                    )
+                )
+            dieser = float(np.max(geglaettet[bewertbar]))
+            hoechste = max(hoechste, dieser)
+            sag(f"  Lastfall {nummer}: Auslastung {dieser:.4f} am Netz")
+    except (ValueError, RuntimeError) as fehler:
+        return Netznachweis(grund=f"Die Rechnung am Netz scheiterte: {fehler}")
+
+    return Netznachweis(
+        nachgiebigkeit_entwurf=_oder_none(nachgiebigkeit_entwurf),
+        nachgiebigkeit_voxel=_oder_none(nachgiebigkeit_voxel),
+        nachgiebigkeit_netz=float(nachgiebigkeit),
+        auslastung_voxel=_oder_none(auslastung_voxel),
+        auslastung_netz=hoechste,
+        tetraeder=int(len(tetraeder)),
+        freiheitsgrade=int(basis.N),
+        elementgroesse_mm=groesse,
+        sekunden=time.perf_counter() - beginn,
+        netzhinweis=netzhinweis,
+        # Je Aufruf derselbe Weg; die Menge hat also ein Element.
+        loeser=", ".join(sorted(verfahren)),
+        iterationen=iterationen,
+        residuum=residuum,
+    )

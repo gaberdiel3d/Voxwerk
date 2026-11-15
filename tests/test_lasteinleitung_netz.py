@@ -32,8 +32,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.fem.lasten import knotenkraefte
-from strukturoptimierer.validation.tetraeder_fe import (
+from voxwerk.fem.lasten import knotenkraefte
+from voxwerk.validation.tetraeder_fe import (
     baue_basis,
     doflagen,
     flaechenlast_aus_auswahl,
@@ -237,7 +237,7 @@ class TestBolzenpressung:
         Trennlinie kreuzt, ist zur Haelfte belastet, und dann tragen
         auch ihre Knoten auf der abgewandten Seite etwas -- richtig so.
         """
-        from strukturoptimierer.fem.lasten import bolzengewicht
+        from voxwerk.fem.lasten import bolzengewicht
 
         punkte = np.array([[2.0, 0.0, 5.0], [8.0, 0.0, 5.0], [5.0, 0.0, 5.0]])
         mitte = np.array([KANTE / 2.0, KANTE / 2.0, KANTE / 2.0])

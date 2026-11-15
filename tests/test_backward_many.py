@@ -25,9 +25,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.design import Dichtefilter, Entwurfskette, HeavisideProjektion, Zonenmaske
-from strukturoptimierer.manufacturing import Ueberhangfilter
+from voxwerk.core import Gitter, Zonen
+from voxwerk.design import Dichtefilter, Entwurfskette, HeavisideProjektion, Zonenmaske
+from voxwerk.manufacturing import Ueberhangfilter
 
 
 def _zonen(nel: int, keim: int = 0) -> Zonen:
@@ -190,8 +190,8 @@ class TestDieKetteRechnetMehrereZugleich:
 class TestDerLaufBleibtDerselbe:
     def test_die_iterationswerte_sind_bitgleich(self):
         """`Funktionale.zustand` mit Festigkeitsbedingung, gegen sich selbst."""
-        from strukturoptimierer.optimize.lauf import baue_funktionale
         from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+        from voxwerk.optimize.lauf import baue_funktionale
 
         aufgabe = _kragarm(nelx=8, nely=5, nelz=5)
         funktionale = baue_funktionale(aufgabe, mit_festigkeit=True)

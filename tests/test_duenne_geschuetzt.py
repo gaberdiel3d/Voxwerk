@@ -13,7 +13,7 @@ import pytest
 trimesh = pytest.importorskip("trimesh")
 pytest.importorskip("shapely")
 
-from strukturoptimierer.manufacturing.mindestdurchmesser import (  # noqa: E402
+from voxwerk.manufacturing.mindestdurchmesser import (  # noqa: E402
     finde_duenne_stellen,
 )
 
@@ -72,7 +72,7 @@ class TestGeschuetztTest:
     def _aufgabe(self):
         from types import SimpleNamespace
 
-        from strukturoptimierer.core import Gitter
+        from voxwerk.core import Gitter
 
         gitter = Gitter(nelx=10, nely=10, nelz=10, h_mm=1.0, ursprung_mm=(0.0, 0.0, 0.0))
         fest = np.zeros(gitter.nel, dtype=bool)
@@ -80,14 +80,14 @@ class TestGeschuetztTest:
         return SimpleNamespace(zonen=SimpleNamespace(fest=fest), gitter=gitter)
 
     def test_ohne_feste_voxel_gibt_es_keinen_test(self) -> None:
-        from strukturoptimierer.projekt import geschuetzt_test
+        from voxwerk.projekt import geschuetzt_test
 
         a = self._aufgabe()
         a.zonen.fest[:] = False
         assert geschuetzt_test(a) is None
 
     def test_voxel_und_ein_nachbarvoxel_gelten_als_geschuetzt(self) -> None:
-        from strukturoptimierer.projekt import geschuetzt_test
+        from voxwerk.projekt import geschuetzt_test
 
         test = geschuetzt_test(self._aufgabe())
         punkte = np.array(

@@ -20,10 +20,10 @@ pytest.importorskip("OCP", reason="OpenCASCADE (cadquery-ocp-novtk) ist nicht in
 
 from hilfen import schreibe_step_quader  # noqa: E402
 
-from strukturoptimierer import projekt as modul  # noqa: E402
-from strukturoptimierer.cli import haupt  # noqa: E402
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
-from strukturoptimierer.postprocess.cad_koerper import (  # noqa: E402
+from voxwerk import projekt as modul  # noqa: E402
+from voxwerk.cli import haupt  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.postprocess.cad_koerper import (  # noqa: E402
     facettiere,
     ist_gueltig,
     lies_step_koerper,
@@ -31,7 +31,7 @@ from strukturoptimierer.postprocess.cad_koerper import (  # noqa: E402
     zonenform,
     zonenkoerper,
 )
-from strukturoptimierer.step_export import exportiere_ergebnis_step  # noqa: E402
+from voxwerk.step_export import exportiere_ergebnis_step  # noqa: E402
 
 RING = {
     "mittelpunkt_mm": [12, 6, 3],

@@ -20,7 +20,7 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.postprocess.ebenen import (  # noqa: E402
+from voxwerk.postprocess.ebenen import (  # noqa: E402
     EBENEN_MAX_VERSCHIEBUNG_MM,
     Ebene,
     finde_ebenen,
@@ -357,7 +357,7 @@ class TestEntschaerfeBerührung:
         assert randschleifen(netz, np.arange(len(netz.faces))) is None
 
     def test_danach_gibt_es_eine_aussenschleife(self) -> None:
-        from strukturoptimierer.postprocess.ebenen import entschaerfe
+        from voxwerk.postprocess.ebenen import entschaerfe
 
         netz = self._platte_mit_zwei_diagonalen_luecken()
         ids = entschaerfe(netz, np.arange(len(netz.faces)))
@@ -365,14 +365,14 @@ class TestEntschaerfeBerührung:
         assert randschleifen(netz, ids) is not None
 
     def test_nur_ein_kleiner_teil_geht_verloren(self) -> None:
-        from strukturoptimierer.postprocess.ebenen import entschaerfe
+        from voxwerk.postprocess.ebenen import entschaerfe
 
         netz = self._platte_mit_zwei_diagonalen_luecken()
         ids = entschaerfe(netz, np.arange(len(netz.faces)))
         assert len(ids) >= len(netz.faces) - 4
 
     def test_ein_gebiet_ohne_beruehrung_bleibt_unveraendert(self) -> None:
-        from strukturoptimierer.postprocess.ebenen import entschaerfe
+        from voxwerk.postprocess.ebenen import entschaerfe
 
         k = _kiste()
         ids = np.arange(len(k.faces))
@@ -380,7 +380,7 @@ class TestEntschaerfeBerührung:
         assert np.array_equal(np.sort(rest), ids)
 
     def test_ebenen_fuer_koerper_nimmt_das_entschaerfte_gebiet(self) -> None:
-        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
+        from voxwerk.postprocess.cad_koerper import ebenen_fuer_koerper
 
         netz = self._platte_mit_zwei_diagonalen_luecken()
         _, liste = ebenen_fuer_koerper(np.asarray(netz.vertices), netz, mindestflaeche_mm2=1.0)

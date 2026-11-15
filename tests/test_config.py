@@ -15,13 +15,13 @@ import numpy as np
 import pytest
 import yaml
 
-from strukturoptimierer.config import (
+from voxwerk.config import (
     finde_profil,
     lies_konfiguration,
     lies_profil,
     schreibe_konfiguration_hash,
 )
-from strukturoptimierer.config.lesen import mitgelieferte_profile
+from voxwerk.config.lesen import mitgelieferte_profile
 
 PROJEKT = Path(__file__).resolve().parents[1]
 
@@ -225,7 +225,7 @@ def test_auswahl_wird_ins_druckkoordinatensystem_gedreht(ordner: Path) -> None:
     """Konzept: "Alle Koordinaten ... im CAD-Koordinatensystem; das Programm dreht sie mit"."""
     import numpy as np
 
-    from strukturoptimierer.geometry_in.druckkoordinaten import drehmatrix_auf_z
+    from voxwerk.geometry_in.druckkoordinaten import drehmatrix_auf_z
 
     k = lies_konfiguration(ordner / "lauf.yaml")
     # Bettflaeche "hochkant": Normale [0, 1, 0] -> die CAD-y-Achse wird zu z.
@@ -744,7 +744,7 @@ def _mit_step_und_marker(dateiname: str, einheit: str | None = None):
 
 def _zaehle_step_aufrufe(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     """Ersetzt `lies_step_einheit` im Leser durch eine zaehlende Hülle des Originals."""
-    from strukturoptimierer.config import lesen
+    from voxwerk.config import lesen
 
     original = lesen.lies_step_einheit
     aufrufe: list[Path] = []
@@ -853,7 +853,7 @@ def test_markerdatei_mit_bauraum_einheit_meldet_die_einheit_aus_der_yaml(ordner:
 
 
 def test_unbekannte_auswahlart_nennt_die_art() -> None:
-    from strukturoptimierer.config.lesen import AuswahlAngabe
+    from voxwerk.config.lesen import AuswahlAngabe
 
     angabe = AuswahlAngabe(art="kugel", werte={})  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="Unbekannte Auswahlart 'kugel'.*markerdatei"):

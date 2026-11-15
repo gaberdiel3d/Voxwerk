@@ -16,16 +16,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter, Lastfall, Zielvorgabe, Zonen
-from strukturoptimierer.design import (
+from voxwerk.core import Gitter, Lastfall, Zielvorgabe, Zonen
+from voxwerk.design import (
     Dichtefilter,
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
 )
-from strukturoptimierer.fem.operator import FEOperator
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
-from strukturoptimierer.optimize import Funktionale, Konstanten, optimiere
+from voxwerk.fem.operator import FEOperator
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.optimize import Funktionale, Konstanten, optimiere
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 DICHTE_PLA_T_MM3 = 1.24e-9

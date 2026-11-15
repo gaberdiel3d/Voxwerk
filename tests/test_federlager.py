@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import (
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -21,12 +21,12 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.fem.operator import (
+from voxwerk.fem.operator import (
     FEOperator,
     nachgiebigkeit_und_ableitung,
     simp_skalierung,
 )
-from strukturoptimierer.material import (
+from voxwerk.material import (
     Festigkeiten,
     OrthotropeKennwerte,
     Streuung,
@@ -260,8 +260,8 @@ class TestMehrgitter:
         assert np.linalg.norm(u_mg - u_direkt) < 1e-6 * np.linalg.norm(u_direkt)
 
     def test_die_grobstufen_enthalten_die_feder(self, monkeypatch):
-        import strukturoptimierer.fem.mehrgitter as mg
-        from strukturoptimierer.fem.mehrgitter import galerkin_grobmatrizen
+        import voxwerk.fem.mehrgitter as mg
+        from voxwerk.fem.mehrgitter import galerkin_grobmatrizen
 
         monkeypatch.setattr(mg, "GROBSTE_NDOF", 200)
 
@@ -370,7 +370,7 @@ def ordner(tmp_path_factory):
 
 
 def _lies(ordner, lager, federn, **kw):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     (ordner / "lauf.yaml").write_text(_text(lager, federn, **kw), encoding="utf-8")
     return lies_konfiguration(ordner / "lauf.yaml")
@@ -424,8 +424,8 @@ class TestKonfiguration:
             _lies(ordner, FEST, [_feder(name="a"), _feder(name="a")])
 
     def test_schreiben_und_wieder_lesen(self, ordner, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, FEST, [_feder((5, 0, 20))])
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)
@@ -440,7 +440,7 @@ class TestKonfiguration:
 
         import yaml
 
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, FEST, None)
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)
@@ -450,7 +450,7 @@ class TestKonfiguration:
 
 class TestAufbau:
     def _aufgabe(self, ordner, lager, federn, **kw):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
 
         return baue_aufgabe(_lies(ordner, lager, federn, **kw))
 
@@ -518,7 +518,7 @@ class TestAufbau:
 
 
 def _netz(abm=(8, 4, 4), kante=(8.0, 4.0, 4.0)):
-    from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+    from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
     knoten, tets = quadernetz(kante, abm)
     return baue_basis(knoten, tets, ordnung=2)
@@ -530,7 +530,7 @@ def _rand_bei_x(basis, x):
 
 class TestNetz:
     def test_die_federmatrix_traegt_den_gesamtwert_je_richtung(self):
-        from strukturoptimierer.validation.tetraeder_fe import federmatrix
+        from voxwerk.validation.tetraeder_fe import federmatrix
 
         basis = _netz()
         m = federmatrix(basis, _rand_bei_x(basis, 8.0), (3.0, 0.0, 11.0)).tocsr()
@@ -542,7 +542,7 @@ class TestNetz:
         assert abs(m[d0][:, d2]).max() == 0.0
 
     def test_die_federmatrix_ist_symmetrisch_und_positiv_semidefinit(self):
-        from strukturoptimierer.validation.tetraeder_fe import federmatrix
+        from voxwerk.validation.tetraeder_fe import federmatrix
 
         basis = _netz()
         m = federmatrix(basis, _rand_bei_x(basis, 8.0), (5.0, 5.0, 5.0)).tocsr()
@@ -553,14 +553,14 @@ class TestNetz:
             assert x @ (m @ x) >= -1e-12
 
     def test_eine_leere_flaeche_wird_gemeldet(self):
-        from strukturoptimierer.validation.tetraeder_fe import federmatrix
+        from voxwerk.validation.tetraeder_fe import federmatrix
 
         with pytest.raises(ValueError, match="Randfläche"):
             federmatrix(_netz(), np.array([], dtype=np.int64), (1.0, 0.0, 0.0))
 
     @pytest.mark.parametrize("loeser", ["superlu", "iterativ"])
     def test_nur_an_der_feder_gehalten_gilt_u_gleich_f_durch_k(self, loeser):
-        from strukturoptimierer.validation.tetraeder_fe import (
+        from voxwerk.validation.tetraeder_fe import (
             doflagen,
             federmatrix,
             flaechenlast,
@@ -581,15 +581,15 @@ class TestNetz:
         assert ergebnis.nachgiebigkeit == pytest.approx(50.0 * mittel, rel=1e-3)
 
     def test_ohne_lager_und_ohne_feder_bleibt_die_meldung(self):
-        from strukturoptimierer.validation.tetraeder_fe import loese_tetraeder
+        from voxwerk.validation.tetraeder_fe import loese_tetraeder
 
         basis = _netz()
         with pytest.raises(ValueError, match="kein Lager"):
             loese_tetraeder(basis, C, np.array([], dtype=np.int64), np.zeros(basis.N))
 
     def test_die_federn_der_konfiguration_am_netz(self, ordner):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-        from strukturoptimierer.validation.am_netz import federn_am_netz
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.validation.am_netz import federn_am_netz
 
         konfig = _lies(ordner, FEST, [_feder((5, 0, 20), auswahl=RECHTS)])
         aufbau = baue_aufgabe(konfig)
@@ -600,16 +600,16 @@ class TestNetz:
             assert m[dofs][:, dofs].sum() == pytest.approx(k)
 
     def test_ohne_federn_gibt_es_keine_matrix(self, ordner):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-        from strukturoptimierer.validation.am_netz import federn_am_netz
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.validation.am_netz import federn_am_netz
 
         konfig = _lies(ordner, FEST, None)
         basis = _netz((12, 4, 2), (LAENGE, BREITE, HOEHE))
         assert federn_am_netz(konfig, baue_aufgabe(konfig).system, basis, 1.5) is None
 
     def test_eine_feder_ohne_randflaeche_wird_gemeldet(self, ordner):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-        from strukturoptimierer.validation.am_netz import federn_am_netz
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.validation.am_netz import federn_am_netz
 
         konfig = _lies(ordner, FEST, [_feder()])
         aufbau = baue_aufgabe(konfig)
@@ -618,8 +618,8 @@ class TestNetz:
             federn_am_netz(konfig, aufbau.system, basis, 1.5)
 
     def test_randbedingungen_ohne_lager_aber_mit_feder(self, ordner):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         konfig = _lies(ordner, [], [_feder((10, 10, 10), auswahl=LINKS)])
         aufbau = baue_aufgabe(konfig)
@@ -654,8 +654,8 @@ def _kragarm_mit_feder(k_gesamt: float):
 
 class TestImLauf:
     def test_der_lauf_mit_feder_trifft_das_ziel_und_rechnet_endlich(self):
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         a = _kragarm_mit_feder(400.0)
         lauf = fuehre_lauf_aus(
@@ -667,7 +667,7 @@ class TestImLauf:
         assert lauf.ergebnis.volumenanteil == pytest.approx(a.ziel.verbleibender_anteil, abs=1e-2)
 
     def test_die_feder_macht_das_bauteil_steifer(self):
-        from strukturoptimierer.fem.operator import (
+        from voxwerk.fem.operator import (
             FEOperator,
             nachgiebigkeit_und_ableitung,
         )
@@ -682,8 +682,8 @@ class TestImLauf:
         assert c_mit < c_ohne
 
     def test_festigkeitspruefung_und_spannungsbild_laufen_mit_feder(self):
-        from strukturoptimierer.strength.pruefung import pruefe_festigkeit
-        from strukturoptimierer.strength.spannungsbild import spannungsbild
+        from voxwerk.strength.pruefung import pruefe_festigkeit
+        from voxwerk.strength.spannungsbild import spannungsbild
 
         a = _kragarm_mit_feder(400.0)
         dichte = np.where(a.zonen.leer, 0.0, 1.0)

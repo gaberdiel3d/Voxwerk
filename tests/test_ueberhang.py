@@ -28,9 +28,9 @@ import numpy as np
 import pytest
 from hilfen import rest_nach_schichten
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.design import Zonenmaske
-from strukturoptimierer.manufacturing import (
+from voxwerk.core import Gitter, Zonen
+from voxwerk.design import Zonenmaske
+from voxwerk.manufacturing import (
     Ueberhangfilter,
     darstellbare_winkel,
     unerreichbare_elemente,

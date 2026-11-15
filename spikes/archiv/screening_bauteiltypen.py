@@ -10,11 +10,11 @@ from pathlib import Path
 
 import numpy as np
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.core import Gitter, Lastfall, Zonen
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-from strukturoptimierer.optimize.schleife import Konstanten
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.core import Gitter, Lastfall, Zonen
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.optimize.lauf import fuehre_lauf_aus
+from voxwerk.optimize.schleife import Konstanten
 
 
 def _aufgabe(basis, art: str):

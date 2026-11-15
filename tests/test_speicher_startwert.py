@@ -13,11 +13,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from strukturoptimierer.optimize.speichergrenze import (
+from voxwerk.optimize.speichergrenze import (
     groesste_elementzahl,
     pruefe_speicher,
 )
-from strukturoptimierer.ui.entwurf import entwurf_aus_modell, voxelgroesse_fuer
+from voxwerk.ui.entwurf import entwurf_aus_modell, voxelgroesse_fuer
 
 X_ACHSE = np.array([202.0, 27.0, 22.0])
 
@@ -100,7 +100,7 @@ class TestImEntwurf:
         return pfad
 
     def _baue(self, modell, **kw):
-        from strukturoptimierer.config.lesen import profilquellen
+        from voxwerk.config.lesen import profilquellen
 
         return entwurf_aus_modell(modell, quellen=profilquellen(None), einheit="mm", **kw)
 

@@ -21,8 +21,8 @@ import trimesh
 import yaml
 from hilfen import volle_volumenlast
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.fem.lasten import fliehkraft_elementlasten
+from voxwerk.core import Gitter
+from voxwerk.fem.lasten import fliehkraft_elementlasten
 
 RHO = 1.24e-9
 
@@ -177,13 +177,13 @@ class TestKnotenkraefte:
 
 class TestAmNetz:
     def _basis(self):
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+        from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
         knoten, tets = quadernetz((12.0, 6.0, 4.0), (6, 3, 2))
         return baue_basis(knoten, tets, ordnung=2)
 
     def test_die_resultierende_ist_rho_omega2_v_r_im_schwerpunkt(self):
-        from strukturoptimierer.validation.tetraeder_fe import fliehkraft_last
+        from voxwerk.validation.tetraeder_fe import fliehkraft_last
 
         basis = self._basis()
         punkt, richtung, n = (-20.0, 1.0, 0.0), (0.0, 1.0, 1.0), 2500.0
@@ -194,7 +194,7 @@ class TestAmNetz:
 
     def test_voxel_und_netz_stimmen_im_ganzen_ueberein(self):
         """Dasselbe Quader: gleiche Resultierende und gleiches Moment um den Ursprung."""
-        from strukturoptimierer.validation.tetraeder_fe import doflagen, fliehkraft_last
+        from voxwerk.validation.tetraeder_fe import doflagen, fliehkraft_last
 
         basis = self._basis()
         g = Gitter(6, 3, 2, h_mm=2.0)
@@ -212,7 +212,7 @@ class TestAmNetz:
 
     @pytest.mark.parametrize("n", [0.0, -5.0, float("nan")])
     def test_unbrauchbare_drehzahl(self, n):
-        from strukturoptimierer.validation.tetraeder_fe import fliehkraft_last
+        from voxwerk.validation.tetraeder_fe import fliehkraft_last
 
         with pytest.raises(ValueError, match="Drehzahl"):
             fliehkraft_last(self._basis(), RHO, (0, 0, 0), (0, 0, 1), n)
@@ -278,7 +278,7 @@ def ordner(tmp_path_factory) -> Path:
 
 
 def _lies(ordner, fliehkraft, **kw):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     (ordner / "lauf.yaml").write_text(_text(fliehkraft, **kw), encoding="utf-8")
     return lies_konfiguration(ordner / "lauf.yaml")
@@ -322,8 +322,8 @@ class TestKonfiguration:
             _lies(ordner, roh)
 
     def test_schreiben_und_wieder_lesen(self, ordner, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, ACHSE)
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)
@@ -335,7 +335,7 @@ class TestKonfiguration:
         assert np.allclose(k2.fliehkraft.achse_punkt_mm, [-30, 10, 5])
 
     def test_ohne_fliehkraft_steht_nichts_in_der_datei(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", _lies(ordner, None))
         assert "fliehkraft" not in yaml.safe_load(Path(ziel).read_text(encoding="utf-8"))
@@ -343,7 +343,7 @@ class TestKonfiguration:
 
 class TestAufbau:
     def _aufbau(self, ordner, fliehkraft, **kw):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
 
         return baue_aufgabe(_lies(ordner, fliehkraft, **kw))
 
@@ -410,8 +410,8 @@ class TestAufbau:
         text = yaml.safe_load(_text(ACHSE))
         text["schwerkraft"] = {"lastfall": 1, "richtung": [0, 0, -1]}
         (ordner / "beide.yaml").write_text(yaml.safe_dump(text), encoding="utf-8")
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
 
         beide = baue_aufgabe(lies_konfiguration(ordner / "beide.yaml")).aufgabe
         nur = both.aufgabe
@@ -420,9 +420,9 @@ class TestAufbau:
 
 class TestAmNetzMitKonfiguration:
     def test_die_last_steht_in_den_randbedingungen(self, ordner):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
-        from strukturoptimierer.validation.tetraeder_fe import (
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.tetraeder_fe import (
             baue_basis,
             fliehkraft_last,
             quadernetz,
@@ -454,8 +454,8 @@ class TestImLauf:
     def test_ein_lauf_mit_fliehkraft_rechnet_endlich(self):
         from test_kette_mit_filter import aufgabe as kragarm
 
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         a = kragarm(nelx=12, nely=8, nelz=5)
         f = _last(a.gitter, a.zonen.materiell, (-30.0, 0.0, 0.0), (0, 0, 1), 20000.0)

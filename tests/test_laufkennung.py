@@ -24,7 +24,7 @@ WURZEL = Path(__file__).resolve().parents[1]
 
 from test_projekt import KONFIGURATION  # noqa: E402  (dieselbe kleinste Aufgabe)
 
-from strukturoptimierer.config.lesen import (  # noqa: E402
+from voxwerk.config.lesen import (  # noqa: E402
     datei_hash,
     mitgelieferte_profile,
 )
@@ -68,9 +68,9 @@ class TestDerDateihash:
 
 class TestDieKennung:
     def _kennung(self, pfad: Path) -> dict[str, str]:
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-        from strukturoptimierer.projekt import _kennung
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.projekt import _kennung
 
         konfiguration = lies_konfiguration(pfad)
         aufbau = baue_aufgabe(konfiguration, bettflaeche=None)
@@ -129,7 +129,7 @@ class TestDieMarkerdateien:
     def _lies(ordner: Path, aenderung):
         from test_config import schreibe
 
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         pfad = schreibe(ordner, aenderung)
         return pfad, lies_konfiguration(pfad)
@@ -147,7 +147,7 @@ class TestDieMarkerdateien:
         )
 
     def test_ohne_markerdatei_kein_hash(self, ordner: Path):
-        from strukturoptimierer.projekt import _marker_hash
+        from voxwerk.projekt import _marker_hash
 
         _, konfiguration = self._lies(ordner, lambda _d: None)
         assert _marker_hash(konfiguration) is None
@@ -155,7 +155,7 @@ class TestDieMarkerdateien:
     def test_gleicher_inhalt_gleicher_hash_anderer_inhalt_anderer(self, ordner: Path):
         from test_config import _mit_markerdatei
 
-        from strukturoptimierer.projekt import _marker_hash
+        from voxwerk.projekt import _marker_hash
 
         self._dreieck(ordner / "flaeche.stl", 0.0)
         _, konfiguration = self._lies(ordner, _mit_markerdatei)
@@ -167,7 +167,7 @@ class TestDieMarkerdateien:
         assert _marker_hash(konfiguration) != vorher
 
     def test_vertauschte_markerdateien_aendern_den_hash(self, ordner: Path):
-        from strukturoptimierer.projekt import _marker_hash
+        from voxwerk.projekt import _marker_hash
 
         self._dreieck(ordner / "a.stl", 0.0)
         self._dreieck(ordner / "b.stl", 3.0)
@@ -187,7 +187,7 @@ class TestDieMarkerdateien:
     def test_eine_fehlende_markerdatei_wird_gemeldet(self, ordner: Path):
         from test_config import _mit_markerdatei
 
-        from strukturoptimierer.projekt import _marker_hash
+        from voxwerk.projekt import _marker_hash
 
         _, konfiguration = self._lies(ordner, _mit_markerdatei)
         with pytest.raises(FileNotFoundError, match="flaeche.stl"):
@@ -196,7 +196,7 @@ class TestDieMarkerdateien:
     def test_die_kennung_nennt_marker_nur_mit_markerdatei(self, ordner: Path):
         from test_config import _mit_markerdatei
 
-        from strukturoptimierer.projekt import _kennung
+        from voxwerk.projekt import _kennung
 
         pfad, ohne = self._lies(ordner, lambda _d: None)
         assert "marker" not in _kennung(pfad, self._aufbau(), ohne)
@@ -208,7 +208,7 @@ class TestDieMarkerdateien:
     def test_der_checkpoint_meldet_eine_geaenderte_markerdatei(self, tmp_path: Path):
         import numpy as np
 
-        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+        from voxwerk.optimize.schleife import lies_checkpoint, schreibe_checkpoint
 
         datei = tmp_path / "c.npz"
         schreibe_checkpoint(datei, np.full(5, 0.4), 7, 1.0, {}, {"lage": "flach", "marker": "a"})
@@ -218,7 +218,7 @@ class TestDieMarkerdateien:
     def test_ein_alter_checkpoint_ohne_marker_gilt_nicht_als_abweichend(self, tmp_path: Path):
         import numpy as np
 
-        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+        from voxwerk.optimize.schleife import lies_checkpoint, schreibe_checkpoint
 
         datei = tmp_path / "c.npz"
         schreibe_checkpoint(datei, np.full(5, 0.4), 7, 1.0, {}, {"lage": "flach"})
@@ -227,7 +227,7 @@ class TestDieMarkerdateien:
 
 class TestDerUeberschreibschutz:
     def test_ein_zweiter_lauf_in_denselben_ordner_bricht_ab(self, projekt: Path):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         modul.rechne_projekt(
@@ -239,7 +239,7 @@ class TestDerUeberschreibschutz:
             )
 
     def test_mit_erlaubnis_geht_es(self, projekt: Path):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         for _ in range(2):
@@ -254,7 +254,7 @@ class TestDerUeberschreibschutz:
         assert (ziel / "bericht.html").is_file()
 
     def test_ein_leerer_ordner_stoert_nicht(self, projekt: Path):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         ziel.mkdir()
@@ -264,7 +264,7 @@ class TestDerUeberschreibschutz:
         assert (ziel / "bericht.html").is_file()
 
     def test_die_meldung_nennt_den_ordner_und_den_ausweg(self, projekt: Path):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         modul.rechne_projekt(
@@ -281,7 +281,7 @@ class TestDerUeberschreibschutz:
 
 class TestDieSpeichergrenze:
     def test_zu_wenig_freier_speicher_bricht_vor_dem_lauf_ab(self, projekt: Path, monkeypatch):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         monkeypatch.setattr(modul, "verfuegbarer_speicher_gb", lambda: 0.001)
         ziel = projekt.parent / "ergebnis"
@@ -292,7 +292,7 @@ class TestDieSpeichergrenze:
         assert not (ziel / "bericht.html").exists()
 
     def test_mit_erlaubnis_rechnet_er_trotzdem(self, projekt: Path, monkeypatch):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         monkeypatch.setattr(modul, "verfuegbarer_speicher_gb", lambda: 0.001)
         ziel = projekt.parent / "ergebnis"
@@ -309,7 +309,7 @@ class TestDieSpeichergrenze:
 
 class TestDasNetzVorDemCad:
     def test_der_lauf_schreibt_auch_das_netz_der_optimierung(self, projekt: Path):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         modul.rechne_projekt(

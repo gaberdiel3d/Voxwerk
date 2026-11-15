@@ -15,7 +15,8 @@ import json
 import numpy as np
 import pytest
 
-from strukturoptimierer.optimize import (
+from tests.test_optimize import kragbalken
+from voxwerk.optimize import (
     Konstanten,
     MmaOptimierer,
     OcOptimierer,
@@ -25,7 +26,6 @@ from strukturoptimierer.optimize import (
     pruefe_konvergenz,
     schreibe_checkpoint,
 )
-from tests.test_optimize import kragbalken
 
 
 class TestKonstanten:
@@ -654,7 +654,7 @@ class TestNormierungenImCheckpoint:
     """
 
     def test_sie_gehen_hin_und_zurueck(self, tmp_path):
-        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+        from voxwerk.optimize.schleife import lies_checkpoint, schreibe_checkpoint
 
         datei = tmp_path / "c.npz"
         schreibe_checkpoint(
@@ -668,7 +668,7 @@ class TestNormierungenImCheckpoint:
         nicht ein leeres Feld -- der Unterschied zwischen "keine Bedingung"
         und "eine Bedingung mit unbekanntem Zustand" muss erkennbar bleiben.
         """
-        from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+        from voxwerk.optimize.schleife import lies_checkpoint, schreibe_checkpoint
 
         datei = tmp_path / "c.npz"
         schreibe_checkpoint(datei, np.full(5, 0.4), 7, bezug=1.0)
@@ -677,7 +677,7 @@ class TestNormierungenImCheckpoint:
     def test_eine_aeltere_datei_bleibt_lesbar(self, tmp_path):
         """Dateien von vor M6 tragen das Feld nicht. Sie muessen lesbar
         bleiben -- sonst waere jeder alte Checkpoint unbrauchbar."""
-        from strukturoptimierer.optimize.schleife import lies_checkpoint
+        from voxwerk.optimize.schleife import lies_checkpoint
 
         datei = tmp_path / "alt.npz"
         np.savez(
@@ -699,9 +699,9 @@ class TestNormierungenImCheckpoint:
         """
         from test_kette_mit_filter import aufgabe as kragarm
 
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-        from strukturoptimierer.optimize.schleife import lies_checkpoint
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.optimize.schleife import lies_checkpoint
 
         a = kragarm(nelx=8, nely=5, nelz=3, d_min=1.5, last_N=60.0)
         datei = tmp_path / "c.npz"

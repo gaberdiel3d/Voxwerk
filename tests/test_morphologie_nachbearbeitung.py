@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from morphologie_nachbearbeitung import morphologisch_nachbearbeiten
 
-from strukturoptimierer.core.problem import Gitter, Zonen
+from voxwerk.core.problem import Gitter, Zonen
 
 
 def _fall() -> tuple[np.ndarray, Gitter, Zonen]:
@@ -137,7 +137,7 @@ def test_synthetischer_kragarm_ist_eine_lesbare_aufgabe(tmp_path) -> None:
     pytest.importorskip("OCP")
     from kragarm_morphologie import schreibe_kragarm
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     pfad = schreibe_kragarm(tmp_path)
     konfiguration = lies_konfiguration(pfad)
@@ -153,8 +153,8 @@ def test_synthetischer_kragarm_ist_eine_lesbare_aufgabe(tmp_path) -> None:
 def _konfiguration_mit_referenzen(lager_x: float, kraft_x: float):
     from types import SimpleNamespace
 
-    from strukturoptimierer.config.lesen import AuswahlAngabe
-    from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
+    from voxwerk.config.lesen import AuswahlAngabe
+    from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
 
     def ebene(x: float) -> AuswahlAngabe:
         return AuswahlAngabe(

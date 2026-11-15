@@ -10,16 +10,16 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.fem.loeser import (
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.fem.loeser import (
     SUCHTOLERANZ,
     AmgLoeser,
     Vorkonditionierer,
     starrkoerpermoden,
 )
-from strukturoptimierer.fem.operator import simp_skalierung
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.optimize.lauf import baue_funktionale
+from voxwerk.fem.operator import simp_skalierung
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.optimize.lauf import baue_funktionale
 
 
 def _dichten(aufgabe, ausgang: np.ndarray, anzahl: int = 6) -> list[np.ndarray]:

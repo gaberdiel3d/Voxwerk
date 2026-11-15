@@ -26,11 +26,11 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.config.lesen import AuswahlAngabe  # noqa: E402
-from strukturoptimierer.geometry_in.druckkoordinaten import (  # noqa: E402
+from voxwerk.config.lesen import AuswahlAngabe  # noqa: E402
+from voxwerk.geometry_in.druckkoordinaten import (  # noqa: E402
     Druckkoordinatensystem,
 )
-from strukturoptimierer.validation.am_netz import (  # noqa: E402
+from voxwerk.validation.am_netz import (  # noqa: E402
     ANTEIL_VOXELKANTE,
     interne_konstanten,
     pruefe_erreichbarkeit,
@@ -194,7 +194,7 @@ class TestDieGrenzeIstUnabhaengigVomBandDesNachweises:
 
     def test_die_grenze_haengt_nicht_am_band(self, monkeypatch):
         """Aendert sich das Band des Nachweises, bleibt die Warnung, wie sie ist."""
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         monkeypatch.setattr(am_netz, "RAND_TOLERANZ_MM", 0.3)
         befunde = pruefe_erreichbarkeit(
@@ -207,7 +207,7 @@ class TestDieGrenzeIstUnabhaengigVomBandDesNachweises:
 
     def test_es_gibt_keine_eigene_deckelfunktion_mehr(self):
         """`warngrenze_mm` war der Deckel; die Grenze steht wieder an einer Stelle."""
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         assert not hasattr(am_netz, "warngrenze_mm")
 
@@ -256,7 +256,7 @@ class TestDieKonstantenFuerDenBericht:
 
     def test_die_werte_kommen_aus_den_modulkonstanten(self, monkeypatch):
         """Nicht doppelt geschrieben: Ändert sich eine Konstante, ändert sich die Zeile."""
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         monkeypatch.setattr(am_netz, "RAND_TOLERANZ_MM", 0.37)
         monkeypatch.setattr(am_netz, "NACHWEIS_MINDESTKANTE_MM", 2.9)
@@ -276,7 +276,7 @@ class TestDieKonstantenFuerDenBericht:
     def test_die_warnschwelle_ist_nicht_durch_das_band_gedeckelt(self, monkeypatch):
         """Die Zeile nennt nur den Anteil der Voxelkante; das Band des
         Nachweises hat seine eigene Zeile."""
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         wert = self.wert_zu("ANTEIL_VOXELKANTE", 2.0)
         assert wert == "0.5 x Voxelkante (hier 1 mm)"
@@ -289,7 +289,7 @@ class TestDieKonstantenFuerDenBericht:
     def test_die_huelle_des_vernetzers_steht_drin(self, monkeypatch):
         """Seit dem 01.11.2026 vernetzt fTetWild; seine Huelle veraendert die
         Geometrie, auf der nachgewiesen wird, und ist damit eine Rechengroesse."""
-        from strukturoptimierer.validation import ftetwild
+        from voxwerk.validation import ftetwild
 
         assert self.wert_zu("HUELLE_RELATIV") == "0.001 x Diagonale"
         monkeypatch.setattr(ftetwild, "HUELLE_RELATIV", 0.002)

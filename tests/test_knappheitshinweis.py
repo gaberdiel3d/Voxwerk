@@ -7,8 +7,8 @@ Der Mindestdurchmesser bleibt die Einstellung des Nutzers; es gibt nur einen Hin
 
 from __future__ import annotations
 
-from strukturoptimierer.config.lesen import DruckerVorgaben, vorgabenwarnungen
-from strukturoptimierer.core.problem import VOXELTEILER, knappheitshinweis, rechenhinweis
+from voxwerk.config.lesen import DruckerVorgaben, vorgabenwarnungen
+from voxwerk.core.problem import VOXELTEILER, knappheitshinweis, rechenhinweis
 
 
 class TestKnappheitshinweis:
@@ -32,7 +32,7 @@ class TestKnappheitshinweis:
         assert "1 mm" in knappheitshinweis(4.0, 4.0 / 3.0)
 
     def test_der_wert_des_nutzers_wird_nicht_veraendert(self):
-        from strukturoptimierer.core.problem import wirksamer_mindestdurchmesser
+        from voxwerk.core.problem import wirksamer_mindestdurchmesser
 
         w = wirksamer_mindestdurchmesser(4.0, 4.0 / 3.0)
         assert w.wert == 4.0 and w.bindet == "druck" and VOXELTEILER == 3.0
@@ -76,7 +76,7 @@ class TestAnzeigeUndGrenzfaelle:
         assert knappheitshinweis(4.0, h) is None
 
     def test_gleichstand_mit_der_rechenuntergrenze_gibt_nie_beide_hinweise(self):
-        from strukturoptimierer.core.problem import wirksamer_mindestdurchmesser
+        from voxwerk.core.problem import wirksamer_mindestdurchmesser
 
         d = 3.0
         for faktor in (1.0 + 5e-10, 1.0 - 5e-10):

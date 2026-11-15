@@ -17,10 +17,10 @@ trimesh = pytest.importorskip("trimesh")
 
 from test_projekt import KONFIGURATION  # noqa: E402
 
-from strukturoptimierer.cli import haupt  # noqa: E402
-from strukturoptimierer.config import bibliothek as bib  # noqa: E402
-from strukturoptimierer.config import projektdatei as pd  # noqa: E402
-from strukturoptimierer.config.lesen import lies_konfiguration, mitgelieferte_profile  # noqa: E402
+from voxwerk.cli import haupt  # noqa: E402
+from voxwerk.config import bibliothek as bib  # noqa: E402
+from voxwerk.config import projektdatei as pd  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration, mitgelieferte_profile  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +62,7 @@ class TestAnlegen:
         assert (
             haupt(["projekt-anlegen", str(konfig), "--ziel", str(ziel), "--maschine", "Prusa"]) == 0
         )
-        from strukturoptimierer.config.projektdatei import lies_projekt
+        from voxwerk.config.projektdatei import lies_projekt
 
         assert lies_projekt(ziel).maschine_name == "Prusa"
 
@@ -85,7 +85,7 @@ class TestAnlegen:
             )
             == 0
         )
-        from strukturoptimierer.config.projektdatei import lies_projekt
+        from voxwerk.config.projektdatei import lies_projekt
 
         o = lies_projekt(ziel).optimierung
         assert o.iterationen == 40 and o.nachweis is False and o.nachrechnung is False

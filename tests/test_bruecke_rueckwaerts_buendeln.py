@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 from test_bruecke_rueckwaerts_bitgleich import FAELLE, _entwuerfe, _filter, _mit_referenz
 
-import strukturoptimierer.manufacturing.ueberhang as ueberhang
+import voxwerk.manufacturing.ueberhang as ueberhang
 
 TOLERANZ = 1e-12
 
@@ -46,7 +46,7 @@ class TestNaheDerReferenz:
                 assert _relativ(g_neu, g_alt) < TOLERANZ, f"{fall}, {name}"
 
     def test_anderer_strafexponent(self):
-        from strukturoptimierer.core import Gitter, Zonen
+        from voxwerk.core import Gitter, Zonen
 
         for p in (7.0, 2.5, 3.0):
             gitter = Gitter(9, 7, 6, h_mm=1.0)

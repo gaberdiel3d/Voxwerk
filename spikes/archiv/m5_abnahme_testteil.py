@@ -59,14 +59,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.config.lesen import lies_konfiguration  # noqa: E402
-from strukturoptimierer.core import Gitter  # noqa: E402
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe  # noqa: E402
-from strukturoptimierer.manufacturing import Ueberhangfilter  # noqa: E402
-from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken  # noqa: E402
-from strukturoptimierer.optimize import Konstanten  # noqa: E402
-from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: E402
-from strukturoptimierer.postprocess.netz import pruefe_netz, zu_netz  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration  # noqa: E402
+from voxwerk.core import Gitter  # noqa: E402
+from voxwerk.geometry_in.aufbau import baue_aufgabe  # noqa: E402
+from voxwerk.manufacturing import Ueberhangfilter  # noqa: E402
+from voxwerk.manufacturing.brueckenpruefung import pruefe_bruecken  # noqa: E402
+from voxwerk.optimize import Konstanten  # noqa: E402
+from voxwerk.optimize.lauf import fuehre_lauf_aus  # noqa: E402
+from voxwerk.postprocess.netz import pruefe_netz, zu_netz  # noqa: E402
 
 WURZEL = Path(__file__).resolve().parents[1]
 KONFIGURATION = WURZEL / "examples" / "test1_kragarm.yaml"

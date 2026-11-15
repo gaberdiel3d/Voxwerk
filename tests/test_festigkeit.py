@@ -36,18 +36,18 @@ import math
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.fem.hexaeder import b_matrix_mitte
-from strukturoptimierer.fem.operator import FEOperator
-from strukturoptimierer.material import (
+from voxwerk.core import Gitter
+from voxwerk.fem.hexaeder import b_matrix_mitte
+from voxwerk.fem.operator import FEOperator
+from voxwerk.material import (
     Festigkeiten,
     OrthotropeKennwerte,
     Streuung,
     Werkstoffprofil,
     steifigkeit,
 )
-from strukturoptimierer.strength.spannung import elementspannungen, spannungsskalierung
-from strukturoptimierer.strength.versagen import MODEN, auslastung, versagensindex, versagensmoden
+from voxwerk.strength.spannung import elementspannungen, spannungsskalierung
+from voxwerk.strength.versagen import MODEN, auslastung, versagensindex, versagensmoden
 
 # Dieselben Werte wie ueberall im Projekt: PLA aus dem Konzept.
 PLA_STEIF = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=3300.0, nu12=0.36, nu13=0.36, G13_MPa=1250.0)
@@ -99,7 +99,7 @@ class TestBMatrixInDerMitte:
         traegt. Ein lineares Feld gibt das trilineare Element exakt wieder,
         also muss `B u` genau diese Verzerrung liefern, an jeder Stelle.
         """
-        from strukturoptimierer.fem.hexaeder import knotenkoordinaten
+        from voxwerk.fem.hexaeder import knotenkoordinaten
 
         e_xx, e_yy, e_zz, g_yz, g_xz, g_xy = dehnung
         eps = np.array(
@@ -118,7 +118,7 @@ class TestBMatrixInDerMitte:
         assert np.allclose(b_matrix_mitte(h) @ u, dehnung, rtol=1e-12, atol=1e-15)
 
     def test_starrkoerperbewegung_erzeugt_keine_dehnung(self):
-        from strukturoptimierer.fem.hexaeder import knotenkoordinaten
+        from voxwerk.fem.hexaeder import knotenkoordinaten
 
         knoten = knotenkoordinaten(1.5)
         # Verschiebung plus kleine Drehung um z.
@@ -135,7 +135,7 @@ class TestBMatrixInDerMitte:
         sich die gemischten Glieder im Mittel weg und es bleibt der Wert bei
         (0, 0, 0). Stimmt das nicht, ist eine der beiden Rechnungen falsch.
         """
-        from strukturoptimierer.fem.hexaeder import b_matrizen
+        from voxwerk.fem.hexaeder import b_matrizen
 
         for h in (1.0, 3.0):
             assert np.allclose(b_matrix_mitte(h), b_matrizen(h).mean(axis=0), atol=1e-14)
@@ -407,7 +407,7 @@ class TestAusEinerEchtenLoesung:
     """
 
     def test_einachsiger_zug_ergibt_genau_die_aufgebrachte_spannung(self):
-        from strukturoptimierer.fem.lasten import flaechenlast_auf_ebene
+        from voxwerk.fem.lasten import flaechenlast_auf_ebene
 
         gitter = Gitter(2, 2, 5, h_mm=1.0)
         hoehe = gitter.nelz * gitter.h_mm
@@ -438,7 +438,7 @@ class TestAusEinerEchtenLoesung:
 
     def test_der_index_dieser_loesung_ist_die_querzugmode(self):
         """Zug in Druckrichtung laeuft gegen Zt -- die Schwachstelle von FDM."""
-        from strukturoptimierer.fem.lasten import flaechenlast_auf_ebene
+        from voxwerk.fem.lasten import flaechenlast_auf_ebene
 
         gitter = Gitter(2, 2, 4, h_mm=1.0)
         knoten = gitter.knotenkoordinaten()
@@ -461,7 +461,7 @@ class TestAusEinerEchtenLoesung:
         u = operator.loese(np.ones(gitter.nel), kraft)
         spannungen = elementspannungen(operator, u)
 
-        from strukturoptimierer.strength.versagen import fuehrende_mode
+        from voxwerk.strength.versagen import fuehrende_mode
 
         assert np.all(fuehrende_mode(spannungen, PLA_FEST) == MODEN.index("zug_quer"))
         assert np.allclose(auslastung(spannungen, PLA), 1.0, atol=1e-6)

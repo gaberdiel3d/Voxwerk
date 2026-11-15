@@ -1,0 +1,471 @@
+"""Reduziert robuste Formulierung (Variante b1n) und die Umschaltung dorthin.
+
+Konzept, "Mindestgroesse", Absatz "Reduziert robuste Formulierung (Variante
+b1n ...)": Bis zur Umschaltung laeuft die Kette wie bisher. Ab der Umschaltung
+werden Nachgiebigkeit und, soweit aktiv, der Versagensindex am **erodierten**
+Entwurf gebildet (Projektion mit eta = 0,75, danach Ueberhangfilter und
+Zonenmaske; eine FE-Loesung je Iteration), das Volumen am **dilatierten**
+Entwurf (Projektion mit eta = 0,25, **ohne** Ueberhangfilter) gegen die
+Schranke V*_dil = V* V_dil / V_int (Fernandez u. a. 2020, Gl. 13), gesetzt
+bei der Umschaltung und alle 10 Iterationen nachgefuehrt. Der Filterradius
+bleibt R_xy = d_min / 0,59.
+
+**Umschaltung [A]:** ab der ersten Fortsetzungsstufe mit p = 3 und
+beta >= 4, sobald der Grauanteil der vorigen Iteration (Mittel von
+4 rho (1 - rho) der gedruckten Dichte vor der Zonenmaske, der Wert in
+`verlauf.jsonl`) hoechstens 0,30 betraegt. Einmal umgeschaltet, nie zurueck.
+Wird die Schwelle nie erreicht, bleibt der Lauf in der Kette ohne b1n, und
+`Umschaltzustand.meldung` sagt es.
+
+**Warum der Grauanteil der vorigen Iteration.** Er ist der, der vor der
+Auswertung feststeht -- eine Auswertung mehr je Iteration waere eine
+FE-Loesung mehr. Und er ist der gemessene: Am Beispielbauteil (1 mm) lag
+er nach Iteration 49 (beta = 2) bei 0,283, und mit diesem Zustand begann
+b1n in Iteration 50, der Messpunkt des Konzepts ("Umschaltung bei
+Iteration 50, Grauanteil 0,28").
+
+Die Werte stehen in `Konstanten` (`umschalt_*`, `eta_*`, `schranke_alle`).
+Die Herleitung steht hier und nur hier; der Spike
+`spikes/mindestgroesse_vorschlag.py` ist die Referenz, aus der sie stammt.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from voxwerk.design.stufen import Entwurfskette, HeavisideProjektion
+from voxwerk.fem.loeser import Mitschrift
+from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.optimize.funktionale import (
+    Funktionale,
+    Iterationswerte,
+    grauanteil,
+    stufe_volumen,
+)
+
+if TYPE_CHECKING:
+    from voxwerk.optimize.schleife import Konstanten
+
+# Kurzname der Formulierung in `verlauf.jsonl` (Feld `phase`).
+PHASE_VOR = "v0"
+PHASE_ROBUST = "b1n"
+
+
+def schranke_dilatiert(ziel: float, v_dil: float, v_int: float) -> float:
+    """Die Volumenschranke des dilatierten Entwurfs.
+
+    Fernandez u. a. 2020, Gl. 13: V*_dil = V* V_dil / V_int. Die Schranke
+    wird so gewaehlt, dass der mittlere Entwurf beim Setzen genau das
+    Zielvolumen V* traegt. Hier mit V_dil am dilatierten Entwurf **ohne**
+    Ueberhangfilter und V_int am mittleren **mit** ihm (Variante b1n).
+
+    **Einzige Stelle dieser Formel im Produkt** (Lektion 27).
+    """
+    for name, wert in (("V*", ziel), ("V_dil", v_dil), ("V_int", v_int)):
+        if not math.isfinite(wert):
+            raise ValueError(f"{name} ist keine endliche Zahl: {wert}.")
+    if not 0.0 < ziel <= 1.0:
+        raise ValueError(f"Der Zielvolumenanteil muss in (0, 1] liegen, angegeben ist {ziel}.")
+    if v_int <= 0.0:
+        raise ValueError(
+            f"Das Volumen des mittleren Entwurfs ist {v_int}; die Schranke V*_dil nach "
+            "Gl. 13 ist dann nicht definiert. Der Entwurf ist leer."
+        )
+    if v_dil < 0.0:
+        raise ValueError(f"Das dilatierte Volumen ist negativ ({v_dil}); das kann nicht sein.")
+    return ziel * v_dil / v_int
+
+
+def stufe_erreicht(k: Konstanten, iteration: int) -> bool:
+    """Ob p und beta in dieser Iteration die Stufe der Umschaltung erreicht haben."""
+    return (
+        k.strafexponent(iteration) >= k.umschalt_strafexponent
+        and k.beta(iteration) >= k.umschalt_beta
+    )
+
+
+def kennung(k: Konstanten) -> str:
+    """Die Formulierung als Text fuer die Kennung des Checkpoints.
+
+    Ein Checkpoint aus einem Lauf mit anderen Umschaltwerten gehoert zu einem
+    anderen Lauf: Fortgesetzt waere der Zustand der Umschaltung falsch.
+    """
+    return (
+        f"b1n: eta {k.eta_erodiert:g}/{k.eta_dilatiert:g}, Umschaltung ab p >= "
+        f"{k.umschalt_strafexponent:g} und beta >= {k.umschalt_beta:g} bei Grauanteil <= "
+        f"{k.umschalt_grauanteil:g}, V*_dil alle {k.schranke_alle} Iterationen"
+    )
+
+
+def interne_konstanten(k: Konstanten) -> dict[str, tuple[str, str]]:
+    """Die Konstanten von b1n fuer den Bericht, je mit Bedeutung."""
+    return {
+        "Umschaltung auf b1n": (
+            f"ab p >= {k.umschalt_strafexponent:g} und beta >= {k.umschalt_beta:g}, "
+            f"Grauanteil <= {k.umschalt_grauanteil:g}",
+            "Grauanteil der vorigen Iteration (gedruckte Dichte vor der Zonenmaske); "
+            "Schwelle gestützt auf einen Messpunkt [A]",
+        ),
+        "eta erodiert / dilatiert": (
+            f"{k.eta_erodiert:g} / {k.eta_dilatiert:g}",
+            "Projektionsschwellen von b1n: c und Festigkeit am erodierten, Volumen am "
+            "dilatierten Entwurf ohne Überhangfilter",
+        ),
+        "Nachführung V*_dil": (
+            f"alle {k.schranke_alle} Iterationen",
+            "V*_dil = V* V_dil / V_int (Fernández u. a. 2020, Gl. 13), gesetzt bei der Umschaltung",
+        ),
+    }
+
+
+def _zahl_oder_nan(wert: float | None) -> np.ndarray:
+    return np.float64(np.nan if wert is None else wert)
+
+
+def _aus_nan(wert: np.ndarray) -> float | None:
+    zahl = float(wert)
+    return None if math.isnan(zahl) else zahl
+
+
+@dataclass(frozen=True)
+class Umschaltzustand:
+    """Was die Umschaltung ueber die Iterationen traegt -- und der Checkpoint.
+
+    Attributes:
+        grauanteil_zuletzt: Grauanteil der letzten Iteration; das Kriterium
+            der naechsten. `None` vor der ersten Iteration oder bei einem
+            Checkpoint ohne diesen Zustand.
+        pruefungen: Wie oft das Kriterium auf der Stufe gepruft wurde.
+        kleinster_grauanteil: Der kleinste dabei gesehene Grauanteil.
+        iteration: Die Umschaltiteration (erste mit b1n), `None` vorher.
+        grauanteil: Der Grauanteil, mit dem umgeschaltet wurde.
+        schranke_dil: V*_dil, `None` bis zur ersten Auswertung nach der
+            Umschaltung.
+        aufrufe: Zahl der nachgefuehrten Auswertungen seit der Umschaltung;
+            der Takt der Schranke.
+    """
+
+    grauanteil_zuletzt: float | None = None
+    pruefungen: int = 0
+    kleinster_grauanteil: float | None = None
+    iteration: int | None = None
+    grauanteil: float | None = None
+    schranke_dil: float | None = None
+    aufrufe: int = 0
+
+    @property
+    def umgeschaltet(self) -> bool:
+        return self.iteration is not None
+
+    def neue_schranke(self) -> Umschaltzustand:
+        """Derselbe Zustand, aber V*_dil wird beim naechsten Aufruf neu gesetzt.
+
+        Fuer einen Lauf, der mit einem **anderen** Ziel oder Gitter
+        weiterrechnet (Nachrechnung, Stufenlauf): Die alte Schranke gehoert
+        zum alten V*. Umgeschaltet bleibt es.
+        """
+        return replace(self, schranke_dil=None, aufrufe=0)
+
+    def als_felder(self) -> dict[str, np.ndarray]:
+        """Die Felder fuer den Checkpoint; `None` als NaN bzw. -1."""
+        return {
+            "grauanteil_zuletzt": _zahl_oder_nan(self.grauanteil_zuletzt),
+            "pruefungen": np.int64(self.pruefungen),
+            "kleinster_grauanteil": _zahl_oder_nan(self.kleinster_grauanteil),
+            "iteration": np.int64(-1 if self.iteration is None else self.iteration),
+            "grauanteil": _zahl_oder_nan(self.grauanteil),
+            "schranke_dil": _zahl_oder_nan(self.schranke_dil),
+            "aufrufe": np.int64(self.aufrufe),
+        }
+
+    @classmethod
+    def aus_feldern(cls, felder: dict[str, np.ndarray]) -> Umschaltzustand:
+        """Die Umkehrung von `als_felder`; fehlt ein Feld, ist die Datei kaputt."""
+        fehlend = sorted(set(cls().als_felder()) - set(felder))
+        if fehlend:
+            raise ValueError(
+                "Der Zustand der Umschaltung im Checkpoint ist unvollständig, es fehlen: "
+                + ", ".join(fehlend)
+                + "."
+            )
+        iteration = int(felder["iteration"])
+        return cls(
+            grauanteil_zuletzt=_aus_nan(felder["grauanteil_zuletzt"]),
+            pruefungen=int(felder["pruefungen"]),
+            kleinster_grauanteil=_aus_nan(felder["kleinster_grauanteil"]),
+            iteration=None if iteration < 0 else iteration,
+            grauanteil=_aus_nan(felder["grauanteil"]),
+            schranke_dil=_aus_nan(felder["schranke_dil"]),
+            aufrufe=int(felder["aufrufe"]),
+        )
+
+    def meldung(self, k: Konstanten) -> str:
+        """Ob und wann umgeschaltet wurde, als Satz fuer Konsole und Bericht."""
+        stufe = f"p >= {k.umschalt_strafexponent:g} und beta >= {k.umschalt_beta:g}"
+        if self.umgeschaltet:
+            assert self.grauanteil is not None
+            return (
+                f"Reduziert robuste Formulierung (b1n) ab Iteration {self.iteration}: "
+                f"Grauanteil der Iteration davor {self.grauanteil:.3f}, Schwelle "
+                f"{k.umschalt_grauanteil:g}."
+            )
+        if self.pruefungen == 0:
+            return (
+                "Die reduziert robuste Formulierung (b1n) wurde nicht eingeschaltet: Der "
+                f"Lauf hat die Stufe {stufe} nicht erreicht. Der Entwurf stammt aus der "
+                "Kette ohne b1n; dünne Stellen unter dem Mindestdurchmesser sind damit "
+                "wahrscheinlicher."
+            )
+        assert self.kleinster_grauanteil is not None
+        return (
+            "Die reduziert robuste Formulierung (b1n) wurde nicht eingeschaltet: In "
+            f"{self.pruefungen} Iterationen ab {stufe} lag der Grauanteil nie bei "
+            f"höchstens {k.umschalt_grauanteil:g} (kleinster Wert "
+            f"{self.kleinster_grauanteil:.3f}). Der Entwurf stammt aus der Kette ohne "
+            "b1n; dünne Stellen unter dem Mindestdurchmesser sind damit wahrscheinlicher."
+        )
+
+
+@dataclass(frozen=True)
+class RobusterAbschluss:
+    """Was am Ende eines Laufs mit b1n zusaetzlich ausgewiesen wird.
+
+    Attributes:
+        nachgiebigkeit_erodiert: c am erodierten Entwurf, die Zielfunktion.
+        nachgiebigkeit_gedruckt: c am mittleren, gedruckten Entwurf (eine
+            FE-Loesung zusaetzlich, nur am Ende).
+        v_int: Volumen des mittleren Entwurfs (nach dem Ueberhangfilter).
+        v_dil: Volumen am dilatierten Entwurf ohne Ueberhangfilter, das die
+            Schleife haelt.
+        v_dil_exakt: Volumen am dilatierten Entwurf **mit** Ueberhangfilter,
+            nur ausgewiesen, nicht in der Schleife gerechnet.
+        schranke_dil: V*_dil der letzten Iteration.
+    """
+
+    nachgiebigkeit_erodiert: float
+    nachgiebigkeit_gedruckt: float
+    v_int: float
+    v_dil: float
+    v_dil_exakt: float
+    schranke_dil: float
+
+    @property
+    def abweichung_v_dil(self) -> float:
+        """Relative Abweichung der Naeherung gegen das genaue dilatierte Volumen [A]."""
+        return self.v_dil / self.v_dil_exakt - 1.0
+
+
+def _projektion_in(kette: Entwurfskette) -> int:
+    stellen = [i for i, s in enumerate(kette.stufen) if isinstance(s, HeavisideProjektion)]
+    if len(stellen) != 1:
+        raise ValueError(
+            "Die robuste Formulierung braucht genau eine Heaviside-Projektion in der "
+            f"Entwurfskette, gefunden sind {len(stellen)}."
+        )
+    return stellen[0]
+
+
+class RobusteFormulierung:
+    """Die Auswertung von b1n und der Zustand der Umschaltung.
+
+    **Teilt alles mit den Funktionalen des Laufs**: Operator, Lastfaelle,
+    Festigkeitsbedingungen samt Normierung, Warmstart und die Stufen der
+    Kette -- nur die Projektion gibt es je Entwurf einmal (eta 0,75, 0,5,
+    0,25). Der Ueberhangfilter ist in mittlerer und erodierter Kette
+    **dasselbe** Objekt: Er merkt sich seinen letzten Lauf und vergleicht die
+    Eingabe auf Gleichheit, rechnet also nur neu, wenn sie sich aendert -- und
+    das tut sie zwischen den beiden Ketten ohnehin. So kostet b1n keinen
+    zweiten Filter im Speicher.
+
+    Vor der Umschaltung wertet die Schleife die Funktionale selbst aus; diese
+    Klasse fuehrt dann nur den Grauanteil mit (`merke_grauanteil`).
+    """
+
+    def __init__(
+        self,
+        funktionale: Funktionale,
+        ziel: float,
+        konstanten: Konstanten,
+        zustand: Umschaltzustand | None = None,
+    ):
+        if not math.isfinite(ziel) or not 0.0 < ziel <= 1.0:
+            raise ValueError(f"Der Zielvolumenanteil muss in (0, 1] liegen, angegeben ist {ziel}.")
+        self.funktionale = funktionale
+        self.ziel = float(ziel)
+        self.konstanten = konstanten
+        self.zustand = zustand if zustand is not None else Umschaltzustand()
+
+        kette = funktionale.kette
+        stelle = _projektion_in(kette)
+        self._projektion = kette.stufen[stelle]
+        assert isinstance(self._projektion, HeavisideProjektion)
+        vorn, hinten = kette.stufen[:stelle], kette.stufen[stelle + 1 :]
+        beta = self._projektion.beta
+        self._ero_projektion = HeavisideProjektion(beta=beta, eta=konstanten.eta_erodiert)
+        self._dil_projektion = HeavisideProjektion(beta=beta, eta=konstanten.eta_dilatiert)
+        self.ero = Entwurfskette(*vorn, self._ero_projektion, *hinten)
+        ohne = [s for s in hinten if not isinstance(s, Ueberhangfilter)]
+        self.dil = Entwurfskette(*vorn, self._dil_projektion, *ohne)
+        self.dil_exakt = Entwurfskette(*vorn, self._dil_projektion, *hinten)
+        self._stufe_dil = stufe_volumen(self.dil)
+        self._stufe_dil_exakt = stufe_volumen(self.dil_exakt)
+
+    # ------------------------------------------------------------------ #
+    # Umschaltung
+    # ------------------------------------------------------------------ #
+
+    def pruefe_umschaltung(self, iteration: int) -> bool:
+        """Vor der Auswertung von `iteration`: Gilt ab hier b1n?
+
+        Einmal umgeschaltet, bleibt es dabei. Geprueft wird nur auf der
+        Stufe (`stufe_erreicht`) und nur mit einem bekannten Grauanteil der
+        vorigen Iteration.
+        """
+        z = self.zustand
+        if z.umgeschaltet:
+            return True
+        if not stufe_erreicht(self.konstanten, iteration) or z.grauanteil_zuletzt is None:
+            return False
+        grau = z.grauanteil_zuletzt
+        kleinster = grau if z.kleinster_grauanteil is None else min(z.kleinster_grauanteil, grau)
+        z = replace(z, pruefungen=z.pruefungen + 1, kleinster_grauanteil=kleinster)
+        if grau <= self.konstanten.umschalt_grauanteil:
+            # Die Schranke setzt die erste Auswertung nach Gl. 13.
+            z = replace(z, iteration=int(iteration), grauanteil=grau, schranke_dil=None, aufrufe=0)
+        self.zustand = z
+        return z.umgeschaltet
+
+    def merke_grauanteil(self, wert: float) -> None:
+        """Der Grauanteil der eben gerechneten Iteration, fuer die naechste Pruefung."""
+        self.zustand = replace(self.zustand, grauanteil_zuletzt=float(wert))
+
+    def _schranke(self, v_dil: float, v_int: float, nachfuehren: bool) -> float:
+        """V*_dil; mit `nachfuehren` beim ersten Aufruf und dann im Takt gesetzt."""
+        z = self.zustand
+        if not z.umgeschaltet:
+            raise RuntimeError(
+                "Die robuste Formulierung wurde vor der Umschaltung ausgewertet; das darf "
+                "die Schleife nicht."
+            )
+        schranke = z.schranke_dil
+        if nachfuehren:
+            if schranke is None or z.aufrufe % self.konstanten.schranke_alle == 0:
+                schranke = schranke_dilatiert(self.ziel, v_dil, v_int)
+            self.zustand = replace(z, schranke_dil=schranke, aufrufe=z.aufrufe + 1)
+        if schranke is None:
+            raise RuntimeError(
+                "Die Volumenschranke V*_dil ist noch nicht gesetzt; die erste Auswertung "
+                "nach der Umschaltung muss nachführen."
+            )
+        return schranke
+
+    # ------------------------------------------------------------------ #
+    # Auswertung
+    # ------------------------------------------------------------------ #
+
+    def _beta_angleichen(self) -> None:
+        # Die Schleife setzt beta nur an der mittleren Projektion.
+        self._ero_projektion.beta = self._projektion.beta
+        self._dil_projektion.beta = self._projektion.beta
+
+    def auswerten(
+        self, x: np.ndarray, strafexponent: float, nachfuehren: bool = True
+    ) -> Iterationswerte:
+        """Eine Iteration nach b1n.
+
+        Nachgiebigkeit und Festigkeit am erodierten Entwurf aus **einer**
+        FE-Loesung; ihre Ableitungen gehen zusammen durch die erodierte Kette.
+        Volumen am dilatierten Entwurf ohne Ueberhangfilter, gehalten gegen
+        V*_dil (`Iterationswerte.volumenschranke`). Der mittlere Entwurf nur
+        vorwaerts: Er liefert die gedruckte Dichte, V_int fuer Gl. 13 und den
+        Grauanteil. `nachfuehren` wie bei `Funktionale.auswerten`; zusaetzlich
+        steht damit auch V*_dil still (fuer einen Differenzenquotienten).
+        """
+        f = self.funktionale
+        werte = f._pruefe(x)
+        self._beta_angleichen()
+        gewichte = np.array([lastfall.gewicht for lastfall in f.lastfaelle])
+        mitschrift: list = []
+        f._mitschrift = mitschrift
+
+        d_ero = self.ero.forward(werte)
+        kraefte = f.lasten_bei(d_ero)
+        loeser, loesungen, c_ero, d_dichte = f._zustand(d_ero, kraefte, gewichte, strafexponent)
+        if isinstance(loeser, Mitschrift):
+            loeser = loeser.als("adjungiert")
+        festigkeit: tuple = ()
+        ableitungen: list = []
+        if f.bedingungen:
+            werte_g, ableitungen = f._festigkeit(
+                d_ero, kraefte, strafexponent, nachfuehren, loeser, loesungen
+            )
+            festigkeit = tuple(werte_g)
+        zurueck = self.ero.backward_many([(d_dichte, None)] + [(a, None) for a in ableitungen])
+
+        n = f.n_aktiv
+        self.dil.forward(werte)
+        v_dil = float(self.dil.zwischenwert(self._stufe_dil).mean())
+        d_v_dil = self.dil.backward(np.full(n, 1.0 / n), von_stufe=self._stufe_dil)
+
+        dichte = f.kette.forward(werte)
+        rho = f.kette.zwischenwert(f._stufe_volumen)
+        v_int = float(rho.mean())
+        schranke = self._schranke(v_dil, v_int, nachfuehren)
+
+        return Iterationswerte(
+            nachgiebigkeit=c_ero,
+            d_nachgiebigkeit=zurueck[0],
+            volumenanteil=v_dil,
+            d_volumenanteil=d_v_dil,
+            dichte=dichte,
+            grauanteil=grauanteil(rho),
+            festigkeit=festigkeit,
+            d_festigkeit=tuple(zurueck[1:]),
+            loesungen=tuple(mitschrift),
+            volumenschranke=schranke,
+            volumen_gedruckt=v_int,
+        )
+
+    def volumen_dilatiert_exakt(self, x: np.ndarray) -> float:
+        """Volumen am dilatierten Entwurf **mit** Ueberhangfilter, nur vorwaerts.
+
+        Nicht in der Schleife: Der Ueberhangfilter kostet bei 1 mm rund 8 s je
+        Iteration; gebraucht wird der Wert nur zum Ausweisen [A: Naeherung
+        gemessen -0,3 % bis +0,02 % am Beispielbauteil].
+        """
+        self._beta_angleichen()
+        self.dil_exakt.forward(self.funktionale._pruefe(x))
+        return float(self.dil_exakt.zwischenwert(self._stufe_dil_exakt).mean())
+
+    def abschluss(
+        self, x: np.ndarray, strafexponent: float, werte: Iterationswerte
+    ) -> RobusterAbschluss:
+        """Die Zahlen fuer den Bericht nach der letzten Auswertung `werte` an `x`.
+
+        Die Nachgiebigkeit des gedruckten Entwurfs kostet **eine** FE-Loesung.
+        Sie laeuft ohne das Warmstartgedaechtnis, damit der Zustand des
+        Laufs danach derselbe ist wie vorher.
+        """
+        if werte.volumenschranke is None or werte.volumen_gedruckt is None:
+            raise ValueError("Der Abschluss braucht eine Auswertung nach b1n.")
+        f = self.funktionale
+        kraefte = f.lasten_bei(werte.dichte)
+        gewichte = np.array([lastfall.gewicht for lastfall in f.lastfaelle])
+        eigen, eigene_schrift = f.warmstart, f._mitschrift
+        f.warmstart, f._mitschrift = None, []
+        try:
+            _, _, c_mitte, _ = f._zustand(werte.dichte, kraefte, gewichte, strafexponent)
+        finally:
+            f.warmstart, f._mitschrift = eigen, eigene_schrift
+        return RobusterAbschluss(
+            nachgiebigkeit_erodiert=float(werte.nachgiebigkeit),
+            nachgiebigkeit_gedruckt=float(c_mitte),
+            v_int=float(werte.volumen_gedruckt),
+            v_dil=float(werte.volumenanteil),
+            v_dil_exakt=self.volumen_dilatiert_exakt(x),
+            schranke_dil=float(werte.volumenschranke),
+        )

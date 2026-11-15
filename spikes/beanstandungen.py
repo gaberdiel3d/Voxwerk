@@ -108,7 +108,7 @@ def _duenne_stellen(schnitte, dicken_mm) -> dict[float, dict[str, Any]]:
     """Wie `finde_duenne_stellen`, je Dicke; dazu Zusatzgrößen je Stelle."""
     from shapely.ops import unary_union
 
-    from strukturoptimierer.manufacturing.mindestdurchmesser import (
+    from voxwerk.manufacturing.mindestdurchmesser import (
         ECKENREST_ANTEIL,
         OEFFNUNG_ECKEN,
         OEFFNUNG_SEGMENTE,
@@ -198,7 +198,7 @@ def _voxel_oeffnung(fest: np.ndarray, h: float, dicken_mm) -> dict[float, dict[s
     """Öffnung je Voxelschicht auf verfeinertem Raster; Rest und Komponenten."""
     from scipy.ndimage import binary_opening, label
 
-    from strukturoptimierer.manufacturing.mindestdurchmesser import (
+    from voxwerk.manufacturing.mindestdurchmesser import (
         ECKENREST_ANTEIL,
         OEFFNUNG_TOLERANZ,
     )
@@ -256,7 +256,7 @@ def _voxel_oeffnung(fest: np.ndarray, h: float, dicken_mm) -> dict[float, dict[s
 
 def _voxel_ungestuetzt(fest: np.ndarray, winkel_grad: float) -> np.ndarray:
     """Materialvoxel ohne Material im Stützbereich der Schicht darunter."""
-    from strukturoptimierer.manufacturing.ueberhang import _versetzt, stuetzversaetze
+    from voxwerk.manufacturing.ueberhang import _versetzt, stuetzversaetze
 
     ungestuetzt = np.zeros_like(fest)
     bett = int(np.argmax(fest.reshape(fest.shape[0], -1).any(axis=1)))
@@ -331,14 +331,14 @@ def _skizze_xz(fest: np.ndarray, gitter, x: float, y: float, z: float, halb=(15,
 def messe(args: argparse.Namespace) -> int:
     import trimesh
 
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, baue_aufgabe
-    from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken
-    from strukturoptimierer.manufacturing.mindestdurchmesser import finde_duenne_stellen
-    from strukturoptimierer.manufacturing.ueberhang import wirksamer_winkel
-    from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-    from strukturoptimierer.postprocess.netz import zu_netz
-    from strukturoptimierer.projekt import _lies
-    from strukturoptimierer.report.ausgabe import lies_dichtefeld, schreibe_stl
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, baue_aufgabe
+    from voxwerk.manufacturing.brueckenpruefung import pruefe_bruecken
+    from voxwerk.manufacturing.mindestdurchmesser import finde_duenne_stellen
+    from voxwerk.manufacturing.ueberhang import wirksamer_winkel
+    from voxwerk.postprocess.fertigstellen import fertiges_netz
+    from voxwerk.postprocess.netz import zu_netz
+    from voxwerk.projekt import _lies
+    from voxwerk.report.ausgabe import lies_dichtefeld, schreibe_stl
 
     args.ordner.mkdir(parents=True, exist_ok=True)
     ziel = args.ordner / f"{args.name}.json"
@@ -650,11 +650,11 @@ def _ziffern(feld: np.ndarray, gitter, iy: int, x0: int, x1: int, z0: int, z1: i
 
 def kette(args: argparse.Namespace) -> int:
     """Entwurfskette aus dem Checkpoint: Projektion (vor) gegen Überhangfilter (nach)."""
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.optimize.lauf import baue_entwurfskette
-    from strukturoptimierer.optimize.schleife import Konstanten
-    from strukturoptimierer.projekt import _lies
-    from strukturoptimierer.report.ausgabe import lies_dichtefeld
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.optimize.lauf import baue_entwurfskette
+    from voxwerk.optimize.schleife import Konstanten
+    from voxwerk.projekt import _lies
+    from voxwerk.report.ausgabe import lies_dichtefeld
 
     gemessen = json.loads((args.ordner / f"{args.name}.json").read_text(encoding="utf-8"))
     schwelle = float(gemessen["schwelle"])

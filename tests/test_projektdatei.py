@@ -23,9 +23,9 @@ from test_config import KONFIGURATION, MATERIAL
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.config import bibliothek as bib  # noqa: E402
-from strukturoptimierer.config import projektdatei as pd  # noqa: E402
-from strukturoptimierer.config.lesen import lies_konfiguration  # noqa: E402
+from voxwerk.config import bibliothek as bib  # noqa: E402
+from voxwerk.config import projektdatei as pd  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

@@ -34,8 +34,8 @@ import numpy as np
 import pytest
 from hilfen import gesaettigter_rest
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.manufacturing import Ueberhangfilter
+from voxwerk.core import Gitter, Zonen
+from voxwerk.manufacturing import Ueberhangfilter
 
 # --------------------------------------------------------------------------- #
 # Das Muster

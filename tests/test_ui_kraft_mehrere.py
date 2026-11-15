@@ -22,7 +22,7 @@ def anwendung():
 
 @pytest.fixture
 def fenster(anwendung):
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     yield f
@@ -97,7 +97,7 @@ class TestDieLeiste:
     def test_der_knopf_ist_da_und_rastet_ein(self):
         from hilfen_ui import befehl_zu
 
-        from strukturoptimierer.ui.qt.leiste import SYMBOLE
+        from voxwerk.ui.qt.leiste import SYMBOLE
 
         b = befehl_zu("markieren.kraft_mehrere")
         assert b.schaltet and b.symbol in SYMBOLE
@@ -119,7 +119,7 @@ class TestSammeln:
         assert [e for e in f._neue if e[0] == "kraft"] == []
 
     def test_erneutes_druecken_legt_eine_kraft_auf_allen_stellen_an(self, mit_bauteil, monkeypatch):
-        import strukturoptimierer.ui.qt.fenster as modul
+        import voxwerk.ui.qt.fenster as modul
 
         monkeypatch.setattr(modul, "MarkierDialog", _FesterDialog)
         f = mit_bauteil
@@ -134,7 +134,7 @@ class TestSammeln:
     def test_die_kraft_steht_mit_allen_auswahlen_in_der_konfiguration(
         self, mit_bauteil, monkeypatch
     ):
-        import strukturoptimierer.ui.qt.fenster as modul
+        import voxwerk.ui.qt.fenster as modul
 
         monkeypatch.setattr(modul, "MarkierDialog", _FesterDialog)
         f = mit_bauteil
@@ -149,7 +149,7 @@ class TestSammeln:
         assert np.allclose(kraft.weitere_auswahlen[0].werte["normale"], [1, 0, 0])
 
     def test_ein_abgebrochener_dialog_legt_nichts_an(self, mit_bauteil, monkeypatch):
-        import strukturoptimierer.ui.qt.fenster as modul
+        import voxwerk.ui.qt.fenster as modul
 
         monkeypatch.setattr(modul, "MarkierDialog", _abbrechender_dialog())
         f = mit_bauteil
@@ -167,7 +167,7 @@ class TestSammeln:
     def test_eine_einzelne_gesammelte_stelle_ergibt_eine_gewoehnliche_kraft(
         self, mit_bauteil, monkeypatch
     ):
-        import strukturoptimierer.ui.qt.fenster as modul
+        import voxwerk.ui.qt.fenster as modul
 
         monkeypatch.setattr(modul, "MarkierDialog", _FesterDialog)
         f = mit_bauteil
@@ -180,7 +180,7 @@ class TestSammeln:
     def test_ein_wechsel_in_einen_anderen_modus_schliesst_ebenfalls_ab(
         self, mit_bauteil, monkeypatch
     ):
-        import strukturoptimierer.ui.qt.fenster as modul
+        import voxwerk.ui.qt.fenster as modul
 
         monkeypatch.setattr(modul, "MarkierDialog", _FesterDialog)
         f = mit_bauteil
@@ -191,7 +191,7 @@ class TestSammeln:
         assert len([e for e in f._neue if e[0] == "kraft"]) == 1
 
     def test_die_gesammelten_stellen_sind_im_bild(self, mit_bauteil, monkeypatch):
-        import strukturoptimierer.ui.qt.fenster as modul
+        import voxwerk.ui.qt.fenster as modul
 
         monkeypatch.setattr(modul, "MarkierDialog", _FesterDialog)
         f = mit_bauteil
@@ -230,7 +230,7 @@ class TestWasAusDenStellenWird:
         assert kraft.druck_MPa is None and len(kraft.auswahlen) == 2
 
     def test_ein_lager(self, mit_bauteil, monkeypatch):
-        import strukturoptimierer.ui.qt.fenster as modul
+        import voxwerk.ui.qt.fenster as modul
 
         monkeypatch.setattr(modul, "MarkierDialog", _FesterDialog)
         f = mit_bauteil

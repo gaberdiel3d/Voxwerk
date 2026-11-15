@@ -42,9 +42,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from xi0_fortsetzung import HOEHE, anteil_steigend, baue  # noqa: E402
 
-from strukturoptimierer.manufacturing import Ueberhangfilter  # noqa: E402
-from strukturoptimierer.optimize import Konstanten  # noqa: E402
-from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: E402
+from voxwerk.manufacturing import Ueberhangfilter  # noqa: E402
+from voxwerk.optimize import Konstanten  # noqa: E402
+from voxwerk.optimize.lauf import fuehre_lauf_aus  # noqa: E402
 
 
 def main() -> int:

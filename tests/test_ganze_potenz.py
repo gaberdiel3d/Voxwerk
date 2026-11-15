@@ -25,7 +25,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.manufacturing.ueberhang import GROESSTE_GANZE_POTENZ, _hoch
+from voxwerk.manufacturing.ueberhang import GROESSTE_GANZE_POTENZ, _hoch
 
 
 def _felder():
@@ -118,8 +118,8 @@ class TestDieAbleitungDesFiltersBleibtRichtig:
     """Der eigentliche Zweck: dieselbe Ableitung wie vorher, nur schneller."""
 
     def _filter(self):
-        from strukturoptimierer.core import Gitter, Zonen
-        from strukturoptimierer.manufacturing import Ueberhangfilter
+        from voxwerk.core import Gitter, Zonen
+        from voxwerk.manufacturing import Ueberhangfilter
 
         gitter = Gitter(9, 7, 6, h_mm=1.0)
         rng = np.random.default_rng(7)
@@ -136,7 +136,7 @@ class TestDieAbleitungDesFiltersBleibtRichtig:
         )
 
     def test_gleiche_ableitung_wie_mit_pow(self, monkeypatch):
-        import strukturoptimierer.manufacturing.ueberhang as modul
+        import voxwerk.manufacturing.ueberhang as modul
 
         f = self._filter()
         rng = np.random.default_rng(8)
@@ -156,7 +156,7 @@ class TestDieAbleitungDesFiltersBleibtRichtig:
 
     def test_vorwaerts_bleibt_bitgleich(self, monkeypatch):
         """Die Vorwärtsrechnung benutzt `_hoch` nicht."""
-        import strukturoptimierer.manufacturing.ueberhang as modul
+        import voxwerk.manufacturing.ueberhang as modul
 
         f = self._filter()
         x = np.random.default_rng(9).uniform(0.1, 0.9, f.n_aktiv)

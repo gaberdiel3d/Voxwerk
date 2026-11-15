@@ -18,7 +18,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
 
-from strukturoptimierer.ui.qt.einzelinstanz import Instanzwache, servername  # noqa: E402
+from voxwerk.ui.qt.einzelinstanz import Instanzwache, servername  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +48,7 @@ def _melde_extern(app, projekt: Path, ms_max: int = 8000) -> bool:
             "import sys",
             "from PySide6 import QtCore",
             "app = QtCore.QCoreApplication([])",
-            "from strukturoptimierer.ui.qt.einzelinstanz import Instanzwache",
+            "from voxwerk.ui.qt.einzelinstanz import Instanzwache",
             "print(Instanzwache.melde(sys.argv[1]), flush=True)",
         ]
     )
@@ -214,7 +214,7 @@ def fenster(anwendung, tmp_path: Path):
     pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
     from PySide6.QtCore import QSettings
 
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     f._einstellungen = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)
@@ -259,7 +259,7 @@ class TestStart:
         self, tmp_path: Path, monkeypatch
     ) -> None:
         pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
-        from strukturoptimierer.ui.qt import fenster as modul
+        from voxwerk.ui.qt import fenster as modul
 
         p = tmp_path / "offen.sopt"
         p.write_bytes(b"x")
@@ -275,7 +275,7 @@ class TestStart:
         self, tmp_path: Path, monkeypatch
     ) -> None:
         pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
-        from strukturoptimierer.ui.qt import fenster as modul
+        from voxwerk.ui.qt import fenster as modul
 
         p = tmp_path / "frei.sopt"
         p.write_bytes(b"x")
@@ -296,7 +296,7 @@ class TestStart:
 
     def test_eine_yaml_datei_fragt_gar_nicht_erst_nach(self, tmp_path: Path, monkeypatch) -> None:
         pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
-        from strukturoptimierer.ui.qt import fenster as modul
+        from voxwerk.ui.qt import fenster as modul
 
         y = tmp_path / "alt.yaml"
         y.write_text("x: 1", encoding="utf-8")

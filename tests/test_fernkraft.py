@@ -15,8 +15,8 @@ import pytest
 import trimesh
 import yaml
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.geometry_in.aufbau import baue_aufgabe
 
 LAENGE, BREITE, HOEHE = 60.0, 20.0, 10.0
 VOXEL = 1.5
@@ -172,7 +172,7 @@ class TestDieEingabe:
             self._lies(ordner, {"kraft_N": [0, 0, -1], "angriffspunkt_mm": [80, 10]})
 
     def test_es_wird_gelesen_und_geschrieben(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = self._lies(ordner, {"kraft_N": [0, 0, -1], "angriffspunkt_mm": [80, 10, 5]})
         assert np.allclose(k.kraefte[0].angriffspunkt_mm, [80, 10, 5])

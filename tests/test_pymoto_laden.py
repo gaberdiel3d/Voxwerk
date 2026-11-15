@@ -30,7 +30,7 @@ class TestOhneQt:
     """Auch ohne Fenster muss der Weg funktionieren -- das ist der Normalfall."""
 
     def test_pymoto_laesst_sich_laden(self):
-        from strukturoptimierer.pymoto_laden import lade
+        from voxwerk.pymoto_laden import lade
 
         pymoto = lade()
         assert hasattr(pymoto, "AssembleGeneral")
@@ -43,7 +43,7 @@ class TestOhneQt:
         """
         import matplotlib
 
-        from strukturoptimierer.pymoto_laden import lade
+        from voxwerk.pymoto_laden import lade
 
         lade()
         assert matplotlib.use.__module__.startswith("matplotlib"), (
@@ -59,7 +59,7 @@ class TestMitQt:
         qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
         _app = qt.QApplication.instance() or qt.QApplication([])
 
-        from strukturoptimierer.pymoto_laden import lade
+        from voxwerk.pymoto_laden import lade
 
         # Der Zustand, den eine laufende Oberflaeche erzeugt: Qt laeuft.
         # Welchen Namen matplotlib dafuer intern benutzt, ist seine Sache --
@@ -76,9 +76,9 @@ class TestMitQt:
 
         import numpy as np
 
-        from strukturoptimierer.core import Gitter
-        from strukturoptimierer.fem.operator import FEOperator
-        from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
+        from voxwerk.core import Gitter
+        from voxwerk.fem.operator import FEOperator
+        from voxwerk.material import OrthotropeKennwerte, steifigkeit
 
         gitter = Gitter(3, 2, 2, h_mm=1.0)
         kennwerte = OrthotropeKennwerte(

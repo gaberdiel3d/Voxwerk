@@ -138,12 +138,12 @@ class TestDerTypmarkerIstDa:
     """
 
     def test_die_datei_liegt_im_paket(self):
-        assert (WURZEL / "src" / "strukturoptimierer" / "py.typed").is_file()
+        assert (WURZEL / "src" / "voxwerk" / "py.typed").is_file()
 
     def test_und_wird_mitgeliefert(self):
         angaben = _angaben()
         daten = angaben.get("tool", {}).get("setuptools", {}).get("package-data", {})
-        eintraege = daten.get("strukturoptimierer", [])
+        eintraege = daten.get("voxwerk", [])
         assert "py.typed" in eintraege, (
             "Ohne package-data landet der Marker nicht im installierten Paket."
         )

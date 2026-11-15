@@ -23,10 +23,10 @@ from __future__ import annotations
 import pytest
 from hilfen_ui import UNUEBERSETZT
 
-from strukturoptimierer.optimize.planer import zahl_als_text
-from strukturoptimierer.report.bericht import Abschnitt, Bericht, Zeile, als_html
-from strukturoptimierer.ui import zahlen
-from strukturoptimierer.ui.sprache import (
+from voxwerk.optimize.planer import zahl_als_text
+from voxwerk.report.bericht import Abschnitt, Bericht, Zeile, als_html
+from voxwerk.ui import zahlen
+from voxwerk.ui.sprache import (
     KATALOG,
     NAMEN,
     SPRACHEN,
@@ -174,7 +174,7 @@ def anwendung():
 
 @pytest.fixture
 def fenster(anwendung):
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     setze_sprache("de")
     f = Hauptfenster()
@@ -205,7 +205,7 @@ class TestDasFensterSchaltetUm:
     def test_zweimal_hin_und_her_bleibt_stabil(self):
         """Ein Übersetzer, der seinen Urtext verliert, fällt erst beim
         zweiten Durchgang auf."""
-        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+        from voxwerk.ui.qt.fenster import Hauptfenster
 
         f = Hauptfenster()
         try:
@@ -252,8 +252,8 @@ class TestDasFensterSchaltetUm:
         voxelisieren, und geprüft wird der Satz, nicht die Rechnung."""
         from types import SimpleNamespace
 
-        from strukturoptimierer.core import Gitter
-        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+        from voxwerk.core import Gitter
+        from voxwerk.ui.qt.fenster import Hauptfenster
 
         f = Hauptfenster()
         # Das Fenster holt die gemerkte Sprache aus der Ablage -- hier
@@ -286,7 +286,7 @@ class TestDasFensterSchaltetUm:
         für einen Fehler des Programms -- deshalb sagt die Statuszeile
         es beim Umschalten.
         """
-        from strukturoptimierer.ui.qt.fenster import HINWEIS_SPRACHE
+        from voxwerk.ui.qt.fenster import HINWEIS_SPRACHE
 
         fenster._sprache_umstellen("en")
         assert fenster.statusBar().currentMessage() == uebersetze(HINWEIS_SPRACHE)
@@ -294,7 +294,7 @@ class TestDasFensterSchaltetUm:
 
     def test_auf_deutsch_steht_der_hinweis_nicht_da(self, fenster):
         """Auf Deutsch gibt es nichts zu sagen -- dann stimmt alles."""
-        from strukturoptimierer.ui.qt.fenster import HINWEIS_SPRACHE
+        from voxwerk.ui.qt.fenster import HINWEIS_SPRACHE
 
         fenster._sprache_umstellen("en")
         fenster.statusBar().clearMessage()
@@ -331,7 +331,7 @@ class TestDieAllgemeinenEinstellungen:
         assert not any(m.replace("&", "") == "Sprache" for m in menues), menues
 
     def test_der_dialog_zeigt_den_jetzigen_stand(self, anwendung):
-        from strukturoptimierer.ui.qt.einstellungendialog import EinstellungenDialog
+        from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 
         setze_sprache("en")
         zahlen.setze_einstellung(zahlen.KOMMA)
@@ -344,7 +344,7 @@ class TestDieAllgemeinenEinstellungen:
             setze_sprache("de")
 
     def test_das_fenster_uebernimmt_beides(self, fenster, monkeypatch):
-        from strukturoptimierer.ui.qt import fenster as fenster_modul
+        from voxwerk.ui.qt import fenster as fenster_modul
 
         class Antwort:
             def __init__(self, *_args, **_kwargs):
@@ -360,7 +360,7 @@ class TestDieAllgemeinenEinstellungen:
                 return zahlen.PUNKT
 
             def gewaehlte_einheiten(self):
-                from strukturoptimierer.ui.einheiten import METRISCH
+                from voxwerk.ui.einheiten import METRISCH
 
                 return METRISCH
 
@@ -372,7 +372,7 @@ class TestDieAllgemeinenEinstellungen:
         assert fenster._einstellungen.value("dezimaltrennzeichen") == zahlen.PUNKT
 
     def test_abbrechen_aendert_nichts(self, fenster, monkeypatch):
-        from strukturoptimierer.ui.qt import fenster as fenster_modul
+        from voxwerk.ui.qt import fenster as fenster_modul
 
         class Antwort:
             def __init__(self, *_args, **_kwargs):
@@ -388,7 +388,7 @@ class TestDieAllgemeinenEinstellungen:
                 return zahlen.PUNKT
 
             def gewaehlte_einheiten(self):
-                from strukturoptimierer.ui.einheiten import METRISCH
+                from voxwerk.ui.einheiten import METRISCH
 
                 return METRISCH
 

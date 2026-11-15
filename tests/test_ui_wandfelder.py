@@ -16,9 +16,9 @@ trimesh = pytest.importorskip("trimesh")
 
 from test_projekt import KONFIGURATION  # noqa: E402
 
-from strukturoptimierer.config import projektdatei as pd  # noqa: E402
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
-from strukturoptimierer.ui.entwurf import VORGABE_DRUCKER  # noqa: E402
+from voxwerk.config import projektdatei as pd  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.ui.entwurf import VORGABE_DRUCKER  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +37,7 @@ def anwendung():
 def fenster(anwendung, tmp_path: Path):
     from PySide6.QtCore import QSettings
 
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     f._einstellungen = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)

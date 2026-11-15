@@ -98,14 +98,14 @@ def ordner(tmp_path_factory) -> Path:
 
 
 def _lies(ordner, lager, federn=None, kraefte=None):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     (ordner / "lauf.yaml").write_text(_text(lager, federn, kraefte), encoding="utf-8")
     return lies_konfiguration(ordner / "lauf.yaml")
 
 
 def _aufgabe(ordner, lager, federn=None, kraefte=None):
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
 
     return baue_aufgabe(_lies(ordner, lager, federn, kraefte))
 
@@ -145,8 +145,8 @@ class TestKonfiguration:
             bauen([RECHTS, {"kugel": {"radius_mm": 3}}])
 
     def test_schreiben_und_wieder_lesen(self, ordner, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, [_lager([LINKS, RECHTS], richtungen=["x", "y"])], [_feder([OBEN, UNTEN])])
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)
@@ -161,7 +161,7 @@ class TestKonfiguration:
         assert len(k2.federn[0].auswahlen) == 2
 
     def test_eine_einzelne_auswahl_wird_wieder_als_zuordnung_geschrieben(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, [_lager(LINKS)], [_feder(RECHTS)])
         daten = yaml.safe_load(
@@ -240,13 +240,13 @@ class TestImAufbau:
 
 class TestAmNetz:
     def _basis(self):
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+        from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
         knoten, tets = quadernetz((LAENGE, BREITE, HOEHE), (12, 4, 2))
         return baue_basis(knoten, tets, ordnung=2)
 
     def test_lager_auf_zwei_flaechen(self, ordner):
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         basis = self._basis()
         system = _aufgabe(ordner, [_lager(LINKS)]).system
@@ -262,7 +262,7 @@ class TestAmNetz:
         assert np.array_equal(zusammen, einzeln)
 
     def test_feder_auf_zwei_flaechen_traegt_den_gesamtwert(self, ordner):
-        from strukturoptimierer.validation.am_netz import federn_am_netz
+        from voxwerk.validation.am_netz import federn_am_netz
 
         basis = self._basis()
         konfig = _lies(ordner, [_lager(LINKS)], [_feder([OBEN, RECHTS], k=(5, 0, 20))])
@@ -273,7 +273,7 @@ class TestAmNetz:
             assert m[dofs][:, dofs].sum() == pytest.approx(k)
 
     def test_dieselbe_flaeche_zweimal_aendert_nichts(self, ordner):
-        from strukturoptimierer.validation.am_netz import federn_am_netz
+        from voxwerk.validation.am_netz import federn_am_netz
 
         basis = self._basis()
         system = _aufgabe(ordner, [_lager(LINKS)]).system
@@ -286,7 +286,7 @@ class TestAmNetz:
 
 class TestUeberall:
     def test_die_erreichbarkeit_nennt_jede_auswahl(self, ordner):
-        from strukturoptimierer.validation.am_netz import pruefe_erreichbarkeit
+        from voxwerk.validation.am_netz import pruefe_erreichbarkeit
 
         konfig = _lies(ordner, [_lager([LINKS, RECHTS])], [_feder([OBEN, UNTEN])])
         aufbau = _aufgabe(ordner, [_lager([LINKS, RECHTS])], [_feder([OBEN, UNTEN])])
@@ -296,7 +296,7 @@ class TestUeberall:
         assert [b.name for b in befunde if b.art == "Feder"] == ["gummi", "gummi (Auswahl 2)"]
 
     def test_die_liste_beschreibt_alle_auswahlen_und_der_rundweg_behaelt_sie(self, ordner):
-        from strukturoptimierer.ui.lasten import uebernimm, zeilen_aus
+        from voxwerk.ui.lasten import uebernimm, zeilen_aus
 
         k = _lies(ordner, [_lager([LINKS, RECHTS])], [_feder([OBEN, UNTEN])])
         zeilen = zeilen_aus(k)

@@ -1,7 +1,7 @@
 """Der ganze Lauf, und was passiert, wenn ein Schritt darin scheitert.
 
 `projekt.rechne_projekt` ist der Weg von der Konfigurationsdatei bis zum
-Bericht -- derselbe fuer `strukturoptimierer rechne` und fuer den Knopf
+Bericht -- derselbe fuer `voxwerk rechne` und fuer den Knopf
 "Generieren". Dass er im Guten durchlaeuft, pruefen die Tests der
 Kommandozeile. Hier geht es um den anderen Fall.
 
@@ -27,8 +27,8 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
-from strukturoptimierer.urteil import (  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.urteil import (  # noqa: E402
     RUECKGABE_BEANSTANDET,
     RUECKGABE_UNVOLLSTAENDIG,
 )
@@ -89,7 +89,7 @@ def projekt(tmp_path: Path) -> Path:
 class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
     def test_der_bericht_entsteht_trotzdem(self, projekt: Path, monkeypatch):
         """Das Kernversprechen: Die Arbeit ist nicht verloren."""
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         def scheitert(*_args, **_kwargs):
             raise RuntimeError(
@@ -117,7 +117,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
         Wer das liest, denkt an einen vergessenen Schritt -- und nicht
         daran, dass sein Entwurf das Gleichungssystem gesprengt hat.
         """
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         def scheitert(*_args, **_kwargs):
             raise RuntimeError("freischwebende Materialinseln ohne Anbindung")
@@ -133,7 +133,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
 
     def test_es_steht_auch_in_den_warnungen(self, projekt: Path, monkeypatch):
         """Wer nur die Warnungen liest, darf es nicht uebersehen."""
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         monkeypatch.setattr(
             modul,
@@ -148,7 +148,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
 
     def test_der_nutzer_erfaehrt_es_auch_auf_der_konsole(self, projekt: Path, monkeypatch):
         """Nicht jeder oeffnet den Bericht."""
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         monkeypatch.setattr(
             modul,
@@ -169,7 +169,7 @@ class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
         Ein Programmierfehler in der Pruefung soll weiter auffallen -- sonst
         verschwindet er hinter einer freundlichen Zeile im Bericht.
         """
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         monkeypatch.setattr(
             modul,
@@ -193,7 +193,7 @@ class TestVoxelUndNetzMeinenDasselbeBauteil:
     def test_die_pruefung_bekommt_die_schwelle_der_nachbearbeitung(
         self, projekt: Path, monkeypatch
     ):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         gesehen: dict[str, float] = {}
         echte_pruefung = modul.pruefe_festigkeit
@@ -234,7 +234,7 @@ class TestDerGesamtstatus:
     def test_die_datei_entsteht_und_passt_zum_rueckgabewert(self, projekt: Path):
         import json
 
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         code = modul.rechne_projekt(projekt, ziel, iterationen=3, melde=lambda _z: None)
@@ -256,7 +256,7 @@ class TestDerGesamtstatus:
     def test_ein_abgewaehlter_nachweis_ist_kein_mangel(self, projekt: Path):
         import json
 
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         modul.rechne_projekt(
@@ -275,8 +275,8 @@ class TestDerGesamtstatus:
         """
         import json
 
-        from strukturoptimierer import projekt as modul
-        from strukturoptimierer.validation.am_netz import Erreichbarkeit
+        from voxwerk import projekt as modul
+        from voxwerk.validation.am_netz import Erreichbarkeit
 
         def daneben(*_args, **_kwargs):
             return (Erreichbarkeit(art="Lager", name="links", abstand_mm=2.18, grenze_mm=1.0),)
@@ -301,8 +301,8 @@ class TestDerGesamtstatus:
         Optimierers; die des Nachweises (Band, Mindestkante, Ordnung,
         Warnschwelle) fehlten, obwohl sie das Ergebnis verändern.
         """
-        from strukturoptimierer import projekt as modul
-        from strukturoptimierer.validation.am_netz import interne_konstanten
+        from voxwerk import projekt as modul
+        from voxwerk.validation.am_netz import interne_konstanten
 
         gesehen: dict[str, object] = {}
         echter_bericht = modul.baue_bericht
@@ -324,7 +324,7 @@ class TestDerGesamtstatus:
         assert "RAND_TOLERANZ_MM" in text
 
     def test_der_bericht_traegt_das_urteil_ganz_oben(self, projekt: Path):
-        from strukturoptimierer import projekt as modul
+        from voxwerk import projekt as modul
 
         ziel = projekt.parent / "ergebnis"
         modul.rechne_projekt(projekt, ziel, iterationen=3, melde=lambda _z: None)

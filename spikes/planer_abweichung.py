@@ -35,8 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _bemassung import verlange_brauchbare_bemassung  # noqa: E402
 
-from strukturoptimierer.config.material import Festigkeiten  # noqa: E402
-from strukturoptimierer.core import (  # noqa: E402
+from voxwerk.config.material import Festigkeiten  # noqa: E402
+from voxwerk.core import (  # noqa: E402
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -44,17 +44,17 @@ from strukturoptimierer.core import (  # noqa: E402
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import (  # noqa: E402
+from voxwerk.material import (  # noqa: E402
     OrthotropeKennwerte,
     Werkstoffprofil,
 )
-from strukturoptimierer.optimize import Konstanten  # noqa: E402
-from strukturoptimierer.optimize.lauf import (  # noqa: E402
+from voxwerk.optimize import Konstanten  # noqa: E402
+from voxwerk.optimize.lauf import (  # noqa: E402
     baue_entwurfskette,
     baue_funktionale,
 )
-from strukturoptimierer.optimize.planer import plane  # noqa: E402
-from strukturoptimierer.optimize.schleife import Protokollzeile, optimiere  # noqa: E402
+from voxwerk.optimize.planer import plane  # noqa: E402
+from voxwerk.optimize.schleife import Protokollzeile, optimiere  # noqa: E402
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)

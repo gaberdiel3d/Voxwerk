@@ -18,17 +18,17 @@ import pytest
 pytest.importorskip("skfem")
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.core import Gitter  # noqa: E402
-from strukturoptimierer.fem.lasten import flaechenlast_auf_ebene  # noqa: E402
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
-from strukturoptimierer.postprocess import setze_cad_wieder_ein, zu_netz  # noqa: E402
-from strukturoptimierer.validation.nachweis import (  # noqa: E402
+from voxwerk.core import Gitter  # noqa: E402
+from voxwerk.fem.lasten import flaechenlast_auf_ebene  # noqa: E402
+from voxwerk.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
+from voxwerk.postprocess import setze_cad_wieder_ein, zu_netz  # noqa: E402
+from voxwerk.validation.nachweis import (  # noqa: E402
     Nachweisfall,
     nachgiebigkeit_netzmodell,
     nachgiebigkeit_voxelmodell,
     vergleiche_steifigkeit,
 )
-from strukturoptimierer.validation.tetraeder_fe import quadernetz  # noqa: E402
+from voxwerk.validation.tetraeder_fe import quadernetz  # noqa: E402
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 LAENGE, BREITE, HOEHE = 12.0, 6.0, 6.0
@@ -351,7 +351,7 @@ def _tetraedern(netz):
     Bis zum 01.11.2026 ueber Gmsh; der Nachweis vernetzt seitdem mit fTetWild,
     und diese Tests pruefen den Nachweisweg.
     """
-    from strukturoptimierer.validation.ftetwild import (
+    from voxwerk.validation.ftetwild import (
         ftetwild_benutzbar,
         vernetze_tetraeder_ftetwild,
     )
@@ -387,8 +387,8 @@ class TestFestigkeitAufDemGeglaettetenNetz:
         Grund. Geprueft wird die Richtung und eine Schranke, nicht eine
         Nachkommastelle -- die haengt am Netz.
         """
-        from strukturoptimierer.material import Festigkeiten, Werkstoffprofil
-        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+        from voxwerk.material import Festigkeiten, Werkstoffprofil
+        from voxwerk.validation.festigkeit_netz import vergleiche_festigkeit
 
         gitter, dichte = volles_voxelmodell()
         netz = zu_netz(dichte, gitter, glaettungsschritte=0)
@@ -410,8 +410,8 @@ class TestFestigkeitAufDemGeglaettetenNetz:
         Pruefkoerper (12 mm lang, h = 1) bleiben 6 mm in der Mitte -- waere er
         kuerzer als `6 * h`, blieben beide Seiten leer, und der Vergleich
         haette keinen Gegenstand."""
-        from strukturoptimierer.material import Festigkeiten, Werkstoffprofil
-        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+        from voxwerk.material import Festigkeiten, Werkstoffprofil
+        from voxwerk.validation.festigkeit_netz import vergleiche_festigkeit
 
         gitter, dichte = volles_voxelmodell()
         netz = zu_netz(dichte, gitter, glaettungsschritte=0)
@@ -447,7 +447,7 @@ class TestDieZoneMussAbsolutSein:
     """
 
     def profil(self):
-        from strukturoptimierer.material import Festigkeiten, Werkstoffprofil
+        from voxwerk.material import Festigkeiten, Werkstoffprofil
 
         return Werkstoffprofil(
             name="PLA Nachweis",
@@ -457,7 +457,7 @@ class TestDieZoneMussAbsolutSein:
         )
 
     def abweichung(self, h: float, zone_mm: float, radius_mm: float) -> float:
-        from strukturoptimierer.validation.festigkeit_netz import vergleiche_festigkeit
+        from voxwerk.validation.festigkeit_netz import vergleiche_festigkeit
 
         gitter = Gitter(int(LAENGE / h), int(BREITE / h), int(HOEHE / h), h_mm=h)
         dichte = np.ones(gitter.nel)

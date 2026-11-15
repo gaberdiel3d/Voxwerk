@@ -20,7 +20,7 @@ import pytest
 import trimesh
 import yaml
 
-from strukturoptimierer.config.lesen import AuswahlAngabe
+from voxwerk.config.lesen import AuswahlAngabe
 
 LAENGE, BREITE, HOEHE = 60.0, 20.0, 10.0
 VOXEL = 1.5
@@ -95,14 +95,14 @@ def _kraft(auswahl, **felder):
 
 
 def _lies(ordner, kraefte, extras=None, lager=None):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     (ordner / "lauf.yaml").write_text(_text(kraefte, extras, lager), encoding="utf-8")
     return lies_konfiguration(ordner / "lauf.yaml")
 
 
 def _aufbau(ordner, kraefte, extras=None):
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
 
     return baue_aufgabe(_lies(ordner, kraefte, extras, lager=ZYLINDERLAGER))
 
@@ -169,8 +169,8 @@ class TestKonfiguration:
             _lies(ordner, [{**_kraft([zyl, zyl]), "torsion_Nmm": 100.0, "kraft_N": [0, 0, 0]}])
 
     def test_schreiben_und_wieder_lesen(self, ordner, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, [_kraft([OBEN, RECHTS])])
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)
@@ -185,7 +185,7 @@ class TestKonfiguration:
         assert len(lies_konfiguration(ziel).kraefte[0].auswahlen) == 2
 
     def test_eine_einzelne_auswahl_wird_wieder_als_zuordnung_geschrieben(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, [_kraft(RECHTS)])
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)
@@ -295,13 +295,13 @@ class TestImAufbau:
 
 class TestAmNetz:
     def _netz(self):
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+        from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
         knoten, tets = quadernetz((LAENGE, BREITE, HOEHE), (12, 4, 2))
         return baue_basis(knoten, tets, ordnung=2)
 
     def _lasten(self, ordner, kraefte):
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         konfig = _lies(ordner, kraefte)
         aufbau = _aufbau(ordner, kraefte)
@@ -313,7 +313,7 @@ class TestAmNetz:
 
     def test_gleichmaessig_ueber_die_vereinigung_der_facetten(self, ordner):
         """Der Anteil je Fläche ist ihr Flächenanteil (oben 1200, rechts 200 mm^2)."""
-        from strukturoptimierer.validation.tetraeder_fe import doflagen
+        from voxwerk.validation.tetraeder_fe import doflagen
 
         f = self._lasten(ordner, [_kraft([OBEN, RECHTS])])
         orte = doflagen(self._netz())
@@ -338,7 +338,7 @@ class TestAmNetz:
 
 class TestUeberall:
     def test_die_erreichbarkeit_prueft_jede_auswahl(self, ordner):
-        from strukturoptimierer.validation.am_netz import pruefe_erreichbarkeit
+        from voxwerk.validation.am_netz import pruefe_erreichbarkeit
 
         konfig = _lies(ordner, [_kraft([OBEN, RECHTS])])
         aufbau = _aufbau(ordner, [_kraft([OBEN, RECHTS])])
@@ -349,8 +349,8 @@ class TestUeberall:
         assert all(b.erreicht for b in befunde)
 
     def test_die_ausnahmezone_umfasst_alle_auswahlen(self):
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-        from strukturoptimierer.validation.am_netz import _ausgenommen_um_auswahl
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.validation.am_netz import _ausgenommen_um_auswahl
 
         system = Druckkoordinatensystem.aus_bettflaeche((0, 0, 0), (0, 0, 1))
 
@@ -370,8 +370,8 @@ class TestUeberall:
         assert _ausgenommen_um_auswahl(konfig, system, mitten, 1.0).tolist() == [True, True, False]
 
     def test_marker_einer_weiteren_auswahl_gehen_in_den_hash_und_die_kopie(self, tmp_path):
-        from strukturoptimierer.projekt import _marker_hash
-        from strukturoptimierer.report.ausgabe import kopiere_markerdateien
+        from voxwerk.projekt import _marker_hash
+        from voxwerk.report.ausgabe import kopiere_markerdateien
 
         quelle = tmp_path / "konfig"
         quelle.mkdir()
@@ -399,19 +399,19 @@ class TestListe:
         return _lies(ordner, [_kraft([OBEN, RECHTS])])
 
     def test_die_zeile_nennt_die_zahl_der_auswahlen(self, ordner):
-        from strukturoptimierer.ui.lasten import zeilen_aus
+        from voxwerk.ui.lasten import zeilen_aus
 
         zeile = next(z for z in zeilen_aus(self._konfig(ordner)) if z.ist_kraft)
         assert "2 Auswahlen" in zeile.beschreibung
 
     def test_eine_einzelne_auswahl_bleibt_beschrieben_wie_bisher(self, ordner):
-        from strukturoptimierer.ui.lasten import zeilen_aus
+        from voxwerk.ui.lasten import zeilen_aus
 
         zeile = next(z for z in zeilen_aus(_lies(ordner, [_kraft(RECHTS)])) if z.ist_kraft)
         assert "Auswahlen" not in zeile.beschreibung and "Ebene" in zeile.beschreibung
 
     def test_der_rundweg_behaelt_alle_auswahlen(self, ordner):
-        from strukturoptimierer.ui.lasten import uebernimm, zeilen_aus
+        from voxwerk.ui.lasten import uebernimm, zeilen_aus
 
         k = self._konfig(ordner)
         neu = uebernimm(k, zeilen_aus(k))
@@ -420,7 +420,7 @@ class TestListe:
     def test_bolzenpressung_mit_mehreren_auswahlen_wird_in_der_liste_gemeldet(self, ordner):
         from dataclasses import replace
 
-        from strukturoptimierer.ui.lasten import uebernimm, zeilen_aus
+        from voxwerk.ui.lasten import uebernimm, zeilen_aus
 
         k = self._konfig(ordner)
         zeilen = zeilen_aus(k)

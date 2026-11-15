@@ -18,7 +18,7 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.postprocess.boolean import (  # noqa: E402
+from voxwerk.postprocess.boolean import (  # noqa: E402
     BooleanFehlt,
     setze_cad_wieder_ein,
 )
@@ -181,7 +181,7 @@ class TestExakteZonen:
 
 class TestFehlendeMaschine:
     def test_klare_meldung_wenn_keine_boolesche_maschine_da_ist(self, monkeypatch):
-        import strukturoptimierer.postprocess.boolean as modul
+        import voxwerk.postprocess.boolean as modul
 
         def platzt(*_a, **_k):
             raise ValueError("no backend available")

@@ -30,8 +30,8 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.config.material import Festigkeiten  # noqa: E402
-from strukturoptimierer.core import (  # noqa: E402
+from voxwerk.config.material import Festigkeiten  # noqa: E402
+from voxwerk.core import (  # noqa: E402
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -39,8 +39,8 @@ from strukturoptimierer.core import (  # noqa: E402
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil  # noqa: E402
-from strukturoptimierer.postprocess.fertigstellen import (  # noqa: E402
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil  # noqa: E402
+from voxwerk.postprocess.fertigstellen import (  # noqa: E402
     fertiges_netz,
     zielvolumen_mm3,
     zonennetz,
@@ -151,7 +151,7 @@ class TestDieSchwellenkorrektur:
     def test_ohne_korrektur_waere_es_daneben(self):
         """Die Probe aufs Ganze: Mit der festen Schwelle 0,5 trifft
         dasselbe Feld das Ziel **nicht**."""
-        from strukturoptimierer.postprocess.netz import SCHWELLE, zu_netz
+        from voxwerk.postprocess.netz import SCHWELLE, zu_netz
 
         a = aufgabe(reduktion=50.0)
         feld = verlaufendes_feld(a)
@@ -253,7 +253,7 @@ class TestDieObereGrenzeDerSuche:
 
     def test_ein_feld_fast_ohne_material_wird_gemeldet(self):
         """Dann gibt es keine Schwelle, zwischen der zu suchen waere."""
-        from strukturoptimierer.postprocess.netz import schwelle_fuer_volumen
+        from voxwerk.postprocess.netz import schwelle_fuer_volumen
 
         a = aufgabe()
         feld = np.full(a.gitter.nel, 1e-5)
@@ -301,7 +301,7 @@ class TestExakteZonen:
         return kasten
 
     def test_die_voxelzonen_werden_nicht_mehr_gebraucht(self, monkeypatch):
-        from strukturoptimierer.postprocess import fertigstellen
+        from voxwerk.postprocess import fertigstellen
 
         a = aufgabe(fest=True)
         zone = trimesh.creation.box(extents=(3.0, 8.0, 8.0))

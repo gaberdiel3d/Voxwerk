@@ -23,7 +23,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import (
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -31,25 +31,25 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.core.problem import wirksamer_mindestdurchmesser
-from strukturoptimierer.design import (
+from voxwerk.core.problem import wirksamer_mindestdurchmesser
+from voxwerk.design import (
     Dichtefilter,
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
 )
-from strukturoptimierer.design.stufen import radius_aus_mindestdurchmesser
-from strukturoptimierer.manufacturing import Ueberhangfilter
-from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.optimize import Konstanten
-from strukturoptimierer.optimize.funktionale import Iterationswerte
-from strukturoptimierer.optimize.lauf import (
+from voxwerk.design.stufen import radius_aus_mindestdurchmesser
+from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.optimize import Konstanten
+from voxwerk.optimize.funktionale import Iterationswerte
+from voxwerk.optimize.lauf import (
     baue_entwurfskette,
     baue_funktionale,
     fuehre_lauf_aus,
     lastschutz_der_aufgabe,
 )
-from strukturoptimierer.optimize.robust import (
+from voxwerk.optimize.robust import (
     RobusteFormulierung,
     RobusterAbschluss,
     Umschaltzustand,
@@ -58,7 +58,7 @@ from strukturoptimierer.optimize.robust import (
     schranke_dilatiert,
     stufe_erreicht,
 )
-from strukturoptimierer.optimize.schleife import (
+from voxwerk.optimize.schleife import (
     Checkpoint,
     Protokollzeile,
     lies_checkpoint,
@@ -778,7 +778,7 @@ class TestZuordnung:
 
 class TestBericht:
     def abschnitt(self, **angaben):
-        from strukturoptimierer.report.bericht import baue_bericht
+        from voxwerk.report.bericht import baue_bericht
 
         bericht = baue_bericht(**angaben)
         return bericht.abschnitt("Mindestgröße (reduziert robuste Formulierung b1n)")
@@ -824,8 +824,8 @@ class TestImProdukt:
         pytest.importorskip("trimesh")
         from test_cli import _lege_projekt_an
 
-        from strukturoptimierer.cli import haupt
-        from strukturoptimierer.report.ausgabe import lies_verlauf
+        from voxwerk.cli import haupt
+        from voxwerk.report.ausgabe import lies_verlauf
 
         projekt = _lege_projekt_an(tmp_path / "p")
         haupt(["rechne", str(projekt / "lauf.yaml"), "--iterationen", "4", "--still"])

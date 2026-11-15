@@ -23,8 +23,8 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.manufacturing import pruefe_bruecken  # noqa: E402
-from strukturoptimierer.manufacturing.brueckenpruefung import (  # noqa: E402
+from voxwerk.manufacturing import pruefe_bruecken  # noqa: E402
+from voxwerk.manufacturing.brueckenpruefung import (  # noqa: E402
     EINSEITIG_ANTEIL,
 )
 

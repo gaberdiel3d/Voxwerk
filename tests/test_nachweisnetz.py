@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.validation.am_netz import (
+from voxwerk.validation.am_netz import (
     NACHWEIS_MINDESTKANTE_MM,
     nachweisnetzgroesse,
 )
@@ -84,7 +84,7 @@ class TestDieMessungStehtHinterDerKonstanten:
 class TestDerElementfaktorIstFort:
     def test_die_alte_kopplung_gibt_es_nicht_mehr(self):
         """Sonst rutscht sie beim naechsten Umbau zurueck."""
-        import strukturoptimierer.validation.am_netz as modul
+        import voxwerk.validation.am_netz as modul
 
         assert not hasattr(modul, "ELEMENTFAKTOR"), (
             "ELEMENTFAKTOR koppelte das Nachweisnetz an die Voxelkante und "
@@ -94,7 +94,7 @@ class TestDerElementfaktorIstFort:
     def test_der_quelltext_leitet_die_groesse_nicht_aus_h_ab(self):
         import inspect
 
-        import strukturoptimierer.validation.am_netz as modul
+        import voxwerk.validation.am_netz as modul
 
         quelle = inspect.getsource(modul)
         assert "elementfaktor * h" not in quelle

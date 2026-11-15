@@ -30,16 +30,16 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.geometry_in.achsvertauschung import (  # noqa: E402
+from voxwerk.geometry_in.achsvertauschung import (  # noqa: E402
     abbildung_zwischen,
     kuerzeste_achse,
     vertausche,
 )
-from strukturoptimierer.geometry_in.druckkoordinaten import (  # noqa: E402
+from voxwerk.geometry_in.druckkoordinaten import (  # noqa: E402
     Druckkoordinatensystem,
     pruefe_bettflaeche,
 )
-from strukturoptimierer.geometry_in.voxel import baue_gitter, voxelisiere  # noqa: E402
+from voxwerk.geometry_in.voxel import baue_gitter, voxelisiere  # noqa: E402
 
 H = 2.0
 

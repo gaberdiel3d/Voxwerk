@@ -11,7 +11,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spl
 
-from strukturoptimierer.validation.tetraeder_fe import (
+from voxwerk.validation.tetraeder_fe import (
     baue_basis,
     doflagen,
     flaechenlast,
@@ -131,9 +131,9 @@ def selbsttest() -> None:
 def real(ordner: Path) -> None:
     from dataclasses import replace
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.material import steifigkeit
 
     wurzel = Path(__file__).resolve().parents[1]
     daten = np.load(ordner / "modell.npz")

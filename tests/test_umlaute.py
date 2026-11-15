@@ -112,19 +112,19 @@ class TestDieDateiformateBleibenUnberuehrt:
         ["geschuetzt", "kraefte", "lager", "druck", "bauraum", "ziel", "experte"],
     )
     def test_die_felder_der_konfiguration_heissen_noch_so(self, feld: str):
-        from strukturoptimierer.config.lesen import FELDER_OBEN
+        from voxwerk.config.lesen import FELDER_OBEN
 
         assert feld in FELDER_OBEN
 
     @pytest.mark.parametrize("wert", ["gleichmaessig", "bolzenpressung"])
     def test_die_verteilungen_heissen_noch_so(self, wert: str):
-        from strukturoptimierer.config.lesen import VERTEILUNGEN
+        from voxwerk.config.lesen import VERTEILUNGEN
 
         assert wert in VERTEILUNGEN
 
     def test_das_beispielprojekt_laesst_sich_weiter_lesen(self):
         """Die Probe, die wirklich zählt: eine bestehende Datei von der Platte."""
-        from strukturoptimierer.config import lies_konfiguration
+        from voxwerk.config import lies_konfiguration
 
         k = lies_konfiguration(WURZEL / "examples" / "test1_kragarm.yaml")
         assert k.geschuetzt
@@ -136,7 +136,7 @@ class TestDieAusgabeVertraegtUmlaute:
         """Ohne das steht in einer umgeleiteten Ausgabe "Gr??e" statt "Größe"."""
         import io
 
-        from strukturoptimierer.cli import _ausgabe_auf_utf8
+        from voxwerk.cli import _ausgabe_auf_utf8
 
         echt = sys.stdout
         sys.stdout = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")

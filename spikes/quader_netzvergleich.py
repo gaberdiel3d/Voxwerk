@@ -94,7 +94,7 @@ def _positiv_orientiert(knoten: np.ndarray, tets: np.ndarray) -> np.ndarray:
 
 
 def _rechne(knoten: np.ndarray, tets: np.ndarray, toleranz: float) -> dict:
-    from strukturoptimierer.validation.tetraeder_fe import (
+    from voxwerk.validation.tetraeder_fe import (
         baue_basis,
         doflagen,
         flaechenlast_aus_auswahl,
@@ -134,7 +134,7 @@ def _balkentheorie() -> float:
 def bewerte(ordner: Path, groessen: list[float]) -> None:
     from gmsh_adapter import lies_msh_tetraeder, vernetze_tetraeder
 
-    from strukturoptimierer.validation.tetraeder_fe import quadernetz
+    from voxwerk.validation.tetraeder_fe import quadernetz
 
     ergebnisse: dict[str, dict] = {"theorie_c": {"wert": _balkentheorie()}}
     print(f"Balkentheorie (Biegung + Schub): c = {_balkentheorie():.4f} N*mm")

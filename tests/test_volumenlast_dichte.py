@@ -15,21 +15,21 @@ import scipy.sparse as sp
 from hilfen import volle_volumenlast
 from test_festigkeit_sensitivitaet import PROFIL
 
-from strukturoptimierer.core import Gitter, Lastfall
-from strukturoptimierer.core.problem import Zonen
-from strukturoptimierer.fem.lasten import (
+from voxwerk.core import Gitter, Lastfall
+from voxwerk.core.problem import Zonen
+from voxwerk.fem.lasten import (
     fliehkraft_elementlasten,
     schwerkraft_elementlasten,
     volumenlast_matrix,
 )
-from strukturoptimierer.fem.operator import (
+from voxwerk.fem.operator import (
     FEOperator,
     nachgiebigkeit_aus_loesungen,
     simp_skalierung,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
-from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
-from strukturoptimierer.strength.sensitivitaet import festigkeit_und_ableitung
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.strength.bedingung import Festigkeitsbedingung
+from voxwerk.strength.sensitivitaet import festigkeit_und_ableitung
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=3300.0, nu12=0.36, nu13=0.36, G13_MPa=1250.0)
 C = steifigkeit(PLA)
@@ -230,13 +230,13 @@ class TestDurchDieGanzeKette:
     """Die Ableitung nach den Entwurfsvariablen x, mit Filter und Projektion, gegen Differenzen."""
 
     def _funktionale(self):
-        from strukturoptimierer.design import (
+        from voxwerk.design import (
             Dichtefilter,
             Entwurfskette,
             HeavisideProjektion,
             Zonenmaske,
         )
-        from strukturoptimierer.optimize import Funktionale
+        from voxwerk.optimize import Funktionale
 
         g, op, v, fest, _ = _aufbau()
         zonen = Zonen(

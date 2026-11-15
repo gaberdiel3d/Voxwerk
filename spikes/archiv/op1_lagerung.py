@@ -35,11 +35,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.core import Gitter  # noqa: E402
-from strukturoptimierer.fem.lasten import in_kraftvektor, knotenkraefte  # noqa: E402
-from strukturoptimierer.fem.operator import FEOperator  # noqa: E402
-from strukturoptimierer.geometry_in.auswahl import Zylinder  # noqa: E402
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
+from voxwerk.core import Gitter  # noqa: E402
+from voxwerk.fem.lasten import in_kraftvektor, knotenkraefte  # noqa: E402
+from voxwerk.fem.operator import FEOperator  # noqa: E402
+from voxwerk.geometry_in.auswahl import Zylinder  # noqa: E402
+from voxwerk.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
 
 PLATTE = (40.0, 20.0, 6.0)
 LOCH_RADIUS = 3.0

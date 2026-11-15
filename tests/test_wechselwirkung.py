@@ -19,9 +19,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.material import Festigkeiten
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.strength.versagen import (
+from voxwerk.config.material import Festigkeiten
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.strength.versagen import (
     auslastung,
     auslastung_mit_wechselwirkung,
     index_mit_wechselwirkung,
@@ -94,7 +94,7 @@ class TestBeideZusammen:
     def test_gegen_die_beiden_moden_allein_ist_sie_nie_kleiner(self):
         """Praeziser: Ueberlagert werden Querzug und Schub; gegen diese
         beiden darf sie nicht zurueckfallen."""
-        from strukturoptimierer.strength.versagen import versagensmoden
+        from voxwerk.strength.versagen import versagensmoden
 
         zufall = np.random.default_rng(7)
         spannungen = zufall.normal(scale=10.0, size=(200, 6))
@@ -120,8 +120,8 @@ class TestDerSicherheitsfaktor:
 class TestInDerPruefung:
     def test_die_pruefung_weist_sie_aus(self):
         """Damit sie im Bericht ankommt."""
-        from strukturoptimierer.strength.auswertung import Spitzenbefund
-        from strukturoptimierer.strength.pruefung import Festigkeitspruefung, Stufenbefund
+        from voxwerk.strength.auswertung import Spitzenbefund
+        from voxwerk.strength.pruefung import Festigkeitspruefung, Stufenbefund
 
         spitze = Spitzenbefund(
             element=0, wert=0.5, ort_mm=(0.0, 0.0, 0.0), anzahl_bewertet=10, anzahl_ausgenommen=0
@@ -142,6 +142,6 @@ class TestInDerPruefung:
         assert pruefung.mit_wechselwirkung == pytest.approx(0.71)
 
     def test_ohne_befunde_ist_sie_null(self):
-        from strukturoptimierer.strength.pruefung import Festigkeitspruefung
+        from voxwerk.strength.pruefung import Festigkeitspruefung
 
         assert Festigkeitspruefung(befunde=(), schwelle=0.5).mit_wechselwirkung == 0.0

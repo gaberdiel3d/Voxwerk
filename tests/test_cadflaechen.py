@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from strukturoptimierer.ui.flaechen import sammle_flaechenwissen
+from voxwerk.ui.flaechen import sammle_flaechenwissen
 
 WURZEL = Path(__file__).resolve().parents[1]
 TEIL = WURZEL / "examples" / "Test 1.step"
@@ -36,7 +36,7 @@ pytestmark = pytest.mark.skipif(not TEIL.is_file(), reason="Das Testteil fehlt."
 def geladen():
     """Einmal je Modul -- das Vernetzen kostet Sekunden."""
     pytest.importorskip("OCP")
-    from strukturoptimierer.geometry_in.laden import lade_geometrie
+    from voxwerk.geometry_in.laden import lade_geometrie
 
     return lade_geometrie(TEIL)
 
@@ -65,7 +65,7 @@ class TestDieBohrungenSindEigeneFlaechen:
     def test_die_kleinen_loecher_haben_den_richtigen_radius(self, geladen):
         """Die Wahrheit steht in `examples/test1_kragarm.yaml`, von Hand
         aus der STEP-Datei abgelesen: zwei Löcher r = 2,5, Länge 25."""
-        from strukturoptimierer.ui.flaechen import finde_zylinder, naechstes_dreieck
+        from voxwerk.ui.flaechen import finde_zylinder, naechstes_dreieck
 
         punkte = np.asarray(geladen.netz.vertices, dtype=np.float64)
         dreiecke = np.asarray(geladen.netz.faces, dtype=np.int64)
@@ -122,11 +122,11 @@ class TestEineAuswahlNimmtNurIhreFlaeche:
         return punkte, dreiecke, wissen
 
     def _dreiecke(self, geladen, angabe, art):
-        from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
-        from strukturoptimierer.geometry_in.druckkoordinaten import (
+        from voxwerk.geometry_in.aufbau import _flaechenauswahl
+        from voxwerk.geometry_in.druckkoordinaten import (
             Druckkoordinatensystem,
         )
-        from strukturoptimierer.ui.qt.szene import _dreiecke_der_auswahl
+        from voxwerk.ui.qt.szene import _dreiecke_der_auswahl
 
         system = Druckkoordinatensystem.aus_bettflaeche(
             np.zeros(3), np.array([0.0, 0.0, 1.0]), "flach"
@@ -136,7 +136,7 @@ class TestEineAuswahlNimmtNurIhreFlaeche:
         return _dreiecke_der_auswahl(punkte, dreiecke, auswahl, 0.5, wissen), wissen
 
     def test_eine_bohrung_bleibt_bei_ihrer_wandung(self, geladen):
-        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from voxwerk.config.lesen import AuswahlAngabe
 
         getroffen, wissen = self._dreiecke(
             geladen,
@@ -156,7 +156,7 @@ class TestEineAuswahlNimmtNurIhreFlaeche:
 
     def test_eine_ebene_nimmt_ihre_ganze_flaeche(self, geladen):
         """Die Gegenprobe: Hier **soll** die ganze Fläche kommen."""
-        from strukturoptimierer.config.lesen import AuswahlAngabe
+        from voxwerk.config.lesen import AuswahlAngabe
 
         getroffen, wissen = self._dreiecke(
             geladen,

@@ -124,21 +124,21 @@ def messpunkte_setzen() -> None:
 
     from pyamg.multilevel import MultilevelSolver
 
-    from strukturoptimierer.design.stufen import (
+    from voxwerk.design.stufen import (
         Dichtefilter,
         Entwurfskette,
         HeavisideProjektion,
         Zonenmaske,
     )
-    from strukturoptimierer.fem import loeser as loeser_modul
-    from strukturoptimierer.fem.operator import FEOperator
-    from strukturoptimierer.manufacturing.ueberhang import Ueberhangfilter
-    from strukturoptimierer.optimize import funktionale as funktionale_modul
-    from strukturoptimierer.optimize import schleife as schleife_modul
-    from strukturoptimierer.optimize.optimierer import MmaOptimierer
-    from strukturoptimierer.pymoto_laden import lade
-    from strukturoptimierer.strength import sensitivitaet as sensitivitaet_modul
-    from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
+    from voxwerk.fem import loeser as loeser_modul
+    from voxwerk.fem.operator import FEOperator
+    from voxwerk.manufacturing.ueberhang import Ueberhangfilter
+    from voxwerk.optimize import funktionale as funktionale_modul
+    from voxwerk.optimize import schleife as schleife_modul
+    from voxwerk.optimize.optimierer import MmaOptimierer
+    from voxwerk.pymoto_laden import lade
+    from voxwerk.strength import sensitivitaet as sensitivitaet_modul
+    from voxwerk.strength.bedingung import Festigkeitsbedingung
 
     # pyMOTO nur ueber `lade()` -- es greift sich sonst ein Fenstersystem.
     lade()
@@ -185,7 +185,7 @@ def messpunkte_setzen() -> None:
     # Das Produkt rechnet mit dem eigenen Mehrgitter (`fem/mehrgitter.py`), nicht
     # mit `AmgLoeser`: ohne diese Zeilen stehen Loesen und Krylov auf 0 und die
     # Loeserzeit verschwindet im "Rest" (Fehler der Messung vom 07.11.2026).
-    from strukturoptimierer.fem import mehrgitter as mehrgitter_modul
+    from voxwerk.fem import mehrgitter as mehrgitter_modul
 
     _umhuellen(mehrgitter_modul.MehrgitterLoeser, "__init__", "AMG Aufbau")
     pcg_roh = mehrgitter_modul.pcg
@@ -224,8 +224,8 @@ def _zuruecksetzen() -> None:
 
 def baue(konfig: Path):
     """Aufgabe und Kennung wie in `projekt.rechne_projekt`."""
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.projekt import _kennung, _lies
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.projekt import _kennung, _lies
 
     konfiguration = _lies(konfig)
     aufbau = baue_aufgabe(konfiguration, bettflaeche=None)
@@ -241,8 +241,8 @@ def ein_lauf(
     protokoll: Path,
 ) -> dict[str, Any]:
     """Ein kurzer Lauf ueber den Produktpfad, mit oder ohne Messpunkte."""
-    from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-    from strukturoptimierer.optimize.schleife import Konstanten, lies_checkpoint
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+    from voxwerk.optimize.schleife import Konstanten, lies_checkpoint
 
     if checkpoint is None:
         ab, fortsetzung = 0, None
@@ -464,7 +464,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     if args.grad is not None:
-        from strukturoptimierer.fem import mehrgitter as _mg
+        from voxwerk.fem import mehrgitter as _mg
 
         _mg.TSCHEBYSCHOW_GRAD = args.grad
         print(f"TSCHEBYSCHOW_GRAD auf {args.grad} gesetzt (nur diese Messung)", flush=True)

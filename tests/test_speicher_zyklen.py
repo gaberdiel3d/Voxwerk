@@ -21,9 +21,9 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from strukturoptimierer.fem import mehrgitter as mg
-from strukturoptimierer.optimize.lauf import baue_funktionale
 from tests.test_mehrgitter import _aufgabe, _loeser, _modell
+from voxwerk.fem import mehrgitter as mg
+from voxwerk.optimize.lauf import baue_funktionale
 
 
 @pytest.fixture
@@ -90,6 +90,6 @@ def test_auswertung_mit_mehrgitter_hinterlaesst_keine_grossen_zyklen(ohne_gc: No
             type(o).__qualname__
             for o in muell
             if isinstance(o, sp.spmatrix | mg.Hierarchie)
-            or type(o).__module__.startswith("strukturoptimierer")
+            or type(o).__module__.startswith("voxwerk")
         ]
         assert not verdaechtig, verdaechtig

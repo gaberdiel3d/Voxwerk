@@ -1,0 +1,428 @@
+"""Die Liste der Lager und Kräfte -- ändern und löschen.
+
+Markieren konnte die Oberfläche; zurücknehmen nicht. Wer einen Betrag
+korrigieren oder eine Kraft wieder loswerden wollte, musste die
+Konfigurationsdatei öffnen.
+
+**Dieses Modul entscheidet nichts.** Welche Angaben eine Zeile trägt,
+was geprüft wird und was dabei erhalten bleibt, steht qt-frei in
+`ui/lasten.py` und ist dort geprüft. Hier wird eine Tabelle gezeichnet.
+
+**Geändert wird erst bei OK.** Der Dialog arbeitet auf Kopien der
+Zeilen; ein Abbruch lässt die Aufgabe, wie sie war. Das ist bei einer
+Liste wichtiger als anderswo: Wer versehentlich die falsche Zeile
+löscht, soll sie mit "Abbrechen" zurückbekommen.
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import replace
+
+import numpy as np
+from PySide6 import QtCore, QtWidgets
+
+from voxwerk.ui import einheiten as eh
+from voxwerk.ui.lasten import (
+    OFFSET_BEDEUTUNG,
+    Zeile,
+    mit_fliehkraft,
+    mit_schwerkraft,
+    uebernimm,
+    zeilen_aus,
+)
+from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.lastdetails import (
+    FliehkraftDialog,
+    KraftDetailDialog,
+    SchwerkraftDialog,
+)
+from voxwerk.ui.sprache import uebersetze
+
+SPALTEN = (
+    "Art",
+    "Name",
+    "Lastfall",
+    "Fx",
+    "Fy",
+    "Fz",
+    "Druck",
+    "Torsion",
+    "Gesperrt in",
+    "Offset",
+    "Auswahl",
+)
+
+DRUCK = 6
+TORSION = 7
+RICHTUNGEN = 8
+OFFSET = 9
+AUSWAHL = 10
+
+
+class LastenDialog(QtWidgets.QDialog):
+    """Alle Lager und Kräfte in einer Tabelle."""
+
+    def __init__(
+        self, konfiguration, eltern=None, einheiten: eh.Einheitenwahl = eh.METRISCH
+    ) -> None:
+        super().__init__(eltern)
+        self._einheiten = einheiten
+        self.setWindowTitle(uebersetze("Lager, Kräfte und geschützte Bereiche"))
+        self._konfiguration = konfiguration
+        self.konfiguration = konfiguration
+        self._zeilen: list[Zeile] = deepcopy(zeilen_aus(konfiguration))
+        self._schwerkraft = konfiguration.schwerkraft
+        self._fliehkraft = konfiguration.fliehkraft
+        self._vorlagen = deepcopy(self._zeilen)
+
+        anordnung = QtWidgets.QVBoxLayout(self)
+        text = uebersetze(
+            "Beträge in N, im CAD-Koordinatensystem; ein Druck in MPa statt einer Kraft, eine "
+            "Torsion in N mm um die Achse eines Zylinders. Die Auswahlgeometrie "
+            "ändert sich hier nicht -- dafür wird neu markiert. Beim "
+            "geschützten Bereich lässt sich der Offset verstellen: bei einer "
+            "Bohrung die Wandstärke, beim Zapfen der Radius, bei einer Fläche "
+            "die Dicke."
+        )
+        # Der Katalog führt "N" im Satz; die Einstellung ersetzt es (de und en).
+        kopf = QtWidgets.QLabel(text.replace(" in N,", f" in {einheiten.kraft},", 1))
+        kopf.setWordWrap(True)
+        kopf.setStyleSheet("QLabel { color: #666; }")
+        anordnung.addWidget(kopf)
+
+        self.tabelle = QtWidgets.QTableWidget(len(self._zeilen), len(SPALTEN))
+        self.tabelle.setHorizontalHeaderLabels([uebersetze(s) for s in SPALTEN])
+        self.tabelle.verticalHeader().setVisible(False)
+        self.tabelle.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        for nummer, zeile in enumerate(self._zeilen):
+            self._fuelle_zeile(nummer, zeile)
+        self.tabelle.resizeColumnsToContents()
+        # **Die Breiten von Hand.** Die Drehfelder melden einen Platzbedarf
+        # von 154 Punkten je Kraftspalte; drei davon draengten die Spalte
+        # "Auswahl" aus dem Fenster, und gerade sie sagt, welches Loch
+        # gemeint ist.
+        for spalte in (3, 4, 5, DRUCK, TORSION):
+            self.tabelle.setColumnWidth(spalte, 95)
+        self.tabelle.setColumnWidth(RICHTUNGEN, 120)
+        self.tabelle.setColumnWidth(OFFSET, 95)
+        self.tabelle.horizontalHeader().setSectionResizeMode(
+            AUSWAHL, QtWidgets.QHeaderView.ResizeMode.Stretch
+        )
+        anordnung.addWidget(self.tabelle)
+
+        unten = QtWidgets.QHBoxLayout()
+        self.knopf_loeschen = QtWidgets.QPushButton(uebersetze("Zeile löschen"))
+        self.knopf_loeschen.clicked.connect(self.loesche_ausgewaehlte)
+        unten.addWidget(self.knopf_loeschen)
+        self.knopf_details = QtWidgets.QPushButton(uebersetze("Fernkraft und Moment ..."))
+        self.knopf_details.setToolTip(
+            uebersetze(
+                "Für die gewählte Kraft: ein Angriffspunkt außerhalb der Auswahl (Fernkraft) und "
+                "ein zusätzliches Moment."
+            )
+        )
+        self.knopf_details.setEnabled(False)
+        self.knopf_details.clicked.connect(self._details_bearbeiten)
+        unten.addWidget(self.knopf_details)
+        self.knopf_schwerkraft = QtWidgets.QPushButton()
+        self.knopf_schwerkraft.clicked.connect(self._schwerkraft_bearbeiten)
+        unten.addWidget(self.knopf_schwerkraft)
+        self._schwerkraft_setzen(self._schwerkraft)
+        self.knopf_fliehkraft = QtWidgets.QPushButton()
+        self.knopf_fliehkraft.clicked.connect(self._fliehkraft_bearbeiten)
+        unten.addWidget(self.knopf_fliehkraft)
+        self._fliehkraft_setzen(self._fliehkraft)
+        self.tabelle.itemSelectionChanged.connect(self._auswahl_geaendert)
+        unten.addStretch(1)
+        anordnung.addLayout(unten)
+
+        knoepfe = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
+        knoepfe.accepted.connect(self._annehmen)
+        knoepfe.rejected.connect(self.reject)
+        anordnung.addWidget(knoepfe)
+        # Acht Spalten brauchen Platz; mit 760 Punkten blieben fuer die
+        # Auswahl 48 uebrig, und gerade sie sagt, welches Loch gemeint ist.
+        self.tabelle.setColumnWidth(1, 150)
+        self.resize(1000, 400)
+
+    # ----------------------------------------------------------------- #
+    # Die Tabelle
+    # ----------------------------------------------------------------- #
+
+    def _fuelle_zeile(self, nummer: int, zeile: Zeile) -> None:
+        art = QtWidgets.QTableWidgetItem(uebersetze(zeile.art))
+        art.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
+        self.tabelle.setItem(nummer, 0, art)
+        self.tabelle.setItem(nummer, 1, QtWidgets.QTableWidgetItem(zeile.name))
+
+        if zeile.ist_zone:
+            # **Nur der Offset.** Die Geometrie aendert man durch neues
+            # Markieren; eine Mitte in Zahlen zu verstellen, ohne sie zu
+            # sehen, waere Raten.
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, RICHTUNGEN):
+                self._leer(nummer, spalte)
+            if zeile.offset_mm is None:
+                self._leer(nummer, OFFSET)
+            else:
+                feld = EinheitenFeld("laenge", self._einheiten.einheit("laenge"), 0.01, 0.01, 1e4)
+                feld.setze_intern(float(zeile.offset_mm))
+                feld.setToolTip(
+                    uebersetze(OFFSET_BEDEUTUNG.get(zeile.quelle.auswahl.art, "Offset"))
+                )
+                self.tabelle.setCellWidget(nummer, OFFSET, feld)
+        elif zeile.ist_symmetrie:
+            # Nur Name und Beschreibung; die Ebene ändert man durch neu Anlegen.
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, RICHTUNGEN, OFFSET):
+                self._leer(nummer, spalte)
+        elif zeile.ist_feder:
+            # Drei Steifigkeiten in den Spalten der Kraft; Null heißt: in der Richtung keine Feder.
+            for spalte in (2, DRUCK, TORSION, RICHTUNGEN, OFFSET):
+                self._leer(nummer, spalte)
+            for spalte, wert in enumerate(np.asarray(zeile.steifigkeit_N_mm, dtype=float), start=3):
+                feld = QtWidgets.QDoubleSpinBox()
+                feld.setRange(0.0, 1e9)
+                feld.setDecimals(3)
+                feld.setSuffix(" N/mm")
+                feld.setKeyboardTracking(False)
+                feld.setValue(float(wert))
+                feld.setToolTip(
+                    uebersetze(
+                        "Gesamtsteifigkeit der Feder in dieser Richtung (CAD-Koordinaten), "
+                        "gleichmäßig auf die Fläche verteilt; null heißt: keine Feder."
+                    )
+                )
+                self.tabelle.setCellWidget(nummer, spalte, feld)
+        elif zeile.ist_kraft:
+            self._leer(nummer, OFFSET)
+            self._leer(nummer, RICHTUNGEN)
+            lastfall = QtWidgets.QSpinBox()
+            lastfall.setRange(1, 99)
+            lastfall.setValue(int(zeile.lastfall or 1))
+            self.tabelle.setCellWidget(nummer, 2, lastfall)
+            for spalte, wert in enumerate(np.asarray(zeile.kraft_N, dtype=float), start=3):
+                feld = EinheitenFeld("kraft", self._einheiten.einheit("kraft"), 0.01, -1e9, 1e9)
+                feld.setze_intern(float(wert))
+                self.tabelle.setCellWidget(nummer, spalte, feld)
+            # Ein Druck ersetzt die Kraft; null heißt: kein Druck. Positiv drückt ins Bauteil.
+            druck = EinheitenFeld("spannung", self._einheiten.einheit("spannung"), 0.001, -1e6, 1e6)
+            druck.setze_intern(0.0 if zeile.druck_MPa is None else float(zeile.druck_MPa))
+            druck.setToolTip(
+                uebersetze(
+                    "Flächendruck statt Kraft; positiv drückt ins Bauteil, null heißt: kein Druck. "
+                    "Kraft und Druck zugleich gibt es nicht."
+                )
+            )
+            self.tabelle.setCellWidget(nummer, DRUCK, druck)
+            if zeile.quelle.auswahl.art == "zylinder":
+                torsion = QtWidgets.QDoubleSpinBox()
+                torsion.setRange(-1e9, 1e9)
+                torsion.setDecimals(1)
+                torsion.setSuffix(" N·mm")
+                torsion.setKeyboardTracking(False)
+                torsion.setValue(0.0 if zeile.torsion_Nmm is None else float(zeile.torsion_Nmm))
+                torsion.setToolTip(
+                    uebersetze(
+                        "Moment um die Achse des Zylinders (Rechte-Hand-Regel um die Achsrichtung "
+                        "der Auswahl); null heißt: keine Torsion."
+                    )
+                )
+                self.tabelle.setCellWidget(nummer, TORSION, torsion)
+            else:
+                self._leer(nummer, TORSION)
+            self._beschrifte_name(nummer)
+        else:
+            # **Ein Lager hat weder Betrag noch Offset.** Leere Felder
+            # anzubieten, die nichts tun, waere eine Einladung zum
+            # Missverstaendnis.
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, OFFSET):
+                self._leer(nummer, spalte)
+            self.tabelle.setCellWidget(nummer, RICHTUNGEN, self._richtungskaesten(zeile))
+
+        auswahl = QtWidgets.QTableWidgetItem(zeile.beschreibung)
+        auswahl.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
+        self.tabelle.setItem(nummer, AUSWAHL, auswahl)
+
+    def _richtungskaesten(self, zeile: Zeile) -> QtWidgets.QWidget:
+        """Drei Kästchen x, y, z: Welche Richtungen das Lager sperrt (CAD-Koordinaten)."""
+        behaelter = QtWidgets.QWidget()
+        reihe = QtWidgets.QHBoxLayout(behaelter)
+        reihe.setContentsMargins(4, 0, 4, 0)
+        for r in ("x", "y", "z"):
+            kasten = QtWidgets.QCheckBox(r)
+            kasten.setChecked(r in zeile.richtungen)
+            kasten.setToolTip(
+                uebersetze("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei.")
+            )
+            reihe.addWidget(kasten)
+        return behaelter
+
+    def _leer(self, nummer: int, spalte: int) -> None:
+        """Ein Strich statt eines Feldes, das nichts tun wuerde."""
+        leer = QtWidgets.QTableWidgetItem("—")
+        leer.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
+        self.tabelle.setItem(nummer, spalte, leer)
+
+    def _beschrifte_name(self, nummer: int) -> None:
+        """Die Namenszelle sagt per Tooltip, was die Zeile außerdem trägt (Fernkraft, Moment)."""
+        zeile = self._zeilen[nummer]
+        teile = []
+        if zeile.angriffspunkt_mm is not None:
+            p = ", ".join(f"{x:g}" for x in np.asarray(zeile.angriffspunkt_mm, dtype=float))
+            teile.append(f"{uebersetze('Fernkraft am Punkt')} ({p}) mm")
+        moment = zeile.quelle.moment_Nmm if zeile.moment_Nmm is None else zeile.moment_Nmm
+        if np.any(np.asarray(moment, dtype=float)):
+            m = ", ".join(f"{x:g}" for x in np.asarray(moment, dtype=float))
+            teile.append(f"{uebersetze('Moment')} ({m}) N mm")
+        feld = self.tabelle.item(nummer, 1)
+        if feld is not None:
+            feld.setToolTip("; ".join(teile))
+
+    def _auswahl_geaendert(self) -> None:
+        """Der Knopf für Fernkraft und Moment gilt nur für genau eine gewählte Kraftzeile."""
+        nummern = sorted({i.row() for i in self.tabelle.selectedIndexes()})
+        self.knopf_details.setEnabled(
+            len(nummern) == 1
+            and 0 <= nummern[0] < len(self._zeilen)
+            and self._zeilen[nummern[0]].ist_kraft
+        )
+
+    def _details_setzen(self, nummer: int, angriffspunkt, moment) -> None:
+        """Fernkraft und Moment einer Kraftzeile setzen (aus dem Detaildialog)."""
+        zeile = self._zeilen[nummer]
+        zeile.angriffspunkt_mm = None if angriffspunkt is None else np.asarray(angriffspunkt, float)
+        zeile.moment_Nmm = np.asarray(moment, dtype=float)
+        self._beschrifte_name(nummer)
+
+    def _details_bearbeiten(self) -> None:
+        nummern = sorted({i.row() for i in self.tabelle.selectedIndexes()})
+        if len(nummern) != 1 or not self._zeilen[nummern[0]].ist_kraft:
+            return
+        nummer = nummern[0]
+        dialog = KraftDetailDialog(self._zeilen[nummer], self, self._einheiten)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            punkt, moment = dialog.ergebnis()
+            self._details_setzen(nummer, punkt, moment)
+
+    def _schwerkraft_setzen(self, schwerkraft) -> None:
+        self._schwerkraft = schwerkraft
+        if schwerkraft is None:
+            text = uebersetze("Schwerkraft ... (aus)")
+        else:
+            richtung = ", ".join(f"{x:g}" for x in schwerkraft.richtung)
+            lastfall = f"{uebersetze('Lastfall')} {schwerkraft.lastfall}"
+            text = f"{uebersetze('Schwerkraft')} ... ({lastfall}, {richtung})"
+        self.knopf_schwerkraft.setText(text)
+
+    def _schwerkraft_bearbeiten(self) -> None:
+        lastfaelle = tuple(
+            sorted({int(z.lastfall) for z in self.gelesene_zeilen() if z.ist_kraft and z.lastfall})
+        )
+        dialog = SchwerkraftDialog(self._schwerkraft, lastfaelle, self)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._schwerkraft_setzen(dialog.ergebnis())
+
+    def _fliehkraft_setzen(self, fliehkraft) -> None:
+        self._fliehkraft = fliehkraft
+        if fliehkraft is None:
+            text = uebersetze("Fliehkraft ... (aus)")
+        else:
+            lastfall = f"{uebersetze('Lastfall')} {fliehkraft.lastfall}"
+            text = (
+                f"{uebersetze('Fliehkraft')} ... ({lastfall}, {fliehkraft.drehzahl_U_min:g} U/min)"
+            )
+        self.knopf_fliehkraft.setText(text)
+
+    def _fliehkraft_bearbeiten(self) -> None:
+        lastfaelle = tuple(
+            sorted({int(z.lastfall) for z in self.gelesene_zeilen() if z.ist_kraft and z.lastfall})
+        )
+        dialog = FliehkraftDialog(self._fliehkraft, lastfaelle, self, self._einheiten)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._fliehkraft_setzen(dialog.ergebnis())
+
+    def loesche_ausgewaehlte(self) -> None:
+        """Die ausgewählten Zeilen aus der Tabelle nehmen.
+
+        Nur aus der Tabelle: Verbindlich wird es mit OK. Bis dahin holt
+        "Abbrechen" alles zurück.
+        """
+        nummern = sorted({i.row() for i in self.tabelle.selectedIndexes()}, reverse=True)
+        for nummer in nummern:
+            self.tabelle.removeRow(nummer)
+            del self._zeilen[nummer]
+
+    def gelesene_zeilen(self) -> list[Zeile]:
+        """Was gerade in der Tabelle steht."""
+        for nummer, zeile in enumerate(self._zeilen):
+            feld = self.tabelle.item(nummer, 1)
+            zeile.name = "" if feld is None else feld.text().strip()
+            if zeile.ist_zone:
+                kasten = self.tabelle.cellWidget(nummer, OFFSET)
+                if kasten is not None:
+                    zeile.offset_mm = kasten.intern()
+                continue
+            if zeile.ist_symmetrie:
+                continue
+            if zeile.ist_feder:
+                zeile.steifigkeit_N_mm = np.array(
+                    [
+                        (
+                            0.0
+                            if self.tabelle.cellWidget(nummer, s) is None
+                            else float(self.tabelle.cellWidget(nummer, s).value())
+                        )
+                        for s in (3, 4, 5)
+                    ]
+                )
+                continue
+            if not zeile.ist_kraft:
+                behaelter = self.tabelle.cellWidget(nummer, RICHTUNGEN)
+                if behaelter is not None:
+                    zeile.richtungen = tuple(
+                        k.text()
+                        for k in behaelter.findChildren(QtWidgets.QCheckBox)
+                        if k.isChecked()
+                    )
+                continue
+            lastfall = self.tabelle.cellWidget(nummer, 2)
+            if lastfall is not None:
+                zeile.lastfall = int(lastfall.value())
+            werte = []
+            for spalte in (3, 4, 5):
+                kasten = self.tabelle.cellWidget(nummer, spalte)
+                werte.append(0.0 if kasten is None else kasten.intern())
+            zeile.kraft_N = np.asarray(werte, dtype=float)
+            druck = self.tabelle.cellWidget(nummer, DRUCK)
+            if druck is not None:
+                zeile.druck_MPa = druck.intern()
+            torsion = self.tabelle.cellWidget(nummer, TORSION)
+            if torsion is not None:
+                zeile.torsion_Nmm = float(torsion.value())
+        return self._zeilen
+
+    def _annehmen(self) -> None:
+        """Die Tabelle in eine Konfiguration -- oder sagen, warum nicht.
+
+        Eine abgelehnte Eingabe schließt den Dialog **nicht**: Sonst
+        wäre die Arbeit weg, und der Nutzer müsste raten, welche Zeile
+        gemeint war.
+        """
+        try:
+            # Die Schwerkraft wird erst nach den Kräften geprüft: Sie gehört zu einem Lastfall, der
+            # eine Kraft hat, und die Kräfte können sich in diesem Dialog geändert haben.
+            basis = replace(self._konfiguration, schwerkraft=None, fliehkraft=None)
+            neu = uebernimm(basis, self.gelesene_zeilen())
+            self.konfiguration = mit_fliehkraft(
+                mit_schwerkraft(neu, self._schwerkraft), self._fliehkraft
+            )
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Lager und Kräfte"), str(fehler))
+            return
+        self.accept()

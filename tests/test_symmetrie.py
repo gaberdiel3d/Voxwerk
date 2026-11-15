@@ -22,8 +22,8 @@ import pytest
 import trimesh
 import yaml
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.design.symmetrie import (
+from voxwerk.core import Gitter, Zonen
+from voxwerk.design.symmetrie import (
     Symmetriestufe,
     gitterebene,
     spiegelpartner,
@@ -264,7 +264,7 @@ def ordner(tmp_path_factory) -> Path:
 
 
 def _lies(ordner, symmetrie, **kw):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     (ordner / "lauf.yaml").write_text(_text(symmetrie, **kw), encoding="utf-8")
     return lies_konfiguration(ordner / "lauf.yaml")
@@ -303,8 +303,8 @@ class TestKonfiguration:
             _lies(ordner, [e, {**e, "ebene": _ebene((10, 0, 0), (1, 0, 0))}])
 
     def test_schreiben_und_wieder_lesen(self, ordner, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, MITTE_Y)
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)
@@ -315,7 +315,7 @@ class TestKonfiguration:
         assert np.allclose(k2.symmetrie[0].punkt_mm, [0, BREITE / 2, 0])
 
     def test_ohne_symmetrie_steht_nichts_in_der_datei(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", _lies(ordner, None))
         assert "symmetrie" not in yaml.safe_load(Path(ziel).read_text(encoding="utf-8"))
@@ -323,7 +323,7 @@ class TestKonfiguration:
 
 class TestAufbau:
     def _aufbau(self, ordner, symmetrie, **kw):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
 
         return baue_aufgabe(_lies(ordner, symmetrie, **kw))
 
@@ -391,8 +391,8 @@ def _kragarm(**felder):
 
 class TestInDerKette:
     def test_die_symmetriestufe_steht_vorn(self):
-        from strukturoptimierer.core.problem import Symmetrieebene
-        from strukturoptimierer.optimize.lauf import baue_entwurfskette
+        from voxwerk.core.problem import Symmetrieebene
+        from voxwerk.optimize.lauf import baue_entwurfskette
 
         a = _kragarm(symmetrie=(Symmetrieebene(name="m", achse=1, lage_mm=4.0),))
         kette = baue_entwurfskette(a)
@@ -400,22 +400,22 @@ class TestInDerKette:
         assert len(kette.stufen) == len(baue_entwurfskette(replace(a, symmetrie=())).stufen) + 1
 
     def test_ohne_symmetrie_aendert_sich_die_kette_nicht(self):
-        from strukturoptimierer.optimize.lauf import baue_entwurfskette
+        from voxwerk.optimize.lauf import baue_entwurfskette
 
         assert not any(isinstance(s, Symmetriestufe) for s in baue_entwurfskette(_kragarm()).stufen)
 
     def test_das_volumen_bleibt_die_vorletzte_stufe(self):
-        from strukturoptimierer.core.problem import Symmetrieebene
-        from strukturoptimierer.optimize.funktionale import stufe_volumen
-        from strukturoptimierer.optimize.lauf import baue_entwurfskette
+        from voxwerk.core.problem import Symmetrieebene
+        from voxwerk.optimize.funktionale import stufe_volumen
+        from voxwerk.optimize.lauf import baue_entwurfskette
 
         a = _kragarm(symmetrie=(Symmetrieebene(name="m", achse=1, lage_mm=4.0),))
         kette = baue_entwurfskette(a)
         assert stufe_volumen(kette) == len(kette.stufen) - 2
 
     def test_zwei_ebenen_zwei_stufen(self):
-        from strukturoptimierer.core.problem import Symmetrieebene
-        from strukturoptimierer.optimize.lauf import baue_entwurfskette
+        from voxwerk.core.problem import Symmetrieebene
+        from voxwerk.optimize.lauf import baue_entwurfskette
 
         a = _kragarm(
             symmetrie=(
@@ -429,7 +429,7 @@ class TestInDerKette:
 
 class TestAufgabe:
     def test_zwei_ebenen_derselben_achse_werden_abgewiesen(self):
-        from strukturoptimierer.core.problem import Symmetrieebene
+        from voxwerk.core.problem import Symmetrieebene
 
         with pytest.raises(ValueError, match="Achse"):
             _kragarm(
@@ -441,7 +441,7 @@ class TestAufgabe:
 
     @pytest.mark.parametrize("achse, lage", [(3, 1.0), (-1, 1.0), (0, float("nan"))])
     def test_unbrauchbare_ebenen_werden_abgewiesen(self, achse, lage):
-        from strukturoptimierer.core.problem import Symmetrieebene
+        from voxwerk.core.problem import Symmetrieebene
 
         with pytest.raises(ValueError, match="Symmetrie"):
             _kragarm(symmetrie=(Symmetrieebene(name="a", achse=achse, lage_mm=lage),))
@@ -449,9 +449,9 @@ class TestAufgabe:
 
 class TestImLauf:
     def test_der_lauf_liefert_ein_symmetrisches_bauteil_auch_bei_unsymmetrischer_last(self):
-        from strukturoptimierer.core.problem import Symmetrieebene
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
+        from voxwerk.core.problem import Symmetrieebene
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         a = _kragarm()  # Last unten rechts, also nicht symmetrisch in y
         a = replace(a, symmetrie=(Symmetrieebene(name="m", achse=1, lage_mm=4.0),))
@@ -475,25 +475,25 @@ class TestSenkrechtZurDruckrichtung:
         if haken is not None:
             daten["druck"].update(bruecke_aktiv=haken, support_aktiv=haken)
         (ordner / "z.yaml").write_text(yaml.safe_dump(daten), encoding="utf-8")
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         return lies_konfiguration(ordner / "z.yaml")
 
     def test_mit_ueberhangfilter_wird_es_abgewiesen(self, ordner):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
 
         with pytest.raises(ValueError, match="Druckrichtung"):
             baue_aufgabe(self._konfig(ordner, None))  # ohne Haken: Filter an
 
     def test_ohne_ueberhangfilter_ist_es_erlaubt(self, ordner):
-        from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
 
         aufgabe = baue_aufgabe(self._konfig(ordner, False)).aufgabe
         assert aufgabe.symmetrie[0].achse == 2
 
     def test_lastschutz_ist_symmetrisch(self):
-        from strukturoptimierer.core.problem import Symmetrieebene
-        from strukturoptimierer.optimize.lauf import lastschutz_der_aufgabe
+        from voxwerk.core.problem import Symmetrieebene
+        from voxwerk.optimize.lauf import lastschutz_der_aufgabe
 
         a = _kragarm(symmetrie=(Symmetrieebene(name="m", achse=1, lage_mm=4.0),))
         schutz = np.zeros(a.gitter.nel, bool)

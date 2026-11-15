@@ -32,16 +32,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core.problem import Gitter, Zonen
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-from strukturoptimierer.material import (
+from voxwerk.core.problem import Gitter, Zonen
+from voxwerk.fem.operator import FEOperator, simp_skalierung
+from voxwerk.material import (
     Festigkeiten,
     OrthotropeKennwerte,
     Werkstoffprofil,
     steifigkeit,
 )
-from strukturoptimierer.strength.bedingung import Festigkeitsbedingung
-from strukturoptimierer.strength.sensitivitaet import (
+from voxwerk.strength.bedingung import Festigkeitsbedingung
+from voxwerk.strength.sensitivitaet import (
     SPANNUNGSEXPONENT,
     festigkeit_und_ableitung,
 )

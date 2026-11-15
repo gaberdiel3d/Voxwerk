@@ -2,7 +2,7 @@
 
 Der Nutzer gab Name und Logo vor (`logo/`). Sichtbar wird der Name im Fenstertitel, im Dateityp der
 `.sopt` und in den Berichten; das Logo ist Fenstersymbol und Symbol der `.sopt`-Dateien im Explorer.
-**Nicht umbenannt:** das Python-Paket und der Befehl `strukturoptimierer` sowie der interne
+**Nicht umbenannt:** das Python-Paket und der Befehl `voxwerk` sowie der interne
 Schlüssel der gespeicherten Einstellungen (sonst gingen "zuletzt geöffnet" und Fenstergröße
 verloren).
 """
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from strukturoptimierer import dateizuordnung as dz
-from strukturoptimierer import ressourcen
+from voxwerk import dateizuordnung as dz
+from voxwerk import ressourcen
 
 
 class TestRessourcen:
@@ -63,7 +63,7 @@ class TestFenster:
         pytest.importorskip("pyvistaqt")
         from PySide6.QtWidgets import QApplication
 
-        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+        from voxwerk.ui.qt.fenster import Hauptfenster
 
         app = QApplication.instance() or QApplication([])
         f = Hauptfenster()
@@ -87,14 +87,14 @@ class TestBerichte:
     def test_der_berichtstitel_nennt_das_programm(self) -> None:
         import inspect
 
-        from strukturoptimierer.report.bericht import baue_bericht
+        from voxwerk.report.bericht import baue_bericht
 
         assert inspect.signature(baue_bericht).parameters["titel"].default.startswith("Voxwerk")
 
     def test_die_gegenprobe_nennt_das_programm(self) -> None:
         import inspect
 
-        from strukturoptimierer.validation import calculix
+        from voxwerk.validation import calculix
 
         assert "Voxwerk" in inspect.getsource(calculix)
 
@@ -105,7 +105,7 @@ class TestLogoImBericht:
 
     @staticmethod
     def _html() -> str:
-        from strukturoptimierer.report.bericht import Bericht, als_html
+        from voxwerk.report.bericht import Bericht, als_html
 
         return als_html(Bericht(titel="Probe"))
 
@@ -135,7 +135,7 @@ class TestLogoImBericht:
         assert "<h1>Probe</h1>" in html
 
     def test_ein_gespeicherter_bericht_traegt_das_logo(self, tmp_path: Path) -> None:
-        from strukturoptimierer.report.bericht import Bericht, schreibe_bericht
+        from voxwerk.report.bericht import Bericht, schreibe_bericht
 
         datei = schreibe_bericht(tmp_path / "bericht.html", Bericht(titel="Probe"))
         assert "data:image/png;base64," in datei.read_text(encoding="utf-8")

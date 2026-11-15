@@ -14,13 +14,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.fem.operator import (
+from voxwerk.core import Gitter
+from voxwerk.fem.operator import (
     FEOperator,
     nachgiebigkeit_und_ableitung,
     simp_skalierung,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
 
 LAENGE, BREITE, HOEHE = 60.0, 10.0, 10.0
 E_MODUL, NU, KRAFT = 3500.0, 0.3, 100.0
@@ -245,7 +245,7 @@ def test_simp_und_ableitung_passen_zusammen() -> None:
 
 
 def _ccx_grund() -> str | None:
-    from strukturoptimierer.validation import ccx_benutzbar
+    from voxwerk.validation import ccx_benutzbar
 
     return ccx_benutzbar()
 
@@ -274,7 +274,7 @@ def test_vergleich_mit_calculix(kennwerte: OrthotropeKennwerte) -> None:
     Knotenreihenfolge, Materialgesetz, Randbedingungen und Lasteinleitung
     stimmen mit einem Programm ueberein, das seit 1998 im Einsatz ist.
     """
-    from strukturoptimierer.validation import loese_mit_calculix
+    from voxwerk.validation import loese_mit_calculix
 
     gitter = Gitter(8, 3, 3, h_mm=2.0)
     knoten = gitter.knotenkoordinaten()
@@ -298,7 +298,7 @@ def test_vergleich_mit_calculix(kennwerte: OrthotropeKennwerte) -> None:
 @ohne_ccx
 def test_calculix_laeuft_in_einem_pfad_mit_leerzeichen(tmp_path) -> None:
     """Konzept, "Typische Fehler": "Pfade mit Leerzeichen oder Umlauten"."""
-    from strukturoptimierer.validation import loese_mit_calculix
+    from voxwerk.validation import loese_mit_calculix
 
     ordner = tmp_path / "Ordner mit Leerzeichen und Umlaut ae oe ue"
     ordner.mkdir()

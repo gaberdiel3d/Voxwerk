@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from strukturoptimierer.config.bibliothek import (
+from voxwerk.config.bibliothek import (
     ART_MASCHINE,
     ART_OPTIMIERUNG,
     Optimierungsvorgaben,
@@ -29,7 +29,7 @@ from strukturoptimierer.config.bibliothek import (
     vergleiche_maschine,
     vergleiche_optimierung,
 )
-from strukturoptimierer.core import DruckerVorgaben
+from voxwerk.core import DruckerVorgaben
 
 
 @pytest.fixture(autouse=True)

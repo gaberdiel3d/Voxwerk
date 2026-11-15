@@ -35,8 +35,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from strukturoptimierer.core.problem import Aufgabe
-from strukturoptimierer.design.stufen import radius_aus_mindestdurchmesser
+from voxwerk.core.problem import Aufgabe
+from voxwerk.design.stufen import radius_aus_mindestdurchmesser
 
 # Befund "Konvergenz: wann ein Lauf noch pendelt", 05.10.2026.
 FILTERGRENZE = 0.17

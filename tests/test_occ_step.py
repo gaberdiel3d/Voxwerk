@@ -34,9 +34,9 @@ trimesh = pytest.importorskip("trimesh")
 
 from hilfen import schreibe_step_quader, schreibe_step_zylinder  # noqa: E402
 
-from strukturoptimierer.geometry_in.laden import lade_geometrie  # noqa: E402
-from strukturoptimierer.validation import occ_step  # noqa: E402
-from strukturoptimierer.validation.occ_step import lies_occ_step  # noqa: E402
+from voxwerk.geometry_in.laden import lade_geometrie  # noqa: E402
+from voxwerk.validation import occ_step  # noqa: E402
+from voxwerk.validation.occ_step import lies_occ_step  # noqa: E402
 
 WURZEL = Path(__file__).resolve().parents[1]
 TEIL = WURZEL / "examples" / "Test 1.step"
@@ -227,7 +227,7 @@ def test_laedt_ohne_gmsh(monkeypatch):
         raise AssertionError("Beim STEP-Einlesen wurde ein Fremdprogramm gestartet.")
 
     monkeypatch.setitem(sys.modules, "gmsh", None)
-    monkeypatch.setitem(sys.modules, "strukturoptimierer.validation.gmsh", None)
+    monkeypatch.setitem(sys.modules, "voxwerk.validation.gmsh", None)
     monkeypatch.setattr(subprocess, "run", verboten)
     monkeypatch.setattr(subprocess, "Popen", verboten)
     g = lade_geometrie(TEIL, netzfeinheit_mm=1.0)

@@ -15,14 +15,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.fem.hexaeder import (
+from voxwerk.fem.hexaeder import (
     GAUSS_PUNKTE,
     LOKALE_KNOTEN,
     b_matrizen,
     elementsteifigkeit,
     knotenkoordinaten,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=3300.0, nu12=0.36, nu13=0.36, G13_MPa=1250.0)
 C_ORTHO = steifigkeit(PLA)

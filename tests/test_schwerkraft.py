@@ -16,10 +16,10 @@ import pytest
 import trimesh
 import yaml
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
-from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.validation.am_netz import randbedingungen_am_netz
+from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
 LAENGE, BREITE, HOEHE = 60.0, 20.0, 10.0
 VOXEL = 1.5
@@ -134,7 +134,7 @@ class TestDieEingabe:
             _lies(ordner, {"lastfall": 2, "richtung": [0, 0, -1]})
 
     def test_sie_wird_geschrieben_und_wieder_gelesen(self, ordner, tmp_path):
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         k = _lies(ordner, {"lastfall": 1, "richtung": [0, 0, -1]})
         ziel = schreibe_konfiguration(tmp_path / "aus.yaml", k)

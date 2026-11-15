@@ -16,11 +16,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter, Lastfall, Zonen
-from strukturoptimierer.design import Dichtefilter, Entwurfskette, HeavisideProjektion, Zonenmaske
-from strukturoptimierer.fem.operator import FEOperator
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
-from strukturoptimierer.optimize import (
+from voxwerk.core import Gitter, Lastfall, Zonen
+from voxwerk.design import Dichtefilter, Entwurfskette, HeavisideProjektion, Zonenmaske
+from voxwerk.fem.operator import FEOperator
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.optimize import (
     Funktionale,
     Iterationswerte,
     MmaOptimierer,
@@ -413,14 +413,14 @@ class TestLastknotenVorDemLauf:
         )
 
     def test_knoten_ohne_tragendes_element_wird_erkannt(self):
-        from strukturoptimierer.optimize.lauf import lastknoten_ohne_tragendes_material
+        from voxwerk.optimize.lauf import lastknoten_ohne_tragendes_material
 
         aufgabe = self._aufgabe(np.array([0.004975, 1.0]))
         betroffen = lastknoten_ohne_tragendes_material(aufgabe, aufgabe.kette)
         assert betroffen == {1: [0]}
 
     def test_ein_tragendes_nachbarelement_genuegt(self):
-        from strukturoptimierer.optimize.lauf import lastknoten_ohne_tragendes_material
+        from voxwerk.optimize.lauf import lastknoten_ohne_tragendes_material
 
         aufgabe = self._aufgabe(np.ones(2))
         assert lastknoten_ohne_tragendes_material(aufgabe, aufgabe.kette) == {}
@@ -428,7 +428,7 @@ class TestLastknotenVorDemLauf:
     def test_warnungen_in_der_reihenfolge_aufgabe_vorab_ergebnis(self):
         from types import SimpleNamespace
 
-        from strukturoptimierer.optimize.lauf import Laufergebnis
+        from voxwerk.optimize.lauf import Laufergebnis
 
         lauf = Laufergebnis(
             aufgabe=SimpleNamespace(warnungen=["Aufgabe"]),
@@ -444,7 +444,7 @@ class TestLastknotenVorDemLauf:
         """Ohne FE-Rechnung: Kette, Funktionale und Schleife sind ersetzt."""
         from types import SimpleNamespace
 
-        from strukturoptimierer.optimize import lauf as lauf_modul
+        from voxwerk.optimize import lauf as lauf_modul
 
         kette = object()
         monkeypatch.setattr(lauf_modul, "baue_entwurfskette", lambda _a, beta_start: kette)

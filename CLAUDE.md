@@ -60,5 +60,5 @@ Ergebnis in `docs/arbeitsstand.md` steht. Der nächste Punkt beginnt danach.
 - Tests: python -m pytest
 
 ## Ordner
-src/strukturoptimierer/{config,core,geometry_in,material,fem,design,optimize,manufacturing,strength,
+src/voxwerk/{config,core,geometry_in,material,fem,design,optimize,manufacturing,strength,
 postprocess,validation,report,gui}, tests/, examples/, docs/

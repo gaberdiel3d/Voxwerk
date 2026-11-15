@@ -31,20 +31,20 @@ def main() -> int:
     )
     from gmsh_adapter import lies_msh_tetraeder, vernetze_tetraeder
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.strength.auswertung import NACHBARLAGEN
-    from strukturoptimierer.strength.versagen import auslastung
-    from strukturoptimierer.validation import am_netz as an
-    from strukturoptimierer.validation.festigkeit_netz import (
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.material import steifigkeit
+    from voxwerk.strength.auswertung import NACHBARLAGEN
+    from voxwerk.strength.versagen import auslastung
+    from voxwerk.validation import am_netz as an
+    from voxwerk.validation.festigkeit_netz import (
         glaette_im_radius,
         tetmittelpunkte,
         tetspannungen,
         tetvolumen,
     )
-    from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
-    from strukturoptimierer.validation.tetraeder_fe import baue_basis, steifigkeitsmatrix
+    from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
+    from voxwerk.validation.tetraeder_fe import baue_basis, steifigkeitsmatrix
 
     stl = Path(sys.argv[1])
     min_kante = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0

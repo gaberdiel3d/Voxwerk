@@ -2,7 +2,7 @@
 
 Aufruf (aus dem Projektordner): ``python scripts/logo_erzeugen.py``
 
-Schreibt nach `src/strukturoptimierer/ressourcen/`:
+Schreibt nach `src/voxwerk/ressourcen/`:
 
 * `voxwerk_logo.png`: das Logo, 1024 x 1024 (Fenstersymbol, Anzeige im Programm);
 * `voxwerk_logo_96.png`: das Logo, 96 x 96 (eingebettet in Berichte und Prüfansicht, rund 3 KB);
@@ -23,7 +23,7 @@ from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parents[1]
 QUELLE = WURZEL / "logo" / "voxwerk_logo_programm_1024.png"
-ZIEL = WURZEL / "src" / "strukturoptimierer" / "ressourcen"
+ZIEL = WURZEL / "src" / "voxwerk" / "ressourcen"
 GROESSEN = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
 
 

@@ -25,9 +25,9 @@ import numpy as np
 import pytest
 from test_festigkeitspruefung import PLA_FEST, zugblock
 
-from strukturoptimierer.strength import pruefe_festigkeit, schleifenauslastung
-from strukturoptimierer.strength.geglaettet import EPS_ANTEIL
-from strukturoptimierer.strength.spannung import SPANNUNGSEXPONENT
+from voxwerk.strength import pruefe_festigkeit, schleifenauslastung
+from voxwerk.strength.geglaettet import EPS_ANTEIL
+from voxwerk.strength.spannung import SPANNUNGSEXPONENT
 
 NEL = 2 * 2 * 7
 SIGMA0 = 5.0

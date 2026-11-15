@@ -49,10 +49,10 @@ def _deutsche_reste(seite: str) -> list[str]:
 def main() -> int:
     from PySide6 import QtWidgets
 
-    from strukturoptimierer.report.bericht import als_html
-    from strukturoptimierer.ui.pruefansicht import pruefansicht
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
-    from strukturoptimierer.ui.sprache import KATALOG
+    from voxwerk.report.bericht import als_html
+    from voxwerk.ui.pruefansicht import pruefansicht
+    from voxwerk.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.sprache import KATALOG
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     fenster = Hauptfenster()

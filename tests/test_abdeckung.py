@@ -10,9 +10,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core.problem import Gitter, Zonen
-from strukturoptimierer.geometry_in.auswahl import Ebene
-from strukturoptimierer.postprocess.abdeckung import (
+from voxwerk.core.problem import Gitter, Zonen
+from voxwerk.geometry_in.auswahl import Ebene
+from voxwerk.postprocess.abdeckung import (
     Abdeckung,
     abdeckung_der_auswahlen,
     warnungen_zur_abdeckung,

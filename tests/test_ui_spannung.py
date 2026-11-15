@@ -24,7 +24,7 @@ def anwendung():
 def fenster(anwendung, tmp_path: Path):
     from PySide6.QtCore import QSettings
 
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     f._einstellungen = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)
@@ -78,7 +78,7 @@ def test_ein_lauf_ohne_datei_nimmt_die_eintraege_des_vorigen_weg(fenster, tmp_pa
 def test_die_wahl_ruft_die_zeichnung_mit_der_richtigen_seite(fenster, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from strukturoptimierer.ui.qt import fenster as modul
+    from voxwerk.ui.qt import fenster as modul
 
     aufrufe: list[str] = []
     netze: list[object] = []
@@ -101,7 +101,7 @@ def test_die_wahl_ruft_die_zeichnung_mit_der_richtigen_seite(fenster, tmp_path, 
 def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from strukturoptimierer.ui.qt import fenster as modul
+    from voxwerk.ui.qt import fenster as modul
 
     monkeypatch.setattr(
         modul,
@@ -128,7 +128,7 @@ def test_die_netzdatei_liegt_neben_dem_spannungsbild_und_die_skala_nennt_die_que
 ):
     from types import SimpleNamespace
 
-    from strukturoptimierer.ui.qt import fenster as modul
+    from voxwerk.ui.qt import fenster as modul
 
     gesehen: list[object] = []
 
@@ -148,7 +148,7 @@ def test_die_netzdatei_liegt_neben_dem_spannungsbild_und_die_skala_nennt_die_que
 def test_ohne_netzwerte_nennt_die_skala_das_voxelmodell(fenster, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from strukturoptimierer.ui.qt import fenster as modul
+    from voxwerk.ui.qt import fenster as modul
 
     monkeypatch.setattr(
         modul,
@@ -169,7 +169,7 @@ def test_ohne_netzwerte_nennt_die_skala_das_voxelmodell(fenster, tmp_path, monke
 def test_liegt_die_skala_unter_der_spitze_steht_die_spitze_im_titel(fenster, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from strukturoptimierer.ui.qt import fenster as modul
+    from voxwerk.ui.qt import fenster as modul
 
     monkeypatch.setattr(
         modul,
@@ -191,7 +191,7 @@ def test_liegt_die_skala_unter_der_spitze_steht_die_spitze_im_titel(fenster, tmp
 def test_ohne_spitze_ueber_der_skala_steht_nichts_im_titel(fenster, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from strukturoptimierer.ui.qt import fenster as modul
+    from voxwerk.ui.qt import fenster as modul
 
     monkeypatch.setattr(
         modul,

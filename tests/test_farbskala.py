@@ -11,7 +11,7 @@ import pytest
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
 pytest.importorskip("matplotlib")
 
-from strukturoptimierer.ui.qt.farbskala import (  # noqa: E402
+from voxwerk.ui.qt.farbskala import (  # noqa: E402
     BREITE_PX,
     Farbskala,
     beschriftung,

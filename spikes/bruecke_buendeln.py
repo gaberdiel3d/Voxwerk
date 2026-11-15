@@ -71,8 +71,8 @@ from typing import Any
 
 import numpy as np
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.manufacturing.ueberhang import (
+from voxwerk.core import Gitter, Zonen
+from voxwerk.manufacturing.ueberhang import (
     Durchlauf,
     Ueberhangfilter,
     _hoch,
@@ -730,8 +730,8 @@ def drucke_gradiententest(zeilen: list[dict[str, Any]]) -> None:
 def echter_zustand(konfig: Path, checkpoint: Path) -> tuple[Ueberhangfilter, np.ndarray, int]:
     import iteration_profil as ip
 
-    from strukturoptimierer.optimize.lauf import baue_entwurfskette
-    from strukturoptimierer.optimize.schleife import Konstanten, lies_checkpoint
+    from voxwerk.optimize.lauf import baue_entwurfskette
+    from voxwerk.optimize.schleife import Konstanten, lies_checkpoint
 
     aufgabe, kennung = ip.baue(konfig)
     stand = lies_checkpoint(checkpoint)

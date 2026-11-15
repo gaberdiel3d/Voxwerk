@@ -16,7 +16,7 @@ pytest.importorskip("trimesh", reason="trimesh ist nicht installiert")
 qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
 pytest.importorskip("pyvistaqt", reason="pyvistaqt ist nicht installiert")
 
-from strukturoptimierer.config.lesen import lies_konfiguration  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration  # noqa: E402
 
 WURZEL = Path(__file__).resolve().parents[1]
 BEISPIEL = WURZEL / "examples" / "test1_kragarm.yaml"
@@ -30,7 +30,7 @@ def anwendung():
 
 @pytest.fixture
 def fenster(anwendung):
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     yield f
@@ -110,8 +110,8 @@ class TestInDerPruefansicht:
     def _bericht(self, mindestdicke_aktiv, wert):
         from test_ui_pruefansicht import aufgabe
 
-        from strukturoptimierer.core import DruckerVorgaben
-        from strukturoptimierer.ui.pruefansicht import pruefansicht
+        from voxwerk.core import DruckerVorgaben
+        from voxwerk.ui.pruefansicht import pruefansicht
 
         a = aufgabe()
         d = DruckerVorgaben(

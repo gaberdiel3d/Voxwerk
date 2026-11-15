@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.ui.flaechen import (
+from voxwerk.ui.flaechen import (
     finde_ebene,
     finde_zylinder,
     naechstes_dreieck,

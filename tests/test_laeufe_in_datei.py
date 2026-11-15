@@ -24,7 +24,7 @@ from test_projektdatei import _packe
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.config import projektdatei as pd  # noqa: E402
+from voxwerk.config import projektdatei as pd  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

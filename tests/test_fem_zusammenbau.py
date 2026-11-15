@@ -11,12 +11,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.fem.hexaeder import elementsteifigkeit
-from strukturoptimierer.fem.operator import FEOperator
-from strukturoptimierer.fem.zusammenbau import Zusammenbauer, nichtnullmuster
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
-from strukturoptimierer.pymoto_laden import lade
+from voxwerk.core import Gitter
+from voxwerk.fem.hexaeder import elementsteifigkeit
+from voxwerk.fem.operator import FEOperator
+from voxwerk.fem.zusammenbau import Zusammenbauer, nichtnullmuster
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.pymoto_laden import lade
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=3300.0, nu12=0.36, nu13=0.36, G13_MPa=1250.0)
 ISOTROP = OrthotropeKennwerte(E1_MPa=1.0, E3_MPa=1.0, nu12=0.3, nu13=0.3, G13_MPa=1.0 / 2.6)

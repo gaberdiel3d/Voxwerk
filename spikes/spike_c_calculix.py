@@ -55,7 +55,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from _hilfen import lies_dat_block, rufe_ccx  # noqa: E402
 
-from strukturoptimierer.material import (  # noqa: E402
+from voxwerk.material import (  # noqa: E402
     OrthotropeKennwerte,
     engineering_constants,
     modul_in_richtung,

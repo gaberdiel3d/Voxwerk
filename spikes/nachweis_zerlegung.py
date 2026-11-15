@@ -111,8 +111,8 @@ class Messung:
 
 
 def _lade_lauf(lauf: Path) -> tuple[Any, Any]:
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.projekt import _lies
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.projekt import _lies
 
     konfiguration = _lies(lauf / "konfig.yaml")
     return konfiguration, baue_aufgabe(konfiguration, bettflaeche=None)
@@ -169,13 +169,13 @@ def _auswertung(
     konfiguration: Any, aufbau: Any, basis: Any, u: np.ndarray, messung: Messung
 ) -> dict[str, Any]:
     """Spannung, Auslastung, Glaettung und Ausnahmezone wie `nachweis_am_netz`."""
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.strength.versagen import auslastung
-    from strukturoptimierer.validation.am_netz import (
+    from voxwerk.material import steifigkeit
+    from voxwerk.strength.versagen import auslastung
+    from voxwerk.validation.am_netz import (
         _ausgenommen_um_auswahl,
         ausnahmezone_mm,
     )
-    from strukturoptimierer.validation.festigkeit_netz import (
+    from voxwerk.validation.festigkeit_netz import (
         glaette_im_radius,
         tetmittelpunkte,
         tetspannungen,
@@ -208,19 +208,19 @@ def _auswertung(
 def zerlege(args: argparse.Namespace) -> None:
     import scipy.sparse as sp
 
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-    from strukturoptimierer.report.ausgabe import lies_dichtefeld, schreibe_stl
-    from strukturoptimierer.validation.am_netz import (
+    from voxwerk.material import steifigkeit
+    from voxwerk.postprocess.fertigstellen import fertiges_netz
+    from voxwerk.report.ausgabe import lies_dichtefeld, schreibe_stl
+    from voxwerk.validation.am_netz import (
         ORDNUNG,
         RAND_TOLERANZ_MM,
         _lies_haut,
         nachweisnetzgroesse,
         randbedingungen_am_netz,
     )
-    from strukturoptimierer.validation.ftetwild import vernetze_tetraeder_ftetwild
-    from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
-    from strukturoptimierer.validation.tetraeder_fe import (
+    from voxwerk.validation.ftetwild import vernetze_tetraeder_ftetwild
+    from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
+    from voxwerk.validation.tetraeder_fe import (
         baue_basis,
         loese_tetraeder,
         steifigkeitsmatrix,
@@ -271,7 +271,7 @@ def zerlege(args: argparse.Namespace) -> None:
         if args.faeden is None:
             k = steifigkeitsmatrix(basis, c)
         else:
-            from strukturoptimierer.validation.tetraeder_fe import steifigkeitsform
+            from voxwerk.validation.tetraeder_fe import steifigkeitsform
 
             form = steifigkeitsform(c)
             form.nthreads = args.faeden
@@ -342,8 +342,8 @@ def zerlege(args: argparse.Namespace) -> None:
 def loeser(args: argparse.Namespace) -> None:
     import scipy.sparse as sp
 
-    from strukturoptimierer.validation.am_netz import ORDNUNG
-    from strukturoptimierer.validation.tetraeder_fe import baue_basis
+    from voxwerk.validation.am_netz import ORDNUNG
+    from voxwerk.validation.tetraeder_fe import baue_basis
 
     messung = Messung()
     with messung.phase("laden"):
@@ -393,8 +393,8 @@ def zusammenbau(args: argparse.Namespace) -> None:
     """
     from skfem import Basis, ElementTetP2, ElementVector, MeshTet
 
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.validation.tetraeder_fe import steifigkeitsform
+    from voxwerk.material import steifigkeit
+    from voxwerk.validation.tetraeder_fe import steifigkeitsform
 
     modell = np.load(args.ordner / f"{args.name}_modell.npz")
     frei, kraft = modell["frei"], modell["kraft"]

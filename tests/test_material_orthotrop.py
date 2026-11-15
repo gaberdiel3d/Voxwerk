@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.material.orthotrop import (
+from voxwerk.material.orthotrop import (
     OrthotropeKennwerte,
     modul_in_richtung,
     nachgiebigkeit,

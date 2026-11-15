@@ -19,7 +19,7 @@ import pytest
 trimesh = pytest.importorskip("trimesh")
 shapely = pytest.importorskip("shapely")
 
-from strukturoptimierer.manufacturing.mindestdurchmesser import (  # noqa: E402
+from voxwerk.manufacturing.mindestdurchmesser import (  # noqa: E402
     Schichtmessung,
     finde_duenne_stellen,
     miss_am_netz,

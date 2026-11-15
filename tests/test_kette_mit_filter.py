@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 from hilfen import alte_mindestdicke_regel, gesaettigter_rest
 
-from strukturoptimierer.core import (
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -28,22 +28,22 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.design import (
+from voxwerk.design import (
     Dichtefilter,
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
 )
-from strukturoptimierer.manufacturing import Ueberhangfilter
-from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.optimize import Konstanten
-from strukturoptimierer.optimize.funktionale import stufe_volumen
-from strukturoptimierer.optimize.lauf import (
+from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.optimize import Konstanten
+from voxwerk.optimize.funktionale import stufe_volumen
+from voxwerk.optimize.lauf import (
     baue_entwurfskette,
     baue_funktionale,
     fuehre_lauf_aus,
 )
-from strukturoptimierer.strength import schleifenauslastung
+from voxwerk.strength import schleifenauslastung
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)

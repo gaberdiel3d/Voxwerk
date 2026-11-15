@@ -48,10 +48,10 @@ def _sha256(pfad: Path) -> str:
 
 def _messpunkte(mitschrift: dict[str, Any]) -> None:
     """Umhuellt die Modulattribute, die `nachweis_am_netz` beim Aufruf nachschlaegt."""
-    import strukturoptimierer.validation.am_netz as am_netz
-    import strukturoptimierer.validation.festigkeit_netz as festigkeit_netz
-    import strukturoptimierer.validation.ftetwild as ftetwild
-    import strukturoptimierer.validation.tetraeder_fe as tetraeder_fe
+    import voxwerk.validation.am_netz as am_netz
+    import voxwerk.validation.festigkeit_netz as festigkeit_netz
+    import voxwerk.validation.ftetwild as ftetwild
+    import voxwerk.validation.tetraeder_fe as tetraeder_fe
 
     echt_glaette = festigkeit_netz.glaette_im_radius
     echt_aus = am_netz._ausgenommen_um_auswahl
@@ -98,11 +98,11 @@ def main() -> int:
     parser.add_argument("--protokoll", type=Path, required=True)
     args = parser.parse_args()
 
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-    from strukturoptimierer.projekt import _lies
-    from strukturoptimierer.report.ausgabe import lies_dichtefeld, schreibe_stl
-    from strukturoptimierer.validation.am_netz import nachweis_am_netz
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.postprocess.fertigstellen import fertiges_netz
+    from voxwerk.projekt import _lies
+    from voxwerk.report.ausgabe import lies_dichtefeld, schreibe_stl
+    from voxwerk.validation.am_netz import nachweis_am_netz
 
     dichtefeld = args.ergebnis / "dichtefeld.npz"
     lauf_stl = args.ergebnis / "ergebnis.stl"

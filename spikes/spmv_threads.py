@@ -18,10 +18,10 @@ from pathlib import Path
 import numpy as np
 import scipy.sparse as sp
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.fem.operator import simp_skalierung
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.optimize.lauf import baue_funktionale
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.fem.operator import simp_skalierung
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.optimize.lauf import baue_funktionale
 
 
 def main() -> None:

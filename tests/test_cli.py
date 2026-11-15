@@ -33,14 +33,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
 
 trimesh = pytest.importorskip("trimesh")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.cli import haupt  # noqa: E402
-from strukturoptimierer.urteil import RUECKGABE_PROGRAMMFEHLER  # noqa: E402
+from voxwerk.cli import haupt  # noqa: E402
+from voxwerk.urteil import RUECKGABE_PROGRAMMFEHLER  # noqa: E402
 
 # Ein flacher Quader: 24 x 12 x 6 mm, Voxelkante 2 mm. Das Gitter ist dann
 # nicht 12 x 6 x 3, sondern 14 x 8 x 5: `pruefe_bettflaeche` legt ringsum eine
@@ -180,7 +180,7 @@ class TestRechne:
         """
         import json
 
-        from strukturoptimierer.urteil import RUECKGABE_PROGRAMMFEHLER
+        from voxwerk.urteil import RUECKGABE_PROGRAMMFEHLER
 
         code, ziel = gerechnet
         assert code != RUECKGABE_PROGRAMMFEHLER
@@ -297,7 +297,7 @@ class TestRechne:
         # nachgezogen werden. Geprueft wird deshalb, dass der Hinweis
         # **ueberhaupt** erscheint, und zwar der aus `projekt.py` -- denselben
         # Satz zitiert auch das README, siehe `tests/test_dokumente.py`.
-        from strukturoptimierer.projekt import FEHLT_NOCH
+        from voxwerk.projekt import FEHLT_NOCH
 
         assert FEHLT_NOCH in ausgabe, ausgabe
 
@@ -331,7 +331,7 @@ class TestRechne:
         assert (tmp_path / "aus" / "bericht.html").is_file()
 
     def test_das_dichtefeld_laesst_sich_wieder_lesen(self, gerechnet):
-        from strukturoptimierer.report.ausgabe import lies_dichtefeld
+        from voxwerk.report.ausgabe import lies_dichtefeld
 
         _code, ziel = gerechnet
         dichte, gitter = lies_dichtefeld(ziel / "dichtefeld.npz")
@@ -411,7 +411,7 @@ class TestAufruf:
         wurzel = Path(__file__).resolve().parents[1]
         umgebung["PYTHONPATH"] = str(wurzel / "src")
         fertig = subprocess.run(
-            [sys.executable, "-m", "strukturoptimierer", "prüfe", str(projekt / "lauf.yaml")],
+            [sys.executable, "-m", "voxwerk", "prüfe", str(projekt / "lauf.yaml")],
             capture_output=True,
             text=True,
             env=umgebung,
@@ -432,7 +432,7 @@ class TestFortsetze:
     """
 
     def dichte(self, ordner: Path):
-        from strukturoptimierer.report.ausgabe import lies_dichtefeld
+        from voxwerk.report.ausgabe import lies_dichtefeld
 
         return lies_dichtefeld(ordner / "dichtefeld.npz")[0]
 
@@ -462,7 +462,7 @@ class TestFortsetze:
     def test_der_verlauf_wird_fortgeschrieben_und_nicht_ueberschrieben(self, tmp_path):
         """Sonst waere der Verlauf der ersten Iterationen verloren -- und genau
         dafuer gibt es die Datei."""
-        from strukturoptimierer.report.ausgabe import lies_verlauf
+        from voxwerk.report.ausgabe import lies_verlauf
 
         projekt = _lege_projekt_an(tmp_path / "p")
         haupt(["rechne", str(projekt / "lauf.yaml"), "--iterationen", "4", "--still"])
@@ -645,7 +645,7 @@ class TestBeideSchreibweisenDesPruefbefehls:
         wurzel = Path(__file__).resolve().parents[1]
         umgebung["PYTHONPATH"] = str(wurzel / "src")
         fertig = subprocess.run(
-            [sys.executable, "-m", "strukturoptimierer", "pruefe", str(projekt / "lauf.yaml")],
+            [sys.executable, "-m", "voxwerk", "pruefe", str(projekt / "lauf.yaml")],
             capture_output=True,
             text=True,
             env=umgebung,

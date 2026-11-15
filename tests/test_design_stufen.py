@@ -15,8 +15,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.design import (
+from voxwerk.core import Gitter, Zonen
+from voxwerk.design import (
     WAND_FAKTOR,
     Dichtefilter,
     Entwurfskette,

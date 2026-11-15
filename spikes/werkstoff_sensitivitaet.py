@@ -22,12 +22,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.config import projektdatei as pdatei  # noqa: E402
-from strukturoptimierer.config.lesen import lies_konfiguration  # noqa: E402
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe  # noqa: E402
-from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte  # noqa: E402
-from strukturoptimierer.report.ausgabe import DICHTEFELD_NPZ, lies_dichtefeld  # noqa: E402
-from strukturoptimierer.strength.pruefung import pruefe_festigkeit  # noqa: E402
+from voxwerk.config import projektdatei as pdatei  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration  # noqa: E402
+from voxwerk.geometry_in.aufbau import baue_aufgabe  # noqa: E402
+from voxwerk.material import Festigkeiten, OrthotropeKennwerte  # noqa: E402
+from voxwerk.report.ausgabe import DICHTEFELD_NPZ, lies_dichtefeld  # noqa: E402
+from voxwerk.strength.pruefung import pruefe_festigkeit  # noqa: E402
 
 SCHRITT = 0.10
 """Relative Änderung eines Werts nach oben und unten."""

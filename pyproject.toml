@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "strukturoptimierer"
+name = "voxwerk"
 version = "0.0.0"
 description = "3D-Topologieoptimierung (SIMP) fuer FDM-Bauteile mit anisotropem Material"
 readme = "README.md"
@@ -27,7 +27,7 @@ dependencies = [
 # entfallen; Gmsh steht nur noch in `vergleich`, fuer die Spikes.
 
 [project.scripts]
-strukturoptimierer = "strukturoptimierer.cli:haupt"
+voxwerk = "voxwerk.cli:haupt"
 
 [project.optional-dependencies]
 export = [
@@ -118,7 +118,7 @@ where = ["src"]
 # Die Werkstoffprofile gehoeren ins Paket: Bis zum 24.10.2026 lagen sie
 # in `materials/` im Projektordner, und eine installierte Fassung haette
 # gar keine gehabt.
-strukturoptimierer = [
+voxwerk = [
     "py.typed",
     "materials/*.yaml",
     "ressourcen/*.png",
@@ -142,7 +142,7 @@ select = ["E", "F", "W", "I", "UP", "B", "NPY"]
 
 [tool.mypy]
 python_version = "3.12"
-packages = ["strukturoptimierer"]
+packages = ["voxwerk"]
 strict = true
 
 # **Einzeln genannt, nicht pauschal.** Ein globales

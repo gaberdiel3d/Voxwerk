@@ -13,8 +13,8 @@ import pytest
 import scipy.sparse as sp
 from test_mehrgitter import _loeser, _modell
 
-from strukturoptimierer.fem import mehrgitter as mg
-from strukturoptimierer.fem.parallel import (
+from voxwerk.fem import mehrgitter as mg
+from voxwerk.fem.parallel import (
     THREAD_SCHWELLE,
     ParallelCsr,
     parallelisiere,

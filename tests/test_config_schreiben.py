@@ -23,8 +23,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.lesen import lies_konfiguration, mitgelieferte_profile
-from strukturoptimierer.config.schreiben import als_yaml, schreibe_konfiguration
+from voxwerk.config.lesen import lies_konfiguration, mitgelieferte_profile
+from voxwerk.config.schreiben import als_yaml, schreibe_konfiguration
 
 WURZEL = Path(__file__).resolve().parents[1]
 BEISPIEL = WURZEL / "examples" / "test1_kragarm.yaml"

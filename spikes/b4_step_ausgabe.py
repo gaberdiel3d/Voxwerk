@@ -146,8 +146,8 @@ def main() -> int:
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_Reader
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
 
     konf = lies_konfiguration(args.konfig)
     system = baue_aufgabe(konf, bettflaeche=konf.richtung_wahl).system

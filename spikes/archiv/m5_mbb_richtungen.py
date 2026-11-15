@@ -60,17 +60,17 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from strukturoptimierer.core import Gitter, Lastfall, Zonen  # noqa: E402
-from strukturoptimierer.design import (  # noqa: E402
+from voxwerk.core import Gitter, Lastfall, Zonen  # noqa: E402
+from voxwerk.design import (  # noqa: E402
     Dichtefilter,
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
 )
-from strukturoptimierer.fem.operator import FEOperator  # noqa: E402
-from strukturoptimierer.manufacturing import Ueberhangfilter  # noqa: E402
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
-from strukturoptimierer.optimize import Funktionale, Konstanten, optimiere  # noqa: E402
+from voxwerk.fem.operator import FEOperator  # noqa: E402
+from voxwerk.manufacturing import Ueberhangfilter  # noqa: E402
+from voxwerk.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
+from voxwerk.optimize import Funktionale, Konstanten, optimiere  # noqa: E402
 
 ISOTROP = OrthotropeKennwerte(E1_MPa=1.0, E3_MPa=1.0, nu12=0.3, nu13=0.3, G13_MPa=1.0 / 2.6)
 

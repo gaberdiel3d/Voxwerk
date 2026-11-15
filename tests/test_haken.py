@@ -17,13 +17,13 @@ import yaml
 from test_config import KONFIGURATION, MATERIAL, schreibe
 from test_ui_pruefansicht import aufgabe as pruefaufgabe
 
-from strukturoptimierer.config import lies_konfiguration
-from strukturoptimierer.config.lesen import vorgabenwarnungen
-from strukturoptimierer.config.profile import druckerprofil_aus_daten
-from strukturoptimierer.config.schreiben import als_daten
-from strukturoptimierer.core import DruckerVorgaben
-from strukturoptimierer.manufacturing import Ueberhangfilter
-from strukturoptimierer.optimize.lauf import baue_entwurfskette as baue_kette
+from voxwerk.config import lies_konfiguration
+from voxwerk.config.lesen import vorgabenwarnungen
+from voxwerk.config.profile import druckerprofil_aus_daten
+from voxwerk.config.schreiben import als_daten
+from voxwerk.core import DruckerVorgaben
+from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.optimize.lauf import baue_entwurfskette as baue_kette
 
 
 def _drucker(**kw) -> DruckerVorgaben:
@@ -195,7 +195,7 @@ class TestFenster:
     def fenster(self):
         app = qt.QApplication.instance() or qt.QApplication([])
         assert app is not None
-        from strukturoptimierer.ui.qt.fenster import Hauptfenster
+        from voxwerk.ui.qt.fenster import Hauptfenster
 
         f = Hauptfenster()
         f.pfad = BEISPIEL

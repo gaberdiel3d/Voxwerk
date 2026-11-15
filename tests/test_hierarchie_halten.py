@@ -27,8 +27,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core.problem import Gitter
-from strukturoptimierer.fem.loeser import (
+from voxwerk.core.problem import Gitter
+from voxwerk.fem.loeser import (
     DECKEL_FAKTOR,
     DECKEL_UNTERGRENZE,
     HOECHSTALTER,
@@ -38,7 +38,7 @@ from strukturoptimierer.fem.loeser import (
     Vorkonditionierer,
     starrkoerpermoden,
 )
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
+from voxwerk.fem.operator import FEOperator, simp_skalierung
 
 
 @pytest.fixture
@@ -161,17 +161,17 @@ class TestDieKonstantenStehenFest:
 
 class TestDerLaufBleibtBrauchbar:
     def test_die_voreinstellung_baut_frische_hierarchien(self):
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
         from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         lauf = fuehre_lauf_aus(_kragarm(), konstanten=Konstanten(max_iterationen=1))
         assert lauf.funktionale._vorkonditionierer is None
 
     def test_dasselbe_ergebnis_wie_ohne_halten(self):
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
         from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         # Beide ausdruecklich mit AMG: Das Halten gilt der AMG-Hierarchie,
         # und oberhalb der Grenze ist der Standard seit dem 03.11.2026 das

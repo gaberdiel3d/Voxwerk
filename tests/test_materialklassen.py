@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.material.klassen import (
+from voxwerk.material.klassen import (
     KLASSEN,
     NICHT_IM_DATENBLATT,
     ergaenze,

@@ -22,7 +22,7 @@ wie viele Krylov-Schritte, ob der Rueckfall gebaut hat, Sekunden.
 Aufruf (PowerShell, aus dem Projektordner, Interpreter mit PARDISO, OCP
 und pytetwild; $s ist der Scratchpad-Ordner der Sitzung, in der der Lauf
 entstand, C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\
-e--Projekte-strukturoptimierer\\8bdde739-ceab-430c-aacb-6bfb1d5e01b3\\scratchpad):
+e--Projekte-voxwerk\\8bdde739-ceab-430c-aacb-6bfb1d5e01b3\\scratchpad):
 
     $py = "C:\\Users\\<user>\\AppData\\Local\\Temp\\so_pardiso_venv\\Scripts\\python.exe"
     & $py -u spikes\\halten_lauf.py --konfiguration "$s\\lauf1mm\\konfig.yaml" `
@@ -44,10 +44,10 @@ import json
 import time
 from pathlib import Path
 
-import strukturoptimierer.fem.loeser as loeser_modul
-import strukturoptimierer.optimize.lauf as lauf_modul
-import strukturoptimierer.projekt as projekt_modul
-from strukturoptimierer.cli import _fortschritt
+import voxwerk.fem.loeser as loeser_modul
+import voxwerk.optimize.lauf as lauf_modul
+import voxwerk.projekt as projekt_modul
+from voxwerk.cli import _fortschritt
 
 
 def _gehalten(echt):

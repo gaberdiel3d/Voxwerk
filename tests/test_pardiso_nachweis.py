@@ -9,15 +9,15 @@ import numpy as np
 import pytest
 import scipy.sparse.linalg as spl
 
-from strukturoptimierer.material import steifigkeit
-from strukturoptimierer.validation.tetraeder_fe import baue_basis, loese_tetraeder, quadernetz
 from tests.hilfen import ISOTROP_TET
+from voxwerk.material import steifigkeit
+from voxwerk.validation.tetraeder_fe import baue_basis, loese_tetraeder, quadernetz
 
 
 def _fall():
     knoten, tets = quadernetz((2.0, 2.0, 2.0), 2)
     basis = baue_basis(knoten, tets, 2)
-    from strukturoptimierer.validation.tetraeder_fe import doflagen
+    from voxwerk.validation.tetraeder_fe import doflagen
 
     orte = doflagen(basis)
     gesperrt = np.flatnonzero(orte[:, 0] < 1e-9)
@@ -156,7 +156,7 @@ def _kragarm():
     """Ein schlanker Kragarm, damit das CG wirklich etwas zu tun hat."""
     knoten, tets = quadernetz((20.0, 4.0, 4.0), (10, 2, 2))
     basis = baue_basis(knoten, tets, 2, quadraturgrad=2)
-    from strukturoptimierer.validation.tetraeder_fe import doflagen
+    from voxwerk.validation.tetraeder_fe import doflagen
 
     orte = doflagen(basis)
     gesperrt = np.flatnonzero(orte[:, 0] < 1e-9)
@@ -171,7 +171,7 @@ class TestIterativerLoeser:
 
     def test_die_starrkoerpermoden_liegen_im_nullraum(self):
         """Ohne Lager: K B = 0 bis auf die Rundung -- also stimmt die Dof-Zuordnung."""
-        from strukturoptimierer.validation.tetraeder_fe import (
+        from voxwerk.validation.tetraeder_fe import (
             steifigkeitsmatrix,
             tet_starrkoerpermoden,
         )
@@ -197,8 +197,8 @@ class TestIterativerLoeser:
         assert np.all(aktuell.verschiebung[gesperrt] == 0.0)
 
     def test_iterationen_und_residuum_stehen_im_ergebnis(self):
-        from strukturoptimierer.fem.loeser import RESIDUUM_FAKTOR
-        from strukturoptimierer.validation.tetraeder_fe import ITERATIV_TOLERANZ
+        from voxwerk.fem.loeser import RESIDUUM_FAKTOR
+        from voxwerk.validation.tetraeder_fe import ITERATIV_TOLERANZ
 
         basis, gesperrt, kraft = _kragarm()
         ergebnis = loese_tetraeder(basis, steifigkeit(ISOTROP_TET), gesperrt, kraft, "iterativ")
@@ -210,7 +210,7 @@ class TestIterativerLoeser:
         """Kein stilles Ausweichen auf SuperLU -- genau dort sprengte es den Speicher."""
         import skfem
 
-        import strukturoptimierer.validation.tetraeder_fe as tf
+        import voxwerk.validation.tetraeder_fe as tf
 
         basis, gesperrt, kraft = _kragarm()
         monkeypatch.setattr(tf, "ITERATIV_MAXIT", 1)
@@ -224,7 +224,7 @@ class TestIterativerLoeser:
 
     def test_meldung_nennt_die_zusammenhangskomponenten(self, monkeypatch):
         """Ein Nachweis, der nicht konvergiert, soll sich untersuchen lassen."""
-        import strukturoptimierer.validation.tetraeder_fe as tf
+        import voxwerk.validation.tetraeder_fe as tf
 
         basis, gesperrt, kraft = _kragarm()
         monkeypatch.setattr(tf, "ITERATIV_MAXIT", 1)
@@ -236,7 +236,7 @@ class TestInselnOhneLager:
     def test_zwei_bloecke_einer_ohne_lager(self):
         import scipy.sparse as sp
 
-        from strukturoptimierer.validation.tetraeder_fe import komponenten_ohne_lager
+        from voxwerk.validation.tetraeder_fe import komponenten_ohne_lager
 
         block = sp.csr_matrix(np.array([[2.0, -1.0], [-1.0, 2.0]]))
         k = sp.block_diag([block, block, sp.csr_matrix([[1.0]])]).tocsr()
@@ -249,7 +249,7 @@ class TestInselnOhneLager:
     def test_alles_verbunden_und_gelagert(self):
         import scipy.sparse as sp
 
-        from strukturoptimierer.validation.tetraeder_fe import komponenten_ohne_lager
+        from voxwerk.validation.tetraeder_fe import komponenten_ohne_lager
 
         k = sp.csr_matrix(np.array([[2.0, -1.0], [-1.0, 2.0]]))
         assert komponenten_ohne_lager(k, np.array([1])) == (1, 0, 0, 0)
@@ -259,7 +259,7 @@ class TestNachweisSchnittstelle:
     def test_nachweis_bietet_dieselbe_loeserwahl(self):
         import inspect
 
-        from strukturoptimierer.validation.am_netz import nachweis_am_netz
+        from voxwerk.validation.am_netz import nachweis_am_netz
 
         assert inspect.signature(nachweis_am_netz).parameters["loeser"].default == "automatisch"
         assert "loeser=loeser" in inspect.getsource(nachweis_am_netz)

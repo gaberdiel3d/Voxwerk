@@ -26,9 +26,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-from strukturoptimierer.ui.flaechen import Ebenenfund, Zylinderfund
-from strukturoptimierer.ui.klick import (
+from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+from voxwerk.ui.flaechen import Ebenenfund, Zylinderfund
+from voxwerk.ui.klick import (
     ARTEN,
     auswahl_aus_klick,
     bettflaeche_aus_klick,
@@ -145,7 +145,7 @@ class TestDieAngabeIstLesbarUndSchreibbar:
 
         s = system()
         angabe = auswahl_aus_klick(s, (1.0, 2.0, 3.0), (0.0, 1.0, 0.0), art="kraft")
-        from strukturoptimierer.config.schreiben import _auswahl
+        from voxwerk.config.schreiben import _auswahl
 
         text = yaml.safe_dump({"auswahl": _auswahl(angabe)}, sort_keys=False)
         assert "!!python" not in text

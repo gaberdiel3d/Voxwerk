@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from mtop import Volumenabbildung, baue_mtop_funktionale
 
-from strukturoptimierer.core import Gitter, Lastfall, Zonen
 from tests.test_warmstart_fortsetzen import _kragarm
+from voxwerk.core import Gitter, Lastfall, Zonen
 
 
 def _grobe_aufgabe():

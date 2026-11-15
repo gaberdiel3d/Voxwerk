@@ -40,7 +40,7 @@ import numpy as np
 import pytest
 import trimesh
 
-from strukturoptimierer.validation.netz_vergroebern import (
+from voxwerk.validation.netz_vergroebern import (
     ZIELZAHL_TOLERANZ,
     VergroebertesNetz,
     vergroebere_fuer_nachweis,
@@ -190,7 +190,7 @@ class TestDerNachweisBenutztEs:
     def test_nachweis_am_netz_ruft_die_vergroeberung(self):
         import inspect
 
-        from strukturoptimierer.validation import am_netz
+        from voxwerk.validation import am_netz
 
         quelle = inspect.getsource(am_netz.nachweis_am_netz)
         assert "vergroebere_fuer_nachweis(" in quelle
@@ -206,7 +206,7 @@ class TestWennDieVergroeberungDasNetzOeffnet:
     @staticmethod
     def _kaputt_machen(monkeypatch, wann):
         """`_vtk_vergroebern` liefert für bestimmte Reduktionen ein offenes Netz."""
-        from strukturoptimierer.validation import netz_vergroebern as nv
+        from voxwerk.validation import netz_vergroebern as nv
 
         echt = nv._vtk_vergroebern
         aufrufe: list[float] = []
@@ -289,13 +289,13 @@ class TestEinDegeneriertesDreieckZaehltAlsDefekt:
         assert not bool(np.all(netz.nondegenerate_faces()))
 
     def test_die_pruefung_nennt_den_sliver(self):
-        from strukturoptimierer.validation.netz_vergroebern import _defekt
+        from voxwerk.validation.netz_vergroebern import _defekt
 
         assert "degeneriert" in _defekt(self._box_mit_sliver())
         assert _defekt(trimesh.creation.box(extents=(4.0, 4.0, 4.0))) == ""
 
     def test_ein_sliver_loest_den_zweiten_versuch_aus(self, tmp_path, monkeypatch):
-        from strukturoptimierer.validation import netz_vergroebern as nv
+        from voxwerk.validation import netz_vergroebern as nv
 
         echt = nv._vtk_vergroebern
         aufrufe: list[float] = []

@@ -22,14 +22,14 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile, profilquellen  # noqa: E402
-from strukturoptimierer.core.problem import (  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile, profilquellen  # noqa: E402
+from voxwerk.core.problem import (  # noqa: E402
     EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
     VOXELTEILER,
     knappheitshinweis,
     rechenhinweis,
 )
-from strukturoptimierer.ui.entwurf import (  # noqa: E402
+from voxwerk.ui.entwurf import (  # noqa: E402
     VORGABE_REDUKTION_PROZENT,
     entwurf_aus_modell,
     was_fehlt,
@@ -148,7 +148,7 @@ class TestWasNochFehlt:
     def test_mit_lager_fehlt_nur_noch_die_kraft(self, modell: Path):
         from dataclasses import replace
 
-        from strukturoptimierer.config.lesen import AuswahlAngabe, LagerAngabe
+        from voxwerk.config.lesen import AuswahlAngabe, LagerAngabe
 
         entwurf = replace(
             baue(modell),
@@ -201,13 +201,13 @@ class TestDerEntwurfLaesstSichSpeichernUndWiederLesen:
         Leser annimmt -- ohne dass jemand sie von Hand geschrieben hat."""
         from dataclasses import replace
 
-        from strukturoptimierer.config.lesen import (
+        from voxwerk.config.lesen import (
             AuswahlAngabe,
             KraftAngabe,
             LagerAngabe,
             lies_konfiguration,
         )
-        from strukturoptimierer.config.schreiben import schreibe_konfiguration
+        from voxwerk.config.schreiben import schreibe_konfiguration
 
         def ebene(x: float, nx: float) -> AuswahlAngabe:
             return AuswahlAngabe(

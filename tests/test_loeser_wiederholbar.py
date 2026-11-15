@@ -32,9 +32,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core.problem import Gitter
-from strukturoptimierer.fem.loeser import LOESER_KEIM, AmgLoeser, starrkoerpermoden
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
+from voxwerk.core.problem import Gitter
+from voxwerk.fem.loeser import LOESER_KEIM, AmgLoeser, starrkoerpermoden
+from voxwerk.fem.operator import FEOperator, simp_skalierung
 
 
 @pytest.fixture
@@ -116,9 +116,9 @@ class TestDerKeimIstEineKonstante:
 
 class TestDerGanzeLaufIstWiederholbar:
     def test_zwei_laeufe_geben_dasselbe_dichtefeld(self):
-        from strukturoptimierer.optimize import Konstanten
-        from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
         from tests.test_warmstart_fortsetzen import _kragarm  # noqa: PLC0415
+        from voxwerk.optimize import Konstanten
+        from voxwerk.optimize.lauf import fuehre_lauf_aus
 
         aufgabe = _kragarm()
         konstanten = Konstanten(max_iterationen=6)

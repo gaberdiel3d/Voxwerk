@@ -16,8 +16,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter, Zonen
-from strukturoptimierer.manufacturing.ueberhang import (
+from voxwerk.core import Gitter, Zonen
+from voxwerk.manufacturing.ueberhang import (
     Ueberhangfilter,
     _hoch_mehrere,
     _rahmen_von,

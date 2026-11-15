@@ -122,10 +122,10 @@ def _gc_rueckruf(phase: str, info: dict[str, int]) -> None:
 
 def _messpunkte_mehrgitter() -> None:
     """Die Messpunkte von `iteration_profil` plus Mehrgitter und Ueberhang-Einzelheiten."""
-    import strukturoptimierer.fem.mehrgitter as mg
-    from strukturoptimierer.design.stufen import Entwurfskette
-    from strukturoptimierer.fem.operator import FEOperator
-    from strukturoptimierer.manufacturing.ueberhang import Ueberhangfilter
+    import voxwerk.fem.mehrgitter as mg
+    from voxwerk.design.stufen import Entwurfskette
+    from voxwerk.fem.operator import FEOperator
+    from voxwerk.manufacturing.ueberhang import Ueberhangfilter
 
     ip_setzen()
 
@@ -272,7 +272,7 @@ def _controlfp(neu: int | None) -> int:
 
 def ueberhang_einzeln(wiederholungen: int) -> dict[str, Any]:
     """Der Filter des letzten Entwurfs allein: vorwaerts, rueckwaerts, mit/ohne FTZ."""
-    import strukturoptimierer.manufacturing.ueberhang as ue
+    import voxwerk.manufacturing.ueberhang as ue
 
     filt = LETZTER["filter"]
     x = LETZTER["x"]
@@ -322,7 +322,7 @@ def ueberhang_einzeln(wiederholungen: int) -> dict[str, Any]:
 
 
 def main() -> int:
-    import strukturoptimierer.optimize.lauf as lauf_modul
+    import voxwerk.optimize.lauf as lauf_modul
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--konfig", type=Path, required=True)
@@ -344,7 +344,7 @@ def main() -> int:
     ip._zuruecksetzen = _zuruecksetzen
     gc.callbacks.append(_gc_rueckruf)
 
-    from strukturoptimierer.optimize.schleife import lies_checkpoint
+    from voxwerk.optimize.schleife import lies_checkpoint
 
     beginn = time.perf_counter()
     aufgabe, kennung = ip.baue(args.konfig)

@@ -83,8 +83,8 @@ def eta_e(l_durch_r: float) -> float:
 
 def baue(voxel_mm: float):
     """Aufgabe und CAD-Netz zur Konfiguration, mit anderer Voxelkante."""
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.projekt import _lies
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.projekt import _lies
 
     konfiguration = dataclasses.replace(_lies(KONFIG), voxelgroesse_mm=float(voxel_mm))
     aufbau = baue_aufgabe(konfiguration, bettflaeche=None)
@@ -94,15 +94,15 @@ def baue(voxel_mm: float):
 
 def kette_zu(aufgabe, eta: float, r_xy: float | None = None, beta: float = 1.0):
     """Produktkette (Filter, Projektion, Überhangfilter, Zonenmaske) mit wählbarem eta."""
-    from strukturoptimierer.design.stufen import (
+    from voxwerk.design.stufen import (
         Dichtefilter,
         Entwurfskette,
         HeavisideProjektion,
         Zonenmaske,
         radius_aus_mindestdurchmesser,
     )
-    from strukturoptimierer.manufacturing import Ueberhangfilter
-    from strukturoptimierer.optimize.lauf import lastschutz_der_aufgabe
+    from voxwerk.manufacturing import Ueberhangfilter
+    from voxwerk.optimize.lauf import lastschutz_der_aufgabe
 
     d = aufgabe.drucker
     r = radius_aus_mindestdurchmesser(d.min_durchmesser_xy_mm) if r_xy is None else r_xy
@@ -131,8 +131,8 @@ class _Wert:
 
 
 def _robuste_klasse():
-    from strukturoptimierer.design.stufen import HeavisideProjektion
-    from strukturoptimierer.optimize.funktionale import Funktionale, grauanteil
+    from voxwerk.design.stufen import HeavisideProjektion
+    from voxwerk.optimize.funktionale import Funktionale, grauanteil
 
     class GekoppelteProjektion(HeavisideProjektion):
         """Projektion, deren beta die Geschwister mitnimmt (für `optimiere`)."""
@@ -205,7 +205,7 @@ def _robuste_klasse():
 
 
 def _leere_werte():
-    from strukturoptimierer.optimize.funktionale import Iterationswerte
+    from voxwerk.optimize.funktionale import Iterationswerte
 
     leer = np.zeros(1)
     return Iterationswerte(
@@ -267,7 +267,7 @@ def zhou_vollphase(
 
 
 def _zhou_klasse():
-    from strukturoptimierer.optimize.funktionale import Funktionale
+    from voxwerk.optimize.funktionale import Funktionale
 
     class ZhouFunktionale(Funktionale):
         """Produkt plus geometrische Bedingung als zweite MMA-Zeile (über `festigkeit`)."""
@@ -306,9 +306,9 @@ def _zhou_klasse():
 
 def baue_variante(name: str, aufgabe):
     """(Funktionale, Konstanten, Kette fuer die Auswertung, Angaben) je Variante."""
-    from strukturoptimierer.design.stufen import radius_aus_mindestdurchmesser
-    from strukturoptimierer.optimize.lauf import baue_funktionale
-    from strukturoptimierer.optimize.schleife import Konstanten
+    from voxwerk.design.stufen import radius_aus_mindestdurchmesser
+    from voxwerk.optimize.lauf import baue_funktionale
+    from voxwerk.optimize.schleife import Konstanten
 
     dmin = aufgabe.drucker.min_durchmesser_xy_mm
     r_prod = radius_aus_mindestdurchmesser(dmin)
@@ -383,9 +383,9 @@ def nachgiebigkeit_von(aufgabe, voll: np.ndarray, operator=None) -> float:
     Mit `operator` wird ein vorhandener FE-Operator genutzt (bei 1 mm kostet ein neuer
     18 s und die Aufbauspitze); sonst baut `baue_funktionale` einen.
     """
-    from strukturoptimierer.design.stufen import Entwurfskette, HeavisideProjektion, Zonenmaske
-    from strukturoptimierer.optimize.funktionale import Funktionale
-    from strukturoptimierer.optimize.lauf import baue_funktionale
+    from voxwerk.design.stufen import Entwurfskette, HeavisideProjektion, Zonenmaske
+    from voxwerk.optimize.funktionale import Funktionale
+    from voxwerk.optimize.lauf import baue_funktionale
 
     kette = Entwurfskette(HeavisideProjektion(beta=0.0), Zonenmaske(aufgabe.zonen))
     if operator is None:
@@ -406,11 +406,11 @@ def bewerte(
     """
     from beanstandungen import _voxel_oeffnung
 
-    from strukturoptimierer.design.stufen import HeavisideProjektion
-    from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken
-    from strukturoptimierer.manufacturing.mindestdurchmesser import finde_duenne_stellen
-    from strukturoptimierer.optimize.funktionale import grauanteil
-    from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
+    from voxwerk.design.stufen import HeavisideProjektion
+    from voxwerk.manufacturing.brueckenpruefung import pruefe_bruecken
+    from voxwerk.manufacturing.mindestdurchmesser import finde_duenne_stellen
+    from voxwerk.optimize.funktionale import grauanteil
+    from voxwerk.postprocess.fertigstellen import fertiges_netz
 
     for st in kette.stufen:
         if isinstance(st, HeavisideProjektion):
@@ -488,8 +488,8 @@ def bewerte(
 
 
 def lauf(args: argparse.Namespace) -> int:
-    from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-    from strukturoptimierer.optimize.schleife import optimiere
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+    from voxwerk.optimize.schleife import optimiere
 
     args.ordner.mkdir(parents=True, exist_ok=True)
     ziel = args.ordner / f"{args.variante}.json"
@@ -624,9 +624,9 @@ def _zeit(fn, n: int = 3) -> float:
 
 def kosten(args: argparse.Namespace) -> int:
     """1 mm, Zustand aus dem Checkpoint: Kosten der Stufen und Ankerwirkung (vorwärts)."""
-    from strukturoptimierer.design.stufen import HeavisideProjektion, radius_aus_mindestdurchmesser
-    from strukturoptimierer.manufacturing import Ueberhangfilter
-    from strukturoptimierer.optimize.schleife import Konstanten, lies_checkpoint
+    from voxwerk.design.stufen import HeavisideProjektion, radius_aus_mindestdurchmesser
+    from voxwerk.manufacturing import Ueberhangfilter
+    from voxwerk.optimize.schleife import Konstanten, lies_checkpoint
 
     aufgabe, _ = baue(1.0)
     stand = lies_checkpoint(args.checkpoint)
@@ -679,7 +679,7 @@ def kosten(args: argparse.Namespace) -> int:
         anker_feld: np.ndarray
 
         def _durchlauf(self, feld):
-            from strukturoptimierer.manufacturing.ueberhang import Durchlauf
+            from voxwerk.manufacturing.ueberhang import Durchlauf
 
             ero = self.anker_feld
             xi = np.zeros_like(feld)

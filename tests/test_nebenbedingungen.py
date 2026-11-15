@@ -16,9 +16,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.optimize.funktionale import Iterationswerte
-from strukturoptimierer.optimize.schleife import nebenbedingungen
-from strukturoptimierer.strength.bedingung import Bedingungswert
+from voxwerk.optimize.funktionale import Iterationswerte
+from voxwerk.optimize.schleife import nebenbedingungen
+from voxwerk.strength.bedingung import Bedingungswert
 
 
 def wert(g: float, ableitung: np.ndarray) -> Bedingungswert:

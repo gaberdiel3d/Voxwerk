@@ -18,13 +18,13 @@ import numpy as np
 
 WURZEL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(WURZEL / "src"))
-from strukturoptimierer.config.lesen import lies_konfiguration  # noqa: E402
-from strukturoptimierer.fem import mehrgitter as MG  # noqa: E402
-from strukturoptimierer.fem.operator import FEOperator  # noqa: E402
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe  # noqa: E402
-from strukturoptimierer.material import steifigkeit  # noqa: E402
-from strukturoptimierer.optimize import Konstanten  # noqa: E402
-from strukturoptimierer.optimize.lauf import fuehre_lauf_aus  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration  # noqa: E402
+from voxwerk.fem import mehrgitter as MG  # noqa: E402
+from voxwerk.fem.operator import FEOperator  # noqa: E402
+from voxwerk.geometry_in.aufbau import baue_aufgabe  # noqa: E402
+from voxwerk.material import steifigkeit  # noqa: E402
+from voxwerk.optimize import Konstanten  # noqa: E402
+from voxwerk.optimize.lauf import fuehre_lauf_aus  # noqa: E402
 
 N_ITER = int(sys.argv[1]) if len(sys.argv) > 1 else 12
 

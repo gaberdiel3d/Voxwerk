@@ -172,7 +172,7 @@ SCHLANK: dict[str, Any] = {}
 
 
 def schlank_einsetzen() -> None:
-    from strukturoptimierer.pymoto_laden import lade
+    from voxwerk.pymoto_laden import lade
 
     pym = lade()
     SCHLANK["original"] = pym.AssembleGeneral
@@ -183,8 +183,8 @@ def pruefe(abmessungen: list[tuple[int, int, int]]) -> int:
     """Vergleicht die schlanke Variante mit pyMOTO auf kleinen Gittern."""
     import numpy as np
 
-    from strukturoptimierer.fem.hexaeder import elementsteifigkeit
-    from strukturoptimierer.pymoto_laden import lade
+    from voxwerk.fem.hexaeder import elementsteifigkeit
+    from voxwerk.pymoto_laden import lade
 
     pym = lade()
     original = pym.AssembleGeneral
@@ -225,8 +225,8 @@ def _mehrgitter_messpunkte() -> None:
     """Zusaetzlich zu `iteration_profil.messpunkte_setzen`: Mehrgitter und Operator."""
     import iteration_profil as ip
 
-    from strukturoptimierer.fem import mehrgitter as mg
-    from strukturoptimierer.fem.operator import FEOperator
+    from voxwerk.fem import mehrgitter as mg
+    from voxwerk.fem.operator import FEOperator
 
     def phase(vorne: str):
         return lambda: f"{vorne} {ip.PHASE['name']}"
@@ -263,10 +263,10 @@ def kind(konfig: Path, h: float, iterationen: int, ausgabe: Path, schlank: bool)
     if schlank:
         schlank_einsetzen()
     beginn = time.perf_counter()
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-    from strukturoptimierer.optimize.schleife import Konstanten
-    from strukturoptimierer.projekt import _kennung, _lies
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+    from voxwerk.optimize.schleife import Konstanten
+    from voxwerk.projekt import _kennung, _lies
 
     konfiguration = dataclasses.replace(_lies(konfig), voxelgroesse_mm=float(h))
     _melde("konfiguration", s=time.perf_counter() - beginn)

@@ -112,8 +112,8 @@ def ordner(tmp_path_factory) -> Path:
 
 
 def _aufgabe(ordner, daten):
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
 
     (ordner / "lauf.yaml").write_text(yaml.safe_dump(daten, allow_unicode=True), encoding="utf-8")
     return baue_aufgabe(lies_konfiguration(ordner / "lauf.yaml"))
@@ -130,8 +130,8 @@ def _summen_cad(aufbau, kraft_N: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _nachgiebigkeit(aufgabe, kraft_N: np.ndarray) -> float:
-    from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-    from strukturoptimierer.material import steifigkeit
+    from voxwerk.fem.operator import FEOperator, simp_skalierung
+    from voxwerk.material import steifigkeit
 
     op = FEOperator(
         aufgabe.gitter,
@@ -434,16 +434,16 @@ NETZ_FAELLE = {
 class TestVoxelGegenNetz:
     @pytest.fixture(scope="class")
     def basis(self):
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+        from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
         knoten, tets = quadernetz((LAENGE, BREITE, HOEHE), (24, 8, 4))
         return baue_basis(knoten, tets, ordnung=2)
 
     @pytest.mark.parametrize("fall", list(NETZ_FAELLE))
     def test_gesamtkraft_und_moment_stimmen_ueberein(self, ordner, basis, fall):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
-        from strukturoptimierer.validation.tetraeder_fe import doflagen
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.validation.tetraeder_fe import doflagen
 
         kraft = {"name": "k", "lastfall": 1, **NETZ_FAELLE[fall]}
         # Voxel: Lager im Inneren, damit die Last an der Kante nichts Gesperrtes trifft
@@ -487,7 +487,7 @@ class TestVoxelGegenNetz:
 
 class TestWiderspruecheWerdenAbgewiesen:
     def _lies(self, ordner, kraefte, extras=None, lager=None, federn=None):
-        from strukturoptimierer.config.lesen import lies_konfiguration
+        from voxwerk.config.lesen import lies_konfiguration
 
         (ordner / "x.yaml").write_text(
             yaml.safe_dump(
@@ -633,7 +633,7 @@ class TestFacettenFilterAmNetz:
 
     @pytest.fixture(scope="class")
     def basis(self):
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+        from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
         knoten, tets = quadernetz((LAENGE, BREITE, HOEHE), (24, 8, 4))
         return baue_basis(knoten, tets, ordnung=2)
@@ -643,7 +643,7 @@ class TestFacettenFilterAmNetz:
         return lambda p: np.abs((np.asarray(p) - punkt) @ normale)
 
     def test_ohne_normale_bleibt_alles_wie_bisher(self, basis):
-        from strukturoptimierer.validation.tetraeder_fe import randfacetten_nahe
+        from voxwerk.validation.tetraeder_fe import randfacetten_nahe
 
         f = randfacetten_nahe(basis, self._abstand((LAENGE, 0, 0), (1, 0, 0)), 1.5)
         assert f.size > 0
@@ -651,7 +651,7 @@ class TestFacettenFilterAmNetz:
     def test_mit_normale_bleiben_nur_facetten_in_deren_richtung(self, basis):
         from skfem import FacetBasis
 
-        from strukturoptimierer.validation.tetraeder_fe import randfacetten_nahe
+        from voxwerk.validation.tetraeder_fe import randfacetten_nahe
 
         alle = randfacetten_nahe(basis, self._abstand((LAENGE, 0, 0), (1, 0, 0)), 1.5)
         nur = randfacetten_nahe(
@@ -662,7 +662,7 @@ class TestFacettenFilterAmNetz:
         assert np.all(n @ np.array([1.0, 0, 0]) >= 0.9)
 
     def test_mit_vorzeichen_zaehlt_die_ausrichtung_nach_aussen(self, basis):
-        from strukturoptimierer.validation.tetraeder_fe import randfacetten_nahe
+        from voxwerk.validation.tetraeder_fe import randfacetten_nahe
 
         abstand = self._abstand((LAENGE, 0, 0), (1, 0, 0))
         richtig = randfacetten_nahe(basis, abstand, 1.5, normale=(1, 0, 0), mit_vorzeichen=True)
@@ -672,8 +672,8 @@ class TestFacettenFilterAmNetz:
         assert np.array_equal(ohne, richtig)  # ohne Vorzeichen zaehlt die Richtung beider Seiten
 
     def test_der_druck_auf_zwei_flaechen_stimmt_jetzt(self, ordner, basis):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         kraft = {"name": "p", "lastfall": 1, "auswahl": [OBEN, RECHTS], "druck_MPa": 0.7}
         aufbau = _aufgabe(ordner, _daten(kraefte=[kraft]))
@@ -692,8 +692,8 @@ class TestFacettenFilterAmNetz:
     def test_der_druck_auf_eine_unsymmetrische_flaeche_stimmt(self, ordner, basis):
         """Nur oben: Die Streifen der Stirnseiten (+-x) und Seiten (+-y) heben sich nicht mehr
         durch die Symmetrie des Quaders auf, sondern sind schon aussortiert."""
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.validation.am_netz import randbedingungen_am_netz
 
         kraft = {"name": "p", "lastfall": 1, "auswahl": RECHTS, "druck_MPa": 1.0}
         aufbau = _aufgabe(ordner, _daten(kraefte=[kraft]))

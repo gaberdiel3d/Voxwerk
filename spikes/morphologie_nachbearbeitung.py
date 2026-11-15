@@ -85,7 +85,7 @@ def morphologisch_nachbearbeiten(
     """Gibt ein neues binäres Dichtefeld in der Produktnummerierung zurück."""
     from scipy.ndimage import binary_dilation, binary_opening
 
-    from strukturoptimierer.manufacturing.mindestdurchmesser import OEFFNUNG_TOLERANZ
+    from voxwerk.manufacturing.mindestdurchmesser import OEFFNUNG_TOLERANZ
 
     if verfahren not in VERFAHREN:
         raise ValueError(f"Unbekanntes Verfahren '{verfahren}', zur Wahl: {VERFAHREN}.")
@@ -135,7 +135,7 @@ def zu_netz_mit_festem_bett(
     """Taubin-Glättung ohne Verschiebung der ursprünglichen Bett-Knoten."""
     import trimesh
 
-    from strukturoptimierer.postprocess.netz import (
+    from voxwerk.postprocess.netz import (
         TAUBIN_LAMBDA,
         TAUBIN_NU,
         bettebene_aus_feld,
@@ -175,7 +175,7 @@ def zu_netz_mit_festem_bett(
 
 def behalte_koerper_mit_referenzen(netz, konfiguration, system, voxelkante_mm: float):
     """Behält nur den Körper, der alle Lager, Lasten und Schutzzonen erreicht."""
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl, _volumenauswahl
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, _volumenauswahl
 
     referenzen = []
     for art, angaben, bauer in (
@@ -241,8 +241,8 @@ def fertiges_netz_mit_festem_bett(
     system,
 ):
     """Spike-Netzweg: fixiertes Bett, CAD, dann funktionale Körperauswahl."""
-    from strukturoptimierer.postprocess.boolean import setze_cad_wieder_ein
-    from strukturoptimierer.postprocess.fertigstellen import (
+    from voxwerk.postprocess.boolean import setze_cad_wieder_ein
+    from voxwerk.postprocess.fertigstellen import (
         Fertigstellung,
         zielvolumen_mm3,
         zonennetz,
@@ -321,7 +321,7 @@ def verdicken_mit_zielvolumen(
     system,
 ):
     """Verdickt so, dass das fertige Netz möglichst nahe am Zielvolumen liegt."""
-    from strukturoptimierer.postprocess.fertigstellen import zielvolumen_mm3
+    from voxwerk.postprocess.fertigstellen import zielvolumen_mm3
 
     ziel = zielvolumen_mm3(aufgabe)
     feld = _feldform(dichte, aufgabe.gitter, dtype=np.float64)
@@ -381,16 +381,16 @@ def messe(args: argparse.Namespace) -> int:
     import mindestgroesse_abgleich as ma
     import mindestgroesse_vorschlag as mv
 
-    from strukturoptimierer.fem.operator import FEOperator
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.manufacturing.brueckenpruefung import pruefe_bruecken
-    from strukturoptimierer.manufacturing.mindestdurchmesser import finde_duenne_stellen
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.optimize.schleife import Konstanten
-    from strukturoptimierer.postprocess.fertigstellen import fertiges_netz
-    from strukturoptimierer.projekt import _kennung, _lies
-    from strukturoptimierer.report.ausgabe import schreibe_stl
-    from strukturoptimierer.validation.am_netz import nachweis_am_netz, pruefe_erreichbarkeit
+    from voxwerk.fem.operator import FEOperator
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.manufacturing.brueckenpruefung import pruefe_bruecken
+    from voxwerk.manufacturing.mindestdurchmesser import finde_duenne_stellen
+    from voxwerk.material import steifigkeit
+    from voxwerk.optimize.schleife import Konstanten
+    from voxwerk.postprocess.fertigstellen import fertiges_netz
+    from voxwerk.projekt import _kennung, _lies
+    from voxwerk.report.ausgabe import schreibe_stl
+    from voxwerk.validation.am_netz import nachweis_am_netz, pruefe_erreichbarkeit
 
     ziel_json = args.ausgabe / "morphologie.json"
     if ziel_json.exists():
@@ -561,7 +561,7 @@ def messe(args: argparse.Namespace) -> int:
             if args.ohne_vergroebere:
                 import trimesh
 
-                from strukturoptimierer.validation.netz_vergroebern import VergroebertesNetz
+                from voxwerk.validation.netz_vergroebern import VergroebertesNetz
 
                 def unveraendert(stl, ziel, kante_mm):
                     netz = trimesh.load(str(stl), force="mesh")
@@ -570,7 +570,7 @@ def messe(args: argparse.Namespace) -> int:
                     return VergroebertesNetz(Path(stl), False, anzahl, anzahl, volumen, volumen)
 
                 kontext = patch(
-                    "strukturoptimierer.validation.netz_vergroebern.vergroebere_fuer_nachweis",
+                    "voxwerk.validation.netz_vergroebern.vergroebere_fuer_nachweis",
                     side_effect=unveraendert,
                 )
             with kontext:

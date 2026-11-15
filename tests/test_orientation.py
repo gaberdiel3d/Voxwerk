@@ -32,8 +32,8 @@ import numpy as np
 import pytest
 from test_festigkeitspruefung import PLA_FEST
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
-from strukturoptimierer.manufacturing.orientation import (
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.manufacturing.orientation import (
     P_MITTEL,
     SCHWELLE,
     Ausrichtungsbefund,
@@ -245,7 +245,7 @@ def quader(nelx, nely, nelz, kraft_richtung, h=1.0, last_N=200.0):
     """
     from test_festigkeitspruefung import PLA_STEIF
 
-    from strukturoptimierer.core.problem import (
+    from voxwerk.core.problem import (
         Aufgabe,
         DruckerVorgaben,
         Gitter,
@@ -253,7 +253,7 @@ def quader(nelx, nely, nelz, kraft_richtung, h=1.0, last_N=200.0):
         Zielvorgabe,
         Zonen,
     )
-    from strukturoptimierer.material import Werkstoffprofil
+    from voxwerk.material import Werkstoffprofil
 
     g = Gitter(nelx, nely, nelz, h_mm=h)
     kn = g.knotenkoordinaten()
@@ -293,7 +293,7 @@ class TestDerZugstab:
     """
 
     def test_last_in_der_schichtebene_schlaegt_last_quer_dazu(self):
-        from strukturoptimierer.manufacturing.orientation import bewerte_festigkeit
+        from voxwerk.manufacturing.orientation import bewerte_festigkeit
 
         eben = bewerte_festigkeit(quader(8, 4, 4, kraft_richtung=0), verfahren="direkt")
         quer = bewerte_festigkeit(quader(8, 4, 4, kraft_richtung=2), verfahren="direkt")
@@ -304,7 +304,7 @@ class TestDerZugstab:
         )
 
     def test_quer_zur_schicht_belastet_auch_mehr_elemente(self):
-        from strukturoptimierer.manufacturing.orientation import bewerte_festigkeit
+        from voxwerk.manufacturing.orientation import bewerte_festigkeit
 
         eben = bewerte_festigkeit(quader(8, 4, 4, kraft_richtung=0), verfahren="direkt")
         quer = bewerte_festigkeit(quader(8, 4, 4, kraft_richtung=2), verfahren="direkt")
@@ -313,7 +313,7 @@ class TestDerZugstab:
     def test_die_lasteinleitungszone_bleibt_aussen_vor(self):
         """Konzept: "ueber alle Elemente ausserhalb der Lasteinleitungszonen"
         -- "weil das Maximum an Lasteinleitungen vom Netz abhaengt"."""
-        from strukturoptimierer.manufacturing.orientation import bewerte_festigkeit
+        from voxwerk.manufacturing.orientation import bewerte_festigkeit
 
         a = quader(8, 4, 4, kraft_richtung=2)
         befund = bewerte_festigkeit(a, verfahren="direkt")
@@ -331,7 +331,7 @@ class TestDieSpiegelsymmetrie:
     """
 
     def test_gespiegelte_last_ergibt_denselben_wert(self):
-        from strukturoptimierer.manufacturing.orientation import bewerte_festigkeit
+        from voxwerk.manufacturing.orientation import bewerte_festigkeit
 
         hin = quader(8, 4, 4, kraft_richtung=1, last_N=200.0)
         her = quader(8, 4, 4, kraft_richtung=1, last_N=-200.0)
@@ -363,18 +363,18 @@ class TestDerStuetzbedarf:
         return Netz()
 
     def test_eine_senkrechte_wand_braucht_keine_stuetze(self):
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         assert stuetzbedarf(self.flaechen((1.0, 0.0, 0.0)), winkel_grad=45.0) == 0.0
 
     def test_eine_waagerechte_decke_braucht_stuetze(self):
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         assert stuetzbedarf(self.flaechen((0.0, 0.0, -1.0)), winkel_grad=45.0) == 1.0
 
     def test_eine_nach_oben_zeigende_flaeche_zaehlt_nie(self):
         """Sie liegt auf dem, was darunter schon gedruckt ist."""
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         assert stuetzbedarf(self.flaechen((0.0, 0.0, 1.0)), winkel_grad=10.0) == 0.0
 
@@ -385,7 +385,7 @@ class TestDerStuetzbedarf:
     def test_die_neigung_wird_von_der_senkrechten_gemessen(
         self, neigung_grad: float, grenze_grad: float, erwartet: float
     ):
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         n = (math.cos(math.radians(neigung_grad)), 0.0, -math.sin(math.radians(neigung_grad)))
         assert stuetzbedarf(self.flaechen(n), winkel_grad=grenze_grad) == erwartet
@@ -393,7 +393,7 @@ class TestDerStuetzbedarf:
     def test_gewichtet_wird_mit_dem_flaecheninhalt(self):
         """Nicht die Zahl der Dreiecke zaehlt -- ein Netz kann dieselbe
         Flaeche in einem oder in hundert Dreiecken darstellen."""
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         class Netz:
             face_normals = np.array([(0.0, 0.0, -1.0), (1.0, 0.0, 0.0)])
@@ -414,7 +414,7 @@ class TestDerStuetzbedarf:
         100 Prozent -- und waere damit schlechter bewertet als eines mit
         grosser, teils geneigter.
         """
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         class Netz:
             # Eine kleine waagerechte Unterseite, eine grosse senkrechte Wand.
@@ -424,7 +424,7 @@ class TestDerStuetzbedarf:
         assert stuetzbedarf(Netz(), winkel_grad=45.0) == pytest.approx(0.01)
 
     def test_ein_netz_ohne_flaeche_wird_gemeldet(self):
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         class Netz:
             face_normals = np.zeros((0, 3))
@@ -451,13 +451,13 @@ class TestDieBettflaeche:
         return Netz()
 
     def test_ein_dreieck_auf_dem_bett_zaehlt(self):
-        from strukturoptimierer.manufacturing.orientation import bettflaeche_mm2
+        from voxwerk.manufacturing.orientation import bettflaeche_mm2
 
         unten = [[(0, 0, 0), (2, 0, 0), (0, 2, 0)]]
         assert bettflaeche_mm2(self.netz(unten, [(0, 0, -1)])) == pytest.approx(2.0)
 
     def test_ein_dreieck_weiter_oben_zaehlt_nicht(self):
-        from strukturoptimierer.manufacturing.orientation import bettflaeche_mm2
+        from voxwerk.manufacturing.orientation import bettflaeche_mm2
 
         dreiecke = [
             [(0, 0, 0), (2, 0, 0), (0, 2, 0)],
@@ -469,14 +469,14 @@ class TestDieBettflaeche:
     def test_eine_nach_oben_zeigende_flaeche_am_boden_zaehlt_nicht(self):
         """Die Oberseite eines flachen Teils liegt auch tief, beruehrt das
         Bett aber nicht."""
-        from strukturoptimierer.manufacturing.orientation import bettflaeche_mm2
+        from voxwerk.manufacturing.orientation import bettflaeche_mm2
 
         unten = [[(0, 0, 0), (2, 0, 0), (0, 2, 0)]]
         assert bettflaeche_mm2(self.netz(unten, [(0, 0, 1)])) == pytest.approx(0.0)
 
     def test_eine_senkrechte_wand_am_boden_zaehlt_nicht(self):
         """Sie reicht bis ans Bett, liegt aber nicht darauf."""
-        from strukturoptimierer.manufacturing.orientation import bettflaeche_mm2
+        from voxwerk.manufacturing.orientation import bettflaeche_mm2
 
         wand = [[(0, 0, 0), (2, 0, 0), (0, 0, 2)]]
         assert bettflaeche_mm2(self.netz(wand, [(0, -1, 0)])) == pytest.approx(0.0)
@@ -485,7 +485,7 @@ class TestDieBettflaeche:
         """Ein reales Netz liegt nicht exakt auf z = 0 -- Facettierung und
         Rundung versetzen es um Bruchteile. Die Toleranz ist deshalb ein
         Parameter und kein verstecktes Epsilon."""
-        from strukturoptimierer.manufacturing.orientation import bettflaeche_mm2
+        from voxwerk.manufacturing.orientation import bettflaeche_mm2
 
         dreiecke = [
             [(0, 0, 0.0), (2, 0, 0.0), (0, 2, 0.0)],
@@ -503,7 +503,7 @@ class TestDieBettflaeche:
         Boden des Netzes, nicht der Nullpunkt. Ein Teil liegt auf dem Bett,
         wo auch immer sein Netz im Koordinatensystem steht.
         """
-        from strukturoptimierer.manufacturing.orientation import bettflaeche_mm2
+        from voxwerk.manufacturing.orientation import bettflaeche_mm2
 
         hoch = [[(0, 0, 7.0), (2, 0, 7.0), (0, 2, 7.0)]]
         netz = self.netz(hoch, [(0, 0, -1)])
@@ -581,7 +581,7 @@ def lege_projekt_an(ordner, text: str):
 
 @pytest.fixture(scope="module")
 def zwei_richtungen(tmp_path_factory):
-    from strukturoptimierer.config.lesen import lies_konfiguration
+    from voxwerk.config.lesen import lies_konfiguration
 
     pfad = lege_projekt_an(tmp_path_factory.mktemp("ausrichtung"), ZWEI_RICHTUNGEN)
     return lies_konfiguration(pfad)
@@ -590,7 +590,7 @@ def zwei_richtungen(tmp_path_factory):
 @pytest.fixture(scope="module")
 def gerechnet(zwei_richtungen):
     """Eine Kurzrechnung fuer alle Pruefungen daran -- sie kostet Sekunden."""
-    from strukturoptimierer.manufacturing.orientation import kurzrechnung
+    from voxwerk.manufacturing.orientation import kurzrechnung
 
     return kurzrechnung(zwei_richtungen, verfahren="direkt")
 
@@ -615,8 +615,8 @@ class TestDieKurzrechnung:
         Minute laeuft, um die einzige Moeglichkeit zu bestaetigen, waere
         verschenkte Zeit.
         """
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.manufacturing.orientation import kurzrechnung
 
         eine = ZWEI_RICHTUNGEN.replace(
             """    - name: hochkant
@@ -631,7 +631,7 @@ class TestDieKurzrechnung:
     def test_gerechnet_wird_mit_doppelter_voxelgroesse(self, gerechnet, zwei_richtungen):
         """Konzept: "Je Kandidat drehen, mit doppelter Voxelgroesse
         voxelisieren." Die Kurzrechnung soll kurz sein."""
-        from strukturoptimierer.manufacturing.orientation import GROBFAKTOR
+        from voxwerk.manufacturing.orientation import GROBFAKTOR
 
         assert GROBFAKTOR == 2.0
         # Bei doppelter Kante hat das Gitter rund ein Achtel der Elemente.
@@ -683,7 +683,7 @@ class TestDasBettStuetztSelbst:
         return Netz()
 
     def test_die_aufliegende_flaeche_zaehlt_nicht_als_ueberhang(self):
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         nur_bett = [[(0, 0, 0), (2, 0, 0), (0, 2, 0)]]
         assert stuetzbedarf(self.netz(nur_bett, [(0, 0, -1)]), winkel_grad=45.0) == 0.0
@@ -691,7 +691,7 @@ class TestDasBettStuetztSelbst:
     def test_eine_decke_darueber_zaehlt_sehr_wohl(self):
         """Der Unterschied ist die Hoehe: Das eine liegt auf, das andere
         haengt."""
-        from strukturoptimierer.manufacturing.orientation import stuetzbedarf
+        from voxwerk.manufacturing.orientation import stuetzbedarf
 
         dreiecke = [
             [(0, 0, 0), (2, 0, 0), (0, 2, 0)],
@@ -703,7 +703,7 @@ class TestDasBettStuetztSelbst:
     def test_bettflaeche_und_stuetzbedarf_widersprechen_sich_nicht(self):
         """Dieselbe Flaeche darf nicht zugleich als Vorteil (Bettflaeche) und
         als Nachteil (Stuetzbedarf) zaehlen."""
-        from strukturoptimierer.manufacturing.orientation import (
+        from voxwerk.manufacturing.orientation import (
             bettflaeche_mm2,
             stuetzbedarf,
         )
@@ -737,7 +737,7 @@ class TestWarnungenGehenDurch:
     def test_der_filter_kennt_beide_voxelhinweise_zur_groben_voxelkante(self):
         """Bei d = 6 mm und grober Voxelkante 4 mm bindet die Rechenuntergrenze; bei d = 4 mm und
         h = 1,33 mm die Knappheit. Beide Texte stehen im Filter."""
-        from strukturoptimierer.manufacturing.orientation import erwartete_warnungen
+        from voxwerk.manufacturing.orientation import erwartete_warnungen
 
         rechnen = erwartete_warnungen(6.0, 4.0)
         assert any("löst erst" in t for t in rechnen)
@@ -747,7 +747,7 @@ class TestWarnungenGehenDurch:
         assert erwartete_warnungen(None, 4.0) == frozenset()
 
     def test_jede_andere_warnung_wird_mit_ausrichtung_genannt(self):
-        from strukturoptimierer.manufacturing.orientation import rangfolge
+        from voxwerk.manufacturing.orientation import rangfolge
 
         v = rangfolge(
             [befund("a", 0.4), befund("b", 0.9)],
@@ -757,7 +757,7 @@ class TestWarnungenGehenDurch:
         assert "schwebt" in str(v)
 
     def test_ohne_warnungen_steht_nichts_davon_da(self):
-        from strukturoptimierer.manufacturing.orientation import rangfolge
+        from voxwerk.manufacturing.orientation import rangfolge
 
         v = rangfolge([befund("a", 0.4), befund("b", 0.9)])
         assert v.warnungen == ()
@@ -821,8 +821,8 @@ class TestEineLageDieSichNichtAufbauenLaesst:
         return text
 
     def test_die_uebrigen_lagen_werden_bewertet_und_die_fehlende_genannt(self, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.manufacturing.orientation import kurzrechnung
 
         pfad = lege_projekt_an(tmp_path / "symm", self._text())
         ergebnis = kurzrechnung(lies_konfiguration(pfad), verfahren="direkt")
@@ -830,16 +830,16 @@ class TestEineLageDieSichNichtAufbauenLaesst:
         assert any("hochkant" in w and "nicht möglich" in w for w in ergebnis.warnungen)
 
     def test_bleibt_nur_eine_lage_wird_nicht_still_gewaehlt(self, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.manufacturing.orientation import kurzrechnung
 
         pfad = lege_projekt_an(tmp_path / "eine", self._text(dritte=False))
         with pytest.raises(ValueError, match="Nur eine der genannten Lagen"):
             kurzrechnung(lies_konfiguration(pfad), verfahren="direkt")
 
     def test_geht_keine_lage_wird_der_erste_grund_gemeldet(self, tmp_path):
-        from strukturoptimierer.config.lesen import lies_konfiguration
-        from strukturoptimierer.manufacturing.orientation import kurzrechnung
+        from voxwerk.config.lesen import lies_konfiguration
+        from voxwerk.manufacturing.orientation import kurzrechnung
 
         text = self._text(dritte=False).replace(
             "ebene: {punkt_mm: [0, 0, 0], normale: [0, 0, 1]}",

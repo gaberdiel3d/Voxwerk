@@ -11,11 +11,11 @@ import numpy as np
 import pyamg
 from amg_hierarchie_vergleich import _dichten
 
-from strukturoptimierer.config.lesen import lies_konfiguration
-from strukturoptimierer.fem.loeser import LOESER_KEIM, SUCHTOLERANZ, starrkoerpermoden
-from strukturoptimierer.fem.operator import simp_skalierung
-from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-from strukturoptimierer.optimize.lauf import baue_funktionale
+from voxwerk.config.lesen import lies_konfiguration
+from voxwerk.fem.loeser import LOESER_KEIM, SUCHTOLERANZ, starrkoerpermoden
+from voxwerk.fem.operator import simp_skalierung
+from voxwerk.geometry_in.aufbau import baue_aufgabe
+from voxwerk.optimize.lauf import baue_funktionale
 
 
 def _hierarchie(matrix, moden, variante: str):

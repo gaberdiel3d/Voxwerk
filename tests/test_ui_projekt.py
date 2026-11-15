@@ -24,9 +24,9 @@ trimesh = pytest.importorskip("trimesh")
 
 from test_projekt import KONFIGURATION  # noqa: E402
 
-from strukturoptimierer.config import bibliothek as bib  # noqa: E402
-from strukturoptimierer.config import projektdatei as pd  # noqa: E402
-from strukturoptimierer.config.lesen import lies_konfiguration, mitgelieferte_profile  # noqa: E402
+from voxwerk.config import bibliothek as bib  # noqa: E402
+from voxwerk.config import projektdatei as pd  # noqa: E402
+from voxwerk.config.lesen import lies_konfiguration, mitgelieferte_profile  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +46,7 @@ def anwendung():
 def fenster(anwendung, tmp_path: Path):
     from PySide6.QtCore import QSettings
 
-    from strukturoptimierer.ui.qt.fenster import Hauptfenster
+    from voxwerk.ui.qt.fenster import Hauptfenster
 
     f = Hauptfenster()
     # eigene Ablage: Tests duerfen die Einstellungen des Nutzers nicht anfassen
@@ -348,7 +348,7 @@ class TestLaeufe:
     def test_ein_lauf_im_projekt_geht_in_den_arbeitsordner_der_laeufe(
         self, fenster, projekt: Path, monkeypatch
     ) -> None:
-        from strukturoptimierer.ui.qt import fenster as modul
+        from voxwerk.ui.qt import fenster as modul
 
         _keine_dialoge(monkeypatch)
         aufgerufen: list[dict] = []
@@ -376,7 +376,7 @@ class TestLaeufe:
     def test_geaenderte_einstellungen_werden_vor_dem_lauf_gespeichert(
         self, fenster, projekt: Path, monkeypatch
     ) -> None:
-        from strukturoptimierer.ui.qt import fenster as modul
+        from voxwerk.ui.qt import fenster as modul
 
         _keine_dialoge(monkeypatch)
 

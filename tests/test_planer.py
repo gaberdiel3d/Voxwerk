@@ -29,8 +29,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.material import Festigkeiten
-from strukturoptimierer.core import (
+from voxwerk.config.material import Festigkeiten
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -38,10 +38,10 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil, steifigkeit
-from strukturoptimierer.optimize import Konstanten
-from strukturoptimierer.optimize.planer import (
+from voxwerk.fem.operator import FEOperator, simp_skalierung
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil, steifigkeit
+from voxwerk.optimize import Konstanten
+from voxwerk.optimize.planer import (
     ANLAUF_UNTERSCHAETZUNG,
     STRECKUNG_WARNUNG,
     Groessen,

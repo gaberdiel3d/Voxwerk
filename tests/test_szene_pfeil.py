@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("pyvista")
 pytest.importorskip("PySide6.QtWidgets")
 
-from strukturoptimierer.ui.qt.szene import _stirnseitenversatz  # noqa: E402
+from voxwerk.ui.qt.szene import _stirnseitenversatz  # noqa: E402
 
 
 def _bohrung(achse: np.ndarray, radius: float = 7.5, laenge: float = 25.0) -> np.ndarray:
@@ -70,9 +70,9 @@ class TestTiefenschattierungBleibtNichtHaengen:
         import pyvista as pv
         import trimesh
 
-        from strukturoptimierer.core import Gitter
-        from strukturoptimierer.strength.spannungsbild import Spannungsbild, schreibe_spannungsbild
-        from strukturoptimierer.ui.qt import szene
+        from voxwerk.core import Gitter
+        from voxwerk.strength.spannungsbild import Spannungsbild, schreibe_spannungsbild
+        from voxwerk.ui.qt import szene
 
         monkeypatch.setattr(szene, "_zeichne_kraefte", lambda *a, **k: 0)
         gitter = Gitter(4, 4, 4, h_mm=1.0)
@@ -134,7 +134,7 @@ class TestSpannungAmTetraedernetz:
     """Mit `spannung_netz.npz` zeigt die Ansicht die Werte des Nachweises statt der Voxelwerte."""
 
     def _netzdatei(self, tmp_path, werte_optimiert, werte_original=None):
-        from strukturoptimierer.strength.netzspannung import schreibe_netzspannung
+        from voxwerk.strength.netzspannung import schreibe_netzspannung
 
         knoten = np.array([[0, 0, 0], [3, 0, 0], [0, 3, 0], [0, 0, 3], [3, 3, 3]], dtype=np.float64)
         tetraeder = np.array([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=np.int64)

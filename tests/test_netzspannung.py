@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.strength.netzspannung import (
+from voxwerk.strength.netzspannung import (
     Netzspannung,
     lies_netzspannung,
     schreibe_netzspannung,
@@ -107,10 +107,10 @@ class TestImNachweis:
         trimesh = pytest.importorskip("trimesh")
         from types import SimpleNamespace
 
-        from strukturoptimierer.config.lesen import AuswahlAngabe
-        from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem
-        from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
-        from strukturoptimierer.validation.am_netz import nachweis_am_netz
+        from voxwerk.config.lesen import AuswahlAngabe
+        from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+        from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+        from voxwerk.validation.am_netz import nachweis_am_netz
 
         laenge = 60.0
         haut = trimesh.creation.box(extents=(laenge, 10.0, 10.0))
@@ -215,8 +215,8 @@ class TestImLauf:
         trimesh = pytest.importorskip("trimesh")
         from test_projekt import KONFIGURATION
 
-        from strukturoptimierer.config import projektdatei as pd
-        from strukturoptimierer.config.lesen import mitgelieferte_profile
+        from voxwerk.config import projektdatei as pd
+        from voxwerk.config.lesen import mitgelieferte_profile
 
         ordner = tmp_path / "alt"
         ordner.mkdir()
@@ -244,7 +244,7 @@ class TestImLauf:
         Am Testkörper erreicht das Ergebnis nach drei Iterationen die Kraftfläche nicht, der echte
         Nachweis liefe also gar nicht; hier geht es nur um den Weg in die Datei.
         """
-        from strukturoptimierer.validation.am_netz import Netznachweis
+        from voxwerk.validation.am_netz import Netznachweis
 
         knoten = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]], dtype=np.float64)
         tetraeder = np.array([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=np.int64)
@@ -270,9 +270,9 @@ class TestImLauf:
         return ersatz, aufrufe
 
     def test_die_datei_liegt_im_laufordner(self, tmp_path, monkeypatch) -> None:
-        from strukturoptimierer import projekt as modul
-        from strukturoptimierer.cli import haupt
-        from strukturoptimierer.config import projektdatei as pd
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
+        from voxwerk.config import projektdatei as pd
 
         ersatz, aufrufe = self._ersatz()
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
@@ -285,9 +285,9 @@ class TestImLauf:
         assert n.feld("original")[2].tolist() == [1.0, 4.0]
 
     def test_scheitert_das_original_bleibt_das_optimierte_feld(self, tmp_path, monkeypatch) -> None:
-        from strukturoptimierer import projekt as modul
-        from strukturoptimierer.cli import haupt
-        from strukturoptimierer.config import projektdatei as pd
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
+        from voxwerk.config import projektdatei as pd
 
         ersatz, _ = self._ersatz(scheitert_beim_aufruf=2)
         monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
@@ -299,8 +299,8 @@ class TestImLauf:
         assert "Original am Netz scheiterte" in (lauf / "bericht.html").read_text(encoding="utf-8")
 
     def test_ohne_nachweis_gibt_es_keine_datei(self, tmp_path) -> None:
-        from strukturoptimierer.cli import haupt
-        from strukturoptimierer.config import projektdatei as pd
+        from voxwerk.cli import haupt
+        from voxwerk.config import projektdatei as pd
 
         projekt = self._projekt(tmp_path)
         haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung", "--kein-nachweis"])
@@ -315,7 +315,7 @@ class TestSkalaBisZumQuantil:
     """
 
     def test_das_gewichtete_quantil_folgt_den_gewichten(self) -> None:
-        from strukturoptimierer.strength.netzspannung import gewichtetes_quantil
+        from voxwerk.strength.netzspannung import gewichtetes_quantil
 
         werte = np.array([1.0, 2.0, 3.0, 100.0])
         gleich = np.ones(4)
@@ -326,12 +326,12 @@ class TestSkalaBisZumQuantil:
         assert gewichtetes_quantil(werte, gewichte, 0.99) == 3.0
 
     def test_ein_leeres_feld_gibt_null(self) -> None:
-        from strukturoptimierer.strength.netzspannung import gewichtetes_quantil
+        from voxwerk.strength.netzspannung import gewichtetes_quantil
 
         assert gewichtetes_quantil(np.array([]), np.array([]), 0.9) == 0.0
 
     def test_das_quantil_muss_zwischen_null_und_eins_liegen(self) -> None:
-        from strukturoptimierer.strength.netzspannung import gewichtetes_quantil
+        from voxwerk.strength.netzspannung import gewichtetes_quantil
 
         with pytest.raises(ValueError, match="Quantil"):
             gewichtetes_quantil(np.array([1.0]), np.array([1.0]), 1.5)

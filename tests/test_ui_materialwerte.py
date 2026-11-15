@@ -25,13 +25,13 @@ from dataclasses import fields
 
 import pytest
 
-from strukturoptimierer.material.profil import (
+from voxwerk.material.profil import (
     Festigkeiten,
     OrthotropeKennwerte,
     Streuung,
     Werkstoffprofil,
 )
-from strukturoptimierer.ui.materialwerte import (
+from voxwerk.ui.materialwerte import (
     DATENQUALITAET,
     FELDER,
     OHNE_EINHEIT,

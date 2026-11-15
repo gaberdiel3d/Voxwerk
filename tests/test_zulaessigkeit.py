@@ -14,7 +14,7 @@ import dataclasses
 
 import pytest
 
-from strukturoptimierer.optimize.schleife import (
+from voxwerk.optimize.schleife import (
     MASSE_TOLERANZ,
     Zulaessigkeit,
     zulaessigkeit,

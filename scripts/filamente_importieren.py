@@ -39,20 +39,20 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL / "src"))
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile  # noqa: E402
-from strukturoptimierer.config.material import schreibe_profil  # noqa: E402
-from strukturoptimierer.material.klassen import (  # noqa: E402
+from voxwerk.config.lesen import mitgelieferte_profile  # noqa: E402
+from voxwerk.config.material import schreibe_profil  # noqa: E402
+from voxwerk.material.klassen import (  # noqa: E402
     ergaenze,
     herkunft,
     klasse_von,
 )
-from strukturoptimierer.material.profil import (  # noqa: E402
+from voxwerk.material.profil import (  # noqa: E402
     Festigkeiten,
     OrthotropeKennwerte,
     Streuung,
     Werkstoffprofil,
 )
-from strukturoptimierer.material.schaetzung import (  # noqa: E402
+from voxwerk.material.schaetzung import (  # noqa: E402
     STREUUNG,
     schaetze_fehlende,
     schaetzung_herkunft,

@@ -12,7 +12,7 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.ui.netzverfeinern import verfeinere  # noqa: E402
+from voxwerk.ui.netzverfeinern import verfeinere  # noqa: E402
 
 
 def _kanten_max(knoten: np.ndarray, dreiecke: np.ndarray) -> float:

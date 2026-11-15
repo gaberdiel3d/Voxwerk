@@ -39,12 +39,12 @@ def bereite(stl: Path, kante: float, ordner: Path) -> None:
     import scipy.sparse as sp
     from gmsh_adapter import lies_msh_tetraeder, vernetze_tetraeder
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.validation import am_netz as an
-    from strukturoptimierer.validation.netz_vergroebern import vergroebere_fuer_nachweis
-    from strukturoptimierer.validation.tetraeder_fe import baue_basis, steifigkeitsmatrix
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.material import steifigkeit
+    from voxwerk.validation import am_netz as an
+    from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
+    from voxwerk.validation.tetraeder_fe import baue_basis, steifigkeitsmatrix
 
     ordner.mkdir(parents=True, exist_ok=True)
     konf = replace(
@@ -96,10 +96,10 @@ def bereite_voxel(dichtedatei: Path, ordner: Path) -> None:
 
     import scipy.sparse as sp
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.fem.operator import simp_skalierung
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.optimize.lauf import baue_funktionale
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.fem.operator import simp_skalierung
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.optimize.lauf import baue_funktionale
 
     ordner.mkdir(parents=True, exist_ok=True)
     beginn = time.perf_counter()
@@ -161,7 +161,7 @@ def extern(name: str, ordner: Path) -> None:
         u = faktor.solve(b)
         loese_sekunden = time.perf_counter() - t
     elif name == "amg":
-        from strukturoptimierer.fem.loeser import AmgLoeser, starrkoerpermoden
+        from voxwerk.fem.loeser import AmgLoeser, starrkoerpermoden
 
         koordinaten = np.load(ordner / "modell.npz")["koordinaten"]
         t = time.perf_counter()
@@ -191,19 +191,19 @@ def extern(name: str, ordner: Path) -> None:
 def bewerte(ordner: Path, loesung: Path, name: str) -> None:
     from dataclasses import replace
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.strength.auswertung import NACHBARLAGEN
-    from strukturoptimierer.strength.versagen import auslastung
-    from strukturoptimierer.validation import am_netz as an
-    from strukturoptimierer.validation.festigkeit_netz import (
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.material import steifigkeit
+    from voxwerk.strength.auswertung import NACHBARLAGEN
+    from voxwerk.strength.versagen import auslastung
+    from voxwerk.validation import am_netz as an
+    from voxwerk.validation.festigkeit_netz import (
         glaette_im_radius,
         tetmittelpunkte,
         tetspannungen,
         tetvolumen,
     )
-    from strukturoptimierer.validation.tetraeder_fe import baue_basis
+    from voxwerk.validation.tetraeder_fe import baue_basis
 
     daten = np.load(ordner / "modell.npz")
     basis = baue_basis(daten["knoten"], daten["tets"], 2)

@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.fem.lasten import kraeftepaar_feld, moment_als_kraeftepaar
+from voxwerk.fem.lasten import kraeftepaar_feld, moment_als_kraeftepaar
 
 
 def _wolke(n: int = 40, seed: int = 3) -> np.ndarray:

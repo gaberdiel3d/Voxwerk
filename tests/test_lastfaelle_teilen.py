@@ -14,9 +14,9 @@ import numpy as np
 import pytest
 from test_kette_mit_filter import aufgabe as kragarm
 
-from strukturoptimierer.core import Gitter, Lastfall
-from strukturoptimierer.fem.operator import FEOperator, simp_skalierung
-from strukturoptimierer.material import OrthotropeKennwerte, steifigkeit
+from voxwerk.core import Gitter, Lastfall
+from voxwerk.fem.operator import FEOperator, simp_skalierung
+from voxwerk.material import OrthotropeKennwerte, steifigkeit
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=3300.0, nu12=0.36, nu13=0.36, G13_MPa=1250.0)
 C = steifigkeit(PLA)
@@ -117,7 +117,7 @@ def zaehler(monkeypatch):
 
 class TestDieStellenTeilen:
     def test_die_festigkeitspruefung_zerlegt_je_stufe_einmal(self, zaehler):
-        from strukturoptimierer.strength.pruefung import STUFEN, pruefe_festigkeit
+        from voxwerk.strength.pruefung import STUFEN, pruefe_festigkeit
 
         a = _mit_drei_lastfaellen()
         dichte = np.where(a.zonen.leer, 0.0, 1.0)
@@ -127,7 +127,7 @@ class TestDieStellenTeilen:
 
     def test_die_festigkeitspruefung_liefert_dasselbe_wie_vorher(self):
         """Gegen die einzeln gerechnete Auslastung je Lastfall."""
-        from strukturoptimierer.strength.pruefung import pruefe_festigkeit
+        from voxwerk.strength.pruefung import pruefe_festigkeit
 
         a = _mit_drei_lastfaellen()
         dichte = np.where(a.zonen.leer, 0.0, 1.0)
@@ -141,7 +141,7 @@ class TestDieStellenTeilen:
         assert gesamt == pytest.approx(max(einzeln), rel=1e-9)
 
     def test_das_spannungsbild_zerlegt_je_zustand_einmal(self, zaehler):
-        from strukturoptimierer.strength.spannungsbild import spannungsbild
+        from voxwerk.strength.spannungsbild import spannungsbild
 
         a = _mit_drei_lastfaellen()
         dichte = np.where(a.zonen.leer, 0.0, 1.0)
@@ -149,7 +149,7 @@ class TestDieStellenTeilen:
         assert zaehler["bauen"] == 2 and zaehler["zerlegen"] == 2  # Original und optimiert
 
     def test_das_spannungsbild_ist_die_huellkurve_der_einzelnen(self):
-        from strukturoptimierer.strength.spannungsbild import spannungsbild
+        from voxwerk.strength.spannungsbild import spannungsbild
 
         a = _mit_drei_lastfaellen()
         dichte = np.where(a.zonen.leer, 0.0, 1.0)
@@ -164,14 +164,14 @@ class TestDieStellenTeilen:
         assert np.allclose(gesamt, einzeln, rtol=1e-9, atol=1e-12 * float(np.abs(einzeln).max()))
 
     def test_die_kurzrechnung_zerlegt_je_lage_einmal(self, zaehler):
-        from strukturoptimierer.manufacturing.orientation import bewerte_festigkeit
+        from voxwerk.manufacturing.orientation import bewerte_festigkeit
 
         a = _mit_drei_lastfaellen()
         bewerte_festigkeit(a, verfahren="direkt")
         assert zaehler["bauen"] == 1 and zaehler["zerlegen"] == 1
 
     def test_die_nachgiebigkeit_voll_zerlegt_einmal(self, zaehler):
-        from strukturoptimierer.optimize.nachrechnung import nachgiebigkeit_vollstaendig_gefuellt
+        from voxwerk.optimize.nachrechnung import nachgiebigkeit_vollstaendig_gefuellt
 
         nachgiebigkeit_vollstaendig_gefuellt(_mit_drei_lastfaellen(), verfahren="direkt")
         assert zaehler["bauen"] == 1 and zaehler["zerlegen"] == 1
@@ -179,19 +179,19 @@ class TestDieStellenTeilen:
 
 class TestAmNetz:
     def _basis(self):
-        from strukturoptimierer.validation.tetraeder_fe import baue_basis, quadernetz
+        from voxwerk.validation.tetraeder_fe import baue_basis, quadernetz
 
         knoten, tets = quadernetz((20.0, 8.0, 6.0), (10, 4, 3))
         return baue_basis(knoten, tets, ordnung=2)
 
     def _gesperrt(self, basis):
-        from strukturoptimierer.validation.tetraeder_fe import doflagen
+        from voxwerk.validation.tetraeder_fe import doflagen
 
         orte = doflagen(basis)
         return np.flatnonzero(orte[:, 0] < 1e-9)
 
     def _krafte(self, basis, anzahl):
-        from strukturoptimierer.validation.tetraeder_fe import flaechenlast
+        from voxwerk.validation.tetraeder_fe import flaechenlast
 
         return [
             flaechenlast(basis, lambda m: np.isclose(m[0], 20.0), (0.0, 0.1 * (i + 1), -0.2))
@@ -200,7 +200,7 @@ class TestAmNetz:
 
     @pytest.mark.parametrize("loeser", ["superlu", "iterativ"])
     def test_gleich_den_einzelnen_loesungen(self, loeser):
-        from strukturoptimierer.validation.tetraeder_fe import (
+        from voxwerk.validation.tetraeder_fe import (
             loese_tetraeder,
             loese_tetraeder_mehrere,
         )
@@ -218,7 +218,7 @@ class TestAmNetz:
             assert m.nachgiebigkeit == pytest.approx(einzeln.nachgiebigkeit, rel=1e-6)
 
     def test_die_steifigkeit_wird_nur_einmal_zusammengesetzt(self, monkeypatch):
-        import strukturoptimierer.validation.tetraeder_fe as tet
+        import voxwerk.validation.tetraeder_fe as tet
 
         zaehler = []
         echt = tet.steifigkeitsmatrix
@@ -235,7 +235,7 @@ class TestAmNetz:
         assert len(zaehler) == 1
 
     def test_ohne_kraefte_oder_ohne_lager_wird_gemeldet(self):
-        from strukturoptimierer.validation.tetraeder_fe import loese_tetraeder_mehrere
+        from voxwerk.validation.tetraeder_fe import loese_tetraeder_mehrere
 
         basis = self._basis()
         with pytest.raises(ValueError, match="keine Last|Kraftvektor"):
@@ -244,7 +244,7 @@ class TestAmNetz:
             loese_tetraeder_mehrere(basis, C, np.array([], dtype=np.int64), self._krafte(basis, 1))
 
     def test_das_ergebnis_hat_je_lastfall_seinen_eintrag(self):
-        from strukturoptimierer.validation.tetraeder_fe import loese_tetraeder_mehrere
+        from voxwerk.validation.tetraeder_fe import loese_tetraeder_mehrere
 
         basis = self._basis()
         mehrere = loese_tetraeder_mehrere(

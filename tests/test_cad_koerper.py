@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.postprocess.cad_koerper import (
+from voxwerk.postprocess.cad_koerper import (
     EINRUECKUNG_MM,
     eingerueckt,
     grund_gegen_kandidat,
@@ -130,8 +130,8 @@ trimesh = pytest.importorskip("trimesh")
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox  # noqa: E402
 from OCP.gp import gp_Pnt  # noqa: E402
 
-from strukturoptimierer.geometry_in.druckkoordinaten import Druckkoordinatensystem  # noqa: E402
-from strukturoptimierer.postprocess.cad_koerper import (  # noqa: E402
+from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem  # noqa: E402
+from voxwerk.postprocess.cad_koerper import (  # noqa: E402
     exakte_zone,
     exportiere_step,
     facettiere,
@@ -330,7 +330,7 @@ class TestReparatur:
         assert ohne["volumen_mm3"] == pytest.approx(mit["volumen_mm3"], rel=1e-6)
 
     def test_ungueltig_wird_mit_reparatur_wiederholt(self, tmp_path, monkeypatch) -> None:
-        from strukturoptimierer.postprocess import cad_koerper as modul
+        from voxwerk.postprocess import cad_koerper as modul
 
         aufrufe: list[bool] = []
         echt = modul.facettierter_koerper
@@ -357,7 +357,7 @@ class TestReparatur:
         assert any("Reparatur" in m for m in meldungen)
 
     def test_erzwungene_reparatur_rechnet_nur_einmal(self, tmp_path, monkeypatch) -> None:
-        from strukturoptimierer.postprocess import cad_koerper as modul
+        from voxwerk.postprocess import cad_koerper as modul
 
         aufrufe: list[bool] = []
         echt = modul.facettierter_koerper
@@ -433,7 +433,7 @@ class TestEbenenFlaechen:
         return n
 
     def test_kiste_wird_zu_sechs_flaechen(self) -> None:
-        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
+        from voxwerk.postprocess.cad_koerper import ebenen_fuer_koerper
 
         k = trimesh.creation.box(extents=(10, 20, 30)).subdivide().subdivide()
         knoten, ebenen = ebenen_fuer_koerper(np.asarray(k.vertices), k)
@@ -444,7 +444,7 @@ class TestEbenenFlaechen:
         assert self._anzahl(koerper, "Geom_Plane") == 6
 
     def test_platte_mit_loch_hat_eine_obere_flaeche_mit_loch(self) -> None:
-        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
+        from voxwerk.postprocess.cad_koerper import ebenen_fuer_koerper
 
         platte = trimesh.creation.box(extents=(40, 40, 4))
         loch = trimesh.creation.cylinder(radius=6, height=10, sections=48)
@@ -464,8 +464,8 @@ class TestEbenenFlaechen:
         assert sum(1 for _ in self._flaechen(koerper)) == len(k.faces)
 
     def test_die_ebenen_aendern_das_volumen_hoechstens_um_die_toleranz(self) -> None:
-        from strukturoptimierer.postprocess.cad_koerper import ebenen_fuer_koerper
-        from strukturoptimierer.postprocess.ebenen import EBENEN_TOLERANZ_MM
+        from voxwerk.postprocess.cad_koerper import ebenen_fuer_koerper
+        from voxwerk.postprocess.ebenen import EBENEN_TOLERANZ_MM
 
         rng = np.random.default_rng(3)
         k = trimesh.creation.box(extents=(40, 40, 20)).subdivide().subdivide()

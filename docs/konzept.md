@@ -145,7 +145,7 @@ CalculiX (Eingabedatei schreiben, Ergebnisdatei lesen), fTetWild (Tetraedernetz 
 ```text
 strukturoptimierer/
   pyproject.toml        Paketbeschreibung und Abhängigkeiten
-  src/strukturoptimierer/
+  src/voxwerk/
     config/  core/  geometry_in/  material/  fem/
     design/  optimize/  manufacturing/  strength/  postprocess/
     validation/  report/  ui/
@@ -537,7 +537,7 @@ Meilensteine dort nicht eigenmächtig ändern; Abweichungen zuerst mit Begründu
 - Tests: python -m pytest
 
 ## Ordner
-src/strukturoptimierer/{config,core,geometry_in,material,fem,design,optimize,manufacturing,strength,
+src/voxwerk/{config,core,geometry_in,material,fem,design,optimize,manufacturing,strength,
 postprocess,validation,report,ui}, tests/, examples/, docs/
 ```
 

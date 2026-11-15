@@ -76,9 +76,9 @@ experte: {}
 
 def alte_einleitung(konfiguration, system, basis, toleranz_mm: float) -> np.ndarray:
     """Gleiche Anteile je Knoten -- der Stand bis zum 24.10.2026."""
-    from strukturoptimierer.fem.lasten import knotenkraefte
-    from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
-    from strukturoptimierer.validation.tetraeder_fe import doflagen
+    from voxwerk.fem.lasten import knotenkraefte
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl
+    from voxwerk.validation.tetraeder_fe import doflagen
 
     punkte = doflagen(basis)[::3]
     vektor = np.zeros(basis.N)
@@ -99,10 +99,10 @@ def alte_einleitung(konfiguration, system, basis, toleranz_mm: float) -> np.ndar
 
 def auslastung_am_netz(aufgabe, konfiguration, system, basis, c, verschiebung) -> float:
     """Dieselbe Auswertung wie im Nachweis."""
-    from strukturoptimierer.strength.auswertung import NACHBARLAGEN
-    from strukturoptimierer.strength.versagen import auslastung
-    from strukturoptimierer.validation.am_netz import _ausgenommen_um_auswahl
-    from strukturoptimierer.validation.festigkeit_netz import (
+    from voxwerk.strength.auswertung import NACHBARLAGEN
+    from voxwerk.strength.versagen import auslastung
+    from voxwerk.validation.am_netz import _ausgenommen_um_auswahl
+    from voxwerk.validation.festigkeit_netz import (
         glaette_im_radius,
         tetmittelpunkte,
         tetspannungen,
@@ -133,12 +133,12 @@ def main() -> int:
         vernetze_tetraeder,
     )
 
-    from strukturoptimierer.config.lesen import lies_konfiguration
-    from strukturoptimierer.geometry_in.aufbau import baue_aufgabe
-    from strukturoptimierer.material import steifigkeit
-    from strukturoptimierer.projekt import rechne_projekt
-    from strukturoptimierer.validation.am_netz import randbedingungen_am_netz
-    from strukturoptimierer.validation.tetraeder_fe import (
+    from voxwerk.config.lesen import lies_konfiguration
+    from voxwerk.geometry_in.aufbau import baue_aufgabe
+    from voxwerk.material import steifigkeit
+    from voxwerk.projekt import rechne_projekt
+    from voxwerk.validation.am_netz import randbedingungen_am_netz
+    from voxwerk.validation.tetraeder_fe import (
         baue_basis,
         doflagen,
         loese_tetraeder,
@@ -199,7 +199,7 @@ def main() -> int:
         )
 
         # ------------------------------------------------ die zwei Fragen --
-        from strukturoptimierer.geometry_in.aufbau import _flaechenauswahl
+        from voxwerk.geometry_in.aufbau import _flaechenauswahl
 
         angabe = konfiguration.kraefte[0]
         auswahl = _flaechenauswahl(angabe.auswahl, angabe.name, system, "Die Kraft")
@@ -246,10 +246,10 @@ def main() -> int:
         # Die Zahlen in `VORSCHRIFT_UNGEEICHT` stammen aus der Zeit vor der
         # berichtigten Lasteinleitung und stehen im Bericht. Also noch
         # einmal, mit dem jetzigen Stand.
-        from strukturoptimierer.strength.auswertung import NACHBARLAGEN
-        from strukturoptimierer.strength.versagen import auslastung as auslastung_formel
-        from strukturoptimierer.validation.am_netz import _ausgenommen_um_auswahl
-        from strukturoptimierer.validation.festigkeit_netz import (
+        from voxwerk.strength.auswertung import NACHBARLAGEN
+        from voxwerk.strength.versagen import auslastung as auslastung_formel
+        from voxwerk.validation.am_netz import _ausgenommen_um_auswahl
+        from voxwerk.validation.festigkeit_netz import (
             glaette_im_radius,
             tetmittelpunkte,
             tetspannungen,

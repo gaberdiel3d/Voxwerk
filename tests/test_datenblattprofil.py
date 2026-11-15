@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from strukturoptimierer.config.lesen import mitgelieferte_profile
-from strukturoptimierer.config.material import lies_profil, schreibe_profil
-from strukturoptimierer.material.schaetzung import STREUUNG, g13_huber
+from voxwerk.config.lesen import mitgelieferte_profile
+from voxwerk.config.material import lies_profil, schreibe_profil
+from voxwerk.material.schaetzung import STREUUNG, g13_huber
 
 KERN = """
 name: Test

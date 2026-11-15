@@ -26,10 +26,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.fem.loeser import GRENZE_DIREKT_NDOF, Warmstart
-from strukturoptimierer.optimize import Konstanten
-from strukturoptimierer.optimize.lauf import fuehre_lauf_aus
-from strukturoptimierer.optimize.schleife import lies_checkpoint, schreibe_checkpoint
+from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Warmstart
+from voxwerk.optimize import Konstanten
+from voxwerk.optimize.lauf import fuehre_lauf_aus
+from voxwerk.optimize.schleife import lies_checkpoint, schreibe_checkpoint
 
 
 def _kragarm(nelx: int = 26, nely: int = 12, nelz: int = 12):
@@ -40,7 +40,7 @@ def _kragarm(nelx: int = 26, nely: int = 12, nelz: int = 12):
     `GRENZE_DIREKT_NDOF` ignoriert der direkte Loeser den Startvektor,
     und der Fehler waere unsichtbar.
     """
-    from strukturoptimierer.core import (
+    from voxwerk.core import (
         Aufgabe,
         DruckerVorgaben,
         Gitter,
@@ -48,7 +48,7 @@ def _kragarm(nelx: int = 26, nely: int = 12, nelz: int = 12):
         Zielvorgabe,
         Zonen,
     )
-    from strukturoptimierer.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+    from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
 
     gitter = Gitter(nelx, nely, nelz, h_mm=1.0)
     knoten = gitter.knotenkoordinaten()
@@ -91,13 +91,13 @@ class TestDerAufbauTrifftWirklichDenIterativenLoeser:
 
 class TestDerWarmstartLaesstSichAbschalten:
     def test_ohne_warmstart_gibt_es_kein_gedaechtnis(self):
-        from strukturoptimierer.optimize.lauf import baue_funktionale
+        from voxwerk.optimize.lauf import baue_funktionale
 
         funktionale = baue_funktionale(_kragarm(), warmstart=False)
         assert funktionale.warmstart is None
 
     def test_mit_warmstart_gibt_es_eines(self):
-        from strukturoptimierer.optimize.lauf import baue_funktionale
+        from voxwerk.optimize.lauf import baue_funktionale
 
         funktionale = baue_funktionale(_kragarm(), warmstart=True)
         assert isinstance(funktionale.warmstart, Warmstart)

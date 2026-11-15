@@ -243,7 +243,7 @@ def pruefe_step() -> list[Befund]:
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
-        from strukturoptimierer.validation.occ_step import lies_occ_step
+        from voxwerk.validation.occ_step import lies_occ_step
     except Exception as fehler:  # noqa: BLE001
         return [Befund("OCP: STEP lesen", False, f"Import fehlgeschlagen: {fehler}")]
 

@@ -29,8 +29,8 @@ from pathlib import Path
 
 import numpy as np
 
-from strukturoptimierer.geometry_in.laden import lade_geometrie
-from strukturoptimierer.ui.flaechen import finde_zylinder
+from voxwerk.geometry_in.laden import lade_geometrie
+from voxwerk.ui.flaechen import finde_zylinder
 
 WURZEL = Path(__file__).resolve().parents[1]
 TEIL = WURZEL / "examples" / "Test 1.step"

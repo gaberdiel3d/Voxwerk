@@ -21,8 +21,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.config.material import Festigkeiten
-from strukturoptimierer.core import (
+from voxwerk.config.material import Festigkeiten
+from voxwerk.core import (
     Aufgabe,
     DruckerVorgaben,
     Gitter,
@@ -30,14 +30,14 @@ from strukturoptimierer.core import (
     Zielvorgabe,
     Zonen,
 )
-from strukturoptimierer.material import OrthotropeKennwerte, Werkstoffprofil
-from strukturoptimierer.optimize.nachrechnung import (
+from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil
+from voxwerk.optimize.nachrechnung import (
     auslastung_vollstaendig_gefuellt,
     nachgiebigkeit_vollstaendig_gefuellt,
     volles_dichtefeld,
 )
-from strukturoptimierer.report.bericht import Bericht, baue_bericht
-from strukturoptimierer.strength import pruefe_festigkeit
+from voxwerk.report.bericht import Bericht, baue_bericht
+from voxwerk.strength import pruefe_festigkeit
 
 PLA = OrthotropeKennwerte(E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0)
 FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0)

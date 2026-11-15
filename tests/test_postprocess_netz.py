@@ -18,8 +18,8 @@ import pytest
 
 trimesh = pytest.importorskip("trimesh")
 
-from strukturoptimierer.core import Gitter  # noqa: E402
-from strukturoptimierer.postprocess.netz import (  # noqa: E402
+from voxwerk.core import Gitter  # noqa: E402
+from voxwerk.postprocess.netz import (  # noqa: E402
     GLAETTUNGSSCHRITTE,
     Netzbefund,
     bettebene_aus_feld,
@@ -435,7 +435,7 @@ class TestAbschneidenRobust:
     def test_ein_kleines_loch_wird_geschlossen(self) -> None:
         import trimesh
 
-        from strukturoptimierer.postprocess.netz import _unten_abschneiden
+        from voxwerk.postprocess.netz import _unten_abschneiden
 
         netz = _unten_abschneiden(self._kiste_mit_loch(), 0.0, trimesh)
         assert netz.is_watertight
@@ -444,7 +444,7 @@ class TestAbschneidenRobust:
     def test_ein_unheilbares_netz_wird_weiter_abgelehnt(self) -> None:
         import trimesh
 
-        from strukturoptimierer.postprocess.netz import _unten_abschneiden
+        from voxwerk.postprocess.netz import _unten_abschneiden
 
         k = trimesh.creation.box(extents=(10, 10, 10))
         k.apply_translation([5, 5, 4])

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from strukturoptimierer.optimize.speichergrenze import (
+from voxwerk.optimize.speichergrenze import (
     GB_JE_MILLION_ELEMENTE,
     SICHERHEIT,
     pruefe_speicher,

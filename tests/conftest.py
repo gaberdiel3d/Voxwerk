@@ -1,6 +1,6 @@
 """Gemeinsame Vorbereitung fuer die Tests.
 
-Das Paket `strukturoptimierer` liegt unter src/ und ist im Bearbeitungsmodus
+Das Paket `voxwerk` liegt unter src/ und ist im Bearbeitungsmodus
 installiert, es braucht hier nichts. Die Spike-Skripte liegen dagegen ausserhalb
 des Pakets; damit Tests sie einbinden koennen, kommt spikes/ auf den Suchpfad.
 """

@@ -16,8 +16,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from strukturoptimierer.core import Gitter
-from strukturoptimierer.fem.lasten import (
+from voxwerk.core import Gitter
+from voxwerk.fem.lasten import (
     bolzenpressung,
     gleichmaessige_kraft,
     in_kraftvektor,
@@ -25,7 +25,7 @@ from strukturoptimierer.fem.lasten import (
     moment_als_kraeftepaar,
     pruefe_resultierende,
 )
-from strukturoptimierer.geometry_in.auswahl import (
+from voxwerk.geometry_in.auswahl import (
     Ebene,
     Hohlzylinder,
     Quader,
@@ -410,7 +410,7 @@ def test_auswahl_und_last_ergeben_einen_gueltigen_lastfall(gitter: Gitter) -> No
 
 def test_markerdatei_wird_relativ_gelesen_und_gedreht(tmp_path) -> None:
     trimesh = pytest.importorskip("trimesh")
-    from strukturoptimierer.config.lesen import AuswahlAngabe
+    from voxwerk.config.lesen import AuswahlAngabe
 
     punkte = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     netz = trimesh.Trimesh(vertices=punkte, faces=np.array([[0, 1, 2]]), process=False)
