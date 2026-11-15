@@ -10237,3 +10237,33 @@ von rund 1050 s Laufzeit.
 **Die Vernetzungszeit hängt kaum an der Elementzahl:** Kante 5 mm gibt 25.975 Tetraeder und braucht 281 s; Kante 2 mm
 gibt 143.699 und braucht 367 s. Die Haut (26.274 Dreiecke, mittlere Kante 2,6 mm) ist nicht groß.
 Vermutung (nicht gemessen): feste Kosten der Vorverarbeitung und der Optimierung (`optimize`, 80 Iterationen).
+
+### Stufe 4, Nachtrag: fTetWild-Einstellungen und Gmsh gemessen (15.11.2026)
+
+Alle Messungen an der Haut des fertigen Ergebnisses (isotrop: 26.274 Dreiecke; FDM: `test1_kragarm`), Kante 2 mm, Skripte im
+Scratchpad, am Programm nichts geändert. **Mehrere Läufe liefen gleichzeitig; die Zeiten sind dadurch etwa 20 % länger als
+einzeln** (Grundeinstellung einzeln 367 s, im Parallellauf 454 s).
+
+**fTetWild-Parameter (nur Vernetzung, isotrope Haut, parallel):** Grundeinstellung 454 s; `num_opt_iter=20` 415 s;
+`epsilon=5e-3` 415 s; `coarsen` 423 s; `stop_energy=50` 397 s; ohne `optimize` 517 s und 1,76 Mio. Tetraeder; bereinigte
+Haut 367 s (keine Wirkung, die Haut war schon sauber). **Nur `simplify=True` hilft: 165 s** bei gleicher Tetraederzahl und
+gleichem Volumen.
+
+**Nachweis ganz, mit und ohne `simplify`:**
+
+| Teil | Variante | Läufe | Zeit | Nachgiebigkeit | Auslastung |
+|---|---|---|---|---|---|
+| isotrop | ohne | 1 | 625 s (parallel) | 0,11720 | 0,004815 |
+| isotrop | mit | 2 | 308 bis 316 s | 0,11701 / 0,11727 | 0,004807 / 0,004835 |
+| FDM | ohne | 3 | 389 bis 444 s | 7,790 bis 7,820 | 0,03639 bis 0,03680 |
+| FDM | mit | 3 | 222 bis 302 s | 7,792 bis 7,834 | 0,03559 bis 0,03593 |
+
+Zeit: rund 40 bis 50 % weniger. Nachgiebigkeit: gleich (0,1 %). **Auslastung beim FDM-Teil mit `simplify` im Mittel 2,0 %
+niedriger, die Bereiche überlappen nicht** (die unsichere Richtung); beim isotropen Teil (nur 2 Läufe) nicht zu sehen.
+Stichprobe: drei Läufe je Variante, ein Teil mit drei Läufen, eins mit ein bis zwei.
+
+**Gmsh statt fTetWild (derselbe Nachweis, Haut des fertigen Ergebnisses, Kante 2 mm, Adapter aus `spikes/`):** unbrauchbar.
+Vernetzen 199 s (isotrop) und 141 s (FDM); 77.503 und 64.859 Tetraeder; **kleinste Güte 0,000, 14,3 % bzw. 8,0 % der
+Elemente unter 0,1** (fTetWild: kein Element unter 0,1). Die FE-Rechnung scheitert: isotrop mit NaN („array must not
+contain infs or NaNs“, Tetraeder ohne Volumen), FDM ohne Konvergenz (Residuum 119 nach 155 Schritten). Gmsh ist hier weder
+schneller als fTetWild mit `simplify` noch brauchbar. Nicht geprüft: Gmsh mit Gütesteigerung (`Mesh.Optimize`) oder Netgen.
