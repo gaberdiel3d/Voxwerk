@@ -41,8 +41,8 @@ kraefte:
   - name: moment_zwei_bohrungen
     lastfall: 2
     auswahl:
-      - zylinder: {mittelpunkt_mm: [-32.5, 10, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 20}
-      - zylinder: {mittelpunkt_mm: [32.5, 10, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 20}
+      - zylinder: {mittelpunkt_mm: [-32.5, 5, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 10}
+      - zylinder: {mittelpunkt_mm: [32.5, 5, 0], achse: [0, 1, 0], radius_mm: 2, laenge_mm: 10}
     kraft_N: [0, 0, 0]
     moment_Nmm: [0, 2000, 0]
 fliehkraft:
@@ -60,17 +60,17 @@ geschuetzt:
       hohlzylinder: {mittelpunkt_mm: [87.5, 10, 2.5], achse: [0, 1, 0], innen_radius_mm: 2.4, aussen_radius_mm: 5.5, laenge_mm: 20}
   - name: wand_last_m65
     auswahl:
-      hohlzylinder: {mittelpunkt_mm: [-65, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+      hohlzylinder: {mittelpunkt_mm: [-65, 5, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 10}
   - name: wand_last_m32
     auswahl:
-      hohlzylinder: {mittelpunkt_mm: [-32.5, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+      hohlzylinder: {mittelpunkt_mm: [-32.5, 5, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 10}
   - name: wand_last_0
     auswahl:
-      hohlzylinder: {mittelpunkt_mm: [0, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+      hohlzylinder: {mittelpunkt_mm: [0, 5, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 10}
   - name: wand_last_p32
     auswahl:
-      hohlzylinder: {mittelpunkt_mm: [32.5, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+      hohlzylinder: {mittelpunkt_mm: [32.5, 5, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 10}
   - name: wand_last_p65
     auswahl:
-      hohlzylinder: {mittelpunkt_mm: [65, 10, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 20}
+      hohlzylinder: {mittelpunkt_mm: [65, 5, 0], achse: [0, 1, 0], innen_radius_mm: 1.9, aussen_radius_mm: 5, laenge_mm: 10}
 experte: {}
