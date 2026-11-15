@@ -10267,3 +10267,20 @@ Vernetzen 199 s (isotrop) und 141 s (FDM); 77.503 und 64.859 Tetraeder; **kleins
 Elemente unter 0,1** (fTetWild: kein Element unter 0,1). Die FE-Rechnung scheitert: isotrop mit NaN („array must not
 contain infs or NaNs“, Tetraeder ohne Volumen), FDM ohne Konvergenz (Residuum 119 nach 155 Schritten). Gmsh ist hier weder
 schneller als fTetWild mit `simplify` noch brauchbar. Nicht geprüft: Gmsh mit Gütesteigerung (`Mesh.Optimize`) oder Netgen.
+
+### Stufe 4, Nachtrag: Hülle bei `simplify` (FDM-Teil `test1_kragarm`, Nachweis ganz, 15.11.2026)
+
+Je drei Nachweise gleichzeitig (Zeiten damit vergleichbar nur innerhalb derselben Gruppe von drei).
+
+| Einstellung | Läufe | Zeit | Nachgiebigkeit (Mittel) | Auslastung (Mittel, Bereich) |
+|---|---|---|---|---|
+| ohne `simplify` (heute) | 3 | 389 bis 444 s | 7,804 | 0,03653 (0,03639 bis 0,03680) |
+| `simplify`, Hülle 1e-3 | 3 | 222 bis 302 s | 7,814 | 0,03578 (0,03559 bis 0,03593), **−2,0 %** |
+| `simplify`, Hülle 5e-4 | 4 | 387 bis 477 s | 7,796 | 0,03630 (0,03605 bis 0,03647), −0,6 % |
+| `simplify`, Hülle 2,5e-4 | 1 | 454 s | 7,789 | 0,03615 |
+| `simplify`, Hülle 1e-4 | 1 | 825 s | 7,824 | 0,03617 |
+
+**Befund:** Die Hülle verbessert die Auslastung (−2,0 % auf −0,6 %), **nimmt aber den Zeitgewinn mit**: Bei 5e-4 dauert der
+Nachweis so lange wie ohne `simplify` (rund 470 s gegen 444 s bei gleicher Last). Ein Vorteil gegenüber heute bleibt bei
+dieser Hülle nicht; Zeitgewinn und Abweichung gehören zusammen. Engere Hüllen (2,5e-4, 1e-4) sind langsamer als heute.
+Stichprobe klein (ein Teil, ein bis vier Läufe je Einstellung, Streuung der Läufe ohne `simplify` rund 1 %).
