@@ -41,6 +41,7 @@ from voxwerk.design.stufen import (
     Entwurfskette,
     HeavisideProjektion,
     Zonenmaske,
+    filterradien,
     r_xy_der_aufgabe,
 )
 from voxwerk.design.symmetrie import Symmetriestufe, spiegelpartner
@@ -134,7 +135,7 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     **Die Elemente an den Lastknoten sind vom Ueberhangfilter ausgenommen**
     (Schutz der Lasteinleitung, `lastschutz_der_aufgabe`).
     """
-    r_xy = r_xy_der_aufgabe(aufgabe.drucker, aufgabe.gitter.h_mm)
+    r_xy, r_z = filterradien(aufgabe.drucker, aufgabe.gitter.h_mm)
     anfang = Konstanten().beta_start if beta_start is None else beta_start
     # Die Symmetrie steht ganz vorn: Sie mittelt die Variablen selbst (linear, volumentreu), alles
     # danach sieht einen symmetrischen Entwurf. Das Volumen bleibt "vorletzte Stufe".
@@ -143,7 +144,7 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     )
     vorn = (
         *symmetrie,
-        Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy),
+        Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy, r_z_mm=r_z),
         HeavisideProjektion(beta=anfang),
     )
     if not aufgabe.drucker.ueberhangfilter_aktiv:

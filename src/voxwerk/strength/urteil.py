@@ -80,6 +80,11 @@ def festigkeitsurteil(pruefung: Any, profil: Any) -> tuple[str, str]:
         )
     niedrig, mittel, _hoch = pruefung.bereich
     vorbehalt = HERKUNFT[qualitaet]
+    if getattr(profil, "ist_isotrop", False):
+        # Isotroper Modus: kein Drucker, keine Druckeinstellungen.
+        vorbehalt = vorbehalt.replace(
+            "aus dem eigenen Drucker mit den eigenen Einstellungen", "vom eigenen Werkstoff"
+        )
 
     if mittel > GRENZE:
         # **Schlechte Daten machen aus einem Riss keine Unsicherheit.**

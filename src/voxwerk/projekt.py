@@ -299,6 +299,13 @@ def _mindestdicke_text(aufgabe) -> str:
     )
 
 
+def _filterradius_text(aufgabe) -> str:
+    """Der Filterradius des isotropen Modus: kein Druckmaß, nur die Rechenuntergrenze."""
+    d_rechnen = wirksamer_mindestdurchmesser(None, aufgabe.gitter.h_mm).d_rechnen
+    r = r_xy_der_aufgabe(aufgabe.drucker, aufgabe.gitter.h_mm)
+    return f"{r:.3g} mm, in allen Achsen gleich (Rechenuntergrenze {d_rechnen:.3g} mm)"
+
+
 def _duenne_stellen(netz, aufgabe):
     """Die Messung "zu dünn" am fertigen Netz; `None` bei Haken Mindestdicke aus.
 
@@ -324,7 +331,8 @@ def _zeige_aufbau(aufbau, melde) -> None:
     """Was ein Nutzer sehen muss, um zu erkennen, ob er das Richtige rechnet."""
     gitter = aufbau.aufgabe.gitter
     zonen = aufbau.aufgabe.zonen
-    melde(f"  Bauteillage:   {aufbau.bettflaeche.name}")
+    if not aufbau.aufgabe.drucker.isotrop:
+        melde(f"  Bauteillage:   {aufbau.bettflaeche.name}")
     melde(
         f"  Gitter:        {gitter.nelx} x {gitter.nely} x {gitter.nelz} "
         f"= {gitter.nel} Elemente, Voxelkante {gitter.h_mm:.3g} mm"
@@ -344,7 +352,10 @@ def _zeige_aufbau(aufbau, melde) -> None:
         f"von {zahl_als_text(g.freiheitsgrade)}, Matrix "
         f"{zahl_als_text(g.matrixeintraege)} Einträge ({g.matrixspeicher_mb:.1f} MB)"
     )
-    melde(f"  Mindestdicke:  {_mindestdicke_text(aufbau.aufgabe)}")
+    if aufbau.aufgabe.drucker.isotrop:
+        melde(f"  Filterradius:  {_filterradius_text(aufbau.aufgabe)}")
+    else:
+        melde(f"  Mindestdicke:  {_mindestdicke_text(aufbau.aufgabe)}")
     melde(f"  Zielmasse:     {aufbau.aufgabe.zielmasse_t() * 1e6:.3f} g")
     melde(f"  Voxelvolumen:  {aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen")
     for warnung in aufbau.warnungen:
@@ -563,6 +574,7 @@ def _gesamturteil(
     kein_nachweis: bool,
     support_aktiv: bool = True,
     mindestdicke_aktiv: bool = True,
+    isotrop: bool = False,
 ) -> Gesamturteil:
     """Traegt zusammen, was die einzelnen Pruefungen ergeben haben.
 
@@ -616,39 +628,42 @@ def _gesamturteil(
         )
     )
 
-    schritte.append(
-        Schritt("bruecken", NICHT_ANGEFORDERT)
-        if not support_aktiv
-        else Schritt("bruecken", BESTANDEN)
-        if brueckenbefund.in_ordnung
-        else Schritt(
-            "bruecken",
-            BEANSTANDET,
-            grund=f"{len(brueckenbefund.meldungen)} beanstandete Stelle(n)",
+    # Isotroper Modus: Brücken und Mindestdicke gehören zum Drucken und gibt es dort nicht.
+    if not isotrop:
+        schritte.append(
+            Schritt("bruecken", NICHT_ANGEFORDERT)
+            if not support_aktiv
+            else Schritt("bruecken", BESTANDEN)
+            if brueckenbefund.in_ordnung
+            else Schritt(
+                "bruecken",
+                BEANSTANDET,
+                grund=f"{len(brueckenbefund.meldungen)} beanstandete Stelle(n)",
+            )
         )
-    )
 
     # Haken Mindestdicke aus: keine Forderung, also keine Messung (`_duenne_stellen` gibt
     # None) -- weder "bestanden" noch "beanstandet", sondern nicht verlangt.
-    if mindestdicke_aktiv and duennebefund is None:
+    if mindestdicke_aktiv and duennebefund is None and not isotrop:
         raise ValueError(
             "Die Mindestdicke ist gefordert, aber es liegt keine Messung am Netz vor "
             "(Programmfehler)."
         )
-    schritte.append(
-        Schritt("mindestdicke", NICHT_ANGEFORDERT)
-        if not mindestdicke_aktiv
-        else Schritt("mindestdicke", BESTANDEN)
-        if duennebefund.in_ordnung
-        else Schritt(
-            "mindestdicke",
-            BEANSTANDET,
-            grund=(
-                f"{duennebefund.anteil:.2%} der geschnittenen Fläche ist zu dünn "
-                f"({len(duennebefund.stellen)} Stellen)"
-            ),
+    if not isotrop:
+        schritte.append(
+            Schritt("mindestdicke", NICHT_ANGEFORDERT)
+            if not mindestdicke_aktiv
+            else Schritt("mindestdicke", BESTANDEN)
+            if duennebefund.in_ordnung
+            else Schritt(
+                "mindestdicke",
+                BEANSTANDET,
+                grund=(
+                    f"{duennebefund.anteil:.2%} der geschnittenen Fläche ist zu dünn "
+                    f"({len(duennebefund.stellen)} Stellen)"
+                ),
+            )
         )
-    )
 
     if festigkeit is None:
         schritte.append(
@@ -820,7 +835,8 @@ def rechne_projekt(
             ),
             mit_festigkeit=mit_festigkeit,
             # Konzept, "Mindestgroesse": reduziert robuste Formulierung b1n.
-            mindestgroesse_robust=True,
+            # Im isotropen Modus gibt es keine Mindestdicke, die b1n sichern müsste.
+            mindestgroesse_robust=not aufgabe.drucker.isotrop,
         )
 
     ablauf = fuehre_festigkeitslauf_aus(_laufe)
@@ -1162,6 +1178,7 @@ def rechne_projekt(
         kein_nachweis,
         support_aktiv=aufgabe.drucker.support_aktiv,
         mindestdicke_aktiv=aufgabe.drucker.mindestdicke_aktiv,
+        isotrop=aufgabe.drucker.isotrop,
     )
 
     bericht = baue_bericht(
@@ -1169,9 +1186,17 @@ def rechne_projekt(
             "Konfiguration": pfad.name,
             "Konfigurations-Hash": hash_,
             "Bauteil": konfiguration.bauraum_datei.name,
-            "Bauteillage": aufbau.bettflaeche.name,
+            **(
+                {"Modus": "isotrop"}
+                if aufgabe.drucker.isotrop
+                else {"Bauteillage": aufbau.bettflaeche.name}
+            ),
             "Voxelkante": f"{aufgabe.gitter.h_mm:.3g} mm",
-            "Mindestdicke": _mindestdicke_text(aufgabe),
+            **(
+                {"Filterradius": _filterradius_text(aufgabe)}
+                if aufgabe.drucker.isotrop
+                else {"Mindestdicke": _mindestdicke_text(aufgabe)}
+            ),
             "Elemente": f"{aufgabe.gitter.nel} ({aufgabe.zonen.n_aktiv} aktiv)",
             # Konzept, Bericht: "das Materialprofil mit Sicherheitsfaktor,
             # Datenqualitaet und Probenprofil".
@@ -1188,7 +1213,9 @@ def rechne_projekt(
             f"{konstanten.strafexponent_ende:.3g}",
             "Projektionsschärfe beta": f"{konstanten.beta_start:.3g} bis "
             f"{konstanten.beta_ende:.3g}",
-            "Filterradius R_xy": f"{lauf.r_xy_mm:.3g} mm",
+            "Filterradius R_xy" if not aufgabe.drucker.isotrop else "Filterradius R": (
+                f"{lauf.r_xy_mm:.3g} mm"
+            ),
             "Glättungsschritte (Taubin)": f"{glaettung} "
             f"({'Voreinstellung' if glaettung_voreinstellung else 'aus der Konfiguration'})",
             "Abbruchgrund": ergebnis.abbruchgrund,
@@ -1196,7 +1223,7 @@ def rechne_projekt(
             # neben dem Netz, mit Bedeutung; gelesen aus `validation.am_netz`.
             **interne_konstanten_des_nachweises(aufgabe.gitter.h_mm),
             # Die Konstanten der reduziert robusten Formulierung b1n.
-            **interne_konstanten_von_b1n(konstanten),
+            **({} if aufgabe.drucker.isotrop else interne_konstanten_von_b1n(konstanten)),
         },
         umschaltung=umschaltung,
         umschalttext=umschalttext,
@@ -1227,6 +1254,7 @@ def rechne_projekt(
         verworfenes_g=ablauf.verworfenes_g,
         warnungen=warnungen,
         urteil=urteil,
+        isotrop=aufgabe.drucker.isotrop,
     )
     schreibe_bericht(ziel / BERICHT_HTML, bericht)
 
@@ -1245,7 +1273,7 @@ def rechne_projekt(
         melde(f"  {name}")
 
     melde(f"\nACHTUNG: {FEHLT_NOCH}")
-    if not brueckenbefund.in_ordnung:
+    if not aufgabe.drucker.isotrop and not brueckenbefund.in_ordnung:
         melde(
             f"Die Netzprüfung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
             "Einzelheiten im Bericht."

@@ -131,9 +131,30 @@ class Werkstoffprofil:
     Schreiben der Profildatei entfallen sie, damit die Datei Datenblatt-Form behält.
     """
 
+    streckgrenze_MPa: float | None = None
+    """Die Streckgrenze eines **isotropen** Werkstoffs (isotroper Modus, 15.11.2026).
+
+    Gesetzt heißt: Das Profil ist isotrop (`ist_isotrop`). Die Steifigkeit steht dann im
+    Grenzfall E3 = E1, nu13 = nu12, G13 = E / (2 (1 + nu)); die fünf Festigkeiten des
+    FDM-Modells sind **vorläufig** aus der Streckgrenze gefüllt (Xt = Xc = Zt = Zc = Re,
+    S = Re / sqrt(3), der reine Schub nach von Mises) [A]. Stufe 2 ersetzt das durch das
+    von-Mises-Kriterium (`docs/vorschlag_isotrop.md`).
+    """
+
+    @property
+    def ist_isotrop(self) -> bool:
+        return self.streckgrenze_MPa is not None
+
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("Das Materialprofil braucht einen Namen.")
+        if self.streckgrenze_MPa is not None and (
+            not math.isfinite(self.streckgrenze_MPa) or self.streckgrenze_MPa <= 0.0
+        ):
+            raise ValueError(
+                "Die Streckgrenze muss eine positive Zahl in MPa sein, angegeben ist "
+                f"{self.streckgrenze_MPa}."
+            )
         if not math.isfinite(self.dichte_t_mm3) or self.dichte_t_mm3 <= 0.0:
             raise ValueError(
                 "Die Dichte muss eine positive Zahl in t/mm^3 sein, angegeben ist "

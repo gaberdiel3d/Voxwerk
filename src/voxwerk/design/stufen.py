@@ -146,6 +146,18 @@ def r_xy_der_aufgabe(drucker: DruckerVorgaben, h_mm: float) -> float:
     )
 
 
+def filterradien(drucker: DruckerVorgaben, h_mm: float) -> tuple[float, float]:
+    """(R_xy, R_z) des Dichtefilters einer Aufgabe.
+
+    FDM: R_xy aus dem Mindestdurchmesser, R_z = `R_Z_FAKTOR` Voxelkanten (die Schichten sind
+    bei Voxelkante und Schicht nicht fein aufgelöst, in z reicht ein kurzer Radius). Isotroper
+    Modus (15.11.2026): kein Druckverfahren, also **R_z = R_xy**, das Mindestmaß gilt in allen
+    drei Achsen.
+    """
+    r_xy = r_xy_der_aufgabe(drucker, h_mm)
+    return (r_xy, r_xy) if drucker.isotrop else (r_xy, R_Z_FAKTOR * h_mm)
+
+
 class Dichtefilter(Entwurfsstufe):
     """Anisotroper Kegelfilter ueber die aktiven Elemente.
 

@@ -53,6 +53,7 @@ if TYPE_CHECKING:
 # jedes Mal anders sortiert ist, laesst sich nicht vergleichen.
 REIHENFOLGE = (
     "version",
+    "modus",
     "bauraum",
     "druck",
     "material",
@@ -126,6 +127,10 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         bauraum["einheit"] = konfiguration.bauraum_einheit
 
     d = konfiguration.drucker
+    if konfiguration.modus == "isotrop" and konfiguration.version < 2:
+        raise ValueError(
+            "Eine isotrope Konfiguration braucht 'version: 2' (das Feld 'modus' gibt es erst dort)."
+        )
     druck: dict[str, Any] = {
         "schichthoehe_mm": _zahl(d.schichthoehe_mm),
         "ueberhangwinkel_grad": _zahl(d.ueberhangwinkel_grad),
@@ -163,7 +168,6 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
     ergebnis = {
         "version": int(konfiguration.version),
         "bauraum": bauraum,
-        "druck": druck,
         "material": konfiguration.material_name,
         "voxelgroesse_mm": _zahl(konfiguration.voxelgroesse_mm),
         "ziel": {"gewichtsreduktion": {konfiguration.ziel.einheit: _zahl(konfiguration.ziel.wert)}},
@@ -174,6 +178,10 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         ],
         "experte": _zahl(dict(konfiguration.experte)),
     }
+    if konfiguration.version >= 2:
+        ergebnis["modus"] = konfiguration.modus
+    if konfiguration.modus != "isotrop":
+        ergebnis["druck"] = druck
     if konfiguration.federn:
         ergebnis["federn"] = [
             {

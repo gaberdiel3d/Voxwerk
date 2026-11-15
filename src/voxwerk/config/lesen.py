@@ -64,10 +64,14 @@ from voxwerk.geometry_in.laden import (
 )
 from voxwerk.material import Werkstoffprofil
 
-BEKANNTE_VERSIONEN = (1,)
+BEKANNTE_VERSIONEN = (1, 2)
+MODI = ("fdm", "isotrop")
+"""Die Betriebsarten (isotroper Modus, 15.11.2026). `version: 1` kennt nur `fdm` und hat das Feld
+`modus` nicht; `version: 2` verlangt es ausdrücklich."""
 
 FELDER_OBEN = (
     "version",
+    "modus",
     "bauraum",
     "druck",
     "material",
@@ -122,6 +126,8 @@ FELDER_GESCHUETZT = ("name", "auswahl")
 VERTEILUNGEN = ("gleichmaessig", "bolzenpressung")
 
 KURZSIMULATION = "kurzsimulation"
+MODELLLAGE = "modell"
+"""Die 'Richtung' des isotropen Modus: Das Modell bleibt, wie es im CAD liegt."""
 
 
 # --------------------------------------------------------------------------- #
@@ -561,6 +567,9 @@ class Konfiguration:
     `bauraum.einheit`; das meldet dann der Lader beim Einlesen)."""
     marker_einheit_quelle: str | None = None
     """Woher `marker_einheit` stammt: `bauraum.einheit` oder `STEP-Datei`."""
+    modus: str = "fdm"
+    """`fdm` oder `isotrop` (`MODI`). Im isotropen Modus ist `drucker` neutral
+    (`DruckerVorgaben.ohne_druck`), `bettflaechen` leer und `richtung_wahl` `MODELLLAGE`."""
 
     @property
     def lastfaelle(self) -> tuple[int, ...]:
@@ -568,8 +577,8 @@ class Konfiguration:
         return tuple(sorted({k.lastfall for k in self.kraefte}))
 
     def gewaehlte_bettflaeche(self) -> Bettflaeche | None:
-        """Die festgelegte Bettflaeche, oder None bei Kurzsimulation."""
-        if self.richtung_wahl == KURZSIMULATION:
+        """Die festgelegte Bettflaeche, oder None bei Kurzsimulation und im isotropen Modus."""
+        if self.richtung_wahl == KURZSIMULATION or self.modus == "isotrop":
             return None
         for flaeche in self.bettflaechen:
             if flaeche.name == self.richtung_wahl:
@@ -627,6 +636,28 @@ def _lies_mindestdicke(daten: dict[str, Any], wo: str) -> tuple[float, int | Non
         return mindestdicke_aus_wand(wandzahl, breite), wandzahl, breite
     except ValueError as fehler:
         raise ValueError(f"Das Feld 'wandzahl' in {wo}: {fehler}") from fehler
+
+
+def _lies_modus(daten: dict[str, Any], version: int, wo: str) -> str:
+    """Die Betriebsart. `version: 1` hat kein Feld `modus` und gilt als FDM."""
+    if version == 1:
+        if "modus" in daten:
+            raise ValueError(
+                f"Das Feld 'modus' in {wo} gibt es erst ab 'version: 2'. Entweder 'version' auf "
+                "2 setzen oder 'modus' entfernen (Version 1 ist immer FDM)."
+            )
+        return "fdm"
+    if "modus" not in daten:
+        raise ValueError(
+            f"Das Feld 'modus' fehlt in {wo}. Ab 'version: 2' ist es Pflicht: "
+            f"{' oder '.join(MODI)}."
+        )
+    modus = daten["modus"]
+    if modus not in MODI:
+        raise ValueError(
+            f"Das Feld 'modus' in {wo} ist {modus!r}. Möglich sind: {', '.join(MODI)}."
+        )
+    return modus
 
 
 def _lies_druck(
@@ -1126,6 +1157,8 @@ def vorgabenwarnungen(
     knapp = knappheitshinweis(gefordert, voxelgroesse_mm)
     if knapp is not None:
         hinweise.append(knapp)
+    if drucker.isotrop:
+        return tuple(hinweise)  # kein Druckverfahren: Haken, Support, Brücke, Bettfläche entfallen
     fehlend = _fehlende_haken_hinweis(drucker)
     if fehlend is not None:
         hinweise.append(fehlend)
@@ -1231,6 +1264,8 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
             f"{', '.join(str(v) for v in BEKANNTE_VERSIONEN)}."
         )
 
+    modus = _lies_modus(daten, version, wo)
+
     bauraum = abschnitt(daten, "bauraum", wo)
     pruefe_felder(bauraum, FELDER_BAURAUM, f"{wo}, Abschnitt 'bauraum'")
     if "datei" not in bauraum or not isinstance(bauraum["datei"], str):
@@ -1249,8 +1284,19 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
             raise ValueError(f"Das Feld 'bauraum.einheit' in {wo} muss ein Text sein.")
         einheit_faktor(bauraum_einheit)  # prueft den Namen
 
-    drucker, bettflaechen, richtung_wahl = _lies_druck(abschnitt(daten, "druck", wo), wo)
     voxelgroesse = positive_zahl(daten, "voxelgroesse_mm", wo)
+    if modus == "isotrop":
+        if "druck" in daten:
+            raise ValueError(
+                f"In {wo} steht der Abschnitt 'druck', aber 'modus' ist 'isotrop'. Im isotropen "
+                "Modus gibt es kein Druckverfahren und keine Mindestdicke: Den Abschnitt "
+                "'druck' entfernen."
+            )
+        drucker = DruckerVorgaben.ohne_druck(voxelgroesse)
+        bettflaechen: tuple[Bettflaeche, ...] = ()
+        richtung_wahl = MODELLLAGE
+    else:
+        drucker, bettflaechen, richtung_wahl = _lies_druck(abschnitt(daten, "druck", wo), wo)
     ziel = _lies_ziel(abschnitt(daten, "ziel", wo), wo)
     lager, kraefte, geschuetzt = _lies_lasten(daten, wo)
     federn = _lies_federn(daten, wo)
@@ -1304,6 +1350,17 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     else:
         quellen = profilquellen(pfad)
     material, material_quelle = finde_profil_in_quellen(daten["material"], quellen)
+    if modus == "isotrop" and not material.ist_isotrop:
+        raise ValueError(
+            f"Das Material '{daten['material']}' in {wo} ist kein isotropes Profil, der Modus "
+            "ist aber 'isotrop'. Ein isotropes Profil trägt 'typ: isotrop' mit E_MPa, nu und "
+            "streckgrenze_MPa."
+        )
+    if modus == "fdm" and material.ist_isotrop:
+        raise ValueError(
+            f"Das Material '{daten['material']}' in {wo} ist ein isotropes Profil, der Modus "
+            "ist aber 'fdm'. Für isotrope Werkstoffe 'modus: isotrop' setzen (version 2)."
+        )
 
     experte = daten.get("experte") or {}
     if not isinstance(experte, dict):
@@ -1330,6 +1387,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         federn=federn,
         symmetrie=symmetrie,
         warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),
+        modus=modus,
         quelle=pfad,
         marker_einheit=marker_einheit,
         marker_einheit_quelle=marker_einheit_quelle,

@@ -606,6 +606,7 @@ def baue_bericht(
     umschalttext: str | None = None,
     robust=None,
     abdeckung=(),
+    isotrop: bool = False,
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
 
@@ -662,7 +663,8 @@ def baue_bericht(
 
     _vorher_nachher_in_bericht(bericht, vorher_nachher)
     _zulaessigkeit_in_bericht(bericht, zulaessigkeit)
-    _mindestgroesse_in_bericht(bericht, umschaltung, umschalttext, robust)
+    if not isotrop:
+        _mindestgroesse_in_bericht(bericht, umschaltung, umschalttext, robust)
 
     # **Was die Rechnung voraussetzt**, gleich nach den Kennzahlen: Ein
     # Bericht, der nur Zahlen zeigt, laesst den Leser glauben, sie seien
@@ -717,7 +719,8 @@ def baue_bericht(
     else:
         netz.offen = True
 
-    fertigung = bericht.abschnitt("Fertigung")
+    # Isotroper Modus: Fertigung (Mindestdicke) und Brücken gehören zum Drucken und fehlen ganz.
+    fertigung = bericht.abschnitt("Fertigung") if not isotrop else Abschnitt("Fertigung")
     if mindestmessung is None and duennebefund is None and mindestdurchmesser_mm is None:
         fertigung.offen = True
         fertigung.hinweis = f"{NOCH_NICHT} -- keine Messung am Netz übergeben"
@@ -821,7 +824,7 @@ def baue_bericht(
                     )
                 )
 
-    bruecken = bericht.abschnitt("Brücken und Überhänge")
+    bruecken = bericht.abschnitt("Brücken und Überhänge") if not isotrop else Abschnitt("Brücken")
     if brueckenbefund is None:
         bruecken.offen = True
         bruecken.hinweis = f"{NOCH_NICHT} -- keine Netzprüfung übergeben"

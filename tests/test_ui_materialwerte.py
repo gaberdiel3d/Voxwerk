@@ -102,6 +102,9 @@ class TestDieMaskeIstVollstaendig:
         # TODO Stufe 3 (Dialog, Datenblatt-Modus): `datenblatt` bekommt Felder in der Maske;
         # `angenommen` ist abgeleitet und gehört nie in eine Maske.
         daneben |= {"datenblatt", "angenommen"}
+        # TODO isotroper Modus, Stufe 3: Der Dialog bekommt eine eigene Maske für isotrope Profile
+        # (E, nu, Streckgrenze); `streckgrenze_MPa` gehört dort hinein, nicht in die FDM-Maske.
+        daneben |= {"streckgrenze_MPa"}
         # Die zusammengesetzten Werte stehen aufgeloest darin.
         zusammengesetzt = {"steifigkeit", "festigkeit", "streuung", "dichte_t_mm3"}
         namen = {f.name for f in fields(Werkstoffprofil)}

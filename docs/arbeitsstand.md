@@ -10076,3 +10076,47 @@ Ein früherer Verdacht ist **widerlegt**: `lies_step_koerper` kostet ohne Profil
 **Tests.** `tests/test_amg_aussichtslos.py` (6) und `TestDasLagerHaeltAlleStarrkoerperbewegungen` in `tests/test_zusammenhang.py`. Gesamt: 4257 bestanden, 1 übersprungen; ruff sauber.
 
 **Angenommen / offen.** Volumenlasten zählen im Test „belastet“ nicht mit (dokumentierte Einschränkung). Die 50 Iterationen sind aus einem Fall gemessen, nicht aus mehreren.
+
+## Isotroper Modus, Stufe 1: Konfiguration, Material, Aufbau, Filter, FDM-Teile entfernt (15.11.2026)
+
+Vorschlag und Entscheidungen: `docs/vorschlag_isotrop.md`. Nutzer (15.11.2026): isotroper Modus = Nicht-FDM-Modus,
+von Mises als Kriterium (Stufe 2), Konfigurationsformat Version 2. **Mindestdicke gibt es im isotropen Modus nicht
+mehr** („gehört zum Drucken“): Die frühere Absicht „ein Feld Mindestmaß in mm“ (Vorschlag) ist damit überholt; der
+Filter rechnet allein mit der Rechenuntergrenze von 3 Voxelkanten.
+
+**Gebaut (Tests zuerst, `tests/test_isotrop_stufe1.py`, 47 Tests).**
+- **Format.** `version: 2` verlangt `modus: fdm | isotrop`. `version: 1` hat das Feld nicht, gilt als FDM und ist
+  weiter lesbar; `modus` in Version 1 und Version 3 sind Fehler. Isotrop: Abschnitt `druck` verboten, es gibt keinen
+  Abschnitt für Mindestmaße (jedes Feld dazu ist ein „unbekanntes Feld“).
+- **Material.** `typ: isotrop` mit `E_MPa`, `nu`, `streckgrenze_MPa`, `dichte_t_mm3`. Steifigkeit im Grenzfall
+  E3 = E1, nu13 = nu12, G13 = E / (2 (1 + nu)). Ein isotropes Profil im FDM-Modus und umgekehrt bricht ab.
+  `Werkstoffprofil.streckgrenze_MPa` / `ist_isotrop`; `schreibe_profil` schreibt `typ: isotrop` zurück.
+- **Aufgabe.** `DruckerVorgaben.ohne_druck(h)` (neutral: Support aus, keine Brücke, Winkel 90°, Mindestdicke aus,
+  Schichthöhe = Voxelkante), `isotrop=True`. Keine Drehung: waagerechte Ebene an der Unterkante, nur Verschiebung in z
+  (`MODELLLAGE`). Ein Bauteil bei z = 40 mm ist kein Fehler.
+- **Filter.** `filterradien(drucker, h)` liefert R_z = R_xy im isotropen Modus (FDM: R_z = 1,5 h wie bisher); keine
+  Überhangstufe in der Kette.
+- **Ausgaben ohne FDM-Teile.** Konsole, Gesamturteil und Bericht des isotropen Modus enthalten keine Bauteillage,
+  Mindestdicke, Brücken- und Überhangprüfung, Fertigungsmessung, b1n (läuft dort nicht, `mindestgroesse_robust=False`),
+  Drucker-Hinweis bei den Zugproben („vom eigenen Werkstoff“). Test: ganzer Lauf, Konsole und Bericht frei von
+  „Mindestdicke, Bauteillage, Druckrichtung, Bettfläche, Überhang, Brücke, b1n, Drucker, Support“.
+- **Schreiben.** `als_yaml` schreibt `modus` ab Version 2, bei isotrop ohne `druck`.
+
+**Gemessen.** Ein kurzer Lauf (15 Iterationen) trifft das Ziel; `voxwerk rechne` läuft für eine isotrope Konfiguration
+von der Datei bis zum Bericht durch (Balken 60 x 20 x 10 mm, 20 Iterationen, Urteil „bestanden“, 5 statt 6 Prüfungen).
+Auf dem kleineren Prüfkörper (24 x 14 x 6 mm) scheiterte die Festigkeitsprüfung nach Wegfall von b1n an „kein Element
+nach Ausnehmen der Lasteinleitungszone“: Geometrie zu klein für Zone und Auswahl, kein Fehler des Modus.
+
+**Entscheidung, die ich getroffen habe und die Sie ändern können:** Speichern **behält die Version der Datei**. Eine
+Version-1-Datei bleibt beim Speichern Version 1; die Wahl des Modus in der Oberfläche (Stufe 3) schreibt Version 2.
+
+**Angenommen / noch nicht gemacht.**
+- Festigkeit: die fünf FDM-Moden sind **vorläufig** aus der Streckgrenze gefüllt (Xt = Xc = Zt = Zc = Re,
+  S = Re / sqrt(3)) [A]. Im Ergebnis steht noch „führende Mode: Zug in der Schichtebene (Xt)“. Stufe 2 ersetzt das
+  durch von Mises.
+- Dass b1n im isotropen Modus ausbleibt, ist eine Folge von „keine Mindestdicke“; ob die Form dadurch gröber
+  grau bleibt (Grauanteil), ist **nicht gemessen**.
+- Der Bericht sagt an einigen Stellen noch „gedruckt“ (Netz „was gedruckt wird“, Abstand zum „gedruckten Bauteil“). Stufe 3.
+- Oberfläche, Projektdatei (.sopt) und Bibliothek kennen den Modus noch nicht; ein mitgeliefertes isotropes Profil
+  (z. B. Baustahl) fehlt bewusst, damit es in der FDM-Oberfläche nicht erscheint.
+- Keine Laufzeitmessung gegen FDM (Stufe 4).

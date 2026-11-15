@@ -31,7 +31,17 @@ from voxwerk.material.profil import Datenblattwerte
 from voxwerk.material.schaetzung import STREUUNG, ergaenze_profilwerte
 
 PFLICHTFELDER = ("name", "steifigkeit", "festigkeit", "dichte_t_mm3")
+TYPEN = ("fdm", "isotrop")
+ISOTROP_PFLICHTFELDER = ("name", "E_MPa", "nu", "streckgrenze_MPa", "dichte_t_mm3")
+ISOTROP_FELDER = (
+    "typ",
+    *ISOTROP_PFLICHTFELDER,
+    "sicherheitsfaktor",
+    "hersteller",
+    "klasse",
+)
 BEKANNTE_FELDER = (
+    "typ",
     *PFLICHTFELDER,
     "sicherheitsfaktor",
     "streuung",
@@ -57,8 +67,58 @@ DATENBLATT_FELDER = (
 )
 
 
+def _isotropes_profil(daten: dict[str, Any], wo: str) -> Werkstoffprofil:
+    """Ein isotroper Werkstoff: E, nu, Streckgrenze, Dichte (isotroper Modus, Stufe 1)."""
+    pruefe_felder(daten, ISOTROP_FELDER, f"{wo} (typ: isotrop)")
+    for feld in ISOTROP_PFLICHTFELDER:
+        if feld not in daten:
+            raise ValueError(f"Das Feld '{feld}' fehlt in {wo} (typ: isotrop).")
+    name = daten["name"]
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f"Das Feld 'name' in {wo} muss ein nicht leerer Text sein.")
+    E = zahl(daten, "E_MPa", wo)
+    nu = zahl(daten, "nu", wo)
+    re = zahl(daten, "streckgrenze_MPa", wo)
+    assert E is not None and nu is not None and re is not None
+    if not (-1.0 < nu < 0.5):
+        raise ValueError(
+            f"Die Querkontraktion 'nu' in {wo} muss zwischen -1 und 0,5 liegen "
+            f"(isotrop, positiv definit), angegeben ist {nu}."
+        )
+    texte = {}
+    for feld in ("hersteller", "klasse"):
+        wert = daten.get(feld, "")
+        if not isinstance(wert, str):
+            raise ValueError(f"Das Feld '{feld}' in {wo} muss ein Text sein.")
+        texte[feld] = wert.strip()
+    try:
+        return Werkstoffprofil(
+            name=name,
+            steifigkeit=OrthotropeKennwerte(
+                E1_MPa=E, E3_MPa=E, nu12=nu, nu13=nu, G13_MPa=E / (2.0 * (1.0 + nu))
+            ),
+            festigkeit=Festigkeiten(
+                Xt_MPa=re, Xc_MPa=re, Zt_MPa=re, Zc_MPa=re, S_MPa=re / 3.0**0.5
+            ),
+            dichte_t_mm3=zahl(daten, "dichte_t_mm3", wo),
+            sicherheitsfaktor=zahl(daten, "sicherheitsfaktor", wo)
+            if "sicherheitsfaktor" in daten
+            else 2.0,
+            hersteller=texte["hersteller"],
+            klasse=texte["klasse"],
+            streckgrenze_MPa=re,
+        )
+    except ValueError as fehler:
+        raise ValueError(f"In {wo} (typ: isotrop): {fehler}") from fehler
+
+
 def profil_aus_daten(daten: dict[str, Any], wo: str = "dem Materialprofil") -> Werkstoffprofil:
     """Baut ein geprueftes Werkstoffprofil aus bereits gelesenen Daten."""
+    typ = daten.get("typ", "fdm")
+    if typ not in TYPEN:
+        raise ValueError(f"Das Feld 'typ' in {wo} ist {typ!r}. Möglich sind: {', '.join(TYPEN)}.")
+    if typ == "isotrop":
+        return _isotropes_profil(daten, wo)
     pruefe_felder(daten, BEKANNTE_FELDER, wo)
     for feld in PFLICHTFELDER:
         if feld not in daten:
@@ -194,6 +254,29 @@ def schreibe_profil(pfad: str | Path, profil: Werkstoffprofil) -> Path:
             f"{profil.sicherheitsfaktor:g}. Ein Wert darunter hieße, mehr Spannung "
             "zuzulassen als der Werkstoff trägt."
         )
+
+    if profil.ist_isotrop:
+        daten_iso: dict[str, Any] = {
+            "typ": "isotrop",
+            "name": profil.name,
+            "E_MPa": profil.steifigkeit.E1_MPa,
+            "nu": profil.steifigkeit.nu12,
+            "streckgrenze_MPa": profil.streckgrenze_MPa,
+            "dichte_t_mm3": profil.dichte_t_mm3,
+            "sicherheitsfaktor": profil.sicherheitsfaktor,
+            "hersteller": profil.hersteller,
+            "klasse": profil.klasse,
+        }
+        profil_aus_daten(daten_iso, "dem zu schreibenden Profil")
+        ziel = Path(pfad)
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        ziel.write_text(
+            yaml.safe_dump(
+                daten_iso, allow_unicode=True, sort_keys=False, default_flow_style=False
+            ),
+            encoding="utf-8",
+        )
+        return ziel
 
     st, fe = profil.steifigkeit, profil.festigkeit
     gesch = set(profil.angenommen)

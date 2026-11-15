@@ -25,6 +25,7 @@ import numpy as np
 
 from voxwerk.config.lesen import (
     KURZSIMULATION,
+    MODELLLAGE,
     Bettflaeche,
     Konfiguration,
     auswahlen_von,
@@ -451,7 +452,17 @@ def lade_vorschau(
         einheit=konfiguration.bauraum_einheit,
         netzfeinheit_mm=netzfeinheit_mm if netzfeinheit_mm is not None else h / 2.0,
     )
-    flaeche = _waehle_bettflaeche(konfiguration, bettflaeche)
+    if konfiguration.modus == "isotrop":
+        # Kein Bett, keine Drehung: Die Ebene liegt waagerecht an der Unterseite des Bauteils,
+        # damit das Gitter bei z = 0 beginnt. Zurückgerechnet wird nur diese Verschiebung.
+        unterkante = float(np.asarray(geometrie.netz.vertices, dtype=np.float64)[:, 2].min())
+        flaeche = Bettflaeche(
+            name=MODELLLAGE,
+            punkt_mm=np.array([0.0, 0.0, unterkante]),
+            normale=np.array([0.0, 0.0, 1.0]),
+        )
+    else:
+        flaeche = _waehle_bettflaeche(konfiguration, bettflaeche)
     system = pruefe_bettflaeche(geometrie.netz, flaeche.punkt_mm, flaeche.normale, h, flaeche.name)
     return Vorschau(geometrie=geometrie, system=system, bettflaeche=flaeche)
 

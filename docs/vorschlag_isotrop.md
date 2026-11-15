@@ -9,7 +9,9 @@ Freigabe des Nutzers, bevor Stufe 1 beginnt. Ausgangslage und frühere Fragen: `
    Überhang- und Brückenfilter, Brückenprüfung am Netz, Mindestgröße über Wandzahl und Wandbreite,
    Maschineneinstellungen. Markiert werden nur Kräfte, Lager und geschützte Zonen; das Bauteil bekommt ein Material.
 2. **Festigkeit: von Mises**, ein Kennwert (Streckgrenze), als neues Kriterium.
-3. **Kleinste Strukturgröße: ein Feld, Mindestmaß in mm**, in allen drei Achsen gleich.
+3. ~~Kleinste Strukturgröße: ein Feld, Mindestmaß in mm~~ **Überholt (15.11.2026):** Mindestdicke gibt es im isotropen
+   Modus nicht („gehört zum Drucken“). Der Filter rechnet nur mit der Rechenuntergrenze von 3 Voxelkanten, in allen
+   drei Achsen gleich.
 
 ## Entwurf
 
@@ -17,7 +19,7 @@ Freigabe des Nutzers, bevor Stufe 1 beginnt. Ausgangslage und frühere Fragen: `
 bleiben: fehlt das Feld, gilt `fdm`, weil alle bestehenden Dateien es nicht kennen -- das ist eine Rückwärts-
 verträglichkeit, kein stiller Standardwert für neue Eingaben; der Vorschlag ist, die Version auf 2 zu heben und
 `modus` dort zu verlangen). Im Modus `isotrop` ist der Abschnitt `druck` **verboten** (klare Fehlermeldung statt
-Ignorieren) und es gibt stattdessen `bauteil: {min_masz_mm}`.
+Ignorieren); ein Abschnitt für Mindestmaße entfällt (siehe Entscheidung 3).
 
 **Material.** Isotropes Profil: E, ν, Dichte, Streckgrenze `Re_MPa`, Sicherheitsfaktor. Die Steifigkeit geht über den
 vorhandenen transversal isotropen Kern (E3 = E1, ν13 = ν12, G13 = E / (2 (1 + ν))), getestet in

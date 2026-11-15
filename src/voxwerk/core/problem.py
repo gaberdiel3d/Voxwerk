@@ -551,6 +551,30 @@ class DruckerVorgaben:
     aber nicht."""
     mindestdicke_haken_fehlte: bool = False
     """Herkunft: Die Datei hatte den Haken Mindestdicke nicht, er gilt als an (Hinweis)."""
+    isotrop: bool = False
+    """Isotroper Modus (15.11.2026): kein Druckverfahren. Überhang, Brücke und Schichten
+    entfallen, das Mindestmaß gilt in allen drei Achsen (siehe `ohne_druck`)."""
+
+    @classmethod
+    def ohne_druck(cls, voxelgroesse_mm: float) -> DruckerVorgaben:
+        """Die neutralen Vorgaben des isotropen Modus.
+
+        Kein Überhangfilter (`support_aktiv` aus), keine Brücke, Überhangwinkel 90 Grad, **keine
+        Mindestdicke** (`mindestdicke_aktiv` aus, kein Wert): Der Filter rechnet allein mit der
+        Rechenuntergrenze von 3 Voxelkanten (`wirksamer_mindestdurchmesser(None, h)`). Die
+        Schichthöhe ist die Voxelkante, damit die Warnung „Voxel dünner als Schicht“ nicht
+        anspringt.
+        """
+        return cls(
+            schichthoehe_mm=voxelgroesse_mm,
+            ueberhangwinkel_grad=90.0,
+            bruecken_laenge_mm=0.0,
+            min_durchmesser_xy_mm=0.0,
+            bruecke_aktiv=False,
+            support_aktiv=False,
+            mindestdicke_aktiv=False,
+            isotrop=True,
+        )
 
     @property
     def geforderter_mindestdurchmesser_mm(self) -> float | None:
