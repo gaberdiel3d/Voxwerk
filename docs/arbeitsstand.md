@@ -10188,3 +10188,31 @@ Tests zuerst: `tests/test_isotrop_stufe3_modell.py` (17), `..._fenster.py` (16),
 - Prüfansicht (vor dem Lauf): die Annahmen sind isotrop; andere FDM-Abschnitte der Prüfansicht (Fertigung) sind nicht
   geprüft.
 - Englische Texte: fünf neue Texte ergänzt; die Auswahlfelder des Modus sind nicht übersetzt.
+
+## Isotroper Modus, Stufe 4: Zeitmessung gegen FDM (15.11.2026)
+
+**Messung.** Dasselbe Teil (`examples/test1_kragarm.yaml` gegen `examples/isotrop_kragarm.yaml`, 150 x 25 x 75 mm,
+Voxelkante 2 mm, 46.800 Elemente), je 80 Iterationen, **ganzer Lauf** über `rechne_projekt` mit Zeitstempel an jeder
+Protokollzeile (Skript im Scratchpad, am Programm nichts geändert). Beide Läufe nacheinander auf demselben Rechner;
+ob nebenher etwas anderes rechnete, ist nicht kontrolliert (der Nutzer hat zwischendurch selbst optimiert).
+
+| Phase | isotrop | FDM |
+|---|---|---|
+| Iterationen (80) | 163 s (1,9 bis 2,0 s je Iteration) | 188 s (rund 2,4 s je Iteration; b1n ab Iteration 51) |
+| Nachbearbeitung (Netz) | 8 s | 8 s |
+| Festigkeitsprüfung am Ergebnis | 20 s | 30 s |
+| **Nachweis am fertigen Netz** (zwei Rechnungen) | **852 s (81 %)** | **803 s (76 %)** |
+| davon 1. Rechnung (Nachweis) / 2. Rechnung (Spannung am Original) | 439 s / 396 s | 356 s / 442 s |
+| **Ganzer Lauf** | **1047 s** | **1054 s** |
+
+**Befund.** Die Optimierung selbst ist bei diesem Teil nur 16 bis 18 % des Laufs. Der isotrope Modus macht die
+Iterationen um rund 13 bis 20 % schneller (Überhangfilter, b1n und Brückenterm entfallen), spart im Ganzen aber
+nichts, weil der **Nachweis am fertigen Netz** (fTetWild-Vernetzung und zwei Tetraeder-Rechnungen mit 148.565
+bzw. 142.667 Tetraedern, iterativ mit AMG-CG, 69 bis 108 Iterationen) in beiden Modi gleich ist und den Lauf
+bestimmt. Das ist die Antwort auf „es dauert fast genau so lange“: richtig geschätzt.
+
+**Nicht gemessen:** Wie sich die 400 s je Rechnung auf Vernetzung (fTetWild) und Lösung (CG) aufteilen; das Protokoll
+trennt sie nicht. Das ist der nächste Schritt, bevor etwas geändert wird (Regel: erst messen).
+
+**Beobachtung (nicht gemessen, nur gesehen):** Die Festigkeitsprüfung am Ergebnis rechnet drei Materialwerte (niedrig,
+mittel, hoch); bei isotropen Profilen sind sie gleich (keine Streuung), die drei Rechnungen sind dort dieselbe.
