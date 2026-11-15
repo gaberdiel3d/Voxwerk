@@ -10303,3 +10303,21 @@ eigenen Zwischenspeicher.
 **Nicht gemessen:** der Zeitgewinn am echten Teil (Schätzung rund 400 bis 500 s, nämlich der zweite Nachweis); er tritt erst
 im **zweiten** Lauf ein. Das abgelegte Feld ist eine Verwirklichung des nicht deterministischen fTetWild-Netzes: Das
 Original streut dadurch zwischen Läufen nicht mehr, die Zahlen des optimierten Teils ändern sich nicht.
+
+### Stufe 4, gebaut: schneller Zusammenbau der Steifigkeit am Netz (15.11.2026)
+
+**Gemessen vorher:** Zusammenbau 65 s von 519 s im Nachweis (13 %); in `form.assemble` an einem Quadernetz mit 141.120
+Tetraedern (P2, 4 Punkte, 595.593 Freiheitsgrade) 58,6 s, davon **54,3 s die Elementmatrizen** (`coo_data`, 900
+Auswertungen der Bilinearform, 6 Fäden) und 4 s die Umwandlung in die Matrix.
+
+**Geändert:** `tetraeder_fe.steifigkeitsmatrix` rechnet je Block von `ZUSAMMENBAU_BLOCK = 20000` Tetraedern
+`K_e = Summe_q w_q |J| B^T C B` mit Matrixprodukten. Der alte Weg bleibt als `steifigkeitsmatrix_skfem`
+(Bezug für die Gleichheitsprüfung, Test auf die Fäden).
+
+**Gemessen nachher:** 5,0 s gegen 58,6 s (Faktor 11,7), Arbeitsspeicher nach dem Zusammenbau 1,9 GB gegen 2,5 GB,
+Unterschied der Matrix **relativ 3,3e-16**. Tests zuerst, `tests/test_zusammenbau_schnell.py` (13): gleich wie scikit-fem auf
+geraden und verzerrten Tetraedern, P1 und P2, isotrop und orthotrop, unabhängig von der Blockgröße; symmetrisch;
+Starrkörperbewegungen ohne Energie; gleiche Verschiebung im Gleichgewicht. Gesamtreihe 4405 bestanden.
+
+**Nicht bitgleich:** Die Summation läuft anders, der Unterschied sind Rundungen. **Nicht an einem ganzen Lauf gemessen**;
+erwartet etwa 60 s weniger je Nachweis (im ersten Lauf an einem Teil rund 120 s, danach 60 s).

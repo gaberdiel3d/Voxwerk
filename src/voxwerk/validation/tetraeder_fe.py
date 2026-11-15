@@ -350,12 +350,75 @@ def flaechenlast(
     return last.assemble(rand)
 
 
+ZUSAMMENBAU_BLOCK = 20000
+"""Tetraeder je Block im schnellen Zusammenbau (`steifigkeitsmatrix`).
+
+Je Block entstehen die Dehnungsmatrizen `B` (Tetraeder x Punkte x 6 x Ansatzfunktionen) und die
+Elementmatrizen; der Block begrenzt den Arbeitsspeicher, nicht das Ergebnis. 20.000 Tetraeder mit P2
+und 4 Punkten sind rund 140 MB `B` und 145 MB Elementmatrizen [A, nicht gegen andere Größen
+gemessen].
+"""
+
+
 def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     """Baut die Steifigkeitsmatrix fuer die angegebene Konstitutivmatrix.
 
-    Die Energie ist das Integral von eps(u)^T C eps(v) ueber das Bauteil, mit
-    eps in der Voigt-Reihenfolge des Projekts. Zusammengebaut wird mit
-    `ZUSAMMENBAU_FAEDEN` Faeden; das aendert kein Bit.
+    Die Energie ist das Integral von eps(u)^T C eps(v) ueber das Bauteil, mit eps in der
+    Voigt-Reihenfolge des Projekts. Je Tetraeder gilt `K_e = Summe_q w_q |J| B^T C B` (`B` die
+    Dehnungsmatrix an einem Quadraturpunkt, `w_q |J|` das Gewicht aus `basis.dx`). Das wird
+    blockweise
+    mit Matrixprodukten gerechnet statt mit 900 Auswertungen der Bilinearform von scikit-fem:
+    **gemessen am 15.11.2026** (141.120 Tetraeder, P2, 4 Punkte, 595.593 Freiheitsgrade) brauchte
+    `form.assemble` 58 s, davon 54 s für die Elementmatrizen.
+
+    **Dieselbe Matrix, nicht dieselben Bits:** Die Summationsreihenfolge ist eine andere, der
+    Unterschied
+    zu `steifigkeitsmatrix_skfem` liegt bei Rundungsfehlern (Tests: relativ unter 1e-12).
+
+    Raises:
+        ValueError: wenn `c_matrix` nicht 6x6 ist.
+    """
+    import scipy.sparse as sp
+
+    c = np.asarray(c_matrix, dtype=np.float64)
+    if c.shape != (6, 6):
+        raise ValueError(f"Die Konstitutivmatrix muss 6x6 sein, angegeben ist {c.shape}.")
+    n = int(basis.Nbfun)
+    anzahl = int(basis.nelems)
+    punkte = [basis.basis[i][0].grad for i in range(n)]  # je (3, 3, Tetraeder, Punkte)
+    ganz = None
+    for anfang in range(0, anzahl, ZUSAMMENBAU_BLOCK):
+        ende = min(anfang + ZUSAMMENBAU_BLOCK, anzahl)
+        nb = ende - anfang
+        q = punkte[0].shape[3]
+        b = np.empty((nb, q, 6, n), dtype=np.float64)
+        for i, g in enumerate(punkte):
+            g = g[:, :, anfang:ende, :]
+            for k, (a, z) in enumerate(_VOIGT):
+                # Voigt-Dehnung: Normalanteile eps_ii, Schub als Ingenieurs-Scherung 2 eps_ij.
+                b[:, :, k, i] = g[a, z] if k < _SCHUB_AB else g[a, z] + g[z, a]
+        gewicht = np.asarray(basis.dx[anfang:ende], dtype=np.float64)
+        cb = np.matmul(c, b).reshape(nb, q * 6, n)
+        bw = (b * gewicht[:, :, None, None]).reshape(nb, q * 6, n)
+        elementmatrizen = np.matmul(bw.transpose(0, 2, 1), cb)  # (nb, n, n)
+        freiheitsgrade = np.asarray(basis.element_dofs[:, anfang:ende]).T  # (nb, n)
+        zeilen = np.broadcast_to(freiheitsgrade[:, :, None], (nb, n, n)).ravel()
+        spalten = np.broadcast_to(freiheitsgrade[:, None, :], (nb, n, n)).ravel()
+        block = sp.coo_matrix(
+            (elementmatrizen.ravel(), (zeilen, spalten)), shape=(basis.N, basis.N)
+        ).tocsr()
+        ganz = block if ganz is None else ganz + block
+    assert ganz is not None
+    ganz = ganz.tocsr()
+    ganz.eliminate_zeros()  # wie scikit-fem: keine gespeicherten Nullen
+    return ganz
+
+
+def steifigkeitsmatrix_skfem(basis: Basis, c_matrix: np.ndarray) -> Any:
+    """Dieselbe Matrix über die Bilinearform von scikit-fem (Bezug für die Gleichheitsprüfung).
+
+    Zusammengebaut wird mit `ZUSAMMENBAU_FAEDEN` Faeden; das aendert kein Bit. Langsamer als
+    `steifigkeitsmatrix` (am 15.11.2026: 58 s gegen den neuen Weg, siehe dort).
     """
     form = steifigkeitsform(c_matrix)
     form.nthreads = ZUSAMMENBAU_FAEDEN

@@ -219,6 +219,7 @@ class TestSchnellerZusammenbau:
         from voxwerk.validation.tetraeder_fe import (
             ZUSAMMENBAU_FAEDEN,
             steifigkeitsform,
+            steifigkeitsmatrix_skfem,
         )
 
         assert ZUSAMMENBAU_FAEDEN >= 2
@@ -228,7 +229,7 @@ class TestSchnellerZusammenbau:
         form = steifigkeitsform(c)
         form.nthreads = 0
         einzeln = form.assemble(basis)
-        mit_faeden = steifigkeitsmatrix(basis, c)
+        mit_faeden = steifigkeitsmatrix_skfem(basis, c)  # der Weg über scikit-fem mit Fäden
         assert np.array_equal(einzeln.indptr, mit_faeden.indptr)
         assert np.array_equal(einzeln.indices, mit_faeden.indices)
         assert np.array_equal(einzeln.data, mit_faeden.data)
@@ -238,7 +239,7 @@ class TestSchnellerZusammenbau:
 
         from voxwerk.validation import tetraeder_fe
 
-        quelle = inspect.getsource(tetraeder_fe.steifigkeitsmatrix)
+        quelle = inspect.getsource(tetraeder_fe.steifigkeitsmatrix_skfem)
         assert "form.nthreads = ZUSAMMENBAU_FAEDEN" in quelle
 
     @pytest.mark.parametrize(("ordnung", "grad"), [(1, 1), (2, 2)])
