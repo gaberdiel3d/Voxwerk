@@ -41,7 +41,11 @@ from __future__ import annotations
 import numpy as np
 
 from voxwerk.material import Festigkeiten, Werkstoffprofil
-from voxwerk.strength.versagen import MODEN
+from voxwerk.strength.versagen import (
+    MODEN,
+    von_mises_quadrat,
+    von_mises_quadrat_ableitung,
+)
 
 # Konzept: "eps = 1e-3 der jeweiligen Festigkeit [A]".
 EPS_ANTEIL = 1e-3
@@ -111,6 +115,10 @@ def geglaettete_moden(
         (n, 5) in der Reihenfolge von `MODEN`, dimensionslos.
     """
     s = _pruefe(spannungen, eps_anteil)
+    if festigkeit.von_mises:
+        # Isotrop: sqrt(sigma_v^2 + eps^2) / Re, nach oben um höchstens eps / Re abgerundet.
+        re = festigkeit.Xt_MPa
+        return (np.sqrt(von_mises_quadrat(s) + (eps_anteil * re) ** 2) / re)[:, None]
     eps = _eps_je_mode(festigkeit, eps_anteil)
     fest = _festigkeit_je_mode(festigkeit)
     sxx, syy, szz, tyz, txz, txy = (s[:, i] for i in range(6))
@@ -150,6 +158,10 @@ def geglaettete_moden_ableitung(
     Differenzenquotienten, auch genau an den Knicken.
     """
     s = _pruefe(spannungen, eps_anteil)
+    if festigkeit.von_mises:
+        re = festigkeit.Xt_MPa
+        wurzel = np.sqrt(von_mises_quadrat(s) + (eps_anteil * re) ** 2)
+        return (von_mises_quadrat_ableitung(s) / (2.0 * wurzel[:, None] * re))[:, None, :]
     eps = _eps_je_mode(festigkeit, eps_anteil)
     fest = _festigkeit_je_mode(festigkeit)
     sxx, syy, szz, tyz, txz, txy = (s[:, i] for i in range(6))

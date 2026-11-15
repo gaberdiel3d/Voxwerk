@@ -70,9 +70,29 @@ ANNAHMEN: tuple[tuple[str, str, str], ...] = (
 )
 """Was die Rechnung voraussetzt, als Name, Kurzfassung und Begründung."""
 
+ANNAHMEN_ISOTROP: tuple[tuple[str, str, str], ...] = tuple(
+    {
+        "Werkstoffmodell": (
+            "Werkstoffmodell",
+            "homogen, isotrop, linear elastisch",
+            "Eine Streckgrenze und ein Elastizitätsmodul gelten in allen Richtungen und für das "
+            "ganze Bauteil. Gussporosität, Eigenspannungen und Verfestigung sind nicht abgebildet.",
+        ),
+        "Versagenskriterium": (
+            "Versagenskriterium",
+            "von Mises, eine Mode",
+            "Bewertet wird die Vergleichsspannung nach von Mises gegen die Streckgrenze, geteilt "
+            "durch den Sicherheitsfaktor. Das Kriterium passt für duktile Werkstoffe (Stahl, "
+            "Aluminium); für spröde Werkstoffe (Guss) ist es nicht geeignet.",
+        ),
+    }.get(name, (name, wert, anmerkung))
+    for name, wert, anmerkung in ANNAHMEN
+)
+"""Dieselben Annahmen für den isotropen Modus: Werkstoffmodell und Kriterium ausgetauscht."""
 
-def annahmen_in_bericht(bericht) -> None:
-    """Hängt den Abschnitt "Modellannahmen" an einen Bericht."""
+
+def annahmen_in_bericht(bericht, isotrop: bool = False) -> None:
+    """Hängt den Abschnitt "Modellannahmen" an einen Bericht (im isotropen Modus ohne FDM-Teile)."""
     from voxwerk.report.bericht import Zeile
 
     abschnitt = bericht.abschnitt("Modellannahmen")
@@ -80,5 +100,5 @@ def annahmen_in_bericht(bericht) -> None:
         "Was die Rechnung voraussetzt. Diese Annahmen wirken auf jedes Ergebnis "
         "und stehen deshalb bei jedem."
     )
-    for name, wert, anmerkung in ANNAHMEN:
+    for name, wert, anmerkung in ANNAHMEN_ISOTROP if isotrop else ANNAHMEN:
         abschnitt.zeilen.append(Zeile(name, wert, anmerkung))

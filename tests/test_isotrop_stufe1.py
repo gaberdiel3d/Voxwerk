@@ -467,12 +467,21 @@ class TestIsotroperLaufOhneFdmWoerter:
         "b1n",
         "drucker",
         "support",
+        "schichtebene",
+        "zwischenschicht",
+        "wechselwirkung",
+        "ausrichten",
     )
 
     def test_der_lauf_schreibt_einen_bericht(self, isotroper_lauf) -> None:
         _code, konsole, bericht = isotroper_lauf
         assert "Filterradius" in konsole
         assert "<html" in bericht.lower()
+
+    def test_das_kriterium_heisst_von_mises(self, isotroper_lauf) -> None:
+        _code, konsole, bericht = isotroper_lauf
+        assert "von Mises" in konsole
+        assert "von Mises" in bericht
 
     def test_die_konsole_ist_frei_von_druckwoertern(self, isotroper_lauf) -> None:
         _code, konsole, _bericht = isotroper_lauf

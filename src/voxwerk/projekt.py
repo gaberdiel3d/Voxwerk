@@ -1031,7 +1031,8 @@ def rechne_projekt(
         melde(f"  {begruendung}")
         melde(
             f"  höchste Auslastung im Lastfall {festigkeit.schlimmster.lastfall}, "
-            f"führende Mode: {MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
+            f"{'Kriterium' if aufgabe.material.festigkeit.von_mises else 'führende Mode'}: "
+            f"{MODENNAMEN.get(festigkeit.schlimmster.mode, '?')}"
         )
         warnungen.extend(festigkeit.warnungen)
 

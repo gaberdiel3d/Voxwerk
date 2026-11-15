@@ -50,10 +50,10 @@ from voxwerk.strength.auswertung import (
 from voxwerk.strength.bedingung import Festigkeitsbedingung
 from voxwerk.strength.spannung import elementspannungen, spannungsskalierung
 from voxwerk.strength.versagen import (
-    MODEN,
     auslastung,
     auslastung_mit_wechselwirkung,
     fuehrende_mode,
+    moden_von,
 )
 from voxwerk.strength.zusammenhang import (
     belastete_knoten_der_aufgabe,
@@ -400,7 +400,7 @@ def pruefe_festigkeit(
                     nachgiebigkeit=nachgiebigkeit,
                     gewicht=float(lastfall.gewicht),
                     spitze=spitze,
-                    mode=MODEN[int(moden[spitze.element])],
+                    mode=moden_von(werkstoff.festigkeit)[int(moden[spitze.element])],
                     in_geschuetzt=(
                         float(geglaettet[geschuetzt].max()) if np.any(geschuetzt) else 0.0
                     ),

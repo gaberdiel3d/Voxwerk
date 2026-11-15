@@ -27,6 +27,7 @@ from voxwerk.core.problem import Aufgabe
 from voxwerk.fem.operator import FEOperator, simp_skalierung
 from voxwerk.material import steifigkeit
 from voxwerk.strength.spannung import elementspannungen
+from voxwerk.strength.versagen import von_mises_quadrat
 from voxwerk.strength.zusammenhang import (
     belastete_knoten_der_aufgabe,
     kraefte_auf_losem_material,
@@ -50,11 +51,8 @@ def von_mises(spannungen: np.ndarray) -> np.ndarray:
         raise ValueError(
             f"Die Spannungen brauchen sechs Spalten, angegeben ist die Form {s.shape}."
         )
-    xx, yy, zz, yz, xz, xy = s.T
-    quadrat = 0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3.0 * (
-        yz**2 + xz**2 + xy**2
-    )
-    return np.sqrt(np.maximum(quadrat, 0.0))
+    # Eine Herleitung, eine Stelle: dieselbe Form wie im Festigkeitskriterium des isotropen Modus.
+    return np.sqrt(np.maximum(von_mises_quadrat(s), 0.0))
 
 
 @dataclass(frozen=True)

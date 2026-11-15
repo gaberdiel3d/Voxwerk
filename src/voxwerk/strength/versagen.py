@@ -42,6 +42,48 @@ from voxwerk.material import Festigkeiten, Werkstoffprofil
 # Reihenfolge wie in der Formel des Konzepts.
 MODEN: tuple[str, ...] = ("zug_quer", "druck_quer", "schub", "zug_eben", "druck_eben")
 
+VON_MISES = "von_mises"
+"""Die einzige Mode eines isotropen Werkstoffs (`Festigkeiten.von_mises`)."""
+
+
+def moden_von(festigkeit: Festigkeiten) -> tuple[str, ...]:
+    """Die Moden, die zu dieser Festigkeit gehören: die fünf des FDM-Modells oder von Mises."""
+    return (VON_MISES,) if festigkeit.von_mises else MODEN
+
+
+def von_mises_quadrat(s: np.ndarray) -> np.ndarray:
+    """Das Quadrat der Vergleichsspannung nach von Mises, je Zeile (xx, yy, zz, yz, xz, xy).
+
+        sxx^2 + syy^2 + szz^2 - sxx syy - syy szz - szz sxx + 3 (tyz^2 + txz^2 + txy^2)
+
+    Eine quadratische Form in den Spannungen: überall glatt, ihr Gradient steht in
+    `von_mises_quadrat_ableitung`.
+    """
+    sxx, syy, szz, tyz, txz, txy = (s[:, i] for i in range(6))
+    return (
+        sxx * sxx
+        + syy * syy
+        + szz * szz
+        - sxx * syy
+        - syy * szz
+        - szz * sxx
+        + 3.0 * (tyz * tyz + txz * txz + txy * txy)
+    )
+
+
+def von_mises_quadrat_ableitung(s: np.ndarray) -> np.ndarray:
+    """`d(sigma_v^2) / d sigma`, Form (n, 6)."""
+    sxx, syy, szz, tyz, txz, txy = (s[:, i] for i in range(6))
+    d = np.empty_like(s)
+    d[:, 0] = 2.0 * sxx - syy - szz
+    d[:, 1] = 2.0 * syy - sxx - szz
+    d[:, 2] = 2.0 * szz - sxx - syy
+    d[:, 3] = 6.0 * tyz
+    d[:, 4] = 6.0 * txz
+    d[:, 5] = 6.0 * txy
+    return d
+
+
 # Klartext fuer den Bericht. "quer" heisst quer zur Schichtebene, also in
 # Druckrichtung -- die Richtung, in der FDM am schwaechsten ist.
 MODENNAMEN: dict[str, str] = {
@@ -50,6 +92,7 @@ MODENNAMEN: dict[str, str] = {
     "schub": "Zwischenschichtschub (S)",
     "zug_eben": "Zug in der Schichtebene (Xt)",
     "druck_eben": "Druck in der Schichtebene (Xc)",
+    VON_MISES: "Vergleichsspannung nach von Mises (Streckgrenze)",
 }
 
 
@@ -85,6 +128,11 @@ def versagensmoden(spannungen: np.ndarray, festigkeit: Festigkeiten) -> np.ndarr
     s = np.asarray(spannungen, dtype=np.float64)
     if s.ndim != 2 or s.shape[1] != 6:
         raise ValueError(f"Die Spannungen brauchen die Form (n, 6), angegeben ist {s.shape}.")
+
+    if festigkeit.von_mises:
+        # Isotrop: eine Mode, die Vergleichsspannung durch die Streckgrenze (alle fünf Werte
+        # tragen sie; `Xt_MPa` ist ihre Stimme).
+        return (np.sqrt(von_mises_quadrat(s)) / festigkeit.Xt_MPa)[:, None]
 
     sxx, syy, szz, tyz, txz, txy = (s[:, i] for i in range(6))
     gross, klein = _hauptspannungen_eben(sxx, syy, txy)
@@ -146,6 +194,9 @@ def index_mit_wechselwirkung(spannungen: np.ndarray, festigkeit: Festigkeiten) -
     höchsten, wenn beide gleich stark sind.
     """
     moden = versagensmoden(spannungen, festigkeit)
+    if festigkeit.von_mises:
+        # Von Mises überlagert alle Spannungen schon; es gibt keinen Zusatzwert.
+        return moden[:, 0]
     return np.sqrt(moden[:, 0] ** 2 + moden[:, 2] ** 2)
 
 

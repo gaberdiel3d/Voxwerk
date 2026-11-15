@@ -98,7 +98,7 @@ def _isotropes_profil(daten: dict[str, Any], wo: str) -> Werkstoffprofil:
                 E1_MPa=E, E3_MPa=E, nu12=nu, nu13=nu, G13_MPa=E / (2.0 * (1.0 + nu))
             ),
             festigkeit=Festigkeiten(
-                Xt_MPa=re, Xc_MPa=re, Zt_MPa=re, Zc_MPa=re, S_MPa=re / 3.0**0.5
+                Xt_MPa=re, Xc_MPa=re, Zt_MPa=re, Zc_MPa=re, S_MPa=re / 3.0**0.5, von_mises=True
             ),
             dichte_t_mm3=zahl(daten, "dichte_t_mm3", wo),
             sicherheitsfaktor=zahl(daten, "sicherheitsfaktor", wo)

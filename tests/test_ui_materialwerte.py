@@ -115,6 +115,10 @@ class TestDieMaskeIstVollstaendig:
         gefuehrt = {f.schluessel for f in FELDER}
         for teil in (OrthotropeKennwerte, Festigkeiten):
             for feld in fields(teil):
+                if feld.name == "von_mises":
+                    # TODO isotroper Modus, Stufe 3: Kennzeichen des isotropen Profils, gehört in
+                    # die eigene Maske für isotrope Werkstoffe, nicht in die FDM-Maske.
+                    continue
                 assert feld.name in gefuehrt, f"{teil.__name__}.{feld.name} fehlt in der Maske"
         for feld in fields(Streuung):
             assert f"streuung_{feld.name}" in gefuehrt

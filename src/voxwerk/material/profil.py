@@ -27,6 +27,11 @@ class Festigkeiten:
     Zt_MPa: float
     Zc_MPa: float
     S_MPa: float
+    von_mises: bool = False
+    """Isotroper Werkstoff (15.11.2026): gerechnet wird mit der Vergleichsspannung nach von Mises
+    gegen **einen** Kennwert, die Streckgrenze. Dann stehen alle fünf Werte auf dieser Streckgrenze
+    (Xt = Xc = Zt = Zc = Re, S = Re / sqrt(3)); sie dienen nur der Anzeige und der Gültigkeit, das
+    Kriterium sieht sie nicht (siehe `strength/versagen.py`)."""
 
     def __post_init__(self) -> None:
         for name, wert in (
@@ -213,5 +218,6 @@ class Werkstoffprofil:
                 Zt_MPa=self.festigkeit.Zt_MPa * (1.0 + vorzeichen * self.streuung.Zt),
                 Zc_MPa=self.festigkeit.Zc_MPa,
                 S_MPa=self.festigkeit.S_MPa * (1.0 + vorzeichen * self.streuung.S),
+                von_mises=self.festigkeit.von_mises,
             ),
         )

@@ -175,7 +175,7 @@ def pruefansicht(
     # **Vor dem Lauf, nicht erst danach.** Eine Annahme, die man vorher
     # kennt, kann eine Entscheidung aendern; dieselbe Annahme hinterher
     # erklaert nur noch.
-    annahmen_in_bericht(bericht)
+    annahmen_in_bericht(bericht, isotrop=aufgabe.drucker.isotrop)
     _konstanten_in_bericht(bericht, k)
 
     # **Jede Warnung nur einmal.** Das Fenster uebergibt

@@ -10120,3 +10120,37 @@ Version-1-Datei bleibt beim Speichern Version 1; die Wahl des Modus in der Oberf
 - Oberfläche, Projektdatei (.sopt) und Bibliothek kennen den Modus noch nicht; ein mitgeliefertes isotropes Profil
   (z. B. Baustahl) fehlt bewusst, damit es in der FDM-Oberfläche nicht erscheint.
 - Keine Laufzeitmessung gegen FDM (Stufe 4).
+
+## Isotroper Modus, Stufe 2: von Mises (15.11.2026)
+
+Nutzer (15.11.2026): „von Mises, ein Kennwert“. Tests zuerst: `tests/test_von_mises.py` (26 Tests).
+
+**Gebaut.**
+- `Festigkeiten.von_mises` (isotropes Profil: gesetzt; alle fünf Werte stehen auf der Streckgrenze, S = Re / sqrt(3),
+  nur zur Anzeige). Eine Mode `von_mises`; `moden_von(festigkeit)` liefert die Modenliste (FDM: fünf, isotrop: eine).
+- **Hartes Kriterium** (`versagensmoden`): sigma_v / Re, Form (n, 1). **Geglättet** (Schleife):
+  sqrt(sigma_v^2 + eps^2) / Re mit eps = 1e-3 Re: nach oben abgerundet um höchstens eps / Re, am spannungsfreien
+  Element 1e-3 statt 0. Ableitung geschlossen. Die Bedingung G_k (P-Norm, adaptive Normierung) blieb unverändert:
+  sie rechnet über eine Spalte statt fünf.
+- **Eine Herleitung, eine Stelle:** `von_mises_quadrat` / `_ableitung` in `strength/versagen.py`; das Spannungsbild
+  (`spannungsbild.von_mises`) benutzt sie jetzt auch (vorher eine zweite Herleitung).
+- **Ausgaben:** Bericht und Konsole sagen „Kriterium: Vergleichsspannung nach von Mises (Streckgrenze)“; die Zeile
+  „mit Wechselwirkung“ entfällt (Von Mises überlagert schon). Die Modellannahmen im isotropen Bericht und in der
+  Prüfansicht: „homogen, isotrop, linear elastisch“ und „von Mises, eine Mode (duktile Werkstoffe)“ statt
+  transversal isotrop / fünf Moden.
+
+**Gemessen (Tests).** Einachsiger Zug = sigma / Re, reiner Schub = sqrt(3) tau / Re, allseitiger Druck = 0,
+Übereinstimmung mit der Formel über die Hauptspannungen (eigene Eigenwertrechnung), Drehinvarianz, Schranke der
+Glättung, Gradient der Mode und der ganzen Bedingung gegen den Differenzenquotienten (auch am spannungsfreien
+Element), Zugblock im FE-Modell: Auslastung = SF * sigma0 / Re auf sechs Stellen.
+
+**Nicht gemacht, bewusst.** Vergleich gegen CalculiX: von Mises ist eine geschlossene Formel auf dem Spannungstensor;
+der Spannungstensor selbst ist im isotropen Grenzfall gegen CalculiX schon geprüft (M1/M4). Ein neuer Vergleich
+würde den FE-Teil prüfen, nicht das Kriterium. Falls Sie ihn trotzdem wollen, sagen Sie es.
+
+**Angenommen / offen.**
+- Von Mises gilt für duktile Werkstoffe; für Guss wäre Hauptspannung/Mohr-Coulomb nötig (v2.md, Entscheidung 2;
+  der Nutzer hat nur von Mises gewählt).
+- Das Mindestmaß der Hohlraum-/Stegbreite im Ergebnis wird im isotropen Modus nicht geprüft (keine Mindestdicke).
+- Die Streuung des Werkstoffs (niedrig/mittel/hoch) ist bei isotropen Profilen null; der Bereich der Auslastung ist
+  deshalb eine Zahl, nicht ein Band. Ob das für Metall ausreicht, ist offen.

@@ -669,7 +669,7 @@ def baue_bericht(
     # **Was die Rechnung voraussetzt**, gleich nach den Kennzahlen: Ein
     # Bericht, der nur Zahlen zeigt, laesst den Leser glauben, sie seien
     # voraussetzungslos.
-    annahmen_in_bericht(bericht)
+    annahmen_in_bericht(bericht, isotrop=isotrop)
     _erreichbarkeit_in_bericht(bericht, erreichbarkeit)
     _abdeckung_in_bericht(bericht, abdeckung)
     _netznachweis_in_bericht(bericht, netznachweis)
@@ -919,16 +919,18 @@ def baue_bericht(
         # **Eine Auskunft, keine Entscheidung.** Das Konzept laesst eine
         # Wechselwirkung erst zu, "wenn Messungen des Nutzers eine
         # Wechselwirkung zeigen".
-        festigkeit.zeilen.append(
-            Zeile(
-                "mit Wechselwirkung",
-                _zahl(festigkeitspruefung.mit_wechselwirkung, 3),
-                "Querzug und Zwischenschichtschub quadratisch überlagert -- "
-                "**nicht Teil des Kriteriums**. Liegt der Wert über der Auslastung "
-                "darüber, wäre eine Wechselwirkung spürbar; das Konzept verlangt "
-                "dafür Messungen am eigenen Werkstoff",
+        von_mises = bool(getattr(werkstoff, "ist_isotrop", False))
+        if not von_mises:
+            festigkeit.zeilen.append(
+                Zeile(
+                    "mit Wechselwirkung",
+                    _zahl(festigkeitspruefung.mit_wechselwirkung, 3),
+                    "Querzug und Zwischenschichtschub quadratisch überlagert -- "
+                    "**nicht Teil des Kriteriums**. Liegt der Wert über der Auslastung "
+                    "darüber, wäre eine Wechselwirkung spürbar; das Konzept verlangt "
+                    "dafür Messungen am eigenen Werkstoff",
+                )
             )
-        )
         festigkeit.zeilen.append(
             Zeile(
                 "höchste Auslastung",
@@ -938,9 +940,11 @@ def baue_bericht(
         )
         festigkeit.zeilen.append(
             Zeile(
-                "führende Mode",
+                "Kriterium" if von_mises else "führende Mode",
                 MODENNAMEN.get(schlimm.mode, schlimm.mode),
-                "danach richtet sich die Maßnahme: anders ausrichten oder mehr Material",
+                "Vergleichsspannung gegen die Streckgrenze, geteilt durch den Sicherheitsfaktor"
+                if von_mises
+                else "danach richtet sich die Maßnahme: anders ausrichten oder mehr Material",
             )
         )
         festigkeit.zeilen.append(
