@@ -107,3 +107,23 @@ Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
    liefern ähnliche Vorabzahlen. Vor dem Bau eine Machbarkeitsstudie, Aufwand nicht gemessen.
 - Nachtrag 09.11.2026: Glättung in der Optimierungsbibliothek und Spannungsansicht am Tetraedernetz erledigt (siehe Arbeitsstand).
 - Nachtrag 10.11.2026: Punkte nach v1 stehen jetzt in docs/v2.md; Verworfenes in docs/verworfen_und_nicht_gebaut.md.
+
+## 8. Reihenfolge ab 16.11.2026 (Nutzer)
+
+Der Nutzer hat die Reihenfolge bis zum Ende von v1 festgelegt:
+
+1. **Nachweis am Netz schneller machen: nach v2 verschoben.** Stand und Messungen: `docs/arbeitsstand.md` (16.11.2026),
+   Punkt in `docs/v2.md` Abschnitt 14. Eingebaut ist der Schalter „Spannung am Original“ (ec35b43); dazu kommt noch der Knopf, der die
+   Rechnung nachträglich auslöst (siehe 1a).
+   - **1a. Spannung am Original: zwei Wege.** (1) Beim Lauf zuschalten, wenn man sie will (Schalter, gebaut). (2) Per Knopf nachträglich
+     rechnen lassen, auch für einen fertigen Lauf, der sie nicht hat (offen).
+2. **Abnahme vor v1** (Abschnitt 5): mehrere Bauteile, Nachweis eichen, Werkstoffwerte.
+3. **Veröffentlichung** (`VEROEFFENTLICHUNG_Voxwerk.md`): Lizenz, Kopfzeilen, Drittanbieterhinweise, PySide6_Essentials, Installer,
+   README, CONTRIBUTING, Profil-Quellen, Validierungsdokument, Markenprüfung.
+4. **Aufräumen und Auslieferung** (Abschnitt 6).
+5. **Kleine Reste** aus Stufe 3 (Modusfrage beim neuen Projekt, Wortwahl „gedruckt“, englische Combo-Einträge, Mindestgröße nur in XY
+   im isotropen Modus, Messwerkzeug und Offset-Feld, Zweig `versuch/tetraeder` löschen).
+6. **GUI-Überarbeitung** (Nutzer, 16.11.2026: zum Ende von v1; zuvor „nach v1“): moderneres Erscheinungsbild, siehe `docs/v2.md` Punkt 6 und
+   Abschnitt 7 Punkt 5 oben.
+7. **Bedienung verbessern** (Nutzer, 16.11.2026): die Steuerung im Programm und die Auswahl mehrerer Stellen für Kräfte, Torsion und die
+   übrigen Lasten. Was genau sich ändern soll, legt der Nutzer vor dem Bau fest.
