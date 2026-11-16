@@ -516,10 +516,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _baue_optimierung(self) -> Klappbereich:
         bereich = Klappbereich("Optimierung", self._kurz_optimierung, offen=True)
 
-        # **Modus** (isotroper Modus, 15.11.2026): FDM-Druck oder isotrop (Nicht-FDM). Im isotropen
-        # Modus gibt es keine Druckeinstellungen; das Material ist ein isotroper Werkstoff.
+        # **Modus** (isotroper Modus, 15.11.2026): anisotrop (FDM-3D-Druck) oder isotrop
+        # (Nicht-FDM). Im isotropen Modus gibt es keine Druckeinstellungen; das Material ist ein
+        # isotroper Werkstoff. Die Kennung `fdm` bleibt (Dateien, Konfiguration); nur der Menütext
+        # sagt mehr.
         self._modus = QtWidgets.QComboBox()
-        self._modus.addItem("FDM-Druck", "fdm")
+        self._modus.addItem("Anisotrop (FDM-3D-Druck)", "fdm")
         self._modus.addItem("Isotrop (kein Druckverfahren)", "isotrop")
         self._modus.activated.connect(self._modus_gewaehlt)
         bereich.zeile("Modus", self._modus)
@@ -642,6 +644,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._nachweis_an.setChecked(True)
         self._nachweis_an.toggled.connect(self._extras_geaendert)
         bereich.zeile("", self._nachweis_an)
+        # **Spannung am Original** (16.11.2026): die zweite Netzrechnung, nur für die Ansicht
+        # „Spannung Original“. Sie kostet etwa so viel wie der Nachweis am optimierten Teil.
+        self._original_an = QtWidgets.QCheckBox("Spannung am Original rechnen")
+        self._original_an.setChecked(True)
+        self._original_an.setToolTip(
+            "Rechnet das voll gefüllte Teil am Netz, für die Ansicht „Spannung Original“. "
+            "Kostet etwa so viel Zeit wie der Nachweis selbst und ändert keine Zahl des "
+            "Nachweises. Abgewählt zeigt die Ansicht dort die Voxelwerte."
+        )
+        self._original_an.toggled.connect(self._extras_geaendert)
+        self._nachweis_an.toggled.connect(self._zeige_original_schalter)
+        bereich.zeile("", self._original_an)
 
         self._optimierung = bereich
         return bereich
@@ -2085,6 +2099,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _extras_geaendert(self) -> None:
         self._aenderung()
 
+    def _zeige_original_schalter(self) -> None:
+        """Ohne den Nachweis am Netz gibt es kein Original; der Schalter steht dann still."""
+        self._original_an.setEnabled(self._nachweis_an.isChecked())
+
     def _glaettung_geaendert(self) -> None:
         """Über der Voreinstellung steht der Hinweis auf dünne Stege."""
         self._zeige_glaettungshinweis()
@@ -2114,13 +2132,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _setze_extras_aus_projekt(self) -> None:
         """Beim Oeffnen: Iterationsgrenze, Nachrechnung, Nachweis aus der Datei (sonst Standard)."""
         o = self._projekt.daten.optimierung if self._projekt is not None else None
-        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+        felder = (self._iterationen, self._nachrechnung_an, self._nachweis_an, self._original_an)
+        for feld in felder:
             feld.blockSignals(True)
         self._iterationen.setValue(o.iterationen or 0 if o is not None else 0)
         self._nachrechnung_an.setChecked(o.nachrechnung if o is not None else True)
         self._nachweis_an.setChecked(o.nachweis if o is not None else True)
-        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+        self._original_an.setChecked(o.original_spannung if o is not None else True)
+        for feld in felder:
             feld.blockSignals(False)
+        self._zeige_original_schalter()
 
     def _optimierung_aus_fenster(self) -> bib.Optimierungsvorgaben:
         n, nachrechnung, nachweis = self._opt_extras()
@@ -2132,6 +2153,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             nachrechnung,
             nachweis,
             self._glaettung.value(),
+            self._original_an.isChecked(),
         )
 
     def _setze_optimierung(self, o: bib.Optimierungsvorgaben) -> None:
@@ -2155,13 +2177,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
         if prozent is not None:
             self._reduktion.setValue(int(round(prozent)))
-        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+        felder = (self._iterationen, self._nachrechnung_an, self._nachweis_an, self._original_an)
+        for feld in felder:
             feld.blockSignals(True)
         self._iterationen.setValue(o.iterationen or 0)
         self._nachrechnung_an.setChecked(o.nachrechnung)
         self._nachweis_an.setChecked(o.nachweis)
-        for feld in (self._iterationen, self._nachrechnung_an, self._nachweis_an):
+        self._original_an.setChecked(o.original_spannung)
+        for feld in felder:
             feld.blockSignals(False)
+        self._zeige_original_schalter()
         # Die Glättung steht nicht in jeder Bibliothekszeile; ohne Angabe gilt die Voreinstellung.
         # Gemeldet wird nur, was sich wirklich ändert (das Feld blockiert seine eigenen Signale).
         vorher = self._glaettung.value()
@@ -3578,6 +3603,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ziel,
             iterationen=iterationen,
             kein_nachweis=kein_nachweis or not nachweis,
+            kein_original=not self._original_an.isChecked(),
             keine_nachrechnung=not nachrechnung,
             ueberschreiben=ueberschreiben,
         )
@@ -3973,6 +3999,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 iterationen=iterationen,
                 nachrechnung=nachrechnung,
                 nachweis=nachweis,
+                original_spannung=self._original_an.isChecked(),
                 maschine_name=self._maschine_name,
                 optimierung_name=self._optimierung_name,
             )

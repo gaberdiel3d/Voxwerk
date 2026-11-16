@@ -49,6 +49,7 @@ class Laufwerk(QtCore.QThread):
         iterationen: int | None = None,
         keine_nachrechnung: bool = False,
         kein_nachweis: bool = False,
+        kein_original: bool = False,
         ueberschreiben: bool = False,
         parent: QtCore.QObject | None = None,
     ) -> None:
@@ -63,6 +64,9 @@ class Laufwerk(QtCore.QThread):
         # abnimmt, sehr wohl. Voreingestellt ist deshalb der volle Lauf.
         self._kein_nachweis = kein_nachweis
         self._keine_nachrechnung = keine_nachrechnung
+        # Die Spannung am Original (zweite Netzrechnung, nur für die Ansicht) lässt sich einzeln
+        # abwählen; sie kostet etwa so viel wie der Nachweis am optimierten Teil.
+        self._kein_original = kein_original
         self._ueberschreiben = ueberschreiben
 
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
@@ -81,6 +85,7 @@ class Laufwerk(QtCore.QThread):
                 iterationen=self._iterationen,
                 keine_nachrechnung=self._keine_nachrechnung,
                 kein_nachweis=self._kein_nachweis,
+                kein_original=self._kein_original,
                 ueberschreiben=self._ueberschreiben,
                 melde=self.meldung.emit,
                 je_iteration=je_iteration,

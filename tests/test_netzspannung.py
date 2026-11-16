@@ -209,7 +209,7 @@ class TestImLauf:
         monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
         monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / "arbeit"))
 
-    def _projekt(self, tmp_path):
+    def _projekt(self, tmp_path, original_spannung: bool = True):
         import shutil
 
         trimesh = pytest.importorskip("trimesh")
@@ -235,6 +235,7 @@ class TestImLauf:
             iterationen=3,
             nachrechnung=False,
             nachweis=True,
+            original_spannung=original_spannung,
         )
 
     @staticmethod
@@ -297,6 +298,61 @@ class TestImLauf:
         n = lies_netzspannung(lauf / "spannung_netz.npz")
         assert n.hat("optimiert") and not n.hat("original")
         assert "Original am Netz scheiterte" in (lauf / "bericht.html").read_text(encoding="utf-8")
+
+    def test_kein_original_rechnet_nur_das_optimierte_teil(self, tmp_path, monkeypatch) -> None:
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
+        from voxwerk.config import projektdatei as pd
+
+        ersatz, aufrufe = self._ersatz()
+        monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
+        projekt = self._projekt(tmp_path)
+        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung", "--kein-original"])
+        assert len(aufrufe) == 1  # nur das optimierte Teil
+        lauf = pd.ergebnisordner(projekt) / "lauf_001"
+        n = lies_netzspannung(lauf / "spannung_netz.npz")
+        assert n.hat("optimiert") and not n.hat("original")
+        # Abgewählt ist keine Störung: keine Warnung im Bericht
+        assert "Original am Netz scheiterte" not in (lauf / "bericht.html").read_text(
+            encoding="utf-8"
+        )
+
+    def test_die_projektoption_schaltet_das_original_ab(self, tmp_path, monkeypatch) -> None:
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
+
+        ersatz, aufrufe = self._ersatz()
+        monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
+        projekt = self._projekt(tmp_path, original_spannung=False)
+        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])
+        assert len(aufrufe) == 1
+
+    def test_ohne_schalter_und_ohne_option_rechnet_das_original(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
+
+        ersatz, aufrufe = self._ersatz()
+        monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
+        haupt(["rechne", str(self._projekt(tmp_path)), "--still", "--keine-nachrechnung"])
+        assert len(aufrufe) == 2
+
+    def test_abgewaehlt_wird_auch_der_zwischenspeicher_nicht_gelesen(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        """Mit Schalter aus steht das Original nie in der Ausgabe, auch nicht aus dem Speicher."""
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
+        from voxwerk.config import projektdatei as pd
+
+        ersatz, aufrufe = self._ersatz()
+        monkeypatch.setattr(modul, "nachweis_am_netz", ersatz)
+        projekt = self._projekt(tmp_path)
+        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung"])  # legt es ab
+        haupt(["rechne", str(projekt), "--still", "--keine-nachrechnung", "--kein-original"])
+        n = lies_netzspannung(pd.ergebnisordner(projekt) / "lauf_002" / "spannung_netz.npz")
+        assert n.hat("optimiert") and not n.hat("original")
 
     def test_ohne_nachweis_gibt_es_keine_datei(self, tmp_path) -> None:
         from voxwerk.cli import haupt

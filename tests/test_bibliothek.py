@@ -264,3 +264,49 @@ class TestGlaettungInDerBibliothek:
         a = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, None)
         b = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 10)
         assert vergleiche_optimierung(a, b) == []
+
+
+class TestSpannungAmOriginalInDerBibliothek:
+    """Ob die zweite Netzrechnung am Original läuft, gehört zu den Einstellungen der Optimierung."""
+
+    def test_die_voreinstellung_ist_rechnen(self) -> None:
+        o = Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True)
+        assert o.original_spannung is True
+
+    def test_rundreise_mit_abgeschalteter_rechnung(self) -> None:
+        o = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 10, False)
+        daten = optimierung_als_daten(o)
+        assert daten["original_spannung"] is False
+        schreibe_optimierung("Schnell", o)
+        gelesen = lies_optimierung("Schnell")
+        assert gelesen == o and gelesen.original_spannung is False
+
+    def test_eine_alte_datei_ohne_das_feld_rechnet_wie_bisher(self, eigener_ordner: Path) -> None:
+        ordner = eigener_ordner / "optimierung"
+        ordner.mkdir(parents=True)
+        (ordner / "alt.yaml").write_text(
+            "voxelgroesse_mm: 1\nziel: {prozent: 50}\nnachrechnung: true\nnachweis: true\n",
+            encoding="utf-8",
+        )
+        assert lies_optimierung("alt").original_spannung is True
+
+    @pytest.mark.parametrize("wert", [0, 1, "ja", None])
+    def test_ein_wert_der_kein_wahrheitswert_ist_wird_abgelehnt(self, wert) -> None:
+        with pytest.raises(ValueError, match="original_spannung"):
+            Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True, None, wert)
+
+    def test_ein_falscher_wert_in_der_datei_nennt_die_datei(self, eigener_ordner: Path) -> None:
+        ordner = eigener_ordner / "optimierung"
+        ordner.mkdir(parents=True)
+        (ordner / "x.yaml").write_text(
+            "voxelgroesse_mm: 1\nziel: {prozent: 50}\nnachrechnung: true\nnachweis: true\n"
+            "original_spannung: 3\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="original_spannung.*x.yaml"):
+            lies_optimierung("x")
+
+    def test_der_vergleich_nennt_eine_abweichung(self) -> None:
+        a = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 10, True)
+        b = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 10, False)
+        assert [x.feld for x in vergleiche_optimierung(a, b)] == ["Spannung am Original"]

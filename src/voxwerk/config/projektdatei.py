@@ -179,6 +179,7 @@ def packe_projekt(
     iterationen: int | None,
     nachrechnung: bool,
     nachweis: bool,
+    original_spannung: bool = True,
     maschine_name: str | None = None,
     optimierung_name: str | None = None,
     vorschau: bytes | None = None,
@@ -193,6 +194,8 @@ def packe_projekt(
         iterationen, nachrechnung, nachweis: Einstellungen der Optimierung, die die Konfiguration
             nicht trägt (ausdrücklich, ohne stille Voreinstellung; ``iterationen=None`` heißt die
             Programmvorgabe).
+        original_spannung: ob der Lauf die Spannung am Original am Netz zusätzlich rechnet
+            (Voreinstellung `True`, wie vor dem 16.11.2026).
         maschine_name, optimierung_name: Namen der Bibliothekseinträge, aus denen die Werte
             stammen, oder
             ``None`` (dann gibt es beim Öffnen nichts zu vergleichen).
@@ -263,6 +266,7 @@ def packe_projekt(
         nachweis,
         # Die Zahl steht in der Konfiguration (`experte`); ohne Angabe die Voreinstellung.
         konf.experte.get("glaettungsschritte"),
+        original_spannung,
     )
     meta = {
         "format": FORMAT_VERSION,

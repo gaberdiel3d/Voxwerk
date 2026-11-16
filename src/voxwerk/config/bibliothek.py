@@ -285,6 +285,16 @@ class Optimierungsvorgaben:
     Wie `iterationen` optional, damit Bibliothekszeilen und Projekte von vor dem 09.11.2026 weiter
     lesbar sind. Im Projekt steht die Zahl in `experte.glaettungsschritte` der Konfiguration."""
 
+    original_spannung: bool = True
+    """Ob der Lauf die Spannung am Original (voller Bauraum) zusätzlich am Netz rechnet.
+
+    Das ist eine zweite Nachweisrechnung und kostet etwa so viel Zeit wie der Nachweis am
+    optimierten Teil (isotropes Beispiel: 255 bis 270 von 801 s, `docs/arbeitsstand.md`). Sie
+    ändert keine Zahl des Nachweises, sie liefert nur die Netzansicht „Spannung Original“;
+    abgewählt zeigt die Ansicht dort die Voxelwerte. Fehlt die Angabe (Dateien von vor dem
+    16.11.2026), gilt `True` wie bisher. Ohne den Nachweis am Netz (`nachweis=False`) gibt es kein
+    Original; der Wert bleibt dann ohne Wirkung."""
+
     def __post_init__(self) -> None:
         if not math.isfinite(self.voxelgroesse_mm) or self.voxelgroesse_mm <= 0.0:
             raise ValueError(
@@ -311,6 +321,11 @@ class Optimierungsvorgaben:
                 raise ValueError(f"'{name}' muss true oder false sein, angegeben ist {wert!r}.")
         if self.glaettungsschritte is not None:
             lies_glaettungsschritte({"glaettungsschritte": self.glaettungsschritte})
+        if not isinstance(self.original_spannung, bool):
+            raise ValueError(
+                "'original_spannung' muss true oder false sein, angegeben ist "
+                f"{self.original_spannung!r}."
+            )
 
 
 _FELDER_OPTIMIERUNG = (
@@ -320,6 +335,7 @@ _FELDER_OPTIMIERUNG = (
     "nachrechnung",
     "nachweis",
     "glaettungsschritte",
+    "original_spannung",
 )
 
 
@@ -334,6 +350,7 @@ def optimierung_als_daten(o: Optimierungsvorgaben) -> dict[str, Any]:
     daten["nachweis"] = bool(o.nachweis)
     if o.glaettungsschritte is not None:
         daten["glaettungsschritte"] = int(o.glaettungsschritte)
+    daten["original_spannung"] = bool(o.original_spannung)
     return daten
 
 
@@ -355,6 +372,12 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
                 f"Das Feld '{name}' in {wo} muss true oder false sein, angegeben ist "
                 f"{daten[name]!r}."
             )
+    original = daten.get("original_spannung", True)
+    if not isinstance(original, bool):
+        raise ValueError(
+            f"Das Feld 'original_spannung' in {wo} muss true oder false sein, angegeben ist "
+            f"{original!r}."
+        )
     try:
         return Optimierungsvorgaben(
             zahl(daten, "voxelgroesse_mm", wo),
@@ -364,6 +387,7 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
             daten["nachrechnung"],
             daten["nachweis"],
             daten.get("glaettungsschritte"),
+            original,
         )
     except ValueError as fehler:
         raise ValueError(f"{fehler} (in {wo})") from fehler
@@ -439,6 +463,7 @@ def vergleiche_optimierung(
             ("Iterationsgrenze", projekt.iterationen, bibliothek.iterationen),
             ("Nachrechnung", projekt.nachrechnung, bibliothek.nachrechnung),
             ("Nachweis", projekt.nachweis, bibliothek.nachweis),
+            ("Spannung am Original", projekt.original_spannung, bibliothek.original_spannung),
             # Fehlt die Angabe, gilt die Voreinstellung wie im Lauf; sonst meldete jede alte
             # Bibliothekszeile eine Abweichung zu einem Projekt mit den üblichen 10 Schritten.
             (

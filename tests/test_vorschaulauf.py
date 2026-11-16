@@ -90,6 +90,17 @@ class TestDasLaufwerkReichtDenSchalterDurch:
         quelle = inspect.getsource(laufwerk)
         assert "kein_nachweis=self._kein_nachweis" in quelle
 
+    def test_es_nimmt_kein_original_entgegen_und_reicht_es_durch(self, tmp_path):
+        import inspect
+
+        from voxwerk.ui.qt import laufwerk
+        from voxwerk.ui.qt.laufwerk import Laufwerk
+
+        werk = Laufwerk(tmp_path / "lauf.yaml", tmp_path / "aus", kein_original=True)
+        assert werk._kein_original is True
+        assert Laufwerk(tmp_path / "lauf.yaml", tmp_path / "aus")._kein_original is False
+        assert "kein_original=self._kein_original" in inspect.getsource(laufwerk)
+
 
 class TestDieLeisteHatEinenKnopf:
     def test_es_gibt_einen_vorschaubefehl(self):

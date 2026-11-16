@@ -92,6 +92,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         iterationen=args.iterationen,
         keine_nachrechnung=getattr(args, "keine_nachrechnung", False),
         kein_nachweis=getattr(args, "kein_nachweis", False),
+        kein_original=getattr(args, "kein_original", False),
         ueberschreiben=getattr(args, "ueberschreiben", False),
         speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
         fortsetzung=fortsetzung,
@@ -368,6 +369,11 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     )
     pa.add_argument("--kein-nachweis", action="store_true", help="der Nachweis am Netz läuft nicht")
     pa.add_argument(
+        "--kein-original",
+        action="store_true",
+        help="die Spannung am Original wird am Netz nicht gerechnet",
+    )
+    pa.add_argument(
         "--keine-nachrechnung", action="store_true", help="keine Nachrechnung bei Überschreitung"
     )
     pa.set_defaults(fkt=projekt_anlegen)
@@ -439,6 +445,13 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "(spart Vernetzen und eine zweite FE-Rechnung)",
     )
     r.add_argument(
+        "--kein-original",
+        dest="kein_original",
+        action="store_true",
+        help="die Spannung am Original (zweite Rechnung am Netz, nur für die Ansicht) "
+        "nicht rechnen; spart etwa so viel Zeit wie der Nachweis selbst",
+    )
+    r.add_argument(
         "--keine-nachrechnung",
         dest="keine_nachrechnung",
         action="store_true",
@@ -456,7 +469,13 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         action="store_true",
         help="trotz zu wenig freiem Speicher rechnen (der Rechner lagert dann aus)",
     )
-    r.set_defaults(fkt=rechne, fortschritt=True, keine_nachrechnung=False, kein_nachweis=False)
+    r.set_defaults(
+        fkt=rechne,
+        fortschritt=True,
+        keine_nachrechnung=False,
+        kein_nachweis=False,
+        kein_original=False,
+    )
 
     fs = unter.add_parser(
         "fortsetze",
@@ -506,6 +525,7 @@ def projekt_anlegen(args) -> int:
         iterationen=args.iterationen,
         nachrechnung=not args.keine_nachrechnung,
         nachweis=not args.kein_nachweis,
+        original_spannung=not args.kein_original,
         maschine_name=args.maschine,
         optimierung_name=args.optimierung,
     )
@@ -625,6 +645,7 @@ def _projekt_oeffnen(args) -> None:
         if args.iterationen is None:
             args.iterationen = o.iterationen
         args.kein_nachweis = bool(args.kein_nachweis) or not o.nachweis
+        args.kein_original = bool(args.kein_original) or not o.original_spannung
         args.keine_nachrechnung = bool(args.keine_nachrechnung) or not o.nachrechnung
     elif args.fkt is fortsetze and getattr(args, "ausgabe", None) is None:
         letzter = letzter_lauf(projekt)

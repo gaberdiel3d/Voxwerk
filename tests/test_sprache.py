@@ -71,6 +71,11 @@ class TestDerKatalog:
         setze_sprache("en")
         assert uebersetze("Voxelgröße") == "Voxel size"
 
+    def test_der_modus_und_der_schalter_fuers_original_sind_uebersetzt(self):
+        setze_sprache("en")
+        assert uebersetze("Anisotrop (FDM-3D-Druck)") == "Anisotropic (FDM 3D printing)"
+        assert uebersetze("Spannung am Original rechnen") != "Spannung am Original rechnen"
+
     def test_ohne_eintrag_bleibt_der_deutsche_text_stehen(self):
         """Ein leerer Platz wäre schlimmer: Der Leser sähe gar nichts."""
         setze_sprache("en")

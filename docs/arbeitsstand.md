@@ -10412,3 +10412,14 @@ Vernetzens allein; im ganzen Nachweis am FDM-Teil kommt davon nichts an. Die fTe
 
 **Folgerung:** Ohne Verzerrung ist die Haut nicht billiger zu bekommen. Offen bleibt nur die Reparatur der Naht selbst (Schnittkante neu
 vernetzen mit festen Randpunkten, oder der Boolean im Dichtefeld), beides größere Umbauten. Nichts davon ist im Programm.
+
+## Schalter „Spannung am Original“ und Menütext „Anisotrop (FDM-3D-Druck)“ (16.11.2026)
+
+- **Schalter** (`original_spannung` in `Optimierungsvorgaben`, `kein_original` in `rechne_projekt`, `--kein-original`, Feld „Spannung am Original
+  rechnen“ im Fenster). Er gilt in beiden Modi, ist voreingestellt an und steht ohne den Nachweis am Netz still. Aus: Das Original wird weder
+  gerechnet noch aus dem Zwischenspeicher gelesen, die Ausgabe hat nur das optimierte Netzfeld, keine Warnung; die Ansicht zeigt dort die
+  Voxelwerte. Alte Dateien ohne die Angabe gelten als „an“. **Keine Zahl des Nachweises ändert sich.**
+- **Gemessener Nutzen** (isotropes Beispiel, leerer Zwischenspeicher): Vernetzen 55 bis 70 s plus Rechnung rund 200 s, zusammen etwa 255 bis
+  270 s von 801 s. **Am FDM-Teil nicht getrennt gemessen**, dort geschätzt 150 bis 200 s (Annahme).
+- **Menü:** „FDM-Druck“ heißt „Anisotrop (FDM-3D-Druck)“ (englisch „Anisotropic (FDM 3D printing)“); die Kennung `fdm` bleibt.
+- Tests: `python -m pytest` 4426 bestanden, 1 übersprungen; `ruff check` und `ruff format --check` sauber.

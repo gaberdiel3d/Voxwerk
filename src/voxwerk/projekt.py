@@ -514,7 +514,14 @@ def _pruefe_frei(ziel: Path) -> None:
 
 
 def _schreibe_netzspannung(
-    aufgabe, konfiguration, aufbau, feld_optimiert: dict, ziel: Path, warnungen: list, melde
+    aufgabe,
+    konfiguration,
+    aufbau,
+    feld_optimiert: dict,
+    ziel: Path,
+    warnungen: list,
+    melde,
+    mit_original: bool = True,
 ) -> None:
     """Legt die Spannung am Tetraedernetz ab (Original und optimiert), für die Spannungsansicht.
 
@@ -523,25 +530,34 @@ def _schreibe_netzspannung(
     gleiche Lager, gleiche Lasten, gleicher Werkstoff, gleiche Kantenlänge. Das kostet etwa so
     viel Zeit wie der Nachweis selbst. Scheitert sie, bleibt das optimierte Feld allein (Warnung);
     scheitert das Ablegen, bleibt die Voxelansicht.
+
+    `mit_original=False` (Schalter „Spannung am Original“ aus): Das Original wird weder gerechnet
+    noch aus dem Zwischenspeicher geholt; die Ausgabe enthält dann nur das optimierte Feld, wie
+    nach einer gescheiterten Rechnung, aber ohne Warnung, denn die Wahl war ausdrücklich.
     """
     feld_original: dict = {}
     # **Zwischenspeicher** (`validation/netzspeicher.py`): Das Original hängt nicht vom Ergebnis
     # ab. Hat ein
     # früherer Lauf mit demselben Teil, denselben Lagern und Lasten es schon gerechnet, entfällt
     # die Rechnung.
-    try:
-        speicherschluessel = netzspeicher.schluessel_original(
-            konfiguration,
-            aufgabe,
-            aufbau.system,
-            nachweisnetzgroesse(aufgabe.gitter.h_mm),
+    speicherschluessel = None
+    abgelegt = None
+    if mit_original:
+        try:
+            speicherschluessel = netzspeicher.schluessel_original(
+                konfiguration,
+                aufgabe,
+                aufbau.system,
+                nachweisnetzgroesse(aufgabe.gitter.h_mm),
+            )
+        except (OSError, ValueError):
+            speicherschluessel = None  # ohne Schlüssel wird gerechnet wie bisher
+        abgelegt = (
+            None if speicherschluessel is None else netzspeicher.lade_original(speicherschluessel)
         )
-    except (OSError, ValueError):
-        speicherschluessel = None  # ohne Schlüssel wird gerechnet wie bisher
-    abgelegt = (
-        None if speicherschluessel is None else netzspeicher.lade_original(speicherschluessel)
-    )
-    if abgelegt is not None:
+    if not mit_original:
+        melde("  Spannung am Original: nicht gerechnet (abgewählt)")
+    elif abgelegt is not None:
         melde("  Spannung am Original: aus dem Zwischenspeicher (gleiches Teil, gleiche Lasten)")
         feld_original = abgelegt
     else:
@@ -750,12 +766,20 @@ def rechne_projekt(
     iterationen: int | None = None,
     keine_nachrechnung: bool = False,
     kein_nachweis: bool = False,
+    kein_original: bool = False,
     ueberschreiben: bool = False,
     speicher_ignorieren: bool = False,
     fortsetzung: Checkpoint | None = None,
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
 ) -> int:
+    """Rechnet ein Projekt von der Konfiguration bis zum Bericht.
+
+    `kein_original`: rechnet die „Spannung am Original“ am Netz nicht (die zweite Nachweisrechnung
+    am voll gefüllten Bauraum). Das spart etwa so viel Zeit wie der Nachweis am optimierten Teil und
+    ändert keine Zahl des Nachweises; die Netzansicht „Spannung Original“ fehlt dann, die
+    Spannungsansicht zeigt dort die Voxelwerte. Ohne Wirkung mit `kein_nachweis`.
+    """
     pfad = Path(konfigurationsdatei)
     konfiguration = _lies(pfad)
     melde(f"Konfiguration '{pfad.name}' gelesen und geprüft.")
@@ -1182,7 +1206,14 @@ def rechne_projekt(
         melde(f"  {nachweis.als_text()}")
         if nachweis.gelaufen and feld_optimiert:
             _schreibe_netzspannung(
-                aufgabe, konfiguration, aufbau, feld_optimiert, ziel, warnungen, melde
+                aufgabe,
+                konfiguration,
+                aufbau,
+                feld_optimiert,
+                ziel,
+                warnungen,
+                melde,
+                mit_original=not kein_original,
             )
         hoeher = nachweis.abweichung_auslastung
         if nachweis.gelaufen and hoeher is not None and hoeher > 0.0:

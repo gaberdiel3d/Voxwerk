@@ -466,3 +466,74 @@ class TestGlaettungInDerBibliothekImFenster:
         fenster.oeffne(projekt)
         assert fenster._glaettung.value() == 25
         assert fenster._geaendert is True
+
+
+class TestSpannungAmOriginal:
+    """Der Schalter „Spannung am Original“ und der Menütext des Modus."""
+
+    def test_der_modus_heisst_anisotrop_mit_fdm_3d_druck(self, fenster) -> None:
+        texte = [fenster._modus.itemText(i) for i in range(fenster._modus.count())]
+        assert texte[0] == "Anisotrop (FDM-3D-Druck)"
+        assert fenster._modus.itemData(0) == "fdm"  # die Kennung ändert sich nicht
+        assert fenster._modus.itemData(1) == "isotrop"
+
+    def test_voreingestellt_ist_rechnen(self, fenster) -> None:
+        assert fenster._original_an.isChecked() is True
+
+    def test_der_schalter_steht_ohne_nachweis_still(self, fenster) -> None:
+        """Ohne den Nachweis am Netz gibt es kein Original; der Schalter steht dann still."""
+        fenster._nachweis_an.setChecked(False)
+        assert fenster._original_an.isEnabled() is False
+        fenster._nachweis_an.setChecked(True)
+        assert fenster._original_an.isEnabled() is True
+
+    def test_er_geht_in_den_bibliothekseintrag(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        _offen(fenster, konfig, tmp_path, monkeypatch)
+        fenster._original_an.setChecked(False)
+        _name_eingeben(monkeypatch, "Schnell")
+        fenster._optimierung_speichern()
+        assert bib.lies_optimierung("Schnell").original_spannung is False
+        fenster._original_an.setChecked(True)
+        fenster._optimierungswahl.setCurrentIndex(0)
+        fenster._optimierungswahl.setCurrentText("Schnell")
+        assert fenster._original_an.isChecked() is False
+
+    def test_er_steht_nach_dem_oeffnen_im_fenster_und_geht_ins_projekt(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        projekt = _offen(fenster, konfig, tmp_path, monkeypatch, original_spannung=False)
+        assert fenster._original_an.isChecked() is False
+        fenster._original_an.setChecked(True)
+        fenster._speichern_jetzt()
+        assert pd.lies_projekt(projekt).optimierung.original_spannung is True
+
+    def test_er_kommt_beim_lauf_an(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ) -> None:
+        from voxwerk.ui.qt import fenster as modul
+
+        aufgerufen: list[dict] = []
+
+        class Attrappe:
+            def __init__(self, datei, ziel, **kw):
+                aufgerufen.append(kw)
+                for n in ("meldung", "fortschritt", "fertig", "gescheitert"):
+                    setattr(self, n, type("S", (), {"connect": staticmethod(lambda *a: None)})())
+
+            def start(self):
+                pass
+
+            def isRunning(self):
+                return False
+
+        monkeypatch.setattr(modul, "Laufwerk", Attrappe)
+        _offen(fenster, konfig, tmp_path, monkeypatch)
+        fenster._original_an.setChecked(False)
+        fenster._generieren()
+        assert aufgerufen[0]["kein_original"] is True
+        aufgerufen.clear()
+        fenster._original_an.setChecked(True)
+        fenster._generieren()
+        assert aufgerufen[0]["kein_original"] is False

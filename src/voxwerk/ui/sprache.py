@@ -371,7 +371,7 @@ KATALOG: dict[str, str] = {
     "Bauteil wird voxelisiert ...": "Voxelising the part ...",
     "Bauteillage": "Part orientation",
     "Modus": "Mode",
-    "FDM-Druck": "FDM printing",
+    "Anisotrop (FDM-3D-Druck)": "Anisotropic (FDM 3D printing)",
     "Isotrop (kein Druckverfahren)": "Isotropic (no printing process)",
     "Im isotropen Modus gibt es keine Bauteillage und keine Bettfläche.": (
         "In isotropic mode there is no part orientation and no print bed."
@@ -552,6 +552,16 @@ KATALOG: dict[str, str] = {
     "Voreinstellung": "Default",
     "Nachrechnen bei überschrittener Festigkeit": "Recalculate when strength is exceeded",
     "Nachweis am fertigen Netz": "Verification on the finished mesh",
+    "Spannung am Original rechnen": "Calculate stress on the original",
+    (
+        "Rechnet das voll gefüllte Teil am Netz, für die Ansicht „Spannung Original“. "
+        "Kostet etwa so viel Zeit wie der Nachweis selbst und ändert keine Zahl des "
+        "Nachweises. Abgewählt zeigt die Ansicht dort die Voxelwerte."
+    ): (
+        "Calculates the fully filled part on the mesh, for the 'Original stress' view. "
+        "Takes about as long as the verification itself and does not change any figure of it. "
+        "When off, the view shows the voxel values there."
+    ),
     "Maschine": "Machine",
     "Maschine speichern ...": "Save machine ...",
     "Maschine löschen": "Delete machine",

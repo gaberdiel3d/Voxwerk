@@ -196,7 +196,12 @@ Geometrie statt Voxelmodell, derselbe Werkstoff und dieselben
 Auswahlobjekte. Der Bericht stellt Nachgiebigkeit und Auslastung beider
 Rechnungen nebeneinander. `--kein-nachweis` überspringt ihn; am Testteil
 kostete er mit Gmsh 0,5 s Vernetzen und 2,1 s Rechnen gegen 19,4 s Lauf
-(mit fTetWild dort nicht neu gemessen).
+(mit fTetWild dort nicht neu gemessen). Die **Spannung am Original** (eine
+zweite Rechnung am Netz, nur für die Ansicht „Spannung Original“) kostet
+noch einmal etwa so viel wie der Nachweis selbst (isotropes Beispiel:
+255 bis 270 von 801 s); `--kein-original` rechnet sie nicht, im Fenster ist
+es der Schalter „Spannung am Original rechnen“. Die Zahlen des Nachweises
+ändern sich dadurch nicht.
 
 **Die Auswertevorschrift am Netz ist nicht geeicht.** Ausgenommen ist,
 was höchstens (NACHBARLAGEN + 2) Voxelkanten von Lager oder Kraft liegt (bei
