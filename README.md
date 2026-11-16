@@ -201,7 +201,11 @@ zweite Rechnung am Netz, nur für die Ansicht „Spannung Original“) kostet
 noch einmal etwa so viel wie der Nachweis selbst (isotropes Beispiel:
 255 bis 270 von 801 s); `--kein-original` rechnet sie nicht, im Fenster ist
 es der Schalter „Spannung am Original rechnen“. Die Zahlen des Nachweises
-ändern sich dadurch nicht.
+ändern sich dadurch nicht. **Die Ansicht „Spannung Original“ gibt es nur, wenn
+das Original am Netz gerechnet ist.** Der Knopf „Spannung am Original jetzt
+rechnen ...“ rechnet es nach Rückfrage direkt, vor oder nach der Optimierung;
+das Ergebnis liegt im Zwischenspeicher und gilt, solange Bauteil, Lager,
+Lasten und Werkstoff gleich bleiben.
 
 **Die Auswertevorschrift am Netz ist nicht geeicht.** Ausgenommen ist,
 was höchstens (NACHBARLAGEN + 2) Voxelkanten von Lager oder Kraft liegt (bei

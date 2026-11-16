@@ -115,8 +115,9 @@ Der Nutzer hat die Reihenfolge bis zum Ende von v1 festgelegt:
 1. **Nachweis am Netz schneller machen: nach v2 verschoben.** Stand und Messungen: `docs/arbeitsstand.md` (16.11.2026),
    Punkt in `docs/v2.md` Abschnitt 14. Eingebaut ist der Schalter „Spannung am Original“ (ec35b43); dazu kommt noch der Knopf, der die
    Rechnung nachträglich auslöst (siehe 1a).
-   - **1a. Spannung am Original: zwei Wege.** (1) Beim Lauf zuschalten, wenn man sie will (Schalter, gebaut). (2) Per Knopf nachträglich
-     rechnen lassen, auch für einen fertigen Lauf, der sie nicht hat (offen).
+   - **1a. Spannung am Original: zwei Wege, beide gebaut (16.11.2026).** (1) Beim Lauf zuschalten (Schalter). (2) Per Knopf direkt rechnen,
+     vor oder nach der Optimierung, mit Rückfrage; die Ansicht „Spannung Original“ gibt es nur, wenn sie gerechnet ist. Ablage im
+     Zwischenspeicher, nicht in der Projektdatei (offen, falls gewünscht).
 2. **Abnahme vor v1** (Abschnitt 5): mehrere Bauteile, Nachweis eichen, Werkstoffwerte.
 3. **Veröffentlichung** (`VEROEFFENTLICHUNG_Voxwerk.md`): Lizenz, Kopfzeilen, Drittanbieterhinweise, PySide6_Essentials, Installer,
    README, CONTRIBUTING, Profil-Quellen, Validierungsdokument, Markenprüfung.

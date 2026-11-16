@@ -842,6 +842,18 @@ def zeichne_spannung(
         poly.point_data["spannung"] = werte_auf_punkte(knoten, *aus_netz)
     else:
         poly.point_data["spannung"] = werte_am_netz(knoten, werte, gitter)
+    _zeige_spannungsnetz(ansicht, poly, skala)
+    return {
+        "dreiecke": int(len(flaechen)),
+        "skala_max_mpa": int(round(skala)),
+        "skala_max": float(skala),
+        "netz": 1.0 if aus_netz is not None else 0.0,
+        "spitze": float(spitze),
+    }
+
+
+def _zeige_spannungsnetz(ansicht, poly, skala: float) -> None:
+    """Zeichnet das gefärbte Netz (Punktwerte `spannung`) und stellt die Kamera ein."""
     _leere(ansicht)
     ansicht.add_mesh(
         poly,
@@ -869,10 +881,53 @@ def zeichne_spannung(
     ansicht.add_axes()
     ansicht.view_isometric()
     ansicht.reset_camera()
+
+
+def zeichne_original_netz(ansicht, aufbau: Aufbau, feld, weiteres=None) -> dict[str, float]:
+    """Das Original (voller Bauraum), gefärbt mit der Spannung des Nachweises am Tetraedernetz.
+
+    Anders als `zeichne_spannung` braucht es keinen Lauf: Das Feld kommt aus
+    `projekt.rechne_original_spannung` (Knopf im Fenster) oder aus dem Zwischenspeicher.
+
+    Args:
+        ansicht: Der pyvista-Plotter.
+        aufbau: Für das Original (Bauteil im Druckkoordinatensystem).
+        feld: ``(knoten, tetraeder, werte)`` oder ein Wörterbuch mit diesen Schlüsseln.
+        weiteres: Optional das Netzfeld des optimierten Teils eines gezeigten Laufs im selben
+            Format; dann gilt die gemeinsame Farbskala beider (wie in `zeichne_spannung`).
+
+    Returns:
+        Dieselben Kennzahlen wie `zeichne_spannung` (`netz` ist immer 1).
+    """
+    import pyvista as pv
+
+    from voxwerk.strength.netzspannung import Netzspannung, werte_auf_punkte
+
+    def tripel(f):
+        if isinstance(f, dict):
+            return f["knoten"], f["tetraeder"], f["werte"]
+        return f
+
+    original = tripel(feld)
+    felder = {"original": original}
+    if weiteres is not None:
+        felder["optimiert"] = tripel(weiteres)
+    gemeinsam = Netzspannung(felder)
+    gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
+    knoten, flaechen = verfeinere(
+        np.asarray(gedreht.vertices),
+        np.asarray(gedreht.faces),
+        SPANNUNG_KANTE_VOXEL * aufbau.aufgabe.gitter.h_mm,
+        MAX_DREIECKE_SPANNUNG,
+    )
+    poly = pv.PolyData(knoten, _flaechen(flaechen))
+    poly.point_data["spannung"] = werte_auf_punkte(knoten, *original)
+    skala = gemeinsam.skala
+    _zeige_spannungsnetz(ansicht, poly, skala)
     return {
         "dreiecke": int(len(flaechen)),
         "skala_max_mpa": int(round(skala)),
         "skala_max": float(skala),
-        "netz": 1.0 if aus_netz is not None else 0.0,
-        "spitze": float(spitze),
+        "netz": 1.0,
+        "spitze": float(gemeinsam.spitze),
     }

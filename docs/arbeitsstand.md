@@ -10423,3 +10423,23 @@ vernetzen mit festen Randpunkten, oder der Boolean im Dichtefeld), beides größ
   270 s von 801 s. **Am FDM-Teil nicht getrennt gemessen**, dort geschätzt 150 bis 200 s (Annahme).
 - **Menü:** „FDM-Druck“ heißt „Anisotrop (FDM-3D-Druck)“ (englisch „Anisotropic (FDM 3D printing)“); die Kennung `fdm` bleibt.
 - Tests: `python -m pytest` 4426 bestanden, 1 übersprungen; `ruff check` und `ruff format --check` sauber.
+
+## Knopf „Spannung am Original jetzt rechnen“ (16.11.2026)
+
+- **Was:** `projekt.rechne_original_spannung` rechnet das Original (voller Bauraum) am Netz ohne Lauf, vor oder nach der Optimierung; Zwischenspeicher
+  zuerst, Fehler als Satz mit Grund. `projekt.original_schluessel` ersetzt die doppelte Schlüsselbildung in `_schreibe_netzspannung`.
+  Im Fenster: Knopf unter dem Schalter „Spannung am Original rechnen“, Rückfrage vorher, Rechnung im Faden (`OriginalWerk`), Knöpfe währenddessen
+  gesperrt. Bei einem Treffer im Zwischenspeicher keine Rückfrage.
+- **Regel (Nutzer, 16.11.2026):** Die Ansicht „Spannung Original“ steht nur zur Wahl, wenn das Original am Netz gerechnet ist (Lauf, Zwischenspeicher oder
+  Knopf). Die frühere Voxelansicht des Originals entfällt damit. Ändern sich Bauteil, Lager, Lasten oder Werkstoff, gilt das Feld nicht mehr
+  (Schlüssel passt nicht).
+- **Ablage:** Zwischenspeicher, **nicht** die Projektdatei. Das Feld überlebt nur, solange der Speicher den Eintrag behält. Annahme, vorgemerkt: Soll es dauerhaft im
+  Projekt stehen, ist das ein eigener Umbau (Packen und Läufe in `config/projektdatei.py`).
+- **Tests:** `python -m pytest` 4444 bestanden, 1 übersprungen; `ruff check` und `ruff format --check` sauber. Neu: `test_original_spannung.py`,
+  `test_ui_original_spannung.py`; zwei Tests in `test_ui_spannung.py` auf die neue Regel gestellt.
+- **Zeitleiste ohne Original** (isotrop, aus `vl_nein.json`, gemessen): Aufbau 1,8 s, Optimierung 154 s, Nachbearbeitung 7 s, Festigkeitsprüfung 10 s,
+  volles Teil 9 s, Nachweis am Netz 364 s, Schreiben etwa 2 s, zusammen etwa 550 s; das Original kostet 253 s dazu (801 s). FDM: letzte volle
+  Zeitleiste von vor dem schnellen Zusammenbau (1054 s); **nach dem Zusammenbau nicht neu gemessen**, Schätzung ohne Original 7 bis 9 Minuten.
+- **CalculiX:** bleibt Entwicklungswerkzeug (GPL-2.0-oder-später, nicht ausgeliefert). Nicht in die Optimierungsschleife (Dateiweg, Prozessstart je
+  Rechnung, keine Sensitivitäten) und nicht als Nachweis-Löser (das Vernetzen ist der Hauptposten, nicht die FE). Mögliche optionale Gegenprobe mit
+  vom Nutzer installiertem `ccx`; Entscheidung nach der Abnahme (Roadmap 2).

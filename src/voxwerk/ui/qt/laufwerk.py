@@ -100,6 +100,40 @@ class Laufwerk(QtCore.QThread):
         self.fertig.emit(int(code), str(self._ausgabe))
 
 
+class OriginalWerk(QtCore.QThread):
+    """Rechnet die Spannung am Original am Netz (`projekt.rechne_original_spannung`).
+
+    Ohne Optimierung dazwischen: Das Original hängt nur von Bauteil, Lagern, Lasten und Werkstoff
+    ab. Wie `Laufwerk` im eigenen Faden, damit das Fenster nicht einfriert; die Meldungen kommen
+    als Signale zurück.
+    """
+
+    meldung = QtCore.Signal(str)
+    fertig = QtCore.Signal(object)
+    """Das Feld (`knoten`, `tetraeder`, `werte`)."""
+
+    gescheitert = QtCore.Signal(str)
+    """Der Grund in Worten."""
+
+    def __init__(self, konfigurationsdatei: Path, parent: QtCore.QObject | None = None) -> None:
+        super().__init__(parent)
+        self._datei = Path(konfigurationsdatei)
+
+    def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
+        from voxwerk.projekt import rechne_original_spannung
+
+        try:
+            feld = rechne_original_spannung(self._datei, melde=self.meldung.emit)
+        except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
+            self.gescheitert.emit(
+                str(fehler)
+                if isinstance(fehler, ValueError)
+                else f"{type(fehler).__name__}: {fehler}"
+            )
+            return
+        self.fertig.emit(feld)
+
+
 class StepWerk(QtCore.QThread):
     """Schreibt das Ergebnis als STEP (`step_export.exportiere_ergebnis_step`).
 

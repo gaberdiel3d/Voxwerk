@@ -513,6 +513,61 @@ def _pruefe_frei(ziel: Path) -> None:
     )
 
 
+def original_schluessel(konfiguration, aufbau) -> str | None:
+    """Der Schlüssel des Originals im Zwischenspeicher (`netzspeicher`) oder `None`.
+
+    `None`, wenn sich der Schlüssel nicht bilden lässt (Bauteil- oder Markerdatei nicht lesbar):
+    Dann gibt es keinen Speicher, und gerechnet wird wie bisher ohne ihn.
+    """
+    try:
+        return netzspeicher.schluessel_original(
+            konfiguration,
+            aufbau.aufgabe,
+            aufbau.system,
+            nachweisnetzgroesse(aufbau.aufgabe.gitter.h_mm),
+        )
+    except (OSError, ValueError):
+        return None
+
+
+def rechne_original_spannung(
+    konfigurationsdatei: str | Path,
+    *,
+    lage: str | None = None,
+    melde: Callable[[str], None] = print,
+) -> dict:
+    """Rechnet die Spannung am Original (voller Bauraum) am Netz, ohne Optimierung dazwischen.
+
+    Das Original hängt nicht vom Ergebnis ab; es braucht nur das Bauteil, die Lager, die Lasten und
+    den Werkstoff. Der Knopf im Fenster ruft das vor oder nach einem Lauf. Hat der Zwischenspeicher
+    das Feld, kommt es von dort; sonst wird es gerechnet (Vernetzen mit fTetWild und eine FE-
+    Rechnung, etwa so lang wie der Nachweis am optimierten Teil) und abgelegt.
+
+    Returns:
+        Das Feld: ``knoten``, ``tetraeder`` und ``werte`` (von Mises je Tetraeder, MPa).
+
+    Raises:
+        ValueError: wenn die Konfiguration nicht stimmt oder die Rechnung kein Feld liefert (der
+            Satz nennt den Grund).
+    """
+    pfad = Path(konfigurationsdatei)
+    konfiguration = _lies(pfad)
+    _pruefe_lage(konfiguration, lage)
+    aufbau = baue_aufgabe(konfiguration, bettflaeche=lage)
+    schluessel = original_schluessel(konfiguration, aufbau)
+    abgelegt = None if schluessel is None else netzspeicher.lade_original(schluessel)
+    if abgelegt is not None:
+        melde("Spannung am Original: aus dem Zwischenspeicher (gleiches Teil, gleiche Lasten)")
+        return abgelegt
+    warnungen: list[str] = []
+    feld = _rechne_original(aufbau.aufgabe, konfiguration, aufbau, warnungen, melde, schluessel)
+    if not feld:
+        raise ValueError(
+            " ".join(warnungen) or "Die Spannung am Original ließ sich am Netz nicht berechnen."
+        )
+    return feld
+
+
 def _schreibe_netzspannung(
     aufgabe,
     konfiguration,
@@ -533,7 +588,9 @@ def _schreibe_netzspannung(
 
     `mit_original=False` (Schalter „Spannung am Original“ aus): Das Original wird weder gerechnet
     noch aus dem Zwischenspeicher geholt; die Ausgabe enthält dann nur das optimierte Feld, wie
-    nach einer gescheiterten Rechnung, aber ohne Warnung, denn die Wahl war ausdrücklich.
+    nach einer gescheiterten Rechnung, aber ohne Warnung, denn die Wahl war ausdrücklich. Die
+    Ansicht „Spannung Original“ gibt es dann nicht, bis `rechne_original_spannung` (Knopf im
+    Fenster) das Feld liefert.
     """
     feld_original: dict = {}
     # **Zwischenspeicher** (`validation/netzspeicher.py`): Das Original hängt nicht vom Ergebnis
@@ -543,15 +600,7 @@ def _schreibe_netzspannung(
     speicherschluessel = None
     abgelegt = None
     if mit_original:
-        try:
-            speicherschluessel = netzspeicher.schluessel_original(
-                konfiguration,
-                aufgabe,
-                aufbau.system,
-                nachweisnetzgroesse(aufgabe.gitter.h_mm),
-            )
-        except (OSError, ValueError):
-            speicherschluessel = None  # ohne Schlüssel wird gerechnet wie bisher
+        speicherschluessel = original_schluessel(konfiguration, aufbau)  # None: ohne Speicher
         abgelegt = (
             None if speicherschluessel is None else netzspeicher.lade_original(speicherschluessel)
         )
@@ -600,8 +649,8 @@ def _rechne_original(aufgabe, konfiguration, aufbau, warnungen: list, melde, sch
         if not ergebnis.gelaufen:
             feld_original = {}
             warnungen.append(
-                "Die Spannung am Original ließ sich am Netz nicht berechnen; die Ansicht zeigt "
-                f"dort die Voxelwerte. Grund: {ergebnis.grund}"
+                "Die Spannung am Original ließ sich am Netz nicht berechnen; die Ansicht "
+                f"„Spannung Original“ fehlt. Grund: {ergebnis.grund}"
             )
     except (OSError, ValueError, RuntimeError) as fehler:
         feld_original = {}
@@ -778,7 +827,8 @@ def rechne_projekt(
     `kein_original`: rechnet die „Spannung am Original“ am Netz nicht (die zweite Nachweisrechnung
     am voll gefüllten Bauraum). Das spart etwa so viel Zeit wie der Nachweis am optimierten Teil und
     ändert keine Zahl des Nachweises; die Netzansicht „Spannung Original“ fehlt dann, die
-    Spannungsansicht zeigt dort die Voxelwerte. Ohne Wirkung mit `kein_nachweis`.
+    Ansicht „Spannung Original“ fehlt, bis `rechne_original_spannung` (Knopf im Fenster) das
+    Feld liefert. Ohne Wirkung mit `kein_nachweis`.
     """
     pfad = Path(konfigurationsdatei)
     konfiguration = _lies(pfad)

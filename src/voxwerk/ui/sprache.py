@@ -553,14 +553,46 @@ KATALOG: dict[str, str] = {
     "Nachrechnen bei überschrittener Festigkeit": "Recalculate when strength is exceeded",
     "Nachweis am fertigen Netz": "Verification on the finished mesh",
     "Spannung am Original rechnen": "Calculate stress on the original",
+    "Spannung am Original jetzt rechnen ...": "Calculate stress on the original now ...",
+    "Spannung am Original": "Stress on the original",
+    "Die Spannung am Original wird gerechnet ...": "Calculating the stress on the original ...",
+    "Die Spannung am Original ist gerechnet.": "The stress on the original has been calculated.",
+    "Die Spannung am Original ließ sich nicht rechnen.": (
+        "The stress on the original could not be calculated."
+    ),
+    (
+        "Wollen Sie die Spannung am Original-Teil berechnen lassen? Das Teil wird voll "
+        "gefüllt mit den eingestellten Lagern und Lasten am Tetraedernetz gerechnet, ohne "
+        "Optimierung. Das dauert etwa so lange wie der Nachweis am optimierten Teil, bei "
+        "größeren Teilen mehrere Minuten."
+    ): (
+        "Do you want the stress on the original part calculated? The part is filled completely "
+        "and calculated on the tetrahedral mesh with the current supports and loads, without "
+        "optimisation. This takes about as long as the verification of the optimised part, "
+        "several minutes for larger parts."
+    ),
+    (
+        "Die Voxelisierung ist nicht auf dem Stand des Dialogs. Erst 'Übernehmen' drücken."
+    ): "The voxelisation is not up to date with the dialog. Press 'Apply' first.",
     (
         "Rechnet das voll gefüllte Teil am Netz, für die Ansicht „Spannung Original“. "
         "Kostet etwa so viel Zeit wie der Nachweis selbst und ändert keine Zahl des "
-        "Nachweises. Abgewählt zeigt die Ansicht dort die Voxelwerte."
+        "Nachweises. Abgewählt fehlt die Ansicht „Spannung Original“, bis man sie mit dem "
+        "Knopf darunter rechnen lässt."
     ): (
         "Calculates the fully filled part on the mesh, for the 'Original stress' view. "
         "Takes about as long as the verification itself and does not change any figure of it. "
-        "When off, the view shows the voxel values there."
+        "When off, the 'Original stress' view is missing until you have it calculated with the "
+        "button below."
+    ),
+    (
+        "Rechnet das voll gefüllte Teil mit den eingestellten Lagern und Lasten am Netz, "
+        "ohne Optimierung, vor oder nach dem Lauf. Danach gibt es die Ansicht "
+        "„Spannung Original“."
+    ): (
+        "Calculates the fully filled part on the mesh with the current supports and loads, "
+        "without optimisation, before or after the run. Afterwards the 'Original stress' view "
+        "is available."
     ),
     "Maschine": "Machine",
     "Maschine speichern ...": "Save machine ...",

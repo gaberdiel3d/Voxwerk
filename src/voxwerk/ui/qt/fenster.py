@@ -62,7 +62,7 @@ from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core import DruckerVorgaben
 from voxwerk.core.problem import mindestdicke_aus_wand
 from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
-from voxwerk.projekt import SPUREN
+from voxwerk.projekt import SPUREN, original_schluessel
 from voxwerk.report import (
     ERGEBNIS_OPTIMIERT_STL,
     EXPORT_INFO_JSON,
@@ -72,6 +72,7 @@ from voxwerk.report import (
 from voxwerk.report.bericht import als_html
 from voxwerk.ressourcen import NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
+from voxwerk.strength.netzspannung import lies_netzspannung
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
@@ -104,12 +105,13 @@ from voxwerk.ui.qt.farbskala import Farbskala
 from voxwerk.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
-from voxwerk.ui.qt.laufwerk import Laufwerk, StepWerk
+from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
 from voxwerk.ui.qt.markierdialog import MarkierDialog
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.szene import (
     zeichne,
     zeichne_ergebnis,
+    zeichne_original_netz,
     zeichne_spannung,
     zeichne_vorschau,
 )
@@ -119,6 +121,7 @@ from voxwerk.ui.sprache import (
     setze_sprache,
     uebersetze,
 )
+from voxwerk.validation import netzspeicher
 
 ALLE = "(alle)"
 """Der erste Eintrag der beiden Filter -- keine Einschraenkung."""
@@ -309,6 +312,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.vorschau = None
         self.gezeigt: dict[str, int] = {}
         self._laufwerk: Laufwerk | None = None
+        # **Spannung am Original ohne Lauf** (Knopf, 16.11.2026): das Feld und der Schlüssel der
+        # Aufgabe, für die es gerechnet ist. Passt der Schlüssel nicht mehr (anderes Bauteil, andere
+        # Last), gilt es nicht; der Zwischenspeicher kann es trotzdem noch haben.
+        self._original_werk: OriginalWerk | None = None
+        self._original_alleine: tuple[str, dict] | None = None
         self._ergebnisnetz: Path | None = None
         self._ergebnisnetz_optimiert: Path | None = None
         self._spannungsdatei: Path | None = None
@@ -651,11 +659,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._original_an.setToolTip(
             "Rechnet das voll gefüllte Teil am Netz, für die Ansicht „Spannung Original“. "
             "Kostet etwa so viel Zeit wie der Nachweis selbst und ändert keine Zahl des "
-            "Nachweises. Abgewählt zeigt die Ansicht dort die Voxelwerte."
+            "Nachweises. Abgewählt fehlt die Ansicht „Spannung Original“, bis man sie mit dem "
+            "Knopf darunter rechnen lässt."
         )
         self._original_an.toggled.connect(self._extras_geaendert)
         self._nachweis_an.toggled.connect(self._zeige_original_schalter)
         bereich.zeile("", self._original_an)
+        self._knopf_original = QtWidgets.QPushButton("Spannung am Original jetzt rechnen ...")
+        self._knopf_original.setToolTip(
+            "Rechnet das voll gefüllte Teil mit den eingestellten Lagern und Lasten am Netz, "
+            "ohne Optimierung, vor oder nach dem Lauf. Danach gibt es die Ansicht "
+            "„Spannung Original“."
+        )
+        self._knopf_original.clicked.connect(self._original_jetzt_rechnen)
+        bereich.zeile("", self._knopf_original)
 
         self._optimierung = bereich
         return bereich
@@ -1628,6 +1645,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._knopf_pruefen,
             self._knopf_rechnen,
             self._knopf_kalibrieren,
+            self._knopf_original,
         ):
             teil.setEnabled(an)
         self._speichern.setEnabled(an)
@@ -2709,6 +2727,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             wahl = self._ansichtswahl.findText(eintrag)
             if wahl >= 0:
                 self._ansichtswahl.removeItem(wahl)
+        # Das Original ohne Lauf kann weiter gelten (Zwischenspeicher oder Knopf)
+        self._aktualisiere_original_ansicht()
 
     def _zeige_zusammenfassung(self) -> None:
         """Gitter, Volumenabweichung und Zonen in der Statuszeile.
@@ -3377,6 +3397,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
             # Das Bauteil allein, massiv, ohne Lager, Kräfte, Zonen und Markierungen.
             self.gezeigt = zeichne_vorschau(self.ansicht, self.aufbau)
             self.ansicht.add_axes()
+        elif name == ANSICHT_SPANNUNG_ORIGINAL and self._original_nur_allein() is not None:
+            # Das Original ohne Lauf (Knopf oder Zwischenspeicher), mit der Skala des gezeigten
+            # Laufs, wenn es einen gibt.
+            try:
+                self.gezeigt = zeichne_original_netz(
+                    self.ansicht,
+                    self.aufbau,
+                    self._original_nur_allein(),
+                    weiteres=self._optimiert_netzfeld(),
+                )
+            except ValueError as fehler:
+                QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
+                return
+            skala = self.gezeigt.get("skala_max", 0.0)
+            titel = f"{uebersetze('von Mises [MPa]')} ({uebersetze('Tetraedernetz')})"
+            spitze = self.gezeigt.get("spitze", skala)
+            if spitze > skala * 1.02:
+                titel += f"\n{uebersetze('Spitze')} {spitze:.1f}"
+            self._farbskala.setze(skala, titel)
+            self._farbskala.show()
         elif name in (ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_OPTIMIERT) and (
             self._spannungsdatei is not None
         ):
@@ -3409,6 +3449,151 @@ class Hauptfenster(QtWidgets.QMainWindow):
         else:
             self.gezeigt = zeichne(self.ansicht, self.aufbau, self._umrisse())
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
+
+    # ----------------------------------------------------------------- #
+    # Spannung am Original (Knopf, ohne Lauf)
+    # ----------------------------------------------------------------- #
+
+    def _original_schluessel(self) -> str | None:
+        """Der Zwischenspeicher-Schlüssel der Aufgabe, die gerade im Fenster steht, oder `None`."""
+        if self.aufbau is None or self.konfiguration is None:
+            return None
+        return original_schluessel(self.konfiguration, self.aufbau)
+
+    def _lauf_netzspannung(self):
+        """Die Netzspannung des gezeigten Laufs (`spannung_netz.npz`) oder `None`."""
+        if self._spannungsdatei is None:
+            return None
+        try:
+            return lies_netzspannung(Path(self._spannungsdatei).parent / SPANNUNG_NETZ_NPZ)
+        except (OSError, ValueError):
+            return None
+
+    def _optimiert_netzfeld(self):
+        """Das Netzfeld des optimierten Teils im gezeigten Lauf (für die gemeinsame Skala)."""
+        netz = self._lauf_netzspannung()
+        return netz.feld("optimiert") if netz is not None and netz.hat("optimiert") else None
+
+    def _original_nur_allein(self):
+        """Das Original ohne Lauf (Knopf oder Zwischenspeicher), wenn der gezeigte Lauf keines hat.
+
+        Hat der Lauf die Netzrechnung des Originals selbst, zeichnet `zeichne_spannung` sie; hier
+        geht es nur um den Fall davor oder daneben. `None`: nichts da, das gilt.
+        """
+        netz = self._lauf_netzspannung()
+        if netz is not None and netz.hat("original"):
+            return None
+        schluessel = self._original_schluessel()
+        if schluessel is None:
+            return None
+        if self._original_alleine is not None and self._original_alleine[0] == schluessel:
+            return self._original_alleine[1]
+        return netzspeicher.lade_original(schluessel)
+
+    def _original_vorhanden(self) -> bool:
+        netz = self._lauf_netzspannung()
+        if netz is not None and netz.hat("original"):
+            return True
+        return self._original_nur_allein() is not None
+
+    def _aktualisiere_original_ansicht(self) -> None:
+        """Die Ansicht „Spannung Original“ gibt es nur, wenn die Netzrechnung dazu vorliegt."""
+        vorhanden = self._ansichtswahl.findText(ANSICHT_SPANNUNG_ORIGINAL)
+        gibt_es = self._original_vorhanden()
+        if gibt_es and vorhanden < 0:
+            self._ansichtswahl.addItem(ANSICHT_SPANNUNG_ORIGINAL)
+        elif not gibt_es and vorhanden >= 0:
+            self._ansichtswahl.removeItem(vorhanden)
+
+    def _original_jetzt_rechnen(self) -> None:
+        """Knopf: das Original am Netz rechnen lassen, vor oder nach der Optimierung.
+
+        Fragt vorher nach, weil es Minuten dauert. Liegt das Feld schon im Zwischenspeicher, gibt es
+        nichts zu rechnen und nichts zu fragen: Die Ansicht erscheint sofort.
+        """
+        if self.konfiguration is None or self.pfad is None or self.aufbau is None:
+            return
+        if self._laufwerk is not None and self._laufwerk.isRunning():
+            return
+        if self._original_werk is not None and self._original_werk.isRunning():
+            return
+        self._aktualisiere_original_ansicht()
+        if self._original_vorhanden():
+            self._zeige_original_ansicht()
+            return
+        from voxwerk.ui.entwurf import was_fehlt
+
+        offen = was_fehlt(self.aktuelle_konfiguration())
+        if offen:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Spannung am Original"),
+                uebersetze("Die Aufgabe ist noch nicht vollständig:")
+                + "\n\n- "
+                + "\n- ".join(uebersetze(satz) for satz in offen),
+            )
+            return
+        if self._veraltet:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Spannung am Original"),
+                uebersetze(
+                    "Die Voxelisierung ist nicht auf dem Stand des Dialogs. "
+                    "Erst 'Übernehmen' drücken."
+                ),
+            )
+            return
+        antwort = QtWidgets.QMessageBox.question(
+            self,
+            uebersetze("Spannung am Original"),
+            uebersetze(
+                "Wollen Sie die Spannung am Original-Teil berechnen lassen? Das Teil wird voll "
+                "gefüllt mit den eingestellten Lagern und Lasten am Tetraedernetz gerechnet, ohne "
+                "Optimierung. Das dauert etwa so lange wie der Nachweis am optimierten Teil, bei "
+                "größeren Teilen mehrere Minuten."
+            ),
+        )
+        if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+        datei = self.pfad.parent / ".oberflaeche.yaml"
+        schreibe_konfiguration(datei, self.aktuelle_konfiguration())
+        self._protokoll.clear()
+        self._balken.setVisible(True)
+        self._balken.setRange(0, 0)
+        self._setze_bedienbar(False)
+        self._original_werk = OriginalWerk(datei)
+        self._original_werk.meldung.connect(self._protokolliere)
+        self._original_werk.fertig.connect(self._original_fertig)
+        self._original_werk.gescheitert.connect(self._original_gescheitert)
+        self._original_werk.start()
+        self.statusBar().showMessage(uebersetze("Die Spannung am Original wird gerechnet ..."))
+
+    def _original_fertig(self, feld: dict) -> None:
+        """Die Rechnung ist durch: Ansicht anbieten und zeigen."""
+        self._balken.setVisible(False)
+        self._setze_bedienbar(True)
+        schluessel = self._original_schluessel()
+        if schluessel is not None:
+            self._original_alleine = (schluessel, feld)
+        self._aktualisiere_original_ansicht()
+        if self._original_vorhanden():
+            self._zeige_original_ansicht()
+        self.statusBar().showMessage(uebersetze("Die Spannung am Original ist gerechnet."), 6000)
+
+    def _zeige_original_ansicht(self) -> None:
+        """Auf „Spannung Original“ umschalten und genau einmal zeichnen."""
+        if self._ansichtswahl.currentText() == ANSICHT_SPANNUNG_ORIGINAL:
+            self._ansicht_gewaehlt(ANSICHT_SPANNUNG_ORIGINAL)  # schon gewählt: kein Signal
+        else:
+            self._ansichtswahl.setCurrentText(ANSICHT_SPANNUNG_ORIGINAL)  # zeichnet über das Signal
+
+    def _original_gescheitert(self, grund: str) -> None:
+        self._balken.setVisible(False)
+        self._setze_bedienbar(True)
+        self.statusBar().showMessage(
+            uebersetze("Die Spannung am Original ließ sich nicht rechnen.")
+        )
+        QtWidgets.QMessageBox.warning(self, uebersetze("Spannung am Original"), grund)
 
     def _zeige_pruefansicht(self) -> None:
         if self.aufbau is None:
@@ -3538,6 +3723,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.konfiguration is None or self.pfad is None:
             return
         if self._laufwerk is not None and self._laufwerk.isRunning():
+            return
+        if self._original_werk is not None and self._original_werk.isRunning():
             return
 
         # **Ein Entwurf ohne Lager und Kraft ist nicht zu rechnen.** Der
@@ -3669,12 +3856,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._ansichtswahl.addItem("Ergebnis")
             spannung = Path(ziel) / SPANNUNGSBILD_NPZ
             self._spannungsdatei = spannung if spannung.is_file() else None
-            for eintrag in (ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_OPTIMIERT):
-                vorhanden = self._ansichtswahl.findText(eintrag)
-                if self._spannungsdatei is not None and vorhanden < 0:
-                    self._ansichtswahl.addItem(eintrag)
-                elif self._spannungsdatei is None and vorhanden >= 0:
-                    self._ansichtswahl.removeItem(vorhanden)
+            vorhanden = self._ansichtswahl.findText(ANSICHT_SPANNUNG_OPTIMIERT)
+            if self._spannungsdatei is not None and vorhanden < 0:
+                self._ansichtswahl.addItem(ANSICHT_SPANNUNG_OPTIMIERT)
+            elif self._spannungsdatei is None and vorhanden >= 0:
+                self._ansichtswahl.removeItem(vorhanden)
+            # „Spannung Original“ gibt es nur mit der Netzrechnung des Originals (Lauf oder Knopf)
+            self._aktualisiere_original_ansicht()
             self._ansichtswahl.setCurrentText("Ergebnis")
             self._ansicht_gewaehlt("Ergebnis")
 

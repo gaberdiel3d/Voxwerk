@@ -291,7 +291,8 @@ class Optimierungsvorgaben:
     Das ist eine zweite Nachweisrechnung und kostet etwa so viel Zeit wie der Nachweis am
     optimierten Teil (isotropes Beispiel: 255 bis 270 von 801 s, `docs/arbeitsstand.md`). Sie
     ändert keine Zahl des Nachweises, sie liefert nur die Netzansicht „Spannung Original“;
-    abgewählt zeigt die Ansicht dort die Voxelwerte. Fehlt die Angabe (Dateien von vor dem
+    abgewählt fehlt sie, bis der Knopf im Fenster das Original rechnet. Fehlt die Angabe (Dateien
+    von vor dem
     16.11.2026), gilt `True` wie bisher. Ohne den Nachweis am Netz (`nachweis=False`) gibt es kein
     Original; der Wert bleibt dann ohne Wirkung."""
 

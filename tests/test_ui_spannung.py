@@ -42,13 +42,31 @@ def _eintraege(fenster) -> list[str]:
     return [fenster._ansichtswahl.itemText(i) for i in range(fenster._ansichtswahl.count())]
 
 
-def test_mit_der_datei_gibt_es_beide_ansichten(fenster, tmp_path, monkeypatch):
+def test_mit_der_datei_gibt_es_die_optimierte_ansicht(fenster, tmp_path, monkeypatch):
     (tmp_path / "ergebnis.stl").write_bytes(INHALT)
     (tmp_path / "spannungsbild.npz").write_bytes(b"x")
     _fertig(fenster, tmp_path, monkeypatch)
     eintraege = _eintraege(fenster)
-    assert "Spannung Original" in eintraege and "Spannung optimiert" in eintraege
+    assert "Spannung optimiert" in eintraege
+    # Die Ansicht des Originals braucht dessen Netzrechnung (Lauf oder Knopf), nicht nur das Bild
+    assert "Spannung Original" not in eintraege
     assert fenster._spannungsdatei == tmp_path / "spannungsbild.npz"
+
+
+def test_mit_dem_originalfeld_im_lauf_gibt_es_auch_die_originalansicht(
+    fenster, tmp_path, monkeypatch
+):
+    import numpy as np
+
+    from voxwerk.strength.netzspannung import schreibe_netzspannung
+
+    knoten = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)
+    feld = (knoten, np.array([[0, 1, 2, 3]], dtype=np.int64), np.array([1.0]))
+    (tmp_path / "ergebnis.stl").write_bytes(INHALT)
+    (tmp_path / "spannungsbild.npz").write_bytes(b"x")
+    schreibe_netzspannung(tmp_path / "spannung_netz.npz", original=feld, optimiert=feld)
+    _fertig(fenster, tmp_path, monkeypatch)
+    assert "Spannung Original" in _eintraege(fenster)
 
 
 def test_ohne_die_datei_gibt_es_sie_nicht(fenster, tmp_path, monkeypatch):
@@ -59,11 +77,19 @@ def test_ohne_die_datei_gibt_es_sie_nicht(fenster, tmp_path, monkeypatch):
 
 
 def test_ein_zweiter_lauf_doppelt_die_eintraege_nicht(fenster, tmp_path, monkeypatch):
+    import numpy as np
+
+    from voxwerk.strength.netzspannung import schreibe_netzspannung
+
+    knoten = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)
+    feld = (knoten, np.array([[0, 1, 2, 3]], dtype=np.int64), np.array([1.0]))
     (tmp_path / "ergebnis.stl").write_bytes(INHALT)
     (tmp_path / "spannungsbild.npz").write_bytes(b"x")
+    schreibe_netzspannung(tmp_path / "spannung_netz.npz", original=feld, optimiert=feld)
     _fertig(fenster, tmp_path, monkeypatch)
     _fertig(fenster, tmp_path, monkeypatch)
     assert _eintraege(fenster).count("Spannung Original") == 1
+    assert _eintraege(fenster).count("Spannung optimiert") == 1
 
 
 def test_ein_lauf_ohne_datei_nimmt_die_eintraege_des_vorigen_weg(fenster, tmp_path, monkeypatch):
