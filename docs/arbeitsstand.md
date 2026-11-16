@@ -10388,3 +10388,27 @@ Das **Original ist keine teure Haut:** Vernetzen 55 bis 70 s, der Rest von rund 
 nichts. Code, Tests und die Aufteilung `vernetze_fuer_nachweis` sind wieder entfernt.
 
 **Ganzer Lauf mit schnellem Zusammenbau:** 801 s statt 1047 s (siehe oben); mit leerem Zwischenspeicher am isotropen Beispiel.
+
+## Splitter an der Naht: Umdrehen, verlustfreies Zusammenziehen, kleine Hülle (16.11.2026)
+
+Ziel war, die Splitter der Haut nach dem CAD-Boolean ohne Verzerrung zu beseitigen. Alles am FDM-Beispiel (`test1_kragarm`), Haut vor dem
+Vergröbern 23 850 Dreiecke mit 5 126 Splittern (21,5 %). **Art der Splitter (gemessen):** 4 674 Nadeln (kürzeste Kante unter 0,2 x längste,
+mittlere Länge 5 mm, Höhe 0,03 mm, kürzeste Kante 0,1 mm) und 452 Kappen. Es sind Fächer an dichten Punktreihen der Schnittkante.
+
+| Versuch | Splitter danach | Abweichung | Urteil |
+|---|---|---|---|
+| Diagonalen auf ebenen Flächen umdrehen (Winkel 0,1 bis 5 Grad) | 4 565 bis 4 373 | 0,001 bis 0,049 mm | hilft kaum |
+| VTK `vtkDecimatePro`, Fehler 0,001 bis 0,02 mm | 416 bis 1 250 | 0,35 bis 1,4 mm | Fehlergrenze wirkt nicht, unbrauchbar |
+| `fast-simplification` verlustfrei (MIT, nur Testumgebung) | 4 748 | 0,00001 mm | nur 4 % weniger Dreiecke |
+| fTetWild `simplify=True`, Hülle 1e-4 / 2e-4 / 4e-4 (gleichzeitig) | | | Auslastung 0,03568 / 0,03603 / 0,03603 (Basis 0,0360), aber 250 762 / 180 914 / 146 758 Tetraeder |
+| fTetWild `simplify=True`, Hülle 4e-4 einzeln, zweimal | | | 243 und 255 s, Auslastung 0,03599 und 0,03675 |
+| fTetWild `simplify=True`, Hülle 7e-4 einzeln, zweimal | | | 178 und 181 s, Auslastung 0,03577 und 0,03681 |
+
+Basis ohne `simplify` (einzeln, drei Läufe): 176 bis 189 s, Auslastung 0,0355 bis 0,0364. Die Hüllenwerte ändern die Auslastung nicht über
+das Rauschen (rund 0,9 %) hinaus, **sparen aber im ganzen Nachweis keine Zeit:** bei 7e-4 gleich, bei kleinerer Hülle langsamer, weil mehr
+Tetraeder entstehen. Die frühere Messung (`simplify` mit 1e-3: fTetWild allein 165 s gegen 454 s) galt dem isotropen Teil und der Zeit des
+Vernetzens allein; im ganzen Nachweis am FDM-Teil kommt davon nichts an. Die fTetWild-Parameter (Optimierungsschritte, Abbruchenergie, Hülle
+5e-3, `coarsen`) waren schon vorher gemessen und bringen keine Zeit.
+
+**Folgerung:** Ohne Verzerrung ist die Haut nicht billiger zu bekommen. Offen bleibt nur die Reparatur der Naht selbst (Schnittkante neu
+vernetzen mit festen Randpunkten, oder der Boolean im Dichtefeld), beides größere Umbauten. Nichts davon ist im Programm.
