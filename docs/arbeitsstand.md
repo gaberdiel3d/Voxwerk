@@ -10348,3 +10348,43 @@ Kurzkanten sind nicht die Ursache der langen Vernetzungszeit.
 **Offen:** Warum die Haut für fTetWild so teuer ist (Kugel mit 20.480 Dreiecken: 4,9 s, unsere Haut mit 26.274: 280 bis 367 s),
 ist nicht geklärt. Die verlustfreien Hebel sind damit erschöpft; übrig bleiben `simplify` (-2 % Auslastung) oder ein anderer
 Vernetzer.
+
+### Nachweis schneller machen: Haut, Vorlauf, andere Vernetzer (16.11.2026)
+
+**Ausgangslage:** fTetWild braucht für die Haut des Ergebnisses 280 bis 460 s, für eine Kugel mit 20.480 Dreiecken 4,9 s.
+
+**Befund zur Ursache.** Die Haut **vor** dem Boolean mit dem CAD-Körper ist sauber (`ergebnis_optimiert.stl`: 0,3 % bzw. 2,7 %
+Dreiecke mit Güte unter 0,1, fTetWild 52 s); **nach** dem Boolean sind es 16,8 % bzw. 21,5 % und Kanten bis 0,00002 mm. 74 bis 86 % der
+Splitter liegen dicht an der CAD-Oberfläche und an den geschützten Zonen. Die Einrückung der Zonen (0,05 mm) ist nicht die Ursache
+(mit 0,2 und 0,5 mm bleiben 19,7 und 18,5 % Splitter); ein feinerer Sehnenfehler macht es schlechter (26,9 % bei 0,002 mm).
+
+**Haut vereinfachen (quadrisch, wie `postprocess/vereinfachen.py`), gemessen:**
+
+| Teil | größte Abweichung | fTetWild | Nachweis gesamt | Auslastung (Bezug) |
+|---|---|---|---|---|
+| isotrop | 0,07 bis 0,08 mm | 106 bzw. 80 s | 178 bzw. 174 s gegen 393 s | 0,004807 / 0,004805 gegen 0,004812: **keine Verzerrung** |
+| FDM | 0,012 mm | 181 s | 243 bis 247 s | 0,0366 / 0,03668 gegen etwa 0,0365: keine Verzerrung, aber kaum schneller als die bisherige Größenstufe |
+| FDM | 0,037 mm | 137 s | 210 bis 230 s | 0,0359 / 0,0358: **-2 %** |
+| FDM | 0,09 mm (Toleranz 0,1) | – | 176 bis 189 s | 0,0355 bis 0,0361: **-2 %** |
+
+Die Verzerrung am FDM-Teil setzt zwischen 0,012 und 0,037 mm Abweichung ein; die Nachgiebigkeit ändert sich nicht. Der Nutzer will für den
+FDM-Modus keine 2 %: **nicht eingebaut.** Ein Patch liegt nicht im Repository; der Code war `_putze_splitter` in `netz_vergroebern.py`
+(Güte unter 0,1 als Splitter, Grenze 5 %, Reduktionen 0,7 bis 0,3, Prüfung auf dicht, Volumen, Abweichung). **Offen:** nur im
+isotropen Modus einschalten (dort an einem Teil keine Verzerrung gemessen).
+
+**Andere Vernetzer** (Wegwerf-Umgebung): TetGen 0.8.4 (AGPL) meldet an beiden Häuten Selbstdurchdringungen oder bricht in `insertpoint`
+ab, auch nach Reparatur mit pymeshfix; an der gereinigten isotropen Haut schafft er 5,5 s, an einer anderen 84 s mit Tetraedern bis
+5e-12 mm^3 Volumen. Netgen 6.2.2608 (LGPL): „STL Triangle degenerated“, „TRIG has 2 neighbours“, 0 Tetraeder. Gmsh: früher gemessen,
+entartete Tetraeder. CGAL `Mesh_3` (GPL): nicht getestet, kein Windows-Rad geprüft. Knoten der Haut zusammenfassen (0,02 bis 0,1 mm):
+Haut nicht mehr dicht, fTetWild 561 bis 644 s. **Kein Ersatz für fTetWild gefunden.**
+
+**Gleichzeitig vernetzen, dreimal gemessen, verworfen:**
+- Zwei fTetWild-Läufe allein auf dem Rechner: nacheinander 758 s, gleichzeitig 426 s Wanduhr.
+- Ganzer Lauf, Original im Hintergrund **ab Beginn der Iterationen**: 1153 s gegen 801 s (die Optimierung braucht alle Kerne).
+- Ganzer Lauf, **ganze Rechnung** des Originals ab Beginn des Nachweises im Hintergrund: 1278 s.
+- Ganzer Lauf, nur das **Vernetzen** des Originals im Hintergrund: 1300 s (der Hintergrundprozess war erst nach rund 920 s fertig,
+  allein braucht er 55 bis 69 s; im Nachweis am Hauptprozess 534 s gegen 393 s).
+Das **Original ist keine teure Haut:** Vernetzen 55 bis 70 s, der Rest von rund 200 s ist die Rechnung. Gleichzeitiges Arbeiten bringt hier
+nichts. Code, Tests und die Aufteilung `vernetze_fuer_nachweis` sind wieder entfernt.
+
+**Ganzer Lauf mit schnellem Zusammenbau:** 801 s statt 1047 s (siehe oben); mit leerem Zwischenspeicher am isotropen Beispiel.
