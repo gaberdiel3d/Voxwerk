@@ -10321,3 +10321,30 @@ Starrkörperbewegungen ohne Energie; gleiche Verschiebung im Gleichgewicht. Gesa
 
 **Nicht bitgleich:** Die Summation läuft anders, der Unterschied sind Rundungen. **Nicht an einem ganzen Lauf gemessen**;
 erwartet etwa 60 s weniger je Nachweis (im ersten Lauf an einem Teil rund 120 s, danach 60 s).
+
+### Stufe 4, ganzer Lauf gemessen; Vorlauf im Hintergrund verworfen (16.11.2026)
+
+**Ganzer Lauf, `isotrop_kragarm`, 80 Iterationen, leerer Zwischenspeicher, Reihenfolge nacheinander:**
+
+| | vor dem schnellen Zusammenbau (15.11.) | nach dem schnellen Zusammenbau |
+|---|---|---|
+| gesamt | 1047 s | **801 s** (-24 %) |
+| Nachweis am optimierten Teil | 443 s | 364 s |
+| Spannung am Original | 397 s | 254 s |
+
+Die Auslastung am Netz lag in beiden Läufen bei 0,0048 (fTetWild nicht deterministisch, +19,3 gegen +19,7 %).
+
+**Versuch: das Original während der Iterationen in einem eigenen Prozess vernetzen (`spawn`, Daemon, bei Speichertreffer
+nicht gestartet).** Gemessen gegen denselben Lauf ohne Vorlauf: **1153 s gegen 801 s, also 44 % langsamer.** Die Iterationen
+brauchten 2,2 statt 1,8 s je Iteration (192 gegen 153 s), der Nachweis 455 statt 364 s, und das Original im Hintergrund war
+erst nach rund 1150 s fertig. Zwei gleichzeitige Rechnungen bremsen sich auf diesem Rechner stärker, als sie Zeit sparen
+(passt zur früheren Messung, dass mehrere fTetWild-Läufe gleichzeitig langsamer sind). **Code und Tests wieder entfernt**, nichts
+davon ist im Repository.
+
+**Ebenfalls verworfen:** Knoten der Haut innerhalb von 0,02/0,05/0,1 mm zusammenfassen. fTetWild brauchte danach 561/587/644 s
+(gleichzeitig gemessen, absolut zu hoch, der Trend zeigt aber nach oben), und die Haut war nicht mehr wasserdicht. Die
+Kurzkanten sind nicht die Ursache der langen Vernetzungszeit.
+
+**Offen:** Warum die Haut für fTetWild so teuer ist (Kugel mit 20.480 Dreiecken: 4,9 s, unsere Haut mit 26.274: 280 bis 367 s),
+ist nicht geklärt. Die verlustfreien Hebel sind damit erschöpft; übrig bleiben `simplify` (-2 % Auslastung) oder ein anderer
+Vernetzer.
