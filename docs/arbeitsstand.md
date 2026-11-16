@@ -10443,3 +10443,21 @@ vernetzen mit festen Randpunkten, oder der Boolean im Dichtefeld), beides größ
 - **CalculiX:** bleibt Entwicklungswerkzeug (GPL-2.0-oder-später, nicht ausgeliefert). Nicht in die Optimierungsschleife (Dateiweg, Prozessstart je
   Rechnung, keine Sensitivitäten) und nicht als Nachweis-Löser (das Vernetzen ist der Hauptposten, nicht die FE). Mögliche optionale Gegenprobe mit
   vom Nutzer installiertem `ccx`; Entscheidung nach der Abnahme (Roadmap 2).
+
+## Kraft am Lagerrand und alle Kombinationen aus Kraft, Lager und Offset (16.11.2026)
+
+- **Anlass (Nutzer):** Im Projekt `Wandwinkel.sopt` brach der Aufbau mit „Lastfall 1 greift an gesperrten Freiheitsgraden an“ ab. Ursache gemessen: Die
+  Randknoten einer Bohrung gehören zur Kraftfläche und zum Lager. Es trat auch mit sauberen Zylinder-Lagern an den Bohrungen auf (nachgestellt).
+- **Änderung** (`geometry_in/aufbau.py`, `_ohne_lagerlast`; Konzept, Abschnitt Lager und Federlager): Knoten der Kraftfläche, die das Lager sperrt, tragen nichts; je
+  Komponente übernehmen die übrigen Knoten den Rest (Faktor Soll/Rest), die Gesamtkraft bleibt wie angegeben. Gesperrt wird je Freiheitsgrad. Warnung mit Anteil der
+  Knoten. Liegt eine Komponente mit Last ganz am Lager, bleibt es ein Fehler („ganz am Lager“). Die Prüfung in `core/problem.py` bleibt als letzte Sicherung.
+  Am Wandwinkel: 366 von 31 703 Angriffsknoten (1,2 %).
+- **Befund, nicht behoben:** Die Lager `lager5` und `lager6` im Wandwinkel sind **Ebenen-Auswahlen** (13 909 und 27 354 Knoten): Eine Ebene nimmt alle materiellen
+  Knoten innerhalb einer Voxelkante um die unendliche Ebene, also Scheiben quer durch das Teil. Sie entstehen, wenn man im Fenster eine gekrümmte Fläche anklickt. Für
+  Bohrungen ist „Zylinder“ richtig. Das ist Gegenstand von Roadmap-Punkt 7 (Auswahl: angeklickte Fläche statt Ebene, Strg+Klick, Zuweisung an alle).
+- **Alle Kombinationen** (`tests/test_auswahl_kombinationen.py`, 11 Fälle am Dreieck-Prisma: Kraft und Lager auf benachbarten Flächen, Offset mit Lager, Offset mit
+  Kraft, Offset an beiden, Kraft und Lager auf mehreren Flächen, zwei Kräfte oder Lager nebeneinander, überlappende Offsets): alle bauen auf, Gesamtkraft stimmt, an
+  gesperrten Freiheitsgraden steht keine Kraft. **Nur auf Konfigurationsebene geprüft, nicht im Fenster.** Ob diese Fälle vor der Änderung scheiterten, wurde nicht einzeln
+  gemessen (der Kantenfall tut es nach dem Mechanismus).
+- Ein Test (`test_lastarten_gesamt`, Last und Lager auf derselben Wand) erwartet nun „ganz am Lager“ statt „gesperrten Freiheitsgraden“; die Absicht (Abweisen) ist gleich.
+- Tests: Suite 4451 bestanden, 1 angepasst; die betroffenen Dateien danach grün. `ruff check` und `ruff format --check` sauber.

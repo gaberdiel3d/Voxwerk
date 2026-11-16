@@ -599,7 +599,9 @@ class TestWiderspruecheWerdenAbgewiesen:
             lager=[{"name": "wand", "auswahl": LINKS}],
             kraefte=[{"name": "k", "lastfall": 1, "auswahl": LINKS, "kraft_N": [1.0, 0, 0]}],
         )
-        with pytest.raises(ValueError, match="gesperrten Freiheitsgraden"):
+        # Seit dem 16.11.2026 tragen nur einzelne Lagerknoten nichts (Rand einer Bohrung); liegt
+        # die ganze Fläche am Lager, gibt es nichts zu verteilen und der Aufbau meldet es.
+        with pytest.raises(ValueError, match="ganz am Lager"):
             _aufgabe(ordner, daten)
 
     def test_dieselbe_last_an_einer_feder_ist_erlaubt(self, ordner):

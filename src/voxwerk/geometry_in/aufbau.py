@@ -245,6 +245,80 @@ def _federn_aus(
     return dofs[frei], werte[frei]
 
 
+LAGERLAST_GENAUIGKEIT = 1e-9
+"""Relative Schwelle, ab der eine Lastkomponente als „nicht null“ gilt (`_ohne_lagerlast`)."""
+
+
+def _ohne_lagerlast(
+    knoten: np.ndarray,
+    kraefte: np.ndarray,
+    gesperrte_dofs: np.ndarray,
+    name: str,
+    *,
+    mit_moment: bool = False,
+) -> tuple[np.ndarray, str | None]:
+    """Nimmt die Last von Freiheitsgraden, die das Lager sperrt, und verteilt sie auf die übrigen.
+
+    Der Fall ist alltäglich: Eine Kraft wirkt auf eine Fläche mit Bohrungen, und die Bohrungen sind
+    das Lager. Die Randknoten gehören zu beiden. Ihre Last läuft ohnehin ins Lager und verformt das
+    Bauteil nicht; sie wegzulassen ist richtig. Damit die Gesamtkraft bleibt, wie der Nutzer sie
+    angegeben hat, übernehmen die übrigen Knoten den Rest (je Komponente mit dem Faktor
+    Soll/Rest). Gesperrt wird je Freiheitsgrad: Eine z-Kraft an einem nur in x gesperrten Knoten
+    bleibt.
+
+    Args:
+        knoten: Knotennummern der Kraftfläche.
+        kraefte: ``(n, 3)`` Knotenkräfte, wie sie `knotenkraefte` liefert.
+        gesperrte_dofs: Die Freiheitsgrade, die das Lager sperrt.
+        name: Name der Kraft (für die Meldung).
+        mit_moment: Die Kraft trägt ein Moment (dann stimmt es nur noch näherungsweise).
+
+    Returns:
+        Die Knotenkräfte ohne Last an gesperrten Freiheitsgraden und, wenn etwas weggelassen wurde,
+        eine Warnung (sonst `None`).
+
+    Raises:
+        ValueError: wenn eine Komponente mit Last ganz an gesperrten Freiheitsgraden liegt.
+    """
+    dofs = 3 * np.asarray(knoten, dtype=np.int64)[:, None] + np.arange(3)[None, :]
+    gesperrt = np.isin(dofs, gesperrte_dofs)
+    betroffen = gesperrt & (kraefte != 0.0)
+    if not betroffen.any():
+        return kraefte, None
+    soll = kraefte.sum(axis=0)
+    betrag = np.abs(kraefte).sum(axis=0)
+    neu = np.where(gesperrt, 0.0, kraefte)
+    rest = neu.sum(axis=0)
+    verloren = np.zeros(3)
+    for c in range(3):
+        if abs(soll[c]) <= LAGERLAST_GENAUIGKEIT * max(betrag[c], 1e-300):
+            continue  # reine Momentenverteilung: ohne Nettolast, nichts nachzuskalieren
+        if abs(rest[c]) <= LAGERLAST_GENAUIGKEIT * abs(soll[c]):
+            raise ValueError(
+                f"Kraft '{name}': Die Fläche liegt in Richtung {'xyz'[c]} ganz am Lager. Dort "
+                "läuft die Last unmittelbar ins Lager und wäre wirkungslos. Die Kraft braucht "
+                "Knoten, die das Lager nicht sperrt."
+            )
+        verloren[c] = float(kraefte[gesperrt[:, c], c].sum()) / float(soll[c])
+        neu[:, c] *= soll[c] / rest[c]
+    if not np.any(neu):
+        raise ValueError(
+            f"Kraft '{name}': Die Fläche liegt ganz am Lager. Dort läuft die Last unmittelbar "
+            "ins Lager und wäre wirkungslos."
+        )
+    n_knoten = int(np.count_nonzero(betroffen.any(axis=1)))
+    anteil_knoten = n_knoten / len(knoten)
+    text = (
+        f"Kraft '{name}': {n_knoten} von {len(knoten)} Angriffsknoten ({anteil_knoten:.1%}) liegen "
+        f"am Lager (zum Beispiel am Rand einer Bohrung) und tragen nichts, ihre Last läuft ins "
+        f"Lager. Die übrigen Knoten übernehmen sie (rund {float(np.abs(verloren).max()):.1%} der "
+        "Kraft); die Gesamtkraft bleibt wie angegeben."
+    )
+    if mit_moment:
+        text += " Ein Moment dieser Kraft stimmt dadurch nur näherungsweise."
+    return neu, text
+
+
 def druckachsen(system, richtungen: tuple[str, ...]) -> tuple[int, ...]:
     """Die Achsen des Druckkoordinatensystems, die den CAD-Richtungen entsprechen.
 
@@ -626,6 +700,12 @@ def baue_aufgabe(
             )
         except ValueError as fehler:
             raise ValueError(f"Kraft '{angabe.name}': {fehler}") from fehler
+
+        kraefte, hinweis = _ohne_lagerlast(
+            knoten, kraefte, gesperrte_dofs, angabe.name, mit_moment=bool(np.any(moment))
+        )
+        if hinweis:
+            warnungen.append(hinweis)
 
         vorhanden = je_lastfall.get(angabe.lastfall)
         je_lastfall[angabe.lastfall] = in_kraftvektor(gitter.ndof, knoten, kraefte, vorhanden)
