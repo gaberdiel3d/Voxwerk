@@ -31,6 +31,7 @@ from __future__ import annotations
 import math
 import shutil
 import weakref
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -191,20 +192,29 @@ def _als_liste(auswahl) -> list:
 AUS = "aus"
 """Keine Markierart aktiv -- dann dreht und zoomt man nur."""
 
-MEHRFACH_ARTEN: dict[str, str] = {
-    "kraft": "Kraft",
-    "druck": "Druck",
-    "moment": "Moment",
-    "lager": "Lager",
-    "feder": "Federlager",
-}
-"""Was sich aus den gesammelten Stellen anlegen lässt (Schlüssel -> Anzeige)."""
+SAMMELNDE_ARTEN: tuple[str, ...] = ("lager", "kraft", "geschuetzt")
+"""Die Markierarten, in denen Strg+Klick Flächen sammelt und ein Klick ohne Strg sie anlegt."""
 
-KRAFT_MEHRERE_HINWEIS = (
-    "Nacheinander die Flächen und Bohrungen anklicken, die zusammengehören. Danach den Knopf "
-    "erneut drücken: Ein Dialog fragt, ob daraus eine Kraft, ein Druck, ein Moment, ein Lager "
-    "oder ein Federlager wird. Lasten verteilt das Programm nach Fläche."
+STRG_HINWEIS = (
+    "Fläche im Bauteil anklicken. Mit Strg+Klick lassen sich mehrere Flächen oder Bohrungen "
+    "sammeln; ein Klick ohne Strg (oder der Knopf noch einmal) legt es auf allen zugleich an. "
+    "Gedreht wird mit gedrücktem Mausrad, verschoben mit der rechten Maustaste. Beides geht "
+    "auch, während Strg gehalten wird."
 )
+
+
+@dataclass
+class Stelle:
+    """Eine angeklickte Fläche oder Bohrung: was darunter liegt und die Auswahl dazu."""
+
+    ort: tuple[float, float, float]
+    normale: tuple[float, float, float]
+    fund: object
+    """`Zylinderfund`, `Ebenenfund` oder `None` (eine Fläche anderer Form)."""
+
+    auswahl: object
+    """Die `AuswahlAngabe` für die Konfiguration."""
+
 
 SYMMETRIE_HINWEISE: dict[str, tuple[str, str]] = {
     "symmetrie.mitte": (
@@ -327,7 +337,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Was angeklickt wurde und noch nicht in der Datei steht.
         self._neue: list[tuple] = []
         self._symmetrie_gemerkt: list[tuple[np.ndarray, np.ndarray]] = []
-        self._kraft_sammlung: list = []
+        self._sammlung: list[Stelle] = []
+        # Strg loslassen nach dem Sammeln öffnet das Fenster für die Definition (`eventFilter`)
+        _app = QtWidgets.QApplication.instance()
+        if _app is not None:
+            _app.installEventFilter(self)
         # **Der Materialentwurf.** `None` heisst: Es gilt, was in der
         # Profildatei steht. Alles andere ist ein geaenderter, aber noch
         # **nicht geschriebener** Satz Werte. Gerechnet wird nie mit ihm
@@ -962,8 +976,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         neu = AUS if art == self._markierung else art
         self._markierung = neu
         self._symmetrie_gemerkt = []
-        if vorher == "kraft_mehrere" and neu != "kraft_mehrere":
-            self._kraft_mehrere_abschliessen()
+        if vorher in SAMMELNDE_ARTEN and self._sammlung:
+            # Der Knopf noch einmal oder ein anderer Modus: Das Gesammelte wird angelegt.
+            self._schliesse_sammlung_ab(vorher)
         aktiv = neu if neu.startswith("symmetrie.") else f"markieren.{neu}"
         for kennung, knopf in self._knoepfe.items():
             if kennung.startswith(("markieren.", "symmetrie.")) and knopf.isCheckable():
@@ -977,13 +992,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.ansicht.render()
         elif neu in SYMMETRIE_HINWEISE:
             self.statusBar().showMessage(uebersetze(SYMMETRIE_HINWEISE[neu][0]))
-        elif neu == "kraft_mehrere":
-            self.statusBar().showMessage(uebersetze(KRAFT_MEHRERE_HINWEIS))
+        elif neu in SAMMELNDE_ARTEN:
+            self.statusBar().showMessage(uebersetze(STRG_HINWEIS))
         else:
             self.statusBar().showMessage(
                 uebersetze(
-                    "Fläche im Bauteil anklicken. Gedreht wird mit der rechten Maustaste, "
-                    "verschoben mit dem gedrückten Mausrad."
+                    "Fläche im Bauteil anklicken. Gedreht wird mit gedrücktem Mausrad, "
+                    "verschoben mit der rechten Maustaste."
                 )
             )
 
@@ -1002,121 +1017,101 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _markiermodus_kraft(self) -> None:
         self._setze_markierung("kraft")
 
-    def _markiermodus_kraft_mehrere(self) -> None:
-        self._setze_markierung("kraft_mehrere")
+    # ----------------------------------------------------------------- #
+    # Stellen sammeln (Strg+Klick) und auf allen zugleich festlegen
+    # ----------------------------------------------------------------- #
 
-    def _kraft_mehrere_klick(self, ort, normale) -> None:
-        """Ein Klick im Modus "Kraft auf mehrere Stellen": die Fläche oder Bohrung wird gesammelt.
+    def _strg_gedrueckt(self) -> bool:
+        """Ist beim Klick die Strg-Taste gedrückt? Eine Methode, damit Tests sie ersetzen."""
+        modus = QtWidgets.QApplication.keyboardModifiers()
+        return bool(modus & QtCore.Qt.KeyboardModifier.ControlModifier)
 
-        Die Kraft entsteht erst beim erneuten Drücken des Knopfs (`_kraft_mehrere_abschliessen`);
-        bis dahin sind die gesammelten Stellen im Bild in der Kraftfarbe eingefärbt.
-        """
-        from voxwerk.ui.qt.szene import FARBE_KRAFT, faerbe_flaechen
-
+    def _stelle_aus_klick(self, ort, normale) -> Stelle:
+        """Was unter dem Klick liegt und die Auswahl dazu (Bohrung: Zylinder, sonst Ebene)."""
         fund = self._flaechenfund(ort)
         if isinstance(fund, Zylinderfund):
             auswahl = flaeche_aus_fund(self._system, fund)
         else:
             auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
-        self._kraft_sammlung.append(auswahl)
+        return Stelle(
+            ort=tuple(float(x) for x in ort),
+            normale=tuple(float(x) for x in normale),
+            fund=fund,
+            auswahl=auswahl,
+        )
+
+    def eventFilter(self, objekt, ereignis) -> bool:  # noqa: N802 -- Qt gibt den Namen vor
+        """Strg loslassen, nachdem Stellen gesammelt wurden: Das Fenster zur Definition öffnet.
+
+        Der Nutzer hält Strg, wählt Flächen und lässt Strg los (16.11.2026): Dann folgt, was er
+        im Modus eingestellt hat (Kraft, Lager, Offset). Es sieht nur nach, ob etwas gesammelt
+        ist; verbraucht wird das Ereignis nie.
+        """
+        if (
+            ereignis.type() == QtCore.QEvent.Type.KeyRelease
+            and isinstance(ereignis, QtGui.QKeyEvent)
+            and ereignis.key() == QtCore.Qt.Key.Key_Control
+            and not ereignis.isAutoRepeat()
+            and self._sammlung
+            and self._markierung in SAMMELNDE_ARTEN
+        ):
+            QtCore.QTimer.singleShot(0, self._strg_losgelassen)
+        return False
+
+    def _strg_losgelassen(self) -> None:
+        if not (self._sammlung and self._markierung in SAMMELNDE_ARTEN):
+            return
+        if self._kamerastil._aktiv is not None:
+            # Die Maus dreht oder verschiebt gerade: Der Dialog würde mitten in der Bewegung
+            # aufgehen. Kurz warten, bis die Taste los ist.
+            QtCore.QTimer.singleShot(120, self._strg_losgelassen)
+            return
+        self._schliesse_sammlung_ab(self._markierung)
+
+    def _farbe_der_art(self, art: str):
+        from voxwerk.ui.qt import szene
+
+        return {
+            "lager": szene.FARBE_LAGER,
+            "kraft": szene.FARBE_KRAFT,
+            "geschuetzt": szene.FARBE_GESCHUETZT,
+        }[art]
+
+    def _sammle_klick(self, art: str, ort, normale) -> None:
+        """Strg+Klick: die Fläche oder Bohrung wird gesammelt und in der Farbe der Art gezeigt."""
+        from voxwerk.ui.qt.szene import faerbe_flaechen
+
+        stelle = self._stelle_aus_klick(ort, normale)
+        self._sammlung.append(stelle)
         try:
             punkte, dreiecke = self._gedrehtes_netz()
             zelle = self._dreieck_zu(punkte, dreiecke, np.asarray(ort, dtype=np.float64))
             wissen = self._flaechenwissen(punkte, dreiecke)
-            faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), FARBE_KRAFT)
+            faerbe_flaechen(self.ansicht, wissen.flaeche_um(zelle), self._farbe_der_art(art))
             self._merke_grundfarben()
             self.ansicht.render()
         except (ValueError, RuntimeError, IndexError) as fehler:
             self._protokolliere(f"Markierung nicht eingefärbt: {fehler}")
         self.statusBar().showMessage(
-            f"{len(self._kraft_sammlung)} {uebersetze('Stellen für die Kraft gesammelt.')} "
+            f"{len(self._sammlung)} {uebersetze('Stellen gesammelt.')} "
             + uebersetze(
-                "Weitere anklicken oder den Knopf erneut drücken, um die Kraft festzulegen."
+                "Weitere mit Strg anklicken; ein Klick ohne Strg oder der Knopf noch einmal "
+                "legt es auf allen an."
             )
         )
 
-    def _kraft_mehrere_abschliessen(self) -> None:
-        """Legt aus den gesammelten Stellen einen Eintrag an; gefragt wird, welchen.
-
-        Kraft, Druck, Moment, Lager oder Federlager: dieselben Stellen, dieselbe Vereinigung
-        (die Last verteilt sich nach Fläche, das Lager sperrt alle, die Federsteifigkeit gilt für
-        alle zusammen). Torsion fehlt mit Absicht: Sie dreht um die Achse einer einzelnen Bohrung.
-        """
-        auswahlen, self._kraft_sammlung = self._kraft_sammlung, []
-        if not auswahlen:
+    def _schliesse_sammlung_ab(self, art: str) -> None:
+        """Legt aus den gesammelten Stellen einen Eintrag der Art `art` an (Knopf, Moduswechsel)."""
+        stellen, self._sammlung = self._sammlung, []
+        if not stellen:
             return
-        art = self._frage_nach_art_der_sammlung()
-        eintrag = None if art is None else self._eintrag_aus_sammlung(art, list(auswahlen))
-        if eintrag is None:
+        try:
+            self._lege_an(art, stellen)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Markieren"), str(fehler))
             self._stelle_grundfarben_her()
-            self._zeige_markierungen()
-            self.ansicht.render()
-            return
-        self._neue.append(eintrag)
-        self._aenderung()
         self._zeige_markierungen()
-        self.statusBar().showMessage(
-            f"{uebersetze(MEHRFACH_ARTEN[art])} '{eintrag[1]}' auf {len(auswahlen)} "
-            f"{uebersetze('Stellen')} vorgemerkt.",
-            8000,
-        )
-
-    def _frage_nach_art_der_sammlung(self) -> str | None:
-        """Was aus den gesammelten Stellen werden soll; `None` bei Abbruch."""
-        namen = [uebersetze(text) for text in MEHRFACH_ARTEN.values()]
-        wahl, ok = QtWidgets.QInputDialog.getItem(
-            self,
-            uebersetze("Mehrere Stellen"),
-            uebersetze("Was soll auf den gesammelten Stellen gelten?"),
-            namen,
-            0,
-            False,
-        )
-        if not ok or wahl not in namen:
-            return None
-        return list(MEHRFACH_ARTEN)[namen.index(wahl)]
-
-    def _eintrag_aus_sammlung(self, art: str, auswahlen: list):
-        """Der vorgemerkte Eintrag für `art`, oder `None`, wenn der Nutzer abbricht."""
-        vorschlag = f"{art}{len(self._neue) + 1}"
-        if art in ("kraft", "lager"):
-            dialog = MarkierDialog(art, vorschlag, None, self, self._einheiten)
-            if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
-                return None
-            if art == "lager":
-                return ("lager", dialog.name(), auswahlen, None)
-            betrag = dialog.betrag_N()
-            return (
-                "kraft",
-                dialog.name(),
-                auswahlen,
-                None if betrag is None else (betrag, dialog.richtung()),
-            )
-        name = self._frage_nach_namen(MEHRFACH_ARTEN[art], vorschlag)
-        if name is None:
-            return None
-        if art == "druck":
-            werte = self._frage_nach_zahlen(
-                "Druck", "Druck in MPa (positiv drückt ins Bauteil):", 1, ungleich_null=True
-            )
-            return None if werte is None else ("druck", name, auswahlen, werte[0])
-        if art == "moment":
-            werte = self._frage_nach_zahlen(
-                "Moment",
-                "Moment Mx, My, Mz in N mm, durch Leerzeichen getrennt:",
-                3,
-                ungleich_null=True,
-            )
-            return None if werte is None else ("moment", name, auswahlen, werte)
-        werte = self._frage_nach_zahlen(
-            "Federlager",
-            "Steifigkeit kx, ky, kz in N/mm für alle Stellen zusammen, durch Leerzeichen "
-            "getrennt (null heißt: in der Richtung keine Feder):",
-            3,
-            nicht_negativ=True,
-            ungleich_null=True,
-        )
-        return None if werte is None else ("feder", name, auswahlen, werte)
+        self.ansicht.render()
 
     def _frage_nach_zahlen(
         self,
@@ -3008,8 +3003,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         ort, normale = treffer
         vorher = len(self._neue)
-        if art == "kraft_mehrere":
-            self._kraft_mehrere_klick(ort, normale)
+        if art in SAMMELNDE_ARTEN and self._strg_gedrueckt():
+            try:
+                self._sammle_klick(art, ort, normale)
+            except ValueError as fehler:
+                QtWidgets.QMessageBox.warning(self, "Markieren", str(fehler))
             return
         if art.startswith("symmetrie."):
             self._symmetrie_klick(art, ort, normale)
@@ -3115,61 +3113,88 @@ class Hauptfenster(QtWidgets.QMainWindow):
         return vorhanden + [e for e in self._neue if e[0] == "symmetrie"]
 
     def _markiere_mit_zone(self, art: str, ort, normale) -> None:
-        """Lager, Kraft oder geschützter Bereich -- samt Offset.
+        """Ein Klick ohne Strg: Lager, Kraft oder geschützter Bereich -- samt Offset.
 
-        **Der Wunsch dahinter:** Wer ein Lager oder eine Kraft setzt,
-        soll gleich sagen können, wie viel Material darum herum stehen
-        bleiben muss. Das Ergebnis ist ein ganz gewöhnlicher geschützter
-        Bereich; neu ist nur, dass er mit einem Klick entsteht statt mit
-        zwei Einträgen in der Datei.
-
-        Welche Zone daraus wird, hängt an der angeklickten Fläche:
-
-        * **Zylinderfläche** -- eine Bohrung. Die Auswahl selbst wird
-          zum Zylinder (Konzept: "Bohrungen erkennt das Programm dann
-          aus den Zylinderflächen"), die Zone zur Wandung darum. Ein
-          4-mm-Loch mit 1 mm Offset ergibt eine Wandung bis 6 mm
-          Durchmesser.
-        * **Ebene Fläche** -- die Auswahl bleibt die Ebene, die Zone ist
-          die Fläche, um den Offset herausgezogen: beidseitig oder auf
-          eine Seite.
-        * **Sonst** bleibt es bei der Ebene durch den Treffer, und es
-          gibt keine Zone -- geraten wird nichts.
+        Gesammelte Stellen (Strg+Klick) gehören dazu: Der Klick schließt die Sammlung ab, und die
+        Definition gilt für alle zugleich (`_lege_an`).
         """
-        fund = self._flaechenfund(ort)
-        if art == "geschuetzt" and fund is None:
+        stelle = self._stelle_aus_klick(ort, normale)
+        stellen, self._sammlung = [*self._sammlung, stelle], []
+        self._lege_an(art, stellen)
+
+    def _lege_an(self, art: str, stellen: list[Stelle]) -> None:
+        """Lager, Kraft oder geschützter Bereich auf einer oder mehreren Stellen zugleich.
+
+        **Der Wunsch dahinter:** Wer ein Lager oder eine Kraft setzt, soll gleich sagen können, wie
+        viel Material darum herum stehen bleiben muss. Das Ergebnis ist ein ganz gewöhnlicher
+        geschützter Bereich; neu ist nur, dass er mit einem Klick entsteht statt mit zwei Einträgen
+        in der Datei.
+
+        Welche Zone daraus wird, hängt an der angeklickten Fläche (je Stelle):
+
+        * **Zylinderfläche** -- eine Bohrung. Die Auswahl selbst wird zum Zylinder, die Zone zur
+          Wandung darum.
+        * **Ebene Fläche** -- die Auswahl bleibt die Ebene, die Zone ist die Fläche, um den Offset
+          herausgezogen: symmetrisch auf beiden Seiten (voreingestellt) oder in eine Richtung.
+        * **Sonst** bleibt es bei der Ebene durch den Treffer, und es gibt keine Zone -- geraten
+          wird nichts.
+
+        **Mehrere Stellen:** Lager und Kraft bekommen eine Auswahlliste (die Last verteilt sich
+        nach Fläche, die eingegebene Gesamtkraft bleibt), jede Zone ist ein eigener Eintrag.
+        """
+        if art == "geschuetzt" and any(s.fund is None for s in stellen):
             raise ValueError(
                 "Unter dem Klick liegt weder eine Zylinderfläche noch eine ebene "
                 "Fläche, aus der sich ein Bereich ableiten ließe. Klicke auf die "
                 "Wandung einer Bohrung oder auf eine ebene Fläche."
             )
 
-        dialog = MarkierDialog(art, f"{art}{len(self._neue) + 1}", fund, self, self._einheiten)
+        nur_ebenen = all(isinstance(s.fund, Ebenenfund) for s in stellen)
+        fund = stellen[0].fund if len(stellen) == 1 or nur_ebenen else None
+        dialog = MarkierDialog(
+            art,
+            f"{art}{len(self._neue) + 1}",
+            fund,
+            self,
+            self._einheiten,
+            anzahl=len(stellen),
+        )
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            self._stelle_grundfarben_her()
+            self._zeige_markierungen()
+            self.ansicht.render()
             return
         name = dialog.name()
         offset = dialog.offset_mm()
 
-        zone = None
-        if isinstance(fund, Zylinderfund):
-            auswahl = flaeche_aus_fund(self._system, fund)
-            if offset > 0.0:
-                zone = wandung_aus_fund(self._system, fund, wandstaerke_mm=offset)
-            beschreibung = (
-                f"{'Loch' if fund.loch else 'Zapfen'} r = {self._laenge_text(fund.radius_mm)}"
-            )
+        zonen = []
+        for s in stellen:
+            zone = None
+            if isinstance(s.fund, Zylinderfund):
+                if offset > 0.0:
+                    zone = wandung_aus_fund(self._system, s.fund, wandstaerke_mm=offset)
+            elif offset > 0.0 and isinstance(s.fund, Ebenenfund):
+                zone = zone_aus_ebene(self._system, s.fund, offset_mm=offset, seite=dialog.seite())
+            zonen.append(zone)
+
+        if len(stellen) == 1:
+            s = stellen[0]
+            if isinstance(s.fund, Zylinderfund):
+                was = "Loch" if s.fund.loch else "Zapfen"
+                beschreibung = f"{was} r = {self._laenge_text(s.fund.radius_mm)}"
+            else:
+                beschreibung = f"Ebene durch {_punkttext(s.auswahl.werte['punkt_mm'])}"
         else:
-            auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
-            if offset > 0.0 and isinstance(fund, Ebenenfund):
-                zone = zone_aus_ebene(self._system, fund, offset_mm=offset, seite=dialog.seite())
-            beschreibung = f"Ebene durch {_punkttext(auswahl.werte['punkt_mm'])}"
+            beschreibung = f"{len(stellen)} {uebersetze('Stellen')}"
 
         if art == "geschuetzt":
-            # Hier **ist** die Zone die Markierung; eine Flaechenauswahl
-            # daneben waere ein Lager ohne Last.
-            if zone is None:
+            # Hier **ist** die Zone die Markierung; eine Flaechenauswahl daneben waere ein Lager
+            # ohne Last.
+            if offset <= 0.0 or any(z is None for z in zonen):
                 raise ValueError("Ein geschützter Bereich braucht einen Offset größer als null.")
-            self._neue.append((art, name, zone, None))
+            for i, zone in enumerate(zonen, start=1):
+                zname = name if len(zonen) == 1 else f"{name}_{i}"
+                self._neue.append((art, zname, zone, None))
             self._aenderung()
             self.statusBar().showMessage(
                 f"Geschützter Bereich '{name}' vorgemerkt: {beschreibung}, "
@@ -3178,15 +3203,59 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             return
 
-        betrag = dialog.betrag_N()
-        richtung = dialog.richtung()
-        self._neue.append((art, name, auswahl, None if betrag is None else (betrag, richtung)))
+        auswahlen = [s.auswahl for s in stellen]
+        auswahl = auswahlen[0] if len(auswahlen) == 1 else auswahlen
+        unter = dialog.unterart()
+        if art == "kraft" and unter == "druck":
+            werte = self._frage_nach_zahlen(
+                "Druck", "Druck in MPa (positiv drückt ins Bauteil):", 1, ungleich_null=True
+            )
+            if werte is None:
+                self._stelle_grundfarben_her()
+                return
+            self._neue.append(("druck", name, auswahlen, werte[0]))
+        elif art == "kraft" and unter == "moment":
+            werte = self._frage_nach_zahlen(
+                "Moment",
+                "Moment Mx, My, Mz in N mm, durch Leerzeichen getrennt:",
+                3,
+                ungleich_null=True,
+            )
+            if werte is None:
+                self._stelle_grundfarben_her()
+                return
+            self._neue.append(("moment", name, auswahlen, werte))
+        elif art == "lager" and unter == "feder":
+            werte = self._frage_nach_zahlen(
+                "Federlager",
+                "Steifigkeit kx, ky, kz in N/mm für alle Stellen zusammen, durch Leerzeichen "
+                "getrennt (null heißt: in der Richtung keine Feder):",
+                3,
+                nicht_negativ=True,
+                ungleich_null=True,
+            )
+            if werte is None:
+                self._stelle_grundfarben_her()
+                return
+            self._neue.append(("feder", name, auswahlen, werte))
+        else:
+            betrag = dialog.betrag_N()
+            richtung = dialog.richtung()
+            self._neue.append((art, name, auswahl, None if betrag is None else (betrag, richtung)))
         self._aenderung()
         zusatz = ""
-        if zone is not None:
-            self._neue.append(("geschuetzt", f"{name}_zone", zone, None))
+        if any(z is not None for z in zonen):
+            for i, zone in enumerate(zonen, start=1):
+                if zone is None:
+                    continue
+                zname = f"{name}_zone" if len(zonen) == 1 else f"{name}_zone{i}"
+                self._neue.append(("geschuetzt", zname, zone, None))
             self._aenderung()
-            zusatz = f" -- dazu die geschützte Zone '{name}_zone' mit {self._laenge_text(offset)}"
+            zusatz = (
+                f" -- dazu die geschützte Zone '{name}_zone' mit {self._laenge_text(offset)}"
+                if len(zonen) == 1
+                else f" -- dazu {len(zonen)} geschützte Zonen mit {self._laenge_text(offset)}"
+            )
         self.statusBar().showMessage(
             f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
             8000,
@@ -4267,6 +4336,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             ereignis.ignore()
             return
         self._wache.bewache(None)  # das Projekt ist wieder frei
+        _app = QtWidgets.QApplication.instance()
+        if _app is not None:
+            _app.removeEventFilter(self)
         if self.isVisible():
             self._einstellungen.setValue("fenster_geometrie", self.saveGeometry())
         super().closeEvent(ereignis)

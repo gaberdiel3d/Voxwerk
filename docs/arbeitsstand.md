@@ -10461,3 +10461,18 @@ vernetzen mit festen Randpunkten, oder der Boolean im Dichtefeld), beides größ
   gemessen (der Kantenfall tut es nach dem Mechanismus).
 - Ein Test (`test_lastarten_gesamt`, Last und Lager auf derselben Wand) erwartet nun „ganz am Lager“ statt „gesperrten Freiheitsgraden“; die Absicht (Abweisen) ist gleich.
 - Tests: Suite 4451 bestanden, 1 angepasst; die betroffenen Dateien danach grün. `ruff check` und `ruff format --check` sauber.
+
+## Auswahl mit Strg, Offset-Seite, Maus (16.11.2026)
+
+- **„Mehrfach“ entfällt** (Nutzer). Statt dessen in den Modi Lager, Kraft und Geschützt: **Strg+Klick sammelt** Flächen oder Bohrungen (eingefärbt in der Farbe der Art),
+  **Strg loslassen**, ein Klick ohne Strg, der Knopf noch einmal oder ein Moduswechsel **legt die Definition auf alle zugleich an** (`Hauptfenster._lege_an`,
+  `eventFilter`). Kraft: Gesamtkraft verteilt sich auf alle Stellen (bestehende Mehrfachkraft); Lager: eine Auswahlliste; Geschützt: je Fläche eine Zone (`name_1`, `name_2`);
+  Offset bei Kraft und Lager: Zonen `name_zone1` ... Druck, Moment und Federlager bleiben erreichbar als **Art** im Dialog von Kraft und Lager (vorher nur über „Mehrfach“).
+- **Offset auf einer ebenen Fläche:** Haken „symmetrisch (beide Seiten)“, voreingestellt an; sonst eine Richtung, ein Knopf kehrt sie um (`MarkierDialog.seite`).
+- **Maus** (Nutzer): rechte Taste = verschieben, Mausrad drücken = drehen, Doppelklick Rad = einpassen, Rad scrollen = zoomen, links nur markieren. Voreinstellung und die
+  gespeicherten Einstellungen des Nutzers (Registry `maus/…`) umgestellt. Strg und Umschalt ändern die Belegung nicht, damit man beim Sammeln drehen kann. Beim Loslassen von Strg
+  mitten in einer Kamerabewegung wartet das Definitionsfenster auf deren Ende.
+- **Nicht gemessen:** Alles Fensterverhalten ist mit simulierten Klicks und Tasten (offscreen) geprüft, nicht mit Maus und Tastatur; Strg+Klick und Strg-Loslassen sind am echten Gerät noch zu bestätigen.
+- **Offen** (Roadmap 7): (1) Klick auf eine vorhandene Definition öffnet den Dialog zum Bearbeiten; (2) Klick wählt die angeklickte, zusammenhängende Fläche statt der unendlichen Ebene
+  (neue Auswahlart `flaeche`, Konzeptänderung nach Freigabe).
+- Tests: 4481 bestanden, 1 übersprungen; `ruff check` und `ruff format --check` sauber.

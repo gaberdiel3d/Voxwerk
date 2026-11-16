@@ -1,8 +1,9 @@
-"""Bedienung der 3D-Ansicht: Maus und Tastenkürzel (15.11.2026).
+"""Bedienung der 3D-Ansicht: Maus und Tastenkürzel (15.11.2026, Maus geändert 16.11.2026).
 
-Wunsch des Nutzers: Mausrad gedrückt = Bauteil verschieben, Doppelklick aufs Mausrad = Bauteil
-ganz ins Bild (Home), rechte Maustaste = drehen, 1/2/3 = Ansichten, F = Kraft, L = Lager,
-Z = geschützter Bereich, alles in den Einstellungen änderbar.
+Wunsch des Nutzers: rechte Maustaste = Bauteil verschieben, Mausrad gedrückt = drehen, Doppelklick
+aufs Mausrad = Bauteil ganz ins Bild (Home), Rad scrollen = zoomen, die linke Taste nur zum
+Markieren und Bedienen; 1/2/3 = Ansichten, F = Kraft, L = Lager, Z = geschützter Bereich, alles
+in den Einstellungen änderbar. (Bis zum 16.11.2026: Mausrad verschiebt, rechte Taste dreht.)
 """
 
 from __future__ import annotations
@@ -85,9 +86,9 @@ class TestBelegung:
 class TestMausbelegung:
     def test_die_vorgaben_sind_die_vom_nutzer_genannten(self) -> None:
         b = tk.mausbelegung_standard()
-        assert b["mitte_druck"] == "schieben"
+        assert b["mitte_druck"] == "drehen"
         assert b["mitte_doppel"] == "einpassen"
-        assert b["rechts_druck"] == "drehen"
+        assert b["rechts_druck"] == "schieben"
         assert b["rechts_doppel"] == "keine"
 
     def test_die_vorgaben_sind_gueltig(self) -> None:
@@ -152,21 +153,37 @@ ZUSTAND_DREHEN, ZUSTAND_SCHIEBEN, KEIN_ZUSTAND = 1, 2, 0
 
 
 class TestMaus:
-    def test_mausrad_gedrueckt_schiebt(self, stil_und_iren) -> None:
+    def test_mausrad_gedrueckt_dreht(self, stil_und_iren) -> None:
         stil, iren, _ = stil_und_iren
         iren.SetEventInformation(10, 10, 0, 0, "\0", 0, None)
         iren.InvokeEvent("MiddleButtonPressEvent")
-        assert stil.GetState() == ZUSTAND_SCHIEBEN
+        assert stil.GetState() == ZUSTAND_DREHEN
         iren.InvokeEvent("MiddleButtonReleaseEvent")
         assert stil.GetState() == KEIN_ZUSTAND
 
-    def test_die_rechte_taste_dreht(self, stil_und_iren) -> None:
+    def test_die_rechte_taste_schiebt(self, stil_und_iren) -> None:
         stil, iren, _ = stil_und_iren
         iren.SetEventInformation(10, 10, 0, 0, "\0", 0, None)
         iren.InvokeEvent("RightButtonPressEvent")
-        assert stil.GetState() == ZUSTAND_DREHEN
+        assert stil.GetState() == ZUSTAND_SCHIEBEN
         iren.InvokeEvent("RightButtonReleaseEvent")
         assert stil.GetState() == KEIN_ZUSTAND
+
+    @pytest.mark.parametrize("strg, umschalt", [(1, 0), (0, 1), (1, 1)])
+    def test_mit_gedrueckter_strg_oder_umschalttaste_bleibt_die_belegung(
+        self, stil_und_iren, strg, umschalt
+    ) -> None:
+        """Wer mit Strg mehrere Flächen sammelt, muss dabei drehen und verschieben können."""
+        stil, iren, _ = stil_und_iren
+        iren.SetEventInformation(10, 10, strg, umschalt, "\0", 0, None)
+        iren.InvokeEvent("MiddleButtonPressEvent")
+        assert stil.GetState() == ZUSTAND_DREHEN
+        iren.InvokeEvent("MiddleButtonReleaseEvent")
+        iren.InvokeEvent("RightButtonPressEvent")
+        assert stil.GetState() == ZUSTAND_SCHIEBEN
+        iren.InvokeEvent("RightButtonReleaseEvent")
+        iren.InvokeEvent("LeftButtonPressEvent")
+        assert stil.GetState() == KEIN_ZUSTAND  # die linke Taste bewegt auch mit Strg nichts
 
     def test_die_linke_taste_bewegt_nichts(self, stil_und_iren) -> None:
         stil, iren, _ = stil_und_iren
@@ -227,19 +244,19 @@ class TestMaus:
         iren.InvokeEvent("MiddleButtonReleaseEvent")
         assert aufrufe == ["einpassen"]
 
-    def test_umbelegt_dreht_das_mausrad_und_die_rechte_taste_schiebt(self, stil_und_iren) -> None:
+    def test_umbelegt_schiebt_das_mausrad_und_die_rechte_taste_dreht(self, stil_und_iren) -> None:
         stil, iren, _ = stil_und_iren
         stil.belegung = {
             **tk.mausbelegung_standard(),
-            "mitte_druck": "drehen",
-            "rechts_druck": "schieben",
+            "mitte_druck": "schieben",
+            "rechts_druck": "drehen",
         }
         iren.SetEventInformation(10, 10, 0, 0, "\0", 0, None)
         iren.InvokeEvent("MiddleButtonPressEvent")
-        assert stil.GetState() == ZUSTAND_DREHEN
+        assert stil.GetState() == ZUSTAND_SCHIEBEN
         iren.InvokeEvent("MiddleButtonReleaseEvent")
         iren.InvokeEvent("RightButtonPressEvent")
-        assert stil.GetState() == ZUSTAND_SCHIEBEN
+        assert stil.GetState() == ZUSTAND_DREHEN
         iren.InvokeEvent("RightButtonReleaseEvent")
 
     def test_ein_platz_mit_nichts_bewegt_nichts(self, stil_und_iren) -> None:
@@ -266,14 +283,14 @@ class TestMaus:
     def test_ein_doppelklick_mit_nichts_belegt_tut_nichts_und_dreht_weiter(
         self, stil_und_iren
     ) -> None:
-        """Rechts-Doppelklick ist vorgabemäßig leer: Zwei schnelle Klicks drehen wie sonst."""
+        """Rechts-Doppelklick ist vorgabemäßig leer: Zwei schnelle Klicks verschieben wie sonst."""
         stil, iren, zeit = stil_und_iren
         aufrufe: list[str] = []
         stil.bei_doppelklick = aufrufe.append
         for _ in range(2):
             iren.SetEventInformation(10, 10, 0, 0, "\0", 0, None)
             iren.InvokeEvent("RightButtonPressEvent")
-            assert stil.GetState() == ZUSTAND_DREHEN
+            assert stil.GetState() == ZUSTAND_SCHIEBEN
             iren.InvokeEvent("RightButtonReleaseEvent")
             zeit["t"] += 0.1
         assert aufrufe == []

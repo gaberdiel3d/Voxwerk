@@ -17,16 +17,19 @@ einen eigenen Stil.
 
 ## Die Belegung
 
-Vorgabe (seit 15.11.2026, Wunsch des Nutzers; in den Einstellungen änderbar, siehe
-`ui/tastenkuerzel.py`):
+Vorgabe (seit 16.11.2026, Wunsch des Nutzers; in den Einstellungen änderbar, siehe
+`ui/tastenkuerzel.py`; vom 15. bis 16.11.2026 verschob das Mausrad und die rechte Taste drehte):
 
 | Taste | tut |
 |---|---|
 | links | nichts an der Kamera -- sie markiert |
-| Mausrad gedrückt und ziehen | Bauteil verschieben |
+| rechts gedrückt und ziehen | Bauteil verschieben |
+| Mausrad gedrückt und ziehen | Bauteil drehen |
 | Mausrad doppelklicken | Bauteil ganz ins Bild (Home) |
-| rechts gedrückt und ziehen | Bauteil drehen |
 | Rad scrollen | zoomen |
+
+**Strg und Umschalt ändern daran nichts.** Wer mit Strg mehrere Flächen sammelt, hält Strg und
+muss dabei drehen und verschieben können, um an die Stellen zu kommen (Nutzer, 16.11.2026).
 
 Die linke Taste ist nicht belegbar: Sie markiert, und genau das Mitbewegen der Kamera war der
 Fehler, wegen dem es diese Datei gibt. (Die frühere Fassung dieser Tabelle nannte "Strg + Mausrad

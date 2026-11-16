@@ -40,6 +40,29 @@ _aktuell = "de"
 
 KATALOG: dict[str, str] = {
     "Mehrfach": "Several",
+    "Stellen gesammelt.": "places collected.",
+    "Stellen gewählt: Die Definition gilt für alle zugleich.": (
+        "places selected: the definition applies to all of them at once."
+    ),
+    (
+        "Weitere mit Strg anklicken; ein Klick ohne Strg oder der Knopf noch einmal "
+        "legt es auf allen an."
+    ): "Click more with Ctrl; a click without Ctrl or the button again applies it to all.",
+    (
+        "Fläche im Bauteil anklicken. Mit Strg+Klick lassen sich mehrere Flächen oder Bohrungen "
+        "sammeln; ein Klick ohne Strg (oder der Knopf noch einmal) legt es auf allen zugleich an. "
+        "Gedreht wird mit gedrücktem Mausrad, verschoben mit der rechten Maustaste. Beides geht "
+        "auch, während Strg gehalten wird."
+    ): (
+        "Click a face in the part. Ctrl+click collects several faces or holes; a click without "
+        "Ctrl (or the button again) applies it to all at once. Rotate with the right mouse "
+        "button, pan with the pressed mouse wheel."
+    ),
+    "Fest": "Fixed",
+    "symmetrisch (beide Seiten)": "symmetric (both sides)",
+    "Kehrt die Richtung um: ins Bauteil oder nach außen.": (
+        "Reverses the direction: into the part or outwards."
+    ),
     (
         "Mehrere Flächen oder Bohrungen zusammen markieren, etwa bei einer Auflage oder "
         "Verschraubung: für eine Kraft, einen Druck, ein Moment, ein Lager oder ein "
@@ -818,8 +841,8 @@ KATALOG: dict[str, str] = {
     ),
     "Gelöscht": "Deleted",
     (
-        "Fläche im Bauteil anklicken. Gedreht wird mit der rechten Maustaste, "
-        "verschoben mit dem gedrückten Mausrad."
+        "Fläche im Bauteil anklicken. Gedreht wird mit gedrücktem Mausrad, "
+        "verschoben mit der rechten Maustaste."
     ): (
         "Click a face of the part. Rotate with the right mouse button, pan with the pressed wheel."
     ),

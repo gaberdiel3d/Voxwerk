@@ -117,7 +117,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "markieren.lager",
                 "Lager",
                 "Hält das Bauteil fest. Nach dem Drücken die Fläche oder Bohrung "
-                "anklicken; ohne Lager ist das Gleichungssystem nicht lösbar.",
+                "anklicken (mit Strg mehrere zugleich); ohne Lager ist das Gleichungssystem "
+                "nicht lösbar.",
                 "lager",
                 "_markiermodus_lager",
                 schaltet=True,
@@ -126,21 +127,11 @@ GRUPPEN: tuple[Gruppe, ...] = (
             Befehl(
                 "markieren.kraft",
                 "Kraft",
-                "Legt eine Last auf eine Fläche oder in eine Bohrung. Betrag und "
-                "Richtung fragt der Dialog nach dem Klick.",
+                "Legt eine Last auf eine Fläche oder in eine Bohrung, mit Strg auf mehrere "
+                "zugleich (die Gesamtkraft verteilt sich). Betrag und Richtung fragt der Dialog "
+                "nach dem Klick.",
                 "kraft",
                 "_markiermodus_kraft",
-                schaltet=True,
-                farbe=FARBE_KRAFT,
-            ),
-            Befehl(
-                "markieren.kraft_mehrere",
-                "Mehrfach",
-                "Mehrere Flächen oder Bohrungen zusammen markieren, etwa bei einer Auflage oder "
-                "Verschraubung: für eine Kraft, einen Druck, ein Moment, ein Lager oder ein "
-                "Federlager. Nacheinander anklicken, dann den Knopf erneut drücken.",
-                "kraft_mehrere",
-                "_markiermodus_kraft_mehrere",
                 schaltet=True,
                 farbe=FARBE_KRAFT,
             ),
@@ -148,7 +139,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "markieren.geschuetzt",
                 "Geschützt",
                 "Material, das die Optimierung nicht anfassen darf -- etwa eine "
-                "Schraubenauflage. Braucht einen Offset größer als null.",
+                "Schraubenauflage, mit Strg auf mehreren Flächen zugleich. Braucht einen Offset "
+                "größer als null.",
                 "geschuetzt",
                 "_markiermodus_geschuetzt",
                 schaltet=True,
@@ -376,14 +368,6 @@ def _bettflaeche(m: QtGui.QPainter, k: float) -> None:
         m.drawLine(QtCore.QPointF(x, 0.72 * k), QtCore.QPointF(x - 0.07 * k, 0.86 * k))
 
 
-def _kraft_mehrere(m: QtGui.QPainter, k: float) -> None:
-    """Ein Pfeil, der sich auf drei Stellen verteilt."""
-    m.drawLine(QtCore.QPointF(0.16 * k, 0.30 * k), QtCore.QPointF(0.46 * k, 0.50 * k))
-    for y in (0.22, 0.50, 0.78):
-        m.drawLine(QtCore.QPointF(0.46 * k, 0.50 * k), QtCore.QPointF(0.78 * k, y * k))
-        m.drawEllipse(QtCore.QRectF(0.78 * k, (y - 0.05) * k, 0.10 * k, 0.10 * k))
-
-
 def _symmetrie_mitte(m: QtGui.QPainter, k: float) -> None:
     """Zwei Flächen und die gestrichelte Mitte dazwischen."""
     m.drawLine(QtCore.QPointF(0.14 * k, 0.16 * k), QtCore.QPointF(0.14 * k, 0.84 * k))
@@ -508,7 +492,6 @@ SYMBOLE: dict[str, object] = {
     "kraft": _kraft,
     "geschuetzt": _geschuetzt,
     "bettflaeche": _bettflaeche,
-    "kraft_mehrere": _kraft_mehrere,
     "symmetrie_mitte": _symmetrie_mitte,
     "symmetrie_senkrecht": _symmetrie_senkrecht,
     "symmetrie_linie": _symmetrie_linie,

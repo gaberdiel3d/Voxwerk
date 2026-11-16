@@ -26,6 +26,12 @@ from voxwerk.ui.klick import SEITEN
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.sprache import uebersetze
 
+UNTERARTEN: dict[str, tuple[tuple[str, str], ...]] = {
+    "kraft": (("Kraft", "kraft"), ("Druck", "druck"), ("Moment", "moment")),
+    "lager": (("Fest", "lager"), ("Federlager", "feder")),
+}
+"""Was sich aus einer Markierung der Art anlegen lässt: (Anzeige, Schlüssel)."""
+
 KRAFT_AUFLOESUNG_N = 0.01
 """Eingabegenauigkeit der Kraft in N (zwei Nachkommastellen, wie bisher)."""
 
@@ -101,22 +107,42 @@ class MarkierDialog(QtWidgets.QDialog):
         fund=None,
         eltern=None,
         einheiten: eh.Einheitenwahl = eh.METRISCH,
+        anzahl: int = 1,
     ) -> None:
         super().__init__(eltern)
         self.art = art
         self._einheiten = einheiten
         self.fund = fund
+        self.anzahl = anzahl
         self.setWindowTitle(uebersetze(art.capitalize()))
 
         anordnung = QtWidgets.QVBoxLayout(self)
-        kopf = QtWidgets.QLabel(beschreibe(fund, einheiten))
-        kopf.setWordWrap(True)
-        kopf.setStyleSheet("QLabel { color: #666; }")
-        anordnung.addWidget(kopf)
+        # Bei mehreren Stellen gilt die Definition für alle; die Beschreibung einer einzelnen
+        # Fläche stünde dort falsch.
+        kopftext = (
+            f"{anzahl} {uebersetze('Stellen gewählt: Die Definition gilt für alle zugleich.')}"
+            if anzahl > 1
+            else beschreibe(fund, einheiten)
+        )
+        self._kopf = QtWidgets.QLabel(kopftext)
+        self._kopf.setWordWrap(True)
+        self._kopf.setStyleSheet("QLabel { color: #666; }")
+        anordnung.addWidget(self._kopf)
 
         maske = QtWidgets.QFormLayout()
         self._name = QtWidgets.QLineEdit(vorschlag)
         maske.addRow(uebersetze("Name"), self._name)
+
+        # **Die Art der Last bzw. des Lagers.** Druck, Moment und Federlager gab es nur im Knopf
+        # „Mehrfach“; ohne ihn bleiben sie als Art hier erreichbar. Die Zahlen dazu fragt der
+        # Aufrufer ab (wie bisher).
+        self._unterart: QtWidgets.QComboBox | None = None
+        arten = UNTERARTEN.get(art)
+        if arten is not None:
+            self._unterart = QtWidgets.QComboBox()
+            for anzeige, schluessel in arten:
+                self._unterart.addItem(uebersetze(anzeige), schluessel)
+            maske.addRow(uebersetze("Art"), self._unterart)
 
         self._betrag: EinheitenFeld | None = None
         if art == "kraft":
@@ -154,6 +180,7 @@ class MarkierDialog(QtWidgets.QDialog):
                 )
             )
             maske.addRow(uebersetze("Richtung"), zeile)
+            self._kraftzeilen = (self._betrag, zeile)
 
         # **Der Offset.** Bei einem geschuetzten Bereich ist er die Sache
         # selbst und muss groesser als null sein; bei Lager und Kraft ist
@@ -176,12 +203,29 @@ class MarkierDialog(QtWidgets.QDialog):
 
         # Eine Seite gibt es nur bei einer ebenen Flaeche: Der Offset um
         # eine Bohrung geht rundherum, da waere die Frage sinnlos.
-        self._seite: QtWidgets.QComboBox | None = None
+        # **Symmetrisch ist die Voreinstellung** (Nutzer, 16.11.2026): Die Zone liegt auf beiden
+        # Seiten der Fläche; wo kein Material ist, ist sie ohnehin leer. Wer nur eine Seite will,
+        # nimmt den Haken heraus, und ein Knopf kehrt die Richtung um (erneutes Drücken: die
+        # andere).
+        self._symmetrisch: QtWidgets.QCheckBox | None = None
+        self._richtung_knopf: QtWidgets.QPushButton | None = None
+        self._nach_innen = True
         if isinstance(fund, Ebenenfund):
-            self._seite = QtWidgets.QComboBox()
-            for seite in SEITEN:
-                self._seite.addItem(uebersetze(seite), seite)
-            maske.addRow(uebersetze("Seite"), self._seite)
+            self._symmetrisch = QtWidgets.QCheckBox(uebersetze("symmetrisch (beide Seiten)"))
+            self._symmetrisch.setChecked(True)
+            self._richtung_knopf = QtWidgets.QPushButton()
+            self._richtung_knopf.setToolTip(
+                uebersetze("Kehrt die Richtung um: ins Bauteil oder nach außen.")
+            )
+            self._richtung_knopf.clicked.connect(self._richtung_umkehren)
+            self._symmetrisch.toggled.connect(self._zeige_richtung)
+            maske.addRow(uebersetze("Seite"), self._symmetrisch)
+            maske.addRow("", self._richtung_knopf)
+            self._zeige_richtung()
+
+        if self._unterart is not None:
+            self._unterart.currentIndexChanged.connect(self._zeige_art)
+            self._zeige_art()
 
         anordnung.addLayout(maske)
 
@@ -229,7 +273,32 @@ class MarkierDialog(QtWidgets.QDialog):
         return self._offset.intern()
 
     def seite(self) -> str:
-        return SEITEN[0] if self._seite is None else str(self._seite.currentData())
+        """`beidseitig`, wenn symmetrisch; sonst die gewählte Richtung (Werte aus `SEITEN`)."""
+        if self._symmetrisch is None or self._symmetrisch.isChecked():
+            return SEITEN[0]
+        return SEITEN[1] if self._nach_innen else SEITEN[2]
+
+    def unterart(self) -> str:
+        """Was angelegt wird: `kraft`, `druck`, `moment`; `lager`, `feder`; sonst die Art selbst."""
+        if self._unterart is None:
+            return self.art
+        return str(self._unterart.currentData())
+
+    def _richtung_umkehren(self) -> None:
+        self._nach_innen = not self._nach_innen
+        self._zeige_richtung()
+
+    def _zeige_richtung(self) -> None:
+        if self._richtung_knopf is None or self._symmetrisch is None:
+            return
+        self._richtung_knopf.setText(uebersetze(SEITEN[1] if self._nach_innen else SEITEN[2]))
+        self._richtung_knopf.setEnabled(not self._symmetrisch.isChecked())
+
+    def _zeige_art(self) -> None:
+        """Betrag und Richtung gelten nur für die Art „Kraft“."""
+        kraft = self.unterart() == "kraft"
+        for teil in getattr(self, "_kraftzeilen", ()):
+            teil.setEnabled(kraft)
 
     def _annehmen(self) -> None:
         """Ein Name gehört dazu -- er steht später in der Datei."""

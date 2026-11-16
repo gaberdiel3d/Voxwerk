@@ -142,7 +142,11 @@ Markiert wird über das Menü **Markieren** über der Ansicht (Lager,
 Kraft, Bettfläche, geschützter Bereich) und einen Klick auf die Fläche.
 Was markiert ist, erscheint sofort: Lager blau, Kräfte rot mit Pfeil in
 Kraftrichtung, geschützte Bereiche grün. **Gedreht wird mit gedrücktem
-Mausrad**, damit das Markieren die Ansicht nicht mitdreht.
+Mausrad, verschoben mit der rechten Maustaste**, gezoomt mit dem Rad; die
+linke Taste markiert nur (die Belegung ist in den Einstellungen änderbar).
+Mit **Strg+Klick** lassen sich mehrere Flächen oder Bohrungen sammeln, dabei
+bleibt die Ansicht bedienbar; **Strg loslassen** öffnet das Fenster, das die
+Definition (Lager, Kraft, Offset) auf alle gesammelten Stellen legt.
 
 **Die Werkstoffprofile bringt das Programm mit.** Eigene gehören nach
 `%APPDATA%\strukturoptimierer\materials` (unter Linux und macOS

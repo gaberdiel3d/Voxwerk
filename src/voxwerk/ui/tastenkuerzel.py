@@ -1,7 +1,8 @@
 """Belegung von Tasten und Maus in der 3D-Ansicht (ohne Qt, damit sie sich testen lässt).
 
-**Anlass (15.11.2026).** Wunsch des Nutzers: Mausrad gedrückt = Bauteil verschieben, Doppelklick
-aufs Mausrad = Bauteil ganz ins Bild (Home), rechte Maustaste = drehen, 1/2/3 = Ansichten,
+**Anlass (15.11.2026, Maus geändert 16.11.2026).** Wunsch des Nutzers: rechte Maustaste = Bauteil
+verschieben, Mausrad gedrückt = drehen (bis 16.11.2026 war es umgekehrt), Doppelklick aufs Mausrad
+= Bauteil ganz ins Bild (Home), 1/2/3 = Ansichten,
 F = Kraft, L = Lager, Z = geschützter Bereich -- und all das **in den Einstellungen änderbar**,
 auch mit zwei Tasten zugleich (Strg+L) und mit Einfach- oder Doppelklick.
 
@@ -118,9 +119,9 @@ class Mausplatz:
 
 
 MAUSPLAETZE: tuple[Mausplatz, ...] = (
-    Mausplatz("mitte_druck", "Mausrad drücken und ziehen", "schieben", _BEWEGUNG),
+    Mausplatz("mitte_druck", "Mausrad drücken und ziehen", "drehen", _BEWEGUNG),
     Mausplatz("mitte_doppel", "Mausrad doppelklicken", "einpassen", _ANSICHT),
-    Mausplatz("rechts_druck", "Rechte Taste drücken und ziehen", "drehen", _BEWEGUNG),
+    Mausplatz("rechts_druck", "Rechte Taste drücken und ziehen", "schieben", _BEWEGUNG),
     Mausplatz("rechts_doppel", "Rechte Taste doppelklicken", "keine", _ANSICHT),
 )
 """Die linke Taste fehlt mit Absicht: Sie markiert und fasst die Kamera nicht an."""

@@ -955,8 +955,11 @@ def _dialog_antwortet(
     from voxwerk.ui.qt import fenster as fenster_modul
 
     class Antwort:
-        def __init__(self, *_args, **_kwargs):
-            pass
+        def __init__(self, art="", *_args, **_kwargs):
+            self._art = art
+
+        def unterart(self):
+            return self._art
 
         def exec(self):
             return qt.QDialog.DialogCode.Accepted if annehmen else qt.QDialog.DialogCode.Rejected
