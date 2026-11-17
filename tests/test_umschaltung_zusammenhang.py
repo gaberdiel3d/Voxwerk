@@ -13,6 +13,8 @@ Iteration wieder.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from test_mindestgroesse_b1n import STUFE, aufgabe, robust_zu
@@ -242,3 +244,38 @@ class TestZustandUndMeldung:
         text = z.meldung(k)
         assert "ab Iteration 60" in text
         assert "10 Iterationen" in text
+
+
+class TestMeldungNachDerUmschaltung:
+    """Reißt der Lastweg erst **nach** der Umschaltung, scheitert der Löser (Testliste R1).
+
+    Der Lauf bricht dann weiter ab, aber die Meldung nennt die wahrscheinliche Ursache und die
+    Abhilfe, statt nur „Der AMG-Löser ist nicht vorangekommen" zu sagen.
+    """
+
+    def _scheitern_lassen(self, r, monkeypatch) -> None:
+        def kaputt(*_a, **_k):
+            raise RuntimeError("Der AMG-Löser ist nach 51 Iterationen nicht mehr vorangekommen.")
+
+        monkeypatch.setattr(r.funktionale, "_zustand", kaputt)
+        r.zustand = replace(r.zustand, iteration=STUFE, grauanteil=0.1, schranke_dil=0.5, aufrufe=1)
+
+    def test_bei_getrenntem_lastweg_nennt_die_meldung_die_ursache(self, monkeypatch):
+        _, r = robust_zu(aufgabe(), Konstanten(**SCHNELL))
+        self._scheitern_lassen(r, monkeypatch)
+        with pytest.raises(RuntimeError) as fehler:
+            r.auswerten(_getrennter_entwurf(r), strafexponent=3.0)
+        text = str(fehler.value)
+        assert "nicht mehr vorangekommen" in text, "die ursprüngliche Meldung bleibt"
+        assert "Lager" in text and "Last" in text
+        assert "Voxelkante" in text and "Mindestdicke" in text, "die Abhilfe steht dabei"
+        assert isinstance(fehler.value.__cause__, RuntimeError)
+
+    def test_bei_verbundenem_lastweg_bleibt_die_meldung_unveraendert(self, monkeypatch):
+        _, r = robust_zu(aufgabe(), Konstanten(**SCHNELL))
+        self._scheitern_lassen(r, monkeypatch)
+        with pytest.raises(RuntimeError) as fehler:
+            r.auswerten(np.ones(r.funktionale.n_aktiv), strafexponent=3.0)
+        assert str(fehler.value) == (
+            "Der AMG-Löser ist nach 51 Iterationen nicht mehr vorangekommen."
+        )

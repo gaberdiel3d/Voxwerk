@@ -474,6 +474,23 @@ class RobusteFormulierung:
         )
         return nicht_getragen == 0
 
+    def _fehler_mit_ursache(self, fehler: RuntimeError, d_ero: np.ndarray, kraefte) -> RuntimeError:
+        """Der Fehler des Loesers, ergaenzt um die Ursache, wenn Last und Lager getrennt sind."""
+        f = self.funktionale
+        schwelle = self.konstanten.umschalt_zusammenhang
+        nicht_getragen = lastweg_unterbrochen(
+            d_ero, f.operator.gitter, f.operator.stuetz_dofs, kraefte, schwelle
+        )
+        if nicht_getragen == 0:
+            return fehler
+        return RuntimeError(
+            f"{fehler} Wahrscheinliche Ursache: Im erodierten Entwurf (Dichte über {schwelle:g}) "
+            f"hängen {nicht_getragen} Knoten, an denen die Last angreift, an keinem Lager; das "
+            "System ist nicht lösbar. Die Stege sind dünner als die Mindestdicke, die das Gitter auflöst. Abhilfe: "
+            "eine kleinere Voxelkante wählen (löst die Stege auf) oder die Mindestdicke "
+            "ausschalten (dann gilt keine Mindestdicke nach b1n)."
+        )
+
     def merke_grauanteil(self, wert: float) -> None:
         """Der Grauanteil der eben gerechneten Iteration, fuer die naechste Pruefung."""
         self.zustand = replace(self.zustand, grauanteil_zuletzt=float(wert))
@@ -529,7 +546,13 @@ class RobusteFormulierung:
 
         d_ero = self.ero.forward(werte)
         kraefte = f.lasten_bei(d_ero)
-        loeser, loesungen, c_ero, d_dichte = f._zustand(d_ero, kraefte, gewichte, strafexponent)
+        try:
+            ergebnis = f._zustand(d_ero, kraefte, gewichte, strafexponent)
+            loeser, loesungen, c_ero, d_dichte = ergebnis
+        except RuntimeError as fehler:
+            # Scheitert der Loeser am erodierten Entwurf, ist meist der Lastweg gerissen
+            # (Kopfhalter, 17.11.2026, R1): Die Meldung nennt dann Ursache und Abhilfe.
+            raise self._fehler_mit_ursache(fehler, d_ero, kraefte) from fehler
         if isinstance(loeser, Mitschrift):
             loeser = loeser.als("adjungiert")
         festigkeit: tuple = ()
