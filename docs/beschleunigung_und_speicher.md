@@ -50,7 +50,7 @@ gemessen. *Recherche* heißt: von einem Agenten im Web gefunden, Quelle von uns 
 | F3 Dichtefilter per FFT | `ffda222` | Stufe 1 mm: vorwärts 181 → 24 ms, rückwärts 546 → 80 ms; nicht bitgleich (1e-14) |
 | Netzfehler bei 1 mm (Knoten auf der Bettebene) | `57edad3` | zweiter Schnitt 1 µm tiefer; Lauf endet mit Exit 0 |
 | b1n: Umschaltung wartet auf Lastweg im erodierten Entwurf | `162f5b4` | Kopfhalter bricht in Iteration 50 nicht mehr ab |
-| Numba-Kern für den Brückenterm (optional, Extra `schnell`) | siehe Verlauf (Commit nach `4b85f00`) | **ganzer 1-mm-Lauf −22,6 %** (2.624 → 2.031 s), Iteration 17,0 → 12,0 s; Ergebnis gleich (1 Element binarisiert verschieden) |
+| Numba-Kern für den Brückenterm (optional, Extra `schnell`) | `91ccf9c` | **ganzer 1-mm-Lauf −22,6 %** (2.624 → 2.031 s), Iteration 17,0 → 12,0 s; Ergebnis gleich (1 Element binarisiert verschieden) |
 
 ## 3. Messungen dieser Sitzung (ohne Produktänderung)
 
@@ -199,7 +199,7 @@ Verhaltensänderung).
 
 | ID | Punkt | Quelle | Stand / Messung | Nächster Test | Freigabe |
 |---|---|---|---|---|---|
-| **T1** | Numba-Kern für den Brückenterm im Produkt (Extra `schnell`, Parameter `kern`: automatisch, numba, numpy; Meldung Rechenkern Brückenterm im Lauf) | C, A | **erledigt, Commit folgt unmittelbar:** 33 neue Tests, ganze Suite 4662 grün. Ganzer 1-mm-Lauf: Schleife 2.577 → 1.892 s (−26,6 %), ganzer Lauf 2.624 → 2.031 s; Kette vorwärts 1,45 → 0,20 s, rückwärts 3,9 → 1,20 s; c am Ende 1e-6 relativ gleich, binarisiert 1 von 318.087 Elementen verschieden, Urteil gleich. Offen: Eintrag im Konzept (Rechenkern) und im Bericht, Hinweis zur Installation im README | Numba als Abhängigkeit: für den Versuch erteilt; Auslieferung offen |
+| **T1** | Numba-Kern für den Brückenterm im Produkt (Extra `schnell`, Parameter `kern`: automatisch, numba, numpy; Meldung Rechenkern Brückenterm im Lauf) | C, A | **erledigt (`91ccf9c`):** 33 neue Tests, ganze Suite 4662 grün. Ganzer 1-mm-Lauf: Schleife 2.577 → 1.892 s (−26,6 %), ganzer Lauf 2.624 → 2.031 s; Kette vorwärts 1,45 → 0,20 s, rückwärts 3,9 → 1,20 s; c am Ende 1e-6 relativ gleich, binarisiert 1 von 318.087 Elementen verschieden, Urteil gleich. Offen: Eintrag im Konzept (Rechenkern) und im Bericht, Hinweis zur Installation im README | Numba als Abhängigkeit: für den Versuch erteilt; Auslieferung offen |
 | T2 | Rückwärts-Kern weiter fusionieren (heute 4,8-fach gegen 9,5-fach vorwärts: `_normierter_anteil`, `_hoch` bleiben NumPy) | C | offen | Anteil der NumPy-Reste am Rückwärtsweg messen | nein |
 | T3 | Weitere Teile des Überhangfilters (`smax`, `smin`, Stützterme) als Kern | C, K2 (Kernel-Fusion) | offen, nicht gemessen | Zeit dieser Teile je Iteration messen | nein |
 | T4 | Numba für Festigkeit und MMA (Agent schätzt je 0,5 bis 1,5 s) | A | offen, Schätzung | Neue Messung von Festigkeit (2,3 s) und MMA (2,1 s) je Iteration, dann Spike | Abhängigkeit schon da |
