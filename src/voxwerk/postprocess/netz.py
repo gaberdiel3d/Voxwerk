@@ -65,6 +65,12 @@ SCHWELLE_MAX = 1.0 - 1e-4
 BISEKTION_SCHRITTE = 60
 BISEKTION_TOLERANZ = 1e-4
 
+# Wie tief unter der Bettebene der zweite Schnittversuch liegt, wenn der Schnitt genau auf der
+# Ebene ein offenes Netz ergibt (Knoten praktisch auf der Ebene). Gemessen: 1e-5 und darunter
+# half nicht immer, 1e-4 bis 1e-2 mm gaben bei allen geprüften Schwellen ein geschlossenes Netz;
+# 1 µm ist klein gegen jede Schichthöhe.
+BETT_VERSATZ_MM = 1e-3
+
 
 def _feld_in_gitterform(dichte: np.ndarray, gitter: Gitter) -> np.ndarray:
     """Bringt ein Dichtefeld auf die Form (nelz, nely, nelx)."""
@@ -166,6 +172,20 @@ def _unten_abschneiden(netz, bettebene_mm: float, trimesh):
             f"Das Abschneiden an der Bettebene {bettebene_mm:.6g} mm hat kein Netz "
             "übrig gelassen. Prüfe Dichtefeld und Schwelle."
         )
+    if not geschnitten.is_watertight:
+        # Liegen Knoten (nach der Glättung noch bei z = 1e-8) praktisch genau auf der Ebene,
+        # bleibt der Schnitt offen (gemessen 17.11.2026, 1 mm, Schwelle 0,5: 34 offene Kanten,
+        # nicht von fill_holes heilbar). Zweiter Versuch knapp darunter; die Knoten des Deckels
+        # und die darunter liegenden (höchstens `BETT_VERSATZ_MM` tief) kommen auf die Ebene.
+        tiefer = trimesh.intersections.slice_mesh_plane(
+            netz,
+            plane_normal=np.array([0.0, 0.0, 1.0]),
+            plane_origin=np.array([0.0, 0.0, bettebene_mm - BETT_VERSATZ_MM]),
+            cap=True,
+        )
+        if tiefer is not None and len(tiefer.faces) > 0 and tiefer.is_watertight:
+            tiefer.vertices[:, 2] = np.maximum(tiefer.vertices[:, 2], bettebene_mm)
+            return tiefer
     if not geschnitten.is_watertight:
         # Kleine Löcher (ein oder zwei fehlende Dreiecke) schließen, bevor der Lauf scheitert:
         # Ein Lauf von 56 Minuten brach sonst hier ab (gemessen 09.11.2026). Große Schäden

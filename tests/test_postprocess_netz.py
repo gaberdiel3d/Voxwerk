@@ -441,6 +441,32 @@ class TestAbschneidenRobust:
         assert netz.is_watertight
         assert float(netz.bounds[0][2]) >= -1e-9
 
+    def test_knoten_auf_der_schnittebene_zweiter_versuch_knapp_darunter(self, monkeypatch) -> None:
+        """17.11.2026, 1 mm, 150 Iterationen: Knoten bei z = 1e-8 ueber der Bettebene (724 bei
+        Schwelle 0,5) lassen den Schnitt genau auf der Ebene ein offenes Netz liefern (34 offene
+        Kanten); knapp darunter ist es geschlossen. Nachgestellt: der Schnitt auf der Ebene
+        scheitert, der darunter gelingt -- das Ergebnis liegt trotzdem plan auf der Bettebene."""
+        import trimesh
+
+        from voxwerk.postprocess import netz as modul
+
+        echt = trimesh.intersections.slice_mesh_plane
+
+        def schnitt(mesh, plane_normal, plane_origin, **kw):
+            ergebnis = echt(mesh, plane_normal, plane_origin, **kw)
+            if float(plane_origin[2]) == 0.0:  # genau auf der Ebene: offen
+                ergebnis = trimesh.Trimesh(ergebnis.vertices, ergebnis.faces[::2], process=False)
+            return ergebnis
+
+        monkeypatch.setattr(trimesh.intersections, "slice_mesh_plane", schnitt)
+        kiste = trimesh.creation.box(extents=(10, 10, 10))
+        kiste.apply_translation([5, 5, 4])  # geschlossen, z von -1 bis 9
+        netz = modul._unten_abschneiden(kiste, 0.0, trimesh)
+        assert netz.is_watertight
+        assert float(netz.bounds[0][2]) >= -1e-12, "Knoten unter der Bettebene"
+        assert float(netz.bounds[0][2]) == pytest.approx(0.0, abs=1e-12)
+        assert netz.volume == pytest.approx(10 * 10 * 9, rel=1e-4)
+
     def test_ein_unheilbares_netz_wird_weiter_abgelehnt(self) -> None:
         import trimesh
 

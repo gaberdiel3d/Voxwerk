@@ -10562,3 +10562,10 @@ Tests: `test_operator_teilen.py` (23). Noch offen aus F2: Der volle Entwurfsraum
 `test1_1mm` (318.087 Elemente, 1 mm, 150 Iterationen, `--kein-nachweis --kein-original --keine-nachrechnung`, Wanduhr, nichts parallel; **Stand nach F1/F4/F6/F7 und F2, kein Vergleichslauf davor**): ganzer Lauf **2.624 s (43,7 min)**, Optimierung 2.614 s, die vier Rechnungen nach der Schleife nur `nachgiebigkeit_voll` 6,0 s, Netz 0,8 s.
 Je Iteration 17,4 s: `zustand` 5,3 s (Aufbau/Faktor 1,3 s, Zusammenbau 0,9 s, Lösen), Kette vorwärts 1,5 s + rückwärts 3,9 s (zusammen 31 % der Schleife; Überhang-/Brückenfilter bleibt der größte Block), MMA 2,1 s, Festigkeit 2,3 s. Galerkin 0,56 s und lambda_max 0,2 s je Aufruf sind nicht mehr dominant.
 **Nicht gemessen/offen:** Vergleich mit dem Stand vor F1 bei 1 mm (nur Teilmessungen); Exit 1 am Ende: `Schwellenkorrektur gescheitert ... Netz nach dem Abschneiden an der Bettebene nicht geschlossen` (nicht untersucht, ob schon vorher so).
+
+### Nachtrag 17.11.2026: Netzfehler am 1-mm-Lauf behoben
+
+Ursache des Exit 1 am Ende des 1-mm-Laufs (derselbe Fehler wie im 56-Minuten-Lauf vom 09.11.2026): Bei Schwelle 0,5 liegen 724 Knoten bei z ≈ 1e-8 praktisch auf der Bettebene, der Schnitt dort bleibt offen (34 offene Kanten, `fill_holes` heilt nicht); bei 0,45/0,4/0,3 geschlossen. Die Bisektion scheiterte am ersten solchen Schwellenwert, der Rückfall auf 0,5 danach ebenfalls.
+Korrektur in `_unten_abschneiden`: zweiter Schnitt `BETT_VERSATZ_MM` = 1e-3 mm tiefer, Knoten darunter auf die Ebene (nur wenn der erste offen bleibt; im Konzept eingetragen). Am gespeicherten Feld: 0,5 jetzt geschlossen (114.460 mm³), die übrigen Schwellen unverändert. Test nachgestellt (`test_knoten_auf_der_schnittebene_...`), Suite 4581 grün, Ruff sauber.
+**Nicht gemessen:** der Fertigstellungsschritt des ganzen Laufs mit Boolean am 1-mm-Feld (nur `zu_netz`), andere Bauteile.
+
