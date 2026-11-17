@@ -20,7 +20,6 @@ dieselben Saetze wie vorher.
 
 from __future__ import annotations
 
-import gc
 import tempfile
 import time
 from collections.abc import Callable
@@ -809,32 +808,6 @@ def _gesamturteil(
     return Gesamturteil(schritte=tuple(schritte))
 
 
-class _Freigegeben:
-    """Steht im Ablaufergebnis fuer einen verworfenen Lauf, dessen Speicher freigegeben ist."""
-
-    def __repr__(self) -> str:
-        return "<verworfener Lauf, Speicher freigegeben>"
-
-
-def gib_optimierung_frei(lauf, ablauf):
-    """Gibt den Speicher der Optimierung frei: Funktionale (Operator, Muster, Mehrgitter), Verwurf.
-
-    Nach den Nachlaeufen (Festigkeitspruefung, Spannungsbild, voller Entwurfsraum) braucht niemand
-    mehr den Operator der Optimierung; der Netznachweis braucht rund 10 GB fuer sich (Testliste
-    S2). Ein verworfener Lauf (Festigkeitsbedingung nicht erfuellt) haengt sonst als zweiter
-    ganzer Lauf bis zum Programmende im Speicher; er bleibt als `_Freigegeben` erkennbar, damit
-    der Bericht den Verwurf weiter kennt. Zurueck kommen die beiden Ergebnisse ohne die schweren
-    Teile; der Aufrufer muss auch seine eigenen Verweise (`vorlage`) loesen.
-    """
-    from dataclasses import replace  # noqa: PLC0415
-
-    neuer_lauf = replace(lauf, funktionale=None)
-    verworfen = None if ablauf.verworfen is None else _Freigegeben()
-    neuer_ablauf = replace(ablauf, lauf=neuer_lauf, verworfen=verworfen)
-    gc.collect()
-    return neuer_lauf, neuer_ablauf
-
-
 def rechne_projekt(
     konfigurationsdatei: str | Path,
     ausgabe: str | Path | None = None,
@@ -1268,9 +1241,6 @@ def rechne_projekt(
     # Lauf.
     nachweis = Netznachweis(grund="auf Wunsch uebersprungen (--kein-nachweis)")
     feld_optimiert: dict = {}
-    # Die Nachlaeufe sind fertig; den Speicher der Optimierung vor dem Nachweis freigeben.
-    vorlage = None
-    lauf, ablauf = gib_optimierung_frei(lauf, ablauf)
     if not kein_nachweis:
         melde("\nNachweis am fertigen Netz ...")
         nachweis = nachweis_am_netz(
