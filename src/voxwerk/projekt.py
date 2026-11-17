@@ -38,6 +38,7 @@ from voxwerk.config.pruefung import lies_glaettungsschritte
 from voxwerk.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from voxwerk.design.stufen import r_xy_der_aufgabe
 from voxwerk.geometry_in.aufbau import auswahlname, baue_aufgabe, flaechenauswahl_fuer
+from voxwerk.manufacturing.bruecke_kerne import kern_info, waehle_kern
 from voxwerk.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_bruecken
 from voxwerk.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
@@ -850,6 +851,8 @@ def rechne_projekt(
     aufgabe = aufbau.aufgabe
     speicher = pruefe_speicher(aufgabe.gitter.nel, verfuegbarer_speicher_gb())
     melde(f"  {speicher.text}")
+    if konfiguration.modus != "isotrop":  # nur der FDM-Modus hat den Ueberhangfilter
+        melde(f"  Rechenkern Brückenterm: {kern_info(waehle_kern('automatisch'))}")
     if speicher.abbruch and not speicher_ignorieren:
         raise ValueError(speicher.text)
     kennung = _kennung(pfad, aufbau, konfiguration)

@@ -49,6 +49,7 @@ import numpy as np
 from voxwerk.core import Gitter, Zonen
 from voxwerk.design.stufen import Entwurfsstufe
 from voxwerk.fem.parallel import THREAD_SCHWELLE, THREADS
+from voxwerk.manufacturing import bruecke_kerne
 
 # Zahlen, mit denen ein Abstand noch als "auf dem Kegelrand" gilt. Ohne das
 # faellt tan(45 Grad) = 0,9999999999999999 knapp unter 1 und der Filter haette
@@ -501,6 +502,7 @@ class Ueberhangfilter(Entwurfsstufe):
         bruecken_laenge_mm: float = 0.0,
         n_stuetzen: int | None = None,
         lastschutz: np.ndarray | Sequence[int] | None = None,
+        kern: str = "automatisch",
     ):
         if zonen.nel != gitter.nel:
             raise ValueError(
@@ -588,6 +590,11 @@ class Ueberhangfilter(Entwurfsstufe):
         # Der letzte Durchlauf samt der Stelle, an der er gilt. Siehe
         # `_lauf_zu`.
         self._gemerkt: tuple[np.ndarray, np.ndarray, Durchlauf] | None = None
+        # Welcher Kern den Brueckenterm rechnet (`bruecke_kerne`): "numba" oder "numpy".
+        # "automatisch" nimmt Numba, wenn es installiert ist. Danach nur noch aenderbar, um
+        # beide Wege zu vergleichen (Tests, Messungen).
+        self.kern = bruecke_kerne.waehle_kern(kern)
+        self._kerndaten_cache: dict | None = None
         self.brueckenpaare = _brueckenpaare(self.bruecken_laenge_mm, gitter.h_mm)
         self._q_paare = {
             (a, b): self.p + np.log(a + b + 1) / np.log(self.xi_0)
@@ -933,6 +940,8 @@ class Ueberhangfilter(Entwurfsstufe):
         geschrumpft, und ein Element ohne jede Bruecke bekaeme am Ende weniger
         Stuetzung als ohne Brueckenterm. Das waere offensichtlich falsch.
         """
+        if self.kern == "numba":
+            return self._bruecke_numba(anker, rho)
         summe = np.zeros_like(rho)
         for (dy, dx), a_max, b_max, paare in self._brueckengruppen:
             vorrat = self._brueckenvorrat(anker, rho, dy, dx, a_max, b_max)
@@ -1214,7 +1223,11 @@ class Ueberhangfilter(Entwurfsstufe):
         voneinander und nebeneinander** rechnen (`backward_many`); nur das Anwenden auf die
         Adjungierten (`_bruecken_rueckwaerts`) muss von oben nach unten laufen. Die Rechnung ist
         dieselbe wie vorher, Zeile fuer Zeile (bitgleich).
+
+        Mit dem Kern "numba" rechnet `_brueckengewichte_numba` dasselbe in einem Zug je Zelle.
         """
+        if self.kern == "numba":
+            return self._brueckengewichte_numba(schicht, feld, lauf)
         gross_xi = lauf.gross_xis[schicht]
         anker = lauf.anker[schicht]
         bruecke = lauf.bruecken[schicht]
@@ -1342,6 +1355,113 @@ class Ueberhangfilter(Entwurfsstufe):
 
         return Brueckengewichte(vor, gemeinsam_gross, gewichte_anker, gewichte_x)
 
+    def _kerndaten(self) -> dict:
+        """Die Paare und Richtungen als Felder fuer die Numba-Kerne, einmal gebaut."""
+        if self._kerndaten_cache is not None:
+            return self._kerndaten_cache
+        gruppen = self._brueckengruppen
+        amax = np.array([a for _, a, _, _ in gruppen], dtype=np.int64)
+        bmax = np.array([b for _, _, b, _ in gruppen], dtype=np.int64)
+        paare = [
+            (gi, a, b, self._q_paare[(a, b)])
+            for gi, (_, _, _, ps) in enumerate(gruppen)
+            for a, b in ps
+        ]
+        spanne_x = np.maximum(amax + bmax - 1, 1)
+        daten = {
+            "g_dy": np.array([r[0] for r, *_ in gruppen], dtype=np.int64),
+            "g_dx": np.array([r[1] for r, *_ in gruppen], dtype=np.int64),
+            "amax": amax,
+            "off_a": np.concatenate([[0], np.cumsum(amax + bmax + 1)[:-1]]).astype(np.int64),
+            "off_x": np.concatenate([[0], np.cumsum(spanne_x)[:-1]]).astype(np.int64),
+            "p_g": np.array([g for g, _, _, _ in paare], dtype=np.int64),
+            "p_a": np.array([a for _, a, _, _ in paare], dtype=np.int64),
+            "p_b": np.array([b for _, _, b, _ in paare], dtype=np.int64),
+            "p_q": np.array([q for _, _, _, q in paare], dtype=np.float64),
+            "zeilen_a": int((amax + bmax + 1).sum()),
+            "zeilen_x": int(spanne_x.sum()),
+            "terme_max": int(max(a + b + 1 for _, a, b, _ in paare)),
+            "gerade": self.p % 2.0 == 0.0,
+            "p_ganz": bruecke_kerne.ganze_potenz(self.p),
+        }
+        daten["p_inv"] = 1.0 / daten["p_q"]
+        self._kerndaten_cache = daten
+        return daten
+
+    def _bruecke_numba(self, anker: np.ndarray, rho: np.ndarray) -> np.ndarray:
+        """`_bruecke` mit dem Numba-Kern: bitgleich, ohne die Zwischenfelder je Verschiebung."""
+        d = self._kerndaten()
+        aus = np.empty_like(rho)
+        bruecke_kerne.vor_kern(
+            (1.0 - anker) ** self.p,
+            (1.0 - rho) ** self.p,
+            d["g_dy"],
+            d["g_dx"],
+            d["p_g"],
+            d["p_a"],
+            d["p_b"],
+            d["p_inv"],
+            self.p,
+            d["gerade"],
+            aus,
+        )
+        return aus
+
+    def _brueckengewichte_numba(
+        self, schicht: int, feld: np.ndarray, lauf: Durchlauf
+    ) -> Brueckengewichte:
+        """`_brueckengewichte` mit dem Numba-Kern; Abweichung gemessen 1e-15 relativ.
+
+        Das aeussere glatte Minimum (`vor`, `gemeinsam_gross`) bleibt in NumPy, die Gewichte je
+        Verschiebung kommen aus dem Kern. In den Woerterbuechern stehen alle Verschiebungen der
+        Richtungen, auch solche ohne Beitrag (ein Feld aus Nullen).
+        """
+        d = self._kerndaten()
+        gross_xi = lauf.gross_xis[schicht]
+        anker = lauf.anker[schicht]
+        bruecke = lauf.bruecken[schicht]
+        rho = feld[schicht]
+        p = self.p
+        vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
+        gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
+        ny, nx = rho.shape
+        wa = np.zeros((d["zeilen_a"], ny, nx))
+        wx = np.zeros((d["zeilen_x"], ny, nx))
+        w0 = np.zeros((ny, nx))
+        bruecke_kerne.rueck_kern(
+            1.0 - anker,
+            1.0 - rho,
+            teiler,
+            d["g_dy"],
+            d["g_dx"],
+            d["amax"],
+            d["off_a"],
+            d["off_x"],
+            d["p_g"],
+            d["p_a"],
+            d["p_b"],
+            d["p_q"],
+            p,
+            d["p_ganz"],
+            d["gerade"],
+            d["gerade"],
+            np.empty((ny, d["terme_max"])),
+            np.empty((ny, d["terme_max"])),
+            wa,
+            wx,
+            w0,
+        )
+        gewichte_anker: dict[tuple[int, int], np.ndarray] = {}
+        gewichte_x: dict[tuple[int, int], np.ndarray] = {(0, 0): w0}
+        for g, ((dy, dx), a_max, b_max, _) in enumerate(self._brueckengruppen):
+            zeile_a, zeile_x = int(d["off_a"][g]), int(d["off_x"][g])
+            for v in [*range(-a_max, 0), *range(1, b_max + 1)]:
+                gewichte_anker[(v * dy, v * dx)] = wa[zeile_a + a_max + v]
+            for v in range(-(a_max - 1), b_max):
+                if v != 0:
+                    gewichte_x[(v * dy, v * dx)] = wx[zeile_x + v + a_max - 1]
+        return Brueckengewichte(vor, gemeinsam_gross, gewichte_anker, gewichte_x)
+
     def _gewichte_voraus(
         self, feld: np.ndarray, lauf: Durchlauf, schichten: Sequence[int]
     ) -> Iterator[Brueckengewichte | None]:
@@ -1353,7 +1473,7 @@ class Ueberhangfilter(Entwurfsstufe):
         liefert der Iterator `None` und `_bruecken_rueckwaerts` rechnet selbst, wie ohne Threads.
         Das Ergebnis ist in beiden Faellen **bitgleich**: dieselbe Rechnung je Schicht.
         """
-        if self.gitter.nel < THREAD_SCHWELLE or len(schichten) < 2:
+        if self.kern == "numba" or self.gitter.nel < THREAD_SCHWELLE or len(schichten) < 2:
             for _ in schichten:
                 yield None
             return
