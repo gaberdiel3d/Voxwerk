@@ -288,3 +288,12 @@ einchecken ist seine Entscheidung). Ignoriert, auf der Platte: `Test 1 V1.sopt`,
 
 **Entscheidungen, die beim Nutzer liegen:** (a) M1 löschen (unstrittig, ich würde es ohne weitere Rückfrage tun); (b) M3 `ergaenze`, `schaetze_fehlende`, `alle_befehle`: behalten oder mit Tests entfernen; (c) M4 `verfuegbar_gb` entfernen;
 (d) M5: welche der 16 Spikes ohne Testbezug sollen gehen; (e) M6: die zwei geänderten Dateien unter `examples/ergebnis/`.
+
+## N. Ausgeführt am 17.11.2026 (Auftrag des Nutzers: „löschen, was nicht mehr gebraucht wird; was unsicher ist, erst mal liegen lassen")
+
+Alles steht im Git-Verlauf. **Gelöscht:** (M1) acht Übersetzungen zum entfernten Knopf „Kraft mehrfach" (eine mehr als in M1 genannt, meine Suche hatte sie übersehen);
+(M4) der unbenutzte Parameter `verfuegbar_gb` von `ui/entwurf.py wechsle_modus`.
+`docs/roadmap_v1.md`: Vermerk, dass Strg+Klick den Knopf ersetzt hat.
+**Zurückgenommen:** `ergaenze` und `schaetze_fehlende` waren zuerst gelöscht, werden aber von `scripts/filamente_importieren.py` gebraucht (die Suche hatte `scripts/` nicht erfasst; der Test des Skripts hat es gezeigt) und sind wiederhergestellt. **Lehre:** Bei "nirgends benutzt" immer auch `scripts/` durchsuchen.
+**Bewusst geblieben:** `ergaenze`, `schaetze_fehlende`, `alle_befehle` (Zugang der Tests und Testhilfen zu `GRUPPEN`, kein toter Code); M2 (vier Übersetzungen ohne Fundstelle, Herkunft unklar); M4 `ERA001`-Treffer (Kommentare);
+M5 alle Spikes; M6 die Dateien des Nutzers unter `examples/`; M7 die Dokumente.

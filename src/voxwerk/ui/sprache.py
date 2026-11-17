@@ -72,29 +72,7 @@ KATALOG: dict[str, str] = {
     "Kehrt die Richtung um: ins Bauteil oder nach außen.": (
         "Reverses the direction: into the part or outwards."
     ),
-    (
-        "Mehrere Flächen oder Bohrungen zusammen markieren, etwa bei einer Auflage oder "
-        "Verschraubung: für eine Kraft, einen Druck, ein Moment, ein Lager oder ein "
-        "Federlager. Nacheinander anklicken, dann den Knopf erneut drücken."
-    ): (
-        "Mark several faces or holes together, for example for a support or a bolted "
-        "joint: for a force, a pressure, a moment, a support or a spring support. Click "
-        "them one after another, then press the button again."
-    ),
-    (
-        "Nacheinander die Flächen und Bohrungen anklicken, die zusammengehören. Danach "
-        "den Knopf erneut drücken: Ein Dialog fragt, ob daraus eine Kraft, ein Druck, ein "
-        "Moment, ein Lager oder ein Federlager wird. Lasten verteilt das Programm nach "
-        "Fläche."
-    ): (
-        "Click the faces and holes that belong together, one after another. Then press "
-        "the button again: a dialog asks whether they become a force, a pressure, a "
-        "moment, a support or a spring support. Loads are distributed by area."
-    ),
     "Mehrere Stellen": "Several places",
-    ("Was soll auf den gesammelten Stellen gelten?"): (
-        "What should apply to the collected places?"
-    ),
     "Federlager": "Spring support",
     ("Druck in MPa (positiv drückt ins Bauteil):"): (
         "Pressure in MPa (positive pushes into the part):"
@@ -114,29 +92,6 @@ KATALOG: dict[str, str] = {
     "Die Werte dürfen nicht negativ sein.": "The values must not be negative.",
     ("Mindestens ein Wert muss von null verschieden sein."): (
         "At least one value must differ from zero."
-    ),
-    "Kraft mehrfach": "Force on several",
-    (
-        "Eine Kraft auf mehrere Flächen oder Bohrungen zugleich, etwa bei einer Auflage "
-        "oder Verschraubung. Nacheinander anklicken, dann den Knopf erneut drücken; das "
-        "Programm verteilt die Kraft nach Fläche."
-    ): (
-        "A force on several faces or holes at once, for example for a support or a bolted "
-        "joint. Click them one after another, then press the button again; the program "
-        "distributes the force by area."
-    ),
-    (
-        "Nacheinander die Flächen und Bohrungen anklicken, auf die sich die Kraft "
-        "verteilen soll. Danach den Knopf erneut drücken: Betrag und Richtung fragt der "
-        "Dialog, das Programm verteilt die Kraft nach Fläche."
-    ): (
-        "Click the faces and holes the force is to be distributed over, one after "
-        "another. Then press the button again: the dialog asks for magnitude and "
-        "direction, and the program distributes the force by area."
-    ),
-    "Stellen für die Kraft gesammelt.": "places collected for the force.",
-    ("Weitere anklicken oder den Knopf erneut drücken, um die Kraft festzulegen."): (
-        "Click more, or press the button again to set the force."
     ),
     "Stellen": "places",
     "verteilt nach Fläche": "distributed by area",

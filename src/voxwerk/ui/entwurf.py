@@ -253,9 +253,7 @@ def voxelgroesse_isotrop(ausdehnung: np.ndarray, verfuegbar_gb: float | None = N
     return max(kante, float(np.cbrt(np.prod(masse) / n_max)))
 
 
-def wechsle_modus(
-    konfiguration: Konfiguration, modus: str, *, quellen, verfuegbar_gb: float | None = None
-) -> Konfiguration:
+def wechsle_modus(konfiguration: Konfiguration, modus: str, *, quellen) -> Konfiguration:
     """Führt eine Konfiguration in den anderen Modus über; Lager, Kräfte, Zonen und Ziel bleiben.
 
     Die Auswahlen stehen im CAD-System und hängen weder an einer Bettfläche noch am Druckverfahren.

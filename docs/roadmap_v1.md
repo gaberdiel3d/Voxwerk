@@ -42,7 +42,7 @@ STEP nur auf Wunsch (Export), STL vereinigt alles zu einem Körper.
 - ~~Projekt zeigt das letzte Ergebnis beim Öffnen~~ erledigt 09.11.2026.
 - ~~Einheiten: nicht übersetzte Texte in Prüfansicht und Lasten~~ erledigt 09.11.2026.
 - ~~Druckausrichtung: Stützbedarf bei Support aus~~ erledigt 09.11.2026 (zählt nicht mehr).
-- ~~**Eine Last auf mehrere Flächen oder Bohrungen zugleich**~~ erledigt 12.11.2026 (Nutzer: statisch nach Fläche verteilt, Knopf "Kraft mehrfach"; die starre Kopplung ist v2).
+- ~~**Eine Last auf mehrere Flächen oder Bohrungen zugleich**~~ erledigt 12.11.2026 (Nutzer: statisch nach Fläche verteilt, Knopf "Kraft mehrfach", am 16.11.2026 durch Strg+Klick ersetzt; die starre Kopplung ist v2).
 - ~~**Mehrere Lastfälle sind der Normalfall**~~ geprüft 15.11.2026: Das Teilen von Matrix und Faktorisierung über die Lastfälle ist überall schon gebaut (`loese_mehrere`, `loese_tetraeder_mehrere`, Nachrechnung mit einer Faktorisierung, `_zustand` einmal je Auswertung); im Profil von `x_achse_lastarten` (60 Iterationen) gibt es keine Faktorisierung je Lastfall. Nichts mehr zu holen.
 - Einmaliger, nicht erklärter Fehlschlag des Netznachweises bei 1 mm: nicht reproduzierbar; dabei ein anderer, reproduzierbarer Fehler gefunden und behoben (09.11.2026, Vergröberung öffnete das Netz).
 
