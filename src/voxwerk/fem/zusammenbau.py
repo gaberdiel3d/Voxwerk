@@ -158,6 +158,9 @@ Spaltennummern (kleiner als `ndof`, also auch kleiner). Bei test1 mit 1 mm sind 
 Nichtnullen, die Grenze liegt bei rund 0,45 mm. SciPy rechnet ohnehin mit int32, wenn es passt
 (`indptr` bleibt int64 und wird von SciPy samt Inhalt geprueft)."""
 
+ZUSAMMENBAU_BLOCK: int = 8_192
+"""So viele Elemente gehen auf einmal in den Zusammenbau (Zwischenfeld 38 MB; gemessen bei 1 mm: Spitze 2.003 -> 673 MB, Zeit +3 %)."""
+
 
 def indexdtyp(nichtnull: int) -> type[np.signedinteger]:
     """int32, solange die Zahl der Nichtnullen hineinpasst, sonst int64.
@@ -332,12 +335,22 @@ class Zusammenbauer:
             raise ValueError(
                 f"Die Skalierung muss die Form ({self.nel},) haben, angegeben ist {s.shape}."
             )
-        # Reihenfolge und Rechenart wie pyMOTO 2.0.1 (`AssembleGeneral.__call__`):
-        # erst alle Elementeintraege, dann `np.add.at` -- so stimmt jede
-        # Summe bitweise.
-        werte_je_eintrag = (self._ke_flach[None, :] * s[:, None]).ravel()
+        # Rechenart wie pyMOTO 2.0.1 (`AssembleGeneral.__call__`): Elementeintraege, dann
+        # `np.add.at` -- so stimmt jede Summe bitweise. **Blockweise** (Testliste S1, 17.11.2026):
+        # Alle `nel * 576` Eintraege auf einmal waren bei 318.087 Elementen 1,47 GB Zwischenfeld.
+        # Die Bloecke gehen in Elementreihenfolge ein, jede Summe im Datenfeld bekommt ihre
+        # Beitraege also in derselben Folge wie vorher: bitgleich.
+        if ZUSAMMENBAU_BLOCK < 1:
+            raise ValueError(
+                f"Der Block des Zusammenbaus muss mindestens ein Element haben, angegeben sind "
+                f"{ZUSAMMENBAU_BLOCK}."
+            )
         daten = np.zeros(self.muster.indices.size, dtype=np.float64)
-        np.add.at(daten, self.muster.datamap, werte_je_eintrag)
+        eintraege = self._ke_flach.size
+        for anfang in range(0, self.nel, ZUSAMMENBAU_BLOCK):
+            ende = min(anfang + ZUSAMMENBAU_BLOCK, self.nel)
+            werte = (self._ke_flach[None, :] * s[anfang:ende, None]).ravel()
+            np.add.at(daten, self.muster.datamap[anfang * eintraege : ende * eintraege], werte)
         if self.muster.bcadd is not None:
             daten[self.muster.bcadd] = self.bcdiagval
         return sp.csr_matrix(
