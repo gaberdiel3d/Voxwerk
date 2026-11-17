@@ -189,6 +189,11 @@ class FEOperator:
         # -- und kostet bei 1 mm einmalig rund 2 s.
         self._mehrgitter = None
 
+    @property
+    def stuetz_dofs(self) -> np.ndarray:
+        """Alle Freiheitsgrade, die am Boden haengen: die Lager und die Federlager, sortiert."""
+        return np.union1d(self.gesperrte_dofs, self._feder_dofs)
+
     def passt_zu(
         self,
         gitter: Gitter,

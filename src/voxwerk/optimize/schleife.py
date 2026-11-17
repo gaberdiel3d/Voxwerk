@@ -123,9 +123,13 @@ class Konstanten:
     # (`eta_dilatiert`) gegen V*_dil nach Fernandez u. a. 2020, Gl. 13, alle
     # `schranke_alle` Iterationen nachgefuehrt. Herleitung und Ablauf in
     # `optimize/robust.py`.
+    # `umschalt_zusammenhang` (17.11.2026): Umgeschaltet wird erst, wenn im erodierten Entwurf
+    # jedes belastete Material ueber Flaechennachbarn mit Dichte ueber dieser Schwelle (der
+    # Binarisierungsschwelle) an ein Lager anschliesst -- sonst ist das System nicht loesbar.
     umschalt_strafexponent: float = 3.0
     umschalt_beta: float = 4.0
     umschalt_grauanteil: float = 0.30
+    umschalt_zusammenhang: float = 0.5
     eta_erodiert: float = 0.75
     eta_dilatiert: float = 0.25
     schranke_alle: int = 10
@@ -153,6 +157,11 @@ class Konstanten:
             raise ValueError(
                 "Die Grauanteilsschwelle der Umschaltung muss in (0, 1] liegen, angegeben ist "
                 f"{self.umschalt_grauanteil}."
+            )
+        if not 0.0 < self.umschalt_zusammenhang < 1.0:
+            raise ValueError(
+                "Die Dichteschwelle des Zusammenhangs vor der Umschaltung muss in (0, 1) liegen, "
+                f"angegeben ist {self.umschalt_zusammenhang}."
             )
         if not self.umschalt_strafexponent > 0.0 or not self.umschalt_beta > 0.0:
             raise ValueError(
@@ -961,7 +970,7 @@ def optimiere(
 
             # Die Umschaltung entscheidet **vor** der Auswertung, mit dem
             # Grauanteil der vorigen Iteration: eine FE-Loesung je Iteration.
-            robust = umschaltung is not None and umschaltung.pruefe_umschaltung(iteration)
+            robust = umschaltung is not None and umschaltung.pruefe_umschaltung(iteration, x)
             if robust:
                 assert umschaltung is not None
                 werte = umschaltung.auswerten(x, strafexponent=p)

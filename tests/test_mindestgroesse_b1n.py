@@ -72,7 +72,11 @@ FEST = Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25
 
 # Schnelle Fortsetzung: p = 3 ab Iteration 8, beta = 4 ab 6, 8 ab 9, 16 ab 12.
 # Die Stufe der Umschaltung ist damit Iteration 8.
-SCHNELL = {"strafexponent_alle": 2, "beta_alle": 3}
+# Die Platte ist winzig: Der erodierte Entwurf (eta 0,75, Filterradius 2,5 mm, 1 mm Voxel) frisst
+# die belastete Kante weg. Die Pruefung des Lastwegs vor der Umschaltung (17.11.2026, siehe
+# `test_umschaltung_zusammenhang.py`) wuerde hier die Umschaltung verhindern; diese Tests pruefen
+# den Ablauf der Umschaltung, deshalb gilt dort eine sehr kleine Schwelle.
+SCHNELL = {"strafexponent_alle": 2, "beta_alle": 3, "umschalt_zusammenhang": 0.01}
 STUFE = 8
 
 
@@ -189,6 +193,7 @@ class TestKonstanten:
         assert set(werte) == {
             "Umschaltung auf b1n",
             "eta erodiert / dilatiert",
+            "Zusammenhang vor der Umschaltung",
             "Nachführung V*_dil",
         }
         assert "0.3" in werte["Umschaltung auf b1n"][0]

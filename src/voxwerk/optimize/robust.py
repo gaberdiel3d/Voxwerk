@@ -32,6 +32,7 @@ Die Herleitung steht hier und nur hier; der Spike
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -115,11 +116,96 @@ def interne_konstanten(k: Konstanten) -> dict[str, tuple[str, str]]:
             "Projektionsschwellen von b1n: c und Festigkeit am erodierten, Volumen am "
             "dilatierten Entwurf ohne Überhangfilter",
         ),
+        "Zusammenhang vor der Umschaltung": (
+            f"Dichte über {k.umschalt_zusammenhang:g}",
+            "Umgeschaltet wird erst, wenn im erodierten Entwurf jedes belastete Material über "
+            "Flächennachbarn an ein Lager anschließt; sonst ist das System nicht lösbar",
+        ),
         "Nachführung V*_dil": (
             f"alle {k.schranke_alle} Iterationen",
             "V*_dil = V* V_dil / V_int (Fernández u. a. 2020, Gl. 13), gesetzt bei der Umschaltung",
         ),
     }
+
+
+# Die acht Elemente an einem Knoten, als Versatz des Elementindex gegen den Knotenindex.
+_ECKEN = tuple((dx, dy, dz) for dx in (-1, 0) for dy in (-1, 0) for dz in (-1, 0))
+
+
+def _elemente_an_knoten(knoten: np.ndarray, gitter) -> np.ndarray:
+    """Die Elemente, die einen der Knoten als Ecke haben, als Maske (nelz, nely, nelx)."""
+    nx, ny, nz = gitter.nelx, gitter.nely, gitter.nelz
+    kx = knoten % (nx + 1)
+    ky = (knoten // (nx + 1)) % (ny + 1)
+    kz = knoten // ((nx + 1) * (ny + 1))
+    maske = np.zeros((nz, ny, nx), dtype=bool)
+    for dx, dy, dz in _ECKEN:
+        ex, ey, ez = kx + dx, ky + dy, kz + dz
+        ok = (ex >= 0) & (ex < nx) & (ey >= 0) & (ey < ny) & (ez >= 0) & (ez < nz)
+        maske[ez[ok], ey[ok], ex[ok]] = True
+    return maske
+
+
+def lastweg_unterbrochen(
+    dichte: np.ndarray,
+    gitter,
+    stuetz_dofs: np.ndarray,
+    kraefte: Sequence[np.ndarray],
+    schwelle: float,
+) -> int:
+    """Wie viele belastete Knoten haengen im Entwurf an keinem Lager?
+
+    Material ist, was ueber `schwelle` liegt. Zusammengehoerig sind Elemente, die eine **Flaeche**
+    teilen (6er-Nachbarschaft, wie beim Fuellen geschlossener Hohlraeume): Wer nur an einer Kante
+    oder Ecke haengt, traegt praktisch nichts. Belastet ist ein Knoten, an dem ein Lastvektor (in
+    einem der Lastfaelle) angreift. Er ist **getragen**, wenn mindestens eines seiner (bis zu
+    acht) Elemente Material ist und zu einer Komponente mit Lager (oder Federlager) gehoert.
+    Greift eine Last nur an Elementen unter der Schwelle an, ist sie nicht getragen. Das Ergebnis
+    null heisst: Jede Last hat einen Weg zu einem Lager.
+
+    **Warum:** Haengt eine Last im erodierten Entwurf an keinem Lager, ist das System nicht
+    loesbar; Mehrgitter und AMG scheitern (Kopfhalter, 17.11.2026: ein Lastgebiet mit 1.159
+    Elementen, 595 davon belastet, ohne Anschluss bei Dichte 0,5).
+
+    Raises:
+        ValueError: bei falscher Laenge des Dichtefelds oder eines Lastvektors oder bei einer
+            Schwelle ausserhalb von (0, 1).
+    """
+    if not 0.0 < schwelle < 1.0:
+        raise ValueError(f"Die Schwelle muss in (0, 1) liegen, angegeben ist {schwelle}.")
+    feld = np.asarray(dichte, dtype=np.float64)
+    if feld.size != gitter.nel:
+        raise ValueError(f"Das Dichtefeld hat {feld.size} Elemente, das Gitter {gitter.nel}.")
+    feld = feld.reshape(gitter.nelz, gitter.nely, gitter.nelx)
+    belastete = np.zeros(gitter.ndof, dtype=bool)
+    for kraft in kraefte:
+        werte = np.asarray(kraft, dtype=np.float64)
+        if werte.shape != (gitter.ndof,):
+            raise ValueError(
+                f"Ein Lastvektor hat die Form {werte.shape}, das Modell braucht ({gitter.ndof},)."
+            )
+        belastete |= werte != 0.0
+
+    from scipy import ndimage  # noqa: PLC0415
+
+    material = feld > schwelle
+    etiketten, anzahl = ndimage.label(material)
+    am_lager = np.zeros(anzahl + 1, dtype=bool)
+    lager = _elemente_an_knoten(np.unique(np.asarray(stuetz_dofs, dtype=np.int64) // 3), gitter)
+    am_lager[np.unique(etiketten[lager & material])] = True
+    getragen = material & am_lager[etiketten]
+
+    knoten = np.unique(np.flatnonzero(belastete) // 3)
+    nx, ny, nz = gitter.nelx, gitter.nely, gitter.nelz
+    kx = knoten % (nx + 1)
+    ky = (knoten // (nx + 1)) % (ny + 1)
+    kz = knoten // ((nx + 1) * (ny + 1))
+    traegt = np.zeros(knoten.size, dtype=bool)
+    for dx, dy, dz in _ECKEN:
+        ex, ey, ez = kx + dx, ky + dy, kz + dz
+        ok = (ex >= 0) & (ex < nx) & (ey >= 0) & (ey < ny) & (ez >= 0) & (ez < nz)
+        traegt[ok] |= getragen[ez[ok], ey[ok], ex[ok]]
+    return int(np.count_nonzero(~traegt))
 
 
 def _zahl_oder_nan(wert: float | None) -> np.ndarray:
@@ -147,6 +233,8 @@ class Umschaltzustand:
             Umschaltung.
         aufrufe: Zahl der nachgefuehrten Auswertungen seit der Umschaltung;
             der Takt der Schranke.
+        verschoben: Wie oft die Umschaltung wegen unterbrochenem Lastweg im erodierten
+            Entwurf warten musste (Grauanteil war schon klein genug).
     """
 
     grauanteil_zuletzt: float | None = None
@@ -156,6 +244,7 @@ class Umschaltzustand:
     grauanteil: float | None = None
     schranke_dil: float | None = None
     aufrufe: int = 0
+    verschoben: int = 0
 
     @property
     def umgeschaltet(self) -> bool:
@@ -180,12 +269,14 @@ class Umschaltzustand:
             "grauanteil": _zahl_oder_nan(self.grauanteil),
             "schranke_dil": _zahl_oder_nan(self.schranke_dil),
             "aufrufe": np.int64(self.aufrufe),
+            "verschoben": np.int64(self.verschoben),
         }
 
     @classmethod
     def aus_feldern(cls, felder: dict[str, np.ndarray]) -> Umschaltzustand:
         """Die Umkehrung von `als_felder`; fehlt ein Feld, ist die Datei kaputt."""
-        fehlend = sorted(set(cls().als_felder()) - set(felder))
+        # `verschoben` gibt es seit dem 17.11.2026; aeltere Dateien ohne das Feld sind nicht kaputt.
+        fehlend = sorted(set(cls().als_felder()) - set(felder) - {"verschoben"})
         if fehlend:
             raise ValueError(
                 "Der Zustand der Umschaltung im Checkpoint ist unvollständig, es fehlen: "
@@ -201,6 +292,7 @@ class Umschaltzustand:
             grauanteil=_aus_nan(felder["grauanteil"]),
             schranke_dil=_aus_nan(felder["schranke_dil"]),
             aufrufe=int(felder["aufrufe"]),
+            verschoben=int(felder["verschoben"]) if "verschoben" in felder else 0,
         )
 
     def meldung(self, k: Konstanten) -> str:
@@ -208,10 +300,25 @@ class Umschaltzustand:
         stufe = f"p >= {k.umschalt_strafexponent:g} und beta >= {k.umschalt_beta:g}"
         if self.umgeschaltet:
             assert self.grauanteil is not None
-            return (
+            text = (
                 f"Reduziert robuste Formulierung (b1n) ab Iteration {self.iteration}: "
                 f"Grauanteil der Iteration davor {self.grauanteil:.3f}, Schwelle "
                 f"{k.umschalt_grauanteil:g}."
+            )
+            if self.verschoben:
+                text += (
+                    f" Die Umschaltung musste {self.verschoben} Iterationen warten, weil im "
+                    "erodierten Entwurf die Last an keinem Lager hing."
+                )
+            return text
+        if self.verschoben:
+            return (
+                "Die reduziert robuste Formulierung (b1n) wurde nicht eingeschaltet: In "
+                f"{self.verschoben} Iterationen war der Grauanteil klein genug, aber im "
+                f"erodierten Entwurf hing die Last (Dichte über {k.umschalt_zusammenhang:g}) "
+                "an keinem Lager; das System wäre nicht lösbar. Der Entwurf stammt aus der "
+                "Kette ohne b1n; dünne Stellen unter dem Mindestdurchmesser sind damit "
+                "wahrscheinlicher. Eine kleinere Voxelkante löst die Stege auf."
             )
         if self.pruefungen == 0:
             return (
@@ -318,12 +425,20 @@ class RobusteFormulierung:
     # Umschaltung
     # ------------------------------------------------------------------ #
 
-    def pruefe_umschaltung(self, iteration: int) -> bool:
+    def pruefe_umschaltung(self, iteration: int, x: np.ndarray | None = None) -> bool:
         """Vor der Auswertung von `iteration`: Gilt ab hier b1n?
 
         Einmal umgeschaltet, bleibt es dabei. Geprueft wird nur auf der
         Stufe (`stufe_erreicht`) und nur mit einem bekannten Grauanteil der
         vorigen Iteration.
+
+        **Mit `x` (der Schleife) zusaetzlich der Lastweg:** Ist der Grauanteil klein genug, wird
+        der erodierte Entwurf gebildet und geprueft, ob jedes belastete Material an ein Lager
+        anschliesst (`lastweg_unterbrochen`, Schwelle `umschalt_zusammenhang`). Wenn nicht,
+        waere das System der naechsten Auswertung nicht loesbar (Kopfhalter, 17.11.2026); die
+        Umschaltung wartet dann eine Iteration (`Umschaltzustand.verschoben`). Der erodierte
+        Entwurf kostet eine Ketten-Vorwaertsrechnung; wird umgeschaltet, nutzt die Auswertung ihn
+        gleich wieder. Ohne `x` entscheidet nur der Grauanteil.
         """
         z = self.zustand
         if z.umgeschaltet:
@@ -334,10 +449,30 @@ class RobusteFormulierung:
         kleinster = grau if z.kleinster_grauanteil is None else min(z.kleinster_grauanteil, grau)
         z = replace(z, pruefungen=z.pruefungen + 1, kleinster_grauanteil=kleinster)
         if grau <= self.konstanten.umschalt_grauanteil:
-            # Die Schranke setzt die erste Auswertung nach Gl. 13.
-            z = replace(z, iteration=int(iteration), grauanteil=grau, schranke_dil=None, aufrufe=0)
+            if x is not None and not self._lastweg_im_erodierten(x):
+                z = replace(z, verschoben=z.verschoben + 1)
+            else:
+                # Die Schranke setzt die erste Auswertung nach Gl. 13.
+                z = replace(
+                    z, iteration=int(iteration), grauanteil=grau, schranke_dil=None, aufrufe=0
+                )
         self.zustand = z
         return z.umgeschaltet
+
+    def _lastweg_im_erodierten(self, x: np.ndarray) -> bool:
+        """Schliesst im erodierten Entwurf jedes belastete Material an ein Lager an?"""
+        f = self.funktionale
+        werte = f._pruefe(x)
+        self._beta_angleichen()
+        d_ero = self.ero.forward(werte)
+        nicht_getragen = lastweg_unterbrochen(
+            d_ero,
+            f.operator.gitter,
+            f.operator.stuetz_dofs,
+            f.lasten_bei(d_ero),
+            self.konstanten.umschalt_zusammenhang,
+        )
+        return nicht_getragen == 0
 
     def merke_grauanteil(self, wert: float) -> None:
         """Der Grauanteil der eben gerechneten Iteration, fuer die naechste Pruefung."""

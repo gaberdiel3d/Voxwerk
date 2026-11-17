@@ -86,6 +86,8 @@ ERKLAERUNG: dict[str, str] = {
     "umschalt_beta": "ab diesem beta kann auf b1n umgeschaltet werden",
     "umschalt_grauanteil": "umgeschaltet wird, sobald der Grauanteil der vorigen Iteration "
     "höchstens so groß ist [A]",
+    "umschalt_zusammenhang": "Dichteschwelle, über der im erodierten Entwurf jede Last über "
+    "Flächennachbarn an ein Lager anschließen muss; sonst wartet die Umschaltung auf b1n",
     "eta_erodiert": "Projektionsschwelle des erodierten Entwurfs (c und Festigkeit nach b1n)",
     "eta_dilatiert": "Projektionsschwelle des dilatierten Entwurfs (Volumen nach b1n, ohne "
     "Überhangfilter)",
