@@ -10569,3 +10569,11 @@ Ursache des Exit 1 am Ende des 1-mm-Laufs (derselbe Fehler wie im 56-Minuten-Lau
 Korrektur in `_unten_abschneiden`: zweiter Schnitt `BETT_VERSATZ_MM` = 1e-3 mm tiefer, Knoten darunter auf die Ebene (nur wenn der erste offen bleibt; im Konzept eingetragen). Am gespeicherten Feld: 0,5 jetzt geschlossen (114.460 mm³), die übrigen Schwellen unverändert. Test nachgestellt (`test_knoten_auf_der_schnittebene_...`), Suite 4581 grün, Ruff sauber.
 **Nicht gemessen:** der Fertigstellungsschritt des ganzen Laufs mit Boolean am 1-mm-Feld (nur `zu_netz`), andere Bauteile.
 
+### Nachtrag 17.11.2026: Überhang-/Brückenfilter rückwärts auf Threads
+
+Neu gemessen (1 mm, 318.087 Elemente, 3 Adjungierte, nur `backward_many` des Filters; Median aus 3): 3,6 s je Aufruf, verteilt auf viele kleine NumPy-Arbeiten (`_hoch_mehrere` 0,8, `_brueckenkandidat` 0,8, eigene Zeit 0,6, `_brueckenvorrat` 0,6, `_normierung` 0,4 s) -- kein einzelner Block mehr; er wurde am 13. bis 15.11. schon dreimal beschleunigt.
+**Umgesetzt:** `_bruecken_rueckwaerts` ist geteilt: `_brueckengewichte` (Kandidaten, Normierung, Gewichte je Verschiebung; hängt **nicht** an den Adjungierten) und das Anwenden von oben nach unten. `backward_many` rechnet die Gewichte ab `THREAD_SCHWELLE` (100.000 Elemente, wie `fem/parallel.py`) auf `THREADS` (4) Threads vorweg, höchstens `2 * THREADS` Schichten voraus (Speicher).
+**Ergebnis:** 1 mm 3,65 -> 3,02 s (-17 %), **bitgleich** (16 Fälle in `test_ueberhang_schichten_parallel.py`). Mehr Threads sind langsamer (3: 2,89 s, 6: 3,42 s, 8: 3,69 s, 12: 4,00 s): die Rechnung ist durch den Speicher begrenzt. Bei 2 mm ist Parallel langsamer (0,13 -> 0,22 s), deshalb seriell unter der Schwelle.
+Je Iteration etwa 0,6 s von 17,4 s (rund 4 %); **ein ganzer 1-mm-Lauf danach ist nicht gemessen.** Der Vorwärtsweg lässt sich nicht so teilen (jede Schicht hängt an der darunter).
+Die eingefrorene Referenz in `test_bruecke_rueckwaerts_bitgleich.py` nimmt den neuen Parameter `gewichte` an und ignoriert ihn.
+

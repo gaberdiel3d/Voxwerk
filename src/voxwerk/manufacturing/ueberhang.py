@@ -39,13 +39,16 @@ in `befunde.md` begruendet sind:
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections import deque
+from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 import numpy as np
 
 from voxwerk.core import Gitter, Zonen
 from voxwerk.design.stufen import Entwurfsstufe
+from voxwerk.fem.parallel import THREAD_SCHWELLE, THREADS
 
 # Zahlen, mit denen ein Abstand noch als "auf dem Kegelrand" gilt. Ohne das
 # faellt tan(45 Grad) = 0,9999999999999999 knapp unter 1 und der Filter haette
@@ -457,6 +460,20 @@ class Durchlauf(NamedTuple):
     anker: list[np.ndarray | None]
     bruecken: list[np.ndarray | None]
     traeger: list[np.ndarray | None]
+
+
+class Brueckengewichte(NamedTuple):
+    """Was die Rueckwaertsrechnung einer Schicht vom Brueckenterm braucht, ohne die Adjungierten.
+
+    `vor` und `gemeinsam_gross` gehoeren zum aeusseren glatten Minimum; `anker` und `x` sind die
+    Gewichte je Verschiebung `(sy, sx)` (Ziel: Anker bzw. Dichte), in der Reihenfolge des
+    Zurueckstreuens. Sie haengen nur am Vorwaertslauf, je Schicht unabhaengig von den anderen.
+    """
+
+    vor: np.ndarray
+    gemeinsam_gross: np.ndarray
+    anker: dict[tuple[int, int], np.ndarray]
+    x: dict[tuple[int, int], np.ndarray]
 
 
 class Ueberhangfilter(Entwurfsstufe):
@@ -1100,6 +1117,7 @@ class Ueberhangfilter(Entwurfsstufe):
         lauf: Durchlauf,
         nach_traeger_liste: Sequence[np.ndarray],
         nach_x_liste: Sequence[np.ndarray],
+        gewichte: Brueckengewichte | None = None,
     ) -> list[np.ndarray]:
         """Die Ableitung durch den Brueckenterm, zurueck bis auf Stuetz und rho.
 
@@ -1151,6 +1169,53 @@ class Ueberhangfilter(Entwurfsstufe):
         Richtungen und (L/h)^2 Paaren waeren das Hunderte Felder je Schicht.
         """
         gross_xi = lauf.gross_xis[schicht]
+        rho = feld[schicht]
+        if gewichte is None:
+            gewichte = self._brueckengewichte(schicht, feld, lauf)
+        vor, gemeinsam_gross = gewichte.vor, gewichte.gemeinsam_gross
+        gewichte_anker, gewichte_x = gewichte.anker, gewichte.x
+        # Adjungierte als Achse 0. `nt * vor` einmal je Schicht; die Klammer
+        # `(nt * vor) * gemeinsam_k` bleibt (siehe oben).
+        nach_traeger = np.stack(nach_traeger_liste)
+        nach_gross_xi = nach_traeger * gemeinsam_gross * vor
+        nt_vor = nach_traeger * vor
+
+        # --- und nur das hier haengt an den Adjungierten (Achse 0): je Verschiebung
+        # einmal multiplizieren und zurueckstreuen.
+        nach_anker = np.zeros_like(nach_traeger)
+        ziel_x = np.stack([nach_x[schicht] for nach_x in nach_x_liste])
+        for (sy, sx), gewicht in gewichte_anker.items():
+            _produkt_zurueck_dazu(nach_anker, nt_vor, gewicht, sy, sx)
+        for (sy, sx), gewicht in gewichte_x.items():
+            _produkt_zurueck_dazu(ziel_x, nt_vor, gewicht, sy, sx)
+
+        # Anker = smin(rho, Stuetz), nur die leeren Elemente gesetzt. An einem
+        # **leeren** Element ist der Anker die feste Null, der Weg endet dort.
+        # An einem **festen** nicht: Sein Anker haengt seit der Korrektur von
+        # der Stuetzung darunter ab (siehe `_ankerzonen`), und dieser Weg muss
+        # offen bleiben. Der Beitrag zu `nach_x` an festen und leeren Stellen
+        # wird ohnehin verworfen -- `backward` gibt nur die aktiven zurueck.
+        r_a = rho - gross_xi
+        wurzel_a = np.sqrt(r_a * r_a + self.eps)
+        gesetzt = np.where(self._leer[schicht], 0.0, nach_anker)
+        ziel_x += gesetzt * 0.5 * (1.0 - r_a / wurzel_a)
+        for nach_x, zeile in zip(nach_x_liste, ziel_x, strict=True):
+            nach_x[schicht] = zeile
+        return list(nach_gross_xi + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
+
+    def _brueckengewichte(
+        self, schicht: int, feld: np.ndarray, lauf: Durchlauf
+    ) -> Brueckengewichte:
+        """Der Teil von `_bruecken_rueckwaerts`, der **nicht** an den Adjungierten haengt.
+
+        Kandidaten, Normierungen und Gewichte je Verschiebung brauchen nur den Vorwaertslauf
+        (`feld`,
+        `lauf`), nicht die Adjungierten von oben. Deshalb lassen sich die Schichten **unabhaengig
+        voneinander und nebeneinander** rechnen (`backward_many`); nur das Anwenden auf die
+        Adjungierten (`_bruecken_rueckwaerts`) muss von oben nach unten laufen. Die Rechnung ist
+        dieselbe wie vorher, Zeile fuer Zeile (bitgleich).
+        """
+        gross_xi = lauf.gross_xis[schicht]
         anker = lauf.anker[schicht]
         bruecke = lauf.bruecken[schicht]
         rho = feld[schicht]
@@ -1167,12 +1232,6 @@ class Ueberhangfilter(Entwurfsstufe):
         # jeweiligen Kandidaten als `t_i`.
         vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
         gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
-        # Adjungierte als Achse 0. `nt * vor` einmal je Schicht; die Klammer
-        # `(nt * vor) * gemeinsam_k` bleibt (siehe oben).
-        nach_traeger = np.stack(nach_traeger_liste)
-        nach_gross_xi = nach_traeger * gemeinsam_gross * vor
-        nt_vor = nach_traeger * vor
-
         # Gewichte je Verschiebung, getrennt nach Ziel, als Woerterbuch von
         # Verschiebung auf Feld. Die Reihenfolge der Eintraege ist die der ersten
         # Beruehrung, denn in dieser Reihenfolge wird unten zurueckgestreut.
@@ -1281,28 +1340,41 @@ class Ueberhangfilter(Entwurfsstufe):
             if beruehrt_x[mitte_zeile]:
                 mitte = stapel_x[mitte_zeile]
 
-        # --- und nur das hier haengt an den Adjungierten (Achse 0): je Verschiebung
-        # einmal multiplizieren und zurueckstreuen.
-        nach_anker = np.zeros_like(nach_traeger)
-        ziel_x = np.stack([nach_x[schicht] for nach_x in nach_x_liste])
-        for (sy, sx), gewicht in gewichte_anker.items():
-            _produkt_zurueck_dazu(nach_anker, nt_vor, gewicht, sy, sx)
-        for (sy, sx), gewicht in gewichte_x.items():
-            _produkt_zurueck_dazu(ziel_x, nt_vor, gewicht, sy, sx)
+        return Brueckengewichte(vor, gemeinsam_gross, gewichte_anker, gewichte_x)
 
-        # Anker = smin(rho, Stuetz), nur die leeren Elemente gesetzt. An einem
-        # **leeren** Element ist der Anker die feste Null, der Weg endet dort.
-        # An einem **festen** nicht: Sein Anker haengt seit der Korrektur von
-        # der Stuetzung darunter ab (siehe `_ankerzonen`), und dieser Weg muss
-        # offen bleiben. Der Beitrag zu `nach_x` an festen und leeren Stellen
-        # wird ohnehin verworfen -- `backward` gibt nur die aktiven zurueck.
-        r_a = rho - gross_xi
-        wurzel_a = np.sqrt(r_a * r_a + self.eps)
-        gesetzt = np.where(self._leer[schicht], 0.0, nach_anker)
-        ziel_x += gesetzt * 0.5 * (1.0 - r_a / wurzel_a)
-        for nach_x, zeile in zip(nach_x_liste, ziel_x, strict=True):
-            nach_x[schicht] = zeile
-        return list(nach_gross_xi + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
+    def _gewichte_voraus(
+        self, feld: np.ndarray, lauf: Durchlauf, schichten: Sequence[int]
+    ) -> Iterator[Brueckengewichte | None]:
+        """Die Brueckengewichte der Schichten, in der Reihenfolge von `schichten`.
+
+        Sie haengen nicht an den Adjungierten (`_brueckengewichte`) und sind das Teure der
+        Rueckwaertsrechnung; die Schichten werden deshalb auf `THREADS` Threads vorweg gerechnet,
+        hoechstens `2 * THREADS` Schichten voraus (Speicher). Unter `THREAD_SCHWELLE` Elementen
+        liefert der Iterator `None` und `_bruecken_rueckwaerts` rechnet selbst, wie ohne Threads.
+        Das Ergebnis ist in beiden Faellen **bitgleich**: dieselbe Rechnung je Schicht.
+        """
+        if self.gitter.nel < THREAD_SCHWELLE or len(schichten) < 2:
+            for _ in schichten:
+                yield None
+            return
+        with ThreadPoolExecutor(max_workers=THREADS, thread_name_prefix="ueberhang") as pool:
+            offen: deque = deque()
+            ankommende = iter(schichten)
+            try:
+                for _ in range(2 * THREADS):
+                    schicht = next(ankommende, None)
+                    if schicht is None:
+                        break
+                    offen.append(pool.submit(self._brueckengewichte, schicht, feld, lauf))
+                while offen:
+                    ergebnis = offen.popleft().result()
+                    schicht = next(ankommende, None)
+                    if schicht is not None:
+                        offen.append(pool.submit(self._brueckengewichte, schicht, feld, lauf))
+                    yield ergebnis
+            finally:
+                for zukunft in offen:
+                    zukunft.cancel()
 
     def backward(self, x: np.ndarray, g: np.ndarray) -> np.ndarray:
         """Rueckwaertsableitung, Gleichung (13): von der obersten Schicht nach unten.
@@ -1354,7 +1426,11 @@ class Ueberhangfilter(Entwurfsstufe):
         nach_x_liste = [np.zeros_like(feld) for _ in ableitungen]
         lams = [np.zeros_like(feld[0]) for _ in ableitungen]
 
-        for schicht in range(self._form[0] - 1, -1, -1):
+        schichten = range(self._form[0] - 1, -1, -1)
+        voraus = self._gewichte_voraus(
+            feld, lauf, [s for s in schichten if s > self.bettschicht] if self.brueckenpaare else []
+        )
+        for schicht in schichten:
             # Feste und leere Elemente sind vorgegeben, nicht gerechnet: Ihre
             # gedruckte Dichte haengt von nichts ab, also endet der Weg hier.
             gesetzt = self._fest[schicht] | self._leer[schicht]
@@ -1391,7 +1467,7 @@ class Ueberhangfilter(Entwurfsstufe):
                 nach_gross_xi_liste = nach_traeger_liste
             else:
                 nach_gross_xi_liste = self._bruecken_rueckwaerts(
-                    schicht, feld, lauf, nach_traeger_liste, nach_x_liste
+                    schicht, feld, lauf, nach_traeger_liste, nach_x_liste, next(voraus)
                 )
 
             # Gleichung (14), zurueck auf die Stuetzelemente verteilt --

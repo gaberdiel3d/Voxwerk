@@ -101,6 +101,7 @@ def _bruecken_rueckwaerts_referenz(
     lauf: Durchlauf,
     nach_traeger_liste: Sequence[np.ndarray],
     nach_x_liste: Sequence[np.ndarray],
+    gewichte=None,  # nur damit `backward_many` sie mitgeben darf; die Referenz rechnet selbst
 ) -> list[np.ndarray]:
     """Referenz: Stand vor 03.11.2026 (`Ueberhangfilter._bruecken_rueckwaerts`).
 
