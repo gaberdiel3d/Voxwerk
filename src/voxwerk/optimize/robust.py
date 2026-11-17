@@ -486,9 +486,9 @@ class RobusteFormulierung:
         return RuntimeError(
             f"{fehler} Wahrscheinliche Ursache: Im erodierten Entwurf (Dichte über {schwelle:g}) "
             f"hängen {nicht_getragen} Knoten, an denen die Last angreift, an keinem Lager; das "
-            "System ist nicht lösbar. Die Stege sind dünner als die Mindestdicke, die das Gitter auflöst. Abhilfe: "
-            "eine kleinere Voxelkante wählen (löst die Stege auf) oder die Mindestdicke "
-            "ausschalten (dann gilt keine Mindestdicke nach b1n)."
+            "System ist nicht lösbar. Die Stege sind dünner als die Mindestdicke, die das Gitter "
+            "auflöst. Abhilfe: eine kleinere Voxelkante wählen (löst die Stege auf) oder die "
+            "Mindestdicke ausschalten (dann gilt keine Mindestdicke nach b1n)."
         )
 
     def merke_grauanteil(self, wert: float) -> None:
