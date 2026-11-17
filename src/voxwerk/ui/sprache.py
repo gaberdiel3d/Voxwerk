@@ -55,8 +55,17 @@ KATALOG: dict[str, str] = {
         "auch, während Strg gehalten wird."
     ): (
         "Click a face in the part. Ctrl+click collects several faces or holes; a click without "
-        "Ctrl (or the button again) applies it to all at once. Rotate with the right mouse "
-        "button, pan with the pressed mouse wheel."
+        "Ctrl (or the button again) applies it to all at once. Rotate with the pressed mouse "
+        "wheel, pan with the right mouse button; both also work while Ctrl is held."
+    ),
+    "bearbeiten": "edit",
+    "Bearbeiten": "Edit",
+    "geändert": "changed",
+    "Hier liegen mehrere Definitionen. Welche soll bearbeitet werden?": (
+        "Several definitions are here. Which one should be edited?"
+    ),
+    "Das hat mehr Angaben als das Fenster zeigt; die Liste öffnet sich.": (
+        "This has more settings than the window shows; the list opens."
     ),
     "Fest": "Fixed",
     "symmetrisch (beide Seiten)": "symmetric (both sides)",

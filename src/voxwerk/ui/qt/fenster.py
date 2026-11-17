@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 import shutil
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +42,7 @@ from voxwerk.config import projektdatei as pdatei
 from voxwerk.config.lesen import (
     KURZSIMULATION,
     MODELLLAGE,
+    GeschuetztAngabe,
     auswahlen_von,
     eigene_profile,
     lies_konfiguration,
@@ -75,8 +76,10 @@ from voxwerk.ressourcen import NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
 from voxwerk.strength.netzspannung import lies_netzspannung
 from voxwerk.ui import einheiten as eh
+from voxwerk.ui import lasten as lasten_modul
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
+from voxwerk.ui.bearbeiten import finde_unter_klick, zonenmass
 from voxwerk.ui.eingabe import (
     groesste_voxelgroesse_mm,
     massenbild,
@@ -107,7 +110,7 @@ from voxwerk.ui.qt.kalibrieren import Kalibrierung, zeitzeile
 from voxwerk.ui.qt.lastendialog import LastenDialog
 from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
-from voxwerk.ui.qt.markierdialog import MarkierDialog
+from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.szene import (
     zeichne,
@@ -2988,6 +2991,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         art = self._markierung
         if art == AUS:
+            self._klick_bearbeitet()
             return
         # **Auch in der Vorschau.** Markiert wird gerade dann, wenn es
         # noch keine Aufgabe gibt -- das Lager entsteht ja durch den
@@ -3170,11 +3174,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zonen = []
         for s in stellen:
             zone = None
-            if isinstance(s.fund, Zylinderfund):
-                if offset > 0.0:
-                    zone = wandung_aus_fund(self._system, s.fund, wandstaerke_mm=offset)
-            elif offset > 0.0 and isinstance(s.fund, Ebenenfund):
-                zone = zone_aus_ebene(self._system, s.fund, offset_mm=offset, seite=dialog.seite())
+            if offset > 0.0 and isinstance(s.fund, Zylinderfund | Ebenenfund):
+                zone = self._baue_zone(s.fund, offset, dialog.seite())
             zonen.append(zone)
 
         if len(stellen) == 1:
@@ -3260,6 +3261,208 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
             8000,
         )
+
+    def _baue_zone(self, fund, offset_mm: float, seite: str):
+        """Die geschützte Zone zu einer angeklickten Fläche: Wandung um eine Bohrung, sonst Quader.
+
+        Die eine Stelle, an der aus Fund, Offset und Seite eine Zone wird -- beim Anlegen
+        (`_lege_an`) und beim Bearbeiten (`_bearbeite`).
+
+        Raises:
+            ValueError: wenn unter dem Klick weder Bohrung noch ebene Fläche liegt.
+        """
+        if isinstance(fund, Zylinderfund):
+            return wandung_aus_fund(self._system, fund, wandstaerke_mm=offset_mm)
+        if isinstance(fund, Ebenenfund):
+            return zone_aus_ebene(self._system, fund, offset_mm=offset_mm, seite=seite)
+        raise ValueError(
+            "Unter dem Klick liegt weder eine Zylinderfläche noch eine ebene Fläche, aus der "
+            "sich ein Bereich ableiten ließe. Klicke auf die Wandung einer Bohrung oder auf "
+            "eine ebene Fläche."
+        )
+
+    # ----------------------------------------------------------------- #
+    # Klick auf Vorhandenes: bearbeiten (Nutzer, 16.11.2026)
+    # ----------------------------------------------------------------- #
+
+    def _klick_bearbeitet(self) -> None:
+        """Ein Klick ohne Markiermodus auf ein Lager, eine Kraft oder einen geschützten Bereich.
+
+        Es öffnet sich dasselbe Fenster wie beim Anlegen, mit den Werten von damals
+        (`ui/bearbeiten.py` sucht die Definition und liest Offset und Seite zurück). Liegen
+        mehrere übereinander, fragt ein Auswahlfenster, welche. Was das Fenster nicht kann
+        (Druck, Moment, Federlager), öffnet die Liste.
+        """
+        if self._system is None or self.konfiguration is None:
+            return
+        treffer = self._picke()
+        if treffer is None:
+            return
+        ort, normale = (np.asarray(x, dtype=float) for x in treffer)
+        if self._neue:
+            # Vorgemerktes zuerst in die Konfiguration (wie vor der Liste): Sonst fände die
+            # Suche nicht, was gerade erst angeklickt wurde.
+            self.konfiguration = self.aktuelle_konfiguration()
+            self._neue.clear()
+            self._lage_menue_auffrischen()
+        gefunden = finde_unter_klick(
+            self._system, self.konfiguration, ort, normale, self._voxel.value() / SCHIEBER_JE_MM
+        )
+        if not gefunden:
+            return
+        wahl = gefunden[0]
+        if len(gefunden) > 1:
+            namen = {
+                "lager": "Lager",
+                "feder": "Federlager",
+                "kraft": "Kraft",
+                "geschuetzt": "Geschützter Bereich",
+            }
+            zeilen = [f"{uebersetze(namen[t.art])}: {t.name}" for t in gefunden]
+            text, ok = QtWidgets.QInputDialog.getItem(
+                self,
+                uebersetze("Bearbeiten"),
+                uebersetze("Hier liegen mehrere Definitionen. Welche soll bearbeitet werden?"),
+                zeilen,
+                0,
+                False,
+            )
+            if not ok or text not in zeilen:
+                return
+            wahl = gefunden[zeilen.index(text)]
+        try:
+            self._bearbeite(wahl, ort, normale)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Bearbeiten"), str(fehler))
+
+    def _bearbeite(self, wahl, ort, normale) -> None:
+        """Das Fenster zu einer gefundenen Definition: vorbelegen, fragen, in die Liste zurück.
+
+        **Geändert wird über die Liste** (`ui/lasten.py`), nicht an den Angaben vorbei: Was das
+        Fenster nicht zeigt (Lastfall, Verteilung, gesperrte Richtungen), bleibt, und die Prüfung
+        beim Übernehmen gilt auch hier. Eine Zone wird nur neu gebaut, wenn sich Offset oder Seite
+        ändern; sonst bleibt sie, wie sie war.
+        """
+        zeilen = lasten_modul.zeilen_aus(self.konfiguration)
+        zeile = next((z for z in zeilen if z.art == wahl.art and z.name == wahl.name), None)
+        if zeile is None:
+            return
+        einfach = wahl.art in ("lager", "geschuetzt") or (
+            wahl.art == "kraft"
+            and not zeile.druck_MPa
+            and not zeile.torsion_Nmm
+            and bool(np.any(zeile.kraft_N))
+        )
+        if not einfach:
+            self.statusBar().showMessage(
+                uebersetze("Das hat mehr Angaben als das Fenster zeigt; die Liste öffnet sich."),
+                6000,
+            )
+            self._lasten_bearbeiten()
+            return
+
+        zonen = [z for z in zeilen if z.art == "geschuetzt" and z.name in wahl.zonen]
+        eigene = [zeile] if wahl.art == "geschuetzt" else zonen
+        anzahl = 1 if wahl.art == "geschuetzt" else len(auswahlen_von(zeile.quelle))
+        fund = self._flaechenfund(ort) if anzahl == 1 else None
+
+        offset, seite, aenderbar = 0.0, "beidseitig", True
+        if len(eigene) == 1:
+            mass = zonenmass(self._system, eigene[0].quelle.auswahl, ort, normale)
+            if mass is None:
+                aenderbar = False
+                offset = lasten_modul.offset_von(eigene[0].quelle.auswahl) or 0.0
+            else:
+                offset, seite = mass
+        elif len(eigene) > 1:
+            aenderbar = False
+            mass = zonenmass(self._system, eigene[0].quelle.auswahl, ort, normale)
+            offset = 0.0 if mass is None else mass[0]
+        betrag = richtung = None
+        if wahl.art == "kraft":
+            kraft = np.asarray(zeile.kraft_N, dtype=float)
+            betrag = float(np.linalg.norm(kraft))
+            richtung = tuple(float(x) for x in kraft / betrag)
+        vor = Vorbelegung(
+            betrag_N=betrag,
+            richtung=richtung,
+            offset_mm=offset,
+            seite=seite,
+            offset_aenderbar=aenderbar,
+        )
+        dialog = MarkierDialog(
+            wahl.art, zeile.name, fund, self, self._einheiten, anzahl=anzahl, vorbelegung=vor
+        )
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+
+        name = dialog.name()
+        neu = {id(zeile): replace(zeile, name=name)}
+        if wahl.art == "kraft":
+            neu[id(zeile)] = replace(
+                neu[id(zeile)], kraft_N=dialog.betrag_N() * np.asarray(dialog.richtung(), float)
+            )
+
+        def umbenannt(alt: str) -> str:
+            return name + alt[len(wahl.name) :]
+
+        zusatz: list = []
+        if aenderbar:
+            neuer_offset, neue_seite = dialog.offset_mm(), dialog.seite()
+            geaendert = not math.isclose(neuer_offset, offset, abs_tol=1e-9) or (
+                isinstance(fund, Ebenenfund) and neue_seite != seite
+            )
+            if wahl.art == "geschuetzt":
+                if geaendert:
+                    auswahl = self._baue_zone(fund, neuer_offset, neue_seite)
+                    neu[id(zeile)] = replace(
+                        neu[id(zeile)],
+                        quelle=GeschuetztAngabe(name, auswahl),
+                        offset_mm=lasten_modul.offset_von(auswahl),
+                    )
+            elif not eigene and neuer_offset > 0.0:
+                auswahl = self._baue_zone(fund, neuer_offset, neue_seite)
+                zusatz.append(
+                    lasten_modul.Zeile(
+                        art="geschuetzt",
+                        name=f"{name}_zone",
+                        beschreibung="",
+                        quelle=GeschuetztAngabe(f"{name}_zone", auswahl),
+                    )
+                )
+            elif eigene and neuer_offset <= 0.0:
+                for z in eigene:
+                    neu[id(z)] = None
+            elif eigene and geaendert:
+                auswahl = self._baue_zone(fund, neuer_offset, neue_seite)
+                z = eigene[0]
+                neu[id(z)] = replace(
+                    z,
+                    name=umbenannt(z.name),
+                    quelle=GeschuetztAngabe(umbenannt(z.name), auswahl),
+                    offset_mm=lasten_modul.offset_von(auswahl),
+                )
+        if wahl.art != "geschuetzt":
+            for z in eigene:
+                if id(z) not in neu:
+                    neu[id(z)] = replace(z, name=umbenannt(z.name))
+
+        neue_zeilen = [neu.get(id(z), z) for z in zeilen]
+        neue_zeilen = [z for z in neue_zeilen if z is not None] + zusatz
+        try:
+            ergebnis = lasten_modul.uebernimm(self.konfiguration, neue_zeilen)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, uebersetze("Bearbeiten"), str(fehler))
+            return
+        self.konfiguration = ergebnis
+        self._veraltet = True
+        self._aenderung()
+        self._zeige_markierungen()
+        self.ansicht.render()
+        self.statusBar().showMessage(
+            f"'{name}' {uebersetze('geändert')}. {uebersetze(UEBERNEHMEN_RECHNET)}", 8000
+        )
+        self._protokolliere(f"Bearbeitet: {wahl.art} '{name}'.")
 
     def _lasten_bearbeiten(self) -> None:
         """Die Liste aller Lager und Kräfte öffnen.

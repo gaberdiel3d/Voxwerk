@@ -10473,6 +10473,25 @@ vernetzen mit festen Randpunkten, oder der Boolean im Dichtefeld), beides größ
   gespeicherten Einstellungen des Nutzers (Registry `maus/…`) umgestellt. Strg und Umschalt ändern die Belegung nicht, damit man beim Sammeln drehen kann. Beim Loslassen von Strg
   mitten in einer Kamerabewegung wartet das Definitionsfenster auf deren Ende.
 - **Nicht gemessen:** Alles Fensterverhalten ist mit simulierten Klicks und Tasten (offscreen) geprüft, nicht mit Maus und Tastatur; Strg+Klick und Strg-Loslassen sind am echten Gerät noch zu bestätigen.
-- **Offen** (Roadmap 7): (1) Klick auf eine vorhandene Definition öffnet den Dialog zum Bearbeiten; (2) Klick wählt die angeklickte, zusammenhängende Fläche statt der unendlichen Ebene
-  (neue Auswahlart `flaeche`, Konzeptänderung nach Freigabe).
+- **Offen** (Roadmap 7): (2) Klick wählt die angeklickte, zusammenhängende Fläche statt der unendlichen Ebene
+  (neue Auswahlart `flaeche`, Konzeptänderung nach Freigabe -- vom Nutzer noch nicht beantwortet).
 - Tests: 4481 bestanden, 1 übersprungen; `ruff check` und `ruff format --check` sauber.
+
+## Klick auf Vorhandenes bearbeitet (17.11.2026)
+
+Nutzerwunsch vom 16.11.2026, gebaut aus der Ferne (der Nutzer war nicht am PC; nur offscreen geprüft).
+
+- **Ablauf:** Ist kein Markiermodus an, sucht ein Klick im Bild Lager, Federlager, Kräfte und geschützte Bereiche, die der Punkt trifft
+  (`ui/bearbeiten.py: finde_unter_klick`, qt-frei). Ein Treffer öffnet **denselben `MarkierDialog`** wie beim Anlegen, vorbelegt (`Vorbelegung`: Betrag, Richtung, Offset, Seite);
+  mehrere Treffer fragen zuerst, welcher gemeint ist. Federlager, Druck, Moment und Torsion öffnen statt dessen die Liste (das Fenster kennt deren Angaben nicht).
+- **Offset und Seite werden zurückgelesen** (`zonenmass`): gespeichert ist nur der Quader bzw. Hohlzylinder; symmetrisch = Mitte auf der Fläche (Dicke = 2 x Offset),
+  einseitig = Mitte eine halbe Dicke daneben (`ins Bauteil` oder `nach außen`). **Das ist eine Annahme aus der Geometrie**, getestet an Quadern, die `zone_aus_ebene` baut, nicht an Dateien von Hand.
+- **Zonen gehören zum Lager über den Namen** (`name_zone`, `name_zone1`, ...). Umbenennen nimmt sie mit. Wer den Namen einer Zone von Hand ändert, löst die Zuordnung.
+- **Zone nur neu gebaut, wenn Offset oder Seite sich ändern**; sonst bleibt sie genau, wie sie war. Offset 0 nimmt sie weg, ein Offset bei einem Lager ohne Zone legt sie an.
+  Bei **mehreren Zonen** (mehrere Stellen) ist der Offset im Fenster gesperrt (sonst müsste jede Stelle einzeln neu geklickt werden): dort ändert die Liste ihn.
+- Änderungen laufen über `ui/lasten.py` (`zeilen_aus`/`uebernimm`): Lastfall, Verteilung und gesperrte Richtungen bleiben, die Prüfung (doppelte Namen usw.) gilt auch hier.
+  `_baue_zone` ist jetzt die **eine** Stelle, an der aus Fund, Offset und Seite eine Zone wird (vorher inline in `_lege_an`).
+- **Grenze:** Die Suche nutzt dieselbe Auswahl wie die Rechnung: Eine Ebene reicht unendlich weit (siehe Punkt 2 oben); ein Klick auf einer gekrümmten Fläche kann daher mehrere Ebenen-Lager treffen.
+- **Nicht gemessen:** Klickverhalten mit echter Maus; Treffsicherheit an gekrümmten oder schrägen Flächen.
+- Tests: `test_bearbeiten_unter_klick.py` (18), `test_ui_bearbeiten.py` (29).
+

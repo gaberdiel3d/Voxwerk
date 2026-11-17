@@ -147,6 +147,9 @@ linke Taste markiert nur (die Belegung ist in den Einstellungen änderbar).
 Mit **Strg+Klick** lassen sich mehrere Flächen oder Bohrungen sammeln, dabei
 bleibt die Ansicht bedienbar; **Strg loslassen** öffnet das Fenster, das die
 Definition (Lager, Kraft, Offset) auf alle gesammelten Stellen legt.
+**Ein Klick auf ein vorhandenes Lager, eine Kraft oder einen geschützten Bereich**
+(wenn kein Markiermodus an ist) öffnet dasselbe Fenster zum Ändern, mit den
+gespeicherten Werten.
 
 **Die Werkstoffprofile bringt das Programm mit.** Eigene gehören nach
 `%APPDATA%\strukturoptimierer\materials` (unter Linux und macOS

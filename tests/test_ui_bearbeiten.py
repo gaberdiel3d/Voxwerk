@@ -1,0 +1,470 @@
+"""Klick auf eine vorhandene Definition öffnet das Fenster wie beim Anlegen (Nutzer, 16.11.2026).
+
+Ist kein Markiermodus an, bearbeitet ein Klick auf ein Lager, eine Kraft oder einen geschützten
+Bereich diese Definition: Das Fenster zeigt, was beim Anlegen eingestellt wurde (Name, Betrag,
+Richtung, Offset, Seite); die Änderung gilt danach in der Konfiguration. Was das Fenster nicht
+kann (Druck, Moment, Federlager), geht in die Liste.
+
+Die Treffersuche steht in `test_bearbeiten_unter_klick.py`. Offscreen-Qt wie
+`test_ui_strg_auswahl.py`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import trimesh
+
+qt = pytest.importorskip("PySide6.QtWidgets", reason="PySide6 ist nicht installiert")
+
+
+@pytest.fixture(scope="module")
+def anwendung():
+    yield qt.QApplication.instance() or qt.QApplication([])
+
+
+@pytest.fixture
+def fenster(anwendung):
+    from voxwerk.ui.qt.fenster import Hauptfenster
+
+    f = Hauptfenster()
+    yield f
+    f.close()
+
+
+@pytest.fixture
+def mit_bauteil(fenster, tmp_path: Path, monkeypatch):
+    netz = trimesh.creation.box(extents=(60.0, 20.0, 10.0))
+    netz.apply_translation([30.0, 10.0, 5.0])
+    pfad = tmp_path / "bauteil.stl"
+    netz.export(pfad)
+    monkeypatch.setattr(
+        qt.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(pfad), ""))
+    )
+    monkeypatch.setattr(qt.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("mm", True)))
+    fenster._neu_aus_modell()
+    return fenster
+
+
+OBEN = (np.array([30.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0]))
+RECHTS = (np.array([60.0, 10.0, 5.0]), np.array([1.0, 0.0, 0.0]))
+LINKS = (np.array([0.0, 10.0, 5.0]), np.array([-1.0, 0.0, 0.0]))
+UNTEN = (np.array([30.0, 10.0, 0.0]), np.array([0.0, 0.0, -1.0]))
+
+
+class _Neu:
+    """Ersetzt `MarkierDialog` beim **Anlegen**: nimmt an, Werte einstellbar."""
+
+    name_ = "last"
+    offset = 0.0
+
+    def __init__(self, art, vorschlag, fund=None, eltern=None, einheiten=None, anzahl=1, **_):
+        self._art = art
+
+    def exec(self):
+        return qt.QDialog.DialogCode.Accepted
+
+    def name(self):
+        return _Neu.name_
+
+    def betrag_N(self):
+        return 100.0 if self._art == "kraft" else None
+
+    def richtung(self):
+        return np.array([0.0, 0.0, -1.0]) if self._art == "kraft" else None
+
+    def offset_mm(self):
+        return _Neu.offset
+
+    def seite(self):
+        return "beidseitig"
+
+    def unterart(self):
+        return self._art
+
+
+class _Bearbeiten:
+    """Ersetzt `MarkierDialog` beim **Bearbeiten**: merkt sich, womit er aufging."""
+
+    gesehen: list[dict] = []
+    antwort: dict = {}
+    abbrechen = False
+
+    def __init__(
+        self, art, vorschlag, fund=None, eltern=None, einheiten=None, anzahl=1, vorbelegung=None
+    ):
+        _Bearbeiten.gesehen.append(
+            {"art": art, "name": vorschlag, "fund": fund, "vorbelegung": vorbelegung}
+        )
+        self._vor = vorbelegung
+        self._vorschlag = vorschlag
+
+    def exec(self):
+        if _Bearbeiten.abbrechen:
+            return qt.QDialog.DialogCode.Rejected
+        return qt.QDialog.DialogCode.Accepted
+
+    def name(self):
+        return _Bearbeiten.antwort.get("name", self._vorschlag)
+
+    def betrag_N(self):
+        return _Bearbeiten.antwort.get("betrag", self._vor.betrag_N)
+
+    def richtung(self):
+        return np.asarray(_Bearbeiten.antwort.get("richtung", self._vor.richtung), float)
+
+    def offset_mm(self):
+        return _Bearbeiten.antwort.get("offset", self._vor.offset_mm)
+
+    def seite(self):
+        return _Bearbeiten.antwort.get("seite", self._vor.seite)
+
+    def unterart(self):
+        return self._vor and "bearbeiten"
+
+
+@pytest.fixture(autouse=True)
+def _dialoge(monkeypatch):
+    import voxwerk.ui.qt.fenster as modul
+
+    _Neu.name_, _Neu.offset = "last", 0.0
+    _Bearbeiten.gesehen, _Bearbeiten.antwort, _Bearbeiten.abbrechen = [], {}, False
+    monkeypatch.setattr(
+        modul,
+        "MarkierDialog",
+        lambda *a, **k: (_Bearbeiten if k.get("vorbelegung") is not None else _Neu)(*a, **k),
+    )
+
+
+def _klicke(fenster, monkeypatch, treffer, *, strg: bool = False) -> None:
+    monkeypatch.setattr(type(fenster), "_picke", lambda _s: treffer)
+    monkeypatch.setattr(type(fenster), "_strg_gedrueckt", lambda _s: strg)
+    fenster._angeklickt()
+
+
+def _lege_an(fenster, monkeypatch, modus: str, klick, *, offset: float = 0.0, name="last"):
+    """Legt eine Definition wie der Nutzer an und übernimmt sie in die Konfiguration."""
+    _Neu.name_, _Neu.offset = name, offset
+    getattr(fenster, f"_markiermodus_{modus}")()
+    _klicke(fenster, monkeypatch, klick)
+    getattr(fenster, f"_markiermodus_{modus}")()  # Modus wieder aus
+    assert fenster._markierung == "aus"
+    fenster.konfiguration = fenster.aktuelle_konfiguration()
+    fenster._neue.clear()
+
+
+class TestKlickOeffnetDasFenster:
+    def test_klick_auf_eine_kraft_oeffnet_das_fenster_mit_den_gespeicherten_werten(
+        self, mit_bauteil, monkeypatch
+    ):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        _klicke(f, monkeypatch, OBEN)
+        (gesehen,) = _Bearbeiten.gesehen
+        v = gesehen["vorbelegung"]
+        assert gesehen["art"] == "kraft" and gesehen["name"] == "last"
+        assert v.betrag_N == pytest.approx(100.0)
+        assert np.allclose(v.richtung, [0.0, 0.0, -1.0])
+        assert v.offset_mm == pytest.approx(2.0) and v.seite == "beidseitig"
+        assert v.offset_aenderbar
+
+    def test_ein_klick_auf_nichts_oeffnet_nichts(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        _klicke(f, monkeypatch, UNTEN)
+        assert _Bearbeiten.gesehen == []
+
+    def test_ein_klick_im_markiermodus_bearbeitet_nichts(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        f._markiermodus_lager()
+        _klicke(f, monkeypatch, OBEN)
+        assert _Bearbeiten.gesehen == []
+        assert len(f.aktuelle_konfiguration().lager) == 1  # er hat angelegt
+
+    def test_noch_nicht_uebernommene_markierungen_sind_bearbeitbar(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _Neu.name_ = "frisch"
+        f._markiermodus_lager()
+        _klicke(f, monkeypatch, OBEN)
+        f._markiermodus_lager()
+        assert f._neue  # noch nicht in der Konfiguration
+        _klicke(f, monkeypatch, OBEN)
+        assert _Bearbeiten.gesehen and _Bearbeiten.gesehen[0]["name"] == "frisch"
+
+    def test_ohne_bauteil_passiert_nichts(self, fenster, monkeypatch):
+        _klicke(fenster, monkeypatch, OBEN)
+        assert _Bearbeiten.gesehen == []
+
+
+class TestAendern:
+    def test_betrag_und_richtung_werden_uebernommen(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN)
+        _Bearbeiten.antwort = {"betrag": 250.0, "richtung": [1.0, 0.0, 0.0]}
+        _klicke(f, monkeypatch, OBEN)
+        (kraft,) = f.konfiguration.kraefte
+        assert np.allclose(kraft.kraft_N, [250.0, 0.0, 0.0])
+        assert kraft.lastfall == 1 and len(kraft.auswahlen) == 1
+        assert f._veraltet
+
+    def test_umbenennen_nimmt_die_zone_mit(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        assert [z.name for z in f.konfiguration.geschuetzt] == ["last_zone"]
+        _Bearbeiten.antwort = {"name": "druckplatte"}
+        _klicke(f, monkeypatch, OBEN)
+        assert [k.name for k in f.konfiguration.kraefte] == ["druckplatte"]
+        assert [z.name for z in f.konfiguration.geschuetzt] == ["druckplatte_zone"]
+
+    def test_ein_neuer_offset_baut_die_zone_neu(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        _Bearbeiten.antwort = {"offset": 3.0}
+        _klicke(f, monkeypatch, OBEN)
+        (zone,) = f.konfiguration.geschuetzt
+        assert zone.auswahl.werte["kanten_mm"][2] == pytest.approx(6.0)  # symmetrisch: 2 x Offset
+
+    def test_eine_andere_seite_verschiebt_die_zone(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        _Bearbeiten.antwort = {"seite": "ins Bauteil"}
+        _klicke(f, monkeypatch, OBEN)
+        (zone,) = f.konfiguration.geschuetzt
+        assert zone.auswahl.werte["kanten_mm"][2] == pytest.approx(2.0)
+        assert zone.auswahl.werte["mittelpunkt_mm"][2] == pytest.approx(9.0)
+
+    def test_ohne_aenderung_bleibt_die_zone_genau_wie_sie_war(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        vorher = f.konfiguration.geschuetzt[0]
+        _klicke(f, monkeypatch, OBEN)
+        assert f.konfiguration.geschuetzt[0] == vorher or (
+            f.konfiguration.geschuetzt[0].auswahl is vorher.auswahl
+        )
+
+    def test_offset_null_nimmt_die_zone_weg(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "lager", OBEN, offset=2.0)
+        _Bearbeiten.antwort = {"offset": 0.0}
+        _klicke(f, monkeypatch, OBEN)
+        assert f.konfiguration.geschuetzt == ()
+        assert len(f.konfiguration.lager) == 1
+
+    def test_ein_offset_bei_einem_lager_ohne_zone_legt_sie_an(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "lager", OBEN)
+        assert f.konfiguration.geschuetzt == ()
+        _Bearbeiten.antwort = {"offset": 1.5}
+        _klicke(f, monkeypatch, OBEN)
+        (zone,) = f.konfiguration.geschuetzt
+        assert zone.name == "last_zone"
+        assert zone.auswahl.werte["kanten_mm"][2] == pytest.approx(3.0)
+
+    def test_abbrechen_aendert_nichts(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, offset=2.0)
+        vorher, veraltet = f.konfiguration, f._veraltet
+        _Bearbeiten.antwort = {"betrag": 999.0, "name": "anders"}
+        _Bearbeiten.abbrechen = True
+        _klicke(f, monkeypatch, OBEN)
+        assert f.konfiguration is vorher and f._veraltet == veraltet
+
+    def test_ein_doppelter_name_wird_gemeldet_und_nichts_geaendert(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "kraft", OBEN, name="eins")
+        _lege_an(f, monkeypatch, "kraft", RECHTS, name="zwei")
+        meldungen: list[str] = []
+        monkeypatch.setattr(
+            qt.QMessageBox,
+            "warning",
+            staticmethod(lambda _e, _t, text, *a, **k: meldungen.append(text)),
+        )
+        vorher = f.konfiguration
+        _Bearbeiten.antwort = {"name": "zwei"}
+        _klicke(f, monkeypatch, OBEN)
+        assert meldungen and f.konfiguration == vorher
+
+    def test_ein_geschuetzter_bereich_ohne_lager_wird_bearbeitet(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "geschuetzt", OBEN, offset=2.0, name="rand")
+        _Bearbeiten.antwort = {"offset": 4.0}
+        _klicke(f, monkeypatch, OBEN)
+        (zone,) = f.konfiguration.geschuetzt
+        assert zone.name == "rand"
+        assert zone.auswahl.werte["kanten_mm"][2] == pytest.approx(8.0)
+        assert _Bearbeiten.gesehen[0]["art"] == "geschuetzt"
+
+
+class TestMehrereStellen:
+    def _zwei(self, f, monkeypatch):
+        _Neu.name_, _Neu.offset = "paar", 1.5
+        f._markiermodus_kraft()
+        _klicke(f, monkeypatch, OBEN, strg=True)
+        _klicke(f, monkeypatch, RECHTS)
+        f._markiermodus_kraft()
+        f.konfiguration = f.aktuelle_konfiguration()
+        f._neue.clear()
+
+    def test_der_offset_ist_bei_mehreren_zonen_nicht_im_fenster_aenderbar(
+        self, mit_bauteil, monkeypatch
+    ):
+        f = mit_bauteil
+        self._zwei(f, monkeypatch)
+        assert [z.name for z in f.konfiguration.geschuetzt] == ["paar_zone1", "paar_zone2"]
+        _klicke(f, monkeypatch, OBEN)
+        assert not _Bearbeiten.gesehen[0]["vorbelegung"].offset_aenderbar
+
+    def test_umbenennen_nimmt_alle_zonen_mit(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        self._zwei(f, monkeypatch)
+        _Bearbeiten.antwort = {"name": "beide"}
+        _klicke(f, monkeypatch, RECHTS)
+        assert [z.name for z in f.konfiguration.geschuetzt] == ["beide_zone1", "beide_zone2"]
+        (kraft,) = f.konfiguration.kraefte
+        assert kraft.name == "beide" and len(kraft.auswahlen) == 2
+
+    def test_die_gesamtkraft_bleibt_auf_beide_verteilt(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        self._zwei(f, monkeypatch)
+        _Bearbeiten.antwort = {"betrag": 40.0, "richtung": [0.0, 0.0, -1.0]}
+        _klicke(f, monkeypatch, OBEN)
+        (kraft,) = f.konfiguration.kraefte
+        assert np.allclose(kraft.kraft_N, [0.0, 0.0, -40.0]) and len(kraft.auswahlen) == 2
+
+
+class TestMehrereTreffer:
+    def test_bei_zwei_definitionen_wird_gefragt_welche(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "lager", OBEN, name="fest")
+        _lege_an(f, monkeypatch, "kraft", OBEN, name="last")
+        fragen: list[list[str]] = []
+
+        def waehle(_eltern, _titel, _text, eintraege, *a, **k):
+            fragen.append(list(eintraege))
+            return eintraege[1], True
+
+        monkeypatch.setattr(qt.QInputDialog, "getItem", staticmethod(waehle))
+        _klicke(f, monkeypatch, OBEN)
+        assert len(fragen[0]) == 2
+        assert _Bearbeiten.gesehen[0]["art"] == "kraft"  # der zweite Eintrag
+
+    def test_ein_abgebrochene_wahl_oeffnet_nichts(self, mit_bauteil, monkeypatch):
+        f = mit_bauteil
+        _lege_an(f, monkeypatch, "lager", OBEN, name="fest")
+        _lege_an(f, monkeypatch, "kraft", OBEN, name="last")
+        monkeypatch.setattr(qt.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("", False)))
+        _klicke(f, monkeypatch, OBEN)
+        assert _Bearbeiten.gesehen == []
+
+
+class TestWasInDieListeGeht:
+    @pytest.mark.parametrize("last", ["druck", "moment", "feder"])
+    def test_druck_moment_und_feder_oeffnen_die_liste(self, mit_bauteil, monkeypatch, last):
+        from dataclasses import replace
+
+        f = mit_bauteil
+        if last == "feder":
+            _lege_an(f, monkeypatch, "lager", OBEN, name="fe")
+            lager = f.konfiguration.lager[0]
+            from voxwerk.config.lesen import FederAngabe
+
+            feder = FederAngabe(
+                name="fe", auswahl=lager.auswahl, steifigkeit_N_mm=np.array([0.0, 0.0, 5.0])
+            )
+            f.konfiguration = replace(f.konfiguration, lager=(), federn=(feder,))
+        else:
+            _lege_an(f, monkeypatch, "kraft", OBEN)
+            kraft = f.konfiguration.kraefte[0]
+            kraft = replace(
+                kraft,
+                kraft_N=np.zeros(3),
+                druck_MPa=2.0 if last == "druck" else None,
+                moment_Nmm=np.array([0.0, 50.0, 0.0]) if last == "moment" else np.zeros(3),
+            )
+            f.konfiguration = replace(f.konfiguration, kraefte=(kraft,))
+        geoeffnet: list[bool] = []
+        monkeypatch.setattr(type(f), "_lasten_bearbeiten", lambda _s: geoeffnet.append(True))
+        _klicke(f, monkeypatch, OBEN)
+        assert geoeffnet == [True] and _Bearbeiten.gesehen == []
+
+
+class TestDerEchteDialog:
+    @staticmethod
+    def _vor(**kw):
+        from voxwerk.ui.qt.markierdialog import Vorbelegung
+
+        werte = {
+            "betrag_N": 120.0,
+            "richtung": (0.0, 0.0, -1.0),
+            "offset_mm": 2.0,
+            "seite": "beidseitig",
+        }
+        werte.update(kw)
+        return Vorbelegung(**werte)
+
+    @staticmethod
+    def _ebenenfund():
+        from voxwerk.ui.flaechen import Ebenenfund
+
+        return Ebenenfund(
+            normale=np.array([0.0, 0.0, 1.0]),
+            achse1=np.array([1.0, 0.0, 0.0]),
+            achse2=np.array([0.0, 1.0, 0.0]),
+            mittelpunkt_mm=np.array([30.0, 10.0, 10.0]),
+            halbe_kanten_mm=np.array([30.0, 10.0]),
+            abweichung_mm=0.0,
+            dreiecke=2,
+        )
+
+    def test_die_felder_zeigen_die_gespeicherten_werte(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog("kraft", "last", self._ebenenfund(), vorbelegung=self._vor(offset_mm=2.5))
+        assert d.name() == "last"
+        assert d.betrag_N() == pytest.approx(120.0)
+        assert np.allclose(d.richtung(), [0.0, 0.0, -1.0])
+        assert d.offset_mm() == pytest.approx(2.5)
+        assert d.seite() == "beidseitig" and d.unterart() == "kraft"
+
+    def test_beim_bearbeiten_gibt_es_keine_wahl_der_art(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog("kraft", "last", self._ebenenfund(), vorbelegung=self._vor())
+        assert d._unterart is None
+
+    def test_eine_einseitige_zone_zeigt_die_richtung(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog(
+            "lager", "fest", self._ebenenfund(), vorbelegung=self._vor(seite="nach außen")
+        )
+        assert d.seite() == "nach außen" and not d._symmetrisch.isChecked()
+        d._richtung_knopf.click()
+        assert d.seite() == "ins Bauteil"
+
+    def test_nicht_aenderbarer_offset_ist_gesperrt(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog("kraft", "last", None, vorbelegung=self._vor(offset_aenderbar=False))
+        assert not d._offset.isEnabled()
+
+    def test_das_fenster_sagt_dass_es_bearbeitet(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog("kraft", "last", None, vorbelegung=self._vor())
+        assert "bearbeit" in d.windowTitle().lower()
+
+    def test_ein_geschuetzter_bereich_braucht_weiter_einen_offset(self, anwendung):
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        d = MarkierDialog(
+            "geschuetzt",
+            "rand",
+            self._ebenenfund(),
+            vorbelegung=self._vor(betrag_N=None, richtung=None),
+        )
+        assert d.betrag_N() is None and d.richtung() is None
+        assert d.offset_mm() == pytest.approx(2.0)

@@ -18,6 +18,8 @@ daraus wird, steht in `ui/klick.py`.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from PySide6 import QtWidgets
 
 from voxwerk.ui import einheiten as eh
@@ -97,6 +99,27 @@ def _vorschlagsrichtung(fund):
     return tuple(-n / laenge)
 
 
+@dataclass(frozen=True)
+class Vorbelegung:
+    """Was beim **Bearbeiten** schon feststeht: die gespeicherten Werte einer Definition.
+
+    Mit einer Vorbelegung geht derselbe Dialog auf wie beim Anlegen (Nutzer, 16.11.2026), nur mit
+    den Werten von damals und ohne die Wahl der Art (eine Kraft bleibt eine Kraft; Druck, Moment
+    und Federlager bearbeitet die Liste).
+    """
+
+    betrag_N: float | None
+    """Betrag einer Kraft in N; `None` bei Lager und geschütztem Bereich."""
+    richtung: tuple[float, float, float] | None
+    """Richtung einer Kraft (CAD); `None` bei Lager und geschütztem Bereich."""
+    offset_mm: float
+    """Offset der zugehörigen Zone; 0 heißt: keine Zone."""
+    seite: str = "beidseitig"
+    """Einer der Werte aus `SEITEN`; gilt nur bei einer ebenen Fläche."""
+    offset_aenderbar: bool = True
+    """`False`, wenn der Offset hier nicht änderbar ist (mehrere Zonen, unbekannte Form)."""
+
+
 class MarkierDialog(QtWidgets.QDialog):
     """Name, Betrag, Offset und Seite einer Markierung."""
 
@@ -108,13 +131,16 @@ class MarkierDialog(QtWidgets.QDialog):
         eltern=None,
         einheiten: eh.Einheitenwahl = eh.METRISCH,
         anzahl: int = 1,
+        vorbelegung: Vorbelegung | None = None,
     ) -> None:
         super().__init__(eltern)
         self.art = art
         self._einheiten = einheiten
         self.fund = fund
         self.anzahl = anzahl
-        self.setWindowTitle(uebersetze(art.capitalize()))
+        self._vor = vorbelegung
+        titel = uebersetze(art.capitalize())
+        self.setWindowTitle(f"{titel} {uebersetze('bearbeiten')}" if vorbelegung else titel)
 
         anordnung = QtWidgets.QVBoxLayout(self)
         # Bei mehreren Stellen gilt die Definition für alle; die Beschreibung einer einzelnen
@@ -137,7 +163,7 @@ class MarkierDialog(QtWidgets.QDialog):
         # „Mehrfach“; ohne ihn bleiben sie als Art hier erreichbar. Die Zahlen dazu fragt der
         # Aufrufer ab (wie bisher).
         self._unterart: QtWidgets.QComboBox | None = None
-        arten = UNTERARTEN.get(art)
+        arten = None if vorbelegung is not None else UNTERARTEN.get(art)
         if arten is not None:
             self._unterart = QtWidgets.QComboBox()
             for anzeige, schluessel in arten:
@@ -149,7 +175,11 @@ class MarkierDialog(QtWidgets.QDialog):
             self._betrag = EinheitenFeld(
                 "kraft", einheiten.einheit("kraft"), KRAFT_AUFLOESUNG_N, -1e9, 1e9
             )
-            self._betrag.setze_intern(BETRAG_VORSCHLAG_N)
+            self._betrag.setze_intern(
+                BETRAG_VORSCHLAG_N
+                if vorbelegung is None or vorbelegung.betrag_N is None
+                else vorbelegung.betrag_N
+            )
             self._betrag.setToolTip(uebersetze("positiv drückt in das Bauteil hinein"))
             maske.addRow(uebersetze("Betrag"), self._betrag)
 
@@ -164,7 +194,12 @@ class MarkierDialog(QtWidgets.QDialog):
             zeile = QtWidgets.QWidget()
             nebeneinander = QtWidgets.QHBoxLayout(zeile)
             nebeneinander.setContentsMargins(0, 0, 0, 0)
-            for achse, wert in zip("xyz", _vorschlagsrichtung(fund), strict=True):
+            start = (
+                _vorschlagsrichtung(fund)
+                if vorbelegung is None or vorbelegung.richtung is None
+                else vorbelegung.richtung
+            )
+            for achse, wert in zip("xyz", start, strict=True):
                 feld = QtWidgets.QDoubleSpinBox()
                 feld.setDecimals(3)
                 feld.setRange(-1.0, 1.0)
@@ -192,7 +227,11 @@ class MarkierDialog(QtWidgets.QDialog):
             0.0 if art != "geschuetzt" else 0.01,
             1e4,
         )
-        self._offset.setze_intern(WANDSTAERKE_VORSCHLAG_MM if art == "geschuetzt" else 0.0)
+        if vorbelegung is not None:
+            self._offset.setze_intern(vorbelegung.offset_mm)
+            self._offset.setEnabled(vorbelegung.offset_aenderbar)
+        else:
+            self._offset.setze_intern(WANDSTAERKE_VORSCHLAG_MM if art == "geschuetzt" else 0.0)
         self._offset.setToolTip(
             uebersetze(
                 "Wie weit die geschützte Zone über die Fläche hinausreicht. "
@@ -212,7 +251,11 @@ class MarkierDialog(QtWidgets.QDialog):
         self._nach_innen = True
         if isinstance(fund, Ebenenfund):
             self._symmetrisch = QtWidgets.QCheckBox(uebersetze("symmetrisch (beide Seiten)"))
-            self._symmetrisch.setChecked(True)
+            if vorbelegung is not None and vorbelegung.seite != SEITEN[0]:
+                self._symmetrisch.setChecked(False)
+                self._nach_innen = vorbelegung.seite == SEITEN[1]
+            else:
+                self._symmetrisch.setChecked(True)
             self._richtung_knopf = QtWidgets.QPushButton()
             self._richtung_knopf.setToolTip(
                 uebersetze("Kehrt die Richtung um: ins Bauteil oder nach außen.")
