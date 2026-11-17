@@ -405,3 +405,7 @@ Triebfeder, T13 bis T15, S13, S14, R1 bis R5, die weiteren Quellen (Bericht 07),
 **Ausstehend:** nichts aus der Recherche. Das Ergebnis zu TOP3D_XL ist eingetragen (Abschnitt 4 Punkt 9, S4, S6,
 S15 bis S19, T16), die Endzahlen von T1 ebenfalls. Neuer Block nach der Messung: MMA ist mit 2,4 s je Iteration jetzt
 20 % (T4).
+
+## 11. Endstand vom 18.11.2026
+
+Ganzer 1-mm-Lauf (`test1_kragarm`, 150 Iterationen, ohne Nachweis): **2.624 s → 1.644 s (−37,4 %)**, Schleife 2.577 → 1.504 s (−41,6 %), Iteration 17,0 → 9,7 s, bei **gleichem Ergebnis** (c 8,449312, 0 von 318.087 Elementen binarisiert verschieden). Beitrag der Teile: F1 bis F7 und Threads (bis `272bc11`), Numba-Brückenkern (`91ccf9c`, Schleife −26,6 %), Numba-MMA (`fd1b7d3`, MMA 2,37 → 0,43 s je Iteration). Je Iteration jetzt: Zustandslösung 5,5 s (57 %), Festigkeit 2,4 s (25 %), Kette 1,3 s, MMA 0,43 s. **Nächste Hebel:** der Löser und der Speicher (S4 leere Elemente, S5 matrixfreier Feinoperator), beide mit Konzeptänderung und deiner Freigabe.
