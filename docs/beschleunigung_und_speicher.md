@@ -157,7 +157,34 @@ Quellen wurden **nicht** von uns nachgeprüft. „Nicht belegt" heißt, der Agen
      Festplatte ausgelagert, extrem langsam; „Large Problem Direct Sparse" fast immer der langsamste Löser.
    - **Siemens/Altair:** Pressemitteilung vom 26.03.2025, Übernahme abgeschlossen, etwa 10 Mrd. USD (PDF vom Agenten
      nicht geöffnet).
-9. **Folgerung für Voxwerk (RX 5700, 8 GB):** Keine Herstellerliste nennt eine Consumer-Radeon; direkte
+9. **TOP3D_XL im Einzelnen** (Opus, hoch; `08_...`; Quelltext, README, Lizenz und Paper vom Agenten gelesen,
+   Zeilenangaben C = `TOP3D_XL.m`, P = Seite im Paper stehen im Bericht): Repository PSLer/TOP3D_XL, **BSD-2-Clause**,
+   letzter Commit 02.05.2026, eine MATLAB-Datei mit 2.049 Zeilen (davon rund 250 MMA), keine C-, MEX- oder CUDA-Kerne;
+   Paper „Efficient large-scale 3D topology optimization with matrix-free MATLAB code", SMO 68:174 (2025).
+   - **Leere Elemente gar nicht im FE-Modell:** kompakte Nummerierung (`eleMapBack = find(voxel)`,
+     `nodMapBack = unique(eNodMat)`), int32-Tabellen übersetzen zwischen Gitter und kompakter Nummerierung; ein leerer
+     Voxel kostet nur etwa 8 Byte. Das Gitter wird auf Vielfache von 2^L aufgefüllt. Ein Grobelement existiert nur,
+     wenn mindestens ein Kind voll ist; leere Kinder gehen mit Steifigkeit null in die Galerkin-Summe ein. E_min = 1e-6
+     gilt nur im Gebiet. Nicht belegt: ob abgetrennte, frei schwebende Teilgebiete erkannt werden.
+   - **Matrix-Vektor-Produkt:** eine einzige isotrope Ke0 und ein Vektor E_e; Gather in eine Matrix Ne×24, BLAS-
+     Matrixmultiplikation, Scatter per `accumarray`, Elemente in Blöcken zu 10^7 (rund 1,8 GB). Die Indizierung ist in
+     MATLAB einfädig (Hauptengpass, dafür keine Schreibkonflikte). Lager über modifizierte Elementmatrizen (Amir 2014).
+   - **Mehrgitter:** erster Vergröberungsschritt 4:1, danach 2:1, Stufenzahl: Vollvoxel durch 8 teilen bis unter
+     50.000; trilineare, elementweise Übertragung (ein globales P wird nie aufgebaut); Grobmatrizen elementweise nach
+     Galerkin (24×24), **in jeder Iteration neu**, auf Stufe 2 als gewichtete Summe von 64 vorab berechneten Schablonen;
+     Glätter „Adapted": auf jeder Stufe nur ω·D⁻¹·r mit ω = 0,6 (Paper 0,65), also ein additiver Vorkonditionierer mit
+     genau einem feinen K·u je PCG-Iteration (Ableitung des Agents); gröbste Stufe Cholesky; **PCG bis 1e-3 relativ mit
+     Warmstart**, höchstens 800 Iterationen (Paper 600).
+   - **Speicher und Zeit:** Xeon W-2235 (6 Kerne), 64 GB, double, MATLAB R2023b. **128 Mio. Elemente passen in 64 GB**
+     (also höchstens 0,5 GB je Million; Spitze nicht genannt): bestätigt, aber voller Quader, isotrop, ein Lastfall, OC,
+     50 Schritte, Toleranz 1e-3. Zeit nach Ableitung des Agents: GE Bracket 11 Mio. Elemente, 4 Lastfälle, 7,6 h für 50
+     Schritte (rund 50 µs je Element und Iteration); 128 Mio. nach SGLDBench rund 45 min je Iteration (rund 21 µs je
+     Element). Voxwerk liegt mit 55 µs ähnlich, braucht aber etwa 25- bis 30-mal mehr Speicher je Element.
+   - **Fehlt gegenüber Voxwerk:** Anisotropie, Festigkeitsbedingung, Überhang, Mindestdicke; OC statt MMA (MMA nur für
+     Porous Infill); passive Elemente zählen zum Volumen (anders als unsere Zone fest). Folgearbeiten: SGLDBench (arXiv
+     2501.03068) mit demselben Löser bis rund 160 Mio. Elemente, nur Compliance; eine Arbeit derselben Autoren mit
+     Festigkeitsbedingung oder auf GPU nicht gefunden.
+10. **Folgerung für Voxwerk (RX 5700, 8 GB):** Keine Herstellerliste nennt eine Consumer-Radeon; direkte
    GPU-Löser verlangen FP64 und 16 GB. Die CPU-Wege vor einer GPU-Variante messen; Hersteller und Schicht
    (Vulkan, OpenCL, HIP, CUDA) erst nach der Entscheidung zu float32 und zur Kundenhardware.
 
@@ -186,6 +213,7 @@ Verhaltensänderung).
 | T12 | Mehrgitter-Aufbau seltener (1,3 s von 17 s) | C | Hierarchie halten war laut Arbeitsstand 34,6 % langsamer | nur neu messen, wenn sich der Löser ändert | nein |
 | T13 | Numba-Kern an weiteren Bauteilen und Einstellungen messen (Kopfhalter, Wandwinkel, wippe; andere Brückenlängen; scharfe und graue Entwürfe) | C | offen; gemessen nur `test1_kragarm` bei 1 mm | `spikes/numba_bruecke/messung.py` mit dem Checkpoint des jeweiligen Laufs | nein |
 | T14 | F2 bei 1 mm: nur hochgerechnet (neun Operatoren à 7,5 s, rund 60 bis 85 s je Lauf) | C | offen | ganzen 1-mm-Lauf mit Nachläufen (ohne `--keine-nachrechnung`) messen | nein |
+| T16 | Lösertoleranz in der Schleife: TOP3D_XL rechnet mit 1e-3 relativ und Warmstart, wir mit `SUCHTOLERANZ` 1e-4 (`STANDARD_TOLERANZ` 1e-8 für Nachläufe) | A | offen | CG-Schritte, Gradientenfehler und Ergebnis bei 1e-3 messen; Gradient und Festigkeitsbedingung sind empfindlicher als reine Compliance | ja (interne Konstante im Konzept) |
 | T15 | Lauf **mit** Nachweis am Netz messen (Zeit und Speicher je Phase) | C | nie gemessen; im Testlauf am Kopfhalter hing der Prozess 30 Minuten im Nachweis bei 10,9 GB | Lauf mit Wanduhr-Zeitleiste und Speicherverlauf | nein |
 
 ### 5.2 Speicher
@@ -195,9 +223,9 @@ Verhaltensänderung).
 | **S1** | Blockweiser Zusammenbau statt 1,47 GB Zwischenfeld | K1, C | offen; bitgleich möglich (gleiche Reihenfolge der Elemente je Ziel) | Spitze und Zeit vorher/nachher bei 1 mm; Zusammenbau war mit int32 schon 4 bis 6 % langsamer | nein |
 | S2 | Speicher der Optimierung vor dem Netznachweis freigeben (`lauf`, `funktionale`, Operator bleiben erreichbar; F2 hängt die Nachläufe sogar an den Operator) | K1 | In `projekt.py` kein `del` und kein `gc.collect()` gefunden; nicht gemessen | Spitze eines Laufs mit Nachweis messen, dann freigeben nach den Nachläufen | nein |
 | S3 | Originalrechnung und Netznachweis getrennt ausführen (zweiter Prozess) | K1 | offen; Schalter `--kein-original`, `--kein-nachweis` gibt es schon | Spitze mit/ohne Trennung messen | nein |
-| **S4** | **Leere Elemente aus dem FE-System nehmen** (Gitter bleibt regelmäßig; Freiheitsgrade nur im Entwurfsraum; Mehrgitter über gesperrte Freiheitsgrade) | K1 | offen. Daten: Kopfhalter 379.097 von 599.950 Elementen leer (63 %), Kragarm 13 % | Anteil leerer Elemente der drei Abnahmebauteile; Matrix und Zeit ohne leere Elemente messen | **ja** (Konzeptänderung, nicht bitgleich; „leer = Dichte 0") |
+| **S4** | **Leere Elemente aus dem FE-System nehmen** (Gitter bleibt regelmäßig; Freiheitsgrade nur im Entwurfsraum; Mehrgitter über gesperrte Freiheitsgrade). **Vorbild: TOP3D_XL macht genau das** (kompakte Nummerierung von Elementen und Knoten mit int32-Tabellen, Grobelement nur wenn ein Kind voll ist, leere Kinder mit Steifigkeit null in der Galerkin-Summe) | K1, A | offen. Daten: Kopfhalter 379.097 von 599.950 Elementen leer (63 %), Kragarm 13 % | Anteil leerer Elemente der drei Abnahmebauteile; Matrix und Zeit ohne leere Elemente messen | **ja** (Konzeptänderung, nicht bitgleich; „leer = Dichte 0") |
 | S5 | Matrixfreier Feinoperator mit Numba hinter der Löser-Schnittstelle (mit elementweiser Galerkin-Stufe für die Grobmatrizen) | K1, K2, A, C | **teilweise**: 18,5 ms gegen 40 ms; offen: Randbedingungen, Federlager, Galerkin aus Elementen, ganzer Löser | Spike zum Löser ausbauen, gegen heutigen Löser prüfen | ja (ändert den Mehrgitter-Abschnitt im Konzept) |
-| S6 | Matrixfreier Rechenkern nach TOP3D_XL (Referenz untersuchen, Zusammenbau und Löser hinter der Schnittstelle neu) | K2 | offen; Quelle: Wang, Aage, Wu, Sigmund, Westermann 2025; Code TOP3D_XL (GitHub); nicht von uns gelesen | Verfahren lesen, Unterschiede zu Voxwerk (Anisotropie, Festigkeit, b1n, Filter) listen | ja |
+| S6 | Matrixfreier Rechenkern nach TOP3D_XL (Zusammenbau und Löser hinter der Schnittstelle neu) | K2 | **Recherche erledigt** (Bericht 08, vom Agenten gelesen): BSD-2, MATLAB, 128 Mio. Elemente in 64 GB bestätigt (voller Quader, isotrop, OC); Unterschiede zu Voxwerk: Abschnitt 4, Punkt 9. Die Lizenz erlaubt sogar Codeübernahme mit Hinweis; ohnehin nur Ideen, da MATLAB | Prototyp: kompakte Nummerierung (S15) plus matrixfreier Feinoperator (S5) an einem Bauteil mit viel Leerraum | ja |
 | S7 | Speicherbegrenzer kalibrieren (16,1 gemessen am größeren von zwei Punkten, heute 12,3 am Optimierungsschritt) | C | offen | Spitze des ganzen Laufs an drei Bauteilen messen | nein |
 | S8 | Speicher je Phase weiter aufschlüsseln (Überhangfilter, Festigkeitsvektoren, Hierarchie) | A | teilweise | `mess_speicher_je_phase.py` erweitern | nein |
 | S9 | Spitze über dem Dauerwert (3,9 gegen 1,9 GB): kurzlebige Zwischenfelder im Aufbau der Hierarchie | C | beobachtet | Zwischenfelder je Schritt messen | nein |
@@ -206,6 +234,11 @@ Verhaltensänderung).
 | S12 | Adaptive Voxel (Octree), „fein nur dort, wo nötig" | C, N | v2 (vorgemerkt); Gitterfolge ist die einfachere Vorstufe und gemessen nicht gleichwertig | — | ja |
 | S13 | Netznachweis: Tempo und Speicher (fTetWild, quadratische Tetraeder, CG mit AMG oder PARDISO; Begrenzer rechnet 10,5 GB, gemessen an einem Bauteil) | C, K1 | im Plan nach v2 vorgemerkt; im Kopfhalter-Testlauf 30 Minuten und 10,9 GB nach der Optimierung | Zeit und Speicher je Phase messen (T15), dann entscheiden | ja |
 | S14 | **TOF3D als Vorlage für ein float32-Mehrgitter-CG ohne Matrix auf der CPU** (rund 300 Byte je Element nach Agent; Code MIT auf Zenodo, von uns nicht gelesen); die Vermutung des Agents, ein Numba-Operator in float32 mit geometrischem Mehrgitter lande in dieser Größenordnung, ist nicht gemessen | A | offen. Dagegen steht unsere float32-Messung (G2: CG-Schritte 17 → 63); TOF3D und 2604.18020 kennen weder anisotropes Material noch feste/leere Zonen | Code und Aufbau lesen (S6); dann kleine Messung: Speicher je Element eines matrixfreien float32-Mehrgitters | ja (float32 weicht von `CLAUDE.md` ab) |
+| S15 | **Kompakte Nummerierung** der Elemente und Knoten des Entwurfsgebiets mit Übersetzungstabellen zum vollen Gitter (aus TOP3D_XL); Voraussetzung für S4 und für kleinere Vektoren und Muster | A | offen; Kosten eines leeren Voxels dort etwa 8 Byte | Prototyp am Kopfhalter (63 % leer): Zahl der Freiheitsgrade, Nichtnullen, Speicher | ja (Konzept: Zonen) |
+| S16 | Grobmatrizen der Stufe 2 aus vorab berechneten Schablonen (TOP3D_XL: gewichtete Summe von 64 Schablonen, eine Matrixmultiplikation) statt unseres elementweisen Galerkin | A | offen; unser Galerkin kostet 0,56 s je Aufruf bei 1 mm (nach F1) | Schablonenansatz in NumPy/Numba gegen `galerkin_grobmatrizen` messen | nein |
+| S17 | Erster Vergröberungsschritt 4:1 statt 2:1 (aus Wu, Dick, Westermann 2016) | A | offen | Stufenzahl, Löserschritte und Aufbauzeit messen | nein |
+| S18 | Diagonaler (Jacobi-)Vorkonditionierer mit ω = 0,6 als **Messvariante** gegen unseren Chebyshev-Glätter: ein feines K·u je PCG-Iteration, aber mehr Iterationen | A | offen; bei uns Chebyshev vom Grad 3 | CG-Schritte und Zeit am 1-mm-System messen | nein |
+| S19 | Eine einzige Ke0 mal Skalar je Element auch bei Anisotropie, wenn die Steifigkeit in Druckkoordinaten für alle Elemente gleich ist | A | bei uns bereits so (`elementmatrix` und Skalierung je Element); nur festhalten | — | nein |
 
 ### 5.3 GPU und Genauigkeit
 
@@ -369,5 +402,5 @@ Nachgetragen bei den Prüfungen: Herkunft der Gitterfolge-Idee (Nutzer), Erklär
 des Sprachberichts, Messmethode und Grenzen, Aufwand je Element, Auslagern auf die Festplatte, Mindestwand als
 Triebfeder, T13 bis T15, S13, S14, R1 bis R5, die weiteren Quellen (Bericht 07), Abschnitt 9.
 
-**Ausstehend:** Ergebnis des Agenten zu TOP3D_XL (Paper und Code; Frage vor allem: wie werden leere Elemente und
-nicht quaderförmige Gebiete behandelt?) wird in S4, S5 und S6 eingetragen; Endzahlen von T1.
+**Ausstehend:** Endzahlen von T1 (ganzer 1-mm-Lauf mit dem Numba-Kern). Das Ergebnis zu TOP3D_XL ist eingetragen
+(Abschnitt 4 Punkt 9, S4, S6, S15 bis S19, T16).
