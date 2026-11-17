@@ -10593,3 +10593,20 @@ Die Stufe in der Kette: 2 mm vorwärts 6,8 -> 2,2 ms, rückwärts (3 Ableitungen
 **Geprüft:** `test_umschaltung_zusammenhang.py` (24 Tests: Funktion, Umschaltung, Zustand, Meldung). Am echten Checkpoint: Iteration 50, 51, 52 laufen durch (c = 21.100, 14.053, 12.500), `phase` bleibt `v0`, also wurde verschoben (zweimal bestätigt, mit und ohne Festigkeitsbedingung). Ganze Suite 4629 bestanden (ein Test, der die Berichtsanmerkungen prüfte, kannte die neue Konstante nicht und wurde ergänzt), Ruff sauber.
 **Folgen und Annahmen:** (1) Die Prüfung kostet bei Grauanteil <= 0,3 eine Ketten-Vorwärtsrechnung je Iteration, solange sie wartet (der Überhangfilter merkt sich nur einen Lauf). Nicht gemessen. (2) Bleibt der Zusammenhang aus, gilt für den Lauf keine Mindestdicke nach b1n; die Meldung sagt es. Ob der Entwurf ihn später von selbst erreicht, ist offen. (3) Reißt der Lastweg **nach** der Umschaltung, bricht der Lauf wie vorher ab; nur die Fehlermeldung nennt dann die Ursache nicht. (4) Die Schwelle ist an einem Bauteil gemessen [A]. Die Tests mit der winzigen Platte (`test_mindestgroesse_b1n.py`) laufen mit Schwelle 0,01, weil dort der erodierte Entwurf die belastete Kante wegfrisst.
 
+### Nachtrag 17.11.2026: Gitterfolge 2 mm -> 1 mm, zweiter Versuch (Spike, nichts eingebaut)
+
+**Ablauf** (`spike_gitterfolge.py` im Arbeitsordner, keine Änderung am Programm): 2-mm-Lauf von `test1_kragarm` (150 Iterationen, Entwurfsvariablen x aus dem Checkpoint) trilinear auf das 1-mm-Gitter (153 x 77 x 27) übertragen, Fortsetzung ab Iteration 100 (p = 3, beta = 16, b1n bereits umgeschaltet, V*_dil neu gesetzt, ohne Optimiererzustand), 40 Iterationen, `--kein-nachweis --keine-nachrechnung`.
+**Ergebnis gegen den vollen 1-mm-Lauf (150 Iterationen):**
+
+| | voll 1 mm | Gitterfolge |
+|---|---:|---:|
+| Zeit der feinen Stufe | 2.577 s | 710 s (40 Iterationen) |
+| dazu der 2-mm-Lauf | -- | rund 300 s |
+| c in der letzten Iteration (b1n) | 8,449 | 8,484 (+0,4 %) |
+| Nachgiebigkeit des gedruckten Entwurfs | 6,927 N*mm | **7,155 N*mm (+3,3 %)** |
+| Masse | +0,10 % | +0,24 % gegen das Ziel |
+| Festigkeitsbedingung | 0,061 | 0,066 |
+| binarisierte Elemente verschieden | -- | 27.678 von 318.087, **IoU 0,78** |
+
+**Lesart:** rund 2,6-mal schneller (rund 1.010 gegen 2.577 s), die Zielfunktion der Schleife fast gleich, aber der gedruckte Entwurf 3,3 % weicher und die Topologie deutlich anders. Das ist dieselbe Abweichung (3,30 %) wie beim ersten Versuch vom 27.10.2026, der das Kriterium „höchstens 2 %" verfehlte. **Nicht geprüft:** Ort der höchsten Auslastung, gekippte Zellen, andere Bauteile, andere Startiteration (nur 100), mehr Iterationen in der feinen Stufe (c fiel bei Iteration 139 noch). Nichts davon ist eingebaut; die Entscheidung liegt beim Nutzer.
+
