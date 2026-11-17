@@ -10556,3 +10556,9 @@ F2 gegen den Lauf davor: Nachgiebigkeit, Dichtefeld und `spannungsbild.npz` **bi
 Tests: `test_operator_teilen.py` (23). Noch offen aus F2: Der volle Entwurfsraum wird dreimal mit derselben Matrix gelöst (geschätzt 2 bis 3 s bei 2 mm, nicht gemessen).
 **Nicht gemessen:** Lauf mit Nachweis am Netz, 1 mm (F2 bei 1 mm bleibt eine Hochrechnung: neun Operatoren à 7,5 s), andere Bauteile.
 
+
+### Nachtrag 17.11.2026: ganzer 1-mm-Lauf gemessen
+
+`test1_1mm` (318.087 Elemente, 1 mm, 150 Iterationen, `--kein-nachweis --kein-original --keine-nachrechnung`, Wanduhr, nichts parallel; **Stand nach F1/F4/F6/F7 und F2, kein Vergleichslauf davor**): ganzer Lauf **2.624 s (43,7 min)**, Optimierung 2.614 s, die vier Rechnungen nach der Schleife nur `nachgiebigkeit_voll` 6,0 s, Netz 0,8 s.
+Je Iteration 17,4 s: `zustand` 5,3 s (Aufbau/Faktor 1,3 s, Zusammenbau 0,9 s, Lösen), Kette vorwärts 1,5 s + rückwärts 3,9 s (zusammen 31 % der Schleife; Überhang-/Brückenfilter bleibt der größte Block), MMA 2,1 s, Festigkeit 2,3 s. Galerkin 0,56 s und lambda_max 0,2 s je Aufruf sind nicht mehr dominant.
+**Nicht gemessen/offen:** Vergleich mit dem Stand vor F1 bei 1 mm (nur Teilmessungen); Exit 1 am Ende: `Schwellenkorrektur gescheitert ... Netz nach dem Abschneiden an der Bettebene nicht geschlossen` (nicht untersucht, ob schon vorher so).
