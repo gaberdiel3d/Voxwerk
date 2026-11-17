@@ -253,3 +253,38 @@ sind seit 09.11. gelöscht), `amg_150_gehalten*`, `stufenlauf_*` (das Modul `opt
 `materialien_und_profile.md` §7). 26 Verweise in 18 Dateien (Quelltexte, Tests, Konzept, Arbeitsstand, Roadmap, zwei Spikes) auf den neuen Pfad gesetzt; diese Liste bleibt als Verlauf unverändert.
 **Offen:** `plan_multigrid.md` (Stufe 4 steht noch als offen), `auftrag_fasertypen.md`, `vorschlag_grob_zu_fein.md` (offen, v2), `arbeitsstand.md` 9.900 Zeilen und `befunde.md` 5.763
 (65 Verweise auf Überschriften verhindern das Aufteilen), die Spikes `amg_hierarchie_vergleich` und `xi0_fortsetzung` (von archivierten Spikes importiert).
+
+## M. Bestandsaufnahme vom 17.11.2026 (nichts gelöscht; Anlass: Roadmap-Punkt 4, Aufräumen/Auslieferung)
+
+Nur der Unterschied zu K und L (14.11.). Werkzeuge wie in J: eigene `ast`-Skripte, `ruff --isolated --select F401,F841,F811,ERA001,ARG001,B007`, Textsuche; kein neues Werkzeug.
+
+**M1. Folgen der Strg-Auswahl (16.11.) -- veraltete Texte.** Der Knopf „Kraft mehrfach" ist weg (Nutzer), die Übersetzungen dazu stehen noch in `ui/sprache.py` (`KATALOG`), ohne Fundstelle im Quelltext (7):
+„Mehrere Flächen oder Bohrungen zusammen markieren, ...", „Nacheinander die Flächen und Bohrungen anklicken, ..." (zwei Fassungen), „Was soll auf den gesammelten Stellen gelten?", „Kraft mehrfach",
+„Stellen für die Kraft gesammelt.", „Weitere anklicken oder den Knopf erneut drücken, ...". Vorschlag: löschen (kein Verlust, im Git).
+`docs/roadmap_v1.md` Zeile 45 nennt noch den Knopf „Kraft mehrfach" (als erledigt durchgestrichen): einen Satz „ersetzt am 16.11. durch Strg+Klick" anhängen. `docs/konzept.md` Zeile 270 nennt den Knopf nicht, bleibt.
+Kein Verweis mehr auf `test_ui_kraft_mehrere.py` außer im Kopf von `test_ui_strg_auswahl.py` (dort als Verlauf gewollt).
+
+**M2. Weitere Übersetzungen ohne Fundstelle (4, nicht von dieser Sitzung):** „1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten", „es gilt E2 = E1", „intern t/mm^3; PLA liegt bei 1,24",
+„starr, alle drei Richtungen". Vermutlich Texte, die aus Daten oder Dokumenten kommen und dynamisch übersetzt werden: **erst prüfen**, wo sie herkommen, dann entscheiden.
+
+**M3. Öffentliche Namen nur mit Tests als Nutzer (5):** `material/klassen.py generisches_profil` und `ergaenze`, `material/schaetzung.py schaetze_fehlende`, `ui/qt/leiste.py alle_befehle`, `validation/festigkeit_netz.py vergleiche_festigkeit`.
+`generisches_profil` und `vergleiche_festigkeit` sind am 14.11. bewusst behalten (L1). **Neu in der Liste:** `ergaenze`, `schaetze_fehlende`, `alle_befehle`: je Name klären (geplante Funktion oder weg mit den Tests).
+
+**M4. `ruff` mit Zusatzregeln.** `ARG001` unbenutzte Parameter: `postprocess/fertigstellen.py:88 zonennetz(..., dichte)` (bekannt, bewusst behalten, L), **neu** `ui/entwurf.py:257 wechsle_modus(..., verfuegbar_gb)`
+(Parameter wird im Rumpf nicht gelesen; Aufrufer prüfen, ob ihn jemand übergibt). `ERA001` (auskommentierter Code): drei Treffer in `geometry_in/auswahl.py` (Zeilen 144, 189, 215) und einer in `ui/qt/fenster.py:799`
+sind nach Ansicht Kommentare mit Formeln oder Konzeptzitat, kein Code: nur ansehen.
+
+**M5. Spikes (46 in `spikes/`, 33 in `spikes/archiv/`).** Ohne Bezug aus `src` oder Tests (nur Dokumente zitieren sie): `amg_hierarchie_vergleich`, `beanstandungen`, `gitter_tetraeder`, `halten_lauf`, `iteration_profil`,
+`loeser_vergleich`, `m4_anisotropie`, `mehrgitter_lauf`, `nachweis_streuung`, `quader_netzvergleich`, `rest_profil`, `spannung_konvergenz`, `spmv_threads`, `voxel_gegen_netz`, `werkstoff_sensitivitaet`, `xi0_fortsetzung`;
+im Archiv alle bis auf `loeser_feinabstimmung` (von `fem/parallel.py` zitiert). Neu seit J: `nachweis_streuung`, `spannung_konvergenz`, `werkstoff_sensitivitaet`, `quader_netzvergleich` stammen aus den Messungen vom 14. bis 16.11.
+Ob sie **laufen**, ist nicht geprüft. Vorschlag: nichts löschen, bevor der Arbeitsstand-Abschnitt, der sie zitiert, nicht neu gelesen ist (Muster aus G und K: Verweise aus archivierten Spikes mitprüfen).
+
+**M6. Dateien außerhalb des Codes.** `ergebnisse/` 527 MB (in `.gitignore`), unverändert seit 13.11. `downloads/` 2,1 MB (ignoriert), `__tracked_surface.stl` im Wurzelordner (84 KB, Zwischendatei von fTetWild, ignoriert).
+`examples/`: **nicht eingecheckt** `Kopfhalter.step`, `Wandwinkel.step`, `wippe.step` (Nutzerdateien, nicht anfassen), dazu geändert `examples/ergebnis/pruefansicht.html` und `verlauf.jsonl` (Läufe des Nutzers; zurücksetzen oder
+einchecken ist seine Entscheidung). Ignoriert, auf der Platte: `Test 1 V1.sopt`, `Wandwinkel.sopt`, `x_achse_test.sopt` (4,1 MB), `Test 1.log`, `.lauf_*.yaml`, `.bezug1mm.yaml`, `x_achse_test_ergebnisse/`.
+
+**M7. Dokumente.** `arbeitsstand.md` 10.500 Zeilen (0,85 MB), `befunde.md` 5.763: weiter nicht teilbar (Verweise auf Überschriften, siehe H und L). Offen wie in L: `plan_multigrid.md` (Stufe 4), `auftrag_fasertypen.md`,
+`vorschlag_grob_zu_fein.md` (v2), `vorschlag_isotrop.md`, `aufraeumen_ergebnisse_loeschliste.txt` (Liste der Namen, keine Empfehlung).
+
+**Entscheidungen, die beim Nutzer liegen:** (a) M1 löschen (unstrittig, ich würde es ohne weitere Rückfrage tun); (b) M3 `ergaenze`, `schaetze_fehlende`, `alle_befehle`: behalten oder mit Tests entfernen; (c) M4 `verfuegbar_gb` entfernen;
+(d) M5: welche der 16 Spikes ohne Testbezug sollen gehen; (e) M6: die zwei geänderten Dateien unter `examples/ergebnis/`.
