@@ -149,6 +149,32 @@ def _nachbarschaft(nnx: int, nny: int, nnz: int) -> tuple[np.ndarray, np.ndarray
     return gueltig, rang
 
 
+INT32_MAX_NICHTNULL: int = int(np.iinfo(np.int32).max)
+"""Bis zu dieser Zahl von Nichtnullen reicht int32 fuer `indices` und `datamap`.
+
+`datamap` enthaelt Positionen im Datenfeld (kleiner als die Zahl der Nichtnullen), `indices`
+Spaltennummern (kleiner als `ndof`, also auch kleiner). Bei test1 mit 1 mm sind es 77 Millionen
+Nichtnullen, die Grenze liegt bei rund 0,45 mm. SciPy rechnet ohnehin mit int32, wenn es passt
+(`indptr` bleibt int64 und wird von SciPy samt Inhalt geprueft)."""
+
+
+def indexdtyp(nichtnull: int) -> type[np.signedinteger]:
+    """int32, solange die Zahl der Nichtnullen hineinpasst, sonst int64.
+
+    Gemessen bei 1 mm: 1,05 GB weniger bleibender Speicher (`datamap` 1.466 -> 733 MB, `indices`
+    630 -> 315 MB), bitgleiche Matrix; keine Zeitaenderung. Mit int32-`indices` muss SciPy sie beim
+    Bau der CSR-Matrix nicht umwandeln (vorher: ein Umwandlungslauf je Aufbau).
+
+    Raises:
+        ValueError: bei einer negativen Zahl von Nichtnullen.
+    """
+    if nichtnull < 0:
+        raise ValueError(
+            f"Die Zahl der Nichtnullen kann nicht negativ sein, angegeben {nichtnull}."
+        )
+    return np.int32 if nichtnull <= INT32_MAX_NICHTNULL else np.int64
+
+
 def nichtnullmuster(
     abmessungen: tuple[int, int, int],
     dofzuordnung: np.ndarray,
@@ -186,7 +212,8 @@ def nichtnullmuster(
     anzahl = gueltig.sum(axis=1).astype(np.int64)
     indptr = np.zeros(ndof + 1, dtype=np.int64)
     np.cumsum(np.repeat(3 * anzahl, 3), out=indptr[1:])
-    indices = np.empty(int(indptr[-1]), dtype=np.int64)
+    indexdtype = indexdtyp(int(indptr[-1]))
+    indices = np.empty(int(indptr[-1]), dtype=indexdtype)
     richtung = np.arange(3, dtype=np.int64)
     for a in range(0, nknoten, block_knoten):
         b = min(a + block_knoten, nknoten)
@@ -206,7 +233,7 @@ def nichtnullmuster(
 
     # Schritt 4: Platz je Elementeintrag.
     nel = zuordnung.shape[0]
-    datamap = np.empty(nel * 576, dtype=np.int64)
+    datamap = np.empty(nel * 576, dtype=indexdtype)
     for a in range(0, nel, block_elemente):
         b = min(a + block_elemente, nel)
         dofs = np.asarray(zuordnung[a:b], dtype=np.int64)  # (B, 24)

@@ -263,6 +263,17 @@ class MehrgitterStruktur:
     """Federlager: der Federanteil P^T D P je Grobstufe (gleiche Reihenfolge wie `stufen`), oder
     leer ohne Federn. Er ist wie die Struktur selbst fest je Aufgabe, hängt also nicht von der
     Dichte ab und entsteht nur einmal."""
+    prolongationen: tuple[sp.csr_matrix, ...] = ()
+    """P_l mit genullten Zeilen gesperrter (Stufe 0) bzw. toter Freiheitsgrade der feineren Stufe,
+    je Grobstufe. Sie hängen nur an Gitter und Lagern, nicht an der Dichte, und entstanden früher
+    in jeder Iteration neu (gemessen 17 ms bei 2 mm). Leer bei einer von Hand gebauten Struktur;
+    dann rechnet `galerkin_grobmatrizen` sie selbst (`gemaskte_prolongationen`)."""
+    restriktionen: tuple[sp.csr_matrix, ...] = ()
+    """Die Transponierten von `prolongationen` als CSR, gleiche Reihenfolge."""
+    diagonalplaetze: np.ndarray | None = None
+    """Die Stelle der Diagonale je Freiheitsgrad im Datenfeld der feinsten Matrix (Form (ndof,)),
+    oder None. Sie hängt am Nichtnullmuster des Operators; `_diagonale_der_feinsten` prüft vor
+    der Benutzung, dass sie zur Matrix passt."""
 
     @property
     def ndof(self) -> int:
@@ -276,8 +287,10 @@ class MehrgitterStruktur:
 
     def speicher_bytes(self) -> int:
         summe = 0
-        for d in self.feder_stufen:
+        for d in self.feder_stufen + self.prolongationen + self.restriktionen:
             summe += int(d.data.nbytes + d.indices.nbytes + d.indptr.nbytes)
+        if self.diagonalplaetze is not None:
+            summe += int(self.diagonalplaetze.nbytes)
         for stufe in self.stufen:
             summe += stufe.muster.speicher_bytes()
             summe += int(stufe.p.data.nbytes + stufe.p.indices.nbytes + stufe.p.indptr.nbytes)
@@ -303,6 +316,7 @@ def baue_struktur(
     elementmatrix: np.ndarray,
     grobste_ndof: int,
     feder_diagonale: np.ndarray | None = None,
+    diagonalplaetze: np.ndarray | None = None,
 ) -> MehrgitterStruktur:
     """Gitter, Muster und Prolongationen aller Stufen (einmal je Aufgabe).
 
@@ -322,6 +336,8 @@ def baue_struktur(
             (Form (ndof,), null ohne Feder), oder None. Sie geht als P^T D P in jede Grobstufe;
             ohne das stuende die Feder nur auf der feinsten Stufe und der Vorkonditionierer
             kennte sie nicht.
+        diagonalplaetze: Die Diagonalplätze der feinsten Matrix (Form (ndof,)) oder None, siehe
+            `MehrgitterStruktur.diagonalplaetze`.
     """
     abm = tuple(int(n) for n in abmessungen)
     if len(abm) != 3 or min(abm) < 1:
@@ -369,6 +385,15 @@ def baue_struktur(
             )
         )
         fein, fein_ndof = grob, grob_ndof
+    if diagonalplaetze is not None:
+        diagonalplaetze = np.asarray(diagonalplaetze, dtype=np.int64)
+        if diagonalplaetze.shape != (ndof,):
+            raise ValueError(
+                f"Die Diagonalplätze müssen die Form ({ndof},) haben, angegeben ist "
+                f"{diagonalplaetze.shape}."
+            )
+    prolongationen = gemaskte_prolongationen(gesperrt, tuple(stufen))
+    restriktionen = tuple(p.T.tocsr() for p in prolongationen)
     feder_stufen: list[sp.csr_matrix] = []
     if feder_diagonale is not None:
         d = np.asarray(feder_diagonale, dtype=np.float64)
@@ -377,13 +402,20 @@ def baue_struktur(
                 f"Die Federdiagonale muss die Form ({ndof},) und nur Werte ab null haben."
             )
         aktuell = sp.diags(d).tocsr()
-        gesperrt_stufe = gesperrt
-        for stufe in stufen:
-            p, tot = _maskiere(stufe.p, gesperrt_stufe)
+        for p in prolongationen:
             aktuell = (p.T @ aktuell @ p).tocsr()
             feder_stufen.append(aktuell)
-            gesperrt_stufe = tot
-    return MehrgitterStruktur(abm, edofs, gesperrt, ke, tuple(stufen), tuple(feder_stufen))
+    return MehrgitterStruktur(
+        abm,
+        edofs,
+        gesperrt,
+        ke,
+        tuple(stufen),
+        tuple(feder_stufen),
+        prolongationen,
+        restriktionen,
+        diagonalplaetze,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -401,6 +433,30 @@ def _maskiere(p: sp.csr_matrix, fein_gesperrt: np.ndarray) -> tuple[sp.csr_matri
     q = (sp.diags(frei) @ p @ sp.diags((~tot).astype(np.float64))).tocsr()
     q.eliminate_zeros()
     return q, tot
+
+
+def gemaskte_prolongationen(
+    gesperrt: np.ndarray, stufen: tuple[Gitterstufe, ...]
+) -> tuple[sp.csr_matrix, ...]:
+    """Die gemaskten Prolongationen aller Stufen, ausgehend von den Lagern der feinsten."""
+    ergebnis: list[sp.csr_matrix] = []
+    for stufe in stufen:
+        p, gesperrt = _maskiere(stufe.p, gesperrt)
+        ergebnis.append(p)
+    return tuple(ergebnis)
+
+
+def _prolongationen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix, ...]:
+    """Die fertigen aus der Struktur, sonst (von Hand gebaut) frisch gerechnet."""
+    if len(struktur.prolongationen) == len(struktur.stufen):
+        return struktur.prolongationen
+    return gemaskte_prolongationen(struktur.gesperrt, struktur.stufen)
+
+
+def _restriktionen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix, ...]:
+    if len(struktur.restriktionen) == len(struktur.stufen):
+        return struktur.restriktionen
+    return tuple(p.T.tocsr() for p in _prolongationen_der(struktur))
 
 
 def galerkin_grobmatrizen(
@@ -429,8 +485,7 @@ def galerkin_grobmatrizen(
     t = kinduebertragung()
     ke = struktur.elementmatrix
     matrizen: list[sp.csr_matrix] = [sp.csr_matrix(k)]
-    prolongationen: list[sp.csr_matrix] = []
-    gesperrt = struktur.gesperrt
+    prolongationen = list(_prolongationen_der(struktur))
     elemente: np.ndarray | None = None
     for nummer, stufe in enumerate(struktur.stufen):
         if nummer == 0:
@@ -445,7 +500,11 @@ def galerkin_grobmatrizen(
                 d = frei_e[betroffen].astype(np.float64)
                 kd = skalierung[betroffen, None, None] * (d[:, :, None] * ke * d[:, None, :])
                 tc = t[stufe.lage[betroffen]]
-                beitrag = np.einsum("eia,eij,ejb->eab", tc, kd, tc)
+                # Stapelprodukt statt `einsum` ohne `optimize`: Das lief als naive Schleife
+                # ueber e * 24^4 und war der Hauptposten (gemessen 244 von 331 ms bei 2 mm,
+                # 3 ms mit Stapelprodukt). Die Summationsreihenfolge aendert sich, das
+                # Ergebnis um Rundung (<= 2e-16 relativ).
+                beitrag = np.matmul(np.matmul(tc.transpose(0, 2, 1), kd), tc)
                 np.add.at(neu, stufe.eltern[betroffen], beitrag)
         else:
             # Tote Freiheitsgrade der feineren Stufe haben in `elemente` schon
@@ -458,14 +517,11 @@ def galerkin_grobmatrizen(
                     neu[stufe.eltern[kinder]] += t[c].T @ elemente[kinder] @ t[c]
         elemente = neu
         a = stufe.muster.matrix(elemente)
-        p, tot = _maskiere(stufe.p, gesperrt)
         if struktur.feder_stufen:
             a = (a + struktur.feder_stufen[nummer]).tocsr()
         diagonale = a.diagonal()
         a = (a + sp.diags(np.where(diagonale == 0.0, 1.0, 0.0))).tocsr()
         matrizen.append(a)
-        prolongationen.append(p)
-        gesperrt = tot
     return matrizen, prolongationen
 
 
@@ -524,6 +580,28 @@ def lambda_max(a: sp.csr_matrix, dinv: np.ndarray, rng: np.random.Generator) -> 
     return float(np.linalg.eigvalsh(tri).max()) * LAMBDA_ZUSCHLAG
 
 
+def _diagonale_der_feinsten(k: sp.csr_matrix, plaetze: np.ndarray | None) -> np.ndarray:
+    """Die Diagonale der feinsten Matrix, aus festen Plätzen, wenn die zur Matrix passen.
+
+    `k.diagonal()` kostet bei 1 mm 141 ms, `k.data[plaetze]` 11 ms (gemessen, bitgleich). Die
+    Plätze gehören zum Nichtnullmuster des Operators; eine Matrix mit anderem Muster bekäme mit
+    ihnen eine falsche Diagonale. Darum wird vorher geprüft (drei Vergleiche über ndof, rund 3 ms),
+    dass jeder Platz in seiner Zeile liegt und auf die Spalte der Diagonale zeigt; sonst gilt wie
+    früher `k.diagonal()`.
+    """
+    n = k.shape[0]
+    if (
+        plaetze is not None
+        and plaetze.shape == (n,)
+        and k.format == "csr"
+        and bool(np.all(plaetze >= k.indptr[:-1]))
+        and bool(np.all(plaetze < k.indptr[1:]))
+        and bool(np.array_equal(k.indices[plaetze], np.arange(n)))
+    ):
+        return k.data[plaetze]
+    return k.diagonal()
+
+
 def baue_hierarchie(
     struktur: MehrgitterStruktur, k: sp.spmatrix, skalierung: np.ndarray, keim: int
 ) -> Hierarchie:
@@ -536,7 +614,7 @@ def baue_hierarchie(
     matrizen, prolongationen = galerkin_grobmatrizen(struktur, k, skalierung)
     diagonalen_inv = []
     for nummer, a in enumerate(matrizen[:-1]):
-        d = a.diagonal()
+        d = _diagonale_der_feinsten(a, struktur.diagonalplaetze) if nummer == 0 else a.diagonal()
         if np.any(d <= 0.0) or not np.all(np.isfinite(d)):
             raise ValueError(
                 f"Stufe {nummer} des Mehrgitters hat Diagonalwerte, die nicht positiv sind. "
@@ -546,7 +624,13 @@ def baue_hierarchie(
     # Fester Keim wie bei LOESER_KEIM: ein eigener Generator, der globale
     # Zufall bleibt unberuehrt. Ein Generator fuer alle Stufen nacheinander.
     rng = np.random.default_rng(keim)
-    spektral = [lambda_max(a, d, rng) for a, d in zip(matrizen[:-1], diagonalen_inv, strict=True)]
+    # Lanczos rechnet auf den Zeilenblock-Threads (bitgleich, `fem/parallel.py`): Es ist je
+    # Stufe ein Matrix-Vektor-Produkt je Schritt (gemessen 1025 -> 653 ms bei 1 mm). Die Huelle
+    # ist nur fuer diesen Aufruf; die Matrizen der Hierarchie bleiben scipy-Matrizen.
+    spektral = [
+        lambda_max(parallelisiere(a, THREAD_SCHWELLE_LOESER), d, rng)
+        for a, d in zip(matrizen[:-1], diagonalen_inv, strict=True)
+    ]
     try:
         grob_lu = splu(sp.csc_matrix(matrizen[-1]))
     except RuntimeError as fehler:
@@ -556,7 +640,7 @@ def baue_hierarchie(
     return Hierarchie(
         matrizen=matrizen,
         prolongationen=prolongationen,
-        restriktionen=[p.T.tocsr() for p in prolongationen],
+        restriktionen=list(_restriktionen_der(struktur)),
         diagonalen_inv=diagonalen_inv,
         lambda_max=spektral,
         grob_lu=grob_lu,

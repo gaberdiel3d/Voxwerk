@@ -10495,3 +10495,40 @@ Nutzerwunsch vom 16.11.2026, gebaut aus der Ferne (der Nutzer war nicht am PC; n
 - **Nicht gemessen:** Klickverhalten mit echter Maus; Treffsicherheit an gekrümmten oder schrägen Flächen.
 - Tests: `test_bearbeiten_unter_klick.py` (18), `test_ui_bearbeiten.py` (29).
 
+## Optimierungsdurchsicht und erste Umsetzung (17.11.2026)
+
+Auftrag des Nutzers: den Code Stück für Stück auf Optimierungen durchsehen (Opus, hoch; nur lesen und messen), danach F1, F4, F6, F7 umsetzen. Der Bericht des Agenten liegt nicht im Repository
+(Arbeitsordner der Sitzung); hier steht, was daraus **gemessen** ist und was umgesetzt wurde.
+
+**Wo die Zeit liegt** (`test1_kragarm`, 2 mm, 150 Iterationen, ohne Nachweis, Wanduhr): ganzer Lauf 355 s; Optimierung 87 %; darin Mehrgitter-Aufbau 100 s (Galerkin 54 s, Lanczos 25 s), Lösen 140 s, Festigkeit 58 s,
+Kette 42 s, MMA 10 s. Bei 1 mm ist der Überhang-/Brückenfilter mit 35 bis 40 % je Iteration der größte Block (am 14./15.11. schon beschleunigt; kein neuer Kandidat gemessen).
+**Messmethode:** `cProfile` ordnet Aufrufe der CAD-Bibliothek (OCP) falsch zu (261 s Profil bei 102 s Wanduhr); die früheren Zahlen „23 s STEP-Körper" und „Ausreißer 520 s `lies_step_koerper`"
+sind sehr wahrscheinlich dieselbe Fehlzuordnung (mit Wanduhr: STEP und exakte Zonen 0,13 s). Für Zeitmessungen mit OCP gilt: Wanduhr, nicht `cProfile`.
+
+**Umgesetzt (Tests zuerst: `test_mehrgitter_fest.py`, `test_zusammenbau_int32.py`):**
+- **F1** (`fem/mehrgitter.py`): Stapelprodukt statt `einsum` ohne `optimize` für die Elemente am Lager; die gemaskten Prolongationen und ihre Transponierten liegen **in der Struktur** (einmal je Aufgabe,
+  `MehrgitterStruktur.prolongationen/restriktionen`, von Hand gebaute Strukturen rechnen sie weiter selbst).
+- **F4:** Lanczos läuft auf der parallelen Matrix (nur die Hülle für diesen Aufruf; `Hierarchie.matrizen` bleibt scipy). Bitgleich.
+- **F6:** Die Diagonale der feinsten Matrix kommt aus festen Plätzen (`MehrgitterStruktur.diagonalplaetze`, vom Operator einmal blockweise gesucht), **nach einer Prüfung** (Platz liegt in seiner Zeile und zeigt auf die Diagonalspalte),
+  sonst wie früher `k.diagonal()`. Bitgleich.
+- **F7** (`fem/zusammenbau.py`): `datamap` und `indices` in int32, solange die Zahl der Nichtnullen hineinpasst (`indexdtyp`, Grenze 2.147.483.647; bei test1 etwa ab 0,45 mm), sonst int64. `indptr` bleibt int64.
+
+**Vorher-Nachher** (`bench_vorher_nachher.py`, gleiche Eingabe, Median aus 3 bis 5, nacheinander; alter Stand = HEAD in einem eigenen Arbeitsordner):
+
+| | 2 mm vorher | 2 mm nachher | 1 mm vorher | 1 mm nachher |
+|---|---:|---:|---:|---:|
+| Galerkin je Aufruf | 340 ms | 80 ms | 1.441 ms | 566 ms |
+| Löser-Aufbau (`MehrgitterLoeser`) | 576 ms | 257 ms | 2.714 ms | 1.303 ms |
+| Zusammenbau der Matrix | 126 ms | 130 ms | 844 ms | 893 ms |
+| Nichtnullmuster (datamap + indices) | 310 MB | 155 MB | 2.096 MB | 1.048 MB |
+| Speicherzuwachs beim Zusammenbau | 345 MB | 310 MB | 2.411 MB | 2.096 MB |
+| Arbeitsmenge des Prozesses nach dem Aufbau | 885 MB | 697 MB | 3.882 MB | 2.636 MB |
+
+Ergebnis gleich: dieselben 18 CG-Schritte, Norm der Lösung bis auf die letzte angezeigte Stelle gleich, Summe der Lösung um höchstens 1e-15 relativ verschieden (Rundung; F1 ist nicht bitgleich).
+**Der Zusammenbau wurde um etwa 4 bis 6 % langsamer** (int32-Plätze, die `np.add.at` intern umwandelt); das ist bei 1 mm 0,05 s je Iteration gegen 1,4 s Ersparnis im Löser-Aufbau. Ein ganzer 150-Iterationen-Lauf
+nach der Änderung ist **nicht** gemessen; der Agent maß F1+F4+F5 zusammen im ganzen Lauf mit −14 % der Schleife (302,6 -> 259,2 s). Hier fehlt F5, dafür kommen F6 und F7 dazu.
+
+**Offen aus der Durchsicht (nicht umgesetzt):** F2 (neun FE-Operatoren nach der Schleife bauen dasselbe Muster neu: 2 mm −12 s, bei 1 mm geschätzt −85 s, bitgleich; das Muster muss übergeben statt global gemerkt werden),
+F3 (Dichtefilter per `fftconvolve`: 1 mm 4 bis 6 %, nicht bitgleich, im ganzen Lauf nicht gemessen), F5 (b1n faltet dasselbe x dreimal, unter 1,5 %). Nicht geprüft: Nachweis am Netz, ganzer 1-mm-Lauf, UI im Fenster, andere Bauteile
+(Zahl der Lagerelemente bei F1 und Filterradius bei F3 hängen am Bauteil).
+

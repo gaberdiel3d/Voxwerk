@@ -74,6 +74,19 @@ def _diagonalplaetze(muster, dofs: np.ndarray) -> np.ndarray:
     return kandidaten[np.arange(dofs.size), treffer.argmax(axis=1)]
 
 
+def _alle_diagonalplaetze(muster, ndof: int, block: int = 50_000) -> np.ndarray:
+    """Die Diagonalplaetze aller Freiheitsgrade, blockweise (der Suchspeicher bleibt klein).
+
+    Ein Block hat `block * Zeilenbreite` Kandidaten (bei 81 Nichtnullen je Zeile 32 MB); alle
+    Zeilen auf einmal waeren bei 1 mm rund 650 MB.
+    """
+    teile = [
+        _diagonalplaetze(muster, np.arange(a, min(a + block, ndof), dtype=np.int64))
+        for a in range(0, ndof, block)
+    ]
+    return np.concatenate(teile)
+
+
 class FEOperator:
     """Baut die Steifigkeitsmatrix und wertet Elementgroessen aus.
 
@@ -288,6 +301,7 @@ class FEOperator:
                 self.elementmatrix,
                 grobste_ndof=GROBSTE_NDOF,
                 feder_diagonale=feder,
+                diagonalplaetze=_alle_diagonalplaetze(self._mit_lagern.muster, self.ndof),
             )
         return self._mehrgitter
 
