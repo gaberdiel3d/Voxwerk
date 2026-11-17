@@ -10652,3 +10652,25 @@ Messungen: 1 mm, `test1_kragarm`, Ryzen 5 3600 (6 Kerne, 12 Threads), Median.
 **Ganzer 1-mm-Lauf** (`test1_kragarm`, 150 Iterationen, `--kein-nachweis --kein-original --keine-nachrechnung`, Wanduhr, nacheinander): Schleife **2.577 -> 1.892 s (-26,6 %)**, ganzer Lauf 2.624 -> **2.031 s (-22,6 %)**, Iteration (Median) 16,97 -> 12,04 s; Kette vorwärts 1,45 -> 0,20 s, rückwärts 3,9 -> 1,20 s. Je Iteration jetzt: Zustandslösung 5,9 s, Festigkeit 2,6 s, **MMA 2,4 s**, Kette 1,4 s. **Ergebnis gleich:** c am Ende 8,449312 gegen 8,449322 (1e-6 relativ), binarisiert **1 von 318.087 Elementen verschieden**, Dichtefeld höchstens 5e-3, Urteil „beanstandet" wie vorher; die Abweichung wächst wie bei F1 und F3 aus der Rundung (ab Iteration 21 über 1e-12, ab 136 über 1e-6). Der Lauf endet mit einem Urteil (Exit 2), der Netzfehler vom Morgen kommt nicht mehr vor.
 **Annahmen und offen:** (1) Der Vergleichslauf (2.577 s) ist der vom Nachmittag, vor dem Thread-Vorlauf (`272bc11`); der Gewinn gegen den Stand mit Threads ist kleiner (rückwärts 3,0 -> 1,2 s). (2) Nicht gemessen: andere Bauteile (T13), die Einlaufzeit der Übersetzung beim ersten Aufruf (D3), der Numba-Cache in einem schreibgeschützten Programmordner (D1), Numba-Threads gegen die 4 Löser-Threads (T5). (3) Vorzeitiger Abbruch nutzt, dass alle Summanden bei geradem `P` nicht negativ sind; bei ungeradem `P` aus. (4) Als Nächstes nach der Messung: MMA (20 % der Iteration) und Festigkeit (T4).
 
+### Nachtrag 18.11.2026: Abarbeitung der Testliste (Beschleunigung und Speicher)
+
+Auftrag des Nutzers: alle Punkte der Liste nacheinander abarbeiten (`docs/beschleunigung_und_speicher.md`). Je Punkt Tests zuerst, Messung, Commit; Ergebnisse stehen dort in der Tabelle, hier die Zahlen im Zusammenhang.
+
+**Umgesetzt**
+- **S1 Zusammenbau blockweise** (`d56f89e`): `ZUSAMMENBAU_BLOCK` = 8.192 Elemente, Elemente in derselben Reihenfolge, **bitgleich**; 1 mm: Spitze der NumPy-Felder 2.003 -> 673 MB, Zeit 902 -> 933 ms (+3 %).
+- **T4 MMA mit Numba** (`fd1b7d3`): `optimize/mma_kern.py`, `MmaOptimierer(kern="automatisch")`; gleicher Algorithmus wie `subsolv` in pyMOTO, Summen über die Variablen in 16 festen Teilstücken (Ergebnis unabhängig von der Threadzahl, getestet mit 1, 3 und allen Threads); Abweichung gegen pyMOTO unter 1e-9 (Teilproblem, 36 Fälle) und unter 1e-7 über sechs MMA-Schritte samt Zustand. Teilproblem mit 268.550 Variablen und harten Zufallsgradienten: **7,79 -> 1,30 s (6-fach)**. Kalt übersetzen dauert 15 s (einmal je Rechner, danach Cache).
+- **S10 Knopf „Trotzdem rechnen"** (`79331ed`): Lehnt der Speicherbegrenzer einen Lauf ab, fragt das Fenster mit dem Knopf (Hinweis auf Auslagern und Verlangsamung); bei Ja startet der Lauf mit `speicher_ignorieren=True`. Keine Zeitschätzung in der Frage.
+- **R1 Meldung nach der Umschaltung** (`7470d88`): Scheitert der Löser am erodierten Entwurf, nennt die Meldung die Zahl der nicht getragenen Lastknoten und die Abhilfe.
+
+**Versucht und zurückgenommen**
+- **S2 Speicher vor dem Nachweis freigeben** (`53573c6`, zurückgenommen mit `71fb1bf`): Vorher-Nachher bei 1 mm: 2,07 -> 2,05 GB vor dem Nachweis, also keine Wirkung. `gc.get_referrers` zeigt, dass `Funktionale` weiter von `RobusteFormulierung` und von Frames in `fuehre_lauf_aus` und `fuehre_festigkeitslauf_aus` gehalten wird; warum die Frames leben, ist nicht geklärt. Der Nachweis hebt die Prozessspitze bei 1 mm auf 6,93 GB.
+
+**Gemessen, nicht übernommen**
+- **T16 Lösertoleranz 1e-3 statt 1e-4** (2 mm, 150 Iterationen): 20 % weniger Schritte (zustand 1.388 -> 1.018, adjungiert 895 -> 568), Schleife 247 -> 204 s, aber c am Ende +1,6 %, 469 von 46.800 Elementen binarisiert verschieden: nicht übernommen.
+- **T13 Kopfhalter:** Brückenterm klein (NumPy 76 ms vorwärts, 287 ms Gewichte, 63 Schichten); der Numba-Kern ist mit 12 Threads gleich schnell (1,0-fach), mit 1 Thread 0,3-fach. Dort ist der Löser der Engpass.
+- **R3 Prüfkosten Zusammenhang:** 32 ms bei gleichem Entwurf, rund 0,2 s bei neuem (Vorwärtsrechnung) bei 1 mm.
+- **D3 Einlaufzeit Numba:** kalt 19,5 s (davon MMA 15,3 s), mit Cache 3,1 s, Import 0,5 s.
+- **S4 Potenzial:** Kopfhalter 147,6 Mio. -> 55,0 Mio. Nichtnullen (-63 %), Freiheitsgrade -62 %; `test1` bei 2 mm -30 % bzw. -28 %.
+- T5, T6, T7: beantwortet oder bewusst nicht umgesetzt (Begründung in der Tabelle).
+
+**Nicht umgesetzt (brauchen Entwurf oder Freigabe, Begründung im Dokument):** S4/S15 leere Elemente und kompakte Nummerierung, S5 matrixfreier Feinoperator, S16 bis S18 Mehrgitter-Varianten (S18 nicht gemessen), T8 bis T11 (Abbruch, Live-Vorschau, Regler, Schnellvorschau), G1 bis G3 (GPU, v2), P1 bis P4 (Produktideen), S3, S7 bis S9, S11 bis S14, T12, T14, T15, D1, D2.
