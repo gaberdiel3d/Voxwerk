@@ -24,7 +24,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from voxwerk.core.problem import Aufgabe
-from voxwerk.fem.operator import FEOperator, simp_skalierung
+from voxwerk.fem.operator import FEOperator, erzeuge_operator, simp_skalierung
 from voxwerk.material import steifigkeit
 from voxwerk.strength.spannung import elementspannungen
 from voxwerk.strength.versagen import von_mises_quadrat
@@ -68,7 +68,12 @@ class Spannungsbild:
         return float(max(self.original.max(initial=0.0), self.optimiert.max(initial=0.0)))
 
 
-def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> np.ndarray:
+def _huellkurve(
+    aufgabe: Aufgabe,
+    dichte: np.ndarray,
+    material: np.ndarray,
+    vorlage: FEOperator | None = None,
+) -> np.ndarray:
     """Größte Vergleichsspannung je Element über alle Lastfälle; leere Elemente sind 0."""
     # Lose Teile (nicht am Lager) tragen nichts und machen das System singulär; sie entfallen vor
     # dem Lösen (`strength/zusammenhang.py`). Last an einem losen Teil lässt sich nicht lösen.
@@ -85,11 +90,12 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
             )
     dichte = np.where(tragend, dichte, 0.0)
     material = tragend
-    operator = FEOperator(
+    operator = erzeuge_operator(
         aufgabe.gitter,
         steifigkeit(aufgabe.material.steifigkeit),
         aufgabe.gesperrte_dofs,
-        federn=aufgabe.federn,
+        aufgabe.federn,
+        vorlage,
     )
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     ergebnis = np.zeros(aufgabe.gitter.nel, dtype=np.float64)
@@ -102,7 +108,10 @@ def _huellkurve(aufgabe: Aufgabe, dichte: np.ndarray, material: np.ndarray) -> n
 
 
 def spannungsbild(
-    aufgabe: Aufgabe, dichte: np.ndarray, schwelle: float = SCHWELLE
+    aufgabe: Aufgabe,
+    dichte: np.ndarray,
+    schwelle: float = SCHWELLE,
+    vorlage: FEOperator | None = None,
 ) -> Spannungsbild:
     """Von Mises am Original und am optimierten Teil.
 
@@ -110,6 +119,9 @@ def spannungsbild(
         aufgabe: Gitter, Zonen, Lastfälle, Lager und Werkstoff.
         dichte: Das volle Dichtefeld des Ergebnisses, Form (nel,).
         schwelle: Ab welcher Dichte ein Element als Material gilt.
+        vorlage: Ein Operator derselben Aufgabe (der der Optimierung): Mit ihm entsteht der
+            Operator hier ohne neues Nichtnullmuster (`erzeuge_operator`). Passt er nicht zu
+            Gitter, Lagern und Federn, wird er nicht benutzt; das Ergebnis aendert er nie.
 
     Raises:
         ValueError: bei falscher Länge des Dichtefelds oder unbrauchbarer Schwelle.
@@ -126,8 +138,8 @@ def spannungsbild(
     voll = np.where(aufgabe.zonen.leer, 0.0, 1.0)
     materiell = ((rho > schwelle) | aufgabe.zonen.fest) & ~aufgabe.zonen.leer
     return Spannungsbild(
-        original=_huellkurve(aufgabe, voll, voll > 0.0),
-        optimiert=_huellkurve(aufgabe, materiell.astype(np.float64), materiell),
+        original=_huellkurve(aufgabe, voll, voll > 0.0, vorlage),
+        optimiert=_huellkurve(aufgabe, materiell.astype(np.float64), materiell, vorlage),
     )
 
 

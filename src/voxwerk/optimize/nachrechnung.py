@@ -470,7 +470,9 @@ def volles_dichtefeld(aufgabe: Aufgabe) -> np.ndarray:
     return np.where(aufgabe.zonen.leer, 0.0, 1.0)
 
 
-def auslastung_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "automatisch") -> float:
+def auslastung_vollstaendig_gefuellt(
+    aufgabe: Aufgabe, verfahren: str = "automatisch", vorlage: Any = None
+) -> float:
     """Der Nachweisindex des vollstaendig gefuellten Entwurfsraums.
 
     Die **Untergrenze** dessen, was mit mehr Material erreichbar ist: Mehr als
@@ -484,10 +486,14 @@ def auslastung_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "automat
     """
     from voxwerk.strength.pruefung import pruefe_festigkeit
 
-    return pruefe_festigkeit(aufgabe, volles_dichtefeld(aufgabe), verfahren=verfahren).auslastung()
+    return pruefe_festigkeit(
+        aufgabe, volles_dichtefeld(aufgabe), verfahren=verfahren, vorlage=vorlage
+    ).auslastung()
 
 
-def nachgiebigkeit_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "automatisch") -> float:
+def nachgiebigkeit_vollstaendig_gefuellt(
+    aufgabe: Aufgabe, verfahren: str = "automatisch", vorlage: Any = None
+) -> float:
     """Die Nachgiebigkeit des vollstaendig gefuellten Entwurfsraums.
 
     Das Bauteil, das der Nutzer haette, wenn er gar nicht optimiert haette
@@ -504,15 +510,16 @@ def nachgiebigkeit_vollstaendig_gefuellt(aufgabe: Aufgabe, verfahren: str = "aut
     """
     import numpy as np
 
-    from voxwerk.fem.operator import FEOperator, simp_skalierung
+    from voxwerk.fem.operator import erzeuge_operator, simp_skalierung
     from voxwerk.material import steifigkeit
 
     gitter = aufgabe.gitter
-    operator = FEOperator(
+    operator = erzeuge_operator(
         gitter,
         steifigkeit(aufgabe.material.steifigkeit),
         aufgabe.gesperrte_dofs,
-        federn=aufgabe.federn,
+        aufgabe.federn,
+        vorlage,
     )
     dichte = volles_dichtefeld(aufgabe)
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)

@@ -10532,3 +10532,27 @@ nach der Änderung ist **nicht** gemessen; der Agent maß F1+F4+F5 zusammen im g
 F3 (Dichtefilter per `fftconvolve`: 1 mm 4 bis 6 %, nicht bitgleich, im ganzen Lauf nicht gemessen), F5 (b1n faltet dasselbe x dreimal, unter 1,5 %). Nicht geprüft: Nachweis am Netz, ganzer 1-mm-Lauf, UI im Fenster, andere Bauteile
 (Zahl der Lagerelemente bei F1 und Filterradius bei F3 hängen am Bauteil).
 
+### Nachtrag 17.11.2026: ganzer Lauf nach F1/F4/F6/F7 und F2 umgesetzt
+
+**Ganzer Lauf** (`test1_kragarm`, 2 mm, 150 Iterationen, `--kein-nachweis --keine-nachrechnung`, Wanduhr, nacheinander, nichts parallel):
+
+| | Bezug | nach F1/F4/F6/F7 | zusätzlich F2 |
+|---|---:|---:|---:|
+| ganzer Lauf | 355,3 s | 307,9 s | **294,6 s** |
+| Schleife (150 Iterationen) | 302,6 s | 257,1 s | 257,6 s |
+| `faktorisieren` (Mehrgitter-Aufbau) | 100,4 s | 50,1 s | 46,6 s |
+| Galerkin / Lanczos | 53,7 / 24,8 s | 12,7 / 17,3 s | |
+| nach der Schleife: `nachgiebigkeit_voll` | 2,8 s | 2,6 s | 1,1 s |
+| `spannungsbild` | 6,2 s | 5,8 s | 2,8 s |
+| `pruefe_festigkeit` | 10,1 s | 9,6 s | 5,1 s |
+| `auslastung_voll` | 8,4 s | 7,9 s | 3,4 s |
+
+Gesamt **−17 %** gegenüber dem Bezug. **Ergebnis:** F1/F4/F6/F7: Nachgiebigkeit je Iteration höchstens 3e-13 relativ verschieden (Rundung in F1), Dichtefeld höchstens 1e-10, binarisiert identisch, Urteil gleich.
+F2 gegen den Lauf davor: Nachgiebigkeit, Dichtefeld und `spannungsbild.npz` **bitgleich** (Abweichung 0; Dateivergleich Byte für Byte).
+
+**F2 (umgesetzt):** `FEOperator.mit_werkstoff` baut den Nachbarn mit anderem Werkstoff aus dem Festen des ersten (Muster, Zuordnung, Gitter von pyMOTO, Mehrgitter-Struktur mit Prolongationen);
+`Zusammenbauer.mit_elementmatrix` teilt das Muster. `erzeuge_operator(..., vorlage)` ist die eine Stelle: Eine Vorlage, die nicht zu Gitter, Lagern und Federn passt (`FEOperator.passt_zu`), wird nicht benutzt.
+`pruefe_festigkeit`, `spannungsbild`, `nachgiebigkeit_/auslastung_vollstaendig_gefuellt` nehmen `vorlage=` (Vorgabe `None` = wie früher); `projekt.py` gibt den Operator der Optimierung mit. **Kein globaler Zustand** (CLAUDE.md).
+Tests: `test_operator_teilen.py` (23). Noch offen aus F2: Der volle Entwurfsraum wird dreimal mit derselben Matrix gelöst (geschätzt 2 bis 3 s bei 2 mm, nicht gemessen).
+**Nicht gemessen:** Lauf mit Nachweis am Netz, 1 mm (F2 bei 1 mm bleibt eine Hochrechnung: neun Operatoren à 7,5 s), andere Bauteile.
+

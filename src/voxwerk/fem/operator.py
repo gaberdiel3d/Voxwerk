@@ -16,7 +16,9 @@ der Wertevektor (Konzeptregel).
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -85,6 +87,23 @@ def _alle_diagonalplaetze(muster, ndof: int, block: int = 50_000) -> np.ndarray:
         for a in range(0, ndof, block)
     ]
     return np.concatenate(teile)
+
+
+def erzeuge_operator(
+    gitter: Gitter,
+    konstitutivmatrix: np.ndarray,
+    gesperrte_dofs: np.ndarray,
+    federn: tuple[np.ndarray, np.ndarray] | None = None,
+    vorlage: FEOperator | None = None,
+) -> FEOperator:
+    """Ein Operator; mit passender `vorlage` teilt er deren Festes, sonst wird er frisch gebaut.
+
+    Eine Vorlage, die nicht zu Gitter, Lagern und Federn passt, wird **nicht** benutzt (es kommt
+    ein frischer Operator): Das ist nur eine Abkuerzung und darf nie ein anderes Ergebnis geben.
+    """
+    if vorlage is not None and vorlage.passt_zu(gitter, gesperrte_dofs, federn):
+        return vorlage.mit_werkstoff(konstitutivmatrix)
+    return FEOperator(gitter, konstitutivmatrix, gesperrte_dofs, federn=federn)
 
 
 class FEOperator:
@@ -169,6 +188,47 @@ class FEOperator:
         # Es haengt nur an Gitter, Lagern und Werkstoff -- wie dieser Operator
         # -- und kostet bei 1 mm einmalig rund 2 s.
         self._mehrgitter = None
+
+    def passt_zu(
+        self,
+        gitter: Gitter,
+        gesperrte_dofs: np.ndarray,
+        federn: tuple[np.ndarray, np.ndarray] | None = None,
+    ) -> bool:
+        """Haengt dieser Operator am selben Gitter, an denselben Lagern und Federn?
+
+        Nur dann darf `mit_werkstoff` sein Festes (Muster, Mehrgitter-Uebertragungen) weitergeben.
+        Verglichen wird nach Inhalt: Abmessungen, Voxelkante, die Lager als Menge, die Federn.
+        """
+        if gitter.abmessungen != self.gitter.abmessungen or gitter.h_mm != self.gitter.h_mm:
+            return False
+        lager = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
+        if not np.array_equal(lager, self.gesperrte_dofs):
+            return False
+        dofs, k = _pruefe_federn(federn, lager, gitter.ndof)
+        return np.array_equal(dofs, self._feder_dofs) and np.array_equal(k, self._feder_k)
+
+    def mit_werkstoff(self, konstitutivmatrix: np.ndarray) -> FEOperator:
+        """Derselbe Operator mit anderem Werkstoff -- das Feste wird geteilt statt neu gebaut.
+
+        **Gleich bleibt, was nur an Gitter, Lagern und Federn haengt:** das Nichtnullmuster, die
+        Zuordnung der Freiheitsgrade, das Gitter von pyMOTO und die Mehrgitter-Struktur samt
+        Prolongationen. **Neu ist, was am Werkstoff haengt:** Konstitutiv- und Elementmatrix und die
+        Elementmatrix in der Mehrgitter-Struktur. Das Ergebnis ist bitgleich zu einem frisch
+        gebauten Operator (Test `test_operator_teilen.py`); dieser Operator bleibt unveraendert.
+
+        Gemessen: Ein Operator kostet 1,1 s (2 mm) bzw. 7,5 s (1 mm), fast alles davon ist das
+        Muster; nach der Schleife entstehen neun davon.
+        """
+        neu = copy.copy(self)
+        neu.konstitutivmatrix = np.asarray(konstitutivmatrix, dtype=np.float64)
+        neu.elementmatrix = elementsteifigkeit(konstitutivmatrix, self.gitter.h_mm)
+        neu._mit_lagern = self._mit_lagern.mit_elementmatrix(neu.elementmatrix)
+        if self._ohne_lager is not None:
+            neu._ohne_lager = self._ohne_lager.mit_elementmatrix(neu.elementmatrix)
+        if self._mehrgitter is not None:
+            neu._mehrgitter = replace(self._mehrgitter, elementmatrix=neu.elementmatrix)
+        return neu
 
     @property
     def nel(self) -> int:

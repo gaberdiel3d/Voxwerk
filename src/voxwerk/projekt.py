@@ -969,7 +969,8 @@ def rechne_projekt(
     # Lastfall am vollstaendig gefuellten Entwurfsraum -- neben 150
     # Iterationen faellt das nicht ins Gewicht, und ohne sie stehen im
     # Bericht zwei Zahlen ohne Massstab.
-    vorher_nachgiebigkeit = nachgiebigkeit_vollstaendig_gefuellt(aufgabe)
+    vorlage = lauf.funktionale.operator  # sein Festes teilen die Nachlaeufe (kein neues Muster)
+    vorher_nachgiebigkeit = nachgiebigkeit_vollstaendig_gefuellt(aufgabe, vorlage=vorlage)
 
     melde(
         f"  Vorher und nachher: Masse "
@@ -1038,7 +1039,7 @@ def rechne_projekt(
     try:
         schreibe_spannungsbild(
             ziel / SPANNUNGSBILD_NPZ,
-            spannungsbild(aufgabe, ergebnis.dichte),
+            spannungsbild(aufgabe, ergebnis.dichte, vorlage=vorlage),
             aufgabe.gitter,
         )
     except (ValueError, RuntimeError, MemoryError) as fehler:
@@ -1116,7 +1117,9 @@ def rechne_projekt(
         # Nachbearbeitung sucht die Schwelle, die das Zielvolumen
         # trifft; mit dem Vorgabewert 0,5 prüfte die Festigkeit sonst
         # ein anderes Bauteil als das, was gedruckt wird.
-        festigkeit = pruefe_festigkeit(aufgabe, ergebnis.dichte, schwelle=fertig.schwelle)
+        festigkeit = pruefe_festigkeit(
+            aufgabe, ergebnis.dichte, schwelle=fertig.schwelle, vorlage=vorlage
+        )
     except RuntimeError as fehler:
         festigkeit_gescheitert = str(fehler)
         melde(f"  GESCHEITERT: {fehler}")
@@ -1156,7 +1159,7 @@ def rechne_projekt(
     vorher_auslastung = None
     if festigkeit is not None:
         try:
-            vorher_auslastung = auslastung_vollstaendig_gefuellt(aufgabe)
+            vorher_auslastung = auslastung_vollstaendig_gefuellt(aufgabe, vorlage=vorlage)
         except RuntimeError as fehler:
             melde(f"  Auslastung 'vorher' nicht bestimmbar: {fehler}")
         else:

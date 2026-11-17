@@ -56,6 +56,7 @@ in int64; die Blockgrößen stehen unten.
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 
 import numpy as np
@@ -304,6 +305,25 @@ class Zusammenbauer:
         self.muster = nichtnullmuster(abmessungen, dofzuordnung, gesperrte_dofs)
         self._ke_flach = ke.ravel()
         self.bcdiagval = None if self.muster.bcadd is None else np.max(ke)
+
+    def mit_elementmatrix(self, elementmatrix: np.ndarray) -> Zusammenbauer:
+        """Derselbe Zusammenbau mit anderer Elementmatrix; das Muster wird **geteilt**.
+
+        Das Nichtnullmuster haengt nur an Gitter und Lagern. Ein anderer Werkstoff aendert nur die
+        Werte (Durchsicht 17.11.2026, F2: Das Muster kostete bei 1 mm 7,4 s je Operator).
+
+        Raises:
+            ValueError: bei einer Elementmatrix, die nicht (24, 24) ist.
+        """
+        ke = np.asarray(elementmatrix, dtype=np.float64)
+        if ke.shape != (24, 24):
+            raise ValueError(
+                f"Die Elementmatrix muss die Form (24, 24) haben, angegeben ist {ke.shape}."
+            )
+        neu = copy.copy(self)
+        neu._ke_flach = ke.ravel()
+        neu.bcdiagval = None if self.muster.bcadd is None else np.max(ke)
+        return neu
 
     def __call__(self, skalierung: np.ndarray) -> sp.csr_matrix:
         """Die Matrix zur Skalierung je Element, Form (nel,)."""

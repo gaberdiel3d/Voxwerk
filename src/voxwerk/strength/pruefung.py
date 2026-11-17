@@ -39,7 +39,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from voxwerk.core.problem import Aufgabe
-from voxwerk.fem.operator import FEOperator, simp_skalierung
+from voxwerk.fem.operator import FEOperator, erzeuge_operator, simp_skalierung
 from voxwerk.material import steifigkeit
 from voxwerk.strength.auswertung import (
     Spitzenbefund,
@@ -293,6 +293,7 @@ def pruefe_festigkeit(
     schwelle: float = SCHWELLE,
     e_min: float = 1e-9,
     verfahren: str = "automatisch",
+    vorlage: FEOperator | None = None,
 ) -> Festigkeitspruefung:
     """Prueft das binarisierte Ergebnis auf Festigkeit, je Lastfall und Stufe.
 
@@ -303,6 +304,9 @@ def pruefe_festigkeit(
         e_min: Reststeifigkeit leerer Elemente, damit die Matrix nicht
             singulaer wird.
         verfahren: Loeserwahl, wie bei `FEOperator.loese`.
+        vorlage: Ein Operator derselben Aufgabe (der der Optimierung): Mit ihm entsteht der
+            Operator hier ohne neues Nichtnullmuster (`erzeuge_operator`). Passt er nicht zu
+            Gitter, Lagern und Federn, wird er nicht benutzt; das Ergebnis aendert er nie.
 
     Returns:
         Die Pruefung mit einem Befund je Stufe und Lastfall.
@@ -362,11 +366,12 @@ def pruefe_festigkeit(
         werkstoff = aufgabe.material.mit_streuung(stufe)
         # Eigener Operator je Stufe: G13 streut mit, also ist die
         # Konstitutivmatrix -- und damit das Verschiebungsfeld -- anders.
-        operator = FEOperator(
+        operator = erzeuge_operator(
             gitter,
             steifigkeit(werkstoff.steifigkeit),
             aufgabe.gesperrte_dofs,
-            federn=aufgabe.federn,
+            aufgabe.federn,
+            vorlage,
         )
         # Eine Matrix und eine Zerlegung je Stufe, alle Lastfaelle darin geloest.
         # Volumenlasten (Fliehkraft, Schwerkraft) wirken nur auf das tragende Material.
