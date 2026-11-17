@@ -159,7 +159,7 @@ Nichtnullen, die Grenze liegt bei rund 0,45 mm. SciPy rechnet ohnehin mit int32,
 (`indptr` bleibt int64 und wird von SciPy samt Inhalt geprueft)."""
 
 ZUSAMMENBAU_BLOCK: int = 8_192
-"""Elemente je Block des Zusammenbaus (Zwischenfeld 38 MB). Bei 1 mm: Spitze 2.003 -> 673 MB, Zeit +3 %."""
+"""Elemente je Block (Zwischenfeld 38 MB). Bei 1 mm: Spitze 2.003 -> 673 MB, Zeit +3 %."""
 
 
 def indexdtyp(nichtnull: int) -> type[np.signedinteger]:
