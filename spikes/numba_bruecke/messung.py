@@ -13,6 +13,7 @@ vorwaerts 1783 -> 193 ms (12 Threads, bitgleich), Gewichte rueckwaerts 3808 -> 1
 # ruff: noqa -- Spike mit dichter Rechenschreibweise (Semikolons, lange Zeilen), kein Produktcode
 
 import dataclasses
+import os
 import sys
 import time
 from pathlib import Path
@@ -30,10 +31,13 @@ from voxwerk.optimize.lauf import baue_entwurfskette
 from voxwerk.manufacturing.ueberhang import Ueberhangfilter, Brueckengewichte, _hoch
 
 voxel = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
-konf = dataclasses.replace(
-    lies_konfiguration(Path(__file__).parents[2] / "examples" / "test1_kragarm.yaml"),
-    voxelgroesse_mm=voxel,
-)
+if os.environ.get("KONFIG"):  # eine andere Aufgabe (z. B. Kopfhalter), Voxelkante wie dort
+    konf = lies_konfiguration(Path(os.environ["KONFIG"]))
+else:
+    konf = dataclasses.replace(
+        lies_konfiguration(Path(__file__).parents[2] / "examples" / "test1_kragarm.yaml"),
+        voxelgroesse_mm=voxel,
+    )
 auf = baue_aufgabe(konf).aufgabe
 kette = baue_entwurfskette(auf)
 st = next(s for s in kette.stufen if isinstance(s, Ueberhangfilter))

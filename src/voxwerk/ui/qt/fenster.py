@@ -325,6 +325,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.vorschau = None
         self.gezeigt: dict[str, int] = {}
         self._laufwerk: Laufwerk | None = None
+        # Die Angaben des letzten Starts; damit laesst sich ein Lauf, den der Speicherbegrenzer
+        # abgelehnt hat, auf ausdruecklichen Wunsch noch einmal ohne Begrenzer starten.
+        self._letzter_lauf: dict | None = None
         # **Spannung am Original ohne Lauf** (Knopf, 16.11.2026): das Feld und der Schlüssel der
         # Aufgabe, für die es gerechnet ist. Passt der Schlüssel nicht mehr (anderes Bauteil, andere
         # Last), gilt es nicht; der Zwischenspeicher kann es trotzdem noch haben.
@@ -4057,15 +4060,22 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._setze_bedienbar(False)
 
         iterationen, nachrechnung, nachweis = self._opt_extras()
-        self._laufwerk = Laufwerk(
-            gerechnete_datei,
-            ziel,
-            iterationen=iterationen,
-            kein_nachweis=kein_nachweis or not nachweis,
-            kein_original=not self._original_an.isChecked(),
-            keine_nachrechnung=not nachrechnung,
-            ueberschreiben=ueberschreiben,
-        )
+        self._letzter_lauf = {
+            "datei": gerechnete_datei,
+            "ziel": ziel,
+            "iterationen": iterationen,
+            "kein_nachweis": kein_nachweis or not nachweis,
+            "kein_original": not self._original_an.isChecked(),
+            "keine_nachrechnung": not nachrechnung,
+            "ueberschreiben": ueberschreiben,
+        }
+        self._starte_laufwerk(speicher_ignorieren=False)
+
+    def _starte_laufwerk(self, *, speicher_ignorieren: bool) -> None:
+        """Startet den Lauf mit den Angaben des letzten Starts."""
+        angaben = dict(self._letzter_lauf or {})
+        datei, ziel = angaben.pop("datei"), angaben.pop("ziel")
+        self._laufwerk = Laufwerk(datei, ziel, speicher_ignorieren=speicher_ignorieren, **angaben)
         self._laufwerk.meldung.connect(self._protokolliere)
         self._laufwerk.fortschritt.connect(self._zeige_fortschritt)
         self._laufwerk.fertig.connect(self._lauf_fertig)
@@ -4208,7 +4218,47 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._setze_bedienbar(True)
         self.statusBar().showMessage("Der Lauf ist gescheitert.")
         self._protokolliere(f"FEHLER: {meldung}")
+        # Lehnt der Speicherbegrenzer den Lauf ab, darf der Nutzer ihn trotzdem wollen (wie
+        # `--speicher-ignorieren` auf der Kommandozeile), aber erst nach einer Frage, die das
+        # Auslagern auf die Festplatte nennt.
+        if meldung.startswith("ValueError: Speicher:") and self._letzter_lauf is not None:
+            if self._frage_trotzdem_rechnen(meldung):
+                self._protokolliere(
+                    "Neustart trotz zu wenig Speicher (Windows lagert auf die Festplatte aus)."
+                )
+                self._letzter_lauf["ueberschreiben"] = True
+                self._balken.setVisible(True)
+                self._balken.setRange(0, 0)
+                self._setze_bedienbar(False)
+                self._starte_laufwerk(speicher_ignorieren=True)
+            return
         QtWidgets.QMessageBox.critical(self, "Lauf", meldung)
+
+    def _text_trotzdem_rechnen(self, meldung: str) -> str:
+        """Die Meldung des Begrenzers und, was „Trotzdem rechnen" bedeutet."""
+        return (
+            meldung
+            + "\n\n"
+            + uebersetze(
+                "Trotzdem rechnen: Windows lagert dann auf die Festplatte aus; der Lauf kann "
+                "sehr langsam werden oder abbrechen."
+            )
+        )
+
+    def _frage_trotzdem_rechnen(self, meldung: str) -> bool:
+        """Zeigt die Speichermeldung mit dem Knopf „Trotzdem rechnen"; `True`, wenn gewählt."""
+        box = QtWidgets.QMessageBox(
+            QtWidgets.QMessageBox.Icon.Critical,
+            "Lauf",
+            self._text_trotzdem_rechnen(meldung),
+            parent=self,
+        )
+        box.addButton("OK", QtWidgets.QMessageBox.ButtonRole.RejectRole)
+        knopf = box.addButton(
+            uebersetze("Trotzdem rechnen"), QtWidgets.QMessageBox.ButtonRole.ActionRole
+        )
+        box.exec()
+        return box.clickedButton() is knopf
 
     def _export_anbieten(self) -> None:
         """Den Menueeintrag an- oder abschalten, je nach Ergebnis.

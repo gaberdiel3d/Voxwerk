@@ -51,12 +51,16 @@ class Laufwerk(QtCore.QThread):
         kein_nachweis: bool = False,
         kein_original: bool = False,
         ueberschreiben: bool = False,
+        speicher_ignorieren: bool = False,
         parent: QtCore.QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._datei = Path(konfigurationsdatei)
         self._ausgabe = Path(ausgabe)
         self._iterationen = iterationen
+        # Trotz zu wenig freiem Speicher rechnen (Windows lagert dann aus): erst nach einer
+        # ausdruecklichen Frage im Fenster, nie von selbst.
+        self._speicher_ignorieren = speicher_ignorieren
         # **Der Vorschaulauf.** Der unabhaengige Nachweis am
         # Tetraedernetz kostet am Bauteil aus `examples` bei 3 mm
         # 442 von 827 Sekunden -- mehr als die Haelfte. Wer eine
@@ -87,6 +91,7 @@ class Laufwerk(QtCore.QThread):
                 kein_nachweis=self._kein_nachweis,
                 kein_original=self._kein_original,
                 ueberschreiben=self._ueberschreiben,
+                speicher_ignorieren=self._speicher_ignorieren,
                 melde=self.meldung.emit,
                 je_iteration=je_iteration,
             )

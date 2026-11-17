@@ -410,6 +410,11 @@ KATALOG: dict[str, str] = {
     "Datenblatt oder Beispiel": "data sheet or example",
     "Datenqualität": "Data quality",
     "Der Lauf ist gescheitert.": "The run failed.",
+    "Trotzdem rechnen": "Run anyway",
+    "Trotzdem rechnen: Windows lagert dann auf die Festplatte aus; der Lauf kann sehr langsam "
+    "werden oder abbrechen.": (
+        "Run anyway: Windows then swaps to the disk; the run can become very slow or fail."
+    ),
     "Der Lauf rechnet ...": "The run is computing ...",
     "Dezimaltrennzeichen": "Decimal separator",
     "Dichte": "Density",
