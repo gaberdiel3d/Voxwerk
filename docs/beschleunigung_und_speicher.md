@@ -16,6 +16,20 @@ gemessen. *Recherche* heißt: von einem Agenten im Web gefunden, Quelle von uns 
   (gemessen): `test1_kragarm` bei 1 mm, 318.087 Elemente: 17,4 s je Iteration, 150 Iterationen = 2.624 s
   (43,7 min). Kopfhalter bei 1,75 mm, 599.950 Elemente: 21 bis 70 s je Iteration. Eine Voxelkante, die rund
   14 Millionen Elemente ergab, wurde vom Speicherbegrenzer mit 227 GB Bedarf abgelehnt (frei 12 GB).
+- **Aufwand je Element:** rund 55 µs je Element und Iteration auf 6 Kernen, bei 318.087 Elementen (1 mm,
+  17,4 s) wie bei rund 600.000 Elementen (Kopfhalter, 33 s): Das Programm rechnet bei größeren Teilen nicht
+  langsamer je Element, es sind einfach mehr Elemente. Die Zeit je Iteration steigt im Lauf (Kopfhalter 21 → 33 s,
+  später bis 70 s), weil der Entwurf schärfer und das System schwerer lösbar wird und die Festigkeitsbedingung
+  dazukommt.
+- **Warum die Voxelkante so klein sein muss:** Die Mindestwand (2 × 0,45 mm) verlangt nach der Drittelregel eine
+  Kante von etwa 0,3 bis 0,6 mm; bei „Test 1" waren das 1,4 Mio. Elemente und rund 23 GB (Roadmap). Beim
+  Kopfhalter löst 1,75 mm nur 5,25 mm auf, verlangt sind 1,8 mm (Warnung des Programms). Das ist die Triebfeder
+  für S4, S5, S11 und S12.
+- **Warum „einfach länger rechnen lassen" bei zu wenig Speicher nicht geht:** Mit `--speicher-ignorieren`
+  lagert Windows auf die Festplatte aus. Die Rechnung liest und schreibt je Iteration das ganze Gitter; bei
+  12 GB frei und 227 GB Bedarf liegt fast alles auf der Platte, die Zeit je Iteration steigt auf das Hundert-
+  bis Tausendfache (Schätzung), und ohne ausreichende Auslagerungsdatei bricht Windows ab. Die SolidWorks-
+  Dokumentation sagt dasselbe (Agent, Wortlaut nicht geprüft).
 - **Speicherbedarf:** Der Begrenzer rechnet mit 16,1 GB je Million Elemente (zwei Messpunkte, der größere).
   Heutige Messung am Optimierungsschritt: 12,3 GB je Million (3,9 GB Spitze bei 318.087 Elementen).
 - **Wo die Zeit liegt** (1 mm, je Iteration 17,4 s, vor dem Numba-Kern): Zustandslösung 5,3 s (Zusammenbau
@@ -52,6 +66,23 @@ Skripte: `spikes/beschleunigung/` und `spikes/numba_bruecke/`.
 | Matrixfreier Operator mit Numba (318.087 Elemente) | Matrix-Vektor-Produkt 86 ms (1 Thread), 27 (4), 18,5 (12) gegen 40 ms für `ParallelCsr` (4 Threads); spart die CSR-Matrix (0,88 GB) und den Zusammenbau (0,86 s je Iteration). Ohne Randbedingungen, Federlager, Galerkin, Löser gemessen. |
 | Frühabbruch (Auswertung vorhandener Läufe) | c bleibt ab Iteration 104 innerhalb 1 % des Endwerts (Zeit 1.822 von 2.577 s, −29 %), ab 108 innerhalb 0,5 %. Der Entwurf ändert sich aber weiter (RMS 0,006, größte Änderung weiter an der Bewegungsgrenze). 2 mm: innerhalb 1 % ab Iteration 137. |
 | Gitterfolge 2 mm → 1 mm (zweiter Versuch) | 40 Iterationen fein: rund 2,6-fach schneller, gedruckter Entwurf +3,3 % weicher; 80 Iterationen: rund 1,25-fach schneller (2.050 gegen 2.577 s), +3,0 %. Topologie anders (IoU 0,78). Wie der erste Versuch vom 27.10.2026 verworfen als Ersatz; als Schnellvorschau brauchbar. |
+
+### Messmethode und Grenzen der Messungen
+
+- **Wanduhr, nicht `cProfile`:** `cProfile` ordnet Aufrufe der CAD-Bibliothek (OCP) falsch zu (261 s Profil bei
+  102 s Wanduhr). Die älteren Zahlen „23 s STEP-Körper" und „Ausreißer 520 s `lies_step_koerper`" sind sehr
+  wahrscheinlich dieselbe Fehlzuordnung (mit Wanduhr: STEP und exakte Zonen 0,13 s). Zeitleiste:
+  `zeitleiste.py` im Arbeitsordner der Sitzung (Hüllen um ausgewählte Funktionen, danach `voxwerk rechne`).
+- **Ein Bauteil:** Fast alle Messungen stammen von `test1_kragarm` (2 mm und 1 mm). Die Zahl der Lagerelemente
+  (F1), der Filterradius (F3), die Brückenlänge und die Schärfe des Entwurfs (Numba-Kern: vorzeitiger Abbruch)
+  hängen am Bauteil. Kopfhalter, Wandwinkel und wippe sind nicht gemessen.
+- **Rechnerlast:** Zeitmessungen schwanken, wenn andere Programme laufen (der 2-mm-Vergleichslauf zu F3 war
+  20 % langsamer, auch in unberührten Teilen). Vergleiche nur nacheinander und ohne Last.
+- **Nicht gemessen:** der Nachweis am Netz (Zeit und Speicher), ganze 1-mm-Läufe vor F1, Läufe im Fenster,
+  der Speicher des Überhangfilters und der Festigkeitsvektoren im Einzelnen.
+- **Brückenterm in Zahlen** (Agent, aus dem Code): `test1` (Brückenlänge 10 mm, 1 mm Voxel) ergibt 132 Ankerpaare
+  je Schicht (nicht 500; 500 entsprächen etwa 20 mm Brückenlänge), je Schicht rund 1.000 Additionen ganzer
+  Schichtfelder und 264 Potenzen auf je 92 KB.
 
 ## 4. Recherchen (Agenten; Berichte unverändert in `docs/recherche_2026-11-17/`)
 
@@ -102,7 +133,31 @@ Quellen wurden **nicht** von uns nachgeprüft. „Nicht belegt" heißt, der Agen
    (RX 5700) fehlt laut Agent in AMDs Liste (nicht nachgeprüft). Herstellerneutral geht es über Vulkan,
    OpenCL, WebGPU, SYCL oder Ginkgo, aber ohne fertige Sparse-Bibliotheken: Operator, Mehrgitter und Filter
    müssten selbst geschrieben werden, in float32, mit 8 GB Kartenspeicher (G1).
-8. **Folgerung für Voxwerk (RX 5700, 8 GB):** Keine Herstellerliste nennt eine Consumer-Radeon; direkte
+8. **Weitere Quellen aus der Kimi-Analyse** (`07_...`, gelesen von einem Agenten, teils nur über Zusammenfassungen):
+   - **arXiv 2604.18020** (existiert, 20.04.2026, Yang, Wang, Wang): „Matrix-Free 3D SIMP Topology Optimization with
+     Fused Gather-GEMM-Scatter Kernels". Ein CUDA-Kernel per CuPy auf RTX 4090 unter Windows, **keine CPU-Variante**,
+     überwiegend FP32 (Compliance gegen FP64 0,2 % bei 1 Mio., etwa 1 % bei 2 Mio. Elementen, BF16 unbrauchbar),
+     OC statt MMA, Jacobi-PCG **ohne Mehrgitter**. Speicher 5,0 GB bei 2 Mio. Elementen (etwa 2,1 bis 2,5 KB je
+     Element, eigene Rechnung des Agenten), 0,15 s je Iteration bei 216.000 Elementen, 8,3 s bei 4,9 Mio. Der Gewinn
+     kommt aus eingesparter Bandbreite, nicht aus weniger Speicherplatz. Code laut Arbeit auf GitHub
+     (nbbllxx0/Fused-Gather-GEMM-Scatter-Kernels), Lizenz nicht belegt; die Arbeit selbst CC BY-NC-ND.
+   - **arXiv 2611.12027, TOF3D** (existiert, 09.11.2026, Pedrini, Andrade, Ferro): Python mit Taichi (CUDA), float32,
+     MIT laut Text, Code auf Zenodo (doi 10.5281/zenodo.24050327), RTX 3060 (12 GB), **MMA**, matrixfreies CG mit
+     **geometrischem Mehrgitter**; 9,43 GiB bei 33,5 Mio. Elementen (etwa 300 bis 340 Byte je Element), etwa 15 s
+     je Iteration. Beide Arbeiten kennen einander nicht. TOF3D ist laut Agent die nützlichste Quelle für unser Ziel
+     (Speicher je Element), nur gemessen als GPU-Speicher, ohne anisotropes Material und ohne feste/leere Zonen.
+   - **Ginkgo:** Backends CUDA, HIP, SYCL, OpenMP; Lizenz „permissiv" (BSD-3 nicht belegt); MSVC-Bau unter Windows
+     dokumentiert, HIP unter Windows nicht belegt; Python über pyGinkgo (arXiv 2510.08230, baut selbst, Windows
+     nicht erwähnt); Mehrgitter vorhanden; matrixfreie Operatoren in Python nicht belegt.
+   - **HIP / ROCm:** Der HIP Porting Guide behandelt nur die Portierung per hipify. **Die RX 5700 (gfx1010) steht
+     nicht in der Windows-Liste des HIP SDK 7.1.1**, unter Linux nur Community-Umgehungen
+     (`HSA_OVERRIDE_GFX_VERSION`, von den Betreuern „nur zum Debuggen" genannt): für HIP nicht tragfähig.
+   - **SolidWorks-Hilfe** (Wortlaut nicht abrufbar, Angaben aus Suchtreffern): Direct Sparse braucht 1 GB RAM je
+     200.000 Freiheitsgrade, der iterative FFEPlus etwa 1 GB je 2 Mio. (Faktor 10); bei zu wenig RAM wird auf die
+     Festplatte ausgelagert, extrem langsam; „Large Problem Direct Sparse" fast immer der langsamste Löser.
+   - **Siemens/Altair:** Pressemitteilung vom 26.03.2025, Übernahme abgeschlossen, etwa 10 Mrd. USD (PDF vom Agenten
+     nicht geöffnet).
+9. **Folgerung für Voxwerk (RX 5700, 8 GB):** Keine Herstellerliste nennt eine Consumer-Radeon; direkte
    GPU-Löser verlangen FP64 und 16 GB. Die CPU-Wege vor einer GPU-Variante messen; Hersteller und Schicht
    (Vulkan, OpenCL, HIP, CUDA) erst nach der Entscheidung zu float32 und zur Kundenhardware.
 
@@ -117,7 +172,7 @@ Verhaltensänderung).
 
 | ID | Punkt | Quelle | Stand / Messung | Nächster Test | Freigabe |
 |---|---|---|---|---|---|
-| **T1** | Numba-Kern für den Brückenterm im Produkt (Extra `schnell`) | C, A | Im Produkt, 33 neue Tests, 356 Überhang-Tests grün. Ganzer 1-mm-Lauf **läuft**: erste Hochrechnung 12,2 s je Iteration gegen 17,4 s | Ergebnis des ganzen Laufs, ganze Suite, Commit; Vergleich Dichtefeld/Nachgiebigkeit gegen den Lauf davor | Numba als Abhängigkeit: für den Versuch erteilt; Auslieferung offen |
+| **T1** | Numba-Kern für den Brückenterm im Produkt (Extra `schnell`, Parameter `kern`: automatisch, numba, numpy; Meldung Rechenkern Brückenterm im Lauf) | C, A | Im Produkt, 33 neue Tests (Vorwärts bitgleich, Rückwärts 1e-12, andere Strafexponenten, Gradiententest), 356 Überhang-Tests grün. Ganzer 1-mm-Lauf **läuft**: Hochrechnung 11,6 bis 12,2 s je Iteration gegen 17,4 s. **Noch zu tun:** Endzahlen des Laufs, Vergleich von Dichtefeld und Nachgiebigkeit gegen den Lauf davor, ganze Suite, Commit; Eintrag im Konzept (Rechenkern) und im Bericht; Hinweis zur Installation im README | Numba als Abhängigkeit: für den Versuch erteilt; Auslieferung offen |
 | T2 | Rückwärts-Kern weiter fusionieren (heute 4,8-fach gegen 9,5-fach vorwärts: `_normierter_anteil`, `_hoch` bleiben NumPy) | C | offen | Anteil der NumPy-Reste am Rückwärtsweg messen | nein |
 | T3 | Weitere Teile des Überhangfilters (`smax`, `smin`, Stützterme) als Kern | C, K2 (Kernel-Fusion) | offen, nicht gemessen | Zeit dieser Teile je Iteration messen | nein |
 | T4 | Numba für Festigkeit und MMA (Agent schätzt je 0,5 bis 1,5 s) | A | offen, Schätzung | Neue Messung von Festigkeit (2,3 s) und MMA (2,1 s) je Iteration, dann Spike | Abhängigkeit schon da |
@@ -129,6 +184,9 @@ Verhaltensänderung).
 | T10 | Regler Geschwindigkeit/Genauigkeit koppelt Voxelkante und Abbruchschwelle | A (NX) | offen | Vorschlag mit Zahlen | ja |
 | T11 | Schnellvorschau durch Gitterfolge (40 Iterationen); die Idee „grob rechnen, Unbenutztes wegwerfen, fein nachrechnen" stammt vom Nutzer | N, C | **teilweise**: 2,6-fach schneller, +3,3 % weicher, Topologie anders | weitere Bauteile; Ort der höchsten Auslastung, gekippte Zellen | ja (als Vorschau, nicht als Ersatz) |
 | T12 | Mehrgitter-Aufbau seltener (1,3 s von 17 s) | C | Hierarchie halten war laut Arbeitsstand 34,6 % langsamer | nur neu messen, wenn sich der Löser ändert | nein |
+| T13 | Numba-Kern an weiteren Bauteilen und Einstellungen messen (Kopfhalter, Wandwinkel, wippe; andere Brückenlängen; scharfe und graue Entwürfe) | C | offen; gemessen nur `test1_kragarm` bei 1 mm | `spikes/numba_bruecke/messung.py` mit dem Checkpoint des jeweiligen Laufs | nein |
+| T14 | F2 bei 1 mm: nur hochgerechnet (neun Operatoren à 7,5 s, rund 60 bis 85 s je Lauf) | C | offen | ganzen 1-mm-Lauf mit Nachläufen (ohne `--keine-nachrechnung`) messen | nein |
+| T15 | Lauf **mit** Nachweis am Netz messen (Zeit und Speicher je Phase) | C | nie gemessen; im Testlauf am Kopfhalter hing der Prozess 30 Minuten im Nachweis bei 10,9 GB | Lauf mit Wanduhr-Zeitleiste und Speicherverlauf | nein |
 
 ### 5.2 Speicher
 
@@ -138,7 +196,7 @@ Verhaltensänderung).
 | S2 | Speicher der Optimierung vor dem Netznachweis freigeben (`lauf`, `funktionale`, Operator bleiben erreichbar; F2 hängt die Nachläufe sogar an den Operator) | K1 | In `projekt.py` kein `del` und kein `gc.collect()` gefunden; nicht gemessen | Spitze eines Laufs mit Nachweis messen, dann freigeben nach den Nachläufen | nein |
 | S3 | Originalrechnung und Netznachweis getrennt ausführen (zweiter Prozess) | K1 | offen; Schalter `--kein-original`, `--kein-nachweis` gibt es schon | Spitze mit/ohne Trennung messen | nein |
 | **S4** | **Leere Elemente aus dem FE-System nehmen** (Gitter bleibt regelmäßig; Freiheitsgrade nur im Entwurfsraum; Mehrgitter über gesperrte Freiheitsgrade) | K1 | offen. Daten: Kopfhalter 379.097 von 599.950 Elementen leer (63 %), Kragarm 13 % | Anteil leerer Elemente der drei Abnahmebauteile; Matrix und Zeit ohne leere Elemente messen | **ja** (Konzeptänderung, nicht bitgleich; „leer = Dichte 0") |
-| S5 | Matrixfreier Feinoperator mit Numba hinter der Löser-Schnittstelle | K1, K2, A, C | **teilweise**: 18,5 ms gegen 40 ms; offen: Randbedingungen, Federlager, Galerkin aus Elementen, ganzer Löser | Spike zum Löser ausbauen, gegen heutigen Löser prüfen | ja (ändert den Mehrgitter-Abschnitt im Konzept) |
+| S5 | Matrixfreier Feinoperator mit Numba hinter der Löser-Schnittstelle (mit elementweiser Galerkin-Stufe für die Grobmatrizen) | K1, K2, A, C | **teilweise**: 18,5 ms gegen 40 ms; offen: Randbedingungen, Federlager, Galerkin aus Elementen, ganzer Löser | Spike zum Löser ausbauen, gegen heutigen Löser prüfen | ja (ändert den Mehrgitter-Abschnitt im Konzept) |
 | S6 | Matrixfreier Rechenkern nach TOP3D_XL (Referenz untersuchen, Zusammenbau und Löser hinter der Schnittstelle neu) | K2 | offen; Quelle: Wang, Aage, Wu, Sigmund, Westermann 2025; Code TOP3D_XL (GitHub); nicht von uns gelesen | Verfahren lesen, Unterschiede zu Voxwerk (Anisotropie, Festigkeit, b1n, Filter) listen | ja |
 | S7 | Speicherbegrenzer kalibrieren (16,1 gemessen am größeren von zwei Punkten, heute 12,3 am Optimierungsschritt) | C | offen | Spitze des ganzen Laufs an drei Bauteilen messen | nein |
 | S8 | Speicher je Phase weiter aufschlüsseln (Überhangfilter, Festigkeitsvektoren, Hierarchie) | A | teilweise | `mess_speicher_je_phase.py` erweitern | nein |
@@ -146,12 +204,14 @@ Verhaltensänderung).
 | S10 | Fensterknopf „Trotzdem rechnen" in der Speicher-Fehlermeldung, mit Zeitschätzung | C | angeboten, offen | — | ja |
 | S11 | Sparse-/Narrow-Band-Voxel für dünne, weit verteilte Strukturen | K2 | v2 | — | ja |
 | S12 | Adaptive Voxel (Octree), „fein nur dort, wo nötig" | C, N | v2 (vorgemerkt); Gitterfolge ist die einfachere Vorstufe und gemessen nicht gleichwertig | — | ja |
+| S13 | Netznachweis: Tempo und Speicher (fTetWild, quadratische Tetraeder, CG mit AMG oder PARDISO; Begrenzer rechnet 10,5 GB, gemessen an einem Bauteil) | C, K1 | im Plan nach v2 vorgemerkt; im Kopfhalter-Testlauf 30 Minuten und 10,9 GB nach der Optimierung | Zeit und Speicher je Phase messen (T15), dann entscheiden | ja |
+| S14 | **TOF3D als Vorlage für ein float32-Mehrgitter-CG ohne Matrix auf der CPU** (rund 300 Byte je Element nach Agent; Code MIT auf Zenodo, von uns nicht gelesen); die Vermutung des Agents, ein Numba-Operator in float32 mit geometrischem Mehrgitter lande in dieser Größenordnung, ist nicht gemessen | A | offen. Dagegen steht unsere float32-Messung (G2: CG-Schritte 17 → 63); TOF3D und 2604.18020 kennen weder anisotropes Material noch feste/leere Zonen | Code und Aufbau lesen (S6); dann kleine Messung: Speicher je Element eines matrixfreien float32-Mehrgitters | ja (float32 weicht von `CLAUDE.md` ab) |
 
 ### 5.3 GPU und Genauigkeit
 
 | ID | Punkt | Quelle | Stand | Nächster Test |
 |---|---|---|---|---|
-| G1 | GPU-Variante, herstellerneutral (Vulkan-Compute, OpenCL, HIP, Ginkgo, Taichi); der Nutzer fragte, warum es mit NVIDIA, aber nicht mit AMD geht, und ob man für alle Karten bauen kann | N, C, A, K2 | v2. Keine Herstellerliste nennt eine Consumer-Radeon; RX 5700 hat 8 GB; RDNA1 unter Windows nicht geprüft. Ginkgo (CUDA, HIP, SYCL, OpenMP) wäre keine fertige Lösung | Machbarkeitsmessung nur des matrixfreien Matrix-Vektor-Produkts auf der vorhandenen Karte, erst nach S5 |
+| G1 | GPU-Variante, herstellerneutral (Vulkan-Compute, OpenCL, HIP, Ginkgo, Taichi); der Nutzer fragte, warum es mit NVIDIA, aber nicht mit AMD geht, und ob man für alle Karten bauen kann | N, C, A, K2 | v2. Keine Herstellerliste nennt eine Consumer-Radeon; RX 5700 hat 8 GB und steht laut Agent **nicht** in der Windows-Liste des HIP SDK 7.1.1 (unter Linux nur Umgehungen): für HIP nicht tragfähig. Ginkgo (CUDA, HIP, SYCL, OpenMP) wäre keine fertige Lösung | Machbarkeitsmessung nur des matrixfreien Matrix-Vektor-Produkts auf der vorhandenen Karte, erst nach S5 |
 | G2 | float32 im Vorkonditionierer | C | **negativ**: V-Zyklus 1,64-fach schneller, CG 63 statt 17 Schritte, netto 2,5-fach langsamer | nur wenn die Ursache (Kontrast, Skalierung) geklärt ist; verlangt eine Abweichung von „float64" aus `CLAUDE.md` |
 | G3 | Kernel-Zusammenfassung allgemein (Einsammeln, 24×24-Produkt, Zurückschreiben in einem Zug; Arbeit auf matrixfreiem GPU-SIMP, arXiv 2604.18020, von uns nicht gelesen) | K2 | Lehre gleich wie T1 und S5 | wirkt über T1, T3, S5 |
 
@@ -171,6 +231,16 @@ Verhaltensänderung).
 | D1 | Numba-Cache in einem schreibgeschützten Programmordner | ungeprüft |
 | D2 | Installer: `llvmlite.dll` rund 120 MB; Lizenztexte (`LICENSE`, `LICENSES.third-party`) beilegen | Lizenz gelesen, Stückliste ergänzt |
 | D3 | Einlaufzeit (JIT-Übersetzung beim ersten Aufruf, danach Cache) | nicht gemessen |
+
+### 5.6 Robustheit der Umschaltung auf b1n (Kopfhalter)
+
+| ID | Punkt | Stand |
+|---|---|---|
+| R1 | Reißt der Lastweg **nach** der Umschaltung, bricht der Lauf wie vorher ab; die Meldung nennt die Ursache nicht | offen; Meldung verbessern oder den Lauf in der Kette ohne b1n weiterführen (Konzeptfrage) |
+| R2 | Warum scheitern Mehrgitter und AMG schon bei einer Verbindung mit Dichte 0,2 (Steifigkeit 0,008)? | nicht untersucht; die Schwelle 0,5 folgt der Binarisierung, nicht einer Messung der Löser |
+| R3 | Kosten der Zusammenhangsprüfung: eine Ketten-Vorwärtsrechnung je Iteration, solange sie wartet (der Überhangfilter merkt sich nur einen Lauf) | nicht gemessen |
+| R4 | Schwelle 0,5 und der Zähler `verschoben` an einem zweiten Bauteil prüfen; bleibt der Zusammenhang bis zum Ende aus, gilt keine Mindestdicke nach b1n | offen, Meldung vorhanden |
+| R5 | Die Prüfung ersetzt keinen besseren Entwurf: Beim Kopfhalter reißen die Stege, weil das Gitter (1,75 mm) nur 5,25 mm auflöst; eine kleinere Kante löst sie auf, braucht aber mehr Speicher (S4, S12) | Hinweis in der Meldung |
 
 ## 6. Gemessen und verworfen
 
@@ -231,6 +301,11 @@ Elemente aus dem FE-System (S4, als Ergänzung zu Kimi: beim Kopfhalter 63 % lee
 zuerst (S1, S2); Frühabbruch (T8) und Schnellvorschau (T11); Fensterknopf „Trotzdem rechnen" (S10); GPU erst
 nach Messung (G1); Reihenfolge: **S1, S2 → S4 → S5 → G1**, davor T1 abschließen.
 
+Weitere Vorschläge von mir im Lauf des Tages, die ebenfalls in der Liste stehen: Kosten und Zweitbauteil der
+Zusammenhangsprüfung messen (R3, R4); bessere Meldung nach der Umschaltung (R1); F2 bei 1 mm und den Lauf mit
+Nachweis messen (T14, T15); Numba-Kern an weiteren Bauteilen messen (T13); Speicherbegrenzer kalibrieren (S7);
+Regler und Live-Abbruch im v2-Dokument vormerken (T9, T10).
+
 **Wo ich Kimi korrigiere:** Matrixfrei allein erreicht nicht 0,5 GB je Million. Die feine CSR-Matrix macht
 gemessen 0,88 von 3,9 GB Spitze aus (rund 23 %); dazu kommen das Zwischenfeld beim Zusammenbau (1,47 GB), die
 Mehrgitter-Hierarchie, Vektoren, Überhangfilter und Festigkeitsfelder. Schätzung, nicht gemessen: mit S1 und S5
@@ -244,17 +319,55 @@ eher 6 bis 8 GB je Million als 0,5.
 3. Bedienung: S10 (Knopf „Trotzdem rechnen"), T9 (Live-Vorschau), T10 (Regler).
 4. Gitterfolge als „Schnellvorschau" (T11).
 5. GPU (G1): erst nach der Entscheidung zu float32 und zur Kundenhardware.
+6. float32 (S14, G2): TOF3D arbeitet matrixfrei in float32 mit Mehrgitter; unsere Messung am Vorkonditionierer
+   war negativ. Eine Abweichung von „float64" aus `CLAUDE.md` braucht deine Entscheidung.
+7. Netznachweis (S13, T15): erst messen, dann entscheiden, ob er nach v1 oder später beschleunigt wird.
+8. Verhalten nach der Umschaltung auf b1n, wenn der Lastweg später reißt (R1): Abbruch mit besserer Meldung
+   oder Weiterlaufen in der Kette ohne b1n.
 
-## 9. Nicht Teil dieses Dokuments
+## 9. Weitere offene Punkte von heute (nicht Beschleunigung)
 
-Die Abnahme vor v1 (mehrere Bauteile, Nachweis eichen, Werkstoffwerte: `docs/roadmap_v1.md`, Abschnitt 5), die
-Aufräumliste (`docs/aufraeumliste.md`), die Auswahlart „Fläche" und der Gerätetest der Bedienung stehen dort
-und im Arbeitsstand.
+Nur als Verweis, damit sie nicht verloren gehen; die Führung liegt in `docs/roadmap_v1.md`, `docs/aufraeumliste.md`,
+`docs/arbeitsstand.md` und im Gedächtnis des Assistenten.
+
+- **Abnahme vor v1:** Kopfhalter (Projekt `zwischenspeicher.sopt`), Wandwinkel und wippe einrichten (Lager, Lasten,
+  Material, Druckrichtung), nacheinander laufen lassen; Nachweis gegen CalculiX eichen (`ccx` 2.23 liegt in der
+  Umgebung `so` unter `Libraryin`, ist nicht im Pfad); Werkstoffwerte aus eigenen Zugproben (nur der Nutzer).
+- **Auswahlart „Fläche"** (angeklickte zusammenhängende Fläche statt unendlicher Ebene): wartet auf die Freigabe
+  (Änderung des Konfigurationsformats und des Konzepts).
+- **Gerätetest der Bedienung:** Strg+Klick sammeln, Strg loslassen öffnet die Definition, Mausbelegung (rechts
+  verschieben, Rad drücken drehen, Rad zoomen), Klick auf Vorhandenes bearbeiten: bisher nur ohne Bildschirm
+  getestet.
+- **Aufräumliste:** 16 Spikes ohne Verweis in Tests oder Quelltext (nicht gelöscht), 4 Übersetzungen unbekannter
+  Herkunft, `alle_befehle` (behalten), deine Dateien in `examples/` (drei `.step`, zwei geänderte
+  Ergebnisdateien).
+- **Möglicherweise unzuverlässiger Test:** `test_nachweis.py::TestVerfeinerung::test_ohne_boolean_wird_die_fehlende_lagerebene_erklaert`
+  fiel einmal in einem ganzen Lauf, danach nie wieder; nicht geändert, weiter beobachten.
+- **Kopfhalter-Checkpoint:** `examples/ergebnis/checkpoint.npz` (Iteration 50) ist intakt, passt aber nicht mehr zur
+  gespeicherten Konfiguration (andere Konfigurationskennung); ein Fortsetzen geht nur mit dem Stand des Fensters.
+- **Veröffentlichung und Auslieferung:** `VEROEFFENTLICHUNG_Voxwerk.md`, Installer, Drittanbieterhinweise (Roadmap
+  Abschnitt 6); dazu D1 bis D3.
 
 ## 10. Prüfung auf Vollständigkeit
 
-Am 17.11.2026 nach dem Schreiben gegen den Verlauf der Sitzung gegengelesen: Optimierungsdurchsicht F1 bis F7,
-Threads, Netzfehler, b1n-Zusammenhang, alle sechs Recherchen, die Fragen des Nutzers (andere Sprache, GPU
-NVIDIA/AMD, Grob-zu-fein, alle Grafikkarten), beide Kimi-Antworten, die Vorschläge der Agenten (Reihenfolge,
-Numba-Abnahme, Lizenzen, Einlaufzeit), alle Messungen. Nachgetragen bei dieser Prüfung: Herkunft der
-Gitterfolge-Idee (Nutzer), die Erklärung NVIDIA/AMD, Abschnitt 9.
+Zweimal am 17.11.2026 gegen den Verlauf der Sitzung gegengelesen, beim zweiten Mal gezielt gegen **alle
+Vorschläge von Claude und von Kimi**:
+
+- *Kimi, erste Antwort:* blockweiser Zusammenbau (S1), Speicher vor dem Nachweis freigeben (S2), Original und
+  Nachweis getrennt (S3), leere Elemente aus dem FE-System (S4), matrixfreier FE-Kern (S5), adaptive Voxel (S12),
+  keine `--speicher-ignorieren` (Abschnitt 1), Schätzung 52 GB bei 2 Mio. Voxeln (7.1).
+- *Kimi, zweite Antwort:* TOP3D_XL als Referenz und matrixfreier Prototyp hinter der Schnittstelle (S6, S14), GPU
+  löst das RAM-Problem nicht (Abschnitt 6), AMD nicht ausgeschlossen mit HIP und Ginkgo (G1), Kernel-Zusammenfassung
+  (G3), Sparse-/Narrow-Band-Voxel (S11), Vorsicht bei den KI-Antworten (Abschnitt 4).
+- *Claude:* Optimierungsdurchsicht F1 bis F7 (Abschnitt 2, T6, T7), Threads, Netzfehler, Zusammenhangsprüfung (R1 bis
+  R5), Numba-Kern (T1 bis T5, T13), matrixfreier Operator (S5), Frühabbruch (T8), Schnellvorschau (T11), Fensterknopf
+  (S10), Begrenzer (S7), Regler und Live-Abbruch (T9, T10), Messungen (Abschnitt 3).
+- *Fragen des Nutzers:* andere Sprache, NVIDIA gegen AMD, alle Grafikkarten, Grob-zu-fein, filasim, NX, Altair,
+  Dassault: Abschnitt 4 und 5.
+
+Nachgetragen bei den Prüfungen: Herkunft der Gitterfolge-Idee (Nutzer), Erklärung NVIDIA/AMD, Zahlen und Rangfolge
+des Sprachberichts, Messmethode und Grenzen, Aufwand je Element, Auslagern auf die Festplatte, Mindestwand als
+Triebfeder, T13 bis T15, S13, S14, R1 bis R5, die weiteren Quellen (Bericht 07), Abschnitt 9.
+
+**Ausstehend:** Ergebnis des Agenten zu TOP3D_XL (Paper und Code; Frage vor allem: wie werden leere Elemente und
+nicht quaderförmige Gebiete behandelt?) wird in S4, S5 und S6 eingetragen; Endzahlen von T1.
