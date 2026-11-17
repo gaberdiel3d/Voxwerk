@@ -20,6 +20,8 @@ from collections.abc import Callable
 
 import numpy as np
 
+from voxwerk.manufacturing.bruecke_kerne import waehle_kern
+
 # Interne Konstanten (Konzept: "Interne Programmkonstanten sind im Konzept
 # dokumentiert und stehen im Bericht").
 BEWEGUNGSGRENZE = 0.2
@@ -226,6 +228,7 @@ class MmaOptimierer(Optimierer):
         bewegungsgrenze: float = BEWEGUNGSGRENZE,
         x_min: float = X_MIN,
         x_max: float = X_MAX,
+        kern: str = "automatisch",
     ):
         _pruefe_grenzen(bewegungsgrenze, x_min, x_max)
         if anzahl_variablen < 1:
@@ -236,6 +239,9 @@ class MmaOptimierer(Optimierer):
             raise ValueError(
                 f"MMA braucht mindestens eine Bedingung, angegeben sind {anzahl_bedingungen}."
             )
+        # Rechenkern des Teilproblems: "numba" (`mma_kern`) oder "numpy" (der Loeser aus pyMOTO);
+        # "automatisch" nimmt Numba, wenn es installiert ist (Testliste T4).
+        self.kern = waehle_kern(kern)
         from voxwerk.pymoto_laden import lade  # noqa: PLC0415
 
         pymoto = lade()
@@ -258,6 +264,11 @@ class MmaOptimierer(Optimierer):
             xmax=float(x_max),
             verbosity=0,
         )
+        if self.kern == "numba":
+            from voxwerk.optimize.mma_kern import subsolv_numba  # noqa: PLC0415
+
+            # Eine Instanzeigenschaft ersetzt die statische Methode `MMA.subsolv`.
+            self._mma.subsolv = subsolv_numba
 
     def schritt(
         self,
