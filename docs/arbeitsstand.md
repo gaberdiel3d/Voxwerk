@@ -10577,3 +10577,11 @@ Neu gemessen (1 mm, 318.087 Elemente, 3 Adjungierte, nur `backward_many` des Fil
 Je Iteration etwa 0,6 s von 17,4 s (rund 4 %); **ein ganzer 1-mm-Lauf danach ist nicht gemessen.** Der Vorwärtsweg lässt sich nicht so teilen (jede Schicht hängt an der darunter).
 Die eingefrorene Referenz in `test_bruecke_rueckwaerts_bitgleich.py` nimmt den neuen Parameter `gewichte` an und ignoriert ihn.
 
+### Nachtrag 17.11.2026: F3, Dichtefilter per FFT
+
+`Dichtefilter._falte` nimmt `scipy.signal.fftconvolve(..., mode="same")` statt `ndimage.convolve`. **Gemessen** (synthetisch, 216 bis 318.087 Elemente, Kerne 1x3x3 bis 21x21x21; `bench_falte_grenzen.py` im Arbeitsordner): ab etwa 75 Abgriffen (3x5x5) ist die FFT schneller, bei den Kernen der Läufe (179 bis 703 Abgriffe) 5- bis 11-mal; darunter ist die direkte Faltung schneller, aber nur um wenige Millisekunden (3x3x3 auf 318.087 Elementen 5,8 gegen 12,6 ms). **Deshalb keine Umschaltschwelle** und keine neue Konstante.
+Die Stufe in der Kette: 2 mm vorwärts 6,8 -> 2,2 ms, rückwärts (3 Ableitungen) 20,5 -> 6,7 ms; 1 mm vorwärts 181 -> 24 ms, rückwärts 546 -> 80 ms.
+**Nicht bitgleich** (Summationsreihenfolge), Abweichung der Faltung höchstens 1e-14 relativ. Ganzer 2-mm-Lauf (150 Iterationen) gegen den Lauf davor: Nachgiebigkeit je Iteration höchstens 3e-13 relativ verschieden (erste Abweichung über 1e-12 in Iteration 50, danach nie über 1e-9), Dichtefeld höchstens 3e-11, **binarisiert identisch (0 von 46.800)**, Urteil „beanstandet" wie vorher. Der Lauf ist beim Dichtefeld also nicht mehr bitgleich zu `lauf_150_f2`, aber gleich im Ergebnis.
+**Die Zeit des ganzen Laufs ist nicht belegt:** er lief 20 % langsamer (310,7 gegen 257,6 s in der Schleife), aber auch alle Teile, die F3 gar nicht berührt (Löser 143 -> 179 s, MMA 10 -> 14 s); der Rechner war offenbar anders belastet. Der Gewinn von F3 liegt bei 2 mm bei rund 2 s je Lauf und geht in dieser Streuung unter; bei 1 mm erwarte ich etwa 0,5 s je Iteration (aus den Stufenzahlen oben, im ganzen Lauf nicht gemessen).
+**Neue Tests:** `test_dichtefilter_fft.py` (Faltung, Vorwärts- und Rückwärtsweg gegen die direkte Faltung auf 1e-12, Nenner der aktiven Elemente positiv).
+

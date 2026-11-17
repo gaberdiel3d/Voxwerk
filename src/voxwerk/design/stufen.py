@@ -204,12 +204,21 @@ class Dichtefilter(Entwurfsstufe):
         self._normierung = np.where(self._normierung > 0.0, self._normierung, 1.0)
 
     def _falte(self, feld: np.ndarray) -> np.ndarray:
-        from scipy.ndimage import convolve  # noqa: PLC0415
+        from scipy.signal import fftconvolve  # noqa: PLC0415
 
         # Ausserhalb des Gitters liegt nichts -- weder Material noch
-        # Entwurfsvariablen. "constant" mit 0 bildet genau das ab; die
-        # Normierung am Rand entsteht dadurch von selbst.
-        return convolve(feld, self.kern, mode="constant", cval=0.0)
+        # Entwurfsvariablen. `fftconvolve` mit "same" fuellt mit Nullen auf und bildet genau das
+        # ab; die Normierung am Rand entsteht dadurch von selbst.
+        #
+        # **FFT statt `ndimage.convolve`** (17.11.2026, Optimierungsdurchsicht F3). Gemessen,
+        # synthetisch von 216 bis 318.087 Elementen und Kernen von 1x3x3 bis 21x21x21: Ab etwa 75
+        # Abgriffen ist die FFT schneller, bei den Kernen der Laeufe (179 bis 703 Abgriffe) 5- bis
+        # 11-mal (1 mm: 178 -> 17 ms). Darunter ist die direkte Faltung schneller, aber nur um
+        # wenige Millisekunden; deshalb keine Schwelle. **Nicht bitgleich:** die Summen laufen in
+        # anderer Reihenfolge, gemessen hoechstens 1e-14 relativ. Die FFT liefert Rauschen um 1e-17
+        # statt exakter Nullen; das trifft nur Stellen ohne aktives Element im Kern, dort steht
+        # keine Entwurfsvariable (Nenner der aktiven Elemente enthaelt immer das eigene Gewicht).
+        return fftconvolve(feld, self.kern, mode="same")
 
     @property
     def n_aktiv(self) -> int:
