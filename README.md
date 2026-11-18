@@ -285,10 +285,11 @@ schlechter als eine ganze. Beim Umschalten sagt die Statuszeile es.
 
 ## Werkstoffe
 
-Unter `materials/` liegen 14 Profile: das handgepflegte `pla_basic` und
-13, die aus technischen Datenblättern von Bambu und Polymaker entstanden
+Unter `materials/` liegen 21 Profile: das handgepflegte `pla_basic`, 13,
+die aus technischen Datenblättern von Bambu und Polymaker entstanden
 sind (`scripts/filamente_importieren.py`, Quelle in
-`daten/filamente_datenblaetter.csv`).
+`daten/filamente_datenblaetter.csv`), und 7 generische (`generisch_*`:
+ABS, ASA, Nylon, PETG, PLA, Aluminium 6061-T6, Stahl S235).
 
 **Datenblätter nennen fünf der elf Zahlen**, die ein Profil braucht:
 Dichte, beide E-Moduln und beide Zugfestigkeiten. Es fehlen nu12, nu13,
