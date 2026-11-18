@@ -29,10 +29,21 @@ wieder da) und begruendet: **Die Engine zeichnet nichts.** Was pyMOTO an
 Zeichenmodulen mitbringt, benutzen wir nicht.
 
 Wer pyMOTO braucht, ruft `lade()` statt `import pymoto`.
+
+## Zweiter Eingriff: gespeicherte Importfehler
+
+`pymoto.modules.autodiff` fängt beim Import das Fehlen von JAX und autograd ab und **bewahrt die
+Fehler samt Rückverfolgung auf Modulebene auf** (`_jax_error`, `_autograd_error`). Die Frames der
+Rückverfolgung reichen über `f_back` bis zu dem, der pyMOTO zuerst geladen hat -- bei uns der
+erste `FEOperator` mit `baue_funktionale` und `fuehre_lauf_aus` samt allen lokalen Variablen. Der
+Operator des ersten Laufs (Muster, Mehrgitter, Funktionale; bei 1 mm rund 2 GB) blieb so bis zum
+Programmende im Speicher (Testliste S2, gefunden am 18.11.2026 mit `gc.get_referrers`). `lade()`
+löscht darum die Rückverfolgung dieser Fehler; die Meldung bleibt, nur der Frame-Verweis nicht.
 """
 
 from __future__ import annotations
 
+import sys
 from types import ModuleType
 
 
@@ -54,4 +65,15 @@ def lade() -> ModuleType:
         import pymoto
     finally:
         matplotlib.use = echte_use  # type: ignore[assignment]
+    _loesche_rueckverfolgungen()
     return pymoto
+
+
+def _loesche_rueckverfolgungen() -> None:
+    """Entfernt die Rückverfolgung gespeicherter Ausnahmen auf Modulebene der pyMOTO-Module."""
+    for name, modul in list(sys.modules.items()):
+        if not name.startswith("pymoto") or modul is None:
+            continue
+        for wert in list(vars(modul).values()):
+            if isinstance(wert, BaseException) and wert.__traceback__ is not None:
+                wert.__traceback__ = None

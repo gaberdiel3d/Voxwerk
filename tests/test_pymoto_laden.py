@@ -87,3 +87,47 @@ class TestMitQt:
         operator = FEOperator(gitter, steifigkeit(kennwerte), gitter.freiheitsgrade(np.array([0])))
         k = operator.zusammenbauen(np.ones(gitter.nel))
         assert k.shape == (gitter.ndof, gitter.ndof)
+
+
+class TestHaeltNichtsFest:
+    """S2 (18.11.2026): Der erste Import von pyMOTO darf den Aufrufer nicht im Speicher halten.
+
+    `pymoto.modules.autodiff` bewahrt zwei Importfehler (`_jax_error`, `_autograd_error`) samt
+    Rueckverfolgung auf Modulebene auf. Deren Frames reichen ueber `f_back` bis zu dem, der pyMOTO
+    zuerst geladen hat -- bei uns `FEOperator.__init__` und damit `baue_funktionale`,
+    `fuehre_lauf_aus` und ihre lokalen Variablen. Der erste Operator eines Prozesses, mit Muster,
+    Mehrgitter und Funktionalen (bei 1 mm rund 2 GB), blieb darum bis zum Programmende liegen.
+    Der Test laeuft in einem frischen Prozess, weil nur der erste Import den Fehler zeigt.
+    """
+
+    def test_der_aufrufer_des_ersten_imports_bleibt_freigebbar(self):
+        import subprocess
+        import sys
+        import textwrap
+
+        programm = textwrap.dedent(
+            """
+            import gc
+            import weakref
+
+            class Marke:
+                pass
+
+            def aufrufer():
+                marke = Marke()
+                from voxwerk.pymoto_laden import lade
+                lade()
+                return weakref.ref(marke)
+
+            ref = aufrufer()
+            gc.collect()
+            print("FREI" if ref() is None else "GEHALTEN")
+            """
+        )
+        ergebnis = subprocess.run(
+            [sys.executable, "-c", programm], capture_output=True, text=True, timeout=300
+        )
+        assert ergebnis.returncode == 0, ergebnis.stderr
+        assert ergebnis.stdout.strip() == "FREI", (
+            "Der Aufrufer des ersten pyMOTO-Imports bleibt im Speicher: " + ergebnis.stdout
+        )
