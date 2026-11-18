@@ -225,7 +225,15 @@ def baue_funktionale(
     gedreht.
     """
     c = steifigkeit(aufgabe.material.steifigkeit)
-    operator = FEOperator(aufgabe.gitter, c, aufgabe.gesperrte_dofs, federn=aufgabe.federn)
+    # **Leere Zonen liegen nicht im FE-System** (Testliste S4): Sie tragen nichts, kosten aber
+    # Nichtnullen, Zusammenbau und Galerkin (Kopfhalter: 63 % des Gitters).
+    operator = FEOperator(
+        aufgabe.gitter,
+        c,
+        aufgabe.gesperrte_dofs,
+        federn=aufgabe.federn,
+        aktiv=~aufgabe.zonen.leer,
+    )
     return Funktionale(
         aufgabe.zonen,
         kette if kette is not None else baue_entwurfskette(aufgabe),

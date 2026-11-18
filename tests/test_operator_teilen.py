@@ -179,6 +179,7 @@ class TestDieNachlaeufe:
             steifigkeit(aufgabe.material.steifigkeit),
             aufgabe.gesperrte_dofs,
             federn=aufgabe.federn,
+            aktiv=~aufgabe.zonen.leer,  # wie der Operator der Optimierung (Testliste S4)
         )
 
     def test_die_festigkeitspruefung(self):

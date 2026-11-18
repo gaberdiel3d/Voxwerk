@@ -96,6 +96,7 @@ def _huellkurve(
         aufgabe.gesperrte_dofs,
         aufgabe.federn,
         vorlage,
+        aktiv=~aufgabe.zonen.leer,
     )
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     ergebnis = np.zeros(aufgabe.gitter.nel, dtype=np.float64)

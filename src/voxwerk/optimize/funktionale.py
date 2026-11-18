@@ -147,6 +147,9 @@ class Funktionale:
                     f"Lastfall {lastfall.nummer} hat {lastfall.ndof} Freiheitsgrade, das "
                     f"Modell hat {operator.ndof}."
                 )
+        # Lasten an Knoten ohne Material oder an losen Teilen: klare Meldung statt falscher Zahl
+        # (Testliste S4; der Operator laesst leere Elemente ausser Acht).
+        operator.pruefe_kraefte([np.asarray(lastfall.kraft_N) for lastfall in lastfaelle])
         self.zonen = zonen
         self.kette = kette
         self.operator = operator

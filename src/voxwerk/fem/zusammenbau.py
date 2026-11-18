@@ -47,6 +47,16 @@ ein Element, wenn sie sich in jeder Richtung um höchstens 1 unterscheiden.
    dem Diagonalwert überschrieben. So bleiben Zeile und Spalte null, ohne den
    Wertevektor je Iteration zu zerschneiden.
 
+6. **Leere Elemente (S4, 18.11.2026).** Mit einer Elementmaske `aktiv` kommen nur aktive
+   Elemente ins System. Ein Nachbar-Paar (Knoten n, Versatz k) bleibt im Muster, wenn **mindestens
+   ein aktives Element beide Knoten enthält**: Die Elemente an einem Knoten sind die acht Ecken
+   c = cx + 2·cy + 4·cz (cx = 1: das Element liegt auf der +x-Seite des Knotens, sonst auf der
+   -x-Seite). Der Versatz d in einer Achse lässt für diese Achse nur die Ecke cx = 1 (d = +1),
+   cx = 0 (d = -1) oder beide (d = 0) zu. Die Nummerierung bleibt die des vollen Gitters; die Zeile
+   eines **toten** Knotens (kein aktives Element) enthält nur ihren eigenen 3×3-Block. Tote
+   Freiheitsgrade werden wie Lager behandelt (Zeile und Spalte null, Diagonale `bcdiagval`) und
+   gehen in `bcadd` ein. `datamap` reiht nur die aktiven Elemente (`muster.elemente`).
+
 ## Speicher
 
 Bleibend: `datamap` nel·576·8 Byte, `indices` nnz·8 Byte (etwa 81 je
@@ -86,14 +96,19 @@ class Nichtnullmuster:
         indptr: Zeilenzeiger, Form (ndof + 1,).
         datamap: Platz im Wertevektor je Elementeintrag, Form (nel·576,),
             Reihenfolge (Element, lokale Zeile, lokale Spalte).
-        bcadd: Platz der Diagonale je gesperrtem Freiheitsgrad, oder None
-            ohne Lager.
+        bcadd: Platz der Diagonale je gesperrtem Freiheitsgrad (Lager und tote Freiheitsgrade),
+            oder None ohne beide.
+        elemente: Nummern der aktiven Elemente, deren Einträge `datamap` der Reihe nach führt,
+            oder None (alle Elemente).
+        tote_dofs: Freiheitsgrade der Knoten ohne aktives Element, aufsteigend (leer ohne Maske).
     """
 
     indices: np.ndarray
     indptr: np.ndarray
     datamap: np.ndarray
     bcadd: np.ndarray | None
+    elemente: np.ndarray | None = None
+    tote_dofs: np.ndarray | None = None
 
 
 def _pruefe_lager(gesperrte_dofs: np.ndarray | None, ndof: int) -> np.ndarray | None:
@@ -136,9 +151,47 @@ def _pruefe_zuordnung(
     return zuordnung, nelx + 1, nely + 1, nelz + 1
 
 
-def _nachbarschaft(nnx: int, nny: int, nnz: int) -> tuple[np.ndarray, np.ndarray]:
-    """`gueltig` (nknoten, 27) und `rang` (nknoten, 27, int8), Schritt 2 der Herleitung."""
+def _gueltig_aktiv(nnx: int, nny: int, nnz: int, aktiv: np.ndarray) -> np.ndarray:
+    """`gueltig` (nknoten, 27) mit Maske: Paare, die ein aktives Element teilen (Schritt 6).
+
+    Der eigene Eintrag (Code 13) bleibt bei jedem Knoten gueltig, auch bei toten.
+    """
+    maske = np.asarray(aktiv, dtype=bool).reshape(nnz - 1, nny - 1, nnx - 1)
+    rand = np.zeros((nnz + 1, nny + 1, nnx + 1), dtype=bool)
+    rand[1:-1, 1:-1, 1:-1] = maske
+    ecken = [
+        rand[cz : cz + nnz, cy : cy + nny, cx : cx + nnx].ravel()
+        for cz in (0, 1)
+        for cy in (0, 1)
+        for cx in (0, 1)
+    ]  # Index cx + 2 cy + 4 cz
+
+    def erlaubt(d: int) -> tuple[int, ...]:
+        return (0, 1) if d == 0 else ((1,) if d == 1 else (0,))
+
+    gueltig = np.zeros((nnx * nny * nnz, 27), dtype=bool)
+    for k, (dx, dy, dz) in enumerate(_VERSATZ):
+        spalte = gueltig[:, k]
+        for cz in erlaubt(int(dz)):
+            for cy in erlaubt(int(dy)):
+                for cx in erlaubt(int(dx)):
+                    spalte |= ecken[cx + 2 * cy + 4 * cz]
+    gueltig[:, _SELBST] = True
+    return gueltig
+
+
+def _nachbarschaft(
+    nnx: int, nny: int, nnz: int, aktiv: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    """`gueltig` (nknoten, 27) und `rang` (nknoten, 27, int8), Schritt 2 der Herleitung.
+
+    Mit der Maske `aktiv` (Schritt 6) nur die Paare, die ein aktives Element teilen.
+    """
     nknoten = nnx * nny * nnz
+    if aktiv is not None:
+        gueltig = _gueltig_aktiv(nnx, nny, nnz, aktiv)
+        rang = (np.cumsum(gueltig, axis=1, dtype=np.int8) - gueltig).astype(np.int8)
+        return gueltig, rang
     n = np.arange(nknoten, dtype=np.int64)
     koordinaten = (n % nnx, (n // nnx) % nny, n // (nnx * nny))
     gueltig = np.ones((nknoten, 27), dtype=bool)
@@ -179,11 +232,31 @@ def indexdtyp(nichtnull: int) -> type[np.signedinteger]:
     return np.int32 if nichtnull <= INT32_MAX_NICHTNULL else np.int64
 
 
+def pruefe_maske(aktiv: np.ndarray | None, nel: int) -> np.ndarray | None:
+    """Die Elementmaske als boolesches Feld der Form (nel,), oder None.
+
+    Raises:
+        ValueError: bei falscher Form oder Art, oder wenn kein Element aktiv ist.
+    """
+    if aktiv is None:
+        return None
+    maske = np.asarray(aktiv)
+    if maske.dtype != bool or maske.shape != (nel,):
+        raise ValueError(
+            f"Die Maske der aktiven Elemente muss ein boolesches Feld der Form ({nel},) sein, "
+            f"angegeben ist {maske.dtype} {maske.shape}."
+        )
+    if not maske.any():
+        raise ValueError("Die Maske hat kein aktives Element; das FE-System wäre leer.")
+    return maske
+
+
 def nichtnullmuster(
     abmessungen: tuple[int, int, int],
     dofzuordnung: np.ndarray,
     gesperrte_dofs: np.ndarray | None,
     *,
+    aktiv: np.ndarray | None = None,
     block_elemente: int = BLOCK_ELEMENTE,
     block_knoten: int = BLOCK_KNOTEN,
 ) -> Nichtnullmuster:
@@ -195,6 +268,7 @@ def nichtnullmuster(
             lokalen Hexaederreihenfolge (identisch zu pyMOTO).
         gesperrte_dofs: Streng aufsteigende, nicht leere Lagerliste, oder None
             für den Zusammenbau ohne Lager.
+        aktiv: Maske der Elemente im FE-System (Schritt 6 der Herleitung), oder None für alle.
         block_elemente: Elemente je Block beim Aufbau von `datamap`.
         block_knoten: Knoten je Block beim Aufbau von `indices`.
     """
@@ -209,7 +283,8 @@ def nichtnullmuster(
             f"Die Zuordnung der Freiheitsgrade enthält Werte außerhalb von 0 bis {ndof - 1}."
         )
 
-    gueltig, rang = _nachbarschaft(nnx, nny, nnz)
+    aktiv = pruefe_maske(aktiv, zuordnung.shape[0])
+    gueltig, rang = _nachbarschaft(nnx, nny, nnz, aktiv)
     versatz = _VERSATZ[:, 0] + _VERSATZ[:, 1] * nnx + _VERSATZ[:, 2] * nnx * nny
 
     # Schritt 3: Zeilen.
@@ -227,20 +302,31 @@ def nichtnullmuster(
         maske = np.broadcast_to(gueltig[a:b, None, :, None], form)
         indices[indptr[3 * a] : indptr[3 * b]] = np.broadcast_to(spalten, form)[maske]
 
-    # Schritt 5, erster Teil: Diagonalplaetze der Lager.
+    # Schritt 5, erster Teil: Diagonalplaetze der Lager und (Schritt 6) der toten Freiheitsgrade.
+    elemente = None if aktiv is None else np.flatnonzero(aktiv)
+    tote = None
+    if aktiv is not None:
+        beruehrt = np.zeros(ndof, dtype=bool)
+        for a in range(0, elemente.size, block_elemente):
+            beruehrt[zuordnung[elemente[a : a + block_elemente]].ravel()] = True
+        tote = np.flatnonzero(~beruehrt).astype(np.int64)
+    sperr = lager
+    if tote is not None and tote.size:
+        sperr = tote if lager is None else np.union1d(lager, tote)
     bcadd = None
     istlager = None
-    if lager is not None:
-        bcadd = indptr[lager] + 3 * rang[lager // 3, _SELBST].astype(np.int64) + lager % 3
+    if sperr is not None:
+        bcadd = indptr[sperr] + 3 * rang[sperr // 3, _SELBST].astype(np.int64) + sperr % 3
         istlager = np.zeros(ndof, dtype=bool)
-        istlager[lager] = True
+        istlager[sperr] = True
 
-    # Schritt 4: Platz je Elementeintrag.
-    nel = zuordnung.shape[0]
+    # Schritt 4: Platz je Elementeintrag (bei einer Maske nur die aktiven Elemente).
+    nel = zuordnung.shape[0] if elemente is None else int(elemente.size)
     datamap = np.empty(nel * 576, dtype=indexdtype)
     for a in range(0, nel, block_elemente):
         b = min(a + block_elemente, nel)
-        dofs = np.asarray(zuordnung[a:b], dtype=np.int64)  # (B, 24)
+        auswahl = slice(a, b) if elemente is None else elemente[a:b]
+        dofs = np.asarray(zuordnung[auswahl], dtype=np.int64)  # (B, 24)
         knoten = dofs // 3
         if (
             np.any(dofs % 3 != np.tile(richtung, 8))
@@ -272,7 +358,14 @@ def nichtnullmuster(
             assert bcadd is not None
             platz[istlager[dofs][:, :, None] | istlager[dofs][:, None, :]] = bcadd[0]
         datamap[a * 576 : b * 576] = platz.ravel()
-    return Nichtnullmuster(indices=indices, indptr=indptr, datamap=datamap, bcadd=bcadd)
+    return Nichtnullmuster(
+        indices=indices,
+        indptr=indptr,
+        datamap=datamap,
+        bcadd=bcadd,
+        elemente=elemente,
+        tote_dofs=tote,
+    )
 
 
 class Zusammenbauer:
@@ -288,6 +381,8 @@ class Zusammenbauer:
         dofzuordnung: Die 24 Freiheitsgrade je Element, Form (nel, 24).
         elementmatrix: K_e,0, Form (24, 24).
         gesperrte_dofs: Streng aufsteigende, nicht leere Lagerliste, oder None.
+        aktiv: Maske der Elemente im FE-System, oder None für alle (Schritt 6 der Herleitung).
+            Leere Elemente tragen nichts bei; tote Freiheitsgrade stehen wie Lager.
     """
 
     def __init__(
@@ -296,6 +391,7 @@ class Zusammenbauer:
         dofzuordnung: np.ndarray,
         elementmatrix: np.ndarray,
         gesperrte_dofs: np.ndarray | None,
+        aktiv: np.ndarray | None = None,
     ) -> None:
         ke = np.asarray(elementmatrix, dtype=np.float64)
         if ke.shape != (24, 24):
@@ -305,7 +401,7 @@ class Zusammenbauer:
         nelx, nely, nelz = (int(a) for a in abmessungen)
         self.nel = nelx * nely * nelz
         self.ndof = 3 * (nelx + 1) * (nely + 1) * (nelz + 1)
-        self.muster = nichtnullmuster(abmessungen, dofzuordnung, gesperrte_dofs)
+        self.muster = nichtnullmuster(abmessungen, dofzuordnung, gesperrte_dofs, aktiv=aktiv)
         self._ke_flach = ke.ravel()
         self.bcdiagval = None if self.muster.bcadd is None else np.max(ke)
 
@@ -347,8 +443,12 @@ class Zusammenbauer:
             )
         daten = np.zeros(self.muster.indices.size, dtype=np.float64)
         eintraege = self._ke_flach.size
-        for anfang in range(0, self.nel, ZUSAMMENBAU_BLOCK):
-            ende = min(anfang + ZUSAMMENBAU_BLOCK, self.nel)
+        elemente = self.muster.elemente
+        if elemente is not None:
+            s = s[elemente]  # nur die aktiven Elemente, in ihrer Reihenfolge
+        anzahl = s.size
+        for anfang in range(0, anzahl, ZUSAMMENBAU_BLOCK):
+            ende = min(anfang + ZUSAMMENBAU_BLOCK, anzahl)
             werte = (self._ke_flach[None, :] * s[anfang:ende, None]).ravel()
             np.add.at(daten, self.muster.datamap[anfang * eintraege : ende * eintraege], werte)
         if self.muster.bcadd is not None:

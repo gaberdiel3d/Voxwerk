@@ -270,6 +270,7 @@ def schleifenauslastung(
         steifigkeit(aufgabe.material.steifigkeit),
         aufgabe.gesperrte_dofs,
         federn=aufgabe.federn,
+        aktiv=~aufgabe.zonen.leer,
     )
     u = operator.loese(
         simp_skalierung(rho, e_min=e_min),
@@ -372,6 +373,7 @@ def pruefe_festigkeit(
             aufgabe.gesperrte_dofs,
             aufgabe.federn,
             vorlage,
+            aktiv=~aufgabe.zonen.leer,
         )
         # Eine Matrix und eine Zerlegung je Stufe, alle Lastfaelle darin geloest.
         # Volumenlasten (Fliehkraft, Schwerkraft) wirken nur auf das tragende Material.

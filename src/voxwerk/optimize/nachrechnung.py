@@ -520,6 +520,7 @@ def nachgiebigkeit_vollstaendig_gefuellt(
         aufgabe.gesperrte_dofs,
         aufgabe.federn,
         vorlage,
+        aktiv=~aufgabe.zonen.leer,
     )
     dichte = volles_dichtefeld(aufgabe)
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)

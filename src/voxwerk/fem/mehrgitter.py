@@ -274,6 +274,9 @@ class MehrgitterStruktur:
     """Die Stelle der Diagonale je Freiheitsgrad im Datenfeld der feinsten Matrix (Form (ndof,)),
     oder None. Sie hängt am Nichtnullmuster des Operators; `_diagonale_der_feinsten` prüft vor
     der Benutzung, dass sie zur Matrix passt."""
+    aktiv: np.ndarray | None = None
+    """Maske der Elemente im FE-System (Form (nel,)), oder None für alle (Testliste S4). Leere
+    Elemente tragen zu den Grobmatrizen nichts bei; ihre Freiheitsgrade stehen in `gesperrt`."""
 
     @property
     def ndof(self) -> int:
@@ -287,6 +290,8 @@ class MehrgitterStruktur:
 
     def speicher_bytes(self) -> int:
         summe = 0
+        if self.aktiv is not None:
+            summe += int(self.aktiv.nbytes)
         for d in self.feder_stufen + self.prolongationen + self.restriktionen:
             summe += int(d.data.nbytes + d.indices.nbytes + d.indptr.nbytes)
         if self.diagonalplaetze is not None:
@@ -317,6 +322,7 @@ def baue_struktur(
     grobste_ndof: int,
     feder_diagonale: np.ndarray | None = None,
     diagonalplaetze: np.ndarray | None = None,
+    aktiv: np.ndarray | None = None,
 ) -> MehrgitterStruktur:
     """Gitter, Muster und Prolongationen aller Stufen (einmal je Aufgabe).
 
@@ -338,6 +344,8 @@ def baue_struktur(
             kennte sie nicht.
         diagonalplaetze: Die Diagonalplätze der feinsten Matrix (Form (ndof,)) oder None, siehe
             `MehrgitterStruktur.diagonalplaetze`.
+        aktiv: Maske der Elemente im FE-System oder None, siehe `MehrgitterStruktur.aktiv`. Die
+            Freiheitsgrade der Knoten ohne aktives Element gehören dann in `gesperrt`.
     """
     abm = tuple(int(n) for n in abmessungen)
     if len(abm) != 3 or min(abm) < 1:
@@ -366,6 +374,13 @@ def baue_struktur(
         raise ValueError(
             f"Die Grenze der gröbsten Stufe muss mindestens 1 sein, angegeben ist {grobste_ndof}."
         )
+    if aktiv is not None:
+        aktiv = np.asarray(aktiv)
+        if aktiv.dtype != bool or aktiv.shape != (nel,):
+            raise ValueError(
+                f"Die Maske der aktiven Elemente muss ein boolesches Feld der Form ({nel},) sein, "
+                f"angegeben ist {aktiv.dtype} {aktiv.shape}."
+            )
 
     stufen: list[Gitterstufe] = []
     fein = abm
@@ -415,6 +430,7 @@ def baue_struktur(
         prolongationen,
         restriktionen,
         diagonalplaetze,
+        aktiv,
     )
 
 
@@ -484,13 +500,19 @@ def galerkin_grobmatrizen(
     """
     t = kinduebertragung()
     ke = struktur.elementmatrix
+    if struktur.aktiv is not None:
+        # Leere Elemente tragen nichts bei (Testliste S4): Gewicht null, nie ein Sonderfall.
+        skalierung = np.where(struktur.aktiv, skalierung, 0.0)
     matrizen: list[sp.csr_matrix] = [sp.csr_matrix(k)]
     prolongationen = list(_prolongationen_der(struktur))
     elemente: np.ndarray | None = None
     for nummer, stufe in enumerate(struktur.stufen):
         if nummer == 0:
             frei_e = ~struktur.gesperrt[struktur.edofs]  # (nel, 24)
-            betroffen = np.flatnonzero(~frei_e.all(axis=1))
+            unfrei = ~frei_e.all(axis=1)
+            if struktur.aktiv is not None:
+                unfrei &= struktur.aktiv  # leere Elemente haben Gewicht null
+            betroffen = np.flatnonzero(unfrei)
             m = np.einsum("cia,ij,cjb->cab", t, ke, t).reshape(8, 576)
             gewichte = np.zeros((stufe.nel, 8))
             gewichte[stufe.eltern, stufe.lage] = skalierung

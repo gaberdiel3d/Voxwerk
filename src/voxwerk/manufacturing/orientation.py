@@ -376,6 +376,7 @@ def bewerte_festigkeit(
         steifigkeit(aufgabe.material.steifigkeit),
         aufgabe.gesperrte_dofs,
         federn=aufgabe.federn,
+        aktiv=~aufgabe.zonen.leer,
     )
     skalierung = simp_skalierung(voll)
     bester: Festigkeitsbefund | None = None

@@ -22,12 +22,13 @@ from dataclasses import replace
 from typing import Any
 
 import numpy as np
+import scipy.ndimage as ndi
 import scipy.sparse as sp
 
 from voxwerk.core.problem import Gitter
 from voxwerk.fem.hexaeder import elementsteifigkeit
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
-from voxwerk.fem.zusammenbau import Zusammenbauer
+from voxwerk.fem.zusammenbau import Zusammenbauer, pruefe_maske
 
 
 def _pruefe_federn(
@@ -89,21 +90,61 @@ def _alle_diagonalplaetze(muster, ndof: int, block: int = 50_000) -> np.ndarray:
     return np.concatenate(teile)
 
 
+def _knotenmarke(marke: np.ndarray) -> np.ndarray:
+    """Je Knoten das Maximum der Marken der (bis zu acht) Elemente an ihm.
+
+    `marke` hat die Form (nelz, nely, nelx); der Knoten (ix, iy, iz) grenzt an die Elemente
+    ix-1..ix, iy-1..iy, iz-1..iz. Rueckgabe: flach in der Knotennummerierung (x am schnellsten).
+    """
+    nz, ny, nx = marke.shape
+    rand = np.zeros((nz + 2, ny + 2, nx + 2), dtype=marke.dtype)
+    rand[1:-1, 1:-1, 1:-1] = marke
+    knoten = np.zeros((nz + 1, ny + 1, nx + 1), dtype=marke.dtype)
+    for cz in (0, 1):
+        for cy in (0, 1):
+            for cx in (0, 1):
+                np.maximum(
+                    knoten, rand[cz : cz + nz + 1, cy : cy + ny + 1, cx : cx + nx + 1], out=knoten
+                )
+    return knoten.ravel()
+
+
+def _lose_elemente(gitter: Gitter, aktiv: np.ndarray, stuetz_knoten: np.ndarray) -> np.ndarray:
+    """Maske der aktiven Elemente, die zu einem Teil ohne Lager und ohne Feder gehoeren.
+
+    Ein Teil sind aktive Elemente, die ueber gemeinsame Knoten zusammenhaengen (26er-
+    Nachbarschaft der Voxel). Ohne ein gesperrtes oder gefedertes Knotenpaar im Teil schwebt es,
+    seine Steifigkeitsmatrix ist singulaer. Frueher hielt es die E_min-Steifigkeit der leeren
+    Elemente ringsum; mit der Maske (Testliste S4) gibt es diese Kopplung nicht mehr.
+    """
+    marken, anzahl = ndi.label(
+        aktiv.reshape(gitter.nelz, gitter.nely, gitter.nelx),
+        structure=np.ones((3, 3, 3), dtype=int),
+    )
+    knotenmarke = _knotenmarke(marken.astype(np.int32))
+    traegt = np.zeros(anzahl + 1, dtype=bool)
+    traegt[knotenmarke[stuetz_knoten]] = True
+    traegt[0] = True
+    return aktiv & ~traegt[marken.ravel()]
+
+
 def erzeuge_operator(
     gitter: Gitter,
     konstitutivmatrix: np.ndarray,
     gesperrte_dofs: np.ndarray,
     federn: tuple[np.ndarray, np.ndarray] | None = None,
     vorlage: FEOperator | None = None,
+    aktiv: np.ndarray | None = None,
 ) -> FEOperator:
     """Ein Operator; mit passender `vorlage` teilt er deren Festes, sonst wird er frisch gebaut.
 
-    Eine Vorlage, die nicht zu Gitter, Lagern und Federn passt, wird **nicht** benutzt (es kommt
-    ein frischer Operator): Das ist nur eine Abkuerzung und darf nie ein anderes Ergebnis geben.
+    Eine Vorlage, die nicht zu Gitter, Lagern, Federn und Elementmaske passt, wird **nicht**
+    benutzt (es kommt ein frischer Operator): Das ist nur eine Abkuerzung und darf nie ein anderes
+    Ergebnis geben.
     """
-    if vorlage is not None and vorlage.passt_zu(gitter, gesperrte_dofs, federn):
+    if vorlage is not None and vorlage.passt_zu(gitter, gesperrte_dofs, federn, aktiv):
         return vorlage.mit_werkstoff(konstitutivmatrix)
-    return FEOperator(gitter, konstitutivmatrix, gesperrte_dofs, federn=federn)
+    return FEOperator(gitter, konstitutivmatrix, gesperrte_dofs, federn=federn, aktiv=aktiv)
 
 
 class FEOperator:
@@ -117,6 +158,12 @@ class FEOperator:
             als Diagonalterm auf die Matrix: K_gesamt = K(s) + D. Sie sind von der Dichte
             unabhängig und ändern darum die Ableitung der Nachgiebigkeit nicht. Mit Federn darf
             `gesperrte_dofs` leer sein (das Bauteil hängt dann nur an den Federn).
+        aktiv: Maske der Elemente im FE-System (Form (nel,), bool) oder None für alle (Testliste
+            S4, 18.11.2026). Leere Zonen gehören nicht hinein: Sie tragen weder zur Matrix noch zu
+            den Grobmatrizen bei, ihre `skalierung` wird ignoriert. Knoten ohne aktives
+            Nachbarelement sind **tot** (`tote_dofs`): Zeile und Spalte null, Lösung null. Aktive
+            Teile ohne Lager und Feder werden wie leer behandelt (`lose_elemente`), weil ihre
+            Matrix singulär wäre; früher hielt sie die E_min-Steifigkeit der leeren Elemente.
     """
 
     def __init__(
@@ -125,6 +172,7 @@ class FEOperator:
         konstitutivmatrix: np.ndarray,
         gesperrte_dofs: np.ndarray,
         federn: tuple[np.ndarray, np.ndarray] | None = None,
+        aktiv: np.ndarray | None = None,
     ) -> None:
         from voxwerk.pymoto_laden import lade  # noqa: PLC0415
 
@@ -169,12 +217,24 @@ class FEOperator:
             )
 
         self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
+        # Elementmaske (Testliste S4): eingegeben, wirksam (ohne lose Teile), tote Freiheitsgrade.
+        self._aktiv_eingabe = pruefe_maske(aktiv, gitter.nel)
+        if self._aktiv_eingabe is not None:
+            self._aktiv_eingabe = self._aktiv_eingabe.copy()
+        self.aktiv, self.lose_elemente, self.tote_dofs, self._lose_dofs = self._maske_wirksam(
+            self._aktiv_eingabe
+        )
+        if np.intersect1d(self._feder_dofs, self.tote_dofs).size:
+            raise ValueError(
+                "Eine Feder sitzt an einem Knoten ohne Material; alle Elemente um ihn sind leer."
+            )
         # Nur Federn, kein Lager: Muster ohne Sperrplaetze.
         self._mit_lagern = Zusammenbauer(
             gitter.abmessungen,
             self._dofzuordnung,
             self.elementmatrix,
             self.gesperrte_dofs if self.gesperrte_dofs.size else None,
+            aktiv=self.aktiv,
         )
         self._feder_plaetze = _diagonalplaetze(self._mit_lagern.muster, self._feder_dofs)
         # Der Zusammenbauer ohne Lager entsteht erst, wenn er gebraucht wird.
@@ -189,6 +249,58 @@ class FEOperator:
         # -- und kostet bei 1 mm einmalig rund 2 s.
         self._mehrgitter = None
 
+    def _maske_wirksam(
+        self, eingabe: np.ndarray | None
+    ) -> tuple[np.ndarray | None, int, np.ndarray, np.ndarray]:
+        """Wirksame Maske (ohne lose Teile), deren Zahl, tote und lose Freiheitsgrade."""
+        leer = np.empty(0, dtype=np.int64)
+        if eingabe is None:
+            return None, 0, leer, leer
+        stuetz_knoten = np.unique(self.stuetz_dofs // 3)
+        lose = _lose_elemente(self.gitter, eingabe, stuetz_knoten)
+        wirksam = eingabe & ~lose
+        if not wirksam.any():
+            raise ValueError(
+                "Kein aktives Element hängt an einem Lager oder einer Feder. Das FE-System wäre "
+                "leer; prüfe die Lager und die leeren Zonen."
+            )
+
+        def beruehrt(maske: np.ndarray) -> np.ndarray:
+            feld = np.zeros(self.ndof, dtype=bool)
+            feld[self._dofzuordnung[maske].ravel()] = True
+            return feld
+
+        mit_material = beruehrt(wirksam)
+        lose_dofs = leer
+        if lose.any():
+            lose_dofs = np.flatnonzero(beruehrt(lose) & ~mit_material)
+        return wirksam, int(lose.sum()), np.flatnonzero(~mit_material), lose_dofs
+
+    def pruefe_kraefte(self, kraefte: Sequence[np.ndarray]) -> None:
+        """Lehnt Kraefte an Knoten ohne Material und an losen Teilen ab (klare Meldung).
+
+        Dort gibt es keine Steifigkeit; die Last wuerde sonst still in die Diagonale des Knotens
+        laufen und eine falsche Nachgiebigkeit ergeben.
+
+        Raises:
+            ValueError: bei einer Kraft ungleich null an einem toten Freiheitsgrad.
+        """
+        if self.tote_dofs.size == 0:
+            return
+        for kraft in kraefte:
+            wert = np.asarray(kraft, dtype=np.float64)
+            if self._lose_dofs.size and np.any(wert[self._lose_dofs] != 0.0):
+                raise ValueError(
+                    "Eine Last greift an einem losen Teil an, das an keinem Lager und keiner "
+                    "Feder hängt. Das Gleichungssystem wäre dort singulär; meist ist der "
+                    "Entwurfsraum durch eine leere Zone oder die Lager getrennt."
+                )
+            if np.any(wert[self.tote_dofs] != 0.0):
+                raise ValueError(
+                    "Eine Last greift an einem Knoten ohne Material an: Alle Elemente um ihn sind "
+                    "leer. Prüfe die Lastfläche und die leeren Zonen."
+                )
+
     @property
     def stuetz_dofs(self) -> np.ndarray:
         """Alle Freiheitsgrade, die am Boden haengen: die Lager und die Federlager, sortiert."""
@@ -199,13 +311,19 @@ class FEOperator:
         gitter: Gitter,
         gesperrte_dofs: np.ndarray,
         federn: tuple[np.ndarray, np.ndarray] | None = None,
+        aktiv: np.ndarray | None = None,
     ) -> bool:
-        """Haengt dieser Operator am selben Gitter, an denselben Lagern und Federn?
+        """Haengt dieser Operator am selben Gitter, an denselben Lagern, Federn und Elementen?
 
         Nur dann darf `mit_werkstoff` sein Festes (Muster, Mehrgitter-Uebertragungen) weitergeben.
-        Verglichen wird nach Inhalt: Abmessungen, Voxelkante, die Lager als Menge, die Federn.
+        Verglichen wird nach Inhalt: Abmessungen, Voxelkante, die Lager als Menge, die Federn und
+        die Elementmaske (beide keine, oder gleich).
         """
         if gitter.abmessungen != self.gitter.abmessungen or gitter.h_mm != self.gitter.h_mm:
+            return False
+        if (aktiv is None) != (self._aktiv_eingabe is None):
+            return False
+        if aktiv is not None and not np.array_equal(np.asarray(aktiv), self._aktiv_eingabe):
             return False
         lager = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
         if not np.array_equal(lager, self.gesperrte_dofs):
@@ -304,7 +422,11 @@ class FEOperator:
         """
         if self._ohne_lager is None:
             self._ohne_lager = Zusammenbauer(
-                self.gitter.abmessungen, self._dofzuordnung, self.elementmatrix, None
+                self.gitter.abmessungen,
+                self._dofzuordnung,
+                self.elementmatrix,
+                None,
+                aktiv=self.aktiv,
             )
         return self._ohne_lager(self._pruefe_skalierung(skalierung))
 
@@ -355,6 +477,7 @@ class FEOperator:
 
             gesperrt = np.zeros(self.ndof, dtype=bool)
             gesperrt[self.gesperrte_dofs] = True
+            gesperrt[self.tote_dofs] = True  # Knoten ohne aktives Element (Testliste S4)
             feder = None
             if self._feder_dofs.size:
                 feder = np.zeros(self.ndof)
@@ -367,6 +490,7 @@ class FEOperator:
                 grobste_ndof=GROBSTE_NDOF,
                 feder_diagonale=feder,
                 diagonalplaetze=_alle_diagonalplaetze(self._mit_lagern.muster, self.ndof),
+                aktiv=self.aktiv,
             )
         return self._mehrgitter
 
@@ -443,6 +567,7 @@ class FEOperator:
             vektoren.append(kraftvektor)
         if not vektoren:
             return []
+        self.pruefe_kraefte(vektoren)
         k = self.zusammenbauen(skalierung)
         loeser = self.faktorisieren(k, verfahren, skalierung=skalierung)
         return [loeser.solve(f) for f in vektoren]
