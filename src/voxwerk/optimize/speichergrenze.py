@@ -7,22 +7,29 @@ statt auszulagern (und den Lauf zu verlangsamen) bricht der Lauf **vor dem
 Start** mit einer Meldung ab, wenn die Optimierung nicht in den freien Speicher
 passt.
 
-**Gemessen (Prozess-Spitze, Produktpfad nach dem schlanken Operator):**
+**Gemessen am 18.11.2026 (Prozess-Spitze, Stand nach S1, S2, S4 und S5):**
 
-* Optimierung: 1 mm, 318.087 Elemente: 5,11 GB; 0,8 mm, rund 621.000 Elemente:
-  9,63 GB. Daraus 16,1 GB je Million Elemente (der größere der beiden Werte).
-* Nachweis am Netz (fTetWild, quadratische Tetraeder, CG mit AMG): 9,9 GB bei
-  1 mm, 10,2 GB bei 0,8 mm (193.790 Tetraeder). Die Tetraederzahl hängt am Teil
-  und an der Nachweiskante, nicht an der Voxelkante; 10,5 GB gilt **nur für
-  dieses Bauteil [A]**.
-* Ganzer Produktlauf bei 0,8 mm: 22 GB im System bei 7,7 GB Grundlast, also
-  14,3 GB. Das ist mehr als jede Phase allein, weil nach der Optimierung noch
-  Reste im Speicher stehen. Angesetzt: Spitze = größere der beiden Phasen plus
-  0,4 mal die Optimierung (an diesem einen Punkt angepasst [A]).
+* Optimierung (Spitze des Prozesses bis zum Nachweis): Kragarm 1 mm, 318.087
+  Elemente: 2,90 GB (150 Iterationen, 9,1 GB je Million); Kragarm 0,8 mm,
+  623.424 Elemente: 5,13 GB (8,2); x_achse 0,7 mm, 348.192 Elemente: 2,94 GB
+  (8,4); x_achse 0,55 mm, 699.426 Elemente: 5,41 GB (7,7); Kopfhalter 1,75 mm,
+  599.950 Elemente, b1n-Phase: 5,09 GB (8,5). Das Maximum je Million ist 9,1.
+  Angesetzt: 11,0 GB je Million (rund 20 % darüber). Die alte Basis (16,1 GB je
+  Million, 1 mm 5,11 GB und 0,8 mm 9,63 GB) galt vor S1, S2, S4 und S5.
+* Nachweis am Netz (fTetWild, quadratische Tetraeder, CG mit AMG): Prozess-Spitze
+  5,29 GB (Kragarm 1 mm, 150.890 Tetraeder) und 5,41 GB (x_achse 0,55 mm). Am
+  Kopfhalter ließ sich der Nachweis nicht messen (Netz nicht wasserdicht). Die
+  Tetraederzahl hängt am Teil, nicht an der Voxelkante; angesetzt: 7,5 GB
+  (rund 40 % über den beiden Messwerten [A]). Vor S2 lagen die Messwerte bei
+  9,9 und 10,2 GB, weil die Optimierung noch im Speicher stand.
+* Nach der Optimierung stehen nur noch Reste im Speicher (0,55 bis 0,99 GB bei
+  den Messungen, rund 0,1 der Optimierungsspitze): `REST_ANTEIL` = 0,2.
 
 **Sicherheitsfaktor** 1,15 auf jede Schätzung gegen den freien Speicher.
-Die Koeffizienten stammen von einem Bauteil und zwei Voxelgrößen; sie sind
-Annahmen [A], bis weitere Teile gemessen sind.
+Die Koeffizienten stammen von vier Bauteilen und sind Annahmen [A], bis mehr
+Teile gemessen sind. **Die Messungen sind Spitzen kurzer Läufe bzw. eines
+ganzen Laufs am Kragarm**; ein Lauf, in dem b1n lange rechnet, kann höher liegen
+(Kopfhalter: 3,47 GB bei 5 Iterationen, 5,09 GB in der b1n-Phase).
 """
 
 from __future__ import annotations
@@ -32,13 +39,13 @@ import math
 import sys
 from dataclasses import dataclass
 
-GB_JE_MILLION_ELEMENTE: float = 16.1
-"""Spitze der Optimierung je Million Elemente des Gitters (größerer der zwei Messpunkte)."""
+GB_JE_MILLION_ELEMENTE: float = 11.0
+"""Spitze der Optimierung je Million Elemente (gemessen höchstens 9,1; 18.11.2026)."""
 
-NACHWEIS_GB: float = 10.5
-"""Spitze des Nachweises am Netz; gemessen 9,9 und 10,2 GB an einem Bauteil [A]."""
+NACHWEIS_GB: float = 7.5
+"""Spitze des Nachweises am Netz; gemessen 5,3 und 5,4 GB an zwei Bauteilen [A]."""
 
-REST_ANTEIL: float = 0.4
+REST_ANTEIL: float = 0.2
 """Anteil der Optimierungsspitze, der beim Nachweis noch im Speicher steht [A]."""
 
 SICHERHEIT: float = 1.15

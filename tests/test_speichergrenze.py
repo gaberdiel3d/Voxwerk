@@ -20,9 +20,28 @@ from voxwerk.optimize.speichergrenze import (
 
 
 class TestSchaetzung:
+    # Gemessene Prozess-Spitzen der Optimierung am 18.11.2026 (Stand nach S1, S2, S4, S5):
+    # (Elemente, GB). Die Schaetzung darf keinen dieser Punkte unterschreiten.
+    GEMESSEN = (
+        (318_087, 2.90),  # Kragarm 1 mm, 150 Iterationen
+        (348_192, 2.94),  # x_achse 0,7 mm
+        (599_950, 5.09),  # Kopfhalter, b1n-Phase
+        (623_424, 5.13),  # Kragarm 0,8 mm
+        (699_426, 5.41),  # x_achse 0,55 mm
+    )
+
     def test_gemessene_punkte_werden_nicht_unterschaetzt(self) -> None:
-        assert schaetze_speicher(318_087).optimierung_gb >= 5.11
-        assert schaetze_speicher(621_000).optimierung_gb >= 9.63
+        for elemente, gb in self.GEMESSEN:
+            assert schaetze_speicher(elemente).optimierung_gb >= gb, elemente
+
+    def test_reserve_ueber_dem_gemessenen_maximum(self) -> None:
+        """Mindestens 10 % ueber der hoechsten gemessenen Spitze je Million Elemente."""
+        hoechste = max(gb / (n / 1.0e6) for n, gb in self.GEMESSEN)
+        assert GB_JE_MILLION_ELEMENTE >= 1.1 * hoechste
+
+    def test_der_nachweis_liegt_ueber_den_gemessenen_spitzen(self) -> None:
+        # Kragarm 1 mm 5,29 GB, x_achse 0,55 mm 5,41 GB (Prozess-Spitze mit Nachweis)
+        assert schaetze_speicher(318_087).nachweis_gb >= 5.41
 
     def test_wachst_linear_mit_den_elementen(self) -> None:
         a = schaetze_speicher(100_000).optimierung_gb
@@ -35,9 +54,9 @@ class TestSchaetzung:
             s = schaetze_speicher(n)
             assert s.produktspitze_gb >= max(s.optimierung_gb, s.nachweis_gb)
 
-    def test_gemessene_produktspitze_bei_08_mm(self) -> None:
-        # Produktlauf 0,8 mm: 22 GB im System bei 7,7 GB Grundlast = 14,3 GB
-        assert schaetze_speicher(621_000).produktspitze_gb >= 14.3
+    def test_produktspitze_liegt_ueber_den_gemessenen_ganzen_laeufen(self) -> None:
+        # Ganzer Kragarm-Lauf 1 mm mit Nachweis (18.11.2026): 5,29 GB.
+        assert schaetze_speicher(318_087).produktspitze_gb >= 5.29
 
     @pytest.mark.parametrize("n", [0, -5])
     def test_ungueltige_elementzahl(self, n: int) -> None:
