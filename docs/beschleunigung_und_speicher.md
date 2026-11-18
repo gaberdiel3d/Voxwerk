@@ -1,6 +1,6 @@
 # Beschleunigung und Speicher: Recherchen, Messungen und Testliste
 
-Stand 17.11.2026 (Abend). Dieses Dokument sammelt **alles**, was zur Frage „wie wird Voxwerk bei großen
+Stand 18.11.2026. Dieses Dokument sammelt **alles**, was zur Frage „wie wird Voxwerk bei großen
 Bauteilen schneller und speicherärmer?" erarbeitet wurde: die Ausgangslage, die Messungen, die Recherchen
 mehrerer Agenten, die Vorschläge von Claude, von Kimi (zwei Antworten) und von den Agenten, und daraus eine
 Liste der Punkte, die sich testen lassen. Es ersetzt nicht den Arbeitsstand (`docs/arbeitsstand.md`, dort
@@ -344,19 +344,23 @@ gemessen 0,88 von 3,9 GB Spitze aus (rund 23 %); dazu kommen das Zwischenfeld be
 Mehrgitter-Hierarchie, Vektoren, Überhangfilter und Festigkeitsfelder. Schätzung, nicht gemessen: mit S1 und S5
 eher 6 bis 8 GB je Million als 0,5.
 
-## 8. Offene Entscheidungen des Nutzers
+## 8. Offene Entscheidungen und Folgearbeiten
 
-1. Numba als Abhängigkeit für die **Auslieferung** (für den Versuch erteilt am 17.11.2026).
-2. Konzeptänderungen: S4 (leere Elemente aus dem FE-System), S5/S6 (matrixfreier Operator), T8 (Abbruch nach
-   Entwurfsänderung).
-3. Bedienung: S10 (Knopf „Trotzdem rechnen"), T9 (Live-Vorschau), T10 (Regler).
-4. Gitterfolge als „Schnellvorschau" (T11).
-5. GPU (G1): erst nach der Entscheidung zu float32 und zur Kundenhardware.
-6. float32 (S14, G2): TOF3D arbeitet matrixfrei in float32 mit Mehrgitter; unsere Messung am Vorkonditionierer
-   war negativ. Eine Abweichung von „float64" aus `CLAUDE.md` braucht deine Entscheidung.
-7. Netznachweis (S13, T15): erst messen, dann entscheiden, ob er nach v1 oder später beschleunigt wird.
-8. Verhalten nach der Umschaltung auf b1n, wenn der Lastweg später reißt (R1): Abbruch mit besserer Meldung
-   oder Weiterlaufen in der Kette ohne b1n.
+1. Numba als Abhängigkeit für die **Auslieferung**: `schnell` bleibt optional; die Freigabe vom 17.11.2026
+   galt für den Versuch, nicht automatisch für den Installer.
+2. **S4 und S5 sind umgesetzt und am 18.11.2026 freigegeben** (Abschnitt 5.2). Die nächsten Arbeiten daran
+   sind Messung und Qualitätssicherung, keine erneute Konzeptfreigabe: S7 bis S9. S15 und Änderungen an den
+   Grobstufen des Mehrgitters sind Vorschläge für einen Prototyp und brauchen vor der Umsetzung eine
+   Konzeptentscheidung, siehe Abschnitt 12.
+3. Bedienung: S10 („Trotzdem rechnen") ist umgesetzt; T9 (Live-Vorschau) und T10 (Regler) sind offen.
+   T11 (Gitterfolge als Schnellvorschau) bleibt eine Produktentscheidung, keine Ersatzrechnung.
+4. GPU (G1): erst nach Messungen am CPU-Kern und Klärung der Zielhardware. float32 (S14, G2) ist keine
+   pauschale Beschleunigungsoption: die bisherige Vorkonditionierer-Messung war negativ und `CLAUDE.md`
+   fordert float64.
+5. Netznachweis (S13, T15): Zeit und Spitzenspeicher je Phase messen, bevor über eine Beschleunigung
+   nach v1 entschieden wird.
+6. R1 (Lastweg nach Umschaltung auf b1n): die aktuelle Lösung steht im Arbeitsstand und im Commit
+   `4271c77`; den Status nicht als offene Nutzerentscheidung führen.
 
 ## 9. Weitere offene Punkte von heute (nicht Beschleunigung)
 
@@ -408,4 +412,87 @@ S15 bis S19, T16), die Endzahlen von T1 ebenfalls. Neuer Block nach der Messung:
 
 ## 11. Endstand vom 18.11.2026
 
-Ganzer 1-mm-Lauf (`test1_kragarm`, 150 Iterationen, ohne Nachweis): **2.624 s → 1.644 s (−37,4 %)**, Schleife 2.577 → 1.504 s (−41,6 %), Iteration 17,0 → 9,7 s, bei **gleichem Ergebnis** (c 8,449312, 0 von 318.087 Elementen binarisiert verschieden). Beitrag der Teile: F1 bis F7 und Threads (bis `272bc11`), Numba-Brückenkern (`91ccf9c`, Schleife −26,6 %), Numba-MMA (`fd1b7d3`, MMA 2,37 → 0,43 s je Iteration). Je Iteration jetzt: Zustandslösung 5,5 s (57 %), Festigkeit 2,4 s (25 %), Kette 1,3 s, MMA 0,43 s. **Nächste Hebel:** der Löser und der Speicher (S4 leere Elemente, S5 matrixfreier Feinoperator), beide mit Konzeptänderung und deiner Freigabe.
+Vor S4/S5: ganzer 1-mm-Lauf (`test1_kragarm`, 150 Iterationen, ohne Nachweis) **2.624 s → 1.644 s**
+(−37,4 %), Schleife 2.577 → 1.504 s (−41,6 %), bei gleichem Ergebnis (c 8,449312, 0 von 318.087
+Elementen binarisiert verschieden). Beiträge: F1 bis F7 und Threads, Numba-Brückenkern (`91ccf9c`) und
+Numba-MMA (`fd1b7d3`).
+
+Mit S4 und S5: **1.644 s → 1.130 s (−31 %)** für den gleichen Laufaufbau, aber nicht bitgleich: c weicht
+am Ende um 1,1e-3 ab, 689 von 318.087 Elementen binarisieren verschieden (0,2 %); das Urteil blieb gleich
+(beanstandet). Diese Abweichung ist bei jeder Qualitätsbewertung mitzuberichten und nicht als „gleiches
+Ergebnis" zu bezeichnen. Die gemessene Iteration sank im Median von 9,70 auf 6,50 s. Zustandslösung und
+Speicher der neuen Konfiguration müssen noch über mehrere Bauteile und einschließlich Netznachweis
+vermessen werden. **Nächste Hebel:** S7 bis S9, S13/T15 und S15; danach die Grobstufen des Mehrgitters.
+
+## 12. Review und empfohlene nächste Schritte (18.11.2026)
+
+Die folgenden Punkte sind Empfehlungen aus dem aktuellen Code- und Dokumentenstand. Sie sind keine
+gemessenen Verbesserungen und ändern weder die Materialphysik noch die Spezifikation.
+
+### Priorität 0: Messbasis und Dokumente synchronisieren
+
+1. **Speicherbegrenzer nach S4/S5 neu kalibrieren (S7).** `optimize/speichergrenze.py` verwendet weiterhin
+   16,1 GB je Million Gitterelemente sowie 10,5 GB als Nachweis-Spitze. Die 16,1-GB-Zahl stammt aus zwei
+   Messungen vor dem neuen sparsamen FE-Pfad; die späteren Messungen von S4/S5 sind Einzelphasen bzw. ein
+   Lauf ohne Netznachweis. Diese Werte nicht eigenmächtig senken: erst Prozess-Spitzen an mindestens
+   Kragarm, Kopfhalter und einem dichteren Bauteil messen, jeweils mit und ohne Nachweis, dann Konstanten,
+   Begrenzer und `docs/konzept.md` gemeinsam aktualisieren.
+2. **Qualitätsvergleich für S4/S5 festlegen.** Die dokumentierte 1-mm-Messung ist schneller, aber nicht
+   bitgleich (0,2 % anders binarisierte Elemente). Für mehrere repräsentative Bauteile neben Laufzeit und
+   Zielfunktion auch Volumen/Masse, Festigkeitsurteil und -ort, Zusammenhang, Mindestdicke sowie die
+   Ergebnisse am fertigen Netz nebeneinanderstellen. Ein gleiches Gesamturteil allein belegt keine
+   Gleichwertigkeit jeder Ausgabe.
+3. **Widersprüche in der Spezifikation schließen.** `docs/konzept.md` beschreibt leere Elemente weiterhin
+   mit E_min, während S4 sie aus dem FE-System nimmt; die aktuelle Bedeutung muss dort fachlich sauber
+   nachgeführt werden. Ebenso gehören der nun gemessene S4/S5-Pfad und seine Genauigkeitsgrenzen in die
+   maßgeblichen Konzept-/Befundstellen. README, Konzept, Arbeitsstand, Beschleunigungsdokument und Bericht
+   sollen dieselben aktuellen Zahlen verwenden; historische Messungen klar als solche markieren.
+
+### Priorität 1: Speicher je belegtem Gebiet statt je Quader
+
+4. **Kompakte Element- und Knotennummerierung (S15) als nächsten Architekturvorschlag prüfen.** Vor einer
+   Umsetzung erst das Konzept zur Zonen-/DOF-Abbildung abstimmen. S4 lässt leere Elemente beim
+   FE-Aufbau aus, behält laut Messnotiz aber die Nummerierung des vollen Gitters. Der matrixfreie Operator
+   läuft außerdem über die Knoten des Vollgitters. Eine Abbildung zwischen kompaktem FE-System und vollem
+   Entwurfsfeld könnte Vektoren, Randbedingungen und die Arbeit an leeren Bereichen reduzieren. Zuerst am
+   Kopfhalter (63 % leer) gegen den Kragarm (13 % leer) messen; bei dichtem Quader darf der Zusatzaufwand
+   keinen relevanten Rückschritt erzeugen.
+5. **Grobstufen des Mehrgitters auf aktive Bereiche beschränken.** Auch das ist zunächst ein Vorschlag,
+   keine freigegebene Konzeptänderung. Die S4-Messung nennt für die erste
+   Grobstufe beim Kopfhalter noch etwa ein Drittel der bisherigen Nichtnullen. Ein sparsamer Groboperator
+   kann daher helfen, muss aber mit anisotropen Steifigkeiten, geschützten Zonen, Lastfällen und
+   abgetrennten Bereichen gegen die bestehende Hierarchie geprüft werden. Grobmatrizen-Schablonen (S16)
+   erst dann verfolgen, wenn ein Profil zeigt, dass Galerkin weiterhin einen nennenswerten Anteil kostet.
+
+### Priorität 2: Ganzen Produktlauf messen
+
+6. **Nachweis und Originalrechnung phasenweise profilieren (S13/T15).** Der Optimierungsspeicher wurde
+   vor dem Nachweis bereits deutlich reduziert (S2), aber die aktuelle Produktspitze und die Laufzeit des
+   Netznachweises sind nicht neu gemessen. Wanduhrzeit und Prozess-Spitzenspeicher je Phase erfassen,
+   damit die Entscheidung über getrennte Prozesse (S3) auf Daten statt auf Vermutungen beruht.
+7. **Ein reproduzierbares Benchmark-Protokoll pflegen.** Für jede Beschleunigung Laufkennung, Hardware,
+   Paket-/Kernpfad, Gittergröße, aktive Belegung, Iterationen, Laufzeit je Phase, Spitzenspeicher und
+   Qualitätsvergleich gemeinsam ablegen. Die vorhandenen Spikes bleiben für gezielte Fragen; Produkt-
+   benchmarks sollten nicht auf einem einzelnen Zufallsentwurf oder einem einzigen Bauteil beruhen.
+
+### Priorität 3: GPU erst nach dem CPU-Pfad
+
+8. **GPU ist kein nächster Speicher-Schritt.** Erst kompakte Nummerierung und CPU-Grobstufen messen,
+   dann das matrixfreie Produkt als isolierten Kernel auf tatsächlich unterstützter Zielhardware prüfen.
+   Dabei Datenübertragung, Speicher der GPU, Genauigkeit und Gesamtzeit einer Iteration einbeziehen. Kein
+   GPU-Backend versprechen, bevor ein Ende-zu-Ende-Lauf mit anisotropem Material und Festigkeitsbedingung
+   belegt ist.
+
+## 13. Übergreifende Architektur-Einschätzung
+
+- Die bestehende Trennung zwischen qt-freier Engine und GUI, optionale GUI-/Export-Abhängigkeiten,
+  explizite Konfiguration und eigenständiger Netznachweis sind gute Grundlagen; ein kompletter
+  Sprachwechsel oder eine Neuentwicklung ist durch die vorliegenden Messungen nicht begründet.
+- Der Engpass ist inzwischen die Skalierung des FEM-Speichers und der Gesamt-Nachweis, nicht primär
+  Python-Aufrufaufwand. Daher nach S4/S5 keine weiteren Optimierungen ohne Profil und Ende-zu-Ende-Messung.
+- Der größte strukturelle Gewinn dürfte aus einer kompakten FE-Nummerierung plus aktiven Grobstufen
+  kommen. Das ist ein gezielter Architekturumbau mit Übersetzungstabellen, kein Anlass, die gesamte
+  Produktpipeline neu zu schreiben.
+- Die Oberfläche und die Berichtskette sollten weiter dieselben Eingaben, Annahmen und Prüfergebnisse
+  zeigen wie der CLI-Lauf. Vor einer größeren Funktionsausweitung zuerst die offenen realen Teile,
+  Validierung des Netznachweises und Auslieferung nach Roadmap abnehmen.
