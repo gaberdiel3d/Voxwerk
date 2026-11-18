@@ -532,6 +532,16 @@ def _mindestgroesse_in_bericht(bericht: Bericht, umschaltung, text, robust) -> N
         abschnitt.hinweis = "ohne die reduziert robuste Formulierung gerechnet"
         return
     abschnitt.hinweis = text or ""
+    if umschaltung.zurueckgenommen is not None:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Umschaltung",
+                f"Iteration {umschaltung.iteration}, zurückgenommen in Iteration "
+                f"{umschaltung.zurueckgenommen}",
+                "Lastweg im erodierten Entwurf gerissen; danach Kette ohne b1n",
+            )
+        )
+        return
     if not umschaltung.umgeschaltet:
         abschnitt.zeilen.append(Zeile("Umschaltung", "nicht erreicht", "Kette ohne b1n"))
         return

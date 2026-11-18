@@ -847,3 +847,14 @@ class TestImProdukt:
         assert "Mindestgröße (reduziert robuste Formulierung b1n)" in text
         assert "nicht eingeschaltet" in text
         assert "Umschaltung auf b1n" in text
+
+
+class TestBerichtNachRueckfall:
+    def test_der_bericht_nennt_den_rueckfall(self):
+        from voxwerk.report.bericht import Bericht, _mindestgroesse_in_bericht
+
+        z = Umschaltzustand(iteration=50, grauanteil=0.2, zurueckgenommen=61)
+        bericht = Bericht(titel="t")
+        _mindestgroesse_in_bericht(bericht, z, z.meldung(Konstanten()), None)
+        werte = [(zeile.name, zeile.wert) for a in bericht.abschnitte for zeile in a.zeilen]
+        assert any("zurückgenommen in Iteration 61" in w for _, w in werte), werte

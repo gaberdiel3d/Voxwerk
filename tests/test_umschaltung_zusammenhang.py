@@ -196,11 +196,18 @@ class TestUmschaltung:
         assert not r.pruefe_umschaltung(STUFE, _getrennter_entwurf(r))
         assert r.zustand.verschoben == 0
 
-    def test_ein_einmal_umgeschalteter_lauf_prueft_nicht_mehr(self):
+    def test_ein_umgeschalteter_lauf_mit_verbundenem_entwurf_bleibt_dabei(self):
         _, r = robust_zu(aufgabe(), Konstanten(**SCHNELL))
         r.merke_grauanteil(0.1)
         assert r.pruefe_umschaltung(STUFE, np.ones(r.funktionale.n_aktiv))
-        assert r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
+        assert r.pruefe_umschaltung(STUFE + 1, np.ones(r.funktionale.n_aktiv))
+        assert r.zustand.zurueckgenommen is None
+
+    def test_ohne_entwurf_bleibt_ein_umgeschalteter_lauf_umgeschaltet(self):
+        _, r = robust_zu(aufgabe(), Konstanten(**SCHNELL))
+        r.merke_grauanteil(0.1)
+        assert r.pruefe_umschaltung(STUFE, np.ones(r.funktionale.n_aktiv))
+        assert r.pruefe_umschaltung(STUFE + 1)
 
     def test_die_schwelle_ist_eine_konstante(self):
         assert Konstanten().umschalt_zusammenhang == 0.5
@@ -279,3 +286,91 @@ class TestMeldungNachDerUmschaltung:
         assert str(fehler.value) == (
             "Der AMG-Löser ist nach 51 Iterationen nicht mehr vorangekommen."
         )
+
+
+class TestRueckfallNachDerUmschaltung:
+    """Reisst der Lastweg im erodierten Entwurf **nach** der Umschaltung, geht der Lauf zurueck.
+
+    Kopfhalter 18.11.2026: Umschaltung bei Iteration 50, ab Iteration 61 hing die Last im
+    erodierten Entwurf an keinem Lager, c stieg auf ueber 300.000 und der Loeser scheiterte. Statt
+    abzubrechen rechnet der Lauf jetzt ohne b1n weiter (Kette ohne Erosion, nicht wieder
+    umschalten); Bericht und Konsole sagen es.
+    """
+
+    def _umgeschaltet(self, monkeypatch=None):
+        _, r = robust_zu(aufgabe(), Konstanten(**SCHNELL))
+        r.merke_grauanteil(0.1)
+        assert r.pruefe_umschaltung(STUFE, np.ones(r.funktionale.n_aktiv))
+        return r
+
+    def test_ein_getrennter_entwurf_nimmt_die_umschaltung_zurueck(self):
+        r = self._umgeschaltet()
+        assert not r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
+        z = r.zustand
+        assert not z.umgeschaltet
+        assert z.zurueckgenommen == STUFE + 1
+        assert z.iteration == STUFE, "wann umgeschaltet wurde, bleibt festgehalten"
+
+    def test_danach_wird_nicht_wieder_umgeschaltet(self):
+        r = self._umgeschaltet()
+        r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
+        r.merke_grauanteil(0.01)
+        assert not r.pruefe_umschaltung(STUFE + 2, np.ones(r.funktionale.n_aktiv))
+        assert not r.pruefe_umschaltung(STUFE + 3)
+
+    def test_der_zustand_geht_durch_den_checkpoint(self):
+        r = self._umgeschaltet()
+        r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
+        zurueck = Umschaltzustand.aus_feldern(r.zustand.als_felder())
+        assert zurueck == r.zustand
+        assert zurueck.zurueckgenommen == STUFE + 1
+
+    def test_ein_aelterer_checkpoint_ohne_das_feld_wird_gelesen(self):
+        felder = Umschaltzustand(iteration=5, grauanteil=0.1).als_felder()
+        del felder["zurueckgenommen"]
+        assert Umschaltzustand.aus_feldern(felder).zurueckgenommen is None
+
+    def test_die_meldung_nennt_den_rueckfall_und_die_folgen(self):
+        r = self._umgeschaltet()
+        r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
+        text = r.zustand.meldung(r.konstanten)
+        assert f"Iteration {STUFE}" in text and f"Iteration {STUFE + 1}" in text
+        assert "ohne b1n" in text and "Mindestdurchmesser" in text and "Voxelkante" in text
+
+    def test_ein_fortgesetzter_lauf_nach_dem_rueckfall_ist_kein_fehler(self):
+        """`fuehre_lauf_aus` lehnt nur einen **umgeschalteten** Zustand ohne b1n ab."""
+        r = self._umgeschaltet()
+        r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
+        assert not r.zustand.umgeschaltet
+
+
+class TestRueckfallInDerSchleife:
+    def test_der_lauf_rechnet_nach_dem_rueckfall_ohne_b1n_zu_ende(self, monkeypatch):
+        import voxwerk.optimize.robust as modul
+        from voxwerk.optimize.schleife import PHASE_ROBUST, PHASE_VOR, optimiere
+
+        echt = modul.lastweg_unterbrochen
+        aufrufe: list[int] = []
+
+        def zerreisst_beim_dritten_mal(*a, **k):
+            aufrufe.append(1)
+            return 7 if len(aufrufe) >= 3 else echt(*a, **k)
+
+        monkeypatch.setattr(modul, "lastweg_unterbrochen", zerreisst_beim_dritten_mal)
+        a = aufgabe()
+        k = Konstanten(
+            **{**SCHNELL, "umschalt_zusammenhang": 0.01},
+            max_iterationen=STUFE + 6,
+            umschalt_grauanteil=1.0,
+        )
+        f, r = robust_zu(a, k)
+        ergebnis = optimiere(f, a.ziel.verbleibender_anteil, konstanten=k, umschaltung=r)
+        phasen = [z.phase for z in ergebnis.protokoll]
+        # Iteration STUFE: umgeschaltet; STUFE + 1: mit b1n; ab STUFE + 2: zurueck ohne b1n.
+        assert phasen[STUFE : STUFE + 2] == [PHASE_ROBUST, PHASE_ROBUST], phasen
+        assert all(p == PHASE_VOR for p in phasen[STUFE + 2 :])
+        assert len(ergebnis.protokoll) == STUFE + 6, "der Lauf wird fertig"
+        z = ergebnis.umschaltung
+        assert z.iteration == STUFE and z.zurueckgenommen == STUFE + 2
+        assert not z.umgeschaltet
+        assert np.all(np.isfinite(ergebnis.dichte))

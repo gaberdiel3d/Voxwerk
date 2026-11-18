@@ -235,6 +235,9 @@ class Umschaltzustand:
             der Takt der Schranke.
         verschoben: Wie oft die Umschaltung wegen unterbrochenem Lastweg im erodierten
             Entwurf warten musste (Grauanteil war schon klein genug).
+        zurueckgenommen: Iteration, ab der der Lauf **nach** der Umschaltung wieder ohne b1n
+            rechnet, weil im erodierten Entwurf die Last an keinem Lager mehr hing (Kopfhalter,
+            18.11.2026); `None`, wenn es nicht vorkam. Danach wird nicht wieder umgeschaltet.
     """
 
     grauanteil_zuletzt: float | None = None
@@ -245,10 +248,12 @@ class Umschaltzustand:
     schranke_dil: float | None = None
     aufrufe: int = 0
     verschoben: int = 0
+    zurueckgenommen: int | None = None
 
     @property
     def umgeschaltet(self) -> bool:
-        return self.iteration is not None
+        """Ob die Iteration mit b1n rechnet: umgeschaltet und nicht wieder zurueckgenommen."""
+        return self.iteration is not None and self.zurueckgenommen is None
 
     def neue_schranke(self) -> Umschaltzustand:
         """Derselbe Zustand, aber V*_dil wird beim naechsten Aufruf neu gesetzt.
@@ -270,13 +275,17 @@ class Umschaltzustand:
             "schranke_dil": _zahl_oder_nan(self.schranke_dil),
             "aufrufe": np.int64(self.aufrufe),
             "verschoben": np.int64(self.verschoben),
+            "zurueckgenommen": np.int64(
+                -1 if self.zurueckgenommen is None else self.zurueckgenommen
+            ),
         }
 
     @classmethod
     def aus_feldern(cls, felder: dict[str, np.ndarray]) -> Umschaltzustand:
         """Die Umkehrung von `als_felder`; fehlt ein Feld, ist die Datei kaputt."""
-        # `verschoben` gibt es seit dem 17.11.2026; aeltere Dateien ohne das Feld sind nicht kaputt.
-        fehlend = sorted(set(cls().als_felder()) - set(felder) - {"verschoben"})
+        # `verschoben` gibt es seit dem 17.11.2026, `zurueckgenommen` seit dem 18.11.2026; aeltere
+        # Dateien ohne diese Felder sind nicht kaputt.
+        fehlend = sorted(set(cls().als_felder()) - set(felder) - {"verschoben", "zurueckgenommen"})
         if fehlend:
             raise ValueError(
                 "Der Zustand der Umschaltung im Checkpoint ist unvollständig, es fehlen: "
@@ -293,11 +302,26 @@ class Umschaltzustand:
             schranke_dil=_aus_nan(felder["schranke_dil"]),
             aufrufe=int(felder["aufrufe"]),
             verschoben=int(felder["verschoben"]) if "verschoben" in felder else 0,
+            zurueckgenommen=(
+                int(felder["zurueckgenommen"])
+                if "zurueckgenommen" in felder and int(felder["zurueckgenommen"]) >= 0
+                else None
+            ),
         )
 
     def meldung(self, k: Konstanten) -> str:
         """Ob und wann umgeschaltet wurde, als Satz fuer Konsole und Bericht."""
         stufe = f"p >= {k.umschalt_strafexponent:g} und beta >= {k.umschalt_beta:g}"
+        if self.zurueckgenommen is not None:
+            return (
+                f"Die reduziert robuste Formulierung (b1n) galt ab Iteration {self.iteration} "
+                f"und wurde in Iteration {self.zurueckgenommen} zurückgenommen: Im erodierten "
+                f"Entwurf (Dichte über {k.umschalt_zusammenhang:g}) hing die Last an keinem "
+                "Lager; das System wäre nicht lösbar. Der Lauf rechnet seitdem ohne b1n weiter, "
+                "und der Entwurf stammt aus der Kette ohne b1n; dünne Stellen unter dem "
+                "Mindestdurchmesser sind damit wahrscheinlicher. Eine kleinere Voxelkante löst "
+                "die Stege auf."
+            )
         if self.umgeschaltet:
             assert self.grauanteil is not None
             text = (
@@ -428,7 +452,9 @@ class RobusteFormulierung:
     def pruefe_umschaltung(self, iteration: int, x: np.ndarray | None = None) -> bool:
         """Vor der Auswertung von `iteration`: Gilt ab hier b1n?
 
-        Einmal umgeschaltet, bleibt es dabei. Geprueft wird nur auf der
+        Einmal umgeschaltet, bleibt es dabei -- es sei denn, mit `x` ist der Lastweg im erodierten
+        Entwurf gerissen: dann wird die Umschaltung zurueckgenommen (`zurueckgenommen`) und der Lauf
+        rechnet ohne b1n weiter. Geprueft wird vor der Umschaltung nur auf der
         Stufe (`stufe_erreicht`) und nur mit einem bekannten Grauanteil der
         vorigen Iteration.
 
@@ -441,7 +467,15 @@ class RobusteFormulierung:
         gleich wieder. Ohne `x` entscheidet nur der Grauanteil.
         """
         z = self.zustand
+        if z.zurueckgenommen is not None:
+            return False  # einmal zurueckgenommen, wird nicht wieder umgeschaltet
         if z.umgeschaltet:
+            # **Auch nach der Umschaltung wird der Lastweg geprueft** (18.11.2026): Die Erosion
+            # kann ihn erst spaeter reissen (Kopfhalter: Umschaltung bei 50, Bruch bei 61). Dann
+            # rechnet der Lauf ohne b1n weiter, statt am unloesbaren System abzubrechen.
+            if x is not None and not self._lastweg_im_erodierten(x):
+                self.zustand = replace(z, zurueckgenommen=int(iteration))
+                return False
             return True
         if not stufe_erreicht(self.konstanten, iteration) or z.grauanteil_zuletzt is None:
             return False
