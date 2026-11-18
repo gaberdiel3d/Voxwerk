@@ -325,3 +325,13 @@ class TestExakteZonen:
         a = aufgabe(fest=True)
         ergebnis = fertiges_netz(verlaufendes_feld(a), a, self._kasten(a))
         assert ergebnis.netz is not None
+
+
+class TestUndichtesNetzNachDemBoolean:
+    """Hilft auch der Versatz nicht, steht eine Warnung im Ergebnis (18.11.2026)."""
+
+    def test_warnung_bei_nicht_dichtem_netz(self, monkeypatch):
+        import voxwerk.postprocess.fertigstellen as modul
+
+        text = modul.warnung_undicht()
+        assert "wasserdicht" in text and "Nachweis" in text

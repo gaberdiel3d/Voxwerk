@@ -40,8 +40,8 @@ class TestSchaetzung:
         assert GB_JE_MILLION_ELEMENTE >= 1.1 * hoechste
 
     def test_der_nachweis_liegt_ueber_den_gemessenen_spitzen(self) -> None:
-        # Kragarm 1 mm 5,29 GB, x_achse 0,55 mm 5,41 GB (Prozess-Spitze mit Nachweis)
-        assert schaetze_speicher(318_087).nachweis_gb >= 5.41
+        # Kragarm 1 mm 5,29 GB, x_achse 0,55 mm 5,41 GB, Kopfhalter 9,14 GB (Prozess-Spitze)
+        assert schaetze_speicher(318_087).nachweis_gb >= 1.1 * 9.14
 
     def test_wachst_linear_mit_den_elementen(self) -> None:
         a = schaetze_speicher(100_000).optimierung_gb

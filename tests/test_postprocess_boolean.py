@@ -193,3 +193,98 @@ class TestFehlendeMaschine:
                 trimesh.creation.box(extents=(4, 4, 4)),
             )
         assert modul.BooleanFehlt is not None
+
+
+def _zwei_tetraeder_an_einer_kante() -> trimesh.Trimesh:
+    """Zwei Tetraeder, die sich nur an einer Kante beruehren: 4 Flaechen an dieser Kante."""
+    a = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0]],
+        faces=[[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+        process=False,
+    )
+    b = a.copy()
+    b.apply_transform(np.diag([-1.0, -1.0, 1.0, 1.0]))  # beruehrt a an der Kante (0,0,0)-(0,0,1)
+    return trimesh.util.concatenate([a, b])
+
+
+class TestDichtheitsprobe:
+    """Nach dem Boolean kann das Netz geometrisch Kanten mit vier Flaechen haben (Kopfhalter,
+    18.11.2026): `manifold3d` ist topologisch sauber, aber zwei Flaechenstuecke koennen genau auf
+    einer Kante liegen. Beim Zusammenfuehren der Eckpunkte (STL, Vernetzer) entsteht daraus eine
+    Kante mit vier Flaechen, und der Nachweis scheitert."""
+
+    def test_ein_quader_ist_dicht(self):
+        from voxwerk.postprocess.boolean import ist_dicht_nach_stl
+
+        assert ist_dicht_nach_stl(trimesh.creation.box(extents=(2, 3, 4)))
+
+    def test_zwei_tetraeder_an_einer_kante_sind_nicht_dicht(self):
+        from voxwerk.postprocess.boolean import ist_dicht_nach_stl
+
+        assert not ist_dicht_nach_stl(_zwei_tetraeder_an_einer_kante())
+
+    def test_eckpunkte_die_erst_in_float32_zusammenfallen_zaehlen(self):
+        """Zwei Kanten 1e-9 mm auseinander sind im STL (float32) dieselbe Kante."""
+        from voxwerk.postprocess.boolean import ist_dicht_nach_stl
+
+        netz = _zwei_tetraeder_an_einer_kante()
+        netz.vertices[netz.vertices[:, 0] == 0.0] += np.array([1e-9, 0.0, 0.0])
+        assert not ist_dicht_nach_stl(netz)
+
+
+class TestWiederholungMitVersatz:
+    def _quader_im_cad(self):
+        cad = trimesh.creation.box(extents=(20.0, 10.0, 6.0))
+        netz = trimesh.creation.box(extents=(10.0, 4.0, 3.0))
+        return netz, cad
+
+    def test_ein_dichtes_ergebnis_wird_ohne_versatz_zurueckgegeben(self, monkeypatch):
+        import voxwerk.postprocess.boolean as modul
+
+        aufrufe: list[tuple] = []
+        echt = modul._setze
+
+        def zaehlen(netz, *a, **k):
+            aufrufe.append(tuple(np.round(netz.bounds[0], 9)))
+            return echt(netz, *a, **k)
+
+        monkeypatch.setattr(modul, "_setze", zaehlen)
+        netz, cad = self._quader_im_cad()
+        setze_cad_wieder_ein(netz, cad)
+        assert len(aufrufe) == 1
+
+    def test_ein_nicht_dichtes_ergebnis_wird_mit_versatz_wiederholt(self, monkeypatch):
+        import voxwerk.postprocess.boolean as modul
+
+        netz, cad = self._quader_im_cad()
+        verschiebungen: list[np.ndarray] = []
+        gut = trimesh.creation.box(extents=(1, 1, 1))
+
+        def kaputt_ohne_versatz(n, *a, **k):
+            versatz = n.bounds[0] - netz.bounds[0]
+            verschiebungen.append(versatz)
+            return _zwei_tetraeder_an_einer_kante() if not np.any(versatz) else gut
+
+        monkeypatch.setattr(modul, "_setze", kaputt_ohne_versatz)
+        ergebnis = setze_cad_wieder_ein(netz, cad)
+        assert ergebnis is gut
+        assert not np.any(verschiebungen[0]) and np.any(verschiebungen[1])
+        assert np.max(np.abs(verschiebungen[1])) <= 2 * modul.BOOLEAN_VERSATZ_MM
+
+    def test_hilft_kein_versatz_kommt_das_erste_ergebnis_zurueck(self, monkeypatch):
+        import voxwerk.postprocess.boolean as modul
+
+        netz, cad = self._quader_im_cad()
+        kaputt = _zwei_tetraeder_an_einer_kante()
+        aufrufe: list[int] = []
+        monkeypatch.setattr(modul, "_setze", lambda *a, **k: aufrufe.append(1) or kaputt)
+        assert setze_cad_wieder_ein(netz, cad) is kaputt
+        assert len(aufrufe) == 1 + len(modul.VERSAETZE)
+
+    def test_die_versaetze_sind_klein_und_verschieden(self):
+        import voxwerk.postprocess.boolean as modul
+
+        assert modul.BOOLEAN_VERSATZ_MM == 1e-3
+        versaetze = [tuple(v) for v in modul.VERSAETZE]
+        assert len(set(versaetze)) == len(versaetze) >= 2
+        assert all(np.max(np.abs(v)) <= modul.BOOLEAN_VERSATZ_MM for v in versaetze)

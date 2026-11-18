@@ -1714,7 +1714,7 @@ class TestNeuAusDreiDModell:
         netz.export(modell)
         self._waehle(monkeypatch, modell)
         monkeypatch.setattr(
-            "voxwerk.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: 24.0
+            "voxwerk.optimize.speichergrenze.verfuegbarer_speicher_gb", lambda: 16.0
         )
         fenster._neu_aus_modell()
         assert fenster.konfiguration.voxelgroesse_mm > 0.45

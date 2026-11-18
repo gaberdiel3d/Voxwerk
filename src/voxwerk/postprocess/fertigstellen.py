@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from voxwerk.core import Aufgabe
-from voxwerk.postprocess.boolean import BooleanFehlt, setze_cad_wieder_ein
+from voxwerk.postprocess.boolean import BooleanFehlt, ist_dicht_nach_stl, setze_cad_wieder_ein
 from voxwerk.postprocess.netz import (
     GLAETTUNGSSCHRITTE,
     SCHWELLE,
@@ -100,6 +100,16 @@ def zonennetz(aufgabe: Aufgabe, dichte: np.ndarray):
 
 HOHLRAUM_DURCHGAENGE = 3
 """Höchstzahl der Runden aus Schwellensuche und Hohlraumfüllung in `fertiges_netz`."""
+
+
+def warnung_undicht() -> str:
+    """Der Satz, wenn das Netz nach dem CAD-Boolean nicht dicht ist und kein Versatz half."""
+    return (
+        "Das Netz nach dem Einsetzen der CAD-Geometrie ist nicht wasserdicht (mindestens eine "
+        "Kante gehört zu mehr als zwei Dreiecken). Der Nachweis am Netz kann damit nicht "
+        "rechnen; ein Slicer meldet dort meist einen Fehler. Eine andere Voxelkante oder "
+        "Glättung ändert die Lage der Kanten."
+    )
 
 
 def fertiges_netz(
@@ -194,6 +204,9 @@ def fertiges_netz(
                 netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
             boolean = True
             sag(f"  CAD-Geometrie eingesetzt, Netzvolumen {netz.volume:.1f} mm^3")
+            if not ist_dicht_nach_stl(netz):
+                warnungen.append(warnung_undicht())
+                sag(f"  ACHTUNG: {warnung_undicht()}")
         except (BooleanFehlt, ValueError) as fehler:
             warnungen.append(
                 f"Die CAD-Geometrie ließ sich nicht wieder einsetzen; das STL stammt aus "

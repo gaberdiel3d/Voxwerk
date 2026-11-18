@@ -17,16 +17,16 @@ passt.
   Angesetzt: 11,0 GB je Million (rund 20 % darüber). Die alte Basis (16,1 GB je
   Million, 1 mm 5,11 GB und 0,8 mm 9,63 GB) galt vor S1, S2, S4 und S5.
 * Nachweis am Netz (fTetWild, quadratische Tetraeder, CG mit AMG): Prozess-Spitze
-  5,29 GB (Kragarm 1 mm, 150.890 Tetraeder) und 5,41 GB (x_achse 0,55 mm). Am
-  Kopfhalter ließ sich der Nachweis nicht messen (Netz nicht wasserdicht). Die
-  Tetraederzahl hängt am Teil, nicht an der Voxelkante; angesetzt: 7,5 GB
-  (rund 40 % über den beiden Messwerten [A]). Vor S2 lagen die Messwerte bei
-  9,9 und 10,2 GB, weil die Optimierung noch im Speicher stand.
+  5,29 GB (Kragarm 1 mm, 150.890 Tetraeder), 5,41 GB (x_achse 0,55 mm) und
+  **9,14 GB (Kopfhalter, 271.763 Tetraeder, 1,25 Mio. Freiheitsgrade, 1.457 s)**.
+  Die Tetraederzahl hängt am Teil, nicht an der Voxelkante; angesetzt: 10,5 GB
+  (15 % über dem höchsten Messwert [A]). Vor S2 lagen die Messwerte bei 9,9 und
+  10,2 GB, weil die Optimierung noch im Speicher stand.
 * Nach der Optimierung stehen nur noch Reste im Speicher (0,55 bis 0,99 GB bei
   den Messungen, rund 0,1 der Optimierungsspitze): `REST_ANTEIL` = 0,2.
 
 **Sicherheitsfaktor** 1,15 auf jede Schätzung gegen den freien Speicher.
-Die Koeffizienten stammen von vier Bauteilen und sind Annahmen [A], bis mehr
+Die Koeffizienten stammen von fünf Bauteilen und sind Annahmen [A], bis mehr
 Teile gemessen sind. **Die Messungen sind Spitzen kurzer Läufe bzw. eines
 ganzen Laufs am Kragarm**; ein Lauf, in dem b1n lange rechnet, kann höher liegen
 (Kopfhalter: 3,47 GB bei 5 Iterationen, 5,09 GB in der b1n-Phase).
@@ -42,8 +42,8 @@ from dataclasses import dataclass
 GB_JE_MILLION_ELEMENTE: float = 11.0
 """Spitze der Optimierung je Million Elemente (gemessen höchstens 9,1; 18.11.2026)."""
 
-NACHWEIS_GB: float = 7.5
-"""Spitze des Nachweises am Netz; gemessen 5,3 und 5,4 GB an zwei Bauteilen [A]."""
+NACHWEIS_GB: float = 10.5
+"""Spitze des Nachweises am Netz; gemessen 5,3, 5,4 und 9,1 GB an drei Bauteilen [A]."""
 
 REST_ANTEIL: float = 0.2
 """Anteil der Optimierungsspitze, der beim Nachweis noch im Speicher steht [A]."""

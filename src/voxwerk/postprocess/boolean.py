@@ -24,9 +24,32 @@ Die Reihenfolge der drei Schritte ist nicht beliebig:
 Gerechnet wird mit `manifold3d` (Apache-2) hinter trimesh. Es gibt manifold
 Ergebnisse zurueck; `pymeshfix` wird deshalb nicht gebraucht und waere wegen
 seiner AGPL auch nicht erwuenscht.
+
+**Geometrisch dicht, nicht nur topologisch (18.11.2026).** `manifold3d` ist topologisch sauber,
+aber zwei Flaechenstuecke koennen genau auf einer Kante liegen (Kopfhalter: das Netz beruehrt eine
+CAD-Aussenflaeche bei x = 0 an zwei Kanten). Beim Zusammenfuehren der Eckpunkte -- im STL, im
+Vernetzer -- entsteht daraus eine Kante mit vier Flaechen; der Nachweis scheiterte mit "nicht
+wasserdicht". Reproduziert am gespeicherten Dichtefeld; das Netz vor dem Boolean ist immer dicht.
+Darum prueft `ist_dicht_nach_stl` das Ergebnis so, wie es gespeichert wird (Eckpunkte auf float32
+gerundet und zusammengefuehrt). Ist es nicht dicht, wird der Boolean mit dem **um hoechstens
+`BOOLEAN_VERSATZ_MM` verschobenen Netz** wiederholt (gemessen: 0,1 bis 10 µm in x loesten den Fall,
+y oder z allein nicht, die Diagonale immer). Der Fehler der Form ist damit unter 2 µm.
 """
 
 from __future__ import annotations
+
+import numpy as np
+
+BOOLEAN_VERSATZ_MM: float = 1e-3
+"""Versatz des Netzes beim Wiederholen des Booleans (1 µm); Programmkonstante, siehe Modulkopf."""
+
+VERSAETZE: tuple[tuple[float, float, float], ...] = (
+    (BOOLEAN_VERSATZ_MM, BOOLEAN_VERSATZ_MM, BOOLEAN_VERSATZ_MM),
+    (-BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM),
+    (BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM, BOOLEAN_VERSATZ_MM),
+    (-BOOLEAN_VERSATZ_MM, BOOLEAN_VERSATZ_MM, -BOOLEAN_VERSATZ_MM),
+)
+"""Die Versuche der Reihe nach, bis das Ergebnis dicht ist."""
 
 
 class BooleanFehlt(RuntimeError):
@@ -55,6 +78,22 @@ def _rechne(aufruf, was: str):
                 "'python spikes/umgebung_pruefen.py'."
             ) from fehler
         raise
+
+
+def ist_dicht_nach_stl(netz) -> bool:
+    """Ob das Netz nach dem Speichern als STL (float32) und dem Zusammenfuehren dicht ist.
+
+    Jede Kante muss genau zwei Flaechen haben. Die Probe rundet die Eckpunkte wie das STL auf
+    float32 und fuehrt sie zusammen; so zaehlen auch Kanten, die erst dabei zusammenfallen.
+    """
+    import trimesh
+
+    gerundet = trimesh.Trimesh(
+        np.asarray(netz.vertices, dtype=np.float32).astype(np.float64),
+        np.asarray(netz.faces),
+        process=True,
+    )
+    return bool(gerundet.is_watertight)
 
 
 def setze_cad_wieder_ein(
@@ -87,6 +126,21 @@ def setze_cad_wieder_ein(
     _pruefe_geschlossen(netz, "Das Ergebnisnetz")
     _pruefe_geschlossen(cad_koerper, "Der CAD-Körper")
 
+    ergebnis = _setze(netz, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten)
+    if ist_dicht_nach_stl(ergebnis):
+        return ergebnis
+    # Nicht dicht nach dem Speichern: noch einmal mit dem um 1 µm verschobenen Netz (Modulkopf).
+    for versatz in VERSAETZE:
+        verschoben = netz.copy()
+        verschoben.apply_translation(versatz)
+        kandidat = _setze(verschoben, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten)
+        if ist_dicht_nach_stl(kandidat):
+            return kandidat
+    return ergebnis  # nichts half: das erste Ergebnis; der Aufrufer meldet die Undichtheit
+
+
+def _setze(netz, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten):
+    """Die drei Schritte des Wiedereinsetzens (Modulkopf), ohne Dichtheitsprobe."""
     ergebnis = netz
     if ausgespart is not None:
         _pruefe_geschlossen(ausgespart, "Der ausgesparte Bereich")

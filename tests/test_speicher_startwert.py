@@ -58,15 +58,15 @@ class TestVoxelgroesseFuer:
         assert voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=1000.0) == pytest.approx(0.45)
 
     def test_bei_knappem_speicher_wird_der_startwert_groeber(self):
-        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=24.0)
+        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=16.0)
         assert h > 0.45
         nel = int(np.prod(X_ACHSE / h))
-        assert pruefe_speicher(nel, 24.0).zustand == "ok"
+        assert pruefe_speicher(nel, 16.0).zustand == "ok"
 
     def test_der_gewaehlte_wert_ist_die_feinste_kante_die_noch_passt(self):
-        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=24.0)
+        h = voxelgroesse_fuer(X_ACHSE, 1.8, verfuegbar_gb=16.0)
         nel_feiner = int(np.prod(X_ACHSE / (h * 0.98)))
-        assert pruefe_speicher(nel_feiner, 24.0).zustand != "ok"
+        assert pruefe_speicher(nel_feiner, 16.0).zustand != "ok"
 
     def test_der_speicher_macht_die_kante_nie_groeber_als_die_rechenuntergrenze(self):
         """Bei sehr knappem Speicher darf der Startwert nicht über d/3 steigen: Sonst höbe die
@@ -112,7 +112,7 @@ class TestImEntwurf:
         assert not any("Speicher" in w for w in k.warnungen)
 
     def test_bei_knappem_speicher_startet_der_entwurf_groeber_und_sagt_warum(self, grosses_modell):
-        k = self._baue(grosses_modell, verfuegbar_gb=24.0)
+        k = self._baue(grosses_modell, verfuegbar_gb=16.0)
         assert k.voxelgroesse_mm > 0.45
         text = " ".join(k.warnungen)
         assert "Speicher" in text and "0.45" in text
