@@ -103,7 +103,13 @@ class ParallelCsr:
 def parallelisiere(
     a: sp.csr_matrix, schwelle: int = THREAD_SCHWELLE
 ) -> sp.csr_matrix | ParallelCsr:
-    """Hüllt `a` ein, wenn sie mehr als `schwelle` Zeilen hat; sonst unverändert."""
+    """Hüllt `a` ein, wenn sie mehr als `schwelle` Zeilen hat; sonst unverändert.
+
+    Eine Matrix, die keine CSR-Matrix ist (der matrixfreie Feinoperator, `fem/matrixfrei.py`),
+    bringt ihre eigenen Threads mit und bleibt unverändert.
+    """
+    if not sp.issparse(a):
+        return a
     if a.shape[0] > schwelle:
         return ParallelCsr(a)
     return a

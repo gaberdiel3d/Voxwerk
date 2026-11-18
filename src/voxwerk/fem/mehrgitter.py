@@ -503,7 +503,7 @@ def galerkin_grobmatrizen(
     if struktur.aktiv is not None:
         # Leere Elemente tragen nichts bei (Testliste S4): Gewicht null, nie ein Sonderfall.
         skalierung = np.where(struktur.aktiv, skalierung, 0.0)
-    matrizen: list[sp.csr_matrix] = [sp.csr_matrix(k)]
+    matrizen: list[sp.csr_matrix] = [k if _matrixfrei(k) else sp.csr_matrix(k)]
     prolongationen = list(_prolongationen_der(struktur))
     elemente: np.ndarray | None = None
     for nummer, stufe in enumerate(struktur.stufen):
@@ -571,7 +571,7 @@ class Hierarchie:
         """Alle Stufen samt der feinsten Matrix (wie bei `AmgLoeser`) und der Zerlegung."""
         summe = 0
         for a in self.matrizen + self.prolongationen + self.restriktionen:
-            summe += int(a.data.nbytes + a.indices.nbytes + a.indptr.nbytes)
+            summe += _bytes(a)
         summe += sum(int(d.nbytes) for d in self.diagonalen_inv)
         n = int(self.grob_lu.shape[0])  # type: ignore[attr-defined]
         summe += int(self.grob_lu.nnz) * 12 + 4 * n * 4  # type: ignore[attr-defined]
@@ -602,6 +602,18 @@ def lambda_max(a: sp.csr_matrix, dinv: np.ndarray, rng: np.random.Generator) -> 
     return float(np.linalg.eigvalsh(tri).max()) * LAMBDA_ZUSCHLAG
 
 
+def _matrixfrei(k: object) -> bool:
+    """Ob `k` der matrixfreie Feinoperator ist (`fem/matrixfrei.py`) und keine Matrix."""
+    return bool(getattr(k, "matrixfrei", False))
+
+
+def _bytes(a: object) -> int:
+    """Speicher einer Matrix der Hierarchie, CSR oder matrixfrei."""
+    if _matrixfrei(a):
+        return int(a.speicher_bytes())  # type: ignore[attr-defined]
+    return int(a.data.nbytes + a.indices.nbytes + a.indptr.nbytes)  # type: ignore[attr-defined]
+
+
 def _diagonale_der_feinsten(k: sp.csr_matrix, plaetze: np.ndarray | None) -> np.ndarray:
     """Die Diagonale der feinsten Matrix, aus festen Plätzen, wenn die zur Matrix passen.
 
@@ -612,6 +624,8 @@ def _diagonale_der_feinsten(k: sp.csr_matrix, plaetze: np.ndarray | None) -> np.
     früher `k.diagonal()`.
     """
     n = k.shape[0]
+    if _matrixfrei(k):
+        return k.diagonal()
     if (
         plaetze is not None
         and plaetze.shape == (n,)
@@ -799,7 +813,8 @@ class MehrgitterLoeser:
         toleranz: float = STANDARD_TOLERANZ,
         maxit: int = STANDARD_MAXIT,
     ) -> None:
-        self._matrix = sp.csr_matrix(k, dtype=np.float64)
+        # Der matrixfreie Feinoperator bleibt eine Huelle; zum Rueckfall auf AMG wird er gebaut.
+        self._matrix = k if _matrixfrei(k) else sp.csr_matrix(k, dtype=np.float64)
         if self._matrix.shape != (struktur.ndof, struktur.ndof):
             raise ValueError(
                 f"Die Matrix hat die Form {self._matrix.shape}, das Gitter des Mehrgitters "
@@ -898,7 +913,7 @@ class MehrgitterLoeser:
         """AMG gegen dieselbe Matrix; einmal gebaut, fuer alle weiteren Loesungen."""
         if self._amg is None:
             self._amg = AmgLoeser(
-                self._matrix,
+                self._matrix.tocsr() if _matrixfrei(self._matrix) else self._matrix,
                 starrkoerpermoden(self._koordinaten),
                 toleranz=self._toleranz,
                 maxit=self._maxit,
@@ -921,9 +936,7 @@ class MehrgitterLoeser:
         if self._hierarchie is not None:
             summe += self._hierarchie.speicher_bytes()
         else:
-            summe += int(
-                self._matrix.data.nbytes + self._matrix.indices.nbytes + self._matrix.indptr.nbytes
-            )
+            summe += _bytes(self._matrix)
         if self._amg is not None:
             summe += self._amg.speicher_bytes()
         return summe

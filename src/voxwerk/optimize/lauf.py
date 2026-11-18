@@ -216,6 +216,7 @@ def baue_funktionale(
     warmstart: bool = False,
     warmstartvektoren: Warmstart | None = None,
     hierarchie_halten: bool = False,
+    feinoperator: str = "automatisch",
 ) -> Funktionale:
     """Entwurfskette und FE-Modell zu den Groessen der Optimierung verbinden.
 
@@ -259,6 +260,7 @@ def baue_funktionale(
         # Ebenfalls nicht die Voreinstellung dieser Funktion: Wer sie
         # unmittelbar aufruft, will meist eine einzelne, frische Rechnung.
         hierarchie_halten=hierarchie_halten,
+        feinoperator=feinoperator,
     )
 
 

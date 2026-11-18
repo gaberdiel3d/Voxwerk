@@ -38,6 +38,7 @@ from voxwerk.fem.operator import (
     nachgiebigkeit_aus_loesungen,
     simp_skalierung,
 )
+from voxwerk.manufacturing.bruecke_kerne import waehle_kern
 from voxwerk.strength.bedingung import Festigkeitsbedingung
 from voxwerk.strength.sensitivitaet import festigkeit_und_ableitung
 
@@ -134,6 +135,7 @@ class Funktionale:
         toleranz: float | None = None,
         warmstart: Warmstart | None = None,
         hierarchie_halten: bool = False,
+        feinoperator: str = "automatisch",
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -192,6 +194,12 @@ class Funktionale:
                 f"oberhalb von {GRENZE_DIREKT_NDOF} ist das Mehrgitter der Standard). "
                 "Für das Halten verfahren='amg' angeben oder hierarchie_halten abwählen."
             )
+        # **Matrixfreier Feinoperator** (Testliste S5): nur mit dem Mehrgitter und ohne gehaltene
+        # AMG-Hierarchie; `feinoperator` waehlt wie beim Brueckenterm "automatisch", "numba" oder
+        # "numpy" (CSR). Ausdruecklich "numba" ohne Numba ist ein Fehler (`waehle_kern`).
+        self._matrixfrei = (
+            waehle_kern(feinoperator) == "numba" and mit_mehrgitter and not hierarchie_halten
+        )
         if hierarchie_halten and operator.ndof >= GRENZE_DIREKT_NDOF:
             self._vorkonditionierer = Vorkonditionierer(
                 starrkoerpermoden(operator.gitter.knotenkoordinaten()),
@@ -262,7 +270,10 @@ class Funktionale:
         Am Verhalten dieser Klasse aendert sich nichts.
         """
         skalierung = simp_skalierung(dichte, e_min=self.e_min, strafexponent=strafexponent)
-        matrix = self.operator.zusammenbauen(skalierung)
+        if self._matrixfrei:
+            matrix = self.operator.zusammenbauen_matrixfrei(skalierung)
+        else:
+            matrix = self.operator.zusammenbauen(skalierung)
         if self._vorkonditionierer is None:
             loeser = self.operator.faktorisieren(
                 matrix, self.verfahren, self.toleranz, skalierung=skalierung

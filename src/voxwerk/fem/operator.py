@@ -28,6 +28,7 @@ import scipy.sparse as sp
 from voxwerk.core.problem import Gitter
 from voxwerk.fem.hexaeder import elementsteifigkeit
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
+from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske
 from voxwerk.fem.zusammenbau import Zusammenbauer, pruefe_maske
 
 
@@ -248,6 +249,7 @@ class FEOperator:
         # Es haengt nur an Gitter, Lagern und Werkstoff -- wie dieser Operator
         # -- und kostet bei 1 mm einmalig rund 2 s.
         self._mehrgitter = None
+        self._freimaske: np.ndarray | None = None
 
     def _maske_wirksam(
         self, eingabe: np.ndarray | None
@@ -397,6 +399,31 @@ class FEOperator:
             # `k.data` ist ein frisches Feld dieses Aufrufs; die Federn kommen auf die Diagonale.
             k.data[self._feder_plaetze] += self._feder_k
         return k
+
+    def zusammenbauen_matrixfrei(self, skalierung: np.ndarray) -> MatrixfreieMatrix:
+        """Dieselbe Matrix wie `zusammenbauen`, aber ohne sie zu bauen (Testliste S5).
+
+        Das Produkt `K x` entsteht je Aufruf aus den Elementmatrizen (`fem/matrixfrei.py`); der
+        Zusammenbau je Iteration, `datamap` und die CSR-Matrix entfallen. Für den Rückfall auf
+        AMG liefert `tocsr()` die Matrix bei Bedarf.
+
+        Raises:
+            ValueError: bei falscher Skalierung oder ohne Numba.
+        """
+        s = self._pruefe_skalierung(skalierung)
+        wirksam = s if self.aktiv is None else np.where(self.aktiv, s, 0.0)
+        if self._freimaske is None:
+            self._freimaske = freimaske(self.ndof, np.union1d(self.gesperrte_dofs, self.tote_dofs))
+        return MatrixfreieMatrix(
+            self.gitter.abmessungen,
+            self.elementmatrix,
+            wirksam,
+            self._freimaske,
+            float(np.max(self.elementmatrix)),
+            self._feder_dofs,
+            self._feder_k,
+            lambda: self.zusammenbauen(s),
+        )
 
     def federkraefte(self, u: np.ndarray) -> np.ndarray:
         """Die Kraefte der Federn auf das Bauteil, -D u (Form (ndof,), in N).

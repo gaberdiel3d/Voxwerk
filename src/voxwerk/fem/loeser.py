@@ -583,6 +583,8 @@ def waehle_loeser(
             verfahren = "direkt"
         else:
             verfahren = "amg" if mehrgitter is None else "mehrgitter"
+    if verfahren != "mehrgitter" and getattr(k, "matrixfrei", False):
+        k = k.tocsr()  # nur das Mehrgitter rechnet mit dem matrixfreien Feinoperator
 
     if verfahren == "direkt":
         return DirekterLoeser(k)
