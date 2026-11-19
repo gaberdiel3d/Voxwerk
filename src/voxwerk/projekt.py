@@ -975,7 +975,7 @@ def rechne_projekt(
     # verworfen, ueberschreibt der zweite diese Dateien; sie beschreiben also
     # immer den **abgelieferten** Lauf.
     def _laufe(mit_festigkeit: bool):
-        if not mit_festigkeit:
+        if not mit_festigkeit and FESTIGKEIT_IN_SCHLEIFE:
             melde("  Lauf verworfen, rechne ohne Festigkeitsbedingung neu ...")
         return fuehre_lauf_aus(
             aufgabe,

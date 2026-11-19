@@ -379,3 +379,18 @@ class TestFestigkeitsbedingungInDerSchleife:
         monkeypatch.setattr(modul, "fuehre_festigkeitslauf_aus", zaehle)
         self.lauf(projekt)
         assert gerufen
+
+    def test_die_meldung_verworfen_erscheint_nicht_ohne_verworfenen_lauf(self, projekt: Path):
+        from voxwerk import projekt as modul
+
+        meldungen: list[str] = []
+        modul.rechne_projekt(
+            projekt,
+            projekt.parent / "ergebnis",
+            iterationen=3,
+            kein_nachweis=True,
+            keine_nachrechnung=True,
+            kein_original=True,
+            melde=meldungen.append,
+        )
+        assert not any("Lauf verworfen" in m for m in meldungen)
