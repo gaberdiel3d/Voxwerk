@@ -1250,7 +1250,11 @@ def rechne_projekt(
         vorschlag = rechne_nach(
             aufgabe,
             erster,
-            baue_laeufer(konstanten=konstanten, verfahren="automatisch"),
+            baue_laeufer(
+                konstanten=konstanten,
+                verfahren="automatisch",
+                mit_festigkeit=FESTIGKEIT_IN_SCHLEIFE,
+            ),
             auslastung_voll=vorher_auslastung,
         )
         melde(f"  {vorschlag.grund}")
