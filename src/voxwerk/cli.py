@@ -49,6 +49,7 @@ import sys
 import time
 from pathlib import Path
 
+from voxwerk.analyse.ablauf import ZIEL_ELEMENTE, Kurzlaufplan
 from voxwerk.geometry_in.aufbau import baue_aufgabe
 from voxwerk.manufacturing.orientation import GROBFAKTOR, kurzrechnung
 from voxwerk.optimize import (
@@ -264,6 +265,47 @@ def fortsetze(args) -> int:
     return _durchlauf(args, stand)
 
 
+def analysiere(args) -> int:
+    """Schätzt in Minuten, bis zu welcher Gewichtsreduktion das Teil hält (Schnellanalyse).
+
+    Kurzläufe auf grobem Gitter ohne Festigkeitsbedingung; Entwurf `docs/schnellanalyse_entwurf.md`.
+    Der Sicherheitsfaktor ist Pflicht und hat keinen Standardwert.
+    """
+    from voxwerk.analyse.ablauf import Kurzlaufplan
+    from voxwerk.analyse.ablauf import analysiere as analyse
+    from voxwerk.config.lesen import lies_konfiguration
+
+    pfad = Path(args.konfiguration)
+    if not pfad.is_file():
+        raise FileNotFoundError(f"Die Konfigurationsdatei '{pfad}' gibt es nicht.")
+    standard = Kurzlaufplan()
+    erg = analyse(
+        lies_konfiguration(pfad),
+        sicherheit=args.sicherheit,
+        ziel_elemente=args.elemente,
+        plan=Kurzlaufplan(
+            iterationen=args.iterationen,
+            strafexponent_alle=standard.strafexponent_alle,
+            beta_alle=standard.beta_alle,
+        ),
+        lage=args.lage,
+        melde=print,
+    )
+    print(
+        f"\nSchnellanalyse nach {erg.sekunden:.0f} s (Sicherheitsfaktor {erg.sicherheit:g}, "
+        f"Voxelkante {erg.voxelkante_mm:.2f} mm, {erg.elemente} Elemente):"
+    )
+    print(
+        f"  Auslastung des vollen Entwurfsraums: {erg.auslastung_voll:.4f} "
+        f"(am Gitter {erg.auslastung_voll_gitter_mm:g} mm)"
+    )
+    for p in erg.stuetzpunkte:
+        wert = "Entwurf zerfällt" if p.r is None else f"R = {p.r:.2f}"
+        print(f"  Reduktion {p.reduktion_prozent:.0f} %: {wert}")
+    print(f"  {erg.haltegrenze.text}")
+    return 0
+
+
 def _ausgabe_auf_utf8() -> None:
     """Die Ausgabe auf UTF-8 festlegen, damit Umlaute ankommen.
 
@@ -397,6 +439,34 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "--ohne-ergebnisse", action="store_true", help="nur die Projektdatei, ohne Ergebnisse"
     )
     pz.set_defaults(fkt=projekt_archiv)
+
+    an = unter.add_parser(
+        "analysiere",
+        parents=[gemeinsam],
+        help="Schätzen, bis zu welcher Gewichtsreduktion das Teil hält (Kurzläufe, Minuten)",
+    )
+    an.add_argument(
+        "--sicherheit",
+        type=float,
+        required=True,
+        metavar="FAKTOR",
+        help="Sicherheitsfaktor auf die Auslastung (mindestens 1); keine Voreinstellung",
+    )
+    an.add_argument(
+        "--elemente",
+        type=int,
+        default=ZIEL_ELEMENTE,
+        metavar="N",
+        help=f"Elementzahl des groben Gitters (Voreinstellung {ZIEL_ELEMENTE})",
+    )
+    an.add_argument(
+        "--iterationen",
+        type=int,
+        default=Kurzlaufplan().iterationen,
+        metavar="N",
+        help=f"Iterationen je Kurzlauf (Voreinstellung {Kurzlaufplan().iterationen})",
+    )
+    an.set_defaults(fkt=analysiere)
 
     o = unter.add_parser("oberflaeche", help="die Oberfläche oeffnen")
     o.add_argument(

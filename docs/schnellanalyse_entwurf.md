@@ -1,6 +1,7 @@
 # Entwurf: Schnellanalyse „Wie viel Material kann weg?"
 
-Stand 19.11.2026. **Vorschlag zur Freigabe, nichts davon ist gebaut.** Die Zahlen stammen aus Messungen
+Stand 19.11.2026. **Kern und Ablauf sind gebaut** (`src/voxwerk/analyse/`, Aufruf `voxwerk analysiere`,
+Abschnitt 6); Fenster und Bericht fehlen noch. Die Zahlen stammen aus Messungen
 vom 18. und 19.11.2026 (`docs/arbeitsstand.md`, Nachträge zur Festigkeitsbedingung und zur Faustregel).
 Der Wunsch kommt vom Nutzer: auf Knopfdruck sagen, um wie viel man die Masse eines Teils ungefähr
 verringern kann, bis es nicht mehr hält, statt es erst nach einem Lauf von bis zu 100 Minuten zu erfahren
@@ -45,6 +46,9 @@ Auslastung (1,0) und ein Sicherheitsfaktor des Nutzers.
 1. **Grobes Gitter**: Kante so, dass das Teil 15.000 bis 40.000 Elemente hat, nicht gröber als ein Drittel
    des geforderten Mindestdurchmessers (Rechenuntergrenze des Programms).
 2. **Voller Entwurfsraum**: eine FE-Lösung mit Festigkeitsprüfung ergibt die Auslastung F (Sekunden).
+   **Am Gitter des Nutzers, nicht am groben:** F wächst mit feinerem Gitter (Winkel 0,060 bei 2,0 mm,
+   0,105 bei 0,7 mm), R nicht. Passt das feine Gitter nicht in den Speicher, gilt F am groben Gitter und
+   die Meldung sagt, dass es Spitzen unterschätzt.
 3. **Kurzläufe ohne Festigkeitsbedingung** bei zwei bis drei Reduktionen (Vorschlag 40 %, 70 %, 85 %, die
    letzte nur, wenn die zweite noch hält). Je Lauf R = Auslastung des Ergebnisses / F.
 4. **Kurve R(V)** durch die Stützpunkte (logarithmisch aufgetragen, glatt, monoton); gesucht ist das V\*
@@ -100,3 +104,19 @@ weder die Festigkeitsprüfung am Ergebnis noch den Netznachweis. Der Bericht nen
 * **C. Fenster:** Knopf, Anzeige, Warnung vor dem Lauf.
 
 Aufwand nach heutiger Kenntnis: A etwa ein halber Tag, B und C je ein Tag. **Geschätzt, nicht gemessen.**
+
+## 6. Stand der Umsetzung (19.11.2026)
+
+* **Gebaut:** `analyse/schnell.py` (Kurve R(V), Haltegrenze, Spanne, Sonderfälle; 29 Tests),
+  `analyse/ablauf.py` (Gitterwahl, F am Gitter des Nutzers, Kurzläufe, Abbruch bei überschrittener Grenze;
+  12 Tests mit einem Quader), Kommandozeile `voxwerk analysiere --sicherheit FAKTOR [--elemente N]
+  [--iterationen N]`. Der Sicherheitsfaktor ist Pflicht.
+* **An den drei Teilen gemessen** (Sicherheitsfaktor so gewählt, dass die Grenze in der Mitte liegt; wahre
+  Grenze aus den gemessenen Auslastungen der 150-Iterationen-Läufe am normalen Gitter interpoliert, etwa
+  ±2 Prozentpunkte genau): **Winkel** Vorhersage 85 % (Spanne 73 bis 87), wahr etwa 80 %; **x_achse** 44 %
+  (32 bis 46), wahr etwa 50 %, also knapp außerhalb der Spanne und auf der sicheren Seite; **Kragarm** 59 %
+  (47 bis 61), wahr etwa 59 %. **Laufzeit 66 bis 94 s** bei 29.000 bis 36.000 Elementen (die Schätzung von
+  3 bis 9 Minuten war zu hoch).
+* **Noch offen:** Kopfhalter (Sonderfall flach, nicht an einem echten Lauf der Engine geprüft), das
+  Fenster (Knopf, Anzeige, Warnung), der Bericht, ein viertes Teil für die Spanne, und die Entscheidungen
+  aus Abschnitt 4 (Sicherheitsfaktor, Drucklage, ein oder zwei Knöpfe).

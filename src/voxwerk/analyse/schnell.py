@@ -115,6 +115,18 @@ def _pruefe(punkte: list[Stuetzpunkt], auslastung_voll: float, sicherheit: float
             )
 
 
+def haltegrenze_voll_zu_hoch(auslastung_voll: float, sicherheit: float) -> Haltegrenze:
+    """Das Urteil, wenn schon der volle Entwurfsraum die Grenze nicht einhält."""
+    grenze = 1.0 / sicherheit
+    return Haltegrenze(
+        "voll_zu_hoch",
+        None,
+        None,
+        f"Das Teil hält auch ohne Reduktion nicht: Die Auslastung des vollen Entwurfsraums "
+        f"({auslastung_voll:.3f}) liegt über der Grenze {grenze:.3f}.",
+    )
+
+
 def bestimme_haltegrenze(
     punkte: list[Stuetzpunkt], auslastung_voll: float, *, sicherheit: float
 ) -> Haltegrenze:
@@ -139,13 +151,7 @@ def bestimme_haltegrenze(
         )
     grenze = 1.0 / sicherheit
     if auslastung_voll >= grenze:
-        return Haltegrenze(
-            "voll_zu_hoch",
-            None,
-            None,
-            f"Das Teil hält auch ohne Reduktion nicht: Die Auslastung des vollen Entwurfsraums "
-            f"({auslastung_voll:.3f}) liegt über der Grenze {grenze:.3f}.",
-        )
+        return haltegrenze_voll_zu_hoch(auslastung_voll, sicherheit)
 
     rs = np.array([p.r for p in gueltig], dtype=np.float64)
     reduktionen = np.array([p.reduktion_prozent for p in gueltig], dtype=np.float64)

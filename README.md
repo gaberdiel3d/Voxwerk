@@ -121,6 +121,17 @@ python -m voxwerk rechne examples/test1_kragarm.yaml
 vom CAD-Volumen. Es faengt Tippfehler, bevor sie Rechenzeit kosten -- und es
 rechnet nichts.
 
+`analysiere` schaetzt in ein bis zwei Minuten, bis zu welcher Gewichtsreduktion das Teil
+haelt (Kurzlaeufe auf grobem Gitter, ohne Festigkeitsbedingung). Der Sicherheitsfaktor
+ist Pflicht und hat keine Voreinstellung:
+
+```powershell
+python -m voxwerk analysiere examples/test1_kragarm.yaml --sicherheit 1.5
+```
+
+Das Ergebnis ist eine **Schaetzung mit Spanne**, keine Pruefung; die Festigkeitskennwerte
+sind angesetzt (Entwurf: `docs/schnellanalyse_entwurf.md`).
+
 `rechne` rechnet den Lauf, erzeugt das Netz, prueft Brücken, Mindestdicke
 und Festigkeit und legt im Ordner `ergebnis` neben der Konfiguration ab:
 `bericht.html`, `ergebnis.stl`, `dichtefeld.npz`, `status.json`,
