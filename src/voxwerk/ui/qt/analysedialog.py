@@ -72,6 +72,9 @@ class AnalyseWerk(QtCore.QThread):
 class AnalyseDialog(QtWidgets.QDialog):
     """Faktor, Knopf „Rechnen", Satz und Diagramm."""
 
+    ergebnis_geaendert = QtCore.Signal(object)
+    """Das Analyseergebnis mit dem angezeigten Faktor (für die Warnung vor dem Generieren)."""
+
     def __init__(self, konfigurationsdatei: Path, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Schnellanalyse: Wie viel Material kann weg?")
@@ -208,6 +211,7 @@ class AnalyseDialog(QtWidgets.QDialog):
         self._zeige(neu)
 
     def _zeige(self, ergebnis: Analyseergebnis) -> None:
+        self.ergebnis_geaendert.emit(ergebnis)
         zusatz = (
             f"\nF = {ergebnis.auslastung_voll:.3f} am Gitter {ergebnis.auslastung_voll_gitter_mm:g}"
             f" mm; Kurzläufe auf {ergebnis.voxelkante_mm:.2f} mm ({ergebnis.elemente} Elemente), "

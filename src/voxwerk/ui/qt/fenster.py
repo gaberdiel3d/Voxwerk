@@ -37,6 +37,8 @@ from pathlib import Path
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from voxwerk.analyse.ablauf import analyse_schluessel
+from voxwerk.analyse.schnell import ziel_warnung
 from voxwerk.config import bibliothek as bib
 from voxwerk.config import projektdatei as pdatei
 from voxwerk.config.lesen import (
@@ -332,6 +334,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.vorschau = None
         self.gezeigt: dict[str, int] = {}
         self._laufwerk: Laufwerk | None = None
+        # Die letzte Schnellanalyse und der Schlüssel der Aufgabe, zu der sie gehört (Warnung vor
+        # dem Generieren, `_frage_nach_analyse`).
+        self._analyse: tuple[str, object] | None = None
         # Die Angaben des letzten Starts; damit laesst sich ein Lauf, den der Speicherbegrenzer
         # abgelehnt hat, auf ausdruecklichen Wunsch noch einmal ohne Begrenzer starten.
         self._letzter_lauf: dict | None = None
@@ -4041,6 +4046,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if antwort == QtWidgets.QMessageBox.StandardButton.Yes:
                 return
 
+        if not self._frage_nach_analyse():
+            return
+
         # **Im Projekt:** Die Einstellungen werden vor dem Lauf gespeichert (der Lauf kopiert sie
         # ohnehin), der Lauf bekommt einen eigenen Ordner neben der Projektdatei.
         if self._projektdatei is not None:
@@ -4110,7 +4118,34 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         datei = self.pfad.parent / ".oberflaeche.yaml"
         schreibe_konfiguration(datei, self.aktuelle_konfiguration())
-        AnalyseDialog(datei, self).exec()
+        schluessel = analyse_schluessel(self.aktuelle_konfiguration())
+        dialog = AnalyseDialog(datei, self)
+        dialog.ergebnis_geaendert.connect(lambda e: self._merke_analyse(schluessel, e))
+        dialog.exec()
+
+    def _merke_analyse(self, schluessel: str, ergebnis) -> None:
+        """Merkt sich die letzte Schnellanalyse und den Schlüssel der Aufgabe, zu der sie gehört."""
+        self._analyse = (schluessel, ergebnis)
+
+    def _frage_nach_analyse(self) -> bool:
+        """Fragt vor dem Generieren nach, wenn das Ziel jenseits der Schnellanalyse liegt.
+
+        Nur mit einer Analyse **zur aktuellen Aufgabe** (Schlüssel) und einem Ziel in Prozent; bei
+        Gramm oder Kilogramm entfällt die Frage. Rückgabe: ob der Lauf weitergehen soll.
+        """
+        if self._analyse is None:
+            return True
+        schluessel, ergebnis = self._analyse
+        k = self.aktuelle_konfiguration()
+        if k.ziel.einheit != "prozent" or analyse_schluessel(k) != schluessel:
+            return True
+        text = ziel_warnung(ergebnis.haltegrenze, float(k.ziel.wert), ergebnis.sicherheit)
+        if text is None:
+            return True
+        antwort = QtWidgets.QMessageBox.question(
+            self, "Generieren", text + "\n\nTrotzdem generieren?"
+        )
+        return antwort == QtWidgets.QMessageBox.StandardButton.Yes
 
     def _starte_laufwerk(self, *, speicher_ignorieren: bool) -> None:
         """Startet den Lauf mit den Angaben des letzten Starts."""

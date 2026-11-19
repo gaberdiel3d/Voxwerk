@@ -207,6 +207,9 @@ class TestImFenster:
         class Attrappe:
             def __init__(self, datei, parent=None):
                 geoeffnet.append(Path(datei))
+                self.ergebnis_geaendert = type(
+                    "S", (), {"connect": staticmethod(lambda *a: None)}
+                )()
 
             def exec(self):
                 return 0
@@ -214,3 +217,82 @@ class TestImFenster:
         monkeypatch.setattr(modul, "AnalyseDialog", Attrappe)
         fenster._zeige_analyse()
         assert len(geoeffnet) == 1 and geoeffnet[0].name == ".oberflaeche.yaml"
+
+
+class TestWarnungVorDemGenerieren:
+    """Hat der Nutzer eine Schnellanalyse zur aktuellen Aufgabe gemacht und liegt sein Ziel
+    darüber, fragt das Fenster vor dem Generieren nach."""
+
+    def _bereit(self, fenster, konfig, tmp_path, monkeypatch, ziel_prozent):
+        from PySide6 import QtWidgets
+
+        from voxwerk.analyse.ablauf import analyse_schluessel
+        from voxwerk.ui.qt import fenster as modul
+
+        _offen(fenster, konfig, tmp_path, monkeypatch)
+        fenster._reduktion.setValue(ziel_prozent)
+        gestartet: list[dict] = []
+
+        class Attrappe:
+            def __init__(self, datei, ziel, **kw):
+                gestartet.append(kw)
+                for n in ("meldung", "fortschritt", "fertig", "gescheitert"):
+                    setattr(self, n, type("S", (), {"connect": staticmethod(lambda *a: None)})())
+
+            def start(self):
+                pass
+
+            def isRunning(self):
+                return False
+
+        monkeypatch.setattr(modul, "Laufwerk", Attrappe)
+        fragen: list[str] = []
+
+        def frage(*a):
+            fragen.append(a[2])
+            return QtWidgets.QMessageBox.StandardButton.No
+
+        monkeypatch.setattr(QtWidgets.QMessageBox, "question", staticmethod(frage))
+        schluessel = analyse_schluessel(fenster.aktuelle_konfiguration())
+        return gestartet, fragen, schluessel
+
+    def test_ein_ziel_ueber_der_schaetzung_fragt_nach(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ):
+        gestartet, fragen, schluessel = self._bereit(fenster, konfig, tmp_path, monkeypatch, 90)
+        fenster._merke_analyse(schluessel, ergebnis(voll=0.2))  # Grenze bei etwa 76 %
+        fenster._generieren()
+        assert len(fragen) == 1 and "Schnellanalyse" in fragen[0] and "90" in fragen[0]
+        assert gestartet == [], "bei Nein startet kein Lauf"
+
+    def test_ein_ziel_unter_der_schaetzung_fragt_nicht(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ):
+        gestartet, fragen, schluessel = self._bereit(fenster, konfig, tmp_path, monkeypatch, 50)
+        fenster._merke_analyse(schluessel, ergebnis(voll=0.2))
+        fenster._generieren()
+        assert not [f for f in fragen if "Schnellanalyse" in f]
+        assert len(gestartet) == 1
+
+    def test_eine_veraltete_analyse_zaehlt_nicht(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ):
+        gestartet, fragen, _ = self._bereit(fenster, konfig, tmp_path, monkeypatch, 90)
+        fenster._merke_analyse("anderer-schluessel", ergebnis(voll=0.2))
+        fenster._generieren()
+        assert not [f for f in fragen if "Schnellanalyse" in f]
+        assert len(gestartet) == 1
+
+    def test_ohne_analyse_keine_frage(self, fenster, konfig: Path, tmp_path: Path, monkeypatch):
+        gestartet, fragen, _ = self._bereit(fenster, konfig, tmp_path, monkeypatch, 90)
+        fenster._generieren()
+        assert not [f for f in fragen if "Schnellanalyse" in f]
+        assert len(gestartet) == 1
+
+    def test_der_dialog_meldet_jede_neue_anzeige(self, dialog):
+        gesehen: list[float] = []
+        dialog.ergebnis_geaendert.connect(lambda e: gesehen.append(e.sicherheit))
+        AttrappeWerk.ergebnis_ = ergebnis(voll=0.2)
+        dialog._rechnen()
+        dialog._faktor.setValue(3.0)
+        assert gesehen == [2.0, 3.0]

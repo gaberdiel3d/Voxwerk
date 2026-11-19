@@ -71,6 +71,24 @@ class Analyseergebnis:
     """Die Haltegrenze zu jedem Faktor in `sicherheiten`: die Linie des Diagramms."""
 
 
+def analyse_schluessel(konfiguration) -> str:
+    """Ein Schlüssel für die Aufgabe ohne Ziel: Passt eine Analyse noch zur Aufgabe im Fenster?
+
+    Alles außer der Zielreduktion zählt (Voxelkante, Lager, Lasten, Werkstoff, Druckvorgaben); das
+    Ziel nicht, denn die Analyse kennt keines.
+    """
+    import hashlib
+    import json
+    from pathlib import Path
+
+    from voxwerk.config.schreiben import als_daten
+
+    daten = dict(als_daten(konfiguration, Path(".")))
+    daten.pop("ziel", None)
+    text = json.dumps(daten, sort_keys=True, default=str, ensure_ascii=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def waehle_voxelkante(volumen_mm3: float, h_nutzer_mm: float, ziel_elemente: int) -> float:
     """Die Kante des groben Gitters: Volumen durch Elementzahl, nie feiner als die des Nutzers.
 

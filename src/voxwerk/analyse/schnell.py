@@ -251,3 +251,47 @@ def haltegrenzen_je_sicherheit(
     desto kleiner die Reduktion.
     """
     return tuple(bestimme_haltegrenze(punkte, auslastung_voll, sicherheit=s) for s in sicherheiten)
+
+
+def ziel_warnung(haltegrenze: Haltegrenze, ziel_prozent: float, sicherheit: float) -> str | None:
+    """Der Satz vor dem Generieren, wenn das Ziel jenseits der Schätzung liegt; sonst `None`.
+
+    Warnt nur, wo die Analyse etwas **behauptet**: bei `grenze` über der Schätzung (milde im oberen
+    Teil der Spanne, deutlich darüber), bei `zerfall` über der Machbarkeit, bei `voll_zu_hoch` und
+    `flach` immer. Bei `mindestens` wird nie gewarnt: Darüber ist nichts untersucht.
+
+    Raises:
+        ValueError: bei einem Ziel außerhalb von 0 bis 100 Prozent (ausschließlich).
+    """
+    if not math.isfinite(ziel_prozent) or not 0.0 < ziel_prozent < 100.0:
+        raise ValueError(
+            f"Das Ziel muss zwischen 0 und 100 Prozent liegen (ausschließlich), "
+            f"angegeben ist {ziel_prozent}."
+        )
+    kopf = f"Die Schnellanalyse (Sicherheitsfaktor {sicherheit:g}) sagt: "
+    if haltegrenze.urteil in ("voll_zu_hoch", "flach"):
+        return kopf + haltegrenze.text
+    if haltegrenze.urteil == "zerfall" and haltegrenze.reduktion_prozent is not None:
+        if ziel_prozent > haltegrenze.reduktion_prozent:
+            return (
+                kopf + f"Bis etwa {haltegrenze.reduktion_prozent:.0f} % Reduktion hält das Teil "
+                f"mindestens; darüber zerfällt der Entwurf in lose Teile. Dein Ziel von "
+                f"{ziel_prozent:.0f} % liegt darüber."
+            )
+        return None
+    if haltegrenze.urteil != "grenze" or haltegrenze.reduktion_prozent is None:
+        return None
+    geschaetzt = haltegrenze.reduktion_prozent
+    if ziel_prozent <= geschaetzt:
+        return None
+    unten, oben = haltegrenze.spanne_prozent or (geschaetzt, geschaetzt)
+    beschreibung = (
+        f"Das Teil hält bis etwa {geschaetzt:.0f} % Reduktion "
+        f"(Spanne {unten:.0f} bis {oben:.0f} %). "
+    )
+    if ziel_prozent <= oben:
+        return (
+            kopf + beschreibung + f"Dein Ziel von {ziel_prozent:.0f} % liegt im oberen Teil der "
+            "Spanne: Es kann halten, ist aber nicht sicher."
+        )
+    return kopf + beschreibung + f"Dein Ziel von {ziel_prozent:.0f} % liegt darüber."

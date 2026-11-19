@@ -144,5 +144,11 @@ Aufwand nach heutiger Kenntnis: A etwa ein halber Tag, B und C je ein Tag. **Ges
   Diagramm; ein anderer Faktor nach der Rechnung zeichnet sofort neu, ohne neuen Lauf (nur wenn beim ersten
   Faktor nichts gerechnet wurde, kommt der Hinweis „Rechnen drücken"). 12 Tests; der Dialog ist offscreen
   gerendert und angesehen (Diagramm wird auf 740 Pixel Breite skaliert).
-* **Offen:** der Bericht (Abschnitt „Schnellanalyse"), die Warnung vor dem Generieren, wenn das Ziel jenseits
-  der Spanne liegt, und das Fenster am echten Gerät (Bedienung, Schriftgrößen).
+* **Gebaut (19.11.2026): Warnung vor dem Generieren.** Das Fenster merkt sich die letzte Analyse samt einem
+  Schlüssel der Aufgabe (`analyse_schluessel`: alles außer dem Ziel). Beim Generieren fragt es nach
+  (`ziel_warnung`), wenn die Analyse zur **aktuellen** Aufgabe gehört, das Ziel in Prozent angegeben ist und
+  jenseits der Schätzung liegt: milde im oberen Teil der Spanne, deutlich darüber; bei `zerfall` über der
+  Machbarkeit, bei `voll_zu_hoch` und `flach` immer; bei `mindestens` nie. Eine veraltete Analyse (Aufgabe
+  geändert) zählt nicht. Ein Nein bricht den Lauf ab, ein Ja startet ihn wie sonst.
+* **Offen:** der Bericht (Abschnitt „Schnellanalyse") und das Fenster am echten Gerät (Bedienung,
+  Schriftgrößen).
