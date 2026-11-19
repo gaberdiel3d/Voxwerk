@@ -139,4 +139,10 @@ Aufwand nach heutiger Kenntnis: A etwa ein halber Tag, B und C je ein Tag. **Ges
   Faktor). Gebaut: `sicherheitsraster` und `haltegrenzen_je_sicherheit` (`analyse/schnell.py`),
   `analyse/diagramm.py` (PNG, ohne `pyplot`), Kommandozeile `--diagramm DATEI`. Der vorzeitige Abbruch der
   Kurzläufe hängt am Faktor 1, damit die Linie bis dahin reicht.
-* **Offen:** das Fenster (Knopf, Eingabefeld mit Voreinstellung 2, das Diagramm), der Bericht.
+* **Gebaut (19.11.2026):** das Fenster: Knopf „Schnellanalyse" in der Knopfleiste, Dialog mit Eingabefeld
+  (Voreinstellung 2, nicht unter 1), Rechnen im eigenen Faden (`ui/qt/analysedialog.py`), Satz und
+  Diagramm; ein anderer Faktor nach der Rechnung zeichnet sofort neu, ohne neuen Lauf (nur wenn beim ersten
+  Faktor nichts gerechnet wurde, kommt der Hinweis „Rechnen drücken"). 12 Tests; der Dialog ist offscreen
+  gerendert und angesehen (Diagramm wird auf 740 Pixel Breite skaliert).
+* **Offen:** der Bericht (Abschnitt „Schnellanalyse"), die Warnung vor dem Generieren, wenn das Ziel jenseits
+  der Spanne liegt, und das Fenster am echten Gerät (Bedienung, Schriftgrößen).

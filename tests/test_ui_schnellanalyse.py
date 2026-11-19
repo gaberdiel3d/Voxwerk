@@ -1,0 +1,216 @@
+"""Fensterknopf „Schnellanalyse" (Entscheidung des Nutzers vom 19.11.2026).
+
+Der Dialog fragt den Sicherheitsfaktor (Voreinstellung 2, nicht unter 1), rechnet im Hintergrund
+(`AnalyseWerk`) und zeigt Satz und Diagramm. Ändert man den Faktor **nach** der Rechnung, entstehen
+Satz und Diagramm sofort neu: Die Kurve R(V) steht fest, nur die Grenze wandert.
+"""
+
+# ruff: noqa: F811 -- Fixtures aus test_ui_bibliothek.py, hier als Parameter benutzt
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from test_ui_bibliothek import (  # noqa: E402, F401
+    _offen,
+    anwendung,
+    eigene_ordner,
+    fenster,
+    konfig,
+)
+
+from voxwerk.analyse.ablauf import Analyseergebnis  # noqa: E402
+from voxwerk.analyse.schnell import (  # noqa: E402
+    Stuetzpunkt,
+    bestimme_haltegrenze,
+    haltegrenzen_je_sicherheit,
+    sicherheitsraster,
+)
+
+
+def ergebnis(voll: float = 0.1, sicherheit: float = 2.0) -> Analyseergebnis:
+    punkte = [Stuetzpunkt(r, (1.0 - r / 100.0) ** -0.7) for r in (40.0, 70.0, 85.0)]
+    raster = sicherheitsraster(voll)
+    return Analyseergebnis(
+        haltegrenze=bestimme_haltegrenze(punkte, voll, sicherheit=sicherheit),
+        auslastung_voll=voll,
+        stuetzpunkte=tuple(punkte),
+        voxelkante_mm=2.0,
+        elemente=1000,
+        sicherheit=sicherheit,
+        sekunden=5.0,
+        auslastung_voll_gitter_mm=2.0,
+        sicherheiten=raster,
+        grenzen=haltegrenzen_je_sicherheit(punkte, voll, raster),
+    )
+
+
+class AttrappeWerk:
+    """Ein Werk, das sofort ein Ergebnis meldet (oder scheitert), ohne zu rechnen."""
+
+    gestartet: list[float] = []
+    ergebnis_: Analyseergebnis | None = None
+    fehler: str | None = None
+
+    def __init__(self, datei, sicherheit, parent=None):
+        from PySide6 import QtCore
+
+        class Signale(QtCore.QObject):
+            meldung = QtCore.Signal(str)
+            fertig = QtCore.Signal(object)
+            gescheitert = QtCore.Signal(str)
+
+        self._s = Signale()
+        self.meldung, self.fertig, self.gescheitert = (
+            self._s.meldung,
+            self._s.fertig,
+            self._s.gescheitert,
+        )
+        self.sicherheit = sicherheit
+        AttrappeWerk.gestartet.append(sicherheit)
+
+    def start(self):
+        self.meldung.emit("Schnellanalyse: Attrappe")
+        if AttrappeWerk.fehler:
+            self.gescheitert.emit(AttrappeWerk.fehler)
+        else:
+            self.fertig.emit(AttrappeWerk.ergebnis_)
+
+    def isRunning(self):
+        return False
+
+    def wait(self, *_a):
+        return True
+
+
+@pytest.fixture
+def dialog(anwendung, tmp_path, monkeypatch):
+    from voxwerk.ui.qt import analysedialog
+
+    AttrappeWerk.gestartet = []
+    AttrappeWerk.ergebnis_ = ergebnis()
+    AttrappeWerk.fehler = None
+    monkeypatch.setattr(analysedialog, "AnalyseWerk", AttrappeWerk)
+    d = analysedialog.AnalyseDialog(tmp_path / "x.yaml")
+    yield d
+    d.close()
+
+
+class TestFaktorFeld:
+    def test_voreinstellung_zwei_und_nicht_unter_eins(self, dialog):
+        assert dialog._faktor.value() == 2.0
+        assert dialog._faktor.minimum() == 1.0
+        dialog._faktor.setValue(0.5)
+        assert dialog._faktor.value() == 1.0
+
+    def test_die_beschriftung_erklaert_den_faktor(self, dialog):
+        text = dialog._faktor.toolTip()
+        assert "Last" in text and "Festigkeit" in text
+
+
+class TestRechnen:
+    def test_ein_ergebnis_zeigt_satz_und_diagramm(self, dialog):
+        dialog._rechnen()
+        assert "Schätzung" in dialog._satz.text()
+        assert not dialog._bild.pixmap().isNull()
+        assert AttrappeWerk.gestartet == [2.0]
+
+    def test_die_rechnung_nimmt_den_gewaehlten_faktor(self, dialog):
+        dialog._faktor.setValue(3.0)
+        dialog._rechnen()
+        assert AttrappeWerk.gestartet == [3.0]
+
+    def test_ein_fehler_wird_gezeigt_und_der_knopf_ist_wieder_frei(self, dialog):
+        AttrappeWerk.fehler = "ValueError: etwas fehlt"
+        dialog._rechnen()
+        assert "etwas fehlt" in dialog._satz.text()
+        assert dialog._knopf_rechnen.isEnabled()
+
+    def test_wahrend_der_rechnung_ist_das_schliessen_gesperrt(self, dialog):
+        dialog._setze_laeuft(True)
+        assert not dialog._knopf_schliessen.isEnabled()
+        assert not dialog._knopf_rechnen.isEnabled()
+        dialog._setze_laeuft(False)
+        assert dialog._knopf_schliessen.isEnabled() and dialog._knopf_rechnen.isEnabled()
+
+
+class TestFaktorNachDerRechnung:
+    def test_ein_neuer_faktor_rechnet_nicht_neu(self, dialog):
+        AttrappeWerk.ergebnis_ = ergebnis(voll=0.2)  # die Grenze liegt im untersuchten Bereich
+        dialog._rechnen()
+        satz_vorher = dialog._satz.text()
+        dialog._faktor.setValue(1.5)
+        assert AttrappeWerk.gestartet == [2.0], "kein zweiter Lauf"
+        assert dialog._satz.text() != satz_vorher
+        assert "Schätzung" in dialog._satz.text()
+
+    def test_ein_neuer_faktor_zeichnet_das_diagramm_neu(self, dialog):
+        AttrappeWerk.ergebnis_ = ergebnis(voll=0.2)
+        dialog._rechnen()
+        vorher = dialog._bild.pixmap().cacheKey()
+        dialog._faktor.setValue(4.0)
+        assert dialog._bild.pixmap().cacheKey() != vorher
+
+    def test_war_nichts_gerechnet_weil_der_volle_raum_nicht_hielt_kommt_ein_hinweis(self, dialog):
+        """Bei Faktor 2 hielt schon der volle Raum nicht (keine Punkte): Ein kleinerer Faktor
+        braucht eine neue Rechnung, und der Dialog sagt es."""
+        voll = 0.6
+        e = Analyseergebnis(
+            **{
+                **ergebnis(voll, 2.0).__dict__,
+                "stuetzpunkte": (),
+                "sicherheiten": (),
+                "grenzen": (),
+                "haltegrenze": bestimme_haltegrenze(
+                    [Stuetzpunkt(40.0, 1.5), Stuetzpunkt(70.0, 2.5)], voll, sicherheit=2.0
+                ),
+            }
+        )
+        AttrappeWerk.ergebnis_ = e
+        dialog._rechnen()
+        dialog._faktor.setValue(1.2)
+        assert "Rechnen" in dialog._satz.text()
+        assert AttrappeWerk.gestartet == [2.0]
+
+
+class TestImFenster:
+    def test_es_gibt_einen_knopf(self, fenster):
+        assert fenster._knopf_analyse.text() == "Schnellanalyse"
+
+    def test_ohne_vollstaendige_aufgabe_kommt_ein_hinweis_statt_des_dialogs(
+        self, fenster, monkeypatch
+    ):
+        from PySide6 import QtWidgets
+
+        from voxwerk.ui.qt import fenster as modul
+
+        gefragt: list[str] = []
+        monkeypatch.setattr(
+            QtWidgets.QMessageBox, "information", staticmethod(lambda *a: gefragt.append(a[2]))
+        )
+        geoeffnet: list[object] = []
+        monkeypatch.setattr(modul, "AnalyseDialog", lambda *a, **k: geoeffnet.append(a))
+        fenster._zeige_analyse()  # kein Entwurf geladen: es passiert nichts
+        assert geoeffnet == [] and gefragt == []
+
+    def test_mit_aufgabe_oeffnet_sich_der_dialog(
+        self, fenster, konfig: Path, tmp_path: Path, monkeypatch
+    ):
+        from voxwerk.ui.qt import fenster as modul
+
+        _offen(fenster, konfig, tmp_path, monkeypatch)
+        geoeffnet: list[Path] = []
+
+        class Attrappe:
+            def __init__(self, datei, parent=None):
+                geoeffnet.append(Path(datei))
+
+            def exec(self):
+                return 0
+
+        monkeypatch.setattr(modul, "AnalyseDialog", Attrappe)
+        fenster._zeige_analyse()
+        assert len(geoeffnet) == 1 and geoeffnet[0].name == ".oberflaeche.yaml"

@@ -101,6 +101,7 @@ from voxwerk.ui.klick import (
 )
 from voxwerk.ui.materialwerte import weicht_ab
 from voxwerk.ui.pruefansicht import pruefansicht
+from voxwerk.ui.qt.analysedialog import AnalyseDialog
 from voxwerk.ui.qt.bausteine import Klappbereich
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
@@ -152,6 +153,12 @@ und die Warnungen, bevor gerechnet wird.</li>
 <li><b>Generieren</b>: der Lauf. Das Fenster bleibt bedienbar; unten läuft
 das Protokoll mit, und die Restzeit wird ab der vierten Iteration
 hochgerechnet.</li>
+<li><b>Schnellanalyse</b> (vorher oder statt eines langen Laufs): schätzt in ein
+bis fünf Minuten, bis zu welcher Gewichtsreduktion das Teil unter der angegebenen
+Last noch hält. Der Sicherheitsfaktor (Voreinstellung 2, nicht unter 1) sagt, die
+wievielfache Last das Teil aushalten soll. Das Diagramm zeigt zu jedem Faktor die
+größte mögliche Reduktion; das Band ist die Spanne der Schätzung. Es ist eine
+Schätzung mit angesetzten Festigkeitskennwerten, keine Prüfung.</li>
 </ol>
 
 <h3>Was man wissen sollte</h3>
@@ -845,6 +852,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_rechnen.clicked.connect(self._generieren)
         # Konzept, Vorbild "Generate Study": "den Knoepfen Generieren,
         # Schliessen und Hilfe".
+        self._knopf_analyse = QtWidgets.QPushButton("Schnellanalyse")
+        self._knopf_analyse.setToolTip(
+            "Schätzt in Minuten, bis zu welcher Gewichtsreduktion das Teil unter der angegebenen "
+            "Last noch hält (Diagramm: größte Reduktion je Sicherheitsfaktor)."
+        )
+        self._knopf_analyse.clicked.connect(self._zeige_analyse)
         self._knopf_hilfe = QtWidgets.QPushButton("Hilfe")
         self._knopf_hilfe.clicked.connect(self._zeige_hilfe)
         knopf_schliessen = QtWidgets.QPushButton("Schliessen")
@@ -854,6 +867,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         reihe.addWidget(self._knopf_pruefen)
         reihe.addWidget(self._knopf_rechnen)
         zweite = QtWidgets.QHBoxLayout()
+        zweite.addWidget(self._knopf_analyse)
         zweite.addWidget(self._knopf_hilfe)
         zweite.addWidget(knopf_schliessen)
         spalten = QtWidgets.QVBoxLayout()
@@ -1645,6 +1659,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._knopf_uebernehmen,
             self._knopf_pruefen,
             self._knopf_rechnen,
+            self._knopf_analyse,
             self._knopf_kalibrieren,
             self._knopf_original,
         ):
@@ -4070,6 +4085,32 @@ class Hauptfenster(QtWidgets.QMainWindow):
             "ueberschreiben": ueberschreiben,
         }
         self._starte_laufwerk(speicher_ignorieren=False)
+
+    def _zeige_analyse(self) -> None:
+        """Öffnet die Schnellanalyse (Dialog mit Sicherheitsfaktor und Diagramm).
+
+        Gerechnet wird über `analyse/ablauf.py`, den Weg von `voxwerk analysiere`; das Fenster
+        schreibt dafür wie beim Generieren die Konfiguration und liest sie dort wieder.
+        """
+        if self.konfiguration is None or self.pfad is None:
+            return
+        if self._laufwerk is not None and self._laufwerk.isRunning():
+            return
+        from voxwerk.ui.entwurf import was_fehlt
+
+        offen = was_fehlt(self.aktuelle_konfiguration())
+        if offen:
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Schnellanalyse"),
+                uebersetze("Die Aufgabe ist noch nicht vollständig:")
+                + "\n\n- "
+                + "\n- ".join(uebersetze(satz) for satz in offen),
+            )
+            return
+        datei = self.pfad.parent / ".oberflaeche.yaml"
+        schreibe_konfiguration(datei, self.aktuelle_konfiguration())
+        AnalyseDialog(datei, self).exec()
 
     def _starte_laufwerk(self, *, speicher_ignorieren: bool) -> None:
         """Startet den Lauf mit den Angaben des letzten Starts."""
