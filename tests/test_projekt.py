@@ -331,3 +331,51 @@ class TestDerGesamtstatus:
         text = (ziel / "bericht.html").read_text(encoding="utf-8")
         assert "Urteil" in text
         assert text.index("Urteil") < text.index("Modellannahmen")
+
+
+class TestFestigkeitsbedingungInDerSchleife:
+    """Die Bedingung läuft nicht mehr in der Schleife mit (Entscheidung nach Messung 19.11.2026).
+
+    Gemessen am Kragarm (3 mm, 1.500 N, ohne gegen mit Bedingung, Auslastung am binarisierten
+    Ergebnis): 75 % 0,630 gegen 0,637, 80 % 0,808 gegen 0,790, 82 % 0,910 gegen 0,897, 85 % 1,094
+    gegen 1,035 (dort Volumenziel verfehlt); Laufzeit +50 bis 60 %. Ein Lauf, nicht zwei.
+    """
+
+    def lauf(self, projekt: Path):
+        from voxwerk import projekt as modul
+
+        ziel = projekt.parent / "ergebnis"
+        modul.rechne_projekt(
+            projekt,
+            ziel,
+            iterationen=3,
+            kein_nachweis=True,
+            keine_nachrechnung=True,
+            kein_original=True,
+            melde=lambda _z: None,
+        )
+        return ziel
+
+    def test_standard_ist_ein_lauf_ohne_bedingung(self, projekt: Path, monkeypatch):
+        from voxwerk import projekt as modul
+
+        def nie(*_a, **_k):
+            raise AssertionError("der Lauf mit Bedingung darf nicht gerufen werden")
+
+        monkeypatch.setattr(modul, "fuehre_festigkeitslauf_aus", nie)
+        assert (self.lauf(projekt) / "bericht.html").is_file()
+
+    def test_der_schalter_stellt_den_alten_weg_wieder_her(self, projekt: Path, monkeypatch):
+        from voxwerk import projekt as modul
+        from voxwerk.optimize.ablauf import fuehre_festigkeitslauf_aus
+
+        gerufen = []
+
+        def zaehle(laeufer, *a, **k):
+            gerufen.append(1)
+            return fuehre_festigkeitslauf_aus(laeufer, *a, **k)
+
+        monkeypatch.setattr(modul, "FESTIGKEIT_IN_SCHLEIFE", True)
+        monkeypatch.setattr(modul, "fuehre_festigkeitslauf_aus", zaehle)
+        self.lauf(projekt)
+        assert gerufen

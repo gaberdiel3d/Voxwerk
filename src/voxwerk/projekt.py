@@ -53,7 +53,7 @@ from voxwerk.optimize import (
     schaetze,
     zulaessigkeit,
 )
-from voxwerk.optimize.ablauf import fuehre_festigkeitslauf_aus
+from voxwerk.optimize.ablauf import Ablaufergebnis, fuehre_festigkeitslauf_aus
 from voxwerk.optimize.nachrechnung import (
     auslastung_vollstaendig_gefuellt,
     baue_laeufer,
@@ -129,6 +129,14 @@ CHECKPOINT_NPZ = "checkpoint.npz"
 # Dicke. Die beiden Zahlen hier zu verschweigen waere schlimmer -- die
 # Kruemelgrenze trennt richtig, *was* ein Merkmal ist, nur nicht, *ob es dick
 # genug ist*. Dafuer ist `finde_duenne_stellen` da.
+FESTIGKEIT_IN_SCHLEIFE = False
+"""Ob MMA im Lauf eine Festigkeitsbedingung bekommt (zweiter Lauf, wenn sie verletzt bleibt).
+
+Aus seit 19.11.2026: Gemessen am Kragarm (3 mm, 1.500 N) senkt sie die Auslastung am binarisierten
+Ergebnis um 0 bis 5 Prozent und kostet 50 bis 60 Prozent Laufzeit; bei hoher Reduktion kommt es
+zum zweiten Lauf. Am Kopfhalter wirkt sie gar nicht (`docs/arbeitsstand.md`). Die Festigkeit prueft
+der Nachweis am fertigen Ergebnis, die Nachrechnung verringert dann die Reduktion."""
+
 KRUEMEL_VOXEL = 4.0
 # **Was am Ende eines Laufs noch nicht gesagt werden kann.** M6 ist beisammen
 # -- Bedingung, Nachweis und Nachrechnung laufen --, und der unabhaengige
@@ -1002,7 +1010,12 @@ def rechne_projekt(
             mindestgroesse_robust=not aufgabe.drucker.isotrop,
         )
 
-    ablauf = fuehre_festigkeitslauf_aus(_laufe)
+    if FESTIGKEIT_IN_SCHLEIFE:
+        ablauf = fuehre_festigkeitslauf_aus(_laufe)
+    else:
+        ablauf = Ablaufergebnis(
+            lauf=_laufe(mit_festigkeit=False), verworfen=None, verworfenes_g=None
+        )
     lauf = ablauf.lauf
     dauer = time.perf_counter() - begonnen
     ergebnis = lauf.ergebnis
