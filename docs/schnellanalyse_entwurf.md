@@ -167,3 +167,7 @@ Laufs (Auslastung höchstens 1). Das Ergebnis trägt `sicherheit_werkstoff`; Dia
 Hilfe nennen es. **Die Prüfwerte aus Abschnitt 6** (Sicherheitsfaktoren 6, 15, 30) galten für die
 Auslastung mit dem Werkstofffaktor 2; sie entsprechen jetzt 3, 7,5 und 15 (die Vorhersagen als Reduktion
 ändern sich dadurch nicht, nur die Bezeichnung des Faktors).
+
+## 9. Bericht (19.11.2026)
+
+Die Analyse liegt nach jedem Lauf (Kommandozeile oder Fenster) als `<name>.schnellanalyse.json` neben der Konfiguration. `rechne_projekt` liest sie und setzt den Abschnitt „Schnellanalyse (Schätzung vor dem Lauf)" in den Bericht, samt Diagramm und Vergleich mit dem Ergebnis (vorhergesagter gegen gemessenen Lastfaktor bei der Ziel-Reduktion). Eine Analyse mit anderem Schlüssel wird nicht ausgewertet. Der Vergleich liefert zugleich Messpunkte für die Spanne (§ 3), sobald mehrere Läufe vorliegen.

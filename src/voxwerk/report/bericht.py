@@ -28,6 +28,7 @@ weitergeben lassen, ohne dass ein Ordner mitwandert.
 
 from __future__ import annotations
 
+import base64
 import html
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -59,6 +60,8 @@ class Abschnitt:
     hinweis: str = ""
     offen: bool = False
     """True heißt: Dieser Abschnitt braucht einen späteren Meilenstein."""
+    bild_png: bytes | None = None
+    """Ein Bild, das als Daten-URI in die Seite kommt (der Bericht bleibt eine Datei)."""
 
 
 @dataclass
@@ -184,6 +187,11 @@ def als_html(bericht: Bericht) -> str:
         elif abschnitt.hinweis:
             teile.append(f'<p class="hinweis">{html.escape(uebersetze(abschnitt.hinweis))}</p>')
         teile.append(_tabelle(abschnitt.zeilen))
+        if abschnitt.bild_png is not None:
+            daten = base64.b64encode(abschnitt.bild_png).decode("ascii")
+            teile.append(
+                f'<p><img src="data:image/png;base64,{daten}" alt="" style="max-width: 100%"></p>'
+            )
 
     teile.extend(["</body>", "</html>", ""])
     return "\n".join(teile)
@@ -590,6 +598,138 @@ def _mindestgroesse_in_bericht(bericht: Bericht, umschaltung, text, robust) -> N
     )
 
 
+def _schnellanalyse_in_bericht(bericht: Bericht, befund) -> None:
+    """Schätzung der Schnellanalyse, Diagramm und der Vergleich mit dem Ergebnis des Laufs.
+
+    Ohne passende Analyse steht ein Hinweis mit dem Grund (keine, andere Aufgabe, unlesbar).
+    Eine Analyse einer anderen Aufgabe wird nicht ausgewertet: Ihre Zahlen gehörten zu einem
+    anderen Teil.
+    """
+    from voxwerk.analyse.diagramm import diagramm_png
+    from voxwerk.analyse.schnell import ziel_warnung
+    from voxwerk.analyse.vergleich import vergleiche_mit_ergebnis
+
+    abschnitt = bericht.abschnitt("Schnellanalyse (Schätzung vor dem Lauf)")
+    status = "keine" if befund is None else befund.status
+    if status == "keine":
+        abschnitt.offen = True
+        abschnitt.hinweis = (
+            "Es gibt keine Schnellanalyse zu dieser Aufgabe; sie wird über den Knopf "
+            "Schnellanalyse oder den Befehl analysiere erzeugt."
+        )
+        return
+    if status == "veraltet":
+        abschnitt.offen = True
+        abschnitt.hinweis = (
+            "Die vorhandene Schnellanalyse gehört zu einer anderen Aufgabe (Form, Lager, Lasten, "
+            "Material oder Voxelkante haben sich geändert) und wird nicht ausgewertet."
+        )
+        return
+    if status == "unlesbar" or befund.ergebnis is None:
+        abschnitt.offen = True
+        abschnitt.hinweis = f"Die Schnellanalyse konnte nicht gelesen werden: {befund.hinweis}"
+        return
+
+    e = befund.ergebnis
+    g = e.haltegrenze
+    abschnitt.zeilen.append(
+        Zeile(
+            "Sicherheitsfaktor (Lastreserve)",
+            _zahl(e.sicherheit, 1),
+            f"Der Werkstoff bringt den Faktor {_zahl(e.sicherheit_werkstoff, 1)} schon in der "
+            "Auslastung mit; er wird nicht noch einmal aufgeschlagen.",
+        )
+    )
+    if g.reduktion_prozent is not None:
+        abschnitt.zeilen.append(
+            Zeile("Geschätzte Haltegrenze", _zahl(g.reduktion_prozent, 1, "%"), g.text)
+        )
+    else:
+        abschnitt.zeilen.append(Zeile("Geschätzte Haltegrenze", g.urteil, g.text))
+    if g.spanne_prozent is not None:
+        unten, oben = g.spanne_prozent
+        abschnitt.zeilen.append(
+            Zeile(
+                "Spanne der Schätzung",
+                f"{_zahl(unten, 1)} bis {_zahl(oben, 1, '%')}",
+                "vorläufig [A]: gemessene Abweichungen an drei Teilen",
+            )
+        )
+    ziel = befund.ziel_prozent
+    if ziel is not None:
+        warnung = ziel_warnung(g, ziel, e.sicherheit) if 0.0 < ziel < 100.0 else None
+        if warnung is None:
+            lage = "im geschätzten Bereich"
+        elif "darüber" in warnung:
+            lage = "darüber"
+        else:
+            lage = "in der Spanne"
+        abschnitt.zeilen.append(
+            Zeile("Ziel dieses Laufs", f"{_zahl(ziel, 1, '%')} -- {lage}", warnung or "")
+        )
+        vergleich = vergleiche_mit_ergebnis(
+            e, ziel, befund.auslastung_gemessen, befund.sicherheit_werkstoff
+        )
+        if vergleich is not None:
+            name = f"{ziel:.0f} %"
+            if vergleich.faktor_vorhergesagt is None:
+                abschnitt.zeilen.append(
+                    Zeile(
+                        f"Vorhergesagt bei {name}",
+                        "keine Vorhersage",
+                        "Das Ziel liegt über dem untersuchten Bereich.",
+                    )
+                )
+            else:
+                abschnitt.zeilen.append(
+                    Zeile(
+                        f"Vorhergesagt bei {name}",
+                        _zahl(vergleich.faktor_vorhergesagt, 2, "x Last"),
+                        "wie oft die angegebene Last das Teil nach der Schnellanalyse hält",
+                    )
+                )
+            abschnitt.zeilen.append(
+                Zeile(
+                    "Gemessen am Ergebnis",
+                    _zahl(vergleich.faktor_gemessen, 2, "x Last"),
+                    "aus der Festigkeitsprüfung am fertigen Entwurf",
+                )
+            )
+            if vergleich.abweichung is not None:
+                abschnitt.zeilen.append(
+                    Zeile(
+                        "Abweichung",
+                        _anteil(vergleich.abweichung),
+                        "positiv heißt: die Schätzung war zu optimistisch",
+                    )
+                )
+    abschnitt.zeilen.append(
+        Zeile(
+            "Auslastung des vollen Raums",
+            _zahl(e.auslastung_voll, 3),
+            "ohne Werkstofffaktor, am Gitter des Nutzers",
+        )
+    )
+    punkte = "; ".join(
+        f"{p.reduktion_prozent:.0f} %: " + ("zerfallen" if p.r is None else f"R {_zahl(p.r, 2)}")
+        for p in e.stuetzpunkte
+    )
+    abschnitt.zeilen.append(
+        Zeile("Stützpunkte", punkte, "R = Auslastung gegen die des vollen Raums")
+    )
+    abschnitt.zeilen.append(
+        Zeile(
+            "Grundlage",
+            f"Voxelkante {_zahl(e.voxelkante_mm, 2, 'mm')}, {e.elemente} Elemente",
+            f"{_zahl(e.sekunden, 0, 's')} Rechenzeit, erstellt {e.erstellt or 'unbekannt'}",
+        )
+    )
+    try:
+        abschnitt.bild_png = diagramm_png(e)
+    except ValueError:
+        abschnitt.bild_png = None
+
+
 def baue_bericht(
     titel: str = "Voxwerk -- Bericht",
     eingaben: dict[str, str] | None = None,
@@ -617,6 +757,7 @@ def baue_bericht(
     robust=None,
     abdeckung=(),
     isotrop: bool = False,
+    schnellanalyse=None,
 ) -> Bericht:
     """Stellt den Bericht aus dem zusammen, was dieser Stand liefert.
 
@@ -672,6 +813,7 @@ def baue_bericht(
     abschnitt.offen = not abschnitt.zeilen
 
     _vorher_nachher_in_bericht(bericht, vorher_nachher)
+    _schnellanalyse_in_bericht(bericht, schnellanalyse)
     _zulaessigkeit_in_bericht(bericht, zulaessigkeit)
     if not isotrop:
         _mindestgroesse_in_bericht(bericht, umschaltung, umschalttext, robust)

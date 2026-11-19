@@ -293,6 +293,11 @@ def analysiere(args) -> int:
         lage=args.lage,
         melde=print,
     )
+    # Neben die Konfiguration schreiben: `rechne` nimmt sie für den Bericht (Schätzung, Diagramm,
+    # Vergleich mit dem Ergebnis), wenn sie zur Aufgabe passt.
+    from voxwerk.analyse.speicher import analyse_pfad, schreibe_analyse
+
+    schreibe_analyse(analyse_pfad(pfad), erg)
     print(
         f"\nSchnellanalyse nach {erg.sekunden:.0f} s (Sicherheitsfaktor {erg.sicherheit:g}, "
         f"Voxelkante {erg.voxelkante_mm:.2f} mm, {erg.elemente} Elemente):"

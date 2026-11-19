@@ -835,6 +835,32 @@ def gib_optimierung_frei(lauf, ablauf):
     return neuer_lauf, neuer_ablauf
 
 
+def _schnellanalyse_befund(pfad, konfiguration, aufgabe, festigkeit):
+    """Die Schnellanalyse zu dieser Konfiguration für den Bericht, samt Status.
+
+    Gelesen wird `<name>.schnellanalyse.json` neben der Konfiguration. Sie zählt nur, wenn ihr
+    Schlüssel zur Aufgabe passt (`analyse_schluessel`; das Ziel gehört nicht dazu). Ein Lesefehler
+    bricht den Lauf nicht ab, er steht im Bericht.
+    """
+    from voxwerk.analyse.ablauf import analyse_schluessel
+    from voxwerk.analyse.speicher import analyse_pfad, lies_analyse
+    from voxwerk.analyse.vergleich import Schnellanalysebefund
+
+    ziel = konfiguration.ziel.wert if konfiguration.ziel.einheit == "prozent" else None
+    gemessen = None if festigkeit is None else festigkeit.auslastung()
+    faktor = aufgabe.material.sicherheitsfaktor
+    datei = analyse_pfad(pfad)
+    if not datei.is_file():
+        return Schnellanalysebefund("keine", None, ziel, gemessen, faktor)
+    try:
+        analyse = lies_analyse(datei)
+    except ValueError as fehler:
+        return Schnellanalysebefund("unlesbar", None, ziel, gemessen, faktor, str(fehler))
+    if analyse.schluessel != analyse_schluessel(konfiguration):
+        return Schnellanalysebefund("veraltet", analyse, ziel, gemessen, faktor)
+    return Schnellanalysebefund("passt", analyse, ziel, gemessen, faktor)
+
+
 def rechne_projekt(
     konfigurationsdatei: str | Path,
     ausgabe: str | Path | None = None,
@@ -1333,6 +1359,7 @@ def rechne_projekt(
     )
 
     bericht = baue_bericht(
+        schnellanalyse=_schnellanalyse_befund(pfad, konfiguration, aufgabe, festigkeit),
         eingaben={
             "Konfiguration": pfad.name,
             "Konfigurations-Hash": hash_,

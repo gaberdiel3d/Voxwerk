@@ -23,6 +23,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, Analyseergebnis, analysiere
 from voxwerk.analyse.diagramm import zeichne_diagramm
 from voxwerk.analyse.schnell import bestimme_haltegrenze, haltegrenze_voll_zu_hoch
+from voxwerk.analyse.speicher import analyse_pfad, schreibe_analyse
 
 FADEN_HINWEIS = "Die Analyse läuft; sie dauert je nach Bauteil ein bis fünf Minuten."
 
@@ -226,6 +227,7 @@ class AnalyseDialog(QtWidgets.QDialog):
 
     def _zeige(self, ergebnis: Analyseergebnis) -> None:
         self.ergebnis_geaendert.emit(ergebnis)
+        self._schreibe(ergebnis)
         zusatz = (
             f"\nF = {ergebnis.auslastung_voll:.3f} am Gitter {ergebnis.auslastung_voll_gitter_mm:g}"
             f" mm; Kurzläufe auf {ergebnis.voxelkante_mm:.2f} mm ({ergebnis.elemente} Elemente), "
@@ -247,6 +249,14 @@ class AnalyseDialog(QtWidgets.QDialog):
             )
         self._bild.setPixmap(bild)
         self.adjustSize()
+
+    def _schreibe(self, ergebnis: Analyseergebnis) -> None:
+        """Legt die angezeigte Analyse neben die Konfiguration (für den Bericht des Laufs)."""
+        if self._datei.parent.is_dir():
+            try:
+                schreibe_analyse(analyse_pfad(self._datei), ergebnis)
+            except OSError as fehler:
+                self._protokolliere(f"Die Analyse konnte nicht gespeichert werden: {fehler}")
 
     def closeEvent(self, ereignis: QtGui.QCloseEvent) -> None:  # noqa: N802 -- Qt gibt den Namen vor
         """Während der Rechnung nicht schließen: Der Faden lässt sich nicht sauber abbrechen."""

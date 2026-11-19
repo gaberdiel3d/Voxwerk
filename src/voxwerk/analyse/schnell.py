@@ -43,6 +43,7 @@ gemessen sind (Konzept und Bericht nennen sie).
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -119,6 +120,55 @@ def _pruefe(punkte: list[Stuetzpunkt], auslastung_voll: float, sicherheit: float
             )
 
 
+def _kurve_r(gueltig: list[Stuetzpunkt]) -> Callable[[np.ndarray], np.ndarray]:
+    """R als Funktion der Reduktion (Prozent), nach dem Modulkopf: die einzige Stelle der Kurve.
+
+    `gueltig` ist nach Reduktion sortiert, mindestens zwei Punkte. Ohne Monotonisierung.
+    """
+    reduktionen = np.array([p.reduktion_prozent for p in gueltig], dtype=np.float64)
+    rs = np.array([p.r for p in gueltig], dtype=np.float64)
+    koef = np.polyfit(np.log(1.0 - reduktionen / 100.0), np.log(rs), 1 if len(gueltig) == 2 else 2)
+    erste = float(reduktionen[0])
+    x_erste = float(np.log(1.0 - erste / 100.0))
+    y_erste = float(np.polyval(koef, x_erste))
+
+    def kurve(reduktion: np.ndarray) -> np.ndarray:
+        xg = np.log(1.0 - np.asarray(reduktion, dtype=np.float64) / 100.0)
+        yg = np.polyval(koef, xg)
+        unten = np.asarray(reduktion) <= erste
+        yg[unten] = y_erste * (xg[unten] / x_erste)  # Gerade vom Anker (0, 0) zum ersten Punkt
+        return np.exp(yg)
+
+    return kurve
+
+
+def vorhergesagtes_r(punkte: list[Stuetzpunkt], reduktion_prozent: float) -> float | None:
+    """R bei einer Reduktion nach der Kurve (monoton wie bei der Haltegrenze), oder `None`.
+
+    `None` heißt: Die Reduktion liegt über dem letzten gültigen Stützpunkt; dort wird nicht
+    fortgeschrieben.
+
+    Raises:
+        ValueError: bei einer Reduktion außerhalb von 0 bis 100 Prozent (ausschließlich) oder wenn
+            weniger als zwei gültige Stützpunkte da sind.
+    """
+    if not math.isfinite(reduktion_prozent) or not 0.0 < reduktion_prozent < 100.0:
+        raise ValueError(
+            f"Die Reduktion muss zwischen 0 und 100 Prozent liegen (ausschließlich), "
+            f"angegeben ist {reduktion_prozent}."
+        )
+    gueltig = sorted((p for p in punkte if p.r is not None), key=lambda p: p.reduktion_prozent)
+    if len(gueltig) < 2:
+        raise ValueError(
+            "Für die Kurve werden mindestens zwei gültige Stützpunkte gebraucht; es gibt "
+            f"{len(gueltig)}."
+        )
+    if reduktion_prozent > gueltig[-1].reduktion_prozent:
+        return None
+    raster = np.arange(0.0, reduktion_prozent + RASTER_PP / 2.0, RASTER_PP)
+    return float(np.maximum.accumulate(_kurve_r(gueltig)(raster))[-1])
+
+
 def haltegrenze_voll_zu_hoch(auslastung_voll: float, sicherheit: float) -> Haltegrenze:
     """Das Urteil, wenn schon der volle Entwurfsraum die Grenze nicht einhält."""
     grenze = 1.0 / sicherheit
@@ -178,18 +228,8 @@ def bestimme_haltegrenze(
                 f"mehr Material oder eine andere Geometrie.",
             )
 
-    x = np.log(1.0 - reduktionen / 100.0)
-    y = np.log(rs)
-    koef = np.polyfit(x, y, 1 if len(gueltig) == 2 else 2)
-
     raster = np.arange(0.0, letzte + RASTER_PP / 2.0, RASTER_PP)
-    xg = np.log(1.0 - raster / 100.0)
-    yg = np.polyval(koef, xg)
-    unten = raster <= erste
-    x_erste = float(np.log(1.0 - erste / 100.0))
-    y_erste = float(np.polyval(koef, x_erste))
-    yg[unten] = y_erste * (xg[unten] / x_erste)  # Gerade vom Anker (0, 0) zum ersten Punkt
-    r_kurve = np.maximum.accumulate(np.exp(yg))
+    r_kurve = np.maximum.accumulate(_kurve_r(gueltig)(raster))
 
     ueber = np.flatnonzero(r_kurve * auslastung_voll * sicherheit >= 1.0)
     if ueber.size == 0:

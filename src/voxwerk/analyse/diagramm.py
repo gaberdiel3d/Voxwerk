@@ -11,6 +11,7 @@ Kommandozeile, im Bericht und im Fenster gleich läuft.
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 from voxwerk.analyse.ablauf import Analyseergebnis
@@ -20,7 +21,7 @@ FARBE_BAND = "#9db8dc"
 FARBE_MARKE = "#c4492f"
 
 
-def zeichne_diagramm(ergebnis: Analyseergebnis, pfad: str | Path) -> None:
+def zeichne_diagramm(ergebnis: Analyseergebnis, pfad: str | Path | io.BytesIO) -> None:
     """Schreibt das Diagramm als PNG.
 
     Raises:
@@ -113,4 +114,11 @@ def zeichne_diagramm(ergebnis: Analyseergebnis, pfad: str | Path) -> None:
         achse.legend(loc="upper right", fontsize=8, frameon=False)
     achse.set_title("Schnellanalyse: Wie viel Material kann weg?", fontsize=11)
     bild.tight_layout()
-    bild.savefig(str(pfad), format="png")
+    bild.savefig(pfad if hasattr(pfad, "write") else str(pfad), format="png")
+
+
+def diagramm_png(ergebnis: Analyseergebnis) -> bytes:
+    """Das Diagramm als PNG-Bytes (für den Bericht); Fehler wie `zeichne_diagramm`."""
+    puffer = io.BytesIO()
+    zeichne_diagramm(ergebnis, puffer)
+    return puffer.getvalue()

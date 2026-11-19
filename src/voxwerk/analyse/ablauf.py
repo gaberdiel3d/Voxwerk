@@ -19,6 +19,7 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from voxwerk.analyse.schnell import (
     Haltegrenze,
@@ -69,6 +70,10 @@ class Analyseergebnis:
     """Die Sicherheitsfaktoren der Linie im Diagramm (leer, wenn nichts gerechnet wurde)."""
     sicherheit_werkstoff: float = 1.0
     """Der Sicherheitsfaktor des Werkstoffprofils. `auslastung_voll` ist **ohne** ihn gerechnet."""
+    schluessel: str = ""
+    """Der Schlüssel der Aufgabe (`analyse_schluessel`), zu der das Ergebnis gehört."""
+    erstellt: str = ""
+    """Wann die Analyse gerechnet wurde (Datum und Uhrzeit als Text)."""
     grenzen: tuple[Haltegrenze, ...] = ()
     """Die Haltegrenze zu jedem Faktor in `sicherheiten`: die Linie des Diagramms."""
 
@@ -165,6 +170,8 @@ def analysiere(
     from voxwerk.strength.pruefung import pruefe_festigkeit
 
     beginn = time.perf_counter()
+    schluessel = analyse_schluessel(konfiguration)
+    erstellt = datetime.now().strftime("%d.%m.%Y %H:%M")
     if not math.isfinite(sicherheit) or sicherheit < 1.0:
         raise ValueError(
             f"Der Sicherheitsfaktor muss mindestens 1 sein, angegeben ist {sicherheit}."
@@ -227,6 +234,8 @@ def analysiere(
             time.perf_counter() - beginn,
             voll_h,
             sicherheit_werkstoff=faktor_werkstoff,
+            schluessel=schluessel,
+            erstellt=erstellt,
         )
 
     konstanten = Konstanten(
@@ -276,4 +285,6 @@ def analysiere(
         sicherheiten=raster,
         grenzen=haltegrenzen_je_sicherheit(punkte, voll, raster),
         sicherheit_werkstoff=faktor_werkstoff,
+        schluessel=schluessel,
+        erstellt=erstellt,
     )
