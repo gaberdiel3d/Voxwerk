@@ -17,8 +17,9 @@ Durch die gültigen Stützpunkte (ln V, ln R): zwei Punkte eine Gerade, drei und
 quadratische Anpassung (Methode der kleinsten Quadrate). Unterhalb des ersten Stützpunkts gilt eine
 Gerade vom Anker (V = 1, R = 1) zum angepassten Wert am ersten Punkt. **Oberhalb des letzten
 gültigen Stützpunkts wird nicht fortgeschrieben**: Wird die Grenze bis dahin nicht erreicht,
-ist das Ergebnis "mindestens bis dort". Die Kurve wird auf einem Raster von 0,05 Prozentpunkten ausgewertet
-und monoton gemacht (laufendes Maximum), die Grenze ist die erste Überschreitung.
+ist das Ergebnis "mindestens bis dort". Die Kurve wird auf einem Raster von 0,05
+Prozentpunkten ausgewertet und monoton gemacht (laufendes Maximum), die Grenze ist die erste
+Überschreitung.
 
 ## Spanne
 
