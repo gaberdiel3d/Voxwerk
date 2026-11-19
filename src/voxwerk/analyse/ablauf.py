@@ -25,7 +25,13 @@ from voxwerk.analyse.schnell import (
     Stuetzpunkt,
     bestimme_haltegrenze,
     haltegrenze_voll_zu_hoch,
+    haltegrenzen_je_sicherheit,
+    sicherheitsraster,
 )
+
+SICHERHEIT_STANDARD: float = 2.0
+"""Voreinstellung des Sicherheitsfaktors (Nutzer, 19.11.2026): Das Teil soll die doppelte Last
+aushalten. Frei änderbar, aber nicht unter 1."""
 
 ZIEL_ELEMENTE: int = 30_000
 """Elementzahl des groben Gitters (Entwurf: 15.000 bis 40.000) [A]."""
@@ -34,7 +40,7 @@ REDUKTIONEN: tuple[float, ...] = (40.0, 70.0, 85.0)
 """Reduktionen der Kurzläufe in Prozent (Spike) [A]."""
 
 ABBRUCH_FAKTOR: float = 1.2
-"""Liegt die Auslastung eines Punkts so weit über der Grenze, entfallen die höheren Reduktionen."""
+"""Liegt ein Punkt bei Faktor 1 so weit über der Grenze, entfallen die höheren Reduktionen."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +65,10 @@ class Analyseergebnis:
     sekunden: float
     auslastung_voll_gitter_mm: float = 0.0
     """Die Voxelkante, an der F bestimmt wurde: die des Nutzers, bei zu wenig Speicher die grobe."""
+    sicherheiten: tuple[float, ...] = ()
+    """Die Sicherheitsfaktoren der Linie im Diagramm (leer, wenn nichts gerechnet wurde)."""
+    grenzen: tuple[Haltegrenze, ...] = ()
+    """Die Haltegrenze zu jedem Faktor in `sicherheiten`: die Linie des Diagramms."""
 
 
 def waehle_voxelkante(volumen_mm3: float, h_nutzer_mm: float, ziel_elemente: int) -> float:
@@ -103,7 +113,7 @@ def _pruefe_reduktionen(reduktionen: tuple[float, ...]) -> tuple[float, ...]:
 def analysiere(
     konfiguration,
     *,
-    sicherheit: float,
+    sicherheit: float = SICHERHEIT_STANDARD,
     ziel_elemente: int = ZIEL_ELEMENTE,
     reduktionen: tuple[float, ...] = REDUKTIONEN,
     plan: Kurzlaufplan | None = None,
@@ -116,7 +126,7 @@ def analysiere(
         konfiguration: Das Ergebnis von `lies_konfiguration`; Lager, Lasten, Werkstoff und
             Festigkeitskennwerte kommen von dort. Die Reduktion und die Voxelkante der Datei werden
             nicht benutzt (die Kante nur als Untergrenze).
-        sicherheit: Sicherheitsfaktor des Nutzers, mindestens 1; **kein Standardwert**.
+        sicherheit: Sicherheitsfaktor des Nutzers, mindestens 1; Voreinstellung 2 (Nutzer).
         ziel_elemente: Elementzahl des groben Gitters.
         reduktionen: Die Reduktionen der Kurzläufe in Prozent, mindestens zwei.
         plan: Iterationen und Fortführung der Kurzläufe; ohne Angabe der aus dem Spike.
@@ -210,11 +220,13 @@ def analysiere(
         melde(f"  Reduktion {reduktion:.0f} %: Auslastung {auslastung:.4f}, R = {r:.2f}")
         punkte.append(Stuetzpunkt(reduktion, r))
         gueltig = [p for p in punkte if p.r is not None]
-        if len(gueltig) >= 2 and r * voll * sicherheit > ABBRUCH_FAKTOR:
-            break  # die Grenze ist überschritten, höhere Reduktionen bringen nichts mehr
+        # Abbruch am Faktor 1, nicht am gewählten: Die Linie im Diagramm reicht bis dahin.
+        if len(gueltig) >= 2 and r * voll > ABBRUCH_FAKTOR:
+            break  # die Grenze ist auch bei Faktor 1 überschritten
 
     haltegrenze = bestimme_haltegrenze(punkte, voll, sicherheit=sicherheit)
     melde(f"  {haltegrenze.text}")
+    raster = sicherheitsraster(voll)
     return Analyseergebnis(
         haltegrenze,
         voll,
@@ -224,4 +236,6 @@ def analysiere(
         sicherheit,
         time.perf_counter() - beginn,
         voll_h,
+        raster,
+        haltegrenzen_je_sicherheit(punkte, voll, raster),
     )

@@ -49,7 +49,7 @@ import sys
 import time
 from pathlib import Path
 
-from voxwerk.analyse.ablauf import ZIEL_ELEMENTE, Kurzlaufplan
+from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, ZIEL_ELEMENTE, Kurzlaufplan
 from voxwerk.geometry_in.aufbau import baue_aufgabe
 from voxwerk.manufacturing.orientation import GROBFAKTOR, kurzrechnung
 from voxwerk.optimize import (
@@ -273,6 +273,8 @@ def analysiere(args) -> int:
     """
     from voxwerk.analyse.ablauf import Kurzlaufplan
     from voxwerk.analyse.ablauf import analysiere as analyse
+    from voxwerk.analyse.diagramm import zeichne_diagramm
+    from voxwerk.analyse.schnell import bestimme_haltegrenze
     from voxwerk.config.lesen import lies_konfiguration
 
     pfad = Path(args.konfiguration)
@@ -303,6 +305,18 @@ def analysiere(args) -> int:
         wert = "Entwurf zerfällt" if p.r is None else f"R = {p.r:.2f}"
         print(f"  Reduktion {p.reduktion_prozent:.0f} %: {wert}")
     print(f"  {erg.haltegrenze.text}")
+    if erg.grenzen:
+        print("\n  Größte Reduktion je Sicherheitsfaktor:")
+        for faktor in (1.0, 1.5, 2.0, 3.0, 4.0, 5.0):
+            if faktor > erg.sicherheiten[-1] + 1e-9:
+                break
+            h = bestimme_haltegrenze(list(erg.stuetzpunkte), erg.auslastung_voll, sicherheit=faktor)
+            wert = "—" if h.reduktion_prozent is None else f"{h.reduktion_prozent:.0f} %"
+            zusatz = {"mindestens": " (mindestens)", "zerfall": " (mindestens)"}.get(h.urteil, "")
+            print(f"    Faktor {faktor:g}: {wert}{zusatz}")
+        if args.diagramm:
+            zeichne_diagramm(erg, args.diagramm)
+            print(f"  Diagramm: {args.diagramm}")
     return 0
 
 
@@ -448,9 +462,15 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     an.add_argument(
         "--sicherheit",
         type=float,
-        required=True,
+        default=SICHERHEIT_STANDARD,
         metavar="FAKTOR",
-        help="Sicherheitsfaktor auf die Auslastung (mindestens 1); keine Voreinstellung",
+        help=f"Sicherheitsfaktor auf die Last (mindestens 1; Standard {SICHERHEIT_STANDARD:g})",
+    )
+    an.add_argument(
+        "--diagramm",
+        default=None,
+        metavar="DATEI",
+        help="das Diagramm (größte Reduktion je Sicherheitsfaktor) als PNG schreiben",
     )
     an.add_argument(
         "--elemente",

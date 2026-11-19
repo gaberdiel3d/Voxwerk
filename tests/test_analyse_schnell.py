@@ -194,3 +194,51 @@ class TestReinheit:
         zustand = np.random.get_state()[1].copy()  # noqa: NPY002
         bestimme_haltegrenze(kurve(0.7), grenze_fuer(0.7, 70.0), sicherheit=1.0)
         assert np.array_equal(np.random.get_state()[1], zustand)  # noqa: NPY002
+
+
+class TestLinieJeSicherheitsfaktor:
+    """Zu jedem Sicherheitsfaktor die größte Reduktion: die Linie des Diagramms."""
+
+    def test_raster_beginnt_bei_eins_und_endet_bei_der_grenze_des_vollen_raums(self):
+        from voxwerk.analyse.schnell import sicherheitsraster
+
+        raster = sicherheitsraster(0.25, anzahl=20)
+        assert raster[0] == 1.0 and raster[-1] == pytest.approx(4.0)
+        assert len(raster) == 20 and all(b > a for a, b in zip(raster, raster[1:], strict=False))
+
+    def test_raster_ist_nach_oben_begrenzt(self):
+        from voxwerk.analyse.schnell import SICHERHEIT_ANZEIGE_MAX, sicherheitsraster
+
+        assert sicherheitsraster(0.01, anzahl=10)[-1] == pytest.approx(SICHERHEIT_ANZEIGE_MAX)
+
+    def test_ist_der_volle_raum_zu_hoch_gibt_es_nur_den_ersten_punkt(self):
+        from voxwerk.analyse.schnell import sicherheitsraster
+
+        assert sicherheitsraster(1.3, anzahl=10) == (1.0,)
+
+    def test_die_reduktion_sinkt_mit_dem_sicherheitsfaktor(self):
+        from voxwerk.analyse.schnell import haltegrenzen_je_sicherheit, sicherheitsraster
+
+        voll = 0.1
+        grenzen = haltegrenzen_je_sicherheit(kurve(0.7), voll, sicherheitsraster(voll, anzahl=15))
+        werte = [g.reduktion_prozent or 0.0 for g in grenzen]
+        assert all(b <= a + 1e-9 for a, b in zip(werte, werte[1:], strict=False))
+        assert werte[0] > werte[-1]
+
+    def test_die_linie_folgt_der_potenzkurve(self):
+        """R = V^-a, also Reduktion(s) = 100 (1 - (F s)^(1/a)) im untersuchten Bereich."""
+        from voxwerk.analyse.schnell import haltegrenzen_je_sicherheit
+
+        a, voll = 0.7, 0.2
+        for s in (1.5, 2.0, 2.5):
+            erwartet = 100.0 * (1.0 - (voll * s) ** (1.0 / a))
+            h = haltegrenzen_je_sicherheit(kurve(a), voll, (s,))[0]
+            if h.urteil == "grenze":
+                assert h.reduktion_prozent == pytest.approx(erwartet, abs=0.8)
+
+    def test_am_ende_des_rasters_hat_der_volle_raum_keine_reserve_mehr(self):
+        from voxwerk.analyse.schnell import haltegrenzen_je_sicherheit, sicherheitsraster
+
+        voll = 0.4
+        grenzen = haltegrenzen_je_sicherheit(kurve(0.7), voll, sicherheitsraster(voll, anzahl=8))
+        assert grenzen[-1].urteil == "voll_zu_hoch"

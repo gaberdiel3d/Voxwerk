@@ -61,6 +61,9 @@ RASTER_PP: float = 0.05
 REDUKTION_MAX_SPANNE: float = 99.0
 """Obere Grenze der Spanne (keine 100 % Reduktion)."""
 
+SICHERHEIT_ANZEIGE_MAX: float = 10.0
+"""Größter Sicherheitsfaktor der Linie im Diagramm (darüber ist selten etwas zu entscheiden)."""
+
 
 @dataclass(frozen=True)
 class Stuetzpunkt:
@@ -215,3 +218,36 @@ def bestimme_haltegrenze(
         f"{unten_pp:.0f} bis {oben_pp:.0f} %). Grundlage sind Kurzläufe auf grobem Gitter ohne "
         f"Festigkeitsbedingung; die Festigkeitskennwerte sind angesetzt.",
     )
+
+
+def sicherheitsraster(auslastung_voll: float, anzahl: int = 25) -> tuple[float, ...]:
+    """Die Sicherheitsfaktoren der Linie: von 1 bis zur Grenze des vollen Raums, höchstens 10.
+
+    Beim Faktor 1 / F hat schon der volle Entwurfsraum keine Reserve mehr; darüber gibt es keine
+    Reduktion. Ist F >= 1, hält schon der volle Raum bei Faktor 1 nicht: nur der Punkt 1.
+
+    Raises:
+        ValueError: bei nicht positivem oder nicht endlichem F oder weniger als 2 Punkten.
+    """
+    if not math.isfinite(auslastung_voll) or auslastung_voll <= 0.0:
+        raise ValueError(
+            "Die Auslastung des vollen Entwurfsraums muss positiv und endlich sein, "
+            f"angegeben ist {auslastung_voll}."
+        )
+    if anzahl < 2:
+        raise ValueError(f"Das Raster braucht mindestens zwei Punkte, angegeben sind {anzahl}.")
+    ende = min(1.0 / auslastung_voll, SICHERHEIT_ANZEIGE_MAX)
+    if ende <= 1.0:
+        return (1.0,)
+    return tuple(float(s) for s in np.linspace(1.0, ende, anzahl))
+
+
+def haltegrenzen_je_sicherheit(
+    punkte: list[Stuetzpunkt], auslastung_voll: float, sicherheiten: tuple[float, ...]
+) -> tuple[Haltegrenze, ...]:
+    """Die Haltegrenze zu jedem Sicherheitsfaktor: die Linie des Diagramms.
+
+    Die Kurve R(V) ist dieselbe; nur die Grenze `1 / Sicherheit` wandert. Je größer der Faktor,
+    desto kleiner die Reduktion.
+    """
+    return tuple(bestimme_haltegrenze(punkte, auslastung_voll, sicherheit=s) for s in sicherheiten)

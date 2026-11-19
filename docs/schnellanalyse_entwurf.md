@@ -125,3 +125,18 @@ Aufwand nach heutiger Kenntnis: A etwa ein halber Tag, B und C je ein Tag. **Ges
 * **Noch offen:** Das
   Fenster (Knopf, Anzeige, Warnung), der Bericht, ein viertes Teil für die Spanne, und die Entscheidungen
   aus Abschnitt 4 (Sicherheitsfaktor, Drucklage, ein oder zwei Knöpfe).
+
+## 7. Entscheidungen des Nutzers vom 19.11.2026
+
+* **Ein Knopf**, die Schnellanalyse ersetzt den vorgemerkten Knopf „kleinste Masse".
+* **Sicherheitsfaktor: Voreinstellung 2**, frei änderbar, **nicht unter 1** (`SICHERHEIT_STANDARD`
+  in `analyse/ablauf.py`; ein Faktor unter 1 gibt eine klare Meldung). Das lockert die Regel „keine
+  Voreinstellung" für diese eine Größe; die Voreinstellung ist sichtbar und steht im Konzept.
+  Bedeutung: Das Teil soll unter dem Faktor mal der angegebenen Last noch an keiner Stelle seine
+  Festigkeitsgrenze erreichen (Auslastung mal Faktor höchstens 1; linear-elastisch gerechnet).
+* **Kurze Rechnung und ein Diagramm:** Die Anzeige ist eine Linie, die zu jedem Sicherheitsfaktor die
+  größte mögliche Reduktion zeigt (Band = Spanne, gestrichelt = nur Untergrenze, Punkt = gewählter
+  Faktor). Gebaut: `sicherheitsraster` und `haltegrenzen_je_sicherheit` (`analyse/schnell.py`),
+  `analyse/diagramm.py` (PNG, ohne `pyplot`), Kommandozeile `--diagramm DATEI`. Der vorzeitige Abbruch der
+  Kurzläufe hängt am Faktor 1, damit die Linie bis dahin reicht.
+* **Offen:** das Fenster (Knopf, Eingabefeld mit Voreinstellung 2, das Diagramm), der Bericht.

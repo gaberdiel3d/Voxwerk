@@ -109,9 +109,31 @@ class TestAnalysiere:
         assert any("Auslastung des vollen" in m for m in meldungen)
         assert all(0.0 < p.reduktion_prozent < 100.0 for p in erg.stuetzpunkte)
 
-    def test_der_sicherheitsfaktor_ist_pflicht(self, datei: Path):
-        with pytest.raises(TypeError):
-            analysiere(lies_konfiguration(datei), ziel_elemente=200)  # type: ignore[call-arg]
+    def test_der_sicherheitsfaktor_hat_die_voreinstellung_zwei(self, datei: Path):
+        from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD
+
+        assert SICHERHEIT_STANDARD == 2.0
+        erg = analysiere(
+            lies_konfiguration(datei), ziel_elemente=200, reduktionen=(30.0, 60.0), plan=KLEIN
+        )
+        assert erg.sicherheit == 2.0
+
+    def test_ein_sicherheitsfaktor_unter_eins_ist_ein_fehler(self, datei: Path):
+        with pytest.raises(ValueError, match="Sicherheitsfaktor"):
+            analysiere(lies_konfiguration(datei), sicherheit=0.9, ziel_elemente=200)
+
+    def test_die_linie_je_sicherheitsfaktor_gehoert_zum_ergebnis(self, datei: Path):
+        erg = analysiere(
+            lies_konfiguration(datei),
+            sicherheit=1.0,
+            ziel_elemente=200,
+            reduktionen=(30.0, 60.0, 80.0),
+            plan=KLEIN,
+        )
+        assert len(erg.sicherheiten) == len(erg.grenzen) >= 2
+        assert erg.sicherheiten[0] == 1.0
+        werte = [g.reduktion_prozent or 0.0 for g in erg.grenzen]
+        assert all(b <= a + 1e-9 for a, b in zip(werte, werte[1:], strict=False))
 
     def test_ein_sehr_hoher_sicherheitsfaktor_kippt_den_vollen_raum(self, datei: Path):
         erg = analysiere(
@@ -152,11 +174,36 @@ class TestKommandozeile:
         assert "Schnellanalyse" in ausgabe and "Auslastung des vollen" in ausgabe
         assert "Schätzung" in ausgabe or "hält auch ohne Reduktion nicht" in ausgabe
 
-    def test_ohne_sicherheitsfaktor_bricht_die_kommandozeile_ab(self, datei: Path):
+    def test_ohne_angabe_gilt_der_sicherheitsfaktor_zwei(self, datei: Path, capsys):
         from voxwerk.cli import haupt
 
-        with pytest.raises(SystemExit):
-            haupt(["analysiere", str(datei)])
+        assert haupt(["analysiere", str(datei), "--elemente", "200", "--iterationen", "16"]) == 0
+        assert "Sicherheitsfaktor 2" in capsys.readouterr().out
+
+    def test_ein_faktor_unter_eins_gibt_eine_klare_meldung(self, datei: Path, capsys):
+        from voxwerk.cli import haupt
+
+        rc = haupt(["analysiere", str(datei), "--sicherheit", "0.5"])
+        assert rc != 0
+        assert "Sicherheitsfaktor" in capsys.readouterr().err
+
+    def test_das_diagramm_wird_geschrieben(self, datei: Path, tmp_path: Path):
+        from voxwerk.cli import haupt
+
+        bild = tmp_path / "linie.png"
+        rc = haupt(
+            [
+                "analysiere",
+                str(datei),
+                "--elemente",
+                "200",
+                "--iterationen",
+                "16",
+                "--diagramm",
+                str(bild),
+            ]
+        )
+        assert rc == 0 and bild.is_file() and bild.stat().st_size > 2000
 
 
 class TestVolleAuslastungAmGitterDesNutzers:
@@ -216,3 +263,18 @@ class TestVolleAuslastungAmGitterDesNutzers:
         )
         assert erg.auslastung_voll_gitter_mm == pytest.approx(erg.voxelkante_mm)
         assert any("unterschätzt" in m for m in meldungen)
+
+
+class TestAbbruchReichtBisFaktorEins:
+    """Die Linie im Diagramm reicht bis zum Faktor 1; der vorzeitige Abbruch der Kurzläufe darf
+    darum nicht am gewählten Faktor hängen, sondern am Faktor 1."""
+
+    def test_der_abbruch_haengt_nicht_vom_gewaehlten_faktor_ab(self, datei: Path):
+        gleich = {"ziel_elemente": 200, "reduktionen": (30.0, 60.0, 80.0), "plan": KLEIN}
+        klein = analysiere(lies_konfiguration(datei), sicherheit=1.0, **gleich)
+        hoch = 0.9 / klein.auslastung_voll  # größter Faktor, bei dem der volle Raum noch hält
+        gross = analysiere(lies_konfiguration(datei), sicherheit=hoch, **gleich)
+        assert [p.reduktion_prozent for p in klein.stuetzpunkte] == [
+            p.reduktion_prozent for p in gross.stuetzpunkte
+        ]
+        assert klein.sicherheiten == gross.sicherheiten
