@@ -158,7 +158,8 @@ hochgerechnet.</li>
 <li><b>Schnellanalyse</b> (vorher oder statt eines langen Laufs): schätzt in ein
 bis fünf Minuten, bis zu welcher Gewichtsreduktion das Teil unter der angegebenen
 Last noch hält. Der Sicherheitsfaktor (Voreinstellung 2, nicht unter 1) sagt, die
-wievielfache Last das Teil aushalten soll. Das Diagramm zeigt zu jedem Faktor die
+wievielfache Last das Teil aushalten soll; er ersetzt hier den Faktor des Werkstoffs
+(der sonst im Lauf gilt) und kommt nicht noch einmal dazu. Das Diagramm zeigt zu jedem Faktor die
 größte mögliche Reduktion; das Band ist die Spanne der Schätzung. Es ist eine
 Schätzung mit angesetzten Festigkeitskennwerten, keine Prüfung.</li>
 </ol>
@@ -4119,7 +4120,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         datei = self.pfad.parent / ".oberflaeche.yaml"
         schreibe_konfiguration(datei, self.aktuelle_konfiguration())
         schluessel = analyse_schluessel(self.aktuelle_konfiguration())
-        dialog = AnalyseDialog(datei, self)
+        dialog = AnalyseDialog(
+            datei, self, werkstoff_faktor=self.aktuelle_konfiguration().material.sicherheitsfaktor
+        )
         dialog.ergebnis_geaendert.connect(lambda e: self._merke_analyse(schluessel, e))
         dialog.exec()
 

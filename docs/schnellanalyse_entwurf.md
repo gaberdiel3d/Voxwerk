@@ -152,3 +152,18 @@ Aufwand nach heutiger Kenntnis: A etwa ein halber Tag, B und C je ein Tag. **Ges
   geändert) zählt nicht. Ein Nein bricht den Lauf ab, ein Ja startet ihn wie sonst.
 * **Offen:** der Bericht (Abschnitt „Schnellanalyse") und das Fenster am echten Gerät (Bedienung,
   Schriftgrößen).
+
+## 8. Korrektur: Sicherheitsfaktor des Werkstoffs (19.11.2026)
+
+Das Werkstoffprofil hat einen eigenen Sicherheitsfaktor (Voreinstellung 2,0), und die Auslastung im
+Programm ist schon mit ihm multipliziert (`versagensindex * profil.sicherheitsfaktor`,
+`strength/versagen.py`, `strength/geglaettet.py`). Die erste Fassung der Analyse hat den Faktor des
+Nutzers **zusätzlich** aufgeschlagen: Mit den Voreinstellungen (2 und 2) wäre es der Faktor 4 gewesen.
+
+**Jetzt:** Der Ablauf rechnet F **ohne** den Werkstofffaktor (`auslastung_voll = F_Programm / Faktor des
+Werkstoffs`); R ist ein Verhältnis, der Faktor kürzt sich heraus. Der Faktor des Nutzers **ersetzt** den
+des Werkstoffs und kommt nicht dazu. Bei Faktor = Profilwert gilt damit genau das Kriterium des normalen
+Laufs (Auslastung höchstens 1). Das Ergebnis trägt `sicherheit_werkstoff`; Dialog, Kommandozeile und
+Hilfe nennen es. **Die Prüfwerte aus Abschnitt 6** (Sicherheitsfaktoren 6, 15, 30) galten für die
+Auslastung mit dem Werkstofffaktor 2; sie entsprechen jetzt 3, 7,5 und 15 (die Vorhersagen als Reduktion
+ändern sich dadurch nicht, nur die Bezeichnung des Faktors).

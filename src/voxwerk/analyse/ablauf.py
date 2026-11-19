@@ -67,6 +67,8 @@ class Analyseergebnis:
     """Die Voxelkante, an der F bestimmt wurde: die des Nutzers, bei zu wenig Speicher die grobe."""
     sicherheiten: tuple[float, ...] = ()
     """Die Sicherheitsfaktoren der Linie im Diagramm (leer, wenn nichts gerechnet wurde)."""
+    sicherheit_werkstoff: float = 1.0
+    """Der Sicherheitsfaktor des Werkstoffprofils. `auslastung_voll` ist **ohne** ihn gerechnet."""
     grenzen: tuple[Haltegrenze, ...] = ()
     """Die Haltegrenze zu jedem Faktor in `sicherheiten`: die Linie des Diagramms."""
 
@@ -202,12 +204,29 @@ def analysiere(
             "Speicher; die Auslastung des vollen Entwurfsraums gilt am groben Gitter und "
             "unterschätzt Spannungsspitzen."
         )
-    melde(f"  Auslastung des vollen Entwurfsraums: {voll:.4f}")
+    # **Der Faktor des Werkstoffprofils ist in der Auslastung schon enthalten** (Versagensindex mal
+    # Profilfaktor). Gerechnet wird mit der rohen Spannung, damit der Faktor des Nutzers nicht noch
+    # einmal obendrauf kommt: Bei Faktor gleich Profilwert gilt dasselbe Kriterium wie im Lauf.
+    faktor_werkstoff = float(erste.material.sicherheitsfaktor)
+    voll_mit = voll
+    voll = voll_mit / faktor_werkstoff
+    melde(
+        f"  Auslastung des vollen Entwurfsraums: {voll_mit:.4f} (mit dem Sicherheitsfaktor "
+        f"{faktor_werkstoff:g} des Werkstoffs), ohne ihn {voll:.4f}"
+    )
     if voll * sicherheit >= 1.0:
         haltegrenze = haltegrenze_voll_zu_hoch(voll, sicherheit)
         melde(f"  {haltegrenze.text}")
         return Analyseergebnis(
-            haltegrenze, voll, (), h, elemente, sicherheit, time.perf_counter() - beginn, voll_h
+            haltegrenze,
+            voll,
+            (),
+            h,
+            elemente,
+            sicherheit,
+            time.perf_counter() - beginn,
+            voll_h,
+            sicherheit_werkstoff=faktor_werkstoff,
         )
 
     konstanten = Konstanten(
@@ -234,7 +253,7 @@ def analysiere(
             melde(f"  Reduktion {reduktion:.0f} %: Der Entwurf zerfällt ({fehler})")
             punkte.append(Stuetzpunkt(reduktion, None))
             break  # höhere Reduktionen zerfallen erst recht
-        r = auslastung / voll
+        r = auslastung / voll_mit  # Verhältnis: der Werkstofffaktor kürzt sich heraus
         melde(f"  Reduktion {reduktion:.0f} %: Auslastung {auslastung:.4f}, R = {r:.2f}")
         punkte.append(Stuetzpunkt(reduktion, r))
         gueltig = [p for p in punkte if p.r is not None]
@@ -254,6 +273,7 @@ def analysiere(
         sicherheit,
         time.perf_counter() - beginn,
         voll_h,
-        raster,
-        haltegrenzen_je_sicherheit(punkte, voll, raster),
+        sicherheiten=raster,
+        grenzen=haltegrenzen_je_sicherheit(punkte, voll, raster),
+        sicherheit_werkstoff=faktor_werkstoff,
     )

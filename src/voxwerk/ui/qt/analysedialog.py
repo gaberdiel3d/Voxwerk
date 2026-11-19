@@ -75,7 +75,12 @@ class AnalyseDialog(QtWidgets.QDialog):
     ergebnis_geaendert = QtCore.Signal(object)
     """Das Analyseergebnis mit dem angezeigten Faktor (für die Warnung vor dem Generieren)."""
 
-    def __init__(self, konfigurationsdatei: Path, parent: QtWidgets.QWidget | None = None) -> None:
+    def __init__(
+        self,
+        konfigurationsdatei: Path,
+        parent: QtWidgets.QWidget | None = None,
+        werkstoff_faktor: float | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Schnellanalyse: Wie viel Material kann weg?")
         self.setMinimumWidth(780)
@@ -101,9 +106,9 @@ class AnalyseDialog(QtWidgets.QDialog):
         self._faktor.setRange(1.0, 10.0)
         self._faktor.setValue(SICHERHEIT_STANDARD)
         self._faktor.setToolTip(
-            "Das Teil soll die so viel fache Last aushalten: Die Auslastung (Spannung durch "
-            "Festigkeit) mal dem Faktor darf höchstens 1 sein. Mit 2 bleibt noch Platz für die "
-            "doppelte Last. Nicht unter 1."
+            "Das Teil soll die so viel fache Last aushalten: Spannung mal Faktor durch Festigkeit "
+            "darf höchstens 1 sein. Mit 2 bleibt noch Platz für die doppelte Last. Nicht unter 1. "
+            "Der Sicherheitsfaktor des Werkstoffprofils kommt nicht noch einmal dazu."
         )
         self._faktor.valueChanged.connect(self._faktor_geaendert)
         reihe.addWidget(self._faktor)
@@ -112,6 +117,15 @@ class AnalyseDialog(QtWidgets.QDialog):
         reihe.addWidget(self._knopf_rechnen)
         reihe.addStretch(1)
         anordnung.addLayout(reihe)
+        if werkstoff_faktor is not None:
+            hinweis = QtWidgets.QLabel(
+                f"Der Werkstoff hat den Sicherheitsfaktor {werkstoff_faktor:g}; er gilt im Lauf. "
+                "Hier wird er nicht noch einmal aufgeschlagen: Der Faktor oben ersetzt ihn. Bei "
+                f"gleichem Wert ({werkstoff_faktor:g}) gilt dasselbe Kriterium wie im Lauf."
+            )
+            hinweis.setWordWrap(True)
+            hinweis.setStyleSheet("color: #555555;")
+            anordnung.addWidget(hinweis)
 
         self._balken = QtWidgets.QProgressBar()
         self._balken.setRange(0, 0)

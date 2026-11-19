@@ -3,7 +3,8 @@
 ## Größen (die einzige Stelle der Herleitung)
 
 * **Auslastung** a: Spannung durch Festigkeit, höchster Wert über Elemente und Moden; 1 ist
-  die Grenze.
+  die Grenze. Die Auslastung des Programms enthält den Sicherheitsfaktor des Werkstoffprofils;
+  der Ablauf (`analyse/ablauf.py`) liefert F **ohne** ihn, damit der Faktor des Nutzers allein gilt.
 * **F**: Auslastung des vollen Entwurfsraums (Reduktion 0 %).
 * **R(V)**: Auslastung des Ergebnisses eines Laufs **ohne Festigkeitsbedingung** bei dem
   Volumenanteil V = 1 - Reduktion / 100, geteilt durch F. Bei 0 % Reduktion ist R = 1 (der

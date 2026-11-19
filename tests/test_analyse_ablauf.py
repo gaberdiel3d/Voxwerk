@@ -278,3 +278,38 @@ class TestAbbruchReichtBisFaktorEins:
             p.reduktion_prozent for p in gross.stuetzpunkte
         ]
         assert klein.sicherheiten == gross.sicherheiten
+
+
+class TestSicherheitsfaktorDesWerkstoffs:
+    """Die Auslastung im Programm enthält schon den Sicherheitsfaktor des Werkstoffprofils
+    (`versagensindex * profil.sicherheitsfaktor`). Die Schnellanalyse rechnet mit der **rohen**
+    Spannung, damit der Faktor des Nutzers nicht noch einmal obendrauf kommt: Bei Faktor =
+    Profilwert gilt dasselbe Kriterium wie im Lauf (Auslastung <= 1)."""
+
+    def test_der_werkstofffaktor_steht_im_ergebnis(self, datei: Path):
+        k = lies_konfiguration(datei)
+        erg = analysiere(k, sicherheit=2.0, ziel_elemente=200, reduktionen=(30.0, 60.0), plan=KLEIN)
+        assert erg.sicherheit_werkstoff == k.material.sicherheitsfaktor
+
+    def test_f_ist_ohne_den_werkstofffaktor(self, datei: Path):
+        from voxwerk.geometry_in.aufbau import baue_aufgabe
+        from voxwerk.optimize.nachrechnung import auslastung_vollstaendig_gefuellt
+
+        k = lies_konfiguration(datei)
+        erg = analysiere(k, sicherheit=2.0, ziel_elemente=200, reduktionen=(30.0, 60.0), plan=KLEIN)
+        mit = auslastung_vollstaendig_gefuellt(baue_aufgabe(k).aufgabe)
+        assert erg.auslastung_voll == pytest.approx(mit / k.material.sicherheitsfaktor, rel=1e-6)
+
+    def test_ein_anderer_werkstofffaktor_aendert_die_grenze_nicht_doppelt(self, datei: Path):
+        """Mit dem doppelten Werkstofffaktor ist die Auslastung im Programm doppelt so hoch; die
+        rohe Spannung und damit die Haltegrenze zum gleichen Nutzerfaktor bleiben gleich."""
+        from dataclasses import replace
+
+        k = lies_konfiguration(datei)
+        doppelt = replace(
+            k, material=replace(k.material, sicherheitsfaktor=2.0 * k.material.sicherheitsfaktor)
+        )
+        gleich = {"ziel_elemente": 200, "reduktionen": (30.0, 60.0), "plan": KLEIN}
+        a = analysiere(k, sicherheit=2.0, **gleich)
+        b = analysiere(doppelt, sicherheit=2.0, **gleich)
+        assert b.auslastung_voll == pytest.approx(a.auslastung_voll, rel=1e-6)

@@ -298,8 +298,12 @@ def analysiere(args) -> int:
         f"Voxelkante {erg.voxelkante_mm:.2f} mm, {erg.elemente} Elemente):"
     )
     print(
-        f"  Auslastung des vollen Entwurfsraums: {erg.auslastung_voll:.4f} "
-        f"(am Gitter {erg.auslastung_voll_gitter_mm:g} mm)"
+        f"  Sicherheitsfaktor des Werkstoffs: {erg.sicherheit_werkstoff:g} (gilt im Lauf; hier "
+        "ersetzt ihn der Faktor oben, er kommt nicht dazu)"
+    )
+    print(
+        "  Auslastung des vollen Entwurfsraums (ohne den Werkstofffaktor): "
+        f"{erg.auslastung_voll:.4f} (am Gitter {erg.auslastung_voll_gitter_mm:g} mm)"
     )
     for p in erg.stuetzpunkte:
         wert = "Entwurf zerfällt" if p.r is None else f"R = {p.r:.2f}"

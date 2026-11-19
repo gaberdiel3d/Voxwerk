@@ -205,7 +205,7 @@ class TestImFenster:
         geoeffnet: list[Path] = []
 
         class Attrappe:
-            def __init__(self, datei, parent=None):
+            def __init__(self, datei, parent=None, werkstoff_faktor=None):
                 geoeffnet.append(Path(datei))
                 self.ergebnis_geaendert = type(
                     "S", (), {"connect": staticmethod(lambda *a: None)}
@@ -296,3 +296,19 @@ class TestWarnungVorDemGenerieren:
         dialog._rechnen()
         dialog._faktor.setValue(3.0)
         assert gesehen == [2.0, 3.0]
+
+
+class TestHinweisZumWerkstofffaktor:
+    def test_der_dialog_nennt_den_faktor_des_werkstoffs(self, anwendung, tmp_path):
+        from voxwerk.ui.qt.analysedialog import AnalyseDialog
+
+        d = AnalyseDialog(tmp_path / "x.yaml", werkstoff_faktor=2.0)
+        texte = [w.text() for w in d.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel)]
+        assert any("Sicherheitsfaktor 2" in t and "nicht noch einmal" in t for t in texte)
+        d.close()
+
+    def test_ohne_angabe_kein_hinweis(self, dialog):
+        from PySide6 import QtWidgets
+
+        texte = [w.text() for w in dialog.findChildren(QtWidgets.QLabel)]
+        assert not any("Werkstoff hat den Sicherheitsfaktor" in t for t in texte)
