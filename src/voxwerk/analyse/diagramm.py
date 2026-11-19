@@ -21,8 +21,8 @@ FARBE_BAND = "#9db8dc"
 FARBE_MARKE = "#c4492f"
 
 
-def zeichne_diagramm(ergebnis: Analyseergebnis, pfad: str | Path | io.BytesIO) -> None:
-    """Schreibt das Diagramm als PNG.
+def baue_figur(ergebnis: Analyseergebnis):
+    """Baut das Diagramm als matplotlib-Figur.
 
     Raises:
         ValueError: wenn das Ergebnis keine Linie hat (zum Beispiel weil schon der volle
@@ -111,9 +111,26 @@ def zeichne_diagramm(ergebnis: Analyseergebnis, pfad: str | Path | io.BytesIO) -
                 fontsize=8,
                 color="#555555",
             )
-        achse.legend(loc="upper right", fontsize=8, frameon=False)
+        # Unter der Zeichenfläche: Im Diagramm lag die Legende über der Linie.
+        achse.legend(
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.16),
+            ncol=3,
+            fontsize=8,
+            frameon=False,
+        )
     achse.set_title("Schnellanalyse: Wie viel Material kann weg?", fontsize=11)
     bild.tight_layout()
+    return bild
+
+
+def zeichne_diagramm(ergebnis: Analyseergebnis, pfad: str | Path | io.BytesIO) -> None:
+    """Schreibt das Diagramm als PNG.
+
+    Raises:
+        ValueError: wie `baue_figur`.
+    """
+    bild = baue_figur(ergebnis)
     bild.savefig(pfad if hasattr(pfad, "write") else str(pfad), format="png")
 
 

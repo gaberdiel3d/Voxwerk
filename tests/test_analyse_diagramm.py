@@ -73,3 +73,22 @@ class TestDiagramm:
         vorher = "matplotlib.pyplot" in sys.modules
         zeichne_diagramm(ergebnis(potenz(0.7), 0.1), tmp_path / "e.png")
         assert ("matplotlib.pyplot" in sys.modules) == vorher
+
+
+class TestLegende:
+    """Die Legende liegt neben dem Diagramm, nicht über der Linie (Nutzer, 19.11.2026)."""
+
+    @pytest.mark.parametrize("voll", [0.1, 0.02])
+    def test_die_legende_ueberdeckt_die_zeichenflaeche_nicht(self, voll: float):
+        from voxwerk.analyse.diagramm import baue_figur
+
+        bild = baue_figur(ergebnis(potenz(0.7), voll))
+        bild.canvas.draw()
+        achse = bild.axes[0]
+        legende = achse.get_legend()
+        assert legende is not None
+        lb = legende.get_window_extent()
+        ab = achse.get_window_extent()
+        assert lb.y1 <= ab.y0 + 1, "die Legende muss unter der Zeichenfläche stehen"
+        figur = bild.bbox
+        assert lb.x0 >= figur.x0 and lb.x1 <= figur.x1 and lb.y0 >= figur.y0
