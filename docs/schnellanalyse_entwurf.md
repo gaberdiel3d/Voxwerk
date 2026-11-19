@@ -117,6 +117,11 @@ Aufwand nach heutiger Kenntnis: A etwa ein halber Tag, B und C je ein Tag. **Ges
   (32 bis 46), wahr etwa 50 %, also knapp außerhalb der Spanne und auf der sicheren Seite; **Kragarm** 59 %
   (47 bis 61), wahr etwa 59 %. **Laufzeit 66 bis 94 s** bei 29.000 bis 36.000 Elementen (die Schätzung von
   3 bis 9 Minuten war zu hoch).
-* **Noch offen:** Kopfhalter (Sonderfall flach, nicht an einem echten Lauf der Engine geprüft), das
+* **Kopfhalter** (Sicherheitsfaktor 1, 91.770 Elemente bei 3,39 mm, **264 s**): F = 0,4926 am Gitter des
+  Nutzers (1,75 mm), R = 6,52 bei 40 und bei 70 % (gemessen am normalen Gitter 6,65); die Engine meldet
+  **eine schlanke Stelle bestimmt die Festigkeit (weniger Reduktion hilft nicht)**, wie im Entwurf
+  vorgesehen. Die Elementzahl 30.000 bezieht sich auf das Volumen des Teils; das Gitter enthält auch die
+  leeren Zonen des Bauraums (hier 63 %), darum 91.770.
+* **Noch offen:** Das
   Fenster (Knopf, Anzeige, Warnung), der Bericht, ein viertes Teil für die Spanne, und die Entscheidungen
   aus Abschnitt 4 (Sicherheitsfaktor, Drucklage, ein oder zwei Knöpfe).
