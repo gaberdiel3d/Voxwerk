@@ -105,6 +105,11 @@ Schließen-Dialog, zuletzt geöffnet, Druckerprofil speichern.
    Zahl geschätzt (billig, grobes Gitter) oder gerechnet (ein Lauf mit freiem Volumenziel) wird, und wie sie
    im Fenster neben dem Zielwert steht. Zusammenhang: Der Speicherbegrenzer und die Hochrechnung der Laufzeit
    liefern ähnliche Vorabzahlen. Vor dem Bau eine Machbarkeitsstudie, Aufwand nicht gemessen.
+   **Entschieden am 19.11.2026 (Nutzer): ein einziger Knopf, und zwar die Schnellanalyse** (Engine und
+   Kommandozeile gebaut; Entwurf `docs/schnellanalyse_entwurf.md`). Sie beantwortet die Frage mit dem
+   Maßstab Festigkeit (hält bis etwa X % Reduktion, Spanne Y bis Z); eine zweite Anzeige nur nach der
+   Steifigkeit gibt es nicht, weil sie ohne Grenze für die Weichheit keinen Endpunkt hat. Offen: das
+   Fenster (Knopf, Anzeige, Warnung vor dem Lauf), Sicherheitsfaktor, Drucklage, ein viertes Teil.
 - Nachtrag 09.11.2026: Glättung in der Optimierungsbibliothek und Spannungsansicht am Tetraedernetz erledigt (siehe Arbeitsstand).
 - Nachtrag 10.11.2026: Punkte nach v1 stehen jetzt in docs/v2.md; Verworfenes in docs/verworfen_und_nicht_gebaut.md.
 

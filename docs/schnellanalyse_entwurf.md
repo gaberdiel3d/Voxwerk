@@ -92,7 +92,7 @@ weder die Festigkeitsprüfung am Ergebnis noch den Netznachweis. Der Bericht nen
 3. **Sicherheitsfaktor und Voreinstellung** (der Nutzer entscheidet; keine stille Voreinstellung).
 4. **Einfluss der Drucklage** (Orientierung ändert Festigkeit je Richtung): je Lage rechnen oder nur die
    gewählte?
-5. **Verhältnis zum Knopf „kleinste Masse"** (`roadmap_v1.md` 7.6): Ein Knopf mit zwei Anzeigen oder zwei Knöpfe.
+5. **Verhältnis zum Knopf „kleinste Masse"** (`roadmap_v1.md` 7.6): **Entschieden am 19.11.2026: ein einziger Knopf, die Schnellanalyse ersetzt den vorgemerkten Knopf.**
 6. **Ort des Codes:** neues Paket `src/voxwerk/analyse/` (Engine, qt-frei), Fenster nur Anzeige.
 
 ## 5. Schritte (je Schritt Tests zuerst, Commit, Messung)
