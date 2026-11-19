@@ -1,0 +1,210 @@
+"""Haltegrenze aus der Kurve R(V): die reine Rechnung der Schnellanalyse.
+
+## Größen (die einzige Stelle der Herleitung)
+
+* **Auslastung** a: Spannung durch Festigkeit, höchster Wert über Elemente und Moden; 1 ist
+  die Grenze.
+* **F**: Auslastung des vollen Entwurfsraums (Reduktion 0 %).
+* **R(V)**: Auslastung des Ergebnisses eines Laufs **ohne Festigkeitsbedingung** bei dem
+  Volumenanteil V = 1 - Reduktion / 100, geteilt durch F. Bei 0 % Reduktion ist R = 1 (der
+  volle Raum selbst). Gemessen (18./19.11.2026): R steigt mit der Reduktion, hängt am Teil
+  und ist über die Voxelkante deutlich stabiler als die Auslastung selbst.
+* Das Teil hält bei der Reduktion, solange `R(V) * F * Sicherheit <= 1`.
+
+## Kurve
+
+Durch die gültigen Stützpunkte (ln V, ln R): zwei Punkte eine Gerade, drei und mehr eine
+quadratische Anpassung (Methode der kleinsten Quadrate). Unterhalb des ersten Stützpunkts gilt eine
+Gerade vom Anker (V = 1, R = 1) zum angepassten Wert am ersten Punkt. **Oberhalb des letzten
+gültigen Stützpunkts wird nicht fortgeschrieben**: Wird die Grenze bis dahin nicht erreicht,
+ist das Ergebnis "mindestens bis dort". Die Kurve wird auf einem Raster von 0,05 Prozentpunkten ausgewertet
+und monoton gemacht (laufendes Maximum), die Grenze ist die erste Überschreitung.
+
+## Spanne
+
+Gemessen im Spike (19.11.2026, drei Teile, elf Fälle): Die so berechnete Haltegrenze lag zwischen
+12 Prozentpunkten unter und 2 Prozentpunkten über der Referenz, in 9 von 11 Fällen zu optimistisch.
+`SPANNE_UNTEN_PP` und `SPANNE_OBEN_PP` sind **vorläufige Programmkonstanten [A]**, bis weitere Teile
+gemessen sind (Konzept und Bericht nennen sie).
+
+## Sonderfälle
+
+* `voll_zu_hoch`: `F * Sicherheit >= 1`, das Teil hält auch ohne Reduktion nicht.
+* `flach`: R hängt über die Stützpunkte kaum ab (größter durch kleinsten Wert unter
+  `FLACH_SCHWELLE`) und liegt über der Grenze: eine schlanke Stelle bestimmt die Festigkeit
+  (Kopfhalter, R = 6,65 bei allen Reduktionen).
+* `zerfall`: Ein Stützpunkt mit zerfallenem Entwurf (`r = None`) liegt über dem letzten gültigen,
+  und die Grenze wird davor nicht erreicht: Die Machbarkeit endet am letzten gültigen Punkt.
+* `mindestens`: Die Grenze wird im untersuchten Bereich nicht erreicht.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+SPANNE_UNTEN_PP: float = 12.0
+"""Prozentpunkte unter der Vorhersage (größte gemessene Überschätzung, vorläufig [A])."""
+
+SPANNE_OBEN_PP: float = 2.0
+"""Prozentpunkte über der Vorhersage (größte gemessene Unterschätzung, vorläufig [A])."""
+
+FLACH_SCHWELLE: float = 1.15
+"""Größter durch kleinsten R-Wert, unter dem die Kurve als flach gilt [A]."""
+
+RASTER_PP: float = 0.05
+"""Schrittweite der Auswertung in Prozentpunkten der Reduktion."""
+
+REDUKTION_MAX_SPANNE: float = 99.0
+"""Obere Grenze der Spanne (keine 100 % Reduktion)."""
+
+
+@dataclass(frozen=True)
+class Stuetzpunkt:
+    """Ein Kurzlauf: Reduktion in Prozent und R, oder `None`, wenn der Entwurf zerfallen ist."""
+
+    reduktion_prozent: float
+    r: float | None
+
+
+@dataclass(frozen=True)
+class Haltegrenze:
+    """Das Ergebnis der Schnellanalyse.
+
+    Attributes:
+        urteil: `grenze`, `mindestens`, `zerfall`, `flach` oder `voll_zu_hoch` (siehe Modulkopf).
+        reduktion_prozent: Die geschätzte Haltegrenze, bei `mindestens` und `zerfall` die höchste
+            untersuchte gültige Reduktion, sonst `None`.
+        spanne_prozent: (unten, oben) nur bei `grenze`, sonst `None`.
+        text: Der Satz für Konsole und Bericht.
+    """
+
+    urteil: str
+    reduktion_prozent: float | None
+    spanne_prozent: tuple[float, float] | None
+    text: str
+
+
+def _pruefe(punkte: list[Stuetzpunkt], auslastung_voll: float, sicherheit: float) -> None:
+    if not math.isfinite(sicherheit) or sicherheit < 1.0:
+        raise ValueError(
+            f"Der Sicherheitsfaktor muss mindestens 1 sein, angegeben ist {sicherheit}."
+        )
+    if not math.isfinite(auslastung_voll) or auslastung_voll <= 0.0:
+        raise ValueError(
+            "Die Auslastung des vollen Entwurfsraums muss positiv und endlich sein, "
+            f"angegeben ist {auslastung_voll}."
+        )
+    gesehen: set[float] = set()
+    for p in punkte:
+        r = p.reduktion_prozent
+        if not math.isfinite(r) or not 0.0 < r < 100.0:
+            raise ValueError(
+                f"Die Reduktion eines Stützpunkts muss zwischen 0 und 100 Prozent liegen "
+                f"(ausschließlich), angegeben ist {r}."
+            )
+        if r in gesehen:
+            raise ValueError(f"Die Reduktion {r} Prozent kommt doppelt vor.")
+        gesehen.add(r)
+        if p.r is not None and (not math.isfinite(p.r) or p.r <= 0.0):
+            raise ValueError(
+                f"R muss positiv und endlich sein (Reduktion {r} Prozent), angegeben ist {p.r}."
+            )
+
+
+def bestimme_haltegrenze(
+    punkte: list[Stuetzpunkt], auslastung_voll: float, *, sicherheit: float
+) -> Haltegrenze:
+    """Die Reduktion, bei der die Auslastung die Grenze 1 durch `sicherheit` erreicht.
+
+    Args:
+        punkte: Die Kurzläufe; ein Punkt mit `r = None` heißt: Der Entwurf ist zerfallen.
+        auslastung_voll: F, die Auslastung des vollen Entwurfsraums.
+        sicherheit: Sicherheitsfaktor des Nutzers (mindestens 1); **kein Standardwert**.
+
+    Raises:
+        ValueError: bei weniger als zwei gültigen Punkten, doppelten oder unsinnigen Reduktionen,
+            nicht positivem R oder F oder einem Sicherheitsfaktor unter 1.
+    """
+    liste = list(punkte)
+    _pruefe(liste, auslastung_voll, sicherheit)
+    gueltig = sorted((p for p in liste if p.r is not None), key=lambda p: p.reduktion_prozent)
+    if len(gueltig) < 2:
+        raise ValueError(
+            "Für die Kurve werden mindestens zwei gültige Stützpunkte gebraucht; es gibt "
+            f"{len(gueltig)} (zerfallene Entwürfe zählen nicht)."
+        )
+    grenze = 1.0 / sicherheit
+    if auslastung_voll >= grenze:
+        return Haltegrenze(
+            "voll_zu_hoch",
+            None,
+            None,
+            f"Das Teil hält auch ohne Reduktion nicht: Die Auslastung des vollen Entwurfsraums "
+            f"({auslastung_voll:.3f}) liegt über der Grenze {grenze:.3f}.",
+        )
+
+    rs = np.array([p.r for p in gueltig], dtype=np.float64)
+    reduktionen = np.array([p.reduktion_prozent for p in gueltig], dtype=np.float64)
+    letzte = float(reduktionen[-1])
+    erste = float(reduktionen[0])
+    zerfallen_darueber = any(p.r is None and p.reduktion_prozent > letzte for p in liste)
+
+    if float(rs.max() / rs.min()) < FLACH_SCHWELLE:
+        r_mittel = float(np.median(rs))
+        if r_mittel * auslastung_voll * sicherheit > 1.0:
+            return Haltegrenze(
+                "flach",
+                None,
+                None,
+                f"Schätzung: Eine schlanke Stelle bestimmt die Festigkeit. Die "
+                f"Auslastung des Ergebnisses ist schon bei {erste:.0f} % Reduktion "
+                f"{r_mittel:.1f}-mal so hoch wie im vollen Entwurfsraum und bleibt es bei allen "
+                f"untersuchten "
+                f"Reduktionen; weniger Reduktion hilft nicht. Das Teil braucht an dieser Stelle "
+                f"mehr Material oder eine andere Geometrie.",
+            )
+
+    x = np.log(1.0 - reduktionen / 100.0)
+    y = np.log(rs)
+    koef = np.polyfit(x, y, 1 if len(gueltig) == 2 else 2)
+
+    raster = np.arange(0.0, letzte + RASTER_PP / 2.0, RASTER_PP)
+    xg = np.log(1.0 - raster / 100.0)
+    yg = np.polyval(koef, xg)
+    unten = raster <= erste
+    x_erste = float(np.log(1.0 - erste / 100.0))
+    y_erste = float(np.polyval(koef, x_erste))
+    yg[unten] = y_erste * (xg[unten] / x_erste)  # Gerade vom Anker (0, 0) zum ersten Punkt
+    r_kurve = np.maximum.accumulate(np.exp(yg))
+
+    ueber = np.flatnonzero(r_kurve * auslastung_voll * sicherheit >= 1.0)
+    if ueber.size == 0:
+        if zerfallen_darueber:
+            return Haltegrenze(
+                "zerfall",
+                letzte,
+                None,
+                f"Schätzung: Bis etwa {letzte:.0f} % Reduktion hält das Teil mindestens; darüber "
+                f"zerfällt der Entwurf in lose Teile. Dort endet die Machbarkeit.",
+            )
+        return Haltegrenze(
+            "mindestens",
+            letzte,
+            None,
+            f"Schätzung: Bis {letzte:.0f} % Reduktion (höchste untersuchte) hält das Teil "
+            f"mindestens; darüber ist nichts untersucht.",
+        )
+    vorhersage = float(raster[ueber[0]])
+    unten_pp = max(0.0, vorhersage - SPANNE_UNTEN_PP)
+    oben_pp = min(REDUKTION_MAX_SPANNE, vorhersage + SPANNE_OBEN_PP)
+    return Haltegrenze(
+        "grenze",
+        vorhersage,
+        (unten_pp, oben_pp),
+        f"Schätzung: Das Teil hält bis etwa {vorhersage:.0f} % Gewichtsreduktion (Spanne "
+        f"{unten_pp:.0f} bis {oben_pp:.0f} %). Grundlage sind Kurzläufe auf grobem Gitter ohne "
+        f"Festigkeitsbedingung; die Festigkeitskennwerte sind angesetzt.",
+    )
