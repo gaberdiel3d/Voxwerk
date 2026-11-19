@@ -49,9 +49,10 @@ Auslastung (1,0) und ein Sicherheitsfaktor des Nutzers.
    letzte nur, wenn die zweite noch hält). Je Lauf R = Auslastung des Ergebnisses / F.
 4. **Kurve R(V)** durch die Stützpunkte (logarithmisch aufgetragen, glatt, monoton); gesucht ist das V\*
    mit R(V\*) · F = Grenze / Sicherheitsfaktor.
-5. **Ausgabe:** „Bis etwa X % Reduktion hält das Teil (Spanne Y bis Z %)". Die Spanne kommt aus der
-   gemessenen Streuung über die Voxelkante: **±15 % auf R**, bei Teilen mit dünnen Strukturen bis zum
-   Doppelten (Kragarm 85 %). Das ist **Annahme**, bis die Validierung (Abschnitt 4) vorliegt.
+5. **Ausgabe:** „Bis etwa X % Reduktion hält das Teil (Spanne Y bis Z %)". Die Spanne kommt aus dem
+   Spike (Abschnitt 4): Die Vorhersage lag in 9 von 11 Fällen **zu optimistisch**; die Haltegrenze lag
+   zwischen **12 Prozentpunkten unter** und **2 Prozentpunkten über** der Vorhersage. Vorläufig: Spanne
+   = Vorhersage − 12 bis + 2 Prozentpunkte, bis weitere Teile gemessen sind.
 
 **Sonderfälle, die die Analyse melden muss:**
 * **R hängt kaum von V ab** (Kopfhalter: einzelne Druckstrebe): „Die Festigkeit wird von einer schlanken
@@ -73,12 +74,17 @@ weder die Festigkeitsprüfung am Ergebnis noch den Netznachweis. Der Bericht nen
 
 ## 4. Offen, vor dem Bau zu klären
 
-1. **Genügen kurze Läufe?** Die Messung oben nutzt 150 Iterationen. Ob 60 bis 80 Iterationen mit gekürzter
-   Fortführung dasselbe R liefern, ist **nicht gemessen** und entscheidet die Laufzeit (Schätzung für 15.000
-   bis 40.000 Elemente: 1 bis 3 Minuten je Kurzlauf, also 3 bis 9 Minuten, **nicht gemessen**).
-2. **Validierung:** Vorhersage gegen gemessene Haltegrenze an Winkel, x_achse, Kragarm (Last so, dass die
-   Grenze bei 60 bis 85 % liegt) und Kopfhalter. Abnahmekriterium: Vorhersage innerhalb der angegebenen
-   Spanne.
+1. **Genügen kurze Läufe? Ja (gemessen, 19.11.2026).** 60 Iterationen mit verkürzter Fortführung (p alle 4,
+   beta alle 9) liefern R auf grobem Gitter (8.000 bis 20.000 Elemente) auf 0 bis 4 % genau gegen 150
+   Iterationen, im schlechtesten Fall +11 % (Kragarm bei 85 %). **30 bis 50 s je Kurzlauf**, drei Läufe je Teil
+   also rund 2,5 Minuten.
+2. **Validierung (Spike `spikes/schnellanalyse/`, 19.11.2026):** Kurzläufe bei 40, 70 und 85 % auf grobem
+   Gitter, R(V) durch die drei Punkte (logarithmisch, quadratisch), Vorhersage gegen Referenzläufe am
+   normalen Gitter (150 Iterationen). **R bei 60 und 75 %:** mittlere Abweichung 10 %, größte 21 %
+   (x_achse). **Haltegrenze in Prozentpunkten Reduktion** (11 Fälle an drei Teilen): mittlerer Betrag 5,4,
+   größte Abweichung 12,5 (x_achse bei kleiner Reduktion); Winkel −2 bis −1,5, Kragarm +0,6 bis +4,2,
+   x_achse +5 bis +12,5. **Offen:** Kopfhalter (R konstant, keine Kurve) und ein viertes Teil; Abnahme:
+   Haltegrenze innerhalb der angegebenen Spanne.
 3. **Sicherheitsfaktor und Voreinstellung** (der Nutzer entscheidet; keine stille Voreinstellung).
 4. **Einfluss der Drucklage** (Orientierung ändert Festigkeit je Richtung): je Lage rechnen oder nur die
    gewählte?
