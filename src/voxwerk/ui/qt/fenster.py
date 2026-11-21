@@ -320,6 +320,9 @@ def _mit_beschriftung(zeichnen):
     def umhuellt(self, *argumente, **schluessel):
         ergebnis = zeichnen(self, *argumente, **schluessel)
         self._zeichne_beschriftung()
+        if getattr(self, "_messen_haken", None) is not None and self._messen_haken.isChecked():
+            self._messpunkte, self._merkmale = [], []
+            self._zeichne_messung()
         return ergebnis
 
     return umhuellt
@@ -960,10 +963,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         kopf.addWidget(self._beschriftung_haken)
         self._messen_haken = QtWidgets.QCheckBox("Messen")
         self._messen_haken.setToolTip(
-            "Zwei Punkte auf dem Bauteil anklicken: der Abstand in mm erscheint im Bild. "
-            "Nicht gleichzeitig mit dem Markieren von Lagern und Kräften."
+            "Im Bauteil messen. 'Merkmal': Fläche, Kante oder Bohrung anklicken (Fläche, Länge, "
+            "Durchmesser); ein zweites Merkmal anklicken ergibt den Abstand. 'Abstand': zwei "
+            "Punkte anklicken. Nicht gleichzeitig mit dem Markieren von Lagern und Kräften."
         )
+        self._messen_art = QtWidgets.QComboBox()
+        self._messen_art.addItems(["Merkmal", "Abstand"])
+        self._messen_art.setVisible(False)
+        self._messen_art.currentTextChanged.connect(lambda _t: self._messung_zuruecksetzen())
         self._messen_haken.toggled.connect(self._messen_umschalten)
+        kopf.addWidget(self._messen_art)
         kopf.addWidget(self._messen_haken)
         anordnung.addLayout(kopf)
 
@@ -1061,6 +1070,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         vorher = self._markierung
         neu = AUS if art == self._markierung else art
         self._markierung = neu
+        if neu != AUS and getattr(self, "_messen_haken", None) is not None:
+            if self._messen_haken.isChecked():
+                self._messen_haken.setChecked(False)  # Markieren und Messen schließen sich aus
         self._symmetrie_gemerkt = []
         if vorher in SAMMELNDE_ARTEN and self._sammlung:
             # Der Knopf noch einmal oder ein anderer Modus: Das Gesammelte wird angelegt.
@@ -3009,12 +3021,150 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.ansicht.render()
 
     def _messen_umschalten(self, an: bool) -> None:
-        """Das Messwerkzeug der Ansicht ein- und ausschalten."""
+        """Das Messen ein- und ausschalten; es schließt das Markieren aus und umgekehrt."""
+        self._messen_art.setVisible(an)
+        self._messung_zuruecksetzen()
         if an:
-            self.ansicht.add_measurement_widget(callback=None)
-        else:
-            self.ansicht.clear_measure_widgets()
+            if self._markierung != AUS:
+                self._setze_markierung(self._markierung)  # noch einmal drücken schaltet ab
+            self.statusBar().showMessage(
+                "Messen: ein Merkmal anklicken (Fläche, Kante, Bohrung), für den Abstand ein "
+                "zweites. Rechts oben die Art wechseln.",
+                10000,
+            )
+
+    def _messung_zuruecksetzen(self) -> None:
+        """Alle gemerkten Messpunkte und Merkmale vergessen und die Anzeige leeren."""
+        self._messpunkte: list = []
+        self._merkmale: list = []
+        self._zeichne_messung()
+
+    def _entferne_messung(self) -> None:
+        for name in [n for n in list(self.ansicht.renderer.actors) if n.startswith("messung_")]:
+            self.ansicht.remove_actor(name, reset_camera=False, render=False)
+
+    def _linien_zeichnen(self, segmente, name: str, farbe: str) -> None:
+        import pyvista as pv
+
+        seg = np.asarray(segmente, dtype=np.float64).reshape(-1, 3)
+        anzahl = len(seg) // 2
+        zellen = np.column_stack(
+            [np.full(anzahl, 2), np.arange(0, 2 * anzahl, 2), np.arange(1, 2 * anzahl, 2)]
+        ).ravel()
+        self.ansicht.add_mesh(
+            pv.PolyData(seg, lines=zellen), color=farbe, line_width=4, name=name, pickable=False
+        )
+
+    def _zeichne_messung(self) -> None:
+        """Zeigt die laufende Messung: Hervorhebung, Linien und Schrift in fester Größe.
+
+        Die Schrift ist ein Bildschirmtext (`add_point_labels`) und bleibt beim Zoomen gleich
+        groß; sie ist weiß auf dunklem Kasten, damit sie auf dem dunklen Grund lesbar ist
+        (Nutzer, 21.11.2026).
+        """
+        import pyvista as pv
+
+        from voxwerk.ui.messen import messe_abstand, messe_zwischen
+
+        self._entferne_messung()
+        merkmale = getattr(self, "_merkmale", [])
+        punkte_gemerkt = getattr(self, "_messpunkte", [])
+        gemessen: list[tuple[str, np.ndarray]] = []
+        gelb, hell = "#ffd23f", "#38d9ff"
+
+        for nummer, m in enumerate(merkmale):
+            if m.dreiecke:
+                punkte, dreiecke = self._gedrehtes_netz()
+                teil = np.asarray(m.dreiecke, dtype=np.int64)
+                flaechen = np.column_stack([np.full(len(teil), 3), dreiecke[teil]]).ravel()
+                self.ansicht.add_mesh(
+                    pv.PolyData(punkte, faces=flaechen),
+                    color=hell,
+                    opacity=0.7,
+                    name=f"messung_flaeche_{nummer}",
+                    pickable=False,
+                )
+            if m.segmente is not None:
+                self._linien_zeichnen(m.segmente, f"messung_kante_{nummer}", gelb)
+            gemessen.append((m.text, m.ort))
+        if len(merkmale) == 2:
+            paar = messe_zwischen(merkmale[0], merkmale[1])
+            if paar.segmente is not None:
+                self._linien_zeichnen(paar.segmente, "messung_paar", "#ff7a59")
+            gemessen = [(paar.text, paar.ort), *gemessen]
+        elif punkte_gemerkt:
+            self.ansicht.add_mesh(
+                pv.PolyData(np.asarray(punkte_gemerkt)),
+                color=gelb,
+                point_size=10,
+                render_points_as_spheres=True,
+                name="messung_punkte",
+                pickable=False,
+            )
+            if len(punkte_gemerkt) == 2:
+                m = messe_abstand(punkte_gemerkt[0], punkte_gemerkt[1])
+                self._linien_zeichnen(m.segmente, "messung_abstand", "#ff7a59")
+                gemessen = [(m.text, m.ort)]
+        for nummer, (text, ort) in enumerate(gemessen):
+            self.ansicht.add_point_labels(
+                np.asarray([ort], dtype=np.float64),
+                [text],
+                name=f"messung_text_{nummer}",
+                font_size=14,
+                text_color="#ffffff",
+                shape_color="#101114",
+                shape_opacity=0.85,
+                show_points=False,
+                always_visible=True,
+                pickable=False,
+                reset_camera=False,
+            )
         self.ansicht.render()
+
+    def _messe_klick(self) -> None:
+        """Ein Klick im Messmodus: ein Punkt oder ein Merkmal, je nach Art."""
+        from voxwerk.ui.messen import baue_kanten, messe_merkmal
+
+        if self._messen_art.currentText() == "Abstand":
+            treffer = self._picke(("bauteil", "ergebnis"))
+            if treffer is None:
+                self.statusBar().showMessage("Daneben: das Bauteil wurde nicht getroffen.", 4000)
+                return
+            if len(self._messpunkte) >= 2:
+                self._messpunkte = []
+            self._messpunkte.append(np.asarray(treffer[0], dtype=np.float64))
+            self._zeichne_messung()
+            return
+        if "bauteil" not in self.ansicht.actors or self._system is None:
+            self.statusBar().showMessage(
+                "Merkmale lassen sich am Bauteil messen (Entwurfsraum, Original); hier gilt nur "
+                "'Abstand'.",
+                6000,
+            )
+            return
+        treffer = self._picke()
+        if treffer is None:
+            self.statusBar().showMessage("Daneben: das Bauteil wurde nicht getroffen.", 4000)
+            return
+        ort = np.asarray(treffer[0], dtype=np.float64)
+        punkte, dreiecke, zelle = self._flaeche_unter_klick(ort)
+        wissen = self._flaechenwissen(punkte, dreiecke)
+        kennung = (id(punkte), len(dreiecke))
+        if getattr(self, "_kanten_fuer", None) != kennung:
+            self._kanten = baue_kanten(dreiecke, wissen.marken)
+            self._kanten_fuer = kennung
+        diagonale = float(np.linalg.norm(punkte.max(axis=0) - punkte.min(axis=0)))
+        try:
+            messung = messe_merkmal(
+                punkte, dreiecke, zelle, ort, wissen, 0.012 * diagonale, self._kanten
+            )
+        except ValueError as fehler:
+            self.statusBar().showMessage(f"Nicht messbar: {fehler}", 6000)
+            return
+        if len(self._merkmale) >= 2:
+            self._merkmale = []
+        self._merkmale.append(messung)
+        self._zeichne_messung()
 
     def _kamera_home(self) -> None:
         """Das ganze Bauteil in die Bildmitte, so groß wie es passt; die Blickrichtung bleibt."""
@@ -3132,6 +3282,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gerechnet.
         """
         art = self._markierung
+        if art == AUS and self._messen_haken.isChecked():
+            self._messe_klick()
+            return
         if art == AUS:
             self._klick_bearbeitet()
             return
@@ -3741,7 +3894,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._netz_fuer = quelle
         return self._gedreht
 
-    def _picke(self):
+    def _picke(self, aktoren: tuple[str, ...] = ("bauteil",)):
         """Die getroffene Stelle, ihre Normale und die Zellennummer.
 
         Die Zellennummer gilt nur im Datensatz, den der Picker getroffen
@@ -3763,7 +3916,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         #
         # Nebenbei wird die Zellennummer dadurch verlässlich: Sie zählt
         # jetzt im Bauteilnetz, nicht in irgendeinem Datensatz.
-        bauteil = self.ansicht.actors.get("bauteil")
+        bauteil = next((self.ansicht.actors[n] for n in aktoren if n in self.ansicht.actors), None)
         if bauteil is None:
             return None
         picker.InitializePickList()
