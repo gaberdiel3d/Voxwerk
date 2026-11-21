@@ -128,7 +128,7 @@ Der Nutzer hat die Reihenfolge bis zum Ende von v1 festgelegt:
    README, CONTRIBUTING, Profil-Quellen, Validierungsdokument, Markenprüfung.
 4. **Aufräumen und Auslieferung** (Abschnitt 6).
 5. **Kleine Reste** aus Stufe 3 (Modusfrage beim neuen Projekt, Wortwahl „gedruckt“, englische Combo-Einträge, Mindestgröße nur in XY
-   im isotropen Modus, Messwerkzeug und Offset-Feld, Zweig `versuch/tetraeder` löschen).
+   im isotropen Modus, Messwerkzeug und Offset-Feld, Zweig `versuch/tetraeder` löschen). **Erledigt 22.11.2026:** Modusfrage beim neuen Projekt, Wortwahl, Auswahllisten in der Sprache, Messwerkzeug, Offset (stand schon), Zweig (14.11.); „Mindestgröße nur in XY“ war veraltet (im isotropen Modus gilt R_z = R_xy, und die Filter sind dort für den Nutzer unsichtbar).
 6. **GUI-Überarbeitung** (Nutzer, 16.11.2026: zum Ende von v1; zuvor „nach v1“): moderneres Erscheinungsbild, siehe `docs/v2.md` Punkt 6 und
    Abschnitt 7 Punkt 5 oben.
 7. **Bedienung verbessern** (Nutzer, 16.11.2026): die Steuerung im Programm und die Auswahl mehrerer Stellen für Kräfte, Torsion und die

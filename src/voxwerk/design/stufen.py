@@ -137,14 +137,10 @@ def radius_aus_mindestdurchmesser(min_durchmesser_xy_mm: float) -> float:
 def r_xy_der_aufgabe(drucker: DruckerVorgaben, h_mm: float) -> float:
     """R_xy aus dem **wirksamen** Mindestdurchmesser (groesser von d_druck und 3 h).
 
-    Im isotropen Modus gibt es keinen Filter und damit keinen Radius: 0 (Nutzer, 22.11.2026).
-
     Die eine Stelle, an der der Filterradius einer Aufgabe entsteht; Lauf,
     Kette und Pruefansicht rufen sie auf. Bei Haken Mindestdicke aus gilt 3 h
     (Regel in `wirksamer_mindestdurchmesser`).
     """
-    if drucker.isotrop:
-        return 0.0
     return radius_aus_mindestdurchmesser(
         wirksamer_mindestdurchmesser(drucker.geforderter_mindestdurchmesser_mm, h_mm).wert
     )
@@ -155,13 +151,13 @@ def filterradien(drucker: DruckerVorgaben, h_mm: float) -> tuple[float, float]:
 
     FDM: R_xy aus dem Mindestdurchmesser, R_z = `R_Z_FAKTOR` Voxelkanten (die Schichten sind
     bei Voxelkante und Schicht nicht fein aufgelöst, in z reicht ein kurzer Radius). Isotroper
-    Modus: **kein Filter**, also (0, 0). Das ist die Entscheidung des Nutzers vom 22.11.2026
-    (kein Druckverfahren, keine Mindestgrößen, keine Filter); vom 15.11. bis dahin galt ein
-    Dichtefilter mit R_z = R_xy.
+    Modus: **R_z = R_xy**, der Radius folgt allein aus der Voxelkante (Rechenuntergrenze 3
+    Voxelkanten). Dort ist der Filter **keine Fertigungsregel, sondern Numerik**: Ohne ihn
+    zerfällt das Ergebnis in Schachbrettmuster und Voxelsäulen (gemessen am 22.11.2026 an
+    `isotrop_kragarm`: 36 lose Teile am Netz). Er hat dort keine Einstellung und keine Anzeige.
     """
-    if drucker.isotrop:
-        return 0.0, 0.0
-    return r_xy_der_aufgabe(drucker, h_mm), R_Z_FAKTOR * h_mm
+    r_xy = r_xy_der_aufgabe(drucker, h_mm)
+    return (r_xy, r_xy) if drucker.isotrop else (r_xy, R_Z_FAKTOR * h_mm)
 
 
 class Dichtefilter(Entwurfsstufe):

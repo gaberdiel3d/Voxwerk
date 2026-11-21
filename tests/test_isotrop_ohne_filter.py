@@ -1,8 +1,8 @@
-"""Der isotrope Modus hat keine Filter und keine Mindestgrößen (Nutzer, 22.11.2026).
+"""Der isotrope Modus hat keine Fertigungsfilter und keine Mindestgrößen (Nutzer, 22.11.2026).
 
-Der Nutzer hat es so festgelegt: Im isotropen Modus (kein Druckverfahren) gibt es weder
-Fertigungsfilter noch Mindestmaße, auch keinen Dichtefilter. Die Entwurfskette besteht dort nur aus
-Symmetrie, Projektion und Zonenmaske; Konsole, Bericht und Prüfansicht nennen keinen Filterradius.
+Was man dort sieht und einstellt, ist weg: Überhang- und Brückenfilter, Mindestdicke, b1n und der
+Filterradius in Konsole, Bericht und Prüfansicht. Der **Dichtefilter bleibt als Numerik** in der
+Kette; ohne ihn zerfiel das Ergebnis in Schachbrettmuster (`isotrop_kragarm`: 36 lose Teile).
 Der FDM-Modus bleibt, wie er ist.
 """
 
@@ -31,23 +31,20 @@ def _arten(kette) -> list[type]:
 
 
 class TestDieKette:
-    def test_isotrop_hat_keinen_dichtefilter_und_keinen_ueberhangfilter(self) -> None:
+    def test_isotrop_hat_den_dichtefilter_aber_keinen_ueberhangfilter(self) -> None:
         arten = _arten(baue_entwurfskette(isotrope_aufgabe()))
-        assert Dichtefilter not in arten
+        assert Dichtefilter in arten
         assert Ueberhangfilter not in arten
 
-    def test_isotrop_besteht_aus_projektion_und_zonenmaske(self) -> None:
-        assert _arten(baue_entwurfskette(isotrope_aufgabe())) == [HeavisideProjektion, Zonenmaske]
+    def test_isotrop_besteht_aus_filter_projektion_und_zonenmaske(self) -> None:
+        assert _arten(baue_entwurfskette(isotrope_aufgabe())) == [
+            Dichtefilter,
+            HeavisideProjektion,
+            Zonenmaske,
+        ]
 
     def test_fdm_behaelt_den_dichtefilter(self) -> None:
         assert Dichtefilter in _arten(baue_entwurfskette(fdm_aufgabe()))
-
-    def test_ohne_filter_gilt_die_ausgabe_gleich_dem_projizierten_eingang(self) -> None:
-        a = isotrope_aufgabe()
-        kette = baue_entwurfskette(a)
-        x = np.full(a.zonen.n_aktiv, 0.5)
-        rho = kette.forward(x)
-        assert np.allclose(rho[a.zonen.aktiv], 0.5)  # eta 0,5 bleibt bei 0,5
 
 
 class TestDerGradient:
@@ -75,10 +72,11 @@ class TestDerGradient:
 
 
 class TestDieRadien:
-    def test_isotrop_hat_keinen_filterradius(self) -> None:
+    def test_isotrop_hat_in_allen_achsen_denselben_radius_aus_der_voxelkante(self) -> None:
         a = isotrope_aufgabe()
-        assert filterradien(a.drucker, a.gitter.h_mm) == (0.0, 0.0)
-        assert r_xy_der_aufgabe(a.drucker, a.gitter.h_mm) == 0.0
+        r_xy, r_z = filterradien(a.drucker, a.gitter.h_mm)
+        assert r_xy == pytest.approx(r_z)
+        assert r_xy == pytest.approx(3.0 * a.gitter.h_mm / 0.59, rel=0.05)
 
     def test_fdm_behaelt_seinen_radius(self) -> None:
         a = fdm_aufgabe()

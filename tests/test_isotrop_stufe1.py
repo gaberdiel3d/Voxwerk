@@ -267,15 +267,13 @@ class TestIsotropeKonfiguration:
 
 
 class TestFilterradien:
-    def test_isotrop_hat_keinen_filter_und_keinen_radius(self, ordner: Path) -> None:
-        """Nutzer, 22.11.2026: Im isotropen Modus gibt es keine Filter und keine Mindestgrößen.
-
-        Vom 15.11. bis dahin galt ein Dichtefilter mit R_z = R_xy; er ist entfallen.
-        """
+    def test_isotrop_hat_in_z_denselben_radius(self, ordner: Path) -> None:
         from voxwerk.design.stufen import filterradien
 
         d = lies_konfiguration(schreibe(ordner, isotrop_daten())).drucker
-        assert filterradien(d, 1.0) == (0.0, 0.0)
+        r_xy, r_z = filterradien(d, 1.0)
+        assert r_xy == pytest.approx(r_z)
+        assert r_xy == pytest.approx(3.0 * 1.0 / 0.59, rel=0.05)  # 3 Voxelkanten / 0,59
 
     def test_fdm_behaelt_den_kurzen_radius_in_z(self, ordner: Path) -> None:
         from voxwerk.design.stufen import R_Z_FAKTOR, filterradien
@@ -361,7 +359,7 @@ class TestIsotroperAufbau:
         for wort in ("support", "überhang", "brücke", "bettfläche", "schichthöhe"):
             assert wort not in text, wort
 
-    def test_die_kette_hat_weder_ueberhangfilter_noch_dichtefilter(self, ordner: Path) -> None:
+    def test_die_kette_hat_keinen_ueberhangfilter(self, ordner: Path) -> None:
         from voxwerk.optimize.lauf import baue_entwurfskette
 
         namen = [
@@ -369,7 +367,7 @@ class TestIsotroperAufbau:
             for s in baue_entwurfskette(_baue(ordner, 0.0, "isotrop").aufgabe).stufen
         ]
         assert "Ueberhangfilter" not in namen
-        assert "Dichtefilter" not in namen  # kein Filter im isotropen Modus (22.11.2026)
+        assert "Dichtefilter" in namen  # Numerik, nicht Fertigungsregel (22.11.2026)
 
     def test_die_kette_im_fdm_modus_hat_ihn_weiter(self, ordner: Path) -> None:
         from voxwerk.optimize.lauf import baue_entwurfskette
@@ -395,7 +393,7 @@ class TestIsotroperLauf:
         )
         assert np.isfinite(lauf.ergebnis.nachgiebigkeit)
         assert lauf.ergebnis.volumenanteil == pytest.approx(a.ziel.verbleibender_anteil, abs=2e-2)
-        assert lauf.r_xy_mm == 0.0  # kein Filter
+        assert lauf.r_xy_mm > 0.0
 
 
 class TestSchreiben:
