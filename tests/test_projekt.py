@@ -86,6 +86,21 @@ def projekt(tmp_path: Path) -> Path:
     return datei
 
 
+@pytest.fixture
+def projekt_mit_lastplatte(projekt: Path) -> Path:
+    with projekt.open("a", encoding="utf-8") as datei:
+        datei.write(
+            "geschuetzt:\n"
+            "  - name: lastplatte\n"
+            "    auswahl:\n"
+            "      quader: {unten_mm: [21, 0, 0], oben_mm: [24, 12, 6]}\n"
+            "  - name: steg_zum_lager\n"
+            "    auswahl:\n"
+            "      quader: {unten_mm: [0, 4, 2], oben_mm: [24, 8, 4]}\n"
+        )
+    return projekt
+
+
 class TestEinGescheiterterNachweisIstKeinGescheiterterLauf:
     def test_der_bericht_entsteht_trotzdem(self, projekt: Path, monkeypatch):
         """Das Kernversprechen: Die Arbeit ist nicht verloren."""
@@ -265,7 +280,9 @@ class TestDerGesamtstatus:
         inhalt = json.loads((ziel / "status.json").read_text(encoding="utf-8"))
         assert inhalt["schritte"]["netznachweis"]["zustand"] == "nicht_angefordert"
 
-    def test_ein_unerreichbares_lager_beanstandet_den_lauf(self, projekt: Path, monkeypatch):
+    def test_ein_unerreichbares_lager_beanstandet_den_lauf(
+        self, projekt_mit_lastplatte: Path, monkeypatch
+    ):
         """Der Befund, der den ganzen Nachweis ausgeloest hat -- jetzt
         schlaegt er bis in den Rueckgabewert durch.
 
@@ -282,6 +299,7 @@ class TestDerGesamtstatus:
             return (Erreichbarkeit(art="Lager", name="links", abstand_mm=2.18, grenze_mm=1.0),)
 
         monkeypatch.setattr(modul, "pruefe_erreichbarkeit", daneben)
+        projekt = projekt_mit_lastplatte
         ziel = projekt.parent / "ergebnis"
         code = modul.rechne_projekt(
             projekt, ziel, iterationen=3, kein_nachweis=True, melde=lambda _z: None
@@ -395,7 +413,7 @@ class TestFestigkeitsbedingungInDerSchleife:
         )
         assert not any("Lauf verworfen" in m for m in meldungen)
 
-    def test_die_nachrechnung_folgt_dem_schalter(self, projekt: Path, monkeypatch):
+    def test_die_nachrechnung_folgt_dem_schalter(self, projekt_mit_lastplatte: Path, monkeypatch):
         """Die Nachrechnung rechnet ohne Bedingung, wenn der Lauf ohne sie rechnet.
 
         Sie stand auf `mit_festigkeit=True` und rechnete bis zu dreimal 150 Iterationen mit
@@ -403,6 +421,7 @@ class TestFestigkeitsbedingungInDerSchleife:
         """
         from voxwerk import projekt as modul
 
+        projekt = projekt_mit_lastplatte
         projekt.write_text(
             projekt.read_text(encoding="utf-8").replace("-50]", "-50000]"), encoding="utf-8"
         )

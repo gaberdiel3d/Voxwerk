@@ -166,7 +166,11 @@ def _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):
                 "braucht eine achsparallele Lage (die Normale in CAD muss auf eine Achse des "
                 "gedrehten Bauteils fallen, nicht schräg dazu)."
             )
-        if achse == 2 and konfiguration.drucker.ueberhangfilter_aktiv:
+        if (
+            achse == 2
+            and konfiguration.drucker.ueberhang_erzwungen
+            and konfiguration.drucker.ueberhangbewertung_aktiv
+        ):
             raise ValueError(
                 f"Die Symmetrieebene '{angabe.name}' steht senkrecht zur Druckrichtung. Der "
                 "Überhangfilter macht den Entwurf nach oben druckbar, ein nach oben und unten "
@@ -603,7 +607,7 @@ def baue_aufgabe(
     # aendern, also ist die Aufgabe in diesem Punkt unerfuellbar. Am Testteil
     # ist genau das passiert, und gemerkt hat es erst die Netzpruefung nach 27
     # Minuten Rechnen.
-    if masken and konfiguration.drucker.support_aktiv:
+    if masken and konfiguration.drucker.ueberhangbewertung_aktiv:
         unerreichbar = unerreichbare_elemente(
             gitter, im_koerper, konfiguration.drucker.ueberhangwinkel_grad
         )

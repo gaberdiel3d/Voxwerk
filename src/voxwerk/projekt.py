@@ -24,6 +24,7 @@ import gc
 import tempfile
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -35,8 +36,9 @@ from voxwerk.config.lesen import (
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
-from voxwerk.config.pruefung import lies_glaettungsschritte
-from voxwerk.core.problem import herkunft_mindestdicke, wirksamer_mindestdurchmesser
+from voxwerk.config.pruefung import lies_glaettungsschritte, zahl
+from voxwerk.config.schreiben import schreibe_konfiguration
+from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from voxwerk.design.stufen import r_xy_der_aufgabe
 from voxwerk.geometry_in.aufbau import auswahlname, baue_aufgabe, flaechenauswahl_fuer
 from voxwerk.manufacturing.bruecke_kerne import kern_info, waehle_kern
@@ -681,6 +683,7 @@ def _gesamturteil(
     nachweis,
     kein_nachweis: bool,
     support_aktiv: bool = True,
+    stuetzen_erlaubt: bool = False,
     mindestdicke_aktiv: bool = True,
     isotrop: bool = False,
 ) -> Gesamturteil:
@@ -737,7 +740,7 @@ def _gesamturteil(
     )
 
     # Isotroper Modus: Brücken und Mindestdicke gehören zum Drucken und gibt es dort nicht.
-    if not isotrop:
+    if not isotrop and not stuetzen_erlaubt:
         schritte.append(
             Schritt("bruecken", NICHT_ANGEFORDERT)
             if not support_aktiv
@@ -881,6 +884,7 @@ def rechne_projekt(
     ueberschreiben: bool = False,
     speicher_ignorieren: bool = False,
     fortsetzung: Checkpoint | None = None,
+    stuetzmodus: str | None = None,
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
 ) -> int:
@@ -894,6 +898,16 @@ def rechne_projekt(
     """
     pfad = Path(konfigurationsdatei)
     konfiguration = _lies(pfad)
+    konfigurierter_stuetzmodus = konfiguration.drucker.stuetzmodus_wirksam
+    if stuetzmodus is not None:
+        if konfiguration.modus == "isotrop":
+            raise ValueError("Ein Stützmodus kann nur für FDM gewählt werden.")
+        drucker = replace(
+            konfiguration.drucker,
+            stuetzmodus=stuetzmodus,
+            support_aktiv=stuetzmodus != "unbeschraenkt",
+        )
+        konfiguration = replace(konfiguration, drucker=drucker)
     melde(f"Konfiguration '{pfad.name}' gelesen und geprüft.")
     if konfiguration.marker_einheit is not None:
         melde(
@@ -910,6 +924,9 @@ def rechne_projekt(
     aufbau = baue_aufgabe(konfiguration, bettflaeche=lage)
     _zeige_aufbau(aufbau, melde)
     aufgabe = aufbau.aufgabe
+    stuetzen_erlaubt = aufgabe.drucker.stuetzmodus_wirksam == "minimieren"
+    if not aufgabe.drucker.isotrop:
+        melde(f"  Stützmodus:     {STUETZMODI[aufgabe.drucker.stuetzmodus_wirksam]}")
     speicher = pruefe_speicher(aufgabe.gitter.nel, verfuegbarer_speicher_gb())
     melde(f"  {speicher.text}")
     if konfiguration.modus != "isotrop":  # nur der FDM-Modus hat den Ueberhangfilter
@@ -918,6 +935,13 @@ def rechne_projekt(
         raise ValueError(speicher.text)
     kennung = _kennung(pfad, aufbau, konfiguration)
     konstanten = Konstanten() if iterationen is None else Konstanten(max_iterationen=iterationen)
+    if not aufgabe.drucker.isotrop:
+        kennung["stuetzmodus"] = aufgabe.drucker.stuetzmodus_wirksam
+    if stuetzen_erlaubt:
+        gewicht = zahl(konfiguration.experte, "stuetzgewicht", "Abschnitt 'experte'", pflicht=False)
+        if gewicht is not None:
+            konstanten = replace(konstanten, stuetzgewicht=gewicht)
+        kennung["stuetzgewicht"] = repr(konstanten.stuetzgewicht)
     # **Die Umschaltung auf b1n gehoert zur Aufgabe des Laufs**: Ein Checkpoint
     # mit anderen Umschaltwerten traegt einen Zustand, der hier nicht gilt.
     # Aeltere Dateien ohne diese Angabe gelten nicht als abweichend.
@@ -928,6 +952,11 @@ def rechne_projekt(
         # einer anderen Lage passt zahlenmaessig, und das Ergebnis waere nach
         # einer halben Stunde falsch, ohne dass es jemand merkt.
         abweichungen = fortsetzung.passt_zu(kennung)
+        if (
+            "stuetzmodus" not in fortsetzung.kennung
+            and konfigurierter_stuetzmodus != aufgabe.drucker.stuetzmodus_wirksam
+        ):
+            abweichungen.append("Stützmodus gegenüber der Konfiguration geändert")
         if abweichungen:
             raise ValueError(
                 "Der Checkpoint gehört nicht zu dieser Aufgabe: "
@@ -1149,13 +1178,17 @@ def rechne_projekt(
         f"  Netz: {fertig.netzvolumen_mm3:.1f} mm^3 gegen {fertig.zielvolumen_mm3:.1f} mm^3 "
         f"Ziel, Masse {fertig.masse_t(aufgabe) * 1e6:.3f} g"
     )
-    _, hash_ = kopiere_konfiguration(pfad, ziel / KONFIGURATION_YAML)
+    if stuetzmodus is None:
+        _, hash_ = kopiere_konfiguration(pfad, ziel / KONFIGURATION_YAML)
+    else:
+        kopie = schreibe_konfiguration(ziel / KONFIGURATION_YAML, konfiguration)
+        hash_ = schreibe_konfiguration_hash(kopie)
     # Die Kopie der YAML soll allein lauffaehig sein: Markerdateien kommen mit.
     for satz in kopiere_markerdateien(konfiguration, ziel):
         warnungen.append(satz)
         melde(f"  ACHTUNG: {satz.splitlines()[0]}")
 
-    if aufgabe.drucker.support_aktiv:
+    if aufgabe.drucker.ueberhangbewertung_aktiv:
         brueckenbefund = pruefe_bruecken(
             netz,
             schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
@@ -1370,7 +1403,8 @@ def rechne_projekt(
         festigkeit_gescheitert,
         nachweis,
         kein_nachweis,
-        support_aktiv=aufgabe.drucker.support_aktiv,
+        support_aktiv=aufgabe.drucker.ueberhangbewertung_aktiv,
+        stuetzen_erlaubt=stuetzen_erlaubt,
         mindestdicke_aktiv=aufgabe.drucker.mindestdicke_aktiv,
         isotrop=aufgabe.drucker.isotrop,
     )
@@ -1384,7 +1418,10 @@ def rechne_projekt(
             **(
                 {"Modus": "isotrop"}
                 if aufgabe.drucker.isotrop
-                else {"Bauteillage": aufbau.bettflaeche.name}
+                else {
+                    "Bauteillage": aufbau.bettflaeche.name,
+                    "Stützmodus": STUETZMODI[aufgabe.drucker.stuetzmodus_wirksam],
+                }
             ),
             "Voxelkante": f"{aufgabe.gitter.h_mm:.3g} mm",
             **(
@@ -1414,6 +1451,11 @@ def rechne_projekt(
             "Glättungsschritte (Taubin)": f"{glaettung} "
             f"({'Voreinstellung' if glaettung_voreinstellung else 'aus der Konfiguration'})",
             "Abbruchgrund": ergebnis.abbruchgrund,
+            **(
+                {"Gewicht des Stützbedarfs": f"{ergebnis.stuetzgewicht:g}"}
+                if ergebnis.stuetzgewicht is not None
+                else {}
+            ),
             # Die Konstanten des Nachweises und der Warnung vor einer Auswahl
             # neben dem Netz, mit Bedeutung; gelesen aus `validation.am_netz`.
             **interne_konstanten_des_nachweises(aufgabe.gitter.h_mm),
@@ -1442,6 +1484,8 @@ def rechne_projekt(
         duennebefund=duennebefund,
         mindestdurchmesser_mm=gefordert,
         brueckenbefund=brueckenbefund,
+        stuetzen_erlaubt=stuetzen_erlaubt,
+        stuetzbedarf=ergebnis.stuetzbedarf,
         festigkeitspruefung=festigkeit,
         festigkeit_gescheitert=festigkeit_gescheitert,
         werkstoff=aufgabe.material,
@@ -1468,7 +1512,12 @@ def rechne_projekt(
         melde(f"  {name}")
 
     melde(f"\nACHTUNG: {FEHLT_NOCH}")
-    if not aufgabe.drucker.isotrop and not brueckenbefund.in_ordnung:
+    if stuetzen_erlaubt and not brueckenbefund.in_ordnung:
+        melde(
+            f"Stützen im Slicer einplanen: {len(brueckenbefund.meldungen)} Stelle(n) "
+            "liegen außerhalb der Überhang- oder Brückenvorgaben. Orte stehen im Bericht."
+        )
+    elif not aufgabe.drucker.isotrop and not brueckenbefund.in_ordnung:
         melde(
             f"Die Netzprüfung beanstandet {len(brueckenbefund.meldungen)} Stelle(n) -- "
             "Einzelheiten im Bericht."

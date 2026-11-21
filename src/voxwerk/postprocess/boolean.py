@@ -30,10 +30,10 @@ aber zwei Flaechenstuecke koennen genau auf einer Kante liegen (Kopfhalter: das 
 CAD-Aussenflaeche bei x = 0 an zwei Kanten). Beim Zusammenfuehren der Eckpunkte -- im STL, im
 Vernetzer -- entsteht daraus eine Kante mit vier Flaechen; der Nachweis scheiterte mit "nicht
 wasserdicht". Reproduziert am gespeicherten Dichtefeld; das Netz vor dem Boolean ist immer dicht.
-Darum prueft `ist_dicht_nach_stl` das Ergebnis so, wie es gespeichert wird (Eckpunkte auf float32
-gerundet und zusammengefuehrt). Ist es nicht dicht, wird der Boolean mit dem **um hoechstens
-`BOOLEAN_VERSATZ_MM` verschobenen Netz** wiederholt (gemessen: 0,1 bis 10 µm in x loesten den Fall,
-y oder z allein nicht, die Diagonale immer). Der Fehler der Form ist damit unter 2 µm.
+Darum prüft `ist_dicht_nach_stl` nach Rundung auf float32 und Zusammenführen der Eckpunkte
+auch die vom Netzleser bereinigte Haut. Ist sie offen, wird der Boolean mit einem um höchstens
+`BOOLEAN_VERSATZ_MM` je Achse verschobenen Netz wiederholt. Der maximale Versatz beträgt damit
+weniger als 2 µm. Beim Kopfhalter mit 1,75 mm half ein axialer Versatz von 0,1 µm.
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def _rechne(aufruf, was: str):
 
 
 def ist_dicht_nach_stl(netz) -> bool:
-    """Ob das Netz nach dem Speichern als STL (float32) und dem Zusammenfuehren dicht ist.
+    """Ob das STL auch nach dem Bereinigen degenerierter Dreiecke geschlossen ist.
 
     Jede Kante muss genau zwei Flaechen haben. Die Probe rundet die Eckpunkte wie das STL auf
     float32 und fuehrt sie zusammen; so zaehlen auch Kanten, die erst dabei zusammenfallen.
@@ -93,7 +93,22 @@ def ist_dicht_nach_stl(netz) -> bool:
         np.asarray(netz.faces),
         process=True,
     )
-    return bool(gerundet.is_watertight)
+    if not gerundet.is_watertight:
+        return False
+    gut = gerundet.nondegenerate_faces()
+    if np.all(gut):
+        return True
+    # Der Vernetzer entfernt entartete Dreiecke und repariert dabei einzelne
+    # T-Kreuzungen. Dieselbe Haut muss anschließend noch geschlossen sein.
+    from voxwerk.validation.am_netz import _schliesse_slivernaehte
+
+    flaechen = _schliesse_slivernaehte(
+        np.asarray(gerundet.vertices, dtype=np.float64),
+        np.asarray(gerundet.faces, dtype=np.int64),
+        gut,
+    )
+    haut = trimesh.Trimesh(vertices=gerundet.vertices, faces=flaechen, process=False)
+    return bool(haut.is_watertight)
 
 
 def setze_cad_wieder_ein(
@@ -136,6 +151,20 @@ def setze_cad_wieder_ein(
         kandidat = _setze(verschoben, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten)
         if ist_dicht_nach_stl(kandidat):
             return kandidat
+    # Der Kopfhalter mit 1,75 mm enthält feine Sliver, die trotz geschlossener
+    # STL erst beim Entfernen degenerierter Flächen vier Kanten öffnen.
+    # Ein axialer Versatz von 0,1 µm schloss diese Haut im Vergleichslauf.
+    for achse in range(3):
+        for vorzeichen in (-1.0, 1.0):
+            versatz = np.zeros(3)
+            versatz[achse] = vorzeichen * 0.1 * BOOLEAN_VERSATZ_MM
+            verschoben = netz.copy()
+            verschoben.apply_translation(versatz)
+            kandidat = _setze(
+                verschoben, cad_koerper, geschuetzt, ausgespart, geschuetzt_zugeschnitten
+            )
+            if ist_dicht_nach_stl(kandidat):
+                return kandidat
     return ergebnis  # nichts half: das erste Ergebnis; der Aufrufer meldet die Undichtheit
 
 

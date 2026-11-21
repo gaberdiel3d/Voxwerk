@@ -59,11 +59,11 @@ class TestSpannungsbild:
         assert bild.original[0] > 0.0  # im Original ist das Element noch da
 
     def test_weniger_material_hat_hoehere_spannung(self) -> None:
-        """Eine Seite des Blocks fällt weg: der Rest trägt mehr je Fläche."""
+        """Im Mittelteil halbiert sich der Querschnitt. Die Lastfläche am Ende bleibt erhalten."""
         aufgabe = zugblock(5.0, nelx=4, nely=2, nelz=7)
         g = aufgabe.gitter
         dichte = np.ones(g.nel).reshape(g.nelz, g.nely, g.nelx)
-        dichte[:, :, 2:] = 0.0
+        dichte[1:-1, :, 2:] = 0.0
         bild = spannungsbild(aufgabe, dichte.ravel())
         assert bild.optimiert.max() > bild.original.max()
 
@@ -71,7 +71,7 @@ class TestSpannungsbild:
         aufgabe = zugblock(5.0, nelx=4, nely=2, nelz=7)
         g = aufgabe.gitter
         dichte = np.ones(g.nel).reshape(g.nelz, g.nely, g.nelx)
-        dichte[:, :, 2:] = 0.0
+        dichte[1:-1, :, 2:] = 0.0
         bild = spannungsbild(aufgabe, dichte.ravel())
         assert bild.skala_max == pytest.approx(max(bild.original.max(), bild.optimiert.max()))
 

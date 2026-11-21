@@ -168,6 +168,7 @@ def analysiere(
     from voxwerk.optimize.nachrechnung import auslastung_vollstaendig_gefuellt
     from voxwerk.postprocess.fertigstellen import fertiges_netz
     from voxwerk.strength.pruefung import pruefe_festigkeit
+    from voxwerk.strength.zusammenhang import LastknotenOhneMaterial
 
     beginn = time.perf_counter()
     schluessel = analyse_schluessel(konfiguration)
@@ -258,6 +259,11 @@ def analysiere(
             auslastung = pruefe_festigkeit(
                 aufgabe, dichte, schwelle=schwelle, vorlage=lauf.funktionale.operator
             ).auslastung()
+        except LastknotenOhneMaterial as fehler:
+            raise ValueError(
+                f"Keine Schätzung der Haltegrenze möglich. Bei {reduktion:g} % Reduktion "
+                f"fehlt die Lastanbindung im Voxelmodell. {fehler}"
+            ) from fehler
         except RuntimeError as fehler:
             melde(f"  Reduktion {reduktion:.0f} %: Der Entwurf zerfällt ({fehler})")
             punkte.append(Stuetzpunkt(reduktion, None))

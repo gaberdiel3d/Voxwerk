@@ -32,8 +32,8 @@ import yaml
 from voxwerk.config.pruefung import (
     GLAETTUNG_STANDARD,
     lies_glaettungsschritte,
-    lies_haken,
     lies_haken_mindestdicke,
+    lies_stuetzvorgaben,
     lies_yaml,
     ohne_mindestdicke,
     pruefe_felder,
@@ -169,6 +169,7 @@ _FELDER_MASCHINE = (
     "bruecken_laenge_mm",
     "bruecke_aktiv",
     "support_aktiv",
+    "stuetzmodus",
     "mindestdicke_aktiv",
     "min_durchmesser_xy_mm",
     "wandzahl",
@@ -183,9 +184,11 @@ def maschine_als_daten(m: DruckerVorgaben) -> dict[str, Any]:
         "ueberhangwinkel_grad": float(m.ueberhangwinkel_grad),
         "bruecken_laenge_mm": float(m.bruecken_laenge_mm),
         "bruecke_aktiv": bool(m.bruecke_aktiv),
-        "support_aktiv": bool(m.support_aktiv),
+        "support_aktiv": m.ueberhangfilter_aktiv,
         "mindestdicke_aktiv": bool(m.mindestdicke_aktiv),
     }
+    if m.stuetzmodus is not None:
+        daten["stuetzmodus"] = m.stuetzmodus
     if not m.mindestdicke_angegeben:
         pass  # Haken aus ohne Angabe: keines der Felder
     elif m.wandzahl is not None and m.wandbreite_mm is not None:
@@ -203,7 +206,7 @@ def maschine_aus_daten(daten: dict[str, Any], wo: str) -> DruckerVorgaben:
         ValueError: bei unbekannten oder fehlenden Feldern oder ungültigen Werten, mit dem Ort.
     """
     pruefe_felder(daten, _FELDER_MASCHINE, wo)
-    bruecke, support, fehlten = lies_haken(daten, wo)
+    bruecke, support, fehlten, stuetzmodus = lies_stuetzvorgaben(daten, wo)
     mindestdicke_aktiv, mindestdicke_fehlte = lies_haken_mindestdicke(daten, wo)
     wand = ("wandzahl" in daten) or ("wandbreite_mm" in daten)
     if wand and "min_durchmesser_xy_mm" in daten:
@@ -234,6 +237,7 @@ def maschine_aus_daten(daten: dict[str, Any], wo: str) -> DruckerVorgaben:
         wandbreite_mm=wandbreite,
         bruecke_aktiv=bruecke,
         support_aktiv=support,
+        stuetzmodus=stuetzmodus,
         haken_fehlten=fehlten,
         mindestdicke_aktiv=mindestdicke_aktiv,
         mindestdicke_haken_fehlte=mindestdicke_fehlte,
@@ -441,7 +445,7 @@ def vergleiche_maschine(projekt: DruckerVorgaben, bibliothek: DruckerVorgaben) -
             ("Überhangwinkel", projekt.ueberhangwinkel_grad, bibliothek.ueberhangwinkel_grad),
             ("Brückenlänge", projekt.bruecken_laenge_mm, bibliothek.bruecken_laenge_mm),
             ("Brücke", projekt.bruecke_aktiv, bibliothek.bruecke_aktiv),
-            ("Support", projekt.support_aktiv, bibliothek.support_aktiv),
+            ("Stützmodus", projekt.stuetzmodus_wirksam, bibliothek.stuetzmodus_wirksam),
             ("Mindestdicke", projekt.mindestdicke_aktiv, bibliothek.mindestdicke_aktiv),
             ("Mindestdurchmesser", projekt.min_durchmesser_xy_mm, bibliothek.min_durchmesser_xy_mm),
             ("Wandzahl", projekt.wandzahl, bibliothek.wandzahl),

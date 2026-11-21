@@ -10757,3 +10757,118 @@ Mittlerer Betrag 10,2 % (vorher an drei Teilen 10,4 %), größte 17,6 %: **gleic
 **Kopfhalter mit Nachrechnung ohne Bedingung (19.11.2026)** (85 %, 1,75 mm, 599.950 Elemente, ohne Nachweis und Original; Commit `275c9ed`): erster Durchgang 37,0 Minuten, Auslastung 3,290 (überschritten, voller Raum 0,493); Nachrechnung mit Warmstart: **67,8 % Reduktion 3,280, 31,1 % 3,278, 15,6 % 3,278, alle überschritten**; gesamt 89,5 Minuten (die Nachrechnung rund 52 Minuten, vorher über vier Stunden ohne Ende). **Befund:** Die Auslastung bleibt bei allen Reduktionen bei 3,28; selbst bei 15,6 % Reduktion (fast alles Material) hält der Warmstart vom scharfen Entwurf die Stelle bei 3,278, obwohl der volle Raum 0,493 hat. Das Muster passt zu den Messungen vom 18.11. (Empfindlichkeit fällt bei scharfem Entwurf, Spitze am selben Element) und gilt jetzt auch für die Nachrechnung: **Sie kann den Entwurf nicht entlasten, weil der Warmstart bei p = 3 und hoher Schärfe neues Material neben der Stelle nicht mehr bekommt.** Der Grund im Bericht ("zu hoch belastet mit diesem Werkstoff und dieser Lagerung") stimmt hier nicht: der volle Raum hält. **Offen, nicht untersucht:** (a) Ort und Geometrie der Spitze (Element (45, 87, 60), Mindestdicke 5,25 mm gegen 1,8 mm verlangt), ob eine Kante oder Ecke im Entwurfsraum sie erzeugt; (b) Nachrechnung ohne Warmstart (frischer Lauf je Reduktion; bei 40 % gemessen ebenfalls 3,28, also vermutlich gleich); (c) der Grund-Text.
 
 **Kopfhalter: Ursache der Auslastung 3,3 gefunden, der Überhangfilter (20.11.2026).** Vorbefund (Ergebnis des 85-%-Laufs mit Nachrechnung, Spannungsbild): Die Spitze (von Mises 95,6 MPa gegen 0,7 MPa im vollen Raum) liegt am Element (45, 87, 60), am Rand einer dünnen Schale in den obersten Schichten (z = 60 bis 63); der Querschnitt bei y = 87 hat im Ergebnis 297 mm² gegen 3.819 mm² im Entwurfsraum und ist bei 85 % und 40 % Reduktion **identisch** (297,06 mm²), also unabhängig vom Volumen. **Versuch** (3 mm, 129.129 Elemente, 40 % Reduktion, 150 Iterationen, ohne Bedingung, 4 bis 4,5 Minuten je Lauf): A normal **2,370**; B ohne Überhangfilter (`support_aktiv` und `bruecke_aktiv` aus) **0,319**; C ohne Mindestdicke **2,370** (bitgleich zu A); D ohne beides **0,319**; voller Entwurfsraum 0,314. **Befund:** Der Überhangfilter (45°, Brücke 10 mm, Druckrichtung z) erzwingt die dünne Schale; die Mindestdicke spielt keine Rolle. Ohne Überhangfilter hält das Teil, die Auslastung liegt dann beim vollen Raum. Der Kopfhalter ist also **kein Fehler der Festigkeitsbedingung oder der Nachrechnung**, sondern eine Folge der Bauteillage: In dieser Lage lässt sich mit dem Überhangfilter keine tragende Struktur aufbauen, die hält, und weniger Reduktion hilft nicht (3,28 bei 15,6 %). Das erklärt auch, warum die Festigkeitsbedingung und der Warmstart nichts änderten. **Folgerungen, nicht umgesetzt:** (1) Der Bericht sagt bei so einem Ergebnis "zu hoch belastet mit diesem Werkstoff und dieser Lagerung", das stimmt nicht; richtig wäre "mit dieser Bauteillage und den Überhangvorgaben". (2) Die Schnellanalyse zeigt den Fall nur als "schlanke Stelle" (R konstant); sie kennt die Ursache nicht. (3) Andere Bauteillage oder Support ausprobieren (Meilenstein Bauteilausrichtung, `docs/v2.md` Abschnitt 10). **Annahmen/offen:** an einem Teil und einem Gitter (3 mm) gemessen, nicht am 1,75-mm-Gitter des früheren Laufs; die genaue Wirkung des Filters (warum gerade diese Schale) ist nicht aufgeschlüsselt; ob eine andere Lage hält, ist nicht gemessen.
+### Kopfhalter: Vergleich von Brückenfilter und Drucklage (20.11.2026)
+
+Vier Vergleichswerte bei 3 mm Voxelkante, 40 % Zielreduktion und 150 Iterationen.
+Materialprofil, Lasten und Lager entsprechen dem Lauf aus `e34c67a`.
+Die Auslastung stammt aus der Prüfung am binarisierten Voxelmodell.
+
+| Variante | Auslastung | Befund am STL |
+|---|---:|---|
+| Flach, beide Filter (Referenz) | 2,370 | Festigkeit überschritten |
+| Flach, nur Brückenfilter abgeschaltet | 3,887 | undicht, 63 beanstandete Brückenstellen |
+| Seitenlage (CAD-Bettebene y = −22,5 mm, Druckrichtung +y), beide Filter | 0,422 | dicht, eine einseitig ungestützte Spanne von 38,92 mm bei 1,50 mm Druckhöhe, zwei Stellen unter 1,8 mm |
+| Flach, mit Stützstrukturen geplant, beide Filter abgeschaltet (Referenz) | 0,319 | dicht, 14 Stellen unter 1,8 mm, Brückenprüfung nicht angefordert |
+
+Der Einzelvergleich zeigt, dass das Deaktivieren des Brückenfilters allein die
+Auslastung in der flachen Lage verschlechtert. Die Seitenlage verbessert sie
+deutlich. Bei der Vorprüfung der fünf achsparallelen Alternativen war sie die
+einzige Lage ohne gemeldete schwebende Schutzzone. Die Netzprüfung fand dort
+dennoch eine ungestützte Spanne. Deshalb ging die flache Variante mit
+vorgesehenen Stützstrukturen in den Feinlauf.
+
+**Feinlauf (1,75 mm, 40 % Zielreduktion).** Flach, Brücken- und Überhangfilter
+aus, Mindestdicke aktiv. 150 Iterationen, b1n ab Iteration 50. Das STL wiegt
+812,4 g. Auslastung im binarisierten Voxelmodell: 0,496, im vollen Entwurfsraum:
+0,493. Der Standardnachweis am fertigen Netz ergibt **0,8742** (+76,1 % gegenüber
+dem ungerundeten Voxelwert 0,4965). Die Nachgiebigkeit steigt von 456,3 auf
+495,7 N·mm (+8,63 %). 903.088 Tetraeder, 3.874.197 Freiheitsgrade, CG mit AMG
+(130 Iterationen, Restresiduum 1,0·10⁻⁸). Der Netznachweis dauerte 2.065 s
+(34,4 min). Die beobachtete Spitze des physischen Prozessspeichers betrug
+16,8 GiB, gegenüber 11,8 GB als Schätzung der Spitze des gesamten Laufs.
+Festigkeitsprüfung und Netznachweis bestanden mit angesetzten Materialwerten.
+Gesamturteil **beanstandet** wegen sechs Stellen unter 1,8 mm. Zwei weitere
+dünne Stellen in geschützten Zonen zählen nicht als Mangel. Stützstrukturen
+sind für diese Variante im Slicer einzuplanen.
+
+Konfigurationen, Protokolle und Berichte:
+`ergebnisse/kopfhalter_druckvergleich_2026-11-20/`.
+
+**Laufoption „Stützen nur bei Bedarf“.** Überhang- oder
+Festigkeitsbeanstandungen lösen bei gewählter Option einen zweiten Lauf mit
+erlaubten Stützen bei gleichem Ziel und in derselben Drucklage aus. Der
+Bericht vergleicht beide Varianten. Geprüft über die Kommandozeile mit
+einem kleinen realen Lauf und anhand der gespeicherten Kopfhalter-Messdaten
+bei 1,75 mm und 40 % Zielreduktion: Die Ablaufsteuerung wählt den Entwurf
+mit Stützen, zeigt den bestandenen Netznachweis und meldet die sechs zu
+dünnen Stellen weiter als Beanstandung (Rückgabewert 2). Für diesen
+Ablauftest wurden die beiden Kopfhalter-Rechnungen wiederverwendet.
+
+**Drei Stützmodi (20.11.2026).** Die Auswahl im Druckerbereich und
+`--stuetzmodus` ersetzen den automatischen Zweitlauf. `ohne` erzwingt
+den bisherigen Überhangfilter, `minimieren` erlaubt Stützen und gewichtet
+einen differenzierbaren Stützkennwert in der Optimierung, `unbeschraenkt`
+rechnet ohne Überhang- und Brückenfilter. Die zulässigen Winkel und
+Brückenlängen gehen in die Bewertung des mittleren Entwurfs ein. Der Bericht
+zeigt Stützstellen am fertigen Netz. Alte Konfigurationen behalten die
+Wirkung der bestehenden Haken. Das Gewicht 1,0 ist eine Voreinstellung [A],
+untersucht an zwei Bauteilen; es ist über `experte.stuetzgewicht` änderbar.
+
+**Abnahme Kontrollstab.** Der stützfreie Referenzlauf und `minimieren` mit
+Gewicht 1,0 bestanden alle verlangten Prüfungen; kein gemeldeter Stützbedarf
+und keine zu dünnen Stellen. Massen 11,229 und 11,230 g. Der Gradiententest
+gegen zentrale Differenzen erreichte einen relativen Fehler von höchstens
+1,8·10⁻⁹ an den untersuchten Richtungen mit Zonen und Lastflächen, vor und
+nach b1n.
+
+**Abnahme Kopfhalter.** Bei 1,75 mm und 40 % Zielreduktion ergab
+`minimieren` Gewicht 1,0 eine Voxel-Auslastung 0,501, 5.642 mm²
+ungestützte Fläche und 4 gemeldete Stützstellen. Die Referenz ohne Filter
+hatte 12.204 mm² und 8 Stellen bei denselben Bewertungsgrenzen. Die
+Mindestdickenprüfung beanstandete 167 Stellen gegenüber 6 in der Referenz;
+die Variante ist damit beanstandet. Der Netznachweis des ursprünglichen STL
+scheiterte an vier Kanten. Ein separater Neuaufbau des CAD-Booleans mit
+0,0001 mm Versatz ergab ein geschlossenes Ersatznetz. Dessen separater
+Netznachweis ergab eine Auslastung von 0,8588 und eine Nachgiebigkeit von
+514,1 N·mm (926.284 Tetraeder, 3.943.938 Freiheitsgrade, 141 CG-Schritte,
+Restresiduum 9,1·10⁻⁹, 2.189 s). Das ist eine Gegenprobe am Ersatznetz;
+das ursprüngliche Laufergebnis bleibt wegen des fehlgeschlagenen Nachweises
+unvollständig. Die vollständige Testsuite bestand mit 4.944 bestandenen und
+einem übersprungenen Test. Messergebnisse und Protokolle liegen unter
+`ergebnisse/druckmodi_abnahme_2026-11-20/`.
+
+**Kopfhalter: Hautprüfung und Mindestdicke (20.11.2026).** Das ursprüngliche
+STL war nach dem Zusammenführen der Ecken topologisch geschlossen, enthielt
+aber fünf degenerierte Dreiecke. Nach der Bereinigung der Sliver im Netzleser
+blieben vier offene Kanten. `ist_dicht_nach_stl` prüft nun dieselbe bereinigte
+Haut. Nach den bisherigen diagonalen Wiederholungen probiert der Boolean
+zusätzlich die sechs Achsrichtungen mit 0,1 µm Versatz. Am gespeicherten
+Kopfhalter-Entwurf entstand damit ein geschlossenes, vom Netzleser
+akzeptiertes STL. 61 gezielte Tests bestanden; Ruff und Formatprüfung sauber.
+
+Die Mindestdickenmessung an demselben Ergebnis fand vor dem CAD-Boolean
+170 Stellen und nach dem Boolean 167; beim neu erzeugten Netz 165. Die
+dünnen Bereiche sind damit überwiegend bereits vor dem CAD-Boolean vorhanden.
+Ein Neuaufbau aus dem gespeicherten Dichtefeld ergab ohne Glättung 202,
+mit fünf Glättungsschritten 138 Stellen. Das sind weiterhin Beanstandungen;
+bei den Neuaufbauten wurde die Volumenschwelle neu bestimmt, sodass die
+Zahlen keinen isolierten Glättungsvergleich darstellen. Die eingestellte
+1,75-mm-Voxelkante löst nach der Drittelregel 5,25 mm statt der geforderten
+1,8 mm auf. Ob ein feineres Gitter die Stellen beseitigt, ist noch nicht
+gemessen.
+
+Der vollständige Wiederholungslauf mit dem korrigierten Boolean liegt in
+`ergebnisse/druckmodi_abnahme_2026-11-20/kopfhalter_175_boolean_korrigiert/`.
+Die Optimierung wurde mit unveränderten Einstellungen neu gerechnet. Der
+reguläre Netznachweis lief durch: Auslastung 0,8521 am Netz gegen 0,5007
+im Voxelmodell (+70,17 %), 943.291 Tetraeder, 4.023.642 Freiheitsgrade,
+152 CG-Schritte, Restresiduum 8,9·10⁻⁹ und 3.018 s Nachweisdauer.
+Das STL wiegt 818,009 g und die Festigkeitsprüfung ist bestanden.
+**Gesamturteil beanstandet:** 165 Stellen unter 1,8 mm. Vier Stellen
+benötigen Stützen. Materialwerte sind angesetzt und die
+Netz-Auswertevorschrift ist nicht geeicht.
+
+**Stützmodi-Vergleich an drei Bauteilen (20.11.2026).** Je 150 Iterationen für x-Achse, Wandwinkel und die neu definierte Wippe in den Modi ohne, minimieren und unbeschränkt; der Kopfhalter blieb außen vor. Alle neun Läufe endeten mit Urteil „beanstandet“, jeweils mindestens wegen Mindestdicke. Eine einheitliche nachträgliche Überhang-/Brückenprüfung fand für die drei Modi an der x-Achse 0/0/0, am Wandwinkel 10/0/10 und an der Wippe 3/3/15 kritische Stellen. Das sind keine Slicer-Supportmengen. Wandwinkel und Wippe wurden aus Speichergründen mit 1,75 bzw. 1,0 mm Voxelgröße gerechnet, was die 1,8-mm-Mindestdicke unzureichend auflöst. Die x-Achsenkräfte sind Testannahmen. Beim Wandwinkel bestanden alle Varianten aus mehreren Netzteilen; bei der Wippe war dies im Modus ohne der Fall. Die Nachgiebigkeiten von Voxel- und Netzmodell weichen bei Wandwinkel und Wippe um rund 99,8–100 % ab; Ursache offen und Festigkeitswerte daher nicht als belastbaren Nachweis behandeln. Die Wippe hat zudem in der gewählten Drucklage schwebende Schutzzonen. Einzelheiten, Eingabekopien und Protokolle: `ergebnisse/stuetzmodi_vergleich_2026-11-20/vergleich.md`.
+**Nachgiebigkeitsabweichung Wippe/Wandwinkel untersucht (21.11.2026).** In allen sechs gespeicherten Fällen greifen einzelne Voxel-Lastknoten an keinem tragenden Materialelement an: Wippe 7/22/14 von 2592, Wandwinkel 2/9/2 von 3685 (jeweils ohne/minimieren/unbeschränkt). Die lokale Energiebilanz allein dieser Knoten im Ersatzmaterial mit E_min = 1e-9 liefert eine unabhängig berechnete Untergrenze von mindestens 99,1 % der protokollierten Voxel-Nachgiebigkeit. Die Überprüfung der Rundungsintervalle der protokollierten Schwellen änderte die Untergrenzen nicht. Die Netzrechnung wählt Lastflächen neu an den tatsächlichen Randfacetten; daher ist das kein reiner Vergleich gleicher Lastdiskretisierung. Messskript und Zahlen: `ergebnisse/stuetzmodi_vergleich_2026-11-20/nachgiebigkeit_audit.py` und `nachgiebigkeit_audit.json`. Die Zusammenhangsprüfung lässt Lastknoten ohne Material bisher durch; eine geeignete Behandlung fehlender Lastflächen und die Erhaltung von Gesamtkraft und Moment sind vor einer Korrektur zu klären. Es wurde kein FEM-Code geändert. Der Befund gibt weder die Festigkeit noch die getrennten Netze frei.
+**Unabhängige FEM-Gegenprüfung (21.11.2026).** Die sechs Fälle der Nachgiebigkeitsabweichung wurden erneut geprüft: eigene H8-Gaußintegration und matrixfreier Löser reproduzieren die ursprünglichen lokalen Untergrenzen; die Auswertung wurde wiederholt und lieferte identische Ergebnisse. Eine vollständige Kondensation des von den betroffenen Lastknoten erreichten Ersatzmaterialgebiets ergibt 99,8445 bis 99,9915 % der im HTML-Bericht ausgewiesenen Voxel-Nachgiebigkeit. Das größte relative Residuum lag unter 5e-12. Bei der Wippe verbleiben rechnerisch 2,54 bis 2,68 Nmm, am Wandwinkel 151,8 bis 176,2 Nmm. Diese Restgröße ist eine Schur-Komplement-Arbeit unter äquivalenter Last, keine validierte korrigierte Bauteilrechnung; die Netzgeometrie und die Lastverteilung unterscheiden sich. Auch die gerundeten Schwellenwerte wurden geprüft. Skript und Messwerte: `ergebnisse/stuetzmodi_vergleich_2026-11-20/fem_gegenprobe.py` und `fem_gegenprobe.json`. Eine Behandlung der fehlenden Lastanbindung wurde nicht implementiert; Festigkeits- und Druckfreigabe bleiben offen.
+**Lastanbindung im binarisierten Voxelmodell (21.11.2026).** Vor der Festigkeitsprüfung und dem Voxel-Spannungsbild wird jeder Lastfall auf belastete Knoten ohne angrenzendes Material sowie auf Lasten an losen Teilen geprüft. Fehlt die Anbindung, bricht die Voxelprüfung mit Lastfall und Knotenzahl ab; die Kräfte werden nicht still umverteilt. Der Projektlauf dokumentiert die nicht ausführbare Prüfung; der Netznachweis kann separat weiterlaufen. Die Schnellanalyse meldet diesen Fehler mit der betroffenen Reduktion, statt ihn als zerfallenen Entwurf auszuwerten. Frühere Schnellanalyse-Dateien der Version 1 werden wegen fehlender Prüfung abgelehnt und müssen neu berechnet werden. Die sechs gespeicherten Wippen- und Wandwinkelfälle melden die unabhängig gemessenen 7/22/14 beziehungsweise 2/9/2 betroffenen Knoten; ein tragender Vergleichsfall, Kräftepaar und dichteabhängige Volumenlast sind getestet. Vollständige Suite: 4.952 bestanden, 1 übersprungen; Ruff und Formatprüfung sauber. Eine kraft- und momentenerhaltende Neuverteilung teilweise fehlender Lastflächen ist nicht implementiert; die Festigkeit der beanstandeten Ergebnisse bleibt offen.

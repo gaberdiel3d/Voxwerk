@@ -39,7 +39,17 @@ def projekt(tmp_path: Path) -> Path:
     netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
     netz.apply_translation([12.0, 6.0, 3.0])
     netz.export(ordner / "bauteil.stl")
-    (ordner / "lauf.yaml").write_text(KONFIGURATION, encoding="utf-8")
+    # Der Lastpfad muss auch nach der Binarisierung des kurzen Laufs bestehen.
+    (ordner / "lauf.yaml").write_text(
+        KONFIGURATION + "geschuetzt:\n"
+        "  - name: lastplatte\n"
+        "    auswahl:\n"
+        "      quader: {unten_mm: [21, 0, 0], oben_mm: [24, 12, 6]}\n"
+        "  - name: steg_zum_lager\n"
+        "    auswahl:\n"
+        "      quader: {unten_mm: [0, 4, 2], oben_mm: [24, 8, 4]}\n",
+        encoding="utf-8",
+    )
     (ordner / "materials").mkdir()
     shutil.copy(mitgelieferte_profile() / "pla_basic.yaml", ordner / "materials" / "pla_basic.yaml")
     return pd.packe_projekt(

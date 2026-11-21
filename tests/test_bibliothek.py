@@ -198,7 +198,7 @@ class TestVergleich:
 
     def test_haken(self) -> None:
         abw = vergleiche_maschine(_maschine(), _maschine(support_aktiv=False))
-        assert [a.feld for a in abw] == ["Support"]
+        assert [a.feld for a in abw] == ["Stützmodus"]
 
     def test_optimierung(self) -> None:
         a = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True)

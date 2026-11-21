@@ -133,8 +133,11 @@ class Konstanten:
     eta_erodiert: float = 0.75
     eta_dilatiert: float = 0.25
     schranke_alle: int = 10
+    stuetzgewicht: float = 1.0
 
     def __post_init__(self) -> None:
+        if not math.isfinite(self.stuetzgewicht) or self.stuetzgewicht < 0:
+            raise ValueError("Das Gewicht des Stützbedarfs muss endlich und nichtnegativ sein.")
         if self.max_iterationen < 1:
             raise ValueError(
                 f"Es braucht mindestens eine Iteration, angegeben sind {self.max_iterationen}."
@@ -274,18 +277,15 @@ class Protokollzeile:
     phase: str | None = None
     v_dil: float | None = None
     schranke_dil: float | None = None
+    stuetzbedarf: float | None = None
 
     def als_json(self) -> str:
         """Die Zeile als JSON, wie sie in `verlauf.jsonl` steht."""
         daten = asdict(self)
-        for name in _NUR_MIT_UMSCHALTUNG:
+        for name in ("phase", "v_dil", "schranke_dil", "stuetzbedarf"):
             if daten[name] is None:
                 del daten[name]
         return json.dumps(daten, ensure_ascii=False, sort_keys=True)
-
-
-# Die Felder der Protokollzeile, die ohne Umschaltung nicht im JSON stehen.
-_NUR_MIT_UMSCHALTUNG = ("phase", "v_dil", "schranke_dil")
 
 
 def loeserfelder(loesungen: Sequence[Loesungsbericht]) -> dict[str, Any]:
@@ -368,6 +368,8 @@ class Ergebnis:
     # die die Schleife gehalten hat; `volumenanteil` das gedruckte Volumen.
     umschaltung: Umschaltzustand | None = None
     robust: RobusterAbschluss | None = None
+    stuetzbedarf: float | None = None
+    stuetzgewicht: float | None = None
 
 
 # Vorsilbe fuer die Felder des Optimiererzustands in der Datei. Ohne sie waere
@@ -689,6 +691,10 @@ def _baue_optimierer(
             x_max=konstanten.x_max,
         )
     if kurz == "oc":
+        if funktionale.stuetzbewertung is not None:
+            raise ValueError(
+                "Der Stützbedarf hat Sensitivitäten beider Vorzeichen und braucht MMA."
+            )
         if funktionale.bedingungen:
             raise ValueError(
                 "OC kann nur die Volumenbedingung. Es wurden aber "
@@ -983,13 +989,8 @@ def optimiere(
                 bezug = werte.nachgiebigkeit if werte.nachgiebigkeit > 0.0 else 1.0
 
             g, dg = nebenbedingungen(werte, ziel_volumenanteil)
-            neu = treiber.schritt(
-                x,
-                werte.nachgiebigkeit / bezug,
-                werte.d_nachgiebigkeit / bezug,
-                g,
-                dg,
-            )
+            zielwert, d_zielwert = werte.zielfunktion(bezug, k.stuetzgewicht)
+            neu = treiber.schritt(x, zielwert, d_zielwert, g, dg)
             abstand = np.abs(neu - x)
             aenderung = float(abstand.max())
             # Die Wurzel aus dem Mittel der Quadrate: Sie faellt mit dem ganzen
@@ -1012,6 +1013,7 @@ def optimiere(
             zeile = Protokollzeile(
                 iteration=iteration,
                 nachgiebigkeit=werte.nachgiebigkeit,
+                stuetzbedarf=werte.stuetzbedarf,
                 volumenanteil=werte.gedrucktes_volumen,
                 grauanteil=werte.grauanteil,
                 aenderung=aenderung,
@@ -1107,6 +1109,8 @@ def optimiere(
         rueckfaelle_bisher=bisher,
         umschaltung=None if umschaltung is None else umschaltung.zustand,
         robust=abschluss,
+        stuetzbedarf=werte.stuetzbedarf,
+        stuetzgewicht=k.stuetzgewicht if werte.stuetzbedarf is not None else None,
     )
 
 

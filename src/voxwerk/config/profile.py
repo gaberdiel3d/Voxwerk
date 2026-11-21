@@ -28,8 +28,8 @@ from pathlib import Path
 from typing import Any
 
 from voxwerk.config.pruefung import (
-    lies_haken,
     lies_haken_mindestdicke,
+    lies_stuetzvorgaben,
     lies_yaml,
     ohne_mindestdicke,
     pruefe_felder,
@@ -45,7 +45,7 @@ PFLICHTFELDER = (
 )
 MINDESTDICKE = "min_durchmesser_xy_mm"
 """Pflicht, außer bei `mindestdicke_aktiv: false` (dann darf es fehlen)."""
-OPTIONALE_FELDER = ("bruecke_aktiv", "support_aktiv", "mindestdicke_aktiv")
+OPTIONALE_FELDER = ("bruecke_aktiv", "support_aktiv", "stuetzmodus", "mindestdicke_aktiv")
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ def druckerprofil_aus_daten(daten: dict[str, Any], wo: str = "dem Druckerprofil"
     if not isinstance(name, str) or not name.strip():
         raise ValueError(f"Das Feld 'name' in {wo} muss ein nicht leerer Text sein.")
 
-    bruecke_aktiv, support_aktiv, haken_fehlten = lies_haken(daten, wo)
+    bruecke_aktiv, support_aktiv, haken_fehlten, stuetzmodus = lies_stuetzvorgaben(daten, wo)
     return Druckerprofil(
         name=name.strip(),
         vorgaben=DruckerVorgaben(
@@ -79,6 +79,7 @@ def druckerprofil_aus_daten(daten: dict[str, Any], wo: str = "dem Druckerprofil"
             min_durchmesser_xy_mm=0.0 if ohne else zahl(daten, MINDESTDICKE, wo),
             bruecke_aktiv=bruecke_aktiv,
             support_aktiv=support_aktiv,
+            stuetzmodus=stuetzmodus,
             haken_fehlten=haken_fehlten,
             mindestdicke_aktiv=mindestdicke_aktiv,
             mindestdicke_haken_fehlte=mindestdicke_fehlte,

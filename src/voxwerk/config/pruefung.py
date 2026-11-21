@@ -17,6 +17,8 @@ from typing import Any
 import numpy as np
 import yaml
 
+from voxwerk.core.problem import STUETZMODI
+
 
 def lies_yaml(pfad: Path) -> dict[str, Any]:
     """Liest eine YAML-Datei und prueft, dass oben eine Zuordnung steht."""
@@ -109,6 +111,26 @@ def lies_haken(daten: dict[str, Any], wo: str) -> tuple[bool, bool, bool]:
                 f"Das Feld '{n}' in {wo} muss true oder false sein, angegeben ist {daten[n]!r}."
             )
     return bool(daten["bruecke_aktiv"]), bool(daten["support_aktiv"]), False
+
+
+def lies_stuetzvorgaben(daten: dict[str, Any], wo: str) -> tuple[bool, bool, bool, str | None]:
+    """Neuer Modus mit optionaler Brückenvorgabe, sonst die unveränderte alte Leseregel."""
+    if "stuetzmodus" not in daten:
+        bruecke, support, fehlten = lies_haken(daten, wo)
+        return bruecke, support, fehlten, None
+
+    modus = daten["stuetzmodus"]
+    if not isinstance(modus, str) or modus not in STUETZMODI:
+        raise ValueError(
+            f"Ungültiger 'stuetzmodus' in {wo}: {modus!r}. Erlaubt: {', '.join(STUETZMODI)}."
+        )
+    bruecke = daten.get("bruecke_aktiv", True)
+    if not isinstance(bruecke, bool):
+        raise ValueError(f"Das Feld 'bruecke_aktiv' in {wo} muss true oder false sein.")
+    aktiv = modus != "unbeschraenkt"
+    if "support_aktiv" in daten and daten["support_aktiv"] is not aktiv:
+        raise ValueError(f"'support_aktiv' widerspricht dem 'stuetzmodus' in {wo}.")
+    return bruecke, aktiv, False, modus
 
 
 def lies_haken_mindestdicke(daten: dict[str, Any], wo: str) -> tuple[bool, bool]:

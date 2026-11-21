@@ -518,6 +518,13 @@ def knappheitshinweis(d_druck: float | None, h_mm: float) -> str | None:
     )
 
 
+STUETZMODI = {
+    "ohne": "Ohne Stützen",
+    "minimieren": "Möglichst wenig Stützen",
+    "unbeschraenkt": "Stützbedarf unbeschränkt",
+}
+
+
 @dataclass(frozen=True)
 class DruckerVorgaben:
     """Die Druckeingaben des Nutzers.
@@ -554,6 +561,8 @@ class DruckerVorgaben:
     isotrop: bool = False
     """Isotroper Modus (15.11.2026): kein Druckverfahren. Überhang, Brücke und Schichten
     entfallen, das Mindestmaß gilt in allen drei Achsen (siehe `ohne_druck`)."""
+    stuetzmodus: str | None = None
+    """None bewahrt die Bedeutung der Haken aus älteren Dateien."""
 
     @classmethod
     def ohne_druck(cls, voxelgroesse_mm: float) -> DruckerVorgaben:
@@ -591,22 +600,44 @@ class DruckerVorgaben:
         return self.min_durchmesser_xy_mm > 0.0
 
     @property
+    def stuetzmodus_wirksam(self) -> str:
+        if self.isotrop:
+            return "unbeschraenkt"
+        if self.stuetzmodus is not None:
+            return self.stuetzmodus
+        return "ohne" if self.support_aktiv else "unbeschraenkt"
+
+    @property
     def ueberhangfilter_aktiv(self) -> bool:
-        return self.support_aktiv
+        return self.stuetzmodus_wirksam != "unbeschraenkt"
+
+    @property
+    def ueberhang_erzwungen(self) -> bool:
+        return self.stuetzmodus_wirksam == "ohne"
+
+    @property
+    def ueberhangbewertung_aktiv(self) -> bool:
+        return self.ueberhangfilter_aktiv and self.ueberhangwinkel_grad < 90.0
 
     @property
     def wirksame_bruecken_laenge_mm(self) -> float:
         """Die Brueckenlaenge, mit der der Filter und die Netzpruefung rechnen."""
-        if self.bruecke_aktiv and self.support_aktiv:
+        if self.bruecke_aktiv and self.ueberhangfilter_aktiv:
             return self.bruecken_laenge_mm
         return 0.0
 
     @property
     def bruecke_ohne_wirkung(self) -> bool:
         """Bruecke an, aber Support aus: Das Brueckenfeld hat keine Wirkung."""
-        return self.bruecke_aktiv and not self.support_aktiv and self.bruecken_laenge_mm > 0.0
+        return (
+            self.bruecke_aktiv and not self.ueberhangfilter_aktiv and self.bruecken_laenge_mm > 0.0
+        )
 
     def __post_init__(self) -> None:
+        if self.stuetzmodus is not None and (
+            not isinstance(self.stuetzmodus, str) or self.stuetzmodus not in STUETZMODI
+        ):
+            raise ValueError(f"Unbekannter Stützmodus {self.stuetzmodus!r}.")
         if (self.wandzahl is None) != (self.wandbreite_mm is None):
             raise ValueError(
                 "Wandzahl und Wandbreite gehören zusammen: Es ist nur eines der beiden "

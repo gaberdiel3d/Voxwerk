@@ -607,6 +607,7 @@ class RobusteFormulierung:
         rho = f.kette.zwischenwert(f._stufe_volumen)
         v_int = float(rho.mean())
         schranke = self._schranke(v_dil, v_int, nachfuehren)
+        stuetzbedarf, d_stuetzbedarf = f.stuetzbedarf(rho)
 
         return Iterationswerte(
             nachgiebigkeit=c_ero,
@@ -620,6 +621,8 @@ class RobusteFormulierung:
             loesungen=tuple(mitschrift),
             volumenschranke=schranke,
             volumen_gedruckt=v_int,
+            stuetzbedarf=stuetzbedarf,
+            d_stuetzbedarf=d_stuetzbedarf,
         )
 
     def volumen_dilatiert_exakt(self, x: np.ndarray) -> float:

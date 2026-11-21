@@ -265,8 +265,13 @@ class Durchlaeufer(Protocol):
 GRUND_ERSTER_HAELT = "Der erste Lauf hält die Festigkeit ein."
 GRUND_GEFUNDEN = "Eine geringere Gewichtsreduktion hält die Festigkeit ein."
 GRUND_DURCHLAEUFE_ERSCHOEPFT = (
-    "Auch nach drei Nachrechnungen hält die Festigkeit nicht. "
-    "Die Aufgabe ist mit diesem Werkstoff und dieser Lagerung zu hoch belastet."
+    "Der volle Entwurfsraum besteht die Festigkeitsprüfung. "
+    "Unter den gewählten Einstellungen wurde keine optimierte Variante gefunden, "
+    "die die Festigkeitsanforderung erfüllt."
+)
+HINWEIS_UEBERHANG = (
+    "Prüfen Sie eine andere Druckausrichtung oder erlauben Sie Stützstrukturen "
+    "und rechnen Sie erneut."
 )
 GRUND_VOLUMEN_UNMOEGLICH = (
     "Die Nachrechnung müsste mehr Material vorschlagen, als der Entwurfsraum "
@@ -455,7 +460,10 @@ def rechne_nach(
 
     if eingeschachtelt and any(d.haelt for d in durchlaeufe):
         return Vorschlag(tuple(durchlaeufe), GRUND_EINGESCHACHTELT)
-    return Vorschlag(tuple(durchlaeufe), GRUND_DURCHLAEUFE_ERSCHOEPFT)
+    grund = GRUND_DURCHLAEUFE_ERSCHOEPFT
+    if aufgabe.drucker.ueberhangfilter_aktiv:
+        grund += f" {HINWEIS_UEBERHANG}"
+    return Vorschlag(tuple(durchlaeufe), grund)
 
 
 def volles_dichtefeld(aufgabe: Aufgabe) -> np.ndarray:

@@ -34,6 +34,8 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
+from voxwerk.core.problem import Aufgabe
+
 _NACHBARSCHAFT = np.ones((3, 3, 3), dtype=bool)
 """26er-Nachbarschaft: Elemente mit gemeinsamem Knoten (Fläche, Kante oder Ecke)."""
 
@@ -157,8 +159,7 @@ def _haelt_alle_bewegungen(
 def belastete_knoten_der_aufgabe(aufgabe) -> np.ndarray:
     """Die Knoten, an denen in irgendeinem Lastfall eine Last angreift (ohne Volumenlast).
 
-    Das sind die Lasten der Auswahlen (`Lastfall.last_an_auswahlen`), dieselben, auf die
-    `kraefte_auf_losem_material` achtet.
+    Das sind die Lasten der Auswahlen (`Lastfall.last_an_auswahlen`).
     """
     knoten = [
         np.flatnonzero(np.asarray(lastfall.last_an_auswahlen)) // 3
@@ -173,8 +174,8 @@ def kraefte_auf_losem_material(
     """Greift Last an einem Knoten an, der nur an **losem** Material hängt?
 
     Lose ist Material, das zu `materiell` gehört, aber nicht zu `tragend`. Last an einem losen
-    Teil lässt sich nicht lösen: Das Teil hat kein Lager. Last an Knoten, die an gar keinem
-    Material hängen, gehört nicht hierher (sie wirkt im Leeren, wie bisher).
+    Teil lässt sich nicht lösen: Das Teil hat kein Lager. Knoten ohne jedes Material
+    prüft `fehler_der_lastanbindung` gesondert.
 
     Raises:
         ValueError: bei einem Kraftvektor, der nicht zu den Freiheitsgraden des Gitters passt.
@@ -191,3 +192,36 @@ def kraefte_auf_losem_material(
     an_losem = np.zeros(gitter.nknoten, dtype=bool)
     an_losem[gitter.elementknoten()[lose].ravel()] = True
     return bool(np.any(an_losem[belastet]))
+
+
+class LastknotenOhneMaterial(RuntimeError):
+    """Eine eingeprägte Knotenlast greift außerhalb des binarisierten Materials an."""
+
+
+def fehler_der_lastanbindung(
+    aufgabe: Aufgabe, materiell: np.ndarray, tragend: np.ndarray
+) -> RuntimeError | None:
+    """Meldet Knotenkräfte ohne Material am Angriffsknoten oder an einem losen Teil.
+
+    Dichteabhängige Volumenlasten entstehen erst auf den verbliebenen Elementen.
+    Bei Auswahlkräften muss jeder belastete Knoten die Last selbst einleiten können,
+    auch bei einem Kräftepaar mit verschwindender Resultierender.
+    """
+    an_material = aufgabe.gitter.materielle_knoten(materiell)
+    hat_lose_teile = np.any(materiell & ~tragend)
+    for lastfall in aufgabe.lastfaelle:
+        kraft = lastfall.kraft_bei(tragend)
+        belastet = np.any(kraft.reshape(-1, 3) != 0.0, axis=1)
+        fehlend = np.count_nonzero(belastet & ~an_material)
+        if fehlend:
+            return LastknotenOhneMaterial(
+                f"Im Lastfall {lastfall.nummer} haben {fehlend} von {np.count_nonzero(belastet)} "
+                "Lastknoten keinen Kontakt zu einem Materialelement. Bitte die Lastauswahl und die "
+                "geschützte Zone an der Lasteinleitung prüfen."
+            )
+        if hat_lose_teile and kraefte_auf_losem_material(aufgabe.gitter, tragend, materiell, kraft):
+            return RuntimeError(
+                f"Lastfall {lastfall.nummer} greift an einem losen Teil an, das nicht am Lager "
+                "hängt. Bitte den Lastweg zum Lager prüfen."
+            )
+    return None

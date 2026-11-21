@@ -736,6 +736,16 @@ KATALOG: dict[str, str] = {
     "Lager und Kräfte ...": "Supports and forces ...",
     "Lager, Kräfte und geschützte Bereiche": "Supports, forces and protected regions",
     "Lagerung": "Supports",
+    "Stützmodus": "Print support mode",
+    "Ohne Stützen": "Without print supports",
+    "Möglichst wenig Stützen": "Minimize print supports",
+    "Stützbedarf unbeschränkt": "Unrestricted print supports",
+    "Gewicht des geschätzten Stützbedarfs in der normierten Zielfunktion": (
+        "Weight of the estimated support demand in the normalized objective"
+    ),
+    "Druckvorgabe für diesen Lauf. Stützstrukturen erzeugt der Slicer.": (
+        "Print setting for this run. The slicer generates the supports."
+    ),
     "Lasteinleitung": "Load introduction",
     "Lastfall": "Load case",
     "Lastfälle": "Load cases",

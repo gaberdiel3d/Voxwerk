@@ -1057,7 +1057,7 @@ class Ueberhangfilter(Entwurfsstufe):
         """
         return np.where(self._leer[nummer], 0.0, schicht)
 
-    def _durchlauf(self, feld: np.ndarray) -> Durchlauf:
+    def _durchlauf(self, feld: np.ndarray, *, mit_stuetzmaterial: bool = False) -> Durchlauf:
         """Schicht fuer Schicht nach oben.
 
         Gibt die gedruckte Dichte zurueck und, je Schicht, die maximal
@@ -1065,7 +1065,10 @@ class Ueberhangfilter(Entwurfsstufe):
         Rueckwaertsrechnung; ein zweites Mal rechnen waere Verschwendung und
         eine Fehlerquelle, weil es genau dieselben Werte sein muessen.
         """
-        xi = np.zeros_like(feld)
+        # Im Modus „möglichst wenig Stützen“ kann auch die Lage über einer
+        # gestützten Unterseite Material tragen. Die geplante Dichte bleibt
+        # deshalb in jeder Lage stehen. Die Trägerberechnung bleibt dieselbe.
+        xi = feld if mit_stuetzmaterial else np.zeros_like(feld)
         # Nach Schichtnummer angelegt, nicht angehaengt: Die Bettschicht ist
         # nicht immer die Nullte, und ein Versatz zwischen Liste und
         # Schichtnummer waere ein Fehler, den niemand mehr findet.
@@ -1079,7 +1082,7 @@ class Ueberhangfilter(Entwurfsstufe):
         # supported by the base plate (i = 1) can be printed", also xi = x --
         # nicht ueber das glatte Minimum, das hier einen Rest liesse.
         bett = self.bettschicht
-        if self.bett_als_schicht:
+        if not mit_stuetzmaterial and self.bett_als_schicht:
             # Das Bett ist ueberall 1, auch neben dem Bauteil -- die
             # Druckplatte endet nicht an der Grundflaeche. Randelemente haben
             # damit genauso viele Stuetzen wie innere, und das glatte Maximum
@@ -1089,7 +1092,7 @@ class Ueberhangfilter(Entwurfsstufe):
             gross_xi = summe ** (1.0 / self.q) - self.backshift
             xi[bett] = self._zonen_setzen(self._smin(feld[bett], gross_xi), bett)
             gross_xis[bett] = gross_xi
-        else:
+        elif not mit_stuetzmaterial:
             xi[bett] = self._zonen_setzen(feld[bett], bett)
 
         for schicht in range(bett + 1, self._form[0]):
@@ -1103,13 +1106,46 @@ class Ueberhangfilter(Entwurfsstufe):
                 traeger = (gross_xi**self.p + bruecke**self.p) ** (1.0 / self.p)
             else:
                 anker, bruecke, traeger = None, None, gross_xi
-            xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], traeger), schicht)
+            if not mit_stuetzmaterial:
+                xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], traeger), schicht)
             gross_xis[schicht] = gross_xi
             anker_liste[schicht] = anker
             bruecken_liste[schicht] = bruecke
             traeger_liste[schicht] = traeger
 
         return Durchlauf(xi, gross_xis, anker_liste, bruecken_liste, traeger_liste)
+
+    def stuetzbedarf(self, x: np.ndarray) -> tuple[float, np.ndarray]:
+        """Geschätzte Stützkontaktfläche / Grundrissfläche und Ableitung nach x.
+
+        Je Lage oberhalb des Betts zählt max(rho - Träger, 0)². Die Ableitung
+        an der Grenze ist null. Für binäre Dichten entspricht ein vollständig
+        ungestütztes Voxel einer Kontaktfläche h². Der feste Bezugsgrundriss
+        umfasst jede nichtleere XY-Spalte einmal; h² kürzt sich heraus.
+        Geschützte Zonen und Lastflächen brauchen dieselbe Unterstützung wie
+        alle anderen. Die Ableitung wird nur für aktive Elemente ausgegeben.
+        """
+        feld = self._volles_feld(x)
+        lauf = self._durchlauf(feld, mit_stuetzmaterial=True)
+        nach_x = np.zeros_like(feld)
+        summe = 0.0
+        for z in range(self.bettschicht + 1, feld.shape[0]):
+            defizit = np.maximum(feld[z] - lauf.traeger[z], 0.0)
+            if not defizit.any():
+                continue
+            summe += float(np.sum(defizit**2))
+            nach_x[z] += 2.0 * defizit
+            nach_traeger = [-2.0 * defizit]
+            if self.brueckenpaare:
+                nach_traeger = self._bruecken_rueckwaerts(z, feld, lauf, nach_traeger, [nach_x])
+            if len(self.stuetzversaetze) == 1 and self.q == self.p:
+                # Mit ausschließlich senkrechtem Kontakt ist smax(rho) = rho
+                # auch bei rho = 0 (einseitige Ableitung am unteren Rand).
+                nach_x[z - 1] += nach_traeger[0]
+            else:
+                nach_x[z - 1] += self._smax_rueckwaerts(feld[z - 1], nach_traeger)[0]
+        grundriss = max(1, np.count_nonzero(np.any(~self._leer, axis=0)))
+        return summe / grundriss, nach_x.ravel()[self.zonen.aktiv] / grundriss
 
     def forward(self, x: np.ndarray) -> np.ndarray:
         """Gedruckte Dichte der aktiven Elemente, Form (n_aktiv,)."""
@@ -1594,22 +1630,27 @@ class Ueberhangfilter(Entwurfsstufe):
             # dieselbe Form wie im Brueckenterm, nur mit q statt P und den
             # Stuetztermen als `t_i`. Auch hier haengen die Potenzen nicht
             # vom Adjungiertenvektor ab.
-            terme = self._stuetzterme(xi[schicht - 1])
-            vorfaktor, teiler = self._normierter_anteil(terme, self.q)
-            anteile = [_hoch(term / teiler, self.p - 1.0) for term in terme]
-
-            neue_lams = []
-            for nach_gross_xi in nach_gross_xi_liste:
-                gewicht = nach_gross_xi * self.p / self.q * vorfaktor
-                lam = np.zeros_like(feld[0])
-                for (dy, dx), anteil in zip(self.stuetzversaetze, anteile, strict=True):
-                    lam += _versetzt_zurueck(gewicht * anteil, int(dy), int(dx))
-                neue_lams.append(lam)
-            lams = neue_lams
+            lams = self._smax_rueckwaerts(xi[schicht - 1], nach_gross_xi_liste)
 
         ergebnisse = [nach_x.ravel()[self.zonen.aktiv] for nach_x in nach_x_liste]
         if self.lastschutz.size:
             stellen = self._lastschutz_aktiv
             for ergebnis, ableitung in zip(ergebnisse, ableitungen, strict=True):
                 ergebnis[stellen] += ableitung[stellen]
+        return ergebnisse
+
+    def _smax_rueckwaerts(
+        self, unten: np.ndarray, ableitungen: Sequence[np.ndarray]
+    ) -> list[np.ndarray]:
+        """Gleichung (14) für die Stützung aus der Lage darunter."""
+        terme = self._stuetzterme(unten)
+        vorfaktor, teiler = self._normierter_anteil(terme, self.q)
+        anteile = [_hoch(term / teiler, self.p - 1.0) for term in terme]
+        ergebnisse = []
+        for ableitung in ableitungen:
+            gewicht = ableitung * self.p / self.q * vorfaktor
+            lam = np.zeros_like(unten)
+            for (dy, dx), anteil in zip(self.stuetzversaetze, anteile, strict=True):
+                lam += _versetzt_zurueck(gewicht * anteil, int(dy), int(dx))
+            ergebnisse.append(lam)
         return ergebnisse

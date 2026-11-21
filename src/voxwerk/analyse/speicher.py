@@ -16,8 +16,8 @@ from typing import Any
 from voxwerk.analyse.ablauf import Analyseergebnis
 from voxwerk.analyse.schnell import Haltegrenze, Stuetzpunkt
 
-VERSION = 1
-"""Version des Dateiformats; eine fremde Version wird abgelehnt."""
+VERSION = 2
+"""Ab Version 2 sind alle ausgewerteten Stützpunkte auf die Lastanbindung geprüft."""
 
 ENDUNG = ".schnellanalyse.json"
 
@@ -87,10 +87,15 @@ def lies_analyse(pfad: str | Path) -> Analyseergebnis:
         raise ValueError(
             f"Die Schnellanalyse '{p.name}' ist kein gültiges JSON: {fehler}"
         ) from fehler
-    if not isinstance(daten, dict) or daten.get("version") != VERSION:
+    version = daten.get("version") if isinstance(daten, dict) else None
+    if version == 1:
         raise ValueError(
-            f"Die Schnellanalyse '{p.name}' hat die Version {daten.get('version')!r}, erwartet "
-            f"wird {VERSION}."
+            f"Die Schnellanalyse '{p.name}' stammt aus Version 1 ohne Prüfung der "
+            "Lastanbindung im binarisierten Modell. Bitte die Schnellanalyse erneut rechnen."
+        )
+    if version != VERSION:
+        raise ValueError(
+            f"Die Schnellanalyse '{p.name}' hat die Version {version!r}, erwartet wird {VERSION}."
         )
     try:
         return Analyseergebnis(

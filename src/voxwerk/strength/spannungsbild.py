@@ -30,7 +30,7 @@ from voxwerk.strength.spannung import elementspannungen
 from voxwerk.strength.versagen import von_mises_quadrat
 from voxwerk.strength.zusammenhang import (
     belastete_knoten_der_aufgabe,
-    kraefte_auf_losem_material,
+    fehler_der_lastanbindung,
     tragende_elemente,
 )
 
@@ -80,14 +80,9 @@ def _huellkurve(
     tragend = tragende_elemente(
         aufgabe.gitter, material, aufgabe.gestuetzte_dofs, belastete_knoten_der_aufgabe(aufgabe)
     )
-    for lastfall in aufgabe.lastfaelle:
-        if kraefte_auf_losem_material(
-            aufgabe.gitter, tragend, material, lastfall.last_an_auswahlen
-        ):
-            raise ValueError(
-                f"Lastfall {lastfall.nummer} greift an einem losen Teil an, das nicht am Lager "
-                "hängt; das Spannungsbild lässt sich so nicht berechnen."
-            )
+    fehler = fehler_der_lastanbindung(aufgabe, material, tragend)
+    if fehler is not None:
+        raise ValueError(str(fehler))
     dichte = np.where(tragend, dichte, 0.0)
     material = tragend
     operator = erzeuge_operator(

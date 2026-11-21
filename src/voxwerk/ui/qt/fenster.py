@@ -64,7 +64,7 @@ from voxwerk.config.pruefung import (
 )
 from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core import DruckerVorgaben
-from voxwerk.core.problem import mindestdicke_aus_wand
+from voxwerk.core.problem import STUETZMODI, mindestdicke_aus_wand
 from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
 from voxwerk.projekt import SPUREN, original_schluessel
 from voxwerk.report import (
@@ -760,15 +760,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # **Haken** (Konzept, "Haken Brücke/Support"): Support aus = der
         # Überhangfilter entfällt (schneller); Brücke aus = Filter ohne
         # Brückenterm. Ohne Haken bei Support hat das Brückenfeld keine Wirkung.
-        self._support_an = QtWidgets.QCheckBox("Support berücksichtigen")
-        self._support_an.setToolTip("Aus: Es gibt Stützmaterial, der Überhangfilter entfällt.")
+        self._stuetzmodus = QtWidgets.QComboBox()
+        for code, name in STUETZMODI.items():
+            self._stuetzmodus.addItem(uebersetze(name), code)
+        self._stuetzmodus.setToolTip(
+            uebersetze("Druckvorgabe für diesen Lauf. Stützstrukturen erzeugt der Slicer.")
+        )
         self._bruecke_an = QtWidgets.QCheckBox("Brücken berücksichtigen")
         self._bruecke_an.setToolTip("Aus: Brücken zählen nicht als gestützt (Länge 0).")
-        self._support_an.setChecked(True)
         self._bruecke_an.setChecked(True)
-        for haken in (self._support_an, self._bruecke_an):
-            haken.toggled.connect(self._vorgaben_geaendert)
-        bereich.zeile("Support", self._support_an)
+        self._stuetzmodus.currentIndexChanged.connect(self._vorgaben_geaendert)
+        self._bruecke_an.toggled.connect(self._vorgaben_geaendert)
+        bereich.zeile("Stützmodus", self._stuetzmodus)
         bereich.zeile("Überhangwinkel", self._winkel)
         bereich.zeile("Brücken", self._bruecke_an)
         bereich.zeile("Brückenlänge", self._bruecke)
@@ -1243,7 +1246,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _kurz_drucker(self) -> str:
         if self.konfiguration is None:
             return ""
-        winkel = f"{self._winkel.value():.0f}°" if self._support_an.isChecked() else "Support aus"
+        winkel = (
+            f"{self._winkel.value():.0f}°"
+            if self._stuetzmodus.currentData() != "unbeschraenkt"
+            else uebersetze("Stützbedarf unbeschränkt")
+        )
         return (
             f"{self._laenge_text(self._schichthoehe.intern())}, {winkel}, "
             f"d_min {self._laenge_text(self._durchmesser.intern())}"
@@ -1558,7 +1565,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._schichthoehe,
             self._winkel,
             self._bruecke,
-            self._support_an,
+            self._stuetzmodus,
             self._bruecke_an,
             self._dicke_an,
             self._durchmesser,
@@ -1572,7 +1579,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._schichthoehe.setze_intern(d.schichthoehe_mm)
         self._winkel.setValue(d.ueberhangwinkel_grad)
         self._bruecke.setze_intern(d.bruecken_laenge_mm)
-        self._support_an.setChecked(d.support_aktiv)
+        self._stuetzmodus.setCurrentIndex(self._stuetzmodus.findData(d.stuetzmodus_wirksam))
         self._bruecke_an.setChecked(d.bruecke_aktiv)
         self._dicke_an.setChecked(d.mindestdicke_aktiv)
         self._durchmesser.setze_intern(d.min_durchmesser_xy_mm)
@@ -1628,7 +1635,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._schichthoehe,
             self._winkel,
             self._bruecke,
-            self._support_an,
+            self._stuetzmodus,
             self._bruecke_an,
             self._dicke_an,
             self._durchmesser,
@@ -1757,22 +1764,33 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self._wand_gilt:
             d = mindestdicke_aus_wand(self._wandzahl.value(), self._wandbreite.intern())
             wand = {"wandzahl": self._wandzahl.value(), "wandbreite_mm": self._wandbreite.intern()}
+        modus = self._stuetzmodus.currentData()
+        bisher = self.konfiguration.drucker if self.konfiguration is not None else None
+        gespeichert = (
+            None
+            if bisher is not None
+            and bisher.stuetzmodus is None
+            and bisher.stuetzmodus_wirksam == modus
+            else modus
+        )
         return DruckerVorgaben(
             schichthoehe_mm=self._schichthoehe.intern(),
             ueberhangwinkel_grad=self._winkel.value(),
             bruecken_laenge_mm=self._bruecke.intern(),
             min_durchmesser_xy_mm=d,
             bruecke_aktiv=self._bruecke_an.isChecked(),
-            support_aktiv=self._support_an.isChecked(),
+            support_aktiv=modus != "unbeschraenkt",
+            stuetzmodus=gespeichert,
             mindestdicke_aktiv=self._dicke_an.isChecked(),
             **wand,
         )
 
     def _vorgaben_geaendert(self) -> None:
         self._veraltet = True
-        self._winkel.setEnabled(self._support_an.isChecked())
-        self._bruecke_an.setEnabled(self._support_an.isChecked())
-        self._bruecke.setEnabled(self._support_an.isChecked() and self._bruecke_an.isChecked())
+        bewerten = self._stuetzmodus.currentData() != "unbeschraenkt"
+        self._winkel.setEnabled(bewerten)
+        self._bruecke_an.setEnabled(bewerten)
+        self._bruecke.setEnabled(bewerten and self._bruecke_an.isChecked())
         for feld in (self._wandzahl, self._wandbreite, self._durchmesser):
             feld.setEnabled(self._dicke_an.isChecked())
         self._setze_voxelgrenze(self._durchmesser.intern(), self._voxel.value() / SCHIEBER_JE_MM)
@@ -2014,7 +2032,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._schichthoehe.setze_intern(v.schichthoehe_mm)
         self._winkel.setValue(v.ueberhangwinkel_grad)
         self._bruecke.setze_intern(v.bruecken_laenge_mm)
-        self._support_an.setChecked(v.support_aktiv)
+        self._stuetzmodus.setCurrentIndex(self._stuetzmodus.findData(v.stuetzmodus_wirksam))
         self._bruecke_an.setChecked(v.bruecke_aktiv)
         self._dicke_an.setChecked(v.mindestdicke_aktiv)
         self._durchmesser.setze_intern(v.min_durchmesser_xy_mm)

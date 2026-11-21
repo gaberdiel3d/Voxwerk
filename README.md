@@ -21,6 +21,13 @@ rechnet das Programm bis zu dreimal mit geringerer Gewichtsreduktion neu und
 **schlaegt** die hoechste vor, die haelt -- das Ziel der Konfiguration wird
 nie still geändert.
 
+Die Voxel-Festigkeitsprüfung prüft nach der Binarisierung die Lastanbindung.
+Liegt ein belasteter Knoten ohne angrenzendes Material, meldet sie den Fall
+und bricht diese Prüfung ab, statt die Kraft still zu verändern. Der Nachweis
+am fertigen Netz kann trotzdem separat laufen; die Voxelprüfung bleibt offen.
+Gespeicherte Schnellanalysen im bisherigen Format werden wegen der zuvor
+fehlenden Kontrolle nicht weiterverwendet und müssen neu gerechnet werden.
+
 Gemessen an einem Kragarm mit 11 532 Elementen senkt die Bedingung den
 Nachweisindex von 1,036 auf 0,966 -- von "haelt nicht" auf "haelt" -- und
 kostet 2,4 Prozent Steifigkeit.
@@ -206,6 +213,20 @@ unter einer unerfuellbaren Bedingung ist gemessen schlechter als gar keine
 Programm danach eine geringere Gewichtsreduktion vor, rechnet sie mit
 Warmstart nach und legt sie als **Vorschlag** vor; das Ziel des Nutzers wird
 nicht still geändert. `--keine-nachrechnung` schaltet das ab.
+
+**Stützmodus für den FDM-Druck.** Im Druckerbereich oder in der
+Konfiguration unter `druck.stuetzmodus` wählen. Auf der Kommandozeile
+überschreibt `rechne --stuetzmodus MODUS` die Wahl für diesen Lauf.
+
+| Wert | Druckmodus | Verhalten |
+|---|---|---|
+| `ohne` | Ohne Stützen | Überhangfilter und eingestellte Brückenbewertung wirken auf die Form. Überschreitungen werden beanstandet. |
+| `minimieren` | Möglichst wenig Stützen | Die Maschinengrenzen gehen in den geschätzten Stützbedarf ein. Überschreitungen dürfen stehen bleiben. Der Bericht nennt Stellen für Stützen im Slicer. |
+| `unbeschraenkt` | Stützbedarf unbeschränkt | Der Stützbedarf beeinflusst die Optimierung nicht. |
+
+Festigkeit und die angeforderte Mindestdicke werden in allen drei Modi
+weiterhin geprüft. Stützen erzeugt der Slicer. Bei älteren Dateien bleibt
+die Wirkung der bisherigen Überhang- und Brückenschalter erhalten.
 
 **Der unabhängige Nachweis läuft mit.** Nach dem Lauf vernetzt fTetWild das
 fertige STL mit Tetraedern, und dieselbe Aufgabe wird ein zweites Mal

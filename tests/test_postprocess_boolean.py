@@ -218,6 +218,21 @@ class TestDichtheitsprobe:
 
         assert ist_dicht_nach_stl(trimesh.creation.box(extents=(2, 3, 4)))
 
+    def test_nachweis_haut_muss_ebenfalls_dicht_sein(self, monkeypatch):
+        import voxwerk.validation.am_netz as nachweis
+        from voxwerk.postprocess.boolean import ist_dicht_nach_stl
+
+        netz = trimesh.creation.box(extents=(2, 3, 4))
+        monkeypatch.setattr(
+            trimesh.Trimesh,
+            "nondegenerate_faces",
+            lambda self: np.arange(len(self.faces)) != 0,
+        )
+        monkeypatch.setattr(
+            nachweis, "_schliesse_slivernaehte", lambda knoten, flaechen, gut: flaechen[:-1]
+        )
+        assert not ist_dicht_nach_stl(netz)
+
     def test_zwei_tetraeder_an_einer_kante_sind_nicht_dicht(self):
         from voxwerk.postprocess.boolean import ist_dicht_nach_stl
 
@@ -279,7 +294,25 @@ class TestWiederholungMitVersatz:
         aufrufe: list[int] = []
         monkeypatch.setattr(modul, "_setze", lambda *a, **k: aufrufe.append(1) or kaputt)
         assert setze_cad_wieder_ein(netz, cad) is kaputt
-        assert len(aufrufe) == 1 + len(modul.VERSAETZE)
+        assert len(aufrufe) == 1 + len(modul.VERSAETZE) + 6
+
+    def test_achse_ist_rueckfall_wenn_diagonalen_nicht_helfen(self, monkeypatch):
+        import voxwerk.postprocess.boolean as modul
+
+        netz, cad = self._quader_im_cad()
+        gut = trimesh.creation.box(extents=(1, 1, 1))
+        aufrufe = []
+
+        def nur_negative_x_hilft(n, *a, **k):
+            delta = n.bounds[0] - netz.bounds[0]
+            aufrufe.append(delta)
+            if np.allclose(delta, [-0.0001, 0.0, 0.0], atol=1e-10):
+                return gut
+            return _zwei_tetraeder_an_einer_kante()
+
+        monkeypatch.setattr(modul, "_setze", nur_negative_x_hilft)
+        assert setze_cad_wieder_ein(netz, cad) is gut
+        assert len(aufrufe) == 2 + len(modul.VERSAETZE)
 
     def test_die_versaetze_sind_klein_und_verschieden(self):
         import voxwerk.postprocess.boolean as modul

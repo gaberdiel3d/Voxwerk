@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 from voxwerk.config.lesen import vorgabenwarnungen
 from voxwerk.core.problem import (
     EMPFOHLENE_VOXEL_JE_MINDESTDURCHMESSER,
+    STUETZMODI,
     VOXELTEILER,
     herkunft_mindestdicke,
     wirksamer_mindestdurchmesser,
@@ -92,6 +93,7 @@ ERKLAERUNG: dict[str, str] = {
     "eta_dilatiert": "Projektionsschwelle des dilatierten Entwurfs (Volumen nach b1n, ohne "
     "Überhangfilter)",
     "schranke_alle": "alle so viele Iterationen wird V*_dil nach Gl. 13 nachgeführt",
+    "stuetzgewicht": "Gewicht des geschätzten Stützbedarfs in der normierten Zielfunktion",
 }
 
 # Konstanten ausserhalb der Schleife, die ein Ergebnis veraendern.
@@ -366,20 +368,21 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     r_xy = r_xy_der_aufgabe(d, aufgabe.gitter.h_mm)
     a.zeilen.extend(
         [
+            Zeile("Stützmodus", STUETZMODI[d.stuetzmodus_wirksam]),
             Zeile("Schichthöhe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
             Zeile(
                 "Überhangwinkel",
                 f"{d.ueberhangwinkel_grad:.3g} {uebersetze('Grad')}"
-                if d.support_aktiv
+                if d.ueberhangfilter_aktiv
                 else "aus (Support)",
                 "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"
-                if d.support_aktiv
+                if d.ueberhangfilter_aktiv
                 else "Support aus: Der Überhangfilter entfällt, Überhänge sind erlaubt",
             ),
             Zeile(
                 "Brückenlänge",
                 f"{d.bruecken_laenge_mm:.3g} mm"
-                if d.bruecke_aktiv and d.support_aktiv
+                if d.bruecke_aktiv and d.ueberhangfilter_aktiv
                 else "aus"
                 if not d.bruecke_aktiv
                 else f"{d.bruecken_laenge_mm:.3g} mm (ohne Wirkung)",

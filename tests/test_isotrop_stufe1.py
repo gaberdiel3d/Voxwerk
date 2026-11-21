@@ -446,6 +446,17 @@ def isotroper_lauf(tmp_path_factory) -> tuple[int, str, str]:
     daten["lager"] = [{"name": "lager", "auswahl": {"zylinder": zyl}}]
     daten["kraefte"][0]["auswahl"] = {"zylinder": {**zyl, "mittelpunkt_mm": [54.0, 10.0, 5.0]}}
     daten["kraefte"][0]["kraft_N"] = [0, -200, 0]
+    # Der kurze Lauf braucht einen Lastpfad, der die Binarisierung sicher übersteht.
+    daten["geschuetzt"] = [
+        {
+            "name": "lastplatte",
+            "auswahl": {"quader": {"unten_mm": [50, 6, 0], "oben_mm": [58, 14, 10]}},
+        },
+        {
+            "name": "steg_zum_lager",
+            "auswahl": {"quader": {"unten_mm": [4, 6, 2], "oben_mm": [54, 14, 8]}},
+        },
+    ]
     daten["voxelgroesse_mm"] = 2.0
     pfad = schreibe(ordner, daten)
     zeilen: list[str] = []

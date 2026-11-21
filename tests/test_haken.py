@@ -145,6 +145,22 @@ class TestLesen:
 
 
 class TestSchreiben:
+    @pytest.mark.parametrize("modus", ["ohne", "minimieren", "unbeschraenkt"])
+    def test_stuetzmodus_in_konfiguration_und_bibliothek(self, ordner: Path, modus: str) -> None:
+        from voxwerk.config.bibliothek import maschine_als_daten, maschine_aus_daten
+
+        def aender(d: dict) -> None:
+            d["druck"].pop("support_aktiv")
+            d["druck"]["stuetzmodus"] = modus
+
+        k = lies_konfiguration(schreibe(ordner, aender))
+        assert k.drucker.stuetzmodus_wirksam == modus
+        assert k.drucker.ueberhang_erzwungen is (modus == "ohne")
+        p = ordner / "zurueck.yaml"
+        p.write_text(yaml.safe_dump(als_daten(k, ordner)), encoding="utf-8")
+        assert lies_konfiguration(p).drucker.stuetzmodus == modus
+        assert maschine_aus_daten(maschine_als_daten(k.drucker), "Test").stuetzmodus == modus
+
     def test_haken_stehen_immer_in_der_datei(self, ordner: Path) -> None:
         k = lies_konfiguration(ordner / "lauf.yaml")
         druck = als_daten(k, ordner)["druck"]
@@ -205,20 +221,20 @@ class TestFenster:
         f.close()
 
     def test_haken_zeigen_die_datei(self, fenster) -> None:
-        assert fenster._support_an.isChecked() and fenster._bruecke_an.isChecked()
+        assert fenster._stuetzmodus.currentData() == "ohne" and fenster._bruecke_an.isChecked()
 
     def test_haken_gehen_in_die_konfiguration(self, fenster) -> None:
         fenster._bruecke_an.setChecked(False)
-        fenster._support_an.setChecked(False)
+        fenster._stuetzmodus.setCurrentIndex(fenster._stuetzmodus.findData("unbeschraenkt"))
         d = fenster.aktuelle_konfiguration().drucker
-        assert d.bruecke_aktiv is False and d.support_aktiv is False
+        assert d.bruecke_aktiv is False and d.stuetzmodus_wirksam == "unbeschraenkt"
 
     def test_support_aus_sperrt_winkel_und_bruecke(self, fenster) -> None:
-        fenster._support_an.setChecked(False)
+        fenster._stuetzmodus.setCurrentIndex(fenster._stuetzmodus.findData("unbeschraenkt"))
         assert not fenster._winkel.isEnabled()
         assert not fenster._bruecke.isEnabled()
         assert not fenster._bruecke_an.isEnabled()
-        fenster._support_an.setChecked(True)
+        fenster._stuetzmodus.setCurrentIndex(fenster._stuetzmodus.findData("minimieren"))
         assert fenster._winkel.isEnabled() and fenster._bruecke.isEnabled()
 
     def test_bruecke_aus_sperrt_nur_die_laenge(self, fenster) -> None:

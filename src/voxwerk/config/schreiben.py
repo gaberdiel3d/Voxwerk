@@ -136,12 +136,14 @@ def als_daten(konfiguration: Konfiguration, bezug: Path | None = None) -> dict[s
         "ueberhangwinkel_grad": _zahl(d.ueberhangwinkel_grad),
         "bruecken_laenge_mm": _zahl(d.bruecken_laenge_mm),
         "bruecke_aktiv": bool(d.bruecke_aktiv),
-        "support_aktiv": bool(d.support_aktiv),
+        "support_aktiv": d.ueberhangfilter_aktiv,
         "mindestdicke_aktiv": bool(d.mindestdicke_aktiv),
         **_mindestdicke(d),
         "druckrichtungen": [_bettflaeche(f) for f in konfiguration.bettflaechen],
         "richtung_wahl": konfiguration.richtung_wahl,
     }
+    if d.stuetzmodus is not None:
+        druck["stuetzmodus"] = d.stuetzmodus
 
     kraefte = []
     for k in konfiguration.kraefte:

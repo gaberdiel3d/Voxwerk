@@ -83,7 +83,16 @@ class TestSchreibenUndLesen:
         pfad = tmp_path / "c.json"
         schreibe_analyse(pfad, ergebnis())
         daten = json.loads(pfad.read_text(encoding="utf-8"))
-        assert daten["version"] == 1 and daten["schluessel"] == "abc123"
+        assert daten["version"] == 2 and daten["schluessel"] == "abc123"
+
+    def test_eine_alte_analyse_ohne_pruefung_der_lastknoten_wird_abgelehnt(self, tmp_path: Path):
+        pfad = tmp_path / "alte_analyse.json"
+        schreibe_analyse(pfad, ergebnis())
+        daten = json.loads(pfad.read_text(encoding="utf-8"))
+        daten["version"] = 1
+        pfad.write_text(json.dumps(daten), encoding="utf-8")
+        with pytest.raises(ValueError, match="Lastanbindung.*erneut"):
+            lies_analyse(pfad)
 
     def test_eine_fehlende_datei_gibt_eine_klare_meldung(self, tmp_path: Path):
         with pytest.raises(FileNotFoundError, match="Schnellanalyse"):

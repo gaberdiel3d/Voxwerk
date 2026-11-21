@@ -12,8 +12,11 @@ oder Ecke), sind gekoppelt.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
+from scipy import sparse
 
 from voxwerk.core import (
     Aufgabe,
@@ -25,6 +28,8 @@ from voxwerk.core import (
 )
 from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil
 from voxwerk.material.profil import Festigkeiten
+from voxwerk.strength.pruefung import pruefe_festigkeit
+from voxwerk.strength.spannungsbild import spannungsbild
 from voxwerk.strength.zusammenhang import (
     kraefte_auf_losem_material,
     tragende_elemente,
@@ -117,8 +122,7 @@ class TestKraefteAufLosemMaterial:
         tragend = tragende_elemente(g, block | blase, _lager(g))
         assert kraefte_auf_losem_material(g, tragend, block | blase, self._kraft_an(g, 8.0))
 
-    def test_last_im_leeren_gehoert_nicht_hierher(self):
-        """Knoten ohne Material haben kein loses Material; die Last wirkt wie bisher im Leeren."""
+    def test_materialfreier_knoten_gehoert_zu_keinem_losen_teil(self):
         g = _gitter()
         block = _feld(g, lambda x, y, z: x <= 5)
         tragend = tragende_elemente(g, block, _lager(g))
@@ -165,9 +169,47 @@ def _aufgabe(dichte_traegt: np.ndarray, last_x: float) -> Aufgabe:
 
 
 class TestInDerFestigkeitspruefung:
-    def test_last_an_einem_losen_teil_wird_gemeldet(self):
-        from voxwerk.strength.pruefung import pruefe_festigkeit
+    @pytest.mark.parametrize(
+        ("pruefe", "fehler"), [(pruefe_festigkeit, RuntimeError), (spannungsbild, ValueError)]
+    )
+    def test_kraeftepaar_ohne_material_im_zweiten_lastfall(self, pruefe, fehler):
+        g = _gitter()
+        aufgabe = _aufgabe(np.ones(g.nel, dtype=bool), last_x=5.0)
+        # Zwei entgegengesetzte Kräfte ergeben ein Moment. Ihre Summe ist null.
+        last = aufgabe.lastfaelle[0].kraft_N.copy()
+        last[3 * g.knotennummer(8, 1, 1) + 2] = 1.0
+        last[3 * g.knotennummer(9, 1, 1) + 2] = -1.0
+        aufgabe = replace(aufgabe, lastfaelle=(*aufgabe.lastfaelle, Lastfall(2, last)))
+        # Genau an der Schwelle verbleibt dort nur die numerische Reststeifigkeit.
+        dichte = np.where(_feld(g, lambda x, y, z: x <= 5), 1.0, 0.6)
+        with pytest.raises(fehler, match="Lastfall 2.*2 von 6 Lastknoten.*Material"):
+            pruefe(aufgabe, dichte, schwelle=0.6)
 
+    def test_volumenlast_eines_entfernten_elements_entfaellt(self):
+        g = _gitter()
+        aufgabe = _aufgabe(np.ones(g.nel, dtype=bool), last_x=5.0)
+        dichte = _feld(g, lambda x, y, z: x <= 5).astype(float)
+        erwartet = pruefe_festigkeit(aufgabe, dichte).nachgiebigkeit
+        last = aufgabe.lastfaelle[0].kraft_N
+        # Volumenlast nur im letzten Element. Seine acht Knoten tragen sie nur im Volldesign.
+        dofs = 3 * g.elementknoten()[-1] + 2
+        v = sparse.csr_matrix((np.ones(8), (dofs, np.full(8, g.nel - 1))), shape=(g.ndof, g.nel))
+        gemischt = Lastfall(1, last + v @ np.ones(g.nel), einleitung_N=last, volumenlast=v)
+        befund = pruefe_festigkeit(replace(aufgabe, lastfaelle=(gemischt,)), dichte)
+        assert befund.nachgiebigkeit == pytest.approx(erwartet)
+
+    def test_statische_last_ohne_volumenlastmatrix_wirkt_in_voller_hoehe(self):
+        g = _gitter()
+        aufgabe = _aufgabe(np.ones(g.nel, dtype=bool), last_x=5.0)
+        einleitung = aufgabe.lastfaelle[0].kraft_N
+        last = einleitung.copy()
+        last[3 * g.knotennummer(8, 1, 1)] = 1.0
+        statisch = Lastfall(1, last, einleitung_N=einleitung)
+        dichte = _feld(g, lambda x, y, z: x <= 5).astype(float)
+        with pytest.raises(RuntimeError, match="1 von 5 Lastknoten"):
+            pruefe_festigkeit(replace(aufgabe, lastfaelle=(statisch,)), dichte)
+
+    def test_last_an_einem_losen_teil_wird_gemeldet(self):
         g = _gitter()
         block = _feld(g, lambda x, y, z: x <= 5)
         blase = _feld(g, lambda x, y, z: (8 <= x) & (x <= 9) & (y <= 1) & (z <= 1))
@@ -176,8 +218,6 @@ class TestInDerFestigkeitspruefung:
             pruefe_festigkeit(aufgabe, (block | blase).astype(float))
 
     def test_eine_unbelastete_blase_aendert_das_ergebnis_nicht(self):
-        from voxwerk.strength.pruefung import pruefe_festigkeit
-
         g = _gitter()
         block = _feld(g, lambda x, y, z: x <= 5)
         blase = _feld(g, lambda x, y, z: (8 <= x) & (x <= 9) & (y >= 3) & (y <= 4) & (z >= 2))

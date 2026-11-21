@@ -17,7 +17,7 @@ Die Schritte 1 und 2 macht die `Entwurfskette`, 3 bis 5 macht
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -108,6 +108,18 @@ class Iterationswerte:
     # selbst das gedruckte Volumen.
     volumenschranke: float | None = None
     volumen_gedruckt: float | None = None
+    stuetzbedarf: float | None = None
+    d_stuetzbedarf: np.ndarray | None = None
+
+    def zielfunktion(self, bezug: float, stuetzgewicht: float) -> tuple[float, np.ndarray]:
+        """Normierte Nachgiebigkeit und ggf. gewichteter Bedarf an Stützkontakt."""
+        wert = self.nachgiebigkeit / bezug
+        ableitung = self.d_nachgiebigkeit / bezug
+        if self.stuetzbedarf is not None:
+            assert self.d_stuetzbedarf is not None
+            wert += stuetzgewicht * self.stuetzbedarf
+            ableitung += stuetzgewicht * self.d_stuetzbedarf
+        return wert, ableitung
 
     @property
     def gedrucktes_volumen(self) -> float:
@@ -136,6 +148,7 @@ class Funktionale:
         warmstart: Warmstart | None = None,
         hierarchie_halten: bool = False,
         feinoperator: str = "automatisch",
+        stuetzbewertung: Callable[[np.ndarray], tuple[float, np.ndarray]] | None = None,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -158,6 +171,7 @@ class Funktionale:
         self.lastfaelle = list(lastfaelle)
         self.e_min = float(e_min)
         self._stufe_volumen = stufe_volumen(kette)
+        self.stuetzbewertung = stuetzbewertung
         self.verfahren = verfahren
         # **Ohne Angabe bleibt es scharf.** Wer grob suchen will, sagt es --
         # `fuehre_lauf_aus` tut das, ein Gradiententest nicht. Ein
@@ -217,6 +231,13 @@ class Funktionale:
         # Die Loesungen der laufenden Auswertung; `auswerten` legt je Aufruf
         # eine neue Liste an, `_mitschreiben` haengt daran an.
         self._mitschrift: list[Loesungsbericht] = []
+
+    def stuetzbedarf(self, rho: np.ndarray) -> tuple[float | None, np.ndarray | None]:
+        """Stützkontakt und Ableitung nach x am zuletzt gerechneten mittleren Entwurf."""
+        if self.stuetzbewertung is None:
+            return None, None
+        wert, d_rho = self.stuetzbewertung(rho)
+        return wert, self.kette.backward(d_rho, von_stufe=self._stufe_volumen)
 
     def _mitschreiben(self, loeser, art: str = "zustand") -> Mitschrift:
         """Der Loeser in einer Huelle, die jede Loesung fuer das Protokoll festhaelt."""
@@ -381,6 +402,7 @@ class Funktionale:
         d_nachgiebigkeit = zurueck[0]
         d_festigkeit = tuple(zurueck[1:-1])
         d_volumenanteil = zurueck[-1]
+        stuetzbedarf, d_stuetzbedarf = self.stuetzbedarf(rho_quer)
 
         return Iterationswerte(
             nachgiebigkeit=nachgiebigkeit,
@@ -392,4 +414,6 @@ class Funktionale:
             festigkeit=festigkeit,
             d_festigkeit=d_festigkeit,
             loesungen=tuple(mitschrift),
+            stuetzbedarf=stuetzbedarf,
+            d_stuetzbedarf=d_stuetzbedarf,
         )

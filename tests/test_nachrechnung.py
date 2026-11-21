@@ -285,13 +285,24 @@ class TestWennNachgerechnetWird:
 
 
 class TestDieObergrenzeGreift:
+    @pytest.mark.parametrize("ueberhang_aktiv", [True, False])
+    def test_meldung_unterscheidet_vollen_raum_und_optimiertes_ergebnis(self, ueberhang_aktiv):
+        aufg = aufgabe()
+        aufg = replace(aufg, drucker=replace(aufg.drucker, support_aktiv=ueberhang_aktiv))
+        vorschlag = rechne_nach(
+            aufg, durchlauf(0.40, 1.6), Laeuferattrappe(1.5, 1.5, 1.5), auslastung_voll=0.9
+        )
+        assert "Der volle Entwurfsraum besteht die Festigkeitsprüfung" in vorschlag.grund
+        assert ("Druckausrichtung" in vorschlag.grund) is ueberhang_aktiv
+        assert ("Stützstrukturen" in vorschlag.grund) is ueberhang_aktiv
+
     def test_hoechstens_drei_durchlaeufe(self):
         """Konzept: "bis zu dreimal ... neu". Ohne Obergrenze liefe eine
         unerfuellbare Aufgabe endlos."""
         laeufer = Laeuferattrappe(*[1.5] * 10)
         vorschlag = rechne_nach(aufgabe(), durchlauf(0.40, 1.6), laeufer, auslastung_voll=0.9)
         assert len(laeufer.anteile) == HOECHSTENS_DURCHLAEUFE
-        assert vorschlag.grund == GRUND_DURCHLAEUFE_ERSCHOEPFT
+        assert vorschlag.grund.startswith(GRUND_DURCHLAEUFE_ERSCHOEPFT)
         assert not vorschlag.haelt
         assert vorschlag.empfohlen is None
 
@@ -398,7 +409,7 @@ class TestDieEinschachtelungSuchtWeiter:
     def test_haelt_keine_der_haelften_bleibt_es_bei_erschoepft(self):
         laeufer = Laeuferattrappe(1.2, 1.2, 1.2)
         vorschlag = rechne_nach(aufgabe(), durchlauf(0.40, 14.655), laeufer, auslastung_voll=0.9)
-        assert vorschlag.grund == GRUND_DURCHLAEUFE_ERSCHOEPFT
+        assert vorschlag.grund.startswith(GRUND_DURCHLAEUFE_ERSCHOEPFT)
         assert vorschlag.empfohlen is None
 
 
@@ -512,6 +523,10 @@ class TestDieNachrechnungRechnetWirklich:
 
         a = kragarm(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=120.0)
         k = Konstanten(max_iterationen=40)
+        # Eine geschützte Leiste verbindet die vier belasteten Knoten an der Stirnkante.
+        ix, iy, _iz = a.gitter.elementindizes()
+        leiste = (ix == a.gitter.nelx - 1) & (iy == 0)
+        a = replace(a, zonen=replace(a.zonen, aktiv=~leiste, fest=leiste))
         erst = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt", mit_festigkeit=True)
         erster = beurteile(a, erst.ergebnis)
         assert not erster.haelt, (
@@ -540,10 +555,8 @@ class TestDieNachrechnungRechnetWirklich:
         for d in vorschlag.durchlaeufe:
             assert d.r > 0.0
             assert d.g_max is not None, "Mit Bedingung gerechnet, aber kein G im Ergebnis."
-        assert vorschlag.grund in (
-            GRUND_GEFUNDEN,
-            GRUND_DURCHLAEUFE_ERSCHOEPFT,
-            GRUND_VOLUMEN_UNMOEGLICH,
+        assert vorschlag.grund.startswith(
+            (GRUND_GEFUNDEN, GRUND_DURCHLAEUFE_ERSCHOEPFT, GRUND_VOLUMEN_UNMOEGLICH)
         )
 
     def test_ohne_festigkeitsbedingung_bleibt_g_leer(self):

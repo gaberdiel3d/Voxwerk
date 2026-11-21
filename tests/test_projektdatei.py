@@ -53,6 +53,17 @@ def _packe(quelle: Path, ziel: Path, **kw) -> Path:
 
 
 class TestPacken:
+    @pytest.mark.parametrize("modus", ["ohne", "minimieren", "unbeschraenkt"])
+    def test_stuetzmodus_im_projekt_archiv(self, quelle: Path, tmp_path: Path, modus: str) -> None:
+        rein = yaml.safe_load(quelle.read_text(encoding="utf-8"))
+        rein["druck"].pop("support_aktiv", None)
+        rein["druck"]["stuetzmodus"] = modus
+        quelle.write_text(yaml.safe_dump(rein), encoding="utf-8")
+        archiv = _packe(quelle, tmp_path / "p.sopt")
+        offen = pd.oeffne_projekt(archiv)
+        assert lies_konfiguration(offen.konfiguration).drucker.stuetzmodus == modus
+        assert offen.daten.maschine.stuetzmodus == modus
+
     def test_enthaelt_alles(self, quelle: Path, tmp_path: Path) -> None:
         datei = _packe(quelle, tmp_path / "p.sopt")
         with zipfile.ZipFile(datei) as z:

@@ -7,6 +7,7 @@ Geometrie. Die Rechnung der Kurve steht in `test_analyse_schnell.py`.
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,13 @@ kraefte:
     auswahl:
       ebene: {punkt_mm: [24, 0, 0], normale: [1, 0, 0]}
     kraft_N: [0, 0, -50]
+geschuetzt:
+  - name: lastplatte
+    auswahl:
+      quader: {unten_mm: [21, 0, 0], oben_mm: [24, 12, 6]}
+  - name: steg_zum_lager
+    auswahl:
+      quader: {unten_mm: [0, 4, 2], oben_mm: [24, 8, 4]}
 experte: {}
 """
 
@@ -86,6 +94,17 @@ class TestVoxelkante:
 
 
 class TestAnalysiere:
+    def test_fehlende_lastanbindung_nennt_reduktion_und_ursache(self, datei: Path):
+        konfiguration = replace(lies_konfiguration(datei), geschuetzt=())
+        with pytest.raises(ValueError, match="30 %.*Lastfall 1.*Lastknoten.*Materialelement"):
+            analysiere(
+                konfiguration,
+                sicherheit=1.0,
+                ziel_elemente=200,
+                reduktionen=(30.0, 60.0),
+                plan=KLEIN,
+            )
+
     def test_liefert_stuetzpunkte_auslastung_und_urteil(self, datei: Path):
         meldungen: list[str] = []
         erg = analysiere(

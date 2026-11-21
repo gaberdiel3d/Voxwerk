@@ -147,8 +147,7 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
         Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy, r_z_mm=r_z),
         HeavisideProjektion(beta=anfang),
     )
-    if not aufgabe.drucker.ueberhangfilter_aktiv:
-        # Support aus: Der Drucker stuetzt jeden Ueberhang, der Filter entfaellt.
+    if not aufgabe.drucker.ueberhang_erzwungen or aufgabe.drucker.ueberhangwinkel_grad >= 90:
         return Entwurfskette(*vorn, Zonenmaske(aufgabe.zonen))
     return Entwurfskette(
         *vorn,
@@ -206,6 +205,11 @@ def baue_festigkeitsbedingungen(aufgabe: Aufgabe) -> list[Festigkeitsbedingung]:
     ]
 
 
+def _ohne_winkelgrenze(rho: np.ndarray) -> tuple[float, np.ndarray]:
+    """Am Grenzfall 90° lässt das Winkelkriterium jede Unterseite zu."""
+    return 0.0, np.zeros_like(rho)
+
+
 def baue_funktionale(
     aufgabe: Aufgabe,
     kette: Entwurfskette | None = None,
@@ -235,6 +239,17 @@ def baue_funktionale(
         federn=aufgabe.federn,
         aktiv=~aufgabe.zonen.leer,
     )
+    stuetzbewertung = None
+    if aufgabe.drucker.stuetzmodus_wirksam == "minimieren":
+        if aufgabe.drucker.ueberhangwinkel_grad >= 90:
+            stuetzbewertung = _ohne_winkelgrenze
+        else:
+            stuetzbewertung = Ueberhangfilter(
+                aufgabe.gitter,
+                aufgabe.zonen,
+                winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
+                bruecken_laenge_mm=aufgabe.drucker.wirksame_bruecken_laenge_mm,
+            ).stuetzbedarf
     return Funktionale(
         aufgabe.zonen,
         kette if kette is not None else baue_entwurfskette(aufgabe),
@@ -261,6 +276,7 @@ def baue_funktionale(
         # unmittelbar aufruft, will meist eine einzelne, frische Rechnung.
         hierarchie_halten=hierarchie_halten,
         feinoperator=feinoperator,
+        stuetzbewertung=stuetzbewertung,
     )
 
 

@@ -196,6 +196,23 @@ Acht Schritte; Schritt 4 und 5 können sich wiederholen.
 7. **Nachweis.** Tetraedernetz mit fTetWild und FE mit scikit-fem am geglätteten Endnetz; CalculiX als zusätzliche Gegenprobe.
 8. **Bericht** mit Bereichen statt Einzelwerten: Masse, Steifigkeit, Auslastung, Warnungen.
 
+**Drei Stützmodi für FDM.** Die Wahl gilt direkt für den Lauf in der gewählten
+Drucklage. `ohne` verwendet den bisherigen Überhangfilter mit der eingestellten
+Brückenbewertung in der Dichtekette. `minimieren` erlaubt, Material außerhalb
+der Überhang- und Brückenvorgaben zu erhalten. Die Zielfunktion ergänzt die auf
+den Startwert normierte Nachgiebigkeit um einen gewichteten Stützkennwert.
+Dieser summiert schichtweise den quadrierten positiven Unterschied zwischen
+Materialdichte und der von Überhangwinkel und zulässiger Brückenlänge
+getragenen Dichte. Bezugsfläche ist die Projektion des CAD-Voxelraums auf
+die Bettebene. Der Kennwert wird im nominalen Entwurf gebildet, auch bei b1n.
+Voreinstellung für das Gewicht ist 1,0. Zum Vergleich lässt es sich unter
+`experte.stuetzgewicht` als endliche Zahl ab 0 angeben. Das Gewicht und der
+erreichte Wert stehen im Bericht. Der Kennwert ist eine
+Näherung für Kontaktfläche. Das fertige Netz wird separat auf Stellen mit
+Stützbedarf geprüft. `unbeschraenkt` verwendet keinen Überhang- oder
+Brückenfilter. Festigkeitsprüfung, Mindestdickenanforderung und Zielmasse
+bleiben in allen drei Modi erhalten. Stützstrukturen erzeugt der Slicer.
+
 ## Mathematische Festlegungen
 
 **SIMP-Problem.** Nachgiebigkeit minimieren bei vorgegebenem Volumen und Festigkeitsbedingung je Lastfall (G\_k, Abschnitt „Festigkeit“), mit der Entwurfsvariablen x, der gefilterten Dichte ρ̃ und der physikalischen Dichte ρ̄ (bis M4 die projizierte Dichte, ab M5 die gedruckte Dichte ξ aus dem Überhang- und Brückenfilter; feste Elemente 1, leere 0):
@@ -334,6 +351,7 @@ Start: anisotroper Dichtefilter mit Projektion (Gewicht siehe „Mathematische F
 ### Festigkeit
 
 - Spannungen werden im Druckkoordinatensystem aus σ\_e = C\_0 B u am Elementmittelpunkt gebildet; der Versagensindex steht im Abschnitt „Mathematische Festlegungen“.
+- **Lastanbindung nach Binarisierung (21.11.2026):** Vor der Voxel-Festigkeitsprüfung und dem Voxel-Spannungsbild wird je Lastfall geprüft, ob jeder Knoten mit Auswahlkraft an mindestens ein verbleibendes Materialelement anschließt. Fehlt dort Material oder greift die Last an einem losen Teil an, wird die jeweilige Voxelprüfung mit einer verständlichen Meldung abgebrochen. Kräfte werden nicht still entfernt oder umverteilt; der unabhängige Netznachweis darf weiterlaufen. Dichteabhängige Volumenlasten werden auf dem verbliebenen Material gebildet. Grund: An Wippe und Wandwinkel dominierten wenige Lastknoten im numerischen Ersatzmaterial die Voxel-Nachgiebigkeit; Messung in `docs/arbeitsstand.md`. Die Abdeckungsanzeige je Auswahl bleibt eine gesonderte geometrische Information.
 - Im Nachweisschritt gilt das binarisierte Ergebnis (Dichte über der Schwelle gleich 1). Zwischendichten werden dort nicht bewertet. Bewertet wird das Maximum des Index aus geglätteten Spannungen (Mittel über das Element und seine Nachbarn) außerhalb der Lasteinleitungszonen; Lasteinleitungszone sind die Elemente der Lager- und Kraftauswahl plus zwei Elementlagen darum \[A\]. Entschieden wird mit dem mittleren Materialwert und dem Sicherheitsfaktor; überschreitet der Index mit dem niedrigen Wert die Grenze, erscheint eine Warnung \[A\].
 - In der Schleife (Teil der Engine): Spannung je Element σ\_e = ρ\_e^q · C0 B u\_e mit gedruckter Dichte ρ\_e und q < p (Startwert q = 0,5 bei p = 3), damit leere Elemente keine Scheinspannungen erzeugen \[L\]. Die Moden des Versagensindex werden geglättet: positiver Teil max(s, 0) ≈ ½(s + √(s² + ε²)), Wurzeln mit + ε², größte und kleinste Hauptspannung in der Schichtebene über die geschlossene 2×2-Formel (ε = 1e-3 der jeweiligen Festigkeit \[A\]). Je Lastfall k gilt eine Bedingung G\_k = c\_k · (Σ\_e Σ\_m g\_e,m^P)^(1/P) ≤ 1 mit P = 8 über alle aktiven Elemente außerhalb der Lasteinleitungszonen; g ist Spannung durch zulässige Festigkeit (mittlerer Materialwert geteilt durch den Sicherheitsfaktor). c\_k ist die adaptive Normierung nach Le et al. (2010): Sie wird je Iteration gedämpft (α = 0,5) so nachgeführt, dass G\_k dem Maximum entspricht \[L\]. In der Ableitung gilt c\_k als Konstante \[L\]. Sensitivität: je Lastfall eine adjungierte Lösung K λ\_k = −∂G\_k/∂u mit derselben Faktorisierung; dG\_k/dρ\_e = ∂G\_k/∂ρ\_e (über ρ\_e^q) + λ\_kᵀ (∂K/∂ρ\_e) u\_k. Optimierer ist MMA mit Volumen- und Festigkeitsbedingungen. Die Bedingung gilt ab der ersten Iteration; β wird wie sonst fortgesetzt \[A\].
 

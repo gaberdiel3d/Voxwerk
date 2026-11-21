@@ -57,7 +57,7 @@ from voxwerk.strength.versagen import (
 )
 from voxwerk.strength.zusammenhang import (
     belastete_knoten_der_aufgabe,
-    kraefte_auf_losem_material,
+    fehler_der_lastanbindung,
     tragende_elemente,
 )
 
@@ -316,6 +316,8 @@ def pruefe_festigkeit(
         ValueError: bei falscher Feldlaenge, unbrauchbarer Schwelle, leerem
             Bauteil oder wenn nach dem Ausnehmen der Zonen nichts zu bewerten
             bleibt.
+        RuntimeError: wenn Material oder Lasteinleitung keine Anbindung haben oder die
+            FE-Lösung scheitert.
     """
     gitter = aufgabe.gitter
     rho = np.asarray(dichte, dtype=np.float64).ravel()
@@ -329,7 +331,7 @@ def pruefe_festigkeit(
     # **Binarisiert, nicht grau.** Die geschuetzten Zonen tragen immer
     # Material -- sie stehen im Dichtefeld mit 1, aber ein graues Feld aus
     # einem abgebrochenen Lauf koennte sie verfehlen.
-    materiell = (rho > schwelle) | aufgabe.zonen.fest
+    materiell = ((rho > schwelle) | aufgabe.zonen.fest) & ~aufgabe.zonen.leer
     if not np.any(materiell):
         raise ValueError(
             f"Nach der Binarisierung bei {schwelle:g} ist kein Material übrig. "
@@ -347,12 +349,9 @@ def pruefe_festigkeit(
             "Kein Material des Ergebnisses hängt am Lager (lose Teile). Da ist nichts zu prüfen; "
             "meist ist die Gewichtsreduktion zu hoch."
         )
-    for lastfall in aufgabe.lastfaelle:
-        if kraefte_auf_losem_material(gitter, tragend, materiell, lastfall.last_an_auswahlen):
-            raise RuntimeError(
-                f"Lastfall {lastfall.nummer} greift an einem losen Teil an, das nicht am Lager "
-                "hängt. Das System ist so nicht lösbar; meist ist die Gewichtsreduktion zu hoch."
-            )
+    fehler = fehler_der_lastanbindung(aufgabe, materiell, tragend)
+    if fehler is not None:
+        raise fehler
     lose = int(np.count_nonzero(materiell & ~tragend))
     materiell = tragend
 

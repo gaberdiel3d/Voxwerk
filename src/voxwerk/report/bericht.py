@@ -745,6 +745,8 @@ def baue_bericht(
     duennebefund=None,
     mindestdurchmesser_mm: float | None = None,
     brueckenbefund=None,
+    stuetzen_erlaubt: bool = False,
+    stuetzbedarf: float | None = None,
     festigkeitspruefung=None,
     festigkeit_gescheitert: str = "",
     werkstoff=None,
@@ -981,11 +983,28 @@ def baue_bericht(
         bruecken.offen = True
         bruecken.hinweis = f"{NOCH_NICHT} -- keine Netzprüfung übergeben"
     else:
+        if stuetzen_erlaubt:
+            bruecken.hinweis = (
+                "Diese Stellen zeigen geschätzten Stützbedarf. "
+                "Stützstrukturen werden im Slicer erzeugt."
+            )
+            if stuetzbedarf is not None:
+                bruecken.zeilen.append(
+                    Zeile(
+                        "Stützkennwert der Optimierung",
+                        f"{100.0 * stuetzbedarf:.2f} %",
+                        "geschätzte Kontaktfläche relativ zur Grundfläche des Bauraums",
+                    )
+                )
         bruecken.zeilen.extend(
             [
                 Zeile(
-                    "Urteil",
-                    "in Ordnung" if brueckenbefund.in_ordnung else "beanstandet",
+                    "Stützbedarf" if stuetzen_erlaubt else "Urteil",
+                    "in Ordnung"
+                    if brueckenbefund.in_ordnung
+                    else "Stützstrukturen einplanen"
+                    if stuetzen_erlaubt
+                    else "beanstandet",
                     "keine Meldung" if brueckenbefund.in_ordnung else "siehe unten",
                 ),
                 Zeile("geprüfte Druckschichten", str(brueckenbefund.schichten)),
@@ -1014,7 +1033,7 @@ def baue_bericht(
             bruecken.zeilen.append(
                 Zeile("  ...", f"{len(brueckenbefund.meldungen) - 10} weitere", "")
             )
-        if brueckenbefund.meldungen:
+        if brueckenbefund.meldungen and not stuetzen_erlaubt:
             arten = sorted({m.art for m in brueckenbefund.meldungen})
             bericht.warnungen.append(
                 f"Die Netzprüfung beanstandet {len(brueckenbefund.meldungen)} Stelle(n): "

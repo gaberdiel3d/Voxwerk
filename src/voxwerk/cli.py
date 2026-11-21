@@ -94,6 +94,7 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         keine_nachrechnung=getattr(args, "keine_nachrechnung", False),
         kein_nachweis=getattr(args, "kein_nachweis", False),
         kein_original=getattr(args, "kein_original", False),
+        stuetzmodus=getattr(args, "stuetzmodus", None),
         ueberschreiben=getattr(args, "ueberschreiben", False),
         speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
         fortsetzung=fortsetzung,
@@ -563,6 +564,11 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         help="einen vorhandenen Lauf im Zielordner überschreiben (sonst bricht der Lauf ab)",
     )
     r.add_argument(
+        "--stuetzmodus",
+        choices=("ohne", "minimieren", "unbeschraenkt"),
+        help="FDM: ohne Stützen, möglichst wenig Stützen oder unbeschränkter Stützbedarf",
+    )
+    r.add_argument(
         "--speicher-ignorieren",
         dest="speicher_ignorieren",
         action="store_true",
@@ -605,6 +611,11 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         dest="speicher_ignorieren",
         action="store_true",
         help="trotz zu wenig freiem Speicher rechnen (der Rechner lagert dann aus)",
+    )
+    fs.add_argument(
+        "--stuetzmodus",
+        choices=("ohne", "minimieren", "unbeschraenkt"),
+        help="denselben Stützmodus wie beim Start angeben, wenn dort der Schalter benutzt wurde",
     )
     fs.set_defaults(fkt=fortsetze, fortschritt=True)
 

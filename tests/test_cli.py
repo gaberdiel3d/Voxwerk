@@ -77,14 +77,28 @@ kraefte:
 experte: {}
 """
 
+# Die Berichtstests brauchen eine vollständige Festigkeitsprüfung. Die Lastplatte
+# nimmt die verteilte Last auf, der Steg verbindet sie auch im kurzen Lauf mit dem Lager.
+KONFIGURATION_BERICHT = (
+    KONFIGURATION
+    + """geschuetzt:
+  - name: lastplatte
+    auswahl:
+      quader: {unten_mm: [21, 0, 0], oben_mm: [24, 12, 6]}
+  - name: steg_zum_lager
+    auswahl:
+      quader: {unten_mm: [0, 4, 2], oben_mm: [24, 8, 4]}
+"""
+)
 
-def _lege_projekt_an(ordner: Path) -> Path:
+
+def _lege_projekt_an(ordner: Path, konfiguration: str = KONFIGURATION) -> Path:
     """Legt Geometrie, Konfiguration und Werkstoff an, wie ein Nutzer es tut."""
     ordner.mkdir(parents=True, exist_ok=True)
     netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
     netz.apply_translation([12.0, 6.0, 3.0])
     netz.export(ordner / "bauteil.stl")
-    (ordner / "lauf.yaml").write_text(KONFIGURATION, encoding="utf-8")
+    (ordner / "lauf.yaml").write_text(konfiguration, encoding="utf-8")
 
     quelle = mitgelieferte_profile() / "pla_basic.yaml"
     (ordner / "materials").mkdir()
@@ -107,12 +121,40 @@ def gerechnet(tmp_path_factory):
     Der Lauf kostet Sekunden, aber nicht nichts; ihn je Test zu wiederholen
     waere Verschwendung ohne Erkenntnis.
     """
-    ordner = _lege_projekt_an(tmp_path_factory.mktemp("rechne"))
+    ordner = _lege_projekt_an(tmp_path_factory.mktemp("rechne"), KONFIGURATION_BERICHT)
     ziel = ordner / "ergebnis"
     code = haupt(
         ["rechne", str(ordner / "lauf.yaml"), "--ausgabe", str(ziel), "--iterationen", "12"]
     )
     return code, ziel
+
+
+@pytest.mark.parametrize("modus", ["ohne", "minimieren", "unbeschraenkt"])
+def test_stuetzmodus_waehlt_einen_lauf_und_steht_im_bericht(projekt, modus, capsys):
+    from voxwerk.core.problem import STUETZMODI
+
+    datei = projekt / "lauf.yaml"
+    original = datei.read_bytes()
+    code = haupt(
+        [
+            "rechne",
+            str(datei),
+            "--stuetzmodus",
+            modus,
+            "--iterationen",
+            "5",
+            "--kein-nachweis",
+            "--keine-nachrechnung",
+            "--still",
+        ]
+    )
+    assert code in (0, 2, 3)
+    assert datei.read_bytes() == original
+    ziel = projekt / "ergebnis"
+    bericht = (ziel / "bericht.html").read_text(encoding="utf-8")
+    assert STUETZMODI[modus] in bericht
+    assert ("Stützkennwert der Optimierung" in bericht) is (modus == "minimieren")
+    assert capsys.readouterr().out.count("Lauf, höchstens") == 1
 
 
 class TestPruefe:
@@ -167,13 +209,8 @@ class TestRechne:
 
         **Hier stand bis zum 24.10.2026 `code == 0`.** Das hiess
         zweierlei zugleich: "der Weg ging durch" und "nichts zu
-        beanstanden". Am Pruefkoerper dieser Datei trifft das Zweite
-        nicht zu: Die Kraftflaeche liegt 8,66 mm neben dem gedruckten
-        Teil (es gibt hier keine geschuetzten Zonen), der Netznachweis
-        kann deshalb nicht rechnen, und Bruecken wie Mindestdicke sind
-        beanstandet. Ein 24 x 12 x 6 mm Quader bei 2 mm Voxelkante ist
-        kein brauchbares Bauteil -- er ist ein Pruefkoerper fuer den
-        **Weg**.
+        beanstanden". Lastplatte und Steg ermöglichen die Festigkeitsprüfung.
+        Die übrigen Prüfungen können den grob aufgelösten Quader beanstanden.
 
         Geprueft wird deshalb: Der Lauf kam durch (kein Programmfehler)
         und sein Urteil ist in sich stimmig.
@@ -238,7 +275,7 @@ class TestRechne:
     def test_die_konfiguration_wird_mitkopiert(self, gerechnet):
         """Ohne sie laesst sich ein Ergebnis spaeter nicht mehr zuordnen."""
         _code, ziel = gerechnet
-        assert (ziel / "konfiguration.yaml").read_text(encoding="utf-8") == KONFIGURATION
+        assert (ziel / "konfiguration.yaml").read_text(encoding="utf-8") == KONFIGURATION_BERICHT
 
     def test_der_bericht_weist_die_festigkeit_mit_ihren_grenzen_aus(self, gerechnet):
         """Der wichtigste Test hier.

@@ -28,8 +28,8 @@ import numpy as np
 from voxwerk.config.material import finde_profil_in_quellen
 from voxwerk.config.pruefung import (
     abschnitt,
-    lies_haken,
     lies_haken_mindestdicke,
+    lies_stuetzvorgaben,
     lies_yaml,
     liste,
     name_von,
@@ -95,6 +95,7 @@ FELDER_DRUCK = (
     "bruecken_laenge_mm",
     "bruecke_aktiv",
     "support_aktiv",
+    "stuetzmodus",
     "mindestdicke_aktiv",
     "min_durchmesser_xy_mm",
     "wandzahl",
@@ -679,7 +680,9 @@ def _lies_druck(
         min_durchmesser, wandzahl, wandbreite = 0.0, None, None
     else:
         min_durchmesser, wandzahl, wandbreite = _lies_mindestdicke(daten, f"{wo}, 'druck'")
-    bruecke_aktiv, support_aktiv, haken_fehlten = lies_haken(daten, f"{wo}, 'druck'")
+    bruecke_aktiv, support_aktiv, haken_fehlten, stuetzmodus = lies_stuetzvorgaben(
+        daten, f"{wo}, 'druck'"
+    )
     drucker = DruckerVorgaben(
         schichthoehe_mm=positive_zahl(daten, "schichthoehe_mm", f"{wo}, 'druck'"),
         ueberhangwinkel_grad=winkel,
@@ -689,6 +692,7 @@ def _lies_druck(
         wandbreite_mm=wandbreite,
         bruecke_aktiv=bruecke_aktiv,
         support_aktiv=support_aktiv,
+        stuetzmodus=stuetzmodus,
         haken_fehlten=haken_fehlten,
         mindestdicke_aktiv=mindestdicke_aktiv,
         mindestdicke_haken_fehlte=mindestdicke_fehlte,
