@@ -44,7 +44,13 @@ def mit_bauteil(fenster, tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
         qt.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(pfad), ""))
     )
-    monkeypatch.setattr(qt.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("mm", True)))
+    monkeypatch.setattr(
+        qt.QInputDialog,
+        "getItem",
+        staticmethod(
+            lambda _e, _t, _x, items, *a, **k: ("mm" if "mm" in items else items[0], True)
+        ),
+    )
     fenster._neu_aus_modell()
     return fenster
 

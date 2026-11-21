@@ -1501,6 +1501,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 return
             einheit = gewaehlt
 
+        # **Der Modus gehört zur ersten Frage**, nicht erst in ein Feld nach dem Anlegen: Wer ein
+        # Bauteil für Fräsen oder Guss anlegt, soll das gleich sagen (Roadmap, Kleine Reste).
+        modi = {
+            uebersetze("Anisotrop (FDM-3D-Druck)"): "fdm",
+            uebersetze("Isotrop (kein Druckverfahren)"): "isotrop",
+        }
+        gewaehlt_modus, ok = QtWidgets.QInputDialog.getItem(
+            self,
+            uebersetze("Modus"),
+            uebersetze("Wie wird das Bauteil hergestellt?"),
+            list(modi),
+            0,
+            False,
+        )
+        if not ok or gewaehlt_modus not in modi:
+            return
+        modus = modi[gewaehlt_modus]
+
         from voxwerk.optimize import speichergrenze
 
         try:
@@ -1510,6 +1528,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 modell,
                 quellen=profilquellen(None),
                 einheit=einheit,
+                modus=modus,
                 verfuegbar_gb=speichergrenze.verfuegbarer_speicher_gb(),
             )
         except (OSError, ValueError) as fehler:

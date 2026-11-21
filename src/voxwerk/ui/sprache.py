@@ -359,6 +359,7 @@ KATALOG: dict[str, str] = {
     "Bauteillage": "Part orientation",
     "Modus": "Mode",
     "Anisotrop (FDM-3D-Druck)": "Anisotropic (FDM 3D printing)",
+    "Wie wird das Bauteil hergestellt?": "How is the part manufactured?",
     "Isotrop (kein Druckverfahren)": "Isotropic (no printing process)",
     "Im isotropen Modus gibt es keine Bauteillage und keine Bettfläche.": (
         "In isotropic mode there is no part orientation and no print bed."

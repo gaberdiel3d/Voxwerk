@@ -1682,7 +1682,11 @@ class TestNeuAusDreiDModell:
             qt.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(modell), ""))
         )
         monkeypatch.setattr(
-            qt.QInputDialog, "getItem", staticmethod(lambda *a, **k: (einheit, True))
+            qt.QInputDialog,
+            "getItem",
+            staticmethod(
+                lambda _e, _t, _x, items, *a, **k: (einheit if einheit in items else items[0], True)
+            ),
         )
 
     def test_der_menuepunkt_ist_da(self, fenster):

@@ -384,7 +384,13 @@ class TestBauteilErsetzen:
         monkeypatch.setattr(
             qt.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(pfad), ""))
         )
-        monkeypatch.setattr(qt.QInputDialog, "getItem", staticmethod(lambda *a, **k: ("mm", True)))
+        monkeypatch.setattr(
+            qt.QInputDialog,
+            "getItem",
+            staticmethod(
+                lambda _e, _t, _x, items, *a, **k: ("mm" if "mm" in items else items[0], True)
+            ),
+        )
 
     def test_ersetzt_das_bauteil_im_projekt(
         self, fenster, konfig: Path, tmp_path: Path, monkeypatch
