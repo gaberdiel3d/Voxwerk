@@ -17,8 +17,6 @@ ergebnisse/
 # ein Arbeitsstand, keine Quelle.
 .oberflaeche.yaml
 .oberflaeche.schnellanalyse.json
-# Zwischendatei von fTetWild (entsteht im Arbeitsordner jedes Laufs)
-__tracked_surface.stl
 ergebnis/
 *.npz
 *.stl
@@ -27,6 +25,8 @@ ergebnis/
 *.inp
 *.msh
 !examples/**/*.stl
+# Zwischendatei von fTetWild (entsteht im Arbeitsordner jedes Laufs); nach der Freigabe oben
+__tracked_surface.stl
 
 # Editor / OS
 .vscode/
