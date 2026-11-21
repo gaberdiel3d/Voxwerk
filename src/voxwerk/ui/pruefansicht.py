@@ -325,7 +325,7 @@ def _massen_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
     a = bericht.abschnitt("Massen")
     a.hinweis = (
         "Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die "
-        "geschützten Bereiche**. Gedruckt wird mehr: Die geschützten Zonen bleiben "
+        "geschützten Bereiche**. Gefertigt wird mehr: Die geschützten Zonen bleiben "
         "stehen."
     )
     b = massenbild(

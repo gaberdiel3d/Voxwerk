@@ -425,11 +425,11 @@ KATALOG: dict[str, str] = {
     ),
     (
         "Die Gewichtsreduktion bezieht sich auf den **Entwurfsraum ohne die "
-        "geschützten Bereiche**. Gedruckt wird mehr: Die geschützten Zonen "
+        "geschützten Bereiche**. Gefertigt wird mehr: Die geschützten Zonen "
         "bleiben stehen."
     ): (
         "The weight reduction refers to the **design space without the "
-        "protected regions**. More is printed: the protected zones remain."
+        "protected regions**. More is manufactured: the protected zones remain."
     ),
     (
         "Die Knoten der Lagerauswahl sind in x, y und z gesperrt. Gemessen an "

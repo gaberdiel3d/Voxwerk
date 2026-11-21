@@ -99,10 +99,10 @@ class Erreichbarkeit:
             return f"{self.art} '{self.name}': am Netz ({self.abstand_mm:.3f} mm)"
         return (
             f"{self.art} '{self.name}' liegt {self.abstand_mm:.3f} mm vom fertigen Netz "
-            f"entfernt (Grenze {self.grenze_mm:.3f} mm). Das gedruckte Bauteil reicht dort "
+            f"entfernt (Grenze {self.grenze_mm:.3f} mm). Das fertige Bauteil reicht dort "
             "nicht hin: Die Binarisierung hat das graue Material an der Einleitung "
             "weggeschnitten, die Glättung die Fläche weiter eingezogen. **Die Rechnung "
-            f"gilt damit für ein anderes Bauteil als das gedruckte.** {ABHILFE}"
+            f"gilt damit für ein anderes Bauteil als das fertige.** {ABHILFE}"
         )
 
 
@@ -754,7 +754,7 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
         "Warnschwelle Lager und Kräfte am Netz": (
             f"{ANTEIL_VOXELKANTE:g} x Voxelkante (hier {grenze:.3g} mm)",
             "ANTEIL_VOXELKANTE: Liegt eine Auswahl weiter vom fertigen Netz entfernt, "
-            "erreicht das gedruckte Teil sie nicht; der Lauf warnt und beanstandet das "
+            "erreicht das fertige Teil sie nicht; der Lauf warnt und beanstandet das "
             "Ergebnis. Unabhängig vom Band des Nachweises, auch ohne Nachweis.",
         ),
         "Mindestkante des Nachweisnetzes": (

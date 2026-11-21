@@ -733,7 +733,7 @@ def _gesamturteil(
             "erreichbarkeit",
             BEANSTANDET,
             grund=(
-                "Das gedruckte Teil erreicht nicht: "
+                "Das fertige Teil erreicht nicht: "
                 + ", ".join(f"{b.art} '{b.name}' ({b.abstand_mm:.3f} mm)" for b in nicht_erreicht)
             ),
         )

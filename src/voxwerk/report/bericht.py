@@ -263,7 +263,7 @@ def _erreichbarkeit_in_bericht(bericht: Bericht, befunde) -> None:
         return
 
     abschnitt.hinweis = (
-        "Abstand jeder Auswahl zum gedruckten Bauteil. Die Optimierung rechnet "
+        "Abstand jeder Auswahl zum fertigen Bauteil. Die Optimierung rechnet "
         "auf dem Voxelgitter; ob das geglättete Netz die Lasteinleitung noch "
         "berührt, steht dort nicht."
     )
@@ -357,7 +357,7 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
             f"{_wert_oder(nachweis.auslastung_voxel, 4, OHNE_VERGLEICH)} -> "
             f"{_zahl(nachweis.auslastung_netz, 4)}",
             f"{_anteil_oder(nachweis.abweichung_auslastung, OHNE_VERGLEICH)} gegen das "
-            "Voxelmodell; **entschieden wird am Netz** -- das ist, was gedruckt wird",
+            "Voxelmodell; **entschieden wird am Netz** -- das ist, was gefertigt wird",
         )
     )
     abschnitt.zeilen.append(
