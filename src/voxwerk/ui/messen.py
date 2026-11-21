@@ -86,10 +86,7 @@ def messe_abstand(a: np.ndarray, b: np.ndarray) -> Messung:
     b = np.asarray(b, dtype=np.float64)
     d = b - a
     laenge = float(np.linalg.norm(d))
-    text = (
-        f"Abstand {_zahl(laenge)} mm  (dx {_zahl(abs(d[0]))}, dy {_zahl(abs(d[1]))}, "
-        f"dz {_zahl(abs(d[2]))})"
-    )
+    text = f"l = {_zahl(laenge)} mm"
     return Messung(
         art="abstand",
         text=text,
@@ -116,7 +113,7 @@ def messe_zwischen(a: Messung, b: Messung) -> Messung:
         abstand = abs(float((b.ort - a.ort) @ a.normale))
         return Messung(
             "paar",
-            f"Abstand der Flächen {_zahl(abstand)} mm (parallel)",
+            f"d = {_zahl(abstand)} mm",
             abstand,
             0.5 * (a.ort + b.ort),
             segmente=np.stack([a.ort, a.ort + a.normale * float((b.ort - a.ort) @ a.normale)])[
@@ -126,7 +123,7 @@ def messe_zwischen(a: Messung, b: Messung) -> Messung:
     p = messe_abstand(a.ort, b.ort)
     return Messung(
         "paar",
-        p.text.replace("Abstand", "Abstand der Merkmale", 1),
+        p.text,
         p.wert_mm,
         p.ort,
         segmente=p.segmente,
@@ -154,9 +151,9 @@ def _zwischen_rund(a: Messung, b: Messung) -> Messung:
             - (quer / mittenabstand * b.radius_mm if mittenabstand else 0)
         )
         zeilen = [
-            f"Abstand der Mitten {_zahl(mittenabstand)} mm",
-            f"Kante zu Kante {_zahl(kante)} mm"
-            + ("  (die Bohrungen schneiden sich)" if spalt_radial < 0 and spalt_axial == 0 else ""),
+            f"d1 = {_zahl(mittenabstand)} mm",
+            f"d2 = {_zahl(kante)} mm"
+            + (" (schneiden sich)" if spalt_radial < 0 and spalt_axial == 0 else ""),
         ]
         segmente = np.stack(
             [
@@ -175,10 +172,7 @@ def _zwischen_rund(a: Messung, b: Messung) -> Messung:
     n = kreuz / np.linalg.norm(kreuz)
     achsabstand = abs(float(verbindung @ n))
     winkel = float(np.degrees(np.arcsin(min(1.0, np.linalg.norm(kreuz)))))
-    text = (
-        f"Achsen nicht parallel (Winkel {_zahl(winkel, 1)}°)\n"
-        f"Kleinster Abstand der Achsen {_zahl(achsabstand)} mm"
-    )
+    text = f"α = {_zahl(winkel, 1)}°\nd1 = {_zahl(achsabstand)} mm"
     return Messung(
         "paar",
         text,
@@ -264,7 +258,7 @@ def _kante(punkte: np.ndarray, kanten: Kanten, nummer: int, ort: np.ndarray) -> 
     _u, s, vt = np.linalg.svd(p - mitte, full_matrices=False)
 
     if len(p) >= 2 and s[0] > 0 and (len(s) < 2 or s[1] / s[0] < GERADE):
-        return Messung("kante", f"Kante, Länge {_zahl(laenge)} mm", laenge, ort, segmente=segmente)
+        return Messung("kante", f"l = {_zahl(laenge)} mm", laenge, ort, segmente=segmente)
     ebene = len(s) == 3 and s[2] / s[0] < EBEN
     if ebene and len(p) >= MINDESTPUNKTE_KREIS:
         zwei_d = (p - mitte) @ vt[:2].T
@@ -275,7 +269,7 @@ def _kante(punkte: np.ndarray, kanten: Kanten, nummer: int, ort: np.ndarray) -> 
             if geschlossen:
                 return Messung(
                     "kreiskante",
-                    f"Kreiskante Ø {_zahl(2 * radius)} mm  (Umfang {_zahl(laenge)} mm)",
+                    f"Ø {_zahl(2 * radius)} mm",
                     2.0 * radius,
                     kreis_3d,
                     segmente=segmente,
@@ -285,13 +279,12 @@ def _kante(punkte: np.ndarray, kanten: Kanten, nummer: int, ort: np.ndarray) -> 
                 )
             return Messung(
                 "bogen",
-                f"Bogen r = {_zahl(radius)} mm  (Ø {_zahl(2 * radius)} mm, "
-                f"Länge {_zahl(laenge)} mm)",
+                f"r = {_zahl(radius)} mm, l = {_zahl(laenge)} mm",
                 2.0 * radius,
                 ort,
                 segmente=segmente,
             )
-    return Messung("kante", f"Kante, Länge {_zahl(laenge)} mm", laenge, ort, segmente=segmente)
+    return Messung("kante", f"l = {_zahl(laenge)} mm", laenge, ort, segmente=segmente)
 
 
 def _flaeche(
@@ -307,9 +300,8 @@ def _flaeche(
         z = None
     if z is not None:
         was = "bohrung" if z.loch else "zapfen"
-        name = "Bohrung" if z.loch else "Zapfen"
-        tiefe = "Tiefe" if z.loch else "Länge"
-        text = f"{name} Ø {_zahl(2 * z.radius_mm)} mm, {tiefe} {_zahl(z.laenge_mm)} mm"
+        tiefe = "t" if z.loch else "l"
+        text = f"Ø {_zahl(2 * z.radius_mm)} mm, {tiefe} = {_zahl(z.laenge_mm)} mm"
         achse = np.asarray(z.achse, dtype=np.float64)
         return Messung(
             was,
@@ -324,12 +316,11 @@ def _flaeche(
         )
     try:
         e = finde_ebene(punkte, dreiecke, zelle, wissen=wissen)
-        kanten = np.sort(2.0 * np.asarray(e.halbe_kanten_mm))[::-1]
-        text = f"Fläche {_zahl(inhalt, 1)} mm²  ({_zahl(kanten[0])} x {_zahl(kanten[1])} mm)"
+        text = f"A = {_zahl(inhalt, 1)} mm²"
         normale = np.asarray(e.normale, dtype=np.float64)
         mitte = np.asarray(e.mittelpunkt_mm, dtype=np.float64)
     except ValueError:
-        text = f"Gekrümmte Fläche {_zahl(inhalt, 1)} mm²"
+        text = f"A = {_zahl(inhalt, 1)} mm²"
         normale, mitte = None, None
     return Messung(
         "flaeche",

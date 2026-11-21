@@ -30,7 +30,7 @@ class TestAbstand:
         m = messe_abstand(np.array([0.0, 0.0, 0.0]), np.array([3.0, 4.0, 12.0]))
         assert m.art == "abstand"
         assert m.wert_mm == pytest.approx(13.0)
-        assert "13,00 mm" in m.text
+        assert m.text == "l = 13,00 mm"
         assert m.segmente.shape == (1, 2, 3)
 
     def test_gleiche_punkte_geben_null(self) -> None:
@@ -49,8 +49,7 @@ class TestKasten:
         m = messe_merkmal(punkte, dreiecke, _dreieck_bei(punkte, dreiecke, ort), ort, wissen, 0.5)
         assert m.art == "flaeche"
         assert m.wert_mm == pytest.approx(600.0, rel=1e-6)
-        assert "600,0 mm²" in m.text
-        assert "20,00 x 30,00" in m.text or "30,00 x 20,00" in m.text
+        assert m.text == "A = 600,0 mm²"
 
     def test_gerade_kante_gibt_laenge(self, kasten) -> None:
         punkte, dreiecke, wissen = kasten
@@ -58,7 +57,7 @@ class TestKasten:
         m = messe_merkmal(punkte, dreiecke, _dreieck_bei(punkte, dreiecke, ort), ort, wissen, 0.5)
         assert m.art == "kante"
         assert m.wert_mm == pytest.approx(30.0, rel=1e-6)
-        assert "30,00 mm" in m.text
+        assert m.text == "l = 30,00 mm"
 
     def test_weit_von_jeder_kante_ist_es_die_flaeche(self, kasten) -> None:
         punkte, dreiecke, wissen = kasten
@@ -137,8 +136,8 @@ class TestZweiMerkmale:
         z = messe_zwischen(m1, m2)
         assert z.art == "paar"
         assert z.wert_mm == pytest.approx(20.0, rel=0.01)  # Abstand der Mitten
-        assert "Abstand der Mitten 20,0" in z.text
-        assert "Kante zu Kante 13,0" in z.text  # 20 - 3 - 4
+        assert "d1 = 20,0" in z.text
+        assert "d2 = 13,0" in z.text  # 20 - 3 - 4
 
     def test_der_axiale_versatz_zaehlt_nicht_zum_mittenabstand(self) -> None:
         platte = self._platte_mit_zwei_loechern(20.0, 3.0, 3.0)
@@ -163,8 +162,8 @@ class TestZweiMerkmale:
         m2 = messe_merkmal(punkte, dreiecke, _dreieck_bei(punkte, dreiecke, o2), o2, wissen, 0.3)
         assert m1.art == m2.art == "kreiskante"
         z = messe_zwischen(m1, m2)
-        assert "Abstand der Mitten 20,0" in z.text
-        assert "Kante zu Kante 14,0" in z.text
+        assert "d1 = 20,0" in z.text
+        assert "d2 = 14,0" in z.text
 
     def test_zwei_parallele_flaechen_geben_ihren_abstand(self) -> None:
         punkte, dreiecke, wissen = _netz(trimesh.creation.box(extents=(10.0, 20.0, 30.0)))
@@ -173,4 +172,4 @@ class TestZweiMerkmale:
         m2 = messe_merkmal(punkte, dreiecke, _dreieck_bei(punkte, dreiecke, o2), o2, wissen, 0.5)
         z = messe_zwischen(m1, m2)
         assert z.wert_mm == pytest.approx(10.0, rel=1e-6)
-        assert "parallel" in z.text
+        assert z.text == "d = 10,00 mm"

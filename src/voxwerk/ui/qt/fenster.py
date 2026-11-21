@@ -3092,6 +3092,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if paar.segmente is not None:
                 self._linien_zeichnen(paar.segmente, "messung_paar", "#ff7a59")
             gemessen = [(paar.text, paar.ort), *gemessen]
+            if merkmale[0].ist_rund and merkmale[1].ist_rund:
+                self.statusBar().showMessage(
+                    "d1: Abstand der Mitten, d2: kleinster Abstand von Kante zu Kante.", 12000
+                )
         elif punkte_gemerkt:
             self.ansicht.add_mesh(
                 pv.PolyData(np.asarray(punkte_gemerkt)),
