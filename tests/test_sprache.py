@@ -151,9 +151,9 @@ def gemerkte_sprache_bleibt():
     Schlimmer noch: Wer die Suite laufen liess, fand sein Programm danach
     auf Englisch.
     """
-    from PySide6.QtCore import QSettings
+    from voxwerk.ui.qt.ablage import oeffne_ablage
 
-    ablage = QSettings("Strukturoptimierer", "Oberflaeche")
+    ablage = oeffne_ablage()
     vorher = ablage.value("sprache", "de")
     trenner = ablage.value("dezimaltrennzeichen", zahlen.WIE_SPRACHE)
     einheiten = {

@@ -403,9 +403,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._geaendert = False
         self._veraltet_wert = False
 
-        from PySide6.QtCore import QSettings
+        from voxwerk.ui.qt.ablage import oeffne_ablage
 
-        self._einstellungen = QSettings("Strukturoptimierer", "Oberflaeche")
+        self._einstellungen = oeffne_ablage()
         gemerkt = self._einstellungen.value("sprache", "de")
         if gemerkt in SPRACHEN:
             setze_sprache(str(gemerkt))

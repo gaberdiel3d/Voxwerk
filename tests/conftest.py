@@ -49,3 +49,17 @@ def eigener_zwischenspeicher(tmp_path_factory, monkeypatch):
     Ordner ist je Test ein eigener; Tests, die den Speicher prüfen, setzen die Variable selbst.
     """
     monkeypatch.setenv("VOXWERK_ZWISCHENSPEICHER", str(tmp_path_factory.mktemp("zwischenspeicher")))
+
+
+@pytest.fixture(autouse=True)
+def eigene_einstellungen(tmp_path_factory, monkeypatch):
+    """Kein Test schreibt in die echten Einstellungen des Nutzers (Registry unter Windows).
+
+    Das Fenster liest und schreibt Sprache, Einheiten, Maus- und Tastenbelegung, zuletzt
+    geöffnete Dateien und die Fenstergröße (`ui/qt/ablage.py`). Gefunden am 21.11.2026: Tests
+    öffneten ein `Hauptfenster` mit der echten Ablage; die Liste der zuletzt geöffneten Dateien
+    enthielt Beispieldateien, und ein Testwert landete in der Mausbelegung. Die Ablage liegt hier
+    je Test in einer eigenen INI-Datei.
+    """
+    ordner = tmp_path_factory.mktemp("einstellungen")
+    monkeypatch.setenv("VOXWERK_EINSTELLUNGEN", str(ordner / "einstellungen.ini"))

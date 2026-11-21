@@ -30,9 +30,9 @@ def ablage_bleibt_wie_sie_war():
     Vorher gemerkte Einheiten werden gesichert, für den Test gelöscht (dann
     gilt metrisch) und danach zurückgeschrieben oder wieder entfernt.
     """
-    from PySide6.QtCore import QSettings
+    from voxwerk.ui.qt.ablage import oeffne_ablage
 
-    ablage = QSettings("Strukturoptimierer", "Oberflaeche")
+    ablage = oeffne_ablage()
     schluessel = [f"einheit_{g}" for g in eh.GROESSEN]
     vorher = {k: ablage.value(k) if ablage.contains(k) else None for k in schluessel}
     for k in schluessel:
