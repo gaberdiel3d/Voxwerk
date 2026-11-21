@@ -19,7 +19,7 @@ abgezeichnet.
 
 from __future__ import annotations
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from voxwerk.material.klassen import KLASSEN, NICHT_IM_DATENBLATT, klasse_von
 from voxwerk.material.profil import Werkstoffprofil
@@ -35,6 +35,7 @@ from voxwerk.ui.materialwerte import (
     profil_aus_werten,
     werte_aus_profil,
 )
+from voxwerk.ui.qt.bausteine import RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.sprache import uebersetze
 
@@ -57,7 +58,11 @@ class MaterialDialog(QtWidgets.QDialog):
         self._vorlage = profil
         self.profil = profil
 
-        anordnung = QtWidgets.QVBoxLayout(self)
+        # Der Inhalt scrollt, die Knöpfe bleiben unten: Der Dialog war 1.200 Pixel hoch, höher als
+        # mancher Bildschirm, und "OK" lag außerhalb (21.11.2026).
+        aussen = QtWidgets.QVBoxLayout(self)
+        inhalt = QtWidgets.QWidget()
+        anordnung = QtWidgets.QVBoxLayout(inhalt)
         anordnung.addWidget(self._kopfzeile())
 
         # **Datenblatt-Modus.** Normal: Dichte, E1, E3, Xt, Zt (und weitere Datenblattwerte) werden
@@ -234,7 +239,17 @@ class MaterialDialog(QtWidgets.QDialog):
         )
         knoepfe.accepted.connect(self._annehmen)
         knoepfe.rejected.connect(self.reject)
-        anordnung.addWidget(knoepfe)
+        rolle = QtWidgets.QScrollArea()
+        rolle.setWidgetResizable(True)
+        rolle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        rolle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        rolle.setWidget(inhalt)
+        aussen.addWidget(rolle, 1)
+        aussen.addWidget(knoepfe)
+        RadSchutz(rolle).schuetze(inhalt)
+        hoehe = inhalt.sizeHint().height() + 80
+        verfuegbar = self.screen().availableGeometry().height() if self.screen() else 800
+        self.resize(inhalt.sizeHint().width() + 40, min(hoehe, int(0.9 * verfuegbar)))
 
     def _kopfzeile(self) -> QtWidgets.QLabel:
         text = QtWidgets.QLabel(

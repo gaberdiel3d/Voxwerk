@@ -28,6 +28,7 @@ das bei jedem Zug am Schieber einfriert.
 
 from __future__ import annotations
 
+import functools
 import math
 import shutil
 import weakref
@@ -117,6 +118,7 @@ from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
 from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.szene import (
+    TREFFERANTEIL,
     zeichne,
     zeichne_ergebnis,
     zeichne_original_netz,
@@ -306,6 +308,21 @@ def _urteilssatz(code: int) -> str:
             "Fertig -- eine verlangte Prüfung fehlt, siehe Bericht."
         ),
     }.get(code, uebersetze("Fertig."))
+
+
+def _mit_beschriftung(zeichnen):
+    """Nach jedem Neuzeichnen der Ansicht die Beschriftung wieder aufsetzen, wenn sie an ist.
+
+    Jede Ansicht leert das Bild; ohne dies verschwänden die Namen beim Wechsel der Ansicht.
+    """
+
+    @functools.wraps(zeichnen)
+    def umhuellt(self, *argumente, **schluessel):
+        ergebnis = zeichnen(self, *argumente, **schluessel)
+        self._zeichne_beschriftung()
+        return ergebnis
+
+    return umhuellt
 
 
 class Hauptfenster(QtWidgets.QMainWindow):
@@ -937,6 +954,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
         kopf.addWidget(QtWidgets.QLabel("Ansicht"))
         kopf.addWidget(self._ansichtswahl)
         kopf.addStretch(1)
+        self._beschriftung_haken = QtWidgets.QCheckBox("Beschriftung")
+        self._beschriftung_haken.setToolTip("Die Namen der Lager, Kräfte und Bereiche am Körper.")
+        self._beschriftung_haken.toggled.connect(lambda _an: self._zeichne_beschriftung())
+        kopf.addWidget(self._beschriftung_haken)
+        self._messen_haken = QtWidgets.QCheckBox("Messen")
+        self._messen_haken.setToolTip(
+            "Zwei Punkte auf dem Bauteil anklicken: der Abstand in mm erscheint im Bild. "
+            "Nicht gleichzeitig mit dem Markieren von Lagern und Kräften."
+        )
+        self._messen_haken.toggled.connect(self._messen_umschalten)
+        kopf.addWidget(self._messen_haken)
         anordnung.addLayout(kopf)
 
         # Dieselben Knöpfe wie in der Leiste, unter ihren alten Namen --
@@ -2876,6 +2904,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         netz.cell_data[FARBFELD][:] = gemerkt
         netz.Modified()
 
+    @_mit_beschriftung
     def _zeige_markierungen(self) -> None:
         """Die vorgemerkten Lager, Kraefte und Zonen ins Bild.
 
@@ -2904,6 +2933,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._merke_grundfarben()
         self._hoverflaeche = None
 
+    @_mit_beschriftung
     def _zeige_modell(self) -> None:
         """Bauteil, geschützte Bereiche, Lager und Kräfte -- siehe `szene`."""
         if self.aufbau is None:
@@ -2942,6 +2972,49 @@ class Hauptfenster(QtWidgets.QMainWindow):
     # ----------------------------------------------------------------- #
     # Tasten und Maus der Ansicht
     # ----------------------------------------------------------------- #
+
+    def _zeichne_beschriftung(self) -> None:
+        """Die Namen am Körper zeigen oder wegnehmen, je nach Haken."""
+        from voxwerk.ui.qt.szene import entferne_beschriftung, zeichne_beschriftung
+
+        haken = getattr(self, "_beschriftung_haken", None)
+        if haken is None or self.konfiguration is None:
+            return
+        if not haken.isChecked():
+            entferne_beschriftung(self.ansicht)
+            self.ansicht.render()
+            return
+        try:
+            if self.aufbau is not None:
+                aufbau = self.aufbau
+                punkte = aufbau.aufgabe.gitter.knotenkoordinaten()
+                zeichne_beschriftung(
+                    self.ansicht,
+                    aufbau.system,
+                    self.konfiguration,
+                    punkte,
+                    0.5 * aufbau.aufgabe.gitter.h_mm,
+                )
+            elif self.vorschau is not None:
+                punkte = self._gedrehtes_netz()[0]
+                zeichne_beschriftung(
+                    self.ansicht,
+                    self.vorschau.system,
+                    self.aktuelle_konfiguration(),
+                    punkte,
+                    TREFFERANTEIL * float(self.konfiguration.voxelgroesse_mm),
+                )
+        except (ValueError, RuntimeError) as fehler:
+            self._protokolliere(f"Beschriftung nicht darstellbar: {fehler}")
+        self.ansicht.render()
+
+    def _messen_umschalten(self, an: bool) -> None:
+        """Das Messwerkzeug der Ansicht ein- und ausschalten."""
+        if an:
+            self.ansicht.add_measurement_widget(callback=None)
+        else:
+            self.ansicht.clear_measure_widgets()
+        self.ansicht.render()
 
     def _kamera_home(self) -> None:
         """Das ganze Bauteil in die Bildmitte, so groß wie es passt; die Blickrichtung bleibt."""
@@ -3729,6 +3802,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return None
         return name.strip()
 
+    @_mit_beschriftung
     def _ansicht_gewaehlt(self, name: str) -> None:
         """Zwischen Entwurfsraum und Ergebnis umschalten."""
         if self.aufbau is None:

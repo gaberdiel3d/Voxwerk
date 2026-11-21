@@ -86,6 +86,7 @@ QLineEdit, QAbstractSpinBox, QComboBox, QPlainTextEdit, QTextEdit {{
     background: {f["feld"]}; border: 1px solid {f["rand"]}; border-radius: 3px; padding: 2px 4px;
     selection-background-color: {f["akzent"]}; selection-color: {f["akzent_text"]};
 }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 0; border: none; }}
 QComboBox:hover, QAbstractSpinBox:hover, QLineEdit:hover {{ border-color: {f["gedaempft"]}; }}
 QComboBox QAbstractItemView {{
     background: {f["erhoben"]}; selection-background-color: {f["akzent"]};

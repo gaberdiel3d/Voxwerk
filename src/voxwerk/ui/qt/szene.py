@@ -457,6 +457,75 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
     return len(stellen)
 
 
+BESCHRIFTUNG = "beschriftung"
+"""Name der Beschriftung im Bild. pyvista legt die Namen unter `<name>-labels` ab."""
+
+
+def entferne_beschriftung(ansicht) -> None:
+    """Nimmt die Beschriftung aus dem Bild, falls sie da ist."""
+    for name in (f"{BESCHRIFTUNG}-labels", BESCHRIFTUNG):
+        ansicht.remove_actor(name, reset_camera=False, render=False)
+
+
+def zeichne_beschriftung(ansicht, system, konfiguration, punkte, toleranz: float) -> int:
+    """Die Namen der Lager, Kräfte und geschützten Bereiche am Körper.
+
+    Lager und Kräfte tragen ihren Namen am Schwerpunkt der getroffenen Knoten, geschützte
+    Bereiche an ihrer Mitte. Eine Stelle, die sich nicht bauen lässt, bleibt ohne Namen
+    (Nutzer, 21.11.2026: Beschriftung am Körper, Roadmap Abschnitt 7 Punkt 5).
+
+    Returns:
+        Wie viele Namen gezeichnet wurden.
+    """
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, _volumenauswahl
+
+    entferne_beschriftung(ansicht)
+    orte: list[np.ndarray] = []
+    namen: list[str] = []
+    for art, angaben in (("lager", konfiguration.lager), ("kraft", konfiguration.kraefte)):
+        for angabe in angaben:
+            for roh in auswahlen_von(angabe):
+                try:
+                    auswahl = _flaechenauswahl(roh, angabe.name, system, art)
+                except ValueError:
+                    continue
+                getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
+                if getroffen.size:
+                    orte.append(getroffen.mean(axis=0))
+                    namen.append(angabe.name)
+    for angabe in konfiguration.geschuetzt:
+        try:
+            auswahl = _volumenauswahl(angabe.auswahl, angabe.name, system)
+        except ValueError:
+            continue
+        mitte = getattr(auswahl, "mittelpunkt_mm", None)
+        if mitte is None:
+            continue
+        mitte = np.asarray(mitte, dtype=np.float64)
+        # Liegt schon ein Name an dieser Stelle (der Bereich schützt ein Lager oder eine Kraft),
+        # bliebe der zweite unlesbar darunter: weglassen.
+        if orte and float(np.min(np.linalg.norm(np.asarray(orte) - mitte, axis=1))) < 6 * toleranz:
+            continue
+        orte.append(mitte)
+        namen.append(angabe.name)
+    if not orte:
+        return 0
+    ansicht.add_point_labels(
+        np.asarray(orte),
+        namen,
+        name=BESCHRIFTUNG,
+        font_size=13,
+        text_color="#ffffff",
+        shape_color="#23262b",
+        shape_opacity=0.75,
+        show_points=False,
+        always_visible=True,
+        pickable=False,
+        reset_camera=False,
+    )
+    return len(orte)
+
+
 def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
     """Nur das Bauteil -- fuer einen Entwurf ohne Lager und Kraefte.
 
