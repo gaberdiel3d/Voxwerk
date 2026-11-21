@@ -79,3 +79,35 @@ class Klappbereich(QtWidgets.QWidget):
     def zeile(self, beschriftung: str, feld: QtWidgets.QWidget) -> None:
         """Haengt eine beschriftete Zeile in den Bereich."""
         self.innen.addRow(beschriftung, feld)
+
+
+class RadSchutz(QtCore.QObject):
+    """Mausrad über Schiebern, Zahlenfeldern und Auswahllisten scrollt die Seite, ändert nichts.
+
+    Ohne diesen Filter änderte Scrollen durch die linke Spalte die Werte unter dem Zeiger
+    (Nutzer, 21.11.2026). Ein Feld mit Tastaturfokus behält das Rad: Wer hineingeklickt hat,
+    will den Wert verstellen.
+    """
+
+    _ARTEN = (
+        QtWidgets.QAbstractSpinBox,
+        QtWidgets.QComboBox,
+        QtWidgets.QAbstractSlider,
+    )
+
+    def __init__(self, rolle: QtWidgets.QScrollArea) -> None:
+        super().__init__(rolle)
+        self._rolle = rolle
+
+    def schuetze(self, wurzel: QtWidgets.QWidget) -> None:
+        """Hängt den Filter an alle passenden Felder unterhalb von `wurzel`."""
+        for art in self._ARTEN:
+            for feld in wurzel.findChildren(art):
+                feld.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
+                feld.installEventFilter(self)
+
+    def eventFilter(self, objekt: QtCore.QObject, ereignis: QtCore.QEvent) -> bool:
+        if ereignis.type() == QtCore.QEvent.Type.Wheel and not objekt.hasFocus():
+            QtWidgets.QApplication.sendEvent(self._rolle.verticalScrollBar(), ereignis)
+            return True
+        return False

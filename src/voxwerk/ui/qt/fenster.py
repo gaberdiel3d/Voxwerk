@@ -105,7 +105,7 @@ from voxwerk.ui.materialwerte import weicht_ab
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
-from voxwerk.ui.qt.bausteine import Klappbereich
+from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 from voxwerk.ui.qt.einzelinstanz import Instanzwache
@@ -556,8 +556,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         rolle = QtWidgets.QScrollArea()
         rolle.setWidgetResizable(True)
         rolle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
-        rolle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        rolle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         rolle.setWidget(inhalt)
+        # Breite so, dass auch bei allen Bereichen offen nichts abgeschnitten wird: nur hoch und
+        # runter scrollen, nie seitwärts.
+        bereiche = inhalt.findChildren(Klappbereich)
+        vorher = [bereich._knopf.isChecked() for bereich in bereiche]
+        for bereich in bereiche:
+            bereich._knopf.setChecked(True)
+        breite = inhalt.minimumSizeHint().width()
+        for bereich, offen in zip(bereiche, vorher, strict=True):
+            bereich._knopf.setChecked(offen)
+        rolle.setMinimumWidth(breite + rolle.verticalScrollBar().sizeHint().width() + 4)
+        self._radschutz = RadSchutz(rolle)
+        self._radschutz.schuetze(inhalt)
 
         rahmen = QtWidgets.QWidget()
         aussen = QtWidgets.QVBoxLayout(rahmen)
