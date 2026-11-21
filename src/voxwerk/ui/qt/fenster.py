@@ -524,13 +524,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         geteilt.addWidget(self._baue_ansicht())
         geteilt.setStretchFactor(0, 0)
         geteilt.setStretchFactor(1, 1)
-        geteilt.setSizes([380, 820])
+        geteilt.setSizes([450, 750])
         self.setCentralWidget(geteilt)
         self.statusBar().showMessage("Keine Konfiguration geöffnet.")
 
     def _baue_dialog(self) -> QtWidgets.QWidget:
-        rahmen = QtWidgets.QWidget()
-        spalte = QtWidgets.QVBoxLayout(rahmen)
+        """Die linke Spalte: Einstellungen scrollen, Fortschritt und Knöpfe bleiben unten stehen.
+
+        Klappt man mehrere Bereiche auf, wuchs das Fenster über den Bildschirm hinaus und die
+        Knöpfe verschwanden (Nutzer, 21.11.2026); jetzt scrollt der Inhalt.
+        """
+        inhalt = QtWidgets.QWidget()
+        spalte = QtWidgets.QVBoxLayout(inhalt)
         spalte.setContentsMargins(10, 10, 10, 10)
 
         self._bauteil = QtWidgets.QLabel("—")
@@ -548,11 +553,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         spalte.addStretch(1)
 
+        rolle = QtWidgets.QScrollArea()
+        rolle.setWidgetResizable(True)
+        rolle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        rolle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        rolle.setWidget(inhalt)
+
+        rahmen = QtWidgets.QWidget()
+        aussen = QtWidgets.QVBoxLayout(rahmen)
+        aussen.setContentsMargins(0, 0, 0, 10)
+        aussen.addWidget(rolle, 1)
+
+        unten = QtWidgets.QVBoxLayout()
+        unten.setContentsMargins(10, 0, 10, 0)
         self._balken = QtWidgets.QProgressBar()
         self._balken.setVisible(False)
-        spalte.addWidget(self._balken)
-
-        spalte.addLayout(self._baue_knoepfe())
+        unten.addWidget(self._balken)
+        unten.addLayout(self._baue_knoepfe())
+        aussen.addLayout(unten)
         return rahmen
 
     def _baue_optimierung(self) -> Klappbereich:
