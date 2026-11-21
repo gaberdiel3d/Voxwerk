@@ -218,7 +218,7 @@ class MaterialDialog(QtWidgets.QDialog):
 
         self._hinweis = QtWidgets.QLabel("")
         self._hinweis.setWordWrap(True)
-        self._hinweis.setStyleSheet("QLabel { color: #b06000; }")
+        self._hinweis.setProperty("rolle", "warnung")
         anordnung.addWidget(self._hinweis)
 
         knoepfe = QtWidgets.QDialogButtonBox(
@@ -245,7 +245,7 @@ class MaterialDialog(QtWidgets.QDialog):
             )
         )
         text.setWordWrap(True)
-        text.setStyleSheet("QLabel { color: #666; }")
+        text.setProperty("rolle", "hinweis")
         return text
 
     def _klasse_oder_meldung(self):

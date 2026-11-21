@@ -152,7 +152,7 @@ class MarkierDialog(QtWidgets.QDialog):
         )
         self._kopf = QtWidgets.QLabel(kopftext)
         self._kopf.setWordWrap(True)
-        self._kopf.setStyleSheet("QLabel { color: #666; }")
+        self._kopf.setProperty("rolle", "hinweis")
         anordnung.addWidget(self._kopf)
 
         maske = QtWidgets.QFormLayout()

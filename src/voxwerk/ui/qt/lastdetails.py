@@ -42,7 +42,7 @@ class KraftDetailDialog(QtWidgets.QDialog):
             )
         )
         hinweis.setWordWrap(True)
-        hinweis.setStyleSheet("QLabel { color: #666; }")
+        hinweis.setProperty("rolle", "hinweis")
         anordnung.addWidget(hinweis)
 
         self._fern = QtWidgets.QGroupBox(uebersetze("Fernkraft (Angriffspunkt)"))
@@ -123,7 +123,7 @@ class SchwerkraftDialog(QtWidgets.QDialog):
             )
         )
         hinweis.setWordWrap(True)
-        hinweis.setStyleSheet("QLabel { color: #666; }")
+        hinweis.setProperty("rolle", "hinweis")
         anordnung.addWidget(hinweis)
 
         self._an = QtWidgets.QCheckBox(uebersetze("Schwerkraft (Eigengewicht) berücksichtigen"))
@@ -213,7 +213,7 @@ class FliehkraftDialog(QtWidgets.QDialog):
             )
         )
         hinweis.setWordWrap(True)
-        hinweis.setStyleSheet("QLabel { color: #666; }")
+        hinweis.setProperty("rolle", "hinweis")
         anordnung.addWidget(hinweis)
 
         self._an = QtWidgets.QCheckBox(uebersetze("Fliehkraft berücksichtigen"))

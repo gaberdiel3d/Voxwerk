@@ -590,7 +590,7 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
         schrift = schild.font()
         schrift.setPointSizeF(max(6.0, schrift.pointSizeF() - 2.0))
         schild.setFont(schrift)
-        schild.setStyleSheet("color: palette(mid);")
+        schild.setProperty("rolle", "hinweis")
         spalte.addWidget(schild)
         waagerecht.addLayout(spalte)
 

@@ -125,7 +125,7 @@ class AnalyseDialog(QtWidgets.QDialog):
                 f"gleichem Wert ({werkstoff_faktor:g}) gilt dasselbe Kriterium wie im Lauf."
             )
             hinweis.setWordWrap(True)
-            hinweis.setStyleSheet("color: #555555;")
+            hinweis.setProperty("rolle", "hinweis")
             anordnung.addWidget(hinweis)
 
         self._balken = QtWidgets.QProgressBar()

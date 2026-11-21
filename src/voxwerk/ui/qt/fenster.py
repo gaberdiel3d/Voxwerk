@@ -103,6 +103,7 @@ from voxwerk.ui.klick import (
 )
 from voxwerk.ui.materialwerte import weicht_ab
 from voxwerk.ui.pruefansicht import pruefansicht
+from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
 from voxwerk.ui.qt.bausteine import Klappbereich
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
@@ -542,7 +543,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self._warnfeld = QtWidgets.QLabel("")
         self._warnfeld.setWordWrap(True)
-        self._warnfeld.setStyleSheet("QLabel { color: #b06000; }")
+        self._warnfeld.setProperty("rolle", "warnung")
         spalte.addWidget(self._warnfeld)
 
         spalte.addStretch(1)
@@ -600,7 +601,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # messen -- deshalb ein Knopf und nicht bei jedem Zug am Schieber.
         self._zeittext = QtWidgets.QLabel("Rechenzeit: noch nicht gemessen.")
         self._zeittext.setWordWrap(True)
-        self._zeittext.setStyleSheet("QLabel { color: #666; }")
+        self._zeittext.setProperty("rolle", "hinweis")
         bereich.zeile("", self._zeittext)
 
         self._knopf_kalibrieren = QtWidgets.QPushButton("Kalibrieren")
@@ -852,37 +853,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         return feld
 
     def _baue_knoepfe(self) -> QtWidgets.QHBoxLayout:
-        reihe = QtWidgets.QHBoxLayout()
-        self._knopf_uebernehmen = QtWidgets.QPushButton("Übernehmen")
-        self._knopf_uebernehmen.clicked.connect(self._uebernehmen)
-        self._knopf_pruefen = QtWidgets.QPushButton("Prüfansicht")
-        self._knopf_pruefen.clicked.connect(self._zeige_pruefansicht)
+        """Unten links nur, was die Leiste nicht schon hat: Generieren und Schnellanalyse.
+
+        Übernehmen, Prüfansicht und Hilfe stehen in der Leiste, Schließen im Menü Datei; dieselben
+        Knöpfe zweimal waren Überbleibsel (Gestaltung 21.11.2026).
+        """
         self._knopf_rechnen = QtWidgets.QPushButton("Generieren")
+        self._knopf_rechnen.setObjectName("hauptknopf")
+        self._knopf_rechnen.setMinimumHeight(34)
         self._knopf_rechnen.clicked.connect(self._generieren)
-        # Konzept, Vorbild "Generate Study": "den Knoepfen Generieren,
-        # Schliessen und Hilfe".
         self._knopf_analyse = QtWidgets.QPushButton("Schnellanalyse")
+        self._knopf_analyse.setMinimumHeight(34)
         self._knopf_analyse.setToolTip(
             "Schätzt in Minuten, bis zu welcher Gewichtsreduktion das Teil unter der angegebenen "
             "Last noch hält (Diagramm: größte Reduktion je Sicherheitsfaktor)."
         )
         self._knopf_analyse.clicked.connect(self._zeige_analyse)
-        self._knopf_hilfe = QtWidgets.QPushButton("Hilfe")
-        self._knopf_hilfe.clicked.connect(self._zeige_hilfe)
-        knopf_schliessen = QtWidgets.QPushButton("Schliessen")
-        knopf_schliessen.clicked.connect(self.close)
-
-        reihe.addWidget(self._knopf_uebernehmen)
-        reihe.addWidget(self._knopf_pruefen)
-        reihe.addWidget(self._knopf_rechnen)
-        zweite = QtWidgets.QHBoxLayout()
-        zweite.addWidget(self._knopf_analyse)
-        zweite.addWidget(self._knopf_hilfe)
-        zweite.addWidget(knopf_schliessen)
-        spalten = QtWidgets.QVBoxLayout()
-        spalten.addLayout(reihe)
-        spalten.addLayout(zweite)
-        return spalten
+        reihe = QtWidgets.QHBoxLayout()
+        reihe.addWidget(self._knopf_rechnen, 2)
+        reihe.addWidget(self._knopf_analyse, 1)
+        return reihe
 
     def _baue_ansicht(self) -> QtWidgets.QWidget:
         from pyvistaqt import QtInteractor
@@ -903,6 +893,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         kopf = QtWidgets.QHBoxLayout()
         self._ansichtswahl = QtWidgets.QComboBox()
+        self._ansichtswahl.setSizeAdjustPolicy(
+            QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToContents
+        )
+        self._ansichtswahl.setMinimumWidth(190)
         self._ansichtswahl.addItem("Entwurfsraum")
         self._ansichtswahl.addItem(ANSICHT_ORIGINAL)
         self._ansichtswahl.currentTextChanged.connect(self._ansicht_gewaehlt)
@@ -941,6 +935,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         senkrecht.setStretchFactor(1, 1)
 
         anordnung.addWidget(senkrecht)
+        stil.ansichtshintergrund(self.ansicht)
         self.ansicht.add_axes()
         self.ansicht.track_click_position(self._angeklickt, side="left")
 
@@ -1669,8 +1664,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _setze_bedienbar(self, an: bool) -> None:
         for teil in (
-            self._knopf_uebernehmen,
-            self._knopf_pruefen,
             self._knopf_rechnen,
             self._knopf_analyse,
             self._knopf_kalibrieren,
@@ -4795,6 +4788,7 @@ def starte(pfad: Path | None = None) -> int:
     # unter `pythonw.exe`; Fenster ohne Titel heißen sonst wie die Anwendung ("python").
     setze_programmkennung()
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    stil.wende_an(app)
     app.setApplicationName(NAME)
     app.setWindowIcon(QtGui.QIcon(str(logo_png())))
     _installiere_fehlerhaken()

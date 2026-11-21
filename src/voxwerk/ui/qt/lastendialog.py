@@ -88,7 +88,7 @@ class LastenDialog(QtWidgets.QDialog):
         # Der Katalog führt "N" im Satz; die Einstellung ersetzt es (de und en).
         kopf = QtWidgets.QLabel(text.replace(" in N,", f" in {einheiten.kraft},", 1))
         kopf.setWordWrap(True)
-        kopf.setStyleSheet("QLabel { color: #666; }")
+        kopf.setProperty("rolle", "hinweis")
         anordnung.addWidget(kopf)
 
         self.tabelle = QtWidgets.QTableWidget(len(self._zeilen), len(SPALTEN))

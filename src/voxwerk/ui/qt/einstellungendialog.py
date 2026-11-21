@@ -102,7 +102,7 @@ class EinstellungenDialog(QtWidgets.QDialog):
             uebersetze("Die Einstellungen gelten für jedes Projekt, nicht nur für dieses.")
         )
         hinweis.setWordWrap(True)
-        hinweis.setStyleSheet("QLabel { color: #666; }")
+        hinweis.setProperty("rolle", "hinweis")
         anordnung.addWidget(hinweis)
 
         knoepfe = QtWidgets.QDialogButtonBox(
@@ -154,7 +154,7 @@ class EinstellungenDialog(QtWidgets.QDialog):
 
         self._kuerzelhinweis = QtWidgets.QLabel()
         self._kuerzelhinweis.setWordWrap(True)
-        self._kuerzelhinweis.setStyleSheet("QLabel { color: #b00020; }")
+        self._kuerzelhinweis.setProperty("rolle", "fehler")
         spalte.addWidget(self._kuerzelhinweis)
 
         zuruecksetzen = QtWidgets.QPushButton(uebersetze("Auf die Vorgaben zurücksetzen"))
