@@ -113,7 +113,7 @@ def messe_zwischen(a: Messung, b: Messung) -> Messung:
         abstand = abs(float((b.ort - a.ort) @ a.normale))
         return Messung(
             "paar",
-            f"d = {_zahl(abstand)} mm",
+            f"l = {_zahl(abstand)} mm",
             abstand,
             0.5 * (a.ort + b.ort),
             segmente=np.stack([a.ort, a.ort + a.normale * float((b.ort - a.ort) @ a.normale)])[
@@ -151,8 +151,8 @@ def _zwischen_rund(a: Messung, b: Messung) -> Messung:
             - (quer / mittenabstand * b.radius_mm if mittenabstand else 0)
         )
         zeilen = [
-            f"d1 = {_zahl(mittenabstand)} mm",
-            f"d2 = {_zahl(kante)} mm"
+            f"l1 = {_zahl(mittenabstand)} mm",
+            f"l2 = {_zahl(kante)} mm"
             + (" (schneiden sich)" if spalt_radial < 0 and spalt_axial == 0 else ""),
         ]
         segmente = np.stack(
@@ -172,7 +172,7 @@ def _zwischen_rund(a: Messung, b: Messung) -> Messung:
     n = kreuz / np.linalg.norm(kreuz)
     achsabstand = abs(float(verbindung @ n))
     winkel = float(np.degrees(np.arcsin(min(1.0, np.linalg.norm(kreuz)))))
-    text = f"α = {_zahl(winkel, 1)}°\nd1 = {_zahl(achsabstand)} mm"
+    text = f"α = {_zahl(winkel, 1)}°\nl = {_zahl(achsabstand)} mm"
     return Messung(
         "paar",
         text,
@@ -269,7 +269,7 @@ def _kante(punkte: np.ndarray, kanten: Kanten, nummer: int, ort: np.ndarray) -> 
             if geschlossen:
                 return Messung(
                     "kreiskante",
-                    f"Ø {_zahl(2 * radius)} mm",
+                    f"d = {_zahl(2 * radius)} mm",
                     2.0 * radius,
                     kreis_3d,
                     segmente=segmente,
@@ -300,8 +300,7 @@ def _flaeche(
         z = None
     if z is not None:
         was = "bohrung" if z.loch else "zapfen"
-        tiefe = "t" if z.loch else "l"
-        text = f"Ø {_zahl(2 * z.radius_mm)} mm, {tiefe} = {_zahl(z.laenge_mm)} mm"
+        text = f"d = {_zahl(2 * z.radius_mm)} mm, l = {_zahl(z.laenge_mm)} mm"
         achse = np.asarray(z.achse, dtype=np.float64)
         return Messung(
             was,

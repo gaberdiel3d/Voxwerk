@@ -43,6 +43,9 @@ from voxwerk.ui.qt.szene import (
     FARBE_SYMMETRIE,
 )
 
+FARBE_MESSEN = "#d9a400"
+"""Die Farbe der Messknöpfe (gelb wie die Hervorhebung beim Messen)."""
+
 STRICH = "#3c3c3c"
 """Die Grundfarbe der Symbole: dunkelgrau, nicht schwarz."""
 
@@ -197,6 +200,23 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "_markiermodus_symmetrie_linie",
                 schaltet=True,
                 farbe=FARBE_SYMMETRIE,
+            ),
+        ),
+    ),
+    Gruppe(
+        "MESSEN",
+        (
+            Befehl(
+                "messen.messen",
+                "Messen",
+                "Misst, was du anklickst: Fläche (A), Kante (l), Bohrung oder Zapfen (d, l). "
+                "Ein zweites Merkmal ergibt den Abstand, bei zwei Bohrungen l1 (Mitten) und "
+                "l2 (Kante zu Kante). Mit gedrückter Strg-Taste setzt du freie Punkte; "
+                "zwei Punkte ergeben l.",
+                "messen",
+                "_messmodus_umschalten",
+                schaltet=True,
+                farbe=FARBE_MESSEN,
             ),
         ),
     ),
@@ -403,6 +423,19 @@ def _symmetrie_linie(m: QtGui.QPainter, k: float) -> None:
     m.drawPolygon(ebene)
 
 
+def _messen(m: QtGui.QPainter, k: float) -> None:
+    """Eine Maßlinie mit Pfeilspitzen zwischen zwei Hilfslinien."""
+    y = 0.5 * k
+    m.drawLine(QtCore.QPointF(0.14 * k, 0.28 * k), QtCore.QPointF(0.14 * k, 0.72 * k))
+    m.drawLine(QtCore.QPointF(0.86 * k, 0.28 * k), QtCore.QPointF(0.86 * k, 0.72 * k))
+    m.drawLine(QtCore.QPointF(0.14 * k, y), QtCore.QPointF(0.86 * k, y))
+    for seite in (0.14, 0.86):
+        richtung = 1.0 if seite < 0.5 else -1.0
+        x = seite * k
+        m.drawLine(QtCore.QPointF(x, y), QtCore.QPointF(x + richtung * 0.12 * k, y - 0.07 * k))
+        m.drawLine(QtCore.QPointF(x, y), QtCore.QPointF(x + richtung * 0.12 * k, y + 0.07 * k))
+
+
 def _liste(m: QtGui.QPainter, k: float) -> None:
     """Drei Zeilen mit Punkten."""
     for i in range(3):
@@ -495,6 +528,7 @@ SYMBOLE: dict[str, object] = {
     "symmetrie_mitte": _symmetrie_mitte,
     "symmetrie_senkrecht": _symmetrie_senkrecht,
     "symmetrie_linie": _symmetrie_linie,
+    "messen": _messen,
     "liste": _liste,
     "werkstoff": _werkstoff,
     "profil": _profil,

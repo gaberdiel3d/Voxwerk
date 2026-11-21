@@ -320,7 +320,7 @@ def _mit_beschriftung(zeichnen):
     def umhuellt(self, *argumente, **schluessel):
         ergebnis = zeichnen(self, *argumente, **schluessel)
         self._zeichne_beschriftung()
-        if getattr(self, "_messen_haken", None) is not None and self._messen_haken.isChecked():
+        if self._messmodus is not None:
             self._messpunkte, self._merkmale = [], []
             self._zeichne_messung()
         return ergebnis
@@ -330,6 +330,9 @@ def _mit_beschriftung(zeichnen):
 
 class Hauptfenster(QtWidgets.QMainWindow):
     """Dialog links, Modellansicht rechts."""
+
+    _messmodus: str | None = None
+    """`Messen`, wenn das Messen an ist, sonst `None`."""
 
     def __init__(self, pfad: Path | None = None) -> None:
         super().__init__()
@@ -961,19 +964,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._beschriftung_haken.setToolTip("Die Namen der Lager, Kräfte und Bereiche am Körper.")
         self._beschriftung_haken.toggled.connect(lambda _an: self._zeichne_beschriftung())
         kopf.addWidget(self._beschriftung_haken)
-        self._messen_haken = QtWidgets.QCheckBox("Messen")
-        self._messen_haken.setToolTip(
-            "Im Bauteil messen. 'Merkmal': Fläche, Kante oder Bohrung anklicken (Fläche, Länge, "
-            "Durchmesser); ein zweites Merkmal anklicken ergibt den Abstand. 'Abstand': zwei "
-            "Punkte anklicken. Nicht gleichzeitig mit dem Markieren von Lagern und Kräften."
-        )
-        self._messen_art = QtWidgets.QComboBox()
-        self._messen_art.addItems(["Merkmal", "Abstand"])
-        self._messen_art.setVisible(False)
-        self._messen_art.currentTextChanged.connect(lambda _t: self._messung_zuruecksetzen())
-        self._messen_haken.toggled.connect(self._messen_umschalten)
-        kopf.addWidget(self._messen_art)
-        kopf.addWidget(self._messen_haken)
+
         anordnung.addLayout(kopf)
 
         # Dieselben Knöpfe wie in der Leiste, unter ihren alten Namen --
@@ -1070,9 +1061,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         vorher = self._markierung
         neu = AUS if art == self._markierung else art
         self._markierung = neu
-        if neu != AUS and getattr(self, "_messen_haken", None) is not None:
-            if self._messen_haken.isChecked():
-                self._messen_haken.setChecked(False)  # Markieren und Messen schließen sich aus
+        if neu != AUS and self._messmodus is not None:
+            self._setze_messmodus(self._messmodus)  # Markieren und Messen schließen sich aus
         self._symmetrie_gemerkt = []
         if vorher in SAMMELNDE_ARTEN and self._sammlung:
             # Der Knopf noch einmal oder ein anderer Modus: Das Gesammelte wird angelegt.
@@ -3020,18 +3010,29 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._protokolliere(f"Beschriftung nicht darstellbar: {fehler}")
         self.ansicht.render()
 
-    def _messen_umschalten(self, an: bool) -> None:
-        """Das Messen ein- und ausschalten; es schließt das Markieren aus und umgekehrt."""
-        self._messen_art.setVisible(an)
+    def _messmodus_umschalten(self) -> None:
+        self._setze_messmodus("Messen")
+
+    def _setze_messmodus(self, art: str | None) -> None:
+        """Schaltet das Messen um; ein zweiter Druck schaltet es ab.
+
+        Messen und Markieren schließen sich aus: Wer misst, markiert nicht.
+        """
+        neu = None if art == self._messmodus else art
+        self._messmodus = neu
+        knopf = self._knoepfe.get("messen.messen")
+        if knopf is not None:
+            knopf.setChecked(neu is not None)
         self._messung_zuruecksetzen()
-        if an:
-            if self._markierung != AUS:
-                self._setze_markierung(self._markierung)  # noch einmal drücken schaltet ab
-            self.statusBar().showMessage(
-                "Messen: ein Merkmal anklicken (Fläche, Kante, Bohrung), für den Abstand ein "
-                "zweites. Rechts oben die Art wechseln.",
-                10000,
-            )
+        if neu is None:
+            return
+        if self._markierung != AUS:
+            self._setze_markierung(self._markierung)  # noch einmal drücken schaltet ab
+        self.statusBar().showMessage(
+            "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand. "
+            "Mit Strg freie Punkte setzen.",
+            10000,
+        )
 
     def _messung_zuruecksetzen(self) -> None:
         """Alle gemerkten Messpunkte und Merkmale vergessen und die Anzeige leeren."""
@@ -3094,7 +3095,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             gemessen = [(paar.text, paar.ort), *gemessen]
             if merkmale[0].ist_rund and merkmale[1].ist_rund:
                 self.statusBar().showMessage(
-                    "d1: Abstand der Mitten, d2: kleinster Abstand von Kante zu Kante.", 12000
+                    "l1: Abstand der Mitten, l2: kleinster Abstand von Kante zu Kante.", 12000
                 )
         elif punkte_gemerkt:
             self.ansicht.add_mesh(
@@ -3129,7 +3130,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Ein Klick im Messmodus: ein Punkt oder ein Merkmal, je nach Art."""
         from voxwerk.ui.messen import baue_kanten, messe_merkmal
 
-        if self._messen_art.currentText() == "Abstand":
+        if self._strg_gedrueckt():
             treffer = self._picke(("bauteil", "ergebnis"))
             if treffer is None:
                 self.statusBar().showMessage("Daneben: das Bauteil wurde nicht getroffen.", 4000)
@@ -3286,7 +3287,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gerechnet.
         """
         art = self._markierung
-        if art == AUS and self._messen_haken.isChecked():
+        if art == AUS and self._messmodus is not None:
             self._messe_klick()
             return
         if art == AUS:

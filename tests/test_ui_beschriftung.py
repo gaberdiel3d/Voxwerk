@@ -50,12 +50,19 @@ def test_beschriftung_bleibt_beim_wechsel_der_ansicht(fenster) -> None:
         assert "beschriftung" in _namen(fenster)
 
 
-def test_messen_laesst_sich_ein_und_ausschalten(fenster) -> None:
-    fenster._messen_haken.setChecked(True)
-    assert not fenster._messen_art.isHidden()
-    fenster._messen_haken.setChecked(False)
-    assert not fenster._messen_haken.isChecked()
-    assert fenster._messen_art.isHidden()
+def test_messen_ist_ein_knopf_in_der_leiste_und_kein_haken_oben(fenster) -> None:
+    assert "messen.messen" in fenster._knoepfe
+    assert "messen.merkmal" not in fenster._knoepfe
+    assert not hasattr(fenster, "_messen_haken")
+
+
+def test_messen_wird_umgeschaltet_und_wieder_abgeschaltet(fenster) -> None:
+    fenster._messmodus_umschalten()
+    assert fenster._messmodus == "Messen"
+    assert fenster._knoepfe["messen.messen"].isChecked()
+    fenster._messmodus_umschalten()  # ein zweiter Druck schaltet ab
+    assert fenster._messmodus is None
+    assert not fenster._knoepfe["messen.messen"].isChecked()
 
 
 def _klicke_auf(fenster, ort) -> None:
@@ -64,8 +71,8 @@ def _klicke_auf(fenster, ort) -> None:
 
 
 def test_abstand_aus_zwei_punkten_mit_text_in_fester_groesse(fenster) -> None:
-    fenster._messen_haken.setChecked(True)
-    fenster._messen_art.setCurrentText("Abstand")
+    fenster._messmodus_umschalten()
+    fenster._strg_gedrueckt = lambda: True  # freie Punkte
     _klicke_auf(fenster, (0.0, 0.0, 0.0))
     _klicke_auf(fenster, (3.0, 4.0, 12.0))
     namen = set(fenster.ansicht.renderer.actors)
@@ -79,14 +86,15 @@ def test_abstand_aus_zwei_punkten_mit_text_in_fester_groesse(fenster) -> None:
 
 
 def test_ausschalten_leert_die_anzeige(fenster) -> None:
-    fenster._messen_haken.setChecked(True)
-    fenster._messen_art.setCurrentText("Abstand")
+    fenster._messmodus_umschalten()
+    fenster._strg_gedrueckt = lambda: True  # freie Punkte
     _klicke_auf(fenster, (0.0, 0.0, 0.0))
-    fenster._messen_haken.setChecked(False)
+    fenster._messmodus_umschalten()
     assert not any(n.startswith("messung_") for n in fenster.ansicht.renderer.actors)
 
 
 def test_markieren_schaltet_das_messen_ab(fenster) -> None:
-    fenster._messen_haken.setChecked(True)
+    fenster._messmodus_umschalten()
     fenster._setze_markierung("lager")
-    assert not fenster._messen_haken.isChecked()
+    assert fenster._messmodus is None
+    assert not fenster._knoepfe["messen.messen"].isChecked()
