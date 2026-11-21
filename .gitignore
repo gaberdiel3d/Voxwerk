@@ -16,6 +16,9 @@ ergebnisse/
 # Was die Oberflaeche vor einem Lauf neben die Konfiguration schreibt --
 # ein Arbeitsstand, keine Quelle.
 .oberflaeche.yaml
+.oberflaeche.schnellanalyse.json
+# Zwischendatei von fTetWild (entsteht im Arbeitsordner jedes Laufs)
+__tracked_surface.stl
 ergebnis/
 *.npz
 *.stl

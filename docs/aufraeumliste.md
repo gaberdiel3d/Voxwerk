@@ -297,3 +297,13 @@ Alles steht im Git-Verlauf. **Gelöscht:** (M1) acht Übersetzungen zum entfernt
 **Zurückgenommen:** `ergaenze` und `schaetze_fehlende` waren zuerst gelöscht, werden aber von `scripts/filamente_importieren.py` gebraucht (die Suche hatte `scripts/` nicht erfasst; der Test des Skripts hat es gezeigt) und sind wiederhergestellt. **Lehre:** Bei "nirgends benutzt" immer auch `scripts/` durchsuchen.
 **Bewusst geblieben:** `ergaenze`, `schaetze_fehlende`, `alle_befehle` (Zugang der Tests und Testhilfen zu `GRUPPEN`, kein toter Code); M2 (vier Übersetzungen ohne Fundstelle, Herkunft unklar); M4 `ERA001`-Treffer (Kommentare);
 M5 alle Spikes; M6 die Dateien des Nutzers unter `examples/`; M7 die Dokumente.
+
+## O. Bestandsaufnahme und Ausführung vom 21.11.2026 (Anlass: Roadmap-Punkt 4, nur der Unterschied zu M und N)
+
+Werkzeuge wie in J: `ruff --isolated --select F401,F841,F811,ERA001,ARG001,B007` über `src` und `scripts`. **Ergebnis: nichts Neues.** Es bleiben dieselben Treffer wie am 17.11. (`zonennetz(..., dichte)` bewusst behalten, drei `ERA001` in
+`geometry_in/auswahl.py` und einer in `ui/qt/fenster.py` jetzt Zeile 818: Kommentare, kein Code). Seit dem 17.11. neu eingecheckt: das Paket `analyse/` (Schnellanalyse), `fem/matrixfrei`, `optimize/mma_kern`,
+`manufacturing/bruecke_kerne`, die Spikes `beschleunigung/`, `numba_bruecke/`, `schnellanalyse/` und `docs/recherche_2026-11-17/`; alle von Tests oder Dokumenten benutzt, keiner ein Löschkandidat.
+**Ausgeführt:** `.gitignore` ignoriert jetzt `.oberflaeche.schnellanalyse.json` (Arbeitsstand der Oberfläche neben der Konfiguration) und `__tracked_surface.stl` (Zwischendatei von fTetWild; die Regel
+`!examples/**/*.stl` hatte sie unter `examples/` wieder freigegeben). **Nicht angefasst:** `AGENTS.md` und `.agents/` (Dateien aus der Arbeit mit Codex, Entscheidung des Nutzers), `examples/Kopfhalter.step`, `U-Halter.step`,
+`Wandwinkel.step`, `Fontblock.step`, `wippe.step` (Nutzerdateien), `ergebnisse/` (926 MB, davon 365 MB `step_probe`; die Läufe vom 20./21.11. sind im Arbeitsstand als Beleg zitiert, Checkpoints und Netzdateien darin
+regenerierbar, aber Entscheidung des Nutzers). **Weiter offen wie in M7:** `arbeitsstand.md` (jetzt etwa 10.900 Zeilen), `befunde.md`, `plan_multigrid.md`, `auftrag_fasertypen.md`.
