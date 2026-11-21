@@ -321,7 +321,7 @@ def _mit_beschriftung(zeichnen):
         ergebnis = zeichnen(self, *argumente, **schluessel)
         self._zeichne_beschriftung()
         if self._messmodus is not None:
-            self._messpunkte, self._merkmale = [], []
+            self._merkmale = []
             self._zeichne_messung()
         return ergebnis
 
@@ -3029,14 +3029,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self._markierung != AUS:
             self._setze_markierung(self._markierung)  # noch einmal drücken schaltet ab
         self.statusBar().showMessage(
-            "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand. "
-            "Mit Strg freie Punkte setzen.",
+            "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand.",
             10000,
         )
 
     def _messung_zuruecksetzen(self) -> None:
-        """Alle gemerkten Messpunkte und Merkmale vergessen und die Anzeige leeren."""
-        self._messpunkte: list = []
+        """Die gemerkten Merkmale vergessen und die Anzeige leeren."""
         self._merkmale: list = []
         self._zeichne_messung()
 
@@ -3065,11 +3063,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         import pyvista as pv
 
-        from voxwerk.ui.messen import messe_abstand, messe_zwischen
+        from voxwerk.ui.messen import messe_zwischen
 
         self._entferne_messung()
         merkmale = getattr(self, "_merkmale", [])
-        punkte_gemerkt = getattr(self, "_messpunkte", [])
         gemessen: list[tuple[str, np.ndarray]] = []
         gelb, hell = "#ffd23f", "#38d9ff"
 
@@ -3097,19 +3094,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self.statusBar().showMessage(
                     "l1: Abstand der Mitten, l2: kleinster Abstand von Kante zu Kante.", 12000
                 )
-        elif punkte_gemerkt:
-            self.ansicht.add_mesh(
-                pv.PolyData(np.asarray(punkte_gemerkt)),
-                color=gelb,
-                point_size=10,
-                render_points_as_spheres=True,
-                name="messung_punkte",
-                pickable=False,
-            )
-            if len(punkte_gemerkt) == 2:
-                m = messe_abstand(punkte_gemerkt[0], punkte_gemerkt[1])
-                self._linien_zeichnen(m.segmente, "messung_abstand", "#ff7a59")
-                gemessen = [(m.text, m.ort)]
         for nummer, (text, ort) in enumerate(gemessen):
             self.ansicht.add_point_labels(
                 np.asarray([ort], dtype=np.float64),
@@ -3130,20 +3114,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Ein Klick im Messmodus: ein Punkt oder ein Merkmal, je nach Art."""
         from voxwerk.ui.messen import baue_kanten, messe_merkmal
 
-        if self._strg_gedrueckt():
-            treffer = self._picke(("bauteil", "ergebnis"))
-            if treffer is None:
-                self.statusBar().showMessage("Daneben: das Bauteil wurde nicht getroffen.", 4000)
-                return
-            if len(self._messpunkte) >= 2:
-                self._messpunkte = []
-            self._messpunkte.append(np.asarray(treffer[0], dtype=np.float64))
-            self._zeichne_messung()
-            return
         if "bauteil" not in self.ansicht.actors or self._system is None:
             self.statusBar().showMessage(
-                "Merkmale lassen sich am Bauteil messen (Entwurfsraum, Original); hier gilt nur "
-                "'Abstand'.",
+                "Gemessen wird am Bauteil (Entwurfsraum oder Original), nicht am Ergebnis.",
                 6000,
             )
             return

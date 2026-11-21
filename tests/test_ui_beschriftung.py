@@ -70,27 +70,28 @@ def _klicke_auf(fenster, ort) -> None:
     fenster._angeklickt()
 
 
-def test_abstand_aus_zwei_punkten_mit_text_in_fester_groesse(fenster) -> None:
+def test_klick_zeigt_eine_messung_und_ausschalten_leert_sie(fenster) -> None:
     fenster._messmodus_umschalten()
-    fenster._strg_gedrueckt = lambda: True  # freie Punkte
-    _klicke_auf(fenster, (0.0, 0.0, 0.0))
-    _klicke_auf(fenster, (3.0, 4.0, 12.0))
-    namen = set(fenster.ansicht.renderer.actors)
-    assert "messung_text_0-labels" in namen
-    assert "messung_abstand" in namen
-    # Ein dritter Klick beginnt eine neue Messung.
-    _klicke_auf(fenster, (1.0, 1.0, 1.0))
-    namen = set(fenster.ansicht.renderer.actors)
-    assert "messung_abstand" not in namen
-    assert "messung_punkte" in namen
-
-
-def test_ausschalten_leert_die_anzeige(fenster) -> None:
-    fenster._messmodus_umschalten()
-    fenster._strg_gedrueckt = lambda: True  # freie Punkte
-    _klicke_auf(fenster, (0.0, 0.0, 0.0))
+    mitte = fenster._gedrehtes_netz()[0].mean(axis=0)
+    _klicke_auf(fenster, tuple(mitte))
+    assert "messung_text_0-labels" in set(fenster.ansicht.renderer.actors)
     fenster._messmodus_umschalten()
     assert not any(n.startswith("messung_") for n in fenster.ansicht.renderer.actors)
+
+
+def test_messen_laesst_die_kalibrierpunkte_in_ruhe(fenster) -> None:
+    """`_messpunkte` gehört der Kalibrierung der Rechenzeit; das Messen darf sie nicht anfassen.
+
+    Gefunden am 21.11.2026: Die erste Fassung des Messens benutzte denselben Namen und setzte die
+    Liste beim Umschalten zurück.
+    """
+    gemerkt = ["Kalibrierpunkt"]
+    fenster._messpunkte = gemerkt
+    fenster._messmodus_umschalten()
+    fenster._ansichtswahl.setCurrentIndex(1)
+    fenster._messmodus_umschalten()
+    assert fenster._messpunkte is gemerkt
+    assert fenster._messpunkte == ["Kalibrierpunkt"]
 
 
 def test_markieren_schaltet_das_messen_ab(fenster) -> None:
