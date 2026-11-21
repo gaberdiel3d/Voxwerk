@@ -284,9 +284,13 @@ def verteile_unangebundene_lasten(
         matrix[3:] = np.concatenate(list(schief), axis=1)
         gewicht = 1.0 + (abstand[kandidaten] / gitter.h_mm) ** 2
         skala = np.repeat(1.0 / np.sqrt(gewicht), 3)
-        y = np.linalg.lstsq(matrix * skala, ziel, rcond=None)[0]
-        verteilt = (skala * y).reshape(-1, 3)
-        rest = matrix @ verteilt.ravel() - ziel
+        # Gestützte Freiheitsgrade nehmen keine Kraft auf (sie liefe ins Lager).
+        frei = ~np.isin((3 * kandidaten[:, None] + np.arange(3)).ravel(), aufgabe.gestuetzte_dofs)
+        y = np.linalg.lstsq((matrix * skala)[:, frei], ziel, rcond=None)[0]
+        verteilt = np.zeros(3 * kandidaten.size)
+        verteilt[frei] = skala[frei] * y
+        rest = matrix @ verteilt - ziel
+        verteilt = verteilt.reshape(-1, 3)
         if np.linalg.norm(rest) > _UMVERTEILUNG_TOLERANZ * max(np.linalg.norm(ziel), 1e-300):
             raise LastknotenOhneMaterial(
                 f"{fehler}. Kraft und Moment lassen sich auf dem tragenden Material in Reichweite "

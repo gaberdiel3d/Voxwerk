@@ -90,6 +90,19 @@ class TestErhaltung:
         np.testing.assert_array_equal(neu.lastfaelle[0].einleitung_N, neu.lastfaelle[0].kraft_N)
 
 
+class TestLager:
+    def test_gestuetzte_freiheitsgrade_bekommen_keine_kraft(self):
+        """Lager direkt am Block: Die Umlegung darf nichts in gesperrte Richtungen legen."""
+        g, aufgabe = _aufgabe_mit_last({(8, 3, 2): (0.0, 0.0, -4.0)})
+        knoten = g.knotenkoordinaten()
+        nah = np.flatnonzero((np.abs(knoten[:, 0] - 6.0) < 1e-9) & (knoten[:, 1] < 3.5))
+        aufgabe = replace(
+            aufgabe, gesperrte_dofs=np.unique(np.concatenate([aufgabe.gesperrte_dofs, 3 * nah + 2]))
+        )
+        neu, _ = _verteile(g, aufgabe)
+        assert not np.any(neu.lastfaelle[0].kraft_N[aufgabe.gesperrte_dofs])
+
+
 class TestGrenzen:
     def test_ohne_material_in_reichweite_bleibt_der_fehler(self):
         g, aufgabe = _aufgabe_mit_last({(13, 3, 2): (0.0, 0.0, -4.0)})
