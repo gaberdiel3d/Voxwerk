@@ -190,3 +190,90 @@ class TestSpannungAmTetraedernetz:
             plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "n.stl", netzdatei=kaputt
         )
         assert gezeigt["netz"] == 0.0
+
+
+class TestEinPfeilJeStelle:
+    """Eine Kraft an mehreren Stellen bekommt an jeder Stelle einen kleineren Pfeil.
+
+    Nutzer, 21.11.2026: „die Pfeile sollten kleiner sein; wenn man mehrere Stellen markiert,
+    sollte an jeder Stelle die Kraft mit einem Pfeil angezeigt werden“.
+    """
+
+    @staticmethod
+    def _aufgabe(stellen: list[tuple[float, float, float]]):
+        from voxwerk.core import Gitter, Lastfall
+
+        gitter = Gitter(20, 6, 6, h_mm=1.0)
+        koord = gitter.knotenkoordinaten()
+        kraft = np.zeros(gitter.ndof)
+        for ort in stellen:
+            # Eine kleine Fläche aus 2 x 2 Knoten um den Ort, Kraft in -z.
+            nah = np.flatnonzero(
+                (np.abs(koord[:, 0] - ort[0]) <= 1.0)
+                & (np.abs(koord[:, 1] - ort[1]) <= 1.0)
+                & (np.abs(koord[:, 2] - ort[2]) < 1e-9)
+            )
+            kraft[3 * nah + 2] = -1.0
+        aufgabe = SimpleNamespace(gitter=gitter, lastfaelle=(Lastfall(1, kraft),))
+        return aufgabe, koord
+
+    @staticmethod
+    def _pfeile(plotter) -> dict:
+        return {
+            name: akteur
+            for name, akteur in plotter.renderer.actors.items()
+            if name.startswith("kraft") and name != "kraftpfeil"
+        }
+
+    def test_eine_stelle_ein_pfeil(self) -> None:
+        import pyvista as pv
+
+        from voxwerk.ui.qt import szene
+
+        aufgabe, koord = self._aufgabe([(3.0, 3.0, 5.0)])
+        plotter = pv.Plotter(off_screen=True)
+        anzahl = szene._zeichne_kraefte(plotter, aufgabe, koord, mit_punkten=False)
+        assert anzahl == 1
+        assert len(self._pfeile(plotter)) == 1
+
+    def test_zwei_entfernte_stellen_zwei_pfeile(self) -> None:
+        import pyvista as pv
+
+        from voxwerk.ui.qt import szene
+
+        aufgabe, koord = self._aufgabe([(3.0, 3.0, 5.0), (15.0, 3.0, 5.0)])
+        plotter = pv.Plotter(off_screen=True)
+        assert szene._zeichne_kraefte(plotter, aufgabe, koord, mit_punkten=False) == 2
+        assert len(self._pfeile(plotter)) == 2
+
+    def test_pfeile_bei_mehreren_stellen_sind_kleiner(self) -> None:
+        import pyvista as pv
+
+        from voxwerk.ui.qt import szene
+
+        einzeln, koord = self._aufgabe([(3.0, 3.0, 5.0)])
+        p1 = pv.Plotter(off_screen=True)
+        szene._zeichne_kraefte(p1, einzeln, koord, mit_punkten=False)
+        mehrere, koord = self._aufgabe([(3.0, 3.0, 5.0), (15.0, 3.0, 5.0)])
+        p2 = pv.Plotter(off_screen=True)
+        szene._zeichne_kraefte(p2, mehrere, koord, mit_punkten=False)
+
+        def laenge(plotter) -> float:
+            akteur = next(iter(self._pfeile(plotter).values()))
+            return float(np.ptp(akteur.GetMapper().GetInput().points[:, 2]))
+
+        assert laenge(p2) < laenge(p1)
+
+    def test_der_einzelne_pfeil_ist_kleiner_als_vorher(self) -> None:
+        from voxwerk.ui.qt import szene
+
+        assert szene.PFEILANTEIL < 0.18
+        assert szene.PFEILANTEIL_MEHRERE < szene.PFEILANTEIL
+
+    def test_gruppen_trennen_entfernte_punkte(self) -> None:
+        from voxwerk.ui.qt.szene import _gruppen
+
+        punkte = np.array([[0, 0, 0], [1, 0, 0], [10, 0, 0], [11, 0, 0], [20, 0, 0]], float)
+        gruppen = _gruppen(punkte, 2.5)
+        assert sorted(len(g) for g in gruppen) == [1, 2, 2]
+        assert len(_gruppen(punkte[:1], 2.5)) == 1

@@ -76,7 +76,14 @@ FARBE_ZONENKOERPER = "#555555"
 # Wie lang ein Kraftpfeil im Verhaeltnis zur groessten Bauteilkante wird.
 # Die Kraftbetraege taugen nicht als Laenge: 100 N und 100.000 N sollen
 # beide sichtbar sein, und die Richtung ist das, worauf es ankommt.
-PFEILANTEIL = 0.18
+PFEILANTEIL = 0.12
+PFEILANTEIL_MEHRERE = 0.08
+"""Pfeillänge, wenn eine Kraft an mehreren Stellen angreift: ein Pfeil je Stelle, also kleiner.
+
+Vorher 0,18 für jeden Pfeil (Nutzer, 21.11.2026: kleiner, und an jeder Stelle einer)."""
+
+GRUPPENABSTAND = 2.5
+"""Lastknoten näher als so viele Voxelkanten gehören zu **einer** Stelle (ein Pfeil)."""
 
 
 DURCHSICHTIG = 0.35
@@ -410,11 +417,12 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
 
 
 def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float) -> int:
-    """Je Kraft ein Pfeil in Kraftrichtung, am Schwerpunkt der Auswahl.
+    """Je Kraft und **je markierter Stelle** ein Pfeil in Kraftrichtung.
 
     Die Länge richtet sich nach dem Bauteil, nicht nach dem Betrag:
     100 N und 100.000 N sollen beide sichtbar sein, und worauf es
-    ankommt, ist die Richtung.
+    ankommt, ist die Richtung. Greift eine Kraft an mehreren Stellen an, steht an
+    jeder ein Pfeil, und die Pfeile sind kleiner (Nutzer, 21.11.2026).
 
     Der Pfeil endet **an** der Fläche und zeigt auf sie zu -- so sieht
     man, wo die Last angreift, statt eines Pfeils, der im Bauteil
@@ -426,28 +434,27 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
 
     if not konfiguration.kraefte or not len(punkte):
         return 0
-    laenge = PFEILANTEIL * float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
-    gezeichnet = 0
+    kante = float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
+    stellen: list[tuple[int, int, np.ndarray, np.ndarray]] = []
     for nummer, angabe in enumerate(konfiguration.kraefte):
-        nah = np.zeros(len(punkte), dtype=bool)
-        for roh in auswahlen_von(angabe):
-            auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
-            nah |= auswahl.abstand(punkte) <= toleranz
-        getroffen = punkte[nah]
         richtung = np.asarray(system.richtung_hin(angabe.kraft_N), dtype=np.float64)
         betrag = float(np.linalg.norm(richtung))
-        if not getroffen.size or betrag < 1e-12:
+        if betrag < 1e-12:
             continue
-        mitte = getroffen.mean(axis=0)
-        einheit = richtung / betrag
+        for k, roh in enumerate(auswahlen_von(angabe)):
+            auswahl = _flaechenauswahl(roh, angabe.name, system, "kraft")
+            getroffen = punkte[auswahl.abstand(punkte) <= toleranz]
+            if getroffen.size:
+                stellen.append((nummer, k, getroffen.mean(axis=0), richtung / betrag))
+    laenge = (PFEILANTEIL if len(stellen) <= 1 else PFEILANTEIL_MEHRERE) * kante
+    for nummer, k, mitte, einheit in stellen:
         ansicht.add_mesh(
             pv.Arrow(start=mitte - einheit * laenge, direction=einheit, scale=laenge),
             color=FARBE_KRAFT,
-            name=f"kraftpfeil_{nummer}",
+            name=f"kraftpfeil_{nummer}_{k}",
             pickable=False,
         )
-        gezeichnet += 1
-    return gezeichnet
+    return len(stellen)
 
 
 def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
@@ -590,6 +597,28 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
     return {"dreiecke": int(len(netz.faces)), "lager": int(gelagert.size), "lastfaelle": lastfaelle}
 
 
+def _gruppen(orte: np.ndarray, abstand: float) -> list[np.ndarray]:
+    """Teilt Punkte in Gruppen, deren Glieder über Abstände unter `abstand` zusammenhängen.
+
+    Returns:
+        Je Gruppe die Indizes in `orte`, nach dem ersten Punkt geordnet.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+
+    if len(orte) == 1:
+        return [np.zeros(1, dtype=np.int64)]
+    paare = cKDTree(orte).query_pairs(abstand, output_type="ndarray")
+    n = len(orte)
+    verbindung = coo_matrix(
+        (np.ones(len(paare)), (paare[:, 0], paare[:, 1])) if len(paare) else ([], ([], [])),
+        shape=(n, n),
+    )
+    _anzahl, etikett = connected_components(verbindung, directed=False)
+    return [np.flatnonzero(etikett == e) for e in np.unique(etikett)]
+
+
 def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = True) -> int:
     """**Ein** Pfeil je Lastfall, dazu die Knoten, an denen er angreift.
 
@@ -604,7 +633,10 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
     kante = float(np.ptp(knoten, axis=0).max())
     gezeigt = 0
     alle_angriffe = []
+    abstand_gruppe = GRUPPENABSTAND * float(aufgabe.gitter.h_mm)
 
+    # Zuerst alle Stellen sammeln: Die Pfeilgröße hängt davon ab, wie viele es sind.
+    pfeile: list[tuple[int, int, np.ndarray, np.ndarray, np.ndarray]] = []
     for lastfall in aufgabe.lastfaelle:
         kraft = np.asarray(lastfall.kraft_N, dtype=np.float64).reshape(-1, 3)
         betrag = np.linalg.norm(kraft, axis=1)
@@ -612,33 +644,41 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
         if traeger.size == 0:
             continue
         alle_angriffe.append(knoten[traeger])
+        # **Eine Stelle, ein Pfeil.** Lastknoten, die dicht beieinander liegen, bilden eine
+        # Stelle (eine Fläche, eine Bohrung); weiter entfernte Gruppen sind eigene Stellen.
+        for nummer, gruppe in enumerate(_gruppen(knoten[traeger], abstand_gruppe)):
+            knoten_gruppe = traeger[gruppe]
+            gesamt = kraft[knoten_gruppe].sum(axis=0)
+            laenge = float(np.linalg.norm(gesamt))
+            if laenge <= 0.0:
+                # Kraefte, die sich aufheben -- ein Moment ohne Resultierende.
+                continue
+            pfeile.append(
+                (lastfall.nummer, nummer, knoten[knoten_gruppe], gesamt / laenge, knoten_gruppe)
+            )
 
-        gesamt = kraft[traeger].sum(axis=0)
-        laenge = float(np.linalg.norm(gesamt))
-        if laenge <= 0.0:
-            # Kraefte, die sich aufheben -- ein Moment ohne Resultierende.
-            continue
+    anteil = PFEILANTEIL if len(pfeile) <= 1 else PFEILANTEIL_MEHRERE
+    for lastnummer, nummer, orte, richtung, _gruppe in pfeile:
         # **Richtung, nicht Betrag.** Eine Laenge nach Kraftbetrag macht
         # kleine Lasten unsichtbar und grosse unuebersichtlich; die Betraege
         # stehen im Dialog und im Bericht.
-        richtung = gesamt / laenge
-        mitte = knoten[traeger].mean(axis=0)
+        mitte = orte.mean(axis=0)
         # **Die Spitze sitzt an der Wand, an der die Last angreift** (Nutzer, 09.11.2026:
         # die Kräfte sollen an der Oberfläche des Bauteils hängen, nicht im Leeren davor).
         # Gemessen wird die Ausdehnung der Lastknoten **in Kraftrichtung** (bei einer
         # Bohrung der Radius), nicht ihr größter Abstand von der Mitte -- der enthält die
         # Bohrungslänge und ließ die Spitze weit vor dem Loch stehen.
-        abstand = float(np.abs((knoten[traeger] - mitte) @ richtung).max())
+        abstand = float(np.abs((orte - mitte) @ richtung).max())
         spitze = mitte + richtung * abstand
         # Eine Bohrung ist länglich (Länge größer als Durchmesser): Der Pfeil liegt am Rand der
         # Bohrung, auf der oberen Stirnseite, damit er nicht im Bohrungsinneren verschwindet.
-        spitze = spitze + _stirnseitenversatz(knoten[traeger], mitte)
+        spitze = spitze + _stirnseitenversatz(orte, mitte)
         pfeil = pv.Arrow(
-            start=spitze - richtung * PFEILANTEIL * kante,
+            start=spitze - richtung * anteil * kante,
             direction=richtung,
-            scale=PFEILANTEIL * kante,
+            scale=anteil * kante,
         )
-        ansicht.add_mesh(pfeil, color=FARBE_KRAFT, name=f"kraft{lastfall.nummer}")
+        ansicht.add_mesh(pfeil, color=FARBE_KRAFT, name=f"kraft{lastnummer}_{nummer}")
         gezeigt += 1
 
     if alle_angriffe and mit_punkten:
