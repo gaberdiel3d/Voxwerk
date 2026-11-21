@@ -568,6 +568,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         for bereich, offen in zip(bereiche, vorher, strict=True):
             bereich._knopf.setChecked(offen)
         rolle.setMinimumWidth(breite + rolle.verticalScrollBar().sizeHint().width() + 4)
+        # Die kleinen Pfeiltasten für „eins mehr/weniger“ entfallen (Nutzer, 21.11.2026): getippt
+        # wird im Feld, das Mausrad scrollt die Spalte.
+        for zahlenfeld in inhalt.findChildren(QtWidgets.QAbstractSpinBox):
+            zahlenfeld.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)
         self._radschutz = RadSchutz(rolle)
         self._radschutz.schuetze(inhalt)
 
