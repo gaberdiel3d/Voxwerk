@@ -19,6 +19,8 @@ from collections.abc import Callable
 
 from PySide6 import QtCore, QtWidgets
 
+from voxwerk.ui.sprache import uebersetze
+
 
 class Klappbereich(QtWidgets.QWidget):
     """Ein Bereich mit Kopfzeile, der sich auf- und zuklappen laesst.
@@ -111,3 +113,18 @@ class RadSchutz(QtCore.QObject):
             QtWidgets.QApplication.sendEvent(self._rolle.verticalScrollBar(), ereignis)
             return True
         return False
+
+
+URTEXT = QtCore.Qt.ItemDataRole.UserRole + 100
+"""Rolle, in der ein Eintrag einer Auswahlliste seinen deutschen Urtext merkt (Sprachwechsel)."""
+
+
+def uebersetzter_eintrag(auswahl: QtWidgets.QComboBox, urtext: str, daten: object = None) -> None:
+    """Fügt einen Eintrag hinzu, der beim Wechsel der Sprache mit umgesetzt wird.
+
+    Der sichtbare Text kommt aus dem Katalog; der deutsche Urtext bleibt am Eintrag (`URTEXT`),
+    damit der Wechsel in jede Sprache und zurück von vorn übersetzen kann (`Uebersetzer`).
+    `daten` trägt die Kennung, auf die der Ablauf hört, **nicht** den sichtbaren Text.
+    """
+    auswahl.addItem(uebersetze(urtext), daten)
+    auswahl.setItemData(auswahl.count() - 1, urtext, URTEXT)

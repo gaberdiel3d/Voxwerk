@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from PySide6 import QtGui, QtWidgets
 
+from voxwerk.ui.qt.bausteine import URTEXT
 from voxwerk.ui.sprache import uebersetze
 
 # Welche Eigenschaft bei welcher Art von Bedienteil den sichtbaren Text
@@ -83,6 +84,18 @@ class Uebersetzer:
                 gesetzt += 1
             except RuntimeError:
                 continue
+        gesetzt += self._auswahllisten()
+        return gesetzt
+
+    def _auswahllisten(self) -> int:
+        """Setzt die Einträge der Auswahllisten, die ihren Urtext tragen (`bausteine.eintrag`)."""
+        gesetzt = 0
+        for auswahl in self._fenster.findChildren(QtWidgets.QComboBox):
+            for nummer in range(auswahl.count()):
+                urtext = auswahl.itemData(nummer, URTEXT)
+                if urtext:
+                    auswahl.setItemText(nummer, uebersetze(str(urtext)))
+                    gesetzt += 1
         return gesetzt
 
     def nachtragen(self) -> None:

@@ -106,7 +106,7 @@ from voxwerk.ui.materialwerte import weicht_ab
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
-from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
+from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz, uebersetzter_eintrag
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 from voxwerk.ui.qt.einzelinstanz import Instanzwache
@@ -620,15 +620,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # isotroper Werkstoff. Die Kennung `fdm` bleibt (Dateien, Konfiguration); nur der Menütext
         # sagt mehr.
         self._modus = QtWidgets.QComboBox()
-        self._modus.addItem("Anisotrop (FDM-3D-Druck)", "fdm")
-        self._modus.addItem("Isotrop (kein Druckverfahren)", "isotrop")
+        uebersetzter_eintrag(self._modus, "Anisotrop (FDM-3D-Druck)", "fdm")
+        uebersetzter_eintrag(self._modus, "Isotrop (kein Druckverfahren)", "isotrop")
         self._modus.activated.connect(self._modus_gewaehlt)
         bereich.zeile("Modus", self._modus)
 
         # **Bibliothek:** Voxelgroesse, Ziel und die Einstellungen darunter lassen sich als Eintrag
         # speichern und in jedem Projekt aufrufen.
         self._optimierungswahl = QtWidgets.QComboBox()
-        self._optimierungswahl.addItem("(aus dem Projekt)")
+        uebersetzter_eintrag(self._optimierungswahl, "(aus dem Projekt)")
         self._optimierungswahl.currentTextChanged.connect(self._optimierung_gewaehlt)
         bereich.zeile("Einstellung", self._optimierungswahl)
         self._knopf_opt_speichern = QtWidgets.QPushButton("Einstellung speichern ...")
@@ -779,7 +779,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("Bauteillage", self._lage)
 
         self._druckerprofil = QtWidgets.QComboBox()
-        self._druckerprofil.addItem("(aus der Datei)")
+        uebersetzter_eintrag(self._druckerprofil, "(aus der Datei)")
         self._druckerprofil.currentTextChanged.connect(self._druckerprofil_gewaehlt)
         bereich.zeile("Maschine", self._druckerprofil)
         self._knopf_masch_speichern = QtWidgets.QPushButton("Maschine speichern ...")
@@ -820,7 +820,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Brückenterm. Ohne Haken bei Support hat das Brückenfeld keine Wirkung.
         self._stuetzmodus = QtWidgets.QComboBox()
         for code, name in STUETZMODI.items():
-            self._stuetzmodus.addItem(uebersetze(name), code)
+            uebersetzter_eintrag(self._stuetzmodus, name, code)
         self._stuetzmodus.setToolTip(
             uebersetze("Druckvorgabe für diesen Lauf. Stützstrukturen erzeugt der Slicer.")
         )
@@ -954,9 +954,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToContents
         )
         self._ansichtswahl.setMinimumWidth(190)
-        self._ansichtswahl.addItem("Entwurfsraum")
-        self._ansichtswahl.addItem(ANSICHT_ORIGINAL)
-        self._ansichtswahl.currentTextChanged.connect(self._ansicht_gewaehlt)
+        uebersetzter_eintrag(self._ansichtswahl, "Entwurfsraum", "Entwurfsraum")
+        uebersetzter_eintrag(self._ansichtswahl, ANSICHT_ORIGINAL, ANSICHT_ORIGINAL)
+        # Die Kennung der Ansicht steht in den Daten, der sichtbare Text folgt der Sprache.
+        self._ansichtswahl.currentIndexChanged.connect(
+            lambda _nummer: self._ansicht_gewaehlt(str(self._ansichtswahl.currentData() or ""))
+        )
         kopf.addWidget(QtWidgets.QLabel("Ansicht"))
         kopf.addWidget(self._ansichtswahl)
         kopf.addStretch(1)
@@ -1677,7 +1680,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # ohnehin verboten. Ein Bauteil in der falschen Druckrichtung sieht
         # man dem Ergebnis nicht an.
         if k.richtung_wahl == KURZSIMULATION:
-            self._lage.addItem("(noch nicht gewählt)", None)
+            uebersetzter_eintrag(self._lage, "(noch nicht gewählt)", None)
         for flaeche in k.bettflaechen:
             self._lage.addItem(flaeche.name, flaeche.name)
         stand = self._lage.findData(k.richtung_wahl)
@@ -1936,8 +1939,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._materialklasse.blockSignals(True)
         self._hersteller.clear()
         self._materialklasse.clear()
-        self._hersteller.addItem(ALLE, None)
-        self._materialklasse.addItem(ALLE, None)
+        uebersetzter_eintrag(self._hersteller, ALLE, None)
+        uebersetzter_eintrag(self._materialklasse, ALLE, None)
         for wert in sorted({p.hersteller for p in self._profile.values() if p.hersteller}):
             self._hersteller.addItem(wert, wert)
         for wert in sorted({p.klasse for p in self._profile.values() if p.klasse}):
@@ -2108,7 +2111,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             alt = []
         self._druckerprofil.blockSignals(True)
         self._druckerprofil.clear()
-        self._druckerprofil.addItem("(aus der Datei)")
+        uebersetzter_eintrag(self._druckerprofil, "(aus der Datei)")
         self._druckerprofil.addItems(maschinen + alt)
         if self._maschine_name in maschinen:
             self._druckerprofil.setCurrentText(self._maschine_name)
@@ -2116,7 +2119,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self._optimierungswahl.blockSignals(True)
         self._optimierungswahl.clear()
-        self._optimierungswahl.addItem("(aus dem Projekt)")
+        uebersetzter_eintrag(self._optimierungswahl, "(aus dem Projekt)")
         eintraege = list(bib.liste_eintraege(bib.ART_OPTIMIERUNG))
         self._optimierungswahl.addItems(eintraege)
         if self._optimierung_name in eintraege:
@@ -2816,12 +2819,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._ergebnisnetz_optimiert = None
         self._spannungsdatei = None
         self._export_anbieten()
-        for eintrag in (
+        for name in (
             "Ergebnis",
             ANSICHT_SPANNUNG_ORIGINAL,
             ANSICHT_SPANNUNG_OPTIMIERT,
         ):
-            wahl = self._ansichtswahl.findText(eintrag)
+            wahl = self._ansichtswahl.findData(name)
             if wahl >= 0:
                 self._ansichtswahl.removeItem(wahl)
         # Das Original ohne Lauf kann weiter gelten (Zwischenspeicher oder Knopf)
@@ -4044,10 +4047,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _aktualisiere_original_ansicht(self) -> None:
         """Die Ansicht „Spannung Original“ gibt es nur, wenn die Netzrechnung dazu vorliegt."""
-        vorhanden = self._ansichtswahl.findText(ANSICHT_SPANNUNG_ORIGINAL)
+        vorhanden = self._ansichtswahl.findData(ANSICHT_SPANNUNG_ORIGINAL)
         gibt_es = self._original_vorhanden()
         if gibt_es and vorhanden < 0:
-            self._ansichtswahl.addItem(ANSICHT_SPANNUNG_ORIGINAL)
+            uebersetzter_eintrag(
+                self._ansichtswahl, ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_ORIGINAL
+            )
         elif not gibt_es and vorhanden >= 0:
             self._ansichtswahl.removeItem(vorhanden)
 
@@ -4128,10 +4133,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _zeige_original_ansicht(self) -> None:
         """Auf „Spannung Original“ umschalten und genau einmal zeichnen."""
-        if self._ansichtswahl.currentText() == ANSICHT_SPANNUNG_ORIGINAL:
+        if self._ansichtswahl.currentData() == ANSICHT_SPANNUNG_ORIGINAL:
             self._ansicht_gewaehlt(ANSICHT_SPANNUNG_ORIGINAL)  # schon gewählt: kein Signal
         else:
-            self._ansichtswahl.setCurrentText(ANSICHT_SPANNUNG_ORIGINAL)  # zeichnet über das Signal
+            self._ansichtswahl.setCurrentIndex(  # zeichnet über das Signal
+                self._ansichtswahl.findData(ANSICHT_SPANNUNG_ORIGINAL)
+            )
 
     def _original_gescheitert(self, grund: str) -> None:
         self._balken.setVisible(False)
@@ -4463,18 +4470,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
             roh = Path(ziel) / ERGEBNIS_OPTIMIERT_STL
             self._ergebnisnetz_optimiert = roh if roh.is_file() else None
             self._export_anbieten()
-            if self._ansichtswahl.findText("Ergebnis") < 0:
-                self._ansichtswahl.addItem("Ergebnis")
+            if self._ansichtswahl.findData("Ergebnis") < 0:
+                uebersetzter_eintrag(self._ansichtswahl, "Ergebnis", "Ergebnis")
             spannung = Path(ziel) / SPANNUNGSBILD_NPZ
             self._spannungsdatei = spannung if spannung.is_file() else None
-            vorhanden = self._ansichtswahl.findText(ANSICHT_SPANNUNG_OPTIMIERT)
+            vorhanden = self._ansichtswahl.findData(ANSICHT_SPANNUNG_OPTIMIERT)
             if self._spannungsdatei is not None and vorhanden < 0:
-                self._ansichtswahl.addItem(ANSICHT_SPANNUNG_OPTIMIERT)
+                uebersetzter_eintrag(
+                    self._ansichtswahl, ANSICHT_SPANNUNG_OPTIMIERT, ANSICHT_SPANNUNG_OPTIMIERT
+                )
             elif self._spannungsdatei is None and vorhanden >= 0:
                 self._ansichtswahl.removeItem(vorhanden)
             # „Spannung Original“ gibt es nur mit der Netzrechnung des Originals (Lauf oder Knopf)
             self._aktualisiere_original_ansicht()
-            self._ansichtswahl.setCurrentText("Ergebnis")
+            self._ansichtswahl.setCurrentIndex(self._ansichtswahl.findData("Ergebnis"))
             self._ansicht_gewaehlt("Ergebnis")
 
     # ----------------------------------------------------------------- #
