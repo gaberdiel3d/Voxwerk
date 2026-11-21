@@ -174,7 +174,8 @@ def pruefansicht(
     _aufgabe_in_bericht(bericht, aufgabe, g)
     _werkstoff_in_bericht(bericht, aufgabe)
     _massen_in_bericht(bericht, aufgabe)
-    _fertigung_in_bericht(bericht, aufgabe)
+    if not aufgabe.drucker.isotrop:  # kein Druckverfahren: weder Fertigungsregeln noch Filter
+        _fertigung_in_bericht(bericht, aufgabe)
     _zeit_in_bericht(bericht, schaetzung)
     # **Vor dem Lauf, nicht erst danach.** Eine Annahme, die man vorher
     # kennt, kann eine Entscheidung aendern; dieselbe Annahme hinterher

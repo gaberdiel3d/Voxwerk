@@ -834,7 +834,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("Brücken", self._bruecke_an)
         bereich.zeile("Brückenlänge", self._bruecke)
         # Haken Mindestdicke (Nutzer, 14.11.2026): aus = keine Forderung, die Messung und die
-        # Hinweise entfallen; der Dichtefilter rechnet mit der Rechenuntergrenze (3 Voxel).
+        # Hinweise entfallen; es gibt dort keinen Dichtefilter und keine Mindestgröße.
         self._dicke_an = QtWidgets.QCheckBox("Mindestdicke berücksichtigen")
         self._dicke_an.setToolTip(
             "Aus: keine Forderung. Messung und Hinweise zur Mindestdicke entfallen; der Filter "

@@ -569,10 +569,10 @@ class DruckerVorgaben:
         """Die neutralen Vorgaben des isotropen Modus.
 
         Kein Überhangfilter (`support_aktiv` aus), keine Brücke, Überhangwinkel 90 Grad, **keine
-        Mindestdicke** (`mindestdicke_aktiv` aus, kein Wert): Der Filter rechnet allein mit der
-        Rechenuntergrenze von 3 Voxelkanten (`wirksamer_mindestdurchmesser(None, h)`). Die
-        Schichthöhe ist die Voxelkante, damit die Warnung „Voxel dünner als Schicht“ nicht
-        anspringt.
+        Mindestdicke** (`mindestdicke_aktiv` aus, kein Wert) und **kein Dichtefilter**: Im
+        isotropen Modus gibt es keine Filter und keine Mindestgrößen (Nutzer, 22.11.2026; die
+        Kette baut `optimize.lauf.baue_entwurfskette` ohne Filter). Die Schichthöhe ist die
+        Voxelkante, damit die Warnung „Voxel dünner als Schicht“ nicht anspringt.
         """
         return cls(
             schichthoehe_mm=voxelgroesse_mm,

@@ -142,11 +142,15 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
     symmetrie = tuple(
         Symmetriestufe(aufgabe.gitter, aufgabe.zonen, e.achse, e.lage_mm) for e in aufgabe.symmetrie
     )
-    vorn = (
-        *symmetrie,
-        Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy, r_z_mm=r_z),
-        HeavisideProjektion(beta=anfang),
+    # **Im isotropen Modus gibt es keinen Dichtefilter** (Nutzer, 22.11.2026): kein Druckverfahren,
+    # keine Mindestgrößen, keine Filter. Die Kette besteht dort aus Symmetrie, Projektion und
+    # Zonenmaske.
+    filter_ = (
+        ()
+        if aufgabe.drucker.isotrop
+        else (Dichtefilter(aufgabe.gitter, aufgabe.zonen, r_xy_mm=r_xy, r_z_mm=r_z),)
     )
+    vorn = (*symmetrie, *filter_, HeavisideProjektion(beta=anfang))
     if not aufgabe.drucker.ueberhang_erzwungen or aufgabe.drucker.ueberhangwinkel_grad >= 90:
         return Entwurfskette(*vorn, Zonenmaske(aufgabe.zonen))
     return Entwurfskette(

@@ -1153,6 +1153,9 @@ def vorgabenwarnungen(
     Wer am Voxelschieber zieht, soll sofort **denselben** Satz sehen, der
     spaeter im Bericht steht -- nicht einen aehnlichen.
     """
+    if drucker.isotrop:
+        # Kein Druckverfahren, keine Mindestgrößen, keine Filter (Nutzer, 22.11.2026).
+        return ()
     hinweise: list[str] = []
     gefordert = drucker.geforderter_mindestdurchmesser_mm
     rechnen = rechenhinweis(gefordert, voxelgroesse_mm)
@@ -1161,8 +1164,6 @@ def vorgabenwarnungen(
     knapp = knappheitshinweis(gefordert, voxelgroesse_mm)
     if knapp is not None:
         hinweise.append(knapp)
-    if drucker.isotrop:
-        return tuple(hinweise)  # kein Druckverfahren: Haken, Support, Brücke, Bettfläche entfallen
     fehlend = _fehlende_haken_hinweis(drucker)
     if fehlend is not None:
         hinweise.append(fehlend)

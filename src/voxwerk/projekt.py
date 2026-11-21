@@ -313,13 +313,6 @@ def _mindestdicke_text(aufgabe) -> str:
     )
 
 
-def _filterradius_text(aufgabe) -> str:
-    """Der Filterradius des isotropen Modus: kein Druckmaß, nur die Rechenuntergrenze."""
-    d_rechnen = wirksamer_mindestdurchmesser(None, aufgabe.gitter.h_mm).d_rechnen
-    r = r_xy_der_aufgabe(aufgabe.drucker, aufgabe.gitter.h_mm)
-    return f"{r:.3g} mm, in allen Achsen gleich (Rechenuntergrenze {d_rechnen:.3g} mm)"
-
-
 def _duenne_stellen(netz, aufgabe):
     """Die Messung "zu dünn" am fertigen Netz; `None` bei Haken Mindestdicke aus.
 
@@ -366,9 +359,7 @@ def _zeige_aufbau(aufbau, melde) -> None:
         f"von {zahl_als_text(g.freiheitsgrade)}, Matrix "
         f"{zahl_als_text(g.matrixeintraege)} Einträge ({g.matrixspeicher_mb:.1f} MB)"
     )
-    if aufbau.aufgabe.drucker.isotrop:
-        melde(f"  Filterradius:  {_filterradius_text(aufbau.aufgabe)}")
-    else:
+    if not aufbau.aufgabe.drucker.isotrop:  # kein Druckverfahren: keine Mindestgrößen, keine Filter
         melde(f"  Mindestdicke:  {_mindestdicke_text(aufbau.aufgabe)}")
     melde(f"  Zielmasse:     {aufbau.aufgabe.zielmasse_t() * 1e6:.3f} g")
     melde(f"  Voxelvolumen:  {aufbau.volumenabweichung:+.2%} gegen das CAD-Volumen")
@@ -1424,11 +1415,7 @@ def rechne_projekt(
                 }
             ),
             "Voxelkante": f"{aufgabe.gitter.h_mm:.3g} mm",
-            **(
-                {"Filterradius": _filterradius_text(aufgabe)}
-                if aufgabe.drucker.isotrop
-                else {"Mindestdicke": _mindestdicke_text(aufgabe)}
-            ),
+            **({} if aufgabe.drucker.isotrop else {"Mindestdicke": _mindestdicke_text(aufgabe)}),
             "Elemente": f"{aufgabe.gitter.nel} ({aufgabe.zonen.n_aktiv} aktiv)",
             # Konzept, Bericht: "das Materialprofil mit Sicherheitsfaktor,
             # Datenqualitaet und Probenprofil".
@@ -1445,9 +1432,7 @@ def rechne_projekt(
             f"{konstanten.strafexponent_ende:.3g}",
             "Projektionsschärfe beta": f"{konstanten.beta_start:.3g} bis "
             f"{konstanten.beta_ende:.3g}",
-            "Filterradius R_xy" if not aufgabe.drucker.isotrop else "Filterradius R": (
-                f"{lauf.r_xy_mm:.3g} mm"
-            ),
+            **({} if aufgabe.drucker.isotrop else {"Filterradius R_xy": f"{lauf.r_xy_mm:.3g} mm"}),
             "Glättungsschritte (Taubin)": f"{glaettung} "
             f"({'Voreinstellung' if glaettung_voreinstellung else 'aus der Konfiguration'})",
             "Abbruchgrund": ergebnis.abbruchgrund,
