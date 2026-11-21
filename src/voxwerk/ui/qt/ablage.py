@@ -1,11 +1,12 @@
 """Die Ablage der Einstellungen des Nutzers: Sprache, Einheiten, Maus- und Tastenbelegung,
 zuletzt geöffnete Dateien, Fenstergröße.
 
-**Eine Stelle, damit sich die Ablage umleiten lässt.** Unter Windows liegt sie in der Registry
-(Schlüssel `Strukturoptimierer`, `Oberflaeche` unter HKCU). Jeder Test und jedes Hilfsskript,
-das ein Fenster öffnet, schrieb früher dorthin und änderte so die Einstellungen des Nutzers (gefunden am
-21.11.2026: Beispieldateien in der Liste der zuletzt geöffneten, ein Testwert in der
-Mausbelegung). Ist `VOXWERK_EINSTELLUNGEN` gesetzt, liegt die Ablage in dieser INI-Datei.
+**Eine Stelle, damit sich die Ablage umleiten lässt.** Unter Windows liegt sie in der
+Registry (Schlüssel `Strukturoptimierer`, `Oberflaeche` unter HKCU). Jeder Test und jedes
+Hilfsskript, das ein Fenster öffnete, schrieb früher dorthin und änderte so die Einstellungen
+des Nutzers (gefunden am 21.11.2026: Beispieldateien in der Liste der zuletzt geöffneten, ein
+Testwert in der Mausbelegung). Ist `VOXWERK_EINSTELLUNGEN` gesetzt, liegt die Ablage in dieser
+INI-Datei.
 """
 
 from __future__ import annotations
