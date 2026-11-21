@@ -29,9 +29,11 @@ from voxwerk.material import steifigkeit
 from voxwerk.strength.spannung import elementspannungen
 from voxwerk.strength.versagen import von_mises_quadrat
 from voxwerk.strength.zusammenhang import (
+    LastknotenOhneMaterial,
     belastete_knoten_der_aufgabe,
     fehler_der_lastanbindung,
     tragende_elemente,
+    verteile_unangebundene_lasten,
 )
 
 SCHWELLE = 0.5
@@ -80,6 +82,10 @@ def _huellkurve(
     tragend = tragende_elemente(
         aufgabe.gitter, material, aufgabe.gestuetzte_dofs, belastete_knoten_der_aufgabe(aufgabe)
     )
+    try:
+        aufgabe, _umgelegt = verteile_unangebundene_lasten(aufgabe, material, tragend)
+    except LastknotenOhneMaterial as fehler:
+        raise ValueError(str(fehler)) from fehler
     fehler = fehler_der_lastanbindung(aufgabe, material, tragend)
     if fehler is not None:
         raise ValueError(str(fehler))

@@ -59,6 +59,7 @@ from voxwerk.strength.zusammenhang import (
     belastete_knoten_der_aufgabe,
     fehler_der_lastanbindung,
     tragende_elemente,
+    verteile_unangebundene_lasten,
 )
 
 # Die drei Materialstufen aus der Streuung im Profil. Entschieden wird mit
@@ -124,6 +125,8 @@ class Festigkeitspruefung:
     schwelle: float
     lose_elemente: int = 0
     """Wie viele Elemente des Materials nicht am Lager hingen und vor dem Lösen entfielen."""
+    umverteilte_lastknoten: int = 0
+    """Lastknoten ohne Material (über alle Lastfälle), deren Last umgelegt wurde."""
 
     def auslastung(self, stufe: str = ENTSCHEIDENDE_STUFE) -> float:
         """Die hoechste Auslastung dieser Stufe ueber alle Lastfaelle.
@@ -349,6 +352,7 @@ def pruefe_festigkeit(
             "Kein Material des Ergebnisses hängt am Lager (lose Teile). Da ist nichts zu prüfen; "
             "meist ist die Gewichtsreduktion zu hoch."
         )
+    aufgabe, umgelegt = verteile_unangebundene_lasten(aufgabe, materiell, tragend)
     fehler = fehler_der_lastanbindung(aufgabe, materiell, tragend)
     if fehler is not None:
         raise fehler
@@ -415,4 +419,9 @@ def pruefe_festigkeit(
                     ),
                 )
             )
-    return Festigkeitspruefung(befunde=tuple(befunde), schwelle=float(schwelle), lose_elemente=lose)
+    return Festigkeitspruefung(
+        befunde=tuple(befunde),
+        schwelle=float(schwelle),
+        lose_elemente=lose,
+        umverteilte_lastknoten=sum(umgelegt),
+    )

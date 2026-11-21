@@ -177,8 +177,8 @@ class TestInDerFestigkeitspruefung:
         aufgabe = _aufgabe(np.ones(g.nel, dtype=bool), last_x=5.0)
         # Zwei entgegengesetzte Kräfte ergeben ein Moment. Ihre Summe ist null.
         last = aufgabe.lastfaelle[0].kraft_N.copy()
-        last[3 * g.knotennummer(8, 1, 1) + 2] = 1.0
-        last[3 * g.knotennummer(9, 1, 1) + 2] = -1.0
+        last[3 * g.knotennummer(12, 1, 1) + 2] = 1.0
+        last[3 * g.knotennummer(13, 1, 1) + 2] = -1.0
         aufgabe = replace(aufgabe, lastfaelle=(*aufgabe.lastfaelle, Lastfall(2, last)))
         # Genau an der Schwelle verbleibt dort nur die numerische Reststeifigkeit.
         dichte = np.where(_feld(g, lambda x, y, z: x <= 5), 1.0, 0.6)
@@ -203,7 +203,7 @@ class TestInDerFestigkeitspruefung:
         aufgabe = _aufgabe(np.ones(g.nel, dtype=bool), last_x=5.0)
         einleitung = aufgabe.lastfaelle[0].kraft_N
         last = einleitung.copy()
-        last[3 * g.knotennummer(8, 1, 1)] = 1.0
+        last[3 * g.knotennummer(12, 1, 1)] = 1.0
         statisch = Lastfall(1, last, einleitung_N=einleitung)
         dichte = _feld(g, lambda x, y, z: x <= 5).astype(float)
         with pytest.raises(RuntimeError, match="1 von 5 Lastknoten"):

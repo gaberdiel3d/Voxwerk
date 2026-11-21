@@ -31,8 +31,11 @@ labil **und** ohne angreifende Last sind: Sie bleiben nach der Rechnung ohnehin 
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from voxwerk.core.problem import Aufgabe
 
@@ -196,6 +199,116 @@ def kraefte_auf_losem_material(
 
 class LastknotenOhneMaterial(RuntimeError):
     """Eine eingeprägte Knotenlast greift außerhalb des binarisierten Materials an."""
+
+
+UMVERTEILUNG_REICHWEITE = 3.0
+"""Größter Abstand (in Elementkanten) eines tragenden Knotens zum Lastknoten bei der Umlegung."""
+
+_UMVERTEILUNG_TOLERANZ = 1e-9
+"""Relative Restabweichung von Kraft und Moment, bis zu der eine Umlegung als erhalten gilt."""
+
+
+def _schiefsymmetrisch(ort: np.ndarray) -> np.ndarray:
+    """Matrizen S (n, 3, 3) mit `S @ g = ort x g`."""
+    x, y, z = ort[:, 0], ort[:, 1], ort[:, 2]
+    null = np.zeros_like(x)
+    return np.stack(
+        [
+            np.stack([null, -z, y], axis=1),
+            np.stack([z, null, -x], axis=1),
+            np.stack([-y, x, null], axis=1),
+        ],
+        axis=1,
+    )
+
+
+def verteile_unangebundene_lasten(
+    aufgabe: Aufgabe, materiell: np.ndarray, tragend: np.ndarray
+) -> tuple[Aufgabe, tuple[int, ...]]:
+    """Legt Knotenlasten ohne Materialanbindung auf tragende Knoten in der Nähe um.
+
+    Je Lastfall werden die Kräfte der Knoten, an denen kein Material hängt, durch Kräfte auf
+    tragende Materialknoten innerhalb von `UMVERTEILUNG_REICHWEITE` Elementkanten ersetzt.
+    **Gesamtkraft und Gesamtmoment bleiben exakt erhalten** (sechs Gleichungen); unter den
+    Lösungen gilt die mit kleinster gewichteter Quadratsumme, Gewicht `1 + (d/h)^2` mit dem
+    Abstand d zum nächsten ursprünglichen Lastknoten.
+
+    Lose Teile sind kein Ziel, und Last an ihnen bleibt Sache von `fehler_der_lastanbindung`.
+
+    Returns:
+        Die Aufgabe (dieselbe, wenn nichts umzulegen war) und je Lastfall die Zahl der
+        umgelegten Lastknoten.
+
+    Raises:
+        LastknotenOhneMaterial: wenn kein tragender Knoten in Reichweite ist oder sich Kraft und
+            Moment dort nicht darstellen lassen (zum Beispiel Knoten auf einer Geraden).
+    """
+    gitter = aufgabe.gitter
+    an_material = gitter.materielle_knoten(materiell)
+    an_tragendem = gitter.materielle_knoten(tragend)
+    koordinaten = gitter.knotenkoordinaten()
+    neue_lastfaelle = []
+    anzahlen = []
+    geaendert = False
+    for lastfall in aufgabe.lastfaelle:
+        quelle = lastfall.last_an_auswahlen.reshape(-1, 3)
+        belastet = np.any(quelle != 0.0, axis=1)
+        fehlend = np.flatnonzero(belastet & ~an_material)
+        anzahlen.append(int(fehlend.size))
+        if fehlend.size == 0:
+            neue_lastfaelle.append(lastfall)
+            continue
+        kraft = quelle[fehlend]
+        mitte = koordinaten[fehlend].mean(axis=0)
+        ziel = np.concatenate(
+            [kraft.sum(axis=0), np.cross(koordinaten[fehlend] - mitte, kraft).sum(axis=0)]
+        )
+        abstand, _ = cKDTree(koordinaten[fehlend]).query(
+            koordinaten, distance_upper_bound=UMVERTEILUNG_REICHWEITE * gitter.h_mm
+        )
+        kandidaten = np.flatnonzero(an_tragendem & np.isfinite(abstand))
+        fehler = LastknotenOhneMaterial(
+            f"Im Lastfall {lastfall.nummer} haben {fehlend.size} von {np.count_nonzero(belastet)} "
+            "Lastknoten keinen Kontakt zu einem Materialelement"
+        )
+        if kandidaten.size == 0:
+            raise LastknotenOhneMaterial(
+                f"{fehler} und es liegt kein tragendes Material in Reichweite "
+                f"({UMVERTEILUNG_REICHWEITE:g} Elementkanten). Bitte die Lastauswahl und die "
+                "geschützte Zone an der Lasteinleitung prüfen."
+            )
+        # Spalten: g_j (3 Komponenten) je Kandidat; Zeilen: Kraft (3) und Moment um `mitte` (3).
+        matrix = np.zeros((6, 3 * kandidaten.size))
+        matrix[:3] = np.tile(np.eye(3), kandidaten.size)
+        schief = _schiefsymmetrisch(koordinaten[kandidaten] - mitte)
+        matrix[3:] = np.concatenate(list(schief), axis=1)
+        gewicht = 1.0 + (abstand[kandidaten] / gitter.h_mm) ** 2
+        skala = np.repeat(1.0 / np.sqrt(gewicht), 3)
+        y = np.linalg.lstsq(matrix * skala, ziel, rcond=None)[0]
+        verteilt = (skala * y).reshape(-1, 3)
+        rest = matrix @ verteilt.ravel() - ziel
+        if np.linalg.norm(rest) > _UMVERTEILUNG_TOLERANZ * max(np.linalg.norm(ziel), 1e-300):
+            raise LastknotenOhneMaterial(
+                f"{fehler}. Kraft und Moment lassen sich auf dem tragenden Material in Reichweite "
+                "nicht erhalten (Moment ohne Hebelarm). Bitte die Lastauswahl prüfen."
+            )
+        delta = np.zeros_like(quelle)
+        delta[fehlend] = -kraft
+        delta[kandidaten] += verteilt
+        delta = delta.ravel()
+        neue_lastfaelle.append(
+            replace(
+                lastfall,
+                kraft_N=lastfall.kraft_N + delta,
+                einleitung_N=None
+                if lastfall.einleitung_N is None
+                else lastfall.einleitung_N + delta,
+            )
+        )
+        geaendert = True
+    if not geaendert:
+        return aufgabe, tuple(anzahlen)
+    return replace(aufgabe, lastfaelle=tuple(neue_lastfaelle)), tuple(anzahlen)
 
 
 def fehler_der_lastanbindung(

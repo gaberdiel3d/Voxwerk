@@ -96,7 +96,7 @@ class TestVoxelkante:
 class TestAnalysiere:
     def test_fehlende_lastanbindung_nennt_reduktion_und_ursache(self, datei: Path):
         konfiguration = replace(lies_konfiguration(datei), geschuetzt=())
-        with pytest.raises(ValueError, match="30 %.*Lastfall 1.*Lastknoten.*Materialelement"):
+        with pytest.raises(ValueError, match="60 %.*Lastfall 1.*Lastknoten.*Materialelement"):
             analysiere(
                 konfiguration,
                 sicherheit=1.0,
