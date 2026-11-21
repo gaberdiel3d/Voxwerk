@@ -154,6 +154,7 @@ class TestLogoImBericht:
         def dunkel(html: str) -> int:
             t = QTextBrowser()
             t.resize(700, 300)
+            t.setStyleSheet("QTextBrowser { background: white; }")  # unabhängig vom Anwendungsstil
             t.setHtml(html)
             t.show()
             app.processEvents()

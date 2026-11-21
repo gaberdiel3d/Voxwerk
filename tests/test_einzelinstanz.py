@@ -255,6 +255,15 @@ class TestImFenster:
 
 
 class TestStart:
+    @pytest.fixture(autouse=True)
+    def _ohne_anwendungsstil(self, monkeypatch) -> None:
+        """`starte` setzt Stil und Palette der **ganzen Anwendung**; das soll nicht in andere Tests
+        durchschlagen (ein Test, der Pixel zählt, sah plötzlich einen dunklen Grund)."""
+        pytest.importorskip("PySide6.QtWidgets")
+        from voxwerk.ui.qt import stil
+
+        monkeypatch.setattr(stil, "wende_an", lambda app: None)
+
     def test_ein_schon_offenes_projekt_oeffnet_kein_zweites_fenster(
         self, tmp_path: Path, monkeypatch
     ) -> None:
