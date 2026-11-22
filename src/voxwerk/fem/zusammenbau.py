@@ -69,6 +69,7 @@ in int64; die Blockgrößen stehen unten.
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -97,7 +98,11 @@ class Nichtnullmuster:
         indices: Spaltenindex je Eintrag, Form (nnz,).
         indptr: Zeilenzeiger, Form (ndof + 1,).
         datamap: Platz im Wertevektor je Elementeintrag, Form (nel·576,),
-            Reihenfolge (Element, lokale Zeile, lokale Spalte).
+            Reihenfolge (Element, lokale Zeile, lokale Spalte). **Entsteht auf Wunsch erst beim
+            ersten Zugriff** (`datamap_sofort=False`, 22.11.2026): Nur der CSR-Zusammenbau braucht
+            sie, der matrixfreie Feinoperator nie, und sie ist der größte Teil des bleibenden
+            Musters (`winkel_test` 0,6 mm: 0,32 von 0,47 GB). `datamap_gebaut` sagt, ob sie schon
+            da ist.
         bcadd: Platz der Diagonale je gesperrtem Freiheitsgrad (Lager und tote Freiheitsgrade),
             oder None ohne beide.
         elemente: Nummern der aktiven Elemente, deren Einträge `datamap` der Reihe nach führt,
@@ -107,10 +112,26 @@ class Nichtnullmuster:
 
     indices: np.ndarray
     indptr: np.ndarray
-    datamap: np.ndarray
+    datamap_quelle: np.ndarray | Callable[[], np.ndarray]
     bcadd: np.ndarray | None
     elemente: np.ndarray | None = None
     tote_dofs: np.ndarray | None = None
+
+    @property
+    def datamap_gebaut(self) -> bool:
+        """Ob `datamap` schon als Feld vorliegt."""
+        return not callable(self.datamap_quelle)
+
+    @property
+    def datamap(self) -> np.ndarray:
+        """Die Platzabbildung; beim ersten Zugriff gebaut und danach gemerkt (geteilt)."""
+        quelle = self.datamap_quelle
+        if callable(quelle):
+            quelle = quelle()
+            # Das Muster ist eingefroren; das gebaute Feld ersetzt die Bauvorschrift (und gibt
+            # deren Verweise frei).
+            object.__setattr__(self, "datamap_quelle", quelle)
+        return quelle
 
 
 def _pruefe_lager(gesperrte_dofs: np.ndarray | None, ndof: int) -> np.ndarray | None:
@@ -261,6 +282,7 @@ def nichtnullmuster(
     aktiv: np.ndarray | None = None,
     block_elemente: int = BLOCK_ELEMENTE,
     block_knoten: int = BLOCK_KNOTEN,
+    datamap_sofort: bool = True,
 ) -> Nichtnullmuster:
     """Baut das Muster nach der Herleitung im Modulkopf.
 
@@ -273,6 +295,9 @@ def nichtnullmuster(
         aktiv: Maske der Elemente im FE-System (Schritt 6 der Herleitung), oder None für alle.
         block_elemente: Elemente je Block beim Aufbau von `datamap`.
         block_knoten: Knoten je Block beim Aufbau von `indices`.
+        datamap_sofort: True (Standard) baut `datamap` gleich, False erst beim ersten Zugriff auf
+            `Nichtnullmuster.datamap`. Das Ergebnis ist dasselbe; die Fehlermeldungen zur Form der
+            Zuordnung (3·Knoten + Richtung, benachbarte Knoten) kommen dann erst dort.
     """
     zuordnung, nnx, nny, nnz = _pruefe_zuordnung(abmessungen, dofzuordnung)
     if block_elemente < 1 or block_knoten < 1:
@@ -324,46 +349,50 @@ def nichtnullmuster(
 
     # Schritt 4: Platz je Elementeintrag (bei einer Maske nur die aktiven Elemente).
     nel = zuordnung.shape[0] if elemente is None else int(elemente.size)
-    datamap = np.empty(nel * 576, dtype=indexdtype)
-    for a in range(0, nel, block_elemente):
-        b = min(a + block_elemente, nel)
-        auswahl = slice(a, b) if elemente is None else elemente[a:b]
-        dofs = np.asarray(zuordnung[auswahl], dtype=np.int64)  # (B, 24)
-        knoten = dofs // 3
-        if (
-            np.any(dofs % 3 != np.tile(richtung, 8))
-            or np.any(knoten[:, 1::3] != knoten[:, 0::3])
-            or np.any(knoten[:, 2::3] != knoten[:, 0::3])
-        ):
-            raise ValueError(
-                "Die Zuordnung der Freiheitsgrade hat nicht die Form 3·Knoten + Richtung "
-                "je Elementknoten."
-            )
-        kx, ky, kz = knoten % nnx, (knoten // nnx) % nny, knoten // (nnx * nny)
-        for koord in (kx, ky, kz):
-            if np.any(koord.max(axis=1) - koord.min(axis=1) > 1):
+
+    def baue_datamap() -> np.ndarray:
+        datamap = np.empty(nel * 576, dtype=indexdtype)
+        for a in range(0, nel, block_elemente):
+            b = min(a + block_elemente, nel)
+            auswahl = slice(a, b) if elemente is None else elemente[a:b]
+            dofs = np.asarray(zuordnung[auswahl], dtype=np.int64)  # (B, 24)
+            knoten = dofs // 3
+            if (
+                np.any(dofs % 3 != np.tile(richtung, 8))
+                or np.any(knoten[:, 1::3] != knoten[:, 0::3])
+                or np.any(knoten[:, 2::3] != knoten[:, 0::3])
+            ):
                 raise ValueError(
-                    "Die Zuordnung der Freiheitsgrade verbindet Knoten, die nicht "
-                    "benachbart sind; sie passt nicht zum Gitter."
+                    "Die Zuordnung der Freiheitsgrade hat nicht die Form 3·Knoten + Richtung "
+                    "je Elementknoten."
                 )
-        code = (
-            (kx[:, None, :] - kx[:, :, None] + 1)
-            + 3 * (ky[:, None, :] - ky[:, :, None] + 1)
-            + 9 * (kz[:, None, :] - kz[:, :, None] + 1)
-        )  # (B, 24, 24): Zeile, Spalte
-        platz = (
-            indptr[dofs][:, :, None]
-            + 3 * rang[knoten[:, :, None], code].astype(np.int64)
-            + (dofs % 3)[:, None, :]
-        )
-        if istlager is not None:
-            assert bcadd is not None
-            platz[istlager[dofs][:, :, None] | istlager[dofs][:, None, :]] = bcadd[0]
-        datamap[a * 576 : b * 576] = platz.ravel()
+            kx, ky, kz = knoten % nnx, (knoten // nnx) % nny, knoten // (nnx * nny)
+            for koord in (kx, ky, kz):
+                if np.any(koord.max(axis=1) - koord.min(axis=1) > 1):
+                    raise ValueError(
+                        "Die Zuordnung der Freiheitsgrade verbindet Knoten, die nicht "
+                        "benachbart sind; sie passt nicht zum Gitter."
+                    )
+            code = (
+                (kx[:, None, :] - kx[:, :, None] + 1)
+                + 3 * (ky[:, None, :] - ky[:, :, None] + 1)
+                + 9 * (kz[:, None, :] - kz[:, :, None] + 1)
+            )  # (B, 24, 24): Zeile, Spalte
+            platz = (
+                indptr[dofs][:, :, None]
+                + 3 * rang[knoten[:, :, None], code].astype(np.int64)
+                + (dofs % 3)[:, None, :]
+            )
+            if istlager is not None:
+                assert bcadd is not None
+                platz[istlager[dofs][:, :, None] | istlager[dofs][:, None, :]] = bcadd[0]
+            datamap[a * 576 : b * 576] = platz.ravel()
+        return datamap
+
     return Nichtnullmuster(
         indices=indices,
         indptr=indptr,
-        datamap=datamap,
+        datamap_quelle=baue_datamap() if datamap_sofort else baue_datamap,
         bcadd=bcadd,
         elemente=elemente,
         tote_dofs=tote,
@@ -385,6 +414,8 @@ class Zusammenbauer:
         gesperrte_dofs: Streng aufsteigende, nicht leere Lagerliste, oder None.
         aktiv: Maske der Elemente im FE-System, oder None für alle (Schritt 6 der Herleitung).
             Leere Elemente tragen nichts bei; tote Freiheitsgrade stehen wie Lager.
+        datamap_sofort: False baut die Platzabbildung `datamap` erst beim ersten Aufruf des
+            Zusammenbauers (siehe `Nichtnullmuster`).
     """
 
     def __init__(
@@ -394,6 +425,7 @@ class Zusammenbauer:
         elementmatrix: np.ndarray,
         gesperrte_dofs: np.ndarray | None,
         aktiv: np.ndarray | None = None,
+        datamap_sofort: bool = True,
     ) -> None:
         ke = np.asarray(elementmatrix, dtype=np.float64)
         if ke.shape != (24, 24):
@@ -403,7 +435,9 @@ class Zusammenbauer:
         nelx, nely, nelz = (int(a) for a in abmessungen)
         self.nel = nelx * nely * nelz
         self.ndof = 3 * (nelx + 1) * (nely + 1) * (nelz + 1)
-        self.muster = nichtnullmuster(abmessungen, dofzuordnung, gesperrte_dofs, aktiv=aktiv)
+        self.muster = nichtnullmuster(
+            abmessungen, dofzuordnung, gesperrte_dofs, aktiv=aktiv, datamap_sofort=datamap_sofort
+        )
         self._ke_flach = ke.ravel()
         self.bcdiagval = None if self.muster.bcadd is None else np.max(ke)
 

@@ -238,6 +238,9 @@ class FEOperator:
             self.elementmatrix,
             self.gesperrte_dofs if self.gesperrte_dofs.size else None,
             aktiv=self.aktiv,
+            # `datamap` braucht nur der CSR-Zusammenbau; der matrixfreie Feinoperator nie
+            # (Speicher, 22.11.2026, `docs/arbeitsstand.md`).
+            datamap_sofort=False,
         )
         self._feder_plaetze = _diagonalplaetze(self._mit_lagern.muster, self._feder_dofs)
         # Der Zusammenbauer ohne Lager entsteht erst, wenn er gebraucht wird.
