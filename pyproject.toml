@@ -16,6 +16,10 @@ dependencies = [
     "scipy>=1.11",
     "pyyaml>=6.0",
     "pymoto==2.0.1",
+    # Wird direkt importiert (analyse/diagramm.py, pymoto_laden.py, ui/qt/farbskala.py) und kam
+    # bis zum 22.11.2026 nur über pymoto mit. 3.9 ist die erste Fassung mit NumPy-2-Unterstützung
+    # (numpy>=2.0 steht oben). Lizenz: matplotlib-Lizenz (PSF-artig), siehe docs/stueckliste.md.
+    "matplotlib>=3.9",
 ]
 
 # Nicht ueber pip installierbar und deshalb nicht hier aufgefuehrt
@@ -94,7 +98,11 @@ vergleich = ["gmsh>=4.15"]
 # conda-ICU 78 fuehrt nur die umbenannten aus (`ucnv_open_78`), und das Wheel
 # bringt keine eigene ICU mit -- alle 20 verlangten Namen fehlen. 6.8.3
 # bringt Qt in sich geschlossen mit und laeuft. Siehe docs/umgebung.md.
-gui = ["PySide6==6.8.3", "pyvistaqt>=0.11", "pyvista>=0.44"]
+# **Nur PySide6_Essentials**, nicht das Sammelpaket PySide6: Der Code benutzt QtCore, QtGui,
+# QtWidgets und QtNetwork, alle in Essentials (gemessen am 22.11.2026 in einer frischen Umgebung:
+# Qt 6.8.3 lädt, QLocalServer läuft, qtpy erkennt PySide6). PySide6_Addons wird nicht gebraucht
+# und nicht ausgeliefert (docs/stueckliste.md).
+gui = ["PySide6_Essentials==6.8.3", "pyvistaqt>=0.11", "pyvista>=0.44"]
 test = ["pytest>=8.0"]
 # Rechenkern des Brueckenterms im Ueberhangfilter (manufacturing/bruecke_kerne.py), optional: ohne
 # Numba laeuft der NumPy-Weg unveraendert. Numba BSD-2-Clause, llvmlite BSD-2-Clause und

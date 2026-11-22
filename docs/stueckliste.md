@@ -40,12 +40,16 @@ gegen `pyproject.toml` und diese Stückliste. Skripte lagen im Arbeitsordner, ni
 
 **Zwei Funde, die eine Entscheidung brauchen.**
 
-1. **`matplotlib` wird direkt importiert** (`analyse/diagramm.py`, das Diagramm der Schnellanalyse und zwei weitere
+1. **[Erledigt 22.11.2026, vom Nutzer freigegeben: `matplotlib>=3.9` steht jetzt in `pyproject.toml`.]**
+   **`matplotlib` wurde direkt importiert** (`analyse/diagramm.py`, das Diagramm der Schnellanalyse und zwei weitere
    Stellen), steht aber **nicht in `pyproject.toml`**: Es kommt nur mit, weil `pymoto` es verlangt. Wer sich auf
    `pymoto` verlässt, deklariert etwas Unausgesprochenes. Lizenz (PSF-artig, siehe Tabelle oben) ist erfasst. Eine
    Deklaration in `pyproject.toml` ist eine Änderung an den Abhängigkeiten und braucht die Rückfrage (Regel aus
    `CLAUDE.md`).
-2. **Qt: ausgeliefert werden muss nur `PySide6_Essentials`.** Der Programmcode importiert ausschließlich
+2. **[Erledigt 22.11.2026, vom Nutzer freigegeben: `PySide6_Essentials==6.8.3` ersetzt `PySide6` in `pyproject.toml` und
+   `environment.yml`; in einer frischen Umgebung gemessen: Qt 6.8.3 lädt, `QLocalServer` läuft, `qtpy` erkennt PySide6,
+   QtCharts, QtWebEngineCore, QtMultimedia und Qt3DCore fehlen dort und werden nicht gebraucht.]**
+   **Qt: ausgeliefert werden muss nur `PySide6_Essentials`.** Der Programmcode importiert ausschließlich
    `QtCore`, `QtGui`, `QtWidgets` und einmal `QtNetwork` (Einzelinstanz, lokaler Socket); alle vier gehören zu
    Essentials. `PySide6_Addons` wird nicht gebraucht. Das spart Platz und vermeidet Module, deren Lizenz **nicht**
    gelesen ist (Qt führt für einzelne Addon-Module andere Bedingungen als für Essentials; **offen, nicht gelesen**,
@@ -91,6 +95,9 @@ ist, **was mit dem Produkt ausgeliefert wird**:
 | embreex | 4.4.0 | BSD-2-Clause (Wrapper); Embree und oneTBB Apache-2.0, **deren Lizenztext fehlt im Wheel** (Berichtigung 01.11.2026) |
 | pyvista | 0.49.0 | MIT |
 | networkx | 3.7 | BSD-3-Clause |
+| docstring-parser (transitiv) | 0.18.0 | MIT (Paketmetadaten 22.11.2026) |
+| six (transitiv) | 1.17.0 | MIT (Paketmetadaten 22.11.2026) |
+| typing-extensions (transitiv) | 4.16.0 | PSF-2.0 (Paketmetadaten 22.11.2026) |
 | pillow | 12.3.0 | MIT-CMU |
 | matplotlib | 3.11.2 | PSF |
 
@@ -104,7 +111,7 @@ zusätzlich die NOTICE-Datei. Kein Quellcode, keine Offenlegung.
 | **cadquery-ocp-novtk** (OCP) | 8.0.1.1.0 | Apache-2.0 (Wrapper); OCCT LGPL-2.1 **mit** OCCT-Ausnahme | **Im Produkt seit 01.11.2026** (Gruppe `export`): einziger STEP-Leser, `validation/occ_step.py`, im selben Prozess. Pflichten: Apache- und LGPL-2.1-Text samt OCCT-Ausnahme beilegen, die OCCT-DLLs (`TK*.dll`) austauschbar lassen, Quellcode-Angebot; Fremd-DLLs aus `cadquery_ocp_novtk.libs` prüfen (**FreeImage: FIPL klären**). Siehe „Offene Lizenzfragen“, Punkt 15 |
 | gmsh | 4.15.2 | GPLv2+ | **Aus dem Produkt entfernt am 01.11.2026.** Nur noch Spikes (Extra `vergleich`, `spikes/gmsh_adapter.py`), wird nicht ausgeliefert; `tests/test_kein_gmsh_im_produkt.py` wacht darüber |
 | **pytetwild** (fTetWild) | 0.4.2 | **MPL-2.0**; mitgeliefert `mpir.dll` (LGPL-3.0+) | **Im Produkt seit 01.11.2026** (Gruppe `export`): Tetraedernetz des Nachweises, `validation/ftetwild.py`, im selben Prozess. Erfüllbar, mit MPL- und LGPL-Pflichten — siehe „fTetWild / pytetwild — Bestandteile und Lizenzen“. Lädt beim Import `pyvista` (MIT), das deshalb auch in `export` steht |
-| PySide6 (+ Essentials, Addons, shiboken6) | 6.8.3 | LGPLv3 | Erfüllbar, aber mit Pflichten |
+| PySide6 (+ Essentials, Addons, shiboken6) | 6.8.3 | LGPLv3 | Erfüllbar, aber mit Pflichten. **Ausgeliefert wird nur `PySide6_Essentials` (+ shiboken6)**, seit 22.11.2026 so in `pyproject.toml` und `environment.yml`; Addons nicht |
 | vtk | 9.7.0 | BSD-3-Clause | **Belegt am 01.11.2026**: Lizenzdatei im PyPI-Wheel 9.7.1 und `Copyright.txt` der conda-Fassung; Drittteile siehe unten |
 
 ---
