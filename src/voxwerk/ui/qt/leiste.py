@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 
 from PySide6 import QtCore, QtGui
 
+from voxwerk.ressourcen import LINKS
 from voxwerk.ui.qt.szene import (
     FARBE_GESCHUETZT,
     FARBE_KRAFT,
@@ -312,6 +313,30 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "hilfe",
                 "_zeige_hilfe",
             ),
+            Befehl(
+                "programm.discord",
+                "Discord",
+                "Öffnet den Discord-Server von Voxwerk im Browser: Fragen stellen, Ergebnisse "
+                "zeigen, Fehler melden.",
+                "discord",
+                "_oeffne_discord",
+                farbe="#5865f2",
+            ),
+            *(
+                [
+                    Befehl(
+                        "programm.spenden",
+                        "Spenden",
+                        "Öffnet die Spendenseite im Browser. Voxwerk ist kostenlos und "
+                        "Open Source; eine Spende hilft der Weiterentwicklung.",
+                        "spenden",
+                        "_oeffne_spenden",
+                        farbe="#d6336c",
+                    )
+                ]
+                if "spenden" in LINKS
+                else []
+            ),
         ),
     ),
 )
@@ -518,6 +543,27 @@ def _hilfe(m: QtGui.QPainter, k: float) -> None:
     m.drawText(QtCore.QRectF(0, 0, k, k), QtCore.Qt.AlignmentFlag.AlignCenter, "?")
 
 
+def _discord(m: QtGui.QPainter, k: float) -> None:
+    """Eine Sprechblase mit zwei Punkten."""
+    blase = QtGui.QPainterPath()
+    blase.addRoundedRect(QtCore.QRectF(0.14 * k, 0.20 * k, 0.72 * k, 0.50 * k), 0.14 * k, 0.14 * k)
+    blase.moveTo(0.34 * k, 0.70 * k)
+    blase.lineTo(0.28 * k, 0.86 * k)
+    blase.lineTo(0.48 * k, 0.70 * k)
+    m.drawPath(blase)
+    for x in (0.36, 0.64):
+        m.drawEllipse(QtCore.QRectF((x - 0.04) * k, 0.40 * k, 0.08 * k, 0.08 * k))
+
+
+def _spenden(m: QtGui.QPainter, k: float) -> None:
+    """Ein Herz."""
+    herz = QtGui.QPainterPath()
+    herz.moveTo(0.5 * k, 0.82 * k)
+    herz.cubicTo(0.06 * k, 0.52 * k, 0.16 * k, 0.16 * k, 0.5 * k, 0.34 * k)
+    herz.cubicTo(0.84 * k, 0.16 * k, 0.94 * k, 0.52 * k, 0.5 * k, 0.82 * k)
+    m.drawPath(herz)
+
+
 SYMBOLE: dict[str, object] = {
     "neu": _neu,
     "oeffnen": _oeffnen,
@@ -539,6 +585,8 @@ SYMBOLE: dict[str, object] = {
     "export": _export,
     "einstellungen": _einstellungen,
     "hilfe": _hilfe,
+    "discord": _discord,
+    "spenden": _spenden,
 }
 """Die Zeichenvorschriften, jeweils in einem Quadrat der Kantenlänge `k`."""
 

@@ -21,6 +21,17 @@ from pathlib import Path
 NAME = "Voxwerk"
 """Der Name, wie ihn ein Nutzer sieht (Fenstertitel, Dateityp, Berichte)."""
 
+LINKS: dict[str, str] = {
+    "discord": "https://discord.gg/9cjPA6vcUB",
+}
+"""Die Adressen, die das Programm im Browser öffnet (Knöpfe der Leiste), an **einer** Stelle.
+
+`discord` ist ein dauerhafter Einladungslink (Nutzer, 22.11.2026). Ein Eintrag `spenden` (PayPal.me
+oder Ko-fi, vom Konto des Kleinunternehmens) schaltet den Spendenknopf ein. Solange er fehlt,
+gibt es keinen Knopf, denn ein Knopf ohne Ziel wäre ein stiller Platzhalter.
+Nur `https://`-Adressen.
+"""
+
 ORDNER = Path(__file__).resolve().parent
 """Der Ordner der Bilder; die Tests setzen ihn um."""
 

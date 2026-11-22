@@ -77,7 +77,7 @@ from voxwerk.report import (
     SPANNUNGSBILD_NPZ,
 )
 from voxwerk.report.bericht import als_html
-from voxwerk.ressourcen import NAME, logo_png
+from voxwerk.ressourcen import LINKS, NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
 from voxwerk.strength.netzspannung import lies_netzspannung
 from voxwerk.ui import einheiten as eh
@@ -4770,6 +4770,24 @@ class Hauptfenster(QtWidgets.QMainWindow):
         fenster.destroyed.connect(lambda *_: self._seiten.discard(fenster))
         self._seiten.add(fenster)
         fenster.show()
+
+    def _oeffne_adresse(self, name: str) -> None:
+        """Öffnet eine Adresse aus `ressourcen.LINKS` im Browser des Nutzers.
+
+        Nur `https://`-Adressen, und nur die der Tabelle: Das Programm öffnet nichts, was aus einer
+        Eingabe oder Datei kommt.
+        """
+        adresse = LINKS.get(name, "")
+        if not adresse.startswith("https://"):
+            self.statusBar().showMessage(f"Für '{name}' ist keine Adresse hinterlegt.", 6000)
+            return
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl(adresse))
+
+    def _oeffne_discord(self) -> None:
+        self._oeffne_adresse("discord")
+
+    def _oeffne_spenden(self) -> None:
+        self._oeffne_adresse("spenden")
 
     def _zeige_hilfe(self) -> None:
         """Was das Fenster tut -- in dem Fenster selbst.
