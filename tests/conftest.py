@@ -31,15 +31,15 @@ def eigener_profilordner(tmp_path_factory, monkeypatch):
 
     **Der Anlass ist kein Gedankenspiel.** Beim Bau der Profilquellen
     am 24.10.2026 hat ein Test der Materialmaske `pla_eigen.yaml` in
-    `%APPDATA%/strukturoptimierer/materials` geschrieben -- in den
+    `%APPDATA%/voxwerk/materials` geschrieben -- in den
     echten Ordner des Nutzers, nicht in `tmp_path`. Aufgefallen ist es
     nur, weil der Test danach aus einem anderen Grund fehlschlug.
 
-    `eigene_profile()` liest `STRUKTUROPTIMIERER_PROFILE`; die Variable
+    `eigene_profile()` liest `VOXWERK_PROFILE`; die Variable
     zeigt hier auf einen Ordner je Testlauf. Automatisch fuer **jeden**
     Test, denn die Stellen, die schreiben, sind nicht alle bekannt.
     """
-    monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path_factory.mktemp("eigene_profile")))
+    monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path_factory.mktemp("eigene_profile")))
 
 
 @pytest.fixture(autouse=True)
@@ -65,3 +65,15 @@ def eigene_einstellungen(tmp_path_factory, monkeypatch):
     """
     ordner = tmp_path_factory.mktemp("einstellungen")
     monkeypatch.setenv("VOXWERK_EINSTELLUNGEN", str(ordner / "einstellungen.ini"))
+
+
+@pytest.fixture(autouse=True)
+def eigene_datenordner(tmp_path_factory, monkeypatch):
+    """`%APPDATA%` und `%LOCALAPPDATA%` zeigen in jedem Test auf einen eigenen Ordner.
+
+    Kein Test liest oder schreibt die echten Datenordner des Nutzers (Läufe, Bibliothek,
+    Fehlerprotokolle). Keiner löst die einmalige Übernahme des alten Ordners `strukturoptimierer`
+    aus (`voxwerk/ordner.py`); die soll nur der echte Start machen.
+    """
+    monkeypatch.setenv("APPDATA", str(tmp_path_factory.mktemp("appdata")))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path_factory.mktemp("localappdata")))

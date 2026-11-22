@@ -51,9 +51,9 @@ class TestLiesGlaettungsschritte:
 class TestImLauf:
     @pytest.fixture(autouse=True)
     def eigene_ordner(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
-        monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / "arbeit"))
+        monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "bibliothek" / "materials"))
+        monkeypatch.setenv("VOXWERK_ARBEIT", str(tmp_path / "arbeit"))
 
     def _projekt(self, tmp_path: Path, experte: str) -> Path:
         trimesh = pytest.importorskip("trimesh")
@@ -136,9 +136,9 @@ def fenster(anwendung, tmp_path: Path, monkeypatch):
 
     from voxwerk.ui.qt.fenster import Hauptfenster
 
-    monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
-    monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
-    monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / "arbeit"))
+    monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+    monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "bibliothek" / "materials"))
+    monkeypatch.setenv("VOXWERK_ARBEIT", str(tmp_path / "arbeit"))
     f = Hauptfenster()
     f._einstellungen = QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat)
     yield f
@@ -161,7 +161,7 @@ class TestImFenster:
         self, fenster, tmp_path: Path, monkeypatch
     ) -> None:
         _dialoge(monkeypatch)
-        monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+        monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(tmp_path / "bibliothek"))
         fenster.oeffne(self._projekt(tmp_path, "experte:\n  glaettungsschritte: 7"))
         assert fenster._glaettung.value() == 7
 

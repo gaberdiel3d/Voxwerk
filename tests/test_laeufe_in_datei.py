@@ -31,9 +31,9 @@ from voxwerk.config import projektdatei as pd  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def eigene_ordner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
-    monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
-    monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / "arbeit"))
+    monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+    monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "bibliothek" / "materials"))
+    monkeypatch.setenv("VOXWERK_ARBEIT", str(tmp_path / "arbeit"))
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def _anderer_rechner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str = "rechner2"
 ) -> None:
     """Der Arbeitsordner eines anderen Rechners: leer, nichts aus dem ersten bekannt."""
-    monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / name))
+    monkeypatch.setenv("VOXWERK_ARBEIT", str(tmp_path / name))
 
 
 class TestInDieDateiUebernehmen:

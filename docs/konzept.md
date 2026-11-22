@@ -143,7 +143,7 @@ CalculiX (Eingabedatei schreiben, Ergebnisdatei lesen), fTetWild (Tetraedernetz 
 ### Projektstruktur
 
 ```text
-strukturoptimierer/
+voxwerk/
   pyproject.toml        Paketbeschreibung und Abhängigkeiten
   src/voxwerk/
     config/  core/  geometry_in/  material/  fem/
@@ -505,7 +505,7 @@ Dieses Dokument ist als Auftrag an einen KI-Code-Assistenten in VS Code gedacht.
 **Einrichtung (einmalig):**
 
 1. Miniforge (conda-forge) installieren, VS Code mit der Python-Erweiterung und dem Assistenten deiner Wahl.
-2. Ordner `strukturoptimierer` anlegen, darin `git init`.
+2. Ordner `voxwerk` anlegen, darin `git init`.
 3. Umgebung mit fester Python-Version, in der Miniforge Prompt: `conda create -n so -c conda-forge python=3.11`, dann `conda activate so` (3.11 ist ein Vorschlag \[A\]; ob alle Pakete dazu passen, prüft M0). Pakete aus conda-forge: `numpy scipy scikit-image trimesh shapely pytest calculix gmsh pythonocc-core`; per pip: `pymoto`, optional `pypardiso` (braucht die MKL-Bibliothek, unter Windows ungeprüft). *(Historisch: `gmsh` und `pythonocc-core` gehören seit dem 01.11.2026 nicht mehr dazu; STEP liest `cadquery-ocp-novtk` aus PyPI. Der verbindliche Aufbau steht in environment.yml.)*
 4. Den Block aus dem Abschnitt „Projektanweisungen“ als Datei im Projektstamm anlegen. VS Code erkennt `.github/copilot-instructions.md` automatisch und unterstützt auch `AGENTS.md` (experimentell) und `CLAUDE.md` (für Claude Code und andere Claude-Werkzeuge) \[L\]. Eine Datei genügt; der Inhalt ist derselbe.
 5. Dieses Konzept als `docs/konzept.md` ablegen (Export des Dokuments als Markdown), damit der Assistent es lesen kann.
@@ -524,7 +524,7 @@ Dieses Dokument ist als Auftrag an einen KI-Code-Assistenten in VS Code gedacht.
 Diesen Block unverändert in die Anweisungsdatei kopieren (siehe oben):
 
 ```markdown
-# Strukturoptimierer: Projektanweisungen
+# Voxwerk: Projektanweisungen
 
 ## Ziel
 3D-Topologieoptimierung (SIMP) für FDM-Bauteile mit anisotropem Material. Python-Programm,

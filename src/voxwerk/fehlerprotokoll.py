@@ -20,8 +20,10 @@ from types import TracebackType
 def standard_ordner() -> Path:
     """Der Ordner für die Protokolle: `%LOCALAPPDATA%\\voxwerk\\fehler`."""
     basis = os.environ.get("LOCALAPPDATA")
+    from voxwerk.ordner import programmordner
+
     wurzel = Path(basis) if basis else Path.home() / ".voxwerk"
-    return wurzel / "strukturoptimierer" / "fehler"
+    return programmordner(wurzel) / "fehler"
 
 
 def schreibe_fehlerprotokoll(

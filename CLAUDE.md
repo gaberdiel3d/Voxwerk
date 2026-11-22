@@ -1,4 +1,4 @@
-# Strukturoptimierer: Projektanweisungen
+# Voxwerk: Projektanweisungen
 
 ## Ziel
 3D-Topologieoptimierung (SIMP) für FDM-Bauteile mit anisotropem Material. Python-Programm,

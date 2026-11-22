@@ -39,9 +39,9 @@ from voxwerk.config.material import lies_profil, schreibe_profil  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def eigene_ordner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
-    monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
-    monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / "arbeit"))
+    monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+    monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "bibliothek" / "materials"))
+    monkeypatch.setenv("VOXWERK_ARBEIT", str(tmp_path / "arbeit"))
 
 
 @pytest.fixture(scope="module")

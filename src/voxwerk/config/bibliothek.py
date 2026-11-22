@@ -16,7 +16,7 @@ behoben.
   Nachweis); **nicht** Lage, Lager, Kräfte (die gehören zum Bauteil).
 
 Ordner: `%APPDATA%\\voxwerk\\maschinen` und `...\\optimierung` (sonst `~/.config`);
-`STRUKTUROPTIMIERER_BIBLIOTHEK` setzt die Wurzel woandershin. Geschrieben wird atomar
+`VOXWERK_BIBLIOTHEK` setzt die Wurzel woandershin. Geschrieben wird atomar
 (Hilfsdatei, dann umbenannt), damit ein Absturz keinen halben Eintrag hinterlässt.
 """
 
@@ -55,7 +55,7 @@ _BEZEICHNUNG = {
     ART_OPTIMIERUNG: "Die Optimierung",
 }
 
-BIBLIOTHEK_UMGEBUNG = "STRUKTUROPTIMIERER_BIBLIOTHEK"
+BIBLIOTHEK_UMGEBUNG = "VOXWERK_BIBLIOTHEK"
 MAX_NAME = 100
 _VERBOTEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVIERT = {
@@ -84,8 +84,10 @@ def bibliotheksordner(art: str) -> Path:
     if gesetzt:
         wurzel = Path(gesetzt)
     else:
+        from voxwerk.ordner import programmordner
+
         basis = os.environ.get("APPDATA")
-        wurzel = (Path(basis) if basis else Path.home() / ".config") / "strukturoptimierer"
+        wurzel = programmordner(Path(basis) if basis else Path.home() / ".config")
     return wurzel / _UNTERORDNER[art]
 
 

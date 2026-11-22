@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Voxwerk contributors
-"""Strukturoptimierer: 3D-Topologieoptimierung (SIMP) fuer FDM-Bauteile.
+"""Voxwerk: 3D-Topologieoptimierung (SIMP) fuer FDM-Bauteile.
 
 Verbindliche Quelle ist docs/konzept.md.
 """

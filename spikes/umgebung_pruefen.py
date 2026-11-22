@@ -315,7 +315,7 @@ def pruefe_pfad_mit_leerzeichen() -> list[Befund]:
 
 def main() -> int:
     """Fuehrt alle Pruefungen aus und gibt 0 zurueck, wenn nichts Noetiges fehlt."""
-    print("Strukturoptimierer - Umgebungspruefung")
+    print("Voxwerk - Umgebungspruefung")
     print("=" * 82)
     print(f"Python      : {sys.version.split()[0]} ({platform.machine()})")
     print(f"Ausfuehrbar : {sys.executable}")

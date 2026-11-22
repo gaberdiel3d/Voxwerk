@@ -30,7 +30,6 @@ UNUEBERSETZT: frozenset[str] = frozenset(
         ", ",
         "<b>",
         ".2f",
-        "Strukturoptimierer",
         "Voxwerk",
     }
 )

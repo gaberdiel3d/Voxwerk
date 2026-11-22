@@ -63,7 +63,7 @@ ENDUNG = ".sopt"
 MAX_ENTPACKT_BYTES = 4 * 1024**3
 """Obergrenze der entpackten Größe; eine STEP-Datei mit mehreren hundert MB passt hinein."""
 
-ARBEIT_UMGEBUNG = "STRUKTUROPTIMIERER_ARBEIT"
+ARBEIT_UMGEBUNG = "VOXWERK_ARBEIT"
 ARBEIT_MARKE = ".sopt-arbeit"
 LAEUFE_IM_ARCHIV = "ergebnisse/"
 """Ordner der Läufe in der Projektdatei."""
@@ -151,8 +151,10 @@ def _arbeitswurzel() -> Path:
     if gesetzt:
         return Path(gesetzt)
     basis = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    from voxwerk.ordner import programmordner
+
     wurzel = Path(basis) if basis else Path.home() / ".cache"
-    return wurzel / "strukturoptimierer" / "arbeit"
+    return programmordner(wurzel) / "arbeit"
 
 
 def _arbeitsordner(projekt: Path) -> Path:

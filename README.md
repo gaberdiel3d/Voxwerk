@@ -1,4 +1,4 @@
-# Strukturoptimierer
+# Voxwerk
 
 3D-Topologieoptimierung (SIMP) für FDM-Bauteile mit anisotropem Material.
 Eigenstaendiges Python-Programm, kein CAD-Plugin.
@@ -170,8 +170,8 @@ Definition (Lager, Kraft, Offset) auf alle gesammelten Stellen legt.
 gespeicherten Werten.
 
 **Die Werkstoffprofile bringt das Programm mit.** Eigene gehören nach
-`%APPDATA%\strukturoptimierer\materials` (unter Linux und macOS
-`~/.config/strukturoptimierer/materials`); ein `materials/` neben der
+`%APPDATA%oxwerk\materials` (unter Linux und macOS
+`~/.config/voxwerk/materials`); ein `materials/` neben der
 Konfigurationsdatei gilt nur für dieses Projekt. Bei gleichem Namen
 gewinnt der nähere Ordner, und der Bericht nennt, woher das Profil kam.
 

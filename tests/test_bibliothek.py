@@ -37,7 +37,7 @@ from voxwerk.core import DruckerVorgaben
 @pytest.fixture(autouse=True)
 def eigener_ordner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     wurzel = tmp_path / "bibliothek"
-    monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(wurzel))
+    monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(wurzel))
     return wurzel
 
 

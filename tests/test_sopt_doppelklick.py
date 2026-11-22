@@ -118,7 +118,7 @@ def wurzel():
         pytest.skip("Die Registry gibt es nur unter Windows.")
     import winreg
 
-    pfad = rf"Software\StrukturoptimiererTest\{uuid.uuid4().hex}"
+    pfad = rf"Software\VoxwerkTest\{uuid.uuid4().hex}"
     yield pfad
 
     # alles unter dem Testzweig entfernen (tief zuerst)
@@ -135,7 +135,7 @@ def wurzel():
 
     loesche(pfad)
     try:
-        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\StrukturoptimiererTest")
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\VoxwerkTest")
     except OSError:
         pass  # andere Testläufe oder Reste: nicht unsere Sache
 

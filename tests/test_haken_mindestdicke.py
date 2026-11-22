@@ -294,7 +294,7 @@ class TestProfil:
 class TestBibliothek:
     @pytest.fixture(autouse=True)
     def eigener_ordner(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+        monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(tmp_path / "bibliothek"))
 
     def test_rundreise_aus_ohne_wert(self) -> None:
         m = _drucker(0.0, mindestdicke_aktiv=False)

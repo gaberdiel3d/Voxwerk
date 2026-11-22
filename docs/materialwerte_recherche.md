@@ -252,7 +252,7 @@ dass Xc = Xt für dieses Material nicht offensichtlich zu hoch liegt; er begrün
   CF-FFF: keine Tabelle gelesen (nur Abstract: bis +130 % Druckfestigkeit bei Druckpfad parallel zur Last).
 - **Nicht gelesen (Zugang gesperrt):** Athale 2022, Gupta (PC-CF), Utzeri 2021, Arcan-Studie PA12/CF15, Tóth 2025.
 
-### 5.5 Schlussfolgerung für den Strukturoptimierer
+### 5.5 Schlussfolgerung für Voxwerk
 
 - Kein belegtes Verfahren, aus einem Datenblatt die sechs fehlenden Werte (nu12, nu13, G13, Xc, Zc, S) bei
   Fasertypen zu gewinnen. Mikromechanik braucht Phasendaten und Faserorientierung (Druckpfad) und liegt bei

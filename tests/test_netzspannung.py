@@ -207,9 +207,9 @@ class TestImLauf:
 
     @pytest.fixture(autouse=True)
     def eigene_ordner(self, tmp_path, monkeypatch) -> None:
-        monkeypatch.setenv("STRUKTUROPTIMIERER_BIBLIOTHEK", str(tmp_path / "bibliothek"))
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "bibliothek" / "materials"))
-        monkeypatch.setenv("STRUKTUROPTIMIERER_ARBEIT", str(tmp_path / "arbeit"))
+        monkeypatch.setenv("VOXWERK_BIBLIOTHEK", str(tmp_path / "bibliothek"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "bibliothek" / "materials"))
+        monkeypatch.setenv("VOXWERK_ARBEIT", str(tmp_path / "arbeit"))
 
     def _projekt(self, tmp_path, original_spannung: bool = True):
         import shutil

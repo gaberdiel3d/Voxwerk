@@ -1,4 +1,4 @@
-# Auftrag: Materialwerte für Faserwerkstoffe (CF/GF) im Strukturoptimierer
+# Auftrag: Materialwerte für Faserwerkstoffe (CF/GF) in Voxwerk
 
 Stand 10.11.2026. Dieses Dokument ist die gemeinsame Ausgangslage für eine Zweitmeinung. Es enthält
 Fakten, Zahlen und Optionen. Eine Empfehlung steht bewusst nicht darin.

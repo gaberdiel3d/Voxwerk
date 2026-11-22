@@ -57,20 +57,20 @@ class TestDieMitgeliefertenProfile:
 
 class TestDieRangfolge:
     def test_ohne_konfiguration_bleiben_zwei_quellen(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "eigene"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "eigene"))
         quellen = profilquellen(None)
         assert quellen[-1] == mitgelieferte_profile()
         assert mitgelieferte_profile() in quellen
 
     def test_der_projektordner_steht_vorn(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "eigene"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "eigene"))
         (tmp_path / "materials").mkdir()
         (tmp_path / "lauf.yaml").write_text("x", encoding="utf-8")
         quellen = profilquellen(tmp_path / "lauf.yaml")
         assert quellen[0] == tmp_path / "materials"
 
     def test_das_mitgelieferte_steht_hinten(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "eigene"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "eigene"))
         (tmp_path / "materials").mkdir()
         (tmp_path / "lauf.yaml").write_text("x", encoding="utf-8")
         assert profilquellen(tmp_path / "lauf.yaml")[-1] == mitgelieferte_profile()
@@ -78,7 +78,7 @@ class TestDieRangfolge:
     def test_ein_fehlender_ordner_wird_uebergangen(self, tmp_path, monkeypatch):
         """Kein `materials/` neben der Konfiguration ist kein Fehler --
         dann gelten eben die mitgelieferten."""
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "gibtsnicht"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "gibtsnicht"))
         (tmp_path / "lauf.yaml").write_text("x", encoding="utf-8")
         quellen = profilquellen(tmp_path / "lauf.yaml")
         assert all(q.is_dir() for q in quellen)
@@ -87,28 +87,28 @@ class TestDieRangfolge:
     def test_jede_quelle_steht_nur_einmal_drin(self, tmp_path, monkeypatch):
         """Zeigte der eigene Ordner auf den mitgelieferten, erschiene
         jedes Profil doppelt im Menue."""
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(mitgelieferte_profile()))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(mitgelieferte_profile()))
         quellen = profilquellen(None)
         assert len(quellen) == len(set(quellen))
 
 
 class TestDerEigeneOrdner:
     def test_er_laesst_sich_ueber_die_umgebung_setzen(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "meine"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "meine"))
         assert eigene_profile() == tmp_path / "meine"
 
     def test_sonst_liegt_er_im_benutzerverzeichnis(self, monkeypatch):
-        monkeypatch.delenv("STRUKTUROPTIMIERER_PROFILE", raising=False)
+        monkeypatch.delenv("VOXWERK_PROFILE", raising=False)
         ordner = eigene_profile()
         assert ordner.name == "materials"
-        assert "strukturoptimierer" in str(ordner).lower()
+        assert "voxwerk" in str(ordner).lower()
 
 
 class TestEinProfilAusDenQuellen:
     def test_das_mitgelieferte_wird_gefunden(self, tmp_path, monkeypatch):
         from voxwerk.config.material import finde_profil_in_quellen
 
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "eigene"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "eigene"))
         profil, woher = finde_profil_in_quellen("pla_basic", profilquellen(None))
         assert profil.name
         assert woher == mitgelieferte_profile()
@@ -123,7 +123,7 @@ class TestEinProfilAusDenQuellen:
         (eigen / "pla_basic.yaml").write_text(
             vorlage.replace("sicherheitsfaktor: 2.0", "sicherheitsfaktor: 3.0"), encoding="utf-8"
         )
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(eigen))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(eigen))
         profil, woher = finde_profil_in_quellen("pla_basic", profilquellen(None))
         assert woher == eigen
         assert profil.sicherheitsfaktor == pytest.approx(3.0)
@@ -131,7 +131,7 @@ class TestEinProfilAusDenQuellen:
     def test_ein_unbekannter_name_nennt_alle_quellen(self, tmp_path, monkeypatch):
         from voxwerk.config.material import finde_profil_in_quellen
 
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(tmp_path / "eigene"))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(tmp_path / "eigene"))
         with pytest.raises(ValueError) as fehler:
             finde_profil_in_quellen("gibtsnicht", profilquellen(None))
         text = str(fehler.value)
@@ -147,7 +147,7 @@ class TestAlleNamenAusAllenQuellen:
         eigen.mkdir()
         (eigen / "mein_eigenes.yaml").write_text("x", encoding="utf-8")
         (eigen / "pla_basic.yaml").write_text("x", encoding="utf-8")
-        monkeypatch.setenv("STRUKTUROPTIMIERER_PROFILE", str(eigen))
+        monkeypatch.setenv("VOXWERK_PROFILE", str(eigen))
 
         namen = profilnamen_aus_quellen(profilquellen(None))
         assert "mein_eigenes" in namen

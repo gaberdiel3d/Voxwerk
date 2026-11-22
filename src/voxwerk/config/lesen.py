@@ -1423,7 +1423,7 @@ def finde_materialordner(konfiguration: Path) -> Path:
 
 #: Umgebungsvariable, mit der sich der Ordner fuer eigene Profile setzen
 #: laesst -- gebraucht von den Tests und von jedem, der ihn woanders will.
-PROFILE_UMGEBUNG = "STRUKTUROPTIMIERER_PROFILE"
+PROFILE_UMGEBUNG = "VOXWERK_PROFILE"
 
 
 def mitgelieferte_profile() -> Path:
@@ -1443,7 +1443,7 @@ def eigene_profile() -> Path:
 
     Wer ein Filament einmal vermessen hat, will es in **jedem** Projekt
     wiederfinden und nicht in jedes hineinkopieren. Unter Windows liegt
-    der Ordner in `%APPDATA%`, sonst in `~/.config`; `STRUKTUROPTIMIERER_PROFILE`
+    der Ordner in `%APPDATA%`, sonst in `~/.config`; `VOXWERK_PROFILE`
     setzt ihn woandershin.
 
     Der Ordner muss nicht da sein -- `profilquellen` uebergeht ihn dann.
@@ -1454,8 +1454,10 @@ def eigene_profile() -> Path:
     if gesetzt:
         return Path(gesetzt)
     basis = os.environ.get("APPDATA")
+    from voxwerk.ordner import programmordner
+
     wurzel = Path(basis) if basis else Path.home() / ".config"
-    return wurzel / "strukturoptimierer" / "materials"
+    return programmordner(wurzel) / "materials"
 
 
 def profilquellen(konfiguration: Path | str | None = None) -> tuple[Path, ...]:

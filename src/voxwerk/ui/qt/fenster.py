@@ -138,7 +138,7 @@ from voxwerk.validation import netzspeicher
 ALLE = "(alle)"
 """Der erste Eintrag der beiden Filter -- keine Einschraenkung."""
 
-HILFE = """<h2>Strukturoptimierer</h2>
+HILFE = """<h2>Voxwerk</h2>
 <p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.
 Gerechnet wird mit demselben Weg wie bei
 <code>voxwerk rechne</code>.</p>
