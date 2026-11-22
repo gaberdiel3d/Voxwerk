@@ -50,7 +50,7 @@ class TestDieDateien:
 
 
 class TestDieLgplTexte:
-    """Qt, OpenCASCADE, mpir und GEOS stehen unter der LGPL; die Pakete bringen den Text nicht mit."""
+    """Qt, OpenCASCADE, mpir und GEOS (LGPL): Ihre Pakete bringen den Lizenztext nicht mit."""
 
     @pytest.mark.parametrize("name", ["LGPL-3.0.txt", "LGPL-2.1.txt"])
     def test_der_text_liegt_im_projekt(self, name: str) -> None:
