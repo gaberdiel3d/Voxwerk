@@ -15,6 +15,15 @@ Primärquelle nicht gelesen.
 
 ## Abgleich vom 22.11.2026 (Vorbereitung der Veröffentlichung)
 
+**Grundlage geändert am 22.11.2026 (Nutzer): Das Programm ist Open Source und wird nicht verkauft.** Alle Einstufungen
+unten, die „Sperrpunkt für den Verkauf“ oder „verkaufbar“ sagen, stammen aus der früheren Annahme und sind jetzt als
+**„passt zur Projektlizenz?“** zu lesen: Permissive Lizenzen (MIT, BSD, Apache-2.0) passen zu jeder Projektlizenz;
+LGPL und MPL-2.0 passen bei dynamischem Linken und unveränderter Bibliothek (die Pflichten bleiben: Lizenztext, bei MPL
+die Quellen der MPL-Dateien); GPL und AGPL passen nur zu einer entsprechenden Projektlizenz. **Die Projektlizenz ist noch
+nicht gewählt** (Entscheidung des Nutzers); `pyproject.toml` trägt bis dahin weiter `Proprietary`. Die ausgelieferten
+Pakete dieser Stückliste sind mit jeder der drei Wahlmöglichkeiten MIT, Apache-2.0 oder GPL-3.0 verträglich; bei einer
+permissiven Lizenz bleibt Gmsh (GPL-2+) ausgeschlossen, bei GPL-3.0 wäre es zulässig.
+
 **Methode.** Zwei Gegenproben, beide aus den installierten Paketen der Umgebung `so`, nicht aus dem
 Gedächtnis: (1) die Abhängigkeits-Hülle der 18 Wurzelpakete des Produkts (numpy, scipy, pyyaml,
 pymoto, scikit-image, trimesh, shapely, manifold3d, cadquery-ocp-novtk, pytetwild, pyvista, scikit-fem,

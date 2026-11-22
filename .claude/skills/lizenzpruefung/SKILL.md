@@ -1,13 +1,13 @@
 ---
 name: lizenzpruefung
-description: Vor jeder neuen Abhängigkeit oder jedem neuen externen Programm die Lizenz prüfen und in docs/stueckliste.md festhalten, weil das Produkt verkauft werden soll. Verwenden, wenn ein Paket, ein Vernetzer, ein Löser oder eine Bibliothek hinzukommt oder ausgeliefert werden soll.
+description: Vor jeder neuen Abhängigkeit oder jedem neuen externen Programm die Lizenz prüfen und in docs/stueckliste.md festhalten, weil das Programm Open Source ist und seine Abhängigkeiten zur Projektlizenz passen müssen. Verwenden, wenn ein Paket, ein Vernetzer, ein Löser oder eine Bibliothek hinzukommt oder ausgeliefert werden soll.
 ---
 
 # Lizenzprüfung vor einer neuen Abhängigkeit
 
-Das Produkt soll am Ende verkauft werden. Neue Abhängigkeiten gibt es nur nach Rückfrage (Regel aus `CLAUDE.md`).
+Das Programm ist **Open Source und wird nicht verkauft** (Nutzer, 22.11.2026; bis dahin galt die Annahme „wird verkauft“). Gefragt wird deshalb, ob die Lizenz einer Abhängigkeit zur **Projektlizenz** passt (die der Nutzer noch wählt), nicht, ob sie den Verkauf sperrt. Neue Abhängigkeiten gibt es nur nach Rückfrage (Regel aus `CLAUDE.md`).
 Dieser Skill ist die Vorarbeit für diese Rückfrage. **Keine Rechtsberatung:** das Ergebnis ist eine Grundlage für die
-anwaltliche Prüfung vor einem Verkauf.
+anwaltliche Prüfung vor der Veröffentlichung.
 
 ## Ablauf
 
@@ -18,9 +18,9 @@ anwaltliche Prüfung vor einem Verkauf.
    Lizenztexte und Konditionen ändern sich (Beispiel: TetGen 1.4/1.5 gegen 1.6).
 3. **Einstufen:**
    - *Permissiv* (MIT, BSD, Apache-2.0, ISC): unproblematisch, Hinweis- und Lizenztext beilegen.
-   - *Schwaches Copyleft* (LGPL, MPL-2.0): verkaufbar, wenn dynamisch gelinkt oder als eigenes Programm aufgerufen;
+   - *Schwaches Copyleft* (LGPL, MPL-2.0): passt zu jeder Projektlizenz, wenn dynamisch gelinkt oder als eigenes Programm aufgerufen;
      Änderungen an der Bibliothek selbst bleiben offen (MPL: je Datei). Beispiele hier: fTetWild (MPL-2.0), Netgen (LGPL-2.1).
-   - *Starkes Copyleft* (GPL, AGPL): **Sperrpunkt**. Ein Prozess-Aufruf (`subprocess`) löst die technische Kopplung,
+   - *Starkes Copyleft* (GPL, AGPL): **passt nur, wenn die Projektlizenz es zulässt** (GPL-Abhängigkeit: Projekt unter GPL; AGPL: unter AGPL). Bei einer permissiven Projektlizenz ein Sperrpunkt. Ein Prozess-Aufruf (`subprocess`) löst die technische Kopplung,
      nicht die Lizenzfrage. Beispiele: Gmsh (GPL), TetGen 1.6 (AGPL, kommerzielle Lizenz gegen Gebühr), CGAL-Vernetzung
      (GPL, kommerziell bei GeometryFactory).
    - *Proprietär / Sonderlizenz:* Weitergabe gesondert prüfen (Beispiel: Intel MKL / PARDISO unter der ISSL, für PARDISO
@@ -38,7 +38,7 @@ Aufwand). Unbekanntes (Preis, nicht gelesener Lizenztext) ausdrücklich als offe
 
 ## Schon bekannt (Stand 31.10.2026, in `docs/stueckliste.md` nachprüfen)
 
-- Gmsh: GPL, Sperrpunkt für den Verkauf; Alternativen fTetWild (MPL-2.0), Netgen (LGPL-2.1, STL-Import scheiterte,
+- Gmsh: GPL, nur mit einer GPL-kompatiblen Projektlizenz; Alternativen fTetWild (MPL-2.0), Netgen (LGPL-2.1, STL-Import scheiterte,
   STEP geht), eigenes Gitter-Verfahren (kein Fremdcode, nur Spike `spikes/gitter_tetraeder.py`).
 - pythonocc: LGPL.
 - PySide6/Qt: erfüllbar, aber nicht nebenbei (eigener Abschnitt in der Stückliste).

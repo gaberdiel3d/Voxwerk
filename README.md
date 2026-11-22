@@ -99,7 +99,7 @@ Druckrichtung, mit M5 kommen der Ueberhangfilter nach Langelaar samt einem
 eigenen Brückenterm und die Prüfung am fertigen Netz hinzu. Der Filter ist
 gegen den Volltext der Quelle und bitgenau gegen pyMOTO geprueft.
 
-**Kein Gmsh im Produkt.** Gmsh steht unter GPL und sperrt den Verkauf. Seit
+**Kein Gmsh im Produkt.** Gmsh steht unter GPL und passt nicht zu einer permissiven Projektlizenz (das Programm ist Open Source, Lizenz noch zu wählen). Seit
 dem 01.11.2026 vernetzt fTetWild (MPL-2.0) den Nachweis, und STEP liest OCP
 (`cadquery-ocp-novtk`, OpenCASCADE, Apache-2.0 / LGPL-2.1 mit Ausnahme) --
 ohne Rückfall: Fehlt OCP, bricht das STEP-Einlesen mit einer Meldung ab. Ein
