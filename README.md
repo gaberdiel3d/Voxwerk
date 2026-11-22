@@ -405,6 +405,15 @@ python spikes/umgebung_pruefen.py
 python -m pytest
 ```
 
+## Hinweis zur Sicherheit und Haftung
+
+Voxwerk liefert **Rechenergebnisse, keine Freigabe**. Die Festigkeitswerte der Werkstoffprofile sind angesetzt
+(aus Datenblättern oder Materialklassen), nicht an deinem Drucker gemessen; die Auswertung der Spannungen am
+fertigen Netz ist nicht an Versuchen geeicht. Die Berichte sagen das an den betroffenen Stellen ausdrücklich.
+**Verwende die Ergebnisse nicht für sicherheitskritische Bauteile**, ohne sie durch eigene Versuche und
+Fachleute zu prüfen. Wie in der Apache License 2.0 festgelegt, wird das Programm ohne Gewährleistung und ohne
+Haftung bereitgestellt.
+
 ## Lizenz
 
 Voxwerk ist Open Source unter der **Apache License 2.0** (`LICENSE`). Der Name "Voxwerk" und das Logo gehören
@@ -416,3 +425,7 @@ Die Pakete, die das Programm benutzt, stehen unter ihren eigenen Lizenzen (`docs
 OpenCASCADE und mpir stehen unter der LGPL, fTetWild unter MPL-2.0; sie werden unverändert und dynamisch
 gelinkt benutzt. Der Ordner `spikes/` besteht aus Entwicklungswerkzeugen und gehört nicht zum Programm
 (`spikes/README.md`).
+
+## Mitarbeiten
+
+Beiträge sind willkommen; die Regeln stehen in `CONTRIBUTING.md`.

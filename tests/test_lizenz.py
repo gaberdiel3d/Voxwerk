@@ -49,6 +49,18 @@ class TestDieDateien:
         assert "License :: OSI Approved :: Apache Software License" in projekt["classifiers"]
 
 
+class TestDieVeroeffentlichung:
+    def test_contributing_nennt_lizenz_kopfzeile_und_tests(self) -> None:
+        text = (WURZEL / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        assert "Apache License 2.0" in text
+        assert "SPDX-License-Identifier: Apache-2.0" in text
+        assert "python -m pytest" in text
+
+    def test_die_readme_warnt_vor_sicherheitskritischer_nutzung(self) -> None:
+        text = (WURZEL / "README.md").read_text(encoding="utf-8")
+        assert "sicherheitskritische" in text and "ohne Gewährleistung" in text
+
+
 class TestDieLgplTexte:
     """Qt, OpenCASCADE, mpir und GEOS (LGPL): Ihre Pakete bringen den Lizenztext nicht mit."""
 
