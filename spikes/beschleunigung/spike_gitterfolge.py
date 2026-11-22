@@ -19,7 +19,7 @@ from voxwerk.geometry_in.aufbau import baue_aufgabe
 from voxwerk.optimize.schleife import lies_checkpoint
 from voxwerk.projekt import rechne_projekt
 
-grob_k = r"E:\Projekte\strukturoptimierer\examples\test1_kragarm.yaml"
+grob_k = r"E:\Projekte\Voxwerk\examples\test1_kragarm.yaml"
 fein_k = str(opt / "test1_1mm.yaml")
 aus = opt / "lauf_1mm_gitterfolge"
 START = int(sys.argv[1]) if len(sys.argv) > 1 else 100

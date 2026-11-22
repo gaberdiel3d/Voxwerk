@@ -30,7 +30,7 @@ e--Projekte-voxwerk\\8bdde739-ceab-430c-aacb-6bfb1d5e01b3\\scratchpad):
 
 Detached mit Log (so gestartet am 02.11.2026):
 
-    Start-Process -FilePath $py -WorkingDirectory E:\\Projekte\\strukturoptimierer `
+    Start-Process -FilePath $py -WorkingDirectory E:\\Projekte\\Voxwerk `
         -ArgumentList "-u", "spikes\\halten_lauf.py", "--konfiguration", ... `
         -RedirectStandardOutput "$s\\lauf_halten\\lauf.log" `
         -RedirectStandardError "$s\\lauf_halten\\lauf.err" -WindowStyle Hidden -PassThru

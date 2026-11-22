@@ -23,7 +23,7 @@ q, red, h, iters, last = (
     int(sys.argv[4]),
     float(sys.argv[5]),
 )
-k = lies_konfiguration(Path("e:/Projekte/strukturoptimierer/examples/test1_kragarm.yaml"))
+k = lies_konfiguration(Path("e:/Projekte/Voxwerk/examples/test1_kragarm.yaml"))
 kraft = replace(k.kraefte[0], kraft_N=(0.0, 0.0, -last))
 k = replace(k, voxelgroesse_mm=h, ziel=ZielAngabe("prozent", red), kraefte=(kraft,))
 aufgabe = baue_aufgabe(k).aufgabe

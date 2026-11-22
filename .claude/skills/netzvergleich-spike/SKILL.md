@@ -11,7 +11,7 @@ description: Netz- und Löservergleiche (Gmsh, fTetWild, eigenes Gitter, PARDISO
 |---|---|
 | Tests, Ruff, normale Läufe | `C:\Users\<user>\miniforge3\envs\so\python.exe` |
 | Rechnen mit PARDISO (`pypardiso`), Nachweis, Netzvergleiche | `C:\Users\<user>\AppData\Local\Temp\so_pardiso_venv\Scripts\python.exe` |
-| fTetWild (`pytetwild`), `trimesh`, kein `strukturoptimierer` nötig | `C:\Users\<user>\AppData\Local\Temp\so_ftetwild_venv\Scripts\python.exe` |
+| fTetWild (`pytetwild`), `trimesh`, kein `voxwerk` nötig | `C:\Users\<user>\AppData\Local\Temp\so_ftetwild_venv\Scripts\python.exe` |
 | STEP-Haut (OCP), `tests/test_occ_step.py` | Hauptumgebung `so` (seit 01.11.2026 `cadquery-ocp-novtk`; `so_occ_venv` mit pythonocc wird nicht mehr gebraucht) |
 
 Grund: Smart App Control blockiert selbstgebaute und conda-forge-Binaries, nur PyPI-Wheels laufen. Die

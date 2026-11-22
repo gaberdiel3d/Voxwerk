@@ -20,7 +20,7 @@ from voxwerk.config.lesen import lies_konfiguration
 from voxwerk.geometry_in.aufbau import baue_aufgabe
 from voxwerk.optimize.lauf import baue_entwurfskette, baue_funktionale
 
-BEISPIEL = Path(r"E:\Projekte\strukturoptimierer\examples\test1_kragarm.yaml")
+BEISPIEL = Path(r"E:\Projekte\Voxwerk\examples\test1_kragarm.yaml")
 
 
 def aufgabe(voxel_mm: float | None = None, yaml: Path = BEISPIEL):
