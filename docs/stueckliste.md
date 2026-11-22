@@ -1,6 +1,6 @@
 # Software-Stückliste
 
-Stand 01.11.2026. **Keine Rechtsberatung** — eine Grundlage für die
+Stand 01.11.2026, Abgleich 22.11.2026 (siehe unten). **Keine Rechtsberatung** — eine Grundlage für die
 anwaltliche Prüfung vor einem Verkauf, und eine Liste, gegen die sich
 prüfen lässt, ob unbemerkt etwas Neues hineingerät.
 
@@ -10,6 +10,52 @@ den installierten Distributionen, Lizenzdateien der Upstream-Repositories, Intel
 das Ergebnis steht im Abschnitt „Prüfung gegen die Primärquellen (01.11.2026)“ weiter unten und
 **hat Vorrang vor den älteren Tabellen**. Wo dort „nicht geprüft“ steht, wurde die
 Primärquelle nicht gelesen.
+
+---
+
+## Abgleich vom 22.11.2026 (Vorbereitung der Veröffentlichung)
+
+**Methode.** Zwei Gegenproben, beide aus den installierten Paketen der Umgebung `so`, nicht aus dem
+Gedächtnis: (1) die Abhängigkeits-Hülle der 18 Wurzelpakete des Produkts (numpy, scipy, pyyaml,
+pymoto, scikit-image, trimesh, shapely, manifold3d, cadquery-ocp-novtk, pytetwild, pyvista, scikit-fem,
+rtree, embreex, pyamg, PySide6, pyvistaqt, numba) mit Lizenzangabe aus den Paketmetadaten (60
+Distributionen), gegen diese Stückliste; (2) alle `import`-Anweisungen unter `src/voxwerk` (Python-`ast`),
+gegen `pyproject.toml` und diese Stückliste. Skripte lagen im Arbeitsordner, nicht im Repository.
+
+**Ergebnis.**
+
+- **Keine neue Abhängigkeit seit dem 01.11.2026** außer numba und llvmlite (am 17.11.2026 geprüft und
+  eingetragen). Die Arbeit vom 20. bis 22.11. (Messen, Beschriftung, Stil, Ablage, Lastumlegung) benutzt nur
+  schon vorhandene Pakete (PySide6, numpy, scipy, pyvista). Pillow steht nur in Hilfsskripten.
+- **Alle 18 Drittpakete, die der Programmcode importiert, stehen in der Stückliste** (OCP, PySide6,
+  matplotlib, numba, numpy, pyamg, pymoto, pypardiso, pytetwild, pyvista, pyvistaqt, scipy, shapely, skfem,
+  skimage, trimesh, vtkmodules, yaml). `pypardiso` ist ein optionaler Import (`validation/tetraeder_fe.py`) und wird
+  nicht ausgeliefert.
+- **Von 60 Distributionen der Hülle standen 6 nicht ausdrücklich in der Stückliste:** `docstring-parser` (MIT)
+  und `six` (MIT), beide transitiv; `typing-extensions` (PSF-2.0), transitiv; `pyside6-essentials` und
+  `pyside6-addons` (Metadaten: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only), die unter „PySide6 (+ Essentials,
+  Addons, shiboken6)“ schon erfasst sind, nur unter anderem Namen; `pyobjc-framework-cocoa` (nur macOS, in dieser
+  Umgebung nicht installiert, für Windows ohne Belang). Keine davon ist ein Sperrpunkt; die drei permissiven sind
+  in die Pflicht „Lizenztexte beilegen“ aufzunehmen.
+
+**Zwei Funde, die eine Entscheidung brauchen.**
+
+1. **`matplotlib` wird direkt importiert** (`analyse/diagramm.py`, das Diagramm der Schnellanalyse und zwei weitere
+   Stellen), steht aber **nicht in `pyproject.toml`**: Es kommt nur mit, weil `pymoto` es verlangt. Wer sich auf
+   `pymoto` verlässt, deklariert etwas Unausgesprochenes. Lizenz (PSF-artig, siehe Tabelle oben) ist erfasst. Eine
+   Deklaration in `pyproject.toml` ist eine Änderung an den Abhängigkeiten und braucht die Rückfrage (Regel aus
+   `CLAUDE.md`).
+2. **Qt: ausgeliefert werden muss nur `PySide6_Essentials`.** Der Programmcode importiert ausschließlich
+   `QtCore`, `QtGui`, `QtWidgets` und einmal `QtNetwork` (Einzelinstanz, lokaler Socket); alle vier gehören zu
+   Essentials. `PySide6_Addons` wird nicht gebraucht. Das spart Platz und vermeidet Module, deren Lizenz **nicht**
+   gelesen ist (Qt führt für einzelne Addon-Module andere Bedingungen als für Essentials; **offen, nicht gelesen**,
+   die Paketmetadaten nennen für alle drei Pakete denselben Ausdruck). Das passt zur Aufgabe „PySide6_Essentials“ in
+   der Veröffentlichungsliste der Roadmap.
+
+**Weiterhin offen (unverändert gegenüber dem 01.11.2026):** die Pflichten für PySide6 (LGPL-3.0: Austauschbarkeit,
+Lizenztext, dynamisch gelinkt), für die OCCT-DLLs und `mpir.dll`, das Intel-OpenMP-Thema bei PARDISO (nicht
+ausgeliefert), und die Lizenzen der Fremd-DLLs in den Wheels (FreeImage/FIPL in `cadquery_ocp_novtk.libs`). Bis
+zum Verkauf bleibt das eine Grundlage für die anwaltliche Prüfung, keine Rechtsberatung.
 
 ---
 
