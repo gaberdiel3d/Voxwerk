@@ -35,6 +35,9 @@ class TestDieAdressen:
     def test_der_discord_link_ist_der_dauerhafte_einladungslink(self) -> None:
         assert ressourcen.LINKS["discord"] == "https://discord.gg/9cjPA6vcUB"
 
+    def test_der_spendenlink_ist_die_kofi_seite(self) -> None:
+        assert ressourcen.LINKS["spenden"] == "https://ko-fi.com/professorhunter"
+
     @pytest.mark.parametrize("name", sorted(ressourcen.LINKS))
     def test_jede_adresse_ist_https(self, name: str) -> None:
         assert ressourcen.LINKS[name].startswith("https://")
@@ -47,6 +50,23 @@ class TestDieAdressen:
             assert "programm.spenden" not in kennungen
         else:
             assert "programm.spenden" in kennungen
+
+
+class TestDerSpendenknopf:
+    def test_der_knopf_steht_in_der_leiste(self, fenster) -> None:
+        assert "programm.spenden" in fenster._knoepfe
+
+    def test_ein_klick_oeffnet_die_kofi_seite_im_browser(self, fenster, monkeypatch) -> None:
+        from PySide6 import QtGui
+
+        geoeffnet: list[str] = []
+        monkeypatch.setattr(
+            QtGui.QDesktopServices,
+            "openUrl",
+            staticmethod(lambda url: geoeffnet.append(url.toString())),
+        )
+        fenster._knoepfe["programm.spenden"].click()
+        assert geoeffnet == ["https://ko-fi.com/professorhunter"]
 
 
 class TestDerDiscordKnopf:

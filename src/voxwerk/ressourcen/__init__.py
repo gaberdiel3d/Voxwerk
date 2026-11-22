@@ -23,13 +23,13 @@ NAME = "Voxwerk"
 
 LINKS: dict[str, str] = {
     "discord": "https://discord.gg/9cjPA6vcUB",
+    "spenden": "https://ko-fi.com/professorhunter",
 }
 """Die Adressen, die das Programm im Browser öffnet (Knöpfe der Leiste), an **einer** Stelle.
 
-`discord` ist ein dauerhafter Einladungslink (Nutzer, 22.11.2026). Ein Eintrag `spenden` (PayPal.me
-oder Ko-fi, vom Konto des Kleinunternehmens) schaltet den Spendenknopf ein. Solange er fehlt,
-gibt es keinen Knopf, denn ein Knopf ohne Ziel wäre ein stiller Platzhalter.
-Nur `https://`-Adressen.
+`discord` ist ein dauerhafter Einladungslink, `spenden` die Ko-fi-Seite des Nutzers (22.11.2026).
+Ein Eintrag `spenden` schaltet den Spendenknopf ein; fehlt er, gibt es keinen Knopf, denn ein
+Knopf ohne Ziel wäre ein stiller Platzhalter. Nur `https://`-Adressen.
 """
 
 ORDNER = Path(__file__).resolve().parent
