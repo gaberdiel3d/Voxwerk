@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Torsion: `torsion_Nmm` auf einer Zylinderauswahl (Moment um die Achse des Zylinders).
 
 Wie in NX: Das Programm nimmt die Achse aus der gewählten Bohrung oder Welle. Positiv dreht nach

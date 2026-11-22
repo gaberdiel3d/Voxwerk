@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Datenblatt-Modus im Material-Dialog (Datenschicht, ohne Qt).
 
 Normaler Modus: Der Nutzer gibt Dichte, E1, E3, Xt, Zt (und optional die weiteren Datenblattwerte)

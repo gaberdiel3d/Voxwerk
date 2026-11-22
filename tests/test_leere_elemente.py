@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Leere Elemente aus dem FE-System nehmen (Testliste S4, 18.11.2026).
 
 Leere Zonen (Dichte 0, keine Variable) bekamen bisher die Steifigkeit E_min wie jedes graue

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Aus einem angeklickten Dreieck eine Zylinderflaeche bestimmen.
 
 Konzept, "Oberflaeche": Kraefte, Lager, **geschuetzte Bereiche** und

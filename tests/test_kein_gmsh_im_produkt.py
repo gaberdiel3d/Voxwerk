@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Gmsh ist aus dem Produkt entfernt, und OCP ist der einzige STEP-Leser.
 
 **Der Anlass.** Das Programm soll verkauft werden. Gmsh steht unter GPL-2+;

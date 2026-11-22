@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was ein Loeser an Speicher haelt.
 
 Der Planer soll laut Konzept den **Speicher** vor dem Lauf nennen. Dafuer

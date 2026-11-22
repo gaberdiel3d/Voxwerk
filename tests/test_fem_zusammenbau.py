@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum schlanken Zusammenbauer (`fem/zusammenbau.py`).
 
 Der Zusammenbauer ersetzt pyMOTOs `AssembleGeneral(..., reuse_sparsity=True)`

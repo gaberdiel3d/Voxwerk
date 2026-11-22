@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zu `schleifenauslastung` -- der Groesse, die die Schleife sieht (M6).
 
 **Warum es diese Funktion gibt.** `G_k` taugt nicht zum Vergleich zweier

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Überhangfilter rechnete seinen Vorwärtslauf viermal je Iteration.
 
 `Ueberhangfilter.backward` bildet den `Durchlauf` neu, obwohl `forward`

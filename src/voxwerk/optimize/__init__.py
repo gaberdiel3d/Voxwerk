@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Funktionale, Optimierer und die Optimierungsschleife."""
 
 from voxwerk.optimize.funktionale import (

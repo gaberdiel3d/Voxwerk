@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Nachbearbeitung, wie das Konzept sie vorschreibt.
 
 > Schwelle per Bisektion so, dass das Netzvolumen dem Zielvolumen plus

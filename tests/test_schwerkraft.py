@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Schwerkraft (Eigengewicht) als normale Eingabe: Abschnitt `schwerkraft` der Konfiguration.
 
 Voxelmodell (Optimierung): das Gewicht hängt von der Entwurfsdichte ab (`f = einleitung + V rho`,

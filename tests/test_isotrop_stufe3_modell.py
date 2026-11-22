@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Isotroper Modus, Stufe 3a: Entwurf und Moduswechsel ohne Oberfläche.
 
 Die Oberfläche (Stufe 3b) baut darauf auf: `entwurf_aus_modell(..., modus="isotrop")` legt eine

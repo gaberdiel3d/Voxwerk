@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """STEP-Export eines Ergebnisses: Lauf mit STEP-Bauteil, dann Export auf Wunsch.
 
 Der Lauf schreibt `ergebnis_optimiert.stl` und `export_info.json`; der Export

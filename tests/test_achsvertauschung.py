@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Eine Voxelisierung fuer alle achsparallelen Bauteillagen.
 
 Die Voxelisierung kostet Zeit, und zwar je Lage sehr unterschiedlich: trimesh

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Den Planer einmal messen lassen, damit der Schieber eine Zeit zeigen kann.
 
 Konzept, "Oberflaeche": "**Voxelgroesse** als Schieber (kleiner heisst

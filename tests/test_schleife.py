@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests der Optimierungsschleife: Fortsetzung, Abbruch, Protokoll, Checkpoint.
 
 Konzept, M2, Schritt 8: "MMA aus pyMOTO ...; OC-Update mit Bisektion auf V

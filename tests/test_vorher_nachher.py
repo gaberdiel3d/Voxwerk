@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Kennzahlen vorher und nachher.
 
 Konzept, "Oberflaeche": "**Ergebnis:** 3D-Ansicht, Kennzahlen vorher und

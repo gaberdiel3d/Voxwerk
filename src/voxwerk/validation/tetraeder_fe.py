@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Nachweisrechner auf Tetraedern, mit orthotropem Material.
 
 Konzept, M3: "Kragbalken in CalculiX gegen das eigene FE." Seit der

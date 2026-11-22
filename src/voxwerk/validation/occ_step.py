@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """STEP-Einlesen mit OCP, einschließlich der CAD-Flächen.
 
 **OCP ist seit dem 01.11.2026 der einzige STEP-Leser.** Das PyPI-Paket

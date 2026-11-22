@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Matrix-Vektor-Produkt mit Zeilenblöcken auf mehreren Threads.
 
 **Warum Threads und keine Prozesse:** scipy gibt beim Matrix-Vektor-Produkt der

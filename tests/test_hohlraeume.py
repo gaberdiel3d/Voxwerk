@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Geschlossene Hohlräume im Ergebnis werden gefüllt und im Befund richtig benannt (14.11.2026).
 
 Anlass: Beim Beispiel `x achse lastarten` meldete die Netzprüfung "3 lose Teile". Die Untersuchung

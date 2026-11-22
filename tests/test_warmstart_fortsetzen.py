@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Warmstart darf die Fortsetzbarkeit nicht stillschweigend aufgeben.
 
 Mit `73f2fff` kam der Warmstart in die Schleife: Die letzte Loesung

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Projektdatei wie eine 3MF (ZIP mit eingebettetem Bauteil und eingebetteten Einstellungen).
 
 Docs: `docs/archiv/vorschlag_projekt.md`. Was geprüft wird:

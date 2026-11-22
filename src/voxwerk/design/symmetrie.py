@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Symmetrie des Entwurfs zu einer achsparallelen Ebene.
 
 Die Entwurfsvariablen werden vor dem Dichtefilter gemittelt:

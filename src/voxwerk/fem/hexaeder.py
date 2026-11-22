@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Trilineares Hexaeder (H8) mit 2x2x2 Gauss-Punkten.
 
 Konzept, "FE-Diskretisierung": "Regelmaessiges Gitter der Kantenlaenge h,

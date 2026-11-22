@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der schnellere Rückwärtsweg der Brücke vom 14.11.2026.
 
 Drei Änderungen sind bitgleich (Puffer in `_hoch_mehrere`, Rahmen um die Zellen mit

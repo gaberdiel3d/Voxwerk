@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Isotroper Modus, Stufe 2 (15.11.2026): von Mises als Festigkeitskriterium.
 
 Vorschlag: `docs/vorschlag_isotrop.md`. Ein isotroper Werkstoff hat **einen** Kennwert, die

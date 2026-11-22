@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Dialog der Schnellanalyse: Sicherheitsfaktor wählen, rechnen, Diagramm ansehen.
 
 Entscheidung des Nutzers vom 19.11.2026: **ein Knopf** (er ersetzt den vorgemerkten Knopf „kleinste

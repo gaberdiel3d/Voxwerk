@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Derselbe Lauf muss dasselbe Ergebnis geben.
 
 **Wie es aufgefallen ist.** Beim Vergleich der Suchtoleranz meldeten

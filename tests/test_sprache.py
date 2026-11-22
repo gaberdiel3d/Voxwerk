@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Deutsch oder Englisch.
 
 Der Nutzer hat eine Umschaltung gewünscht. Übersetzt wird **an der

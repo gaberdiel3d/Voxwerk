@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Mehrere Ableitungen in einem Rückwärtsgang.
 
 Eine Iteration mit Festigkeitsbedingung geht **dreimal** rückwärts

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Geometrisches Mehrgitter als Vorkonditionierer für CG (Plan Multigrid, Stufe 2).
 
 Gemessen in Stufe 1 (`spikes/mg_prototyp.py`, `docs/arbeitsstand.md`,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Löserangaben im Verlaufsprotokoll: Verfahren, CG-Schritte, Rückfälle.
 
 Anlass: Der `MehrgitterLoeser` hielt `rueckfaelle`, `rueckfallgrund` und

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Nutzertext steht in richtigem Deutsch.
 
 Das Programm schrieb lange "Groesse", "Pruefung" und "Loeser" -- eine

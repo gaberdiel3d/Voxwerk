@@ -19,8 +19,10 @@ Primärquelle nicht gelesen.
 unten, die „Sperrpunkt für den Verkauf“ oder „verkaufbar“ sagen, stammen aus der früheren Annahme und sind jetzt als
 **„passt zur Projektlizenz?“** zu lesen: Permissive Lizenzen (MIT, BSD, Apache-2.0) passen zu jeder Projektlizenz;
 LGPL und MPL-2.0 passen bei dynamischem Linken und unveränderter Bibliothek (die Pflichten bleiben: Lizenztext, bei MPL
-die Quellen der MPL-Dateien); GPL und AGPL passen nur zu einer entsprechenden Projektlizenz. **Die Projektlizenz ist noch
-nicht gewählt** (Entscheidung des Nutzers); `pyproject.toml` trägt bis dahin weiter `Proprietary`. Die ausgelieferten
+die Quellen der MPL-Dateien); GPL und AGPL passen nur zu einer entsprechenden Projektlizenz. **Projektlizenz gewählt am 22.11.2026: Apache-2.0** (`LICENSE`), Name und Logo ausgenommen (`LICENSE-BRAND`,
+`NOTICE`); `pyproject.toml` nennt sie. Die Lizenztexte der Pakete stehen in `THIRD-PARTY-LICENSES.txt` (erzeugt mit
+`scripts/drittanbieter_lizenzen.py`), dazu die LGPL-Texte aus `LICENSES/` (Qt, OpenCASCADE, mpir, GEOS bringen
+ihren Text nicht selbst mit; Wortlaut von gnu.org geholt, 22.11.2026). Die ausgelieferten
 Pakete dieser Stückliste sind mit jeder der drei Wahlmöglichkeiten MIT, Apache-2.0 oder GPL-3.0 verträglich; bei einer
 permissiven Lizenz bleibt Gmsh (GPL-2+) ausgeschlossen, bei GPL-3.0 wäre es zulässig.
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Projektdatei: ein ZIP mit eingebettetem Bauteil und eingebetteten Einstellungen.
 
 So macht es ein Slicer mit der 3MF-Datei (`docs/archiv/vorschlag_projekt.md`): **eine** Datei,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Aus einer geprueften Aufgabe einen Optimierungslauf machen.
 
 Bis hierher gab es beide Enden: `geometry_in.baue_aufgabe` liefert eine

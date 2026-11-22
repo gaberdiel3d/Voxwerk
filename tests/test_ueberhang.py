@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests des Ueberhangfilters, der Stufe zwischen Projektion und Zonenmaske.
 
 Die Pflichttests aus dem Konzept, M5: "Gradiententest, auch mit Brueckenterm;

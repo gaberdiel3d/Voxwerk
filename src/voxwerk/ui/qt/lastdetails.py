@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Zwei kleine Dialoge zum Lastendialog: Fernkraft mit Moment, und die Schwerkraft.
 
 Beide sind Eingabemasken ohne eigene Entscheidung. Was eine Angabe taugt, prüft `ui/lasten.py`

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Ausgabedateien eines Laufs schreiben und wieder lesen.
 
 Konzept, "Ausgabe":

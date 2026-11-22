@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Befehl, mit dem ein Bauteil aus einer Konfigurationsdatei gerechnet wird.
 
 Bis hierher fuehrte der Weg nur ueber ein eigenes Python-Skript. Der Anlass

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests der Entwurfskette: Dichtefilter, Heaviside-Projektion, Zonenmaske.
 
 Die Pflichttests aus dem Konzept, M2: "Der Filter erhaelt ein konstantes Feld;

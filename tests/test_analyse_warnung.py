@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Warnung vor dem Generieren: Liegt das Ziel jenseits der Schätzung der Schnellanalyse?
 
 Drei Teile: die Warnlogik (`ziel_warnung`), der Schlüssel, der veraltete Analysen erkennt

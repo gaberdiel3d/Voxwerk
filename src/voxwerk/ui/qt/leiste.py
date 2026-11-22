@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Befehlsleiste: jede Funktion ein Knopf.
 
 ## Woher die Form kommt

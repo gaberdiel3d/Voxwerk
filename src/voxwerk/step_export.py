@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """STEP-Export eines fertigen Ergebnisses: exakte Zonen und exakte Außenflächen.
 
 Der Export läuft **auf Wunsch**, nicht in jedem Lauf (Nutzer, 08.11.2026):

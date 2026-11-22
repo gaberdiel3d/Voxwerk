@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Eingabelogik der Oberflaeche -- ohne Qt.
 
 Konzept, "Oberflaeche": "**Gewichtsreduktion** als Schieber von 5 % bis 95 %

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Geometrische Grundregeln des Spikes zur nachträglichen Mindestdicke."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Ersatzschreibung im Nutzertext durch echte Umlaute ersetzen.
 
 **Warum ein Skript und keine Suchen-und-Ersetzen-Regel.** `ae` ist nicht

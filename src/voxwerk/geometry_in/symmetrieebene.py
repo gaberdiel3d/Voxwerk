@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Hilfen für die Symmetrieebene: Mittelebene, senkrechte Ebene, Ebene durch eine Linie.
 
 Alles in CAD-Koordinaten (mm); das Ergebnis ist Punkt und Normale, wie `symmetrie:` sie erwartet.

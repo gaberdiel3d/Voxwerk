@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """MTOP: Volumenmittelung, adjungierte Rueckabbildung und Gradienten."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ein Moment als Kräftepaar, exakt für jede Knotenmenge und jede Richtung.
 
 Die frühere Formel f_i = a (m x r_i) mit a = |M| / Summe |r_senkrecht|^2 war nur bei Symmetrie

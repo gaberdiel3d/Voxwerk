@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Speicher der Optimierung wird vor dem Netznachweis freigegeben (17.11.2026, Testliste S2).
 
 Nach den Nachläufen braucht nichts mehr den Operator, die Mehrgitter-Struktur und die Warmstart-

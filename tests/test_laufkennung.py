@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Woran ein Lauf erkennt, dass er zur Aufgabe gehoert -- und was er nicht überschreibt.
 
 **Zwei Befunde aus derselben Durchsicht (24.10.2026).**

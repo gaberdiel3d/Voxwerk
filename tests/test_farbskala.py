@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Farbskala als eigenes Qt-Element (Spannungsansichten).
 
 Hintergrund (09.11.2026): Die Tiefenschattierung gab der Schrift der VTK-Skala einen Schatten;

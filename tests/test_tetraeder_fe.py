@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests des Nachweisrechners auf Tetraedern.
 
 Konzept, M3: "Kragbalken in CalculiX gegen das eigene FE."

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Haken 'Mindestdicke' in den Druckereinstellungen (14.11.2026, vom Nutzer freigegeben).
 
 Haken aus heißt: Es gibt keine Forderung des Nutzers an die Mindestdicke. Das Feld

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Pfeil einer Kraft auf eine Bohrung: Er liegt am Rand der Bohrung, nicht im Leeren davor.
 
 Nutzer (09.11.2026): "die Kräfte hängen eher am Mesh und nicht an der Oberfläche vom Bauteil".

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Aus einem angeklickten Dreieck eine Zylinderfläche bestimmen.
 
 Konzept, "Oberfläche": "**Modellansicht:** 3D-Fenster, in dem Kräfte,

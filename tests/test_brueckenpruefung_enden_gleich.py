@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die schnellere Verankerungsprüfung der Brücken zählt dieselben offenen Enden (15.11.2026).
 
 Anlass: Am Test 1 (25 Iterationen) kostete `pruefe_bruecken` 123,8 s von 214 s des Laufs, davon

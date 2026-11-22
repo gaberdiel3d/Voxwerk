@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Spannung am Original direkt rechnen, unabhängig von einem Lauf (Nutzer, 16.11.2026).
 
 Das Original (voll gefüllter Bauraum) hängt nicht vom Ergebnis der Optimierung ab. Der Knopf im

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Volumenlasten (Fliehkraft, Schwerkraft) sind keine Lasteinleitung (13.11.2026).
 
 Fund beim Beispiel `x achse test` mit Fliehkraft: Die Lasteinleitungszone wurde aus allen Knoten

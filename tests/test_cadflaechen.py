@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Flächen kommen aus dem CAD, nicht aus einem Knickwinkel.
 
 **Woher die Idee kam.** Der Nutzer gab zwei offene CAD-Programme als

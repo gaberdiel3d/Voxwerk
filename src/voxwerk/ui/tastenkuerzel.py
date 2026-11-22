@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Belegung von Tasten und Maus in der 3D-Ansicht (ohne Qt, damit sie sich testen lässt).
 
 **Anlass (15.11.2026, Maus geändert 16.11.2026).** Wunsch des Nutzers: rechte Maustaste = Bauteil

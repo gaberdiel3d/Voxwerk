@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bibliotheken für Maschine und Optimierung: je eine Datei je Eintrag, für alle Projekte.
 
 Die Projektdatei (`docs/archiv/vorschlag_projekt.md`, wie eine 3MF beim Drucker) trägt die **Werte**

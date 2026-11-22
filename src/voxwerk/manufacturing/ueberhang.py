@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ueberhangfilter: aus dem Entwurf wird das, was der Drucker daraus macht.
 
 Konzept, M5: "Stufe zwischen Projektion und Setzen der festen und leeren

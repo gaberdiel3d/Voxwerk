@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Dokumente duerfen sich nicht widersprechen.
 
 **Warum es diesen Test gibt.** Zweimal an einem Tag stand dieselbe Aussage

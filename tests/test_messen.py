@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Messen am Netz: Abstand, Fläche, Kante, Bohrung und Zapfen (Nutzer, 21.11.2026).
 
 Gewünscht: Merkmale wählen (Flächen, Kanten, Bohrungen) und bei Löchern und Kreiskanten den

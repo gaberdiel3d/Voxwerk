@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Erreicht die Aufgabe das fertige Netz noch?
 
 **Der Befund, der diese Pruefung ausgeloest hat.** Beim Bau des

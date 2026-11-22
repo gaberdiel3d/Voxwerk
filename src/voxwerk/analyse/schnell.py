@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Haltegrenze aus der Kurve R(V): die reine Rechnung der Schnellanalyse.
 
 ## Größen (die einzige Stelle der Herleitung)

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die drei Symmetrie-Knöpfe im 3D-Fenster: zwei Klicks ergeben eine Ebene.
 
 Offscreen-Qt wie `test_ui_fenster.py`. Die Rechnung steht in `geometry_in/symmetrieebene.py`

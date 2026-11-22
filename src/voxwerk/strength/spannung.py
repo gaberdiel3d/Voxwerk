@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Spannung je Element aus den Knotenverschiebungen.
 
 Konzept, "Festigkeit": "Spannungen werden im Druckkoordinatensystem aus

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bibliotheken für Maschine und Optimierung (Projektdatei wie 3MF, Auftrag P1).
 
 Docs: `docs/archiv/vorschlag_projekt.md`. Material hat seine Bibliothek seit M4

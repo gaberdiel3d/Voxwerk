@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum Nachweisschritt am binarisierten Ergebnis (M6).
 
 Konzept, "Festigkeit": "Im Nachweisschritt gilt das binarisierte Ergebnis

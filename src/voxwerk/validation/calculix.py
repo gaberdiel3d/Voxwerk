@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Adapter fuer CalculiX.
 
 Konzept, "Externe Bausteine hinter Adaptern": "CalculiX (Eingabedatei

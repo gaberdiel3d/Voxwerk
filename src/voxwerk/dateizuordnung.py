@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Endung `.sopt` mit dem Programm verbinden: Doppelklick öffnet das Projekt.
 
 Nutzer (14.11.2026): "ich will einfach nur, dass es funktioniert wie eine 3MF-Datei beim Drucker".

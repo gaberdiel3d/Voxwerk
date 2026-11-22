@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """„Neu aus 3D-Modell“ fragt den Modus (Roadmap: „Modusfrage beim neuen Projekt“, 22.11.2026).
 
 Vorher begann jedes neue Projekt als FDM; der Wechsel ging nur über das Modusfeld. Wer ein Bauteil

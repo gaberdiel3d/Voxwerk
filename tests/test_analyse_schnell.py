@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Schnellanalyse: Kurve R(V) und Haltegrenze (Entwurf `docs/schnellanalyse_entwurf.md`).
 
 R = Auslastung des Ergebnisses / Auslastung des vollen Entwurfsraums, gemessen bei einigen

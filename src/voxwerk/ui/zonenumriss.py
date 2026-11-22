@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Umrisse von Schutzzonen für die Ansicht: Linien statt gefüllter Würfel.
 
 Nutzer (09.11.2026): Der Offset-Körper soll "nur durch Outlines" gezeigt werden, mit

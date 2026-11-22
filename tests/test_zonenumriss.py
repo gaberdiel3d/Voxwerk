@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Umrisse von Schutzzonen für die Ansicht: nur Linien, keine gefüllten Würfel.
 
 Nutzer (09.11.2026): "den Offset nur durch Outlines darstellen und Verbindungslinien von

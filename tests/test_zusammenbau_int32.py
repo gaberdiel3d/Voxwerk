@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Nichtnullmuster in int32, wo es passt (Optimierungsdurchsicht vom 17.11.2026).
 
 `datamap` (nel Â· 576 EintrÃ¤ge) und `indices` (ein Eintrag je Nichtnull) waren int64, SciPy rechnet

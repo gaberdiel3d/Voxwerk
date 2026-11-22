@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Befehl, mit dem ein Nutzer ein eigenes Bauteil rechnen kann.
 
 Bis hierher ging das nur, indem man ein Python-Skript schrieb. Der Anlass ist

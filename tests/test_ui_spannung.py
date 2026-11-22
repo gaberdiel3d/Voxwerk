@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ansichten „Spannung Original" und „Spannung optimiert" (von Mises, MPa), Roadmap 2.2.
 
 Offscreen-Qt wie `test_ui_fenster.py`; die Zeichnung selbst wird ersetzt.

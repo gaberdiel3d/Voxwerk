@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Mausrad über Feldern der linken Spalte scrollt die Seite, ändert aber keinen Wert.
 
 Anlass (Nutzer, 21.11.2026): Beim Hoch- und Runterscrollen änderten sich die Werte unter dem Zeiger.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Netzvereinfachung vor dem STEP-Export: weniger Dreiecke bei begrenzter Abweichung.
 
 Warum: Ein Dreiecksnetz wird im STEP-Export zu einem B-Rep mit einer Fläche je

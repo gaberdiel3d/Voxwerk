@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zur Elementsteifigkeitsmatrix des trilinearen Hexaeders (H8).
 
 Pflichttests nach Konzept, M1: "Symmetrie und Rang 18 der Elementmatrix;

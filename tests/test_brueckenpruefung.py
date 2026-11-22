@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests der Brueckenpruefung am fertigen Netz.
 
 Konzept, "Pruefung am Netz wie im Slicer": Nach dem Wiedereinsetzen der

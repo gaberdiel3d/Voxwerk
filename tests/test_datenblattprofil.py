@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Profile aus Datenblattwerten (Datenblatt-Modus, Vorschlag vom 11.11.2026).
 
 Pflicht im Profil: Dichte, E1, E3, Xt, Zt. Die sechs Werte nu12, nu13, G13, Xc, Zc, S sind

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests des Planers.
 
 Konzept, "Regeln fuer die Numerik": "Vor jedem Lauf schaetzt ein Planer

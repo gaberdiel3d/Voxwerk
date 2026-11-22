@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Den Lauf in einem eigenen Faden fahren.
 
 Ein Lauf dauert Minuten bis Stunden. Liefe er im Faden der Oberflaeche,

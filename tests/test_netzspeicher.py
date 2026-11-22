@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Spannungsfeld des Originals wird zwischengespeichert (15.11.2026).
 
 „Spannung am Original“ ist die zweite Nachweisrechnung eines Laufs: der voll gefüllte Bauraum mit

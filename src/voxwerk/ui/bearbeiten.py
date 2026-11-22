@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Welche Definition liegt unter einem Klick? -- Grundlage für „Klick auf Vorhandenes bearbeitet“.
 
 Nutzerwunsch (16.11.2026): Wer im Bild auf ein Lager, eine Kraft oder einen geschützten Bereich

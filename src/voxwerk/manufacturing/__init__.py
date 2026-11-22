@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fertigungsgerechtheit: Ueberhang, Bruecken, Mindestdurchmesser."""
 
 from voxwerk.manufacturing.brueckenpruefung import (

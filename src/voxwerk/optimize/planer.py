@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was ein Lauf kosten wird, bevor er laeuft.
 
 Konzept, "Regeln fuer die Numerik": "Vor jedem Lauf schaetzt ein Planer

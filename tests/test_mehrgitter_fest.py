@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was am Mehrgitter fest ist, entsteht einmal (Optimierungsdurchsicht vom 17.11.2026).
 
 Gemessen (`docs/arbeitsstand.md`, "Optimierungsdurchsicht"): Je Iteration baute `faktorisieren`

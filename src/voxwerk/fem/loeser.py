@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Lineare Loeser hinter einer gemeinsamen Schnittstelle.
 
 Konzept, "Austauschbare Schnittstellen": "`LinearSolver`: `factorize(K)` und

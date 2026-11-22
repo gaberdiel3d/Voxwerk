@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bibliotheken im Fenster, Wahl bei Abweichungen, Bauteil ersetzen (P3).
 
 Docs: `docs/archiv/vorschlag_projekt.md`. Die Methoden des Fensters werden direkt aufgerufen,

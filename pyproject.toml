@@ -10,7 +10,15 @@ readme = "README.md"
 # Obergrenze 3.13: manifold3d hatte dafuer keine Windows-Pakete (gemessen mit
 # pythonocc-core, das es ebenfalls betraf und seit dem 01.11.2026 entfallen ist).
 requires-python = ">=3.11,<3.13"
-license = { text = "Proprietary" }
+# Apache-2.0 seit dem 22.11.2026 (Open Source, Entscheidung des Nutzers). Name und Logo sind
+# ausgenommen: LICENSE-BRAND.
+license = { text = "Apache-2.0" }
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+]
 dependencies = [
     "numpy>=2.0",
     "scipy>=1.11",

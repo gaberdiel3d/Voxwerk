@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Zusammenbau K = Summe s_e K_e auf dem Voxelgitter mit festem Nichtnullmuster.
 
 ## Wozu, und was es ersetzt

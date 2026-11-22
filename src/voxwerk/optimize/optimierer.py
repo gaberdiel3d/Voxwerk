@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Optimierer: MMA aus pyMOTO und OC als Vergleich.
 
 Konzept, "Code-Architektur": "`Optimizer`: `update(x, Werte, Gradienten,

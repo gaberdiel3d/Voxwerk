@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Ablage der Einstellungen des Nutzers: Sprache, Einheiten, Maus- und Tastenbelegung,
 zuletzt geöffnete Dateien, Fenstergröße.
 

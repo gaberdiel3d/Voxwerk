@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das fertige Netz für den Nachweis vergröbern.
 
 **Der Befund.** Beim 1-mm-Lauf am Bauteil aus `examples` scheiterte der

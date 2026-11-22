@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Isotroper Modus, Stufe 3c: die Projektdatei (.sopt) trägt den Modus.
 
 Eine isotrope Konfiguration lässt sich einpacken und wieder öffnen; der Modus bleibt, das Material

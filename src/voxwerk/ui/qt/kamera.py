@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Wie die Maus die Kamera bewegt -- und wie nicht.
 
 ## Warum es diese Datei gibt

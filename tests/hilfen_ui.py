@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Hilfen für die Oberflächentests, die nur Tests brauchen.
 
 Aus `src` hierher verschoben (14.11.2026, Aufräumen): Das Programm benutzte sie nirgends, nur Tests.

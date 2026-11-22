@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Prüfungen am fertigen Netz -- erreicht die Aufgabe es überhaupt noch?
 
 ## Der Befund, der dieses Modul ausgelöst hat

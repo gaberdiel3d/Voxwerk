@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Eine Konfiguration aus einem 3D-Modell anlegen.
 
 **Der Anlass.** Die Oberflaeche konnte am 24.10.2026 nur eine

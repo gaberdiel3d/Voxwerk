@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zu den Nebenbedingungen, die MMA bekommt (M6, Schritt 4).
 
 Konzept, "Festigkeit": "Optimierer ist MMA mit Volumen- und

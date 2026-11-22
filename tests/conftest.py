@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Gemeinsame Vorbereitung fuer die Tests.
 
 Das Paket `voxwerk` liegt unter src/ und ist im Bearbeitungsmodus

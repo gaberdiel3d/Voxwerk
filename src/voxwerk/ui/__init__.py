@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Oberflaeche (M8).
 
 **Zwei Schichten, und die Trennung ist nicht Formsache.**

@@ -1,0 +1,40 @@
+Voxwerk Brand Licence / Marken-Ausnahme
+
+Der Name "Voxwerk", das Logo (die Dateien unter `logo/` und die Bilddateien unter
+`src/voxwerk/ressourcen/`: voxwerk_logo.png, voxwerk_logo_96.png, voxwerk.ico) und die Markenwirkung
+dieser Zeichen gehören dem Inhaber des Projekts. Sie stehen **nicht** unter der Apache License 2.0, die
+für den Quellcode gilt (siehe LICENSE).
+
+Erlaubt ist ohne Rückfrage:
+- das Programm unverändert mit seinem Namen und Logo weiterzugeben,
+- auf das Projekt zu verweisen ("benutzt Voxwerk", "Fork von Voxwerk"),
+- Name und Logo in Berichten, Screenshots und Veröffentlichungen zu zeigen, die das Programm
+  beschreiben.
+
+Nur mit **schriftlicher Erlaubnis** des Inhabers ist erlaubt:
+- einen veränderten Fork oder ein anderes Produkt unter dem Namen "Voxwerk" oder mit diesem Logo
+  anzubieten (ein veränderter Fork muss einen anderen Namen und ein anderes Logo tragen),
+- Name oder Logo so zu verwenden, dass der Eindruck entsteht, das Programm oder ein Angebot stamme vom
+  Inhaber oder sei von ihm gebilligt.
+
+Der Quellcode darf nach der Apache License 2.0 frei genutzt, verändert und weitergegeben werden; diese
+Ausnahme schränkt das nicht ein. Sie betrifft nur Name und Logo.
+
+---
+
+The name "Voxwerk", the logo (the files under `logo/` and the images under
+`src/voxwerk/ressourcen/`: voxwerk_logo.png, voxwerk_logo_96.png, voxwerk.ico) and the trademark rights
+in these marks belong to the project owner. They are **not** licensed under the Apache License 2.0 that
+applies to the source code (see LICENSE).
+
+Allowed without asking: redistributing the unmodified program under its name and logo; referring to
+the project ("uses Voxwerk", "fork of Voxwerk"); showing the name and logo in reports, screenshots and
+publications that describe the program.
+
+Allowed only with the owner's **written permission**: offering a modified fork or another product
+under the name "Voxwerk" or with this logo (a modified fork must use a different name and logo); using
+the name or logo in a way that suggests that the program or an offering comes from or is endorsed by
+the owner.
+
+The source code may be freely used, changed and redistributed under the Apache License 2.0; this
+exception does not restrict that. It concerns only the name and the logo.

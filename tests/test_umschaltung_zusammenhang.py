@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Umschaltung auf b1n wartet, bis der erodierte Entwurf die Last mit dem Lager verbindet.
 
 Gemessen am 17.11.2026 (Kopfhalter, 1,75 mm, 599.950 Elemente): In Iteration 50 schaltete der Lauf

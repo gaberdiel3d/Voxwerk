@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ein fertiges Fenster in die andere Sprache bringen.
 
 ## Warum ein Durchgang durch den Baum und kein `tr()` an jeder Stelle

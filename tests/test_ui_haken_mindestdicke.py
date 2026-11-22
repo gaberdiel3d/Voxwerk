@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Haken Mindestdicke in Fenster und Prüfansicht (14.11.2026).
 
 Aus = keine Forderung: Die Felder sind gesperrt, die Voxelempfehlung entfällt, das Fenster gibt

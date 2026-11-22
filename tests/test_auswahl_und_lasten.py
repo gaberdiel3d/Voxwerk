@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zu den Auswahlobjekten und zur Lasteinleitung.
 
 Pflichttests nach Konzept, M1: "Auswahlobjekte treffen die erwarteten Knoten;

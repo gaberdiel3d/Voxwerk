@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Oberflächentests öffnen keine sichtbaren Fenster (14.11.2026).
 
 Anlass: Der Nutzer sah während der Testläufe ein "Python"-Fenster kurz auf- und zugehen. Gemessen

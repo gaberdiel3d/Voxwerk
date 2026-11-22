@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests der Auswertevorschrift fuer Spitzenspannungen.
 
 Konzept, M3, Abnahme: "Auswertevorschrift fuer Spitzenspannungen festgelegt."

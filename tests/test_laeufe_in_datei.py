@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Läufe stecken in der Projektdatei, wie bei einer 3MF (14.11.2026).
 
 Nutzer: "ich will einfach nur, dass es funktioniert wie eine 3MF-Datei beim Drucker": eine Datei,

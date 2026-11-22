@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """pyMOTO importieren, ohne dass es sich ein Fenstersystem greift.
 
 ## Das Problem, und es ist keines von uns

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Spannungsbild am Tetraedernetz (Roadmap, Nutzerwunsch 09.11.2026).
 
 Der Nachweis am Netz rechnet schon mit quadratischen Tetraedern auf dem geglätteten, geschnittenen

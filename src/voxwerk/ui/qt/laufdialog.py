@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Läufe eines Projekts als Liste: Ergebnis erneut öffnen, Bericht, STEP, Ordner.
 
 Der Dialog liest nur (`config.projektdatei.lies_laeufe`) und meldet, was gewählt wird, über Signale;

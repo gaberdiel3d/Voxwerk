@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum Messaufbau fuer Laufzeiten (`spikes/_messung.py`).
 
 **Warum es diesen Helfer gibt.** In der Durchsicht nach M6 wollte ich wissen,

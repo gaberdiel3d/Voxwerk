@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Netz verfeinern: zu lange Kanten teilen, das Netz bleibt geschlossen (für die Spannungsfarbe).
 
 Gemessen (09.11.2026): pyvistas `subdivide_adaptive` ließ an einem geschlossenen Netz von 83.210

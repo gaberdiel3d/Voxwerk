@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Vom Dichtefeld zum fertigen Bauteil -- die Nachbearbeitung des Konzepts.
 
 Das Konzept schreibt sie wörtlich vor (Abschnitt "Nachbearbeitung"):

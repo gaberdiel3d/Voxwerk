@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Lager, Kräfte und geschützte Bereiche als Liste.
 
 Markieren konnte die Oberfläche; was einmal markiert war, blieb aber

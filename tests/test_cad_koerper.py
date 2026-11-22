@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Exakte CAD-Körper für geschützte Bereiche und Offset (STL- und STEP-Weg).
 
 Geprüft wird, was die Messungen der Spikes (`spikes/b2_offsetkoerper.py`,

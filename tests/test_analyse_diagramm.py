@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Diagramm der Schnellanalyse: größte Reduktion je Sicherheitsfaktor."""
 
 from __future__ import annotations

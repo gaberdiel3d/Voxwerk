@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Moden des Versagensindex, geglaettet -- fuer die Optimierungsschleife.
 
 Konzept, "Festigkeit": "Die Moden des Versagensindex werden geglaettet:

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Lager und Kraefte als Liste: aendern und loeschen.
 
 Markieren konnte die Oberflaeche laengst, zuruecknehmen nicht. Wer

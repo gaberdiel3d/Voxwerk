@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Tests schreiben nicht in die echten Einstellungen des Nutzers (siehe `conftest.py`)."""
 
 from __future__ import annotations

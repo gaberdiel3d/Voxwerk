@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Deutsch oder Englisch -- für Oberfläche und Bericht.
 
 ## Warum ein eigener Katalog und nicht gettext

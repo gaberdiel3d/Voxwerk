@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Fenster, soweit es sich ohne Klicken pruefen laesst.
 
 **Warum es diese Datei ueberhaupt gibt.** Festgelegt war: Alles Rechnende

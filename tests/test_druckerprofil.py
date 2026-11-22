@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Gespeicherte Druckerprofile und die Listen fuer die Auswahlmenues.
 
 Konzept, "Oberflaeche": "Material und Druckerprofil sind Auswahlmenues

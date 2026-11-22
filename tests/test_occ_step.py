@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """STEP-Einlesen mit OCP (cadquery-ocp-novtk), dem einzigen STEP-Leser.
 
 Seit dem 01.11.2026 liest OCP jede STEP-Datei; der pythonocc-Pfad und der

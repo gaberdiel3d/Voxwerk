@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Qt-Schicht der Oberflaeche -- und sonst nichts.
 
 **Hier wird nicht gerechnet.** Jede Zahl, jede Grenze und jeder Text kommt

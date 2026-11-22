@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Doppelklick auf eine `.sopt`: das Programm öffnet das Projekt (14.11.2026).
 
 Auftrag des Nutzers: "es soll funktionieren wie eine 3MF-Datei beim Drucker": Datei anklicken, das

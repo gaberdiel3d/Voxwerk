@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Hexaeder-FE auf dem Voxelgitter, Loeser, Lasteinleitung."""
 
 from voxwerk.fem.hexaeder import (

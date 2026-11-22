@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Stützbedarf am festen Entwurf und Sensitivität bis zur Entwurfsvariablen."""
 
 from dataclasses import replace

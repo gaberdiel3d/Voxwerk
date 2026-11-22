@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Nachweis: unabhaengige Nachrechnung des Ergebnisses.
 
 Der Normalweg laeuft ueber scikit-fem auf Tetraedern; CalculiX ist die

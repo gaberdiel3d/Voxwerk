@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Optimierungsschleife samt Fortsetzung, Abbruch, Protokoll und Checkpoint.
 
 Konzept, M2, Schritt 8: "MMA aus pyMOTO (Normierung und Bewegungsgrenze nach

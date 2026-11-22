@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Wie Zahlen geschrieben werden -- Komma oder Punkt.
 
 In Deutschland trennt ein **Komma** die Nachkommastellen und ein Punkt

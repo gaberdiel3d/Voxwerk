@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Modellannahmen -- was die Rechnung voraussetzt.
 
 Jede Rechnung setzt etwas voraus, und die Voraussetzungen entscheiden

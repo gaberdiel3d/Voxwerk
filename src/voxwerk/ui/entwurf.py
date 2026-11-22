@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Eine Konfiguration aus einem 3D-Modell anlegen.
 
 ## Warum es das gibt

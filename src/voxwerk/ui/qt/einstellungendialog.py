@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die allgemeinen Einstellungen -- Sprache, Zahlenschreibweise und Einheiten.
 
 Die Sprache stand bisher als eigenes Menü in der Leiste. Der Nutzer

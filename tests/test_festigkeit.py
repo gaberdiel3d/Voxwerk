@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zu Spannungen und Versagensindex (M6, erster Baustein).
 
 Pflichttest aus dem Konzept, M6: "Index bei einachsigem Zug in mehreren

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zur Drehung ins Druckkoordinatensystem und zur Voxelisierung.
 
 Pflichttests nach Konzept, M1: "Voxelvolumen von Quader und Zylinder gegen die

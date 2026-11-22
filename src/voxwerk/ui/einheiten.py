@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Einheiten der Oberfläche -- nur Anzeige und Eingabe.
 
 Der Nutzer darf Länge, Kraft, Spannung und Masse in Zoll-Einheiten sehen

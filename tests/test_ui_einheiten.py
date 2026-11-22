@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Einheiten-Einstellung der Oberfläche -- reines Modul `ui/einheiten.py`.
 
 Die Einstellung wirkt **nur** auf Anzeige und Eingabe der Zahlenfelder. Intern

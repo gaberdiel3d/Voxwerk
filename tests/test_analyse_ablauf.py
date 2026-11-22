@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Schnellanalyse: der Ablauf mit echten Kurzläufen an einem kleinen Quader.
 
 Wie in `test_projekt.py` ein Quader statt des echten Teils: Geprüft wird der **Weg**, nicht die

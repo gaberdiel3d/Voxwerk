@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Schätzung fehlender Werte ohne Materialklasse (Fasertypen und eigene Werkstoffe).
 
 Nutzer, 11.11.2026: Ein reiner Fasertyp taugt nicht als Klasse, weil GF und CF verschieden sind

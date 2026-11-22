@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Räumliches Größenfeld für den adaptiven Tetraeder-Nachweis."""
 
 from __future__ import annotations

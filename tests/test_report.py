@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests der Ausgabedateien und des Berichts.
 
 Konzept, "Ausgabe": `ergebnis.stl`, `bericht.html`, `konfiguration.yaml`,

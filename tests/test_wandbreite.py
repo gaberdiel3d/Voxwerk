@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Mindestdicke aus Wandzahl und Wandbreite (docs/archiv/vorschlag_wandbreite.md).
 
 Eingabe `druck.wandzahl` und `druck.wandbreite_mm` statt `min_durchmesser_xy_mm`:

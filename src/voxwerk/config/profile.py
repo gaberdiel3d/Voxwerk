@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Druckerprofile aus YAML, und die Listen fuer die Auswahlmenues.
 
 Konzept, "Oberflaeche": "Material und Druckerprofil sind Auswahlmenues

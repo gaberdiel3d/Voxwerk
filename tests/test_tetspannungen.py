@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Spannungen auf dem Tetraedernetz -- die Grundlage des Festigkeitsnachweises.
 
 Konzept, Ebene 3 der Validierung: "**Auswertung.** Dieselbe

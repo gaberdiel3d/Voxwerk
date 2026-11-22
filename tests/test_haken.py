@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Haken 'Brücke' und 'Support' in den Druckereinstellungen.
 
 Tabelle (Nutzer, 03.11.2026, docs/konzept.md "Haken Brücke/Support"):

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Rückwärtsweg der Brücke gegen die eingefrorene Referenz: vorwärts bitgleich, rückwärts nahe.
 
 Seit 13.11.2026 bündelt der Rückwärtsweg die Gewichte je Verschiebung (siehe

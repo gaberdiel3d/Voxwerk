@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Nachbearbeitung: Isoflaeche, Glaettung, Bohrungen einsetzen, STL."""
 
 from voxwerk.postprocess.boolean import BooleanFehlt, setze_cad_wieder_ein

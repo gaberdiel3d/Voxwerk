@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Vom Dichtefeld zum druckbaren Netz: Isoflaeche, Glaettung, Pruefung.
 
 Konzept, "Nachbearbeitung": "Schwelle per Bisektion so, dass das Netzvolumen

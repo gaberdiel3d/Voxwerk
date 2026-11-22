@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Lastarten in der Liste: Druck, Torsion, Fernkraft, Moment und Schwerkraft.
 
 Auslöser (11.11.2026): Die Konfiguration kennt `druck_MPa`, `torsion_Nmm`, `angriffspunkt_mm`

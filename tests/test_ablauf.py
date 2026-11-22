@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum Ablauf mit Festigkeitsbedingung (M6).
 
 **Die Frage, die hier entschieden wird.** Die Schleife rechnet mit

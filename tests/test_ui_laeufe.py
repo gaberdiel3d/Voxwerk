@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Läufe im Fenster: Liste, Ergebnis erneut öffnen, Werte im Lauf, Archiv (P4).
 
 Docs: `docs/archiv/vorschlag_projekt.md`. Offscreen-Qt, Dialoge ersetzt

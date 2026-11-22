@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bedienung der 3D-Ansicht: Maus und Tastenkürzel (15.11.2026, Maus geändert 16.11.2026).
 
 Wunsch des Nutzers: rechte Maustaste = Bauteil verschieben, Mausrad gedrückt = drehen, Doppelklick

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Rückwärtsweg der Brücke bündelt die Gewichte je Verschiebung (13.11.2026).
 
 Von der Adjungierten hängt je Ankerpaar nur eine Multiplikation ab; die Gewichte (Kandidat,

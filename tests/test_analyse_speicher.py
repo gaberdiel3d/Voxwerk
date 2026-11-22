@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Schnellanalyse neben die Konfiguration schreiben und wieder lesen.
 
 Der Lauf (`rechne`) liest sie für den Bericht: Schätzung, Diagramm und der Vergleich mit dem

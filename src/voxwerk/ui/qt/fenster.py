@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Hauptfenster der Oberflaeche.
 
 Konzept, "Oberflaeche": "Vorbild fuer die Eingabe ist der Dialog 'Generate

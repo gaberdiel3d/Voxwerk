@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Reduziert robuste Formulierung (Variante b1n) und die Umschaltung dorthin.
 
 Konzept, "Mindestgroesse", Absatz "Reduziert robuste Formulierung (Variante

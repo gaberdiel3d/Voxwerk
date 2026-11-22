@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ein Projekt, ein Fenster (14.11.2026).
 
 Anlass: Ein zweiter Doppelklick auf eine `.sopt`, die schon offen ist, öffnete ein zweites Fenster

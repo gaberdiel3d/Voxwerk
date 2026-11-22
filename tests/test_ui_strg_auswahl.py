@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Mehrere Flächen mit Strg wählen und eine Definition auf alle legen (Nutzer, 16.11.2026).
 
 Ersetzt den Knopf „Mehrfach“ (`test_ui_kraft_mehrere.py`). Der Ablauf in den Modi Lager, Kraft und

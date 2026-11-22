@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Lager und Federlager auf mehrere Flächen oder Bohrungen (Nutzer, 13.11.2026).
 
 Wie bei der Kraft (`test_kraft_mehrere_flaechen.py`) darf `auswahl` eine Liste sein. Ein Lager mit

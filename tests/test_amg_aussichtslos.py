@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der AMG-Löser gibt auf, wenn er nicht mehr vorankommt (15.11.2026).
 
 Anlass: Bei einem nach 10 Iterationen abgebrochenen Lauf (halb optimiert, schlecht gestellt)

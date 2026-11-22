@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fertig gerechnet ist nicht geprueft.
 
 **Der Anlass.** `rechne_projekt` gab bis zum 24.10.2026 immer 0 zurueck

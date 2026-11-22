@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Pruefansicht vor dem Start.
 
 Konzept, "Oberflaeche": "**Pruefansicht** vor dem Start (nur lesen) mit den

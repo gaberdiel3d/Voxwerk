@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Isotroper Modus, Stufe 3b: das Fenster zeigt und baut den Modus.
 
 Wie `test_ui_fenster.py`: kein Klicken, nur laden, Felder füllen, Konfiguration zurückholen. Im

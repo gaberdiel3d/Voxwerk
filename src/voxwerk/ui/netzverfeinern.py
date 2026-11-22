@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Netz verfeinern: zu lange Kanten teilen, das Netz bleibt geschlossen.
 
 Für die Spannungsansicht: Große ebene Dreiecke (CAD-Flächen) würden die Farbe in Streifen und

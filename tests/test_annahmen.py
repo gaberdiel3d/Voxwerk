@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Modellannahmen stehen in beiden Ansichten.
 
 **Der Anlass.** Eine Durchsicht von aussen hielt am 24.10.2026 fest:

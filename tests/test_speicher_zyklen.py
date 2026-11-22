@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Keine Referenzzyklen, die große Felder über eine Iteration hinaus festhalten.
 
 Gemessen am 03.11.2026 (`docs/arbeitsstand.md`, "Feinste Voxelgröße der

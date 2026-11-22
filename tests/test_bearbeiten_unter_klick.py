@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Welche Definition liegt unter einem Klick? (Nutzer, 16.11.2026: Klick bearbeitet Vorhandenes.)
 
 Qt-frei: `ui/bearbeiten.py` entscheidet nur, **welche** Lager, Kräfte oder geschützten Bereiche der

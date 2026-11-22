@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zur Festigkeitsbedingung G_k (M6, Schleife).
 
 Konzept, "Festigkeit": "Je Lastfall k gilt eine Bedingung

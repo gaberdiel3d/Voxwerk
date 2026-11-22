@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Gesamtanalyse aller Lastarten (Nutzer, 13.11.2026): Fehler an den Übergängen finden.
 
 Die Einzeltests (`test_torsion`, `test_fernkraft`, `test_druck_last`, `test_schwerkraft`,

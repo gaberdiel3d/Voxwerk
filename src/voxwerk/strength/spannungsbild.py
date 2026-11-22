@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Spannungsbild: von Mises in MPa je Element, am Original und am optimierten Teil.
 
 Nutzer (08.11.2026): "ohne Verformung und die Einheit in MPa", am Original und am optimierten

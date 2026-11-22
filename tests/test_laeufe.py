@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Läufe eines Projekts: auflisten, benutzte Werte in den Lauf kopieren, Archiv (P4).
 
 Docs: `docs/archiv/vorschlag_projekt.md`. Ein Lauf liegt neben der Projektdatei

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Orthotropes Materialmodell: transversal isotrop um die Druckrichtung z.
 
 Eine Quelle fuer Optimierung und Nachweis (Konzept, Abschnitt "Architektur").

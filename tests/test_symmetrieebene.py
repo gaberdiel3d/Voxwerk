@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Hilfen zur Symmetrieebene: Mittelebene, senkrechte Ebene, Ebene durch eine Linie."""
 
 from __future__ import annotations

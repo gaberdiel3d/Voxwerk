@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Numba-Löser für das MMA-Teilproblem (17.11.2026, Testliste T4).
 
 MMA löst in jeder Iteration ein Teilproblem mit einem primal-dualen Newton-Verfahren (`subsolv` in

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fensterknopf „Schnellanalyse" (Entscheidung des Nutzers vom 19.11.2026).
 
 Der Dialog fragt den Sicherheitsfaktor (Voreinstellung 2, nicht unter 1), rechnet im Hintergrund

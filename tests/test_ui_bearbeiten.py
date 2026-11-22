@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Klick auf eine vorhandene Definition öffnet das Fenster wie beim Anlegen (Nutzer, 16.11.2026).
 
 Ist kein Markiermodus an, bearbeitet ein Klick auf ein Lager, eine Kraft oder einen geschützten

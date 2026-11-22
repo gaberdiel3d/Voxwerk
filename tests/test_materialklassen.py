@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Rueckfallwerte je Materialklasse.
 
 **Der Anlass.** Der Nutzer hat eine Tabelle aus vierzehn technischen

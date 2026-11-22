@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Gesamtstatus eines Laufs: fertig gerechnet ist nicht geprueft.
 
 ## Warum es das gibt

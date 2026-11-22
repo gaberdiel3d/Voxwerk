@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Farbskala als eigenes Qt-Element neben der 3D-Ansicht.
 
 Nutzer (09.11.2026): "das Diagramm ist immer noch verschwommen", bei erhaltener Tiefenschattierung

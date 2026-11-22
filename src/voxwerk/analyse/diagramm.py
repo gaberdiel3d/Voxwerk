@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Diagramm der Schnellanalyse: größte Reduktion je Sicherheitsfaktor.
 
 Eine Linie über dem Sicherheitsfaktor (waagerecht) und der größten Gewichtsreduktion, bei der das

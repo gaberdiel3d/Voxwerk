@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Mindestdurchmesser am fertigen Netz messen, Schicht fuer Schicht.
 
 Konzept, "Nachbearbeitung": "Netzpruefung (wasserdicht, Mindestdurchmesser je

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der unabhaengige Nachweis am fertigen Netz, im Ablauf.
 
 Konzept, Ebene 3: "Tetraedernetz des geglaetteten Endnetzes (fTetWild)

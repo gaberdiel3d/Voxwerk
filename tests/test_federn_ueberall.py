@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Federlager sind überall dabei, wo ein Lager gezählt wird (Durchsicht 12.11.2026).
 
 Die Durchsicht nach dem Federlager fand vier Stellen, die nur `lager` und `kraefte` kannten: die

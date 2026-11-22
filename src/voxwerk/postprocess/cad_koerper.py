@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Exakte CAD-Körper für Offset-Bereiche und geschützte Bereiche.
 
 Jeder geschützte Bereich (Hohlzylinder oder Quader; auch der Quader, der aus

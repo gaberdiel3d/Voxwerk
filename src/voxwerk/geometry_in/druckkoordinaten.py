@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Drehung ins Druckkoordinatensystem.
 
 Konzept, "Annahmen": "Druckkoordinatensystem: Modell, Lasten und Lager werden

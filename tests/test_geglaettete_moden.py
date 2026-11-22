@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zu den geglaetteten Moden des Versagensindex (M6, Schleife).
 
 Konzept, "Festigkeit": "Die Moden des Versagensindex werden geglaettet:

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Einheiten-Einstellung in Fenster und Dialogen.
 
 Geprüft wird, was an der Grenze zum Nutzer passieren muss: Die Einstellung

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Komma oder Punkt -- und warum das keine Kosmetik ist.
 
 "1.234" heisst in Deutschland tausendzweihundertvierunddreissig und im

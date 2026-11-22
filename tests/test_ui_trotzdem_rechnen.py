@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fensterknopf „Trotzdem rechnen" bei zu wenig Speicher (17.11.2026, Testliste S10).
 
 Der Speicherbegrenzer bricht einen Lauf vor dem Start ab, wenn er nicht in den freien Speicher

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Festigkeitspruefung am binarisierten Ergebnis.
 
 Konzept, "Festigkeit": "Im Nachweisschritt gilt das binarisierte Ergebnis

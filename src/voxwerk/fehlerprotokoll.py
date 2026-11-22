@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fehlerprotokoll für die Oberfläche ohne Konsole.
 
 Ein Doppelklick auf eine `.sopt` startet das Programm mit `pythonw` (siehe `dateizuordnung.py`):

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Welcher Lauf abgeliefert wird, wenn die Festigkeitsbedingung mitlaeuft.
 
 **Das Problem.** Die Schleife rechnet mit Festigkeitsbedingung (Konzept:

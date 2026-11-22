@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Vom Klick im 3D-Fenster zu einem Eintrag in der Konfigurationsdatei.
 
 Konzept, "Oberflaeche": "**Modellansicht:** 3D-Fenster, in dem Kraefte,

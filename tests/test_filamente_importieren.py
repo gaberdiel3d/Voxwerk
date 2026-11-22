@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Aus Datenblattwerten Materialprofile machen.
 
 Der Nutzer hat vierzehn technische Datenblaetter in einer Tabelle

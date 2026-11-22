@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Mustertest des Ueberhangfilters nach Langelaar (2017), Abschnitt 3.1.
 
 Die Arbeit prueft den Filter zuerst an einem **Muster** statt an einer

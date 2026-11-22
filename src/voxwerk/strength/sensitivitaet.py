@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die adjungierte Ableitung der Festigkeitsbedingung.
 
 Konzept, "Festigkeit": "Sensitivitaet: je Lastfall eine adjungierte Loesung

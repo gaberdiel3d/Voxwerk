@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Ueberhangfilter in der Entwurfskette und in der Schleife.
 
 Konzept, "Dichtekette": "Die Kette laeuft: Dichtefilter, Heaviside-Projektion,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Schnellanalyse: der Ablauf mit Kurzläufen auf grobem Gitter.
 
 Entwurf: `docs/schnellanalyse_entwurf.md`; Kurve und Haltegrenze stehen in `analyse/schnell.py`.

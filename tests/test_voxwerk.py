@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Name und Logo: das Programm heißt "Voxwerk" (14.11.2026).
 
 Der Nutzer gab Name und Logo vor (`logo/`). Sichtbar wird der Name im Fenstertitel, im Dateityp der

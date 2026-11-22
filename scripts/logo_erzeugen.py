@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Erzeugt die Logo-Ressourcen des Programms aus `logo/voxwerk_logo_programm_1024.png`.
 
 Aufruf (aus dem Projektordner): ``python scripts/logo_erzeugen.py``

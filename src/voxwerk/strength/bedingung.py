@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Festigkeitsbedingung G_k der Optimierungsschleife.
 
 Konzept, "Festigkeit": "Je Lastfall k gilt eine Bedingung

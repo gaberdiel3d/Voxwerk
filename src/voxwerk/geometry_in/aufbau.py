@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Aus Konfiguration und Geometrie wird eine fertige Aufgabe.
 
 Konzept, "Architektur": `geometry_in` hat die Aufgabe, "STEP oder STL laden,

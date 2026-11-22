@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Neuverteilung von Knotenlasten ohne Materialanbindung (21.11.2026).
 
 Greift eine Knotenlast an einem Knoten an, an dem kein Material hängt, wird sie auf tragende

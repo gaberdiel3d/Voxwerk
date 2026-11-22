@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ganzzahlige Potenzen durch Multiplikation statt `pow`.
 
 **Warum.** Der Rückwärtsweg des Überhangfilters ist bei feinem Netz der

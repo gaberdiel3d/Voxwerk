@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ein ganzer Lauf: von der Konfigurationsdatei bis zum Bericht.
 
 Dieser Weg stand bis zum 18.10.2026 in `cli.py`. Dort war er am falschen

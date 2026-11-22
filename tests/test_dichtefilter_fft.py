@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Dichtefilter faltet über die FFT (17.11.2026, Optimierungsdurchsicht F3).
 
 Gemessen (synthetisch, 216 bis 318.087 Elemente, Kerne 1x3x3 bis 21x21x21): `fftconvolve` ist ab

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Brückengewichte der Schichten dürfen nebeneinander gerechnet werden (17.11.2026).
 
 Sie hängen nur am Vorwärtslauf, nicht an den Adjungierten (`Ueberhangfilter._brueckengewichte`).

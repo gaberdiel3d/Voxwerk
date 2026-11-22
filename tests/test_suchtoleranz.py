@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Suche darf grob rechnen, der Nachweis nicht.
 
 Gemessen am Bauteil aus `examples` (40 Iterationen, 3 mm Voxelkante)

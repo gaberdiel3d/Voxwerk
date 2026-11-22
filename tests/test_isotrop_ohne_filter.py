@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der isotrope Modus hat keine Fertigungsfilter und keine Mindestgrößen (Nutzer, 22.11.2026).
 
 Was man dort sieht und einstellt, ist weg: Überhang- und Brückenfilter, Mindestdicke, b1n und der

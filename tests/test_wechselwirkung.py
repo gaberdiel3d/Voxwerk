@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Querzug und Schub zusammen -- als Auskunft, nicht als Kriterium.
 
 Das Maximalspannungs-Kriterium stellt jede Mode einzeln gegen ihre

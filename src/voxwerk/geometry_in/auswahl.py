@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Auswahlobjekte: aus Geometrie werden Knoten- und Elementmengen.
 
 Konzept, "Voxelisierung und Auswahlobjekte":

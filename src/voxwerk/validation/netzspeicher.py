@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Zwischenspeicher für das Spannungsfeld des Originals am Tetraedernetz (15.11.2026).
 
 **Warum.** Ein Lauf rechnet den Nachweis am Netz zweimal: am optimierten Teil und als

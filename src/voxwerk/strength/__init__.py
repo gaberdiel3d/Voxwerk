@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Festigkeit: Spannungen, Versagensindex, Auswertung.
 
 **Zwei Fassungen desselben Index, und das ist Absicht.** `versagen.py` hat

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Blockweiser Zusammenbau der Matrix (17.11.2026, Testliste S1 der Beschleunigungsliste).
 
 Der Zusammenbau legte alle `nel · 576` Elementeinträge auf einmal an (bei 318.087 Elementen 1,47 GB

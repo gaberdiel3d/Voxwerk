@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Eine Kraft auf einer Fläche, deren Rand am Lager liegt (Nutzer, 16.11.2026).
 
 Der Fall ist alltäglich: Eine Last wirkt auf eine Fläche mit Bohrungen, und die Bohrungen sind das

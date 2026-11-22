@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Geometrie einlesen, ins Druckkoordinatensystem drehen, voxelisieren, auswaehlen."""
 
 from voxwerk.geometry_in.auswahl import (

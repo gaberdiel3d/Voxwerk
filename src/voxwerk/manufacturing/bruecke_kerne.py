@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Rechenkerne für den Brückenterm des Überhangfilters, mit Numba (17.11.2026).
 
 **Warum:** Der Brückenterm braucht je Schicht und Zelle die Summe über rund 130 Ankerpaare

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum Zusammenbau der Steifigkeitsmatrix und zu den Loesern.
 
 Pflichttests nach Konzept, M1: "Reaktionsgleichgewicht; Kragbalken naehert sich

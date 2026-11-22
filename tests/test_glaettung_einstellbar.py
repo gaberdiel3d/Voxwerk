@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Glättung einstellbar (Roadmap 1.3): Taubin-Schritte in der Konfiguration und im Fenster.
 
 Nutzer (09.11.2026): Die Glättung (heute fest 10 Schritte) soll einstellbar werden, um den

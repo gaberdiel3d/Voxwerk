@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Volumen-Nachrechnung: ein Vorschlag, wenn die Festigkeit nicht haelt.
 
 Konzept, "Ablauf" Schritt 5: "Liegt der bewertete Index ... ueber der Grenze

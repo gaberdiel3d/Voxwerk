@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Abnahme von M4: orthotrope Steifigkeit im ganzen Lauf.
 
 Konzept, M4: "Materialprofil lesen, C aus dem Profil, sonst unveraendert (die

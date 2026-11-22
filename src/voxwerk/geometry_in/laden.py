@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Geometrie einlesen: STL und STEP.
 
 Konzept, "Voxelisierung und Auswahlobjekte": "Einlesen: STEP oder STL. Die

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fernkraft: eine Kraft mit Angriffspunkt außerhalb der Auswahl (`angriffspunkt_mm`).
 
 Die Kraft wirkt am Punkt p, die Last wird auf die Knoten der Auswahl verteilt. Statisch gleichwertig

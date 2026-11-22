@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Entwurfskette: Dichtefilter, Projektion, Zonenmaske."""
 
 from voxwerk.design.stufen import (

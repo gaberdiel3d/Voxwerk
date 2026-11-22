@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Abdeckung von Lager- und Kraftflächen im Ergebnis (Nutzer, 09.11.2026).
 
 Wie viele der Knoten, an denen eine Lager- oder Kraftfläche angreift, hängen im fertigen Teil

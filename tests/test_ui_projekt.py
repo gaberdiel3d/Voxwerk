@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Projekt im Fenster: öffnen, speichern, speichern unter, Schließen-Dialog, zuletzt geöffnet (P2).
 
 Docs: `docs/archiv/vorschlag_projekt.md`. Kein Klicken: die Methoden des Fensters werden

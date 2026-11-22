@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Material-Dialog der Oberflaeche.
 
 Konzept, "Oberflaeche": Material und Druckerprofil sind Dropdowns mit

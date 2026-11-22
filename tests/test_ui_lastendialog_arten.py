@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Lastendialog kennt Druck, Torsion, Fernkraft, Moment und Schwerkraft.
 
 Offscreen-Qt wie `test_ui_fenster.py`. Die Entscheidungen stehen qt-frei in `ui/lasten.py`

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was das Programm braucht, muss es auch verlangen.
 
 **Der Anlass.** `pyproject.toml` nannte weder `scikit-fem` (den

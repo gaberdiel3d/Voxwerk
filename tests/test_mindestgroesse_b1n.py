@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Reduziert robuste Formulierung b1n mit Umschaltung (`optimize/robust.py`).
 
 Konzept, "Mindestgroesse", Absatz "Reduziert robuste Formulierung (Variante

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ein Operator teilt sein Festes mit dem nächsten (Optimierungsdurchsicht vom 17.11.2026, F2).
 
 Nach der Schleife entstanden neun weitere `FEOperator` (Nachgiebigkeit vorher, Spannungsbild,

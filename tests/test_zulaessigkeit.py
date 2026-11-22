@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """War der Entwurf beim Abbruch ueberhaupt zulaessig?
 
 **Der Anlass.** Die Optimierung endet seit dem 29.10.2026 immer an der

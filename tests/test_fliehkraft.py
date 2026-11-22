@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fliehkraft: ein Körper dreht sich mit Drehzahl n um eine Achse (Punkt und Richtung).
 
 Die Volumenlast ist `f = rho omega^2 r_senkrecht` in N/mm^3, mit `omega = 2 pi n / 60` in 1/s, der

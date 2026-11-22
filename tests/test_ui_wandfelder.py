@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Wandzahl und Wandbreite im Fenster (P5): 2 Wände x 0,45 mm = 1,8 mm Mindestdicke.
 
 Docs: `docs/archiv/vorschlag_wandbreite.md`. Offscreen-Qt, Dialoge ersetzt.

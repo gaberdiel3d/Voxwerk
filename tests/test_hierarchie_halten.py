@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die AMG-Hierarchie über mehrere Entwurfsschritte halten.
 
 Bei 1 mm Voxelkante kostet der Hierarchieaufbau **20,75 s je

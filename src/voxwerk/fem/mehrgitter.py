@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Geometrisches Mehrgitter als Vorkonditionierer fuer CG auf dem Voxelgitter.
 
 Konzept, "Austauschbare Schnittstellen": `LinearSolver` mit den

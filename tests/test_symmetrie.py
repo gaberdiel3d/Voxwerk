@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Symmetrie: der Entwurf ist spiegelsymmetrisch zu einer Ebene.
 
 Die Ebene steht in CAD-Koordinaten als Punkt und Normale (`symmetrie:` in der Konfiguration). Im

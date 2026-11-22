@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Abnahmekriterien von M1.
 
 Konzept, M1: "Abnahme: Kragbalken stimmt mit der Handrechnung, Patchtest,

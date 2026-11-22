@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Startwert der Voxelkante überschreitet den freien Speicher nicht (14.11.2026).
 
 Anlass: Mit der Empfehlung d/4 startet ein neuer Entwurf bei 1,8 mm Mindestdurchmesser mit 0,45 mm.

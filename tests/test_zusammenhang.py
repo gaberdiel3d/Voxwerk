@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Zusammenhangsprüfung vor dem Lösen: Material, das nicht am Lager hängt, trägt nichts.
 
 Anlass (Profilmessung 11.11.2026, `docs/arbeitsstand.md`): Ein abgebrochener Lauf ließ ein Bauteil

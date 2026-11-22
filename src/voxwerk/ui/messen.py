@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Messen am Netz: Abstand zweier Punkte, Fläche, Kante, Bohrung und Zapfen, und zwei Merkmale.
 
 Die Rechnung steht hier, ohne Qt, damit sie sich an Körpern mit bekannten Maßen prüfen lässt

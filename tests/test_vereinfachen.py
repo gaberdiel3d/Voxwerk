@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Netzvereinfachung vor dem STEP-Export (Stufe A, `postprocess/vereinfachen.py`).
 
 Gemessen am 0,8-mm-Ergebnis (140.000 Dreiecke, `docs/arbeitsstand.md`): Das

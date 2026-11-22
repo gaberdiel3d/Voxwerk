@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Zielfunktion und Nebenbedingung: Nachgiebigkeit und Volumen.
 
 Konzept, M2, "Ablauf einer Iteration (verbindlich)":

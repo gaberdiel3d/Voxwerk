@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum Einlesen der Geometrie und zum Aufbau der Aufgabe.
 
 Das ist der Schritt, der alles verbindet: aus Konfigurationsdatei und Bauteil

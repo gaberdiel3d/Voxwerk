@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ein Zahlenfeld, das intern in mm, N, MPa oder t bleibt und anders anzeigt.
 
 Die Einheiten-Einstellung (`ui/einheiten.py`) wirkt auf Anzeige und Eingabe.

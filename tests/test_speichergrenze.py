@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """RAM-Begrenzer: Schätzung der Speicherspitze vor dem Lauf und Abbruch mit Meldung.
 
 Die Koeffizienten sind aus zwei Läufen gemessen (1 mm: 318.087 Elemente, Spitze

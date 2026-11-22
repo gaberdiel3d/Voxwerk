@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Knopf „Spannung am Original jetzt rechnen“ und die Ansicht „Spannung Original“ (16.11.2026).
 
 Die Ansicht gibt es nur, wenn die Netzspannung des Originals vorliegt: aus einem Lauf, der sie

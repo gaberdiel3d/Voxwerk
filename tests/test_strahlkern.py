@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Ergebnis darf nicht davon abhaengen, welcher Strahlkern installiert ist.
 
 trimesh beantwortet "liegt dieser Punkt im Koerper?" mit einem von zwei

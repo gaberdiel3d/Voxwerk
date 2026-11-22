@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Alle Kombinationen aus Kraft, Lager und Offset (geschützter Bereich) auf demselben Bauteil.
 
 Nutzer, 16.11.2026: Bei einem Dreieck mit der Kraft auf einer Seite und dem Lager auf einer anderen

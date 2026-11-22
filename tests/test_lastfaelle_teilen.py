@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Mehrere Lastfälle teilen sich Matrix und Zerlegung (Nutzer, 13.11.2026).
 
 Echte Aufgaben haben mehrere Lastfälle. Die Optimierung teilt schon die Zerlegung je Iteration;

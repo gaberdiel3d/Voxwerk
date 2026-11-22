@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zur Volumen-Nachrechnung (M6, Schritt 5).
 
 Konzept, "Ablauf" Schritt 5: "Liegt der bewertete Index ... ueber der Grenze

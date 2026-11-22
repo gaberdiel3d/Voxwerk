@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Abnahme von M2.
 
 Konzept, M2: "*Abnahme:* Mindestgroesse am binarisierten Ergebnis gemessen,

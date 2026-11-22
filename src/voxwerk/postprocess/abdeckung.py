@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Abdeckung von Lager- und Kraftflächen im Ergebnis.
 
 Nutzer (09.11.2026): Der Bericht soll ausweisen, wie viel der gewählten Fläche im Ergebnis

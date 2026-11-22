@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests der Netzerzeugung aus dem Dichtefeld.
 
 Konzept, M3: "Schwelle per Bisektion auf das geglaettete Netzvolumen

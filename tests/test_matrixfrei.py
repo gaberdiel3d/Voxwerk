@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Matrixfreier Feinoperator mit Numba (Testliste S5, 18.11.2026).
 
 Das Produkt `K x` der feinsten Stufe wird je Knoten aus den bis zu acht angrenzenden Elementen

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Erscheinungsbild des Fensters: ein Farbschema, ein Stylesheet, ein Ansichtshintergrund.
 
 Eine Stelle für alle Farben (Konzept „Oberfläche“, Vorbild Siemens NX): dunkles Grau, ein

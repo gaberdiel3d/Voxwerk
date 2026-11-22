@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der ganze Lauf, und was passiert, wenn ein Schritt darin scheitert.
 
 `projekt.rechne_projekt` ist der Weg von der Konfigurationsdatei bis zum

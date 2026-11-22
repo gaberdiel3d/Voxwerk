@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Auswahllisten folgen der Sprache (Roadmap: „englische Combo-Einträge“, 21.11.2026).
 
 Der Übersetzer setzte Knöpfe, Beschriftungen und Menüs um, aber keine Einträge von Auswahllisten:

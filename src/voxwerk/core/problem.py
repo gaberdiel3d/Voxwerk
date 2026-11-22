@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Datenmodell der Aufgabe: Gitter, Zonen, Lager, Lastfaelle, Drucker, Ziel.
 
 Konzept, "Code-Architektur": "`Problem`: unveraenderlich und validiert; Bauraum,

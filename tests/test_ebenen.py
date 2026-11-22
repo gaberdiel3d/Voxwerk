@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Ebenen im Netz erkennen: Dreiecke in einer Ebene werden **eine** CAD-Fläche (Stufe B).
 
 Nutzer (08.11.2026): Dreiecke, die alle in derselben Ebene liegen, zu einer CAD-Fläche zu

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Federlager: ein Lager, das nachgibt, statt zu sperren.
 
 Eine Feder je Freiheitsgrad (`feder_dofs`, `feder_N_mm`) sitzt als Diagonalterm auf der

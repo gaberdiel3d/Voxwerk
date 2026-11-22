@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Schnellanalyse gegen das Ergebnis des Laufs halten.
 
 Der Lauf prüft die Schätzung damit selbst: Die Analyse sagt voraus, welche Last das Teil bei der

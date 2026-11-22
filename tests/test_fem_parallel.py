@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Zeilenblock-Threads im Matrix-Vektor-Produkt des Mehrgitterlösers.
 
 Gemessen im Archivspike (`spikes/archiv/loeser_feinabstimmung.py`, Variante thr):

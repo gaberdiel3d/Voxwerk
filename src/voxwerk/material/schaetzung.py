@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Fehlende Werte schätzen aus Dichte, E1, E3, Xt und Zt.
 
 Für Werkstoffe, die zu keiner der Klassen in `klassen.py` passen -- vor allem Fasertypen (CF, GF)

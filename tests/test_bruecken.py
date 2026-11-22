@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests des Brueckenterms im Ueberhangfilter.
 
 Konzept, Abschnitt "Brueckenlaenge": Der Ueberhangfilter allein loescht jede

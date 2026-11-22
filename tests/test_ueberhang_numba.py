@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Numba-Kern für den Brückenterm des Überhangfilters (17.11.2026).
 
 Gemessen im Spike `spikes/numba_bruecke/` (1 mm, 318.087 Elemente, echter Entwurf, 25 Schichten):

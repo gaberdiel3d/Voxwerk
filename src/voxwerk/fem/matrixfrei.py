@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Matrixfreier Feinoperator: `K x` je Knoten aus den angrenzenden Elementen (Testliste S5).
 
 ## Wozu

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bruecken und Ueberhaenge am fertigen Netz pruefen, wie es ein Slicer tut.
 
 Konzept, "Pruefung am Netz wie im Slicer": Das Netz wird im

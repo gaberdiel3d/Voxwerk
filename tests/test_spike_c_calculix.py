@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bindet Spike C in die Testsuite ein.
 
 Das Abnahmekriterium des Konzepts (Abweichung hoechstens 1 Prozent) soll nicht

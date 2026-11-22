@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der schnelle Zusammenbau der Steifigkeit gibt dieselbe Matrix wie scikit-fem (15.11.2026).
 
 Gemessen am 15.11.2026 (141.120 Tetraeder, P2, 4 Punkte, 595.593 Freiheitsgrade): `form.assemble`

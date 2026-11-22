@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Generische Profile der fünf Materialklassen (PLA, PETG, ABS, ASA, Nylon).
 
 Nutzer, 10.11.2026: ein Profil je Klasse unter dem Klassennamen.

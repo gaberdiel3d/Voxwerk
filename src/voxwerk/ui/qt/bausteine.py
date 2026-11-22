@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Kleine Bedienteile, die Qt nicht mitbringt.
 
 Bisher eines: der aufklappbare Bereich. Das Konzept verlangt ihn

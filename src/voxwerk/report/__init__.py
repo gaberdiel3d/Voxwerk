@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bericht und Ausgabedateien."""
 
 from voxwerk.report.ausgabe import (

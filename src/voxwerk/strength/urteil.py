@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was "hält" heisst -- abgestuft nach dem, was die Kennwerte hergeben.
 
 ## Warum es das gibt

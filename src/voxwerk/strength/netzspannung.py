@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Spannungsbild am Tetraedernetz: Werte des Nachweises auf Punkte des feinen Ergebnisnetzes.
 
 Nutzerwunsch (09.11.2026): die Spannungsansicht genauer, am Tetraedernetz. Der Nachweis am Netz

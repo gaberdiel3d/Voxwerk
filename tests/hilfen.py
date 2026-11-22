@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Hergeleitete Schranken, die mehrere Testreihen brauchen.
 
 Hier steht nichts, was man sich merken muesste -- hier steht, was sich

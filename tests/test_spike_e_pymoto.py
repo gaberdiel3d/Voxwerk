@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bindet Spike E in die Testsuite ein.
 
 Geprueft wird vor allem das Modul `ZonenMaske`: Es ist der Beleg dafuer, dass

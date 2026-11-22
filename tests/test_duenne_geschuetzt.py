@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Dünne Stellen in geschützten Zonen: getrennt ausweisen, nicht als Mangel zählen.
 
 Eine geschützte Zone (Lagerring, Lasthülse) ist vom Nutzer so gewählt, nicht vom

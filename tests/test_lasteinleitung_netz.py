@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Last auf dem Tetraedernetz: integriert, nicht gleich verteilt.
 
 ## Der Befund, der diese Tests ausgeloest hat

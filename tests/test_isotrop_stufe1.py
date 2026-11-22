@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Isotroper Modus, Stufe 1 (15.11.2026): Konfiguration, Material, Aufbau, Filter.
 
 Vorschlag: `docs/vorschlag_isotrop.md`. Der isotrope Modus ist ein Nicht-FDM-Modus: kein

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Festigkeitsnachweis auf dem Tetraedernetz.
 
 Konzept, Ebene 3 der Validierung: "**Auswertung.** Dieselbe

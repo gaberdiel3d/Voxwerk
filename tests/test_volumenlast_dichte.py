@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Volumenlasten (Fliehkraft, Schwerkraft) hängen von der Dichte ab (13.11.2026).
 
 Vorher wirkte die Last des vollen Entwurfsraums fest, auch auf Knoten, an denen im Entwurf kein

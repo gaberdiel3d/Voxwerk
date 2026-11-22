@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Werte eines Materialprofils als Felder einer Eingabemaske.
 
 Konzept, "Oberflaeche": "Material und Druckerprofil sind Auswahlmenues

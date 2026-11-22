@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Konfigurationsdatei lesen und pruefen.
 
 Konzept, "Konfigurationsdatei (Entwurf)" samt der Liste "Pruefregeln beim

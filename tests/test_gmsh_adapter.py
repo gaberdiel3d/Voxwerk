@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests des Gmsh-Adapters, soweit sie ohne Gmsh laufen.
 
 Seit dem 01.11.2026 liegt der Adapter nicht mehr im Paket, sondern als

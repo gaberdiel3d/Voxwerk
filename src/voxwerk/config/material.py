@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Materialprofile aus YAML lesen.
 
 Bildet `materials/pla_basic.yaml` ab (Konzept, "Materialprofil (Entwurf)").

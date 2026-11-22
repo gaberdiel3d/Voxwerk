@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Beschriftung am Körper und Messwerkzeug (Roadmap Abschnitt 7 Punkt 5, 21.11.2026)."""
 
 from __future__ import annotations

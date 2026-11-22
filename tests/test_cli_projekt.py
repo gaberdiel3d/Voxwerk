@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Kommandozeile für Projektdateien: anlegen, ansehen, aus ihnen rechnen (P1).
 
 `projekt-anlegen KONFIGURATION` packt eine bestehende Konfiguration in eine `.sopt`-Datei;

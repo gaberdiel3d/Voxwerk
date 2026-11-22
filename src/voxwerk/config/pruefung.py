@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Gemeinsame Helfer zum Pruefen gelesener YAML-Daten.
 
 Konzept, "Regeln fuer die Numerik": "Keine stillen Annahmen bei Nutzereingaben:

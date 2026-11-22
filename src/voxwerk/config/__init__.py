@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Konfigurations- und Materialdateien lesen und pruefen."""
 
 from voxwerk.config.lesen import (

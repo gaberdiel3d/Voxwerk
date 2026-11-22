@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Vorschaulauf: rechnen ohne den unabhängigen Nachweis.
 
 Gemessen am Bauteil aus `examples` bei 3 mm verteilt sich ein ganzer

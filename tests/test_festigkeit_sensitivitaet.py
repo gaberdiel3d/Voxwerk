@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zur adjungierten Ableitung der Festigkeitsbedingung (M6, Schleife).
 
 Konzept, "Festigkeit": "Sensitivitaet: je Lastfall eine adjungierte Loesung

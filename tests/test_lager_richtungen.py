@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Lager mit wählbaren Richtungen: `richtungen: [x, z]` sperrt nur diese Richtungen (CAD).
 
 Ohne Angabe gilt wie bisher: alle drei. Nutzer, 11.11.2026, nach dem FreeCAD-Vergleich: Gleitlager,

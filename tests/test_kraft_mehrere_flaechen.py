@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Eine Kraft auf mehrere Flächen oder Bohrungen zugleich (Nutzer, 12.11.2026).
 
 Wer etwas anschraubt oder auflegt, belastet mehrere Stellen; die Last verteilt sich darauf. Die

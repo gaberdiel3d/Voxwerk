@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was "hält" heisst, haengt davon ab, wie gut die Kennwerte sind.
 
 **Der Anlass.** Im Bericht stand ein nacktes "hält", entschieden mit

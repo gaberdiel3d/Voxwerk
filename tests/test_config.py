@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum Lesen von Konfigurations- und Materialdateien.
 
 Schwerpunkt sind die "Pruefregeln beim Einlesen" aus dem Konzept. Dort steht:

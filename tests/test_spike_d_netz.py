@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Bindet Spike D in die Testsuite ein.
 
 Geprueft werden die Punkte, die das Konzept unter "Typische Fehler" zur

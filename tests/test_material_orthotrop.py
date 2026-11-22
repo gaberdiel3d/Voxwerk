@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests zum orthotropen Materialmodell (transversal isotrop um die Druckrichtung z).
 
 Deckt die im Konzept unter "Typische Fehler" genannten Fallen ab:

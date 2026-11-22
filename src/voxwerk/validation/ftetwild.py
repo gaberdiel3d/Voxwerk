@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Adapter fuer fTetWild -- der Tetraedervernetzer des Nachweises.
 
 Konzept, "Externe Bausteine hinter Adaptern": Jeder Adapter bekommt einen Test,

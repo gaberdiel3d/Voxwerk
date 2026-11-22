@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Der Berichtsabschnitt „Schnellanalyse (Schätzung vor dem Lauf)".
 
 Er zeigt, was die Schnellanalyse geschätzt hat, das Diagramm und den **Vergleich mit dem

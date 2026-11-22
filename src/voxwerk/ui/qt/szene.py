@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was in der Modellansicht zu sehen ist.
 
 Konzept, "Oberflaeche": "**Modellansicht:** 3D-Fenster, in dem Kraefte,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests des fTetWild-Adapters, des Tetraedervernetzers des Nachweises.
 
 **Warum fTetWild und nicht mehr Gmsh.** Gmsh steht unter GPL-2+ und sperrt den

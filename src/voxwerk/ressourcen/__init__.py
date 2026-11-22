@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Programmname und Symbole.
 
 Das Programm heißt **Voxwerk** (Nutzer, 14.11.2026). Hier steht der Name an **einer** Stelle und die

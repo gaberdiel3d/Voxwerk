@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Das Nachweisnetz folgt nicht mehr der Voxelkante.
 
 `ELEMENTFAKTOR = 1.0` setzte die Tetraedergröße gleich der Voxelkante.

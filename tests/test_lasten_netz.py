@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die neuen Lastarten (Druck, Fernkraft, Torsion) im Nachweis am Tetraedernetz.
 
 Auslöser (11.11.2026): Der Nachweis baute seine Lasten selbst aus `kraft_N` und `moment_Nmm` und

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """RAM-Begrenzer: Was ein Lauf an Speicher braucht, bevor er rechnet.
 
 Der Planer (`planer.py`) zählt nur die Löserfelder und übersah die echte Spitze.

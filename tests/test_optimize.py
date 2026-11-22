@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Tests der Funktionale und der Optimierer.
 
 Die Pflichttests aus dem Konzept, M2: "Gesamtgradient gegen

@@ -404,3 +404,15 @@ python spikes/umgebung_pruefen.py
 ```powershell
 python -m pytest
 ```
+
+## Lizenz
+
+Voxwerk ist Open Source unter der **Apache License 2.0** (`LICENSE`). Der Name "Voxwerk" und das Logo gehören
+dem Inhaber und sind ausgenommen (`LICENSE-BRAND`, `NOTICE`): Das Programm darf unter seinem Namen weitergegeben
+werden, ein veränderter Fork braucht einen anderen Namen und ein anderes Logo.
+
+Die Pakete, die das Programm benutzt, stehen unter ihren eigenen Lizenzen (`docs/stueckliste.md`,
+`THIRD-PARTY-LICENSES.txt`; die Datei erzeugt `python scripts/drittanbieter_lizenzen.py`). Qt (PySide6),
+OpenCASCADE und mpir stehen unter der LGPL, fTetWild unter MPL-2.0; sie werden unverändert und dynamisch
+gelinkt benutzt. Der Ordner `spikes/` besteht aus Entwicklungswerkzeugen und gehört nicht zum Programm
+(`spikes/README.md`).

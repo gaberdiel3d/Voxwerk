@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Hinweis bei knapper Auflösung des Mindestdurchmessers (14.11.2026).
 
 Messung (x achse test, 35 %): Bei 3 Voxeln je Mindestdurchmesser fallen einzelne Streben

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Was zu einer Markierung gehört, in einem Dialog.
 
 Vorher fragte jeder Klick nacheinander: Name, bei einer Kraft der

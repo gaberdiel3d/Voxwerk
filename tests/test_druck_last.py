@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Druck als Lastart: `druck_MPa` statt `kraft_N` (Nutzer, 11.11.2026, nach Diotopo-Vergleich).
 
 Ein Flächendruck p auf eine Auswahl ergibt die Resultierende F = -p * Summe(A_i * n_i) über die
