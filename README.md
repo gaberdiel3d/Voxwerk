@@ -405,6 +405,15 @@ python spikes/umgebung_pruefen.py
 python -m pytest
 ```
 
+## Unterstützen
+
+Voxwerk ist kostenlos und Open Source. Wenn es dir hilft und du die Weiterentwicklung unterstützen willst,
+kannst du freiwillig spenden. Eine Spende ist **eine Schenkung ohne Gegenleistung**: Sie gibt dir keinen Anspruch
+auf Funktionen, Support oder Termine.
+
+- Ko-fi (mit Karte oder PayPal, ohne Konto möglich): <https://ko-fi.com/professorhunter>
+- Discord (Fragen, Ergebnisse zeigen, Fehler melden): <https://discord.gg/9cjPA6vcUB>
+
 ## Hinweis zur Sicherheit und Haftung
 
 Voxwerk liefert **Rechenergebnisse, keine Freigabe**. Die Festigkeitswerte der Werkstoffprofile sind angesetzt

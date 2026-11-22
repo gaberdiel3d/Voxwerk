@@ -61,6 +61,21 @@ class TestDieVeroeffentlichung:
         assert "sicherheitskritische" in text and "ohne Gewährleistung" in text
 
 
+class TestDieUnterstuetzung:
+    """Spenden gehen nur über Ko-fi (Nutzer, 22.11.2026); kein PayPal-Link mit Klarnamen."""
+
+    def test_funding_nennt_nur_kofi(self) -> None:
+        text = (WURZEL / ".github" / "FUNDING.yml").read_text(encoding="utf-8")
+        assert "ko_fi: professorhunter" in text
+        assert "paypal" not in text.lower()
+
+    def test_die_readme_nennt_kofi_als_schenkung_ohne_paypal_adresse(self) -> None:
+        text = (WURZEL / "README.md").read_text(encoding="utf-8")
+        assert "ko-fi.com/professorhunter" in text
+        assert "ohne Gegenleistung" in text
+        assert "paypal.me" not in text.lower()
+
+
 class TestDieLgplTexte:
     """Qt, OpenCASCADE, mpir und GEOS (LGPL): Ihre Pakete bringen den Lizenztext nicht mit."""
 
