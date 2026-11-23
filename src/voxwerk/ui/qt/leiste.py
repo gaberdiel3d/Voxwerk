@@ -211,6 +211,20 @@ GRUPPEN: tuple[Gruppe, ...] = (
         ),
     ),
     Gruppe(
+        "BAUTEILLAGE",
+        (
+            Befehl(
+                "lage.empfehlen",
+                "Beste Lage",
+                "Rechnet ab zwei markierten Bauteillagen, in welcher die Schichten unter deiner "
+                "Last am besten halten (Zwischenschichthaftung), und fragt danach, welche gelten "
+                "soll. Bei nur einer Lage gibt es nichts zu vergleichen.",
+                "lage",
+                "_lage_empfehlen",
+            ),
+        ),
+    ),
+    Gruppe(
         "MESSEN",
         (
             Befehl(
@@ -334,7 +348,7 @@ ANORDNUNG_FEST_LINKS: tuple[str, ...] = ("DATEI",)
 """Gruppen, die links immer sichtbar sind (Namen aus `GRUPPEN`)."""
 
 REITER: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN")),
+    ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "BAUTEILLAGE", "MESSEN")),
     ("RECHNEN", ("RECHNEN",)),
     ("ERGEBNIS", ("ERGEBNIS",)),
 )
@@ -467,6 +481,14 @@ def _liste(m: QtGui.QPainter, k: float) -> None:
         m.drawLine(QtCore.QPointF(0.36 * k, y), QtCore.QPointF(0.84 * k, y))
 
 
+def _lage(m: QtGui.QPainter, k: float) -> None:
+    """Ein Bauteil auf einer gerasterten Bettfläche."""
+    m.drawRect(QtCore.QRectF(0.30 * k, 0.22 * k, 0.40 * k, 0.40 * k))
+    m.drawLine(QtCore.QPointF(0.10 * k, 0.72 * k), QtCore.QPointF(0.90 * k, 0.72 * k))
+    for x in (0.18, 0.34, 0.50, 0.66, 0.82):
+        m.drawLine(QtCore.QPointF(x * k, 0.72 * k), QtCore.QPointF((x - 0.06) * k, 0.84 * k))
+
+
 def _uebernehmen(m: QtGui.QPainter, k: float) -> None:
     """Ein Wuerfelgitter -- die Voxelisierung."""
     for i in range(3):
@@ -560,6 +582,7 @@ SYMBOLE: dict[str, object] = {
     "symmetrie_linie": _symmetrie_linie,
     "messen": _messen,
     "liste": _liste,
+    "lage": _lage,
     "uebernehmen": _uebernehmen,
     "generieren": _generieren,
     "pruefansicht": _pruefansicht,

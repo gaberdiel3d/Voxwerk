@@ -84,7 +84,7 @@ from voxwerk.ui import einheiten as eh
 from voxwerk.ui import lasten as lasten_modul
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
-from voxwerk.ui.ausrichtung import farbe_der_lage, naechster_name
+from voxwerk.ui.ausrichtung import farbe_der_lage, kurzrechnung_geht_nicht, naechster_name
 from voxwerk.ui.bearbeiten import finde_unter_klick, zonenmass
 from voxwerk.ui.eingabe import (
     groesste_voxelgroesse_mm,
@@ -109,6 +109,7 @@ from voxwerk.ui.materialwerte import weicht_ab
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
+from voxwerk.ui.qt.ausrichtungsdialog import AusrichtungsDialog
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz, uebersetzter_eintrag
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
@@ -2746,7 +2747,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _fuelle_lagen(self, bettflaechen) -> None:
         """Die Bauteillagen ins Menü, jede mit ihrer Farbe (dieselbe wie im Bild)."""
         for stelle, flaeche in enumerate(bettflaechen):
-            self._lage.addItem(_farbsymbol(farbe_der_lage(stelle)), flaeche.name, flaeche.name)
+            self._lage.addItem(stil.farbsymbol(farbe_der_lage(stelle)), flaeche.name, flaeche.name)
 
     def _vorgegebener_lagename(self) -> str:
         """Der Name einer neuen Bettfläche: "Bauteillage N" mit der nächsten freien Nummer."""
@@ -2759,6 +2760,34 @@ class Hauptfenster(QtWidgets.QMainWindow):
         dann weiter `kurzsimulation`, und gebaut wird nicht.
         """
         return self._lage.currentData()
+
+    def _lage_empfehlen(self) -> None:
+        """Die beste Bauteillage berechnen lassen und fragen, welche gelten soll.
+
+        Nur ab zwei Lagen mit Lager und Kraft; sonst sagt eine Meldung, was fehlt, und es wird
+        nichts gerechnet (Konzept: "bei nur einer Richtung läuft keine Kurzrechnung"). Was der
+        Nutzer im Dialog wählt, kommt ins Menü; das Programm entscheidet nie allein.
+        """
+        if self.konfiguration is None:
+            QtWidgets.QMessageBox.information(
+                self, uebersetze("Bauteillage"), uebersetze("Es ist kein Bauteil geladen.")
+            )
+            return
+        konfiguration = self.aktuelle_konfiguration()
+        grund = kurzrechnung_geht_nicht(konfiguration)
+        if grund is not None:
+            QtWidgets.QMessageBox.information(self, uebersetze("Bauteillage"), grund)
+            return
+        dialog = AusrichtungsDialog(konfiguration, self)
+        dialog.starte()
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        name = dialog.gewaehlt()
+        stelle = self._lage.findData(name) if name else -1
+        if stelle >= 0:
+            self._lage.setCurrentIndex(
+                stelle
+            )  # löst `_lage_gewaehlt` aus: neu zeichnen, "veraltet"
 
     def _lage_gewaehlt(self) -> None:
         """Eine andere Lage heisst anders voxelisieren."""
@@ -5037,19 +5066,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._baue_zuletzt_menue()
             return
         self.oeffne(Path(pfad))
-
-
-def _farbsymbol(farbe: str, kante: int = 16) -> QtGui.QIcon:
-    """Ein farbiges Quadrat mit dunklem Rand als Symbol im Menü (zum Beispiel einer Bauteillage)."""
-    bild = QtGui.QPixmap(kante, kante)
-    bild.fill(QtGui.QColor(farbe))
-    maler = QtGui.QPainter(bild)
-    try:
-        maler.setPen(QtGui.QColor("#23262b"))
-        maler.drawRect(0, 0, kante - 1, kante - 1)
-    finally:
-        maler.end()
-    return QtGui.QIcon(bild)
 
 
 def _punkttext(werte) -> str:

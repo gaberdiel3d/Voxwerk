@@ -55,6 +55,12 @@ from voxwerk.strength.versagen import MODEN, versagensmoden
 # Konzept: "Aggregiert wird mit dem P-Mittel (p = 8)".
 P_MITTEL = 8
 
+HINWEIS_VOLLER_BAUMRAUM = (
+    "Die Kurzrechnung bewertet den vollen Bauraum, nicht das optimierte Bauteil. Das Konzept hält "
+    "fest, dass sich die Rangfolge nach der Optimierung ändern kann."
+)
+"""Der Satz, der zu jeder Empfehlung gehört (Kommandozeile und Fenster)."""
+
 # Konzept: "Anteil ueber 0,5 ausserhalb der Lasteinleitungszonen".
 SCHWELLE = 0.5
 

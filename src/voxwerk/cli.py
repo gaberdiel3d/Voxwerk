@@ -53,7 +53,7 @@ from pathlib import Path
 
 from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, ZIEL_ELEMENTE, Kurzlaufplan
 from voxwerk.geometry_in.aufbau import baue_aufgabe
-from voxwerk.manufacturing.orientation import GROBFAKTOR, kurzrechnung
+from voxwerk.manufacturing.orientation import GROBFAKTOR, HINWEIS_VOLLER_BAUMRAUM, kurzrechnung
 from voxwerk.optimize import (
     Checkpoint,
     lies_checkpoint,
@@ -236,11 +236,7 @@ def ausrichtung(args) -> int:
         f"'{pfad.name}' eintragen, oder 'rechne ... --lage {vorschlag.empfohlen.name}'. "
         "Geändert wurde nichts -- die Wahl bleibt bei dir."
     )
-    print(
-        "\nACHTUNG: Die Kurzrechnung bewertet den **vollen** Bauraum, nicht das "
-        "optimierte Bauteil. Das Konzept hält fest, dass sich die Rangfolge nach der "
-        "Optimierung ändern kann."
-    )
+    print(f"\nACHTUNG: {HINWEIS_VOLLER_BAUMRAUM}")
     return 0
 
 

@@ -124,3 +124,20 @@ def wende_an(app: QtWidgets.QApplication) -> None:
 def ansichtshintergrund(ansicht) -> None:
     """Der Verlaufshintergrund einer pyvista-Ansicht."""
     ansicht.set_background(ANSICHT_UNTEN, top=ANSICHT_OBEN)
+
+
+def farbsymbol(farbe: str, kante: int = 16) -> QtGui.QIcon:
+    """Ein farbiges Quadrat mit dunklem Rand als Symbol im Menü oder in der Tabelle.
+
+    Eine Bauteillage hat dieselbe Farbe im Bild, im Menü und in der Ergebnistabelle
+    (`ui/ausrichtung.py`).
+    """
+    bild = QtGui.QPixmap(kante, kante)
+    bild.fill(QtGui.QColor(farbe))
+    maler = QtGui.QPainter(bild)
+    try:
+        maler.setPen(QtGui.QColor("#23262b"))
+        maler.drawRect(0, 0, kante - 1, kante - 1)
+    finally:
+        maler.end()
+    return QtGui.QIcon(bild)

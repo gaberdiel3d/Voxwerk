@@ -151,7 +151,7 @@ class TestDieReiter:
         assert ANORDNUNG_FEST_LINKS == ("DATEI",)
         assert ANORDNUNG_FEST_RECHTS == ("PROGRAMM",)
         assert REITER == (
-            ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN")),
+            ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "BAUTEILLAGE", "MESSEN")),
             ("RECHNEN", ("RECHNEN",)),
             ("ERGEBNIS", ("ERGEBNIS",)),
         )

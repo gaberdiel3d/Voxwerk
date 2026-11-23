@@ -38,7 +38,11 @@ def _befund(name: str, index: float, stuetz: float = 0.1, bett: float = 500.0):
 
 
 def _vorschlag():
-    b = [_befund("Bauteillage 2", 0.5), _befund("Bauteillage 1", 1.0), _befund("Bauteillage 3", 2.0)]
+    b = [
+        _befund("Bauteillage 2", 0.5),
+        _befund("Bauteillage 1", 1.0),
+        _befund("Bauteillage 3", 2.0),
+    ]
     return SimpleNamespace(
         befunde=tuple(b), empfohlen=b[0], abstand=1.0, support_aktiv=True, warnungen=()
     )
@@ -143,6 +147,37 @@ class TestRechnenUndFragen:
         text = d._ergebnistext.text()
         assert "vollen" in text and "optimierte" in text
         assert "100" in text  # Abstand zur zweiten Wahl in Prozent
+
+
+class TestZwischenschichthaftung:
+    """Die Haftung zwischen den Schichten unter der Last ist das wichtigste Kriterium
+    (Nutzer, 23.11.2026); der Dialog stellt sie an die erste Stelle."""
+
+    def test_die_erste_zahlenspalte_ist_die_zwischenschichthaftung(self, dialog_mit) -> None:
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
+        kopf = [d._tabelle.horizontalHeaderItem(i).text() for i in range(d._tabelle.columnCount())]
+        assert "Zwischenschicht" in kopf[2]
+        assert "kleiner ist besser" in kopf[2]
+        assert "Stützbedarf" in kopf[3] and "Bettfläche" in kopf[4]
+
+    def test_der_text_erklaert_sie_als_wichtigsten_punkt(self, dialog_mit) -> None:
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
+        erklaerung = d._erklaerung.text()
+        assert "quer zur Schicht" in erklaerung and "zwischen den Schichten" in erklaerung
+        assert "wichtigste" in erklaerung
+
+    def test_die_zahl_der_zwischenschichthaftung_steht_in_der_tabelle(self, dialog_mit) -> None:
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
+        d.starte()
+        _warte(d)
+        assert d._tabelle.item(0, 2).text() == "0.500"
+        assert d._tabelle.item(2, 2).text() == "2.000"
+
+    def test_die_empfehlung_nennt_die_zwischenschichthaftung_als_grund(self, dialog_mit) -> None:
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
+        d.starte()
+        _warte(d)
+        assert "Zwischenschichthaftung" in d._ergebnistext.text()
 
 
 class TestFortschrittUndAbbruch:
