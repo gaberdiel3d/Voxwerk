@@ -368,6 +368,18 @@ wie die Proben gedruckt wurden.
 
 ## Umgebung einrichten
 
+**Voraussetzungen.**
+
+- **Windows 11 (64 Bit).** Nur dort ist das Programm geprüft; andere Systeme sind nicht getestet.
+- **Python 3.11 oder 3.12** (nicht 3.13). Die Umgebung unten bringt 3.12 mit, eine eigene Installation ist dafür nicht nötig.
+- **Den Quellcode** als Ordner auf dem Rechner, zum Beispiel als ZIP von der Projektseite oder mit `git clone`. Das Skript unten
+  wird in diesem Ordner ausgeführt und installiert das Programm von dort.
+- **Arbeitsspeicher:** Je feiner die Voxelkante, desto mehr. Das Programm schätzt Speicher und Zeit vor jedem Lauf und warnt, wenn
+  es nicht reicht; dann lagert es auf die Festplatte aus und wird deutlich langsamer.
+- **Smart App Control:** Auf Windows 11 mit dieser Funktion blockiert Windows einen Teil der Pakete aus conda-forge. Das Skript
+  tauscht sie deshalb gegen die PyPI-Fassung. Ob der Tausch ohne Smart App Control nötig ist, ist nicht geprüft; das Skript macht
+  ihn in jedem Fall.
+
 Einmalig, falls noch nicht vorhanden:
 
 ```powershell
