@@ -160,12 +160,14 @@ def _robuste_klasse():
         def _skala(self, v_dil: float, v_int: float, nachfuehren: bool) -> float:
             """V* / V*_dil; die Schranke wird alle `VOLUMEN_NACHFUEHREN` Aufrufe nachgeführt.
 
-            Fernández u. a. 2020, Gl. 13: V*_dil = V*_int * V_dil / V_int. Einzige Stelle
-            dieser Formel (auch `spikes/mindestgroesse_abgleich.py` nutzt sie).
+            Fernández u. a. 2020, Gl. 13: die Formel steht nur in
+            `voxwerk.optimize.robust.schranke_dilatiert`.
             """
+            from voxwerk.optimize.robust import schranke_dilatiert
+
             if nachfuehren:
                 if self.schranke_dil is None or self.aufrufe % VOLUMEN_NACHFUEHREN == 0:
-                    self.schranke_dil = self.ziel * v_dil / v_int
+                    self.schranke_dil = schranke_dilatiert(self.ziel, v_dil, v_int)
                 self.aufrufe += 1
             if self.schranke_dil is None:
                 raise RuntimeError("Die Volumenschranke V*_dil ist noch nicht gesetzt.")
