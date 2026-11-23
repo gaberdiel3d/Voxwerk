@@ -14,8 +14,13 @@ import pytest
 
 from voxwerk.optimize.speichergrenze import (
     GB_JE_MILLION_ELEMENTE,
+    NACHWEIS_GB,
+    NACHWEIS_GB_JE_TETRAEDER,
     SICHERHEIT,
+    TETRAEDER_JE_VOLUMEN_UND_KANTE,
+    materialvolumen_mm3,
     pruefe_speicher,
+    pruefe_speicher_aufgabe,
     schaetze_speicher,
     verfuegbarer_speicher_gb,
 )
@@ -92,6 +97,136 @@ class TestEntscheidung:
     def test_negativer_speicher(self) -> None:
         with pytest.raises(ValueError, match="verfügbare"):
             pruefe_speicher(1000, verfuegbar_gb=-1.0)
+
+
+class TestNachweisAusVolumenUndKante:
+    """Der Nachweis-Speicher folgt der Tetraederzahl (23.11.2026, vier Bauteile, [A]).
+
+    Gemessen: Tetraeder = 10 bis 11 x V / k^3 mit k = max(Voxelkante, 2 mm), dünne Teile 9 bis 17;
+    Speicher 34 bis 37 kB je Tetraeder. Wandwinkel: V 153.000 mm^3, 193.481 Tetraeder, 6,61 GB.
+    Kopfhalter bei 1,75 mm: V 719.000 mm^3, laut Bericht 903.088 Tetraeder.
+    """
+
+    WANDWINKEL_MM3 = 153_000.0
+    KOPFHALTER_MM3 = 719_000.0
+
+    def test_ohne_volumen_gilt_der_feste_ansatz(self) -> None:
+        assert schaetze_speicher(318_087).nachweis_gb == NACHWEIS_GB
+
+    def test_die_tetraeder_kommen_aus_volumen_und_kante(self) -> None:
+        s = schaetze_speicher(100_000, material_mm3=self.WANDWINKEL_MM3, voxelkante_mm=1.75)
+        erwartet = (
+            TETRAEDER_JE_VOLUMEN_UND_KANTE * self.WANDWINKEL_MM3 / 2.0**3 * NACHWEIS_GB_JE_TETRAEDER
+        )
+        assert s.nachweis_gb == pytest.approx(erwartet)
+
+    def test_unter_der_mindestkante_aendert_die_voxelkante_nichts(self) -> None:
+        a = schaetze_speicher(1000, material_mm3=1.0e5, voxelkante_mm=0.5).nachweis_gb
+        b = schaetze_speicher(1000, material_mm3=1.0e5, voxelkante_mm=2.0).nachweis_gb
+        assert a == pytest.approx(b)
+
+    def test_ueber_der_mindestkante_folgt_die_netzkante_der_voxelkante(self) -> None:
+        a = schaetze_speicher(1000, material_mm3=1.0e5, voxelkante_mm=2.0).nachweis_gb
+        b = schaetze_speicher(1000, material_mm3=1.0e5, voxelkante_mm=4.0).nachweis_gb
+        assert b == pytest.approx(a / 8.0)
+
+    def test_der_kopfhalter_bei_1_75_mm_liegt_ueber_30_gb(self) -> None:
+        """Die Extrapolation aus dem Arbeitsstand (rund 31 GB bei 903.088 Tetraedern)."""
+        s = schaetze_speicher(600_000, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75)
+        assert s.nachweis_gb >= 31.0
+        assert s.produktspitze_gb >= s.nachweis_gb
+
+    def test_der_wandwinkel_wird_nicht_unterschaetzt_und_nicht_verdoppelt(self) -> None:
+        gemessen = 6.61  # GB, Prozess-Spitze bei 193.481 Tetraedern
+        s = schaetze_speicher(100_000, material_mm3=self.WANDWINKEL_MM3, voxelkante_mm=1.75)
+        assert gemessen <= s.nachweis_gb <= 1.5 * gemessen
+
+    def test_ein_kleines_teil_wird_nicht_mehr_so_vorsichtig_eingeschaetzt(self) -> None:
+        klein = schaetze_speicher(50_000, material_mm3=2.0e4, voxelkante_mm=1.0).nachweis_gb
+        assert klein < NACHWEIS_GB / 4.0
+
+    def test_nur_eines_von_beiden_ist_ein_fehler(self) -> None:
+        with pytest.raises(ValueError, match="Volumen und die Voxelkante"):
+            schaetze_speicher(1000, material_mm3=1.0e5)
+        with pytest.raises(ValueError, match="Volumen und die Voxelkante"):
+            schaetze_speicher(1000, voxelkante_mm=1.0)
+
+    @pytest.mark.parametrize(
+        "volumen,kante", [(0.0, 1.0), (-5.0, 1.0), (1.0e5, 0.0), (1.0e5, float("nan"))]
+    )
+    def test_unbrauchbare_werte_werden_gemeldet(self, volumen: float, kante: float) -> None:
+        with pytest.raises(ValueError, match="muss positiv"):
+            schaetze_speicher(1000, material_mm3=volumen, voxelkante_mm=kante)
+
+    def test_der_nachweis_allein_ist_eine_warnung_kein_abbruch(self) -> None:
+        """Passt die Optimierung, aber nicht der Nachweis: Warnung mit Hinweis, kein Abbruch."""
+        u = pruefe_speicher(
+            599_950, verfuegbar_gb=24.0, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75
+        )
+        assert u.zustand == "warnung" and not u.abbruch
+        assert "Nachweis" in u.text and "GB" in u.text
+
+    def test_der_text_nennt_den_nachweis_und_seine_herkunft(self) -> None:
+        u = pruefe_speicher(
+            599_950, verfuegbar_gb=None, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75
+        )
+        assert "Nachweis" in u.text and "Tetraeder" in u.text
+
+    def test_materialvolumen_aus_zonen_und_ziel(self) -> None:
+        # 100 aktive Elemente zu 40 % + 10 feste, Kante 2 mm: (40 + 10) * 8 mm^3
+        assert materialvolumen_mm3(100, 10, 0.4, 2.0) == pytest.approx(400.0)
+
+    @pytest.mark.parametrize(
+        "aktiv,fest,anteil,kante",
+        [
+            (-1, 0, 0.5, 1.0),
+            (1, -1, 0.5, 1.0),
+            (1, 0, 0.0, 1.0),
+            (1, 0, 1.5, 1.0),
+            (1, 0, 0.5, 0.0),
+        ],
+    )
+    def test_materialvolumen_prueft_die_eingaben(
+        self, aktiv: int, fest: int, anteil: float, kante: float
+    ) -> None:
+        with pytest.raises(ValueError, match="muss|müssen"):
+            materialvolumen_mm3(aktiv, fest, anteil, kante)
+
+
+class TestPruefungFuerEineAufgabe:
+    """`pruefe_speicher_aufgabe` bildet Volumen und Kante aus der Aufgabe (Zonen, Ziel, Gitter)."""
+
+    @staticmethod
+    def _aufgabe(aktiv: int, fest: int, anteil: float, h: float):
+        from types import SimpleNamespace
+
+        import numpy as np
+
+        n = aktiv + fest + 5
+        zonen = SimpleNamespace(
+            aktiv=np.arange(n) < aktiv, fest=(np.arange(n) >= aktiv) & (np.arange(n) < aktiv + fest)
+        )
+        return SimpleNamespace(
+            zonen=zonen,
+            ziel=SimpleNamespace(verbleibender_anteil=anteil),
+            gitter=SimpleNamespace(nel=n, h_mm=h),
+        )
+
+    def test_der_text_nennt_den_nachweis_aus_der_tetraederzahl(self) -> None:
+        # (100.000 * 0,4 + 5.000) Elemente zu (1,0 mm)^3 = 45.000 mm^3, k = 2 mm
+        a = self._aufgabe(100_000, 5_000, 0.4, 1.0)
+        u = pruefe_speicher_aufgabe(a, verfuegbar_gb=64.0)
+        erwartet = round(TETRAEDER_JE_VOLUMEN_UND_KANTE * 45_000.0 / 2.0**3)
+        assert f"{erwartet:,}".replace(",", ".") in u.text
+        assert u.zustand == "ok"
+        # Nur die Tausender der Tetraederzahl bekommen einen Punkt, die Satzzeichen bleiben.
+        assert "GB, Nachweis" in u.text and "Tetraeder), Spitze" in u.text
+
+    def test_ein_grosses_teil_bekommt_die_warnung_zum_nachweis(self) -> None:
+        # 600.000 Elemente zu 1,75 mm: Optimierung rund 6,6 GB passt in 24 GB, der Nachweis nicht
+        a = self._aufgabe(600_000, 0, 0.5, 1.75)
+        u = pruefe_speicher_aufgabe(a, verfuegbar_gb=24.0)
+        assert u.zustand == "warnung" and "Nachweis" in u.text
 
 
 def test_verfuegbarer_speicher_ist_positiv_oder_unbekannt() -> None:

@@ -24,6 +24,13 @@ passt.
   Die Tetraederzahl hängt am Teil, nicht an der Voxelkante; angesetzt: 10,5 GB
   (15 % über dem höchsten Messwert [A]). Vor S2 lagen die Messwerte bei 9,9 und
   10,2 GB, weil die Optimierung noch im Speicher stand.
+**Seit dem 23.11.2026 folgt der Nachweis der Tetraederzahl** (vier Bauteile, [A]): Sie ist
+  rund 11 x V / k^3 mit V dem Materialvolumen und k = max(Voxelkante, 2 mm), dünne oder kleine
+  Teile streuen von 9 bis 17; der Speicher ist 34 bis 37 kB je Tetraeder (Wandwinkel 1,75 mm:
+  193.481 Tetraeder, 6,61 GB = 34,2 kB; Kragarm 35 kB, Kopfhalter 34 kB, x_achse 37 kB). Der feste
+  Ansatz 10,5 GB galt nur für rund 300.000 Tetraeder; der Kopfhalter bei 1,75 mm hat 903.088
+  Tetraeder, linear fortgeschrieben rund 31 GB (extrapoliert: größter gemessener Punkt sind 272.000
+  Tetraeder). Ohne Volumen (nur die Elementzahl bekannt) gilt weiter der feste Ansatz.
 * Nach der Optimierung stehen nur noch Reste im Speicher (0,55 bis 0,99 GB bei
   den Messungen, rund 0,1 der Optimierungsspitze): `REST_ANTEIL` = 0,2.
 
@@ -45,7 +52,14 @@ GB_JE_MILLION_ELEMENTE: float = 11.0
 """Spitze der Optimierung je Million Elemente (gemessen höchstens 9,1; 18.11.2026)."""
 
 NACHWEIS_GB: float = 10.5
-"""Spitze des Nachweises am Netz; gemessen 5,3, 5,4 und 9,1 GB an drei Bauteilen [A]."""
+"""Spitze des Nachweises am Netz, wenn das Volumen nicht bekannt ist; gemessen 5,3, 5,4 und 9,1 GB
+an drei Bauteilen [A]. Mit Volumen und Voxelkante gilt stattdessen die Tetraederzahl."""
+
+TETRAEDER_JE_VOLUMEN_UND_KANTE: float = 11.0
+"""Tetraeder des Nachweisnetzes je V / k^3; gemessen 10 bis 11, dünne Teile 9 bis 17 [A]."""
+
+NACHWEIS_GB_JE_TETRAEDER: float = 3.7e-5
+"""Spitze des Nachweises je Tetraeder in GB (37 kB; gemessen 34 bis 37 kB an vier Bauteilen) [A]."""
 
 REST_ANTEIL: float = 0.2
 """Anteil der Optimierungsspitze, der beim Nachweis noch im Speicher steht [A]."""
@@ -61,15 +75,76 @@ class Speicherschaetzung:
     optimierung_gb: float
     nachweis_gb: float
     produktspitze_gb: float
+    nachweis_tetraeder: int | None = None
+    """Die geschätzte Tetraederzahl des Nachweises; `None`, wenn das Volumen nicht bekannt war."""
 
 
-def schaetze_speicher(elemente: int) -> Speicherschaetzung:
-    """Die erwartete Speicherspitze für ein Gitter mit `elemente` Elementen."""
+def materialvolumen_mm3(
+    aktive_elemente: int, feste_elemente: int, verbleibender_anteil: float, voxelkante_mm: float
+) -> float:
+    """Näherung für das Volumen des fertigen Bauteils: aktive Elemente mal Zielanteil plus feste.
+
+    Die Reduktion bezieht sich auf den Entwurfsraum ohne geschützte Bereiche (Konzept); die festen
+    Elemente bleiben ganz stehen.
+
+    Raises:
+        ValueError: bei negativer Elementzahl, einem Anteil außerhalb von (0, 1] oder einer nicht
+            positiven Voxelkante.
+    """
+    if aktive_elemente < 0 or feste_elemente < 0:
+        raise ValueError(
+            f"Die Elementzahlen müssen ab 0 sein, angegeben sind {aktive_elemente} aktive und "
+            f"{feste_elemente} feste."
+        )
+    if not math.isfinite(verbleibender_anteil) or not 0.0 < verbleibender_anteil <= 1.0:
+        raise ValueError(
+            f"Der verbleibende Anteil muss in (0, 1] liegen, angegeben ist {verbleibender_anteil}."
+        )
+    if not math.isfinite(voxelkante_mm) or voxelkante_mm <= 0.0:
+        raise ValueError(f"Die Voxelkante muss positiv sein, angegeben ist {voxelkante_mm} mm.")
+    return (aktive_elemente * verbleibender_anteil + feste_elemente) * voxelkante_mm**3
+
+
+def _nachweis_tetraeder(material_mm3: float, voxelkante_mm: float) -> float:
+    """Geschätzte Tetraederzahl des Nachweisnetzes aus Volumen und Voxelkante."""
+    from voxwerk.validation.am_netz import nachweisnetzgroesse
+
+    if not math.isfinite(material_mm3) or material_mm3 <= 0.0:
+        raise ValueError(
+            f"Das Volumen des Bauteils muss positiv und endlich sein, angegeben ist {material_mm3}."
+        )
+    kante = nachweisnetzgroesse(voxelkante_mm)  # prüft die Voxelkante: "muss positiv"
+    return TETRAEDER_JE_VOLUMEN_UND_KANTE * material_mm3 / kante**3
+
+
+def schaetze_speicher(
+    elemente: int, *, material_mm3: float | None = None, voxelkante_mm: float | None = None
+) -> Speicherschaetzung:
+    """Die erwartete Speicherspitze für ein Gitter mit `elemente` Elementen.
+
+    Mit `material_mm3` **und** `voxelkante_mm` folgt der Nachweis der Tetraederzahl, sonst gilt der
+    feste Ansatz `NACHWEIS_GB`.
+
+    Raises:
+        ValueError: bei nicht positiver Elementzahl, nicht positivem Volumen oder Voxelkante, oder
+            wenn nur eines von beiden angegeben ist.
+    """
     if not isinstance(elemente, int | float) or not math.isfinite(elemente) or not elemente > 0:
         raise ValueError(f"Die Elementzahl muss positiv sein, angegeben ist {elemente}.")
+    if (material_mm3 is None) != (voxelkante_mm is None):
+        raise ValueError(
+            "Für die Schätzung des Nachweises gehören das Volumen und die Voxelkante zusammen; "
+            f"angegeben ist nur {'das Volumen' if voxelkante_mm is None else 'die Voxelkante'}."
+        )
     opt = GB_JE_MILLION_ELEMENTE * elemente / 1.0e6
-    spitze = max(opt, NACHWEIS_GB) + REST_ANTEIL * opt
-    return Speicherschaetzung(opt, NACHWEIS_GB, spitze)
+    tetraeder: int | None = None
+    nachweis = NACHWEIS_GB
+    if material_mm3 is not None and voxelkante_mm is not None:
+        geschaetzt = _nachweis_tetraeder(material_mm3, voxelkante_mm)
+        tetraeder = max(1, round(geschaetzt))
+        nachweis = NACHWEIS_GB_JE_TETRAEDER * geschaetzt
+    spitze = max(opt, nachweis) + REST_ANTEIL * opt
+    return Speicherschaetzung(opt, nachweis, spitze, tetraeder)
 
 
 def groesste_elementzahl(verfuegbar_gb: float) -> int:
@@ -146,21 +221,37 @@ class Speicherurteil:
         return self.zustand == "abbruch"
 
 
-def pruefe_speicher(elemente: int, verfuegbar_gb: float | None) -> Speicherurteil:
+def pruefe_speicher(
+    elemente: int,
+    verfuegbar_gb: float | None,
+    *,
+    material_mm3: float | None = None,
+    voxelkante_mm: float | None = None,
+) -> Speicherurteil:
     """Vergleicht die Schätzung mit dem freien Speicher.
 
     Abbruch, wenn die Optimierung nicht passt; Warnung, wenn nur der Nachweis am
-    Ende nicht mehr passt (er lässt sich mit ``--kein-nachweis`` abschalten).
+    Ende nicht mehr passt (er lässt sich mit ``--kein-nachweis`` abschalten). Mit Volumen und
+    Voxelkante wird der Nachweis aus der Tetraederzahl geschätzt (siehe `schaetze_speicher`).
     """
     if verfuegbar_gb is not None and (not math.isfinite(verfuegbar_gb) or verfuegbar_gb < 0.0):
         raise ValueError(
             f"Der verfügbare Speicher muss ab 0 GB sein, angegeben ist {verfuegbar_gb}."
         )
-    s = schaetze_speicher(elemente)
-    kopf = (
-        f"Speicher: Optimierung {s.optimierung_gb:.1f} GB, Spitze des ganzen Laufs "
-        f"{s.produktspitze_gb:.1f} GB (Schätzung aus Messungen an einem Bauteil)"
-    )
+    s = schaetze_speicher(elemente, material_mm3=material_mm3, voxelkante_mm=voxelkante_mm)
+    if s.nachweis_tetraeder is None:
+        kopf = (
+            f"Speicher: Optimierung {s.optimierung_gb:.1f} GB, Spitze des ganzen Laufs "
+            f"{s.produktspitze_gb:.1f} GB (Schätzung aus Messungen an einem Bauteil)"
+        )
+    else:
+        tetraeder = f"{s.nachweis_tetraeder:,}".replace(",", ".")  # 26.482, nicht 26,482
+        kopf = (
+            f"Speicher: Optimierung {s.optimierung_gb:.1f} GB, Nachweis {s.nachweis_gb:.1f} GB "
+            f"(rund {tetraeder} Tetraeder), Spitze des ganzen Laufs "
+            f"{s.produktspitze_gb:.1f} GB (Schätzung aus Messungen an vier Bauteilen)"
+        )
+
     if verfuegbar_gb is None:
         return Speicherurteil(
             "unbekannt", f"{kopf}; der freie Speicher wurde nicht ermittelt, keine Prüfung."
@@ -180,3 +271,24 @@ def pruefe_speicher(elemente: int, verfuegbar_gb: float | None) -> Speicherurtei
             "mit '--kein-nachweis' entfällt er, oder andere Programme vorher schließen.",
         )
     return Speicherurteil("ok", f"{kopf}, {frei}.")
+
+
+def pruefe_speicher_aufgabe(aufgabe, verfuegbar_gb: float | None) -> Speicherurteil:
+    """`pruefe_speicher` für eine fertig aufgebaute Aufgabe.
+
+    Das Volumen des Bauteils ist die Näherung aus `materialvolumen_mm3` (aktive Elemente mal
+    verbleibender Anteil plus feste Elemente), die Voxelkante die des Gitters.
+    """
+    zonen = aufgabe.zonen
+    volumen = materialvolumen_mm3(
+        int(zonen.aktiv.sum()),
+        int(zonen.fest.sum()),
+        float(aufgabe.ziel.verbleibender_anteil),
+        float(aufgabe.gitter.h_mm),
+    )
+    return pruefe_speicher(
+        aufgabe.gitter.nel,
+        verfuegbar_gb,
+        material_mm3=volumen,
+        voxelkante_mm=float(aufgabe.gitter.h_mm),
+    )

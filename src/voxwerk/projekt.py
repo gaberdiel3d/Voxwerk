@@ -69,7 +69,7 @@ from voxwerk.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from voxwerk.optimize.robust import interne_konstanten as interne_konstanten_von_b1n
 from voxwerk.optimize.robust import kennung as kennung_von_b1n
 from voxwerk.optimize.schleife import Protokollzeile
-from voxwerk.optimize.speichergrenze import pruefe_speicher, verfuegbarer_speicher_gb
+from voxwerk.optimize.speichergrenze import pruefe_speicher_aufgabe, verfuegbarer_speicher_gb
 from voxwerk.postprocess.abdeckung import (
     abdeckung_der_auswahlen,
     warnungen_zur_abdeckung,
@@ -920,7 +920,7 @@ def rechne_projekt(
     stuetzen_erlaubt = aufgabe.drucker.stuetzmodus_wirksam == "minimieren"
     if not aufgabe.drucker.isotrop:
         melde(f"  Stützmodus:     {STUETZMODI[aufgabe.drucker.stuetzmodus_wirksam]}")
-    speicher = pruefe_speicher(aufgabe.gitter.nel, verfuegbarer_speicher_gb())
+    speicher = pruefe_speicher_aufgabe(aufgabe, verfuegbarer_speicher_gb())
     melde(f"  {speicher.text}")
     if konfiguration.modus != "isotrop":  # nur der FDM-Modus hat den Ueberhangfilter
         melde(f"  Rechenkern Brückenterm: {kern_info(waehle_kern('automatisch'))}")
