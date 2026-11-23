@@ -1,4 +1,4 @@
-# conda-Umgebung fuer den Strukturoptimierer (Zielsystem Windows win-64).
+# conda-Umgebung fuer Voxwerk (Zielsystem Windows win-64).
 #
 # NICHT mit "conda env create -f environment.yml" allein anlegen -- das reicht
 # nicht. Auf dem Zielrechner laeuft Smart App Control und blockiert mehrere von
