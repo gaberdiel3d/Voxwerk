@@ -7,6 +7,16 @@ ist das Kriterium, sobald der Nutzer sie freigibt. Ausgeführt wird sie am Fenst
 Beispiel `winkel_test` und ein zweites Bauteil. Jede Eingabe entsteht nur im Fenster, keine
 Handarbeit an der YAML-Datei.
 
+## Vorbereitung (23.11.2026)
+
+- **Teil A:** `examples/Winkel test.STEP` (Winkel, bekannte Ergebnisse aus `winkel_test`).
+- **Teil B:** `examples/wippe.step` (andere Form: Hebel mit Lager in der Mitte). Das ist ein Vorschlag;
+  jedes andere Teil mit anderer Form geht auch.
+- Start: `& "C:\Users\<user>\miniforge3\envs\so\python.exe" -m voxwerk oberflaeche` (PowerShell).
+- Fehleingaben für das dritte Kriterium: einmal ohne Last "Prüfen" drücken, einmal eine Zone doppelt
+  belegen (Zone fest und leer auf demselben Bereich).
+- Vorher keine alte `.oberflaeche.yaml` verwenden: Fenster neu starten, damit nichts aus früheren Läufen bleibt.
+- Das Protokoll unten direkt beim Durchklicken füllen, Auffälligkeiten mit Schritt-Nummer.
 ## Je Teil
 
 1. Modell laden (STEP oder Netz). Drucklage wählen, Modell steht im Druckkoordinatensystem (z oben).
