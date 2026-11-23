@@ -227,27 +227,6 @@ GRUPPEN: tuple[Gruppe, ...] = (
         ),
     ),
     Gruppe(
-        "WERKSTOFF",
-        (
-            Befehl(
-                "werkstoff.werte",
-                "Werte",
-                "Öffnet alle Kennwerte des Filaments. Was der Hersteller nicht angibt, "
-                "wird aus der Materialklasse abgeleitet.",
-                "werkstoff",
-                "_material_aendern",
-            ),
-            Befehl(
-                "werkstoff.profil",
-                "Profil",
-                "Speichert die geänderten Werte als eigenes Profil -- es gilt dann "
-                "für alle Projekte.",
-                "profil",
-                "_profil_speichern",
-            ),
-        ),
-    ),
-    Gruppe(
         "RECHNEN",
         (
             Befehl(
@@ -355,7 +334,7 @@ ANORDNUNG_FEST_LINKS: tuple[str, ...] = ("DATEI",)
 """Gruppen, die links immer sichtbar sind (Namen aus `GRUPPEN`)."""
 
 REITER: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN", "WERKSTOFF")),
+    ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN")),
     ("RECHNEN", ("RECHNEN",)),
     ("ERGEBNIS", ("ERGEBNIS",)),
 )
@@ -488,20 +467,6 @@ def _liste(m: QtGui.QPainter, k: float) -> None:
         m.drawLine(QtCore.QPointF(0.36 * k, y), QtCore.QPointF(0.84 * k, y))
 
 
-def _werkstoff(m: QtGui.QPainter, k: float) -> None:
-    """Eine Filamentrolle."""
-    m.drawEllipse(QtCore.QRectF(0.16 * k, 0.16 * k, 0.68 * k, 0.68 * k))
-    m.drawEllipse(QtCore.QRectF(0.40 * k, 0.40 * k, 0.20 * k, 0.20 * k))
-
-
-def _profil(m: QtGui.QPainter, k: float) -> None:
-    """Eine Rolle mit Haken -- gespeichert."""
-    m.drawEllipse(QtCore.QRectF(0.12 * k, 0.12 * k, 0.56 * k, 0.56 * k))
-    m.drawEllipse(QtCore.QRectF(0.32 * k, 0.32 * k, 0.16 * k, 0.16 * k))
-    m.drawLine(QtCore.QPointF(0.56 * k, 0.76 * k), QtCore.QPointF(0.68 * k, 0.88 * k))
-    m.drawLine(QtCore.QPointF(0.68 * k, 0.88 * k), QtCore.QPointF(0.90 * k, 0.56 * k))
-
-
 def _uebernehmen(m: QtGui.QPainter, k: float) -> None:
     """Ein Wuerfelgitter -- die Voxelisierung."""
     for i in range(3):
@@ -595,8 +560,6 @@ SYMBOLE: dict[str, object] = {
     "symmetrie_linie": _symmetrie_linie,
     "messen": _messen,
     "liste": _liste,
-    "werkstoff": _werkstoff,
-    "profil": _profil,
     "uebernehmen": _uebernehmen,
     "generieren": _generieren,
     "pruefansicht": _pruefansicht,

@@ -151,10 +151,16 @@ class TestDieReiter:
         assert ANORDNUNG_FEST_LINKS == ("DATEI",)
         assert ANORDNUNG_FEST_RECHTS == ("PROGRAMM",)
         assert REITER == (
-            ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN", "WERKSTOFF")),
+            ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN")),
             ("RECHNEN", ("RECHNEN",)),
             ("ERGEBNIS", ("ERGEBNIS",)),
         )
+
+    def test_das_material_steht_nicht_in_der_leiste(self):
+        """Hersteller, Material, Profil, Werte und Profil speichern stehen im Bereich
+        "Material" links; dieselben Knöpfe oben waren doppelt (Nutzer, 23.11.2026)."""
+        assert not {b.kennung for b in alle_befehle() if b.kennung.startswith("werkstoff.")}
+        assert "WERKSTOFF" not in {g.name for g in GRUPPEN}
 
     def test_die_reiternamen_sind_eindeutig_und_in_versalien(self):
         namen = [n for n, _g in REITER]
