@@ -10,7 +10,7 @@ Handarbeit an der YAML-Datei.
 ## Vorbereitung (23.11.2026)
 
 - **Teil A:** `examples/Winkel test.STEP` (Winkel, bekannte Ergebnisse aus `winkel_test`).
-- **Teil B:** `examples/wippe.step` (andere Form: Hebel mit Lager in der Mitte). Das ist ein Vorschlag;
+- **Teil B:** `examples/wippe.step` (Form nicht geprüft). Das ist ein Vorschlag;
   jedes andere Teil mit anderer Form geht auch.
 - Start: `& "C:\Users\<user>\miniforge3\envs\so\python.exe" -m voxwerk oberflaeche` (PowerShell).
 - Fehleingaben für das dritte Kriterium: einmal ohne Last "Prüfen" drücken, einmal eine Zone doppelt
