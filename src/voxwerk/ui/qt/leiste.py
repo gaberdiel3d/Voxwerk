@@ -12,9 +12,13 @@ SolidCraft als Vorlage (24.10.2026). Dessen Leiste ist
               ids: &["solid.extrude", "solid.revolve", "solid.hole"] }
 
 Reiter, Gruppe, wie viele Befehle einen eigenen Knopf bekommen, und die
-Befehle in ihrer Reihenfolge. Dasselbe steht hier -- **ohne Reiter**:
-Fusion hat mehrere hundert Befehle, wir rund fuenfzehn, und was auf
-einen Reiter passt, gehoert nicht auf drei.
+Befehle in ihrer Reihenfolge. Dasselbe steht hier. **Reiter gibt es seit
+dem 23.11.2026**: Mit 23 Knoepfen in einer Zeile war die Leiste 1495 px
+breit (Segoe UI) und 1688 px mit der Linux-Rueckfallschrift DejaVu Sans
+(gemessen mit `QToolButton.sizeHint`); in schmaleren Fenstern kuerzte Qt
+die Beschriftungen ("B...e"). DATEI links und PROGRAMM rechts stehen
+immer da wie in Fusion, dazwischen waehlt der Reiter die Gruppen
+(`REITER`). Die Reihenfolge der Reiter ist die des Arbeitsablaufs.
 
 ## Warum die Markierarten Knoepfe sind und kein Menue
 
@@ -347,6 +351,20 @@ def alle_befehle() -> tuple[Befehl, ...]:
     return tuple(b for g in GRUPPEN for b in g.befehle)
 
 
+ANORDNUNG_FEST_LINKS: tuple[str, ...] = ("DATEI",)
+"""Gruppen, die links immer sichtbar sind (Namen aus `GRUPPEN`)."""
+
+REITER: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN", "WERKSTOFF")),
+    ("RECHNEN", ("RECHNEN",)),
+    ("ERGEBNIS", ("ERGEBNIS",)),
+)
+"""Die Reiter in der Reihenfolge des Arbeitsablaufs: Name und die Gruppen, die er zeigt."""
+
+ANORDNUNG_FEST_RECHTS: tuple[str, ...] = ("PROGRAMM",)
+"""Gruppen, die rechts immer sichtbar sind."""
+
+
 # --------------------------------------------------------------------------- #
 # Die Symbole
 # --------------------------------------------------------------------------- #
@@ -632,30 +650,29 @@ SYMBOLKANTE = 26
 def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
     """Baut die Befehlsleiste fuer ein Hauptfenster.
 
-    Jeder Knopf ruft die Methode, die sein `Befehl` nennt -- die Leiste
-    rechnet nichts und weiss nichts ueber den Zustand des Fensters.
+    Links stehen die Gruppen aus `ANORDNUNG_FEST_LINKS`, in der Mitte ein Reiter
+    je Eintrag von `REITER`, rechts die aus `ANORDNUNG_FEST_RECHTS`. Jeder Knopf
+    ruft die Methode, die sein `Befehl` nennt -- die Leiste rechnet nichts und
+    weiss nichts ueber den Zustand des Fensters.
 
     Returns:
-        Das Widget und die Knoepfe nach Kennung, damit das Fenster sie
-        ein- und ausschalten kann.
+        Das Widget (mit dem Attribut `reiterleiste`, der `QTabBar`) und die
+        Knoepfe nach Kennung, damit das Fenster sie ein- und ausschalten kann.
+
+    Raises:
+        KeyError: wenn die Anordnung eine Gruppe nennt, die es nicht gibt.
     """
     from PySide6 import QtWidgets
 
     from voxwerk.ui.qt.uebersetzen import uebersetze
 
-    leiste = QtWidgets.QWidget()
-    waagerecht = QtWidgets.QHBoxLayout(leiste)
-    waagerecht.setContentsMargins(6, 2, 6, 2)
-    waagerecht.setSpacing(2)
-
+    nach_name = {g.name: g for g in GRUPPEN}
     knoepfe: dict[str, object] = {}
-    for nummer, gruppe in enumerate(GRUPPEN):
-        if nummer:
-            strich = QtWidgets.QFrame()
-            strich.setFrameShape(QtWidgets.QFrame.Shape.VLine)
-            strich.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
-            waagerecht.addWidget(strich)
 
+    def gruppen_spalte(name: str) -> QtWidgets.QVBoxLayout:
+        if name not in nach_name:
+            raise KeyError(f"Die Leiste nennt die Gruppe '{name}', die es nicht gibt.")
+        gruppe = nach_name[name]
         spalte = QtWidgets.QVBoxLayout()
         spalte.setSpacing(0)
         reihe = QtWidgets.QHBoxLayout()
@@ -675,9 +692,54 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
         schild.setFont(schrift)
         schild.setProperty("rolle", "hinweis")
         spalte.addWidget(schild)
-        waagerecht.addLayout(spalte)
+        return spalte
+
+    def strich() -> QtWidgets.QFrame:
+        s = QtWidgets.QFrame()
+        s.setFrameShape(QtWidgets.QFrame.Shape.VLine)
+        s.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
+        return s
+
+    leiste = QtWidgets.QWidget()
+    waagerecht = QtWidgets.QHBoxLayout(leiste)
+    waagerecht.setContentsMargins(6, 2, 6, 2)
+    waagerecht.setSpacing(2)
+
+    for name in ANORDNUNG_FEST_LINKS:
+        waagerecht.addLayout(gruppen_spalte(name))
+    waagerecht.addWidget(strich())
+
+    # Die Mitte: Reiterleiste ueber den Gruppen des gewaehlten Reiters.
+    mitte = QtWidgets.QVBoxLayout()
+    mitte.setSpacing(0)
+    reiterleiste = QtWidgets.QTabBar()
+    reiterleiste.setDrawBase(False)
+    reiterleiste.setExpanding(False)
+    reiterleiste.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+    seiten = QtWidgets.QStackedWidget()
+    for reiter, gruppen in REITER:
+        reiterleiste.addTab(uebersetze(reiter))
+        seite = QtWidgets.QWidget()
+        zeile = QtWidgets.QHBoxLayout(seite)
+        zeile.setContentsMargins(0, 0, 0, 0)
+        zeile.setSpacing(2)
+        for nummer, name in enumerate(gruppen):
+            if nummer:
+                zeile.addWidget(strich())
+            zeile.addLayout(gruppen_spalte(name))
+        zeile.addStretch(1)
+        seiten.addWidget(seite)
+    reiterleiste.currentChanged.connect(seiten.setCurrentIndex)
+    mitte.addWidget(reiterleiste, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+    mitte.addWidget(seiten)
+    waagerecht.addLayout(mitte)
 
     waagerecht.addStretch(1)
+    waagerecht.addWidget(strich())
+    for name in ANORDNUNG_FEST_RECHTS:
+        waagerecht.addLayout(gruppen_spalte(name))
+
+    leiste.reiterleiste = reiterleiste  # type: ignore[attr-defined]
     return leiste, knoepfe
 
 

@@ -11,8 +11,11 @@ Dessen Leiste ist **datengetrieben** beschrieben
               ids: &["solid.extrude", "solid.revolve", "solid.hole"] }
 
 Reiter, Gruppe, wie viele Befehle einen eigenen Knopf bekommen, und die
-Befehle in ihrer Reihenfolge. Genau das steht hier -- ohne Reiter, denn
-wir haben rund fünfzehn Befehle und nicht mehrere hundert.
+Befehle in ihrer Reihenfolge. Seit dem 23.11.2026 gibt es auch hier Reiter
+(Wunsch des Nutzers nach dem Vorbild von Fusion): Die Leiste war mit 23 Knöpfen
+zu breit und wurde bei schmalen Fenstern oder breiterer Schrift (Linux)
+gekürzt. DATEI links und PROGRAMM rechts stehen immer da, dazwischen wählt
+der Reiter, welche Gruppen sichtbar sind.
 
 Geprüft wird das **Modell**, nicht das Aussehen: dass jeder Befehl in
 genau einer Gruppe steht, eine Beschriftung und einen Hinweis hat, und
@@ -25,7 +28,14 @@ import pytest
 from hilfen_ui import befehl_zu
 
 from voxwerk.ui.klick import ARTEN
-from voxwerk.ui.qt.leiste import GRUPPEN, Befehl, alle_befehle
+from voxwerk.ui.qt.leiste import (
+    ANORDNUNG_FEST_LINKS,
+    ANORDNUNG_FEST_RECHTS,
+    GRUPPEN,
+    REITER,
+    Befehl,
+    alle_befehle,
+)
 
 
 class TestDasModell:
@@ -124,3 +134,84 @@ class TestDieFarbenPassenZurSzene:
         assert befehl_zu("markieren.lager").farbe == FARBE_LAGER
         assert befehl_zu("markieren.kraft").farbe == FARBE_KRAFT
         assert befehl_zu("markieren.geschuetzt").farbe == FARBE_GESCHUETZT
+
+
+class TestDieReiter:
+    def test_jede_gruppe_steht_an_genau_einer_stelle(self):
+        """Fest links, in einem Reiter oder fest rechts -- keine fehlt, keine doppelt."""
+        namen = [g.name for g in GRUPPEN]
+        angeordnet = [
+            *ANORDNUNG_FEST_LINKS,
+            *(n for _reiter, gruppen in REITER for n in gruppen),
+            *ANORDNUNG_FEST_RECHTS,
+        ]
+        assert sorted(angeordnet) == sorted(namen)
+
+    def test_die_reiter_sind_wie_vereinbart(self):
+        assert ANORDNUNG_FEST_LINKS == ("DATEI",)
+        assert ANORDNUNG_FEST_RECHTS == ("PROGRAMM",)
+        assert REITER == (
+            ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "MESSEN", "WERKSTOFF")),
+            ("RECHNEN", ("RECHNEN",)),
+            ("ERGEBNIS", ("ERGEBNIS",)),
+        )
+
+    def test_die_reiternamen_sind_eindeutig_und_in_versalien(self):
+        namen = [n for n, _g in REITER]
+        assert len(namen) == len(set(namen))
+        assert all(n == n.upper() and n.strip() for n in namen)
+
+
+class _Fenster:
+    """Ein Fenster, an dem jede Methode existiert und nichts tut."""
+
+    def __getattr__(self, name: str):
+        return lambda *a, **k: None
+
+
+class TestDieLeisteAlsWidget:
+    @pytest.fixture
+    def leiste(self):
+        pytest.importorskip("PySide6.QtWidgets")
+        from PySide6 import QtWidgets
+
+        from voxwerk.ui.qt.leiste import baue_leiste
+
+        _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        widget, knoepfe = baue_leiste(_Fenster())
+        return widget, knoepfe
+
+    def test_jeder_befehl_hat_einen_knopf(self, leiste):
+        _widget, knoepfe = leiste
+        assert set(knoepfe) == {b.kennung for b in alle_befehle()}
+
+    def test_es_gibt_drei_reiter(self, leiste):
+        widget, _knoepfe = leiste
+        assert widget.reiterleiste.count() == len(REITER)
+        assert [widget.reiterleiste.tabText(i) for i in range(widget.reiterleiste.count())] == [
+            n for n, _g in REITER
+        ]
+
+    def test_nur_der_gewaehlte_reiter_zeigt_seine_knoepfe(self, leiste):
+        widget, knoepfe = leiste
+        widget.reiterleiste.setCurrentIndex(0)
+        assert knoepfe["markieren.lager"].isVisibleTo(widget)
+        assert not knoepfe["rechnen.generieren"].isVisibleTo(widget)
+        assert not knoepfe["ergebnis.export"].isVisibleTo(widget)
+        widget.reiterleiste.setCurrentIndex(1)
+        assert not knoepfe["markieren.lager"].isVisibleTo(widget)
+        assert knoepfe["rechnen.generieren"].isVisibleTo(widget)
+        widget.reiterleiste.setCurrentIndex(2)
+        assert knoepfe["ergebnis.export"].isVisibleTo(widget)
+        assert not knoepfe["rechnen.generieren"].isVisibleTo(widget)
+
+    def test_datei_und_programm_bleiben_in_jedem_reiter_sichtbar(self, leiste):
+        widget, knoepfe = leiste
+        for nummer in range(widget.reiterleiste.count()):
+            widget.reiterleiste.setCurrentIndex(nummer)
+            for kennung in ("datei.neu", "datei.oeffnen", "datei.speichern", "programm.hilfe"):
+                assert knoepfe[kennung].isVisibleTo(widget), (nummer, kennung)
+
+    def test_die_leiste_startet_im_ersten_reiter(self, leiste):
+        widget, _knoepfe = leiste
+        assert widget.reiterleiste.currentIndex() == 0
