@@ -10955,3 +10955,9 @@ Wegwerfskript `mutationen.py` (Scratchpad): `winkel_test.yaml` mit je einer Änd
 ### Linux-Testlauf vor V1 (23.11.2026)
 
 Messung ohne Codeänderung, siehe `docs/v2.md` Abschnitt 16 ("Befund des Linux-Testlaufs") und `docs/linux_testlauf.md`. Kurz: Installation aller Extras ohne Bauen, 5036 Tests bestanden, 3 fehlgeschlagen (zwei Windows-Annahmen der Tests, einer reihenfolgeabhängig), ein Lauf von Hand mit Nachweis läuft durch. Offen und vorgemerkt: die drei Testfehler, der hängende Prozessabschluss nach den Qt-Tests, die abgeschnittene Werkzeugleiste (Mindestbreite 1495 px mit Segoe UI, 1688 px mit DejaVu Sans), Prüfung auf echtem Linux-Desktop.
+
+### Befehlsleiste mit Reitern (23.11.2026)
+
+Anlass: Im Linux-Testlauf (WSLg) zeigte die Leiste gekürzte Beschriftungen. Gemessen mit `QToolButton.sizeHint`: 23 Knöpfe in einer Zeile brauchten 1495 px (Segoe UI) und 1688 px (DejaVu Sans). Auf Wunsch des Nutzers (Vorbild Fusion) gibt es jetzt Reiter: DATEI fest links, PROGRAMM fest rechts, dazwischen VORBEREITEN (Markieren, Symmetrie, Messen), RECHNEN (Übernehmen, Vorschau, Generieren, Prüfansicht), ERGEBNIS (Export). Die Gruppe WERKSTOFF entfiel, weil "Werte ändern ..." und "Profil speichern ..." schon im Bereich Material links stehen.
+
+*Gemessen:* Breite 1495 -> 1116 (mit Werkstoff im Reiter) -> **1011 px** (Windows) und 1688 -> 1258 -> **1142 px** (Linux); alles in einer Zeile ohne Werkstoff wären 1390 bzw. 1572 px (nicht gebaut, Nutzer: "lassen wir es so"). Höhe 101 px (Windows). *Fehler unterwegs:* Die Leiste wuchs mit dem Fenster (447 statt 86 px); behoben mit fester Höhe, mit Test. *Nicht geprüft [A]:* Fenster unter 1011 px logischer Breite (kleine Bildschirme, hohe Skalierung); der gewählte Reiter wird nicht gespeichert. *Tests:* `tests/test_leiste.py` 24 bestanden, die Fensterreihe 986 bestanden; der volle Lauf steht aus.
