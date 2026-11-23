@@ -84,6 +84,7 @@ from voxwerk.ui import einheiten as eh
 from voxwerk.ui import lasten as lasten_modul
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
+from voxwerk.ui.ausrichtung import farbe_der_lage, naechster_name
 from voxwerk.ui.bearbeiten import finde_unter_klick, zonenmass
 from voxwerk.ui.eingabe import (
     groesste_voxelgroesse_mm,
@@ -1702,8 +1703,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # man dem Ergebnis nicht an.
         if k.richtung_wahl == KURZSIMULATION:
             uebersetzter_eintrag(self._lage, "(noch nicht gewählt)", None)
-        for flaeche in k.bettflaechen:
-            self._lage.addItem(flaeche.name, flaeche.name)
+        self._fuelle_lagen(k.bettflaechen)
         stand = self._lage.findData(k.richtung_wahl)
         self._lage.setCurrentIndex(max(stand, 0))
         self._lage.blockSignals(False)
@@ -2737,11 +2737,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gewaehlt = self._gewaehlte_lage()
         self._lage.blockSignals(True)
         self._lage.clear()
-        for flaeche in self.konfiguration.bettflaechen:
-            self._lage.addItem(flaeche.name, flaeche.name)
+        # Auch die noch nicht übernommenen: Eine neu angeklickte Lage soll sofort wählbar sein.
+        self._fuelle_lagen(self.aktuelle_konfiguration().bettflaechen)
         stand = self._lage.findData(gewaehlt)
         self._lage.setCurrentIndex(max(stand, 0))
         self._lage.blockSignals(False)
+
+    def _fuelle_lagen(self, bettflaechen) -> None:
+        """Die Bauteillagen ins Menü, jede mit ihrer Farbe (dieselbe wie im Bild)."""
+        for stelle, flaeche in enumerate(bettflaechen):
+            self._lage.addItem(_farbsymbol(farbe_der_lage(stelle)), flaeche.name, flaeche.name)
+
+    def _vorgegebener_lagename(self) -> str:
+        """Der Name einer neuen Bettfläche: "Bauteillage N" mit der nächsten freien Nummer."""
+        return naechster_name([f.name for f in self.aktuelle_konfiguration().bettflaechen])
 
     def _gewaehlte_lage(self) -> str | None:
         """Der Name der gewaehlten Bettflaeche, oder None.
@@ -2760,6 +2769,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._veraltet = True
         self._drucker.aktualisiere()
         self._zeige_voxel()
+        self._zeige_markierungen()  # die gewählte Lage ist im Bild deckender
         self.statusBar().showMessage(
             f"{uebersetze('Bauteillage')}: {self._gewaehlte_lage()}. "
             f"{uebersetze(UEBERNEHMEN_RECHNET)}",
@@ -2950,6 +2960,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     self.aktuelle_konfiguration(),
                     *self._gedrehtes_netz(),
                     wissen=self._flaechenwissen(*self._gedrehtes_netz()),
+                    gewaehlt=self._gewaehlte_lage(),
                 )
             )
         except (ValueError, RuntimeError) as fehler:
@@ -2964,7 +2975,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Bauteil, geschützte Bereiche, Lager und Kräfte -- siehe `szene`."""
         if self.aufbau is None:
             return
-        self.gezeigt = zeichne(self.ansicht, self.aufbau, self._umrisse())
+        self.gezeigt = zeichne(
+            self.ansicht,
+            self.aufbau,
+            self._umrisse(),
+            bettflaechen=self.aktuelle_konfiguration().bettflaechen,
+            gewaehlt=self._gewaehlte_lage(),
+        )
         # Noch einmal einpassen, wenn das Fenster steht: Beim Oeffnen hat der
         # Teiler seine endgueltige Breite noch nicht.
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
@@ -3319,7 +3336,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         try:
             if art == "bettflaeche":
-                name = self._frage_nach_namen("Bettfläche", f"richtung{len(self._neue) + 1}")
+                name = self._frage_nach_namen("Bauteillage", self._vorgegebener_lagename())
                 if name is None:
                     return
                 flaeche = bettflaeche_aus_klick(self._system, ort, normale, name=name)
@@ -3345,6 +3362,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if len(self._neue) <= vorher:
             return
         self._protokolliere(f"Markiert: {self._neue[-1][0]} -- {self.statusBar().currentMessage()}")
+        if self._neue[-1][0] == "bettflaeche":
+            self._lage_menue_auffrischen()
         # **Sofort sichtbar.** Vorher erschien eine Markierung erst nach
         # "Übernehmen" -- und das braucht eine vollständige Aufgabe. Im
         # Entwurf setzte man das erste Lager also blind.
@@ -4017,7 +4036,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self.ansicht, self.aufbau, self._ergebnisnetz, self._umrisse()
             )
         else:
-            self.gezeigt = zeichne(self.ansicht, self.aufbau, self._umrisse())
+            self.gezeigt = zeichne(
+                self.ansicht,
+                self.aufbau,
+                self._umrisse(),
+                bettflaechen=self.aktuelle_konfiguration().bettflaechen,
+                gewaehlt=self._gewaehlte_lage(),
+            )
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
 
     # ----------------------------------------------------------------- #
@@ -5012,6 +5037,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._baue_zuletzt_menue()
             return
         self.oeffne(Path(pfad))
+
+
+def _farbsymbol(farbe: str, kante: int = 16) -> QtGui.QIcon:
+    """Ein farbiges Quadrat mit dunklem Rand als Symbol im Menü (zum Beispiel einer Bauteillage)."""
+    bild = QtGui.QPixmap(kante, kante)
+    bild.fill(QtGui.QColor(farbe))
+    maler = QtGui.QPainter(bild)
+    try:
+        maler.setPen(QtGui.QColor("#23262b"))
+        maler.drawRect(0, 0, kante - 1, kante - 1)
+    finally:
+        maler.end()
+    return QtGui.QIcon(bild)
 
 
 def _punkttext(werte) -> str:

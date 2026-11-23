@@ -56,6 +56,7 @@ zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
 übersprungene Fläche nicht.
 """
 from voxwerk.config.lesen import auswahlen_von  # noqa: E402
+from voxwerk.ui.ausrichtung import farbe_der_lage  # noqa: E402
 from voxwerk.ui.netzverfeinern import verfeinere  # noqa: E402
 from voxwerk.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umriss  # noqa: E402
 
@@ -239,7 +240,7 @@ ausgeht.
 
 
 def zeichne_markierungen(
-    ansicht, system, konfiguration, punkte, dreiecke, wissen=None
+    ansicht, system, konfiguration, punkte, dreiecke, wissen=None, gewaehlt: str | None = None
 ) -> dict[str, int]:
     """Lager, Kräfte und geschützte Bereiche auf dem Bauteil.
 
@@ -285,7 +286,114 @@ def zeichne_markierungen(
     gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration)
     gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
     gezeigt["symmetrie"] = _zeichne_symmetrie(ansicht, system, punkte, konfiguration)
+    gezeigt["bettflaechen"] = _zeichne_bettflaechen(
+        ansicht, system, punkte, konfiguration.bettflaechen, gewaehlt
+    )
     return gezeigt
+
+
+BETT = "bettflaeche_"
+"""Anfang der Namen aller Akteure der Bauteillagen im Bild."""
+
+BETT_DURCHSICHT_GEWAEHLT = 0.40
+BETT_DURCHSICHT_ANDERE = 0.15
+"""Wie deckend die Fläche der gewählten und der anderen Bauteillagen gezeichnet wird."""
+
+BETT_RASTERZELLEN = 8
+"""Rund so viele Rasterzellen liegen auf der längeren Seite der Fläche."""
+
+
+def _rasterschritt(laenge: float) -> float:
+    """Ein runder Rasterschritt (1, 2 oder 5 mal Zehnerpotenz) von rund `laenge / 8` Zellen."""
+    if not laenge > 0.0:
+        raise ValueError(f"Die Länge für das Raster muss positiv sein, angegeben ist {laenge}.")
+    roh = laenge / BETT_RASTERZELLEN
+    zehner = 10.0 ** np.floor(np.log10(roh))
+    for faktor in (1.0, 2.0, 5.0, 10.0):
+        if roh <= faktor * zehner * 1.0001:
+            return float(faktor * zehner)
+    return float(10.0 * zehner)
+
+
+def _zeichne_bettflaechen(
+    ansicht, system, punkte: np.ndarray, lagen, gewaehlt: str | None = None
+) -> int:
+    """Jede Bauteillage als gerasterte Fläche in ihrer Farbe, mit dem Namen in der Ecke.
+
+    Die Fläche liegt in der Bettebene (Punkt und Normale der Bettfläche, ins Bildsystem gedreht)
+    und deckt das Bauteil von oben gesehen ab. Das Raster hat quadratische Zellen mit rundem
+    Schritt; die gewählte Lage ist deckender gezeichnet. Nichts davon ist pickbar: Der Picker
+    sucht nur im Bauteil, ein Klick geht durch die Fläche hindurch. Alte Akteure werden zuerst
+    entfernt, eine gelöschte Lage verschwindet also.
+
+    Returns:
+        Wie viele Bauteillagen gezeichnet wurden.
+    """
+    import pyvista as pv
+
+    for name in [n for n in list(ansicht.actors) if str(n).startswith(BETT)]:
+        ansicht.remove_actor(name, reset_camera=False, render=False)
+    if not lagen or len(punkte) == 0:
+        return 0
+
+    gezeichnet = 0
+    for stelle, lage in enumerate(lagen):
+        farbe = farbe_der_lage(stelle)
+        fuss = np.asarray(system.punkt_hin(np.asarray(lage.punkt_mm, dtype=float)), dtype=float)
+        n = np.asarray(system.richtung_hin(np.asarray(lage.normale, dtype=float)), dtype=float)
+        n /= np.linalg.norm(n)
+        # Zwei Achsen in der Ebene: die Koordinatenachse mit der kleinsten Komponente von n.
+        hilfe = np.zeros(3)
+        hilfe[int(np.argmin(np.abs(n)))] = 1.0
+        u = np.cross(n, hilfe)
+        u /= np.linalg.norm(u)
+        v = np.cross(n, u)
+        s, t = (punkte - fuss) @ u, (punkte - fuss) @ v
+        schritt = _rasterschritt(max(float(np.ptp(s)), float(np.ptp(t)), 1e-6))
+        zellen_u = max(1, int(np.ceil(float(np.ptp(s)) * 1.1 / schritt)))
+        zellen_v = max(1, int(np.ceil(float(np.ptp(t)) * 1.1 / schritt)))
+        mitte_s, mitte_t = 0.5 * (s.min() + s.max()), 0.5 * (t.min() + t.max())
+        gs = mitte_s + schritt * (np.arange(zellen_u + 1) - zellen_u / 2.0)
+        gt = mitte_t + schritt * (np.arange(zellen_v + 1) - zellen_v / 2.0)
+        netz = fuss + gs[:, None, None] * u[None, None, :] + gt[None, :, None] * v[None, None, :]
+        gitter = pv.StructuredGrid(netz[..., 0], netz[..., 1], netz[..., 2])
+        staerker = lage.name == gewaehlt
+        ansicht.add_mesh(
+            gitter,
+            color=farbe,
+            opacity=BETT_DURCHSICHT_GEWAEHLT if staerker else BETT_DURCHSICHT_ANDERE,
+            pickable=False,
+            name=f"{BETT}{lage.name}",
+            reset_camera=False,
+            render=False,
+        )
+        ansicht.add_mesh(
+            gitter,
+            color=farbe,
+            style="wireframe",
+            line_width=2.5 if staerker else 1.5,
+            pickable=False,
+            name=f"{BETT}raster_{lage.name}",
+            reset_camera=False,
+            render=False,
+        )
+        ecke = fuss + gs[-1] * u + gt[-1] * v
+        ansicht.add_point_labels(
+            ecke[None, :],
+            [lage.name],
+            name=f"{BETT}text_{lage.name}",
+            font_size=14,
+            text_color=farbe,
+            shape_color="#23262b",
+            shape_opacity=0.75,
+            show_points=False,
+            always_visible=True,
+            pickable=False,
+            reset_camera=False,
+            render=False,
+        )
+        gezeichnet += 1
+    return gezeichnet
 
 
 def _zeichne_symmetrie(ansicht, system, punkte: np.ndarray, konfiguration) -> int:
@@ -546,7 +654,9 @@ def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
     }
 
 
-def zeichne(ansicht, aufbau: Aufbau, umrisse=None) -> dict[str, int]:
+def zeichne(
+    ansicht, aufbau: Aufbau, umrisse=None, bettflaechen=(), gewaehlt: str | None = None
+) -> dict[str, int]:
     """Baut die Szene neu auf und sagt, was sie zeigt.
 
     Args:
@@ -556,6 +666,8 @@ def zeichne(ansicht, aufbau: Aufbau, umrisse=None) -> dict[str, int]:
             im Druckkoordinatensystem. Sind alle einer Art als Umriss zeichenbar (Kreise
             und Längslinien), erscheinen sie als Linien, sonst als Voxel beziehungsweise
             Knotenpunkte.
+        bettflaechen: Die Bauteillagen (CAD-System), jede als gerasterte Fläche in ihrer Farbe.
+        gewaehlt: Der Name der gewählten Lage; sie ist deckender gezeichnet.
 
     Returns:
         Je Art die Zahl der gezeigten Dinge -- fuer die Statuszeile und
@@ -609,6 +721,11 @@ def zeichne(ansicht, aufbau: Aufbau, umrisse=None) -> dict[str, int]:
 
     kraftlinien = _zeichne_umrisse(ansicht, umrisse.get("kraefte"), FARBE_KRAFT, "kraftumriss")
     gezeigt["lastfaelle"] = _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=not kraftlinien)
+
+    gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
+    gezeigt["bettflaechen"] = _zeichne_bettflaechen(
+        ansicht, aufbau.system, np.asarray(gedreht.vertices), bettflaechen, gewaehlt
+    )
 
     ansicht.add_axes()
     ansicht.view_isometric()
