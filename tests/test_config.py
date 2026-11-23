@@ -506,6 +506,31 @@ def test_experte_bleibt_erhalten(ordner: Path) -> None:
     assert lies_konfiguration(pfad).experte == {"beta_max": 8, "loeser": "amg"}
 
 
+def test_experte_mit_ungelesenem_schluessel_gibt_eine_warnung(ordner: Path) -> None:
+    """Ein Schluessel, den kein Programmteil liest, wirkt nicht und wird gemeldet (23.11.2026)."""
+    pfad = schreibe(
+        ordner, lambda d: d.update(experte={"glaettungsschritte": 5, "iterationen": 300})
+    )
+    k = lies_konfiguration(pfad)
+    meldung = [w for w in k.warnungen if "experte" in w]
+    assert len(meldung) == 1
+    assert "iterationen" in meldung[0] and "keine Wirkung" in meldung[0]
+    assert "glaettungsschritte" in meldung[0]  # nennt, was gelesen wird
+    assert k.experte["iterationen"] == 300  # bleibt erhalten, nur gemeldet
+
+
+def test_experte_mit_gelesenen_schluesseln_gibt_keine_warnung(ordner: Path) -> None:
+    pfad = schreibe(
+        ordner, lambda d: d.update(experte={"glaettungsschritte": 5, "stuetzgewicht": 0.5})
+    )
+    assert not any("experte" in w for w in lies_konfiguration(pfad).warnungen)
+
+
+def test_experte_leer_gibt_keine_warnung(ordner: Path) -> None:
+    pfad = schreibe(ordner, lambda d: d.update(experte={}))
+    assert not any("experte" in w for w in lies_konfiguration(pfad).warnungen)
+
+
 def test_textdarstellung_der_beispieldatei_ist_unveraendert() -> None:
     """Die mitgelieferte Beispieldatei stammt woertlich aus dem Konzept."""
     text = (PROJEKT / "examples" / "beispiel_konfiguration.yaml").read_text(encoding="utf-8")

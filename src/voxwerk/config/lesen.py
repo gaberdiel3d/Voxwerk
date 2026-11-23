@@ -1246,6 +1246,12 @@ def _marker_einheit(
     return 1.0, None, None
 
 
+EXPERTE_GELESEN: frozenset[str] = frozenset({"glaettungsschritte", "stuetzgewicht"})
+"""Die Schluessel im Abschnitt `experte`, die ein Programmteil liest (`config/pruefung.py`,
+`projekt.py`). Alles andere bleibt erhalten, wirkt aber nicht und wird gemeldet. Neuer Schluessel:
+hier eintragen, sonst warnt das Programm vor der eigenen Angabe."""
+
+
 def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = None) -> Konfiguration:
     """Liest eine Konfigurationsdatei und prueft sie, soweit es ohne Geometrie geht.
 
@@ -1372,6 +1378,14 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
     experte = daten.get("experte") or {}
     if not isinstance(experte, dict):
         raise ValueError(f"Der Abschnitt 'experte' in {wo} muss eine Zuordnung sein.")
+    ungelesen = sorted(str(k) for k in experte if k not in EXPERTE_GELESEN)
+    experte_warnung: tuple[str, ...] = ()
+    if ungelesen:
+        experte_warnung = (
+            f"Im Abschnitt 'experte' in {wo} steht {', '.join(ungelesen)}: Das liest kein Teil des "
+            f"Programms, die Angabe hat keine Wirkung. Gelesen werden nur: "
+            f"{', '.join(sorted(EXPERTE_GELESEN))}.",
+        )
 
     return Konfiguration(
         version=version,
@@ -1393,7 +1407,7 @@ def lies_konfiguration(pfad: str | Path, materialordner: str | Path | None = Non
         fliehkraft=fliehkraft,
         federn=federn,
         symmetrie=symmetrie,
-        warnungen=vorgabenwarnungen(drucker, voxelgroesse, bettflaechen),
+        warnungen=(*vorgabenwarnungen(drucker, voxelgroesse, bettflaechen), *experte_warnung),
         modus=modus,
         quelle=pfad,
         marker_einheit=marker_einheit,
