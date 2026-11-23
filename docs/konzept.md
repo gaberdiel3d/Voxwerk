@@ -680,7 +680,7 @@ geschuetzt:
   - name: wandung_rechts
     auswahl:
       hohlzylinder: {mittelpunkt_mm: [90, 20, 5], achse: [0, 1, 0], innen_radius_mm: 2.6, aussen_radius_mm: 5.6, laenge_mm: 10}
-experte: {}                       # optional: Filterradius in z, p, beta, Iterationen, Bewegungsgrenze, Löser
+experte: {}                       # optional: glaettungsschritte, stuetzgewicht (nur diese werden gelesen; jeder andere Schlüssel gibt eine Warnung)
 ```
 
 **Prüfregeln beim Einlesen** (jede Verletzung ergibt eine Meldung mit Feldnamen, keinen Standardwert):
