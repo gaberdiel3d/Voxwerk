@@ -215,3 +215,24 @@ class TestDieLeisteAlsWidget:
     def test_die_leiste_startet_im_ersten_reiter(self, leiste):
         widget, _knoepfe = leiste
         assert widget.reiterleiste.currentIndex() == 0
+
+    def test_die_leiste_wird_nicht_hoeher_als_noetig(self, leiste):
+        """Im Fenster teilt sich die Leiste den Platz mit der 3D-Ansicht: Sie darf
+        nicht mitwachsen (23.11.2026: mit dem Reiter-Stapel wurde sie halb so hoch
+        wie das Fenster)."""
+        from PySide6 import QtCore, QtWidgets
+
+        widget, _knoepfe = leiste
+        rahmen = QtWidgets.QWidget()
+        anordnung = QtWidgets.QVBoxLayout(rahmen)
+        anordnung.setContentsMargins(0, 0, 0, 0)
+        anordnung.addWidget(widget)
+        # Wie im Fenster: eine Ansicht mit der Voreinstellung und ohne Dehnungsfaktor.
+        anordnung.addWidget(QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical))
+        rahmen.resize(1400, 900)
+        rahmen.show()
+        QtWidgets.QApplication.processEvents()
+        assert widget.height() <= widget.sizeHint().height() + 2, (
+            widget.height(),
+            widget.sizeHint().height(),
+        )

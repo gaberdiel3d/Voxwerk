@@ -739,6 +739,10 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
     for name in ANORDNUNG_FEST_RECHTS:
         waagerecht.addLayout(gruppen_spalte(name))
 
+    # **Die Hoehe ist fest.** Ohne diese Zeile teilte das Fenster den freien Platz
+    # zwischen Leiste und 3D-Ansicht auf: Mit dem Reiter-Stapel wurde die Leiste
+    # 447 px hoch statt 86 px (Nutzer, 23.11.2026).
+    leiste.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Fixed)
     leiste.reiterleiste = reiterleiste  # type: ignore[attr-defined]
     return leiste, knoepfe
 
