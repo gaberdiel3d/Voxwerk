@@ -77,3 +77,16 @@ def eigene_datenordner(tmp_path_factory, monkeypatch):
     """
     monkeypatch.setenv("APPDATA", str(tmp_path_factory.mktemp("appdata")))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path_factory.mktemp("localappdata")))
+
+
+@pytest.fixture(autouse=True)
+def fehlerhaken_zurueck():
+    """`sys.excepthook` ist nach jedem Test wieder der von vorher.
+
+    `starte()` der Oberfläche setzt einen Haken mit modalem Dialog (`ui/qt/fenster.py`). Blieb er
+    stehen, hing der Prozess beim Beenden unter Linux an diesem Dialog (23.11.2026,
+    `tests/test_fehlerhaken_zurueck.py`).
+    """
+    vorher = sys.excepthook
+    yield
+    sys.excepthook = vorher
