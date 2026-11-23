@@ -133,3 +133,4 @@ Der Nutzer hat die Reihenfolge bis zum Ende von v1 festgelegt:
    Abschnitt 7 Punkt 5 oben.
 7. **Bedienung verbessern** (Nutzer, 16.11.2026): die Steuerung im Programm und die Auswahl mehrerer Stellen für Kräfte, Torsion und die
    übrigen Lasten. Was genau sich ändern soll, legt der Nutzer vor dem Bau fest.
+8. **Kraft-Liste überarbeiten** (Nutzer, 23.11.2026: vor dem Ende von v1): Die Liste der Lager und Kräfte (Knopf "Liste", `ui/qt/lastendialog.py`) soll optisch und in der Bedienung neu gemacht werden. Was genau sich ändern soll, legt der Nutzer vor dem Bau fest.
