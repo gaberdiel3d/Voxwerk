@@ -29,6 +29,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from hilfen import rest_nach_schichten
+from hilfen_pymoto import pymoto_oder_ueberspringen
 
 from voxwerk.core import Gitter, Zonen
 from voxwerk.design import Zonenmaske
@@ -485,7 +486,7 @@ class TestGegenPyMOTO:
     @staticmethod
     def referenz(g: Gitter, feld: np.ndarray, p: float, xi_0: float, eps: float):
         """Gedruckte Dichte der Referenz und der von ihr benutzte shift."""
-        pymoto = pytest.importorskip("pymoto")
+        pymoto = pymoto_oder_ueberspringen()
         import io  # noqa: PLC0415
         from contextlib import redirect_stdout  # noqa: PLC0415
 

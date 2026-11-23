@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen_pymoto import pymoto_oder_ueberspringen
 
 from voxwerk.core import (
     Aufgabe,
@@ -61,7 +62,7 @@ def test_gitter_kennzahlen() -> None:
 
 def test_gitter_nummerierung_stimmt_mit_pymoto() -> None:
     """Konzept: "Nummerierung ... identisch zu pyMOTO"."""
-    pym = pytest.importorskip("pymoto")
+    pym = pymoto_oder_ueberspringen()
     g = Gitter(4, 3, 2, h_mm=1.0)
     d = pym.VoxelDomain(4, 3, 2)
     i, j, k = g.elementindizes()

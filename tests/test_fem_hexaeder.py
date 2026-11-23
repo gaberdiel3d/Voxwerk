@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen_pymoto import pymoto_oder_ueberspringen
 
 from voxwerk.fem.hexaeder import (
     GAUSS_PUNKTE,
@@ -214,7 +215,7 @@ def test_gegenprobe_mit_pymoto() -> None:
     und die Scherungs-Konvention gleich -- das ist die Voraussetzung dafuer,
     unsere orthotrope Matrix in `AssembleGeneral` einhaengen zu koennen.
     """
-    pym = pytest.importorskip("pymoto")
+    pym = pymoto_oder_ueberspringen()
     domain = pym.VoxelDomain(1, 1, 1)
     ihre = pym.AssembleStiffness(domain, e_modulus=E_ISO, poisson_ratio=NU_ISO).stiffness_element
     unsere = elementsteifigkeit(C_ISO, 1.0)
@@ -222,7 +223,7 @@ def test_gegenprobe_mit_pymoto() -> None:
 
 
 def test_knotenreihenfolge_stimmt_mit_pymoto() -> None:
-    pym = pytest.importorskip("pymoto")
+    pym = pymoto_oder_ueberspringen()
     domain = pym.VoxelDomain(1, 1, 1)
     assert [tuple(n) for n in domain.node_numbering] == [tuple(k) for k in LOKALE_KNOTEN]
 

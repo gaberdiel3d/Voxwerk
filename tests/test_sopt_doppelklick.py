@@ -194,6 +194,7 @@ class TestRegistry:
 
 
 class TestKommandozeile:
+    @nur_windows
     def test_pruefen_aendert_nichts_und_sagt_den_stand(self, monkeypatch, capsys) -> None:
         aufrufe: list[str] = []
         monkeypatch.setattr(dz, "trage_ein", lambda *a, **k: aufrufe.append("ein"))
@@ -201,6 +202,15 @@ class TestKommandozeile:
         assert haupt(["dateizuordnung", "--pruefen"]) == 0
         assert aufrufe == []
         assert ".sopt" in capsys.readouterr().out
+
+    @pytest.mark.skipif(
+        sys.platform == "win32", reason="Die Meldung gilt nur außerhalb von Windows."
+    )
+    def test_pruefen_ausserhalb_von_windows_meldet_klar_und_bricht_ab(self, capsys) -> None:
+        """Die Zuordnung gibt es nur unter Windows: klare deutsche Meldung, Rückgabewert 1,
+        kein Absturz (Linux-Testlauf 23.11.2026)."""
+        assert haupt(["dateizuordnung", "--pruefen"]) == 1
+        assert "nur unter Windows" in capsys.readouterr().err
 
     def test_ohne_schalter_wird_eingetragen(self, monkeypatch, capsys) -> None:
         aufrufe: list = []

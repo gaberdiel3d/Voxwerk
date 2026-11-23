@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen_pymoto import pymoto_oder_ueberspringen
 
 from voxwerk.core import Gitter
 from voxwerk.fem.lasten import (
@@ -51,7 +52,7 @@ def alles_materiell(gitter: Gitter) -> np.ndarray:
 
 
 def test_elementknoten_stimmen_mit_pymoto() -> None:
-    pym = pytest.importorskip("pymoto")
+    pym = pymoto_oder_ueberspringen()
     g = Gitter(3, 2, 2, h_mm=1.0)
     d = pym.VoxelDomain(3, 2, 2)
     assert np.array_equal(g.elementknoten(), d.conn)

@@ -13,6 +13,7 @@ Jetzt: Ist das Projekt in einem anderen Fenster (Prozess) offen, kommt dieses na
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -88,10 +89,21 @@ class TestServername:
         p = tmp_path / "a.sopt"
         assert servername(p) == servername(str(p))
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Nur Windows ignoriert die Großschreibung.")
     def test_andere_schreibweise_desselben_pfads_gibt_denselben_namen(self, tmp_path: Path) -> None:
         p = tmp_path / "Teil.sopt"
         anders = str(p).replace("\\", "/").upper()  # Windows kennt keinen Unterschied
         assert servername(p) == servername(anders)
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="Unter Windows ist es dieselbe Datei.")
+    def test_unter_linux_sind_gross_und_kleinschreibung_verschiedene_dateien(
+        self, tmp_path: Path
+    ) -> None:
+        """Linux unterscheidet "Teil.sopt" und "teil.sopt": zwei Dateien, zwei Namen
+        (Linux-Testlauf 23.11.2026)."""
+        assert servername(tmp_path / "Teil.sopt") != servername(tmp_path / "teil.sopt")
+        # Nur der Trennstrich ist gleich: derselbe Pfad, anders geschrieben.
+        assert servername(tmp_path / "Teil.sopt") == servername(str(tmp_path / "Teil.sopt"))
 
     def test_ein_umweg_ueber_punkt_punkt_gibt_denselben_namen(self, tmp_path: Path) -> None:
         (tmp_path / "x").mkdir()

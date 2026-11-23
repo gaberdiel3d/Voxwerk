@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen_pymoto import pymoto_oder_ueberspringen
 
-pym = pytest.importorskip("pymoto")
+pym = pymoto_oder_ueberspringen()
 spike_e = pytest.importorskip("spike_e_pymoto")
 
 
