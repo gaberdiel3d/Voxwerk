@@ -96,3 +96,39 @@ Zwei getrennte Probleme, die der Nutzer zusammen erlebt:
 
 **Entscheidung beim Nutzer.** Reihenfolge und Umfang. Gemessen ist bisher nur Abschnitt 1; die
 Wirkung von C bis F ist aus der Literatur geschätzt, nicht an unserem Code erprobt.
+
+## 5. Nachtrag: Profil der Optimierung (24.11.2026, nach der Freigabe des Nutzers)
+
+Der Nutzer hat gesagt: Das Konzept darf sich ändern, solange das Programm schneller wird und die
+Physik genau bleibt. Vorher gemessen, wohin die Zeit einer Iteration geht (cProfile, Wandwinkel,
+1,5 mm, 15 Iterationen ohne Nachweis, 4,1 s je Iteration; cProfile bläht Python-Schleifen auf, die
+C-Anteile sind verlässlich):
+
+| Teil einer Iteration | Zeit je Iteration | Anteil |
+|---|---|---|
+| Zustandsgleichung lösen (Mehrgitter-CG) | 1,3 s | 32 % |
+| Rückwärtsrechnung (Ableitungen der Entwurfskette) | 0,5 s | 12 % |
+| MMA-Schritt | 0,4 s | 9 % |
+| Vorwärtsrechnung (Filter, Projektion) | 0,2 s | 4 % |
+| Rest (Überhang, Brücken, Schreiben) | etwa 1,7 s | 43 % [A, aus der Differenz] |
+
+**Korrektur zu Abschnitt 2.** Unser Löser ist nicht nur „angesammelte Matrizen“: `fem/matrixfrei.py`
+wendet die Feinstufe matrixfrei an, `fem/mehrgitter.py` baut die Grobstufen als Galerkin-Matrizen mit
+Tschebyschow-Glättung. Wohin die 8 bis 11 kB je Element genau gehen, ist **nicht aufgeschlüsselt**;
+der Vergleich mit 0,5 kB (TOP3D_XL) bleibt als Größenordnung stehen, nicht als Ursache. Der
+Mehrgitteraufbau je Iteration (Galerkin 0,7 s, Eigenwertschätzung 0,2 s) ist ein möglicher Hebel
+(Vorkonditionierer über mehrere Iterationen wiederverwenden; verändert die Lösung nicht, nur die
+Zahl der CG-Schritte [A]).
+
+**Vergleich.** 4,1 s je Iteration bei 179.038 aktiven Elementen sind 23 µs je aktivem Element. Frühere
+Messung (arbeitsstand): unsere 41 µs gegen 31 µs je Element bei einer fremden CPU-Software (Diotopo 1.0).
+Pro Element liegen wir damit **auf Höhe anderer CPU-Programme**; schnelle Programme gewinnen durch
+Grafikkarte, Cluster oder Cloud, nicht durch ein anderes Grundverfahren. Ein Schritt in dieser
+Größenordnung (zwei- bis fünffach) braucht deshalb eine neue Rechenbasis (Grafikkarte), kein
+Feintuning; das ist nicht beschlossen.
+
+**Gebaut am 24.11.2026:** Paket B teilweise: Der Lauf rechnet im Fenster mit der Prioritätsklasse
+„unter normal“ (`prioritaet.py`, nur Windows), damit der PC bedienbar bleibt. Gemessen nur im Test
+(die Klasse wechselt und wird zurückgesetzt, auch nach einer Ausnahme); die Wirkung auf die
+Bedienbarkeit am Wandwinkel ist **nicht gemessen**. Dabei hat der Test einen echten Fehler gezeigt:
+ohne Typangaben für `ctypes` blieb die Priorität auf 64-Bit-Windows still unverändert.

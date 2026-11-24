@@ -76,6 +76,7 @@ class Laufwerk(QtCore.QThread):
         self._ueberschreiben = ueberschreiben
 
     def run(self) -> None:  # noqa: D102 -- Qt gibt den Namen vor
+        from voxwerk import prioritaet
         from voxwerk.optimize import Konstanten
         from voxwerk.projekt import rechne_projekt
 
@@ -85,18 +86,20 @@ class Laufwerk(QtCore.QThread):
             self.fortschritt.emit(int(zeile.iteration), geplant)
 
         try:
-            code = rechne_projekt(
-                self._datei,
-                self._ausgabe,
-                iterationen=self._iterationen,
-                keine_nachrechnung=self._keine_nachrechnung,
-                kein_nachweis=self._kein_nachweis,
-                kein_original=self._kein_original,
-                ueberschreiben=self._ueberschreiben,
-                speicher_ignorieren=self._speicher_ignorieren,
-                melde=self.meldung.emit,
-                je_iteration=je_iteration,
-            )
+            # Mit niedrigerer Priorität, damit der PC bedienbar bleibt (M8-Test, 24.11.2026).
+            with prioritaet.niedrige_prioritaet():
+                code = rechne_projekt(
+                    self._datei,
+                    self._ausgabe,
+                    iterationen=self._iterationen,
+                    keine_nachrechnung=self._keine_nachrechnung,
+                    kein_nachweis=self._kein_nachweis,
+                    kein_original=self._kein_original,
+                    ueberschreiben=self._ueberschreiben,
+                    speicher_ignorieren=self._speicher_ignorieren,
+                    melde=self.meldung.emit,
+                    je_iteration=je_iteration,
+                )
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             # **Ein Fehler im Faden darf das Programm nicht mitnehmen.** Eine
             # Ausnahme, die aus `run` herausfliegt, beendet den Faden ohne
