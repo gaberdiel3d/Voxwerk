@@ -166,3 +166,62 @@ class TestLageAnlegenUndWaehlen:
         fenster._neue.pop(0)  # die gewählte Lage verschwindet
         fenster._lage_menue_auffrischen()
         assert fenster._gewaehlte_lage() is None
+
+
+class TestSpeichernMitNeuerLage:
+    """Gemeldet im M8-Test (24.11.2026): „Doppelte Namen in 'druckrichtungen': Bauteillage 1“.
+
+    Ein neues Modell hat keine Vorgabelage mehr; wer eine Bettfläche anklickt und das Projekt
+    speichert, bekam die Lage danach zweimal (aus der Datei und aus den noch vorgemerkten).
+    """
+
+    @staticmethod
+    def _vollstaendig(fenster):
+        from voxwerk.config.lesen import AuswahlAngabe
+        from voxwerk.ui.klick import bettflaeche_aus_klick
+
+        flaeche = bettflaeche_aus_klick(
+            fenster._system,
+            np.array([30.0, 10.0, 0.0]),
+            np.array([0.0, 0.0, -1.0]),
+            "Bauteillage 1",
+        )
+        fenster._neue.append(("bettflaeche", flaeche, None, None))
+
+        def ebene(p, n):
+            return AuswahlAngabe(
+                art="ebene",
+                werte={"punkt_mm": np.array(p, float), "normale": np.array(n, float)},
+            )
+
+        fenster._neue.append(("lager", "unten", ebene([0, 0, 0], [0, 0, -1]), None))
+        fenster._neue.append(
+            ("kraft", "oben", ebene([0, 0, 10], [0, 0, 1]), (50.0, np.array([0.0, 0.0, -1.0])))
+        )
+        fenster._lage_menue_auffrischen()
+
+    def test_nach_dem_speichern_steht_die_lage_nur_einmal_da(
+        self, fenster, tmp_path, monkeypatch, warnungen
+    ):
+        _modell_oeffnen(fenster, tmp_path, monkeypatch)
+        self._vollstaendig(fenster)
+        ziel = tmp_path / "Teil.sopt"
+        monkeypatch.setattr(
+            qt.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(ziel), ""))
+        )
+        assert fenster._speichern_unter() is True
+        namen = [b.name for b in fenster.aktuelle_konfiguration().bettflaechen]
+        assert namen == ["Bauteillage 1"], namen
+        assert fenster._neue == []
+
+    def test_und_eine_zweite_lage_danach_bekommt_einen_neuen_namen(
+        self, fenster, tmp_path, monkeypatch, warnungen
+    ):
+        _modell_oeffnen(fenster, tmp_path, monkeypatch)
+        self._vollstaendig(fenster)
+        ziel = tmp_path / "Teil.sopt"
+        monkeypatch.setattr(
+            qt.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(ziel), ""))
+        )
+        fenster._speichern_unter()
+        assert fenster._vorgegebener_lagename() == "Bauteillage 2"

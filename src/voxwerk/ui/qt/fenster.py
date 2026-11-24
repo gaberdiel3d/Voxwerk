@@ -1590,6 +1590,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._optimierung_name = None
         self.pfad = modell.with_suffix(".yaml")
         self.konfiguration = entwurf
+        self._vergiss_vorgemerktes()
         self._fuelle_felder()
         self._setze_bedienbar(True)
         self._baue_oder_zeige()
@@ -1626,6 +1627,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
         offen = was_fehlt(self.konfiguration)
         if offen:
             self.statusBar().showMessage(uebersetze(offen[0]))
+
+    def _vergiss_vorgemerktes(self) -> None:
+        """Vorgemerkte Markierungen und gesammelte Stellen gehören zum alten Stand und entfallen.
+
+        Wer ein Projekt öffnet oder ein neues Modell anlegt, arbeitet ab hier an der Konfiguration,
+        die eben gelesen wurde. Blieben die Markierungen stehen, kämen sie ein zweites Mal dazu:
+        nach „Speichern unter“ (das Projekt wird aus der Datei neu geöffnet, die Lage stand schon
+        darin) kam „Doppelte Namen in 'druckrichtungen': Bauteillage 1“ (M8-Test, 24.11.2026).
+        """
+        self._neue.clear()
+        self._sammlung = []
+        self._symmetrie_gemerkt = []
 
     def oeffne(self, pfad: Path) -> None:
         """Oeffnet ein Projekt (.sopt) oder eine Konfiguration und baut die Aufgabe auf.
@@ -1671,6 +1684,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._optimierung_name = offen.daten.optimierung_name if offen is not None else None
         self.pfad = konfig_pfad
         self.konfiguration = konfiguration
+        self._vergiss_vorgemerktes()
         self._fuelle_felder()
         self._setze_bedienbar(True)
         self._baue_oder_zeige()
