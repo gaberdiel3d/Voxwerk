@@ -57,6 +57,8 @@ zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
 """
 from voxwerk.config.lesen import auswahlen_von  # noqa: E402
 from voxwerk.ui.ausrichtung import farbe_der_lage  # noqa: E402
+from voxwerk.ui.darstellung import AUS, GESTRICHELT, Darstellung  # noqa: E402
+from voxwerk.ui.kantenbild import Kantenbild, striche_je_kante  # noqa: E402
 from voxwerk.ui.netzverfeinern import verfeinere  # noqa: E402
 from voxwerk.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umriss  # noqa: E402
 
@@ -109,13 +111,9 @@ GRUPPENABSTAND = 2.5
 """Lastknoten näher als so viele Voxelkanten gehören zu **einer** Stelle (ein Pfeil)."""
 
 
-DURCHSICHTIG = 0.55
-"""Wie deckend das Bauteil ist, **wenn etwas darin liegt** (Deckkraft, 1 = massiv).
-
-Geschützte Bereiche, Lagerknoten und Kraftpfeile sitzen im Körper; ohne
-Durchsicht wären sie nicht zu sehen. Vorher 0,35: Das Bauteil war so blass, dass die
-Kanten der Zonen unklar wirkten (Nutzer, 24.11.2026: "weniger transparent").
-"""
+# Die Deckkraft des Bauteils, **wenn etwas darin liegt**, ist eine Einstellung des Nutzers
+# (`ui/darstellung.py`, Vorgabe 0,55). Geschützte Bereiche, Lagerknoten und Kraftpfeile sitzen im
+# Körper; ohne Durchsicht wären sie nicht zu sehen.
 
 MASSIV = 1.0
 """Und wenn nichts darin liegt.
@@ -181,7 +179,184 @@ def setze_farben_zurueck(ansicht) -> None:
     netz.Modified()
 
 
-def _zeichne_bauteil(ansicht, system, geometrie, durchsichtig: bool = True) -> int:
+KANTENBREITE = 2
+"""Linienbreite der sichtbaren Kanten (Pixel)."""
+
+KANTENBREITE_VERDECKT = 1
+"""Linienbreite der verdeckten Kanten, wenn sie gestrichelt gezeigt werden: feiner als die
+sichtbaren (Nutzer, 24.11.2026)."""
+
+STRICHE_JE_DIAGONALE = 90.0
+"""So viele Strich-Lücke-Paare passen auf die Diagonale des Körpers. [A] -- nach Augenmaß."""
+
+STRICHANTEIL = 0.6
+"""Anteil des Strichs an einem Strich-Lücke-Paar."""
+
+
+def _linienzellen(nummern: np.ndarray, versatz: int) -> np.ndarray:
+    """Das Zellfeld für die Linien `nummern` (Punkt `i` nach Punkt `i + versatz`)."""
+    n = len(nummern)
+    return np.column_stack([np.full(n, 2, dtype=np.int64), nummern, nummern + versatz]).ravel()
+
+
+class _Kanten:
+    """Die Kanten eines Körpers: vorne normal, hinten wie vom Nutzer gewählt.
+
+    Zwei Akteure (`<name>` für die sichtbaren, `<name>_verdeckt` für die hinteren). Welche Kante
+    hinten liegt, hängt von der Kamera; `nachfuehren` rechnet es neu und tauscht die Linien nur,
+    wenn sich etwas geändert hat. Das Strichmuster der Grafikbibliothek wirkt hier nicht
+    (gemessen: VTK 9.7, alle drei Muster blieben durchgezogen); die Striche werden deshalb als
+    eigene kurze Linien geschnitten (`striche_je_kante`).
+    """
+
+    def __init__(
+        self,
+        ansicht,
+        punkte: np.ndarray,
+        dreiecke: np.ndarray,
+        farbe: str,
+        name: str,
+        darstellung: Darstellung,
+        breite: int = KANTENBREITE,
+    ) -> None:
+        import pyvista as pv
+
+        self._pv = pv
+        self.ansicht = ansicht
+        self.kantenbild = Kantenbild(punkte, dreiecke, KNICKWINKEL_GRAD)
+        self.anzahl = self.kantenbild.anzahl
+        self.breite = breite
+        self.art = darstellung.verdeckte_kanten
+        self._letzte: np.ndarray | None = None
+        if not self.anzahl:
+            return
+        a, b = self.kantenbild.ende_a, self.kantenbild.ende_b
+        self._voll = np.vstack([a, b])
+        diagonale = float(np.linalg.norm(np.ptp(self._voll, axis=0)))
+        periode = max(diagonale / STRICHE_JE_DIAGONALE, 1e-9)
+        self._striche = striche_je_kante(
+            a, b, STRICHANTEIL * periode, (1.0 - STRICHANTEIL) * periode
+        )
+        self._strichpunkte = np.vstack([self._striche.anfang, self._striche.ende])
+        alle = np.arange(self.anzahl, dtype=np.int64)
+        start = pv.PolyData(self._voll, lines=_linienzellen(alle, self.anzahl))
+        self._vorn = ansicht.add_mesh(
+            start, color=farbe, line_width=breite, name=name, pickable=False
+        )
+        self._hinten = ansicht.add_mesh(
+            start.copy(), color=farbe, line_width=breite, name=f"{name}_verdeckt", pickable=False
+        )
+        self.nachfuehren(erzwingen=True)
+
+    def setze_art(self, art: str) -> None:
+        """Die Art der verdeckten Kanten wechseln und neu zeichnen."""
+        self.art = art
+        if self.anzahl:
+            self.nachfuehren(erzwingen=True)
+
+    def nachfuehren(self, erzwingen: bool = False) -> None:
+        """Vorne und hinten nach der aktuellen Kamera verteilen."""
+        if not self.anzahl:
+            return
+        kamera = self.ansicht.renderer.GetActiveCamera()
+        if kamera.GetParallelProjection():
+            vorne = self.kantenbild.sichtbar_parallel(
+                -np.asarray(kamera.GetDirectionOfProjection())
+            )
+        else:
+            vorne = self.kantenbild.sichtbar(np.asarray(kamera.GetPosition()))
+        if not erzwingen and self._letzte is not None and np.array_equal(vorne, self._letzte):
+            return
+        self._letzte = vorne
+        pv = self._pv
+        self._vorn.mapper.dataset = pv.PolyData(
+            self._voll, lines=_linienzellen(np.flatnonzero(vorne), self.anzahl)
+        )
+        self._hinten.SetVisibility(self.art != AUS)
+        if self.art == AUS:
+            return
+        if self.art == GESTRICHELT:
+            nummern = np.flatnonzero(~vorne[self._striche.kante])
+            self._hinten.mapper.dataset = pv.PolyData(
+                self._strichpunkte, lines=_linienzellen(nummern, len(self._striche.kante))
+            )
+            self._hinten.prop.line_width = KANTENBREITE_VERDECKT
+        else:
+            self._hinten.mapper.dataset = pv.PolyData(
+                self._voll, lines=_linienzellen(np.flatnonzero(~vorne), self.anzahl)
+            )
+            self._hinten.prop.line_width = self.breite
+
+
+def _kantenregister(ansicht) -> dict[str, _Kanten]:
+    """Die Kantenbilder dieser Ansicht, nach Namen (lebt an der Ansicht, nicht im Modul)."""
+    if getattr(ansicht, "_voxwerk_kanten", None) is None:
+        ansicht._voxwerk_kanten = {}
+    return ansicht._voxwerk_kanten
+
+
+def _kanten_nachfuehren(ansicht) -> None:
+    """Bei jeder Kamerabewegung: Kanten vorne und hinten neu verteilen."""
+    try:
+        for kanten in list(_kantenregister(ansicht).values()):
+            kanten.nachfuehren()
+    except (RuntimeError, ValueError, AttributeError):
+        # Eine Lesehilfe darf die Kamerabewegung nicht abbrechen.
+        pass
+
+
+def _beobachte_kamera(ansicht) -> None:
+    """Hängt einmal je Kamera die Nachführung der Kanten an."""
+    kamera = ansicht.renderer.GetActiveCamera()
+    if getattr(ansicht, "_voxwerk_kamera", None) is kamera:
+        return
+    ansicht._voxwerk_kamera = kamera
+    kamera.AddObserver("ModifiedEvent", lambda *_args: _kanten_nachfuehren(ansicht))
+
+
+def _zeichne_kanten(
+    ansicht,
+    punkte: np.ndarray,
+    dreiecke: np.ndarray,
+    farbe: str,
+    name: str,
+    darstellung: Darstellung,
+    breite: int = KANTENBREITE,
+) -> int:
+    """Zeichnet die Kanten eines Dreiecksnetzes und meldet sie zum Nachführen an."""
+    for alt in (name, f"{name}_verdeckt"):
+        if alt in ansicht.actors:
+            ansicht.remove_actor(alt, render=False)
+    register = _kantenregister(ansicht)
+    register.pop(name, None)
+    kanten = _Kanten(ansicht, punkte, dreiecke, farbe, name, darstellung, breite)
+    if kanten.anzahl:
+        register[name] = kanten
+        _beobachte_kamera(ansicht)
+    return kanten.anzahl
+
+
+def setze_darstellung(ansicht, darstellung: Darstellung, mit_inhalt: bool) -> None:
+    """Wendet eine geänderte Darstellung auf das Bild an, ohne neu aufzubauen.
+
+    Args:
+        mit_inhalt: ``True``, wenn etwas im Bauteil liegt (Lager, Kraft, Zone). Nur dann ist das
+            Bauteil durchsichtig; sonst bleibt es massiv.
+    """
+    bauteil = ansicht.actors.get("bauteil")
+    if bauteil is not None:
+        bauteil.prop.opacity = darstellung.deckkraft if mit_inhalt else MASSIV
+    for kanten in _kantenregister(ansicht).values():
+        kanten.setze_art(darstellung.verdeckte_kanten)
+
+
+def _zeichne_bauteil(
+    ansicht,
+    system,
+    geometrie,
+    durchsichtig: bool = True,
+    darstellung: Darstellung | None = None,
+) -> int:
     """Das Bauteil selbst, in Druckkoordinaten. Gibt die Dreieckszahl zurueck.
 
     An **einer** Stelle, weil es drei Aufrufer gibt: die volle Szene, die
@@ -198,6 +373,7 @@ def _zeichne_bauteil(ansicht, system, geometrie, durchsichtig: bool = True) -> i
     """
     import pyvista as pv
 
+    darstellung = darstellung or Darstellung()
     gedreht = system.netz_hin(geometrie.netz)
     koerper = pv.PolyData(np.asarray(gedreht.vertices), _flaechen(gedreht.faces))
     # **Je Dreieck eine Farbe, nicht eine für den ganzen Körper.** So
@@ -213,19 +389,18 @@ def _zeichne_bauteil(ansicht, system, geometrie, durchsichtig: bool = True) -> i
         koerper,
         scalars=FARBFELD,
         rgb=True,
-        opacity=DURCHSICHTIG if durchsichtig else MASSIV,
+        opacity=darstellung.deckkraft if durchsichtig else MASSIV,
         name="bauteil",
     )
     try:
-        kanten = koerper.extract_feature_edges(
-            feature_angle=KNICKWINKEL_GRAD,
-            boundary_edges=True,
-            feature_edges=True,
-            manifold_edges=False,
-            non_manifold_edges=False,
+        _zeichne_kanten(
+            ansicht,
+            np.asarray(gedreht.vertices),
+            np.asarray(gedreht.faces),
+            FARBE_KANTE,
+            "bauteilkanten",
+            darstellung,
         )
-        if kanten.n_points:
-            ansicht.add_mesh(kanten, color=FARBE_KANTE, line_width=2, name="bauteilkanten")
     except (RuntimeError, ValueError):
         # Kanten sind eine Lesehilfe. Scheitern sie an einem kaputten
         # Netz, bleibt das Bauteil trotzdem sichtbar.
@@ -261,7 +436,14 @@ ausgeht.
 
 
 def zeichne_markierungen(
-    ansicht, system, konfiguration, punkte, dreiecke, wissen=None, gewaehlt: str | None = None
+    ansicht,
+    system,
+    konfiguration,
+    punkte,
+    dreiecke,
+    wissen=None,
+    gewaehlt: str | None = None,
+    darstellung: Darstellung | None = None,
 ) -> dict[str, int]:
     """Lager, Kräfte und geschützte Bereiche auf dem Bauteil.
 
@@ -284,6 +466,7 @@ def zeichne_markierungen(
     """
     from voxwerk.geometry_in.aufbau import _flaechenauswahl
 
+    darstellung = darstellung or Darstellung()
     # **Das gedrehte Netz kommt von aussen.** `netz_hin` legt jedes Mal
     # neue Felder an -- gemessen 22,6 ms am Testteil, und das bei jedem
     # Neuzeichnen der Markierungen.
@@ -305,13 +488,13 @@ def zeichne_markierungen(
         gezeigt[art] = faerbe_flaechen(ansicht, alle, farbe)
         _zeichne_flaeche_deckend(ansicht, alle, farbe, art)
 
-    gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration)
+    gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration, darstellung)
     # **Etwas im Bauteil, dann durchsichtig** -- sonst verdeckt es Zonen, Lager und Kraft (Nutzer,
     # 24.11.2026: der Offset ging im undurchsichtigen Bauteil unter). Ohne Markierung massiv.
     bauteil = ansicht.actors.get("bauteil")
     if bauteil is not None:
         mit_inhalt = bool(konfiguration.lager or konfiguration.kraefte or konfiguration.geschuetzt)
-        bauteil.prop.opacity = DURCHSICHTIG if mit_inhalt else MASSIV
+        bauteil.prop.opacity = darstellung.deckkraft if mit_inhalt else MASSIV
     gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
     gezeigt["symmetrie"] = _zeichne_symmetrie(ansicht, system, punkte, konfiguration)
     gezeigt["bettflaechen"] = _zeichne_bettflaechen(
@@ -543,7 +726,7 @@ def _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz: float, wissen):
     return np.flatnonzero(np.isin(marken, gemeint))
 
 
-def _zeichne_zonen(ansicht, system, konfiguration) -> int:
+def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | None = None) -> int:
     """Die geschützten Bereiche als durchsichtige Körper.
 
     Ein geschützter Bereich ist ein **Volumen** -- ein Quader oder die
@@ -552,12 +735,16 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
     """
     import pyvista as pv
 
+    darstellung = darstellung or Darstellung()
     from voxwerk.geometry_in.aufbau import _volumenauswahl
     from voxwerk.geometry_in.auswahl import Hohlzylinder, Quader
 
     # Zonen, die es nicht mehr gibt, nicht stehen lassen
     for name in [n for n in ansicht.actors if n.startswith(("zone_", "zone_kanten_"))]:
         ansicht.remove_actor(name, render=False)
+    register = _kantenregister(ansicht)
+    for name in [n for n in register if n.startswith("zone_kanten_")]:
+        del register[name]
 
     gezeichnet = 0
     for nummer, angabe in enumerate(konfiguration.geschuetzt):
@@ -597,22 +784,17 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
             name=f"zone_{nummer}",
             pickable=False,
         )
-        # Die Kanten des Offsets, damit man sieht, wo er endet (Nutzer, 24.11.2026).
-        kanten = koerper.extract_feature_edges(
-            feature_angle=30.0,
-            boundary_edges=True,
-            feature_edges=True,
-            manifold_edges=False,
-            non_manifold_edges=False,
+        # Die Kanten des Offsets, damit man sieht, wo er endet (Nutzer, 24.11.2026). Erst die
+        # doppelten Ecken je Fläche zusammenlegen, sonst teilen Nachbarflächen keine Kante.
+        netz = koerper.clean().triangulate()
+        _zeichne_kanten(
+            ansicht,
+            np.asarray(netz.points),
+            np.asarray(netz.faces).reshape(-1, 4)[:, 1:],
+            farbe,
+            f"zone_kanten_{nummer}",
+            darstellung,
         )
-        if kanten.n_points:
-            ansicht.add_mesh(
-                kanten,
-                color=farbe,
-                line_width=2,
-                name=f"zone_kanten_{nummer}",
-                pickable=False,
-            )
         gezeichnet += 1
     return gezeichnet
 
@@ -727,7 +909,7 @@ def zeichne_beschriftung(ansicht, system, konfiguration, punkte, toleranz: float
     return len(orte)
 
 
-def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
+def zeichne_vorschau(ansicht, vorschau, darstellung: Darstellung | None = None) -> dict[str, int]:
     """Nur das Bauteil -- fuer einen Entwurf ohne Lager und Kraefte.
 
     **Der Anlass.** Ein frisch geladenes STEP blieb unsichtbar: Die
@@ -740,7 +922,11 @@ def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
     # die Durchsicht zeigt dann nur die Kanten der Rueckseite.
     return {
         "bauteil": _zeichne_bauteil(
-            ansicht, vorschau.system, vorschau.geometrie, durchsichtig=False
+            ansicht,
+            vorschau.system,
+            vorschau.geometrie,
+            durchsichtig=False,
+            darstellung=darstellung,
         )
     }
 
@@ -752,6 +938,7 @@ def zeichne(
     bettflaechen=(),
     gewaehlt: str | None = None,
     zonenfarben: list[str] | None = None,
+    darstellung: Darstellung | None = None,
 ) -> dict[str, int]:
     """Baut die Szene neu auf und sagt, was sie zeigt.
 
@@ -765,6 +952,7 @@ def zeichne(
         bettflaechen: Die Bauteillagen (CAD-System), jede als gerasterte Fläche in ihrer Farbe.
         gewaehlt: Der Name der gewählten Lage; sie ist deckender gezeichnet.
         zonenfarben: Je Zone in `umrisse["zonen"]` eine Farbe (`zonenfarbe`); fehlt sie, Grün.
+        darstellung: Deckkraft des Bauteils und Art der verdeckten Kanten (`ui/darstellung.py`).
 
     Returns:
         Je Art die Zahl der gezeigten Dinge -- fuer die Statuszeile und
@@ -775,7 +963,9 @@ def zeichne(
     _leere(ansicht)
     gezeigt: dict[str, int] = {}
 
-    gezeigt["bauteil"] = _zeichne_bauteil(ansicht, aufbau.system, aufbau.geometrie)
+    gezeigt["bauteil"] = _zeichne_bauteil(
+        ansicht, aufbau.system, aufbau.geometrie, darstellung=darstellung
+    )
 
     aufgabe = aufbau.aufgabe
     gitter = aufgabe.gitter
@@ -1054,6 +1244,7 @@ def _leere(ansicht) -> None:
     wieder ein (`_tiefe`).
     """
     ansicht.clear()
+    _kantenregister(ansicht).clear()
     try:
         ansicht.disable_eye_dome_lighting()
     except (RuntimeError, AttributeError, ValueError):

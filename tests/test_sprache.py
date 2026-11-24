@@ -381,6 +381,11 @@ class TestDieAllgemeinenEinstellungen:
 
                 return mausbelegung_standard()
 
+            def gewaehlte_darstellung(self):
+                from voxwerk.ui.darstellung import Darstellung
+
+                return Darstellung()
+
         monkeypatch.setattr(fenster_modul, "EinstellungenDialog", Antwort)
         fenster._einstellungen_aendern()
 

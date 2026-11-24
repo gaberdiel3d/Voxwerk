@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from voxwerk.ui import darstellung as da
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
@@ -47,6 +48,7 @@ class EinstellungenDialog(QtWidgets.QDialog):
         einheiten: eh.Einheitenwahl = eh.METRISCH,
         kuerzel: dict[str, str] | None = None,
         maus: dict[str, str] | None = None,
+        darstellung: da.Darstellung | None = None,
     ) -> None:
         super().__init__(eltern)
         self.setWindowTitle(uebersetze("Einstellungen"))
@@ -98,6 +100,7 @@ class EinstellungenDialog(QtWidgets.QDialog):
             maske.addRow(uebersetze(name), auswahl)
 
         anordnung.addLayout(maske)
+        anordnung.addWidget(self._baue_darstellung(darstellung or da.Darstellung()))
         anordnung.addWidget(self._baue_bedienung(kuerzel, maus))
 
         hinweis = QtWidgets.QLabel(
@@ -118,6 +121,37 @@ class EinstellungenDialog(QtWidgets.QDialog):
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
         self._pruefe_kuerzel()
+
+    def _baue_darstellung(self, wahl: da.Darstellung) -> QtWidgets.QGroupBox:
+        """Durchsichtigkeit des Bauteils und Art der verdeckten Kanten in der 3D-Ansicht."""
+        gruppe = QtWidgets.QGroupBox(uebersetze("Darstellung in der 3D-Ansicht"))
+        maske = QtWidgets.QFormLayout(gruppe)
+
+        # Der Nutzer denkt in Transparenz, die Ansicht rechnet mit Deckkraft (1 - Transparenz).
+        self._transparenz = QtWidgets.QSpinBox()
+        self._transparenz.setRange(0, round(100 * (1.0 - da.DECKKRAFT_MIN)))
+        self._transparenz.setSuffix(" %")
+        self._transparenz.setValue(round(100 * (1.0 - wahl.deckkraft)))
+        self._transparenz.setToolTip(
+            uebersetze(
+                "Wie durchsichtig das Bauteil ist, sobald etwas darin liegt (Lager, Kraft, "
+                "geschützter Bereich). 0 % ist massiv; je höher, desto besser sieht man hinein."
+            )
+        )
+        maske.addRow(uebersetze("Transparenz des Bauteils"), self._transparenz)
+
+        self._verdeckte = QtWidgets.QComboBox()
+        for art in da.KANTENARTEN:
+            self._verdeckte.addItem(uebersetze(da.KANTENNAMEN[art]), art)
+        self._verdeckte.setCurrentIndex(max(0, self._verdeckte.findData(wahl.verdeckte_kanten)))
+        self._verdeckte.setToolTip(
+            uebersetze(
+                "Kanten, die vom Betrachter weg zeigen, also hinten liegen. Sichtbare Kanten "
+                "bleiben immer durchgezogen. Welche Kante hinten liegt, ist eine Näherung."
+            )
+        )
+        maske.addRow(uebersetze("Verdeckte Kanten"), self._verdeckte)
+        return gruppe
 
     def _baue_bedienung(
         self, kuerzel: dict[str, str] | None, maus: dict[str, str] | None
@@ -192,6 +226,12 @@ class EinstellungenDialog(QtWidgets.QDialog):
 
     def gewaehlte_maus(self) -> dict[str, str]:
         return {k: str(f.currentData()) for k, f in self._mausfelder.items()}
+
+    def gewaehlte_darstellung(self) -> da.Darstellung:
+        return da.Darstellung(
+            deckkraft=round(1.0 - self._transparenz.value() / 100.0, 4),
+            verdeckte_kanten=str(self._verdeckte.currentData()),
+        )
 
     def gewaehlte_sprache(self) -> str:
         return str(self._sprache.currentData())

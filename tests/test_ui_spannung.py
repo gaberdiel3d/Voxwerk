@@ -139,7 +139,7 @@ def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, mo
             "skala_max": 1.6,
         },
     )
-    monkeypatch.setattr(modul, "zeichne_vorschau", lambda ansicht, quelle: {"bauteil": 1})
+    monkeypatch.setattr(modul, "zeichne_vorschau", lambda ansicht, quelle, *_: {"bauteil": 1})
     fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
     fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
     fenster._ergebnisnetz = tmp_path / "ergebnis.stl"

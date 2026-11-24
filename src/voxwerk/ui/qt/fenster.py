@@ -80,6 +80,7 @@ from voxwerk.report.bericht import als_html
 from voxwerk.ressourcen import LINKS, NAME, logo_png
 from voxwerk.step_export import AUFLOESUNG_STANDARD_MM
 from voxwerk.strength.netzspannung import lies_netzspannung
+from voxwerk.ui import darstellung as darstellung_modul
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import lasten as lasten_modul
 from voxwerk.ui import tastenkuerzel as tk
@@ -418,6 +419,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if getrennt in zahlen.TRENNER:
             zahlen.setze_einstellung(str(getrennt))
         self._einheiten = self._gemerkte_einheiten()
+        self._darstellung = darstellung_modul.aus_ablage(
+            {
+                k: self._einstellungen.value(f"darstellung/{k}")
+                for k in darstellung_modul.zu_ablage(darstellung_modul.Darstellung())
+            }
+        )
         gemerkt_fenster = self._einstellungen.value("fenster_geometrie")
         if gemerkt_fenster is not None:
             self.restoreGeometry(gemerkt_fenster)
@@ -1344,6 +1351,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._einheiten,
             kuerzel=self._kuerzel_aus_einstellungen(),
             maus=self._kamerastil.belegung,
+            darstellung=self._darstellung,
         )
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
@@ -1354,11 +1362,28 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._trennzeichen_anwenden()
         self._einheiten_umstellen(dialog.gewaehlte_einheiten())
         self._sprache_umstellen(dialog.gewaehlte_sprache())
+        self._darstellung_setzen(dialog.gewaehlte_darstellung())
         try:
             self._kuerzel_setzen(dialog.gewaehlte_kuerzel())
             self._maus_setzen(dialog.gewaehlte_maus())
         except ValueError as fehler:  # der Dialog sperrt OK schon vorher; das hier ist der Gurt
             QtWidgets.QMessageBox.warning(self, uebersetze("Einstellungen"), str(fehler))
+
+    def _darstellung_setzen(self, neu: darstellung_modul.Darstellung) -> None:
+        """Deckkraft und verdeckte Kanten merken und am Bild anwenden, ohne neu aufzubauen."""
+        if neu == self._darstellung:
+            return
+        self._darstellung = neu
+        for schluessel, wert in darstellung_modul.zu_ablage(neu).items():
+            self._einstellungen.setValue(f"darstellung/{schluessel}", wert)
+        from voxwerk.ui.qt.szene import setze_darstellung
+
+        mit_inhalt = self.aufbau is not None
+        if not mit_inhalt and self.konfiguration is not None:
+            k = self.aktuelle_konfiguration()
+            mit_inhalt = bool(k.lager or k.kraefte or k.geschuetzt)
+        setze_darstellung(self.ansicht, neu, mit_inhalt)
+        self.ansicht.render()
 
     def _laenge_text(self, mm: float) -> str:
         """Eine Länge (intern mm) in der eingestellten Einheit, mit Einheit."""
@@ -2929,7 +2954,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self.aufbau = None
         self._knopf_lasten.setEnabled(True)
-        self.gezeigt = zeichne_vorschau(self.ansicht, self.vorschau)
+        self.gezeigt = zeichne_vorschau(self.ansicht, self.vorschau, self._darstellung)
         self._zeige_markierungen()
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
         self._zeige_was_fehlt()
@@ -2991,6 +3016,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     *self._gedrehtes_netz(),
                     wissen=self._flaechenwissen(*self._gedrehtes_netz()),
                     gewaehlt=self._gewaehlte_lage(),
+                    darstellung=self._darstellung,
                 )
             )
         except (ValueError, RuntimeError) as fehler:
@@ -3012,6 +3038,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             bettflaechen=self.aktuelle_konfiguration().bettflaechen,
             gewaehlt=self._gewaehlte_lage(),
             zonenfarben=self._zonenfarben(),
+            darstellung=self._darstellung,
         )
         # Noch einmal einpassen, wenn das Fenster steht: Beim Oeffnen hat der
         # Teiler seine endgueltige Breite noch nicht.
@@ -4022,7 +4049,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._farbskala.hide()
         if name == ANSICHT_ORIGINAL:
             # Das Bauteil allein, massiv, ohne Lager, Kräfte, Zonen und Markierungen.
-            self.gezeigt = zeichne_vorschau(self.ansicht, self.aufbau)
+            self.gezeigt = zeichne_vorschau(self.ansicht, self.aufbau, self._darstellung)
             self.ansicht.add_axes()
         elif name == ANSICHT_SPANNUNG_ORIGINAL and self._original_nur_allein() is not None:
             # Das Original ohne Lauf (Knopf oder Zwischenspeicher), mit der Skala des gezeigten
@@ -4081,6 +4108,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 bettflaechen=self.aktuelle_konfiguration().bettflaechen,
                 gewaehlt=self._gewaehlte_lage(),
                 zonenfarben=self._zonenfarben(),
+                darstellung=self._darstellung,
             )
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
 

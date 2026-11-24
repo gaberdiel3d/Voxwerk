@@ -2043,7 +2043,8 @@ class TestNeuAusDreiDModell:
         Mit einer Markierung (Zone, Lager, Kraft) wird das Bauteil in der Vorschau teilweise
         durchsichtig, aber weniger als vorher; ohne Markierung bleibt es massiv.
         """
-        from voxwerk.ui.qt.szene import DURCHSICHTIG, MASSIV
+        from voxwerk.ui.darstellung import Darstellung
+        from voxwerk.ui.qt.szene import MASSIV
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -2052,8 +2053,67 @@ class TestNeuAusDreiDModell:
 
         fenster._neue.append(self._block())
         fenster._zeige_markierungen()
-        assert fenster.ansicht.actors["bauteil"].prop.opacity == DURCHSICHTIG
-        assert 0.5 <= DURCHSICHTIG < 1.0, "Weniger durchsichtig als die frühere 0,35."
+        assert fenster.ansicht.actors["bauteil"].prop.opacity == Darstellung().deckkraft
+        assert 0.5 <= Darstellung().deckkraft < 1.0, "Weniger durchsichtig als die frühere 0,35."
+
+    def test_sichtbare_und_verdeckte_kanten_sind_getrennt(self, fenster, tmp_path, monkeypatch):
+        """Ein Quader von schräg oben: neun Kanten vorne, drei hinten (an der abgewandten Ecke)."""
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
+        akteure = fenster.ansicht.actors
+        assert akteure["bauteilkanten"].mapper.dataset.n_lines == 9
+        hinten = akteure["bauteilkanten_verdeckt"]
+        assert hinten.GetVisibility()
+        assert hinten.mapper.dataset.n_lines > 3, "Gestrichelt: mehrere Striche je Kante."
+
+    def test_die_kanten_folgen_der_kamera(self, fenster, tmp_path, monkeypatch):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        ziel = [(30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
+        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), *ziel]
+        vorher = np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.points)
+        zeilen_vorher = np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.lines)
+        fenster.ansicht.camera_position = [(-40.0, 90.0, -70.0), *ziel]
+        zeilen_nachher = np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.lines)
+        assert not np.array_equal(zeilen_vorher, zeilen_nachher), "Andere Seite, andere Kanten."
+        assert fenster.ansicht.actors["bauteilkanten"].mapper.dataset.n_lines == 9
+        assert (
+            vorher.shape
+            == np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.points).shape
+        )
+
+    def test_verdeckte_kanten_lassen_sich_ausschalten(self, fenster, tmp_path, monkeypatch):
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        akteure = fenster.ansicht.actors
+        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.AUS), True)
+        assert not akteure["bauteilkanten_verdeckt"].GetVisibility()
+        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.WIE_SICHTBAR), True)
+        assert akteure["bauteilkanten_verdeckt"].GetVisibility()
+        # Wie sichtbare Kanten: ganze Kanten, keine Striche (zwölf Kanten, davon drei hinten).
+        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
+        assert akteure["bauteilkanten_verdeckt"].mapper.dataset.n_lines == 3
+        assert (
+            akteure["bauteilkanten_verdeckt"].prop.line_width
+            == akteure["bauteilkanten"].prop.line_width
+        )
+
+    def test_die_deckkraft_laesst_sich_einstellen(self, fenster, tmp_path, monkeypatch):
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import MASSIV, setze_darstellung
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.append(self._block())
+        fenster._zeige_markierungen()
+        setze_darstellung(fenster.ansicht, da.Darstellung(deckkraft=0.8), True)
+        assert fenster.ansicht.actors["bauteil"].prop.opacity == 0.8
+        setze_darstellung(fenster.ansicht, da.Darstellung(deckkraft=0.8), False)
+        assert fenster.ansicht.actors["bauteil"].prop.opacity == MASSIV
 
     def test_die_zone_hat_sichtbare_kanten(self, fenster, tmp_path, monkeypatch):
         """Die Kanten des Offsets sollen im Bild stehen, nicht nur die Fläche."""
@@ -2243,7 +2303,7 @@ class TestDieOriginalansicht:
         monkeypatch.setattr(
             modul,
             "zeichne_vorschau",
-            lambda ansicht, quelle: aufrufe.append(quelle) or {"bauteil": 7},
+            lambda ansicht, quelle, *_: aufrufe.append(quelle) or {"bauteil": 7},
         )
         fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
         fenster._ansicht_gewaehlt("Original")
