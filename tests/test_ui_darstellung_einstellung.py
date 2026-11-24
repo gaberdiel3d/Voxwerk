@@ -47,11 +47,27 @@ class TestDialog:
         finally:
             dialog.close()
 
-    def test_die_transparenz_geht_nicht_ueber_die_mindestdeckkraft(self, anwendung):
+    def test_die_transparenz_ist_ein_slider_von_0_bis_100_prozent(self, anwendung):
         dialog = EinstellungenDialog()
         try:
-            dialog._transparenz.setValue(10_000)  # wird auf das Maximum begrenzt
-            assert dialog.gewaehlte_darstellung().deckkraft == pytest.approx(da.DECKKRAFT_MIN)
+            regler = dialog._transparenz
+            assert isinstance(regler, qt.QSlider)
+            assert (regler.minimum(), regler.maximum()) == (0, 100)
+            regler.setValue(100)
+            assert dialog.gewaehlte_darstellung().deckkraft == 0.0
+            regler.setValue(0)
+            assert dialog.gewaehlte_darstellung().deckkraft == 1.0
+            regler.setValue(10_000)  # wird auf das Maximum begrenzt
+            assert regler.value() == 100
+        finally:
+            dialog.close()
+
+    def test_der_wert_steht_neben_dem_slider(self, anwendung):
+        dialog = EinstellungenDialog()
+        try:
+            dialog._transparenz.setValue(37)
+            assert "37" in dialog._transparenz_anzeige.text()
+            assert "%" in dialog._transparenz_anzeige.text()
         finally:
             dialog.close()
 

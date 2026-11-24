@@ -17,9 +17,14 @@ class TestStandard:
 
 class TestPruefung:
     def test_deckkraft_ausserhalb_wirft(self):
-        for falsch in (0.0, 0.05, 1.5, -1.0, float("nan")):
+        for falsch in (-0.01, 1.5, -1.0, float("nan"), float("inf")):
             with pytest.raises(ValueError, match="Deckkraft"):
                 da.Darstellung(deckkraft=falsch)
+
+    def test_voellig_durchsichtig_ist_erlaubt(self):
+        """Der Slider geht von 0 bis 100 % Transparenz; bei 100 % bleiben nur die Kanten."""
+        assert da.DECKKRAFT_MIN == 0.0
+        assert da.Darstellung(deckkraft=0.0).deckkraft == 0.0
 
     def test_grenzen_gelten(self):
         assert da.Darstellung(deckkraft=da.DECKKRAFT_MIN).deckkraft == da.DECKKRAFT_MIN

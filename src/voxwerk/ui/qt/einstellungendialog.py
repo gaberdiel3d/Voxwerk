@@ -128,17 +128,27 @@ class EinstellungenDialog(QtWidgets.QDialog):
         maske = QtWidgets.QFormLayout(gruppe)
 
         # Der Nutzer denkt in Transparenz, die Ansicht rechnet mit Deckkraft (1 - Transparenz).
-        self._transparenz = QtWidgets.QSpinBox()
-        self._transparenz.setRange(0, round(100 * (1.0 - da.DECKKRAFT_MIN)))
-        self._transparenz.setSuffix(" %")
-        self._transparenz.setValue(round(100 * (1.0 - wahl.deckkraft)))
-        self._transparenz.setToolTip(
-            uebersetze(
-                "Wie durchsichtig das Bauteil ist, sobald etwas darin liegt (Lager, Kraft, "
-                "geschützter Bereich). 0 % ist massiv; je höher, desto besser sieht man hinein."
-            )
+        self._transparenz = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self._transparenz.setRange(0, 100)
+        self._transparenz_anzeige = QtWidgets.QLabel()
+        self._transparenz_anzeige.setMinimumWidth(40)
+        self._transparenz.valueChanged.connect(
+            lambda wert: self._transparenz_anzeige.setText(f"{wert} %")
         )
-        maske.addRow(uebersetze("Transparenz des Bauteils"), self._transparenz)
+        self._transparenz.setValue(round(100 * (1.0 - wahl.deckkraft)))
+        self._transparenz_anzeige.setText(f"{self._transparenz.value()} %")
+        tip = uebersetze(
+            "Wie durchsichtig das Bauteil ist, sobald etwas darin liegt (Lager, Kraft, "
+            "geschützter Bereich). 0 % ist massiv, 100 % ganz durchsichtig; je höher, desto "
+            "besser sieht man hinein."
+        )
+        self._transparenz.setToolTip(tip)
+        zeile = QtWidgets.QWidget()
+        innen = QtWidgets.QHBoxLayout(zeile)
+        innen.setContentsMargins(0, 0, 0, 0)
+        innen.addWidget(self._transparenz, stretch=1)
+        innen.addWidget(self._transparenz_anzeige)
+        maske.addRow(uebersetze("Transparenz des Bauteils"), zeile)
 
         self._verdeckte = QtWidgets.QComboBox()
         for art in da.KANTENARTEN:

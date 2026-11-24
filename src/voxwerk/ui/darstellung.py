@@ -30,8 +30,9 @@ KANTENNAMEN: dict[str, str] = {
 }
 """Beschriftung der Auswahl im Einstellungsfenster."""
 
-DECKKRAFT_MIN = 0.10
-"""Darunter ist das Bauteil kaum noch zu erkennen. [A] -- gewählt, nicht gemessen."""
+DECKKRAFT_MIN = 0.0
+"""Ganz durchsichtig (Transparenz 100 %): Es bleiben nur die Kanten und das, was im Bauteil liegt.
+Der Slider im Einstellungsfenster geht von 0 bis 100 % (Nutzer, 24.11.2026)."""
 
 VORGABE_KANTEN = WIE_SICHTBAR
 """Vorgabe: alle Kanten wie vor dem 24.11.2026, durchgezogen und gleich breit.
@@ -54,7 +55,7 @@ class Darstellung:
     def __post_init__(self) -> None:
         if not (math.isfinite(self.deckkraft) and DECKKRAFT_MIN <= self.deckkraft <= 1.0):
             raise ValueError(
-                f"Die Deckkraft muss zwischen {DECKKRAFT_MIN} und 1,0 liegen, "
+                f"Die Deckkraft muss zwischen {DECKKRAFT_MIN:g} und 1 liegen, "
                 f"angegeben ist {self.deckkraft}."
             )
         if self.verdeckte_kanten not in KANTENARTEN:
