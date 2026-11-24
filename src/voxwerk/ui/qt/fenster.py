@@ -5059,6 +5059,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
             _app.removeEventFilter(self)
         if self.isVisible():
             self._einstellungen.setValue("fenster_geometrie", self.saveGeometry())
+        # **Das Renderfenster jetzt beenden, solange Qt seinen Kontext noch hat.** Sonst
+        # finalisiert VTK es erst beim Beenden des Programms und ruft dabei eine Qt-Funktion auf,
+        # deren Objekt Qt schon gelöscht hat: je Fenster ein Traceback "QOpenGLContext already
+        # deleted" (gefunden im Linux-Testlauf, 24.11.2026; auf Windows genauso).
+        try:
+            self.ansicht.close()
+        except (RuntimeError, AttributeError):
+            pass  # schon beendet oder nie gebaut: nichts zu tun
         super().closeEvent(ereignis)
 
     MAX_ZULETZT = 8

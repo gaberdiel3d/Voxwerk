@@ -2374,6 +2374,25 @@ class TestNeuAusDreiDModell:
         assert fenster._laufwerk is None, "Gerechnet werden darf hier nichts."
 
 
+class TestSchliessen:
+    """Das Renderfenster wird beim Schließen selbst beendet (Linux-Befund, 24.11.2026).
+
+    Sonst finalisierte VTK es erst beim Beenden des Programms und rief dabei eine Qt-Funktion
+    auf, deren Objekt Qt schon gelöscht hatte: je Fenster ein Traceback "QOpenGLContext already
+    deleted" im Terminal (Windows und Linux, ohne Folge für das Ergebnis).
+    """
+
+    def test_nach_dem_schliessen_ist_die_ansicht_beendet(self, fenster):
+        assert not fenster.ansicht._closed
+        fenster.close()
+        assert fenster.ansicht._closed
+
+    def test_wer_das_schliessen_ablehnt_behaelt_die_ansicht(self, fenster, monkeypatch):
+        monkeypatch.setattr(type(fenster), "_darf_verlassen", lambda self: False)
+        fenster.close()
+        assert not fenster.ansicht._closed
+
+
 class TestEineAnsichtFuerDenEntwurf:
     """Es gibt keine eigene Ansicht „Original“ mehr (Nutzer, 24.11.2026).
 
