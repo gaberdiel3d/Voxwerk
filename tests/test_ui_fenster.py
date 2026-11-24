@@ -2074,8 +2074,10 @@ class TestNeuAusDreiDModell:
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
         fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
-        a = fenster.ansicht.actors
-        return a["bauteilkanten"], a["bauteilkanten_verdeckt"]
+        from voxwerk.ui.qt.szene import verdeckte_kanten_akteur
+
+        vorn = fenster.ansicht.actors["bauteilkanten"]
+        return vorn, verdeckte_kanten_akteur(fenster.ansicht, "bauteilkanten")
 
     def test_sichtbare_und_verdeckte_kanten_sind_getrennt(self, fenster, tmp_path, monkeypatch):
         """Ein Quader von schräg oben: neun Kanten vorne, drei hinten (an der abgewandten Ecke)."""
@@ -2100,6 +2102,45 @@ class TestNeuAusDreiDModell:
         nachher = np.array(vorn.mapper.dataset.lines)
         assert not np.array_equal(vorher, nachher), "Andere Seite, andere Kanten."
         assert vorn.mapper.dataset.n_lines == 9
+
+    def test_verdeckte_kanten_liegen_in_einer_eigenen_ebene_ueber_allem(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        """Gemeldet 24.11.2026: "manche verdeckte Kanten sieht man, manche nicht".
+
+        Jede durchsichtige Schicht davor (Bauteil, Raster, Zonen, Lager, Kraft) schwächte die
+        Kanten dahinter weiter ab; wo mehrere lagen, verschwanden sie. Jetzt zeichnet eine zweite
+        Ebene die verdeckten Kanten zuletzt, ohne Tiefenvergleich mit den Schichten darunter.
+        """
+        _, hinten = self._alles(fenster, tmp_path, monkeypatch)
+        fenster._neue.append(self._block())
+        fenster._zeige_markierungen()
+        fenster._zeige_vorschau()  # neu zeichnen darf keine Ebene anhäufen
+        haupt = fenster.ansicht.renderer
+        ueber = fenster.ansicht._voxwerk_ueber
+        assert fenster.ansicht.render_window.GetRenderers().IsItemPresent(ueber)
+        assert ueber.GetLayer() > haupt.GetLayer()
+        assert not ueber.GetInteractive(), "Die Ebene darf die Maus nicht abfangen."
+        assert ueber.GetActiveCamera() is haupt.GetActiveCamera()
+        from voxwerk.ui.qt.szene import verdeckte_kanten_akteur
+
+        akteure = fenster.ansicht.actors
+        hinten = verdeckte_kanten_akteur(fenster.ansicht, "bauteilkanten")
+        assert "bauteilkanten_verdeckt" not in akteure
+        assert ueber.GetActors().IsItemPresent(hinten)
+        assert not haupt.GetActors().IsItemPresent(hinten)
+        # Die sichtbaren Kanten und das Bauteil bleiben in der Hauptebene (Anklicken, Einpassen).
+        assert haupt.GetActors().IsItemPresent(akteure["bauteilkanten"])
+        assert haupt.GetActors().IsItemPresent(akteure["bauteil"])
+
+    def test_nach_dem_leeren_bleibt_keine_verdeckte_kante_stehen(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        self._alles(fenster, tmp_path, monkeypatch)
+        for _ in range(3):
+            fenster._zeige_vorschau()
+        ueber = fenster.ansicht._voxwerk_ueber
+        assert ueber.GetActors().GetNumberOfItems() == 1  # nur die verdeckten Kanten des Bauteils
 
     def test_intensitaet_null_blendet_verdeckte_kanten_aus(self, fenster, tmp_path, monkeypatch):
         from voxwerk.ui import darstellung as da

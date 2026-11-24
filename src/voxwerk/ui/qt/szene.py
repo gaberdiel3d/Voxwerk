@@ -199,6 +199,41 @@ def _linienzellen(nummern: np.ndarray, versatz: int) -> np.ndarray:
     return np.column_stack([np.full(n, 2, dtype=np.int64), nummern, nummern + versatz]).ravel()
 
 
+def _ueberlagerung(ansicht):
+    """Die zweite Zeichenebene über der Hauptebene, für die verdeckten Kanten.
+
+    **Der Anlass.** Jede durchsichtige Schicht vor einer verdeckten Kante (Bauteil, Raster,
+    Zonen, Lager, Kraft) schwächte sie weiter ab; wo mehrere lagen, war sie kaum noch zu sehen,
+    wo eine lag, deutlich: "manche verdeckte Kanten sieht man, manche nicht" (Nutzer,
+    24.11.2026). Die Ebene zeichnet nach allem anderen und räumt den Tiefenpuffer: Jede verdeckte
+    Kante sieht gleich aus, wie viele Schichten auch vor ihr liegen.
+
+    Sie teilt die Kamera der Hauptebene, fängt keine Maus ab und enthält nur Linien, die nicht
+    angeklickt werden. Bauteil, sichtbare Kanten und alles Anklickbare bleiben in der Hauptebene.
+    """
+    from vtkmodules.vtkRenderingCore import vtkRenderer
+
+    ebene = getattr(ansicht, "_voxwerk_ueber", None)
+    haupt = ansicht.renderer
+    if ebene is None:
+        ebene = vtkRenderer()
+        ebene.SetLayer(haupt.GetLayer() + 1)
+        ebene.InteractiveOff()
+        ebene.SetUseFXAA(True)
+        fenster = ansicht.render_window
+        fenster.SetNumberOfLayers(max(fenster.GetNumberOfLayers(), ebene.GetLayer() + 1))
+        fenster.AddRenderer(ebene)
+        ansicht._voxwerk_ueber = ebene
+    ebene.SetActiveCamera(haupt.GetActiveCamera())
+    return ebene
+
+
+def _leere_ueberlagerung(ansicht) -> None:
+    ebene = getattr(ansicht, "_voxwerk_ueber", None)
+    if ebene is not None:
+        ebene.RemoveAllViewProps()
+
+
 class _Kanten:
     """Die Kanten eines Körpers: vorne normal, hinten wie vom Nutzer gewählt.
 
@@ -246,6 +281,9 @@ class _Kanten:
         self._hinten = ansicht.add_mesh(
             start.copy(), color=farbe, line_width=breite, name=f"{name}_verdeckt", pickable=False
         )
+        # Aus der Hauptebene in die Ebene darüber; im Wörterbuch der Ansicht bleibt der Akteur.
+        ansicht.renderer.RemoveActor(self._hinten)
+        _ueberlagerung(ansicht).AddActor(self._hinten)
         self.nachfuehren(erzwingen=True)
 
     def setze_kanten(self, darstellung: Darstellung) -> None:
@@ -300,6 +338,15 @@ def _kantenregister(ansicht) -> dict[str, _Kanten]:
     return ansicht._voxwerk_kanten
 
 
+def verdeckte_kanten_akteur(ansicht, name: str):
+    """Der Akteur der verdeckten Kanten zu `name` (etwa `bauteilkanten`), sonst `None`.
+
+    Er liegt in der Ebene über der Hauptebene und steht deshalb nicht im Wörterbuch `actors`.
+    """
+    kanten = _kantenregister(ansicht).get(name)
+    return None if kanten is None else kanten._hinten
+
+
 def _kanten_nachfuehren(ansicht) -> None:
     """Bei jeder Kamerabewegung: Kanten vorne und hinten neu verteilen."""
     try:
@@ -313,6 +360,9 @@ def _kanten_nachfuehren(ansicht) -> None:
 def _beobachte_kamera(ansicht) -> None:
     """Hängt einmal je Kamera die Nachführung der Kanten an."""
     kamera = ansicht.renderer.GetActiveCamera()
+    ebene = getattr(ansicht, "_voxwerk_ueber", None)
+    if ebene is not None:
+        ebene.SetActiveCamera(kamera)
     if getattr(ansicht, "_voxwerk_kamera", None) is kamera:
         return
     ansicht._voxwerk_kamera = kamera
@@ -331,6 +381,9 @@ def _zeichne_kanten(
     """Zeichnet die Kanten eines Dreiecksnetzes und meldet sie zum Nachführen an."""
     for alt in (name, f"{name}_verdeckt"):
         if alt in ansicht.actors:
+            ebene = getattr(ansicht, "_voxwerk_ueber", None)
+            if ebene is not None:
+                ebene.RemoveActor(ansicht.actors[alt])
             ansicht.remove_actor(alt, render=False)
     register = _kantenregister(ansicht)
     register.pop(name, None)
@@ -747,7 +800,10 @@ def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | No
     from voxwerk.geometry_in.auswahl import Hohlzylinder, Quader
 
     # Zonen, die es nicht mehr gibt, nicht stehen lassen
+    ebene = getattr(ansicht, "_voxwerk_ueber", None)
     for name in [n for n in ansicht.actors if n.startswith(("zone_", "zone_kanten_"))]:
+        if ebene is not None:
+            ebene.RemoveActor(ansicht.actors[name])
         ansicht.remove_actor(name, render=False)
     register = _kantenregister(ansicht)
     for name in [n for n in register if n.startswith("zone_kanten_")]:
@@ -1266,6 +1322,7 @@ def _leere(ansicht) -> None:
     """
     ansicht.clear()
     _kantenregister(ansicht).clear()
+    _leere_ueberlagerung(ansicht)
     glaette_linien(ansicht)
     try:
         ansicht.disable_eye_dome_lighting()
