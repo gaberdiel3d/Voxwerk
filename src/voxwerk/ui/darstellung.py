@@ -33,6 +33,13 @@ KANTENNAMEN: dict[str, str] = {
 DECKKRAFT_MIN = 0.10
 """Darunter ist das Bauteil kaum noch zu erkennen. [A] -- gewählt, nicht gemessen."""
 
+VORGABE_KANTEN = WIE_SICHTBAR
+"""Vorgabe: alle Kanten wie vor dem 24.11.2026, durchgezogen und gleich breit.
+
+Die gestrichelten, dünnen verdeckten Kanten wirkten auf dem Bildschirm körnig (Nutzer,
+24.11.2026: "sieht alles sehr pixelig aus"); sie bleiben wählbar.
+"""
+
 DECKKRAFT_STANDARD = 0.55
 """Vorgabe: Nutzer, 24.11.2026 "weniger transparent" als die frühere 0,35. [A] -- nach Augenmaß."""
 
@@ -42,7 +49,7 @@ class Darstellung:
     """Deckkraft des Bauteils (1 = massiv) und Art der verdeckten Kanten."""
 
     deckkraft: float = DECKKRAFT_STANDARD
-    verdeckte_kanten: str = GESTRICHELT
+    verdeckte_kanten: str = VORGABE_KANTEN
 
     def __post_init__(self) -> None:
         if not (math.isfinite(self.deckkraft) and DECKKRAFT_MIN <= self.deckkraft <= 1.0):

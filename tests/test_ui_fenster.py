@@ -2058,8 +2058,12 @@ class TestNeuAusDreiDModell:
 
     def test_sichtbare_und_verdeckte_kanten_sind_getrennt(self, fenster, tmp_path, monkeypatch):
         """Ein Quader von schräg oben: neun Kanten vorne, drei hinten (an der abgewandten Ecke)."""
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung
+
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
+        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.GESTRICHELT), True)
         fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
         akteure = fenster.ansicht.actors
         assert akteure["bauteilkanten"].mapper.dataset.n_lines == 9

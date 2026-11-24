@@ -6,9 +6,9 @@ from voxwerk.ui import darstellung as da
 
 
 class TestStandard:
-    def test_die_vorgabe_ist_gestrichelt_und_halb_deckend(self):
+    def test_die_vorgabe_zeigt_alle_kanten_wie_frueher(self):
         d = da.Darstellung()
-        assert d.verdeckte_kanten == da.GESTRICHELT
+        assert d.verdeckte_kanten == da.WIE_SICHTBAR
         assert d.deckkraft == pytest.approx(0.55)
 
     def test_es_gibt_drei_arten(self):

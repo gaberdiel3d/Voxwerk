@@ -542,7 +542,9 @@ def _zeichne_flaeche_deckend(ansicht, dreiecke: np.ndarray, farbe: str, art: str
         non_manifold_edges=False,
     )
     if rand.n_points:
-        ansicht.add_mesh(rand, color=farbe, line_width=3, name=f"{art}_rand", pickable=False)
+        ansicht.add_mesh(
+            rand, color=farbe, line_width=KANTENBREITE, name=f"{art}_rand", pickable=False
+        )
 
 
 BETT = "bettflaeche_"
