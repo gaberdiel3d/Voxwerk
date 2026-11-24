@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Darstellung der 3D-Ansicht: Deckkraft des Bauteils, Intensität der verdeckten Kanten."""
 
 import pytest

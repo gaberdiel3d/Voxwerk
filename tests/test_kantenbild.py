@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Vorne und hinten liegende Kanten eines Körpers (Nutzer, 24.11.2026).
 
 Der Nutzer wollte sichtbare Kanten normal und verdeckte feiner oder gestrichelt sehen. Welche

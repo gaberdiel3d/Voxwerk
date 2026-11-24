@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Transparenz und verdeckte Kanten im Einstellungsfenster (Nutzer, 24.11.2026)."""
 
 from pathlib import Path

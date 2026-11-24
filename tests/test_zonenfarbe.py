@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Die Farbe einer Offset-Zone folgt ihrem Lager oder ihrer Kraft (Nutzer, 24.11.2026)."""
 
 from types import SimpleNamespace as N
