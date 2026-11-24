@@ -57,7 +57,7 @@ zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
 """
 from voxwerk.config.lesen import auswahlen_von  # noqa: E402
 from voxwerk.ui.ausrichtung import farbe_der_lage  # noqa: E402
-from voxwerk.ui.darstellung import AUS, FEIN, GESTRICHELT, Darstellung  # noqa: E402
+from voxwerk.ui.darstellung import Darstellung  # noqa: E402
 from voxwerk.ui.kantenbild import Kantenbild, striche_je_kante  # noqa: E402
 from voxwerk.ui.netzverfeinern import verfeinere  # noqa: E402
 from voxwerk.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umriss  # noqa: E402
@@ -186,9 +186,6 @@ KANTENBREITE_VERDECKT = 1
 """Linienbreite der verdeckten Kanten, wenn sie gestrichelt gezeigt werden: feiner als die
 sichtbaren (Nutzer, 24.11.2026)."""
 
-KANTEN_BLASS = 0.4
-"""Deckkraft der verdeckten Kanten in der Art „fein und blass“. [A] -- nach Augenmaß."""
-
 STRICHE_JE_DIAGONALE = 90.0
 """So viele Strich-Lücke-Paare passen auf die Diagonale des Körpers. [A] -- nach Augenmaß."""
 
@@ -229,7 +226,7 @@ class _Kanten:
         self.kantenbild = Kantenbild(punkte, dreiecke, KNICKWINKEL_GRAD)
         self.anzahl = self.kantenbild.anzahl
         self.breite = breite
-        self.art = darstellung.verdeckte_kanten
+        self.darstellung = darstellung
         self._letzte: np.ndarray | None = None
         if not self.anzahl:
             return
@@ -251,9 +248,9 @@ class _Kanten:
         )
         self.nachfuehren(erzwingen=True)
 
-    def setze_art(self, art: str) -> None:
-        """Die Art der verdeckten Kanten wechseln und neu zeichnen."""
-        self.art = art
+    def setze_kanten(self, darstellung: Darstellung) -> None:
+        """Intensität und Strichart der verdeckten Kanten wechseln und neu zeichnen."""
+        self.darstellung = darstellung
         if self.anzahl:
             self.nachfuehren(erzwingen=True)
 
@@ -275,22 +272,24 @@ class _Kanten:
         self._vorn.mapper.dataset = pv.PolyData(
             self._voll, lines=_linienzellen(np.flatnonzero(vorne), self.anzahl)
         )
-        self._hinten.SetVisibility(self.art != AUS)
-        if self.art == AUS:
+        d = self.darstellung
+        sichtbar = d.kanten_intensitaet > 0.0
+        self._hinten.SetVisibility(sichtbar)
+        if not sichtbar:
             return
-        self._hinten.prop.opacity = KANTEN_BLASS if self.art == FEIN else 1.0
-        if self.art == GESTRICHELT:
+        # Intensität 1 ist wie die sichtbaren Kanten (Farbe, Breite, volle Deckkraft); darunter
+        # werden sie blasser und dünner.
+        stark = d.kanten_intensitaet >= 1.0
+        self._hinten.prop.opacity = d.kanten_intensitaet
+        self._hinten.prop.line_width = self.breite if stark else KANTENBREITE_VERDECKT
+        if d.gestrichelt:
             nummern = np.flatnonzero(~vorne[self._striche.kante])
             self._hinten.mapper.dataset = pv.PolyData(
                 self._strichpunkte, lines=_linienzellen(nummern, len(self._striche.kante))
             )
-            self._hinten.prop.line_width = KANTENBREITE_VERDECKT
         else:
             self._hinten.mapper.dataset = pv.PolyData(
                 self._voll, lines=_linienzellen(np.flatnonzero(~vorne), self.anzahl)
-            )
-            self._hinten.prop.line_width = (
-                KANTENBREITE_VERDECKT if self.art == FEIN else self.breite
             )
 
 
@@ -353,7 +352,7 @@ def setze_darstellung(ansicht, darstellung: Darstellung, mit_inhalt: bool) -> No
     if bauteil is not None:
         bauteil.prop.opacity = darstellung.deckkraft if mit_inhalt else MASSIV
     for kanten in _kantenregister(ansicht).values():
-        kanten.setze_art(darstellung.verdeckte_kanten)
+        kanten.setze_kanten(darstellung)
 
 
 def _zeichne_bauteil(

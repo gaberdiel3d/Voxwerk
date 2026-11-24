@@ -150,17 +150,33 @@ class EinstellungenDialog(QtWidgets.QDialog):
         innen.addWidget(self._transparenz_anzeige)
         maske.addRow(uebersetze("Transparenz des Bauteils"), zeile)
 
-        self._verdeckte = QtWidgets.QComboBox()
-        for art in da.KANTENARTEN:
-            self._verdeckte.addItem(uebersetze(da.KANTENNAMEN[art]), art)
-        self._verdeckte.setCurrentIndex(max(0, self._verdeckte.findData(wahl.verdeckte_kanten)))
-        self._verdeckte.setToolTip(
+        # Verdeckte Kanten: 100 % sind wie die sichtbaren, 0 % sind nicht mehr da.
+        self._kanten_intensitaet = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self._kanten_intensitaet.setRange(0, 100)
+        self._intensitaet_anzeige = QtWidgets.QLabel()
+        self._intensitaet_anzeige.setMinimumWidth(40)
+        self._kanten_intensitaet.valueChanged.connect(
+            lambda wert: self._intensitaet_anzeige.setText(f"{wert} %")
+        )
+        self._kanten_intensitaet.setValue(round(100 * wahl.kanten_intensitaet))
+        self._intensitaet_anzeige.setText(f"{self._kanten_intensitaet.value()} %")
+        self._kanten_intensitaet.setToolTip(
             uebersetze(
-                "Kanten, die vom Betrachter weg zeigen, also hinten liegen. Sichtbare Kanten "
-                "bleiben immer durchgezogen. Welche Kante hinten liegt, ist eine Näherung."
+                "Kanten, die vom Betrachter weg zeigen, also hinten liegen. 100 % sind sie so "
+                "kräftig wie die sichtbaren Kanten, 0 % sind sie nicht mehr zu sehen. Welche "
+                "Kante hinten liegt, ist eine Näherung."
             )
         )
-        maske.addRow(uebersetze("Verdeckte Kanten"), self._verdeckte)
+        zeile2 = QtWidgets.QWidget()
+        innen2 = QtWidgets.QHBoxLayout(zeile2)
+        innen2.setContentsMargins(0, 0, 0, 0)
+        innen2.addWidget(self._kanten_intensitaet, stretch=1)
+        innen2.addWidget(self._intensitaet_anzeige)
+        maske.addRow(uebersetze("Intensität der verdeckten Kanten"), zeile2)
+
+        self._gestrichelt = QtWidgets.QCheckBox(uebersetze("Verdeckte Kanten gestrichelt"))
+        self._gestrichelt.setChecked(wahl.gestrichelt)
+        maske.addRow("", self._gestrichelt)
         return gruppe
 
     def _baue_bedienung(
@@ -240,7 +256,8 @@ class EinstellungenDialog(QtWidgets.QDialog):
     def gewaehlte_darstellung(self) -> da.Darstellung:
         return da.Darstellung(
             deckkraft=round(1.0 - self._transparenz.value() / 100.0, 4),
-            verdeckte_kanten=str(self._verdeckte.currentData()),
+            kanten_intensitaet=round(self._kanten_intensitaet.value() / 100.0, 4),
+            gestrichelt=self._gestrichelt.isChecked(),
         )
 
     def gewaehlte_sprache(self) -> str:

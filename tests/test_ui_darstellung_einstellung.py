@@ -28,22 +28,27 @@ def fenster(anwendung):
 
 
 class TestDialog:
-    def test_die_vorgabe_steht_als_transparenz_im_dialog(self, anwendung):
+    def test_die_vorgabe_steht_im_dialog(self, anwendung):
         dialog = EinstellungenDialog()
         try:
             assert dialog._transparenz.value() == 45  # Deckkraft 0,55
+            assert dialog._kanten_intensitaet.value() == 40
+            assert not dialog._gestrichelt.isChecked()
             assert dialog.gewaehlte_darstellung() == da.Darstellung()
         finally:
             dialog.close()
 
     def test_gesetzte_werte_kommen_zurueck(self, anwendung):
-        dialog = EinstellungenDialog(darstellung=da.Darstellung(0.8, da.AUS))
+        wahl = da.Darstellung(0.8, 0.0, True)
+        dialog = EinstellungenDialog(darstellung=wahl)
         try:
             assert dialog._transparenz.value() == 20
-            assert dialog._verdeckte.currentData() == da.AUS
+            assert dialog._kanten_intensitaet.value() == 0
+            assert dialog._gestrichelt.isChecked()
             dialog._transparenz.setValue(60)
-            dialog._verdeckte.setCurrentIndex(dialog._verdeckte.findData(da.WIE_SICHTBAR))
-            assert dialog.gewaehlte_darstellung() == da.Darstellung(0.4, da.WIE_SICHTBAR)
+            dialog._kanten_intensitaet.setValue(100)
+            dialog._gestrichelt.setChecked(False)
+            assert dialog.gewaehlte_darstellung() == da.Darstellung(0.4, 1.0, False)
         finally:
             dialog.close()
 
@@ -62,20 +67,28 @@ class TestDialog:
         finally:
             dialog.close()
 
-    def test_der_wert_steht_neben_dem_slider(self, anwendung):
+    def test_die_intensitaet_ist_ein_slider_von_0_bis_100_prozent(self, anwendung):
+        """100 ist wie die sichtbaren Kanten, 0 ist nicht mehr da (Nutzer, 24.11.2026)."""
         dialog = EinstellungenDialog()
         try:
-            dialog._transparenz.setValue(37)
-            assert "37" in dialog._transparenz_anzeige.text()
-            assert "%" in dialog._transparenz_anzeige.text()
+            regler = dialog._kanten_intensitaet
+            assert isinstance(regler, qt.QSlider)
+            assert (regler.minimum(), regler.maximum()) == (0, 100)
+            regler.setValue(100)
+            assert dialog.gewaehlte_darstellung().kanten_intensitaet == 1.0
+            regler.setValue(0)
+            assert dialog.gewaehlte_darstellung().kanten_intensitaet == 0.0
         finally:
             dialog.close()
 
-    def test_alle_drei_arten_stehen_zur_wahl(self, anwendung):
+    def test_die_werte_stehen_neben_den_slidern(self, anwendung):
         dialog = EinstellungenDialog()
         try:
-            arten = {dialog._verdeckte.itemData(i) for i in range(dialog._verdeckte.count())}
-            assert arten == set(da.KANTENARTEN)
+            dialog._transparenz.setValue(37)
+            dialog._kanten_intensitaet.setValue(62)
+            assert "37" in dialog._transparenz_anzeige.text()
+            assert "62" in dialog._intensitaet_anzeige.text()
+            assert "%" in dialog._intensitaet_anzeige.text()
         finally:
             dialog.close()
 
@@ -85,7 +98,7 @@ class TestImFenster:
         assert fenster._darstellung == da.Darstellung()
 
     def test_eine_aenderung_wird_gemerkt_und_beim_naechsten_start_gelesen(self, fenster):
-        neu = da.Darstellung(0.7, da.AUS)
+        neu = da.Darstellung(0.7, 0.0, True)
         fenster._darstellung_setzen(neu)
         assert fenster._darstellung == neu
         gelesen = da.aus_ablage(

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Voxwerk contributors
-"""Wie die 3D-Ansicht das Bauteil zeigt: Deckkraft und Art der verdeckten Kanten.
+"""Wie die 3D-Ansicht das Bauteil zeigt: Deckkraft und verdeckte Kanten.
 
 Beides beschreibt keine Aufgabe, sondern den Geschmack des Nutzers; es gehört deshalb zu den
 allgemeinen Einstellungen (Ablage von Qt), nicht in die Konfigurationsdatei. Ohne Qt, damit es
 sich ohne Fenster testen lässt.
 
-Wunsch des Nutzers (24.11.2026): sichtbare Kanten normal, verdeckte feiner oder gestrichelt, die
-Durchsichtigkeit einstellbar, und die verdeckten Kanten wahlweise wie die sichtbaren, gestrichelt
-oder gar nicht.
+Wunsch des Nutzers (24.11.2026): sichtbare Kanten normal, verdeckte schwächer; die Durchsichtigkeit
+des Bauteils und die **Intensität** der verdeckten Kanten je als Slider von 0 bis 100 % (bei den
+Kanten: 100 ist wie die sichtbaren, 0 ist nicht mehr da); wahlweise gestrichelt.
 """
 
 from __future__ import annotations
@@ -17,79 +17,72 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-WIE_SICHTBAR = "wie_sichtbar"
-FEIN = "fein"
-GESTRICHELT = "gestrichelt"
-AUS = "aus"
-KANTENARTEN: tuple[str, ...] = (WIE_SICHTBAR, FEIN, GESTRICHELT, AUS)
-"""Die Arten, verdeckte Kanten zu zeigen."""
-
-KANTENNAMEN: dict[str, str] = {
-    WIE_SICHTBAR: "Wie sichtbare Kanten",
-    FEIN: "Fein und blass",
-    GESTRICHELT: "Gestrichelt",
-    AUS: "Nicht sichtbar",
-}
-"""Beschriftung der Auswahl im Einstellungsfenster."""
-
 DECKKRAFT_MIN = 0.0
 """Ganz durchsichtig (Transparenz 100 %): Es bleiben nur die Kanten und das, was im Bauteil liegt.
 Der Slider im Einstellungsfenster geht von 0 bis 100 % (Nutzer, 24.11.2026)."""
 
-VORGABE_KANTEN = FEIN
-"""Vorgabe: verdeckte Kanten durchgezogen, aber dünner und blass.
-
-Gleich kräftig wie vorne waren sie zu gut zu sehen, gestrichelt wirkten sie körnig (Nutzer,
-24.11.2026). Gestrichelt, wie sichtbar und nicht sichtbar bleiben wählbar.
-"""
-
 DECKKRAFT_STANDARD = 0.55
 """Vorgabe: Nutzer, 24.11.2026 "weniger transparent" als die frühere 0,35. [A] -- nach Augenmaß."""
+
+INTENSITAET_STANDARD = 0.4
+"""Vorgabe für die verdeckten Kanten. Gleich kräftig wie vorne waren sie zu gut zu sehen
+(Nutzer, 24.11.2026). [A] -- nach Augenmaß."""
+
+
+def _pruefe_anteil(wert: float, name: str, unten: float) -> None:
+    if not (math.isfinite(wert) and unten <= wert <= 1.0):
+        raise ValueError(f"{name} muss zwischen {unten:g} und 1 liegen, angegeben ist {wert}.")
 
 
 @dataclass(frozen=True)
 class Darstellung:
-    """Deckkraft des Bauteils (1 = massiv) und Art der verdeckten Kanten."""
+    """Deckkraft des Bauteils (1 = massiv), Intensität der verdeckten Kanten, Strichart."""
 
     deckkraft: float = DECKKRAFT_STANDARD
-    verdeckte_kanten: str = VORGABE_KANTEN
+    kanten_intensitaet: float = INTENSITAET_STANDARD
+    """1 = verdeckte Kanten wie die sichtbaren, 0 = nicht zu sehen."""
+    gestrichelt: bool = False
 
     def __post_init__(self) -> None:
-        if not (math.isfinite(self.deckkraft) and DECKKRAFT_MIN <= self.deckkraft <= 1.0):
-            raise ValueError(
-                f"Die Deckkraft muss zwischen {DECKKRAFT_MIN:g} und 1 liegen, "
-                f"angegeben ist {self.deckkraft}."
-            )
-        if self.verdeckte_kanten not in KANTENARTEN:
-            raise ValueError(
-                f"Die Art der verdeckten Kanten ist '{self.verdeckte_kanten}'; "
-                f"erlaubt sind {', '.join(KANTENARTEN)}."
-            )
+        _pruefe_anteil(self.deckkraft, "Die Deckkraft", DECKKRAFT_MIN)
+        _pruefe_anteil(self.kanten_intensitaet, "Die Intensität der verdeckten Kanten", 0.0)
+
+
+def _anteil(wert: object, vorgabe: float, unten: float) -> float:
+    """Ein gespeicherter Anteil; fehlt er oder ist er unbrauchbar, gilt die Vorgabe."""
+    if wert is None:
+        return vorgabe
+    try:
+        zahl = float(wert)  # type: ignore[arg-type]
+        _pruefe_anteil(zahl, "Wert", unten)
+    except (TypeError, ValueError):
+        return vorgabe
+    return zahl
 
 
 def aus_ablage(werte: Mapping[str, object]) -> Darstellung:
     """Die Darstellung aus den gespeicherten Werten.
 
-    Ein fehlender oder unbrauchbarer Eintrag gibt die Vorgabe, nicht einen Absturz beim Start:
-    Die Ablage kann von Hand oder von einer anderen Fassung beschrieben sein.
+    Ein fehlender oder unbrauchbarer Eintrag gibt die Vorgabe **dieses Felds**, nicht einen
+    Absturz beim Start: Die Ablage kann von Hand oder von einer anderen Fassung beschrieben sein.
+    Einträge, die es nicht mehr gibt (`verdeckte_kanten` bis 24.11.2026), werden nicht gelesen.
     """
     vorgabe = Darstellung()
-    try:
-        roh = werte.get("deckkraft")
-        deckkraft = vorgabe.deckkraft if roh is None else float(roh)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        deckkraft = vorgabe.deckkraft
-    art = werte.get("verdeckte_kanten")
-    kanten = art if isinstance(art, str) and art in KANTENARTEN else vorgabe.verdeckte_kanten
-    try:
-        return Darstellung(deckkraft=deckkraft, verdeckte_kanten=kanten)
-    except ValueError:
-        return vorgabe
+    gestrichelt = werte.get("gestrichelt")
+    return Darstellung(
+        deckkraft=_anteil(werte.get("deckkraft"), vorgabe.deckkraft, DECKKRAFT_MIN),
+        kanten_intensitaet=_anteil(
+            werte.get("kanten_intensitaet"), vorgabe.kanten_intensitaet, 0.0
+        ),
+        gestrichelt=gestrichelt is True
+        or (isinstance(gestrichelt, str) and gestrichelt.strip().lower() in ("true", "1")),
+    )
 
 
 def zu_ablage(darstellung: Darstellung) -> dict[str, str]:
     """Die Werte zum Speichern (Text, wie es die Ablage ablegt)."""
     return {
         "deckkraft": repr(darstellung.deckkraft),
-        "verdeckte_kanten": darstellung.verdeckte_kanten,
+        "kanten_intensitaet": repr(darstellung.kanten_intensitaet),
+        "gestrichelt": "true" if darstellung.gestrichelt else "false",
     }

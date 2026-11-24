@@ -2070,78 +2070,65 @@ class TestNeuAusDreiDModell:
         fenster._zeige_vorschau()
         assert fenster.ansicht.renderer.GetUseFXAA(), "Auch nach dem Neuzeichnen."
 
+    def _alles(self, fenster, tmp_path, monkeypatch):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
+        a = fenster.ansicht.actors
+        return a["bauteilkanten"], a["bauteilkanten_verdeckt"]
+
     def test_sichtbare_und_verdeckte_kanten_sind_getrennt(self, fenster, tmp_path, monkeypatch):
         """Ein Quader von schräg oben: neun Kanten vorne, drei hinten (an der abgewandten Ecke)."""
-        from voxwerk.ui import darstellung as da
-        from voxwerk.ui.qt.szene import setze_darstellung
-
-        self._waehle(monkeypatch, self._modell(tmp_path))
-        fenster._neu_aus_modell()
-        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.GESTRICHELT), True)
-        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
-        akteure = fenster.ansicht.actors
-        assert akteure["bauteilkanten"].mapper.dataset.n_lines == 9
-        hinten = akteure["bauteilkanten_verdeckt"]
-        assert hinten.GetVisibility()
-        assert hinten.mapper.dataset.n_lines > 3, "Gestrichelt: mehrere Striche je Kante."
-
-    def test_die_kanten_folgen_der_kamera(self, fenster, tmp_path, monkeypatch):
-        self._waehle(monkeypatch, self._modell(tmp_path))
-        fenster._neu_aus_modell()
-        ziel = [(30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
-        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), *ziel]
-        vorher = np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.points)
-        zeilen_vorher = np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.lines)
-        fenster.ansicht.camera_position = [(-40.0, 90.0, -70.0), *ziel]
-        zeilen_nachher = np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.lines)
-        assert not np.array_equal(zeilen_vorher, zeilen_nachher), "Andere Seite, andere Kanten."
-        assert fenster.ansicht.actors["bauteilkanten"].mapper.dataset.n_lines == 9
-        assert (
-            vorher.shape
-            == np.array(fenster.ansicht.actors["bauteilkanten"].mapper.dataset.points).shape
-        )
-
-    def test_verdeckte_kanten_lassen_sich_ausschalten(self, fenster, tmp_path, monkeypatch):
-        from voxwerk.ui import darstellung as da
-        from voxwerk.ui.qt.szene import setze_darstellung
-
-        self._waehle(monkeypatch, self._modell(tmp_path))
-        fenster._neu_aus_modell()
-        akteure = fenster.ansicht.actors
-        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.AUS), True)
-        assert not akteure["bauteilkanten_verdeckt"].GetVisibility()
-        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.WIE_SICHTBAR), True)
-        assert akteure["bauteilkanten_verdeckt"].GetVisibility()
-        # Wie sichtbare Kanten: ganze Kanten, keine Striche (zwölf Kanten, davon drei hinten).
-        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
-        assert akteure["bauteilkanten_verdeckt"].mapper.dataset.n_lines == 3
-        assert (
-            akteure["bauteilkanten_verdeckt"].prop.line_width
-            == akteure["bauteilkanten"].prop.line_width
-        )
-
-    def test_fein_und_blass_zeigt_ganze_kanten_duenner_und_durchsichtig(
-        self, fenster, tmp_path, monkeypatch
-    ):
-        """Gemeldet 24.11.2026: Verdeckte Kanten waren zu gut zu sehen (so kräftig wie vorne)."""
-        from voxwerk.ui import darstellung as da
-        from voxwerk.ui.qt.szene import setze_darstellung
-
-        self._waehle(monkeypatch, self._modell(tmp_path))
-        fenster._neu_aus_modell()
-        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.FEIN), True)
-        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
-        vorn = fenster.ansicht.actors["bauteilkanten"]
-        hinten = fenster.ansicht.actors["bauteilkanten_verdeckt"]
+        vorn, hinten = self._alles(fenster, tmp_path, monkeypatch)
+        assert vorn.mapper.dataset.n_lines == 9
         assert hinten.GetVisibility()
         assert hinten.mapper.dataset.n_lines == 3, "Ganze Kanten, keine Striche."
-        assert hinten.prop.line_width < vorn.prop.line_width
-        assert hinten.prop.opacity < 1.0
-        assert vorn.prop.opacity == 1.0
-        # Zurück auf "wie sichtbar": wieder kräftig.
-        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.WIE_SICHTBAR), True)
+
+    def test_gestrichelt_gibt_mehrere_striche_je_kante(self, fenster, tmp_path, monkeypatch):
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung
+
+        vorn, hinten = self._alles(fenster, tmp_path, monkeypatch)
+        setze_darstellung(fenster.ansicht, da.Darstellung(gestrichelt=True), True)
+        assert hinten.mapper.dataset.n_lines > 3
+
+    def test_die_kanten_folgen_der_kamera(self, fenster, tmp_path, monkeypatch):
+        vorn, _ = self._alles(fenster, tmp_path, monkeypatch)
+        ziel = [(30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
+        vorher = np.array(vorn.mapper.dataset.lines)
+        fenster.ansicht.camera_position = [(-40.0, 90.0, -70.0), *ziel]
+        nachher = np.array(vorn.mapper.dataset.lines)
+        assert not np.array_equal(vorher, nachher), "Andere Seite, andere Kanten."
+        assert vorn.mapper.dataset.n_lines == 9
+
+    def test_intensitaet_null_blendet_verdeckte_kanten_aus(self, fenster, tmp_path, monkeypatch):
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung
+
+        _, hinten = self._alles(fenster, tmp_path, monkeypatch)
+        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=0.0), True)
+        assert not hinten.GetVisibility()
+        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=0.3), True)
+        assert hinten.GetVisibility()
+
+    def test_intensitaet_eins_ist_wie_die_sichtbaren_kanten(self, fenster, tmp_path, monkeypatch):
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung
+
+        vorn, hinten = self._alles(fenster, tmp_path, monkeypatch)
+        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=1.0), True)
         assert hinten.prop.opacity == 1.0
         assert hinten.prop.line_width == vorn.prop.line_width
+
+    def test_dazwischen_ist_es_blasser_und_duenner(self, fenster, tmp_path, monkeypatch):
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung
+
+        vorn, hinten = self._alles(fenster, tmp_path, monkeypatch)
+        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=0.4), True)
+        assert hinten.prop.opacity == pytest.approx(0.4)
+        assert hinten.prop.line_width < vorn.prop.line_width
+        assert vorn.prop.opacity == 1.0
 
     def test_die_deckkraft_laesst_sich_einstellen(self, fenster, tmp_path, monkeypatch):
         from voxwerk.ui import darstellung as da
