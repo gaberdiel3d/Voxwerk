@@ -1238,6 +1238,20 @@ def _koerper_schattiert(poly):
         return poly
 
 
+def glaette_linien(ansicht) -> None:
+    """Schaltet die Kantenglättung (FXAA) ein.
+
+    Ohne sie waren die Linien treppig (Nutzer, 24.11.2026: "sieht alles sehr pixelig aus, in
+    CAD-Programmen viel sauberer"). Gemessen im Vergleich am selben Bild: FXAA glättet ohne
+    Farbänderung; SSAA verfärbte das Bild, MSAA wirkte nach dem Start nicht. Eine Lesehilfe:
+    Scheitert es an der Grafikkarte, bleibt die Ansicht ungeglättet, aber benutzbar.
+    """
+    try:
+        ansicht.enable_anti_aliasing("fxaa")
+    except (RuntimeError, AttributeError, ValueError):
+        pass
+
+
 def _leere(ansicht) -> None:
     """Die Szene leeren **und** die Tiefenschattierung ausschalten.
 
@@ -1247,6 +1261,7 @@ def _leere(ansicht) -> None:
     """
     ansicht.clear()
     _kantenregister(ansicht).clear()
+    glaette_linien(ansicht)
     try:
         ansicht.disable_eye_dome_lighting()
     except (RuntimeError, AttributeError, ValueError):

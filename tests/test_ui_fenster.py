@@ -2056,6 +2056,20 @@ class TestNeuAusDreiDModell:
         assert fenster.ansicht.actors["bauteil"].prop.opacity == Darstellung().deckkraft
         assert 0.5 <= Darstellung().deckkraft < 1.0, "Weniger durchsichtig als die frühere 0,35."
 
+    def test_die_linien_sind_geglaettet(self, fenster, tmp_path, monkeypatch):
+        """Gemeldet 24.11.2026: "sieht alles sehr pixelig aus, in CAD-Programmen viel sauberer".
+
+        Es gab keine Kantenglättung. FXAA glättet die Linien, ohne die Farben zu ändern (SSAA
+        verfärbte das Bild, MSAA wirkte nach dem Start nicht).
+        """
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        assert fenster.ansicht.renderer.GetUseFXAA()
+        fenster._neue.append(self._block())
+        fenster._zeige_markierungen()
+        fenster._zeige_vorschau()
+        assert fenster.ansicht.renderer.GetUseFXAA(), "Auch nach dem Neuzeichnen."
+
     def test_sichtbare_und_verdeckte_kanten_sind_getrennt(self, fenster, tmp_path, monkeypatch):
         """Ein Quader von schräg oben: neun Kanten vorne, drei hinten (an der abgewandten Ecke)."""
         from voxwerk.ui import darstellung as da

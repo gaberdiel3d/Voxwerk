@@ -124,6 +124,7 @@ from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
 from voxwerk.ui.qt.szene import (
     TREFFERANTEIL,
+    glaette_linien,
     zeichne,
     zeichne_ergebnis,
     zeichne_original_netz,
@@ -989,6 +990,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
+        glaette_linien(self.ansicht)
         # Die Farbskala der Spannungsansichten steht neben dem 3D-Bild, nicht darin: Die
         # Tiefenschattierung verschmierte die Schrift einer Skala im Bild (Nutzer, 09.11.2026).
         flaeche = QtWidgets.QWidget()
