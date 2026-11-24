@@ -293,7 +293,7 @@ class Optimierungsvorgaben:
     Wie `iterationen` optional, damit Bibliothekszeilen und Projekte von vor dem 09.11.2026 weiter
     lesbar sind. Im Projekt steht die Zahl in `experte.glaettungsschritte` der Konfiguration."""
 
-    original_spannung: bool = True
+    original_spannung: bool = False
     """Ob der Lauf die Spannung am Original (voller Bauraum) zusätzlich am Netz rechnet.
 
     Das ist eine zweite Nachweisrechnung und kostet etwa so viel Zeit wie der Nachweis am
@@ -381,7 +381,7 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
                 f"Das Feld '{name}' in {wo} muss true oder false sein, angegeben ist "
                 f"{daten[name]!r}."
             )
-    original = daten.get("original_spannung", True)
+    original = daten.get("original_spannung", False)
     if not isinstance(original, bool):
         raise ValueError(
             f"Das Feld 'original_spannung' in {wo} muss true oder false sein, angegeben ist "

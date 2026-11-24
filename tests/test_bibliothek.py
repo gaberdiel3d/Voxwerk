@@ -271,9 +271,13 @@ class TestGlaettungInDerBibliothek:
 class TestSpannungAmOriginalInDerBibliothek:
     """Ob die zweite Netzrechnung am Original läuft, gehört zu den Einstellungen der Optimierung."""
 
-    def test_die_voreinstellung_ist_rechnen(self) -> None:
+    def test_die_voreinstellung_ist_nicht_rechnen(self) -> None:
+        """Die zweite Netzrechnung kostete am Wandwinkel 13 von 21 Minuten nach der Optimierung
+        und dient nur der Ansicht „Spannung Original“ (Nutzer, 24.11.2026: der Teil nach der
+        Optimierung dauert zu lange). Wer sie will, schaltet sie ein oder rechnet sie mit dem
+        Knopf."""
         o = Optimierungsvorgaben(1.0, "prozent", 60.0, None, True, True)
-        assert o.original_spannung is True
+        assert o.original_spannung is False
 
     def test_rundreise_mit_abgeschalteter_rechnung(self) -> None:
         o = Optimierungsvorgaben(1.0, "prozent", 60.0, 150, True, True, 10, False)
@@ -283,14 +287,16 @@ class TestSpannungAmOriginalInDerBibliothek:
         gelesen = lies_optimierung("Schnell")
         assert gelesen == o and gelesen.original_spannung is False
 
-    def test_eine_alte_datei_ohne_das_feld_rechnet_wie_bisher(self, eigener_ordner: Path) -> None:
+    def test_eine_alte_datei_ohne_das_feld_gilt_wie_die_neue_voreinstellung(
+        self, eigener_ordner: Path
+    ) -> None:
         ordner = eigener_ordner / "optimierung"
         ordner.mkdir(parents=True)
         (ordner / "alt.yaml").write_text(
             "voxelgroesse_mm: 1\nziel: {prozent: 50}\nnachrechnung: true\nnachweis: true\n",
             encoding="utf-8",
         )
-        assert lies_optimierung("alt").original_spannung is True
+        assert lies_optimierung("alt").original_spannung is False
 
     @pytest.mark.parametrize("wert", [0, 1, "ja", None])
     def test_ein_wert_der_kein_wahrheitswert_ist_wird_abgelehnt(self, wert) -> None:

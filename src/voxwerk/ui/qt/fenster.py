@@ -758,12 +758,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # **Spannung am Original** (16.11.2026): die zweite Netzrechnung, nur für die Ansicht
         # „Spannung Original“. Sie kostet etwa so viel wie der Nachweis am optimierten Teil.
         self._original_an = QtWidgets.QCheckBox("Spannung am Original rechnen")
-        self._original_an.setChecked(True)
+        # Aus: Die zweite Netzrechnung kostete am Wandwinkel 13 von 21 Minuten nach der
+        # Optimierung (Messung 24.11.2026) und dient nur der Ansicht. Der Knopf darunter rechnet
+        # sie auf Wunsch, einmal; danach kommt sie aus dem Zwischenspeicher.
+        self._original_an.setChecked(False)
         self._original_an.setToolTip(
             "Rechnet das voll gefüllte Teil am Netz, für die Ansicht „Spannung Original“. "
-            "Kostet etwa so viel Zeit wie der Nachweis selbst und ändert keine Zahl des "
-            "Nachweises. Abgewählt fehlt die Ansicht „Spannung Original“, bis man sie mit dem "
-            "Knopf darunter rechnen lässt."
+            "Kostet mehr Zeit als der Nachweis selbst (am Wandwinkel 13 Minuten, der Nachweis "
+            "5) und ändert keine Zahl des Nachweises. Abgewählt (Voreinstellung) fehlt die "
+            "Ansicht „Spannung Original“, bis man sie mit dem Knopf darunter rechnen lässt."
         )
         self._original_an.toggled.connect(self._extras_geaendert)
         self._nachweis_an.toggled.connect(self._zeige_original_schalter)
@@ -2322,7 +2325,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._iterationen.setValue(o.iterationen or 0 if o is not None else 0)
         self._nachrechnung_an.setChecked(o.nachrechnung if o is not None else True)
         self._nachweis_an.setChecked(o.nachweis if o is not None else True)
-        self._original_an.setChecked(o.original_spannung if o is not None else True)
+        self._original_an.setChecked(o.original_spannung if o is not None else False)
         for feld in felder:
             feld.blockSignals(False)
         self._zeige_original_schalter()

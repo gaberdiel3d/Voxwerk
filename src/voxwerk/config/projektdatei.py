@@ -183,7 +183,7 @@ def packe_projekt(
     iterationen: int | None,
     nachrechnung: bool,
     nachweis: bool,
-    original_spannung: bool = True,
+    original_spannung: bool = False,
     maschine_name: str | None = None,
     optimierung_name: str | None = None,
     vorschau: bytes | None = None,
@@ -199,7 +199,9 @@ def packe_projekt(
             nicht trägt (ausdrücklich, ohne stille Voreinstellung; ``iterationen=None`` heißt die
             Programmvorgabe).
         original_spannung: ob der Lauf die Spannung am Original am Netz zusätzlich rechnet
-            (Voreinstellung `True`, wie vor dem 16.11.2026).
+            (Voreinstellung `False` seit dem 24.11.2026: Die zweite Rechnung kostete am Wandwinkel
+            13 von 21 Minuten nach der Optimierung und dient nur der Ansicht; der Knopf im Fenster
+            rechnet sie auf Wunsch).
         maschine_name, optimierung_name: Namen der Bibliothekseinträge, aus denen die Werte
             stammen, oder
             ``None`` (dann gibt es beim Öffnen nichts zu vergleichen).

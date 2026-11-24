@@ -485,8 +485,8 @@ class TestSpannungAmOriginal:
         assert fenster._modus.itemData(0) == "fdm"  # die Kennung ändert sich nicht
         assert fenster._modus.itemData(1) == "isotrop"
 
-    def test_voreingestellt_ist_rechnen(self, fenster) -> None:
-        assert fenster._original_an.isChecked() is True
+    def test_voreingestellt_ist_nicht_rechnen(self, fenster) -> None:
+        assert fenster._original_an.isChecked() is False
 
     def test_der_schalter_steht_ohne_nachweis_still(self, fenster) -> None:
         """Ohne den Nachweis am Netz gibt es kein Original; der Schalter steht dann still."""
