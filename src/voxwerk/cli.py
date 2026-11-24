@@ -95,7 +95,9 @@ def _durchlauf(args, fortsetzung: Checkpoint | None) -> int:
         iterationen=args.iterationen,
         keine_nachrechnung=getattr(args, "keine_nachrechnung", False),
         kein_nachweis=getattr(args, "kein_nachweis", False),
-        kein_original=getattr(args, "kein_original", False),
+        # Voreinstellung seit dem 24.11.2026: nicht rechnen (wie im Fenster); nur `--mit-original`
+        # oder die Einstellung des Projekts schalten es ein.
+        kein_original=not getattr(args, "mit_original", False),
         stuetzmodus=getattr(args, "stuetzmodus", None),
         ueberschreiben=getattr(args, "ueberschreiben", False),
         speicher_ignorieren=getattr(args, "speicher_ignorieren", False),
@@ -432,10 +434,18 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "--iterationen", type=int, default=None, metavar="N", help="Iterationsgrenze der Datei"
     )
     pa.add_argument("--kein-nachweis", action="store_true", help="der Nachweis am Netz läuft nicht")
-    pa.add_argument(
-        "--kein-original",
+    gruppe_pa = pa.add_mutually_exclusive_group()
+    gruppe_pa.add_argument(
+        "--mit-original",
+        dest="mit_original",
         action="store_true",
-        help="die Spannung am Original wird am Netz nicht gerechnet",
+        help="die Spannung am Original wird am Netz gerechnet (Voreinstellung: nicht)",
+    )
+    gruppe_pa.add_argument(
+        "--kein-original",
+        dest="kein_original",
+        action="store_true",
+        help="die Spannung am Original wird nicht gerechnet (gilt ohnehin; bleibt als Schalter)",
     )
     pa.add_argument(
         "--keine-nachrechnung", action="store_true", help="keine Nachrechnung bei Überschreitung"
@@ -542,12 +552,20 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         help="den unabhängigen Nachweis am fertigen Netz überspringen "
         "(spart Vernetzen und eine zweite FE-Rechnung)",
     )
-    r.add_argument(
+    gruppe_r = r.add_mutually_exclusive_group()
+    gruppe_r.add_argument(
+        "--mit-original",
+        dest="mit_original",
+        action="store_true",
+        help="die Spannung am Original (zweite Rechnung am Netz, nur für die Ansicht) "
+        "mitrechnen; kostet mehr Zeit als der Nachweis selbst (am Wandwinkel 13 gegen 5 Minuten)",
+    )
+    gruppe_r.add_argument(
         "--kein-original",
         dest="kein_original",
         action="store_true",
-        help="die Spannung am Original (zweite Rechnung am Netz, nur für die Ansicht) "
-        "nicht rechnen; spart etwa so viel Zeit wie der Nachweis selbst",
+        help="die Spannung am Original nicht rechnen (gilt ohnehin; im Projekt überstimmt der "
+        "Schalter die Einstellung 'original_spannung')",
     )
     r.add_argument(
         "--keine-nachrechnung",
@@ -578,6 +596,7 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         keine_nachrechnung=False,
         kein_nachweis=False,
         kein_original=False,
+        mit_original=False,
     )
 
     fs = unter.add_parser(
@@ -633,7 +652,7 @@ def projekt_anlegen(args) -> int:
         iterationen=args.iterationen,
         nachrechnung=not args.keine_nachrechnung,
         nachweis=not args.kein_nachweis,
-        original_spannung=not args.kein_original,
+        original_spannung=bool(getattr(args, "mit_original", False)),
         maschine_name=args.maschine,
         optimierung_name=args.optimierung,
     )
@@ -753,7 +772,11 @@ def _projekt_oeffnen(args) -> None:
         if args.iterationen is None:
             args.iterationen = o.iterationen
         args.kein_nachweis = bool(args.kein_nachweis) or not o.nachweis
-        args.kein_original = bool(args.kein_original) or not o.original_spannung
+        # Ein ausdrückliches `--kein-original` gewinnt; sonst gilt `--mit-original` oder die
+        # Einstellung des Projekts.
+        args.mit_original = (
+            bool(getattr(args, "mit_original", False)) or bool(o.original_spannung)
+        ) and not bool(getattr(args, "kein_original", False))
         args.keine_nachrechnung = bool(args.keine_nachrechnung) or not o.nachrechnung
     elif args.fkt is fortsetze and getattr(args, "ausgabe", None) is None:
         letzter = letzter_lauf(projekt)

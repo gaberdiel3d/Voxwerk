@@ -238,8 +238,9 @@ kostete er mit Gmsh 0,5 s Vernetzen und 2,1 s Rechnen gegen 19,4 s Lauf
 (mit fTetWild dort nicht neu gemessen). Die **Spannung am Original** (eine
 zweite Rechnung am Netz, nur für die Ansicht „Spannung Original“) kostet
 noch einmal etwa so viel wie der Nachweis selbst (isotropes Beispiel:
-255 bis 270 von 801 s); `--kein-original` rechnet sie nicht, im Fenster ist
-es der Schalter „Spannung am Original rechnen“. Die Zahlen des Nachweises
+255 bis 270 von 801 s); sie wird seit dem 24.11.2026 **nicht** mehr von selbst
+gerechnet (Fenster und Kommandozeile gleich); `--mit-original` schaltet sie ein, im Fenster ist es
+der Schalter „Spannung am Original rechnen“. Die Zahlen des Nachweises
 ändern sich dadurch nicht. **Die Ansicht „Spannung Original“ gibt es nur, wenn
 das Original am Netz gerechnet ist.** Der Knopf „Spannung am Original jetzt
 rechnen ...“ rechnet es nach Rückfrage direkt, vor oder nach der Optimierung;
