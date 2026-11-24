@@ -129,6 +129,45 @@ class TestUnbegrenzteEbene:
         assert not [w for w in aufbau.warnungen if "getrennte Flächenstücke" in w]
 
 
+class TestEbeneDurchDasBauteil:
+    """Eine Ebene, die durch das Innere schneidet, wählt einen Schnitt statt einer Fläche.
+
+    Am Wandwinkel waren es zwei Ebenen mit nur 16 und 19 % Knoten an der Oberfläche; die ebene
+    Fläche der Kraft hatte 57 %, die Bohrungen 79 % (Messung 24.11.2026). Der Rest sperrte das
+    Innere, und das waren zusammenhängende Schnitte, nicht getrennte Stücke.
+    """
+
+    SCHNITT = {"punkt_mm": [3, 0, 0], "normale": [1, 0, 0]}  # mitten durch den linken Steg
+
+    def test_ein_schnitt_durch_den_steg_wird_gemeldet(self, ordner):
+        aufbau = _aufgabe(ordner, {"ebene": self.SCHNITT})
+        gesucht = [w for w in aufbau.warnungen if "schneidet durch das Bauteil" in w]
+        assert len(gesucht) == 1, aufbau.warnungen
+        text = gesucht[0]
+        assert "Das Lager 'auflage'" in text
+        assert "%" in text and "Oberfläche" in text
+        assert "neu an" in text
+
+    def test_eine_ebene_flaeche_am_rand_des_bauteils_meldet_das_nicht(self, ordner):
+        """Die Stirnfläche x = 0 ist eine Oberfläche, kein Schnitt (die Kraft sitzt bei x = 24)."""
+        aufbau = _aufgabe(ordner, {"ebene": {"punkt_mm": [0, 0, 0], "normale": [-1, 0, 0]}})
+        assert not [w for w in aufbau.warnungen if "schneidet durch das Bauteil" in w]
+
+    def test_die_beiden_oberseiten_der_stege_sind_flaechen_kein_schnitt(self, ordner):
+        aufbau = _aufgabe(ordner, {"ebene": OBERSEITE})
+        assert not [w for w in aufbau.warnungen if "schneidet durch das Bauteil" in w]
+
+    def test_eine_begrenzte_ebene_meldet_den_schnitt_nicht(self, ordner):
+        """Aus einem Klick entsteht die Begrenzung; die Meldung gilt nur den unbegrenzten."""
+        begrenzung = {
+            "mittelpunkt_mm": [3.0, 7.0, 3.0],
+            "achsen": [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+            "kanten_mm": [18.0, 14.0, 6.0],
+        }
+        aufbau = _aufgabe(ordner, {"ebene": {**self.SCHNITT, "begrenzung": begrenzung}})
+        assert not [w for w in aufbau.warnungen if "schneidet durch das Bauteil" in w]
+
+
 def test_die_unbegrenzte_ebene_mit_einem_stueck_bleibt_still(ordner):
     """Die Unterseite der Basis ist eine einzige Fläche."""
     aufbau = _aufgabe(ordner, {"ebene": {"punkt_mm": [0, 0, 0], "normale": [0, 0, -1]}})

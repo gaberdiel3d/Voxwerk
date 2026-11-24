@@ -234,6 +234,34 @@ def _stuecke_der_auswahl(knoten: np.ndarray, gitter) -> list[int]:
     return sorted((int(n) for n in je_stueck if n >= grenze), reverse=True)
 
 
+RANDANTEIL_MIN = 0.45
+"""Ein Anteil an Knoten an der Oberfläche darunter heißt: Die Ebene schneidet durchs Bauteil.
+
+Gemessen (24.11.2026, Voxelkante 1,5 mm): **Schnitte durchs Innere** haben 0,20 bis 0,34 Knoten an
+der Oberfläche (Block 24 mm: 0,31; Platte: 0,34; Riegel 225 mm: 0,20; Keil, schräg: 0,23; die zwei
+unbeabsichtigten Ebenen am Wandwinkel: 0,16 und 0,19). **Flächen** liegen bei 0,55 bis 0,74
+(Außenflächen und Unterseiten von Block, Platte und Riegel, schräge 45-Grad-Fläche am Keil: 0,73;
+ebene Kraftfläche am Wandwinkel: 0,57; Bohrungen: 0,79). Die Knotenwahl reicht bis eine Voxelkante
+in die Fläche hinein, deshalb zählt dort nur eine von zwei Knotenlagen am Rand. Die Schwelle liegt
+zwischen den Gruppen. Nur ein sehr kleines Teil (Würfel 9 mm: Schnitt 0,49 bis 0,64) fällt in
+den Bereich der Flächen und bleibt ohne Warnung. Gestützt auf einfache Formen und einen echten
+Fall [A]."""
+
+
+def _randanteil(knoten: np.ndarray, materiell: np.ndarray, gitter) -> float:
+    """Welcher Anteil der Knoten liegt an der Oberfläche (mindestens ein Nachbarelement leer)?"""
+    nx, ny, nz = gitter.nelx, gitter.nely, gitter.nelz
+    belegt = np.zeros((nz + 2, ny + 2, nx + 2), dtype=np.int8)
+    belegt[1:-1, 1:-1, 1:-1] = np.asarray(materiell, dtype=np.int8).reshape(nz, ny, nx)
+    nachbarn = np.zeros((nz + 1, ny + 1, nx + 1), dtype=np.int8)
+    for dz in (0, 1):
+        for dy in (0, 1):
+            for dx in (0, 1):
+                nachbarn += belegt[dz : dz + nz + 1, dy : dy + ny + 1, dx : dx + nx + 1]
+    am_rand = (nachbarn < 8).reshape(-1)  # ein Nachbarelement ist leer oder außerhalb des Gitters
+    return float(np.mean(am_rand[np.asarray(knoten, dtype=np.int64)]))
+
+
 def _knoten_einer_auswahl(
     auswahl, name: str, gitter, zonen, was: str, warnungen: list[str] | None
 ) -> np.ndarray:
@@ -247,6 +275,16 @@ def _knoten_einer_auswahl(
     """
     knoten = auswahl.knoten(gitter, zonen.materiell)
     if warnungen is not None and isinstance(auswahl, Ebene) and auswahl.begrenzung is None:
+        anteil = _randanteil(knoten, zonen.materiell, gitter)
+        if anteil < RANDANTEIL_MIN:
+            warnungen.append(
+                f"{was} '{name}': Die Ebene schneidet durch das Bauteil: Nur {anteil:.0%} der "
+                f"{knoten.size} Knoten liegen an der Oberfläche, der Rest im Inneren. Eine Ebene "
+                "ohne Begrenzung wählt alle Knoten auf ihr, auch tief im Material; gemeint war "
+                "vermutlich eine schräge oder gekrümmte Fläche (zum Beispiel die Senkung einer "
+                "Bohrung). Klicke die Fläche im Fenster neu an (ebene Fläche oder die Wandung der "
+                "Bohrung) oder lege die Auswahl von Hand fest."
+            )
         stuecke = _stuecke_der_auswahl(knoten, gitter)
         if len(stuecke) >= 2:
             zahlen = ", ".join(f"{n}" for n in stuecke[:4]) + (" ..." if len(stuecke) > 4 else "")
