@@ -10998,3 +10998,5 @@ es massiv. Jede Zone hat Kanten (`zone_kanten_<n>`), und Zonen, die es nicht meh
 *Gemessen:* 218 Tests der Oberfläche grün, ruff sauber; Bild am Winkel-Teil. *Angenommen:* 0,55 ist ein
 Schätzwert nach Augenmaß, der Nutzer prüft ihn am Fenster. Verdeckte Kanten hinter dem Bauteil bleiben
 sichtbar; ob sie ausgeblendet werden sollen, ist offen. Der volle Lauf (28 min) steht für diese Änderung aus.
+
+*Nachtrag am 24.11.2026:* Lager und Kraft gingen im durchsichtigen Bauteil unter (je ein Rechteck aus 2 Dreiecken, im Farbfeld mit dem Bauteil gemischt). Jetzt liegt je Art eine deckende Fläche (Deckkraft 0,9) mit Rand darüber (`lager_flaeche`, `lager_rand`, `kraft_flaeche`, `kraft_rand`), nicht anklickbar; das Farbfeld bleibt für das Hervorheben unter dem Mauszeiger. *Angenommen:* Deckkraft 0,9 und Randbreite 3 sind Augenmaß; geprüft nur im Offscreen-Bild am Winkel-Teil, nicht im echten Fenster.

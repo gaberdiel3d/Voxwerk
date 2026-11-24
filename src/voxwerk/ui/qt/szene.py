@@ -283,6 +283,7 @@ def zeichne_markierungen(
                 getroffen.append(_dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz, wissen))
         alle = np.unique(np.concatenate(getroffen)) if getroffen else np.zeros(0, dtype=np.int64)
         gezeigt[art] = faerbe_flaechen(ansicht, alle, farbe)
+        _zeichne_flaeche_deckend(ansicht, alle, farbe, art)
 
     gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration)
     # **Etwas im Bauteil, dann durchsichtig** -- sonst verdeckt es Zonen, Lager und Kraft (Nutzer,
@@ -297,6 +298,48 @@ def zeichne_markierungen(
         ansicht, system, punkte, konfiguration.bettflaechen, gewaehlt
     )
     return gezeigt
+
+
+FLAECHE_DECKKRAFT = 0.9
+"""Wie deckend die Fläche eines Lagers oder einer Kraft gezeichnet wird (1 = massiv)."""
+
+
+def _zeichne_flaeche_deckend(ansicht, dreiecke: np.ndarray, farbe: str, art: str) -> None:
+    """Legt die Fläche eines Lagers oder einer Kraft deckend samt Rand über das Bauteil.
+
+    **Der Anlass.** Die Einfärbung im Farbfeld (`faerbe_flaechen`) mischt sich mit dem halb
+    durchsichtigen Bauteil und geht darin unter (Nutzer, 24.11.2026: "das Lager sehe ich auch
+    nicht, genauso wenig die Kraft"). Das Farbfeld bleibt, weil das Hervorheben unter dem
+    Mauszeiger darauf aufbaut. Die Fläche und der Rand sind **nicht anklickbar**: Ein Akteur, den
+    der Picker trifft, hat früher einen Absturz verursacht (siehe `_zeichne_bauteil`).
+    """
+    for name in (f"{art}_flaeche", f"{art}_rand"):
+        if name in ansicht.actors:
+            ansicht.remove_actor(name, render=False)
+    akteur = ansicht.actors.get("bauteil")
+    nummern = np.asarray(dreiecke, dtype=np.int64).ravel()
+    if akteur is None or not nummern.size:
+        return
+    netz = akteur.mapper.dataset
+    nummern = nummern[(nummern >= 0) & (nummern < netz.n_cells)]
+    if not nummern.size:
+        return
+    teil = netz.extract_cells(nummern).extract_surface(algorithm="dataset_surface")
+    flaeche = ansicht.add_mesh(
+        teil, color=farbe, opacity=FLAECHE_DECKKRAFT, name=f"{art}_flaeche", pickable=False
+    )
+    # Die Fläche liegt in der des Bauteils: ohne Versatz flimmern beide gegeneinander.
+    flaeche.mapper.SetResolveCoincidentTopologyToPolygonOffset()
+    flaeche.mapper.SetRelativeCoincidentTopologyPolygonOffsetParameters(-2.0, -2.0)
+    rand = teil.extract_feature_edges(
+        feature_angle=30.0,
+        boundary_edges=True,
+        feature_edges=False,
+        manifold_edges=False,
+        non_manifold_edges=False,
+    )
+    if rand.n_points:
+        ansicht.add_mesh(rand, color=farbe, line_width=3, name=f"{art}_rand", pickable=False)
 
 
 BETT = "bettflaeche_"

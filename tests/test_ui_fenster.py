@@ -2063,6 +2063,50 @@ class TestNeuAusDreiDModell:
         fenster._zeige_markierungen()
         assert "zone_kanten_0" in fenster.ansicht.actors
 
+    def _lager_und_kraft(self):
+        from voxwerk.config.lesen import AuswahlAngabe
+
+        def ebene(p, n):
+            return AuswahlAngabe(
+                art="ebene",
+                werte={"punkt_mm": np.array(p, dtype=float), "normale": np.array(n, dtype=float)},
+            )
+
+        return [
+            ("lager", "unten", ebene([0, 0, 0], [0, 0, -1]), None),
+            ("kraft", "oben", ebene([0, 0, 10], [0, 0, 1]), (50.0, np.array([0.0, 0.0, -1.0]))),
+        ]
+
+    def test_lager_und_kraft_haben_eine_deckende_flaeche_mit_rand(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        """Gemeldet 24.11.2026: Lager und Kraft sind im durchsichtigen Bauteil nicht zu sehen.
+
+        Die eingefärbten Dreiecke gingen im Bauteil unter; jetzt liegt je Art eine deckendere
+        Fläche samt Rand darüber. Sie ist nicht anklickbar (der Picker darf sie nicht treffen).
+        """
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.extend(self._lager_und_kraft())
+        fenster._zeige_markierungen()
+        akteure = fenster.ansicht.actors
+        for name in ("lager_flaeche", "kraft_flaeche", "lager_rand", "kraft_rand"):
+            assert name in akteure, name
+            assert not akteure[name].GetPickable(), f"{name} darf nicht anklickbar sein"
+        assert akteure["lager_flaeche"].prop.opacity >= 0.8
+
+    def test_entfernte_markierungen_lassen_keine_flaeche_stehen(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.extend(self._lager_und_kraft())
+        fenster._zeige_markierungen()
+        fenster._neue.clear()
+        fenster._zeige_markierungen()
+        for name in ("lager_flaeche", "kraft_flaeche", "lager_rand", "kraft_rand"):
+            assert name not in fenster.ansicht.actors, name
+
     def test_eine_entfernte_zone_verschwindet_aus_dem_bild(self, fenster, tmp_path, monkeypatch):
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
