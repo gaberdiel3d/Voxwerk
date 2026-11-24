@@ -76,6 +76,26 @@ FARBE_ERGEBNIS = "#ffc566"
 FARBE_ZONENKOERPER = "#555555"
 """Dunkelgrau: die aus dem STEP wieder eingefügten Zonenkörper (Nutzer, 09.11.2026)."""
 
+
+def zonenfarbe(konfiguration, zonenname: str) -> str:
+    """Die Farbe einer geschützten Zone: die ihres Lagers oder ihrer Kraft, sonst Grün.
+
+    Der Offset eines Lagers soll blau sein, der einer Kraft rot (Nutzer, 24.11.2026). Die
+    Zuordnung steht im Namen (`<Name>_zone`, `<Name>_zone1`, ...), siehe `ui/bearbeiten.py`;
+    ein anders benannter Bereich ist ein eigener geschützter Bereich.
+    """
+    from voxwerk.ui.bearbeiten import zonen_zu
+
+    for angaben, farbe in (
+        (konfiguration.lager, FARBE_LAGER),
+        (konfiguration.kraefte, FARBE_KRAFT),
+        (konfiguration.federn, FARBE_FEDER),
+    ):
+        if any(zonen_zu(a.name, [zonenname]) for a in angaben):
+            return farbe
+    return FARBE_GESCHUETZT
+
+
 # Wie lang ein Kraftpfeil im Verhaeltnis zur groessten Bauteilkante wird.
 # Die Kraftbetraege taugen nicht als Laenge: 100 N und 100.000 N sollen
 # beide sichtbar sein, und die Richtung ist das, worauf es ankommt.
@@ -542,6 +562,7 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
     gezeichnet = 0
     for nummer, angabe in enumerate(konfiguration.geschuetzt):
         auswahl = _volumenauswahl(angabe.auswahl, angabe.name, system)
+        farbe = zonenfarbe(konfiguration, angabe.name)
         if isinstance(auswahl, Quader):
             koerper = pv.Box(
                 bounds=(
@@ -571,7 +592,7 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
             continue
         ansicht.add_mesh(
             koerper,
-            color=FARBE_GESCHUETZT,
+            color=farbe,
             opacity=ZONENDURCHSICHT,
             name=f"zone_{nummer}",
             pickable=False,
@@ -587,7 +608,7 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
         if kanten.n_points:
             ansicht.add_mesh(
                 kanten,
-                color=FARBE_GESCHUETZT,
+                color=farbe,
                 line_width=2,
                 name=f"zone_kanten_{nummer}",
                 pickable=False,
@@ -725,7 +746,12 @@ def zeichne_vorschau(ansicht, vorschau) -> dict[str, int]:
 
 
 def zeichne(
-    ansicht, aufbau: Aufbau, umrisse=None, bettflaechen=(), gewaehlt: str | None = None
+    ansicht,
+    aufbau: Aufbau,
+    umrisse=None,
+    bettflaechen=(),
+    gewaehlt: str | None = None,
+    zonenfarben: list[str] | None = None,
 ) -> dict[str, int]:
     """Baut die Szene neu auf und sagt, was sie zeigt.
 
@@ -738,6 +764,7 @@ def zeichne(
             Knotenpunkte.
         bettflaechen: Die Bauteillagen (CAD-System), jede als gerasterte Fläche in ihrer Farbe.
         gewaehlt: Der Name der gewählten Lage; sie ist deckender gezeichnet.
+        zonenfarben: Je Zone in `umrisse["zonen"]` eine Farbe (`zonenfarbe`); fehlt sie, Grün.
 
     Returns:
         Je Art die Zahl der gezeigten Dinge -- fuer die Statuszeile und
@@ -755,7 +782,9 @@ def zeichne(
 
     fest = np.flatnonzero(aufgabe.zonen.fest)
     umrisse = umrisse or {}
-    zonenlinien = _zeichne_umrisse(ansicht, umrisse.get("zonen"), FARBE_GESCHUETZT, "zone")
+    zonenlinien = _zeichne_umrisse(
+        ansicht, umrisse.get("zonen"), zonenfarben or FARBE_GESCHUETZT, "zone"
+    )
     if not zonenlinien and fest.size:
         mitten = gitter.elementmittelpunkte()[fest]
         wuerfel = pv.PolyData(mitten).glyph(
@@ -951,11 +980,12 @@ def _zeichne_kraefte(ansicht, aufgabe, knoten: np.ndarray, mit_punkten: bool = T
     return gezeigt
 
 
-def _zeichne_umrisse(ansicht, auswahlen, farbe: str, name: str) -> bool:
+def _zeichne_umrisse(ansicht, auswahlen, farbe: str | list[str], name: str) -> bool:
     """Zeichnet die Umrisse der Auswahlen als Linien; ``False``, wenn nichts gezeichnet wurde.
 
     Es wird nur gezeichnet, wenn **alle** Auswahlen als Umriss zeichenbar sind
-    (`zonen_als_umriss`); sonst bleibt der Aufrufer bei Voxeln oder Knotenpunkten.
+    (`zonen_als_umriss`); sonst bleibt der Aufrufer bei Voxeln oder Knotenpunkten. `farbe` ist
+    eine für alle oder eine Liste, je Auswahl eine.
     """
     import pyvista as pv
 
@@ -965,7 +995,10 @@ def _zeichne_umrisse(ansicht, auswahlen, farbe: str, name: str) -> bool:
     for i, (punkte, linien) in enumerate(umrisse):
         zellen = np.hstack([np.full((len(linien), 1), 2, dtype=np.int64), linien]).ravel()
         ansicht.add_mesh(
-            pv.PolyData(punkte, lines=zellen), color=farbe, line_width=2, name=f"{name}_{i}"
+            pv.PolyData(punkte, lines=zellen),
+            color=farbe if isinstance(farbe, str) else farbe[i],
+            line_width=2,
+            name=f"{name}_{i}",
         )
     return True
 

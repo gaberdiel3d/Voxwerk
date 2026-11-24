@@ -2107,6 +2107,33 @@ class TestNeuAusDreiDModell:
         for name in ("lager_flaeche", "kraft_flaeche", "lager_rand", "kraft_rand"):
             assert name not in fenster.ansicht.actors, name
 
+    def test_die_zone_hat_die_farbe_ihrer_definition(self, fenster, tmp_path, monkeypatch):
+        """Gemeldet 24.11.2026: Der Offset eines Lagers blau, einer Kraft rot, sonst grün."""
+        import pyvista as pv
+
+        from voxwerk.ui.qt.szene import FARBE_GESCHUETZT, FARBE_KRAFT, FARBE_LAGER
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        lager, kraft = self._lager_und_kraft()
+        block = self._block()
+        fenster._neue.extend(
+            [
+                lager,
+                kraft,
+                ("geschuetzt", "unten_zone", block[2], None),
+                ("geschuetzt", "oben_zone", block[2], None),
+                ("geschuetzt", "rippe", block[2], None),
+            ]
+        )
+        fenster._zeige_markierungen()
+        akteure = fenster.ansicht.actors
+        erwartet = {0: FARBE_LAGER, 1: FARBE_KRAFT, 2: FARBE_GESCHUETZT}
+        for nummer, farbe in erwartet.items():
+            for name in (f"zone_{nummer}", f"zone_kanten_{nummer}"):
+                ist = tuple(akteure[name].prop.color)[:3]
+                assert ist == pytest.approx(pv.Color(farbe).float_rgb, abs=1e-3), name
+
     def test_eine_entfernte_zone_verschwindet_aus_dem_bild(self, fenster, tmp_path, monkeypatch):
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()

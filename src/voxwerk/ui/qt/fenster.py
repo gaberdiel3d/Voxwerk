@@ -128,6 +128,7 @@ from voxwerk.ui.qt.szene import (
     zeichne_original_netz,
     zeichne_spannung,
     zeichne_vorschau,
+    zonenfarbe,
 )
 from voxwerk.ui.qt.uebersetzen import Uebersetzer
 from voxwerk.ui.sprache import (
@@ -3010,10 +3011,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._umrisse(),
             bettflaechen=self.aktuelle_konfiguration().bettflaechen,
             gewaehlt=self._gewaehlte_lage(),
+            zonenfarben=self._zonenfarben(),
         )
         # Noch einmal einpassen, wenn das Fenster steht: Beim Oeffnen hat der
         # Teiler seine endgueltige Breite noch nicht.
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
+
+    def _zonenfarben(self) -> list[str]:
+        """Je geschützter Zone die Farbe ihrer Definition (`szene.zonenfarbe`), in Listenfolge."""
+        if self.konfiguration is None:
+            return []
+        k = self.konfiguration
+        return [zonenfarbe(k, z.name) for z in k.geschuetzt]
 
     def _umrisse(self) -> dict:
         """Zonen, Lager und Kräfte als Auswahlen im Druckkoordinatensystem (für die Umrisse).
@@ -4071,6 +4080,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._umrisse(),
                 bettflaechen=self.aktuelle_konfiguration().bettflaechen,
                 gewaehlt=self._gewaehlte_lage(),
+                zonenfarben=self._zonenfarben(),
             )
         QtCore.QTimer.singleShot(0, self._kamera_einpassen)
 
