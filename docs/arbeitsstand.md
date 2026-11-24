@@ -10989,3 +10989,12 @@ Das Konfigurationsbeispiel des Konzepts (Zeile 683) und `examples/beispiel_konfi
 *Gemessen:* Windows voller Lauf 5155 bestanden, 3 übersprungen, 1705 s; ruff sauber (`src`, `tests`, `spikes`). Linux (WSL): die neuen und die Leistentests 115 bestanden. Leistenbreite 1093 px (Segoe UI, vorher 1011 px). Ein Fehler unterwegs: Ein Hilfsskript hat `tests/test_ui_bauteillage.py` leer geschrieben (die Datei war noch nicht committet); sie wurde aus dem Gespräch neu aufgebaut, und das Skript prüft jetzt auf leere Dateien.
 
 *Angenommen und offen [A]:* (a) Die **Rechenzeit der Kurzrechnung im Fenster ist ungemessen**; am Testteil des Nutzers brauchten zwei Lagen 316 s (`orientation.py`). (b) Raster und Dialog sind **nicht am Fenster angesehen** (nur Tests); das Raster ist ein Rechteck in der Bettebene, kein Zuschnitt auf die Kontur der Auflagefläche. (c) Der Abbruch wirkt nur zwischen zwei Lagen. (d) Die Farben (6, danach von vorn) sind gewählt, nicht an Farbfehlsichtigkeit geprüft. (e) Das Zeichnen der Lagen im Ergebnisbild (`zeichne_ergebnis`) fehlt. (f) Die Zwischenschichthaftung ist, wie im Konzept, ein P-Mittel über den vollen Bauraum; ob sie die Haltbarkeit "von Kraftpunkt zu Lager" für jedes Teil ausreichend trifft, ist an drei Teilen gemessen (`befunde.md`, Abnahme M7), nicht darüber hinaus. (g) Die Roadmap-Punkte "Kraft-Liste überarbeiten" (Nutzer, vor Ende v1) und die Abnahme M8 bleiben offen.
+### Vorschau: Bauteil durchsichtiger mit Markierung, Zonen mit Kanten (24.11.2026)
+
+Wunsch des Nutzers: Die Offset-Kanten gingen im undurchsichtigen Bauteil der Vorschau unter. Geändert
+(`ui/qt/szene.py`): Mit mindestens einem Lager, einer Kraft oder einer geschützten Zone ist das Bauteil
+auch in der Vorschau durchsichtig, mit Deckkraft 0,55 (`DURCHSICHTIG`, vorher 0,35); ohne Markierung bleibt
+es massiv. Jede Zone hat Kanten (`zone_kanten_<n>`), und Zonen, die es nicht mehr gibt, werden entfernt.
+*Gemessen:* 218 Tests der Oberfläche grün, ruff sauber; Bild am Winkel-Teil. *Angenommen:* 0,55 ist ein
+Schätzwert nach Augenmaß, der Nutzer prüft ihn am Fenster. Verdeckte Kanten hinter dem Bauteil bleiben
+sichtbar; ob sie ausgeblendet werden sollen, ist offen. Der volle Lauf (28 min) steht für diese Änderung aus.

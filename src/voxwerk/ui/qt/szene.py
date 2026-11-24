@@ -89,11 +89,12 @@ GRUPPENABSTAND = 2.5
 """Lastknoten näher als so viele Voxelkanten gehören zu **einer** Stelle (ein Pfeil)."""
 
 
-DURCHSICHTIG = 0.35
-"""Wie durchsichtig das Bauteil ist, **wenn etwas darin liegt**.
+DURCHSICHTIG = 0.55
+"""Wie deckend das Bauteil ist, **wenn etwas darin liegt** (Deckkraft, 1 = massiv).
 
 Geschützte Bereiche, Lagerknoten und Kraftpfeile sitzen im Körper; ohne
-Durchsicht wären sie nicht zu sehen.
+Durchsicht wären sie nicht zu sehen. Vorher 0,35: Das Bauteil war so blass, dass die
+Kanten der Zonen unklar wirkten (Nutzer, 24.11.2026: "weniger transparent").
 """
 
 MASSIV = 1.0
@@ -284,6 +285,12 @@ def zeichne_markierungen(
         gezeigt[art] = faerbe_flaechen(ansicht, alle, farbe)
 
     gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration)
+    # **Etwas im Bauteil, dann durchsichtig** -- sonst verdeckt es Zonen, Lager und Kraft (Nutzer,
+    # 24.11.2026: der Offset ging im undurchsichtigen Bauteil unter). Ohne Markierung massiv.
+    bauteil = ansicht.actors.get("bauteil")
+    if bauteil is not None:
+        mit_inhalt = bool(konfiguration.lager or konfiguration.kraefte or konfiguration.geschuetzt)
+        bauteil.prop.opacity = DURCHSICHTIG if mit_inhalt else MASSIV
     gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
     gezeigt["symmetrie"] = _zeichne_symmetrie(ansicht, system, punkte, konfiguration)
     gezeigt["bettflaechen"] = _zeichne_bettflaechen(
@@ -485,6 +492,10 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
     from voxwerk.geometry_in.aufbau import _volumenauswahl
     from voxwerk.geometry_in.auswahl import Hohlzylinder, Quader
 
+    # Zonen, die es nicht mehr gibt, nicht stehen lassen
+    for name in [n for n in ansicht.actors if n.startswith(("zone_", "zone_kanten_"))]:
+        ansicht.remove_actor(name, render=False)
+
     gezeichnet = 0
     for nummer, angabe in enumerate(konfiguration.geschuetzt):
         auswahl = _volumenauswahl(angabe.auswahl, angabe.name, system)
@@ -522,6 +533,22 @@ def _zeichne_zonen(ansicht, system, konfiguration) -> int:
             name=f"zone_{nummer}",
             pickable=False,
         )
+        # Die Kanten des Offsets, damit man sieht, wo er endet (Nutzer, 24.11.2026).
+        kanten = koerper.extract_feature_edges(
+            feature_angle=30.0,
+            boundary_edges=True,
+            feature_edges=True,
+            manifold_edges=False,
+            non_manifold_edges=False,
+        )
+        if kanten.n_points:
+            ansicht.add_mesh(
+                kanten,
+                color=FARBE_GESCHUETZT,
+                line_width=2,
+                name=f"zone_kanten_{nummer}",
+                pickable=False,
+            )
         gezeichnet += 1
     return gezeichnet
 

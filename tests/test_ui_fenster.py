@@ -2019,6 +2019,61 @@ class TestNeuAusDreiDModell:
         akteur = fenster.ansicht.actors["zone_0"]
         assert akteur.prop.opacity < 1.0, "Sie muss durchsichtig sein."
 
+    def _block(self):
+        from voxwerk.config.lesen import AuswahlAngabe
+
+        return (
+            "geschuetzt",
+            "block",
+            AuswahlAngabe(
+                art="quader",
+                werte={
+                    "unten_mm": np.array([0.0, 0.0, 0.0]),
+                    "oben_mm": np.array([10.0, 10.0, 4.0]),
+                },
+            ),
+            None,
+        )
+
+    def test_mit_markierung_ist_das_bauteil_durchsichtig_ohne_massiv(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        """Gemeldet 24.11.2026: Die Offset-Kanten gingen im undurchsichtigen Bauteil unter.
+
+        Mit einer Markierung (Zone, Lager, Kraft) wird das Bauteil in der Vorschau teilweise
+        durchsichtig, aber weniger als vorher; ohne Markierung bleibt es massiv.
+        """
+        from voxwerk.ui.qt.szene import DURCHSICHTIG, MASSIV
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._zeige_markierungen()
+        assert fenster.ansicht.actors["bauteil"].prop.opacity == MASSIV
+
+        fenster._neue.append(self._block())
+        fenster._zeige_markierungen()
+        assert fenster.ansicht.actors["bauteil"].prop.opacity == DURCHSICHTIG
+        assert 0.5 <= DURCHSICHTIG < 1.0, "Weniger durchsichtig als die frühere 0,35."
+
+    def test_die_zone_hat_sichtbare_kanten(self, fenster, tmp_path, monkeypatch):
+        """Die Kanten des Offsets sollen im Bild stehen, nicht nur die Fläche."""
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.append(self._block())
+        fenster._zeige_markierungen()
+        assert "zone_kanten_0" in fenster.ansicht.actors
+
+    def test_eine_entfernte_zone_verschwindet_aus_dem_bild(self, fenster, tmp_path, monkeypatch):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.append(self._block())
+        fenster._zeige_markierungen()
+        assert "zone_0" in fenster.ansicht.actors
+        fenster._neue.clear()
+        fenster._zeige_markierungen()
+        assert "zone_0" not in fenster.ansicht.actors
+        assert "zone_kanten_0" not in fenster.ansicht.actors
+
     def test_die_linke_taste_bewegt_die_kamera_nicht(self, fenster):
         """Gemeldet: "das Teil haengt nach dem Auswaehlen meiner Flaeche
         immer noch an der Maus und wird verschoben".
