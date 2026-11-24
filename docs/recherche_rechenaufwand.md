@@ -164,3 +164,47 @@ Der Nutzer legte einen Plan aus anderer Quelle vor (Nachweis zuerst, Matrixaufba
   `docs/beschleunigung_und_speicher.md` (Punkte T und S, darunter S13: Nachweis, Tempo und Speicher,
   „im Plan nach v2 vorgemerkt“; Kopfhalter 30 min im Nachweis). Diese Notiz ist eine Ergänzung,
   keine Konkurrenz; neue Punkte gehören dort hinein.
+
+## 7. Vernetzer-Messversuch (24.11.2026)
+
+Nur fTetWild (pytetwild 0.4.2), mit der Eingabe des Nachweises: vergröberte Haut (Wandwinkel 21.072
+Dreiecke), Zielkante 2 mm, Hülle 0,001 x Diagonale, Vereinfachen an. Je Variante ein Parameter
+geändert, sonst gleich. Rechner mit Priorität „unter normal“, sonst ruhig [A: Zeiten eher etwas zu
+lang]. Wegwerfskript `vernetzer_messen.py` im Scratchpad, Zahlen in `vernetzer_ergebnisse.jsonl`.
+Qualität q = mittleres Verhältnis eines Tetraeders (1 = gleichseitig).
+
+**Wandwinkel** (Haut aus `examples/ergebnis/ergebnis.stl`, 129.358 mm³):
+
+| Variante | Zeit | Tetraeder | q min | q 1 % | q 5 % | q Mittel | q < 0,1 |
+|---|---|---|---|---|---|---|---|
+| Basis (Optimieren an, 80 Schritte) | 208,8 s | 162.260 | 0,396 | 0,715 | 0,771 | 0,884 | 0 |
+| Basis, wiederholt | 211,4 s | 161.883 | 0,379 | 0,716 | 0,772 | 0,884 | 0 |
+| 20 Verbesserungsschritte | 185,6 s | 162.462 | 0,385 | 0,709 | 0,768 | 0,882 | 0 |
+| 40 Verbesserungsschritte | 187,9 s | 162.876 | 0,398 | 0,708 | 0,766 | 0,881 | 0 |
+| Abbruchenergie 20 statt 10 | 213,5 s | 162.863 | 0,376 | 0,713 | 0,770 | 0,883 | 0 |
+| `coarsen` | 237,0 s | 104.347 | 0,300 | 0,506 | 0,614 | 0,814 | 0 |
+| Optimieren aus | 18,2 s | 318.509 | 0,000 | 0,000 | 0,000 | 0,073 | 247.332 |
+
+- **Streuung der Basis:** Zeit 1,2 %, Tetraederzahl 0,2 %. Am kleinen Teil (Druckstab, 2.050
+  Dreiecke) sogar 3 % in der Tetraederzahl bei gleichen Einstellungen: fTetWild auf mehreren
+  Threads ist **nicht bitgleich**. Für spätere Vergleiche gilt das als Streuung der Referenz.
+- **Optimieren aus** ist elfmal schneller, aber das Netz ist **unbrauchbar** (Volumen 155.415 statt
+  129.358 mm³, drei Viertel der Tetraeder mit q unter 0,1). Das bestätigt die feste Einstellung.
+- **Weniger Verbesserungsschritte** sparen 10 bis 11 % (23 s), ohne messbaren Qualitätsverlust. Die
+  Zeit hängt kaum an der Schrittzahl (20, 40 und 80 Schritte: 186, 188, 209 s): Der Aufwand steckt in
+  den ersten Durchgängen, nicht in den späten.
+- **Abbruchenergie 20:** kein Gewinn. **`coarsen`:** 36 % weniger Tetraeder, aber **langsamer** (237 s)
+  und schlechtere Qualität (Mittel 0,81, q 5 % bei 0,61).
+- Am Druckstab (10.800 Tetraeder) dieselbe Reihung: Optimieren aus 1,0 s gegen 3,3 s mit q unter 0,1
+  bei 2.706 Elementen; `coarsen` 33 % weniger Tetraeder.
+
+**Folgerung.** Mit den Einstellungen von fTetWild lässt sich der Nachweis um höchstens rund 10 %
+des Vernetzens (23 von 316 s) kürzen; das lohnt keinen Eingriff. Der Hebel ist die **Zahl der
+Tetraeder**: Das Vernetzen kostet rund 1,3 ms je Tetraeder, und das Lösen wächst mit der Zahl der
+Freiheitsgrade. Weniger Tetraeder an den richtigen Stellen (Größenfeld über `bg_vertices`,
+`bg_tets`, `bg_values`) würde beide Teile kürzen; ob die Spannungen dabei stimmen, muss ein
+Vergleich zeigen (noch nicht gemacht).
+
+**Einordnung.** Nach dem Ausschalten der Originalrechnung dauert der Nachweis 5,3 min von rund 18
+min Gesamtlauf. Selbst ein Netz mit halb so vielen Tetraeder (Vernetzen und Lösen je halbiert) spart
+rund 2,6 min, etwa 14 % des Laufs.
