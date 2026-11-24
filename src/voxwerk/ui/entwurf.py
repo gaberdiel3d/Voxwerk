@@ -28,7 +28,7 @@ Leser annimmt. `was_fehlt` sagt in ganzen Saetzen, was dazu noch fehlt.
 | Groesse | woher |
 |---|---|
 | Bauraumdatei | das gewaehlte Modell |
-| Bettflaeche | die Unterkante des Modells, Normale nach oben |
+| Bettflaeche | **keine**: Die Lage legt der Nutzer fest; bis dahin `kurzsimulation` |
 | Voxelgroesse | aus Mindestdurchmesser und duennster Richtung, siehe unten |
 | Drucker | `VORGABE_DRUCKER`, im Fenster sichtbar und aenderbar |
 | Werkstoff | das erste Profil aus den Quellen |
@@ -46,7 +46,7 @@ from typing import Any
 
 import numpy as np
 
-from voxwerk.config.lesen import MODELLLAGE, MODI, Bettflaeche, Konfiguration, ZielAngabe
+from voxwerk.config.lesen import KURZSIMULATION, MODELLLAGE, MODI, Konfiguration, ZielAngabe
 from voxwerk.config.material import finde_profil_in_quellen, profilnamen_aus_quellen
 from voxwerk.core.problem import VOXELTEILER, DruckerVorgaben
 from voxwerk.optimize.speichergrenze import groesste_elementzahl, schaetze_speicher
@@ -172,11 +172,6 @@ def entwurf_aus_modell(
             warnungen=(),
             quelle=None,
         )
-    bett = Bettflaeche(
-        name="flach",
-        punkt_mm=np.array([unten[0], unten[1], unten[2]], dtype=np.float64),
-        normale=np.array([0.0, 0.0, 1.0]),
-    )
     ausdehnung = oben - unten
     empfohlen = voxelgroesse_fuer(ausdehnung, drucker.min_durchmesser_xy_mm)
     voxel = voxelgroesse_fuer(ausdehnung, drucker.min_durchmesser_xy_mm, verfuegbar_gb)
@@ -195,8 +190,8 @@ def entwurf_aus_modell(
         bauraum_datei=pfad,
         bauraum_einheit=einheit,
         drucker=drucker,
-        bettflaechen=(bett,),
-        richtung_wahl=bett.name,
+        bettflaechen=(),
+        richtung_wahl=KURZSIMULATION,
         material=profil,
         material_name=name,
         material_quelle=quelle,
@@ -262,9 +257,9 @@ def wechsle_modus(konfiguration: Konfiguration, modus: str, *, quellen) -> Konfi
 
     - **fdm nach isotrop:** `version` 2, neutrale Vorgaben (`DruckerVorgaben.ohne_druck`), keine
       Bettfläche, das erste isotrope Profil. Die Voxelkante bleibt.
-    - **isotrop nach fdm:** die Druckvorgaben des Entwurfs (`VORGABE_DRUCKER`), die Bettfläche
-      „flach“ an der Unterkante des Modells, das erste FDM-Profil. Die Voxelkante bleibt; ob sie
-      zum Mindestdurchmesser passt, sagt der Knappheitshinweis im Fenster.
+    - **isotrop nach fdm:** die Druckvorgaben des Entwurfs (`VORGABE_DRUCKER`), **keine**
+      Bettfläche (die Lage legt der Nutzer fest), das erste FDM-Profil. Die Voxelkante bleibt;
+      ob sie zum Mindestdurchmesser passt, sagt der Knappheitshinweis im Fenster.
 
     Das Material wird **nicht** übernommen (ein Profil gilt nur in seinem Modus); der Nutzer wählt
     es danach im Fenster.
@@ -290,19 +285,13 @@ def wechsle_modus(konfiguration: Konfiguration, modus: str, *, quellen) -> Konfi
             material_quelle=quelle,
             warnungen=(),
         )
-    unten, _oben = _ausmasse(konfiguration.bauraum_datei, konfiguration.bauraum_einheit)
-    bett = Bettflaeche(
-        name="flach",
-        punkt_mm=np.array([unten[0], unten[1], unten[2]], dtype=np.float64),
-        normale=np.array([0.0, 0.0, 1.0]),
-    )
     return replace(
         konfiguration,
         version=2,
         modus="fdm",
         drucker=VORGABE_DRUCKER,
-        bettflaechen=(bett,),
-        richtung_wahl=bett.name,
+        bettflaechen=(),
+        richtung_wahl=KURZSIMULATION,
         material=profil,
         material_name=name,
         material_quelle=quelle,
@@ -376,6 +365,12 @@ def was_fehlt(konfiguration: Konfiguration) -> tuple[str, ...]:
         fehlt.append(
             "Es fehlt eine Kraft. Klicke die Fläche an, an der die Last angreift, und "
             "gib ihren Betrag in Newton an."
+        )
+    if konfiguration.modus != "isotrop" and not konfiguration.bettflaechen:
+        fehlt.append(
+            "Es fehlt die Bauteillage. Wähle im Reiter VORBEREITEN 'Bettfläche' und klicke die "
+            "Fläche an, auf der das Bauteil gedruckt wird -- ohne sie lässt sich die Datei nicht "
+            "wieder lesen."
         )
     return tuple(fehlt)
 

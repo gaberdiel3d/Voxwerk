@@ -64,17 +64,52 @@ class TestDerEntwurfIstBrauchbar:
         assert entwurf.material_name
         assert entwurf.material_quelle == mitgelieferte_profile()
 
-    def test_er_hat_eine_bettflaeche_und_waehlt_sie(self, modell: Path):
-        entwurf = baue(modell)
-        assert len(entwurf.bettflaechen) == 1
-        assert entwurf.richtung_wahl == entwurf.bettflaechen[0].name
+    def test_er_legt_keine_bettflaeche_fest_und_waehlt_keine(self, modell: Path):
+        """Das Programm wählt nie eine Richtung, die der Nutzer nicht genannt hat (Konzept).
 
-    def test_die_bettflaeche_liegt_unter_dem_teil(self, modell: Path):
-        """Abgelesen, nicht gesetzt: die Unterkante des Modells."""
+        Bis 24.11.2026 legte der Entwurf selbst die Lage „flach“ an und wählte sie; im M8-Test fiel
+        auf: „schon eine Ausrichtung ausgewählt, aber man hat keine festgelegt“.
+        """
+        from voxwerk.config.lesen import KURZSIMULATION
+
         entwurf = baue(modell)
-        flaeche = entwurf.bettflaechen[0]
-        assert flaeche.punkt_mm[2] == pytest.approx(0.0, abs=1e-6)
-        assert np.allclose(flaeche.normale, [0.0, 0.0, 1.0])
+        assert entwurf.bettflaechen == ()
+        assert entwurf.richtung_wahl == KURZSIMULATION
+
+    def test_ohne_lage_fehlt_sie_in_der_liste_der_fehlenden_angaben(self, modell: Path):
+        assert any("Bauteillage" in satz for satz in was_fehlt(baue(modell)))
+
+    def test_mit_einer_lage_fehlt_sie_nicht_mehr(self, modell: Path):
+        from dataclasses import replace
+
+        from voxwerk.config.lesen import Bettflaeche
+
+        lage = Bettflaeche(
+            name="Bauteillage 1", punkt_mm=np.zeros(3), normale=np.array([0.0, 0.0, 1.0])
+        )
+        entwurf = replace(baue(modell), bettflaechen=(lage,), richtung_wahl=lage.name)
+        assert not any("Bauteillage" in satz for satz in was_fehlt(entwurf))
+
+    def test_der_wechsel_von_isotrop_nach_fdm_legt_auch_keine_lage_an(self, modell: Path):
+        from voxwerk.config.lesen import KURZSIMULATION
+        from voxwerk.ui.entwurf import entwurf_aus_modell, wechsle_modus
+
+        iso = entwurf_aus_modell(modell, quellen=profilquellen(None), einheit="mm", modus="isotrop")
+        fdm = wechsle_modus(iso, "fdm", quellen=profilquellen(None))
+        assert fdm.bettflaechen == ()
+        assert fdm.richtung_wahl == KURZSIMULATION
+
+    def test_die_vorschau_zeigt_das_teil_auch_ohne_lage_und_der_aufbau_nicht(self, modell: Path):
+        """Zeigen darf die Ansicht (nur nach unten verschoben); bauen darf der Aufbau nicht."""
+        from voxwerk.geometry_in.aufbau import baue_aufgabe, lade_vorschau
+
+        entwurf = baue(modell)
+        vorschau = lade_vorschau(entwurf, ohne_lage_zeigen=True)
+        assert vorschau.system is not None
+        with pytest.raises(ValueError, match="Kurzrechnung"):
+            lade_vorschau(entwurf)
+        with pytest.raises(ValueError, match="Kurzrechnung"):
+            baue_aufgabe(entwurf)
 
     def test_das_ziel_steht_auf_der_vorgabe(self, modell: Path):
         entwurf = baue(modell)
@@ -205,6 +240,7 @@ class TestDerEntwurfLaesstSichSpeichernUndWiederLesen:
 
         from voxwerk.config.lesen import (
             AuswahlAngabe,
+            Bettflaeche,
             KraftAngabe,
             LagerAngabe,
             lies_konfiguration,
@@ -220,8 +256,14 @@ class TestDerEntwurfLaesstSichSpeichernUndWiederLesen:
                 },
             )
 
+        # Die Lage legt der Nutzer fest (im Fenster per Klick); ohne sie liest der Leser nichts.
+        lage = Bettflaeche(
+            name="Bauteillage 1", punkt_mm=np.zeros(3), normale=np.array([0.0, 0.0, 1.0])
+        )
         fertig = replace(
             baue(modell),
+            bettflaechen=(lage,),
+            richtung_wahl=lage.name,
             lager=(LagerAngabe(name="links", auswahl=ebene(0.0, -1.0)),),
             kraefte=(
                 KraftAngabe(

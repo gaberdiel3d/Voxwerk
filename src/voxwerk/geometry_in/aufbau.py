@@ -517,11 +517,18 @@ def lade_vorschau(
     konfiguration: Konfiguration,
     bettflaeche: str | None = None,
     netzfeinheit_mm: float | None = None,
+    *,
+    ohne_lage_zeigen: bool = False,
 ) -> Vorschau:
     """Laedt die Geometrie und dreht sie in die Druckkoordinaten.
 
     Dieselben Pruefungen wie in `baue_aufgabe`, nur ohne alles, was
     Lager und Kraefte braucht.
+
+    `ohne_lage_zeigen` gilt **nur für die Ansicht im Fenster**: Steht noch keine Bauteillage
+    fest (`richtung_wahl` ist `kurzsimulation`, keine genannt), zeigt die Vorschau das Bauteil in
+    seiner Lage im Modell (nur nach unten verschoben). Gebaut wird damit nichts: `baue_aufgabe`
+    ruft ohne die Option auf und lehnt eine fehlende Lage weiter ab.
 
     Raises:
         ValueError: bei unbrauchbarer Geometrie oder Bettflaeche.
@@ -532,9 +539,17 @@ def lade_vorschau(
         einheit=konfiguration.bauraum_einheit,
         netzfeinheit_mm=netzfeinheit_mm if netzfeinheit_mm is not None else h / 2.0,
     )
-    if konfiguration.modus == "isotrop":
+    ohne_wahl = (
+        ohne_lage_zeigen
+        and konfiguration.modus != "isotrop"
+        and bettflaeche is None
+        and konfiguration.richtung_wahl == KURZSIMULATION
+    )
+    if konfiguration.modus == "isotrop" or ohne_wahl:
         # Kein Bett, keine Drehung: Die Ebene liegt waagerecht an der Unterseite des Bauteils,
         # damit das Gitter bei z = 0 beginnt. Zurückgerechnet wird nur diese Verschiebung.
+        # (Bei FDM ohne gewählte Lage ist das nur die Ansicht des neuen Modells: Die Lage legt der
+        # Nutzer fest, und gebaut wird erst danach.)
         unterkante = float(np.asarray(geometrie.netz.vertices, dtype=np.float64)[:, 2].min())
         flaeche = Bettflaeche(
             name=MODELLLAGE,

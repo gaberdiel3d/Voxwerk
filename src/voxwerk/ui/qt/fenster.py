@@ -1575,18 +1575,36 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.konfiguration = entwurf
         self._fuelle_felder()
         self._setze_bedienbar(True)
-        self._uebernehmen()
+        self._baue_oder_zeige()
         self._geaendert = False
         self._aenderung()  # ein neuer Entwurf ist noch nirgends gespeichert
         self._zeige_was_fehlt()
         if entwurf.warnungen:  # etwa: der Startwert der Voxelkante ist wegen des Speichers gröber
             self._warnfeld.setText("\n\n".join(entwurf.warnungen))
 
+    def _baue_oder_zeige(self) -> None:
+        """Nach dem Laden: bauen, wenn eine Bauteillage feststeht, sonst nur das Bauteil zeigen.
+
+        Ohne Lage gibt es nichts zu bauen: Die legt der Nutzer fest. Ein Warnfenster beim Öffnen
+        wäre der falsche Empfang (M8-Test, 24.11.2026).
+        """
+        k = self.konfiguration
+        if k is not None and k.modus != "isotrop" and self._gewaehlte_lage() is None:
+            self._zeige_vorschau()
+        else:
+            self._uebernehmen()
+
     def _zeige_was_fehlt(self) -> None:
         """Sagt in der Statuszeile, was bis zum Rechnen noch fehlt."""
         from voxwerk.ui.entwurf import was_fehlt
 
         if self.konfiguration is None:
+            return
+        if self.konfiguration.modus != "isotrop" and self._gewaehlte_lage() is None:
+            self.statusBar().showMessage(
+                "Es fehlt die Bauteillage. Wähle im Reiter VORBEREITEN 'Bettfläche' und klicke die "
+                "Fläche an, auf der das Bauteil gedruckt wird."
+            )
             return
         offen = was_fehlt(self.konfiguration)
         if offen:
@@ -1638,7 +1656,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.konfiguration = konfiguration
         self._fuelle_felder()
         self._setze_bedienbar(True)
-        self._uebernehmen()
+        self._baue_oder_zeige()
         self._geaendert = False
         self._aktualisiere_titel()
         self._merke_zuletzt(pfad)
@@ -2760,14 +2778,25 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Ohne das waere eine neu markierte Lage zwar in der Datei, aber
         nicht zu waehlen -- und der Nutzer stuende vor derselben Luecke
         wie vorher.
+
+        **Das Programm wählt dabei nie von sich aus.** Eine schon gewählte Lage bleibt. Gewählt
+        wird sonst nur, wenn der Nutzer genau eine angelegt hat: Das hat er mit seinem Klick
+        festgelegt. Bei mehreren ohne Wahl steht "(noch nicht gewählt)" da (M8-Test, 24.11.2026:
+        „schon eine Ausrichtung ausgewählt, aber man hat keine festgelegt“).
         """
         gewaehlt = self._gewaehlte_lage()
+        lagen = self.aktuelle_konfiguration().bettflaechen
+        namen = [f.name for f in lagen]
+        bleibt = gewaehlt is not None and gewaehlt in namen
+        einzige = not bleibt and len(lagen) == 1
         self._lage.blockSignals(True)
         self._lage.clear()
+        if not bleibt and not einzige:
+            uebersetzter_eintrag(self._lage, "(noch nicht gewählt)", None)
         # Auch die noch nicht übernommenen: Eine neu angeklickte Lage soll sofort wählbar sein.
-        self._fuelle_lagen(self.aktuelle_konfiguration().bettflaechen)
-        stand = self._lage.findData(gewaehlt)
-        self._lage.setCurrentIndex(max(stand, 0))
+        self._fuelle_lagen(lagen)
+        platz = self._lage.findData(gewaehlt) if bleibt else 0
+        self._lage.setCurrentIndex(max(platz, 0))
         self._lage.blockSignals(False)
 
     def _fuelle_lagen(self, bettflaechen) -> None:
@@ -2842,11 +2871,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Bauteillage",
-                "Es ist keine Bauteillage gewählt; die Konfiguration nennt dafür "
-                f"'{KURZSIMULATION}'. Wähle eine der markierten Bettflächen im "
-                "Feld 'Bauteillage'. Welche die günstigste ist, rechnet der Befehl "
-                "'voxwerk ausrichtung' aus -- seine Antwort ist ein "
-                "Vorschlag, entschieden wird hier.",
+                "Es ist keine Bauteillage gewählt. Lege eine fest: Reiter VORBEREITEN, "
+                "'Bettfläche', dann die Fläche anklicken, auf der das Bauteil gedruckt wird, "
+                "und im Feld 'Bauteillage' wählen. Welche Lage die günstigste ist, rechnet "
+                "'Beste Lage' aus -- das ist ein Vorschlag, entschieden wird hier.",
             )
             return
 
@@ -2944,7 +2972,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
         QtWidgets.QApplication.processEvents()
         try:
-            self.vorschau = lade_vorschau(self.aktuelle_konfiguration(), self._gewaehlte_lage())
+            self.vorschau = lade_vorschau(
+                self.aktuelle_konfiguration(), self._gewaehlte_lage(), ohne_lage_zeigen=True
+            )
         except (OSError, ValueError, RuntimeError) as fehler:
             self.statusBar().showMessage(uebersetze("Das Bauteil ließ sich nicht laden."))
             QtWidgets.QMessageBox.critical(self, uebersetze("Bauteil"), str(fehler))
@@ -2995,6 +3025,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         netz.cell_data[FARBFELD][:] = gemerkt
         netz.Modified()
 
+    def _definitionen_neu_zeigen(self) -> None:
+        """Lager, Kräfte und Zonen aus der Konfiguration sofort neu ins Bild, ohne neu zu bauen.
+
+        Nach einem Löschen oder Ändern in der Liste (oder per Klick) zeigte das Bild die alte
+        Aufgabe, bis „Übernehmen“ sie neu baute: gelöschte Definitionen blieben sichtbar (M8-Test,
+        24.11.2026). Hier wird die Szene neu aufgebaut, mit dem schon geladenen Bauteil: kein
+        Neuladen, die Kamera bleibt. Die Aufgabe selbst bleibt, wie sie war, und gilt als veraltet.
+        """
+        quelle = self.aufbau if self.aufbau is not None else self.vorschau
+        if quelle is None or self.konfiguration is None:
+            return
+        from voxwerk.geometry_in.aufbau import Vorschau
+
+        self.vorschau = Vorschau(
+            geometrie=quelle.geometrie, system=quelle.system, bettflaeche=quelle.bettflaeche
+        )
+        self.gezeigt = zeichne_vorschau(self.ansicht, self.vorschau, self._darstellung)
+        self._zeige_markierungen()
+        self.ansicht.render()
+
     @_mit_beschriftung
     def _zeige_markierungen(self) -> None:
         """Die vorgemerkten Lager, Kraefte und Zonen ins Bild.
@@ -3005,13 +3055,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         from voxwerk.ui.qt.szene import zeichne_markierungen
 
-        if self.vorschau is None or self.konfiguration is None:
+        # Nach dem Öffnen eines Projekts gibt es keine Vorschau, nur den Aufbau; beide tragen das
+        # Druckkoordinatensystem. Ohne das zeigte sich eine neue Markierung erst nach "Übernehmen".
+        quelle = self.vorschau if self.vorschau is not None else self.aufbau
+        if quelle is None or self.konfiguration is None:
             return
         try:
             self.gezeigt.update(
                 zeichne_markierungen(
                     self.ansicht,
-                    self.vorschau.system,
+                    quelle.system,
                     self.aktuelle_konfiguration(),
                     *self._gedrehtes_netz(),
                     wissen=self._flaechenwissen(*self._gedrehtes_netz()),
@@ -3838,8 +3891,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.konfiguration = ergebnis
         self._veraltet = True
         self._aenderung()
-        self._zeige_markierungen()
-        self.ansicht.render()
+        self._definitionen_neu_zeigen()
         self.statusBar().showMessage(
             f"'{name}' {uebersetze('geändert')}. {uebersetze(UEBERNEHMEN_RECHNET)}", 8000
         )
@@ -3867,8 +3919,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.konfiguration = dialog.konfiguration
         nachher = (len(self.konfiguration.lager), len(self.konfiguration.kraefte))
 
-        # Die Aufgabe steht noch mit den alten Lasten da.
+        # Die Aufgabe steht noch mit den alten Lasten da; das Bild nicht mehr.
         self._veraltet = True
+        self._definitionen_neu_zeigen()
         self.statusBar().showMessage(
             f"{uebersetze('Lager und Kräfte')}: "
             f"{nachher[0]} {uebersetze('Lager')}, {nachher[1]} {uebersetze('Kräfte')} "

@@ -536,6 +536,9 @@ def zeichne_markierungen(
     from voxwerk.geometry_in.aufbau import _flaechenauswahl
 
     darstellung = darstellung or Darstellung()
+    # Was früher eingefärbt war und jetzt nicht mehr dazugehört (gelöschtes Lager, gelöschte Kraft),
+    # geht zurück auf die Grundfarbe: eingefärbt wird unten nur, was jetzt gilt.
+    setze_farben_zurueck(ansicht)
     # **Das gedrehte Netz kommt von aussen.** `netz_hin` legt jedes Mal
     # neue Felder an -- gemessen 22,6 ms am Testteil, und das bei jedem
     # Neuzeichnen der Markierungen.
@@ -889,6 +892,9 @@ def _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz: float
 
     from voxwerk.geometry_in.aufbau import _flaechenauswahl
 
+    # Eine gelöschte Kraft darf keinen Pfeil zurücklassen: erst alle alten wegnehmen.
+    for alt in [n for n in list(ansicht.actors) if str(n).startswith("kraftpfeil_")]:
+        ansicht.remove_actor(alt, render=False)
     if not konfiguration.kraefte or not len(punkte):
         return 0
     kante = float(np.max(punkte.max(axis=0) - punkte.min(axis=0)))
