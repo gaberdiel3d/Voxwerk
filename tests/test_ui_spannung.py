@@ -139,7 +139,11 @@ def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, mo
             "skala_max": 1.6,
         },
     )
-    monkeypatch.setattr(modul, "zeichne_vorschau", lambda ansicht, quelle, *_: {"bauteil": 1})
+    # Der Entwurfsraum zeichnet über `zeichne`; hier kommt es nur auf die ausgeblendete Skala an.
+    monkeypatch.setattr(modul, "zeichne", lambda *a, **k: {"bauteil": 1})
+    monkeypatch.setattr(
+        type(fenster), "aktuelle_konfiguration", lambda self: SimpleNamespace(bettflaechen=())
+    )
     fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
     fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
     fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
@@ -147,7 +151,7 @@ def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, mo
     fenster._ansicht_gewaehlt("Spannung optimiert")
     assert not fenster._farbskala.isHidden()
     assert fenster._farbskala.maximum == 1.6
-    fenster._ansicht_gewaehlt("Original")
+    fenster._ansicht_gewaehlt("Entwurfsraum")
     assert fenster._farbskala.isHidden()
 
 

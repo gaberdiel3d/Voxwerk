@@ -193,7 +193,6 @@ diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
 # Die frühere Ansicht „Optimierter Körper" (Netz vor dem Einsetzen der CAD-Zonen) entfällt:
 # Der Nutzer sah sie als dieselbe wie „Ergebnis" (09.11.2026). Die Datei bleibt für den
 # STEP-Export (`_ergebnisnetz_optimiert`).
-ANSICHT_ORIGINAL = "Original"
 ANSICHT_SPANNUNG_ORIGINAL = "Spannung Original"
 ANSICHT_SPANNUNG_OPTIMIERT = "Spannung optimiert"
 """Ansicht des optimierten Netzes **vor** dem Einsetzen der CAD-Geometrie."""
@@ -968,7 +967,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._ansichtswahl.setMinimumWidth(190)
         uebersetzter_eintrag(self._ansichtswahl, "Entwurfsraum", "Entwurfsraum")
-        uebersetzter_eintrag(self._ansichtswahl, ANSICHT_ORIGINAL, ANSICHT_ORIGINAL)
         # Die Kennung der Ansicht steht in den Daten, der sichtbare Text folgt der Sprache.
         self._ansichtswahl.currentIndexChanged.connect(
             lambda _nummer: self._ansicht_gewaehlt(str(self._ansichtswahl.currentData() or ""))
@@ -4049,11 +4047,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is None:
             return
         self._farbskala.hide()
-        if name == ANSICHT_ORIGINAL:
-            # Das Bauteil allein, massiv, ohne Lager, Kräfte, Zonen und Markierungen.
-            self.gezeigt = zeichne_vorschau(self.ansicht, self.aufbau, self._darstellung)
-            self.ansicht.add_axes()
-        elif name == ANSICHT_SPANNUNG_ORIGINAL and self._original_nur_allein() is not None:
+        if name == ANSICHT_SPANNUNG_ORIGINAL and self._original_nur_allein() is not None:
             # Das Original ohne Lauf (Knopf oder Zwischenspeicher), mit der Skala des gezeigten
             # Laufs, wenn es einen gibt.
             try:

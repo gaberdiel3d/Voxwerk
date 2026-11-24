@@ -479,7 +479,6 @@ KATALOG: dict[str, str] = {
     ),
     "Elemente": "Elements",
     "Entwurfsraum": "Design space",
-    "Original": "Original",
     "Spannung Original": "Stress original",
     "Glättung (Schritte)": "Smoothing (steps)",
     "Stärkere Glättung macht dünne Stege dünner und verschiebt Kanten.": (

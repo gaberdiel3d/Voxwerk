@@ -2374,30 +2374,30 @@ class TestNeuAusDreiDModell:
         assert fenster._laufwerk is None, "Gerechnet werden darf hier nichts."
 
 
-class TestDieOriginalansicht:
-    """Ansicht „Original": das Bauteil allein, ohne Lager, Kräfte, Zonen und Markierungen."""
+class TestEineAnsichtFuerDenEntwurf:
+    """Es gibt keine eigene Ansicht „Original“ mehr (Nutzer, 24.11.2026).
 
-    def test_der_eintrag_steht_nach_dem_entwurfsraum(self, fenster):
+    Sie zeigte das Bauteil allein, massiv. Das kann der Entwurfsraum mit der Transparenz 0 % auch;
+    zwei Fenster für dasselbe Bauteil waren eines zu viel. „Spannung Original“, die Spannung des
+    Originalteils, ist etwas anderes und bleibt.
+    """
+
+    def test_der_entwurfsraum_ist_der_einzige_eintrag_vor_dem_ergebnis(self, fenster):
         eintraege = [
-            fenster._ansichtswahl.itemText(i) for i in range(fenster._ansichtswahl.count())
+            fenster._ansichtswahl.itemData(i) for i in range(fenster._ansichtswahl.count())
         ]
-        assert eintraege[:2] == ["Entwurfsraum", "Original"]
+        assert eintraege == ["Entwurfsraum"]
 
-    def test_ohne_aufbau_passiert_nichts(self, fenster):
-        fenster._ansicht_gewaehlt("Original")  # kein Absturz
+    def test_der_alte_name_stuerzt_nicht_und_zeigt_den_entwurfsraum(self, fenster, monkeypatch):
+        from pathlib import Path
 
-    def test_sie_zeigt_nur_das_bauteil(self, fenster, monkeypatch):
-        from types import SimpleNamespace
-
-        aufrufe: list[object] = []
         from voxwerk.ui.qt import fenster as modul
 
+        fenster._ansicht_gewaehlt("Original")  # ohne Aufbau: nichts, kein Absturz
+        fenster.oeffne(Path(__file__).resolve().parents[1] / "examples" / "winkel_test.yaml")
+        gezeichnet: list[str] = []
         monkeypatch.setattr(
-            modul,
-            "zeichne_vorschau",
-            lambda ansicht, quelle, *_: aufrufe.append(quelle) or {"bauteil": 7},
+            modul, "zeichne", lambda *a, **k: gezeichnet.append("entwurf") or {"bauteil": 1}
         )
-        fenster.aufbau = SimpleNamespace(system="s", geometrie="g")
         fenster._ansicht_gewaehlt("Original")
-        assert aufrufe == [fenster.aufbau]
-        assert fenster.gezeigt == {"bauteil": 7}
+        assert gezeichnet, "Ein unbekannter Name fällt auf den Entwurfsraum zurück."

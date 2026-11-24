@@ -82,11 +82,14 @@ def test_die_kennungen_bleiben_in_den_daten(fenster) -> None:
 
 def test_die_ansicht_wechselt_auch_im_englischen_fenster(fenster) -> None:
     """Der Ablauf hört auf die Kennung, nicht auf den englischen Text."""
+    from voxwerk.ui.qt.bausteine import uebersetzter_eintrag
+
     gerufen: list[str] = []
     fenster._ansicht_gewaehlt = gerufen.append
+    uebersetzter_eintrag(fenster._ansichtswahl, "Ergebnis", "Ergebnis")
     _englisch(fenster)
     fenster._ansichtswahl.setCurrentIndex(1)
-    assert gerufen[-1] == "Original"
+    assert gerufen[-1] == "Ergebnis"
 
 
 def test_profilnamen_des_nutzers_werden_nicht_angefasst(fenster) -> None:
