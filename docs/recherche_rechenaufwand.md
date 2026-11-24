@@ -1,0 +1,98 @@
+# Rechenaufwand: Was andere Programme anders machen (Recherche, 24.11.2026)
+
+**Anlass.** M8-Test am Wandwinkel (Voxelkante 1,5 mm, 80 % Gewichtsreduktion, 150 Iterationen):
+Der Lauf dauerte rund 30 Minuten, belastete den PC stark, und das Ergebnis war unbrauchbar (Netz aus
+drei losen Teilen, Last an keinem Lager). Der Nutzer will **nicht** Werte herunterdrehen, damit es
+läuft: Seine Wünsche (Reduktion, Mindestdicke, feine Voxelkante) sollen gelten, und das Programm
+soll damit umgehen. Frage: Wie machen es andere Programme?
+
+**Stand.** Vorschlag und Befund, **keine Änderung** am Konzept oder am Code. Die Quellen sind nur
+auf Zusammenfassungsebene gelesen (Suchtreffer, Kurzfassungen); Zahlen aus Veröffentlichungen sind
+nicht nachgerechnet. Annahmen sind mit [A] markiert.
+
+## 1. Gemessen an unserem Lauf (Wandwinkel, 24.11.2026)
+
+Zeiten aus den Dateizeiten des Laufordners und aus `verlauf.jsonl`:
+
+| Abschnitt | Dauer | Anteil |
+|---|---|---|
+| Optimierung, 150 Iterationen (je 3,6 s, erste 9,4 s) | 10,2 min | 34 % |
+| Export und Spannungsbild | 0,6 min | 2 % |
+| **Nachweis am Tetraedernetz** (fTetWild, quadratische Tetraeder, CG mit AMG) | **19,3 min** | **64 %** |
+
+Rund zwei Drittel der Zeit gehen also in den **unabhängigen Nachweis**, nicht in die Optimierung.
+Das Fenster hat dafür den Knopf „Vorschau“ (Optimierung ohne Nachweis). Frühere Messungen (arbeitsstand,
+S9): Der Nachweis braucht 34 bis 37 kB Speicher je Tetraeder und bei 193.000 Tetraedern 571 s mit 271
+CG-Iterationen; die Optimierung braucht etwa 8 bis 11 kB je Voxelelement (angesammelte Matrizen).
+
+Die Elementzahl des Wandwinkels: 438.976 Elemente im Quader, davon 179.038 aktiv (41 %). Der Speicher
+folgt den **Quaderelementen**, nicht den aktiven [A].
+
+## 2. Was die Recherche zeigt
+
+- **Altair Inspire/OptiStruct (kommerziell):** Die Mindestdicke ist standardmäßig das **Dreifache der
+  Elementgröße**, genau wie bei uns (`VOXELTEILER` = 3). Kleinere Mindestdicke heißt längere Laufzeit
+  und mehr Speicher; bei zu wenig Speicher kommt die Meldung „Mindestdicke erhöhen“. Auch dort
+  lagert OptiStruct bei zu wenig Arbeitsspeicher auf die Festplatte aus. Das ist dieselbe Grenze wie
+  unsere. ([Inspire: Dickenvorgaben](https://help.altair.com/inspire/en_us/topics/inspire/structure/optimization_thickness_constraints.htm),
+  [Speicherfehler im Forum](https://community.altair.com/discussion/22800/error-insufficient-memory-to-run-optimization-increase-the-minimum-thickness-in-the-run-optimization-window),
+  [OptiStruct: Fertigung](https://help.altair.com/hwsolvers/os/topics/solvers/os/mfg_topology_opt_intro_c.htm))
+- **Fusion Generative Design:** Die Rechnung läuft in der **Cloud** (AWS), nicht auf dem eigenen PC.
+  ([Autodesk](https://www.autodesk.com/products/fusion-360/blog/topology-optimization-and-autodesk-fusion/),
+  [AWS-Fallstudie](https://aws.amazon.com/solutions/case-studies/autodesk-fusion-delivers-generative-design-case-study))
+  Dass es „bei denen schnell geht“, liegt also zum Teil an fremder Hardware.
+- **Forschungscodes mit sehr hoher Auflösung:** Matrixfreie, geometrische Mehrgitterlöser, oft auf
+  der Grafikkarte. Wu, Dick und Westermann rechnen 621 x 488 x 1000 Voxel
+  ([TUM, 2015/2016](https://www.cs.cit.tum.de/cg/research/publications/2015/high-resolution-topology-optimization)).
+  **TOP3D_XL** (Wang, Aage, Wu, Sigmund, Westermann, 2025) schafft bis zu **128 Millionen
+  Hexaederelemente auf einem PC mit 64 GB**, also höchstens rund 0,5 kB je Element
+  ([TUM](https://www.cs.cit.tum.de/cg/research/publications/2025/efficient-large-scale-3d-topology-optimization-with-matrix-free-matlab-code/),
+  [DTU](https://www.topopt.mek.dtu.dk/apps-and-software/scalable-3d-matrix-free-matlab-code)).
+  **Unser Wert liegt bei 8 bis 11 kB je Element, rund das Zwanzigfache.** Die Autoren nennen für
+  die Rechenzeit nur „vergleichbar mit vorhandenen MATLAB-Umsetzungen“; eine Zeit je Iteration habe
+  ich nicht gefunden.
+- **Aage et al., Nature 2017:** Giga-Voxel-Auflösung auf einem Supercomputer (PETSc). Zeigt, was
+  geht, hilft einem PC nicht ([Nature](https://www.nature.com/articles/nature23911)).
+- **PDE-Filter** (Lazarov und Sigmund, 2011): Der Filter wird als Helmholtz-Gleichung gelöst; seine
+  Kosten und Matrixgröße hängen **nicht vom Filterradius** ab. Bei uns ist der Radius groß (7,7 mm =
+  5 Voxel). Ob der Dichtefilter bei uns einen merklichen Teil von Zeit und Speicher kostet, ist
+  **nicht gemessen** [A]. Einschränkung aus neuerer Arbeit: Für kleine Merkmale ist der PDE-Filter für
+  Längenskalen-Grenzen weniger robust ([Arrieta u. a., 2025](https://arxiv.org/pdf/2507.16108)).
+- **Mehrfachauflösung (MTOP, Nguyen und Paulino 2010):** Drei Gitter, ein gröberes für die
+  Berechnung, ein feineres für Dichte und Entwurf; die Entwurfsauflösung steigt, **ohne das
+  Rechengitter zu verfeinern** ([Zusammenfassung](https://collaborate.princeton.edu/en/publications/a-computational-paradigm-for-multiresolution-topology-optimizatio/),
+  [adaptiv, Langelaar](https://arxiv.org/pdf/1811.09821)). Das ist der Weg, eine feine Mindestdicke zu
+  erreichen, ohne die Elementzahl zu verfünffachen. Genauigkeit am dünnen Steg: [A], nicht geprüft.
+- **Lösungswiederverwendung** (Amir, Bendsøe, Sigmund 2009; Krylov-Recycling, Wang, de Sturler,
+  Paulino 2007): Die Lösung der letzten Iteration beschleunigt die nächste
+  ([Übersicht](https://core.ac.uk/download/13746289.pdf)). Bei uns lösen die CG-Läufe der Optimierung
+  schon mit 4 Schritten (`cg_zustand`); dort ist wenig zu holen.
+- **Zusammenhang Last–Lager:** Schwimmende Inseln und abgerissene Lastpfade sind ein bekanntes Problem
+  ([Übersicht zur Konnektivität, Coola, Aage, Sigmund 2025](https://arxiv.org/html/2501.09402v1));
+  frühes Entfernen schwacher Elemente trennt Lastpfade; empfohlen wird, das Entfernen zu verzögern,
+  bis die Topologie steht. Bei unserem Lauf schaltete die robuste Formulierung (b1n) nie ein, weil im
+  erodierten Entwurf die Last an keinem Lager hing.
+
+## 3. Folgerung
+
+Zwei getrennte Probleme, die der Nutzer zusammen erlebt:
+
+1. **Aufwand.** (a) Zwei Drittel der Zeit sind der Nachweis. (b) Die Optimierung braucht etwa das
+   Zwanzigfache an Speicher je Element wie die matrixfreien Verfahren; dadurch ist auf einem 24-GB-PC
+   (15 GB frei) bei etwa 1,1 mm Voxelkante Schluss, und die feine Mindestdicke ist nicht erreichbar.
+2. **Ergebnisqualität.** Die Verbindung Last–Lager reißt bei 80 % Reduktion mit großem Filterradius;
+   das ist eine Frage der Formulierung, nicht der Rechenleistung.
+
+## 4. Mögliche Arbeitspakete (geschätzt, nicht beschlossen)
+
+| Paket | Wirkung | Aufwand / Risiko |
+|---|---|---|
+| A. Nachweis beschleunigen oder auf Wunsch später rechnen (Knopf „Vorschau“ zur Vorgabe machen, Nachweis nach Bedarf nachstarten) | bis zu zwei Drittel der Zeit | klein; nur Bedienung, keine Änderung der Verfahren |
+| B. Rechenlast des PCs begrenzen (niedrigere Priorität, weniger Kerne wählbar) | PC bleibt bedienbar, Lauf etwas langsamer | klein |
+| C. Speicher je Element senken (matrixfreier Elementlöser mit geometrischem Mehrgitter, NumPy ohne neue Pakete) | etwa 5- bis 20-mal feiner bei gleichem Speicher [A] | groß, Löserkern wird neu; verlangt eine **Konzeptänderung** (Abschnitt Löser) |
+| D. Mehrfachauflösung (grobes Rechengitter, feines Dichtegitter) | feine Mindestdicke bei weniger Elementen | groß, Genauigkeit an dünnen Stegen zu prüfen; Konzeptänderung |
+| E. PDE-Filter statt Dichtefilter | Filterkosten unabhängig vom Radius | mittel; vorher messen, ob der Filter überhaupt ins Gewicht fällt |
+| F. Verbindungsprüfung Last–Lager schon in der Optimierung (Entfernen schwacher Elemente verzögern, Zusammenhang erzwingen) | weniger abgerissene Ergebnisse | mittel; Formulierung, Konzeptänderung |
+
+**Entscheidung beim Nutzer.** Reihenfolge und Umfang. Gemessen ist bisher nur Abschnitt 1; die
+Wirkung von C bis F ist aus der Literatur geschätzt, nicht an unserem Code erprobt.
