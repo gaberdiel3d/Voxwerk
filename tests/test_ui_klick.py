@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hilfen_ebenenfund import ebenenfund_bei  # noqa: E402
 
 from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
 from voxwerk.ui.flaechen import Ebenenfund, Zylinderfund
@@ -136,7 +137,13 @@ class TestDieAngabeIstLesbarUndSchreibbar:
 
     def test_die_auswahl_laesst_sich_zu_einem_objekt_machen(self):
         s = system()
-        angabe = auswahl_aus_klick(s, (1.0, 2.0, 3.0), (0.0, 0.0, 1.0), art="lager")
+        angabe = auswahl_aus_klick(
+            s,
+            (1.0, 2.0, 3.0),
+            (0.0, 0.0, 1.0),
+            art="lager",
+            fund=ebenenfund_bei((1.0, 2.0, 3.0), (0.0, 0.0, 1.0)),
+        )
         auswahl = angabe.erzeuge("probe", np.eye(3), np.zeros(3))
         assert auswahl.name == "probe"
 
@@ -146,7 +153,13 @@ class TestDieAngabeIstLesbarUndSchreibbar:
         import yaml
 
         s = system()
-        angabe = auswahl_aus_klick(s, (1.0, 2.0, 3.0), (0.0, 1.0, 0.0), art="kraft")
+        angabe = auswahl_aus_klick(
+            s,
+            (1.0, 2.0, 3.0),
+            (0.0, 1.0, 0.0),
+            art="kraft",
+            fund=ebenenfund_bei((1.0, 2.0, 3.0), (0.0, 1.0, 0.0)),
+        )
         from voxwerk.config.schreiben import _auswahl
 
         text = yaml.safe_dump({"auswahl": _auswahl(angabe)}, sort_keys=False)

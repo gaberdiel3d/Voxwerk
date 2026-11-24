@@ -225,7 +225,23 @@ class AuswahlAngabe:
                 halbe_kanten_mm=0.5 * np.asarray(w["kanten_mm"], dtype=np.float64),
             ).gedreht(r, v)
         if self.art == "ebene":
-            return Ebene(name=name, punkt_mm=punkt(w["punkt_mm"]), normale=richtung(w["normale"]))
+            grenze = w.get("begrenzung")
+            begrenzung = (
+                None
+                if grenze is None
+                else Quader(
+                    name=f"{name} (Begrenzung)",
+                    mittelpunkt_mm=np.asarray(grenze["mittelpunkt_mm"], dtype=np.float64),
+                    achsen=np.asarray(grenze["achsen"], dtype=np.float64),
+                    halbe_kanten_mm=0.5 * np.asarray(grenze["kanten_mm"], dtype=np.float64),
+                ).gedreht(r, v)
+            )
+            return Ebene(
+                name=name,
+                punkt_mm=punkt(w["punkt_mm"]),
+                normale=richtung(w["normale"]),
+                begrenzung=begrenzung,
+            )
         if self.art == "markerdatei":
             import trimesh
 
@@ -314,6 +330,38 @@ def _matrix(daten: dict[str, Any], feld: str, wo: str) -> np.ndarray:
     return np.asarray(zeilen, dtype=np.float64)
 
 
+BEGRENZUNG_FELDER = ("mittelpunkt_mm", "achsen", "kanten_mm")
+"""Die Begrenzung einer Ebene hat die Felder eines Quaders (Mitte, drei Achsen, Kantenlängen); die
+dritte Achse steht auf der Ebene."""
+
+
+def _lies_begrenzung(daten: Any, wo: str) -> dict[str, Any]:
+    """Liest und prüft die Begrenzung einer Ebene."""
+    if not isinstance(daten, dict):
+        raise ValueError(
+            f"Die 'begrenzung' in {wo} muss eine Zuordnung von Feldern sein "
+            f"({', '.join(BEGRENZUNG_FELDER)}), angegeben ist {daten!r}."
+        )
+    fehlend = [f for f in BEGRENZUNG_FELDER if f not in daten]
+    if fehlend:
+        raise ValueError(
+            f"Die 'begrenzung' in {wo} ist unvollständig: Es fehlt {', '.join(fehlend)}. "
+            f"Gebraucht werden {', '.join(BEGRENZUNG_FELDER)}."
+        )
+    pruefe_felder(daten, BEGRENZUNG_FELDER, f"{wo}, 'begrenzung'")
+    geprueft = {
+        "mittelpunkt_mm": vektor(daten, "mittelpunkt_mm", f"{wo}, 'begrenzung'"),
+        "achsen": _matrix(daten, "achsen", f"{wo}, 'begrenzung'"),
+        "kanten_mm": vektor(daten, "kanten_mm", f"{wo}, 'begrenzung'"),
+    }
+    if np.any(geprueft["kanten_mm"] <= 0.0):
+        raise ValueError(
+            f"Die 'kanten_mm' der 'begrenzung' in {wo} müssen positiv sein, "
+            f"angegeben ist {geprueft['kanten_mm'].tolist()}."
+        )
+    return geprueft
+
+
 def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
     """Liest den Abschnitt 'auswahl' und prueft ihn."""
     if not isinstance(daten, dict) or len(daten) != 1:
@@ -331,6 +379,12 @@ def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
     if not isinstance(werte, dict):
         raise ValueError(f"Die Auswahl '{art}' in {wo} muss eine Zuordnung von Feldern sein.")
 
+    # Optional: eine Ebene kann auf ein Flächenstück begrenzt sein (aus einem Klick im Fenster).
+    begrenzung = None
+    if art == "ebene" and "begrenzung" in werte:
+        begrenzung = _lies_begrenzung(werte["begrenzung"], f"{wo}, Auswahl 'ebene'")
+        werte = {k: v for k, v in werte.items() if k != "begrenzung"}
+
     pflicht = _schreibweise(art, werte, wo)
     pruefe_felder(werte, pflicht, f"{wo}, Auswahl '{art}'")
 
@@ -346,6 +400,9 @@ def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
             geprueft[feld] = werte["datei"]
         else:
             geprueft[feld] = positive_zahl(werte, feld, f"{wo}, Auswahl '{art}'")
+
+    if begrenzung is not None:
+        geprueft["begrenzung"] = begrenzung
 
     # Fruehe Probe: Die Auswahlobjekte pruefen ihre Werte selbst. Besser jetzt
     # abbrechen als beim Aufbau, wenn die Geometrie schon geladen ist.

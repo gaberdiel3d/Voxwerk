@@ -1132,13 +1132,27 @@ class Hauptfenster(QtWidgets.QMainWindow):
         modus = QtWidgets.QApplication.keyboardModifiers()
         return bool(modus & QtCore.Qt.KeyboardModifier.ControlModifier)
 
-    def _stelle_aus_klick(self, ort, normale) -> Stelle:
-        """Was unter dem Klick liegt und die Auswahl dazu (Bohrung: Zylinder, sonst Ebene)."""
+    def _stelle_aus_klick(self, ort, normale, art: str = "lager") -> Stelle:
+        """Was unter dem Klick liegt und die Auswahl dazu.
+
+        Eine Bohrung wird zum Zylinder, eine ebene Fläche zur Ebene **begrenzt auf das angeklickte
+        Stück**. Eine gekrümmte Fläche fällt nicht mehr auf eine unbegrenzte Ebene zurück (die
+        sperrte im M8-Test jede Stelle des Bauteils auf ihr); sie wird mit einer Erklärung
+        abgelehnt. Nur der geschützte Bereich meldet seinen eigenen Satz (`_lege_an`).
+        """
         fund = self._flaechenfund(ort)
         if isinstance(fund, Zylinderfund):
             auswahl = flaeche_aus_fund(self._system, fund)
-        else:
+        elif art == "geschuetzt" and not isinstance(fund, Ebenenfund):
             auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
+        else:
+            auswahl = auswahl_aus_klick(
+                self._system,
+                ort,
+                normale,
+                art=art if art in ("lager", "kraft") else "ebene",
+                fund=fund if isinstance(fund, Ebenenfund) else None,
+            )
         return Stelle(
             ort=tuple(float(x) for x in ort),
             normale=tuple(float(x) for x in normale),
@@ -1187,7 +1201,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Strg+Klick: die Fläche oder Bohrung wird gesammelt und in der Farbe der Art gezeigt."""
         from voxwerk.ui.qt.szene import faerbe_flaechen
 
-        stelle = self._stelle_aus_klick(ort, normale)
+        stelle = self._stelle_aus_klick(ort, normale, art)
         self._sammlung.append(stelle)
         try:
             punkte, dreiecke = self._gedrehtes_netz()
@@ -3559,7 +3573,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Gesammelte Stellen (Strg+Klick) gehören dazu: Der Klick schließt die Sammlung ab, und die
         Definition gilt für alle zugleich (`_lege_an`).
         """
-        stelle = self._stelle_aus_klick(ort, normale)
+        stelle = self._stelle_aus_klick(ort, normale, art)
         stellen, self._sammlung = [*self._sammlung, stelle], []
         self._lege_an(art, stellen)
 
@@ -3577,8 +3591,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
           Wandung darum.
         * **Ebene Fläche** -- die Auswahl bleibt die Ebene, die Zone ist die Fläche, um den Offset
           herausgezogen: symmetrisch auf beiden Seiten (voreingestellt) oder in eine Richtung.
-        * **Sonst** bleibt es bei der Ebene durch den Treffer, und es gibt keine Zone -- geraten
-          wird nichts.
+        * **Sonst** (gekrümmte Fläche, Freiform) wird die Stelle **abgelehnt**, mit einer Erklärung.
+          Bis zum 24.11.2026 blieb es bei der unbegrenzten Ebene durch den Treffer; die sperrte
+          am Wandwinkel jede Stelle des Bauteils auf ihr (siehe `Ebene`).
 
         **Mehrere Stellen:** Lager und Kraft bekommen eine Auswahlliste (die Last verteilt sich
         nach Fläche, die eingegebene Gesamtkraft bleibt), jede Zone ist ein eigener Eintrag.

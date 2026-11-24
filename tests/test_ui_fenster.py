@@ -27,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from hilfen_ebenenfund import ebenenfund_bei
 
 from voxwerk.config.lesen import mitgelieferte_profile
 
@@ -179,7 +180,13 @@ class TestMarkierungenKommenInDieKonfiguration:
 
         k = self._geladen(fenster)
         system = _system()
-        angabe = auswahl_aus_klick(system, (1.0, 2.0, 3.0), (0.0, 0.0, 1.0), art="lager")
+        angabe = auswahl_aus_klick(
+            system,
+            (1.0, 2.0, 3.0),
+            (0.0, 0.0, 1.0),
+            art="lager",
+            fund=ebenenfund_bei((1.0, 2.0, 3.0), (0.0, 0.0, 1.0)),
+        )
         fenster._neue.append(("lager", "neues_lager", angabe, None))
 
         zurueck = fenster.aktuelle_konfiguration()
@@ -196,7 +203,18 @@ class TestMarkierungenKommenInDieKonfiguration:
 
         k = self._geladen(fenster)
         fenster._neue.append(
-            ("lager", "dazu", auswahl_aus_klick(_system(), (0, 0, 0), (0, 0, 1), "lager"), None)
+            (
+                "lager",
+                "dazu",
+                auswahl_aus_klick(
+                    _system(),
+                    (0, 0, 0),
+                    (0, 0, 1),
+                    "lager",
+                    fund=ebenenfund_bei((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+                ),
+                None,
+            )
         )
         zurueck = fenster.aktuelle_konfiguration()
         alte = [lg.name for lg in k.lager]
@@ -215,7 +233,13 @@ class TestMarkierungenKommenInDieKonfiguration:
         from voxwerk.ui.klick import auswahl_aus_klick
 
         self._geladen(fenster)
-        angabe = auswahl_aus_klick(_system(), (0.0, 0.0, 10.0), (0.0, 0.0, 1.0), art="kraft")
+        angabe = auswahl_aus_klick(
+            _system(),
+            (0.0, 0.0, 10.0),
+            (0.0, 0.0, 1.0),
+            art="kraft",
+            fund=ebenenfund_bei((0.0, 0.0, 10.0), (0.0, 0.0, 1.0)),
+        )
         fenster._neue.append(
             ("kraft", "druck_von_oben", angabe, (250.0, np.array([0.0, 0.0, -1.0])))
         )
@@ -250,7 +274,13 @@ class TestMarkierungenKommenInDieKonfiguration:
             (
                 "kraft",
                 "seitlich",
-                auswahl_aus_klick(_system(), (5.0, 0.0, 5.0), (0.0, -1.0, 0.0), "kraft"),
+                auswahl_aus_klick(
+                    _system(),
+                    (5.0, 0.0, 5.0),
+                    (0.0, -1.0, 0.0),
+                    "kraft",
+                    fund=ebenenfund_bei((5.0, 0.0, 5.0), (0.0, -1.0, 0.0)),
+                ),
                 (80.0, np.array([0.0, 1.0, 0.0])),
             )
         )

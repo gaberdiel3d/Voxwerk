@@ -47,7 +47,7 @@ from voxwerk.geometry_in.achsvertauschung import (
     kuerzeste_achse,
     vertausche,
 )
-from voxwerk.geometry_in.auswahl import Flaechenauswahl, Volumenauswahl
+from voxwerk.geometry_in.auswahl import Ebene, Flaechenauswahl, Volumenauswahl
 from voxwerk.geometry_in.druckkoordinaten import (
     Druckkoordinatensystem,
     pruefe_bettflaeche,
@@ -202,18 +202,77 @@ def _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen: list[str]):
     return tuple(ebenen)
 
 
-def _knoten_aller_auswahlen(angabe, system, gitter, zonen, was: str) -> np.ndarray:
+STUECK_MIN_KNOTEN = 10
+"""Ein Stück einer Ebenenauswahl mit weniger Knoten zählt nicht (Rand, Rundung, Rasterrest). [A]"""
+
+STUECK_MIN_ANTEIL = 0.02
+"""Und eines mit weniger als diesem Anteil aller Knoten der Auswahl auch nicht. [A]"""
+
+
+def _stuecke_der_auswahl(knoten: np.ndarray, gitter) -> list[int]:
+    """Die Knotenzahl je zusammenhängendem Stück einer Knotenmenge, größtes zuerst.
+
+    Zusammenhängend heißt: Nachbarn im Knotengitter einschließlich der Diagonalen, nach einem
+    Schritt Aufweitung. Eine schiefe Ebene trifft die Knoten als Treppenband; ohne die Aufweitung
+    zerfiele sie in Stufen, die keine getrennten Stücke sind. Stücke unter `STUECK_MIN_KNOTEN` und
+    unter `STUECK_MIN_ANTEIL` der Auswahl bleiben unbeachtet.
+    """
+    from scipy import ndimage  # noqa: PLC0415
+
+    nx, ny, nz = gitter.nelx + 1, gitter.nely + 1, gitter.nelz + 1
+    maske = np.zeros(nx * ny * nz, dtype=bool)
+    maske[np.asarray(knoten, dtype=np.int64)] = True
+    raum = maske.reshape(nz, ny, nx)
+    marken, anzahl = ndimage.label(
+        ndimage.binary_dilation(raum, structure=np.ones((3, 3, 3), dtype=bool)),
+        structure=np.ones((3, 3, 3), dtype=bool),
+    )
+    if anzahl < 2:
+        return [int(np.count_nonzero(raum))] if anzahl else []
+    je_stueck = np.bincount(marken[raum], minlength=anzahl + 1)[1:]
+    grenze = max(STUECK_MIN_KNOTEN, int(np.ceil(STUECK_MIN_ANTEIL * knoten.size)))
+    return sorted((int(n) for n in je_stueck if n >= grenze), reverse=True)
+
+
+def _knoten_einer_auswahl(
+    auswahl, name: str, gitter, zonen, was: str, warnungen: list[str] | None
+) -> np.ndarray:
+    """Die Knoten einer Flächenauswahl; zerfällt eine unbegrenzte Ebene, gibt es eine Warnung.
+
+    Eine Ebene ohne Begrenzung sperrt oder belastet jede Stelle des Bauteils auf ihr. Am Wandwinkel
+    (M8-Test, 24.11.2026) waren es zwei Ebenen mit 5.304 Knoten über das ganze Bauteil, die Kraft
+    hing deshalb an unbeabsichtigten Lagern. Eine Warnung statt eines Abbruchs: Zwei
+    Auflageflächen in einer Ebene können gewollt sein, und Dateien von Hand haben unbegrenzte
+    Ebenen immer.
+    """
+    knoten = auswahl.knoten(gitter, zonen.materiell)
+    if warnungen is not None and isinstance(auswahl, Ebene) and auswahl.begrenzung is None:
+        stuecke = _stuecke_der_auswahl(knoten, gitter)
+        if len(stuecke) >= 2:
+            zahlen = ", ".join(f"{n}" for n in stuecke[:4]) + (" ..." if len(stuecke) > 4 else "")
+            warnungen.append(
+                f"{was} '{name}': Die Ebene trifft {len(stuecke)} getrennte Flächenstücke "
+                f"(Knoten je Stück: {zahlen}). Eine Ebene ohne Begrenzung gilt für jede Stelle des "
+                "Bauteils, die auf ihr liegt; gemeint war vermutlich nur ein Stück. Klicke die "
+                "Fläche im Fenster neu an: Die Auswahl wird dann auf das angeklickte Stück "
+                "begrenzt. Sind alle Stücke gewollt, ist die Warnung ohne Folgen."
+            )
+    return knoten
+
+
+def _knoten_aller_auswahlen(
+    angabe, system, gitter, zonen, was: str, warnungen: list[str] | None = None
+) -> np.ndarray:
     """Die Knoten der Vereinigung aller Auswahlen eines Eintrags, aufsteigend, jeder einmal.
 
     Raises:
         ValueError: wenn eine Auswahl keinen Knoten trifft, mit deren Nummer (`Auswahl 2`).
     """
-    listen = [
-        _flaechenauswahl(a, auswahlname(angabe.name, i), system, was).knoten(
-            gitter, zonen.materiell
-        )
-        for i, a in enumerate(auswahlen_von(angabe))
-    ]
+    listen = []
+    for i, a in enumerate(auswahlen_von(angabe)):
+        name = auswahlname(angabe.name, i)
+        auswahl = _flaechenauswahl(a, name, system, was)
+        listen.append(_knoten_einer_auswahl(auswahl, name, gitter, zonen, was, warnungen))
     return np.unique(np.concatenate(listen)).astype(np.int64)
 
 
@@ -228,7 +287,7 @@ def _federn_aus(
     summe: dict[int, float] = {}
     for angabe in konfiguration.federn:
         # Die Gesamtsteifigkeit verteilt sich auf die Vereinigung aller Auswahlen.
-        knoten = _knoten_aller_auswahlen(angabe, system, gitter, zonen, "Die Feder")
+        knoten = _knoten_aller_auswahlen(angabe, system, gitter, zonen, "Die Feder", warnungen)
         for name, k in zip("xyz", angabe.steifigkeit_N_mm, strict=True):
             if k <= 0.0:
                 continue
@@ -649,7 +708,7 @@ def baue_aufgabe(
         achsen = druckachsen(system, angabe.richtungen)
         gestuetzt.update(achsen)
         # Mehrere Auswahlen: das Lager sperrt deren Vereinigung (ein Knoten zaehlt einmal).
-        knoten = _knoten_aller_auswahlen(angabe, system, gitter, zonen, "Das Lager")
+        knoten = _knoten_aller_auswahlen(angabe, system, gitter, zonen, "Das Lager", warnungen)
         gesperrt.append(
             np.concatenate([3 * np.asarray(knoten, dtype=np.int64) + a for a in achsen])
         )
@@ -695,7 +754,14 @@ def baue_aufgabe(
             _flaechenauswahl(a, auswahlname(angabe.name, i), system, "Die Kraft")
             for i, a in enumerate(auswahlen_von(angabe))
         ]
-        knoten = np.unique(np.concatenate([a.knoten(gitter, zonen.materiell) for a in auswahlen]))
+        knoten = np.unique(
+            np.concatenate(
+                [
+                    _knoten_einer_auswahl(a, a.name, gitter, zonen, "Die Kraft", warnungen)
+                    for a in auswahlen
+                ]
+            )
+        )
         koordinaten = gitter.knotenkoordinaten()[knoten]
 
         achse = getattr(auswahlen[0], "achse", None) if len(auswahlen) == 1 else None

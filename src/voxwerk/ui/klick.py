@@ -65,11 +65,47 @@ def _ins_cad(system: Druckkoordinatensystem, punkt, normale) -> tuple[np.ndarray
     return im_cad, richtung_cad / float(np.linalg.norm(richtung_cad))
 
 
+BEGRENZUNG_RAND_MM = 2.0
+"""So weit über den Rand des angeklickten Flächenstücks hinaus zählen Knoten noch dazu.
+
+Die Knoten liegen auf dem Voxelgitter, nicht auf der Kante der Fläche; die Voxelkante beträgt
+höchstens 2 mm (`VOXEL_MAX_MM`). Ein kleinerer Rand ließe Knoten am Rand der Fläche aus."""
+
+BEGRENZUNG_DICKE_MM = 3.0
+"""Halbe Dicke der Begrenzung senkrecht zur Ebene: größer als die Knotenwahl (eine Voxelkante)."""
+
+
+def begrenzung_aus_fund(system: Druckkoordinatensystem, fund: Ebenenfund) -> dict:
+    """Der Quader um das angeklickte ebene Flächenstück, im CAD-System, für die Datei.
+
+    Mitte und Achsen des Fundes stehen im Druckkoordinatensystem; wie alle Angaben der Datei werden
+    sie ins CAD-System zurückgerechnet. Die dritte Achse ist die Normale der Ebene.
+    """
+    mitte = np.asarray(system.punkt_zurueck(np.asarray(fund.mittelpunkt_mm, dtype=np.float64)))
+    achsen = np.array(
+        [
+            np.asarray(system.richtung_zurueck(np.asarray(a, dtype=np.float64)), dtype=np.float64)
+            for a in (fund.achse1, fund.achse2, fund.normale)
+        ]
+    )
+    achsen = achsen / np.linalg.norm(achsen, axis=1, keepdims=True)
+    halbe = np.asarray(fund.halbe_kanten_mm, dtype=np.float64).ravel()
+    return {
+        "mittelpunkt_mm": mitte,
+        "achsen": achsen,
+        "kanten_mm": 2.0
+        * np.array(
+            [halbe[0] + BEGRENZUNG_RAND_MM, halbe[1] + BEGRENZUNG_RAND_MM, BEGRENZUNG_DICKE_MM]
+        ),
+    }
+
+
 def auswahl_aus_klick(
     system: Druckkoordinatensystem,
     punkt,
     normale,
     art: Literal["lager", "kraft", "ebene"] = "ebene",
+    fund: Ebenenfund | None = None,
 ) -> AuswahlAngabe:
     """Macht aus einem Klick eine Auswahl fuer die Konfigurationsdatei.
 
@@ -78,9 +114,15 @@ def auswahl_aus_klick(
         punkt: Der getroffene Punkt, **im Druckkoordinatensystem**.
         normale: Die Flaechennormale dort, ebenfalls im Druck-System.
         art: "lager", "kraft" oder "ebene" -- alle drei ergeben eine Ebene.
+        fund: Das angeklickte ebene Flächenstück. **Für ein Lager und eine Kraft ist es Pflicht**:
+            Die Ebene gilt dann nur dort. Ohne es gäbe es eine unbegrenzte Ebene, die jede
+            Stelle des Bauteils auf ihr sperrt oder belastet (Befund am Wandwinkel, 24.11.2026);
+            das lehnt die Funktion ab. Für `art="ebene"` (Symmetrie, Bettfläche) bleibt die Ebene
+            unbegrenzt gemeint.
 
     Raises:
-        ValueError: bei unbekannter Art oder einer Normalen von Laenge null.
+        ValueError: bei unbekannter Art, einer Normalen von Laenge null oder einem Lager/einer
+            Kraft ohne ebenes Flächenstück (gekrümmte Fläche).
     """
     if art not in _ALS_EBENE:
         raise ValueError(
@@ -89,11 +131,18 @@ def auswahl_aus_klick(
             "Kantenlängen -- beides wäre geraten. Möglich sind: "
             f"{', '.join(_ALS_EBENE)}."
         )
+    if art in ("lager", "kraft") and fund is None:
+        raise ValueError(
+            "Unter dem Klick liegt keine ebene Fläche und keine Bohrung, sondern eine gekrümmte "
+            "Fläche (Kegel, Verrundung, Freiform). Eine Ebene durch den Trefferpunkt würde jede "
+            "Stelle des Bauteils auf dieser Ebene mitsperren oder mitbelasten. Klicke eine ebene "
+            "Fläche an oder die Wandung der Bohrung."
+        )
     ort, richtung = _ins_cad(system, punkt, normale)
-    return AuswahlAngabe(
-        art="ebene",
-        werte={"punkt_mm": ort, "normale": richtung},
-    )
+    werte = {"punkt_mm": ort, "normale": richtung}
+    if art in ("lager", "kraft"):
+        werte["begrenzung"] = begrenzung_aus_fund(system, fund)  # type: ignore[arg-type]
+    return AuswahlAngabe(art="ebene", werte=werte)
 
 
 def flaeche_aus_fund(system: Druckkoordinatensystem, fund: Zylinderfund) -> AuswahlAngabe:

@@ -194,23 +194,40 @@ class Zylinder(Flaechenauswahl):
 
 @dataclass(frozen=True)
 class Ebene(Flaechenauswahl):
-    """Eine unbegrenzte Ebene durch einen Punkt mit einer Normalen."""
+    """Eine Ebene durch einen Punkt mit einer Normalen, **unbegrenzt oder auf ein Stück begrenzt**.
+
+    Ohne `begrenzung` ist die Ebene unendlich: Sie trifft **jede** Stelle des Bauteils, die auf ihr
+    liegt. Das ist gemeint, wenn ein Mensch eine Ebene in die Datei schreibt (etwa die Bodenfläche
+    eines Blocks); aus einem Klick im Fenster entsteht dagegen eine Ebene **mit** Begrenzung, damit
+    nur das angeklickte Flächenstück zählt. Im M8-Test sperrten zwei unbegrenzte Ebenen 5.304 Knoten
+    über das ganze Wandwinkel-Bauteil, auch dort, wo gar nichts angeklickt war (24.11.2026).
+
+    `begrenzung` ist ein Quader um das Stück; dessen dritte Achse steht auf der Ebene und seine
+    Dicke muss nur die Knotenwahl (eine Voxelkante) überdecken.
+    """
 
     name: str
     punkt_mm: np.ndarray
     normale: np.ndarray
+    begrenzung: Quader | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "punkt_mm", _punkt(self.punkt_mm, "punkt_mm"))
         object.__setattr__(self, "normale", _normierte_achse(self.normale, "normale"))
 
     def _beschreibung(self) -> str:
-        return f"Ebene durch {self.punkt_mm} mit Normale {self.normale}"
+        zusatz = (
+            "" if self.begrenzung is None else f", begrenzt auf {self.begrenzung._beschreibung()}"
+        )
+        return f"Ebene durch {self.punkt_mm} mit Normale {self.normale}{zusatz}"
 
     def abstand(self, punkte: np.ndarray) -> np.ndarray:
-        """Senkrechter Abstand zur Ebene."""
-        relativ = np.atleast_2d(np.asarray(punkte, dtype=np.float64)) - self.punkt_mm
-        return np.abs(relativ @ self.normale)
+        """Senkrechter Abstand zur Ebene; außerhalb der Begrenzung unendlich."""
+        p = np.atleast_2d(np.asarray(punkte, dtype=np.float64))
+        abstand = np.abs((p - self.punkt_mm) @ self.normale)
+        if self.begrenzung is not None:
+            abstand = np.where(self.begrenzung.enthaelt(p), abstand, np.inf)
+        return abstand
 
 
 # --------------------------------------------------------------------------- #
