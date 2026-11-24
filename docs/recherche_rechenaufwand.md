@@ -132,3 +132,35 @@ Feintuning; das ist nicht beschlossen.
 (die Klasse wechselt und wird zurückgesetzt, auch nach einer Ausnahme); die Wirkung auf die
 Bedienbarkeit am Wandwinkel ist **nicht gemessen**. Dabei hat der Test einen echten Fehler gezeigt:
 ohne Typangaben für `ctypes` blieb die Priorität auf 64-Bit-Windows still unverändert.
+
+## 6. Prüfung eines vorgelegten Beschleunigungsplans (24.11.2026)
+
+Der Nutzer legte einen Plan aus anderer Quelle vor (Nachweis zuerst, Matrixaufbau, PARDISO,
+`elementenergie`, später GPU). Gegen Code und Messungen geprüft, ohne etwas zu ändern:
+
+- **Zahlen des Plans** (19,3 min Nachweis, 10,2 min Optimierung) stammen aus Abschnitt 1 dieser Notiz
+  vor der Korrektur: Von den 19,3 min waren **13,3 min die Spannung am Original** (zweite Rechnung,
+  inzwischen voreingestellt aus). Der eigentliche Nachweis dauerte 5,3 min: Vernetzen 211 s
+  (67 %), Aufbau, AMG und CG zusammen 100 s (32 %).
+- **Matrixaufbau (`tetraeder_fe.steifigkeitsmatrix`):** Es stimmt, dass je Block eine Matrix in
+  Systemgröße zur Gesamtmatrix addiert wird. **Gemessen** (Wegwerfskript im Scratchpad, 162.907
+  quadratische Tetraeder): heute 11,1 s, Sammeln und einmal Summieren 11,0 s, **Faktor 1,0**, Matrizen
+  gleich bis 4e-16. Der Aufbau macht rund 3,5 % des Nachweises aus. **Kein Hebel.**
+- **PARDISO:** Der Code unterstützt es (`LOESER`), `pypardiso` ist in der Umgebung **nicht
+  installiert**. Bei 731.000 Freiheitsgraden (quadratische Tetraeder) rechne ich mit einem
+  Speicherbedarf der Zerlegung, der über 15 GB frei liegt [A, nicht gemessen]; bei kleinen Netzen
+  (unter 12.000 Freiheitsgraden) wird es schon genutzt.
+- **`elementenergie` blockweise:** Der Hinweis auf das große (nel, 24)-Feld stimmt (`operator.py`).
+  Im Profil der Iteration (Abschnitt 5) steht die Funktion nicht unter den größten Zeitposten;
+  Gewinn für die Iterationszeit **unbelegt**, für die Speicherspitze plausibel.
+- **Netzcache:** Hilft nur bei gleicher Form. Nach einer Laständerung ändert sich die optimierte Form,
+  also fällt das Vernetzen wieder an [A].
+- **Gut und zu übernehmen:** (1) Löservergleiche auf **demselben gespeicherten Netz**, damit kein
+  zufällig leichtes Netz einen Gewinn vortäuscht; (2) Abnahme auf drei Ebenen (gleiche Gleichung,
+  gleichwertiger Entwurf, Zeit mit gemessener Streuung der Referenz); (3) einen **erfolgreichen
+  Lauf als Referenz** neben dem Wandwinkel, der in drei lose Teile zerfiel; (4) der GPU-Kern erst,
+  wenn eine ganze Iteration auf der Karte läuft und die Zeit bis zum Bericht zählt.
+- **Bestehende Liste:** Die vollständige Beschleunigungsplanung steht in
+  `docs/beschleunigung_und_speicher.md` (Punkte T und S, darunter S13: Nachweis, Tempo und Speicher,
+  „im Plan nach v2 vorgemerkt“; Kopfhalter 30 min im Nachweis). Diese Notiz ist eine Ergänzung,
+  keine Konkurrenz; neue Punkte gehören dort hinein.
