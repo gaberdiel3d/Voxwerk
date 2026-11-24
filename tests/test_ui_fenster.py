@@ -2142,6 +2142,29 @@ class TestNeuAusDreiDModell:
         ueber = fenster.ansicht._voxwerk_ueber
         assert ueber.GetActors().GetNumberOfItems() == 1  # nur die verdeckten Kanten des Bauteils
 
+    def test_cad_flaechen_ergeben_zusaetzliche_kanten_am_step_teil(self, tmp_path):
+        """Am Wippe-Teil fehlten 10 von 45 CAD-Kanten (tangentiale Übergänge ohne Knick)."""
+        from pathlib import Path
+
+        from voxwerk.ui.kantenbild import Kantenbild
+        from voxwerk.ui.qt.fenster import Hauptfenster
+        from voxwerk.ui.qt.szene import KNICKWINKEL_GRAD
+
+        projekt = Path(__file__).resolve().parents[1] / "examples" / "wippe.sopt"
+        if not projekt.is_file():
+            pytest.skip("examples/wippe.sopt fehlt")
+        f = Hauptfenster(projekt)
+        try:
+            g = f.aufbau.geometrie
+            gedreht = f.aufbau.system.netz_hin(g.netz)
+            ohne = Kantenbild(
+                np.asarray(gedreht.vertices), np.asarray(gedreht.faces), KNICKWINKEL_GRAD
+            )
+            gezeichnet = f.ansicht._voxwerk_kanten["bauteilkanten"].anzahl
+            assert gezeichnet > ohne.anzahl, "Die CAD-Flächen müssen Kanten dazugeben."
+        finally:
+            f.close()
+
     def test_intensitaet_null_blendet_verdeckte_kanten_aus(self, fenster, tmp_path, monkeypatch):
         from voxwerk.ui import darstellung as da
         from voxwerk.ui.qt.szene import setze_darstellung

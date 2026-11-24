@@ -76,11 +76,29 @@ class Kantenbild:
     Merkmalskante heißt: Randkante (nur eine Fläche) oder Knick (der Winkel zwischen den beiden
     anliegenden Flächen ist größer als `knickwinkel_grad`). Kanten, an denen mehr als zwei
     Flächen liegen, werden nicht gezeigt -- wie bisher bei `extract_feature_edges`.
+
+    **Mit `flaechennummer`** (je Dreieck die Nummer der CAD-Fläche, bei STEP-Teilen bekannt) ist
+    auch eine Kante zwischen zwei verschiedenen CAD-Flächen eine Kante, ohne Knick: So zeichnen
+    CAD-Programme auch die tangentialen Übergänge (Nutzer, 24.11.2026).
     """
 
-    def __init__(self, punkte: np.ndarray, dreiecke: np.ndarray, knickwinkel_grad: float) -> None:
+    def __init__(
+        self,
+        punkte: np.ndarray,
+        dreiecke: np.ndarray,
+        knickwinkel_grad: float,
+        flaechennummer: np.ndarray | None = None,
+    ) -> None:
         p = np.asarray(punkte, dtype=np.float64).reshape(-1, 3)
         d = np.asarray(dreiecke, dtype=np.int64).reshape(-1, 3)
+        nummer = None
+        if flaechennummer is not None:
+            nummer = np.asarray(flaechennummer).reshape(-1)
+            if len(nummer) != len(d):
+                raise ValueError(
+                    f"Die Flächennummern passen nicht zum Netz: {len(nummer)} Nummern "
+                    f"für {len(d)} Dreiecke."
+                )
         if d.size == 0:
             self._leer()
             return
@@ -113,6 +131,9 @@ class Kantenbild:
         kosinus = np.einsum("ij,ij->i", n1, n2)
         grenze = np.cos(np.radians(knickwinkel_grad))
         merkmal = (anzahl == 1) | ((anzahl == 2) & (kosinus < grenze))
+        if nummer is not None:
+            fremd = (anzahl == 2) & (nummer[dreieck[erste]] != nummer[dreieck[zweite]])
+            merkmal = merkmal | fremd
 
         self.ende_a = p[klein[erste][merkmal]]
         self.ende_b = p[gross[erste][merkmal]]

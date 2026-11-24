@@ -253,12 +253,13 @@ class _Kanten:
         name: str,
         darstellung: Darstellung,
         breite: int = KANTENBREITE,
+        flaechennummer: np.ndarray | None = None,
     ) -> None:
         import pyvista as pv
 
         self._pv = pv
         self.ansicht = ansicht
-        self.kantenbild = Kantenbild(punkte, dreiecke, KNICKWINKEL_GRAD)
+        self.kantenbild = Kantenbild(punkte, dreiecke, KNICKWINKEL_GRAD, flaechennummer)
         self.anzahl = self.kantenbild.anzahl
         self.breite = breite
         self.darstellung = darstellung
@@ -377,6 +378,7 @@ def _zeichne_kanten(
     name: str,
     darstellung: Darstellung,
     breite: int = KANTENBREITE,
+    flaechennummer: np.ndarray | None = None,
 ) -> int:
     """Zeichnet die Kanten eines Dreiecksnetzes und meldet sie zum Nachführen an."""
     for alt in (name, f"{name}_verdeckt"):
@@ -387,7 +389,7 @@ def _zeichne_kanten(
             ansicht.remove_actor(alt, render=False)
     register = _kantenregister(ansicht)
     register.pop(name, None)
-    kanten = _Kanten(ansicht, punkte, dreiecke, farbe, name, darstellung, breite)
+    kanten = _Kanten(ansicht, punkte, dreiecke, farbe, name, darstellung, breite, flaechennummer)
     if kanten.anzahl:
         register[name] = kanten
         _beobachte_kamera(ansicht)
@@ -406,6 +408,14 @@ def setze_darstellung(ansicht, darstellung: Darstellung, mit_inhalt: bool) -> No
         bauteil.prop.opacity = darstellung.deckkraft if mit_inhalt else MASSIV
     for kanten in _kantenregister(ansicht).values():
         kanten.setze_kanten(darstellung)
+
+
+def _cad_flaechennummer(geometrie, anzahl_dreiecke: int) -> np.ndarray | None:
+    """Die CAD-Flächennummer je Dreieck (STEP), falls sie zum Netz passt, sonst `None`."""
+    nummer = getattr(geometrie, "flaechennummer", None)
+    if nummer is None or len(nummer) != anzahl_dreiecke:
+        return None
+    return np.asarray(nummer)
 
 
 def _zeichne_bauteil(
@@ -458,6 +468,7 @@ def _zeichne_bauteil(
             FARBE_KANTE,
             "bauteilkanten",
             darstellung,
+            flaechennummer=_cad_flaechennummer(geometrie, len(gedreht.faces)),
         )
     except (RuntimeError, ValueError):
         # Kanten sind eine Lesehilfe. Scheitern sie an einem kaputten

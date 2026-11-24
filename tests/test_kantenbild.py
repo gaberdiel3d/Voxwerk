@@ -116,3 +116,44 @@ class TestStriche:
             striche_je_kante(a, b, strich_mm=0.0, luecke_mm=1.0)
         with pytest.raises(ValueError, match="Lücke"):
             striche_je_kante(a, b, strich_mm=1.0, luecke_mm=-1.0)
+
+
+class TestCadFlaechen:
+    """Eine Kante zwischen zwei CAD-Flächen ist eine Kante, auch ohne Knick (Nutzer, 24.11.2026).
+
+    CAD-Programme zeichnen auch die tangentialen Kanten, wo etwa ein Zylinder glatt in eine Fläche
+    übergeht; im Dreiecksnetz hat die Stelle keinen Knick. Gemessen am Wippe-Teil: 10 von 45
+    CAD-Kanten waren so nicht zu sehen.
+    """
+
+    PUNKTE = np.array(
+        [[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0], [1, 1, 0], [2, 1, 0]], dtype=np.float64
+    )
+    # Zwei Quadrate nebeneinander in einer Ebene (kein Knick), vier Dreiecke.
+    DREIECKE = np.array([[0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4]], dtype=np.int64)
+
+    def _kanten(self, nummern):
+        return Kantenbild(self.PUNKTE, self.DREIECKE, 25.0, flaechennummer=nummern)
+
+    def test_ohne_nummern_gibt_es_nur_die_randkanten(self):
+        k = Kantenbild(self.PUNKTE, self.DREIECKE, 25.0)
+        assert k.anzahl == 6  # der Rand des 2 x 1 Rechtecks (je Quadrat drei Kanten ohne Mitte)
+
+    def test_eine_flaeche_ergibt_keine_zusaetzliche_kante(self):
+        assert self._kanten(np.array([0, 0, 0, 0])).anzahl == 6
+
+    def test_zwei_flaechen_ergeben_die_trennkante(self):
+        k = self._kanten(np.array([0, 0, 1, 1]))
+        assert k.anzahl == 7
+        # die Trennkante liegt auf x = 1 von y = 0 bis y = 1
+        mitten = 0.5 * (k.ende_a + k.ende_b)
+        assert any(np.allclose(m, [1.0, 0.5, 0.0]) for m in mitten)
+
+    def test_innerhalb_einer_flaeche_bleibt_die_diagonale_weg(self):
+        k = self._kanten(np.array([0, 0, 1, 1]))
+        mitten = 0.5 * (k.ende_a + k.ende_b)
+        assert not any(np.allclose(m, [0.5, 0.5, 0.0]) for m in mitten)
+
+    def test_falsche_laenge_wirft(self):
+        with pytest.raises(ValueError, match="Flächennummern"):
+            self._kanten(np.array([0, 1]))
