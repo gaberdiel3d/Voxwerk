@@ -57,7 +57,7 @@ zu laufen ist richtig: Eine übersehene Kante fällt auf, eine
 """
 from voxwerk.config.lesen import auswahlen_von  # noqa: E402
 from voxwerk.ui.ausrichtung import farbe_der_lage  # noqa: E402
-from voxwerk.ui.darstellung import AUS, GESTRICHELT, Darstellung  # noqa: E402
+from voxwerk.ui.darstellung import AUS, FEIN, GESTRICHELT, Darstellung  # noqa: E402
 from voxwerk.ui.kantenbild import Kantenbild, striche_je_kante  # noqa: E402
 from voxwerk.ui.netzverfeinern import verfeinere  # noqa: E402
 from voxwerk.ui.zonenumriss import dreiecke_in_zonen, zonen_als_umriss  # noqa: E402
@@ -186,6 +186,9 @@ KANTENBREITE_VERDECKT = 1
 """Linienbreite der verdeckten Kanten, wenn sie gestrichelt gezeigt werden: feiner als die
 sichtbaren (Nutzer, 24.11.2026)."""
 
+KANTEN_BLASS = 0.4
+"""Deckkraft der verdeckten Kanten in der Art „fein und blass“. [A] -- nach Augenmaß."""
+
 STRICHE_JE_DIAGONALE = 90.0
 """So viele Strich-Lücke-Paare passen auf die Diagonale des Körpers. [A] -- nach Augenmaß."""
 
@@ -275,6 +278,7 @@ class _Kanten:
         self._hinten.SetVisibility(self.art != AUS)
         if self.art == AUS:
             return
+        self._hinten.prop.opacity = KANTEN_BLASS if self.art == FEIN else 1.0
         if self.art == GESTRICHELT:
             nummern = np.flatnonzero(~vorne[self._striche.kante])
             self._hinten.mapper.dataset = pv.PolyData(
@@ -285,7 +289,9 @@ class _Kanten:
             self._hinten.mapper.dataset = pv.PolyData(
                 self._voll, lines=_linienzellen(np.flatnonzero(~vorne), self.anzahl)
             )
-            self._hinten.prop.line_width = self.breite
+            self._hinten.prop.line_width = (
+                KANTENBREITE_VERDECKT if self.art == FEIN else self.breite
+            )
 
 
 def _kantenregister(ansicht) -> dict[str, _Kanten]:

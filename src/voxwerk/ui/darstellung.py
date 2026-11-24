@@ -18,13 +18,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 WIE_SICHTBAR = "wie_sichtbar"
+FEIN = "fein"
 GESTRICHELT = "gestrichelt"
 AUS = "aus"
-KANTENARTEN: tuple[str, ...] = (WIE_SICHTBAR, GESTRICHELT, AUS)
+KANTENARTEN: tuple[str, ...] = (WIE_SICHTBAR, FEIN, GESTRICHELT, AUS)
 """Die Arten, verdeckte Kanten zu zeigen."""
 
 KANTENNAMEN: dict[str, str] = {
     WIE_SICHTBAR: "Wie sichtbare Kanten",
+    FEIN: "Fein und blass",
     GESTRICHELT: "Gestrichelt",
     AUS: "Nicht sichtbar",
 }
@@ -34,11 +36,11 @@ DECKKRAFT_MIN = 0.0
 """Ganz durchsichtig (Transparenz 100 %): Es bleiben nur die Kanten und das, was im Bauteil liegt.
 Der Slider im Einstellungsfenster geht von 0 bis 100 % (Nutzer, 24.11.2026)."""
 
-VORGABE_KANTEN = WIE_SICHTBAR
-"""Vorgabe: alle Kanten wie vor dem 24.11.2026, durchgezogen und gleich breit.
+VORGABE_KANTEN = FEIN
+"""Vorgabe: verdeckte Kanten durchgezogen, aber dünner und blass.
 
-Die gestrichelten, dünnen verdeckten Kanten wirkten auf dem Bildschirm körnig (Nutzer,
-24.11.2026: "sieht alles sehr pixelig aus"); sie bleiben wählbar.
+Gleich kräftig wie vorne waren sie zu gut zu sehen, gestrichelt wirkten sie körnig (Nutzer,
+24.11.2026). Gestrichelt, wie sichtbar und nicht sichtbar bleiben wählbar.
 """
 
 DECKKRAFT_STANDARD = 0.55

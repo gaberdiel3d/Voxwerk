@@ -2120,6 +2120,29 @@ class TestNeuAusDreiDModell:
             == akteure["bauteilkanten"].prop.line_width
         )
 
+    def test_fein_und_blass_zeigt_ganze_kanten_duenner_und_durchsichtig(
+        self, fenster, tmp_path, monkeypatch
+    ):
+        """Gemeldet 24.11.2026: Verdeckte Kanten waren zu gut zu sehen (so kräftig wie vorne)."""
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.FEIN), True)
+        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
+        vorn = fenster.ansicht.actors["bauteilkanten"]
+        hinten = fenster.ansicht.actors["bauteilkanten_verdeckt"]
+        assert hinten.GetVisibility()
+        assert hinten.mapper.dataset.n_lines == 3, "Ganze Kanten, keine Striche."
+        assert hinten.prop.line_width < vorn.prop.line_width
+        assert hinten.prop.opacity < 1.0
+        assert vorn.prop.opacity == 1.0
+        # Zurück auf "wie sichtbar": wieder kräftig.
+        setze_darstellung(fenster.ansicht, da.Darstellung(verdeckte_kanten=da.WIE_SICHTBAR), True)
+        assert hinten.prop.opacity == 1.0
+        assert hinten.prop.line_width == vorn.prop.line_width
+
     def test_die_deckkraft_laesst_sich_einstellen(self, fenster, tmp_path, monkeypatch):
         from voxwerk.ui import darstellung as da
         from voxwerk.ui.qt.szene import MASSIV, setze_darstellung

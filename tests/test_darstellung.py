@@ -6,13 +6,14 @@ from voxwerk.ui import darstellung as da
 
 
 class TestStandard:
-    def test_die_vorgabe_zeigt_alle_kanten_wie_frueher(self):
+    def test_die_vorgabe_zeigt_verdeckte_kanten_fein_und_blass(self):
         d = da.Darstellung()
-        assert d.verdeckte_kanten == da.WIE_SICHTBAR
+        assert d.verdeckte_kanten == da.FEIN
         assert d.deckkraft == pytest.approx(0.55)
 
-    def test_es_gibt_drei_arten(self):
-        assert set(da.KANTENARTEN) == {da.WIE_SICHTBAR, da.GESTRICHELT, da.AUS}
+    def test_es_gibt_vier_arten(self):
+        assert set(da.KANTENARTEN) == {da.WIE_SICHTBAR, da.FEIN, da.GESTRICHELT, da.AUS}
+        assert set(da.KANTENNAMEN) == set(da.KANTENARTEN)
 
 
 class TestPruefung:
