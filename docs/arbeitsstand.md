@@ -11146,3 +11146,18 @@ Alle Läufe: Wandwinkel2, 1,2 mm, 150 Iterationen, `--kein-nachweis`, Priorität
 
 **Folgerung:** Spät sind **Löser und Mehrgitter 81 %** der Iteration; der Überhangfilter samt Brückenterm nur 10 %. Ein CG-Schritt kostet früh und spät gleich viel (0,41 s); spät braucht es mehr als doppelt so viele (kontrastreicher, dünner erodierter Entwurf). Die gekoppelte Toleranz (grob bis Iteration 100) zielt auf die ohnehin billige frühe Phase und lohnt kaum.
 **Zählung am selben Modell:** 58 % der Elemente sind leer (außerhalb des Bauteils), nur **43 % der Knoten** gehören zu Bauteilelementen; am Ende hängen nur 18 % der Knoten an Elementen mit Dichte über 0,01. Die Vektoroperationen von CG und Mehrgitter laufen über alle Knoten des Quaders. Kandidat ohne Eingriff in die Physik: Rechnung auf die Knoten des Bauteils beschränken („Hülle“); weitergehend Narrow Band (dann E_min-Elemente fern vom Material weglassen, Eingriff). Wie viel der Schrittkosten an der Knotenzahl hängt, ist **nicht gemessen**.
+
+### Nachweis am Wandwinkel2 zerlegt (25.11.2026)
+
+Wegwerfskript `nachweis_zeit.py` (Scratchpad): Produktaufruf `nachweis_am_netz` am Ergebnis von Lauf c (1,2 mm), Zeitmessung um die Teilfunktionen, Speicher alle 50 ms. Rechner sonst ruhig (Fenster offen, kein anderer Lauf).
+
+| Phase | Zeit | Anteil | Speicher (Spitze) |
+|---|---|---|---|
+| Haut vergröbern (113.094 → 41.194 Dreiecke) | 1,1 s | 0,2 % | 0,6 GB |
+| **fTetWild** (244.522 Tetraeder) | **292,6 s** | **49,7 %** | 0,6 GB |
+| Basis, Randbedingungen | 5,9 s | 1,0 % | 1,9 GB |
+| Steifigkeitsmatrix (P2, 1.135.446 Freiheitsgrade) | 12,0 s | 2,0 % | 6,0 GB |
+| **Lösen** (CG + AMG, **207 Iterationen**, Toleranz 1e-8) | **284,4 s** | **48,3 %** | **8,6 GB** |
+| **Zusammen** | **589 s (9,8 min)** | | 8,6 GB |
+
+**Folgerungen:** (1) Der Nachweis dauert am Wandwinkel2 **9,8 min**, nicht 20: Die 20 min aus dem Fensterlauf vom 24.11. (22:35–22:55) sind damit nicht erklärt; angenommen, der Rechner war belastet (nicht belegt). (2) Vernetzen und Lösen teilen sich die Zeit fast hälftig. Gegen den alten Wandwinkel (162.000 Tetraeder: 211 s Vernetzen, rund 100 s Aufbau und Lösen) wuchs das Vernetzen proportional (1,2 ms je Tetraeder), das Lösen fast dreifach: 207 CG-Iterationen sind viel. (3) Hebel: Größenfeld (weniger Tetraeder: beide Hälften), Löser (Aufteilung AMG-Aufbau gegen CG noch nicht gemessen; ob 1e-6 statt 1e-8 die Auslastung ändert, ebenfalls nicht).
