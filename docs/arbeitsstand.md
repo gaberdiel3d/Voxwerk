@@ -11128,3 +11128,21 @@ Alle Läufe: Wandwinkel2, 1,2 mm, 150 Iterationen, `--kein-nachweis`, Priorität
 **Umgesetzt:** `Konstanten.konvergenz_abbruch` (Voreinstellung aus, `projekt.rechne_projekt` schaltet ein), `konvergiert(protokoll, k, ziel)`: über 3 Iterationen nach dem Ende der Fortsetzung, gleiche Phase, `aenderung_rms` <= 0,005, relative Zieländerung <= 0,001 je Schritt, Masse innerhalb `MASSE_TOLERANZ`. 150 bleibt Obergrenze. Die Entscheidung vom 29.10.2026 (feste Grenze) ist damit aufgehoben.
 **Angenommen, offen:** nur an **einem** Teil gemessen; bei welcher Iteration das Kriterium am Wandwinkel2 greift, zeigt erst der nächste Lauf (aus dem Verlauf geschätzt 115 bis 120). An weiteren Teilen bestätigen.
 **Tests:** `tests/test_konvergenzabbruch.py` (14); 538 + 60 Tests der betroffenen Dateien grün; volle Reihe vorher 5.315 grün, 12 Fehler in veralteten Tests behoben (351178c).
+
+### Iterationsprofil Wandwinkel2, Produktpfad (25.11.2026)
+
+`spikes/iteration_profil.py` auf den heutigen Produktpfad umgestellt (ohne Festigkeitsbedingung in der Schleife, mit b1n und Umschaltzustand aus dem Checkpoint; vorher verlangte es Normierungen und rechnete mit Bedingung). 1,2 mm, 830.300 Elemente, 2.626.632 Freiheitsgrade, je 5 Iterationen.
+
+| Posten | früh (It. 0–4, p = 1, beta = 1) | spät (ab It. 150, b1n, beta = 16) |
+|---|---|---|
+| Iteration (Mittel) | 8,6 s | 13,5 s |
+| Mehrgitter-Aufbau | 2,31 s (27 %) | 2,31 s (17 %) |
+| Lösen Zustand | 3,61 s (42 %), 8,8 CG-Schritte | **8,64 s (64 %), 21,2 CG-Schritte** |
+| Kette rückwärts (davon Brückenterm) | 1,61 s (1,40) | 0,89 s (0,74) |
+| Kette vorwärts | 0,43 s | 0,69 s |
+| MMA | 0,47 s | 0,69 s |
+
+(Der Posten „Rest der Schleife“ der späten Phase, +12,8 / −12,7 s, ist ein Buchungsfehler des Werkzeugs bei der b1n-Auswertung und hebt sich auf; die Summe der gemessenen Posten stimmt mit der Iterationszeit.)
+
+**Folgerung:** Spät sind **Löser und Mehrgitter 81 %** der Iteration; der Überhangfilter samt Brückenterm nur 10 %. Ein CG-Schritt kostet früh und spät gleich viel (0,41 s); spät braucht es mehr als doppelt so viele (kontrastreicher, dünner erodierter Entwurf). Die gekoppelte Toleranz (grob bis Iteration 100) zielt auf die ohnehin billige frühe Phase und lohnt kaum.
+**Zählung am selben Modell:** 58 % der Elemente sind leer (außerhalb des Bauteils), nur **43 % der Knoten** gehören zu Bauteilelementen; am Ende hängen nur 18 % der Knoten an Elementen mit Dichte über 0,01. Die Vektoroperationen von CG und Mehrgitter laufen über alle Knoten des Quaders. Kandidat ohne Eingriff in die Physik: Rechnung auf die Knoten des Bauteils beschränken („Hülle“); weitergehend Narrow Band (dann E_min-Elemente fern vom Material weglassen, Eingriff). Wie viel der Schrittkosten an der Knotenzahl hängt, ist **nicht gemessen**.

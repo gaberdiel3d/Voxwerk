@@ -253,10 +253,10 @@ def ein_lauf(
             raise ValueError(
                 "Der Checkpoint gehört nicht zu dieser Aufgabe: " + "; ".join(abweichungen)
             )
-        if fortsetzung.warmstart is None or fortsetzung.normierungen is None:
+        if fortsetzung.warmstart is None:
             raise ValueError(
-                "Der Checkpoint trägt keine Warmstartvektoren oder Normierungen -- die "
-                "Fortsetzung wäre nicht der Produktpfad."
+                "Der Checkpoint trägt keine Warmstartvektoren -- die Fortsetzung wäre nicht "
+                "der Produktpfad."
             )
         ab = fortsetzung.iteration
     konstanten = Konstanten(max_iterationen=ab + iterationen)
@@ -292,8 +292,9 @@ def ein_lauf(
     _zuruecksetzen()
     beginn = time.perf_counter()
     try:
-        # Dieselben Argumente wie `projekt.rechne_projekt._laufe` mit Bedingung;
-        # `suche_grob`, `warmstart` und `hierarchie_halten` stehen auf den
+        # Dieselben Argumente wie `projekt.rechne_projekt._laufe` (seit 19.11.2026 ohne
+        # Festigkeitsbedingung in der Schleife, `FESTIGKEIT_IN_SCHLEIFE`; mit b1n, Stand
+        # 25.11.2026); `suche_grob`, `warmstart` und `hierarchie_halten` stehen auf den
         # Voreinstellungen von `fuehre_lauf_aus`, wie dort.
         lauf = fuehre_lauf_aus(
             aufgabe,
@@ -307,8 +308,9 @@ def ein_lauf(
             bezug=None if fortsetzung is None else fortsetzung.bezug,
             optimiererzustand=None if fortsetzung is None else fortsetzung.zustand,
             warmstartvektoren=None if fortsetzung is None else fortsetzung.warmstart,
-            normierungen=None if fortsetzung is None else fortsetzung.normierungen,
-            mit_festigkeit=True,
+            umschaltung=None if fortsetzung is None else fortsetzung.umschaltung,
+            mit_festigkeit=False,
+            mindestgroesse_robust=not aufgabe.drucker.isotrop,
         )
     finally:
         gesamt = time.perf_counter() - beginn
