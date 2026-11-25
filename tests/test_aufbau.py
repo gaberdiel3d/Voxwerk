@@ -256,7 +256,11 @@ def test_voxelvolumen_passt_zum_bauteil(aufbau) -> None:
 
 
 def test_geschuetzte_zone_liegt_um_das_linke_loch(aufbau) -> None:
-    mitten = aufbau.aufgabe.gitter.elementmittelpunkte()[aufbau.aufgabe.zonen.fest]
+    # Ohne die Elemente an den Lastknoten (rechte Bohrung), die seit 25.11.2026 auch fest sind.
+    a = aufbau.aufgabe
+    lastknoten = np.concatenate([f.angriffsknoten for f in a.lastfaelle])
+    an_last = np.isin(a.gitter.elementknoten(), lastknoten).any(axis=1)
+    mitten = a.gitter.elementmittelpunkte()[a.zonen.fest & ~an_last]
     abstand = np.linalg.norm(mitten[:, :2] - np.array(LOCH_LINKS), axis=1)
     assert abstand.min() >= LOCH_RADIUS - 1e-9
     assert abstand.max() <= LOCH_RADIUS + 2.0 + 1e-9

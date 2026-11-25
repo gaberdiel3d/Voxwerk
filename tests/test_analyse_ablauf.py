@@ -96,9 +96,12 @@ class TestVoxelkante:
 
 
 class TestAnalysiere:
-    def test_fehlende_lastanbindung_nennt_reduktion_und_ursache(self, datei: Path):
+    def test_ohne_schutzzone_bleibt_die_last_am_material(self, datei: Path):
+        """Bis 24.11.2026 riss hier bei 60 % die Last vom Material ab (ValueError "Lastknoten ...
+        Materialelement"). Seit dem 25.11.2026 sind die Elemente an jedem Lastknoten fest
+        (`schuetze_lasteinleitung`); die Analyse laeuft durch."""
         konfiguration = replace(lies_konfiguration(datei), geschuetzt=())
-        with pytest.raises(ValueError, match="60 %.*Lastfall 1.*Lastknoten.*Materialelement"):
+        try:
             analysiere(
                 konfiguration,
                 sicherheit=1.0,
@@ -106,6 +109,8 @@ class TestAnalysiere:
                 reduktionen=(30.0, 60.0),
                 plan=KLEIN,
             )
+        except ValueError as fehler:  # andere Gruende (zu wenige Stuetzpunkte) sind hier erlaubt
+            assert "Materialelement" not in str(fehler)
 
     def test_liefert_stuetzpunkte_auslastung_und_urteil(self, datei: Path):
         meldungen: list[str] = []

@@ -422,6 +422,23 @@ def _ohne_lagerlast(
     return neu, text
 
 
+def schuetze_lasteinleitung(gitter: Gitter, zonen: Zonen, knoten: np.ndarray) -> tuple[Zonen, int]:
+    """Macht die aktiven Elemente an den Lastknoten fest; gibt neue Zonen und ihre Zahl zurueck.
+
+    Leere Elemente bleiben leer (sie liegen ausserhalb des Bauteils), feste bleiben fest. Gibt es
+    nichts zu aendern, kommt dasselbe Zonenobjekt zurueck.
+    """
+    knoten = np.asarray(knoten, dtype=np.int64)
+    if knoten.size == 0:
+        return zonen, 0
+    am_knoten = np.isin(gitter.elementknoten(), knoten).any(axis=1)
+    neu = am_knoten & zonen.aktiv
+    anzahl = int(np.count_nonzero(neu))
+    if not anzahl:
+        return zonen, 0
+    return Zonen(aktiv=zonen.aktiv & ~neu, fest=zonen.fest | neu, leer=zonen.leer), anzahl
+
+
 def druckachsen(system, richtungen: tuple[str, ...]) -> tuple[int, ...]:
     """Die Achsen des Druckkoordinatensystems, die den CAD-Richtungen entsprechen.
 
@@ -887,6 +904,15 @@ def baue_aufgabe(
         )
         for nummer in sorted(je_lastfall)
     )
+
+    # --- Lasteinleitung bleibt Material (25.11.2026) ------------------------ #
+    # Eine Last braucht Material, an dem sie angreift. Am Wandwinkel2 lagen 22 Lastknoten hinter
+    # dem Rand der angeklickten Flaeche und ausserhalb des geschuetzten Bereichs; der Optimierer
+    # entfernte dort das Material, und die Nachgiebigkeit stieg auf das 640-Fache.
+    lastknoten = [fall.angriffsknoten for fall in lastfaelle]
+    lastknoten = [k for k in lastknoten if k.size]
+    if lastknoten:
+        zonen, _ = schuetze_lasteinleitung(gitter, zonen, np.unique(np.concatenate(lastknoten)))
 
     # --- Ziel -------------------------------------------------------------- #
     entwurfsraum_masse = konfiguration.material.masse_t(zonen.n_aktiv * gitter.elementvolumen_mm3)
