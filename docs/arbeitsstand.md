@@ -11103,3 +11103,20 @@ Skript (Wegwerf, nicht im Repo): Aufgabe aus `.oberflaeche.yaml` des Laufs, `x` 
 Erodierter Entwurf (eta = 0,75, Schwelle 0,5): 8 Komponenten, die **eine** mit Lager trägt die Last. Die Prüfung zählt trotzdem **22 von 4040 Lastknoten** (0,54 %) als nicht getragen: eine **Knotenreihe** bei x = 3,6, y = -224,4 mm, z = 0 bis 25,2 mm, an der Kante der Kraftfläche, deren Elemente bei eta = 0,5 Dichten von 0,52 bis 0,54 haben und beim Erodieren unter 0,5 fallen. Bei eta 0,65 / 0,60 / 0,55 bleiben es 22, bei 0,50 noch 1.
 Eine b1n-Auswertung an diesem x (Prüfung umgangen) **löst**: Nachgiebigkeit am erodierten Entwurf **74.715** gegen 50,2 am gedruckten (v0) -- also etwa das 1.500-Fache. **Angenommen, nicht isoliert:** Dass diese Zahl von den 22 Knoten stammt, deren Last auf Elemente mit E_min wirkt.
 **Folgerung:** Die Prüfung ist hier nicht „das System ist unlösbar“, sondern „0,5 % der Last hängen an einer Kante ohne Material“. Der Kopfhalter-Fall (595 Lastknoten, 1.159 Elemente ohne Anschluss) ist ein anderer.
+
+### b1n am Wandwinkel2 wirksam: drei Änderungen, gemessen (25.11.2026)
+
+Alle Läufe: Wandwinkel2, 1,2 mm, 150 Iterationen, `--kein-nachweis`, Priorität niedrig neben laufendem Fenster (die Zeiten sind deshalb nur grob vergleichbar).
+
+| Lauf | b1n | Nachgiebigkeit gedruckt | lose Teile | Brücken | zu dünn | Optimierung |
+|---|---|---|---|---|---|---|
+| 24.11. (Ausgang) | nie (100 x verschoben) | 50,2 | 11 | 8 | 0,43 % (742) | -- |
+| a: Toleranz 2 % lose Lastknoten (9fe7849) | 50 bis 62, dann dauerhaft zurück | 50,05 | 1 (5 Splitter entfernt) | 6 | 0,36 % (702) | 31,9 min |
+| b: + Aussetzen statt Zurücknehmen (5957e2d) | ab 50, 1 Iteration ausgesetzt | **47.835** (Fehler, siehe unten) | 1 | 0 | 0,02 % (113) | 34,3 min |
+| c: + Elemente an Lastknoten fest (bb0a265) | ab 50, 1 Iteration ausgesetzt | **54,3** | 1 | **0** | **0,02 % (107)** | 33,5 min |
+
+**Ursache in b (gemessen):** 22 Lastknoten bei x = 3,6 mm lagen 1,4 mm hinter dem Rand der angeklickten Kraftfläche (Rand der Begrenzung `BEGRENZUNG_RAND_MM` = 2 mm), außerhalb der Schutzzone. b1n verteilte ihre Last auf die übrigen Knoten, der Optimierer sah sie nicht mehr und entfernte das Material (je 4 aktive, 4 leere Elemente); am gedruckten Entwurf griff ihre Last an E_min an. **Behebung:** `geometry_in.aufbau.schuetze_lasteinleitung` macht jedes aktive Element an einem Lastknoten fest. Eine Last braucht Material, an dem sie angreift. Zwei Tests angepasst (`test_aufbau`, `test_analyse_ablauf`: dort war der alte Abriss "Lastknoten ohne Materialelement" das erwartete Verhalten).
+
+**Nachgiebigkeit 54,3 statt 50,2 (+8 %):** Preis der robusten Formulierung bei gleicher Masse (199,4 g); dafür keine Stege unter der Mindestdicke mehr außer 0,02 % der Fläche. Restliche dünne Stellen bei (70,6; -203,7; 13,1), (96,5; -153,8; 12,9), (59,4; -94,5; 14,1) mm, je 8 bis 9 mm^2.
+
+**Offen:** `BEGRENZUNG_RAND_MM` = 2 mm ist für die Last zu groß (wählt Knoten neben der Fläche); jetzt unschädlich, weil die Elemente fest werden, aber die Last greift dort 1,4 mm neben der Fläche an. Die volle Testreihe ist noch nicht gelaufen (48 betroffene Dateien: 1.151 grün vor der letzten Änderung).
