@@ -108,7 +108,8 @@ class TestEntwurf:
         k = entwurf_aus_modell(modell, quellen=quellen, einheit="mm")
         assert k.modus == "fdm" and k.version == 1
         assert k.drucker == VORGABE_DRUCKER or k.drucker.min_durchmesser_xy_mm == 1.8
-        assert len(k.bettflaechen) == 1
+        # Seit 24.11.2026 ohne vorgegebene Bauteillage: der Nutzer wählt sie selbst.
+        assert k.bettflaechen == ()
 
 
 class TestModuswechsel:
@@ -121,7 +122,7 @@ class TestModuswechsel:
         zurueck = wechsle_modus(iso, "fdm", quellen=quellen)
         assert zurueck.modus == "fdm"
         assert not zurueck.drucker.isotrop and zurueck.drucker.support_aktiv
-        assert len(zurueck.bettflaechen) == 1 and zurueck.richtung_wahl == "flach"
+        assert zurueck.bettflaechen == ()  # keine Vorgabelage (24.11.2026)
         assert not zurueck.material.ist_isotrop
 
     def test_lager_kraefte_zonen_und_ziel_bleiben(self, modell, quellen) -> None:

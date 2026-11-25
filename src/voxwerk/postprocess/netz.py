@@ -345,9 +345,9 @@ def schwelle_fuer_volumen(
 
 
 KRUEMEL_VOXEL = 4.0
-"""Vier Voxel sind bei dieser Aufloesung kein Bauteil, sondern ein Bruchstueck der Binarisierung.
-Eine Stelle fuer beide Pruefungen: `miss_am_netz` (Kruemel je Schicht, in Voxelflaechen) und
-`entferne_splitter` (Koerper, in Voxelvolumen). Begruendung in `design.mindestgroesse`."""
+"""Vier Voxel sind bei dieser Auflösung kein Bauteil, sondern ein Bruchstück der Binarisierung.
+Eine Stelle für beide Prüfungen: `miss_am_netz` (Krümel je Schicht, in Voxelflächen) und
+`entferne_splitter` (Körper, in Voxelvolumen). Begründung in `design.mindestgroesse`."""
 
 
 def entferne_splitter(netz, grenze_mm3: float):

@@ -91,6 +91,8 @@ ERKLAERUNG: dict[str, str] = {
     "höchstens so groß ist [A]",
     "umschalt_zusammenhang": "Dichteschwelle, über der im erodierten Entwurf jede Last über "
     "Flächennachbarn an ein Lager anschließen muss; sonst wartet die Umschaltung auf b1n",
+    "umschalt_lose_anteil": "so viele Lastknoten (Anteil) dürfen im erodierten Entwurf ohne "
+    "Material sein; ihre Last geht auf die übrigen, darüber wartet b1n",
     "eta_erodiert": "Projektionsschwelle des erodierten Entwurfs (c und Festigkeit nach b1n)",
     "eta_dilatiert": "Projektionsschwelle des dilatierten Entwurfs (Volumen nach b1n, ohne "
     "Überhangfilter)",

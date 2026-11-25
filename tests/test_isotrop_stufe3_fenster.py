@@ -153,7 +153,8 @@ class TestModusWechsel:
         _lade(fenster, iso_datei)
         fenster._modus_gewaehlt_programm("fdm")
         k = fenster.konfiguration
-        assert k.modus == "fdm" and k.bettflaechen and not k.material.ist_isotrop
+        assert k.modus == "fdm" and not k.material.ist_isotrop
+        assert k.bettflaechen == ()  # keine Vorgabelage (24.11.2026)
         assert not fenster._drucker.isHidden()
         assert fenster._veraltet
         assert len(k.lager) == 1 and len(k.kraefte) == 1  # bleiben

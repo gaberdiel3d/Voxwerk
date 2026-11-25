@@ -162,5 +162,8 @@ def test_die_kombination_baut_auf(ordner: Path, fall: str) -> None:
     alle = sum(lf.kraft_N for lf in aufgabe.lastfaelle)
     assert np.all(alle[aufgabe.gesperrte_dofs] == 0.0)
 
-    # Geschützte Bereiche stehen als feste Elemente im Entwurfsraum
-    assert bool(aufgabe.zonen.fest.any()) == bool(geschuetzt)
+    # Geschützte Bereiche stehen als feste Elemente im Entwurfsraum. Seit 25.11.2026 sind auch die
+    # Elemente an jedem Lastknoten fest (`schuetze_lasteinleitung`); die zählen hier nicht mit.
+    lastknoten = np.concatenate([lf.angriffsknoten for lf in aufgabe.lastfaelle])
+    an_last = np.isin(aufgabe.gitter.elementknoten(), lastknoten).any(axis=1)
+    assert bool((aufgabe.zonen.fest & ~an_last).any()) == bool(geschuetzt)
