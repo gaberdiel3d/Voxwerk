@@ -11089,3 +11089,9 @@ Folge der Wandwinkel-Analyse (oben). *Gebaut, mit Tests:*
 **Nicht gelöst (bleibt offen):** Die dünne Rippe selbst (742 Stellen unter der Mindestdicke, 0,43 % der Fläche; 8 Brückenstellen, Spannen 5 bis 17 mm) bleibt. `b1n` war nicht einschaltbar (siehe Bericht). Auffällig, noch ungeklärt: Brückenmeldung in Schicht 1 (z = 0,3 mm) bei (37,4; -192,2). Die Schwellensuche zielt auf das Volumen *vor* dem Entfernen; die Abweichung ist die oben genannte.
 
 **Tests:** `tests/test_netz_splitter.py` (7), 2 neue in `tests/test_fertigstellen.py`; 195 Tests der betroffenen Bereiche grün, ruff sauber. Volle Reihe noch nicht gelaufen.
+
+### Wandwinkel2: Brücke in Schicht 1 und dünne Rippe, Befund (25.11.2026, nur Analyse, kein Code)
+
+**Schicht-1-Meldung (gemessen).** Bei (37,4; -192,2) steht eine kleine Insel (3,5 mm^2 bei z = 0,3 mm, ab z = 0,6 mm 8 mm^2). Der tiefste Knoten dort liegt bei **z = 0,148 mm**, die Insel hängt also ein halbes Schichtmaß über dem Bett; der Schnitt bei z = 0,15 mm trifft nur 0,0 mm^2. Die Prüfung rechnet sie deshalb gegen die darunterliegende Schicht (nicht gegen das Bett) und meldet 15,21 mm Spanne. Das ist die bekannte Unterseitenwelligkeit der Glättung (`brueckenpruefung.py`, Kommentar zu `bett`; `befunde.md` 11.10.2026), kein neuer Fehler. Angenommen, nicht geprüft: dass die Insel vom Glätten angehoben wird und nicht schon im Voxelmodell fehlt.
+
+**Dünne Rippe (gemessen am Dichtefeld).** Bei x = 69 mm, y = -134 bis -197 mm, z = 8 bis 16 mm (Druckkoordinaten) steht eine **schräge Wand von 1 bis 2 Voxeln Dicke** (1,2 bis 2,4 mm) mit Dichten von nur 0,5 bis 0,9: eine 45-Grad-Wand, wie sie der Überhangfilter erzeugt. Am Netz wird daraus 0,4 bis 1 mm. Filterradius 6,15 mm und `d_rechnen` 3,6 mm verhindern das nicht, weil bei Projektion beta = 16 eine dünne Wand mit Dichte über 0,5 stehen bleibt. Grauanteil des Ergebnisses 3,7 %.
