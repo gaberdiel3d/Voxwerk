@@ -71,6 +71,56 @@ from voxwerk.fem.loeser import (
 )
 from voxwerk.fem.parallel import THREAD_SCHWELLE, parallelisiere
 
+try:
+    from numba import njit, prange
+
+    _NUMBA = True
+except ImportError:  # pragma: no cover - hängt von der Umgebung ab
+    _NUMBA = False
+
+# **Parallele Kerne für die elementweisen Schritte von Tschebyschow und CG** (25.11.2026).
+# Gemessen am Wandwinkel2 (1,2 mm, 2,6 Mio. Freiheitsgrade): eine NumPy-Zeile wie `x * fm` kostet
+# rund 5 ms, weil NumPy elementweise auf einem Kern rechnet und für jedes Zwischenergebnis ein
+# Feld anlegt. Die Kerne rechnen **dieselben Ausdrücke in derselben Reihenfolge** (keine
+# zusammengezogenen Multiplikationen, Numba ohne fastmath): bitgleich zur NumPy-Fassung, die in
+# `tests/test_mehrgitter_kerne.py` als Maßstab steht. Skalarprodukte und Normen bleiben bei NumPy
+# (BLAS, schon mehrfädig). Ohne Numba rechnet NumPy wie vorher.
+if _NUMBA:
+
+    @njit(parallel=True, cache=True)
+    def _skaliert(d, dinv, r, theta):  # pragma: no cover - Numba
+        """d = dinv * r / theta"""
+        for i in prange(d.size):
+            d[i] = dinv[i] * r[i] / theta
+
+    @njit(parallel=True, cache=True)
+    def _tscheb_schritt(d, x, dinv, r, c1, c2):  # pragma: no cover - Numba
+        """d = c1 * d + c2 * (dinv * r); x += d"""
+        for i in prange(d.size):
+            di = c1 * d[i] + c2 * (dinv[i] * r[i])
+            d[i] = di
+            x[i] = x[i] + di
+
+    @njit(parallel=True, cache=True)
+    def _minus(r, q):  # pragma: no cover - Numba
+        """r -= q"""
+        for i in prange(r.size):
+            r[i] = r[i] - q[i]
+
+    @njit(parallel=True, cache=True)
+    def _cg_schritt(x, r, p, q, alpha):  # pragma: no cover - Numba
+        """x += alpha * p; r -= alpha * q"""
+        for i in prange(x.size):
+            x[i] = x[i] + alpha * p[i]
+            r[i] = r[i] - alpha * q[i]
+
+    @njit(parallel=True, cache=True)
+    def _neue_richtung(p, z, beta):  # pragma: no cover - Numba
+        """p = z + beta * p"""
+        for i in prange(p.size):
+            p[i] = z[i] + beta * p[i]
+
+
 # **Bis zu welcher Groesse die groebste Stufe direkt zerlegt wird.** Es wird
 # vergroebert, solange eine Stufe mehr Freiheitsgrade hat. Beim Bauteil aus
 # `examples` bei 1 mm (153 x 27 x 77) ergibt das 77 x 14 x 39, 39 x 7 x 20
@@ -704,13 +754,23 @@ def tschebyschow(
     sigma = theta / delta
     rho = 1.0 / sigma
     r = b.copy() if x is None else b - a @ x
-    d = dinv * r / theta
+    if not _NUMBA:  # pragma: no cover - hängt von der Umgebung ab
+        d = dinv * r / theta
+        x = d.copy() if x is None else x + d
+        for _ in range(grad - 1):
+            r -= a @ d
+            rho_neu = 1.0 / (2.0 * sigma - rho)
+            d = rho_neu * rho * d + (2.0 * rho_neu / delta) * (dinv * r)
+            x += d
+            rho = rho_neu
+        return x
+    d = np.empty_like(r)
+    _skaliert(d, dinv, r, theta)
     x = d.copy() if x is None else x + d
     for _ in range(grad - 1):
-        r -= a @ d
+        _minus(r, a @ d)
         rho_neu = 1.0 / (2.0 * sigma - rho)
-        d = rho_neu * rho * d + (2.0 * rho_neu / delta) * (dinv * r)
-        x += d
+        _tscheb_schritt(d, x, dinv, r, rho_neu * rho, 2.0 * rho_neu / delta)
         rho = rho_neu
     return x
 
@@ -773,15 +833,21 @@ def pcg(
         if not np.isfinite(pq) or pq <= 0.0:
             return x, schritt - 1, "indefinit"
         alpha = rz / pq
-        x += alpha * p
-        r -= alpha * q
+        if _NUMBA:
+            _cg_schritt(x, r, p, q, alpha)
+        else:  # pragma: no cover - hängt von der Umgebung ab
+            x += alpha * p
+            r -= alpha * q
         if float(np.linalg.norm(r)) <= grenze:
             return x, schritt, "konvergiert"
         z = m(r)
         rz_neu = float(r @ z)
         if not np.isfinite(rz_neu) or rz_neu <= 0.0:
             return x, schritt, "indefinit"
-        p = z + (rz_neu / rz) * p
+        if _NUMBA:
+            _neue_richtung(p, z, rz_neu / rz)
+        else:  # pragma: no cover - hängt von der Umgebung ab
+            p = z + (rz_neu / rz) * p
         rz = rz_neu
     return x, maxit, "deckel"
 

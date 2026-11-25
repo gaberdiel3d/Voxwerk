@@ -11168,3 +11168,9 @@ Wegwerfskript `nachweis_zeit.py` (Scratchpad): Produktaufruf `nachweis_am_netz` 
 **Geändert** (`fem/matrixfrei.py`): ein Kern `_produkt` über eine Knotenliste (lebende Knoten aus `lebende_knoten`, im Operator einmal gebildet), Maskierung `x * fm` beim Einsammeln im Kern statt als eigenes Feld; tote Knoten `bcdiag * x` in einem parallelen Kern. Ein Knoten ohne Element mit freiem Freiheitsgrad ist ein Fehler. Der alte Kern ist entfernt.
 **Gemessen nachher:** Produkt **21,4 → 17,7 ms (−17 %)**, `pcg` 9,28 → 8,70 s (−6 %), Auswertung 13,10 → 12,47 s (−5 %). Gleiche Arithmetik je Eintrag; Tests: gleich der CSR-Matrix (1e-12), bitgleich bei jeder Threadzahl, bitgleich zur Fassung über alle Knoten; 95 Tests `test_matrixfrei`, `test_mehrgitter` grün.
 **Folgerung für Schritt 2:** Die übrigen einfädigen Vektoroperationen in Tschebyschow und CG (je rund 5 ms auf 2,6 Mio. Werten) sind der größere Posten: Tschebyschow 6,4 s für 176 Aufrufe, davon 3,0 s Produkte.
+
+### Tschebyschow und CG mit parallelen Kernen (25.11.2026)
+
+**Geändert** (`fem/mehrgitter.py`): Die elementweisen Schritte von Tschebyschow (`d = dinv * r / theta`, `r -= A d`, `d = c1 d + c2 (dinv r)`, `x += d`) und CG (`x += alpha p`, `r -= alpha q`, `p = z + beta p`) laufen in parallelen Numba-Kernen ohne Zwischenfelder; Skalarprodukte und Normen bleiben bei NumPy (BLAS). Dieselben Ausdrücke in derselben Reihenfolge: **bitgleich** zur NumPy-Fassung (`tests/test_mehrgitter_kerne.py`, alte Fassung wörtlich als Maßstab, 15 Tests). Ohne Numba rechnet NumPy wie vorher.
+**Gemessen** (wie oben, zweimal): Tschebyschow 6,42 → 4,44 s, **`pcg` 8,70 → 6,38 s (−27 %)**, Auswertung 12,47 → 10,14 s (−19 %). Mit dem Produkt zusammen gegen heute Morgen: Auswertung **13,10 → 10,14 s (−23 %)**, `pcg` 9,28 → 6,38 s (−31 %).
+**Was bleibt** (je Auswertung): feines Produkt 3,0 s, Aufbau der Hierarchie 2,3 s (jetzt 23 %), übrige Vektoroperationen und gröbere Stufen rund 1,4 s.
