@@ -43,7 +43,9 @@ from voxwerk.core import Aufgabe
 from voxwerk.postprocess.boolean import BooleanFehlt, ist_dicht_nach_stl, setze_cad_wieder_ein
 from voxwerk.postprocess.netz import (
     GLAETTUNGSSCHRITTE,
+    KRUEMEL_VOXEL,
     SCHWELLE,
+    entferne_splitter,
     fuelle_geschlossene_hohlraeume,
     schwelle_fuer_volumen,
     zu_netz,
@@ -111,6 +113,16 @@ def warnung_undicht() -> str:
         "Kante gehört zu mehr als zwei Dreiecken). Der Nachweis am Netz kann damit nicht "
         "rechnen; ein Slicer meldet dort meist einen Fehler. Eine andere Voxelkante oder "
         "Glättung ändert die Lage der Kanten."
+    )
+
+
+def _splittersatz(anzahl: int, volumen_mm3: float, rest_mm3: float, grenze_mm3: float) -> str:
+    """Die Warnung, wenn lose Splitter aus dem Netz genommen wurden."""
+    return (
+        f"{anzahl} lose Splitter unter {grenze_mm3:.3g} mm^3 (vier Voxelvolumina) wurden aus dem "
+        f"Netz entfernt, zusammen {volumen_mm3:.3g} mm^3 von {rest_mm3:.6g} mm^3 "
+        f"({100.0 * volumen_mm3 / max(rest_mm3, 1e-300):.3g} %). Sie hingen nirgends am Bauteil "
+        "und trugen nichts; meist ist eine sehr dünne Rippe beim Glätten zerrissen."
     )
 
 
@@ -183,6 +195,11 @@ def fertiges_netz(
         sag(f"  {text}")
 
     netz = zu_netz(dichte, aufgabe.gitter, schwelle, glaettungsschritte)
+    grenze = KRUEMEL_VOXEL * aufgabe.gitter.elementvolumen_mm3
+    netz, weg, weg_mm3 = entferne_splitter(netz, grenze)
+    if weg:
+        warnungen.append(_splittersatz(weg, weg_mm3, netz.volume, grenze))
+        sag(f"  {warnungen[-1]}")
     netz_optimiert = netz
 
     boolean = False
@@ -205,6 +222,9 @@ def fertiges_netz(
             else:
                 netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
             boolean = True
+            netz, weg2, weg2_mm3 = entferne_splitter(netz, grenze)
+            if weg2:
+                warnungen.append(_splittersatz(weg2, weg2_mm3, netz.volume, grenze))
             sag(f"  CAD-Geometrie eingesetzt, Netzvolumen {netz.volume:.1f} mm^3")
             if not ist_dicht_nach_stl(netz):
                 warnungen.append(warnung_undicht())

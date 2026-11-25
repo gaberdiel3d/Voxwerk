@@ -337,3 +337,25 @@ class TestUndichtesNetzNachDemBoolean:
 
         text = modul.warnung_undicht()
         assert "wasserdicht" in text and "Nachweis" in text
+
+
+class TestLoseSplitter:
+    """Splitter unter vier Voxelvolumina kommen nicht ins fertige Netz (25.11.2026)."""
+
+    def test_ein_netz_aus_einem_koerper_bekommt_keine_splitterwarnung(self):
+        a = aufgabe()
+        dichte = np.ones(a.gitter.nel)
+        f = fertiges_netz(dichte, a, None)
+        assert f.netz.body_count == 1
+        assert not [w for w in f.warnungen if "Splitter" in w]
+
+    def test_ein_voxel_neben_dem_koerper_wird_entfernt_und_gemeldet(self):
+        a = aufgabe(nelx=16, nely=8, nelz=8)
+        g = a.gitter
+        dichte = np.zeros(g.nel)
+        m = g.elementmittelpunkte()
+        dichte[(m[:, 0] < 8.0)] = 1.0  # ein Block
+        dichte[np.argmin(np.linalg.norm(m - np.array([14.5, 3.5, 3.5]), axis=1))] = 1.0  # 1 Voxel
+        f = fertiges_netz(dichte, a, None)
+        assert f.netz.body_count == 1
+        assert [w for w in f.warnungen if "Splitter" in w]

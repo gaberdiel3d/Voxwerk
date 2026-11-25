@@ -75,6 +75,7 @@ from voxwerk.postprocess.abdeckung import (
     warnungen_zur_abdeckung,
 )
 from voxwerk.postprocess.fertigstellen import fertiges_netz
+from voxwerk.postprocess.netz import KRUEMEL_VOXEL
 from voxwerk.report import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
@@ -141,7 +142,6 @@ Ergebnis um 0 bis 5 Prozent und kostet 50 bis 60 Prozent Laufzeit; bei hoher Red
 zum zweiten Lauf. Am Kopfhalter wirkt sie gar nicht (`docs/arbeitsstand.md`). Die Festigkeit prueft
 der Nachweis am fertigen Ergebnis, die Nachrechnung verringert dann die Reduktion."""
 
-KRUEMEL_VOXEL = 4.0
 # **Was am Ende eines Laufs noch nicht gesagt werden kann.** M6 ist beisammen
 # -- Bedingung, Nachweis und Nachrechnung laufen --, und der unabhaengige
 # Nachweis auf dem Tetraedernetz gibt es seit M3. Er vergleicht aber nur

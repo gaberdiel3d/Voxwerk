@@ -344,6 +344,44 @@ def schwelle_fuer_volumen(
     return 0.5 * (unten + oben)
 
 
+KRUEMEL_VOXEL = 4.0
+"""Vier Voxel sind bei dieser Aufloesung kein Bauteil, sondern ein Bruchstueck der Binarisierung.
+Eine Stelle fuer beide Pruefungen: `miss_am_netz` (Kruemel je Schicht, in Voxelflaechen) und
+`entferne_splitter` (Koerper, in Voxelvolumen). Begruendung in `design.mindestgroesse`."""
+
+
+def entferne_splitter(netz, grenze_mm3: float):
+    """Entfernt lose Koerper unter `grenze_mm3`; der groesste Koerper bleibt immer.
+
+    Messung am Wandwinkel2-Ergebnis (25.11.2026, 1,2 mm Voxel): ein Koerper von 190.300 mm^3 und
+    zehn Splitter von zusammen 1,8 mm^3, alle kleiner als eine Voxelkante. Sie entstehen, wenn das
+    Glaetten eine sehr duenne Rippe zerreisst. Sie tragen nichts und wiegen nichts; gezaehlt als
+    "lose Teile" haetten sie das ganze Ergebnis beanstandet.
+
+    **Hohlraeume** (Schalen mit negativem Volumen) bleiben: sie sind kein loser Koerper.
+
+    Returns:
+        (Netz, Zahl der entfernten Koerper, deren Volumen in mm^3). Gibt es nichts zu entfernen,
+        kommt dasselbe Netzobjekt zurueck.
+    """
+    if not grenze_mm3 >= 0.0:
+        raise ValueError(f"Die Grenze für Splitter muss >= 0 sein, ist aber {grenze_mm3}.")
+    if int(netz.body_count) <= 1:
+        return netz, 0, 0.0
+    schalen = netz.split(only_watertight=False)
+    volumen = np.array([float(s.volume) for s in schalen])
+    groesster = int(np.argmax(volumen))
+    weg = (volumen >= 0.0) & (volumen < grenze_mm3)
+    weg[groesster] = False
+    if not weg.any():
+        return netz, 0, 0.0
+    behalten = [s for s, w in zip(schalen, weg, strict=True) if not w]
+    import trimesh
+
+    neu = trimesh.util.concatenate(behalten)
+    return neu, int(weg.sum()), float(volumen[weg].sum())
+
+
 @dataclass(frozen=True)
 class Netzbefund:
     """Was die Pruefung ueber ein Netz sagt."""
