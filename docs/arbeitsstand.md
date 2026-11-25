@@ -11174,3 +11174,20 @@ Wegwerfskript `nachweis_zeit.py` (Scratchpad): Produktaufruf `nachweis_am_netz` 
 **Geändert** (`fem/mehrgitter.py`): Die elementweisen Schritte von Tschebyschow (`d = dinv * r / theta`, `r -= A d`, `d = c1 d + c2 (dinv r)`, `x += d`) und CG (`x += alpha p`, `r -= alpha q`, `p = z + beta p`) laufen in parallelen Numba-Kernen ohne Zwischenfelder; Skalarprodukte und Normen bleiben bei NumPy (BLAS). Dieselben Ausdrücke in derselben Reihenfolge: **bitgleich** zur NumPy-Fassung (`tests/test_mehrgitter_kerne.py`, alte Fassung wörtlich als Maßstab, 15 Tests). Ohne Numba rechnet NumPy wie vorher.
 **Gemessen** (wie oben, zweimal): Tschebyschow 6,42 → 4,44 s, **`pcg` 8,70 → 6,38 s (−27 %)**, Auswertung 12,47 → 10,14 s (−19 %). Mit dem Produkt zusammen gegen heute Morgen: Auswertung **13,10 → 10,14 s (−23 %)**, `pcg` 9,28 → 6,38 s (−31 %).
 **Was bleibt** (je Auswertung): feines Produkt 3,0 s, Aufbau der Hierarchie 2,3 s (jetzt 23 %), übrige Vektoroperationen und gröbere Stufen rund 1,4 s.
+
+### Gesamtlauf mit Konvergenzabbruch und neuen Kernen (25.11.2026)
+
+Wandwinkel2, 1,2 mm, ohne Nachweis, Priorität niedrig, Fenster offen. Gegen Lauf c (150 Iterationen, alte Kerne):
+
+| | Lauf c | Lauf e |
+|---|---|---|
+| Ende | Grenze 150 | **konvergiert nach 119** |
+| Iteration vor 50 / ab 50 | 10,22 / 15,15 s | 8,90 / 12,08 s (−13 % / −20 %) |
+| Optimierung | 33,0 min | **21,3 min (−35 %)** |
+| Nachgiebigkeit | 54,33 | 54,46 (+0,2 %) |
+| Auslastung | 0,156 | 0,156 |
+| Masse | 199,43 g | 199,43 g |
+| Form | | 1,9 % der Material-Voxel anders |
+| Prüfungen | wie e | alle bestanden außer Mindestdicke (0,03 %, 110 Stellen; c: 0,02 %, 107) |
+
+Der Konvergenzabbruch griff bei 119, wie aus dem Verlauf geschätzt (115 bis 120).
