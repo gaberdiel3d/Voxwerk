@@ -290,13 +290,14 @@ class TestMeldungNachDerUmschaltung:
         )
 
 
-class TestRueckfallNachDerUmschaltung:
-    """Reisst der Lastweg im erodierten Entwurf **nach** der Umschaltung, geht der Lauf zurueck.
+class TestAussetzenNachDerUmschaltung:
+    """Reisst der Lastweg im erodierten Entwurf **nach** der Umschaltung, wird ausgesetzt.
 
     Kopfhalter 18.11.2026: Umschaltung bei Iteration 50, ab Iteration 61 hing die Last im
-    erodierten Entwurf an keinem Lager, c stieg auf ueber 300.000 und der Loeser scheiterte. Statt
-    abzubrechen rechnet der Lauf jetzt ohne b1n weiter (Kette ohne Erosion, nicht wieder
-    umschalten); Bericht und Konsole sagen es.
+    erodierten Entwurf an keinem Lager. Bis 24.11.2026 ging der Lauf danach **dauerhaft** ohne b1n
+    weiter. Wandwinkel2 (25.11.2026): Der Lastweg riss in Iteration 63, als der Optimierer die
+    Verbindung gerade verstaerkte; die dauerhafte Rücknahme verwarf b1n fuer den Rest des Laufs.
+    Jetzt rechnet nur die betroffene Iteration ohne b1n, die naechste versucht es wieder.
     """
 
     def _umgeschaltet(self, monkeypatch=None):
@@ -305,74 +306,82 @@ class TestRueckfallNachDerUmschaltung:
         assert r.pruefe_umschaltung(STUFE, np.ones(r.funktionale.n_aktiv))
         return r
 
-    def test_ein_getrennter_entwurf_nimmt_die_umschaltung_zurueck(self):
+    def test_ein_getrennter_entwurf_setzt_diese_iteration_aus(self):
         r = self._umgeschaltet()
         assert not r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
         z = r.zustand
-        assert not z.umgeschaltet
-        assert z.zurueckgenommen == STUFE + 1
-        assert z.iteration == STUFE, "wann umgeschaltet wurde, bleibt festgehalten"
+        assert z.umgeschaltet, "umgeschaltet bleibt es"
+        assert z.zurueckgenommen is None
+        assert z.ausgesetzt == 1 and z.zuletzt_ausgesetzt
+        assert z.iteration == STUFE
 
-    def test_danach_wird_nicht_wieder_umgeschaltet(self):
+    def test_die_naechste_iteration_versucht_es_wieder(self):
         r = self._umgeschaltet()
         r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
-        r.merke_grauanteil(0.01)
-        assert not r.pruefe_umschaltung(STUFE + 2, np.ones(r.funktionale.n_aktiv))
-        assert not r.pruefe_umschaltung(STUFE + 3)
+        assert r.pruefe_umschaltung(STUFE + 2, np.ones(r.funktionale.n_aktiv))
+        assert r.zustand.ausgesetzt == 1 and not r.zustand.zuletzt_ausgesetzt
 
-    def test_der_zustand_geht_durch_den_checkpoint(self):
+    def test_mehrmals_aussetzen_zaehlt_mit(self):
+        r = self._umgeschaltet()
+        for i in range(3):
+            assert not r.pruefe_umschaltung(STUFE + 1 + i, _getrennter_entwurf(r))
+        assert r.zustand.ausgesetzt == 3
+
+    def test_der_zaehler_geht_durch_den_checkpoint(self):
         r = self._umgeschaltet()
         r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
         zurueck = Umschaltzustand.aus_feldern(r.zustand.als_felder())
-        assert zurueck == r.zustand
-        assert zurueck.zurueckgenommen == STUFE + 1
+        assert zurueck.ausgesetzt == 1 and zurueck.umgeschaltet
 
     def test_ein_aelterer_checkpoint_ohne_das_feld_wird_gelesen(self):
         felder = Umschaltzustand(iteration=5, grauanteil=0.1).als_felder()
-        del felder["zurueckgenommen"]
-        assert Umschaltzustand.aus_feldern(felder).zurueckgenommen is None
+        del felder["ausgesetzt"]
+        assert Umschaltzustand.aus_feldern(felder).ausgesetzt == 0
 
-    def test_die_meldung_nennt_den_rueckfall_und_die_folgen(self):
+    def test_ein_alter_checkpoint_mit_zurueckgenommen_bleibt_zurueckgenommen(self):
+        z = Umschaltzustand(iteration=5, grauanteil=0.1, zurueckgenommen=7)
+        zurueck = Umschaltzustand.aus_feldern(z.als_felder())
+        assert zurueck.zurueckgenommen == 7 and not zurueck.umgeschaltet
+
+    def test_die_meldung_nennt_das_aussetzen(self):
         r = self._umgeschaltet()
         r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
         text = r.zustand.meldung(r.konstanten)
-        assert f"Iteration {STUFE}" in text and f"Iteration {STUFE + 1}" in text
-        assert "ohne b1n" in text and "Mindestdurchmesser" in text and "Voxelkante" in text
+        assert "1 Iterationen" in text and "ohne b1n" in text and "wieder versucht" in text
 
-    def test_ein_fortgesetzter_lauf_nach_dem_rueckfall_ist_kein_fehler(self):
-        """`fuehre_lauf_aus` lehnt nur einen **umgeschalteten** Zustand ohne b1n ab."""
+    def test_lastweg_ok_sagt_ob_b1n_auswertbar_ist(self):
         r = self._umgeschaltet()
-        r.pruefe_umschaltung(STUFE + 1, _getrennter_entwurf(r))
-        assert not r.zustand.umgeschaltet
+        assert r.lastweg_ok(np.ones(r.funktionale.n_aktiv))
+        assert not r.lastweg_ok(_getrennter_entwurf(r))
 
 
-class TestRueckfallInDerSchleife:
-    def test_der_lauf_rechnet_nach_dem_rueckfall_ohne_b1n_zu_ende(self, monkeypatch):
+class TestAussetzenInDerSchleife:
+    def test_der_lauf_setzt_aus_und_schaltet_wieder_ein(self, monkeypatch):
         import voxwerk.optimize.robust as modul
         from voxwerk.optimize.schleife import PHASE_ROBUST, PHASE_VOR, optimiere
 
-        echt = modul.lastweg_ausreichend
         aufrufe: list[int] = []
 
-        def zerreisst_beim_dritten_mal(*a, **k):
+        def zerreisst_im_dritten_und_vierten(*_a, **_k):
             aufrufe.append(1)
-            return False if len(aufrufe) >= 3 else echt(*a, **k)
+            return len(aufrufe) not in (3, 4)  # sonst verbunden: kein Zufall des kleinen Modells
 
-        monkeypatch.setattr(modul, "lastweg_ausreichend", zerreisst_beim_dritten_mal)
+        monkeypatch.setattr(modul, "lastweg_ausreichend", zerreisst_im_dritten_und_vierten)
         a = aufgabe()
         k = Konstanten(
             **{**SCHNELL, "umschalt_zusammenhang": 0.01},
-            max_iterationen=STUFE + 6,
+            max_iterationen=STUFE + 8,
             umschalt_grauanteil=1.0,
         )
         f, r = robust_zu(a, k)
         ergebnis = optimiere(f, a.ziel.verbleibender_anteil, konstanten=k, umschaltung=r)
         phasen = [z.phase for z in ergebnis.protokoll]
-        # Iteration STUFE: umgeschaltet; STUFE + 1: mit b1n; ab STUFE + 2: zurueck ohne b1n.
+        # STUFE: umgeschaltet; STUFE + 1: b1n; STUFE + 2 und + 3: ausgesetzt; danach wieder b1n.
         assert phasen[STUFE : STUFE + 2] == [PHASE_ROBUST, PHASE_ROBUST], phasen
-        assert all(p == PHASE_VOR for p in phasen[STUFE + 2 :])
-        assert len(ergebnis.protokoll) == STUFE + 6, "der Lauf wird fertig"
+        assert phasen[STUFE + 2 : STUFE + 4] == [PHASE_VOR, PHASE_VOR], phasen
+        assert all(p == PHASE_ROBUST for p in phasen[STUFE + 4 :]), phasen[STUFE:]
+        assert len(ergebnis.protokoll) == STUFE + 8, "der Lauf wird fertig"
         z = ergebnis.umschaltung
-        assert z.iteration == STUFE and z.zurueckgenommen == STUFE + 2
-        assert not z.umgeschaltet
+        assert z.iteration == STUFE and z.ausgesetzt == 2 and z.zurueckgenommen is None
+        assert z.umgeschaltet
         assert np.all(np.isfinite(ergebnis.dichte))

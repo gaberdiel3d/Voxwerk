@@ -304,6 +304,13 @@ class Umschaltzustand:
         zurueckgenommen: Iteration, ab der der Lauf **nach** der Umschaltung wieder ohne b1n
             rechnet, weil im erodierten Entwurf die Last an keinem Lager mehr hing (Kopfhalter,
             18.11.2026); `None`, wenn es nicht vorkam. Danach wird nicht wieder umgeschaltet.
+            **Seit dem 25.11.2026 wird nicht mehr zurueckgenommen, sondern ausgesetzt**
+            (`ausgesetzt`); das Feld bleibt, damit aeltere Checkpoints lesbar sind.
+        ausgesetzt: Wie viele Iterationen nach der Umschaltung ohne b1n gerechnet wurden, weil im
+            erodierten Entwurf die Last an keinem Lager hing. Die naechste Iteration versucht es
+            wieder (Wandwinkel2, 25.11.2026: der Lastweg riss in Iteration 63, eine dauerhafte
+            Rücknahme liess dem Optimierer keine Zeit, die Verbindung zu verstaerken).
+        zuletzt_ausgesetzt: Ob die **letzte** Pruefung ausgesetzt hat; nicht im Checkpoint.
     """
 
     grauanteil_zuletzt: float | None = None
@@ -315,6 +322,8 @@ class Umschaltzustand:
     aufrufe: int = 0
     verschoben: int = 0
     zurueckgenommen: int | None = None
+    ausgesetzt: int = 0
+    zuletzt_ausgesetzt: bool = False
 
     @property
     def umgeschaltet(self) -> bool:
@@ -341,6 +350,7 @@ class Umschaltzustand:
             "schranke_dil": _zahl_oder_nan(self.schranke_dil),
             "aufrufe": np.int64(self.aufrufe),
             "verschoben": np.int64(self.verschoben),
+            "ausgesetzt": np.int64(self.ausgesetzt),
             "zurueckgenommen": np.int64(
                 -1 if self.zurueckgenommen is None else self.zurueckgenommen
             ),
@@ -351,7 +361,9 @@ class Umschaltzustand:
         """Die Umkehrung von `als_felder`; fehlt ein Feld, ist die Datei kaputt."""
         # `verschoben` gibt es seit dem 17.11.2026, `zurueckgenommen` seit dem 18.11.2026; aeltere
         # Dateien ohne diese Felder sind nicht kaputt.
-        fehlend = sorted(set(cls().als_felder()) - set(felder) - {"verschoben", "zurueckgenommen"})
+        fehlend = sorted(
+            set(cls().als_felder()) - set(felder) - {"verschoben", "zurueckgenommen", "ausgesetzt"}
+        )
         if fehlend:
             raise ValueError(
                 "Der Zustand der Umschaltung im Checkpoint ist unvollständig, es fehlen: "
@@ -368,6 +380,7 @@ class Umschaltzustand:
             schranke_dil=_aus_nan(felder["schranke_dil"]),
             aufrufe=int(felder["aufrufe"]),
             verschoben=int(felder["verschoben"]) if "verschoben" in felder else 0,
+            ausgesetzt=int(felder["ausgesetzt"]) if "ausgesetzt" in felder else 0,
             zurueckgenommen=(
                 int(felder["zurueckgenommen"])
                 if "zurueckgenommen" in felder and int(felder["zurueckgenommen"]) >= 0
@@ -399,6 +412,12 @@ class Umschaltzustand:
                 text += (
                     f" Die Umschaltung musste {self.verschoben} Iterationen warten, weil im "
                     "erodierten Entwurf die Last an keinem Lager hing."
+                )
+            if self.ausgesetzt:
+                text += (
+                    f" In {self.ausgesetzt} Iterationen nach der Umschaltung rechnete der Lauf "
+                    "ohne b1n, weil im erodierten Entwurf die Last an keinem Lager hing; danach "
+                    "wurde es jeweils wieder versucht."
                 )
             return text
         if self.verschoben:
@@ -542,8 +561,13 @@ class RobusteFormulierung:
             # kann ihn erst spaeter reissen (Kopfhalter: Umschaltung bei 50, Bruch bei 61). Dann
             # rechnet der Lauf ohne b1n weiter, statt am unloesbaren System abzubrechen.
             if x is not None and not self._lastweg_im_erodierten(x):
-                self.zustand = replace(z, zurueckgenommen=int(iteration))
+                # Nicht mehr dauerhaft zurueck (bis 24.11.2026): Diese Iteration rechnet ohne b1n,
+                # die naechste versucht es wieder. Der Entwurf hat dann einen Schritt Zeit, die
+                # Verbindung zu verstaerken.
+                self.zustand = replace(z, ausgesetzt=z.ausgesetzt + 1, zuletzt_ausgesetzt=True)
                 return False
+            if z.zuletzt_ausgesetzt:
+                self.zustand = replace(z, zuletzt_ausgesetzt=False)
             return True
         if not stufe_erreicht(self.konstanten, iteration) or z.grauanteil_zuletzt is None:
             return False
@@ -560,6 +584,10 @@ class RobusteFormulierung:
                 )
         self.zustand = z
         return z.umgeschaltet
+
+    def lastweg_ok(self, x: np.ndarray) -> bool:
+        """Ob b1n an diesem Entwurf auswertbar ist (Lastweg im erodierten Entwurf, mit Toleranz)."""
+        return self._lastweg_im_erodierten(x)
 
     def _lastweg_im_erodierten(self, x: np.ndarray) -> bool:
         """Schliesst im erodierten Entwurf jedes belastete Material an ein Lager an?"""

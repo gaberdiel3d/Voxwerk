@@ -565,6 +565,14 @@ def _mindestgroesse_in_bericht(bericht: Bericht, umschaltung, text, robust) -> N
             ),
         ]
     )
+    if umschaltung.ausgesetzt:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Ohne b1n nach der Umschaltung",
+                f"{umschaltung.ausgesetzt} Iterationen",
+                "Lastweg im erodierten Entwurf gerissen; danach jeweils neu versucht",
+            )
+        )
     if robust is None:
         return
     abschnitt.zeilen.extend(

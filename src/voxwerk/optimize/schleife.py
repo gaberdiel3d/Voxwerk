@@ -1097,7 +1097,9 @@ def optimiere(
     # dafuer kostet `abschluss` eine FE-Loesung mehr.
     p_letzte = k.strafexponent(letzte)
     abschluss = None
-    if umschaltung is not None and umschaltung.zustand.umgeschaltet:
+    # Ob b1n am **letzten** x auswertbar ist, wurde nur fuer das davor geprueft: Der letzte Schritt
+    # kann den Lastweg im erodierten Entwurf gerissen haben, dann rechnet der Abschluss ohne b1n.
+    if umschaltung is not None and umschaltung.zustand.umgeschaltet and umschaltung.lastweg_ok(x):
         werte = umschaltung.auswerten(x, strafexponent=p_letzte, nachfuehren=False)
         abschluss = umschaltung.abschluss(x, p_letzte, werte)
         nachgiebigkeit = abschluss.nachgiebigkeit_gedruckt
