@@ -510,6 +510,23 @@ KATALOG: dict[str, str] = {
     "umgeschaltet wird, sobald der Grauanteil der vorigen Iteration höchstens so groß ist [A]": (
         "switched as soon as the gray share of the previous iteration is at most this large [A]"
     ),
+    "ob der Lauf vor der Obergrenze endet, wenn er auskonvergiert ist": (
+        "whether the run ends before the limit once it has converged"
+    ),
+    "über so viele Iterationen müssen die Schwellen eingehalten sein": (
+        "the thresholds must hold over this many iterations"
+    ),
+    "mittlere Änderung der Entwurfsvariablen je Iteration darunter": (
+        "mean change of the design variables per iteration below this"
+    ),
+    "relative Änderung der Nachgiebigkeit je Iteration darunter": (
+        "relative change of the compliance per iteration below this"
+    ),
+    "so viele Lastknoten (Anteil) dürfen im erodierten Entwurf ohne Material sein; ihre Last geht "
+    "auf die übrigen, darüber wartet b1n": (
+        "this share of load nodes may lack material in the eroded design; their load goes to the "
+        "others, above it b1n waits"
+    ),
     "Spannung optimiert": "Stress optimized",
     "Ergebnis": "Result",
     "&Läufe ...": "&Runs ...",

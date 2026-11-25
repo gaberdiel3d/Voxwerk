@@ -927,7 +927,12 @@ def rechne_projekt(
     if speicher.abbruch and not speicher_ignorieren:
         raise ValueError(speicher.text)
     kennung = _kennung(pfad, aufbau, konfiguration)
-    konstanten = Konstanten() if iterationen is None else Konstanten(max_iterationen=iterationen)
+    # Abbruch bei Konvergenz (25.11.2026); `iterationen` bleibt die Obergrenze.
+    konstanten = (
+        Konstanten(konvergenz_abbruch=True)
+        if iterationen is None
+        else Konstanten(max_iterationen=iterationen, konvergenz_abbruch=True)
+    )
     if not aufgabe.drucker.isotrop:
         kennung["stuetzmodus"] = aufgabe.drucker.stuetzmodus_wirksam
     if stuetzen_erlaubt:

@@ -11120,3 +11120,11 @@ Alle Läufe: Wandwinkel2, 1,2 mm, 150 Iterationen, `--kein-nachweis`, Priorität
 **Nachgiebigkeit 54,3 statt 50,2 (+8 %):** Preis der robusten Formulierung bei gleicher Masse (199,4 g); dafür keine Stege unter der Mindestdicke mehr außer 0,02 % der Fläche. Restliche dünne Stellen bei (70,6; -203,7; 13,1), (96,5; -153,8; 12,9), (59,4; -94,5; 14,1) mm, je 8 bis 9 mm^2.
 
 **Offen:** `BEGRENZUNG_RAND_MM` = 2 mm ist für die Last zu groß (wählt Knoten neben der Fläche); jetzt unschädlich, weil die Elemente fest werden, aber die Last greift dort 1,4 mm neben der Fläche an. Die volle Testreihe ist noch nicht gelaufen (48 betroffene Dateien: 1.151 grün vor der letzten Änderung).
+
+### Abbruch bei Konvergenz wieder eingeführt (25.11.2026, Freigabe des Nutzers)
+
+**Gemessen (Wandwinkel2, 1,2 mm, ohne Nachweis):** 110 gegen 150 Iterationen: Optimierung 25,2 gegen 33,5 min; Nachgiebigkeit 54,44 gegen 54,33 (+0,2 %); Auslastung 0,157 gegen 0,156; Masse 199,76 gegen 199,43 g; 2,7 % der Material-Voxel anders; Urteil gleich (alle Prüfungen bestanden außer Mindestdicke, 0,03 % gegen 0,02 %).
+**Recherche:** OptiStruct (DESMAX 30, mit Fertigungsbedingungen 80, mit Spannungen 200; Abbruch bei Zieländerung unter 0,5 % zweimal), Abaqus (50 bzw. 80; Zieländerung unter 0,001 **und** mittlere Dichteänderung unter 0,005), Ansys (500 als Sicherheitsgrenze).
+**Umgesetzt:** `Konstanten.konvergenz_abbruch` (Voreinstellung aus, `projekt.rechne_projekt` schaltet ein), `konvergiert(protokoll, k, ziel)`: über 3 Iterationen nach dem Ende der Fortsetzung, gleiche Phase, `aenderung_rms` <= 0,005, relative Zieländerung <= 0,001 je Schritt, Masse innerhalb `MASSE_TOLERANZ`. 150 bleibt Obergrenze. Die Entscheidung vom 29.10.2026 (feste Grenze) ist damit aufgehoben.
+**Angenommen, offen:** nur an **einem** Teil gemessen; bei welcher Iteration das Kriterium am Wandwinkel2 greift, zeigt erst der nächste Lauf (aus dem Verlauf geschätzt 115 bis 120). An weiteren Teilen bestätigen.
+**Tests:** `tests/test_konvergenzabbruch.py` (14); 538 + 60 Tests der betroffenen Dateien grün; volle Reihe vorher 5.315 grün, 12 Fehler in veralteten Tests behoben (351178c).

@@ -86,7 +86,9 @@ class Konstanten:
     der kleinste tragende Durchmesser fiel von 4,75 auf 3,66 mm. Das Konzept
     warnt unter "typische Fehler" genau davor.
 
-    **Seit dem 29.10.2026 endet jeder Lauf an der festen Iterationsgrenze.**
+    **Vom 29.10. bis 25.11.2026 endete jeder Lauf an der festen Iterationsgrenze.** Seit dem
+    25.11.2026 gibt es wieder einen Abbruch bei Konvergenz (`konvergenz_abbruch`, im Produkt an).
+    Der fruehere Text dazu:
     Der automatische Konvergenzabbruch ueber Aenderung und Grauanteil ist auf
     Entscheidung des Nutzers entfernt. Ein manuell verworfener Lauf wird nach
     einer Aenderung ohnehin neu gerechnet. Die feste Grenze macht Laufzeit und
@@ -142,7 +144,29 @@ class Konstanten:
     schranke_alle: int = 10
     stuetzgewicht: float = 1.0
 
+    # **Abbruch bei Konvergenz** (wieder eingefuehrt am 25.11.2026, Freigabe des Nutzers). Am
+    # Wandwinkel2 (1,2 mm) ergaben 110 statt 150 Iterationen Nachgiebigkeit +0,2 %, Auslastung
+    # 0,157 gegen 0,156, dasselbe Urteil, 25,2 statt 33,5 min. Kriterium nach Abaqus (Ziel-
+    # aenderung unter 0,1 % und mittlere Dichteaenderung unter 0,005), hier ueber
+    # `konvergenz_fenster` Iterationen, erst nach der Fortsetzung, Masse eingehalten, gleiche
+    # Phase. Voreinstellung aus, damit die Pruefaufgaben der Tests ihre feste Laenge behalten;
+    # `projekt.rechne_projekt` schaltet ihn ein. 150 bleibt Obergrenze.
+    konvergenz_abbruch: bool = False
+    konvergenz_fenster: int = 3
+    konvergenz_aenderung_rms: float = 0.005
+    konvergenz_zielaenderung: float = 0.001
+
     def __post_init__(self) -> None:
+        if self.konvergenz_fenster < 2:
+            raise ValueError(
+                "Das Konvergenzfenster braucht mindestens zwei Iterationen, angegeben sind "
+                f"{self.konvergenz_fenster}."
+            )
+        if not self.konvergenz_aenderung_rms > 0.0 or not self.konvergenz_zielaenderung > 0.0:
+            raise ValueError(
+                "Die Konvergenzschwellen müssen positiv sein, angegeben sind "
+                f"{self.konvergenz_aenderung_rms} und {self.konvergenz_zielaenderung}."
+            )
         if not math.isfinite(self.stuetzgewicht) or self.stuetzgewicht < 0:
             raise ValueError("Das Gewicht des Stützbedarfs muss endlich und nichtnegativ sein.")
         if self.max_iterationen < 1:
@@ -732,6 +756,34 @@ PRUEFFENSTER = 20
 PENDELGRENZE = 0.01
 
 
+def konvergiert(protokoll: Sequence[Any], k: Konstanten, ziel_volumenanteil: float) -> bool:
+    """Ob der Lauf nach dem Kriterium von `Konstanten.konvergenz_abbruch` fertig ist.
+
+    Ueber die letzten `konvergenz_fenster` Zeilen: alle nach dem Ende der Fortsetzung, alle in
+    derselben Phase (eine ausgesetzte b1n-Iteration hat eine andere Nachgiebigkeit), mittlere
+    Dichteaenderung (`aenderung_rms`) und relative Zielaenderung je Schritt unter den Schwellen,
+    Masse innerhalb `MASSE_TOLERANZ`.
+    """
+    n = k.konvergenz_fenster
+    if not k.konvergenz_abbruch or len(protokoll) < n:
+        return False
+    fenster = list(protokoll[-n:])
+    if fenster[0].iteration < k.fortsetzung_fertig_ab:
+        return False
+    if len({getattr(z, "phase", None) for z in fenster}) != 1:
+        return False
+    if any(z.aenderung_rms > k.konvergenz_aenderung_rms for z in fenster):
+        return False
+    for vorher, jetzt in zip(fenster, fenster[1:], strict=False):
+        bezug = abs(vorher.nachgiebigkeit)
+        if bezug <= 0.0 or abs(jetzt.nachgiebigkeit - vorher.nachgiebigkeit) / bezug > (
+            k.konvergenz_zielaenderung
+        ):
+            return False
+    v = fenster[-1].volumenanteil
+    return abs(v - ziel_volumenanteil) <= MASSE_TOLERANZ * ziel_volumenanteil
+
+
 def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tuple[str, ...]:
     """Sucht nach Anzeichen, dass der Lauf nicht auskonvergiert ist.
 
@@ -799,9 +851,8 @@ GRENZE_BEDINGUNG = 1.0
 class Zulaessigkeit:
     """Ob Volumen- und Festigkeitsbedingung beim Abbruch eingehalten waren.
 
-    **Eine Auskunft, kein Kriterium.** Neue Laeufe enden an der festen
-    Iterationsgrenze. Der Grund "konvergiert" wird weiter ausgewertet,
-    damit Berichte aelterer Laeufe lesbar bleiben.
+    **Eine Auskunft, kein Kriterium.** Seit dem 25.11.2026 kann ein Lauf wieder
+    mit "konvergiert" enden (`konvergiert`); das Kriterium verlangt die Masse.
     """
 
     massenabweichung: float
@@ -1043,6 +1094,9 @@ def optimiere(
                 schreiber.flush()
             if rueckmeldung is not None:
                 rueckmeldung(zeile)
+            if konvergiert(protokoll, k, ziel_volumenanteil):
+                abbruchgrund = "konvergiert"
+                break
             if checkpoint_datei is not None and geschafft % checkpoint_alle == 0:
                 schreibe_checkpoint(
                     checkpoint_datei,

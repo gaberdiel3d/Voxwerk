@@ -91,6 +91,10 @@ ERKLAERUNG: dict[str, str] = {
     "höchstens so groß ist [A]",
     "umschalt_zusammenhang": "Dichteschwelle, über der im erodierten Entwurf jede Last über "
     "Flächennachbarn an ein Lager anschließen muss; sonst wartet die Umschaltung auf b1n",
+    "konvergenz_abbruch": "ob der Lauf vor der Obergrenze endet, wenn er auskonvergiert ist",
+    "konvergenz_fenster": "über so viele Iterationen müssen die Schwellen eingehalten sein",
+    "konvergenz_aenderung_rms": "mittlere Änderung der Entwurfsvariablen je Iteration darunter",
+    "konvergenz_zielaenderung": "relative Änderung der Nachgiebigkeit je Iteration darunter",
     "umschalt_lose_anteil": "so viele Lastknoten (Anteil) dürfen im erodierten Entwurf ohne "
     "Material sein; ihre Last geht auf die übrigen, darüber wartet b1n",
     "eta_erodiert": "Projektionsschwelle des erodierten Entwurfs (c und Festigkeit nach b1n)",
