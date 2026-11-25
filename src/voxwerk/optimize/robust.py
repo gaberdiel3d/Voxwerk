@@ -123,6 +123,11 @@ def interne_konstanten(k: Konstanten) -> dict[str, tuple[str, str]]:
             "Umgeschaltet wird erst, wenn im erodierten Entwurf jedes belastete Material über "
             "Flächennachbarn an ein Lager anschließt; sonst ist das System nicht lösbar",
         ),
+        "Lose Lastknoten bei b1n": (
+            f"höchstens {k.umschalt_lose_anteil:.0%} der belasteten Knoten",
+            "Lastknoten, die im erodierten Entwurf an keinem Material hängen, geben ihre Last an "
+            "die übrigen ab (Gesamtkraft gleich); darüber wartet die Umschaltung",
+        ),
         "Nachführung V*_dil": (
             f"alle {k.schranke_alle} Iterationen",
             "V*_dil = V* V_dil / V_int (Fernández u. a. 2020, Gl. 13), gesetzt bei der Umschaltung",
@@ -148,22 +153,22 @@ def _elemente_an_knoten(knoten: np.ndarray, gitter) -> np.ndarray:
     return maske
 
 
-def lastweg_unterbrochen(
+def lose_lastknoten(
     dichte: np.ndarray,
     gitter,
     stuetz_dofs: np.ndarray,
     kraefte: Sequence[np.ndarray],
     schwelle: float,
-) -> int:
-    """Wie viele belastete Knoten haengen im Entwurf an keinem Lager?
+) -> tuple[np.ndarray, int]:
+    """Welche belasteten Knoten haengen im Entwurf an keinem Lager? (Indizes, Zahl aller belasteten)
 
     Material ist, was ueber `schwelle` liegt. Zusammengehoerig sind Elemente, die eine **Flaeche**
     teilen (6er-Nachbarschaft, wie beim Fuellen geschlossener Hohlraeume): Wer nur an einer Kante
     oder Ecke haengt, traegt praktisch nichts. Belastet ist ein Knoten, an dem ein Lastvektor (in
     einem der Lastfaelle) angreift. Er ist **getragen**, wenn mindestens eines seiner (bis zu
     acht) Elemente Material ist und zu einer Komponente mit Lager (oder Federlager) gehoert.
-    Greift eine Last nur an Elementen unter der Schwelle an, ist sie nicht getragen. Das Ergebnis
-    null heisst: Jede Last hat einen Weg zu einem Lager.
+    Greift eine Last nur an Elementen unter der Schwelle an, ist sie nicht getragen. Keine
+    losen Knoten heisst: Jede Last hat einen Weg zu einem Lager.
 
     **Warum:** Haengt eine Last im erodierten Entwurf an keinem Lager, ist das System nicht
     loesbar; Mehrgitter und AMG scheitern (Kopfhalter, 17.11.2026: ein Lastgebiet mit 1.159
@@ -207,7 +212,66 @@ def lastweg_unterbrochen(
         ex, ey, ez = kx + dx, ky + dy, kz + dz
         ok = (ex >= 0) & (ex < nx) & (ey >= 0) & (ey < ny) & (ez >= 0) & (ez < nz)
         traegt[ok] |= getragen[ez[ok], ey[ok], ex[ok]]
-    return int(np.count_nonzero(~traegt))
+    return knoten[~traegt], int(knoten.size)
+
+
+def lastweg_unterbrochen(
+    dichte: np.ndarray,
+    gitter,
+    stuetz_dofs: np.ndarray,
+    kraefte: Sequence[np.ndarray],
+    schwelle: float,
+) -> int:
+    """Wie viele belastete Knoten haengen im Entwurf an keinem Lager? (siehe `lose_lastknoten`)"""
+    return int(lose_lastknoten(dichte, gitter, stuetz_dofs, kraefte, schwelle)[0].size)
+
+
+def lastweg_ausreichend(
+    dichte: np.ndarray,
+    gitter,
+    stuetz_dofs: np.ndarray,
+    kraefte: Sequence[np.ndarray],
+    schwelle: float,
+    erlaubter_anteil: float,
+) -> bool:
+    """Ob hoechstens `erlaubter_anteil` der belasteten Knoten lose haengen.
+
+    Gemessen am Wandwinkel2-Lauf (25.11.2026): 22 von 4.040 Lastknoten (0,54 %) an einer Kante der
+    Kraftfläche hingen im erodierten Entwurf an keinem Material, das System war trotzdem lösbar.
+    Mit Anteil 0 gilt die frühere strenge Regel (kein einziger loser Knoten). Der Kopfhalter-Fall
+    (595 belastete Knoten ohne Anschluss) liegt weit darüber.
+    """
+    lose, belastet = lose_lastknoten(dichte, gitter, stuetz_dofs, kraefte, schwelle)
+    return lose.size <= erlaubter_anteil * belastet
+
+
+def entlaste_lose_knoten(kraefte: Sequence[np.ndarray], lose: np.ndarray) -> list[np.ndarray]:
+    """Nimmt den losen Knoten ihre Last ab und verteilt sie auf die übrigen belasteten Knoten.
+
+    Je Kraftkomponente bleibt die Resultierende gleich (wie bei Lastknoten am Lager,
+    `geometry_in.aufbau`). Eine Komponente ohne Nettolast (reines Moment) bleibt ohne Skalierung;
+    liegt die ganze Last einer Komponente auf losen Knoten, ist eine Verteilung unmöglich.
+    """
+    lose = np.asarray(lose, dtype=np.int64)
+    neu = []
+    for kraft in kraefte:
+        k = np.array(kraft, dtype=np.float64, copy=True)
+        if lose.size:
+            for c in range(3):
+                soll = float(k[c::3].sum())
+                betrag = float(np.abs(k[c::3]).sum())
+                k[lose * 3 + c] = 0.0
+                rest = float(k[c::3].sum())
+                if abs(soll) <= 1e-12 * max(betrag, 1e-300):
+                    continue  # reine Momentenverteilung: ohne Nettolast, nichts nachzuskalieren
+                if abs(rest) <= 1e-12 * abs(soll):
+                    raise ValueError(
+                        "Die ganze Last liegt auf Knoten ohne Material; sie lässt sich nicht auf "
+                        "andere Knoten verteilen."
+                    )
+                k[c::3] *= soll / rest
+        neu.append(k)
+    return neu
 
 
 def _zahl_oder_nan(wert: float | None) -> np.ndarray:
@@ -431,6 +495,8 @@ class RobusteFormulierung:
         self.ziel = float(ziel)
         self.konstanten = konstanten
         self.zustand = zustand if zustand is not None else Umschaltzustand()
+        self.lose_lastknoten = 0
+        """Wie viele Lastknoten in der letzten Auswertung lose hingen (ihre Last wurde verteilt)."""
 
         kette = funktionale.kette
         stelle = _projektion_in(kette)
@@ -501,14 +567,33 @@ class RobusteFormulierung:
         werte = f._pruefe(x)
         self._beta_angleichen()
         d_ero = self.ero.forward(werte)
-        nicht_getragen = lastweg_unterbrochen(
+        return lastweg_ausreichend(
             d_ero,
             f.operator.gitter,
             f.operator.stuetz_dofs,
             f.lasten_bei(d_ero),
             self.konstanten.umschalt_zusammenhang,
+            self.konstanten.umschalt_lose_anteil,
         )
-        return nicht_getragen == 0
+
+    def _kraefte_ohne_lose(self, d_ero: np.ndarray) -> list[np.ndarray]:
+        """Die Lasten am erodierten Entwurf; lose Lastknoten geben ihre Last ab (siehe oben)."""
+        f = self.funktionale
+        kraefte = f.lasten_bei(d_ero)
+        lose, belastet = lose_lastknoten(
+            d_ero,
+            f.operator.gitter,
+            f.operator.stuetz_dofs,
+            kraefte,
+            self.konstanten.umschalt_zusammenhang,
+        )
+        self.lose_lastknoten = int(lose.size)
+        # Nur wenige: Die Last wandert auf die uebrigen. Viele: unveraendert lassen, der Loeser
+        # scheitert dann mit der Ursache (`_fehler_mit_ursache`), und die Umschaltung wird
+        # zurueckgenommen.
+        if lose.size and lose.size <= self.konstanten.umschalt_lose_anteil * belastet:
+            return entlaste_lose_knoten(kraefte, lose)
+        return kraefte
 
     def _fehler_mit_ursache(self, fehler: RuntimeError, d_ero: np.ndarray, kraefte) -> RuntimeError:
         """Der Fehler des Loesers, ergaenzt um die Ursache, wenn Last und Lager getrennt sind."""
@@ -581,7 +666,7 @@ class RobusteFormulierung:
         f._mitschrift = mitschrift
 
         d_ero = self.ero.forward(werte)
-        kraefte = f.lasten_bei(d_ero)
+        kraefte = self._kraefte_ohne_lose(d_ero)
         try:
             ergebnis = f._zustand(d_ero, kraefte, gewichte, strafexponent)
             loeser, loesungen, c_ero, d_dichte = ergebnis

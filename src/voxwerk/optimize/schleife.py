@@ -132,6 +132,11 @@ class Konstanten:
     umschalt_beta: float = 4.0
     umschalt_grauanteil: float = 0.30
     umschalt_zusammenhang: float = 0.5
+    # `umschalt_lose_anteil` (25.11.2026): Hoechstanteil der belasteten Knoten, die im erodierten
+    # Entwurf an keinem Material haengen duerfen. Gemessen am Wandwinkel2: 22 von 4.040 (0,54 %) an
+    # einer Kante der Kraftflaeche blockierten b1n in allen 100 Pruefungen, das System war loesbar.
+    # Ihre Last wird auf die uebrigen verteilt. Der Kopfhalter-Fall (595 Knoten) bleibt darueber.
+    umschalt_lose_anteil: float = 0.02
     eta_erodiert: float = 0.75
     eta_dilatiert: float = 0.25
     schranke_alle: int = 10
@@ -167,6 +172,11 @@ class Konstanten:
             raise ValueError(
                 "Die Dichteschwelle des Zusammenhangs vor der Umschaltung muss in (0, 1) liegen, "
                 f"angegeben ist {self.umschalt_zusammenhang}."
+            )
+        if not 0.0 <= self.umschalt_lose_anteil < 1.0:
+            raise ValueError(
+                "Der erlaubte Anteil loser Lastknoten vor der Umschaltung muss in [0, 1) liegen, "
+                f"angegeben ist {self.umschalt_lose_anteil}."
             )
         if not self.umschalt_strafexponent > 0.0 or not self.umschalt_beta > 0.0:
             raise ValueError(

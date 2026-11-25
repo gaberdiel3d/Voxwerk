@@ -196,6 +196,7 @@ class TestKonstanten:
             "Umschaltung auf b1n",
             "eta erodiert / dilatiert",
             "Zusammenhang vor der Umschaltung",
+            "Lose Lastknoten bei b1n",
             "Nachführung V*_dil",
         }
         assert "0.3" in werte["Umschaltung auf b1n"][0]

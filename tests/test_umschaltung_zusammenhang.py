@@ -351,14 +351,14 @@ class TestRueckfallInDerSchleife:
         import voxwerk.optimize.robust as modul
         from voxwerk.optimize.schleife import PHASE_ROBUST, PHASE_VOR, optimiere
 
-        echt = modul.lastweg_unterbrochen
+        echt = modul.lastweg_ausreichend
         aufrufe: list[int] = []
 
         def zerreisst_beim_dritten_mal(*a, **k):
             aufrufe.append(1)
-            return 7 if len(aufrufe) >= 3 else echt(*a, **k)
+            return False if len(aufrufe) >= 3 else echt(*a, **k)
 
-        monkeypatch.setattr(modul, "lastweg_unterbrochen", zerreisst_beim_dritten_mal)
+        monkeypatch.setattr(modul, "lastweg_ausreichend", zerreisst_beim_dritten_mal)
         a = aufgabe()
         k = Konstanten(
             **{**SCHNELL, "umschalt_zusammenhang": 0.01},
