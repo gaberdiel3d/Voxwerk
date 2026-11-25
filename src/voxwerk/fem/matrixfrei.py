@@ -64,16 +64,22 @@ besser, größer spart Verwaltung; die Pakete werden einzeln vergeben (`parallel
 if NUMBA_DA:
 
     @njit(parallel=True, cache=True)
-    def _produkt(xm, x, y, ke, s, fm, nx, ny, nz, bcdiag, block):  # pragma: no cover - Numba
+    def _produkt(x, y, ke, s, fm, nx, ny, nz, bcdiag, knoten, block):  # pragma: no cover
+        """Das Produkt fuer die Knoten der Liste (Herleitung oben; feste Summenreihenfolge).
+
+        Die Maskierung `x * fm` geschieht beim Einsammeln (dieselben Werte wie das fruehere Feld
+        `xm`); das spart ein eigenes, einfaedig gerechnetes Feld mit allen Freiheitsgraden.
+        """
         nnx = nx + 1
         nny = ny + 1
-        nn = nnx * nny * (nz + 1)
-        nbloecke = (nn + block - 1) // block
+        nl = knoten.size
+        nbloecke = (nl + block - 1) // block
         for b in prange(nbloecke):
             ue = np.empty(24)
-            n0 = b * block
-            n1 = min(nn, n0 + block)
-            for n in range(n0, n1):
+            k0 = b * block
+            k1 = min(nl, k0 + block)
+            for kk in range(k0, k1):
+                n = knoten[kk]
                 ix = n % nnx
                 t = n // nnx
                 iy = t % nny
@@ -100,9 +106,9 @@ if NUMBA_DA:
                                 nm = (ex + (m & 1)) + nnx * (
                                     (ey + ((m >> 1) & 1)) + nny * (ez + (m >> 2))
                                 )
-                                ue[3 * m] = xm[3 * nm]
-                                ue[3 * m + 1] = xm[3 * nm + 1]
-                                ue[3 * m + 2] = xm[3 * nm + 2]
+                                ue[3 * m] = x[3 * nm] * fm[3 * nm]
+                                ue[3 * m + 1] = x[3 * nm + 1] * fm[3 * nm + 1]
+                                ue[3 * m + 2] = x[3 * nm + 2] * fm[3 * nm + 2]
                             r0 = 3 * ((1 - cx) + 2 * (1 - cy) + 4 * (1 - cz))
                             b0 = 0.0
                             b1 = 0.0
@@ -119,6 +125,15 @@ if NUMBA_DA:
                 y[i0] = a0 if fm[i0] != 0.0 else bcdiag * x[i0]
                 y[i0 + 1] = a1 if fm[i0 + 1] != 0.0 else bcdiag * x[i0 + 1]
                 y[i0 + 2] = a2 if fm[i0 + 2] != 0.0 else bcdiag * x[i0 + 2]
+
+    @njit(parallel=True, cache=True)
+    def _tote_knoten(x, y, bcdiag, knoten):  # pragma: no cover - Numba
+        """y = bcdiag * x an den Knoten der Liste (tote Knoten: nur gesperrte Freiheitsgrade)."""
+        for kk in prange(knoten.size):
+            i0 = 3 * knoten[kk]
+            y[i0] = bcdiag * x[i0]
+            y[i0 + 1] = bcdiag * x[i0 + 1]
+            y[i0 + 2] = bcdiag * x[i0 + 2]
 
     @njit(parallel=True, cache=True)
     def _diagonale(d, ke, s, fm, nx, ny, nz, bcdiag, block):  # pragma: no cover - Numba
@@ -162,6 +177,24 @@ if NUMBA_DA:
                 d[i0 + 2] = a2 if fm[i0 + 2] != 0.0 else bcdiag
 
 
+def lebende_knoten(abmessungen: tuple[int, int, int], im_system: np.ndarray) -> np.ndarray | None:
+    """Die Knoten mit mindestens einem Element im System (aufsteigend), oder None, wenn alle.
+
+    Nur ueber diese muss das Produkt gehen: An den uebrigen haengt kein Element, ihre
+    Freiheitsgrade sind tot (gesperrt) und ihr Ergebnis ist `bcdiag * x`.
+    """
+    nx, ny, nz = (int(a) for a in abmessungen)
+    maske = np.asarray(im_system, dtype=bool).reshape(nz, ny, nx)
+    if maske.all():
+        return None
+    knoten = np.zeros((nz + 1, ny + 1, nx + 1), dtype=bool)
+    for cz in (0, 1):
+        for cy in (0, 1):
+            for cx in (0, 1):
+                knoten[cz : cz + nz, cy : cy + ny, cx : cx + nx] |= maske
+    return np.flatnonzero(knoten.ravel()).astype(np.int64)
+
+
 def freimaske(ndof: int, gesperrt: np.ndarray) -> np.ndarray:
     """1,0 an freien, 0,0 an gesperrten Freiheitsgraden, Form (ndof,)."""
     fm = np.ones(ndof, dtype=np.float64)
@@ -184,6 +217,9 @@ class MatrixfreieMatrix:
         feder_dofs: Freiheitsgrade mit Feder, Form (m,), aufsteigend; leer ohne Federn.
         feder_k: Federsteifigkeiten dazu, Form (m,).
         zu_csr: Baut bei Bedarf die CSR-Matrix derselben Matrix (Rückfall auf AMG).
+        lebende_knoten: Siehe `lebende_knoten`; mit ihr geht das Produkt nur über diese Knoten
+            (25.11.2026, Wandwinkel2: 43 % der Knoten). Alle anderen müssen nur tote
+            Freiheitsgrade haben (Freimaske null), sonst ist es ein Fehler. None: alle Knoten.
     """
 
     matrixfrei = True
@@ -199,6 +235,7 @@ class MatrixfreieMatrix:
         feder_dofs: np.ndarray,
         feder_k: np.ndarray,
         zu_csr: Callable[[], sp.csr_matrix],
+        lebende_knoten: np.ndarray | None = None,
     ) -> None:
         if not NUMBA_DA:
             raise ValueError(
@@ -217,6 +254,21 @@ class MatrixfreieMatrix:
         self.shape = (ndof, ndof)
         self.dtype = np.dtype(np.float64)
         self._diag: np.ndarray | None = None
+        self.lebende_knoten = None
+        self._liste = np.arange(ndof // 3, dtype=np.int64)
+        self._tote = np.zeros(0, dtype=np.int64)
+        if lebende_knoten is not None:
+            liste = np.ascontiguousarray(lebende_knoten, dtype=np.int64)
+            tot = np.ones(ndof // 3, dtype=bool)
+            tot[liste] = False
+            if np.any(self._fm.reshape(-1, 3)[tot] != 0.0):
+                raise ValueError(
+                    "Ein Knoten ohne Element hat einen freien Freiheitsgrad; er müsste tot sein. "
+                    "Das Produkt über die lebenden Knoten allein wäre dann falsch."
+                )
+            self.lebende_knoten = liste
+            self._liste = liste
+            self._tote = np.flatnonzero(tot).astype(np.int64)
 
     def __matmul__(self, x: np.ndarray) -> np.ndarray:
         wert = np.asarray(x, dtype=np.float64)
@@ -225,9 +277,11 @@ class MatrixfreieMatrix:
                 f"Der Vektor muss die Form ({self.shape[0]},) haben, angegeben ist {wert.shape}."
             )
         y = np.empty(self.shape[0])
+        # Tote Knoten (Freimaske null): `bcdiag * x`; die lebenden schreibt der Kern.
+        if self._tote.size:
+            _tote_knoten(wert, y, self._bcdiag, self._tote)
         with numba.parallel_chunksize(1):
             _produkt(
-                wert * self._fm,
                 wert,
                 y,
                 self._ke,
@@ -237,6 +291,7 @@ class MatrixfreieMatrix:
                 self._ny,
                 self._nz,
                 self._bcdiag,
+                self._liste,
                 KNOTEN_BLOCK,
             )
         if self._feder_dofs.size:

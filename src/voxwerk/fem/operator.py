@@ -30,7 +30,7 @@ import scipy.sparse as sp
 from voxwerk.core.problem import Gitter
 from voxwerk.fem.hexaeder import elementsteifigkeit
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
-from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske
+from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske, lebende_knoten
 from voxwerk.fem.zusammenbau import Zusammenbauer, pruefe_maske
 
 
@@ -419,6 +419,11 @@ class FEOperator:
         wirksam = s if self.aktiv is None else np.where(self.aktiv, s, 0.0)
         if self._freimaske is None:
             self._freimaske = freimaske(self.ndof, np.union1d(self.gesperrte_dofs, self.tote_dofs))
+        if not hasattr(self, "_lebende_knoten"):
+            # Einmal je Operator: die Elemente im System (`aktiv`, ohne lose Teile) liegen fest.
+            self._lebende_knoten = (
+                None if self.aktiv is None else lebende_knoten(self.gitter.abmessungen, self.aktiv)
+            )
         return MatrixfreieMatrix(
             self.gitter.abmessungen,
             self.elementmatrix,
@@ -428,6 +433,7 @@ class FEOperator:
             self._feder_dofs,
             self._feder_k,
             lambda: self.zusammenbauen(s),
+            lebende_knoten=self._lebende_knoten,
         )
 
     def federkraefte(self, u: np.ndarray) -> np.ndarray:

@@ -212,3 +212,77 @@ class TestFunktionale:
 
         with pytest.raises(ValueError, match="Numba"):
             baue_funktionale(_aufgabe(), feinoperator="numba")
+
+
+class TestNurLebendeKnoten:
+    """Das Produkt geht nur über Knoten mit einem Element im System (25.11.2026).
+
+    Gemessen am Wandwinkel2 (1,2 mm): 58 % der Elemente leer, 43 % der Knoten am Bauteil; das
+    Produkt ohne ein einziges Element kostete 12,8 von 23,2 ms, nur für den Gang über die Knoten.
+    Die übrigen Knoten haben nur gesperrte (tote) Freiheitsgrade, ihr Ergebnis ist `bcdiag * x`.
+    """
+
+    def _l_form(self):
+        gitter = Gitter(10, 8, 6, h_mm=1.0)
+        i, j, k = gitter.elementindizes()
+        aktiv = (i < 3) | (k < 2)  # ein L: der Rest des Quaders ist leer
+        knoten = gitter.knotenkoordinaten()
+        lager = gitter.freiheitsgrade(np.flatnonzero(knoten[:, 0] < 1e-9))
+        op = FEOperator(gitter, steifigkeit(PLA), lager, aktiv=aktiv)
+        rng = np.random.default_rng(3)
+        s = simp_skalierung(rng.uniform(0.0, 1.0, gitter.nel), e_min=E_MIN)
+        return op, s, rng
+
+    def test_bitgleich_zum_gang_ueber_alle_knoten(self):
+        from voxwerk.fem.matrixfrei import MatrixfreieMatrix
+
+        op, s, rng = self._l_form()
+        mf = op.zusammenbauen_matrixfrei(s)
+        assert mf.lebende_knoten is not None and mf.lebende_knoten.size < (11 * 9 * 7)
+        alle = MatrixfreieMatrix(
+            op.gitter.abmessungen,
+            op.elementmatrix,
+            mf._s,
+            mf._fm,
+            mf._bcdiag,
+            mf._feder_dofs,
+            mf._feder_k,
+            mf._zu_csr,
+        )
+        assert alle.lebende_knoten is None
+        for _ in range(3):
+            x = rng.standard_normal(op.ndof)
+            assert np.array_equal(mf @ x, alle @ x)
+
+    def test_gleich_der_csr_matrix(self):
+        op, s, rng = self._l_form()
+        k = op.zusammenbauen(s)
+        mf = op.zusammenbauen_matrixfrei(s)
+        x = rng.standard_normal(op.ndof)
+        ref = k @ x
+        np.testing.assert_allclose(mf @ x, ref, rtol=1e-12, atol=1e-12 * np.abs(ref).max())
+
+    def test_ohne_leere_elemente_gilt_der_alte_weg(self):
+        op, s, _ = _operator((4, 3, 3))
+        assert op.zusammenbauen_matrixfrei(s).lebende_knoten is None
+
+    def test_ein_freier_freiheitsgrad_an_einem_toten_knoten_ist_ein_fehler(self):
+        from voxwerk.fem.matrixfrei import MatrixfreieMatrix
+
+        op, s, _ = self._l_form()
+        mf = op.zusammenbauen_matrixfrei(s)
+        fm = mf._fm.copy()
+        tot = np.setdiff1d(np.arange(op.ndof // 3), mf.lebende_knoten)[0]
+        fm[3 * tot] = 1.0
+        with pytest.raises(ValueError, match="tot"):
+            MatrixfreieMatrix(
+                op.gitter.abmessungen,
+                op.elementmatrix,
+                mf._s,
+                fm,
+                mf._bcdiag,
+                mf._feder_dofs,
+                mf._feder_k,
+                mf._zu_csr,
+                lebende_knoten=mf.lebende_knoten,
+            )
