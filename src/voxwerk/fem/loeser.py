@@ -548,9 +548,14 @@ class ParallelerAmgLoeser:
     def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
         """Löst K u = rechte_seite und prüft das Ergebnis am echten Residuum nach.
 
+        **Es entscheidet das echte Residuum, nicht der Abbruchgrund**, wie beim `AmgLoeser`:
+        Endet CG an der Schrittgrenze, ist die Lösung brauchbar, solange sie die Toleranz um
+        höchstens `RESIDUUM_FAKTOR` verfehlt. Bis zum 26.11.2026 verlangte dieser Löser zusätzlich
+        „konvergiert“ und verwarf am Fontblock eine Lösung mit 2,1e-8 (Grenze 1e-7).
+
         Raises:
-            RuntimeError: wenn CG nicht konvergiert (Schrittgrenze, indefinit) oder das echte
-                Residuum die Toleranz um mehr als `RESIDUUM_FAKTOR` verfehlt.
+            RuntimeError: wenn das echte Residuum die Toleranz um mehr als `RESIDUUM_FAKTOR`
+                verfehlt.
         """
         from voxwerk.fem.mehrgitter import pcg  # noqa: PLC0415
 
@@ -568,7 +573,7 @@ class ParallelerAmgLoeser:
             0.0 if norm_b == 0.0 else float(np.linalg.norm(self._matrix @ u - b) / norm_b)
         )
         grenze = RESIDUUM_FAKTOR * self._toleranz
-        if grund != "konvergiert" or self.residuum > grenze:
+        if not self.residuum <= grenze:  # auch NaN ist ein Fehler
             raise RuntimeError(
                 f"Der AMG-Löser hat nach {self.iterationen} Iterationen ein Residuum von "
                 f"{self.residuum:.3e} statt der geforderten {grenze:.3e} "

@@ -112,6 +112,40 @@ class TestFehler:
             loeser.solve(f)
         assert loeser.iterationen is not None and loeser.residuum is not None
 
+    def test_es_entscheidet_das_echte_residuum_nicht_die_schrittgrenze(self, monkeypatch) -> None:
+        """Wie beim `AmgLoeser`: Angenommen wird, was höchstens `RESIDUUM_FAKTOR` mal die Toleranz
+        verfehlt, auch wenn CG an der Schrittgrenze endet.
+
+        Gemessen am Fontblock (26.11.2026, 0,65 mm): 500 Schritte, echtes Residuum 2,1e-8 bei
+        Toleranz 1e-8 (Grenze 1e-7). Der parallele Löser verlangte zusätzlich „konvergiert“ und
+        verwarf die brauchbare Lösung; der Nachweis fiel aus.
+        """
+        from voxwerk.fem import mehrgitter
+
+        _, _, _, _, a, moden, f = _kragarm()
+        genau = spsolve(a.tocsc(), f)
+        monkeypatch.setattr(
+            mehrgitter, "pcg", lambda *args, **kwargs: (genau.copy(), 500, "Schrittgrenze")
+        )
+        loeser = ParallelerAmgLoeser(a, moden, toleranz=1e-8, maxit=500)
+        u = loeser.solve(f)
+        assert np.allclose(u, genau)
+        assert loeser.iterationen == 500
+
+    def test_an_der_schrittgrenze_mit_zu_grossem_residuum_bleibt_es_ein_fehler(
+        self, monkeypatch
+    ) -> None:
+        from voxwerk.fem import mehrgitter
+
+        _, _, _, _, a, moden, f = _kragarm()
+        schlecht = 0.9 * spsolve(a.tocsc(), f)
+        monkeypatch.setattr(
+            mehrgitter, "pcg", lambda *args, **kwargs: (schlecht.copy(), 500, "Schrittgrenze")
+        )
+        loeser = ParallelerAmgLoeser(a, moden, toleranz=1e-8, maxit=500)
+        with pytest.raises(RuntimeError, match="Schrittgrenze"):
+            loeser.solve(f)
+
     def test_falsche_moden_werden_abgelehnt(self) -> None:
         _, _, _, _, a, moden, _ = _kragarm()
         with pytest.raises(ValueError, match="Starrkörpermoden"):
@@ -147,3 +181,15 @@ class TestImNachweis:
         basis, c, gesperrt, kraft, *_ = _kragarm()
         loese_tetraeder_mehrere(basis, c, gesperrt, [kraft], loeser="iterativ")
         assert gebaut == ["parallel"]
+
+
+class TestSchrittgrenze:
+    def test_die_schrittgrenze_laesst_dem_gemessenen_reichlich_platz(self) -> None:
+        """Gemessen am Fontblock (26.11.2026, 0,65 mm, 140.671 Tetraeder): CG fällt stetig, eine
+        Größenordnung je rund 100 Schritte, und erreicht 1e-8 nach 676 Schritten (104 s). Nach 500
+        stand es bei 5e-7 und damit über der Abnahmegrenze; der Nachweis fiel aus. Muster der
+        Grenze wie bisher: rund das Dreifache des größten gemessenen Werts; geprüft wird das
+        Doppelte."""
+        from voxwerk.validation.tetraeder_fe import ITERATIV_MAXIT
+
+        assert ITERATIV_MAXIT >= 2 * 676

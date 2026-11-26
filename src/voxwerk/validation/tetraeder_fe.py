@@ -106,18 +106,21 @@ Prozesses (9,7 GB) lag dabei im Zusammenbau der Matrix durch scikit-fem
 des AMG-Aufbaus 4,9 GB, waehrend des CG 2,5 GB).
 """
 
-ITERATIV_MAXIT = 500
+ITERATIV_MAXIT = 2000
 """Hoechstzahl der CG-Schritte im iterativen Loeser.
 
 Muster wie `fem.loeser.DECKEL_FAKTOR`: gut das Dreifache des Gemessenen.
 Gemessen bei `ITERATIV_TOLERANZ` (`spikes/tet_amg_nachweis.py`, 07.11.2026,
 Bauteil aus `examples`): 136 Schritte am 4-mm-Netz (235.113 freie
 Freiheitsgrade), 122 am 2-mm-Netz des 1-mm-Laufs (827.361; etwa 0,83 s je
-Schritt). Die Schrittzahl waechst mit der Netzgroesse nicht. Ein Fehlschlag
-kostet am 2-mm-Netz damit hoechstens rund sieben Minuten statt der halben
-Stunde, die `STANDARD_MAXIT` (2000) erlauben würde. Dass 500 fuer andere,
-zierlichere Bauteile reicht, ist nicht gemessen [A]; reicht es nicht, bricht
-der Nachweis mit Meldung ab.
+Schritt). **Bis zum 26.11.2026 stand hier 500**, mit der Annahme, das reiche
+auch fuer zierlichere Bauteile [A]. Der Fontblock widerlegt sie: 676 Schritte
+(140.671 Tetraeder, 680.997 Unbekannte, 104 s mit `ParallelerAmgLoeser`), das
+Residuum faellt stetig um eine Größenordnung je rund 100 Schritte; nach 500
+stand es bei 5e-7 ueber der Abnahmegrenze, und der Nachweis fiel aus. 2000
+(= `STANDARD_MAXIT`) ist gut das Dreifache davon. Ein Fehlschlag kostet mit dem
+parallelen Loeser (0,15 bis 0,26 s je Schritt gemessen) hoechstens rund 5 bis
+9 Minuten. Konvergiert CG, kostet die höhere Grenze nichts.
 """
 
 
