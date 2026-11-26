@@ -161,7 +161,15 @@ LAMBDA_ZUSCHLAG = 1.1
 # 0,5 s, bevor der Rueckfall rechnet -- statt bis zu `STANDARD_MAXIT`
 # Schritte. Ein fester Wert und keine Krylov-Zahl nach frischem Aufbau wie
 # beim Halten: Die Hierarchie ist hier immer frisch.
-MEHRGITTER_DECKEL = 180
+#
+# **Bis zum 26.11.2026 stand hier 180.** Die Festigkeitsprüfung rechnet kalt mit 1e-8 am
+# binarisierten Feld und braucht mehr: am Fontblock (0,65 mm, 3,05 Mio. Unbekannte) 232 / 219 / 142
+# Schritte für die drei Materialstufen, stetig konvergent. Mit 180 fielen zwei Stufen nach je 180
+# vergeblichen Schritten auf den seriellen AMG zurück (775 und 732 s); die ganze Prüfung kostete
+# 1821 s, mit höherem Deckel 821 s bei gleicher Auslastung (0,18271). Jetzt 3 x 232 ~ 700. Ein
+# Fehlschlag kostet dort damit bis zu rund 700 x 1,1 s, bevor AMG rechnet; die Optimierung
+# (höchstens 59 Schritte) berührt das nicht.
+MEHRGITTER_DECKEL = 700
 
 
 # ---------------------------------------------------------------------------

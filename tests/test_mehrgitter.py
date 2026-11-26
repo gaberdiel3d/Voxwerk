@@ -633,3 +633,14 @@ class TestInDerKette:
         assert len(baue_entwurfskette(a).stufen) == len(
             baue_funktionale(a, verfahren="mehrgitter").kette.stufen
         )
+
+
+class TestDeckel:
+    def test_der_deckel_laesst_der_festigkeitspruefung_platz(self) -> None:
+        """Gemessen am Fontblock (26.11.2026, 0,65 mm, 3,05 Mio. Unbekannte): Die
+        Festigkeitsprüfung (kalt, 1e-8, binarisiert) braucht 232 / 219 / 142 Mehrgitter-Schritte
+        für die drei Stufen. Mit 180 fielen zwei auf AMG zurück: 1821 statt 821 s. Muster wie
+        bisher: rund das Dreifache des größten gemessenen Werts; geprüft wird das Doppelte."""
+        from voxwerk.fem.mehrgitter import MEHRGITTER_DECKEL
+
+        assert MEHRGITTER_DECKEL >= 2 * 232
