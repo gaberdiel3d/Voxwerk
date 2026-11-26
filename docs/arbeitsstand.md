@@ -11281,3 +11281,26 @@ Befunde unverändert: Brücke einseitig zu weit, Spanne 17,39 mm (Stützmaterial
 
 **Gemessen** (`lager_unten.py` im Scratchpad, Schnitt y = −100): Die gemeldete Brücke (Schicht 15, Spanne 17,39 mm, 40,7 mm² bei (37,5 / −100), z = 3,10 mm) ist die Unterseite der geschützten Zone `lager1_zone` (Ring 2 mm um die Lagerbohrung, z = 3,0 bis 5,0 mm). Darunter bis zum Bett ist der Entwurfsraum aktiv, aber leer (Dichte unter 0,5). Ursache: Im Überhangfilter gehen feste Elemente als gedruckt und stützend ein (Konzept M5); die Optimierung hat daher keinen Anlass, unter einer geschützten Zone Material zu lassen. Seit Fehler 53 verankert eine schwebende Zone keine Brücke mehr, gestützt wird sie aber nicht.
 **Entscheidung des Nutzers:** zurückgestellt wie beim Kopfhalter; die Wippe wird neu konstruiert. **Offen bleibt der Programmpunkt:** Eine vom Optimierer leergeräumte Stütze unter einer geschützten Zone meldet erst die Brückenprüfung nach dem Lauf. Vorschlag (nicht umgesetzt, Konzeptänderung): feste Elemente durch den Filter führen (`smin(1, Stütze)`), ausgenommen die nach `unerreichbare_elemente` nie stützbaren.
+
+### Drei weitere Bauteile: Fontblock, Test 1 V1, U-Halter (26.11.2026)
+
+Je eine Kopie aus `examples`, voller Lauf mit Nachweis, Voxelkante so gewählt, dass der Speicher reicht (`groesste_elementzahl` bei 15,4 GB frei: rund 1 Mio. Elemente): Fontblock 0,65, Test 1 V1 0,7, U-Halter 1,4 mm (alle Projekte: 0,6 mm). Ausgelassen: Kopfhalter (zurückgestellt), alter Wandwinkel (falsche Lagerebenen, berichtigt im Wandwinkel2).
+
+| Bauteil | Elemente | Optimierung | Voxel-Auslastung | Nachweis | Urteil |
+|---|---|---|---|---|---|
+| Test 1 V1 | 911.240 | konvergiert nach 108, 37,4 min | 0,044 | 0,053, 221,7 s, 108 Schritte | Mindestdicke 0,03 % |
+| U-Halter | 997.310 | konvergiert nach 116, 21,7 min | 0,284 | 0,328, 889,4 s, 137 Schritte | 3 lose Teile, Mindestdicke 0,00 % |
+| Fontblock | 985.920 | konvergiert nach 122, 45,9 min | **gescheitert** | **gescheitert** | 6 Brücken, Mindestdicke 0,98 % |
+
+**U-Halter:** Die zwei losen Teile sind die Ringe `lager1_zone2` und `lager1_zone3` (je rund 11.300 mm³). Die Kräfte liegen in der Reihe des ersten Lagers (y = 175); bei 20 % Material ist der direkte Weg steifer als der über 150 mm zu den anderen beiden Lagern. Kein Programmfehler; Lastfall oder Reduktion passen nicht zum Teil.
+**Fontblock, Brücken:** vor dem Lauf gewarnt (`kraft4_zone1–3` schweben in der Lage `richtung8`, 55 / 28 / 28 Elemente nie stützbar).
+**Test 1 V1:** Netz nach dem CAD-Einsatz −0,72 % gegen das Ziel (Wippe −0,22 %), nicht untersucht.
+
+**Drei Programmfehler am Fontblock, behoben:**
+
+1. *Der parallele Nachweis-Löser verwarf brauchbare Lösungen.* Er verlangte zusätzlich zum echten Residuum (≤ 1e-7) „konvergiert“ von CG; im Lauf 500 Schritte, Residuum 2,1e-8, verworfen. Der `AmgLoeser` nahm so eine Lösung immer an. Jetzt entscheidet allein das echte Residuum. Eingeführt mit 7d20cf3 am selben Tag. Tests: `TestFehler` in `tests/test_paralleler_amg.py` (am alten Code rot).
+2. *`ITERATIV_MAXIT` = 500 reichte nicht* (Annahme [A] im Konzept). Gemessen (`cg_verlauf.py`, abgelegtes Netz, 140.671 Tetraeder, 680.997 Unbekannte): CG fällt stetig um eine Größenordnung je rund 100 Schritte, 1e-8 nach **676 Schritten** in 104 s; nach 500 stand es bei 5e-7. Neu 2000 (= `STANDARD_MAXIT`, rund das Dreifache); Konzept nachgeführt. Zweiter Nachweis am Fontblock (anderes fTetWild-Netz): 500 Schritte, 3,1e-8, Auslastung 0,195, Lösen 108 s.
+3. *Gelenkkrümel ließen Festigkeitsprüfung und Spannungsbild scheitern.* Im binarisierten Feld 77 Flächeninseln, über Kanten/Ecken eine: 76 Krümel (64 × 1, 8 × 2, je 1 × 3, 5, 10, 13 Elemente), jeder ein Gelenk, das nur `e_min` hält; AMG blieb bei 2e-7 stehen (661 s bis zum Abbruch). Das Netz entfernt dieselben als Splitter (37 im Lauf). Neu `zusammenhang.gelenkkruemel`: Flächeninseln unter `KRUEMEL_VOXEL` ohne geschütztes Element, Lager- oder Lastknoten entfallen vor der Zusammenhangsprüfung; `pruefe_festigkeit` und `spannungsbild` geben die geschützten Zonen mit. **Gemessen:** Festigkeit am Fontblock läuft durch, Auslastung 0,183 (0,180 bis 0,184), Nachgiebigkeit 49,88, 1347 s; zum Vergleich Nachweis am Netz 0,195. Tests: `TestGelenkkruemelEntfallen` (6), ein bestehender Test auf ein Teil ab 4 Elementen umgestellt (die Aussage „Ecke koppelt“ gilt für Teile, nicht für Krümel).
+
+**Richtigkeit:** voller Lauf 5391 bestanden, 3 übersprungen, 1987 s; ruff check/format sauber.
+**Offen:** (a) Die Festigkeitsprüfung am Fontblock braucht **22 min** (drei Stufen). Nicht gemessen, wo die Zeit liegt. (b) Das Spannungsbild binarisiert bei 0,5, nicht bei der gefundenen Schwelle (`projekt.py` gibt sie nicht mit); nicht geändert. (c) −0,72 % Netzvolumen an Test 1.
