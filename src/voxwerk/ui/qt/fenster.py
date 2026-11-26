@@ -94,8 +94,10 @@ from voxwerk.ui.eingabe import (
 )
 from voxwerk.ui.flaechen import (
     Ebenenfund,
+    Kegelfund,
     Zylinderfund,
     finde_ebene,
+    finde_kegel,
     finde_zylinder,
     naechstes_dreieck,
 )
@@ -232,7 +234,7 @@ class Stelle:
     ort: tuple[float, float, float]
     normale: tuple[float, float, float]
     fund: object
-    """`Zylinderfund`, `Ebenenfund` oder `None` (eine Fläche anderer Form)."""
+    """`Zylinderfund`, `Kegelfund`, `Ebenenfund` oder `None` (eine Fläche anderer Form)."""
 
     auswahl: object
     """Die `AuswahlAngabe` für die Konfiguration."""
@@ -1141,7 +1143,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         abgelehnt. Nur der geschützte Bereich meldet seinen eigenen Satz (`_lege_an`).
         """
         fund = self._flaechenfund(ort)
-        if isinstance(fund, Zylinderfund):
+        if isinstance(fund, Zylinderfund | Kegelfund):
             auswahl = flaeche_aus_fund(self._system, fund)
         elif art == "geschuetzt" and not isinstance(fund, Ebenenfund):
             auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
@@ -3640,7 +3642,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zonen = []
         for s in stellen:
             zone = None
-            if offset > 0.0 and isinstance(s.fund, Zylinderfund | Ebenenfund):
+            if offset > 0.0 and isinstance(s.fund, Zylinderfund | Kegelfund | Ebenenfund):
                 zone = self._baue_zone(s.fund, offset, dialog.seite())
             zonen.append(zone)
 
@@ -3649,6 +3651,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if isinstance(s.fund, Zylinderfund):
                 was = "Loch" if s.fund.loch else "Zapfen"
                 beschreibung = f"{was} r = {self._laenge_text(s.fund.radius_mm)}"
+            elif isinstance(s.fund, Kegelfund):
+                beschreibung = (
+                    f"Senkung {2.0 * s.fund.halbwinkel_grad:.0f} Grad, r = "
+                    f"{self._laenge_text(s.fund.radius_anfang_mm)} bis "
+                    f"{self._laenge_text(s.fund.radius_ende_mm)}"
+                )
             else:
                 beschreibung = f"Ebene durch {_punkttext(s.auswahl.werte['punkt_mm'])}"
         else:
@@ -3737,14 +3745,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Raises:
             ValueError: wenn unter dem Klick weder Bohrung noch ebene Fläche liegt.
         """
-        if isinstance(fund, Zylinderfund):
+        if isinstance(fund, Zylinderfund | Kegelfund):
             return wandung_aus_fund(self._system, fund, wandstaerke_mm=offset_mm)
         if isinstance(fund, Ebenenfund):
             return zone_aus_ebene(self._system, fund, offset_mm=offset_mm, seite=seite)
         raise ValueError(
-            "Unter dem Klick liegt weder eine Zylinderfläche noch eine ebene Fläche, aus der "
-            "sich ein Bereich ableiten ließe. Klicke auf die Wandung einer Bohrung oder auf "
-            "eine ebene Fläche."
+            "Unter dem Klick liegt weder eine Zylinder- oder Kegelfläche noch eine ebene "
+            "Fläche, aus der sich ein Bereich ableiten ließe. Klicke auf die Wandung einer "
+            "Bohrung, auf eine Senkung oder auf eine ebene Fläche."
         )
 
     # ----------------------------------------------------------------- #
@@ -3964,7 +3972,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._protokolliere(f"Lager und Kräfte geändert: {nachher[0]} Lager, {nachher[1]} Kräfte.")
 
     def _flaechenfund(self, ort):
-        """Was unter dem Klick liegt: Zylinder, Ebene -- oder nichts.
+        """Was unter dem Klick liegt: Zylinder, Kegel (Senkung), Ebene -- oder nichts.
 
         **Erst der Zylinder.** Eine Bohrungswand ist auch eine Fläche,
         aber keine ebene; die Reihenfolge entscheidet also, was ein Loch
@@ -3974,7 +3982,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         netz = self._flaeche_unter_klick(ort)
         wissen = self._flaechenwissen(netz[0], netz[1])
-        for suche in (finde_zylinder, finde_ebene):
+        for suche in (finde_zylinder, finde_kegel, finde_ebene):
             try:
                 return suche(*netz, wissen=wissen)
             except ValueError:

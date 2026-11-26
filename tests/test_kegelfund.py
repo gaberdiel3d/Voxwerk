@@ -107,6 +107,14 @@ class TestDieSenkungWirdErkannt:
         assert f.radius_anfang_mm == pytest.approx(r_dort, rel=2e-3)
 
 
+class TestWandSenkrechtZurFlaeche:
+    def test_bei_90_grad_ist_die_wand_offset_mal_cos_45(self):
+        """Das Beispiel des Nutzers: 1 mm Offset, 90-Grad-Senkung -> 0,71 mm senkrecht."""
+        p, d = kegelnetz()
+        f = finde_kegel(p, d, 0)
+        assert f.wand_senkrecht_mm(1.0) == pytest.approx(math.cos(math.radians(45.0)), abs=2e-3)
+
+
 class TestWasKeinKegelIst:
     def test_ein_zylinder_ist_kein_kegel(self):
         p, d = zylindernetz(innen=True)

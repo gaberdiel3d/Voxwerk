@@ -582,6 +582,14 @@ class Kegelfund:
             math.atan(abs(self.radius_ende_mm - self.radius_anfang_mm) / self.laenge_mm)
         )
 
+    def wand_senkrecht_mm(self, offset_mm: float) -> float:
+        """Wie dick die Schale senkrecht zur Kegelfläche ist, bei radialem Offset (Loft).
+
+        Der Offset gilt radial an beiden Kreisen (Entscheidung des Nutzers, 26.11.2026); senkrecht
+        zur Fläche ist das `offset * cos(beta)`, bei 90 Grad 0,71-mal so viel.
+        """
+        return float(offset_mm) * math.cos(math.radians(self.halbwinkel_grad))
+
     def __str__(self) -> str:
         was = "Senkung" if self.loch else "kegeliger Zapfen"
         return (

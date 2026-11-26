@@ -476,3 +476,26 @@ class TestDerEchteDialog:
         )
         assert d.betrag_N() is None and d.richtung() is None
         assert d.offset_mm() == pytest.approx(2.0)
+
+
+def test_bei_einer_senkung_zeigt_der_dialog_die_wand_senkrecht_zur_flaeche(anwendung):
+    """Vereinbart mit dem Nutzer (26.11.2026): Der Offset ist radial (Loft); der Dialog sagt, wie
+    dick die Wand senkrecht zur Senkung ist, und folgt dem Feld."""
+    from voxwerk.ui.flaechen import Kegelfund
+    from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+    fund = Kegelfund(
+        achse=np.array([0.0, 0.0, 1.0]),
+        mittelpunkt_mm=np.zeros(3),
+        radius_anfang_mm=2.0,
+        radius_ende_mm=4.0,
+        laenge_mm=2.0,
+        loch=True,
+        abweichung_mm=0.0,
+        dreiecke=96,
+    )
+    d = MarkierDialog("geschuetzt", "senkung", fund)
+    d._offset.setze_intern(1.0)
+    assert "0,71" in d._wandhinweis.text() or "0.71" in d._wandhinweis.text()
+    d._offset.setze_intern(2.0)
+    assert "1,41" in d._wandhinweis.text() or "1.41" in d._wandhinweis.text()

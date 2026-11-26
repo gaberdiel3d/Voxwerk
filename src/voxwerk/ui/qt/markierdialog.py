@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from PySide6 import QtWidgets
 
 from voxwerk.ui import einheiten as eh
-from voxwerk.ui.flaechen import Ebenenfund, Zylinderfund
+from voxwerk.ui.flaechen import Ebenenfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.sprache import uebersetze
@@ -71,6 +71,14 @@ def beschreibe(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
         return (
             f"{uebersetze('Gefunden')}: {was}, {uebersetze('Radius')} "
             f"{laenge(fund.radius_mm, 0.001)}, {uebersetze('Länge')} {laenge(fund.laenge_mm, 0.01)}"
+        )
+    if isinstance(fund, Kegelfund):
+        return (
+            f"{uebersetze('Gefunden')}: {uebersetze('Senkung')} "
+            f"{2.0 * fund.halbwinkel_grad:.0f}°, {uebersetze('Radius')} "
+            f"{laenge(fund.radius_anfang_mm, 0.001)} {uebersetze('bis')} "
+            f"{laenge(fund.radius_ende_mm, 0.001)}, {uebersetze('Länge')} "
+            f"{laenge(fund.laenge_mm, 0.01)}"
         )
     if isinstance(fund, Ebenenfund):
         kanten = 2.0 * fund.halbe_kanten_mm
@@ -242,6 +250,17 @@ class MarkierDialog(QtWidgets.QDialog):
         )
         maske.addRow(uebersetze("Offset"), self._offset)
 
+        # **Bei einer Senkung gilt der Offset radial** (Loft um beide Kreise, Entscheidung des
+        # Nutzers, 26.11.2026). Senkrecht zur Fläche ist die Wand dünner; das steht hier, damit
+        # man für eine bestimmte Wanddicke weiß, welchen Offset man braucht.
+        self._wandhinweis: QtWidgets.QLabel | None = None
+        if isinstance(fund, Kegelfund):
+            self._wandhinweis = QtWidgets.QLabel()
+            self._wandhinweis.setProperty("rolle", "hinweis")
+            maske.addRow("", self._wandhinweis)
+            self._offset.valueChanged.connect(self._zeige_wand)
+            self._zeige_wand()
+
         # Eine Seite gibt es nur bei einer ebenen Flaeche: Der Offset um
         # eine Bohrung geht rundherum, da waere die Frage sinnlos.
         # **Symmetrisch ist die Voreinstellung** (Nutzer, 16.11.2026): Die Zone liegt auf beiden
@@ -316,6 +335,14 @@ class MarkierDialog(QtWidgets.QDialog):
 
     def offset_mm(self) -> float:
         return self._offset.intern()
+
+    def _zeige_wand(self) -> None:
+        """Die Wand senkrecht zur Senkung zum eingestellten Offset."""
+        if self._wandhinweis is None or not isinstance(self.fund, Kegelfund):
+            return
+        wand = self.fund.wand_senkrecht_mm(self._offset.intern())
+        text = eh.formatiere(wand, self._einheiten.einheit("laenge"), 0.01)
+        self._wandhinweis.setText(f"{uebersetze('Wand senkrecht zur Senkung')}: {text}")
 
     def seite(self) -> str:
         """`beidseitig`, wenn symmetrisch; sonst die gewählte Richtung (Werte aus `SEITEN`)."""
