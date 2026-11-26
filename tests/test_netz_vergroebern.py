@@ -249,11 +249,18 @@ class TestWennDieVergroeberungDasNetzOeffnet:
         assert len(aufrufe) == 1
 
 
-class TestEinDegeneriertesDreieckZaehltAlsDefekt:
+class TestEinDegeneriertesDreieckZaehltNurUngeheiltAlsDefekt:
     """Gemessen (09.11.2026): Die Vergröberung ließ im 1-mm-Ergebnis ein degeneriertes Dreieck
     (drei Punkte auf einer Geraden) zurück. Das Netz galt als dicht, das Lesen der Haut für fTetWild
-    (`_lies_haut`) strich das Dreieck und fand eine Kante mit vier Dreiecken. Die Prüfung nach der
-    Vergröberung verlangt deshalb auch: kein degeneriertes Dreieck."""
+    (`_lies_haut`) strich das Dreieck und fand eine Kante mit vier Dreiecken. Damals verlangte die
+    Prüfung deshalb: kein degeneriertes Dreieck.
+
+    **Seitdem heilt `_lies_haut` solche Splitter** (`_schliesse_slivernaehte`), und die strenge
+    Prüfung verwarf mehr als nötig: An der Wippe (26.11.2026) hatte schon das Original 16
+    degenerierte Dreiecke, VTK behielt 10 davon auf jeder Stufe, alle vier Versuche galten als
+    defekt, und fTetWild bekam still die unvergröberte Haut (132.046 statt 28.736 Dreiecke, 462,6
+    statt 111,4 s). Die Prüfung fragt jetzt dasselbe wie das Lesen: dicht **nach** der Heilung.
+    """
 
     @staticmethod
     def _box_mit_sliver():
@@ -290,14 +297,22 @@ class TestEinDegeneriertesDreieckZaehltAlsDefekt:
         assert netz.is_watertight
         assert not bool(np.all(netz.nondegenerate_faces()))
 
-    def test_die_pruefung_nennt_den_sliver(self):
+    def test_ein_heilbarer_sliver_ist_kein_defekt(self):
         from voxwerk.validation.netz_vergroebern import _defekt
 
-        assert "degeneriert" in _defekt(self._box_mit_sliver())
+        assert _defekt(self._box_mit_sliver()) == ""
         assert _defekt(trimesh.creation.box(extents=(4.0, 4.0, 4.0))) == ""
 
-    def test_ein_sliver_loest_den_zweiten_versuch_aus(self, tmp_path, monkeypatch):
+    def test_ein_offenes_netz_bleibt_ein_defekt(self):
+        from voxwerk.validation.netz_vergroebern import _defekt
+
+        box = trimesh.creation.box(extents=(4.0, 4.0, 4.0))
+        offen = trimesh.Trimesh(box.vertices, box.faces[:-1], process=False)
+        assert "geöffnet" in _defekt(offen)
+
+    def test_ein_heilbarer_sliver_loest_keinen_zweiten_versuch_aus(self, tmp_path, monkeypatch):
         from voxwerk.validation import netz_vergroebern as nv
+        from voxwerk.validation.am_netz import _lies_haut
 
         echt = nv._vtk_vergroebern
         aufrufe: list[float] = []
@@ -305,13 +320,34 @@ class TestEinDegeneriertesDreieckZaehltAlsDefekt:
         def spion(quelle, ziel, reduktion):
             aufrufe.append(reduktion)
             echt(quelle, ziel, reduktion)
-            if len(aufrufe) == 1:
-                self._box_mit_sliver().export(str(ziel))
+            # Der Sliver liegt auf einer achsparallelen Kante: Er bleibt im STL (float32) exakt
+            # degeneriert, und das Volumen gleicht dem fein unterteilten Quader unten.
+            self._box_mit_sliver().export(str(ziel))
 
         monkeypatch.setattr(nv, "_vtk_vergroebern", spion)
-        stl = _schreibe(_kugel(), tmp_path)
+        fein = trimesh.creation.box(extents=(4.0, 4.0, 4.0)).subdivide_to_size(0.25)
+        stl = _schreibe(fein, tmp_path)
         ergebnis = vergroebere_fuer_nachweis(stl, tmp_path / "grob.stl", 2.0)
-        assert len(aufrufe) == 2
+        assert len(aufrufe) == 1
         assert ergebnis.vergroebert
-        neu = trimesh.load(str(ergebnis.pfad), force="mesh")
-        assert bool(np.all(neu.nondegenerate_faces()))
+        knoten, flaechen = _lies_haut(ergebnis.pfad)
+        assert trimesh.Trimesh(knoten, flaechen, process=False).is_watertight
+
+
+class TestDerRueckfallWirdGemeldet:
+    """An der Wippe fiel die Vergröberung still aus: `nachweis_am_netz` meldete nur, wenn sie
+    gelang. Ein Rückfall auf die unvergröberte Haut kostet Minuten und gehört in den Bericht."""
+
+    def test_gelungen_und_rueckfall_ergeben_einen_text(self):
+        from voxwerk.validation.am_netz import _vergroeberungshinweis
+
+        gelungen = VergroebertesNetz("a.stl", True, 1000, 100, 10.0, 10.0)
+        rueckfall = VergroebertesNetz("a.stl", False, 1000, 1000, 10.0, 10.0, "Grund X")
+        assert "vergröbert" in _vergroeberungshinweis(gelungen)
+        text = _vergroeberungshinweis(rueckfall)
+        assert "unverändert" in text and "Grund X" in text
+
+    def test_ein_schon_grobes_netz_bleibt_still(self):
+        from voxwerk.validation.am_netz import _vergroeberungshinweis
+
+        assert _vergroeberungshinweis(VergroebertesNetz("a.stl", False, 90, 90, 1.0, 1.0)) == ""

@@ -61,6 +61,11 @@ braucht nicht länger, und das Ergebnis liegt in der Streuung der Läufe (c) bzw
 knapp darüber (Auslastung +1,1 % gegen 0,9 % Spanne). Für fTetWild ist sie an
 diesem Bauteil also **nicht nötig**; sie bleibt bis zur Entscheidung im Ablauf.
 Gemessen ist das an einem Bauteil mit einem Lauf ohne Vergröberung.
+
+**An der Wippe gilt das nicht** (26.11.2026, 0,65 mm, Kante 2 mm): Die Haut nach dem
+CAD-Boolean hat 132.046 Dreiecke mit Kanten bis 2e-6 mm herab. fTetWild brauchte dafür 462,6 s,
+für die vergröberte Haut (28.736 Dreiecke) 111,4 s. Die Zeit von fTetWild hängt also an der
+Feinheit der Haut, nicht nur an der Tetraederzahl; die Vergröberung ist nötig.
 """
 
 from __future__ import annotations
@@ -68,8 +73,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from pathlib import Path
-
-import numpy as np
 
 ZIELZAHL_TOLERANZ = 1.5
 """Ab dem Wievielfachen der Zielzahl vergröbert wird.
@@ -155,14 +158,15 @@ def _defekt(netz) -> str:
     """Warum das Netz nach der Vergröberung nicht brauchbar ist; leer, wenn es brauchbar ist.
 
     Brauchbar heißt dasselbe wie später beim Lesen der Haut (`validation.am_netz._lies_haut`):
-    dicht **und** ohne degenerierte Dreiecke. Gemessen am 1-mm-Ergebnis von „Test 1": Ein
-    degeneriertes Dreieck (drei Punkte auf einer Geraden) ließ das Netz dicht aussehen; das Lesen
-    strich es und fand eine Kante mit vier Dreiecken.
+    dicht **nach** derselben Heilung (`_heile_haut`: Punkte zusammenführen, degenerierte
+    Dreiecke ohne Loch entfernen). Bis zum 26.11.2026 verwarf die Prüfung jedes degenerierte
+    Dreieck; an der Wippe hatte schon das Original 16 davon, VTK behielt 10 auf jeder Stufe, und
+    fTetWild bekam still die unvergröberte Haut (462,6 statt 111,4 s).
     """
-    if not netz.is_watertight:
+    from voxwerk.validation.am_netz import _heile_haut
+
+    if not _heile_haut(netz).is_watertight:
         return "die Vergröberung hat das Netz geöffnet"
-    if not bool(np.all(netz.nondegenerate_faces())):
-        return "die Vergröberung hat ein degeneriertes Dreieck hinterlassen"
     return ""
 
 

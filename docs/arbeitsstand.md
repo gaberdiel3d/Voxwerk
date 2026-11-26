@@ -11234,3 +11234,27 @@ Der Konvergenzabbruch griff bei 119, wie aus dem Verlauf geschätzt (115 bis 120
 **Richtigkeit:** voller Lauf 5379 bestanden, 3 übersprungen, 1893 s; ruff check/format sauber.
 
 **Angenommen und offen:** Ob die Fälle, für die `_unten_abschneiden` den zweiten Schnitt 1 µm tiefer (17.11.2026, „34 offene Kanten, nicht heilbar“) und `fill_holes` (09.11.2026) bekam, dieselbe Ursache hatten, ist nicht nachgemessen; die Felder liegen nicht mehr vor. Beide Wege bleiben als Sicherung und haben eigene Tests.
+
+### Nachweis: Vergröberung der Haut fiel an der Wippe still aus (26.11.2026)
+
+**Gemessen** (Haut aus dem Nachweis abgelegt, `haut_ablegen.py`, `ftw_lauf.py` im Scratchpad): fTetWild bekam an der Wippe die **unvergröberte** Haut, 132.046 Dreiecke, Kanten im Median 0,57 mm, 5 % unter 0,071 mm, die kürzeste 2e-6 mm (Nachweiskante 2 mm; nötig wären rund 10.500). Ursache: `_defekt` verwarf jedes degenerierte Dreieck. Schon das Original hat 16, VTK behielt 10 auf jeder der vier Stufen, alle galten als defekt, und der Rückfall auf das Original wurde nicht gemeldet (`am_netz` meldete nur Erfolg). Die Regel stammt vom 09.11.2026, **vor** der Heilung in `_lies_haut` (`_schliesse_slivernaehte`); nach der Heilung sind die Stufen 0,85 und 0,5 dicht.
+
+fTetWild an derselben Haut (Kante 2 mm, je ein Lauf):
+
+| Eingabe | Dreiecke | dicht | Zeit | Tetraeder |
+|---|---|---|---|---|
+| roh (bisher, Rückfall) | 132.046 | ja | 462,6 s | 63.714 |
+| VTK 0,85 + Heilung | 28.736 | ja | **111,4 s** | 59.067 |
+| roh, `simplify=True` | 132.046 | ja | 109,8 s | 67.980 |
+| VTK 0,5 + Heilung | 71.276 | ja | 125,9 s | 67.442 |
+| VTK 1,0 + Heilung | 10.507 | **nein** | 69,9 s | 63.155 |
+
+`simplify=True` ist nicht schneller als die Vergröberung und wäre eine Änderung am gemessenen Verfahren; nicht übernommen.
+
+**Geändert:** `am_netz._heile_haut` (die Heilung aus `_lies_haut` herausgezogen, eine Stelle); `netz_vergroebern._defekt` fragt jetzt „dicht **nach** der Heilung“. `am_netz._vergroeberungshinweis` meldet auch den Rückfall mit Grund. Die Aussage in `netz_vergroebern` („für fTetWild nicht nötig“) und der Kommentar in `nachweis_am_netz` sind berichtigt. Tests in `tests/test_netz_vergroebern.py`: heilbarer Sliver kein Defekt, offenes Netz bleibt Defekt, heilbarer Sliver löst keinen zweiten Versuch aus (am alten Code rot: 4 Versuche), Rückfall wird gemeldet.
+
+**Gemessen im Produktweg** (`nachweis_zeit2.py`, Wippe): Nachweis **492,4 → 140,8 s (−71 %)**, fTetWild 462,6 → 110,0 s, Vergröberung 2,6 s; 75.407 Tetraeder, 185 Schritte, Auslastung 0,0898 (vorher 0,0882 und 0,0922: in der Streuung von fTetWild). Speicherspitze 2,51 → 2,91 GB.
+
+**Richtigkeit:** voller Lauf 5382 bestanden, 3 übersprungen, 1902 s; ruff check/format sauber.
+
+**Angenommen und offen:** Die Tetraederzahl streut stark (59.067 im Einzelversuch, 75.407 im Produktweg bei derselben Haut); fTetWild ist nicht deterministisch (siehe `ftetwild.py`). Ob am Wandwinkel2 die Vergröberung gelang, ist nicht nachgeprüft (1,2 ms je Tetraeder spricht dafür).

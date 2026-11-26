@@ -632,16 +632,41 @@ def _lies_haut(stl: Path) -> tuple[np.ndarray, np.ndarray]:
     netz = trimesh.load(str(stl), force="mesh")
     if not isinstance(netz, trimesh.Trimesh):
         raise ValueError(f"'{stl.name}' enthält kein Dreiecksnetz.")
+    netz = _heile_haut(netz)
+    return np.asarray(netz.vertices, dtype=np.float64), np.asarray(netz.faces, dtype=np.int64)
+
+
+def _heile_haut(netz):
+    """Doppelte Punkte zusammenführen, degenerierte Dreiecke ohne Loch entfernen.
+
+    Die eine Stelle dieser Heilung: Das Lesen der Haut nutzt sie, und die Prüfung nach der
+    Vergröberung (`netz_vergroebern._defekt`) fragt, ob die Haut **danach** dicht ist.
+    Das übergebene Netz bleibt unverändert.
+    """
+    import trimesh
+
+    netz = netz.copy()
     netz.merge_vertices()
-    gut = netz.nondegenerate_faces()
     flaechen = _schliesse_slivernaehte(
         np.asarray(netz.vertices, dtype=np.float64),
         np.asarray(netz.faces, dtype=np.int64),
-        gut,
+        netz.nondegenerate_faces(),
     )
-    netz = trimesh.Trimesh(vertices=netz.vertices, faces=flaechen, process=False)
-    netz.remove_unreferenced_vertices()
-    return np.asarray(netz.vertices, dtype=np.float64), np.asarray(netz.faces, dtype=np.int64)
+    geheilt = trimesh.Trimesh(vertices=netz.vertices, faces=flaechen, process=False)
+    geheilt.remove_unreferenced_vertices()
+    return geheilt
+
+
+def _vergroeberungshinweis(vorbereitet) -> str:
+    """Was über die Vergröberung der Haut gemeldet wird; leer, wenn es nichts zu sagen gibt.
+
+    Gemeldet wird eine gelungene Vergröberung **und** ein Rückfall auf die unveränderte Haut
+    (mit Grund). Der Rückfall blieb an der Wippe still (26.11.2026) und kostete fTetWild
+    462,6 statt 111,4 s.
+    """
+    if vorbereitet.vergroebert or vorbereitet.hinweis:
+        return vorbereitet.als_text()
+    return ""
 
 
 def _schliesse_slivernaehte(
@@ -880,13 +905,12 @@ def nachweis_am_netz(
             # Eingeführt für Gmsh, das die Oberfläche unverändert übernahm
             # (bei 1 mm Voxelkante 243.626 Dreiecke von 0,64 mm, ein fast
             # aufeinanderliegendes Paar ließ es scheitern). fTetWild vernetzt
-            # die Oberfläche selbst neu; gemessen ist die Vergröberung dafür am
-            # Bauteil nicht mehr nötig (Tabelle in `netz_vergroebern`), sie
-            # bleibt bis zur Entscheidung im Ablauf. Vergröbert wird eine Kopie; das
-            # ergebnis.stl bleibt, wie es ist.
+            # die Oberfläche selbst neu, ist aber an einer feinen Haut langsam:
+            # Wippe 462,6 s ohne, 111,4 s mit Vergröberung (`netz_vergroebern`).
+            # Vergröbert wird eine Kopie; das ergebnis.stl bleibt, wie es ist.
             vorbereitet = vergroebere_fuer_nachweis(stl, Path(ordner) / "haut.stl", groesse)
-            if vorbereitet.vergroebert:
-                netzhinweis = vorbereitet.als_text()
+            netzhinweis = _vergroeberungshinweis(vorbereitet)
+            if netzhinweis:
                 sag(f"  {netzhinweis}")
             haut_knoten, haut_flaechen = _lies_haut(vorbereitet.pfad)
         knoten, tetraeder = vernetze_tetraeder_ftetwild(haut_knoten, haut_flaechen, groesse)
