@@ -29,6 +29,15 @@ angegriffene Last trägt, bleibt in der Rechnung wie bisher: Ein Zugstab, der nu
 und nur in z belastet wird, ist singulär, aber lösbar (die Last hat keinen Anteil in den freien
 Bewegungen), und die Rechnung ist mit ihm seit jeher gelaufen. Entfernt werden nur Teile, die
 labil **und** ohne angreifende Last sind: Sie bleiben nach der Rechnung ohnehin unbewegt.
+
+**Gelenkkrümel entfallen zuerst (26.11.2026).** Eine Insel unter `KRUEMEL_VOXEL` Elementen, die nur
+über Kante oder Ecke am Rest hängt, ist ein Gelenk, das allein `e_min` hält. Am Fontblock
+(0,65 mm) gab es 76 davon, 64 einzelne Elemente; der AMG-Löser blieb bei 2e-7 stehen, und
+Festigkeitsprüfung wie Spannungsbild fielen aus. Ohne die 83 Elemente lief die Prüfung durch
+(Auslastung 0,183; Nachweis am Netz 0,195). Das Netz entfernt dieselben Krümel als Splitter
+(`postprocess.netz.KRUEMEL_VOXEL`, dieselbe Konstante); geprüft wird damit das Teil, das gedruckt
+wird. Ausgenommen sind Krümel mit geschütztem Element, Lager- oder Lastknoten. Was danach nur noch
+über einen entfernten Krümel hing, ist lose und folgt den Regeln oben.
 """
 
 from __future__ import annotations
@@ -45,11 +54,45 @@ _NACHBARSCHAFT = np.ones((3, 3, 3), dtype=bool)
 """26er-Nachbarschaft: Elemente mit gemeinsamem Knoten (Fläche, Kante oder Ecke)."""
 
 
+def gelenkkruemel(
+    gitter,
+    materiell: np.ndarray,
+    gehalten_knoten: np.ndarray,
+    geschuetzt: np.ndarray | None = None,
+) -> np.ndarray:
+    """Elemente in Inseln unter `KRUEMEL_VOXEL`, die mit dem Rest nur Kanten oder Ecken teilen.
+
+    Inseln sind hier über **Flächen** zusammenhängend; ausgenommen sind Inseln mit einem
+    geschützten Element oder einem Knoten aus `gehalten_knoten` (Lager, Last).
+
+    Returns:
+        Elementmaske, Form (nel,): Teilmenge von `materiell`.
+    """
+    from voxwerk.postprocess.netz import KRUEMEL_VOXEL  # noqa: PLC0415
+
+    maske = np.asarray(materiell, dtype=bool).ravel()
+    etiketten, anzahl = ndimage.label(maske.reshape(gitter.nelz, gitter.nely, gitter.nelx))
+    etiketten = etiketten.ravel()
+    if anzahl == 0:
+        return np.zeros(gitter.nel, dtype=bool)
+    klein = np.bincount(etiketten, minlength=anzahl + 1) < KRUEMEL_VOXEL
+    klein[0] = False
+    ausgenommen = np.zeros(anzahl + 1, dtype=bool)
+    if geschuetzt is not None:
+        ausgenommen[np.unique(etiketten[np.asarray(geschuetzt, dtype=bool).ravel() & maske])] = True
+    gehalten = np.zeros(gitter.nknoten, dtype=bool)
+    gehalten[np.asarray(gehalten_knoten, dtype=np.int64).ravel()] = True
+    beruehrt = gehalten[gitter.elementknoten()].any(axis=1) & maske
+    ausgenommen[np.unique(etiketten[beruehrt])] = True
+    return (klein & ~ausgenommen)[etiketten] & maske
+
+
 def tragende_elemente(
     gitter,
     materiell: np.ndarray,
     gesperrte_dofs: np.ndarray,
     belastete_knoten: np.ndarray | None = None,
+    geschuetzt: np.ndarray | None = None,
 ) -> np.ndarray:
     """Die Elemente des Materials, die über Knoten mit einem Lagerknoten zusammenhängen.
 
@@ -60,6 +103,8 @@ def tragende_elemente(
         belastete_knoten: Knoten, an denen eine Last angreift (ohne Volumenlast). Ein Teil, das
             nicht alle Starrkörperbewegungen sperrt, bleibt nur, wenn es einen davon berührt;
             ohne Angabe gilt keiner als belastet.
+        geschuetzt: Elementmaske der geschützten Zonen; ein Krümel mit geschütztem Element
+            bleibt (`gelenkkruemel`).
 
     Returns:
         Elementmaske, Form (nel,): Teilmenge von `materiell`. Ohne Material am Lager ist sie leer.
@@ -72,6 +117,13 @@ def tragende_elemente(
         raise ValueError(f"Die Maske braucht {gitter.nel} Elemente, angegeben sind {maske.size}.")
     if not np.any(maske):
         return np.zeros(gitter.nel, dtype=bool)
+
+    gehalten_knoten = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64) // 3)
+    if belastete_knoten is not None:
+        gehalten_knoten = np.union1d(
+            gehalten_knoten, np.asarray(belastete_knoten, dtype=np.int64).ravel()
+        )
+    maske = maske & ~gelenkkruemel(gitter, maske, gehalten_knoten, geschuetzt)
 
     etiketten, _anzahl = ndimage.label(
         maske.reshape(gitter.nelz, gitter.nely, gitter.nelx), structure=_NACHBARSCHAFT

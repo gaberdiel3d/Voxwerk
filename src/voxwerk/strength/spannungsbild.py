@@ -82,7 +82,11 @@ def _huellkurve(
     # Lose Teile (nicht am Lager) tragen nichts und machen das System singulär; sie entfallen vor
     # dem Lösen (`strength/zusammenhang.py`). Last an einem losen Teil lässt sich nicht lösen.
     tragend = tragende_elemente(
-        aufgabe.gitter, material, aufgabe.gestuetzte_dofs, belastete_knoten_der_aufgabe(aufgabe)
+        aufgabe.gitter,
+        material,
+        aufgabe.gestuetzte_dofs,
+        belastete_knoten_der_aufgabe(aufgabe),
+        geschuetzt=aufgabe.zonen.fest,
     )
     try:
         aufgabe, _umgelegt = verteile_unangebundene_lasten(aufgabe, material, tragend)

@@ -72,10 +72,11 @@ class TestDieTragendenElemente:
         assert not np.any(tragend & blase)
 
     def test_eine_verbindung_nur_ueber_eine_ecke_zaehlt(self):
-        """Elemente, die sich nur an einer Ecke berühren, teilen einen Knoten und sind gekoppelt."""
+        """Elemente, die sich nur an einer Ecke berühren, teilen einen Knoten und sind gekoppelt --
+        für ein Teil ab `KRUEMEL_VOXEL` Elementen (hier 2 x 2 x 1)."""
         g = _gitter()
         block = _feld(g, lambda x, y, z: (x <= 5) & (y <= 3) & (z <= 2))
-        ecke = _feld(g, lambda x, y, z: (x == 6) & (y == 4) & (z == 3))
+        ecke = _feld(g, lambda x, y, z: (x >= 6) & (x <= 7) & (y >= 4) & (y <= 5) & (z == 3))
         tragend = tragende_elemente(g, block | ecke, _lager(g))
         assert np.all(tragend[ecke])
 
@@ -99,6 +100,64 @@ class TestDieTragendenElemente:
         g = _gitter()
         with pytest.raises(ValueError, match="Elemente"):
             tragende_elemente(g, np.ones(g.nel - 1, dtype=bool), _lager(g))
+
+
+class TestGelenkkruemelEntfallen:
+    """Krümel unter `KRUEMEL_VOXEL` Elementen, die nur über Kante oder Ecke am Bauteil hängen.
+
+    Gemessen am Fontblock (26.11.2026, 0,65 mm): 76 solcher Inseln im binarisierten Feld, 64 davon
+    ein einziges Element. Jede ist ein Gelenk, gehalten nur von `e_min`; der AMG-Löser blieb bei
+    2e-7 stehen, Festigkeitsprüfung und Spannungsbild fielen aus. Ohne die 83 Elemente lief die
+    Prüfung durch (Auslastung 0,183, Nachweis am Netz 0,195). Das Netz entfernt dieselben Krümel
+    als Splitter (`postprocess.netz.KRUEMEL_VOXEL`); geprüft wird damit das Teil, das gedruckt wird.
+    """
+
+    def test_ein_einzelnes_element_an_einer_ecke_entfaellt(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: (x <= 5) & (y <= 3) & (z <= 2))
+        ecke = _feld(g, lambda x, y, z: (x == 6) & (y == 4) & (z == 3))
+        tragend = tragende_elemente(g, block | ecke, _lager(g))
+        assert np.array_equal(tragend, block)
+
+    def test_ein_kruemel_an_einer_kante_entfaellt(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: (x <= 5) & (y <= 3) & (z <= 2))
+        kante = _feld(g, lambda x, y, z: (x == 6) & (y == 4) & (z <= 1))
+        tragend = tragende_elemente(g, block | kante, _lager(g))
+        assert np.array_equal(tragend, block)
+
+    def test_ein_kruemel_ueber_eine_flaeche_bleibt(self):
+        """Über eine Fläche gehört das Element zum Bauteil; es ist kein Krümel."""
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: (x <= 5) & (y <= 3) & (z <= 2))
+        nase = _feld(g, lambda x, y, z: (x == 6) & (y == 3) & (z == 2))
+        tragend = tragende_elemente(g, block | nase, _lager(g))
+        assert np.array_equal(tragend, block | nase)
+
+    def test_ein_geschuetzter_kruemel_bleibt(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: (x <= 5) & (y <= 3) & (z <= 2))
+        ecke = _feld(g, lambda x, y, z: (x == 6) & (y == 4) & (z == 3))
+        tragend = tragende_elemente(g, block | ecke, _lager(g), geschuetzt=ecke)
+        assert np.all(tragend[ecke])
+
+    def test_ein_belasteter_kruemel_bleibt(self):
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: (x <= 5) & (y <= 3) & (z <= 2))
+        ecke = _feld(g, lambda x, y, z: (x == 6) & (y == 4) & (z == 3))
+        knoten = g.knotenkoordinaten()
+        oben = np.flatnonzero(np.isclose(knoten[:, 0], 7.0) & np.isclose(knoten[:, 2], 4.0))
+        tragend = tragende_elemente(g, block | ecke, _lager(g), belastete_knoten=oben)
+        assert np.all(tragend[ecke])
+
+    def test_ein_teil_hinter_einem_kruemel_haengt_danach_lose(self):
+        """Hängt ein Teil nur über einen Krümel am Bauteil, ist es ohne ihn lose."""
+        g = _gitter()
+        block = _feld(g, lambda x, y, z: (x <= 3) & (y <= 2) & (z <= 1))
+        kruemel = _feld(g, lambda x, y, z: (x == 4) & (y == 3) & (z == 2))
+        dahinter = _feld(g, lambda x, y, z: (x >= 5) & (x <= 7) & (y >= 4) & (y <= 5) & (z >= 3))
+        tragend = tragende_elemente(g, block | kruemel | dahinter, _lager(g))
+        assert np.array_equal(tragend, block)
 
 
 class TestKraefteAufLosemMaterial:
