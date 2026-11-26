@@ -11304,3 +11304,11 @@ Je eine Kopie aus `examples`, voller Lauf mit Nachweis, Voxelkante so gewählt, 
 
 **Richtigkeit:** voller Lauf 5391 bestanden, 3 übersprungen, 1987 s; ruff check/format sauber.
 **Offen:** (a) Die Festigkeitsprüfung am Fontblock braucht **22 min** (drei Stufen). Nicht gemessen, wo die Zeit liegt. (b) Das Spannungsbild binarisiert bei 0,5, nicht bei der gefundenen Schwelle (`projekt.py` gibt sie nicht mit); nicht geändert. (c) −0,72 % Netzvolumen an Test 1.
+
+### Festigkeitsprüfung: Mehrgitter-Deckel 180 → 700 (26.11.2026)
+
+**Gemessen** (`festigkeit_profil.py`, cProfile, Fontblock 0,65 mm, 3.052.080 Unbekannte, Schwelle 0,4568): 1821 s, davon zwei **Rückfälle** des Mehrgitters auf den seriellen AMG 1080 s (pyamg-CG 925 s, Gauß-Seidel 570 s). Stufe „niedrig“ 775 s, „mittel“ 732 s (je 180 vergebliche Mehrgitter-Schritte, dann AMG 142 / 133 Schritte), „hoch“ 165 s (Mehrgitter, 142 Schritte, 1,2 s je Schritt). Ursache: `MEHRGITTER_DECKEL` = 180 war aus der Optimierung abgeleitet (höchstens 59 Schritte); die Prüfung rechnet kalt mit 1e-8 am binarisierten Feld.
+Mit Deckel 2000 (`festigkeit_deckel.py`): **232 / 219 / 142 Schritte, 252 / 233 / 176 s, alle ohne Rückfall**, gesamt **821 s** (vorher 1821 s, −55 %); Auslastung 0,180335 / 0,182709 / 0,183949 in beiden Fällen gleich (neun Stellen).
+**Geändert:** `MEHRGITTER_DECKEL` = 700 (rund 3 × 232, Muster der Konstante). Test `TestDeckel` in `tests/test_mehrgitter.py` (am alten Wert rot).
+**Richtigkeit:** voller Lauf 5392 bestanden, 3 übersprungen, 2116 s; ruff check/format sauber.
+**Angenommen und offen:** (a) Scheitert das Mehrgitter in der Optimierung wirklich, rechnet es jetzt bis zu 700 statt 180 Schritte, bevor AMG übernimmt (bei 1 mm rund 6 statt 1,5 min); in allen Läufen dieses Tages kein Rückfall in der Schleife (`rueckfaelle_zustand` 0). (b) Die drei Stufen starten je kalt; ein Warmstart aus der vorigen Stufe (nur G13 und Festigkeiten anders) ist nicht gemessen.
