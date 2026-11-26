@@ -11264,3 +11264,15 @@ fTetWild an derselben Haut (Kante 2 mm, je ein Lauf):
 Gleiche Eingabe wie die Gegenprobe (0,65 mm, `projekt.yaml` der Kopie), Ausgabe `lauf2`. **Gemessen:** konvergiert nach 120 Iterationen, 27,9 min; Optimierung bis auf die vierte Stelle gleich dem ersten Lauf (c bei Iteration 50: 51,7515 beide). **Schwellenkorrektur gelingt:** Schwelle 0,4819, Netz nach dem CAD-Einsatz 28.882,2 gegen 28.945,9 mm³ (−0,22 %; vorher Rückfall auf 0,5 mit 28.744,6 mm³). **Vergröberung gelingt** gleich auf der ersten Stufe: 130.664 auf 10.522 Dreiecke, Volumen −0,050 %. **Nachweis 87,8 s** (vorher 504,5 s), 67.197 Tetraeder, 202 Schritte.
 Befunde unverändert: Brücke einseitig zu weit, Spanne 17,39 mm (Stützmaterial oder andere Lage); Mindestdicke 0,87 % zu dünn (279 Stellen, vorher 0,92 %).
 **Offen:** Auslastung am Netz **0,0995**, an feinerer Haut 0,0882 / 0,0922 (roh) und 0,0898 (28.736 Dreiecke). Das sind +8 bis +13 % gegen die feineren Häute, mehr als die bisher gemessene Streuung von fTetWild (4 %). Ob die Vergröberung auf die Zielzahl (Kante 2 mm) örtliche Spannungsspitzen verschiebt, ist mit einem Lauf nicht zu entscheiden; am 1-mm-Testteil war es +1,1 %.
+
+### Wippe: Streut die Auslastung am Netz, oder verschiebt die Vergröberung sie? (26.11.2026)
+
+**Gemessen** (`haut_streuung.py` im Scratchpad; Nachweis am selben `lauf2/ergebnis.stl`, Zielzahl der Haut per Faktor):
+
+| Haut | Dreiecke | Auslastung | Mittel | Nachgiebigkeit | Zeit |
+|---|---|---|---|---|---|
+| Zielzahl (Stand) | 10.522 | 0,0965 / 0,0923 / 0,0955 (Lauf: 0,0995) | 0,0948 (mit Lauf 0,0960) | 2,722 bis 2,749 | 84 bis 94 s |
+| 2,75 × Zielzahl | 28.936 | 0,0934 / 0,0915 / 0,0880 | 0,0910 | 2,699 bis 2,715 | 135 bis 146 s |
+| unvergröbert | 130.664 | 0,0926 | | 2,700 | 511 s |
+
+**Folgerung:** Die Spanne innerhalb einer Haut (0,0923 bis 0,0995 bei derselben Haut, ±4 %) ist so groß wie der Abstand der Mittel (+4 %); die Bereiche überlappen. Die grobe Haut liegt eher auf der **sicheren** Seite (höhere Auslastung). Die Nachgiebigkeit zeigt eine kleine, aber stetige Verschiebung (+1,2 % gegen fein und unvergröbert). Die Vergröberung auf die Zielzahl bleibt: 1,6-mal schneller als 2,75-fach, 5,8-mal schneller als unvergröbert. **Die Streuung von fTetWild an der Wippe (±4 %) ist größer als bisher am Testteil gemessen (0,9 %)**; ein einzelner Nachweis ist hier auf rund ±4 % genau.
