@@ -475,7 +475,7 @@ def _flaechenauswahl(angabe, name: str, system: Druckkoordinatensystem, wofuer: 
     if not isinstance(auswahl, Flaechenauswahl):
         raise ValueError(
             f"{wofuer} '{name}' verwendet die Auswahlart '{angabe.art}'. Das ist eine "
-            "Volumenauswahl; Lager und Kräfte brauchen eine Fläche (zylinder, ebene oder "
+            "Volumenauswahl; Lager und Kräfte brauchen eine Fläche (zylinder, kegel, ebene oder "
             "markerdatei), weil sie auf Knoten wirken."
         )
     return auswahl
@@ -488,7 +488,7 @@ def _volumenauswahl(angabe, name: str, system: Druckkoordinatensystem):
         raise ValueError(
             f"Der geschützte Bereich '{name}' verwendet die Auswahlart '{angabe.art}'. Das "
             "ist eine Flächenauswahl; geschützte Bereiche brauchen ein Volumen "
-            "(hohlzylinder oder quader), weil sie Elemente festlegen."
+            "(hohlzylinder, hohlkegel oder quader), weil sie Elemente festlegen."
         )
     return auswahl
 

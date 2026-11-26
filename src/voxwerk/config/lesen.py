@@ -54,7 +54,9 @@ from voxwerk.core.problem import (
 from voxwerk.geometry_in.auswahl import (
     Auswahl,
     Ebene,
+    Hohlkegel,
     Hohlzylinder,
+    Kegel,
     Markerflaeche,
     Quader,
     Zylinder,
@@ -152,7 +154,7 @@ class AuswahlAngabe:
     Richtungen im CAD-Koordinatensystem; das Programm dreht sie mit".
     """
 
-    art: Literal["zylinder", "hohlzylinder", "quader", "ebene", "markerdatei"]
+    art: Literal["zylinder", "hohlzylinder", "kegel", "hohlkegel", "quader", "ebene", "markerdatei"]
     werte: dict[str, Any]
     basis: Path | None = None
     """Ordner der Konfiguration für relative Markerdateien."""
@@ -213,6 +215,26 @@ class AuswahlAngabe:
                 achse=richtung(w["achse"]),
                 innen_radius_mm=w["innen_radius_mm"],
                 aussen_radius_mm=w["aussen_radius_mm"],
+                laenge_mm=w["laenge_mm"],
+            )
+        if self.art == "kegel":
+            return Kegel(
+                name=name,
+                mittelpunkt_mm=punkt(w["mittelpunkt_mm"]),
+                achse=richtung(w["achse"]),
+                radius_anfang_mm=w["radius_anfang_mm"],
+                radius_ende_mm=w["radius_ende_mm"],
+                laenge_mm=w["laenge_mm"],
+            )
+        if self.art == "hohlkegel":
+            return Hohlkegel(
+                name=name,
+                mittelpunkt_mm=punkt(w["mittelpunkt_mm"]),
+                achse=richtung(w["achse"]),
+                innen_radius_anfang_mm=w["innen_radius_anfang_mm"],
+                innen_radius_ende_mm=w["innen_radius_ende_mm"],
+                aussen_radius_anfang_mm=w["aussen_radius_anfang_mm"],
+                aussen_radius_ende_mm=w["aussen_radius_ende_mm"],
                 laenge_mm=w["laenge_mm"],
             )
         if self.art == "quader":
@@ -276,6 +298,19 @@ _AUSWAHL_FELDER: dict[str, tuple[tuple[str, ...], ...]] = {
     "zylinder": ((("mittelpunkt_mm", "achse", "radius_mm", "laenge_mm")),),
     "hohlzylinder": (
         ("mittelpunkt_mm", "achse", "innen_radius_mm", "aussen_radius_mm", "laenge_mm"),
+    ),
+    # Senkung: "anfang" bei mittelpunkt - achse * laenge / 2, "ende" bei + achse * laenge / 2.
+    "kegel": (("mittelpunkt_mm", "achse", "radius_anfang_mm", "radius_ende_mm", "laenge_mm"),),
+    "hohlkegel": (
+        (
+            "mittelpunkt_mm",
+            "achse",
+            "innen_radius_anfang_mm",
+            "innen_radius_ende_mm",
+            "aussen_radius_anfang_mm",
+            "aussen_radius_ende_mm",
+            "laenge_mm",
+        ),
     ),
     "quader": (("unten_mm", "oben_mm"), ("mittelpunkt_mm", "achsen", "kanten_mm")),
     "ebene": (("punkt_mm", "normale"),),

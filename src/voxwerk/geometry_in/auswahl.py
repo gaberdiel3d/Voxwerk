@@ -188,6 +188,68 @@ class Zylinder(Flaechenauswahl):
 
 
 # --------------------------------------------------------------------------- #
+# Kegel: Flaechenauswahl (Senkung)
+# --------------------------------------------------------------------------- #
+
+
+def _laengs_und_radial(
+    punkte: np.ndarray, mittelpunkt: np.ndarray, achse: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Lage längs der Achse (ab der Mitte) und Abstand von der Achse, je Punkt."""
+    relativ = np.atleast_2d(np.asarray(punkte, dtype=np.float64)) - mittelpunkt
+    laengs = relativ @ achse
+    radial = np.linalg.norm(relativ - np.outer(laengs, achse), axis=1)
+    return laengs, radial
+
+
+def _radius_bei(laengs: np.ndarray, anfang: float, ende: float, laenge: float) -> np.ndarray:
+    """Der Radius einer Kegelfläche an der Stelle `laengs`, linear zwischen den Enden."""
+    return anfang + (ende - anfang) * (laengs / laenge + 0.5)
+
+
+@dataclass(frozen=True)
+class Kegel(Flaechenauswahl):
+    """Die Mantelfläche eines Kegelstumpfs -- die Fläche einer Senkung.
+
+    `radius_anfang_mm` gilt bei `mittelpunkt - achse * laenge / 2`, `radius_ende_mm` bei
+    `mittelpunkt + achse * laenge / 2`. Wie beim Zylinder begrenzt die Länge die Fläche, damit
+    keine andere Fläche auf derselben Achse mitgenommen wird.
+    """
+
+    name: str
+    mittelpunkt_mm: np.ndarray
+    achse: np.ndarray
+    radius_anfang_mm: float
+    radius_ende_mm: float
+    laenge_mm: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "mittelpunkt_mm", _punkt(self.mittelpunkt_mm, "mittelpunkt_mm"))
+        object.__setattr__(self, "achse", _normierte_achse(self.achse))
+        for feld in ("radius_anfang_mm", "radius_ende_mm", "laenge_mm"):
+            object.__setattr__(self, feld, _pruefe_positiv(getattr(self, feld), feld))
+
+    def _beschreibung(self) -> str:
+        return (
+            f"Kegelfläche, Mitte {self.mittelpunkt_mm}, Radius {self.radius_anfang_mm} bis "
+            f"{self.radius_ende_mm} mm, Länge {self.laenge_mm} mm"
+        )
+
+    def abstand(self, punkte: np.ndarray) -> np.ndarray:
+        """Senkrechter Abstand zur Mantelfläche; unendlich außerhalb der Länge.
+
+        In der Ebene durch die Achse ist die Mantelfläche eine Gerade mit der Steigung
+        `(r_ende - r_anfang) / laenge`; der radiale Abstand mal cos(alpha) ist der senkrechte.
+        """
+        laengs, radial = _laengs_und_radial(punkte, self.mittelpunkt_mm, self.achse)
+        r = _radius_bei(laengs, self.radius_anfang_mm, self.radius_ende_mm, self.laenge_mm)
+        steigung = (self.radius_ende_mm - self.radius_anfang_mm) / self.laenge_mm
+        abstand = np.abs(radial - r) / math.sqrt(1.0 + steigung * steigung)
+        abstand[np.abs(laengs) > self.laenge_mm / 2.0] = np.inf
+        return abstand
+
+
+# --------------------------------------------------------------------------- #
 # Ebene: Flaechenauswahl
 # --------------------------------------------------------------------------- #
 
@@ -324,6 +386,66 @@ class Hohlzylinder(Volumenauswahl):
             & (radial <= self.aussen_radius_mm)
             & (np.abs(laengs) <= self.laenge_mm / 2.0)
         )
+
+
+@dataclass(frozen=True)
+class Hohlkegel(Volumenauswahl):
+    """Die Schale um eine Senkung, als Volumen.
+
+    Innen die Senkung, außen ein Loft zwischen zwei Kreisen (Entscheidung des Nutzers,
+    26.11.2026): Beide Radien sind je um den Offset größer als die der Senkung. Außen hat der Kegel
+    damit denselben Winkel, und am Übergang zur Bohrung passt die Schale genau auf deren Ring.
+    Senkrecht zur Kegelfläche ist die Wand `offset * cos(alpha)` dick.
+
+    "anfang" gilt bei `mittelpunkt - achse * laenge / 2`, "ende" bei `mittelpunkt + achse *
+    laenge / 2`.
+    """
+
+    name: str
+    mittelpunkt_mm: np.ndarray
+    achse: np.ndarray
+    innen_radius_anfang_mm: float
+    innen_radius_ende_mm: float
+    aussen_radius_anfang_mm: float
+    aussen_radius_ende_mm: float
+    laenge_mm: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "mittelpunkt_mm", _punkt(self.mittelpunkt_mm, "mittelpunkt_mm"))
+        object.__setattr__(self, "achse", _normierte_achse(self.achse))
+        for feld in (
+            "innen_radius_anfang_mm",
+            "innen_radius_ende_mm",
+            "aussen_radius_anfang_mm",
+            "aussen_radius_ende_mm",
+            "laenge_mm",
+        ):
+            object.__setattr__(self, feld, _pruefe_positiv(getattr(self, feld), feld))
+        for ende in ("anfang", "ende"):
+            innen = getattr(self, f"innen_radius_{ende}_mm")
+            aussen = getattr(self, f"aussen_radius_{ende}_mm")
+            if aussen <= innen:
+                raise ValueError(
+                    f"Der Außenradius am {ende.capitalize()} ({aussen} mm) muss größer sein als "
+                    f"der Innenradius dort ({innen} mm); sonst ist die Schale leer."
+                )
+
+    def _beschreibung(self) -> str:
+        return (
+            f"Hohlkegel, Mitte {self.mittelpunkt_mm}, innen {self.innen_radius_anfang_mm} bis "
+            f"{self.innen_radius_ende_mm} mm, außen {self.aussen_radius_anfang_mm} bis "
+            f"{self.aussen_radius_ende_mm} mm, Länge {self.laenge_mm} mm"
+        )
+
+    def enthaelt(self, punkte: np.ndarray) -> np.ndarray:
+        laengs, radial = _laengs_und_radial(punkte, self.mittelpunkt_mm, self.achse)
+        innen = _radius_bei(
+            laengs, self.innen_radius_anfang_mm, self.innen_radius_ende_mm, self.laenge_mm
+        )
+        aussen = _radius_bei(
+            laengs, self.aussen_radius_anfang_mm, self.aussen_radius_ende_mm, self.laenge_mm
+        )
+        return (radial >= innen) & (radial <= aussen) & (np.abs(laengs) <= self.laenge_mm / 2.0)
 
 
 @dataclass(frozen=True)
