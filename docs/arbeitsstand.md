@@ -11215,3 +11215,10 @@ Der Konvergenzabbruch griff bei 119, wie aus dem Verlauf geschätzt (115 bis 120
 **Angenommen und offen:** Dass Grad 1 auch an anderen Bauteilen nicht wesentlich mehr Schritte braucht, ist nur am Wandwinkel2 und am Kragarm des Tests gemessen.
 
 **Richtigkeit:** voller Lauf 5370 bestanden, 3 übersprungen, 1930 s; ruff check/format sauber.
+
+### Gegenprobe an der Wippe (26.11.2026)
+
+`examples/wippe.sopt` als Kopie, voller Lauf mit Nachweis, **0,65 statt 0,6 mm** (bei 0,6 mm lehnte die Speicherprüfung ab: 13,0 GB geschätzt, 14,3 GB frei). 943.410 Elemente (337.441 aktiv), 2,93 Mio. Freiheitsgrade, Ziel 74 %.
+**Gemessen:** **konvergiert nach 120 Iterationen, 28,0 min** (15 s je Iteration am Anfang, 12 s am Ende); b1n ab 50. Nachgiebigkeit 2,760 N·mm, Auslastung 0,062 (Nachweis 0,092). Nachweis 504,5 s, zerlegt (`nachweis_zeit2.py`, gleiches Ergebnis, zweite fTetWild-Verwirklichung): **fTetWild 462,6 s (94 %)** für 63.714 Tetraeder (7,3 ms je Tetraeder; Wandwinkel2 1,2 ms), Lösen 21,6 s (207 Schritte, neuer Löser), Rest 9 s. Auslastung am Netz 0,0922 im Lauf, 0,0882 in der Wiederholung (fTetWild streut, 4 %).
+**Befunde:** (1) **Schwellenkorrektur gescheitert**: „Netz nach dem Abschneiden an der Bettebene 0 mm nicht geschlossen“; gerechnet mit 0,5, Netzmasse 30,18 g gegen Ziel 25,79 g (+17 %). Ursache offen. (2) Brückenprüfung: Schicht 15 einseitig zu weit, Spanne 17,4 mm (Grenze 10 mm). (3) Mindestdicke 0,92 % zu dünn (293 Stellen), Gitter löst 1,8 mm erst als 1,95 mm auf.
+**Folgerung:** Der Konvergenzabbruch greift auch hier (120). Am Nachweis ist jetzt fTetWild der Posten, und seine Zeit je Tetraeder schwankt zwischen den Teilen um den Faktor 6.
