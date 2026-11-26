@@ -43,6 +43,7 @@ Material liegt außen), bei einem Zapfen von ihr weg.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -535,6 +536,173 @@ def finde_zylinder(
         mittelpunkt_mm=mitte,
         radius_mm=radius,
         laenge_mm=float(laengs.max() - laengs.min()),
+        loch=bool(np.mean(zeigt_hin) > 0.0),
+        abweichung_mm=streuung,
+        dreiecke=len(gebiet),
+    )
+
+
+KEGEL_ZYLINDER_GRENZE = 0.05
+"""Ab welchem |n . a| eine Drehfläche als Kegel gilt und nicht als Zylinder.
+
+Beim Zylinder steht jede Normale senkrecht zur Achse (n . a = 0), beim Kegel mit dem halben
+Öffnungswinkel beta ist n . a = sin(beta) für alle Normalen. 0,05 sind knapp 3 Grad: Flacher
+geneigte Flächen (Entformungsschrägen) sind für das Fenster Zylinder.
+"""
+
+KEGEL_STEIGUNG_SAUBER = 0.05
+"""Wie gut der Winkel aus den Normalen und der aus den Radien übereinstimmen müssen (in sin beta).
+
+Die Probe, dass es wirklich ein Kegel ist: Die Normalen geben sin(beta), die Gerade r(t) gibt
+tan(beta). Bei einer Kugelzone oder Verrundung passt beides nicht zusammen.
+"""
+
+
+@dataclass(frozen=True)
+class Kegelfund:
+    """Eine gefundene Kegelfläche (Senkung oder kegeliger Zapfen), im System der Punkte.
+
+    `radius_anfang_mm` gilt bei `mittelpunkt - achse * laenge / 2`, `radius_ende_mm` bei
+    `mittelpunkt + achse * laenge / 2` -- dieselbe Festlegung wie bei der Auswahl `kegel`.
+    """
+
+    achse: np.ndarray
+    mittelpunkt_mm: np.ndarray
+    radius_anfang_mm: float
+    radius_ende_mm: float
+    laenge_mm: float
+    loch: bool
+    abweichung_mm: float
+    dreiecke: int
+
+    @property
+    def halbwinkel_grad(self) -> float:
+        """Der halbe Öffnungswinkel; bei einer 90-Grad-Senkung 45."""
+        return math.degrees(
+            math.atan(abs(self.radius_ende_mm - self.radius_anfang_mm) / self.laenge_mm)
+        )
+
+    def __str__(self) -> str:
+        was = "Senkung" if self.loch else "kegeliger Zapfen"
+        return (
+            f"{was}, r = {self.radius_anfang_mm:.3f} bis {self.radius_ende_mm:.3f} mm, "
+            f"{2.0 * self.halbwinkel_grad:.1f} Grad, Länge {self.laenge_mm:.3f} mm, "
+            f"Achse {np.round(self.achse, 4).tolist()}, "
+            f"Mitte {np.round(self.mittelpunkt_mm, 3).tolist()}, "
+            f"Abweichung {self.abweichung_mm:.4f} mm aus {self.dreiecke} Dreiecken"
+        )
+
+
+def finde_kegel(
+    punkte: np.ndarray,
+    dreiecke: np.ndarray,
+    zelle: int,
+    *,
+    knickwinkel_grad: float = KNICKWINKEL_GRAD,
+    wissen: Flaechenwissen | None = None,
+) -> Kegelfund:
+    """Die Kegelfläche, auf der das Dreieck `zelle` liegt -- etwa eine Senkung.
+
+    Wie bei `finde_zylinder`, nur mit der Eigenschaft des Kegels:
+
+    1. **Alle Normalen bilden mit der Achse denselben Winkel**, n . a = sin(beta). Sie liegen
+       damit auf einer Ebene, die nicht durch den Ursprung geht; die Achse ist der kleinste
+       Singulärvektor der **zentrierten** Normalen.
+    2. **Jede Normale einer Drehfläche schneidet die Achse.** Die Lage der Achse folgt deshalb
+       linear aus den Normalengeraden (kleinste Quadrate in der Ebene senkrecht zur Achse).
+    3. Der Radius über der Lage längs der Achse ist eine Gerade; ihre Steigung tan(beta) muss zu
+       sin(beta) aus Schritt 1 passen. Das ist die Probe, dass es ein Kegel ist.
+
+    Raises:
+        ValueError: wenn dort keine Kegelfläche liegt; die Meldung sagt, was stattdessen.
+    """
+    punkte = np.asarray(punkte, dtype=np.float64)
+    dreiecke = np.asarray(dreiecke, dtype=np.int64)
+    if dreiecke.ndim != 2 or dreiecke.shape[1] != 3:
+        raise ValueError(f"Es werden Dreiecke erwartet, übergeben ist {dreiecke.shape}.")
+    if not 0 <= zelle < len(dreiecke):
+        raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
+
+    gebiet = _gebiet(punkte, dreiecke, int(zelle), knickwinkel_grad, wissen)
+    if len(gebiet) < MINDESTENS_DREIECKE:
+        raise ValueError(
+            f"Die angeklickte Fläche besteht nur aus {len(gebiet)} Dreiecken. Daraus lässt sich "
+            "kein Kegel bestimmen -- entweder ist das keine Senkung, oder das Netz ist dort "
+            "zu grob."
+        )
+    n = _normalen(punkte, dreiecke)[gebiet]
+    n = n[np.linalg.norm(n, axis=1) > 0.0]
+    mittel = n.mean(axis=0)
+    _u, s, vt = np.linalg.svd(n - mittel, full_matrices=False)
+    if s[0] <= 1e-12 * len(n) or s[1] / s[0] < ZWEITE_RICHTUNG:
+        raise ValueError(
+            "Die angeklickte Fläche ist eben: Ihre Normalen zeigen alle in dieselbe Richtung. "
+            "Eine Senkung ist eine Kegelfläche -- klicke auf die Schräge, nicht auf die "
+            "Deckfläche daneben."
+        )
+    if s[2] / s[0] > ACHSE_SAUBER:
+        raise ValueError(
+            "Die angeklickte Fläche ist gekrümmt, aber kein Kegel "
+            f"(Abweichung {s[2] / s[0]:.2f} gegen die Grenze {ACHSE_SAUBER:g}). Eine Kugel oder "
+            "Verrundung hat keine Achse; so ein Bereich lässt sich nur in der "
+            "Konfigurationsdatei angeben."
+        )
+    achse = np.asarray(vt[2], dtype=np.float64)
+    achse /= np.linalg.norm(achse)
+    sin_beta = float(abs(mittel @ achse))
+    if sin_beta < KEGEL_ZYLINDER_GRENZE:
+        raise ValueError(
+            "Die angeklickte Fläche ist ein Zylinder, kein Kegel: Ihre Normalen stehen senkrecht "
+            "zur Achse."
+        )
+
+    # Die Achse in der Ebene senkrecht dazu: Schnitt der Normalengeraden durch die Dreiecksmitten.
+    hilfs = np.array([1.0, 0.0, 0.0]) if abs(achse[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    e1 = np.cross(achse, hilfs)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(achse, e1)
+    alle = _normalen(punkte, dreiecke)[gebiet]
+    gut = np.linalg.norm(alle, axis=1) > 0.0
+    mitten = punkte[dreiecke[gebiet]].mean(axis=1)[gut]
+    q = np.column_stack([mitten @ e1, mitten @ e2])
+    m = np.column_stack([alle[gut] @ e1, alle[gut] @ e2])
+    m /= np.linalg.norm(m, axis=1)[:, None]
+    # Je Gerade P = I - m m^T; (Summe P) c = Summe P q
+    summe_p = len(m) * np.eye(2) - m.T @ m
+    rechts = q.sum(axis=0) - m.T @ np.einsum("ij,ij->i", m, q)
+    mitte_2d = np.linalg.solve(summe_p, rechts)
+
+    knoten = np.unique(dreiecke[gebiet].reshape(-1))
+    pk = punkte[knoten]
+    laengs = pk @ achse
+    radial = np.linalg.norm(np.column_stack([pk @ e1, pk @ e2]) - mitte_2d, axis=1)
+    steigung, r0 = np.polyfit(laengs, radial, 1)
+    streuung = float(np.std(radial - (steigung * laengs + r0)))
+    if streuung / float(np.mean(radial)) > KREIS_SAUBER:
+        raise ValueError(
+            f"Die angeklickte Fläche ist kein Kreiskegel: Die Punkte streuen um {streuung:.3f} mm "
+            f"um die angepasste Mantellinie."
+        )
+    if abs(abs(steigung) / math.hypot(1.0, steigung) - sin_beta) > KEGEL_STEIGUNG_SAUBER:
+        raise ValueError(
+            "Die angeklickte Fläche ist gekrümmt, aber kein Kegel: Der Winkel aus den Normalen "
+            f"({math.degrees(math.asin(min(sin_beta, 1.0))):.1f} Grad) passt nicht zur Neigung "
+            f"der Fläche ({math.degrees(math.atan(abs(steigung))):.1f} Grad)."
+        )
+
+    t0, t1 = float(laengs.min()), float(laengs.max())
+    mitte = mitte_2d[0] * e1 + mitte_2d[1] * e2 + 0.5 * (t0 + t1) * achse
+
+    # Senkung oder Zapfen: Bei einer Senkung liegt das Material außen, die Normalen zeigen
+    # (in der Ebene senkrecht zur Achse) zur Achse hin.
+    zur_achse = mitte_2d - q
+    zeigt_hin = np.einsum("ij,ij->i", m, zur_achse)
+    return Kegelfund(
+        achse=achse,
+        mittelpunkt_mm=mitte,
+        radius_anfang_mm=float(steigung * t0 + r0),
+        radius_ende_mm=float(steigung * t1 + r0),
+        laenge_mm=t1 - t0,
         loch=bool(np.mean(zeigt_hin) > 0.0),
         abweichung_mm=streuung,
         dreiecke=len(gebiet),
