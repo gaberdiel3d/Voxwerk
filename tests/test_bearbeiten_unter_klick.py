@@ -209,3 +209,22 @@ class TestZonenmass:
         zone.werte["achsen"] = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float)
         zone.werte["kanten_mm"] = np.array([20.0, 10.0, 3.0])
         assert zonenmass(system, zone, ort, normale) == (pytest.approx(3.0), "ins Bauteil")
+
+
+def test_der_offset_einer_senkungsschale_wird_zurueckgelesen():
+    from voxwerk.config.lesen import AuswahlAngabe, GeschuetztAngabe
+
+    schale = AuswahlAngabe(
+        art="hohlkegel",
+        werte={
+            "mittelpunkt_mm": np.array([0.0, 0.0, -1.0]),
+            "achse": np.array([0.0, 0.0, 1.0]),
+            "innen_radius_anfang_mm": 2.0,
+            "innen_radius_ende_mm": 4.0,
+            "aussen_radius_anfang_mm": 3.0,
+            "aussen_radius_ende_mm": 5.0,
+            "laenge_mm": 2.0,
+        },
+    )
+    zone = GeschuetztAngabe("s", schale)
+    assert zonenmass(SYSTEM, zone.auswahl, *OBEN) == (pytest.approx(1.0), "beidseitig")

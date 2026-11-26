@@ -53,6 +53,7 @@ ARTEN: tuple[str, ...] = ("lager", "feder", "symmetrie", "kraft", "geschuetzt")
 
 OFFSET_BEDEUTUNG: dict[str, str] = {
     "hohlzylinder": "Wandstärke: außen minus innen",
+    "hohlkegel": "Offset radial an beiden Kreisen der Senkung",
     "zylinder": "Radius",
     "quader": "Dicke quer zur Fläche",
 }
@@ -133,6 +134,17 @@ def beschreibe_auswahl(angabe) -> str:
             f"Hohlzylinder {_zahl(w['innen_radius_mm'])} bis {_zahl(w['aussen_radius_mm'])} mm "
             f"um {punkt('mittelpunkt_mm')}"
         )
+    if angabe.art == "kegel":
+        return (
+            f"Senkung {_winkel(w)} Grad, r = {_zahl(w['radius_anfang_mm'])} bis "
+            f"{_zahl(w['radius_ende_mm'])} mm um {punkt('mittelpunkt_mm')}"
+        )
+    if angabe.art == "hohlkegel":
+        return (
+            f"Senkung {_winkel(w, 'innen_')} Grad, Schale "
+            f"{_zahl(float(w['aussen_radius_anfang_mm']) - float(w['innen_radius_anfang_mm']))} mm "
+            f"um {punkt('mittelpunkt_mm')}"
+        )
     if angabe.art == "quader":
         if "kanten_mm" in w:
             kanten = np.asarray(w["kanten_mm"], dtype=float)
@@ -144,6 +156,14 @@ def beschreibe_auswahl(angabe) -> str:
     if angabe.art == "markerdatei":
         return f"Markerdatei {w['datei']}"
     return angabe.art
+
+
+def _winkel(w: dict, vorsilbe: str = "") -> str:
+    """Der volle Öffnungswinkel einer Senkung aus den Radien an beiden Enden, ganzzahlig."""
+    unterschied = abs(
+        float(w[f"{vorsilbe}radius_ende_mm"]) - float(w[f"{vorsilbe}radius_anfang_mm"])
+    )
+    return f"{2.0 * math.degrees(math.atan(unterschied / float(w['laenge_mm']))):.0f}"
 
 
 def beschreibe_kraft(kraft: KraftAngabe | LagerAngabe | FederAngabe) -> str:
@@ -164,6 +184,9 @@ def offset_von(angabe) -> float | None:
     """
     if angabe.art == "hohlzylinder":
         return float(angabe.werte["aussen_radius_mm"]) - float(angabe.werte["innen_radius_mm"])
+    if angabe.art == "hohlkegel":
+        w = angabe.werte
+        return float(w["aussen_radius_anfang_mm"]) - float(w["innen_radius_anfang_mm"])
     if angabe.art == "zylinder":
         return float(angabe.werte["radius_mm"])
     if angabe.art == "quader" and "kanten_mm" in angabe.werte:
@@ -191,6 +214,12 @@ def mit_offset(angabe, offset_mm: float):
     werte = dict(angabe.werte)
     if angabe.art == "hohlzylinder":
         werte["aussen_radius_mm"] = float(werte["innen_radius_mm"]) + float(offset_mm)
+    elif angabe.art == "hohlkegel":
+        # Wie beim Anlegen: beide Kreise um den Offset größer (Loft), die Senkung bleibt.
+        for ende in ("anfang", "ende"):
+            werte[f"aussen_radius_{ende}_mm"] = float(werte[f"innen_radius_{ende}_mm"]) + float(
+                offset_mm
+            )
     elif angabe.art == "zylinder":
         werte["radius_mm"] = float(offset_mm)
     elif angabe.art == "quader" and "kanten_mm" in werte:

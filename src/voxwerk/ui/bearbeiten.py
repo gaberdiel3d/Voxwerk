@@ -133,6 +133,7 @@ def zonenmass(system, zone, ort, normale) -> tuple[float, str] | None:
     er angelegt wurde (`ui/klick.py`), folgen aus seinen Maßen und seiner Lage zur Fläche:
 
     * Hohlzylinder (Wandung um eine Bohrung): Offset = außen minus innen, rundherum.
+    * Hohlkegel (Schale um eine Senkung): Offset = außen minus innen, an jedem der beiden Kreise.
     * Quader aus einer Ebene: symmetrisch ist er 2 x Offset dick und seine Mitte liegt auf der
       Fläche; einseitig ist er Offset dick und seine Mitte liegt eine halbe Dicke daneben -- auf der
       Seite der Normalen („nach außen“) oder gegenüber („ins Bauteil“).
@@ -147,6 +148,8 @@ def zonenmass(system, zone, ort, normale) -> tuple[float, str] | None:
     w = zone.werte
     if zone.art == "hohlzylinder":
         return float(w["aussen_radius_mm"]) - float(w["innen_radius_mm"]), SEITEN[0]
+    if zone.art == "hohlkegel":
+        return float(w["aussen_radius_anfang_mm"]) - float(w["innen_radius_anfang_mm"]), SEITEN[0]
     if zone.art == "quader" and "kanten_mm" in w:
         dicke = float(np.asarray(w["kanten_mm"], dtype=float)[2])
         mitte = system.punkt_hin(np.asarray(w["mittelpunkt_mm"], dtype=float))

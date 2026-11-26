@@ -449,3 +449,43 @@ class TestGeschuetzteBereicheInDerListe:
         )
         assert offset_von(angabe) == pytest.approx(7.0)
         assert mit_offset(angabe, 9.0).werte["radius_mm"] == pytest.approx(9.0)
+
+
+def _schale() -> AuswahlAngabe:
+    """Senkung 90 Grad von r = 2 auf 4 mm, Offset 1 mm (Beispiel des Nutzers)."""
+    return AuswahlAngabe(
+        art="hohlkegel",
+        werte={
+            "mittelpunkt_mm": np.array([0.0, 0.0, -1.0]),
+            "achse": np.array([0.0, 0.0, 1.0]),
+            "innen_radius_anfang_mm": 2.0,
+            "innen_radius_ende_mm": 4.0,
+            "aussen_radius_anfang_mm": 3.0,
+            "aussen_radius_ende_mm": 5.0,
+            "laenge_mm": 2.0,
+        },
+    )
+
+
+class TestSenkungInDerListe:
+    def test_der_offset_ist_der_radiale_zuschlag(self):
+        assert offset_von(_schale()) == pytest.approx(1.0)
+
+    def test_ein_geaenderter_offset_waechst_an_beiden_kreisen(self):
+        """Wie beim Loft: beide Kreise um den neuen Offset, die Senkung selbst bleibt."""
+        neu = mit_offset(_schale(), 2.5)
+        w = neu.werte
+        assert (w["innen_radius_anfang_mm"], w["innen_radius_ende_mm"]) == (2.0, 4.0)
+        assert w["aussen_radius_anfang_mm"] == pytest.approx(4.5)
+        assert w["aussen_radius_ende_mm"] == pytest.approx(6.5)
+
+    def test_die_beschreibung_nennt_die_senkung(self):
+        from voxwerk.ui.lasten import beschreibe_auswahl
+
+        text = beschreibe_auswahl(_schale())
+        assert "Senkung" in text and "90" in text
+
+    def test_der_offset_hat_eine_bedeutung(self):
+        from voxwerk.ui.lasten import OFFSET_BEDEUTUNG
+
+        assert "hohlkegel" in OFFSET_BEDEUTUNG

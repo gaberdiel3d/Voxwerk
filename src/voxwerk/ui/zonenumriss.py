@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from voxwerk.geometry_in.auswahl import Hohlzylinder, Quader, Zylinder
+from voxwerk.geometry_in.auswahl import Hohlkegel, Hohlzylinder, Kegel, Quader, Zylinder
 
 KREISSEGMENTE = 48
 """Stücke je Kreis. [A] -- gewählt, glatt genug für Radien bis einige Zentimeter."""
@@ -33,53 +33,32 @@ def _querachsen(achse: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return u, v
 
 
-def _hohlzylinder(z: Hohlzylinder) -> tuple[np.ndarray, np.ndarray]:
-    u, v = _querachsen(z.achse)
-    halb = z.laenge_mm / 2.0
+def _mantel(
+    mitte: np.ndarray, achse: np.ndarray, laenge: float, radien: list[tuple[float, float]]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Je Radienpaar (Anfang, Ende) zwei Kreise und Längslinien dazwischen.
+
+    Die eine Stelle für Zylinder, Hohlzylinder, Kegel und Hohlkegel (Lektion 27): Ein Zylinder
+    hat an beiden Enden denselben Radius, ein Kegel nicht. "Anfang" liegt bei
+    `mitte - achse * laenge / 2`.
+    """
+    u, v = _querachsen(achse)
+    halb = laenge / 2.0
     winkel = np.linspace(0.0, 2.0 * np.pi, KREISSEGMENTE, endpoint=False)
+    rund = np.outer(np.cos(winkel), u) + np.outer(np.sin(winkel), v)
     punkte: list[np.ndarray] = []
     linien: list[tuple[int, int]] = []
-    for radius in (z.innen_radius_mm, z.aussen_radius_mm):
+    for r_anfang, r_ende in radien:
         ringe = []
-        for seite in (-halb, halb):
-            kreis = (
-                z.mittelpunkt_mm
-                + seite * z.achse
-                + radius * (np.outer(np.cos(winkel), u) + np.outer(np.sin(winkel), v))
-            )
+        for seite, radius in ((-halb, r_anfang), (halb, r_ende)):
             start = sum(len(p) for p in punkte)
-            punkte.append(kreis)
+            punkte.append(mitte + seite * achse + radius * rund)
             ringe.append(start)
             for i in range(KREISSEGMENTE):
                 linien.append((start + i, start + (i + 1) % KREISSEGMENTE))
         schritt = KREISSEGMENTE // LAENGSLINIEN
         for i in range(0, KREISSEGMENTE, schritt):
             linien.append((ringe[0] + i, ringe[1] + i))
-    return np.vstack(punkte), np.array(linien, dtype=np.int64)
-
-
-def _zylinderflaeche(z: Zylinder) -> tuple[np.ndarray, np.ndarray]:
-    """Die Mantelfläche einer Bohrung (Lager, Kraft): zwei Kreise und Längslinien."""
-    u, v = _querachsen(z.achse)
-    halb = z.laenge_mm / 2.0
-    winkel = np.linspace(0.0, 2.0 * np.pi, KREISSEGMENTE, endpoint=False)
-    ringe = []
-    punkte = []
-    linien: list[tuple[int, int]] = []
-    for seite in (-halb, halb):
-        kreis = (
-            z.mittelpunkt_mm
-            + seite * z.achse
-            + z.radius_mm * (np.outer(np.cos(winkel), u) + np.outer(np.sin(winkel), v))
-        )
-        start = sum(len(p) for p in punkte)
-        punkte.append(kreis)
-        ringe.append(start)
-        for i in range(KREISSEGMENTE):
-            linien.append((start + i, start + (i + 1) % KREISSEGMENTE))
-    schritt = KREISSEGMENTE // LAENGSLINIEN
-    for i in range(0, KREISSEGMENTE, schritt):
-        linien.append((ringe[0] + i, ringe[1] + i))
     return np.vstack(punkte), np.array(linien, dtype=np.int64)
 
 
@@ -105,11 +84,32 @@ def umriss_linien(auswahl) -> tuple[np.ndarray, np.ndarray] | None:
         fällt dann auf die Voxeldarstellung zurück.
     """
     if isinstance(auswahl, Hohlzylinder):
-        return _hohlzylinder(auswahl)
+        r_i, r_a = auswahl.innen_radius_mm, auswahl.aussen_radius_mm
+        return _mantel(
+            auswahl.mittelpunkt_mm, auswahl.achse, auswahl.laenge_mm, [(r_i, r_i), (r_a, r_a)]
+        )
+    if isinstance(auswahl, Hohlkegel):
+        return _mantel(
+            auswahl.mittelpunkt_mm,
+            auswahl.achse,
+            auswahl.laenge_mm,
+            [
+                (auswahl.innen_radius_anfang_mm, auswahl.innen_radius_ende_mm),
+                (auswahl.aussen_radius_anfang_mm, auswahl.aussen_radius_ende_mm),
+            ],
+        )
     if isinstance(auswahl, Quader):
         return _quader(auswahl)
     if isinstance(auswahl, Zylinder):
-        return _zylinderflaeche(auswahl)
+        r = auswahl.radius_mm
+        return _mantel(auswahl.mittelpunkt_mm, auswahl.achse, auswahl.laenge_mm, [(r, r)])
+    if isinstance(auswahl, Kegel):
+        return _mantel(
+            auswahl.mittelpunkt_mm,
+            auswahl.achse,
+            auswahl.laenge_mm,
+            [(auswahl.radius_anfang_mm, auswahl.radius_ende_mm)],
+        )
     return None
 
 

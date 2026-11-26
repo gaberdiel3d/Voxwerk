@@ -800,18 +800,42 @@ def _dreiecke_der_auswahl(punkte, dreiecke, auswahl, toleranz: float, wissen):
     return np.flatnonzero(np.isin(marken, gemeint))
 
 
+def kegelstumpf_mantel(
+    mitte: np.ndarray, achse: np.ndarray, r_anfang: float, r_ende: float, laenge: float
+):
+    """Der Mantel eines Kegelstumpfs als pyvista-Fläche (ohne Deckel).
+
+    pyvista kennt nur den vollen Kegel; die Schale um eine Senkung braucht den Stumpf. "Anfang"
+    liegt bei `mitte - achse * laenge / 2`, wie in der Auswahl.
+    """
+    import pyvista as pv
+
+    from voxwerk.ui.zonenumriss import KREISSEGMENTE, _querachsen
+
+    u, v = _querachsen(achse)
+    winkel = np.linspace(0.0, 2.0 * np.pi, KREISSEGMENTE, endpoint=False)
+    rund = np.outer(np.cos(winkel), u) + np.outer(np.sin(winkel), v)
+    unten = mitte - achse * laenge / 2.0 + r_anfang * rund
+    oben = mitte + achse * laenge / 2.0 + r_ende * rund
+    i = np.arange(KREISSEGMENTE)
+    j = (i + 1) % KREISSEGMENTE
+    n = KREISSEGMENTE
+    vierecke = np.column_stack([np.full(n, 4), i, j, n + j, n + i]).ravel()
+    return pv.PolyData(np.vstack([unten, oben]), vierecke)
+
+
 def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | None = None) -> int:
     """Die geschützten Bereiche als durchsichtige Körper.
 
-    Ein geschützter Bereich ist ein **Volumen** -- ein Quader oder die
-    Wandung um eine Bohrung. Gezeichnet wird seine Form, damit zu sehen
-    ist, wie weit der Offset reicht.
+    Ein geschützter Bereich ist ein **Volumen** -- ein Quader, die
+    Wandung um eine Bohrung oder die Schale um eine Senkung. Gezeichnet
+    wird seine Form, damit zu sehen ist, wie weit der Offset reicht.
     """
     import pyvista as pv
 
     darstellung = darstellung or Darstellung()
     from voxwerk.geometry_in.aufbau import _volumenauswahl
-    from voxwerk.geometry_in.auswahl import Hohlzylinder, Quader
+    from voxwerk.geometry_in.auswahl import Hohlkegel, Hohlzylinder, Quader
 
     # Zonen, die es nicht mehr gibt, nicht stehen lassen
     ebene = getattr(ansicht, "_voxwerk_ueber", None)
@@ -852,7 +876,15 @@ def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | No
                 height=auswahl.laenge_mm,
                 capping=False,
             )
-        else:  # pragma: no cover -- es gibt nur diese beiden Volumenarten
+        elif isinstance(auswahl, Hohlkegel):
+            koerper = kegelstumpf_mantel(
+                auswahl.mittelpunkt_mm,
+                auswahl.achse,
+                auswahl.aussen_radius_anfang_mm,
+                auswahl.aussen_radius_ende_mm,
+                auswahl.laenge_mm,
+            )
+        else:  # pragma: no cover -- es gibt nur diese drei Volumenarten
             continue
         ansicht.add_mesh(
             koerper,

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from voxwerk.geometry_in.auswahl import Hohlzylinder, Quader
+from voxwerk.geometry_in.auswahl import Hohlkegel, Hohlzylinder, Kegel, Quader
 from voxwerk.ui.zonenumriss import LAENGSLINIEN, umriss_linien
 
 
@@ -176,3 +176,66 @@ class TestDreieckeInZonen:
         )
         maske = dreiecke_in_zonen(np.asarray(rohr.vertices), np.asarray(rohr.faces), [zone])
         assert maske.all()
+
+
+def _radial_und_laengs(punkte, mitte, achse):
+    rel = punkte - mitte
+    laengs = rel @ achse
+    return np.linalg.norm(rel - np.outer(laengs, achse), axis=1), laengs
+
+
+class TestSenkung:
+    """Die Schale um eine Senkung: vier Kreise mit eigenem Radius je Ende und Längslinien."""
+
+    def test_die_schale_zeigt_innen_und_aussen_je_ende_den_eigenen_radius(self) -> None:
+        achse = np.array([1.0, 1.0, 0.0]) / np.sqrt(2.0)
+        mitte = np.array([3.0, 4.0, 5.0])
+        s = Hohlkegel(
+            name="s",
+            mittelpunkt_mm=mitte,
+            achse=achse,
+            innen_radius_anfang_mm=2.0,
+            innen_radius_ende_mm=4.0,
+            aussen_radius_anfang_mm=3.0,
+            aussen_radius_ende_mm=5.0,
+            laenge_mm=2.0,
+        )
+        punkte, linien = umriss_linien(s)
+        r, t = _radial_und_laengs(punkte, mitte, achse)
+        paare = {(round(float(a), 6), round(float(b), 6)) for a, b in zip(t, r, strict=True)}
+        assert paare == {(-1.0, 2.0), (1.0, 4.0), (-1.0, 3.0), (1.0, 5.0)}
+        laengs = [i for i, j in linien if abs(t[i] - t[j]) > 1.0]
+        assert len(laengs) == 2 * LAENGSLINIEN
+
+    def test_die_kegelflaeche_hat_zwei_kreise(self) -> None:
+        k = Kegel(
+            name="k",
+            mittelpunkt_mm=np.zeros(3),
+            achse=np.array([0.0, 0.0, 1.0]),
+            radius_anfang_mm=2.0,
+            radius_ende_mm=4.0,
+            laenge_mm=2.0,
+        )
+        punkte, _ = umriss_linien(k)
+        r, t = _radial_und_laengs(punkte, np.zeros(3), np.array([0.0, 0.0, 1.0]))
+        assert {(round(float(a), 6), round(float(b), 6)) for a, b in zip(t, r, strict=True)} == {
+            (-1.0, 2.0),
+            (1.0, 4.0),
+        }
+
+
+def test_der_mantel_der_schale_ist_ein_kegelstumpf() -> None:
+    """Die Ansicht zeichnet den Außenmantel der Schale; pyvista selbst kennt nur volle Kegel."""
+    import pytest
+
+    pytest.importorskip("pyvista")
+    from voxwerk.ui.qt.szene import kegelstumpf_mantel
+
+    achse = np.array([0.0, 0.0, 1.0])
+    mantel = kegelstumpf_mantel(np.zeros(3), achse, 3.0, 5.0, 2.0)
+    r, t = _radial_und_laengs(np.asarray(mantel.points), np.zeros(3), achse)
+    assert {(round(float(a), 6), round(float(b), 6)) for a, b in zip(t, r, strict=True)} == {
+        (-1.0, 3.0),
+        (1.0, 5.0),
+    }
+    assert mantel.n_cells > 0
