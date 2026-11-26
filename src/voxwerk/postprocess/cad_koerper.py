@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Voxwerk contributors
 """Exakte CAD-Körper für Offset-Bereiche und geschützte Bereiche.
 
-Jeder geschützte Bereich (Hohlzylinder oder Quader; auch der Quader, der aus
+Jeder geschützte Bereich (Hohlzylinder, Hohlkegel oder Quader; auch der Quader, der aus
 einem Offset an einer angeklickten Fläche entsteht) ist im Ergebnis wieder
 **exakte CAD-Geometrie**: Er wird aus dem Original-STEP ausgeschnitten, nicht
 aus den Voxeln rekonstruiert. Gemessen am Beispielteil (2 mm Voxel,
@@ -59,6 +59,9 @@ class Zonenform:
     """Die Form eines geschützten Bereichs im CAD-Koordinatensystem.
 
     Hohlzylinder: `mitte`, `achse`, `innen_mm`, `aussen_mm`, `laenge_mm`.
+    Hohlkegel (Schale um eine Senkung): wie der Hohlzylinder, dabei gelten `innen_mm` und
+    `aussen_mm` am Anfang (`mitte - achse * laenge / 2`), `innen_ende_mm` und `aussen_ende_mm` am
+    Ende.
     Quader: `mitte`, `achsen` (drei Einheitsvektoren als Zeilen), `kanten_mm`
     (volle Kantenlängen).
     """
@@ -70,6 +73,8 @@ class Zonenform:
     innen_mm: float = 0.0
     aussen_mm: float = 0.0
     laenge_mm: float = 0.0
+    innen_ende_mm: float = 0.0
+    aussen_ende_mm: float = 0.0
     achsen: np.ndarray | None = None
     kanten_mm: np.ndarray | None = None
 
@@ -77,6 +82,15 @@ class Zonenform:
         """Das Volumen des ganzen Körpers (ohne Schnitt mit dem Bauteil)."""
         if self.art == "hohlzylinder":
             return float(np.pi * (self.aussen_mm**2 - self.innen_mm**2) * self.laenge_mm)
+        if self.art == "hohlkegel":
+
+            def stumpf(r1: float, r2: float) -> float:
+                return np.pi * self.laenge_mm / 3.0 * (r1 * r1 + r1 * r2 + r2 * r2)
+
+            return float(
+                stumpf(self.aussen_mm, self.aussen_ende_mm)
+                - stumpf(self.innen_mm, self.innen_ende_mm)
+            )
         assert self.kanten_mm is not None
         return float(np.prod(self.kanten_mm))
 
@@ -99,6 +113,19 @@ def zonenform(name: str, art: str, werte: dict) -> Zonenform:
             aussen_mm=float(werte["aussen_radius_mm"]),
             laenge_mm=float(werte["laenge_mm"]),
         )
+    if art == "hohlkegel":
+        achse = np.asarray(werte["achse"], dtype=np.float64)
+        return Zonenform(
+            name=name,
+            art=art,
+            mitte=np.asarray(werte["mittelpunkt_mm"], dtype=np.float64),
+            achse=achse / np.linalg.norm(achse),
+            innen_mm=float(werte["innen_radius_anfang_mm"]),
+            aussen_mm=float(werte["aussen_radius_anfang_mm"]),
+            innen_ende_mm=float(werte["innen_radius_ende_mm"]),
+            aussen_ende_mm=float(werte["aussen_radius_ende_mm"]),
+            laenge_mm=float(werte["laenge_mm"]),
+        )
     if art == "quader":
         if "unten_mm" in werte:
             unten = np.asarray(werte["unten_mm"], dtype=np.float64)
@@ -119,7 +146,7 @@ def zonenform(name: str, art: str, werte: dict) -> Zonenform:
         )
     raise ValueError(
         f"Der Bereich '{name}' hat die Auswahlart '{art}'. Ein exakter CAD-Körper entsteht "
-        "nur aus einem Hohlzylinder oder einem Quader."
+        "nur aus einem Hohlzylinder, einem Hohlkegel oder einem Quader."
     )
 
 
@@ -144,6 +171,29 @@ def eingerueckt(form: Zonenform, strecke_mm: float = EINRUECKUNG_MM) -> Zonenfor
             achse=form.achse,
             innen_mm=form.innen_mm + strecke_mm,
             aussen_mm=form.aussen_mm - strecke_mm,
+            laenge_mm=form.laenge_mm - 2.0 * strecke_mm,
+        )
+    if form.art == "hohlkegel":
+        # Radial um die Strecke nach innen, an beiden Enden um sie kürzer; die Radien gelten an
+        # den neuen Enden. Senkrecht zur Kegelfläche ist das weniger als die Strecke
+        # (mal cos alpha) -- es geht nur um eine Überlappung beim Vereinigen.
+        wand = min(form.aussen_mm - form.innen_mm, form.aussen_ende_mm - form.innen_ende_mm)
+        if wand <= 2.0 * strecke_mm or form.laenge_mm <= 2.0 * strecke_mm:
+            raise ValueError(
+                f"Der Bereich '{form.name}' ist zu dünn für die Einrückung von "
+                f"{strecke_mm:g} mm (Wand {wand:g} mm, Länge {form.laenge_mm:g} mm)."
+            )
+        k_innen = (form.innen_ende_mm - form.innen_mm) / form.laenge_mm
+        k_aussen = (form.aussen_ende_mm - form.aussen_mm) / form.laenge_mm
+        return Zonenform(
+            name=form.name,
+            art=form.art,
+            mitte=form.mitte,
+            achse=form.achse,
+            innen_mm=form.innen_mm + k_innen * strecke_mm + strecke_mm,
+            innen_ende_mm=form.innen_ende_mm - k_innen * strecke_mm + strecke_mm,
+            aussen_mm=form.aussen_mm + k_aussen * strecke_mm - strecke_mm,
+            aussen_ende_mm=form.aussen_ende_mm - k_aussen * strecke_mm - strecke_mm,
             laenge_mm=form.laenge_mm - 2.0 * strecke_mm,
         )
     assert form.kanten_mm is not None
@@ -190,7 +240,11 @@ def zonenkoerper(form: Zonenform):
     """Die Zone als exakter OCP-Körper (CAD-Koordinaten)."""
     _ocp()
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.BRepPrimAPI import (
+        BRepPrimAPI_MakeBox,
+        BRepPrimAPI_MakeCone,
+        BRepPrimAPI_MakeCylinder,
+    )
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 
     if form.art == "hohlzylinder":
@@ -202,6 +256,19 @@ def zonenkoerper(form: Zonenform):
             return aussen
         innen = BRepPrimAPI_MakeCylinder(system, form.innen_mm, form.laenge_mm).Shape()
         return BRepAlgoAPI_Cut(aussen, innen).Shape()
+
+    if form.art == "hohlkegel":
+        assert form.achse is not None
+        start = form.mitte - form.achse * form.laenge_mm / 2.0
+        system = gp_Ax2(gp_Pnt(*start), gp_Dir(*form.achse))
+
+        def stumpf(r1: float, r2: float):
+            if r1 == r2:  # OCP baut keinen Kegel mit gleichen Radien
+                return BRepPrimAPI_MakeCylinder(system, r1, form.laenge_mm).Shape()
+            return BRepPrimAPI_MakeCone(system, r1, r2, form.laenge_mm).Shape()
+
+        aussen = stumpf(form.aussen_mm, form.aussen_ende_mm)
+        return BRepAlgoAPI_Cut(aussen, stumpf(form.innen_mm, form.innen_ende_mm)).Shape()
 
     assert form.achsen is not None and form.kanten_mm is not None
     achsen = np.array(form.achsen, dtype=np.float64)

@@ -20,6 +20,22 @@ from voxwerk.postprocess.cad_koerper import (
     zonenform,
 )
 
+# Das Beispiel des Nutzers: Senkung 90 Grad von Ø 4 auf Ø 8 mm (2 mm tief), Offset 1 mm.
+SENKUNG = {
+    "mittelpunkt_mm": [0, 0, -1],
+    "achse": [0, 0, 2],
+    "innen_radius_anfang_mm": 2.0,
+    "innen_radius_ende_mm": 4.0,
+    "aussen_radius_anfang_mm": 3.0,
+    "aussen_radius_ende_mm": 5.0,
+    "laenge_mm": 2.0,
+}
+
+
+def _stumpf(r1: float, r2: float, h: float) -> float:
+    return np.pi * h / 3.0 * (r1 * r1 + r1 * r2 + r2 * r2)
+
+
 # --------------------------------------------------------------------------- #
 # Warum ein STEP-Kandidat abgelehnt wird (14.11.2026)
 # --------------------------------------------------------------------------- #
@@ -88,9 +104,16 @@ class TestZonenform:
         )
         assert f.volumen_mm3() == pytest.approx(6.0)
 
-    @pytest.mark.parametrize("art", ["zylinder", "ebene", "markerdatei"])
+    def test_hohlkegel(self) -> None:
+        """Schale um eine Senkung: Kegelstumpf außen minus Kegelstumpf innen."""
+        f = zonenform("senkung", "hohlkegel", SENKUNG)
+        assert f.art == "hohlkegel"
+        assert np.allclose(f.achse, [0, 0, 1])
+        assert f.volumen_mm3() == pytest.approx(_stumpf(3, 5, 2) - _stumpf(2, 4, 2))
+
+    @pytest.mark.parametrize("art", ["zylinder", "kegel", "ebene", "markerdatei"])
     def test_flaechenarten_ergeben_keinen_koerper(self, art: str) -> None:
-        with pytest.raises(ValueError, match="Hohlzylinder oder einem Quader"):
+        with pytest.raises(ValueError, match="Hohlzylinder, einem Hohlkegel oder einem Quader"):
             zonenform("x", art, {})
 
 
@@ -111,6 +134,18 @@ class TestEinrueckung:
         assert e.innen_mm == pytest.approx(2.5 + EINRUECKUNG_MM)
         assert e.aussen_mm == pytest.approx(5.5 - EINRUECKUNG_MM)
         assert e.laenge_mm == pytest.approx(25 - 2 * EINRUECKUNG_MM)
+
+    def test_hohlkegel_wird_duenner_und_kuerzer(self) -> None:
+        """Radial um die Einrückung nach innen, an beiden Enden um sie kürzer; die Radien gelten
+        an den neuen Enden (Kegel, nicht Zylinder)."""
+        e = eingerueckt(zonenform("senkung", "hohlkegel", SENKUNG))
+        s = EINRUECKUNG_MM
+        assert e.laenge_mm == pytest.approx(2.0 - 2 * s)
+        # Innen 2 -> 4 über 2 mm, also Steigung 1: an den neuen Enden 2 + s und 4 - s
+        assert e.innen_mm == pytest.approx(2.0 + s + s)
+        assert e.innen_ende_mm == pytest.approx(4.0 - s + s)
+        assert e.aussen_mm == pytest.approx(3.0 + s - s)
+        assert e.aussen_ende_mm == pytest.approx(5.0 - s - s)
 
     def test_quader_wird_kleiner(self) -> None:
         f = zonenform("k", "quader", {"unten_mm": [0, 0, 0], "oben_mm": [2, 3, 4]})
@@ -165,6 +200,22 @@ HOHL = {
 
 
 class TestKoerper:
+    def test_hohlkegel_hat_das_volumen_der_rechnung(self) -> None:
+        f = zonenform("s", "hohlkegel", SENKUNG)
+        assert volumen(zonenkoerper(f)) == pytest.approx(f.volumen_mm3(), rel=1e-9)
+
+    def test_hohlkegel_liegt_richtig(self) -> None:
+        """Der Körper reicht von z = -2 bis 0 und außen bis r = 5 (oberes Ende)."""
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+
+        kiste = Bnd_Box()
+        BRepBndLib.Add_s(zonenkoerper(zonenform("s", "hohlkegel", SENKUNG)), kiste)
+        unten, oben = kiste.CornerMin(), kiste.CornerMax()
+        x0, z0, x1, z1 = unten.X(), unten.Z(), oben.X(), oben.Z()
+        assert (z0, z1) == (pytest.approx(-2.0, abs=1e-6), pytest.approx(0.0, abs=1e-6))
+        assert (x0, x1) == (pytest.approx(-5.0, abs=1e-6), pytest.approx(5.0, abs=1e-6))
+
     def test_hohlzylinder_hat_das_volumen_der_rechnung(self) -> None:
         f = zonenform("h", "hohlzylinder", HOHL)
         assert volumen(zonenkoerper(f)) == pytest.approx(f.volumen_mm3(), rel=1e-9)
