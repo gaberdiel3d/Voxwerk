@@ -11258,3 +11258,9 @@ fTetWild an derselben Haut (Kante 2 mm, je ein Lauf):
 **Richtigkeit:** voller Lauf 5382 bestanden, 3 übersprungen, 1902 s; ruff check/format sauber.
 
 **Angenommen und offen:** Die Tetraederzahl streut stark (59.067 im Einzelversuch, 75.407 im Produktweg bei derselben Haut); fTetWild ist nicht deterministisch (siehe `ftetwild.py`). Ob am Wandwinkel2 die Vergröberung gelang, ist nicht nachgeprüft (1,2 ms je Tetraeder spricht dafür).
+
+### Wippe, zweiter Lauf mit beiden Behebungen (26.11.2026)
+
+Gleiche Eingabe wie die Gegenprobe (0,65 mm, `projekt.yaml` der Kopie), Ausgabe `lauf2`. **Gemessen:** konvergiert nach 120 Iterationen, 27,9 min; Optimierung bis auf die vierte Stelle gleich dem ersten Lauf (c bei Iteration 50: 51,7515 beide). **Schwellenkorrektur gelingt:** Schwelle 0,4819, Netz nach dem CAD-Einsatz 28.882,2 gegen 28.945,9 mm³ (−0,22 %; vorher Rückfall auf 0,5 mit 28.744,6 mm³). **Vergröberung gelingt** gleich auf der ersten Stufe: 130.664 auf 10.522 Dreiecke, Volumen −0,050 %. **Nachweis 87,8 s** (vorher 504,5 s), 67.197 Tetraeder, 202 Schritte.
+Befunde unverändert: Brücke einseitig zu weit, Spanne 17,39 mm (Stützmaterial oder andere Lage); Mindestdicke 0,87 % zu dünn (279 Stellen, vorher 0,92 %).
+**Offen:** Auslastung am Netz **0,0995**, an feinerer Haut 0,0882 / 0,0922 (roh) und 0,0898 (28.736 Dreiecke). Das sind +8 bis +13 % gegen die feineren Häute, mehr als die bisher gemessene Streuung von fTetWild (4 %). Ob die Vergröberung auf die Zielzahl (Kante 2 mm) örtliche Spannungsspitzen verschiebt, ist mit einem Lauf nicht zu entscheiden; am 1-mm-Testteil war es +1,1 %.
