@@ -262,7 +262,12 @@ def zu_netz(
     punkte = ecken[:, ::-1] - 0.5 * h
     punkte = punkte + np.asarray(gitter.ursprung_mm, dtype=np.float64)
 
-    netz = trimesh.Trimesh(vertices=punkte, faces=dreiecke, process=True)
+    # **Ohne `process`:** Marching Cubes teilt seine Eckpunkte schon, das rohe Netz ist geschlossen.
+    # Das Zusammenführen naher Punkte machte es offen, wenn ein Dichtewert fast genau auf der
+    # Schwelle liegt -- dann fallen mehrere Eckpunkte auf einen Gitterpunkt, und aus ihnen werden
+    # entartete Dreiecke und Kanten mit vier Flächen (Wippe, 26.11.2026: Abstand 1,06e-7, die
+    # Schwellenkorrektur brach ab). Test: `TestWerteNahDerSchwelle`.
+    netz = trimesh.Trimesh(vertices=punkte, faces=dreiecke, process=False)
     # Flaechen nach aussen: Zeigen sie nach innen, ist das Volumen negativ.
     if netz.volume < 0.0:
         netz.invert()

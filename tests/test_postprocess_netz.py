@@ -479,3 +479,37 @@ class TestAbschneidenRobust:
         zerfetzt = trimesh.Trimesh(k.vertices, k.faces[::2], process=False)
         with pytest.raises(ValueError, match="nicht geschlossen"):
             _unten_abschneiden(zerfetzt, 0.0, trimesh)
+
+
+class TestWerteNahDerSchwelle:
+    """Ein Dichtewert, der fast genau auf der Schwelle liegt, darf das Netz nicht öffnen.
+
+    Gemessen an der Wippe (26.11.2026, 0,65 mm): Die Bisektion traf die Schwelle 0,48169, und ein
+    Element lag nur 1,06e-7 darüber. Marching Cubes legt dann drei Eckpunkte fast auf denselben
+    Gitterpunkt. Das rohe Netz ist geschlossen; erst das Zusammenführen naher Punkte beim Bau des
+    Netzes machte sechs entartete Dreiecke und Kanten mit vier und zehn Flächen daraus. Die
+    Schwellenkorrektur brach ab, und die Meldung schob es auf den Schnitt an der Bettebene.
+    """
+
+    @staticmethod
+    def _feld(abstand: float) -> np.ndarray:
+        feld = np.zeros((6, 6, 6))
+        feld[1:5, 1:5, 1:5] = 1.0
+        feld[1, 1, 1] = 0.5 + abstand  # Ecke des Würfels, Wert knapp über der Schwelle
+        feld[2, 2, 4] = 0.5 + abstand  # Randelement oben
+        return feld.ravel()
+
+    @pytest.mark.parametrize("abstand", [1e-7, 1e-8, 1e-9, 0.0])
+    @pytest.mark.parametrize("schritte", [0, GLAETTUNGSSCHRITTE])
+    def test_das_netz_bleibt_geschlossen(self, abstand, schritte):
+        netz = zu_netz(self._feld(abstand), Gitter(6, 6, 6, 1.0), 0.5, glaettungsschritte=schritte)
+        assert netz.is_watertight
+        assert netz.is_winding_consistent
+
+    def test_die_schwellensuche_scheitert_nicht_daran(self):
+        """Die Bisektion darf auf einen solchen Wert treffen, ohne abzubrechen."""
+        gitter = Gitter(6, 6, 6, 1.0)
+        dichte = self._feld(1e-9)
+        ziel = float(zu_netz(dichte, gitter, 0.5).volume)
+        schwelle = schwelle_fuer_volumen(dichte, gitter, ziel)
+        assert zu_netz(dichte, gitter, schwelle).is_watertight

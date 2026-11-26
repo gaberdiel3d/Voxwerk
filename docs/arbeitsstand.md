@@ -11220,5 +11220,17 @@ Der Konvergenzabbruch griff bei 119, wie aus dem Verlauf geschätzt (115 bis 120
 
 `examples/wippe.sopt` als Kopie, voller Lauf mit Nachweis, **0,65 statt 0,6 mm** (bei 0,6 mm lehnte die Speicherprüfung ab: 13,0 GB geschätzt, 14,3 GB frei). 943.410 Elemente (337.441 aktiv), 2,93 Mio. Freiheitsgrade, Ziel 74 %.
 **Gemessen:** **konvergiert nach 120 Iterationen, 28,0 min** (15 s je Iteration am Anfang, 12 s am Ende); b1n ab 50. Nachgiebigkeit 2,760 N·mm, Auslastung 0,062 (Nachweis 0,092). Nachweis 504,5 s, zerlegt (`nachweis_zeit2.py`, gleiches Ergebnis, zweite fTetWild-Verwirklichung): **fTetWild 462,6 s (94 %)** für 63.714 Tetraeder (7,3 ms je Tetraeder; Wandwinkel2 1,2 ms), Lösen 21,6 s (207 Schritte, neuer Löser), Rest 9 s. Auslastung am Netz 0,0922 im Lauf, 0,0882 in der Wiederholung (fTetWild streut, 4 %).
-**Befunde:** (1) **Schwellenkorrektur gescheitert**: „Netz nach dem Abschneiden an der Bettebene 0 mm nicht geschlossen“; gerechnet mit 0,5, Netzmasse 30,18 g gegen Ziel 25,79 g (+17 %). Ursache offen. (2) Brückenprüfung: Schicht 15 einseitig zu weit, Spanne 17,4 mm (Grenze 10 mm). (3) Mindestdicke 0,92 % zu dünn (293 Stellen), Gitter löst 1,8 mm erst als 1,95 mm auf.
+**Befunde:** (1) **Schwellenkorrektur gescheitert**: „Netz nach dem Abschneiden an der Bettebene 0 mm nicht geschlossen“; gerechnet mit 0,5, Netz 28.744,6 mm³ (30,18 g) gegen 28.945,9 mm³ Ziel (−0,7 %; die zuerst genannten „25,79 g, +17 %“ waren der falsche Bezug, ohne die geschützten Zonen). Ursache gefunden, siehe nächster Abschnitt. (2) Brückenprüfung: Schicht 15 einseitig zu weit, Spanne 17,4 mm (Grenze 10 mm). (3) Mindestdicke 0,92 % zu dünn (293 Stellen), Gitter löst 1,8 mm erst als 1,95 mm auf.
 **Folgerung:** Der Konvergenzabbruch greift auch hier (120). Am Nachweis ist jetzt fTetWild der Posten, und seine Zeit je Tetraeder schwankt zwischen den Teilen um den Faktor 6.
+
+### Schwellenkorrektur: offenes Netz durch Zusammenführen naher Punkte (26.11.2026)
+
+**Gemessen** am Dichtefeld der Wippe (`schnitt_wippe.py`, `schnitt_diag.py`, `roh_diag.py` im Scratchpad): Die Bisektion scheiterte bei der Schwelle 0,481693, einen Schritt vor dem Ende. Ein Element lag nur 1,06e-7 über dieser Schwelle; Marching Cubes legt dann drei Eckpunkte fast auf denselben Gitterpunkt. **Das rohe Netz ist geschlossen** (alle 169.650 Kanten mit zwei Flächen); erst `trimesh.Trimesh(..., process=True)` führte die drei Punkte zusammen: 6 entartete Dreiecke, 5 Kanten mit 4 oder 10 Flächen. Der Schnitt an der Bettebene war unschuldig, seine Meldung irreführend. Kleinstes Beispiel: Würfel 6³, ein Wert 1e-8 über der Schwelle, das Netz ist offen, **ohne Meldung**, wenn nichts abzuschneiden ist.
+
+**Geändert:** `postprocess/netz.zu_netz` baut das Netz mit `process=False` (Marching Cubes teilt seine Eckpunkte schon). Tests `TestWerteNahDerSchwelle` in `tests/test_postprocess_netz.py` (9, vorher 7 rot): Abstand 1e-7 bis 0, mit und ohne Glättung, und die Bisektion über einen solchen Wert.
+
+**Ergebnis an der Wippe:** Bisektion endet bei 0,481907, Netz 28.946,4 mm³ gegen 28.945,9 mm³ Ziel (vorher Rückfall auf 0,5 mit 28.744,6 mm³, −0,7 %).
+
+**Richtigkeit:** voller Lauf 5379 bestanden, 3 übersprungen, 1893 s; ruff check/format sauber.
+
+**Angenommen und offen:** Ob die Fälle, für die `_unten_abschneiden` den zweiten Schnitt 1 µm tiefer (17.11.2026, „34 offene Kanten, nicht heilbar“) und `fill_holes` (09.11.2026) bekam, dieselbe Ursache hatten, ist nicht nachgemessen; die Felder liegen nicht mehr vor. Beide Wege bleiben als Sicherung und haben eigene Tests.
