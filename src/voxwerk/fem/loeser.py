@@ -225,6 +225,27 @@ class _Aussichtslos(Exception):  # noqa: N818 -- kein Fehler, sondern ein Abbruc
     """Der Rückruf des AMG-CG bricht damit die Iteration ab (siehe `STAGNATIONSFENSTER`)."""
 
 
+def _sa_hierarchie(pyamg, matrix: sp.csr_matrix, moden: np.ndarray):  # noqa: ANN001, ANN202
+    """Die pyamg-Hierarchie (smoothed aggregation, Vorgabeparameter) mit festem Keim."""
+    # **Der Keim wird gesetzt und danach zurueckgegeben.** pyamg greift
+    # auf die Vorgabequelle von NumPy zu; sie dauerhaft umzustellen
+    # waere ein Eingriff in den Zufall des Aufrufers, und das Konzept
+    # verlangt reine Funktionen ohne globalen Zustand. Gesichert wird
+    # deshalb der Zustand, nicht nur der Keim.
+    #
+    # **NPY002 gilt hier nicht**, und das ist keine Bequemlichkeit: Ruff
+    # verlangt zu Recht `np.random.Generator` statt der alten globalen
+    # Quelle -- aber pyamg greift genau auf diese zu, und ein eigener
+    # Generator bliebe wirkungslos. Zu steuern ist die Quelle, die die
+    # Abhaengigkeit benutzt, nicht die, die uns lieber waere.
+    zustand = np.random.get_state()  # noqa: NPY002
+    try:
+        np.random.seed(LOESER_KEIM)  # noqa: NPY002
+        return pyamg.smoothed_aggregation_solver(matrix, B=moden)
+    finally:
+        np.random.set_state(zustand)  # noqa: NPY002
+
+
 class AmgLoeser:
     """CG mit algebraischem Mehrgitter (pyamg, smoothed aggregation).
 
@@ -267,27 +288,12 @@ class AmgLoeser:
                 f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
             )
         self._matrix = sp.csr_matrix(k)
-        # **Der Keim wird gesetzt und danach zurueckgegeben.** pyamg greift
-        # auf die Vorgabequelle von NumPy zu; sie dauerhaft umzustellen
-        # waere ein Eingriff in den Zufall des Aufrufers, und das Konzept
-        # verlangt reine Funktionen ohne globalen Zustand. Gesichert wird
-        # deshalb der Zustand, nicht nur der Keim.
-        #
-        # **NPY002 gilt hier nicht**, und das ist keine Bequemlichkeit: Ruff
-        # verlangt zu Recht `np.random.Generator` statt der alten globalen
-        # Quelle -- aber pyamg greift genau auf diese zu, und ein eigener
-        # Generator bliebe wirkungslos. Zu steuern ist die Quelle, die die
-        # Abhaengigkeit benutzt, nicht die, die uns lieber waere.
+        # Aufbau mit festem Keim: `_sa_hierarchie`.
         if hierarchie is not None:
             self._hierarchie = hierarchie
             self.neu_gebaut = False
         else:
-            zustand = np.random.get_state()  # noqa: NPY002
-            try:
-                np.random.seed(LOESER_KEIM)  # noqa: NPY002
-                self._hierarchie = pyamg.smoothed_aggregation_solver(self._matrix, B=moden)
-            finally:
-                np.random.set_state(zustand)  # noqa: NPY002
+            self._hierarchie = _sa_hierarchie(pyamg, self._matrix, moden)
             self.neu_gebaut = True
         self._toleranz = toleranz
         self._maxit = maxit
@@ -439,6 +445,138 @@ class AmgLoeser:
             if nahnullraum is not None:
                 summe += int(np.asarray(nahnullraum).nbytes)
         return summe
+
+
+NACHWEIS_GLAETTUNGSGRAD = 1
+"""Grad des Tschebyschow-Glätters auf dem feinsten Niveau von `ParallelerAmgLoeser`.
+
+Gemessen am Wandwinkel2 (26.11.2026, Netz aus Lauf e, 244.323 P2-Tetraeder, 1.133.343 freie
+Freiheitsgrade, 89,4 Mio. Nichtnullen, Toleranz 1e-8; Skript und Zahlen im Arbeitsstand):
+
+| Verfahren | CG-Schritte | Lösen | je Schritt |
+|---|---|---|---|
+| pyamg, Gauss-Seidel (bisher) | 171 | 194,5 s | 1138 ms |
+| parallel, Grad 4 | 166 | 109,2 s | 658 ms |
+| parallel, Grad 3 | 170 | 89,2 s | 524 ms |
+| parallel, Grad 2 | 176 | 69,1 s | 393 ms |
+| **parallel, Grad 1** | **182** | **47,4 s** | **260 ms** |
+
+Die Schrittzahl hängt kaum am Glätter (die groben Niveaus bestimmen sie: pyamg vergröbert
+1,13 Mio. auf 24.504 Unbekannte), jeder weitere Grad kostet zwei Matrixprodukte je Schritt. Die
+Nachgiebigkeit war in allen Fällen auf zehn Stellen gleich.
+"""
+
+
+class ParallelerAmgLoeser:
+    """CG mit der pyamg-Hierarchie als Vorkonditionierer, das feinste Niveau parallel (26.11.2026).
+
+    **Warum.** In `AmgLoeser` rechnen CG und der Gauss-Seidel-Glätter von pyamg auf einem Kern;
+    am Wandwinkel2 kostete ein Schritt 1,14 s, das Lösen des Nachweises 195 s. Hier bleibt der
+    Aufbau derselbe (`_sa_hierarchie`, gleicher Keim), aber auf dem feinsten Niveau, das 94 % der
+    Nichtnullen trägt, glättet ein Jacobi-Polynom (`mehrgitter.tschebyschow`,
+    `NACHWEIS_GLAETTUNGSGRAD`) über das parallele Matrixprodukt (`parallel.parallelisiere`). Die
+    gröberen Niveaus rechnet pyamg wie bisher in einem V-Zyklus. Außen läuft `mehrgitter.pcg`
+    mit derselben parallelen Matrix.
+
+    **Symmetrisch.** Vor- und Nachglätter sind dasselbe Polynom in D^-1 A, die Grobkorrektur ist
+    der symmetrische V-Zyklus von pyamg mit R = P^T; der Vorkonditionierer ist damit symmetrisch
+    und positiv definit, wie CG es verlangt (`tests/test_paralleler_amg.py`).
+
+    Schnittstelle wie `AmgLoeser` (`solve`, `iterationen`, `residuum`); die Prüfung am echten
+    Residuum ist dieselbe (Grenze `RESIDUUM_FAKTOR * toleranz`).
+    """
+
+    verfahren_zuletzt = "amg"
+
+    def __init__(
+        self,
+        k: sp.spmatrix,
+        starrkoerpermoden: np.ndarray,
+        toleranz: float = STANDARD_TOLERANZ,
+        maxit: int = STANDARD_MAXIT,
+    ) -> None:
+        import pyamg  # noqa: PLC0415
+
+        from voxwerk.fem.mehrgitter import lambda_max  # noqa: PLC0415
+        from voxwerk.fem.parallel import parallelisiere  # noqa: PLC0415
+
+        moden = np.asarray(starrkoerpermoden, dtype=np.float64)
+        if moden.ndim != 2 or moden.shape[0] != k.shape[0]:
+            raise ValueError(
+                f"Die Starrkörpermoden müssen die Form ({k.shape[0]}, 6) haben, "
+                f"angegeben ist {moden.shape}."
+            )
+        if not np.isfinite(toleranz) or toleranz <= 0.0:
+            raise ValueError(
+                f"Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {toleranz}."
+            )
+        self._matrix = sp.csr_matrix(k)
+        self._hierarchie = _sa_hierarchie(pyamg, self._matrix, moden)
+        self.niveaus = len(self._hierarchie.levels)
+        self._a = parallelisiere(self._matrix)
+        self._toleranz = toleranz
+        self._maxit = maxit
+        self.iterationen: int | None = None
+        self.residuum: float | None = None
+        """Das echte Residuum der letzten Lösung, ||K u - b|| / ||b||."""
+        if self.niveaus < 2:
+            # Nur ein Niveau: pyamg löst es direkt, es gibt nichts zu glätten.
+            self._ganz = self._hierarchie.aspreconditioner(cycle="V")
+            return
+        fein = self._hierarchie.levels[0]
+        self._p = parallelisiere(sp.csr_matrix(fein.P))
+        self._r = parallelisiere(sp.csr_matrix(fein.R))
+        grob = pyamg.multilevel.MultilevelSolver(
+            self._hierarchie.levels[1:], coarse_solver=self._hierarchie.coarse_solver
+        )
+        self._grob = grob.aspreconditioner(cycle="V")
+        self._dinv = 1.0 / self._matrix.diagonal()
+        self._lmax = lambda_max(self._matrix, self._dinv, np.random.default_rng(LOESER_KEIM))
+
+    def vorkonditioniere(self, r: np.ndarray) -> np.ndarray:
+        """Ein V-Zyklus z = M r: glätten, grob korrigieren, glätten."""
+        if self.niveaus < 2:
+            return np.asarray(self._ganz @ r)
+        from voxwerk.fem.mehrgitter import tschebyschow  # noqa: PLC0415
+
+        grad = NACHWEIS_GLAETTUNGSGRAD
+        x = tschebyschow(self._a, self._dinv, self._lmax, r, None, grad)
+        rest = r - self._a @ x
+        x += self._p @ np.asarray(self._grob @ (self._r @ rest))
+        return tschebyschow(self._a, self._dinv, self._lmax, r, x, grad)
+
+    def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
+        """Löst K u = rechte_seite und prüft das Ergebnis am echten Residuum nach.
+
+        Raises:
+            RuntimeError: wenn CG nicht konvergiert (Schrittgrenze, indefinit) oder das echte
+                Residuum die Toleranz um mehr als `RESIDUUM_FAKTOR` verfehlt.
+        """
+        from voxwerk.fem.mehrgitter import pcg  # noqa: PLC0415
+
+        b = np.asarray(rechte_seite, dtype=np.float64)
+        if start is not None and np.shape(start) != b.shape:
+            raise ValueError(
+                f"Der Startvektor muss die Form {b.shape} haben, angegeben ist {np.shape(start)}."
+            )
+        u, schritte, grund = pcg(
+            self._a, b, self.vorkonditioniere, start, self._toleranz, self._maxit
+        )
+        self.iterationen = int(schritte)
+        norm_b = float(np.linalg.norm(b))
+        self.residuum = (
+            0.0 if norm_b == 0.0 else float(np.linalg.norm(self._matrix @ u - b) / norm_b)
+        )
+        grenze = RESIDUUM_FAKTOR * self._toleranz
+        if grund != "konvergiert" or self.residuum > grenze:
+            raise RuntimeError(
+                f"Der AMG-Löser hat nach {self.iterationen} Iterationen ein Residuum von "
+                f"{self.residuum:.3e} statt der geforderten {grenze:.3e} "
+                f"(Abbruch: {grund}). Die Lösung ist unbrauchbar und wird nicht zurückgegeben. "
+                "Häufige Ursachen: freischwebende Materialinseln ohne Anbindung an ein "
+                "Lager oder eine zu niedrige Iterationsgrenze."
+            )
+        return u
 
 
 LOESUNGSARTEN = ("zustand", "adjungiert")

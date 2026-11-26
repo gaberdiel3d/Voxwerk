@@ -746,7 +746,7 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
     Raises:
         ValueError: bei unbrauchbarer Voxelkante.
     """
-    from voxwerk.fem.loeser import LOESER_KEIM, RESIDUUM_FAKTOR
+    from voxwerk.fem.loeser import LOESER_KEIM, NACHWEIS_GLAETTUNGSGRAD, RESIDUUM_FAKTOR
     from voxwerk.validation import ftetwild
     from voxwerk.validation.tetraeder_fe import ITERATIV_MAXIT, ITERATIV_TOLERANZ
 
@@ -794,6 +794,11 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
             "Vorgabeparametern, Starrkörpermoden als Nahnullraum, Keim "
             f"{LOESER_KEIM}) bricht ab, wenn das Residuum so weit unter der Last liegt; "
             "gilt, wenn ohne PARDISO iterativ gerechnet wird.",
+        ),
+        "Glätter des iterativen Nachweislösers": (
+            f"Tschebyschow Grad {NACHWEIS_GLAETTUNGSGRAD}",
+            "NACHWEIS_GLAETTUNGSGRAD: Auf dem feinsten Niveau glättet ein Jacobi-Polynom "
+            "dieses Grades parallel; die gröberen Niveaus rechnet pyamg in einem V-Zyklus.",
         ),
         "Schrittgrenze des iterativen Nachweislösers": (
             f"{ITERATIV_MAXIT}",

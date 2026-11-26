@@ -658,17 +658,21 @@ def _loese_iterativ(
     Das Mehrgitter wird einmal aufgebaut und fuer alle rechten Seiten benutzt. Je Lastfall gibt es
     die Verschiebung ueber alle Freiheitsgrade, die CG-Schritte und das echte relative Residuum.
 
+    Seit dem 26.11.2026 `ParallelerAmgLoeser` statt `AmgLoeser`: dieselbe pyamg-Hierarchie, das
+    feinste Niveau und das CG aber parallel (Wandwinkel2: Loesen 194,5 auf 47,4 s, Messung bei
+    `fem.loeser.NACHWEIS_GLAETTUNGSGRAD`).
+
     Raises:
         RuntimeError: wenn das CG die Toleranz nicht erreicht.
     """
-    from voxwerk.fem.loeser import AmgLoeser
+    from voxwerk.fem.loeser import ParallelerAmgLoeser
 
     frei = np.setdiff1d(np.arange(basis.N), gesperrt)
     if not any(np.any(f[frei]) for f in fs):
         return [(np.zeros(basis.N), 0, 0.0) for _ in fs]
     moden = np.ascontiguousarray(tet_starrkoerpermoden(basis)[frei])
     a = k[frei][:, frei].tocsr()
-    amg = AmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
+    amg = ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
     ergebnisse: list[tuple[np.ndarray, int, float]] = []
     for f in fs:
         u = np.zeros(basis.N)

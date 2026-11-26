@@ -11191,3 +11191,27 @@ Wandwinkel2, 1,2 mm, ohne Nachweis, Priorität niedrig, Fenster offen. Gegen Lau
 | Prüfungen | wie e | alle bestanden außer Mindestdicke (0,03 %, 110 Stellen; c: 0,02 %, 107) |
 
 Der Konvergenzabbruch griff bei 119, wie aus dem Verlauf geschätzt (115 bis 120).
+
+### Nachweis-Löser: paralleler V-Zyklus (26.11.2026)
+
+**Messung zuerst** (Netz von Lauf e einmal mit fTetWild erzeugt und abgelegt: 244.323 P2-Tetraeder, 1.133.343 freie Freiheitsgrade, 89,4 Mio. Nichtnullen; Skripte `loeser_mess.py`, `loeser_parallel.py`, `loeser_produkt.py` im Scratchpad): Matrix 12 s, **AMG-Aufbau 25,7 s**, CG **1,14 s je Schritt**. Ein serielles Matrixprodukt kostet 108 ms; pyamg rechnet CG und Gauss-Seidel auf einem Kern. Die Hierarchie vergröbert in einem Schritt von 1,13 Mio. auf 24.504 Unbekannte (94 % der Nichtnullen auf dem feinsten Niveau).
+
+**Toleranz** (Bezug 2e-9; 1e-10 erreicht das CG nicht, es stagniert bei 1e-9):
+
+| Toleranz | Schritte | Lösen | c relativ | Auslastung max relativ |
+|---|---|---|---|---|
+| 1e-8 (Stand) | 171 | 194,5 s | 1,1e-12 | 3,2e-11 |
+| 1e-7 | 154 | 175,2 s | 4,2e-13 | 7,8e-10 |
+| 1e-6 | 137 | 156,1 s | 5,4e-13 | 1,6e-9 |
+
+1e-6 spart 20 %, ändert die Auslastung erst in der neunten Stelle. **Nicht übernommen:** Nach dem parallelen Glätter brächte es nur noch rund 10 s, und 1e-8 lässt den begründeten Abstand für schlechter konditionierte Teile (`ITERATIV_TOLERANZ`).
+
+**Glätter:** Hierarchie von pyamg behalten, auf dem feinsten Niveau Tschebyschow (Jacobi-Polynom) über das parallele Matrixprodukt, die gröberen Niveaus ein V-Zyklus von pyamg, außen `mehrgitter.pcg`. Grad 4/3/2/1: 166/170/176/182 Schritte, 109,2/89,2/69,1/**47,4 s** (pyamg 194,5 s); Nachgiebigkeit in allen Fällen auf zehn Stellen gleich. Die Schrittzahl hängt kaum am Glätter, die groben Niveaus bestimmen sie. Gewählt: Grad 1 (`NACHWEIS_GLAETTUNGSGRAD`).
+
+**Geändert:** `fem/loeser.py`: `_sa_hierarchie` (Aufbau mit festem Keim, aus `AmgLoeser` herausgezogen, beide nutzen ihn), neu `ParallelerAmgLoeser` (Schnittstelle wie `AmgLoeser`, gleiche Prüfung am echten Residuum; der Stagnationsabbruch von `AmgLoeser` fehlt, `pcg` endet an `ITERATIV_MAXIT` = 500). `validation/tetraeder_fe._loese_iterativ` nutzt ihn. Konstante im Bericht (`am_netz`) und im Konzept (Abschnitt Löser des Nachweises). Tests `tests/test_paralleler_amg.py` (11): gleich SuperLU (1e-8 relativ), mehrere Niveaus, Vorkonditionierer symmetrisch und positiv, Fehler bei zu wenigen Schritten, Eingaben geprüft, Nachweis nutzt ihn.
+
+**Gemessen im Produktweg** (`loese_tetraeder_mehrere`, Matrix + Aufbau + CG, gleiches Netz): **237,4 → 87,2 s (−63 %)**, 171 → 183 Schritte, Nachgiebigkeit 57,44078007 beide, Auslastung (roh) 0,994965 beide, Speicherspitze 8,56 → 8,43 GB. Der Nachweis am Wandwinkel2 damit rund 590 → 440 s; was bleibt: fTetWild 293 s, AMG-Aufbau 26 s, CG 48 s, Matrix 12 s.
+
+**Angenommen und offen:** Dass Grad 1 auch an anderen Bauteilen nicht wesentlich mehr Schritte braucht, ist nur am Wandwinkel2 und am Kragarm des Tests gemessen.
+
+**Richtigkeit:** voller Lauf 5370 bestanden, 3 übersprungen, 1930 s; ruff check/format sauber.
