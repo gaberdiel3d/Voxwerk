@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 
 from voxwerk.config.lesen import AuswahlAngabe, Bettflaeche
-from voxwerk.ui.flaechen import Ebenenfund, Zylinderfund
+from voxwerk.ui.flaechen import Ebenenfund, Kegelfund, Zylinderfund
 
 if TYPE_CHECKING:
     from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
@@ -145,7 +145,24 @@ def auswahl_aus_klick(
     return AuswahlAngabe(art="ebene", werte=werte)
 
 
-def flaeche_aus_fund(system: Druckkoordinatensystem, fund: Zylinderfund) -> AuswahlAngabe:
+def _kegelwerte(system: Druckkoordinatensystem, fund: Kegelfund) -> dict:
+    """Mitte und Achse eines Kegelfunds im CAD-System; die Radien hängen an der Achsrichtung.
+
+    `anfang` liegt bei `mitte - achse * laenge / 2`, im Fund wie in der Auswahl. Die Drehung ins
+    CAD-System dreht die Achse mit, also bleibt jeder Radius an seinem Ende.
+    """
+    mitte = np.asarray(system.punkt_zurueck(np.asarray(fund.mittelpunkt_mm, dtype=float)))
+    achse = np.asarray(system.richtung_zurueck(np.asarray(fund.achse, dtype=float)))
+    return {
+        "mittelpunkt_mm": mitte,
+        "achse": achse / float(np.linalg.norm(achse)),
+        "laenge_mm": float(fund.laenge_mm),
+    }
+
+
+def flaeche_aus_fund(
+    system: Druckkoordinatensystem, fund: Zylinderfund | Kegelfund
+) -> AuswahlAngabe:
     """Die angeklickte Zylinderfläche als Auswahl für Lager oder Kraft.
 
     Konzept: "In der GUI später durch Anklicken im 3D-Fenster;
@@ -154,7 +171,18 @@ def flaeche_aus_fund(system: Druckkoordinatensystem, fund: Zylinderfund) -> Ausw
     Bohrung ist der Zylinder, nicht eine Ebene durch den Trefferpunkt --
     eine Ebene würde quer durch das Loch schneiden und Knoten auf der
     ganzen Schnittfläche greifen.
+
+    Eine **Senkung** ergibt die Kegelfläche (`kegel`), etwa für die Auflage eines Schraubenkopfs.
     """
+    if isinstance(fund, Kegelfund):
+        return AuswahlAngabe(
+            art="kegel",
+            werte={
+                **_kegelwerte(system, fund),
+                "radius_anfang_mm": float(fund.radius_anfang_mm),
+                "radius_ende_mm": float(fund.radius_ende_mm),
+            },
+        )
     mitte = np.asarray(system.punkt_zurueck(np.asarray(fund.mittelpunkt_mm, dtype=float)))
     achse = np.asarray(system.richtung_zurueck(np.asarray(fund.achse, dtype=float)))
     return AuswahlAngabe(
@@ -170,7 +198,7 @@ def flaeche_aus_fund(system: Druckkoordinatensystem, fund: Zylinderfund) -> Ausw
 
 def wandung_aus_fund(
     system: Druckkoordinatensystem,
-    fund: Zylinderfund,
+    fund: Zylinderfund | Kegelfund,
     *,
     wandstaerke_mm: float,
 ) -> AuswahlAngabe:
@@ -198,6 +226,28 @@ def wandung_aus_fund(
             f"Die Wandstärke muss größer als null sein, angegeben ist {wandstaerke_mm}. "
             "Ein Hohlzylinder ohne Wand umschließt kein einziges Element -- die "
             "Markierung wäre wirkungslos, ohne dass man es sieht."
+        )
+
+    if isinstance(fund, Kegelfund):
+        # **Die Schale um eine Senkung ist ein Loft** (Entscheidung des Nutzers, 26.11.2026):
+        # beide Kreise um den Offset größer. Außen derselbe Winkel, und am Übergang passt sie
+        # ohne Stufe auf den Ring der Bohrung; senkrecht zur Fläche ist die Wand t * cos(alpha).
+        if not fund.loch:
+            raise ValueError(
+                "Unter dem Klick liegt ein kegeliger Zapfen, keine Senkung. Eine Schutzzone um "
+                "einen Kegelzapfen ist nicht vorgesehen; markiere ihn mit einem Quader oder in "
+                "der Konfigurationsdatei."
+            )
+        t = float(wandstaerke_mm)
+        return AuswahlAngabe(
+            art="hohlkegel",
+            werte={
+                **_kegelwerte(system, fund),
+                "innen_radius_anfang_mm": float(fund.radius_anfang_mm),
+                "innen_radius_ende_mm": float(fund.radius_ende_mm),
+                "aussen_radius_anfang_mm": float(fund.radius_anfang_mm) + t,
+                "aussen_radius_ende_mm": float(fund.radius_ende_mm) + t,
+            },
         )
 
     mitte = np.asarray(system.punkt_zurueck(np.asarray(fund.mittelpunkt_mm, dtype=float)))

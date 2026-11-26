@@ -30,11 +30,12 @@ import pytest
 from hilfen_ebenenfund import ebenenfund_bei  # noqa: E402
 
 from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
-from voxwerk.ui.flaechen import Ebenenfund, Zylinderfund
+from voxwerk.ui.flaechen import Ebenenfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import (
     ARTEN,
     auswahl_aus_klick,
     bettflaeche_aus_klick,
+    flaeche_aus_fund,
     wandung_aus_fund,
     zone_aus_ebene,
 )
@@ -349,3 +350,57 @@ class TestDerOffsetUmEineFlaeche:
         angabe = zone_aus_ebene(s, ebenenfund(), offset_mm=1.0)
         erwartet = s.richtung_zurueck(np.array([0.0, 0.0, 1.0]))
         assert np.asarray(angabe.werte["achsen"])[2] == pytest.approx(erwartet)
+
+
+def _senkung(loch: bool = True) -> Kegelfund:
+    """Bohrung 4 mm, 90-Grad-Senkung auf 8 mm (2 mm tief); Achse +z, anfang unten."""
+    return Kegelfund(
+        achse=np.array([0.0, 0.0, 1.0]),
+        mittelpunkt_mm=np.array([10.0, 20.0, -1.0]),
+        radius_anfang_mm=2.0,
+        radius_ende_mm=4.0,
+        laenge_mm=2.0,
+        loch=loch,
+        abweichung_mm=0.0,
+        dreiecke=96,
+    )
+
+
+class TestSenkungAusDemFund:
+    """Die Schale um eine Senkung: innen die Senkung, außen der Loft um den Offset
+    (Entscheidung des Nutzers, 26.11.2026)."""
+
+    def test_mit_offset_wird_es_ein_hohlkegel(self):
+        angabe = wandung_aus_fund(system(), _senkung(), wandstaerke_mm=1.0)
+        assert angabe.art == "hohlkegel"
+        w = angabe.werte
+        assert (w["innen_radius_anfang_mm"], w["innen_radius_ende_mm"]) == (2.0, 4.0)
+        assert (w["aussen_radius_anfang_mm"], w["aussen_radius_ende_mm"]) == (3.0, 5.0)
+        assert w["laenge_mm"] == pytest.approx(2.0)
+        assert w["mittelpunkt_mm"] == pytest.approx(np.array([10.0, 20.0, -1.0]))
+
+    def test_die_angabe_laesst_sich_wieder_lesen(self):
+        angabe = wandung_aus_fund(system(), _senkung(), wandstaerke_mm=1.0)
+        schale = angabe.erzeuge("s", np.eye(3), np.zeros(3))
+        assert schale.aussen_radius_ende_mm == pytest.approx(5.0)
+
+    def test_als_lager_wird_es_die_kegelflaeche(self):
+        angabe = flaeche_aus_fund(system(), _senkung())
+        assert angabe.art == "kegel"
+        assert (angabe.werte["radius_anfang_mm"], angabe.werte["radius_ende_mm"]) == (2.0, 4.0)
+
+    def test_gedreht_wird_ins_cad_system(self):
+        s = system(normale=(0.0, 1.0, 0.0))
+        angabe = wandung_aus_fund(s, _senkung(), wandstaerke_mm=1.0)
+        assert angabe.werte["achse"] == pytest.approx(s.richtung_zurueck(np.array([0, 0, 1.0])))
+        assert angabe.werte["mittelpunkt_mm"] == pytest.approx(
+            s.punkt_zurueck(np.array([10.0, 20.0, -1.0]))
+        )
+
+    def test_ein_kegeliger_zapfen_wird_abgelehnt(self):
+        with pytest.raises(ValueError, match="Zapfen"):
+            wandung_aus_fund(system(), _senkung(loch=False), wandstaerke_mm=1.0)
+
+    def test_eine_wandstaerke_von_null_wird_abgelehnt(self):
+        with pytest.raises(ValueError, match="Wandstärke"):
+            wandung_aus_fund(system(), _senkung(), wandstaerke_mm=0.0)
