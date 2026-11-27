@@ -136,12 +136,12 @@ def beschreibe_auswahl(angabe) -> str:
         )
     if angabe.art == "kegel":
         return (
-            f"Senkung {_winkel(w)} Grad, r = {_zahl(w['radius_anfang_mm'])} bis "
+            f"Senkung {_winkel(w)}°, r = {_zahl(w['radius_anfang_mm'])} bis "
             f"{_zahl(w['radius_ende_mm'])} mm um {punkt('mittelpunkt_mm')}"
         )
     if angabe.art == "hohlkegel":
         return (
-            f"Senkung {_winkel(w, 'innen_')} Grad, Schale "
+            f"Senkung {_winkel(w, 'innen_')}°, Schale "
             f"{_zahl(float(w['aussen_radius_anfang_mm']) - float(w['innen_radius_anfang_mm']))} mm "
             f"um {punkt('mittelpunkt_mm')}"
         )

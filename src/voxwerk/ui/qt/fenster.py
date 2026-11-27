@@ -3653,7 +3653,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 beschreibung = f"{was} r = {self._laenge_text(s.fund.radius_mm)}"
             elif isinstance(s.fund, Kegelfund):
                 beschreibung = (
-                    f"Senkung {2.0 * s.fund.halbwinkel_grad:.0f} Grad, r = "
+                    f"Senkung {2.0 * s.fund.halbwinkel_grad:.0f}°, r = "
                     f"{self._laenge_text(s.fund.radius_anfang_mm)} bis "
                     f"{self._laenge_text(s.fund.radius_ende_mm)}"
                 )
