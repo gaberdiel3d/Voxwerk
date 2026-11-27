@@ -2422,6 +2422,413 @@ KATALOG: dict[str, str] = {
         "support from below (constraint); what cannot be supported even with the "
         "full design space does not count [A]"
     ),
+    # report (27.11.2026)
+    (
+        "Die Knoten der Lagerauswahl sind standardmäßig in x, y und z gesperrt; "
+        "je Lager lassen sich einzelne Richtungen wählen, und ein Federlager "
+        "gibt elastisch nach. Gemessen an einem Testteil: Eine starre Wandung "
+        "macht das Bauteil 36 % steifer als die nachgiebige Vergleichsrechnung "
+        "und zeigt am Lager ein Fünftel der Beanspruchung. Eine Schraube oder "
+        "ein Bolzen stützt in Wirklichkeit weicher ab."
+    ): (
+        "By default the nodes of the support selection are fixed in x, y and z; "
+        "individual directions can be chosen per support, and a spring support "
+        "yields elastically. Measured on a test part: a rigid wall makes the "
+        "part 36 % stiffer than the compliant comparison calculation and shows a "
+        "fifth of the stress at the support. In reality a screw or a bolt "
+        "supports more softly."
+    ),
+    (
+        "Eine Streckgrenze und ein Elastizitätsmodul gelten in allen Richtungen "
+        "und für das ganze Bauteil. Gussporosität, Eigenspannungen und "
+        "Verfestigung sind nicht abgebildet."
+    ): (
+        "One yield strength and one Young's modulus apply in all directions and "
+        "for the whole part. Casting porosity, residual stresses and work "
+        "hardening are not modelled."
+    ),
+    "von Mises, eine Mode": "von Mises, one mode",
+    (
+        "Bewertet wird die Vergleichsspannung nach von Mises gegen die "
+        "Streckgrenze, geteilt durch den Sicherheitsfaktor. Das Kriterium passt "
+        "für duktile Werkstoffe (Stahl, Aluminium); für spröde Werkstoffe (Guss) "
+        "ist es nicht geeignet."
+    ): (
+        "The von Mises equivalent stress is evaluated against the yield strength "
+        "divided by the safety factor. The criterion suits ductile materials "
+        "(steel, aluminium); it is not suitable for brittle materials (cast iron)."
+    ),
+    "Das optimierte Netz vor dem Einsetzen der CAD-Geometrie; nur wenn der Boolean lief.": (
+        "The optimised mesh before inserting the CAD geometry; only if the boolean ran."
+    ),
+    "Das Netz hat keine Dreiecke -- es gibt nichts zu schreiben.": (
+        "The mesh has no triangles -- there is nothing to write."
+    ),
+    (
+        "Sie ist mit absolutem Pfad angegeben oder liegt nicht unterhalb des "
+        "Ordners der Konfiguration."
+    ): ("It is given with an absolute path or does not lie below the folder of the configuration."),
+    (
+        "Abstand jeder Auswahl zum fertigen Bauteil. Die Optimierung rechnet auf "
+        "dem Voxelgitter; ob das geglättete Netz die Lasteinleitung noch "
+        "berührt, steht dort nicht."
+    ): (
+        "Distance of each selection from the finished part. The optimisation "
+        "calculates on the voxel grid; whether the smoothed mesh still touches "
+        "the load introduction is not stated there."
+    ),
+    (
+        "Anteil der Knoten jeder Fläche, die im fertigen Teil an Material hängen "
+        "(Voxelmodell, Dichte über der Schwelle oder geschützte Zone)."
+    ): (
+        "Share of the nodes of each face that are attached to material in the "
+        "finished part (voxel model, density above the threshold or protected zone)."
+    ),
+    (
+        "Die feste Iterationsgrenze prueft keine Nebenbedingungen. Ob sie am "
+        "Laufende eingehalten waren, steht deshalb hier."
+    ): (
+        "The fixed iteration limit checks no constraints. Whether they were met "
+        "at the end of the run is therefore stated here."
+    ),
+    (
+        "Konzept: Interne Programmkonstanten stehen im Bericht, damit ein "
+        "Ergebnis nachvollziehbar bleibt."
+    ): (
+        "Concept: internal program constants are listed in the report so that a "
+        "result remains traceable."
+    ),
+    (
+        "Die Festigkeitsbedingung lief in der Optimierung mit; die Prüfung hier "
+        "ist der Nachweis am binarisierten Ergebnis und entscheidet. Eine "
+        "vorgeschlagene Reduktion ist ein Vorschlag -- das Ziel der "
+        "Konfiguration wird nie still geändert."
+    ): (
+        "The strength constraint was part of the optimisation; the check here is "
+        "the verification on the binarised result and decides. A suggested "
+        "reduction is a suggestion -- the target of the configuration is never "
+        "changed silently."
+    ),
+    "Lager und Kräfte am Netz": "Supports and forces on the mesh",
+    "Lager und Kräfte im Ergebnis": "Supports and forces in the result",
+    (
+        "Quadratische Tetraeder auf dem geglätteten, geschnittenen Netz -- "
+        "andere Diskretisierung und andere Geometrie als die Optimierung, "
+        "derselbe Werkstoff und dieselben Auswahlobjekte. "
+    ): (
+        "Quadratic tetrahedra on the smoothed, cut mesh -- different "
+        "discretisation and different geometry from the optimisation, the same "
+        "material and the same selection objects. "
+    ),
+    "Zulässigkeit beim Abbruch": "Feasibility at termination",
+    "Mindestgröße (reduziert robuste Formulierung b1n)": (
+        "Minimum size (reduced robust formulation b1n)"
+    ),
+    "ohne die reduziert robuste Formulierung gerechnet": (
+        "calculated without the reduced robust formulation"
+    ),
+    "Schnellanalyse (Schätzung vor dem Lauf)": "Quick analysis (estimate before the run)",
+    (
+        "Es gibt keine Schnellanalyse zu dieser Aufgabe; sie wird über den Knopf "
+        "Schnellanalyse oder den Befehl analysiere erzeugt."
+    ): (
+        "There is no quick analysis for this task; it is created with the Quick "
+        "analysis button or the command analysiere."
+    ),
+    (
+        "Die vorhandene Schnellanalyse gehört zu einer anderen Aufgabe (Form, "
+        "Lager, Lasten, Material oder Voxelkante haben sich geändert) und wird "
+        "nicht ausgewertet."
+    ): (
+        "The existing quick analysis belongs to a different task (shape, "
+        "supports, loads, material or voxel size have changed) and is not evaluated."
+    ),
+    (
+        "Der Unterschied fällt ungefähr linear mit der Voxelkante; er stammt aus "
+        "der Treppenform der Voxelisierung, der Kantenfase der Isofläche und der Glättung."
+    ): (
+        "The difference falls roughly linearly with the voxel size; it comes "
+        "from the staircase shape of the voxelisation, the edge chamfer of the "
+        "isosurface and the smoothing."
+    ),
+    " -- **die Fläche liegt zum Teil frei**": " -- **the face is partly exposed**",
+    (
+        "das graue Optimierungsmodell mit Strafexponent -- **kein "
+        "Vergleichswert**, nur zur Einordnung"
+    ): (
+        "the grey optimisation model with penalty exponent -- **no comparison "
+        "value**, for orientation only"
+    ),
+    "abgewählt -- kein Mangel, aber auch keine Auskunft": (
+        "deselected -- no defect, but no information either"
+    ),
+    "im geschätzten Bereich": "in the estimated range",
+    "R = Auslastung gegen die des vollen Raums": "R = utilisation against that of the full space",
+    "Diese Stellen zeigen geschätzten Stützbedarf. Stützstrukturen werden im Slicer erzeugt.": (
+        "These spots show an estimated need for support. Support structures are "
+        "created in the slicer."
+    ),
+    (
+        "Grenze ist 1,0; der vollständig gefüllte Entwurfsraum ist die "
+        "günstigste Auslastung, die diese Aufgabe zulässt -- mehr Material gibt "
+        "es dort nicht"
+    ): (
+        "The limit is 1.0; the completely filled design space is the most "
+        "favourable utilisation this task allows -- there is no more material there"
+    ),
+    "gegen das Ziel": "against the target",
+    "nicht gestellt": "not set",
+    "Lastweg im erodierten Entwurf gerissen; danach Kette ohne b1n": (
+        "load path broken in the eroded design; afterwards chain without b1n"
+    ),
+    "nicht erreicht": "not reached",
+    "erste Iteration mit b1n": "first iteration with b1n",
+    "Grauanteil bei der Umschaltung": "Grey share at the switch",
+    "der Iteration davor, gedruckte Dichte vor der Zonenmaske": (
+        "of the previous iteration, printed density before the zone mask"
+    ),
+    "Ohne b1n nach der Umschaltung": "Without b1n after the switch",
+    "Lastweg im erodierten Entwurf gerissen; danach jeweils neu versucht": (
+        "load path broken in the eroded design; afterwards retried each time"
+    ),
+    "V_dil ohne Überhangfilter": "V_dil without overhang filter",
+    "dilatierter Entwurf, wie in der Schleife gehalten": "dilated design, as held in the loop",
+    "V_dil mit Überhangfilter": "V_dil with overhang filter",
+    "genaues Volumen des dilatierten Entwurfs, nur ausgewiesen": (
+        "exact volume of the dilated design, shown only"
+    ),
+    "Abweichung der Näherung": "Deviation of the approximation",
+    "ohne gegen mit Überhangfilter [A]": "without against with overhang filter [A]",
+    "Zielfunktion von b1n": "Objective of b1n",
+    "eine FE-Lösung am Ende; diese Zahl steht unter Vorher und nachher": (
+        "one FE solution at the end; this number is listed under Before and after"
+    ),
+    "Geschätzte Haltegrenze": "Estimated holding limit",
+    "Spanne der Schätzung": "Range of the estimate",
+    "vorläufig [A]: gemessene Abweichungen an drei Teilen": (
+        "provisional [A]: measured deviations on three parts"
+    ),
+    "in der Spanne": "within the range",
+    (
+        "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet "
+        "ist die Prüfung am binarisierten Ergebnis; sie sagt, ob es hält, hat es "
+        "aber nicht herbeigeführt. Auch eine Neuberechnung mit geringerer "
+        "Gewichtsreduktion hat nicht stattgefunden."
+    ): (
+        "The strength constraint was **not part of the optimisation**. The check "
+        "on the binarised result was calculated; it says whether it holds, but "
+        "did not bring it about. A recalculation with a smaller weight reduction "
+        "did not take place either."
+    ),
+    "keine -- es hält keiner der gerechneten Durchläufe": (
+        "none -- none of the calculated runs holds"
+    ),
+    "ein **Vorschlag**; das Ziel der Konfiguration bleibt unverändert": (
+        "a **suggestion**; the target of the configuration stays unchanged"
+    ),
+    "das Ziel der Konfiguration bleibt unverändert": (
+        "the target of the configuration stays unchanged"
+    ),
+    "**liegt neben dem Bauteil**": "**lies next to the part**",
+    " -- **nicht eingehalten**": " -- **not met**",
+    "höchster Wert über die Lastfälle, Grenze 1,0": "highest value over the load cases, limit 1.0",
+    "aus der Festigkeitsprüfung am fertigen Entwurf": (
+        "from the strength check on the finished design"
+    ),
+    "positiv heißt: das fertige Netz ist weicher": "positive means: the finished mesh is softer",
+    "zu dünne Fläche": "too thin area",
+    "zu dünne Stellen": "too thin spots",
+    "geprüfte Druckschichten": "checked print layers",
+    "ungestützte Fläche": "unsupported area",
+    "Auskunft, kein Urteil -- kurze Spannen werden nicht gemeldet": (
+        "information, no verdict -- short spans are not reported"
+    ),
+    (
+        "Für das Festigkeitsurteil wird das Werkstoffprofil gebraucht: Ob 'hält' "
+        "etwas wert ist, hängt an der Datenqualität der Kennwerte."
+    ): (
+        "The strength verdict needs the material profile: whether 'holds' is "
+        "worth anything depends on the data quality of the values."
+    ),
+    "höchste Auslastung": "highest utilisation",
+    "keine Vorhersage": "no prediction",
+    "Das Ziel liegt über dem untersuchten Bereich.": "The target lies above the examined range.",
+    "wie oft die angegebene Last das Teil nach der Schnellanalyse hält": (
+        "how many times the given load the part holds according to the quick analysis"
+    ),
+    "positiv heißt: die Schätzung war zu optimistisch": (
+        "positive means: the estimate was too optimistic"
+    ),
+    "größter Innenkreis des dünnsten Merkmals": "largest inscribed circle of the thinnest feature",
+    "Median der Merkmale": "median of the features",
+    "nicht messbar": "not measurable",
+    "kein Merkmal liegt über der Krümelgrenze": "no feature lies above the crumb limit",
+    "unter der Krümelgrenze, als loses Zeug nicht mitgezählt": (
+        "below the crumb limit, not counted as loose fragments"
+    ),
+    "dünn, aber geschützt": "thin, but protected",
+    "Stützkennwert der Optimierung": "Support value of the optimisation",
+    "geschätzte Kontaktfläche relativ zur Grundfläche des Bauraums": (
+        "estimated contact area relative to the base area of the design space"
+    ),
+    "keine Meldung": "no message",
+    "mit Wechselwirkung": "with interaction",
+    (
+        "Querzug und Zwischenschichtschub quadratisch überlagert -- **nicht Teil "
+        "des Kriteriums**. Liegt der Wert über der Auslastung darüber, wäre eine "
+        "Wechselwirkung spürbar; das Konzept verlangt dafür Messungen am eigenen Werkstoff"
+    ): (
+        "Transverse tension and interlayer shear superposed quadratically -- "
+        "**not part of the criterion**. If the value lies above the utilisation, "
+        "an interaction would be noticeable; the concept requires measurements "
+        "on your own material for that"
+    ),
+    "Vergleichsspannung gegen die Streckgrenze, geteilt durch den Sicherheitsfaktor": (
+        "equivalent stress against the yield strength, divided by the safety factor"
+    ),
+    "danach richtet sich die Maßnahme: anders ausrichten oder mehr Material": (
+        "the measure depends on it: orient differently or add material"
+    ),
+    "in geschützten Zonen": "in protected zones",
+    (
+        "Auskunft, kein Urteil -- geschützte Zonen sind eine Vorgabe und lösen "
+        "keine Nachbesserung aus"
+    ): ("information, no verdict -- protected zones are a given and trigger no rework"),
+    "unter der Vorgabe": "below the requirement",
+    "je Druckschicht und Zusammenhangsgebiet gezählt": (
+        "counted per print layer and connected region"
+    ),
+    "Stützstrukturen einplanen": "Plan support structures",
+    # strength (27.11.2026)
+    (
+        "Es wurde kein Knoten übergeben. Ohne Lager- und Kraftauswahl lässt sich "
+        "die Lasteinleitungszone nicht bestimmen -- und ohne sie wäre die "
+        "Auswertung nicht die des Konzepts."
+    ): (
+        "No node was passed. Without the support and force selection the load "
+        "introduction zone cannot be determined -- and without it the evaluation "
+        "would not be the one of the concept."
+    ),
+    (
+        "Nach dem Ausnehmen der Lasteinleitungszone bleibt kein Element zum "
+        "Bewerten übrig. Das Bauteil ist zu klein gegenüber den Auswahlen, oder "
+        "Lager und Last liegen zu dicht beieinander."
+    ): (
+        "After excluding the load introduction zone no element is left to "
+        "evaluate. The part is too small compared with the selections, or "
+        "support and load lie too close together."
+    ),
+    (
+        "Es ist kein Element bewertbar: Alle aktiven Elemente liegen in der "
+        "Lasteinleitungszone. Dann hat die Festigkeitsbedingung keinen "
+        "Gegenstand -- das Bauteil ist zu klein gegenüber den Auswahlen."
+    ): (
+        "No element can be evaluated: all active elements lie in the load "
+        "introduction zone. Then the strength constraint has nothing to act on "
+        "-- the part is too small compared with the selections."
+    ),
+    "Es gibt nichts zu schreiben: weder Original noch optimiert hat Werte.": (
+        "There is nothing to write: neither original nor optimised has values."
+    ),
+    (
+        "Kein Material des Ergebnisses hängt am Lager (lose Teile). Da ist "
+        "nichts zu prüfen; meist ist die Gewichtsreduktion zu hoch."
+    ): (
+        "No material of the result is attached to the support (loose parts). "
+        "There is nothing to check; usually the weight reduction is too high."
+    ),
+    "eingehalten, hängt an der Materialstreuung": "met, depends on the material scatter",
+    "eingehalten, auch mit ungünstigen Werten": "met, even with unfavourable values",
+    "Grenze eingehalten -- keine belastbare Festigkeitsaussage": (
+        "Limit met -- no reliable strength statement"
+    ),
+    (
+        "Die Kennwerte sind **angesetzt**, nicht gemessen -- aus einer "
+        "Materialklasse abgeleitet oder geschätzt. Eine Festigkeitsaussage ist "
+        "damit nicht belastbar, egal wie die Zahlen aussehen. Was fehlt, sind "
+        "Zugproben aus dem eigenen Drucker mit den eigenen Einstellungen."
+    ): (
+        "The values are **assumed**, not measured -- derived from a material "
+        "class or estimated. A strength statement is therefore not reliable, no "
+        "matter what the numbers look like. What is missing are tensile "
+        "specimens from your own printer with your own settings."
+    ),
+    (
+        "Die Kennwerte sind aus Herstellerangaben **abgeleitet**: Ein Teil ist "
+        "gemessen, der Rest über die Materialklasse ergänzt. Das Probenprofil im "
+        "Werkstoffabschnitt sagt, welche Angaben das waren."
+    ): (
+        "The values are **derived** from manufacturer data: part of them is "
+        "measured, the rest supplemented via the material class. The specimen "
+        "profile in the material section says which data that was."
+    ),
+    "aus dem eigenen Drucker mit den eigenen Einstellungen": (
+        "from your own printer with your own settings"
+    ),
+    "Zug in der Schichtebene (Xt)": "Tension in the layer plane (Xt)",
+    "Druck in der Schichtebene (Xc)": "Compression in the layer plane (Xc)",
+    "Vergleichsspannung nach von Mises (Streckgrenze)": (
+        "Von Mises equivalent stress (yield strength)"
+    ),
+    # postprocess (27.11.2026)
+    "Der CAD-Körper": "The CAD body",
+    "das Zuschneiden auf den Bauraum": "the trimming to the design space",
+    "das Aussparen der geschützten Bereiche": "the cutting out of the protected regions",
+    "Der geschützte Bereich": "The protected region",
+    (
+        "Nach dem Schnitt mit dem CAD-Körper bleibt kein Material übrig. Liegt "
+        "das Ergebnis im selben Koordinatensystem wie das CAD? Eine leere "
+        "Ausgabe wird nicht stillschweigend weitergereicht."
+    ): (
+        "After the cut with the CAD body no material is left. Is the result in "
+        "the same coordinate system as the CAD? An empty output is not passed on silently."
+    ),
+    "das Zuschneiden der geschützten Bereiche": "the trimming of the protected regions",
+    "das Einsetzen der geschützten Bereiche": "the insertion of the protected regions",
+    (
+        "Für exakte CAD-Körper wird OpenCASCADE gebraucht (Paket "
+        'cadquery-ocp-novtk, Gruppe export): pip install -e ".[export]".'
+    ): (
+        "Exact CAD bodies need OpenCASCADE (package cadquery-ocp-novtk, group "
+        'export): pip install -e ".[export]".'
+    ),
+    "kein Versuch gelaufen": "no attempt ran",
+    "der Körper ist ungültig (BRepCheck)": "the body is invalid (BRepCheck)",
+    "Die Form ergab beim Facettieren keine Dreiecke.": "The shape gave no triangles when faceting.",
+    "Das Vernähen der Dreiecke ergab keine Schale.": "Sewing the triangles gave no shell.",
+    " mit Ebenen": " with planes",
+    " mit Reparatur": " with repair",
+    (
+        "Das Netz nach dem Einsetzen der CAD-Geometrie ist nicht wasserdicht "
+        "(mindestens eine Kante gehört zu mehr als zwei Dreiecken). Der Nachweis "
+        "am Netz kann damit nicht rechnen; ein Slicer meldet dort meist einen "
+        "Fehler. Eine andere Voxelkante oder Glättung ändert die Lage der Kanten."
+    ): (
+        "The mesh after inserting the CAD geometry is not watertight (at least "
+        "one edge belongs to more than two triangles). The verification on the "
+        "mesh cannot calculate with it; a slicer usually reports an error there. "
+        "Another voxel size or smoothing changes the position of the edges."
+    ),
+    (
+        "Die CAD-Geometrie wurde nicht wieder eingesetzt; Bohrungen und "
+        "Außenkanten stammen aus dem geglätteten Voxelmodell und können von den "
+        "CAD-Maßen abweichen."
+    ): (
+        "The CAD geometry was not inserted again; holes and outer edges come "
+        "from the smoothed voxel model and can deviate from the CAD dimensions."
+    ),
+    "  Nachstellen: das Einsetzen der CAD-Geometrie scheiterte; es bleibt dabei.": (
+        "  Readjustment: inserting the CAD geometry failed; it stays as it is."
+    ),
+    "Das Netz ist nicht wasserdicht. So lässt es sich weder vernetzen noch drucken.": (
+        "The mesh is not watertight. It can neither be meshed nor printed like this."
+    ),
+    "Das Netz hat kein positives Volumen -- seine Flächen zeigen nach innen.": (
+        "The mesh has no positive volume -- its faces point inwards."
+    ),
+    "Das Netz ist nicht wasserdicht; es lässt sich nicht verlässlich vereinfachen.": (
+        "The mesh is not watertight; it cannot be simplified reliably."
+    ),
 }
 
 

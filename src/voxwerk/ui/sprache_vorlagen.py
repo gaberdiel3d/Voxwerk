@@ -2573,4 +2573,512 @@ VORLAGEN: dict[str, str] = {
         "not calibrated -- see report."
     ),
     "mittleres Defizit² höchstens {0}": "mean deficit² at most {0}",
+    # report (27.11.2026)
+    "Das Dichtefeld hat {0} Werte, das Gitter {1} Elemente.": (
+        "The density field has {0} values, the grid {1} elements."
+    ),
+    "Die Datei '{0}' ist nicht vorhanden.": "The file '{0}' does not exist.",
+    "Die Konfigurationsdatei '{0}' ist nicht vorhanden.": (
+        "The configuration file '{0}' does not exist."
+    ),
+    "In '{0}' fehlen die Angaben {1}. Stammt die Datei aus diesem Programm?": (
+        "The entries {1} are missing in '{0}'. Does the file come from this program?"
+    ),
+    "Am Zielpfad '{0}' im Ergebnisordner liegt schon eine andere Datei.": (
+        "There is already another file at the target path '{0}' in the result folder."
+    ),
+    (
+        "Die Markerdatei '{0}' kann nicht an ihrem Pfad in den Ergebnisordner "
+        "kopiert werden. {1} Sie liegt zur Dokumentation unter '{2}/{3}'; die "
+        "Kopie der Konfiguration verweist aber weiter auf den ursprünglichen "
+        "Pfad und ist deshalb nicht allein lauffähig."
+    ): (
+        "The marker file '{0}' cannot be copied to its path in the result "
+        "folder. {1} It is stored for documentation under '{2}/{3}'; but the "
+        "copy of the configuration still refers to the original path and is "
+        "therefore not runnable on its own."
+    ),
+    "Zeile {0} von '{1}' ist kein gültiges JSON: {2}": "Line {0} of '{1}' is not valid JSON: {2}",
+    "Die Markerdatei '{0}' ist nicht vorhanden.": "The marker file '{0}' does not exist.",
+    (
+        "**{0}.** Das sagt, was die Prüfungen dieses Programms gefunden haben -- "
+        "nicht, ob das Bauteil hält. Die Modellannahmen weiter unten gelten für "
+        "jede Zahl in diesem Bericht."
+    ): (
+        "**{0}.** This says what the checks of this program found -- not whether "
+        "the part holds. The model assumptions further below apply to every "
+        "number in this report."
+    ),
+    "{0} -- es wurde kein fertiges Netz geprüft.": "{0} -- no finished mesh was checked.",
+    "{0} -- es wurde keine Abdeckung berechnet.": "{0} -- no coverage was calculated.",
+    "{0} von {1} Knoten": "{0} of {1} nodes",
+    "{0} -- es wurde kein Nachweis übergeben.": "{0} -- no verification was passed.",
+    (
+        "Nicht gerechnet: {0} Geprüft ist damit nur das Voxelmodell, mit "
+        "demselben Verfahren, mit dem optimiert wurde."
+    ): (
+        "Not calculated: {0} Only the voxel model is checked, with the same "
+        "method that was used for the optimisation."
+    ),
+    "{0} -- die Vergleichswerte des vollständig gefüllten Entwurfsraums wurden nicht übergeben.": (
+        "{0} -- the comparison values of the completely filled design space were not passed."
+    ),
+    "{0} -- kein Urteil übergeben": "{0} -- no verdict passed",
+    "{0} -- kein Befund übergeben": "{0} -- no finding passed",
+    "Die Schnellanalyse konnte nicht gelesen werden: {0}": (
+        "The quick analysis could not be read: {0}"
+    ),
+    "{0} -- keine Konstanten übergeben": "{0} -- no constants passed",
+    "{0} -- keine Messung am Netz übergeben": "{0} -- no measurement on the mesh passed",
+    "{0} -- keine Netzprüfung übergeben": "{0} -- no mesh check passed",
+    (
+        "Die Festigkeitsprüfung ist **gescheitert**, der Lauf selbst ist in "
+        "Ordnung. Grund: {0} -- Ob das Ergebnis hält, ist damit **unbekannt**; "
+        "es ist nicht geprüft und nicht widerlegt."
+    ): (
+        "The strength check **failed**, the run itself is fine. Reason: {0} -- "
+        "Whether the result holds is therefore **unknown**; it is neither "
+        "checked nor refuted."
+    ),
+    (
+        "{0} gegen das **binarisierte** Voxelmodell -- dieselbe Geometrie, "
+        "andere Diskretisierung; positiv heißt weicher"
+    ): (
+        "{0} against the **binarised** voxel model -- the same geometry, a "
+        "different discretisation; positive means softer"
+    ),
+    "{0} gegen das Voxelmodell; **entschieden wird am Netz** -- das ist, was gefertigt wird": (
+        "{0} against the voxel model; **the decision is made on the mesh** -- "
+        "that is what is manufactured"
+    ),
+    "{0} Freiheitsgrade, Elementgröße {1}, {2}": "{0} degrees of freedom, element size {1}, {2}",
+    (
+        "Der Werkstoff bringt den Faktor {0} schon in der Auslastung mit; er "
+        "wird nicht noch einmal aufgeschlagen."
+    ): ("The material already brings the factor {0} into the utilisation; it is not added again."),
+    "{0} -- keine Festigkeitsprüfung übergeben": "{0} -- no strength check passed",
+    (
+        "Der Lauf mit Festigkeitsbedingung wurde verworfen (G = {0} bei einer "
+        "Grenze von 1,0): Beim bestellten Volumen war die Bedingung nicht "
+        "einzuhalten. Abgeliefert ist ein Entwurf ohne Bedingung; die "
+        "vorgeschlagene Reduktion steht im Abschnitt Festigkeit."
+    ): (
+        "The run with strength constraint was discarded (G = {0} with a limit of "
+        "1.0): at the ordered volume the constraint could not be met. A design "
+        "without the constraint is delivered; the suggested reduction is in the "
+        "Strength section."
+    ),
+    "Die Festigkeit hält in keinem der gerechneten Durchläufe. {0}": (
+        "The strength holds in none of the calculated runs. {0}"
+    ),
+    "Iteration {0}, zurückgenommen in Iteration {1}": "iteration {0}, withdrawn in iteration {1}",
+    (
+        "Die Netzprüfung beanstandet {0} Stelle(n): {1}. Das Bauteil braucht "
+        "dort Stützmaterial, oder es wird anders herum gedruckt."
+    ): (
+        "The mesh check reports {0} spot(s): {1}. The part needs support "
+        "material there, or it is printed the other way round."
+    ),
+    (
+        "Die Festigkeitsbedingung war beim bestellten Volumen nicht einzuhalten "
+        "(G = {0}, Grenze 1,0). Der Entwurf eines solchen Laufs ist unbrauchbar "
+        "-- gemessen bis zum Zehnfachen der Auslastung --, deshalb wurde einmal "
+        "ohne Bedingung nachgerechnet und dieser Entwurf abgeliefert."
+    ): (
+        "The strength constraint could not be met at the ordered volume (G = "
+        "{0}, limit 1.0). The design of such a run is unusable -- measured up to "
+        "ten times the utilisation --, therefore it was recalculated once "
+        "without the constraint and this design was delivered."
+    ),
+    "{0} von {1} geschnitten": "{0} of {1} cut",
+    "über die morphologische Öffnung in {0} Schichten; die Anzahl hängt an der Schichthöhe": (
+        "via the morphological opening in {0} layers; the number depends on the layer height"
+    ),
+    "{0} lagen in der Lasteinleitungszone oder in einer geschützten Zone": (
+        "{0} lay in the load introduction zone or in a protected zone"
+    ),
+    "{0} in geschützten Zonen (vom Nutzer gewählt); zählen nicht als Mangel": (
+        "{0} in protected zones (chosen by the user); they do not count as defects"
+    ),
+    # strength (27.11.2026)
+    (
+        "Höchster geglätteter Wert {0} in Element {1} bei ({2}, {3}, {4}) mm; "
+        "bewertet wurden {5} Elemente, {6} lagen in der Lasteinleitungszone"
+    ): (
+        "Highest smoothed value {0} in element {1} at ({2}, {3}, {4}) mm; {5} "
+        "elements were evaluated, {6} lay in the load introduction zone"
+    ),
+    "Die Zahl der Lagen darf nicht negativ sein, angegeben ist {0}.": (
+        "The number of layers must not be negative, given is {0}."
+    ),
+    "Knotennummern liegen außerhalb des Gitters (größte {0} bei {1} Knoten).": (
+        "Node numbers lie outside the grid (largest {0} with {1} nodes)."
+    ),
+    "Die Werte müssen die Form ({0},) haben, angegeben ist {1}.": (
+        "The values must have the shape ({0},), given is {1}."
+    ),
+    "Die Materialmaske muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The material mask must have the shape ({0},), given is {1}."
+    ),
+    "Die Ausnahmemaske muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The exclusion mask must have the shape ({0},), given is {1}."
+    ),
+    "Der Exponent P muss eine ganze Zahl von mindestens 2 sein (Konzept: 8), angegeben ist {0}.": (
+        "The exponent P must be an integer of at least 2 (concept: 8), given is {0}."
+    ),
+    "Die Dämpfung muss zwischen 0 und 1 liegen (Konzept: 0,5), angegeben ist {0}.": (
+        "The damping must lie between 0 and 1 (concept: 0.5), given is {0}."
+    ),
+    "Die Spannungen brauchen die Form (n, 6), angegeben ist {0}.": (
+        "The stresses need the shape (n, 6), given is {0}."
+    ),
+    "Der eps-Anteil muss zwischen 0 und 1 liegen (Konzept: 1e-3), angegeben ist {0}.": (
+        "The eps share must lie between 0 and 1 (concept: 1e-3), given is {0}."
+    ),
+    "Das Quantil muss in (0, 1] liegen, angegeben ist {0}.": (
+        "The quantile must lie in (0, 1], given is {0}."
+    ),
+    "Die Zahl der Nachbarn muss positiv sein, angegeben ist {0}.": (
+        "The number of neighbours must be positive, given is {0}."
+    ),
+    "Die Spannungsdatei am Netz '{0}' gibt es nicht.": (
+        "The stress file on the mesh '{0}' does not exist."
+    ),
+    "Die Spannungsdatei am Netz '{0}' enthält kein Feld.": (
+        "The stress file on the mesh '{0}' contains no field."
+    ),
+    "Unbekannte Seite '{0}'; möglich sind {1}.": "Unknown side '{0}'; possible are {1}.",
+    "Für die Seite '{0}' gibt es kein Spannungsfeld am Netz.": (
+        "There is no stress field on the mesh for the side '{0}'."
+    ),
+    "Die Spannungsdatei am Netz '{0}' ist nicht lesbar: {1}": (
+        "The stress file on the mesh '{0}' cannot be read: {1}"
+    ),
+    "Die Schwelle muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
+        "The threshold must lie between 0 and 1, given is {0}."
+    ),
+    "Nach der Binarisierung bei {0} ist kein Material übrig. Da ist nichts zu prüfen.": (
+        "After binarisation at {0} no material is left. There is nothing to check."
+    ),
+    "Die Stufe muss eine von {0} sein, angegeben ist '{1}'.": (
+        "The stage must be one of {0}, given is '{1}'."
+    ),
+    (
+        "Die Festigkeit ist überschritten: Auslastung {0} im Lastfall {1} bei "
+        "({2}, {3}, {4}) mm, führende Mode {5}. Die Grenze ist 1,0 "
+        "(Sicherheitsfaktor bereits eingerechnet)."
+    ): (
+        "The strength is exceeded: utilisation {0} in load case {1} at ({2}, "
+        "{3}, {4}) mm, leading mode {5}. The limit is 1.0 (safety factor already included)."
+    ),
+    (
+        "Mit dem niedrigen Materialwert liegt die Auslastung bei {0} und damit "
+        "über der Grenze; mit dem mittleren hält sie. Entschieden wird nach dem "
+        "Konzept mit dem mittleren Wert -- die Streuung des Werkstoffs ist hier "
+        "aber entscheidend, und die Festigkeitswerte sollten gemessen sein."
+    ): (
+        "With the low material value the utilisation is {0} and thus above the "
+        "limit; with the middle one it holds. According to the concept the "
+        "decision is made with the middle value -- but the scatter of the "
+        "material is decisive here, and the strength values should be measured."
+    ),
+    (
+        "In einer geschützten Zone liegt die Auslastung bei {0} (Lastfall {1}). "
+        "Das löst keine Nachbesserung aus -- geschützte Zonen sind eine Vorgabe, "
+        "und die Spannung dort hängt an der Lasteinleitung. Ein Hinweis ist es "
+        "trotzdem: Die Wandung könnte zu dünn sein."
+    ): (
+        "In a protected zone the utilisation is {0} (load case {1}). This "
+        "triggers no rework -- protected zones are a given, and the stress there "
+        "depends on the load introduction. It is still a hint: the wall could be too thin."
+    ),
+    "`nur` muss eines von {0} sein, angegeben ist '{1}'.": (
+        "`nur` must be one of {0}, given is '{1}'."
+    ),
+    (
+        "Es gibt {0} Lastfälle, aber {1} Bedingungen -- je Lastfall gehört genau "
+        "eine dazu, weil jede ihre eigene Normierung trägt."
+    ): (
+        "There are {0} load cases, but {1} constraints -- exactly one belongs to "
+        "each load case, because each carries its own normalisation."
+    ),
+    "Es gibt {0} Lastfälle, aber {1} Volumenlasten.": (
+        "There are {0} load cases, but {1} body loads."
+    ),
+    "Es gibt {0} Lastfälle, aber {1} Lösungen.": "There are {0} load cases, but {1} solutions.",
+    (
+        "Der Spannungsexponent q muss zwischen 0 und {0} liegen (Konzept: q < p, "
+        "Startwert 0,5), angegeben ist {1}."
+    ): (
+        "The stress exponent q must lie between 0 and {0} (concept: q < p, "
+        "starting value 0.5), given is {1}."
+    ),
+    "Die Dichte muss zwischen 0 und 1 liegen, angegeben ist {0} bis {1}.": (
+        "The density must lie between 0 and 1, given is {0} to {1}."
+    ),
+    "Die Spannungen brauchen sechs Spalten, angegeben ist die Form {0}.": (
+        "The stresses need six columns, given is the shape {0}."
+    ),
+    "Die Spannungsdatei '{0}' gibt es nicht.": "The stress file '{0}' does not exist.",
+    "Die Spannungsdatei '{0}' ist nicht lesbar: {1}": "The stress file '{0}' cannot be read: {1}",
+    (
+        "Mit dem mittleren Materialwert hält es ({0}), mit dem niedrigen nicht "
+        "mehr ({1}). Ob das Bauteil hält, entscheidet damit die Streuung des "
+        "Werkstoffs -- nicht die Rechnung."
+    ): (
+        "With the middle material value it holds ({0}), with the low one no "
+        "longer ({1}). Whether the part holds is therefore decided by the "
+        "scatter of the material -- not by the calculation."
+    ),
+    "Die Auslastung {0} liegt über der Grenze 1,0, entschieden mit dem mittleren Materialwert.": (
+        "The utilisation {0} is above the limit 1.0, decided with the middle material value."
+    ),
+    "Die Auslastung {0} liegt unter der Grenze 1,0.": "The utilisation {0} is below the limit 1.0.",
+    (
+        "Auch mit dem niedrigen Materialwert bleibt die Auslastung bei {0} unter "
+        "der Grenze 1,0. Die Streuung trägt das Urteil damit nicht."
+    ): (
+        "Even with the low material value the utilisation stays at {0}, below "
+        "the limit 1.0. The scatter therefore does not carry the verdict."
+    ),
+    "Unbekannte datenqualitaet {0}. Erlaubt sind 1 (angesetzt), 2 (abgeleitet) und 3 (gemessen).": (
+        "Unknown datenqualitaet {0}. Allowed are 1 (assumed), 2 (derived) and 3 (measured)."
+    ),
+    "Im Lastfall {0} haben {1} von {2} Lastknoten keinen Kontakt zu einem Materialelement": (
+        "In load case {0}, {1} of {2} load nodes have no contact with a material element"
+    ),
+    (
+        "{0} und es liegt kein tragendes Material in Reichweite ({1} "
+        "Elementkanten). Bitte die Lastauswahl und die geschützte Zone an der "
+        "Lasteinleitung prüfen."
+    ): (
+        "{0} and there is no load-bearing material within reach ({1} element "
+        "edges). Please check the load selection and the protected zone at the "
+        "load introduction."
+    ),
+    (
+        "{0}. Kraft und Moment lassen sich auf dem tragenden Material in "
+        "Reichweite nicht erhalten (Moment ohne Hebelarm). Bitte die Lastauswahl prüfen."
+    ): (
+        "{0}. Force and moment cannot be preserved on the load-bearing material "
+        "within reach (moment without lever arm). Please check the load selection."
+    ),
+    (
+        "Im Lastfall {0} haben {1} von {2} Lastknoten keinen Kontakt zu einem "
+        "Materialelement. Bitte die Lastauswahl und die geschützte Zone an der "
+        "Lasteinleitung prüfen."
+    ): (
+        "In load case {0}, {1} of {2} load nodes have no contact with a material "
+        "element. Please check the load selection and the protected zone at the "
+        "load introduction."
+    ),
+    (
+        "Lastfall {0} greift an einem losen Teil an, das nicht am Lager hängt. "
+        "Bitte den Lastweg zum Lager prüfen."
+    ): (
+        "Load case {0} acts on a loose part that is not attached to the support. "
+        "Please check the load path to the support."
+    ),
+    # postprocess (27.11.2026)
+    (
+        "{0} '{1}': Nur {2} der Angriffsknoten ({3} von {4}) hängen im Ergebnis "
+        "an Material. Die Fläche liegt zum Teil frei -- ein geschützter Bereich "
+        "um sie hält sie."
+    ): (
+        "{0} '{1}': only {2} of the load nodes ({3} of {4}) are attached to "
+        "material in the result. The face is partly exposed -- a protected "
+        "region around it holds it."
+    ),
+    (
+        "{0} ist nicht wasserdicht. Eine boolesche Rechnung darauf liefert kein "
+        "verlässliches Ergebnis -- sie wird deshalb gar nicht erst versucht."
+    ): (
+        "{0} is not watertight. A boolean operation on it gives no reliable "
+        "result -- it is therefore not even attempted."
+    ),
+    (
+        "Für {0} wird eine boolesche Maschine gebraucht, es ist aber keine "
+        "verfügbar. Erwartet wird manifold3d; prüfe die Umgebung mit 'python "
+        "spikes/umgebung_pruefen.py'."
+    ): (
+        "{0} needs a boolean engine, but none is available. manifold3d is "
+        "expected; check the environment with 'python spikes/umgebung_pruefen.py'."
+    ),
+    (
+        "Der Bereich '{0}' hat die Auswahlart '{1}'. Ein exakter CAD-Körper "
+        "entsteht nur aus einem Hohlzylinder, einem Hohlkegel oder einem Quader."
+    ): (
+        "The region '{0}' has the selection type '{1}'. An exact CAD body is "
+        "only made from a hollow cylinder, a hollow cone or a box."
+    ),
+    "das Volumen {0} mm^3 liegt unter {1} des erwarteten {2} mm^3": (
+        "the volume {0} mm^3 is below {1} of the expected {2} mm^3"
+    ),
+    "das Volumen {0} mm^3 liegt über {1} des erwarteten {2} mm^3": (
+        "the volume {0} mm^3 is above {1} of the expected {2} mm^3"
+    ),
+    "Der Bereich '{0}' ist zu dünn für die Einrückung von {1} mm (Kanten {2} mm).": (
+        "The region '{0}' is too thin for the inset of {1} mm (edges {2} mm)."
+    ),
+    "OpenCASCADE kann '{0}' nicht lesen.": "OpenCASCADE cannot read '{0}'.",
+    "OpenCASCADE konnte '{0}' nicht schreiben.": "OpenCASCADE could not write '{0}'.",
+    "  exakter Körper '{0}': {1} mm^3": "  exact body '{0}': {1} mm^3",
+    "  Netz vereinfacht: {0} auf {1} Dreiecke, größte Abweichung {2} mm ({3} s)": (
+        "  Mesh simplified: {0} to {1} triangles, largest deviation {2} mm ({3} s)"
+    ),
+    "  Ebenen: {0} Gebiete mit {1} Dreiecken werden je eine Fläche ({2} s)": (
+        "  Planes: {0} regions with {1} triangles each become one face ({2} s)"
+    ),
+    "  facettierter Körper{0}{1} ({2} s)": "  faceted body{0}{1} ({2} s)",
+    "  Vereinigen und Schneiden ({0} s)": "  Union and cut ({0} s)",
+    "  Ergebnis abgelehnt: {0}; noch ein Versuch ...": (
+        "  Result rejected: {0}; one more attempt ..."
+    ),
+    (
+        "Aus dem Netz und den exakten Bereichen entstand kein gültiger "
+        "STEP-Körper (zuletzt: {0}); das STL (ergebnis.stl) ist davon nicht betroffen."
+    ): (
+        "No valid STEP body was created from the mesh and the exact regions "
+        "(last: {0}); the STL (ergebnis.stl) is not affected by this."
+    ),
+    "Der Bereich '{0}' ist zu dünn für die Einrückung von {1} mm (Wand {2} mm, Länge {3} mm).": (
+        "The region '{0}' is too thin for the inset of {1} mm (wall {2} mm, length {3} mm)."
+    ),
+    (
+        "Der geschützte Bereich '{0}' trifft den CAD-Körper nicht; er bleibt im "
+        "Ergebnis ohne exakten Körper."
+    ): (
+        "The protected region '{0}' does not hit the CAD body; it stays in the "
+        "result without an exact body."
+    ),
+    "  '{0}' trifft den CAD-Körper nicht, übersprungen.": (
+        "  '{0}' does not hit the CAD body, skipped."
+    ),
+    (
+        "{0} lose Splitter unter {1} mm^3 (vier Voxelvolumina) wurden aus dem "
+        "Netz entfernt, zusammen {2} mm^3 von {3} mm^3 ({4} %). Sie hingen "
+        "nirgends am Bauteil und trugen nichts; meist ist eine sehr dünne Rippe "
+        "beim Glätten zerrissen."
+    ): (
+        "{0} loose fragments below {1} mm^3 (four voxel volumes) were removed "
+        "from the mesh, together {2} mm^3 of {3} mm^3 ({4} %). They were not "
+        "attached to the part anywhere and carried nothing; usually a very thin "
+        "rib tore during smoothing."
+    ),
+    (
+        "{0} Elemente eines geschlossenen Hohlraums wurden aufgefüllt: Ein "
+        "Hohlraum im Druckteil lässt sich nicht stützen."
+    ): (
+        "{0} elements of a closed void were filled: a void in the printed part cannot be supported."
+    ),
+    "  Schwelle {0} für {1} mm^3 Zielvolumen": "  Threshold {0} for {1} mm^3 target volume",
+    (
+        "Die Schwelle ließ sich nicht auf das Zielvolumen einstellen; gerechnet "
+        "wurde mit {0}. Die Masse des Netzes weicht deshalb von der Zielmasse "
+        "ab. Grund: {1}"
+    ): (
+        "The threshold could not be set to the target volume; {0} was used. The "
+        "mass of the mesh therefore deviates from the target mass. Reason: {1}"
+    ),
+    "  Schwellenkorrektur gescheitert, weiter mit {0}: {1}": (
+        "  Threshold correction failed, continuing with {0}: {1}"
+    ),
+    "  Nachgestellt auf das fertige Netz: Schwelle {0}, Netzvolumen {1} mm^3 ({2} %)": (
+        "  Readjusted to the finished mesh: threshold {0}, mesh volume {1} mm^3 ({2} %)"
+    ),
+    "  {0} Nahtrest(e) ohne Dicke aus dem Wiedereinsetzen entfernt": (
+        "  {0} seam residue(s) without thickness removed from the reinsertion"
+    ),
+    (
+        "Die CAD-Geometrie ließ sich nicht wieder einsetzen; das STL stammt aus "
+        "dem geglätteten Voxelmodell, Bohrungen und Außenkanten können "
+        "abweichen. Grund: {0}"
+    ): (
+        "The CAD geometry could not be inserted again; the STL comes from the "
+        "smoothed voxel model, holes and outer edges can deviate. Reason: {0}"
+    ),
+    "  Nachstellen auf das fertige Netz nicht möglich: {0}": (
+        "  Readjusting to the finished mesh not possible: {0}"
+    ),
+    "Das Dichtefeld hat die Form {0}, erwartet wird {1}.": (
+        "The density field has the shape {0}, {1} is expected."
+    ),
+    (
+        "Die Bettebene {0} mm liegt nicht unter dem Bauteil, dessen Oberkante "
+        "bei {1} mm liegt. Abgeschnitten bliebe nichts übrig."
+    ): (
+        "The bed plane {0} mm does not lie below the part, whose top edge is at "
+        "{1} mm. After cutting nothing would remain."
+    ),
+    (
+        "Das Abschneiden an der Bettebene {0} mm hat kein Netz übrig gelassen. "
+        "Prüfe Dichtefeld und Schwelle."
+    ): ("Cutting at the bed plane {0} mm left no mesh. Check the density field and threshold."),
+    (
+        "Das Netz ist nach dem Abschneiden an der Bettebene {0} mm nicht "
+        "geschlossen. Ohne geschlossenes Netz sind Volumen und Fertigungsausgabe "
+        "nicht brauchbar."
+    ): (
+        "The mesh is not closed after cutting at the bed plane {0} mm. Without a "
+        "closed mesh, volume and manufacturing output are not usable."
+    ),
+    "Die Zahl der Glättungsschritte darf nicht negativ sein, angegeben ist {0}.": (
+        "The number of smoothing steps must not be negative, given is {0}."
+    ),
+    (
+        "Bei der Schwelle {0} bleibt kein Material übrig. Prüfe das Ergebnis der "
+        "Optimierung und die Zielmasse."
+    ): (
+        "At the threshold {0} no material is left. Check the result of the "
+        "optimisation and the target mass."
+    ),
+    "Das Zielvolumen muss positiv sein, angegeben ist {0}.": (
+        "The target volume must be positive, given is {0}."
+    ),
+    (
+        "Das Dichtefeld hat nur Werte bis {0}; dazwischen lässt sich keine "
+        "Schwelle suchen. Das deutet auf einen Lauf hin, der kaum Material gesetzt hat."
+    ): (
+        "The density field only has values up to {0}; no threshold can be "
+        "searched in between. This points to a run that set hardly any material."
+    ),
+    (
+        "Das Zielvolumen {0} mm^3 ist nicht erreichbar: Selbst bei der "
+        "niedrigsten Schwelle hat das Netz nur {1} mm^3. Prüfe die "
+        "Gewichtsreduktion und die Größe des Entwurfsraums."
+    ): (
+        "The target volume {0} mm^3 cannot be reached: even at the lowest "
+        "threshold the mesh has only {1} mm^3. Check the weight reduction and "
+        "the size of the design space."
+    ),
+    (
+        "Das Zielvolumen {0} mm^3 ist nicht erreichbar: Selbst bei der höchsten "
+        "brauchbaren Schwelle ({1}) hat das Netz noch {2} mm^3. Das deutet auf "
+        "feste Zonen hin, die mehr Material binden als das Ziel vorsieht."
+    ): (
+        "The target volume {0} mm^3 cannot be reached: even at the highest "
+        "usable threshold ({1}) the mesh still has {2} mm^3. This points to "
+        "fixed zones that bind more material than the target provides."
+    ),
+    "Die Grenze für Splitter muss >= 0 sein, ist aber {0}.": (
+        "The limit for fragments must be >= 0, but is {0}."
+    ),
+    (
+        "Das Netz besteht aus {0} losen Teilen. Ein druckbares Bauteil ist "
+        "zusammenhängend; abgesprengte Bruchstücke deuten auf eine zu hohe "
+        "Gewichtsreduktion hin."
+    ): (
+        "The mesh consists of {0} loose parts. A printable part is connected; "
+        "broken-off fragments point to too high a weight reduction."
+    ),
+    (
+        "Das Bauteil enthält {0} geschlossene Hohlräume mit zusammen {1} mm^3. "
+        "Eingeschlossene Überhänge lassen sich nicht stützen."
+    ): (
+        "The part contains {0} closed voids with a total of {1} mm^3. Enclosed "
+        "overhangs cannot be supported."
+    ),
+    "Die größte zulässige Abweichung muss ab 0 mm sein, angegeben ist {0}.": (
+        "The largest allowed deviation must be 0 mm or more, given is {0}."
+    ),
 }
