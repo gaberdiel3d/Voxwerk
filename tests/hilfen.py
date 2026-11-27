@@ -258,3 +258,21 @@ def volle_volumenlast(elementknoten: np.ndarray, ndof: int, je_element: np.ndarr
     from voxwerk.fem.lasten import volumenlast_matrix
 
     return volumenlast_matrix(elementknoten, ndof, je_element) @ np.ones(je_element.shape[0])
+
+
+def schreibe_step_kuppel(pfad: Path, radius_mm: float, stich_mm: float) -> Path:
+    """Block 50 x 50 x 10 mm mit einer Kugelkappe auf der Oberseite (Mitte bei x = y = 25).
+
+    Die Kappe hat den Kugelradius `radius_mm` und steht `stich_mm` über der Oberseite; ihr Rand
+    ist ein Kreis mit dem Radius sqrt(2 R s - s²). Eine gewölbte CAD-Fläche, die weder Ebene noch
+    Zylinder noch Kegel ist.
+    """
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeSphere
+    from OCP.gp import gp_Pnt
+
+    block = BRepPrimAPI_MakeBox(50.0, 50.0, 10.0).Shape()
+    kugel = BRepPrimAPI_MakeSphere(gp_Pnt(25.0, 25.0, 10.0 + stich_mm - radius_mm), radius_mm).Shape()
+    deckel = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 10.0), 50.0, 50.0, stich_mm + 1.0).Shape()
+    kappe = BRepAlgoAPI_Common(kugel, deckel).Shape()
+    return _schreibe_step(BRepAlgoAPI_Fuse(block, kappe).Shape(), pfad)

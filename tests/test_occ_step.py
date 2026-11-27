@@ -283,3 +283,27 @@ def test_bei_kleinem_radius_bestimmt_der_winkel_die_haut(tmp_path):
     fehler = {f: _volumenfehler(pfad, f) for f in (2.0, 0.5)}
     assert fehler[2.0] == pytest.approx(fehler[0.5])
     assert abs(fehler[0.5]) < 0.01
+
+
+class TestKugelflaechenMitPol:
+    """Eine Kugelfläche hat einen Pol; dort setzt OpenCASCADE ein Dreieck mit doppeltem Eckpunkt.
+
+    Gefunden am 27.11.2026 an einer Kugelkappe auf einem Block (Probekörper für gewölbte
+    Flächen): Nach dem Zusammenführen der Knoten trug eine Kante vier Dreiecke, eine andere
+    eines, und das Bauteil wurde als "nicht wasserdicht" abgelehnt. Jede CAD-Datei mit einer
+    Kugelfläche, deren Pol im Bauteil liegt, war damit nicht ladbar.
+    """
+
+    @pytest.mark.parametrize("radius, stich", [(200.0, 1.0), (30.0, 8.0)])
+    def test_eine_kugelkappe_wird_dicht_geladen(self, tmp_path, radius, stich):
+        from hilfen import schreibe_step_kuppel
+
+        from voxwerk.geometry_in.laden import lade_geometrie
+
+        geladen = lade_geometrie(schreibe_step_kuppel(tmp_path / "kuppel.step", radius, stich))
+        assert geladen.netz.is_watertight
+        assert len(geladen.flaechennummer) == len(geladen.netz.faces)
+        assert len(np.unique(geladen.flaechennummer)) == 7  # 6 Seiten (oben mit Loch) und Kappe
+        kappe = np.pi * stich**2 * (3.0 * radius - stich) / 3.0
+        assert geladen.cad_volumen_mm3 == pytest.approx(25000.0 + kappe, rel=1e-9)
+        assert geladen.netz.volume == pytest.approx(geladen.cad_volumen_mm3, rel=0.01)

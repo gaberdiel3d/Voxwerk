@@ -241,6 +241,16 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
     # Flächennummern nicht mehr dazu.
     netz = trimesh.Trimesh(vertices=punkte, faces=dreiecke, process=False)
     netz.merge_vertices()
+    # **Pol einer Kugelfläche** (27.11.2026): Dort setzt OpenCASCADE ein Dreieck, dessen zwei
+    # Ecken nach dem Zusammenführen derselbe Knoten sind. Es hat keine Fläche, macht aber eine
+    # Kante mit vier und eine mit einem Dreieck; das Netz galt als undicht. Weg damit, die
+    # Flächennummern im Gleichschritt.
+    f = np.asarray(netz.faces)
+    ganz = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
+    if not ganz.all():
+        netz.update_faces(ganz)
+        netz.remove_unreferenced_vertices()
+        flaechennummer = np.asarray(flaechennummer)[ganz]
     if len(netz.faces) == 0:
         raise ValueError(f"Die Vernetzung von '{pfad.name}' ergab keine Dreiecke.")
     if netz.volume < 0:
