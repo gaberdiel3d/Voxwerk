@@ -71,10 +71,13 @@ class Klappbereich(QtWidgets.QWidget):
         self._knopf.setArrowType(
             QtCore.Qt.ArrowType.DownArrow if offen else QtCore.Qt.ArrowType.RightArrow
         )
+        # Der Titel durch den Katalog: Der Bereich setzt ihn bei jedem Auf- und Zuklappen neu,
+        # am Übersetzer des Fensters vorbei (27.11.2026: blieb auf Englisch deutsch).
+        titel = uebersetze(self._titel)
         if offen or self._zusammenfassung is None:
-            self._knopf.setText(self._titel)
+            self._knopf.setText(titel)
             return
-        self._knopf.setText(f"{self._titel}    {self._zusammenfassung()}")
+        self._knopf.setText(f"{titel}    {self._zusammenfassung()}")
 
     def aktualisiere(self) -> None:
         """Holt die Zusammenfassung neu -- nach jeder Aenderung im Bereich."""

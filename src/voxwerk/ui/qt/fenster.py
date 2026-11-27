@@ -136,7 +136,7 @@ from voxwerk.ui.qt.szene import (
     zeichne_vorschau,
     zonenfarbe,
 )
-from voxwerk.ui.qt.uebersetzen import Uebersetzer
+from voxwerk.ui.qt.uebersetzen import DialogUebersetzer, Uebersetzer
 from voxwerk.ui.sprache import (
     SPRACHEN,
     setze_sprache,
@@ -418,8 +418,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self._einstellungen = oeffne_ablage()
         gemerkt = self._einstellungen.value("sprache", "de")
-        if gemerkt in SPRACHEN:
-            setze_sprache(str(gemerkt))
+        # **Gebaut wird auf Deutsch**, umgeschaltet erst danach (unten): Der Übersetzer merkt sich
+        # die Texte beim Bauen als Urtexte. Wer auf Englisch startete, bekam sonst englische
+        # Urtexte, und zurück auf Deutsch fand der Katalog an diesen Stellen nichts (27.11.2026).
+        setze_sprache("de")
         getrennt = self._einstellungen.value("dezimaltrennzeichen", zahlen.WIE_SPRACHE)
         if getrennt in zahlen.TRENNER:
             zahlen.setze_einstellung(str(getrennt))
@@ -440,7 +442,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # deutschen Urtexte aus dem fertigen Fenster; vorher gaebe es
         # nichts zu lesen.
         self._uebersetzer = Uebersetzer(self)
+        if gemerkt in SPRACHEN:
+            setze_sprache(str(gemerkt))
         self._uebersetzer.anwenden()
+        anwendung = QtWidgets.QApplication.instance()
+        if anwendung is not None:
+            self._dialoguebersetzer = DialogUebersetzer(self)
+            anwendung.installEventFilter(self._dialoguebersetzer)
         self._trennzeichen_anwenden()
         self._setze_bedienbar(False)
         if pfad is not None:

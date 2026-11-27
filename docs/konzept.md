@@ -549,6 +549,10 @@ Meilensteine dort nicht eigenmächtig ändern; Abweichungen zuerst mit Begründu
 - Nichtnullmuster und Indexlisten einmal aufbauen, je Iteration nur den Wertevektor neu bilden.
 - float64. Keine stillen Standardwerte: fehlende oder widersprüchliche Eingaben ergeben eine
   klare deutsche Fehlermeldung und Abbruch. Interne Programmkonstanten stehen im Konzept und im Bericht.
+- Sprache der Anzeige (Entscheidung des Nutzers, 27.11.2026): Alles, was das Programm zeigt --
+  Oberfläche, Meldungen und Warnungen der Rechnung, Bericht --, erscheint in der eingestellten
+  Sprache (Deutsch oder Englisch). Im Quelltext bleiben die Meldungen deutsch; übersetzt wird an
+  der Anzeigegrenze (`ui/sprache.py`), Sätze mit Werten über Vorlagen mit Lücken.
 - Jede Stufe der Entwurfskette hat forward und backward und einen Gradiententest.
 - Neue Abhängigkeiten nur nach Rückfrage.
 - Zielsystem ist Windows (PowerShell). Pfade mit pathlib, keine festen Trennzeichen. Programme (ccx, gmsh) per subprocess mit Argumentliste aufrufen, nicht als Befehlstext. Befehle für PowerShell angeben.

@@ -741,6 +741,7 @@ def _knopf(befehl: Befehl, fenster):
     from voxwerk.ui.qt.uebersetzen import uebersetze
 
     knopf = QtWidgets.QToolButton()
+    knopf.setObjectName(befehl.kennung)
     knopf.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
     knopf.setIcon(QtGui.QIcon(male_symbol(befehl.symbol, SYMBOLKANTE, befehl.farbe)))
     knopf.setIconSize(QtCore.QSize(SYMBOLKANTE, SYMBOLKANTE))

@@ -1083,6 +1083,798 @@ KATALOG: dict[str, str] = {
     "zum Sortieren, etwa Bambu": "for sorting, e.g. Bambu",
     "Überhangwinkel": "Overhang angle",
     "Übernehmen": "Apply",
+    # Nachtrag 27.11.2026: Oberfläche vollständig (Test test_uebersetzung_vollstaendig)
+    (
+        "Es ist keine Bauteillage markiert. Wähle 'Bettfläche' und klicke die "
+        "Fläche an, auf der das Teil stehen soll; für eine Empfehlung braucht es "
+        "mindestens zwei."
+    ): (
+        "No part orientation is marked. Choose 'Bed face' and click the face the "
+        "part should stand on; a recommendation needs at least two."
+    ),
+    (
+        "Es ist nur eine Bauteillage markiert: Dann gibt es nichts zu "
+        "vergleichen, und es läuft keine Berechnung. Markiere eine zweite "
+        "Bettfläche für eine Empfehlung."
+    ): (
+        "Only one part orientation is marked: there is nothing to compare, and "
+        "no calculation runs. Mark a second bed face to get a recommendation."
+    ),
+    "Für die Empfehlung fehlt ein Lager: Ohne Lager lässt sich nichts berechnen.": (
+        "The recommendation needs a support: without one nothing can be calculated."
+    ),
+    "Für die Empfehlung fehlt eine Kraft: Die Lage hängt davon ab, wo belastet wird.": (
+        "The recommendation needs a force: the orientation depends on where the load acts."
+    ),
+    "Im isotropen Modus gibt es keine Bauteillage und keine Empfehlung.": (
+        "In isotropic mode there is no part orientation and no recommendation."
+    ),
+    "Die Intensität der verdeckten Kanten": "The intensity of hidden edges",
+    " Ein isotropes Profil trägt 'typ: isotrop'.": " An isotropic profile carries 'typ: isotrop'.",
+    (
+        "Es fehlt die Bauteillage. Wähle im Reiter VORBEREITEN 'Bettfläche' und "
+        "klicke die Fläche an, auf der das Bauteil gedruckt wird -- ohne sie "
+        "lässt sich die Datei nicht wieder lesen."
+    ): (
+        "The part orientation is missing. In the PREPARE tab choose 'Bed face' "
+        "and click the face the part is printed on -- without it the file cannot "
+        "be read again."
+    ),
+    (
+        "Es fehlt ein Lager. Klicke im Fenster die Fläche an, an der das Bauteil "
+        "gehalten wird -- ohne Lager ist das Gleichungssystem nicht lösbar. Ein "
+        "Federlager (Abschnitt 'federn' der Datei) genügt auch."
+    ): (
+        "A support is missing. Click the face where the part is held -- without "
+        "a support the system of equations cannot be solved. A spring support "
+        "(section 'federn' of the file) is also enough."
+    ),
+    (
+        "Es fehlt eine Kraft. Klicke die Fläche an, an der die Last angreift, "
+        "und gib ihren Betrag in Newton an."
+    ): (
+        "A force is missing. Click the face where the load acts and enter its magnitude in newtons."
+    ),
+    "ein isotropes": "an isotropic",
+    "kein isotropes": "no isotropic",
+    "keine Ordner": "no folders",
+    (
+        "Die angeklickte Fläche ist eben: Ihre Normalen zeigen alle in dieselbe "
+        "Richtung. Ein geschützter Bereich um eine Bohrung braucht eine "
+        "Zylinderfläche -- klicke auf die Wandung des Lochs, nicht auf die "
+        "Deckfläche daneben."
+    ): (
+        "The clicked face is flat: its normals all point in the same direction. "
+        "A protected region around a hole needs a cylindrical face -- click the "
+        "wall of the hole, not the face next to it."
+    ),
+    (
+        "Die angeklickte Fläche ist eben: Ihre Normalen zeigen alle in dieselbe "
+        "Richtung. Eine Senkung ist eine Kegelfläche -- klicke auf die Schräge, "
+        "nicht auf die Deckfläche daneben."
+    ): (
+        "The clicked face is flat: its normals all point in the same direction. "
+        "A countersink is a conical face -- click the slope, not the face next to it."
+    ),
+    (
+        "Die angeklickte Fläche ist ein Zylinder, kein Kegel: Ihre Normalen "
+        "stehen senkrecht zur Achse."
+    ): ("The clicked face is a cylinder, not a cone: its normals are perpendicular to the axis."),
+    (
+        "Eine gewölbte Fläche lässt sich nur bei einem STEP-Bauteil als Ganzes "
+        "wählen: Dort ist bekannt, wo die CAD-Fläche endet. Bei STL eine ebene "
+        "Fläche, eine Bohrung oder eine Senkung anklicken."
+    ): (
+        "A curved face can only be selected as a whole on a STEP part: there it "
+        "is known where the CAD face ends. For STL, click a flat face, a hole or "
+        "a countersink."
+    ),
+    "Das angeklickte Flächenstück hat keine Ausdehnung; daraus entsteht keine Zone.": (
+        "The clicked patch has no extent; no zone can be made from it."
+    ),
+    (
+        "Die Normale der angeklickten Fläche ist der Nullvektor. Ein Klick ohne "
+        "Flächennormale trifft keine Fläche -- in den leeren Raum geklickt?"
+    ): (
+        "The normal of the clicked face is the zero vector. A click without a "
+        "face normal hits no face -- did you click into empty space?"
+    ),
+    "Eine Bettfläche braucht einen Namen; er steht später in der Datei.": (
+        "A bed face needs a name; it is written to the file later."
+    ),
+    (
+        "Unter dem Klick liegt ein kegeliger Zapfen, keine Senkung. Eine "
+        "Schutzzone um einen Kegelzapfen ist nicht vorgesehen; markiere ihn mit "
+        "einem Quader oder in der Konfigurationsdatei."
+    ): (
+        "Under the click is a conical pin, not a countersink. A protected zone "
+        "around a conical pin is not provided; mark it with a box or in the "
+        "configuration file."
+    ),
+    (
+        "Unter dem Klick liegt keine ebene Fläche und keine Bohrung, sondern "
+        "eine gekrümmte Fläche (Verrundung, Freiform). Eine Ebene durch den "
+        "Trefferpunkt würde jede Stelle des Bauteils auf dieser Ebene mitsperren "
+        "oder mitbelasten. Gewölbte Flächen lassen sich als Ganzes nur bei einem "
+        "STEP-Bauteil wählen; bei STL eine ebene Fläche oder die Wandung der "
+        "Bohrung anklicken."
+    ): (
+        "Under the click is neither a flat face nor a hole, but a curved face "
+        "(fillet, freeform). A plane through the hit point would also fix or "
+        "load every point of the part on that plane. Curved faces can only be "
+        "selected as a whole on a STEP part; for STL, click a flat face or the "
+        "wall of the hole."
+    ),
+    "Der Punkt der Drehachse braucht drei endliche Zahlen (CAD-Koordinaten).": (
+        "The point of the rotation axis needs three finite numbers (CAD coordinates)."
+    ),
+    "Dicke unter der gewölbten Fläche, ins Material": (
+        "Thickness below the curved face, into the material"
+    ),
+    (
+        "Die Richtung der Achse braucht drei endliche Zahlen und darf nicht null "
+        "sein; sie sagt, in welche Richtung die Drehachse läuft, zum Beispiel (0, 0, 1)."
+    ): (
+        "The direction of the axis needs three finite numbers and must not be "
+        "zero; it says which way the rotation axis runs, for example (0, 0, 1)."
+    ),
+    (
+        "Die Richtung der Schwerkraft braucht drei endliche Zahlen und darf "
+        "nicht null sein; sie sagt, wohin die Schwerkraft zeigt, zum Beispiel (0, 0, -1)."
+    ): (
+        "The direction of gravity needs three finite numbers and must not be "
+        "zero; it says where gravity points, for example (0, 0, -1)."
+    ),
+    "Jede Zeile braucht einen Namen; eine ist leer.": "Every row needs a name; one is empty.",
+    "Lager und Federn": "Supports and springs",
+    "Offset radial an beiden Kreisen der Senkung": (
+        "Radial offset at both circles of the countersink"
+    ),
+    "Dasselbe für G13. Hier die größte, weil G13 selten gemessen und meist nur geschätzt ist.": (
+        "The same for G13. The largest here, because G13 is rarely measured and "
+        "mostly only estimated."
+    ),
+    "Dasselbe für den Zwischenschichtschub.": "The same for interlayer shear.",
+    (
+        "Dichte des gedruckten Materials, wie im Datenblatt (PLA etwa 1,24). "
+        "Intern rechnet das Programm in t/mm^3. Sie geht in die Masse ein, nicht "
+        "in die Festigkeit."
+    ): (
+        "Density of the printed material, as in the data sheet (PLA about 1.24). "
+        "Internally the program calculates in t/mm^3. It enters the mass, not the strength."
+    ),
+    (
+        "Die zulässige Spannung ist die Festigkeit geteilt durch diesen Wert. Er "
+        "gehört zum Material und nicht zur Studie -- deshalb steht er hier und "
+        "nicht bei den Eingaben."
+    ): (
+        "The allowable stress is the strength divided by this value. It belongs "
+        "to the material and not to the study -- that is why it is here and not "
+        "with the inputs."
+    ),
+    (
+        "Druckfestigkeit längs der Bahnen. Datenblätter nennen sie selten; "
+        "angesetzt wird sie gleich der Zugfestigkeit, weil gedruckte Proben "
+        "unter Druck knicken statt zu fließen."
+    ): (
+        "Compressive strength along the paths. Data sheets rarely give it; it is "
+        "set equal to the tensile strength, because printed specimens buckle "
+        "under compression instead of yielding."
+    ),
+    "Druckfestigkeit quer zu den Schichten. Angesetzt wie Zt.": (
+        "Compressive strength across the layers. Set like Zt."
+    ),
+    (
+        "Kontraktion in Druckrichtung bei Zug in der Schichtebene. Steht in "
+        "keinem Datenblatt; die Klasse setzt sie an."
+    ): (
+        "Contraction in the print direction under tension in the layer plane. "
+        "Not in any data sheet; the class sets it."
+    ),
+    (
+        "Querkontraktion innerhalb der Schichtebene: Wie stark sich das Material "
+        "quer zusammenzieht, wenn man längs daran zieht. Dimensionslos, bei "
+        "Kunststoffen 0,33 bis 0,40."
+    ): (
+        "Poisson's ratio within the layer plane: how much the material contracts "
+        "crosswise when pulled lengthwise. Dimensionless, 0.33 to 0.40 for plastics."
+    ),
+    (
+        "Scherfestigkeit zwischen zwei Schichten. Häufig die führende "
+        "Versagensart bei gedruckten Teilen."
+    ): ("Shear strength between two layers. Often the leading failure mode of printed parts."),
+    (
+        "Schubmodul zwischen den Schichten -- der Widerstand gegen Abgleiten "
+        "einer Schicht auf der nächsten. Eine **eigene** Konstante: aus E und nu "
+        "nicht zu berechnen."
+    ): (
+        "Shear modulus between the layers -- the resistance against one layer "
+        "sliding on the next. A **separate** constant: it cannot be calculated "
+        "from E and nu."
+    ),
+    (
+        "Wie weit Zt streut. Daraus entstehen der niedrige und der hohe "
+        "Materialwert, und daraus der Auslastungsbereich im Bericht."
+    ): (
+        "How much Zt scatters. The low and high material values come from it, "
+        "and from those the utilisation range in the report."
+    ),
+    (
+        "Zugfestigkeit längs der Bahnen. Im Datenblatt 'Tensile strength X-Y'. "
+        "Der Wert, der dort meist allein steht."
+    ): (
+        "Tensile strength along the paths. In the data sheet 'Tensile strength "
+        "X-Y'. The value that usually stands alone there."
+    ),
+    (
+        "Zugfestigkeit quer zu den Schichten -- meist die schwache Richtung und "
+        "oft die, an der ein Bauteil bricht."
+    ): (
+        "Tensile strength across the layers -- usually the weak direction and "
+        "often the one in which a part breaks."
+    ),
+    (
+        "Zugmodul in der Schichtebene, also längs der gedruckten Bahnen. Es gilt "
+        "E2 = E1. Im Datenblatt heißt er oft 'Young's modulus X-Y'."
+    ): (
+        "Tensile modulus in the layer plane, i.e. along the printed paths. E2 = "
+        "E1 applies. In the data sheet it is often called 'Young's modulus X-Y'."
+    ),
+    (
+        "Zugmodul quer zu den Schichten, also in Druckrichtung. Meist kleiner "
+        "als E1, weil die Schichten aneinander hängen und nicht aus einem Stück sind."
+    ): (
+        "Tensile modulus across the layers, i.e. in the print direction. Usually "
+        "smaller than E1, because the layers are joined to each other and not "
+        "made in one piece."
+    ),
+    " (schneiden sich)": " (intersect)",
+    "1,7 * wirksamer Mindestdurchmesser, damit auch Wände ihn einhalten": (
+        "1.7 * effective minimum diameter, so that walls also meet it"
+    ),
+    "; Wandzahl und Wandbreite oder direkt, genau eine Quelle": (
+        "; wall count and wall width or directly, exactly one source"
+    ),
+    "Brücke aus: Filter ohne Brückenterm": "Bridge off: filter without bridge term",
+    (
+        "Dichteschwelle, über der im erodierten Entwurf jede Last über "
+        "Flächennachbarn an ein Lager anschließen muss; sonst wartet die "
+        "Umschaltung auf b1n"
+    ): (
+        "Density threshold above which, in the eroded design, every load must "
+        "connect to a support through face neighbours; otherwise the switch to b1n waits"
+    ),
+    "Projektionsschwelle des dilatierten Entwurfs (Volumen nach b1n, ohne Überhangfilter)": (
+        "Projection threshold of the dilated design (volume under b1n, without overhang filter)"
+    ),
+    "Projektionsschwelle des erodierten Entwurfs (c und Festigkeit nach b1n)": (
+        "Projection threshold of the eroded design (c and strength under b1n)"
+    ),
+    "Support aus: Der Überhangfilter entfällt, Überhänge sind erlaubt": (
+        "Support off: the overhang filter is dropped, overhangs are allowed"
+    ),
+    "ab diesem beta kann auf b1n umgeschaltet werden": (
+        "from this beta on, the switch to b1n is possible"
+    ),
+    "ab diesem p kann auf die reduziert robuste Formulierung b1n umgeschaltet werden": (
+        "from this p on, the switch to the reduced robust formulation b1n is possible"
+    ),
+    "alle so viele Iterationen wird V*_dil nach Gl. 13 nachgeführt": (
+        "V*_dil is updated every so many iterations according to Eq. 13"
+    ),
+    "der größere von beiden gilt; ": "the larger of the two applies; ",
+    "die Druckbarkeit bindet": "printability governs",
+    "die Rechenuntergrenze bindet": "the computational lower limit governs",
+    (
+        "Das Teil soll die so viel fache Last aushalten: Spannung mal Faktor "
+        "durch Festigkeit darf höchstens 1 sein. Mit 2 bleibt noch Platz für die "
+        "doppelte Last. Nicht unter 1. Der Sicherheitsfaktor des "
+        "Werkstoffprofils kommt nicht noch einmal dazu."
+    ): (
+        "The part should withstand this multiple of the load: stress times "
+        "factor divided by strength must be at most 1. With 2 there is still "
+        "room for twice the load. Not below 1. The safety factor of the material "
+        "profile is not added on top."
+    ),
+    "Die Analyse läuft; sie dauert je nach Bauteil ein bis fünf Minuten.": (
+        "The analysis is running; depending on the part it takes one to five minutes."
+    ),
+    "Für diesen Faktor liegen keine Kurzläufe vor. Bitte Rechnen drücken.": (
+        "There are no short runs for this factor. Please press Calculate."
+    ),
+    (
+        "Kurzläufe auf grobem Gitter schätzen, bis zu welcher Gewichtsreduktion "
+        "das Teil unter der angegebenen Last noch hält. Das ist eine Schätzung "
+        "mit Spanne, keine Prüfung; die Festigkeitskennwerte sind angesetzt."
+    ): (
+        "Short runs on a coarse grid estimate up to which weight reduction the "
+        "part still holds under the given load. This is an estimate with a "
+        "range, not a check; the strength values are assumed."
+    ),
+    "Rechnen": "Calculate",
+    "Schnellanalyse: Wie viel Material kann weg?": "Quick analysis: how much material can go?",
+    "Sicherheitsfaktor:": "Safety factor:",
+    " (nur Auskunft)": " (information only)",
+    "Anteil der nach unten zeigenden Oberfläche, die steiler als der Überhangwinkel ist.": (
+        "Share of the downward-facing surface that is steeper than the overhang angle."
+    ),
+    "Beste Bauteillage berechnen": "Calculate best part orientation",
+    (
+        "Der wichtigste Punkt bei der Ausrichtung ist die "
+        "Zwischenschichthaftung: Zug quer zur Schicht und Schub zwischen den "
+        "Schichten, wenn die Last von der Kraft zum Lager läuft, über das ganze "
+        "Bauteil gemittelt. Je kleiner die Zahl, desto besser halten die "
+        "Schichten. Stützbedarf und Größe der Bettfläche stehen daneben, damit "
+        "du abwägen kannst."
+    ): (
+        "The most important point for the orientation is interlayer adhesion: "
+        "tension across the layer and shear between the layers when the load "
+        "runs from the force to the support, averaged over the whole part. The "
+        "smaller the number, the better the layers hold. Support need and size "
+        "of the bed face are shown next to it so you can weigh them up."
+    ),
+    (
+        "Die Berechnung läuft. Sie dauert je nach Bauteil Sekunden bis Minuten; "
+        "Abbrechen wirkt nach der Lage, die gerade gerechnet wird."
+    ): (
+        "The calculation is running. Depending on the part it takes seconds to "
+        "minutes; Cancel takes effect after the orientation currently being calculated."
+    ),
+    "Die Berechnung wurde abgebrochen. Es hat sich nichts geändert.": (
+        "The calculation was cancelled. Nothing has changed."
+    ),
+    "Diese Lage übernehmen": "Use this orientation",
+    "Größe der Fläche, auf der das Teil steht; je größer, desto sicherer steht es.": (
+        "Size of the face the part stands on; the larger, the more securely it stands."
+    ),
+    "Keine Änderung": "No change",
+    "Wird abgebrochen, sobald die laufende Lage fertig ist ...": (
+        "Cancelling as soon as the current orientation is finished ..."
+    ),
+    (
+        "Zug quer zur Schicht und Zwischenschichtschub im Vergleich zur "
+        "Festigkeit zwischen den Schichten, aus einer Rechnung mit deinen Lagern "
+        "und Kräften am vollen Bauraum (P-Mittel über alle Elemente). Das erste "
+        "Kriterium der Rangfolge."
+    ): (
+        "Tension across the layer and interlayer shear compared with the "
+        "strength between the layers, from a calculation with your supports and "
+        "forces on the full design space (P-mean over all elements). The first "
+        "criterion of the ranking."
+    ),
+    "Zwischenschichthaftung\n(Index, kleiner ist besser)": (
+        "Interlayer adhesion\n(index, smaller is better)"
+    ),
+    "Darstellung in der 3D-Ansicht": "Display in the 3D view",
+    "Intensität der verdeckten Kanten": "Intensity of hidden edges",
+    (
+        "Kanten, die vom Betrachter weg zeigen, also hinten liegen. 100 % sind "
+        "sie so kräftig wie die sichtbaren Kanten, 0 % sind sie nicht mehr zu "
+        "sehen. Welche Kante hinten liegt, ist eine Näherung."
+    ): (
+        "Edges facing away from the viewer, i.e. lying at the back. At 100 % "
+        "they are as strong as the visible edges, at 0 % they can no longer be "
+        "seen. Which edge lies at the back is an approximation."
+    ),
+    "Transparenz des Bauteils": "Transparency of the part",
+    "Verdeckte Kanten gestrichelt": "Hidden edges dashed",
+    (
+        "Wie durchsichtig das Bauteil ist, sobald etwas darin liegt (Lager, "
+        "Kraft, geschützter Bereich). 0 % ist massiv, 100 % ganz durchsichtig; "
+        "je höher, desto besser sieht man hinein."
+    ): (
+        "How transparent the part is as soon as something lies inside it "
+        "(support, force, protected region). 0 % is solid, 100 % fully "
+        "transparent; the higher, the better you can see inside."
+    ),
+    "&Datei": "&File",
+    "&Neu aus 3D-Modell ...": "&New from 3D model ...",
+    "3D-Modell öffnen": "Open 3D model",
+    (
+        "<h2>Voxwerk</h2>\n"
+        "<p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.\n"
+        "Gerechnet wird mit demselben Weg wie bei\n"
+        "<code>voxwerk rechne</code>.</p>\n"
+        "\n<h3>Der Reihe nach</h3>\n<ol>\n<li><b>Datei &rarr; Öffnen</b>: eine Konfig"
+        "urationsdatei. Das Bauteil wird\n"
+        "geladen und voxelisiert; das dauert einen Moment.</li>\n"
+        "<li><b>Schieber stellen.</b> Die Gewichtsreduktion rechnet sofort um --\n"
+        "Ausgangsmasse, Zielmasse und die erwartete Bauteilmasse stehen daneben. "
+        "Wer\n"
+        "die Zielmasse eintippt, stellt damit den Prozentwert um.</li>\n"
+        "<li><b>Markieren</b> (oben rechts): Lager, Kraft oder Bettfläche auf "
+        "eine\n"
+        "Fläche des Bauteils klicken. Voreingestellt ist <i>aus</i>, damit "
+        "Drehen\n"
+        "und Zoomen nichts setzt.</li>\n"
+        "<li><b>Übernehmen</b>, wenn die Voxelgröße oder die Druckerwerte\n"
+        "geändert wurden -- nur dann wird neu voxelisiert.</li>\n"
+        "<li><b>Prüfansicht</b>: alle abgeleiteten Größen, die internen "
+        "Konstanten\n"
+        "und die Warnungen, bevor gerechnet wird.</li>\n"
+        "<li><b>Generieren</b>: der Lauf. Das Fenster bleibt bedienbar; unten "
+        "läuft\n"
+        "das Protokoll mit, und die Restzeit wird ab der vierten Iteration\n"
+        "hochgerechnet.</li>\n"
+        "<li><b>Schnellanalyse</b> (vorher oder statt eines langen Laufs): "
+        "schätzt in ein\n"
+        "bis fünf Minuten, bis zu welcher Gewichtsreduktion das Teil unter der "
+        "angegebenen\n"
+        "Last noch hält. Der Sicherheitsfaktor (Voreinstellung 2, nicht unter 1) "
+        "sagt, die\n"
+        "wievielfache Last das Teil aushalten soll; er ersetzt hier den Faktor "
+        "des Werkstoffs\n"
+        "(der sonst im Lauf gilt) und kommt nicht noch einmal dazu. Das Diagramm "
+        "zeigt zu jedem Faktor die\n"
+        "größte mögliche Reduktion; das Band ist die Spanne der Schätzung. Es "
+        "ist eine\n"
+        "Schätzung mit angesetzten Festigkeitskennwerten, keine Prüfung.</li>\n"
+        "</ol>\n"
+        "\n<h3>Was man wissen sollte</h3>\n<ul>\n<li>Die <b>Gewichtsreduktion</b> bez"
+        "ieht sich auf den Entwurfsraum\n"
+        "<b>ohne</b> die geschützten Bereiche. Gedruckt wird mehr -- die "
+        "erwartete\n"
+        "Bauteilmasse steht deshalb daneben.</li>\n"
+        "<li>Die <b>Voxelgröße</b> sollte höchstens den Wert haben, der unter "
+        "dem\n"
+        "Schieber als Empfehlung steht. Darüber wird gewarnt, nicht "
+        "gesperrt.</li>\n"
+        "<li><b>Speichern</b> schreibt die Konfigurationsdatei neu. Kommentare "
+        "darin\n"
+        "gehen dabei verloren -- YAML verliert sie schon beim Lesen.</li>\n"
+        "<li>Der Nachweis am geglätteten Tetraedernetz läuft <b>nicht</b> aus\n"
+        "diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>\n</ul>\n"
+    ): (
+        "<h2>Voxwerk</h2>\n"
+        "<p>The window writes and reads <b>only the configuration file</b>.\n"
+        "The calculation takes the same path as\n"
+        "<code>voxwerk rechne</code>.</p>\n"
+        "\n<h3>Step by step</h3>\n<ol>\n<li><b>File &rarr; Open</b>: a project or con"
+        "figuration file, or <b>New</b> with a STEP or STL. The part is\n"
+        "loaded and voxelised; this takes a moment.</li>\n"
+        "<li><b>Set the slider.</b> The weight reduction is converted "
+        "immediately --\n"
+        "starting mass, target mass and the expected part mass are shown next to "
+        "it. Typing\n"
+        "the target mass changes the percentage accordingly.</li>\n"
+        "<li><b>Mark</b> (top right): click a support, force or bed face on a\n"
+        "face of the part. The default is <i>off</i>, so that rotating\n"
+        "and zooming do not set anything.</li>\n"
+        "<li><b>Apply</b> when the voxel size or the printer values\n"
+        "have changed -- only then is the part voxelised again.</li>\n"
+        "<li><b>Check view</b>: all derived quantities, the internal constants\n"
+        "and the warnings, before the calculation.</li>\n"
+        "<li><b>Generate</b>: the run. The window stays usable; the log runs\n"
+        "at the bottom, and the remaining time is extrapolated from the fourth\n"
+        "iteration on.</li>\n"
+        "<li><b>Quick analysis</b> (before or instead of a long run): estimates "
+        "in one\n"
+        "to five minutes up to which weight reduction the part still holds under "
+        "the given\n"
+        "load. The safety factor (default 2, not below 1) says how many\n"
+        "times the load the part should withstand; here it replaces the factor "
+        "of the material\n"
+        "(which otherwise applies in the run) and is not added on top. The chart "
+        "shows the\n"
+        "largest possible reduction for each factor; the band is the range of "
+        "the estimate. It is an\n"
+        "estimate with assumed strength values, not a check.</li>\n"
+        "</ol>\n"
+        "\n<h3>Good to know</h3>\n<ul>\n<li>The <b>weight reduction</b> refers to the"
+        " design space\n"
+        "<b>without</b> the protected regions. More is printed -- the expected\n"
+        "part mass is therefore shown next to it.</li>\n"
+        "<li>The <b>voxel size</b> should be at most the value recommended below "
+        "the\n"
+        "slider. Above it you are warned, not blocked.</li>\n"
+        "<li><b>Save</b> rewrites the configuration file. Comments in it\n"
+        "are lost -- YAML already loses them when reading.</li>\n"
+        "<li>The verification on the smoothed tetrahedral mesh does <b>not</b> "
+        "run from\nthis window; the report says so again at the end.</li>\n</ul>\n"
+    ),
+    "Aus: Brücken zählen nicht als gestützt (Länge 0).": (
+        "Off: bridges do not count as supported (length 0)."
+    ),
+    (
+        "Aus: keine Forderung. Messung und Hinweise zur Mindestdicke entfallen; "
+        "der Filter rechnet mit der kleinsten Größe, die das Gitter trägt (3 Voxel)."
+    ): (
+        "Off: no requirement. Measurement and notes on minimum thickness are "
+        "dropped; the filter uses the smallest size the grid supports (3 voxels)."
+    ),
+    "Bauteil": "Part",
+    "Bauteil wird geladen ...": "Loading part ...",
+    "Beschriftung": "Labels",
+    "Brücken berücksichtigen": "Consider bridges",
+    "Daneben: das Bauteil wurde nicht getroffen.": "Missed: the part was not hit.",
+    "Das Bauteil ließ sich nicht laden.": "The part could not be loaded.",
+    "Die Aufgabe ist noch nicht vollständig und wäre nicht lesbar:": (
+        "The task is not complete yet and could not be read:"
+    ),
+    "Die Aufgabe ist noch nicht vollständig:": "The task is not complete yet:",
+    (
+        "Die Materialwerte weichen vom Profil ab. Sie gehören **ins Profil** -- "
+        "'Profil speichern' schreibt sie dorthin; sonst wird weiter mit den "
+        "Werten aus der Datei gerechnet."
+    ): (
+        "The material values differ from the profile. They belong **in the "
+        "profile** -- 'Save profile' writes them there; otherwise the values "
+        "from the file continue to be used."
+    ),
+    "Die Namen der Lager, Kräfte und Bereiche am Körper.": (
+        "The names of the supports, forces and regions on the part."
+    ),
+    "Ein geschützter Bereich braucht einen Offset größer als null.": (
+        "A protected region needs an offset greater than zero."
+    ),
+    (
+        "Es fehlt die Bauteillage. Wähle im Reiter VORBEREITEN 'Bettfläche' und "
+        "klicke die Fläche an, auf der das Bauteil gedruckt wird."
+    ): (
+        "The part orientation is missing. In the PREPARE tab choose 'Bed face' "
+        "and click the face the part is printed on."
+    ),
+    "Es ist kein Bauteil geladen.": "No part is loaded.",
+    (
+        "Es ist keine Bauteillage gewählt. Lege eine fest: Reiter VORBEREITEN, "
+        "'Bettfläche', dann die Fläche anklicken, auf der das Bauteil gedruckt "
+        "wird, und im Feld 'Bauteillage' wählen. Welche Lage die günstigste ist, "
+        "rechnet 'Beste Lage' aus -- das ist ein Vorschlag, entschieden wird hier."
+    ): (
+        "No part orientation is selected. Set one: PREPARE tab, 'Bed face', then "
+        "click the face the part is printed on, and select it in the 'Part "
+        "orientation' field. 'Best orientation' calculates which orientation is "
+        "most favourable -- that is a suggestion, the decision is made here."
+    ),
+    "Fertig -- das Bauteil ist beanstandet.": "Done -- the part has findings.",
+    "Fertig -- eine verlangte Prüfung fehlt, siehe Bericht.": (
+        "Done -- a required check is missing, see report."
+    ),
+    "Fertig, alle Prüfungen bestanden.": "Done, all checks passed.",
+    "Fertig.": "Done.",
+    "Gemessen wird am Bauteil (Entwurfsraum oder Original), nicht am Ergebnis.": (
+        "Measurement is taken on the part (design space or original), not on the result."
+    ),
+    "Im Ordner 'ergebnis' liegt schon ein Lauf. Soll er überschrieben werden?": (
+        "There is already a run in the folder 'ergebnis'. Overwrite it?"
+    ),
+    "Lage": "Orientation",
+    "Längeneinheit": "Length unit",
+    "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand.": (
+        "Measure: click a face, edge or hole, a second feature for the distance."
+    ),
+    "Mindestdicke berücksichtigen": "Consider minimum thickness",
+    "Neu aus 3D-Modell": "New from 3D model",
+    "Neustart trotz zu wenig Speicher (Windows lagert auf die Festplatte aus).": (
+        "Restart despite too little memory (Windows swaps to disk)."
+    ),
+    (
+        "Rechnet das voll gefüllte Teil am Netz, für die Ansicht „Spannung "
+        "Original“. Kostet mehr Zeit als der Nachweis selbst (am Wandwinkel 13 "
+        "Minuten, der Nachweis 5) und ändert keine Zahl des Nachweises. "
+        "Abgewählt (Voreinstellung) fehlt die Ansicht „Spannung Original“, bis "
+        "man sie mit dem Knopf darunter rechnen lässt."
+    ): (
+        "Calculates the completely filled part on the mesh for the view “Stress "
+        "original”. Takes more time than the verification itself (13 minutes on "
+        "the wall bracket, the verification 5) and changes no number of the "
+        "verification. Unchecked (default), the view “Stress original” is "
+        "missing until you calculate it with the button below."
+    ),
+    (
+        "STL enthält keine Einheit -- die Datei besteht nur aus Zahlen.\n"
+        "In welcher Einheit ist das Modell gezeichnet?"
+    ): (
+        "STL carries no unit -- the file consists only of numbers.\n"
+        "In which unit is the model drawn?"
+    ),
+    "Schnellanalyse": "Quick analysis",
+    (
+        "Schätzt in Minuten, bis zu welcher Gewichtsreduktion das Teil unter der "
+        "angegebenen Last noch hält (Diagramm: größte Reduktion je Sicherheitsfaktor)."
+    ): (
+        "Estimates in minutes up to which weight reduction the part still holds "
+        "under the given load (chart: largest reduction per safety factor)."
+    ),
+    "Taubin-Schritte, die das Netz am Ende glätten (0 = keine). Voreinstellung 10.": (
+        "Taubin steps that smooth the mesh at the end (0 = none). Default 10."
+    ),
+    "Unerwarteter Fehler": "Unexpected error",
+    (
+        "Unter dem Klick liegt weder eine Bohrung, eine Senkung noch eine ebene "
+        "Fläche, aus der sich ein Bereich ableiten ließe. Gewölbte Flächen "
+        "lassen sich nur bei einem STEP-Bauteil wählen."
+    ): (
+        "Under the click is neither a hole, a countersink nor a flat face from "
+        "which a region could be derived. Curved faces can only be selected on a STEP part."
+    ),
+    (
+        "Unter dem Klick liegt weder eine Zylinder- oder Kegelfläche noch eine "
+        "ebene Fläche, aus der sich ein Bereich ableiten ließe. Klicke auf die "
+        "Wandung einer Bohrung, auf eine Senkung oder auf eine ebene Fläche."
+    ): (
+        "Under the click is neither a cylindrical or conical face nor a flat "
+        "face from which a region could be derived. Click the wall of a hole, a "
+        "countersink or a flat face."
+    ),
+    "Wände je Seite": "Walls per side",
+    "Wände je Seite; eine einzelne Wand trägt kaum (mindestens 2).": (
+        "Walls per side; a single wall hardly carries (at least 2)."
+    ),
+    "l1: Abstand der Mitten, l2: kleinster Abstand von Kante zu Kante.": (
+        "l1: distance between centres, l2: smallest distance edge to edge."
+    ),
+    "Rechenzeit: noch nicht gemessen -- 'Kalibrieren' misst sie.": (
+        "Computing time: not measured yet -- 'Calibrate' measures it."
+    ),
+    "BAUTEILLAGE": "ORIENTATION",
+    (
+        "Baut die Aufgabe aus den Einstellungen neu auf und voxelisiert das "
+        "Bauteil. Das ist der teure Schritt vor dem Lauf."
+    ): (
+        "Rebuilds the task from the settings and voxelises the part. This is the "
+        "expensive step before the run."
+    ),
+    "Beste Lage": "Best orientation",
+    "DATEI": "FILE",
+    (
+        "Die Fläche, auf der das Bauteil gedruckt wird. Sie legt die "
+        "Druckrichtung fest und damit die Richtung der Anisotropie."
+    ): (
+        "The face the part is printed on. It sets the print direction and thus "
+        "the direction of the anisotropy."
+    ),
+    "ERGEBNIS": "RESULT",
+    "VORBEREITEN": "PREPARE",
+    "Erklärt die Felder und sagt, in welcher Reihenfolge man vorgeht.": (
+        "Explains the fields and says in which order to proceed."
+    ),
+    "Export": "Export",
+    "Geschützt": "Protected",
+    (
+        "Hält das Bauteil fest. Nach dem Drücken die Fläche oder Bohrung "
+        "anklicken (mit Strg mehrere zugleich); ohne Lager ist das "
+        "Gleichungssystem nicht lösbar."
+    ): (
+        "Holds the part. After pressing, click the face or hole (with Ctrl "
+        "several at once); without a support the system of equations cannot be solved."
+    ),
+    (
+        "Legt aus einem STEP oder STL eine neue Aufgabe an. Das Bauteil "
+        "erscheint sofort; Lager und Kräfte werden danach angeklickt."
+    ): (
+        "Creates a new task from a STEP or STL. The part appears immediately; "
+        "supports and forces are clicked afterwards."
+    ),
+    (
+        "Legt das fertige STL dorthin, wo du es brauchst. Es liegt im "
+        "Druckkoordinatensystem, also druckfertig für den Slicer."
+    ): (
+        "Puts the finished STL where you need it. It lies in the print "
+        "coordinate system, i.e. ready for the slicer."
+    ),
+    (
+        "Legt eine Last auf eine Fläche oder in eine Bohrung, mit Strg auf "
+        "mehrere zugleich (die Gesamtkraft verteilt sich). Betrag und Richtung "
+        "fragt der Dialog nach dem Klick."
+    ): (
+        "Puts a load on a face or into a hole, with Ctrl on several at once (the "
+        "total force is distributed). Magnitude and direction are asked by the "
+        "dialog after the click."
+    ),
+    "Liste": "List",
+    "MARKIEREN": "MARK",
+    "MESSEN": "MEASURE",
+    (
+        "Material, das die Optimierung nicht anfassen darf -- etwa eine "
+        "Schraubenauflage, mit Strg auf mehreren Flächen zugleich. Braucht einen "
+        "Offset größer als null."
+    ): (
+        "Material the optimisation must not touch -- for example a screw seat, "
+        "with Ctrl on several faces at once. Needs an offset greater than zero."
+    ),
+    "Messen": "Measure",
+    (
+        "Misst, was du anklickst: Fläche (A), Kante (l), Bohrung oder Zapfen (d, "
+        "l). Ein zweites Merkmal ergibt den Abstand, bei zwei Bohrungen l1 "
+        "(Mitten) und l2 (Kante zu Kante)."
+    ): (
+        "Measures what you click: face (A), edge (l), hole or pin (d, l). A "
+        "second feature gives the distance, for two holes l1 (centres) and l2 "
+        "(edge to edge)."
+    ),
+    "Neu": "New",
+    "PROGRAMM": "PROGRAM",
+    "RECHNEN": "CALCULATE",
+    (
+        "Rechnet ab zwei markierten Bauteillagen, in welcher die Schichten unter "
+        "deiner Last am besten halten (Zwischenschichthaftung), und fragt "
+        "danach, welche gelten soll. Bei nur einer Lage gibt es nichts zu vergleichen."
+    ): (
+        "From two marked part orientations on, calculates in which one the "
+        "layers hold best under your load (interlayer adhesion), and then asks "
+        "which one should apply. With only one orientation there is nothing to compare."
+    ),
+    (
+        "Rechnet die Optimierung und schreibt das Netz, lässt aber den "
+        "unabhängigen Nachweis am Tetraedernetz weg. Der kostet mehr als die "
+        "Hälfte der Zeit; zum Ansehen einer Topologie braucht man ihn nicht. Das "
+        "Ergebnis gilt dann als nicht nachgewiesen."
+    ): (
+        "Calculates the optimisation and writes the mesh, but leaves out the "
+        "independent verification on the tetrahedral mesh. It costs more than "
+        "half of the time; you do not need it to look at a topology. The result "
+        "then counts as not verified."
+    ),
+    (
+        "Schreibt die Aufgabe als YAML. Geht erst, wenn Lager und Kraft stehen "
+        "-- eine unvollständige Datei ließe sich nicht wieder öffnen."
+    ): (
+        "Writes the task as YAML. Only possible once support and force are set "
+        "-- an incomplete file could not be opened again."
+    ),
+    "Spenden": "Donate",
+    (
+        "Sprache und Dezimalzeichen -- sie gelten für jedes Projekt und stehen "
+        "deshalb nicht in der Konfigurationsdatei."
+    ): (
+        "Language and decimal separator -- they apply to every project and are "
+        "therefore not in the configuration file."
+    ),
+    "Startet die Optimierung und schreibt Netz, Bericht und Status in den Ergebnisordner.": (
+        "Starts the optimisation and writes mesh, report and status to the result folder."
+    ),
+    "Vorschau": "Preview",
+    (
+        "Zeigt alle Lager und Kräfte zum Ändern und Löschen -- Richtung, Betrag "
+        "und Offset lassen sich dort nachträglich verstellen."
+    ): (
+        "Shows all supports and forces for editing and deleting -- direction, "
+        "magnitude and offset can be adjusted there afterwards."
+    ),
+    (
+        "Zeigt, womit gerechnet wird: Gitter, Zonen, Lager, Lasten und die "
+        "Annahmen des Modells -- vor dem Lauf, nicht danach."
+    ): (
+        "Shows what the calculation uses: grid, zones, supports, loads and the "
+        "assumptions of the model -- before the run, not after."
+    ),
+    (
+        "Öffnet den Discord-Server von Voxwerk im Browser: Fragen stellen, "
+        "Ergebnisse zeigen, Fehler melden."
+    ): (
+        "Opens the Voxwerk Discord server in the browser: ask questions, show results, report bugs."
+    ),
+    (
+        "Öffnet die Spendenseite im Browser. Voxwerk ist kostenlos und Open "
+        "Source; eine Spende hilft der Weiterentwicklung."
+    ): (
+        "Opens the donation page in the browser. Voxwerk is free and open "
+        "source; a donation helps further development."
+    ),
+    (
+        "Öffnet ein Projekt mit seinen Werten. Ein STEP oder STL wird ein neuer, "
+        "leerer Entwurf wie bei „Neu“."
+    ): ("Opens a project with its values. A STEP or STL becomes a new, empty draft as with “New”."),
+    "Die Kraftrichtung ist der Nullvektor. Gib an, wohin die Last wirken soll.": (
+        "The force direction is the zero vector. Enter where the load should act."
+    ),
+    "Im CAD-Koordinatensystem. Der Betrag oben sagt, wie stark; diese drei sagen, wohin.": (
+        "In the CAD coordinate system. The magnitude above says how strong; "
+        "these three say where to."
+    ),
+    "Senkung": "Countersink",
+    "Stich": "Sag",
+    "Wand senkrecht zur Senkung": "Wall perpendicular to the countersink",
+    "gewölbte Fläche": "curved face",
+    "Der Dialog gilt nur für isotrope Profile.": "The dialog applies only to isotropic profiles.",
+    "Elastizitätsmodul E": "Young's modulus E",
+    "dem Datenblatt": "the data sheet",
+    "dem Material im Dialog": "the material in the dialog",
+    "Für die optimierte Spannung fehlt das Netz des Ergebnisses.": (
+        "The mesh of the result is missing for the optimised stress."
+    ),
+    "wie die Sprache": "as the language",
 }
 
 
@@ -1114,3 +1906,18 @@ def uebersetze(text: str) -> str:
     if _aktuell == "de":
         return text
     return KATALOG.get(text, text)
+
+
+def vorlage(text: str, **werte: object) -> str:
+    """Ein Satz mit eingesetzten Werten, in der eingestellten Sprache.
+
+    Sätze mit Zahlen oder Namen haben keinen festen Text und standen deshalb nie im Katalog (siehe
+    oben, „Was hier nicht übersetzt wird“). Mit einer Vorlage schon: Im Katalog steht der Satz mit
+    benannten Lücken (`"{n} Elemente"` → `"{n} elements"`), eingesetzt wird erst danach. Die Werte
+    kommen fertig formatiert (Dezimalzeichen, Einheit); die Vorlage ordnet nur.
+
+    Raises:
+        KeyError: wenn die Vorlage eine Lücke nennt, die nicht übergeben wird -- ein Tippfehler in
+            der Übersetzung soll auffallen und nicht still einen halben Satz zeigen.
+    """
+    return uebersetze(text).format(**werte)

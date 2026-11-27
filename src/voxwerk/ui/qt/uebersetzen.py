@@ -22,19 +22,23 @@ zwei Knöpfe dürfen dieselbe Aufschrift tragen.
 
 from __future__ import annotations
 
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui.qt.bausteine import URTEXT
-from voxwerk.ui.sprache import uebersetze
+from voxwerk.ui.sprache import sprache, uebersetze
 
-# Welche Eigenschaft bei welcher Art von Bedienteil den sichtbaren Text
-# trägt. Mehr braucht dieses Fenster nicht; was fehlt, bleibt deutsch und
-# faellt beim Ansehen auf.
+# Welche Eigenschaft bei welcher Art von Bedienteil einen sichtbaren Text
+# trägt. Seit 27.11.2026 auch Tooltips und Platzhalter (vorher blieben sie in
+# jeder Sprache deutsch: 23 Tooltips allein im Hauptfenster).
 _TEXTE = (
     (QtWidgets.QAbstractButton, "text", "setText"),
     (QtWidgets.QLabel, "text", "setText"),
     (QtWidgets.QGroupBox, "title", "setTitle"),
     (QtGui.QAction, "text", "setText"),
+    (QtWidgets.QWidget, "toolTip", "setToolTip"),
+    (QtWidgets.QLineEdit, "placeholderText", "setPlaceholderText"),
+    (QtWidgets.QPlainTextEdit, "placeholderText", "setPlaceholderText"),
+    (QtWidgets.QTextEdit, "placeholderText", "setPlaceholderText"),
 )
 
 
@@ -43,8 +47,11 @@ class Uebersetzer:
 
     def __init__(self, fenster: QtWidgets.QWidget) -> None:
         self._fenster = fenster
-        self._urtexte: dict[int, tuple[object, str, str]] = {}
+        # Je Bedienteil **und** Eigenschaft: Ein Knopf hat Text und Tooltip.
+        self._urtexte: dict[tuple[int, str], tuple[object, str, str]] = {}
         self._menues: dict[int, tuple[QtWidgets.QMenu, str]] = {}
+        self._reiter: dict[tuple[int, int], tuple[QtWidgets.QTabBar, int, str]] = {}
+        self._titel: str | None = None
         self._sammle()
 
     def _sammle(self) -> None:
@@ -56,14 +63,20 @@ class Uebersetzer:
         # englisch.
         for art, lesen, schreiben in _TEXTE:
             for teil in self._fenster.findChildren(art):
-                if id(teil) in self._urtexte:
+                if (id(teil), schreiben) in self._urtexte:
                     continue
                 text = getattr(teil, lesen)()
                 if text and text.strip():
-                    self._urtexte[id(teil)] = (teil, text, schreiben)
+                    self._urtexte[(id(teil), schreiben)] = (teil, text, schreiben)
         for menue in self._fenster.findChildren(QtWidgets.QMenu):
             if id(menue) not in self._menues and menue.title().strip():
                 self._menues[id(menue)] = (menue, menue.title())
+        for leiste in self._fenster.findChildren(QtWidgets.QTabBar):
+            for nummer in range(leiste.count()):
+                if (id(leiste), nummer) not in self._reiter and leiste.tabText(nummer).strip():
+                    self._reiter[(id(leiste), nummer)] = (leiste, nummer, leiste.tabText(nummer))
+        if self._titel is None and self._fenster.isWindow():
+            self._titel = self._fenster.windowTitle()
 
     def anwenden(self) -> int:
         """Setzt alle gemerkten Texte in der eingestellten Sprache.
@@ -86,6 +99,15 @@ class Uebersetzer:
                 gesetzt += 1
             except RuntimeError:
                 continue
+        for leiste, nummer, urtext in self._reiter.values():
+            try:
+                leiste.setTabText(nummer, uebersetze(urtext))
+                gesetzt += 1
+            except RuntimeError:
+                continue
+        if self._titel:
+            # Ein Titel mit Dateiname (Hauptfenster) steht nicht im Katalog und bleibt.
+            self._fenster.setWindowTitle(uebersetze(self._titel))
         gesetzt += self._auswahllisten()
         return gesetzt
 
@@ -111,3 +133,38 @@ class Uebersetzer:
         for kennung in set(self._urtexte) - vorher:
             teil, urtext, schreiben = self._urtexte[kennung]
             getattr(teil, schreiben)(uebersetze(urtext))
+
+
+class DialogUebersetzer(QtCore.QObject):
+    """Übersetzt jedes neue Fenster (Dialog, Meldung) beim ersten Zeigen.
+
+    Dialoge entstehen erst, wenn man sie braucht -- nach dem Umschalten der Sprache. Vorher war
+    jeder Dialog nur so weit englisch, wie sein Code `uebersetze` aufrief (Nutzer, 27.11.2026: die
+    meisten Dialoge deutsch). Hier hört die Anwendung auf das erste Zeigen jedes Fensters und
+    setzt seine Texte einmal um. Texte, die ein Dialog später selbst setzt (Zwischenstände,
+    Ergebnisse), übersetzt er weiter selbst.
+
+    Auf Deutsch geschieht nichts. Das Hauptfenster hat seinen eigenen `Uebersetzer` und ist
+    ausgenommen.
+    """
+
+    def __init__(self, hauptfenster: QtWidgets.QWidget) -> None:
+        super().__init__(hauptfenster)
+        self._hauptfenster = hauptfenster
+
+    def eventFilter(self, ziel: QtCore.QObject, ereignis: QtCore.QEvent) -> bool:  # noqa: N802
+        if (
+            ereignis.type() == QtCore.QEvent.Type.Show
+            and isinstance(ziel, QtWidgets.QWidget)
+            and ziel.isWindow()
+            and ziel is not self._hauptfenster
+            and sprache() != "de"
+            and not ziel.property(_UEBERSETZT)
+        ):
+            ziel.setProperty(_UEBERSETZT, True)
+            Uebersetzer(ziel).anwenden()
+        return False
+
+
+_UEBERSETZT = "voxwerk_uebersetzt"
+"""Merkzeichen an einem Fenster, das schon übersetzt ist (das Zeigen kommt öfter)."""

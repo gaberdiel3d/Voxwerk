@@ -43,6 +43,8 @@ from dataclasses import replace
 
 from PySide6 import QtCore
 
+from voxwerk.ui.sprache import uebersetze
+
 # Die zweite Messung liegt um diesen Faktor groeber. Groeber heisst
 # billiger; 1,5 ist gross genug, dass sich die Elementzahl deutlich
 # unterscheidet (Faktor rund 3,4 in drei Dimensionen), und klein genug,
@@ -133,7 +135,7 @@ def zeitzeile(punkte, aufgabe, iterationen: int, h_mm: float | None = None) -> s
     )
 
     if not punkte:
-        return "Rechenzeit: noch nicht gemessen -- 'Kalibrieren' misst sie."
+        return uebersetze("Rechenzeit: noch nicht gemessen -- 'Kalibrieren' misst sie.")
     # **Die Groessen der eingestellten Kante, nicht der gebauten.** Sonst
     # zeigt der Schieber immer dieselbe Zeit, gleich wohin man ihn zieht.
     ziel = groessen(aufgabe) if h_mm is None else groessen_bei(aufgabe, h_mm)
