@@ -43,6 +43,7 @@ from voxwerk.core import (  # noqa: E402
 )
 from voxwerk.material import OrthotropeKennwerte, Werkstoffprofil  # noqa: E402
 from voxwerk.postprocess.fertigstellen import (  # noqa: E402
+    VOLUMEN_TOLERANZ,
     fertiges_netz,
     zielvolumen_mm3,
     zonennetz,
@@ -359,3 +360,56 @@ class TestLoseSplitter:
         f = fertiges_netz(dichte, a, None)
         assert f.netz.body_count == 1
         assert [w for w in f.warnungen if "Splitter" in w]
+
+
+class TestNachstellenNachDemCad:
+    """Das **fertige** Netz trifft das Zielvolumen, nicht nur das Netz vor dem CAD (27.11.2026).
+
+    Gemessen an Test 1 V1: Das geglättete Netz traf das Ziel (+0,000 %), das Abschneiden an der
+    CAD-Hülle nahm den Überstand weg (−1.153 mm³), das fertige Netz lag −0,72 % daneben; beim
+    Wandwinkel2 +0,34 % (die exakten Zonen gaben mehr dazu). Das Konzept verlangt 0,3 %.
+    """
+
+    @staticmethod
+    def _cad(rand: float):
+        """Der Bauraum, oben und unten um `rand` mm kleiner als das Voxelgitter."""
+        kasten = trimesh.creation.box(extents=(16.0, 8.0, 8.0 - 2.0 * rand))
+        kasten.apply_translation([8.0, 4.0, 4.0])
+        return kasten
+
+    @pytest.mark.parametrize("rand", [0.5, 1.0])
+    def test_das_fertige_netz_trifft_das_ziel(self, rand):
+        a = aufgabe()
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, self._cad(rand))
+        assert ergebnis.boolean
+        assert ergebnis.netzvolumen_mm3 == pytest.approx(zielvolumen_mm3(a), rel=VOLUMEN_TOLERANZ)
+
+    def test_die_schwelle_ist_die_des_fertigen_netzes(self):
+        """Spannungsbild, Abdeckung und Festigkeitsprüfung nehmen sie; sie muss zum Netz passen."""
+        a = aufgabe()
+        cad = self._cad(0.5)
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, cad)
+        nochmal = fertiges_netz(verlaufendes_feld(a), a, cad)
+        assert ergebnis.schwelle == nochmal.schwelle
+        vorher = fertiges_netz(verlaufendes_feld(a), a)  # ohne CAD: die alte Schwelle
+        assert ergebnis.schwelle < vorher.schwelle  # mehr Material, weil das CAD etwas wegnimmt
+
+    def test_das_netz_vor_dem_cad_gehoert_zur_neuen_schwelle(self):
+        a = aufgabe()
+        ergebnis = fertiges_netz(verlaufendes_feld(a), a, self._cad(0.5))
+        assert ergebnis.netz_optimiert.volume > zielvolumen_mm3(a)
+
+    def test_ohne_cad_wird_nicht_nachgestellt(self, monkeypatch):
+        import voxwerk.postprocess.fertigstellen as fs
+
+        gezaehlt = []
+        echt = fs.schwelle_fuer_volumen
+        monkeypatch.setattr(
+            fs, "schwelle_fuer_volumen", lambda *x, **y: gezaehlt.append(1) or echt(*x, **y)
+        )
+        a = aufgabe()
+        fertiges_netz(verlaufendes_feld(a), a)
+        assert len(gezaehlt) == 1
+
+    def test_die_grenze_ist_ein_promille(self):
+        assert VOLUMEN_TOLERANZ == 1e-3

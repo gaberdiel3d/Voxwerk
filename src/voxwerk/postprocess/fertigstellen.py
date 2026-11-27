@@ -127,6 +127,72 @@ def _splittersatz(anzahl: int, volumen_mm3: float, rest_mm3: float, grenze_mm3: 
     )
 
 
+def _netz_bei(dichte, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschritte, sag):
+    """Netz, Splitter, CAD-Einsetzen und Nahtreste bei einer Schwelle.
+
+    Returns:
+        ``(netz_optimiert, netz, boolean, warnungen)``: das Netz vor und nach dem Einsetzen der
+        CAD-Geometrie, ob sie eingesetzt wurde, und die Warnungen dieser Schritte.
+    """
+    warnungen: list[str] = []
+    netz = zu_netz(dichte, aufgabe.gitter, schwelle, glaettungsschritte)
+    grenze = KRUEMEL_VOXEL * aufgabe.gitter.elementvolumen_mm3
+    netz, weg, weg_mm3 = entferne_splitter(netz, grenze)
+    if weg:
+        warnungen.append(_splittersatz(weg, weg_mm3, netz.volume, grenze))
+        sag(f"  {warnungen[-1]}")
+    netz_optimiert = netz
+
+    boolean = False
+    if cad_netz is None:
+        warnungen.append(
+            "Die CAD-Geometrie wurde nicht wieder eingesetzt; Bohrungen und Außenkanten "
+            "stammen aus dem geglätteten Voxelmodell und können von den CAD-Maßen "
+            "abweichen."
+        )
+    else:
+        try:
+            if zonen_exakt is not None:
+                netz = setze_cad_wieder_ein(
+                    netz,
+                    cad_netz,
+                    zonen_exakt[0],
+                    ausgespart=zonen_exakt[1],
+                    geschuetzt_zugeschnitten=True,
+                )
+            else:
+                netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
+            boolean = True
+            netz, weg2, weg2_mm3 = entferne_splitter(netz, grenze)
+            if weg2:
+                warnungen.append(_splittersatz(weg2, weg2_mm3, netz.volume, grenze))
+            # Flache Hohlräume ohne Dicke, wo zwei exakte Zonen aneinanderstoßen (Bohrung und
+            # Senkung): ein Rest des Booleans, kein Hohlraum (`entferne_nahtreste`).
+            netz, naehte = entferne_nahtreste(netz)
+            if naehte:
+                sag(f"  {naehte} Nahtrest(e) ohne Dicke aus dem Wiedereinsetzen entfernt")
+            sag(f"  CAD-Geometrie eingesetzt, Netzvolumen {netz.volume:.1f} mm^3")
+            if not ist_dicht_nach_stl(netz):
+                warnungen.append(warnung_undicht())
+                sag(f"  ACHTUNG: {warnung_undicht()}")
+        except (BooleanFehlt, ValueError) as fehler:
+            warnungen.append(
+                f"Die CAD-Geometrie ließ sich nicht wieder einsetzen; das STL stammt aus "
+                f"dem geglätteten Voxelmodell, Bohrungen und Außenkanten können "
+                f"abweichen. Grund: {fehler}"
+            )
+            sag(f"  CAD-Boolean gescheitert: {fehler}")
+    return netz_optimiert, netz, boolean, warnungen
+
+
+VOLUMEN_TOLERANZ = 1e-3
+"""So genau soll das **fertige** Netz das Zielvolumen treffen (0,1 %); das Konzept verlangt 0,3 %
+(Tests, M3). Darüber wird die Schwelle nachgestellt (`fertiges_netz`)."""
+
+NACHSTELLRUNDEN = 3
+"""Höchstzahl der Nachstellrunden nach dem Einsetzen der CAD-Geometrie."""
+
+
 def fertiges_netz(
     dichte: np.ndarray,
     aufgabe: Aufgabe,
@@ -187,6 +253,59 @@ def fertiges_netz(
             f"Zielmasse ab. Grund: {grund}"
         )
         sag(f"  Schwellenkorrektur gescheitert, weiter mit {SCHWELLE:g}: {grund}")
+    netz_optimiert, netz, boolean, netzwarnungen = _netz_bei(
+        dichte, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschritte, sag
+    )
+
+    # **Nachstellen auf das fertige Netz** (27.11.2026). Die Schwelle trifft das Ziel mit dem
+    # geglätteten Netz; das Einsetzen der CAD-Geometrie schneidet danach den Überstand über die
+    # CAD-Hülle ab und setzt die exakten Zonen ein. Gemessen an Test 1 V1: −1.153 mm³ Überstand,
+    # das fertige Netz −0,72 % gegen das Ziel; beim Wandwinkel2 +0,34 %. Die Schwelle wird deshalb
+    # mit dem um diese Abweichung verschobenen Ziel noch einmal gesucht, höchstens
+    # `NACHSTELLRUNDEN`-mal, bis das fertige Netz auf `VOLUMEN_TOLERANZ` trifft. Ein Versuch, der
+    # nicht näher kommt, wird verworfen.
+    if boolean and bisektion:
+        # Sekante über (Ziel des geglätteten Netzes, Volumen des fertigen): Mit kleinerer Schwelle
+        # wächst auch der Überstand, ein bloßes Verschieben um die Abweichung holt je Runde nur
+        # einen Teil auf (gemessen am Prüfquader mit 1 mm Schnitt: noch −1,7 % nach drei Runden).
+        punkte = [(ziel, float(netz.volume))]
+        for _ in range(NACHSTELLRUNDEN):
+            abweichung = float(netz.volume) - ziel
+            if abs(abweichung) <= VOLUMEN_TOLERANZ * ziel:
+                break
+            if len(punkte) < 2 or punkte[-1][1] == punkte[-2][1]:
+                vor_ziel = punkte[-1][0] - abweichung
+            else:
+                (z0, v0), (z1, v1) = punkte[-2], punkte[-1]
+                vor_ziel = z1 + (ziel - v1) * (z1 - z0) / (v1 - v0)
+            try:
+                neue_schwelle = schwelle_fuer_volumen(
+                    dichte, aufgabe.gitter, vor_ziel, glaettungsschritte=glaettungsschritte
+                )
+            except ValueError as fehler:
+                sag(f"  Nachstellen auf das fertige Netz nicht möglich: {fehler}")
+                break
+            neue_dichte, neu_gefuellt = fuelle_geschlossene_hohlraeume(
+                dichte, aufgabe.gitter, aufgabe.zonen.leer, neue_schwelle
+            )
+            versuch = _netz_bei(
+                neue_dichte, aufgabe, neue_schwelle, cad_netz, zonen_exakt, glaettungsschritte, sag
+            )
+            if not versuch[2]:
+                sag("  Nachstellen: das Einsetzen der CAD-Geometrie scheiterte; es bleibt dabei.")
+                break
+            punkte.append((vor_ziel, float(versuch[1].volume)))
+            if abs(float(versuch[1].volume) - ziel) >= abs(abweichung):
+                continue  # nicht näher dran: dieses Netz nicht nehmen, die Sekante lernt daraus
+            netz_optimiert, netz, boolean, netzwarnungen = versuch
+            schwelle, dichte = neue_schwelle, neue_dichte
+            gefuellt_gesamt += neu_gefuellt
+            prozent = 100.0 * (float(netz.volume) / ziel - 1.0)
+            sag(
+                f"  Nachgestellt auf das fertige Netz: Schwelle {schwelle:.4f}, Netzvolumen "
+                f"{float(netz.volume):.1f} mm^3 ({prozent:+.3f} %)"
+            )
+
     if gefuellt_gesamt:
         text = (
             f"{gefuellt_gesamt} Elemente eines geschlossenen Hohlraums wurden aufgefüllt: Ein "
@@ -194,54 +313,7 @@ def fertiges_netz(
         )
         warnungen.append(text)
         sag(f"  {text}")
-
-    netz = zu_netz(dichte, aufgabe.gitter, schwelle, glaettungsschritte)
-    grenze = KRUEMEL_VOXEL * aufgabe.gitter.elementvolumen_mm3
-    netz, weg, weg_mm3 = entferne_splitter(netz, grenze)
-    if weg:
-        warnungen.append(_splittersatz(weg, weg_mm3, netz.volume, grenze))
-        sag(f"  {warnungen[-1]}")
-    netz_optimiert = netz
-
-    boolean = False
-    if cad_netz is None:
-        warnungen.append(
-            "Die CAD-Geometrie wurde nicht wieder eingesetzt; Bohrungen und Außenkanten "
-            "stammen aus dem geglätteten Voxelmodell und können von den CAD-Maßen "
-            "abweichen."
-        )
-    else:
-        try:
-            if zonen_exakt is not None:
-                netz = setze_cad_wieder_ein(
-                    netz,
-                    cad_netz,
-                    zonen_exakt[0],
-                    ausgespart=zonen_exakt[1],
-                    geschuetzt_zugeschnitten=True,
-                )
-            else:
-                netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
-            boolean = True
-            netz, weg2, weg2_mm3 = entferne_splitter(netz, grenze)
-            if weg2:
-                warnungen.append(_splittersatz(weg2, weg2_mm3, netz.volume, grenze))
-            # Flache Hohlräume ohne Dicke, wo zwei exakte Zonen aneinanderstoßen (Bohrung und
-            # Senkung): ein Rest des Booleans, kein Hohlraum (`entferne_nahtreste`).
-            netz, naehte = entferne_nahtreste(netz)
-            if naehte:
-                sag(f"  {naehte} Nahtrest(e) ohne Dicke aus dem Wiedereinsetzen entfernt")
-            sag(f"  CAD-Geometrie eingesetzt, Netzvolumen {netz.volume:.1f} mm^3")
-            if not ist_dicht_nach_stl(netz):
-                warnungen.append(warnung_undicht())
-                sag(f"  ACHTUNG: {warnung_undicht()}")
-        except (BooleanFehlt, ValueError) as fehler:
-            warnungen.append(
-                f"Die CAD-Geometrie ließ sich nicht wieder einsetzen; das STL stammt aus "
-                f"dem geglätteten Voxelmodell, Bohrungen und Außenkanten können "
-                f"abweichen. Grund: {fehler}"
-            )
-            sag(f"  CAD-Boolean gescheitert: {fehler}")
+    warnungen.extend(netzwarnungen)
 
     return Fertigstellung(
         netz=netz,
