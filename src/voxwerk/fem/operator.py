@@ -583,12 +583,21 @@ class FEOperator:
         skalierung: np.ndarray,
         kraefte: Sequence[np.ndarray],
         verfahren: str = "automatisch",
+        starts: Sequence[np.ndarray | None] | None = None,
     ) -> list[np.ndarray]:
         """Loest mehrere Lastfaelle mit **einem** Zusammenbau und **einer** Faktorisierung.
 
         Je Kraftvektor kommt die Verschiebung zurueck, in der Reihenfolge von `kraefte`. Ohne
         Kraefte gibt es eine leere Liste und keine Rechnung.
+
+        `starts`: je Kraftvektor ein Startwert fuer den iterativen Loeser (oder `None`), etwa die
+        Loesung einer benachbarten Materialstufe (Warmstart der Festigkeitspruefung). Ein direkter
+        Loeser uebergeht ihn; das Ergebnis aendert er nur im Rahmen der Loesertoleranz.
         """
+        if starts is not None and len(starts) != len(kraefte):
+            raise ValueError(
+                f"Es gibt {len(kraefte)} Kraftvektoren, aber {len(starts)} Startwerte."
+            )
         vektoren = []
         for kraft in kraefte:
             kraftvektor = np.asarray(kraft, dtype=np.float64)
@@ -608,7 +617,9 @@ class FEOperator:
         self.pruefe_kraefte(vektoren)
         k = self.zusammenbauen(skalierung)
         loeser = self.faktorisieren(k, verfahren, skalierung=skalierung)
-        return [loeser.solve(f) for f in vektoren]
+        if starts is None:
+            return [loeser.solve(f) for f in vektoren]
+        return [loeser.solve(f, s) for f, s in zip(vektoren, starts, strict=True)]
 
 
 # Der Ueberhangfilter liefert Dichten, die **knapp ueber 1** liegen koennen.

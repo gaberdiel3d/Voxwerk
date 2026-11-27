@@ -372,6 +372,10 @@ def pruefe_festigkeit(
     skalierung = simp_skalierung(materiell.astype(np.float64), e_min=e_min)
 
     befunde: list[Stufenbefund] = []
+    # **Warmstart** (27.11.2026): Die Stufen unterscheiden sich nur in Z-, Schubfestigkeit und
+    # G13, ihre Verschiebungen liegen dicht beieinander. Jede Stufe nach der ersten beginnt bei
+    # der Lösung der vorigen; das Ergebnis ändert sich nur im Rahmen der Lösertoleranz.
+    vorige: list[np.ndarray] | None = None
     for stufe in STUFEN:
         werkstoff = aufgabe.material.mit_streuung(stufe)
         # Eigener Operator je Stufe: G13 streut mit, also ist die
@@ -389,7 +393,10 @@ def pruefe_festigkeit(
         lasten = [
             lastfall.kraft_bei(materiell.astype(np.float64)) for lastfall in aufgabe.lastfaelle
         ]
-        verschiebungen = operator.loese_mehrere(skalierung, lasten, verfahren=verfahren)
+        verschiebungen = operator.loese_mehrere(
+            skalierung, lasten, verfahren=verfahren, starts=vorige
+        )
+        vorige = verschiebungen
         for lastfall, last, u in zip(aufgabe.lastfaelle, lasten, verschiebungen, strict=True):
             nachgiebigkeit = float(last @ u)
             # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
