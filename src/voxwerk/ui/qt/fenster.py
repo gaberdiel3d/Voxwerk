@@ -4008,6 +4008,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 punkte,
                 dreiecke,
                 flaechennummer=getattr(quelle.geometrie, "flaechennummer", None),
+                flaechenart=getattr(quelle.geometrie, "flaechenart", None),
             )
             self._wissen_fuer = kennung
         return self._wissen

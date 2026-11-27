@@ -94,6 +94,9 @@ class GeladeneGeometrie:
     """Woher die Einheit stammt: "aus der Datei gelesen" oder "angegeben"."""
 
     flaechennummer: object = None
+    flaechenart: object = None
+    """Bei STEP je Flächennummer die Art der CAD-Fläche (ebene, zylinder, kegel, kugel, torus,
+    freiform); sonst `None`."""
     """Je Dreieck die Nummer seiner CAD-Fläche -- nur bei STEP.
 
     **Die Information entsteht beim Vernetzen und ging bisher
@@ -230,11 +233,13 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
     """
     import trimesh
 
-    from voxwerk.validation.occ_step import lies_occ_step
+    from voxwerk.validation.occ_step import lies_occ_step_mit_arten
 
     # Zuerst die Einheit aus dem Dateitext; das bricht ab, wenn keine da ist.
     einheit, _faktor = lies_step_einheit(pfad)
-    punkte, dreiecke, flaechennummer, volumen, _diagonale = lies_occ_step(pfad, netzfeinheit_mm)
+    punkte, dreiecke, flaechennummer, volumen, _diagonale, flaechenart = lies_occ_step_mit_arten(
+        pfad, netzfeinheit_mm
+    )
 
     # **`process=False`**: Das Zusammenführen doppelter Knoten darf die
     # Reihenfolge der Dreiecke nicht verschieben -- sonst passen die
@@ -262,6 +267,7 @@ def _lade_step(pfad: Path, netzfeinheit_mm: float | None) -> GeladeneGeometrie:
         einheit=einheit,
         einheit_quelle="aus der Datei gelesen",
         flaechennummer=flaechennummer,
+        flaechenart=flaechenart,
         cad_volumen_mm3=volumen,
     )
 

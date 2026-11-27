@@ -84,6 +84,35 @@ def _dreiecke_der_flaeche(flaeche: object) -> tuple[np.ndarray, np.ndarray]:
 def lies_occ_step(
     pfad: Path, netzfeinheit_mm: float | None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
+    """Wie `lies_occ_step_mit_arten`, ohne die Flächenarten."""
+    return lies_occ_step_mit_arten(pfad, netzfeinheit_mm)[:5]
+
+
+def _flaechenart(flaeche: object) -> str:
+    """Die Art einer CAD-Fläche: ebene, zylinder, kegel, kugel, torus oder freiform."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import (
+        GeomAbs_Cone,
+        GeomAbs_Cylinder,
+        GeomAbs_Plane,
+        GeomAbs_Sphere,
+        GeomAbs_Torus,
+    )
+    from OCP.TopoDS import TopoDS
+
+    art = BRepAdaptor_Surface(TopoDS.Face(flaeche)).GetType()
+    return {
+        GeomAbs_Plane: "ebene",
+        GeomAbs_Cylinder: "zylinder",
+        GeomAbs_Cone: "kegel",
+        GeomAbs_Sphere: "kugel",
+        GeomAbs_Torus: "torus",
+    }.get(art, "freiform")
+
+
+def lies_occ_step_mit_arten(
+    pfad: Path, netzfeinheit_mm: float | None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float, np.ndarray]:
     """Liest STEP mit OCP und vernetzt jede CAD-Fläche einzeln.
 
     Args:
@@ -94,7 +123,8 @@ def lies_occ_step(
     Returns:
         Punkte (n, 3), Dreiecke (m, 3), je Dreieck die Nummer seiner CAD-Fläche
         (lückenlos ab 0, in der Reihenfolge der Flächen im Körper), das exakte
-        Volumen aus dem CAD-Kern in mm³ und die Raumdiagonale in mm.
+        Volumen aus dem CAD-Kern in mm³, die Raumdiagonale in mm und je
+        Flächennummer die Art der Fläche (`_flaechenart`).
 
     Raises:
         RuntimeError: wenn OCP (cadquery-ocp-novtk) fehlt.
@@ -134,6 +164,7 @@ def lies_occ_step(
     punkte: list[np.ndarray] = []
     dreiecke: list[np.ndarray] = []
     nummern: list[np.ndarray] = []
+    arten: list[str] = []
     versatz = 0
     nummer = 0
     explorer = TopExp_Explorer(form, TopAbs_FACE)
@@ -149,6 +180,7 @@ def lies_occ_step(
         punkte.append(teil_punkte)
         dreiecke.append(teil_dreiecke + versatz)
         nummern.append(np.full(len(teil_dreiecke), nummer, dtype=np.int64))
+        arten.append(_flaechenart(flaeche))
         versatz += len(teil_punkte)
         nummer += 1
 
@@ -160,4 +192,5 @@ def lies_occ_step(
         np.concatenate(nummern),
         float(eigenschaften.Mass()),
         diagonale,
+        np.asarray(arten),
     )

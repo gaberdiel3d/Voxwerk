@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 
 from voxwerk.config.lesen import AuswahlAngabe, Bettflaeche
-from voxwerk.ui.flaechen import Ebenenfund, Kegelfund, Zylinderfund
+from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 
 if TYPE_CHECKING:
     from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
@@ -161,7 +161,7 @@ def _kegelwerte(system: Druckkoordinatensystem, fund: Kegelfund) -> dict:
 
 
 def flaeche_aus_fund(
-    system: Druckkoordinatensystem, fund: Zylinderfund | Kegelfund
+    system: Druckkoordinatensystem, fund: Zylinderfund | Kegelfund | Flaechenstueckfund
 ) -> AuswahlAngabe:
     """Die angeklickte Zylinderfläche als Auswahl für Lager oder Kraft.
 
@@ -173,7 +173,11 @@ def flaeche_aus_fund(
     ganzen Schnittfläche greifen.
 
     Eine **Senkung** ergibt die Kegelfläche (`kegel`), etwa für die Auflage eines Schraubenkopfs.
+    Eine **gewölbte CAD-Fläche** ergibt das Flächenstück (`flaechenstueck`), ihre Dreiecke im
+    CAD-System.
     """
+    if isinstance(fund, Flaechenstueckfund):
+        return AuswahlAngabe(art="flaechenstueck", werte=_stueckwerte(system, fund))
     if isinstance(fund, Kegelfund):
         return AuswahlAngabe(
             art="kegel",
@@ -196,9 +200,17 @@ def flaeche_aus_fund(
     )
 
 
+def _stueckwerte(system: Druckkoordinatensystem, fund: Flaechenstueckfund) -> dict:
+    """Eckpunkte (ins CAD-System zurück) und Dreiecke eines Flächenstücks."""
+    return {
+        "eckpunkte_mm": np.asarray(system.punkt_zurueck(np.asarray(fund.punkte_mm, dtype=float))),
+        "dreiecke": np.asarray(fund.dreiecke, dtype=np.int64),
+    }
+
+
 def wandung_aus_fund(
     system: Druckkoordinatensystem,
-    fund: Zylinderfund | Kegelfund,
+    fund: Zylinderfund | Kegelfund | Flaechenstueckfund,
     *,
     wandstaerke_mm: float,
 ) -> AuswahlAngabe:
@@ -228,6 +240,12 @@ def wandung_aus_fund(
             "Markierung wäre wirkungslos, ohne dass man es sieht."
         )
 
+    if isinstance(fund, Flaechenstueckfund):
+        # Die Schale unter einer gewölbten Fläche, ins Material hinein (`Flaechenschale`).
+        return AuswahlAngabe(
+            art="flaechenschale",
+            werte={**_stueckwerte(system, fund), "dicke_mm": float(wandstaerke_mm)},
+        )
     if isinstance(fund, Kegelfund):
         # **Die Schale um eine Senkung ist ein Loft** (Entscheidung des Nutzers, 26.11.2026):
         # beide Kreise um den Offset größer. Außen derselbe Winkel, und am Übergang passt sie

@@ -307,3 +307,26 @@ class TestKugelflaechenMitPol:
         kappe = np.pi * stich**2 * (3.0 * radius - stich) / 3.0
         assert geladen.cad_volumen_mm3 == pytest.approx(25000.0 + kappe, rel=1e-9)
         assert geladen.netz.volume == pytest.approx(geladen.cad_volumen_mm3, rel=0.01)
+
+
+class TestFlaechenarten:
+    """Je CAD-Fläche ihre Art aus OpenCASCADE (27.11.2026).
+
+    Damit erkennt das Fenster eine Kugelkappe nicht mehr als flachen Kegel: Eine Fläche, deren
+    Art bekannt ist, kann keine andere sein.
+    """
+
+    def test_die_kuppel_hat_sechs_ebenen_und_eine_kugel(self, tmp_path):
+        from hilfen import schreibe_step_kuppel
+
+        geladen = lade_geometrie(schreibe_step_kuppel(tmp_path / "k.step", 200.0, 1.0))
+        arten = list(geladen.flaechenart)
+        assert len(arten) == len(np.unique(geladen.flaechennummer))
+        assert sorted(arten) == ["ebene"] * 6 + ["kugel"]
+
+    def test_der_zylinder_hat_einen_mantel_und_zwei_deckel(self, tmp_path):
+        geladen = lade_geometrie(schreibe_step_zylinder(tmp_path / "z.step", 5.0, 10.0))
+        assert sorted(geladen.flaechenart) == ["ebene", "ebene", "zylinder"]
+
+    def test_die_alte_schnittstelle_bleibt(self):
+        assert len(lies_occ_step(TEIL, None)) == 5

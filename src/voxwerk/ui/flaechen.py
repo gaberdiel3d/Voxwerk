@@ -392,6 +392,15 @@ class Flaechenwissen:
     CAD zwei.
     """
 
+    arten: tuple[str, ...] | None = None
+    """Je Flächenmarke die Art der CAD-Fläche (nur aus dem CAD), sonst `None`."""
+
+    def art_bei(self, zelle: int) -> str | None:
+        """Die CAD-Art der Fläche unter `zelle`, wenn bekannt."""
+        if self.arten is None:
+            return None
+        return self.arten[int(self.marken[int(zelle)])]
+
     def flaeche_um(self, zelle: int) -> list[int]:
         """Die Dreiecke des Flächenstücks, auf dem `zelle` liegt."""
         return np.flatnonzero(self.marken == self.marken[int(zelle)]).tolist()
@@ -403,6 +412,7 @@ def sammle_flaechenwissen(
     *,
     knickwinkel_grad: float = KNICKWINKEL_GRAD,
     flaechennummer: np.ndarray | None = None,
+    flaechenart=None,
 ) -> Flaechenwissen:
     """Die Flächeneinteilung eines Netzes, einmal gerechnet.
 
@@ -411,6 +421,8 @@ def sammle_flaechenwissen(
             **wird nichts gerechnet** -- die Einteilung steht schon da.
             Bei STL gibt es sie nicht; dort wächst die Fläche über den
             Knickwinkel, und das ist dort auch richtig.
+        flaechenart: Je Flächennummer die CAD-Art (`occ_step._flaechenart`), nur mit
+            `flaechennummer`.
     """
     if flaechennummer is not None:
         marken = np.asarray(flaechennummer, dtype=np.int64).ravel()
@@ -418,8 +430,16 @@ def sammle_flaechenwissen(
             raise ValueError(
                 f"Es gibt {len(dreiecke)} Dreiecke, aber {marken.size} Flächennummern."
             )
+        arten = None if flaechenart is None else tuple(str(x) for x in flaechenart)
+        if arten is not None and len(arten) <= int(marken.max(initial=-1)):
+            raise ValueError(
+                f"Es gibt {int(marken.max()) + 1} Flächennummern, aber {len(arten)} Flächenarten."
+            )
         return Flaechenwissen(
-            marken=marken, knickwinkel_grad=float(knickwinkel_grad), aus_dem_cad=True
+            marken=marken,
+            knickwinkel_grad=float(knickwinkel_grad),
+            aus_dem_cad=True,
+            arten=arten,
         )
 
     normalen = _normalen(punkte, dreiecke)
@@ -429,6 +449,25 @@ def sammle_flaechenwissen(
         marken=_flaechenmarken(normalen, nachbarn, grenze),
         knickwinkel_grad=float(knickwinkel_grad),
     )
+
+
+ANALYTISCHE_ARTEN = ("ebene", "zylinder", "kegel", "kugel", "torus")
+"""CAD-Flächenarten, die festlegen, was eine Fläche ist. Eine Freiform (B-Spline) kann trotzdem
+eine Ebene oder ein Zylinder sein; manche CAD-Programme schreiben sie so. Dort entscheidet die
+Geometrie."""
+
+
+def _pruefe_cad_art(wissen, zelle: int, erwartet: str) -> None:
+    """Bricht ab, wenn die CAD-Art der Fläche bekannt ist und nicht `erwartet` ist (27.11.2026).
+
+    Anlass: Eine flache Kugelkappe (R = 200 mm, Stich 1 mm) passte geometrisch als Kegel mit
+    173 Grad Öffnung, senkrecht zur Fläche auf 0,03 mm. Die CAD-Art sagt es genau.
+    """
+    art = None if wissen is None else wissen.art_bei(zelle)
+    if art in ANALYTISCHE_ARTEN and art != erwartet:
+        raise ValueError(
+            f"Die angeklickte CAD-Fläche ist eine Fläche der Art '{art}', nicht '{erwartet}'."
+        )
 
 
 def _gebiet(punkte, dreiecke, zelle: int, knickwinkel_grad: float, wissen) -> list[int]:
@@ -475,6 +514,7 @@ def finde_zylinder(
     if not 0 <= zelle < len(dreiecke):
         raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
 
+    _pruefe_cad_art(wissen, int(zelle), "zylinder")
     gebiet = _gebiet(punkte, dreiecke, int(zelle), knickwinkel_grad, wissen)
     normalen = _normalen(punkte, dreiecke)
     if len(gebiet) < MINDESTENS_DREIECKE:
@@ -631,6 +671,7 @@ def finde_kegel(
     if not 0 <= zelle < len(dreiecke):
         raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
 
+    _pruefe_cad_art(wissen, int(zelle), "kegel")
     gebiet = _gebiet(punkte, dreiecke, int(zelle), knickwinkel_grad, wissen)
     if len(gebiet) < MINDESTENS_DREIECKE:
         raise ValueError(
@@ -775,6 +816,7 @@ def finde_ebene(
     if not 0 <= zelle < len(dreiecke):
         raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
 
+    _pruefe_cad_art(wissen, int(zelle), "ebene")
     gebiet = _gebiet(punkte, dreiecke, int(zelle), knickwinkel_grad, wissen)
     normalen = _normalen(punkte, dreiecke)
     if len(gebiet) < 2:
@@ -822,12 +864,109 @@ def finde_ebene(
         + 0.5 * (laengs[:, 1].max() + laengs[:, 1].min()) * achse2
     )
 
+    abweichung = float(np.max(np.abs((p - mitte) @ normale)))
+    if wissen is not None and wissen.aus_dem_cad and abweichung > EBEN_WOELBUNG_MM:
+        # **Eine CAD-Fläche ist eben oder nicht** (27.11.2026). Eine leicht gewölbte Fläche
+        # bestand die Probe der Normalen; als Ebene fing ein Lager darauf nur einen Streifen um
+        # die Mittelebene. Sie wird ein Flächenstück (`finde_flaechenstueck`).
+        raise ValueError(
+            f"Die angeklickte CAD-Fläche ist nicht eben, sie ist um {abweichung:.3f} mm gewölbt."
+        )
     return Ebenenfund(
         normale=normale,
         achse1=achse1,
         achse2=achse2,
         mittelpunkt_mm=mitte,
         halbe_kanten_mm=halbe,
-        abweichung_mm=float(np.max(np.abs((p - mitte) @ normale))),
+        abweichung_mm=abweichung,
         dreiecke=len(gebiet),
+    )
+
+
+EBEN_WOELBUNG_MM = 0.01
+"""Eine CAD-Fläche gilt als eben, wenn kein Punkt weiter als 0,01 mm neben ihrer Ebene liegt.
+Gemessen an allen Beispielteilen (27.11.2026): Ebene CAD-Flächen weichen 0 bis 4e-15 mm ab; die
+Kugelkappe des Probekörpers (R = 200 mm, Stich 1 mm) rund 1 mm. Nur bei Flächen aus dem CAD; bei
+STL bleibt es bei der Probe der Normalen."""
+
+
+@dataclass(frozen=True)
+class Flaechenstueckfund:
+    """Eine gewölbte CAD-Fläche, die weder Ebene noch Zylinder noch Kegel ist: ihre Dreiecke.
+
+    Im System der übergebenen Punkte; die Dreiecke zählen in `punkte_mm`, ihre Normalen zeigen
+    nach außen wie im Bauteilnetz.
+    """
+
+    punkte_mm: np.ndarray
+    dreiecke: np.ndarray
+
+    def _flaechenvektoren(self) -> np.ndarray:
+        e = self.punkte_mm[self.dreiecke]
+        return 0.5 * np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])
+
+    @property
+    def flaeche_mm2(self) -> float:
+        return float(np.linalg.norm(self._flaechenvektoren(), axis=1).sum())
+
+    @property
+    def normale(self) -> np.ndarray:
+        """Die mittlere Normale (Vektorfläche, normiert); null bei einer geschlossenen Form."""
+        summe = self._flaechenvektoren().sum(axis=0)
+        laenge = float(np.linalg.norm(summe))
+        return summe / laenge if laenge > 1e-12 * max(self.flaeche_mm2, 1.0) else np.zeros(3)
+
+    @property
+    def mittelpunkt_mm(self) -> np.ndarray:
+        """Der Flächenschwerpunkt."""
+        gewicht = np.linalg.norm(self._flaechenvektoren(), axis=1)
+        mitten = self.punkte_mm[self.dreiecke].mean(axis=1)
+        return (gewicht[:, None] * mitten).sum(axis=0) / gewicht.sum()
+
+    @property
+    def stich_mm(self) -> float:
+        """Wie weit die Fläche aus der Ebene durch ihre Randpunkte heraussteht (Wölbung)."""
+        n = self.normale
+        if not n.any():
+            return float("nan")
+        h = (self.punkte_mm - self.mittelpunkt_mm) @ n
+        return float(h.max() - h.min())
+
+    def __str__(self) -> str:
+        return (
+            f"gewölbte Fläche, {self.flaeche_mm2:.1f} mm², Stich {self.stich_mm:.2f} mm, "
+            f"{len(self.dreiecke)} Dreiecke"
+        )
+
+
+def finde_flaechenstueck(
+    punkte: np.ndarray,
+    dreiecke: np.ndarray,
+    zelle: int,
+    *,
+    knickwinkel_grad: float = KNICKWINKEL_GRAD,
+    wissen: Flaechenwissen | None = None,
+) -> Flaechenstueckfund:
+    """Die CAD-Fläche unter `zelle` als Flächenstück -- nur bei Flächen aus dem CAD (STEP).
+
+    Der Rückfall nach Zylinder, Kegel und Ebene. Bei STL gibt es keine CAD-Flächen; das Stück wüchse
+    über den Knickwinkel und könnte an einem organischen Teil das ganze Bauteil sein.
+
+    Raises:
+        ValueError: ohne Flächen aus dem CAD.
+    """
+    del knickwinkel_grad  # die Einteilung kommt aus dem CAD; Schnittstelle wie die anderen Suchen
+    if wissen is None or not wissen.aus_dem_cad:
+        raise ValueError(
+            "Eine gewölbte Fläche lässt sich nur bei einem STEP-Bauteil als Ganzes wählen: Dort "
+            "ist bekannt, wo die CAD-Fläche endet. Bei STL eine ebene Fläche, eine Bohrung oder "
+            "eine Senkung anklicken."
+        )
+    if not 0 <= int(zelle) < len(dreiecke):
+        raise ValueError(f"Das Dreieck {zelle} gibt es in diesem Netz nicht.")
+    gebiet = np.asarray(wissen.flaeche_um(int(zelle)), dtype=np.int64)
+    knoten, neu = np.unique(np.asarray(dreiecke)[gebiet], return_inverse=True)
+    return Flaechenstueckfund(
+        punkte_mm=np.asarray(punkte, dtype=np.float64)[knoten],
+        dreiecke=neu.reshape(-1, 3).astype(np.int64),
     )
