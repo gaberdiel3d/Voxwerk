@@ -102,7 +102,8 @@ class TestEineGekruemmteFlaeche:
         mit_bauteil._markiermodus_geschuetzt()
         _klicke(mit_bauteil, monkeypatch, OBEN)
         assert len(gemeldet) == 1
-        assert "weder eine Zylinderfläche noch eine ebene" in gemeldet[0]
+        assert "weder eine Bohrung, eine Senkung noch eine ebene" in gemeldet[0]
+        assert "STEP" in gemeldet[0]
 
 
 class TestEineBohrungBleibtEinZylinder:

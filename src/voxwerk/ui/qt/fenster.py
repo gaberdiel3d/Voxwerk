@@ -94,9 +94,11 @@ from voxwerk.ui.eingabe import (
 )
 from voxwerk.ui.flaechen import (
     Ebenenfund,
+    Flaechenstueckfund,
     Kegelfund,
     Zylinderfund,
     finde_ebene,
+    finde_flaechenstueck,
     finde_kegel,
     finde_zylinder,
     naechstes_dreieck,
@@ -234,7 +236,8 @@ class Stelle:
     ort: tuple[float, float, float]
     normale: tuple[float, float, float]
     fund: object
-    """`Zylinderfund`, `Kegelfund`, `Ebenenfund` oder `None` (eine Fläche anderer Form)."""
+    """`Zylinderfund`, `Kegelfund`, `Ebenenfund`, `Flaechenstueckfund` (gewölbte CAD-Fläche)
+    oder `None` (eine Fläche anderer Form, bei STL)."""
 
     auswahl: object
     """Die `AuswahlAngabe` für die Konfiguration."""
@@ -1143,7 +1146,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         abgelehnt. Nur der geschützte Bereich meldet seinen eigenen Satz (`_lege_an`).
         """
         fund = self._flaechenfund(ort)
-        if isinstance(fund, Zylinderfund | Kegelfund):
+        if isinstance(fund, Zylinderfund | Kegelfund | Flaechenstueckfund):
             auswahl = flaeche_aus_fund(self._system, fund)
         elif art == "geschuetzt" and not isinstance(fund, Ebenenfund):
             auswahl = auswahl_aus_klick(self._system, ort, normale, art="ebene")
@@ -3616,9 +3619,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         if art == "geschuetzt" and any(s.fund is None for s in stellen):
             raise ValueError(
-                "Unter dem Klick liegt weder eine Zylinderfläche noch eine ebene "
-                "Fläche, aus der sich ein Bereich ableiten ließe. Klicke auf die "
-                "Wandung einer Bohrung oder auf eine ebene Fläche."
+                "Unter dem Klick liegt weder eine Bohrung, eine Senkung noch eine ebene "
+                "Fläche, aus der sich ein Bereich ableiten ließe. Gewölbte Flächen lassen sich "
+                "nur bei einem STEP-Bauteil wählen."
             )
 
         nur_ebenen = all(isinstance(s.fund, Ebenenfund) for s in stellen)
@@ -3642,7 +3645,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         zonen = []
         for s in stellen:
             zone = None
-            if offset > 0.0 and isinstance(s.fund, Zylinderfund | Kegelfund | Ebenenfund):
+            if offset > 0.0 and s.fund is not None:
                 zone = self._baue_zone(s.fund, offset, dialog.seite())
             zonen.append(zone)
 
@@ -3657,6 +3660,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     f"{self._laenge_text(s.fund.radius_anfang_mm)} bis "
                     f"{self._laenge_text(s.fund.radius_ende_mm)}"
                 )
+            elif isinstance(s.fund, Flaechenstueckfund):
+                beschreibung = f"gewölbte Fläche {zahlen.zahl(s.fund.flaeche_mm2, 1)} mm²"
             else:
                 beschreibung = f"Ebene durch {_punkttext(s.auswahl.werte['punkt_mm'])}"
         else:
@@ -3745,7 +3750,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Raises:
             ValueError: wenn unter dem Klick weder Bohrung noch ebene Fläche liegt.
         """
-        if isinstance(fund, Zylinderfund | Kegelfund):
+        if isinstance(fund, Zylinderfund | Kegelfund | Flaechenstueckfund):
             return wandung_aus_fund(self._system, fund, wandstaerke_mm=offset_mm)
         if isinstance(fund, Ebenenfund):
             return zone_aus_ebene(self._system, fund, offset_mm=offset_mm, seite=seite)
@@ -3982,7 +3987,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         netz = self._flaeche_unter_klick(ort)
         wissen = self._flaechenwissen(netz[0], netz[1])
-        for suche in (finde_zylinder, finde_kegel, finde_ebene):
+        # Zuletzt das Flächenstück: bei STEP jede andere CAD-Fläche (gewölbt), bei STL nichts.
+        for suche in (finde_zylinder, finde_kegel, finde_ebene, finde_flaechenstueck):
             try:
                 return suche(*netz, wissen=wissen)
             except ValueError:

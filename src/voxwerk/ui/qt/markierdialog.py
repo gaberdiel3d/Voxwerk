@@ -25,10 +25,11 @@ from dataclasses import dataclass
 from PySide6 import QtWidgets
 
 from voxwerk.ui import einheiten as eh
-from voxwerk.ui.flaechen import Ebenenfund, Kegelfund, Zylinderfund
+from voxwerk.ui.flaechen import Ebenenfund, Flaechenstueckfund, Kegelfund, Zylinderfund
 from voxwerk.ui.klick import SEITEN
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.sprache import uebersetze
+from voxwerk.ui.zahlen import zahl
 
 UNTERARTEN: dict[str, tuple[tuple[str, str], ...]] = {
     "kraft": (("Kraft", "kraft"), ("Druck", "druck"), ("Moment", "moment")),
@@ -79,6 +80,13 @@ def beschreibe(fund, einheiten: eh.Einheitenwahl = eh.METRISCH) -> str:
             f"{laenge(fund.radius_anfang_mm, 0.001)} {uebersetze('bis')} "
             f"{laenge(fund.radius_ende_mm, 0.001)}, {uebersetze('Länge')} "
             f"{laenge(fund.laenge_mm, 0.01)}"
+        )
+    if isinstance(fund, Flaechenstueckfund):
+        e = einheiten.einheit("laenge")
+        flaeche = f"{zahl(fund.flaeche_mm2 / e.faktor**2, 1)} {e.name}²"
+        return (
+            f"{uebersetze('Gefunden')}: {uebersetze('gewölbte Fläche')} {flaeche}, "
+            f"{uebersetze('Stich')} {laenge(fund.stich_mm, 0.01)}"
         )
     if isinstance(fund, Ebenenfund):
         kanten = 2.0 * fund.halbe_kanten_mm

@@ -14,7 +14,15 @@ from __future__ import annotations
 
 import numpy as np
 
-from voxwerk.geometry_in.auswahl import Hohlkegel, Hohlzylinder, Kegel, Quader, Zylinder
+from voxwerk.geometry_in.auswahl import (
+    Flaechenschale,
+    Flaechenstueck,
+    Hohlkegel,
+    Hohlzylinder,
+    Kegel,
+    Quader,
+    Zylinder,
+)
 
 KREISSEGMENTE = 48
 """Stücke je Kreis. [A] -- gewählt, glatt genug für Radien bis einige Zentimeter."""
@@ -76,6 +84,35 @@ def _quader(q: Quader) -> tuple[np.ndarray, np.ndarray]:
     return ecken, np.array(linien, dtype=np.int64)
 
 
+def _randkanten(dreiecke: np.ndarray) -> np.ndarray:
+    """Die Kanten, die nur zu einem Dreieck gehören: der Rand eines Flächenstücks, (m, 2)."""
+    kanten = np.sort(
+        np.concatenate([dreiecke[:, [0, 1]], dreiecke[:, [1, 2]], dreiecke[:, [2, 0]]])
+    )
+    einzeln, anzahl = np.unique(kanten, axis=0, return_counts=True)
+    return einzeln[anzahl == 1]
+
+
+def eckpunkte_unter(auswahl: Flaechenschale) -> np.ndarray:
+    """Die Eckpunkte der Schale, um ihre Dicke gegen die Normale ins Material verschoben.
+
+    Verschoben wird entlang der Eckpunkt-Normalen (Mittel der anliegenden Dreiecke); für die
+    Anzeige genügt das, gerechnet wird mit dem Abstand (`Flaechenschale.enthaelt`).
+    """
+    normalen = np.asarray(auswahl._netz.vertex_normals, dtype=np.float64)  # type: ignore[attr-defined]
+    return auswahl.eckpunkte_mm - auswahl.dicke_mm * normalen
+
+
+def _flaechenrand(auswahl) -> tuple[np.ndarray, np.ndarray]:
+    """Rand eines Flächenstücks; bei einer Schale dazu derselbe Rand um die Dicke darunter."""
+    rand = _randkanten(np.asarray(auswahl.dreiecke))
+    if not isinstance(auswahl, Flaechenschale):
+        return auswahl.eckpunkte_mm, rand
+    n = len(auswahl.eckpunkte_mm)
+    punkte = np.vstack([auswahl.eckpunkte_mm, eckpunkte_unter(auswahl)])
+    return punkte, np.vstack([rand, rand + n])
+
+
 def umriss_linien(auswahl) -> tuple[np.ndarray, np.ndarray] | None:
     """Punkte ``(n, 3)`` und Linien ``(m, 2)`` (Punktindizes) des Umrisses einer Zone.
 
@@ -110,6 +147,8 @@ def umriss_linien(auswahl) -> tuple[np.ndarray, np.ndarray] | None:
             auswahl.laenge_mm,
             [(auswahl.radius_anfang_mm, auswahl.radius_ende_mm)],
         )
+    if isinstance(auswahl, Flaechenstueck | Flaechenschale):
+        return _flaechenrand(auswahl)
     return None
 
 

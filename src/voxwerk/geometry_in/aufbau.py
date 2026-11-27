@@ -138,7 +138,7 @@ def _druckkraft(netz, system: Druckkoordinatensystem, auswahlen, h_mm: float, an
     normalen = normalen / np.where(laenge > 0, laenge, 1.0)[:, None]
     gewaehlt = np.zeros(len(flaechen), dtype=bool)
     for auswahl in auswahlen:
-        nah = np.all(auswahl.abstand(ecken.reshape(-1, 3)).reshape(-1, 3) <= h_mm, axis=1)
+        nah = np.all(auswahl.abstand_bis(ecken.reshape(-1, 3), h_mm).reshape(-1, 3) <= h_mm, axis=1)
         ebenennormale = getattr(auswahl, "normale", None)
         if ebenennormale is not None:
             nah &= (normalen @ np.asarray(ebenennormale)) >= 0.9

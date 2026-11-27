@@ -835,7 +835,8 @@ def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | No
 
     darstellung = darstellung or Darstellung()
     from voxwerk.geometry_in.aufbau import _volumenauswahl
-    from voxwerk.geometry_in.auswahl import Hohlkegel, Hohlzylinder, Quader
+    from voxwerk.geometry_in.auswahl import Flaechenschale, Hohlkegel, Hohlzylinder, Quader
+    from voxwerk.ui.zonenumriss import eckpunkte_unter
 
     # Zonen, die es nicht mehr gibt, nicht stehen lassen
     ebene = getattr(ansicht, "_voxwerk_ueber", None)
@@ -884,7 +885,14 @@ def _zeichne_zonen(ansicht, system, konfiguration, darstellung: Darstellung | No
                 auswahl.aussen_radius_ende_mm,
                 auswahl.laenge_mm,
             )
-        else:  # pragma: no cover -- es gibt nur diese drei Volumenarten
+        elif isinstance(auswahl, Flaechenschale):
+            # Die Unterseite der Schale; die Oberseite ist die Bauteilfläche selbst.
+            dreiecke = np.asarray(auswahl.dreiecke, dtype=np.int64)
+            koerper = pv.PolyData(
+                eckpunkte_unter(auswahl),
+                np.column_stack([np.full(len(dreiecke), 3), dreiecke]).ravel(),
+            )
+        else:  # pragma: no cover -- es gibt nur diese vier Volumenarten
             continue
         ansicht.add_mesh(
             koerper,

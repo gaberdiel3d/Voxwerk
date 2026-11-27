@@ -54,6 +54,7 @@ ARTEN: tuple[str, ...] = ("lager", "feder", "symmetrie", "kraft", "geschuetzt")
 OFFSET_BEDEUTUNG: dict[str, str] = {
     "hohlzylinder": "Wandstärke: außen minus innen",
     "hohlkegel": "Offset radial an beiden Kreisen der Senkung",
+    "flaechenschale": "Dicke unter der gewölbten Fläche, ins Material",
     "zylinder": "Radius",
     "quader": "Dicke quer zur Fläche",
 }
@@ -155,7 +156,18 @@ def beschreibe_auswahl(angabe) -> str:
         return f"Ebene durch {punkt('punkt_mm')}, Normale {punkt('normale')}"
     if angabe.art == "markerdatei":
         return f"Markerdatei {w['datei']}"
+    if angabe.art == "flaechenstueck":
+        return f"gewölbte Fläche {_netzflaeche(w)} mm², {len(w['dreiecke'])} Dreiecke"
+    if angabe.art == "flaechenschale":
+        return f"gewölbte Fläche {_netzflaeche(w)} mm², Schale {_zahl(float(w['dicke_mm']))} mm"
     return angabe.art
+
+
+def _netzflaeche(w: dict) -> str:
+    """Die Fläche eines Flächenstücks aus seinen Dreiecken, gerundet."""
+    e = np.asarray(w["eckpunkte_mm"], dtype=float)[np.asarray(w["dreiecke"], dtype=np.int64)]
+    flaeche = 0.5 * np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1).sum()
+    return _zahl(float(flaeche), 1)
 
 
 def _winkel(w: dict, vorsilbe: str = "") -> str:
@@ -189,6 +201,8 @@ def offset_von(angabe) -> float | None:
         return float(w["aussen_radius_anfang_mm"]) - float(w["innen_radius_anfang_mm"])
     if angabe.art == "zylinder":
         return float(angabe.werte["radius_mm"])
+    if angabe.art == "flaechenschale":
+        return float(angabe.werte["dicke_mm"])
     if angabe.art == "quader" and "kanten_mm" in angabe.werte:
         return float(np.asarray(angabe.werte["kanten_mm"], dtype=float)[2])
     return None
@@ -222,6 +236,8 @@ def mit_offset(angabe, offset_mm: float):
             )
     elif angabe.art == "zylinder":
         werte["radius_mm"] = float(offset_mm)
+    elif angabe.art == "flaechenschale":
+        werte["dicke_mm"] = float(offset_mm)
     elif angabe.art == "quader" and "kanten_mm" in werte:
         kanten = np.asarray(werte["kanten_mm"], dtype=float).copy()
         kanten[2] = float(offset_mm)

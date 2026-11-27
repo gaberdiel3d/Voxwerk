@@ -90,6 +90,15 @@ class Flaechenauswahl(Auswahl):
         Zylinderabschnitt), bekommen unendlich.
         """
 
+    def abstand_bis(self, punkte: np.ndarray, grenze_mm: float) -> np.ndarray:
+        """Wie `abstand`, aber nur bis `grenze_mm` genau; weiter weg darf unendlich stehen.
+
+        Für Auswahlen, bei denen der Abstand teuer ist (`Flaechenstueck`); die anderen rechnen
+        ihn ohnehin für alle Punkte.
+        """
+        del grenze_mm
+        return self.abstand(punkte)
+
     def knoten(self, gitter: Gitter, materiell: np.ndarray) -> np.ndarray:
         """Die getroffenen Knotennummern, aufsteigend.
 
@@ -98,7 +107,7 @@ class Flaechenauswahl(Auswahl):
         """
         koordinaten = gitter.knotenkoordinaten()
         in_frage = gitter.materielle_knoten(materiell)
-        nah = self.abstand(koordinaten) <= gitter.h_mm
+        nah = self.abstand_bis(koordinaten, gitter.h_mm) <= gitter.h_mm
         treffer = np.flatnonzero(nah & in_frage)
         if treffer.size == 0:
             nur_nah = int(np.count_nonzero(nah))
@@ -408,6 +417,8 @@ class _Netzflaeche:
     eckpunkte_mm: np.ndarray
     dreiecke: np.ndarray
     _netz: object = field(init=False, repr=False, compare=False, default=None)
+    _baum: object = field(init=False, repr=False, compare=False, default=None)
+    _kante_mm: float = field(init=False, repr=False, compare=False, default=0.0)
 
     def __post_init__(self) -> None:
         import trimesh  # noqa: PLC0415
@@ -416,6 +427,12 @@ class _Netzflaeche:
         object.__setattr__(self, "eckpunkte_mm", p)
         object.__setattr__(self, "dreiecke", d)
         object.__setattr__(self, "_netz", trimesh.Trimesh(p, d, process=False))
+        from scipy.spatial import cKDTree  # noqa: PLC0415
+
+        object.__setattr__(self, "_baum", cKDTree(p))
+        ecken = p[d]
+        kanten = np.linalg.norm(ecken - np.roll(ecken, 1, axis=1), axis=2)
+        object.__setattr__(self, "_kante_mm", float(kanten.max()))
 
     def flaeche_mm2(self) -> float:
         return float(self._netz.area)  # type: ignore[attr-defined]
@@ -428,6 +445,16 @@ class _Netzflaeche:
         unten = self.eckpunkte_mm.min(axis=0) - reichweite_mm
         oben = self.eckpunkte_mm.max(axis=0) + reichweite_mm
         nah = np.all((p >= unten) & (p <= oben), axis=1)
+        if np.isfinite(reichweite_mm) and np.any(nah):
+            # **Vorauswahl über die Eckpunkte** (gemessen 27.11.2026, Kuppel, 0,5 mm Voxel: 7,4 s
+            # ohne sie). Jede Stelle eines Dreiecks liegt höchstens eine Kantenlänge von einer
+            # seiner Ecken entfernt; wer weiter als Reichweite plus längste Kante von allen
+            # Eckpunkten weg ist, ist weiter als die Reichweite von der Fläche weg.
+            nummern = np.flatnonzero(nah)
+            weite, _ = self._baum.query(  # type: ignore[attr-defined]
+                p[nummern], distance_upper_bound=reichweite_mm + self._kante_mm
+            )
+            nah[nummern[~np.isfinite(weite)]] = False
         abstand = np.full(len(p), np.inf)
         naechster = np.full((len(p), 3), np.nan)
         dreieck = np.full(len(p), -1, dtype=np.int64)
@@ -460,6 +487,9 @@ class Flaechenstueck(_Netzflaeche, Flaechenauswahl):
     def abstand(self, punkte: np.ndarray) -> np.ndarray:
         """Abstand zur nächsten Stelle der Fläche; unendlich weit außerhalb (Reichweite)."""
         return self._naechste(punkte, FLAECHENSTUECK_REICHWEITE_MM)[0]
+
+    def abstand_bis(self, punkte: np.ndarray, grenze_mm: float) -> np.ndarray:
+        return self._naechste(punkte, min(float(grenze_mm), FLAECHENSTUECK_REICHWEITE_MM))[0]
 
 
 @dataclass(frozen=True)

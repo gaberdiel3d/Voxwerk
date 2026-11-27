@@ -232,3 +232,28 @@ class TestAusDerDatei:
                 },
                 "Test",
             )
+
+
+class TestVorauswahl:
+    """Die Vorauswahl (Reichweite, k-d-Baum) ändert nichts am Ergebnis, nur an der Rechenzeit."""
+
+    def test_der_abstand_bis_zur_grenze_stimmt_mit_dem_vollen_ueberein(self):
+        rng = np.random.default_rng(0)
+        punkte = rng.uniform([-12, -12, -4], [12, 12, 8], size=(4000, 3))
+        stueck = _stueck()
+        voll = stueck.abstand(punkte)
+        for grenze in (0.3, 1.0, 2.5):
+            begrenzt = stueck.abstand_bis(punkte, grenze)
+            nah = voll <= grenze
+            assert np.allclose(begrenzt[nah], voll[nah])
+            assert np.all(begrenzt[~nah] > grenze)
+
+    def test_die_knoten_sind_dieselben_wie_mit_dem_vollen_abstand(self):
+        gitter = Gitter(44, 44, 14, 0.5, ursprung_mm=(-11.0, -11.0, -1.5))
+        materiell = np.ones(gitter.nel, dtype=bool)
+        stueck = _stueck()
+        erwartet = np.flatnonzero(
+            (stueck.abstand(gitter.knotenkoordinaten()) <= gitter.h_mm)
+            & gitter.materielle_knoten(materiell)
+        )
+        assert np.array_equal(stueck.knoten(gitter, materiell), erwartet)

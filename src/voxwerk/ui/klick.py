@@ -134,9 +134,10 @@ def auswahl_aus_klick(
     if art in ("lager", "kraft") and fund is None:
         raise ValueError(
             "Unter dem Klick liegt keine ebene Fläche und keine Bohrung, sondern eine gekrümmte "
-            "Fläche (Kegel, Verrundung, Freiform). Eine Ebene durch den Trefferpunkt würde jede "
-            "Stelle des Bauteils auf dieser Ebene mitsperren oder mitbelasten. Klicke eine ebene "
-            "Fläche an oder die Wandung der Bohrung."
+            "Fläche (Verrundung, Freiform). Eine Ebene durch den Trefferpunkt würde jede "
+            "Stelle des Bauteils auf dieser Ebene mitsperren oder mitbelasten. Gewölbte Flächen "
+            "lassen sich als Ganzes nur bei einem STEP-Bauteil wählen; bei STL eine ebene Fläche "
+            "oder die Wandung der Bohrung anklicken."
         )
     ort, richtung = _ins_cad(system, punkt, normale)
     werte = {"punkt_mm": ort, "normale": richtung}
