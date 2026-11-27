@@ -45,6 +45,7 @@ from voxwerk.postprocess.netz import (
     GLAETTUNGSSCHRITTE,
     KRUEMEL_VOXEL,
     SCHWELLE,
+    entferne_nahtreste,
     entferne_splitter,
     fuelle_geschlossene_hohlraeume,
     schwelle_fuer_volumen,
@@ -225,6 +226,11 @@ def fertiges_netz(
             netz, weg2, weg2_mm3 = entferne_splitter(netz, grenze)
             if weg2:
                 warnungen.append(_splittersatz(weg2, weg2_mm3, netz.volume, grenze))
+            # Flache Hohlräume ohne Dicke, wo zwei exakte Zonen aneinanderstoßen (Bohrung und
+            # Senkung): ein Rest des Booleans, kein Hohlraum (`entferne_nahtreste`).
+            netz, naehte = entferne_nahtreste(netz)
+            if naehte:
+                sag(f"  {naehte} Nahtrest(e) ohne Dicke aus dem Wiedereinsetzen entfernt")
             sag(f"  CAD-Geometrie eingesetzt, Netzvolumen {netz.volume:.1f} mm^3")
             if not ist_dicht_nach_stl(netz):
                 warnungen.append(warnung_undicht())

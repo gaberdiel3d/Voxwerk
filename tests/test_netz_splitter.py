@@ -20,6 +20,8 @@ trimesh = pytest.importorskip("trimesh")
 
 from voxwerk.postprocess.netz import (  # noqa: E402
     KRUEMEL_VOXEL,
+    NAHTREST_DICKE_MM,
+    entferne_nahtreste,
     entferne_splitter,
     pruefe_netz,
 )
@@ -85,3 +87,67 @@ class TestEntferneSplitter:
     def test_die_grenze_ist_vier_voxelvolumen(self):
         assert KRUEMEL_VOXEL == 4.0
         assert np.isfinite(KRUEMEL_VOXEL)
+
+
+def _hohlraum(kanten, ort) -> trimesh.Trimesh:
+    """Eine nach innen gekehrte Schale: ein geschlossener Hohlraum im Bauteil."""
+    h = trimesh.creation.box(extents=kanten)
+    h.apply_translation(ort)
+    h.invert()
+    return h
+
+
+class TestEntferneNahtreste:
+    """Flache Hohlraeume ohne Dicke aus dem Wiedereinsetzen werden entfernt (27.11.2026).
+
+    Der Anlass: Wandwinkel2 mit Bohrungsring und Senkungsschale (beide geschuetzt, 2 mm). Die
+    beiden exakten Koerper stossen in der Ebene des Bohrungsendes aneinander; am Innenrand liegen
+    die Sehnen der Bohrungswand und der Kegelschale nicht aufeinander, und der Boolean liess je
+    Senkung eine flache Schale von 0,2 x 0,1 x 0 mm stehen (Volumen -2,5e-8 mm^3). Die
+    Netzpruefung meldete "2 geschlossene Hohlraeume" und beanstandete das Bauteil.
+    """
+
+    def test_ein_flacher_hohlraum_geht(self):
+        netz = _netz(_quader(10.0, (0, 0, 0)), _hohlraum((0.2, 0.1, 1e-7), (1.0, 1.0, 1.0)))
+        assert not pruefe_netz(netz).in_ordnung
+        neu, anzahl = entferne_nahtreste(netz)
+        assert anzahl == 1
+        assert neu.body_count == 1
+        assert neu.volume == pytest.approx(1000.0)
+        assert pruefe_netz(neu).in_ordnung
+
+    def test_ein_echter_hohlraum_bleibt(self):
+        """Auch ein kleiner, aber dicker Hohlraum ist ein Hohlraum und wird weiter gemeldet."""
+        netz = _netz(_quader(10.0, (0, 0, 0)), _hohlraum((0.1, 0.1, 0.1), (1.0, 1.0, 1.0)))
+        neu, anzahl = entferne_nahtreste(netz)
+        assert anzahl == 0
+        assert len(neu.faces) == len(netz.faces)
+        assert not pruefe_netz(neu).in_ordnung
+
+    def test_nur_der_flache_von_zweien_geht(self):
+        netz = _netz(
+            _quader(10.0, (0, 0, 0)),
+            _hohlraum((0.2, 0.1, 1e-7), (1.0, 1.0, 1.0)),
+            _hohlraum((0.8, 0.8, 0.8), (-2.0, -2.0, -2.0)),
+        )
+        neu, anzahl = entferne_nahtreste(netz)
+        assert anzahl == 1
+        assert neu.volume == pytest.approx(1000.0 - 0.512)
+
+    def test_ein_flacher_loser_koerper_ist_kein_nahtrest(self):
+        """Lose Koerper (positives Volumen) gehoeren zu `entferne_splitter`, nicht hierher."""
+        flach = _quader(1.0, (30, 0, 0))
+        flach.apply_scale((1.0, 1.0, 1e-7))
+        netz = _netz(_quader(10.0, (0, 0, 0)), flach)
+        neu, anzahl = entferne_nahtreste(netz)
+        assert anzahl == 0
+        assert neu.body_count == 2
+
+    def test_ein_netz_aus_einem_koerper_bleibt_dasselbe_objekt(self):
+        netz = _quader(10.0, (0, 0, 0))
+        neu, anzahl = entferne_nahtreste(netz)
+        assert neu is netz and anzahl == 0
+
+    def test_die_grenze_ist_ein_mikrometer_mittlere_dicke(self):
+        """Volumen durch Flaeche: bei einer Kugel r/3, die Grenze entspricht r = 3 µm."""
+        assert NAHTREST_DICKE_MM == 1e-3

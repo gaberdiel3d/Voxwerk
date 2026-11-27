@@ -387,6 +387,47 @@ def entferne_splitter(netz, grenze_mm3: float):
     return neu, int(weg.sum()), float(volumen[weg].sum())
 
 
+NAHTREST_DICKE_MM = 1e-3
+"""Ein Hohlraum, der im Mittel dünner ist als 1 µm (Volumen durch Fläche), ist ein Nahtrest des
+Booleans, kein Hohlraum. Bei einer Kugel ist Volumen durch Fläche r/3: Die Grenze entspricht
+einem Hohlraum von 3 µm Radius, weit unter allem, was ein Slicer auflöst. Dieselbe Größenordnung
+wie der Versatz beim Wiederholen des Booleans (`boolean.BOOLEAN_VERSATZ_MM`)."""
+
+
+def entferne_nahtreste(netz):
+    """Entfernt flache Hohlräume ohne Dicke, die beim Wiedereinsetzen der CAD-Körper entstehen.
+
+    Messung am Wandwinkel2 mit Bohrungsring und Senkungsschale (27.11.2026): Die beiden exakten
+    Körper stoßen in einer Ebene aneinander; am Innenrand liegen die Sehnen der facettierten
+    Bohrungswand und der Kegelschale nicht aufeinander. Der Boolean ließ je Senkung eine flache
+    Schale von 0,2 x 0,1 x 0 mm stehen (Volumen -2,5e-8 mm^3), die Netzprüfung zählte sie als
+    geschlossenen Hohlraum und beanstandete das Bauteil.
+
+    Entfernt wird nur eine Schale mit negativem Volumen (Hohlraum), deren mittlere Dicke
+    -Volumen/Fläche unter `NAHTREST_DICKE_MM` liegt. Lose Körper bleiben `entferne_splitter`
+    überlassen; ein echter Hohlraum bleibt und wird weiter gemeldet.
+
+    Returns:
+        (Netz, Zahl der entfernten Schalen). Gibt es nichts zu entfernen, kommt dasselbe
+        Netzobjekt zurück.
+    """
+    if int(netz.body_count) <= 1:
+        return netz, 0
+    schalen = netz.split(only_watertight=False)
+    weg = np.array(
+        [
+            float(s.volume) < 0.0 and -float(s.volume) < NAHTREST_DICKE_MM * float(s.area)
+            for s in schalen
+        ]
+    )
+    if not weg.any():
+        return netz, 0
+    import trimesh
+
+    behalten = [s for s, w in zip(schalen, weg, strict=True) if not w]
+    return trimesh.util.concatenate(behalten), int(weg.sum())
+
+
 @dataclass(frozen=True)
 class Netzbefund:
     """Was die Pruefung ueber ein Netz sagt."""
