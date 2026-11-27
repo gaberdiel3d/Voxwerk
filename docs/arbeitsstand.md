@@ -11359,3 +11359,31 @@ Mit Deckel 2000 (`festigkeit_deckel.py`): **232 / 219 / 142 Schritte, 252 / 233 
 **2. Aufräumen.** Netz, Splitter, CAD-Einsetzen und Nahtreste stehen in `_netz_bei` (eine Stelle für Erst- und Nachstellrunden).
 **3. Optimierung.** Keine; die Nachstellrunden kosten Zeit: Test 1 33,6 → 61,4 s, Wandwinkel2 7,9 → 16,4 s.
 **4. Richtigkeit.** Tests `TestNachstellenNachDemCad` (6, vorher rot). Voller Lauf 5514 bestanden, 3 übersprungen, 2041 s; ruff check/format sauber. Durchsicht gegen das Konzept: „Masse aus dem fertigen Netz“ und „Volumen innerhalb von 0,3 % des Ziels“ (Tests, M3) gelten jetzt für das fertige Netz, nicht nur für das geglättete.
+
+### Durchsicht nach „Ohne Stützen: geschützte Zonen brauchen eine Stütze von unten“ (27.11.2026)
+
+**Anlass:** Im Modus „Ohne Stützen“ galten geschützte Zonen dem Überhangfilter als gedruckt und stützend (ξ = 1). Ob sie selbst getragen werden, hat er nie gefragt. Beim Fontblock meldete die Netzprüfung deshalb Brücken an den Unterkanten der Kraftzonen. Gebaut (b12cbaf): eine MMA-Nebenbedingung `Ueberhangfilter.zonenstuetze`, das mittlere quadrierte Stützdefizit der Zonen-Unterseiten gegen den vollen Entwurfsraum, höchstens `ZONENSTUETZE_TOLERANZ` = 1e-3. Unterseite ist ein Element, das die Zone allein mit weniger als 0,5 stützt. Was schon bei vollem Raum nicht stützbar ist, zählt nicht. Den Hinweis „Übergang flacher als 45° zum Bett“ deckt der bestehende Überhangfilter ab, zusammen mit der schichtweisen Netzprüfung. Nichts Neues nötig.
+
+**1. Analyse.** *Gemessen (Fontblock, gleiches Projekt, alter Lauf gegen neuen):*
+
+| | alter Lauf | neuer Lauf |
+|---|---|---|
+| Iterationen | 122 | 149 (88 min, parallel zur Testsuite mit niedriger Priorität) |
+| Nachgiebigkeit | 51,16 | 52,43 N·mm (+2,5 %) |
+| Kennwert am Ende | – | 0,0018 (≤ 1e-3 nur zeitweise; MMA hält ihn nahe der Grenze) |
+| Netzprüfung, Brücken | 6 Meldungen | 1 Meldung |
+| Festigkeit, Netznachweis | nicht rechenbar (AMG stagniert) | gerechnet: 0,152 und 0,162, +0,17 % Nachgiebigkeit am Netz |
+
+- Brücken: Die alten Meldungen bei z = 19,1, 19,3, 19,5 und 34,5 mm saßen an den Unterkanten der Kraftzonen 3 (ab 19,8 mm) und 1 (ab 34,8 mm). Sie sind weg. Übrig bleibt eine Stelle in Schicht 128 (z = 25,7 mm, Spanne 6,2 mm), keine Zonenunterkante; der alte Lauf hatte in derselben Schicht ebenfalls eine.
+- Zonen-Unterseiten (je 120 Elemente) im fertigen Feld: Stütze min. 0,49, 0,88 und 0,71; das Material direkt darunter ist zu 78 bis 90 % voll.
+- Die strenge Voxelprüfung (`unerreichbare_elemente` auf dem geschwellten Feld) zählt bei Zone 1 und 2 noch 510 und 403 vermeidbar schwebende Elemente (vorher 2702 und 2636). Bei Zone 3 zählt sie weiterhin alle. Sie bricht die Kette weiter unten an Stellen, die die Netzprüfung (Schichtschnitte am geglätteten Netz) nicht beanstandet.
+
+*Angenommen und offen:*
+- (a) Die Bedingung prüft nur die Schicht direkt unter der Zone; ob deren Stütze bis zum Bett reicht, sichert der Überhangfilter für aktives Material. Die Abweichung zur strengen Voxelprüfung ist nicht aufgeklärt.
+- (b) Brücken unter Zonen werden nicht als Stütze gezählt [A].
+- (c) Neuer Befund, nicht von dieser Änderung: ein loses Teil von 1,7 mm³ (6 Voxel) am Bett, knapp über der Splittergrenze von 1,1 mm³. Die Netzprüfung meldet deshalb 2 lose Teile.
+
+*Frühere Befunde, die nicht mehr unbesehen gelten:* Die gespeicherten Läufe im Modus „Ohne Stützen“ (Fontblock, Wippe) sind ohne diese Bedingung gerechnet.
+**2. Aufräumen.** Keins nötig; die Prüfskripte bleiben im Scratchpad.
+**3. Optimierung.** Keine; die Bedingung wird je Iteration einmal ausgewertet (eine Glättungsmaximum-Schicht je Unterseitenschicht), Kosten nicht getrennt gemessen.
+**4. Richtigkeit.** Voller Lauf 5526 bestanden, 3 übersprungen; ruff check/format sauber. `test_zonenstuetze.py` (12 Tests, vorher rot, Gradiententest mit und ohne b1n). Durchsicht gegen das Konzept: Zonen bleiben fest (Dichte 1, keine Variable, nicht im Volumen); die Bedingung ist eine Nebenbedingung, kein Eingriff in die Zonenkonvention.
