@@ -1880,6 +1880,144 @@ KATALOG: dict[str, str] = {
         "The mesh of the result is missing for the optimised stress."
     ),
     "wie die Sprache": "as the language",
+    # Aufbau der Aufgabe (geometry_in, 27.11.2026)
+    " Ein Moment dieser Kraft stimmt dadurch nur näherungsweise.": (
+        " A moment of this force is therefore only approximate."
+    ),
+    (
+        "Die Aufgabe hat kein Lager. Ohne Lager ist das Gleichungssystem nicht "
+        "lösbar -- das Bauteil könnte sich frei bewegen. Markiere die Fläche, an "
+        "der es gehalten wird."
+    ): (
+        "The task has no support. Without a support the system of equations "
+        "cannot be solved -- the part could move freely. Mark the face where it is held."
+    ),
+    "Die Eckpunkte eines Flächenstücks enthalten Werte, die keine Zahlen sind.": (
+        "The corner points of a surface patch contain values that are not numbers."
+    ),
+    "Die Dreiecke des Flächenstücks haben zusammen keine Fläche.": (
+        "The triangles of the surface patch have no area together."
+    ),
+    (
+        " Es liegen zwar Knoten nah genug, aber keiner hängt an einem "
+        "materiellen Element -- die Fläche liegt im Leeren."
+    ): (
+        " There are nodes close enough, but none of them is attached to a "
+        "material element -- the face lies in empty space."
+    ),
+    "Die Dreiecke eines Flächenstücks sind Eckpunktnummern und müssen ganze Zahlen sein.": (
+        "The triangles of a surface patch are corner point numbers and must be integers."
+    ),
+    "Die drei Achsen des Quaders müssen paarweise senkrecht und auf eins normiert sein.": (
+        "The three axes of the box must be pairwise perpendicular and normalised to one."
+    ),
+    "kein Element": "no element",
+    "Die Bettfläche": "The bed face",
+    "Die Drehmatrix ist nicht orthogonal.": "The rotation matrix is not orthogonal.",
+    (
+        "Die Drehmatrix hat nicht die Determinante 1; sie wäre eine Spiegelung "
+        "und würde das Bauteil verkehrt herum legen."
+    ): (
+        "The rotation matrix does not have determinant 1; it would be a "
+        "mirroring and would place the part the wrong way round."
+    ),
+    "aus der Datei gelesen": "read from the file",
+    "der ersten Fläche": "the first face",
+    "der zweiten Fläche": "the second face",
+    "Die beiden Flächen liegen in derselben Ebene; dazwischen gibt es keine Mitte.": (
+        "The two faces lie in the same plane; there is no middle between them."
+    ),
+    (
+        "Die beiden Punkte liegen aufeinander; zwischen ihnen gibt es keine "
+        "Linie und damit keine Richtung."
+    ): (
+        "The two points lie on top of each other; there is no line between them "
+        "and thus no direction."
+    ),
+    "Das Netz hat keine endlichen Abmessungen.": "The mesh has no finite dimensions.",
+    (
+        "Das Netz ist nicht wasserdicht. Dann ist nicht festgelegt, was innen "
+        "und was außen ist, und die Voxelisierung wäre Raten. Netz im CAD oder "
+        "mit pymeshfix schließen."
+    ): (
+        "The mesh is not watertight. Then it is not defined what is inside and "
+        "what is outside, and the voxelisation would be guesswork. Close the "
+        "mesh in CAD or with pymeshfix."
+    ),
+    "Das Netz ist nicht wasserdicht; siehe `voxelisiere`.": (
+        "The mesh is not watertight; see `voxelisiere`."
+    ),
+    (
+        "Kein einziges Voxel liegt im Bauteil. Prüfe die Voxelgröße -- sie ist "
+        "vermutlich größer als das Bauteil."
+    ): (
+        "Not a single voxel lies inside the part. Check the voxel size -- it is "
+        "probably larger than the part."
+    ),
+    (
+        "Die Punkt-in-Körper-Abfrage von trimesh braucht das Paket 'rtree'. "
+        "Umgebung neu einrichten: powershell -ExecutionPolicy Bypass -File "
+        "scripts/umgebung_einrichten.ps1"
+    ): (
+        "The point-in-body query of trimesh needs the package 'rtree'. Set up "
+        "the environment again: powershell -ExecutionPolicy Bypass -File "
+        "scripts/umgebung_einrichten.ps1"
+    ),
+    # Konfiguration (config, 27.11.2026)
+    "Der Name darf nicht leer sein.": "The name must not be empty.",
+    "Der Ordner ist leer.": "The folder is empty.",
+    (
+        "Die Felder 'bruecke_aktiv', 'support_aktiv' und 'mindestdicke_aktiv' "
+        "fehlen im Abschnitt 'druck'. Alle gelten als an (Brücke, Support und "
+        "Mindestdicke werden beachtet, wie bisher); beim Speichern stehen sie in der Datei."
+    ): (
+        "The fields 'bruecke_aktiv', 'support_aktiv' and 'mindestdicke_aktiv' "
+        "are missing in the section 'druck'. All count as on (bridge, support "
+        "and minimum thickness are considered, as before); when saving they are "
+        "written to the file."
+    ),
+    (
+        "Die Felder 'bruecke_aktiv' und 'support_aktiv' fehlen im Abschnitt "
+        "'druck'. Beide gelten als an (Brücke und Support werden beachtet, wie "
+        "bisher); beim Speichern stehen sie in der Datei."
+    ): (
+        "The fields 'bruecke_aktiv' and 'support_aktiv' are missing in the "
+        "section 'druck'. Both count as on (bridge and support are considered, "
+        "as before); when saving they are written to the file."
+    ),
+    (
+        "Das Feld 'mindestdicke_aktiv' fehlt im Abschnitt 'druck'. Es gilt als "
+        "an (die Mindestdicke wird beachtet, wie bisher); beim Speichern steht "
+        "es in der Datei."
+    ): (
+        "The field 'mindestdicke_aktiv' is missing in the section 'druck'. It "
+        "counts as on (the minimum thickness is considered, as before); when "
+        "saving it is written to the file."
+    ),
+    (
+        "Support ist aus. Der Überhangfilter entfällt: Das Ergebnis darf "
+        "beliebige Überhänge haben und braucht Stützen."
+    ): (
+        "Support is off. The overhang filter is dropped: the result may have any "
+        "overhangs and needs supports."
+    ),
+    (
+        "Der Überhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das "
+        "Ergebnis kann Stützmaterial brauchen."
+    ): (
+        "The overhang angle is 90 degrees. The overhang filter is therefore off; "
+        "the result may need support material."
+    ),
+    "eine Bolzenpressung": "a bolt bearing pressure",
+    "eine Torsion": "a torsion",
+    "dem Materialprofil": "the material profile",
+    "dem zu schreibenden Profil": "the profile to be written",
+    "dem Druckerprofil": "the printer profile",
+    "von voxwerk angelegt; wird ersetzt\n": "created by voxwerk; will be replaced\n",
+    "dem Material im Projekt": "the material in the project",
+    "Eine isotrope Konfiguration braucht 'version: 2' (das Feld 'modus' gibt es erst dort).": (
+        "An isotropic configuration needs 'version: 2' (the field 'modus' only exists there)."
+    ),
 }
 
 

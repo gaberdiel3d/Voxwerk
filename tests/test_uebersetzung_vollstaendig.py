@@ -165,7 +165,7 @@ def test_vorlagen_haben_in_beiden_sprachen_dieselben_luecken() -> None:
 QUELLE = WURZEL.parent
 """`src/voxwerk`: Vorlagen gibt es überall, wo ein Satz mit Werten entsteht."""
 
-FERTIGE_PAKETE: tuple[str, ...] = ("ui",)
+FERTIGE_PAKETE: tuple[str, ...] = ("ui", "geometry_in", "config")
 """Teile des Programms, deren Sätze mit Werten schon übersetzt sind (wächst Paket für Paket)."""
 
 
@@ -217,3 +217,36 @@ def test_jeder_satz_mit_werten_hat_eine_englische_vorlage() -> None:
     zeilen = [f"{datei}: {t!r}" for datei, liste in offen.items() for t in liste[:5]]
     kopf = f"{anzahl} Vorlagen ohne englische Fassung, zum Beispiel:\n"
     assert anzahl == 0, kopf + "\n".join(zeilen[:40])
+
+
+def feste_meldungen(datei: Path) -> list[str]:
+    """Feste deutsche Sätze außerhalb der Oberfläche: Meldungen, Warnungen, Berichtszeilen."""
+    baum = ast.parse(datei.read_text(encoding="utf-8"))
+    doc = _docstrings(baum)
+    in_fstring = {id(v) for k in ast.walk(baum) if isinstance(k, ast.JoinedStr) for v in k.values}
+    aus = []
+    for k in ast.walk(baum):
+        if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
+            continue
+        if id(k) in doc or id(k) in in_fstring:
+            continue
+        t = k.value
+        if "\n    " in t:  # eingerückter Mehrzeiler: ein Docstring an ungewohnter Stelle
+            continue
+        if DEUTSCH.search(t) and " " in t.strip():
+            aus.append(t)
+    return aus
+
+
+def test_jede_feste_meldung_der_fertigen_pakete_hat_einen_eintrag() -> None:
+    offen: dict[str, list[str]] = {}
+    for datei in sorted(QUELLE.rglob("*.py")):
+        rel = datei.relative_to(QUELLE)
+        if rel.parts[0] == "ui" or rel.parts[0] not in FERTIGE_PAKETE:
+            continue
+        fehlt = sorted({t for t in feste_meldungen(datei) if t not in KATALOG})
+        if fehlt:
+            offen[rel.as_posix()] = fehlt
+    anzahl = sum(len(v) for v in offen.values())
+    zeilen = [f"{datei}: {t!r}" for datei, liste in offen.items() for t in liste[:5]]
+    assert anzahl == 0, f"{anzahl} feste Meldungen ohne Eintrag:\n" + "\n".join(zeilen[:40])
