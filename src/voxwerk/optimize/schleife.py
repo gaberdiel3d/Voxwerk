@@ -22,6 +22,7 @@ import numpy as np
 
 from voxwerk.design.stufen import HeavisideProjektion
 from voxwerk.fem.loeser import Loesungsbericht, Warmstart
+from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
 from voxwerk.optimize.funktionale import Funktionale, Iterationswerte
 from voxwerk.optimize.optimierer import (
     BEWEGUNGSGRENZE,
@@ -314,11 +315,13 @@ class Protokollzeile:
     v_dil: float | None = None
     schranke_dil: float | None = None
     stuetzbedarf: float | None = None
+    zonenstuetze: float | None = None
+    """Stützdefizit der Zonen-Unterseiten (Modus „Ohne Stützen“); `None` ohne diese Bedingung."""
 
     def als_json(self) -> str:
         """Die Zeile als JSON, wie sie in `verlauf.jsonl` steht."""
         daten = asdict(self)
-        for name in ("phase", "v_dil", "schranke_dil", "stuetzbedarf"):
+        for name in ("phase", "v_dil", "schranke_dil", "stuetzbedarf", "zonenstuetze"):
             if daten[name] is None:
                 del daten[name]
         return json.dumps(daten, ensure_ascii=False, sort_keys=True)
@@ -708,6 +711,12 @@ def nebenbedingungen(
     for bedingung, ableitung in zip(werte.festigkeit, werte.d_festigkeit, strict=True):
         g.append(bedingung.wert - 1.0)
         dg.append(ableitung)
+    if werte.zonenstuetze is not None:
+        # Zuletzt: Stützdefizit der Zonen-Unterseiten (Modus „Ohne Stützen“), auf die Toleranz
+        # normiert wie das Volumen auf seine Schranke.
+        assert werte.d_zonenstuetze is not None
+        g.append(werte.zonenstuetze / ZONENSTUETZE_TOLERANZ - 1.0)
+        dg.append(werte.d_zonenstuetze / ZONENSTUETZE_TOLERANZ)
     return np.array(g, dtype=np.float64), np.vstack(dg)
 
 
@@ -717,7 +726,7 @@ def _baue_optimierer(
     kurz = name.strip().lower()
     # Eine Bedingung fuer das Volumen, dazu eine je Lastfall fuer die
     # Festigkeit -- dieselbe Reihenfolge wie in `nebenbedingungen`.
-    anzahl = 1 + len(funktionale.bedingungen)
+    anzahl = 1 + len(funktionale.bedingungen) + (funktionale.zonenstuetze is not None)
     if kurz == "mma":
         return MmaOptimierer(
             anzahl_variablen=funktionale.n_aktiv,
@@ -727,6 +736,10 @@ def _baue_optimierer(
             x_max=konstanten.x_max,
         )
     if kurz == "oc":
+        if funktionale.zonenstuetze is not None:
+            raise ValueError(
+                "Die Stütze unter geschützten Zonen ist eine eigene Bedingung und braucht MMA."
+            )
         if funktionale.stuetzbewertung is not None:
             raise ValueError(
                 "Der Stützbedarf hat Sensitivitäten beider Vorzeichen und braucht MMA."
@@ -1077,6 +1090,7 @@ def optimiere(
                 iteration=iteration,
                 nachgiebigkeit=werte.nachgiebigkeit,
                 stuetzbedarf=werte.stuetzbedarf,
+                zonenstuetze=werte.zonenstuetze,
                 volumenanteil=werte.gedrucktes_volumen,
                 grauanteil=werte.grauanteil,
                 aenderung=aenderung,

@@ -49,6 +49,7 @@ from voxwerk.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
 )
+from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
 from voxwerk.optimize import (
     Checkpoint,
     Konstanten,
@@ -1456,6 +1457,18 @@ def rechne_projekt(
             **(
                 {"Gewicht des Stützbedarfs": f"{ergebnis.stuetzgewicht:g}"}
                 if ergebnis.stuetzgewicht is not None
+                else {}
+            ),
+            **(
+                {
+                    "Stütze unter geschützten Zonen": (
+                        f"mittleres Defizit² höchstens {ZONENSTUETZE_TOLERANZ:g}",
+                        "Modus „Ohne Stützen“: Die Unterseiten der geschützten Zonen brauchen "
+                        "eine Stütze von unten (Nebenbedingung); was schon bei vollem "
+                        "Entwurfsraum nicht stützbar ist, zählt nicht [A]",
+                    )
+                }
+                if aufgabe.drucker.ueberhang_erzwungen and aufgabe.zonen.fest.any()
                 else {}
             ),
             # Die Konstanten des Nachweises und der Warnung vor einer Auswahl

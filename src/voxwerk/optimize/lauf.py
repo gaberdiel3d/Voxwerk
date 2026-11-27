@@ -255,6 +255,16 @@ def baue_funktionale(
                 winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
                 bruecken_laenge_mm=aufgabe.drucker.wirksame_bruecken_laenge_mm,
             ).stuetzbedarf
+    # **Ohne Stützen: auch die geschützten Zonen brauchen eine Stütze von unten** (27.11.2026).
+    # Der Überhangfilter setzt sie als gedruckt und stützend; ob sie selbst getragen werden,
+    # fragte niemand (Fontblock: 2.702 von 2.730 Elementen einer Kraftzone schwebten).
+    zonenstuetze = None
+    if aufgabe.drucker.ueberhang_erzwungen and aufgabe.drucker.ueberhangwinkel_grad < 90:
+        zonenfilter = Ueberhangfilter(
+            aufgabe.gitter, aufgabe.zonen, winkel_grad=aufgabe.drucker.ueberhangwinkel_grad
+        )
+        if zonenfilter.zonenstuetze_noetig:
+            zonenstuetze = zonenfilter.zonenstuetze
     return Funktionale(
         aufgabe.zonen,
         kette if kette is not None else baue_entwurfskette(aufgabe),
@@ -282,6 +292,7 @@ def baue_funktionale(
         hierarchie_halten=hierarchie_halten,
         feinoperator=feinoperator,
         stuetzbewertung=stuetzbewertung,
+        zonenstuetze=zonenstuetze,
     )
 
 

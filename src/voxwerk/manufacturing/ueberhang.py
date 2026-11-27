@@ -152,6 +152,19 @@ def _brueckenpaare(laenge_mm: float, h_mm: float) -> tuple[tuple[int, int, int, 
     return tuple(paare)
 
 
+ZONENSTUETZE_TOLERANZ = 1e-3
+"""Wie groß das mittlere quadrierte Stützdefizit der Zonen-Unterseiten im Modus „Ohne Stützen“
+höchstens sein darf (Nebenbedingung für MMA, `Ueberhangfilter.zonenstuetze`). 1e-3 entspricht
+einem mittleren Defizit von etwa 3 % der Stütze, die der volle Entwurfsraum gäbe. [A] -- gewählt,
+am Fontblock geprüft (siehe Arbeitsstand vom 27.11.2026)."""
+
+ZONENSTUETZE_UNTERSEITE = 0.5
+"""Ein Zonenelement ist Unterseite, wenn die Zone allein es mit weniger als 0,5 stützt. Gemessen
+(27.11.2026, 45°, fünf Stützversätze): Das glatte Maximum gibt 1,0, sobald **eine** Stütze voll da
+ist, 1,044 bei allen fünf, und nahe 0 ohne. Liegt unter einem Zonenelement irgendwo Zone, trägt
+die Zone es selbst (ihr Inneres, ihre Ränder); nur wo gar keine liegt, ist es Unterseite."""
+
+
 GROESSTE_GANZE_POTENZ = 64
 """Bis zu welchem Exponenten `_hoch` durch Multiplikation rechnet."""
 
@@ -592,6 +605,7 @@ class Ueberhangfilter(Entwurfsstufe):
         # Der letzte Durchlauf samt der Stelle, an der er gilt. Siehe
         # `_lauf_zu`.
         self._gemerkt: tuple[np.ndarray, np.ndarray, Durchlauf] | None = None
+        self._zonenbezug_gemerkt: tuple[np.ndarray, np.ndarray] | None = None
         # Welcher Kern den Brueckenterm rechnet (`bruecke_kerne`): "numba" oder "numpy".
         # "automatisch" nimmt Numba, wenn es installiert ist. Danach nur noch aenderbar, um
         # beide Wege zu vergleichen (Tests, Messungen).
@@ -1116,6 +1130,64 @@ class Ueberhangfilter(Entwurfsstufe):
             traeger_liste[schicht] = traeger
 
         return Durchlauf(xi, gross_xis, anker_liste, bruecken_liste, traeger_liste)
+
+    def _zonenbezug(self) -> tuple[np.ndarray, np.ndarray]:
+        """Einmal je Filter: die Stütze bei vollem Entwurfsraum und die Maske der Unterseiten.
+
+        Unterseite ist ein festes Element oberhalb der Bettschicht, das die Zone allein (ohne jedes
+        andere Material) nicht trägt (`ZONENSTUETZE_UNTERSEITE`) und das bei vollem Entwurfsraum
+        überhaupt stützbar ist (`unerreichbare_elemente`). Der Bezug ist die Stütze bei vollem
+        Entwurfsraum, höchstens 1,0: Eine volle Stütze reicht zum Drucken.
+        """
+        if self._zonenbezug_gemerkt is None:
+            voll = self.gedruckte_dichte(np.ones(self.n_aktiv)).reshape(self._form)
+            nur_zone = np.where(self._fest, 1.0, 0.0)
+            bezug = np.zeros(self._form)
+            unterseite = np.zeros(self._form, dtype=bool)
+            nie = unerreichbare_elemente(self.gitter, ~self._leer, self.winkel_grad).reshape(
+                self._form
+            )
+            for z in range(self.bettschicht + 1, self._form[0]):
+                if not self._fest[z].any():
+                    continue
+                bezug[z] = self._smax(voll[z - 1])
+                eigen = self._smax(nur_zone[z - 1])
+                unterseite[z] = self._fest[z] & ~nie[z] & (eigen < ZONENSTUETZE_UNTERSEITE)
+            # Ziel ist eine volle Stütze (1,0), höchstens so viel wie der volle Entwurfsraum gibt.
+            self._zonenbezug_gemerkt = (np.minimum(bezug, 1.0), unterseite)
+        return self._zonenbezug_gemerkt
+
+    @property
+    def zonenstuetze_noetig(self) -> bool:
+        """Ob es Zonen-Unterseiten gibt, die eine Stütze von unten brauchen."""
+        return bool(self._zonenbezug()[1].any())
+
+    def zonenstuetze(self, rho: np.ndarray) -> tuple[float, np.ndarray]:
+        """Mittleres quadriertes Stützdefizit der Zonen-Unterseiten und Ableitung nach `rho`.
+
+        `rho` ist die **gedruckte** Dichte der aktiven Elemente (Ausgang dieses Filters). Je
+        Unterseitenelement zählt `max(Bezug - Stütze jetzt, 0)²` (Bezug siehe `_zonenbezug`), die
+        Stütze wie im Filter das glatte Maximum über die Lage darunter (ohne Brückenterm [A]:
+        eine Zone, die sich als Brücke tragen könnte, bekommt trotzdem eine Stütze -- strenger,
+        nie lockerer).
+        Gemittelt über die Unterseitenelemente. Die Ableitung gibt es nur für aktive Elemente;
+        feste und leere sind vorgegeben.
+        """
+        bezug, unterseite = self._zonenbezug()
+        anzahl = int(np.count_nonzero(unterseite))
+        if anzahl == 0:
+            return 0.0, np.zeros(self.n_aktiv)
+        feld = self._volles_feld(rho)
+        nach = np.zeros_like(feld)
+        summe = 0.0
+        for z in np.flatnonzero(unterseite.reshape(self._form[0], -1).any(axis=1)):
+            stuetze = self._smax(feld[z - 1])
+            defizit = np.where(unterseite[z], np.maximum(bezug[z] - stuetze, 0.0), 0.0)
+            if not defizit.any():
+                continue
+            summe += float(np.sum(defizit**2))
+            nach[z - 1] += self._smax_rueckwaerts(feld[z - 1], [-2.0 * defizit])[0]
+        return summe / anzahl, nach.ravel()[self.zonen.aktiv] / anzahl
 
     def stuetzbedarf(self, x: np.ndarray) -> tuple[float, np.ndarray]:
         """Geschätzte Stützkontaktfläche / Grundrissfläche und Ableitung nach x.

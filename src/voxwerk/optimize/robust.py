@@ -723,6 +723,7 @@ class RobusteFormulierung:
         v_int = float(rho.mean())
         schranke = self._schranke(v_dil, v_int, nachfuehren)
         stuetzbedarf, d_stuetzbedarf = f.stuetzbedarf(rho)
+        zonenstuetze, d_zonenstuetze = f.zonenstuetze_bei(rho)
 
         return Iterationswerte(
             nachgiebigkeit=c_ero,
@@ -738,6 +739,8 @@ class RobusteFormulierung:
             volumen_gedruckt=v_int,
             stuetzbedarf=stuetzbedarf,
             d_stuetzbedarf=d_stuetzbedarf,
+            zonenstuetze=zonenstuetze,
+            d_zonenstuetze=d_zonenstuetze,
         )
 
     def volumen_dilatiert_exakt(self, x: np.ndarray) -> float:

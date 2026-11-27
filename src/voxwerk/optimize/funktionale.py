@@ -112,6 +112,10 @@ class Iterationswerte:
     volumen_gedruckt: float | None = None
     stuetzbedarf: float | None = None
     d_stuetzbedarf: np.ndarray | None = None
+    # Modus „Ohne Stützen“ mit geschützten Zonen: das Stützdefizit ihrer Unterseiten
+    # (`Ueberhangfilter.zonenstuetze`), eine eigene Nebenbedingung für MMA.
+    zonenstuetze: float | None = None
+    d_zonenstuetze: np.ndarray | None = None
 
     def zielfunktion(self, bezug: float, stuetzgewicht: float) -> tuple[float, np.ndarray]:
         """Normierte Nachgiebigkeit und ggf. gewichteter Bedarf an Stützkontakt."""
@@ -151,6 +155,7 @@ class Funktionale:
         hierarchie_halten: bool = False,
         feinoperator: str = "automatisch",
         stuetzbewertung: Callable[[np.ndarray], tuple[float, np.ndarray]] | None = None,
+        zonenstuetze: Callable[[np.ndarray], tuple[float, np.ndarray]] | None = None,
     ):
         if not lastfaelle:
             raise ValueError("Es wurde kein Lastfall übergeben.")
@@ -174,6 +179,7 @@ class Funktionale:
         self.e_min = float(e_min)
         self._stufe_volumen = stufe_volumen(kette)
         self.stuetzbewertung = stuetzbewertung
+        self.zonenstuetze = zonenstuetze
         self.verfahren = verfahren
         # **Ohne Angabe bleibt es scharf.** Wer grob suchen will, sagt es --
         # `fuehre_lauf_aus` tut das, ein Gradiententest nicht. Ein
@@ -239,6 +245,13 @@ class Funktionale:
         if self.stuetzbewertung is None:
             return None, None
         wert, d_rho = self.stuetzbewertung(rho)
+        return wert, self.kette.backward(d_rho, von_stufe=self._stufe_volumen)
+
+    def zonenstuetze_bei(self, rho: np.ndarray) -> tuple[float | None, np.ndarray | None]:
+        """Stützdefizit der Zonen-Unterseiten und Ableitung nach x am gedruckten Entwurf."""
+        if self.zonenstuetze is None:
+            return None, None
+        wert, d_rho = self.zonenstuetze(rho)
         return wert, self.kette.backward(d_rho, von_stufe=self._stufe_volumen)
 
     def _mitschreiben(self, loeser, art: str = "zustand") -> Mitschrift:
@@ -405,6 +418,7 @@ class Funktionale:
         d_festigkeit = tuple(zurueck[1:-1])
         d_volumenanteil = zurueck[-1]
         stuetzbedarf, d_stuetzbedarf = self.stuetzbedarf(rho_quer)
+        zonenstuetze, d_zonenstuetze = self.zonenstuetze_bei(rho_quer)
 
         return Iterationswerte(
             nachgiebigkeit=nachgiebigkeit,
@@ -418,4 +432,6 @@ class Funktionale:
             loesungen=tuple(mitschrift),
             stuetzbedarf=stuetzbedarf,
             d_stuetzbedarf=d_stuetzbedarf,
+            zonenstuetze=zonenstuetze,
+            d_zonenstuetze=d_zonenstuetze,
         )
