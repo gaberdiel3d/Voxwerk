@@ -106,7 +106,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
             Befehl(
                 "datei.oeffnen",
                 "Öffnen",
-                "Liest eine vorhandene Konfigurationsdatei und baut die Aufgabe auf.",
+                "Öffnet ein Projekt mit seinen Werten. Ein STEP oder STL wird ein neuer, "
+                "leerer Entwurf wie bei „Neu“.",
                 "oeffnen",
                 "_oeffnen_waehlen",
             ),

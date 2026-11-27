@@ -1503,11 +1503,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._bauteil_beschriften()
 
     def _oeffnen_waehlen(self) -> None:
+        """Öffnen: ein Projekt, eine Konfiguration oder ein 3D-Modell (Nutzer, 27.11.2026).
+
+        Vorher zeigte der Dialog nur Projekte; wer ein STEP laden wollte, öffnete die gleichnamige
+        `.sopt` daneben und bekam deren alte Lager und Kräfte. Ein Modell legt jetzt einen leeren
+        Entwurf an wie „Neu“ (siehe `oeffne`).
+        """
+        from voxwerk.ui.entwurf import MODELLENDUNGEN
+
+        modelle = " ".join(f"*{e}" for e in MODELLENDUNGEN)
         name, _ = QtWidgets.QFileDialog.getOpenFileName(
             self,
-            uebersetze("Projekt öffnen"),
+            uebersetze("Öffnen"),
             "",
-            "Projekt (*.sopt);;Konfiguration (*.yaml *.yml)",
+            f"{uebersetze('Projekt oder 3D-Modell')} (*{pdatei.ENDUNG} {modelle} *.yaml *.yml);;"
+            f"{uebersetze('Projekt')} (*{pdatei.ENDUNG});;"
+            f"{uebersetze('3D-Modell, neuer Entwurf')} ({modelle});;"
+            f"{uebersetze('Konfiguration')} (*.yaml *.yml)",
         )
         if name:
             self.oeffne(Path(name))
@@ -1521,7 +1533,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Ergebnis entscheidet. Stattdessen steht das Teil in der
         3D-Ansicht, und beides wird angeklickt.
         """
-        from voxwerk.ui.entwurf import MODELLENDUNGEN, entwurf_aus_modell
+        from voxwerk.ui.entwurf import MODELLENDUNGEN
 
         if not self._darf_verlassen():
             return
@@ -1531,7 +1543,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         if not name:
             return
-        modell = Path(name)
+        self._entwurf_aus(Path(name))
+
+    def _entwurf_aus(self, modell: Path) -> None:
+        """Ein neuer, leerer Entwurf aus einem STEP oder STL; fragt Einheit (STL) und Modus.
+
+        Eigene Methode, weil „Neu“ und „Öffnen“ (mit einem Modell statt einem Projekt) beide hier
+        ankommen. Ob ungespeicherte Änderungen verlassen werden dürfen, hat der Aufrufer gefragt.
+        """
+        from voxwerk.ui.entwurf import entwurf_aus_modell
 
         einheit: str | None = None
         if modell.suffix.lower() == ".stl":
@@ -1648,11 +1668,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def oeffne(self, pfad: Path) -> None:
         """Oeffnet ein Projekt (.sopt) oder eine Konfiguration und baut die Aufgabe auf.
 
-        Bei ungespeicherten Aenderungen fragt das Fenster zuerst.
+        Bei ungespeicherten Aenderungen fragt das Fenster zuerst. Ein STEP oder STL wird kein
+        Projekt, sondern ein neuer, leerer Entwurf wie bei „Neu“ (`_entwurf_aus`).
         """
+        from voxwerk.ui.entwurf import MODELLENDUNGEN
+
         if not self._darf_verlassen():
             return
         pfad = Path(pfad)
+        if pfad.suffix.lower() in MODELLENDUNGEN:
+            self._entwurf_aus(pfad)
+            return
         offen: pdatei.Geoeffnet | None = None
         konfig_pfad = pfad
         if pfad.suffix.lower() == pdatei.ENDUNG:

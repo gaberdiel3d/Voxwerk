@@ -1,4 +1,4 @@
-# Arbeitsstand und Merkzettel
+﻿# Arbeitsstand und Merkzettel
 
 > **Zur Benennung:** Bis zum 14.11.2026 hieß das Programm *Strukturoptimierer* (Paket `strukturoptimierer`). Es heißt **Voxwerk** (Paket und Befehl `voxwerk` seit dem 15.11.2026, Umgebungsvariablen `VOXWERK_*` und Datenordner `voxwerk` seit dem 22.11.2026). Ältere Abschnitte unten nennen noch den alten Namen; das ist Geschichte und wurde nicht umgeschrieben.
 
@@ -11387,3 +11387,13 @@ Mit Deckel 2000 (`festigkeit_deckel.py`): **232 / 219 / 142 Schritte, 252 / 233 
 **2. Aufräumen.** Keins nötig; die Prüfskripte bleiben im Scratchpad.
 **3. Optimierung.** Keine; die Bedingung wird je Iteration einmal ausgewertet (eine Glättungsmaximum-Schicht je Unterseitenschicht), Kosten nicht getrennt gemessen.
 **4. Richtigkeit.** Voller Lauf 5526 bestanden, 3 übersprungen; ruff check/format sauber. `test_zonenstuetze.py` (12 Tests, vorher rot, Gradiententest mit und ohne b1n). Durchsicht gegen das Konzept: Zonen bleiben fest (Dichte 1, keine Variable, nicht im Volumen); die Bedingung ist eine Nebenbedingung, kein Eingriff in die Zonenkonvention.
+
+### Durchsicht nach „Öffnen nimmt auch STEP und STL“ (27.11.2026)
+
+**Anlass (Nutzer):** Beim Öffnen eines STEP über den Knopf „Öffnen“ erschienen alte Einstellungen. Der Dialog zeigte nur `.sopt` und `.yaml`; neben jedem Beispiel-STEP liegt die gleichnamige `.sopt`, und die wurde geöffnet, samt ihren Lagern und Kräften. „Neu aus 3D-Modell“ selbst übernimmt nichts (geprüft: gemerkt werden nur Sprache, Einheiten, Maus, Kürzel, Fenstergröße, Zuletzt geöffnet).
+**1. Analyse.** *Gebaut:* Der Öffnen-Dialog zeigt Projekte, Konfigurationen und 3D-Modelle (eigener Filter „3D-Modell, neuer Entwurf“). `oeffne` leitet ein STEP/STL an `_entwurf_aus` weiter, einen leeren Entwurf wie bei „Neu“ (Einheit bei STL und Modus werden gefragt); damit gilt das auch für „Zuletzt geöffnet“ und die Befehlszeile. „Neu“ ruft dieselbe Methode. Hinweistext des Knopfs und Übersetzungen nachgeführt. *Angenommen und offen:* nichts.
+**2. Aufräumen.** Die Entwurfsanlage steht an einer Stelle (`_entwurf_aus`); `_neu_aus_modell` fragt nur noch die Datei.
+**3. Optimierung.** Keine, nicht laufzeitrelevant.
+**4. Richtigkeit.** `test_ui_oeffnen_modell.py` (4 Tests, vorher rot: STL und STEP wurden als YAML gelesen). ruff check/format sauber. Voller Lauf 5530 bestanden, 3 übersprungen, 2384 s.
+
+**Nebenbei gemessen, Welle (STEP des Nutzers, gewölbte Freiform-Oberseite):** Lager in drei Bohrungen (r 2,5 mm, Ring 2 mm), 500 N nach unten auf die gewölbte Fläche (Flächenstück, 3.190,6 mm²) mit 2 mm Flächenschale, eingerichtet per Skript über die Klickwege des Fensters. 0,7 mm Voxel (0,55 mm passte nicht in den freien Speicher: 8,7 GB nötig, 9,3 GB frei bei Spitze 10,4 GB), 108 Iterationen, 19 min. Fertiges Netz wasserdicht, ein Teil, −0,015 % Volumen; Nachweis am Netz gerechnet (Nachgiebigkeit +2,1 %, Auslastung −1,7 %); Brücken ohne Meldung. Der bei der Kuppel offene Punkt (undichtes Netz nach dem Boolean an gewölbten Außenflächen) trat hier **nicht** auf. *Offen:* Die Nachstellschwelle wanderte von 0,46 auf 0,35 (mehr als bei den bisherigen Teilen); Ursache nicht untersucht. 1.862 von 40.045 Elementen der Flächenschale lagen außerhalb des Entwurfsraums.
