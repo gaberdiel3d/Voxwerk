@@ -11421,3 +11421,10 @@ Mit Deckel 2000 (`festigkeit_deckel.py`): **232 / 219 / 142 Schritte, 252 / 233 
 **2. Aufräumen.** Keins nötig.
 **3. Optimierung.** Keine, nicht laufzeitrelevant.
 **4. Richtigkeit.** Neu `test_uebersetzung_vollstaendig.py` (jeder feste Oberflächentext hat einen Eintrag; Vorlagen haben in beiden Sprachen dieselben Lücken) und `test_ui_englisch.py` (Tooltip, Reiter, Start auf Englisch und zurück, Dialog beim Öffnen, kein bekannter deutscher Text im englischen Hauptfenster); vorher rot. Alle Oberflächentests: 836 bestanden, 1 rot (`test_abbrechen_wirkt_zwischen_zwei_lagen`, Zeittest mit 0,15-s-Schritten, unter Last; allein fünfmal grün). ruff sauber.
+
+### Durchsicht nach „Englisch, Stufe 2: Sätze mit Werten (Oberfläche)“ (27.11.2026)
+
+**1. Analyse.** *Gebaut:* `ui.sprache.uebersetze` erkennt einen fertigen deutschen Satz an seiner Vorlage (`ui/sprache_vorlagen.VORLAGEN`, Lücken `{0}`, `{1}` ...), nimmt die Werte heraus, übersetzt sie ihrerseits (eine Meldung in der Meldung) und setzt sie in die englische Vorlage; mehrzeilige Texte zeilenweise; Ergebnisse im Zwischenspeicher (`lru_cache`, beim Sprachwechsel geleert). Die Vorlagen entstehen aus den f-Strings des Quelltexts (`tests/test_uebersetzung_vollstaendig.vorlage_aus`); 118 für die Oberfläche eingetragen. Statuszeile, Warnfeld und Protokoll übersetzen an der Anzeige (eine Stelle je Feld, `_uebersetze_meldungen`), das Warnfeld beim Sprachwechsel neu; Massenzeile und Klappbereich-Zusammenfassungen ebenso. *Gemessen:* englisches Hauptfenster (Beispiel winkel_test) vorher 33 von 111 Texten deutsch, jetzt 1 (das Warnfeld mit Meldungen des Aufbaus: Paket „Rechnung“ folgt). *Angenommen und offen:* Mehrdeutige Vorlagen: Es gewinnt die mit dem längsten festen Text; nicht an echten Kollisionen geprüft.
+**2. Aufräumen.** Keins nötig.
+**3. Optimierung.** Keine gemessen; die Muster werden einmal gebaut und nach dem Anfang des Satzes vorsortiert.
+**4. Richtigkeit.** Neu `test_sprache_vorlagen.py` (8, vorher rot), Vollständigkeit der Vorlagen für `ui` in `test_uebersetzung_vollstaendig.py`. Betroffene Sprach- und Fenstertests 150 bestanden. ruff sauber.

@@ -33,6 +33,11 @@ als eine ganze.
 
 from __future__ import annotations
 
+import functools
+import re
+
+from voxwerk.ui.sprache_vorlagen import VORLAGEN as _VORLAGEN_DATEI
+
 SPRACHEN: tuple[str, ...] = ("de", "en")
 """Die Kürzel, die `setze_sprache` annimmt."""
 
@@ -1894,18 +1899,86 @@ def setze_sprache(kuerzel: str) -> None:
     if kuerzel not in SPRACHEN:
         raise ValueError(f"Unbekannte Sprache '{kuerzel}'. Möglich sind: {', '.join(SPRACHEN)}.")
     _aktuell = kuerzel
+    _uebersetze_en.cache_clear()  # Katalog oder Vorlagen könnten sich geändert haben (Tests)
 
 
 def uebersetze(text: str) -> str:
     """Den Text in der eingestellten Sprache.
 
+    Der Reihe nach: ein fester Eintrag im Katalog; sonst eine Vorlage mit Lücken (`VORLAGEN`, ein
+    Satz mit Werten), deren Werte selbst wieder übersetzt werden; sonst bei mehrzeiligem Text jede
+    Zeile für sich.
+
     **Ohne Eintrag bleibt der deutsche Text stehen.** Ein Platzhalter oder
     eine leere Zeichenkette wäre schlimmer: Der Leser sähe dann gar nichts
     statt wenigstens etwas, das er nachschlagen kann.
     """
-    if _aktuell == "de":
+    if _aktuell == "de" or not text:
         return text
-    return KATALOG.get(text, text)
+    return _uebersetze_en(text)
+
+
+@functools.lru_cache(maxsize=20000)
+def _uebersetze_en(text: str) -> str:
+    fest = KATALOG.get(text)
+    if fest is not None:
+        return fest
+    aus_vorlage = _nach_vorlage(text)
+    if aus_vorlage is not None:
+        return aus_vorlage
+    if "\n" in text:
+        return "\n".join(_uebersetze_en(z) if z.strip() else z for z in text.split("\n"))
+    return text
+
+
+_LUECKE = re.compile(r"{(\d+)}")
+
+VORLAGEN: dict[str, str] = _VORLAGEN_DATEI
+"""Deutsche Vorlage mit Lücken auf englische, siehe `sprache_vorlagen.py`."""
+
+_VORLAGEN_GEBAUT: dict[str, list[tuple[re.Pattern[str], list[int], str]]] | None = None
+"""Die Vorlagen als Muster, nach dem Anfang ihres festen Textes sortiert (einmal gebaut)."""
+
+
+def _schluessel(anfang: str) -> str:
+    return anfang[:4]
+
+
+def _baue_vorlagen() -> dict[str, list[tuple[re.Pattern[str], list[int], str]]]:
+    """Jede Vorlage als Muster; die längsten festen Texte zuerst, damit die genaueste gewinnt."""
+    gruppen: dict[str, list[tuple[int, re.Pattern[str], list[int], str]]] = {}
+    for deutsch, englisch in VORLAGEN.items():
+        teile = _LUECKE.split(deutsch)
+        muster = "".join(re.escape(t) if i % 2 == 0 else "(.+?)" for i, t in enumerate(teile))
+        nummern = [int(t) for t in teile[1::2]]
+        fest = sum(len(t) for t in teile[0::2])
+        gruppen.setdefault(_schluessel(teile[0]), []).append(
+            (fest, re.compile(muster + r"\Z", re.DOTALL), nummern, englisch)
+        )
+    return {
+        k: [(m, n, e) for _f, m, n, e in sorted(v, key=lambda x: -x[0])] for k, v in gruppen.items()
+    }
+
+
+def _setze_ein(englisch: str, werte: dict[int, str]) -> str:
+    return _LUECKE.sub(lambda m: werte.get(int(m.group(1)), m.group(0)), englisch)
+
+
+def _nach_vorlage(text: str) -> str | None:
+    global _VORLAGEN_GEBAUT
+    if _VORLAGEN_GEBAUT is None:
+        _VORLAGEN_GEBAUT = _baue_vorlagen()
+        _uebersetze_en.cache_clear()
+    kandidaten = _VORLAGEN_GEBAUT.get(_schluessel(text), []) + _VORLAGEN_GEBAUT.get("", [])
+    for muster, nummern, englisch in kandidaten:
+        treffer = muster.match(text)
+        if treffer is None:
+            continue
+        werte = dict.fromkeys(range(len(nummern)), "")
+        for nummer, wert in zip(nummern, treffer.groups(), strict=True):
+            werte[nummer] = _uebersetze_en(wert)
+        return _setze_ein(englisch, werte)
+    return None
 
 
 def vorlage(text: str, **werte: object) -> str:

@@ -77,7 +77,7 @@ class Klappbereich(QtWidgets.QWidget):
         if offen or self._zusammenfassung is None:
             self._knopf.setText(titel)
             return
-        self._knopf.setText(f"{titel}    {self._zusammenfassung()}")
+        self._knopf.setText(f"{titel}    {uebersetze(self._zusammenfassung())}")
 
     def aktualisiere(self) -> None:
         """Holt die Zusammenfassung neu -- nach jeder Aenderung im Bereich."""

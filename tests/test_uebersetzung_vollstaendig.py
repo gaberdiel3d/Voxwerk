@@ -127,7 +127,7 @@ def sichtbare_texte(datei: Path) -> list[str]:
 
 
 def _dateien() -> list[Path]:
-    return sorted(p for p in WURZEL.rglob("*.py") if p.name != "sprache.py")
+    return sorted(p for p in WURZEL.rglob("*.py") if not p.name.startswith("sprache"))
 
 
 def fehlende() -> dict[str, list[str]]:
@@ -160,3 +160,60 @@ def test_vorlagen_haben_in_beiden_sprachen_dieselben_luecken() -> None:
     luecke = re.compile(r"{(\w+)}")
     falsch = [k for k, v in KATALOG.items() if set(luecke.findall(k)) != set(luecke.findall(v))]
     assert not falsch, falsch[:10]
+
+
+QUELLE = WURZEL.parent
+"""`src/voxwerk`: Vorlagen gibt es überall, wo ein Satz mit Werten entsteht."""
+
+FERTIGE_PAKETE: tuple[str, ...] = ("ui",)
+"""Teile des Programms, deren Sätze mit Werten schon übersetzt sind (wächst Paket für Paket)."""
+
+
+def vorlage_aus(knoten: ast.JoinedStr) -> str:
+    """Der f-String als Vorlage: jeder eingesetzte Wert wird eine nummerierte Lücke."""
+    teile, nummer = [], 0
+    for wert in knoten.values:
+        if isinstance(wert, ast.Constant):
+            teile.append(str(wert.value))
+        else:
+            teile.append("{" + str(nummer) + "}")
+            nummer += 1
+    return "".join(teile)
+
+
+def deutsche_vorlagen(datei: Path) -> list[str]:
+    """Die Vorlagen der f-Strings einer Datei, die deutsch aussehen."""
+    baum = ast.parse(datei.read_text(encoding="utf-8"))
+    aus = []
+    for k in ast.walk(baum):
+        if isinstance(k, ast.JoinedStr):
+            v = vorlage_aus(k)
+            fest = _LUECKE_ALLE.sub("", v)
+            if DEUTSCH.search(fest) and sum(c.isalpha() for c in fest) >= 4:
+                aus.append(v)
+    return aus
+
+
+_LUECKE_ALLE = re.compile(r"{\d+}")
+
+
+def fehlende_vorlagen(pakete: tuple[str, ...] = FERTIGE_PAKETE) -> dict[str, list[str]]:
+    from voxwerk.ui.sprache import VORLAGEN
+
+    aus: dict[str, list[str]] = {}
+    for datei in sorted(QUELLE.rglob("*.py")):
+        rel = datei.relative_to(QUELLE)
+        if rel.parts[0] not in pakete or datei.name.startswith("sprache"):
+            continue
+        offen = sorted({v for v in deutsche_vorlagen(datei) if v not in VORLAGEN})
+        if offen:
+            aus[rel.as_posix()] = offen
+    return aus
+
+
+def test_jeder_satz_mit_werten_hat_eine_englische_vorlage() -> None:
+    offen = fehlende_vorlagen()
+    anzahl = sum(len(v) for v in offen.values())
+    zeilen = [f"{datei}: {t!r}" for datei, liste in offen.items() for t in liste[:5]]
+    kopf = f"{anzahl} Vorlagen ohne englische Fassung, zum Beispiel:\n"
+    assert anzahl == 0, kopf + "\n".join(zeilen[:40])

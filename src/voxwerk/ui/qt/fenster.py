@@ -339,6 +339,10 @@ def _mit_beschriftung(zeichnen):
     return umhuellt
 
 
+_URTEXT_WARNFELD = "voxwerk_urtext"
+"""Der deutsche Text im Warnfeld, damit ein Sprachwechsel ihn neu übersetzen kann."""
+
+
 class Hauptfenster(QtWidgets.QMainWindow):
     """Dialog links, Modellansicht rechts."""
 
@@ -449,10 +453,34 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if anwendung is not None:
             self._dialoguebersetzer = DialogUebersetzer(self)
             anwendung.installEventFilter(self._dialoguebersetzer)
+        self._uebersetze_meldungen()
         self._trennzeichen_anwenden()
         self._setze_bedienbar(False)
         if pfad is not None:
             self.oeffne(Path(pfad))
+
+    def _uebersetze_meldungen(self) -> None:
+        """Statuszeile und Warnfeld zeigen jeden Text in der eingestellten Sprache.
+
+        Dorthin gehen Sätze mit Werten (vorgemerkte Markierungen, Warnungen des Aufbaus), die an
+        über hundert Stellen entstehen. Übersetzt wird hier an der Anzeige, nicht an jeder Stelle
+        (`uebersetze` erkennt die Sätze an ihren Vorlagen, Nutzer 27.11.2026: alles auf Englisch).
+        """
+        leiste = self.statusBar()
+        zeige = leiste.showMessage
+
+        def zeige_uebersetzt(text: str, dauer: int = 0) -> None:
+            zeige(uebersetze(text), dauer)
+
+        leiste.showMessage = zeige_uebersetzt  # type: ignore[method-assign]
+        feld = self._warnfeld
+        setze = feld.setText
+
+        def setze_uebersetzt(text: str) -> None:
+            feld.setProperty(_URTEXT_WARNFELD, text)  # für den nächsten Sprachwechsel
+            setze(uebersetze(text))
+
+        feld.setText = setze_uebersetzt  # type: ignore[method-assign]
 
     @property
     def _veraltet(self) -> bool:
@@ -1509,6 +1537,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._zeige_voxel()
         if self.konfiguration is not None:
             self._bauteil_beschriften()
+        urtext = self._warnfeld.property(_URTEXT_WARNFELD)
+        if urtext:
+            self._warnfeld.setText(str(urtext))
 
     def _oeffnen_waehlen(self) -> None:
         """Öffnen: ein Projekt, eine Konfiguration oder ein 3D-Modell (Nutzer, 27.11.2026).
@@ -2754,8 +2785,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         self._ausgangsmasse.setText(self._masse_text(bild.entwurfsraum_g))
         self._bauteilmasse.setText(
-            f"{self._masse_text(bild.bauteil_g)}  "
-            f"(davon {self._masse_text(bild.geschuetzt_g)} geschützt)"
+            uebersetze(
+                f"{self._masse_text(bild.bauteil_g)}  "
+                f"(davon {self._masse_text(bild.geschuetzt_g)} geschützt)"
+            )
         )
         self._zielmasse.blockSignals(True)
         self._zielmasse.setze_intern(bild.ziel_entwurfsraum_g * eh.GRAMM_IN_T)
@@ -4687,7 +4720,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.statusBar().showMessage("Der Lauf rechnet ...")
 
     def _protokolliere(self, zeile: str) -> None:
-        self._protokoll.appendPlainText(zeile.rstrip())
+        self._protokoll.appendPlainText(uebersetze(zeile.rstrip()))
 
     def _zeige_fortschritt(self, gefahren: int, geplant: int) -> None:
         if self._balken.maximum() == 0:
