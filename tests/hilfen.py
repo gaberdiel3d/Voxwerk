@@ -272,7 +272,9 @@ def schreibe_step_kuppel(pfad: Path, radius_mm: float, stich_mm: float) -> Path:
     from OCP.gp import gp_Pnt
 
     block = BRepPrimAPI_MakeBox(50.0, 50.0, 10.0).Shape()
-    kugel = BRepPrimAPI_MakeSphere(gp_Pnt(25.0, 25.0, 10.0 + stich_mm - radius_mm), radius_mm).Shape()
+    kugel = BRepPrimAPI_MakeSphere(
+        gp_Pnt(25.0, 25.0, 10.0 + stich_mm - radius_mm), radius_mm
+    ).Shape()
     deckel = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 10.0), 50.0, 50.0, stich_mm + 1.0).Shape()
     kappe = BRepAlgoAPI_Common(kugel, deckel).Shape()
     return _schreibe_step(BRepAlgoAPI_Fuse(block, kappe).Shape(), pfad)
