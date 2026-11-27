@@ -1,4 +1,4 @@
-﻿# Arbeitsstand und Merkzettel
+# Arbeitsstand und Merkzettel
 
 > **Zur Benennung:** Bis zum 14.11.2026 hieß das Programm *Strukturoptimierer* (Paket `strukturoptimierer`). Es heißt **Voxwerk** (Paket und Befehl `voxwerk` seit dem 15.11.2026, Umgebungsvariablen `VOXWERK_*` und Datenordner `voxwerk` seit dem 22.11.2026). Ältere Abschnitte unten nennen noch den alten Namen; das ist Geschichte und wurde nicht umgeschrieben.
 
