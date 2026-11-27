@@ -1139,11 +1139,12 @@ def rechne_projekt(
     schreibe_export_info(ziel, konfiguration, aufbau.system)
 
     # Das Spannungsbild (von Mises in MPa, Original und optimiert) ist zum Ansehen da; scheitert
-    # es, ist der Lauf trotzdem gültig -- eine Warnung sagt es.
+    # es, ist der Lauf trotzdem gültig -- eine Warnung sagt es. Es schneidet bei derselben
+    # Schwelle wie Netz und Festigkeitsprüfung, zeigt also dasselbe Bauteil (27.11.2026).
     try:
         schreibe_spannungsbild(
             ziel / SPANNUNGSBILD_NPZ,
-            spannungsbild(aufgabe, ergebnis.dichte, vorlage=vorlage),
+            spannungsbild(aufgabe, ergebnis.dichte, schwelle=fertig.schwelle, vorlage=vorlage),
             aufgabe.gitter,
         )
     except (ValueError, RuntimeError, MemoryError) as fehler:
@@ -1172,6 +1173,7 @@ def rechne_projekt(
                 for a in liste
                 for i, roh in enumerate(auswahlen_von(a))
             ],
+            schwelle=fertig.schwelle,
         )
     except ValueError as fehler:
         abdeckung = []

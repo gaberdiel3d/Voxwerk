@@ -281,3 +281,41 @@ class TestSpannungsbildImLauf:
         lauf = pd.ergebnisordner(projekt) / "lauf_001"
         assert (lauf / "ergebnis.stl").is_file()
         assert not (lauf / "spannungsbild.npz").exists()
+
+
+def test_spannungsbild_und_abdeckung_nehmen_die_schwelle_des_fertigen_netzes(
+    projekt: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Das Bild zeigt dasselbe Bauteil wie Netz und Festigkeitsprüfung (27.11.2026).
+
+    Bis dahin schnitt es bei 0,5, das Netz und die Prüfung bei der korrigierten Schwelle
+    (Wandwinkel2: 0,478; Voxelvolumen 189.136 statt 189.494 mm^3).
+    """
+    import voxwerk.projekt as pj
+
+    gesehen: dict[str, float | None] = {}
+    echtes_bild, echtes_netz, echte_abdeckung = (
+        pj.spannungsbild,
+        pj.fertiges_netz,
+        pj.abdeckung_der_auswahlen,
+    )
+
+    def bild(*args, **kwargs):
+        gesehen["bild"] = kwargs.get("schwelle")
+        return echtes_bild(*args, **kwargs)
+
+    def abdeckung(*args, **kwargs):
+        gesehen["abdeckung"] = kwargs.get("schwelle")
+        return echte_abdeckung(*args, **kwargs)
+
+    def netz(*args, **kwargs):
+        fertig = echtes_netz(*args, **kwargs)
+        gesehen["netz"] = fertig.schwelle
+        return fertig
+
+    monkeypatch.setattr(pj, "spannungsbild", bild)
+    monkeypatch.setattr(pj, "fertiges_netz", netz)
+    monkeypatch.setattr(pj, "abdeckung_der_auswahlen", abdeckung)
+    haupt(["rechne", str(projekt), "--still"])
+    assert gesehen["bild"] is not None
+    assert gesehen["bild"] == gesehen["netz"] == gesehen["abdeckung"]

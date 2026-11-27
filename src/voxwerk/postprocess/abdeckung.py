@@ -23,7 +23,8 @@ GRENZE_ANTEIL = 0.9
 """Darunter warnt der Bericht. [A] -- gewählt, nicht gemessen."""
 
 SCHWELLE = 0.5
-"""Ab welcher Dichte ein Element als Material gilt (wie im Nachweisschritt)."""
+"""Voreinstellung, ab welcher Dichte ein Element als Material gilt. Der Lauf übergibt die Schwelle
+des fertigen Netzes (wie Festigkeitsprüfung und Spannungsbild, 27.11.2026)."""
 
 
 @dataclass(frozen=True)
