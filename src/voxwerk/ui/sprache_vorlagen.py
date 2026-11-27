@@ -3081,4 +3081,549 @@ VORLAGEN: dict[str, str] = {
     "Die größte zulässige Abweichung muss ab 0 mm sein, angegeben ist {0}.": (
         "The largest allowed deviation must be 0 mm or more, given is {0}."
     ),
+    # validation (27.11.2026)
+    (
+        "{0} '{1}' liegt {2} mm vom fertigen Netz entfernt (Grenze {3} mm). Das "
+        "fertige Bauteil reicht dort nicht hin: Die Binarisierung hat das graue "
+        "Material an der Einleitung weggeschnitten, die Glättung die Fläche "
+        "weiter eingezogen. **Die Rechnung gilt damit für ein anderes Bauteil "
+        "als das fertige.** {4}"
+    ): (
+        "{0} '{1}' lies {2} mm from the finished mesh (limit {3} mm). The "
+        "finished part does not reach there: the binarisation cut away the grey "
+        "material at the introduction, the smoothing drew the face in further. "
+        "**The calculation therefore applies to a different part than the "
+        "finished one.** {4}"
+    ),
+    "{0} (CG mit AMG, {1} Iterationen, Restresiduum {2})": (
+        "{0} (CG with AMG, {1} iterations, residual {2})"
+    ),
+    "Die Voxelkante muss positiv und endlich sein, angegeben ist {0} mm.": (
+        "The voxel size must be positive and finite, given is {0} mm."
+    ),
+    (
+        "Nachgiebigkeit {0} N*mm {1}; Auslastung {2} {3}; {4} Tetraeder, {5} "
+        "Freiheitsgrade, {6} s; Löser {7}"
+    ): (
+        "Compliance {0} N*mm {1}; utilisation {2} {3}; {4} tetrahedra, {5} "
+        "degrees of freedom, {6} s; solver {7}"
+    ),
+    "'{0}' enthält kein Dreiecksnetz.": "'{0}' contains no triangle mesh.",
+    "{0} relativ (echtes Residuum höchstens {1})": "{0} relative (true residual at most {1})",
+    (
+        "ITERATIV_TOLERANZ: CG mit AMG (pyamg, smoothed aggregation mit dessen "
+        "Vorgabeparametern, Starrkörpermoden als Nahnullraum, Keim {0}) bricht "
+        "ab, wenn das Residuum so weit unter der Last liegt; gilt, wenn ohne "
+        "PARDISO iterativ gerechnet wird."
+    ): (
+        "ITERATIV_TOLERANZ: CG with AMG (pyamg, smoothed aggregation with its "
+        "default parameters, rigid body modes as near null space, seed {0}) "
+        "stops when the residual is this far below the load; applies when "
+        "calculating iteratively without PARDISO."
+    ),
+    "fTetWild ist nicht benutzbar ({0})": "fTetWild is not usable ({0})",
+    "  Lastfall {0}: Löser {1}{2}": "  Load case {0}: solver {1}{2}",
+    (
+        "Das Lager '{0}' trifft das fertige Netz nicht: Kein Knoten liegt näher "
+        "als {1} mm (Toleranz) an der Auswahl. {2}"
+    ): (
+        "The support '{0}' does not hit the finished mesh: no node lies closer "
+        "than {1} mm (tolerance) to the selection. {2}"
+    ),
+    (
+        "Das Lager '{0}' trifft keine Randfläche des fertigen Netzes: Kein "
+        "Mittelpunkt einer Randfacette liegt näher als {1} mm (Toleranz) an der "
+        "Auswahl. Entweder liegt die Auswahl im Inneren des Bauteils, oder die "
+        "Haut weicht dort weiter von ihr ab als die Toleranz (Hautfehler, zu "
+        "grobe Facettierung). Im zweiten Fall: {2}"
+    ): (
+        "The support '{0}' hits no boundary face of the finished mesh: no centre "
+        "of a boundary facet lies closer than {1} mm (tolerance) to the "
+        "selection. Either the selection lies inside the part, or the skin "
+        "deviates from it further than the tolerance there (skin error, too "
+        "coarse faceting). In the second case: {2}"
+    ),
+    (
+        "Die Kraft '{0}' trifft das fertige Netz nicht: Kein Knoten liegt näher "
+        "als {1} mm (Toleranz) an der Auswahl. {2}"
+    ): (
+        "The force '{0}' does not hit the finished mesh: no node lies closer "
+        "than {1} mm (tolerance) to the selection. {2}"
+    ),
+    (
+        "Die Kraft '{0}' trifft keine Randfläche des fertigen Netzes: Kein "
+        "Mittelpunkt einer Randfacette liegt näher als {1} mm (Toleranz) an der "
+        "Auswahl. Eine Flächenlast braucht eine Fläche, auf der sie angreift. {2}"
+    ): (
+        "The force '{0}' hits no boundary face of the finished mesh: no centre "
+        "of a boundary facet lies closer than {1} mm (tolerance) to the "
+        "selection. A surface load needs a face to act on. {2}"
+    ),
+    (
+        "Die Feder '{0}' trifft keine Randfläche des fertigen Netzes: Kein "
+        "Mittelpunkt einer Randfacette liegt näher als {1} mm (Toleranz) an der "
+        "Auswahl. {2}"
+    ): (
+        "The spring '{0}' hits no boundary face of the finished mesh: no centre "
+        "of a boundary facet lies closer than {1} mm (tolerance) to the selection. {2}"
+    ),
+    "Das Tetraedernetz entstand nicht: {0}": "The tetrahedral mesh was not created: {0}",
+    (
+        "CalculiX antwortet nicht (Rückgabewert {0}). Auf diesem Rechner ist das "
+        "das Muster einer Blockade durch Smart App Control; siehe docs/umgebung.md"
+    ): (
+        "CalculiX does not respond (return value {0}). On this computer that is "
+        "the pattern of a block by Smart App Control; see docs/umgebung.md"
+    ),
+    "CalculiX ließ sich nicht aufrufen: {0}: {1}": "CalculiX could not be called: {0}: {1}",
+    "CalculiX hat keine Ergebnisdatei geschrieben: {0}": "CalculiX wrote no result file: {0}",
+    "In {0} wurde kein Block zu '{1}' gefunden.": "No block for '{1}' was found in {0}.",
+    "CalculiX ist nicht benutzbar: {0}": "CalculiX is not usable: {0}",
+    "CalculiX brach ab (Rückgabe {0}).\nLetzte Ausgabe:\n{1}": (
+        "CalculiX stopped (return {0}).\nLast output:\n{1}"
+    ),
+    (
+        "Auslastung Voxelmodell {0}, fertiges Netz {1} ({2}); höchste Stelle am "
+        "Netz bei ({3}, {4}, {5}) mm; bewertet {6} gegen {7} Elemente (Zone {8} "
+        "mm, Glättung im Radius {9} mm)"
+    ): (
+        "Utilisation voxel model {0}, finished mesh {1} ({2}); highest point on "
+        "the mesh at ({3}, {4}, {5}) mm; evaluated {6} against {7} elements "
+        "(zone {8} mm, smoothing within radius {9} mm)"
+    ),
+    "Der Radius muss mindestens 0 sein, angegeben ist {0}.": (
+        "The radius must be at least 0, given is {0}."
+    ),
+    "Werte ({0}), Mittelpunkte ({1}) und Volumen ({2}) müssen gleich viele Elemente beschreiben.": (
+        "Values ({0}), centres ({1}) and volumes ({2}) must describe the same number of elements."
+    ),
+    (
+        "Die Zone muss positiv sein, angegeben ist {0}. Ohne Abstand zur "
+        "Lasteinleitung bewertet der Nachweis die Spitze der Einspannung."
+    ): (
+        "The zone must be positive, given is {0}. Without distance from the load "
+        "introduction the verification evaluates the peak at the clamping."
+    ),
+    (
+        "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Tetraeder "
+        "übrig. Die Zone reicht {0} mm von **jeder** der beiden Ebenen -- das "
+        "Bauteil muss in der Lastachse länger sein als das Doppelte davon."
+    ): (
+        "After excluding the load introduction zones no tetrahedron is left. The "
+        "zone reaches {0} mm from **each** of the two planes -- the part must be "
+        "longer than twice that along the load axis."
+    ),
+    "Das Voxelmodell liefert keine brauchbare Auslastung ({0}). Prüfe Lagerung und Last.": (
+        "The voxel model delivers no usable utilisation ({0}). Check supports and load."
+    ),
+    "Die Achse muss 0, 1 oder 2 sein, angegeben ist {0}.": (
+        "The axis must be 0, 1 or 2, given is {0}."
+    ),
+    (
+        "Das Paket pytetwild lässt sich nicht laden, weil das Paket {0} fehlt, "
+        "das es beim Import braucht (pip install {1})"
+    ): (
+        "The package pytetwild cannot be loaded because the package {0}, which "
+        "it needs on import, is missing (pip install {1})"
+    ),
+    (
+        "Das Paket pytetwild lässt sich nicht laden: {0}: {1}. Wird eine DLL "
+        "blockiert (Smart App Control), siehe docs/umgebung.md"
+    ): (
+        "The package pytetwild cannot be loaded: {0}: {1}. If a DLL is blocked "
+        "(Smart App Control), see docs/umgebung.md"
+    ),
+    "Die Elementgröße muss positiv und endlich sein, angegeben ist {0}.": (
+        "The element size must be positive and finite, given is {0}."
+    ),
+    "Die Knoten müssen die Form (n, 3) haben, angegeben ist {0}.": (
+        "The nodes must have the shape (n, 3), given is {0}."
+    ),
+    "Die Dreiecke müssen die Form (m, 3) haben, angegeben ist {0}.": (
+        "The triangles must have the shape (m, 3), given is {0}."
+    ),
+    "Die Dreiecke müssen Knotennummern sein, angegeben ist {0}.": (
+        "The triangles must be node numbers, given is {0}."
+    ),
+    (
+        "Die Dreiecke verweisen auf Knoten, die es nicht gibt (Nummern {0} bis "
+        "{1}, vorhanden 0 bis {2})."
+    ): ("The triangles refer to nodes that do not exist (numbers {0} to {1}, present 0 to {2})."),
+    (
+        "Die Oberfläche ist nicht dicht: {0} Kanten gehören nicht zu genau zwei "
+        "Dreiecken. Ein Tetraedernetz lässt sich nur in eine geschlossene "
+        "Oberfläche füllen."
+    ): (
+        "The surface is not closed: {0} edges do not belong to exactly two "
+        "triangles. A tetrahedral mesh can only fill a closed surface."
+    ),
+    "Die Oberfläche hat zu viele Knoten für fTetWild ({0}).": (
+        "The surface has too many nodes for fTetWild ({0})."
+    ),
+    "fTetWild ist nicht benutzbar ({0}). Es vernetzt den Nachweis am fertigen Netz.": (
+        "fTetWild is not usable ({0}). It meshes the verification on the finished mesh."
+    ),
+    "fTetWild hat keine Tetraeder erzeugt (Form {0}). Umschließt die Oberfläche einen Körper?": (
+        "fTetWild produced no tetrahedra (shape {0}). Does the surface enclose a body?"
+    ),
+    "Das Dichtefeld muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The density field must have the shape ({0},), given is {1}."
+    ),
+    "Auf der Lagerebene {0} = {1} liegt kein Knoten.": (
+        "No node lies on the support plane {0} = {1}."
+    ),
+    (
+        "Auf der Lagerebene {0} = {1} liegt kein Freiheitsgrad des "
+        "Tetraedernetzes. Häufigste Ursache: Das Netz ist geglättet, und die "
+        "Glättung hat die ebene Stirnfläche abgerundet -- dann liegt dort nichts "
+        "mehr genau auf der Ebene. Das Konzept sieht dafür den Boolean mit dem "
+        "CAD-Körper vor (`postprocess.setze_cad_wieder_ein`), der die ebenen "
+        "Flächen zurückholt. Er gehört vor den Nachweis."
+    ): (
+        "No degree of freedom of the tetrahedral mesh lies on the support plane "
+        "{0} = {1}. Most common cause: the mesh is smoothed, and the smoothing "
+        "rounded the flat end face -- then nothing lies exactly on the plane any "
+        "more. The concept provides the boolean with the CAD body for that "
+        "(`postprocess.setze_cad_wieder_ein`), which brings back the flat faces. "
+        "It belongs before the verification."
+    ),
+    "Das Voxelmodell liefert keine brauchbare Nachgiebigkeit ({0}). Prüfe Lagerung und Last.": (
+        "The voxel model delivers no usable compliance ({0}). Check supports and load."
+    ),
+    "Die Kraft braucht drei Zahlen, angegeben ist {0}.": (
+        "The force needs three numbers, given is {0}."
+    ),
+    "Die {0} muss 0, 1 oder 2 sein, angegeben ist {1}.": "The {0} must be 0, 1 or 2, given is {1}.",
+    "Netz für den Nachweis vergröbert: {0} auf {1} Dreiecke, Volumen {2} %.": (
+        "Mesh for the verification coarsened: {0} to {1} triangles, volume {2} %."
+    ),
+    "Die Fläche muss positiv und endlich sein, angegeben ist {0} mm^2.": (
+        "The area must be positive and finite, given is {0} mm^2."
+    ),
+    "Die Kante muss positiv und endlich sein, angegeben ist {0} mm.": (
+        "The edge must be positive and finite, given is {0} mm."
+    ),
+    "Netz für den Nachweis unverändert: {0} Dreiecke{1}.": (
+        "Mesh for the verification unchanged: {0} triangles{1}."
+    ),
+    (
+        "Das Netz '{0}' ist nicht wasserdicht. Ein Tetraedernetz lässt sich nur "
+        "in eine geschlossene Oberfläche füllen."
+    ): ("The mesh '{0}' is not watertight. A tetrahedral mesh can only fill a closed surface."),
+    "die Vergröberung hat das Volumen um {0} % verändert (erlaubt sind {1} %)": (
+        "the coarsening changed the volume by {0} % (allowed are {1} %)"
+    ),
+    "Reduktion auf das {0}fache abgeschwächt, weil sie sonst das Netz öffnete": (
+        "reduction weakened to {0} times, because it otherwise opened the mesh"
+    ),
+    "OCP kann '{0}' nicht lesen (Status {1}).": "OCP cannot read '{0}' (status {1}).",
+    "Die Abmessungen müssen drei positive Zahlen sein: {0}": (
+        "The dimensions must be three positive numbers: {0}"
+    ),
+    "Die Ordnung muss 1 oder 2 sein, angegeben ist {0}.": "The order must be 1 or 2, given is {0}.",
+    "Die Tetraeder müssen die Form (m, 4) haben, angegeben ist {0}.": (
+        "The tetrahedra must have the shape (m, 4), given is {0}."
+    ),
+    "Der Quadraturgrad muss eine ganze Zahl ab 1 sein, angegeben ist {0}.": (
+        "The quadrature degree must be an integer of 1 or more, given is {0}."
+    ),
+    "Die Spannung muss drei Werte haben, angegeben ist {0}.": (
+        "The stress must have three values, given is {0}."
+    ),
+    "Die Konstitutivmatrix muss 6x6 sein, angegeben ist {0}.": (
+        "The constitutive matrix must be 6x6, given is {0}."
+    ),
+    "Unbekannter Löser '{0}'. Möglich sind {1}.": "Unknown solver '{0}'. Possible are {1}.",
+    (
+        "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht "
+        "konvergiert: nach {0} von höchstens {1} Schritten ein Residuum von {2} "
+        "statt höchstens {3}. Es wird nicht auf SuperLU ausgewichen. Abhilfe: "
+        "PARDISO installieren, ausdrücklich loeser='superlu' wählen (braucht bei "
+        "feinem Netz sehr viel Speicher) oder mit größerer mindestkante_mm "
+        "nachweisen. Ein schlecht angebundener Netzteil (Insel, nur über eine "
+        "Kante hängend) kann ebenfalls die Ursache sein. Die Matrix hat {4} "
+        "Zusammenhangskomponenten, davon {5} ohne Lager"
+    ): (
+        "The iterative solver of the mesh verification (CG with AMG) did not "
+        "converge: after {0} of at most {1} steps a residual of {2} instead of "
+        "at most {3}. It does not fall back to SuperLU. Remedy: install PARDISO, "
+        "explicitly choose loeser='superlu' (needs a lot of memory for a fine "
+        "mesh) or verify with a larger mindestkante_mm. A poorly connected part "
+        "of the mesh (island, attached only by one edge) can also be the cause. "
+        "The matrix has {4} connected components, of which {5} without support"
+    ),
+    "Die Federsteifigkeit braucht drei endliche Werte ab null, angegeben ist {0}.": (
+        "The spring stiffness needs three finite values of zero or more, given is {0}."
+    ),
+    "Die Toleranz darf nicht negativ sein, angegeben ist {0}.": (
+        "The tolerance must not be negative, given is {0}."
+    ),
+    (
+        "Die Summe der Flächenlast stimmt nicht mit der Vorgabe überein: {0} "
+        "statt {1} N (relative Abweichung {2})."
+    ): (
+        "The sum of the surface load does not match the requirement: {0} instead "
+        "of {1} N (relative deviation {2})."
+    ),
+    (
+        "Das Moment der Flächenlast stimmt nicht mit der Vorgabe überein: {0} "
+        "statt {1} Nmm (relative Abweichung {2}). Die Momentenformel ist exakt, "
+        "solange die Fläche eben ist oder entlang der Momentenachse symmetrisch "
+        "liegt. Hier ist beides nicht der Fall -- prüfe, ob die Auswahl die "
+        "Fläche ringsum und über die ganze Länge trifft."
+    ): (
+        "The moment of the surface load does not match the requirement: {0} "
+        "instead of {1} Nmm (relative deviation {2}). The moment formula is "
+        "exact as long as the face is flat or lies symmetrically along the "
+        "moment axis. Neither is the case here -- check whether the selection "
+        "hits the face all around and over the whole length."
+    ),
+    "Die Richtung der Schwerkraft braucht drei Zahlen ungleich null: {0}.": (
+        "The direction of gravity needs three numbers not all zero: {0}."
+    ),
+    "Die Beschleunigung muss positiv sein, angegeben ist {0}.": (
+        "The acceleration must be positive, given is {0}."
+    ),
+    "Die Drehzahl muss positiv und endlich sein (Umdrehungen je Minute), angegeben ist {0}.": (
+        "The rotational speed must be positive and finite (revolutions per minute), given is {0}."
+    ),
+    "Die Dichte darf nicht negativ sein, angegeben ist {0}.": (
+        "The density must not be negative, given is {0}."
+    ),
+    "Der Kraftvektor muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The force vector must have the shape ({0},), given is {1}."
+    ),
+    " (zwischen {0} und {1} Freiheitsgrade; sie schweben, die Matrix ist dort singulär).": (
+        " (between {0} and {1} degrees of freedom; they float, the matrix is singular there)."
+    ),
+    "Unbekannte Verteilung '{0}'. Möglich sind 'gleichmaessig' und 'bolzenpressung'.": (
+        "Unknown distribution '{0}'. Possible are 'gleichmaessig' and 'bolzenpressung'."
+    ),
+    # fem (27.11.2026)
+    "Die Kantenlänge h muss eine positive Zahl sein, angegeben ist {0}.": (
+        "The edge length h must be a positive number, given is {0}."
+    ),
+    "Die Konstitutivmatrix muss 6x6 sein (Voigt), angegeben ist {0}.": (
+        "The constitutive matrix must be 6x6 (Voigt), given is {0}."
+    ),
+    "Die Knotenkoordinaten müssen die Form (n, 3) haben, angegeben ist {0}.": (
+        "The node coordinates must have the shape (n, 3), given is {0}."
+    ),
+    "Die Elementlasten müssen die Form ({0}, {1}, 3) haben, angegeben ist {2}.": (
+        "The element loads must have the shape ({0}, {1}, 3), given is {2}."
+    ),
+    "Der Druck muss eine Zahl sein, angegeben ist {0}.": (
+        "The pressure must be a number, given is {0}."
+    ),
+    (
+        "Die Auswahl enthält Flächen verschiedener Richtung (die Vektorfläche "
+        "hebt sich auf, {0} von {1} mm^2). Druck braucht eine ebene oder "
+        "einheitlich ausgerichtete Fläche; für eine Bohrung die Bolzenpressung "
+        "mit einer Kraft verwenden."
+    ): (
+        "The selection contains faces of different directions (the vector area "
+        "cancels out, {0} of {1} mm^2). Pressure needs a flat or uniformly "
+        "oriented face; for a hole use the bolt bearing pressure with a force."
+    ),
+    "Die Kraft enthält Werte, die keine Zahlen sind: {0}.": (
+        "The force contains values that are not numbers: {0}."
+    ),
+    "Das Moment enthält Werte, die keine Zahlen sind: {0}.": (
+        "The moment contains values that are not numbers: {0}."
+    ),
+    "Es gibt {0} Knoten, aber {1} Kräfte.": "There are {0} nodes, but {1} forces.",
+    (
+        "Die Summe der Knotenkräfte stimmt nicht mit der Vorgabe überein: {0} "
+        "statt {1} N (relative Abweichung {2})."
+    ): (
+        "The sum of the nodal forces does not match the requirement: {0} instead "
+        "of {1} N (relative deviation {2})."
+    ),
+    (
+        "Das Moment der Knotenkräfte stimmt nicht mit der Vorgabe überein: {0} "
+        "statt {1} Nmm (relative Abweichung {2}). Die Momentenformel ist exakt, "
+        "solange die Knoten in einer Ebene liegen oder entlang der Momentenachse "
+        "symmetrisch verteilt sind. Hier ist beides nicht der Fall -- prüfe, ob "
+        "die Auswahl die Fläche ringsum und über die ganze Länge trifft."
+    ): (
+        "The moment of the nodal forces does not match the requirement: {0} "
+        "instead of {1} Nmm (relative deviation {2}). The moment formula is "
+        "exact as long as the nodes lie in a plane or are distributed "
+        "symmetrically along the moment axis. Neither is the case here -- check "
+        "whether the selection hits the face all around and over the whole length."
+    ),
+    "Der Kraftvektor muss die Form ({0},) haben.": "The force vector must have the shape ({0},).",
+    "Es gibt {0} Knoten, aber Kräfte der Form {1}.": (
+        "There are {0} nodes, but forces of shape {1}."
+    ),
+    "Die Spannung braucht drei Zahlen, angegeben ist {0}.": (
+        "The stress needs three numbers, given is {0}."
+    ),
+    (
+        "Auf der Ebene {0} = {1} liegt keine Fläche eines materiellen Elements. "
+        "Prüfe die Lage der Lastfläche."
+    ): (
+        "No face of a material element lies on the plane {0} = {1}. Check the "
+        "position of the load face."
+    ),
+    (
+        "Die Gewichte müssen je Punkt eine nicht negative Zahl sein; angegeben "
+        "sind {0} Gewichte für {1} Punkte, oder sie sind negativ."
+    ): (
+        "The weights must be a non-negative number per point; given are {0} "
+        "weights for {1} points, or they are negative."
+    ),
+    "Die Knotenkoordinaten müssen die Form (nknoten, 3) haben, angegeben ist {0}.": (
+        "The node coordinates must have the shape (nknoten, 3), given is {0}."
+    ),
+    (
+        "Unbekanntes Löserverfahren '{0}'. Möglich sind 'automatisch', 'direkt', "
+        "'amg' und 'mehrgitter'."
+    ): (
+        "Unknown solver method '{0}'. Possible are 'automatisch', 'direkt', 'amg' and 'mehrgitter'."
+    ),
+    "Die Starrkörpermoden müssen die Form ({0}, 6) haben, angegeben ist {1}.": (
+        "The rigid body modes must have the shape ({0}, 6), given is {1}."
+    ),
+    "Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {0}.": (
+        "The tolerance of the solver must be positive and finite, given is {0}."
+    ),
+    (
+        "Der AMG-Löser hat nach {0} Iterationen ein Residuum von {1} statt der "
+        "geforderten {2}. Die Lösung ist unbrauchbar und wird nicht "
+        "zurückgegeben. Häufige Ursachen: freischwebende Materialinseln ohne "
+        "Anbindung an ein Lager, eine zu niedrige Iterationsgrenze, oder ein "
+        "E_min, das zu klein für die Kondition der Aufgabe ist."
+    ): (
+        "After {0} iterations the AMG solver has a residual of {1} instead of "
+        "the required {2}. The solution is unusable and is not returned. Common "
+        "causes: free-floating material islands without connection to a support, "
+        "too low an iteration limit, or an E_min that is too small for the "
+        "conditioning of the task."
+    ),
+    "Der Startvektor muss die Form {0} haben, angegeben ist {1}.": (
+        "The starting vector must have the shape {0}, given is {1}."
+    ),
+    (
+        "Der AMG-Löser hat nach {0} Iterationen ein Residuum von {1} statt der "
+        "geforderten {2} (Abbruch: {3}). Die Lösung ist unbrauchbar und wird "
+        "nicht zurückgegeben. Häufige Ursachen: freischwebende Materialinseln "
+        "ohne Anbindung an ein Lager oder eine zu niedrige Iterationsgrenze."
+    ): (
+        "After {0} iterations the AMG solver has a residual of {1} instead of "
+        "the required {2} (stop: {3}). The solution is unusable and is not "
+        "returned. Common causes: free-floating material islands without "
+        "connection to a support or too low an iteration limit."
+    ),
+    "Unbekannte Art der Lösung '{0}'. Möglich sind {1}.": (
+        "Unknown kind of solution '{0}'. Possible are {1}."
+    ),
+    (
+        "Der AMG-Löser ist nach {0} Iterationen nicht mehr vorangekommen: Das "
+        "beste Residuum {1} (bei Iteration {2}) wurde seit mehr als {3} "
+        "Iterationen nicht unterboten, die Lösung wird nicht zurückgegeben. "
+        "Häufige Ursachen: freischwebende Materialinseln oder Gelenke ohne "
+        "Anbindung an ein Lager (das System ist dann praktisch singulär), oder "
+        "ein E_min, das zu klein für die Kondition der Aufgabe ist."
+    ): (
+        "The AMG solver made no more progress after {0} iterations: the best "
+        "residual {1} (at iteration {2}) has not been beaten for more than {3} "
+        "iterations, the solution is not returned. Common causes: free-floating "
+        "material islands or hinges without connection to a support (the system "
+        "is then practically singular), or an E_min that is too small for the "
+        "conditioning of the task."
+    ),
+    "Der Vektor muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The vector must have the shape ({0},), given is {1}."
+    ),
+    "Das Gitter braucht drei Elementzahlen von mindestens 1, angegeben ist {0}.": (
+        "The grid needs three element counts of at least 1, given is {0}."
+    ),
+    "Die Elementfreiheitsgrade müssen die Form ({0}, 24) haben, angegeben ist {1}.": (
+        "The element degrees of freedom must have the shape ({0}, 24), given is {1}."
+    ),
+    "Die Sperrmaske muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The fixing mask must have the shape ({0},), given is {1}."
+    ),
+    "Die Elementmatrix muss die Form (24, 24) haben, angegeben ist {0}.": (
+        "The element matrix must have the shape (24, 24), given is {0}."
+    ),
+    "Die Grenze der gröbsten Stufe muss mindestens 1 sein, angegeben ist {0}.": (
+        "The limit of the coarsest level must be at least 1, given is {0}."
+    ),
+    (
+        "Die Maske der aktiven Elemente muss ein boolesches Feld der Form ({0},) "
+        "sein, angegeben ist {1} {2}."
+    ): (
+        "The mask of the active elements must be a boolean field of shape ({0},), given is {1} {2}."
+    ),
+    "Die Diagonalplätze müssen die Form ({0},) haben, angegeben ist {1}.": (
+        "The diagonal slots must have the shape ({0},), given is {1}."
+    ),
+    "Die Federdiagonale muss die Form ({0},) und nur Werte ab null haben.": (
+        "The spring diagonal must have the shape ({0},) and only values of zero or more."
+    ),
+    (
+        "Stufe {0} des Mehrgitters hat Diagonalwerte, die nicht positiv sind. "
+        "Die Steifigkeitsmatrix ist dann nicht positiv definit; prüfe Skalierung und Lager."
+    ): (
+        "Level {0} of the multigrid has diagonal values that are not positive. "
+        "The stiffness matrix is then not positive definite; check scaling and supports."
+    ),
+    "Die gröbste Stufe des Mehrgitters lässt sich nicht zerlegen: {0}": (
+        "The coarsest level of the multigrid cannot be factorised: {0}"
+    ),
+    "Die Matrix hat die Form {0}, das Gitter des Mehrgitters {1} Freiheitsgrade.": (
+        "The matrix has the shape {0}, the grid of the multigrid {1} degrees of freedom."
+    ),
+    "Die Skalierung muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The scaling must have the shape ({0},), given is {1}."
+    ),
+    "Die Iterationsgrenze muss mindestens 1 sein, angegeben ist {0}.": (
+        "The iteration limit must be at least 1, given is {0}."
+    ),
+    "Die Dichte muss zwischen 0 und {0} liegen, angegeben ist der Bereich {1} bis {2}.": (
+        "The density must lie between 0 and {0}, given is the range {1} to {2}."
+    ),
+    "E_min muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
+        "E_min must lie between 0 and 1, given is {0}."
+    ),
+    "Die Dichte muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The density must have the shape ({0},), given is {1}."
+    ),
+    "Es gibt {0} Lastfälle, aber {1} Gewichte.": "There are {0} load cases, but {1} weights.",
+    "Gesperrte Freiheitsgrade liegen außerhalb von 0 bis {0}.": (
+        "Fixed degrees of freedom lie outside 0 to {0}."
+    ),
+    "Das Gitter von pyMOTO passt nicht zu unserem: {0} gegen {1} Elemente.": (
+        "The grid of pyMOTO does not fit ours: {0} against {1} elements."
+    ),
+    "Der Verschiebungsvektor muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The displacement vector must have the shape ({0},), given is {1}."
+    ),
+    "Der zweite Vektor muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The second vector must have the shape ({0},), given is {1}."
+    ),
+    "Die Zahl der Teile muss mindestens 1 sein, angegeben ist {0}.": (
+        "The number of parts must be at least 1, given is {0}."
+    ),
+    "Die Gitterabmessungen müssen mindestens 1 sein, angegeben {0}.": (
+        "The grid dimensions must be at least 1, given {0}."
+    ),
+    (
+        "Die Zuordnung der Freiheitsgrade muss ganzzahlig mit Form ({0}, 24) "
+        "sein, angegeben ist {1} {2}."
+    ): (
+        "The mapping of the degrees of freedom must be integer with shape ({0}, "
+        "24), given is {1} {2}."
+    ),
+    "Die Zahl der Nichtnullen kann nicht negativ sein, angegeben {0}.": (
+        "The number of non-zeros cannot be negative, given {0}."
+    ),
+    "Die Zuordnung der Freiheitsgrade enthält Werte außerhalb von 0 bis {0}.": (
+        "The mapping of the degrees of freedom contains values outside 0 to {0}."
+    ),
+    "Der Block des Zusammenbaus muss mindestens ein Element haben, angegeben sind {0}.": (
+        "The assembly block must have at least one element, given are {0}."
+    ),
 }

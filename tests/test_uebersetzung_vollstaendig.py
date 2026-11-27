@@ -165,7 +165,7 @@ def test_vorlagen_haben_in_beiden_sprachen_dieselben_luecken() -> None:
 QUELLE = WURZEL.parent
 """`src/voxwerk`: Vorlagen gibt es überall, wo ein Satz mit Werten entsteht."""
 
-FERTIGE_PAKETE: tuple[str, ...] = ("ui", "geometry_in", "config", "core", "manufacturing", "optimize", "projekt.py", "report", "strength", "postprocess")
+FERTIGE_PAKETE: tuple[str, ...] = ("ui", "geometry_in", "config", "core", "manufacturing", "optimize", "projekt.py", "report", "strength", "postprocess", "validation", "fem")
 """Teile des Programms, deren Sätze mit Werten schon übersetzt sind (wächst Paket für Paket)."""
 
 

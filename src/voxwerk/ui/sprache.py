@@ -2829,6 +2829,396 @@ KATALOG: dict[str, str] = {
     "Das Netz ist nicht wasserdicht; es lässt sich nicht verlässlich vereinfachen.": (
         "The mesh is not watertight; it cannot be simplified reliably."
     ),
+    # validation (27.11.2026)
+    (
+        "Abhilfe: die Fläche als geschützten Bereich markieren -- im Fenster "
+        "genügt ein Offset beim Markieren."
+    ): (
+        "Remedy: mark the face as a protected region -- in the window an offset "
+        "when marking is enough."
+    ),
+    (
+        "Die Auswertevorschrift am Netz ist **nicht geeicht**. Gemessen am "
+        "Testteil mit fTetWild-Netzen (03.11.2026, 1 mm Voxelkante): Bei Zonen "
+        "bis etwa 8 mm sitzt das Maximum am Zonenrand eines Lagers, die Zahl "
+        "misst also den Abfall der Lasteinleitung (etwa 11 % je mm bei 3 mm "
+        "Zone). Eine Zone von 10 statt 6 mm senkt sie um 19 % (0,0411 auf "
+        "0,0332), eine Glättung über 2 statt 1 mm bei 3 mm Zone um 2,2 %. Über "
+        "neu erzeugte Netze streut sie bei 4 mm Zone um 0,6 % (8 Netze). Das "
+        "Konzept verlangt dafür eine feste Vorschrift; unsere ist aus dem "
+        "Voxelmodell übernommen und am Netz nicht an Versuchen geprüft."
+    ): (
+        "The evaluation rule on the mesh is **not calibrated**. Measured on the "
+        "test part with fTetWild meshes (03.11.2026, 1 mm voxel size): for zones "
+        "up to about 8 mm the maximum sits at the zone edge of a support, so the "
+        "number measures the drop of the load introduction (about 11 % per mm "
+        "with a 3 mm zone). A zone of 10 instead of 6 mm lowers it by 19 % "
+        "(0.0411 to 0.0332), smoothing over 2 instead of 1 mm with a 3 mm zone "
+        "by 2.2 %. Over newly generated meshes it scatters by 0.6 % with a 4 mm "
+        "zone (8 meshes). The concept requires a fixed rule for it; ours is "
+        "taken over from the voxel model and not checked against tests on the mesh."
+    ),
+    "kein Vergleichswert": "no comparison value",
+    "Warnschwelle Lager und Kräfte am Netz": "Warning threshold supports and forces on the mesh",
+    "Band um Lager und Last am Netz": "Band around support and load on the mesh",
+    "Ausnahmezone um Lager und Kraft am Netz": (
+        "Exclusion zone around support and force on the mesh"
+    ),
+    "Hülle des Nachweisvernetzers": "Envelope of the verification mesher",
+    "Toleranz des iterativen Nachweislösers": "Tolerance of the iterative verification solver",
+    "Glätter des iterativen Nachweislösers": "Smoother of the iterative verification solver",
+    "Schrittgrenze des iterativen Nachweislösers": (
+        "Step limit of the iterative verification solver"
+    ),
+    "Das Netz hat keine Punkte; daran lässt sich nichts messen.": (
+        "The mesh has no points; nothing can be measured on it."
+    ),
+    "kein Löser": "no solver",
+    "Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.": (
+        "The task has no support; without supports there is nothing to calculate."
+    ),
+    "Die Aufgabe hat keine Last; ohne Last ist nichts zu rechnen.": (
+        "The task has no load; without a load there is nothing to calculate."
+    ),
+    (
+        "ANTEIL_VOXELKANTE: Liegt eine Auswahl weiter vom fertigen Netz "
+        "entfernt, erreicht das fertige Teil sie nicht; der Lauf warnt und "
+        "beanstandet das Ergebnis. Unabhängig vom Band des Nachweises, auch ohne Nachweis."
+    ): (
+        "ANTEIL_VOXELKANTE: if a selection lies further from the finished mesh, "
+        "the finished part does not reach it; the run warns and flags the "
+        "result. Independent of the band of the verification, also without verification."
+    ),
+    (
+        "NACHWEIS_MINDESTKANTE_MM: Die Tetraederkante des Nachweises folgt der "
+        "Voxelkante, wird aber nie feiner als dieser Wert."
+    ): (
+        "NACHWEIS_MINDESTKANTE_MM: the tetrahedron edge of the verification "
+        "follows the voxel size, but never becomes finer than this value."
+    ),
+    (
+        "ORDNUNG: Polynomgrad der Tetraeder im Nachweis; 2 heißt quadratisch, "
+        "lineare Tetraeder sind bei Biegung zu steif."
+    ): (
+        "ORDNUNG: polynomial degree of the tetrahedra in the verification; 2 "
+        "means quadratic, linear tetrahedra are too stiff in bending."
+    ),
+    (
+        "RAND_TOLERANZ_MM: Eine Randfacette des Tetraedernetzes gehört zu Lager "
+        "oder Last, wenn ihr Mittelpunkt höchstens so weit von der Auswahl "
+        "entfernt liegt; unabhängig von der Voxelkante."
+    ): (
+        "RAND_TOLERANZ_MM: a boundary facet of the tetrahedral mesh belongs to a "
+        "support or load if its centre lies at most this far from the selection; "
+        "independent of the voxel size."
+    ),
+    (
+        "NACHBARLAGEN: Tetraeder, deren Schwerpunkt höchstens so weit von einer "
+        "Lager- oder Kraftauswahl liegt, bewertet der Nachweis nicht; so weit "
+        "reicht die Zone des Voxelmodells (getroffene Elemente plus NACHBARLAGEN Lagen)."
+    ): (
+        "NACHBARLAGEN: tetrahedra whose centroid lies at most this far from a "
+        "support or force selection are not evaluated by the verification; the "
+        "zone of the voxel model reaches this far (hit elements plus NACHBARLAGEN layers)."
+    ),
+    (
+        "HUELLE_RELATIV: fTetWild hält die Randknoten des Tetraedernetzes "
+        "höchstens so weit (relativ zur Diagonale des Begrenzungsquaders) von "
+        "der Oberfläche, auf der nachgewiesen wird; das Volumen stimmt deshalb "
+        "nur auf diese Hülle."
+    ): (
+        "HUELLE_RELATIV: fTetWild keeps the boundary nodes of the tetrahedral "
+        "mesh at most this far (relative to the diagonal of the bounding box) "
+        "from the surface being verified; the volume is therefore only correct "
+        "to this envelope."
+    ),
+    (
+        "NACHWEIS_GLAETTUNGSGRAD: Auf dem feinsten Niveau glättet ein "
+        "Jacobi-Polynom dieses Grades parallel; die gröberen Niveaus rechnet "
+        "pyamg in einem V-Zyklus."
+    ): (
+        "NACHWEIS_GLAETTUNGSGRAD: on the finest level a Jacobi polynomial of "
+        "this degree smooths in parallel; pyamg calculates the coarser levels in a V-cycle."
+    ),
+    (
+        "ITERATIV_MAXIT: Kommt das CG bis dahin nicht an, bricht der Nachweis "
+        "mit Meldung ab; es wird nicht auf SuperLU ausgewichen."
+    ): (
+        "ITERATIV_MAXIT: if the CG does not arrive by then, the verification "
+        "stops with a message; it does not fall back to SuperLU."
+    ),
+    "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Tetraeder zu bewerten.": (
+        "After excluding the load introduction zones no tetrahedron is left to evaluate."
+    ),
+    "CalculiX (ccx) wurde nicht gefunden": "CalculiX (ccx) was not found",
+    (
+        "CalculiX (ccx) wurde nicht gefunden. Der Nachweis läuft über "
+        "scikit-fem; CalculiX ist die zusätzliche Gegenprobe. Einrichtung "
+        "prüfen: powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1"
+    ): (
+        "CalculiX (ccx) was not found. The verification runs via scikit-fem; "
+        "CalculiX is the additional cross-check. Check the setup: powershell "
+        "-ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1"
+    ),
+    (
+        "Es ist keine Ebene angegeben. Ohne Lager und Last gibt es keine "
+        "Lasteinleitungszone -- und nichts nachzurechnen."
+    ): (
+        "No plane is given. Without support and load there is no load "
+        "introduction zone -- and nothing to recalculate."
+    ),
+    "Die Oberfläche ist leer: Ohne Knoten und Dreiecke gibt es nichts zu vernetzen.": (
+        "The surface is empty: without nodes and triangles there is nothing to mesh."
+    ),
+    "Die Knotenkoordinaten müssen endlich sein; es stehen NaN oder ∞ darin.": (
+        "The node coordinates must be finite; they contain NaN or ∞."
+    ),
+    "Das Paket pytetwild ist nicht installiert (pip install pytetwild)": (
+        "The package pytetwild is not installed (pip install pytetwild)"
+    ),
+    "Nach der Binarisierung bei 0,5 ist kein Material übrig -- da ist nichts nachzurechnen.": (
+        "After binarisation at 0.5 no material is left -- there is nothing to recalculate."
+    ),
+    (
+        "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Element übrig "
+        "-- das Bauteil ist zu klein gegenüber Lager und Last."
+    ): (
+        "After excluding the load introduction zones no element is left -- the "
+        "part is too small compared with support and load."
+    ),
+    "Die Kraft ist null -- dann gibt es nichts nachzurechnen.": (
+        "The force is zero -- then there is nothing to recalculate."
+    ),
+    "Die Lastfläche hat keinen Inhalt. Liegt die angegebene Ebene wirklich auf dem Bauteil?": (
+        "The load face has no area. Does the given plane really lie on the part?"
+    ),
+    "die Vergröberung hat das Netz geöffnet": "the coarsening opened the mesh",
+    (
+        "Zum Einlesen von STEP wird cadquery-ocp-novtk gebraucht (pip install "
+        "cadquery-ocp-novtk). Es ist Teil der Gruppe 'export'; mit pip install "
+        '-e ".[export]" kommt es mit.'
+    ): (
+        "Reading STEP needs cadquery-ocp-novtk (pip install cadquery-ocp-novtk). "
+        "It is part of the group 'export'; it comes with pip install -e \".[export]\"."
+    ),
+    (
+        "Die Freiheitsgrade der Basis liegen nicht je Punkt als x, y, z "
+        "hintereinander; die Starrkörpermoden für den iterativen Löser lassen "
+        "sich so nicht bilden."
+    ): (
+        "The degrees of freedom of the basis are not arranged per point as x, y, "
+        "z in sequence; the rigid body modes for the iterative solver cannot be "
+        "formed this way."
+    ),
+    (
+        "Die Lastfläche trifft keine einzige Randfläche. Prüfe die Auswahl -- "
+        "eine Last, die nirgends angreift, wird nicht stillschweigend übergangen."
+    ): (
+        "The load face does not hit a single boundary face. Check the selection "
+        "-- a load that acts nowhere is not skipped silently."
+    ),
+    (
+        "Es ist kein Lager gesetzt. Ohne Lagerung ist das Gleichgewicht nicht "
+        "eindeutig lösbar -- das Bauteil könnte sich frei bewegen."
+    ): (
+        "No support is set. Without supports the equilibrium cannot be solved "
+        "uniquely -- the part could move freely."
+    ),
+    "Es ist keine Last angegeben, es gibt nichts zu lösen.": (
+        "No load is given, there is nothing to solve."
+    ),
+    (
+        "Die Federfläche trifft keine einzige Randfläche. Eine Feder braucht "
+        "eine Fläche, an der sie angreift."
+    ): ("The spring face does not hit a single boundary face. A spring needs a face to act on."),
+    "Die Lastfläche hat keinen Inhalt; darauf lässt sich nichts verteilen.": (
+        "The load face has no area; nothing can be distributed on it."
+    ),
+    "Die Achse der Fliehkraft braucht einen Punkt und eine Richtung ungleich null.": (
+        "The axis of the centrifugal force needs a point and a non-zero direction."
+    ),
+    "Die Lastfläche trifft keine einzige Randfläche; ein Druck braucht eine Fläche.": (
+        "The load face does not hit a single boundary face; a pressure needs a face."
+    ),
+    "Kraft und Moment brauchen je drei Werte.": "Force and moment need three values each.",
+    "Weder Kraft noch Moment sind angegeben. Eine Last ohne Betrag ergibt keine Rechnung.": (
+        "Neither force nor moment is given. A load without magnitude gives no calculation."
+    ),
+    (
+        "PARDISO wurde ausgewählt, ist aber nicht installiert. Installiere "
+        "`pypardiso` mit seiner MKL oder wähle `iterativ`."
+    ): (
+        "PARDISO was selected, but is not installed. Install `pypardiso` with "
+        "its MKL or choose `iterativ`."
+    ),
+    "Für die Bolzenpressung wird die Bohrungsachse gebraucht; es wurde keine übergeben.": (
+        "The bolt bearing pressure needs the hole axis; none was passed."
+    ),
+    (
+        "Kein Stück der Fläche liegt auf der belasteten Hälfte der Bohrung. "
+        "Zeigt die Kraft in die erwartete Richtung?"
+    ): (
+        "No part of the face lies on the loaded half of the hole. Does the force "
+        "point in the expected direction?"
+    ),
+    # fem (27.11.2026)
+    "Die Knotenmenge ist leer; darauf lässt sich keine Last verteilen.": (
+        "The node set is empty; no load can be distributed on it."
+    ),
+    "Die Knotenkoordinaten enthalten Werte, die keine Zahlen sind.": (
+        "The node coordinates contain values that are not numbers."
+    ),
+    "Die Achse der Fliehkraft braucht einen Punkt und eine Richtung aus je drei Zahlen.": (
+        "The axis of the centrifugal force needs a point and a direction of three numbers each."
+    ),
+    "Die Achse der Fliehkraft hat die Richtung null; sie braucht eine Richtung.": (
+        "The axis of the centrifugal force has the direction zero; it needs a direction."
+    ),
+    "Für den Druck braucht die Auswahl Dreiecke des Bauteils; es wurde kein Dreieck getroffen.": (
+        "For the pressure the selection needs triangles of the part; no triangle was hit."
+    ),
+    "Die getroffenen Flächen haben keinen Inhalt.": "The hit faces have no area.",
+    "Die Kraft ist null; eine Bolzenpressung ergibt dann keinen Sinn.": (
+        "The force is zero; a bolt bearing pressure then makes no sense."
+    ),
+    "Die Bohrungsachse muss ein Vektor ungleich null mit drei Werten sein.": (
+        "The hole axis must be a non-zero vector with three values."
+    ),
+    "Alle Knoten liegen auf der Bohrungsachse; eine Bolzenpressung ist nicht bestimmbar.": (
+        "All nodes lie on the hole axis; a bolt bearing pressure cannot be determined."
+    ),
+    (
+        "Die Kraft zeigt entlang der Bohrungsachse. Eine Bolzenpressung setzt "
+        "eine Kraft quer zur Achse voraus; nimm die gleichmäßige Verteilung."
+    ): (
+        "The force points along the hole axis. A bolt bearing pressure requires "
+        "a force across the axis; use the uniform distribution."
+    ),
+    (
+        "Kein Knoten liegt auf der belasteten Hälfte der Bohrung. Zeigt die "
+        "Kraft in die erwartete Richtung?"
+    ): (
+        "No node lies on the loaded half of the hole. Does the force point in "
+        "the expected direction?"
+    ),
+    (
+        "Alle Knoten liegen auf der Momentenachse. Ein Moment lässt sich darauf "
+        "nicht als Kräftepaar verteilen -- die Auswahl braucht Ausdehnung quer zur Achse."
+    ): (
+        "All nodes lie on the moment axis. A moment cannot be distributed on "
+        "them as a force couple -- the selection needs extent across the axis."
+    ),
+    "Für die Torsion wird die Achse der Zylinderauswahl gebraucht.": (
+        "The torsion needs the axis of the cylinder selection."
+    ),
+    "Die Gewichte summieren sich zu null; darauf lässt sich nichts verteilen.": (
+        "The weights add up to zero; nothing can be distributed on them."
+    ),
+    "AMG braucht die Knotenkoordinaten für die Starrkörpermoden; es wurden keine übergeben.": (
+        "AMG needs the node coordinates for the rigid body modes; none were passed."
+    ),
+    (
+        "Das Mehrgitter braucht das Gitter und die Skalierung, aus der die "
+        "Matrix entstand; es wurden keine übergeben. Aufruf über "
+        "FEOperator.faktorisieren(k, 'mehrgitter', skalierung=...)."
+    ): (
+        "The multigrid needs the grid and the scaling from which the matrix was "
+        "made; none were passed. Call via FEOperator.faktorisieren(k, "
+        "'mehrgitter', skalierung=...)."
+    ),
+    (
+        "Ein Knoten ohne Element hat einen freien Freiheitsgrad; er müsste tot "
+        "sein. Das Produkt über die lebenden Knoten allein wäre dann falsch."
+    ): (
+        "A node without an element has a free degree of freedom; it should be "
+        "dead. The product over the living nodes alone would then be wrong."
+    ),
+    "Ein Freiheitsgrad hat die Feder doppelt.": "A degree of freedom has the spring twice.",
+    "Die Federsteifigkeit muss endlich und größer als null sein.": (
+        "The spring stiffness must be finite and greater than zero."
+    ),
+    "Eine Feder sitzt an einem gesperrten Freiheitsgrad; dort hielte das Lager ohnehin fest.": (
+        "A spring sits on a fixed degree of freedom; the support would hold there anyway."
+    ),
+    "Im Nichtnullmuster fehlt ein Diagonalplatz; die Feder hat keinen Platz.": (
+        "A diagonal slot is missing in the non-zero pattern; the spring has no place."
+    ),
+    (
+        "Das FE-Modell braucht mindestens einen gesperrten Freiheitsgrad. Ohne "
+        "Lager ist die Steifigkeitsmatrix singulär."
+    ): (
+        "The FE model needs at least one fixed degree of freedom. Without a "
+        "support the stiffness matrix is singular."
+    ),
+    (
+        "Kein aktives Element hängt an einem Lager oder einer Feder. Das "
+        "FE-System wäre leer; prüfe die Lager und die leeren Zonen."
+    ): (
+        "No active element is attached to a support or a spring. The FE system "
+        "would be empty; check the supports and the empty zones."
+    ),
+    "Die Skalierung enthält Werte, die keine Zahlen sind.": (
+        "The scaling contains values that are not numbers."
+    ),
+    (
+        "Die Skalierung enthält Werte kleiner oder gleich null. Leere Elemente "
+        "brauchen E_min (etwa 1e-9), sonst wird die Matrix singulär."
+    ): (
+        "The scaling contains values less than or equal to zero. Empty elements "
+        "need E_min (about 1e-9), otherwise the matrix becomes singular."
+    ),
+    (
+        "Das Mehrgitter braucht die Skalierung, aus der die Matrix "
+        "zusammengebaut wurde; es wurde keine übergeben."
+    ): ("The multigrid needs the scaling from which the matrix was assembled; none was passed."),
+    (
+        "Eine Last greift an einem losen Teil an, das an keinem Lager und keiner "
+        "Feder hängt. Das Gleichungssystem wäre dort singulär; meist ist der "
+        "Entwurfsraum durch eine leere Zone oder die Lager getrennt."
+    ): (
+        "A load acts on a loose part that is attached to no support and no "
+        "spring. The system of equations would be singular there; usually the "
+        "design space is separated by an empty zone or the supports."
+    ),
+    (
+        "Eine Last greift an einem Knoten ohne Material an: Alle Elemente um ihn "
+        "sind leer. Prüfe die Lastfläche und die leeren Zonen."
+    ): (
+        "A load acts on a node without material: all elements around it are "
+        "empty. Check the load face and the empty zones."
+    ),
+    (
+        "Es greifen Kräfte an gesperrten Freiheitsgraden an. Dort laufen sie "
+        "unmittelbar ins Lager und bleiben wirkungslos."
+    ): (
+        "Forces act on fixed degrees of freedom. There they go directly into the "
+        "support and have no effect."
+    ),
+    "Die gesperrten Freiheitsgrade müssen eine eindimensionale Liste ganzer Zahlen sein.": (
+        "The fixed degrees of freedom must be a one-dimensional list of integers."
+    ),
+    (
+        "Der Zusammenbau mit Lagern braucht mindestens einen gesperrten "
+        "Freiheitsgrad; die Liste ist leer."
+    ): ("Assembly with supports needs at least one fixed degree of freedom; the list is empty."),
+    "Die gesperrten Freiheitsgrade müssen streng aufsteigend sortiert sein (ohne Doppelte).": (
+        "The fixed degrees of freedom must be sorted strictly ascending (without duplicates)."
+    ),
+    "Die Maske hat kein aktives Element; das FE-System wäre leer.": (
+        "The mask has no active element; the FE system would be empty."
+    ),
+    "Die Blockgrößen müssen mindestens 1 sein.": "The block sizes must be at least 1.",
+    "Die Zuordnung der Freiheitsgrade hat nicht die Form 3·Knoten + Richtung je Elementknoten.": (
+        "The mapping of the degrees of freedom does not have the form 3·node + "
+        "direction per element node."
+    ),
+    (
+        "Die Zuordnung der Freiheitsgrade verbindet Knoten, die nicht benachbart "
+        "sind; sie passt nicht zum Gitter."
+    ): (
+        "The mapping of the degrees of freedom connects nodes that are not "
+        "neighbours; it does not fit the grid."
+    ),
 }
 
 
