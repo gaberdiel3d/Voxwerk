@@ -105,6 +105,23 @@ class TestDieResultierende:
         aufbau = _aufbau(ordner, {"druck_MPa": 0.5}, auswahl, unterseite)
         assert np.allclose(_resultierende(aufbau), [0.0, 0.0, -0.5 * LAENGE * BREITE], atol=1e-6)
 
+    def test_druck_auf_ein_flaechenstueck(self, ordner):
+        """Die Oberseite als Flächenstück (zwei Dreiecke, Normale nach außen): wie die Ebene."""
+        oben = {
+            "flaechenstueck": {
+                "eckpunkte_mm": [
+                    [0, 0, HOEHE],
+                    [LAENGE, 0, HOEHE],
+                    [LAENGE, BREITE, HOEHE],
+                    [0, BREITE, HOEHE],
+                ],
+                "dreiecke": [[0, 1, 2], [0, 2, 3]],
+            }
+        }
+        unterseite = {"ebene": {"punkt_mm": [LAENGE / 2, BREITE / 2, 0], "normale": [0, 0, -1]}}
+        aufbau = _aufbau(ordner, {"druck_MPa": 0.5}, oben, unterseite)
+        assert np.allclose(_resultierende(aufbau), [0.0, 0.0, -0.5 * LAENGE * BREITE], atol=1e-6)
+
     def test_ein_moment_kommt_dazu(self, ordner):
         aufbau = _aufbau(ordner, {"druck_MPa": 1.0, "moment_Nmm": [0, 0, 0]})
         assert np.allclose(_resultierende(aufbau), [-200.0, 0.0, 0.0], atol=1e-6)
@@ -204,3 +221,25 @@ class TestDieVektorflaeche:
         kraft = druck_resultierende(z.triangles[halb], 2.0)
         assert kraft[0] == pytest.approx(-2.0 * 10.0 * 10.0, rel=2e-3)
         assert abs(kraft[1]) < 1e-6 * 200.0
+
+
+def test_bei_einem_duennen_teil_zaehlt_die_rueckseite_eines_flaechenstuecks_nicht():
+    """1 mm dick bei 1,5 mm Fangabstand: Die Unterseite liegt nah genug, zeigt aber weg.
+
+    Ohne Blick auf die Normale käme sie dazu, und der Druck höbe sich auf.
+    """
+    from types import SimpleNamespace
+
+    from voxwerk.geometry_in.aufbau import _druckkraft
+    from voxwerk.geometry_in.auswahl import Flaechenstueck
+    from voxwerk.geometry_in.druckkoordinaten import Druckkoordinatensystem
+
+    platte = trimesh.creation.box(extents=(20.0, 10.0, 1.0))
+    platte.apply_translation([10.0, 5.0, 0.5])
+    system = Druckkoordinatensystem.aus_bettflaeche(np.zeros(3), np.array([0.0, 0.0, 1.0]), "p")
+    oben = system.punkt_hin(np.array([[0, 0, 1.0], [20, 0, 1.0], [20, 10, 1.0], [0, 10, 1.0]]))
+    stueck = Flaechenstueck(
+        name="oben", eckpunkte_mm=oben, dreiecke=np.array([[0, 1, 2], [0, 2, 3]])
+    )
+    kraft = _druckkraft(platte, system, [stueck], 1.5, SimpleNamespace(druck_MPa=1.0))
+    assert np.allclose(system.richtung_zurueck(kraft), [0.0, 0.0, -200.0], atol=1e-6)

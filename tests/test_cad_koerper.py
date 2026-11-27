@@ -16,7 +16,9 @@ import pytest
 from voxwerk.postprocess.cad_koerper import (
     EINRUECKUNG_MM,
     eingerueckt,
+    formen_aus_konfiguration,
     grund_gegen_kandidat,
+    ohne_exakten_koerper,
     zonenform,
 )
 
@@ -115,6 +117,36 @@ class TestZonenform:
     def test_flaechenarten_ergeben_keinen_koerper(self, art: str) -> None:
         with pytest.raises(ValueError, match="Hohlzylinder, einem Hohlkegel oder einem Quader"):
             zonenform("x", art, {})
+
+
+class TestNurExakteArten:
+    """Eine Flächenschale hat keinen exakten Körper; die anderen Zonen bleiben exakt (27.11.2026).
+
+    Vorher warf `zonenform` für sie einen Fehler, und damit kamen **alle** Zonen aus den Voxeln.
+    """
+
+    @staticmethod
+    def _konfiguration():
+        from types import SimpleNamespace
+
+        def zone(name, art, werte):
+            return SimpleNamespace(name=name, auswahl=SimpleNamespace(art=art, werte=werte))
+
+        schale = {"eckpunkte_mm": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], "dreiecke": [[0, 1, 2]]}
+        return SimpleNamespace(
+            geschuetzt=[
+                zone("senkung", "hohlkegel", SENKUNG),
+                zone("woelbung", "flaechenschale", {**schale, "dicke_mm": 1.0}),
+                zone("kiste", "quader", {"unten_mm": [0, 0, 0], "oben_mm": [2, 3, 4]}),
+            ]
+        )
+
+    def test_die_flaechenschale_wird_uebergangen(self) -> None:
+        formen = formen_aus_konfiguration(self._konfiguration())
+        assert [f.name for f in formen] == ["senkung", "kiste"]
+
+    def test_ihr_name_wird_genannt(self) -> None:
+        assert ohne_exakten_koerper(self._konfiguration()) == ["woelbung"]
 
 
 class TestEinrueckung:

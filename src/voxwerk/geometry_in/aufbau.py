@@ -124,8 +124,9 @@ def _druckkraft(netz, system: Druckkoordinatensystem, auswahlen, h_mm: float, an
 
     Genommen werden die Dreiecke des Bauteils, deren Ecken alle höchstens eine Voxelkante von der
     Auswahlfläche entfernt liegen (wie bei den Knoten der Auswahl). Bei einer Ebene zählen nur
-    Dreiecke, deren Normale zur Ebenennormalen zeigt; sonst kämen Randstreifen angrenzender Flächen
-    dazu. Bei mehreren Auswahlen zählt ein Dreieck, das in mehreren liegt, **einmal**.
+    Dreiecke, deren Normale zur Ebenennormalen zeigt (bei einem Flächenstück: zur Normalen der
+    nächsten Stelle); sonst kämen Randstreifen angrenzender Flächen dazu. Bei mehreren Auswahlen
+    zählt ein Dreieck, das in mehreren liegt, **einmal**.
     """
     if not isinstance(auswahlen, list | tuple):
         auswahlen = [auswahlen]
@@ -141,6 +142,12 @@ def _druckkraft(netz, system: Druckkoordinatensystem, auswahlen, h_mm: float, an
         ebenennormale = getattr(auswahl, "normale", None)
         if ebenennormale is not None:
             nah &= (normalen @ np.asarray(ebenennormale)) >= 0.9
+        elif hasattr(auswahl, "normale_bei") and nah.any():
+            # Flächenstück: dieselbe Probe gegen die Normale der nächsten Stelle der Fläche;
+            # sonst käme bei einem Teil dünner als eine Voxelkante die Rückseite dazu.
+            nummern = np.flatnonzero(nah)
+            bei = auswahl.normale_bei(ecken[nummern].mean(axis=1))
+            nah[nummern] = np.einsum("ij,ij->i", normalen[nummern], bei) >= 0.9
         gewaehlt |= nah
     return druck_resultierende(ecken[gewaehlt], angabe.druck_MPa)
 
@@ -475,8 +482,8 @@ def _flaechenauswahl(angabe, name: str, system: Druckkoordinatensystem, wofuer: 
     if not isinstance(auswahl, Flaechenauswahl):
         raise ValueError(
             f"{wofuer} '{name}' verwendet die Auswahlart '{angabe.art}'. Das ist eine "
-            "Volumenauswahl; Lager und Kräfte brauchen eine Fläche (zylinder, kegel, ebene oder "
-            "markerdatei), weil sie auf Knoten wirken."
+            "Volumenauswahl; Lager und Kräfte brauchen eine Fläche (zylinder, kegel, ebene, "
+            "flaechenstueck oder markerdatei), weil sie auf Knoten wirken."
         )
     return auswahl
 
@@ -488,7 +495,7 @@ def _volumenauswahl(angabe, name: str, system: Druckkoordinatensystem):
         raise ValueError(
             f"Der geschützte Bereich '{name}' verwendet die Auswahlart '{angabe.art}'. Das "
             "ist eine Flächenauswahl; geschützte Bereiche brauchen ein Volumen "
-            "(hohlzylinder, hohlkegel oder quader), weil sie Elemente festlegen."
+            "(hohlzylinder, hohlkegel, flaechenschale oder quader), weil sie Elemente festlegen."
         )
     return auswahl
 

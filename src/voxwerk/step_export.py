@@ -63,6 +63,7 @@ def exportiere_ergebnis_step(
     import trimesh
 
     from voxwerk.postprocess.cad_koerper import (
+        EXAKTE_ARTEN,
         exportiere_step,
         lies_step_koerper,
         zonenform,
@@ -96,7 +97,11 @@ def exportiere_ergebnis_step(
         np.asarray(info["bettpunkt_cad_mm"], dtype=np.float64),
         info.get("lage", ""),
     )
-    formen = [zonenform(g["name"], g["art"], g["werte"]) for g in info["geschuetzt"]]
+    formen = [
+        zonenform(g["name"], g["art"], g["werte"])
+        for g in info["geschuetzt"]
+        if g["art"] in EXAKTE_ARTEN  # eine Flächenschale bleibt beim Netz (kein exakter Körper)
+    ]
     datei = Path(ziel) if ziel is not None else ordner / STEP_STANDARDNAME
 
     melde(f"STEP-Export nach '{datei}' ...")

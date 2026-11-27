@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -333,6 +333,166 @@ class Markerflaeche(Flaechenauswahl):
             _punkte, entfernung, _dreiecke = trimesh.proximity.closest_point(self.netz, p[nah])
             abstand[nah] = entfernung
         return abstand
+
+
+# --------------------------------------------------------------------------- #
+# Flächenstück und Flächenschale: beliebig geformte Flächen (27.11.2026)
+# --------------------------------------------------------------------------- #
+
+FLAECHENSTUECK_REICHWEITE_MM = 20.0
+"""Punkte, die weiter als 20 mm außerhalb des umschließenden Quaders eines Flächenstücks liegen,
+bekommen den Abstand unendlich, ohne dass für sie gerechnet wird. Gefangen wird höchstens eine
+Voxelkante weit (Lager, Kraft) oder bis zur Dicke der Schale; beides liegt darunter."""
+
+SEITENTOLERANZ_MM = 1e-9
+"""Ein Punkt gilt als auf der Materialseite, wenn er höchstens so weit über der Fläche liegt
+(Rundung bei Punkten auf der Fläche)."""
+
+
+def _dreiecksnetz(eckpunkte, dreiecke) -> tuple[np.ndarray, np.ndarray]:
+    """Prüft ein Dreiecksnetz und lässt Dreiecke ohne Fläche weg.
+
+    Raises:
+        ValueError: bei falscher Form, Werten ohne Zahl, Verweisen auf fehlende Eckpunkte oder
+            wenn die Dreiecke zusammen keine Fläche haben.
+    """
+    p = np.asarray(eckpunkte, dtype=np.float64)
+    if p.ndim != 2 or p.shape[1] != 3 or p.shape[0] < 3:
+        raise ValueError(
+            "Die Eckpunkte eines Flächenstücks brauchen je drei Werte, und es braucht mindestens "
+            f"drei Eckpunkte; angegeben ist ein Feld der Form {p.shape}."
+        )
+    if not np.all(np.isfinite(p)):
+        raise ValueError(
+            "Die Eckpunkte eines Flächenstücks enthalten Werte, die keine Zahlen sind."
+        )
+    d = np.asarray(dreiecke)
+    if d.ndim != 2 or d.shape[1] != 3 or d.shape[0] < 1:
+        raise ValueError(
+            "Ein Flächenstück braucht mindestens ein Dreieck aus je drei Eckpunktnummern; "
+            f"angegeben ist ein Feld der Form {d.shape}."
+        )
+    if not np.issubdtype(d.dtype, np.integer):
+        ganz = np.all(np.isfinite(d)) and np.all(np.asarray(d, dtype=np.float64) % 1.0 == 0.0)
+        if not ganz:
+            raise ValueError(
+                "Die Dreiecke eines Flächenstücks sind Eckpunktnummern und müssen ganze "
+                "Zahlen sein."
+            )
+    d = d.astype(np.int64)
+    if d.min() < 0 or d.max() >= len(p):
+        raise ValueError(
+            f"Ein Dreieck des Flächenstücks verweist auf Eckpunkt {int(d.max())}, es gibt aber nur "
+            f"{len(p)} Eckpunkte (gezählt ab 0)."
+        )
+    ecken = p[d]
+    flaeche = 0.5 * np.linalg.norm(
+        np.cross(ecken[:, 1] - ecken[:, 0], ecken[:, 2] - ecken[:, 0]), axis=1
+    )
+    groesse = float(np.max(np.ptp(p, axis=0)))
+    behalten = flaeche > 1e-12 * max(groesse, 1.0) ** 2
+    if not behalten.any():
+        raise ValueError("Die Dreiecke des Flächenstücks haben zusammen keine Fläche.")
+    return p, d[behalten]
+
+
+@dataclass(frozen=True)
+class _Netzflaeche:
+    """Gemeinsamer Teil von Flächenstück und Flächenschale: das Netz und die Abstandsrechnung.
+
+    Die Normalen der Dreiecke zeigen nach außen (aus dem Material), wie im Bauteilnetz; die
+    Reihenfolge der Ecken jedes Dreiecks bestimmt sie.
+    """
+
+    name: str
+    eckpunkte_mm: np.ndarray
+    dreiecke: np.ndarray
+    _netz: object = field(init=False, repr=False, compare=False, default=None)
+
+    def __post_init__(self) -> None:
+        import trimesh  # noqa: PLC0415
+
+        p, d = _dreiecksnetz(self.eckpunkte_mm, self.dreiecke)
+        object.__setattr__(self, "eckpunkte_mm", p)
+        object.__setattr__(self, "dreiecke", d)
+        object.__setattr__(self, "_netz", trimesh.Trimesh(p, d, process=False))
+
+    def flaeche_mm2(self) -> float:
+        return float(self._netz.area)  # type: ignore[attr-defined]
+
+    def _naechste(self, punkte: np.ndarray, reichweite_mm: float):
+        """Abstand, nächster Punkt und nächstes Dreieck; außerhalb der Reichweite unendlich/-1."""
+        import trimesh  # noqa: PLC0415
+
+        p = np.atleast_2d(np.asarray(punkte, dtype=np.float64))
+        unten = self.eckpunkte_mm.min(axis=0) - reichweite_mm
+        oben = self.eckpunkte_mm.max(axis=0) + reichweite_mm
+        nah = np.all((p >= unten) & (p <= oben), axis=1)
+        abstand = np.full(len(p), np.inf)
+        naechster = np.full((len(p), 3), np.nan)
+        dreieck = np.full(len(p), -1, dtype=np.int64)
+        if np.any(nah):
+            ort, weite, nummer = trimesh.proximity.closest_point(self._netz, p[nah])
+            abstand[nah] = weite
+            naechster[nah] = ort
+            dreieck[nah] = nummer
+        return abstand, naechster, dreieck
+
+    def normale_bei(self, punkte: np.ndarray) -> np.ndarray:
+        """Die nach außen zeigende Normale des nächsten Dreiecks, Form (n, 3)."""
+        _abstand, _ort, dreieck = self._naechste(punkte, np.inf)
+        return np.asarray(self._netz.face_normals)[dreieck]  # type: ignore[attr-defined]
+
+
+@dataclass(frozen=True)
+class Flaechenstueck(_Netzflaeche, Flaechenauswahl):
+    """Eine beliebig geformte Fläche als Dreiecksnetz -- bei STEP genau eine CAD-Fläche.
+
+    Für Lager und Kraft auf Flächen, die weder eben noch Zylinder noch Kegel sind (Verrundung,
+    Wölbung, Freiform). Gefangen werden wie bei jeder Flächenauswahl die Knoten im Abstand bis
+    zu einer Voxelkante, **entlang der ganzen Fläche**; eine Ebene als Ersatz verliert dort, wo die
+    Wölbung tiefer ist als eine Voxelkante, einen Teil der Fläche.
+    """
+
+    def _beschreibung(self) -> str:
+        return f"Flächenstück aus {len(self.dreiecke)} Dreiecken, {self.flaeche_mm2():.1f} mm²"
+
+    def abstand(self, punkte: np.ndarray) -> np.ndarray:
+        """Abstand zur nächsten Stelle der Fläche; unendlich weit außerhalb (Reichweite)."""
+        return self._naechste(punkte, FLAECHENSTUECK_REICHWEITE_MM)[0]
+
+
+@dataclass(frozen=True)
+class Flaechenschale(_Netzflaeche, Volumenauswahl):
+    """Der Bereich unter einem Flächenstück bis zur Tiefe `dicke_mm`, nur auf der Materialseite.
+
+    Das ist der geschützte Bereich um eine gewölbte Fläche, wie die Wandung um eine Bohrung: Ein
+    Punkt gehört dazu, wenn er höchstens `dicke_mm` von der Fläche entfernt ist und nicht über
+    ihr liegt (gegen die Normale des nächsten Dreiecks). Über den Rand des Stücks hinaus gehört
+    nur dazu, was schräg darunter liegt.
+    """
+
+    dicke_mm: float = 0.0
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        object.__setattr__(self, "dicke_mm", _pruefe_positiv(self.dicke_mm, "dicke_mm"))
+
+    def _beschreibung(self) -> str:
+        return (
+            f"Schale {self.dicke_mm} mm unter einem Flächenstück aus {len(self.dreiecke)} Dreiecken"
+        )
+
+    def enthaelt(self, punkte: np.ndarray) -> np.ndarray:
+        p = np.atleast_2d(np.asarray(punkte, dtype=np.float64))
+        abstand, ort, dreieck = self._naechste(p, self.dicke_mm)
+        drin = abstand <= self.dicke_mm
+        if not np.any(drin):
+            return drin
+        normalen = np.asarray(self._netz.face_normals)[dreieck[drin]]  # type: ignore[attr-defined]
+        ueber = np.einsum("ij,ij->i", p[drin] - ort[drin], normalen)
+        drin[np.flatnonzero(drin)[ueber > SEITENTOLERANZ_MM]] = False
+        return drin
 
 
 # --------------------------------------------------------------------------- #

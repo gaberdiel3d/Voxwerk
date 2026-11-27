@@ -470,6 +470,7 @@ def _exakte_zonen(konfiguration, aufbau, melde):
     from voxwerk.postprocess.cad_koerper import (
         formen_aus_konfiguration,
         lies_step_koerper,
+        ohne_exakten_koerper,
         zonen_fuer_netz,
     )
 
@@ -480,11 +481,18 @@ def _exakte_zonen(konfiguration, aufbau, melde):
             "Das Bauteil ist kein STEP; die geschützten Bereiche kommen aus den Voxeln "
             "zurück (Treppenkanten), nicht als exakte CAD-Körper."
         ]
+    voxelzonen = [
+        f"Der geschützte Bereich '{name}' kommt aus den Voxeln zurück (Treppenkanten): Einen "
+        "exakten CAD-Körper gibt es nur für Hohlzylinder, Hohlkegel und Quader."
+        for name in ohne_exakten_koerper(konfiguration)
+    ]
+    formen = formen_aus_konfiguration(konfiguration)
+    if not formen:
+        return None, voxelzonen
     try:
         cad = lies_step_koerper(konfiguration.bauraum_datei)
-        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(
-            cad, formen_aus_konfiguration(konfiguration), aufbau.system, melde
-        )
+        geschuetzt, ausgespart, warnungen = zonen_fuer_netz(cad, formen, aufbau.system, melde)
+        warnungen = voxelzonen + list(warnungen)
     except (RuntimeError, ValueError, OSError) as fehler:
         return None, [
             "Die geschützten Bereiche konnten nicht als exakte CAD-Körper eingesetzt werden; "

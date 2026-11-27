@@ -54,6 +54,8 @@ from voxwerk.core.problem import (
 from voxwerk.geometry_in.auswahl import (
     Auswahl,
     Ebene,
+    Flaechenschale,
+    Flaechenstueck,
     Hohlkegel,
     Hohlzylinder,
     Kegel,
@@ -154,7 +156,17 @@ class AuswahlAngabe:
     Richtungen im CAD-Koordinatensystem; das Programm dreht sie mit".
     """
 
-    art: Literal["zylinder", "hohlzylinder", "kegel", "hohlkegel", "quader", "ebene", "markerdatei"]
+    art: Literal[
+        "zylinder",
+        "hohlzylinder",
+        "kegel",
+        "hohlkegel",
+        "quader",
+        "ebene",
+        "markerdatei",
+        "flaechenstueck",
+        "flaechenschale",
+    ]
     werte: dict[str, Any]
     basis: Path | None = None
     """Ordner der Konfiguration für relative Markerdateien."""
@@ -264,6 +276,15 @@ class AuswahlAngabe:
                 normale=richtung(w["normale"]),
                 begrenzung=begrenzung,
             )
+        if self.art in ("flaechenstueck", "flaechenschale"):
+            # Gedreht und verschoben wie jeder Punkt; die Drehung erhält den Umlaufsinn der
+            # Dreiecke, die Normalen zeigen also weiter nach außen.
+            eckpunkte = np.asarray(w["eckpunkte_mm"], dtype=np.float64) @ r.T + v
+            if self.art == "flaechenstueck":
+                return Flaechenstueck(name=name, eckpunkte_mm=eckpunkte, dreiecke=w["dreiecke"])
+            return Flaechenschale(
+                name=name, eckpunkte_mm=eckpunkte, dreiecke=w["dreiecke"], dicke_mm=w["dicke_mm"]
+            )
         if self.art == "markerdatei":
             import trimesh
 
@@ -315,7 +336,15 @@ _AUSWAHL_FELDER: dict[str, tuple[tuple[str, ...], ...]] = {
     "quader": (("unten_mm", "oben_mm"), ("mittelpunkt_mm", "achsen", "kanten_mm")),
     "ebene": (("punkt_mm", "normale"),),
     "markerdatei": (("datei",),),
+    # Eine beliebig geformte Fläche als Dreiecksnetz (bei STEP genau eine CAD-Fläche), für Lager
+    # und Kraft; die Schale darunter (Dicke ins Material) als geschützter Bereich.
+    "flaechenstueck": (("eckpunkte_mm", "dreiecke"),),
+    "flaechenschale": (("eckpunkte_mm", "dreiecke", "dicke_mm"),),
 }
+
+_NETZFELDER = {"eckpunkte_mm", "dreiecke"}
+"""Felder aus vielen Zahlenzeilen -- das Netz eines Flächenstücks; geprüft wird im Auswahlobjekt."""
+
 _VEKTORFELDER = {
     "mittelpunkt_mm",
     "achse",
@@ -397,6 +426,17 @@ def _lies_begrenzung(daten: Any, wo: str) -> dict[str, Any]:
     return geprueft
 
 
+def _zahlenfeld(roh: Any, feld: str, wo: str) -> np.ndarray:
+    """Ein Feld aus Zeilen von Zahlen (Eckpunkte, Dreiecke); Form und Inhalt prüft die Auswahl."""
+    try:
+        return np.asarray(roh, dtype=np.float64)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"Das Feld '{feld}' in {wo} muss eine Liste von Zahlenzeilen sein, etwa "
+            "[[0, 0, 0], [1, 0, 0], [0, 1, 0]]."
+        ) from None
+
+
 def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
     """Liest den Abschnitt 'auswahl' und prueft ihn."""
     if not isinstance(daten, dict) or len(daten) != 1:
@@ -429,6 +469,8 @@ def _lies_auswahl(daten: dict[str, Any], wo: str) -> AuswahlAngabe:
             geprueft[feld] = _matrix(werte, feld, f"{wo}, Auswahl '{art}'")
         elif feld in _VEKTORFELDER:
             geprueft[feld] = vektor(werte, feld, f"{wo}, Auswahl '{art}'")
+        elif feld in _NETZFELDER:
+            geprueft[feld] = _zahlenfeld(werte[feld], feld, f"{wo}, Auswahl '{art}'")
         elif feld == "datei":
             if "datei" not in werte or not isinstance(werte["datei"], str):
                 raise ValueError(f"Das Feld 'datei' in {wo} muss ein Dateiname sein.")

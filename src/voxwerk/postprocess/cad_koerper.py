@@ -539,9 +539,23 @@ def schreibe_step(form_ocp, pfad: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
+EXAKTE_ARTEN = ("hohlzylinder", "hohlkegel", "quader")
+"""Die Auswahlarten, aus denen ein exakter Körper entsteht. Eine Flächenschale (gewölbte Fläche)
+bleibt bei den Voxeln; die anderen Zonen desselben Bauteils bleiben trotzdem exakt."""
+
+
 def formen_aus_konfiguration(konfiguration) -> list[Zonenform]:
-    """Die geschützten Bereiche der Konfiguration als Zonenformen (CAD-System)."""
-    return [zonenform(g.name, g.auswahl.art, g.auswahl.werte) for g in konfiguration.geschuetzt]
+    """Die geschützten Bereiche der Konfiguration als Zonenformen (CAD-System), soweit exakt."""
+    return [
+        zonenform(g.name, g.auswahl.art, g.auswahl.werte)
+        for g in konfiguration.geschuetzt
+        if g.auswahl.art in EXAKTE_ARTEN
+    ]
+
+
+def ohne_exakten_koerper(konfiguration) -> list[str]:
+    """Die Namen der geschützten Bereiche, die aus den Voxeln zurückkommen."""
+    return [g.name for g in konfiguration.geschuetzt if g.auswahl.art not in EXAKTE_ARTEN]
 
 
 def zonen_fuer_netz(cad, formen: list[Zonenform], system, melde=None):
