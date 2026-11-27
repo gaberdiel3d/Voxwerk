@@ -20,11 +20,9 @@ einer Lage lässt sich die Rechnung nicht unterbrechen.
 
 from __future__ import annotations
 
-import math
-
 from PySide6 import QtCore, QtWidgets
 
-from voxwerk.manufacturing.orientation import HINWEIS_VOLLER_BAUMRAUM, kurzrechnung
+from voxwerk.manufacturing.orientation import HINWEIS_VOLLER_BAUMRAUM, NICHT_MOEGLICH, kurzrechnung
 from voxwerk.ui.ausrichtung import farbe_der_lage, tabellenzeilen
 from voxwerk.ui.qt.stil import farbsymbol
 
@@ -124,10 +122,6 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         self._balken.setRange(0, 0)
         self._balken.setVisible(False)
         anordnung.addWidget(self._balken)
-        self._protokoll = QtWidgets.QPlainTextEdit()
-        self._protokoll.setReadOnly(True)
-        self._protokoll.setMaximumHeight(80)
-        anordnung.addWidget(self._protokoll)
 
         self._tabelle = QtWidgets.QTableWidget(0, len(KOPF))
         self._tabelle.setHorizontalHeaderLabels(list(KOPF))
@@ -171,8 +165,8 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         """Startet die Rechnung im Hintergrund."""
         if self._rechnet:
             return
-        self._protokoll.clear()
         self._tabelle.setRowCount(0)
+        self._ergebnistext.setToolTip("")
         self._ergebnistext.setText(
             "Die Berechnung läuft. Sie dauert je nach Bauteil Sekunden bis Minuten; "
             "Abbrechen wirkt nach der Lage, die gerade gerechnet wird."
@@ -198,7 +192,8 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         self._knopf_abbrechen.setText("Abbrechen" if laeuft else "Keine Änderung")
 
     def _protokolliere(self, zeile: str) -> None:
-        self._protokoll.appendPlainText(zeile)
+        """Eine Zeile, welche Lage gerade gerechnet wird; kein Protokoll (Nutzer, 27.11.2026)."""
+        self._ergebnistext.setText(f"Berechne {zeile}")
 
     def _fertig(self, vorschlag) -> None:
         self._setze_laeuft(False)
@@ -229,18 +224,16 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         self._tabelle.resizeColumnsToContents()
         self._tabelle.selectRow(0)  # die empfohlene steht oben; entschieden ist noch nichts
         self._knopf_uebernehmen.setEnabled(True)
-        abstand = vorschlag.abstand
-        abstand_text = "sehr groß" if math.isinf(abstand) else f"{abstand:+.0%}"
-        text = (
-            f"Beste Zwischenschichthaftung: {vorschlag.empfohlen.name} "
-            f"(Abstand zur zweiten Wahl {abstand_text}). Der Abstand sagt nicht, wie viel besser "
-            f"das Ergebnis wird. {HINWEIS_VOLLER_BAUMRAUM}"
-        )
-        if vorschlag.warnungen:
-            text += "\n" + "\n".join(vorschlag.warnungen)
-        self._ergebnistext.setText(
-            text + "\nWelche Lage soll gelten? Wähle eine Zeile und übernimm sie."
-        )
+        # **Nur die Empfehlung** (Nutzer, 27.11.2026): Die Aufbauwarnungen jeder Lage standen hier
+        # gesammelt (je Lage doppelt) und sagten nichts über die Wahl; sie erscheinen beim Aufbau
+        # der gewählten Lage ohnehin. Genannt bleibt nur eine Lage, die gar nicht rechenbar war --
+        # sie fehlt in der Tabelle. Die Grenze der Kurzrechnung steht im Tooltip.
+        text = f"Ich empfehle {vorschlag.empfohlen.name} (beste Zwischenschichthaftung)."
+        nicht_moeglich = [w for w in vorschlag.warnungen if NICHT_MOEGLICH in w]
+        if nicht_moeglich:
+            text += "\n" + "\n".join(nicht_moeglich)
+        self._ergebnistext.setText(text)
+        self._ergebnistext.setToolTip(HINWEIS_VOLLER_BAUMRAUM)
 
     def _gescheitert(self, grund: str) -> None:
         self._setze_laeuft(False)

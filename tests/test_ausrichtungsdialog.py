@@ -37,14 +37,18 @@ def _befund(name: str, index: float, stuetz: float = 0.1, bett: float = 500.0):
     )
 
 
-def _vorschlag():
+def _vorschlag(warnungen=()):
     b = [
         _befund("Bauteillage 2", 0.5),
         _befund("Bauteillage 1", 1.0),
         _befund("Bauteillage 3", 2.0),
     ]
     return SimpleNamespace(
-        befunde=tuple(b), empfohlen=b[0], abstand=1.0, support_aktiv=True, warnungen=()
+        befunde=tuple(b),
+        empfohlen=b[0],
+        abstand=1.0,
+        support_aktiv=True,
+        warnungen=tuple(warnungen),
     )
 
 
@@ -140,13 +144,41 @@ class TestRechnenUndFragen:
             bild = d._tabelle.item(i, 1).icon().pixmap(16, 16).toImage()
             assert bild.pixelColor(8, 8).name() == farbe_der_lage(namen.index(name))
 
-    def test_der_hinweis_zur_grenze_der_kurzrechnung_steht_im_dialog(self, dialog_mit) -> None:
+    def test_der_text_ist_nur_die_empfehlung(self, dialog_mit) -> None:
+        """Nutzer, 27.11.2026: nur die Lagen mit ihren Werten und „Ich empfehle …“."""
         d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
         d.starte()
         _warte(d)
         text = d._ergebnistext.text()
-        assert "vollen" in text and "optimierte" in text
-        assert "100" in text  # Abstand zur zweiten Wahl in Prozent
+        assert text.startswith("Ich empfehle Bauteillage 2")
+        assert "Abstand" not in text and "vollen" not in text
+
+    def test_der_hinweis_zur_grenze_der_kurzrechnung_steht_im_tooltip(self, dialog_mit) -> None:
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
+        d.starte()
+        _warte(d)
+        tipp = d._ergebnistext.toolTip()
+        assert "vollen" in tipp and "optimierte" in tipp
+
+    def test_warnungen_der_lagen_stehen_nicht_im_dialog(self, dialog_mit) -> None:
+        """Sie kamen je Lage doppelt und sagten nichts über die Wahl (Nutzer, 27.11.2026)."""
+        warnung = "Bauteillage 1: Vom geschützten Bereich 'z' liegen 4 Elemente außerhalb."
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag([warnung]))
+        d.starte()
+        _warte(d)
+        assert "außerhalb" not in d._ergebnistext.text()
+
+    def test_eine_nicht_moegliche_lage_wird_genannt(self, dialog_mit) -> None:
+        """Sie fehlt in der Tabelle; ohne den Satz wüsste man nicht, warum."""
+        warnung = (
+            "Bauteillage 4: Diese Lage ist mit den Eingaben nicht möglich und wird nicht "
+            "bewertet. Grund"
+        )
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag([warnung]))
+        d.starte()
+        _warte(d)
+        text = d._ergebnistext.text()
+        assert "Bauteillage 4" in text and "nicht möglich" in text
 
 
 class TestZwischenschichthaftung:
@@ -181,17 +213,12 @@ class TestZwischenschichthaftung:
 
 
 class TestFortschrittUndAbbruch:
-    def test_jede_lage_wird_im_protokoll_genannt(self, dialog_mit) -> None:
-        def ersatz(k, rueckmeldung=None):
-            for n in ("Bauteillage 1", "Bauteillage 2", "Bauteillage 3"):
-                rueckmeldung(n)
-            return _vorschlag()
-
-        d = dialog_mit(ersatz)
-        d.starte()
-        _warte(d)
-        protokoll = d._protokoll.toPlainText()
-        assert all(f"Bauteillage {i}" in protokoll for i in (1, 2, 3))
+    def test_die_laufende_lage_wird_genannt(self, dialog_mit) -> None:
+        """Statt eines Protokolls eine Zeile: welche Lage gerade gerechnet wird."""
+        d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
+        d._protokolliere("Bauteillage 2 ...")
+        assert "Bauteillage 2" in d._ergebnistext.text()
+        assert not hasattr(d, "_protokoll")
 
     def test_abbrechen_wirkt_zwischen_zwei_lagen(self, dialog_mit) -> None:
         def ersatz(k, rueckmeldung=None):

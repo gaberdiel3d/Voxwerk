@@ -88,6 +88,9 @@ SCHWELLE = 0.5
 # Konzept: "nennt mindestens zwei moegliche Druckrichtungen".
 MINDESTKANDIDATEN = 2
 
+NICHT_MOEGLICH = "Diese Lage ist mit den Eingaben nicht möglich"
+"""Anfang der Warnung zu einer Lage, die nicht aufgebaut werden konnte (fehlt in der Rangfolge)."""
+
 
 def erwartete_warnungen(d_druck: float | None, h_mm: float) -> frozenset[str]:
     """Die Voxelhinweise, die bei dieser Voxelkante erwartet sind und nicht weitergereicht werden.
@@ -610,14 +613,13 @@ def kurzrechnung(
             # zur Druckrichtung bei aktivem Überhangfilter. Die übrigen Lagen werden bewertet;
             # wo keine gelingt, wird der erste Grund gemeldet.
             nicht_aufgebaut.append(f"{flaeche.name}: {fehler}")
-            warnungen.append(
-                f"{flaeche.name}: Diese Lage ist mit den Eingaben nicht möglich und wird nicht "
-                f"bewertet. {fehler}"
-            )
+            warnungen.append(f"{flaeche.name}: {NICHT_MOEGLICH} und wird nicht bewertet. {fehler}")
             continue
+        # Aufbau und Aufgabe tragen teils dieselben Sätze; jeder nur einmal (27.11.2026: im
+        # Dialog stand jede Warnung je Lage doppelt).
         warnungen.extend(
             f"{flaeche.name}: {w}"
-            for w in (*aufbau.warnungen, *aufbau.aufgabe.warnungen)
+            for w in dict.fromkeys((*aufbau.warnungen, *aufbau.aufgabe.warnungen))
             if w not in erwartet
         )
         fest = bewerte_festigkeit(aufbau.aufgabe, verfahren=verfahren)
