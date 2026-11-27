@@ -2018,6 +2018,120 @@ KATALOG: dict[str, str] = {
     "Eine isotrope Konfiguration braucht 'version: 2' (das Feld 'modus' gibt es erst dort).": (
         "An isotropic configuration needs 'version: 2' (the field 'modus' only exists there)."
     ),
+    # core (27.11.2026)
+    (
+        "Kein Element ist aktiv. Dann gibt es nichts zu optimieren -- prüfe die "
+        "geschützten Bereiche und den Entwurfsraum."
+    ): (
+        "No element is active. Then there is nothing to optimise -- check the "
+        "protected regions and the design space."
+    ),
+    (
+        "Es ist kein Freiheitsgrad gesperrt. Ohne Lager ist das Gleichungssystem "
+        "nicht lösbar -- mindestens ein Lager ist nötig."
+    ): (
+        "No degree of freedom is fixed. Without a support the system of "
+        "equations cannot be solved -- at least one support is needed."
+    ),
+    (
+        "Zwei Symmetrieebenen stehen senkrecht auf derselben Achse. Je Achse ist "
+        "eine möglich; zwei Ebenen in verschiedenen Achsen ergeben die vierfache Symmetrie."
+    ): (
+        "Two symmetry planes are perpendicular to the same axis. One is possible "
+        "per axis; two planes in different axes give fourfold symmetry."
+    ),
+    "Es ist kein Lastfall angegeben. Mindestens einer ist nötig.": (
+        "No load case is given. At least one is needed."
+    ),
+    " (ein Strich trägt kaum).": " (a single line hardly carries).",
+    "Ein Freiheitsgrad hat die Feder doppelt. Fasse die Steifigkeiten vorher zusammen.": (
+        "A degree of freedom has the spring twice. Combine the stiffnesses beforehand."
+    ),
+    (
+        "Eine Feder sitzt an einem gesperrten Freiheitsgrad. Dort hielte das "
+        "Lager ohnehin fest und die Feder wäre wirkungslos; ein Freiheitsgrad "
+        "ist entweder gesperrt oder gefedert."
+    ): (
+        "A spring sits on a fixed degree of freedom. The support would hold "
+        "there anyway and the spring would have no effect; a degree of freedom "
+        "is either fixed or sprung."
+    ),
+    # manufacturing (27.11.2026)
+    (
+        "Der Rechenkern 'numba' ist verlangt, aber Numba ist nicht installiert. "
+        'Installation: pip install "voxwerk[schnell]" -- oder den Rechenkern '
+        '"numpy" bzw. "automatisch" wählen.'
+    ): (
+        "The computing kernel 'numba' is required, but Numba is not installed. "
+        'Installation: pip install "voxwerk[schnell]" -- or choose the computing '
+        'kernel "numpy" or "automatisch".'
+    ),
+    "Das Netz hat keine Dreiecke -- da ist nichts zu messen.": (
+        "The mesh has no triangles -- there is nothing to measure."
+    ),
+    (
+        "Kein Schnitt durch das Netz hat Material getroffen. Liegt die "
+        "Druckrichtung wirklich auf z, und ist das Netz geschlossen?"
+    ): (
+        "No cut through the mesh hit material. Is the print direction really "
+        "along z, and is the mesh closed?"
+    ),
+    "Kein Merkmal liegt über der Krümelgrenze -- das Netz besteht nur aus losen Bruchstücken.": (
+        "No feature lies above the crumb limit -- the mesh consists only of loose fragments."
+    ),
+    (
+        "Die Kurzrechnung bewertet den vollen Bauraum, nicht das optimierte "
+        "Bauteil. Das Konzept hält fest, dass sich die Rangfolge nach der "
+        "Optimierung ändern kann."
+    ): (
+        "The short calculation evaluates the full design space, not the "
+        "optimised part. The concept states that the ranking can change after "
+        "the optimisation."
+    ),
+    "Diese Lage ist mit den Eingaben nicht möglich": (
+        "This orientation is not possible with the inputs"
+    ),
+    (
+        "\n  Der Abstand sagt **nicht**, wie viel besser das Ergebnis wird: An drei"
+        " Teilen gemessen entsprachen Verhältnisse von 2,4 bis 9,5 in der "
+        "Kurzrechnung nach der Optimierung nur 1,004 bis 1,8. Stützbedarf und "
+        "Bettfläche stehen daneben, damit du sie abwägen kannst."
+    ): (
+        "\n  The distance does **not** say how much better the result becomes: meas"
+        "ured on three parts, ratios of 2.4 to 9.5 in the short calculation "
+        "corresponded to only 1.004 to 1.8 after the optimisation. Support need "
+        "and bed face are shown next to it so you can weigh them up."
+    ),
+    (
+        "Es ist kein Element zu bewerten -- in dieser Ausrichtung liegt alles in "
+        "einer Lasteinleitungszone. Dann sagt die Kurzrechnung nichts; das "
+        "Bauteil ist zu klein gegenüber den Auswahlen."
+    ): (
+        "There is no element to evaluate -- in this orientation everything lies "
+        "in a load introduction zone. Then the short calculation says nothing; "
+        "the part is too small compared with the selections."
+    ),
+    (
+        "\n  Support aus: Es gibt Stützmaterial, der Stützbedarf ist nur Auskunft u"
+        "nd entscheidet nicht."
+    ): (
+        "\n  Support off: there is support material, the support need is informatio"
+        "n only and does not decide."
+    ),
+    (
+        "In dieser Ausrichtung liegt jedes Element in einer Lasteinleitungszone "
+        "oder in einer leeren Zone. Die Kurzrechnung kann sie nicht bewerten -- "
+        "das Bauteil ist zu klein gegenüber den Auswahlen."
+    ): (
+        "In this orientation every element lies in a load introduction zone or "
+        "in an empty zone. The short calculation cannot evaluate it -- the part "
+        "is too small compared with the selections."
+    ),
+    "Das Netz hat keine Oberfläche. Ohne sie lässt sich kein Stützbedarf bestimmen.": (
+        "The mesh has no surface. Without it no support need can be determined."
+    ),
+    "Keine der genannten Lagen lässt sich aufbauen": "None of the given orientations can be built",
+    "eps und shift dürfen nicht negativ sein.": "eps and shift must not be negative.",
 }
 
 

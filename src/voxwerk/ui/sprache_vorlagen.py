@@ -1467,4 +1467,343 @@ VORLAGEN: dict[str, str] = {
         "When writing, fields were left over for which there is no order: {0}. "
         "Otherwise they would silently be missing."
     ),
+    # core (27.11.2026)
+    (
+        "Die Druckbarkeit verlangt {0} mm, das Gitter löst erst {1} mm auf; es "
+        "gilt {2} mm. Mit Voxelkante {3} mm gälte {4} mm."
+    ): (
+        "Printability requires {0} mm, the grid only resolves {1} mm; {2} mm "
+        "applies. With voxel size {3} mm, {4} mm would apply."
+    ),
+    (
+        "Der Mindestdurchmesser {0} mm umfasst nur {1} Voxel. Bei weniger als "
+        "{2} Voxeln können einzelne Streben knapp unter dem Mindestdurchmesser "
+        "ausfallen. Mit Voxelkante {3} mm oder feiner ist das selten. Der "
+        "eingestellte Wert bleibt unverändert."
+    ): (
+        "The minimum diameter {0} mm covers only {1} voxels. With fewer than {2} "
+        "voxels, individual struts may come out just below the minimum diameter. "
+        "With voxel size {3} mm or finer this is rare. The set value stays unchanged."
+    ),
+    "{0} Wände je Seite x {1} mm Wandbreite": "{0} walls per side x {1} mm wall width",
+    "Die Wandzahl muss eine ganze Zahl sein, angegeben ist {0}.": (
+        "The wall count must be an integer, given is {0}."
+    ),
+    "Die Wandbreite muss positiv sein, angegeben ist {0}.": (
+        "The wall width must be positive, given is {0}."
+    ),
+    "Der Mindestdurchmesser muss positiv sein, angegeben ist {0}.": (
+        "The minimum diameter must be positive, given is {0}."
+    ),
+    "Die Voxelgröße h muss eine positive Zahl sein, angegeben ist {0}.": (
+        "The voxel size h must be a positive number, given is {0}."
+    ),
+    "Der Ursprung muss aus drei endlichen Zahlen bestehen, angegeben ist {0}.": (
+        "The origin must consist of three finite numbers, given is {0}."
+    ),
+    "Die Maske muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The mask must have the shape ({0},), given is {1}."
+    ),
+    "Die Zonenmasken haben verschiedene Längen: {0}.": (
+        "The zone masks have different lengths: {0}."
+    ),
+    "{0} Elemente gehören zu mehr als einer Zone. Aktiv, fest und leer müssen sich ausschließen.": (
+        "{0} elements belong to more than one zone. Active, fixed and empty must "
+        "exclude each other."
+    ),
+    "{0} Elemente gehören zu keiner Zone. Jedes Element muss aktiv, fest oder leer sein.": (
+        "{0} elements belong to no zone. Every element must be active, fixed or empty."
+    ),
+    "Es wurden {0} Entwurfsvariablen übergeben, erwartet werden {1} (eine je aktivem Element).": (
+        "{0} design variables were passed, {1} are expected (one per active element)."
+    ),
+    "Die Lastfallnummer muss eine ganze Zahl ab 1 sein, angegeben ist {0}.": (
+        "The load case number must be an integer of 1 or more, given is {0}."
+    ),
+    (
+        "Der Kraftvektor muss eindimensional sein (ein Wert je Freiheitsgrad), "
+        "angegeben ist die Form {0}."
+    ): (
+        "The force vector must be one-dimensional (one value per degree of "
+        "freedom), given is the shape {0}."
+    ),
+    "Der Kraftvektor von Lastfall {0} enthält keine Zahlen.": (
+        "The force vector of load case {0} contains no numbers."
+    ),
+    (
+        "Lastfall {0} hat einen Kraftvektor aus lauter Nullen. Ein Lastfall ohne "
+        "Last ergibt keine Rechnung."
+    ): (
+        "Load case {0} has a force vector of all zeros. A load case without a "
+        "load gives no calculation."
+    ),
+    "Das Gewicht von Lastfall {0} muss positiv sein, angegeben ist {1}.": (
+        "The weight of load case {0} must be positive, given is {1}."
+    ),
+    "Die Dichte braucht {0} Werte (ein Wert je Element), angegeben sind {1}.": (
+        "The density needs {0} values (one value per element), given are {1}."
+    ),
+    "Die Wandzahl muss mindestens {0} sein, angegeben ist {1}": (
+        "The wall count must be at least {0}, given is {1}"
+    ),
+    "Unbekannter Stützmodus {0}.": "Unknown support mode {0}.",
+    (
+        "Wandzahl und Wandbreite gehören zusammen: Es ist nur eines der beiden "
+        "angegeben (wandzahl={0}, wandbreite_mm={1})."
+    ): (
+        "Wall count and wall width belong together: only one of the two is given "
+        "(wandzahl={0}, wandbreite_mm={1})."
+    ),
+    "Der Haken mindestdicke_aktiv muss true oder false sein, angegeben ist {0}.": (
+        "The flag mindestdicke_aktiv must be true or false, given is {0}."
+    ),
+    "Die Druckereingabe schichthoehe_mm muss eine positive Zahl sein, angegeben ist {0}.": (
+        "The printer input schichthoehe_mm must be a positive number, given is {0}."
+    ),
+    "Die Druckereingabe min_durchmesser_xy_mm muss eine positive Zahl sein, angegeben ist {0}.": (
+        "The printer input min_durchmesser_xy_mm must be a positive number, given is {0}."
+    ),
+    (
+        "Die Druckereingabe min_durchmesser_xy_mm muss eine positive Zahl sein "
+        "oder 0 (nicht angegeben, Haken Mindestdicke aus), angegeben ist {0}."
+    ): (
+        "The printer input min_durchmesser_xy_mm must be a positive number or 0 "
+        "(not given, minimum thickness flag off), given is {0}."
+    ),
+    "Die Brückenlänge darf nicht negativ sein (0 heißt: keine Brücken), angegeben ist {0}.": (
+        "The bridge length must not be negative (0 means: no bridges), given is {0}."
+    ),
+    (
+        "Der Überhangwinkel muss zwischen 0 und 90 Grad liegen (gemessen von der "
+        "Senkrechten), angegeben ist {0}."
+    ): (
+        "The overhang angle must lie between 0 and 90 degrees (measured from the "
+        "vertical), given is {0}."
+    ),
+    "Die Gewichtsreduktion ist keine Zahl, angegeben ist {0}.": (
+        "The weight reduction is not a number, given is {0}."
+    ),
+    " (umgerechnet aus der Angabe in {0})": " (converted from the value in {0})",
+    (
+        "Die Gewichtsreduktion muss zwischen {0} und {1} Prozent liegen, "
+        "angegeben sind {2} Prozent{3}."
+    ): ("The weight reduction must lie between {0} and {1} percent, given are {2} percent{3}."),
+    "Die Masse des Entwurfsraums muss positiv sein, angegeben ist {0} t.": (
+        "The mass of the design space must be positive, given is {0} t."
+    ),
+    "Die zu entfernende Masse muss positiv sein, angegeben ist {0} t.": (
+        "The mass to be removed must be positive, given is {0} t."
+    ),
+    "Die Zonen beschreiben {0} Elemente, das Gitter hat aber {1}.": (
+        "The zones describe {0} elements, but the grid has {1}."
+    ),
+    "Gesperrte Freiheitsgrade liegen außerhalb von 0 bis {0}: kleinster {1}, größter {2}.": (
+        "Fixed degrees of freedom lie outside 0 to {0}: smallest {1}, largest {2}."
+    ),
+    "Die Federsteifigkeit hat {0} Werte für {1} Freiheitsgrade.": (
+        "The spring stiffness has {0} values for {1} degrees of freedom."
+    ),
+    "Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, angegeben sind {0}.": (
+        "The load cases must be numbered consecutively from 1, given are {0}."
+    ),
+    (
+        "Der Überhangwinkel {0} Grad liegt unter 45 Grad. Auf einem Würfelgitter "
+        "wirkt er wie 0 Grad, es sind dann also überhaupt keine Überhänge "
+        "erlaubt, nur senkrechte Wände."
+    ): (
+        "The overhang angle {0} degrees is below 45 degrees. On a cubic grid it "
+        "acts like 0 degrees, so no overhangs at all are allowed, only vertical walls."
+    ),
+    (
+        "Die Voxelgröße {0} mm ist kleiner als die Schichthöhe {1} mm. Eine "
+        "Voxelschicht ist damit dünner als eine Druckschicht: Die Optimierung "
+        "formt Gestalt in Druckrichtung, die der Drucker nicht erzeugen kann. "
+        "Umgekehrt ist unbedenklich -- eine größere Voxelkante wird mit mehreren "
+        "Druckschichten gefüllt."
+    ): (
+        "The voxel size {0} mm is smaller than the layer height {1} mm. A voxel "
+        "layer is then thinner than a print layer: the optimisation forms shapes "
+        "in the print direction that the printer cannot produce. The other way "
+        "round is harmless -- a larger voxel size is filled with several print layers."
+    ),
+    "Die Elementzahl {0} muss eine ganze Zahl von mindestens 1 sein, angegeben ist {1}.": (
+        "The element count {0} must be an integer of at least 1, given is {1}."
+    ),
+    "Die Zonenmaske '{0}' muss ein boolesches Feld sein, angegeben ist {1}.": (
+        "The zone mask '{0}' must be a boolean field, given is {1}."
+    ),
+    (
+        "Die Zonenmaske '{0}' muss eindimensional sein (ein Wert je Element), "
+        "angegeben ist die Form {1}."
+    ): (
+        "The zone mask '{0}' must be one-dimensional (one value per element), "
+        "given is the shape {1}."
+    ),
+    "Die Einleitung von Lastfall {0} hat die Form {1}, der Kraftvektor {2}.": (
+        "The introduction of load case {0} has the shape {1}, the force vector {2}."
+    ),
+    (
+        "Lastfall {0} hat eine Volumenlast, aber keine Einleitung "
+        "(`einleitung_N`); die Last bei anderer Dichte ließe sich nicht bilden."
+    ): (
+        "Load case {0} has a body load, but no introduction (`einleitung_N`); "
+        "the load at a different density could not be formed."
+    ),
+    "Die Volumenlast von Lastfall {0} hat {1} Zeilen, der Kraftvektor {2} Einträge.": (
+        "The body load of load case {0} has {1} rows, the force vector {2} entries."
+    ),
+    (
+        "Die Angaben sind widersprüchlich: Wandzahl {0} und Wandbreite {1} mm "
+        "ergeben {2} mm, der Mindestdurchmesser ist aber {3} mm."
+    ): (
+        "The inputs contradict each other: wall count {0} and wall width {1} mm "
+        "give {2} mm, but the minimum diameter is {3} mm."
+    ),
+    "Federn liegen außerhalb der Freiheitsgrade 0 bis {0}.": (
+        "Springs lie outside the degrees of freedom 0 to {0}."
+    ),
+    (
+        "Die Federsteifigkeit muss je Freiheitsgrad endlich und größer als null "
+        "sein; angegeben sind Werte von {0} bis {1} N/mm."
+    ): (
+        "The spring stiffness must be finite and greater than zero for each "
+        "degree of freedom; given are values from {0} to {1} N/mm."
+    ),
+    "Die Symmetrieebene '{0}' ist unbrauchbar: Achse {1} (möglich 0, 1, 2), Lage {2} mm.": (
+        "The symmetry plane '{0}' is unusable: axis {1} (possible 0, 1, 2), position {2} mm."
+    ),
+    "Lastfall {0} hat {1} Freiheitsgrade, das Gitter hat {2}.": (
+        "Load case {0} has {1} degrees of freedom, the grid has {2}."
+    ),
+    (
+        "Lastfall {0} greift an gesperrten Freiheitsgraden an. Dort würde die "
+        "Kraft unmittelbar ins Lager laufen und wäre wirkungslos."
+    ): (
+        "Load case {0} acts on fixed degrees of freedom. There the force would "
+        "go directly into the support and would have no effect."
+    ),
+    # manufacturing (27.11.2026)
+    "Numba {0} mit {1} Threads": "Numba {0} with {1} threads",
+    "Der Rechenkern '{0}' ist unbekannt; erlaubt sind {1}.": (
+        "The computing kernel '{0}' is unknown; allowed are {1}."
+    ),
+    "Die Schichthöhe muss positiv sein, angegeben ist {0}.": (
+        "The layer height must be positive, given is {0}."
+    ),
+    "Der Überhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist {0}.": (
+        "The overhang angle must lie between 0 and 90 degrees, given is {0}."
+    ),
+    "Die Brückenlänge darf nicht negativ sein, angegeben ist {0}.": (
+        "The bridge length must not be negative, given is {0}."
+    ),
+    "Der Linienabstand muss positiv sein, angegeben ist {0}.": (
+        "The line spacing must be positive, given is {0}."
+    ),
+    "Die Mindestfläche darf nicht negativ sein, angegeben ist {0}.": (
+        "The minimum area must not be negative, given is {0}."
+    ),
+    "  {0} {1}Zwischenschicht {2}   über {3}: {4}   Stützbedarf {5}{6}   Bett {7} mm^2": (
+        "  {0} {1}interlayer {2}   above {3}: {4}   support need {5}{6}   bed {7} mm^2"
+    ),
+    (
+        "Die Kurzrechnung braucht mindestens zwei Ausrichtungen, angegeben sind "
+        "{0}. Bei nur einer Richtung gibt es nichts zu vergleichen."
+    ): (
+        "The short calculation needs at least two orientations, given are {0}. "
+        "With only one direction there is nothing to compare."
+    ),
+    (
+        "Die Kurzrechnung braucht mindestens zwei Druckrichtungen, genannt ist "
+        "{0}. Bei nur einer Richtung gibt es nichts zu vergleichen."
+    ): (
+        "The short calculation needs at least two print directions, named is "
+        "{0}. With only one direction there is nothing to compare."
+    ),
+    "Der Grobfaktor muss positiv sein, angegeben ist {0}.": (
+        "The coarsening factor must be positive, given is {0}."
+    ),
+    "Nur eine der genannten Lagen lässt sich aufbauen ({0})": (
+        "Only one of the given orientations can be built ({0})"
+    ),
+    (
+        "{0}, es gibt nichts zu vergleichen. Wähle die Lage ausdrücklich, oder "
+        "ändere die Eingaben. Erster Grund -- {1}"
+    ): (
+        "{0}, there is nothing to compare. Choose the orientation explicitly, or "
+        "change the inputs. First reason -- {1}"
+    ),
+    "{0}: {1} und wird nicht bewertet. {2}": "{0}: {1} and is not evaluated. {2}",
+    "Der Winkel muss zwischen 0 und 90 Grad liegen, angegeben ist {0}.": (
+        "The angle must lie between 0 and 90 degrees, given is {0}."
+    ),
+    "Die Maske muss die Form ({0},) oder {1} haben, angegeben ist {2}.": (
+        "The mask must have the shape ({0},) or {1}, given is {2}."
+    ),
+    "Die Zonen beschreiben {0} Elemente, das Gitter hat {1}.": (
+        "The zones describe {0} elements, the grid has {1}."
+    ),
+    (
+        "Der Überhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist "
+        "{0}. Ab 90 Grad wäre jede Lage gestützt und der Filter wirkungslos."
+    ): (
+        "The overhang angle must lie between 0 and 90 degrees, given is {0}. "
+        "From 90 degrees on every position would be supported and the filter "
+        "would have no effect."
+    ),
+    (
+        "xi_0 muss zwischen 0 und 1 liegen, angegeben ist {0}. Bei 1 wäre "
+        "log(xi_0) null und Q nicht definiert."
+    ): (
+        "xi_0 must lie between 0 and 1, given is {0}. At 1, log(xi_0) would be "
+        "zero and Q not defined."
+    ),
+    "Der Strafexponent P muss größer als 1 sein, angegeben ist {0}.": (
+        "The penalty exponent P must be greater than 1, given is {0}."
+    ),
+    (
+        "Die Brückenlänge darf nicht negativ sein, angegeben ist {0}. Null "
+        "heißt: keine Brücken, der Filter ist dann genau der von Langelaar."
+    ): (
+        "The bridge length must not be negative, given is {0}. Zero means: no "
+        "bridges, the filter is then exactly that of Langelaar."
+    ),
+    (
+        "Der Schutz der Lasteinleitung erwartet ganze Elementnummern, angegeben "
+        "ist ein Feld vom Typ {0}."
+    ): (
+        "The protection of the load introduction expects integer element "
+        "numbers, given is a field of type {0}."
+    ),
+    (
+        "Elementnummern für den Schutz der Lasteinleitung liegen außerhalb des "
+        "Gitters (kleinste {0}, größte {1}, {2} Elemente)."
+    ): (
+        "Element numbers for the protection of the load introduction lie outside "
+        "the grid (smallest {0}, largest {1}, {2} elements)."
+    ),
+    (
+        "{0} Elemente für den Schutz der Lasteinleitung sind nicht aktiv "
+        "(erstes: {1}). Nur aktive Elemente werden gefiltert; feste sind ohnehin "
+        "1, leere 0."
+    ): (
+        "{0} elements for the protection of the load introduction are not active "
+        "(first: {1}). Only active elements are filtered; fixed ones are 1 "
+        "anyway, empty ones 0."
+    ),
+    "Die Entwurfsvariablen müssen die Form ({0},) haben, angegeben ist {1}.": (
+        "The design variables must have the shape ({0},), given is {1}."
+    ),
+    "Die Zahl der wirksamen Stützen muss eine ganze Zahl sein, angegeben ist {0}.": (
+        "The number of effective supports must be an integer, given is {0}."
+    ),
+    "Die Ableitung muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The derivative must have the shape ({0},), given is {1}."
+    ),
+    (
+        "Die Zahl der wirksamen Stützen muss mindestens eins sein, angegeben ist "
+        "{0}. Bei null wäre log(0) nicht definiert."
+    ): (
+        "The number of effective supports must be at least one, given is {0}. At "
+        "zero, log(0) would not be defined."
+    ),
 }
