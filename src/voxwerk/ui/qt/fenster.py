@@ -2900,11 +2900,35 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
         name = dialog.gewaehlt()
-        stelle = self._lage.findData(name) if name else -1
-        if stelle >= 0:
-            self._lage.setCurrentIndex(
-                stelle
-            )  # löst `_lage_gewaehlt` aus: neu zeichnen, "veraltet"
+        if name:
+            self._nur_diese_lage(name)
+
+    def _nur_diese_lage(self, name: str) -> None:
+        """Nach der Wahl im Dialog bleibt nur diese Bauteillage; die anderen werden gelöscht.
+
+        Wunsch des Nutzers (27.11.2026): Die Kandidaten dienten nur dem Vergleich. Gelöscht wird in
+        der Konfiguration und unter den vorgemerkten Klicks; im Projekt bleibt es erst mit dem
+        Speichern. Die Wahl trifft weiter der Nutzer im Dialog, das Programm nie allein.
+        """
+        from dataclasses import replace
+
+        if self.konfiguration is None:
+            return
+        if name not in [b.name for b in self.aktuelle_konfiguration().bettflaechen]:
+            return
+        self._neue = [e for e in self._neue if e[0] != "bettflaeche" or e[1].name == name]
+        self.konfiguration = replace(
+            self.konfiguration,
+            bettflaechen=tuple(b for b in self.konfiguration.bettflaechen if b.name == name),
+        )
+        self._lage.blockSignals(True)
+        self._lage.clear()
+        self._fuelle_lagen(self.aktuelle_konfiguration().bettflaechen)
+        self._lage.setCurrentIndex(0)
+        self._lage.blockSignals(False)
+        self._lage_gewaehlt()  # neu zeichnen, "veraltet", wenn sich die Lage geändert hat
+        self._zeige_modell()  # die gelöschten Flächen aus dem Bild
+        self._aenderung()
 
     def _lage_gewaehlt(self) -> None:
         """Eine andere Lage heisst anders voxelisieren."""

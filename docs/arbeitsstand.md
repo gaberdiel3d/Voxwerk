@@ -11405,3 +11405,11 @@ Mit Deckel 2000 (`festigkeit_deckel.py`): **232 / 219 / 142 Schritte, 252 / 233 
 **2. Aufräumen.** Protokollfeld und Abstandstext im Dialog entfernt; der Satzanfang „nicht möglich“ steht einmal als Konstante.
 **3. Optimierung.** Keine, nicht laufzeitrelevant.
 **4. Richtigkeit.** `test_ausrichtungsdialog.py`: 4 neue bzw. geänderte Prüfungen vorher rot (Text nur Empfehlung, Hinweis im Tooltip, Warnungen nicht im Dialog, laufende Lage statt Protokoll), eine Prüfung „nicht mögliche Lage wird genannt“. Orientierungstests 116 bestanden. ruff sauber. Voller Lauf 5533 bestanden, 3 übersprungen, 2148 s.
+
+### Durchsicht nach „Nach der Wahl nur diese Bauteillage“ (27.11.2026)
+
+**Anlass (Nutzer):** Sobald man nach der Berechnung eine Bauteillage wählt, sollen die anderen gelöscht werden.
+**1. Analyse.** *Gebaut:* `Hauptfenster._nur_diese_lage`: Nach „Diese Lage übernehmen“ im Dialog bleiben in Konfiguration und vorgemerkten Klicks nur die gewählte Bettfläche; Menü, Bild (Fläche, Raster, Beschriftung) und Änderungsmarke werden nachgeführt. „Keine Änderung“ lässt alle Lagen stehen. Die Wahl trifft weiter der Nutzer (Konzept: „Der Nutzer bestätigt oder legt die Ausrichtung selbst fest“). *Angenommen und offen:* Wer später eine andere Lage vergleichen will, klickt sie neu an; die gelöschten kommen nicht zurück (außer ohne Speichern neu öffnen).
+**2. Aufräumen.** Keins nötig.
+**3. Optimierung.** Keine, nicht laufzeitrelevant.
+**4. Richtigkeit.** `TestNachDerWahlNurDieseLage` in `test_ui_bauteillage.py` (4 Tests, 3 vorher rot); betroffene Fenstertests 51 bestanden (`test_ui_bauteillage`, `test_ausrichtungsdialog`, `test_ui_keine_vorgabelage`). ruff sauber. Volle Suite bewusst nicht (kleine Fensteränderung, Nutzer 27.11.2026).

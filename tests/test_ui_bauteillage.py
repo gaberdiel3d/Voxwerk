@@ -171,3 +171,60 @@ class TestRasterImBild:
         assert (
             a[f"bettflaeche_{gewaehlt}"].prop.opacity > a[f"bettflaeche_{andere[0]}"].prop.opacity
         )
+
+
+class _GewaehlterDialog:
+    """Ersatz für den Ausrichtungsdialog: rechnet nicht, gibt die vorgegebene Wahl zurück."""
+
+    wahl: str | None = None
+
+    def __init__(self, _konfiguration, _eltern=None) -> None:
+        pass
+
+    def starte(self) -> None:
+        pass
+
+    def exec(self):
+        if self.wahl is None:
+            return qt.QDialog.DialogCode.Rejected
+        return qt.QDialog.DialogCode.Accepted
+
+    def gewaehlt(self):
+        return self.wahl
+
+
+class TestNachDerWahlNurDieseLage:
+    """Nutzer, 27.11.2026: Sobald man nach der Berechnung eine Lage wählt, sollen die anderen
+    gelöscht werden."""
+
+    def _waehle(self, fenster, monkeypatch, name):
+        from voxwerk.ui.qt import fenster as modul
+
+        _GewaehlterDialog.wahl = name
+        monkeypatch.setattr(modul, "AusrichtungsDialog", _GewaehlterDialog)
+        monkeypatch.setattr(modul, "kurzrechnung_geht_nicht", lambda _k: None)
+        fenster._lage_empfehlen()
+
+    def test_nur_die_gewaehlte_bleibt(self, fenster2, monkeypatch) -> None:
+        self._waehle(fenster2, monkeypatch, "Bauteillage 2")
+        k = fenster2.aktuelle_konfiguration()
+        assert [b.name for b in k.bettflaechen] == ["Bauteillage 2"]
+        assert k.richtung_wahl == "Bauteillage 2"
+        assert _lagenamen(fenster2) == ["Bauteillage 2"]
+
+    def test_auch_eine_lage_aus_der_datei_kann_bleiben(self, fenster2, monkeypatch) -> None:
+        self._waehle(fenster2, monkeypatch, "gelbe_flaeche")
+        k = fenster2.aktuelle_konfiguration()
+        assert [b.name for b in k.bettflaechen] == ["gelbe_flaeche"]
+        assert _lagenamen(fenster2) == ["gelbe_flaeche"]
+
+    def test_die_geloeschten_verschwinden_aus_dem_bild(self, fenster2, monkeypatch) -> None:
+        self._waehle(fenster2, monkeypatch, "Bauteillage 3")
+        aktoren = _bettaktoren(fenster2)
+        assert "bettflaeche_Bauteillage 3" in aktoren
+        assert all("Bauteillage 3" in n for n in aktoren), aktoren
+
+    def test_ohne_wahl_bleibt_alles(self, fenster2, monkeypatch) -> None:
+        vorher = [b.name for b in fenster2.aktuelle_konfiguration().bettflaechen]
+        self._waehle(fenster2, monkeypatch, None)
+        assert [b.name for b in fenster2.aktuelle_konfiguration().bettflaechen] == vorher
