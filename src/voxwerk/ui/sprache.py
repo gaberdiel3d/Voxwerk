@@ -2132,6 +2132,296 @@ KATALOG: dict[str, str] = {
     ),
     "Keine der genannten Lagen lässt sich aufbauen": "None of the given orientations can be built",
     "eps und shift dürfen nicht negativ sein.": "eps and shift must not be negative.",
+    # optimize (27.11.2026)
+    "Der Grauanteil eines leeren Dichtefelds ist nicht definiert.": (
+        "The grey share of an empty density field is not defined."
+    ),
+    "Es wurde kein Lastfall übergeben.": "No load case was passed.",
+    "Der Numba-Löser für MMA braucht Numba (Extra 'schnell').": (
+        "The Numba solver for MMA needs Numba (extra 'schnell')."
+    ),
+    "Der erste Lauf hält die Festigkeit ein.": "The first run meets the strength requirement.",
+    "Eine geringere Gewichtsreduktion hält die Festigkeit ein.": (
+        "A smaller weight reduction meets the strength requirement."
+    ),
+    (
+        "Der volle Entwurfsraum besteht die Festigkeitsprüfung. Unter den "
+        "gewählten Einstellungen wurde keine optimierte Variante gefunden, die "
+        "die Festigkeitsanforderung erfüllt."
+    ): (
+        "The full design space passes the strength check. Under the chosen "
+        "settings no optimised variant was found that meets the strength requirement."
+    ),
+    (
+        "Prüfen Sie eine andere Druckausrichtung oder erlauben Sie "
+        "Stützstrukturen und rechnen Sie erneut."
+    ): ("Check another print orientation or allow support structures and calculate again."),
+    (
+        "Die Nachrechnung müsste mehr Material vorschlagen, als der Entwurfsraum "
+        "hergibt, oder weniger, als eine Gewichtsreduktion sein kann."
+    ): (
+        "The recalculation would have to propose more material than the design "
+        "space provides, or less than a weight reduction can be."
+    ),
+    (
+        "Eine geringere Gewichtsreduktion hält die Festigkeit ein. Gefunden "
+        "wurde sie durch Einschachteln, weil die Schrittformel über den "
+        "Entwurfsraum hinausgeschossen ist -- der Vorschlag ist deshalb auf das "
+        "erreichte Intervall genau und nicht feiner."
+    ): (
+        "A smaller weight reduction meets the strength requirement. It was found "
+        "by bracketing, because the step formula overshot the design space -- "
+        "the suggestion is therefore exact to the interval reached and not finer."
+    ),
+    (
+        "Schon der vollständig gefüllte Entwurfsraum hält die Festigkeit nicht "
+        "ein. Mehr Material kann es also nicht richten -- die Last, der "
+        "Werkstoff, die Lagerung oder der Entwurfsraum selbst müssen sich ändern."
+    ): (
+        "Even the completely filled design space does not meet the strength "
+        "requirement. More material cannot fix it -- the load, the material, the "
+        "supports or the design space itself must change."
+    ),
+    "Ein Vorschlag braucht mindestens den ersten Lauf. Ohne ihn gäbe es nichts zu beurteilen.": (
+        "A suggestion needs at least the first run. Without it there would be nothing to assess."
+    ),
+    (
+        "Eine Iterationszeit ist null oder negativ. Entweder wurde nicht "
+        "gemessen, oder die Uhr hat zu grobe Schritte für diese Aufgabe."
+    ): (
+        "An iteration time is zero or negative. Either it was not measured, or "
+        "the clock has steps too coarse for this task."
+    ),
+    (
+        "Größen und Werte müssen positiv sein -- der Logarithmus ist sonst nicht "
+        "erklärt. Eine gemessene Zeit von null bedeutet, dass die Messung zu kurz war."
+    ): (
+        "Sizes and values must be positive -- otherwise the logarithm is not "
+        "defined. A measured time of zero means that the measurement was too short."
+    ),
+    (
+        "Alle Messpunkte haben dieselbe Größe. Für einen Exponenten braucht es "
+        "mindestens zwei verschiedene Größen."
+    ): ("All measuring points have the same size. An exponent needs at least two different sizes."),
+    (
+        "Es wurde kein Messpunkt übergeben. Ohne Messung gibt es keine "
+        "Zeitschätzung -- das Konzept verlangt sie ausdrücklich aus einem "
+        "Kalibrierlauf und nicht aus Annahmen."
+    ): (
+        "No measuring point was passed. Without a measurement there is no time "
+        "estimate -- the concept explicitly requires it from a calibration run "
+        "and not from assumptions."
+    ),
+    (
+        "Der Speicher ist nur die Systemmatrix. Der Löser kommt hinzu -- beim "
+        "Mehrgitterlöser die ganze Hierarchie, beim direkten die Füllung von L "
+        "und U. Gezählt wird er erst, wenn eine Faktorisierung gebaut wurde."
+    ): (
+        "The memory is only the system matrix. The solver comes on top -- for "
+        "the multigrid solver the whole hierarchy, for the direct one the "
+        "fill-in of L and U. It is only counted once a factorisation has been built."
+    ),
+    "Umschaltung auf b1n": "Switch to b1n",
+    "Zusammenhang vor der Umschaltung": "Connectivity before the switch",
+    "Nachführung V*_dil": "Update of V*_dil",
+    (
+        "Grauanteil der vorigen Iteration (gedruckte Dichte vor der Zonenmaske); "
+        "Schwelle gestützt auf einen Messpunkt [A]"
+    ): (
+        "Grey share of the previous iteration (printed density before the zone "
+        "mask); threshold based on one measuring point [A]"
+    ),
+    (
+        "Projektionsschwellen von b1n: c und Festigkeit am erodierten, Volumen "
+        "am dilatierten Entwurf ohne Überhangfilter"
+    ): (
+        "Projection thresholds of b1n: c and strength on the eroded, volume on "
+        "the dilated design without overhang filter"
+    ),
+    (
+        "Umgeschaltet wird erst, wenn im erodierten Entwurf jedes belastete "
+        "Material über Flächennachbarn an ein Lager anschließt; sonst ist das "
+        "System nicht lösbar"
+    ): (
+        "The switch happens only once, in the eroded design, every loaded "
+        "material connects to a support through face neighbours; otherwise the "
+        "system cannot be solved"
+    ),
+    (
+        "Lastknoten, die im erodierten Entwurf an keinem Material hängen, geben "
+        "ihre Last an die übrigen ab (Gesamtkraft gleich); darüber wartet die Umschaltung"
+    ): (
+        "Load nodes not attached to any material in the eroded design pass their "
+        "load to the others (total force the same); above that the switch waits"
+    ),
+    "V*_dil = V* V_dil / V_int (Fernández u. a. 2020, Gl. 13), gesetzt bei der Umschaltung": (
+        "V*_dil = V* V_dil / V_int (Fernández et al. 2020, Eq. 13), set at the switch"
+    ),
+    (
+        "Die robuste Formulierung wurde vor der Umschaltung ausgewertet; das "
+        "darf die Schleife nicht."
+    ): ("The robust formulation was evaluated before the switch; the loop must not do that."),
+    (
+        "Die Volumenschranke V*_dil ist noch nicht gesetzt; die erste Auswertung "
+        "nach der Umschaltung muss nachführen."
+    ): (
+        "The volume bound V*_dil is not set yet; the first evaluation after the "
+        "switch must update it."
+    ),
+    "Der Abschluss braucht eine Auswertung nach b1n.": (
+        "The completion needs an evaluation under b1n."
+    ),
+    (
+        "Die ganze Last liegt auf Knoten ohne Material; sie lässt sich nicht auf "
+        "andere Knoten verteilen."
+    ): ("The whole load lies on nodes without material; it cannot be distributed to other nodes."),
+    "Der Zustand der Umschaltung im Checkpoint ist unvollständig, es fehlen: ": (
+        "The state of the switch in the checkpoint is incomplete, missing: "
+    ),
+    (
+        "Die reduziert robuste Formulierung (b1n) braucht MMA: Ihre "
+        "Volumenbedingung hängt am dilatierten Entwurf und an der Schranke "
+        "V*_dil, die OC-Bisektion kennt nur das Volumen der Kette."
+    ): (
+        "The reduced robust formulation (b1n) needs MMA: its volume constraint "
+        "depends on the dilated design and the bound V*_dil, the OC bisection "
+        "only knows the volume of the chain."
+    ),
+    "Die robuste Formulierung gehört zu anderen Funktionalen als der Lauf.": (
+        "The robust formulation belongs to different functionals than the run."
+    ),
+    (
+        "Die robuste Formulierung wurde mit anderen Konstanten gebaut als der "
+        "Lauf; Umschaltstufe, Schwellen und Takt müssen dieselben sein."
+    ): (
+        "The robust formulation was built with different constants than the run; "
+        "switch stage, thresholds and update interval must be the same."
+    ),
+    "Das Gewicht des Stützbedarfs muss endlich und nichtnegativ sein.": (
+        "The weight of the support need must be finite and non-negative."
+    ),
+    "Die Stufen des Strafexponenten müssen positiv sein.": (
+        "The stages of the penalty exponent must be positive."
+    ),
+    "Die Stufen von beta müssen größer als eins sein.": (
+        "The stages of beta must be greater than one."
+    ),
+    "Die Stütze unter geschützten Zonen ist eine eigene Bedingung und braucht MMA.": (
+        "The support under protected zones is a separate constraint and needs MMA."
+    ),
+    "Der Stützbedarf hat Sensitivitäten beider Vorzeichen und braucht MMA.": (
+        "The support need has sensitivities of both signs and needs MMA."
+    ),
+    " -- nicht eingehalten": " -- not met",
+    "das Volumen": "the volume",
+    "die Voxelkante": "the voxel size",
+    # projekt.py (27.11.2026)
+    (
+        "Der Nachweis am fertigen Netz rechnet mit derselben Festigkeitsformel "
+        "und demselben Werkstoff wie die Optimierung; unabhängig sind nur "
+        "Diskretisierung und Geometrie. Und seine Auswertevorschrift ist **nicht "
+        "geeicht**: Gemessen am Testteil mit fTetWild-Netzen misst die "
+        "Auslastung bei Zonen bis etwa 8 mm den Abfall der Lasteinleitung am "
+        "Zonenrand; eine Zone von 10 statt 6 mm senkt sie um 19 %. Eine "
+        "Abweichung zum Voxelmodell ist damit noch kein Urteil über das Bauteil."
+    ): (
+        "The verification on the finished mesh uses the same strength formula "
+        "and the same material as the optimisation; only discretisation and "
+        "geometry are independent. And its evaluation rule is **not "
+        "calibrated**: measured on the test part with fTetWild meshes, for zones "
+        "up to about 8 mm the utilisation measures the drop of the load "
+        "introduction at the zone edge; a zone of 10 instead of 6 mm lowers it "
+        "by 19 %. A deviation from the voxel model is therefore not yet a "
+        "verdict on the part."
+    ),
+    " (beide Läufe)": " (both runs)",
+    "Spannung am Original: aus dem Zwischenspeicher (gleiches Teil, gleiche Lasten)": (
+        "Stress on the original: from the cache (same part, same loads)"
+    ),
+    "  Spannung am Original: nicht gerechnet (abgewählt)": (
+        "  Stress on the original: not calculated (deselected)"
+    ),
+    "Die Mindestdicke ist gefordert, aber es liegt keine Messung am Netz vor (Programmfehler).": (
+        "The minimum thickness is required, but there is no measurement on the "
+        "mesh (program error)."
+    ),
+    "\nDie Festigkeit hält nicht. Nachrechnung mit geringerer Reduktion ...": (
+        "\nThe strength does not hold. Recalculation with a smaller reduction ..."
+    ),
+    "auf Wunsch uebersprungen (--kein-nachweis)": "skipped on request (--kein-nachweis)",
+    (
+        "Das Bauteil ist kein STEP; die geschützten Bereiche kommen aus den "
+        "Voxeln zurück (Treppenkanten), nicht als exakte CAD-Körper."
+    ): (
+        "The part is not a STEP; the protected regions come back from the voxels "
+        "(stair-step edges), not as exact CAD bodies."
+    ),
+    "Die Spannung am Original ließ sich am Netz nicht berechnen.": (
+        "The stress on the original could not be calculated on the mesh."
+    ),
+    "  Spannung am Original: aus dem Zwischenspeicher (gleiches Teil, gleiche Lasten)": (
+        "  Stress on the original: from the cache (same part, same loads)"
+    ),
+    "Ein Stützmodus kann nur für FDM gewählt werden.": "A support mode can only be chosen for FDM.",
+    "Stützmodus gegenüber der Konfiguration geändert": (
+        "Support mode changed compared with the configuration"
+    ),
+    (
+        "  Hinweis:       Der Checkpoint trägt keinen Optimiererzustand (ältere "
+        "Datei). Der Lauf setzt fort, aber nicht bitgenau."
+    ): (
+        "  Note:          The checkpoint carries no optimiser state (older "
+        "file). The run continues, but not bit-exactly."
+    ),
+    (
+        "  Hinweis:       Der Checkpoint trägt keinen Zustand der Umschaltung "
+        "auf b1n (ältere Datei). Der Grauanteil der letzten Iteration ist "
+        "unbekannt; umgeschaltet werden kann erst ab der zweiten Iteration der Fortsetzung."
+    ): (
+        "  Note:          The checkpoint carries no state of the switch to b1n "
+        "(older file). The grey share of the last iteration is unknown; the "
+        "switch can only happen from the second iteration of the continuation."
+    ),
+    (
+        "  Der Lauf selbst ist in Ordnung; Bericht und Dateien entstehen. Ob das "
+        "Ergebnis hält, ist damit aber **unbekannt**."
+    ): (
+        "  The run itself is fine; report and files are created. Whether the "
+        "result holds, however, is **unknown**."
+    ),
+    "  Nachrechnung abgeschaltet (--keine-nachrechnung).": (
+        "  Recalculation switched off (--keine-nachrechnung)."
+    ),
+    "Iterationen (höchstens)": "Iterations (at most)",
+    "Projektionsschärfe beta": "Projection sharpness beta",
+    "Glättungsschritte (Taubin)": "Smoothing steps (Taubin)",
+    (
+        "Die CAD-Geometrie wurde nicht wieder eingesetzt. Bohrungen und "
+        "Außenkanten stehen damit so da, wie die Isofläche sie getroffen hat."
+    ): (
+        "The CAD geometry was not inserted again. Holes and outer edges "
+        "therefore stand as the isosurface hit them."
+    ),
+    ". Fortsetzen würde ein falsches Ergebnis liefern.": ". Continuing would give a wrong result.",
+    "das Netz ist nicht in Ordnung": "the mesh is not in order",
+    "Das fertige Teil erreicht nicht: ": "The finished part does not reach: ",
+    "die Prüfung lief nicht": "the check did not run",
+    "Der Checkpoint gehört nicht zu dieser Aufgabe: ": (
+        "The checkpoint does not belong to this task: "
+    ),
+    "führende Mode": "leading mode",
+    "Gewicht des Stützbedarfs": "Weight of the support need",
+    "Stütze unter geschützten Zonen": "Support under protected zones",
+    "aus der Konfiguration": "from the configuration",
+    (
+        "Modus „Ohne Stützen“: Die Unterseiten der geschützten Zonen brauchen "
+        "eine Stütze von unten (Nebenbedingung); was schon bei vollem "
+        "Entwurfsraum nicht stützbar ist, zählt nicht [A]"
+    ): (
+        "Mode “Without supports”: the undersides of the protected zones need "
+        "support from below (constraint); what cannot be supported even with the "
+        "full design space does not count [A]"
+    ),
 }
 
 

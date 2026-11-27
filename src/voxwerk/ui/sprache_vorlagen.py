@@ -1806,4 +1806,771 @@ VORLAGEN: dict[str, str] = {
         "The number of effective supports must be at least one, given is {0}. At "
         "zero, log(0) would not be defined."
     ),
+    # optimize (27.11.2026)
+    (
+        "Der größte Bedingungswert ist keine brauchbare Zahl: {0}. Ohne ihn "
+        "lässt sich nicht entscheiden, ob der Lauf verworfen wird."
+    ): (
+        "The largest constraint value is not a usable number: {0}. Without it, "
+        "it cannot be decided whether the run is discarded."
+    ),
+    "Die Toleranz kann nicht negativ sein, angegeben ist {0}.": (
+        "The tolerance cannot be negative, given is {0}."
+    ),
+    "Die Zonen beschreiben {0} Elemente, der FE-Operator {1}.": (
+        "The zones describe {0} elements, the FE operator {1}."
+    ),
+    (
+        "hierarchie_halten gilt für die AMG-Hierarchie und passt nicht zum "
+        "Mehrgitter (Verfahren '{0}', {1} Freiheitsgrade; oberhalb von {2} ist "
+        "das Mehrgitter der Standard). Für das Halten verfahren='amg' angeben "
+        "oder hierarchie_halten abwählen."
+    ): (
+        "hierarchie_halten applies to the AMG hierarchy and does not fit the "
+        "multigrid (method '{0}', {1} degrees of freedom; above {2} the "
+        "multigrid is the default). For keeping it, give verfahren='amg' or "
+        "deselect hierarchie_halten."
+    ),
+    (
+        "Es gibt {0} Lastfälle, aber {1} Festigkeitsbedingungen -- je Lastfall "
+        "gehört genau eine dazu."
+    ): (
+        "There are {0} load cases, but {1} strength constraints -- exactly one "
+        "belongs to each load case."
+    ),
+    "Lastfall {0} hat {1} Freiheitsgrade, das Modell hat {2}.": (
+        "Load case {0} has {1} degrees of freedom, the model has {2}."
+    ),
+    "Die Dichteschwelle muss in (0, 1) liegen, angegeben ist {0}.": (
+        "The density threshold must lie in (0, 1), given is {0}."
+    ),
+    "Die Kette liefert {0}, erwartet wird ({1},).": "The chain delivers {0}, ({1},) is expected.",
+    (
+        "Im Volldesign hängen {0} Lastknoten in Lastfall {1} trotz Schutz der "
+        "Lasteinleitung nur an Elementen mit Dichte < 0,1. Dort ist die Last von "
+        "tragendem Material getrennt; die Aufgabe kann entarten. Lastflächen und "
+        "Zonen prüfen oder eine andere Voxelkante wählen."
+    ): (
+        "In the full design, {0} load nodes in load case {1} hang only on "
+        "elements with density < 0.1 despite the protection of the load "
+        "introduction. There the load is separated from load-bearing material; "
+        "the task can degenerate. Check load faces and zones or choose another voxel size."
+    ),
+    (
+        "Der Lauf war ab Iteration {0} auf die reduziert robuste Formulierung "
+        "(b1n) umgeschaltet; ohne sie fortzusetzen hieße, still zurückzuschalten."
+    ): (
+        "The run had switched to the reduced robust formulation (b1n) from "
+        "iteration {0}; continuing without it would mean silently switching back."
+    ),
+    (
+        "Die Form von P {0}, Q {1} und der Schranken passt nicht zu n = {2} "
+        "Variablen und m = {3} Bedingungen."
+    ): (
+        "The shape of P {0}, Q {1} and the bounds does not fit n = {2} variables "
+        "and m = {3} constraints."
+    ),
+    "Die Form von b {0}, c {1} und d {2} muss ({3},) sein.": (
+        "The shape of b {0}, c {1} and d {2} must be ({3},)."
+    ),
+    (
+        "Die Auslastung des Nachweises ist keine brauchbare Zahl: {0}. Ohne sie "
+        "lässt sich nicht entscheiden, ob nachgerechnet werden muss."
+    ): (
+        "The utilisation of the verification is not a usable number: {0}. "
+        "Without it, it cannot be decided whether a recalculation is needed."
+    ),
+    "Der Volumenanteil muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
+        "The volume fraction must lie between 0 and 1, given is {0}."
+    ),
+    "Nachgerechnet wird nur bei einer Überschreitung, also r > 1; angegeben ist r = {0}.": (
+        "A recalculation only happens when the limit is exceeded, i.e. r > 1; given is r = {0}."
+    ),
+    (
+        "Das Intervall ist leer: Es hält nichts unter {0} und nichts über {1}. "
+        "Ohne ein Intervall lässt sich nicht einschachteln."
+    ): (
+        "The interval is empty: nothing holds below {0} and nothing above {1}. "
+        "Without an interval no bracketing is possible."
+    ),
+    (
+        "Die Nachrechnung käme auf einen Volumenanteil von {0}, also {1} Prozent "
+        "Gewichtsreduktion. Erlaubt sind {2} bis {3} Prozent."
+    ): (
+        "The recalculation would arrive at a volume fraction of {0}, i.e. {1} "
+        "percent weight reduction. Allowed are {2} to {3} percent."
+    ),
+    (
+        "Die Festigkeitsbedingung in der Schleife war nicht erfüllbar (G = {0} "
+        "bei einer Grenze von 1). Der Nachweis hält ({1}), aber der Entwurf kann "
+        "deutlich schlechter sein als der beste erreichbare -- der Optimierer "
+        "hat Steifigkeit gegen eine Bedingung getauscht, die er nicht einhalten konnte."
+    ): (
+        "The strength constraint in the loop could not be met (G = {0} with a "
+        "limit of 1). The verification holds ({1}), but the design can be "
+        "considerably worse than the best achievable -- the optimiser traded "
+        "stiffness against a constraint it could not meet."
+    ),
+    "Die Zahl der Nachrechnungen kann nicht negativ sein: {0}.": (
+        "The number of recalculations cannot be negative: {0}."
+    ),
+    "Ein Durchlauf braucht mindestens eine Iteration, angegeben sind {0}.": (
+        "A pass needs at least one iteration, given are {0}."
+    ),
+    "Der Bedingungswert G ist keine brauchbare Zahl: {0}.": (
+        "The constraint value G is not a usable number: {0}."
+    ),
+    "Die Bewegungsgrenze muss positiv sein, angegeben ist {0}.": (
+        "The move limit must be positive, given is {0}."
+    ),
+    (
+        "Die Schranken müssen 0 <= x_min < x_max <= 1 erfüllen, angegeben sind "
+        "x_min = {0} und x_max = {1}."
+    ): ("The bounds must satisfy 0 <= x_min < x_max <= 1, given are x_min = {0} and x_max = {1}."),
+    "{0} kennt keinen Zustand, übergeben wurden aber {1}.": "{0} has no state, but {1} was passed.",
+    "Der Zielvolumenanteil muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
+        "The target volume fraction must lie between 0 and 1, given is {0}."
+    ),
+    "Die Dämpfung muss positiv sein, angegeben ist {0}.": (
+        "The damping must be positive, given is {0}."
+    ),
+    "Der Zielgradient muss die Form {0} haben, angegeben ist {1}.": (
+        "The objective gradient must have the shape {0}, given is {1}."
+    ),
+    "Es braucht mindestens eine Entwurfsvariable, angegeben sind {0}.": (
+        "At least one design variable is needed, given are {0}."
+    ),
+    "MMA braucht mindestens eine Bedingung, angegeben sind {0}.": (
+        "MMA needs at least one constraint, given are {0}."
+    ),
+    "Es wurden {0} Bedingungen übergeben, erwartet werden {1}.": (
+        "{0} constraints were passed, {1} are expected."
+    ),
+    (
+        "Das Zielvolumen {0} ist nicht erreichbar: Selbst mit der höchsten "
+        "zulässigen Dichte {1} bleibt der Entwurfsraum darunter. Prüfe die "
+        "Gewichtsreduktion."
+    ): (
+        "The target volume {0} cannot be reached: even with the highest allowed "
+        "density {1} the design space stays below it. Check the weight reduction."
+    ),
+    (
+        "Das Zielvolumen {0} ist nicht erreichbar: Selbst mit der niedrigsten "
+        "zulässigen Dichte {1} bleibt der Entwurfsraum darüber. Prüfe die "
+        "Gewichtsreduktion."
+    ): (
+        "The target volume {0} cannot be reached: even with the lowest allowed "
+        "density {1} the design space stays above it. Check the weight reduction."
+    ),
+    "Der Optimiererzustand kennt das Feld '{0}' nicht. Erwartet werden {1}.": (
+        "The optimiser state does not know the field '{0}'. Expected are {1}."
+    ),
+    (
+        "Das Feld '{0}' des Optimiererzustands hat {1} Werte, das Problem hat "
+        "aber {2} Entwurfsvariablen. Gehört der Checkpoint zu dieser Aufgabe?"
+    ): (
+        "The field '{0}' of the optimiser state has {1} values, but the problem "
+        "has {2} design variables. Does the checkpoint belong to this task?"
+    ),
+    "Die Voxelkante muss positiv sein, angegeben ist {0}.": (
+        "The voxel size must be positive, given is {0}."
+    ),
+    (
+        "Es liegen {0} Iterationszeiten vor, gebraucht werden mindestens zwei. "
+        "Die erste trägt den einmaligen Aufbau und sagt nichts über die Dauer "
+        "der folgenden."
+    ): (
+        "There are {0} iteration times, at least two are needed. The first "
+        "carries the one-off setup and says nothing about the duration of the "
+        "following ones."
+    ),
+    (
+        "Der Kalibrierlauf braucht mindestens zwei Iterationen, angegeben sind "
+        "{0}. Die erste trägt den einmaligen Aufbau und sagt nichts über die "
+        "Dauer der folgenden."
+    ): (
+        "The calibration run needs at least two iterations, given are {0}. The "
+        "first carries the one-off setup and says nothing about the duration of "
+        "the following ones."
+    ),
+    (
+        "Die Schleife hat nur {0} Iterationen gefahren, verlangt waren {1}. Ohne "
+        "eine zweite Iteration lässt sich die Dauer nicht vom einmaligen Aufbau trennen."
+    ): (
+        "The loop ran only {0} iterations, {1} were required. Without a second "
+        "iteration the duration cannot be separated from the one-off setup."
+    ),
+    "Es wurden {0} Größen und {1} Werte übergeben; zu jeder Größe gehört genau ein Wert.": (
+        "{0} sizes and {1} values were passed; exactly one value belongs to each size."
+    ),
+    "  Elemente:          {0} (davon {1} im Entwurfsraum)": (
+        "  Elements:          {0} (of which {1} in the design space)"
+    ),
+    "  Matrixeinträge:   {0} ({1} MB)": "  Matrix entries:   {0} ({1} MB)",
+    "  Lastfälle:        {0}": "  Load cases:        {0}",
+    "  Speicher (Löser): {0} MB": "  Memory (solver): {0} MB",
+    "Ein Lauf hat mindestens eine Iteration, angegeben sind {0}.": (
+        "A run has at least one iteration, given are {0}."
+    ),
+    (
+        "Das Ziel liegt mit {0} Elementen **unter** dem kleinsten Messpunkt "
+        "({1}). Das Potenzgesetz wird nach unten verlängert; der Aufwand je "
+        "Element ist dort erfahrungsgemäß günstiger, die Schaetzung also eher zu "
+        "hoch. Das ist die harmlose Richtung, aber gemessen ist es nicht."
+    ): (
+        "With {0} elements the target lies **below** the smallest measuring "
+        "point ({1}). The power law is extended downwards; experience shows the "
+        "effort per element is more favourable there, so the estimate is rather "
+        "too high. That is the harmless direction, but it is not measured."
+    ),
+    (
+        "Gemessen wurden {0} Iterationen vom **Anfang** des Laufs, hochgerechnet "
+        "wird auf {1}. Der Anlauf ist billiger als der Lauf: Hohlräume und der "
+        "steigende Schärfeparameter verschlechtern die Kondition erst mit der "
+        "Zeit. Einmal gemessen (Kragarm, 9.920 Elemente) lag der Anlauf {2} "
+        "Prozent unter dem Median des ganzen Laufs. Die Zahl ist also eine untere Schranke."
+    ): (
+        "{0} iterations from the **start** of the run were measured, the "
+        "extrapolation is to {1}. The start-up is cheaper than the run: voids "
+        "and the rising sharpness parameter only worsen the conditioning over "
+        "time. Measured once (cantilever, 9,920 elements), the start-up was {2} "
+        "percent below the median of the whole run. The number is therefore a lower bound."
+    ),
+    (
+        "Das Ziel liegt {0}x über dem größten Messpunkt ({1} Elemente). Die "
+        "Schaetzung ist eine **untere** Schranke: Gemessen wurde einmal (Fehler "
+        "40), dass der Aufwand je Element bei fünffacher Streckung um 35 bis 100 "
+        "Prozent höher lag als angepasst. Wer die Zahl braucht, misst bei der "
+        "Zielgröße nach."
+    ): (
+        "The target lies {0}x above the largest measuring point ({1} elements). "
+        "The estimate is a **lower** bound: it was measured once (error 40) that "
+        "the effort per element at fivefold stretching was 35 to 100 percent "
+        "higher than fitted. Whoever needs the number measures again at the target size."
+    ),
+    (
+        "Die einzelne Messung stammt von {0} Elementen, geschätzt werden sollen "
+        "{1}. Eine einzelne Messung lässt sich nicht auf eine andere Größe "
+        "übertragen; dafür braucht es mindestens zwei Messpunkte, aus denen ein "
+        "Exponent folgt."
+    ): (
+        "The single measurement comes from {0} elements, {1} are to be "
+        "estimated. A single measurement cannot be transferred to another size; "
+        "that needs at least two measuring points, from which an exponent follows."
+    ),
+    (
+        "b1n: eta {0}/{1}, Umschaltung ab p >= {2} und beta >= {3} bei "
+        "Grauanteil <= {4}, V*_dil alle {5} Iterationen"
+    ): (
+        "b1n: eta {0}/{1}, switch from p >= {2} and beta >= {3} at grey share <= "
+        "{4}, V*_dil every {5} iterations"
+    ),
+    "p >= {0} und beta >= {1}": "p >= {0} and beta >= {1}",
+    (
+        "Die reduziert robuste Formulierung (b1n) wurde nicht eingeschaltet: In "
+        "{0} Iterationen ab {1} lag der Grauanteil nie bei höchstens {2} "
+        "(kleinster Wert {3}). Der Entwurf stammt aus der Kette ohne b1n; dünne "
+        "Stellen unter dem Mindestdurchmesser sind damit wahrscheinlicher."
+    ): (
+        "The reduced robust formulation (b1n) was not switched on: in {0} "
+        "iterations from {1} on, the grey share was never at most {2} (smallest "
+        "value {3}). The design comes from the chain without b1n; thin spots "
+        "below the minimum diameter are therefore more likely."
+    ),
+    "Der Zielvolumenanteil muss in (0, 1] liegen, angegeben ist {0}.": (
+        "The target volume fraction must lie in (0, 1], given is {0}."
+    ),
+    (
+        "Das Volumen des mittleren Entwurfs ist {0}; die Schranke V*_dil nach "
+        "Gl. 13 ist dann nicht definiert. Der Entwurf ist leer."
+    ): (
+        "The volume of the intermediate design is {0}; the bound V*_dil "
+        "according to Eq. 13 is then not defined. The design is empty."
+    ),
+    "Das dilatierte Volumen ist negativ ({0}); das kann nicht sein.": (
+        "The dilated volume is negative ({0}); that cannot be."
+    ),
+    "ab p >= {0} und beta >= {1}, Grauanteil <= {2}": (
+        "from p >= {0} and beta >= {1}, grey share <= {2}"
+    ),
+    "Dichte über {0}": "density above {0}",
+    "höchstens {0} der belasteten Knoten": "at most {0} of the loaded nodes",
+    "Die Schwelle muss in (0, 1) liegen, angegeben ist {0}.": (
+        "The threshold must lie in (0, 1), given is {0}."
+    ),
+    "Das Dichtefeld hat {0} Elemente, das Gitter {1}.": (
+        "The density field has {0} elements, the grid {1}."
+    ),
+    (
+        "Die reduziert robuste Formulierung (b1n) galt ab Iteration {0} und "
+        "wurde in Iteration {1} zurückgenommen: Im erodierten Entwurf (Dichte "
+        "über {2}) hing die Last an keinem Lager; das System wäre nicht lösbar. "
+        "Der Lauf rechnet seitdem ohne b1n weiter, und der Entwurf stammt aus "
+        "der Kette ohne b1n; dünne Stellen unter dem Mindestdurchmesser sind "
+        "damit wahrscheinlicher. Eine kleinere Voxelkante löst die Stege auf."
+    ): (
+        "The reduced robust formulation (b1n) applied from iteration {0} and was "
+        "withdrawn in iteration {1}: in the eroded design (density above {2}) "
+        "the load was not attached to any support; the system could not be "
+        "solved. Since then the run continues without b1n, and the design comes "
+        "from the chain without b1n; thin spots below the minimum diameter are "
+        "therefore more likely. A smaller voxel size resolves the webs."
+    ),
+    (
+        "Reduziert robuste Formulierung (b1n) ab Iteration {0}: Grauanteil der "
+        "Iteration davor {1}, Schwelle {2}."
+    ): (
+        "Reduced robust formulation (b1n) from iteration {0}: grey share of the "
+        "previous iteration {1}, threshold {2}."
+    ),
+    (
+        "Die reduziert robuste Formulierung (b1n) wurde nicht eingeschaltet: In "
+        "{0} Iterationen war der Grauanteil klein genug, aber im erodierten "
+        "Entwurf hing die Last (Dichte über {1}) an keinem Lager; das System "
+        "wäre nicht lösbar. Der Entwurf stammt aus der Kette ohne b1n; dünne "
+        "Stellen unter dem Mindestdurchmesser sind damit wahrscheinlicher. Eine "
+        "kleinere Voxelkante löst die Stege auf."
+    ): (
+        "The reduced robust formulation (b1n) was not switched on: in {0} "
+        "iterations the grey share was small enough, but in the eroded design "
+        "the load (density above {1}) was not attached to any support; the "
+        "system could not be solved. The design comes from the chain without "
+        "b1n; thin spots below the minimum diameter are therefore more likely. A "
+        "smaller voxel size resolves the webs."
+    ),
+    (
+        "Die reduziert robuste Formulierung (b1n) wurde nicht eingeschaltet: Der "
+        "Lauf hat die Stufe {0} nicht erreicht. Der Entwurf stammt aus der Kette "
+        "ohne b1n; dünne Stellen unter dem Mindestdurchmesser sind damit wahrscheinlicher."
+    ): (
+        "The reduced robust formulation (b1n) was not switched on: the run did "
+        "not reach the stage {0}. The design comes from the chain without b1n; "
+        "thin spots below the minimum diameter are therefore more likely."
+    ),
+    (
+        "Die robuste Formulierung braucht genau eine Heaviside-Projektion in der "
+        "Entwurfskette, gefunden sind {0}."
+    ): (
+        "The robust formulation needs exactly one Heaviside projection in the "
+        "design chain, found are {0}."
+    ),
+    (
+        "{0} Wahrscheinliche Ursache: Im erodierten Entwurf (Dichte über {1}) "
+        "hängen {2} Knoten, an denen die Last angreift, an keinem Lager; das "
+        "System ist nicht lösbar. Die Stege sind dünner als die Mindestdicke, "
+        "die das Gitter auflöst. Abhilfe: eine kleinere Voxelkante wählen (löst "
+        "die Stege auf) oder die Mindestdicke ausschalten (dann gilt keine "
+        "Mindestdicke nach b1n)."
+    ): (
+        "{0} Probable cause: in the eroded design (density above {1}), {2} nodes "
+        "on which the load acts are not attached to any support; the system "
+        "cannot be solved. The webs are thinner than the minimum thickness the "
+        "grid resolves. Remedy: choose a smaller voxel size (resolves the webs) "
+        "or switch off the minimum thickness (then no minimum thickness applies under b1n)."
+    ),
+    "{0} ist keine endliche Zahl: {1}.": "{0} is not a finite number: {1}.",
+    "Ein Lastvektor hat die Form {0}, das Modell braucht ({1},).": (
+        "A load vector has the shape {0}, the model needs ({1},)."
+    ),
+    (
+        " Die Umschaltung musste {0} Iterationen warten, weil im erodierten "
+        "Entwurf die Last an keinem Lager hing."
+    ): (
+        " The switch had to wait {0} iterations, because in the eroded design "
+        "the load was not attached to any support."
+    ),
+    (
+        " In {0} Iterationen nach der Umschaltung rechnete der Lauf ohne b1n, "
+        "weil im erodierten Entwurf die Last an keinem Lager hing; danach wurde "
+        "es jeweils wieder versucht."
+    ): (
+        " In {0} iterations after the switch the run calculated without b1n, "
+        "because in the eroded design the load was not attached to any support; "
+        "afterwards it was tried again each time."
+    ),
+    "Unbekannter Optimierer '{0}'. Zur Wahl stehen 'mma' und 'oc'.": (
+        "Unknown optimiser '{0}'. Available are 'mma' and 'oc'."
+    ),
+    (
+        "Die bisherigen Rückfälle des Lösers müssen zwei ganze Zahlen ab 0 sein "
+        "(Zustand, Adjungierte), angegeben ist {0}."
+    ): (
+        "The previous fallbacks of the solver must be two integers of 0 or more "
+        "(state, adjoint), given is {0}."
+    ),
+    (
+        "Ein Lauf ab Iteration 0 hat keine bisherigen Rückfälle, angegeben sind "
+        "{0}. Die Angabe gehört zu einer Fortsetzung."
+    ): (
+        "A run from iteration 0 has no previous fallbacks, given are {0}. The "
+        "entry belongs to a continuation."
+    ),
+    "{0}: im Checkpoint '{1}', jetzt '{2}'": "{0}: in the checkpoint '{1}', now '{2}'",
+    "Der Checkpoint {0} ist nicht vorhanden.": "The checkpoint {0} does not exist.",
+    (
+        "Der Checkpoint trägt {0} Normierungen, die Aufgabe hat aber {1} "
+        "Festigkeitsbedingungen. Der Checkpoint gehört zu einer anderen Aufgabe "
+        "-- oder die Bedingung war damals abgeschaltet."
+    ): (
+        "The checkpoint carries {0} normalisations, but the task has {1} "
+        "strength constraints. The checkpoint belongs to a different task -- or "
+        "the constraint was switched off at the time."
+    ),
+    "Die Normierungen im Checkpoint sind unbrauchbar: {0}. Jede muss eine positive Zahl sein.": (
+        "The normalisations in the checkpoint are unusable: {0}. Each must be a positive number."
+    ),
+    (
+        "Der Lauf hat die Iterationsgrenze erreicht und pendelt noch: Die "
+        "Nachgiebigkeit schwankt über die letzten {0} Iterationen um {1}. Das "
+        "Ergebnis ist nicht auskonvergiert. Häufigste Ursache ist ein "
+        "Mindestdurchmesser, der gegenüber dem Entwurfsraum zu groß ist; sonst "
+        "hilft eine höhere Iterationsgrenze."
+    ): (
+        "The run has reached the iteration limit and is still oscillating: the "
+        "compliance varies by {1} over the last {0} iterations. The result has "
+        "not fully converged. The most common cause is a minimum diameter that "
+        "is too large compared with the design space; otherwise a higher "
+        "iteration limit helps."
+    ),
+    (
+        "Der Lauf hat als konvergiert abgebrochen, obwohl eine Nebenbedingung "
+        "verletzt ist. {0} Das Abbruchkriterium sieht nach dem Konzept nur auf "
+        "Änderung und Grauanteil, nicht auf die Zulässigkeit -- das Ergebnis ist "
+        "deshalb kein zulässiger Entwurf."
+    ): (
+        "The run stopped as converged although a constraint is violated. {0} "
+        "According to the concept the stopping criterion only looks at change "
+        "and grey share, not at feasibility -- the result is therefore not a "
+        "feasible design."
+    ),
+    (
+        "Der Lauf setzt bei Iteration {0} ein, die Grenze liegt aber bei {1}. Es "
+        "bliebe nichts zu rechnen."
+    ): (
+        "The run starts at iteration {0}, but the limit is {1}. Nothing would be left to calculate."
+    ),
+    "Die robuste Formulierung rechnet mit dem Ziel {0}, der Lauf mit {1}.": (
+        "The robust formulation calculates with the target {0}, the run with {1}."
+    ),
+    "Die Konvergenzschwellen müssen positiv sein, angegeben sind {0} und {1}.": (
+        "The convergence thresholds must be positive, given are {0} and {1}."
+    ),
+    "Es braucht mindestens eine Iteration, angegeben sind {0}.": (
+        "At least one iteration is needed, given are {0}."
+    ),
+    "Der Strafexponent muss von klein nach groß laufen, angegeben sind {0} bis {1}.": (
+        "The penalty exponent must run from small to large, given are {0} to {1}."
+    ),
+    "beta muss von klein nach groß laufen, angegeben sind {0} bis {1}.": (
+        "beta must run from small to large, given are {0} to {1}."
+    ),
+    "Die Grauanteilsschwelle der Umschaltung muss in (0, 1] liegen, angegeben ist {0}.": (
+        "The grey share threshold of the switch must lie in (0, 1], given is {0}."
+    ),
+    (
+        "Die Dichteschwelle des Zusammenhangs vor der Umschaltung muss in (0, 1) "
+        "liegen, angegeben ist {0}."
+    ): (
+        "The density threshold of the connectivity before the switch must lie in "
+        "(0, 1), given is {0}."
+    ),
+    (
+        "Der erlaubte Anteil loser Lastknoten vor der Umschaltung muss in [0, 1) "
+        "liegen, angegeben ist {0}."
+    ): (
+        "The allowed share of loose load nodes before the switch must lie in [0, 1), given is {0}."
+    ),
+    "Strafexponent und beta der Umschaltung müssen positiv sein, angegeben sind {0} und {1}.": (
+        "Penalty exponent and beta of the switch must be positive, given are {0} and {1}."
+    ),
+    (
+        "Für die robuste Formulierung muss 0 < eta_dilatiert < 0,5 < "
+        "eta_erodiert < 1 gelten, angegeben sind {0} und {1}."
+    ): (
+        "For the robust formulation 0 < eta_dilatiert < 0.5 < eta_erodiert < 1 "
+        "must hold, given are {0} and {1}."
+    ),
+    (
+        "Die Schranke V*_dil muss mindestens jede Iteration nachgeführt werden, "
+        "angegeben ist alle {0}."
+    ): ("The bound V*_dil must be updated at least every iteration, given is every {0}."),
+    "Die Volumenschranke muss positiv sein, angegeben ist {0}.": (
+        "The volume bound must be positive, given is {0}."
+    ),
+    (
+        "OC kann nur die Volumenbedingung. Es wurden aber {0} "
+        "Festigkeitsbedingungen gestellt -- das Konzept sieht dafür MMA vor "
+        "('Optimierer ist MMA mit Volumen- und Festigkeitsbedingungen'). OC "
+        "bleibt der Vergleichsoptimierer für die reine Volumenaufgabe."
+    ): (
+        "OC can only handle the volume constraint. But {0} strength constraints "
+        "were set -- the concept provides MMA for that ('the optimiser is MMA "
+        "with volume and strength constraints'). OC remains the comparison "
+        "optimiser for the pure volume task."
+    ),
+    "Masse {0} gegen das Ziel": "mass {0} against the target",
+    "Der Startentwurf muss die Form ({0},) haben, angegeben ist {1}.": (
+        "The starting design must have the shape ({0},), given is {1}."
+    ),
+    (
+        "Speicher: Optimierung {0} GB, Spitze des ganzen Laufs {1} GB (Schätzung "
+        "aus Messungen an einem Bauteil)"
+    ): (
+        "Memory: optimisation {0} GB, peak of the whole run {1} GB (estimate "
+        "from measurements on one part)"
+    ),
+    (
+        "Speicher: Optimierung {0} GB, Nachweis {1} GB (rund {2} Tetraeder), "
+        "Spitze des ganzen Laufs {3} GB (Schätzung aus Messungen an vier Bauteilen)"
+    ): (
+        "Memory: optimisation {0} GB, verification {1} GB (about {2} "
+        "tetrahedra), peak of the whole run {3} GB (estimate from measurements "
+        "on four parts)"
+    ),
+    "Die Elementzahlen müssen ab 0 sein, angegeben sind {0} aktive und {1} feste.": (
+        "The element numbers must be 0 or more, given are {0} active and {1} fixed."
+    ),
+    "Der verbleibende Anteil muss in (0, 1] liegen, angegeben ist {0}.": (
+        "The remaining share must lie in (0, 1], given is {0}."
+    ),
+    "Die Voxelkante muss positiv sein, angegeben ist {0} mm.": (
+        "The voxel size must be positive, given is {0} mm."
+    ),
+    "Das Volumen des Bauteils muss positiv und endlich sein, angegeben ist {0}.": (
+        "The volume of the part must be positive and finite, given is {0}."
+    ),
+    "Die Elementzahl muss positiv sein, angegeben ist {0}.": (
+        "The element count must be positive, given is {0}."
+    ),
+    (
+        "Für die Schätzung des Nachweises gehören das Volumen und die Voxelkante "
+        "zusammen; angegeben ist nur {0}."
+    ): (
+        "For the estimate of the verification, the volume and the voxel size "
+        "belong together; only {0} is given."
+    ),
+    "Der verfügbare Speicher muss ab 0 GB sein, angegeben ist {0}.": (
+        "The available memory must be 0 GB or more, given is {0}."
+    ),
+    "{0}; der freie Speicher wurde nicht ermittelt, keine Prüfung.": (
+        "{0}; the free memory was not determined, no check."
+    ),
+    (
+        "{0}, {1}. Die Optimierung passt nicht in den freien Speicher. Mit einer "
+        "größeren Voxelkante oder nach dem Schließen anderer Programme läuft "
+        "sie; '--speicher-ignorieren' rechnet trotzdem (der Rechner lagert dann aus)."
+    ): (
+        "{0}, {1}. The optimisation does not fit into the free memory. With a "
+        "larger voxel size or after closing other programs it runs; "
+        "'--speicher-ignorieren' calculates anyway (the computer then swaps to disk)."
+    ),
+    (
+        "{0}, {1}. Die Optimierung passt, der Nachweis am Ende womöglich nicht; "
+        "mit '--kein-nachweis' entfällt er, oder andere Programme vorher schließen."
+    ): (
+        "{0}, {1}. The optimisation fits, the verification at the end possibly "
+        "not; with '--kein-nachweis' it is dropped, or close other programs beforehand."
+    ),
+    # projekt.py (27.11.2026)
+    "d_druck {0} mm ({1}), d_rechnen {2} mm, es bindet die {3}; R_xy {4} mm": (
+        "d_druck {0} mm ({1}), d_rechnen {2} mm, {3} governs; R_xy {4} mm"
+    ),
+    (
+        "aus (keine Forderung); der Filter rechnet mit der Rechenuntergrenze "
+        "d_rechnen {0} mm; R_xy {1} mm"
+    ): (
+        "off (no requirement); the filter uses the computational lower limit "
+        "d_rechnen {0} mm; R_xy {1} mm"
+    ),
+    "  Zonen:         {0} aktiv, {1} geschützt, {2} leer": (
+        "  Zones:         {0} active, {1} protected, {2} empty"
+    ),
+    "  Gleichungen:   {0} freie Freiheitsgrade von {1}, Matrix {2} Einträge ({3} MB)": (
+        "  Equations:     {0} free degrees of freedom of {1}, matrix {2} entries ({3} MB)"
+    ),
+    "  Voxelvolumen:  {0} gegen das CAD-Volumen": "  Voxel volume:  {0} against the CAD volume",
+    (
+        "Der geschützte Bereich '{0}' kommt aus den Voxeln zurück "
+        "(Treppenkanten): Einen exakten CAD-Körper gibt es nur für Hohlzylinder, "
+        "Hohlkegel und Quader."
+    ): (
+        "The protected region '{0}' comes back from the voxels (stair-step "
+        "edges): an exact CAD body exists only for hollow cylinders, hollow "
+        "cones and boxes."
+    ),
+    (
+        "Im Ordner '{0}' liegt schon ein Lauf ({1}). Ein neuer Lauf würde ihn "
+        "überschreiben. Entweder einen anderen Ordner mit --ausgabe angeben oder "
+        "das Überschreiben mit --ueberschreiben ausdrücklich erlauben."
+    ): (
+        "There is already a run in the folder '{0}' ({1}). A new run would "
+        "overwrite it. Either give another folder with --ausgabe or explicitly "
+        "allow overwriting with --ueberschreiben."
+    ),
+    "Konfiguration '{0}' gelesen und geprüft.": "Configuration '{0}' read and checked.",
+    "  Prüfansicht:  {0}": "  Check view:   {0}",
+    (
+        "  Vorher und nachher: Masse {0} g -> {1} g, Nachgiebigkeit {2} -> {3} "
+        "N*mm ({4}-fach weicher)"
+    ): ("  Before and after: mass {0} g -> {1} g, compliance {2} -> {3} N*mm ({4} times softer)"),
+    "  Nachgiebigkeit {0} N*mm, Grauanteil {1}, Masse {2} g ({3} gegen das Ziel)": (
+        "  Compliance {0} N*mm, grey share {1}, mass {2} g ({3} against the target)"
+    ),
+    "Die Konfigurationsdatei '{0}' gibt es nicht.": "The configuration file '{0}' does not exist.",
+    (
+        "In der Konfiguration steht 'richtung_wahl: kurzsimulation'. Welche Lage "
+        "das ist, sagt der Befehl 'ausrichtung' -- er rechnet die Kandidaten "
+        "durch und legt die Zahlen vor. Danach die Lage mit --lage angeben ({0}) "
+        "oder 'richtung_wahl' auf einen dieser Namen setzen. Die Wahl bleibt "
+        "beim Nutzer; das Programm setzt sie nicht selbst ein."
+    ): (
+        "The configuration says 'richtung_wahl: kurzsimulation'. Which "
+        "orientation that is, the command 'ausrichtung' tells -- it calculates "
+        "the candidates and presents the numbers. Then give the orientation with "
+        "--lage ({0}) or set 'richtung_wahl' to one of these names. The choice "
+        "stays with the user; the program does not set it by itself."
+    ),
+    "Profil '{0}' (Datei nicht gefunden)": "Profile '{0}' (file not found)",
+    (
+        " Die erste Iteration kostete das {0}-fache (einmaliger Aufbau); der "
+        "Anlauf ist billiger als der Lauf, die Zahl ist also eine untere Schranke."
+    ): (
+        " The first iteration cost {0} times as much (one-off setup); the "
+        "start-up is cheaper than the run, so the number is a lower bound."
+    ),
+    (
+        "    Hochrechnung nach {0} Iterationen: {1} s je Iteration, noch rund "
+        "{2} für {3} Iterationen.{4}"
+    ): (
+        "    Extrapolation after {0} iterations: {1} s per iteration, about {2} "
+        "remaining for {3} iterations.{4}"
+    ),
+    "  Stützmodus:     {0}": "  Support mode:   {0}",
+    "  Rechenkern Brückenterm: {0}": "  Computing kernel bridge term: {0}",
+    (
+        "Der Checkpoint steht bei Iteration {0}, die Obergrenze ist {1}. Es ist "
+        "nichts mehr zu rechnen -- setze die Obergrenze mit --iterationen höher; "
+        "sie zählt vom Anfang, nicht ab hier."
+    ): (
+        "The checkpoint is at iteration {0}, the upper limit is {1}. There is "
+        "nothing left to calculate -- set the upper limit higher with "
+        "--iterationen; it counts from the start, not from here."
+    ),
+    "\nLauf, Iteration {0} bis höchstens {1}:": "\nRun, iteration {0} to at most {1}:",
+    "\nLauf, höchstens {0} Iterationen:": "\nRun, at most {0} iterations:",
+    (
+        "  Die Festigkeitsbedingung war beim bestellten Volumen nicht "
+        "einzuhalten (G = {0}, Grenze 1,0). Abgeliefert ist der Entwurf ohne Bedingung."
+    ): (
+        "  The strength constraint could not be met at the ordered volume (G = "
+        "{0}, limit 1.0). The design without the constraint is delivered."
+    ),
+    "  b1n am Ende: V_dil {0} ohne, {1} mit Überhangfilter ({2}), V*_dil {3}": (
+        "  b1n at the end: V_dil {0} without, {1} with overhang filter ({2}), V*_dil {3}"
+    ),
+    "  Auslastung {0} ({1}), Bereich {2} bis {3} über die drei Materialwerte": (
+        "  Utilisation {0} ({1}), range {2} to {3} over the three material values"
+    ),
+    "  höchste Auslastung im Lastfall {0}, {1}: {2}": (
+        "  highest utilisation in load case {0}, {1}: {2}"
+    ),
+    (
+        "Stützen im Slicer einplanen: {0} Stelle(n) liegen außerhalb der "
+        "Überhang- oder Brückenvorgaben. Orte stehen im Bericht."
+    ): (
+        "Plan supports in the slicer: {0} spot(s) lie outside the overhang or "
+        "bridge requirements. Locations are in the report."
+    ),
+    (
+        "{0} der geschnittenen Fläche ist dünner als die geforderten {1} mm ({2} "
+        "Stellen in {3} Schichten) -- Einzelheiten im Bericht."
+    ): (
+        "{0} of the cut area is thinner than the required {1} mm ({2} spots in "
+        "{3} layers) -- details in the report."
+    ),
+    (
+        "Zusätzlich {0} dünne Stellen in geschützten Zonen (von dir so gewählt, "
+        "zählen nicht als Mangel)."
+    ): (
+        "In addition {0} thin spots in protected zones (chosen by you, they do "
+        "not count as defects)."
+    ),
+    "Die Bauteillage '{0}' steht nicht in der Konfiguration. Angegeben sind: {1}.": (
+        "The part orientation '{0}' is not in the configuration. Given are: {1}."
+    ),
+    "Die Spannung am Netz ließ sich nicht ablegen: {0}": (
+        "The stress on the mesh could not be stored: {0}"
+    ),
+    (
+        "Die Spannung am Original ließ sich am Netz nicht berechnen; die Ansicht "
+        "„Spannung Original“ fehlt. Grund: {0}"
+    ): (
+        "The stress on the original could not be calculated on the mesh; the "
+        "view “Stress original” is missing. Reason: {0}"
+    ),
+    "Das Spannungsbild konnte nicht berechnet werden: {0}": (
+        "The stress image could not be calculated: {0}"
+    ),
+    "  Spannungsbild nicht berechnet: {0}": "  Stress image not calculated: {0}",
+    "Die Abdeckung von Lager und Kraft ließ sich nicht berechnen: {0}": (
+        "The coverage of support and force could not be calculated: {0}"
+    ),
+    (
+        "Die Festigkeitsprüfung ist gescheitert; das Ergebnis ist weder als "
+        "haltend noch als nicht haltend nachgewiesen. Grund: {0}"
+    ): (
+        "The strength check failed; the result is proven neither as holding nor "
+        "as not holding. Reason: {0}"
+    ),
+    "  Auslastung des vollen Entwurfsraums: {0} (zum Vergleich: {1} nach der Optimierung)": (
+        "  Utilisation of the full design space: {0} (for comparison: {1} after the optimisation)"
+    ),
+    (
+        "  Vorschlag: {0} % Gewichtsreduktion statt der bestellten {1} %. Das "
+        "Ziel der Konfiguration bleibt unverändert."
+    ): (
+        "  Suggestion: {0} % weight reduction instead of the ordered {1} %. The "
+        "target of the configuration stays unchanged."
+    ),
+    (
+        "Der Nachweis am fertigen Netz liegt in der Auslastung {0} über dem "
+        "Voxelmodell ({1} gegen {2}). {3}"
+    ): (
+        "The verification on the finished mesh is {0} above the voxel model in "
+        "utilisation ({1} against {2}). {3}"
+    ),
+    "Die Netzprüfung beanstandet {0} Stelle(n) -- Einzelheiten im Bericht.": (
+        "The mesh check reports {0} spot(s) -- details in the report."
+    ),
+    (
+        "Die geschützten Bereiche konnten nicht als exakte CAD-Körper eingesetzt "
+        "werden; sie kommen aus den Voxeln zurück. Grund: {0}"
+    ): (
+        "The protected regions could not be inserted as exact CAD bodies; they "
+        "come back from the voxels. Reason: {0}"
+    ),
+    "  Auslastung 'vorher' nicht bestimmbar: {0}": (
+        "  Utilisation 'before' cannot be determined: {0}"
+    ),
+    (
+        "Der Nachweis am fertigen Netz ergibt eine Auslastung von {0}. **Ein "
+        "Vergleich mit dem Voxelmodell ist nicht möglich**, weil dessen "
+        "Festigkeitsprüfung keinen Wert geliefert hat. {1}"
+    ): (
+        "The verification on the finished mesh gives a utilisation of {0}. **A "
+        "comparison with the voxel model is not possible**, because its strength "
+        "check delivered no value. {1}"
+    ),
+    "Auslastung {0} über der Grenze 1,0": "utilisation {0} above the limit 1.0",
+    "{0} der geschnittenen Fläche ist zu dünn ({1} Stellen)": (
+        "{0} of the cut area is too thin ({1} spots)"
+    ),
+    (
+        "Auslastung {0} über der Grenze 1,0. Die Auswertevorschrift am Netz ist "
+        "nicht geeicht -- siehe Bericht."
+    ): (
+        "Utilisation {0} above the limit 1.0. The evaluation rule on the mesh is "
+        "not calibrated -- see report."
+    ),
+    "mittleres Defizit² höchstens {0}": "mean deficit² at most {0}",
 }
