@@ -11539,3 +11539,7 @@ Lauf vom Mittag (0,65 mm, mit Überhang- und Brückenfilter): b1n 99 Iterationen
 **2. Aufräumen.** Keins.
 **3. Optimierung.** Keine; (a) kostet einen Dichtefilter mehr, der zweite Überhangfilter entfällt (Filter rechnet nicht neu, gleiche Eingabe).
 **4. Richtigkeit.** `TestErstDruckenDannErodieren` (4), Gradiententests von b1n (c, V, G) mit der neuen Kette grün, Vergleich gegen unabhängige Kette angepasst; `TestDieSchwelleGehoertZumFeld` (2), Schnellanalyse (1); 431 betroffene Tests grün; ruff sauber.
+
+### Messung: Fontblock mit "b1n erodiert das gedruckte Teil" (29.11.2026)
+
+Wie lauf_001 (0,65 mm, Überhang- und Brückenfilter, ohne Stützen, ohne Nachweis), Wegwerflauf. *Gemessen:* b1n ab Iteration 52 (2 Iterationen verschoben, 1 ausgesetzt; vorher nie), konvergiert nach 128 Iterationen, 73,0 min (Mittag 149 / 91,7 min); c 54,59 N·mm (Mittag 52,43, ohne Filter 49,01); Grauanteil 1,75 % (3,19 %); Masse +0,12 %. Fertiges Netz (Rundung 1,5): dünne Stellen **85 (0,08 %)** gegen 561 (0,88 %) mittags und 33 ohne Filter; Brücken 4 (Mittag mit Rundung 1,5 nachgerechnet: 10); 16 lose Krümel entfernt (4,5 mm³). Auslastung Voxelmodell 0,207 (jetzt am Feld des Netzes geprüft). *Sichtbar (Bild, ohne Rundung):* die Unterseite trägt weiter die Treppen und Pfeilabsätze des Brückenfilters, dazu herabhängende Fransen -- das bleibt Aufgabe des Brückenfilter-Umbaus.
