@@ -327,6 +327,33 @@ class Protokollzeile:
         return json.dumps(daten, ensure_ascii=False, sort_keys=True)
 
 
+def lies_protokoll(datei: Path | str) -> list[Protokollzeile]:
+    """Liest `verlauf.jsonl` zurück in Protokollzeilen (Gegenstück zu `Protokollzeile.als_json`).
+
+    Raises:
+        FileNotFoundError: wenn die Datei fehlt.
+        ValueError: bei einer Zeile, die keine Protokollzeile ist.
+    """
+    pfad = Path(datei)
+    if not pfad.is_file():
+        raise FileNotFoundError(f"Der Verlauf {pfad} ist nicht vorhanden.")
+    zeilen: list[Protokollzeile] = []
+    for nummer, text in enumerate(pfad.read_text(encoding="utf-8").splitlines(), start=1):
+        if not text.strip():
+            continue
+        try:
+            daten = json.loads(text)
+            for name in ("cg_zustand", "cg_adjungiert"):
+                if name in daten:
+                    daten[name] = tuple(daten[name])
+            zeilen.append(Protokollzeile(**daten))
+        except (json.JSONDecodeError, TypeError) as fehler:
+            raise ValueError(
+                f"Zeile {nummer} im Verlauf {pfad} ist keine Protokollzeile: {fehler}"
+            ) from fehler
+    return zeilen
+
+
 def loeserfelder(loesungen: Sequence[Loesungsbericht]) -> dict[str, Any]:
     """Die Loeserfelder einer Protokollzeile aus den Loesungen einer Auswertung.
 
@@ -949,6 +976,7 @@ def optimiere(
     rueckmeldung: Callable[[Protokollzeile], None] | None = None,
     rueckfaelle_bisher: tuple[int, int] | None = None,
     umschaltung: RobusteFormulierung | None = None,
+    abschluss_verlauf: Sequence[Protokollzeile] | None = None,
 ) -> Ergebnis:
     """Faehrt die SIMP-Schleife bis zur festen Iterationsgrenze.
 
@@ -981,8 +1009,26 @@ def optimiere(
             rechnet die Schleife wie vor ihrem Einbau. Vor jeder Iteration
             wird das Kriterium geprueft; ab der Umschaltung wertet sie
             `umschaltung.auswerten` statt `funktionale.auswerten` aus.
+        abschluss_verlauf: **Nur abschließen** (Neu fertigstellen, 28.11.2026): Der Lauf ist
+            fertig; `start` ist sein letzter Entwurf, `erste_iteration` die Zahl seiner
+            Iterationen, dies sein Verlauf. Es wird keine Iteration gerechnet, nur die
+            Auswertung am Ende wie nach der letzten Iteration des alten Laufs; Verlauf,
+            Iterationszahl und Abbruchgrund kommen aus dem alten Lauf. Das Dichtefeld ist damit
+            bitgleich mit dem alten.
     """
     k = konstanten if konstanten is not None else Konstanten()
+    if abschluss_verlauf is not None:
+        abschluss_verlauf = list(abschluss_verlauf)
+        if start is None:
+            raise ValueError(
+                "Zum Abschließen eines fertigen Laufs fehlt sein Entwurf (Startentwurf x)."
+            )
+        if not abschluss_verlauf or abschluss_verlauf[-1].iteration + 1 != erste_iteration:
+            letzte_zeile = abschluss_verlauf[-1].iteration if abschluss_verlauf else None
+            raise ValueError(
+                f"Der Verlauf passt nicht zum Entwurf: Der Entwurf steht nach {erste_iteration} "
+                f"Iterationen, die letzte Zeile des Verlaufs ist Iteration {letzte_zeile}."
+            )
     bisher = _pruefe_rueckfaelle_bisher(rueckfaelle_bisher, erste_iteration)
     if not 0.0 < ziel_volumenanteil <= 1.0:
         raise ValueError(
@@ -1003,7 +1049,7 @@ def optimiere(
         _setze_normierungen(funktionale, normierungen)
     projektion = _finde_projektion(funktionale)
 
-    if erste_iteration >= k.max_iterationen:
+    if abschluss_verlauf is None and erste_iteration >= k.max_iterationen:
         raise ValueError(
             f"Der Lauf setzt bei Iteration {erste_iteration} ein, die Grenze liegt aber bei "
             f"{k.max_iterationen}. Es bliebe nichts zu rechnen."
@@ -1036,14 +1082,23 @@ def optimiere(
         pfad.parent.mkdir(parents=True, exist_ok=True)
         # Ein fortgesetzter Lauf **haengt an**. Mit "w" waere der Verlauf der
         # Iterationen vor dem Checkpoint beim Fortsetzen verloren -- und genau
-        # dieser Verlauf ist der Grund, warum es die Datei gibt.
-        schreiber = pfad.open("a" if erste_iteration > 0 else "w", encoding="utf-8")
+        # dieser Verlauf ist der Grund, warum es die Datei gibt. Beim Abschliessen
+        # steht der alte Verlauf im neuen Ordner.
+        modus = "a" if erste_iteration > 0 and abschluss_verlauf is None else "w"
+        schreiber = pfad.open(modus, encoding="utf-8")
 
     werte = None
     abbruchgrund = "iterationsgrenze"
     geschafft = 0
+    bis = k.max_iterationen if abschluss_verlauf is None else erste_iteration
+    if abschluss_verlauf is not None:
+        protokoll = list(abschluss_verlauf)
+        if schreiber is not None:
+            schreiber.writelines(zeile.als_json() + "\n" for zeile in protokoll)
+        if konvergiert(protokoll, k, ziel_volumenanteil):
+            abbruchgrund = "konvergiert"
     try:
-        for iteration in range(erste_iteration, k.max_iterationen):
+        for iteration in range(erste_iteration, bis):
             beginn = time.perf_counter()
 
             p = k.strafexponent(iteration)
@@ -1155,6 +1210,9 @@ def optimiere(
     # Zustand der letzten Iteration. Berichtet wird deshalb, was die Schleife
     # wirklich gerechnet hat.
     letzte = erste_iteration + max(geschafft - 1, 0)
+    if abschluss_verlauf is not None:
+        # Wie nach der letzten Iteration des alten Laufs: mit deren p und beta.
+        letzte = erste_iteration - 1
     if projektion is not None:
         projektion.beta = k.beta(letzte)
     #
@@ -1181,7 +1239,7 @@ def optimiere(
         nachgiebigkeit=nachgiebigkeit,
         volumenanteil=werte.gedrucktes_volumen,
         grauanteil=werte.grauanteil,
-        iterationen=geschafft,
+        iterationen=geschafft if abschluss_verlauf is None else len(protokoll),
         abbruchgrund=abbruchgrund,
         protokoll=protokoll,
         warnungen=pruefe_konvergenz(protokoll, abbruchgrund),

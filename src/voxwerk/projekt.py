@@ -38,7 +38,7 @@ from voxwerk.config.lesen import (
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
-from voxwerk.config.pruefung import lies_feldglaettung, lies_glaettungsschritte, zahl
+from voxwerk.config.pruefung import lies_feldglaettung, lies_glaettungsschritte, lies_yaml, zahl
 from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from voxwerk.design.stufen import r_xy_der_aufgabe
@@ -69,7 +69,12 @@ from voxwerk.optimize.nachrechnung import (
 from voxwerk.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
 from voxwerk.optimize.robust import interne_konstanten as interne_konstanten_von_b1n
 from voxwerk.optimize.robust import kennung as kennung_von_b1n
-from voxwerk.optimize.schleife import Protokollzeile
+from voxwerk.optimize.schleife import (
+    Protokollzeile,
+    lies_checkpoint,
+    lies_protokoll,
+    schreibe_checkpoint,
+)
 from voxwerk.optimize.speichergrenze import pruefe_speicher_aufgabe, verfuegbarer_speicher_gb
 from voxwerk.postprocess.abdeckung import (
     abdeckung_der_auswahlen,
@@ -126,6 +131,9 @@ from voxwerk.validation.am_netz import (
 )
 
 CHECKPOINT_NPZ = "checkpoint.npz"
+ENTWURF_NPZ = "entwurf.npz"
+"""Der schlanke Entwurf eines Laufs zum Neu-Fertigstellen (
+echne_projekt(fertigstellen_aus=...))."""
 # Vier Voxel in einer Schicht sind bei dieser Aufloesung kein Bauteil, sondern
 # ein Bruchstueck der Binarisierung. Begruendung in `design.mindestgroesse`.
 #
@@ -245,7 +253,48 @@ def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
     marker = _marker_hash(konfiguration)
     if marker is not None:
         kennung["marker"] = marker
+    kennung["aufgabe"] = _aufgaben_hash(pfad)
     return kennung
+
+
+NUR_NACHBEARBEITUNG = ("feldglaettung_voxel", "glaettungsschritte")
+"""Felder in `experte`, die erst nach der Optimierung wirken: Ändert sich nur eins davon, gehört ein
+fertiger Lauf noch zur Aufgabe und lässt sich neu fertigstellen (`fertigstellen_aus`)."""
+
+
+def _aufgaben_hash(pfad: Path) -> str:
+    """Ein Hash über die Konfiguration ohne die Felder aus `NUR_NACHBEARBEITUNG`.
+
+    Über die gelesenen Daten, nicht den Text: Die Datei schreibt das Fenster bei jedem Lauf neu,
+    die Felder sollen dabei nur ihren Wert, nicht die Aufgabe ändern.
+    """
+    import hashlib
+    import json
+
+    daten = lies_yaml(pfad)
+    experte = daten.get("experte")
+    if isinstance(experte, dict):
+        daten["experte"] = {n: w for n, w in experte.items() if n not in NUR_NACHBEARBEITUNG}
+    text = json.dumps(daten, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _entwurf_zum_fertigstellen(quelle: Path) -> tuple[Checkpoint, list[Protokollzeile]]:
+    """Entwurf und Verlauf eines fertigen Laufs (`entwurf.npz`, sonst `checkpoint.npz`).
+
+    Raises:
+        ValueError: wenn der Ordner keinen Entwurf oder keinen Verlauf trägt.
+    """
+    datei = quelle / ENTWURF_NPZ
+    if not datei.is_file():
+        datei = quelle / CHECKPOINT_NPZ
+    if not datei.is_file() or not (quelle / VERLAUF_JSONL).is_file():
+        raise ValueError(
+            f"Der Lauf '{quelle.name}' lässt sich nicht neu fertigstellen: Ihm fehlt der "
+            f"gespeicherte Entwurf ({ENTWURF_NPZ}) oder der Verlauf. Läufe von vor dem "
+            "28.11.2026 tragen ihn nicht; dann hilft nur neu rechnen."
+        )
+    return lies_checkpoint(datei), lies_protokoll(quelle / VERLAUF_JSONL)
 
 
 def _marker_hash(konfiguration) -> str | None:
@@ -890,6 +939,7 @@ def rechne_projekt(
     stuetzmodus: str | None = None,
     melde: Callable[[str], None] = print,
     je_iteration: Callable[[Protokollzeile], None] | None = None,
+    fertigstellen_aus: str | Path | None = None,
 ) -> int:
     """Rechnet ein Projekt von der Konfiguration bis zum Bericht.
 
@@ -898,8 +948,23 @@ def rechne_projekt(
     ändert keine Zahl des Nachweises; die Netzansicht „Spannung Original“ fehlt dann, die
     Ansicht „Spannung Original“ fehlt, bis `rechne_original_spannung` (Knopf im Fenster) das
     Feld liefert. Ohne Wirkung mit `kein_nachweis`.
+
+    `fertigstellen_aus`: der Ordner eines fertigen Laufs. Dann wird **nicht optimiert**: Der Lauf
+    nimmt dessen Entwurf (`entwurf.npz`, sonst `checkpoint.npz`) und Verlauf, rechnet nur den
+    Abschluss (`schleife.optimiere`, `abschluss_verlauf`) und danach alles wie sonst -- mit den
+    Nachbearbeitungswerten dieser Konfiguration (Rundung, Glättungsschritte). Alles andere muss
+    gleich sein (Kennung, ohne den Hash der Datei; `_aufgaben_hash`). Die Nachrechnung mit
+    geringerer Reduktion entfällt, sie wäre eine neue Optimierung.
     """
     pfad = Path(konfigurationsdatei)
+    verlauf_alt: list[Protokollzeile] | None = None
+    quelle: Path | None = None
+    if fertigstellen_aus is not None:
+        if fortsetzung is not None:
+            raise ValueError("Fortsetzen und neu fertigstellen gehen nicht zugleich.")
+        quelle = Path(fertigstellen_aus)
+        fortsetzung, verlauf_alt = _entwurf_zum_fertigstellen(quelle)
+        keine_nachrechnung = True
     konfiguration = _lies(pfad)
     konfigurierter_stuetzmodus = konfiguration.drucker.stuetzmodus_wirksam
     if stuetzmodus is not None:
@@ -955,7 +1020,23 @@ def rechne_projekt(
     # Aeltere Dateien ohne diese Angabe gelten nicht als abweichend.
     kennung["mindestgroesse"] = kennung_von_b1n(konstanten)
 
-    if fortsetzung is not None:
+    if quelle is not None and fortsetzung is not None:
+        # Neu fertigstellen: Die Datei darf sich in den Nachbearbeitungswerten unterscheiden, die
+        # Aufgabe nicht. Ein Entwurf ohne den Aufgabenhash (älter) muss ganz gleich sein.
+        vergleich = (
+            {n: w for n, w in kennung.items() if n != "konfiguration"}
+            if "aufgabe" in fortsetzung.kennung
+            else kennung
+        )
+        abweichungen = fortsetzung.passt_zu(vergleich)
+        if abweichungen:
+            liste = "; ".join(abweichungen)
+            raise ValueError(
+                f"Der Lauf '{quelle.name}' gehört nicht zu dieser Aufgabe: {liste}. Neu "
+                "fertigstellen geht nur, wenn sich außer Rundung und Glättungsschritten nichts "
+                "geändert hat; sonst neu rechnen."
+            )
+    elif fortsetzung is not None:
         # **Lieber abbrechen als still weiterrechnen.** Ein Checkpoint aus
         # einer anderen Lage passt zahlenmaessig, und das Ergebnis waere nach
         # einer halben Stunde falsch, ohne dass es jemand merkt.
@@ -993,17 +1074,23 @@ def rechne_projekt(
     )
     melde(f"  Prüfansicht:  {ziel / PRUEFANSICHT_HTML}")
     ab = 0 if fortsetzung is None else fortsetzung.iteration
-    if ab >= konstanten.max_iterationen:
+    if quelle is not None:
+        melde(
+            f"\nNeu fertigstellen aus '{quelle.name}': keine neue Iteration, Entwurf nach "
+            f"{ab} Iterationen; nur Abschluss, Netz, Prüfungen und Bericht."
+        )
+    elif ab >= konstanten.max_iterationen:
         raise ValueError(
             f"Der Checkpoint steht bei Iteration {ab}, die Obergrenze ist "
             f"{konstanten.max_iterationen}. Es ist nichts mehr zu rechnen -- setze die "
             "Obergrenze mit --iterationen höher; sie zählt vom Anfang, nicht ab hier."
         )
-    melde(
-        f"\nLauf, Iteration {ab} bis höchstens {konstanten.max_iterationen}:"
-        if ab
-        else f"\nLauf, höchstens {konstanten.max_iterationen} Iterationen:"
-    )
+    if quelle is None:
+        melde(
+            f"\nLauf, Iteration {ab} bis höchstens {konstanten.max_iterationen}:"
+            if ab
+            else f"\nLauf, höchstens {konstanten.max_iterationen} Iterationen:"
+        )
     begonnen = time.perf_counter()
 
     # Der Verlauf wird waehrend des Laufs geschrieben, nicht danach: Bricht ein
@@ -1036,6 +1123,7 @@ def rechne_projekt(
             rueckfaelle_bisher=None if fortsetzung is None else fortsetzung.rueckfaelle_bisher,
             # Ob und wann auf b1n umgeschaltet war, samt Schranke und Takt.
             umschaltung=None if fortsetzung is None else fortsetzung.umschaltung,
+            abschluss_verlauf=verlauf_alt,
             # Nur mit Bedingung: Ein unbeschraenkter Lauf hat keine, und die
             # Normierungen eines Checkpoints wuerden dann nicht passen.
             normierungen=(
@@ -1117,6 +1205,18 @@ def rechne_projekt(
     # Das Dichtefeld zuerst: Scheitert die Nachbearbeitung (gemessen: Netz nach dem Abschneiden
     # nicht geschlossen, nach 56 Minuten Rechnung), ist das Ergebnis der Optimierung nicht weg.
     schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, ergebnis.dichte, aufgabe.gitter)
+    # **Der Entwurf, schlank** (28.11.2026): genug, um den Lauf ohne neue Optimierung neu
+    # fertigzustellen (`fertigstellen_aus`), anders als der Checkpoint klein genug für die
+    # Projektdatei (ohne Optimiererzustand und Lösungsvektoren).
+    schreibe_checkpoint(
+        ziel / ENTWURF_NPZ,
+        ergebnis.x,
+        ergebnis.protokoll[-1].iteration + 1 if ergebnis.protokoll else ab,
+        bezug=ergebnis.bezug,
+        kennung=kennung,
+        rueckfaelle_bisher=ergebnis.rueckfaelle_bisher,
+        umschaltung=ergebnis.umschaltung,
+    )
     melde("\nNachbearbeitung ...")
     warnungen = list(lauf.warnungen)
     warnungen.extend(zulaessig.warnungen)
@@ -1427,6 +1527,7 @@ def rechne_projekt(
         eingaben={
             "Konfiguration": pfad.name,
             "Konfigurations-Hash": hash_,
+            **({} if quelle is None else {"Neu fertiggestellt aus": quelle.name}),
             "Bauteil": konfiguration.bauraum_datei.name,
             **(
                 {"Modus": "isotrop"}
@@ -1538,6 +1639,7 @@ def rechne_projekt(
         BERICHT_HTML,
         ERGEBNIS_STL,
         DICHTEFELD_NPZ,
+        ENTWURF_NPZ,
         VERLAUF_JSONL,
         KONFIGURATION_YAML,
         CHECKPOINT_NPZ,

@@ -54,10 +54,13 @@ class Laufwerk(QtCore.QThread):
         kein_original: bool = False,
         ueberschreiben: bool = False,
         speicher_ignorieren: bool = False,
+        fertigstellen_aus: Path | None = None,
         parent: QtCore.QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._datei = Path(konfigurationsdatei)
+        # Neu fertigstellen: der Ordner des Laufs, dessen Entwurf ohne neue Optimierung fertig wird.
+        self._fertigstellen_aus = fertigstellen_aus
         self._ausgabe = Path(ausgabe)
         self._iterationen = iterationen
         # Trotz zu wenig freiem Speicher rechnen (Windows lagert dann aus): erst nach einer
@@ -99,6 +102,7 @@ class Laufwerk(QtCore.QThread):
                     speicher_ignorieren=self._speicher_ignorieren,
                     melde=self.meldung.emit,
                     je_iteration=je_iteration,
+                    fertigstellen_aus=self._fertigstellen_aus,
                 )
         except Exception as fehler:  # noqa: BLE001 -- der Faden darf nichts durchlassen
             # **Ein Fehler im Faden darf das Programm nicht mitnehmen.** Eine

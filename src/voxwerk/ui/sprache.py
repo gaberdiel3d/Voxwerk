@@ -3487,6 +3487,30 @@ KATALOG: dict[str, str] = {
     ),
     "Rundung": "Rounding",
     "Feldglättung": "Field smoothing",
+    # Neu fertigstellen (28.11.2026)
+    (
+        "Dieser Lauf trägt keinen gespeicherten Entwurf (Läufe von vor dem "
+        "28.11.2026). Er lässt sich nur neu rechnen."
+    ): (
+        "This run carries no saved design (runs from before 28.11.2026). It can "
+        "only be recalculated."
+    ),
+    (
+        "Macht aus dem gezeigten Lauf einen neuen mit der eingestellten Rundung "
+        "und Glättung, ohne neu zu optimieren: Netz, Prüfungen und Bericht "
+        "werden neu erstellt."
+    ): (
+        "Makes a new run from the shown run with the set rounding and smoothing, "
+        "without optimising again: mesh, checks and report are created anew."
+    ),
+    "Neu fertigstellen": "Finish again",
+    "Zum Abschließen eines fertigen Laufs fehlt sein Entwurf (Startentwurf x).": (
+        "To finish a completed run, its design (start design x) is missing."
+    ),
+    "Fortsetzen und neu fertigstellen gehen nicht zugleich.": (
+        "Continuing and finishing again cannot be done at the same time."
+    ),
+    "Neu fertiggestellt aus": "Finished again from",
 }
 
 

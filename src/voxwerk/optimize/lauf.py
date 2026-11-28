@@ -31,7 +31,7 @@ Hier werden drei Dinge zusammengefuehrt, die bisher einzeln dastanden:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,7 +53,7 @@ from voxwerk.manufacturing import Ueberhangfilter
 from voxwerk.material import steifigkeit
 from voxwerk.optimize.funktionale import Funktionale
 from voxwerk.optimize.robust import RobusteFormulierung, Umschaltzustand
-from voxwerk.optimize.schleife import Ergebnis, Konstanten, optimiere
+from voxwerk.optimize.schleife import Ergebnis, Konstanten, Protokollzeile, optimiere
 from voxwerk.strength.auswertung import (
     lasteinleitungszone,
     lasteinleitungszone_der_aufgabe,
@@ -353,6 +353,7 @@ def fuehre_lauf_aus(
     rueckfaelle_bisher: tuple[int, int] | None = None,
     mindestgroesse_robust: bool = False,
     umschaltung: Umschaltzustand | None = None,
+    abschluss_verlauf: Sequence[Protokollzeile] | None = None,
 ) -> Laufergebnis:
     """Faehrt den ganzen Lauf: Aufgabe hinein, Dichtefeld heraus.
 
@@ -416,6 +417,8 @@ def fuehre_lauf_aus(
             einem vorigen Lauf. Ohne Angabe beginnt sie frisch; bei einer
             Fortsetzung ab Iteration > 0 fehlt dann der Grauanteil der
             letzten Iteration, und die erste Iteration kann nicht umschalten.
+        abschluss_verlauf: Nur abschließen, keine Iteration (Neu fertigstellen); siehe
+            `schleife.optimiere`.
 
         Die uebrigen Argumente stehen bei den Funktionen, an die sie
         durchgereicht werden.
@@ -468,6 +471,7 @@ def fuehre_lauf_aus(
         rueckmeldung=rueckmeldung,
         rueckfaelle_bisher=rueckfaelle_bisher,
         umschaltung=robust,
+        abschluss_verlauf=abschluss_verlauf,
     )
     return Laufergebnis(
         aufgabe=aufgabe,

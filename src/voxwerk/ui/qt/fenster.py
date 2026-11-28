@@ -805,6 +805,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("", self._feldglaettung_anzeige)
         self._voxel.valueChanged.connect(self._zeige_feldglaettung)
         self._zeige_feldglaettung()
+        # **Neu fertigstellen** (28.11.2026): Rundung und Glättung wirken erst nach der
+        # Optimierung. Der Knopf macht aus dem gezeigten Lauf einen neuen, ohne neu zu optimieren.
+        self._knopf_neu_fertig = QtWidgets.QPushButton("Neu fertigstellen")
+        self._knopf_neu_fertig.setToolTip(
+            "Macht aus dem gezeigten Lauf einen neuen mit der eingestellten Rundung und Glättung, "
+            "ohne neu zu optimieren: Netz, Prüfungen und Bericht werden neu erstellt."
+        )
+        self._knopf_neu_fertig.setEnabled(False)
+        self._knopf_neu_fertig.clicked.connect(self._neu_fertigstellen)
+        bereich.zeile("", self._knopf_neu_fertig)
         self._nachrechnung_an = QtWidgets.QCheckBox("Nachrechnen bei überschrittener Festigkeit")
         self._nachrechnung_an.setChecked(True)
         self._nachrechnung_an.toggled.connect(self._extras_geaendert)
@@ -1915,6 +1925,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._speichern.setEnabled(an)
         self._speichern_unter_aktion.setEnabled(an)
         self._bauteil_ersetzen_aktion.setEnabled(an)
+        if an:
+            self._neu_fertig_anbieten()
+        else:
+            self._knopf_neu_fertig.setEnabled(False)
 
     # ----------------------------------------------------------------- #
     # Reaktionen
@@ -4952,6 +4966,57 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         self._exportieren.setEnabled(self._ergebnisnetz is not None)
         self._step_exportieren.setEnabled(self._step_export_moeglich())
+        self._neu_fertig_anbieten()
+
+    def _neu_fertig_anbieten(self) -> None:
+        """Neu fertigstellen geht mit einem gezeigten Lauf im Projekt (während eines Laufs sperrt
+        `_setze_bedienbar` den Knopf)."""
+        self._knopf_neu_fertig.setEnabled(
+            self._ergebnisnetz is not None and self._projektdatei is not None
+        )
+
+    def _neu_fertigstellen(self) -> None:
+        """Den gezeigten Lauf mit der eingestellten Rundung neu fertigstellen (ohne Optimierung).
+
+        Derselbe Weg wie Generieren (`rechne_projekt`), mit `fertigstellen_aus`: Er legt einen
+        neuen Lauf an, der alte bleibt zum Vergleich stehen.
+        """
+        if self._ergebnisnetz is None or self._projektdatei is None or self.pfad is None:
+            return
+        if self._laufwerk is not None and self._laufwerk.isRunning():
+            return
+        quelle = Path(self._ergebnisnetz).parent
+        if not any((quelle / name).is_file() for name in ("entwurf.npz", "checkpoint.npz")):
+            QtWidgets.QMessageBox.information(
+                self,
+                uebersetze("Neu fertigstellen"),
+                uebersetze(
+                    "Dieser Lauf trägt keinen gespeicherten Entwurf (Läufe von vor dem "
+                    "28.11.2026). Er lässt sich nur neu rechnen."
+                ),
+            )
+            return
+        if self._geaendert and not self._speichere_projekt(self._projektdatei):
+            return
+        ziel = pdatei.naechster_lauf(self._projektdatei)
+        gerechnete_datei = self.pfad.parent / ".oberflaeche.yaml"
+        schreibe_konfiguration(gerechnete_datei, self.aktuelle_konfiguration())
+        self._protokoll.clear()
+        self._balken.setVisible(True)
+        self._balken.setRange(0, 0)
+        self._setze_bedienbar(False)
+        _iterationen, _nachrechnung, nachweis = self._opt_extras()
+        self._letzter_lauf = {
+            "datei": gerechnete_datei,
+            "ziel": ziel,
+            "iterationen": None,
+            "kein_nachweis": not nachweis,
+            "kein_original": not self._original_an.isChecked(),
+            "keine_nachrechnung": True,
+            "ueberschreiben": False,
+            "fertigstellen_aus": quelle,
+        }
+        self._starte_laufwerk(speicher_ignorieren=False)
 
     def _ergebnis_exportieren(self) -> None:
         """Das Ergebnisnetz dorthin legen, wo der Nutzer es braucht."""

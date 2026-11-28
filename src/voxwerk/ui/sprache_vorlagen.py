@@ -4345,4 +4345,41 @@ VORLAGEN: dict[str, str] = {
     ),
     "Gauß, sigma {0} Voxelkanten ({1} mm, {2})": "Gaussian, sigma {0} voxel edges ({1} mm, {2})",
     "{0} Voxelkanten (etwa {1} mm)": "{0} voxel edges (about {1} mm)",
+    # Neu fertigstellen (28.11.2026)
+    (
+        "Der Verlauf passt nicht zum Entwurf: Der Entwurf steht nach {0} "
+        "Iterationen, die letzte Zeile des Verlaufs ist Iteration {1}."
+    ): (
+        "The history does not match the design: the design stands after {0} "
+        "iterations, the last line of the history is iteration {1}."
+    ),
+    "Der Verlauf {0} ist nicht vorhanden.": "The history {0} does not exist.",
+    "Zeile {0} im Verlauf {1} ist keine Protokollzeile: {2}": (
+        "Line {0} in the history {1} is not a log line: {2}"
+    ),
+    (
+        "\nNeu fertigstellen aus '{0}': keine neue Iteration, Entwurf nach {1} Iter"
+        "ationen; nur Abschluss, Netz, Prüfungen und Bericht."
+    ): (
+        "\nFinishing again from '{0}': no new iteration, design after {1} iteration"
+        "s; only completion, mesh, checks and report."
+    ),
+    (
+        "Der Lauf '{0}' gehört nicht zu dieser Aufgabe: {1}. Neu fertigstellen "
+        "geht nur, wenn sich außer Rundung und Glättungsschritten nichts "
+        "geändert hat; sonst neu rechnen."
+    ): (
+        "The run '{0}' does not belong to this task: {1}. Finishing again only "
+        "works if nothing but rounding and smoothing steps has changed; "
+        "otherwise recalculate."
+    ),
+    (
+        "Der Lauf '{0}' lässt sich nicht neu fertigstellen: Ihm fehlt der "
+        "gespeicherte Entwurf ({1}) oder der Verlauf. Läufe von vor dem "
+        "28.11.2026 tragen ihn nicht; dann hilft nur neu rechnen."
+    ): (
+        "The run '{0}' cannot be finished again: it lacks the saved design ({1}) "
+        "or the history. Runs from before 28.11.2026 do not carry it; then only "
+        "recalculating helps."
+    ),
 }
