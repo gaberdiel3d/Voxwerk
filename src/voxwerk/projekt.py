@@ -158,7 +158,8 @@ FEHLT_NOCH = (
     "und Geometrie. Und seine Auswertevorschrift ist **nicht geeicht**: Gemessen "
     "am Testteil mit fTetWild-Netzen misst die Auslastung bei Zonen bis etwa 8 mm "
     "den Abfall der Lasteinleitung am Zonenrand; eine Zone von 10 statt 6 mm "
-    "senkt sie um 19 %. Eine Abweichung zum Voxelmodell ist damit noch kein "
+    "senkt sie um 19 %. An einer Bohrung liegt die ausgewertete Spitze rund 10 % "
+    "unter der wirklichen. Eine Abweichung zum Voxelmodell ist damit noch kein "
     "Urteil über das Bauteil."
 )
 # Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die

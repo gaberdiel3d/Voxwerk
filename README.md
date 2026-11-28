@@ -49,8 +49,9 @@ am Ende jedes Laufs ausgegeben; ein Test haelt beide Stellen zusammen:
 > Diskretisierung und Geometrie. Und seine Auswertevorschrift ist **nicht
 > geeicht**: Gemessen am Testteil mit fTetWild-Netzen misst die Auslastung
 > bei Zonen bis etwa 8 mm den Abfall der Lasteinleitung am Zonenrand; eine
-> Zone von 10 statt 6 mm senkt sie um 19 %. Eine Abweichung zum Voxelmodell
-> ist damit noch kein Urteil über das Bauteil.
+> Zone von 10 statt 6 mm senkt sie um 19 %. An einer Bohrung liegt die
+> ausgewertete Spitze rund 10 % unter der wirklichen. Eine Abweichung zum
+> Voxelmodell ist damit noch kein Urteil über das Bauteil.
 
 Kein Meilenstein beansprucht diese Arbeit; sie steht als Luecke in
 `docs/arbeitsstand.md`, wo auch der genaue Stand gefuehrt wird.

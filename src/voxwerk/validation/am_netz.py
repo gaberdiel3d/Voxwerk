@@ -245,15 +245,17 @@ mit Abhilfe, statt sie mit einem breiteren Band zu suchen.
 """
 
 VORSCHRIFT_UNGEEICHT = (
-    "Die Auswertevorschrift am Netz ist **nicht geeicht**. Gemessen am "
-    "Testteil mit fTetWild-Netzen (03.11.2026, 1 mm Voxelkante): Bei Zonen bis "
-    "etwa 8 mm sitzt das Maximum am Zonenrand eines Lagers, die Zahl misst also "
-    "den Abfall der Lasteinleitung (etwa 11 % je mm bei 3 mm Zone). Eine Zone "
-    "von 10 statt 6 mm senkt sie um 19 % (0,0411 auf 0,0332), eine Glättung "
-    "über 2 statt 1 mm bei 3 mm Zone um 2,2 %. Über neu erzeugte Netze streut "
-    "sie bei 4 mm Zone um 0,6 % (8 Netze). Das Konzept verlangt dafür eine "
-    "feste Vorschrift; unsere ist aus dem Voxelmodell übernommen und am Netz "
-    "nicht an Versuchen geprüft."
+    "Die Auswertevorschrift am Netz ist **nicht geeicht**. Bewertet wird die "
+    "Spannung je Tetraeder (Mittel über seine Integrationspunkte), ohne Glättung. "
+    "An einer Bohrung liegt sie damit bei 2 mm Netzkante rund 10 % unter der "
+    "wirklichen Kerbspitze (Platte mit Loch gegen die Lösung nach Heywood, "
+    "28.11.2026). Gemessen am Testteil mit fTetWild-Netzen (03.11.2026, 1 mm "
+    "Voxelkante, damals mit Glättung über eine Voxelkante): Bei Zonen bis etwa "
+    "8 mm sitzt das Maximum am Zonenrand eines Lagers, die Zahl misst also den "
+    "Abfall der Lasteinleitung (etwa 11 % je mm bei 3 mm Zone). Eine Zone von 10 "
+    "statt 6 mm senkt sie um 19 % (0,0411 auf 0,0332). Über neu erzeugte Netze "
+    "streut sie bei 4 mm Zone um 0,6 % (8 Netze). Das Konzept verlangt dafür eine "
+    "feste Vorschrift; unsere ist am Netz nicht an Versuchen geprüft."
 )
 """Was zu jeder Zahl aus dem Netznachweis gehört.
 
@@ -889,13 +891,14 @@ def nachweis_am_netz(
         return Netznachweis(grund=f"fTetWild ist nicht benutzbar ({grund})")
 
     # **Drei verschiedene Laengen, und bis zum 26.10.2026 war alles eine.**
-    # `h` ist die Voxelkante; nach ihr richten sich Glaettungsradius und
-    # Ausnahmezone der Auswertung. `groesse` ist die Tetraederkante des
-    # Nachweises und richtet sich nach der gemessenen Genauigkeit (siehe
-    # `nachweisnetzgroesse`). Das Band, in dem Lager und Lasten auf dem Netz
-    # gesucht werden, ist seit dem 31.10.2026 fest (`RAND_TOLERANZ_MM`):
-    # Mit der Facettenregel haengt das Ergebnis nicht mehr daran, und dann
-    # gehoert es nicht an das Entwurfsgitter.
+    # `h` ist die Voxelkante; nach ihr richtet sich die Ausnahmezone der
+    # Auswertung (bis 28.11.2026 auch ein Glaettungsradius, entfallen).
+    # `groesse` ist die Tetraederkante des Nachweises und richtet sich nach
+    # der gemessenen Genauigkeit (siehe `nachweisnetzgroesse`). Das Band, in
+    # dem Lager und Lasten auf dem Netz gesucht werden, ist seit dem
+    # 31.10.2026 fest (`RAND_TOLERANZ_MM`): Mit der Facettenregel haengt das
+    # Ergebnis nicht mehr daran, und dann gehoert es nicht an das
+    # Entwurfsgitter.
     h = aufgabe.gitter.h_mm
     groesse = nachweisnetzgroesse(h, mindestkante_mm)
     netzhinweis = ""
@@ -920,12 +923,7 @@ def nachweis_am_netz(
     from voxwerk.material import steifigkeit
     from voxwerk.strength.spannungsbild import von_mises
     from voxwerk.strength.versagen import auslastung
-    from voxwerk.validation.festigkeit_netz import (
-        glaette_im_radius,
-        tetmittelpunkte,
-        tetspannungen,
-        tetvolumen,
-    )
+    from voxwerk.validation.festigkeit_netz import tetmittelpunkte, tetspannungen
     from voxwerk.validation.tetraeder_fe import (
         baue_basis,
         exakter_quadraturgrad,
@@ -978,9 +976,12 @@ def nachweis_am_netz(
                 spannungsfeld["knoten"] = np.asarray(knoten)
                 spannungsfeld["tetraeder"] = np.asarray(tetraeder)
                 spannungsfeld["werte"] = vergleich if alt is None else np.maximum(alt, vergleich)
-            mitten, volumen = tetmittelpunkte(basis), tetvolumen(basis)
-            roh = auslastung(spannungen, aufgabe.material)
-            geglaettet = glaette_im_radius(roh, mitten, volumen, radius_mm=h)
+            mitten = tetmittelpunkte(basis)
+            # Wert je Tetraeder, **ohne Glättung** (Entscheidung 28.11.2026): Die
+            # Glättung im Radius der Voxelkante drückte die Kerbspitze an der
+            # Lochplatte bei 2 mm Netz von -10 % auf -11 bis -21 %
+            # (`spikes/auswertung_lochplatte.py`).
+            je_tetraeder = auslastung(spannungen, aufgabe.material)
             bewertbar = ~_ausgenommen_um_auswahl(
                 konfiguration, system, mitten, zone_mm=ausnahmezone_mm(h)
             )
@@ -991,7 +992,7 @@ def nachweis_am_netz(
                         "Tetraeder zu bewerten."
                     )
                 )
-            dieser = float(np.max(geglaettet[bewertbar]))
+            dieser = float(np.max(je_tetraeder[bewertbar]))
             hoechste = max(hoechste, dieser)
             sag(f"  Lastfall {nummer}: Auslastung {dieser:.4f} am Netz")
     except (ValueError, RuntimeError) as fehler:

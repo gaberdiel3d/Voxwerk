@@ -78,8 +78,15 @@ class TestDerHinweisZurVorschrift:
         assert "nicht geeicht" in VORSCHRIFT_UNGEEICHT
         assert "0,0411" in VORSCHRIFT_UNGEEICHT and "0,0332" in VORSCHRIFT_UNGEEICHT
         assert "19 %" in VORSCHRIFT_UNGEEICHT
-        assert "2,2 %" in VORSCHRIFT_UNGEEICHT
         assert "0,6 %" in VORSCHRIFT_UNGEEICHT
+
+    def test_er_nennt_die_unterschaetzung_an_kerben(self):
+        """Lochplatte gegen Heywood (28.11.2026): ohne Glättung bei 2 mm Netz rund 10 % zu
+        niedrig. Die Zahlen von 03.11. galten noch mit Glättung; das muss dastehen."""
+        assert "ohne Glättung" in VORSCHRIFT_UNGEEICHT
+        assert "10 %" in VORSCHRIFT_UNGEEICHT
+        assert "Bohrung" in VORSCHRIFT_UNGEEICHT
+        assert "2,2 %" not in VORSCHRIFT_UNGEEICHT
 
     def test_er_sagt_was_die_kennzahl_misst(self):
         """Bis etwa 8 mm sitzt das Maximum am Zonenrand eines Lagers."""
@@ -102,6 +109,7 @@ class TestDerHinweisZurVorschrift:
 
         assert "nicht geeicht" in FEHLT_NOCH
         assert "fTetWild" in FEHLT_NOCH and "19 %" in FEHLT_NOCH
+        assert "Bohrung" in FEHLT_NOCH and "10 %" in FEHLT_NOCH
         assert "halbiert" not in FEHLT_NOCH
 
 

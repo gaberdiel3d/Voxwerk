@@ -187,6 +187,21 @@ class TestImNachweis:
         nachweis = self._lauf(tmp_path, None)
         assert nachweis.gelaufen, nachweis.grund
 
+    def test_die_auslastung_wird_nicht_geglaettet(self, tmp_path, monkeypatch) -> None:
+        """Entscheidung 28.11.2026: Bewertet wird der Wert je Tetraeder, ohne Glättung im Radius.
+
+        Gemessen an der Lochplatte (`spikes/auswertung_lochplatte.py`): Die Glättung über eine
+        Voxelkante drückte die Kerbspitze bei 2 mm Netz von −10 % auf −11 bis −21 %."""
+        from voxwerk.validation import festigkeit_netz
+
+        def verboten(*_a, **_k):
+            raise AssertionError("Der Nachweis darf die Auslastung nicht glätten.")
+
+        monkeypatch.setattr(festigkeit_netz, "glaette_im_radius", verboten)
+        nachweis = self._lauf(tmp_path, None)
+        assert nachweis.gelaufen, nachweis.grund
+        assert nachweis.auslastung_netz > 0.0
+
     def test_die_biegespannung_am_rand_stimmt_grob_mit_der_handrechnung(self, tmp_path) -> None:
         """Kragbalken 60 x 10 x 10 mm, 100 N am Ende: sigma = M c / I = 100 N x 5 mm / (10^4/12).
 
