@@ -273,6 +273,7 @@ def packe_projekt(
         # Die Zahl steht in der Konfiguration (`experte`); ohne Angabe die Voreinstellung.
         konf.experte.get("glaettungsschritte"),
         original_spannung,
+        konf.experte.get("feldglaettung_voxel"),
     )
     meta = {
         "format": FORMAT_VERSION,

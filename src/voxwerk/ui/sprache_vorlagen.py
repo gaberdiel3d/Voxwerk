@@ -4334,7 +4334,15 @@ VORLAGEN: dict[str, str] = {
         "The smoothing of the density field must have a width of zero or more "
         "voxel edges, given is {0}."
     ),
-    "Gauß, sigma {0} Voxelkanten ({1} mm)": "Gaussian, sigma {0} voxel edges ({1} mm)",
     # Feldglättung, Auflage (28.11.2026)
     "{0} Filterbreiten": "{0} filter widths",
+    # Rundung einstellbar (28.11.2026)
+    "Das Feld 'experte.feldglaettung_voxel' darf höchstens {0} sein, angegeben ist {1}.": (
+        "The field 'experte.feldglaettung_voxel' may be at most {0}, given is {1}."
+    ),
+    "Das Feld 'experte.feldglaettung_voxel' muss eine Zahl ab 0 sein, angegeben ist {0}.": (
+        "The field 'experte.feldglaettung_voxel' must be a number of 0 or more, given is {0}."
+    ),
+    "Gauß, sigma {0} Voxelkanten ({1} mm, {2})": "Gaussian, sigma {0} voxel edges ({1} mm, {2})",
+    "{0} Voxelkanten (etwa {1} mm)": "{0} voxel edges (about {1} mm)",
 }

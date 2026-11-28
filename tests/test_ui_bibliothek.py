@@ -183,7 +183,9 @@ class TestOptimierung:
         _name_eingeben(monkeypatch, "Grob")
         fenster._optimierung_speichern()
         eintrag = bib.lies_optimierung("Grob")
-        assert eintrag == bib.Optimierungsvorgaben(1.5, "prozent", 40.0, 70, True, False, 10)
+        assert eintrag == bib.Optimierungsvorgaben(
+            1.5, "prozent", 40.0, 70, True, False, 10, feldglaettung_voxel=1.5
+        )
 
         fenster._voxel.setValue(200)
         fenster._reduktion.setValue(60)

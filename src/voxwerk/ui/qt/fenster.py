@@ -61,8 +61,11 @@ from voxwerk.config.material import (
 )
 from voxwerk.config.profile import finde_druckerprofil, liste_profilnamen
 from voxwerk.config.pruefung import (
+    FELDGLAETTUNG_MAX,
+    FELDGLAETTUNG_STANDARD,
     GLAETTUNG_MAX,
     GLAETTUNG_STANDARD,
+    lies_feldglaettung,
     lies_glaettungsschritte,
 )
 from voxwerk.config.schreiben import schreibe_konfiguration
@@ -143,6 +146,9 @@ from voxwerk.ui.sprache import (
     uebersetze,
 )
 from voxwerk.validation import netzspeicher
+
+FELDGLAETTUNG_JE_VOXEL = 10
+"""Schritte des Rundungsschiebers je Voxelkante (Zehntel)."""
 
 ALLE = "(alle)"
 """Der erste Eintrag der beiden Filter -- keine Einschraenkung."""
@@ -782,6 +788,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._glaettungstext = QtWidgets.QLabel("")
         self._glaettungstext.setWordWrap(True)
         bereich.zeile("", self._glaettungstext)
+        # **Rundung** (Nutzer, 28.11.2026): Breite der Feldglättung vor der Isofläche, in Zehnteln
+        # einer Voxelkante. Gespeichert in `experte.feldglaettung_voxel`.
+        self._feldglaettung = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self._feldglaettung.setRange(0, int(round(FELDGLAETTUNG_MAX * FELDGLAETTUNG_JE_VOXEL)))
+        self._feldglaettung.setValue(int(round(FELDGLAETTUNG_STANDARD * FELDGLAETTUNG_JE_VOXEL)))
+        self._feldglaettung.setPageStep(5)
+        self._feldglaettung.setToolTip(
+            "Wie stark das Bauteil vor dem Netz gerundet wird. Mehr Rundung wirkt organischer, "
+            "kann aber kleine Überhänge an Kanten erzeugen. Voreinstellung 1,5 Voxelkanten."
+        )
+        self._feldglaettung.valueChanged.connect(self._feldglaettung_geaendert)
+        bereich.zeile("Rundung", self._feldglaettung)
+        self._feldglaettung_anzeige = QtWidgets.QLabel("")
+        self._feldglaettung_anzeige.setWordWrap(True)
+        bereich.zeile("", self._feldglaettung_anzeige)
+        self._voxel.valueChanged.connect(self._zeige_feldglaettung)
+        self._zeige_feldglaettung()
         self._nachrechnung_an = QtWidgets.QCheckBox("Nachrechnen bei überschrittener Festigkeit")
         self._nachrechnung_an.setChecked(True)
         self._nachrechnung_an.toggled.connect(self._extras_geaendert)
@@ -2387,17 +2410,44 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
 
     def _setze_glaettung(self, experte: dict) -> None:
-        """Das Feld aus der Konfiguration füllen (ohne die Änderung zu melden)."""
+        """Beide Glättungsfelder aus der Konfiguration füllen (ohne die Änderung zu melden)."""
         try:
             schritte, _ = lies_glaettungsschritte(experte)
         except ValueError as fehler:
             # Nicht still ersetzen: Beim Speichern stünde sonst die Voreinstellung in der Datei.
             schritte = GLAETTUNG_STANDARD
             self._protokolliere(f"Warnung: {fehler} Das Feld steht auf der Voreinstellung.")
+        try:
+            breite, _ = lies_feldglaettung(experte)
+        except ValueError as fehler:
+            breite = FELDGLAETTUNG_STANDARD
+            self._protokolliere(f"Warnung: {fehler} Das Feld steht auf der Voreinstellung.")
         self._glaettung.blockSignals(True)
         self._glaettung.setValue(schritte)
         self._glaettung.blockSignals(False)
+        self._feldglaettung.blockSignals(True)
+        self._feldglaettung.setValue(int(round(breite * FELDGLAETTUNG_JE_VOXEL)))
+        self._feldglaettung.blockSignals(False)
         self._zeige_glaettungshinweis()
+        self._zeige_feldglaettung()
+
+    def _feldglaettung_wert(self) -> float:
+        """Die eingestellte Rundung in Voxelkanten."""
+        return self._feldglaettung.value() / FELDGLAETTUNG_JE_VOXEL
+
+    def _feldglaettung_geaendert(self) -> None:
+        self._zeige_feldglaettung()
+        self._aenderung()
+
+    def _zeige_feldglaettung(self) -> None:
+        breite = self._feldglaettung_wert()
+        if breite == 0.0:
+            self._feldglaettung_anzeige.setText(uebersetze("aus (Netz direkt aus den Voxeln)"))
+            return
+        mm = breite * self._voxel.value() / SCHIEBER_JE_MM
+        self._feldglaettung_anzeige.setText(
+            uebersetze(f"{breite:.1f} Voxelkanten (etwa {mm:.2f} mm)")
+        )
 
     def _setze_extras_aus_projekt(self) -> None:
         """Beim Oeffnen: Iterationsgrenze, Nachrechnung, Nachweis aus der Datei (sonst Standard)."""
@@ -2424,6 +2474,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             nachweis,
             self._glaettung.value(),
             self._original_an.isChecked(),
+            self._feldglaettung_wert(),
         )
 
     def _setze_optimierung(self, o: bib.Optimierungsvorgaben) -> None:
@@ -2459,11 +2510,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_original_schalter()
         # Die Glättung steht nicht in jeder Bibliothekszeile; ohne Angabe gilt die Voreinstellung.
         # Gemeldet wird nur, was sich wirklich ändert (das Feld blockiert seine eigenen Signale).
-        vorher = self._glaettung.value()
-        self._setze_glaettung(
-            {} if o.glaettungsschritte is None else {"glaettungsschritte": o.glaettungsschritte}
-        )
-        if self._glaettung.value() != vorher:
+        vorher = (self._glaettung.value(), self._feldglaettung.value())
+        angaben: dict = {}
+        if o.glaettungsschritte is not None:
+            angaben["glaettungsschritte"] = o.glaettungsschritte
+        if o.feldglaettung_voxel is not None:
+            angaben["feldglaettung_voxel"] = o.feldglaettung_voxel
+        self._setze_glaettung(angaben)
+        if (self._glaettung.value(), self._feldglaettung.value()) != vorher:
             self._aenderung()
 
     def _optimierung_gewaehlt(self, name: str) -> None:
@@ -2825,7 +2879,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             voxelgroesse_mm=voxel,
             ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
             richtung_wahl=MODELLLAGE if iso else (self._gewaehlte_lage() or k.richtung_wahl),
-            experte={**k.experte, "glaettungsschritte": self._glaettung.value()},
+            experte={
+                **k.experte,
+                "glaettungsschritte": self._glaettung.value(),
+                "feldglaettung_voxel": self._feldglaettung_wert(),
+            },
         )
 
     def _modus_gewaehlt(self, _index: int) -> None:

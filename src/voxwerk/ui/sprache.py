@@ -3451,17 +3451,6 @@ KATALOG: dict[str, str] = {
     "direkt": "direct",
     # Feldglättung (28.11.2026)
     "Glättung des Dichtefelds": "Smoothing of the density field",
-    (
-        "FELDGLAETTUNG_VOXEL: Vor der Isofläche wird das Dichtefeld geglättet; "
-        "das rundet Stufen und Übergänge. Die Schwelle trifft danach weiter das "
-        "Zielvolumen; Bohrungen und geschützte Zonen kommen exakt aus dem CAD. "
-        "Der Wert ist nach Bildern gewählt, nicht gemessen [A]"
-    ): (
-        "FELDGLAETTUNG_VOXEL: Before the isosurface the density field is "
-        "smoothed; this rounds steps and transitions. The threshold still meets "
-        "the target volume afterwards; bores and protected zones come exactly "
-        "from the CAD. The value is chosen from pictures, not measured [A]"
-    ),
     # Feldglättung, Auflage (28.11.2026)
     "Auflageband der Feldglättung": "Bed band of the field smoothing",
     (
@@ -3473,6 +3462,31 @@ KATALOG: dict[str, str] = {
         "smoothing is blended in over this many filter widths; otherwise the "
         "contact face lifts off the bed and the first layers become overhang [A]"
     ),
+    # Rundung einstellbar (28.11.2026)
+    (
+        "Wie stark das Bauteil vor dem Netz gerundet wird. Mehr Rundung wirkt "
+        "organischer, kann aber kleine Überhänge an Kanten erzeugen. "
+        "Voreinstellung 1,5 Voxelkanten."
+    ): (
+        "How strongly the part is rounded before the mesh. More rounding looks "
+        "more organic but can create small overhangs at edges. Default 1.5 voxel edges."
+    ),
+    "aus (Netz direkt aus den Voxeln)": "off (mesh straight from the voxels)",
+    (
+        "FELDGLAETTUNG_VOXEL: Vor der Isofläche wird das Dichtefeld geglättet; "
+        "das rundet Stufen und Übergänge. Die Schwelle trifft danach weiter das "
+        "Zielvolumen; Bohrungen und geschützte Zonen kommen exakt aus dem CAD. "
+        "Einstellbar (experte.feldglaettung_voxel); die Voreinstellung ist nach "
+        "Bildern gewählt, nicht gemessen [A]"
+    ): (
+        "FELDGLAETTUNG_VOXEL: Before the isosurface the density field is "
+        "smoothed; this rounds steps and transitions. The threshold still meets "
+        "the target volume afterwards; bores and protected zones come exactly "
+        "from the CAD. Adjustable (experte.feldglaettung_voxel); the default is "
+        "chosen from pictures, not measured [A]"
+    ),
+    "Rundung": "Rounding",
+    "Feldglättung": "Field smoothing",
 }
 
 

@@ -32,7 +32,9 @@ from typing import Any
 import yaml
 
 from voxwerk.config.pruefung import (
+    FELDGLAETTUNG_STANDARD,
     GLAETTUNG_STANDARD,
+    lies_feldglaettung,
     lies_glaettungsschritte,
     lies_haken_mindestdicke,
     lies_stuetzvorgaben,
@@ -304,6 +306,10 @@ class Optimierungsvorgaben:
     16.11.2026), gilt `True` wie bisher. Ohne den Nachweis am Netz (`nachweis=False`) gibt es kein
     Original; der Wert bleibt dann ohne Wirkung."""
 
+    feldglaettung_voxel: float | None = None
+    """Breite der Feldglättung in Voxelkanten (0 bis `FELDGLAETTUNG_MAX`); ``None``:
+    Voreinstellung (1,5). Seit 28.11.2026; im Projekt in `experte.feldglaettung_voxel`."""
+
     def __post_init__(self) -> None:
         if not math.isfinite(self.voxelgroesse_mm) or self.voxelgroesse_mm <= 0.0:
             raise ValueError(
@@ -330,6 +336,8 @@ class Optimierungsvorgaben:
                 raise ValueError(f"'{name}' muss true oder false sein, angegeben ist {wert!r}.")
         if self.glaettungsschritte is not None:
             lies_glaettungsschritte({"glaettungsschritte": self.glaettungsschritte})
+        if self.feldglaettung_voxel is not None:
+            lies_feldglaettung({"feldglaettung_voxel": self.feldglaettung_voxel})
         if not isinstance(self.original_spannung, bool):
             raise ValueError(
                 "'original_spannung' muss true oder false sein, angegeben ist "
@@ -345,6 +353,7 @@ _FELDER_OPTIMIERUNG = (
     "nachweis",
     "glaettungsschritte",
     "original_spannung",
+    "feldglaettung_voxel",
 )
 
 
@@ -360,6 +369,8 @@ def optimierung_als_daten(o: Optimierungsvorgaben) -> dict[str, Any]:
     if o.glaettungsschritte is not None:
         daten["glaettungsschritte"] = int(o.glaettungsschritte)
     daten["original_spannung"] = bool(o.original_spannung)
+    if o.feldglaettung_voxel is not None:
+        daten["feldglaettung_voxel"] = float(o.feldglaettung_voxel)
     return daten
 
 
@@ -397,6 +408,7 @@ def optimierung_aus_daten(daten: dict[str, Any], wo: str) -> Optimierungsvorgabe
             daten["nachweis"],
             daten.get("glaettungsschritte"),
             original,
+            daten.get("feldglaettung_voxel"),
         )
     except ValueError as fehler:
         raise ValueError(f"{fehler} (in {wo})") from fehler
@@ -480,8 +492,17 @@ def vergleiche_optimierung(
                 _glaettung_oder_standard(projekt.glaettungsschritte),
                 _glaettung_oder_standard(bibliothek.glaettungsschritte),
             ),
+            (
+                "Feldglättung",
+                _feldglaettung_oder_standard(projekt.feldglaettung_voxel),
+                _feldglaettung_oder_standard(bibliothek.feldglaettung_voxel),
+            ),
         ]
     )
+
+
+def _feldglaettung_oder_standard(breite: float | None) -> float:
+    return FELDGLAETTUNG_STANDARD if breite is None else float(breite)
 
 
 def _glaettung_oder_standard(schritte: int | None) -> int:

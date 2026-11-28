@@ -38,7 +38,7 @@ from voxwerk.config.lesen import (
     lies_konfiguration,
     schreibe_konfiguration_hash,
 )
-from voxwerk.config.pruefung import lies_glaettungsschritte, zahl
+from voxwerk.config.pruefung import lies_feldglaettung, lies_glaettungsschritte, zahl
 from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mindestdurchmesser
 from voxwerk.design.stufen import r_xy_der_aufgabe
@@ -76,7 +76,7 @@ from voxwerk.postprocess.abdeckung import (
     warnungen_zur_abdeckung,
 )
 from voxwerk.postprocess.fertigstellen import fertiges_netz
-from voxwerk.postprocess.netz import AUFLAGE_BAND, FELDGLAETTUNG_VOXEL, KRUEMEL_VOXEL
+from voxwerk.postprocess.netz import AUFLAGE_BAND, KRUEMEL_VOXEL
 from voxwerk.report import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
@@ -1125,11 +1125,14 @@ def rechne_projekt(
     zonen_exakt, zonenwarnungen = _exakte_zonen(konfiguration, aufbau, melde)
     warnungen.extend(zonenwarnungen)
     glaettung, glaettung_voreinstellung = lies_glaettungsschritte(konfiguration.experte)
+    feldglaettung, feldglaettung_voreinstellung = lies_feldglaettung(konfiguration.experte)
+    feldherkunft = "Voreinstellung" if feldglaettung_voreinstellung else "aus der Konfiguration"
     fertig = fertiges_netz(
         ergebnis.dichte,
         aufgabe,
         aufbau.system.netz_hin(aufbau.geometrie.netz),
         glaettungsschritte=glaettung,
+        feldglaettung_voxel=feldglaettung,
         zonen_exakt=zonen_exakt,
         melde=melde,
     )
@@ -1455,12 +1458,13 @@ def rechne_projekt(
             "Glättungsschritte (Taubin)": f"{glaettung} "
             f"({'Voreinstellung' if glaettung_voreinstellung else 'aus der Konfiguration'})",
             "Glättung des Dichtefelds": (
-                f"Gauß, sigma {FELDGLAETTUNG_VOXEL:g} Voxelkanten "
-                f"({FELDGLAETTUNG_VOXEL * aufgabe.gitter.h_mm:.3g} mm)",
+                f"Gauß, sigma {feldglaettung:g} Voxelkanten "
+                f"({feldglaettung * aufgabe.gitter.h_mm:.3g} mm, {feldherkunft})",
                 "FELDGLAETTUNG_VOXEL: Vor der Isofläche wird das Dichtefeld geglättet; das rundet "
                 "Stufen und Übergänge. Die Schwelle trifft danach weiter das Zielvolumen; "
-                "Bohrungen und geschützte Zonen kommen exakt aus dem CAD. Der Wert ist nach "
-                "Bildern gewählt, nicht gemessen [A]",
+                "Bohrungen und geschützte Zonen kommen exakt aus dem CAD. Einstellbar "
+                "(experte.feldglaettung_voxel); die Voreinstellung ist nach Bildern gewählt, "
+                "nicht gemessen [A]",
             ),
             "Auflageband der Feldglättung": (
                 f"{AUFLAGE_BAND:g} Filterbreiten",

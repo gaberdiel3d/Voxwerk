@@ -88,6 +88,47 @@ def lies_glaettungsschritte(experte: dict[str, Any]) -> tuple[int, bool]:
     return wert, False
 
 
+FELDGLAETTUNG_STANDARD = 1.5
+"""Voreinstellung der Feldglättung in Voxelkanten; dieselbe Zahl wie
+`postprocess.netz.FELDGLAETTUNG_VOXEL` (ein Test hält sie gleich). Entscheidung des Nutzers
+28.11.2026 nach Bildern."""
+
+FELDGLAETTUNG_MAX = 3.0
+"""Obergrenze der Feldglättung in Voxelkanten. [A] -- gewählt, nicht gemessen: Gemessen sind 0, 1,0
+und 1,5 (`docs/arbeitsstand.md`, 28.11.2026); darüber verlieren dünne Stege ihre Form."""
+
+
+def lies_feldglaettung(experte: dict[str, Any]) -> tuple[float, bool]:
+    """Die Breite der Feldglättung aus `experte.feldglaettung_voxel`, in Voxelkanten.
+
+    Returns:
+        ``(Breite, war_voreinstellung)``. Fehlt die Angabe, gilt `FELDGLAETTUNG_STANDARD` und der
+        zweite Wert ist True (der Bericht sagt es).
+
+    Raises:
+        ValueError: bei etwas anderem als einer Zahl von 0 bis `FELDGLAETTUNG_MAX`.
+    """
+    if "feldglaettung_voxel" not in experte:
+        return FELDGLAETTUNG_STANDARD, True
+    wert = experte["feldglaettung_voxel"]
+    if (
+        isinstance(wert, bool)
+        or not isinstance(wert, int | float)
+        or not math.isfinite(wert)
+        or wert < 0
+    ):
+        raise ValueError(
+            "Das Feld 'experte.feldglaettung_voxel' muss eine Zahl ab 0 sein, angegeben ist "
+            f"{wert!r}."
+        )
+    if wert > FELDGLAETTUNG_MAX:
+        raise ValueError(
+            f"Das Feld 'experte.feldglaettung_voxel' darf höchstens {FELDGLAETTUNG_MAX:g} sein, "
+            f"angegeben ist {wert:g}."
+        )
+    return float(wert), False
+
+
 def lies_haken(daten: dict[str, Any], wo: str) -> tuple[bool, bool, bool]:
     """Die Haken `bruecke_aktiv` und `support_aktiv` eines Druckerabschnitts.
 

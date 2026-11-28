@@ -1380,7 +1380,9 @@ def _marker_einheit(
     return 1.0, None, None
 
 
-EXPERTE_GELESEN: frozenset[str] = frozenset({"glaettungsschritte", "stuetzgewicht"})
+EXPERTE_GELESEN: frozenset[str] = frozenset(
+    {"glaettungsschritte", "stuetzgewicht", "feldglaettung_voxel"}
+)
 """Die Schluessel im Abschnitt `experte`, die ein Programmteil liest (`config/pruefung.py`,
 `projekt.py`). Alles andere bleibt erhalten, wirkt aber nicht und wird gemeldet. Neuer Schluessel:
 hier eintragen, sonst warnt das Programm vor der eigenen Angabe."""

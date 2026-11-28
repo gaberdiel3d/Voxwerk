@@ -38,7 +38,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voxwerk.config.pruefung import GLAETTUNG_STANDARD
+from voxwerk.config.pruefung import FELDGLAETTUNG_STANDARD, GLAETTUNG_STANDARD
 from voxwerk.core.problem import Gitter
 
 # Interne Konstanten (Konzept: "Interne Programmkonstanten sind im Konzept
@@ -57,8 +57,9 @@ Bisektion auf das Zielvolumen sucht (),
 ist sie der **Rückfall** -- und ein Rückfall gehört benannt.
 """
 
-FELDGLAETTUNG_VOXEL = 1.5
-"""Breite (Standardabweichung) des Gauß-Filters auf dem Feld vor Marching Cubes, in Voxelkanten.
+FELDGLAETTUNG_VOXEL = FELDGLAETTUNG_STANDARD
+"""Voreinstellung der Breite (Standardabweichung) des Gauß-Filters auf dem Feld vor Marching Cubes,
+in Voxelkanten; einstellbar in `experte.feldglaettung_voxel` (`config.pruefung.lies_feldglaettung`).
 
 Konzept, Nachbearbeitung: "Schwelle, Glättung des Feldes, Marching Cubes, Taubin". Das fast binäre
 Feld gab Stufen an schrägen Flächen und Riefen an Streben, die Taubin (volumenhaltend) nicht
