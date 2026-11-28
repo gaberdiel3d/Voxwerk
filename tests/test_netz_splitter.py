@@ -89,6 +89,47 @@ class TestEntferneSplitter:
         assert np.isfinite(KRUEMEL_VOXEL)
 
 
+class TestLoseKoerperOhneAnker:
+    """Ein loser Körper, an dem kein Lager, keine Last und keine geschützte Zone hängt, trägt
+    nichts -- er geht unabhängig von seiner Größe (Fontblock, 28.11.2026: 1,7 mm³ am Bett, knapp
+    über der Krümelgrenze von 1,1 mm³, und das Ergebnis galt als „2 lose Teile“).
+
+    Hängt dagegen ein Anker daran, bleibt er und wird beanstandet: Dann trägt er Last, ohne mit
+    dem Bauteil verbunden zu sein -- ein echter Fehler des Ergebnisses.
+    """
+
+    def test_ein_loser_koerper_ohne_anker_geht_auch_ueber_der_grenze(self):
+        netz = _netz(_quader(10.0, (0, 0, 0)), _quader(3.0, (20, 0, 0)))
+        anker = np.array([[0.0, 0.0, 0.0]])  # nur im Hauptkörper
+        neu, weg, weg_mm3 = entferne_splitter(netz, 1.0, anker=anker, reichweite_mm=0.5)
+        assert weg == 1 and weg_mm3 == pytest.approx(27.0)
+        assert neu.body_count == 1
+
+    def test_ein_loser_koerper_mit_anker_bleibt(self):
+        netz = _netz(_quader(10.0, (0, 0, 0)), _quader(3.0, (20, 0, 0)))
+        anker = np.array([[0.0, 0.0, 0.0], [20.0, 0.0, 1.4]])  # einer im losen Körper
+        neu, weg, _ = entferne_splitter(netz, 1.0, anker=anker, reichweite_mm=0.5)
+        assert weg == 0 and neu.body_count == 2
+
+    def test_ein_anker_knapp_neben_der_oberflaeche_zaehlt(self):
+        """Lagerknoten liegen auf dem Gitter, die Oberfläche ist geglättet: innerhalb der
+        Reichweite zählt er noch."""
+        netz = _netz(_quader(10.0, (0, 0, 0)), _quader(3.0, (20, 0, 0)))
+        anker = np.array([[20.0, 0.0, 1.8]])  # 0,3 mm über der Oberkante
+        _, weg, _ = entferne_splitter(netz, 1.0, anker=anker, reichweite_mm=0.5)
+        assert weg == 0
+
+    def test_ohne_anker_gilt_nur_die_groessengrenze(self):
+        netz = _netz(_quader(10.0, (0, 0, 0)), _quader(3.0, (20, 0, 0)))
+        _, weg, _ = entferne_splitter(netz, 1.0)
+        assert weg == 0
+
+    def test_der_hauptkoerper_bleibt_auch_ohne_anker(self):
+        netz = _netz(_quader(10.0, (0, 0, 0)), _quader(3.0, (20, 0, 0)))
+        neu, weg, _ = entferne_splitter(netz, 1.0, anker=np.empty((0, 3)), reichweite_mm=0.5)
+        assert weg == 1 and neu.volume == pytest.approx(1000.0)
+
+
 def _hohlraum(kanten, ort) -> trimesh.Trimesh:
     """Eine nach innen gekehrte Schale: ein geschlossener Hohlraum im Bauteil."""
     h = trimesh.creation.box(extents=kanten)

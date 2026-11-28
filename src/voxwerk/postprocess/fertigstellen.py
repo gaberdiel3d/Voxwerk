@@ -118,13 +118,30 @@ def warnung_undicht() -> str:
 
 
 def _splittersatz(anzahl: int, volumen_mm3: float, rest_mm3: float, grenze_mm3: float) -> str:
-    """Die Warnung, wenn lose Splitter aus dem Netz genommen wurden."""
+    """Die Warnung, wenn lose Splitter oder lose Körper ohne Anker aus dem Netz genommen wurden."""
     return (
-        f"{anzahl} lose Splitter unter {grenze_mm3:.3g} mm^3 (vier Voxelvolumina) wurden aus dem "
-        f"Netz entfernt, zusammen {volumen_mm3:.3g} mm^3 von {rest_mm3:.6g} mm^3 "
+        f"{anzahl} lose Splitter oder Körper wurden aus dem Netz entfernt (unter {grenze_mm3:.3g} "
+        "mm^3, vier Voxelvolumina, oder ohne Lager, Last oder geschützte Zone), zusammen "
+        f"{volumen_mm3:.3g} mm^3 von {rest_mm3:.6g} mm^3 "
         f"({100.0 * volumen_mm3 / max(rest_mm3, 1e-300):.3g} %). Sie hingen nirgends am Bauteil "
         "und trugen nichts; meist ist eine sehr dünne Rippe beim Glätten zerrissen."
     )
+
+
+def anker_der_aufgabe(aufgabe) -> np.ndarray:
+    """Punkte, an denen ein Körper etwas trägt: Lager-, Feder- und Lastknoten, geschützte Zonen.
+
+    Ein loser Körper ohne einen davon ist mit nichts verbunden (`netz.entferne_splitter`).
+    Volumenlasten (Schwerkraft, Fliehkraft) zählen nicht: Sie greifen überall an.
+    """
+    g = aufgabe.gitter
+    knoten = g.knotenkoordinaten()
+    dofs = [np.asarray(aufgabe.gesperrte_dofs), np.asarray(aufgabe.feder_dofs)]
+    for fall in aufgabe.lastfaelle:
+        kraft = fall.kraft_N if fall.einleitung_N is None else fall.einleitung_N
+        dofs.append(np.flatnonzero(np.asarray(kraft) != 0.0))
+    nummern = np.unique(np.concatenate([d.astype(np.int64) for d in dofs]) // 3)
+    return np.vstack([knoten[nummern], g.elementmittelpunkte()[aufgabe.zonen.fest]])
 
 
 def _netz_bei(dichte, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschritte, sag):
@@ -137,7 +154,9 @@ def _netz_bei(dichte, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschrit
     warnungen: list[str] = []
     netz = zu_netz(dichte, aufgabe.gitter, schwelle, glaettungsschritte)
     grenze = KRUEMEL_VOXEL * aufgabe.gitter.elementvolumen_mm3
-    netz, weg, weg_mm3 = entferne_splitter(netz, grenze)
+    anker = anker_der_aufgabe(aufgabe)
+    reichweite = aufgabe.gitter.h_mm
+    netz, weg, weg_mm3 = entferne_splitter(netz, grenze, anker, reichweite)
     if weg:
         warnungen.append(_splittersatz(weg, weg_mm3, netz.volume, grenze))
         sag(f"  {warnungen[-1]}")
@@ -163,7 +182,7 @@ def _netz_bei(dichte, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschrit
             else:
                 netz = setze_cad_wieder_ein(netz, cad_netz, zonennetz(aufgabe, dichte))
             boolean = True
-            netz, weg2, weg2_mm3 = entferne_splitter(netz, grenze)
+            netz, weg2, weg2_mm3 = entferne_splitter(netz, grenze, anker, reichweite)
             if weg2:
                 warnungen.append(_splittersatz(weg2, weg2_mm3, netz.volume, grenze))
             # Flache Hohlräume ohne Dicke, wo zwei exakte Zonen aneinanderstoßen (Bohrung und

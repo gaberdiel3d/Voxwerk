@@ -362,6 +362,31 @@ class TestLoseSplitter:
         assert [w for w in f.warnungen if "Splitter" in w]
 
 
+class TestLoseKoerperOhneAnker:
+    """Lose Körper ohne Lager, Last oder geschützte Zone gehen auch über der Krümelgrenze
+    (Fontblock, 28.11.2026); mit einem Anker bleiben sie und werden beanstandet."""
+
+    @staticmethod
+    def _feld(a, los_bei_x: float):
+        m = a.gitter.elementmittelpunkte()
+        dichte = np.zeros(a.gitter.nel)
+        dichte[m[:, 0] < 8.0] = 1.0  # am Lager (x = 0)
+        los = (np.abs(m[:, 0] - los_bei_x) < 1.6) & (m[:, 1] < 3.0) & (m[:, 2] < 3.0)
+        dichte[los] = 1.0  # 3 x 3 x 3 Voxel, weit über vier Voxelvolumina
+        return dichte
+
+    def test_ohne_anker_geht_er_und_wird_gemeldet(self):
+        a = aufgabe()
+        f = fertiges_netz(self._feld(a, 12.0), a, None)
+        assert f.netz.body_count == 1
+        assert [w for w in f.warnungen if "ohne Lager, Last oder geschützte Zone" in w]
+
+    def test_an_der_last_bleibt_er(self):
+        a = aufgabe()  # die Last greift bei x = 16 an
+        f = fertiges_netz(self._feld(a, 14.5), a, None)
+        assert f.netz.body_count == 2
+
+
 class TestNachstellenNachDemCad:
     """Das **fertige** Netz trifft das Zielvolumen, nicht nur das Netz vor dem CAD (27.11.2026).
 

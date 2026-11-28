@@ -355,8 +355,17 @@ Eine Stelle für beide Prüfungen: `miss_am_netz` (Krümel je Schicht, in Voxelf
 `entferne_splitter` (Körper, in Voxelvolumen). Begründung in `design.mindestgroesse`."""
 
 
-def entferne_splitter(netz, grenze_mm3: float):
-    """Entfernt lose Koerper unter `grenze_mm3`; der groesste Koerper bleibt immer.
+def entferne_splitter(
+    netz, grenze_mm3: float, anker: np.ndarray | None = None, reichweite_mm: float = 0.0
+):
+    """Entfernt lose Koerper unter `grenze_mm3` und lose Koerper ohne Anker; der groesste bleibt.
+
+    **Ohne Anker** (28.11.2026): Mit `anker` (Punkte an Lagern, Lasten und geschuetzten Zonen)
+    geht auch ein groesserer loser Koerper, wenn kein Anker in ihm oder hoechstens `reichweite_mm`
+    neben seiner Oberflaeche liegt: Er ist mit nichts verbunden und traegt nichts. Anlass: Am
+    Fontblock blieb ein loser Koerper von 1,7 mm^3 am Bett stehen, knapp ueber der Kruemelgrenze
+    (1,1 mm^3), und das ganze Ergebnis galt als "2 lose Teile". Ein loser Koerper **mit** Anker
+    bleibt und wird beanstandet: Er traegt Last, ohne am Bauteil zu haengen.
 
     Messung am Wandwinkel2-Ergebnis (25.11.2026, 1,2 mm Voxel): ein Koerper von 190.300 mm^3 und
     zehn Splitter von zusammen 1,8 mm^3, alle kleiner als eine Voxelkante. Sie entstehen, wenn das
@@ -377,6 +386,12 @@ def entferne_splitter(netz, grenze_mm3: float):
     volumen = np.array([float(s.volume) for s in schalen])
     groesster = int(np.argmax(volumen))
     weg = (volumen >= 0.0) & (volumen < grenze_mm3)
+    if anker is not None:
+        punkte = np.asarray(anker, dtype=np.float64).reshape(-1, 3)
+        for i, schale in enumerate(schalen):
+            if weg[i] or i == groesster or volumen[i] < 0.0:
+                continue
+            weg[i] = not _hat_anker(schale, punkte, reichweite_mm)
     weg[groesster] = False
     if not weg.any():
         return netz, 0, 0.0
@@ -385,6 +400,21 @@ def entferne_splitter(netz, grenze_mm3: float):
 
     neu = trimesh.util.concatenate(behalten)
     return neu, int(weg.sum()), float(volumen[weg].sum())
+
+
+def _hat_anker(schale, punkte: np.ndarray, reichweite_mm: float) -> bool:
+    """Ob ein Ankerpunkt in der Schale oder hoechstens `reichweite_mm` neben ihr liegt."""
+    if punkte.size == 0:
+        return False
+    unten, oben = schale.bounds
+    nah = np.all((punkte >= unten - reichweite_mm) & (punkte <= oben + reichweite_mm), axis=1)
+    if not nah.any():
+        return False
+    import trimesh
+
+    # Positiv innen, negativ aussen (trimesh); innen oder knapp daneben zaehlt.
+    abstand = trimesh.proximity.signed_distance(schale, punkte[nah])
+    return bool(np.any(abstand >= -reichweite_mm))
 
 
 NAHTREST_DICKE_MM = 1e-3

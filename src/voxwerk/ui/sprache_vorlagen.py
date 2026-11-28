@@ -4314,4 +4314,16 @@ VORLAGEN: dict[str, str] = {
     "{0}, frei {1} GB.": "{0}, {1} GB free.",
     "Beim Abbruch eingehalten: {0}": "Met at termination: {0}",
     "Beim Abbruch: {0}": "At termination: {0}",
+    # Lose Körper ohne Anker (28.11.2026)
+    (
+        "{0} lose Splitter oder Körper wurden aus dem Netz entfernt (unter {1} "
+        "mm^3, vier Voxelvolumina, oder ohne Lager, Last oder geschützte Zone), "
+        "zusammen {2} mm^3 von {3} mm^3 ({4} %). Sie hingen nirgends am Bauteil "
+        "und trugen nichts; meist ist eine sehr dünne Rippe beim Glätten zerrissen."
+    ): (
+        "{0} loose fragments or bodies were removed from the mesh (below {1} "
+        "mm^3, four voxel volumes, or without support, load or protected zone), "
+        "together {2} mm^3 of {3} mm^3 ({4} %). They were not attached to the "
+        "part anywhere and carried nothing; usually a very thin rib tore during smoothing."
+    ),
 }
