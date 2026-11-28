@@ -101,6 +101,8 @@ ERKLAERUNG: dict[str, str] = {
     "eta_dilatiert": "Projektionsschwelle des dilatierten Entwurfs (Volumen nach b1n, ohne "
     "Überhangfilter)",
     "schranke_alle": "alle so viele Iterationen wird V*_dil nach Gl. 13 nachgeführt",
+    "b1n_gedruckt_erodieren": "ob b1n das gedruckte Teil erodiert (erst Überhangfilter, dann "
+    "Erosion); sonst erodiert und danach gefiltert, was am Fontblock den Lastweg riss",
     "stuetzgewicht": "Gewicht des geschätzten Stützbedarfs in der normierten Zielfunktion",
 }
 

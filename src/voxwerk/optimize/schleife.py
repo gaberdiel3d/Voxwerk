@@ -142,6 +142,13 @@ class Konstanten:
     umschalt_lose_anteil: float = 0.02
     eta_erodiert: float = 0.75
     eta_dilatiert: float = 0.25
+    # `b1n_gedruckt_erodieren` (Nutzer, 28.11.2026): Die erodierte Kette prueft das **gedruckte**
+    # Teil -- mittlerer Entwurf durch den Ueberhangfilter, dann noch einmal Dichtefilter und
+    # erodierende Projektion. Vorher lief der erodierte Entwurf selbst durch den Filter; am
+    # Fontblock riss dabei der ganze Lastweg (Kaskade ueber die Schichten, alle 2.095 Lastknoten
+    # lose), und b1n schaltete nie ein (`spikes/b1n_lastweg_untersuchen.py`). `False`: die alte
+    # Reihenfolge, nur zum Vergleich.
+    b1n_gedruckt_erodieren: bool = True
     schranke_alle: int = 10
     stuetzgewicht: float = 1.0
 

@@ -198,7 +198,9 @@ class TestKonstanten:
             "Zusammenhang vor der Umschaltung",
             "Lose Lastknoten bei b1n",
             "Nachführung V*_dil",
+            "Erodierter Entwurf",
         }
+        assert werte["Erodierter Entwurf"][0] == "gedrucktes Teil erodiert"
         assert "0.3" in werte["Umschaltung auf b1n"][0]
         assert all(bedeutung for _, bedeutung in werte.values())
 
@@ -352,19 +354,26 @@ class TestNebenbedingung:
 # --------------------------------------------------------------------------- #
 
 
-def unabhaengige_kette(a: Aufgabe, eta: float, beta: float, mit_ueberhang: bool) -> Entwurfskette:
-    """Von Hand, nicht aus `RobusteFormulierung`: eigene Stufenobjekte."""
+def unabhaengige_kette(
+    a: Aufgabe, eta: float, beta: float, mit_ueberhang: bool, erst_drucken: bool = False
+) -> Entwurfskette:
+    """Von Hand, nicht aus `RobusteFormulierung`: eigene Stufenobjekte.
+
+    `erst_drucken` (28.11.2026): Der mittlere Entwurf (eta 0,5) geht durch den Ueberhangfilter,
+    das gedruckte Teil danach noch einmal durch den Dichtefilter und die Projektion mit `eta`.
+    """
     d = a.drucker
-    stufen = [
-        Dichtefilter(
+
+    def dichtefilter() -> Dichtefilter:
+        return Dichtefilter(
             a.gitter,
             a.zonen,
             r_xy_mm=radius_aus_mindestdurchmesser(
                 wirksamer_mindestdurchmesser(d.min_durchmesser_xy_mm, a.gitter.h_mm).wert
             ),
-        ),
-        HeavisideProjektion(beta=beta, eta=eta),
-    ]
+        )
+
+    stufen = [dichtefilter(), HeavisideProjektion(beta=beta, eta=0.5 if erst_drucken else eta)]
     if mit_ueberhang:
         stufen.append(
             Ueberhangfilter(
@@ -375,6 +384,8 @@ def unabhaengige_kette(a: Aufgabe, eta: float, beta: float, mit_ueberhang: bool)
                 lastschutz=lastschutz_der_aufgabe(a),
             )
         )
+    if erst_drucken:
+        stufen += [dichtefilter(), HeavisideProjektion(beta=beta, eta=eta)]
     stufen.append(Zonenmaske(a.zonen))
     return Entwurfskette(*stufen)
 
@@ -397,7 +408,7 @@ class TestGegenUnabhaengigeKette:
 
         ero = baue_funktionale(
             a,
-            unabhaengige_kette(a, 0.75, self.BETA, mit_ueberhang=True),
+            unabhaengige_kette(a, 0.75, self.BETA, mit_ueberhang=True, erst_drucken=True),
             verfahren="direkt",
             mit_festigkeit=True,
         ).auswerten(x, 3.0, nachfuehren=False)
@@ -436,8 +447,9 @@ class TestGegenUnabhaengigeKette:
         umgeschaltet(r)
         f.kette.stufen[1].beta = 8.0
         r.auswerten(self.x(a.zonen.n_aktiv), 3.0, nachfuehren=False)
-        assert r.ero.stufen[1].beta == 8.0 and r.dil.stufen[1].beta == 8.0
-        assert (r.ero.stufen[1].eta, r.dil.stufen[1].eta) == (0.75, 0.25)
+        # Erst drucken, dann erodieren: die erodierende Projektion steht hinter dem Filter.
+        assert r.ero.stufen[4].beta == 8.0 and r.dil.stufen[1].beta == 8.0
+        assert (r.ero.stufen[4].eta, r.dil.stufen[1].eta) == (0.75, 0.25)
 
     def test_der_ueberhangfilter_ist_geteilt_nicht_kopiert(self):
         a = aufgabe()
@@ -445,6 +457,50 @@ class TestGegenUnabhaengigeKette:
         assert r.ero.stufen[2] is f.kette.stufen[2]
         assert r.ero.stufen[0] is f.kette.stufen[0]
         assert not any(isinstance(s, Ueberhangfilter) for s in r.dil.stufen)
+
+
+class TestErstDruckenDannErodieren:
+    """Nutzer, 28.11.2026: Die Erosion prüft das **gedruckte** Teil.
+
+    Gemessen am Fontblock (`spikes/b1n_lastweg_untersuchen.py`): erodiert und danach durch den
+    Überhangfilter hingen alle 2.095 Lastknoten lose (Kaskade über die Schichten), das gedruckte
+    Teil erodiert keinen. Die erodierte Kette ist deshalb: mittlerer Entwurf, Überhangfilter,
+    noch einmal Dichtefilter und erodierende Projektion, Zonen.
+    """
+
+    def test_die_stufen_der_erodierten_kette(self):
+        a = aufgabe()
+        f, r = robust_zu(a, Konstanten())
+        arten = [type(s).__name__ for s in r.ero.stufen]
+        assert arten == [
+            "Dichtefilter",
+            "HeavisideProjektion",
+            "Ueberhangfilter",
+            "Dichtefilter",
+            "HeavisideProjektion",
+            "Zonenmaske",
+        ]
+        assert r.ero.stufen[1] is f.kette.stufen[1]  # die mittlere Projektion
+        assert r.ero.stufen[3] is f.kette.stufen[0]  # derselbe Dichtefilter
+        assert sum(isinstance(s, Ueberhangfilter) for s in r.ero.stufen) == 1
+
+    def test_die_alte_reihenfolge_bleibt_waehlbar(self):
+        a = aufgabe()
+        _, r = robust_zu(a, Konstanten(b1n_gedruckt_erodieren=False))
+        arten = [type(s).__name__ for s in r.ero.stufen]
+        assert arten == ["Dichtefilter", "HeavisideProjektion", "Ueberhangfilter", "Zonenmaske"]
+
+    def test_die_kennung_unterscheidet_beide(self):
+        from voxwerk.optimize.robust import kennung
+
+        assert kennung(Konstanten()) != kennung(Konstanten(b1n_gedruckt_erodieren=False))
+
+    def test_ohne_ueberhangfilter_aendert_sich_nichts(self):
+        a = aufgabe()
+        a = replace(a, drucker=replace(a.drucker, ueberhangwinkel_grad=90.0))
+        _, r = robust_zu(a, Konstanten())
+        arten = [type(s).__name__ for s in r.ero.stufen]
+        assert "Ueberhangfilter" not in arten and arten.count("Dichtefilter") == 1
 
 
 # --------------------------------------------------------------------------- #

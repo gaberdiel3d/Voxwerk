@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from voxwerk.design.stufen import Entwurfskette, HeavisideProjektion
+from voxwerk.design.stufen import Dichtefilter, Entwurfskette, HeavisideProjektion
 from voxwerk.fem.loeser import Mitschrift
 from voxwerk.manufacturing import Ueberhangfilter
 from voxwerk.optimize.funktionale import (
@@ -101,6 +101,7 @@ def kennung(k: Konstanten) -> str:
         f"b1n: eta {k.eta_erodiert:g}/{k.eta_dilatiert:g}, Umschaltung ab p >= "
         f"{k.umschalt_strafexponent:g} und beta >= {k.umschalt_beta:g} bei Grauanteil <= "
         f"{k.umschalt_grauanteil:g}, V*_dil alle {k.schranke_alle} Iterationen"
+        + (", erodiert nach dem Druck" if k.b1n_gedruckt_erodieren else "")
     )
 
 
@@ -131,6 +132,13 @@ def interne_konstanten(k: Konstanten) -> dict[str, tuple[str, str]]:
         "Nachführung V*_dil": (
             f"alle {k.schranke_alle} Iterationen",
             "V*_dil = V* V_dil / V_int (Fernández u. a. 2020, Gl. 13), gesetzt bei der Umschaltung",
+        ),
+        "Erodierter Entwurf": (
+            "gedrucktes Teil erodiert" if k.b1n_gedruckt_erodieren else "erodiert, dann gefiltert",
+            "b1n_gedruckt_erodieren: Der mittlere Entwurf geht durch den Überhangfilter, das "
+            "gedruckte Teil dann durch Dichtefilter und erodierende Projektion. So prüft die "
+            "Erosion die Mindestdicke des gedruckten Teils; erodiert und danach gefiltert riss am "
+            "Fontblock der Lastweg (Kaskade über die Schichten) und b1n schaltete nie ein",
         ),
     }
 
@@ -525,8 +533,25 @@ class RobusteFormulierung:
         beta = self._projektion.beta
         self._ero_projektion = HeavisideProjektion(beta=beta, eta=konstanten.eta_erodiert)
         self._dil_projektion = HeavisideProjektion(beta=beta, eta=konstanten.eta_dilatiert)
-        self.ero = Entwurfskette(*vorn, self._ero_projektion, *hinten)
         ohne = [s for s in hinten if not isinstance(s, Ueberhangfilter)]
+        filter_stellen = [i for i, s in enumerate(hinten) if isinstance(s, Ueberhangfilter)]
+        dichtefilter = [s for s in vorn if isinstance(s, Dichtefilter)]
+        if konstanten.b1n_gedruckt_erodieren and filter_stellen and dichtefilter:
+            # **Erst drucken, dann erodieren** (28.11.2026): der mittlere Entwurf durch den
+            # Ueberhangfilter, das gedruckte Teil dann durch denselben Dichtefilter und die
+            # erodierende Projektion. Der Filter laeuft dabei auf derselben Eingabe wie in der
+            # mittleren Kette und rechnet nicht neu (`Ueberhangfilter._lauf_zu`).
+            bis = filter_stellen[0] + 1
+            self.ero = Entwurfskette(
+                *vorn,
+                self._projektion,
+                *hinten[:bis],
+                dichtefilter[0],
+                self._ero_projektion,
+                *hinten[bis:],
+            )
+        else:
+            self.ero = Entwurfskette(*vorn, self._ero_projektion, *hinten)
         self.dil = Entwurfskette(*vorn, self._dil_projektion, *ohne)
         self.dil_exakt = Entwurfskette(*vorn, self._dil_projektion, *hinten)
         self._stufe_dil = stufe_volumen(self.dil)
