@@ -1249,7 +1249,7 @@ def rechne_projekt(
     try:
         schreibe_spannungsbild(
             ziel / SPANNUNGSBILD_NPZ,
-            spannungsbild(aufgabe, ergebnis.dichte, schwelle=fertig.schwelle, vorlage=vorlage),
+            spannungsbild(aufgabe, fertig.feld, schwelle=fertig.schwelle, vorlage=vorlage),
             aufgabe.gitter,
         )
     except (ValueError, RuntimeError, MemoryError) as fehler:
@@ -1267,7 +1267,8 @@ def rechne_projekt(
         abdeckung = abdeckung_der_auswahlen(
             aufgabe.gitter,
             aufgabe.zonen,
-            ergebnis.dichte,
+            # Das Feld des Netzes, nicht das rohe: Die Schwelle gehört zu ihm (28.11.2026).
+            fertig.feld,
             [
                 (art, auswahlname(a.name, i), flaechenauswahl_fuer(roh, a.name, aufbau.system))
                 for art, liste in (
@@ -1333,7 +1334,7 @@ def rechne_projekt(
         # trifft; mit dem Vorgabewert 0,5 prüfte die Festigkeit sonst
         # ein anderes Bauteil als das, was gedruckt wird.
         festigkeit = pruefe_festigkeit(
-            aufgabe, ergebnis.dichte, schwelle=fertig.schwelle, vorlage=vorlage
+            aufgabe, fertig.feld, schwelle=fertig.schwelle, vorlage=vorlage
         )
     except RuntimeError as fehler:
         festigkeit_gescheitert = str(fehler)

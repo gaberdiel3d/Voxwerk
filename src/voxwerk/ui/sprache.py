@@ -3511,6 +3511,33 @@ KATALOG: dict[str, str] = {
         "Continuing and finishing again cannot be done at the same time."
     ),
     "Neu fertiggestellt aus": "Finished again from",
+    # b1n erst drucken (28.11.2026)
+    ", erodiert nach dem Druck": ", eroded after printing",
+    (
+        "b1n_gedruckt_erodieren: Der mittlere Entwurf geht durch den "
+        "Überhangfilter, das gedruckte Teil dann durch Dichtefilter und "
+        "erodierende Projektion. So prüft die Erosion die Mindestdicke des "
+        "gedruckten Teils; erodiert und danach gefiltert riss am Fontblock der "
+        "Lastweg (Kaskade über die Schichten) und b1n schaltete nie ein"
+    ): (
+        "b1n_gedruckt_erodieren: The intermediate design passes through the "
+        "overhang filter, the printed part then through density filter and "
+        "eroding projection. So the erosion checks the minimum thickness of the "
+        "printed part; eroded and then filtered, the load path broke on the "
+        "Fontblock (cascade across the layers) and b1n never switched on"
+    ),
+    "Erodierter Entwurf": "Eroded design",
+    "gedrucktes Teil erodiert": "printed part eroded",
+    "erodiert, dann gefiltert": "eroded, then filtered",
+    # b1n erst drucken, Prüfansicht (28.11.2026)
+    (
+        "ob b1n das gedruckte Teil erodiert (erst Überhangfilter, dann Erosion); "
+        "sonst erodiert und danach gefiltert, was am Fontblock den Lastweg riss"
+    ): (
+        "whether b1n erodes the printed part (overhang filter first, then "
+        "erosion); otherwise eroded and then filtered, which broke the load path "
+        "on the Fontblock"
+    ),
 }
 
 

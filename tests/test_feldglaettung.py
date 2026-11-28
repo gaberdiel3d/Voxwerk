@@ -131,6 +131,59 @@ class TestDieAuflageBleibtFlach:
         assert netz.bounds[0][2] == pytest.approx(float(ab_schicht), abs=1e-6)
 
 
+class TestDieSchwelleGehoertZumFeld:
+    """Durchsicht 28.11.2026: Festigkeitsprüfung, Spannungsbild und Abdeckung schnitten das
+    **rohe** Feld mit der Schwelle des **geglätteten** -- am Fontblock 5,2 %, an der Wippe 6,5 %
+    der Elemente verschieden vom Netz. Die Fertigstellung gibt deshalb das Feld zurück, aus dem
+    das Netz entstand (geglättet, Hohlräume gefüllt), und der Lauf prüft daran."""
+
+    def test_die_fertigstellung_nennt_ihr_feld(self):
+        from tests.test_fertigstellen import aufgabe, verlaufendes_feld
+        from voxwerk.postprocess.fertigstellen import fertiges_netz
+
+        a = aufgabe()
+        roh = verlaufendes_feld(a)
+        f = fertiges_netz(roh, a)
+        assert f.feld is not None and f.feld.shape == (a.gitter.nel,)
+        assert np.allclose(f.feld, glaette_feld(roh, a.gitter))
+
+    def test_der_lauf_prueft_am_feld_des_netzes(self, tmp_path, monkeypatch):
+        from test_glaettung_einstellbar import TestImLauf as Vorlage
+
+        from voxwerk import projekt as modul
+        from voxwerk.cli import haupt
+
+        for name in ("VOXWERK_BIBLIOTHEK", "VOXWERK_PROFILE", "VOXWERK_ARBEIT"):
+            monkeypatch.setenv(name, str(tmp_path / name.lower()))
+        datei = Vorlage._projekt(Vorlage(), tmp_path, "experte: {}")
+        gesehen: dict = {}
+        echt_netz, echt_fest, echt_bild = (
+            modul.fertiges_netz,
+            modul.pruefe_festigkeit,
+            modul.spannungsbild,
+        )
+
+        def netz(*a, **k):
+            gesehen["fertig"] = echt_netz(*a, **k)
+            return gesehen["fertig"]
+
+        def fest(aufgabe, dichte, *a, **k):
+            gesehen["festigkeit"] = np.array(dichte, copy=True)
+            return echt_fest(aufgabe, dichte, *a, **k)
+
+        def bild(aufgabe, dichte, *a, **k):
+            gesehen["bild"] = np.array(dichte, copy=True)
+            return echt_bild(aufgabe, dichte, *a, **k)
+
+        monkeypatch.setattr(modul, "fertiges_netz", netz)
+        monkeypatch.setattr(modul, "pruefe_festigkeit", fest)
+        monkeypatch.setattr(modul, "spannungsbild", bild)
+        haupt(["rechne", str(datei), "--still"])
+        feld = gesehen["fertig"].feld
+        assert np.array_equal(gesehen["festigkeit"], feld)
+        assert np.array_equal(gesehen["bild"], feld)
+
+
 class TestImFertigstellen:
     def test_die_voreinstellung_ist_die_konstante(self):
         from voxwerk.postprocess.fertigstellen import fertiges_netz

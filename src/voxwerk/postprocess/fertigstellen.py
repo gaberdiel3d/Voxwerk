@@ -75,6 +75,12 @@ class Fertigstellung:
     """Das Netz **vor** dem Einsetzen der CAD-Geometrie (Ansicht „optimierter
     Körper"); dasselbe Objekt wie `netz`, wenn der Boolean nicht lief."""
 
+    feld: np.ndarray | None = None
+    """Das Dichtefeld, aus dem das Netz bei `schwelle` entstand (geglättet, Hohlräume gefüllt),
+    Form (nel,). **Wer die Schwelle benutzt, nimmt dieses Feld** (Festigkeitsprüfung,
+    Spannungsbild, Abdeckung): Am rohen Feld wichen am Fontblock 5,2 % der Elemente ab
+    (Durchsicht 28.11.2026)."""
+
     def masse_t(self, aufgabe: Aufgabe) -> float:
         """Die Masse **des fertigen Netzes**, wie das Konzept sie verlangt."""
         return aufgabe.material.masse_t(self.netzvolumen_mm3)
@@ -350,4 +356,5 @@ def fertiges_netz(
         boolean=boolean,
         warnungen=tuple(warnungen),
         netz_optimiert=netz_optimiert,
+        feld=np.asarray(dichte, dtype=np.float64).ravel(),
     )

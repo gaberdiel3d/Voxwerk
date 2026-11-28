@@ -135,6 +135,46 @@ class TestAnalysiere:
         assert any("Auslastung des vollen" in m for m in meldungen)
         assert all(0.0 < p.reduktion_prozent < 100.0 for p in erg.stuetzpunkte)
 
+    def test_die_festigkeit_sieht_das_feld_zur_schwelle(self, datei: Path, monkeypatch):
+        """Durchsicht 28.11.2026: Die Schwelle der Fertigstellung gehört zum geglätteten Feld;
+        geprüft wurde am rohen (am Fontblock 5,2 % der Elemente verschieden)."""
+        import numpy as np
+
+        from voxwerk.postprocess import fertigstellen as modul_netz
+        from voxwerk.strength import pruefung as modul_fest
+
+        gesehen: list = []
+        echt_netz, echt_fest = modul_netz.fertiges_netz, modul_fest.pruefe_festigkeit
+
+        def netz(*a, **k):
+            gesehen.append(("netz", echt_netz(*a, **k)))
+            return gesehen[-1][1]
+
+        def fest(aufgabe, dichte, *a, **k):
+            gesehen.append(("fest", np.array(dichte, copy=True)))
+            return echt_fest(aufgabe, dichte, *a, **k)
+
+        monkeypatch.setattr(modul_netz, "fertiges_netz", netz)
+        monkeypatch.setattr(modul_fest, "pruefe_festigkeit", fest)
+        try:
+            analysiere(
+                lies_konfiguration(datei),
+                sicherheit=1.0,
+                ziel_elemente=200,
+                reduktionen=(30.0, 60.0),
+                plan=KLEIN,
+            )
+        except ValueError:
+            pass  # zu wenige Stützpunkte; geprüft wird nur, was die Festigkeit sah
+        paare = [
+            (gesehen[i][1], gesehen[i + 1][1])
+            for i in range(len(gesehen) - 1)
+            if gesehen[i][0] == "netz" and gesehen[i + 1][0] == "fest"
+        ]
+        assert paare
+        for fertig, dichte in paare:
+            assert np.array_equal(dichte, fertig.feld)
+
     def test_der_sicherheitsfaktor_hat_die_voreinstellung_zwei(self, datei: Path):
         from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD
 

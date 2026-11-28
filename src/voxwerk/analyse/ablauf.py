@@ -256,10 +256,12 @@ def analysiere(
             mindestgroesse_robust=not aufgabe.drucker.isotrop,
         )
         dichte = lauf.ergebnis.dichte
-        schwelle = fertiges_netz(dichte, aufgabe).schwelle
+        # Das Feld, zu dem die Schwelle gehört (geglättet, Hohlräume gefüllt), nicht das rohe
+        # (Durchsicht 28.11.2026).
+        fertig = fertiges_netz(dichte, aufgabe)
         try:
             auslastung = pruefe_festigkeit(
-                aufgabe, dichte, schwelle=schwelle, vorlage=lauf.funktionale.operator
+                aufgabe, fertig.feld, schwelle=fertig.schwelle, vorlage=lauf.funktionale.operator
             ).auslastung()
         except LastknotenOhneMaterial as fehler:
             raise ValueError(
