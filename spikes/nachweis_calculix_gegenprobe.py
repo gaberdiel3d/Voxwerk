@@ -161,9 +161,8 @@ def main() -> None:
         0.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2)
         + 3.0 * (s[:, 3] ** 2 + s[:, 4] ** 2 + s[:, 5] ** 2)
     )
-    print(
-        f"Nachgiebigkeit: eigen {c_eigen:.6f}, CalculiX {c_ccx:.6f} N*mm ({(c_ccx / c_eigen - 1):+.2e})"
-    )
+    rel = c_ccx / c_eigen - 1
+    print(f"Nachgiebigkeit: eigen {c_eigen:.6f}, CalculiX {c_ccx:.6f} N*mm ({rel:+.2e})")
     print(f"Verschiebung: relative Abweichung (2-Norm) {du:.2e}")
     print(f"Spannung je Element: größte Abweichung {ds:.2e} des größten Werts ({skala:.3f} MPa)")
     print(f"von Mises max: eigen {vm(s_eigen).max():.4f}, CalculiX {vm(s_ccx).max():.4f} MPa")

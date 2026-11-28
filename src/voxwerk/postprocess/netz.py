@@ -57,6 +57,20 @@ Bisektion auf das Zielvolumen sucht (),
 ist sie der **Rückfall** -- und ein Rückfall gehört benannt.
 """
 
+FELDGLAETTUNG_VOXEL = 1.5
+"""Breite (Standardabweichung) des Gauß-Filters auf dem Feld vor Marching Cubes, in Voxelkanten.
+
+Konzept, Nachbearbeitung: "Schwelle, Glättung des Feldes, Marching Cubes, Taubin". Das fast binäre
+Feld gab Stufen an schrägen Flächen und Riefen an Streben, die Taubin (volumenhaltend) nicht
+wegnimmt. Gemessen am Fontblock (28.11.2026, gleiches Netzvolumen): 0 / 1 / 1,5 Voxel ergaben
+14 / 1 / 1 Körper vor dem Entfernen der Krümel; 1,5 sah am rundesten aus, die Wahl ist eine
+Entscheidung des Nutzers nach Bildern [A]. Bohrungen und geschützte Zonen kommen danach exakt aus
+dem CAD und werden davon nicht berührt."""
+
+AUFLAGE_BAND = 2.0
+"""Über so vielen Filterbreiten über der untersten Materialschicht wird die Feldglättung linear
+eingeblendet (darunter ungeglättet). Erprobungswert [A], siehe `glaette_feld`."""
+
 GLAETTUNGSSCHRITTE = GLAETTUNG_STANDARD
 TAUBIN_LAMBDA = 0.5
 TAUBIN_NU = 0.53
@@ -89,6 +103,52 @@ def _feld_in_gitterform(dichte: np.ndarray, gitter: Gitter) -> np.ndarray:
             f"{(gitter.nelz, gitter.nely, gitter.nelx)}."
         )
     return werte
+
+
+def glaette_feld(
+    dichte: np.ndarray, gitter: Gitter, sigma_voxel: float = FELDGLAETTUNG_VOXEL
+) -> np.ndarray:
+    """Glättet das Dichtefeld mit einem Gauß-Filter, bevor die Isofläche entsteht.
+
+    Am Gitterrand wird der Randwert fortgesetzt (``mode="nearest"``): Eine Fläche des Bauteils
+    auf dem Rand des Entwurfsraums bleibt dort, statt nach innen zu wandern. `sigma_voxel` 0
+    gibt eine Kopie zurück.
+
+    **Die Auflage bleibt flach.** Geglättet wird erst ab der untersten Schicht mit Material
+    (Dichte ab `SCHWELLE`), und unter ihr rechnet der Filter, als ginge diese Schicht ins Bett
+    weiter. Rundum geglättet hob sich die Auflage vom Bett, und die ersten Schichten wurden
+    Überhang (gemessen 28.11.2026: Welle 0 auf 3, Wippe 1 auf 3 beanstandete Brücken, alle in
+    Schicht 1 bis 3; tiefster Punkt der Welle 0,3 mm über dem Bett). Schichten darunter bleiben,
+    wie sie sind.
+
+    Returns:
+        Das geglättete Feld, Form (nel,), Werte zwischen 0 und 1.
+
+    Raises:
+        ValueError: bei negativer oder nicht endlicher Breite, oder wenn das Feld nicht zum
+            Gitter passt.
+    """
+    if not math.isfinite(sigma_voxel) or sigma_voxel < 0.0:
+        raise ValueError(
+            "Die Glättung des Dichtefelds muss eine Breite von null oder mehr Voxelkanten "
+            f"haben, angegeben ist {sigma_voxel}."
+        )
+    feld = _feld_in_gitterform(dichte, gitter)
+    if sigma_voxel == 0.0:
+        return feld.ravel().copy()
+    from scipy import ndimage
+
+    hat_material = np.any(feld >= SCHWELLE, axis=(1, 2))
+    unten = int(np.argmax(hat_material)) if np.any(hat_material) else 0
+    glatt = feld.copy()
+    # `nearest` am unteren Rand des Ausschnitts setzt die Auflageschicht ins Bett fort.
+    glatt[unten:] = ndimage.gaussian_filter(feld[unten:], float(sigma_voxel), mode="nearest")
+    # Über dem Bett erst nach und nach einblenden: ungeglättet in der Auflage, voll geglättet ab
+    # `AUFLAGE_BAND` Filterbreiten darüber.
+    schicht = np.arange(feld.shape[0], dtype=np.float64) - unten
+    anteil = np.clip(schicht / (AUFLAGE_BAND * float(sigma_voxel)), 0.0, 1.0)[:, None, None]
+    glatt = anteil * glatt + (1.0 - anteil) * feld
+    return np.clip(glatt, 0.0, 1.0).ravel()
 
 
 def fuelle_geschlossene_hohlraeume(

@@ -42,12 +42,14 @@ import numpy as np
 from voxwerk.core import Aufgabe
 from voxwerk.postprocess.boolean import BooleanFehlt, ist_dicht_nach_stl, setze_cad_wieder_ein
 from voxwerk.postprocess.netz import (
+    FELDGLAETTUNG_VOXEL,
     GLAETTUNGSSCHRITTE,
     KRUEMEL_VOXEL,
     SCHWELLE,
     entferne_nahtreste,
     entferne_splitter,
     fuelle_geschlossene_hohlraeume,
+    glaette_feld,
     schwelle_fuer_volumen,
     zu_netz,
 )
@@ -218,6 +220,7 @@ def fertiges_netz(
     cad_netz=None,
     *,
     glaettungsschritte: int = GLAETTUNGSSCHRITTE,
+    feldglaettung_voxel: float = FELDGLAETTUNG_VOXEL,
     zonen_exakt=None,
     melde=None,
 ) -> Fertigstellung:
@@ -230,6 +233,8 @@ def fertiges_netz(
             entfällt der Boolean -- dann ist das Ergebnis das geglättete
             Netz, und eine Warnung sagt es.
         glaettungsschritte: Durchgereicht an `zu_netz`.
+        feldglaettung_voxel: Breite des Gauß-Filters auf dem Dichtefeld, bevor Schwelle,
+            Hohlraumfüllung und Netz daran entstehen (`netz.glaette_feld`).
         zonen_exakt: ``(geschuetzt, ausgespart)`` aus
             `cad_koerper.zonen_fuer_netz` -- die geschuetzten Bereiche als exakte
             Koerper aus dem STEP. Ohne Angabe werden die Voxelzonen eingesetzt.
@@ -242,6 +247,8 @@ def fertiges_netz(
     warnungen: list[str] = []
 
     ziel = zielvolumen_mm3(aufgabe)
+    # **Einmal vorn glätten**, damit Schwelle, Hohlraumfüllung und Netz dasselbe Feld sehen.
+    dichte = glaette_feld(dichte, aufgabe.gitter, feldglaettung_voxel)
     schwelle = SCHWELLE
     bisektion = False
     gefuellt_gesamt = 0

@@ -76,7 +76,7 @@ from voxwerk.postprocess.abdeckung import (
     warnungen_zur_abdeckung,
 )
 from voxwerk.postprocess.fertigstellen import fertiges_netz
-from voxwerk.postprocess.netz import KRUEMEL_VOXEL
+from voxwerk.postprocess.netz import AUFLAGE_BAND, FELDGLAETTUNG_VOXEL, KRUEMEL_VOXEL
 from voxwerk.report import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
@@ -1454,6 +1454,20 @@ def rechne_projekt(
             **({} if aufgabe.drucker.isotrop else {"Filterradius R_xy": f"{lauf.r_xy_mm:.3g} mm"}),
             "Glättungsschritte (Taubin)": f"{glaettung} "
             f"({'Voreinstellung' if glaettung_voreinstellung else 'aus der Konfiguration'})",
+            "Glättung des Dichtefelds": (
+                f"Gauß, sigma {FELDGLAETTUNG_VOXEL:g} Voxelkanten "
+                f"({FELDGLAETTUNG_VOXEL * aufgabe.gitter.h_mm:.3g} mm)",
+                "FELDGLAETTUNG_VOXEL: Vor der Isofläche wird das Dichtefeld geglättet; das rundet "
+                "Stufen und Übergänge. Die Schwelle trifft danach weiter das Zielvolumen; "
+                "Bohrungen und geschützte Zonen kommen exakt aus dem CAD. Der Wert ist nach "
+                "Bildern gewählt, nicht gemessen [A]",
+            ),
+            "Auflageband der Feldglättung": (
+                f"{AUFLAGE_BAND:g} Filterbreiten",
+                "AUFLAGE_BAND: Die unterste Materialschicht bleibt ungeglättet, darüber wird die "
+                "Glättung über so viele Filterbreiten eingeblendet; sonst hebt sich die Auflage "
+                "vom Bett und die ersten Schichten werden Überhang [A]",
+            ),
             "Abbruchgrund": ergebnis.abbruchgrund,
             **(
                 {"Gewicht des Stützbedarfs": f"{ergebnis.stuetzgewicht:g}"}

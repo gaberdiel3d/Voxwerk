@@ -3449,6 +3449,30 @@ KATALOG: dict[str, str] = {
     # Nachtrag aus dem Protokoll (27.11.2026)
     "iterativ": "iterative",
     "direkt": "direct",
+    # Feldglättung (28.11.2026)
+    "Glättung des Dichtefelds": "Smoothing of the density field",
+    (
+        "FELDGLAETTUNG_VOXEL: Vor der Isofläche wird das Dichtefeld geglättet; "
+        "das rundet Stufen und Übergänge. Die Schwelle trifft danach weiter das "
+        "Zielvolumen; Bohrungen und geschützte Zonen kommen exakt aus dem CAD. "
+        "Der Wert ist nach Bildern gewählt, nicht gemessen [A]"
+    ): (
+        "FELDGLAETTUNG_VOXEL: Before the isosurface the density field is "
+        "smoothed; this rounds steps and transitions. The threshold still meets "
+        "the target volume afterwards; bores and protected zones come exactly "
+        "from the CAD. The value is chosen from pictures, not measured [A]"
+    ),
+    # Feldglättung, Auflage (28.11.2026)
+    "Auflageband der Feldglättung": "Bed band of the field smoothing",
+    (
+        "AUFLAGE_BAND: Die unterste Materialschicht bleibt ungeglättet, darüber "
+        "wird die Glättung über so viele Filterbreiten eingeblendet; sonst hebt "
+        "sich die Auflage vom Bett und die ersten Schichten werden Überhang [A]"
+    ): (
+        "AUFLAGE_BAND: The lowest material layer stays unsmoothed; above it the "
+        "smoothing is blended in over this many filter widths; otherwise the "
+        "contact face lifts off the bed and the first layers become overhang [A]"
+    ),
 }
 
 

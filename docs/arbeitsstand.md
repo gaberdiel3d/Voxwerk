@@ -11473,3 +11473,31 @@ Projektlauf wie im Fenster (Lage richtung8, Zonenstütze), lauf_001 in `examples
 **2. Aufräumen.** Ungenutzter Import (`glaette_im_radius`, `tetvolumen`) in `am_netz.py` entfernt; `glaette_im_radius` bleibt in `festigkeit_netz.py`, dort genutzt und getestet.
 **3. Optimierung.** Keine; die Glättung fällt weg, gemessen nicht nötig.
 **4. Richtigkeit.** Neue Tests vorher rot: `test_die_auslastung_wird_nicht_geglaettet` (Glättung verboten per monkeypatch, Nachweis am Balken läuft), `test_er_nennt_die_unterschaetzung_an_kerben`, FEHLT_NOCH nennt Bohrung und 10 %. Betroffene Tests (Nachweis, Netzspannung, Festigkeit am Netz, Sprache, Übersetzung, Dokumente, Originalspannung) grün; ruff sauber.
+
+### Durchsicht nach „Glättung des Dichtefelds“ (28.11.2026)
+
+**Anlass:** Nutzer: Bauteile sehen nach der Optimierung eckig aus, sollen runder und organischer wirken. Entschieden nach Bildern (Fontblock, gleiches Volumen; Varianten 0 / 1 / 1,5 Voxel / 1 Voxel + 30 Taubin / doppelt fein): Gauß 1,5 Voxelkanten fest einbauen, dann messen.
+**1. Analyse.** *Gebaut:* `netz.glaette_feld` (Gauß, `FELDGLAETTUNG_VOXEL` = 1,5, Randwert fortgesetzt), in `fertiges_netz` einmal vorn (Schwelle, Hohlraumfüllung und Netz sehen dasselbe Feld); Parameter `feldglaettung_voxel`. **Auflage flach:** unterste Materialschicht ungeglättet, darüber über `AUFLAGE_BAND` = 2 Filterbreiten eingeblendet. Bericht nennt beide Konstanten, Konzept (Nachbearbeitung) ergänzt, englische Fassungen eingetragen.
+*Gemessen, gleicher Lauf neu fertiggestellt* (`spikes/feldglaettung_vergleich.py`, ohne / mit 1,5 Voxel **rundum**, also vor dem Auflageband):
+
+| Bauteil | Brücken | dünne Stellen | Auslastung am Netz | Nachgiebigkeit N·mm |
+|---|---|---|---|---|
+| Welle (0,7 mm) | 0 → 3 | 22 → 8 | 0,0532 → 0,0467 | 2,525 → 2,496 |
+| U-Halter (1,4 mm) | 0 → 1 (1.157 → 2.686 mm² ungestützt) | 14 → 2 | 0,3747 → 0,3626 | 721,51 → 721,34 |
+| Wippe (0,65 mm) | 1 → 3 | 278 → 186 | 0,0982 → 0,0932 | 2,697 → 2,685 |
+| Fontblock (0,65 mm) | 1 → 9 | 561 → 235 | 0,2448 → 0,2655 | 51,40 → 50,89 |
+
+Volumen in allen Fällen innerhalb 0,07 % des Ziels; Körperzahl unverändert (Fontblock-Rohnetz vor dem Entfernen der Krümel 14 → 1). Die zusätzlichen Brücken bei Welle und Wippe lagen in Schicht 1 bis 3: Die Auflage hob sich vom Bett (Welle tiefster Punkt 0,30 mm über dem Bett). Glättung nur in der Schichtebene oder schwächer in z half nicht (`spikes/feldglaettung_anisotrop.py`: Welle 4 / 4, Wippe 5 / 5 Brücken) -- Vermutung „Runden nach unten zeigender Kanten“ damit verworfen. *Mit Auflageband* (Brücken / dünne Stellen; nur gefertigt und geprüft, ohne Nachweis):
+
+| | ohne | 1,0 Voxel | 1,5 Voxel |
+|---|---|---|---|
+| Welle | 0 / 22 | 0 / 21 | 0 / 24 |
+| Wippe | 1 / 278 | 1 / 227 | 1 / 211 |
+| U-Halter | 0 / 14 | 0 / 4 | 0 / 1 |
+| Fontblock | 1 / 561 | 4 / 277 | 10 / 235 |
+
+Die restlichen Fontblock-Stellen (1 bis 12 mm², z 3 bis 22 mm) liegen nicht an geschützten Zonen (15 bis 31 mm entfernt, eine 1,6 mm), sondern meist an den Außenwänden (x ≈ ±23,7 mm), wo die schräge Schale auf die CAD-Hülle trifft. *Nebenbefund:* Fontblock-Auslastung am Netz 0,2448 ohne Spannungsglättung gegen 0,169 im Lauf vom Mittag mit Glättung (+45 %) -- die Spitze ist dort örtlicher als an der Lochplatte.
+*Angenommen und offen:* (a) 1,5 und das Band 2 sind gewählt, nicht gemessen optimal; am Fontblock steht ein Zielkonflikt (1,0: 4 Brücken, 1,5: 10), Entscheidung beim Nutzer. (b) Nachweis mit Auflageband nicht neu gerechnet (nur rundum gemessen, Auslastung dort −12 bis +8 %). (c) Ob die kleinen Überhangstellen gedruckt stören, ist nicht geprüft.
+**2. Aufräumen.** Zwei Spikes bleiben als Reproduktion (oben zitiert). Test `test_ein_voxel_neben_dem_koerper...` rechnet ohne Feldglättung (er prüft das Entfernen eines Krümels, den die Glättung schon vorher auflöst).
+**3. Optimierung.** Keine; Glättung kostet unter einer Sekunde je Feld, die Bisektion ist gleich teuer.
+**4. Richtigkeit.** `tests/test_feldglaettung.py` 16 (vorher rot: Konstante, Kugel wird runder, Auflage unverändert, Einblendung, Netz steht auf dem Bett, Aufruf in `fertiges_netz`); betroffene Tests (Fertigstellen, Netz, Splitter, Bericht, Projekt, Übersetzung, Dokumente) grün, zuletzt 361 und 165; ruff sauber.

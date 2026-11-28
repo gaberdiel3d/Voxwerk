@@ -4326,4 +4326,15 @@ VORLAGEN: dict[str, str] = {
         "together {2} mm^3 of {3} mm^3 ({4} %). They were not attached to the "
         "part anywhere and carried nothing; usually a very thin rib tore during smoothing."
     ),
+    # Feldglättung (28.11.2026)
+    (
+        "Die Glättung des Dichtefelds muss eine Breite von null oder mehr "
+        "Voxelkanten haben, angegeben ist {0}."
+    ): (
+        "The smoothing of the density field must have a width of zero or more "
+        "voxel edges, given is {0}."
+    ),
+    "Gauß, sigma {0} Voxelkanten ({1} mm)": "Gaussian, sigma {0} voxel edges ({1} mm)",
+    # Feldglättung, Auflage (28.11.2026)
+    "{0} Filterbreiten": "{0} filter widths",
 }

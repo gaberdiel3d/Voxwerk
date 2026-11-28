@@ -357,7 +357,8 @@ class TestLoseSplitter:
         m = g.elementmittelpunkte()
         dichte[(m[:, 0] < 8.0)] = 1.0  # ein Block
         dichte[np.argmin(np.linalg.norm(m - np.array([14.5, 3.5, 3.5]), axis=1))] = 1.0  # 1 Voxel
-        f = fertiges_netz(dichte, a, None)
+        # Ohne Feldglättung: Mit ihr verschwindet ein einzelnes Voxel schon vor der Isofläche.
+        f = fertiges_netz(dichte, a, None, feldglaettung_voxel=0.0)
         assert f.netz.body_count == 1
         assert [w for w in f.warnungen if "Splitter" in w]
 
