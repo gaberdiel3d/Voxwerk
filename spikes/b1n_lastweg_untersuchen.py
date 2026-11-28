@@ -73,7 +73,8 @@ def main() -> None:
         if lose.size:
             p = knoten[lose]
             text += f", bei x {p[:, 0].min():.1f}..{p[:, 0].max():.1f}"
-            text += f" y {p[:, 1].min():.1f}..{p[:, 1].max():.1f} z {p[:, 2].min():.1f}..{p[:, 2].max():.1f}"
+            text += f" y {p[:, 1].min():.1f}..{p[:, 1].max():.1f}"
+            text += f" z {p[:, 2].min():.1f}..{p[:, 2].max():.1f}"
         print(text, flush=True)
     # Gegenprobe "erst filtern, dann verdünnen": das gedruckte Teil (mittlerer Entwurf nach dem
     # Überhangfilter) noch einmal durch Dichtefilter und erodierende Projektion, ohne zweiten
@@ -96,7 +97,7 @@ def main() -> None:
     print(
         f"  Filter nimmt im erodierten Entwurf {int(weg.sum())} Elemente unter {s} "
         f"(von {int((ohne_f > s).sum())} über {s}); im mittleren "
-        f"{int(((dichten['mittel, ohne Filter'] > s) & (dichten['mittel, mit Filter'] <= s)).sum())}"
+        f"{int(((dichten['mittel, ohne Filter'] > s) & (dichten['mittel, mit Filter'] <= s)).sum())}"  # noqa: E501
     )
     np.savez(
         cp_datei.parent / "b1n_lastweg.npz",
