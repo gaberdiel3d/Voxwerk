@@ -3626,4 +3626,692 @@ VORLAGEN: dict[str, str] = {
     "Der Block des Zusammenbaus muss mindestens ein Element haben, angegeben sind {0}.": (
         "The assembly block must have at least one element, given are {0}."
     ),
+    # analyse, material, design, Kommandozeile und Einzeldateien (27.11.2026)
+    (
+        "  Auslastung des vollen Entwurfsraums: {0} (mit dem Sicherheitsfaktor "
+        "{1} des Werkstoffs), ohne ihn {2}"
+    ): (
+        "  Utilisation of the full design space: {0} (with the safety factor {1} "
+        "of the material), without it {2}"
+    ),
+    "Das Volumen des Bauteils muss positiv sein, angegeben ist {0}.": (
+        "The volume of the part must be positive, given is {0}."
+    ),
+    "Die Elementzahl muss mindestens 1 sein, angegeben ist {0}.": (
+        "The element count must be at least 1, given is {0}."
+    ),
+    "Der Sicherheitsfaktor muss mindestens 1 sein, angegeben ist {0}.": (
+        "The safety factor must be at least 1, given is {0}."
+    ),
+    "Eine Reduktion muss zwischen 0 und 100 Prozent liegen (ausschließlich), angegeben ist {0}.": (
+        "A reduction must lie between 0 and 100 percent (exclusive), given is {0}."
+    ),
+    (
+        "  ACHTUNG: Das Gitter des Nutzers ({0} mm) passt nicht in den freien "
+        "Speicher; die Auslastung des vollen Entwurfsraums gilt am groben Gitter "
+        "und unterschätzt Spannungsspitzen."
+    ): (
+        "  ATTENTION: the user's grid ({0} mm) does not fit into the free "
+        "memory; the utilisation of the full design space applies to the coarse "
+        "grid and underestimates stress peaks."
+    ),
+    (
+        "Keine Schätzung der Haltegrenze möglich. Bei {0} % Reduktion fehlt die "
+        "Lastanbindung im Voxelmodell. {1}"
+    ): (
+        "No estimate of the holding limit possible. At {0} % reduction the load "
+        "connection is missing in the voxel model. {1}"
+    ),
+    "  Reduktion {0} %: Der Entwurf zerfällt ({1})": (
+        "  Reduction {0} %: the design falls apart ({1})"
+    ),
+    "Das Ergebnis hat keine Linie je Sicherheitsfaktor; es gibt nichts zu zeichnen ({0})": (
+        "The result has no line per safety factor; there is nothing to draw ({0})"
+    ),
+    "Gestrichelt: höher als {0} % Reduktion wurde nicht untersucht.": (
+        "Dashed: reductions higher than {0} % were not examined."
+    ),
+    "Das Teil hält bis etwa {0} % Reduktion (Spanne {1} bis {2} %). ": (
+        "The part holds up to about {0} % reduction (range {1} to {2} %). "
+    ),
+    (
+        "Das Teil hält auch ohne Reduktion nicht: Die Auslastung des vollen "
+        "Entwurfsraums ({0}) liegt über der Grenze {1}."
+    ): (
+        "The part does not hold even without reduction: the utilisation of the "
+        "full design space ({0}) is above the limit {1}."
+    ),
+    (
+        "Schätzung: Das Teil hält bis etwa {0} % Gewichtsreduktion (Spanne {1} "
+        "bis {2} %). Grundlage sind Kurzläufe auf grobem Gitter ohne "
+        "Festigkeitsbedingung; die Festigkeitskennwerte sind angesetzt."
+    ): (
+        "Estimate: the part holds up to about {0} % weight reduction (range {1} "
+        "to {2} %). The basis is short runs on a coarse grid without strength "
+        "constraint; the strength values are assumed."
+    ),
+    "Dein Ziel von {0} % liegt darüber.": "Your target of {0} % lies above it.",
+    "Die Auslastung des vollen Entwurfsraums muss positiv und endlich sein, angegeben ist {0}.": (
+        "The utilisation of the full design space must be positive and finite, given is {0}."
+    ),
+    "Die Reduktion muss zwischen 0 und 100 Prozent liegen (ausschließlich), angegeben ist {0}.": (
+        "The reduction must lie between 0 and 100 percent (exclusive), given is {0}."
+    ),
+    "Für die Kurve werden mindestens zwei gültige Stützpunkte gebraucht; es gibt {0}.": (
+        "The curve needs at least two valid support points; there are {0}."
+    ),
+    (
+        "Für die Kurve werden mindestens zwei gültige Stützpunkte gebraucht; es "
+        "gibt {0} (zerfallene Entwürfe zählen nicht)."
+    ): (
+        "The curve needs at least two valid support points; there are {0} "
+        "(designs that fall apart do not count)."
+    ),
+    (
+        "Schätzung: Bis {0} % Reduktion (höchste untersuchte) hält das Teil "
+        "mindestens; darüber ist nichts untersucht."
+    ): (
+        "Estimate: up to {0} % reduction (the highest examined) the part holds "
+        "at least; nothing above that was examined."
+    ),
+    "Das Ziel muss zwischen 0 und 100 Prozent liegen (ausschließlich), angegeben ist {0}.": (
+        "The target must lie between 0 and 100 percent (exclusive), given is {0}."
+    ),
+    "Dein Ziel von {0} % liegt im oberen Teil der Spanne: Es kann halten, ist aber nicht sicher.": (
+        "Your target of {0} % lies in the upper part of the range: it may hold, "
+        "but it is not certain."
+    ),
+    (
+        "Die Reduktion eines Stützpunkts muss zwischen 0 und 100 Prozent liegen "
+        "(ausschließlich), angegeben ist {0}."
+    ): (
+        "The reduction of a support point must lie between 0 and 100 percent "
+        "(exclusive), given is {0}."
+    ),
+    "R muss positiv und endlich sein (Reduktion {0} Prozent), angegeben ist {1}.": (
+        "R must be positive and finite (reduction {0} percent), given is {1}."
+    ),
+    (
+        "Schätzung: Eine schlanke Stelle bestimmt die Festigkeit. Die Auslastung "
+        "des Ergebnisses ist schon bei {0} % Reduktion {1}-mal so hoch wie im "
+        "vollen Entwurfsraum und bleibt es bei allen untersuchten Reduktionen; "
+        "weniger Reduktion hilft nicht. Das Teil braucht an dieser Stelle mehr "
+        "Material oder eine andere Geometrie."
+    ): (
+        "Estimate: a slender spot determines the strength. Already at {0} % "
+        "reduction the utilisation of the result is {1} times as high as in the "
+        "full design space and stays so for all examined reductions; less "
+        "reduction does not help. The part needs more material or a different "
+        "geometry at this spot."
+    ),
+    (
+        "Schätzung: Bis etwa {0} % Reduktion hält das Teil mindestens; darüber "
+        "zerfällt der Entwurf in lose Teile. Dort endet die Machbarkeit."
+    ): (
+        "Estimate: up to about {0} % reduction the part holds at least; above "
+        "that the design falls apart into loose parts. That is where feasibility ends."
+    ),
+    (
+        "Bis etwa {0} % Reduktion hält das Teil mindestens; darüber zerfällt der "
+        "Entwurf in lose Teile. Dein Ziel von {1} % liegt darüber."
+    ): (
+        "Up to about {0} % reduction the part holds at least; above that the "
+        "design falls apart into loose parts. Your target of {1} % lies above that."
+    ),
+    "Die Schnellanalyse '{0}' gibt es nicht.": "The quick analysis '{0}' does not exist.",
+    (
+        "Die Schnellanalyse '{0}' stammt aus Version 1 ohne Prüfung der "
+        "Lastanbindung im binarisierten Modell. Bitte die Schnellanalyse erneut rechnen."
+    ): (
+        "The quick analysis '{0}' comes from version 1 without checking the load "
+        "connection in the binarised model. Please calculate the quick analysis again."
+    ),
+    "Die Schnellanalyse '{0}' hat die Version {1}, erwartet wird {2}.": (
+        "The quick analysis '{0}' has the version {1}, {2} is expected."
+    ),
+    "Die Schnellanalyse '{0}' ist kein gültiges JSON: {1}": (
+        "The quick analysis '{0}' is not valid JSON: {1}"
+    ),
+    "In der Schnellanalyse '{0}' fehlt das Feld {1}.": (
+        "The field {1} is missing in the quick analysis '{0}'."
+    ),
+    (
+        "Generisches Profil {0}: Dichte, E1 und Xt sind der Median der "
+        "{1}-Einträge aus filamentdb.app (Herstellerdatenblätter; n = {2} / {3} "
+        "/ {4}), ebenso die weiteren Datenblattwerte (nur Werte mit mindestens "
+        "drei Einträgen). E3 und Zt folgen aus den Z/XY-Verhältnissen der Klasse. "
+    ): (
+        "Generic profile {0}: density, E1 and Xt are the median of the {1} "
+        "entries from filamentdb.app (manufacturer data sheets; n = {2} / {3} / "
+        "{4}), as are the other data sheet values (only values with at least "
+        "three entries). E3 and Zt follow from the Z/XY ratios of the class. "
+    ),
+    (
+        "Nicht gemessen und nach Klasse {0} angesetzt: nu12 = {1}, nu13 = {2}, "
+        "G13 = E3 / (2 (1 + nu13)) (isotrope Schätzung), Xc = {3} * Xt, Zc = {4} "
+        "* Zt, S = {5} * Zt. {6}."
+    ): (
+        "Not measured and set according to class {0}: nu12 = {1}, nu13 = {2}, "
+        "G13 = E3 / (2 (1 + nu13)) (isotropic estimate), Xc = {3} * Xt, Zc = {4} "
+        "* Zt, S = {5} * Zt. {6}."
+    ),
+    "Dichte, E1, E3, Xt und Zt aus {0}. {1}": "Density, E1, E3, Xt and Zt from {0}. {1}",
+    "Die Materialklasse '{0}' ist nicht bekannt. Bekannt sind: {1}.": (
+        "The material class '{0}' is not known. Known are: {1}."
+    ),
+    "Für '{0}' gibt es keine generischen Werte. Es gibt sie für: {1}.": (
+        "There are no generic values for '{0}'. They exist for: {1}."
+    ),
+    (
+        "Für die Ableitung fehlt ein brauchbarer Wert für {0} (angegeben: {1}). "
+        "Die abgeleiteten Größen hängen an den gemessenen."
+    ): (
+        "A usable value for {0} is missing for the derivation (given: {1}). The "
+        "derived quantities depend on the measured ones."
+    ),
+    (
+        "Die Nachgiebigkeitsmatrix ist nicht positiv definit (kleinster "
+        "Eigenwert {0}). Beteiligte Kennwerte: E1 = {1} MPa, E3 = {2} MPa, nu12 "
+        "= {3}, nu13 = {4}, G13 = {5} MPa. Die Querkontraktionszahlen sind zu "
+        "groß für das Verhältnis der Moduln."
+    ): (
+        "The compliance matrix is not positive definite (smallest eigenvalue "
+        "{0}). Values involved: E1 = {1} MPa, E3 = {2} MPa, nu12 = {3}, nu13 = "
+        "{4}, G13 = {5} MPa. The Poisson's ratios are too large for the ratio of "
+        "the moduli."
+    ),
+    "E(alpha) ist bei alpha = {0} Grad nicht positiv. Die Kennwerte sind nicht widerspruchsfrei.": (
+        "E(alpha) is not positive at alpha = {0} degrees. The values are not consistent."
+    ),
+    (
+        "Materialkennwert nu12 muss zwischen -1 und 0,5 liegen (Isotropie in der "
+        "Schichtebene), angegeben ist {0}."
+    ): (
+        "Material value nu12 must lie between -1 and 0.5 (isotropy in the layer "
+        "plane), given is {0}."
+    ),
+    "Materialkennwert {0} muss eine positive Zahl sein, angegeben ist {1}.": (
+        "Material value {0} must be a positive number, given is {1}."
+    ),
+    "Materialkennwert {0} ist keine Zahl, angegeben ist {1}.": (
+        "Material value {0} is not a number, given is {1}."
+    ),
+    "Die Streckgrenze muss eine positive Zahl in MPa sein, angegeben ist {0}.": (
+        "The yield strength must be a positive number in MPa, given is {0}."
+    ),
+    (
+        "Die Dichte muss eine positive Zahl in t/mm^3 sein, angegeben ist {0}. "
+        "Zum Vergleich: PLA liegt bei etwa 1,24e-9 t/mm^3."
+    ): (
+        "The density must be a positive number in t/mm^3, given is {0}. For "
+        "comparison: PLA is about 1.24e-9 t/mm^3."
+    ),
+    (
+        "Die Datenqualität muss 1 (Datenblatt oder Beispiel), 2 (teilweise "
+        "gemessen) oder 3 (gemessen) sein, angegeben ist {0}."
+    ): (
+        "The data quality must be 1 (data sheet or example), 2 (partly measured) "
+        "or 3 (measured), given is {0}."
+    ),
+    "Das Volumen darf nicht negativ sein, angegeben ist {0}.": (
+        "The volume must not be negative, given is {0}."
+    ),
+    "Die Stufe muss 'niedrig', 'mittel' oder 'hoch' sein, angegeben ist '{0}'.": (
+        "The level must be 'niedrig', 'mittel' or 'hoch', given is '{0}'."
+    ),
+    "Die Festigkeit {0} muss eine positive Zahl sein, angegeben ist {1}.": (
+        "The strength {0} must be a positive number, given is {1}."
+    ),
+    "Die Streuung {0} muss zwischen 0 und 1 liegen (als Anteil), angegeben ist {1}.": (
+        "The scatter {0} must lie between 0 and 1 (as a fraction), given is {1}."
+    ),
+    "Der Datenblattwert {0} muss eine positive Zahl sein, angegeben ist {1}.": (
+        "The data sheet value {0} must be a positive number, given is {1}."
+    ),
+    (
+        "Für die Schätzung fehlt ein brauchbarer Wert für {0} (angegeben: {1}). "
+        "Der Wert muss positiv sein; die Schätzung hängt an den Datenblattwerten."
+    ): (
+        "A usable value for {0} is missing for the estimate (given: {1}). The "
+        "value must be positive; the estimate depends on the data sheet values."
+    ),
+    (
+        "Für E = {0} MPa gibt die Quelle (DuPont, Zytel/Minlon Design "
+        "Information) keine Querkontraktion an; sie gilt bis {1} MPa. Bitte nu12 "
+        "und nu13 selbst eintragen."
+    ): (
+        "For E = {0} MPa the source (DuPont, Zytel/Minlon Design Information) "
+        "gives no Poisson's ratio; it applies up to {1} MPa. Please enter nu12 "
+        "and nu13 yourself."
+    ),
+    "R_xy muss positiv sein, angegeben ist {0}.": "R_xy must be positive, given is {0}.",
+    "R_z muss positiv sein, angegeben ist {0}.": "R_z must be positive, given is {0}.",
+    "eta muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
+        "eta must lie between 0 and 1, given is {0}."
+    ),
+    "beta darf nicht negativ sein, angegeben ist {0}.": "beta must not be negative, given is {0}.",
+    "Die Kette hat {0} Stufen, angegeben ist Stufe {1}.": (
+        "The chain has {0} stages, stage {1} is given."
+    ),
+    "Die Achse der Symmetrieebene muss 0, 1 oder 2 sein, angegeben ist {0}.": (
+        "The axis of the symmetry plane must be 0, 1 or 2, given is {0}."
+    ),
+    (
+        "Die Symmetrieebene bei {0} mm ({1}-Achse) schneidet das Gitter nicht: "
+        "Es reicht dort von {2} bis {3} mm, und kein Element hätte ein Spiegelbild darin."
+    ): (
+        "The symmetry plane at {0} mm ({1} axis) does not cut the grid: it "
+        "extends there from {2} to {3} mm, and no element would have a mirror image in it."
+    ),
+    "{0} muss die Form ({1},) haben (eine je Entwurfsvariable), angegeben ist {2}.": (
+        "{0} must have the shape ({1},) (one per design variable), given is {2}."
+    ),
+    (
+        "{0} ist eingetragen (nur dieses Benutzerkonto). Doppelklick öffnet das "
+        "Projekt mit {1}, ohne Konsolenfenster. Wieder wegnehmen: voxwerk "
+        "dateizuordnung --entfernen"
+    ): (
+        "{0} is registered (only this user account). Double-clicking opens the "
+        "project with {1}, without a console window. Remove it again: voxwerk "
+        "dateizuordnung --entfernen"
+    ),
+    "  Voxelkante:    {0} mm, für die Kurzrechnung {1} mm": (
+        "  Voxel size:    {0} mm, for the short calculation {1} mm"
+    ),
+    (
+        "\nUm damit zu rechnen: 'richtung_wahl: {0}' in '{1}' eintragen, oder 'rech"
+        "ne ... --lage {2}'. Geändert wurde nichts -- die Wahl bleibt bei dir."
+    ): (
+        "\nTo calculate with it: enter 'richtung_wahl: {0}' in '{1}', or 'rechne .."
+        ". --lage {2}'. Nothing was changed -- the choice stays with you."
+    ),
+    (
+        "  Sicherheitsfaktor des Werkstoffs: {0} (gilt im Lauf; hier ersetzt ihn "
+        "der Faktor oben, er kommt nicht dazu)"
+    ): (
+        "  Safety factor of the material: {0} (applies in the run; here the "
+        "factor above replaces it, it is not added)"
+    ),
+    "  Auslastung des vollen Entwurfsraums (ohne den Werkstofffaktor): {0} (am Gitter {1} mm)": (
+        "  Utilisation of the full design space (without the material factor): "
+        "{0} (on the grid {1} mm)"
+    ),
+    "  Läufe: {0} in der Projektdatei": "  Runs: {0} in the project file",
+    "  Arbeitsordner der Läufe: {0}": "  Working folder of the runs: {0}",
+    "Läufe in '{0}' (Arbeitsordner: {1}):": "Runs in '{0}' (working folder: {1}):",
+    "Projekt '{0}' geöffnet.": "Project '{0}' opened.",
+    (
+        "Im Ordner '{0}' liegt kein '{1}'. Entweder ist dort kein Lauf gerechnet "
+        "worden, oder der Ordner stimmt nicht -- er lässt sich mit --ausgabe angeben."
+    ): (
+        "There is no '{1}' in the folder '{0}'. Either no run was calculated "
+        "there, or the folder is wrong -- it can be given with --ausgabe."
+    ),
+    "größte Abweichung der Netzvereinfachung in mm (0 = volle Auflösung, Voreinstellung {0} mm)": (
+        "largest deviation of the mesh simplification in mm (0 = full resolution, default {0} mm)"
+    ),
+    "Sicherheitsfaktor auf die Last (mindestens 1; Standard {0})": (
+        "safety factor on the load (at least 1; default {0})"
+    ),
+    "{0} gehört zu diesem Programm; Öffnen-Befehl:\n  {1}": (
+        "{0} belongs to this program; open command:\n  {1}"
+    ),
+    "Die Zuordnung für {0} wurde entfernt.": "The association for {0} was removed.",
+    "Für {0} war keine Zuordnung dieses Programms eingetragen.": (
+        "No association of this program was registered for {0}."
+    ),
+    "{0} gehört zu '{1}', nicht zu diesem Programm.": "{0} belongs to '{1}', not to this program.",
+    "{0} ist nicht eingetragen (Doppelklick öffnet nichts).": (
+        "{0} is not registered (double-clicking opens nothing)."
+    ),
+    "Im Projekt '{0}' gibt es noch keinen Lauf zum Fortsetzen.": (
+        "There is no run to continue in the project '{0}' yet."
+    ),
+    (
+        "Alle {0} verlangten Prüfungen bestanden. Das heißt: Keine der "
+        "Prüfungen, die dieses Programm kennt, hat etwas gefunden -- nicht, dass "
+        "das Bauteil hält."
+    ): (
+        "All {0} required checks passed. That means: none of the checks this "
+        "program knows found anything -- not that the part holds."
+    ),
+    "Unbekannter Zustand '{0}' für den Schritt '{1}'. Möglich sind: {2}.": (
+        "Unknown state '{0}' for the step '{1}'. Possible are: {2}."
+    ),
+    (
+        "Der Schritt '{0}' steht auf '{1}' und nennt keinen Grund. Ohne Grund "
+        "ist das keine Auskunft -- wer es liest, weiß nicht, was zu tun ist."
+    ): (
+        "The step '{0}' is at '{1}' and gives no reason. Without a reason this "
+        "is no information -- whoever reads it does not know what to do."
+    ),
+    (
+        "\n\nNicht angefordert und damit ungeprüft: {0}. Dazu sagt dieser Lauf nicht"
+        "s -- weder gut noch schlecht."
+    ): (
+        "\n\nNot requested and therefore unchecked: {0}. This run says nothing about"
+        " it -- neither good nor bad."
+    ),
+    (
+        "Diese Schritte stehen zweimal im Urteil: {0}. In der Datei überschriebe "
+        "der zweite den ersten."
+    ): (
+        "These steps appear twice in the verdict: {0}. In the file the second "
+        "would overwrite the first."
+    ),
+    "  fertig in {0} s: {1} Flächen, {2} MB, Volumen {3} mm^3": (
+        "  done in {0} s: {1} faces, {2} MB, volume {3} mm^3"
+    ),
+    "Die Bauteildatei '{0}' gibt es nicht mehr.": "The part file '{0}' no longer exists.",
+    (
+        "Das Bauteil '{0}' ist kein STEP. Der STEP-Export braucht den exakten "
+        "Körper aus einer STEP-Datei."
+    ): ("The part '{0}' is not a STEP. The STEP export needs the exact body from a STEP file."),
+    (
+        "Im Ordner '{0}' fehlt {1} ('{2}'). Der STEP-Export braucht ein Ergebnis "
+        "eines Laufs mit CAD-Einsetzen (STEP-Bauteil); ältere Ergebnisse haben "
+        "die Datei nicht und lassen sich nur neu rechnen."
+    ): (
+        "{1} ('{2}') is missing in the folder '{0}'. The STEP export needs a "
+        "result of a run with CAD insertion (STEP part); older results do not "
+        "have the file and can only be recalculated."
+    ),
+    (
+        "Neben '{0}' gibt es kein pythonw.exe. Ohne es öffnete jeder Doppelklick "
+        "ein Konsolenfenster; die Zuordnung wird deshalb nicht eingetragen."
+    ): (
+        "There is no pythonw.exe next to '{0}'. Without it every double click "
+        "would open a console window; the association is therefore not registered."
+    ),
+    "Mit {0} öffnen": "Open with {0}",
+    (
+        "Die Endung {0} gehört schon zu '{1}'. Es wurde nichts geändert; wer sie "
+        "wirklich übernehmen will, entfernt die andere Zuordnung zuerst."
+    ): (
+        "The extension {0} already belongs to '{1}'. Nothing was changed; "
+        "whoever really wants to take it over removes the other association first."
+    ),
+    "Übernommen aus {0}\n": "Taken over from {0}\n",
+    (
+        "Der alte Datenordner '{0}' konnte nicht nach '{1}' kopiert werden: {2}. "
+        "Kopiere ihn von Hand oder lege '{3}' neu an."
+    ): (
+        "The old data folder '{0}' could not be copied to '{1}': {2}. Copy it by "
+        "hand or create '{3}' anew."
+    ),
+    (
+        "Die Bilddatei '{0}' fehlt im Programm ({1}). Sie entsteht mit `python "
+        "scripts/logo_erzeugen.py` aus dem Ordner `logo`."
+    ): (
+        "The image file '{0}' is missing in the program ({1}). It is created "
+        "with `python scripts/logo_erzeugen.py` from the folder `logo`."
+    ),
+    # Kurze Sätze und Zeilen mit Wert (breitere Suche, 27.11.2026)
+    "Schnellanalyse: Voxelkante {0} mm, {1} Elemente (grobes Gitter).": (
+        "Quick analysis: voxel size {0} mm, {1} elements (coarse grid)."
+    ),
+    "  Reduktion {0} %: Auslastung {1}, R = {2}": "  Reduction {0} %: utilisation {1}, R = {2}",
+    "  Auslastung des vollen Entwurfsraums am Gitter des Nutzers ({0} mm).": (
+        "  Utilisation of the full design space on the user's grid ({0} mm)."
+    ),
+    "Faktor {0}: {1} %": "Factor {0}: {1} %",
+    "Die Schnellanalyse (Sicherheitsfaktor {0}) sagt: ": (
+        "The quick analysis (safety factor {0}) says: "
+    ),
+    "Das Raster braucht mindestens zwei Punkte, angegeben sind {0}.": (
+        "The grid needs at least two points, given are {0}."
+    ),
+    "Die Reduktion {0} Prozent kommt doppelt vor.": "The reduction {0} percent occurs twice.",
+    "  Kandidaten:    {0}": "  Candidates:    {0}",
+    "\nACHTUNG: {0}": "\nATTENTION: {0}",
+    "Checkpoint aus Iteration {0} gelesen.": "Checkpoint from iteration {0} read.",
+    "\nSchnellanalyse nach {0} s (Sicherheitsfaktor {1}, Voxelkante {2} mm, {3} Elemente):": (
+        "\nQuick analysis after {0} s (safety factor {1}, voxel size {2} mm, {3} elements):"
+    ),
+    "Projekt geschrieben: {0} ({1} MB)": "Project written: {0} ({1} MB)",
+    "Projekt '{0}' ({1})": "Project '{0}' ({1})",
+    "  Format {0}, angelegt {1}, Programmversion {2}": (
+        "  Format {0}, created {1}, program version {2}"
+    ),
+    "Archiv geschrieben: {0} ({1} MB)": "Archive written: {0} ({1} MB)",
+    "  Reduktion {0} %: {1}": "  Reduction {0} %: {1}",
+    "Elementzahl des groben Gitters (Voreinstellung {0})": (
+        "Element count of the coarse grid (default {0})"
+    ),
+    "Iterationen je Kurzlauf (Voreinstellung {0})": "Iterations per short run (default {0})",
+    "    Faktor {0}: {1}{2}": "    Factor {0}: {1}{2}",
+    "  Diagramm: {0}": "  Chart: {0}",
+    "Fehler: {0}": "Error: {0}",
+    "Vorhanden sind: {0}.": "Available are: {0}.",
+    "Das Feld '{0}' fehlt in {1}.": "The field '{0}' is missing in {1}.",
+    "{0}, Abschnitt 'schwerkraft'": "{0}, section 'schwerkraft'",
+    "{0}, Abschnitt 'fliehkraft'": "{0}, section 'fliehkraft'",
+    "{0}, Auswahl '{1}'": "{0}, selection '{1}'",
+    "{0}, Abschnitt 'druck'": "{0}, section 'druck'",
+    "{0}, Druckrichtung {1}": "{0}, print direction {1}",
+    "{0}, Abschnitt 'ziel'": "{0}, section 'ziel'",
+    "{0}, Feder {1}": "{0}, spring {1}",
+    "{0}, Symmetrie {1}": "{0}, symmetry {1}",
+    "{0}, Lager {1}": "{0}, support {1}",
+    "{0}, Kraft {1}": "{0}, force {1}",
+    "{0}, Abschnitt 'bauraum'": "{0}, section 'bauraum'",
+    "{0}, Auswahl 'ebene'": "{0}, selection 'ebene'",
+    "Probe ({0})": "Specimen ({0})",
+    "Eine Richtung steht in {0} ('{1}') doppelt: {2}.": (
+        "A direction appears twice in {0} ('{1}'): {2}."
+    ),
+    "Das Feld 'version' fehlt in {0}.": "The field 'version' is missing in {0}.",
+    "Unbekannte Version {0} in {1}. Bekannt sind: {2}.": (
+        "Unknown version {0} in {1}. Known are: {2}."
+    ),
+    "Das Feld 'wandzahl' in {0}: {1}": "The field 'wandzahl' in {0}: {1}",
+    "{0} '{1}', Auswahl {2}": "{0} '{1}', selection {2}",
+    "{0} (Begrenzung)": "{0} (boundary)",
+    "{0}, Abschnitt 'steifigkeit'": "{0}, section 'steifigkeit'",
+    "{0}, Abschnitt 'festigkeit'": "{0}, section 'festigkeit'",
+    "{0}, Abschnitt 'streuung'": "{0}, section 'streuung'",
+    "{0}, Abschnitt 'datenblatt'": "{0}, section 'datenblatt'",
+    "Das Feld '{0}' fehlt in {1} (typ: isotrop).": (
+        "The field '{0}' is missing in {1} (typ: isotrop)."
+    ),
+    "In {0} (typ: isotrop): {1}": "In {0} (typ: isotrop): {1}",
+    "In '{0}' fehlt '{1}'.": "'{1}' is missing in '{0}'.",
+    "{0} {1} gegen {2}": "{0} {1} against {2}",
+    "Unbekannte Felder in {0}: {1}. Erlaubt sind: {2}.": (
+        "Unknown fields in {0}: {1}. Allowed are: {2}."
+    ),
+    "Der Abschnitt '{0}' fehlt in {1}.": "The section '{0}' is missing in {1}.",
+    "Die Liste '{0}' fehlt in {1}.": "The list '{0}' is missing in {1}.",
+    "Das Feld 'name' fehlt in {0}. Namen stehen in Fehlermeldungen.": (
+        "The field 'name' is missing in {0}. Names appear in error messages."
+    ),
+    "Die Kraft braucht drei Werte, angegeben sind {0}.": (
+        "The force needs three values, given are {0}."
+    ),
+    "Das Moment braucht drei Werte, angegeben sind {0}.": (
+        "The moment needs three values, given are {0}."
+    ),
+    "Es gibt {0} Kraftvektoren, aber {1} Startwerte.": (
+        "There are {0} force vectors, but {1} starting values."
+    ),
+    "{0} (Auswahl {1})": "{0} (selection {1})",
+    "Symmetrieebene '{0}': {1}": "Symmetry plane '{0}': {1}",
+    "Kraft '{0}': {1}": "Force '{0}': {1}",
+    "Die {0} braucht drei Werte, angegeben sind {1}.": "The {0} needs three values, given are {1}.",
+    "Der Punkt {0} braucht drei Werte, angegeben sind {1}.": (
+        "The point {0} needs three values, given are {1}."
+    ),
+    "Eine Richtung braucht drei Werte, angegeben sind {0}.": (
+        "A direction needs three values, given are {0}."
+    ),
+    "Druckausrichtung -- Vorschlag: '{0}', Abstand zur zweiten Wahl {1}": (
+        "Print orientation -- suggestion: '{0}', distance to the second choice {1}"
+    ),
+    "nu13 muss mindestens 0 sein (angegeben: {0}).": "nu13 must be at least 0 (given: {0}).",
+    "  Freiheitsgrade:    {0} (frei: {1})": "  Degrees of freedom: {0} (free: {1})",
+    "  Zeit je Iteration: {0} s": "  Time per iteration: {0} s",
+    "  Zeit gesamt:       {0} bei {1} Iterationen": "  Total time:         {0} for {1} iterations",
+    "  Messbereich:       {0} bis {1} Elemente, Streckung {2}x": (
+        "  Measuring range:    {0} to {1} elements, stretch {2}x"
+    ),
+    "  Exponent:          {0}": "  Exponent:          {0}",
+    "  Warnung: {0}": "  Warning: {0}",
+    "alle {0} Iterationen": "every {0} iterations",
+    "Es gibt {0} Festigkeitswerte, aber {1} Ableitungen.": (
+        "There are {0} strength values, but {1} derivatives."
+    ),
+    "Das Konvergenzfenster braucht mindestens zwei Iterationen, angegeben sind {0}.": (
+        "The convergence window needs at least two iterations, given are {0}."
+    ),
+    "Festigkeitsbedingung {0} (Grenze {1})": "Strength constraint {0} (limit {1})",
+    "frei {0} GB": "free {0} GB",
+    "Das Dichtefeld braucht {0} Elemente, angegeben sind {1}.": (
+        "The density field needs {0} elements, given are {1}."
+    ),
+    "  Zonen vorbereitet ({0} s)": "  Zones prepared ({0} s)",
+    "  CAD-Geometrie eingesetzt, Netzvolumen {0} mm^3": (
+        "  CAD geometry inserted, mesh volume {0} mm^3"
+    ),
+    "  ACHTUNG: {0}": "  ATTENTION: {0}",
+    "  CAD-Boolean gescheitert: {0}": "  CAD boolean failed: {0}",
+    "Profil '{0}' (Quelle unbekannt)": "Profile '{0}' (source unknown)",
+    "  Gitter:        {0} x {1} x {2} = {3} Elemente, Voxelkante {4} mm": (
+        "  Grid:          {0} x {1} x {2} = {3} elements, voxel size {4} mm"
+    ),
+    "  Zielmasse:     {0} g": "  Target mass:   {0} g",
+    "  {0} nach {1} Iterationen, {2} min{3}": "  {0} after {1} iterations, {2} min{3}",
+    "  Netz: {0} mm^3 gegen {1} mm^3 Ziel, Masse {2} g": (
+        "  Mesh: {0} mm^3 against {1} mm^3 target, mass {2} g"
+    ),
+    "\nGeschrieben nach '{0}':": "\nWritten to '{0}':",
+    "\nUrteil: {0}\n{1}": "\nVerdict: {0}\n{1}",
+    "  Bauteillage:   {0}": "  Orientation:   {0}",
+    "  Mindestdicke:  {0}": "  Min. thickness: {0}",
+    "  Warnung:       {0}": "  Warning:       {0}",
+    "  Markerdateien: Einheit {0} ({1})": "  Marker files: unit {0} ({1})",
+    "Die Spannung am Original am Netz scheiterte: {0}": (
+        "The stress on the original on the mesh failed: {0}"
+    ),
+    "  GESCHEITERT: {0}": "  FAILED: {0}",
+    "  Durchlauf {0}: {1} % Reduktion, Auslastung {2} -- {3}": (
+        "  Pass {0}: {1} % reduction, utilisation {2} -- {3}"
+    ),
+    "{0} ({1} aktiv)": "{0} ({1} active)",
+    "{0} beanstandete Stelle(n)": "{0} spot(s) with findings",
+    "{0} Tetraeder": "{0} tetrahedra",
+    "Voxelkante {0}, {1} Elemente": "voxel size {0}, {1} elements",
+    "{0} Rechenzeit, erstellt {1}": "{0} computing time, created {1}",
+    "Iteration {0}": "Iteration {0}",
+    "{0} Iterationen": "{0} iterations",
+    "  Schicht {0}": "  Layer {0}",
+    "{0}, Spanne {1}": "{0}, span {1}",
+    "{0} bei ({1}, {2}) mm, z = {3} mm": "{0} at ({1}, {2}) mm, z = {3} mm",
+    "{0} weitere": "{0} more",
+    "Bereich {0} (niedriger Materialwert) bis {1} (hoher); Sicherheitsfaktor eingerechnet": (
+        "range {0} (low material value) to {1} (high); safety factor included"
+    ),
+    "Lastfall {0}, Element {1}": "load case {0}, element {1}",
+    "bei ({0}, {1}, {2}) mm": "at ({0}, {1}, {2}) mm",
+    "{0} % Reduktion": "{0} % reduction",
+    "Auslastung {0} -- {1}": "utilisation {0} -- {1}",
+    "{0} -> {1} ({2}-fach)": "{0} -> {1} ({2} times)",
+    "Vorhergesagt bei {0}": "predicted at {0}",
+    "{0} Merkmale": "{0} features",
+    "Durchlauf {0}": "Pass {0}",
+    "STEP-Export nach '{0}' ...": "STEP export to '{0}' ...",
+    "Die Ausnahmemaske braucht einen Wert je Element ({0}), angegeben sind {1}.": (
+        "The exclusion mask needs one value per element ({0}), given are {1}."
+    ),
+    "Die Spannungen brauchen einen Wert je Element ({0}), angegeben sind {1}.": (
+        "The stresses need one value per element ({0}), given are {1}."
+    ),
+    "Es braucht einen Wert je Tetraeder ({0}), angegeben sind {1}.": (
+        "One value per tetrahedron ({0}) is needed, given are {1}."
+    ),
+    "Die Dichte braucht einen Wert je Element ({0}), angegeben sind {1}.": (
+        "The density needs one value per element ({0}), given are {1}."
+    ),
+    "Das Verschiebungsfeld braucht {0} Freiheitsgrade, angegeben sind {1}.": (
+        "The displacement field needs {0} degrees of freedom, given are {1}."
+    ),
+    "Die Skalierung braucht einen Wert je Element ({0}), angegeben sind {1}.": (
+        "The scaling needs one value per element ({0}), given are {1}."
+    ),
+    "Die Maske braucht {0} Elemente, angegeben sind {1}.": (
+        "The mask needs {0} elements, given are {1}."
+    ),
+    "Der Kraftvektor braucht {0} Freiheitsgrade, angegeben sind {1}.": (
+        "The force vector needs {0} degrees of freedom, given are {1}."
+    ),
+    "Die {0} muss positiv sein, angegeben sind {1} g.": (
+        "The {0} must be positive, given are {1} g."
+    ),
+    "Die Ausdehnung muss drei positive Zahlen sein: {0}.": (
+        "The extent must be three positive numbers: {0}."
+    ),
+    "Ebene {0} x {1} mm, Normale {2}, Mitte {3}, Abweichung {4} mm aus {5} Dreiecken": (
+        "Plane {0} x {1} mm, normal {2}, centre {3}, deviation {4} mm from {5} triangles"
+    ),
+    "Zylinder r = {0} mm um {1}": "Cylinder r = {0} mm around {1}",
+    "Hohlzylinder {0} bis {1} mm um {2}": "Hollow cylinder {0} to {1} mm around {2}",
+    "Senkung {0}°, r = {1} bis {2} mm um {3}": "Countersink {0}°, r = {1} to {2} mm around {3}",
+    "Senkung {0}°, Schale {1} mm um {2}": "Countersink {0}°, shell {1} mm around {2}",
+    "Quader {0} bis {1}": "Box {0} to {1}",
+    "Ebene durch {0}, Normale {1}": "Plane through {0}, normal {1}",
+    "Markerdatei {0}": "Marker file {0}",
+    "Quader {0} mm um {1}": "Box {0} mm around {1}",
+    "Die Kraft '{0}' braucht drei endliche Zahlen in N.": (
+        "The force '{0}' needs three finite numbers in N."
+    ),
+    "{0} * Voxelkante {1} mm (Faustregel [A])": "{0} * voxel size {1} mm (rule of thumb [A])",
+    "{0} mm (ohne Wirkung)": "{0} mm (no effect)",
+    "Ich empfehle {0} (beste Zwischenschichthaftung).": (
+        "I recommend {0} (best interlayer adhesion)."
+    ),
+    "Berechne {0}": "Calculating {0}",
+    "Es werden genau {0} Zahl(en) gebraucht.": "Exactly {0} number(s) are needed.",
+    "3D-Modell ({0})": "3D model ({0})",
+    "FEHLER: {0}": "ERROR: {0}",
+    "Markiert: {0} -- {1}": "Marked: {0} -- {1}",
+    "Bearbeitet: {0} '{1}'.": "Edited: {0} '{1}'.",
+    "{0} Ergebnisse in '{1}'.": "{0} results in '{1}'.",
+    "Ergebnis exportiert: {0}": "Result exported: {0}",
+    "\n\nProtokoll: {0}": "\n\nLog: {0}",
+    "Gespeichert: {0}": "Saved: {0}",
+    "Nicht messbar: {0}": "Not measurable: {0}",
+    "Markiert: symmetrie -- {0}": "Marked: symmetry -- {0}",
+    "Senkung {0}°, r = {1} bis {2}": "Countersink {0}°, r = {1} to {2}",
+    "Ebene durch {0}": "Plane through {0}",
+    "  Kalibrieren bei {0} mm ...": "  Calibrating at {0} mm ...",
+    "Unbekannte Spannungsseite '{0}'.": "Unknown stress side '{0}'.",
+    "{0} '{1}': am Netz ({2} mm)": "{0} '{1}': on the mesh ({2} mm)",
+    "Nicht gerechnet: {0}": "Not calculated: {0}",
+    "{0} x Voxelkante (hier {1} mm)": "{0} x voxel size (here {1} mm)",
+    "{0} mm (hier {1} mm)": "{0} mm (here {1} mm)",
+    "(NACHBARLAGEN + 2) x Voxelkante (hier {0} mm)": (
+        "(NACHBARLAGEN + 2) x voxel size (here {0} mm)"
+    ),
+    "{0} x Diagonale": "{0} x diagonal",
+    "Tschebyschow Grad {0}": "Chebyshev degree {0}",
+    ", {0} Iterationen, Restresiduum {1}": ", {0} iterations, residual {1}",
+    "  Lastfall {0}: Auslastung {1} am Netz": "  Load case {0}: utilisation {1} on the mesh",
+    "Die Rechnung am Netz scheiterte: {0}": "The calculation on the mesh failed: {0}",
+    (
+        "Nachgiebigkeit Voxelmodell {0} N*mm, fertiges Netz {1} N*mm ({2}); "
+        "Volumen {3}; {4} gegen {5} Freiheitsgrade, {6} Tetraeder"
+    ): (
+        "Compliance voxel model {0} N*mm, finished mesh {1} N*mm ({2}); volume "
+        "{3}; {4} against {5} degrees of freedom, {6} tetrahedra"
+    ),
+    "Nicht ablegbar: {0}": "Cannot be stored: {0}",
+    "Die Teilung muss je Richtung mindestens 1 sein: {0}": (
+        "The division must be at least 1 per direction: {0}"
+    ),
+    "Die Verschiebung braucht einen Wert je Freiheitsgrad ({0}), angegeben sind {1}.": (
+        "The displacement needs one value per degree of freedom ({0}), given are {1}."
+    ),
+    # Nachtrag aus dem Protokoll (27.11.2026)
+    "{0}, frei {1} GB.": "{0}, {1} GB free.",
+    "Beim Abbruch eingehalten: {0}": "Met at termination: {0}",
+    "Beim Abbruch: {0}": "At termination: {0}",
 }

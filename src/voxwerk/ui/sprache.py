@@ -22,13 +22,15 @@ sichtbar wird: im HTML-Erzeuger des Berichts und beim Beschriften der
 Bedienteile. Das spart nicht nur Arbeit -- es hält die Engine frei von
 Sprachfragen. Eine Fehlermeldung aus der Rechnung bleibt, was sie ist.
 
-## Was hier **nicht** übersetzt wird
+## Sätze mit Werten und Meldungen der Rechnung (seit 27.11.2026)
 
-Sätze, in denen Zahlen stecken, entstehen erst zur Laufzeit und haben
-keinen festen Schlüssel. Sie bleiben vorerst deutsch; der Umschalter sagt
-das. Dasselbe gilt für die Meldungen der Engine -- das Konzept verlangt
-deutsche Fehlermeldungen, und eine halb übersetzte Meldung wäre schlechter
-als eine ganze.
+Entscheidung des Nutzers: Alles, was das Programm zeigt, gibt es auch auf
+Englisch -- auch die Meldungen der Rechnung (Konzept, „Sprache der
+Anzeige“). Im Quelltext bleiben sie deutsche f-Strings (CLAUDE.md). Zu jedem
+gibt es in `sprache_vorlagen.VORLAGEN` eine Vorlage mit Lücken; `uebersetze`
+erkennt den fertigen Satz daran, nimmt die Werte heraus und setzt sie in die
+englische Fassung. `tests/test_uebersetzung_vollstaendig.py` verlangt für
+jeden festen Text und jede Vorlage im ganzen Programm einen Eintrag.
 """
 
 from __future__ import annotations
@@ -3219,6 +3221,228 @@ KATALOG: dict[str, str] = {
         "The mapping of the degrees of freedom connects nodes that are not "
         "neighbours; it does not fit the grid."
     ),
+    # analyse, material, design, Kommandozeile und Einzeldateien (27.11.2026)
+    "Die Schnellanalyse braucht mindestens zwei Reduktionen für die Kurve.": (
+        "The quick analysis needs at least two reductions for the curve."
+    ),
+    "Die Reduktionen der Kurzläufe dürfen sich nicht wiederholen.": (
+        "The reductions of the short runs must not repeat."
+    ),
+    "Sicherheitsfaktor (Last, die das Teil aushalten soll)": (
+        "Safety factor (load the part should withstand)"
+    ),
+    "größte Gewichtsreduktion in %": "largest weight reduction in %",
+    "geschätzte Grenze": "estimated limit",
+    "konservativ: kein Druckbonus, Schub am unteren Rand": (
+        "conservative: no compression bonus, shear at the lower edge"
+    ),
+    "konservativ wie PLA; nur vier Einträge": "conservative like PLA; only four entries",
+    "konservativ wie ABS; nur vier Einträge": "conservative like ABS; only four entries",
+    "konservativ wie PLA": "conservative like PLA",
+    (
+        "Annahme: nur zwei Nylons mit Z-Werten in der Datenbank; Werte hängen "
+        "stark an Feuchte und Trocknung"
+    ): (
+        "Assumption: only two nylons with Z values in the database; values "
+        "depend strongly on moisture and drying"
+    ),
+    (
+        "Nicht gemessen, als Annahme geschätzt: nu12 = nu13 nach dem Modul "
+        "(DuPont: 0,40 unter 1500 MPa, sonst 0,35), G13 nach Huber aus E1, E3 "
+        "und nu13 (Scapin et al. 2021), Xc = Xt und Zc = Zt (Druck gleich Zug, "
+        "nicht als konservativ belegt), S = 0,5 * Zt (Ticona, Spritzguss). "
+        "Entwurfsrechnung mit angenommenen Werten, kein messtechnisch "
+        "abgesicherter Festigkeitsnachweis."
+    ): (
+        "Not measured, estimated as an assumption: nu12 = nu13 by modulus "
+        "(DuPont: 0.40 below 1500 MPa, otherwise 0.35), G13 by Huber from E1, E3 "
+        "and nu13 (Scapin et al. 2021), Xc = Xt and Zc = Zt (compression equal "
+        "to tension, not shown to be conservative), S = 0.5 * Zt (Ticona, "
+        "injection moulding). Design calculation with assumed values, not a "
+        "strength verification backed by measurement."
+    ),
+    "Der Filterkern ist leer.": "The filter kernel is empty.",
+    "Die Umkehrung ist nur für Werte zwischen 0 und 1 definiert.": (
+        "The inverse is only defined for values between 0 and 1."
+    ),
+    "Eine Entwurfskette braucht mindestens eine Stufe.": "A design chain needs at least one stage.",
+    (
+        "Vor `backward` muss `forward` gelaufen sein -- die Ableitung gilt an "
+        "der Stelle, an der vorwärts ausgewertet wurde."
+    ): (
+        "`forward` must have run before `backward` -- the derivative applies at "
+        "the point where the forward evaluation took place."
+    ),
+    (
+        "Vor `backward_many` muss `forward` gelaufen sein -- die Ableitung gilt "
+        "an der Stelle, an der vorwärts ausgewertet wurde."
+    ): (
+        "`forward` must have run before `backward_many` -- the derivative "
+        "applies at the point where the forward evaluation took place."
+    ),
+    "Es ist noch kein `forward` gelaufen.": "No `forward` has run yet.",
+    "Die Entwurfsvariablen der Ableitung": "The design variables of the derivative",
+    "gleich wie die Bibliothek": "same as the library",
+    "fehlt in der Bibliothek": "missing in the library",
+    "\nGerechnet wurde nichts -- dafür ist 'rechne' da.": (
+        "\nNothing was calculated -- that is what 'rechne' is for."
+    ),
+    "Entwurf zerfällt": "design falls apart",
+    "\n  Größte Reduktion je Sicherheitsfaktor:": "\n  Largest reduction per safety factor:",
+    "Topologieoptimierung für FDM-Bauteile aus einer Konfigurationsdatei.": (
+        "Topology optimisation for FDM parts from a configuration file."
+    ),
+    "die YAML-Datei mit der Aufgabe": "the YAML file with the task",
+    "Name der Bauteillage aus der Konfiguration; ohne Angabe gilt 'richtung_wahl'": (
+        "name of the part orientation from the configuration; without it 'richtung_wahl' applies"
+    ),
+    "Konfiguration und Aufbau prüfen, ohne zu rechnen": (
+        "check configuration and setup without calculating"
+    ),
+    "die genannten Druckrichtungen kurz durchrechnen und eine vorschlagen": (
+        "briefly calculate the given print directions and suggest one"
+    ),
+    "das Ergebnis eines Laufs als STEP schreiben (exakte Zonen und Außenflächen)": (
+        "write the result of a run as STEP (exact zones and outer faces)"
+    ),
+    "der Ordner eines abgeschlossenen Laufs": "the folder of a completed run",
+    "die STEP-Datei; ohne Angabe 'ergebnis.step' im Ergebnisordner": (
+        "the STEP file; without it 'ergebnis.step' in the result folder"
+    ),
+    "Dreiecke in einer Ebene nicht zu einer CAD-Fläche zusammenfassen": (
+        "do not merge triangles in a plane into one CAD face"
+    ),
+    "eine Konfiguration als Projektdatei (.sopt) speichern: Bauteil und Werte eingebettet": (
+        "save a configuration as a project file (.sopt): part and values embedded"
+    ),
+    "die Konfiguration, aus der gepackt wird": "the configuration being packed",
+    "die Projektdatei (.sopt)": "the project file (.sopt)",
+    "Projektname; ohne Angabe der Dateiname": "project name; without it the file name",
+    "Iterationsgrenze der Datei": "iteration limit of the file",
+    "der Nachweis am Netz läuft nicht": "the verification on the mesh does not run",
+    "die Spannung am Original wird am Netz gerechnet (Voreinstellung: nicht)": (
+        "the stress on the original is calculated on the mesh (default: not)"
+    ),
+    "die Spannung am Original wird nicht gerechnet (gilt ohnehin; bleibt als Schalter)": (
+        "the stress on the original is not calculated (applies anyway; kept as a switch)"
+    ),
+    "keine Nachrechnung bei Überschreitung": "no recalculation when exceeded",
+    "Inhalt einer Projektdatei und Vergleich mit den Bibliotheken": (
+        "contents of a project file and comparison with the libraries"
+    ),
+    "die Läufe eines Projekts auflisten": "list the runs of a project",
+    "Projekt (und Ergebnisse) in ein ZIP zum Weitergeben packen": (
+        "pack project (and results) into a ZIP for passing on"
+    ),
+    "das Archiv (.zip)": "the archive (.zip)",
+    "nur die Projektdatei, ohne Ergebnisse": "only the project file, without results",
+    "Schätzen, bis zu welcher Gewichtsreduktion das Teil hält (Kurzläufe, Minuten)": (
+        "estimate up to which weight reduction the part holds (short runs, minutes)"
+    ),
+    "das Diagramm (größte Reduktion je Sicherheitsfaktor) als PNG schreiben": (
+        "write the chart (largest reduction per safety factor) as PNG"
+    ),
+    "die Oberfläche oeffnen": "open the user interface",
+    "Konfigurationsdatei, die gleich geöffnet wird; ohne Angabe leer starten": (
+        "configuration file to open right away; without it start empty"
+    ),
+    "Doppelklick auf eine .sopt öffnet das Projekt (Windows, nur dieses Benutzerkonto)": (
+        "double-clicking a .sopt opens the project (Windows, only this user account)"
+    ),
+    "die Zuordnung wieder wegnehmen": "remove the association again",
+    "nur zeigen, was eingetragen ist; ändert nichts": (
+        "only show what is registered; changes nothing"
+    ),
+    "den ganzen Lauf rechnen": "calculate the whole run",
+    "Ordner für die Ergebnisse; ohne Angabe 'ergebnis' neben der Konfiguration": (
+        "folder for the results; without it 'ergebnis' next to the configuration"
+    ),
+    "Obergrenze der Iterationen statt der Voreinstellung": (
+        "upper limit of the iterations instead of the default"
+    ),
+    "keine Zeile je Iteration ausgeben": "do not print a line per iteration",
+    (
+        "den unabhängigen Nachweis am fertigen Netz überspringen (spart "
+        "Vernetzen und eine zweite FE-Rechnung)"
+    ): (
+        "skip the independent verification on the finished mesh (saves meshing "
+        "and a second FE calculation)"
+    ),
+    (
+        "die Spannung am Original (zweite Rechnung am Netz, nur für die Ansicht) "
+        "mitrechnen; kostet mehr Zeit als der Nachweis selbst (am Wandwinkel 13 "
+        "gegen 5 Minuten)"
+    ): (
+        "also calculate the stress on the original (second calculation on the "
+        "mesh, only for the view); takes more time than the verification itself "
+        "(13 against 5 minutes on the wall bracket)"
+    ),
+    (
+        "die Spannung am Original nicht rechnen (gilt ohnehin; im Projekt "
+        "überstimmt der Schalter die Einstellung 'original_spannung')"
+    ): (
+        "do not calculate the stress on the original (applies anyway; in the "
+        "project the switch overrides the setting 'original_spannung')"
+    ),
+    (
+        "bei überschrittener Festigkeit keine geringere Reduktion vorschlagen "
+        "(spart bis zu drei weitere Läufe)"
+    ): (
+        "do not suggest a smaller reduction when the strength is exceeded (saves "
+        "up to three further runs)"
+    ),
+    "einen vorhandenen Lauf im Zielordner überschreiben (sonst bricht der Lauf ab)": (
+        "overwrite an existing run in the target folder (otherwise the run stops)"
+    ),
+    "FDM: ohne Stützen, möglichst wenig Stützen oder unbeschränkter Stützbedarf": (
+        "FDM: without supports, as few supports as possible or unrestricted support need"
+    ),
+    "trotz zu wenig freiem Speicher rechnen (der Rechner lagert dann aus)": (
+        "calculate despite too little free memory (the computer then swaps to disk)"
+    ),
+    "einen abgebrochenen Lauf aus dem Checkpoint fortsetzen": (
+        "continue an interrupted run from the checkpoint"
+    ),
+    "Ordner mit dem Checkpoint; ohne Angabe 'ergebnis' neben der Konfiguration": (
+        "folder with the checkpoint; without it 'ergebnis' next to the configuration"
+    ),
+    "Obergrenze der Iterationen, vom Anfang gezählt -- nicht die Zahl der weiteren": (
+        "upper limit of the iterations, counted from the start -- not the number of further ones"
+    ),
+    "denselben Stützmodus wie beim Start angeben, wenn dort der Schalter benutzt wurde": (
+        "give the same support mode as at the start if the switch was used there"
+    ),
+    "  Es gibt noch keinen Lauf.": "  There is no run yet.",
+    (
+        "Die Oberfläche braucht PySide6 und pyvistaqt. Nachinstallieren mit pip "
+        'install -e ".[gui]" -- die übrigen Befehle laufen ohne.'
+    ): (
+        "The user interface needs PySide6 and pyvistaqt. Install them with pip "
+        'install -e ".[gui]" -- the other commands run without them.'
+    ),
+    "Ein Schritt braucht einen Namen; er ist der Schlüssel in der Datei.": (
+        "A step needs a name; it is the key in the file."
+    ),
+    "Ein Urteil ohne Schritte sagt nichts; das wäre keine Auskunft.": (
+        "A verdict without steps says nothing; that would be no information."
+    ),
+    "Diese Prüfungen fehlen, das Urteil ist damit unvollständig:\n": (
+        "These checks are missing, the verdict is therefore incomplete:\n"
+    ),
+    "Das Bauteil ist beanstandet:\n": "The part has findings:\n",
+    "das optimierte Netz": "the optimised mesh",
+    "die Angaben zum Export": "the export data",
+    "Die Dateizuordnung gibt es nur unter Windows.": (
+        "The file association only exists under Windows."
+    ),
+    # Werte, die in Sätzen landen (27.11.2026)
+    "konvergiert": "converged",
+    "iterationsgrenze": "iteration limit",
+    "Warnung:": "Warning:",
+    "Fertig": "Done",
+    # Nachtrag aus dem Protokoll (27.11.2026)
+    "iterativ": "iterative",
+    "direkt": "direct",
 }
 
 
@@ -3239,6 +3463,8 @@ def setze_sprache(kuerzel: str) -> None:
         raise ValueError(f"Unbekannte Sprache '{kuerzel}'. Möglich sind: {', '.join(SPRACHEN)}.")
     _aktuell = kuerzel
     _uebersetze_en.cache_clear()  # Katalog oder Vorlagen könnten sich geändert haben (Tests)
+    global _KATALOG_OHNE_RAND
+    _KATALOG_OHNE_RAND = None
 
 
 def uebersetze(text: str) -> str:
@@ -3259,15 +3485,106 @@ def uebersetze(text: str) -> str:
 
 @functools.lru_cache(maxsize=20000)
 def _uebersetze_en(text: str) -> str:
+    """Englisch der Reihe nach: Katalog, Vorlage, Zeilen, Einrückung abgetrennt, Sätze einzeln.
+
+    Die letzten drei Wege kommen vom Protokoll (27.11.2026): Es rückt Meldungen ein, setzt eine
+    Kennung davor („- netzpruefung: …“) oder hängt zwei Meldungen als Sätze aneinander. Jeder Weg
+    zerlegt in kürzere Stücke, die Rekursion endet also.
+    """
     fest = KATALOG.get(text)
     if fest is not None:
         return fest
-    aus_vorlage = _nach_vorlage(text)
-    if aus_vorlage is not None:
-        return aus_vorlage
+    rand = _RAND.match(text)
+    if rand is not None and rand.group(2) and (rand.group(1) or rand.group(3)):
+        # **Erst den Rand abtrennen**, dann suchen: Sonst schluckt eine Vorlage, die mit einer Lücke
+        # beginnt („{0} {1} gegen {2}“), eine eingerückte Zeile ganz (Protokoll, 27.11.2026).
+        neu = _uebersetze_en(rand.group(2))
+        if neu != rand.group(2):
+            return rand.group(1) + neu + rand.group(3)
+    direkt = _direkt(text)
+    if direkt is not None:
+        return direkt
     if "\n" in text:
         return "\n".join(_uebersetze_en(z) if z.strip() else z for z in text.split("\n"))
+    for rand in (_RAND.match(text), _KLAMMER.match(text)):
+        if rand is None:
+            continue
+        vorn, kern, hinten = rand.groups()
+        if kern and (vorn or hinten):
+            neu = _uebersetze_en(kern)
+            if neu != kern:
+                return vorn + neu + hinten
+    satzweise = _satzweise(text)
+    if satzweise != text:
+        return satzweise
+    # Zuletzt ein Satzpunkt, den die Vorlage nicht kennt; früher zerlegte er Einträge aus mehreren
+    # Sätzen, deren letzter Punkt zum Eintrag gehört.
+    punkt = _PUNKT.match(text)
+    if punkt is not None and punkt.group(2):
+        neu = _uebersetze_en(punkt.group(2))
+        if neu != punkt.group(2):
+            return neu + punkt.group(3)
     return text
+
+
+def _direkt(text: str) -> str | None:
+    """Ein fester Eintrag (auch ohne Leerraum am Rand) oder eine Vorlage, sonst None."""
+    fest = KATALOG.get(text)
+    if fest is not None:
+        return fest
+    fest = _katalog_ohne_rand().get(text)
+    if fest is not None:
+        return fest
+    return _nach_vorlage(text)
+
+
+def _satzweise(text: str) -> str:
+    """Sätze einzeln, aber zuerst die längste Folge von Sätzen, die als Ganzes einen Eintrag hat.
+
+    Ein Katalogeintrag kann aus mehreren Sätzen bestehen; Satz für Satz fände er sich nie.
+    """
+    stuecke = _SATZENDE.split(text)
+    if len(stuecke) == 1:
+        return text
+    saetze, trenner = stuecke[0::2], stuecke[1::2]
+    aus: list[str] = []
+    i = 0
+    while i < len(saetze):
+        for j in range(len(saetze), i, -1):
+            folge = "".join(
+                s + t for s, t in zip(saetze[i:j], [*trenner[i : j - 1], ""], strict=True)
+            )
+            neu = _direkt(folge) if j - i > 1 else _uebersetze_en(folge)
+            if neu is not None and (neu != folge or j - i == 1):
+                aus.append(neu)
+                if j < len(saetze):
+                    aus.append(trenner[j - 1])
+                i = j
+                break
+    return "".join(aus)
+
+
+_RAND = re.compile(r"(\s*(?:-\s+[\w.-]+:\s+)?)(.*?)(\s*)\Z", re.DOTALL)
+"""Einrückung (samt Aufzählungskennung „- schritt: “) vorn und Leerraum hinten."""
+
+_KLAMMER = re.compile(r"(\s*\()([^()]*)(\)\s*)\Z", re.DOTALL)
+"""Ein Wert in Klammern, etwa „ (die Vergröberung hat das Netz geöffnet)“."""
+
+_PUNKT = re.compile(r"()(.*?)(\.\s*)\Z", re.DOTALL)
+"""Ein Satzpunkt, den die Vorlage nicht kennt (ein Wert am Satzende, danach der Punkt)."""
+
+_SATZENDE = re.compile(r"((?<=[.!?:;])\s+(?=[A-ZÄÖÜ*„\"'(]))")
+"""Grenze zwischen zwei Sätzen; die Klammer behält den Leerraum beim Zerlegen."""
+
+_KATALOG_OHNE_RAND: dict[str, str] | None = None
+"""Katalogeinträge mit Leerraum am Rand (etwa „…:\\n“), ohne ihn gesucht."""
+
+
+def _katalog_ohne_rand() -> dict[str, str]:
+    global _KATALOG_OHNE_RAND
+    if _KATALOG_OHNE_RAND is None:
+        _KATALOG_OHNE_RAND = {k.strip(): v.strip() for k, v in KATALOG.items() if k != k.strip()}
+    return _KATALOG_OHNE_RAND
 
 
 _LUECKE = re.compile(r"{(\d+)}")
@@ -3275,28 +3592,56 @@ _LUECKE = re.compile(r"{(\d+)}")
 VORLAGEN: dict[str, str] = _VORLAGEN_DATEI
 """Deutsche Vorlage mit Lücken auf englische, siehe `sprache_vorlagen.py`."""
 
-_VORLAGEN_GEBAUT: dict[str, list[tuple[re.Pattern[str], list[int], str]]] | None = None
-"""Die Vorlagen als Muster, nach dem Anfang ihres festen Textes sortiert (einmal gebaut)."""
+_Muster = tuple[int, list[re.Pattern[str]], list[int], str]
+"""Länge des festen Textes, Fassungen des Musters, Lückennummern in Reihenfolge, Englisch."""
+
+_VORLAGEN_GEBAUT: dict[str, list[_Muster]] | None = None
+"""Die Vorlagen als Muster, nach dem Anfang ihres festen Textes vorsortiert (einmal gebaut)."""
+
+_ANFANG = 4
+"""So viele Zeichen des festen Anfangs sortieren vor; kürzere Anfänge zählen mit."""
 
 
-def _schluessel(anfang: str) -> str:
-    return anfang[:4]
+def _baue_vorlagen() -> dict[str, list[_Muster]]:
+    """Jede Vorlage als Muster, dazu ohne Leerraum am Rand.
 
-
-def _baue_vorlagen() -> dict[str, list[tuple[re.Pattern[str], list[int], str]]]:
-    """Jede Vorlage als Muster; die längsten festen Texte zuerst, damit die genaueste gewinnt."""
-    gruppen: dict[str, list[tuple[int, re.Pattern[str], list[int], str]]] = {}
+    Das Protokoll rückt anders ein als die Stelle, die den Satz schreibt; ohne Rand findet die
+    Einrückungsregel in `_uebersetze_en` die Vorlage trotzdem.
+    """
+    paare = dict(VORLAGEN)
     for deutsch, englisch in VORLAGEN.items():
+        paare.setdefault(deutsch.strip(), englisch.strip())
+    gruppen: dict[str, list[_Muster]] = {}
+    for deutsch, englisch in paare.items():
         teile = _LUECKE.split(deutsch)
-        muster = "".join(re.escape(t) if i % 2 == 0 else "(.+?)" for i, t in enumerate(teile))
         nummern = [int(t) for t in teile[1::2]]
         fest = sum(len(t) for t in teile[0::2])
-        gruppen.setdefault(_schluessel(teile[0]), []).append(
-            (fest, re.compile(muster + r"\Z", re.DOTALL), nummern, englisch)
-        )
-    return {
-        k: [(m, n, e) for _f, m, n, e in sorted(v, key=lambda x: -x[0])] for k, v in gruppen.items()
-    }
+        varianten = [_muster(teile, gierig_vorn=False)]
+        if teile[0] == "" and len(teile) > 3:
+            varianten.append(_muster(teile, gierig_vorn=True))
+        gruppen.setdefault(teile[0][:_ANFANG], []).append((fest, varianten, nummern, englisch))
+    return gruppen
+
+
+def _muster(teile: list[str], *, gierig_vorn: bool) -> re.Pattern[str]:
+    """Das Muster einer Vorlage. Lücken sind knapp, außer in zwei Fällen.
+
+    Folgen zwei Lücken ohne Text dazwischen aufeinander („Löser {0}{1}“), reicht die erste bis vor
+    das nächste Komma oder die nächste Klammer -- knapp wäre sie leer. Beginnt die Vorlage mit einer
+    Lücke, gibt es eine zweite Fassung, in der sie so weit wie möglich reicht: In „{0}, {1}. …“ ist
+    {0} oft selbst ein Satz mit Kommas (gefunden an der Speichermeldung, 27.11.2026).
+    """
+    stuecke = []
+    for i, t in enumerate(teile):
+        if i % 2 == 0:
+            stuecke.append(re.escape(t))
+        elif i == 1 and gierig_vorn:
+            stuecke.append("(.*)")
+        elif i + 2 < len(teile) and teile[i + 1] == "":
+            stuecke.append("([^,(]*)")
+        else:
+            stuecke.append("(.*?)")
+    return re.compile("".join(stuecke) + r"\Z", re.DOTALL)
 
 
 def _setze_ein(englisch: str, werte: dict[int, str]) -> str:
@@ -3304,20 +3649,34 @@ def _setze_ein(englisch: str, werte: dict[int, str]) -> str:
 
 
 def _nach_vorlage(text: str) -> str | None:
+    """Die Vorlage mit dem längsten festen Text, die passt; ihre Werte selbst übersetzt."""
     global _VORLAGEN_GEBAUT
     if _VORLAGEN_GEBAUT is None:
         _VORLAGEN_GEBAUT = _baue_vorlagen()
         _uebersetze_en.cache_clear()
-    kandidaten = _VORLAGEN_GEBAUT.get(_schluessel(text), []) + _VORLAGEN_GEBAUT.get("", [])
-    for muster, nummern, englisch in kandidaten:
-        treffer = muster.match(text)
-        if treffer is None:
-            continue
-        werte = dict.fromkeys(range(len(nummern)), "")
-        for nummer, wert in zip(nummern, treffer.groups(), strict=True):
-            werte[nummer] = _uebersetze_en(wert)
-        return _setze_ein(englisch, werte)
+    anfaenge = dict.fromkeys(text[:k] for k in range(_ANFANG, -1, -1))
+    kandidaten = [m for a in anfaenge for m in _VORLAGEN_GEBAUT.get(a, [])]
+    kandidaten.sort(key=lambda m: -m[0])
+    for _fest, varianten, nummern, englisch in kandidaten:
+        bestes: tuple[int, dict[int, str]] | None = None
+        for muster in varianten:
+            treffer = muster.match(text)
+            if treffer is None:
+                continue
+            werte = dict.fromkeys(range(len(nummern)), "")
+            gelungen = 0
+            for nummer, wert in zip(nummern, treffer.groups(), strict=True):
+                werte[nummer] = _uebersetze_en(wert)
+                gelungen += werte[nummer] != wert or not _WORT.search(wert)
+            if bestes is None or gelungen > bestes[0]:
+                bestes = (gelungen, werte)
+        if bestes is not None:
+            return _setze_ein(englisch, bestes[1])
     return None
+
+
+_WORT = re.compile(r"[A-Za-zÄÖÜäöüß]{3,}")
+"""Ein Wert mit einem Wort darin sollte übersetzt herauskommen; Zahlen und Namen bleiben ohnehin."""
 
 
 def vorlage(text: str, **werte: object) -> str:

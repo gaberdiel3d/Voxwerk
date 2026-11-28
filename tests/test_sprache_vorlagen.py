@@ -62,6 +62,80 @@ def test_mehrere_zeilen_werden_einzeln_uebersetzt(englisch) -> None:
     assert sprache.uebersetze(text) == "The force 'a' needs 1 N.\n\nDone."
 
 
+def test_eine_vorlage_die_mit_einer_luecke_beginnt(englisch, monkeypatch) -> None:
+    """Gefunden am Protokoll: „  {0} nach {1} Iterationen“ fand nichts (Vorsortierung)."""
+    monkeypatch.setitem(
+        sprache.VORLAGEN, "  {0} nach {1} Iterationen", "  {0} after {1} iterations"
+    )
+    monkeypatch.setattr(sprache, "_VORLAGEN_GEBAUT", None)
+    monkeypatch.setitem(sprache.KATALOG, "konvergiert", "converged")
+    sprache.setze_sprache("en")
+    assert sprache.uebersetze("  konvergiert nach 108 Iterationen") == (
+        "  converged after 108 iterations"
+    )
+
+
+def test_einrueckung_und_zeilenwechsel_vor_der_meldung(englisch) -> None:
+    """Das Protokoll rückt ein; die Vorlage kennt die Meldung ohne Einrückung."""
+    assert sprache.uebersetze("    Die Kraft 'k' braucht 2 N.") == "    The force 'k' needs 2 N."
+
+
+def test_kennung_mit_doppelpunkt_vor_der_meldung(englisch) -> None:
+    assert sprache.uebersetze("  - netzpruefung: Fertig.") == "  - netzpruefung: Done."
+
+
+def test_mehrere_saetze_werden_einzeln_uebersetzt(englisch) -> None:
+    text = "Die Kraft 'a' braucht 1 N. Fertig."
+    assert sprache.uebersetze(text) == "The force 'a' needs 1 N. Done."
+
+
+def test_die_einrueckung_kommt_vor_einer_allgemeinen_vorlage(englisch, monkeypatch) -> None:
+    """Am Protokoll gefunden: „{0} {1} gegen {2}“ schluckte eine eingerückte Zeile ganz."""
+    monkeypatch.setitem(sprache.VORLAGEN, "{0} {1} gegen {2}", "{0} {1} against {2}")
+    monkeypatch.setitem(sprache.VORLAGEN, "Masse {0} gegen das Ziel", "mass {0} against the target")
+    monkeypatch.setitem(sprache.VORLAGEN, "Beim Abbruch: {0}", "At termination: {0}")
+    monkeypatch.setattr(sprache, "_VORLAGEN_GEBAUT", None)
+    sprache.setze_sprache("en")
+    assert sprache.uebersetze("  Beim Abbruch: Masse -0.25% gegen das Ziel") == (
+        "  At termination: mass -0.25% against the target"
+    )
+
+
+def test_zwei_luecken_hintereinander(englisch, monkeypatch) -> None:
+    monkeypatch.setitem(sprache.VORLAGEN, "Löser {0}{1}", "solver {0}{1}")
+    monkeypatch.setitem(sprache.VORLAGEN, ", {0} Iterationen", ", {0} iterations")
+    monkeypatch.setitem(sprache.KATALOG, "iterativ", "iterative")
+    monkeypatch.setattr(sprache, "_VORLAGEN_GEBAUT", None)
+    sprache.setze_sprache("en")
+    assert sprache.uebersetze("Löser iterativ, 86 Iterationen") == "solver iterative, 86 iterations"
+
+
+def test_eine_vorlage_die_mit_einer_luecke_beginnt_teilt_am_letzten_trenner(
+    englisch, monkeypatch
+) -> None:
+    """„{0}, {1}. Satz“: {0} ist selbst ein Satz mit Kommas und muss als Ganzes bleiben."""
+    monkeypatch.setitem(sprache.VORLAGEN, "{0}, {1}. Es passt.", "{0}, {1}. It fits.")
+    monkeypatch.setitem(
+        sprache.VORLAGEN, "Speicher: {0} GB, Spitze {1} GB", "Memory: {0} GB, peak {1} GB"
+    )
+    monkeypatch.setitem(sprache.VORLAGEN, "frei {0} GB", "free {0} GB")
+    monkeypatch.setattr(sprache, "_VORLAGEN_GEBAUT", None)
+    sprache.setze_sprache("en")
+    assert sprache.uebersetze("Speicher: 4.3 GB, Spitze 5.2 GB, frei 9.3 GB. Es passt.") == (
+        "Memory: 4.3 GB, peak 5.2 GB, free 9.3 GB. It fits."
+    )
+
+
+def test_ein_punkt_am_ende_den_die_vorlage_nicht_kennt(englisch, monkeypatch) -> None:
+    monkeypatch.setitem(sprache.VORLAGEN, "{0} (CG mit AMG)", "{0} (CG with AMG)")
+    monkeypatch.setattr(sprache, "_VORLAGEN_GEBAUT", None)
+    sprache.setze_sprache("en")
+    assert (
+        sprache.uebersetze("Fertig. Wert (CG mit AMG). Fertig.")
+        == "Done. Wert (CG with AMG). Done."
+    )
+
+
 def test_ohne_passende_vorlage_bleibt_der_text(englisch) -> None:
     assert (
         sprache.uebersetze("Ganz anderer Satz mit 3 Werten.") == "Ganz anderer Satz mit 3 Werten."

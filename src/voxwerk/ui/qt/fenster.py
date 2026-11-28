@@ -291,12 +291,6 @@ VOXEL_MAX_MM = 2.0
 UEBERNEHMEN_RECHNET = "'Übernehmen' rechnet damit weiter."
 """Der Nachsatz, wenn eine Eingabe erst beim nächsten Aufbau wirkt."""
 
-HINWEIS_SPRACHE = "Meldungen der Rechnung bleiben deutsch."
-"""Was die Umschaltung **nicht** mitnimmt -- siehe `_sprache_umstellen`."""
-
-HINWEIS_MS = 10_000
-"""Wie lange der Hinweis steht, bevor die Zusammenfassung zurueckkommt."""
-
 VERALTET = "Anzeige veraltet, 'Übernehmen' drückt neu durch"
 """Die Anzeige passt nicht mehr zum Dialog -- Text für die Voxelzeile."""
 
@@ -466,19 +460,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
         über hundert Stellen entstehen. Übersetzt wird hier an der Anzeige, nicht an jeder Stelle
         (`uebersetze` erkennt die Sätze an ihren Vorlagen, Nutzer 27.11.2026: alles auf Englisch).
         """
+        # Die Methode der Klasse erst beim Aufruf nachschlagen, nicht beim Start merken: Wer sie
+        # später an der Klasse ersetzt (Tests), soll erreicht werden.
         leiste = self.statusBar()
-        zeige = leiste.showMessage
 
         def zeige_uebersetzt(text: str, dauer: int = 0) -> None:
-            zeige(uebersetze(text), dauer)
+            type(leiste).showMessage(leiste, uebersetze(text), dauer)
 
         leiste.showMessage = zeige_uebersetzt  # type: ignore[method-assign]
         feld = self._warnfeld
-        setze = feld.setText
 
         def setze_uebersetzt(text: str) -> None:
             feld.setProperty(_URTEXT_WARNFELD, text)  # für den nächsten Sprachwechsel
-            setze(uebersetze(text))
+            type(feld).setText(feld, uebersetze(text))
 
         feld.setText = setze_uebersetzt  # type: ignore[method-assign]
 
@@ -1503,12 +1497,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _sprache_umstellen(self, kuerzel: str) -> None:
         """Sprache wechseln und das Fenster neu beschriften.
 
-        Bei einer anderen Sprache als Deutsch sagt die Statuszeile, was
-        **nicht** mitwechselt: Die Meldungen der Rechnung bleiben
-        deutsch. Das Konzept verlangt deutsche Fehlermeldungen, und eine
-        halb uebersetzte Meldung waere schlechter als eine ganze. Ein
-        Nutzer, der das nicht weiss, haelt die deutsche Meldung mitten in
-        einer englischen Oberflaeche fuer einen Fehler des Programms.
+        Seit 27.11.2026 wechselt alles mit, auch die Meldungen der Rechnung (übersetzt an der
+        Anzeige, `ui/sprache.py`). Der frühere Hinweis „Meldungen der Rechnung bleiben deutsch“
+        entfällt.
         """
         setze_sprache(kuerzel)
         self._einstellungen.setValue("sprache", kuerzel)
@@ -1516,12 +1507,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._uebersetzer.anwenden()
         self._beschrifte_neu()
         self._zeige_zusammenfassung()
-        if kuerzel != "de":
-            self.statusBar().showMessage(uebersetze(HINWEIS_SPRACHE), HINWEIS_MS)
-            # **Danach wieder die Zusammenfassung.** Eine Meldung mit Frist
-            # loescht sich selbst, und die Statuszeile bliebe leer zurueck --
-            # der Hinweis haette die Angaben zum Gitter verschluckt.
-            QtCore.QTimer.singleShot(HINWEIS_MS + 100, self._zeige_zusammenfassung)
 
     def _beschrifte_neu(self) -> None:
         """Was nicht aus einem festen Text kommt, neu erzeugen.

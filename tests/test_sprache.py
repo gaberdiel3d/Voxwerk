@@ -285,28 +285,18 @@ class TestDasFensterSchaltetUm:
         finally:
             f.close()
 
-    def test_der_umschalter_sagt_was_deutsch_bleibt(self, fenster):
-        """Die Meldungen der Rechnung wechseln nicht mit.
+    def test_kein_hinweis_mehr_dass_meldungen_deutsch_bleiben(self, fenster):
+        """Seit 27.11.2026 wechseln auch die Meldungen der Rechnung mit (Nutzer: alles englisch).
 
-        Das Konzept verlangt deutsche Fehlermeldungen. Wer das nicht
-        weiß, hält eine deutsche Meldung in einer englischen Oberfläche
-        für einen Fehler des Programms -- deshalb sagt die Statuszeile
-        es beim Umschalten.
+        Vorher sagte die Statuszeile beim Umschalten „Meldungen der Rechnung bleiben deutsch“; das
+        stimmt nicht mehr und darf nicht mehr erscheinen.
         """
-        from voxwerk.ui.qt.fenster import HINWEIS_SPRACHE
+        import voxwerk.ui.qt.fenster as modul
 
+        assert not hasattr(modul, "HINWEIS_SPRACHE")
         fenster._sprache_umstellen("en")
-        assert fenster.statusBar().currentMessage() == uebersetze(HINWEIS_SPRACHE)
-        assert fenster.statusBar().currentMessage() != HINWEIS_SPRACHE
-
-    def test_auf_deutsch_steht_der_hinweis_nicht_da(self, fenster):
-        """Auf Deutsch gibt es nichts zu sagen -- dann stimmt alles."""
-        from voxwerk.ui.qt.fenster import HINWEIS_SPRACHE
-
-        fenster._sprache_umstellen("en")
-        fenster.statusBar().clearMessage()
-        fenster._sprache_umstellen("de")
-        assert HINWEIS_SPRACHE not in fenster.statusBar().currentMessage()
+        assert "German" not in fenster.statusBar().currentMessage()
+        assert "deutsch" not in fenster.statusBar().currentMessage()
 
     def test_die_sprache_wird_gemerkt(self, fenster):
         """Sie ist eine Einstellung des Nutzers, nicht des Projekts -- sie
