@@ -42,6 +42,7 @@ from voxwerk.design import (
 )
 from voxwerk.design.stufen import radius_aus_mindestdurchmesser
 from voxwerk.manufacturing import Ueberhangfilter
+from voxwerk.manufacturing.ueberhang import EINE_RICHTUNG
 from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
 from voxwerk.optimize import Konstanten
 from voxwerk.optimize.funktionale import Iterationswerte
@@ -382,6 +383,7 @@ def unabhaengige_kette(
                 winkel_grad=d.ueberhangwinkel_grad,
                 bruecken_laenge_mm=d.bruecken_laenge_mm,
                 lastschutz=lastschutz_der_aufgabe(a),
+                eine_richtung=EINE_RICHTUNG,
             )
         )
     if erst_drucken:
