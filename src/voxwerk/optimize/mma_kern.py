@@ -8,7 +8,7 @@ der Länge n an; bei 268.550 Variablen kostete MMA 2,4 s je Iteration, ein Fünf
 gemessen 17.11.2026). Dieser Kern rechnet jede Variable in einem Zug.
 
 **Derselbe Algorithmus** wie in pyMOTO, Schritt für Schritt (Residuen, Newton-Schritt, Schrittweite,
-Rückverfolgung mit Halbierung), nur die Summen über die Variablen laufen in **16 festen
+Rückverfolgung mit Halbierung), nur die Summen über die Variablen laufen in **96 festen
 Teilstücken**, die der Reihe nach addiert werden. Das Ergebnis hängt damit **nicht von der Zahl der
 Threads** ab. Gegenüber pyMOTO ist er nicht bitgleich (Summationsreihenfolge, `np.dot` gegen
 Schleifen), aber auf Rundungsniveau.
@@ -20,8 +20,12 @@ import numpy as np
 
 from voxwerk.manufacturing.bruecke_kerne import NUMBA_DA
 
-NTEIL = 16
-"""Feste Zahl der Teilstücke für die Summen über die Variablen (unabhängig von der Threadzahl)."""
+NTEIL = 96
+"""Feste Zahl der Teilstücke für die Summen über die Variablen (unabhängig von der Threadzahl).
+
+Bis zum 29.11.2026 waren es 16: Auf 12 Threads rechneten dann 4 eine zweite Runde, während 8
+warteten. 96 ist durch 8, 12, 16, 24, 32 und 48 teilbar. Fontblock (803.177 Variablen): MMA-Schritt
+2,59 -> 1,98 s; Ergebnis nur auf Rundungsniveau anders (andere Summationsreihenfolge)."""
 
 MAXITTT = 400
 """Höchstzahl der Newton- und Rückverfolgungsschritte, wie in pyMOTO."""
