@@ -8,4 +8,8 @@ Der Weg ueber `-m` braucht keine Installation; das Eintragsskript
 
 from voxwerk.cli import haupt
 
-raise SystemExit(haupt())
+# **Nur als Hauptprogramm** (29.11.2026): Das Nachweisnetz entsteht in einem eigenen Prozess
+# (`spawn`). Der importiert dieses Modul unter dem Namen `__mp_main__`; ohne die Abfrage startete
+# er das ganze Programm ein zweites Mal.
+if __name__ == "__main__":
+    raise SystemExit(haupt())
