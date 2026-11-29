@@ -48,6 +48,7 @@ from voxwerk.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_brueck
 from voxwerk.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
+    schichtschnitte,
 )
 from voxwerk.manufacturing.ueberhang import (
     EINE_RICHTUNG,
@@ -383,7 +384,7 @@ def _mindestdicke_text(aufgabe) -> str:
     )
 
 
-def _duenne_stellen(netz, aufgabe):
+def _duenne_stellen(netz, aufgabe, schnitte=None):
     """Die Messung "zu dünn" am fertigen Netz; `None` bei Haken Mindestdicke aus.
 
     Gemessen wird am **fertigen Netz**, nicht am Voxelfeld: Das Netz ist, was der Nutzer
@@ -401,6 +402,7 @@ def _duenne_stellen(netz, aufgabe):
         schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
         min_durchmesser_mm=gefordert,
         geschuetzt=geschuetzt_test(aufgabe),
+        schnitte=schnitte,
     )
 
 
@@ -1474,9 +1476,12 @@ def rechne_projekt(
     # und laeuft immer; die Suche "zu duenn" nur, wenn eine Mindestdicke
     # gefordert ist.
     gefordert = aufgabe.drucker.geforderter_mindestdurchmesser_mm
-    duennebefund = _duenne_stellen(netz, aufgabe)
+    # Einmal schneiden, beide Messungen (Fontblock: 3,5 s je Durchgang).
+    schnitte = schichtschnitte(netz, aufgabe.drucker.schichthoehe_mm)
+    duennebefund = _duenne_stellen(netz, aufgabe, schnitte)
     mindestmessung = miss_am_netz(
         netz,
+        schnitte=schnitte,
         schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
         kruemelgrenze_mm2=KRUEMEL_VOXEL * aufgabe.gitter.h_mm**2,
         # **Auch die Dicke entscheidet.** Eine Flaechengrenze allein laesst

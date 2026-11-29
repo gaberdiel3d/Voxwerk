@@ -74,7 +74,12 @@ class TestFormenMitBekanntemInnenkreis:
         senkrecht.apply_translation([1.5, 7.5, 3.0])
         messung = miss_am_netz(waagerecht.union(senkrecht), SCHICHT)
         assert messung.durchmesser_mm > 5.0
-        assert messung.durchmesser_mm == pytest.approx(5.045, abs=5e-3)
+        # Auf die Toleranz der Innenkreissuche genau (Durchmesser: doppelt), seit 29.11.2026
+        # ein Zwanzigstel der Schichthoehe statt eines Tausendstels.
+        from voxwerk.manufacturing.mindestdurchmesser import INNENKREIS_GENAUIGKEIT_ANTEIL
+
+        genau = 2.0 * SCHICHT * INNENKREIS_GENAUIGKEIT_ANTEIL
+        assert messung.durchmesser_mm == pytest.approx(5.045, abs=genau)
 
     def test_die_messung_ist_genauer_als_am_voxelgitter(self):
         """Am Polygon gibt es keine Abtastung, also auch keinen Rasterfehler.

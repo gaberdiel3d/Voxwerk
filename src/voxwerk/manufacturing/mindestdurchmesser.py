@@ -27,6 +27,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 
@@ -120,6 +121,54 @@ class Schichtmessung:
         return tuple(sorted(zu_klein, key=lambda m: m.durchmesser_mm))
 
 
+INNENKREIS_GENAUIGKEIT_ANTEIL = 1.0 / 20.0
+"""Toleranz der Innenkreissuche in `miss_am_netz`, als Anteil der Schichthöhe (0,2 mm: 0,01 mm).
+
+Bis zum 29.11.2026 ein Tausendstel (0,0002 mm); am Fontblock kostete das 19,5 s für 604
+Innenkreise, mit 0,01 mm 3,0 s. Die Messung ist Auskunft (kleinster tragender Durchmesser,
+Krümel); die Prüfung "zu dünn" (`finde_dünne_stellen`) hängt nicht daran. [A] -- 0,01 mm
+ist eine halbe Hundertstel unter dem, was der Bericht nennt (zwei Nachkommastellen)."""
+
+
+class Schichtschnitt(NamedTuple):
+    """Ein Schnitt durch das Netz in der Mitte einer Druckschicht (`schichtschnitte`)."""
+
+    schicht: int
+    z_mm: float
+    polygone: list
+    """Die Flächen des Schnitts (shapely), in der Ebene."""
+    nach_3d: np.ndarray
+    """Die Abbildung der Ebene zurück in den Raum (4 x 4)."""
+
+
+def schichtschnitte(netz, schichthoehe_mm: float) -> list[Schichtschnitt]:
+    """Das Netz einmal in Schichten geschnitten, fuer `miss_am_netz` und `finde_duenne_stellen`.
+
+    Beide brauchen dieselben Schnitte; jede schnitt bis zum 29.11.2026 selbst (Fontblock:
+    3,5 s je Durchgang). Geschnitten wird die Schichtmitte, nicht die Grenze: Ein Schnitt genau
+    auf einer waagerechten Flaeche des Netzes liefert kein Polygon. Schichten ohne Material
+    fehlen in der Liste.
+
+    Raises:
+        ValueError: wenn die Schichthoehe nicht positiv ist oder das Netz keine Dreiecke hat.
+    """
+    if not math.isfinite(schichthoehe_mm) or schichthoehe_mm <= 0.0:
+        raise ValueError(f"Die Schichthöhe muss positiv sein, angegeben ist {schichthoehe_mm}.")
+    if len(netz.faces) == 0:
+        raise ValueError("Das Netz hat keine Dreiecke -- da ist nichts zu messen.")
+    unten, oben = float(netz.bounds[0][2]), float(netz.bounds[1][2])
+    anzahl = max(1, int(math.floor((oben - unten) / schichthoehe_mm)))
+    schnitte: list[Schichtschnitt] = []
+    for i in range(anzahl):
+        z = unten + (i + 0.5) * schichthoehe_mm
+        schnitt = netz.section(plane_origin=[0.0, 0.0, z], plane_normal=[0.0, 0.0, 1.0])
+        if schnitt is None:
+            continue
+        eben, nach_3d = schnitt.to_2D()
+        schnitte.append(Schichtschnitt(i, z, list(eben.polygons_full), np.asarray(nach_3d)))
+    return schnitte
+
+
 def _innenkreis(polygon, genauigkeit_mm: float):
     """Mittelpunkt und Radius des groessten Innenkreises eines Polygons."""
     import shapely
@@ -135,6 +184,7 @@ def miss_am_netz(
     kruemelgrenze_mm2: float = 0.0,
     kruemelgrenze_mm: float = 0.0,
     genauigkeit_mm: float = 0.0,
+    schnitte: list[Schichtschnitt] | None = None,
 ) -> Schichtmessung:
     """Misst den kleinsten Innenkreis je Druckschicht am fertigen Netz.
 
@@ -147,8 +197,9 @@ def miss_am_netz(
             Eine Flaechengrenze allein laesst ein ein Voxel breites Band
             durchgehen.
             Ohne Angabe zaehlt jedes Merkmal als tragend.
-        genauigkeit_mm: Toleranz der Innenkreissuche. Ohne Angabe ein
-            Tausendstel der Schichthoehe.
+        genauigkeit_mm: Toleranz der Innenkreissuche. Ohne Angabe
+            `INNENKREIS_GENAUIGKEIT_ANTEIL` der Schichthoehe.
+        schnitte: Die Schnitte aus `schichtschnitte`, wenn schon gerechnet.
 
     Raises:
         ValueError: wenn die Schichthoehe nicht positiv ist oder kein einziger
@@ -158,21 +209,15 @@ def miss_am_netz(
         raise ValueError(f"Die Schichthöhe muss positiv sein, angegeben ist {schichthoehe_mm}.")
     if len(netz.faces) == 0:
         raise ValueError("Das Netz hat keine Dreiecke -- da ist nichts zu messen.")
-    toleranz = genauigkeit_mm if genauigkeit_mm > 0.0 else schichthoehe_mm / 1000.0
-
-    unten, oben = float(netz.bounds[0][2]), float(netz.bounds[1][2])
-    anzahl = max(1, int(math.floor((oben - unten) / schichthoehe_mm)))
+    toleranz = (
+        genauigkeit_mm if genauigkeit_mm > 0.0 else schichthoehe_mm * INNENKREIS_GENAUIGKEIT_ANTEIL
+    )
+    if schnitte is None:
+        schnitte = schichtschnitte(netz, schichthoehe_mm)
     merkmale: list[Schichtmerkmal] = []
 
-    for i in range(anzahl):
-        # Die Schichtmitte schneiden, nicht die Grenze: Ein Schnitt genau auf
-        # einer waagerechten Flaeche des Netzes liefert kein Polygon.
-        z = unten + (i + 0.5) * schichthoehe_mm
-        schnitt = netz.section(plane_origin=[0.0, 0.0, z], plane_normal=[0.0, 0.0, 1.0])
-        if schnitt is None:
-            continue
-        eben, nach_3d = schnitt.to_2D()
-        for polygon in eben.polygons_full:
+    for i, z, polygone, nach_3d in schnitte:
+        for polygon in polygone:
             if polygon.is_empty or polygon.area <= 0.0:
                 continue
             (x, y), radius = _innenkreis(polygon, toleranz)
@@ -326,6 +371,7 @@ def finde_duenne_stellen(
     min_durchmesser_mm: float,
     mindestflaeche_mm2: float | None = None,
     geschuetzt: Callable[[np.ndarray], np.ndarray] | None = None,
+    schnitte: list[Schichtschnitt] | None = None,
 ) -> Duennebefund:
     """Sucht je Schicht die Gebiete, die duenner sind als der Mindestdurchmesser.
 
@@ -357,6 +403,7 @@ def finde_duenne_stellen(
             gibt je Punkt zurueck, ob er in einer geschuetzten Zone liegt. Dort
             gefundene Stellen kommen in `stellen_geschuetzt` und zaehlen nicht
             als Mangel.
+        schnitte: Die Schnitte aus `schichtschnitte`, wenn schon gerechnet.
 
     Returns:
         Der Befund: die Stellen, groesste zuerst, dazu die geschnittene Flaeche
@@ -388,21 +435,16 @@ def finde_duenne_stellen(
         grenze = float(mindestflaeche_mm2)
     form = {"quad_segs": OEFFNUNG_SEGMENTE, "join_style": OEFFNUNG_ECKEN}
 
-    unten, oben = float(netz.bounds[0][2]), float(netz.bounds[1][2])
-    anzahl = max(1, int(math.floor((oben - unten) / schichthoehe_mm)))
     stellen: list[DuenneStelle] = []
     stellen_gesch: list[DuenneStelle] = []
     geschnitten = 0.0
     schichten = 0
 
-    for i in range(anzahl):
-        z = unten + (i + 0.5) * schichthoehe_mm
-        schnitt = netz.section(plane_origin=[0.0, 0.0, z], plane_normal=[0.0, 0.0, 1.0])
-        if schnitt is None:
-            continue
-        eben, nach_3d = schnitt.to_2D()
+    if schnitte is None:
+        schnitte = schichtschnitte(netz, schichthoehe_mm)
+    for i, z, polygone, nach_3d in schnitte:
         getroffen = False
-        for polygon in eben.polygons_full:
+        for polygon in polygone:
             if polygon.is_empty or polygon.area <= 0.0:
                 continue
             getroffen = True
