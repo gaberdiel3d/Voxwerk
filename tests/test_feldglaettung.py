@@ -198,11 +198,25 @@ class TestImFertigstellen:
         gesehen: list[float] = []
         echt = fertigstellen.glaette_feld
 
-        def merken(dichte, gitter, sigma_voxel):
+        def merken(dichte, gitter, sigma_voxel, *, auflage):
             gesehen.append(sigma_voxel)
-            return echt(dichte, gitter, sigma_voxel)
+            return echt(dichte, gitter, sigma_voxel, auflage=auflage)
 
         monkeypatch.setattr(fertigstellen, "glaette_feld", merken)
         a = aufgabe()
         fertigstellen.fertiges_netz(verlaufendes_feld(a), a)
         assert gesehen == [FELDGLAETTUNG_VOXEL]
+
+
+def test_ohne_druckbett_wird_das_ganze_feld_gleich_geglaettet():
+    """Isotrop gibt es kein Bett und keine Auflage (Nutzer, 29.11.2026)."""
+    from scipy import ndimage
+
+    from voxwerk.core import Gitter
+
+    g = Gitter(6, 5, 7, h_mm=1.0)
+    feld = np.random.default_rng(2).random(g.nel)
+    erwartet = ndimage.gaussian_filter(feld.reshape(7, 5, 6), 1.5, mode="nearest")
+    aus = glaette_feld(feld, g, 1.5, auflage=False)
+    np.testing.assert_allclose(aus, np.clip(erwartet, 0.0, 1.0).ravel())
+    assert not np.allclose(aus, glaette_feld(feld, g, 1.5))

@@ -107,7 +107,11 @@ def _feld_in_gitterform(dichte: np.ndarray, gitter: Gitter) -> np.ndarray:
 
 
 def glaette_feld(
-    dichte: np.ndarray, gitter: Gitter, sigma_voxel: float = FELDGLAETTUNG_VOXEL
+    dichte: np.ndarray,
+    gitter: Gitter,
+    sigma_voxel: float = FELDGLAETTUNG_VOXEL,
+    *,
+    auflage: bool = True,
 ) -> np.ndarray:
     """Glättet das Dichtefeld mit einem Gauß-Filter, bevor die Isofläche entsteht.
 
@@ -121,6 +125,9 @@ def glaette_feld(
     Überhang (gemessen 28.11.2026: Welle 0 auf 3, Wippe 1 auf 3 beanstandete Brücken, alle in
     Schicht 1 bis 3; tiefster Punkt der Welle 0,3 mm über dem Bett). Schichten darunter bleiben,
     wie sie sind.
+
+    **Ohne Druckbett (`auflage` False, isotropes Bauteil) gibt es keine Auflage:** dann wird das
+    ganze Feld gleich geglättet (29.11.2026; vorher galt das Band auch dort).
 
     Returns:
         Das geglättete Feld, Form (nel,), Werte zwischen 0 und 1.
@@ -139,6 +146,10 @@ def glaette_feld(
         return feld.ravel().copy()
     from scipy import ndimage
 
+    if not auflage:
+        return np.clip(
+            ndimage.gaussian_filter(feld, float(sigma_voxel), mode="nearest"), 0, 1
+        ).ravel()
     hat_material = np.any(feld >= SCHWELLE, axis=(1, 2))
     unten = int(np.argmax(hat_material)) if np.any(hat_material) else 0
     glatt = feld.copy()

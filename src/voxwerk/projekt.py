@@ -1590,11 +1590,17 @@ def rechne_projekt(
                 "(experte.feldglaettung_voxel); die Voreinstellung ist nach Bildern gewählt, "
                 "nicht gemessen [A]",
             ),
-            "Auflageband der Feldglättung": (
-                f"{AUFLAGE_BAND:g} Filterbreiten",
-                "AUFLAGE_BAND: Die unterste Materialschicht bleibt ungeglättet, darüber wird die "
-                "Glättung über so viele Filterbreiten eingeblendet; sonst hebt sich die Auflage "
-                "vom Bett und die ersten Schichten werden Überhang [A]",
+            **(
+                {}
+                if aufgabe.drucker.isotrop
+                else {
+                    "Auflageband der Feldglättung": (
+                        f"{AUFLAGE_BAND:g} Filterbreiten",
+                        "AUFLAGE_BAND: Die unterste Materialschicht bleibt ungeglättet, darüber "
+                        "wird die Glättung über so viele Filterbreiten eingeblendet; sonst hebt "
+                        "sich die Auflage vom Bett und die ersten Schichten werden Überhang [A]",
+                    )
+                }
             ),
             "Abbruchgrund": ergebnis.abbruchgrund,
             **(

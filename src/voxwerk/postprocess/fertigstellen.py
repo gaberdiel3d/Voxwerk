@@ -254,7 +254,9 @@ def fertiges_netz(
 
     ziel = zielvolumen_mm3(aufgabe)
     # **Einmal vorn glätten**, damit Schwelle, Hohlraumfüllung und Netz dasselbe Feld sehen.
-    dichte = glaette_feld(dichte, aufgabe.gitter, feldglaettung_voxel)
+    dichte = glaette_feld(
+        dichte, aufgabe.gitter, feldglaettung_voxel, auflage=not aufgabe.drucker.isotrop
+    )
     schwelle = SCHWELLE
     bisektion = False
     gefuellt_gesamt = 0
