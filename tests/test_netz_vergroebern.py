@@ -194,8 +194,10 @@ class TestDerNachweisBenutztEs:
 
         from voxwerk.validation import am_netz
 
-        quelle = inspect.getsource(am_netz.nachweis_am_netz)
-        assert "vergroebere_fuer_nachweis(" in quelle
+        # Seit dem 29.11.2026 vernetzt `vernetze_fuer_nachweis` (auch vorab im eigenen Prozess);
+        # `nachweis_am_netz` ruft sie, wenn kein Netz vorab kommt.
+        assert "vernetze_fuer_nachweis(" in inspect.getsource(am_netz.nachweis_am_netz)
+        assert "vergroebere_fuer_nachweis(" in inspect.getsource(am_netz.vernetze_fuer_nachweis)
 
 
 class TestWennDieVergroeberungDasNetzOeffnet:

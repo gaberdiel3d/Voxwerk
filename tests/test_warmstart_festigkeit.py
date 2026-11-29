@@ -82,8 +82,12 @@ class TestDieStufenStartenWarm:
         aufrufe = []
         echt = FEOperator.loese_mehrere
 
-        def loese_mehrere(self, skalierung, kraefte, verfahren="automatisch", starts=None):
-            ergebnis = echt(self, skalierung, kraefte, verfahren=verfahren, starts=starts)
+        def loese_mehrere(
+            self, skalierung, kraefte, verfahren="automatisch", starts=None, toleranz=None
+        ):
+            ergebnis = echt(
+                self, skalierung, kraefte, verfahren=verfahren, starts=starts, toleranz=toleranz
+            )
             aufrufe.append((starts, ergebnis))
             return ergebnis
 
@@ -103,8 +107,12 @@ class TestDieStufenStartenWarm:
 
         echt = FEOperator.loese_mehrere
 
-        def kalt_loesen(self, skalierung, kraefte, verfahren="automatisch", starts=None):
-            return echt(self, skalierung, kraefte, verfahren=verfahren, starts=None)
+        def kalt_loesen(
+            self, skalierung, kraefte, verfahren="automatisch", starts=None, toleranz=None
+        ):
+            return echt(
+                self, skalierung, kraefte, verfahren=verfahren, starts=None, toleranz=toleranz
+            )
 
         monkeypatch.setattr(FEOperator, "loese_mehrere", kalt_loesen)
         kalt = pruefe_festigkeit(aufgabe, rho, verfahren="mehrgitter")
