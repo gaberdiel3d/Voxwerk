@@ -119,3 +119,30 @@ class TestDerBefundIstUnveraenderlich:
         with pytest.raises(dataclasses.FrozenInstanceError):
             befund.masse_eingehalten = False  # type: ignore[misc]
         assert isinstance(befund, Zulaessigkeit)
+
+
+class TestDieStuetzeUnterGeschuetztenZonen:
+    """Durchsicht 29.11.2026: Die MMA-Bedingung fehlte in Zulaessigkeit und Bericht."""
+
+    @staticmethod
+    def befund(zone):
+        ergebnis = Ergebnis()
+        ergebnis.zonenstuetze = zone
+        return zulaessigkeit(Lauf(0.0, ergebnis))
+
+    def test_ohne_bedingung_gibt_es_nichts_zu_pruefen(self):
+        assert self.befund(None).zonenstuetze_eingehalten is None
+        assert self.befund(None).zulaessig
+
+    def test_verletzt_ist_der_entwurf_nicht_zulaessig(self):
+        from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
+
+        befund = self.befund(22.7 * ZONENSTUETZE_TOLERANZ)
+        assert not befund.zulaessig
+        assert "Stütze unter geschützten Zonen" in befund.als_text()
+        assert "nicht eingehalten" in befund.als_text()
+
+    def test_eingehalten_bleibt_er_zulaessig(self):
+        from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
+
+        assert self.befund(0.5 * ZONENSTUETZE_TOLERANZ).zulaessig

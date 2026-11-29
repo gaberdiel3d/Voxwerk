@@ -443,6 +443,23 @@ class Ergebnis:
     robust: RobusterAbschluss | None = None
     stuetzbedarf: float | None = None
     stuetzgewicht: float | None = None
+    zonenstuetze: float | None = None
+    """Mittleres Stuetzdefizit² der Zonen-Unterseiten am Ende, `None` ohne diese Bedingung."""
+
+    erste_iteration: int = 0
+    """Die Nummer der ersten Iteration dieses Laufs (`optimiere(erste_iteration=...)`)."""
+
+    @property
+    def naechste_iteration(self) -> int:
+        """Die **absolute** Nummer, mit der ein Warmstart fortsetzt.
+
+        `iterationen` zaehlt nur die Iterationen dieses Laufs. Ein Warmstart braucht die absolute
+        Nummer, sonst beginnen die Fortsetzungen von p und beta von vorn (Durchsicht vom
+        29.11.2026: der zweite Durchlauf der Nachrechnung begann bei Iteration 20 statt 60).
+        """
+        if self.protokoll:
+            return self.protokoll[-1].iteration + 1
+        return self.erste_iteration + self.iterationen
 
 
 # Vorsilbe fuer die Felder des Optimiererzustands in der Datei. Ohne sie waere
@@ -809,7 +826,9 @@ def konvergiert(protokoll: Sequence[Any], k: Konstanten, ziel_volumenanteil: flo
     Ueber die letzten `konvergenz_fenster` Zeilen: alle nach dem Ende der Fortsetzung, alle in
     derselben Phase (eine ausgesetzte b1n-Iteration hat eine andere Nachgiebigkeit), mittlere
     Dichteaenderung (`aenderung_rms`) und relative Zielaenderung je Schritt unter den Schwellen,
-    Masse innerhalb `MASSE_TOLERANZ`.
+    Masse innerhalb `MASSE_TOLERANZ` und, wo gestellt, die Stuetze unter geschuetzten Zonen
+    innerhalb `ZONENSTUETZE_TOLERANZ` (Durchsicht 29.11.2026: vorher endete ein Lauf auch mit
+    verletzter Zonenstuetze als "konvergiert").
     """
     n = k.konvergenz_fenster
     if not k.konvergenz_abbruch or len(protokoll) < n:
@@ -827,6 +846,9 @@ def konvergiert(protokoll: Sequence[Any], k: Konstanten, ziel_volumenanteil: flo
             k.konvergenz_zielaenderung
         ):
             return False
+    zone = getattr(fenster[-1], "zonenstuetze", None)
+    if zone is not None and zone > ZONENSTUETZE_TOLERANZ:
+        return False
     v = fenster[-1].volumenanteil
     return abs(v - ziel_volumenanteil) <= MASSE_TOLERANZ * ziel_volumenanteil
 
@@ -906,6 +928,15 @@ class Zulaessigkeit:
     masse_eingehalten: bool
     hoechste_bedingung: float | None
     abbruchgrund: str
+    zonenstuetze: float | None = None
+    """Mittleres Stuetzdefizit² der Zonen-Unterseiten am Ende; `None` ohne diese Bedingung."""
+
+    @property
+    def zonenstuetze_eingehalten(self) -> bool | None:
+        """`None`, wenn die Stuetze unter geschuetzten Zonen nicht gestellt war."""
+        if self.zonenstuetze is None:
+            return None
+        return self.zonenstuetze <= ZONENSTUETZE_TOLERANZ
 
     @property
     def festigkeit_eingehalten(self) -> bool | None:
@@ -916,7 +947,11 @@ class Zulaessigkeit:
 
     @property
     def zulaessig(self) -> bool:
-        return self.masse_eingehalten and self.festigkeit_eingehalten is not False
+        return (
+            self.masse_eingehalten
+            and self.festigkeit_eingehalten is not False
+            and self.zonenstuetze_eingehalten is not False
+        )
 
     def als_text(self) -> str:
         teile = [
@@ -928,6 +963,12 @@ class Zulaessigkeit:
                 f"Festigkeitsbedingung {self.hoechste_bedingung:.3f} (Grenze "
                 f"{GRENZE_BEDINGUNG:g})"
                 + ("" if self.festigkeit_eingehalten else " -- nicht eingehalten")
+            )
+        if self.zonenstuetze is not None:
+            teile.append(
+                f"Stütze unter geschützten Zonen {self.zonenstuetze:.4f} (Grenze "
+                f"{ZONENSTUETZE_TOLERANZ:g})"
+                + ("" if self.zonenstuetze_eingehalten else " -- nicht eingehalten")
             )
         vorne = "Beim Abbruch eingehalten: " if self.zulaessig else "Beim Abbruch: "
         return vorne + "; ".join(teile)
@@ -962,6 +1003,7 @@ def zulaessigkeit(lauf: Any) -> Zulaessigkeit:
         masse_eingehalten=abs(float(lauf.massenabweichung)) <= MASSE_TOLERANZ,
         hoechste_bedingung=max(werte) if werte else None,
         abbruchgrund=str(lauf.ergebnis.abbruchgrund),
+        zonenstuetze=getattr(lauf.ergebnis, "zonenstuetze", None),
     )
 
 
@@ -1258,6 +1300,8 @@ def optimiere(
         robust=abschluss,
         stuetzbedarf=werte.stuetzbedarf,
         stuetzgewicht=k.stuetzgewicht if werte.stuetzbedarf is not None else None,
+        zonenstuetze=werte.zonenstuetze,
+        erste_iteration=erste_iteration,
     )
 
 

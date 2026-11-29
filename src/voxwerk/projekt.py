@@ -1233,7 +1233,7 @@ def rechne_projekt(
     schreibe_checkpoint(
         ziel / ENTWURF_NPZ,
         ergebnis.x,
-        ergebnis.protokoll[-1].iteration + 1 if ergebnis.protokoll else ab,
+        ergebnis.naechste_iteration,
         bezug=ergebnis.bezug,
         kennung=kennung,
         rueckfaelle_bisher=ergebnis.rueckfaelle_bisher,

@@ -623,7 +623,8 @@ def baue_laeufer(
         )
 
     def laeufer(aufgabe: Aufgabe, warmstart: Any) -> Durchlauf:
-        ab = int(warmstart.iterationen)
+        # Absolut, nicht `warmstart.iterationen`: Das zaehlt nur den letzten Durchlauf.
+        ab = int(warmstart.naechste_iteration)
         # **Die Umschaltung auf b1n wandert mit**, damit ein umgeschalteter
         # Lauf nicht still in die Kette ohne b1n zurueckfaellt. Die Schranke
         # V*_dil gehoert aber zum alten Ziel; sie wird beim ersten Aufruf nach

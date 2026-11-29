@@ -127,3 +127,17 @@ def test_die_schleife_bricht_konvergiert_ab():
     assert e.abbruchgrund == "konvergiert", (e.iterationen, e.protokoll[-1])
     assert e.iterationen < 120
     assert e.protokoll[-1].iteration >= k.fortsetzung_fertig_ab
+
+
+def test_mit_verletzter_zonenstuetze_nicht_konvergiert():
+    """Durchsicht 29.11.2026: Ein Lauf endete als "konvergiert", obwohl sie verletzt war."""
+    from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
+
+    k = _k()
+    ab = k.fortsetzung_fertig_ab
+    p = [_zeile(i) for i in range(ab, ab + k.konvergenz_fenster)]
+    for z in p:
+        z.zonenstuetze = 0.5 * ZONENSTUETZE_TOLERANZ
+    assert konvergiert(p, k, ZIEL)
+    p[-1].zonenstuetze = 22.7 * ZONENSTUETZE_TOLERANZ
+    assert not konvergiert(p, k, ZIEL)

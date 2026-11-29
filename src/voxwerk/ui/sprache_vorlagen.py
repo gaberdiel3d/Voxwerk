@@ -4164,6 +4164,9 @@ VORLAGEN: dict[str, str] = {
         "The convergence window needs at least two iterations, given are {0}."
     ),
     "Festigkeitsbedingung {0} (Grenze {1})": "Strength constraint {0} (limit {1})",
+    "Stütze unter geschützten Zonen {0} (Grenze {1})": (
+        "Support under protected zones {0} (limit {1})"
+    ),
     "frei {0} GB": "free {0} GB",
     "Das Dichtefeld braucht {0} Elemente, angegeben sind {1}.": (
         "The density field needs {0} elements, given are {1}."

@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
 from voxwerk.postprocess.abdeckung import GRENZE_ANTEIL
 from voxwerk.report.annahmen import annahmen_in_bericht
 from voxwerk.ressourcen import NAME, logo_daten_uri
@@ -525,6 +526,16 @@ def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
                 _zahl(befund.hoechste_bedingung, 3),
                 "höchster Wert über die Lastfälle, Grenze 1,0"
                 + ("" if befund.festigkeit_eingehalten else " -- **nicht eingehalten**"),
+            )
+        )
+    zone = getattr(befund, "zonenstuetze", None)
+    if zone is not None:
+        abschnitt.zeilen.append(
+            Zeile(
+                "Stütze unter geschützten Zonen",
+                _zahl(zone, 4),
+                f"mittleres Defizit² höchstens {ZONENSTUETZE_TOLERANZ:g}"
+                + ("" if befund.zonenstuetze_eingehalten else " -- **nicht eingehalten**"),
             )
         )
     abschnitt.zeilen.append(Zeile("Abbruchgrund", befund.abbruchgrund))

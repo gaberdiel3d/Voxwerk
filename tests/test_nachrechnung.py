@@ -40,6 +40,7 @@ from voxwerk.optimize.nachrechnung import (
     HOECHSTENS_DURCHLAEUFE,
     Durchlauf,
     aufgabe_mit_volumenanteil,
+    baue_laeufer,
     naechster_schritt,
     naechster_volumenanteil,
     rechne_nach,
@@ -664,3 +665,29 @@ class TestBeurteileMitSchonGerechneterPruefung:
         pruefung = pruefe_festigkeit(a, lauf.ergebnis.dichte, schwelle=0.3)
         d = beurteile(a, lauf.ergebnis, pruefung=pruefung)
         assert d.r == pytest.approx(verhaeltnis(pruefung))
+
+
+def test_der_zweite_durchlauf_setzt_mit_der_absoluten_iteration_fort():
+    """Durchsicht 29.11.2026: Der Warmstart zaehlte nur den letzten Durchlauf.
+
+    Der zweite Durchlauf begann bei Iteration 20 statt 60 -- mit p 2 und beta 1 von vorn.
+    """
+    from voxwerk.optimize import Konstanten
+    from voxwerk.optimize.lauf import fuehre_lauf_aus
+
+    a = kragarm(nelx=10, nely=6, nelz=3, d_min=1.5, last_N=120.0)
+    k = Konstanten(max_iterationen=12)
+    erst = fuehre_lauf_aus(a, konstanten=k, verfahren="direkt")
+    laeufer = baue_laeufer(
+        konstanten=k,
+        verfahren="direkt",
+        mit_festigkeit=False,
+        iterationen_je_durchlauf=5,
+        mindestgroesse_robust=False,
+    )
+    d1 = laeufer(aufgabe_mit_volumenanteil(a, 0.5), erst.ergebnis)
+    d2 = laeufer(aufgabe_mit_volumenanteil(a, 0.55), d1.ergebnis)
+    ende_1 = d1.ergebnis.protokoll[-1].iteration
+    assert d1.ergebnis.protokoll[0].iteration == erst.ergebnis.protokoll[-1].iteration + 1
+    assert d2.ergebnis.protokoll[0].iteration == ende_1 + 1
+    assert d2.ergebnis.naechste_iteration == d2.ergebnis.protokoll[-1].iteration + 1
