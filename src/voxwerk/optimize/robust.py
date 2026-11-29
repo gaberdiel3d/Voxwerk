@@ -48,6 +48,7 @@ from voxwerk.optimize.funktionale import (
     Iterationswerte,
     grauanteil,
     stufe_volumen,
+    zuordnen,
 )
 
 if TYPE_CHECKING:
@@ -542,6 +543,9 @@ class RobusteFormulierung:
             # erodierende Projektion. Der Filter laeuft dabei auf derselben Eingabe wie in der
             # mittleren Kette und rechnet nicht neu (`Ueberhangfilter._lauf_zu`).
             bis = filter_stellen[0] + 1
+            # Die Stufe der gedruckten Dichte in der erodierten Kette: dort steigen Stuetzbedarf
+            # und Zonenstuetze ein (`auswerten`) -- dasselbe Feld wie `rho` der mittleren Kette.
+            self._stufe_gedruckt_ero: int | None = len(vorn) + bis
             self.ero = Entwurfskette(
                 *vorn,
                 self._projektion,
@@ -551,6 +555,7 @@ class RobusteFormulierung:
                 *hinten[bis:],
             )
         else:
+            self._stufe_gedruckt_ero = None
             self.ero = Entwurfskette(*vorn, self._ero_projektion, *hinten)
         self.dil = Entwurfskette(*vorn, self._dil_projektion, *ohne)
         self.dil_exakt = Entwurfskette(*vorn, self._dil_projektion, *hinten)
@@ -736,7 +741,21 @@ class RobusteFormulierung:
                 d_ero, kraefte, strafexponent, nachfuehren, loeser, loesungen
             )
             festigkeit = tuple(werte_g)
-        zurueck = self.ero.backward_many([(d_dichte, None)] + [(a, None) for a in ableitungen])
+        auftraege: list[tuple[np.ndarray, int | None]] = [(d_dichte, None)]
+        auftraege += [(a, None) for a in ableitungen]
+        # **Stuetzbedarf und Zonenstuetze im selben Gang** (Durchsicht 29.11.2026): Mit "erst
+        # drucken, dann erodieren" liegt die gedruckte Dichte des mittleren Entwurfs als Stufe in
+        # der erodierten Kette; die Ableitung steigt dort ein und spart einen ganzen Gang durch den
+        # Ueberhangfilter (Fontblock: 7,0 s je Iteration, bitgleich). Ohne diese Stufe (alte
+        # Reihenfolge) geht sie wie bisher durch die mittlere Kette.
+        stuetzen: list = [None, None]
+        if self._stufe_gedruckt_ero is not None:
+            stuetzen = f.stuetzwerte(self.ero.zwischenwert(self._stufe_gedruckt_ero))
+            auftraege += [(s[1], self._stufe_gedruckt_ero) for s in stuetzen if s is not None]
+        zurueck = self.ero.backward_many(auftraege)
+        n_fest = len(ableitungen)
+        d_festigkeit = tuple(zurueck[1 : 1 + n_fest])
+        stuetz_paare = zuordnen(stuetzen, zurueck[1 + n_fest :])
 
         n = f.n_aktiv
         self.dil.forward(werte)
@@ -747,8 +766,11 @@ class RobusteFormulierung:
         rho = f.kette.zwischenwert(f._stufe_volumen)
         v_int = float(rho.mean())
         schranke = self._schranke(v_dil, v_int, nachfuehren)
-        stuetzbedarf, d_stuetzbedarf = f.stuetzbedarf(rho)
-        zonenstuetze, d_zonenstuetze = f.zonenstuetze_bei(rho)
+        if self._stufe_gedruckt_ero is None:
+            stuetzen = f.stuetzwerte(rho)
+            gaenge = [(s[1], f._stufe_volumen) for s in stuetzen if s is not None]
+            stuetz_paare = zuordnen(stuetzen, f.kette.backward_many(gaenge) if gaenge else [])
+        (stuetzbedarf, d_stuetzbedarf), (zonenstuetze, d_zonenstuetze) = stuetz_paare
 
         return Iterationswerte(
             nachgiebigkeit=c_ero,
@@ -758,7 +780,7 @@ class RobusteFormulierung:
             dichte=dichte,
             grauanteil=grauanteil(rho),
             festigkeit=festigkeit,
-            d_festigkeit=tuple(zurueck[1:]),
+            d_festigkeit=d_festigkeit,
             loesungen=tuple(mitschrift),
             volumenschranke=schranke,
             volumen_gedruckt=v_int,

@@ -61,6 +61,21 @@ def stufe_volumen(kette: Entwurfskette) -> int:
     return len(kette.stufen) - 2
 
 
+def zuordnen(
+    stuetzen: list[tuple[float, np.ndarray] | None], ableitungen: Sequence[np.ndarray]
+) -> list[tuple[float | None, np.ndarray | None]]:
+    """Je Stuetzbewertung (`Funktionale.stuetzwerte`) Wert und Ableitung nach x, sonst (None, None).
+
+    `ableitungen` sind die Ergebnisse von `backward_many` fuer die vorhandenen Bewertungen, in
+    derselben Reihenfolge.
+    """
+    reste = iter(ableitungen)
+    paare = [(None, None) if s is None else (s[0], next(reste)) for s in stuetzen]
+    if next(reste, None) is not None:
+        raise RuntimeError("Mehr Ableitungen als Stützbewertungen -- die Aufträge passen nicht.")
+    return paare
+
+
 def grauanteil(dichte: np.ndarray) -> float:
     """Mass fuer die Unschaerfe des Entwurfs: 0 = binaer, 1 = alles 0,5.
 
@@ -240,19 +255,19 @@ class Funktionale:
         # eine neue Liste an, `_mitschreiben` haengt daran an.
         self._mitschrift: list[Loesungsbericht] = []
 
-    def stuetzbedarf(self, rho: np.ndarray) -> tuple[float | None, np.ndarray | None]:
-        """Stützkontakt und Ableitung nach x am zuletzt gerechneten mittleren Entwurf."""
-        if self.stuetzbewertung is None:
-            return None, None
-        wert, d_rho = self.stuetzbewertung(rho)
-        return wert, self.kette.backward(d_rho, von_stufe=self._stufe_volumen)
+    def stuetzwerte(self, rho: np.ndarray) -> list[tuple[float, np.ndarray] | None]:
+        """Stützkontakt und Stützdefizit der Zonen am gedruckten Entwurf `rho`, je mit `d/d rho`.
 
-    def zonenstuetze_bei(self, rho: np.ndarray) -> tuple[float | None, np.ndarray | None]:
-        """Stützdefizit der Zonen-Unterseiten und Ableitung nach x am gedruckten Entwurf."""
-        if self.zonenstuetze is None:
-            return None, None
-        wert, d_rho = self.zonenstuetze(rho)
-        return wert, self.kette.backward(d_rho, von_stufe=self._stufe_volumen)
+        Je Eintrag `(wert, d_rho)` oder None, wenn die Bewertung fehlt; Reihenfolge Stützbedarf,
+        Zonenstütze. Die Ableitung nach x bildet der Aufrufer **im selben Rückwärtsgang** wie die
+        Nachgiebigkeit (`Entwurfskette.backward_many`, Einstieg an der gedruckten Dichte): Ein
+        eigener Gang durch den Überhangfilter kostete am Fontblock 7,3 s je Iteration
+        (Durchsicht vom 29.11.2026).
+        """
+        return [
+            None if bewertung is None else bewertung(rho)
+            for bewertung in (self.stuetzbewertung, self.zonenstuetze)
+        ]
 
     def _mitschreiben(self, loeser, art: str = "zustand") -> Mitschrift:
         """Der Loeser in einer Huelle, die jede Loesung fuer das Protokoll festhaelt."""
@@ -410,15 +425,21 @@ class Funktionale:
         # sie als eigene Nebenbedingungen und nicht als Summe. Das Volumen
         # haengt an rho_quer, also faellt fuer seinen Weg die Zonenmaske
         # heraus -- es steigt eine Stufe frueher ein.
+        #
+        # Stuetzbedarf und Zonenstuetze haengen wie das Volumen an rho_quer und steigen dort ein.
+        stuetzen = self.stuetzwerte(rho_quer)
         auftraege: list[tuple[np.ndarray, int | None]] = [(d_dichte, None)]
         auftraege += [(a, None) for a in ableitungen]
         auftraege.append((np.full(self.n_aktiv, 1.0 / self.n_aktiv), self._stufe_volumen))
+        auftraege += [(s[1], self._stufe_volumen) for s in stuetzen if s is not None]
         zurueck = self.kette.backward_many(auftraege)
         d_nachgiebigkeit = zurueck[0]
-        d_festigkeit = tuple(zurueck[1:-1])
-        d_volumenanteil = zurueck[-1]
-        stuetzbedarf, d_stuetzbedarf = self.stuetzbedarf(rho_quer)
-        zonenstuetze, d_zonenstuetze = self.zonenstuetze_bei(rho_quer)
+        n_fest = len(ableitungen)
+        d_festigkeit = tuple(zurueck[1 : 1 + n_fest])
+        d_volumenanteil = zurueck[1 + n_fest]
+        (stuetzbedarf, d_stuetzbedarf), (zonenstuetze, d_zonenstuetze) = zuordnen(
+            stuetzen, zurueck[2 + n_fest :]
+        )
 
         return Iterationswerte(
             nachgiebigkeit=nachgiebigkeit,

@@ -139,6 +139,24 @@ class TestInDerOptimierung:
                 w.d_zonenstuetze @ richtung, rel=1e-4, abs=1e-9
             )
 
+    def test_b1n_nimmt_die_ableitung_im_selben_gang_mit_und_rechnet_dasselbe(self):
+        """Durchsicht 29.11.2026: Einstieg an der gedruckten Dichte der erodierten Kette.
+
+        Dasselbe Ergebnis wie der fruehere eigene Gang durch die mittlere Kette.
+        """
+        a = _aufgabe_mit_schwebender_zone()
+        f, r = robust_zu(a, Konstanten(), beta=4.0)
+        umgeschaltet(r)
+        assert r._stufe_gedruckt_ero is not None
+        x = np.random.default_rng(23).uniform(0.1, 0.9, a.zonen.n_aktiv)
+        w = r.auswerten(x, 3, nachfuehren=False)
+        f.kette.forward(x)
+        rho = f.kette.zwischenwert(f._stufe_volumen)
+        wert, d_rho = f.zonenstuetze(rho)
+        einzeln = f.kette.backward(d_rho, von_stufe=f._stufe_volumen)
+        assert w.zonenstuetze == wert
+        np.testing.assert_allclose(w.d_zonenstuetze, einzeln, rtol=1e-12, atol=1e-15)
+
     def test_mma_bekommt_eine_bedingung_mehr(self):
         a = _aufgabe_mit_schwebender_zone()
         f, _ = robust_zu(a, Konstanten(), beta=4.0)
