@@ -131,7 +131,7 @@ def interne_konstanten(k: Konstanten) -> dict[str, tuple[str, str]]:
             "die übrigen ab (Gesamtkraft gleich); darüber wartet die Umschaltung",
         ),
         "Nachführung V*_dil": (
-            f"alle {k.schranke_alle} Iterationen",
+            "jede Iteration" if k.schranke_alle == 1 else f"alle {k.schranke_alle} Iterationen",
             "V*_dil = V* V_dil / V_int (Fernández u. a. 2020, Gl. 13), gesetzt bei der Umschaltung",
         ),
         "Erodierter Entwurf": (

@@ -2315,6 +2315,7 @@ KATALOG: dict[str, str] = {
         "The support need has sensitivities of both signs and needs MMA."
     ),
     " -- nicht eingehalten": " -- not met",
+    "jede Iteration": "every iteration",
     "Mehr Ableitungen als Stützbewertungen -- die Aufträge passen nicht.": (
         "More derivatives than support evaluations -- the jobs do not match."
     ),

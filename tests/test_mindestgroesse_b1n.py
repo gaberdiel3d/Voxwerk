@@ -166,7 +166,7 @@ class TestKonstanten:
         assert k.umschalt_beta == 4.0
         assert k.umschalt_grauanteil == 0.30
         assert (k.eta_erodiert, k.eta_dilatiert) == (0.75, 0.25)
-        assert k.schranke_alle == 10
+        assert k.schranke_alle == 1
 
     @pytest.mark.parametrize(
         "falsch",
@@ -185,7 +185,7 @@ class TestKonstanten:
 
     def test_die_kennung_nennt_alle_werte_von_b1n(self):
         text = kennung(Konstanten())
-        for teil in ("0.75/0.25", "p >= 3", "beta >= 4", "<= 0.3", "alle 10"):
+        for teil in ("0.75/0.25", "p >= 3", "beta >= 4", "<= 0.3", "alle 1 "):
             assert teil in text
 
     def test_die_kennung_haengt_nicht_an_der_iterationszahl(self):
@@ -283,7 +283,7 @@ class TestKriterium:
 
 class TestTakt:
     def test_gesetzt_bei_der_umschaltung_und_alle_zehn_aufrufe(self):
-        k = Konstanten(**SCHNELL)
+        k = Konstanten(**SCHNELL, schranke_alle=10)  # der Takt selbst, unabhaengig von der Vorgabe
         _, r = robust_zu(aufgabe(), k)
         r.merke_grauanteil(0.1)
         r.pruefe_umschaltung(STUFE)

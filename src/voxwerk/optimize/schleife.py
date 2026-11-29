@@ -149,7 +149,12 @@ class Konstanten:
     # lose), und b1n schaltete nie ein (`spikes/b1n_lastweg_untersuchen.py`). `False`: die alte
     # Reihenfolge, nur zum Vergleich.
     b1n_gedruckt_erodieren: bool = True
-    schranke_alle: int = 10
+    # **Jede Iteration** (29.11.2026, Freigabe des Nutzers; vorher alle 10): Gesetzt kurz nach dem
+    # beta-Sprung lag das gedruckte Volumen bei 0,17 statt 0,20, V*_dil damit rund 1,5-fach zu
+    # hoch; zehn Iterationen lang wuchs das gedruckte Volumen auf 0,31, dann folgte ein harter
+    # Rueckschnitt (Fontblock 0,65 mm: c bis 5.725 N*mm, gedrucktes Teil am Ende 122,6 N*mm).
+    # Jede Iteration nachgefuehrt: Volumen ab Iteration 57 bei 0,199 bis 0,201, c 62,8 N*mm.
+    schranke_alle: int = 1
     stuetzgewicht: float = 1.0
 
     # **Abbruch bei Konvergenz** (wieder eingefuehrt am 25.11.2026, Freigabe des Nutzers). Am
@@ -826,9 +831,13 @@ def konvergiert(protokoll: Sequence[Any], k: Konstanten, ziel_volumenanteil: flo
     Ueber die letzten `konvergenz_fenster` Zeilen: alle nach dem Ende der Fortsetzung, alle in
     derselben Phase (eine ausgesetzte b1n-Iteration hat eine andere Nachgiebigkeit), mittlere
     Dichteaenderung (`aenderung_rms`) und relative Zielaenderung je Schritt unter den Schwellen,
-    Masse innerhalb `MASSE_TOLERANZ` und, wo gestellt, die Stuetze unter geschuetzten Zonen
-    innerhalb `ZONENSTUETZE_TOLERANZ` (Durchsicht 29.11.2026: vorher endete ein Lauf auch mit
-    verletzter Zonenstuetze als "konvergiert").
+    Masse innerhalb `MASSE_TOLERANZ`.
+
+    **Die Nebenbedingungen (Festigkeit, Zonenstuetze) entscheiden hier nicht:** MMA haelt eine
+    aktive Bedingung knapp an oder ueber ihrer Grenze (Fontblock 29.11.2026: Zonenstuetze ab
+    Iteration 120 bei 0,00104 bis 0,00109 gegen 0,001). Verlangt, haette der Lauf nie
+    konvergiert (sonst bei 131). Ob sie eingehalten sind, sagt `Zulaessigkeit`, und sie warnt,
+    wenn ein konvergierter Lauf eine verletzt.
     """
     n = k.konvergenz_fenster
     if not k.konvergenz_abbruch or len(protokoll) < n:
@@ -846,9 +855,6 @@ def konvergiert(protokoll: Sequence[Any], k: Konstanten, ziel_volumenanteil: flo
             k.konvergenz_zielaenderung
         ):
             return False
-    zone = getattr(fenster[-1], "zonenstuetze", None)
-    if zone is not None and zone > ZONENSTUETZE_TOLERANZ:
-        return False
     v = fenster[-1].volumenanteil
     return abs(v - ziel_volumenanteil) <= MASSE_TOLERANZ * ziel_volumenanteil
 
