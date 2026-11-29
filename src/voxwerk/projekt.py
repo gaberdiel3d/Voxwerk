@@ -110,6 +110,7 @@ from voxwerk.report import (
 )
 from voxwerk.strength import GRENZE, MODENNAMEN, pruefe_festigkeit
 from voxwerk.strength.netzspannung import schreibe_netzspannung
+from voxwerk.strength.pruefung import PRUEFTOLERANZ
 from voxwerk.strength.spannungsbild import schreibe_spannungsbild, spannungsbild
 from voxwerk.strength.urteil import festigkeitsurteil
 from voxwerk.ui.pruefansicht import pruefansicht
@@ -1671,6 +1672,12 @@ def rechne_projekt(
                 }
                 if aufgabe.drucker.ueberhang_erzwungen and aufgabe.zonen.fest.any()
                 else {}
+            ),
+            "Lösertoleranz der Festigkeitsprüfung": (
+                f"{PRUEFTOLERANZ:g} relativ",
+                "PRUEFTOLERANZ: Die Prüfung am Voxelmodell (drei Materialwerte, voller "
+                "Entwurfsraum) löst bis zu diesem Residuum; am Fontblock gemessen ändert das die "
+                "Auslastung erst in der siebten Stelle [A]",
             ),
             **(
                 {

@@ -77,6 +77,14 @@ GRENZE = 1.0
 
 SCHWELLE = 0.5
 
+PRUEFTOLERANZ = 1e-6
+"""Lösertoleranz der Festigkeitsprüfung am Voxelmodell (relatives Residuum).
+
+Bis zum 29.11.2026 `STANDARD_TOLERANZ` = 1e-8 (Freigabe des Nutzers). Gemessen am Fontblock
+(0,65 mm, drei Materialwerte): 264 -> 218 s; Auslastung je Stufe auf sechs Stellen gleich
+(mittel 0,348741), Spannungsbild höchstens 1,0e-6 MPa anders bei 7,56 MPa Spitze. Der Nachweis am
+Tetraedernetz bleibt bei 1e-8. [A] -- ein Bauteil gemessen."""
+
 
 @dataclass(frozen=True)
 class Stufenbefund:
@@ -400,7 +408,7 @@ def pruefe_festigkeit(
             lastfall.kraft_bei(materiell.astype(np.float64)) for lastfall in aufgabe.lastfaelle
         ]
         verschiebungen = operator.loese_mehrere(
-            skalierung, lasten, verfahren=verfahren, starts=vorige
+            skalierung, lasten, verfahren=verfahren, starts=vorige, toleranz=PRUEFTOLERANZ
         )
         vorige = verschiebungen
         for lastfall, last, u in zip(aufgabe.lastfaelle, lasten, verschiebungen, strict=True):

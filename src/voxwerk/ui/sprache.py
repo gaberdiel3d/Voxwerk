@@ -2316,6 +2316,16 @@ KATALOG: dict[str, str] = {
     ),
     " -- nicht eingehalten": " -- not met",
     "jede Iteration": "every iteration",
+    "Lösertoleranz der Festigkeitsprüfung": "Solver tolerance of the strength check",
+    (
+        "PRUEFTOLERANZ: Die Prüfung am Voxelmodell (drei Materialwerte, voller "
+        "Entwurfsraum) löst bis zu diesem Residuum; am Fontblock gemessen ändert das die "
+        "Auslastung erst in der siebten Stelle [A]"
+    ): (
+        "PRUEFTOLERANZ: The check on the voxel model (three material values, full design space) "
+        "solves to this residual; measured on the Fontblock, the utilization changes only in "
+        "the seventh digit [A]"
+    ),
     "Mehr Ableitungen als Stützbewertungen -- die Aufträge passen nicht.": (
         "More derivatives than support evaluations -- the jobs do not match."
     ),

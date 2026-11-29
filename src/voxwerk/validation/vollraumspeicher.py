@@ -34,7 +34,7 @@ import numpy as np
 from voxwerk.validation.netzspeicher import SPEICHER_UMGEBUNG
 from voxwerk.validation.netzspeicher import speicherordner as _netzspeicherordner
 
-VERSION = 1
+VERSION = 2  # 2: Festigkeitsprüfung mit PRUEFTOLERANZ (29.11.2026)
 """Erhöhen, wenn sich ändert, wie der volle Entwurfsraum gerechnet wird (Festigkeitsprüfung,
 Löser, Spannungsbild); alte Einträge gelten dann als nicht da."""
 

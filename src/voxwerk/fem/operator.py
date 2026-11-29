@@ -584,6 +584,7 @@ class FEOperator:
         kraefte: Sequence[np.ndarray],
         verfahren: str = "automatisch",
         starts: Sequence[np.ndarray | None] | None = None,
+        toleranz: float | None = None,
     ) -> list[np.ndarray]:
         """Loest mehrere Lastfaelle mit **einem** Zusammenbau und **einer** Faktorisierung.
 
@@ -593,6 +594,8 @@ class FEOperator:
         `starts`: je Kraftvektor ein Startwert fuer den iterativen Loeser (oder `None`), etwa die
         Loesung einer benachbarten Materialstufe (Warmstart der Festigkeitspruefung). Ein direkter
         Loeser uebergeht ihn; das Ergebnis aendert er nur im Rahmen der Loesertoleranz.
+
+        `toleranz`: wie bei `faktorisieren`; ohne Angabe `STANDARD_TOLERANZ`.
         """
         if starts is not None and len(starts) != len(kraefte):
             raise ValueError(
@@ -616,7 +619,7 @@ class FEOperator:
             return []
         self.pruefe_kraefte(vektoren)
         k = self.zusammenbauen(skalierung)
-        loeser = self.faktorisieren(k, verfahren, skalierung=skalierung)
+        loeser = self.faktorisieren(k, verfahren, toleranz, skalierung=skalierung)
         if starts is None:
             return [loeser.solve(f) for f in vektoren]
         return [loeser.solve(f, s) for f, s in zip(vektoren, starts, strict=True)]

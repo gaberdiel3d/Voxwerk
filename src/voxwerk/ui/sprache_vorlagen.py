@@ -4167,6 +4167,7 @@ VORLAGEN: dict[str, str] = {
     "  Vernetzen im eigenen Prozess gescheitert ({0}); hier vernetzt.": (
         "  Meshing in a separate process failed ({0}); meshed here instead."
     ),
+    "{0} relativ": "{0} relative",
     "Stütze unter geschützten Zonen {0} (Grenze {1})": (
         "Support under protected zones {0} (limit {1})"
     ),
