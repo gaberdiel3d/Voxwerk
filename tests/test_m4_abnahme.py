@@ -105,6 +105,11 @@ KURZ = Konstanten(max_iterationen=25, strafexponent_alle=5, beta_alle=8)
 # Lang genug, dass der Optimierer das Volumen nach dem Ueberhangfilter
 # wieder einholt. Mit 25 Iterationen blieb er 0,5 Prozent darunter.
 MITTEL = Konstanten(max_iterationen=60, strafexponent_alle=10, beta_alle=12)
+# Mit "eine Richtung je Brueckenflaeche" (29.11.2026) pendelt das Volumen nach beta 16: ganze
+# Flanken einer Brueckenflaeche fallen auf einmal weg, der Optimierer legt nach. Gemessen am
+# Kragarm (Reduktion 70): Iteration 60 bei 0,287, 90 bei 0,288, dazwischen und am Ende 0,298
+# bis 0,300. Fuer die Massenziele daher laenger.
+LANG = Konstanten(max_iterationen=120, strafexponent_alle=10, beta_alle=12)
 
 
 class TestDasMaterialKommtAusDemProfil:
@@ -151,7 +156,7 @@ class TestDasMaterialKommtAusDemProfil:
         Lauf; geprueft wird deshalb mit genug Iterationen.
         """
         aufgabe = kragarm(PLA_KENNWERTE, reduktion=70.0)
-        lauf = fuehre_lauf_aus(aufgabe, konstanten=MITTEL)
+        lauf = fuehre_lauf_aus(aufgabe, konstanten=LANG)
         assert lauf.ergebnis.volumenanteil == pytest.approx(0.30, abs=5e-3)
 
 
@@ -380,7 +385,7 @@ class TestLaufergebnis:
         unter dem Ziel -- das ist ein abgebrochener Lauf, kein verfehltes Ziel.
         """
         aufgabe = kragarm(PLA_KENNWERTE, reduktion=60.0)
-        lauf = fuehre_lauf_aus(aufgabe, konstanten=MITTEL)
+        lauf = fuehre_lauf_aus(aufgabe, konstanten=LANG)
         assert isinstance(lauf, Laufergebnis)
         assert lauf.erreichte_masse_t == pytest.approx(aufgabe.zielmasse_t(), rel=1e-2)
         assert abs(lauf.massenabweichung) < 1e-2

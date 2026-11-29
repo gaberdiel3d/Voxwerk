@@ -96,7 +96,8 @@ class TestImFertigenNetz:
     def test_die_warnung_nennt_die_zahl_der_gefuellten_elemente(self):
         a = aufgabe(reduktion=5.0)
         hohl = _block(a, (5, 6), (3, 4), (3, 4))
-        ergebnis = fertiges_netz(_feld(a, hohl), a)
+        # Ohne Rundung: Sonst glaettet sie das kleine Loch vor der Fuellung schon zu.
+        ergebnis = fertiges_netz(_feld(a, hohl), a, feldglaettung_voxel=0.0)
         assert any("Hohlraum" in w and "8" in w for w in ergebnis.warnungen)
 
     def test_ohne_hohlraum_keine_warnung_dazu(self):
