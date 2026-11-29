@@ -1846,6 +1846,11 @@ class Ueberhangfilter(Entwurfsstufe):
         wa = np.zeros((d["zeilen_a"], ny, nx))
         wx = np.zeros((d["zeilen_x"], ny, nx))
         w0 = np.zeros((n_g, ny, nx))
+        # Wo der Vorwaertslauf keinen Kandidaten ueber null fand, gibt es kein Gewicht.
+        if teiler_je is None:
+            traegt = np.repeat((bruecke > 0.0)[None], n_g, axis=0)
+        else:
+            traegt = lauf.richtungen[schicht] > 0.0
         bruecke_kerne.rueck_kern(
             1.0 - anker,
             1.0 - rho,
@@ -1865,6 +1870,7 @@ class Ueberhangfilter(Entwurfsstufe):
             d["gerade"],
             np.empty((ny, d["terme_max"])),
             np.empty((ny, d["terme_max"])),
+            traegt,
             wa,
             wx,
             w0,

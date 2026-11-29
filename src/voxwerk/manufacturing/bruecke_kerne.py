@@ -75,6 +75,12 @@ def ganze_potenz(p: float) -> int:
     return int(p) if p == int(p) and p >= 2.0 else 0
 
 
+VORPRUEFUNG_RAND = 1e-9
+"""Sicherheitsrand der Vorprüfung in `rueck_kern`: Eine Präfixsumme über einige hundert Summanden
+zwischen 0 und 1 rundet um höchstens rund 1e-13 anders als die Summe Summand für Summand; erst ab
+`1 + VORPRUEFUNG_RAND` gilt ein Paar sicher als null."""
+
+
 if NUMBA_DA:
 
     @njit(cache=True, inline="always")
@@ -176,11 +182,16 @@ if NUMBA_DA:
         kurz,
         arbeit_u,
         arbeit_r,
+        traegt,
         wa,
         wx,
         w0,
     ):
         """Rückwärts: die Gewichte des Brückenterms je Verschiebung (`_brueckengewichte`).
+
+        `traegt` (G, ny, nx): ob der Vorwärtslauf in Richtung g an der Zelle einen Kandidaten über
+        null fand (Term > 0). Wo nicht, bricht jeder Kandidat ohne Beitrag ab; die Zelle wird
+        übersprungen (Durchsicht 29.11.2026; bitgleich, nur schneller).
 
         `ua = 1 - Anker`, `ur = 1 - rho`; Gewichte je Richtung und Verschiebung in `wa` (Anker),
         `wx` (Dichte der Spanne) und `w0` (Verschiebung null, je Richtung, Form (G, ny, nx)).
@@ -189,20 +200,52 @@ if NUMBA_DA:
         `pn` ist `p` als ganze Zahl oder 0, `kurz` erlaubt die Kurzform `Wurzel/(M S)` des
         Vorfaktors (nur bei geradem `p`, wie im NumPy-Weg). `arbeit_u` und `arbeit_r` sind je
         Zeile ein Arbeitsfeld für die Terme einer Spanne.
+
+        **Vorprüfung mit Präfixsummen** (Durchsicht 29.11.2026): Die Summe `s` eines Paars ist
+        `ua^p` an beiden Enden plus `ur^p` über die Spanne; die Spanne kommt aus einer Präfixsumme
+        längs der Richtung in einem Schritt. Liegt diese Schätzung sicher über eins (Rand
+        `VORPRUEFUNG_RAND` für die Rundung der Präfixsumme), wäre der Kandidat null -- das Paar
+        fällt weg, ohne die Spanne abzulaufen. Ein Ende außerhalb des Gitters zählt als Summand 1
+        und fällt ebenso weg. Alle übrigen Paare rechnen wie vorher, Summand für Summand; das
+        Ergebnis bleibt bitgleich.
         """
         ny, nx = ua.shape
+        n_g = g_dy.size
+        urp = ur**p
+        uap = ua**p
+        praefix = np.empty((n_g, ny, nx))
+        for g in range(n_g):
+            for y in range(ny):
+                for x in range(nx):
+                    vy = y - g_dy[g]
+                    vx = x - g_dx[g]
+                    if 0 <= vy < ny and 0 <= vx < nx:
+                        praefix[g, y, x] = praefix[g, vy, vx] + urp[y, x]
+                    else:
+                        praefix[g, y, x] = urp[y, x]
         for y in prange(ny):
             u = arbeit_u[y]
             r = arbeit_r[y]
             for x in range(nx):
                 for k in range(p_a.size):
                     g = p_g[k]
+                    if not traegt[g, y, x]:
+                        continue
                     dy = g_dy[g]
                     dx = g_dx[g]
                     a = p_a[k]
                     b = p_b[k]
                     q = p_q[k]
                     n = a + b + 1
+                    ay = y - a * dy
+                    ax = x - a * dx
+                    by = y + b * dy
+                    bx = x + b * dx
+                    if not (0 <= ay < ny and 0 <= ax < nx and 0 <= by < ny and 0 <= bx < nx):
+                        continue
+                    spanne = praefix[g, by - dy, bx - dx] - praefix[g, ay, ax]
+                    if uap[ay, ax] + uap[by, bx] + spanne >= 1.0 + VORPRUEFUNG_RAND:
+                        continue
                     yy = y - a * dy
                     xx = x - a * dx
                     t = 1.0
