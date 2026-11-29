@@ -145,17 +145,17 @@ QUERNACHBARN = {
 }
 
 RICHTUNG_BETA = 16.0
-"""Steilheit der Schaerfung in der Erosion "eine Richtung je Brueckenflaeche" (`_quer`). [A] --
-gewaehlt; am Fontblock (29.11.2026) bleiben damit saubere Bruecken in x und y stehen, die
+"""Steilheit der Schärfung in der Erosion "eine Richtung je Brückenfläche" (`_quer`). [A] --
+gewählt; am Fontblock (29.11.2026) bleiben damit saubere Brücken in x und y stehen, die
 Flanken um die Ecke fallen weg."""
 
 RICHTUNG_RUNDEN_JE_LAENGE = 2.0
-"""Runden der Erosion je Brueckenlaenge in Voxeln. Eine Flaeche, die quer breiter ist als
+"""Runden der Erosion je Brückenlänge in Voxeln. Eine Fläche, die quer breiter ist als
 Runden, wird nicht ganz durchlaufen. [A] -- am Fontblock: 16 Runden 1.924, 32 Runden 1.973
-direkt wegfallende Zellen; der Rest aendert sich kaum."""
+direkt wegfallende Zellen; der Rest ändert sich kaum."""
 
 EINE_RICHTUNG = True
-"""Ob die Laeufe die Bedingung "eine Richtung je Brueckenflaeche" verwenden (`QUERNACHBARN`).
+"""Ob die Läufe die Bedingung "eine Richtung je Brückenfläche" verwenden (`QUERNACHBARN`).
 `Ueberhangfilter` selbst setzt sie nur auf ausdrueckliche Angabe (`eine_richtung`)."""
 
 
@@ -514,7 +514,7 @@ class Durchlauf(NamedTuple):
     bruecken: list[np.ndarray | None]
     traeger: list[np.ndarray | None]
     richtungen: list[np.ndarray | None] | None = None
-    """Nur mit `eine_richtung`: je Schicht der Brueckenterm je Richtung, Form (G, ny, nx), vor
+    """Nur mit `eine_richtung`: je Schicht der Brückenterm je Richtung, Form (G, ny, nx), vor
     der Bedingung an die Quernachbarn."""
 
 
