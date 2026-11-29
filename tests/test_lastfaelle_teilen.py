@@ -118,6 +118,22 @@ def zaehler(monkeypatch):
 
 
 class TestDieStellenTeilen:
+    def test_spannungsbild_aus_der_mittleren_pruefung(self, zaehler):
+        from voxwerk.strength.pruefung import pruefe_festigkeit
+        from voxwerk.strength.spannungsbild import spannungsbild
+
+        a = _mit_drei_lastfaellen()
+        rho = np.ones(a.gitter.nel)
+        rho[a.gitter.nel // 2] = 0.0
+        referenz = spannungsbild(a, rho)
+        voll = pruefe_festigkeit(a, np.ones_like(rho), mit_spannungsbild=True)
+        teil = pruefe_festigkeit(a, rho, mit_spannungsbild=True)
+        vorher = zaehler.copy()
+        bild = spannungsbild(a, rho, original=voll.von_mises_mpa, optimiert=teil.von_mises_mpa)
+        assert zaehler == vorher
+        np.testing.assert_allclose(bild.original, referenz.original)
+        np.testing.assert_allclose(bild.optimiert, referenz.optimiert)
+
     def test_die_festigkeitspruefung_zerlegt_je_stufe_einmal(self, zaehler):
         from voxwerk.strength.pruefung import STUFEN, pruefe_festigkeit
 

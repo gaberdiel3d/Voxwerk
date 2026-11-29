@@ -120,6 +120,9 @@ def spannungsbild(
     dichte: np.ndarray,
     schwelle: float = SCHWELLE,
     vorlage: FEOperator | None = None,
+    *,
+    original: np.ndarray | None = None,
+    optimiert: np.ndarray | None = None,
 ) -> Spannungsbild:
     """Von Mises am Original und am optimierten Teil.
 
@@ -146,8 +149,12 @@ def spannungsbild(
     voll = np.where(aufgabe.zonen.leer, 0.0, 1.0)
     materiell = ((rho > schwelle) | aufgabe.zonen.fest) & ~aufgabe.zonen.leer
     return Spannungsbild(
-        original=_huellkurve(aufgabe, voll, voll > 0.0, vorlage),
-        optimiert=_huellkurve(aufgabe, materiell.astype(np.float64), materiell, vorlage),
+        original=original
+        if original is not None
+        else _huellkurve(aufgabe, voll, voll > 0.0, vorlage),
+        optimiert=optimiert
+        if optimiert is not None
+        else _huellkurve(aufgabe, materiell.astype(np.float64), materiell, vorlage),
     )
 
 

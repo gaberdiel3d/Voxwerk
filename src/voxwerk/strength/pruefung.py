@@ -36,7 +36,7 @@ kann.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -51,6 +51,7 @@ from voxwerk.strength.auswertung import (
 )
 from voxwerk.strength.bedingung import Festigkeitsbedingung
 from voxwerk.strength.spannung import elementspannungen, spannungsskalierung
+from voxwerk.strength.spannungsbild import von_mises
 from voxwerk.strength.versagen import (
     auslastung,
     auslastung_mit_wechselwirkung,
@@ -129,6 +130,8 @@ class Festigkeitspruefung:
     """Wie viele Elemente des Materials nicht am Lager hingen und vor dem Lösen entfielen."""
     umverteilte_lastknoten: int = 0
     """Lastknoten ohne Material (über alle Lastfälle), deren Last umgelegt wurde."""
+    von_mises_mpa: np.ndarray | None = field(default=None, repr=False, compare=False)
+    """Optionale Hüllkurve der mittleren Materialstufe für das Voxel-Spannungsbild."""
 
     def auslastung(self, stufe: str = ENTSCHEIDENDE_STUFE) -> float:
         """Die hoechste Auslastung dieser Stufe ueber alle Lastfaelle.
@@ -300,6 +303,8 @@ def pruefe_festigkeit(
     e_min: float = 1e-9,
     verfahren: str = "automatisch",
     vorlage: FEOperator | None = None,
+    *,
+    mit_spannungsbild: bool = False,
 ) -> Festigkeitspruefung:
     """Prueft das binarisierte Ergebnis auf Festigkeit, je Lastfall und Stufe.
 
@@ -372,6 +377,7 @@ def pruefe_festigkeit(
     skalierung = simp_skalierung(materiell.astype(np.float64), e_min=e_min)
 
     befunde: list[Stufenbefund] = []
+    huellkurve = np.zeros(gitter.nel) if mit_spannungsbild else None
     # **Warmstart** (27.11.2026): Die Stufen unterscheiden sich nur in Z-, Schubfestigkeit und
     # G13, ihre Verschiebungen liegen dicht beieinander. Jede Stufe nach der ersten beginnt bei
     # der Lösung der vorigen; das Ergebnis ändert sich nur im Rahmen der Lösertoleranz.
@@ -401,6 +407,8 @@ def pruefe_festigkeit(
             nachgiebigkeit = float(last @ u)
             # Kein `rho^q`: Das binarisierte Bauteil hat Dichte 1 im Material.
             spannungen = elementspannungen(operator, u)
+            if huellkurve is not None and stufe == ENTSCHEIDENDE_STUFE:
+                np.maximum(huellkurve, von_mises(spannungen), out=huellkurve)
             g = auslastung(spannungen, werkstoff) * materiell
             spitze = bewerte_spitzen(g, gitter, materiell, nicht_bewerten)
             moden = fuehrende_mode(spannungen, werkstoff.festigkeit)
@@ -437,4 +445,5 @@ def pruefe_festigkeit(
         schwelle=float(schwelle),
         lose_elemente=lose,
         umverteilte_lastknoten=sum(umgelegt),
+        von_mises_mpa=None if huellkurve is None else huellkurve * materiell,
     )

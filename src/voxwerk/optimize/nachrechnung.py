@@ -494,11 +494,26 @@ def auslastung_vollstaendig_gefuellt(
     Nachrechnung ein Volumen findet: Sie darf hoechstens dreimal rechnen, und
     der Optimierer verteilt das Material anders als "voll".
     """
+    return pruefe_vollen_entwurfsraum(aufgabe, verfahren, vorlage).auslastung()
+
+
+def pruefe_vollen_entwurfsraum(
+    aufgabe: Aufgabe,
+    verfahren: str = "automatisch",
+    vorlage: Any = None,
+    *,
+    mit_spannungsbild: bool = False,
+) -> Festigkeitspruefung:
+    """Festigkeit und optional das Spannungsbild des vollen Entwurfsraums."""
     from voxwerk.strength.pruefung import pruefe_festigkeit
 
     return pruefe_festigkeit(
-        aufgabe, volles_dichtefeld(aufgabe), verfahren=verfahren, vorlage=vorlage
-    ).auslastung()
+        aufgabe,
+        volles_dichtefeld(aufgabe),
+        verfahren=verfahren,
+        vorlage=vorlage,
+        mit_spannungsbild=mit_spannungsbild,
+    )
 
 
 def nachgiebigkeit_vollstaendig_gefuellt(
