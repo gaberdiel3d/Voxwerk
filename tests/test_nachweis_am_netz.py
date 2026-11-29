@@ -727,3 +727,87 @@ class TestDieNachweishaut:
         _u, anzahl = np.unique(kanten, axis=0, return_counts=True)
         assert np.all(anzahl == 2)
         assert trimesh.Trimesh(k, f, process=False).volume == pytest.approx(1.0, rel=1e-9)
+
+
+class TestDasNetzKommtVorabAusDemHintergrund:
+    """29.11.2026: fTetWild nutzt rund 1,7 Kerne; das Netz entsteht neben der Festigkeitsprüfung."""
+
+    def test_ein_gescheitertes_vorab_netz_ist_ein_grund_kein_absturz(self):
+        from concurrent.futures import Future
+
+        vorab: Future = Future()
+        vorab.set_exception(RuntimeError("fTetWild hat keine Tetraeder erzeugt"))
+        nachweis = nachweis_am_netz(
+            aufgabe=SimpleNamespace(gitter=SimpleNamespace(h_mm=2.0)),
+            konfiguration=SimpleNamespace(lager=(), kraefte=(), schwerkraft=None),
+            system=None,
+            stl="gibt_es_nicht.stl",
+            nachgiebigkeit_entwurf=1.2,
+            nachgiebigkeit_voxel=1.0,
+            auslastung_voxel=0.5,
+            netz_vorab=vorab,
+        )
+        assert nachweis.gelaufen is False
+        assert nachweis.grund.startswith("Das Tetraedernetz entstand nicht")
+        assert "keine Tetraeder" in nachweis.grund
+
+    def test_der_lauf_vernetzt_vorab_in_einem_eigenen_prozess(self, tmp_path, monkeypatch):
+        import shutil
+        from concurrent.futures import Future
+
+        from test_projekt import KONFIGURATION
+
+        from voxwerk import projekt as modul
+        from voxwerk.config.lesen import mitgelieferte_profile
+
+        trimesh = pytest.importorskip("trimesh")
+        netz = trimesh.creation.box(extents=(24.0, 12.0, 6.0))
+        netz.apply_translation([12.0, 6.0, 3.0])
+        netz.export(tmp_path / "bauteil.stl")
+        (tmp_path / "lauf.yaml").write_text(KONFIGURATION, encoding="utf-8")
+        (tmp_path / "materials").mkdir()
+        shutil.copy(mitgelieferte_profile() / "pla_basic.yaml", tmp_path / "materials")
+        gesehen = []
+        echt = modul.nachweis_am_netz
+
+        def merken(*a, **k):
+            gesehen.append(k.get("netz_vorab"))
+            return echt(*a, **k)
+
+        monkeypatch.setattr(modul, "nachweis_am_netz", merken)
+        modul.rechne_projekt(
+            tmp_path / "lauf.yaml", tmp_path / "aus", iterationen=3, melde=lambda _z: None
+        )
+        assert len(gesehen) == 1 and isinstance(gesehen[0], Future)
+        knoten, tetraeder, _ = gesehen[0].result()
+        assert len(tetraeder) > 0 and knoten.shape[1] == 3
+
+    def test_faellt_der_prozess_aus_wird_hier_vernetzt(self, monkeypatch):
+        from concurrent.futures import BrokenExecutor, Future
+
+        import voxwerk.validation.am_netz as modul
+
+        vorab: Future = Future()
+        vorab.set_exception(BrokenExecutor("Prozess beendet"))
+        hier = []
+
+        def vernetze(*a, **k):
+            hier.append(a)
+            raise ValueError("Haut nicht geschlossen")
+
+        monkeypatch.setattr(modul, "vernetze_fuer_nachweis", vernetze)
+        meldungen = []
+        nachweis = modul.nachweis_am_netz(
+            aufgabe=SimpleNamespace(gitter=SimpleNamespace(h_mm=2.0)),
+            konfiguration=SimpleNamespace(lager=(), kraefte=(), schwerkraft=None),
+            system=None,
+            stl="gibt_es_nicht.stl",
+            nachgiebigkeit_entwurf=1.2,
+            nachgiebigkeit_voxel=1.0,
+            auslastung_voxel=0.5,
+            netz_vorab=vorab,
+            melde=meldungen.append,
+        )
+        assert len(hier) == 1
+        assert any("eigenen Prozess" in m for m in meldungen)
+        assert "Haut nicht geschlossen" in nachweis.grund

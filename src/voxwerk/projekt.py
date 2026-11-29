@@ -23,9 +23,11 @@ dieselben Saetze wie vorher.
 from __future__ import annotations
 
 import gc
+import multiprocessing
 import tempfile
 import time
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -128,6 +130,7 @@ from voxwerk.validation.am_netz import (
     nachweis_am_netz,
     nachweisnetzgroesse,
     pruefe_erreichbarkeit,
+    vernetze_fuer_nachweis,
 )
 from voxwerk.validation.am_netz import (
     interne_konstanten as interne_konstanten_des_nachweises,
@@ -135,6 +138,7 @@ from voxwerk.validation.am_netz import (
 from voxwerk.validation.am_netz import (
     warnungen as erreichbarkeitswarnungen,
 )
+from voxwerk.validation.ftetwild import ftetwild_benutzbar
 
 CHECKPOINT_NPZ = "checkpoint.npz"
 ENTWURF_NPZ = "entwurf.npz"
@@ -1306,6 +1310,19 @@ def rechne_projekt(
         abdeckung = []
         warnungen.append(f"Die Abdeckung von Lager und Kraft ließ sich nicht berechnen: {fehler}")
     warnungen.extend(warnungen_zur_abdeckung(abdeckung))
+    # **Das Netz des Nachweises entsteht in einem eigenen Prozess** (29.11.2026): fTetWild nutzt
+    # rund 1,7 Kerne; Festigkeitsprüfung und Netzprüfungen laufen daneben. Ein Faden genügte nicht
+    # (siehe `vernetze_fuer_nachweis`). Die STL ändert sich danach nicht mehr (auch die
+    # Nachrechnung schreibt sie nicht neu).
+    nachweis_vorab = None
+    hintergrund = None
+    if not kein_nachweis and ftetwild_benutzbar() is None:
+        hintergrund = ProcessPoolExecutor(
+            max_workers=1, mp_context=multiprocessing.get_context("spawn")
+        )
+        nachweis_vorab = hintergrund.submit(
+            vernetze_fuer_nachweis, aufgabe.gitter.h_mm, str(ziel / ERGEBNIS_STL)
+        )
     for satz in erreichbarkeitswarnungen(erreichbarkeit):
         warnungen.append(satz)
         melde(f"  ACHTUNG: {satz.splitlines()[0]}")
@@ -1532,8 +1549,11 @@ def rechne_projekt(
             auslastung_voxel=(festigkeit.auslastung() if festigkeit is not None else None),
             melde=melde,
             spannungsfeld=feld_optimiert,
+            netz_vorab=nachweis_vorab,
         )
         melde(f"  {nachweis.als_text()}")
+        if hintergrund is not None:
+            hintergrund.shutdown(wait=False)  # das Netz ist abgeholt; der Faden ist fertig
         if nachweis.gelaufen and feld_optimiert:
             _schreibe_netzspannung(
                 aufgabe,

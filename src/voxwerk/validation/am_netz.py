@@ -35,8 +35,10 @@ Offset beim Markieren.
 from __future__ import annotations
 
 import math
+import pickle
 import tempfile
 from collections.abc import Callable
+from concurrent.futures import BrokenExecutor, Future
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -835,6 +837,42 @@ def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
     }
 
 
+def vernetze_fuer_nachweis(
+    voxelkante_mm: float, stl: Path | str, mindestkante_mm: float = NACHWEIS_MINDESTKANTE_MM
+) -> tuple[np.ndarray, np.ndarray, str]:
+    """Das Tetraedernetz des Nachweises: Haut vergröbern, mit fTetWild vernetzen.
+
+    Gibt Knoten, Tetraeder und den Hinweis zur Vergröberung zurück (leer, wenn keiner). Eigene
+    Funktion, damit `rechne_projekt` sie **vorab in einem eigenen Prozess** starten kann, sobald
+    die STL geschrieben ist (`nachweis_am_netz(netz_vorab=...)`): fTetWild nutzt im Mittel 1,7
+    von 12 Kernen; gemessen am Fontblock 155 s Wanduhr, 262 s Rechenzeit (29.11.2026).
+    Festigkeitsprüfung und Netzprüfungen laufen solange daneben. **Ein Prozess, kein Faden:** Im
+    selben Prozess wartete der nächste Schritt mit Strahltests (Embree; Abdeckung, dann
+    Brückenprüfung) die ganze Vernetzung ab (1,6 -> 155 s, 15 -> 154 s) -- vermutlich teilen
+    sich beide den TBB-Planer. Deshalb nimmt sie nur Zahlen und einen Pfad, keine Aufgabe.
+
+    Raises:
+        OSError, RuntimeError, ValueError: wenn das Netz nicht entsteht (der Satz nennt den Grund).
+    """
+    from voxwerk.validation.ftetwild import vernetze_tetraeder_ftetwild
+    from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
+
+    groesse = nachweisnetzgroesse(voxelkante_mm, mindestkante_mm)
+    with tempfile.TemporaryDirectory(prefix="so_nachweis_") as ordner:
+        # **Die Haut auf die Größe bringen, die der Nachweis hat.**
+        # Eingeführt für Gmsh, das die Oberfläche unverändert übernahm
+        # (bei 1 mm Voxelkante 243.626 Dreiecke von 0,64 mm, ein fast
+        # aufeinanderliegendes Paar ließ es scheitern). fTetWild vernetzt
+        # die Oberfläche selbst neu, ist aber an einer feinen Haut langsam:
+        # Wippe 462,6 s ohne, 111,4 s mit Vergröberung (`netz_vergroebern`).
+        # Vergröbert wird eine Kopie; das ergebnis.stl bleibt, wie es ist.
+        vorbereitet = vergroebere_fuer_nachweis(stl, Path(ordner) / "haut.stl", groesse)
+        netzhinweis = _vergroeberungshinweis(vorbereitet)
+        haut_knoten, haut_flaechen = _lies_haut(vorbereitet.pfad)
+    knoten, tetraeder = vernetze_tetraeder_ftetwild(haut_knoten, haut_flaechen, groesse)
+    return knoten, tetraeder, netzhinweis
+
+
 def nachweis_am_netz(
     aufgabe: Any,
     konfiguration: Any,
@@ -848,6 +886,7 @@ def nachweis_am_netz(
     loeser: str = "automatisch",
     melde: Callable[[str], None] | None = None,
     spannungsfeld: dict[str, np.ndarray] | None = None,
+    netz_vorab: Future | None = None,
 ) -> Netznachweis:
     """Rechnet das fertige Netz unabhängig nach.
 
@@ -870,6 +909,9 @@ def nachweis_am_netz(
     Tetraedernetzes und `werte`, die von-Mises-Spannung je Tetraeder (MPa, Hüllkurve über die
     Lastfälle). Ohne Angabe bleibt alles wie bisher.
 
+    `netz_vorab`: ein Future aus `vernetze_fuer_nachweis` an derselben STL, schon im Hintergrund
+    gestartet. Ohne Angabe wird hier vernetzt.
+
     `loeser` wird an `loese_tetraeder` durchgereicht (`tetraeder_fe.LOESER`):
     `automatisch` nimmt PARDISO, wenn installiert, sonst den iterativen
     Löser; `pardiso`, `iterativ` und `superlu` erzwingen. Was gerechnet hat,
@@ -882,9 +924,7 @@ def nachweis_am_netz(
 
     from voxwerk.validation.ftetwild import (
         ftetwild_benutzbar,
-        vernetze_tetraeder_ftetwild,
     )
-    from voxwerk.validation.netz_vergroebern import vergroebere_fuer_nachweis
 
     grund = ftetwild_benutzbar()
     if grund is not None:
@@ -903,22 +943,23 @@ def nachweis_am_netz(
     groesse = nachweisnetzgroesse(h, mindestkante_mm)
     netzhinweis = ""
     try:
-        with tempfile.TemporaryDirectory(prefix="so_nachweis_") as ordner:
-            # **Die Haut auf die Größe bringen, die der Nachweis hat.**
-            # Eingeführt für Gmsh, das die Oberfläche unverändert übernahm
-            # (bei 1 mm Voxelkante 243.626 Dreiecke von 0,64 mm, ein fast
-            # aufeinanderliegendes Paar ließ es scheitern). fTetWild vernetzt
-            # die Oberfläche selbst neu, ist aber an einer feinen Haut langsam:
-            # Wippe 462,6 s ohne, 111,4 s mit Vergröberung (`netz_vergroebern`).
-            # Vergröbert wird eine Kopie; das ergebnis.stl bleibt, wie es ist.
-            vorbereitet = vergroebere_fuer_nachweis(stl, Path(ordner) / "haut.stl", groesse)
-            netzhinweis = _vergroeberungshinweis(vorbereitet)
-            if netzhinweis:
-                sag(f"  {netzhinweis}")
-            haut_knoten, haut_flaechen = _lies_haut(vorbereitet.pfad)
-        knoten, tetraeder = vernetze_tetraeder_ftetwild(haut_knoten, haut_flaechen, groesse)
+        if netz_vorab is not None:
+            try:
+                knoten, tetraeder, netzhinweis = netz_vorab.result()
+            except (BrokenExecutor, pickle.PicklingError) as fehler:
+                # Der Prozess selbst ist ausgefallen, nicht das Vernetzen: hier noch einmal.
+                sag(f"  Vernetzen im eigenen Prozess gescheitert ({fehler}); hier vernetzt.")
+                knoten, tetraeder, netzhinweis = vernetze_fuer_nachweis(
+                    aufgabe.gitter.h_mm, stl, mindestkante_mm
+                )
+        else:
+            knoten, tetraeder, netzhinweis = vernetze_fuer_nachweis(
+                aufgabe.gitter.h_mm, stl, mindestkante_mm
+            )
     except (OSError, RuntimeError, ValueError) as fehler:
         return Netznachweis(grund=f"Das Tetraedernetz entstand nicht: {fehler}")
+    if netzhinweis:
+        sag(f"  {netzhinweis}")
 
     from voxwerk.material import steifigkeit
     from voxwerk.strength.spannungsbild import von_mises

@@ -4164,6 +4164,9 @@ VORLAGEN: dict[str, str] = {
         "The convergence window needs at least two iterations, given are {0}."
     ),
     "Festigkeitsbedingung {0} (Grenze {1})": "Strength constraint {0} (limit {1})",
+    "  Vernetzen im eigenen Prozess gescheitert ({0}); hier vernetzt.": (
+        "  Meshing in a separate process failed ({0}); meshed here instead."
+    ),
     "Stütze unter geschützten Zonen {0} (Grenze {1})": (
         "Support under protected zones {0} (limit {1})"
     ),
