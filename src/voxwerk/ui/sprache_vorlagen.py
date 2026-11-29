@@ -4382,4 +4382,12 @@ VORLAGEN: dict[str, str] = {
         "or the history. Runs from before 28.11.2026 do not carry it; then only "
         "recalculating helps."
     ),
+    # Eine Richtung je Brueckenflaeche (29.11.2026)
+    "β = {0}, {1} Runden je Brückenlänge in Voxeln": (
+        "β = {0}, {1} rounds per bridge length in voxels"
+    ),
+    # Eine Richtung je Brueckenflaeche, Kennung (29.11.2026)
+    "eine Richtung, beta {0}, {1} Runden je Länge": (
+        "one direction, beta {0}, {1} rounds per length"
+    ),
 }

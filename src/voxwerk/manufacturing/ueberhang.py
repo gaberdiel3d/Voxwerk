@@ -129,6 +129,35 @@ def stuetzversaetze(winkel_grad: float) -> np.ndarray:
 # und (a, b) laeuft ohnehin ueber beide Seiten.
 BRUECKENRICHTUNGEN = ((0, 1), (1, 0), (1, 1), (1, -1))
 
+# **Eine Richtung je Brueckenflaeche** (Nutzer, 29.11.2026). Der Slicer legt alle Linien einer
+# zusammenhaengenden Brueckenflaeche parallel. Ohne diese Bedingung nimmt jedes Element die
+# Richtung, die ihm passt: Die Mitte ist in x ueberbrueckt, die Flanken diagonal, und von unten
+# entsteht Schicht fuer Schicht ein Pfeil- oder Trapezabsatz (Fontblock, 28.11.2026). Ein Element
+# gilt deshalb nur dann als in d ueberbrueckt, wenn jeder Nachbar quer zu d selbst in d
+# ueberbrueckt, von unten gestuetzt (Anker) oder leer ist. Quer heisst: die Nachbarn auf den
+# beiden benachbarten parallelen Linien -- bei x und y die zwei seitlichen, bei den Diagonalen
+# alle vier Kantennachbarn (die Diagonalen y - x = c +- 1 laufen durch sie).
+QUERNACHBARN = {
+    (0, 1): ((1, 0), (-1, 0)),
+    (1, 0): ((0, 1), (0, -1)),
+    (1, 1): ((0, 1), (0, -1), (1, 0), (-1, 0)),
+    (1, -1): ((0, 1), (0, -1), (1, 0), (-1, 0)),
+}
+
+RICHTUNG_BETA = 16.0
+"""Steilheit der Schaerfung in der Erosion "eine Richtung je Brueckenflaeche" (`_quer`). [A] --
+gewaehlt; am Fontblock (29.11.2026) bleiben damit saubere Bruecken in x und y stehen, die
+Flanken um die Ecke fallen weg."""
+
+RICHTUNG_RUNDEN_JE_LAENGE = 2.0
+"""Runden der Erosion je Brueckenlaenge in Voxeln. Eine Flaeche, die quer breiter ist als
+Runden, wird nicht ganz durchlaufen. [A] -- am Fontblock: 16 Runden 1.924, 32 Runden 1.973
+direkt wegfallende Zellen; der Rest aendert sich kaum."""
+
+EINE_RICHTUNG = True
+"""Ob die Laeufe die Bedingung "eine Richtung je Brueckenflaeche" verwenden (`QUERNACHBARN`).
+`Ueberhangfilter` selbst setzt sie nur auf ausdrueckliche Angabe (`eine_richtung`)."""
+
 
 def _brueckenpaare(laenge_mm: float, h_mm: float) -> tuple[tuple[int, int, int, int], ...]:
     """Alle (dy, dx, a, b), die in die Brueckenlaenge passen.
@@ -340,6 +369,14 @@ def _produkt_zurueck_dazu(
         ziel[..., y_v, x_v] += faktor[..., y, x] * gewicht[y, x]
 
 
+def _produkt(felder: Sequence[np.ndarray]) -> np.ndarray | float:
+    """Das elementweise Produkt einer Liste von Feldern (leere Liste: 1)."""
+    ergebnis: np.ndarray | float = 1.0
+    for feld in felder:
+        ergebnis = ergebnis * feld
+    return ergebnis
+
+
 def _rahmen_von(maske: np.ndarray) -> tuple[slice, slice] | None:
     """Das kleinste Rechteck, das alle wahren Zellen einer Schichtmaske enthaelt.
 
@@ -476,6 +513,9 @@ class Durchlauf(NamedTuple):
     anker: list[np.ndarray | None]
     bruecken: list[np.ndarray | None]
     traeger: list[np.ndarray | None]
+    richtungen: list[np.ndarray | None] | None = None
+    """Nur mit `eine_richtung`: je Schicht der Brueckenterm je Richtung, Form (G, ny, nx), vor
+    der Bedingung an die Quernachbarn."""
 
 
 class Brueckengewichte(NamedTuple):
@@ -488,8 +528,27 @@ class Brueckengewichte(NamedTuple):
 
     vor: np.ndarray
     gemeinsam_gross: np.ndarray
-    anker: dict[tuple[int, int], np.ndarray]
-    x: dict[tuple[int, int], np.ndarray]
+    anker: dict[tuple[int, ...], np.ndarray]
+    x: dict[tuple[int, ...], np.ndarray]
+    """Mit `eine_richtung` ist der Schluessel `(g, sy, sx)` und das Gewicht die Ableitung des
+    Brueckenterms der Richtung g (nicht des Traegers) nach dem Term."""
+    richtung_vor: np.ndarray | None = None
+    """Nur mit `eine_richtung`: `d traeger / d B'_g` ohne die Adjungierte, Form (G, ny, nx)."""
+    quer: Quer | None = None
+    """Nur mit `eine_richtung`: die Erosion der Schicht, einmal gerechnet (`_quer`)."""
+
+
+class Quer(NamedTuple):
+    """Zwischenwerte der Bedingung "eine Richtung je Brueckenflaeche" (`Ueberhangfilter._quer`)."""
+
+    gesamt: np.ndarray
+    """`(Summe_g B_g^P)^(1/P)` -- ob eine Zelle in irgendeiner Richtung ueberbrueckt ist."""
+    frei: np.ndarray
+    """`H(1 - Anker) * H(gesamt)`: ueberbrueckt und nicht von unten gestuetzt."""
+    stufen: list[np.ndarray] | np.ndarray
+    """`E^0 = B` bis `E^K`, je Form (G, ny, nx)."""
+    faktoren: list[list[list[np.ndarray]]] | None
+    """Nur NumPy-Weg: je Runde k und Richtung g die Faktoren `c_o = 1 - D_g(p + o)`."""
 
 
 class Ueberhangfilter(Entwurfsstufe):
@@ -518,6 +577,7 @@ class Ueberhangfilter(Entwurfsstufe):
         n_stuetzen: int | None = None,
         lastschutz: np.ndarray | Sequence[int] | None = None,
         kern: str = "automatisch",
+        eine_richtung: bool = False,
     ):
         if zonen.nel != gitter.nel:
             raise ValueError(
@@ -632,6 +692,20 @@ class Ueberhangfilter(Entwurfsstufe):
             )
             for richtung, paare in gruppen.items()
         )
+        # Eine Richtung je Brueckenflaeche (`QUERNACHBARN`). Ohne Brueckenpaare wirkungslos.
+        self.eine_richtung = bool(eine_richtung)
+        # Runden der Erosion (`_quer`): so viele, wie eine Brueckenflaeche quer breit sein kann,
+        # gemessen in Brueckenlaengen (`RICHTUNG_RUNDEN_JE_LAENGE`), mindestens eine.
+        self.richtung_runden = max(
+            1, math.ceil(RICHTUNG_RUNDEN_JE_LAENGE * self.bruecken_laenge_mm / gitter.h_mm)
+        )
+        # Fuer den Numba-Kern: Versaetze der Quernachbarn je Richtung, (G, 4, 2), und ihre Zahl.
+        self._quer_versatz = np.zeros((max(len(self._brueckengruppen), 1), 4, 2), dtype=np.int64)
+        self._quer_zahl = np.zeros(max(len(self._brueckengruppen), 1), dtype=np.int64)
+        for g, (richtung, *_rest) in enumerate(self._brueckengruppen):
+            versaetze = QUERNACHBARN[richtung]
+            self._quer_versatz[g, : len(versaetze)] = versaetze
+            self._quer_zahl[g] = len(versaetze)
 
         self._form = (gitter.nelz, gitter.nely, gitter.nelx)
         self._fest = zonen.fest.reshape(self._form)
@@ -965,6 +1039,86 @@ class Ueberhangfilter(Entwurfsstufe):
                 summe = summe + self._brueckenkandidat(vorrat, a, b).wert ** self.p
         return summe ** (1.0 / self.p)
 
+    def _bruecke_je_richtung(self, anker: np.ndarray, rho: np.ndarray) -> np.ndarray:
+        """Der Brueckenterm getrennt je Richtung, Form (G, ny, nx): `B_g = (Summe_k k^P)^(1/P)`.
+
+        Dieselben Kandidaten wie `_bruecke`, nur je Richtung einzeln zusammengefasst. Die
+        Bedingung an die Quernachbarn (`_quer`) braucht die Richtungen getrennt.
+        """
+        if self.kern == "numba":
+            return self._bruecke_numba(anker, rho, je_richtung=True)[1]
+        aus = np.empty((len(self._brueckengruppen), *rho.shape))
+        for g, ((dy, dx), a_max, b_max, paare) in enumerate(self._brueckengruppen):
+            vorrat = self._brueckenvorrat(anker, rho, dy, dx, a_max, b_max)
+            summe = np.zeros_like(rho)
+            for a, b in paare:
+                summe = summe + self._brueckenkandidat(vorrat, a, b).wert ** self.p
+            aus[g] = summe ** (1.0 / self.p)
+        return aus
+
+    def _schaerfe(self, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """`H(v)` (Heaviside-Projektion um 0,5, Steilheit `RICHTUNG_BETA`) und `H'(v)`."""
+        beta, eta = RICHTUNG_BETA, 0.5
+        nenner = np.tanh(beta * eta) + np.tanh(beta * (1.0 - eta))
+        t = np.tanh(beta * (v - eta))
+        return (np.tanh(beta * eta) + t) / nenner, beta * (1.0 - t * t) / nenner
+
+    def _quer(self, je: np.ndarray, anker: np.ndarray) -> Quer:
+        """Die Bedingung "eine Richtung je Brueckenflaeche" (`QUERNACHBARN`), vorwaerts.
+
+        Eine Zelle q **stoert** die Richtung g, wenn sie in irgendeiner Richtung ueberbrueckt ist
+        (`m = H(Bruecke gesamt)`), nicht von unten gestuetzt ist (`H(1 - Anker)`) und in g nicht
+        (mehr) traegt: `D_g(q) = (1 - H(E_g(q))) * H(1 - Anker(q)) * m(q)`. Eine Zelle p traegt in
+        g nur, soweit kein Quernachbar stoert:
+
+            E^0 = B,   E^(k+1)_g(p) = B_g(p) * Produkt_o (1 - D^k_g(p + o)),   k < K
+
+        Das ist eine Erosion bis zum Fixpunkt: Was in g nicht traegt, nimmt seinen Quernachbarn
+        die Richtung g, und das laeuft durch die ganze Flaeche. Uebrig bleibt in g nur, was mit
+        Nachbarn zusammenhaengt, die ebenfalls in g ueberbrueckt sind -- eine Brueckenflaeche,
+        eine Richtung. Lose Reste, die in keiner Richtung ueberbrueckt sind (`m` klein), stoeren
+        nicht: Sie werden ohnehin nicht gedruckt.
+
+        **Warum geschaerft (H):** Ungeschaerft frisst sich die Erosion an grauen Raendern durch
+        alles; ein Rand mit B = 0,33 nimmt je Runde ein Fuenftel, und nach 16 Runden war am
+        Fontblock auch eine saubere Bruecke in y weg (Spike vom 29.11.2026). Mit H zaehlt ein
+        halber Rand fast nicht und ein voller ganz. Runden: `richtung_runden`.
+        """
+        gesamt = ((je**self.p).sum(axis=0)) ** (1.0 / self.p)
+        m, _ = self._schaerfe(gesamt)
+        luft, _ = self._schaerfe(1.0 - anker)
+        frei = luft * m
+        if self.kern == "numba":
+            stufen_feld = np.empty((self.richtung_runden + 1, *je.shape))
+            bruecke_kerne.quer_vor_kern(
+                np.ascontiguousarray(je),
+                frei,
+                self._quer_versatz,
+                self._quer_zahl,
+                self.richtung_runden,
+                RICHTUNG_BETA,
+                stufen_feld,
+            )
+            return Quer(gesamt, frei, stufen_feld, None)
+        stufen = [je]
+        faktoren = []
+        for _ in range(self.richtung_runden):
+            b, _ = self._schaerfe(stufen[-1])
+            neu = np.empty_like(je)
+            runde = []
+            for g, ((dy, dx), *_rest) in enumerate(self._brueckengruppen):
+                stoerung = (1.0 - b[g]) * frei
+                c = [1.0 - _versetzt(stoerung, oy, ox) for oy, ox in QUERNACHBARN[(dy, dx)]]
+                neu[g] = je[g] * _produkt(c)
+                runde.append(c)
+            stufen.append(neu)
+            faktoren.append(runde)
+        return Quer(gesamt, frei, stufen, faktoren)
+
+    def _bruecke_einheitlich(self, je: np.ndarray, quer: Quer) -> np.ndarray:
+        """`Bruecke = (Summe_g (E^K_g)^P)^(1/P)` -- siehe `_quer`."""
+        return ((quer.stufen[-1] ** self.p).sum(axis=0)) ** (1.0 / self.p)
+
     # ----------------------------------------------------------------- #
     # Vorwaerts
     # ----------------------------------------------------------------- #
@@ -1093,6 +1247,7 @@ class Ueberhangfilter(Entwurfsstufe):
         anker_liste: list[np.ndarray | None] = [None] * schichten
         bruecken_liste: list[np.ndarray | None] = [None] * schichten
         traeger_liste: list[np.ndarray | None] = [None] * schichten
+        richtungen_liste: list[np.ndarray | None] = [None] * schichten
 
         # Die Bettschicht liegt auf der Druckplatte. Langelaar: "all elements
         # supported by the base plate (i = 1) can be printed", also xi = x --
@@ -1118,7 +1273,12 @@ class Ueberhangfilter(Entwurfsstufe):
                 # ist genau die gedruckte Dichte ohne Brueckenterm -- deshalb
                 # kommt der Brueckenterm obendrauf und ersetzt nichts.
                 anker = self._ankerzonen(self._smin(feld[schicht], gross_xi), schicht)
-                bruecke = self._bruecke(anker, feld[schicht])
+                if self.eine_richtung:
+                    je = self._bruecke_je_richtung(anker, feld[schicht])
+                    bruecke = self._bruecke_einheitlich(je, self._quer(je, anker))
+                    richtungen_liste[schicht] = je
+                else:
+                    bruecke = self._bruecke(anker, feld[schicht])
                 traeger = (gross_xi**self.p + bruecke**self.p) ** (1.0 / self.p)
             else:
                 anker, bruecke, traeger = None, None, gross_xi
@@ -1129,7 +1289,14 @@ class Ueberhangfilter(Entwurfsstufe):
             bruecken_liste[schicht] = bruecke
             traeger_liste[schicht] = traeger
 
-        return Durchlauf(xi, gross_xis, anker_liste, bruecken_liste, traeger_liste)
+        return Durchlauf(
+            xi,
+            gross_xis,
+            anker_liste,
+            bruecken_liste,
+            traeger_liste,
+            richtungen_liste if self.eine_richtung and self.brueckenpaare else None,
+        )
 
     def _zonenbezug(self) -> tuple[np.ndarray, np.ndarray]:
         """Einmal je Filter: die Stütze bei vollem Entwurfsraum und die Maske der Unterseiten.
@@ -1303,10 +1470,19 @@ class Ueberhangfilter(Entwurfsstufe):
         # einmal multiplizieren und zurueckstreuen.
         nach_anker = np.zeros_like(nach_traeger)
         ziel_x = np.stack([nach_x[schicht] for nach_x in nach_x_liste])
-        for (sy, sx), gewicht in gewichte_anker.items():
-            _produkt_zurueck_dazu(nach_anker, nt_vor, gewicht, sy, sx)
-        for (sy, sx), gewicht in gewichte_x.items():
-            _produkt_zurueck_dazu(ziel_x, nt_vor, gewicht, sy, sx)
+        if gewichte.richtung_vor is None:
+            for (sy, sx), gewicht in gewichte_anker.items():
+                _produkt_zurueck_dazu(nach_anker, nt_vor, gewicht, sy, sx)
+            for (sy, sx), gewicht in gewichte_x.items():
+                _produkt_zurueck_dazu(ziel_x, nt_vor, gewicht, sy, sx)
+        else:
+            nach_je = self._quer_rueckwaerts(
+                schicht, lauf, nach_traeger, gewichte.richtung_vor, nach_anker, gewichte.quer
+            )
+            for (g, sy, sx), gewicht in gewichte_anker.items():
+                _produkt_zurueck_dazu(nach_anker, nach_je[:, g], gewicht, sy, sx)
+            for (g, sy, sx), gewicht in gewichte_x.items():
+                _produkt_zurueck_dazu(ziel_x, nach_je[:, g], gewicht, sy, sx)
 
         # Anker = smin(rho, Stuetz), nur die leeren Elemente gesetzt. An einem
         # **leeren** Element ist der Anker die feste Null, der Weg endet dort.
@@ -1321,6 +1497,68 @@ class Ueberhangfilter(Entwurfsstufe):
         for nach_x, zeile in zip(nach_x_liste, ziel_x, strict=True):
             nach_x[schicht] = zeile
         return list(nach_gross_xi + gesetzt * 0.5 * (1.0 + r_a / wurzel_a))
+
+    def _quer_rueckwaerts(
+        self,
+        schicht: int,
+        lauf: Durchlauf,
+        nach_traeger: np.ndarray,
+        richtung_vor: np.ndarray,
+        nach_anker: np.ndarray,
+        quer: Quer,
+    ) -> np.ndarray:
+        """Die Ableitung durch `_quer`: zurueck bis auf B_g und den Anker.
+
+        `nach_traeger` traegt vorn die Achse der Adjungierten (A, ny, nx). Zurueck kommt die
+        Adjungierte nach B_g, Form (A, G, ny, nx); der Anteil nach dem Anker kommt in
+        `nach_anker` dazu. Die Dichte geht nur ueber B_g ein. Die Runden laufen rueckwaerts; die
+        Zwischenstufen hat `_brueckengewichte` schon gerechnet (`quer`).
+        """
+        je = lauf.richtungen[schicht]
+        anker = lauf.anker[schicht]
+        luft, luft_ab = self._schaerfe(1.0 - anker)
+        m, m_ab = self._schaerfe(quer.gesamt)
+        frei = quer.frei
+        nach_e = nach_traeger[:, None] * richtung_vor[None]  # nach E^K
+        nach_je = np.zeros_like(nach_e)
+        nach_frei = np.zeros_like(nach_traeger)
+        runden = range(self.richtung_runden - 1, -1, -1)
+        if self.kern == "numba":
+            nach_e = np.ascontiguousarray(nach_e)
+            bruecke_kerne.quer_rueck_kern(
+                np.ascontiguousarray(je),
+                frei,
+                self._quer_versatz,
+                self._quer_zahl,
+                self.richtung_runden,
+                RICHTUNG_BETA,
+                quer.stufen,
+                nach_e,
+                nach_je,
+                nach_frei,
+            )
+            runden = range(0)
+        for k in runden:
+            b, b_ab = self._schaerfe(quer.stufen[k])
+            nach_stoerung = np.zeros_like(nach_e)
+            for g, ((dy, dx), *_rest) in enumerate(self._brueckengruppen):
+                c = quer.faktoren[k][g]
+                nach_je[:, g] += nach_e[:, g] * _produkt(c)
+                for j, (oy, ox) in enumerate(QUERNACHBARN[(dy, dx)]):
+                    andere = je[g] * _produkt([w for i, w in enumerate(c) if i != j])
+                    # c_j = 1 - D(p + o): Ableitung -1, eingesammelt bei p + o.
+                    _produkt_zurueck_dazu(nach_stoerung[:, g], nach_e[:, g], -andere, oy, ox)
+            # D_g = (1 - b_g) * frei mit b_g = H(E^k_g)
+            nach_frei += (nach_stoerung * (1.0 - b)[None]).sum(axis=1)
+            nach_e = -nach_stoerung * (frei[None] * b_ab)[None]
+        if self.kern != "numba":
+            nach_je += nach_e  # E^0 = B (im Kern schon dazugezaehlt)
+        # frei = H(1 - Anker) * H(gesamt), gesamt = (Summe_g B_g^P)^(1/P)
+        nach_anker -= nach_frei * m * luft_ab
+        nach_gesamt = nach_frei * luft * m_ab
+        teiler = np.where(quer.gesamt > 0.0, quer.gesamt, 1.0)
+        nach_je += nach_gesamt[:, None] * _hoch(je / teiler, self.p - 1.0)[None]
+        return nach_je
 
     def _brueckengewichte(
         self, schicht: int, feld: np.ndarray, lauf: Durchlauf
@@ -1355,6 +1593,7 @@ class Ueberhangfilter(Entwurfsstufe):
         # jeweiligen Kandidaten als `t_i`.
         vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
         gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
+        richtung_vor, teiler_je, quer = self._richtung_vor(schicht, feld, lauf, vor, teiler)
         # Gewichte je Verschiebung, getrennt nach Ziel, als Woerterbuch von
         # Verschiebung auf Feld. Die Reihenfolge der Eintraege ist die der ersten
         # Beruehrung, denn in dieser Reihenfolge wird unten zurueckgestreut.
@@ -1381,8 +1620,14 @@ class Ueberhangfilter(Entwurfsstufe):
         # braucht und bisher jede Verschiebung dreimal rechnete: einmal
         # fuer den Kandidaten, einmal fuer `links`/`rechts` und einmal
         # fuer die Spanne.
-        for (dy, dx), a_max, b_max, paare in self._brueckengruppen:
+        for g, ((dy, dx), a_max, b_max, paare) in enumerate(self._brueckengruppen):
             vorrat = self._brueckenvorrat(anker, rho, dy, dx, a_max, b_max)
+            # Mit `eine_richtung` hat jede Richtung ihre eigene Adjungierte: Gewichte nach B_g
+            # statt nach dem Traeger, eigene Schluessel `(g, sy, sx)`, kein gemeinsames v = 0.
+            if teiler_je is None:
+                teiler_g, vorne = teiler, ()
+            else:
+                teiler_g, vorne, mitte = teiler_je[g], (g,), None
             # Gewichte dieser Richtung als Stapel ueber den Versatz v: Anker an
             # Zeile `v + a_max`, Spanne an Zeile `v + a_max - 1` (wie
             # `vorrat.rho_stapel`). So ist die Spanne eines Paares ein Block und
@@ -1394,7 +1639,7 @@ class Ueberhangfilter(Entwurfsstufe):
                 # Weiterlaufen statt neu beginnen: dieselben Additionen in
                 # derselben Reihenfolge wie mit einem Feld je Verschiebung.
                 stapel_x[mitte_zeile] = mitte
-                gewichte_x[(0, 0)] = stapel_x[mitte_zeile]
+                gewichte_x[(*vorne, 0, 0)] = stapel_x[mitte_zeile]
             beruehrt_anker = [False] * stapel_anker.shape[0]
             beruehrt_x = [False] * stapel_x.shape[0]
             beruehrt_x[mitte_zeile] = mitte is not None
@@ -1402,7 +1647,7 @@ class Ueberhangfilter(Entwurfsstufe):
                 k = self._brueckenkandidat(vorrat, a, b)
                 # --- fuer alle Adjungierten dasselbe, und das ist das Teure
                 (gemeinsam_k,) = _hoch_mehrere(
-                    np.divide(k.wert, teiler, out=geteilt), (p - 1.0,), puffer_schicht
+                    np.divide(k.wert, teiler_g, out=geteilt), (p - 1.0,), puffer_schicht
                 )
                 # Nur im Rahmen um die Zellen mit `gemeinsam_k != 0` rechnen:
                 # Ausserhalb ist `c` unten exakt null (`gemeinsam_k` ist ein
@@ -1454,16 +1699,41 @@ class Ueberhangfilter(Entwurfsstufe):
                 ):
                     if not beruehrt[zeile]:
                         beruehrt[zeile] = True
-                        ziel[(v * dy, v * dx)] = stapel_ziel[zeile]
+                        ziel[(*vorne, v * dy, v * dx)] = stapel_ziel[zeile]
                 for v in range(-(a - 1), b):
                     zeile = v + a_max - 1
                     if not beruehrt_x[zeile]:
                         beruehrt_x[zeile] = True
-                        gewichte_x[(v * dy, v * dx)] = stapel_x[zeile]
+                        gewichte_x[(*vorne, v * dy, v * dx)] = stapel_x[zeile]
             if beruehrt_x[mitte_zeile]:
                 mitte = stapel_x[mitte_zeile]
 
-        return Brueckengewichte(vor, gemeinsam_gross, gewichte_anker, gewichte_x)
+        return Brueckengewichte(
+            vor, gemeinsam_gross, gewichte_anker, gewichte_x, richtung_vor, quer
+        )
+
+    def _richtung_vor(
+        self,
+        schicht: int,
+        feld: np.ndarray,
+        lauf: Durchlauf,
+        vor: np.ndarray,
+        teiler: np.ndarray,
+    ) -> tuple[np.ndarray | None, np.ndarray | None, Quer | None]:
+        """Mit `eine_richtung`: `d traeger / d B'_g` und die Teiler `B_g` der Kandidatengewichte.
+
+        `traeger = (Stuetz^P + Summe_g B'_g^P)^(1/P)`, also `d traeger / d B'_g =
+        vor * (B'_g / teiler)^(P-1)` in derselben normierten Form wie fuer den Stuetzterm.
+        Der Kandidat k der Richtung g geht mit `(k / B_g)^(P-1)` in B_g ein; wo B_g null ist,
+        sind auch alle Kandidaten null, und der Teiler 1 laesst sie dort null.
+        Ohne `eine_richtung` beides `None`.
+        """
+        if not self.eine_richtung:
+            return None, None, None
+        quer = self._quer(lauf.richtungen[schicht], lauf.anker[schicht])
+        richtung_vor = vor * _hoch(quer.stufen[-1] / teiler, self.p - 1.0)
+        je = lauf.richtungen[schicht]
+        return richtung_vor, np.where(je > 0.0, je, 1.0), quer
 
     def _kerndaten(self) -> dict:
         """Die Paare und Richtungen als Felder fuer die Numba-Kerne, einmal gebaut."""
@@ -1498,10 +1768,17 @@ class Ueberhangfilter(Entwurfsstufe):
         self._kerndaten_cache = daten
         return daten
 
-    def _bruecke_numba(self, anker: np.ndarray, rho: np.ndarray) -> np.ndarray:
-        """`_bruecke` mit dem Numba-Kern: bitgleich, ohne die Zwischenfelder je Verschiebung."""
+    def _bruecke_numba(
+        self, anker: np.ndarray, rho: np.ndarray, je_richtung: bool = False
+    ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
+        """`_bruecke` mit dem Numba-Kern: bitgleich, ohne die Zwischenfelder je Verschiebung.
+
+        Mit `je_richtung` kommt zusaetzlich der Term je Richtung zurueck (`_bruecke_je_richtung`).
+        """
         d = self._kerndaten()
         aus = np.empty_like(rho)
+        n_g = len(self._brueckengruppen) if je_richtung else 0
+        je_aus = np.empty((n_g, *rho.shape))
         bruecke_kerne.vor_kern(
             (1.0 - anker) ** self.p,
             (1.0 - rho) ** self.p,
@@ -1514,8 +1791,9 @@ class Ueberhangfilter(Entwurfsstufe):
             self.p,
             d["gerade"],
             aus,
+            je_aus,
         )
-        return aus
+        return (aus, je_aus) if je_richtung else aus
 
     def _brueckengewichte_numba(
         self, schicht: int, feld: np.ndarray, lauf: Durchlauf
@@ -1534,14 +1812,16 @@ class Ueberhangfilter(Entwurfsstufe):
         p = self.p
         vor, teiler = self._normierter_anteil([gross_xi, bruecke], p)
         gemeinsam_gross = _hoch(gross_xi / teiler, p - 1.0)
+        richtung_vor, teiler_je, quer = self._richtung_vor(schicht, feld, lauf, vor, teiler)
+        n_g = len(self._brueckengruppen)
         ny, nx = rho.shape
         wa = np.zeros((d["zeilen_a"], ny, nx))
         wx = np.zeros((d["zeilen_x"], ny, nx))
-        w0 = np.zeros((ny, nx))
+        w0 = np.zeros((n_g, ny, nx))
         bruecke_kerne.rueck_kern(
             1.0 - anker,
             1.0 - rho,
-            teiler,
+            np.repeat(teiler[None], n_g, axis=0) if teiler_je is None else teiler_je,
             d["g_dy"],
             d["g_dx"],
             d["amax"],
@@ -1561,16 +1841,24 @@ class Ueberhangfilter(Entwurfsstufe):
             wx,
             w0,
         )
-        gewichte_anker: dict[tuple[int, int], np.ndarray] = {}
-        gewichte_x: dict[tuple[int, int], np.ndarray] = {(0, 0): w0}
+        gewichte_anker: dict[tuple[int, ...], np.ndarray] = {}
+        gewichte_x: dict[tuple[int, ...], np.ndarray] = {}
+        if teiler_je is None:
+            # Ein Traeger fuer alle Richtungen: v = 0 ist dieselbe Verschiebung, also eine Summe.
+            gewichte_x[(0, 0)] = w0.sum(axis=0)
         for g, ((dy, dx), a_max, b_max, _) in enumerate(self._brueckengruppen):
+            vorne = () if teiler_je is None else (g,)
+            if teiler_je is not None:
+                gewichte_x[(g, 0, 0)] = w0[g]
             zeile_a, zeile_x = int(d["off_a"][g]), int(d["off_x"][g])
             for v in [*range(-a_max, 0), *range(1, b_max + 1)]:
-                gewichte_anker[(v * dy, v * dx)] = wa[zeile_a + a_max + v]
+                gewichte_anker[(*vorne, v * dy, v * dx)] = wa[zeile_a + a_max + v]
             for v in range(-(a_max - 1), b_max):
                 if v != 0:
-                    gewichte_x[(v * dy, v * dx)] = wx[zeile_x + v + a_max - 1]
-        return Brueckengewichte(vor, gemeinsam_gross, gewichte_anker, gewichte_x)
+                    gewichte_x[(*vorne, v * dy, v * dx)] = wx[zeile_x + v + a_max - 1]
+        return Brueckengewichte(
+            vor, gemeinsam_gross, gewichte_anker, gewichte_x, richtung_vor, quer
+        )
 
     def _gewichte_voraus(
         self, feld: np.ndarray, lauf: Durchlauf, schichten: Sequence[int]

@@ -49,7 +49,12 @@ from voxwerk.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
 )
-from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
+from voxwerk.manufacturing.ueberhang import (
+    EINE_RICHTUNG,
+    RICHTUNG_BETA,
+    RICHTUNG_RUNDEN_JE_LAENGE,
+    ZONENSTUETZE_TOLERANZ,
+)
 from voxwerk.optimize import (
     Checkpoint,
     Konstanten,
@@ -260,6 +265,18 @@ def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
 NUR_NACHBEARBEITUNG = ("feldglaettung_voxel", "glaettungsschritte")
 """Felder in `experte`, die erst nach der Optimierung wirken: Ändert sich nur eins davon, gehört ein
 fertiger Lauf noch zur Aufgabe und lässt sich neu fertigstellen (`fertigstellen_aus`)."""
+
+
+def _eine_brueckenrichtung(aufgabe) -> bool:
+    """Ob der Lauf die Bedingung "eine Richtung je Brückenfläche" rechnet (`EINE_RICHTUNG`)."""
+    drucker = aufgabe.drucker
+    return (
+        EINE_RICHTUNG
+        and not drucker.isotrop
+        and drucker.ueberhang_erzwungen
+        and drucker.ueberhangwinkel_grad < 90
+        and drucker.wirksame_bruecken_laenge_mm > 0.0
+    )
 
 
 def _aufgaben_hash(pfad: Path) -> str:
@@ -1019,6 +1036,11 @@ def rechne_projekt(
     # mit anderen Umschaltwerten traegt einen Zustand, der hier nicht gilt.
     # Aeltere Dateien ohne diese Angabe gelten nicht als abweichend.
     kennung["mindestgroesse"] = kennung_von_b1n(konstanten)
+    if _eine_brueckenrichtung(aufgabe):
+        # Eine Richtung je Brueckenflaeche (29.11.2026): ein anderer Filter, ein anderer Lauf.
+        kennung["brueckenrichtung"] = (
+            f"eine Richtung, beta {RICHTUNG_BETA:g}, {RICHTUNG_RUNDEN_JE_LAENGE:g} Runden je Länge"
+        )
 
     if quelle is not None and fortsetzung is not None:
         # Neu fertigstellen: Die Datei darf sich in den Nachbearbeitungswerten unterscheiden, die
@@ -1590,6 +1612,19 @@ def rechne_projekt(
                     )
                 }
                 if aufgabe.drucker.ueberhang_erzwungen and aufgabe.zonen.fest.any()
+                else {}
+            ),
+            **(
+                {
+                    "Eine Richtung je Brückenfläche": (
+                        f"β = {RICHTUNG_BETA:g}, {RICHTUNG_RUNDEN_JE_LAENGE:g} Runden je "
+                        "Brückenlänge in Voxeln",
+                        "Eine zusammenhängende Brückenfläche trägt nur in einer Richtung, wie "
+                        "der Slicer sie legt; Flanken, die um die Ecke laufen, gelten als nicht "
+                        "gestützt [A]",
+                    )
+                }
+                if _eine_brueckenrichtung(aufgabe)
                 else {}
             ),
             # Die Konstanten des Nachweises und der Warnung vor einer Auswahl

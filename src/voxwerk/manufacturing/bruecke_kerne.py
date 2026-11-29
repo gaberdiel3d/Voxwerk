@@ -27,6 +27,8 @@ gilt, sagt `kern_info`; der Lauf nennt ihn in seinen Meldungen.
 
 from __future__ import annotations
 
+import numpy as np
+
 try:
     import numba
     from numba import njit, prange
@@ -89,16 +91,24 @@ if NUMBA_DA:
         return erg
 
     @njit(cache=True, parallel=True)
-    def vor_kern(anker_p, rho_p, g_dy, g_dx, p_g, p_a, p_b, p_inv, p, frueh, aus):
+    def vor_kern(anker_p, rho_p, g_dy, g_dx, p_g, p_a, p_b, p_inv, p, frueh, aus, je_aus):
         """Vorwärts: Summe der `Kandidat^p` je Zelle; bitgleich zu `Ueberhangfilter._bruecke`.
 
         `anker_p` und `rho_p` sind `(1 - Anker)^p` und `(1 - rho)^p` der Schicht; außerhalb des
         Gitters gilt der Wert 1 (`(1 - 0)^p`). `p_inv` ist `1/q` je Paar, `frueh` schaltet den
         vorzeitigen Abbruch ein (nur bei geradem `p`).
+
+        `je_aus` (G, ny, nx) bekommt zusätzlich den Term je Richtung, `(Summe_g k^p)^(1/p)`
+        (`Ueberhangfilter._bruecke_je_richtung`); mit null Zeilen (`je_aus.shape[0] == 0`)
+        entfällt das.
         """
         ny, nx = anker_p.shape
+        n_g = je_aus.shape[0]
         for y in prange(ny):
+            teil = np.zeros(max(n_g, 1))
             for x in range(nx):
+                for g in range(n_g):
+                    teil[g] = 0.0
                 summe = 0.0
                 for k in range(p_a.size):
                     dy = g_dy[p_g[k]]
@@ -134,11 +144,17 @@ if NUMBA_DA:
                     w = 1.0 - s ** p_inv[k]
                     if w > 0.0:
                         summe += w**p
+                        if n_g:
+                            teil[p_g[k]] += w**p
                     elif w != w:
                         # NaN (negative Summe bei ungeradem oder nichtganzem p) bleibt NaN wie in
                         # NumPy (`np.clip` reicht es durch); ein stilles Weglassen verdeckte es.
                         summe += w
+                        if n_g:
+                            teil[p_g[k]] += w
                 aus[y, x] = summe ** (1.0 / p)
+                for g in range(n_g):
+                    je_aus[g, y, x] = teil[g] ** (1.0 / p)
 
     @njit(cache=True, parallel=True)
     def rueck_kern(
@@ -167,7 +183,9 @@ if NUMBA_DA:
         """Rückwärts: die Gewichte des Brückenterms je Verschiebung (`_brueckengewichte`).
 
         `ua = 1 - Anker`, `ur = 1 - rho`; Gewichte je Richtung und Verschiebung in `wa` (Anker),
-        `wx` (Dichte der Spanne) und `w0` (Verschiebung null, über alle Richtungen summiert).
+        `wx` (Dichte der Spanne) und `w0` (Verschiebung null, je Richtung, Form (G, ny, nx)).
+        `teiler` hat die Form (G, ny, nx): Ohne `eine_richtung` steht in jeder Zeile derselbe
+        Teiler des Trägers, mit ihr der Term `B_g` der Richtung.
         `pn` ist `p` als ganze Zahl oder 0, `kurz` erlaubt die Kurzform `Wurzel/(M S)` des
         Vorfaktors (nur bei geradem `p`, wie im NumPy-Weg). `arbeit_u` und `arbeit_r` sind je
         Zeile ein Arbeitsfeld für die Terme einer Spanne.
@@ -240,7 +258,7 @@ if NUMBA_DA:
                         vor_k = wurzel / (m * gross_s)
                     else:
                         vor_k = m ** (p / q - 1.0) * gross_s ** (1.0 / q - 1.0)
-                    gem_k = (kand / teiler[y, x]) ** (p - 1.0)
+                    gem_k = (kand / teiler[g, y, x]) ** (p - 1.0)
                     c = gem_k * (p / q) * vor_k
                     am = amax_g[g]
                     wa[off_a[g] + am - a, y, x] += c * r[0]
@@ -250,6 +268,112 @@ if NUMBA_DA:
                         w = c * r[i]
                         i += 1
                         if v == 0:
-                            w0[y, x] += w
+                            w0[g, y, x] += w
                         else:
                             wx[off_x[g] + v + am - 1, y, x] += w
+
+    @njit(cache=True, inline="always")
+    def _h(v, beta, h0, nenner):
+        """Heaviside-Projektion um 0,5 (`Ueberhangfilter._schaerfe`), Wert."""
+        return (h0 + np.tanh(beta * (v - 0.5))) / nenner
+
+    @njit(cache=True, parallel=True)
+    def quer_vor_kern(je, frei, quer, n_quer, runden, beta, stufen):
+        """Die Erosion "eine Richtung je Brueckenflaeche" vorwaerts (`Ueberhangfilter._quer`).
+
+        `je` (G, ny, nx) ist B_g, `frei` (ny, nx) ist `H(1 - Anker) * H(gesamt)`, `quer`
+        (G, 4, 2) die Versaetze der Quernachbarn je Richtung (`n_quer` davon gueltig). `stufen`
+        (K + 1, G, ny, nx) bekommt E^0 = B bis E^K. Je Runde erst die Stoerung D aller Zellen,
+        dann das Produkt -- dieselbe Rechnung wie in NumPy, nur ohne Zwischenfelder.
+        """
+        n_g, ny, nx = je.shape
+        h0 = np.tanh(beta * 0.5)
+        nenner = h0 + np.tanh(beta * 0.5)
+        stoerung = np.empty((n_g, ny, nx))
+        stufen[0] = je
+        for k in range(runden):
+            for y in prange(ny):
+                for g in range(n_g):
+                    for x in range(nx):
+                        b = _h(stufen[k, g, y, x], beta, h0, nenner)
+                        stoerung[g, y, x] = (1.0 - b) * frei[y, x]
+            for y in prange(ny):
+                for g in range(n_g):
+                    for x in range(nx):
+                        wert = je[g, y, x]
+                        for j in range(n_quer[g]):
+                            yy = y + quer[g, j, 0]
+                            xx = x + quer[g, j, 1]
+                            if 0 <= yy < ny and 0 <= xx < nx:
+                                wert = wert * (1.0 - stoerung[g, yy, xx])
+                        stufen[k + 1, g, y, x] = wert
+
+    @njit(cache=True, parallel=True)
+    def quer_rueck_kern(je, frei, quer, n_quer, runden, beta, stufen, nach_e, nach_je, nach_frei):
+        """Rueckwaerts durch `quer_vor_kern`, fuer A Adjungierte zugleich.
+
+        `nach_e` (A, G, ny, nx) ist beim Aufruf die Adjungierte nach E^K und wird ueberschrieben.
+        `nach_je` (A, G, ny, nx) und `nach_frei` (A, ny, nx) werden aufaddiert. Gerechnet wird
+        gesammelt statt gestreut (je Zelle q die Beitraege aller p = q - o), damit die Zeilen
+        ohne Wettlauf nebeneinander laufen.
+        """
+        n_a = nach_e.shape[0]
+        n_g, ny, nx = je.shape
+        h0 = np.tanh(beta * 0.5)
+        nenner = h0 + np.tanh(beta * 0.5)
+        stoerung = np.empty((n_g, ny, nx))
+        einsb = np.empty((n_g, ny, nx))
+        b_ab = np.empty((n_g, ny, nx))
+        nach_d = np.empty((n_a, n_g, ny, nx))
+        for k in range(runden - 1, -1, -1):
+            for y in prange(ny):
+                for g in range(n_g):
+                    for x in range(nx):
+                        t = np.tanh(beta * (stufen[k, g, y, x] - 0.5))
+                        b = (h0 + t) / nenner
+                        b_ab[g, y, x] = beta * (1.0 - t * t) / nenner
+                        einsb[g, y, x] = 1.0 - b
+                        stoerung[g, y, x] = (1.0 - b) * frei[y, x]
+            for y in prange(ny):
+                for g in range(n_g):
+                    for x in range(nx):
+                        # direkter Weg: E^(k+1) = B * Produkt c
+                        alle = 1.0
+                        for j in range(n_quer[g]):
+                            yy = y + quer[g, j, 0]
+                            xx = x + quer[g, j, 1]
+                            if 0 <= yy < ny and 0 <= xx < nx:
+                                alle = alle * (1.0 - stoerung[g, yy, xx])
+                        for a in range(n_a):
+                            nach_je[a, g, y, x] += nach_e[a, g, y, x] * alle
+                        # gesammelt: q = (y, x) ist Quernachbar o_j von p = q - o_j
+                        for a in range(n_a):
+                            nach_d[a, g, y, x] = 0.0
+                        for j in range(n_quer[g]):
+                            py = y - quer[g, j, 0]
+                            px = x - quer[g, j, 1]
+                            if not (0 <= py < ny and 0 <= px < nx):
+                                continue
+                            andere = je[g, py, px]
+                            for i in range(n_quer[g]):
+                                if i == j:
+                                    continue
+                                yy = py + quer[g, i, 0]
+                                xx = px + quer[g, i, 1]
+                                if 0 <= yy < ny and 0 <= xx < nx:
+                                    andere = andere * (1.0 - stoerung[g, yy, xx])
+                            for a in range(n_a):
+                                nach_d[a, g, y, x] -= nach_e[a, g, py, px] * andere
+            for y in prange(ny):
+                for x in range(nx):
+                    for a in range(n_a):
+                        summe = 0.0
+                        for g in range(n_g):
+                            summe += nach_d[a, g, y, x] * einsb[g, y, x]
+                            nach_e[a, g, y, x] = -nach_d[a, g, y, x] * frei[y, x] * b_ab[g, y, x]
+                        nach_frei[a, y, x] += summe
+        for a in range(n_a):
+            for g in range(n_g):
+                for y in range(ny):
+                    for x in range(nx):
+                        nach_je[a, g, y, x] += nach_e[a, g, y, x]

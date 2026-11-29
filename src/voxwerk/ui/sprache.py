@@ -3538,6 +3538,16 @@ KATALOG: dict[str, str] = {
         "erosion); otherwise eroded and then filtered, which broke the load path "
         "on the Fontblock"
     ),
+    # Eine Richtung je Brueckenflaeche (29.11.2026)
+    "Eine Richtung je Brückenfläche": "One direction per bridge area",
+    (
+        "Eine zusammenhängende Brückenfläche trägt nur in einer Richtung, wie "
+        "der Slicer sie legt; Flanken, die um die Ecke laufen, gelten als nicht "
+        "gestützt [A]"
+    ): (
+        "A connected bridge area carries in one direction only, as the slicer "
+        "lays it; flanks that run around a corner count as unsupported [A]"
+    ),
 }
 
 
