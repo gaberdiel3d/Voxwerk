@@ -65,10 +65,10 @@ from voxwerk.optimize import (
 )
 from voxwerk.optimize.ablauf import Ablaufergebnis, fuehre_festigkeitslauf_aus
 from voxwerk.optimize.nachrechnung import (
-    auslastung_vollstaendig_gefuellt,
     baue_laeufer,
     beurteile,
     nachgiebigkeit_vollstaendig_gefuellt,
+    pruefe_vollen_entwurfsraum,
     rechne_nach,
 )
 from voxwerk.optimize.planer import aus_zeiten, dauer_als_text, zahl_als_text
@@ -120,7 +120,7 @@ from voxwerk.urteil import (
     Schritt,
     schreibe_status,
 )
-from voxwerk.validation import netzspeicher
+from voxwerk.validation import netzspeicher, vollraumspeicher
 from voxwerk.validation.am_netz import (
     VORSCHRIFT_UNGEEICHT,
     Netznachweis,
@@ -1186,7 +1186,17 @@ def rechne_projekt(
     # Iterationen faellt das nicht ins Gewicht, und ohne sie stehen im
     # Bericht zwei Zahlen ohne Massstab.
     vorlage = lauf.funktionale.operator  # sein Festes teilen die Nachlaeufe (kein neues Muster)
-    vorher_nachgiebigkeit = nachgiebigkeit_vollstaendig_gefuellt(aufgabe, vorlage=vorlage)
+    # **Zwischenspeicher** (`validation/vollraumspeicher.py`): Der volle Entwurfsraum hängt nicht
+    # vom Ergebnis ab; ein früherer Lauf am selben Teil hat ihn vielleicht schon gerechnet.
+    vollraum_schluessel = vollraumspeicher.schluessel_vollraum(aufgabe)
+    vollraum = vollraumspeicher.lade_vollraum(vollraum_schluessel)
+    if "nachgiebigkeit" in vollraum:
+        vorher_nachgiebigkeit = vollraum["nachgiebigkeit"]
+    else:
+        vorher_nachgiebigkeit = nachgiebigkeit_vollstaendig_gefuellt(aufgabe, vorlage=vorlage)
+        vollraumspeicher.speichere_vollraum(
+            vollraum_schluessel, nachgiebigkeit=vorher_nachgiebigkeit
+        )
 
     melde(
         f"  Vorher und nachher: Masse "
@@ -1264,19 +1274,6 @@ def rechne_projekt(
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)
     schreibe_export_info(ziel, konfiguration, aufbau.system)
-
-    # Das Spannungsbild (von Mises in MPa, Original und optimiert) ist zum Ansehen da; scheitert
-    # es, ist der Lauf trotzdem gültig -- eine Warnung sagt es. Es schneidet bei derselben
-    # Schwelle wie Netz und Festigkeitsprüfung, zeigt also dasselbe Bauteil (27.11.2026).
-    try:
-        schreibe_spannungsbild(
-            ziel / SPANNUNGSBILD_NPZ,
-            spannungsbild(aufgabe, fertig.feld, schwelle=fertig.schwelle, vorlage=vorlage),
-            aufgabe.gitter,
-        )
-    except (ValueError, RuntimeError, MemoryError) as fehler:
-        warnungen.append(f"Das Spannungsbild konnte nicht berechnet werden: {fehler}")
-        melde(f"  Spannungsbild nicht berechnet: {fehler}")
 
     # **Erreicht die Aufgabe das fertige Netz noch?** Gemessen am Testteil:
     # Ohne geschuetzte Zonen lagen Lager und Kraft 2,18 und 2,24 mm neben
@@ -1356,7 +1353,7 @@ def rechne_projekt(
         # trifft; mit dem Vorgabewert 0,5 prüfte die Festigkeit sonst
         # ein anderes Bauteil als das, was gedruckt wird.
         festigkeit = pruefe_festigkeit(
-            aufgabe, fertig.feld, schwelle=fertig.schwelle, vorlage=vorlage
+            aufgabe, fertig.feld, schwelle=fertig.schwelle, vorlage=vorlage, mit_spannungsbild=True
         )
     except RuntimeError as fehler:
         festigkeit_gescheitert = str(fehler)
@@ -1395,9 +1392,19 @@ def rechne_projekt(
     # gescheitert, waere eine einzelne Zahl im Abschnitt "Vorher und
     # nachher" kein Vergleich, sondern eine Verwechslungsgefahr.
     vorher_auslastung = None
+    originalbild = None
     if festigkeit is not None:
         try:
-            vorher_auslastung = auslastung_vollstaendig_gefuellt(aufgabe, vorlage=vorlage)
+            if "auslastung" in vollraum and "von_mises" in vollraum:
+                vorher_auslastung = vollraum["auslastung"]
+                originalbild = vollraum["von_mises"]
+            else:
+                voll = pruefe_vollen_entwurfsraum(aufgabe, vorlage=vorlage, mit_spannungsbild=True)
+                vorher_auslastung = voll.auslastung()
+                originalbild = voll.von_mises_mpa
+                vollraumspeicher.speichere_vollraum(
+                    vollraum_schluessel, auslastung=vorher_auslastung, von_mises=originalbild
+                )
         except RuntimeError as fehler:
             melde(f"  Auslastung 'vorher' nicht bestimmbar: {fehler}")
         else:
@@ -1405,6 +1412,26 @@ def rechne_projekt(
                 f"  Auslastung des vollen Entwurfsraums: {vorher_auslastung:.3f} "
                 f"(zum Vergleich: {festigkeit.auslastung():.3f} nach der Optimierung)"
             )
+
+    # Das Spannungsbild (von Mises in MPa, Original und optimiert) ist zum Ansehen da; scheitert
+    # es, ist der Lauf trotzdem gültig -- eine Warnung sagt es. Es schneidet bei derselben
+    # Schwelle wie Netz und Festigkeitsprüfung, zeigt also dasselbe Bauteil (27.11.2026).
+    try:
+        schreibe_spannungsbild(
+            ziel / SPANNUNGSBILD_NPZ,
+            spannungsbild(
+                aufgabe,
+                fertig.feld,
+                schwelle=fertig.schwelle,
+                vorlage=vorlage,
+                original=originalbild,
+                optimiert=festigkeit.von_mises_mpa if festigkeit else None,
+            ),
+            aufgabe.gitter,
+        )
+    except (ValueError, RuntimeError, MemoryError) as fehler:
+        warnungen.append(f"Das Spannungsbild konnte nicht berechnet werden: {fehler}")
+        melde(f"  Spannungsbild nicht berechnet: {fehler}")
 
     # **Die Nachrechnung.** Konzept: "Liegt der bewertete Index trotzdem ueber
     # der Grenze ..., rechnet das Programm bis zu dreimal mit geringerer
