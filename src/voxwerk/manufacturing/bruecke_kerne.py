@@ -283,13 +283,17 @@ if NUMBA_DA:
 
         `je` (G, ny, nx) ist B_g, `frei` (ny, nx) ist `H(1 - Anker) * H(gesamt)`, `quer`
         (G, 4, 2) die Versaetze der Quernachbarn je Richtung (`n_quer` davon gueltig). `stufen`
-        (K + 1, G, ny, nx) bekommt E^0 = B bis E^K. Je Runde erst die Stoerung D aller Zellen,
-        dann das Produkt -- dieselbe Rechnung wie in NumPy, nur ohne Zwischenfelder.
+        (K + 1, G, ny, nx) bekommt E^0 = B bis zum Fixpunkt. Je Runde erst die Stoerung D aller
+        Zellen, dann das Produkt -- dieselbe Rechnung wie in NumPy, nur ohne Zwischenfelder.
+
+        Gibt den Index des Fixpunkts zurueck: die erste Stufe k, deren Nachfolger bitgleich ist
+        (dann gilt `stufen[k]` fuer alle weiteren Runden), sonst K.
         """
         n_g, ny, nx = je.shape
         h0 = np.tanh(beta * 0.5)
         nenner = h0 + np.tanh(beta * 0.5)
         stoerung = np.empty((n_g, ny, nx))
+        anders = np.zeros(ny, dtype=np.bool_)
         stufen[0] = je
         for k in range(runden):
             for y in prange(ny):
@@ -307,10 +311,23 @@ if NUMBA_DA:
                             if 0 <= yy < ny and 0 <= xx < nx:
                                 wert = wert * (1.0 - stoerung[g, yy, xx])
                         stufen[k + 1, g, y, x] = wert
+            for y in prange(ny):
+                anders[y] = False
+                for g in range(n_g):
+                    for x in range(nx):
+                        if stufen[k + 1, g, y, x] != stufen[k, g, y, x]:
+                            anders[y] = True
+            if not anders.any():
+                return k
+        return runden
 
     @njit(cache=True, parallel=True)
-    def quer_rueck_kern(je, frei, quer, n_quer, runden, beta, stufen, nach_e, nach_je, nach_frei):
+    def quer_rueck_kern(
+        je, frei, quer, n_quer, runden, beta, stufen, fix, nach_e, nach_je, nach_frei
+    ):
         """Rueckwaerts durch `quer_vor_kern`, fuer A Adjungierte zugleich.
+
+        Runde k rechnet mit `stufen[min(k, fix)]` (Fixpunkt aus `quer_vor_kern`).
 
         `nach_e` (A, G, ny, nx) ist beim Aufruf die Adjungierte nach E^K und wird ueberschrieben.
         `nach_je` (A, G, ny, nx) und `nach_frei` (A, ny, nx) werden aufaddiert. Gerechnet wird
@@ -326,10 +343,11 @@ if NUMBA_DA:
         b_ab = np.empty((n_g, ny, nx))
         nach_d = np.empty((n_a, n_g, ny, nx))
         for k in range(runden - 1, -1, -1):
+            s = min(k, fix)
             for y in prange(ny):
                 for g in range(n_g):
                     for x in range(nx):
-                        t = np.tanh(beta * (stufen[k, g, y, x] - 0.5))
+                        t = np.tanh(beta * (stufen[s, g, y, x] - 0.5))
                         b = (h0 + t) / nenner
                         b_ab[g, y, x] = beta * (1.0 - t * t) / nenner
                         einsb[g, y, x] = 1.0 - b

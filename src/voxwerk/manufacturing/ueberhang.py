@@ -516,6 +516,9 @@ class Durchlauf(NamedTuple):
     richtungen: list[np.ndarray | None] | None = None
     """Nur mit `eine_richtung`: je Schicht der Brückenterm je Richtung, Form (G, ny, nx), vor
     der Bedingung an die Quernachbarn."""
+    quer: list[Quer | None] | None = None
+    """Nur mit `eine_richtung`: je Schicht die Erosion (`_quer`), damit der Rueckwaertsgang sie
+    nicht neu rechnet (Durchsicht 29.11.2026: 1,0 s je Rueckwaertsgang am Fontblock)."""
 
 
 class Brueckengewichte(NamedTuple):
@@ -546,9 +549,18 @@ class Quer(NamedTuple):
     frei: np.ndarray
     """`H(1 - Anker) * H(gesamt)`: ueberbrueckt und nicht von unten gestuetzt."""
     stufen: list[np.ndarray] | np.ndarray
-    """`E^0 = B` bis `E^K`, je Form (G, ny, nx)."""
+    """`E^0 = B` bis zum Fixpunkt, je Form (G, ny, nx). Runde k rechnet mit `stufe(k)`."""
     faktoren: list[list[list[np.ndarray]]] | None
     """Nur NumPy-Weg: je Runde k und Richtung g die Faktoren `c_o = 1 - D_g(p + o)`."""
+
+    @property
+    def fixpunkt(self) -> int:
+        """Ab dieser Stufe wiederholt sich die Erosion bitgleich (sonst die Rundenzahl K)."""
+        return len(self.stufen) - 1
+
+    def stufe(self, k: int) -> int:
+        """Der Index der Stufe, mit der Runde k rechnet: k, ab dem Fixpunkt der Fixpunkt."""
+        return min(k, self.fixpunkt)
 
 
 class Ueberhangfilter(Entwurfsstufe):
@@ -1083,6 +1095,13 @@ class Ueberhangfilter(Entwurfsstufe):
         alles; ein Rand mit B = 0,33 nimmt je Runde ein Fuenftel, und nach 16 Runden war am
         Fontblock auch eine saubere Bruecke in y weg (Spike vom 29.11.2026). Mit H zaehlt ein
         halber Rand fast nicht und ein voller ganz. Runden: `richtung_runden`.
+
+        **Abbruch am Fixpunkt** (Durchsicht 29.11.2026): Ist eine Stufe bitgleich mit der vorigen,
+        rechnet jede weitere Runde dasselbe -- die Funktion haengt nur an der vorigen Stufe. Die
+        Stufen enden dort; das Ergebnis ist bitgleich mit K Runden. Am Fontblock wiederholt sich
+        eine Schicht im Median nach 3 Runden (Mittel 4,7, hoechstens 31 von 31). Der
+        Rueckwaertsgang laeuft weiter alle K Runden, mit der Fixpunktstufe fuer die spaeten
+        (`Quer.stufe`); die Ableitung bleibt so die der K Runden.
         """
         gesamt = ((je**self.p).sum(axis=0)) ** (1.0 / self.p)
         m, _ = self._schaerfe(gesamt)
@@ -1090,7 +1109,7 @@ class Ueberhangfilter(Entwurfsstufe):
         frei = luft * m
         if self.kern == "numba":
             stufen_feld = np.empty((self.richtung_runden + 1, *je.shape))
-            bruecke_kerne.quer_vor_kern(
+            fix = bruecke_kerne.quer_vor_kern(
                 np.ascontiguousarray(je),
                 frei,
                 self._quer_versatz,
@@ -1099,7 +1118,7 @@ class Ueberhangfilter(Entwurfsstufe):
                 RICHTUNG_BETA,
                 stufen_feld,
             )
-            return Quer(gesamt, frei, stufen_feld, None)
+            return Quer(gesamt, frei, stufen_feld[: fix + 1].copy(), None)
         stufen = [je]
         faktoren = []
         for _ in range(self.richtung_runden):
@@ -1111,8 +1130,10 @@ class Ueberhangfilter(Entwurfsstufe):
                 c = [1.0 - _versetzt(stoerung, oy, ox) for oy, ox in QUERNACHBARN[(dy, dx)]]
                 neu[g] = je[g] * _produkt(c)
                 runde.append(c)
-            stufen.append(neu)
             faktoren.append(runde)
+            if np.array_equal(neu, stufen[-1]):
+                break  # Fixpunkt: stufen[-1] und faktoren[-1] gelten fuer alle weiteren Runden
+            stufen.append(neu)
         return Quer(gesamt, frei, stufen, faktoren)
 
     def _bruecke_einheitlich(self, je: np.ndarray, quer: Quer) -> np.ndarray:
@@ -1248,6 +1269,7 @@ class Ueberhangfilter(Entwurfsstufe):
         bruecken_liste: list[np.ndarray | None] = [None] * schichten
         traeger_liste: list[np.ndarray | None] = [None] * schichten
         richtungen_liste: list[np.ndarray | None] = [None] * schichten
+        quer_liste: list[Quer | None] = [None] * schichten
 
         # Die Bettschicht liegt auf der Druckplatte. Langelaar: "all elements
         # supported by the base plate (i = 1) can be printed", also xi = x --
@@ -1275,7 +1297,8 @@ class Ueberhangfilter(Entwurfsstufe):
                 anker = self._ankerzonen(self._smin(feld[schicht], gross_xi), schicht)
                 if self.eine_richtung:
                     je = self._bruecke_je_richtung(anker, feld[schicht])
-                    bruecke = self._bruecke_einheitlich(je, self._quer(je, anker))
+                    quer_liste[schicht] = self._quer(je, anker)
+                    bruecke = self._bruecke_einheitlich(je, quer_liste[schicht])
                     richtungen_liste[schicht] = je
                 else:
                     bruecke = self._bruecke(anker, feld[schicht])
@@ -1296,6 +1319,7 @@ class Ueberhangfilter(Entwurfsstufe):
             bruecken_liste,
             traeger_liste,
             richtungen_liste if self.eine_richtung and self.brueckenpaare else None,
+            quer_liste if self.eine_richtung and self.brueckenpaare else None,
         )
 
     def _zonenbezug(self) -> tuple[np.ndarray, np.ndarray]:
@@ -1532,17 +1556,19 @@ class Ueberhangfilter(Entwurfsstufe):
                 self._quer_zahl,
                 self.richtung_runden,
                 RICHTUNG_BETA,
-                quer.stufen,
+                np.ascontiguousarray(quer.stufen),
+                quer.fixpunkt,
                 nach_e,
                 nach_je,
                 nach_frei,
             )
             runden = range(0)
         for k in runden:
-            b, b_ab = self._schaerfe(quer.stufen[k])
+            i = quer.stufe(k)
+            b, b_ab = self._schaerfe(quer.stufen[i])
             nach_stoerung = np.zeros_like(nach_e)
             for g, ((dy, dx), *_rest) in enumerate(self._brueckengruppen):
-                c = quer.faktoren[k][g]
+                c = quer.faktoren[i][g]
                 nach_je[:, g] += nach_e[:, g] * _produkt(c)
                 for j, (oy, ox) in enumerate(QUERNACHBARN[(dy, dx)]):
                     andere = je[g] * _produkt([w for i, w in enumerate(c) if i != j])
@@ -1730,7 +1756,9 @@ class Ueberhangfilter(Entwurfsstufe):
         """
         if not self.eine_richtung:
             return None, None, None
-        quer = self._quer(lauf.richtungen[schicht], lauf.anker[schicht])
+        quer = lauf.quer[schicht] if lauf.quer is not None else None
+        if quer is None:
+            quer = self._quer(lauf.richtungen[schicht], lauf.anker[schicht])
         richtung_vor = vor * _hoch(quer.stufen[-1] / teiler, self.p - 1.0)
         je = lauf.richtungen[schicht]
         return richtung_vor, np.where(je > 0.0, je, 1.0), quer

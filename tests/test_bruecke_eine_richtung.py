@@ -180,3 +180,36 @@ def test_kein_nenner_laeuft_ueber_bei_scharfem_feld():
     with np.errstate(invalid="raise", divide="raise", over="raise", under="ignore"):
         ableitung = f.backward(feld, np.ones(f.n_aktiv))
     assert np.all(np.isfinite(ableitung))
+
+
+@pytest.mark.parametrize(
+    "kern",
+    ["numpy", pytest.param("numba", marks=pytest.mark.skipif(not NUMBA_DA, reason="Numba fehlt"))],
+)
+def test_die_erosion_endet_am_fixpunkt_und_rechnet_wie_alle_runden(kern):
+    """Durchsicht 29.11.2026: Eine bitgleiche Stufe ist der Fixpunkt; danach keine Runde mehr.
+
+    Gegenprobe: alle K Runden ohne Abbruch, nach der Formel in `_quer` -- dasselbe Feld.
+    """
+    from voxwerk.manufacturing.ueberhang import QUERNACHBARN, _versetzt
+
+    f = aufbau(10.5, True, kern=kern)
+    _, lauf = f._lauf_zu(TestUmDieEcke.sechseck().ravel())
+    quer = lauf.quer[OBEN]
+    assert quer.fixpunkt < f.richtung_runden, "Der Test braucht einen frueheren Fixpunkt."
+    je = lauf.richtungen[OBEN]
+    e = je
+    for _ in range(f.richtung_runden):
+        b, _ = f._schaerfe(e)
+        neu = np.empty_like(je)
+        for g, (richtung, *_rest) in enumerate(f._brueckengruppen):
+            stoerung = (1.0 - b[g]) * quer.frei
+            faktor = 1.0
+            for oy, ox in QUERNACHBARN[richtung]:
+                faktor = faktor * (1.0 - _versetzt(stoerung, oy, ox))
+            neu[g] = je[g] * faktor
+        e = neu
+    if kern == "numpy":
+        assert np.array_equal(quer.stufen[-1], e)
+    else:  # der Kern rechnet tanh und Produkt in eigener Reihenfolge: Rundungsreste
+        np.testing.assert_allclose(quer.stufen[-1], e, rtol=1e-13, atol=1e-15)
