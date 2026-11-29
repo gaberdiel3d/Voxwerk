@@ -100,9 +100,9 @@ class Iterationswerte:
     """
 
     nachgiebigkeit: float
-    d_nachgiebigkeit: np.ndarray
+    d_nachgiebigkeit: np.ndarray | None
     volumenanteil: float
-    d_volumenanteil: np.ndarray
+    d_volumenanteil: np.ndarray | None
     dichte: np.ndarray
     grauanteil: float
 
@@ -368,9 +368,18 @@ class Funktionale:
         )
 
     def auswerten(
-        self, x: np.ndarray, strafexponent: float, nachfuehren: bool = True
+        self,
+        x: np.ndarray,
+        strafexponent: float,
+        nachfuehren: bool = True,
+        *,
+        mit_ableitung: bool = True,
     ) -> Iterationswerte:
         """Eine vollstaendige Auswertung: Schritte 1 bis 7 des Konzepts.
+
+        `mit_ableitung=False` (Abschluss des Laufs, 29.11.2026): nur die Werte, ohne den Gang
+        rueckwaerts durch die Kette; die Ableitungen nach x sind dann None. Die Festigkeit
+        rechnet weiter mit Ableitung (in `rechne_projekt` ohnehin aus).
 
         Args:
             x: Die Entwurfsvariablen.
@@ -432,7 +441,10 @@ class Funktionale:
         auftraege += [(a, None) for a in ableitungen]
         auftraege.append((np.full(self.n_aktiv, 1.0 / self.n_aktiv), self._stufe_volumen))
         auftraege += [(s[1], self._stufe_volumen) for s in stuetzen if s is not None]
-        zurueck = self.kette.backward_many(auftraege)
+        if mit_ableitung:
+            zurueck = self.kette.backward_many(auftraege)
+        else:
+            zurueck = [None] * len(auftraege)
         d_nachgiebigkeit = zurueck[0]
         n_fest = len(ableitungen)
         d_festigkeit = tuple(zurueck[1 : 1 + n_fest])

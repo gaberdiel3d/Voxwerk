@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from voxwerk.design.stufen import Dichtefilter, Entwurfskette, HeavisideProjektion
-from voxwerk.fem.loeser import Mitschrift
+from voxwerk.fem.loeser import Mitschrift, Warmstart
 from voxwerk.manufacturing import Ueberhangfilter
 from voxwerk.optimize.funktionale import (
     Funktionale,
@@ -704,9 +704,14 @@ class RobusteFormulierung:
         self._dil_projektion.beta = self._projektion.beta
 
     def auswerten(
-        self, x: np.ndarray, strafexponent: float, nachfuehren: bool = True
+        self,
+        x: np.ndarray,
+        strafexponent: float,
+        nachfuehren: bool = True,
+        *,
+        mit_ableitung: bool = True,
     ) -> Iterationswerte:
-        """Eine Iteration nach b1n.
+        """Eine Iteration nach b1n. `mit_ableitung` wie bei `Funktionale.auswerten`.
 
         Nachgiebigkeit und Festigkeit am erodierten Entwurf aus **einer**
         FE-Loesung; ihre Ableitungen gehen zusammen durch die erodierte Kette.
@@ -752,7 +757,7 @@ class RobusteFormulierung:
         if self._stufe_gedruckt_ero is not None:
             stuetzen = f.stuetzwerte(self.ero.zwischenwert(self._stufe_gedruckt_ero))
             auftraege += [(s[1], self._stufe_gedruckt_ero) for s in stuetzen if s is not None]
-        zurueck = self.ero.backward_many(auftraege)
+        zurueck = self.ero.backward_many(auftraege) if mit_ableitung else [None] * len(auftraege)
         n_fest = len(ableitungen)
         d_festigkeit = tuple(zurueck[1 : 1 + n_fest])
         stuetz_paare = zuordnen(stuetzen, zurueck[1 + n_fest :])
@@ -760,7 +765,11 @@ class RobusteFormulierung:
         n = f.n_aktiv
         self.dil.forward(werte)
         v_dil = float(self.dil.zwischenwert(self._stufe_dil).mean())
-        d_v_dil = self.dil.backward(np.full(n, 1.0 / n), von_stufe=self._stufe_dil)
+        d_v_dil = (
+            self.dil.backward(np.full(n, 1.0 / n), von_stufe=self._stufe_dil)
+            if mit_ableitung
+            else None
+        )
 
         dichte = f.kette.forward(werte)
         rho = f.kette.zwischenwert(f._stufe_volumen)
@@ -769,7 +778,10 @@ class RobusteFormulierung:
         if self._stufe_gedruckt_ero is None:
             stuetzen = f.stuetzwerte(rho)
             gaenge = [(s[1], f._stufe_volumen) for s in stuetzen if s is not None]
-            stuetz_paare = zuordnen(stuetzen, f.kette.backward_many(gaenge) if gaenge else [])
+            stuetz_paare = zuordnen(
+                stuetzen,
+                f.kette.backward_many(gaenge) if gaenge and mit_ableitung else [None] * len(gaenge),
+            )
         (stuetzbedarf, d_stuetzbedarf), (zonenstuetze, d_zonenstuetze) = stuetz_paare
 
         return Iterationswerte(
@@ -807,8 +819,8 @@ class RobusteFormulierung:
         """Die Zahlen fuer den Bericht nach der letzten Auswertung `werte` an `x`.
 
         Die Nachgiebigkeit des gedruckten Entwurfs kostet **eine** FE-Loesung.
-        Sie laeuft ohne das Warmstartgedaechtnis, damit der Zustand des
-        Laufs danach derselbe ist wie vorher.
+        Sie startet bei einer Kopie des Warmstartgedaechtnisses, damit der Zustand des Laufs
+        danach derselbe ist wie vorher.
         """
         if werte.volumenschranke is None or werte.volumen_gedruckt is None:
             raise ValueError("Der Abschluss braucht eine Auswertung nach b1n.")
@@ -816,7 +828,11 @@ class RobusteFormulierung:
         kraefte = f.lasten_bei(werte.dichte)
         gewichte = np.array([lastfall.gewicht for lastfall in f.lastfaelle])
         eigen, eigene_schrift = f.warmstart, f._mitschrift
-        f.warmstart, f._mitschrift = None, []
+        # **Mit einer Kopie des Gedaechtnisses** (29.11.2026): Die Loesung am erodierten Entwurf
+        # ist ein guter Startwert fuer den gedruckten; die Kopie laesst den Zustand des Laufs
+        # unberuehrt. Kalt kostete die Loesung am Fontblock 26 s.
+        kopie = None if eigen is None else Warmstart.aus_feldern(eigen.felder())
+        f.warmstart, f._mitschrift = kopie, []
         try:
             _, _, c_mitte, _ = f._zustand(werte.dichte, kraefte, gewichte, strafexponent)
         finally:

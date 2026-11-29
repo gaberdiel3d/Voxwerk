@@ -179,3 +179,21 @@ class TestInDerOptimierung:
         a = replace(aufgabe(), drucker=replace(aufgabe().drucker, stuetzmodus="ohne"))
         f, _ = robust_zu(a, Konstanten(), beta=4.0)
         assert f.zonenstuetze is None
+
+
+@pytest.mark.parametrize("b1n", [False, True])
+def test_der_abschluss_rechnet_werte_ohne_ableitung(b1n):
+    """29.11.2026: Die letzte Auswertung braucht keine Ableitung; dieselben Werte, d_* None."""
+    a = _aufgabe_mit_schwebender_zone()
+    f, r = robust_zu(a, Konstanten(), beta=4.0)
+    umgeschaltet(r)
+    auswertung = r if b1n else f
+    x = np.random.default_rng(29).uniform(0.1, 0.9, a.zonen.n_aktiv)
+    mit = auswertung.auswerten(x, 3, nachfuehren=False)
+    ohne = auswertung.auswerten(x, 3, nachfuehren=False, mit_ableitung=False)
+    assert ohne.nachgiebigkeit == pytest.approx(mit.nachgiebigkeit, rel=1e-12)
+    assert ohne.volumenanteil == mit.volumenanteil
+    assert ohne.zonenstuetze == mit.zonenstuetze
+    np.testing.assert_array_equal(ohne.dichte, mit.dichte)
+    assert ohne.d_nachgiebigkeit is None and ohne.d_volumenanteil is None
+    assert ohne.d_zonenstuetze is None
