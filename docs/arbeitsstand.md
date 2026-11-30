@@ -11584,3 +11584,13 @@ Fontblock wie die Streuungsläufe, Seed 1 (`scratchpad/variante_lauf.py`). *Geme
 - **ohne Brückenfilter** (`bruecke_aktiv: false`): 57,20 / konvergiert 113 / 0,189 / **116** (Spannen ab 0,5 mm, die Prüfung nimmt dann Brückenlänge 0) / **320 mm²** / 181 / **25,8 min**; **11,9 s je Iteration** gegen 23,8 mit Brückenfilter
 - **weich** (`RICHTUNG_STAERKE` 0,5, 45ae982): 65,94 / Grenze 150 / 0,267 / 2 / 1.391 mm² / 117 / 79,0 min
 *Schluss:* Die weiche Regel bringt gegenüber der strengen nichts Messbares (ein Lauf, also ohne Aussage zur Streuung). Ohne Brückenfilter: 4,5 % weicher als „ohne Regel“, aber halbe Rechenzeit und ein Sechstel der ungestützten Fläche; die 116 Meldungen sind kurze Spannen, die die Prüfung ohne Brückenlänge alle meldet. Am Rand sichtbare Zacken (Bild `unten_streuung_r_s1_..._variante_w_s1.png`). Je Variante ein Seed [A].
+
+### Messung: Halter1 und x_achse_test mit und ohne Brückenfilter (30.11.2026)
+
+Gespeicherte Projekte des Nutzers (`examples/Halter1.sopt`, `examples/x_achse_test.sopt`, Drucklage je „Bauteillage 1“), „eine Richtung“ aus, Seed 1, ohne Nachweis (`scratchpad/bauteil_variante.py`). Halter1 mit 0,7 statt der gespeicherten 0,6 mm: 0,6 mm hätte 17,6 GB gebraucht, frei waren 14,8 GB. x_achse_test hat die Haken `bruecke_aktiv`/`support_aktiv` noch nicht in der Datei (gelten als an) und wurde damit gerechnet.
+*Gemessen* (c gedruckt / Ende / Auslastung / ungestützte Fläche / Netzprüfung Brücken / dünne Stellen / Zeit):
+- Halter1 mit: 44,41 N·mm / konvergiert 106 / 0,827 / 420,9 mm² / 0 / 7 / 25,1 min (13,3 s je Iteration)
+- Halter1 ohne: 44,54 N·mm (+0,3 %) / konvergiert 106 / 0,827 / **43,5 mm²** / 2 zu_lang / 4 / **12,5 min** (5,6 s)
+- x_achse_test mit: 12,53 N·mm / Grenze 150 / 0,059 / 516,9 mm² / 2 / 64 / 3,7 min
+- x_achse_test ohne: 12,79 N·mm (+2,1 %) / konvergiert 136 / 0,060 / **136,9 mm²** / 31 (Prüfung mit Länge 0) / 58 / 3,2 min
+*Schluss:* Wie am Fontblock: ohne Brückenfilter 0,3 bis 4,5 % weicher, ein Drittel bis ein Zehntel der ungestützten Fläche, bei großen Teilen halbe Rechenzeit. Je Teil ein Seed [A].
