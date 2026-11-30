@@ -11604,3 +11604,45 @@ Gespeicherte Projekte des Nutzers (`examples/Halter1.sopt`, `examples/x_achse_te
 **2. Aufräumen.** Tests nur des Brückenterms entfernt (`test_bruecken.py`, `test_bruecke_eine_richtung.py`, `test_bruecke_rueckwaerts_{bitgleich,buendeln,schneller}.py`, `test_ueberhang_schichten_parallel.py`, `test_ueberhang_numba.py`; die Wahl des Kerns jetzt in `test_rechenkern.py`). Spikes `spikes/numba_bruecke/` und `spikes/bruecke_buendeln.py` gelöscht; aus `spikes/mindestgroesse_vorschlag.py` der Teil „Brückenanker“ entfernt; in drei Spikes das Argument am Filter. `_normierung` in `_normierter_anteil` zusammengeführt (bitgleich), `_produkt`, `_produkt_zurueck_dazu`, `_rahmen_von` entfernt. Übersetzungen angepasst und die entfallenen gelöscht. Alles steht in Git (88a722c).
 **3. Optimierung.** Keine neue; der Gewinn ist der Ausbau selbst (siehe oben, gemessen in den Läufen des 30.11.2026).
 **4. Richtigkeit.** ruff check/format sauber (src, tests, spikes). Betroffene Tests (67 Dateien) grün nach Anpassung; volle Suite: 5.528 bestanden, 3 übersprungen, 0 rot (1 h 9 min). Durchsicht gegen das Konzept: Der Filter rechnet Gleichungen (3), (5), (6) und (13)/(14) nach Langelaar unverändert (bitgleich), Lastschutz und Zonenstütze unverändert.
+
+## Nachweisvernetzung: Dauer und Größenfeld (30.11.2026)
+
+Anlass: Wunsch des Nutzers vor V1, „das Netz beschleunigen, je nachdem wie lange es dauert“.
+Zuerst gemessen, dann entschieden: **nichts geändert** (Entscheidung des Nutzers).
+
+*Gemessen, Dauer im Produktweg* („Neu fertigstellen“ mit Nachweis, ohne Original, aus den Läufen
+ohne Brückenterm vom 30.11.2026; Stoppuhr je Funktion und um die Hintergrundvernetzung,
+`scratchpad/netz_uhr.py`):
+
+| | x_achse_test (1,33 mm) | Halter1 (0,7 mm) | Fontblock (0,65 mm) |
+|---|---|---|---|
+| nach der Schleife gesamt | 123 s | 181 s | 280 s |
+| Vernetzen im Hintergrund | 72 s | 89 s | 161 s |
+| davon gewartet | 53 s | 22 s | 31 s |
+| Vernetzen allein (2 Läufe) | 71 / 71 s | 70 / 92 s | 107 / 115 s |
+| Kerne (fTetWild allein) | 1,6 | 2,1 bis 2,3 | 1,8 bis 1,9 |
+| Tetraeder | rund 70.000 | rund 105.000 | rund 108.000 |
+
+Vergröbern der Haut 0,3 bis 1,5 s; fTetWild rund 1 ms je Tetraeder. Auf dem kritischen Weg liegen
+Wartezeit und Lösen des Nachweises (30 bis 36 s), zusammen 64 bis 89 s je Lauf.
+
+*Gemessen, Größenfeld* (pytetwild 0.4.2 nimmt ein Hintergrundnetz `bg_vertices/bg_tets/bg_values`;
+Feld L(d) = min(L_max, 2 mm + g · d), d Abstand zur Haut; `edge_length_abs` = L_max, sonst wirkt
+das Feld kaum: x_achse_test mit 2 mm Grenze −3 % Tetraeder; `scratchpad/groessenfeld.py`, je
+Variante 2 Läufe):
+
+| | Vernetzen | Tetraeder | Lösen | Auslastung heute | Auslastung g 0,5, L_max 4 | Auslastung g 1, L_max 6 |
+|---|---|---|---|---|---|---|
+| x_achse_test | 59–69 → 30–51 s | 68.000 → 26.000–28.000 | 35 → 14 s | 0,121 / 0,129 | 0,114 / 0,117 | 0,112 / 0,102 |
+| Halter1 | 69–78 → 41–58 s | 104.000 → 31.000–53.000 | 30 → 9–15 s | 1,214 / 1,041 | 1,063 / 1,061 | 1,008 / 1,291 |
+| Fontblock | 116–129 → 67–73 s | 105.000 → 53.000–57.000 | 34 → 16–18 s | 0,291 / 0,328 | 0,276 / 0,281 | 0,279 / 0,264 |
+
+Nachgiebigkeit in allen Varianten innerhalb von 1 bis 2 %. **Die Auslastung liegt mit Feld fast
+immer unter dem Mittel von heute** (Mittel g 0,5: −6 % Halter1, −8 % x_achse_test, −10 %
+Fontblock), also auf der unsicheren Seite; vermutet, nicht gemessen: Größere Tetraeder auch
+knapp unter der Haut verschmieren die Spitze. Deshalb nicht übernommen. Nicht versucht: eine
+feste Randschicht von etwa 4 mm in 2 mm, erst dahinter gröber.
+
+*Befund nebenbei, wichtiger als die Zeit:* **Der Nachweis streut schon heute stark** (zwei
+Vernetzungen derselben Haut: Halter1 1,214 / 1,041, Fontblock 0,291 / 0,328). Untersuchung
+folgt im nächsten Abschnitt.
