@@ -2987,8 +2987,8 @@ KATALOG: dict[str, str] = {
         "ITERATIV_MAXIT: if the CG does not arrive by then, the verification "
         "stops with a message; it does not fall back to SuperLU."
     ),
-    "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Tetraeder zu bewerten.": (
-        "After excluding the load introduction zones no tetrahedron is left to evaluate."
+    "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein Randknoten zu bewerten.": (
+        "After excluding the load introduction zones no surface node is left to evaluate."
     ),
     "CalculiX (ccx) wurde nicht gefunden": "CalculiX (ccx) was not found",
     (

@@ -1,6 +1,6 @@
 # Vorschlag: frei einstellbarer Überhangwinkel (Stütze über mehrere Schichten)
 
-Stand 30.11.2026, nach der Prüfung durch Codex berichtigt (Abschnitt „Berichtigungen“). **Vorschlag, nicht freigegeben.** Ändert den Abschnitt „Überhangfilter“ in
+Stand 30.11.2026, nach der Prüfung durch Codex berichtigt (Abschnitt „Berichtigungen“). **Freigegeben vom Nutzer am 30.11.2026 und umgesetzt** (Konzept, Abschnitt „Winkel auf dem Würfelgitter“; Durchsicht in `docs/arbeitsstand.md`). Der Text unten ist der Vorschlag mit seiner Begründung. Ändert den Abschnitt „Überhangfilter“ in
 `docs/konzept.md` erst nach Freigabe des Nutzers.
 
 ## Ausgangslage

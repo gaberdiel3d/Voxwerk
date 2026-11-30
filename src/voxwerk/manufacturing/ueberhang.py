@@ -64,10 +64,10 @@ EPSILON = 1e-4
 Q_MAX = 6
 """Groesster Nenner q des Steigungsbruchs p/q, also hoechstens so viele Schichten je Fenster.
 
-Konzept, Ueberhangfilter, "Winkel auf dem Wuerfelgitter" (Nutzerentscheidung 30.11.2026) [A]:
+Konzept, Ueberhangfilter, "Winkel auf dem Würfelgitter" (Nutzerentscheidung 30.11.2026) [A]:
 eine Rechen- und Winkelaufloesungsentscheidung, kein physikalischer Kennwert. Mit 6 liegt der
 wirksame Winkel zwischen 10 und 80 Grad hoechstens rund 4 Grad unter dem eingegebenen; der
-Filter kostet bei 60 Grad am Prototyp 115 statt 96 ms vorwaerts je 500.000 Elemente
+Filter kostet bei 60 Grad am Prototyp 115 statt 96 ms vorwärts je 500.000 Elemente
 (docs/vorschlag_ueberhangwinkel.md)."""
 
 

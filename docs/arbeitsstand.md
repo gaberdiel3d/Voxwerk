@@ -11803,3 +11803,57 @@ die Eckreihenfolge von scikit-fem), Eckenmittel gleich Elementmitte, Knotenmitte
 Zonenregel; dazu die Verdrahtung im Nachweis (`test_netzspannung.py`). Durchsicht gegen das
 Konzept: Festigkeitsformel unverändert (`versagen.auslastung` am Knotentensor), Ausnahmezone
 unverändert, Voigt-Reihenfolge und Ingenieursscherung über dieselbe Funktion wie vorher.
+
+## Frei einstellbarer Überhangwinkel: Stütze über mehrere Schichten (30.11.2026)
+
+Freigabe des Nutzers (Punkte 1 bis 4): konservative Regel mit ganzzahligen Radien, axialer und
+diagonaler Winkel in der Prüfansicht, Regel in der Kennung, Probekörper 0,65 mm, ganze Iteration
+messen. Vorschlag samt Prüfung durch Codex und Antwort von GPT: `docs/vorschlag_ueberhangwinkel.md`.
+
+### Durchsicht
+
+**1. Analyse.** *Geändert:* `manufacturing/ueberhang.py` -- Steigung als Bruch p/q mit
+q ≤ `Q_MAX` = 6 (`steigungsbruch`), Fenster j = 1 … q mit ganzzahligem Radius ⌈j·p/q⌉
+(`fensterradien`, `fensterversaetze`), Tragfähigkeit C als glattes Minimum der Fenster in fester
+Reihenfolge (`_traeger`), Rückweg durch die Faltung und Gleichung (14) je Fenster
+(`_traeger_rueckwaerts`); `backward_many` sammelt die Beiträge je Schicht (bis zu q Schichten
+darunter). Stützbedarf, Zonenstütze, Zonenbezug und `unerreichbare_elemente` (UND über die
+Fenster, ODER innerhalb) folgen. Neu: `wirksamer_winkel` (axial), `diagonaler_winkel`,
+`ueberhangregel` (Kennung), `regel_wie_vor_dem_30_11`, `winkelhinweis`. Konfiguration: Hinweis,
+wenn die Rundung axial mehr als 1° kostet (ersetzt „unter 45° wie 0°“, auch in `core/problem.py`
+entfernt). Prüfansicht: Zeile „Wirksamer Überhangwinkel“ (axial, diagonal). `projekt.py`: Regel
+in der Kennung; ein Checkpoint von vor dem 30.11.2026 wird bei Winkeln, deren Regel sich änderte,
+abgelehnt (`_alte_ueberhangregel`). Übersetzungen nachgezogen.
+*Gemessen:* **Bitgleich** zum Stand davor bei 45°, 0°, atan 2, mit shift und mit
+`bett_als_schicht` (95 Felder: vorwärts, `backward_many` mit drei Adjungierten, Stützbedarf,
+Zonenstütze, Erreichbarkeit; `scratchpad/bitgleich_winkel.py`). Die Optimierungen danach
+bitgleich auch bei 30°, 40°, 60°, 63,4° (95 Felder gegen 1bd7005). Probekörper
+(`spikes/probekoerper_ueberhang.py`, `examples/probekoerper_ueberhang_065.stl`, 7,5 cm³, sechs
+dichte Blöcke) nach Glättung und STL: Schräge 30° axial / 2:1 / diagonal 27,3 / 24,6 / 19,7°
+(Regel 26,6 / 24,1 / 19,5°), 45° 45,0 / 42,8 / 37,3° (Regel 45,0 / 41,8 / 35,3°); alle unter
+dem eingestellten Winkel.
+*Angenommen und offen:* `Q_MAX` = 6 [A]. Ob die örtlichen 45°-Stufen bei kleinen Winkeln nach
+Glättung und Slicer drucken, entscheidet der Druck des Probekörpers (steht aus). Die
+Richtungsabhängigkeit (diagonal strenger) ist Eigenschaft der Regel. `spikes/beanstandungen.py`
+nutzt `stuetzversaetze` (nur das erste Fenster); als Spike nicht nachgezogen.
+*Frühere Befunde, die nicht mehr unbesehen gelten:* alles, was „unter 45° wie 0°“ oder die
+Winkel 54,7° / 63,4° als Nachbarabstand voraussetzt (Konzept nachgezogen); Läufe mit 54,7° oder
+60° rechnen jetzt anders.
+**2. Aufräumen.** Alte Warnung in `config/lesen.py` und `core/problem.py` entfernt, ihre
+Übersetzungsvorlagen gelöscht. `stuetzversaetze` bleibt als erstes Fenster (Tests, Spikes).
+**3. Optimierung.** Gemessen (Filter allein, 110 × 100 × 90 Elemente, `scratchpad/filter_zeit.py`):
+Potenz je Quellschicht einmal statt je Versatz, vorwärts 60° **2,63 → 0,29 s**, 30° 0,22 → 0,08 s,
+45° 0,11 → 0,05 s; Rückweg mit einer Quadratkette für P und P−1, 60° 4,06 → 3,73 s (beides
+bitgleich). Rückwärts bleibt bei 60° die Potenzkette der normierten Terme (143 Versätze) der
+Hauptteil; schneller nur mit anderem Rechenweg (nicht bitgleich), vorgemerkt.
+Ganze Iteration am Fontblock (0,65 mm, 6 Iterationen, `scratchpad/winkel_iteration.py`):
+45° Median 12,8 s, Filter 0,3 s je Iteration, Spitze 8,50 GB; 30° 9,7 s, Filter 0,5 s, 8,51 GB;
+60° 13,0 s, Filter 4,4 s (vor der Optimierung 7,5 s), 8,80 GB. Die längere Gesamtzeit bei 60°
+(354 gegen 205 s) liegt in der Festigkeitsprüfung nach der Schleife (154 gegen 118 s bei je
+einer Iteration), nicht im Filter.
+**4. Richtigkeit.** Neue Tests `tests/test_ueberhang_mehrschicht.py` (Bruch mit Grenzfällen
+45°, 63,4° gegen atan 2, atan √2, unter 9,5°; Fensterradien; Treppen axial, 2:1, diagonal,
+60°; das Ost-Nord-Gegenbeispiel scheitert; Lücke trägt nicht; Bett; Filter an Treppen;
+Gradiententests für 30°, 40°, 60°, 63,4° mit Zonen und Lastschutz; Stützbedarf und Zonenstütze;
+Kennung und Hinweis; alte Läufe). Alte Winkeltests an die Regel angepasst. ruff sauber. Volle
+Suite: siehe unten.

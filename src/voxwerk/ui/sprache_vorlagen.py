@@ -1784,6 +1784,18 @@ VORLAGEN: dict[str, str] = {
     "Die Entwurfsvariablen müssen die Form ({0},) haben, angegeben ist {1}.": (
         "The design variables must have the shape ({0},), given is {1}."
     ),
+    (
+        "Eine abweichende Zahl der wirksamen Stützen gibt es nur bei einem Fenster "
+        "(Winkel 0 Grad, 45 Grad oder atan einer ganzen Zahl); bei {0} Grad sind es "
+        "{1} Fenster."
+    ): (
+        "A different number of effective supports exists only with a single window "
+        "(angle 0 degrees, 45 degrees or atan of an integer); at {0} degrees there "
+        "are {1} windows."
+    ),
+    "Die Eckwerte müssen die Form ({0}, 4, k) haben, angegeben ist {1}.": (
+        "The corner values must have the shape ({0}, 4, k), given is {1}."
+    ),
     "Die Zahl der wirksamen Stützen muss eine ganze Zahl sein, angegeben ist {0}.": (
         "The number of effective supports must be an integer, given is {0}."
     ),

@@ -55,6 +55,7 @@ from voxwerk.manufacturing.mindestdurchmesser import (
 from voxwerk.manufacturing.ueberhang import (
     ZONENSTUETZE_TOLERANZ,
     regel_wie_vor_dem_30_11,
+    steigungsbruch,
     ueberhangregel,
 )
 from voxwerk.optimize import (
@@ -246,9 +247,11 @@ def _alte_ueberhangregel(
         or regel_wie_vor_dem_30_11(winkel_grad)
     ):
         return []
+    bruch = steigungsbruch(winkel_grad)
+    steigung = f"{bruch.numerator}/{bruch.denominator}"
     return [
         "Überhangregel: der Lauf stammt von vor dem 30.11.2026 (Stütze nur aus der Schicht "
-        f"darunter), jetzt {jetzt['ueberhangregel']}"
+        f"darunter), jetzt Schichten {bruch.denominator}, Steigung {steigung}"
     ]
 
 
