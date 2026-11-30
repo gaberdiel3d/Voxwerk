@@ -27,7 +27,12 @@ OBEN = 3  # die Brueckenschicht
 
 
 def aufbau(
-    laenge_mm: float, eine_richtung: bool, kern: str = "numpy", nx: int = NX, ny: int = NY
+    laenge_mm: float,
+    eine_richtung: bool,
+    kern: str = "numpy",
+    nx: int = NX,
+    ny: int = NY,
+    staerke: float | None = None,
 ) -> Ueberhangfilter:
     gitter = Gitter(nx, ny, NZ, h_mm=1.0)
     nel = gitter.nel
@@ -43,6 +48,7 @@ def aufbau(
         bruecken_laenge_mm=laenge_mm,
         kern=kern,
         eine_richtung=eine_richtung,
+        richtung_staerke=staerke,
     )
 
 
@@ -128,14 +134,63 @@ class TestUmDieEcke:
         assert ableitung[OBEN, 3, 4:11].sum() < 0.0
 
 
+class TestWeicheBedingung:
+    """`richtung_staerke` < 1 (30.11.2026): Ein stoerender Nachbar nimmt nur diesen Anteil.
+
+    Anlass: Mit der vollen Bedingung streute die Nachgiebigkeit am Fontblock von 60 bis 127
+    N*mm je nach Rundung (eine gemischte Flaeche faellt ganz aus, der Filter springt).
+    """
+
+    def test_standard_ist_die_volle_bedingung(self):
+        rng = np.random.default_rng(11)
+        x = rng.random(NX * NY * NZ)
+        assert np.array_equal(
+            aufbau(5.0, True).forward(x), aufbau(5.0, True, staerke=1.0).forward(x)
+        )
+
+    def test_weich_laesst_von_der_flanke_mehr_stehen(self):
+        feld = TestUmDieEcke.sechseck()
+        streng = drucke(aufbau(10.5, True), feld)[OBEN]
+        weich = drucke(aufbau(10.5, True, staerke=0.5), feld)[OBEN]
+        assert np.all(weich[3, 4:11] > streng[3, 4:11])
+        assert np.all(weich[3, 4:11] < 1.0)  # die Flanke kostet weiterhin
+
+    def test_weich_bleibt_die_mitte_stehen(self):
+        """Streng faellt die gemischte Flaeche ganz aus, auch die saubere Mitte in x; weich
+        bleibt die Mitte, nur die Flanken kosten (gemessen 30.11.2026: 0,10 bis 0,75)."""
+        feld = TestUmDieEcke.sechseck()
+        streng = drucke(aufbau(10.5, True), feld)[OBEN]
+        weich = drucke(aufbau(10.5, True, staerke=0.5), feld)[OBEN]
+        assert np.all(streng[7, 4:11] < SCHWELLE)
+        assert np.all(weich[7, 2:13] >= SCHWELLE)
+        ohne = drucke(aufbau(10.5, False), feld)[OBEN]
+        assert np.all(weich[3, 3:12] < ohne[3, 3:12])  # die Flanke traegt weniger als ohne
+
+    @pytest.mark.parametrize("staerke", [0.0, -0.1, 1.5, float("nan")])
+    def test_staerke_ausserhalb_von_null_bis_eins_ist_ein_fehler(self, staerke):
+        with pytest.raises(ValueError, match="Stärke"):
+            aufbau(5.0, True, staerke=staerke)
+
+    @pytest.mark.skipif(not NUMBA_DA, reason="Numba fehlt")
+    def test_numba_und_numpy_rechnen_dasselbe(self):
+        rng = np.random.default_rng(6)
+        a = aufbau(5.0, True, kern="numpy", nx=9, ny=7, staerke=0.5)
+        b = aufbau(5.0, True, kern="numba", nx=9, ny=7, staerke=0.5)
+        x = rng.random(a.n_aktiv)
+        w = rng.standard_normal(a.n_aktiv)
+        np.testing.assert_allclose(b.forward(x), a.forward(x), rtol=1e-13, atol=1e-15)
+        assert b.backward(x, w) == pytest.approx(a.backward(x, w), rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.parametrize("staerke", [None, 0.5])
 @pytest.mark.parametrize(
     "kern",
     ["numpy", pytest.param("numba", marks=pytest.mark.skipif(not NUMBA_DA, reason="Numba fehlt"))],
 )
-def test_gradient_stimmt_mit_dem_differenzenquotienten(kern):
-    """Pflichttest: Gradiententest mit der Bedingung, je Rechenkern."""
+def test_gradient_stimmt_mit_dem_differenzenquotienten(kern, staerke):
+    """Pflichttest: Gradiententest mit der Bedingung, je Rechenkern und Stärke."""
     rng = np.random.default_rng(19)
-    f = aufbau(4.0, True, kern=kern, nx=7, ny=5)
+    f = aufbau(4.0, True, kern=kern, nx=7, ny=5, staerke=staerke)
     n = f.n_aktiv
     x = rng.uniform(0.2, 0.8, n)
     w = rng.standard_normal(n)

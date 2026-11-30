@@ -154,6 +154,12 @@ RICHTUNG_RUNDEN_JE_LAENGE = 2.0
 Runden, wird nicht ganz durchlaufen. [A] -- am Fontblock: 16 Runden 1.924, 32 Runden 1.973
 direkt wegfallende Zellen; der Rest ändert sich kaum."""
 
+RICHTUNG_STAERKE = 1.0
+"""Wie stark ein störender Quernachbar die Richtung nimmt (`_quer`): D = Stärke * (1 - H(E)) *
+H(1 - Anker) * H(Brücke). 1 ist die volle Bedingung (eine gemischte Fläche fällt ganz aus);
+kleiner lässt einer gemischten Fläche einen Teil. Eingeführt am 30.11.2026 als Messgröße, weil
+die volle Bedingung am Fontblock je nach Rundung bei 60 bis 127 N*mm endete. [A]"""
+
 EINE_RICHTUNG = True
 """Ob die Läufe die Bedingung "eine Richtung je Brückenfläche" verwenden (`QUERNACHBARN`).
 `Ueberhangfilter` selbst setzt sie nur auf ausdrueckliche Angabe (`eine_richtung`)."""
@@ -590,7 +596,15 @@ class Ueberhangfilter(Entwurfsstufe):
         lastschutz: np.ndarray | Sequence[int] | None = None,
         kern: str = "automatisch",
         eine_richtung: bool = False,
+        richtung_staerke: float | None = None,
     ):
+        staerke = RICHTUNG_STAERKE if richtung_staerke is None else float(richtung_staerke)
+        if not 0.0 < staerke <= 1.0:
+            raise ValueError(
+                f"Die Stärke der Bedingung 'eine Richtung je Brückenfläche' muss größer als 0 "
+                f"und höchstens 1 sein, angegeben ist {staerke}. 1 ist die volle Bedingung; "
+                "wer sie nicht will, schaltet 'eine_richtung' ab."
+            )
         if zonen.nel != gitter.nel:
             raise ValueError(
                 f"Die Zonen beschreiben {zonen.nel} Elemente, das Gitter hat {gitter.nel}."
@@ -706,6 +720,8 @@ class Ueberhangfilter(Entwurfsstufe):
         )
         # Eine Richtung je Brueckenflaeche (`QUERNACHBARN`). Ohne Brueckenpaare wirkungslos.
         self.eine_richtung = bool(eine_richtung)
+        self.richtung_staerke = staerke
+        """Anteil, den ein störender Quernachbar nimmt (`RICHTUNG_STAERKE`)."""
         # Runden der Erosion (`_quer`): so viele, wie eine Brueckenflaeche quer breit sein kann,
         # gemessen in Brueckenlaengen (`RICHTUNG_RUNDEN_JE_LAENGE`), mindestens eine.
         self.richtung_runden = max(
@@ -1107,6 +1123,8 @@ class Ueberhangfilter(Entwurfsstufe):
         m, _ = self._schaerfe(gesamt)
         luft, _ = self._schaerfe(1.0 - anker)
         frei = luft * m
+        if self.richtung_staerke != 1.0:  # bei 1 bitgleich mit dem Stand vor der Stärke
+            frei = self.richtung_staerke * frei
         if self.kern == "numba":
             stufen_feld = np.empty((self.richtung_runden + 1, *je.shape))
             fix = bruecke_kerne.quer_vor_kern(
@@ -1579,7 +1597,9 @@ class Ueberhangfilter(Entwurfsstufe):
             nach_e = -nach_stoerung * (frei[None] * b_ab)[None]
         if self.kern != "numba":
             nach_je += nach_e  # E^0 = B (im Kern schon dazugezaehlt)
-        # frei = H(1 - Anker) * H(gesamt), gesamt = (Summe_g B_g^P)^(1/P)
+        # frei = Stärke * H(1 - Anker) * H(gesamt), gesamt = (Summe_g B_g^P)^(1/P)
+        if self.richtung_staerke != 1.0:
+            nach_frei = self.richtung_staerke * nach_frei
         nach_anker -= nach_frei * m * luft_ab
         nach_gesamt = nach_frei * luft * m_ab
         teiler = np.where(quer.gesamt > 0.0, quer.gesamt, 1.0)
