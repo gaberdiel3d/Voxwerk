@@ -11562,3 +11562,16 @@ Wie lauf_001 (0,65 mm, Überhang- und Brückenfilter, ohne Stützen, ohne Nachwe
 **2. Aufräumen.** `pruefe_vollen_entwurfsraum` ersetzt die doppelte Rechnung; Vernetzen des Nachweises an einer Stelle (`vernetze_fuer_nachweis`).
 **3. Optimierung.** Siehe oben, je mit Vorher-Nachher.
 **4. Richtigkeit.** Betroffene Tests je Schritt grün (neu: `test_vollraumspeicher.py`, Vorab-Netz und Rückfall in `test_nachweis_am_netz.py`, Abschluss ohne Ableitung in `test_zonenstuetze.py`); volle Suite läuft.
+
+### Messung: Streuung am Fontblock mit und ohne „eine Richtung“ (29./30.11.2026)
+
+Sechs Läufe wie der Gesamtlauf (0,65 mm, B1, Stand 24b124e, ohne Nachweis), Startfeld je Seed relativ um 1e-6 gestört (`scratchpad/streuung_lauf.py`), `EINE_RICHTUNG` nur im Messskript umgeschaltet. *Anlass:* Gesamtlauf und B1-Lauf wichen bis Iteration 10 nur auf 1e-14 bis 1e-10 ab (Rundung, MMA-Teilstücke), ab Iteration 20 sichtbar und endeten bei 126,7 und 62,8 N·mm.
+*Gemessen* (c gedruckt / Iterationen / Auslastung Voxelmodell / Brücken / dünne Stellen / Zeit mit Nachbearbeitung):
+- mit, Seed 1: 62,24 / konvergiert 127 / 0,347 / 4 / 63 / 59,4 min
+- mit, Seed 2: 70,28 / Grenze 150 / 0,462 / 2 / 54 / 79,4 min
+- mit, Seed 3: 60,33 / konvergiert 138 / 0,246 / 5 / 143 / 71,9 min
+- ohne, Seed 1: 54,72 / konvergiert 130 / 0,180 / 7 / 112 / 56,4 min
+- ohne, Seed 2: 54,00 / konvergiert 134 / 0,171 / 3 / 115 / 57,5 min
+- ohne, Seed 3: 53,97 / konvergiert 133 / 0,171 / 5 / 132 / 54,5 min
+Mit der Regel zusammen mit den beiden Läufen vom 29.11. (62,8 und 126,7): 60,3 bis 126,7 N·mm; ohne: 54,0 bis 54,7 N·mm (±0,7 %). b1n schaltet mit der Regel bei Iteration 50, ohne bei 52 (2 Iterationen gewartet).
+*Schluss:* Die Streuung und die höhere Nachgiebigkeit kommen von „eine Richtung je Brückenfläche“, nicht von den Tempo-Umbauten. Ohne die Regel ist das Ergebnis 11 bis 57 % steifer und reproduzierbar; beanstandete Brücken liegen in beiden Gruppen bei 2 bis 7, dünne Stellen ohne Regel eher höher (112 bis 132 gegen 54 bis 143). Ob die Regel die Unterseite sichtbar verbessert, ist nicht angesehen. Die Regel steht im Konzept (Nutzer, 29.11.2026); eine Änderung braucht Freigabe.
