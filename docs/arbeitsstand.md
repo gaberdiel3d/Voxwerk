@@ -11575,3 +11575,12 @@ Sechs Läufe wie der Gesamtlauf (0,65 mm, B1, Stand 24b124e, ohne Nachweis), Sta
 - ohne, Seed 3: 53,97 / konvergiert 133 / 0,171 / 5 / 132 / 54,5 min
 Mit der Regel zusammen mit den beiden Läufen vom 29.11. (62,8 und 126,7): 60,3 bis 126,7 N·mm; ohne: 54,0 bis 54,7 N·mm (±0,7 %). b1n schaltet mit der Regel bei Iteration 50, ohne bei 52 (2 Iterationen gewartet).
 *Schluss:* Die Streuung und die höhere Nachgiebigkeit kommen von „eine Richtung je Brückenfläche“, nicht von den Tempo-Umbauten. Ohne die Regel ist das Ergebnis 11 bis 57 % steifer und reproduzierbar; beanstandete Brücken liegen in beiden Gruppen bei 2 bis 7, dünne Stellen ohne Regel eher höher (112 bis 132 gegen 54 bis 143). Ob die Regel die Unterseite sichtbar verbessert, ist nicht angesehen. Die Regel steht im Konzept (Nutzer, 29.11.2026); eine Änderung braucht Freigabe.
+
+### Messung: ohne Brückenfilter und weiche Richtungsregel (30.11.2026)
+
+Fontblock wie die Streuungsläufe, Seed 1 (`scratchpad/variante_lauf.py`). *Gemessen* (c gedruckt / Ende / Auslastung / Netzprüfung Brücken / ungestützte Fläche / dünne Stellen / Zeit mit Nachbearbeitung):
+- streng (`RICHTUNG_STAERKE` 1), Seed 1: 62,24 / konvergiert 127 / 0,347 / 4 / 1.077 mm² / 63 / 59,4 min
+- ohne Regel, Seed 1: 54,72 / konvergiert 130 / 0,180 / 7 / 2.137 mm² / 112 / 56,4 min
+- **ohne Brückenfilter** (`bruecke_aktiv: false`): 57,20 / konvergiert 113 / 0,189 / **116** (Spannen ab 0,5 mm, die Prüfung nimmt dann Brückenlänge 0) / **320 mm²** / 181 / **25,8 min**; **11,9 s je Iteration** gegen 23,8 mit Brückenfilter
+- **weich** (`RICHTUNG_STAERKE` 0,5, 45ae982): 65,94 / Grenze 150 / 0,267 / 2 / 1.391 mm² / 117 / 79,0 min
+*Schluss:* Die weiche Regel bringt gegenüber der strengen nichts Messbares (ein Lauf, also ohne Aussage zur Streuung). Ohne Brückenfilter: 4,5 % weicher als „ohne Regel“, aber halbe Rechenzeit und ein Sechstel der ungestützten Fläche; die 116 Meldungen sind kurze Spannen, die die Prüfung ohne Brückenlänge alle meldet. Am Rand sichtbare Zacken (Bild `unten_streuung_r_s1_..._variante_w_s1.png`). Je Variante ein Seed [A].
