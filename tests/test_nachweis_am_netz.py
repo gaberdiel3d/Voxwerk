@@ -78,15 +78,22 @@ class TestDerHinweisZurVorschrift:
         assert "nicht geeicht" in VORSCHRIFT_UNGEEICHT
         assert "0,0411" in VORSCHRIFT_UNGEEICHT and "0,0332" in VORSCHRIFT_UNGEEICHT
         assert "19 %" in VORSCHRIFT_UNGEEICHT
-        assert "0,6 %" in VORSCHRIFT_UNGEEICHT
 
-    def test_er_nennt_die_unterschaetzung_an_kerben(self):
-        """Lochplatte gegen Heywood (28.11.2026): ohne Glättung bei 2 mm Netz rund 10 % zu
-        niedrig. Die Zahlen von 03.11. galten noch mit Glättung; das muss dastehen."""
-        assert "ohne Glättung" in VORSCHRIFT_UNGEEICHT
-        assert "10 %" in VORSCHRIFT_UNGEEICHT
-        assert "Bohrung" in VORSCHRIFT_UNGEEICHT
-        assert "2,2 %" not in VORSCHRIFT_UNGEEICHT
+    def test_er_nennt_die_streuung_ueber_vernetzungen(self):
+        """Gemessen am 30.11.2026 an drei Bauteilen: 3 bis 10 %. Die 0,6 % vom 03.11.2026
+        galten mit Glättung und am Testteil; sie dürfen nicht mehr dastehen."""
+        assert "3 bis 10 %" in VORSCHRIFT_UNGEEICHT
+        assert "0,6 %" not in VORSCHRIFT_UNGEEICHT
+
+    def test_er_nennt_die_auswertung_und_ihre_genauigkeit_an_kerben(self):
+        """Entscheidung 30.11.2026: gemittelte Knotenspannung; Lochplatte gegen Heywood -1 bis
+        +5 %, die Elementmitte vorher 4 bis 13 % darunter. Die Zonenzahlen vom 03.11. galten
+        noch mit Glättung und sind nicht neu gemessen; das muss dastehen."""
+        assert "Knotenspannung" in VORSCHRIFT_UNGEEICHT
+        assert "Bohrung" in VORSCHRIFT_UNGEEICHT and "Heywood" in VORSCHRIFT_UNGEEICHT
+        assert "-1 bis +5 %" in VORSCHRIFT_UNGEEICHT
+        assert "nicht neu gemessen" in VORSCHRIFT_UNGEEICHT
+        assert "rund 10 %" not in VORSCHRIFT_UNGEEICHT
 
     def test_er_sagt_was_die_kennzahl_misst(self):
         """Bis etwa 8 mm sitzt das Maximum am Zonenrand eines Lagers."""
@@ -109,7 +116,8 @@ class TestDerHinweisZurVorschrift:
 
         assert "nicht geeicht" in FEHLT_NOCH
         assert "fTetWild" in FEHLT_NOCH and "19 %" in FEHLT_NOCH
-        assert "Bohrung" in FEHLT_NOCH and "10 %" in FEHLT_NOCH
+        assert "Bohrung" in FEHLT_NOCH and "-1 bis +5 %" in FEHLT_NOCH
+        assert "rund 10 %" not in FEHLT_NOCH
         assert "halbiert" not in FEHLT_NOCH
 
 

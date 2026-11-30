@@ -751,8 +751,47 @@ def tetspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) 
     Raises:
         ValueError: bei falscher Form von Matrix oder Verschiebung.
     """
-    from skfem.helpers import sym_grad
+    c, u = _pruefe_spannungseingabe(basis, verschiebung, c_matrix)
+    # (6, Elemente, Integrationspunkte) -> ueber die Punkte mitteln -> (6, n)
+    je_element = _voigt_dehnung(basis, u).mean(axis=2)
+    return (c @ je_element).T
 
+
+def eckspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) -> np.ndarray:
+    """Die Spannung an den vier Ecken jedes Tetraeders, in der Voigt-Reihenfolge des Projekts.
+
+    Konzept, Nachweis, Auswertung (Nutzerentscheidung 30.11.2026): bewertet wird die
+    gemittelte Knotenspannung an der Oberflaeche. **Bei quadratischen Tetraedern ist die
+    Dehnung im Element linear**, ihr Wert an den Ecken folgt also exakt aus der Loesung --
+    keine Extrapolation, keine Glaettung. Gerechnet wird mit einer Punktregel, deren Punkte
+    die vier Ecken des Bezugstetraeders sind; die Gewichte spielen dabei keine Rolle.
+
+    Warum nicht die Elementmitte (`tetspannungen`): Die Spitze an einer Kerbe liegt an der
+    Oberflaeche. An der Platte mit Loch lag die Elementmitte 4 bis 13 % unter der Loesung
+    nach Heywood, auch bei feinem Netz (0,8 mm: -9 %); docs/arbeitsstand.md, 30.11.2026.
+
+    Returns:
+        Form `(anzahl_tetraeder, 4, 6)`, in MPa. Ecke k gehoert zum Knoten
+        `basis.mesh.t[k, e]` -- nicht zwingend zur Reihenfolge des uebergebenen Netzes,
+        weil scikit-fem die Eckknoten je Element umordnen darf.
+
+    Raises:
+        ValueError: bei falscher Form von Matrix oder Verschiebung.
+    """
+    from skfem import Basis as SkfemBasis
+
+    c, u = _pruefe_spannungseingabe(basis, verschiebung, c_matrix)
+    # Bezugstetraeder von scikit-fem: (0,0,0), (1,0,0), (0,1,0), (0,0,1), in der Reihenfolge
+    # der Zeilen von `mesh.t` (der Test mit linear veraenderlicher Dehnung prueft das).
+    ecken = np.array([[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+    an_ecken = SkfemBasis(basis.mesh, basis.elem, quadrature=(ecken, np.full(4, 1.0 / 24.0)))
+    dehnung = _voigt_dehnung(an_ecken, u)  # (6, Elemente, 4)
+    return np.einsum("ab,bep->epa", c, dehnung)
+
+
+def _pruefe_spannungseingabe(
+    basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     c = np.asarray(c_matrix, dtype=np.float64)
     if c.shape != (6, 6):
         raise ValueError(f"Die Konstitutivmatrix muss 6x6 sein, angegeben ist {c.shape}.")
@@ -762,18 +801,21 @@ def tetspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) 
             f"Die Verschiebung braucht einen Wert je Freiheitsgrad ({basis.N}), angegeben "
             f"sind {u.shape}."
         )
+    return c, u
 
-    # `interpolate` liefert die Loesung an den Integrationspunkten; `sym_grad`
+
+def _voigt_dehnung(basis: Basis, u: np.ndarray) -> np.ndarray:
+    """Die Dehnung in Voigt-Form an den Punkten der Punktregel, Form (6, Elemente, Punkte)."""
+    from skfem.helpers import sym_grad
+
+    # `interpolate` liefert die Loesung an den Punkten der Regel; `sym_grad`
     # daraus den symmetrischen Gradienten, also den Dehnungstensor.
     eps = sym_grad(basis.interpolate(u))
     # Dieselbe Umrechnung wie in `steifigkeitsmatrix`: Faktor 2 auf die
     # Schubanteile, damit die Ingenieursscherung herauskommt.
-    dehnung = np.stack(
+    return np.stack(
         [(2.0 if k >= _SCHUB_AB else 1.0) * eps[i, j] for k, (i, j) in enumerate(_VOIGT)]
     )
-    # (6, Elemente, Integrationspunkte) -> ueber die Punkte mitteln -> (6, n)
-    je_element = dehnung.mean(axis=2)
-    return (c @ je_element).T
 
 
 # --------------------------------------------------------------------------- #

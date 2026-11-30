@@ -202,6 +202,46 @@ class TestImNachweis:
         assert nachweis.gelaufen, nachweis.grund
         assert nachweis.auslastung_netz > 0.0
 
+    def test_die_auslastung_ist_die_gemittelte_knotenspannung(self, tmp_path, monkeypatch) -> None:
+        """Entscheidung 30.11.2026: bewertet wird die gemittelte Knotenspannung an bewertbaren
+        Randknoten (Konzept, Nachweis, Auswertung), nicht mehr der Wert in der Elementmitte."""
+        from voxwerk.strength.versagen import auslastung
+        from voxwerk.validation import festigkeit_netz
+
+        gesehen: list = []
+        mittel_roh = festigkeit_netz.knotenmittel
+        rand_roh = festigkeit_netz.bewertbare_randknoten
+
+        def mittel(basis, eck):
+            werte = mittel_roh(basis, eck)
+            gesehen.append(["mittel", werte])
+            return werte
+
+        def rand(basis, bewertbar):
+            werte = rand_roh(basis, bewertbar)
+            gesehen.append(["rand", werte])
+            return werte
+
+        monkeypatch.setattr(festigkeit_netz, "knotenmittel", mittel)
+        monkeypatch.setattr(festigkeit_netz, "bewertbare_randknoten", rand)
+        nachweis = self._lauf(tmp_path, None)
+        assert nachweis.gelaufen, nachweis.grund
+        knoten = [w for art, w in gesehen if art == "mittel"]
+        bewertbar = [w for art, w in gesehen if art == "rand"]
+        assert len(knoten) == len(bewertbar) == 1  # ein Lastfall
+        from voxwerk.material import Festigkeiten, OrthotropeKennwerte, Werkstoffprofil
+
+        profil = Werkstoffprofil(
+            name="PLA Nachweis",
+            steifigkeit=OrthotropeKennwerte(
+                E1_MPa=3500.0, E3_MPa=2400.0, nu12=0.36, nu13=0.33, G13_MPa=950.0
+            ),
+            festigkeit=Festigkeiten(Xt_MPa=50.0, Xc_MPa=60.0, Zt_MPa=30.0, Zc_MPa=55.0, S_MPa=25.0),
+            dichte_t_mm3=1.24e-9,
+        )
+        erwartet = float(np.max(auslastung(knoten[0], profil)[bewertbar[0]]))
+        assert nachweis.auslastung_netz == pytest.approx(erwartet, rel=1e-12)
+
     def test_die_biegespannung_am_rand_stimmt_grob_mit_der_handrechnung(self, tmp_path) -> None:
         """Kragbalken 60 x 10 x 10 mm, 100 N am Ende: sigma = M c / I = 100 N x 5 mm / (10^4/12).
 

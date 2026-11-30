@@ -248,16 +248,19 @@ mit Abhilfe, statt sie mit einem breiteren Band zu suchen.
 
 VORSCHRIFT_UNGEEICHT = (
     "Die Auswertevorschrift am Netz ist **nicht geeicht**. Bewertet wird die "
-    "Spannung je Tetraeder (Mittel über seine Integrationspunkte), ohne Glättung. "
-    "An einer Bohrung liegt sie damit bei 2 mm Netzkante rund 10 % unter der "
-    "wirklichen Kerbspitze (Platte mit Loch gegen die Lösung nach Heywood, "
-    "28.11.2026). Gemessen am Testteil mit fTetWild-Netzen (03.11.2026, 1 mm "
-    "Voxelkante, damals mit Glättung über eine Voxelkante): Bei Zonen bis etwa "
+    "gemittelte Knotenspannung an der Oberfläche (Spannung an den Ecken der "
+    "Tetraeder, je Knoten über die angrenzenden gemittelt). An einer Bohrung trifft "
+    "sie die Kerbspitze bei 2 mm Netzkante auf -1 bis +5 % (Platte mit Loch gegen "
+    "die Lösung nach Heywood, 30.11.2026); der Wert in der Elementmitte, bis dahin "
+    "bewertet, lag 4 bis 13 % darunter. Über neu erzeugte Netze streut die "
+    "Auslastung an Bauteilen um 3 bis 10 % (fTetWild ist nicht deterministisch; an "
+    "scharfen Innenkanten ist jede Auswertung netzabhängig). Gemessen am Testteil "
+    "mit fTetWild-Netzen (03.11.2026, 1 mm Voxelkante, damals mit Glättung über "
+    "eine Voxelkante, mit der Knotenspannung nicht neu gemessen): Bei Zonen bis etwa "
     "8 mm sitzt das Maximum am Zonenrand eines Lagers, die Zahl misst also den "
     "Abfall der Lasteinleitung (etwa 11 % je mm bei 3 mm Zone). Eine Zone von 10 "
-    "statt 6 mm senkt sie um 19 % (0,0411 auf 0,0332). Über neu erzeugte Netze "
-    "streut sie bei 4 mm Zone um 0,6 % (8 Netze). Das Konzept verlangt dafür eine "
-    "feste Vorschrift; unsere ist am Netz nicht an Versuchen geprüft."
+    "statt 6 mm senkt sie um 19 % (0,0411 auf 0,0332). Das Konzept verlangt dafür "
+    "eine feste Vorschrift; unsere ist am Netz nicht an Versuchen geprüft."
 )
 """Was zu jeder Zahl aus dem Netznachweis gehört.
 
@@ -964,9 +967,11 @@ def nachweis_am_netz(
     from voxwerk.material import steifigkeit
     from voxwerk.strength.spannungsbild import von_mises
     from voxwerk.strength.versagen import auslastung
-    from voxwerk.validation.festigkeit_netz import tetmittelpunkte, tetspannungen
+    from voxwerk.validation import festigkeit_netz
+    from voxwerk.validation.festigkeit_netz import tetmittelpunkte
     from voxwerk.validation.tetraeder_fe import (
         baue_basis,
+        eckspannungen,
         exakter_quadraturgrad,
         loese_tetraeder_mehrere,
     )
@@ -1010,7 +1015,11 @@ def nachweis_am_netz(
             sag(f"  Lastfall {nummer}: Löser {ergebnis.loeser}{zusatz}")
             nachgiebigkeit += gewichte.get(nummer, 1.0) * ergebnis.nachgiebigkeit
 
-            spannungen = tetspannungen(basis, ergebnis.verschiebung, c)
+            # Spannung an den Ecken (P2: Dehnung im Element linear, also exakt); ihr Mittel ist
+            # der Wert in der Elementmitte, den die Spannungsansicht zeigt (Test in
+            # tests/test_knotenspannung.py).
+            ecken = eckspannungen(basis, ergebnis.verschiebung, c)
+            spannungen = ecken.mean(axis=1)
             if spannungsfeld is not None:
                 vergleich = von_mises(spannungen)
                 alt = spannungsfeld.get("werte")
@@ -1018,22 +1027,24 @@ def nachweis_am_netz(
                 spannungsfeld["tetraeder"] = np.asarray(tetraeder)
                 spannungsfeld["werte"] = vergleich if alt is None else np.maximum(alt, vergleich)
             mitten = tetmittelpunkte(basis)
-            # Wert je Tetraeder, **ohne Glättung** (Entscheidung 28.11.2026): Die
-            # Glättung im Radius der Voxelkante drückte die Kerbspitze an der
-            # Lochplatte bei 2 mm Netz von -10 % auf -11 bis -21 %
-            # (`spikes/auswertung_lochplatte.py`).
-            je_tetraeder = auslastung(spannungen, aufgabe.material)
+            # **Gemittelte Knotenspannung an der Oberfläche** (Entscheidung 30.11.2026, ersetzt
+            # den Wert je Tetraeder vom 28.11.2026): Die Spitze an einer Kerbe liegt an der
+            # Oberfläche, die Elementmitte darunter. Lochplatte gegen Heywood bei
+            # Kerbradius/Netzkante 1 bis 5: Elementmitte -4 bis -13 %, Knoten -1 bis +5 %
+            # (docs/arbeitsstand.md). Gemittelt wird der Tensor, dann die Festigkeitsformel.
             bewertbar = ~_ausgenommen_um_auswahl(
                 konfiguration, system, mitten, zone_mm=ausnahmezone_mm(h)
             )
-            if not np.any(bewertbar):
+            am_knoten = festigkeit_netz.bewertbare_randknoten(basis, bewertbar)
+            if not np.any(am_knoten):
                 return Netznachweis(
                     grund=(
                         "Nach dem Ausnehmen der Lasteinleitungszonen bleibt kein "
-                        "Tetraeder zu bewerten."
+                        "Randknoten zu bewerten."
                     )
                 )
-            dieser = float(np.max(je_tetraeder[bewertbar]))
+            je_knoten = auslastung(festigkeit_netz.knotenmittel(basis, ecken), aufgabe.material)
+            dieser = float(np.max(je_knoten[am_knoten]))
             hoechste = max(hoechste, dieser)
             sag(f"  Lastfall {nummer}: Auslastung {dieser:.4f} am Netz")
     except (ValueError, RuntimeError) as fehler:

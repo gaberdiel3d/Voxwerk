@@ -11675,7 +11675,8 @@ Wert, Schwerpunkt, Volumen je Tetraeder), `kante_am_ort.py`, `lochplatte_bezugsv
   mm³). V1 bleibt stabil und steigt leicht (Halter1 0,976 / 1,025, +2 bis 3 %; Fontblock 0,256).
 
 *Gemessen, Lochplatte* (bekannte Lösung nach Heywood, 32,29 MPa; `spikes/auswertung_lochplatte.py`
-erweitert): Kante 2 mm, zehn Vernetzungen in zwei Versuchen: Höchstwert **−6,2 bis −22,7 %**
+erweitert; **Messfehler, siehe „Berichtigung“ im folgenden Abschnitt**: Last- und Lagerfläche mit
+1e-6 mm gesucht, einzelne Läufe mit Teillast): Kante 2 mm, zehn Vernetzungen in zwei Versuchen: Höchstwert **−6,2 bis −22,7 %**
 (neun von zehn −6 bis −13 %), V1 je 0,2 bis 2 Punkte darunter. Kante 1 mm: Höchstwert −4,0 %, V1
 −5,5 %. Die Angabe „rund −10 % an Bohrungen“ (28.11.2026) war ein einzelner Lauf; **die Spanne ist
 −6 bis −23 %.** An einer echten Kerbe ist die Spitze über mehrere Tetraeder verteilt, V1 ändert
@@ -11748,3 +11749,57 @@ Bauteil stark.
 unbeschränkt; jede Auswertung ist dort netzabhängig. Die Knotenspannung ist an zwei Formen (eine
 Bohrung bei fünf Netzkanten, drei Bauteile) gemessen; eine Hohlkehle fehlt. Entscheidung des
 Nutzers steht aus.
+
+**Berichtigung (30.11.2026, abends).** Die Skripte `lochplatte_bezugsvolumen.py`,
+`kerbeichung*.py`, `knotenspannung.py` (Lochplatte) und `spikes/auswertung_lochplatte.py` suchten
+Last- und Lagerfläche mit `atol = 1e-6`. fTetWild verschiebt Randknoten um bis zu rund 0,06 mm;
+dann fehlte ein Teil der Last oder der Lagerung (Ausreißer wie −22,7 % und −32 % an der
+Lochplatte, 5,0 statt rund 16 MPa an der Hohlkehle, „indefinit“ im AMG). Mit `atol = 0,05` neu
+gemessen (je 3 Läufe; Bauteile über den Produktweg mit 0,5-mm-Band, nicht betroffen):
+
+| Lochplatte, r/h | Elementmitte | Knoten gemittelt |
+|---|---|---|
+| 5 | −3,6 bis −4,2 % | +1,2 bis +3,0 % |
+| 3 | −8,6 bis −8,8 % | +1,3 bis +5,2 % |
+| 2 | −5,7 bis −13,3 % | −1,4 bis +0,2 % |
+| 1 | −11,4 bis −12,8 % | +1,6 bis +4,3 % |
+
+Hohlkehle (Absatz 30 → 20 mm, r = 4, Dicke 8 mm, `hohlkehle.py`), Bezug das feinste Netz
+(0,8 mm: Knoten 19,05, Mitte 17,94 MPa; 1,0 mm: 18,27 / 17,00, also noch nicht ganz
+eingependelt): r/h 3 / 2 / 1: Mitte 16,7–17,5 / 15,9–16,1 / 15,4–16,4, Knoten 18,0–18,6 /
+18,1–18,6 / 17,8–18,2 MPa.
+
+### Durchsicht nach der Umstellung auf die Knotenspannung (30.11.2026)
+
+**1. Analyse.** *Geändert* (Konzeptänderung mit Freigabe des Nutzers, Abschnitt „Auswertung“
+beim Nachweis): `nachweis_am_netz` bewertet die gemittelte Knotenspannung an der Oberfläche
+statt des Werts je Tetraeder. Neu: `tetraeder_fe.eckspannungen` (Spannung an den vier Ecken,
+P2 exakt), `festigkeit_netz.knotenmittel` (volumengewichtet), `festigkeit_netz.bewertbare_randknoten`
+(Randknoten, deren Tetraeder alle bewertet werden). Die Elementmitte für die Spannungsansicht
+ist jetzt das Eckenmittel (gleich `tetspannungen`, Test). `VORSCHRIFT_UNGEEICHT`, `FEHLT_NOCH`,
+README und die englischen Fassungen nennen die neuen Zahlen. *Gemessen:* siehe die beiden
+Abschnitte oben; Produktweg x_achse_test („Neu fertigstellen“) 0,1346 (vorher 0,117 bis 0,142;
+mit Knoten gemessen 0,135 bis 0,165); Lochplatte im Spike bei 2 mm: Knoten −0,9 %, Mitte −8,2 %.
+*Angenommen und offen:* Streuung zwischen Vernetzungen ±3 bis ±10 % an drei Bauteilen [A]; an
+scharfen Innenkanten netzabhängig. Die Zonenzahlen vom 03.11.2026 (Zonenrand, 19 %) sind mit
+der Knotenspannung nicht neu gemessen (der Text sagt es). Die Hohlkehle ist nur gegen ein
+feines Netz geprüft, nicht gegen eine Literaturlösung. *Frühere Befunde, die nicht mehr
+unbesehen gelten:* alle Netzauslastungen vor diesem Abschnitt (Elementmitte, an Kerben 4 bis
+13 % niedriger, an Einzeltetraeder-Spitzen höher); die Aussage „rund 10 % an Bohrungen“
+(28.11.2026).
+**2. Aufräumen.** Die Ingenieursscherung bildet jetzt eine Funktion für Elementmitte und Ecken
+(`_voigt_dehnung`), die Eingabeprüfung eine (`_pruefe_spannungseingabe`). `tetspannungen` wird
+im Nachweis nicht mehr gerufen (Eckenmittel), bleibt für Spannungsbild und Tests.
+`spikes/auswertung_lochplatte.py` beschreibt die neue Vorschrift, gibt die Knotenspannung mit
+aus und sucht die Flächen mit 0,05 mm. Die Messskripte bleiben im Scratchpad (Zahlen stehen
+hier).
+**3. Optimierung.** Gemessen (69.120 Tetraeder, P2): `tetspannungen` 0,54 s, `eckspannungen`
+1,13 s, `knotenmittel` 0,03 s, `bewertbare_randknoten` 0,06 s je Lastfall: +0,7 s je Lastfall
+gegen vorher. Keine Änderung, weil klein gegen Lösen (30 bis 46 s).
+**4. Richtigkeit.** Betroffene Tests (11 Dateien): 264 bestanden, 1 übersprungen (pypardiso
+fehlt); ruff check/format sauber (src, tests, spikes). Neue Tests (`tests/test_knotenspannung.py`):
+homogenes Feld an allen Ecken gleich, linear veränderliche Dehnung an der richtigen Ecke (prüft
+die Eckreihenfolge von scikit-fem), Eckenmittel gleich Elementmitte, Knotenmittel von Hand,
+Zonenregel; dazu die Verdrahtung im Nachweis (`test_netzspannung.py`). Durchsicht gegen das
+Konzept: Festigkeitsformel unverändert (`versagen.auslastung` am Knotentensor), Ausnahmezone
+unverändert, Voigt-Reihenfolge und Ingenieursscherung über dieselbe Funktion wie vorher.

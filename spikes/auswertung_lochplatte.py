@@ -1,9 +1,14 @@
 """Eichung der Auswertevorschrift am Netz: Spitzenspannung am Loch einer gezogenen Platte.
 
 Konzept, Nachweis: "Die Maximalspannung an Bohrung und Kante hängt vom Netz ab; deshalb gilt eine
-feste Auswertevorschrift (Mittelung oder Abstand zur Singularität)." Unsere Vorschrift: Spannung je
-Tetraeder (Mittelwert über die Integrationspunkte = Wert in der Elementmitte), volumengewichtet
-geglättet im Radius der Voxelkante, Netzkante nie feiner als 2 mm (`NACHWEIS_MINDESTKANTE_MM`).
+feste Auswertevorschrift (Mittelung oder Abstand zur Singularität)." Unsere Vorschrift seit dem
+30.11.2026: gemittelte Knotenspannung an der Oberfläche (`tetraeder_fe.eckspannungen`,
+`festigkeit_netz.knotenmittel`), Netzkante nie feiner als 2 mm (`NACHWEIS_MINDESTKANTE_MM`).
+Gezeigt werden dazu der Wert je Tetraeder (Elementmitte, bis 30.11.2026) und geglättete Werte
+(bis 28.11.2026).
+
+Lager- und Lastfläche werden mit 0,05 mm Toleranz gesucht: fTetWild verschiebt Randknoten um bis
+zu rund 0,06 mm; mit 1e-6 fehlte gelegentlich ein Teil der Last (gemessen 30.11.2026).
 
 Bekannte Lösung: Platte endlicher Breite W mit mittigem Loch d unter Zug sigma_0. Kerbfaktor auf
 die Nennspannung im Restquerschnitt nach Heywood, Kt_n = 2 + (1 - d/W)^3 (Peterson's Stress
@@ -27,8 +32,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from voxwerk.material import OrthotropeKennwerte, steifigkeit  # noqa: E402
+from voxwerk.strength.spannungsbild import von_mises  # noqa: E402
 from voxwerk.validation.festigkeit_netz import (  # noqa: E402
+    bewertbare_randknoten,
     glaette_im_radius,
+    knotenmittel,
     tetmittelpunkte,
     tetvolumen,
 )
@@ -36,6 +44,7 @@ from voxwerk.validation.ftetwild import vernetze_tetraeder_ftetwild  # noqa: E40
 from voxwerk.validation.tetraeder_fe import (  # noqa: E402
     baue_basis,
     doflagen,
+    eckspannungen,
     exakter_quadraturgrad,
     flaechenlast,
     freiheitsgrade_in,
@@ -75,22 +84,22 @@ def main() -> None:
         )
         basis = baue_basis(knoten, tet, ordnung=2, quadraturgrad=exakter_quadraturgrad(2))
         lage = doflagen(basis)
-        links = np.isclose(lage[:, 0], 0.0, atol=1e-6)
+        links = np.isclose(lage[:, 0], 0.0, atol=0.05)
         gesperrt = np.concatenate(
             [
                 freiheitsgrade_in(basis, links, (0,)),
                 # gegen Starrkörperbewegung: eine Linie in y, ein Punkt in z
-                freiheitsgrade_in(basis, links & np.isclose(lage[:, 1], 0.0, atol=1e-6), (1,)),
+                freiheitsgrade_in(basis, links & np.isclose(lage[:, 1], 0.0, atol=0.05), (1,)),
                 freiheitsgrade_in(
                     basis,
                     links
-                    & np.isclose(lage[:, 1], 0.0, atol=1e-6)
-                    & np.isclose(lage[:, 2], 0.0, atol=1e-6),
+                    & np.isclose(lage[:, 1], 0.0, atol=0.05)
+                    & np.isclose(lage[:, 2], 0.0, atol=0.05),
                     (2,),
                 ),
             ]
         )
-        f = flaechenlast(basis, lambda x: np.isclose(x[0], L, atol=1e-6), (SIGMA_0, 0.0, 0.0))
+        f = flaechenlast(basis, lambda x: np.isclose(x[0], L, atol=0.05), (SIGMA_0, 0.0, 0.0))
         erg = loese_tetraeder(basis, c, np.unique(gesperrt), f, loeser="superlu")
         s = tetspannungen(basis, erg.verschiebung, c)
         mitten, vol = tetmittelpunkte(basis), tetvolumen(basis)
@@ -100,6 +109,10 @@ def main() -> None:
             g = glaette_im_radius(s[:, 0], mitten, vol, radius_mm=r)
             spitze = float(np.max(g[nah]))
             zeile.append(f"r={r:.1f}: {spitze:7.3f} ({spitze / exakt - 1:+6.1%})")
+        innen = (mitten[:, 0] > 6.0) & (mitten[:, 0] < L - 6.0)
+        knoten = von_mises(knotenmittel(basis, eckspannungen(basis, erg.verschiebung, c)))
+        k = float(np.max(knoten[bewertbare_randknoten(basis, innen)]))
+        zeile.append(f"Knoten: {k:7.3f} ({k / exakt - 1:+6.1%})")
         print("  ".join(zeile), f"  {time.perf_counter() - t0:.0f} s", flush=True)
 
 

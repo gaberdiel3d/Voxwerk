@@ -118,6 +118,73 @@ def tetvolumen(basis) -> np.ndarray:
     return np.abs(np.einsum("in,in->n", b - a, np.cross((c - a).T, (d - a).T).T)) / 6.0
 
 
+def knotenmittel(basis, eckwerte: np.ndarray) -> np.ndarray:
+    """Je Knoten das volumengewichtete Mittel der Eckwerte aller angrenzenden Tetraeder.
+
+    Konzept, Nachweis, Auswertung (30.11.2026): die gemittelte Knotenspannung. Gemittelt wird
+    der **Spannungstensor**, erst danach wird die Festigkeitsformel angewandt.
+
+    Args:
+        basis: Die Ansatzfunktionen des Netzes.
+        eckwerte: Form `(anzahl_tetraeder, 4, k)`, Ecke j an Knoten `basis.mesh.t[j, e]`
+            (so liefert sie `tetraeder_fe.eckspannungen`).
+
+    Returns:
+        Form `(anzahl_knoten, k)`; Knoten ohne Tetraeder bekommen 0.
+    """
+    netz = basis.mesh
+    werte = np.asarray(eckwerte, dtype=np.float64)
+    n_tet = netz.t.shape[1]
+    if werte.ndim != 3 or werte.shape[:2] != (n_tet, 4):
+        raise ValueError(
+            f"Die Eckwerte müssen die Form ({n_tet}, 4, k) haben, angegeben ist {werte.shape}."
+        )
+    vol = tetvolumen(basis)
+    knoten = netz.t[:4, :].T.ravel()
+    n_knoten = netz.p.shape[1]
+    gewicht = np.bincount(knoten, weights=np.repeat(vol, 4), minlength=n_knoten)
+    gewichtet = (werte * vol[:, None, None]).reshape(-1, werte.shape[2])
+    summe = np.stack(
+        [
+            np.bincount(knoten, weights=gewichtet[:, k], minlength=n_knoten)
+            for k in range(werte.shape[2])
+        ],
+        axis=1,
+    )
+    return np.divide(
+        summe, gewicht[:, None], out=np.zeros_like(summe), where=gewicht[:, None] > 0.0
+    )
+
+
+def bewertbare_randknoten(basis, bewertbar: np.ndarray) -> np.ndarray:
+    """Die Randknoten, deren angrenzende Tetraeder **alle** bewertet werden.
+
+    Ein Knoten am Rand der Ausnahmezone um Lager und Kraft wird sonst aus Tetraedern in der
+    Zone mitgemittelt -- und dort sitzt die Singularität des starr gehaltenen Lagers. Gemessen
+    am x_achse_test (30.11.2026): mit Knoten nach ihrer Lage 0,309 / 0,361 / 0,150 an der
+    Zonengrenze des Lagerbolzens, mit dieser Regel 0,165 / 0,138 / 0,135.
+
+    Args:
+        basis: Die Ansatzfunktionen des Netzes.
+        bewertbar: je Tetraeder, ob es bewertet wird (außerhalb der Ausnahmezone).
+
+    Returns:
+        Bool je Knoten.
+    """
+    netz = basis.mesh
+    b = np.asarray(bewertbar, dtype=bool)
+    n_tet = netz.t.shape[1]
+    if b.shape != (n_tet,):
+        raise ValueError(f"Es braucht einen Wert je Tetraeder ({n_tet}), angegeben sind {b.shape}.")
+    n_knoten = netz.p.shape[1]
+    ausgenommen = np.bincount(
+        netz.t[:4, :].T.ravel(), weights=np.repeat(~b, 4).astype(np.float64), minlength=n_knoten
+    )
+    rand = np.zeros(n_knoten, dtype=bool)
+    rand[netz.boundary_nodes()] = True
+    return rand & (ausgenommen == 0.0)
+
+
 def glaette_im_radius(
     werte: np.ndarray, mittelpunkte: np.ndarray, volumen: np.ndarray, radius_mm: float
 ) -> np.ndarray:
