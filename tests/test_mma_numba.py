@@ -133,7 +133,7 @@ class TestImOptimierer:
             MmaOptimierer(10, 1, kern="gpu")
 
     def test_ohne_numba_laeuft_automatisch_numpy(self, monkeypatch):
-        import voxwerk.manufacturing.bruecke_kerne as bk
+        import voxwerk.core.rechenkern as bk
 
         monkeypatch.setattr(bk, "NUMBA_DA", False)
         assert MmaOptimierer(10, 1).kern == "numpy"

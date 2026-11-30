@@ -397,9 +397,9 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 else "aus"
                 if not d.bruecke_aktiv
                 else f"{d.bruecken_laenge_mm:.3g} mm (ohne Wirkung)",
-                "0 heißt: keine Brücken erlaubt"
+                "Gilt für die Brückenprüfung am Netz; 0 heißt: keine Brücken erlaubt"
                 if d.bruecke_aktiv
-                else "Brücke aus: Filter ohne Brückenterm",
+                else "Brücke aus: Die Prüfung am Netz lässt keine Brücke zu",
             ),
             *_mindestdicke_zeilen(d, wirksam, aufgabe.gitter.h_mm),
             Zeile(

@@ -549,7 +549,9 @@ class DruckerVorgaben:
     support_aktiv: bool = True
     """Die Haken. Tabelle (Konzept, "Haken Brücke/Support"): Support aus =
     Überhangfilter entfällt, das Brückenfeld hat dann keine Wirkung;
-    Brücke aus = Filter ohne Brückenterm (Länge 0)."""
+    Brücke aus = die Brückenprüfung am Netz lässt keine Brücke zu (Länge 0). Die
+    Optimierung kennt seit 30.11.2026 keinen Brückenterm mehr; beide Haken ändern am Filter
+    nur über Support etwas."""
     haken_fehlten: bool = False
     """Herkunft: Die Datei hatte die Haken nicht, beide gelten als an (Hinweis)."""
     mindestdicke_aktiv: bool = True
@@ -624,7 +626,7 @@ class DruckerVorgaben:
 
     @property
     def wirksame_bruecken_laenge_mm(self) -> float:
-        """Die Brueckenlaenge, mit der der Filter und die Netzpruefung rechnen."""
+        """Die Brueckenlaenge, mit der die Brueckenpruefung am Netz rechnet."""
         if self.bruecke_aktiv and self.ueberhangfilter_aktiv:
             return self.bruecken_laenge_mm
         return 0.0
@@ -899,12 +901,6 @@ class Aufgabe:
                 "als eine Druckschicht: Die Optimierung formt Gestalt in Druckrichtung, die der "
                 "Drucker nicht erzeugen kann. Umgekehrt ist unbedenklich -- eine größere "
                 "Voxelkante wird mit mehreren Druckschichten gefüllt."
-            )
-        if 0.0 < self.drucker.bruecken_laenge_mm < 2.0 * self.gitter.h_mm:
-            warnungen.append(
-                f"Die Brückenlänge {self.drucker.bruecken_laenge_mm:.3g} mm ist kleiner als "
-                f"zwei Voxelkanten ({2 * self.gitter.h_mm:.3g} mm). Brücken sind damit nicht "
-                "darstellbar und der Brückenterm bleibt wirkungslos."
             )
         object.__setattr__(self, "warnungen", tuple(warnungen))
 

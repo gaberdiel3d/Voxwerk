@@ -49,7 +49,6 @@ def filter_():
         gitter=gitter,
         zonen=_zonen(gitter.nel),
         winkel_grad=45.0,
-        bruecken_laenge_mm=4.0,
     )
 
 
@@ -60,7 +59,7 @@ def kette():
     return Entwurfskette(
         Dichtefilter(gitter, zonen, r_xy_mm=1.5),
         HeavisideProjektion(beta=2.0),
-        Ueberhangfilter(gitter=gitter, zonen=zonen, winkel_grad=45.0, bruecken_laenge_mm=4.0),
+        Ueberhangfilter(gitter=gitter, zonen=zonen, winkel_grad=45.0),
         Zonenmaske(zonen),
     )
 
@@ -81,21 +80,6 @@ class TestDieStufeRechnetMehrereZugleich:
         einzeln = [filter_.backward(x, g) for g in gs]
         zusammen = filter_.backward_many(x, gs)
         for a, b in zip(einzeln, zusammen, strict=True):
-            assert np.array_equal(a, b)
-
-    def test_auch_ohne_brueckenterm(self, filter_):
-        """Der Zweig ohne Bruecken laeuft woanders durch."""
-        ohne = Ueberhangfilter(
-            gitter=filter_.gitter,
-            zonen=filter_.zonen,
-            winkel_grad=45.0,
-            bruecken_laenge_mm=0.0,
-        )
-        rng = np.random.default_rng(4)
-        x = rng.uniform(0.1, 0.9, ohne.n_aktiv)
-        gs = [rng.uniform(-1.0, 1.0, ohne.n_aktiv) for _ in range(2)]
-        ohne.forward(x)
-        for a, b in zip([ohne.backward(x, g) for g in gs], ohne.backward_many(x, gs), strict=True):
             assert np.array_equal(a, b)
 
     def test_eine_leere_liste_gibt_eine_leere_liste(self, filter_):

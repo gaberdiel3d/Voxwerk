@@ -1116,13 +1116,6 @@ VORLAGEN: dict[str, str] = {
         "acts like 0 degrees -- then no overhangs at all are allowed, only vertical walls."
     ),
     (
-        "Die Brückenlänge {0} mm ist kleiner als zwei Voxelkanten ({1} mm). "
-        "Brücken sind damit nicht darstellbar und der Brückenterm bleibt wirkungslos."
-    ): (
-        "The bridge length {0} mm is smaller than two voxel sizes ({1} mm). "
-        "Bridges therefore cannot be represented and the bridge term has no effect."
-    ),
-    (
         "Es ist nur eine Bettfläche angegeben ('{0}'). Die Kurzsimulation zur "
         "Druckausrichtung entfällt damit."
     ): (
@@ -1256,11 +1249,11 @@ VORLAGEN: dict[str, str] = {
         "pressure the uniform distribution applies."
     ),
     (
-        "Die Brückenlänge {0} mm hat keine Wirkung, solange Support aus ist (der "
-        "Brückenterm gehört zum Überhangfilter)."
+        "Die Brückenlänge {0} mm hat keine Wirkung, solange Support aus ist (sie gilt "
+        "nur für die Brückenprüfung am Netz)."
     ): (
-        "The bridge length {0} mm has no effect as long as support is off (the "
-        "bridge term belongs to the overhang filter)."
+        "The bridge length {0} mm has no effect as long as support is off (it only "
+        "applies to the bridge check on the mesh)."
     ),
     "Das Feld 'bauraum.einheit' in {0} muss ein Text sein.": (
         "The field 'bauraum.einheit' in {0} must be a text."
@@ -2446,7 +2439,7 @@ VORLAGEN: dict[str, str] = {
         "remaining for {3} iterations.{4}"
     ),
     "  Stützmodus:     {0}": "  Support mode:   {0}",
-    "  Rechenkern Brückenterm: {0}": "  Computing kernel bridge term: {0}",
+    "  Rechenkern:     {0}": "  Computing kernel: {0}",
     (
         "Der Checkpoint steht bei Iteration {0}, die Obergrenze ist {1}. Es ist "
         "nichts mehr zu rechnen -- setze die Obergrenze mit --iterationen höher; "
@@ -4388,13 +4381,5 @@ VORLAGEN: dict[str, str] = {
         "The run '{0}' cannot be finished again: it lacks the saved design ({1}) "
         "or the history. Runs from before 28.11.2026 do not carry it; then only "
         "recalculating helps."
-    ),
-    # Eine Richtung je Brueckenflaeche (29.11.2026)
-    "β = {0}, {1} Runden je Brückenlänge in Voxeln": (
-        "β = {0}, {1} rounds per bridge length in voxels"
-    ),
-    # Eine Richtung je Brueckenflaeche, Kennung (29.11.2026)
-    "eine Richtung, beta {0}, {1} Runden je Länge": (
-        "one direction, beta {0}, {1} rounds per length"
     ),
 }

@@ -325,6 +325,9 @@ KATALOG: dict[str, str] = {
     "(keine)": "(none)",
     "(noch nicht gewählt)": "(not chosen yet)",
     "0 heißt: keine Brücken erlaubt": "0 means: no bridges allowed",
+    "Gilt für die Brückenprüfung am Netz; 0 heißt: keine Brücken erlaubt": (
+        "Applies to the bridge check on the mesh; 0 means: no bridges allowed"
+    ),
     ("1,7 * d_min, damit auch Wände den Mindestdurchmesser einhalten"): (
         "1.7 * d_min, so that walls keep the minimum diameter too"
     ),
@@ -1342,7 +1345,9 @@ KATALOG: dict[str, str] = {
     "; Wandzahl und Wandbreite oder direkt, genau eine Quelle": (
         "; wall count and wall width or directly, exactly one source"
     ),
-    "Brücke aus: Filter ohne Brückenterm": "Bridge off: filter without bridge term",
+    "Brücke aus: Die Prüfung am Netz lässt keine Brücke zu": (
+        "Bridge off: the check on the mesh allows no bridge"
+    ),
     (
         "Dichteschwelle, über der im erodierten Entwurf jede Last über "
         "Flächennachbarn an ein Lager anschließen muss; sonst wartet die "
@@ -3551,16 +3556,6 @@ KATALOG: dict[str, str] = {
         "whether b1n erodes the printed part (overhang filter first, then "
         "erosion); otherwise eroded and then filtered, which broke the load path "
         "on the Fontblock"
-    ),
-    # Eine Richtung je Brueckenflaeche (29.11.2026)
-    "Eine Richtung je Brückenfläche": "One direction per bridge area",
-    (
-        "Eine zusammenhängende Brückenfläche trägt nur in einer Richtung, wie "
-        "der Slicer sie legt; Flanken, die um die Ecke laufen, gelten als nicht "
-        "gestützt [A]"
-    ): (
-        "A connected bridge area carries in one direction only, as the slicer "
-        "lays it; flanks that run around a corner count as unsupported [A]"
     ),
 }
 

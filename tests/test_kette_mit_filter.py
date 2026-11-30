@@ -95,11 +95,12 @@ class TestKettenaufbau:
         arten = [type(s) for s in kette.stufen]
         assert arten == [Dichtefilter, HeavisideProjektion, Ueberhangfilter, Zonenmaske]
 
-    def test_der_filter_bekommt_winkel_und_brueckenlaenge_vom_drucker(self):
+    def test_der_filter_bekommt_den_winkel_vom_drucker(self):
+        """Eine Brückenlänge kennt der Filter seit 30.11.2026 nicht mehr (Konzept)."""
         kette = baue_entwurfskette(aufgabe(winkel=60.0, bruecke=4.0))
         filter_ = kette.stufen[2]
         assert filter_.winkel_grad == pytest.approx(60.0)
-        assert filter_.bruecken_laenge_mm == pytest.approx(4.0)
+        assert not hasattr(filter_, "bruecken_laenge_mm")
 
     def test_der_filter_steht_vor_der_zonenmaske(self):
         """Langelaar: der AM-Filter soll die letzte Stufe sein.

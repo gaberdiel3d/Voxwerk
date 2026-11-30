@@ -899,8 +899,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._durchmesser.valueChanged.connect(self._durchmesser_getippt)
         bereich.zeile("Schichthöhe", self._schichthoehe)
         # **Haken** (Konzept, "Haken Brücke/Support"): Support aus = der
-        # Überhangfilter entfällt (schneller); Brücke aus = Filter ohne
-        # Brückenterm. Ohne Haken bei Support hat das Brückenfeld keine Wirkung.
+        # Überhangfilter entfällt (schneller); Brücke aus = die Brückenprüfung am
+        # Netz lässt keine Brücke zu. Ohne Haken bei Support hat das Brückenfeld keine Wirkung.
         self._stuetzmodus = QtWidgets.QComboBox()
         for code, name in STUETZMODI.items():
             uebersetzter_eintrag(self._stuetzmodus, name, code)

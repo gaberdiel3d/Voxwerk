@@ -16,22 +16,21 @@ from voxwerk.optimize.optimierer import MmaOptimierer
 from voxwerk.optimize.schleife import optimiere
 
 
-def kennwert(feld, winkel=0, laenge=0, fest=None):
+def kennwert(feld, winkel=0, fest=None):
     nz, ny, nx = feld.shape
     fest = np.zeros(feld.size, dtype=bool) if fest is None else fest.ravel()
     zonen = Zonen(aktiv=~fest, fest=fest, leer=np.zeros(feld.size, dtype=bool))
-    modell = Ueberhangfilter(
-        Gitter(nx, ny, nz, h_mm=1), zonen, winkel_grad=winkel, bruecken_laenge_mm=laenge
-    )
+    modell = Ueberhangfilter(Gitter(nx, ny, nz, h_mm=1), zonen, winkel_grad=winkel)
     return modell.stuetzbedarf(feld.ravel()[zonen.aktiv])
 
 
-def test_zweiseitige_bruecke_und_einseitiger_ueberhang():
+def test_auch_eine_beidseitig_gestuetzte_spanne_braucht_stuetzen():
+    """Ohne Brückenterm (30.11.2026) zählt jede Zelle ohne Stütze von unten, auch zwischen zwei
+    Pfeilern."""
     feld = np.array([[[1, 0, 0, 0, 1]], [[1, 1, 1, 1, 1]]], dtype=float)
-    assert kennwert(feld, laenge=4)[0] == pytest.approx(0, abs=1e-5)
-    assert kennwert(feld, laenge=3)[0] > 0.59
+    assert kennwert(feld)[0] > 0.59
     feld[0, 0, 4] = 0
-    assert kennwert(feld, laenge=4)[0] > 0.79
+    assert kennwert(feld)[0] > 0.79
 
 
 def test_winkel_und_nur_die_unterseite_braucht_kontakt():

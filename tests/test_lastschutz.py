@@ -97,8 +97,7 @@ class TestStufe:
         assert np.array_equal(mit[andere], ohne[andere])
         assert mit[_nummer(g, 4, 2, 2)] < 0.01
 
-    @pytest.mark.parametrize("bruecke", [0.0, 3.0])
-    def test_leere_menge_ist_bitgleich(self, bruecke):
+    def test_leere_menge_ist_bitgleich(self):
         rng = np.random.default_rng(31)
         g = Gitter(6, 5, 4, h_mm=1.0)
         fest = rng.random(g.nel) < 0.1
@@ -107,9 +106,9 @@ class TestStufe:
         x = rng.uniform(0.1, 0.9, z.n_aktiv)
         gs = [rng.standard_normal(z.n_aktiv) for _ in range(2)]
 
-        vorher = Ueberhangfilter(g, z, bruecken_laenge_mm=bruecke)
+        vorher = Ueberhangfilter(g, z)
         for schutz in (None, np.array([], dtype=np.int64)):
-            neu = Ueberhangfilter(g, z, bruecken_laenge_mm=bruecke, lastschutz=schutz)
+            neu = Ueberhangfilter(g, z, lastschutz=schutz)
             assert np.array_equal(neu.forward(x), vorher.forward(x))
             assert np.array_equal(neu.gedruckte_dichte(x), vorher.gedruckte_dichte(x))
             for a, b in zip(neu.backward_many(x, gs), vorher.backward_many(x, gs), strict=True):
@@ -133,7 +132,7 @@ class TestStufe:
 class TestGradient:
     """Pflichttest: jede Stufe hat einen Gradiententest -- hier mit Schutz."""
 
-    def _aufbau(self, bruecke: float):
+    def _aufbau(self):
         rng = np.random.default_rng(41)
         g = Gitter(5, 4, 4, h_mm=1.0)
         fest = np.zeros((g.nelz, g.nely, g.nelx), dtype=bool)
@@ -144,22 +143,20 @@ class TestGradient:
         schutz = np.array(
             [_nummer(g, 2, 1, 2), _nummer(g, 2, 2, 3), _nummer(g, 3, 3, 4), _nummer(g, 0, 0, 1)]
         )
-        f = Ueberhangfilter(g, z, bruecken_laenge_mm=bruecke, lastschutz=schutz)
+        f = Ueberhangfilter(g, z, lastschutz=schutz)
         x = rng.uniform(0.2, 0.8, z.n_aktiv)
         return rng, z, f, x
 
-    @pytest.mark.parametrize("bruecke", [0.0, 3.0])
-    def test_backward_gegen_differenzenquotient(self, bruecke):
-        rng, z, f, x = self._aufbau(bruecke)
+    def test_backward_gegen_differenzenquotient(self):
+        rng, z, f, x = self._aufbau()
         w = rng.standard_normal(z.n_aktiv)
         analytisch = f.backward(x, w)
         numerisch = _differenzenquotient(f, x, w)
         assert _relativer_fehler(analytisch, numerisch) < 1e-6
         assert analytisch == pytest.approx(numerisch, rel=1e-5, abs=1e-8)
 
-    @pytest.mark.parametrize("bruecke", [0.0, 3.0])
-    def test_backward_many_gegen_differenzenquotient(self, bruecke):
-        rng, z, f, x = self._aufbau(bruecke)
+    def test_backward_many_gegen_differenzenquotient(self):
+        rng, z, f, x = self._aufbau()
         ws = [rng.standard_normal(z.n_aktiv) for _ in range(3)]
         f.forward(x)
         zusammen = f.backward_many(x, ws)

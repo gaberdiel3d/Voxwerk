@@ -3,8 +3,8 @@
 """Haken 'Brücke' und 'Support' in den Druckereinstellungen.
 
 Tabelle (Nutzer, 03.11.2026, docs/konzept.md "Haken Brücke/Support"):
-Brücke an + Support an = Überhangfilter mit Brückenterm; Brücke aus + Support an =
-Filter ohne Brückenterm; Support aus = Filter entfällt, das Brückenfeld hat keine
+Support an = Überhangfilter (seit 30.11.2026 ohne Brückenterm); Brücke an/aus gilt nur
+noch für die Brückenprüfung am Netz; Support aus = Filter entfällt, das Brückenfeld hat keine
 Wirkung (der Hinweis sagt das). Fehlen die Haken in einer Datei, gelten beide als
 an, mit Hinweis.
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 from test_config import KONFIGURATION, MATERIAL, schreibe
@@ -65,7 +66,7 @@ class TestKette:
         kette = baue_kette(a)
         assert sum(isinstance(s, Ueberhangfilter) for s in kette.stufen) == 1
         filter_ = next(s for s in kette.stufen if isinstance(s, Ueberhangfilter))
-        assert filter_.bruecken_laenge_mm == a.drucker.bruecken_laenge_mm
+        assert not hasattr(filter_, "bruecken_laenge_mm")
 
     def test_ohne_support_fehlt_der_filter(self) -> None:
         a = pruefaufgabe()
@@ -74,11 +75,11 @@ class TestKette:
         assert not any(isinstance(s, Ueberhangfilter) for s in kette.stufen)
         assert len(kette.stufen) == 3
 
-    def test_ohne_bruecke_ist_die_laenge_null(self) -> None:
+    def test_der_haken_bruecke_aendert_die_kette_nicht(self) -> None:
         a = pruefaufgabe()
-        a = dataclasses.replace(a, drucker=dataclasses.replace(a.drucker, bruecke_aktiv=False))
-        filter_ = next(s for s in baue_kette(a).stufen if isinstance(s, Ueberhangfilter))
-        assert filter_.bruecken_laenge_mm == 0.0
+        b = dataclasses.replace(a, drucker=dataclasses.replace(a.drucker, bruecke_aktiv=False))
+        x = np.random.default_rng(3).uniform(0.1, 0.9, a.zonen.n_aktiv)
+        assert np.array_equal(baue_kette(a).forward(x), baue_kette(b).forward(x))
 
 
 @pytest.fixture

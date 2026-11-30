@@ -46,7 +46,6 @@ def filter_():
         gitter=gitter,
         zonen=zonen,
         winkel_grad=45.0,
-        bruecken_laenge_mm=3.0,
     )
 
 
@@ -145,7 +144,6 @@ class TestDasErgebnisBleibtGleich:
             gitter=filter_.gitter,
             zonen=filter_.zonen,
             winkel_grad=filter_.winkel_grad,
-            bruecken_laenge_mm=filter_.bruecken_laenge_mm,
         )
         ohne = frisch.backward(x, g)
         assert np.array_equal(mit, ohne)

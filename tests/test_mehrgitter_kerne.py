@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
+from voxwerk.core.rechenkern import NUMBA_DA
 from voxwerk.fem import mehrgitter
-from voxwerk.manufacturing.bruecke_kerne import NUMBA_DA
 
 pytestmark = pytest.mark.skipif(not NUMBA_DA, reason="Numba ist nicht installiert")
 

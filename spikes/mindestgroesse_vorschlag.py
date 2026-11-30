@@ -113,7 +113,6 @@ def kette_zu(aufgabe, eta: float, r_xy: float | None = None, beta: float = 1.0):
             aufgabe.gitter,
             aufgabe.zonen,
             winkel_grad=d.ueberhangwinkel_grad,
-            bruecken_laenge_mm=d.bruecken_laenge_mm,
             lastschutz=lastschutz_der_aufgabe(aufgabe),
         ),
         Zonenmaske(aufgabe.zonen),
@@ -626,8 +625,7 @@ def _zeit(fn, n: int = 3) -> float:
 
 def kosten(args: argparse.Namespace) -> int:
     """1 mm, Zustand aus dem Checkpoint: Kosten der Stufen und Ankerwirkung (vorwärts)."""
-    from voxwerk.design.stufen import HeavisideProjektion, radius_aus_mindestdurchmesser
-    from voxwerk.manufacturing import Ueberhangfilter
+    from voxwerk.design.stufen import radius_aus_mindestdurchmesser
     from voxwerk.optimize.schleife import Konstanten, lies_checkpoint
 
     aufgabe, _ = baue(1.0)
@@ -669,66 +667,8 @@ def kosten(args: argparse.Namespace) -> int:
     erg["eta_e"] = wert
     print(json.dumps(erg, indent=1), flush=True)
 
-    # --- Brückenanker aus einem erodierten Feld (nur vorwärts) ---
-    g = aufgabe.gitter
-    form = (g.nelz, g.nely, g.nelx)
-    aktiv = np.asarray(aufgabe.zonen.aktiv, dtype=bool)
-    xi_heute = ueber.gedruckte_dichte(rho).reshape(form)
-
-    class AnkerErodiert(Ueberhangfilter):
-        """Anker = smin(rho_ero, Stuetz) statt smin(rho, Stuetz); sonst wie das Produkt."""
-
-        anker_feld: np.ndarray
-
-        def _durchlauf(self, feld):
-            from voxwerk.manufacturing.ueberhang import Durchlauf
-
-            ero = self.anker_feld
-            xi = np.zeros_like(feld)
-            s = self._form[0]
-            gx, an, br, tr = ([None] * s for _ in range(4))
-            bett = self.bettschicht
-            xi[bett] = self._zonen_setzen(feld[bett], bett)
-            for k in range(bett + 1, s):
-                gross = self._smax(xi[k - 1])
-                anker = self._ankerzonen(self._smin(ero[k], gross), k)
-                bruecke = self._bruecke(anker, feld[k])
-                traeger = (gross**self.p + bruecke**self.p) ** (1.0 / self.p)
-                xi[k] = self._zonen_setzen(self._smin(feld[k], traeger), k)
-                gx[k], an[k], br[k], tr[k] = gross, anker, bruecke, traeger
-            return Durchlauf(xi, gx, an, br, tr)
-
-    d = aufgabe.drucker
-    material = xi_heute.ravel()[aktiv] >= 0.5
-    for eta_a in (0.5, wert, ETA_ERO):
-        neu = AnkerErodiert(
-            g,
-            aufgabe.zonen,
-            winkel_grad=d.ueberhangwinkel_grad,
-            bruecken_laenge_mm=d.bruecken_laenge_mm,
-        )
-        ero_proj = HeavisideProjektion(beta=beta, eta=eta_a).forward(gef)
-        f_ero = neu._volles_feld(ero_proj)
-        neu.anker_feld = f_ero
-        t0 = time.perf_counter()
-        xi_neu = neu.gedruckte_dichte(rho).reshape(form)
-        dauer = time.perf_counter() - t0
-        diff = (xi_heute - xi_neu).ravel()[aktiv]
-        # Rippe bei x ~ 113, y ~ 12.5, z 69.5 (Arbeitsstand 03.11.2026)
-        o = g.ursprung_mm
-        ix, iy, iz = (int((v - o[i]) / g.h_mm) for i, v in enumerate((112.5, 12.5, 69.5)))
-        zeile = xi_neu[iz, :, ix - 2 : ix + 3]
-        alt = xi_heute[iz, :, ix - 2 : ix + 3]
-        erg[f"anker_{eta_a:.3f}"] = {
-            "vor_s": dauer,
-            "material_voxel": int(material.sum()),
-            "verloren_ueber_0.5": int(np.sum(diff > 0.5)),
-            "verloren_material_anteil": float(np.mean(diff[material] > 0.5)),
-            "summe_xi_differenz_anteil": float(diff.sum() / xi_heute.ravel()[aktiv].sum()),
-            "rippe_xi_mittel_alt": float(alt.mean()),
-            "rippe_xi_mittel_neu": float(zeile.mean()),
-        }
-        print(f"anker eta {eta_a:.3f}: {json.dumps(erg[f'anker_{eta_a:.3f}'])}", flush=True)
+    # Der Teil "Brückenanker aus einem erodierten Feld" ist mit dem Brückenterm entfallen
+    # (30.11.2026); er steht in Git (letzter Stand 88a722c).
     if args.ordner:
         args.ordner.mkdir(parents=True, exist_ok=True)
         (args.ordner / "kosten.json").write_text(json.dumps(erg, indent=1), encoding="utf-8")

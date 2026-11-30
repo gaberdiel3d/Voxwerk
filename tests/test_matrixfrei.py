@@ -18,8 +18,8 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from voxwerk.core import Gitter
+from voxwerk.core.rechenkern import NUMBA_DA
 from voxwerk.fem.operator import FEOperator, simp_skalierung
-from voxwerk.manufacturing.bruecke_kerne import NUMBA_DA
 from voxwerk.material import OrthotropeKennwerte, steifigkeit
 
 pytestmark = pytest.mark.skipif(not NUMBA_DA, reason="Numba ist nicht installiert")
@@ -203,7 +203,7 @@ class TestFunktionale:
         )
 
     def test_numba_ohne_numba_ist_ein_fehler(self, monkeypatch):
-        import voxwerk.manufacturing.bruecke_kerne as k
+        import voxwerk.core.rechenkern as k
 
         monkeypatch.setattr(k, "NUMBA_DA", False)
         from test_mehrgitter import _aufgabe

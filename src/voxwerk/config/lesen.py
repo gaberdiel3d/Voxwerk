@@ -1318,7 +1318,7 @@ def vorgabenwarnungen(
         if drucker.bruecke_ohne_wirkung:
             hinweise.append(
                 f"Die Brückenlänge {drucker.bruecken_laenge_mm:.3g} mm hat keine Wirkung, "
-                "solange Support aus ist (der Brückenterm gehört zum Überhangfilter)."
+                "solange Support aus ist (sie gilt nur für die Brückenprüfung am Netz)."
             )
     if 0.0 < drucker.ueberhangwinkel_grad < 45.0 and drucker.support_aktiv:
         hinweise.append(
@@ -1330,16 +1330,6 @@ def vorgabenwarnungen(
         hinweise.append(
             "Der Überhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das Ergebnis "
             "kann Stützmaterial brauchen."
-        )
-    if (
-        0.0 < drucker.bruecken_laenge_mm < 2.0 * voxelgroesse_mm
-        and drucker.bruecke_aktiv
-        and drucker.support_aktiv
-    ):
-        hinweise.append(
-            f"Die Brückenlänge {drucker.bruecken_laenge_mm:.3g} mm ist kleiner als zwei "
-            f"Voxelkanten ({2 * voxelgroesse_mm:.3g} mm). Brücken sind damit nicht "
-            "darstellbar und der Brückenterm bleibt wirkungslos."
         )
     if len(bettflaechen) == 1:
         hinweise.append(

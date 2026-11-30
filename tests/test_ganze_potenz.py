@@ -134,7 +134,6 @@ class TestDieAbleitungDesFiltersBleibtRichtig:
             gitter=gitter,
             zonen=Zonen(aktiv=~(fest | leer), fest=fest, leer=leer),
             winkel_grad=45.0,
-            bruecken_laenge_mm=4.0,
         )
 
     def test_gleiche_ableitung_wie_mit_pow(self, monkeypatch):

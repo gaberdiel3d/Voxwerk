@@ -312,12 +312,6 @@ def test_warnung_bei_ueberhangwinkel_unter_45_grad() -> None:
     assert any("45 Grad" in w for w in aufgabe.warnungen)
 
 
-def test_warnung_bei_zu_kurzer_brueckenlaenge() -> None:
-    """Konzept: "unter zwei Voxelkanten sind Bruecken nicht darstellbar (Hinweis)"."""
-    aufgabe = baue_aufgabe(drucker=DruckerVorgaben(0.2, 45.0, 1.5, 3.0))
-    assert any("Voxelkanten" in w for w in aufgabe.warnungen)
-
-
 def test_warnung_wenn_das_voxel_duenner_ist_als_eine_druckschicht() -> None:
     """Die Schichthoehe begrenzt die Voxelgroesse nach **unten**, nicht nach oben.
 

@@ -43,21 +43,16 @@ from voxwerk.config.lesen import (
 from voxwerk.config.pruefung import lies_feldglaettung, lies_glaettungsschritte, lies_yaml, zahl
 from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core.problem import STUETZMODI, herkunft_mindestdicke, wirksamer_mindestdurchmesser
+from voxwerk.core.rechenkern import kern_info, waehle_kern
 from voxwerk.design.stufen import r_xy_der_aufgabe
 from voxwerk.geometry_in.aufbau import auswahlname, baue_aufgabe, flaechenauswahl_fuer
-from voxwerk.manufacturing.bruecke_kerne import kern_info, waehle_kern
 from voxwerk.manufacturing.brueckenpruefung import Brueckenbefund, pruefe_bruecken
 from voxwerk.manufacturing.mindestdurchmesser import (
     finde_duenne_stellen,
     miss_am_netz,
     schichtschnitte,
 )
-from voxwerk.manufacturing.ueberhang import (
-    EINE_RICHTUNG,
-    RICHTUNG_BETA,
-    RICHTUNG_RUNDEN_JE_LAENGE,
-    ZONENSTUETZE_TOLERANZ,
-)
+from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
 from voxwerk.optimize import (
     Checkpoint,
     Konstanten,
@@ -271,18 +266,6 @@ def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
 NUR_NACHBEARBEITUNG = ("feldglaettung_voxel", "glaettungsschritte")
 """Felder in `experte`, die erst nach der Optimierung wirken: Ändert sich nur eins davon, gehört ein
 fertiger Lauf noch zur Aufgabe und lässt sich neu fertigstellen (`fertigstellen_aus`)."""
-
-
-def _eine_brueckenrichtung(aufgabe) -> bool:
-    """Ob der Lauf die Bedingung "eine Richtung je Brückenfläche" rechnet (`EINE_RICHTUNG`)."""
-    drucker = aufgabe.drucker
-    return (
-        EINE_RICHTUNG
-        and not drucker.isotrop
-        and drucker.ueberhang_erzwungen
-        and drucker.ueberhangwinkel_grad < 90
-        and drucker.wirksame_bruecken_laenge_mm > 0.0
-    )
 
 
 def _aufgaben_hash(pfad: Path) -> str:
@@ -1021,8 +1004,7 @@ def rechne_projekt(
         melde(f"  Stützmodus:     {STUETZMODI[aufgabe.drucker.stuetzmodus_wirksam]}")
     speicher = pruefe_speicher_aufgabe(aufgabe, verfuegbarer_speicher_gb())
     melde(f"  {speicher.text}")
-    if konfiguration.modus != "isotrop":  # nur der FDM-Modus hat den Ueberhangfilter
-        melde(f"  Rechenkern Brückenterm: {kern_info(waehle_kern('automatisch'))}")
+    melde(f"  Rechenkern:     {kern_info(waehle_kern('automatisch'))}")
     if speicher.abbruch and not speicher_ignorieren:
         raise ValueError(speicher.text)
     kennung = _kennung(pfad, aufbau, konfiguration)
@@ -1043,11 +1025,6 @@ def rechne_projekt(
     # mit anderen Umschaltwerten traegt einen Zustand, der hier nicht gilt.
     # Aeltere Dateien ohne diese Angabe gelten nicht als abweichend.
     kennung["mindestgroesse"] = kennung_von_b1n(konstanten)
-    if _eine_brueckenrichtung(aufgabe):
-        # Eine Richtung je Brueckenflaeche (29.11.2026): ein anderer Filter, ein anderer Lauf.
-        kennung["brueckenrichtung"] = (
-            f"eine Richtung, beta {RICHTUNG_BETA:g}, {RICHTUNG_RUNDEN_JE_LAENGE:g} Runden je Länge"
-        )
 
     if quelle is not None and fortsetzung is not None:
         # Neu fertigstellen: Die Datei darf sich in den Nachbearbeitungswerten unterscheiden, die
@@ -1678,19 +1655,6 @@ def rechne_projekt(
                 "PRUEFTOLERANZ: Die Prüfung am Voxelmodell (drei Materialwerte, voller "
                 "Entwurfsraum) löst bis zu diesem Residuum; am Fontblock gemessen ändert das die "
                 "Auslastung erst in der siebten Stelle [A]",
-            ),
-            **(
-                {
-                    "Eine Richtung je Brückenfläche": (
-                        f"β = {RICHTUNG_BETA:g}, {RICHTUNG_RUNDEN_JE_LAENGE:g} Runden je "
-                        "Brückenlänge in Voxeln",
-                        "Eine zusammenhängende Brückenfläche trägt nur in einer Richtung, wie "
-                        "der Slicer sie legt; Flanken, die um die Ecke laufen, gelten als nicht "
-                        "gestützt [A]",
-                    )
-                }
-                if _eine_brueckenrichtung(aufgabe)
-                else {}
             ),
             # Die Konstanten des Nachweises und der Warnung vor einer Auswahl
             # neben dem Netz, mit Bedeutung; gelesen aus `validation.am_netz`.

@@ -50,7 +50,6 @@ from voxwerk.design.symmetrie import Symmetriestufe, spiegelpartner
 from voxwerk.fem.loeser import SUCHTOLERANZ, Warmstart
 from voxwerk.fem.operator import FEOperator
 from voxwerk.manufacturing import Ueberhangfilter
-from voxwerk.manufacturing.ueberhang import EINE_RICHTUNG
 from voxwerk.material import steifigkeit
 from voxwerk.optimize.funktionale import Funktionale
 from voxwerk.optimize.robust import RobusteFormulierung, Umschaltzustand
@@ -161,9 +160,7 @@ def baue_entwurfskette(aufgabe: Aufgabe, beta_start: float | None = None) -> Ent
             aufgabe.gitter,
             aufgabe.zonen,
             winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
-            bruecken_laenge_mm=aufgabe.drucker.wirksame_bruecken_laenge_mm,
             lastschutz=lastschutz_der_aufgabe(aufgabe),
-            eine_richtung=EINE_RICHTUNG,
         ),
         Zonenmaske(aufgabe.zonen),
     )
@@ -255,8 +252,6 @@ def baue_funktionale(
                 aufgabe.gitter,
                 aufgabe.zonen,
                 winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
-                bruecken_laenge_mm=aufgabe.drucker.wirksame_bruecken_laenge_mm,
-                eine_richtung=EINE_RICHTUNG,
             ).stuetzbedarf
     # **Ohne Stützen: auch die geschützten Zonen brauchen eine Stütze von unten** (27.11.2026).
     # Der Überhangfilter setzt sie als gedruckt und stützend; ob sie selbst getragen werden,

@@ -488,15 +488,9 @@ def test_warnung_bei_winkel_von_90_grad(ordner: Path) -> None:
     assert any("Ueberhangfilter ist damit aus" in w for w in lies_konfiguration(pfad).warnungen)
 
 
-def test_warnung_bei_zu_kurzer_brueckenlaenge(ordner: Path) -> None:
-    """Konzept: "unter zwei Voxelkanten sind Bruecken nicht darstellbar (Hinweis)"."""
+def test_kurze_brueckenlaenge_ist_kein_hinweis_mehr(ordner: Path) -> None:
+    """Seit 30.11.2026 gilt die Brückenlänge nur am Netz; das Voxelgitter begrenzt sie nicht."""
     pfad = schreibe(ordner, lambda d: d["druck"].update(bruecken_laenge_mm=1.5))
-    assert any("Voxelkanten" in w for w in lies_konfiguration(pfad).warnungen)
-
-
-def test_brueckenlaenge_null_ist_kein_hinweis(ordner: Path) -> None:
-    """Konzept: "Brueckenlaenge 0 heisst keine Bruecken" -- das ist Absicht, kein Fehler."""
-    pfad = schreibe(ordner, lambda d: d["druck"].update(bruecken_laenge_mm=0))
     assert not any("Voxelkanten" in w for w in lies_konfiguration(pfad).warnungen)
 
 

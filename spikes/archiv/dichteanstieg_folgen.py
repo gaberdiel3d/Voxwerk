@@ -61,7 +61,6 @@ def main() -> int:
             aufgabe.gitter,
             aufgabe.zonen,
             winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
-            bruecken_laenge_mm=bruecke,
         )
         nochmal = filter_.gedruckte_dichte(dichte[aufgabe.zonen.aktiv])
 

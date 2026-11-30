@@ -25,6 +25,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from voxwerk.core.problem import Lastfall, Zonen
+from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.design.stufen import Entwurfskette
 from voxwerk.fem.loeser import (
     GRENZE_DIREKT_NDOF,
@@ -40,7 +41,6 @@ from voxwerk.fem.operator import (
     nachgiebigkeit_aus_loesungen,
     simp_skalierung,
 )
-from voxwerk.manufacturing.bruecke_kerne import waehle_kern
 from voxwerk.strength.bedingung import Festigkeitsbedingung
 from voxwerk.strength.sensitivitaet import festigkeit_und_ableitung
 

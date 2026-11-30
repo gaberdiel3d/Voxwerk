@@ -22,7 +22,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from voxwerk.manufacturing.bruecke_kerne import waehle_kern
+from voxwerk.core.rechenkern import waehle_kern
 
 # Interne Konstanten (Konzept: "Interne Programmkonstanten sind im Konzept
 # dokumentiert und stehen im Bericht").

@@ -162,7 +162,6 @@ def pruefe(lage: str, iterationen: int, aus_datei: bool) -> None:
         gitter,
         aufgabe.zonen,
         winkel_grad=aufgabe.drucker.ueberhangwinkel_grad,
-        bruecken_laenge_mm=aufgabe.drucker.bruecken_laenge_mm,
     )
 
     # 2. Geschuetzte Zonen

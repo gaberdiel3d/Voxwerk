@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from voxwerk.manufacturing.bruecke_kerne import NUMBA_DA
+from voxwerk.core.rechenkern import NUMBA_DA
 
 NTEIL = 96
 """Feste Zahl der Teilstücke für die Summen über die Variablen (unabhängig von der Threadzahl).
