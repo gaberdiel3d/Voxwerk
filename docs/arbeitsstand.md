@@ -11646,3 +11646,59 @@ feste Randschicht von etwa 4 mm in 2 mm, erst dahinter gröber.
 *Befund nebenbei, wichtiger als die Zeit:* **Der Nachweis streut schon heute stark** (zwei
 Vernetzungen derselben Haut: Halter1 1,214 / 1,041, Fontblock 0,291 / 0,328). Untersuchung
 folgt im nächsten Abschnitt.
+
+## Streuung des Nachweises am Netz (30.11.2026)
+
+Anlass: Abschnitt oben (zwei Vernetzungen derselben Haut, Halter1 1,214 / 1,041). Offen seit dem
+28.11.2026 (Durchsicht „Spitzen ohne Glättung“, Punkt b): „Ohne Glättung kann ein einzelner
+schlechter Tetraeder die Zahl bestimmen; die Streuung über neue Netze ist ohne Glättung nicht
+gemessen.“ **Jetzt gemessen.** Skripte im Scratchpad: `streuung_nachweis.py` (Ablage je Lauf:
+Wert, Schwerpunkt, Volumen je Tetraeder), `kante_am_ort.py`, `lochplatte_bezugsvolumen.py`,
+`verfeinerung.py`.
+
+*Gemessen, Streuung über Vernetzungen derselben Haut (Kante 2 mm wie im Produkt):*
+
+| | Läufe | Höchstwert je Tetraeder (heute) | Mittel über das höchstbelastete 1 mm³ („V1“) | Q 99,99 % (Volumen) |
+|---|---|---|---|---|
+| Halter1 | 7 | 1,088 bis 1,346 (±10 %) | 0,941 bis 1,007 (±3 %) | 0,764 bis 0,783 |
+| x_achse_test | 3 | 0,123 bis 0,126 (±1,2 %) | 0,120 bis 0,123 (±1,5 %) | 0,111 bis 0,114 |
+| Fontblock | 3 | 0,266 bis 0,303 (±6,6 %) | 0,253 bis 0,257 (±0,8 %) | 0,217 bis 0,219 |
+
+- Die Spitze liegt am Halter1 immer an derselben Stelle (oder ihrem Spiegelpunkt; das Teil ist
+  symmetrisch), aber in einem **einzelnen, ungewöhnlich kleinen Tetraeder** (0,02 bis 0,13 mm³,
+  regulär bei 2 mm rund 0,9 mm³); schon das zweithöchste liegt deutlich darunter (1,346 → 1,144).
+  Die Haut knickt dort konkav höchstens 25°, eine scharfe Kante ist es nicht.
+- Fontblock, dritter Lauf: Spitze an anderer Stelle, in einem Splitter von 0,006 mm³ an einer
+  90°-Innenkante.
+- **Feiner vernetzen hilft nicht** (Kante 1,4 mm, 260.000 bis 290.000 Tetraeder): Halter1 1,316 /
+  1,050, Fontblock 0,285 -- gleiche Spanne; die Spitzentetraeder sind wieder klein (0,02 bis 0,07
+  mm³). V1 bleibt stabil und steigt leicht (Halter1 0,976 / 1,025, +2 bis 3 %; Fontblock 0,256).
+
+*Gemessen, Lochplatte* (bekannte Lösung nach Heywood, 32,29 MPa; `spikes/auswertung_lochplatte.py`
+erweitert): Kante 2 mm, zehn Vernetzungen in zwei Versuchen: Höchstwert **−6,2 bis −22,7 %**
+(neun von zehn −6 bis −13 %), V1 je 0,2 bis 2 Punkte darunter. Kante 1 mm: Höchstwert −4,0 %, V1
+−5,5 %. Die Angabe „rund −10 % an Bohrungen“ (28.11.2026) war ein einzelner Lauf; **die Spanne ist
+−6 bis −23 %.** An einer echten Kerbe ist die Spitze über mehrere Tetraeder verteilt, V1 ändert
+dort fast nichts; an den Bauteilen nimmt V1 die Einzeltetraeder-Spitzen heraus (3 bis 20 % unter
+dem Höchstwert).
+
+*Gemessen, zweiter Durchgang mit örtlicher Verfeinerung* (heiß: Wert ≥ 0,7 · Höchstwert;
+Größenfeld 1 mm bis 3 mm um die heißen Schwerpunkte, linear auf 2 mm bis 6 mm):
+
+| | Durchgang 1 → 2, V1 | Höchstwert D2 | Zusatzzeit D2 |
+|---|---|---|---|
+| Lochplatte (5) | −9,5…−14,6 % → **−5,1…−11,6 %** | −2,9…−8,1 % | +40 s (Platte klein) |
+| Halter1, Haut 2 mm (2) | 0,971 / 1,000 → 0,994 / 0,991 | 1,101 / 1,163 | +118 / +121 s |
+| Halter1, Haut 1 mm (2) | 0,946 / 0,948 → 1,002 / 1,019 | 1,142 / 1,232 | +127 / +157 s |
+| Fontblock, Haut 2 mm (2) | 0,253 / 0,255 → 0,265 / 0,262 | 0,286 / 0,292 | +187 / +216 s |
+| Fontblock, Haut 1 mm (1) | 0,252 → 0,260 | 0,352 | +365 s |
+
+Die Verfeinerung hebt V1 um 3 bis 5 % und halbiert grob die Unterschätzung an der Lochplatte,
+**verdoppelt aber den Nachweis** (fTetWild-Zeit hängt an der ganzen Haut, nicht an der Zahl der
+zusätzlichen Tetraeder). Der Höchstwert streut auch nach der Verfeinerung (Fontblock 0,286 bis
+0,352). Nachgiebigkeit in allen Fällen innerhalb von 1 bis 2 %.
+
+*Angenommen und offen:* Ob die Spitzen in den kleinen Tetraedern physikalisch sind (eine Kerbe
+unter Netzauflösung) oder rein numerisch, ist nicht entschieden; dass sie mit feinerem Netz
+nicht wachsen und an dieselbe Stelle fallen, spricht für eine örtliche, aber endliche
+Konzentration, die das 2-mm-Netz nur zufällig trifft. Entscheidung des Nutzers steht aus.
