@@ -689,7 +689,9 @@ class Ueberhangfilter(Entwurfsstufe):
             for dy, dx in self._wirksame_fenster[fenster]
         ]
 
-    def _smax(self, unten: np.ndarray, fenster: int = 0) -> np.ndarray:
+    def _smax(
+        self, unten: np.ndarray, fenster: int = 0, hoch: np.ndarray | None = None
+    ) -> np.ndarray:
         """Glattes Maximum ueber den Stuetzbereich, Gleichung (5).
 
         Die Summe wird **nicht** mit zurueckgegeben, obwohl Gleichung (14) sie
@@ -700,11 +702,27 @@ class Ueberhangfilter(Entwurfsstufe):
         Groessen auseinanderlaufen koennen.
         """
         summe = np.zeros_like(unten)
-        for term in self._stuetzterme(unten, fenster):
-            summe += term**self.p
+        if self.shift > 0.0:
+            for term in self._stuetzterme(unten, fenster):
+                summe += term**self.p
+        else:
+            # **Die Potenz je Quellschicht einmal**, dann nur verschoben aufaddiert (Vorschlag aus
+            # der Pruefung durch Codex). Bitgleich zu `_versetzt(unten) ** P` je Versatz: jedes
+            # Element bekommt dieselbe Potenz derselben Zahl, und ausserhalb des Gitters kaeme
+            # 0^P = 0 dazu, also nichts. Mit shift > 0 waere es dort shift^P; dann der alte Weg.
+            if hoch is None:
+                hoch = unten**self.p
+            ny, nx = unten.shape
+            for dy, dx in self._wirksame_fenster[fenster]:
+                bereich = _ausschnitt(ny, nx, int(dy), int(dx))
+                if bereich is not None:
+                    y, x, y_v, x_v = bereich
+                    summe[y, x] += hoch[y_v, x_v]
         return summe ** (1.0 / self.qs[fenster]) - self.backshifts[fenster]
 
-    def _traeger(self, quellen: np.ndarray, schicht: int) -> tuple[np.ndarray, list[np.ndarray]]:
+    def _traeger(
+        self, quellen: np.ndarray, schicht: int, hoch: dict[int, np.ndarray] | None = None
+    ) -> tuple[np.ndarray, list[np.ndarray]]:
         """Tragfaehigkeit C einer Schicht und die glatten Maxima der Fenster.
 
         Konzept (30.11.2026): Fenster j sieht die Schicht `schicht - j` mit der Scheibe S_j;
@@ -717,7 +735,14 @@ class Ueberhangfilter(Entwurfsstufe):
         for j in range(1, len(self.fenster) + 1):
             if schicht - j < self.bettschicht:
                 break
-            werte.append(self._smax(quellen[schicht - j], j - 1))
+            quelle = schicht - j
+            potenz = None
+            if hoch is not None and self.shift == 0.0:
+                # Je Quellschicht einmal: sie dient bis zu q Schichten darueber als Stuetze.
+                potenz = hoch.get(quelle)
+                if potenz is None:
+                    potenz = hoch[quelle] = quellen[quelle] ** self.p
+            werte.append(self._smax(quellen[quelle], j - 1, potenz))
         traeger = werte[0]
         for wert in werte[1:]:
             traeger = self._smin(traeger, wert)
@@ -762,7 +787,7 @@ class Ueberhangfilter(Entwurfsstufe):
 
     def _normierter_anteil(
         self, terme: list[np.ndarray], q: float
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Der beschraenkte Teil von `t_i^(P-1) * (Summe t^P)^(1/q - 1)`.
 
         Dieser Ausdruck steht in Gleichung (14). Die beiden
@@ -802,11 +827,14 @@ class Ueberhangfilter(Entwurfsstufe):
         arbeit = np.empty_like(stapel)
         groesster = np.abs(stapel, out=arbeit).max(axis=0)
         if not np.any(groesster):
-            return np.zeros_like(groesster), np.ones_like(groesster)
+            return np.zeros_like(groesster), np.ones_like(groesster), np.zeros_like(stapel)
         gilt = groesster > 0.0
         teiler = np.where(gilt, groesster, 1.0)
         normiert_je_term = np.divide(stapel, teiler, out=arbeit)
-        (hoch_p,) = _hoch_mehrere(normiert_je_term, (self.p,), ())
+        # (t/M)^P fuer die Summe und (t/M)^(P-1) fuer Gleichung (14) aus **einer** Quadratkette
+        # und demselben Quotienten t/M -- bitgleich zu zwei getrennten Aufrufen (`_hoch_mehrere`),
+        # bei grossen Fenstern (60 Grad: 143 Versaetze) aber ein Quotient und eine Kette weniger.
+        hoch_p, hoch_p_1 = _hoch_mehrere(normiert_je_term, (self.p, self.p - 1.0), ())
         # Die Summe als Schleife in Termreihenfolge: Gleitkomma-Addition ist nicht assoziativ.
         normiert = np.zeros_like(groesster)
         for zeile in hoch_p:
@@ -815,7 +843,7 @@ class Ueberhangfilter(Entwurfsstufe):
         # negative Exponent darf sie dort nicht sehen.
         sicher = np.where(gilt, normiert, 1.0)
         vorfaktor = np.where(gilt, teiler ** (self.p / q - 1.0) * sicher ** (1.0 / q - 1.0), 0.0)
-        return vorfaktor, teiler
+        return vorfaktor, teiler, hoch_p_1
 
     # ----------------------------------------------------------------- #
     # Vorwaerts
@@ -935,8 +963,11 @@ class Ueberhangfilter(Entwurfsstufe):
         elif not mit_stuetzmaterial:
             xi[bett] = self._zonen_setzen(feld[bett], bett)
 
+        hoch: dict[int, np.ndarray] = {}
         for schicht in range(bett + 1, self._form[0]):
-            gross_xi, werte = self._traeger(xi, schicht)
+            # Potenzen von Schichten, die kein Fenster mehr erreicht, werden frei.
+            hoch.pop(schicht - len(self.fenster) - 1, None)
+            gross_xi, werte = self._traeger(xi, schicht, hoch)
             if not mit_stuetzmaterial:
                 xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], gross_xi), schicht)
             gross_xis[schicht] = gross_xi
@@ -1152,8 +1183,7 @@ class Ueberhangfilter(Entwurfsstufe):
         """Gleichung (14) für die Stützung eines Fensters aus seiner Quellschicht."""
         terme = self._stuetzterme(unten, fenster)
         q = self.qs[fenster]
-        vorfaktor, teiler = self._normierter_anteil(terme, q)
-        anteile = [_hoch(term / teiler, self.p - 1.0) for term in terme]
+        vorfaktor, teiler, anteile = self._normierter_anteil(terme, q)
         ergebnisse = []
         for ableitung in ableitungen:
             gewicht = ableitung * self.p / q * vorfaktor
