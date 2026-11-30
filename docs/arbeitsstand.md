@@ -11702,3 +11702,49 @@ zusätzlichen Tetraeder). Der Höchstwert streut auch nach der Verfeinerung (Fon
 unter Netzauflösung) oder rein numerisch, ist nicht entschieden; dass sie mit feinerem Netz
 nicht wachsen und an dieselbe Stelle fallen, spricht für eine örtliche, aber endliche
 Konzentration, die das 2-mm-Netz nur zufällig trifft. Entscheidung des Nutzers steht aus.
+
+### Eichung an Kerben und gemittelte Knotenspannung (30.11.2026, Fortsetzung)
+
+Anlass: Vorschlag des Nutzers, die Unterschätzung an Kerben adaptiv (nach Kerbradius) auszugleichen.
+
+*Gemessen, Größenfeld als Bezug untauglich:* Der erste Eichversuch (`kerbeichung.py`, feines
+Größenfeld an der Kerbe als Bezug) ergab Bezugsnetze so groß wie das 2-mm-Netz (Radius 8: 14.650
+Tetraeder) -- **das Größenfeld von pytetwild 0.4.2 verfeinert praktisch nicht** (auch am
+Fontblock kam die Ersparnis oben allein von `edge_length_abs`). Der erste Anlauf mit kleiner Kerbe
+lief bis 16 GB und wurde abgebrochen.
+
+*Gemessen, Eichung über Radius/Netzkante* (`kerbeichung2.py`; Bohrung r = 5 fest, Netzkante h
+gleichmäßig, Haut wie im Produkt auf h vergröbert; Bezug Heywood 32,29 MPa): Wert in der
+Elementmitte bei r/h = 5 / 3 / 2 / 1: −6 bis −10 % / −9 bis −18 % / −11 bis −23 % / −11 bis −21 %.
+**Auch ein feines Netz (h = 0,8 mm) liegt −9,2 % darunter.** Ursache: Ausgewertet wird in der
+Elementmitte, die Spitze liegt an der Oberfläche; an einer Bohrung fällt die Spannung nach innen
+um rund 2,3 · δ/r (Kirsch), bei δ ≈ 0,2 mm und r = 5 mm schon 9 %. Der Absatz mit Hohlkehle brach
+ab (CG mit AMG konvergierte am feinen Netz nicht) und ist nicht ausgewertet.
+
+*Gemessen, gemittelte Knotenspannung an der Oberfläche* (`knotenspannung.py`): P2-Tetraeder haben
+eine lineare Dehnung; die Spannung an den vier Ecken folgt exakt aus der Lösung (skfem-Basis mit
+den Eckpunkten als Quadraturpunkten), je Knoten volumengewichtet über die angrenzenden Tetraeder
+gemittelt, Festigkeitsformel am Knoten, Höchstwert über Randknoten. Erster Versuch mit Knoten
+nach Lage ausgenommen: x_achse_test 0,309 / 0,361 / 0,150, Spitze am Rand der Ausnahmezone um den
+Lagerbolzen (5,5 mm vom Bolzen, Zone 5,3 mm; das starr gehaltene Lager ist dort singulär). Deshalb
+zählt ein Knoten nur, **wenn alle angrenzenden Tetraeder bewertet werden**:
+
+| | Elementmitte (heute) | V1 | Ecke ungemittelt | **Knoten gemittelt** |
+|---|---|---|---|---|
+| Lochplatte r/h 5 / 3 / 2 / 1 (je 2) | −5…−6 / −10 / −11…−13 / −10…−12 % | −8 / −10…−11 / −12…−13 / −11…−13 % | +6…+10 % | **+0,3…+1,0 / +0,7…+2,4 / +2,0…+4,8 / +0,6…+3,8 %** |
+| x_achse_test (3) | 0,142 / 0,117 / 0,117 | 0,126 / 0,117 / 0,115 | 0,21–0,23 | 0,165 / 0,138 / 0,135 |
+| Halter1 (3) | 1,204 / 1,137 / 1,203 | 1,005 / 0,995 / 0,971 | 1,73–2,15 | 1,124 / 1,088 / 1,193 |
+| Fontblock (3) | 0,289 / 0,269 / 0,287 | 0,246 / 0,251 / 0,259 | 0,43–0,45 | 0,320 / 0,291 / 0,332 |
+
+Die Knotenspannung trifft die Bohrung bei allen Verhältnissen r/h von 1 bis 5 auf 0 bis +5 %
+(Elementmitte −5 bis −13 %). An den Bauteilen streut sie wie die Elementmitte oder etwas weniger
+(±3 bis ±10 %). Die Spitzen liegen am x_achse_test immer an derselben Stelle (x = ±70, y = −10,
+z ≈ 2; das Teil ist symmetrisch), am Fontblock wechselnd an der 90°-Innenkante (z = 42) und an der
+Stelle (−9, 32, 19,5). Kosten: eine zusätzliche Interpolation je Lastfall (nicht gemessen, klein
+gegen das Lösen). Die ungemittelte Ecke überschätzt (+5 bis +10 % an der Bohrung) und streut am
+Bauteil stark.
+
+*Angenommen und offen:* An scharfen Innenkanten (Fontblock, z = 42) ist die Spannung theoretisch
+unbeschränkt; jede Auswertung ist dort netzabhängig. Die Knotenspannung ist an zwei Formen (eine
+Bohrung bei fünf Netzkanten, drei Bauteile) gemessen; eine Hohlkehle fehlt. Entscheidung des
+Nutzers steht aus.
