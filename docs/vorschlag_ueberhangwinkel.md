@@ -1,6 +1,6 @@
 # Vorschlag: frei einstellbarer Überhangwinkel (Stütze über mehrere Schichten)
 
-Stand 30.11.2026. **Vorschlag, nicht freigegeben.** Ändert den Abschnitt „Überhangfilter“ in
+Stand 30.11.2026, nach der Prüfung durch Codex berichtigt (Abschnitt „Berichtigungen“). **Vorschlag, nicht freigegeben.** Ändert den Abschnitt „Überhangfilter“ in
 `docs/konzept.md` erst nach Freigabe des Nutzers.
 
 ## Ausgangslage
@@ -27,16 +27,20 @@ darunter, sondern die letzten q Schichten, jede mit eigenem erlaubtem Versatz.
 
 1. **Steigung als Bruch.** s = p/q ist der größte Bruch mit q ≤ Q_MAX und p/q ≤ t (sichere Seite,
    wie heute „nach unten runden“). Q_MAX ist eine interne Programmkonstante, Vorschlag 6 [A].
-2. **Erlaubter Versatz über j Schichten:** r_j = ⌈j · p/q⌉ für j = 1 … q (in 2D: |s| ≤ j·p/q +
-   (q−1)/q, das ist für ganzzahlige Abstände dasselbe).
+2. **Erlaubter Versatz über j Schichten:** ganzzahliger Radius r_j = ⌈j · p/q⌉ = (j·p + q − 1)
+   div q für j = 1 … q, in der Ebene als Kreisscheibe S_j = {s ∈ Z² : |s|² ≤ r_j²}. **Nicht**
+   j·p/q + (q−1)/q: Das ist in 1D dasselbe, in der Ebene aber zu locker (siehe Berichtigungen).
 3. **Filter:**
 
        Ξ_i^(j)(e) = smax_{s ∈ S_j} ξ_{i−j}(e + s),   S_j = {s ∈ Z² : |s| ≤ r_j},   j = 1 … q
        ξ_i(e)    = smin(ρ_i(e), Ξ_i^(1)(e), …, Ξ_i^(q)(e))
 
-   smin über mehrere Argumente paarweise geschachtelt (bis 30.11.2026 gab es `smin_ueber_viele`
-   im Brückenterm, Git 88a722c). Schichten unter dem Bett gelten als voll stützend (ξ = 1).
-4. **Wirksamer Winkel** = atan(p/q); der Bericht nennt ihn wie heute.
+   Das glatte Minimum ist **nicht assoziativ** (Codex: m(m(1,0),1) = 0,00995, m(m(1,1),0) =
+   0,00498). Festzulegen ist deshalb eine Reihenfolge, Vorschlag: Tragfähigkeit
+   C_i = fold(Ξ^(1) … Ξ^(q)), dann ξ_i = smin(ρ_i, C_i); gegen die Faltung ab ρ vergleichen.
+   Stützbedarf und Zonenstütze brauchen C ohne ρ. Fenster unter der ersten Materiallage werden
+   ausgelassen, die Bettlage wird ausdrücklich behandelt; für q = 1 bleibt der heutige Pfad.
+4. **Wirksamer Winkel** = atan(p/q) **in Achsrichtung**. Diagonal ist die Regel strenger (siehe Tabelle unten); der Bericht nennt beide.
 
 **Bei 45° (p/q = 1/1, q = 1) ist das genau der heutige Filter** (r_1 = 1, fünf Elemente).
 
@@ -63,6 +67,21 @@ unvermeidlich, die Abweichung von der idealen Linie bleibt unter einem Voxel.
 Weitere Werte (q ≤ 6): 20° → 1/3 (18,4°), 35° → 2/3 (33,7°), 55° → 7/5 (54,5°), 70° → 11/4 geht
 nicht (> t), 8/3 (69,4°).
 
+### Richtungsabhängigkeit (gemessen von Codex, Herleitung und Rechnung)
+
+Wirksamer Winkel einer geraden Wand je nach ihrer Richtung in der Ebene:
+
+| Eingabe | Bruch | Normale x oder y | Normale (2,1) | Diagonale (1,1) |
+|---|---:|---:|---:|---:|
+| 30° | 1/2 | 26,57° | 24,09° | 19,47° |
+| 45° | 1/1 | 45,00° | 41,81° | 35,26° |
+| 60° | 5/3 | 59,04° | 58,62° | 54,74° |
+
+Die Zeile 45° ist der **heutige** Filter: Er ist schon heute diagonal strenger (35,26°). Die
+Regel ist also konservativ in jeder Richtung, aber nicht richtungsgleich. Richtungsgleich ginge
+nur mit einer Kontur unterhalb der Voxelauflösung oder einem eigenen Filtergitter (siehe
+„Andere Wege“).
+
 ## Rückwärts (Sensitivität)
 
 ξ_i hängt von ξ_{i−1} … ξ_{i−q} ab. Rückwärts durch die Schichten (von oben nach unten) sammelt
@@ -83,12 +102,14 @@ Schicht die q Werte Ξ^(j) (Speicher q · Elementzahl · 8 Byte; bei 1 Mio. Elem
 - Die Prüfung am Netz (`pruefe_bruecken`, Überhang am fertigen Netz) rechnet schon mit dem
   eingegebenen Winkel und bleibt.
 
-## Kosten [A]
+## Kosten
 
-Je Schicht q glatte Maxima über |S_j| Elemente statt eines. Unter 45° klein (30°: q = 2, Radien
-1 und 1). Über 45° groß: 60° (5/3) Radien 2,33 / 4 / 5,67, zusammen rund 170 Versätze gegen 9 bei
-54,7° heute. Vor dem Einbau messen (Filterzeit je Iteration am Fontblock bei 30°, 45°, 60°).
-Falls zu teuer: Q_MAX über 45° kleiner wählen.
+Gemessen von Codex (Prototyp außerhalb des Repositorys, 100 × 100 × 50 Elemente, nur vorwärts,
+Median aus fünf Läufen): Wird ξ^P je Quellschicht einmal gebildet und in einem Ringpuffer
+gehalten, kostet der Filter bei 30° 35 ms (heute 23 ms), bei 45° 22 ms (heute 59 ms, der Puffer
+beschleunigt auch den heutigen Fall, vorwärts bitgleich), bei 60° 115 ms mit 143 Versätzen
+(heute 96 ms). Ohne Puffer bei 60° 1.328 ms. **Nicht gemessen:** Rückwärtslauf, ganze Iteration
+und Speicherspitze am Fontblock.
 
 ## Tests (vor dem Code)
 
@@ -104,9 +125,26 @@ Falls zu teuer: Q_MAX über 45° kleiner wählen.
 6. Bett: Die untersten q Schichten sehen das Bett als Stütze.
 7. Laufzeit 30°/45°/60° am Fontblock (Messung, kein Test).
 
+## Berichtigungen nach der Prüfung durch Codex (30.11.2026)
+
+1. **Die 2D-Radiusformel j·p/q + (q−1)/q war falsch.** Bei 30° ergibt sie die Radien 1 und 1,5.
+   Eine Treppe, die abwechselnd einen Schritt nach Osten und nach Norden geht, hält dann jedes
+   Fenster ein (je Schicht 1, je zwei Schichten √2 ≤ 1,5) und steht unter 35,26° -- steiler als
+   eingegeben. Mit dem ganzzahligen Radius 1 fällt sie heraus. Gilt nur noch r_j = ⌈j p/q⌉.
+2. **Die Vergleichsregel ⌊j·t⌋ ergibt wörtlich 0°, nicht 18,4°**, weil schon das erste Fenster
+   (Radius 0) jeden seitlichen Schritt sperrt. Die 18,4° in der Tabelle oben gelten mit r_1 = 1.
+   Am Schluss (die ⌊⌋-Regel taugt nicht) ändert das nichts.
+3. Bisher darstellbare irrationale Winkel ändern sich leicht: 54,7° (atan √2) wird zu 7/5 =
+   54,46°. Unter atan(1/6) ≈ 9,5° bleibt der Bruch 0. Bei genau 45° muss 1/1 herauskommen
+   (Rundung von tan 45° = 0,99999…).
+
 ## Offene Fragen
 
-- Q_MAX: 6 [A]. Größer gibt feinere Winkel, kostet über 45° viel.
+- Richtung: Reicht eine Grenze, die in jeder Richtung auf der sicheren Seite liegt (diagonal
+  deutlich strenger, wie heute bei 45°), oder soll eine schräg gedrehte Wand annähernd denselben
+  Winkel bekommen? Letzteres braucht ein anderes Verfahren.
+- Alte Projekte: Reicht es, dass 45° bitgleich bleibt? 54,7° und 63,4° ändern sich leicht.
+- Q_MAX: 6 [A]. Größer gibt feinere Winkel, kostet über 45° mehr.
 - Ist die örtliche 45°-Stufe bei kleinen Winkeln (z. B. 30°) für den Druck unkritisch? Die
   Abweichung von der Linie bleibt unter einem Voxel; bei 0,65 mm Voxel sind das drei bis vier
   Druckschichten.
