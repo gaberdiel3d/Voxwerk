@@ -52,7 +52,11 @@ from voxwerk.manufacturing.mindestdurchmesser import (
     miss_am_netz,
     schichtschnitte,
 )
-from voxwerk.manufacturing.ueberhang import ZONENSTUETZE_TOLERANZ
+from voxwerk.manufacturing.ueberhang import (
+    ZONENSTUETZE_TOLERANZ,
+    regel_wie_vor_dem_30_11,
+    ueberhangregel,
+)
 from voxwerk.optimize import (
     Checkpoint,
     Konstanten,
@@ -225,6 +229,27 @@ def _pruefe_lage(konfiguration, gewaehlt: str | None) -> None:
 
 def _ausgabeordner(ausgabe, pfad: Path) -> Path:
     return Path(ausgabe) if ausgabe else pfad.parent / "ergebnis"
+
+
+def _alte_ueberhangregel(
+    gespeichert: dict[str, str], jetzt: dict[str, str], winkel_grad: float
+) -> list[str]:
+    """Ein Lauf von vor dem 30.11.2026 traegt keine Ueberhangregel in der Kennung.
+
+    `passt_zu` laesst fehlende Angaben durch (sonst waere jede alte Datei unbrauchbar). Fuer die
+    Regel reicht das nicht: Rechnet sie bei diesem Winkel anders als bis dahin (etwa 30 oder 60
+    Grad, nicht aber 45 Grad), gehoert der alte Lauf nicht zu dieser Aufgabe.
+    """
+    if (
+        "ueberhangregel" not in jetzt
+        or "ueberhangregel" in gespeichert
+        or regel_wie_vor_dem_30_11(winkel_grad)
+    ):
+        return []
+    return [
+        "Überhangregel: der Lauf stammt von vor dem 30.11.2026 (Stütze nur aus der Schicht "
+        f"darunter), jetzt {jetzt['ueberhangregel']}"
+    ]
 
 
 def _kennung(pfad: Path, aufbau, konfiguration) -> dict[str, str]:
@@ -1017,6 +1042,10 @@ def rechne_projekt(
     )
     if not aufgabe.drucker.isotrop:
         kennung["stuetzmodus"] = aufgabe.drucker.stuetzmodus_wirksam
+    # **Die Filterregel gehoert zur Aufgabe** (Konzept, 30.11.2026): Gespeicherte Ergebnisse
+    # behalten ihre Regel; ein Fortsetzen oder Neufertigstellen mit anderer Regel wird gemeldet.
+    if not aufgabe.drucker.isotrop and aufgabe.drucker.ueberhangbewertung_aktiv:
+        kennung["ueberhangregel"] = ueberhangregel(aufgabe.drucker.ueberhangwinkel_grad)
     if stuetzen_erlaubt:
         gewicht = zahl(konfiguration.experte, "stuetzgewicht", "Abschnitt 'experte'", pflicht=False)
         if gewicht is not None:
@@ -1035,7 +1064,9 @@ def rechne_projekt(
             if "aufgabe" in fortsetzung.kennung
             else kennung
         )
-        abweichungen = fortsetzung.passt_zu(vergleich)
+        abweichungen = fortsetzung.passt_zu(vergleich) + _alte_ueberhangregel(
+            fortsetzung.kennung, kennung, aufgabe.drucker.ueberhangwinkel_grad
+        )
         if abweichungen:
             liste = "; ".join(abweichungen)
             raise ValueError(
@@ -1047,7 +1078,9 @@ def rechne_projekt(
         # **Lieber abbrechen als still weiterrechnen.** Ein Checkpoint aus
         # einer anderen Lage passt zahlenmaessig, und das Ergebnis waere nach
         # einer halben Stunde falsch, ohne dass es jemand merkt.
-        abweichungen = fortsetzung.passt_zu(kennung)
+        abweichungen = fortsetzung.passt_zu(kennung) + _alte_ueberhangregel(
+            fortsetzung.kennung, kennung, aufgabe.drucker.ueberhangwinkel_grad
+        )
         if (
             "stuetzmodus" not in fortsetzung.kennung
             and konfigurierter_stuetzmodus != aufgabe.drucker.stuetzmodus_wirksam

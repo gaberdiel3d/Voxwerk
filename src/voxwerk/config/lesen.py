@@ -1320,12 +1320,14 @@ def vorgabenwarnungen(
                 f"Die Brückenlänge {drucker.bruecken_laenge_mm:.3g} mm hat keine Wirkung, "
                 "solange Support aus ist (sie gilt nur für die Brückenprüfung am Netz)."
             )
-    if 0.0 < drucker.ueberhangwinkel_grad < 45.0 and drucker.support_aktiv:
-        hinweise.append(
-            f"Der Überhangwinkel {drucker.ueberhangwinkel_grad:.3g} Grad liegt unter 45 Grad. "
-            "Auf einem Würfelgitter wirkt er wie 0 Grad -- es sind dann überhaupt keine "
-            "Überhänge erlaubt, nur senkrechte Wände."
-        )
+    # Stütze über mehrere Schichten (Konzept, 30.11.2026): Der Winkel wird auf einen Bruch der
+    # Schichtsteigung abgerundet. Ein Hinweis, wenn das axial mehr als 1 Grad kostet; axial und
+    # diagonal stehen ohnehin in der Prüfansicht.
+    if 0.0 < drucker.ueberhangwinkel_grad < 90.0 and drucker.support_aktiv:
+        from voxwerk.manufacturing.ueberhang import winkelhinweis, wirksamer_winkel
+
+        if wirksamer_winkel(drucker.ueberhangwinkel_grad) < drucker.ueberhangwinkel_grad - 1.0:
+            hinweise.append(winkelhinweis(drucker.ueberhangwinkel_grad))
     if drucker.ueberhangwinkel_grad >= 90.0 and drucker.support_aktiv:
         hinweise.append(
             "Der Überhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das Ergebnis "

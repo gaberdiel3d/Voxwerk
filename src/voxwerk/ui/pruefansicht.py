@@ -49,6 +49,7 @@ from voxwerk.core.problem import (
 )
 from voxwerk.design.stufen import R_Z_FAKTOR, r_xy_der_aufgabe
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF
+from voxwerk.manufacturing.ueberhang import diagonaler_winkel, wirksamer_winkel
 from voxwerk.optimize.planer import groessen, zahl_als_text
 from voxwerk.optimize.schleife import Konstanten
 from voxwerk.report.annahmen import annahmen_in_bericht
@@ -389,6 +390,19 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"
                 if d.ueberhangfilter_aktiv
                 else "Support aus: Der Überhangfilter entfällt, Überhänge sind erlaubt",
+            ),
+            *(
+                [
+                    Zeile(
+                        "Wirksamer Überhangwinkel",
+                        f"axial {wirksamer_winkel(d.ueberhangwinkel_grad):.1f}, diagonal "
+                        f"{diagonaler_winkel(d.ueberhangwinkel_grad):.1f} {uebersetze('Grad')}",
+                        "auf dem Voxelraster (Stütze über mehrere Schichten); "
+                        "diagonale Wände müssen steiler stehen",
+                    )
+                ]
+                if d.ueberhangfilter_aktiv and d.ueberhangwinkel_grad < 90.0
+                else []
             ),
             Zeile(
                 "Brückenlänge",

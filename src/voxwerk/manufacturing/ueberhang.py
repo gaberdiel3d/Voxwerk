@@ -41,6 +41,7 @@ in `befunde.md` begruendet sind:
 from __future__ import annotations
 
 from collections.abc import Sequence
+from fractions import Fraction
 from typing import NamedTuple
 
 import numpy as np
@@ -60,62 +61,164 @@ XI_0 = 0.5
 EPSILON = 1e-4
 
 
-def darstellbare_winkel(bis_grad: float = 80.0) -> list[float]:
-    """Die auf einem Wuerfelgitter ueberhaupt darstellbaren Ueberhangwinkel.
+Q_MAX = 6
+"""Groesster Nenner q des Steigungsbruchs p/q, also hoechstens so viele Schichten je Fenster.
 
-    Eine Stuetze liegt genau eine Schicht tiefer und um ganzzahlige Elemente
-    versetzt. Der Winkel zur Druckrichtung ist damit `atan(d)` mit
-    `d = sqrt(dx^2 + dy^2)`, und d nimmt nur die Werte 0, 1, sqrt(2), 2,
-    sqrt(5), 2*sqrt(2), 3, ... an. Dazwischen gibt es nichts -- das ist die
-    Einschraenkung, die Langelaar so beschreibt: "The overhang angle is fixed
-    at 45 degrees, although this can be adjusted by changing the element aspect
-    ratios."
-    """
-    if not 0.0 <= bis_grad < 90.0:
+Konzept, Ueberhangfilter, "Winkel auf dem Wuerfelgitter" (Nutzerentscheidung 30.11.2026) [A]:
+eine Rechen- und Winkelaufloesungsentscheidung, kein physikalischer Kennwert. Mit 6 liegt der
+wirksame Winkel zwischen 10 und 80 Grad hoechstens rund 4 Grad unter dem eingegebenen; der
+Filter kostet bei 60 Grad am Prototyp 115 statt 96 ms vorwaerts je 500.000 Elemente
+(docs/vorschlag_ueberhangwinkel.md)."""
+
+
+def _pruefe_winkel(winkel_grad: float) -> float:
+    if not 0.0 <= winkel_grad < 90.0:
         raise ValueError(
-            f"Der Winkel muss zwischen 0 und 90 Grad liegen, angegeben ist {bis_grad}."
+            f"Der Winkel muss zwischen 0 und 90 Grad liegen, angegeben ist {winkel_grad}."
         )
-    grenze = np.tan(np.radians(bis_grad)) + TOLERANZ
-    weite = int(np.ceil(grenze))
-    abstaende = {
-        float(np.hypot(dx, dy))
-        for dx in range(-weite, weite + 1)
-        for dy in range(-weite, weite + 1)
-        if np.hypot(dx, dy) <= grenze
-    }
-    return [float(np.degrees(np.arctan(d))) for d in sorted(abstaende)]
+    return float(winkel_grad)
 
 
-def wirksamer_winkel(winkel_grad: float) -> float:
-    """Der groesste darstellbare Winkel, der den angegebenen nicht ueberschreitet.
+def steigungsbruch(winkel_grad: float) -> Fraction:
+    """Der groesste Bruch p/q mit q <= `Q_MAX`, der tan(winkel) nicht ueberschreitet.
 
-    Das Konzept: "Die Engine rundet den eingegebenen Winkel auf den naechsten
-    darstellbaren Wert nach unten (sichere Seite)." Nach unten, weil ein zu
-    kleiner Winkel hoechstens zu viel Material stehen laesst, ein zu grosser
-    aber einen Ueberhang durchliesse, den der Drucker nicht schafft.
-
-    Winkel unter 45 Grad ergeben deshalb 0 Grad: Dann stuetzt nur noch das
-    Element direkt darunter, es bleiben nur senkrechte Waende.
+    Konzept (30.11.2026): Die Steigung wird auf diesen Bruch nach unten gerundet -- sichere
+    Seite, denn ein zu kleiner Winkel laesst hoechstens zu viel Material stehen, ein zu grosser
+    einen Ueberhang durch, den der Drucker nicht schafft. `TOLERANZ` faengt die Rundung von
+    tan(45 Grad) = 0,9999999999999999 ab; ohne sie wuerde 45 Grad zu 5/6.
     """
-    return darstellbare_winkel(winkel_grad)[-1]
+    t = float(np.tan(np.radians(_pruefe_winkel(winkel_grad))))
+    besser = Fraction(0, 1)
+    for q in range(1, Q_MAX + 1):
+        kandidat = Fraction(int(np.floor(q * t + TOLERANZ)), q)
+        besser = max(besser, kandidat)
+    return besser
+
+
+def fensterradien(winkel_grad: float) -> tuple[int, ...]:
+    """Der erlaubte Versatz ueber j Schichten, r_j = ceil(j * p/q) fuer j = 1 ... q.
+
+    **Ganzzahlig, nicht j*p/q + (q-1)/q.** Auf einer Achse ist das dasselbe, in der Ebene nicht:
+    Bei 30 Grad liesse der Radius 1,5 eine Treppe zu, die abwechselnd einen Schritt nach Osten
+    und nach Norden geht (je zwei Schichten Wurzel 2), und die steht unter 35,26 Grad
+    (Gegenbeispiel aus der Pruefung durch Codex, docs/vorschlag_ueberhangwinkel.md).
+    """
+    bruch = steigungsbruch(winkel_grad)
+    p, q = bruch.numerator, bruch.denominator
+    return tuple(-(-j * p // q) for j in range(1, q + 1))
+
+
+def fensterversaetze(winkel_grad: float) -> list[np.ndarray]:
+    """Je Fenster j die Versaetze (dy, dx) der Kreisscheibe dy^2 + dx^2 <= r_j^2, sortiert.
+
+    Das erste Fenster bei 45 Grad sind das Element darunter und seine vier Seitennachbarn --
+    Langelaar: "the element directly below the element, and the direct neighbours thereof", in
+    3D "a support region of 5 or 9 elements". Die Sortierung ist dieselbe wie bis zum
+    30.11.2026 (`stuetzversaetze`), damit der Filter bei einem Fenster bitgleich rechnet.
+    """
+    fenster = []
+    for r in fensterradien(winkel_grad):
+        versaetze = [
+            (dy, dx)
+            for dy in range(-r, r + 1)
+            for dx in range(-r, r + 1)
+            if dy * dy + dx * dx <= r * r
+        ]
+        fenster.append(np.array(sorted(versaetze), dtype=np.int64))
+    return fenster
 
 
 def stuetzversaetze(winkel_grad: float) -> np.ndarray:
-    """Die Versaetze (dy, dx) des Stuetzbereichs in der Schicht darunter.
+    """Die Versaetze (dy, dx) des ersten Fensters, also in der Schicht direkt darunter."""
+    return fensterversaetze(winkel_grad)[0]
 
-    Bei 45 Grad sind das das Element darunter und seine vier Seitennachbarn --
-    Langelaar: "the element directly below the element, and the direct
-    neighbours thereof", in 3D "a support region of 5 or 9 elements".
+
+def wirksamer_winkel(winkel_grad: float) -> float:
+    """Der wirksame Winkel in Achsrichtung: atan(p/q) (`steigungsbruch`).
+
+    Bis zum 30.11.2026 war das der groesste Winkel atan(|d|) eines ganzzahligen Nachbarabstands
+    d in der Schicht darunter, und jeder Winkel unter 45 Grad wirkte wie 0 Grad. Diagonal ist die
+    Regel strenger, siehe `diagonaler_winkel`.
     """
-    grenze = np.tan(np.radians(wirksamer_winkel(winkel_grad))) + TOLERANZ
+    bruch = steigungsbruch(winkel_grad)
+    return float(np.degrees(np.arctan(bruch.numerator / bruch.denominator)))
+
+
+def diagonaler_winkel(winkel_grad: float) -> float:
+    """Der wirksame Winkel einer Wand unter 45 Grad zu den Achsen.
+
+    Eine gerade Wand mit Normale n = (1, 1) kommt je Fenster j um hoechstens M_j = max(dx + dy)
+    ueber die Scheibe S_j voran; die Steigung in Normalenrichtung ist min_j(M_j / j) / Wurzel 2
+    (Herleitung in der Pruefung durch Codex). 45 Grad ergibt 35,26 Grad -- wie der Filter nach
+    Langelaar es immer tat --, 30 Grad ergibt 19,47 Grad.
+    """
+    steigung = min(
+        int((v[:, 0] + v[:, 1]).max()) / j
+        for j, v in enumerate(fensterversaetze(winkel_grad), start=1)
+    )
+    return float(np.degrees(np.arctan(steigung / np.sqrt(2.0))))
+
+
+def ueberhangregel(winkel_grad: float) -> str:
+    """Die Filterregel als Text fuer die Kennung eines Laufs, z. B. 'Schichten 2, Steigung 1/2'.
+
+    Konzept (30.11.2026): Gespeicherte Ergebnisse behalten ihre Filterregel; ein Fortsetzen oder
+    Neufertigstellen mit anderer Regel wird gemeldet. Deshalb steht die Regel in der Kennung.
+    """
+    bruch = steigungsbruch(winkel_grad)
+    return f"Schichten {bruch.denominator}, Steigung {bruch.numerator}/{bruch.denominator}"
+
+
+def regel_wie_vor_dem_30_11(winkel_grad: float) -> bool:
+    """Ob die Regel bei diesem Winkel dieselben Stuetzen nimmt wie bis zum 30.11.2026.
+
+    Bis dahin war der Stuetzbereich die Schicht darunter mit allen Versaetzen bis zum groessten
+    ganzzahligen Nachbarabstand d <= tan(winkel). Gleich ist das nur bei einem Fenster mit
+    derselben Scheibe -- etwa 0 und 45 Grad und atan 2, nicht aber 54,7 Grad (atan Wurzel 2).
+    Gebraucht fuer Checkpoints aelterer Laeufe, die noch keine Regel in der Kennung tragen.
+    """
+    fenster = fensterversaetze(winkel_grad)
+    if len(fenster) != 1:
+        return False
+    grenze = float(np.tan(np.radians(winkel_grad))) + TOLERANZ
     weite = int(np.ceil(grenze))
-    versaetze = [
+    alt = {
         (dy, dx)
         for dy in range(-weite, weite + 1)
         for dx in range(-weite, weite + 1)
         if np.hypot(dx, dy) <= grenze
-    ]
-    return np.array(sorted(versaetze), dtype=np.int64)
+    }
+    return alt == {(int(dy), int(dx)) for dy, dx in fenster[0]}
+
+
+def winkelhinweis(winkel_grad: float) -> str | None:
+    """Der Satz fuer Pruefansicht und Konfiguration: eingestellt, axial und diagonal wirksam.
+
+    Konzept (30.11.2026): Die Regel ist nicht richtungsgleich; der Nutzer soll vor dem Lauf
+    sehen, was sie an seinem Bauteil zulaesst. Bei 0 Grad gibt es nichts zu sagen.
+    """
+    if _pruefe_winkel(winkel_grad) == 0.0:
+        return None
+    return (
+        f"Überhangwinkel {winkel_grad:.3g} Grad: auf dem Voxelraster wirksam axial bis "
+        f"{wirksamer_winkel(winkel_grad):.1f} Grad, diagonal bis "
+        f"{diagonaler_winkel(winkel_grad):.1f} Grad (Schichten im Stützbereich: "
+        f"{steigungsbruch(winkel_grad).denominator})."
+    )
+
+
+def darstellbare_winkel(bis_grad: float = 80.0) -> list[float]:
+    """Die wirksamen Winkel (Achsrichtung), die die Regel bis `bis_grad` annehmen kann.
+
+    Das sind die atan(p/q) mit q <= `Q_MAX`. Bis zum 30.11.2026 waren es nur die Nachbarabstaende
+    0, 1, Wurzel 2, 2 ... in der Schicht darunter -- Langelaar: "The overhang angle is fixed at
+    45 degrees, although this can be adjusted by changing the element aspect ratios."
+    """
+    t = float(np.tan(np.radians(_pruefe_winkel(bis_grad)))) + TOLERANZ
+    brueche = {
+        Fraction(p, q) for q in range(1, Q_MAX + 1) for p in range(0, int(np.floor(q * t)) + 1)
+    }
+    return [float(np.degrees(np.arctan(b.numerator / b.denominator))) for b in sorted(brueche)]
 
 
 ZONENSTUETZE_TOLERANZ = 1e-3
@@ -326,7 +429,7 @@ def unerreichbare_elemente(
             f"angegeben ist {koerper.shape}."
         )
 
-    versaetze = stuetzversaetze(winkel_grad)
+    fenster = fensterversaetze(winkel_grad)
     erreichbar = np.zeros(form, dtype=bool)
 
     # Die unterste Schicht mit Material liegt auf dem Bett und ist getragen --
@@ -337,10 +440,18 @@ def unerreichbare_elemente(
     bett = int(np.argmax(mit_material))
     erreichbar[bett] = koerper[bett]
 
+    # Je Fenster j: getragen, wenn in Schicht i-j erreichbares Material in der Scheibe S_j liegt
+    # (ODER ueber die Versaetze); alle Fenster muessen tragen (UND). Fenster unter dem Bett
+    # entfallen, das Bett traegt.
     for schicht in range(bett + 1, form[0]):
-        getragen = np.zeros(form[1:], dtype=bool)
-        for dy, dx in versaetze:
-            getragen |= _versetzt(erreichbar[schicht - 1], int(dy), int(dx))
+        getragen = np.ones(form[1:], dtype=bool)
+        for j, versaetze in enumerate(fenster, start=1):
+            if schicht - j < bett:
+                break
+            im_fenster = np.zeros(form[1:], dtype=bool)
+            for dy, dx in versaetze:
+                im_fenster |= _versetzt(erreichbar[schicht - j], int(dy), int(dx))
+            getragen &= im_fenster
         erreichbar[schicht] = koerper[schicht] & getragen
 
     return (koerper & ~erreichbar).reshape(gitter.nel)
@@ -356,7 +467,9 @@ class Durchlauf(NamedTuple):
 
     xi: np.ndarray
     gross_xis: list[np.ndarray | None]
-    """Je Schicht die maximal druckbare Dichte Xi (Stuetzung von unten), Gleichung (5)."""
+    """Je Schicht die Tragfaehigkeit C (bei einem Fenster Xi aus Gleichung (5))."""
+    fensterwerte: list[list[np.ndarray] | None]
+    """Je Schicht die glatten Maxima Xi^(j) der Fenster, die nicht unter das Bett reichen."""
 
 
 class Ueberhangfilter(Entwurfsstufe):
@@ -407,7 +520,11 @@ class Ueberhangfilter(Entwurfsstufe):
         self.zonen = zonen
         self.winkel_grad = float(winkel_grad)
         self.wirksamer_winkel_grad = wirksamer_winkel(winkel_grad)
-        self.stuetzversaetze = stuetzversaetze(winkel_grad)
+        self.diagonaler_winkel_grad = diagonaler_winkel(winkel_grad)
+        self.steigungsbruch = steigungsbruch(winkel_grad)
+        self.fenster = fensterversaetze(winkel_grad)
+        """Je Fenster j = 1 ... q die Versaetze in Schicht i-j (Konzept, 30.11.2026)."""
+        self.stuetzversaetze = self.fenster[0]
         self.p = float(p)
         self.xi_0 = float(xi_0)
         self.eps = float(eps)
@@ -439,6 +556,12 @@ class Ueberhangfilter(Entwurfsstufe):
         # Rechnungen nachzustellen (dort sind es drei).
         if n_stuetzen is None:
             n_s = len(self.stuetzversaetze)
+        elif len(self.fenster) > 1:
+            raise ValueError(
+                "Eine abweichende Zahl der wirksamen Stützen gibt es nur bei einem Fenster "
+                f"(Winkel 0 Grad, 45 Grad oder atan einer ganzen Zahl); bei {winkel_grad} Grad "
+                f"sind es {len(self.fenster)} Fenster."
+            )
         elif isinstance(n_stuetzen, bool) or not isinstance(n_stuetzen, int | np.integer):
             raise ValueError(
                 f"Die Zahl der wirksamen Stützen muss eine ganze Zahl sein, angegeben ist "
@@ -453,12 +576,25 @@ class Ueberhangfilter(Entwurfsstufe):
             n_s = int(n_stuetzen)
         self.n_stuetzen = n_s
         """Zahl der Stützen, auf die Q geeicht ist -- nicht zwangsläufig die Schablone."""
-        self.q = self.p + np.log(n_s) / np.log(self.xi_0)
-        self.backshift = (
-            n_s ** (1.0 / self.q) * self.shift ** (self.p / self.q) * 0.95
-            if self.shift > 0.0
-            else 0.0
-        )
+        # Je Fenster sein eigenes Q aus der Zahl seiner Versaetze, Gleichung (6).
+        zahlen = [n_s] + [len(v) for v in self.fenster[1:]]
+        self.qs = [self.p + np.log(n) / np.log(self.xi_0) for n in zahlen]
+        self.backshifts = [
+            n ** (1.0 / q) * self.shift ** (self.p / q) * 0.95 if self.shift > 0.0 else 0.0
+            for n, q in zip(zahlen, self.qs, strict=True)
+        ]
+        self.q = self.qs[0]
+        self.backshift = self.backshifts[0]
+        # Versaetze, die ganz aus dem Gitter fuehren, tragen bei shift = 0 nur 0^P = 0 bei -- in
+        # der Summe ein exaktes Nichts. Sie zu ueberspringen aendert kein Bit und spart bei
+        # grossen Winkeln auf schmalen Gittern viel. Mit shift > 0 tragen sie shift^P bei.
+        if self.shift > 0.0:
+            self._wirksame_fenster = list(self.fenster)
+        else:
+            self._wirksame_fenster = [
+                v[(np.abs(v[:, 0]) < gitter.nely) & (np.abs(v[:, 1]) < gitter.nelx)]
+                for v in self.fenster
+            ]
 
         # Der letzte Durchlauf samt der Stelle, an der er gilt. Siehe
         # `_lauf_zu`.
@@ -546,11 +682,14 @@ class Ueberhangfilter(Entwurfsstufe):
     # Die beiden glatten Operatoren
     # ----------------------------------------------------------------- #
 
-    def _stuetzterme(self, unten: np.ndarray) -> list[np.ndarray]:
-        """Die Terme `xi + shift` ueber den Stuetzbereich, einer je Versatz."""
-        return [_versetzt(unten, int(dy), int(dx)) + self.shift for dy, dx in self.stuetzversaetze]
+    def _stuetzterme(self, unten: np.ndarray, fenster: int = 0) -> list[np.ndarray]:
+        """Die Terme `xi + shift` ueber den Stuetzbereich eines Fensters, einer je Versatz."""
+        return [
+            _versetzt(unten, int(dy), int(dx)) + self.shift
+            for dy, dx in self._wirksame_fenster[fenster]
+        ]
 
-    def _smax(self, unten: np.ndarray) -> np.ndarray:
+    def _smax(self, unten: np.ndarray, fenster: int = 0) -> np.ndarray:
         """Glattes Maximum ueber den Stuetzbereich, Gleichung (5).
 
         Die Summe wird **nicht** mit zurueckgegeben, obwohl Gleichung (14) sie
@@ -561,9 +700,60 @@ class Ueberhangfilter(Entwurfsstufe):
         Groessen auseinanderlaufen koennen.
         """
         summe = np.zeros_like(unten)
-        for term in self._stuetzterme(unten):
+        for term in self._stuetzterme(unten, fenster):
             summe += term**self.p
-        return summe ** (1.0 / self.q) - self.backshift
+        return summe ** (1.0 / self.qs[fenster]) - self.backshifts[fenster]
+
+    def _traeger(self, quellen: np.ndarray, schicht: int) -> tuple[np.ndarray, list[np.ndarray]]:
+        """Tragfaehigkeit C einer Schicht und die glatten Maxima der Fenster.
+
+        Konzept (30.11.2026): Fenster j sieht die Schicht `schicht - j` mit der Scheibe S_j;
+        C ist das glatte Minimum der Fenster **in der Reihenfolge j = 1 ... q** (das glatte
+        Minimum ist nicht assoziativ: smin(smin(1, 0), 1) = 0,00995, smin(smin(1, 1), 0) =
+        0,00498). Fenster, die unter die Bettschicht reichen, entfallen. Bei einem Fenster ist C
+        das glatte Maximum aus Gleichung (5), genau wie bis zum 30.11.2026.
+        """
+        werte = []
+        for j in range(1, len(self.fenster) + 1):
+            if schicht - j < self.bettschicht:
+                break
+            werte.append(self._smax(quellen[schicht - j], j - 1))
+        traeger = werte[0]
+        for wert in werte[1:]:
+            traeger = self._smin(traeger, wert)
+        return traeger, werte
+
+    def _traeger_rueckwaerts(
+        self,
+        quellen: np.ndarray,
+        schicht: int,
+        fensterwerte: list[np.ndarray],
+        ableitungen: Sequence[np.ndarray],
+    ) -> list[tuple[int, list[np.ndarray]]]:
+        """Die Ableitungen nach C zurueck auf die Quellschichten der Fenster.
+
+        Rueckwaerts durch die Faltung C_1 = Xi^(1), C_k = smin(C_(k-1), Xi^(k)): fuer
+        k = q ... 2 geht der Anteil 1/2 (1 + r/w) an Xi^(k), der Rest 1/2 (1 - r/w) weiter an
+        C_(k-1), mit r = C_(k-1) - Xi^(k) und w = sqrt(r^2 + eps). Jedes Xi^(k) dann ueber
+        Gleichung (14) auf die Schicht `schicht - k`. Zurueck kommen (Quellschicht, je Ableitung
+        ein Feld).
+        """
+        weiter = list(ableitungen)
+        je_fenster: list[list[np.ndarray]] = [[] for _ in fensterwerte]
+        if len(fensterwerte) > 1:
+            stufen = [fensterwerte[0]]
+            for wert in fensterwerte[1:-1]:
+                stufen.append(self._smin(stufen[-1], wert))
+            for k in range(len(fensterwerte) - 1, 0, -1):
+                rest = stufen[k - 1] - fensterwerte[k]
+                anteil = rest / np.sqrt(rest * rest + self.eps)
+                je_fenster[k] = [a * 0.5 * (1.0 + anteil) for a in weiter]
+                weiter = [a * 0.5 * (1.0 - anteil) for a in weiter]
+        je_fenster[0] = weiter
+        return [
+            (schicht - k - 1, self._smax_rueckwaerts(quellen[schicht - k - 1], je_fenster[k], k))
+            for k in range(len(fensterwerte))
+        ]
 
     def _smin(self, x: np.ndarray, gross_xi: np.ndarray) -> np.ndarray:
         """Glattes Minimum aus gewuenschter und maximal druckbarer Dichte, Gl. (3)."""
@@ -726,6 +916,7 @@ class Ueberhangfilter(Entwurfsstufe):
         # Schichtnummer waere ein Fehler, den niemand mehr findet.
         schichten = self._form[0]
         gross_xis: list[np.ndarray | None] = [None] * schichten
+        fensterwerte: list[list[np.ndarray] | None] = [None] * schichten
 
         # Die Bettschicht liegt auf der Druckplatte. Langelaar: "all elements
         # supported by the base plate (i = 1) can be printed", also xi = x --
@@ -745,12 +936,13 @@ class Ueberhangfilter(Entwurfsstufe):
             xi[bett] = self._zonen_setzen(feld[bett], bett)
 
         for schicht in range(bett + 1, self._form[0]):
-            gross_xi = self._smax(xi[schicht - 1])
+            gross_xi, werte = self._traeger(xi, schicht)
             if not mit_stuetzmaterial:
                 xi[schicht] = self._zonen_setzen(self._smin(feld[schicht], gross_xi), schicht)
             gross_xis[schicht] = gross_xi
+            fensterwerte[schicht] = werte
 
-        return Durchlauf(xi, gross_xis)
+        return Durchlauf(xi, gross_xis, fensterwerte)
 
     def _zonenbezug(self) -> tuple[np.ndarray, np.ndarray]:
         """Einmal je Filter: die Stütze bei vollem Entwurfsraum und die Maske der Unterseiten.
@@ -771,8 +963,8 @@ class Ueberhangfilter(Entwurfsstufe):
             for z in range(self.bettschicht + 1, self._form[0]):
                 if not self._fest[z].any():
                     continue
-                bezug[z] = self._smax(voll[z - 1])
-                eigen = self._smax(nur_zone[z - 1])
+                bezug[z] = self._traeger(voll, z)[0]
+                eigen = self._traeger(nur_zone, z)[0]
                 unterseite[z] = self._fest[z] & ~nie[z] & (eigen < ZONENSTUETZE_UNTERSEITE)
             # Ziel ist eine volle Stütze (1,0), höchstens so viel wie der volle Entwurfsraum gibt.
             self._zonenbezug_gemerkt = (np.minimum(bezug, 1.0), unterseite)
@@ -800,12 +992,13 @@ class Ueberhangfilter(Entwurfsstufe):
         nach = np.zeros_like(feld)
         summe = 0.0
         for z in np.flatnonzero(unterseite.reshape(self._form[0], -1).any(axis=1)):
-            stuetze = self._smax(feld[z - 1])
+            stuetze, werte = self._traeger(feld, z)
             defizit = np.where(unterseite[z], np.maximum(bezug[z] - stuetze, 0.0), 0.0)
             if not defizit.any():
                 continue
             summe += float(np.sum(defizit**2))
-            nach[z - 1] += self._smax_rueckwaerts(feld[z - 1], [-2.0 * defizit])[0]
+            for quelle, (beitrag,) in self._traeger_rueckwaerts(feld, z, werte, [-2.0 * defizit]):
+                nach[quelle] += beitrag
         return summe / anzahl, nach.ravel()[self.zonen.aktiv] / anzahl
 
     def stuetzbedarf(self, x: np.ndarray) -> tuple[float, np.ndarray]:
@@ -829,12 +1022,15 @@ class Ueberhangfilter(Entwurfsstufe):
             summe += float(np.sum(defizit**2))
             nach_x[z] += 2.0 * defizit
             nach_traeger = [-2.0 * defizit]
-            if len(self.stuetzversaetze) == 1 and self.q == self.p:
+            if len(self.fenster) == 1 and len(self.stuetzversaetze) == 1 and self.q == self.p:
                 # Mit ausschließlich senkrechtem Kontakt ist smax(rho) = rho
                 # auch bei rho = 0 (einseitige Ableitung am unteren Rand).
                 nach_x[z - 1] += nach_traeger[0]
             else:
-                nach_x[z - 1] += self._smax_rueckwaerts(feld[z - 1], nach_traeger)[0]
+                for quelle, (beitrag,) in self._traeger_rueckwaerts(
+                    feld, z, lauf.fensterwerte[z], nach_traeger
+                ):
+                    nach_x[quelle] += beitrag
         grundriss = max(1, np.count_nonzero(np.any(~self._leer, axis=0)))
         return summe / grundriss, nach_x.ravel()[self.zonen.aktiv] / grundriss
 
@@ -893,16 +1089,23 @@ class Ueberhangfilter(Entwurfsstufe):
             gradient_xis.append(voll.reshape(self._form))
 
         nach_x_liste = [np.zeros_like(feld) for _ in ableitungen]
-        lams = [np.zeros_like(feld[0]) for _ in ableitungen]
+        # Was aus den Schichten darueber schon angekommen ist, je Schicht und Ableitung. Mit
+        # mehreren Fenstern traegt eine Schicht zu bis zu q Schichten darunter bei. Der erste
+        # Beitrag wird uebernommen, weitere addiert -- bei einem Fenster rechnet das bitgleich
+        # wie der Multiplikator aus der einen Schicht darueber bis zum 30.11.2026.
+        zufluss: list[list[np.ndarray | None]] = [[None] * self._form[0] for _ in ableitungen]
 
         for schicht in range(self._form[0] - 1, -1, -1):
             # Feste und leere Elemente sind vorgegeben, nicht gerechnet: Ihre
             # gedruckte Dichte haengt von nichts ab, also endet der Weg hier.
             gesetzt = self._fest[schicht] | self._leer[schicht]
-            lams = [
-                np.where(gesetzt, 0.0, lam + gradient_xi[schicht])
-                for lam, gradient_xi in zip(lams, gradient_xis, strict=True)
-            ]
+            lams = []
+            for nummer, gradient_xi in enumerate(gradient_xis):
+                angekommen = zufluss[nummer][schicht]
+                if angekommen is None:
+                    angekommen = np.zeros_like(feld[0])
+                lams.append(np.where(gesetzt, 0.0, angekommen + gradient_xi[schicht]))
+                zufluss[nummer][schicht] = None
 
             if schicht == self.bettschicht:
                 for nummer, lam in enumerate(lams):
@@ -926,9 +1129,15 @@ class Ueberhangfilter(Entwurfsstufe):
                 nach_x_liste[nummer][schicht] = lam * 0.5 * (1.0 - r / wurzel)
                 nach_gross_xi_liste.append(lam * 0.5 * (1.0 + r / wurzel))
 
-            # 2) Gleichung (14), zurueck auf die Stuetzelemente verteilt. Die
-            # Potenzen haengen nicht vom Adjungiertenvektor ab.
-            lams = self._smax_rueckwaerts(xi[schicht - 1], nach_gross_xi_liste)
+            # 2) Durch die Faltung der Fenster und Gleichung (14) zurueck auf die
+            # Stuetzelemente der Quellschichten. Die Potenzen haengen nicht vom
+            # Adjungiertenvektor ab.
+            for quelle, beitraege in self._traeger_rueckwaerts(
+                xi, schicht, lauf.fensterwerte[schicht], nach_gross_xi_liste
+            ):
+                for nummer, beitrag in enumerate(beitraege):
+                    alt = zufluss[nummer][quelle]
+                    zufluss[nummer][quelle] = beitrag if alt is None else alt + beitrag
 
         ergebnisse = [nach_x.ravel()[self.zonen.aktiv] for nach_x in nach_x_liste]
         if self.lastschutz.size:
@@ -938,17 +1147,18 @@ class Ueberhangfilter(Entwurfsstufe):
         return ergebnisse
 
     def _smax_rueckwaerts(
-        self, unten: np.ndarray, ableitungen: Sequence[np.ndarray]
+        self, unten: np.ndarray, ableitungen: Sequence[np.ndarray], fenster: int = 0
     ) -> list[np.ndarray]:
-        """Gleichung (14) für die Stützung aus der Lage darunter."""
-        terme = self._stuetzterme(unten)
-        vorfaktor, teiler = self._normierter_anteil(terme, self.q)
+        """Gleichung (14) für die Stützung eines Fensters aus seiner Quellschicht."""
+        terme = self._stuetzterme(unten, fenster)
+        q = self.qs[fenster]
+        vorfaktor, teiler = self._normierter_anteil(terme, q)
         anteile = [_hoch(term / teiler, self.p - 1.0) for term in terme]
         ergebnisse = []
         for ableitung in ableitungen:
-            gewicht = ableitung * self.p / self.q * vorfaktor
+            gewicht = ableitung * self.p / q * vorfaktor
             lam = np.zeros_like(unten)
-            for (dy, dx), anteil in zip(self.stuetzversaetze, anteile, strict=True):
+            for (dy, dx), anteil in zip(self._wirksame_fenster[fenster], anteile, strict=True):
                 lam += _versetzt_zurueck(gewicht * anteil, int(dy), int(dx))
             ergebnisse.append(lam)
         return ergebnisse

@@ -306,10 +306,11 @@ def test_warnung_wenn_voxel_zu_gross_fuer_den_mindestdurchmesser() -> None:
     assert any("Druckbarkeit" in w for w in aufgabe.warnungen)
 
 
-def test_warnung_bei_ueberhangwinkel_unter_45_grad() -> None:
-    """Konzept: "Winkel unter 45 Grad wirken auf dem Wuerfelgitter wie 0 Grad"."""
+def test_keine_warnung_mehr_unter_45_grad() -> None:
+    """Seit 30.11.2026 wirken Winkel unter 45 Grad nicht mehr wie 0 Grad (Stütze über mehrere
+    Schichten); der wirksame Winkel steht in Prüfansicht und Konfigurationshinweis."""
     aufgabe = baue_aufgabe(drucker=DruckerVorgaben(0.2, 30.0, 10.0, 3.0))
-    assert any("45 Grad" in w for w in aufgabe.warnungen)
+    assert not any("wie 0 Grad" in w for w in aufgabe.warnungen)
 
 
 def test_warnung_wenn_das_voxel_duenner_ist_als_eine_druckschicht() -> None:

@@ -476,10 +476,19 @@ def test_warnung_bei_zu_grober_voxelgroesse(ordner: Path) -> None:
     assert any("Druckbarkeit" in w for w in lies_konfiguration(pfad).warnungen)
 
 
-def test_warnung_bei_winkel_unter_45_grad(ordner: Path) -> None:
-    """Konzept: "Winkel unter 45 Grad wirken auf dem Wuerfelgitter wie 0 Grad (Warnung)"."""
+def test_hinweis_wenn_der_winkel_merklich_abgerundet_wird(ordner: Path) -> None:
+    """Konzept (30.11.2026): Stütze über mehrere Schichten; 30 Grad wirken axial wie 26,6 Grad.
+    Bis dahin hieß es "unter 45 Grad wie 0 Grad"; das stimmt nicht mehr."""
     pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=30))
-    assert any("45 Grad" in w for w in lies_konfiguration(pfad).warnungen)
+    warnungen = lies_konfiguration(pfad).warnungen
+    assert any("axial bis 26.6 Grad" in w and "diagonal bis 19.5" in w for w in warnungen)
+    assert not any("wie 0 Grad" in w for w in warnungen)
+
+
+def test_kein_hinweis_bei_45_grad(ordner: Path) -> None:
+    """45 Grad ist ein Bruch 1/1 und wird nicht abgerundet."""
+    pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=45))
+    assert not any("Voxelraster" in w for w in lies_konfiguration(pfad).warnungen)
 
 
 def test_warnung_bei_winkel_von_90_grad(ordner: Path) -> None:

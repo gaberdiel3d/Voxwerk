@@ -1069,6 +1069,10 @@ KATALOG: dict[str, str] = {
     ("vollständig gefüllt, ohne die geschützten Bereiche"): (
         "completely solid, without the protected regions"
     ),
+    "Wirksamer Überhangwinkel": "Effective overhang angle",
+    (
+        "auf dem Voxelraster (Stütze über mehrere Schichten); diagonale Wände müssen steiler stehen"
+    ): "on the voxel grid (support over several layers); diagonal walls must be steeper",
     ("von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"): (
         "measured from the vertical: 0 = vertical wall, 90 = horizontal"
     ),

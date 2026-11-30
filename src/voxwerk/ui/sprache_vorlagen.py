@@ -1108,12 +1108,18 @@ VORLAGEN: dict[str, str] = {
         "({1} voxel sizes), and thin spots in the result are not checked."
     ),
     (
-        "Der Überhangwinkel {0} Grad liegt unter 45 Grad. Auf einem Würfelgitter "
-        "wirkt er wie 0 Grad -- es sind dann überhaupt keine Überhänge erlaubt, "
-        "nur senkrechte Wände."
+        "Überhangregel: der Lauf stammt von vor dem 30.11.2026 (Stütze nur aus der "
+        "Schicht darunter), jetzt Schichten {0}, Steigung {1}"
     ): (
-        "The overhang angle {0} degrees is below 45 degrees. On a cubic grid it "
-        "acts like 0 degrees -- then no overhangs at all are allowed, only vertical walls."
+        "Overhang rule: the run dates from before 30.11.2026 (support only from the "
+        "layer below), now layers {0}, slope {1}"
+    ),
+    (
+        "Überhangwinkel {0} Grad: auf dem Voxelraster wirksam axial bis {1} Grad, "
+        "diagonal bis {2} Grad (Schichten im Stützbereich: {3})."
+    ): (
+        "Overhang angle {0} degrees: effective on the voxel grid up to {1} degrees "
+        "along the axes, up to {2} degrees diagonally (layers in the support region: {3})."
     ),
     (
         "Es ist nur eine Bettfläche angegeben ('{0}'). Die Kurzsimulation zur "
@@ -1598,14 +1604,6 @@ VORLAGEN: dict[str, str] = {
     ),
     "Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, angegeben sind {0}.": (
         "The load cases must be numbered consecutively from 1, given are {0}."
-    ),
-    (
-        "Der Überhangwinkel {0} Grad liegt unter 45 Grad. Auf einem Würfelgitter "
-        "wirkt er wie 0 Grad, es sind dann also überhaupt keine Überhänge "
-        "erlaubt, nur senkrechte Wände."
-    ): (
-        "The overhang angle {0} degrees is below 45 degrees. On a cubic grid it "
-        "acts like 0 degrees, so no overhangs at all are allowed, only vertical walls."
     ),
     (
         "Die Voxelgröße {0} mm ist kleiner als die Schichthöhe {1} mm. Eine "

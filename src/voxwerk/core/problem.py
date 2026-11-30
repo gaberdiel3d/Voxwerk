@@ -880,12 +880,6 @@ class Aufgabe:
         knapp = knappheitshinweis(gefordert, self.gitter.h_mm)
         if knapp is not None and knapp not in warnungen:
             warnungen.append(knapp)
-        if 0.0 < self.drucker.ueberhangwinkel_grad < 45.0:
-            warnungen.append(
-                f"Der Überhangwinkel {self.drucker.ueberhangwinkel_grad:.3g} Grad liegt unter "
-                "45 Grad. Auf einem Würfelgitter wirkt er wie 0 Grad, es sind dann also "
-                "überhaupt keine Überhänge erlaubt, nur senkrechte Wände."
-            )
         # **Die Schichthoehe begrenzt die Voxelgroesse nach unten, nicht nach
         # oben.** Eine Voxelkante groesser als die Schichthoehe ist der
         # Normalfall und harmlos: Der Drucker fuellt eine Voxelschicht mit

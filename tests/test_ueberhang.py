@@ -93,55 +93,53 @@ def rest(eps: float) -> float:
 class TestWirksamerWinkel:
     """Das Konzept: nach unten runden, auf die sichere Seite, und anzeigen."""
 
-    def test_darstellbar_sind_die_arkustangens_der_nachbarabstaende(self):
-        """Hergeleitet, nicht abgeschrieben.
+    def test_darstellbar_sind_die_arkustangens_der_brueche(self):
+        """Hergeleitet, nicht abgeschrieben (Konzept, 30.11.2026).
 
-        Eine Stuetze liegt eine Schicht tiefer und um (dx, dy) Elemente
-        versetzt. Der Winkel zur Druckrichtung ist damit
-        `atan(sqrt(dx^2 + dy^2) / 1)`. Darstellbar sind genau die Winkel, zu
-        denen es ein ganzzahliges Paar (dx, dy) gibt.
+        Die Steigung wird auf einen Bruch p/q mit q <= Q_MAX gerundet; darstellbar sind damit
+        genau die Winkel atan(p/q). Bis zum 30.11.2026 waren es nur die Nachbarabstaende
+        atan(sqrt(dx^2 + dy^2)) in der Schicht darunter.
         """
-        abstaende = sorted(
-            {
-                np.hypot(dx, dy)
-                for dx in range(-3, 4)
-                for dy in range(-3, 4)
-                if np.hypot(dx, dy) <= 3.0
-            }
-        )
-        erwartet = [float(np.degrees(np.arctan(d))) for d in abstaende]
+        from fractions import Fraction
+
+        from voxwerk.manufacturing.ueberhang import Q_MAX
+
+        brueche = {Fraction(p, q) for q in range(1, Q_MAX + 1) for p in range(0, 3 * q + 1)}
+        erwartet = [float(np.degrees(np.arctan(float(b)))) for b in sorted(brueche)]
         gemessen = darstellbare_winkel(bis_grad=float(np.degrees(np.arctan(3.0))))
         assert gemessen == pytest.approx(erwartet)
 
-    def test_die_ersten_werte_sind_null_45_und_atan_wurzel_zwei(self):
-        """Dieselben Werte, die das Konzept nennt -- als Gegenprobe zur Formel."""
+    def test_die_ersten_werte(self):
+        """Gegenprobe zur Formel: 0, atan(1/6), atan(1/5) ... und 45 Grad ist dabei."""
         werte = darstellbare_winkel(bis_grad=70.0)
         assert werte[0] == pytest.approx(0.0)
-        assert werte[1] == pytest.approx(45.0)
-        assert werte[2] == pytest.approx(np.degrees(np.arctan(np.sqrt(2.0))))
-        assert werte[3] == pytest.approx(np.degrees(np.arctan(2.0)))
+        assert werte[1] == pytest.approx(np.degrees(np.arctan(1.0 / 6.0)))
+        assert werte[2] == pytest.approx(np.degrees(np.arctan(1.0 / 5.0)))
+        assert 45.0 in werte
 
     @pytest.mark.parametrize(
         ("eingabe", "erwartet"),
         [
             (0.0, 0.0),
-            (30.0, 0.0),  # unter 45 Grad bleibt nur die senkrechte Wand
-            (44.9, 0.0),
+            (30.0, np.degrees(np.arctan(1.0 / 2.0))),  # bis 30.11.2026: 0 Grad
+            (44.9, np.degrees(np.arctan(5.0 / 6.0))),
             (45.0, 45.0),
-            (50.0, 45.0),
-            (60.0, np.degrees(np.arctan(np.sqrt(2.0)))),
-            (70.0, np.degrees(np.arctan(np.sqrt(5.0)))),
+            (50.0, np.degrees(np.arctan(7.0 / 6.0))),
+            (60.0, np.degrees(np.arctan(5.0 / 3.0))),
+            (70.0, np.degrees(np.arctan(8.0 / 3.0))),
         ],
     )
     def test_wird_nach_unten_gerundet(self, eingabe, erwartet):
         assert wirksamer_winkel(eingabe) == pytest.approx(erwartet)
+        assert wirksamer_winkel(eingabe) <= eingabe + 1e-9
 
     def test_der_filter_zeigt_den_wirksamen_winkel(self):
-        """Das Konzept verlangt, dass der wirksame Winkel sichtbar ist."""
+        """Das Konzept verlangt, dass der wirksame Winkel sichtbar ist -- axial und diagonal."""
         g = gitter()
         f = Ueberhangfilter(g, zonen_aus(g), winkel_grad=60.0)
         assert f.winkel_grad == pytest.approx(60.0)
-        assert f.wirksamer_winkel_grad == pytest.approx(np.degrees(np.arctan(np.sqrt(2.0))))
+        assert f.wirksamer_winkel_grad == pytest.approx(np.degrees(np.arctan(5.0 / 3.0)))
+        assert f.diagonaler_winkel_grad == pytest.approx(np.degrees(np.arctan(np.sqrt(2.0))))
 
     def test_ein_negativer_winkel_wird_abgelehnt(self):
         g = gitter()
@@ -166,7 +164,8 @@ class TestStuetzbereich:
 
     @pytest.mark.parametrize(
         ("winkel", "anzahl"),
-        [(0.0, 1), (45.0, 5), (54.8, 9), (63.5, 13)],
+        # Erstes Fenster; 54,8 Grad ist seit dem 30.11.2026 7/5 mit Radius 2 (bis dahin 9).
+        [(0.0, 1), (45.0, 5), (54.8, 13), (63.5, 13)],
     )
     def test_die_anzahl_waechst_mit_dem_winkel(self, winkel, anzahl):
         g = gitter()
