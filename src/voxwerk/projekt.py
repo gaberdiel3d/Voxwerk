@@ -402,6 +402,22 @@ def _mindestdicke_text(aufgabe) -> str:
     )
 
 
+def _strebenvorgabe(aufgabe) -> tuple[float, float] | None:
+    """Winkel und Mindestdicke für die Streben unter Startinseln, oder `None`.
+
+    Nutzerentscheidung 01.12.2026: in den Modi „ohne“ und „minimieren“, nicht bei „unbeschränkt“,
+    nicht isotrop und nicht bei 90 Grad. Mindestdicke ist die wirksame des Laufs.
+    """
+    d = aufgabe.drucker
+    if d.isotrop or not d.ueberhangbewertung_aktiv:
+        return None
+    winkel = wirksamer_winkel(d.ueberhangwinkel_grad)
+    if not 0.0 < winkel < 90.0:
+        return None
+    dicke = wirksamer_mindestdurchmesser(d.geforderter_mindestdurchmesser_mm, aufgabe.gitter.h_mm)
+    return winkel, dicke.wert
+
+
 def _duenne_stellen(netz, aufgabe, schnitte=None):
     """Die Messung "zu dünn" am fertigen Netz; `None` bei Haken Mindestdicke aus.
 
@@ -1295,6 +1311,7 @@ def rechne_projekt(
         glaettungsschritte=glaettung,
         feldglaettung_voxel=feldglaettung,
         zonen_exakt=zonen_exakt,
+        streben=_strebenvorgabe(aufgabe),
         melde=melde,
     )
     netz = fertig.netz

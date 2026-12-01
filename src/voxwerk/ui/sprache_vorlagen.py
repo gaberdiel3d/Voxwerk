@@ -2492,6 +2492,30 @@ VORLAGEN: dict[str, str] = {
         "{3} layers) -- details in the report."
     ),
     (
+        "{0} Startinseln mit Material darunter verbunden (Streben {1} bis {2} mm "
+        "lang, zusammen {3} mm^3, {4} % gegen das Zielvolumen)."
+    ): (
+        "{0} start islands connected to material below (struts {1} to {2} mm long, "
+        "{3} mm^3 in total, {4} % against the target volume)."
+    ),
+    (
+        "{0} Startinseln ohne Material darunter (oder mit einem leeren Bereich im "
+        "Weg) brauchen eine Stütze im Slicer."
+    ): (
+        "{0} start islands without material below (or with an empty region in the "
+        "way) need a support in the slicer."
+    ),
+    (
+        "Der Überhangwinkel für die Streben muss zwischen 0 und 90 Grad liegen "
+        "(ausschließlich), angegeben ist {0}."
+    ): (
+        "The overhang angle for the struts must lie between 0 and 90 degrees "
+        "(exclusive), given is {0}."
+    ),
+    "Die Mindestdicke für die Streben muss positiv sein, angegeben ist {0}.": (
+        "The minimum thickness for the struts must be positive, given is {0}."
+    ),
+    (
         "Dazu {0} dünne Stellen an Anfangs- und Endkanten (erste Schichten einer "
         "Unterseite, letzte einer Oberseite; Hinweis, kein Mangel)."
     ): (
@@ -4293,8 +4317,8 @@ VORLAGEN: dict[str, str] = {
     ),
     "{0} * Voxelkante {1} mm (Faustregel [A])": "{0} * voxel size {1} mm (rule of thumb [A])",
     "{0} mm (ohne Wirkung)": "{0} mm (no effect)",
-    "Ich empfehle {0} (beste Zwischenschichthaftung).": (
-        "I recommend {0} (best interlayer adhesion)."
+    "Ich empfehle {0} (geringste Beanspruchung zwischen den Schichten).": (
+        "I recommend {0} (lowest interlayer loading)."
     ),
     "Berechne {0}": "Calculating {0}",
     "Es werden genau {0} Zahl(en) gebraucht.": "Exactly {0} number(s) are needed.",

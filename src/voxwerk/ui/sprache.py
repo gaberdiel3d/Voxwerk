@@ -111,15 +111,13 @@ KATALOG: dict[str, str] = {
     "Richtung der Achse": "Direction of axis",
     "Drehzahl": "Rotational speed",
     (
-        "Der Körper dreht sich um die Achse. Näherung: Die Fliehkraft des vollen "
-        "Entwurfsraums wirkt als feste Last, das überschätzt die des fertigen Teils. Der "
-        "Nachweis am Netz rechnet mit dem tatsächlichen Teil. Punkt und Richtung der "
-        "Achse stehen in CAD-Koordinaten."
+        "Der Körper dreht sich um die Achse. Die Fliehkraft hängt von Drehzahl, "
+        "Abstand zur Drehachse und Materialverteilung im Entwurf ab. Punkt und "
+        "Richtung der Achse stehen in CAD-Koordinaten."
     ): (
-        "The body rotates about the axis. Approximation: the centrifugal force of the "
-        "full design space acts as a fixed load, which overestimates that of the finished "
-        "part. The check on the mesh uses the actual part. Point and direction of the "
-        "axis are in CAD coordinates."
+        "The body rotates about the axis. The centrifugal load depends on rotational "
+        "speed, distance from the rotation axis and the material distribution of the "
+        "design. Point and direction of the axis are in CAD coordinates."
     ),
     "SYMMETRIE": "SYMMETRY",
     "Mitte": "Middle",
@@ -199,7 +197,7 @@ KATALOG: dict[str, str] = {
     "Zusätzliches Moment": "Additional moment",
     "Schwerkraft": "Gravity",
     "Schwerkraft ... (aus)": "Gravity ... (off)",
-    "Schwerkraft (Eigengewicht) berücksichtigen": "Include gravity (self-weight)",
+    "Eigengewicht berücksichtigen": "Include self-weight",
     "Richtung": "Direction",
     "Beschleunigung": "Acceleration",
     (
@@ -233,13 +231,11 @@ KATALOG: dict[str, str] = {
         "not with a pressure."
     ),
     (
-        "Näherung: Das Eigengewicht des vollen Entwurfsraums wirkt als feste Last, das "
-        "überschätzt das Gewicht des fertigen Teils. Der Nachweis am Netz rechnet mit dem "
-        "tatsächlichen Gewicht. Die Richtung steht in CAD-Koordinaten."
+        "Das Eigengewicht folgt der Materialverteilung im Entwurf: Wo Material "
+        "entfernt wird, sinkt die Gewichtskraft. Die Richtung steht in CAD-Koordinaten."
     ): (
-        "Approximation: the self-weight of the full design space acts as a fixed load, "
-        "which overestimates the weight of the finished part. The check on the mesh uses "
-        "the actual weight. The direction is in CAD coordinates."
+        "Self-weight follows the material distribution of the design: removing "
+        "material reduces the gravitational load. The direction is in CAD coordinates."
     ),
     (
         "Beträge in N, im CAD-Koordinatensystem; ein Druck in MPa statt einer Kraft, eine "
@@ -1411,23 +1407,27 @@ KATALOG: dict[str, str] = {
     "Schnellanalyse: Wie viel Material kann weg?": "Quick analysis: how much material can go?",
     "Sicherheitsfaktor:": "Safety factor:",
     " (nur Auskunft)": " (information only)",
-    "Anteil der nach unten zeigenden Oberfläche, die steiler als der Überhangwinkel ist.": (
-        "Share of the downward-facing surface that is steeper than the overhang angle."
+    (
+        "Anteil der gesamten Bauteiloberfläche, der steiler als der eingestellte "
+        "Überhangwinkel nach unten zeigt und nicht auf dem Druckbett liegt."
+    ): (
+        "Share of the total part surface that faces downward more steeply than the "
+        "set overhang angle and does not rest on the build plate."
     ),
+    "Stützbedürftige Oberfläche": "Surface requiring support",
     "Beste Bauteillage berechnen": "Calculate best part orientation",
     (
-        "Der wichtigste Punkt bei der Ausrichtung ist die "
-        "Zwischenschichthaftung: Zug quer zur Schicht und Schub zwischen den "
-        "Schichten, wenn die Last von der Kraft zum Lager läuft, über das ganze "
-        "Bauteil gemittelt. Je kleiner die Zahl, desto besser halten die "
-        "Schichten. Stützbedarf und Größe der Bettfläche stehen daneben, damit "
-        "du abwägen kannst."
+        "Der wichtigste Punkt bei der Ausrichtung ist die Beanspruchung zwischen "
+        "den Schichten: Zug quer zur Schicht und Schub zwischen den Schichten, "
+        "wenn die Last von der Kraft zum Lager läuft, über das ganze Bauteil "
+        "gemittelt. Je kleiner die Zahl, desto günstiger. Stützbedürftige "
+        "Oberfläche und Größe der Bettfläche stehen daneben, damit du abwägen kannst."
     ): (
-        "The most important point for the orientation is interlayer adhesion: "
-        "tension across the layer and shear between the layers when the load "
-        "runs from the force to the support, averaged over the whole part. The "
-        "smaller the number, the better the layers hold. Support need and size "
-        "of the bed face are shown next to it so you can weigh them up."
+        "The most important point for the orientation is the interlayer loading: "
+        "tension across the layer and shear between the layers when the load runs "
+        "from the force to the support, averaged over the whole part. The lower the "
+        "number, the better. Surface requiring support and size of the bed face are "
+        "shown alongside so you can weigh them up."
     ),
     (
         "Die Berechnung läuft. Sie dauert je nach Bauteil Sekunden bis Minuten; "
@@ -1458,8 +1458,8 @@ KATALOG: dict[str, str] = {
         "forces on the full design space (P-mean over all elements). The first "
         "criterion of the ranking."
     ),
-    "Zwischenschichthaftung\n(Index, kleiner ist besser)": (
-        "Interlayer adhesion\n(index, smaller is better)"
+    "Beanspruchung zwischen den Schichten\n(Index, kleiner ist besser)": (
+        "Interlayer loading\n(index, lower is better)"
     ),
     "Darstellung in der 3D-Ansicht": "Display in the 3D view",
     "Intensität der verdeckten Kanten": "Intensity of hidden edges",
@@ -1804,12 +1804,12 @@ KATALOG: dict[str, str] = {
     "RECHNEN": "CALCULATE",
     (
         "Rechnet ab zwei markierten Bauteillagen, in welcher die Schichten unter "
-        "deiner Last am besten halten (Zwischenschichthaftung), und fragt "
-        "danach, welche gelten soll. Bei nur einer Lage gibt es nichts zu vergleichen."
+        "deiner Last am wenigsten beansprucht werden, und fragt danach, welche "
+        "gelten soll. Bei nur einer Lage gibt es nichts zu vergleichen."
     ): (
-        "From two marked part orientations on, calculates in which one the "
-        "layers hold best under your load (interlayer adhesion), and then asks "
-        "which one should apply. With only one orientation there is nothing to compare."
+        "From two marked part orientations on, calculates in which one the layers "
+        "are least loaded under your load, and then asks which one should apply. "
+        "With only one orientation there is nothing to compare."
     ),
     (
         "Rechnet die Optimierung und schreibt das Netz, lässt aber den "
@@ -2696,6 +2696,9 @@ KATALOG: dict[str, str] = {
     ),
     "dünn, aber geschützt": "thin, but protected",
     "dünn an Anfangs- und Endkanten": "thin at start and end edges",
+    "  Streben: das Einsetzen der CAD-Geometrie scheiterte; ohne Streben weiter.": (
+        "  Struts: inserting the CAD geometry failed; continuing without struts."
+    ),
     "Stützkennwert der Optimierung": "Support value of the optimisation",
     "geschätzte Kontaktfläche relativ zur Grundfläche des Bauraums": (
         "estimated contact area relative to the base area of the design space"
@@ -3267,9 +3270,7 @@ KATALOG: dict[str, str] = {
     "Die Reduktionen der Kurzläufe dürfen sich nicht wiederholen.": (
         "The reductions of the short runs must not repeat."
     ),
-    "Sicherheitsfaktor (Last, die das Teil aushalten soll)": (
-        "Safety factor (load the part should withstand)"
-    ),
+    "Sicherheitsfaktor [–]": "Safety factor [–]",
     "größte Gewichtsreduktion in %": "largest weight reduction in %",
     "geschätzte Grenze": "estimated limit",
     "konservativ: kein Druckbonus, Schub am unteren Rand": (
