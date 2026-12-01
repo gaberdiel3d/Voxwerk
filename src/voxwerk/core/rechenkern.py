@@ -3,8 +3,9 @@
 """Wahl des Rechenkerns: Numba, wenn installiert, sonst NumPy.
 
 Numba ist **optional** (Extra `schnell`). Es beschleunigt den MMA-Schritt, den matrixfreien
-Operator und das Mehrgitter; ohne Numba rechnen diese Teile über NumPy. Welcher Kern gilt, sagt
-`kern_info`; der Lauf nennt ihn in seinen Meldungen.
+Operator, das Mehrgitter und den Rückweg des Überhangfilters (`manufacturing/ueberhang_kern.py`);
+ohne Numba rechnen diese Teile über NumPy. Welcher Kern gilt, sagt `kern_info`;
+der Lauf nennt ihn in seinen Meldungen.
 
 Bis 30.11.2026 stand das in `manufacturing/bruecke_kerne.py`, zusammen mit den Kernen des
 Brückenterms. Der Brückenterm ist entfallen (Konzept, Überhangfilter); geblieben ist die Wahl.

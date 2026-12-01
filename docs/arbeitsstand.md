@@ -11856,4 +11856,46 @@ einer Iteration), nicht im Filter.
 60°; das Ost-Nord-Gegenbeispiel scheitert; Lücke trägt nicht; Bett; Filter an Treppen;
 Gradiententests für 30°, 40°, 60°, 63,4° mit Zonen und Lastschutz; Stützbedarf und Zonenstütze;
 Kennung und Hinweis; alte Läufe). Alte Winkeltests an die Regel angepasst. ruff sauber. Volle
-Suite: siehe unten.
+Suite: 5597 bestanden, 3 übersprungen, 3 rot (1 h 10 min). Rot waren nur Textprüfungen: drei
+neue Meldungen ohne englische Vorlage (Fensterzahl bei `n_stuetzen`, Form der Eckwerte, alter
+Lauf mit anderer Überhangregel -- diese setzt Schichten und Steigung jetzt als zwei Werte ein),
+die geänderte Meldung „kein Randknoten zu bewerten“ und zwei Ersatzschreibungen im Docstring von
+`Q_MAX`. Behoben (Commit 65f9c10); die betroffenen Tests grün, ruff sauber.
+
+## Numba-Kern für den Rückweg des Überhangfilters (01.12.2026)
+
+Auftrag des Nutzers („Dann mache den Kompiler“): der vorgemerkte schnellere Rückweg bei großen
+Winkeln. Numba ist seit 17.11.2026 optionale Abhängigkeit (Extra `schnell`, Lizenz geprüft); keine
+neue Abhängigkeit.
+
+### Durchsicht
+
+**1. Analyse.** *Geändert:* neues Modul `manufacturing/ueberhang_kern.py` -- Gleichung (14) je
+Fenster in zwei parallelen Durchgängen über die Zellen einer Schicht: je Quelle größter Betrag M,
+normierte Summe, Vorfaktor und Gewicht; je Ziel Einsammeln in Versatzreihenfolge. Dieselben
+Operationen in derselben Reihenfolge wie der NumPy-Weg, die ganzzahligen Potenzen über dieselbe
+binäre Kette wie `_hoch_mehrere`; jede Zielzelle schreibt genau ein Faden (unabhängig von der
+Fadenzahl). `Ueberhangfilter` hat den Parameter `kern` („automatisch“, „numba“, „numpy“, über
+`waehle_kern` wie beim MMA-Teilproblem); nur `_smax_rueckwaerts` verzweigt. Vorwärts unverändert.
+Damit nutzen `backward_many`, `zonenstuetze` und `stuetzbedarf` den Kern.
+*Gemessen:* **bitgleich** zum NumPy-Weg auf diesem Rechner bei 30°, 45°, 60° (Filter 110 × 100 × 90,
+zwei Adjungierte) und in den Tests bei 30° und 60°. Rückweg allein (`scratchpad/filter_zeit_kern.py`,
+Minimum aus drei): 45° 0,18 → 0,06 s, 30° 0,29 → 0,10 s, **60° 3,69 → 0,54 s**. Ganze Iteration am
+Fontblock bei 60° (`scratchpad/winkel_iteration.py`, 6 Iterationen): Median **13,0 → 10,0 s**,
+`backward_many` über alle Iterationen 21,3 → 3,4 s, `zonenstuetze` 2,8 → 0,7 s, Spitze unverändert
+8,80 GB. Erstes Kompilieren ohne Cache 3,66 s, danach aus dem Cache 0,49 s.
+*Angenommen und offen:* Bitgleichheit hängt an `pow` für den Vorfaktor (NumPy und Numba rufen die
+C-Bibliothek); auf anderen Rechnern deshalb nur auf Rundung geprüft (Tests: 1e-13 relativ). Der
+Numba-Cache im Programmordner und im Installer bleibt ungeprüft (wie in `docs/stueckliste.md`).
+*Frühere Befunde, die nicht mehr unbesehen gelten:* die Rückwegzeiten im vorigen Abschnitt
+(„Rückwärts bleibt bei 60° die Potenzkette … vorgemerkt“) gelten für den Kern „numpy“.
+**2. Aufräumen.** Kommentare zum Extra `schnell` (`pyproject.toml`, `core/rechenkern.py`,
+`docs/stueckliste.md`) nannten noch den entfallenen Brückenterm; auf die heutigen Kerne gebracht.
+**3. Optimierung.** Siehe die Zahlen unter Analyse (vorher NumPy, nachher Numba, gleiches Skript).
+**4. Richtigkeit.** Neue Tests `tests/test_ueberhang_numba.py` (20): Rückweg gegen NumPy bei 0°,
+30°, 45°, 54,7°, 60°, 63,4°, 75° mit Zonen, Lastschutz und sehr kleinen Dichten; mit shift; mit
+`bett_als_schicht`; alles null; Stützbedarf und Zonenstütze; vorwärts unberührt; Wahl des Kerns.
+Die vorhandenen Gradiententests laufen jetzt über den Kern (Vorgabe „automatisch“). Alle 72
+Testdateien, die den Filter berühren: 2154 bestanden, 0 rot (18 min). ruff sauber.
+Durchsicht gegen das Konzept: Gleichung (14) und die Normierung auf den größten Betrag unverändert;
+das Konzept nennt keine Rechenkerne des Filters, deshalb keine Änderung dort.

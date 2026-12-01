@@ -112,10 +112,10 @@ vergleich = ["gmsh>=4.15"]
 # und nicht ausgeliefert (docs/stueckliste.md).
 gui = ["PySide6_Essentials==6.8.3", "pyvistaqt>=0.11", "pyvista>=0.44"]
 test = ["pytest>=8.0"]
-# Rechenkern des Brueckenterms im Ueberhangfilter (manufacturing/bruecke_kerne.py), optional: ohne
-# Numba laeuft der NumPy-Weg unveraendert. Numba BSD-2-Clause, llvmlite BSD-2-Clause und
-# Apache-2.0 mit LLVM-Ausnahme (Lizenzdateien in den Paketen gelesen 17.11.2026, siehe
-# docs/stueckliste.md). Gemessen: Kette 4 bis 10-fach schneller (docs/arbeitsstand.md).
+# Rechenkerne (core/rechenkern.py): MMA-Teilproblem, matrixfreier Operator, Mehrgitter, Rueckweg des
+# Ueberhangfilters (manufacturing/ueberhang_kern.py). Optional: ohne Numba laeuft der NumPy-Weg.
+# Numba BSD-2-Clause, llvmlite BSD-2-Clause und Apache-2.0 mit LLVM-Ausnahme (Lizenzdateien in
+# den Paketen gelesen 17.11.2026, siehe docs/stueckliste.md).
 schnell = ["numba>=0.68"]
 dev = [
     "ruff>=0.6",

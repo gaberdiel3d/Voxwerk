@@ -47,7 +47,9 @@ from typing import NamedTuple
 import numpy as np
 
 from voxwerk.core import Gitter, Zonen
+from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.design.stufen import Entwurfsstufe
+from voxwerk.manufacturing import ueberhang_kern
 
 # Zahlen, mit denen ein Abstand noch als "auf dem Kegelrand" gilt. Ohne das
 # faellt tan(45 Grad) = 0,9999999999999999 knapp unter 1 und der Filter haette
@@ -496,7 +498,11 @@ class Ueberhangfilter(Entwurfsstufe):
         bett_als_schicht: bool = False,
         n_stuetzen: int | None = None,
         lastschutz: np.ndarray | Sequence[int] | None = None,
+        kern: str = "automatisch",
     ):
+        # Rechenkern des Rueckwegs (Gleichung 14): "numba" (`ueberhang_kern`), "numpy" oder
+        # "automatisch" (Numba, wenn installiert). Unbekannt oder "numba" ohne Numba: Fehler.
+        self.kern = waehle_kern(kern)
         if zonen.nel != gitter.nel:
             raise ValueError(
                 f"Die Zonen beschreiben {zonen.nel} Elemente, das Gitter hat {gitter.nel}."
@@ -1181,8 +1187,18 @@ class Ueberhangfilter(Entwurfsstufe):
         self, unten: np.ndarray, ableitungen: Sequence[np.ndarray], fenster: int = 0
     ) -> list[np.ndarray]:
         """Gleichung (14) für die Stützung eines Fensters aus seiner Quellschicht."""
-        terme = self._stuetzterme(unten, fenster)
         q = self.qs[fenster]
+        if self.kern == "numba":
+            return ueberhang_kern.smax_rueckwaerts(
+                unten,
+                self._wirksame_fenster[fenster],
+                self.shift,
+                self.p,
+                q,
+                list(ableitungen),
+                GROESSTE_GANZE_POTENZ,
+            )
+        terme = self._stuetzterme(unten, fenster)
         vorfaktor, teiler, anteile = self._normierter_anteil(terme, q)
         ergebnisse = []
         for ableitung in ableitungen:
