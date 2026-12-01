@@ -11916,3 +11916,23 @@ anderen Änderungen seit dem 28.11. (Feldglättung, b1n ab Iteration 50); ebenso
 Netzauslastung die Auswertung an den Knoten ausmacht. *Nebenbefund:* „Vernetzen im eigenen Prozess
 gescheitert“ kam vom Wegwerfskript ohne `if __name__ == "__main__"` (der Hilfsprozess startete das
 Skript neu); kein Programmfehler, Skript berichtigt.
+
+### Befund: Woraus die dünnen Stellen am Fontblock lauf_002 bestehen (01.12.2026)
+
+Nutzer: Brücken sind egal, nur die dünnen Stellen zählen. *Gemessen* (Wegwerfskript
+`scratchpad/duenn_art.py`, dieselbe Prüfung `finde_duenne_stellen` an `ergebnis.stl`, 193 Stellen
+einschließlich 8 in geschützten Zonen, wie im Bericht): Je Stelle geprüft, ob 1,8 mm darunter und
+darüber an derselben Stelle Material liegt.
+
+| Art | Stellen | Fläche | Anteil |
+|---|---|---|---|
+| Spitze unten: Anfang eines Überhangs, darunter Luft | 141 | 379,8 mm² | 70,1 % |
+| Spitze oben: Ende nach oben, darüber Luft | 22 | 67,3 mm² | 12,4 % |
+| Rand des Betts (z unter 2 mm), meist Außenwand bei y ≈ 83 mm | 23 | 88,3 mm² | 16,3 % |
+| durchgehend dünn (echter Steg oder echte Wand) | 7 | 6,5 mm² | 1,2 % |
+
+*Deutung:* Eine Unterseite unter dem Überhangwinkel beginnt mit einer Kante. Ein waagerechter Schnitt
+knapp darüber ist schmaler als d_min, gleich wie dick die Wand weiter oben wird (Bild
+`scratchpad/duenn_fontblock.png`: Wand an der Außenseite x ≈ −24,8 mm, Unterkante bei z = 7,7 mm,
+45°-Unterseite). Die Prüfung zählt diese Anfangsschichten als „zu dünn“. Echte dünne Stege sind 1,2 %
+der gemeldeten Fläche. Vorschlag an den Nutzer: Zählregel ändern (Konzept, Nachbearbeitung) -- offen.
