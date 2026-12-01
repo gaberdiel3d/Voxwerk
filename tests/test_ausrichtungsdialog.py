@@ -188,9 +188,9 @@ class TestZwischenschichthaftung:
     def test_die_erste_zahlenspalte_ist_die_zwischenschichthaftung(self, dialog_mit) -> None:
         d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
         kopf = [d._tabelle.horizontalHeaderItem(i).text() for i in range(d._tabelle.columnCount())]
-        assert "Zwischenschicht" in kopf[2]
+        assert "zwischen den Schichten" in kopf[2]
         assert "kleiner ist besser" in kopf[2]
-        assert "Stützbedarf" in kopf[3] and "Bettfläche" in kopf[4]
+        assert "Stützbedürftige Oberfläche" in kopf[3] and "Bettfläche" in kopf[4]
 
     def test_der_text_erklaert_sie_als_wichtigsten_punkt(self, dialog_mit) -> None:
         d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
@@ -209,7 +209,7 @@ class TestZwischenschichthaftung:
         d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
         d.starte()
         _warte(d)
-        assert "Zwischenschichthaftung" in d._ergebnistext.text()
+        assert "Beanspruchung zwischen den Schichten" in d._ergebnistext.text()
 
 
 class TestFortschrittUndAbbruch:

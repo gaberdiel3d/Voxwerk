@@ -27,17 +27,17 @@ from voxwerk.ui.ausrichtung import farbe_der_lage, tabellenzeilen
 from voxwerk.ui.qt.stil import farbsymbol
 
 ERKLAERUNG = (
-    "Der wichtigste Punkt bei der Ausrichtung ist die Zwischenschichthaftung: Zug quer zur Schicht "
-    "und Schub zwischen den Schichten, wenn die Last von der Kraft zum Lager läuft, über das ganze "
-    "Bauteil gemittelt. Je kleiner die Zahl, desto besser halten die Schichten. Stützbedarf und "
-    "Größe der Bettfläche stehen daneben, damit du abwägen kannst."
+    "Der wichtigste Punkt bei der Ausrichtung ist die Beanspruchung zwischen den Schichten: Zug "
+    "quer zur Schicht und Schub zwischen den Schichten, wenn die Last von der Kraft zum Lager "
+    "läuft, über das ganze Bauteil gemittelt. Je kleiner die Zahl, desto günstiger. "
+    "Stützbedürftige Oberfläche und Größe der Bettfläche stehen daneben, damit du abwägen kannst."
 )
 
 KOPF = (
     "Rang",
     "Bauteillage",
-    "Zwischenschichthaftung\n(Index, kleiner ist besser)",
-    "Stützbedarf",
+    "Beanspruchung zwischen den Schichten\n(Index, kleiner ist besser)",
+    "Stützbedürftige Oberfläche",
     "Bettfläche",
     "Empfehlung",
 )
@@ -48,7 +48,10 @@ SPALTEN_HINWEIS = {
         "Schichten, aus einer Rechnung mit deinen Lagern und Kräften am vollen Bauraum "
         "(P-Mittel über alle Elemente). Das erste Kriterium der Rangfolge."
     ),
-    3: "Anteil der nach unten zeigenden Oberfläche, die steiler als der Überhangwinkel ist.",
+    3: (
+        "Anteil der gesamten Bauteiloberfläche, der steiler als der eingestellte Überhangwinkel "
+        "nach unten zeigt und nicht auf dem Druckbett liegt."
+    ),
     4: "Größe der Fläche, auf der das Teil steht; je größer, desto sicherer steht es.",
 }
 
@@ -228,7 +231,10 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         # gesammelt (je Lage doppelt) und sagten nichts über die Wahl; sie erscheinen beim Aufbau
         # der gewählten Lage ohnehin. Genannt bleibt nur eine Lage, die gar nicht rechenbar war --
         # sie fehlt in der Tabelle. Die Grenze der Kurzrechnung steht im Tooltip.
-        text = f"Ich empfehle {vorschlag.empfohlen.name} (beste Zwischenschichthaftung)."
+        text = (
+            f"Ich empfehle {vorschlag.empfohlen.name} (geringste Beanspruchung zwischen den "
+            "Schichten)."
+        )
         nicht_moeglich = [w for w in vorschlag.warnungen if NICHT_MOEGLICH in w]
         if nicht_moeglich:
             text += "\n" + "\n".join(nicht_moeglich)

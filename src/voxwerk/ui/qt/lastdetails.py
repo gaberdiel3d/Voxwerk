@@ -119,16 +119,15 @@ class SchwerkraftDialog(QtWidgets.QDialog):
         anordnung = QtWidgets.QVBoxLayout(self)
         hinweis = QtWidgets.QLabel(
             uebersetze(
-                "Näherung: Das Eigengewicht des vollen Entwurfsraums wirkt als feste Last, das "
-                "überschätzt das Gewicht des fertigen Teils. Der Nachweis am Netz rechnet mit dem "
-                "tatsächlichen Gewicht. Die Richtung steht in CAD-Koordinaten."
+                "Das Eigengewicht folgt der Materialverteilung im Entwurf: Wo Material entfernt "
+                "wird, sinkt die Gewichtskraft. Die Richtung steht in CAD-Koordinaten."
             )
         )
         hinweis.setWordWrap(True)
         hinweis.setProperty("rolle", "hinweis")
         anordnung.addWidget(hinweis)
 
-        self._an = QtWidgets.QCheckBox(uebersetze("Schwerkraft (Eigengewicht) berücksichtigen"))
+        self._an = QtWidgets.QCheckBox(uebersetze("Eigengewicht berücksichtigen"))
         self._an.setChecked(schwerkraft is not None)
         anordnung.addWidget(self._an)
 
@@ -208,9 +207,8 @@ class FliehkraftDialog(QtWidgets.QDialog):
         anordnung = QtWidgets.QVBoxLayout(self)
         hinweis = QtWidgets.QLabel(
             uebersetze(
-                "Der Körper dreht sich um die Achse. Näherung: Die Fliehkraft des vollen "
-                "Entwurfsraums wirkt als feste Last, das überschätzt die des fertigen Teils. Der "
-                "Nachweis am Netz rechnet mit dem tatsächlichen Teil. Punkt und Richtung der Achse "
+                "Der Körper dreht sich um die Achse. Die Fliehkraft hängt von Drehzahl, Abstand "
+                "zur Drehachse und Materialverteilung im Entwurf ab. Punkt und Richtung der Achse "
                 "stehen in CAD-Koordinaten."
             )
         )

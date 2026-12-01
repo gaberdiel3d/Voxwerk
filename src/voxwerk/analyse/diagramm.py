@@ -41,7 +41,7 @@ def baue_figur(ergebnis: Analyseergebnis):
     bild = Figure(figsize=(7.0, 4.2), dpi=120)
     FigureCanvasAgg(bild)
     achse = bild.add_subplot(1, 1, 1)
-    achse.set_xlabel("Sicherheitsfaktor (Last, die das Teil aushalten soll)")
+    achse.set_xlabel("Sicherheitsfaktor [–]")
     achse.set_ylabel("größte Gewichtsreduktion in %")
     achse.set_ylim(0, 100)
     achse.grid(True, color="#d8d8d8", linewidth=0.6)

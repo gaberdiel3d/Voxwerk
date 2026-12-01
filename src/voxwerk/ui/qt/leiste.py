@@ -218,8 +218,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "lage.empfehlen",
                 "Beste Lage",
                 "Rechnet ab zwei markierten Bauteillagen, in welcher die Schichten unter deiner "
-                "Last am besten halten (Zwischenschichthaftung), und fragt danach, welche gelten "
-                "soll. Bei nur einer Lage gibt es nichts zu vergleichen.",
+                "Last am wenigsten beansprucht werden, und fragt danach, welche gelten soll. Bei "
+                "nur einer Lage gibt es nichts zu vergleichen.",
                 "lage",
                 "_lage_empfehlen",
             ),
