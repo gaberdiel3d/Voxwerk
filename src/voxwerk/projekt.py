@@ -23,6 +23,7 @@ dieselben Saetze wie vorher.
 from __future__ import annotations
 
 import gc
+import json
 import multiprocessing
 import tempfile
 import time
@@ -462,6 +463,7 @@ def _streben_nachoptimieren(
     alle: list = []
     runden = 0
     vorige_wege: set = set()
+    protokoll: list[dict] = []
     befund = None
     for runde in range(STREBEN_RUNDEN + 1):
         vorab = fertiges_netz(
@@ -546,11 +548,27 @@ def _streben_nachoptimieren(
         umschaltung = nach.umschaltung
         iterationen += nach.iterationen
         x, dichte, ab = np.asarray(nach.x, dtype=np.float64), nach.dichte, ab + nach.iterationen
+        versatz = len(alle)
         alle.extend(befund.streben)
+        protokoll.extend(
+            {
+                "runde": runden + 1,
+                "oben_voxel": list(s.oben),
+                "unten_voxel": list(s.unten),
+                "ort_mm": list(s.ort_mm),
+                "laenge_mm": s.laenge_mm,
+                "kern_mm": kern_mm,
+                "traeger": None if s.traeger is None else versatz + s.traeger,
+            }
+            for s in befund.streben
+        )
         runden += 1
     # Was nach der letzten Suche übrig ist: Inseln ohne Ziel und, wenn die Runden aus sind, auch
     # die mit geplanter, aber nicht mehr eingesetzter Strebe.
     rest = 0 if befund is None else befund.fuer_den_slicer + len(befund.streben)
+    if protokoll:
+        # Die eingesetzten Streben zum Nachsehen (Lage, y, x in Voxeln; `traeger`: der Stamm).
+        (ziel / "streben.json").write_text(json.dumps(protokoll, indent=1), encoding="utf-8")
     texte = strebensaetze(tuple(alle), runden, iterationen, rest)
     for text in texte:
         melde(f"  {text}")
