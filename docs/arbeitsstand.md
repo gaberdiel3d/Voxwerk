@@ -11936,3 +11936,37 @@ knapp darüber ist schmaler als d_min, gleich wie dick die Wand weiter oben wird
 `scratchpad/duenn_fontblock.png`: Wand an der Außenseite x ≈ −24,8 mm, Unterkante bei z = 7,7 mm,
 45°-Unterseite). Die Prüfung zählt diese Anfangsschichten als „zu dünn“. Echte dünne Stege sind 1,2 %
 der gemeldeten Fläche. Vorschlag an den Nutzer: Zählregel ändern (Konzept, Nachbearbeitung) -- offen.
+
+## Anfangs- und Endkanten bei „zu dünn“ (01.12.2026)
+
+Freigabe des Nutzers für die Regel nach der Prüfung vom 01.12.2026 (Verfolgung über die Schichten
+mit seitlicher Wanderung, Abnahme an drei Körpern). Die erste Fassung („1,8 mm darunter und darüber
+am selben Punkt“) ist verworfen: Eine schräge dünne Rippe wäre durchgegangen, und die Zahl „7 echte
+Stellen“ im Befund oben war falsch (das Auswerteskript hatte alles unter 2 mm Höhe vorab aussortiert).
+
+### Durchsicht
+
+**1. Analyse.** *Geändert:* `manufacturing/mindestdurchmesser.py` -- `finde_duenne_stellen` mit
+`kantenwinkel_grad`; `_Kantenregel` verfolgt jede gemeldete Stelle nach unten und oben (Reichweite
+h_s · tan θ_w je Schicht, Luft/breit nach der Meldeschranke, höchstens ⌊d_min / (h_s tan θ_w)⌋ + 1
+dünne Schichten); `Duennebefund.stellen_kante`. `projekt.py` übergibt den wirksamen axialen Winkel
+nur bei erzwungenem Überhang. Bericht: Zeile „dünn an Anfangs- und Endkanten“ (Hinweis); Meldung im
+Lauf. Konzept: Absatz „Anfangs- und Endkanten bei ‚zu dünn‘“ (Abschnitt Mindestgröße).
+*Gemessen:* Fontblock lauf_002 (`ergebnis.stl`, ohne Zonentest, also einschließlich geschützter
+Zonen): 193 Stellen / 541,9 mm² / 0,164 % → **53 Stellen / 170,7 mm² / 0,052 %** Mangel und 140
+Kanten / 371,2 mm². Übrig sind vor allem dünne Ränder auf dem Bett (x ≈ ±24, y ≈ 83 mm, z bis
+1,3 mm) und eine schmale Säule bei (−9,7; 66,7; 12 mm). Rechenzeit der Prüfung 14,7 → 19,7 s.
+*Angenommen und offen:* Der axiale Winkel ist für diagonale Unterseiten streng (dort wächst die Breite
+langsamer, die Kante bleibt eher Mangel); gewählt, weil es auf der sicheren Seite liegt. Ob die
+übrigen Randstellen auf dem Bett drucken, entscheidet nur der Druck. Die Höhe d_min / tan θ_w plus
+eine Schicht gilt für eine Keilspitze mit glatter Unterseite; geglättete Treppen am Netz sind nur am
+Fontblock gemessen.
+**2. Aufräumen.** Nichts angefallen.
+**3. Optimierung.** Keine; +5 s je Prüfung am Fontblock, nicht gemessen nötig.
+**4. Richtigkeit.** `tests/test_duenne_kanten.py` (11): Keil → Hinweis, 45°-Rippe 0,9 mm → Mangel,
+Wand auf dem Bett → Mangel, Endkante oben, dünne Platte mit Luft auf beiden Seiten → Mangel, ohne
+Winkel unverändert (gleiche Stellen), 30° gegen 45°, unsinnige Winkel. Gefunden beim Bau: Die vier
+Eckreste eines breiten Rechtecks ergeben genau die Meldeschranke -- für die Verfolgung zählen nur
+Teilstücke ab der Schranke; GEOS-Topologiefehler an ungültigen Schnittpolygonen im CLI-Lauf, jetzt
+`make_valid`. 48 betroffene Testdateien: 1417 bestanden, die 13 Fehler (eine Vorrichtung in
+`test_cli.py`) behoben und neu grün; Übersetzung und Umlaute grün; ruff sauber.

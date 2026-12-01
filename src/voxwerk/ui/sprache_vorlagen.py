@@ -2492,6 +2492,24 @@ VORLAGEN: dict[str, str] = {
         "{3} layers) -- details in the report."
     ),
     (
+        "Dazu {0} dünne Stellen an Anfangs- und Endkanten (erste Schichten einer "
+        "Unterseite, letzte einer Oberseite; Hinweis, kein Mangel)."
+    ): (
+        "Also {0} thin spots at start and end edges (first layers of an underside, "
+        "last layers of a top side; note, not a defect)."
+    ),
+    (
+        "{0}: erste Schichten einer Unterseite unter dem Überhangwinkel oder letzte "
+        "einer Oberseite, innerhalb d_min / tan(Winkel) breit; Hinweis, kein Mangel"
+    ): (
+        "{0}: first layers of an underside within the overhang angle or last layers "
+        "of a top side, wide within d_min / tan(angle); note, not a defect"
+    ),
+    (
+        "Der Winkel der Kantenregel muss zwischen 0 und 90 Grad liegen "
+        "(ausschließlich), angegeben ist {0}."
+    ): ("The angle of the edge rule must lie between 0 and 90 degrees (exclusive), given is {0}."),
+    (
         "Zusätzlich {0} dünne Stellen in geschützten Zonen (von dir so gewählt, "
         "zählen nicht als Mangel)."
     ): (

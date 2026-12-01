@@ -2695,6 +2695,7 @@ KATALOG: dict[str, str] = {
         "below the crumb limit, not counted as loose fragments"
     ),
     "dünn, aber geschützt": "thin, but protected",
+    "dünn an Anfangs- und Endkanten": "thin at start and end edges",
     "Stützkennwert der Optimierung": "Support value of the optimisation",
     "geschätzte Kontaktfläche relativ zur Grundfläche des Bauraums": (
         "estimated contact area relative to the base area of the design space"

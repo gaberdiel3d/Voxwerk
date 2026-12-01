@@ -998,6 +998,16 @@ def baue_bericht(
                         "Zonen (vom Nutzer gewählt); zählen nicht als Mangel",
                     )
                 )
+            if duennebefund.stellen_kante:
+                fertigung.zeilen.append(
+                    Zeile(
+                        "dünn an Anfangs- und Endkanten",
+                        str(len(duennebefund.stellen_kante)),
+                        f"{_zahl(duennebefund.flaeche_kante_mm2, 1, 'mm2')}: erste Schichten "
+                        "einer Unterseite unter dem Überhangwinkel oder letzte einer Oberseite, "
+                        "innerhalb d_min / tan(Winkel) breit; Hinweis, kein Mangel",
+                    )
+                )
 
     bruecken = bericht.abschnitt("Brücken und Überhänge") if not isotrop else Abschnitt("Brücken")
     if brueckenbefund is None:

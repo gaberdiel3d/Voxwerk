@@ -57,6 +57,7 @@ from voxwerk.manufacturing.ueberhang import (
     regel_wie_vor_dem_30_11,
     steigungsbruch,
     ueberhangregel,
+    wirksamer_winkel,
 )
 from voxwerk.optimize import (
     Checkpoint,
@@ -414,12 +415,19 @@ def _duenne_stellen(netz, aufgabe, schnitte=None):
     gefordert = aufgabe.drucker.geforderter_mindestdurchmesser_mm
     if gefordert is None:
         return None
+    # Kantenregel (Nutzerentscheidung 01.12.2026, `_Kantenregel`): nur wenn der Ueberhangfilter
+    # die Unterseiten auf den Winkel begrenzt. Ohne ihn hat eine Unterseite keine bekannte Neigung.
+    winkel = None
+    if aufgabe.drucker.ueberhang_erzwungen:
+        wirksam = wirksamer_winkel(aufgabe.drucker.ueberhangwinkel_grad)
+        winkel = wirksam if wirksam > 0.0 else None
     return finde_duenne_stellen(
         netz,
         schichthoehe_mm=aufgabe.drucker.schichthoehe_mm,
         min_durchmesser_mm=gefordert,
         geschuetzt=geschuetzt_test(aufgabe),
         schnitte=schnitte,
+        kantenwinkel_grad=winkel,
     )
 
 
@@ -1773,6 +1781,11 @@ def rechne_projekt(
         melde(
             f"Zusätzlich {len(duennebefund.stellen_geschuetzt)} dünne Stellen in geschützten "
             "Zonen (von dir so gewählt, zählen nicht als Mangel)."
+        )
+    if duennebefund is not None and duennebefund.stellen_kante:
+        melde(
+            f"Dazu {len(duennebefund.stellen_kante)} dünne Stellen an Anfangs- und Endkanten "
+            "(erste Schichten einer Unterseite, letzte einer Oberseite; Hinweis, kein Mangel)."
         )
 
     # **Der Lauf ist durch; das Bauteil ist damit nicht geprueft.** Was

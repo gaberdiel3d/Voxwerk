@@ -339,6 +339,16 @@ class Duennebefund:
     Optimierer geformt. Sie zählen nicht zu `stellen`, `anteil` und `in_ordnung`,
     stehen aber im Bericht."""
 
+    stellen_kante: tuple[DuenneStelle, ...] = ()
+    """Anfangs- und Endkanten (Nutzerentscheidung 01.12.2026, Regel bei `_Kantenregel`): die ersten
+    Schichten einer Unterseite unter dem Überhangwinkel oder die letzten einer Oberseite. Sie zählen
+    nicht zu `stellen`, `anteil` und `in_ordnung`, stehen aber als Hinweis im Bericht."""
+
+    @property
+    def flaeche_kante_mm2(self) -> float:
+        """Dünne Fläche an Anfangs- und Endkanten, über alle Schichten summiert."""
+        return sum(s.flaeche_mm2 for s in self.stellen_kante)
+
     @property
     def flaeche_geschuetzt_mm2(self) -> float:
         """Dünne Fläche in geschützten Zonen, über alle Schichten summiert."""
@@ -372,6 +382,7 @@ def finde_duenne_stellen(
     mindestflaeche_mm2: float | None = None,
     geschuetzt: Callable[[np.ndarray], np.ndarray] | None = None,
     schnitte: list[Schichtschnitt] | None = None,
+    kantenwinkel_grad: float | None = None,
 ) -> Duennebefund:
     """Sucht je Schicht die Gebiete, die duenner sind als der Mindestdurchmesser.
 
@@ -404,6 +415,8 @@ def finde_duenne_stellen(
             gefundene Stellen kommen in `stellen_geschuetzt` und zaehlen nicht
             als Mangel.
         schnitte: Die Schnitte aus `schichtschnitte`, wenn schon gerechnet.
+        kantenwinkel_grad: Der wirksame Überhangwinkel (ab der Druckrichtung) für die
+            Kantenregel (`_Kantenregel`). Ohne Angabe gibt es keine Kantenregel: jede Stelle zählt.
 
     Returns:
         Der Befund: die Stellen, groesste zuerst, dazu die geschnittene Flaeche
@@ -434,6 +447,16 @@ def finde_duenne_stellen(
     else:
         grenze = float(mindestflaeche_mm2)
     form = {"quad_segs": OEFFNUNG_SEGMENTE, "join_style": OEFFNUNG_ECKEN}
+    if kantenwinkel_grad is not None and not (0.0 < kantenwinkel_grad < 90.0):
+        raise ValueError(
+            "Der Winkel der Kantenregel muss zwischen 0 und 90 Grad liegen (ausschließlich), "
+            f"angegeben ist {kantenwinkel_grad}."
+        )
+    # Je Schicht Material und dünner Rest in **gemeinsamen** Koordinaten (Druck-x, Druck-y);
+    # `to_2D` legt jede Schicht in ein eigenes ebenes System. Nur für die Kantenregel.
+    material: dict[int, object] = {}
+    duenn: dict[int, object] = {}
+    kandidaten: list[tuple[DuenneStelle, object]] = []
 
     stellen: list[DuenneStelle] = []
     stellen_gesch: list[DuenneStelle] = []
@@ -451,6 +474,14 @@ def finde_duenne_stellen(
             geschnitten += float(polygon.area)
             geoeffnet = polygon.buffer(-halbmesser, **form).buffer(halbmesser, **form)
             rest = polygon.difference(geoeffnet)
+            if kantenwinkel_grad is not None:
+                _sammle(material, i, _global(polygon, nach_3d))
+                # Nur Teilstücke über der Meldeschranke, wie bei den Meldungen unten: Die vier
+                # Eckreste eines breiten Rechtecks ergeben zusammen genau die Schranke und dürfen
+                # einen breiten Querschnitt nicht zu einem dünnen machen.
+                for teil in getattr(rest, "geoms", [rest]):
+                    if not teil.is_empty and teil.area >= grenze:
+                        _sammle(duenn, i, _global(teil, nach_3d))
             if rest.is_empty:
                 continue
             for teil in getattr(rest, "geoms", [rest]):
@@ -468,9 +499,27 @@ def finde_duenne_stellen(
                     geschuetzt(_np.array([stelle.ort_mm], dtype=_np.float64))[0]
                 ):
                     stellen_gesch.append(stelle)
+                elif kantenwinkel_grad is not None:
+                    kandidaten.append((stelle, _global(teil, nach_3d)))
                 else:
                     stellen.append(stelle)
         schichten += int(getroffen)
+
+    stellen_kante: list[DuenneStelle] = []
+    if kantenwinkel_grad is not None:
+        tan = math.tan(math.radians(kantenwinkel_grad))
+        regel = _Kantenregel(
+            material=material,
+            duenn=duenn,
+            reichweite_mm=schichthoehe_mm * tan * (1.0 + OEFFNUNG_TOLERANZ),
+            hoechstens_schichten=int(math.floor(min_durchmesser_mm / tan / schichthoehe_mm)) + 1,
+            grenze_mm2=grenze,
+        )
+        for stelle, flaeche in kandidaten:
+            if regel.ist_kante(stelle.schicht, flaeche):
+                stellen_kante.append(stelle)
+            else:
+                stellen.append(stelle)
 
     return Duennebefund(
         stellen=tuple(sorted(stellen, key=lambda s: -s.flaeche_mm2)),
@@ -479,4 +528,90 @@ def finde_duenne_stellen(
         min_durchmesser_mm=float(min_durchmesser_mm),
         mindestflaeche_mm2=grenze,
         stellen_geschuetzt=tuple(sorted(stellen_gesch, key=lambda t: -t.flaeche_mm2)),
+        stellen_kante=tuple(sorted(stellen_kante, key=lambda t: -t.flaeche_mm2)),
     )
+
+
+def _global(geometrie, nach_3d: np.ndarray):
+    """Ein ebenes Gebiet einer Schicht in Druck-x und Druck-y (die Schnittebene ist waagerecht).
+
+    **Gültig gemacht** (`make_valid`): Schnittpolygone eines Dreiecksnetzes können sich selbst
+    berühren; die Messung je Polygon verträgt das, Vereinigung und Schnitt zwischen Schichten nicht
+    (GEOS „side location conflict“ im Lauf aus `tests/test_cli.py`).
+    """
+    import shapely
+    from shapely import affinity
+
+    m = np.asarray(nach_3d)
+    gedreht = affinity.affine_transform(
+        geometrie, [m[0, 0], m[0, 1], m[1, 0], m[1, 1], m[0, 3], m[1, 3]]
+    )
+    return gedreht if gedreht.is_valid else shapely.make_valid(gedreht)
+
+
+def _sammle(ablage: dict[int, object], schicht: int, geometrie) -> None:
+    alt = ablage.get(schicht)
+    ablage[schicht] = geometrie if alt is None else alt.union(geometrie)
+
+
+@dataclass(frozen=True)
+class _Kantenregel:
+    """Ob eine dünne Stelle eine Anfangs- oder Endkante ist (Nutzerentscheidung 01.12.2026).
+
+    **Warum.** Eine Unterseite unter dem Überhangwinkel beginnt mit einer Kante. Ein waagerechter
+    Schnitt knapp darüber ist schmaler als d_min, gleich wie dick die Wand weiter oben wird; am
+    Fontblock (lauf_002) waren das 70 % der gemeldeten Fläche (`docs/arbeitsstand.md`).
+
+    **Die Regel.** Die Stelle wird Schicht für Schicht nach unten und nach oben verfolgt. Von einer
+    Schicht zur nächsten darf sie um `reichweite_mm` = h_s · tan(Winkel) zur Seite wandern -- so
+    weit, wie eine Wand unter dem Überhangwinkel je Schicht wandert. In der Nachbarschicht zählt das
+    Material in dieser Reichweite: Ist es kleiner als die Meldeschranke, liegt dort **Luft**; ist
+    sein dünner Teil kleiner als die Meldeschranke, ist die Stelle in einem **breiten Querschnitt**
+    angekommen; sonst geht die Verfolgung mit dem dünnen Teil weiter. Unter Schicht 0 liegt das
+    **Bett**.
+
+    Anfangskante: unten Luft, oben breit; Endkante: unten breit, oben Luft. In beiden Fällen darf
+    die dünne Säule höchstens `hoechstens_schichten` Schichten hoch sein, d_min / tan(Winkel) plus
+    eine Schicht: So hoch ist eine Keilspitze unter genau dem Überhangwinkel dünner als d_min. Alles
+    andere bleibt ein Mangel -- auch auf dem Bett, auch eine Stelle mit Luft auf beiden Seiten, und
+    eine schräge dünne Rippe, deren Verfolgung länger dünn bleibt (Gegenbeispiel aus der Prüfung).
+    """
+
+    material: dict[int, object]
+    duenn: dict[int, object]
+    reichweite_mm: float
+    hoechstens_schichten: int
+    grenze_mm2: float
+
+    def _verfolge(self, schicht: int, flaeche, richtung: int) -> tuple[str, int]:
+        """("luft" | "breit" | "bett" | "weiter", Zahl der dünnen Schichten auf dem Weg)."""
+        aktuell = flaeche
+        schritte = 0
+        j = schicht
+        while True:
+            j += richtung
+            if j < 0:
+                return "bett", schritte
+            nah = aktuell.buffer(self.reichweite_mm)
+            mat = self.material.get(j)
+            dort = nah.intersection(mat) if mat is not None else None
+            if dort is None or dort.area < self.grenze_mm2:
+                return "luft", schritte
+            rest = self.duenn.get(j)
+            weiter = nah.intersection(rest) if rest is not None else None
+            if weiter is None or weiter.area < self.grenze_mm2:
+                return "breit", schritte
+            schritte += 1
+            if schritte >= self.hoechstens_schichten:
+                return "weiter", schritte
+            aktuell = weiter
+
+    def ist_kante(self, schicht: int, flaeche) -> bool:
+        """Anfangs- oder Endkante nach der Regel oben; sonst ein Mangel."""
+        unten, n_unten = self._verfolge(schicht, flaeche, -1)
+        if unten in ("bett", "weiter"):
+            return False
+        oben, n_oben = self._verfolge(schicht, flaeche, +1)
+        if 1 + n_unten + n_oben > self.hoechstens_schichten:
+            return False
+        return (unten, oben) in (("luft", "breit"), ("breit", "luft"))
