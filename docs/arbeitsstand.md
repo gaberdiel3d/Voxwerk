@@ -11970,3 +11970,17 @@ Eckreste eines breiten Rechtecks ergeben genau die Meldeschranke -- für die Ver
 Teilstücke ab der Schranke; GEOS-Topologiefehler an ungültigen Schnittpolygonen im CLI-Lauf, jetzt
 `make_valid`. 48 betroffene Testdateien: 1417 bestanden, die 13 Fehler (eine Vorrichtung in
 `test_cli.py`) behoben und neu grün; Übersetzung und Umlaute grün; ruff sauber.
+
+### Befund: Sägezähne an Unterseiten, Fontblock lauf_002 (01.12.2026)
+
+Nutzer: An den Unterseiten hängen nach unten zeigende Zacken in der Luft; der erzwungene Winkel nützt
+beim Druck so nichts. *Gemessen* (Wegwerfskript `scratchpad/zacken_weg.py`): 93 lokale Tiefpunkte
+des Netzes über dem Bett. Im **ungeglätteten** Dichtefeld der Optimierung (Schwelle 0,47) ist nach
+`unerreichbare_elemente` (45°) alles vom Bett aus gestützt außer 111 Voxeln -- genau die drei bekannten
+schwebenden Kraftzonen (55 / 28 / 28). Die Glättung vor dem Netz (Gauß 1,5 Voxel, Schwelle 0,4706)
+nimmt 4.994 Voxel weg, die vorher über der Schwelle lagen, 68 % davon mit höchstens drei Nachbarn
+in ihrer Schicht (dünn). Bei 62 der 93 Spitzen fiel solches Material direkt darunter oder daneben
+weg (3 Lagen tiefer, ±2 Voxel). *Deutung, nicht bewiesen:* Die Zähne hängen in der Optimierung an
+dünnen Stützketten, die die Glättung auflöst. *Nicht verwertbar:* Erreichbarkeit nach dem 5-Punkte-
+Stern auf dem geglätteten Feld meldet 49 % schwebend -- geglättete diagonale Schrägen fallen durch
+den Stern (nur achsparallele Nachbarn), das ist kein Befund über den Druck.
