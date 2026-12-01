@@ -11984,3 +11984,14 @@ weg (3 Lagen tiefer, ±2 Voxel). *Deutung, nicht bewiesen:* Die Zähne hängen i
 dünnen Stützketten, die die Glättung auflöst. *Nicht verwertbar:* Erreichbarkeit nach dem 5-Punkte-
 Stern auf dem geglätteten Feld meldet 49 % schwebend -- geglättete diagonale Schrägen fallen durch
 den Stern (nur achsparallele Nachbarn), das ist kein Befund über den Druck.
+
+### Vergleich: Fontblock „Ohne Stützen“ gegen „Möglichst wenig Stützen“ (01.12.2026)
+
+Wunsch des Nutzers („das Problem ist das Erzwingen von Überhängen“). lauf_003 in
+`examples/Fontblock.sopt`, sonst wie lauf_002 (richtung8, 45°, 0,65 mm). *Gemessen* (lauf_002 in
+Klammern): 113 Iterationen, 28,6 min, gesamt 34,3 min (111, 23,2, 28,1); Nachgiebigkeit
+**52,04 N·mm (57,34), −9,2 %**; Auslastung Voxel 0,168 (0,193), am Netz 0,219 (0,350);
+zu dünn 0,10 %, 124 Stellen (0,16 %, 185; beide noch ohne Kantenregel gezählt); Stützen im Slicer
+einplanen: 14 Stellen außerhalb der Überhang- oder Brückenvorgaben; Startinseln am Netz
+(`scratchpad/inseln.py`) 35 (25). Bild `scratchpad/vergleich_002_003.png`: Unterseite von lauf_003
+ohne Sägezähne, glatter Verlauf; dafür im Slicer Stützen an 14 Stellen.
