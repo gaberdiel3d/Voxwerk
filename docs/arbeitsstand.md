@@ -11995,3 +11995,27 @@ zu dünn 0,10 %, 124 Stellen (0,16 %, 185; beide noch ohne Kantenregel gezählt)
 einplanen: 14 Stellen außerhalb der Überhang- oder Brückenvorgaben; Startinseln am Netz
 (`scratchpad/inseln.py`) 35 (25). Bild `scratchpad/vergleich_002_003.png`: Unterseite von lauf_003
 ohne Sägezähne, glatter Verlauf; dafür im Slicer Stützen an 14 Stellen.
+
+## Stützgewicht und Streben unter Startinseln (01.12.2026)
+
+### Vergleich der Stützgewichte am Fontblock (Modus „Möglichst wenig Stützen“)
+
+| | lauf_002 ohne | lauf_003 Gewicht 1 | lauf_004 Gewicht 5 | lauf_005 Gewicht 20 |
+|---|---|---|---|---|
+| Nachgiebigkeit N·mm | 57,34 | 52,04 | 53,52 | 56,98 |
+| Auslastung am Netz | 0,350 | 0,219 | 0,262 | 0,300 |
+| Stützen im Slicer (Netzprüfung) | -- | 14 | 4 | 4 |
+| zu dünn | 0,16 % | 0,10 % | 0,17 % | 0,21 % |
+| Startinseln (`inseln.py`) | 25 | 35 | 32 | 30 |
+| davon über Material | 3 | 7 | 26 | 28 |
+
+### Streben (gebaut, Commit d6d9fb1) -- erste Messung am echten Teil
+
+lauf_004 neu fertiggestellt mit Streben (`scratchpad/streben_lauf004.py`, Ausgabe im Scratchpad):
+23 Streben, 0,7 bis 29,2 mm, zusammen 3.144 mm³ = **+4,76 %** gegen das Zielvolumen (Schätzung
+vorher 2 %, ohne die doppelte Dicke langer Streben); 4 Inseln für den Slicer. *Zwei Mängel:*
+(1) Am fertigen Netz bleiben 12 Startinseln (`inseln.py`, Schichten 0,2 mm, 45°-Rand 0,2 mm): Die
+Erkennung auf der Voxellage (0,65 mm, Reichweite als Quadrat) findet kleine Inseln des Netzes nicht.
+(2) Die Streben selbst werden zu dünn: zu dünne Fläche 212 → 516 mm², 118 neue Stellen; die Strebe
+hat genau die Mindestdicke, Marching Cubes und Taubin nehmen etwas weg. Offen, Vorschlag an den
+Nutzer: Streben mit einem Voxel Zuschlag; Inseln am fertigen Netz in Druckschichten erkennen.
