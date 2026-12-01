@@ -2697,6 +2697,9 @@ KATALOG: dict[str, str] = {
     "dünn, aber geschützt": "thin, but protected",
     "dünn an Anfangs- und Endkanten": "thin at start and end edges",
     "  Startinseln am fertigen Netz: keine": "  Start islands on the finished mesh: none",
+    "  Keine weitere Runde: die geplanten Streben ändern nichts mehr.": (
+        "  No further round: the planned struts no longer change anything."
+    ),
     "Stützkennwert der Optimierung": "Support value of the optimisation",
     "geschätzte Kontaktfläche relativ zur Grundfläche des Bauraums": (
         "estimated contact area relative to the base area of the design space"

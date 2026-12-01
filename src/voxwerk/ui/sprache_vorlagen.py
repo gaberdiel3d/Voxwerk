@@ -2519,6 +2519,7 @@ VORLAGEN: dict[str, str] = {
         "On the finished mesh {0} regions start in mid-air (start islands, height about "
         "{1} mm); they need a support in the slicer."
     ),
+    "    ohne Strebe ({0}) bei {1}, {2}, {3} mm": "    without strut ({0}) at {1}, {2}, {3} mm",
     "  Startinseln am Netz: {0}, davon mit Strebe {1}, für den Slicer {2}": (
         "  Start islands on the mesh: {0}, with strut {1}, for the slicer {2}"
     ),

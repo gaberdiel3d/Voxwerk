@@ -309,3 +309,79 @@ class TestGetragenerFuss:
         b = _mit_streben(f, g, befund) > SCHWELLE
         marken, anzahl = ndimage.label(b, structure=np.ones((3, 3, 3), bool))
         assert anzahl == 1, "alles hängt über die Streben am Sockel auf dem Bett"
+
+
+class TestAstAmStamm:
+    """Nutzer, 01.12.2026: Äste, die aus anderen Streben kommen, hatten Knoten oder Ansätze, die
+    auf der anderen Seite des Stamms herauskamen (die Achsverlängerung unten samt Kegel lief schräg
+    durch den Stamm)."""
+
+    def test_ast_ragt_nicht_durch_den_stamm(self):
+        from voxwerk.postprocess.streben import Strebe
+
+        f, g = _feld(nz=30, ny=21, nx=21)
+        leer = np.zeros(f.size, bool)
+        stamm = Strebe(
+            0, (0.0, 0.0, 0.0), 10.0, 2.0, oben=(20.0, 10.0, 10.0), unten=(1.0, 10.0, 10.0)
+        )
+        ast = Strebe(
+            1,
+            (0.0, 0.0, 0.0),
+            8.0,
+            2.0,
+            oben=(26.0, 10.0, 18.0),
+            unten=(13.0, 10.0, 11.0),
+            traeger=0,
+        )
+        form = f.shape
+        nur_stamm = zeichne_streben(f.ravel(), g, (stamm,), leer, 2.0, 0.1).reshape(form) > 0.5
+        beide = zeichne_streben(f.ravel(), g, (stamm, ast), leer, 2.0, 0.1).reshape(form) > 0.5
+        nur_ast = beide & ~nur_stamm
+        assert nur_ast.any()
+        assert not nur_ast[:, :, :10].any(), "nichts vom Ast auf der abgewandten Seite des Stamms"
+
+    def test_planung_merkt_den_traeger(self):
+        f, g = _feld(nz=30, ny=31, nx=31)
+        f[0:4, 0:6, 0:6] = 1.0
+        f[9, 6, 6] = 1.0
+        f[20, 14, 14] = 1.0
+        befund = _plane(f, g)
+        assert len(befund.streben) == 2
+        unten, oben = befund.streben
+        assert unten.traeger is None
+        assert oben.traeger == 0, "die obere Strebe steht auf der unteren"
+
+
+class TestInselAnDerWand:
+    """Nutzer, 01.12.2026: Am Fontblock lagen alle als Hindernis abgelehnten Inseln 1 bis 2 Voxel
+    neben dem leeren Bereich; der fertige Querschnitt um den Inselpunkt stieß schon oben an."""
+
+    def test_strebe_setzt_etwas_innen_an(self):
+        f, g = _feld(nz=20, ny=21, nx=21)
+        leer = np.zeros(f.shape, bool)
+        leer[:, :, 0:2] = True
+        f[0:4, 4:17, 2:14] = 1.0
+        f[12:14, 8:13, 2:4] = 1.0  # Insel direkt an der Wand
+        befund = _plane(f, g, leer=leer)
+        assert befund.blockiert == 0
+        (strebe,) = [s for s in befund.streben if s.schicht == 12]
+        assert strebe.oben[2] >= 4, "der Ansatz liegt so weit innen, dass der Querschnitt passt"
+
+    def test_freie_insel_behaelt_ihren_ansatz(self):
+        f, g = _feld()
+        f[0:4, 4:17, 4:17] = 1.0
+        f[12, 10, 10] = 1.0
+        (strebe,) = _plane(f, g).streben
+        assert strebe.oben[1:] == (10.0, 10.0)
+
+    def test_verlaengerung_oben_kippt_nicht_in_die_wand(self):
+        """Fuß weiter innen als der Ansatz: Die Achse steigt zur Wand hin; die Verlängerung über
+        der Insel geht senkrecht nach oben, nicht schräg in den leeren Bereich."""
+        f, g = _feld(nz=20, ny=21, nx=21)
+        leer = np.zeros(f.shape, bool)
+        leer[:, :, 0:2] = True
+        f[0:4, 4:17, 8:16] = 1.0
+        f[12:15, 8:13, 2:5] = 1.0
+        befund = _plane(f, g, leer=leer)
+        assert befund.blockiert == 0
+        assert any(s.schicht == 12 for s in befund.streben)

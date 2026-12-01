@@ -461,6 +461,7 @@ def _streben_nachoptimieren(
     dichte, ab = ergebnis.dichte, int(ergebnis.iterationen)
     alle: list = []
     runden = 0
+    vorige_wege: set = set()
     befund = None
     for runde in range(STREBEN_RUNDEN + 1):
         vorab = fertiges_netz(
@@ -494,6 +495,8 @@ def _streben_nachoptimieren(
             f"  Startinseln am Netz: {len(inseln)}, davon mit Strebe {len(befund.streben)}, "
             f"für den Slicer {befund.fuer_den_slicer}"
         )
+        for grund, ort in befund.abgelehnt:
+            melde(f"    ohne Strebe ({grund}) bei {ort[0]:.1f}, {ort[1]:.1f}, {ort[2]:.1f} mm")
         if not befund.streben or runde == STREBEN_RUNDEN:
             break
         leer = aufgabe.zonen.leer
@@ -501,6 +504,14 @@ def _streben_nachoptimieren(
         # Kern schlank und ohne Kegel (gemessen mit Kegel im Kern: +13 % Nachgiebigkeit); der Kegel
         # nur in der freien Hülle, und die Hülle enthält den ganzen Kern.
         kern = zeichne_streben(null, gitter, befund.streben, leer, kern_mm) > 0.5
+        # **Kein Fortschritt, keine Runde** (Prüfung durch Codex: am Fontblock kosteten Runde 2
+        # und 3 10,3 min und senkten die Inselzahl nicht): Abbruch, wenn der Kern keine neue
+        # Entwurfszelle festlegt oder dieselben Streben wie in der Runde davor geplant sind.
+        wege = {(s.oben, s.unten) for s in befund.streben}
+        if not (kern & aktuell.zonen.aktiv).any() or wege == vorige_wege:
+            melde("  Keine weitere Runde: die geplanten Streben ändern nichts mehr.")
+            break
+        vorige_wege = wege
         huelle = zeichne_streben(null, gitter, befund.streben, leer, saat_mm, STREBE_KEGEL)
         saat = (huelle > 0.5) | kern
         voll = np.zeros(gitter.nel)
@@ -1461,6 +1472,9 @@ def rechne_projekt(
         aufgabe, ergebnis, konstanten, ziel, glaettung, feldglaettung, melde
     )
     warnungen.extend(strebentexte)
+    # Das gespeicherte Dichtefeld ist das Feld **nach** den Streben (Prüfung durch Codex: sonst
+    # passt es nicht zum Netz).
+    schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, dichte_fuer_netz, aufgabe.gitter)
     fertig = fertiges_netz(
         dichte_fuer_netz,
         aufgabe,

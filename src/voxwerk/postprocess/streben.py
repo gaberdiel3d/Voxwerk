@@ -50,6 +50,10 @@ class Strebe:
     unten: tuple[float, float, float]
     """Unteres Ende der Mittellinie (Lage, y, x) in Voxeln, eine Lage über dem tragenden
     Material."""
+    traeger: int | None = None
+    """Steht der Fuß auf einer früher geplanten Strebe (Verzweigung), deren Nummer; sonst None.
+    Ein Ast endet am Fuß ohne Verlängerung und wird unten nicht dicker als der Stamm dort (Nutzer,
+    01.12.2026: sonst Knoten und Ansätze, die auf der anderen Seite des Stamms herauskommen)."""
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,11 @@ class Strebenbefund:
     """Startinseln ohne Material im Kegel darunter: Sie brauchen eine Stütze im Slicer."""
     blockiert: int
     """Startinseln, deren Strebe durch einen leeren Bereich ginge: ebenfalls Stütze im Slicer."""
+    abgelehnt: tuple[tuple[str, tuple[float, float, float]], ...] = ()
+    """Je abgelehnter Insel der Grund und der Ort (Druckkoordinaten): `kein_material` (nichts im
+    Kegel), `nicht_getragen` (Material im Kegel, aber nicht mit dem Bett verbunden),
+    `fuss_zu_schmal` (getragen, aber der Querschnitt steht nirgends ganz darauf), `hindernis`
+    (alle geprüften Füße durch leere Zellen versperrt). Prüfung durch Codex, 01.12.2026."""
 
     @property
     def fuer_den_slicer(self) -> int:
@@ -167,8 +176,13 @@ def startinseln_am_netz(
     return inseln
 
 
-def _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite):
-    """Das Ziel (Lage, y, x) einer Strebe von der Insel in Lage k, oder `None` (nur Bett).
+FUSS_KANDIDATEN = 30
+"""So viele Fußpunkte prüft die Planung je Insel, bevor sie „Hindernis“ meldet (Prüfung durch Codex:
+bisher wurde nach dem ersten versperrten Fuß aufgegeben). [A]"""
+
+
+def _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnose=None):
+    """Die Fußpunkte (Lage, y, x) einer Strebe von der Insel in Lage k, der beste zuerst.
 
     In Lage j zählt eine Stelle im Kegel (Abstand zur Insel höchstens (k - j - 1) tan θ; die
     Mittellinie erreicht das Ziel in Lage j + 1), an der der ganze Strebenquerschnitt (`scheibe`)
@@ -178,17 +192,28 @@ def _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite):
     Prüfung durch Codex (01.12.2026): Die Reichweite ist **rund** (Scheibe h · tan θ, nicht ein
     Quadrat, das diagonal √2-mal so weit reicht), und der Fuß steht nur auf **getragenem**
     Material -- mit dem Bett verbunden; eine selbst schwebende Platte zählt nicht.
+
+    Als **Folge**: erst der nächste Punkt der höchsten Lage mit Treffer, dann die weiteren dieser
+    Lage nach Abstand, dann die tieferen Lagen. `diagnose` (dict) hält fest, ob Material bzw.
+    getragenes Material im Kegel lag.
     """
+    diagnose = {} if diagnose is None else diagnose
+    diagnose.update(material=False, getragen=False)
     for j in range(k - 2, bett - 1, -1):
         im_kegel = abstand <= (k - j - 1) * tan + 1e-9
         if not (b[j] & im_kegel).any():
             continue
+        diagnose["material"] = True
+        if not (getragen[j] & im_kegel).any():
+            continue
+        diagnose["getragen"] = True
         grund = ndimage.binary_dilation(getragen[j], structure=reichweite)
         traegt = ndimage.binary_erosion(grund, structure=scheibe) & getragen[j] & im_kegel
         if traegt.any():
-            ty, tx = np.unravel_index(np.argmin(np.where(traegt, abstand, np.inf)), abstand.shape)
-            return j, int(ty), int(tx)
-    return None
+            stellen = np.flatnonzero(traegt)
+            for i in stellen[np.argsort(abstand.ravel()[stellen], kind="stable")]:
+                ty, tx = divmod(int(i), abstand.shape[1])
+                yield j, ty, tx
 
 
 def _stab(
@@ -217,6 +242,22 @@ def _stab(
         np.linalg.norm(p - naechster, axis=-1) <= ra + (radius - ra) * t + 1e-9
     )
     return zellen
+
+
+def _ansatz(insel: np.ndarray, leer: np.ndarray, radius: float) -> np.ndarray:
+    """Wo die Strebe oben ansetzen darf (Maske der Insellage).
+
+    Die Inselzellen, um die der fertige Querschnitt (`radius`, mit einem Voxel Rand) frei von
+    leeren Zellen ist. Liegt die ganze Insel zu nah an einem leeren Bereich (Nutzer, 01.12.2026:
+    am Fontblock alle sechs abgelehnten Inseln 1 bis 2 Voxel neben der Wand), die freien Zellen
+    höchstens `radius` - 1 neben der Insel: Der Querschnitt überlappt die Insel dann noch um einen
+    Voxel. Gibt es auch die nicht, die Insel selbst (die Hindernisprüfung entscheidet).
+    """
+    frei = ndimage.distance_transform_edt(~leer) >= radius + 1.0
+    if (insel & frei).any():
+        return insel & frei
+    nah = ndimage.distance_transform_edt(~insel) <= max(radius - 1.0, 0.0)
+    return nah & frei if (nah & frei).any() else insel
 
 
 def plane_streben(
@@ -276,7 +317,10 @@ def plane_streben(
     mitten = gitter.elementmittelpunkte().reshape(nz, ny, nx, 3)
 
     streben: list[Strebe] = []
+    # Welche Strebe eine Zelle belegt (-1: keine), damit ein Ast seinen Stamm kennt.
+    strebe_nr = np.full(form, -1, dtype=np.int64)
     ueber_bett = blockiert = 0
+    abgelehnt: list = []
     # **Von unten nach oben**: Eine geplante Strebe ist für die Inseln darüber Material
     # (Verzweigung, Nutzer 01.12.2026). Keine Insel wird übersprungen, auch wenn in der Voxellage
     # darunter Material liegt: Inseln des Netzes sitzen oft genau dort; dann findet die Suche das
@@ -284,28 +328,62 @@ def plane_streben(
     for k, insel in sorted(inseln, key=lambda e: e[0]):
         if k <= bett:
             continue
-        abstand, naechste = ndimage.distance_transform_edt(~insel, return_indices=True)
-        ziel = _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite)
+        abstand, naechste = ndimage.distance_transform_edt(
+            ~_ansatz(insel, leer3[k : k + math.ceil(r_zeichnen) + 1].any(axis=0), radius),
+            return_indices=True,
+        )
+        diagnose: dict = {}
+        ziel = None
+        pruef = None
+        geprueft = 0
+        for j, ty, tx in _suche_ziel(
+            b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnose
+        ):
+            if geprueft >= FUSS_KANDIDATEN:
+                break
+            geprueft += 1
+            qy, qx = int(naechste[0, ty, tx]), int(naechste[1, ty, tx])
+            oben = np.array([k, qy, qx], dtype=np.float64)
+            unten = np.array([j + 1, ty, tx], dtype=np.float64)
+            # Hindernisse: Der **fertige** Querschnitt muss auf der ganzen, verlängerten Achse frei
+            # sein -- das ist die Verbindung. Der dicker gezeichnete Rand darf an leeren Zellen
+            # abgeschnitten werden (`zeichne_streben`).
+            achse = oben - unten
+            n = float(np.linalg.norm(achse))
+            u = achse / n if n > 0 else np.zeros(3)
+            # Auf einer Strebe (Ast) keine Verlängerung nach unten: sie liefe durch den Stamm.
+            ast = strebe_nr[j, ty, tx] >= 0
+            versuch = _stab(form, unten if ast else unten - u * r_zeichnen, oben, radius) | _stab(
+                form, oben, oben + np.array([r_zeichnen, 0.0, 0.0]), radius
+            )
+            if not (versuch & leer3).any():
+                ziel, pruef = (j, ty, tx), versuch
+                break
+        iy, ix = np.argwhere(insel).mean(axis=0)
+        ort = mitten[k, int(round(iy)), int(round(ix))]
+        ort_mm = (float(ort[0]), float(ort[1]), float(ort[2]))
         if ziel is None:
-            ueber_bett += 1
+            if not diagnose.get("material"):
+                grund = "kein_material"
+            elif not diagnose.get("getragen"):
+                grund = "nicht_getragen"
+            elif geprueft == 0:
+                grund = "fuss_zu_schmal"
+            else:
+                grund = "hindernis"
+            abgelehnt.append((grund, ort_mm))
+            if grund == "hindernis":
+                blockiert += 1
+            else:
+                ueber_bett += 1
             continue
         j, ty, tx = ziel
         qy, qx = int(naechste[0, ty, tx]), int(naechste[1, ty, tx])
-        oben = np.array([k, qy, qx], dtype=np.float64)
-        unten = np.array([j + 1, ty, tx], dtype=np.float64)
-        # Hindernisse: Der **fertige** Querschnitt muss auf der ganzen, verlängerten Achse frei sein
-        # -- das ist die Verbindung. Der dicker gezeichnete Rand darf an leeren Zellen abgeschnitten
-        # werden (`zeichne_streben`); mit ihm geprüft blieben am Fontblock 14 statt 3 Inseln übrig,
-        # weil er an der Außenwand über die Hülle des Bauteils ragte.
-        achse = oben - unten
-        u = achse / float(np.linalg.norm(achse)) if np.linalg.norm(achse) > 0 else np.zeros(3)
-        pruef = _stab(form, unten - u * r_zeichnen, oben + u * r_zeichnen, radius)
-        if (pruef & leer3).any():
-            blockiert += 1
-            continue
         # Als Material für die folgenden Inseln (Verzweigung) dieselbe Geometrie, die auch geprüft
         # wird: der fertige Querschnitt auf der verlängerten Achse (Prüfung durch Codex).
         zellen = pruef & ~leer3
+        traeger = int(strebe_nr[j, ty, tx])
+        strebe_nr[zellen & (strebe_nr < 0)] = len(streben)
         b |= zellen
         getragen |= zellen
         iy, ix = np.argwhere(insel).mean(axis=0)
@@ -318,9 +396,10 @@ def plane_streben(
                 durchmesser_mm=durchmesser,
                 oben=(float(k), float(qy), float(qx)),
                 unten=(float(j + 1), float(ty), float(tx)),
+                traeger=traeger if traeger >= 0 else None,
             )
         )
-    return Strebenbefund(tuple(streben), ueber_bett, blockiert)
+    return Strebenbefund(tuple(streben), ueber_bett, blockiert, tuple(abgelehnt))
 
 
 def zeichenradius(r_ziel: float, sigma: float, schwelle: float) -> float:
@@ -371,25 +450,48 @@ def zeichne_streben(
     dicker, damit die Strebe stabil druckt und gut anbindet; `STREBE_KEGEL`). Oben an der Insel gilt
     `durchmesser_mm`.
 
-    Jede Mittellinie wird an beiden Enden entlang der Achse um einen Radius verlängert -- oben in
-    den Körper über der Insel, unten ins tragende Material; die Neigung bleibt. Leere Elemente
-    bleiben, wie sie sind.
+    Jede Mittellinie wird an beiden Enden um einen Radius verlängert -- oben senkrecht in den
+    Körper über der Insel, unten entlang der Achse ins tragende Material. Ein **Ast** (Fuß auf
+    einer anderen Strebe, `Strebe.traeger`) wird unten nicht verlängert, und sein unterer Radius ist
+    höchstens der des Stamms an der Ansatzstelle: Die runde Kappe am Fuß bleibt so im Stamm, statt
+    auf dessen anderer Seite als Ansatz oder Knoten herauszukommen (Nutzer, 01.12.2026). Leere
+    Elemente bleiben, wie sie sind.
     """
     form = (gitter.nelz, gitter.nely, gitter.nelx)
     neu = np.asarray(feld, dtype=np.float64).reshape(form).copy()
     leer3 = np.asarray(leer, dtype=bool).reshape(form)
     h = gitter.h_mm
     radius = 0.5 * durchmesser_mm / h
+    # Je gezeichneter Strebe: unteres Ende, oberes Ende, Radius unten (für die Äste).
+    gezeichnet: list[tuple[np.ndarray, np.ndarray, float]] = []
     for strebe in streben:
         a = np.array(strebe.unten, dtype=np.float64)
         b = np.array(strebe.oben, dtype=np.float64)
         laenge = float(np.linalg.norm(b - a))
         u = (b - a) / laenge if laenge > 0.0 else np.array([1.0, 0.0, 0.0])
-        a_ende, b_ende = a - u * radius, b + u * radius
-        unten_r = radius + 0.5 * kegel * float(np.linalg.norm(b_ende - a_ende))
-        zellen = _stab(form, a_ende, b_ende, radius, radius_a=unten_r) & ~leer3
+        ast = strebe.traeger is not None and 0 <= strebe.traeger < len(gezeichnet)
+        a_ende = a if ast else a - u * radius
+        unten_r = radius + 0.5 * kegel * (float(np.linalg.norm(b - a_ende)) + radius)
+        if ast:
+            unten_r = min(unten_r, _radius_an(gezeichnet[strebe.traeger], radius, a))
+        gezeichnet.append((a_ende, b, unten_r))
+        # Oben senkrecht um einen Radius in den Körper über der Insel verlängert (nicht entlang der
+        # schrägen Achse: die kippte an der Wand in den leeren Bereich, Fontblock 01.12.2026).
+        zellen = (
+            _stab(form, a_ende, b, radius, radius_a=unten_r)
+            | _stab(form, b, b + np.array([radius, 0.0, 0.0]), radius)
+        ) & ~leer3
         neu[zellen] = np.maximum(neu[zellen], 1.0)
     return neu.ravel()
+
+
+def _radius_an(stamm: tuple[np.ndarray, np.ndarray, float], radius: float, p: np.ndarray) -> float:
+    """Radius des gezeichneten Stamms (unten, oben, Radius unten) am Achspunkt nächst `p`."""
+    a, b, unten_r = stamm
+    d = b - a
+    nn = float(d @ d)
+    t = 0.0 if nn == 0.0 else min(1.0, max(0.0, float((p - a) @ d) / nn))
+    return unten_r + (radius - unten_r) * t
 
 
 def strebensaetze(
