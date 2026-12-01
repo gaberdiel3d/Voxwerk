@@ -11899,3 +11899,20 @@ Die vorhandenen Gradiententests laufen jetzt über den Kern (Vorgabe „automati
 Testdateien, die den Filter berühren: 2154 bestanden, 0 rot (18 min). ruff sauber.
 Durchsicht gegen das Konzept: Gleichung (14) und die Normierung auf den größten Betrag unverändert;
 das Konzept nennt keine Rechenkerne des Filters, deshalb keine Änderung dort.
+
+### Fontblock neu gerechnet nach Knotenspannung, Mehrschichtregel und Numba-Rückweg (01.12.2026)
+
+Projektlauf wie im Fenster (Lage richtung8, ohne Stützen, 45°, 0,65 mm wie lauf_001), lauf_002 in
+`examples/Fontblock.sopt`. *Gemessen* (lauf_001 vom 28.11.2026 in Klammern): konvergiert nach 111
+Iterationen in 23,2 min, gesamt 28,1 min (149 Iterationen, 91,7 min, gesamt 109 min); Grauanteil
+2,10 % (3,19 %); Nachgiebigkeit 57,34 N·mm; Zonenstütze am Ende 0,0024, Grenze 0,001, nicht
+eingehalten. Fertiges Netz: 23 lose Splitter entfernt (0,058 % des Volumens), Erreichbarkeit
+bestanden. Brücken 2 (1), beide an der Außenwand x ≈ −23,8 mm, z 7,5 und 7,9 mm, einseitig 5,65 und
+7,10 mm. Zu dünn 0,16 %, 185 Stellen (0,88 %, 561), die größten an den Außenwänden x ≈ ±23,7 mm.
+Auslastung Voxel 0,193, am Netz 0,350 (Knotenspannung; lauf_001 rechnete den Nachweis noch mit
+geglätteter Elementspannung, 0,169). Urteil beanstandet (Brücken, Mindestdicke).
+*Nicht getrennt:* welcher Anteil der kürzeren Laufzeit vom Numba-Rückweg kommt und welcher von den
+anderen Änderungen seit dem 28.11. (Feldglättung, b1n ab Iteration 50); ebenso, wie viel der höheren
+Netzauslastung die Auswertung an den Knoten ausmacht. *Nebenbefund:* „Vernetzen im eigenen Prozess
+gescheitert“ kam vom Wegwerfskript ohne `if __name__ == "__main__"` (der Hilfsprozess startete das
+Skript neu); kein Programmfehler, Skript berichtigt.
