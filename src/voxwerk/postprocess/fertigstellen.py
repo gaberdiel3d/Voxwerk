@@ -53,7 +53,6 @@ from voxwerk.postprocess.netz import (
     schwelle_fuer_volumen,
     zu_netz,
 )
-from voxwerk.postprocess.streben import Strebenbefund, verbinde_startinseln
 
 
 @dataclass(frozen=True)
@@ -75,13 +74,6 @@ class Fertigstellung:
     netz_optimiert: object = None
     """Das Netz **vor** dem Einsetzen der CAD-Geometrie (Ansicht „optimierter
     Körper"); dasselbe Objekt wie `netz`, wenn der Boolean nicht lief."""
-
-    strebenbefund: Strebenbefund | None = None
-    """Streben unter Startinseln (`postprocess/streben.py`); `None`, wenn keine Streben verlangt
-    waren (Modus „unbeschränkt“, isotrop, Überhangwinkel 90 Grad)."""
-
-    strebenvolumen_mm3: float = 0.0
-    """Um so viel wuchs das fertige Netz durch die Streben; Mehrmasse gegen das Ziel."""
 
     feld: np.ndarray | None = None
     """Das Dichtefeld, aus dem das Netz bei `schwelle` entstand (geglättet, Hohlräume gefüllt),
@@ -220,24 +212,6 @@ def _netz_bei(dichte, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschrit
     return netz_optimiert, netz, boolean, warnungen
 
 
-def strebensaetze(befund: Strebenbefund, volumen_mm3: float, ziel_mm3: float) -> list[str]:
-    """Die Sätze für Bericht und Meldungen: Streben, und Inseln für eine Stütze im Slicer."""
-    saetze: list[str] = []
-    if befund.streben:
-        laengen = [s.laenge_mm for s in befund.streben]
-        saetze.append(
-            f"{len(befund.streben)} Startinseln mit Material darunter verbunden (Streben "
-            f"{min(laengen):.1f} bis {max(laengen):.1f} mm lang, zusammen {volumen_mm3:.0f} mm^3, "
-            f"{100.0 * volumen_mm3 / ziel_mm3:+.2f} % gegen das Zielvolumen)."
-        )
-    if befund.fuer_den_slicer:
-        saetze.append(
-            f"{befund.fuer_den_slicer} Startinseln ohne Material darunter (oder mit einem leeren "
-            "Bereich im Weg) brauchen eine Stütze im Slicer."
-        )
-    return saetze
-
-
 VOLUMEN_TOLERANZ = 1e-3
 """So genau soll das **fertige** Netz das Zielvolumen treffen (0,1 %); das Konzept verlangt 0,3 %
 (Tests, M3). Darüber wird die Schwelle nachgestellt (`fertiges_netz`)."""
@@ -254,7 +228,6 @@ def fertiges_netz(
     glaettungsschritte: int = GLAETTUNGSSCHRITTE,
     feldglaettung_voxel: float = FELDGLAETTUNG_VOXEL,
     zonen_exakt=None,
-    streben: tuple[float, float] | None = None,
     melde=None,
 ) -> Fertigstellung:
     """Dichtefeld -> Schwellenkorrektur -> Netz -> CAD-Boolean.
@@ -271,9 +244,6 @@ def fertiges_netz(
         zonen_exakt: ``(geschuetzt, ausgespart)`` aus
             `cad_koerper.zonen_fuer_netz` -- die geschuetzten Bereiche als exakte
             Koerper aus dem STEP. Ohne Angabe werden die Voxelzonen eingesetzt.
-        streben: ``(Überhangwinkel in Grad, Mindestdicke in mm)``: Startinseln nach dem
-            Volumenabgleich mit Material darunter verbinden (`streben.verbinde_startinseln`).
-            `None`: keine Streben.
         melde: Für Zwischenstände; `None` schweigt.
 
     Returns:
@@ -370,32 +340,6 @@ def fertiges_netz(
                 f"{float(netz.volume):.1f} mm^3 ({prozent:+.3f} %)"
             )
 
-    # **Streben unter Startinseln** (Nutzerentscheidung 01.12.2026): nach dem Volumenabgleich,
-    # damit sie reines Zusatzmaterial sind und der Abgleich nicht anderswo dafür ausdünnt.
-    strebenbefund = None
-    strebenvolumen = 0.0
-    if streben is not None:
-        winkel, d_min = streben
-        mit_streben, strebenbefund = verbinde_startinseln(
-            dichte, aufgabe.gitter, schwelle, aufgabe.zonen.leer, winkel, d_min
-        )
-        if strebenbefund.streben:
-            vorher = float(netz.volume)
-            versuch = _netz_bei(
-                mit_streben, aufgabe, schwelle, cad_netz, zonen_exakt, glaettungsschritte, sag
-            )
-            if boolean and not versuch[2]:
-                sag("  Streben: das Einsetzen der CAD-Geometrie scheiterte; ohne Streben weiter.")
-                strebenbefund = None
-            else:
-                netz_optimiert, netz, boolean, netzwarnungen = versuch
-                dichte = mit_streben
-                strebenvolumen = float(netz.volume) - vorher
-        if strebenbefund is not None:
-            for text in strebensaetze(strebenbefund, strebenvolumen, ziel):
-                warnungen.append(text)
-                sag(f"  {text}")
-
     if gefuellt_gesamt:
         text = (
             f"{gefuellt_gesamt} Elemente eines geschlossenen Hohlraums wurden aufgefüllt: Ein "
@@ -414,7 +358,5 @@ def fertiges_netz(
         boolean=boolean,
         warnungen=tuple(warnungen),
         netz_optimiert=netz_optimiert,
-        strebenbefund=strebenbefund,
-        strebenvolumen_mm3=strebenvolumen,
         feld=np.asarray(dichte, dtype=np.float64).ravel(),
     )

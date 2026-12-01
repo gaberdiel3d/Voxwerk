@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Voxwerk contributors
-"""Streben unter Startinseln (Nutzerentscheidung 01.12.2026).
+"""Streben unter Startinseln (Nutzerentscheidungen 01.12.2026).
 
-Eine Startinsel ist ein Gebiet einer Schicht, das die Schicht darunter auch in der Reichweite des
-Ueberhangwinkels nicht beruehrt. Sie bekommt eine gerade Strebe aus Bauteilmaterial zum naechsten
-Material im Kegel des Ueberhangwinkels nach unten -- nie zum Bett (das waere Stuetzmaterial, das man
-nicht entfernen kann), nie durch einen leeren Bereich.
+Eine Startinsel bekommt eine Strebe aus Bauteilmaterial zum nächsten Material im Kegel des
+Überhangwinkels nach unten -- nie zum Bett, nie durch einen leeren Bereich. Geplant von unten nach
+oben, damit eine Strebe auf einer tieferen enden kann (Verzweigung). Dicke: Mindestdicke plus ein
+Voxel. Inseln werden am Netz in Druckschichten gesucht, wie im Slicer.
 """
 
 from __future__ import annotations
@@ -14,9 +14,15 @@ import math
 
 import numpy as np
 import pytest
+import trimesh
 
 from voxwerk.core import Gitter
-from voxwerk.postprocess.streben import STREBE_LANG_MM, verbinde_startinseln
+from voxwerk.postprocess.streben import (
+    STREBE_ZUSCHLAG_VOXEL,
+    plane_streben,
+    startinseln_am_netz,
+    zeichne_streben,
+)
 
 H = 0.5
 SCHWELLE = 0.5
@@ -27,20 +33,20 @@ def _feld(nz=30, ny=21, nx=21):
     return np.zeros((nz, ny, nx)), Gitter(nx, ny, nz, h_mm=H)
 
 
-def _rufe(f, g, leer=None, winkel=45.0, d_min=D_MIN):
+def _plane(f, g, leer=None, winkel=45.0, d_min=D_MIN, inseln=None):
     leer = np.zeros(f.size, bool) if leer is None else leer.ravel()
-    neu, befund = verbinde_startinseln(f.ravel(), g, SCHWELLE, leer, winkel, d_min)
-    return neu.reshape(f.shape), befund
+    return plane_streben(f.ravel(), g, SCHWELLE, leer, winkel, d_min, inseln=inseln)
 
 
-def _sockel(f):
-    """Ein breiter Block auf dem Bett in der Ecke: so liegt Schicht 0 fest."""
-    f[0:3, 0:3, 0:3] = 1.0
+def _mit_streben(f, g, befund, leer=None):
+    leer = np.zeros(f.size, bool) if leer is None else leer.ravel()
+    d = D_MIN + STREBE_ZUSCHLAG_VOXEL * H
+    return zeichne_streben(f.ravel(), g, befund.streben, leer, d).reshape(f.shape)
 
 
 def _gestuetzt(b):
-    """Jede Materialzelle oberhalb der untersten Schicht hat in der Schicht darunter Material in
-    ihrer 3x3-Nachbarschaft (45 Grad, Voxel = Schicht)."""
+    """Jede Materialzelle oberhalb der untersten Lage hat in der Lage darunter Material in ihrer
+    3x3-Nachbarschaft (45 Grad, Voxel = Schicht)."""
     from scipy import ndimage
 
     unten = np.argmax(b.reshape(b.shape[0], -1).any(axis=1))
@@ -51,97 +57,255 @@ def _gestuetzt(b):
     return True
 
 
-class TestStreben:
-    def test_insel_ueber_platte_bekommt_senkrechte_strebe(self):
+def _versetzt(x, y, z):
+    m = np.eye(4)
+    m[:3, 3] = (x, y, z)
+    return m
+
+
+class TestPlanen:
+    def test_insel_ueber_block_bekommt_strebe(self):
         f, g = _feld()
-        f[0:6, 5:16, 5:16] = 1.0  # Block auf dem Bett
-        f[14, 10, 10] = 1.0  # Spitze in der Luft
-        neu, befund = _rufe(f, g)
-        assert len(befund.streben) == 1 and befund.ueber_dem_bett == 0
-        b = neu > SCHWELLE
-        assert b[6:14, 10, 10].all(), "die Strebe fuellt den Weg bis zur Platte"
-        assert _gestuetzt(b)
-        assert befund.streben[0].durchmesser_mm >= D_MIN
+        f[0:6, 5:16, 5:16] = 1.0
+        f[14, 10, 10] = 1.0
+        befund = _plane(f, g)
+        assert len(befund.streben) == 1 and befund.fuer_den_slicer == 0
+        assert _gestuetzt(_mit_streben(f, g, befund) > SCHWELLE)
+
+    def test_dicke_ist_mindestdicke_plus_ein_voxel(self):
+        f, g = _feld(nz=40)
+        f[0:6, 5:16, 5:16] = 1.0
+        f[36, 10, 10] = 1.0  # 15 mm hoch: früher doppelt dick, jetzt nicht mehr
+        (strebe,) = _plane(f, g).streben
+        assert strebe.durchmesser_mm == pytest.approx(D_MIN + H)
+        assert strebe.laenge_mm > 10.0
 
     def test_insel_ueber_dem_bett_bleibt(self):
         f, g = _feld()
-        _sockel(f)
+        f[0:3, 0:3, 0:3] = 1.0
         f[14, 10, 15] = 1.0
-        neu, befund = _rufe(f, g)
+        befund = _plane(f, g)
         assert not befund.streben and befund.ueber_dem_bett == 1
-        assert np.array_equal(neu, f)
 
     def test_material_seitlich_im_kegel_gibt_schraege_strebe(self):
-        """Material liegt nicht senkrecht darunter, aber im 45-Grad-Kegel."""
         f, g = _feld()
-        f[0:6, 2:6, 2:6] = 1.0  # Block auf dem Bett, seitlich unter der Insel
-        f[12, 10, 10] = 1.0  # Insel, 6 Schichten ueber dem Block, seitlich versetzt
-        neu, befund = _rufe(f, g)
+        f[0:6, 2:6, 2:6] = 1.0
+        f[12, 10, 10] = 1.0
+        befund = _plane(f, g)
         assert len(befund.streben) == 1
-        b = neu > SCHWELLE
-        assert _gestuetzt(b), "die schraege Strebe ist selbst unter 45 Grad druckbar"
-        assert not b[6:12, 10, 10].all(), "nicht senkrecht, sondern schraeg"
-
-    def test_flacher_als_der_winkel_keine_strebe(self):
-        """Material zu weit seitlich (ausserhalb des Kegels) und darunter nur Bett."""
-        f, g = _feld()
-        _sockel(f)
-        f[10:12, 0:3, 15:21] = 1.0  # Material weit weg, nur 2 Schichten tiefer
-        f[13, 18, 3] = 1.0
-        _, befund = _rufe(f, g)
-        assert not befund.streben
+        b = _mit_streben(f, g, befund) > SCHWELLE
+        assert _gestuetzt(b)
+        assert not b[6:12, 10, 10].all(), "nicht senkrecht, sondern schräg"
 
     def test_leerer_bereich_im_weg(self):
         f, g = _feld()
         f[0:6, 5:16, 5:16] = 1.0
         f[14, 10, 10] = 1.0
         leer = np.zeros(f.shape, bool)
-        leer[8:10, 8:13, 8:13] = True  # Bohrung zwischen Insel und Platte
-        neu, befund = _rufe(f, g, leer=leer)
+        leer[8:10, 8:13, 8:13] = True
+        befund = _plane(f, g, leer=leer)
         assert not befund.streben and befund.blockiert == 1
-        assert np.array_equal(neu, f)
 
-    def test_lange_strebe_doppelt_dick(self):
-        f, g = _feld(nz=40)
-        f[0:6, 5:16, 5:16] = 1.0
-        f[36, 10, 10] = 1.0  # 30 Schichten = 15 mm ueber der Platte
-        _, befund = _rufe(f, g)
-        (strebe,) = befund.streben
-        assert strebe.laenge_mm > STREBE_LANG_MM
-        assert strebe.durchmesser_mm == pytest.approx(2 * D_MIN)
-
-    def test_kurze_strebe_einfach_dick(self):
-        f, g = _feld()
-        f[0:6, 5:16, 5:16] = 1.0
-        f[10, 10, 10] = 1.0
-        _, befund = _rufe(f, g)
-        (strebe,) = befund.streben
-        assert strebe.laenge_mm <= STREBE_LANG_MM
-        assert strebe.durchmesser_mm == pytest.approx(D_MIN)
+    def test_verzweigung_auf_tiefere_strebe(self):
+        """Die obere Insel erreicht im Kegel nur die Strebe der unteren, nicht den Block."""
+        f, g = _feld(nz=30, ny=31, nx=31)
+        f[0:4, 0:6, 0:6] = 1.0  # Block in der Ecke
+        f[9, 6, 6] = 1.0  # untere Insel, erreicht den Block
+        f[20, 14, 14] = 1.0  # obere Insel: Block zu weit, die untere Strebe nah genug
+        befund = _plane(f, g)
+        assert len(befund.streben) == 2
+        unten, oben = sorted(befund.streben, key=lambda s: s.schicht)
+        assert oben.unten[0] > unten.unten[0], "die obere Strebe endet höher, auf der unteren"
 
     def test_schraege_flaeche_ist_keine_insel(self):
-        """Eine Unterseite unter 45 Grad, auch diagonal: keine Strebe."""
         f, g = _feld()
-        _sockel(f)
+        f[0:3, 0:3, 0:3] = 1.0
         for k in range(3, 15):
-            f[k, : k + 1, : k + 1] = 1.0  # waechst je Schicht um eins in x und y (diagonal)
-        neu, befund = _rufe(f, g)
-        assert not befund.streben and befund.ueber_dem_bett == 0
-        assert np.array_equal(neu, f)
-
-    def test_ohne_inseln_unveraendert(self):
-        f, g = _feld()
-        f[0:10, 5:10, 5:10] = 1.0
-        neu, befund = _rufe(f, g)
-        assert np.array_equal(neu, f) and not befund.streben
+            f[k, : k + 1, : k + 1] = 1.0
+        befund = _plane(f, g)
+        assert not befund.streben and befund.fuer_den_slicer == 0
 
     @pytest.mark.parametrize("winkel", [0.0, 90.0, math.nan])
     def test_unsinniger_winkel(self, winkel):
         f, g = _feld()
         with pytest.raises(ValueError, match="Überhangwinkel"):
-            _rufe(f, g, winkel=winkel)
+            _plane(f, g, winkel=winkel)
 
     def test_unsinnige_mindestdicke(self):
         f, g = _feld()
         with pytest.raises(ValueError, match="Mindestdicke"):
-            _rufe(f, g, d_min=0.0)
+            _plane(f, g, d_min=0.0)
+
+
+class TestZeichnen:
+    def test_strebe_reicht_an_beiden_enden_ins_material(self):
+        f, g = _feld()
+        f[0:6, 5:16, 5:16] = 1.0
+        f[13, 10, 10] = 1.0  # Insel
+        befund = _plane(f, g)
+        (strebe,) = befund.streben
+        assert strebe.unten[0] == 6.0 and strebe.oben[0] == 13.0
+        neu = _mit_streben(f, g, befund) > SCHWELLE
+        # um einen Radius (2 Voxel) verlängert: unten in den Block, oben über die Insel hinaus
+        assert neu[5, 10, 10] and neu[14, 10, 10]
+
+    def test_leere_zellen_bleiben_leer(self):
+        f, g = _feld()
+        f[0:6, 5:16, 5:16] = 1.0
+        f[14, 10, 10] = 1.0
+        befund = _plane(f, g)
+        leer = np.zeros(f.shape, bool)
+        leer[10, 10, 10] = True
+        neu = _mit_streben(f, g, befund, leer=leer)
+        assert neu[10, 10, 10] == 0.0
+
+
+class TestInselnAmNetz:
+    def test_schwebender_wuerfel_ist_eine_insel(self):
+        g = Gitter(40, 40, 40, h_mm=0.5)
+        sockel = trimesh.creation.box(extents=(10, 10, 5), transform=_versetzt(5, 5, 2.5))
+        wuerfel = trimesh.creation.box(extents=(2, 2, 2), transform=_versetzt(5, 5, 10))
+        inseln = startinseln_am_netz(trimesh.util.concatenate([sockel, wuerfel]), g, 0.2, 45.0)
+        assert len(inseln) == 1
+        k, maske = inseln[0]
+        assert k == 18  # erste Schicht des Würfels bei z = 9,1 mm, Voxellage 18
+        assert maske[10, 10] and maske.sum() >= 4
+
+    def test_schraege_unter_45_grad_ist_keine_insel(self):
+        from shapely.geometry import Polygon
+
+        g = Gitter(40, 40, 40, h_mm=0.5)
+        profil = Polygon([(0, 0), (10, 0), (10, 2), (0, 12)])
+        keil = trimesh.creation.extrude_polygon(profil, 10)
+        v = keil.vertices.copy()
+        keil.vertices = np.c_[v[:, 0], v[:, 2], v[:, 1]]
+        if keil.volume < 0:
+            keil.invert()
+        assert startinseln_am_netz(keil, g, 0.2, 45.0) == []
+
+
+# --------------------------------------------------------------------------- #
+# Fester Kern: Gesamtmasse gleich (01.12.2026)
+# --------------------------------------------------------------------------- #
+
+from voxwerk.core import Aufgabe, DruckerVorgaben, Lastfall, Zielvorgabe, Zonen  # noqa: E402
+from voxwerk.material import (  # noqa: E402
+    Festigkeiten,
+    OrthotropeKennwerte,
+    Streuung,
+    Werkstoffprofil,
+)
+from voxwerk.postprocess.streben import aufgabe_mit_streben  # noqa: E402
+
+_PLA = Werkstoffprofil(
+    name="PLA",
+    steifigkeit=OrthotropeKennwerte(3500.0, 3300.0, 0.36, 0.36, 1250.0),
+    festigkeit=Festigkeiten(Xt_MPa=50, Xc_MPa=55, Zt_MPa=25, Zc_MPa=40, S_MPa=20),
+    dichte_t_mm3=1.24e-9,
+    sicherheitsfaktor=2.0,
+    streuung=Streuung(Zt=0.2, S=0.2, G13=0.3),
+)
+
+
+def _kleine_aufgabe(reduktion=60.0):
+    g = Gitter(6, 5, 4, h_mm=1.0)
+    n = g.nel
+    fest = np.zeros(n, bool)
+    fest[:3] = True
+    leer = np.zeros(n, bool)
+    leer[-2:] = True
+    kraft = np.zeros(g.ndof)
+    kraft[-1] = -10.0
+    return Aufgabe(
+        gitter=g,
+        material=_PLA,
+        zonen=Zonen(aktiv=~(fest | leer), fest=fest, leer=leer),
+        gesperrte_dofs=np.array([0, 1, 2]),
+        lastfaelle=(Lastfall(1, kraft),),
+        drucker=DruckerVorgaben(
+            schichthoehe_mm=0.2,
+            ueberhangwinkel_grad=45.0,
+            bruecken_laenge_mm=10.0,
+            min_durchmesser_xy_mm=3.0,
+        ),
+        ziel=Zielvorgabe(reduktion),
+    )
+
+
+class TestFesterKern:
+    def test_gesamtmasse_bleibt_gleich(self):
+        a = _kleine_aufgabe()
+        kern = np.zeros(a.gitter.nel, bool)
+        kern[20:30] = True
+        b, _ = aufgabe_mit_streben(a, kern)
+        assert b.gesamtmasse_t() == pytest.approx(a.gesamtmasse_t(), rel=1e-12)
+        assert b.zonen.fest[20:30].all() and not b.zonen.aktiv[20:30].any()
+
+    def test_startentwurf_abbilden(self):
+        a = _kleine_aufgabe()
+        kern = np.zeros(a.gitter.nel, bool)
+        kern[20:30] = True
+        _, behalten = aufgabe_mit_streben(a, kern)
+        x = np.arange(a.zonen.n_aktiv, dtype=float)
+        voll = np.full(a.gitter.nel, -1.0)
+        voll[a.zonen.aktiv] = x
+        assert np.array_equal(x[behalten], voll[a.zonen.aktiv & ~kern])
+
+    def test_feste_und_leere_zellen_bleiben(self):
+        a = _kleine_aufgabe()
+        kern = np.zeros(a.gitter.nel, bool)
+        kern[:3] = True
+        kern[-2:] = True
+        b, _ = aufgabe_mit_streben(a, kern)
+        assert b.zonen.leer[-2:].all() and not b.zonen.fest[-2:].any()
+        assert b.zonen.n_aktiv == a.zonen.n_aktiv
+
+    def test_zu_viel_strebenmaterial(self):
+        a = _kleine_aufgabe(reduktion=90.0)
+        kern = np.zeros(a.gitter.nel, bool)
+        kern[3:60] = True
+        with pytest.raises(ValueError, match="Streben"):
+            aufgabe_mit_streben(a, kern)
+
+
+class TestKegel:
+    def test_unten_breiter_als_oben(self):
+        f, g = _feld(nz=40)
+        f[0:4, :, :] = 1.0
+        f[34, 10, 10] = 1.0
+        befund = _plane(f, g)
+        (strebe,) = befund.streben
+        leer = np.zeros(f.size, bool)
+        neu = zeichne_streben(np.zeros(f.size), g, befund.streben, leer, 2.0, kegel=0.1)
+        neu = neu.reshape(f.shape) > 0.5
+        oben, unten = neu[30].sum(), neu[6].sum()
+        assert unten > oben, (unten, oben)
+        ohne = (
+            zeichne_streben(np.zeros(f.size), g, befund.streben, leer, 2.0).reshape(f.shape) > 0.5
+        )
+        assert ohne[30].sum() == ohne[6].sum() <= oben < unten
+
+
+class TestGetragenerFuss:
+    def test_schwebende_platte_ist_kein_fuss(self):
+        """Prüfung durch Codex: Eine selbst schwebende Zwischenplatte darf keine Strebe tragen."""
+        f, g = _feld()
+        f[0:3, 0:3, 0:3] = 1.0  # Sockel weit weg
+        f[8:10, 6:15, 6:15] = 1.0  # schwebende Platte unter der Insel
+        f[16, 10, 10] = 1.0
+        befund = _plane(f, g)
+        assert all(s.schicht != 16 for s in befund.streben) or all(
+            s.unten[0] < 8 for s in befund.streben if s.schicht == 16
+        )
+
+    def test_verzweigung_ist_durchgehend_verbunden(self):
+        from scipy import ndimage
+
+        f, g = _feld(nz=30, ny=31, nx=31)
+        f[0:4, 0:6, 0:6] = 1.0
+        f[9, 6, 6] = 1.0
+        f[20, 14, 14] = 1.0
+        befund = _plane(f, g)
+        b = _mit_streben(f, g, befund) > SCHWELLE
+        marken, anzahl = ndimage.label(b, structure=np.ones((3, 3, 3), bool))
+        assert anzahl == 1, "alles hängt über die Streben am Sockel auf dem Bett"

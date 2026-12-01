@@ -2492,11 +2492,35 @@ VORLAGEN: dict[str, str] = {
         "{3} layers) -- details in the report."
     ),
     (
-        "{0} Startinseln mit Material darunter verbunden (Streben {1} bis {2} mm "
-        "lang, zusammen {3} mm^3, {4} % gegen das Zielvolumen)."
+        "{0} Streben unter Startinseln (Länge {1} bis {2} mm) in {3} Runden "
+        "eingesetzt und insgesamt {4} Iterationen nachoptimiert; die Masse bleibt im Ziel."
     ): (
-        "{0} start islands connected to material below (struts {1} to {2} mm long, "
-        "{3} mm^3 in total, {4} % against the target volume)."
+        "{0} struts under start islands (length {1} to {2} mm) inserted in {3} rounds "
+        "and re-optimized for {4} iterations in total; the mass stays on target."
+    ),
+    ("\nStreben, Runde {0}: {1} Streben mit festem Kern, Nachoptimierung Iteration {2} bis {3}:"): (
+        "\nStruts, round {0}: {1} struts with fixed core, re-optimization iteration {2} to {3}:"
+    ),
+    (
+        "Die Streben ({0} Zellen) brauchen zu viel Material: Für die übrigen "
+        "Entwurfszellen bliebe ein Anteil von {1}. {2}"
+    ): (
+        "The struts ({0} cells) need too much material: the remaining design cells "
+        "would keep a share of {1}. {2}"
+    ),
+    "Die Strebenmaske hat {0} Werte, das Gitter {1} Elemente.": (
+        "The strut mask has {0} values, the grid has {1} elements."
+    ),
+    "  Streben nicht eingesetzt: {0}": "  Struts not inserted: {0}",
+    (
+        "Am fertigen Netz beginnen {0} Gebiete in der Luft (Startinseln, Höhe etwa "
+        "{1} mm); sie brauchen eine Stütze im Slicer."
+    ): (
+        "On the finished mesh {0} regions start in mid-air (start islands, height about "
+        "{1} mm); they need a support in the slicer."
+    ),
+    "  Startinseln am Netz: {0}, davon mit Strebe {1}, für den Slicer {2}": (
+        "  Start islands on the mesh: {0}, with strut {1}, for the slicer {2}"
     ),
     (
         "{0} Startinseln ohne Material darunter (oder mit einem leeren Bereich im "

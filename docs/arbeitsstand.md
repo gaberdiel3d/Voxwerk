@@ -12019,3 +12019,32 @@ Erkennung auf der Voxellage (0,65 mm, Reichweite als Quadrat) findet kleine Inse
 (2) Die Streben selbst werden zu dünn: zu dünne Fläche 212 → 516 mm², 118 neue Stellen; die Strebe
 hat genau die Mindestdicke, Marching Cubes und Taubin nehmen etwas weg. Offen, Vorschlag an den
 Nutzer: Streben mit einem Voxel Zuschlag; Inseln am fertigen Netz in Druckschichten erkennen.
+
+### Streben mit Nachoptimierung: Messreihe am Fontblock lauf_004 (01.12.2026)
+
+Alle Varianten neu fertiggestellt aus lauf_004 („Möglichst wenig Stützen“, Gewicht 5), Ausgabe im
+Scratchpad (`streben_lauf004*.py`, Logs `streben_*.log`), Kopien `examples/fontblock_lauf004_*.stl`.
+Werte am fertigen Netz; Startinseln nach `scratchpad/inseln.py` bzw. ab v5 die Abnahme im Lauf.
+
+| Variante | Nachgiebigkeit N·mm | Auslastung | Startinseln | zu dünn | Zeit |
+|---|---|---|---|---|---|
+| ohne Streben | 52,50 | 0,262 | 32 | 0,17 % | 8 min |
+| feste dicke Streben (Massenziel verkleinert) | 57,54 (+9,6 %) | 0,326 | 10 | 0,12 % | 18 min |
+| Streben nur als Startwert, 2 Runden | 52,95 (+0,9 %) | 0,228 | 23 | 0,15 % | 31 min |
+| fester Kern 2,6 mm gezeichnet + freie Hülle | 53,87 (+2,6 %) | 0,268 | 4 | 0,79 % | 22 min |
+| Kern kalibriert 3,6 mm | 55,94 (+6,6 %) | 0,318 | 11 | 0,12 % | 25 min |
+| Kern mit Kegel (0,1 mm/mm) | 59,55 (+13 %) | 0,378 | 6 | 0,12 % | 28 min |
+| **v5**: Kern kalibriert ohne Kegel, Kegel nur in der Hülle, runde Reichweite, Fuß nur auf getragenem Material, 3 Runden | 55,88 (+6,4 %) | 0,308 | 8 | **0,10 %** | 33 min |
+
+*Strebenprobe* (`spikes/strebenprobe.py`, Ziel 2,6 mm, kleinster Inkreis über senkrecht / 45° /
+diagonal in drei Rasterlagen): gezeichnet 2,60 → 1,02 mm, 2,91 (ebene Kalibrierung) → 1,80 mm,
+3,60 → 2,67 mm; daher `STREBE_RASTERZUSCHLAG_VOXEL` = 1.
+*Befunde:* Ohne festen Kern baut der Optimierer Streben ohne Tragwirkung wieder ab. Fest gebundene
+Masse kostet Steifigkeit etwa im Verhältnis ihrer Masse. In v5 senkten Runde 2 und 3 die Inselzahl
+nicht (8, je 1 Strebe geplant): Abbruch bei fehlendem Fortschritt fehlt noch. Prüfung durch Codex
+(01.12.2026) eingearbeitet: eine Geometrie für Prüfung und Verzweigungsmaterial, Hindernisprüfung
+auf der verlängerten Achse, runde Reichweite, getragener Fuß, Abnahme am endgültigen STL,
+tatsächliche Iterationszahl, Umschaltzustand je Runde. *Offen:* gemeinsame Stämme (Baum), Fuß nach
+geringstem Zusatzvolumen, Endzustand speichern (entwurf/dichtefeld enthalten die Streben nicht;
+„Neu fertigstellen“ rechnet die Nachoptimierung neu), Bericht nennt die Nachgiebigkeit vor den
+Streben, räumliche Auswertung der verbleibenden Inseln.

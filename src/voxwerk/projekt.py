@@ -91,6 +91,19 @@ from voxwerk.postprocess.abdeckung import (
 )
 from voxwerk.postprocess.fertigstellen import fertiges_netz
 from voxwerk.postprocess.netz import AUFLAGE_BAND, KRUEMEL_VOXEL
+from voxwerk.postprocess.streben import (
+    STREBE_KEGEL,
+    STREBE_RASTERZUSCHLAG_VOXEL,
+    STREBE_ZUSCHLAG_VOXEL,
+    STREBEN_NACHITERATIONEN,
+    STREBEN_RUNDEN,
+    aufgabe_mit_streben,
+    plane_streben,
+    startinseln_am_netz,
+    strebensaetze,
+    zeichenradius,
+    zeichne_streben,
+)
 from voxwerk.report import (
     BERICHT_HTML,
     DICHTEFELD_NPZ,
@@ -416,6 +429,145 @@ def _strebenvorgabe(aufgabe) -> tuple[float, float] | None:
         return None
     dicke = wirksamer_mindestdurchmesser(d.geforderter_mindestdurchmesser_mm, aufgabe.gitter.h_mm)
     return winkel, dicke.wert
+
+
+def _streben_nachoptimieren(
+    aufgabe, ergebnis, konstanten, ziel: Path, glaettung: int, feldglaettung: float, melde
+) -> tuple[np.ndarray, list[str]]:
+    """Startinseln mit Streben verbinden und nachoptimieren; das Dichtefeld fürs Netz.
+
+    Konzept, „Streben unter Startinseln“ (Nutzer, 01.12.2026), höchstens `STREBEN_RUNDEN` Runden:
+    vorab ein Netz ohne CAD, daran die Startinseln in Druckschichten (`startinseln_am_netz`), die
+    Streben von unten nach oben (`plane_streben`). Je Strebe ein **fester Kern** (Mindestdicke plus
+    ein Voxel; `aufgabe_mit_streben`, Gesamtmasse gleich), damit der Optimierer sie nicht wieder
+    abbaut, und eine **freie Hülle** als Startwert (Durchmesser mindestens R_xy, damit der
+    Dichtefilter sie nicht gleich verwischt), die er organisch und mit dem Kraftfluss formt. Dann
+    `STREBEN_NACHITERATIONEN` Iterationen. Was danach noch eine Insel ist, kommt in die nächste
+    Runde. Gemessen ohne festen Kern (lauf_004): Steifigkeit +0,9 %, aber 23 von 32 Inseln blieben.
+    """
+    vorgabe = _strebenvorgabe(aufgabe)
+    if vorgabe is None:
+        return ergebnis.dichte, []
+    winkel, d_min = vorgabe
+    gitter = aufgabe.gitter
+    saat_mm = max(
+        d_min + STREBE_ZUSCHLAG_VOXEL * gitter.h_mm,
+        r_xy_der_aufgabe(aufgabe.drucker, gitter.h_mm),
+    )
+    aktuell = aufgabe
+    umschaltung = ergebnis.umschaltung
+    iterationen = 0
+    x = np.asarray(ergebnis.x, dtype=np.float64)
+    dichte, ab = ergebnis.dichte, int(ergebnis.iterationen)
+    alle: list = []
+    runden = 0
+    befund = None
+    for runde in range(STREBEN_RUNDEN + 1):
+        vorab = fertiges_netz(
+            dichte, aufgabe, None, glaettungsschritte=glaettung, feldglaettung_voxel=feldglaettung
+        )
+        inseln = startinseln_am_netz(vorab.netz, gitter, aufgabe.drucker.schichthoehe_mm, winkel)
+        # Der Kern wird so dick gezeichnet, dass nach der Glättung Mindestdicke plus ein Voxel
+        # bleibt (gemessen ohne: 2,6 mm gezeichnet, zu dünne Fläche 0,17 -> 0,79 %); dazu der
+        # Rasterzuschlag aus der Strebenprobe (`STREBE_RASTERZUSCHLAG_VOXEL`).
+        kern_mm = (
+            2.0
+            * gitter.h_mm
+            * zeichenradius(
+                0.5 * (d_min + STREBE_ZUSCHLAG_VOXEL * gitter.h_mm) / gitter.h_mm,
+                feldglaettung,
+                vorab.schwelle,
+            )
+            + STREBE_RASTERZUSCHLAG_VOXEL * gitter.h_mm
+        )
+        befund = plane_streben(
+            vorab.feld,
+            gitter,
+            vorab.schwelle,
+            aufgabe.zonen.leer,
+            winkel,
+            d_min,
+            inseln=inseln,
+            zeichendurchmesser_mm=kern_mm,
+        )
+        melde(
+            f"  Startinseln am Netz: {len(inseln)}, davon mit Strebe {len(befund.streben)}, "
+            f"für den Slicer {befund.fuer_den_slicer}"
+        )
+        if not befund.streben or runde == STREBEN_RUNDEN:
+            break
+        leer = aufgabe.zonen.leer
+        null = np.zeros(gitter.nel)
+        # Kern schlank und ohne Kegel (gemessen mit Kegel im Kern: +13 % Nachgiebigkeit); der Kegel
+        # nur in der freien Hülle, und die Hülle enthält den ganzen Kern.
+        kern = zeichne_streben(null, gitter, befund.streben, leer, kern_mm) > 0.5
+        huelle = zeichne_streben(null, gitter, befund.streben, leer, saat_mm, STREBE_KEGEL)
+        saat = (huelle > 0.5) | kern
+        voll = np.zeros(gitter.nel)
+        voll[aktuell.zonen.aktiv] = x
+        voll[saat & aktuell.zonen.aktiv] = 1.0
+        try:
+            naechste, _ = aufgabe_mit_streben(aktuell, kern)
+        except ValueError as fehler:
+            melde(f"  Streben nicht eingesetzt: {fehler}")
+            break
+        start = voll[naechste.zonen.aktiv]
+        melde(
+            f"\nStreben, Runde {runde + 1}: {len(befund.streben)} Streben mit festem Kern, "
+            f"Nachoptimierung Iteration {ab} bis {ab + STREBEN_NACHITERATIONEN}:"
+        )
+        nach = fuehre_lauf_aus(
+            naechste,
+            konstanten=replace(konstanten, max_iterationen=ab + STREBEN_NACHITERATIONEN),
+            protokoll_datei=ziel / f"verlauf_streben_{runde + 1}.jsonl",
+            start=start,
+            erste_iteration=ab,
+            bezug=ergebnis.bezug,
+            umschaltung=umschaltung,
+            mit_festigkeit=False,
+            mindestgroesse_robust=not aufgabe.drucker.isotrop,
+        ).ergebnis
+        melde(
+            f"  Nachgiebigkeit {ergebnis.nachgiebigkeit:.4f} -> {nach.nachgiebigkeit:.4f} N*mm "
+            f"({nach.iterationen} Iterationen, {nach.abbruchgrund})"
+        )
+        aktuell = naechste
+        umschaltung = nach.umschaltung
+        iterationen += nach.iterationen
+        x, dichte, ab = np.asarray(nach.x, dtype=np.float64), nach.dichte, ab + nach.iterationen
+        alle.extend(befund.streben)
+        runden += 1
+    # Was nach der letzten Suche übrig ist: Inseln ohne Ziel und, wenn die Runden aus sind, auch
+    # die mit geplanter, aber nicht mehr eingesetzter Strebe.
+    rest = 0 if befund is None else befund.fuer_den_slicer + len(befund.streben)
+    texte = strebensaetze(tuple(alle), runden, iterationen, rest)
+    for text in texte:
+        melde(f"  {text}")
+    return dichte, texte
+
+
+def _inseln_am_fertigen_netz(netz, aufgabe, melde) -> list[str]:
+    """Abnahme am **endgültigen** Netz (Prüfung durch Codex, 01.12.2026): Startinseln nach Glättung,
+    Volumenabgleich und CAD-Einsetzen, mit Höhe. Nur wenn Streben verlangt sind."""
+    vorgabe = _strebenvorgabe(aufgabe)
+    if vorgabe is None:
+        return []
+    inseln = startinseln_am_netz(netz, aufgabe.gitter, aufgabe.drucker.schichthoehe_mm, vorgabe[0])
+    if not inseln:
+        melde("  Startinseln am fertigen Netz: keine")
+        return []
+    hoehen = sorted(
+        {
+            round((k + 0.5) * aufgabe.gitter.h_mm + aufgabe.gitter.ursprung_mm[2], 1)
+            for k, _ in inseln
+        }
+    )
+    text = (
+        f"Am fertigen Netz beginnen {len(inseln)} Gebiete in der Luft (Startinseln, Höhe etwa "
+        f"{', '.join(f'{z:g}' for z in hoehen)} mm); sie brauchen eine Stütze im Slicer."
+    )
+    melde(f"  {text}")
+    return [text]
 
 
 def _duenne_stellen(netz, aufgabe, schnitte=None):
@@ -1304,18 +1456,23 @@ def rechne_projekt(
     glaettung, glaettung_voreinstellung = lies_glaettungsschritte(konfiguration.experte)
     feldglaettung, feldglaettung_voreinstellung = lies_feldglaettung(konfiguration.experte)
     feldherkunft = "Voreinstellung" if feldglaettung_voreinstellung else "aus der Konfiguration"
+    # **Streben unter Startinseln mit Nachoptimierung** (Nutzer, 01.12.2026).
+    dichte_fuer_netz, strebentexte = _streben_nachoptimieren(
+        aufgabe, ergebnis, konstanten, ziel, glaettung, feldglaettung, melde
+    )
+    warnungen.extend(strebentexte)
     fertig = fertiges_netz(
-        ergebnis.dichte,
+        dichte_fuer_netz,
         aufgabe,
         aufbau.system.netz_hin(aufbau.geometrie.netz),
         glaettungsschritte=glaettung,
         feldglaettung_voxel=feldglaettung,
         zonen_exakt=zonen_exakt,
-        streben=_strebenvorgabe(aufgabe),
         melde=melde,
     )
     netz = fertig.netz
     warnungen.extend(fertig.warnungen)
+    warnungen.extend(_inseln_am_fertigen_netz(fertig.netz, aufgabe, melde))
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)

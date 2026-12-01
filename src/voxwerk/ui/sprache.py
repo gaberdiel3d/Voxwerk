@@ -2696,9 +2696,7 @@ KATALOG: dict[str, str] = {
     ),
     "dünn, aber geschützt": "thin, but protected",
     "dünn an Anfangs- und Endkanten": "thin at start and end edges",
-    "  Streben: das Einsetzen der CAD-Geometrie scheiterte; ohne Streben weiter.": (
-        "  Struts: inserting the CAD geometry failed; continuing without struts."
-    ),
+    "  Startinseln am fertigen Netz: keine": "  Start islands on the finished mesh: none",
     "Stützkennwert der Optimierung": "Support value of the optimisation",
     "geschätzte Kontaktfläche relativ zur Grundfläche des Bauraums": (
         "estimated contact area relative to the base area of the design space"
