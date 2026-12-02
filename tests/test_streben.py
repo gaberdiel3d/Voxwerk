@@ -385,3 +385,124 @@ class TestInselAnDerWand:
         befund = _plane(f, g, leer=leer)
         assert befund.blockiert == 0
         assert any(s.schicht == 12 for s in befund.streben)
+
+
+class TestZusammenfuehren:
+    """Nutzer, 02.12.2026 (Versuch): Benachbarte Inseln bekommen einen gemeinsamen Stamm bis zu
+    einem Verzweigungspunkt im Kegel beider Inseln und von dort je einen kurzen Arm -- statt zweier
+    fast paralleler Streben, die die Glättung zu einem breiten Band verschmilzt."""
+
+    def _zwei_inseln(self, abstand):
+        f, g = _feld(nz=30, ny=31, nx=31)
+        f[0:4, 0:31, 0:31] = 1.0
+        f[20, 15, 15 - abstand // 2] = 1.0
+        f[20, 15, 15 - abstand // 2 + abstand] = 1.0
+        return f, g
+
+    def test_nahe_inseln_teilen_einen_stamm(self):
+        f, g = self._zwei_inseln(6)
+        streben = _plane(f, g).streben
+        arme = [s for s in streben if s.schicht == 20]
+        assert len(arme) == 2
+        assert arme[0].traeger is not None and arme[0].traeger == arme[1].traeger
+        assert arme[0].unten == arme[1].unten, "beide Arme enden im Verzweigungspunkt"
+        stamm = streben[arme[0].traeger]
+        assert stamm.oben == arme[0].unten
+        assert stamm.unten[0] < stamm.oben[0] < 20
+        assert len(streben) == 3
+
+    def test_arme_im_kegel(self):
+        f, g = self._zwei_inseln(6)
+        for s in _plane(f, g).streben:
+            dz = s.oben[0] - s.unten[0]
+            waag = math.hypot(s.oben[1] - s.unten[1], s.oben[2] - s.unten[2])
+            assert waag <= dz * math.tan(math.radians(45.0)) + 1e-9
+
+    def test_ferne_inseln_bleiben_getrennt(self):
+        f, g = self._zwei_inseln(24)
+        streben = _plane(f, g).streben
+        assert len(streben) == 2
+        assert all(s.traeger is None for s in streben)
+
+    def test_zusammengefuehrt_durchgehend_verbunden(self):
+        from scipy import ndimage
+
+        f, g = self._zwei_inseln(6)
+        befund = _plane(f, g)
+        b = _mit_streben(f, g, befund) > SCHWELLE
+        _, anzahl = ndimage.label(b, structure=np.ones((3, 3, 3), bool))
+        assert anzahl == 1
+
+    def test_kein_ansatz_ueber_dem_verzweigungspunkt(self):
+        f, g = self._zwei_inseln(6)
+        befund = _plane(f, g)
+        stamm = next(s for s in befund.streben if s.schicht != 20)
+        assert stamm.oben_verlaengert is False
+
+
+class TestBohrungen:
+    """Nutzer, 02.12.2026: Startinseln in geschützten Bohrungen (die Decke einer waagerechten
+    Bohrung) überbrückt der Slicer; sie bekommen keine Strebe und zählen nicht als Insel."""
+
+    def test_maske_eines_waagerechten_hohlzylinders(self):
+        from voxwerk.postprocess.streben import bohrungsmaske
+
+        g = Gitter(20, 20, 20, h_mm=1.0)
+        zylinder = [(np.array([10.0, 10.0, 10.0]), np.array([1.0, 0.0, 0.0]), 4.0, 10.0)]
+        m = bohrungsmaske(g, zylinder)
+        assert m.shape == (20, 20, 20)
+        assert m[10, 10, 10]  # Achse (Lage, y, x)
+        assert m[13, 10, 6] and m[13, 10, 14]  # 3 mm über der Achse, in der Länge
+        assert not m[16, 10, 10], "außerhalb des Außenradius"
+        assert not m[10, 10, 18], "hinter dem Ende"
+
+    def test_inseln_in_bohrungen_fallen_weg(self):
+        from voxwerk.postprocess.streben import ohne_bohrungen
+
+        maske = np.zeros((10, 8, 8), bool)
+        maske[5, 0:4, :] = True
+        in_bohrung = np.zeros((8, 8), bool)
+        in_bohrung[1:3, 2:6] = True
+        daneben = np.zeros((8, 8), bool)
+        daneben[6, 6] = True
+        rest, weg = ohne_bohrungen([(5, in_bohrung), (5, daneben)], maske)
+        assert weg == 1
+        assert len(rest) == 1 and rest[0][1] is daneben
+
+    def test_ohne_maske_bleibt_alles(self):
+        from voxwerk.postprocess.streben import ohne_bohrungen
+
+        insel = np.ones((4, 4), bool)
+        assert ohne_bohrungen([(2, insel)], None) == ([(2, insel)], 0)
+
+    def test_nur_ueber_der_achse(self):
+        """Die Unterseite eines Rings ist ein echter Überhang, keine Bohrungsdecke."""
+        from voxwerk.postprocess.streben import bohrungsmaske
+
+        g = Gitter(20, 20, 20, h_mm=1.0)
+        zylinder = [(np.array([10.0, 10.0, 10.0]), np.array([1.0, 0.0, 0.0]), 4.0, 10.0)]
+        m = bohrungsmaske(g, zylinder)
+        assert m[12, 10, 10] and not m[7, 10, 10]
+
+    def test_senkrechte_bohrung_hat_keine_decke(self):
+        from voxwerk.postprocess.streben import bohrungsmaske
+
+        g = Gitter(20, 20, 20, h_mm=1.0)
+        zylinder = [(np.array([10.0, 10.0, 10.0]), np.array([0.0, 0.0, 1.0]), 4.0, 10.0)]
+        assert not bohrungsmaske(g, zylinder).any()
+
+
+class TestSchnittAufTangente:
+    """Fontblock v11, 02.12.2026: Die Schichtmitte z = 7,5 mm traf genau die Unterkante einer
+    Bohrung (Achse 10 mm, Radius 2,5 mm). Der Schnitt lieferte nur die halbe Fläche (71 statt
+    120 mm² im Fenster), und die Schicht darüber galt als Insel in der Luft. Mit 0,0001 mm Versatz
+    120 mm². An einfachen Ersatznetzen nicht nachzubauen; geprüft am Fontblock-Netz."""
+
+    def test_schnitthoehe_nicht_genau_auf_der_schichtmitte(self):
+        from voxwerk.manufacturing.mindestdurchmesser import SCHNITT_VERSATZ_MM, schichtschnitte
+
+        netz = trimesh.creation.box(extents=[4.0, 4.0, 2.0])
+        netz.apply_translation([0.0, 0.0, 1.0])
+        z = [s.z_mm for s in schichtschnitte(netz, 0.2)]
+        assert 0.0 < SCHNITT_VERSATZ_MM < 1e-3
+        assert z[0] == pytest.approx(0.1 + SCHNITT_VERSATZ_MM, abs=1e-12)

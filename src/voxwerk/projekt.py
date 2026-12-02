@@ -99,6 +99,8 @@ from voxwerk.postprocess.streben import (
     STREBEN_NACHITERATIONEN,
     STREBEN_RUNDEN,
     aufgabe_mit_streben,
+    bohrungsmaske,
+    ohne_bohrungen,
     plane_streben,
     startinseln_am_netz,
     strebensaetze,
@@ -432,8 +434,33 @@ def _strebenvorgabe(aufgabe) -> tuple[float, float] | None:
     return winkel, dicke.wert
 
 
+def _bohrungen(konfiguration, aufbau, gitter) -> np.ndarray | None:
+    """Die Voxelmaske der geschützten Hohlzylinder (Bohrung und Ring) oder None.
+
+    Startinseln darin bekommen keine Strebe und zählen nicht (Nutzer, 02.12.2026: die Decke einer
+    Bohrung überbrückt der Slicer; `streben.ohne_bohrungen`)."""
+    zylinder = [
+        (
+            aufbau.system.punkt_hin(np.asarray(g.auswahl.werte["mittelpunkt_mm"], dtype=float)),
+            aufbau.system.richtung_hin(np.asarray(g.auswahl.werte["achse"], dtype=float)),
+            float(g.auswahl.werte["aussen_radius_mm"]),
+            float(g.auswahl.werte["laenge_mm"]),
+        )
+        for g in konfiguration.geschuetzt
+        if g.auswahl.art == "hohlzylinder"
+    ]
+    return bohrungsmaske(gitter, zylinder) if zylinder else None
+
+
 def _streben_nachoptimieren(
-    aufgabe, ergebnis, konstanten, ziel: Path, glaettung: int, feldglaettung: float, melde
+    aufgabe,
+    ergebnis,
+    konstanten,
+    ziel: Path,
+    glaettung: int,
+    feldglaettung: float,
+    melde,
+    bohrungen: np.ndarray | None = None,
 ) -> tuple[np.ndarray, list[str]]:
     """Startinseln mit Streben verbinden und nachoptimieren; das Dichtefeld fürs Netz.
 
@@ -463,6 +490,7 @@ def _streben_nachoptimieren(
     alle: list = []
     runden = 0
     vorige_wege: set = set()
+    letzte_suche = 0
     protokoll: list[dict] = []
     befund = None
     for runde in range(STREBEN_RUNDEN + 1):
@@ -470,6 +498,8 @@ def _streben_nachoptimieren(
             dichte, aufgabe, None, glaettungsschritte=glaettung, feldglaettung_voxel=feldglaettung
         )
         inseln = startinseln_am_netz(vorab.netz, gitter, aufgabe.drucker.schichthoehe_mm, winkel)
+        inseln, in_bohrung = ohne_bohrungen(inseln, bohrungen)
+        letzte_suche = len(inseln)
         # Der Kern wird so dick gezeichnet, dass nach der Glättung Mindestdicke plus ein Voxel
         # bleibt (gemessen ohne: 2,6 mm gezeichnet, zu dünne Fläche 0,17 -> 0,79 %); dazu der
         # Rasterzuschlag aus der Strebenprobe (`STREBE_RASTERZUSCHLAG_VOXEL`).
@@ -494,9 +524,11 @@ def _streben_nachoptimieren(
             zeichendurchmesser_mm=kern_mm,
         )
         melde(
-            f"  Startinseln am Netz: {len(inseln)}, davon mit Strebe {len(befund.streben)}, "
-            f"für den Slicer {befund.fuer_den_slicer}"
+            f"  Startinseln am Netz: {len(inseln)}, davon mit Strebe "
+            f"{len(inseln) - befund.fuer_den_slicer}, für den Slicer {befund.fuer_den_slicer}"
         )
+        if in_bohrung:
+            melde(f"  In geschützten Bohrungen (überbrückt der Slicer, ignoriert): {in_bohrung}")
         for grund, ort in befund.abgelehnt:
             melde(f"    ohne Strebe ({grund}) bei {ort[0]:.1f}, {ort[1]:.1f}, {ort[2]:.1f} mm")
         if not befund.streben or runde == STREBEN_RUNDEN:
@@ -563,9 +595,10 @@ def _streben_nachoptimieren(
             for s in befund.streben
         )
         runden += 1
-    # Was nach der letzten Suche übrig ist: Inseln ohne Ziel und, wenn die Runden aus sind, auch
-    # die mit geplanter, aber nicht mehr eingesetzter Strebe.
-    rest = 0 if befund is None else befund.fuer_den_slicer + len(befund.streben)
+    # Was nach der letzten Suche übrig ist: Jede Schleife endet nach einer Suche, deren Plan nicht
+    # mehr eingesetzt wird -- also alle Inseln dieser Suche (Inseln, nicht Streben: ein Paar hat
+    # drei Streben).
+    rest = letzte_suche
     if protokoll:
         # Die eingesetzten Streben zum Nachsehen (Lage, y, x in Voxeln; `traeger`: der Stamm).
         (ziel / "streben.json").write_text(json.dumps(protokoll, indent=1), encoding="utf-8")
@@ -575,13 +608,16 @@ def _streben_nachoptimieren(
     return dichte, texte
 
 
-def _inseln_am_fertigen_netz(netz, aufgabe, melde) -> list[str]:
+def _inseln_am_fertigen_netz(netz, aufgabe, melde, bohrungen=None) -> list[str]:
     """Abnahme am **endgültigen** Netz (Prüfung durch Codex, 01.12.2026): Startinseln nach Glättung,
     Volumenabgleich und CAD-Einsetzen, mit Höhe. Nur wenn Streben verlangt sind."""
     vorgabe = _strebenvorgabe(aufgabe)
     if vorgabe is None:
         return []
     inseln = startinseln_am_netz(netz, aufgabe.gitter, aufgabe.drucker.schichthoehe_mm, vorgabe[0])
+    inseln, in_bohrung = ohne_bohrungen(inseln, bohrungen)
+    if in_bohrung:
+        melde(f"  In geschützten Bohrungen (überbrückt der Slicer, ignoriert): {in_bohrung}")
     if not inseln:
         melde("  Startinseln am fertigen Netz: keine")
         return []
@@ -1486,8 +1522,9 @@ def rechne_projekt(
     feldglaettung, feldglaettung_voreinstellung = lies_feldglaettung(konfiguration.experte)
     feldherkunft = "Voreinstellung" if feldglaettung_voreinstellung else "aus der Konfiguration"
     # **Streben unter Startinseln mit Nachoptimierung** (Nutzer, 01.12.2026).
+    bohrungen = _bohrungen(konfiguration, aufbau, aufgabe.gitter)
     dichte_fuer_netz, strebentexte = _streben_nachoptimieren(
-        aufgabe, ergebnis, konstanten, ziel, glaettung, feldglaettung, melde
+        aufgabe, ergebnis, konstanten, ziel, glaettung, feldglaettung, melde, bohrungen
     )
     warnungen.extend(strebentexte)
     # Das gespeicherte Dichtefeld ist das Feld **nach** den Streben (Prüfung durch Codex: sonst
@@ -1504,7 +1541,7 @@ def rechne_projekt(
     )
     netz = fertig.netz
     warnungen.extend(fertig.warnungen)
-    warnungen.extend(_inseln_am_fertigen_netz(fertig.netz, aufgabe, melde))
+    warnungen.extend(_inseln_am_fertigen_netz(fertig.netz, aufgabe, melde, bohrungen))
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)

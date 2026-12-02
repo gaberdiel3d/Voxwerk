@@ -141,6 +141,12 @@ class Schichtschnitt(NamedTuple):
     """Die Abbildung der Ebene zurück in den Raum (4 x 4)."""
 
 
+SCHNITT_VERSATZ_MM = 1e-4
+"""Die Schnitthöhe liegt so viel über der Schichtmitte. Runde CAD-Maße treffen die Schichtmitte
+sonst genau (Fontblock: Bohrungsunterkante bei z = 7,5 mm), und der Schnitt durch eine Tangente
+lieferte nur die halbe Fläche (71 statt 120 mm²; Messung 02.12.2026). [A]"""
+
+
 def schichtschnitte(netz, schichthoehe_mm: float) -> list[Schichtschnitt]:
     """Das Netz einmal in Schichten geschnitten, fuer `miss_am_netz` und `finde_duenne_stellen`.
 
@@ -160,7 +166,7 @@ def schichtschnitte(netz, schichthoehe_mm: float) -> list[Schichtschnitt]:
     anzahl = max(1, int(math.floor((oben - unten) / schichthoehe_mm)))
     schnitte: list[Schichtschnitt] = []
     for i in range(anzahl):
-        z = unten + (i + 0.5) * schichthoehe_mm
+        z = unten + (i + 0.5) * schichthoehe_mm + SCHNITT_VERSATZ_MM
         schnitt = netz.section(plane_origin=[0.0, 0.0, z], plane_normal=[0.0, 0.0, 1.0])
         if schnitt is None:
             continue

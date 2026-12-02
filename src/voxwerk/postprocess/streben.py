@@ -22,6 +22,7 @@ Stützmaterial, das man nicht mehr entfernen kann.
 
 from __future__ import annotations
 
+import heapq
 import math
 from dataclasses import dataclass
 
@@ -54,6 +55,9 @@ class Strebe:
     """Steht der Fuß auf einer früher geplanten Strebe (Verzweigung), deren Nummer; sonst None.
     Ein Ast endet am Fuß ohne Verlängerung und wird unten nicht dicker als der Stamm dort (Nutzer,
     01.12.2026: sonst Knoten und Ansätze, die auf der anderen Seite des Stamms herauskommen)."""
+    oben_verlaengert: bool = True
+    """Oben senkrecht um einen Radius in den Körper verlängert. Nicht beim gemeinsamen Stamm zweier
+    Inseln: Sein oberes Ende ist der Verzweigungspunkt in der Luft, darüber gehört nichts hin."""
 
 
 @dataclass(frozen=True)
@@ -244,6 +248,82 @@ def _stab(
     return zellen
 
 
+def bohrungsmaske(
+    gitter: Gitter, zylinder: list[tuple[np.ndarray, np.ndarray, float, float]]
+) -> np.ndarray:
+    """Die Zellen (Lage, y, x), in denen eine Bohrungsdecke liegen kann: die **obere Hälfte**
+    geschützter Hohlzylinder (Bohrung und Ring über der Achse).
+
+    `zylinder`: je (Mitte, Achse, Außenradius, Länge) in Druckkoordinaten (mm). Eine Zelle zählt,
+    wenn ihr Mittelpunkt höchstens Außenradius + h/2 von der Achse und höchstens Länge/2 + h/2 von
+    der Mitte entlang der Achse liegt und der Abstand zur Achse nach oben zeigt (z-Anteil > 0). Die
+    Unterseite eines Rings ist ein echter Überhang; eine senkrechte Bohrung hat keine Decke.
+    """
+    form = (gitter.nelz, gitter.nely, gitter.nelx)
+    mitten = gitter.elementmittelpunkte()
+    maske = np.zeros(gitter.nel, dtype=bool)
+    rand = 0.5 * gitter.h_mm
+    for mitte, achse, aussen, laenge in zylinder:
+        a = np.asarray(achse, dtype=np.float64)
+        a = a / np.linalg.norm(a)
+        v = mitten - np.asarray(mitte, dtype=np.float64)
+        t = v @ a
+        quer = np.linalg.norm(v - np.outer(t, a), axis=1)
+        oben = (v - np.outer(t, a))[:, 2] > 1e-9
+        maske |= (quer <= aussen + rand) & (np.abs(t) <= 0.5 * laenge + rand) & oben
+    return maske.reshape(form)
+
+
+def ohne_bohrungen(
+    inseln: list[tuple[int, np.ndarray]], maske: np.ndarray | None
+) -> tuple[list[tuple[int, np.ndarray]], int]:
+    """Die Startinseln ohne die in geschützten Bohrungen (Nutzer, 02.12.2026: die Decke einer
+    Bohrung überbrückt der Slicer). Eine Insel liegt in einer Bohrung, wenn mindestens die Hälfte
+    ihrer Zellen in `maske` (Lage, y, x) liegt. Gibt die übrigen Inseln und die Zahl der
+    weggelassenen zurück."""
+    if maske is None:
+        return list(inseln), 0
+    rest = [(k, m) for k, m in inseln if (m & maske[k]).sum() * 2 < m.sum()]
+    return rest, len(inseln) - len(rest)
+
+
+STREBEN_ZUSAMMENFUEHREN = 3.0
+"""Zwei Startinseln, deren Ansatzpunkte waagerecht höchstens so viele Strebendurchmesser
+auseinanderliegen, bekommen einen gemeinsamen Stamm bis zu einem Verzweigungspunkt im Kegel beider
+und von dort je einen Arm (Versuch, Nutzer 02.12.2026: am Fontblock verschmolz die Glättung zwei
+fast parallele Streben zu einem breiten Band). [A]"""
+
+
+def _ansatzpunkt(maske: np.ndarray) -> tuple[int, int]:
+    """Die Zelle der Maske, die ihrem Schwerpunkt am nächsten liegt."""
+    zellen = np.argwhere(maske)
+    mitte = zellen.mean(axis=0)
+    y, x = zellen[int(np.argmin(((zellen - mitte) ** 2).sum(axis=1)))]
+    return int(y), int(x)
+
+
+def _verzweigung(
+    ka: int, pa: tuple[int, int], kb: int, pb: tuple[int, int], tan: float
+) -> tuple[int, float, float] | None:
+    """Der höchste Punkt (Lage, y, x), den beide Ansatzpunkte im Kegel erreichen.
+
+    Ein Arm von Lage k zu Lage z darf waagerecht höchstens (k - z - 1) · tan θ weit gehen (wie
+    die Fußsuche). Auf der Verbindungslinie der beiden Punkte braucht das
+    z <= (ka + kb - 2 - d / tan θ) / 2; der Punkt liegt dann in der Mitte des erlaubten Abschnitts.
+    """
+    d = math.hypot(pa[0] - pb[0], pa[1] - pb[1])
+    if d == 0.0 or tan <= 0.0:
+        return None
+    z = math.floor((ka + kb - 2 - d / tan) / 2.0)
+    s_lo = max(0.0, 1.0 - (kb - z - 1) * tan / d)
+    s_hi = min(1.0, (ka - z - 1) * tan / d)
+    if s_lo > s_hi + 1e-9:
+        return None
+    s_lo, s_hi = min(s_lo, s_hi), max(s_lo, s_hi)
+    s = 0.5 * (s_lo + s_hi)
+    return z, pa[0] + s * (pb[0] - pa[0]), pa[1] + s * (pb[1] - pa[1])
+
+
 def _ansatz(insel: np.ndarray, leer: np.ndarray, radius: float) -> np.ndarray:
     """Wo die Strebe oben ansetzen darf (Maske der Insellage).
 
@@ -321,17 +401,86 @@ def plane_streben(
     strebe_nr = np.full(form, -1, dtype=np.int64)
     ueber_bett = blockiert = 0
     abgelehnt: list = []
+
     # **Von unten nach oben**: Eine geplante Strebe ist für die Inseln darüber Material
     # (Verzweigung, Nutzer 01.12.2026). Keine Insel wird übersprungen, auch wenn in der Voxellage
     # darunter Material liegt: Inseln des Netzes sitzen oft genau dort; dann findet die Suche das
     # Material sofort, und die Verbindung wird kurz und kräftig.
-    for k, insel in sorted(inseln, key=lambda e: e[0]):
-        if k <= bett:
-            continue
-        abstand, naechste = ndimage.distance_transform_edt(
-            ~_ansatz(insel, leer3[k : k + math.ceil(r_zeichnen) + 1].any(axis=0), radius),
-            return_indices=True,
+    def ansatz_von(k: int, insel: np.ndarray) -> np.ndarray:
+        return _ansatz(insel, leer3[k : k + math.ceil(r_zeichnen) + 1].any(axis=0), radius)
+
+    yy, xx = np.ogrid[:ny, :nx]
+
+    def nah_getragen(k: int, punkt: tuple[int, int], z: int) -> bool:
+        """Liegt schon oberhalb von Lage z getragenes Material im Kegel unter dem Punkt?"""
+        weite = np.hypot(yy - punkt[0], xx - punkt[1])
+        return any(
+            (getragen[j] & (weite <= (k - j - 1) * tan + 1e-9)).any()
+            for j in range(k - 2, max(z, bett - 1), -1)
         )
+
+    # **Zusammenführen** (Versuch): Paare benachbarter Inseln, das nächste Paar zuerst, jede Insel
+    # höchstens einmal. Ein Paar wird eine Aufgabe in der Lage seines Verzweigungspunkts.
+    punkte = [(k, insel, _ansatzpunkt(ansatz_von(k, insel))) for k, insel in inseln if k > bett]
+    grenze = STREBEN_ZUSAMMENFUEHREN * 2.0 * radius
+    kandidaten = []
+    for a in range(len(punkte)):
+        for c in range(a + 1, len(punkte)):
+            pa, pc = punkte[a][2], punkte[c][2]
+            d = math.hypot(pa[0] - pc[0], pa[1] - pc[1])
+            # Nur auf ähnlicher Höhe: Liegt eine Insel deutlich tiefer, trägt ihre Strebe die
+            # höhere als Ast (Verzweigung) besser als ein gemeinsamer Stamm unter beiden.
+            if d <= grenze and abs(punkte[a][0] - punkte[c][0]) * tan <= 0.5 * d:
+                kandidaten.append((d, a, c))
+    aufgaben: list[tuple] = []
+    vergeben: set[int] = set()
+    for _, a, c in sorted(kandidaten):
+        if a in vergeben or c in vergeben:
+            continue
+        (ka, _, pa), (kc, _, pc) = punkte[a], punkte[c]
+        v = _verzweigung(ka, pa, kc, pc, tan)
+        if v is None or v[0] <= bett + 1:
+            continue
+        z, vy, vx = v
+        iy, ix = int(round(vy)), int(round(vx))
+        if b[z, iy, ix] or leer3[z, iy, ix]:
+            continue
+        # Hat eine der Inseln schon oberhalb des Verzweigungspunkts Halt, ist ihre eigene Strebe
+        # kürzer: nicht zusammenführen.
+        if nah_getragen(ka, pa, z) or nah_getragen(kc, pc, z):
+            continue
+        vergeben |= {a, c}
+        aufgaben.append((z, 0, "paar", (a, c, (float(z), vy, vx))))
+    for i, (k, _, _) in enumerate(punkte):
+        if i not in vergeben:
+            aufgaben.append((k, 1, "insel", i))
+    heapq.heapify(aufgaben)
+
+    def einzeln(*nummern: int) -> None:
+        for i in nummern:
+            heapq.heappush(aufgaben, (punkte[i][0], 1, "insel", i))
+
+    def arm_zellen(ki: int, pi: tuple[int, int], gabel_p: np.ndarray) -> np.ndarray:
+        oben_i = np.array([ki, pi[0], pi[1]], dtype=np.float64)
+        return _stab(form, gabel_p, oben_i, radius) | _stab(
+            form, oben_i, oben_i + np.array([r_zeichnen, 0.0, 0.0]), radius
+        )
+
+    while aufgaben:
+        k, _, art, was = heapq.heappop(aufgaben)
+        if art == "paar":
+            a, c, gabel = was
+            gabel_p = np.array(gabel)
+            if any((arm_zellen(punkte[i][0], punkte[i][2], gabel_p) & leer3).any() for i in (a, c)):
+                einzeln(a, c)
+                continue
+            insel = np.zeros((ny, nx), dtype=bool)
+            insel[int(round(gabel[1])), int(round(gabel[2]))] = True
+            ansatz = insel
+        else:
+            k, insel, _ = punkte[was]
+            ansatz = ansatz_von(k, insel)
+        abstand, naechste = ndimage.distance_transform_edt(~ansatz, return_indices=True)
         diagnose: dict = {}
         ziel = None
         pruef = None
@@ -353,15 +502,18 @@ def plane_streben(
             u = achse / n if n > 0 else np.zeros(3)
             # Auf einer Strebe (Ast) keine Verlängerung nach unten: sie liefe durch den Stamm.
             ast = strebe_nr[j, ty, tx] >= 0
-            versuch = _stab(form, unten if ast else unten - u * r_zeichnen, oben, radius) | _stab(
-                form, oben, oben + np.array([r_zeichnen, 0.0, 0.0]), radius
-            )
+            versuch = _stab(form, unten if ast else unten - u * r_zeichnen, oben, radius)
+            if art != "paar":
+                versuch |= _stab(form, oben, oben + np.array([r_zeichnen, 0.0, 0.0]), radius)
             if not (versuch & leer3).any():
                 ziel, pruef = (j, ty, tx), versuch
                 break
         iy, ix = np.argwhere(insel).mean(axis=0)
         ort = mitten[k, int(round(iy)), int(round(ix))]
         ort_mm = (float(ort[0]), float(ort[1]), float(ort[2]))
+        if ziel is None and art == "paar":
+            einzeln(a, c)  # kein gemeinsamer Stamm: jede Insel für sich
+            continue
         if ziel is None:
             if not diagnose.get("material"):
                 grund = "kein_material"
@@ -388,17 +540,41 @@ def plane_streben(
         getragen |= zellen
         iy, ix = np.argwhere(insel).mean(axis=0)
         ort = mitten[k, int(round(iy)), int(round(ix))]
+        stamm_oben = gabel if art == "paar" else (float(k), float(qy), float(qx))
         streben.append(
             Strebe(
                 schicht=k,
                 ort_mm=(float(ort[0]), float(ort[1]), float(ort[2])),
-                laenge_mm=float(np.linalg.norm((oben - unten) * h)) + h,
+                laenge_mm=float(np.linalg.norm((np.array(stamm_oben) - unten) * h)) + h,
                 durchmesser_mm=durchmesser,
-                oben=(float(k), float(qy), float(qx)),
+                oben=stamm_oben,
                 unten=(float(j + 1), float(ty), float(tx)),
                 traeger=traeger if traeger >= 0 else None,
+                oben_verlaengert=art != "paar",
             )
         )
+        if art == "paar":
+            nummer = len(streben) - 1
+            for i in (a, c):
+                ki, insel_i, pi = punkte[i]
+                arm = arm_zellen(ki, pi, gabel_p) & ~leer3
+                strebe_nr[arm & (strebe_nr < 0)] = len(streben)
+                b |= arm
+                getragen |= arm
+                my, mx = np.argwhere(insel_i).mean(axis=0)
+                ort_i = mitten[ki, int(round(my)), int(round(mx))]
+                oben_i = (float(ki), float(pi[0]), float(pi[1]))
+                streben.append(
+                    Strebe(
+                        schicht=ki,
+                        ort_mm=(float(ort_i[0]), float(ort_i[1]), float(ort_i[2])),
+                        laenge_mm=float(np.linalg.norm((np.array(oben_i) - gabel_p) * h)) + h,
+                        durchmesser_mm=durchmesser,
+                        oben=oben_i,
+                        unten=gabel,
+                        traeger=nummer,
+                    )
+                )
     return Strebenbefund(tuple(streben), ueber_bett, blockiert, tuple(abgelehnt))
 
 
@@ -477,10 +653,10 @@ def zeichne_streben(
         gezeichnet.append((a_ende, b, unten_r))
         # Oben senkrecht um einen Radius in den Körper über der Insel verlängert (nicht entlang der
         # schrägen Achse: die kippte an der Wand in den leeren Bereich, Fontblock 01.12.2026).
-        zellen = (
-            _stab(form, a_ende, b, radius, radius_a=unten_r)
-            | _stab(form, b, b + np.array([radius, 0.0, 0.0]), radius)
-        ) & ~leer3
+        zellen = _stab(form, a_ende, b, radius, radius_a=unten_r)
+        if strebe.oben_verlaengert:
+            zellen |= _stab(form, b, b + np.array([radius, 0.0, 0.0]), radius)
+        zellen &= ~leer3
         neu[zellen] = np.maximum(neu[zellen], 1.0)
     return neu.ravel()
 

@@ -12077,3 +12077,24 @@ Mehrkosten der Streben (v9): 52 Iterationen, 15,4 min (Runde 1: 20 It., 6,4 min;
 Runde 2 und 3 mit höchstens 8 Iterationen (v10) verworfen (Nutzer, 02.12.2026): das Material setzt sich nicht, eine Insel mehr bleibt; die Runden konvergieren mit 20 ohnehin nach etwa 16. Die letzte Insel (z 28,3 mm) bleibt
 „Hindernis“.
 *Richtigkeit:* volle Suite 5658 bestanden, 3 übersprungen (vor der Senkung auf 20); ruff sauber.
+
+### Streben v11/v12: Inselpaare zusammenführen, Schnitt auf Tangente, Bohrungsdecken (02.12.2026)
+
+| Variante | Nachgiebigkeit N·mm | Streben | Paare | Startinseln | zu dünn | Zeit |
+|---|---|---|---|---|---|---|
+| v9 (vorher) | 56,78 | 35 | – | 1 | 0,06 % | 24,0 min |
+| v11: Paare zusammengeführt | 56,58 | 41 | 7 | 3 (davon 1 falsch) | 0,06 % | 25,2 min |
+| v12: dazu Schnittversatz, Bohrungsdecken | 56,43 | 41 | 7 | 2 | 0,06 % | 25,0 min |
+
+*Gemessen:* Am Stamm 7 (v9) liefen zwei fast parallele Streben zu benachbarten Inseln (oben 3,8 mm
+auseinander); die eine erreicht die andere nicht im Kegel. Zusammengeführt: ein Stamm, Y etwa
+3 mm unter den Inseln (`scratchpad/vorher_nachher_v12.png`). Die v11-Insel bei z 7,5 mm war falsch:
+Die Schichtmitte traf genau die Unterkante einer Bohrung (Achse z 10, r 2,5 mm); `netz.section`
+lieferte 71 statt 120 mm² im Fenster, mit 0,0001 mm Versatz 120 mm². An Ersatznetzen (Hohlzylinder,
+Block mit Loch, 16 bis 96 Segmente) nicht nachzubauen. Die Insel bei z 21,8 mm ist echt (neues
+Stück von 1,35 mm² in der Schicht 21,9 mm), ihre Strebe war in der letzten Suche geplant, wird
+aber nach der letzten Runde nicht mehr eingesetzt.
+*Angenommen und offen:* `STREBEN_ZUSAMMENFUEHREN` = 3 Durchmesser nicht variiert. Der Strebendurchmesser
+eines gemeinsamen Stamms bleibt gleich (dünne Fläche unverändert 0,06 %). Die Bohrungsregel greift am
+Fontblock nicht (keine echte Bohrungsdecke als Insel). Nach der letzten Runde geplante Streben
+werden nicht eingesetzt.
