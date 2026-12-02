@@ -12048,3 +12048,31 @@ tatsächliche Iterationszahl, Umschaltzustand je Runde. *Offen:* gemeinsame Stä
 geringstem Zusatzvolumen, Endzustand speichern (entwurf/dichtefeld enthalten die Streben nicht;
 „Neu fertigstellen“ rechnet die Nachoptimierung neu), Bericht nennt die Nachgiebigkeit vor den
 Streben, räumliche Auswertung der verbleibenden Inseln.
+
+### Streben v6 bis v9: Ablehnungsgründe, Äste, Wandansatz, 20 Nachiterationen (01./02.12.2026)
+
+Gleiche Messbasis wie oben (lauf_004 neu fertiggestellt, Werte am fertigen Netz, Zeit fürs Fertigstellen).
+
+| Variante | Nachgiebigkeit N·mm | Streben | Startinseln | zu dünn | Zeit |
+|---|---|---|---|---|---|
+| v6: Ablehnungsgründe, 30 Fußkandidaten, Abbruch ohne Fortschritt | 55,88 | 28 | 7 | 0,09 % | 29,3 min |
+| v7: Äste ohne Verlängerung durch den Stamm | 55,73 | 27 | 8 | 0,09 % | 30,3 min |
+| v8: dazu Ansatz an der Wand, Verlängerung oben senkrecht | 56,75 | 35 (9 Äste) | **1** | 0,06 % | 30,6 min |
+| v9: wie v8, 20 statt 40 Nachiterationen | 56,78 | 35 | 1 | 0,06 % | **24,0 min** |
+
+*Gemessen:* In v6 waren alle 6 nach drei Runden abgelehnten Inseln „Hindernis“, alle an der Außenwand
+(x = ±23,7 mm), 1 bis 2 Voxel neben dem leeren Bereich; der Querschnitt stieß schon in der Insellage
+und den zwei Lagen darüber an (`scratchpad/wand_diagnose.py`). Mit Ansatz bis einen Voxel weiter
+innen und senkrechter Verlängerung oben bekamen am v6-Feld alle eine Strebe. Astgabel im Modell
+(`scratchpad/gabelprobe.py`, Glättung 1,5 Voxel): Zellen unter der Gabel, die nur durch das
+Zusammentreffen entstehen, alt 4 bis 8 über dem Stamm (13 Zellen), neu 2; über der Gabel füllt die
+Glättung den spitzen Winkel (43 Zellen bei 45°, 79 bei 20°). Runde 1 bleibt auch nach 40
+Iterationen an der Bewegungsgrenze; Iteration 21 bis 40 senkt den internen Wert nur um 0,8 %.
+Mehrkosten der Streben (v9): 52 Iterationen, 15,4 min (Runde 1: 20 It., 6,4 min; Runde 2 und 3: je
+16 It., 4,6 und 4,5 min); die erste Iteration jeder Runde rund 31 s (CG 37 bis 39 statt 15 Schritte).
+`streben.json` im Ergebnisordner hält die eingesetzten Streben mit Träger fest.
+*Angenommen und offen:* Mehrere Äste setzen fast am selben Punkt an (Stamm 7: Äste 9 und 12 nur
+0,9 mm auseinander) -- vermutlich Knoten; Zusammenführen vor dem Stamm (Baum) noch nicht gebaut.
+Runde 2 und 3 mit weniger Iterationen noch nicht gemessen. Die letzte Insel (z 28,3 mm) bleibt
+„Hindernis“.
+*Richtigkeit:* volle Suite 5658 bestanden, 3 übersprungen (vor der Senkung auf 20); ruff sauber.

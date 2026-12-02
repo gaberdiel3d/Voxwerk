@@ -526,10 +526,13 @@ STREBE_KEGEL = 0.1
 """Zunahme des Strebendurchmessers nach unten je mm Länge (Nutzer, 01.12.2026: unten dicker, wie
 Baumstützen im Slicer; rund 3 Grad je Seite). [A]"""
 
-STREBEN_NACHITERATIONEN = 40
-"""So viele Iterationen rechnet die Nachoptimierung je Runde (Konzept, „Streben unter
-Startinseln“). 25 reichten am Fontblock nicht: Die Änderung lag bis zuletzt an der
-Bewegungsgrenze. [A]"""
+STREBEN_NACHITERATIONEN = 20
+"""So viele Iterationen rechnet die Nachoptimierung je Runde höchstens (Konzept, „Streben unter
+Startinseln“). Die größte Änderung bleibt in Runde 1 auch nach 40 Iterationen an der
+Bewegungsgrenze (einzelne Zellen pendeln), das Ergebnis steht aber nach etwa 20: gemessen am
+Fontblock lauf_004, 40 -> 20 Iterationen: Fertigstellen 30,6 -> 24,0 min, Nachgiebigkeit am Netz
+56,75 -> 56,78 N*mm, Startinseln 1 -> 1, zu dünne Fläche 0,06 -> 0,06 % (Nutzer-Freigabe
+02.12.2026). [A]"""
 
 STREBEN_RUNDEN = 3
 """Höchstens so oft: Inseln am Netz suchen, Streben einsetzen, nachoptimieren. [A]"""
