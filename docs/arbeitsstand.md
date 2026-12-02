@@ -12059,6 +12059,7 @@ Gleiche Messbasis wie oben (lauf_004 neu fertiggestellt, Werte am fertigen Netz,
 | v7: Äste ohne Verlängerung durch den Stamm | 55,73 | 27 | 8 | 0,09 % | 30,3 min |
 | v8: dazu Ansatz an der Wand, Verlängerung oben senkrecht | 56,75 | 35 (9 Äste) | **1** | 0,06 % | 30,6 min |
 | v9: wie v8, 20 statt 40 Nachiterationen | 56,78 | 35 | 1 | 0,06 % | **24,0 min** |
+| v10 (verworfen): Runde 2 und 3 höchstens 8 Iterationen | 56,97 | 34 | 2 | 0,07 % | 20,3 min |
 
 *Gemessen:* In v6 waren alle 6 nach drei Runden abgelehnten Inseln „Hindernis“, alle an der Außenwand
 (x = ±23,7 mm), 1 bis 2 Voxel neben dem leeren Bereich; der Querschnitt stieß schon in der Insellage
@@ -12073,6 +12074,6 @@ Mehrkosten der Streben (v9): 52 Iterationen, 15,4 min (Runde 1: 20 It., 6,4 min;
 `streben.json` im Ergebnisordner hält die eingesetzten Streben mit Träger fest.
 *Angenommen und offen:* Mehrere Äste setzen fast am selben Punkt an (Stamm 7: Äste 9 und 12 nur
 0,9 mm auseinander) -- vermutlich Knoten; Zusammenführen vor dem Stamm (Baum) noch nicht gebaut.
-Runde 2 und 3 mit weniger Iterationen noch nicht gemessen. Die letzte Insel (z 28,3 mm) bleibt
+Runde 2 und 3 mit höchstens 8 Iterationen (v10) verworfen (Nutzer, 02.12.2026): das Material setzt sich nicht, eine Insel mehr bleibt; die Runden konvergieren mit 20 ohnehin nach etwa 16. Die letzte Insel (z 28,3 mm) bleibt
 „Hindernis“.
 *Richtigkeit:* volle Suite 5658 bestanden, 3 übersprungen (vor der Senkung auf 20); ruff sauber.
