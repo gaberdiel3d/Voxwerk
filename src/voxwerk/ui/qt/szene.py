@@ -398,6 +398,11 @@ def _zeichne_kanten(
             ansicht.remove_actor(alt, render=False)
     register = _kantenregister(ansicht)
     register.pop(name, None)
+    # Vor einem massiven Bauteil auch die Kanten der Markierungen und Zonen in der Hauptebene: In
+    # der Ebene darüber schienen sie durch das Bauteil (Nutzer, 02.12.2026).
+    bauteil = ansicht.actors.get("bauteil")
+    if bauteil is not None and bauteil.prop.opacity >= MASSIV:
+        massiv = True
     kanten = _Kanten(
         ansicht, punkte, dreiecke, farbe, name, darstellung, breite, flaechennummer, massiv
     )
@@ -418,9 +423,8 @@ def setze_darstellung(ansicht, darstellung: Darstellung, mit_inhalt: bool) -> No
     deckkraft = darstellung.deckkraft if mit_inhalt else MASSIV
     if bauteil is not None:
         bauteil.prop.opacity = deckkraft
-    for name, kanten in _kantenregister(ansicht).items():
-        if name == "bauteilkanten":
-            kanten.massiv = deckkraft >= MASSIV
+    for kanten in _kantenregister(ansicht).values():
+        kanten.massiv = deckkraft >= MASSIV
         kanten.setze_kanten(darstellung)
 
 
@@ -477,7 +481,6 @@ def _zeichne_bauteil(
         **SCHATTIERUNG_BAUTEIL,
     )
     _flaechen_hinter_kanten(akteur)
-    _zeichne_boden(ansicht, np.asarray(gedreht.vertices))
     try:
         _zeichne_kanten(
             ansicht,
@@ -1416,7 +1419,12 @@ oben rechts war die linke Seitenwand fast schwarz und ihre Kanten verschwanden).
 BODEN_FARBE = "#dfe4ea"
 BODEN_LINIE = "#bcc4cd"
 BODEN_ANTEIL = 1.5
-"""Das Raster unter dem Bauteil: so viel mal die größte Bauteilkante, 15 Felder je Seite."""
+"""Das Raster unter dem Ergebnis: so viel mal die größte Bauteilkante, 15 Felder je Seite. Nur in
+der Ergebnisansicht; beim Originalteil zeigt die Bauteillage die Bettebene (Nutzer, 02.12.2026)."""
+
+BODEN_ABSTAND = 0.004
+"""So weit (Anteil der größten Bauteilkante) liegt das Raster unter der Unterseite. In derselben
+Ebene flimmerte die Unterseite des Ergebnisses beim Drehen (Nutzer, 02.12.2026). [A]"""
 
 FLAECHENVERSATZ = 2.0
 """Um so viel schiebt die Grafikkarte die Flächen beim Zeichnen nach hinten (Einheiten von
@@ -1460,8 +1468,9 @@ def _zeichne_boden(ansicht, punkte: np.ndarray) -> None:
     lo, hi = punkte.min(axis=0), punkte.max(axis=0)
     mitte = 0.5 * (lo + hi)
     groesse = float(max(hi - lo)) * BODEN_ANTEIL
+    unten = float(lo[2]) - BODEN_ABSTAND * float(max(hi - lo))
     ebene = pv.Plane(
-        center=(float(mitte[0]), float(mitte[1]), float(lo[2])),
+        center=(float(mitte[0]), float(mitte[1]), unten),
         direction=(0.0, 0.0, 1.0),
         i_size=groesse,
         j_size=groesse,
@@ -1515,10 +1524,10 @@ def _tiefe(ansicht) -> None:
 
 SCHATTIERUNG = {
     "smooth_shading": True,
-    "specular": 0.45,
+    "specular": 0.3,
     "specular_power": 18,
-    "diffuse": 0.8,
-    "ambient": 0.45,
+    "diffuse": 0.75,
+    "ambient": 0.18,
 }
 """Darstellung eines Körpers aus dem Netz: weich schattiert, mit etwas Glanz."""
 

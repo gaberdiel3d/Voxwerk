@@ -25,9 +25,10 @@ FARBEN = {
 }
 """Alle Farben der Oberfläche. Andere Module lesen sie hier, statt eigene Werte zu schreiben."""
 
-ANSICHT_OBEN = "#ffffff"
-ANSICHT_UNTEN = "#dfe4ea"
-"""Verlauf des Hintergrunds der 3D-Ansicht (oben heller, unten dunkler, wie in NX)."""
+ANSICHT_OBEN = "#dcdfe4"
+ANSICHT_UNTEN = "#b4bac2"
+"""Verlauf des Hintergrunds der 3D-Ansicht (oben heller, unten dunkler, wie in NX): leicht grau,
+nicht weiß (Nutzer, 02.12.2026)."""
 
 
 def palette() -> QtGui.QPalette:

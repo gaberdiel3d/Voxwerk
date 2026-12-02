@@ -2262,12 +2262,23 @@ class TestNeuAusDreiDModell:
         mapper = fenster.ansicht.actors["bauteil"].mapper
         assert mapper.GetResolveCoincidentTopology() != 0, "Flächen hinter die Kanten"
 
-    def test_raster_unter_dem_bauteil(self, fenster, tmp_path, monkeypatch):
+    def test_kein_raster_beim_originalteil(self, fenster, tmp_path, monkeypatch):
+        """Nutzer, 02.12.2026: Das Raster gehört nur ins Ergebnis; beim Original zeigt die
+        Bauteillage die Bettebene."""
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
-        boden = fenster.ansicht.actors["boden"]
-        assert boden.GetBounds()[4] == pytest.approx(0.0, abs=1e-6), "in der Bettebene"
-        assert not boden.GetPickable()
+        assert "boden" not in fenster.ansicht.actors
+
+    def test_markierungskanten_scheinen_nicht_durch(self, fenster, tmp_path, monkeypatch):
+        """Nutzer, 02.12.2026: Die Kanten einer Zone schienen durch das massive Bauteil."""
+        from voxwerk.ui.qt.szene import verdeckte_kanten_akteur
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster._neue.append(self._block())
+        fenster._zeige_markierungen()
+        hinten = verdeckte_kanten_akteur(fenster.ansicht, "zone_kanten_0")
+        assert hinten is not None and not hinten.GetVisibility()
 
     def test_die_zone_hat_sichtbare_kanten(self, fenster, tmp_path, monkeypatch):
         """Die Kanten des Offsets sollen im Bild stehen, nicht nur die Fläche."""
