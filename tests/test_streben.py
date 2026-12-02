@@ -536,3 +536,30 @@ class TestFussMitWandabstand:
         f[24, 10, 8] = 1.0
         befund = _plane(f, g, leer=leer)
         assert befund.blockiert == 0 and len(befund.streben) == 1
+
+
+class TestAstNichtNebenDemStamm:
+    """Nutzer, 02.12.2026 (Fontblock v13, Stamm 22 mit den Ästen 26 und 28): Ein Ast lief mehrere
+    Millimeter dicht neben seinem Stamm her, bis er ihn im Kegel erreichte; beide lagen ineinander.
+    Ein Ast endet dort, wo er dem Stamm von oben kommend zum ersten Mal nahe kommt."""
+
+    def _abstand(self, p):
+        return math.hypot(p[1], p[2])  # Stamm senkrecht auf der Achse y = x = 0
+
+    def test_ende_ist_der_erste_nahe_punkt(self):
+        from voxwerk.postprocess.streben import _ast_ende
+
+        stamm_unten, stamm_oben = np.array([0.0, 0.0, 0.0]), np.array([30.0, 0.0, 0.0])
+        oben, unten = np.array([30.0, 0.0, 12.0]), np.array([10.0, 0.0, 0.5])
+        ende = _ast_ende(oben, unten, stamm_unten, stamm_oben, 4.0)
+        assert self._abstand(ende) == pytest.approx(4.0, abs=0.1)
+        # 12 - 11,5 t = 4  ->  t = 0,696, Lage 30 - 20 t = 16,1: deutlich über dem Fuß (10)
+        assert ende[0] == pytest.approx(16.1, abs=0.2)
+
+    def test_ohne_annaeherung_bleibt_der_fuss(self):
+        from voxwerk.postprocess.streben import _ast_ende
+
+        stamm_unten, stamm_oben = np.array([0.0, 0.0, 0.0]), np.array([30.0, 0.0, 0.0])
+        oben, unten = np.array([25.0, 0.0, 12.0]), np.array([15.0, 0.0, 6.0])
+        ende = _ast_ende(oben, unten, stamm_unten, stamm_oben, 4.0)
+        assert np.allclose(ende, unten)

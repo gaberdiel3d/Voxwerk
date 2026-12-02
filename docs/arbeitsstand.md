@@ -12116,3 +12116,20 @@ bleibt der Wert am Ende der Optimierung, ihre Anmerkung sagt das jetzt.
 *Angenommen und offen:* Die ohne Nachoptimierung eingesetzten Streben sind nicht in der
 FE-Nachgiebigkeit der Optimierung enthalten; der Nachweis am Netz rechnet sie mit (56,45 → 56,57).
 Zweites Bauteil noch nicht gerechnet.
+
+### Streben v14: Äste enden am Stamm statt daneben; Halter1 (02.12.2026)
+
+| Variante | Nachgiebigkeit am Netz N·mm | Streben | Startinseln | zu dünn | Zeit |
+|---|---|---|---|---|---|
+| v13 | 56,57 | 44 | 0 | 0,05 % | 25,6 min |
+| v14: Ast endet bei 2 Radien Abstand zum Stamm | 56,67 | 45 | 0 | 0,05 % | 26,8 min |
+
+*Gemessen:* Strecke, auf der ein Ast näher als zwei Durchmesser an seinem Stamm läuft (`scratchpad/ast_probe.py`,
+24 Äste): v13 höchstens 7,0 mm, 4 Äste über 4 mm, Summe 97,7 mm; v14 höchstens 3,9 mm (die kurzen Arme
+der zusammengeführten Paare), keiner über 4 mm, Summe 76,3 mm. Vom Nutzer genehmigt (02.12.2026);
+die Haut in spitzen Gabeln ist vernachlässigbar; Kreuzungen späterer Streben mit früheren sind
+gewollt (eine Änderung, die sie als Äste behandelte, wurde zurückgenommen).
+*Zweites Teil:* Halter1, ganzer Lauf im Modus „Möglichst wenig Stützen“ (Stand v13): 109 Iterationen
+18,5 min, 2 Startinseln, beide mit Strebe, Runde 2 ohne Insel; am fertigen Netz keine Insel;
+Nachgiebigkeit 44,55 → 44,56 N·mm; zu dünn 0,00 %; ganzer Lauf 24,9 min. U-Halter bei 0,6 mm
+abgebrochen: 12,1 Mio. Elemente, 145 s je Iteration, Hochrechnung über 5 h 53 min.

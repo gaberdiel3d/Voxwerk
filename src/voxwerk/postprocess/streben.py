@@ -300,6 +300,34 @@ und von dort je einen Arm (Versuch, Nutzer 02.12.2026: am Fontblock verschmolz d
 fast parallele Streben zu einem breiten Band). [A]"""
 
 
+STREBE_AST_ABSTAND = 2.0
+"""Ein Ast endet, sobald seine Achse der des Stamms auf so viele fertige Strebenradien nahe kommt:
+Dort berühren sich die fertigen Querschnitte; die dicker gezeichneten Kerne überlappen schon.
+Darunter liefe er als Keil neben dem Stamm her (Fontblock v13: Äste 26 und 28 auf 5,7 und 7,0 mm
+näher als zwei Durchmesser am Stamm 22). [A]"""
+
+
+def _ast_ende(
+    oben: np.ndarray,
+    unten: np.ndarray,
+    stamm_unten: np.ndarray,
+    stamm_oben: np.ndarray,
+    grenze: float,
+    schritte: int = 200,
+) -> np.ndarray:
+    """Der erste Punkt der Astachse von `oben` nach `unten`, der der Stammachse höchstens `grenze`
+    (Voxel) nahe kommt; ohne solchen Punkt `unten`. Die Richtung bleibt, der Ast wird nur kürzer
+    und bleibt damit im Kegel."""
+    t = np.linspace(0.0, 1.0, schritte + 1)[:, None]
+    punkte = oben + t * (unten - oben)
+    d = stamm_oben - stamm_unten
+    nn = float(d @ d)
+    s = np.zeros(len(punkte)) if nn == 0.0 else np.clip((punkte - stamm_unten) @ d / nn, 0.0, 1.0)
+    abstand = np.linalg.norm(punkte - (stamm_unten + s[:, None] * d), axis=1)
+    nahe = np.flatnonzero(abstand <= grenze)
+    return punkte[nahe[0]] if nahe.size else np.asarray(unten, dtype=np.float64)
+
+
 def _ansatzpunkt(maske: np.ndarray) -> tuple[int, int]:
     """Die Zelle der Maske, die ihrem Schwerpunkt am nächsten liegt."""
     zellen = np.argwhere(maske)
@@ -538,16 +566,34 @@ def plane_streben(
             continue
         j, ty, tx = ziel
         qy, qx = int(naechste[0, ty, tx]), int(naechste[1, ty, tx])
+        traeger = int(strebe_nr[j, ty, tx])
+        stamm_oben = gabel if art == "paar" else (float(k), float(qy), float(qx))
+        unten = np.array([j + 1, ty, tx], dtype=np.float64)
+        if traeger >= 0:
+            # Ein Ast endet, wo er dem Stamm von oben kommend zuerst nahe kommt, statt neben ihm
+            # bis zum Fuß zu laufen (Nutzer, 02.12.2026, Fontblock v13).
+            stamm = streben[traeger]
+            ende = _ast_ende(
+                np.array(stamm_oben),
+                unten,
+                np.array(stamm.unten),
+                np.array(stamm.oben),
+                STREBE_AST_ABSTAND * radius,
+            )
+            if not np.allclose(ende, unten):
+                unten = ende
+                pruef = _stab(form, unten, np.array(stamm_oben), radius)
+                if art != "paar":
+                    o = np.array(stamm_oben)
+                    pruef |= _stab(form, o, o + np.array([r_zeichnen, 0.0, 0.0]), radius)
         # Als Material für die folgenden Inseln (Verzweigung) dieselbe Geometrie, die auch geprüft
         # wird: der fertige Querschnitt auf der verlängerten Achse (Prüfung durch Codex).
         zellen = pruef & ~leer3
-        traeger = int(strebe_nr[j, ty, tx])
         strebe_nr[zellen & (strebe_nr < 0)] = len(streben)
         b |= zellen
         getragen |= zellen
         iy, ix = np.argwhere(insel).mean(axis=0)
         ort = mitten[k, int(round(iy)), int(round(ix))]
-        stamm_oben = gabel if art == "paar" else (float(k), float(qy), float(qx))
         streben.append(
             Strebe(
                 schicht=k,
@@ -555,7 +601,7 @@ def plane_streben(
                 laenge_mm=float(np.linalg.norm((np.array(stamm_oben) - unten) * h)) + h,
                 durchmesser_mm=durchmesser,
                 oben=stamm_oben,
-                unten=(float(j + 1), float(ty), float(tx)),
+                unten=(float(unten[0]), float(unten[1]), float(unten[2])),
                 traeger=traeger if traeger >= 0 else None,
                 oben_verlaengert=art != "paar",
             )
