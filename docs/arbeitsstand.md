@@ -12133,3 +12133,31 @@ gewollt (eine Änderung, die sie als Äste behandelte, wurde zurückgenommen).
 18,5 min, 2 Startinseln, beide mit Strebe, Runde 2 ohne Insel; am fertigen Netz keine Insel;
 Nachgiebigkeit 44,55 → 44,56 N·mm; zu dünn 0,00 %; ganzer Lauf 24,9 min. U-Halter bei 0,6 mm
 abgebrochen: 12,1 Mio. Elemente, 145 s je Iteration, Hochrechnung über 5 h 53 min.
+
+### Durchsicht nach den Streben unter Startinseln (02.12.2026)
+
+**1. Analyse.** *Gemessen:* Fontblock lauf_004 v14: 32 Startinseln vor den Streben, am fertigen Netz
+0; 45 Streben in 3 Runden, 52 Nachiterationen; Nachgiebigkeit am Netz 56,67 N·mm (ohne Streben 52,5,
++8 %); zu dünn 0,05 %; Fertigstellen 26,8 min (ohne Streben etwa 8 min). Halter1 (ganzer Lauf,
+24,9 min): 2 Inseln, beide mit Strebe, 3 Nachiterationen, Nachgiebigkeit +0,02 %, am Netz keine Insel.
+U-Halter (1,4 mm, ganzer Lauf 37,5 min): 3 Inseln, 1 Runde, 5 Nachiterationen, +0,9 %, am Netz keine
+Insel. *U-Halter-Befund (nicht von den Streben):* Bei 80, 70 und 60 % Reduktion (2 mm Voxel)
+zerfällt das Ergebnis in 3 Körper: Der untere Schenkel fällt weg, die Schutzringe der beiden unteren
+Lager bleiben lose stehen. Ursache: Das feste Lager sperrt die ganze Bohrungswand und wirkt wie
+eingeklebt; eine einzige Bohrung trägt das ganze Moment. Abhilfe: Bolzenlager, erster Punkt nach V1
+(Nutzer, `docs/v2.md`). Das Programm warnt bisher nicht vor losen Teilen am fertigen Netz (vorgeschlagen).
+*Angenommen und offen:* alle `[A]`-Konstanten der Streben (Konzept); Strebendurchmesser bei
+gemeinsamem Stamm unverändert; Probedruck steht aus (Nutzer).
+*Frühere Befunde, die nicht mehr unbesehen gelten:* Die offenen Punkte des Abschnitts „Messreihe
+lauf_004“ (gemeinsame Stämme, Bericht vor den Streben, verbleibende Inseln) sind erledigt (v11 bis v14).
+
+**2. Aufräumen.** Keine toten Funktionen oder Konstanten in `postprocess/streben.py` (jede genutzt).
+Mess-Skripte liegen im Scratchpad; `spikes/strebenprobe.py` bleibt als zitierte Reproduktionsmessung.
+
+**3. Optimierung.** Nachiterationen je Runde 40 → 20: Fertigstellen 30,6 → 24,0 min bei gleicher
+Inselzahl und +0,05 % Nachgiebigkeit (v8 gegen v9). Runde 2 und 3 mit 8 Iterationen verworfen (v10).
+
+**4. Richtigkeit.** pytest: 5673 bestanden, 3 übersprungen (1:18:36); ruff check/format: sauber.
+Durchsicht gegen das Konzept: Absatz „Streben unter Startinseln“ deckt Runden, Abbruch, Fuß mit
+Wandabstand, Ansatz an der Wand, Äste, Zusammenführen, Bohrungsdecken, letzten Plan ohne
+Nachoptimierung und den Schnittversatz ab; Code und Konzept stimmen in den Konstanten überein.
