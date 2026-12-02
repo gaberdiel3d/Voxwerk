@@ -461,7 +461,7 @@ def _streben_nachoptimieren(
     feldglaettung: float,
     melde,
     bohrungen: np.ndarray | None = None,
-) -> tuple[np.ndarray, list[str]]:
+) -> tuple[np.ndarray, list[str], float | None]:
     """Startinseln mit Streben verbinden und nachoptimieren; das Dichtefeld fürs Netz.
 
     Konzept, „Streben unter Startinseln“ (Nutzer, 01.12.2026), höchstens `STREBEN_RUNDEN` Runden:
@@ -475,7 +475,7 @@ def _streben_nachoptimieren(
     """
     vorgabe = _strebenvorgabe(aufgabe)
     if vorgabe is None:
-        return ergebnis.dichte, []
+        return ergebnis.dichte, [], None
     winkel, d_min = vorgabe
     gitter = aufgabe.gitter
     saat_mm = max(
@@ -490,6 +490,7 @@ def _streben_nachoptimieren(
     alle: list = []
     runden = 0
     vorige_wege: set = set()
+    letzte_nachgiebigkeit: float | None = None
     letzte_suche = 0
     protokoll: list[dict] = []
     befund = None
@@ -578,6 +579,7 @@ def _streben_nachoptimieren(
         )
         aktuell = naechste
         umschaltung = nach.umschaltung
+        letzte_nachgiebigkeit = nach.nachgiebigkeit
         iterationen += nach.iterationen
         x, dichte, ab = np.asarray(nach.x, dtype=np.float64), nach.dichte, ab + nach.iterationen
         versatz = len(alle)
@@ -595,17 +597,44 @@ def _streben_nachoptimieren(
             for s in befund.streben
         )
         runden += 1
-    # Was nach der letzten Suche übrig ist: Jede Schleife endet nach einer Suche, deren Plan nicht
-    # mehr eingesetzt wird -- also alle Inseln dieser Suche (Inseln, nicht Streben: ein Paar hat
-    # drei Streben).
+    # **Der Plan der letzten Suche** wird nicht mehr nachoptimiert (jede Schleife endet nach einer
+    # Suche): Seine Streben kommen als Kern ohne Hülle ins Feld (Nutzer, 02.12.2026: am Fontblock
+    # blieb sonst eine Insel, deren Strebe schon geplant war). Das Netz trifft die Zielmasse
+    # trotzdem, seine Schwelle wird auf das Zielvolumen gestellt.
     rest = letzte_suche
+    ohne_nach = 0
+    if befund is not None and befund.streben:
+        kern = (
+            zeichne_streben(
+                np.zeros(gitter.nel), gitter, befund.streben, aufgabe.zonen.leer, kern_mm
+            )
+            > 0.5
+        )
+        dichte = np.where(kern, 1.0, np.asarray(dichte, dtype=np.float64))
+        ohne_nach = len(befund.streben)
+        rest = befund.fuer_den_slicer
+        versatz = len(alle)
+        alle.extend(befund.streben)
+        protokoll.extend(
+            {
+                "runde": runden + 1,
+                "ohne_nachoptimierung": True,
+                "oben_voxel": list(s.oben),
+                "unten_voxel": list(s.unten),
+                "ort_mm": list(s.ort_mm),
+                "laenge_mm": s.laenge_mm,
+                "kern_mm": kern_mm,
+                "traeger": None if s.traeger is None else versatz + s.traeger,
+            }
+            for s in befund.streben
+        )
     if protokoll:
         # Die eingesetzten Streben zum Nachsehen (Lage, y, x in Voxeln; `traeger`: der Stamm).
         (ziel / "streben.json").write_text(json.dumps(protokoll, indent=1), encoding="utf-8")
-    texte = strebensaetze(tuple(alle), runden, iterationen, rest)
+    texte = strebensaetze(tuple(alle), runden, iterationen, rest, ohne_nach)
     for text in texte:
         melde(f"  {text}")
-    return dichte, texte
+    return dichte, texte, letzte_nachgiebigkeit
 
 
 def _inseln_am_fertigen_netz(netz, aufgabe, melde, bohrungen=None) -> list[str]:
@@ -1523,10 +1552,15 @@ def rechne_projekt(
     feldherkunft = "Voreinstellung" if feldglaettung_voreinstellung else "aus der Konfiguration"
     # **Streben unter Startinseln mit Nachoptimierung** (Nutzer, 01.12.2026).
     bohrungen = _bohrungen(konfiguration, aufbau, aufgabe.gitter)
-    dichte_fuer_netz, strebentexte = _streben_nachoptimieren(
+    dichte_fuer_netz, strebentexte, strebe_nachgiebigkeit = _streben_nachoptimieren(
         aufgabe, ergebnis, konstanten, ziel, glaettung, feldglaettung, melde, bohrungen
     )
     warnungen.extend(strebentexte)
+    # Der Entwurf, den Bericht und Nachweis vergleichen, ist der **nach** den Streben (letzte
+    # nachoptimierte Runde); vorher stand hier der Wert ohne Streben.
+    entwurf_nachgiebigkeit = (
+        ergebnis.nachgiebigkeit if strebe_nachgiebigkeit is None else strebe_nachgiebigkeit
+    )
     # Das gespeicherte Dichtefeld ist das Feld **nach** den Streben (Prüfung durch Codex: sonst
     # passt es nicht zum Netz).
     schreibe_dichtefeld(ziel / DICHTEFELD_NPZ, dichte_fuer_netz, aufgabe.gitter)
@@ -1781,7 +1815,7 @@ def rechne_projekt(
         "masse_vorher_t": aufgabe.entwurfsraum_masse_t() + aufgabe.geschuetzte_masse_t(),
         "masse_nachher_t": lauf.gesamtmasse_t,
         "nachgiebigkeit_vorher": vorher_nachgiebigkeit,
-        "nachgiebigkeit_nachher": ergebnis.nachgiebigkeit,
+        "nachgiebigkeit_nachher": entwurf_nachgiebigkeit,
     }
     if vorher_auslastung is not None and festigkeit is not None:
         vergleich["auslastung_vorher"] = vorher_auslastung
@@ -1810,7 +1844,7 @@ def rechne_projekt(
             # Strafexponent, Binarisierung, Glättung und CAD-Schnitt. Eine
             # Prozentzahl über alle vier zusammen sagt über keinen etwas.
             # Fehlt ein Wert, steht None -- nicht 0,0, das teilte durch null.
-            nachgiebigkeit_entwurf=ergebnis.nachgiebigkeit,
+            nachgiebigkeit_entwurf=entwurf_nachgiebigkeit,
             nachgiebigkeit_voxel=(festigkeit.nachgiebigkeit if festigkeit is not None else None),
             auslastung_voxel=(festigkeit.auslastung() if festigkeit is not None else None),
             melde=melde,

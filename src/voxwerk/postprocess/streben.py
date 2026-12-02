@@ -185,7 +185,7 @@ FUSS_KANDIDATEN = 30
 bisher wurde nach dem ersten versperrten Fuß aufgegeben). [A]"""
 
 
-def _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnose=None):
+def _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnose=None, frei=None):
     """Die Fußpunkte (Lage, y, x) einer Strebe von der Insel in Lage k, der beste zuerst.
 
     In Lage j zählt eine Stelle im Kegel (Abstand zur Insel höchstens (k - j - 1) tan θ; die
@@ -200,6 +200,10 @@ def _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnos
     Als **Folge**: erst der nächste Punkt der höchsten Lage mit Treffer, dann die weiteren dieser
     Lage nach Abstand, dann die tieferen Lagen. `diagnose` (dict) hält fest, ob Material bzw.
     getragenes Material im Kegel lag.
+
+    `frei` (Lage, y, x): nur Füße, um die der Querschnitt mit einem Voxel Rand frei von leeren
+    Zellen ist (Fontblock v12, 02.12.2026: alle 30 geprüften Füße der letzten Insel lagen in einem
+    Streifen 1 Voxel neben der Außenwand, der Querschnitt ragte jedes Mal hinein).
     """
     diagnose = {} if diagnose is None else diagnose
     diagnose.update(material=False, getragen=False)
@@ -213,6 +217,8 @@ def _suche_ziel(b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnos
         diagnose["getragen"] = True
         grund = ndimage.binary_dilation(getragen[j], structure=reichweite)
         traegt = ndimage.binary_erosion(grund, structure=scheibe) & getragen[j] & im_kegel
+        if frei is not None:
+            traegt &= frei[j] & frei[min(j + 1, frei.shape[0] - 1)]
         if traegt.any():
             stellen = np.flatnonzero(traegt)
             for i in stellen[np.argsort(abstand.ravel()[stellen], kind="stable")]:
@@ -395,6 +401,7 @@ def plane_streben(
     scheibe = _scheibe(radius)
     r_zeichnen = 0.5 * (zeichendurchmesser_mm or durchmesser) / h
     mitten = gitter.elementmittelpunkte().reshape(nz, ny, nx, 3)
+    frei3 = ndimage.distance_transform_edt(~leer3) >= radius + 1.0 if leer3.any() else None
 
     streben: list[Strebe] = []
     # Welche Strebe eine Zelle belegt (-1: keine), damit ein Ast seinen Stamm kennt.
@@ -486,7 +493,7 @@ def plane_streben(
         pruef = None
         geprueft = 0
         for j, ty, tx in _suche_ziel(
-            b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnose
+            b, getragen, k, bett, abstand, tan, scheibe, reichweite, diagnose, frei3
         ):
             if geprueft >= FUSS_KANDIDATEN:
                 break
@@ -671,9 +678,14 @@ def _radius_an(stamm: tuple[np.ndarray, np.ndarray, float], radius: float, p: np
 
 
 def strebensaetze(
-    streben: tuple[Strebe, ...], runden: int, iterationen: int, fuer_den_slicer: int
+    streben: tuple[Strebe, ...],
+    runden: int,
+    iterationen: int,
+    fuer_den_slicer: int,
+    ohne_nachoptimierung: int = 0,
 ) -> list[str]:
-    """Die Sätze für Bericht und Meldungen; `iterationen` ist die Summe über alle Runden."""
+    """Die Sätze für Bericht und Meldungen; `iterationen` ist die Summe über alle Runden,
+    `ohne_nachoptimierung` die Streben des letzten Plans, die nur als Kern eingesetzt sind."""
     saetze: list[str] = []
     if streben:
         laengen = [s.laenge_mm for s in streben]
@@ -681,6 +693,10 @@ def strebensaetze(
             f"{len(streben)} Streben unter Startinseln (Länge {min(laengen):.1f} bis "
             f"{max(laengen):.1f} mm) in {runden} Runden eingesetzt und insgesamt {iterationen} "
             "Iterationen nachoptimiert; die Masse bleibt im Ziel."
+        )
+    if ohne_nachoptimierung:
+        saetze.append(
+            f"Davon {ohne_nachoptimierung} nach der letzten Runde ohne Nachoptimierung eingesetzt."
         )
     if fuer_den_slicer:
         saetze.append(

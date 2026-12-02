@@ -2628,8 +2628,12 @@ KATALOG: dict[str, str] = {
     "Abweichung der Näherung": "Deviation of the approximation",
     "ohne gegen mit Überhangfilter [A]": "without against with overhang filter [A]",
     "Zielfunktion von b1n": "Objective of b1n",
-    "eine FE-Lösung am Ende; diese Zahl steht unter Vorher und nachher": (
-        "one FE solution at the end; this number is listed under Before and after"
+    (
+        "eine FE-Lösung am Ende der Optimierung; mit Streben unter Startinseln "
+        "steht unter Vorher und nachher der Wert danach"
+    ): (
+        "one FE solution at the end of the optimization; with struts under start islands, "
+        "Before and after lists the value after them"
     ),
     "Geschätzte Haltegrenze": "Estimated holding limit",
     "Spanne der Schätzung": "Range of the estimate",

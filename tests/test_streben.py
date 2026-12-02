@@ -506,3 +506,33 @@ class TestSchnittAufTangente:
         z = [s.z_mm for s in schichtschnitte(netz, 0.2)]
         assert 0.0 < SCHNITT_VERSATZ_MM < 1e-3
         assert z[0] == pytest.approx(0.1 + SCHNITT_VERSATZ_MM, abs=1e-12)
+
+
+class TestFussMitWandabstand:
+    """Fontblock v12, 02.12.2026: Die letzte Insel (z 28,3 mm) fand nur Füße in einem Streifen
+    direkt an der Außenwand, alle 1 Voxel vom leeren Bereich; der Querschnitt ragte jedes Mal
+    hinein. Die Fußsuche nimmt nur Punkte, um die der Querschnitt mit einem Voxel Rand frei ist."""
+
+    def test_suche_laesst_wandnahe_fuesse_aus(self):
+        from voxwerk.postprocess.streben import _scheibe, _suche_ziel
+
+        b = np.zeros((12, 15, 15), bool)
+        b[0:4] = True
+        abstand = np.hypot(*np.mgrid[0:15, 0:15] - 7.0)
+        frei = np.ones_like(b)
+        frei[:, :, 0:8] = False
+        fuesse = list(
+            _suche_ziel(b, b, 10, 0, abstand, 1.0, _scheibe(2.0), _scheibe(1.0), frei=frei)
+        )
+        assert fuesse, "es gibt freie Füße"
+        assert all(tx >= 8 for _, _, tx in fuesse)
+
+    def test_insel_ueber_wandstreifen_bekommt_strebe(self):
+        f, g = _feld(nz=30, ny=21, nx=21)
+        leer = np.zeros(f.shape, bool)
+        leer[:, :, 0:2] = True
+        f[0:4, :, 2:21] = 1.0  # Sockel bis an die Wand
+        f[4:14, :, 2:5] = 1.0  # schmaler Streifen an der Wand, höher als der Sockel
+        f[24, 10, 8] = 1.0
+        befund = _plane(f, g, leer=leer)
+        assert befund.blockiert == 0 and len(befund.streben) == 1

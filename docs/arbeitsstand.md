@@ -12098,3 +12098,21 @@ aber nach der letzten Runde nicht mehr eingesetzt.
 eines gemeinsamen Stamms bleibt gleich (dünne Fläche unverändert 0,06 %). Die Bohrungsregel greift am
 Fontblock nicht (keine echte Bohrungsdecke als Insel). Nach der letzten Runde geplante Streben
 werden nicht eingesetzt.
+
+### Streben v13: letzter Plan ohne Nachoptimierung, Fuß mit Wandabstand, Bericht (02.12.2026)
+
+| Variante | Nachgiebigkeit am Netz N·mm | Streben | Startinseln | zu dünn | Zeit |
+|---|---|---|---|---|---|
+| v12 | 56,43 | 41 | 2 | 0,06 % | 25,0 min |
+| v13 | 56,57 | 44 (2 ohne Nachoptimierung) | **0** | 0,05 % | 25,6 min |
+
+*Gemessen:* Die Insel bei z 28,3 mm (alle Läufe seit v6 „Hindernis“): unter ihr bis Lage 21 nichts,
+das nächste getragene Material im Kegel ein Streifen an der Außenwand (x ≈ 1 Voxel); alle 30 Füße
+dort, der Querschnitt ragte in den leeren Bereich (`scratchpad/insel283.py`). Mit Wandabstand am Fuß
+eine Strebe von 29,9 mm. Die zwei Streben des letzten Plans als Kern: Netzvolumen 66056,6 gegen
+66081,8 mm³ Ziel (−0,038 %), Masse im Ziel. Bericht: „Vorher und nachher“ nennt 58,3464 N·mm
+(3,95-fach) statt 53,5189 N·mm; die Zeile „Nachgiebigkeit gedruckter Entwurf“ (robuste Formulierung)
+bleibt der Wert am Ende der Optimierung, ihre Anmerkung sagt das jetzt.
+*Angenommen und offen:* Die ohne Nachoptimierung eingesetzten Streben sind nicht in der
+FE-Nachgiebigkeit der Optimierung enthalten; der Nachweis am Netz rechnet sie mit (56,45 → 56,57).
+Zweites Bauteil noch nicht gerechnet.

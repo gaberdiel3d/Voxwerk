@@ -613,7 +613,10 @@ def _mindestgroesse_in_bericht(bericht: Bericht, umschaltung, text, robust) -> N
             Zeile(
                 "Nachgiebigkeit gedruckter Entwurf",
                 _zahl(robust.nachgiebigkeit_gedruckt, 4, "N*mm"),
-                "eine FE-Lösung am Ende; diese Zahl steht unter Vorher und nachher",
+                (
+                    "eine FE-Lösung am Ende der Optimierung; mit Streben unter Startinseln "
+                    "steht unter Vorher und nachher der Wert danach"
+                ),
             ),
         ]
     )

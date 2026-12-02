@@ -2520,6 +2520,9 @@ VORLAGEN: dict[str, str] = {
         "{1} mm); they need a support in the slicer."
     ),
     "    ohne Strebe ({0}) bei {1}, {2}, {3} mm": "    without strut ({0}) at {1}, {2}, {3} mm",
+    "Davon {0} nach der letzten Runde ohne Nachoptimierung eingesetzt.": (
+        "Of these, {0} inserted after the last round without re-optimization."
+    ),
     "  In geschützten Bohrungen (überbrückt der Slicer, ignoriert): {0}": (
         "  In protected bores (bridged by the slicer, ignored): {0}"
     ),
