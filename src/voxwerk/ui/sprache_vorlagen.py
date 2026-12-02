@@ -3173,11 +3173,22 @@ VORLAGEN: dict[str, str] = {
     ),
     (
         "Das Netz besteht aus {0} losen Teilen. Ein druckbares Bauteil ist "
-        "zusammenhängend; abgesprengte Bruchstücke deuten auf eine zu hohe "
-        "Gewichtsreduktion hin."
+        "zusammenhängend. Hängt an einem losen Teil weder Lager noch Last, deutet das "
+        "auf eine zu hohe Gewichtsreduktion hin."
     ): (
-        "The mesh consists of {0} loose parts. A printable part is connected; "
-        "broken-off fragments point to too high a weight reduction."
+        "The mesh consists of {0} loose parts. A printable part is connected. If a loose "
+        "part carries neither a support nor a load, that points to too high a weight reduction."
+    ),
+    (
+        "Ein loses Teil ({0} mm^3) enthält {1}. Es ist nicht mit dem Bauteil verbunden: Bei "
+        "diesen Lasten trägt es nichts, deshalb hat die Optimierung die Verbindung entfernt. "
+        "Ein festes Lager wirkt wie eingeklebt, eine einzige Bohrung kann das ganze Moment "
+        "halten; eine Last an diesem Teil oder ein weiterer Lastfall bindet es an."
+    ): (
+        "A loose part ({0} mm^3) contains {1}. It is not connected to the part: under these "
+        "loads it carries nothing, so the optimization removed the connection. A fixed "
+        "support acts as if glued in, so a single hole can hold the whole moment; a load on "
+        "this part or another load case ties it in."
     ),
     (
         "Das Bauteil enthält {0} geschlossene Hohlräume mit zusammen {1} mm^3. "

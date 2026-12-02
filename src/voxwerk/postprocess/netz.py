@@ -547,6 +547,45 @@ class Netzbefund:
         return not self.maengel
 
 
+LOSE_TEILE_RAND_MM = 1.0
+"""So weit darf der Punkt einer Auswahl außerhalb der Hüllbox eines losen Teils liegen und gehört
+noch dazu (der Mittelpunkt einer Bohrung liegt im Loch, nicht im Material). [A]"""
+
+
+def lose_teile_hinweise(netz, stellen) -> list[str]:
+    """Je losem Teil ein Satz mit den Auswahlen, die darin liegen.
+
+    `stellen`: (Name, Punkt in Druckkoordinaten) je Lager, Kraft und geschütztem Bereich, etwa der
+    Mittelpunkt einer Bohrung. Lose ist jeder feste Körper außer dem größten; eine Stelle gehört
+    zu ihm, wenn ihr Punkt in seiner Hüllbox (plus `LOSE_TEILE_RAND_MM`) liegt. Teile ohne Stelle
+    bekommen keinen Satz: Für sie gilt der Mangel aus `pruefe_netz`.
+    """
+    if int(netz.body_count) < 2:
+        return []
+    koerper = [s for s in netz.split(only_watertight=False) if float(s.volume) > 0.0]
+    if len(koerper) < 2:
+        return []
+    koerper.sort(key=lambda s: -float(s.volume))
+    saetze: list[str] = []
+    for teil in koerper[1:]:
+        lo, hi = teil.bounds[0] - LOSE_TEILE_RAND_MM, teil.bounds[1] + LOSE_TEILE_RAND_MM
+        namen = [
+            name
+            for name, punkt in stellen
+            if np.all(np.asarray(punkt, dtype=np.float64) >= lo)
+            and np.all(np.asarray(punkt, dtype=np.float64) <= hi)
+        ]
+        if namen:
+            saetze.append(
+                f"Ein loses Teil ({float(teil.volume):.0f} mm^3) enthält {', '.join(namen)}. "
+                "Es ist nicht mit dem Bauteil verbunden: Bei diesen Lasten trägt es nichts, "
+                "deshalb hat die Optimierung die Verbindung entfernt. Ein festes Lager wirkt "
+                "wie eingeklebt, eine einzige Bohrung kann das ganze Moment halten; eine Last "
+                "an diesem Teil oder ein weiterer Lastfall bindet es an."
+            )
+    return saetze
+
+
 def pruefe_netz(netz) -> Netzbefund:
     """Prueft ein Netz auf das, was ein druckbares Bauteil braucht.
 
@@ -570,10 +609,13 @@ def pruefe_netz(netz) -> Netzbefund:
     if volumen <= 0.0:
         maengel.append("Das Netz hat kein positives Volumen -- seine Flächen zeigen nach innen.")
     if feste > 1:
+        # Nicht mehr pauschal "zu hohe Gewichtsreduktion": Am U-Halter standen die Schutzringe
+        # zweier Lager lose da, die bei den Lasten nichts trugen -- bei 60 % Reduktion genauso
+        # (02.12.2026). Was in einem losen Teil liegt, nennt `lose_teile_hinweise`.
         maengel.append(
             f"Das Netz besteht aus {feste} losen Teilen. Ein druckbares Bauteil ist "
-            "zusammenhängend; abgesprengte Bruchstücke deuten auf eine zu hohe "
-            "Gewichtsreduktion hin."
+            "zusammenhängend. Hängt an einem losen Teil weder Lager noch Last, deutet das "
+            "auf eine zu hohe Gewichtsreduktion hin."
         )
     if hohlraeume:
         inhalt = sum(-float(s.volume) for s in hohlraeume)

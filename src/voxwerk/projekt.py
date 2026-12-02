@@ -91,7 +91,7 @@ from voxwerk.postprocess.abdeckung import (
     warnungen_zur_abdeckung,
 )
 from voxwerk.postprocess.fertigstellen import fertiges_netz
-from voxwerk.postprocess.netz import AUFLAGE_BAND, KRUEMEL_VOXEL
+from voxwerk.postprocess.netz import AUFLAGE_BAND, KRUEMEL_VOXEL, lose_teile_hinweise
 from voxwerk.postprocess.streben import (
     STREBE_KEGEL,
     STREBE_RASTERZUSCHLAG_VOXEL,
@@ -433,6 +433,23 @@ def _strebenvorgabe(aufgabe) -> tuple[float, float] | None:
         return None
     dicke = wirksamer_mindestdurchmesser(d.geforderter_mindestdurchmesser_mm, aufgabe.gitter.h_mm)
     return winkel, dicke.wert
+
+
+def _auswahlpunkte(konfiguration, system) -> list[tuple[str, np.ndarray]]:
+    """Name und Mittelpunkt (Druckkoordinaten) jeder Lager-, Kraft- und Schutzauswahl mit einem
+    Mittelpunkt (Zylinder, Hohlzylinder, Kegel, Hohlkegel, Quader); für `lose_teile_hinweise`."""
+    punkte: list[tuple[str, np.ndarray]] = []
+    eintraege = [
+        *((e.name, e.auswahlen()) for e in konfiguration.lager),
+        *((e.name, e.auswahlen()) for e in konfiguration.kraefte),
+        *((g.name, (g.auswahl,)) for g in konfiguration.geschuetzt),
+    ]
+    for name, auswahlen in eintraege:
+        for auswahl in auswahlen:
+            mitte = auswahl.werte.get("mittelpunkt_mm")
+            if mitte is not None:
+                punkte.append((name, system.punkt_hin(np.asarray(mitte, dtype=np.float64))))
+    return punkte
 
 
 def _bohrungen(konfiguration, aufbau, gitter) -> np.ndarray | None:
@@ -1668,6 +1685,11 @@ def rechne_projekt(
     inseltexte, inseln_fertig = _inseln_am_fertigen_netz(fertig.netz, aufgabe, melde, bohrungen)
     warnungen.extend(inseltexte)
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
+    if netzbefund.anzahl_koerper > 1:
+        # Was in einem losen Teil liegt (U-Halter, 02.12.2026: die Schutzringe zweier Lager).
+        hinweise = lose_teile_hinweise(netz, _auswahlpunkte(konfiguration, aufbau.system))
+        if hinweise:
+            netzbefund = replace(netzbefund, maengel=netzbefund.maengel + tuple(hinweise))
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)
     schreibe_export_info(ziel, konfiguration, aufbau.system)
