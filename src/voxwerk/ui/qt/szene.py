@@ -39,8 +39,9 @@ import numpy as np
 if TYPE_CHECKING:
     from voxwerk.geometry_in.aufbau import Aufbau
 
-FARBE_BAUTEIL = "#c9d0d8"
-"""Neutrales Hellgrau wie in CAD-Programmen (Nutzer, 02.12.2026; vorher "lightsteelblue")."""
+FARBE_BAUTEIL = "#a2a7ae"
+"""Mittelgrau wie in CAD-Programmen (SolidCraft, Fusion 360): dunkler als der Hintergrund, damit
+sich das Teil abhebt (Nutzer, 02.12.2026; vorher "lightsteelblue", dann Hellgrau "#c9d0d8")."""
 
 FARBE_KANTE = "#2b2b2b"
 """Die Konturkanten des Bauteils -- dunkel, damit sie auf dem hellen
@@ -1367,17 +1368,37 @@ def _koerper_schattiert(poly):
     Nutzer (09.11.2026): "der optimierte Körper ist in dieser Form eher schlecht sichtbar. Es sieht
     aus wie eine Wolke ohne 3D-View." Eine einzige Farbe mit je Dreieck einer Normalen zeigt
     keine Rundung; Punktnormalen mit Knickwinkel und etwas Glanz tun es.
+
+    **Nach Dreiecksfläche gewichtet** (Nutzer, 02.12.2026, Halter1: strahlenförmige Streifen auf
+    ebenen Flächen). Dort sind die Flächen aus langen, spitzen Dreiecken aufgebaut, die von einem
+    Punkt ausgehen; VTK mittelt je Ecke alle Nachbardreiecke gleich, die schmalen zählen so viel wie
+    die großen, und die Helligkeit verläuft entlang der Dreiecke. Gewichtet nach Fläche zählen sie
+    kaum (am Halter1 verglichen: ungewichtet Streifen, winkelgewichtet schwächer, flächengewichtet
+    keine). Die Ecken trennt weiter VTK am Knickwinkel; die Reihenfolge der Dreiecke bleibt (die
+    Farben je Dreieck hängen daran).
     """
     try:
-        return poly.compute_normals(
-            cell_normals=False,
+        geteilt = poly.compute_normals(
+            cell_normals=True,
             point_normals=True,
             split_vertices=True,
             feature_angle=KNICKWINKEL_SCHATTIERUNG_GRAD,
             auto_orient_normals=False,
             inplace=False,
         )
-    except (RuntimeError, ValueError, TypeError):
+        dreiecke = np.asarray(geteilt.faces).reshape(-1, 4)[:, 1:]
+        punkte = np.asarray(geteilt.points)
+        a, b, c = punkte[dreiecke[:, 0]], punkte[dreiecke[:, 1]], punkte[dreiecke[:, 2]]
+        gewichtet = 0.5 * np.cross(b - a, c - a)  # Normale mal Fläche
+        normalen = np.zeros_like(punkte)
+        for spalte in range(3):
+            np.add.at(normalen, dreiecke[:, spalte], gewichtet)
+        laenge = np.linalg.norm(normalen, axis=1, keepdims=True)
+        normalen = np.divide(normalen, laenge, out=np.zeros_like(normalen), where=laenge > 0)
+        geteilt.point_data["Normals"] = normalen
+        geteilt.point_data.active_normals_name = "Normals"
+        return geteilt
+    except (RuntimeError, ValueError, TypeError, AttributeError):
         return poly
 
 
@@ -1400,21 +1421,23 @@ SCHATTIERUNG_BAUTEIL = {
     "split_sharp_edges": True,
     "specular": 0.25,
     "specular_power": 18,
-    "ambient": 0.32,
-    "diffuse": 0.7,
+    "ambient": 0.25,
+    "diffuse": 0.75,
 }
 """Das Bauteil wie in einem CAD-Programm (Nutzer, 02.12.2026): weich schattiert, Knicke bleiben
 scharf, leichter Glanz, genug Grundlicht, damit keine Fläche fast schwarz wird."""
 
 LICHTER = (
-    ("headlight", None, 0.45),
-    ("camera light", (1.0, -1.0, 1.5), 0.45),
-    ("camera light", (-1.5, -0.5, 0.6), 0.35),
-    ("camera light", (0.3, 1.0, -0.4), 0.25),
+    ("scene light", (-0.5, -0.8, 2.0), 0.7),
+    ("headlight", None, 0.3),
+    ("camera light", (-1.5, -0.5, 0.6), 0.2),
+    ("camera light", (0.3, 1.0, -0.4), 0.15),
 )
-"""Licht aus Blickrichtung und drei Aufhelllichter von rechts oben, links und unten, alle mit der
-Kamera: Jede Seite bekommt Licht (Probebilder 02.12.2026 am Halter1; mit nur einem Licht von
-oben rechts war die linke Seitenwand fast schwarz und ihre Kanten verschwanden). [A]"""
+"""Hauptlicht fest von oben (Szenenlicht, Richtung zum Ursprung; dreht nicht mit), wie in
+CAD-Programmen: Deckflächen hell, Seitenwände dunkler, die Flächen heben sich voneinander ab
+(Nutzer, 02.12.2026, nach SolidCraft). Dazu schwächeres Licht aus Blickrichtung und zwei
+Aufheller mit der Kamera, damit keine Seite schwarz wird; die Kanten bleiben ohnehin sichtbar
+(Flächenversatz). [A]"""
 
 BODEN_FARBE = "#dfe4ea"
 BODEN_LINIE = "#bcc4cd"
@@ -1426,7 +1449,7 @@ BODEN_ABSTAND = 0.004
 """So weit (Anteil der größten Bauteilkante) liegt das Raster unter der Unterseite. In derselben
 Ebene flimmerte die Unterseite des Ergebnisses beim Drehen (Nutzer, 02.12.2026). [A]"""
 
-FLAECHENVERSATZ = 2.0
+FLAECHENVERSATZ = 1.0
 """Um so viel schiebt die Grafikkarte die Flächen beim Zeichnen nach hinten (Einheiten von
 `SetRelativeCoincidentTopologyPolygonOffsetParameters`), damit Kanten und Umrisse, die genau auf
 der Fläche liegen, nicht stückweise in ihr verschwinden (Nutzer, 02.12.2026). [A]"""
@@ -1442,7 +1465,11 @@ def _licht(ansicht) -> None:
             if ort is None:
                 ansicht.add_light(pv.Light(light_type=art, intensity=staerke))
             else:
-                ansicht.add_light(pv.Light(position=ort, light_type=art, intensity=staerke))
+                ansicht.add_light(
+                    pv.Light(
+                        position=ort, focal_point=(0.0, 0.0, 0.0), light_type=art, intensity=staerke
+                    )
+                )
     except (RuntimeError, AttributeError, ValueError):
         # Eine Lesehilfe: Ohne eigene Lichter bleibt das voreingestellte.
         pass

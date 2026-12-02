@@ -12197,3 +12197,10 @@ Wanddreiecke bis +0,15 mm außerhalb des Außenradius, 2485 von rund 8100 fielen
 *Verworfen:* Umrisslinien (vtk-Silhouette) zeichneten auf facettierten Rundungen ein Linienmuster.
 *Richtigkeit:* 314 Tests der Ansicht und Einstellungen bestanden (7 an die neue Vorgabe angepasst,
 2 neu); ruff sauber. Gespeicherte Einstellungen behalten ihre Deckkraft.
+*Nachtrag (02.12.2026, Nutzer-Rückmeldungen):* Hintergrund leicht grau (`#dcdfe4` → `#b4bac2`),
+Teil mittelgrau (`#a2a7ae`, nach SolidCraft), Hauptlicht fest von oben plus schwache Aufheller,
+Raster nur im Ergebnis und etwas unter der Unterseite (flimmerte in derselben Ebene), Kanten aller
+Markierungen vor massivem Teil im Tiefenpuffer (schienen durch), Flächenversatz 2,0 → 1,0 (Linien
+knapp unter der Oberfläche schienen durch). Ergebnis mit flächengewichteten Normalen: strahlenförmige
+Streifen auf ebenen Flächen des Halter1 (Fächer spitzer Dreiecke) verschwinden; winkelgewichtet nur
+schwächer. Umgebungsverdeckung (SSAO) verworfen: Mit ihr wirkte die Kantenglättung nicht mehr.
