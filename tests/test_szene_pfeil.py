@@ -90,10 +90,12 @@ class TestTiefenschattierungBleibtNichtHaengen:
         )
         return pv.Plotter(off_screen=True), aufbau, szene
 
-    def test_ergebnis_und_spannung_haben_sie(self, tmp_path, monkeypatch) -> None:
+    def test_spannung_hat_sie_das_ergebnis_nicht(self, tmp_path, monkeypatch) -> None:
+        """Nutzer, 02.12.2026: Auf dem hellen Hintergrund machte die Tiefenschattierung das Gold des
+        Ergebnisses schmutzig braun; dort geben jetzt die Lichter die Tiefe."""
         plotter, aufbau, szene = self._vorbereiten(tmp_path, monkeypatch)
         szene.zeichne_ergebnis(plotter, aufbau, tmp_path / "n.stl", {})
-        assert self._edl_an(plotter)
+        assert not self._edl_an(plotter)
         szene.zeichne_spannung(plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "n.stl")
         assert self._edl_an(plotter)
 

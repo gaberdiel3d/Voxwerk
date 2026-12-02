@@ -25,8 +25,8 @@ FARBEN = {
 }
 """Alle Farben der Oberfläche. Andere Module lesen sie hier, statt eigene Werte zu schreiben."""
 
-ANSICHT_OBEN = "#4a505c"
-ANSICHT_UNTEN = "#1d2025"
+ANSICHT_OBEN = "#ffffff"
+ANSICHT_UNTEN = "#dfe4ea"
 """Verlauf des Hintergrunds der 3D-Ansicht (oben heller, unten dunkler, wie in NX)."""
 
 

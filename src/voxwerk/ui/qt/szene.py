@@ -39,7 +39,8 @@ import numpy as np
 if TYPE_CHECKING:
     from voxwerk.geometry_in.aufbau import Aufbau
 
-FARBE_BAUTEIL = "lightsteelblue"
+FARBE_BAUTEIL = "#c9d0d8"
+"""Neutrales Hellgrau wie in CAD-Programmen (Nutzer, 02.12.2026; vorher "lightsteelblue")."""
 
 FARBE_KANTE = "#2b2b2b"
 """Die Konturkanten des Bauteils -- dunkel, damit sie auf dem hellen
@@ -254,10 +255,15 @@ class _Kanten:
         darstellung: Darstellung,
         breite: int = KANTENBREITE,
         flaechennummer: np.ndarray | None = None,
+        massiv: bool = False,
     ) -> None:
         import pyvista as pv
 
         self._pv = pv
+        self.massiv = massiv
+        """Vor einem undurchsichtigen Körper: alle Kanten in der Hauptebene, verdeckt ist, was der
+        Tiefenpuffer verdeckt (Nutzer, 02.12.2026: Umrisskanten landeten sonst bei den blassen
+        verdeckten, weil eine der beiden Flächen abgewandt ist)."""
         self.ansicht = ansicht
         self.kantenbild = Kantenbild(punkte, dreiecke, KNICKWINKEL_GRAD, flaechennummer)
         self.anzahl = self.kantenbild.anzahl
@@ -298,7 +304,9 @@ class _Kanten:
         if not self.anzahl:
             return
         kamera = self.ansicht.renderer.GetActiveCamera()
-        if kamera.GetParallelProjection():
+        if self.massiv:
+            vorne = np.ones(self.anzahl, dtype=bool)
+        elif kamera.GetParallelProjection():
             vorne = self.kantenbild.sichtbar_parallel(
                 -np.asarray(kamera.GetDirectionOfProjection())
             )
@@ -312,7 +320,7 @@ class _Kanten:
             self._voll, lines=_linienzellen(np.flatnonzero(vorne), self.anzahl)
         )
         d = self.darstellung
-        sichtbar = d.kanten_intensitaet > 0.0
+        sichtbar = d.kanten_intensitaet > 0.0 and not self.massiv
         self._hinten.SetVisibility(sichtbar)
         if not sichtbar:
             return
@@ -379,6 +387,7 @@ def _zeichne_kanten(
     darstellung: Darstellung,
     breite: int = KANTENBREITE,
     flaechennummer: np.ndarray | None = None,
+    massiv: bool = False,
 ) -> int:
     """Zeichnet die Kanten eines Dreiecksnetzes und meldet sie zum Nachführen an."""
     for alt in (name, f"{name}_verdeckt"):
@@ -389,7 +398,9 @@ def _zeichne_kanten(
             ansicht.remove_actor(alt, render=False)
     register = _kantenregister(ansicht)
     register.pop(name, None)
-    kanten = _Kanten(ansicht, punkte, dreiecke, farbe, name, darstellung, breite, flaechennummer)
+    kanten = _Kanten(
+        ansicht, punkte, dreiecke, farbe, name, darstellung, breite, flaechennummer, massiv
+    )
     if kanten.anzahl:
         register[name] = kanten
         _beobachte_kamera(ansicht)
@@ -404,9 +415,12 @@ def setze_darstellung(ansicht, darstellung: Darstellung, mit_inhalt: bool) -> No
             Bauteil durchsichtig; sonst bleibt es massiv.
     """
     bauteil = ansicht.actors.get("bauteil")
+    deckkraft = darstellung.deckkraft if mit_inhalt else MASSIV
     if bauteil is not None:
-        bauteil.prop.opacity = darstellung.deckkraft if mit_inhalt else MASSIV
-    for kanten in _kantenregister(ansicht).values():
+        bauteil.prop.opacity = deckkraft
+    for name, kanten in _kantenregister(ansicht).items():
+        if name == "bauteilkanten":
+            kanten.massiv = deckkraft >= MASSIV
         kanten.setze_kanten(darstellung)
 
 
@@ -453,13 +467,17 @@ def _zeichne_bauteil(
     koerper.cell_data[FARBFELD] = np.tile(_rgb(FARBE_BAUTEIL), (koerper.n_cells, 1)).astype(
         np.uint8
     )
-    ansicht.add_mesh(
+    deckkraft = darstellung.deckkraft if durchsichtig else MASSIV
+    akteur = ansicht.add_mesh(
         koerper,
         scalars=FARBFELD,
         rgb=True,
-        opacity=darstellung.deckkraft if durchsichtig else MASSIV,
+        opacity=deckkraft,
         name="bauteil",
+        **SCHATTIERUNG_BAUTEIL,
     )
+    _flaechen_hinter_kanten(akteur)
+    _zeichne_boden(ansicht, np.asarray(gedreht.vertices))
     try:
         _zeichne_kanten(
             ansicht,
@@ -469,6 +487,7 @@ def _zeichne_bauteil(
             "bauteilkanten",
             darstellung,
             flaechennummer=_cad_flaechennummer(geometrie, len(gedreht.faces)),
+            massiv=deckkraft >= MASSIV,
         )
     except (RuntimeError, ValueError):
         # Kanten sind eine Lesehilfe. Scheitern sie an einem kaputten
@@ -1168,14 +1187,17 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
     farben = np.tile(_rgb(FARBE_ERGEBNIS), (koerper.n_cells, 1)).astype(np.uint8)
     farben[in_zone] = _rgb(FARBE_ZONENKOERPER)
     koerper.cell_data[FARBFELD] = farben
-    ansicht.add_mesh(
+    ergebnis = ansicht.add_mesh(
         _koerper_schattiert(koerper),
         scalars=FARBFELD,
         rgb=True,
         name="ergebnis",
         **SCHATTIERUNG,
     )
-    _tiefe(ansicht)
+    _flaechen_hinter_kanten(ergebnis)
+    _zeichne_boden(ansicht, np.asarray(netz.vertices))
+    # Keine Tiefenschattierung mehr (`_tiefe`): Auf dem hellen Hintergrund machte sie das Gold
+    # schmutzig braun; die Lichter (`LICHTER`) geben die Tiefe (Nutzer, 02.12.2026).
 
     aufgabe = aufbau.aufgabe
     knoten = aufgabe.gitter.knotenkoordinaten()
@@ -1370,6 +1392,95 @@ def glaette_linien(ansicht) -> None:
         pass
 
 
+SCHATTIERUNG_BAUTEIL = {
+    "smooth_shading": True,
+    "split_sharp_edges": True,
+    "specular": 0.25,
+    "specular_power": 18,
+    "ambient": 0.32,
+    "diffuse": 0.7,
+}
+"""Das Bauteil wie in einem CAD-Programm (Nutzer, 02.12.2026): weich schattiert, Knicke bleiben
+scharf, leichter Glanz, genug Grundlicht, damit keine Fläche fast schwarz wird."""
+
+LICHTER = (
+    ("headlight", None, 0.45),
+    ("camera light", (1.0, -1.0, 1.5), 0.45),
+    ("camera light", (-1.5, -0.5, 0.6), 0.35),
+    ("camera light", (0.3, 1.0, -0.4), 0.25),
+)
+"""Licht aus Blickrichtung und drei Aufhelllichter von rechts oben, links und unten, alle mit der
+Kamera: Jede Seite bekommt Licht (Probebilder 02.12.2026 am Halter1; mit nur einem Licht von
+oben rechts war die linke Seitenwand fast schwarz und ihre Kanten verschwanden). [A]"""
+
+BODEN_FARBE = "#dfe4ea"
+BODEN_LINIE = "#bcc4cd"
+BODEN_ANTEIL = 1.5
+"""Das Raster unter dem Bauteil: so viel mal die größte Bauteilkante, 15 Felder je Seite."""
+
+FLAECHENVERSATZ = 2.0
+"""Um so viel schiebt die Grafikkarte die Flächen beim Zeichnen nach hinten (Einheiten von
+`SetRelativeCoincidentTopologyPolygonOffsetParameters`), damit Kanten und Umrisse, die genau auf
+der Fläche liegen, nicht stückweise in ihr verschwinden (Nutzer, 02.12.2026). [A]"""
+
+
+def _licht(ansicht) -> None:
+    """Die Lichter der Ansicht (`LICHTER`); ersetzt das voreingestellte Licht."""
+    import pyvista as pv
+
+    try:
+        ansicht.remove_all_lights()
+        for art, ort, staerke in LICHTER:
+            if ort is None:
+                ansicht.add_light(pv.Light(light_type=art, intensity=staerke))
+            else:
+                ansicht.add_light(pv.Light(position=ort, light_type=art, intensity=staerke))
+    except (RuntimeError, AttributeError, ValueError):
+        # Eine Lesehilfe: Ohne eigene Lichter bleibt das voreingestellte.
+        pass
+
+
+def _flaechen_hinter_kanten(akteur) -> None:
+    """Flächen beim Zeichnen etwas nach hinten, damit Linien auf ihnen ganz sichtbar bleiben."""
+    try:
+        akteur.mapper.SetResolveCoincidentTopologyToPolygonOffset()
+        akteur.mapper.SetRelativeCoincidentTopologyPolygonOffsetParameters(
+            FLAECHENVERSATZ, FLAECHENVERSATZ
+        )
+    except AttributeError:
+        pass
+
+
+def _zeichne_boden(ansicht, punkte: np.ndarray) -> None:
+    """Ein dezentes Raster in der Bettebene unter dem Bauteil (wie in CAD-Programmen)."""
+    import pyvista as pv
+
+    if not len(punkte):
+        return
+    lo, hi = punkte.min(axis=0), punkte.max(axis=0)
+    mitte = 0.5 * (lo + hi)
+    groesse = float(max(hi - lo)) * BODEN_ANTEIL
+    ebene = pv.Plane(
+        center=(float(mitte[0]), float(mitte[1]), float(lo[2])),
+        direction=(0.0, 0.0, 1.0),
+        i_size=groesse,
+        j_size=groesse,
+        i_resolution=15,
+        j_resolution=15,
+    )
+    akteur = ansicht.add_mesh(
+        ebene,
+        color=BODEN_FARBE,
+        show_edges=True,
+        edge_color=BODEN_LINIE,
+        lighting=False,
+        opacity=0.85,
+        name="boden",
+        pickable=False,
+    )
+    _flaechen_hinter_kanten(akteur)
+
+
 def _leere(ansicht) -> None:
     """Die Szene leeren **und** die Tiefenschattierung ausschalten.
 
@@ -1381,6 +1492,7 @@ def _leere(ansicht) -> None:
     _kantenregister(ansicht).clear()
     _leere_ueberlagerung(ansicht)
     glaette_linien(ansicht)
+    _licht(ansicht)
     try:
         ansicht.disable_eye_dome_lighting()
     except (RuntimeError, AttributeError, ValueError):

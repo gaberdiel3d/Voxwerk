@@ -12179,3 +12179,21 @@ Fertigstellungen (der Bericht nennt 3 bis 10 % Streuung zwischen Vernetzungen); 
 Berichtsexport); Warnung bei losen Teilen am fertigen Netz (vorgeschlagen).
 *Richtigkeit:* 367 betroffene Tests bestanden (Bericht, Urteil, Übersetzung, CLI, Fenster, Läufe,
 Streben); ruff sauber.
+
+### 3D-Ansicht im CAD-Stil (02.12.2026)
+
+*Nutzerwunsch:* Die Ansicht beim Öffnen einer STEP wirkte „komisch“ (halb durchsichtig, flach,
+dunkel); sie soll wie ein CAD-Programm aussehen. Über Probebilder am Halter1 abgestimmt.
+*Gebaut:* heller Verlauf (`stil.ANSICHT_*`), Bauteil hellgrau, weich schattiert mit scharfen
+Knicken und leichtem Glanz (`szene.SCHATTIERUNG_BAUTEIL`), vier Lichter mit der Kamera
+(`szene.LICHTER`; mit einem Licht wurde eine Seitenwand fast schwarz), ein Raster in der Bettebene
+(`_zeichne_boden`), Deckkraft-Vorgabe massiv (`darstellung.DECKKRAFT_STANDARD` 0,55 → 1,0, Slider
+bleibt). Kanten: massiv liegen alle Kanten in der Hauptebene, verdeckt ist, was der Tiefenpuffer
+verdeckt; die Flächen sind dafür beim Zeichnen nach hinten versetzt (`FLAECHENVERSATZ`). Vorher
+landeten Umrisskanten (eine Nachbarfläche abgewandt) bei den blassen verdeckten Kanten, und Linien
+verschwanden stückweise in der Fläche. Ergebnis ohne Eye-Dome-Lighting (machte das Gold auf hellem
+Grund braun). Streifen auf den Zonenzylindern behoben: `ZONENTOLERANZ_MM` 0,05 → 0,2 mm (gemessen:
+Wanddreiecke bis +0,15 mm außerhalb des Außenradius, 2485 von rund 8100 fielen heraus).
+*Verworfen:* Umrisslinien (vtk-Silhouette) zeichneten auf facettierten Rundungen ein Linienmuster.
+*Richtigkeit:* 314 Tests der Ansicht und Einstellungen bestanden (7 an die neue Vorgabe angepasst,
+2 neu); ruff sauber. Gespeicherte Einstellungen behalten ihre Deckkraft.

@@ -2065,16 +2065,13 @@ class TestNeuAusDreiDModell:
             None,
         )
 
-    def test_mit_markierung_ist_das_bauteil_durchsichtig_ohne_massiv(
+    def test_mit_markierung_folgt_das_bauteil_der_eingestellten_deckkraft(
         self, fenster, tmp_path, monkeypatch
     ):
-        """Gemeldet 24.11.2026: Die Offset-Kanten gingen im undurchsichtigen Bauteil unter.
-
-        Mit einer Markierung (Zone, Lager, Kraft) wird das Bauteil in der Vorschau teilweise
-        durchsichtig, aber weniger als vorher; ohne Markierung bleibt es massiv.
-        """
-        from voxwerk.ui.darstellung import Darstellung
-        from voxwerk.ui.qt.szene import MASSIV
+        """Ohne Markierung massiv. Mit Markierung gilt die eingestellte Deckkraft; deren Vorgabe
+        ist seit 02.12.2026 massiv wie in einem CAD-Programm (Nutzer; vorher 0,55)."""
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import MASSIV, setze_darstellung
 
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
@@ -2083,8 +2080,9 @@ class TestNeuAusDreiDModell:
 
         fenster._neue.append(self._block())
         fenster._zeige_markierungen()
-        assert fenster.ansicht.actors["bauteil"].prop.opacity == Darstellung().deckkraft
-        assert 0.5 <= Darstellung().deckkraft < 1.0, "Weniger durchsichtig als die frühere 0,35."
+        assert fenster.ansicht.actors["bauteil"].prop.opacity == da.Darstellung().deckkraft == 1.0
+        setze_darstellung(fenster.ansicht, da.Darstellung(deckkraft=0.55), True)
+        assert fenster.ansicht.actors["bauteil"].prop.opacity == 0.55
 
     def test_die_linien_sind_geglaettet(self, fenster, tmp_path, monkeypatch):
         """Gemeldet 24.11.2026: "sieht alles sehr pixelig aus, in CAD-Programmen viel sauberer".
@@ -2101,10 +2099,15 @@ class TestNeuAusDreiDModell:
         assert fenster.ansicht.renderer.GetUseFXAA(), "Auch nach dem Neuzeichnen."
 
     def _alles(self, fenster, tmp_path, monkeypatch):
+        """Durchsichtig eingestellt: Nur dann teilen sich die Kanten in vorne und hinten (massiv
+        zeichnet alle in der Hauptebene, der Tiefenpuffer verdeckt; Nutzer, 02.12.2026)."""
+        from voxwerk.ui import darstellung as da
+        from voxwerk.ui.qt.szene import setze_darstellung, verdeckte_kanten_akteur
+
         self._waehle(monkeypatch, self._modell(tmp_path))
         fenster._neu_aus_modell()
+        setze_darstellung(fenster.ansicht, da.Darstellung(deckkraft=0.55), True)
         fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
-        from voxwerk.ui.qt.szene import verdeckte_kanten_akteur
 
         vorn = fenster.ansicht.actors["bauteilkanten"]
         return vorn, verdeckte_kanten_akteur(fenster.ansicht, "bauteilkanten")
@@ -2121,7 +2124,7 @@ class TestNeuAusDreiDModell:
         from voxwerk.ui.qt.szene import setze_darstellung
 
         vorn, hinten = self._alles(fenster, tmp_path, monkeypatch)
-        setze_darstellung(fenster.ansicht, da.Darstellung(gestrichelt=True), True)
+        setze_darstellung(fenster.ansicht, da.Darstellung(deckkraft=0.55, gestrichelt=True), True)
         assert hinten.mapper.dataset.n_lines > 3
 
     def test_die_kanten_folgen_der_kamera(self, fenster, tmp_path, monkeypatch):
@@ -2200,9 +2203,13 @@ class TestNeuAusDreiDModell:
         from voxwerk.ui.qt.szene import setze_darstellung
 
         _, hinten = self._alles(fenster, tmp_path, monkeypatch)
-        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=0.0), True)
+        setze_darstellung(
+            fenster.ansicht, da.Darstellung(deckkraft=0.55, kanten_intensitaet=0.0), True
+        )
         assert not hinten.GetVisibility()
-        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=0.3), True)
+        setze_darstellung(
+            fenster.ansicht, da.Darstellung(deckkraft=0.55, kanten_intensitaet=0.3), True
+        )
         assert hinten.GetVisibility()
 
     def test_intensitaet_eins_ist_wie_die_sichtbaren_kanten(self, fenster, tmp_path, monkeypatch):
@@ -2210,7 +2217,9 @@ class TestNeuAusDreiDModell:
         from voxwerk.ui.qt.szene import setze_darstellung
 
         vorn, hinten = self._alles(fenster, tmp_path, monkeypatch)
-        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=1.0), True)
+        setze_darstellung(
+            fenster.ansicht, da.Darstellung(deckkraft=0.55, kanten_intensitaet=1.0), True
+        )
         assert hinten.prop.opacity == 1.0
         assert hinten.prop.line_width == vorn.prop.line_width
 
@@ -2219,7 +2228,9 @@ class TestNeuAusDreiDModell:
         from voxwerk.ui.qt.szene import setze_darstellung
 
         vorn, hinten = self._alles(fenster, tmp_path, monkeypatch)
-        setze_darstellung(fenster.ansicht, da.Darstellung(kanten_intensitaet=0.4), True)
+        setze_darstellung(
+            fenster.ansicht, da.Darstellung(deckkraft=0.55, kanten_intensitaet=0.4), True
+        )
         assert hinten.prop.opacity == pytest.approx(0.4)
         assert hinten.prop.line_width < vorn.prop.line_width
         assert vorn.prop.opacity == 1.0
@@ -2236,6 +2247,27 @@ class TestNeuAusDreiDModell:
         assert fenster.ansicht.actors["bauteil"].prop.opacity == 0.8
         setze_darstellung(fenster.ansicht, da.Darstellung(deckkraft=0.8), False)
         assert fenster.ansicht.actors["bauteil"].prop.opacity == MASSIV
+
+    def test_massiv_liegen_alle_kanten_vorne(self, fenster, tmp_path, monkeypatch):
+        """Nutzer, 02.12.2026: Umrisskanten landeten bei den blassen verdeckten, weil eine der
+        beiden Flächen abgewandt ist. Massiv zeichnet alle Kanten in der Hauptebene; was verdeckt
+        ist, verdeckt der Tiefenpuffer. Die Flächen sind dafür etwas nach hinten versetzt."""
+        from voxwerk.ui.qt.szene import verdeckte_kanten_akteur
+
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        fenster.ansicht.camera_position = [(100.0, -80.0, 70.0), (30.0, 10.0, 5.0), (0.0, 0.0, 1.0)]
+        assert fenster.ansicht.actors["bauteilkanten"].mapper.dataset.n_lines == 12
+        assert not verdeckte_kanten_akteur(fenster.ansicht, "bauteilkanten").GetVisibility()
+        mapper = fenster.ansicht.actors["bauteil"].mapper
+        assert mapper.GetResolveCoincidentTopology() != 0, "Flächen hinter die Kanten"
+
+    def test_raster_unter_dem_bauteil(self, fenster, tmp_path, monkeypatch):
+        self._waehle(monkeypatch, self._modell(tmp_path))
+        fenster._neu_aus_modell()
+        boden = fenster.ansicht.actors["boden"]
+        assert boden.GetBounds()[4] == pytest.approx(0.0, abs=1e-6), "in der Bettebene"
+        assert not boden.GetPickable()
 
     def test_die_zone_hat_sichtbare_kanten(self, fenster, tmp_path, monkeypatch):
         """Die Kanten des Offsets sollen im Bild stehen, nicht nur die Fläche."""

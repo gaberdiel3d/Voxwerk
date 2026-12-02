@@ -33,7 +33,7 @@ class TestDialog:
     def test_die_vorgabe_steht_im_dialog(self, anwendung):
         dialog = EinstellungenDialog()
         try:
-            assert dialog._transparenz.value() == 45  # Deckkraft 0,55
+            assert dialog._transparenz.value() == 0  # Deckkraft 1,0: massiv (Nutzer, 02.12.2026)
             assert dialog._kanten_intensitaet.value() == 40
             assert not dialog._gestrichelt.isChecked()
             assert dialog.gewaehlte_darstellung() == da.Darstellung()

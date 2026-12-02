@@ -21,8 +21,9 @@ DECKKRAFT_MIN = 0.0
 """Ganz durchsichtig (Transparenz 100 %): Es bleiben nur die Kanten und das, was im Bauteil liegt.
 Der Slider im Einstellungsfenster geht von 0 bis 100 % (Nutzer, 24.11.2026)."""
 
-DECKKRAFT_STANDARD = 0.55
-"""Vorgabe: Nutzer, 24.11.2026 "weniger transparent" als die frühere 0,35. [A] -- nach Augenmaß."""
+DECKKRAFT_STANDARD = 1.0
+"""Vorgabe: massiv, wie in einem CAD-Programm (Nutzer, 02.12.2026; vorher 0,55 nach dem Wunsch
+vom 24.11.2026 "weniger transparent" als 0,35). Durchsicht bleibt über den Slider einstellbar."""
 
 INTENSITAET_STANDARD = 0.4
 """Vorgabe für die verdeckten Kanten. Gleich kräftig wie vorne waren sie zu gut zu sehen

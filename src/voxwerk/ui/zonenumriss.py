@@ -167,9 +167,12 @@ def zonen_als_umriss(auswahlen) -> list[tuple[np.ndarray, np.ndarray]] | None:
     return umrisse  # type: ignore[return-value]
 
 
-ZONENTOLERANZ_MM = 0.05
-"""So weit wird um jedes Dreieck gesucht, ob es zu einer Zone gehört. [A] -- gewählt, nicht
-gemessen; größer als der Rechenfehler an der Zonenwand, kleiner als jede Wandstärke."""
+ZONENTOLERANZ_MM = 0.2
+"""So weit wird um jedes Dreieck gesucht, ob es zu einer Zone gehört. Gemessen am Fontblock
+(lauf_004, Zylinder lager1_zone1, 02.12.2026): Die Dreiecke der Zylinderwand liegen bis +0,15 mm
+außerhalb des Außenradius (2485 von rund 8100 zwischen +0,05 und +0,15 mm); mit 0,05 mm fielen sie
+heraus und erschienen als goldene Streifen auf dem grauen Zylinder. Jenseits von +0,15 mm liegen
+kaum noch Wanddreiecke (116 bis +0,3 mm). Kleiner als jede Wandstärke. [A]"""
 
 
 def dreiecke_in_zonen(knoten: np.ndarray, dreiecke: np.ndarray, zonen) -> np.ndarray:

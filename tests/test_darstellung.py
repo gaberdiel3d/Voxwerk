@@ -8,11 +8,13 @@ from voxwerk.ui import darstellung as da
 
 
 class TestStandard:
-    def test_die_vorgabe_zeigt_verdeckte_kanten_blass_und_durchgezogen(self):
+    def test_die_vorgabe_ist_massiv_mit_blassen_verdeckten_kanten(self):
+        """Nutzer, 02.12.2026: massiv wie in einem CAD-Programm (vorher 0,55 durchsichtig).
+        Die verdeckten Kanten bleiben für eine eingestellte Durchsicht blass und durchgezogen."""
         d = da.Darstellung()
         assert d.kanten_intensitaet == pytest.approx(0.4)
         assert d.gestrichelt is False
-        assert d.deckkraft == pytest.approx(0.55)
+        assert d.deckkraft == pytest.approx(1.0)
 
 
 class TestPruefung:
