@@ -154,48 +154,24 @@ ALLE = "(alle)"
 """Der erste Eintrag der beiden Filter -- keine Einschraenkung."""
 
 HILFE = """<h2>Voxwerk</h2>
-<p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.
-Gerechnet wird mit demselben Weg wie bei
-<code>voxwerk rechne</code>.</p>
-
-<h3>Der Reihe nach</h3>
 <ol>
-<li><b>Datei &rarr; Öffnen</b>: eine Konfigurationsdatei. Das Bauteil wird
-geladen und voxelisiert; das dauert einen Moment.</li>
-<li><b>Schieber stellen.</b> Die Gewichtsreduktion rechnet sofort um --
-Ausgangsmasse, Zielmasse und die erwartete Bauteilmasse stehen daneben. Wer
-die Zielmasse eintippt, stellt damit den Prozentwert um.</li>
-<li><b>Markieren</b> (oben rechts): Lager, Kraft oder Bettfläche auf eine
-Fläche des Bauteils klicken. Voreingestellt ist <i>aus</i>, damit Drehen
-und Zoomen nichts setzt.</li>
-<li><b>Übernehmen</b>, wenn die Voxelgröße oder die Druckerwerte
-geändert wurden -- nur dann wird neu voxelisiert.</li>
-<li><b>Prüfansicht</b>: alle abgeleiteten Größen, die internen Konstanten
-und die Warnungen, bevor gerechnet wird.</li>
-<li><b>Generieren</b>: der Lauf. Das Fenster bleibt bedienbar; unten läuft
-das Protokoll mit, und die Restzeit wird ab der vierten Iteration
-hochgerechnet.</li>
-<li><b>Schnellanalyse</b> (vorher oder statt eines langen Laufs): schätzt in ein
-bis fünf Minuten, bis zu welcher Gewichtsreduktion das Teil unter der angegebenen
-Last noch hält. Der Sicherheitsfaktor (Voreinstellung 2, nicht unter 1) sagt, die
-wievielfache Last das Teil aushalten soll; er ersetzt hier den Faktor des Werkstoffs
-(der sonst im Lauf gilt) und kommt nicht noch einmal dazu. Das Diagramm zeigt zu jedem Faktor die
-größte mögliche Reduktion; das Band ist die Spanne der Schätzung. Es ist eine
-Schätzung mit angesetzten Festigkeitskennwerten, keine Prüfung.</li>
+<li>Unter <b>Datei → Öffnen</b> ein Projekt oder eine Konfiguration laden.
+Mit <b>Neu aus 3D-Modell</b> einen Entwurf aus einer STEP- oder STL-Datei anlegen.</li>
+<li>Im Reiter <b>Vorbereiten</b> Lager und Kräfte am Bauteil markieren.
+Für den FDM-Druck die Bettfläche wählen, auf der das Teil beim Druck aufliegt.
+Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken und Strg loslassen.</li>
+<li>Gewichtsreduktion oder Zielmasse für den Entwurfsraum einstellen.
+Die erwartete Bauteilmasse enthält zusätzlich das Material der geschützten Bereiche.</li>
+<li>Geänderte Einstellungen mit <b>Übernehmen</b> anwenden.
+Die <b>Prüfansicht</b> zeigt Gitter, Lager, Lasten und Warnungen vor dem Lauf.</li>
+<li>Die <b>Schnellanalyse</b> schätzt auf einem groben Gitter, wie viel Material sich
+unter der angegebenen Last einsparen lässt. Das Diagramm zeigt die Schätzspanne je
+Sicherheitsfaktor. Der hier gewählte Faktor ersetzt den Faktor des Werkstoffprofils.</li>
+<li><b>Generieren</b> startet die Optimierung und schreibt das Ergebnis und den Bericht.
+Ist <b>Nachweis am fertigen Netz</b> aktiviert, prüft Voxwerk das fertige Bauteil
+auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 </ol>
-
-<h3>Was man wissen sollte</h3>
-<ul>
-<li>Die <b>Gewichtsreduktion</b> bezieht sich auf den Entwurfsraum
-<b>ohne</b> die geschützten Bereiche. Gedruckt wird mehr -- die erwartete
-Bauteilmasse steht deshalb daneben.</li>
-<li>Die <b>Voxelgröße</b> sollte höchstens den Wert haben, der unter dem
-Schieber als Empfehlung steht. Darüber wird gewarnt, nicht gesperrt.</li>
-<li><b>Speichern</b> schreibt die Konfigurationsdatei neu. Kommentare darin
-gehen dabei verloren -- YAML verliert sie schon beim Lesen.</li>
-<li>Der Nachweis am geglätteten Tetraedernetz läuft <b>nicht</b> aus
-diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>
-</ul>
+<p>Beim erneuten Speichern einer YAML-Konfiguration gehen Kommentare in der Datei verloren.</p>
 """
 
 # Der Schieber rechnet in Hundertstelmillimetern -- Qt-Schieber koennen nur
@@ -228,10 +204,8 @@ SAMMELNDE_ARTEN: tuple[str, ...] = ("lager", "kraft", "geschuetzt")
 """Die Markierarten, in denen Strg+Klick Flächen sammelt und ein Klick ohne Strg sie anlegt."""
 
 STRG_HINWEIS = (
-    "Fläche im Bauteil anklicken. Mit Strg+Klick lassen sich mehrere Flächen oder Bohrungen "
-    "sammeln; ein Klick ohne Strg (oder der Knopf noch einmal) legt es auf allen zugleich an. "
-    "Gedreht wird mit gedrücktem Mausrad, verschoben mit der rechten Maustaste. Beides geht "
-    "auch, während Strg gehalten wird."
+    "Fläche oder Bohrung anklicken. Für mehrere Stellen Strg gedrückt halten und die "
+    "gewünschten Flächen anklicken. Strg loslassen, um die Auswahl gemeinsam zu bearbeiten."
 )
 
 
@@ -297,7 +271,7 @@ VOXEL_MAX_MM = 2.0
 UEBERNEHMEN_RECHNET = "'Übernehmen' rechnet damit weiter."
 """Der Nachsatz, wenn eine Eingabe erst beim nächsten Aufbau wirkt."""
 
-VERALTET = "Anzeige veraltet, 'Übernehmen' drückt neu durch"
+VERALTET = "Einstellungen geändert. Mit „Übernehmen“ die Vorschau aktualisieren."
 """Die Anzeige passt nicht mehr zum Dialog -- Text für die Voxelzeile."""
 
 
@@ -1281,11 +1255,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         except (ValueError, RuntimeError, IndexError) as fehler:
             self._protokolliere(f"Markierung nicht eingefärbt: {fehler}")
         self.statusBar().showMessage(
-            f"{len(self._sammlung)} {uebersetze('Stellen gesammelt.')} "
-            + uebersetze(
-                "Weitere mit Strg anklicken; ein Klick ohne Strg oder der Knopf noch einmal "
-                "legt es auf allen an."
-            )
+            f"{uebersetze('Ausgewählte Stellen')}: {len(self._sammlung)}. "
+            + uebersetze("Strg loslassen, um die Auswahl gemeinsam zu bearbeiten.")
         )
 
     def _schliesse_sammlung_ab(self, art: str) -> None:
@@ -1324,7 +1295,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             werte = ()
         fehler = None
         if len(werte) != anzahl or not all(math.isfinite(w) for w in werte):
-            fehler = f"Es werden genau {anzahl} Zahl(en) gebraucht."
+            fehler = (
+                "Bitte eine Zahl eingeben."
+                if anzahl == 1
+                else f"Bitte {anzahl} Zahlen eingeben."
+            )
         elif nicht_negativ and any(w < 0.0 for w in werte):
             fehler = "Die Werte dürfen nicht negativ sein."
         elif ungleich_null and not any(w != 0.0 for w in werte):
@@ -5129,10 +5104,51 @@ class Hauptfenster(QtWidgets.QMainWindow):
         return ordner / f"{stamm}.stl"
 
     def _zeige_bericht(self, datei: Path) -> None:
-        """Den fertigen Bericht in einem Fenster zeigen."""
+        """Den fertigen Bericht in einem Fenster zeigen.
+
+        **Zuerst die Kurzfassung** (Nutzer, 02.12.2026), wenn der Lauf eine geschrieben hat; ein
+        Knopf und der Verweis unten schalten auf den vollständigen Bericht und zurück. Ältere Läufe
+        ohne Kurzfassung zeigen wie bisher den vollen Bericht.
+        """
         if not datei.is_file():
             return
-        self._zeige_seite("Bericht", datei.read_text(encoding="utf-8"), breite=820, hoehe=700)
+        from voxwerk.report.kurzbericht import KURZBERICHT_HTML
+
+        voll = datei.read_text(encoding="utf-8")
+        kurz_datei = datei.with_name(KURZBERICHT_HTML)
+        if not kurz_datei.is_file():
+            self._zeige_seite("Bericht", voll, breite=820, hoehe=700)
+            return
+        kurz = kurz_datei.read_text(encoding="utf-8")
+
+        fenster = QtWidgets.QDialog(self)
+        fenster.setWindowTitle(uebersetze("Bericht"))
+        fenster.resize(820, 760)
+        fenster.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        anordnung = QtWidgets.QVBoxLayout(fenster)
+        text = QtWidgets.QTextBrowser()
+        # Der Verweis in der Kurzfassung zeigt auf die Datei daneben; statt ihn zu öffnen, schaltet
+        # das Fenster um (ein QTextBrowser lädt sonst die Datei ohne ihre eingebetteten Bilder).
+        text.setOpenLinks(False)
+        text.setHtml(kurz)
+        knopf = QtWidgets.QPushButton(uebersetze("Vollständiger Bericht"))
+        zustand = {"voll": False}
+
+        def umschalten(*_args) -> None:
+            zustand["voll"] = not zustand["voll"]
+            text.setHtml(voll if zustand["voll"] else kurz)
+            knopf.setText(uebersetze("Kurzfassung" if zustand["voll"] else "Vollständiger Bericht"))
+
+        knopf.clicked.connect(umschalten)
+        text.anchorClicked.connect(umschalten)
+        zeile = QtWidgets.QHBoxLayout()
+        zeile.addStretch(1)
+        zeile.addWidget(knopf)
+        anordnung.addLayout(zeile)
+        anordnung.addWidget(text)
+        fenster.destroyed.connect(lambda *_: self._seiten.discard(fenster))
+        self._seiten.add(fenster)
+        fenster.show()
 
     def _zeige_seite(self, titel: str, html: str, breite: int = 760, hoehe: int = 640) -> None:
         """Eine HTML-Seite in einem eigenen, **nicht modalen** Fenster.
@@ -5182,7 +5198,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Kein Verweis auf eine Datei: Wer im Dialog steht und nicht
         weiterweiss, soll nicht erst einen Ordner suchen muessen.
         """
-        self._zeige_seite("Hilfe", HILFE, breite=680, hoehe=560)
+        self._zeige_seite("Hilfe", uebersetze(HILFE), breite=680, hoehe=560)
 
     def _speichern_jetzt(self) -> bool:
         """Speichern (Strg+S): im Projekt ohne Dateidialog, sonst wie `Speichern unter`.

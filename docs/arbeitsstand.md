@@ -12161,3 +12161,21 @@ Inselzahl und +0,05 % Nachgiebigkeit (v8 gegen v9). Runde 2 und 3 mit 8 Iteratio
 Durchsicht gegen das Konzept: Absatz „Streben unter Startinseln“ deckt Runden, Abbruch, Fuß mit
 Wandabstand, Ansatz an der Wand, Äste, Zusammenführen, Bohrungsdecken, letzten Plan ohne
 Nachoptimierung und den Schnittversatz ab; Code und Konzept stimmen in den Konstanten überein.
+
+### Kurzfassung des Berichts; Urteil am fertigen Netz (02.12.2026)
+
+*Gebaut (vom Nutzer freigegeben):* `report/kurzbericht.py` schreibt neben `bericht.html` eine
+`kurzbericht.html`; das Fenster zeigt sie zuerst, ein Knopf und der Verweis schalten um (ältere
+Läufe ohne Kurzfassung wie bisher). Widersprüche im vollen Bericht beseitigt: Modellannahmen sagen
+jetzt „entschieden wird am fertigen Netz“, der Festigkeitsabschnitt nennt das Voxelmodell als
+Zwischenwert, ein kleiner Flächenanteil steht als „< 0,01 %“ statt „0,00 %“, der Urteilsgrund der
+Mindestdicke nennt Anzahl und Fläche, „kein Nachweis gerechnet“ bei der Steifigkeit ersetzt.
+Urteilswörter und Prüfnamen sind jetzt übersetzt (fehlte auch im vollen Bericht). Tabellen mit
+Breiten und Abständen als Attribute (Berichtsfenster wertet CSS dafür nicht aus). Ein Ergebnisbild
+war gebaut (1,8 s am Halter1) und wurde auf Wunsch des Nutzers entfernt.
+*Gemessen:* Halter1 neu fertiggestellt: Auslastung am Netz 0,978 bis 1,008 zwischen zwei
+Fertigstellungen (der Bericht nennt 3 bis 10 % Streuung zwischen Vernetzungen); 4 zu dünne Stellen,
+10,4 mm². *Offen:* Ein Berichtsexport mit Wahl Kurzfassung/voll/beides (es gibt im Fenster keinen
+Berichtsexport); Warnung bei losen Teilen am fertigen Netz (vorgeschlagen).
+*Richtigkeit:* 367 betroffene Tests bestanden (Bericht, Urteil, Übersetzung, CLI, Fenster, Läufe,
+Streben); ruff sauber.

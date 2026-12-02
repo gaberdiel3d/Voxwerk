@@ -431,6 +431,7 @@ Pro Lauf entsteht ein Ordner mit Zeitstempel:
 
 - `ergebnis.stl`: das druckbare Netz
 - `bericht.html`: der Bericht (Inhalt unten)
+- `kurzbericht.html`: die Kurzfassung des Berichts (unten); das Fenster zeigt sie nach einem Lauf zuerst
 - `konfiguration.yaml`: Kopie der Eingaben mit Hash
 - `dichtefeld.npz`: das Dichtefeld, damit sich ein Lauf fortsetzen oder neu auswerten lässt
 - `verlauf.jsonl`: Nachgiebigkeit, Volumen, G\_k je Lastfall, Grauanteil und Änderung je Iteration
@@ -447,6 +448,10 @@ Der Bericht enthält:
 - **Fertigung:** erreichter kleinster Durchmesser in XY, Brückenflächen mit Länge und Verankerung aus der Prüfung am Netz, Überhänge über dem Filterwinkel.
 - **Nachweis:** Abweichung des CalculiX-Ergebnisses vom eigenen Voxel-FE.
 - **Warnungen** und Meldungen des Laufs.
+
+**Entschieden wird am fertigen Netz** (Nutzer, 02.12.2026): Die Festigkeit des Bauteils beurteilt der Nachweis am fertigen Netz, denn das wird gedruckt; die Prüfung am binarisierten Voxelmodell ist ein Zwischenwert und steht im Bericht als „Voxelmodell“. Ohne Nachweis am Netz entscheidet das Voxelmodell, und das wird gesagt.
+
+**Kurzfassung** (Nutzer, 02.12.2026; `report/kurzbericht.py`): Nach einem Lauf zeigt das Fenster zuerst eine Seite mit dem Wesentlichen; ein Knopf und ein Verweis schalten auf den vollständigen Bericht, der bei jedem Lauf gespeichert bleibt. Inhalt: **Ergebnis** (Urteil, jede beanstandete oder nicht ausführbare Prüfung mit Grund, Hinweis auf angesetzte Kennwerte und auf einen fehlenden Netznachweis), **Festigkeit** (höchste Auslastung am fertigen Netz, Grenze 1,0, Sicherheitsfaktor), **Masse** (vorher → fertiges Netz mit geschützten Zonen, Ersparnis in g und %), **Steifigkeit** (Nachgiebigkeit des binarisierten Voxelmodells gegenüber dem vollen Entwurfsraum in %, beide am Voxelmodell), **Druckbarkeit** (Druckausrichtung, Startinseln am fertigen Netz, Überhänge und Brücken, zu dünne Stellen als Anzahl und Fläche, schwebende geschützte Zonen), **Berechnungsgrundlage** (Werkstoff mit Sicherheitsfaktor, Lasten, Lager), **Lauf** (Bauteil, Datum, Dauer, Kennung). Ein Bild gibt es nicht (Nutzer). Die Kurzfassung rechnet nichts neu; scheitert sie, bleibt der volle Bericht. Tabellen tragen Spaltenbreiten und Abstände als Attribute, weil das Berichtsfenster CSS dafür nicht auswertet.
 
 ## Meilensteine
 

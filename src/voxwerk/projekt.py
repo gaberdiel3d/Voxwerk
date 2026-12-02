@@ -131,6 +131,7 @@ from voxwerk.strength.pruefung import PRUEFTOLERANZ
 from voxwerk.strength.spannungsbild import schreibe_spannungsbild, spannungsbild
 from voxwerk.strength.urteil import festigkeitsurteil
 from voxwerk.ui.pruefansicht import pruefansicht
+from voxwerk.ui.zahlen import zahl as zahl_text
 from voxwerk.urteil import (
     BEANSTANDET,
     BESTANDEN,
@@ -637,19 +638,105 @@ def _streben_nachoptimieren(
     return dichte, texte, letzte_nachgiebigkeit
 
 
-def _inseln_am_fertigen_netz(netz, aufgabe, melde, bohrungen=None) -> list[str]:
+def _schreibe_kurzbericht(
+    ziel: Path,
+    konfiguration,
+    aufgabe,
+    urteil,
+    nachweis,
+    kein_nachweis: bool,
+    festigkeit,
+    vergleich: dict,
+    fertig,
+    inseln_fertig: int | None,
+    brueckenbefund,
+    stuetzen_erlaubt: bool,
+    duennebefund,
+    gefordert: float | None,
+    warnungen: list[str],
+    lage: str,
+    kennung: str,
+    sekunden: float,
+) -> None:
+    """Die Kurzfassung des Berichts aus den Werten des Laufs (`report.kurzbericht`)."""
+    from datetime import datetime
+
+    from voxwerk.report.kurzbericht import (
+        KURZBERICHT_HTML,
+        Kurzangaben,
+        als_kurz_html,
+        baue_kurzbericht,
+        schwebende_zonen,
+    )
+    from voxwerk.urteil import BEANSTANDET, NICHT_AUSFUEHRBAR
+
+    isotrop = aufgabe.drucker.isotrop
+    am_netz = (not kein_nachweis) and nachweis is not None and nachweis.gelaufen
+    if am_netz:
+        auslastung = float(nachweis.auslastung_netz)
+    elif festigkeit is not None:
+        auslastung = float(festigkeit.auslastung())
+    else:
+        auslastung = None
+    gruende = tuple(
+        (s.name, s.zustand, s.grund)
+        for s in urteil.schritte
+        if s.zustand in (BEANSTANDET, NICHT_AUSFUEHRBAR)
+    )
+    # Steifigkeit auf **einer** Grundlage: voller Entwurfsraum und binarisiertes Ergebnis, beide am
+    # Voxelmodell (das Netz hat eine andere Diskretisierung).
+    nachher_c = festigkeit.nachgiebigkeit if festigkeit is not None else None
+    angaben = Kurzangaben(
+        bauteil=Path(konfiguration.bauraum_datei).name,
+        erzeugt=datetime.now().strftime("%d.%m.%Y %H:%M"),
+        dauer_min=sekunden / 60.0,
+        kennung=kennung[:12],
+        urteil=urteil.urteil,
+        gruende=gruende,
+        auslastung=auslastung,
+        auslastung_am_netz=am_netz,
+        sicherheitsfaktor=float(aufgabe.material.sicherheitsfaktor),
+        werkstoff=aufgabe.material.name,
+        datenqualitaet=int(aufgabe.material.datenqualitaet),
+        masse_vorher_g=(vergleich or {}).get("masse_vorher_t", 0.0) * 1e6 or None,
+        masse_nachher_g=fertig.masse_t(aufgabe) * 1e6,
+        nachgiebigkeit_vorher=(vergleich or {}).get("nachgiebigkeit_vorher"),
+        nachgiebigkeit_nachher=nachher_c,
+        isotrop=isotrop,
+        druckausrichtung=None if isotrop else lage,
+        startinseln=inseln_fertig,
+        bruecken_meldungen=(
+            None if brueckenbefund is None or isotrop else len(brueckenbefund.meldungen)
+        ),
+        stuetzen_erlaubt=stuetzen_erlaubt,
+        duenne_stellen=None if duennebefund is None else len(duennebefund.stellen),
+        duenne_flaeche_mm2=None if duennebefund is None else float(duennebefund.flaeche_mm2),
+        mindestdicke_mm=gefordert,
+        schwebende_zonen=schwebende_zonen(warnungen),
+        lasten=tuple(
+            f"{k.name} (Lastfall {k.lastfall}): {float(np.linalg.norm(k.kraft_N)):g} N"
+            for k in konfiguration.kraefte
+        ),
+        lager=tuple(f"{g.name}: {', '.join(g.richtungen)} gesperrt" for g in konfiguration.lager),
+    )
+    (ziel / KURZBERICHT_HTML).write_text(
+        als_kurz_html(baue_kurzbericht(angaben), BERICHT_HTML), encoding="utf-8"
+    )
+
+
+def _inseln_am_fertigen_netz(netz, aufgabe, melde, bohrungen=None) -> tuple[list[str], int | None]:
     """Abnahme am **endgültigen** Netz (Prüfung durch Codex, 01.12.2026): Startinseln nach Glättung,
     Volumenabgleich und CAD-Einsetzen, mit Höhe. Nur wenn Streben verlangt sind."""
     vorgabe = _strebenvorgabe(aufgabe)
     if vorgabe is None:
-        return []
+        return [], None
     inseln = startinseln_am_netz(netz, aufgabe.gitter, aufgabe.drucker.schichthoehe_mm, vorgabe[0])
     inseln, in_bohrung = ohne_bohrungen(inseln, bohrungen)
     if in_bohrung:
         melde(f"  In geschützten Bohrungen (überbrückt der Slicer, ignoriert): {in_bohrung}")
     if not inseln:
         melde("  Startinseln am fertigen Netz: keine")
-        return []
+        return [], 0
     hoehen = sorted(
         {
             round((k + 0.5) * aufgabe.gitter.h_mm + aufgabe.gitter.ursprung_mm[2], 1)
@@ -661,7 +748,7 @@ def _inseln_am_fertigen_netz(netz, aufgabe, melde, bohrungen=None) -> list[str]:
         f"{', '.join(f'{z:g}' for z in hoehen)} mm); sie brauchen eine Stütze im Slicer."
     )
     melde(f"  {text}")
-    return [text]
+    return [text], len(inseln)
 
 
 def _duenne_stellen(netz, aufgabe, schnitte=None):
@@ -1127,9 +1214,11 @@ def _gesamturteil(
             else Schritt(
                 "mindestdicke",
                 BEANSTANDET,
+                # Anzahl und Fläche, nicht nur der Anteil: 10,4 mm2 standen sonst als "0.00 %"
+                # da (Halter1, 02.12.2026).
                 grund=(
-                    f"{duennebefund.anteil:.2%} der geschnittenen Fläche ist zu dünn "
-                    f"({len(duennebefund.stellen)} Stellen)"
+                    f"{len(duennebefund.stellen)} Stellen, zusammen "
+                    f"{zahl_text(duennebefund.flaeche_mm2, 1)} mm2 zu dünn"
                 ),
             )
         )
@@ -1262,6 +1351,7 @@ def rechne_projekt(
     gleich sein (Kennung, ohne den Hash der Datei; `_aufgaben_hash`). Die Nachrechnung mit
     geringerer Reduktion entfällt, sie wäre eine neue Optimierung.
     """
+    lauf_beginn = time.perf_counter()
     pfad = Path(konfigurationsdatei)
     verlauf_alt: list[Protokollzeile] | None = None
     quelle: Path | None = None
@@ -1575,7 +1665,8 @@ def rechne_projekt(
     )
     netz = fertig.netz
     warnungen.extend(fertig.warnungen)
-    warnungen.extend(_inseln_am_fertigen_netz(fertig.netz, aufgabe, melde, bohrungen))
+    inseltexte, inseln_fertig = _inseln_am_fertigen_netz(fertig.netz, aufgabe, melde, bohrungen)
+    warnungen.extend(inseltexte)
     netzbefund = schreibe_stl(netz, ziel / ERGEBNIS_STL)
     if fertig.boolean:
         schreibe_stl(fertig.netz_optimiert, ziel / ERGEBNIS_OPTIMIERT_STL)
@@ -2018,6 +2109,31 @@ def rechne_projekt(
         isotrop=aufgabe.drucker.isotrop,
     )
     schreibe_bericht(ziel / BERICHT_HTML, bericht)
+    # **Die Kurzfassung** (Nutzer, 02.12.2026): das Wesentliche auf einer Seite; das Fenster zeigt
+    # sie zuerst, der volle Bericht bleibt daneben. Scheitert sie, bleibt der volle Bericht.
+    try:
+        _schreibe_kurzbericht(
+            ziel,
+            konfiguration,
+            aufgabe,
+            urteil,
+            nachweis,
+            kein_nachweis,
+            festigkeit,
+            vergleich,
+            fertig,
+            inseln_fertig,
+            brueckenbefund,
+            stuetzen_erlaubt,
+            duennebefund,
+            gefordert,
+            warnungen,
+            aufbau.bettflaeche.name,
+            hash_,
+            time.perf_counter() - lauf_beginn,
+        )
+    except Exception as fehler:  # noqa: BLE001 -- die Kurzfassung darf den Lauf nicht kosten
+        melde(f"  Kurzfassung des Berichts nicht geschrieben: {fehler}")
 
     schreibe_status(ziel / STATUS_JSON, urteil)
 

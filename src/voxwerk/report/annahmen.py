@@ -62,12 +62,13 @@ ANNAHMEN: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "Nachweis",
-        "Voxelmodell, dazu das fertige Netz",
-        "Entschieden wird am binarisierten Voxelmodell. Daneben rechnet ein "
-        "unabhängiges Tetraedernetz des geglätteten, geschnittenen Bauteils mit: "
-        "andere Diskretisierung und andere Geometrie, aber dieselbe "
-        "Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist "
-        "nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis.",
+        "fertiges Netz, dazu das Voxelmodell",
+        "Entschieden wird am fertigen Netz, denn das wird gedruckt: ein unabhängiges "
+        "Tetraedernetz des geglätteten, geschnittenen Bauteils -- andere Diskretisierung "
+        "und andere Geometrie als die Optimierung, aber dieselbe Festigkeitsformel und "
+        "derselbe Werkstoff. Seine Auswertevorschrift ist nicht geeicht -- die Zahlen aus "
+        "dem Nachweis tragen diesen Hinweis. Ohne Nachweis am Netz entscheidet das "
+        "binarisierte Voxelmodell; sonst ist es ein Zwischenwert.",
     ),
 )
 """Was die Rechnung voraussetzt, als Name, Kurzfassung und Begründung."""

@@ -48,24 +48,144 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 _aktuell = "de"
 
 KATALOG: dict[str, str] = {
-    "Mehrfach": "Several",
-    "Stellen gesammelt.": "places collected.",
-    "Stellen gewählt: Die Definition gilt für alle zugleich.": (
-        "places selected: the definition applies to all of them at once."
+    "Maßgebende Versagensart": "Governing failure mode",
+    "Die Auslastung stammt aus der Prüfung am Voxelmodell.": (
+        "Utilisation was calculated on the voxel model."
+    ),
+    "Auch für das Voxelmodell liegt kein Ergebnis der Festigkeitsprüfung vor.": (
+        "No strength check result is available for the voxel model either."
+    ),
+    "Bei gleichen Lasten bedeutet eine geringere Nachgiebigkeit ein steiferes Bauteil.": (
+        "Under the same loads, lower compliance means a stiffer part."
     ),
     (
-        "Weitere mit Strg anklicken; ein Klick ohne Strg oder der Knopf noch einmal "
-        "legt es auf allen an."
-    ): "Click more with Ctrl; a click without Ctrl or the button again applies it to all.",
+        "Die Grenze ist 1,0. Der erste Wert gilt für den vollständig gefüllten "
+        "Entwurfsraum, der zweite für das optimierte Bauteil."
+    ): "The limit is 1.0. The first value is for the solid design space, the second for the optimised part.",  # noqa: E501
     (
-        "Fläche im Bauteil anklicken. Mit Strg+Klick lassen sich mehrere Flächen oder Bohrungen "
-        "sammeln; ein Klick ohne Strg (oder der Knopf noch einmal) legt es auf allen zugleich an. "
-        "Gedreht wird mit gedrücktem Mausrad, verschoben mit der rechten Maustaste. Beides geht "
-        "auch, während Strg gehalten wird."
+        "Die Tabelle zeigt, welche Nebenbedingungen bei der letzten Iteration eingehalten waren."
+    ): "The table shows which constraints were satisfied at the final iteration.",
+    (
+        "Mindestens ein Kennwert ist angesetzt. Ohne Messwerte für den verwendeten "
+        "Werkstoff unter den vorgesehenen Herstellbedingungen ist die Festigkeitsaussage "
+        "nicht belastbar."
     ): (
-        "Click a face in the part. Ctrl+click collects several faces or holes; a click without "
-        "Ctrl (or the button again) applies it to all at once. Rotate with the pressed mouse "
-        "wheel, pan with the right mouse button; both also work while Ctrl is held."
+        "At least one material property is assumed. A reliable strength assessment requires "
+        "measurements for the material under the intended manufacturing conditions."
+    ),
+    "den technischen Datenblättern der Hersteller": "the manufacturers’ technical data sheets",
+    (
+        "Richtwerte für Baustahl S235 (Normwerte der Streckgrenze, E = 210 GPa, nu = 0,3, Dichte "
+        "7,85 g/cm^3)."
+    ): (
+        "Reference values for S235 structural steel (standard yield strength, E = 210 GPa, "
+        "ν = 0.3, density 7.85 g/cm³)."
+    ),
+    (
+        "Richtwerte für EN AW-6061 T6 (Streckgrenze Rp0,2 mindestens 240 MPa, E = 68,9 GPa, "
+        "nu = 0,33, Dichte 2,70 g/cm^3)."
+    ): (
+        "Reference values for EN AW-6061 T6 (0.2% proof stress at least 240 MPa, E = 68.9 GPa, "
+        "ν = 0.33, density 2.70 g/cm³)."
+    ),
+    (
+        "Nicht am eigenen Werkstoff gemessen; der Sicherheitsfaktor 1,5 ist eine Annahme, "
+        "keine Vorschrift. Entwurfsrechnung, kein Festigkeitsnachweis."
+    ): (
+        "These values have not been measured for your material. The safety factor of 1.5 is an "
+        "assumption. This profile is intended for preliminary design calculations."
+    ),
+    "nicht ausführbar": "could not be run",
+    "nicht angefordert": "not requested",
+    "bestanden": "passed",
+    "beanstandet": "failed",
+    "nicht_ausfuehrbar": "could not be run",
+    "nicht_angefordert": "not requested",
+    "unvollständig": "incomplete",
+    "Nachbearbeitung": "Post-processing",
+    "Netzprüfung": "Mesh check",
+    "Mindestdicke": "Minimum thickness",
+    "Festigkeit am Voxelmodell": "Strength on the voxel model",
+    "Festigkeit am fertigen Netz": "Strength on the finished mesh",
+    "Voxwerk -- Kurzbericht": "Voxwerk -- Summary report",
+    "Druckbarkeit": "Printability",
+    "Berechnungsgrundlage": "Basis of calculation",
+    "Last": "Load",
+    "Dauer": "Duration",
+    "Kennung": "ID",
+    "in Ordnung": "OK",
+    "nicht gerechnet": "not computed",
+    "Startinseln": "Unsupported print islands",
+    "Druckausrichtung": "Print orientation",
+    "angesetzt": "assumed",
+    "abgeleitet": "derived",
+    "Werkstoffkennwerte": "Material properties",
+    "nicht gemessen -- eine Festigkeitsaussage ist damit nicht belastbar": (
+        "not measured -- a strength statement is therefore not reliable"
+    ),
+    "teils gemessen, teils ergänzt": "partly measured, partly supplemented",
+    "geprüft ist nur das Voxelmodell, mit dem Verfahren der Optimierung": (
+        "only the voxel model was checked, with the method of the optimization"
+    ),
+    "keine Festigkeitsprüfung": "no strength check",
+    "vorher -> fertiges Netz": "before -> finished mesh",
+    "gegenüber dem voll gefüllten Entwurfsraum bei denselben Lasten; positiv heißt, das Bauteil gibt entsprechend mehr nach": (  # noqa: E501
+        "compared with the completely filled design space under the same loads; positive means "
+        "the part deflects correspondingly more"
+    ),
+    "Stellen, an denen der Druck in der Luft beginnt": "places where printing starts in mid-air",
+    "Stellen, an denen der Druck in der Luft beginnt -- im Slicer stützen": (
+        "places where printing starts in mid-air -- support them in the slicer"
+    ),
+    "Überhänge und Brücken": "Overhangs and bridges",
+    "Stützen im Slicer einplanen": "plan supports in the slicer",
+    "außerhalb der Vorgaben": "outside the limits",
+    "Stütze prüfen": "check support",
+    "vom Bett aus nicht stützbar, auch nicht mit vollem Entwurfsraum": (
+        "cannot be supported from the bed, not even with the full design space"
+    ),
+    "Vollständiger Bericht": "Full report",
+    "Kurzfassung": "Summary",
+    "alle Abschnitte, Annahmen und internen Konstanten": (
+        "all sections, assumptions and internal constants"
+    ),
+    "fertiges Netz, dazu das Voxelmodell": "finished mesh, plus the voxel model",
+    "Entschieden wird am fertigen Netz, denn das wird gedruckt: ein unabhängiges Tetraedernetz des geglätteten, geschnittenen Bauteils -- andere Diskretisierung und andere Geometrie als die Optimierung, aber dieselbe Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis. Ohne Nachweis am Netz entscheidet das binarisierte Voxelmodell; sonst ist es ein Zwischenwert.": (  # noqa: E501
+        "The decision is made on the finished mesh, because that is what gets printed: an "
+        "independent tetrahedral mesh of the smoothed, trimmed part -- different "
+        "discretization and different geometry than the optimization, but the same strength "
+        "formula and the same material. Its evaluation rule is not calibrated -- the numbers "
+        "from the check carry this note. Without a check on the mesh, the binarized voxel "
+        "model decides; otherwise it is an intermediate value."
+    ),
+    "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet ist die Prüfung am binarisierten Voxelmodell; sie prüft die Auslastung, hat sie aber nicht herbeigeführt. Entschieden wird am fertigen Netz (Nachweis am fertigen Netz). Auch eine Neuberechnung mit geringerer Gewichtsreduktion hat nicht stattgefunden.": (  # noqa: E501
+        "The strength condition was **not part of the optimization**. The check was computed "
+        "on the binarized voxel model; it checks the utilization but did not bring it about. "
+        "The decision is made on the finished mesh (check on the finished mesh). No "
+        "recalculation with a lower weight reduction took place either."
+    ),
+    "kein gesonderter Steifigkeitsvergleich gerechnet -- die Nachgiebigkeit am fertigen Netz steht unter „Nachweis am fertigen Netz“": (  # noqa: E501
+        "no separate stiffness comparison computed -- the compliance on the finished mesh is "
+        "listed under “Check on the finished mesh”"
+    ),
+    "Mehrfach": "Several",
+    "Berechne {lage}": "Calculating {lage}",
+    "Ich empfehle {lage} (geringste Beanspruchung zwischen den Schichten).": (
+        "Recommended orientation: {lage} (lowest interlayer loading)."
+    ),
+    "Ausgewählte Stellen": "Selected locations",
+    "Strg loslassen, um die Auswahl gemeinsam zu bearbeiten.": (
+        "Release Ctrl to edit the selected locations together."
+    ),
+    "Stellen gewählt: Die Definition gilt für alle zugleich.": (
+        "locations selected. The settings apply to all of them."
+    ),
+    (
+        "Fläche oder Bohrung anklicken. Für mehrere Stellen Strg gedrückt halten und die "
+        "gewünschten Flächen anklicken. Strg loslassen, um die Auswahl gemeinsam zu bearbeiten."
+    ): (
+        "Click a face or hole. To select several locations, hold Ctrl and click the faces. "
+        "Release Ctrl to edit the selected locations together."
     ),
     "bearbeiten": "edit",
     "Bearbeiten": "Edit",
@@ -84,7 +204,7 @@ KATALOG: dict[str, str] = {
     "Mehrere Stellen": "Several places",
     "Federlager": "Spring support",
     ("Druck in MPa (positiv drückt ins Bauteil):"): (
-        "Pressure in MPa (positive pushes into the part):"
+        "Pressure in MPa (a positive value acts into the part):"
     ),
     ("Moment Mx, My, Mz in N mm, durch Leerzeichen getrennt:"): (
         "Moment Mx, My, Mz in N mm, separated by spaces:"
@@ -96,8 +216,7 @@ KATALOG: dict[str, str] = {
         "Stiffness kx, ky, kz in N/mm for all places together, separated by spaces (zero "
         "means: no spring in that direction):"
     ),
-    "Es werden genau 1 Zahl(en) gebraucht.": "Exactly 1 number(s) are needed.",
-    "Es werden genau 3 Zahl(en) gebraucht.": "Exactly 3 number(s) are needed.",
+    "Bitte eine Zahl eingeben.": "Enter one number.",
     "Die Werte dürfen nicht negativ sein.": "The values must not be negative.",
     ("Mindestens ein Wert muss von null verschieden sein."): (
         "At least one value must differ from zero."
@@ -280,13 +399,13 @@ KATALOG: dict[str, str] = {
     ),
     "Bruchdehnung (X-Y)": "Elongation at break (X-Y)",
     "Bruchdehnung (Z)": "Elongation at break (Z)",
-    "Biegemodul (X-Y)": "Bending modulus (X-Y)",
-    "Biegemodul (Z)": "Bending modulus (Z)",
-    "Biegefestigkeit (X-Y)": "Bending strength (X-Y)",
-    "Biegefestigkeit (Z)": "Bending strength (Z)",
-    "Charpy gekerbt (X-Y)": "Charpy notched (X-Y)",
-    "Charpy ungekerbt (X-Y)": "Charpy un-notched (X-Y)",
-    "Charpy ungekerbt (Z)": "Charpy un-notched (Z)",
+    "Biegemodul (X-Y)": "Flexural modulus (X-Y)",
+    "Biegemodul (Z)": "Flexural modulus (Z)",
+    "Biegefestigkeit (X-Y)": "Flexural strength (X-Y)",
+    "Biegefestigkeit (Z)": "Flexural strength (Z)",
+    "Charpy-Kerbschlagzähigkeit (X-Y)": "Notched Charpy impact strength (X-Y)",
+    "Charpy-Schlagzähigkeit (ungekerbt) (X-Y)": "Unnotched Charpy impact strength (X-Y)",
+    "Charpy-Schlagzähigkeit (ungekerbt) (Z)": "Unnotched Charpy impact strength (Z)",
     ("Aus dem Datenblatt. Geht nicht in die Rechnung ein."): (
         "From the datasheet. Not used in the calculation."
     ),
@@ -339,8 +458,8 @@ KATALOG: dict[str, str] = {
     ("Anteil der Ausgangsmasse, die stehen geblieben ist"): (
         "share of the starting mass that remains"
     ),
-    ("Anzeige veraltet, 'Übernehmen' drückt neu durch"): (
-        "display out of date, 'Apply' pushes it through again"
+    ("Einstellungen geändert. Mit „Übernehmen“ die Vorschau aktualisieren."): (
+        "Settings have changed. Click Apply to update the preview."
     ),
     "Art": "Kind",
     "Aufbau": "Build",
@@ -349,8 +468,8 @@ KATALOG: dict[str, str] = {
     "Aus X-Y abgeleitet": "Derived from X-Y",
     "Ausgangsmasse": "Starting mass",
     "Ausgangsmasse (Entwurfsraum)": "Starting mass (design space)",
-    ("Auslastung, ab der das Ergebnis als nicht haltend gilt"): (
-        "utilisation above which the result counts as not holding"
+    ("Zulässige Auslastung. Ein höherer Wert überschreitet die Festigkeitsgrenze."): (
+        "Maximum allowable utilisation. A higher value exceeds the strength limit."
     ),
     "Auswahl": "Selection",
     (
@@ -424,7 +543,7 @@ KATALOG: dict[str, str] = {
     "werden oder abbrechen.": (
         "Run anyway: Windows then swaps to the disk; the run can become very slow or fail."
     ),
-    "Der Lauf rechnet ...": "The run is computing ...",
+    "Der Lauf rechnet ...": "Calculation in progress ...",
     "Dezimaltrennzeichen": "Decimal separator",
     "Dichte": "Density",
     "Dicke quer zur Fläche": "thickness across the face",
@@ -470,7 +589,7 @@ KATALOG: dict[str, str] = {
         "damping of the adaptive normalisation c_k after Le et al. (2010)"
     ),
     "E1 (Schichtebene)": "E1 (layer plane)",
-    "E3 (quer)": "E3 (across)",
+    "E3 (quer)": "E3 (through-thickness)",
     "Eingaben": "Inputs",
     "Einstellungen": "Settings",
     "Spannung": "Stress",
@@ -494,15 +613,11 @@ KATALOG: dict[str, str] = {
     "Tetraedernetz": "tetrahedral mesh",
     "Spitze": "peak",
     "Voxelmodell": "voxel model",
-    "Entschieden wird am binarisierten Voxelmodell. Daneben rechnet ein unabhängiges Tetraedernetz des geglätteten, geschnittenen Bauteils mit: andere Diskretisierung und andere Geometrie, aber dieselbe Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis.": (  # noqa: E501
-        "The decision is made on the binarized voxel model. Alongside it, an independent tetrahedral mesh of the smoothed, cut part is solved: different discretization, different geometry, but the same strength formula and the same material."  # noqa: E501
-    ),
-    "Voxelmodell, dazu das fertige Netz": ("voxel model, plus the finished mesh"),
     "der größere von beiden gilt; die Druckbarkeit bindet": (
-        "the larger of the two applies; printability binds"
+        "printability sets the minimum size"
     ),
     "der größere von beiden gilt; die Rechenuntergrenze bindet": (
-        "the larger of the two applies; the computation limit binds"
+        "grid resolution sets the minimum size"
     ),
     "direkt eingegeben (min_durchmesser_xy_mm); Wandzahl und Wandbreite oder direkt, genau eine Quelle": (  # noqa: E501
         "entered directly (min_durchmesser_xy_mm); wall count and wall width or direct, exactly one source"  # noqa: E501
@@ -514,7 +629,7 @@ KATALOG: dict[str, str] = {
         "without a requirement the computation limit applies (smallest size the grid supports)"
     ),
     "umgeschaltet wird, sobald der Grauanteil der vorigen Iteration höchstens so groß ist [A]": (
-        "switched as soon as the gray share of the previous iteration is at most this large [A]"
+        "switched as soon as the measure of non-discreteness of the previous iteration is at most this large [A]"
     ),
     "ob der Lauf vor der Obergrenze endet, wenn er auskonvergiert ist": (
         "whether the run ends before the limit once it has converged"
@@ -523,10 +638,10 @@ KATALOG: dict[str, str] = {
         "the thresholds must hold over this many iterations"
     ),
     "mittlere Änderung der Entwurfsvariablen je Iteration darunter": (
-        "mean change of the design variables per iteration below this"
+        "upper limit on the mean change in design variables per iteration"
     ),
     "relative Änderung der Nachgiebigkeit je Iteration darunter": (
-        "relative change of the compliance per iteration below this"
+        "upper limit on the relative change in compliance per iteration"
     ),
     "so viele Lastknoten (Anteil) dürfen im erodierten Entwurf ohne Material sein; ihre Last geht "
     "auf die übrigen, darüber wartet b1n": (
@@ -909,20 +1024,20 @@ KATALOG: dict[str, str] = {
         "darin wird nicht optimiert."
     ): ("How far the protected zone reaches beyond the face. Material inside it is not optimised."),
     "Wähle zuerst eine Materialklasse.": "Choose a material class first.",
-    "Xc (Druck, Ebene)": "Xc (compression, in plane)",
-    "Xt (Zug, Ebene)": "Xt (tension, in plane)",
+    "Xc (Druck, Ebene)": "Xc (in-plane compressive strength)",
+    "Xt (Zug, Ebene)": "Xt (in-plane tensile strength)",
     "Xt / Xc (eben)": "Xt / Xc (in plane)",
     "Z aus X-Y": "Z from X-Y",
     "Zapfen": "boss",
-    "Zc (Druck, quer)": "Zc (compression, across)",
+    "Zc (Druck, quer)": "Zc (through-thickness compressive strength)",
     "Zeile löschen": "Delete row",
     "Zielmasse": "Target mass",
     "Zielmasse (Entwurfsraum)": "Target mass (design space)",
     ("Zielmasse plus geschützte Masse -- das kommt auf die Waage"): (
         "target mass plus protected mass -- this is what goes on the scales"
     ),
-    "Zt (Zug, quer)": "Zt (tension, across)",
-    "Zt / Zc (quer)": "Zt / Zc (across)",
+    "Zt (Zug, quer)": "Zt (through-thickness tensile strength)",
+    "Zt / Zc (quer)": "Zt / Zc (through-thickness)",
     "Zug und Druck in der Schichtebene": "tension and compression in the layer plane",
     ("Zug und Druck quer zu den Schichten -- meist die schwache Richtung"): (
         "tension and compression across the layers -- usually the weak direction"
@@ -934,8 +1049,8 @@ KATALOG: dict[str, str] = {
     ("ab dieser Auslastung zählt ein Element als hoch belastet"): (
         "from this utilisation an element counts as highly loaded"
     ),
-    "alle so viele Iterationen steigt beta": "beta rises every this many iterations",
-    "alle so viele Iterationen steigt p": "p rises every this many iterations",
+    "alle so viele Iterationen steigt beta": "number of iterations between increases in beta",
+    "alle so viele Iterationen steigt p": "number of iterations between increases in p",
     "allein für die Systemmatrix": "for the system matrix alone",
     "am binarisierten Voxelmodell": "on the binarised voxel model",
     "aus": "off",
@@ -997,7 +1112,6 @@ KATALOG: dict[str, str] = {
     "ins Bauteil": "into the part",
     "intern t/mm^3; PLA liegt bei 1,24": "internally t/mm^3; PLA is 1.24",
     "je Lastfall eine Lösung je Iteration": "one solution per load case and iteration",
-    "kein Nachweis gerechnet": "no validation computed",
     "kleinster Durchmesser XY": "smallest diameter in XY",
     "kraft": "force",
     "feder": "spring support",
@@ -1017,19 +1131,19 @@ KATALOG: dict[str, str] = {
         "gefüllten Entwurfsraums wurden nicht übergeben."
     ): (
         "not computed yet -- the reference values of the completely solid "
-        "design space were not passed."
+        "design space are unavailable."
     ),
     ("noch nicht gerechnet -- keine Festigkeitsprüfung übergeben"): (
-        "not computed yet -- no strength check was passed"
+        "no strength check result is available"
     ),
     ("noch nicht gerechnet -- keine Konstanten übergeben"): (
-        "not computed yet -- no constants were passed"
+        "no constants were provided"
     ),
     ("noch nicht gerechnet -- keine Messung am Netz übergeben"): (
-        "not computed yet -- no measurement on the mesh was passed"
+        "no mesh measurement is available"
     ),
     ("noch nicht gerechnet -- keine Netzprüfung übergeben"): (
-        "not computed yet -- no mesh check was passed"
+        "no mesh check result is available"
     ),
     "nu12": "nu12",
     "nu13": "nu13",
@@ -1378,15 +1492,13 @@ KATALOG: dict[str, str] = {
     "die Druckbarkeit bindet": "printability governs",
     "die Rechenuntergrenze bindet": "the computational lower limit governs",
     (
-        "Das Teil soll die so viel fache Last aushalten: Spannung mal Faktor "
-        "durch Festigkeit darf höchstens 1 sein. Mit 2 bleibt noch Platz für die "
-        "doppelte Last. Nicht unter 1. Der Sicherheitsfaktor des "
-        "Werkstoffprofils kommt nicht noch einmal dazu."
+        "Der Sicherheitsfaktor gibt an, welches Vielfache der angegebenen Last das Bauteil "
+        "rechnerisch tragen soll. Bei Faktor 2 wird die doppelte Last angesetzt. Dieser Wert "
+        "ersetzt den Sicherheitsfaktor des Werkstoffprofils."
     ): (
-        "The part should withstand this multiple of the load: stress times "
-        "factor divided by strength must be at most 1. With 2 there is still "
-        "room for twice the load. Not below 1. The safety factor of the material "
-        "profile is not added on top."
+        "The safety factor specifies the load multiplier used in the estimate. A factor of 2 "
+        "represents twice the specified load. This value replaces the safety factor in the "
+        "material profile."
     ),
     "Die Analyse läuft; sie dauert je nach Bauteil ein bis fünf Minuten.": (
         "The analysis is running; depending on the part it takes one to five minutes."
@@ -1395,16 +1507,17 @@ KATALOG: dict[str, str] = {
         "There are no short runs for this factor. Please press Calculate."
     ),
     (
-        "Kurzläufe auf grobem Gitter schätzen, bis zu welcher Gewichtsreduktion "
-        "das Teil unter der angegebenen Last noch hält. Das ist eine Schätzung "
-        "mit Spanne, keine Prüfung; die Festigkeitskennwerte sind angesetzt."
+        "Kurze Optimierungsläufe auf einem groben Gitter schätzen die erreichbare "
+        "Gewichtsreduktion unter den angegebenen Lasten. Die Spanne beruht auf angenommenen "
+        "Festigkeitswerten. Für den Festigkeitsnachweis ist eine gesonderte Prüfung "
+        "erforderlich."
     ): (
-        "Short runs on a coarse grid estimate up to which weight reduction the "
-        "part still holds under the given load. This is an estimate with a "
-        "range, not a check; the strength values are assumed."
+        "Short optimisation runs on a coarse grid estimate the achievable weight reduction "
+        "under the specified loads. The range is based on assumed strength values. Verifying "
+        "the strength requires a separate check."
     ),
     "Rechnen": "Calculate",
-    "Schnellanalyse: Wie viel Material kann weg?": "Quick analysis: how much material can go?",
+    "Schnellanalyse: Wie viel Material kann weg?": "Quick analysis: how much material can be removed?",
     "Sicherheitsfaktor:": "Safety factor:",
     " (nur Auskunft)": " (information only)",
     (
@@ -1417,17 +1530,14 @@ KATALOG: dict[str, str] = {
     "Stützbedürftige Oberfläche": "Surface requiring support",
     "Beste Bauteillage berechnen": "Calculate best part orientation",
     (
-        "Der wichtigste Punkt bei der Ausrichtung ist die Beanspruchung zwischen "
-        "den Schichten: Zug quer zur Schicht und Schub zwischen den Schichten, "
-        "wenn die Last von der Kraft zum Lager läuft, über das ganze Bauteil "
-        "gemittelt. Je kleiner die Zahl, desto günstiger. Stützbedürftige "
-        "Oberfläche und Größe der Bettfläche stehen daneben, damit du abwägen kannst."
+        "Das wichtigste Kriterium ist die Beanspruchung zwischen den Schichten durch Zug quer "
+        "zur Schicht und durch Schub. Ein kleinerer Index ist günstiger. Zum Vergleich zeigt "
+        "die Tabelle auch die stützbedürftige Oberfläche und die Auflagefläche auf dem "
+        "Druckbett."
     ): (
-        "The most important point for the orientation is the interlayer loading: "
-        "tension across the layer and shear between the layers when the load runs "
-        "from the force to the support, averaged over the whole part. The lower the "
-        "number, the better. Surface requiring support and size of the bed face are "
-        "shown alongside so you can weigh them up."
+        "The primary criterion is loading between layers due to through-thickness tension and "
+        "interlayer shear. A lower index is better. The table also shows the surface area "
+        "requiring support and the contact area on the build plate."
     ),
     (
         "Die Berechnung läuft. Sie dauert je nach Bauteil Sekunden bis Minuten; "
@@ -1448,15 +1558,13 @@ KATALOG: dict[str, str] = {
         "Cancelling as soon as the current orientation is finished ..."
     ),
     (
-        "Zug quer zur Schicht und Zwischenschichtschub im Vergleich zur "
-        "Festigkeit zwischen den Schichten, aus einer Rechnung mit deinen Lagern "
-        "und Kräften am vollen Bauraum (P-Mittel über alle Elemente). Das erste "
-        "Kriterium der Rangfolge."
+        "Der Index setzt Zug quer zur Schicht und Zwischenschichtschub ins Verhältnis zur "
+        "jeweiligen Festigkeit. Die Kurzrechnung bewertet den gefüllten Entwurfsraum außerhalb "
+        "der Lasteinleitungszonen und fasst die Elementwerte mit dem Potenzmittel zusammen."
     ): (
-        "Tension across the layer and interlayer shear compared with the "
-        "strength between the layers, from a calculation with your supports and "
-        "forces on the full design space (P-mean over all elements). The first "
-        "criterion of the ranking."
+        "The index compares through-thickness tension and interlayer shear with their "
+        "respective strengths. The calculation uses the filled design space, excludes load "
+        "introduction zones and combines the element indices using a power mean."
     ),
     "Beanspruchung zwischen den Schichten\n(Index, kleiner ist besser)": (
         "Interlayer loading\n(index, lower is better)"
@@ -1486,108 +1594,45 @@ KATALOG: dict[str, str] = {
     "&Datei": "&File",
     "&Neu aus 3D-Modell ...": "&New from 3D model ...",
     "3D-Modell öffnen": "Open 3D model",
-    (
-        "<h2>Voxwerk</h2>\n"
-        "<p>Das Fenster schreibt und liest <b>nur die Konfigurationsdatei</b>.\n"
-        "Gerechnet wird mit demselben Weg wie bei\n"
-        "<code>voxwerk rechne</code>.</p>\n"
-        "\n<h3>Der Reihe nach</h3>\n<ol>\n<li><b>Datei &rarr; Öffnen</b>: eine Konfig"
-        "urationsdatei. Das Bauteil wird\n"
-        "geladen und voxelisiert; das dauert einen Moment.</li>\n"
-        "<li><b>Schieber stellen.</b> Die Gewichtsreduktion rechnet sofort um --\n"
-        "Ausgangsmasse, Zielmasse und die erwartete Bauteilmasse stehen daneben. "
-        "Wer\n"
-        "die Zielmasse eintippt, stellt damit den Prozentwert um.</li>\n"
-        "<li><b>Markieren</b> (oben rechts): Lager, Kraft oder Bettfläche auf "
-        "eine\n"
-        "Fläche des Bauteils klicken. Voreingestellt ist <i>aus</i>, damit "
-        "Drehen\n"
-        "und Zoomen nichts setzt.</li>\n"
-        "<li><b>Übernehmen</b>, wenn die Voxelgröße oder die Druckerwerte\n"
-        "geändert wurden -- nur dann wird neu voxelisiert.</li>\n"
-        "<li><b>Prüfansicht</b>: alle abgeleiteten Größen, die internen "
-        "Konstanten\n"
-        "und die Warnungen, bevor gerechnet wird.</li>\n"
-        "<li><b>Generieren</b>: der Lauf. Das Fenster bleibt bedienbar; unten "
-        "läuft\n"
-        "das Protokoll mit, und die Restzeit wird ab der vierten Iteration\n"
-        "hochgerechnet.</li>\n"
-        "<li><b>Schnellanalyse</b> (vorher oder statt eines langen Laufs): "
-        "schätzt in ein\n"
-        "bis fünf Minuten, bis zu welcher Gewichtsreduktion das Teil unter der "
-        "angegebenen\n"
-        "Last noch hält. Der Sicherheitsfaktor (Voreinstellung 2, nicht unter 1) "
-        "sagt, die\n"
-        "wievielfache Last das Teil aushalten soll; er ersetzt hier den Faktor "
-        "des Werkstoffs\n"
-        "(der sonst im Lauf gilt) und kommt nicht noch einmal dazu. Das Diagramm "
-        "zeigt zu jedem Faktor die\n"
-        "größte mögliche Reduktion; das Band ist die Spanne der Schätzung. Es "
-        "ist eine\n"
-        "Schätzung mit angesetzten Festigkeitskennwerten, keine Prüfung.</li>\n"
-        "</ol>\n"
-        "\n<h3>Was man wissen sollte</h3>\n<ul>\n<li>Die <b>Gewichtsreduktion</b> bez"
-        "ieht sich auf den Entwurfsraum\n"
-        "<b>ohne</b> die geschützten Bereiche. Gedruckt wird mehr -- die "
-        "erwartete\n"
-        "Bauteilmasse steht deshalb daneben.</li>\n"
-        "<li>Die <b>Voxelgröße</b> sollte höchstens den Wert haben, der unter "
-        "dem\n"
-        "Schieber als Empfehlung steht. Darüber wird gewarnt, nicht "
-        "gesperrt.</li>\n"
-        "<li><b>Speichern</b> schreibt die Konfigurationsdatei neu. Kommentare "
-        "darin\n"
-        "gehen dabei verloren -- YAML verliert sie schon beim Lesen.</li>\n"
-        "<li>Der Nachweis am geglätteten Tetraedernetz läuft <b>nicht</b> aus\n"
-        "diesem Programm heraus; der Bericht sagt es am Ende noch einmal.</li>\n</ul>\n"
-    ): (
-        "<h2>Voxwerk</h2>\n"
-        "<p>The window writes and reads <b>only the configuration file</b>.\n"
-        "The calculation takes the same path as\n"
-        "<code>voxwerk rechne</code>.</p>\n"
-        "\n<h3>Step by step</h3>\n<ol>\n<li><b>File &rarr; Open</b>: a project or con"
-        "figuration file, or <b>New</b> with a STEP or STL. The part is\n"
-        "loaded and voxelised; this takes a moment.</li>\n"
-        "<li><b>Set the slider.</b> The weight reduction is converted "
-        "immediately --\n"
-        "starting mass, target mass and the expected part mass are shown next to "
-        "it. Typing\n"
-        "the target mass changes the percentage accordingly.</li>\n"
-        "<li><b>Mark</b> (top right): click a support, force or bed face on a\n"
-        "face of the part. The default is <i>off</i>, so that rotating\n"
-        "and zooming do not set anything.</li>\n"
-        "<li><b>Apply</b> when the voxel size or the printer values\n"
-        "have changed -- only then is the part voxelised again.</li>\n"
-        "<li><b>Check view</b>: all derived quantities, the internal constants\n"
-        "and the warnings, before the calculation.</li>\n"
-        "<li><b>Generate</b>: the run. The window stays usable; the log runs\n"
-        "at the bottom, and the remaining time is extrapolated from the fourth\n"
-        "iteration on.</li>\n"
-        "<li><b>Quick analysis</b> (before or instead of a long run): estimates "
-        "in one\n"
-        "to five minutes up to which weight reduction the part still holds under "
-        "the given\n"
-        "load. The safety factor (default 2, not below 1) says how many\n"
-        "times the load the part should withstand; here it replaces the factor "
-        "of the material\n"
-        "(which otherwise applies in the run) and is not added on top. The chart "
-        "shows the\n"
-        "largest possible reduction for each factor; the band is the range of "
-        "the estimate. It is an\n"
-        "estimate with assumed strength values, not a check.</li>\n"
-        "</ol>\n"
-        "\n<h3>Good to know</h3>\n<ul>\n<li>The <b>weight reduction</b> refers to the"
-        " design space\n"
-        "<b>without</b> the protected regions. More is printed -- the expected\n"
-        "part mass is therefore shown next to it.</li>\n"
-        "<li>The <b>voxel size</b> should be at most the value recommended below "
-        "the\n"
-        "slider. Above it you are warned, not blocked.</li>\n"
-        "<li><b>Save</b> rewrites the configuration file. Comments in it\n"
-        "are lost -- YAML already loses them when reading.</li>\n"
-        "<li>The verification on the smoothed tetrahedral mesh does <b>not</b> "
-        "run from\nthis window; the report says so again at the end.</li>\n</ul>\n"
-    ),
+    """<h2>Voxwerk</h2>
+<ol>
+<li>Unter <b>Datei → Öffnen</b> ein Projekt oder eine Konfiguration laden.
+Mit <b>Neu aus 3D-Modell</b> einen Entwurf aus einer STEP- oder STL-Datei anlegen.</li>
+<li>Im Reiter <b>Vorbereiten</b> Lager und Kräfte am Bauteil markieren.
+Für den FDM-Druck die Bettfläche wählen, auf der das Teil beim Druck aufliegt.
+Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken und Strg loslassen.</li>
+<li>Gewichtsreduktion oder Zielmasse für den Entwurfsraum einstellen.
+Die erwartete Bauteilmasse enthält zusätzlich das Material der geschützten Bereiche.</li>
+<li>Geänderte Einstellungen mit <b>Übernehmen</b> anwenden.
+Die <b>Prüfansicht</b> zeigt Gitter, Lager, Lasten und Warnungen vor dem Lauf.</li>
+<li>Die <b>Schnellanalyse</b> schätzt auf einem groben Gitter, wie viel Material sich
+unter der angegebenen Last einsparen lässt. Das Diagramm zeigt die Schätzspanne je
+Sicherheitsfaktor. Der hier gewählte Faktor ersetzt den Faktor des Werkstoffprofils.</li>
+<li><b>Generieren</b> startet die Optimierung und schreibt das Ergebnis und den Bericht.
+Ist <b>Nachweis am fertigen Netz</b> aktiviert, prüft Voxwerk das fertige Bauteil
+auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
+</ol>
+<p>Beim erneuten Speichern einer YAML-Konfiguration gehen Kommentare in der Datei verloren.</p>
+""": """<h2>Voxwerk</h2>
+<ol>
+<li>Use <b>File → Open</b> to load a project or configuration.
+Use <b>New from 3D model</b> to start a design from a STEP or STL file.</li>
+<li>On the <b>Prepare</b> tab, select the supports and loads on the part.
+For FDM printing, select the face that rests on the build plate.
+To apply one definition to several faces, hold Ctrl, click the faces and release Ctrl.</li>
+<li>Set the weight reduction or target mass for the design space.
+The expected part mass also includes the material in protected regions.</li>
+<li>Click <b>Apply</b> after changing settings.
+The <b>Check view</b> shows the grid, supports, loads and warnings before the run.</li>
+<li><b>Quick analysis</b> uses a coarse grid to estimate how much material can be removed
+under the specified load. The chart shows the estimated range for each safety factor.
+The factor selected here replaces the one in the material profile.</li>
+<li><b>Generate</b> runs the optimisation and writes the result and report.
+With <b>Verification on the finished mesh</b> selected, Voxwerk checks the finished part
+on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
+</ol>
+<p>Saving a YAML configuration again removes comments from the file.</p>
+""",
     "Aus: Brücken zählen nicht als gestützt (Länge 0).": (
         "Off: bridges do not count as supported (length 0)."
     ),
@@ -1903,8 +1948,8 @@ KATALOG: dict[str, str] = {
         "The task has no support. Without a support the system of equations "
         "cannot be solved -- the part could move freely. Mark the face where it is held."
     ),
-    "Die Eckpunkte eines Flächenstücks enthalten Werte, die keine Zahlen sind.": (
-        "The corner points of a surface patch contain values that are not numbers."
+    "Die Eckpunkte eines Flächenstücks enthalten einen nicht endlichen Wert.": (
+        "The corner points of a surface patch contain a non-finite value."
     ),
     "Die Dreiecke des Flächenstücks haben zusammen keine Fläche.": (
         "The triangles of the surface patch have no area together."
@@ -1955,8 +2000,8 @@ KATALOG: dict[str, str] = {
         "what is outside, and the voxelisation would be guesswork. Close the "
         "mesh in CAD or with pymeshfix."
     ),
-    "Das Netz ist nicht wasserdicht; siehe `voxelisiere`.": (
-        "The mesh is not watertight; see `voxelisiere`."
+    "Das Netz ist nicht wasserdicht. Für die Voxelisierung ist eine geschlossene Oberfläche erforderlich.": (
+        "The mesh is not watertight. Voxelisation requires a closed surface."
     ),
     (
         "Kein einziges Voxel liegt im Bauteil. Prüfe die Voxelgröße -- sie ist "
@@ -2145,7 +2190,7 @@ KATALOG: dict[str, str] = {
     "eps und shift dürfen nicht negativ sein.": "eps and shift must not be negative.",
     # optimize (27.11.2026)
     "Der Grauanteil eines leeren Dichtefelds ist nicht definiert.": (
-        "The grey share of an empty density field is not defined."
+        "The measure of non-discreteness of an empty density field is not defined."
     ),
     "Es wurde kein Lastfall übergeben.": "No load case was passed.",
     "Der Numba-Löser für MMA braucht Numba (Extra 'schnell').": (
@@ -2239,7 +2284,7 @@ KATALOG: dict[str, str] = {
         "Grauanteil der vorigen Iteration (gedruckte Dichte vor der Zonenmaske); "
         "Schwelle gestützt auf einen Messpunkt [A]"
     ): (
-        "Grey share of the previous iteration (printed density before the zone "
+        "Measure of non-discreteness of the previous iteration (printed density before the zone "
         "mask); threshold based on one measuring point [A]"
     ),
     (
@@ -2407,7 +2452,7 @@ KATALOG: dict[str, str] = {
         "unbekannt; umgeschaltet werden kann erst ab der zweiten Iteration der Fortsetzung."
     ): (
         "  Note:          The checkpoint carries no state of the switch to b1n "
-        "(older file). The grey share of the last iteration is unknown; the "
+        "(older file). The measure of non-discreteness of the last iteration is unknown; the "
         "switch can only happen from the second iteration of the continuation."
     ),
     (
@@ -2437,7 +2482,7 @@ KATALOG: dict[str, str] = {
     "Der Checkpoint gehört nicht zu dieser Aufgabe: ": (
         "The checkpoint does not belong to this task: "
     ),
-    "führende Mode": "leading mode",
+    "führende Mode": "governing failure mode",
     "Gewicht des Stützbedarfs": "Weight of the support need",
     "Stütze unter geschützten Zonen": "Support under protected zones",
     "aus der Konfiguration": "from the configuration",
@@ -2611,7 +2656,7 @@ KATALOG: dict[str, str] = {
     ),
     "nicht erreicht": "not reached",
     "erste Iteration mit b1n": "first iteration with b1n",
-    "Grauanteil bei der Umschaltung": "Grey share at the switch",
+    "Grauanteil bei der Umschaltung": "Measure of non-discreteness at the switch",
     "der Iteration davor, gedruckte Dichte vor der Zonenmaske": (
         "of the previous iteration, printed density before the zone mask"
     ),
@@ -2641,17 +2686,6 @@ KATALOG: dict[str, str] = {
         "provisional [A]: measured deviations on three parts"
     ),
     "in der Spanne": "within the range",
-    (
-        "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet "
-        "ist die Prüfung am binarisierten Ergebnis; sie sagt, ob es hält, hat es "
-        "aber nicht herbeigeführt. Auch eine Neuberechnung mit geringerer "
-        "Gewichtsreduktion hat nicht stattgefunden."
-    ): (
-        "The strength constraint was **not part of the optimisation**. The check "
-        "on the binarised result was calculated; it says whether it holds, but "
-        "did not bring it about. A recalculation with a smaller weight reduction "
-        "did not take place either."
-    ),
     "keine -- es hält keiner der gerechneten Durchläufe": (
         "none -- none of the calculated runs holds"
     ),
@@ -3080,8 +3114,8 @@ KATALOG: dict[str, str] = {
         "Die Federfläche trifft keine einzige Randfläche. Eine Feder braucht "
         "eine Fläche, an der sie angreift."
     ): ("The spring face does not hit a single boundary face. A spring needs a face to act on."),
-    "Die Lastfläche hat keinen Inhalt; darauf lässt sich nichts verteilen.": (
-        "The load face has no area; nothing can be distributed on it."
+    "Die Lastfläche hat den Flächeninhalt null. Wählen Sie eine Fläche für die Lasteinleitung.": (
+        "The selected load surface has zero area. Select a surface over which to distribute the load."
     ),
     "Die Achse der Fliehkraft braucht einen Punkt und eine Richtung ungleich null.": (
         "The axis of the centrifugal force needs a point and a non-zero direction."
@@ -3114,8 +3148,8 @@ KATALOG: dict[str, str] = {
     "Die Knotenmenge ist leer; darauf lässt sich keine Last verteilen.": (
         "The node set is empty; no load can be distributed on it."
     ),
-    "Die Knotenkoordinaten enthalten Werte, die keine Zahlen sind.": (
-        "The node coordinates contain values that are not numbers."
+    "Die Knotenkoordinaten enthalten einen nicht endlichen Wert.": (
+        "The node coordinates contain a non-finite value."
     ),
     "Die Achse der Fliehkraft braucht einen Punkt und eine Richtung aus je drei Zahlen.": (
         "The axis of the centrifugal force needs a point and a direction of three numbers each."
@@ -3126,7 +3160,7 @@ KATALOG: dict[str, str] = {
     "Für den Druck braucht die Auswahl Dreiecke des Bauteils; es wurde kein Dreieck getroffen.": (
         "For the pressure the selection needs triangles of the part; no triangle was hit."
     ),
-    "Die getroffenen Flächen haben keinen Inhalt.": "The hit faces have no area.",
+    "Die ausgewählten Flächen haben zusammen einen Flächeninhalt von null.": "The selected faces have zero total area.",
     "Die Kraft ist null; eine Bolzenpressung ergibt dann keinen Sinn.": (
         "The force is zero; a bolt bearing pressure then makes no sense."
     ),
@@ -3206,8 +3240,8 @@ KATALOG: dict[str, str] = {
         "No active element is attached to a support or a spring. The FE system "
         "would be empty; check the supports and the empty zones."
     ),
-    "Die Skalierung enthält Werte, die keine Zahlen sind.": (
-        "The scaling contains values that are not numbers."
+    "Die Skalierung enthält einen nicht endlichen Wert.": (
+        "The scaling contains a non-finite value."
     ),
     (
         "Die Skalierung enthält Werte kleiner oder gleich null. Leere Elemente "
@@ -3277,9 +3311,15 @@ KATALOG: dict[str, str] = {
     ),
     "Sicherheitsfaktor [–]": "Safety factor [–]",
     "größte Gewichtsreduktion in %": "largest weight reduction in %",
+    "Maximale Gewichtsreduktion (%)": "Maximum weight reduction (%)",
+    "Schnellanalyse zur Gewichtsreduktion": "Weight reduction estimate",
+    "Untergrenze": "Lower bound",
+    "Gestrichelt ist die höchste untersuchte Reduktion mit tragfähigem Entwurf.": (
+        "Dashes mark the highest reduction for which a load-bearing design was found."
+    ),
     "geschätzte Grenze": "estimated limit",
     "konservativ: kein Druckbonus, Schub am unteren Rand": (
-        "conservative: no compression bonus, shear at the lower edge"
+        "conservative assumptions: compressive strength set equal to tensile strength, low shear strength"
     ),
     "konservativ wie PLA; nur vier Einträge": "conservative like PLA; only four entries",
     "konservativ wie ABS; nur vier Einträge": "conservative like ABS; only four entries",
@@ -3327,25 +3367,25 @@ KATALOG: dict[str, str] = {
     ),
     "Es ist noch kein `forward` gelaufen.": "No `forward` has run yet.",
     "Die Entwurfsvariablen der Ableitung": "The design variables of the derivative",
-    "gleich wie die Bibliothek": "same as the library",
+    "stimmt mit dem Bibliothekseintrag überein": "matches the library entry",
     "fehlt in der Bibliothek": "missing in the library",
     "\nGerechnet wurde nichts -- dafür ist 'rechne' da.": (
         "\nNothing was calculated -- that is what 'rechne' is for."
     ),
     "Entwurf zerfällt": "design falls apart",
     "\n  Größte Reduktion je Sicherheitsfaktor:": "\n  Largest reduction per safety factor:",
-    "Topologieoptimierung für FDM-Bauteile aus einer Konfigurationsdatei.": (
-        "Topology optimisation for FDM parts from a configuration file."
+    "Topologieoptimierung für FDM-Bauteile und isotrope Werkstoffe.": (
+        "Topology optimisation for FDM parts and isotropic materials."
     ),
-    "die YAML-Datei mit der Aufgabe": "the YAML file with the task",
+    "Konfigurationsdatei (.yaml) oder Projektdatei (.sopt)": "configuration file (.yaml) or project file (.sopt)",
     "Name der Bauteillage aus der Konfiguration; ohne Angabe gilt 'richtung_wahl'": (
         "name of the part orientation from the configuration; without it 'richtung_wahl' applies"
     ),
     "Konfiguration und Aufbau prüfen, ohne zu rechnen": (
         "check configuration and setup without calculating"
     ),
-    "die genannten Druckrichtungen kurz durchrechnen und eine vorschlagen": (
-        "briefly calculate the given print directions and suggest one"
+    "Druckausrichtungen vergleichen und eine Ausrichtung empfehlen": (
+        "compare build orientations and recommend one"
     ),
     "das Ergebnis eines Laufs als STEP schreiben (exakte Zonen und Außenflächen)": (
         "write the result of a run as STEP (exact zones and outer faces)"
@@ -3360,18 +3400,18 @@ KATALOG: dict[str, str] = {
     "eine Konfiguration als Projektdatei (.sopt) speichern: Bauteil und Werte eingebettet": (
         "save a configuration as a project file (.sopt): part and values embedded"
     ),
-    "die Konfiguration, aus der gepackt wird": "the configuration being packed",
+    "YAML-Konfiguration für das neue Projekt": "YAML configuration for the new project",
     "die Projektdatei (.sopt)": "the project file (.sopt)",
     "Projektname; ohne Angabe der Dateiname": "project name; without it the file name",
-    "Iterationsgrenze der Datei": "iteration limit of the file",
-    "der Nachweis am Netz läuft nicht": "the verification on the mesh does not run",
-    "die Spannung am Original wird am Netz gerechnet (Voreinstellung: nicht)": (
-        "the stress on the original is calculated on the mesh (default: not)"
+    "maximale Iterationszahl für Läufe dieses Projekts": "maximum number of iterations for runs in this project",
+    "Nachweis am fertigen Netz überspringen": "skip verification on the final mesh",
+    "Spannung am Netz des Originalbauteils berechnen": (
+        "calculate stress on the mesh of the original part"
     ),
-    "die Spannung am Original wird nicht gerechnet (gilt ohnehin; bleibt als Schalter)": (
-        "the stress on the original is not calculated (applies anyway; kept as a switch)"
+    "Spannungsberechnung am Originalbauteil überspringen (Voreinstellung)": (
+        "skip the stress calculation on the original part (default)"
     ),
-    "keine Nachrechnung bei Überschreitung": "no recalculation when exceeded",
+    "bei Überschreitung der zulässigen Auslastung keine Nachrechnung starten": "skip recalculation if the utilisation limit is exceeded",
     "Inhalt einer Projektdatei und Vergleich mit den Bibliotheken": (
         "contents of a project file and comparison with the libraries"
     ),
@@ -3387,18 +3427,18 @@ KATALOG: dict[str, str] = {
     "das Diagramm (größte Reduktion je Sicherheitsfaktor) als PNG schreiben": (
         "write the chart (largest reduction per safety factor) as PNG"
     ),
-    "die Oberfläche oeffnen": "open the user interface",
-    "Konfigurationsdatei, die gleich geöffnet wird; ohne Angabe leer starten": (
-        "configuration file to open right away; without it start empty"
+    "grafische Oberfläche öffnen": "open the graphical user interface",
+    "Projekt- oder Konfigurationsdatei beim Start öffnen": (
+        "project or configuration file to open at startup"
     ),
     "Doppelklick auf eine .sopt öffnet das Projekt (Windows, nur dieses Benutzerkonto)": (
         "double-clicking a .sopt opens the project (Windows, only this user account)"
     ),
-    "die Zuordnung wieder wegnehmen": "remove the association again",
-    "nur zeigen, was eingetragen ist; ändert nichts": (
-        "only show what is registered; changes nothing"
+    "Dateizuordnung entfernen": "remove the file association",
+    "aktuelle Dateizuordnung anzeigen": (
+        "show the current file association"
     ),
-    "den ganzen Lauf rechnen": "calculate the whole run",
+    "Optimierung ausführen und Ergebnisbericht erstellen": "run the optimisation and generate the results report",
     "Ordner für die Ergebnisse; ohne Angabe 'ergebnis' neben der Konfiguration": (
         "folder for the results; without it 'ergebnis' next to the configuration"
     ),
@@ -3451,8 +3491,8 @@ KATALOG: dict[str, str] = {
     "Ordner mit dem Checkpoint; ohne Angabe 'ergebnis' neben der Konfiguration": (
         "folder with the checkpoint; without it 'ergebnis' next to the configuration"
     ),
-    "Obergrenze der Iterationen, vom Anfang gezählt -- nicht die Zahl der weiteren": (
-        "upper limit of the iterations, counted from the start -- not the number of further ones"
+    "maximale Gesamtzahl der Iterationen einschließlich bereits abgeschlossener Iterationen": (
+        "maximum total number of iterations, including completed iterations"
     ),
     "denselben Stützmodus wie beim Start angeben, wenn dort der Schalter benutzt wurde": (
         "give the same support mode as at the start if the switch was used there"

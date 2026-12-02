@@ -11,22 +11,64 @@ seiner Vorlage und setzt die Werte in die englische ein. Erzeugt und geprüft wi
 from __future__ import annotations
 
 VORLAGEN: dict[str, str] = {
+    "Mit dem mittleren Materialwert überschreitet die Auslastung ({0}) die Grenze von 1,0.": (
+        "With the nominal material properties, the utilisation ({0}) exceeds the limit of 1.0."
+    ),
+    "Mit dem mittleren Materialwert hält die Auslastung ({0}) die Grenze von 1,0 ein.": (
+        "With the nominal material properties, the utilisation ({0}) is within the limit of 1.0."
+    ),
+    "Auch mit dem niedrigen Materialwert hält die Auslastung ({0}) die Grenze von 1,0 ein.": (
+        "Even with the lower material properties, the utilisation ({0}) is within the limit of 1.0."
+    ),
+    (
+        "Mit dem mittleren Materialwert liegt die Auslastung bei {0}, mit dem niedrigen bei {1}. "
+        "Nur mit dem niedrigen Wert wird die Grenze von 1,0 überschritten."
+    ): (
+        "Utilisation is {0} with the nominal material properties and {1} with the lower "
+        "properties. Only the latter exceeds the limit of 1.0."
+    ),
+    "Für das fertige Netz liegt kein Nachweis vor. Grund: {0}": (
+        "No verification result is available for the finished mesh. Reason: {0}"
+    ),
+    (
+        "{0} gegenüber dem binarisierten Voxelmodell. Ein positiver Wert bedeutet, dass das "
+        "fertige Netz unter denselben Lasten stärker nachgibt."
+    ): (
+        "{0} relative to the binary voxel model. A positive value means that the finished "
+        "mesh is more compliant under the same loads."
+    ),
+    "Grenze 1,0; Sicherheitsfaktor {0} eingerechnet; am fertigen Netz": (
+        "limit 1.0; safety factor {0} included; on the finished mesh"
+    ),
+    "Grenze 1,0; Sicherheitsfaktor {0} eingerechnet; am Voxelmodell": (
+        "limit 1.0; safety factor {0} included; on the voxel model"
+    ),
+    "{0} g bzw. {1} % eingespart, mit geschützten Zonen": (
+        "{0} g or {1} % saved, including protected zones"
+    ),
+    "{0} Stellen": "{0} places",
+    "{0} Stellen, zusammen {1} mm2": "{0} places, {1} mm2 in total",
+    "unter {0} mm": "below {0} mm",
+    "Sicherheitsfaktor {0}": "safety factor {0}",
+    "{0} (Lastfall {1}): {2} N": "{0} (load case {1}): {2} N",
+    "{0}: {1} gesperrt": "{0}: {1} fixed",
+    "  Kurzfassung des Berichts nicht geschrieben: {0}": "  Summary report not written: {0}",
     # Oberfläche (27.11.2026)
     "Die Bauteillage heißt doppelt: {0}.": "The part orientation name appears twice: {0}.",
     "Die Stelle der Bauteillage muss ab 0 sein, angegeben ist {0}.": (
-        "The position of the part orientation must be 0 or more, given is {0}."
+        "The part orientation index must be zero or greater (received {0})."
     ),
     "{0} muss zwischen {1} und 1 liegen, angegeben ist {2}.": (
-        "{0} must lie between {1} and 1, given is {2}."
+        "{0} must lie between {1} and 1 (received {2})."
     ),
     "Der kleinste Durchmesser in XY muss positiv sein, angegeben ist {0} mm.": (
-        "The smallest diameter in XY must be positive, given is {0} mm."
+        "The smallest diameter in XY must be positive (received {0} mm)."
     ),
     (
         "Die Masse des Entwurfsraums muss positiv sein, angegeben ist {0} t. "
         "Ohne Entwurfsraum gibt es nichts zu reduzieren."
     ): (
-        "The mass of the design space must be positive, given is {0} t. Without "
+        "The mass of the design space must be positive (received {0} t). Without "
         "a design space there is nothing to reduce."
     ),
     (
@@ -37,14 +79,14 @@ VORLAGEN: dict[str, str] = {
         "can only be removed, not added."
     ),
     "Die geschützte Masse darf nicht negativ sein, angegeben ist {0} t.": (
-        "The protected mass must not be negative, given is {0} t."
+        "The protected mass must not be negative (received {0} t)."
     ),
     "Die Auflösung muss positiv sein, nicht {0}.": "The resolution must be positive, not {0}.",
     "In den Einheiten fehlt: {0}.": "Missing from the units: {0}.",
-    "Unbekannte Einheit '{0}'. Möglich sind: {1}.": "Unknown unit '{0}'. Possible are: {1}.",
-    "Unbekannte Größe '{0}'. Möglich sind: {1}.": "Unknown quantity '{0}'. Possible are: {1}.",
+    "Unbekannte Einheit '{0}'. Möglich sind: {1}.": "Unknown unit '{0}'. Available options: {1}.",
+    "Unbekannte Größe '{0}'. Möglich sind: {1}.": "Unknown quantity '{0}'. Available options: {1}.",
     "'{0}' ist weder STEP noch STL. Lesbar sind: {1}.": (
-        "'{0}' is neither STEP nor STL. Readable are: {1}."
+        "'{0}' is neither STEP nor STL. Supported formats: {1}."
     ),
     (
         "Das Profil '{0}' ist {1} Profil, der Modus ist aber '{2}'. Im isotropen "
@@ -54,7 +96,7 @@ VORLAGEN: dict[str, str] = {
         "mode only isotropic profiles apply ('typ: isotrop'), in FDM mode only "
         "FDM profiles."
     ),
-    "Der Modus ist {0}. Möglich sind: {1}.": "The mode is {0}. Possible are: {1}.",
+    "Der Modus ist {0}. Möglich sind: {1}.": "The mode is {0}. Available options: {1}.",
     "Die Modelldatei '{0}' gibt es nicht.": "The model file '{0}' does not exist.",
     (
         "Die Voxelkante startet bei {0} mm statt der empfohlenen {1} mm: Mit {2} "
@@ -70,13 +112,11 @@ VORLAGEN: dict[str, str] = {
         "No {0}material profile can be found. Searched were: "
     ),
     (
-        "Zu '{0}' fehlt die Längeneinheit. STL trägt keine -- die Datei besteht "
-        "nur aus Zahlen, und Millimeter anzunehmen wäre geraten. Gib sie an (zum "
-        "Beispiel 'mm' oder 'inch')."
+        "Zu '{0}' fehlt die Längeneinheit. Gib für den Netzimport die Einheit "
+        "des Modells an, zum Beispiel 'mm' oder 'inch'."
     ): (
-        "The length unit is missing for '{0}'. STL carries none -- the file "
-        "consists only of numbers, and assuming millimetres would be a guess. "
-        "Please state it (for example 'mm' or 'inch')."
+        "The length unit for '{0}' is missing. Specify the model's length unit for mesh import, "
+        "for example 'mm' or 'inch'."
     ),
     "Das Dreieck {0} gibt es in diesem Netz nicht.": "Triangle {0} does not exist in this mesh.",
     "Die angeklickte CAD-Fläche ist eine Fläche der Art '{0}', nicht '{1}'.": (
@@ -161,7 +201,7 @@ VORLAGEN: dict[str, str] = {
     "Es gibt {0} Flächennummern, aber {1} Flächenarten.": (
         "There are {0} face numbers, but {1} face types."
     ),
-    "Es werden Dreiecke erwartet, übergeben ist {0}.": "Triangles are expected, given is {0}.",
+    "Es werden Dreiecke erwartet, übergeben ist {0}.": "Triangles are expected (received {0}).",
     "gewölbte Fläche, {0} mm², Stich {1} mm, {2} Dreiecke": (
         "curved face, {0} mm², sag {1} mm, {2} triangles"
     ),
@@ -179,10 +219,10 @@ VORLAGEN: dict[str, str] = {
         "The face numbers do not match the mesh: {0} numbers for {1} triangles."
     ),
     "Die Lücke darf nicht negativ sein, angegeben ist {0}.": (
-        "The gap must not be negative, given is {0}."
+        "The gap must not be negative (received {0})."
     ),
     "Die Strichlänge muss positiv sein, angegeben ist {0}.": (
-        "The dash length must be positive, given is {0}."
+        "The dash length must be positive (received {0})."
     ),
     (
         "Aus einem einzelnen Klick lässt sich keine Auswahl der Art '{0}' "
@@ -191,13 +231,13 @@ VORLAGEN: dict[str, str] = {
     ): (
         "A selection of type '{0}' cannot be derived from a single click. A "
         "cylinder needs an axis and radius, a box its edge lengths -- both would "
-        "be guesses. Possible are: {1}."
+        "be guesses. Available options: {1}."
     ),
     (
         "Der Offset muss größer als null sein, angegeben ist {0}. Eine Zone ohne "
         "Dicke umschließt kein einziges Element."
     ): (
-        "The offset must be greater than zero, given is {0}. A zone without "
+        "The offset must be greater than zero (received {0}). A zone without "
         "thickness does not enclose a single element."
     ),
     (
@@ -205,11 +245,11 @@ VORLAGEN: dict[str, str] = {
         "Hohlzylinder ohne Wand umschließt kein einziges Element -- die "
         "Markierung wäre wirkungslos, ohne dass man es sieht."
     ): (
-        "The wall thickness must be greater than zero, given is {0}. A hollow "
+        "The wall thickness must be greater than zero (received {0}). A hollow "
         "cylinder without a wall does not enclose a single element -- the "
         "marking would have no effect without anyone noticing."
     ),
-    "Unbekannte Seite '{0}'. Möglich sind: {1}.": "Unknown side '{0}'. Possible are: {1}.",
+    "Unbekannte Seite '{0}'. Möglich sind: {1}.": "Unknown side '{0}'. Available options: {1}.",
     "Das Lager '{0}' sperrt keine Richtung. Es braucht mindestens eine: x, y oder z.": (
         "The support '{0}' fixes no direction. It needs at least one: x, y or z."
     ),
@@ -223,11 +263,11 @@ VORLAGEN: dict[str, str] = {
         "The pressure of the force '{0}' must be a finite number in MPa."
     ),
     "Die Beschleunigung der Schwerkraft muss positiv sein, angegeben ist {0}.": (
-        "The gravitational acceleration must be positive, given is {0}."
+        "The gravitational acceleration must be positive (received {0})."
     ),
     "Die Drehzahl der Fliehkraft muss positiv sein (Umdrehungen je Minute), angegeben ist {0}.": (
         "The rotational speed of the centrifugal force must be positive "
-        "(revolutions per minute), given is {0}."
+        "(revolutions per minute) (received {0})."
     ),
     (
         "Die Feder '{0}' hat in keiner Richtung eine Steifigkeit. Sie braucht "
@@ -260,7 +300,7 @@ VORLAGEN: dict[str, str] = {
         "(other load case or remove)."
     ),
     "Die Kraft '{0}' braucht einen Lastfall ab 1, angegeben ist {1}.": (
-        "The force '{0}' needs a load case of 1 or more, given is {1}."
+        "The force '{0}' needs a load case of 1 or more (received {1})."
     ),
     (
         "Die Last '{0}' hat Kraft und Druck zugleich. Es gilt entweder eine "
@@ -313,7 +353,7 @@ VORLAGEN: dict[str, str] = {
         "Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, angegeben sind "
         "{0}. Es fehlt mindestens eine Nummer dazwischen."
     ): (
-        "The load cases must be numbered consecutively from 1, given are {0}. At "
+        "The load cases must be numbered consecutively from 1 (received {0}). At "
         "least one number in between is missing."
     ),
     "Die Richtung '{0}' im Lager '{1}' gibt es nicht (x, y, z).": (
@@ -344,7 +384,7 @@ VORLAGEN: dict[str, str] = {
         "A selection of type '{0}' has no offset that could be changed in the "
         "list. Delete it and mark it again."
     ),
-    "Unbekannte Art '{0}'. Möglich sind: {1}.": "Unknown type '{0}'. Possible are: {1}.",
+    "Unbekannte Art '{0}'. Möglich sind: {1}.": "Unknown type '{0}'. Available options: {1}.",
     (
         "Zwei {0} tragen denselben Namen: {1}. Die Namen stehen in der Datei und "
         "im Bericht; doppelt wäre nicht zu unterscheiden, welcher gemeint ist."
@@ -357,7 +397,7 @@ VORLAGEN: dict[str, str] = {
     "{0} Auswahlen, verteilt nach Fläche: ": "{0} selections, distributed by area: ",
     "Es fehlen Werte für: {0}.": "Values are missing for: {0}.",
     "Die größte Kantenlänge muss positiv sein, angegeben ist {0}.": (
-        "The largest edge length must be positive, given is {0}."
+        "The largest edge length must be positive (received {0})."
     ),
     "umgerechnet aus der Angabe in {0}": "converted from the value in {0}",
     "{0} -- vor dem Lauf": "{0} -- before the run",
@@ -375,7 +415,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "Die Analyse ist gescheitert: {0}": "The analysis failed: {0}",
     "Die Analyse konnte nicht gespeichert werden: {0}": "The analysis could not be saved: {0}",
-    "Die Berechnung ging nicht: {0}": "The calculation did not work: {0}",
+    "Berechnung fehlgeschlagen: {0}": "Calculation failed: {0}",
     "Die Einheit '{0}' gehört nicht zur Größe '{1}'.": (
         "The unit '{0}' does not belong to the quantity '{1}'."
     ),
@@ -452,7 +492,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "Es gibt kein Symbol '{0}'.": "There is no symbol '{0}'.",
     "Die Länge für das Raster muss positiv sein, angegeben ist {0}.": (
-        "The length for the grid must be positive, given is {0}."
+        "The length for the grid must be positive (received {0})."
     ),
     (
         "'{0}' ist für '{1}' nicht möglich: Ziehen bewegt das Bauteil, ein "
@@ -468,7 +508,7 @@ VORLAGEN: dict[str, str] = {
         "eine Aktion auslösen."
     ): ("The key {0} is assigned twice: '{1}' and '{2}'. A key can trigger only one action."),
     "Unbekanntes Dezimaltrennzeichen '{0}'. Möglich sind: {1}.": (
-        "Unknown decimal separator '{0}'. Possible are: {1}."
+        "Unknown decimal separator '{0}'. Available options: {1}."
     ),
     # Aufbau der Aufgabe (geometry_in, 27.11.2026)
     (
@@ -711,15 +751,15 @@ VORLAGEN: dict[str, str] = {
         "hollow cone, centre {0}, inside {1} to {2} mm, outside {3} to {4} mm, length {5} mm"
     ),
     "Quader um {0} mit Kanten {1}": "box around {0} with edges {1}",
-    "Die {0} enthält Werte, die keine Zahlen sind: {1}.": (
-        "The {0} contains values that are not numbers: {1}."
+    "Die {0} enthält einen nicht endlichen Wert: {1}.": (
+        "The {0} contains a non-finite value: {1}."
     ),
     "Die {0} darf nicht der Nullvektor sein.": "The {0} must not be the zero vector.",
-    "Der Punkt {0} enthält Werte, die keine Zahlen sind: {1}.": (
-        "The point {0} contains values that are not numbers: {1}."
+    "Der Punkt {0} enthält einen nicht endlichen Wert: {1}.": (
+        "The point {0} contains a non-finite value: {1}."
     ),
     "{0} muss eine positive Zahl sein, angegeben ist {1}.": (
-        "{0} must be a positive number, given is {1}."
+        "{0} must be a positive number (received {1})."
     ),
     ", begrenzt auf {0}": ", limited to {0}",
     (
@@ -751,10 +791,10 @@ VORLAGEN: dict[str, str] = {
         "mm); otherwise the wall is empty."
     ),
     "Die Achsen müssen die Form (3, 3) haben, angegeben ist {0}.": (
-        "The axes must have the shape (3, 3), given is {0}."
+        "The axes must have the shape (3, 3) (received {0})."
     ),
     "Die halben Kantenlängen müssen drei positive Zahlen sein, angegeben ist {0}.": (
-        "The half edge lengths must be three positive numbers, given is {0}."
+        "The half edge lengths must be three positive numbers (received {0})."
     ),
     "Der Quader hat keine positive Ausdehnung: unten {0}, oben {1}.": (
         "The box has no positive extent: bottom {0}, top {1}."
@@ -767,14 +807,14 @@ VORLAGEN: dict[str, str] = {
         "radius there ({2} mm); otherwise the shell is empty."
     ),
     "Bettfläche '{0}'": "Bed face '{0}'",
-    "Die Richtung enthält Werte, die keine Zahlen sind: {0}.": (
-        "The direction contains values that are not numbers: {0}."
+    "Die Richtung enthält einen nicht endlichen Wert: {0}.": (
+        "The direction contains a non-finite value: {0}."
     ),
     "Die Normale der Bettfläche darf nicht der Nullvektor sein, angegeben ist {0}.": (
-        "The normal of the bed face must not be the zero vector, given is {0}."
+        "The normal of the bed face must not be the zero vector (received {0})."
     ),
     "Die Voxelgröße muss positiv sein, angegeben ist {0}.": (
-        "The voxel size must be positive, given is {0}."
+        "The voxel size must be positive (received {0})."
     ),
     (
         "{0}: Das Bauteil ragt {1} mm unter die Bettebene (erlaubt ist eine "
@@ -795,19 +835,17 @@ VORLAGEN: dict[str, str] = {
         "voxel size, i.e. {2} mm). The bed face must touch the design space."
     ),
     "Die Drehmatrix muss 3x3 sein, angegeben ist {0}.": (
-        "The rotation matrix must be 3x3, given is {0}."
+        "The rotation matrix must be 3x3 (received {0})."
     ),
     (
-        "In '{0}' ließ sich keine Längeneinheit finden. Das Konzept verlangt "
-        "hier den Abbruch: Ein falsch skaliertes Bauteil fällt sonst erst am "
-        "Ergebnis auf. Gib die Einheit in der Konfigurationsdatei an, wenn du sie kennst."
+        "In '{0}' wurde keine unterstützte Längeneinheit gefunden. "
+        "Exportiere die STEP-Datei mit einer Längeneinheit wie Millimeter oder Zoll."
     ): (
-        "No length unit could be found in '{0}'. The concept requires stopping "
-        "here: a wrongly scaled part would otherwise only show up in the result. "
-        "Give the unit in the configuration file if you know it."
+        "No supported length unit was found in '{0}'. Export the STEP file with a length unit "
+        "such as millimetres or inches."
     ),
     "Unbekannte Längeneinheit '{0}'. Möglich sind: {1}.": (
-        "Unknown length unit '{0}'. Possible are: {1}."
+        "Unknown length unit '{0}'. Available options: {1}."
     ),
     (
         "Zu '{0}' fehlt die Längeneinheit. Dateien dieses Formats enthalten "
@@ -824,28 +862,24 @@ VORLAGEN: dict[str, str] = {
     "Die Vernetzung von '{0}' ergab keine Dreiecke.": "Meshing '{0}' produced no triangles.",
     "Die Geometriedatei '{0}' gibt es nicht.": "The geometry file '{0}' does not exist.",
     (
-        "Das Netz aus '{0}' ist nicht wasserdicht ({1} Dreiecke). Dann ist nicht "
-        "festgelegt, was innen und was außen ist, und die Voxelisierung wäre "
-        "Raten. Schließe das Netz im CAD oder mit pymeshfix."
+        "Das Netz aus '{0}' ist nicht wasserdicht ({1} Dreiecke). Schließe die Oberfläche im CAD "
+        "oder mit einem Netzreparaturwerkzeug und importiere das Bauteil erneut."
     ): (
-        "The mesh from '{0}' is not watertight ({1} triangles). Then it is not "
-        "defined what is inside and what is outside, and the voxelisation would "
-        "be guesswork. Close the mesh in CAD or with pymeshfix."
+        "The mesh in '{0}' is not watertight ({1} triangles). Close the surface in CAD or with a "
+        "mesh repair tool, then import the part again."
     ),
     "Das Netz aus '{0}' hat kein positives Volumen. Vermutlich zeigen die Flächen nach innen.": (
         "The mesh from '{0}' has no positive volume. Probably the faces point inwards."
     ),
     (
-        "In der Konfiguration steht die Einheit '{0}', '{1}' gibt aber '{2}' an. "
-        "Eine der beiden Angaben ist falsch -- weiterrechnen wäre gefährlich, "
-        "weil das Bauteil dann um einen Faktor daneben liegt."
+        "Die Längeneinheiten stimmen nicht überein. In der Konfiguration steht '{0}', "
+        "in der STEP-Datei '{1}' steht '{2}'. Prüfe beide Angaben."
     ): (
-        "The configuration states the unit '{0}', but '{1}' states '{2}'. One of "
-        "the two is wrong -- continuing would be dangerous, because the part "
-        "would then be off by a factor."
+        "The length units do not match. The configuration specifies '{0}' and the STEP file "
+        "'{1}' specifies '{2}'. Check both settings."
     ),
     "Unbekanntes Format '{0}' bei '{1}'. Möglich sind: {2}.": (
-        "Unknown format '{0}' for '{1}'. Possible are: {2}."
+        "Unknown format '{0}' for '{1}'. Available options: {2}."
     ),
     "Die Normale {0} braucht drei Werte und darf nicht null sein.": (
         "The normal {0} needs three values and must not be zero."
@@ -855,13 +889,13 @@ VORLAGEN: dict[str, str] = {
         "Eine Mittelebene gibt es nur zwischen parallelen Flächen."
     ): (
         "The two faces are not parallel (angle {0} degrees, allowed {1}). A "
-        "middle plane exists only between parallel faces."
+        "midplane requires two parallel faces."
     ),
     "Der Drehwinkel muss eine Zahl sein, angegeben ist {0}.": (
-        "The rotation angle must be a number, given is {0}."
+        "The rotation angle must be a number (received {0})."
     ),
     "Die Randlagen dürfen nicht negativ sein, angegeben ist {0}.": (
-        "The edge layers must not be negative, given is {0}."
+        "The edge layers must not be negative (received {0})."
     ),
     (
         "Das Gitter hätte {0} Elemente. Das sprengt den Arbeitsspeicher -- wähle "
@@ -873,20 +907,20 @@ VORLAGEN: dict[str, str] = {
         "already used.)"
     ),
     "Es braucht mindestens eine Stützstelle, angegeben sind {0}.": (
-        "At least one support point is needed, given are {0}."
+        "At least one support point is needed (received {0})."
     ),
     "Die Maske muss ein boolesches Feld der Form ({0},) sein, angegeben ist {1} mit Form {2}.": (
         "The mask must be a boolean field of shape ({0},), given is {1} with shape {2}."
     ),
     "Die Maske 'nur' muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The mask 'nur' must have the shape ({0},), given is {1}."
+        "The mask 'nur' must have the shape ({0},) (received {1})."
     ),
     # Konfiguration (config, 27.11.2026)
     "{0} '{1}' gibt es nicht; es gibt nichts zu löschen.": (
         "{0} '{1}' does not exist; there is nothing to delete."
     ),
     "Die Art '{0}' gibt es nicht. Möglich sind: {1}.": (
-        "The type '{0}' does not exist. Possible are: {1}."
+        "The type '{0}' does not exist. Available options: {1}."
     ),
     "Der Name ist zu lang (höchstens {0} Zeichen).": (
         "The name is too long (at most {0} characters)."
@@ -913,31 +947,31 @@ VORLAGEN: dict[str, str] = {
         "The field 'ziel' in {0} needs exactly one entry, for example {prozent: 50}."
     ),
     "Der Zielwert in {0} muss eine Zahl sein, angegeben ist {1}.": (
-        "The target value in {0} must be a number, given is {1}."
+        "The target value in {0} must be a number (received {1})."
     ),
     "Das Feld 'original_spannung' in {0} muss true oder false sein, angegeben ist {1}.": (
-        "The field 'original_spannung' in {0} must be true or false, given is {1}."
+        "The field 'original_spannung' in {0} must be true or false (received {1})."
     ),
     "Die Einheit des Ziels '{0}' gibt es nicht. Möglich sind: {1}.": (
-        "The unit of the target '{0}' does not exist. Possible are: {1}."
+        "The unit of the target '{0}' does not exist. Available options: {1}."
     ),
     "Der Zielwert muss positiv sein, angegeben ist {0}.": (
-        "The target value must be positive, given is {0}."
+        "The target value must be positive (received {0})."
     ),
     "Die Iterationsgrenze muss eine ganze Zahl ab 1 sein, angegeben ist {0}.": (
-        "The iteration limit must be an integer of 1 or more, given is {0}."
+        "The iteration limit must be an integer of 1 or more (received {0})."
     ),
     "'original_spannung' muss true oder false sein, angegeben ist {0}.": (
-        "'original_spannung' must be true or false, given is {0}."
+        "'original_spannung' must be true or false (received {0})."
     ),
     "Das Feld '{0}' in {1} muss true oder false sein, angegeben ist {2}.": (
-        "The field '{0}' in {1} must be true or false, given is {2}."
+        "The field '{0}' in {1} must be true or false (received {2})."
     ),
     "Das Feld 'wandzahl' in {0} muss eine ganze Zahl sein, angegeben ist {1}.": (
-        "The field 'wandzahl' in {0} must be an integer, given is {1}."
+        "The field 'wandzahl' in {0} must be an integer (received {1})."
     ),
     "'{0}' muss true oder false sein, angegeben ist {1}.": (
-        "'{0}' must be true or false, given is {1}."
+        "'{0}' must be true or false (received {1})."
     ),
     (
         "Die Auswahl '{0}' in {1} ist mehrdeutig: Sie trägt die Felder mehrerer "
@@ -956,31 +990,31 @@ VORLAGEN: dict[str, str] = {
         "the argument `materialordner`."
     ),
     "Unbekannte Auswahlart '{0}'. Möglich sind: {1}.": (
-        "Unknown selection type '{0}'. Possible are: {1}."
+        "Unknown selection type '{0}'. Available options: {1}."
     ),
     "Die Auswahl '{0}' in {1} ist unvollständig. Möglich ist {2}, angegeben sind: {3}.": (
         "The selection '{0}' in {1} is incomplete. Possible is {2}, given are: {3}."
     ),
     "Das Feld '{0}' in {1} muss aus drei Vektoren bestehen, angegeben ist {2}.": (
-        "The field '{0}' in {1} must consist of three vectors, given is {2}."
+        "The field '{0}' in {1} must consist of three vectors (received {2})."
     ),
     "Die 'begrenzung' in {0} muss eine Zuordnung von Feldern sein ({1}), angegeben ist {2}.": (
-        "The 'begrenzung' in {0} must be a mapping of fields ({1}), given is {2}."
+        "The 'begrenzung' in {0} must be a mapping of fields ({1}) (received {2})."
     ),
     "Die 'begrenzung' in {0} ist unvollständig: Es fehlt {1}. Gebraucht werden {2}.": (
         "The 'begrenzung' in {0} is incomplete: {1} is missing. Needed are {2}."
     ),
     "Die 'kanten_mm' der 'begrenzung' in {0} müssen positiv sein, angegeben ist {1}.": (
-        "The 'kanten_mm' of the 'begrenzung' in {0} must be positive, given is {1}."
+        "The 'kanten_mm' of the 'begrenzung' in {0} must be positive (received {1})."
     ),
     (
         "Der Abschnitt 'auswahl' in {0} muss genau eine Auswahlart enthalten "
         "({1}), angegeben ist {2}."
     ): (
-        "The section 'auswahl' in {0} must contain exactly one selection type ({1}), given is {2}."
+        "The section 'auswahl' in {0} must contain exactly one selection type ({1}) (received {2})."
     ),
     "Unbekannte Auswahlart '{0}' in {1}. Möglich sind: {2}.": (
-        "Unknown selection type '{0}' in {1}. Possible are: {2}."
+        "Unknown selection type '{0}' in {1}. Available options: {2}."
     ),
     "Die Auswahl '{0}' in {1} muss eine Zuordnung von Feldern sein.": (
         "The selection '{0}' in {1} must be a mapping of fields."
@@ -1013,12 +1047,12 @@ VORLAGEN: dict[str, str] = {
         "The field 'modus' is missing in {0}. From 'version: 2' on it is mandatory: {1}."
     ),
     "Das Feld 'modus' in {0} ist {1}. Möglich sind: {2}.": (
-        "The field 'modus' in {0} is {1}. Possible are: {2}."
+        "The field 'modus' in {0} is {1}. Available options: {2}."
     ),
     (
         "'bruecken_laenge_mm' in {0} darf nicht negativ sein (0 heißt: keine "
         "Brücken), angegeben ist {1}."
-    ): ("'bruecken_laenge_mm' in {0} must not be negative (0 means: no bridges), given is {1}."),
+    ): ("'bruecken_laenge_mm' in {0} must not be negative (0 means: no bridges) (received {1})."),
     "In {0} ist keine Druckrichtung angegeben. Mindestens eine Bettfläche ist nötig.": (
         "No print direction is given in {0}. At least one bed face is needed."
     ),
@@ -1042,7 +1076,7 @@ VORLAGEN: dict[str, str] = {
         "given. Either add a second one or set 'richtung_wahl' to '{1}'."
     ),
     "Das Feld 'lastfall' in {0} muss eine ganze Zahl ab 1 sein, angegeben ist {1}.": (
-        "The field 'lastfall' in {0} must be an integer of 1 or more, given is {1}."
+        "The field 'lastfall' in {0} must be an integer of 1 or more (received {1})."
     ),
     (
         "Die 'richtung' in {0} darf nicht null sein; sie sagt, wohin die "
@@ -1067,7 +1101,7 @@ VORLAGEN: dict[str, str] = {
         "rotation axis runs, for example [0, 0, 1]."
     ),
     "Die 'drehzahl_U_min' in {0} muss positiv sein (Umdrehungen je Minute), angegeben ist {1}.": (
-        "The 'drehzahl_U_min' in {0} must be positive (revolutions per minute), given is {1}."
+        "The 'drehzahl_U_min' in {0} must be positive (revolutions per minute) (received {1})."
     ),
     (
         "Die Fliehkraft in {0} gehört zu Lastfall {1}, in dem keine Kraft "
@@ -1195,16 +1229,16 @@ VORLAGEN: dict[str, str] = {
     ),
     "{0} muss eine Zuordnung sein.": "{0} must be a mapping.",
     "Die 'beschleunigung_m_s2' in {0} muss positiv sein, angegeben ist {1}.": (
-        "The 'beschleunigung_m_s2' in {0} must be positive, given is {1}."
+        "The 'beschleunigung_m_s2' in {0} must be positive (received {1})."
     ),
     "Die Richtung '{0}' in {1} ('{2}') gibt es nicht. Möglich sind {3}.": (
-        "The direction '{0}' in {1} ('{2}') does not exist. Possible are {3}."
+        "The direction '{0}' in {1} ('{2}') does not exist. Available options: {3}."
     ),
     (
         "Die Federsteifigkeit in {0} ('{1}') darf nicht negativ sein, angegeben "
         "ist {2}. Null heißt: in dieser Richtung keine Feder."
     ): (
-        "The spring stiffness in {0} ('{1}') must not be negative, given is {2}. "
+        "The spring stiffness in {0} ('{1}') must not be negative (received {2}). "
         "Zero means: no spring in this direction."
     ),
     (
@@ -1218,7 +1252,7 @@ VORLAGEN: dict[str, str] = {
         "{0} ('{1}') has neither force nor moment. A load without magnitude gives no calculation."
     ),
     "Das Feld 'verteilung' in {0} muss '{1}' oder '{2}' sein, angegeben ist {3}.": (
-        "The field 'verteilung' in {0} must be '{1}' or '{2}', given is {3}."
+        "The field 'verteilung' in {0} must be '{1}' or '{2}' (received {3})."
     ),
     (
         "{0} ('{1}') nennt {2} Auswahlen und zugleich {3}. Beides gilt nur für "
@@ -1316,22 +1350,22 @@ VORLAGEN: dict[str, str] = {
         "(isotrop, positiv definit), angegeben ist {1}."
     ): (
         "Poisson's ratio 'nu' in {0} must lie between -1 and 0.5 (isotropic, "
-        "positive definite), given is {1}."
+        "positive definite) (received {1})."
     ),
     "Das Feld 'probenprofil' in {0} muss ein Text sein.": (
         "The field 'probenprofil' in {0} must be a text."
     ),
     "Das Feld 'datenqualitaet' in {0} muss 1, 2 oder 3 sein, angegeben ist {1}.": (
-        "The field 'datenqualitaet' in {0} must be 1, 2 or 3, given is {1}."
+        "The field 'datenqualitaet' in {0} must be 1, 2 or 3 (received {1})."
     ),
     "Das Feld 'typ' in {0} ist {1}. Möglich sind: {2}.": (
-        "The field 'typ' in {0} is {1}. Possible are: {2}."
+        "The field 'typ' in {0} is {1}. Available options: {2}."
     ),
     (
         "Der Sicherheitsfaktor muss mindestens 1 sein, angegeben ist {0}. Ein "
         "Wert darunter hieße, mehr Spannung zuzulassen als der Werkstoff trägt."
     ): (
-        "The safety factor must be at least 1, given is {0}. A value below would "
+        "The safety factor must be at least 1 (received {0}). A value below would "
         "mean allowing more stress than the material can carry."
     ),
     "Das Materialprofil '{0}' gibt es in '{1}' nicht. ": (
@@ -1406,10 +1440,10 @@ VORLAGEN: dict[str, str] = {
         "The file '{0}' must contain a mapping of fields at the top, read was {1}."
     ),
     "Das Feld 'experte.glaettungsschritte' muss eine ganze Zahl ab 0 sein, angegeben ist {0}.": (
-        "The field 'experte.glaettungsschritte' must be an integer of 0 or more, given is {0}."
+        "The field 'experte.glaettungsschritte' must be an integer of 0 or more (received {0})."
     ),
     "Das Feld 'experte.glaettungsschritte' darf höchstens {0} sein, angegeben ist {1}.": (
-        "The field 'experte.glaettungsschritte' may be at most {0}, given is {1}."
+        "The field 'experte.glaettungsschritte' may be at most {0} (received {1})."
     ),
     "Ungültiger 'stuetzmodus' in {0}: {1}. Erlaubt: {2}.": (
         "Invalid 'stuetzmodus' in {0}: {1}. Allowed: {2}."
@@ -1427,19 +1461,19 @@ VORLAGEN: dict[str, str] = {
         "The field '{0}' in {1} is not a finite number."
     ),
     "Das Feld '{0}' in {1} muss positiv sein, angegeben ist {2}.": (
-        "The field '{0}' in {1} must be positive, given is {2}."
+        "The field '{0}' in {1} must be positive (received {2})."
     ),
     "Das Feld '{0}' in {1} muss eine Liste aus drei Zahlen sein, angegeben ist {2}.": (
-        "The field '{0}' in {1} must be a list of three numbers, given is {2}."
+        "The field '{0}' in {1} must be a list of three numbers (received {2})."
     ),
     "Das Feld '{0}' in {1} enthält Werte, die keine Zahlen sind.": (
         "The field '{0}' in {1} contains values that are not numbers."
     ),
     "Der Abschnitt '{0}' in {1} muss eine Zuordnung sein, angegeben ist {2}.": (
-        "The section '{0}' in {1} must be a mapping, given is {2}."
+        "The section '{0}' in {1} must be a mapping (received {2})."
     ),
     "'{0}' in {1} muss eine Liste sein, angegeben ist {2}.": (
-        "'{0}' in {1} must be a list, given is {2}."
+        "'{0}' in {1} must be a list (received {2})."
     ),
     (
         "Doppelte Namen in {0}: {1}. Namen müssen eindeutig sein, sonst sind "
@@ -1486,22 +1520,22 @@ VORLAGEN: dict[str, str] = {
     ),
     "{0} Wände je Seite x {1} mm Wandbreite": "{0} walls per side x {1} mm wall width",
     "Die Wandzahl muss eine ganze Zahl sein, angegeben ist {0}.": (
-        "The wall count must be an integer, given is {0}."
+        "The wall count must be an integer (received {0})."
     ),
     "Die Wandbreite muss positiv sein, angegeben ist {0}.": (
-        "The wall width must be positive, given is {0}."
+        "The wall width must be positive (received {0})."
     ),
     "Der Mindestdurchmesser muss positiv sein, angegeben ist {0}.": (
-        "The minimum diameter must be positive, given is {0}."
+        "The minimum diameter must be positive (received {0})."
     ),
     "Die Voxelgröße h muss eine positive Zahl sein, angegeben ist {0}.": (
-        "The voxel size h must be a positive number, given is {0}."
+        "The voxel size h must be a positive number (received {0})."
     ),
     "Der Ursprung muss aus drei endlichen Zahlen bestehen, angegeben ist {0}.": (
-        "The origin must consist of three finite numbers, given is {0}."
+        "The origin must consist of three finite numbers (received {0})."
     ),
     "Die Maske muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The mask must have the shape ({0},), given is {1}."
+        "The mask must have the shape ({0},) (received {1})."
     ),
     "Die Zonenmasken haben verschiedene Längen: {0}.": (
         "The zone masks have different lengths: {0}."
@@ -1517,7 +1551,7 @@ VORLAGEN: dict[str, str] = {
         "{0} design variables were passed, {1} are expected (one per active element)."
     ),
     "Die Lastfallnummer muss eine ganze Zahl ab 1 sein, angegeben ist {0}.": (
-        "The load case number must be an integer of 1 or more, given is {0}."
+        "The load case number must be an integer of 1 or more (received {0})."
     ),
     (
         "Der Kraftvektor muss eindimensional sein (ein Wert je Freiheitsgrad), "
@@ -1526,8 +1560,8 @@ VORLAGEN: dict[str, str] = {
         "The force vector must be one-dimensional (one value per degree of "
         "freedom), given is the shape {0}."
     ),
-    "Der Kraftvektor von Lastfall {0} enthält keine Zahlen.": (
-        "The force vector of load case {0} contains no numbers."
+    "Der Kraftvektor von Lastfall {0} enthält einen nicht endlichen Wert.": (
+        "The force vector of load case {0} contains a non-finite value."
     ),
     (
         "Lastfall {0} hat einen Kraftvektor aus lauter Nullen. Ein Lastfall ohne "
@@ -1537,10 +1571,10 @@ VORLAGEN: dict[str, str] = {
         "load gives no calculation."
     ),
     "Das Gewicht von Lastfall {0} muss positiv sein, angegeben ist {1}.": (
-        "The weight of load case {0} must be positive, given is {1}."
+        "The weight of load case {0} must be positive (received {1})."
     ),
     "Die Dichte braucht {0} Werte (ein Wert je Element), angegeben sind {1}.": (
-        "The density needs {0} values (one value per element), given are {1}."
+        "The density needs {0} values (one value per element) (received {1})."
     ),
     "Die Wandzahl muss mindestens {0} sein, angegeben ist {1}": (
         "The wall count must be at least {0}, given is {1}"
@@ -1554,33 +1588,33 @@ VORLAGEN: dict[str, str] = {
         "(wandzahl={0}, wandbreite_mm={1})."
     ),
     "Der Haken mindestdicke_aktiv muss true oder false sein, angegeben ist {0}.": (
-        "The flag mindestdicke_aktiv must be true or false, given is {0}."
+        "The flag mindestdicke_aktiv must be true or false (received {0})."
     ),
     "Die Druckereingabe schichthoehe_mm muss eine positive Zahl sein, angegeben ist {0}.": (
-        "The printer input schichthoehe_mm must be a positive number, given is {0}."
+        "The printer input schichthoehe_mm must be a positive number (received {0})."
     ),
     "Die Druckereingabe min_durchmesser_xy_mm muss eine positive Zahl sein, angegeben ist {0}.": (
-        "The printer input min_durchmesser_xy_mm must be a positive number, given is {0}."
+        "The printer input min_durchmesser_xy_mm must be a positive number (received {0})."
     ),
     (
         "Die Druckereingabe min_durchmesser_xy_mm muss eine positive Zahl sein "
         "oder 0 (nicht angegeben, Haken Mindestdicke aus), angegeben ist {0}."
     ): (
         "The printer input min_durchmesser_xy_mm must be a positive number or 0 "
-        "(not given, minimum thickness flag off), given is {0}."
+        "(not given, minimum thickness flag off) (received {0})."
     ),
     "Die Brückenlänge darf nicht negativ sein (0 heißt: keine Brücken), angegeben ist {0}.": (
-        "The bridge length must not be negative (0 means: no bridges), given is {0}."
+        "The bridge length must not be negative (0 means: no bridges) (received {0})."
     ),
     (
         "Der Überhangwinkel muss zwischen 0 und 90 Grad liegen (gemessen von der "
         "Senkrechten), angegeben ist {0}."
     ): (
         "The overhang angle must lie between 0 and 90 degrees (measured from the "
-        "vertical), given is {0}."
+        "vertical) (received {0})."
     ),
     "Die Gewichtsreduktion ist keine Zahl, angegeben ist {0}.": (
-        "The weight reduction is not a number, given is {0}."
+        "The weight reduction is not a number (received {0})."
     ),
     " (umgerechnet aus der Angabe in {0})": " (converted from the value in {0})",
     (
@@ -1588,10 +1622,10 @@ VORLAGEN: dict[str, str] = {
         "angegeben sind {2} Prozent{3}."
     ): ("The weight reduction must lie between {0} and {1} percent, given are {2} percent{3}."),
     "Die Masse des Entwurfsraums muss positiv sein, angegeben ist {0} t.": (
-        "The mass of the design space must be positive, given is {0} t."
+        "The mass of the design space must be positive (received {0} t)."
     ),
     "Die zu entfernende Masse muss positiv sein, angegeben ist {0} t.": (
-        "The mass to be removed must be positive, given is {0} t."
+        "The mass to be removed must be positive (received {0} t)."
     ),
     "Die Zonen beschreiben {0} Elemente, das Gitter hat aber {1}.": (
         "The zones describe {0} elements, but the grid has {1}."
@@ -1603,7 +1637,7 @@ VORLAGEN: dict[str, str] = {
         "The spring stiffness has {0} values for {1} degrees of freedom."
     ),
     "Die Lastfälle müssen fortlaufend ab 1 nummeriert sein, angegeben sind {0}.": (
-        "The load cases must be numbered consecutively from 1, given are {0}."
+        "The load cases must be numbered consecutively from 1 (received {0})."
     ),
     (
         "Die Voxelgröße {0} mm ist kleiner als die Schichthöhe {1} mm. Eine "
@@ -1618,10 +1652,10 @@ VORLAGEN: dict[str, str] = {
         "round is harmless -- a larger voxel size is filled with several print layers."
     ),
     "Die Elementzahl {0} muss eine ganze Zahl von mindestens 1 sein, angegeben ist {1}.": (
-        "The element count {0} must be an integer of at least 1, given is {1}."
+        "The element count {0} must be an integer of at least 1 (received {1})."
     ),
     "Die Zonenmaske '{0}' muss ein boolesches Feld sein, angegeben ist {1}.": (
-        "The zone mask '{0}' must be a boolean field, given is {1}."
+        "The zone mask '{0}' must be a boolean field (received {1})."
     ),
     (
         "Die Zonenmaske '{0}' muss eindimensional sein (ein Wert je Element), "
@@ -1679,19 +1713,19 @@ VORLAGEN: dict[str, str] = {
         "The computing kernel '{0}' is unknown; allowed are {1}."
     ),
     "Die Schichthöhe muss positiv sein, angegeben ist {0}.": (
-        "The layer height must be positive, given is {0}."
+        "The layer height must be positive (received {0})."
     ),
     "Der Überhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist {0}.": (
-        "The overhang angle must lie between 0 and 90 degrees, given is {0}."
+        "The overhang angle must lie between 0 and 90 degrees (received {0})."
     ),
     "Die Brückenlänge darf nicht negativ sein, angegeben ist {0}.": (
-        "The bridge length must not be negative, given is {0}."
+        "The bridge length must not be negative (received {0})."
     ),
     "Der Linienabstand muss positiv sein, angegeben ist {0}.": (
-        "The line spacing must be positive, given is {0}."
+        "The line spacing must be positive (received {0})."
     ),
     "Die Mindestfläche darf nicht negativ sein, angegeben ist {0}.": (
-        "The minimum area must not be negative, given is {0}."
+        "The minimum area must not be negative (received {0})."
     ),
     "  {0} {1}Zwischenschicht {2}   über {3}: {4}   Stützbedarf {5}{6}   Bett {7} mm^2": (
         "  {0} {1}interlayer {2}   above {3}: {4}   support need {5}{6}   bed {7} mm^2"
@@ -1700,7 +1734,7 @@ VORLAGEN: dict[str, str] = {
         "Die Kurzrechnung braucht mindestens zwei Ausrichtungen, angegeben sind "
         "{0}. Bei nur einer Richtung gibt es nichts zu vergleichen."
     ): (
-        "The short calculation needs at least two orientations, given are {0}. "
+        "The short calculation needs at least two orientations (received {0}). "
         "With only one direction there is nothing to compare."
     ),
     (
@@ -1711,7 +1745,7 @@ VORLAGEN: dict[str, str] = {
         "{0}. With only one direction there is nothing to compare."
     ),
     "Der Grobfaktor muss positiv sein, angegeben ist {0}.": (
-        "The coarsening factor must be positive, given is {0}."
+        "The coarsening factor must be positive (received {0})."
     ),
     "Nur eine der genannten Lagen lässt sich aufbauen ({0})": (
         "Only one of the given orientations can be built ({0})"
@@ -1725,10 +1759,10 @@ VORLAGEN: dict[str, str] = {
     ),
     "{0}: {1} und wird nicht bewertet. {2}": "{0}: {1} and is not evaluated. {2}",
     "Der Winkel muss zwischen 0 und 90 Grad liegen, angegeben ist {0}.": (
-        "The angle must lie between 0 and 90 degrees, given is {0}."
+        "The angle must lie between 0 and 90 degrees (received {0})."
     ),
     "Die Maske muss die Form ({0},) oder {1} haben, angegeben ist {2}.": (
-        "The mask must have the shape ({0},) or {1}, given is {2}."
+        "The mask must have the shape ({0},) or {1} (received {2})."
     ),
     "Die Zonen beschreiben {0} Elemente, das Gitter hat {1}.": (
         "The zones describe {0} elements, the grid has {1}."
@@ -1737,7 +1771,7 @@ VORLAGEN: dict[str, str] = {
         "Der Überhangwinkel muss zwischen 0 und 90 Grad liegen, angegeben ist "
         "{0}. Ab 90 Grad wäre jede Lage gestützt und der Filter wirkungslos."
     ): (
-        "The overhang angle must lie between 0 and 90 degrees, given is {0}. "
+        "The overhang angle must lie between 0 and 90 degrees (received {0}). "
         "From 90 degrees on every position would be supported and the filter "
         "would have no effect."
     ),
@@ -1745,17 +1779,17 @@ VORLAGEN: dict[str, str] = {
         "xi_0 muss zwischen 0 und 1 liegen, angegeben ist {0}. Bei 1 wäre "
         "log(xi_0) null und Q nicht definiert."
     ): (
-        "xi_0 must lie between 0 and 1, given is {0}. At 1, log(xi_0) would be "
+        "xi_0 must lie between 0 and 1 (received {0}). At 1, log(xi_0) would be "
         "zero and Q not defined."
     ),
     "Der Strafexponent P muss größer als 1 sein, angegeben ist {0}.": (
-        "The penalty exponent P must be greater than 1, given is {0}."
+        "The penalty exponent P must be greater than 1 (received {0})."
     ),
     (
         "Die Brückenlänge darf nicht negativ sein, angegeben ist {0}. Null "
         "heißt: keine Brücken, der Filter ist dann genau der von Langelaar."
     ): (
-        "The bridge length must not be negative, given is {0}. Zero means: no "
+        "The bridge length must not be negative (received {0}). Zero means: no "
         "bridges, the filter is then exactly that of Langelaar."
     ),
     (
@@ -1782,7 +1816,7 @@ VORLAGEN: dict[str, str] = {
         "anyway, empty ones 0."
     ),
     "Die Entwurfsvariablen müssen die Form ({0},) haben, angegeben ist {1}.": (
-        "The design variables must have the shape ({0},), given is {1}."
+        "The design variables must have the shape ({0},) (received {1})."
     ),
     (
         "Eine abweichende Zahl der wirksamen Stützen gibt es nur bei einem Fenster "
@@ -1794,19 +1828,19 @@ VORLAGEN: dict[str, str] = {
         "are {1} windows."
     ),
     "Die Eckwerte müssen die Form ({0}, 4, k) haben, angegeben ist {1}.": (
-        "The corner values must have the shape ({0}, 4, k), given is {1}."
+        "The corner values must have the shape ({0}, 4, k) (received {1})."
     ),
     "Die Zahl der wirksamen Stützen muss eine ganze Zahl sein, angegeben ist {0}.": (
-        "The number of effective supports must be an integer, given is {0}."
+        "The number of effective supports must be an integer (received {0})."
     ),
     "Die Ableitung muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The derivative must have the shape ({0},), given is {1}."
+        "The derivative must have the shape ({0},) (received {1})."
     ),
     (
         "Die Zahl der wirksamen Stützen muss mindestens eins sein, angegeben ist "
         "{0}. Bei null wäre log(0) nicht definiert."
     ): (
-        "The number of effective supports must be at least one, given is {0}. At "
+        "The number of effective supports must be at least one (received {0}). At "
         "zero, log(0) would not be defined."
     ),
     # optimize (27.11.2026)
@@ -1818,7 +1852,7 @@ VORLAGEN: dict[str, str] = {
         "it cannot be decided whether the run is discarded."
     ),
     "Die Toleranz kann nicht negativ sein, angegeben ist {0}.": (
-        "The tolerance cannot be negative, given is {0}."
+        "The tolerance cannot be negative (received {0})."
     ),
     "Die Zonen beschreiben {0} Elemente, der FE-Operator {1}.": (
         "The zones describe {0} elements, the FE operator {1}."
@@ -1845,7 +1879,7 @@ VORLAGEN: dict[str, str] = {
         "Load case {0} has {1} degrees of freedom, the model has {2}."
     ),
     "Die Dichteschwelle muss in (0, 1) liegen, angegeben ist {0}.": (
-        "The density threshold must lie in (0, 1), given is {0}."
+        "The density threshold must lie in (0, 1) (received {0})."
     ),
     "Die Kette liefert {0}, erwartet wird ({1},).": "The chain delivers {0}, ({1},) is expected.",
     (
@@ -1884,7 +1918,7 @@ VORLAGEN: dict[str, str] = {
         "Without it, it cannot be decided whether a recalculation is needed."
     ),
     "Der Volumenanteil muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
-        "The volume fraction must lie between 0 and 1, given is {0}."
+        "The volume fraction must lie between 0 and 1 (received {0})."
     ),
     "Nachgerechnet wird nur bei einer Überschreitung, also r > 1; angegeben ist r = {0}.": (
         "A recalculation only happens when the limit is exceeded, i.e. r > 1; given is r = {0}."
@@ -1910,7 +1944,7 @@ VORLAGEN: dict[str, str] = {
         "hat Steifigkeit gegen eine Bedingung getauscht, die er nicht einhalten konnte."
     ): (
         "The strength constraint in the loop could not be met (G = {0} with a "
-        "limit of 1). The verification holds ({1}), but the design can be "
+        "limit of 1). The verification check passes ({1}), but the design can be "
         "considerably worse than the best achievable -- the optimiser traded "
         "stiffness against a constraint it could not meet."
     ),
@@ -1918,13 +1952,13 @@ VORLAGEN: dict[str, str] = {
         "The number of recalculations cannot be negative: {0}."
     ),
     "Ein Durchlauf braucht mindestens eine Iteration, angegeben sind {0}.": (
-        "A pass needs at least one iteration, given are {0}."
+        "A pass needs at least one iteration (received {0})."
     ),
     "Der Bedingungswert G ist keine brauchbare Zahl: {0}.": (
         "The constraint value G is not a usable number: {0}."
     ),
     "Die Bewegungsgrenze muss positiv sein, angegeben ist {0}.": (
-        "The move limit must be positive, given is {0}."
+        "The move limit must be positive (received {0})."
     ),
     (
         "Die Schranken müssen 0 <= x_min < x_max <= 1 erfüllen, angegeben sind "
@@ -1932,19 +1966,19 @@ VORLAGEN: dict[str, str] = {
     ): ("The bounds must satisfy 0 <= x_min < x_max <= 1, given are x_min = {0} and x_max = {1}."),
     "{0} kennt keinen Zustand, übergeben wurden aber {1}.": "{0} has no state, but {1} was passed.",
     "Der Zielvolumenanteil muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
-        "The target volume fraction must lie between 0 and 1, given is {0}."
+        "The target volume fraction must lie between 0 and 1 (received {0})."
     ),
     "Die Dämpfung muss positiv sein, angegeben ist {0}.": (
-        "The damping must be positive, given is {0}."
+        "The damping must be positive (received {0})."
     ),
     "Der Zielgradient muss die Form {0} haben, angegeben ist {1}.": (
-        "The objective gradient must have the shape {0}, given is {1}."
+        "The objective gradient must have the shape {0} (received {1})."
     ),
     "Es braucht mindestens eine Entwurfsvariable, angegeben sind {0}.": (
-        "At least one design variable is needed, given are {0}."
+        "At least one design variable is needed (received {0})."
     ),
     "MMA braucht mindestens eine Bedingung, angegeben sind {0}.": (
-        "MMA needs at least one constraint, given are {0}."
+        "MMA needs at least one constraint (received {0})."
     ),
     "Es wurden {0} Bedingungen übergeben, erwartet werden {1}.": (
         "{0} constraints were passed, {1} are expected."
@@ -1976,7 +2010,7 @@ VORLAGEN: dict[str, str] = {
         "has {2} design variables. Does the checkpoint belong to this task?"
     ),
     "Die Voxelkante muss positiv sein, angegeben ist {0}.": (
-        "The voxel size must be positive, given is {0}."
+        "The voxel size must be positive (received {0})."
     ),
     (
         "Es liegen {0} Iterationszeiten vor, gebraucht werden mindestens zwei. "
@@ -1992,7 +2026,7 @@ VORLAGEN: dict[str, str] = {
         "{0}. Die erste trägt den einmaligen Aufbau und sagt nichts über die "
         "Dauer der folgenden."
     ): (
-        "The calibration run needs at least two iterations, given are {0}. The "
+        "The calibration run needs at least two iterations (received {0}). The "
         "first carries the one-off setup and says nothing about the duration of "
         "the following ones."
     ),
@@ -2013,7 +2047,7 @@ VORLAGEN: dict[str, str] = {
     "  Lastfälle:        {0}": "  Load cases:        {0}",
     "  Speicher (Löser): {0} MB": "  Memory (solver): {0} MB",
     "Ein Lauf hat mindestens eine Iteration, angegeben sind {0}.": (
-        "A run has at least one iteration, given are {0}."
+        "A run has at least one iteration (received {0})."
     ),
     (
         "Das Ziel liegt mit {0} Elementen **unter** dem kleinsten Messpunkt "
@@ -2065,7 +2099,7 @@ VORLAGEN: dict[str, str] = {
         "b1n: eta {0}/{1}, Umschaltung ab p >= {2} und beta >= {3} bei "
         "Grauanteil <= {4}, V*_dil alle {5} Iterationen"
     ): (
-        "b1n: eta {0}/{1}, switch from p >= {2} and beta >= {3} at grey share <= "
+        "b1n: eta {0}/{1}, switch from p >= {2} and beta >= {3} at measure of non-discreteness <= "
         "{4}, V*_dil every {5} iterations"
     ),
     "p >= {0} und beta >= {1}": "p >= {0} and beta >= {1}",
@@ -2076,12 +2110,12 @@ VORLAGEN: dict[str, str] = {
         "Stellen unter dem Mindestdurchmesser sind damit wahrscheinlicher."
     ): (
         "The reduced robust formulation (b1n) was not switched on: in {0} "
-        "iterations from {1} on, the grey share was never at most {2} (smallest "
+        "iterations from {1} on, the measure of non-discreteness was never at most {2} (smallest "
         "value {3}). The design comes from the chain without b1n; thin spots "
         "below the minimum diameter are therefore more likely."
     ),
     "Der Zielvolumenanteil muss in (0, 1] liegen, angegeben ist {0}.": (
-        "The target volume fraction must lie in (0, 1], given is {0}."
+        "The target volume fraction must lie in (0, 1] (received {0})."
     ),
     (
         "Das Volumen des mittleren Entwurfs ist {0}; die Schranke V*_dil nach "
@@ -2094,12 +2128,12 @@ VORLAGEN: dict[str, str] = {
         "The dilated volume is negative ({0}); that cannot be."
     ),
     "ab p >= {0} und beta >= {1}, Grauanteil <= {2}": (
-        "from p >= {0} and beta >= {1}, grey share <= {2}"
+        "from p >= {0} and beta >= {1}, measure of non-discreteness <= {2}"
     ),
     "Dichte über {0}": "density above {0}",
     "höchstens {0} der belasteten Knoten": "at most {0} of the loaded nodes",
     "Die Schwelle muss in (0, 1) liegen, angegeben ist {0}.": (
-        "The threshold must lie in (0, 1), given is {0}."
+        "The threshold must lie in (0, 1) (received {0})."
     ),
     "Das Dichtefeld hat {0} Elemente, das Gitter {1}.": (
         "The density field has {0} elements, the grid {1}."
@@ -2123,7 +2157,7 @@ VORLAGEN: dict[str, str] = {
         "Reduziert robuste Formulierung (b1n) ab Iteration {0}: Grauanteil der "
         "Iteration davor {1}, Schwelle {2}."
     ): (
-        "Reduced robust formulation (b1n) from iteration {0}: grey share of the "
+        "Reduced robust formulation (b1n) from iteration {0}: measure of non-discreteness of the "
         "previous iteration {1}, threshold {2}."
     ),
     (
@@ -2135,7 +2169,7 @@ VORLAGEN: dict[str, str] = {
         "kleinere Voxelkante löst die Stege auf."
     ): (
         "The reduced robust formulation (b1n) was not switched on: in {0} "
-        "iterations the grey share was small enough, but in the eroded design "
+        "iterations the measure of non-discreteness was small enough, but in the eroded design "
         "the load (density above {1}) was not attached to any support; the "
         "system could not be solved. The design comes from the chain without "
         "b1n; thin spots below the minimum diameter are therefore more likely. A "
@@ -2199,13 +2233,13 @@ VORLAGEN: dict[str, str] = {
         "(Zustand, Adjungierte), angegeben ist {0}."
     ): (
         "The previous fallbacks of the solver must be two integers of 0 or more "
-        "(state, adjoint), given is {0}."
+        "(state, adjoint) (received {0})."
     ),
     (
         "Ein Lauf ab Iteration 0 hat keine bisherigen Rückfälle, angegeben sind "
         "{0}. Die Angabe gehört zu einer Fortsetzung."
     ): (
-        "A run from iteration 0 has no previous fallbacks, given are {0}. The "
+        "A run from iteration 0 has no previous fallbacks (received {0}). The "
         "entry belongs to a continuation."
     ),
     "{0}: im Checkpoint '{1}', jetzt '{2}'": "{0}: in the checkpoint '{1}', now '{2}'",
@@ -2243,7 +2277,7 @@ VORLAGEN: dict[str, str] = {
     ): (
         "The run stopped as converged although a constraint is violated. {0} "
         "According to the concept the stopping criterion only looks at change "
-        "and grey share, not at feasibility -- the result is therefore not a "
+        "and measure of non-discreteness, not at feasibility -- the result is therefore not a "
         "feasible design."
     ),
     (
@@ -2259,7 +2293,7 @@ VORLAGEN: dict[str, str] = {
         "The convergence thresholds must be positive, given are {0} and {1}."
     ),
     "Es braucht mindestens eine Iteration, angegeben sind {0}.": (
-        "At least one iteration is needed, given are {0}."
+        "At least one iteration is needed (received {0})."
     ),
     "Der Strafexponent muss von klein nach groß laufen, angegeben sind {0} bis {1}.": (
         "The penalty exponent must run from small to large, given are {0} to {1}."
@@ -2268,20 +2302,20 @@ VORLAGEN: dict[str, str] = {
         "beta must run from small to large, given are {0} to {1}."
     ),
     "Die Grauanteilsschwelle der Umschaltung muss in (0, 1] liegen, angegeben ist {0}.": (
-        "The grey share threshold of the switch must lie in (0, 1], given is {0}."
+        "The measure of non-discreteness threshold of the switch must lie in (0, 1] (received {0})."
     ),
     (
         "Die Dichteschwelle des Zusammenhangs vor der Umschaltung muss in (0, 1) "
         "liegen, angegeben ist {0}."
     ): (
         "The density threshold of the connectivity before the switch must lie in "
-        "(0, 1), given is {0}."
+        "(0, 1) (received {0})."
     ),
     (
         "Der erlaubte Anteil loser Lastknoten vor der Umschaltung muss in [0, 1) "
         "liegen, angegeben ist {0}."
     ): (
-        "The allowed share of loose load nodes before the switch must lie in [0, 1), given is {0}."
+        "The allowed share of loose load nodes before the switch must lie in [0, 1) (received {0})."
     ),
     "Strafexponent und beta der Umschaltung müssen positiv sein, angegeben sind {0} und {1}.": (
         "Penalty exponent and beta of the switch must be positive, given are {0} and {1}."
@@ -2298,7 +2332,7 @@ VORLAGEN: dict[str, str] = {
         "angegeben ist alle {0}."
     ): ("The bound V*_dil must be updated at least every iteration, given is every {0}."),
     "Die Volumenschranke muss positiv sein, angegeben ist {0}.": (
-        "The volume bound must be positive, given is {0}."
+        "The volume bound must be positive (received {0})."
     ),
     (
         "OC kann nur die Volumenbedingung. Es wurden aber {0} "
@@ -2313,7 +2347,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "Masse {0} gegen das Ziel": "mass {0} against the target",
     "Der Startentwurf muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The starting design must have the shape ({0},), given is {1}."
+        "The starting design must have the shape ({0},) (received {1})."
     ),
     (
         "Speicher: Optimierung {0} GB, Spitze des ganzen Laufs {1} GB (Schätzung "
@@ -2334,16 +2368,16 @@ VORLAGEN: dict[str, str] = {
         "The element numbers must be 0 or more, given are {0} active and {1} fixed."
     ),
     "Der verbleibende Anteil muss in (0, 1] liegen, angegeben ist {0}.": (
-        "The remaining share must lie in (0, 1], given is {0}."
+        "The remaining share must lie in (0, 1] (received {0})."
     ),
     "Die Voxelkante muss positiv sein, angegeben ist {0} mm.": (
-        "The voxel size must be positive, given is {0} mm."
+        "The voxel size must be positive (received {0} mm)."
     ),
     "Das Volumen des Bauteils muss positiv und endlich sein, angegeben ist {0}.": (
-        "The volume of the part must be positive and finite, given is {0}."
+        "The volume of the part must be positive and finite (received {0})."
     ),
     "Die Elementzahl muss positiv sein, angegeben ist {0}.": (
-        "The element count must be positive, given is {0}."
+        "The element count must be positive (received {0})."
     ),
     (
         "Für die Schätzung des Nachweises gehören das Volumen und die Voxelkante "
@@ -2353,7 +2387,7 @@ VORLAGEN: dict[str, str] = {
         "belong together; only {0} is given."
     ),
     "Der verfügbare Speicher muss ab 0 GB sein, angegeben ist {0}.": (
-        "The available memory must be 0 GB or more, given is {0}."
+        "The available memory must be 0 GB or more (received {0})."
     ),
     "{0}; der freie Speicher wurde nicht ermittelt, keine Prüfung.": (
         "{0}; the free memory was not determined, no check."
@@ -2417,7 +2451,7 @@ VORLAGEN: dict[str, str] = {
         "N*mm ({4}-fach weicher)"
     ): ("  Before and after: mass {0} g -> {1} g, compliance {2} -> {3} N*mm ({4} times softer)"),
     "  Nachgiebigkeit {0} N*mm, Grauanteil {1}, Masse {2} g ({3} gegen das Ziel)": (
-        "  Compliance {0} N*mm, grey share {1}, mass {2} g ({3} against the target)"
+        "  Compliance {0} N*mm, measure of non-discreteness {1}, mass {2} g ({3} against the target)"
     ),
     "Die Konfigurationsdatei '{0}' gibt es nicht.": "The configuration file '{0}' does not exist.",
     (
@@ -2465,7 +2499,7 @@ VORLAGEN: dict[str, str] = {
         "  Die Festigkeitsbedingung war beim bestellten Volumen nicht "
         "einzuhalten (G = {0}, Grenze 1,0). Abgeliefert ist der Entwurf ohne Bedingung."
     ): (
-        "  The strength constraint could not be met at the ordered volume (G = "
+        "  The strength constraint could not be met at the target volume (G = "
         "{0}, limit 1.0). The design without the constraint is delivered."
     ),
     "  b1n am Ende: V_dil {0} ohne, {1} mit Überhangfilter ({2}), V*_dil {3}": (
@@ -2541,10 +2575,10 @@ VORLAGEN: dict[str, str] = {
         "(ausschließlich), angegeben ist {0}."
     ): (
         "The overhang angle for the struts must lie between 0 and 90 degrees "
-        "(exclusive), given is {0}."
+        "(exclusive) (received {0})."
     ),
     "Die Mindestdicke für die Streben muss positiv sein, angegeben ist {0}.": (
-        "The minimum thickness for the struts must be positive, given is {0}."
+        "The minimum thickness for the struts must be positive (received {0})."
     ),
     (
         "Dazu {0} dünne Stellen an Anfangs- und Endkanten (erste Schichten einer "
@@ -2563,7 +2597,7 @@ VORLAGEN: dict[str, str] = {
     (
         "Der Winkel der Kantenregel muss zwischen 0 und 90 Grad liegen "
         "(ausschließlich), angegeben ist {0}."
-    ): ("The angle of the edge rule must lie between 0 and 90 degrees (exclusive), given is {0}."),
+    ): ("The angle of the edge rule must lie between 0 and 90 degrees (exclusive) (received {0})."),
     (
         "Zusätzlich {0} dünne Stellen in geschützten Zonen (von dir so gewählt, "
         "zählen nicht als Mangel)."
@@ -2638,9 +2672,7 @@ VORLAGEN: dict[str, str] = {
         "check delivered no value. {1}"
     ),
     "Auslastung {0} über der Grenze 1,0": "utilisation {0} above the limit 1.0",
-    "{0} der geschnittenen Fläche ist zu dünn ({1} Stellen)": (
-        "{0} of the cut area is too thin ({1} spots)"
-    ),
+    "{0} Stellen, zusammen {1} mm2 zu dünn": "{0} places, {1} mm2 in total too thin",
     (
         "Auslastung {0} über der Grenze 1,0. Die Auswertevorschrift am Netz ist "
         "nicht geeicht -- siehe Bericht."
@@ -2688,7 +2720,7 @@ VORLAGEN: dict[str, str] = {
     "{0} -- es wurde kein fertiges Netz geprüft.": "{0} -- no finished mesh was checked.",
     "{0} -- es wurde keine Abdeckung berechnet.": "{0} -- no coverage was calculated.",
     "{0} von {1} Knoten": "{0} of {1} nodes",
-    "{0} -- es wurde kein Nachweis übergeben.": "{0} -- no verification was passed.",
+    "{0} -- es wurde kein Nachweis übergeben.": "{0} -- no verification result was provided.",
     (
         "Nicht gerechnet: {0} Geprüft ist damit nur das Voxelmodell, mit "
         "demselben Verfahren, mit dem optimiert wurde."
@@ -2697,16 +2729,16 @@ VORLAGEN: dict[str, str] = {
         "method that was used for the optimisation."
     ),
     "{0} -- die Vergleichswerte des vollständig gefüllten Entwurfsraums wurden nicht übergeben.": (
-        "{0} -- the comparison values of the completely filled design space were not passed."
+        "{0} -- the comparison values of the completely filled design space are unavailable."
     ),
-    "{0} -- kein Urteil übergeben": "{0} -- no verdict passed",
-    "{0} -- kein Befund übergeben": "{0} -- no finding passed",
+    "{0} -- kein Urteil übergeben": "{0} -- no overall assessment is available",
+    "{0} -- kein Befund übergeben": "{0} -- no result is available",
     "Die Schnellanalyse konnte nicht gelesen werden: {0}": (
         "The quick analysis could not be read: {0}"
     ),
-    "{0} -- keine Konstanten übergeben": "{0} -- no constants passed",
-    "{0} -- keine Messung am Netz übergeben": "{0} -- no measurement on the mesh passed",
-    "{0} -- keine Netzprüfung übergeben": "{0} -- no mesh check passed",
+    "{0} -- keine Konstanten übergeben": "{0} -- no constants were provided",
+    "{0} -- keine Messung am Netz übergeben": "{0} -- no mesh measurement is available",
+    "{0} -- keine Netzprüfung übergeben": "{0} -- no mesh check result is available",
     (
         "Die Festigkeitsprüfung ist **gescheitert**, der Lauf selbst ist in "
         "Ordnung. Grund: {0} -- Ob das Ergebnis hält, ist damit **unbekannt**; "
@@ -2732,7 +2764,7 @@ VORLAGEN: dict[str, str] = {
         "Der Werkstoff bringt den Faktor {0} schon in der Auslastung mit; er "
         "wird nicht noch einmal aufgeschlagen."
     ): ("The material already brings the factor {0} into the utilisation; it is not added again."),
-    "{0} -- keine Festigkeitsprüfung übergeben": "{0} -- no strength check passed",
+    "{0} -- keine Festigkeitsprüfung übergeben": "{0} -- no strength check result is available",
     (
         "Der Lauf mit Festigkeitsbedingung wurde verworfen (G = {0} bei einer "
         "Grenze von 1,0): Beim bestellten Volumen war die Bedingung nicht "
@@ -2740,12 +2772,12 @@ VORLAGEN: dict[str, str] = {
         "vorgeschlagene Reduktion steht im Abschnitt Festigkeit."
     ): (
         "The run with strength constraint was discarded (G = {0} with a limit of "
-        "1.0): at the ordered volume the constraint could not be met. A design "
+        "1.0): at the target volume the constraint could not be met. A design "
         "without the constraint is delivered; the suggested reduction is in the "
         "Strength section."
     ),
     "Die Festigkeit hält in keinem der gerechneten Durchläufe. {0}": (
-        "The strength holds in none of the calculated runs. {0}"
+        "None of the runs met the strength criterion. {0}"
     ),
     "Iteration {0}, zurückgenommen in Iteration {1}": "iteration {0}, withdrawn in iteration {1}",
     (
@@ -2761,7 +2793,7 @@ VORLAGEN: dict[str, str] = {
         "-- gemessen bis zum Zehnfachen der Auslastung --, deshalb wurde einmal "
         "ohne Bedingung nachgerechnet und dieser Entwurf abgeliefert."
     ): (
-        "The strength constraint could not be met at the ordered volume (G = "
+        "The strength constraint could not be met at the target volume (G = "
         "{0}, limit 1.0). The design of such a run is unusable -- measured up to "
         "ten times the utilisation --, therefore it was recalculated once "
         "without the constraint and this design was delivered."
@@ -2785,37 +2817,37 @@ VORLAGEN: dict[str, str] = {
         "elements were evaluated, {6} lay in the load introduction zone"
     ),
     "Die Zahl der Lagen darf nicht negativ sein, angegeben ist {0}.": (
-        "The number of layers must not be negative, given is {0}."
+        "The number of layers must not be negative (received {0})."
     ),
     "Knotennummern liegen außerhalb des Gitters (größte {0} bei {1} Knoten).": (
         "Node numbers lie outside the grid (largest {0} with {1} nodes)."
     ),
     "Die Werte müssen die Form ({0},) haben, angegeben ist {1}.": (
-        "The values must have the shape ({0},), given is {1}."
+        "The values must have the shape ({0},) (received {1})."
     ),
     "Die Materialmaske muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The material mask must have the shape ({0},), given is {1}."
+        "The material mask must have the shape ({0},) (received {1})."
     ),
     "Die Ausnahmemaske muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The exclusion mask must have the shape ({0},), given is {1}."
+        "The exclusion mask must have the shape ({0},) (received {1})."
     ),
     "Der Exponent P muss eine ganze Zahl von mindestens 2 sein (Konzept: 8), angegeben ist {0}.": (
-        "The exponent P must be an integer of at least 2 (concept: 8), given is {0}."
+        "The exponent P must be an integer of at least 2 (concept: 8) (received {0})."
     ),
     "Die Dämpfung muss zwischen 0 und 1 liegen (Konzept: 0,5), angegeben ist {0}.": (
-        "The damping must lie between 0 and 1 (concept: 0.5), given is {0}."
+        "The damping must lie between 0 and 1 (concept: 0.5) (received {0})."
     ),
     "Die Spannungen brauchen die Form (n, 6), angegeben ist {0}.": (
-        "The stresses need the shape (n, 6), given is {0}."
+        "The stresses need the shape (n, 6) (received {0})."
     ),
     "Der eps-Anteil muss zwischen 0 und 1 liegen (Konzept: 1e-3), angegeben ist {0}.": (
-        "The eps share must lie between 0 and 1 (concept: 1e-3), given is {0}."
+        "The eps share must lie between 0 and 1 (concept: 1e-3) (received {0})."
     ),
     "Das Quantil muss in (0, 1] liegen, angegeben ist {0}.": (
-        "The quantile must lie in (0, 1], given is {0}."
+        "The quantile must lie in (0, 1] (received {0})."
     ),
     "Die Zahl der Nachbarn muss positiv sein, angegeben ist {0}.": (
-        "The number of neighbours must be positive, given is {0}."
+        "The number of neighbours must be positive (received {0})."
     ),
     "Die Spannungsdatei am Netz '{0}' gibt es nicht.": (
         "The stress file on the mesh '{0}' does not exist."
@@ -2823,7 +2855,7 @@ VORLAGEN: dict[str, str] = {
     "Die Spannungsdatei am Netz '{0}' enthält kein Feld.": (
         "The stress file on the mesh '{0}' contains no field."
     ),
-    "Unbekannte Seite '{0}'; möglich sind {1}.": "Unknown side '{0}'; possible are {1}.",
+    "Unbekannte Seite '{0}'; möglich sind {1}.": "Unknown side '{0}'; available options: {1}.",
     "Für die Seite '{0}' gibt es kein Spannungsfeld am Netz.": (
         "There is no stress field on the mesh for the side '{0}'."
     ),
@@ -2831,7 +2863,7 @@ VORLAGEN: dict[str, str] = {
         "The stress file on the mesh '{0}' cannot be read: {1}"
     ),
     "Die Schwelle muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
-        "The threshold must lie between 0 and 1, given is {0}."
+        "The threshold must lie between 0 and 1 (received {0})."
     ),
     "Nach der Binarisierung bei {0} ist kein Material übrig. Da ist nichts zu prüfen.": (
         "After binarisation at {0} no material is left. There is nothing to check."
@@ -2845,7 +2877,7 @@ VORLAGEN: dict[str, str] = {
         "(Sicherheitsfaktor bereits eingerechnet)."
     ): (
         "The strength is exceeded: utilisation {0} in load case {1} at ({2}, "
-        "{3}, {4}) mm, leading mode {5}. The limit is 1.0 (safety factor already included)."
+        "{3}, {4}) mm, governing failure mode {5}. The limit is 1.0 (safety factor already included)."
     ),
     (
         "Mit dem niedrigen Materialwert liegt die Auslastung bei {0} und damit "
@@ -2887,7 +2919,7 @@ VORLAGEN: dict[str, str] = {
         "Startwert 0,5), angegeben ist {1}."
     ): (
         "The stress exponent q must lie between 0 and {0} (concept: q < p, "
-        "starting value 0.5), given is {1}."
+        "starting value 0.5) (received {1})."
     ),
     "Die Dichte muss zwischen 0 und 1 liegen, angegeben ist {0} bis {1}.": (
         "The density must lie between 0 and 1, given is {0} to {1}."
@@ -3099,7 +3131,7 @@ VORLAGEN: dict[str, str] = {
         "closed mesh, volume and manufacturing output are not usable."
     ),
     "Die Zahl der Glättungsschritte darf nicht negativ sein, angegeben ist {0}.": (
-        "The number of smoothing steps must not be negative, given is {0}."
+        "The number of smoothing steps must not be negative (received {0})."
     ),
     (
         "Bei der Schwelle {0} bleibt kein Material übrig. Prüfe das Ergebnis der "
@@ -3109,7 +3141,7 @@ VORLAGEN: dict[str, str] = {
         "optimisation and the target mass."
     ),
     "Das Zielvolumen muss positiv sein, angegeben ist {0}.": (
-        "The target volume must be positive, given is {0}."
+        "The target volume must be positive (received {0})."
     ),
     (
         "Das Dichtefeld hat nur Werte bis {0}; dazwischen lässt sich keine "
@@ -3155,7 +3187,7 @@ VORLAGEN: dict[str, str] = {
         "overhangs cannot be supported."
     ),
     "Die größte zulässige Abweichung muss ab 0 mm sein, angegeben ist {0}.": (
-        "The largest allowed deviation must be 0 mm or more, given is {0}."
+        "The largest allowed deviation must be 0 mm or more (received {0})."
     ),
     # validation (27.11.2026)
     (
@@ -3175,7 +3207,7 @@ VORLAGEN: dict[str, str] = {
         "{0} (CG with AMG, {1} iterations, residual {2})"
     ),
     "Die Voxelkante muss positiv und endlich sein, angegeben ist {0} mm.": (
-        "The voxel size must be positive and finite, given is {0} mm."
+        "The voxel size must be positive and finite (received {0} mm)."
     ),
     (
         "Nachgiebigkeit {0} N*mm {1}; Auslastung {2} {3}; {4} Tetraeder, {5} "
@@ -3268,7 +3300,7 @@ VORLAGEN: dict[str, str] = {
         "(zone {8} mm, smoothing within radius {9} mm)"
     ),
     "Der Radius muss mindestens 0 sein, angegeben ist {0}.": (
-        "The radius must be at least 0, given is {0}."
+        "The radius must be at least 0 (received {0})."
     ),
     "Werte ({0}), Mittelpunkte ({1}) und Volumen ({2}) müssen gleich viele Elemente beschreiben.": (
         "Values ({0}), centres ({1}) and volumes ({2}) must describe the same number of elements."
@@ -3277,7 +3309,7 @@ VORLAGEN: dict[str, str] = {
         "Die Zone muss positiv sein, angegeben ist {0}. Ohne Abstand zur "
         "Lasteinleitung bewertet der Nachweis die Spitze der Einspannung."
     ): (
-        "The zone must be positive, given is {0}. Without distance from the load "
+        "The zone must be positive (received {0}). Without distance from the load "
         "introduction the verification evaluates the peak at the clamping."
     ),
     (
@@ -3293,7 +3325,7 @@ VORLAGEN: dict[str, str] = {
         "The voxel model delivers no usable utilisation ({0}). Check supports and load."
     ),
     "Die Achse muss 0, 1 oder 2 sein, angegeben ist {0}.": (
-        "The axis must be 0, 1 or 2, given is {0}."
+        "The axis must be 0, 1 or 2 (received {0})."
     ),
     (
         "Das Paket pytetwild lässt sich nicht laden, weil das Paket {0} fehlt, "
@@ -3310,16 +3342,16 @@ VORLAGEN: dict[str, str] = {
         "(Smart App Control), see docs/umgebung.md"
     ),
     "Die Elementgröße muss positiv und endlich sein, angegeben ist {0}.": (
-        "The element size must be positive and finite, given is {0}."
+        "The element size must be positive and finite (received {0})."
     ),
     "Die Knoten müssen die Form (n, 3) haben, angegeben ist {0}.": (
-        "The nodes must have the shape (n, 3), given is {0}."
+        "The nodes must have the shape (n, 3) (received {0})."
     ),
     "Die Dreiecke müssen die Form (m, 3) haben, angegeben ist {0}.": (
-        "The triangles must have the shape (m, 3), given is {0}."
+        "The triangles must have the shape (m, 3) (received {0})."
     ),
     "Die Dreiecke müssen Knotennummern sein, angegeben ist {0}.": (
-        "The triangles must be node numbers, given is {0}."
+        "The triangles must be node numbers (received {0})."
     ),
     (
         "Die Dreiecke verweisen auf Knoten, die es nicht gibt (Nummern {0} bis "
@@ -3343,7 +3375,7 @@ VORLAGEN: dict[str, str] = {
         "fTetWild produced no tetrahedra (shape {0}). Does the surface enclose a body?"
     ),
     "Das Dichtefeld muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The density field must have the shape ({0},), given is {1}."
+        "The density field must have the shape ({0},) (received {1})."
     ),
     "Auf der Lagerebene {0} = {1} liegt kein Knoten.": (
         "No node lies on the support plane {0} = {1}."
@@ -3367,17 +3399,17 @@ VORLAGEN: dict[str, str] = {
         "The voxel model delivers no usable compliance ({0}). Check supports and load."
     ),
     "Die Kraft braucht drei Zahlen, angegeben ist {0}.": (
-        "The force needs three numbers, given is {0}."
+        "The force needs three numbers (received {0})."
     ),
-    "Die {0} muss 0, 1 oder 2 sein, angegeben ist {1}.": "The {0} must be 0, 1 or 2, given is {1}.",
+    "Die {0} muss 0, 1 oder 2 sein, angegeben ist {1}.": "The {0} must be 0, 1 or 2 (received {1}).",
     "Netz für den Nachweis vergröbert: {0} auf {1} Dreiecke, Volumen {2} %.": (
         "Mesh for the verification coarsened: {0} to {1} triangles, volume {2} %."
     ),
     "Die Fläche muss positiv und endlich sein, angegeben ist {0} mm^2.": (
-        "The area must be positive and finite, given is {0} mm^2."
+        "The area must be positive and finite (received {0} mm^2)."
     ),
     "Die Kante muss positiv und endlich sein, angegeben ist {0} mm.": (
-        "The edge must be positive and finite, given is {0} mm."
+        "The edge must be positive and finite (received {0} mm)."
     ),
     "Netz für den Nachweis unverändert: {0} Dreiecke{1}.": (
         "Mesh for the verification unchanged: {0} triangles{1}."
@@ -3396,20 +3428,20 @@ VORLAGEN: dict[str, str] = {
     "Die Abmessungen müssen drei positive Zahlen sein: {0}": (
         "The dimensions must be three positive numbers: {0}"
     ),
-    "Die Ordnung muss 1 oder 2 sein, angegeben ist {0}.": "The order must be 1 or 2, given is {0}.",
+    "Die Ordnung muss 1 oder 2 sein, angegeben ist {0}.": "The order must be 1 or 2 (received {0}).",
     "Die Tetraeder müssen die Form (m, 4) haben, angegeben ist {0}.": (
-        "The tetrahedra must have the shape (m, 4), given is {0}."
+        "The tetrahedra must have the shape (m, 4) (received {0})."
     ),
     "Der Quadraturgrad muss eine ganze Zahl ab 1 sein, angegeben ist {0}.": (
-        "The quadrature degree must be an integer of 1 or more, given is {0}."
+        "The quadrature degree must be an integer of 1 or more (received {0})."
     ),
     "Die Spannung muss drei Werte haben, angegeben ist {0}.": (
-        "The stress must have three values, given is {0}."
+        "The stress must have three values (received {0})."
     ),
     "Die Konstitutivmatrix muss 6x6 sein, angegeben ist {0}.": (
-        "The constitutive matrix must be 6x6, given is {0}."
+        "The constitutive matrix must be 6x6 (received {0})."
     ),
-    "Unbekannter Löser '{0}'. Möglich sind {1}.": "Unknown solver '{0}'. Possible are {1}.",
+    "Unbekannter Löser '{0}'. Möglich sind {1}.": "Unknown solver '{0}'. Available options: {1}.",
     (
         "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht "
         "konvergiert: nach {0} von höchstens {1} Schritten ein Residuum von {2} "
@@ -3429,10 +3461,10 @@ VORLAGEN: dict[str, str] = {
         "The matrix has {4} connected components, of which {5} without support"
     ),
     "Die Federsteifigkeit braucht drei endliche Werte ab null, angegeben ist {0}.": (
-        "The spring stiffness needs three finite values of zero or more, given is {0}."
+        "The spring stiffness needs three finite values of zero or more (received {0})."
     ),
     "Die Toleranz darf nicht negativ sein, angegeben ist {0}.": (
-        "The tolerance must not be negative, given is {0}."
+        "The tolerance must not be negative (received {0})."
     ),
     (
         "Die Summe der Flächenlast stimmt nicht mit der Vorgabe überein: {0} "
@@ -3454,42 +3486,42 @@ VORLAGEN: dict[str, str] = {
         "moment axis. Neither is the case here -- check whether the selection "
         "hits the face all around and over the whole length."
     ),
-    "Die Richtung der Schwerkraft braucht drei Zahlen ungleich null: {0}.": (
-        "The direction of gravity needs three numbers not all zero: {0}."
+    "Für die Schwerkraftrichtung sind drei endliche Komponenten erforderlich, davon mindestens eine ungleich null. Eingabe: {0}.": (
+        "The gravity direction must have three finite components, at least one of which must be nonzero. Received: {0}."
     ),
     "Die Beschleunigung muss positiv sein, angegeben ist {0}.": (
-        "The acceleration must be positive, given is {0}."
+        "The acceleration must be positive (received {0})."
     ),
     "Die Drehzahl muss positiv und endlich sein (Umdrehungen je Minute), angegeben ist {0}.": (
-        "The rotational speed must be positive and finite (revolutions per minute), given is {0}."
+        "The rotational speed must be positive and finite (revolutions per minute) (received {0})."
     ),
     "Die Dichte darf nicht negativ sein, angegeben ist {0}.": (
-        "The density must not be negative, given is {0}."
+        "The density must not be negative (received {0})."
     ),
     "Der Kraftvektor muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The force vector must have the shape ({0},), given is {1}."
+        "The force vector must have the shape ({0},) (received {1})."
     ),
     " (zwischen {0} und {1} Freiheitsgrade; sie schweben, die Matrix ist dort singulär).": (
         " (between {0} and {1} degrees of freedom; they float, the matrix is singular there)."
     ),
     "Unbekannte Verteilung '{0}'. Möglich sind 'gleichmaessig' und 'bolzenpressung'.": (
-        "Unknown distribution '{0}'. Possible are 'gleichmaessig' and 'bolzenpressung'."
+        "Unknown distribution '{0}'. Available options: 'gleichmaessig' and 'bolzenpressung'."
     ),
     # fem (27.11.2026)
     "Die Kantenlänge h muss eine positive Zahl sein, angegeben ist {0}.": (
-        "The edge length h must be a positive number, given is {0}."
+        "The edge length h must be a positive number (received {0})."
     ),
     "Die Konstitutivmatrix muss 6x6 sein (Voigt), angegeben ist {0}.": (
-        "The constitutive matrix must be 6x6 (Voigt), given is {0}."
+        "The constitutive matrix must be 6x6 (Voigt) (received {0})."
     ),
     "Die Knotenkoordinaten müssen die Form (n, 3) haben, angegeben ist {0}.": (
-        "The node coordinates must have the shape (n, 3), given is {0}."
+        "The node coordinates must have the shape (n, 3) (received {0})."
     ),
     "Die Elementlasten müssen die Form ({0}, {1}, 3) haben, angegeben ist {2}.": (
-        "The element loads must have the shape ({0}, {1}, 3), given is {2}."
+        "The element loads must have the shape ({0}, {1}, 3) (received {2})."
     ),
     "Der Druck muss eine Zahl sein, angegeben ist {0}.": (
-        "The pressure must be a number, given is {0}."
+        "The pressure must be a number (received {0})."
     ),
     (
         "Die Auswahl enthält Flächen verschiedener Richtung (die Vektorfläche "
@@ -3501,11 +3533,11 @@ VORLAGEN: dict[str, str] = {
         "cancels out, {0} of {1} mm^2). Pressure needs a flat or uniformly "
         "oriented face; for a hole use the bolt bearing pressure with a force."
     ),
-    "Die Kraft enthält Werte, die keine Zahlen sind: {0}.": (
-        "The force contains values that are not numbers: {0}."
+    "Die Kraft enthält einen nicht endlichen Wert: {0}.": (
+        "The force contains a non-finite value: {0}."
     ),
-    "Das Moment enthält Werte, die keine Zahlen sind: {0}.": (
-        "The moment contains values that are not numbers: {0}."
+    "Das Moment enthält einen nicht endlichen Wert: {0}.": (
+        "The moment contains a non-finite value: {0}."
     ),
     "Es gibt {0} Knoten, aber {1} Kräfte.": "There are {0} nodes, but {1} forces.",
     (
@@ -3533,7 +3565,7 @@ VORLAGEN: dict[str, str] = {
         "There are {0} nodes, but forces of shape {1}."
     ),
     "Die Spannung braucht drei Zahlen, angegeben ist {0}.": (
-        "The stress needs three numbers, given is {0}."
+        "The stress needs three numbers (received {0})."
     ),
     (
         "Auf der Ebene {0} = {1} liegt keine Fläche eines materiellen Elements. "
@@ -3550,19 +3582,19 @@ VORLAGEN: dict[str, str] = {
         "weights for {1} points, or they are negative."
     ),
     "Die Knotenkoordinaten müssen die Form (nknoten, 3) haben, angegeben ist {0}.": (
-        "The node coordinates must have the shape (nknoten, 3), given is {0}."
+        "The node coordinates must have shape (number of nodes, 3) (received {0})."
     ),
     (
         "Unbekanntes Löserverfahren '{0}'. Möglich sind 'automatisch', 'direkt', "
         "'amg' und 'mehrgitter'."
     ): (
-        "Unknown solver method '{0}'. Possible are 'automatisch', 'direkt', 'amg' and 'mehrgitter'."
+        "Unknown solver method '{0}'. Available options: 'automatisch', 'direkt', 'amg' and 'mehrgitter'."
     ),
     "Die Starrkörpermoden müssen die Form ({0}, 6) haben, angegeben ist {1}.": (
-        "The rigid body modes must have the shape ({0}, 6), given is {1}."
+        "The rigid body modes must have the shape ({0}, 6) (received {1})."
     ),
     "Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {0}.": (
-        "The tolerance of the solver must be positive and finite, given is {0}."
+        "The tolerance of the solver must be positive and finite (received {0})."
     ),
     (
         "Der AMG-Löser hat nach {0} Iterationen ein Residuum von {1} statt der "
@@ -3578,7 +3610,7 @@ VORLAGEN: dict[str, str] = {
         "conditioning of the task."
     ),
     "Der Startvektor muss die Form {0} haben, angegeben ist {1}.": (
-        "The starting vector must have the shape {0}, given is {1}."
+        "The starting vector must have the shape {0} (received {1})."
     ),
     (
         "Der AMG-Löser hat nach {0} Iterationen ein Residuum von {1} statt der "
@@ -3592,7 +3624,7 @@ VORLAGEN: dict[str, str] = {
         "connection to a support or too low an iteration limit."
     ),
     "Unbekannte Art der Lösung '{0}'. Möglich sind {1}.": (
-        "Unknown kind of solution '{0}'. Possible are {1}."
+        "Unknown kind of solution '{0}'. Available options: {1}."
     ),
     (
         "Der AMG-Löser ist nach {0} Iterationen nicht mehr vorangekommen: Das "
@@ -3610,22 +3642,22 @@ VORLAGEN: dict[str, str] = {
         "conditioning of the task."
     ),
     "Der Vektor muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The vector must have the shape ({0},), given is {1}."
+        "The vector must have the shape ({0},) (received {1})."
     ),
     "Das Gitter braucht drei Elementzahlen von mindestens 1, angegeben ist {0}.": (
-        "The grid needs three element counts of at least 1, given is {0}."
+        "The grid needs three element counts of at least 1 (received {0})."
     ),
     "Die Elementfreiheitsgrade müssen die Form ({0}, 24) haben, angegeben ist {1}.": (
-        "The element degrees of freedom must have the shape ({0}, 24), given is {1}."
+        "The element degrees of freedom must have the shape ({0}, 24) (received {1})."
     ),
     "Die Sperrmaske muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The fixing mask must have the shape ({0},), given is {1}."
+        "The fixing mask must have the shape ({0},) (received {1})."
     ),
     "Die Elementmatrix muss die Form (24, 24) haben, angegeben ist {0}.": (
-        "The element matrix must have the shape (24, 24), given is {0}."
+        "The element matrix must have the shape (24, 24) (received {0})."
     ),
     "Die Grenze der gröbsten Stufe muss mindestens 1 sein, angegeben ist {0}.": (
-        "The limit of the coarsest level must be at least 1, given is {0}."
+        "The limit of the coarsest level must be at least 1 (received {0})."
     ),
     (
         "Die Maske der aktiven Elemente muss ein boolesches Feld der Form ({0},) "
@@ -3634,7 +3666,7 @@ VORLAGEN: dict[str, str] = {
         "The mask of the active elements must be a boolean field of shape ({0},), given is {1} {2}."
     ),
     "Die Diagonalplätze müssen die Form ({0},) haben, angegeben ist {1}.": (
-        "The diagonal slots must have the shape ({0},), given is {1}."
+        "The diagonal slots must have the shape ({0},) (received {1})."
     ),
     "Die Federdiagonale muss die Form ({0},) und nur Werte ab null haben.": (
         "The spring diagonal must have the shape ({0},) and only values of zero or more."
@@ -3653,19 +3685,19 @@ VORLAGEN: dict[str, str] = {
         "The matrix has the shape {0}, the grid of the multigrid {1} degrees of freedom."
     ),
     "Die Skalierung muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The scaling must have the shape ({0},), given is {1}."
+        "The scaling must have the shape ({0},) (received {1})."
     ),
     "Die Iterationsgrenze muss mindestens 1 sein, angegeben ist {0}.": (
-        "The iteration limit must be at least 1, given is {0}."
+        "The iteration limit must be at least 1 (received {0})."
     ),
     "Die Dichte muss zwischen 0 und {0} liegen, angegeben ist der Bereich {1} bis {2}.": (
         "The density must lie between 0 and {0}, given is the range {1} to {2}."
     ),
     "E_min muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
-        "E_min must lie between 0 and 1, given is {0}."
+        "E_min must lie between 0 and 1 (received {0})."
     ),
     "Die Dichte muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The density must have the shape ({0},), given is {1}."
+        "The density must have the shape ({0},) (received {1})."
     ),
     "Es gibt {0} Lastfälle, aber {1} Gewichte.": "There are {0} load cases, but {1} weights.",
     "Gesperrte Freiheitsgrade liegen außerhalb von 0 bis {0}.": (
@@ -3675,13 +3707,13 @@ VORLAGEN: dict[str, str] = {
         "The grid of pyMOTO does not fit ours: {0} against {1} elements."
     ),
     "Der Verschiebungsvektor muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The displacement vector must have the shape ({0},), given is {1}."
+        "The displacement vector must have the shape ({0},) (received {1})."
     ),
     "Der zweite Vektor muss die Form ({0},) haben, angegeben ist {1}.": (
-        "The second vector must have the shape ({0},), given is {1}."
+        "The second vector must have the shape ({0},) (received {1})."
     ),
     "Die Zahl der Teile muss mindestens 1 sein, angegeben ist {0}.": (
-        "The number of parts must be at least 1, given is {0}."
+        "The number of parts must be at least 1 (received {0})."
     ),
     "Die Gitterabmessungen müssen mindestens 1 sein, angegeben {0}.": (
         "The grid dimensions must be at least 1, given {0}."
@@ -3700,7 +3732,7 @@ VORLAGEN: dict[str, str] = {
         "The mapping of the degrees of freedom contains values outside 0 to {0}."
     ),
     "Der Block des Zusammenbaus muss mindestens ein Element haben, angegeben sind {0}.": (
-        "The assembly block must have at least one element, given are {0}."
+        "The assembly block must have at least one element (received {0})."
     ),
     # analyse, material, design, Kommandozeile und Einzeldateien (27.11.2026)
     (
@@ -3711,16 +3743,16 @@ VORLAGEN: dict[str, str] = {
         "of the material), without it {2}"
     ),
     "Das Volumen des Bauteils muss positiv sein, angegeben ist {0}.": (
-        "The volume of the part must be positive, given is {0}."
+        "The volume of the part must be positive (received {0})."
     ),
     "Die Elementzahl muss mindestens 1 sein, angegeben ist {0}.": (
-        "The element count must be at least 1, given is {0}."
+        "The element count must be at least 1 (received {0})."
     ),
     "Der Sicherheitsfaktor muss mindestens 1 sein, angegeben ist {0}.": (
-        "The safety factor must be at least 1, given is {0}."
+        "The safety factor must be at least 1 (received {0})."
     ),
     "Eine Reduktion muss zwischen 0 und 100 Prozent liegen (ausschließlich), angegeben ist {0}.": (
-        "A reduction must lie between 0 and 100 percent (exclusive), given is {0}."
+        "A reduction must lie between 0 and 100 percent (exclusive) (received {0})."
     ),
     (
         "  ACHTUNG: Das Gitter des Nutzers ({0} mm) passt nicht in den freien "
@@ -3768,10 +3800,10 @@ VORLAGEN: dict[str, str] = {
     ),
     "Dein Ziel von {0} % liegt darüber.": "Your target of {0} % lies above it.",
     "Die Auslastung des vollen Entwurfsraums muss positiv und endlich sein, angegeben ist {0}.": (
-        "The utilisation of the full design space must be positive and finite, given is {0}."
+        "The utilisation of the full design space must be positive and finite (received {0})."
     ),
     "Die Reduktion muss zwischen 0 und 100 Prozent liegen (ausschließlich), angegeben ist {0}.": (
-        "The reduction must lie between 0 and 100 percent (exclusive), given is {0}."
+        "The reduction must lie between 0 and 100 percent (exclusive) (received {0})."
     ),
     "Für die Kurve werden mindestens zwei gültige Stützpunkte gebraucht; es gibt {0}.": (
         "The curve needs at least two valid support points; there are {0}."
@@ -3791,7 +3823,7 @@ VORLAGEN: dict[str, str] = {
         "at least; nothing above that was examined."
     ),
     "Das Ziel muss zwischen 0 und 100 Prozent liegen (ausschließlich), angegeben ist {0}.": (
-        "The target must lie between 0 and 100 percent (exclusive), given is {0}."
+        "The target must lie between 0 and 100 percent (exclusive) (received {0})."
     ),
     "Dein Ziel von {0} % liegt im oberen Teil der Spanne: Es kann halten, ist aber nicht sicher.": (
         "Your target of {0} % lies in the upper part of the range: it may hold, "
@@ -3802,10 +3834,10 @@ VORLAGEN: dict[str, str] = {
         "(ausschließlich), angegeben ist {0}."
     ): (
         "The reduction of a support point must lie between 0 and 100 percent "
-        "(exclusive), given is {0}."
+        "(exclusive) (received {0})."
     ),
     "R muss positiv und endlich sein (Reduktion {0} Prozent), angegeben ist {1}.": (
-        "R must be positive and finite (reduction {0} percent), given is {1}."
+        "R must be positive and finite (reduction {0} percent) (received {1})."
     ),
     (
         "Schätzung: Eine schlanke Stelle bestimmt die Festigkeit. Die Auslastung "
@@ -3904,22 +3936,22 @@ VORLAGEN: dict[str, str] = {
         "Schichtebene), angegeben ist {0}."
     ): (
         "Material value nu12 must lie between -1 and 0.5 (isotropy in the layer "
-        "plane), given is {0}."
+        "plane) (received {0})."
     ),
     "Materialkennwert {0} muss eine positive Zahl sein, angegeben ist {1}.": (
-        "Material value {0} must be a positive number, given is {1}."
+        "Material value {0} must be a positive number (received {1})."
     ),
     "Materialkennwert {0} ist keine Zahl, angegeben ist {1}.": (
-        "Material value {0} is not a number, given is {1}."
+        "Material value {0} is not a number (received {1})."
     ),
     "Die Streckgrenze muss eine positive Zahl in MPa sein, angegeben ist {0}.": (
-        "The yield strength must be a positive number in MPa, given is {0}."
+        "The yield strength must be a positive number in MPa (received {0})."
     ),
     (
         "Die Dichte muss eine positive Zahl in t/mm^3 sein, angegeben ist {0}. "
         "Zum Vergleich: PLA liegt bei etwa 1,24e-9 t/mm^3."
     ): (
-        "The density must be a positive number in t/mm^3, given is {0}. For "
+        "The density must be a positive number in t/mm^3 (received {0}). For "
         "comparison: PLA is about 1.24e-9 t/mm^3."
     ),
     (
@@ -3927,22 +3959,22 @@ VORLAGEN: dict[str, str] = {
         "gemessen) oder 3 (gemessen) sein, angegeben ist {0}."
     ): (
         "The data quality must be 1 (data sheet or example), 2 (partly measured) "
-        "or 3 (measured), given is {0}."
+        "or 3 (measured) (received {0})."
     ),
     "Das Volumen darf nicht negativ sein, angegeben ist {0}.": (
-        "The volume must not be negative, given is {0}."
+        "The volume must not be negative (received {0})."
     ),
     "Die Stufe muss 'niedrig', 'mittel' oder 'hoch' sein, angegeben ist '{0}'.": (
         "The level must be 'niedrig', 'mittel' or 'hoch', given is '{0}'."
     ),
     "Die Festigkeit {0} muss eine positive Zahl sein, angegeben ist {1}.": (
-        "The strength {0} must be a positive number, given is {1}."
+        "The strength {0} must be a positive number (received {1})."
     ),
     "Die Streuung {0} muss zwischen 0 und 1 liegen (als Anteil), angegeben ist {1}.": (
-        "The scatter {0} must lie between 0 and 1 (as a fraction), given is {1}."
+        "The scatter {0} must lie between 0 and 1 (as a fraction) (received {1})."
     ),
     "Der Datenblattwert {0} muss eine positive Zahl sein, angegeben ist {1}.": (
-        "The data sheet value {0} must be a positive number, given is {1}."
+        "The data sheet value {0} must be a positive number (received {1})."
     ),
     (
         "Für die Schätzung fehlt ein brauchbarer Wert für {0} (angegeben: {1}). "
@@ -3960,17 +3992,17 @@ VORLAGEN: dict[str, str] = {
         "gives no Poisson's ratio; it applies up to {1} MPa. Please enter nu12 "
         "and nu13 yourself."
     ),
-    "R_xy muss positiv sein, angegeben ist {0}.": "R_xy must be positive, given is {0}.",
-    "R_z muss positiv sein, angegeben ist {0}.": "R_z must be positive, given is {0}.",
+    "R_xy muss positiv sein, angegeben ist {0}.": "R_xy must be positive (received {0}).",
+    "R_z muss positiv sein, angegeben ist {0}.": "R_z must be positive (received {0}).",
     "eta muss zwischen 0 und 1 liegen, angegeben ist {0}.": (
-        "eta must lie between 0 and 1, given is {0}."
+        "eta must lie between 0 and 1 (received {0})."
     ),
-    "beta darf nicht negativ sein, angegeben ist {0}.": "beta must not be negative, given is {0}.",
+    "beta darf nicht negativ sein, angegeben ist {0}.": "beta must not be negative (received {0}).",
     "Die Kette hat {0} Stufen, angegeben ist Stufe {1}.": (
         "The chain has {0} stages, stage {1} is given."
     ),
     "Die Achse der Symmetrieebene muss 0, 1 oder 2 sein, angegeben ist {0}.": (
-        "The axis of the symmetry plane must be 0, 1 or 2, given is {0}."
+        "The axis of the symmetry plane must be 0, 1 or 2 (received {0})."
     ),
     (
         "Die Symmetrieebene bei {0} mm ({1}-Achse) schneidet das Gitter nicht: "
@@ -3980,7 +4012,7 @@ VORLAGEN: dict[str, str] = {
         "extends there from {2} to {3} mm, and no element would have a mirror image in it."
     ),
     "{0} muss die Form ({1},) haben (eine je Entwurfsvariable), angegeben ist {2}.": (
-        "{0} must have the shape ({1},) (one per design variable), given is {2}."
+        "{0} must have the shape ({1},) (one per design variable) (received {2})."
     ),
     (
         "{0} ist eingetragen (nur dieses Benutzerkonto). Doppelklick öffnet das "
@@ -4052,7 +4084,7 @@ VORLAGEN: dict[str, str] = {
         "program knows found anything -- not that the part holds."
     ),
     "Unbekannter Zustand '{0}' für den Schritt '{1}'. Möglich sind: {2}.": (
-        "Unknown state '{0}' for the step '{1}'. Possible are: {2}."
+        "Unknown state '{0}' for the step '{1}'. Available options: {2}."
     ),
     (
         "Der Schritt '{0}' steht auf '{1}' und nennt keinen Grund. Ohne Grund "
@@ -4135,7 +4167,7 @@ VORLAGEN: dict[str, str] = {
         "The quick analysis (safety factor {0}) says: "
     ),
     "Das Raster braucht mindestens zwei Punkte, angegeben sind {0}.": (
-        "The grid needs at least two points, given are {0}."
+        "The grid needs at least two points (received {0})."
     ),
     "Die Reduktion {0} Prozent kommt doppelt vor.": "The reduction {0} percent occurs twice.",
     "  Kandidaten:    {0}": "  Candidates:    {0}",
@@ -4202,10 +4234,10 @@ VORLAGEN: dict[str, str] = {
         "The field 'name' is missing in {0}. Names appear in error messages."
     ),
     "Die Kraft braucht drei Werte, angegeben sind {0}.": (
-        "The force needs three values, given are {0}."
+        "The force needs three values (received {0})."
     ),
     "Das Moment braucht drei Werte, angegeben sind {0}.": (
-        "The moment needs three values, given are {0}."
+        "The moment needs three values (received {0})."
     ),
     "Es gibt {0} Kraftvektoren, aber {1} Startwerte.": (
         "There are {0} force vectors, but {1} starting values."
@@ -4213,12 +4245,12 @@ VORLAGEN: dict[str, str] = {
     "{0} (Auswahl {1})": "{0} (selection {1})",
     "Symmetrieebene '{0}': {1}": "Symmetry plane '{0}': {1}",
     "Kraft '{0}': {1}": "Force '{0}': {1}",
-    "Die {0} braucht drei Werte, angegeben sind {1}.": "The {0} needs three values, given are {1}.",
+    "Die {0} braucht drei Werte, angegeben sind {1}.": "The {0} needs three values (received {1}).",
     "Der Punkt {0} braucht drei Werte, angegeben sind {1}.": (
-        "The point {0} needs three values, given are {1}."
+        "The point {0} needs three values (received {1})."
     ),
     "Eine Richtung braucht drei Werte, angegeben sind {0}.": (
-        "A direction needs three values, given are {0}."
+        "A direction needs three values (received {0})."
     ),
     "Druckausrichtung -- Vorschlag: '{0}', Abstand zur zweiten Wahl {1}": (
         "Print orientation -- suggestion: '{0}', distance to the second choice {1}"
@@ -4237,7 +4269,7 @@ VORLAGEN: dict[str, str] = {
         "There are {0} strength values, but {1} derivatives."
     ),
     "Das Konvergenzfenster braucht mindestens zwei Iterationen, angegeben sind {0}.": (
-        "The convergence window needs at least two iterations, given are {0}."
+        "The convergence window needs at least two iterations (received {0})."
     ),
     "Festigkeitsbedingung {0} (Grenze {1})": "Strength constraint {0} (limit {1})",
     "  Vernetzen im eigenen Prozess gescheitert ({0}); hier vernetzt.": (
@@ -4249,7 +4281,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "frei {0} GB": "free {0} GB",
     "Das Dichtefeld braucht {0} Elemente, angegeben sind {1}.": (
-        "The density field needs {0} elements, given are {1}."
+        "The density field needs {0} elements (received {1})."
     ),
     "  Zonen vorbereitet ({0} s)": "  Zones prepared ({0} s)",
     "  CAD-Geometrie eingesetzt, Netzvolumen {0} mm^3": (
@@ -4303,28 +4335,28 @@ VORLAGEN: dict[str, str] = {
     "Durchlauf {0}": "Pass {0}",
     "STEP-Export nach '{0}' ...": "STEP export to '{0}' ...",
     "Die Ausnahmemaske braucht einen Wert je Element ({0}), angegeben sind {1}.": (
-        "The exclusion mask needs one value per element ({0}), given are {1}."
+        "The exclusion mask needs one value per element ({0}) (received {1})."
     ),
     "Die Spannungen brauchen einen Wert je Element ({0}), angegeben sind {1}.": (
-        "The stresses need one value per element ({0}), given are {1}."
+        "The stresses need one value per element ({0}) (received {1})."
     ),
     "Es braucht einen Wert je Tetraeder ({0}), angegeben sind {1}.": (
-        "One value per tetrahedron ({0}) is needed, given are {1}."
+        "One value per tetrahedron ({0}) is needed (received {1})."
     ),
     "Die Dichte braucht einen Wert je Element ({0}), angegeben sind {1}.": (
-        "The density needs one value per element ({0}), given are {1}."
+        "The density needs one value per element ({0}) (received {1})."
     ),
     "Das Verschiebungsfeld braucht {0} Freiheitsgrade, angegeben sind {1}.": (
-        "The displacement field needs {0} degrees of freedom, given are {1}."
+        "The displacement field needs {0} degrees of freedom (received {1})."
     ),
     "Die Skalierung braucht einen Wert je Element ({0}), angegeben sind {1}.": (
-        "The scaling needs one value per element ({0}), given are {1}."
+        "The scaling needs one value per element ({0}) (received {1})."
     ),
     "Die Maske braucht {0} Elemente, angegeben sind {1}.": (
-        "The mask needs {0} elements, given are {1}."
+        "The mask needs {0} elements (received {1})."
     ),
     "Der Kraftvektor braucht {0} Freiheitsgrade, angegeben sind {1}.": (
-        "The force vector needs {0} degrees of freedom, given are {1}."
+        "The force vector needs {0} degrees of freedom (received {1})."
     ),
     "Die {0} muss positiv sein, angegeben sind {1} g.": (
         "The {0} must be positive, given are {1} g."
@@ -4352,7 +4384,7 @@ VORLAGEN: dict[str, str] = {
         "I recommend {0} (lowest interlayer loading)."
     ),
     "Berechne {0}": "Calculating {0}",
-    "Es werden genau {0} Zahl(en) gebraucht.": "Exactly {0} number(s) are needed.",
+    "Bitte {0} Zahlen eingeben.": "Enter {0} numbers.",
     "3D-Modell ({0})": "3D model ({0})",
     "FEHLER: {0}": "ERROR: {0}",
     "Markiert: {0} -- {1}": "Marked: {0} -- {1}",
@@ -4391,7 +4423,7 @@ VORLAGEN: dict[str, str] = {
         "The division must be at least 1 per direction: {0}"
     ),
     "Die Verschiebung braucht einen Wert je Freiheitsgrad ({0}), angegeben sind {1}.": (
-        "The displacement needs one value per degree of freedom ({0}), given are {1}."
+        "The displacement needs one value per degree of freedom ({0}) (received {1})."
     ),
     # Nachtrag aus dem Protokoll (27.11.2026)
     "{0}, frei {1} GB.": "{0}, {1} GB free.",
@@ -4415,16 +4447,16 @@ VORLAGEN: dict[str, str] = {
         "Voxelkanten haben, angegeben ist {0}."
     ): (
         "The smoothing of the density field must have a width of zero or more "
-        "voxel edges, given is {0}."
+        "voxel edges (received {0})."
     ),
     # Feldglättung, Auflage (28.11.2026)
     "{0} Filterbreiten": "{0} filter widths",
     # Rundung einstellbar (28.11.2026)
     "Das Feld 'experte.feldglaettung_voxel' darf höchstens {0} sein, angegeben ist {1}.": (
-        "The field 'experte.feldglaettung_voxel' may be at most {0}, given is {1}."
+        "The field 'experte.feldglaettung_voxel' may be at most {0} (received {1})."
     ),
     "Das Feld 'experte.feldglaettung_voxel' muss eine Zahl ab 0 sein, angegeben ist {0}.": (
-        "The field 'experte.feldglaettung_voxel' must be a number of 0 or more, given is {0}."
+        "The field 'experte.feldglaettung_voxel' must be a number of 0 or more (received {0})."
     ),
     "Gauß, sigma {0} Voxelkanten ({1} mm, {2})": "Gaussian, sigma {0} voxel edges ({1} mm, {2})",
     "{0} Voxelkanten (etwa {1} mm)": "{0} voxel edges (about {1} mm)",

@@ -44,6 +44,18 @@ from voxwerk.ressourcen import NAME, logo_daten_uri
 # Was ein Abschnitt sagt, der auf einen spaeteren Meilenstein wartet.
 NOCH_NICHT = "noch nicht gerechnet"
 
+PRUEFUNGEN = {
+    "nachbearbeitung": "Nachbearbeitung",
+    "netzpruefung": "Netzprüfung",
+    "erreichbarkeit": "Lager und Kräfte am Netz",
+    "bruecken": "Überhänge und Brücken",
+    "mindestdicke": "Mindestdicke",
+    "festigkeit": "Festigkeit am Voxelmodell",
+    "netznachweis": "Festigkeit am fertigen Netz",
+}
+
+ZUSTAENDE = {"nicht_ausfuehrbar": "nicht ausführbar", "nicht_angefordert": "nicht angefordert"}
+
 
 @dataclass(frozen=True)
 class Zeile:
@@ -125,16 +137,20 @@ def _tabelle(zeilen: list[Zeile]) -> str:
 
     if not zeilen:
         return ""
-    teile = ["<table>"]
+    # **Breiten und Abstände als Attribute**, nicht nur im Stil: Das Berichtsfenster des Programms
+    # (`QTextBrowser`) übergeht `width` und `padding` aus CSS bei Tabellenzellen; jede Tabelle
+    # bekam dort eigene Spalten, und die Texte klebten aneinander (Nutzer, 02.12.2026). Die
+    # Attribute versteht es, und der Browser zeigt sie gleich an.
+    teile = ['<table width="100%" cellspacing="0" cellpadding="5">']
     for zeile in zeilen:
         anmerkung = (
-            f'<td class="anmerkung">{html.escape(uebersetze(zeile.anmerkung))}</td>'
+            f'<td class="anmerkung" width="40%">{html.escape(uebersetze(zeile.anmerkung))}</td>'
             if zeile.anmerkung
-            else "<td></td>"
+            else '<td width="40%"></td>'
         )
         teile.append(
-            f"<tr><th>{html.escape(uebersetze(zeile.name))}</th>"
-            f'<td class="wert">{html.escape(uebersetze(zeile.wert))}</td>'
+            f'<tr><th width="34%" align="left">{html.escape(uebersetze(zeile.name))}</th>'
+            f'<td class="wert" width="26%">{html.escape(uebersetze(zeile.wert))}</td>'
             f"{anmerkung}</tr>"
         )
     teile.append("</table>")
@@ -242,6 +258,18 @@ def _anteil(wert: float) -> str:
     return f"{wert * 100:+.2f} %".replace(".", dezimal())
 
 
+def _anteil_text(anteil: float) -> str:
+    """Ein Flächenanteil (0..1) in Prozent, ohne eine echte Menge als "0,00 %" zu verstecken
+    (Halter1, 02.12.2026: 10,4 mm2 zu dünne Fläche stand als "0,00 %" da)."""
+    from voxwerk.ui.zahlen import dezimal
+
+    if anteil <= 0.0:
+        return "0 %"
+    if anteil < 1e-4:
+        return f"< 0{dezimal()}01 %"
+    return f"{anteil * 100.0:.2f} %".replace(".", dezimal())
+
+
 def _anteil_oder(wert: float | None, ersatz: str) -> str:
     """Eine fehlende Abweichung bleibt ein Satz, keine Null."""
     return ersatz if wert is None else _anteil(wert)
@@ -319,8 +347,7 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
     if not nachweis.gelaufen:
         abschnitt.offen = True
         abschnitt.hinweis = (
-            f"Nicht gerechnet: {nachweis.grund} Geprüft ist damit nur das "
-            "Voxelmodell, mit demselben Verfahren, mit dem optimiert wurde."
+            f"Für das fertige Netz liegt kein Nachweis vor. Grund: {nachweis.grund}"
         )
         return
 
@@ -349,9 +376,9 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
             "Nachgiebigkeit",
             f"{_wert_oder(nachweis.nachgiebigkeit_voxel, 4, OHNE_VERGLEICH)} -> "
             f"{_zahl(nachweis.nachgiebigkeit_netz, 4, 'N*mm')}",
-            f"{_anteil_oder(nachweis.abweichung_nachgiebigkeit, OHNE_VERGLEICH)} gegen das "
-            "**binarisierte** Voxelmodell -- dieselbe Geometrie, andere "
-            "Diskretisierung; positiv heißt weicher",
+            f"{_anteil_oder(nachweis.abweichung_nachgiebigkeit, OHNE_VERGLEICH)} gegenüber "
+            "dem binarisierten Voxelmodell. Ein positiver Wert bedeutet, dass das fertige "
+            "Netz unter denselben Lasten stärker nachgibt.",
         )
     )
     abschnitt.zeilen.append(
@@ -423,7 +450,7 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
             Zeile(
                 "Masse",
                 f"{_zahl(vorher_m * 1e6, 3, 'g')} -> {_zahl(nachher_m * 1e6, 3, 'g')} "
-                f"({anteil:.1f} %)".replace(".", ","),
+                f"({_zahl(anteil, 1)} %)",
                 "Anteil der Ausgangsmasse, die stehen geblieben ist",
             )
         )
@@ -435,9 +462,8 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
             Zeile(
                 "Nachgiebigkeit",
                 f"{_zahl(vorher_c, 4, 'N*mm')} -> {_zahl(nachher_c, 4, 'N*mm')} "
-                f"({faktor:.2f}-fach)".replace(".", ","),
-                "weniger ist steifer -- das Bauteil wird durch die Reduktion "
-                "zwangsläufig weicher; die Frage ist, um wie viel",
+                f"({_zahl(faktor, 2)}-fach)",
+                "Bei gleichen Lasten bedeutet eine geringere Nachgiebigkeit ein steiferes Bauteil.",
             )
         )
     # **Die dritte Kennzahl des Konzepts.** Sie hat keine Richtung wie die
@@ -447,14 +473,13 @@ def _vorher_nachher_in_bericht(bericht: Bericht, werte: dict[str, float] | None)
     # stehen sechs Zahlen in einer Zeile nicht, das liest niemand.
     vorher_a = werte.get("auslastung_vorher")
     nachher_a = werte.get("auslastung_nachher")
-    if vorher_a and nachher_a:
+    if vorher_a is not None and nachher_a is not None:
         abschnitt.zeilen.append(
             Zeile(
                 "Auslastung",
                 f"{_zahl(vorher_a, 3)} -> {_zahl(nachher_a, 3)}",
-                "Grenze ist 1,0; der vollständig gefüllte Entwurfsraum ist die "
-                "günstigste Auslastung, die diese Aufgabe zulässt -- mehr Material "
-                "gibt es dort nicht",
+                "Die Grenze ist 1,0. Der erste Wert gilt für den vollständig gefüllten "
+                "Entwurfsraum, der zweite für das optimierte Bauteil.",
             )
         )
     abschnitt.offen = not abschnitt.zeilen
@@ -488,7 +513,13 @@ def _urteil_in_bericht(bericht: Bericht, urteil) -> None:
             anmerkung = "abgewählt -- kein Mangel, aber auch keine Auskunft"
         elif schritt.zustand == BESTANDEN:
             anmerkung = "gelaufen, nichts gefunden"
-        abschnitt.zeilen.append(Zeile(schritt.name, schritt.zustand, anmerkung))
+        abschnitt.zeilen.append(
+            Zeile(
+                PRUEFUNGEN.get(schritt.name, schritt.name),
+                ZUSTAENDE.get(schritt.zustand, schritt.zustand),
+                anmerkung,
+            )
+        )
 
 
 def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
@@ -504,8 +535,7 @@ def _zulaessigkeit_in_bericht(bericht: Bericht, befund) -> None:
         return
 
     abschnitt.hinweis = (
-        "Die feste Iterationsgrenze prueft keine Nebenbedingungen. Ob sie am "
-        "Laufende eingehalten waren, steht deshalb hier."
+        "Die Tabelle zeigt, welche Nebenbedingungen bei der letzten Iteration eingehalten waren."
     )
     abschnitt.offen = not befund.zulaessig
     abschnitt.zeilen.append(
@@ -880,7 +910,10 @@ def baue_bericht(
         )
     else:
         steifigkeit.offen = True
-        steifigkeit.hinweis = "kein Nachweis gerechnet"
+        steifigkeit.hinweis = (
+            "kein gesonderter Steifigkeitsvergleich gerechnet -- die Nachgiebigkeit am "
+            "fertigen Netz steht unter „Nachweis am fertigen Netz“"
+        )
 
     netz = bericht.abschnitt("Netz")
     if netzbefund is not None:
@@ -968,7 +1001,7 @@ def baue_bericht(
             fertigung.zeilen.append(
                 Zeile(
                     "zu dünne Fläche",
-                    _zahl(duennebefund.anteil * 100.0, 2, "%"),
+                    _anteil_text(duennebefund.anteil),
                     f"{_zahl(duennebefund.flaeche_mm2, 1, 'mm2')} von "
                     f"{_zahl(duennebefund.schnitt_flaeche_mm2, 1, 'mm2')} geschnitten",
                 )
@@ -1108,7 +1141,9 @@ def baue_bericht(
                 "'hält' etwas wert ist, hängt an der Datenqualität der Kennwerte."
             )
         wort, begruendung = festigkeitsurteil(festigkeitspruefung, werkstoff)
-        festigkeit.zeilen.append(Zeile("Urteil", wort, begruendung))
+        # **Am Voxelmodell**, nicht das Urteil: Entschieden wird am fertigen Netz (Nachweis), das
+        # gedruckt wird (Nutzer, 02.12.2026; vorher standen hier und beim Nachweis zwei Urteile).
+        festigkeit.zeilen.append(Zeile("Voxelmodell", wort, begruendung))
         # **Die Grenze ist 1 und nicht 1/SF.** Der Sicherheitsfaktor steckt in
         # der Auslastung; wer ihn hier noch einmal anwendet, rechnet ihn
         # zweimal (siehe `strength/versagen.py`).
@@ -1145,7 +1180,7 @@ def baue_bericht(
         )
         festigkeit.zeilen.append(
             Zeile(
-                "Kriterium" if von_mises else "führende Mode",
+                "Kriterium" if von_mises else "Maßgebende Versagensart",
                 MODENNAMEN.get(schlimm.mode, schlimm.mode),
                 "Vergleichsspannung gegen die Streckgrenze, geteilt durch den Sicherheitsfaktor"
                 if von_mises
@@ -1176,8 +1211,9 @@ def baue_bericht(
             # es das nicht: Die Pruefung sagt nur, ob es ohne ihr Zutun hält.
             festigkeit.hinweis = (
                 "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet "
-                "ist die Prüfung am binarisierten Ergebnis; sie sagt, ob es hält, hat "
-                "es aber nicht herbeigeführt. Auch eine Neuberechnung mit geringerer "
+                "ist die Prüfung am binarisierten Voxelmodell; sie prüft die Auslastung, "
+                "hat sie aber nicht herbeigeführt. Entschieden wird am fertigen Netz "
+                "(Nachweis am fertigen Netz). Auch eine Neuberechnung mit geringerer "
                 "Gewichtsreduktion hat nicht stattgefunden."
             )
         else:
