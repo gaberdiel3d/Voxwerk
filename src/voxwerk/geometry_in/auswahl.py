@@ -35,7 +35,7 @@ def _normierte_achse(achse, feldname: str = "achse") -> np.ndarray:
     if vektor.size != 3:
         raise ValueError(f"Die {feldname} braucht drei Werte, angegeben sind {vektor.size}.")
     if not np.all(np.isfinite(vektor)):
-        raise ValueError(f"Die {feldname} enthält Werte, die keine Zahlen sind: {vektor}.")
+        raise ValueError(f"Die {feldname} enthält einen nicht endlichen Wert: {vektor}.")
     laenge = float(np.linalg.norm(vektor))
     if laenge < 1e-12:
         raise ValueError(f"Die {feldname} darf nicht der Nullvektor sein.")
@@ -48,7 +48,7 @@ def _punkt(punkt, feldname: str) -> np.ndarray:
     if p.size != 3:
         raise ValueError(f"Der Punkt {feldname} braucht drei Werte, angegeben sind {p.size}.")
     if not np.all(np.isfinite(p)):
-        raise ValueError(f"Der Punkt {feldname} enthält Werte, die keine Zahlen sind: {p}.")
+        raise ValueError(f"Der Punkt {feldname} enthält einen nicht endlichen Wert: {p}.")
     return p
 
 
@@ -372,9 +372,7 @@ def _dreiecksnetz(eckpunkte, dreiecke) -> tuple[np.ndarray, np.ndarray]:
             f"drei Eckpunkte; angegeben ist ein Feld der Form {p.shape}."
         )
     if not np.all(np.isfinite(p)):
-        raise ValueError(
-            "Die Eckpunkte eines Flächenstücks enthalten Werte, die keine Zahlen sind."
-        )
+        raise ValueError("Die Eckpunkte eines Flächenstücks enthalten einen nicht endlichen Wert.")
     d = np.asarray(dreiecke)
     if d.ndim != 2 or d.shape[1] != 3 or d.shape[0] < 1:
         raise ValueError(

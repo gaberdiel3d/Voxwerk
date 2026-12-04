@@ -25,12 +25,12 @@ from PySide6 import QtCore, QtWidgets
 from voxwerk.manufacturing.orientation import HINWEIS_VOLLER_BAUMRAUM, NICHT_MOEGLICH, kurzrechnung
 from voxwerk.ui.ausrichtung import farbe_der_lage, tabellenzeilen
 from voxwerk.ui.qt.stil import farbsymbol
+from voxwerk.ui.sprache import uebersetze, vorlage
 
 ERKLAERUNG = (
-    "Der wichtigste Punkt bei der Ausrichtung ist die Beanspruchung zwischen den Schichten: Zug "
-    "quer zur Schicht und Schub zwischen den Schichten, wenn die Last von der Kraft zum Lager "
-    "läuft, über das ganze Bauteil gemittelt. Je kleiner die Zahl, desto günstiger. "
-    "Stützbedürftige Oberfläche und Größe der Bettfläche stehen daneben, damit du abwägen kannst."
+    "Das wichtigste Kriterium ist die Beanspruchung zwischen den Schichten durch Zug quer zur "
+    "Schicht und durch Schub. Ein kleinerer Index ist günstiger. Zum Vergleich zeigt die "
+    "Tabelle auch die stützbedürftige Oberfläche und die Auflagefläche auf dem Druckbett."
 )
 
 KOPF = (
@@ -44,9 +44,9 @@ KOPF = (
 
 SPALTEN_HINWEIS = {
     2: (
-        "Zug quer zur Schicht und Zwischenschichtschub im Vergleich zur Festigkeit zwischen den "
-        "Schichten, aus einer Rechnung mit deinen Lagern und Kräften am vollen Bauraum "
-        "(P-Mittel über alle Elemente). Das erste Kriterium der Rangfolge."
+        "Der Index setzt Zug quer zur Schicht und Zwischenschichtschub ins Verhältnis zur "
+        "jeweiligen Festigkeit. Die Kurzrechnung bewertet den gefüllten Entwurfsraum außerhalb "
+        "der Lasteinleitungszonen und fasst die Elementwerte mit dem Potenzmittel zusammen."
     ),
     3: (
         "Anteil der gesamten Bauteiloberfläche, der steiler als der eingestellte Überhangwinkel "
@@ -127,9 +127,9 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         anordnung.addWidget(self._balken)
 
         self._tabelle = QtWidgets.QTableWidget(0, len(KOPF))
-        self._tabelle.setHorizontalHeaderLabels(list(KOPF))
+        self._tabelle.setHorizontalHeaderLabels([uebersetze(text) for text in KOPF])
         for spalte, text in SPALTEN_HINWEIS.items():
-            self._tabelle.horizontalHeaderItem(spalte).setToolTip(text)
+            self._tabelle.horizontalHeaderItem(spalte).setToolTip(uebersetze(text))
         self._tabelle.verticalHeader().setVisible(False)
         self._tabelle.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
         self._tabelle.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
@@ -171,8 +171,10 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         self._tabelle.setRowCount(0)
         self._ergebnistext.setToolTip("")
         self._ergebnistext.setText(
-            "Die Berechnung läuft. Sie dauert je nach Bauteil Sekunden bis Minuten; "
-            "Abbrechen wirkt nach der Lage, die gerade gerechnet wird."
+            uebersetze(
+                "Die Berechnung läuft. Sie dauert je nach Bauteil Sekunden bis Minuten; "
+                "Abbrechen wirkt nach der Lage, die gerade gerechnet wird."
+            )
         )
         self._setze_laeuft(True)
         self._werk = AusrichtungsWerk(self._konfiguration)
@@ -192,11 +194,11 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         self._rechnet = laeuft
         self._balken.setVisible(laeuft)
         self._knopf_uebernehmen.setEnabled(False)
-        self._knopf_abbrechen.setText("Abbrechen" if laeuft else "Keine Änderung")
+        self._knopf_abbrechen.setText(uebersetze("Abbrechen" if laeuft else "Keine Änderung"))
 
     def _protokolliere(self, zeile: str) -> None:
         """Eine Zeile, welche Lage gerade gerechnet wird; kein Protokoll (Nutzer, 27.11.2026)."""
-        self._ergebnistext.setText(f"Berechne {zeile}")
+        self._ergebnistext.setText(vorlage("Berechne {lage}", lage=zeile))
 
     def _fertig(self, vorschlag) -> None:
         self._setze_laeuft(False)
@@ -205,14 +207,16 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         for i, z in enumerate(zeilen):
             stelle = self._namen.index(z.name) if z.name in self._namen else i
             name = QtWidgets.QTableWidgetItem(farbsymbol(farbe_der_lage(stelle)), z.name)
-            stuetz = f"{z.stuetzbedarf:.1%}" + ("" if z.stuetzbedarf_zaehlt else " (nur Auskunft)")
+            stuetz = f"{z.stuetzbedarf:.1%}" + (
+                "" if z.stuetzbedarf_zaehlt else uebersetze(" (nur Auskunft)")
+            )
             werte = [
                 str(z.rang),
                 None,
                 f"{z.zwischenschicht:.3f}",
                 stuetz,
                 f"{z.bettflaeche_mm2:.0f} mm²",
-                "empfohlen" if z.empfohlen else "",
+                uebersetze("empfohlen") if z.empfohlen else "",
             ]
             for spalte, text in enumerate(werte):
                 if spalte == 1:
@@ -231,23 +235,25 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         # gesammelt (je Lage doppelt) und sagten nichts über die Wahl; sie erscheinen beim Aufbau
         # der gewählten Lage ohnehin. Genannt bleibt nur eine Lage, die gar nicht rechenbar war --
         # sie fehlt in der Tabelle. Die Grenze der Kurzrechnung steht im Tooltip.
-        text = (
-            f"Ich empfehle {vorschlag.empfohlen.name} (geringste Beanspruchung zwischen den "
-            "Schichten)."
+        text = vorlage(
+            "Ich empfehle {lage} (geringste Beanspruchung zwischen den Schichten).",
+            lage=vorschlag.empfohlen.name,
         )
         nicht_moeglich = [w for w in vorschlag.warnungen if NICHT_MOEGLICH in w]
         if nicht_moeglich:
-            text += "\n" + "\n".join(nicht_moeglich)
+            text += "\n" + "\n".join(uebersetze(w) for w in nicht_moeglich)
         self._ergebnistext.setText(text)
-        self._ergebnistext.setToolTip(HINWEIS_VOLLER_BAUMRAUM)
+        self._ergebnistext.setToolTip(uebersetze(HINWEIS_VOLLER_BAUMRAUM))
 
     def _gescheitert(self, grund: str) -> None:
         self._setze_laeuft(False)
-        self._ergebnistext.setText(f"Die Berechnung ging nicht: {grund}")
+        self._ergebnistext.setText(uebersetze(f"Berechnung fehlgeschlagen: {grund}"))
 
     def _abgebrochen(self) -> None:
         self._setze_laeuft(False)
-        self._ergebnistext.setText("Die Berechnung wurde abgebrochen. Es hat sich nichts geändert.")
+        self._ergebnistext.setText(
+            uebersetze("Die Berechnung wurde abgebrochen. Es hat sich nichts geändert.")
+        )
 
     # ------------------------------------------------------------------ #
     # Entscheiden
@@ -265,7 +271,9 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         if self._rechnet and self._werk is not None:
             self._werk.abbrechen()
             self._knopf_abbrechen.setEnabled(False)
-            self._ergebnistext.setText("Wird abgebrochen, sobald die laufende Lage fertig ist ...")
+            self._ergebnistext.setText(
+                uebersetze("Wird abgebrochen, sobald die laufende Lage fertig ist ...")
+            )
             return
         self._keine_aenderung()
 

@@ -2451,7 +2451,8 @@ VORLAGEN: dict[str, str] = {
         "N*mm ({4}-fach weicher)"
     ): ("  Before and after: mass {0} g -> {1} g, compliance {2} -> {3} N*mm ({4} times softer)"),
     "  Nachgiebigkeit {0} N*mm, Grauanteil {1}, Masse {2} g ({3} gegen das Ziel)": (
-        "  Compliance {0} N*mm, measure of non-discreteness {1}, mass {2} g ({3} against the target)"
+        "  Compliance {0} N*mm, measure of non-discreteness {1}, mass {2} g ({3} "
+        "against the target)"
     ),
     "Die Konfigurationsdatei '{0}' gibt es nicht.": "The configuration file '{0}' does not exist.",
     (
@@ -2877,7 +2878,8 @@ VORLAGEN: dict[str, str] = {
         "(Sicherheitsfaktor bereits eingerechnet)."
     ): (
         "The strength is exceeded: utilisation {0} in load case {1} at ({2}, "
-        "{3}, {4}) mm, governing failure mode {5}. The limit is 1.0 (safety factor already included)."
+        "{3}, {4}) mm, governing failure mode {5}. The limit is 1.0 (safety factor "
+        "already included)."
     ),
     (
         "Mit dem niedrigen Materialwert liegt die Auslastung bei {0} und damit "
@@ -3412,7 +3414,9 @@ VORLAGEN: dict[str, str] = {
     "Die Kraft braucht drei Zahlen, angegeben ist {0}.": (
         "The force needs three numbers (received {0})."
     ),
-    "Die {0} muss 0, 1 oder 2 sein, angegeben ist {1}.": "The {0} must be 0, 1 or 2 (received {1}).",
+    (
+        "Die {0} muss 0, 1 oder 2 sein, angegeben ist {1}."
+    ): "The {0} must be 0, 1 or 2 (received {1}).",
     "Netz für den Nachweis vergröbert: {0} auf {1} Dreiecke, Volumen {2} %.": (
         "Mesh for the verification coarsened: {0} to {1} triangles, volume {2} %."
     ),
@@ -3439,7 +3443,9 @@ VORLAGEN: dict[str, str] = {
     "Die Abmessungen müssen drei positive Zahlen sein: {0}": (
         "The dimensions must be three positive numbers: {0}"
     ),
-    "Die Ordnung muss 1 oder 2 sein, angegeben ist {0}.": "The order must be 1 or 2 (received {0}).",
+    (
+        "Die Ordnung muss 1 oder 2 sein, angegeben ist {0}."
+    ): "The order must be 1 or 2 (received {0}).",
     "Die Tetraeder müssen die Form (m, 4) haben, angegeben ist {0}.": (
         "The tetrahedra must have the shape (m, 4) (received {0})."
     ),
@@ -3497,8 +3503,10 @@ VORLAGEN: dict[str, str] = {
         "moment axis. Neither is the case here -- check whether the selection "
         "hits the face all around and over the whole length."
     ),
-    "Für die Schwerkraftrichtung sind drei endliche Komponenten erforderlich, davon mindestens eine ungleich null. Eingabe: {0}.": (
-        "The gravity direction must have three finite components, at least one of which must be nonzero. Received: {0}."
+    "Für die Schwerkraftrichtung sind drei endliche Komponenten erforderlich, "
+    "davon mindestens eine ungleich null. Eingabe: {0}.": (
+        "The gravity direction must have three finite components, at least one of "
+        "which must be nonzero. Received: {0}."
     ),
     "Die Beschleunigung muss positiv sein, angegeben ist {0}.": (
         "The acceleration must be positive (received {0})."
@@ -3599,7 +3607,8 @@ VORLAGEN: dict[str, str] = {
         "Unbekanntes Löserverfahren '{0}'. Möglich sind 'automatisch', 'direkt', "
         "'amg' und 'mehrgitter'."
     ): (
-        "Unknown solver method '{0}'. Available options: 'automatisch', 'direkt', 'amg' and 'mehrgitter'."
+        "Unknown solver method '{0}'. Available options: 'automatisch', 'direkt', "
+        "'amg' and 'mehrgitter'."
     ),
     "Die Starrkörpermoden müssen die Form ({0}, 6) haben, angegeben ist {1}.": (
         "The rigid body modes must have the shape ({0}, 6) (received {1})."

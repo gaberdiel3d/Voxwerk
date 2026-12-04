@@ -214,14 +214,14 @@ def test_step_einheit_wird_aus_der_datei_gelesen(projekt: Path) -> None:
 def test_widerspruechliche_einheit_wird_gemeldet(projekt: Path) -> None:
     """Steht in der Datei etwas anderes als in der Konfiguration, ist eines falsch."""
     step = baue_step_quader(projekt / "quader2.step", 10, 6, 4)
-    with pytest.raises(ValueError, match="Eine der beiden Angaben ist falsch"):
+    with pytest.raises(ValueError, match="Längeneinheiten stimmen nicht überein"):
         lade_geometrie(step, einheit="zoll", netzfeinheit_mm=1.0)
 
 
 def test_datei_ohne_einheitenangabe_wird_gemeldet(projekt: Path) -> None:
     pfad = projekt / "ohne_einheit.step"
     pfad.write_text("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n")
-    with pytest.raises(ValueError, match="keine Längeneinheit"):
+    with pytest.raises(ValueError, match="keine unterstützte Längeneinheit"):
         lies_step_einheit(pfad)
 
 

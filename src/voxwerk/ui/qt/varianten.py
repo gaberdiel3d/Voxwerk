@@ -1,0 +1,520 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
+"""Arbeitsoberfläche mit den Bereichen Vorbereiten, Rechnen und Ergebnis."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import TYPE_CHECKING
+
+import numpy as np
+from PySide6 import QtCore, QtGui, QtWidgets
+
+from voxwerk.ui.bearbeiten import zonen_zu
+from voxwerk.ui.lasten import uebernimm, zeilen_aus
+from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
+from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.leiste import STRICH, alle_befehle, male_symbol
+from voxwerk.ui.sprache import uebersetze
+
+if TYPE_CHECKING:
+    from voxwerk.ui.qt.fenster import Hauptfenster
+
+
+class Arbeitsoberflaeche(QtCore.QObject):
+    """Ordnet die Bedienelemente nach Arbeitsschritt an."""
+
+    def __init__(self, fenster: Hauptfenster, ansicht: QtWidgets.QWidget) -> None:
+        super().__init__(fenster)
+        self.f = fenster
+        self.ansicht = ansicht
+        self._kennung = None
+        self._baue_modern()
+        self._ordne_arbeitsfelder()
+        self._phase(0)
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(400)
+        self.timer.timeout.connect(self.aktualisiere)
+        self.timer.start()
+
+    def _baue_modern(self) -> None:
+        self.modern = QtWidgets.QWidget(self.f)
+        self.modern.setObjectName("modernerArbeitsplatz")
+        layout = QtWidgets.QVBoxLayout(self.modern)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(10)
+        kopf = QtWidgets.QHBoxLayout()
+        self.phasen = QtWidgets.QTabBar()
+        for text in ("Vorbereiten", "Rechnen", "Ergebnis"):
+            self.phasen.addTab(text)
+        self.phasen.setExpanding(False)
+        kopf.addWidget(self.phasen)
+        kopf.addStretch()
+        self.zustand = QtWidgets.QLabel()
+        kopf.addWidget(self.zustand)
+        layout.addLayout(kopf)
+        self.befehle = QtWidgets.QScrollArea()
+        self.befehle.setWidgetResizable(True)
+        self.befehle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.befehle.setFixedHeight(94)
+        self.befehle.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        layout.addWidget(self.befehle)
+
+        self.teilung = QtWidgets.QSplitter()
+        self.baum = QtWidgets.QTreeWidget()
+        self.baum.setHeaderLabel("Projektübersicht")
+        self.baum.setMinimumWidth(170)
+        self.baum.setMaximumWidth(480)
+        self.baum.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection)
+        loeschen = QtGui.QAction("Auswahl löschen", self.baum)
+        loeschen.setShortcut(QtGui.QKeySequence(QtCore.Qt.Key.Key_Delete))
+        loeschen.setShortcutContext(QtCore.Qt.ShortcutContext.WidgetShortcut)
+        loeschen.triggered.connect(self._auswahl_loeschen)
+        self.baum.addAction(loeschen)
+        self.baum.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.ActionsContextMenu)
+        self.baum.itemActivated.connect(self._eintrag_oeffnen)
+        self.baum.currentItemChanged.connect(self._auswahl)
+
+        self.inspektor = QtWidgets.QWidget()
+        self.inspektor.setMinimumWidth(350)
+        self.inspektor.setMaximumWidth(500)
+        rechts = QtWidgets.QVBoxLayout(self.inspektor)
+        rechts.setContentsMargins(0, 0, 8, 0)
+        self.bauteil = self.f._bauteil
+        rechts.addWidget(self.bauteil)
+        self.seiten = QtWidgets.QStackedWidget()
+        self.formulare = {}
+        self.vorbereiten = QtWidgets.QWidget()
+        self.vorbereitung = QtWidgets.QVBoxLayout(self.vorbereiten)
+        self.vorbereitung.setContentsMargins(0, 0, 0, 0)
+        self.details = QtWidgets.QLabel("Wähle einen Eintrag in der Projektübersicht.")
+        self.details.setWordWrap(True)
+        self.eigenschaften = QtWidgets.QGroupBox("Eigenschaften")
+        eigenschaften = QtWidgets.QFormLayout(self.eigenschaften)
+        self.name = QtWidgets.QLineEdit()
+        eigenschaften.addRow("Name", self.name)
+        self.lastfall = QtWidgets.QSpinBox()
+        self.lastfall.setRange(1, 100000)
+        eigenschaften.addRow("Lastfall", self.lastfall)
+        self.komponenten = []
+        for achse in ("X", "Y", "Z"):
+            feld = EinheitenFeld("kraft", self.f._einheiten.einheit("kraft"), 0.001, -1e12, 1e12)
+            self.komponenten.append(feld)
+            eigenschaften.addRow(achse, feld)
+        self.richtungen = {}
+        richtungen = QtWidgets.QWidget()
+        reihe = QtWidgets.QHBoxLayout(richtungen)
+        reihe.setContentsMargins(0, 0, 0, 0)
+        for achse in ("x", "y", "z"):
+            haken = QtWidgets.QCheckBox(achse.upper())
+            self.richtungen[achse] = haken
+            reihe.addWidget(haken)
+        self.richtungsfeld = richtungen
+        eigenschaften.addRow("Gesperrt in", richtungen)
+        self.federwerte = []
+        for achse in ("X", "Y", "Z"):
+            feld = QtWidgets.QDoubleSpinBox()
+            feld.setRange(0, 1e9)
+            feld.setDecimals(3)
+            feld.setSuffix(" N/mm")
+            feld.setKeyboardTracking(False)
+            self.federwerte.append(feld)
+            eigenschaften.addRow("K" + achse.lower(), feld)
+        self.druck = EinheitenFeld(
+            "spannung", self.f._einheiten.einheit("spannung"), 0.001, -1e6, 1e6
+        )
+        eigenschaften.addRow("Druck", self.druck)
+        self.torsion = QtWidgets.QDoubleSpinBox()
+        self.torsion.setRange(-1e9, 1e9)
+        self.torsion.setDecimals(3)
+        self.torsion.setSuffix(" N·mm")
+        self.torsion.setKeyboardTracking(False)
+        eigenschaften.addRow("Torsion", self.torsion)
+        self.momente = []
+        for achse in ("X", "Y", "Z"):
+            feld = QtWidgets.QDoubleSpinBox()
+            feld.setRange(-1e12, 1e12)
+            feld.setDecimals(3)
+            feld.setSuffix(" N·mm")
+            feld.setKeyboardTracking(False)
+            self.momente.append(feld)
+            eigenschaften.addRow("M" + achse.lower(), feld)
+        self.offset = EinheitenFeld("laenge", self.f._einheiten.einheit("laenge"), 0.001, 0, 1e6)
+        eigenschaften.addRow("Offset", self.offset)
+        speichern = QtWidgets.QPushButton("Eigenschaften übernehmen")
+        speichern.clicked.connect(self._eigenschaften_uebernehmen)
+        eigenschaften.addRow(speichern)
+        self.definitionen = QtWidgets.QWidget()
+        definitionen = QtWidgets.QVBoxLayout(self.definitionen)
+        definitionen.setContentsMargins(8, 0, 0, 0)
+        definitionen.addWidget(self.baum, 1)
+        self.f._knopf_lasten = QtWidgets.QPushButton("Alle Definitionen bearbeiten ...")
+        self.f._knopf_lasten.setEnabled(False)
+        self.f._knopf_lasten.clicked.connect(self.f._lasten_bearbeiten)
+        definitionen.addWidget(self.f._knopf_lasten)
+        definitionen.addWidget(self.details)
+        self.eigenschaftrolle = self._scroll(self.eigenschaften)
+        self.eigenschaftrolle.setMinimumHeight(240)
+        definitionen.addWidget(self.eigenschaftrolle, 1)
+        self.definitionen.setMinimumWidth(300)
+        self.definitionen.setMaximumWidth(480)
+        self.teilung.addWidget(self.definitionen)
+        self.eigenschaften.hide()
+        self.eigenschaftrolle.hide()
+        self._ausgewaehlt = None
+        self.vorbereitung.addStretch()
+        self.seiten.addWidget(self._scroll(self.vorbereiten))
+        for phase, titel in ((1, "Berechnung"), (2, "Ergebnisauswertung")):
+            inhalt = QtWidgets.QWidget()
+            spalte = QtWidgets.QVBoxLayout(inhalt)
+            spalte.setContentsMargins(0, 0, 0, 0)
+            if phase == 1:
+                gruppen = ("Optimierungsziel", "Auflösung", "Prüfungen", "Erweitert")
+            else:
+                hinweis = QtWidgets.QLabel(
+                    "Wähle Original, Ergebnis oder Spannungen über der 3D-Ansicht. "
+                    "Der Bericht enthält die Kennzahlen und Prüfungen des gewählten Laufs."
+                )
+                hinweis.setWordWrap(True)
+                spalte.addWidget(hinweis)
+                gruppen = ("Nachbearbeitung",)
+                for text, aktion in (
+                    ("Läufe ...", self.f._laeufe_aktion),
+                    ("Ergebnis als STL exportieren ...", self.f._exportieren),
+                    ("Ergebnis als STEP exportieren ...", self.f._step_exportieren),
+                ):
+                    knopf = QtWidgets.QPushButton(text)
+                    knopf.clicked.connect(aktion.trigger)
+                    aktion.changed.connect(lambda a=aktion, b=knopf: b.setEnabled(a.isEnabled()))
+                    knopf.setEnabled(aktion.isEnabled())
+                    spalte.addWidget(knopf)
+            for titel in gruppen:
+                bereich = Klappbereich(titel, offen=titel != "Erweitert")
+                self.formulare[titel] = bereich.innen
+                spalte.addWidget(bereich)
+            spalte.addStretch()
+            self.seiten.addWidget(self._scroll(inhalt))
+        rechts.addWidget(self.seiten, 1)
+        self.warnungen = self.f._warnfeld
+        self.warnungen.hide()
+        rechts.addWidget(self.warnungen)
+        self.fortschritt = self.f._balken
+        rechts.addWidget(self.fortschritt)
+        self.laufphase = QtWidgets.QLabel()
+        self.laufphase.setWordWrap(True)
+        self.laufphase.setProperty("rolle", "hinweis")
+        rechts.addWidget(self.laufphase)
+        self.anwenden = QtWidgets.QPushButton("Übernehmen")
+        self.anwenden.clicked.connect(self.f._uebernehmen)
+        rechts.addWidget(self.anwenden)
+        self.start = self.f._knopf_rechnen
+        rechts.addWidget(self.start)
+        self.analyse = self.f._knopf_analyse
+        rechts.addWidget(self.analyse)
+        self.protokoll = QtWidgets.QCheckBox("Protokoll anzeigen")
+        self.protokoll.toggled.connect(self.f._protokoll.setVisible)
+        rechts.addWidget(self.protokoll)
+        layout.addWidget(self.teilung, 1)
+        self.phasen.currentChanged.connect(self._phase)
+        self.bericht = QtWidgets.QPushButton("Bericht öffnen")
+        self.bericht.clicked.connect(self._bericht_oeffnen)
+        self.seiten.widget(2).widget().layout().insertWidget(1, self.bericht)
+        self.modern.setStyleSheet("""
+            QWidget#modernerArbeitsplatz QTreeWidget {
+                background: #1b1d21; border: none; border-radius: 6px; padding: 6px;
+            }
+            QWidget#modernerArbeitsplatz QTreeWidget::item { padding: 7px 4px; }
+            QWidget#modernerArbeitsplatz QTabBar::tab {
+                padding: 9px 18px; margin-right: 6px; border-bottom: 2px solid transparent;
+            }
+            QWidget#modernerArbeitsplatz QTabBar::tab:selected {
+                background: #2d3137; border-bottom-color: #f08c2e;
+            }
+            QWidget#modernerArbeitsplatz QCheckBox::indicator:checked {
+                background: #f08c2e; border: 2px solid #d9dde3;
+            }
+        """)
+
+    def _scroll(self, inhalt: QtWidgets.QWidget) -> QtWidgets.QScrollArea:
+        rolle = QtWidgets.QScrollArea()
+        rolle.setWidgetResizable(True)
+        rolle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        rolle.setWidget(inhalt)
+        return rolle
+
+    def _gruppe(self, label: QtWidgets.QLabel | None, feld: QtWidgets.QWidget, letzte: str) -> str:
+        f = self.f
+        if feld in (f._nachrechnung_an, f._nachweis_an, f._original_an, f._knopf_original):
+            return "Prüfungen"
+        name = label.text() if label is not None else ""
+        # Die deutschen Beschriftungen werden vor dem ersten Übersetzen gespeichert.
+        return {
+            "Modus": "Optimierungsziel",
+            "Einstellung": "Erweitert",
+            "Voxelgröße": "Auflösung",
+            "Gewichtsreduktion": "Optimierungsziel",
+            "Ausgangsmasse": "Optimierungsziel",
+            "Zielmasse": "Optimierungsziel",
+            "erwartetes Bauteil": "Optimierungsziel",
+            "Iterationsgrenze": "Erweitert",
+            "Glättung (Schritte)": "Nachbearbeitung",
+            "Rundung": "Nachbearbeitung",
+        }.get(name, letzte)
+
+    def _ordne_arbeitsfelder(self) -> None:
+        f = self.f
+        form = f._optimierung.innen
+        gruppe = "Optimierungsziel"
+        while form.rowCount():
+            zeile = form.takeRow(0)
+            label = zeile.labelItem.widget() if zeile.labelItem else None
+            feld = zeile.fieldItem.widget()
+            gruppe = self._gruppe(label, feld, gruppe)
+            ziel = self.formulare[gruppe]
+            if label is None:
+                ziel.addRow(feld)
+            else:
+                ziel.addRow(label, feld)
+
+        for i, bereich in enumerate((f._material, f._drucker)):
+            self.vorbereitung.insertWidget(i, bereich)
+            bereich._knopf.setChecked(True)
+            bereich.innen.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
+            bereich.innen.setFieldGrowthPolicy(
+                QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
+            )
+
+        for i in range(self.seiten.count()):
+            rolle = self.seiten.widget(i)
+            for feld in rolle.findChildren(QtWidgets.QAbstractSpinBox):
+                feld.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)
+            RadSchutz(rolle).schuetze(rolle.widget())
+
+        for befehl in alle_befehle():
+            if befehl.farbe == STRICH:
+                f._knoepfe[befehl.kennung].setIcon(
+                    QtGui.QIcon(male_symbol(befehl.symbol, 26, "#d9dde3"))
+                )
+
+        self.teilung.insertWidget(0, self.inspektor)
+        self.teilung.insertWidget(1, self.ansicht)
+        self.teilung.setSizes([350, 800, 340])
+        self.befehle.setWidget(f._leiste)
+        f._leiste.reiterleiste.hide()
+        f._protokoll.hide()
+
+    def _phase(self, index: int) -> None:
+        self.seiten.setCurrentIndex(index)
+        self.f._leiste.reiterleiste.setCurrentIndex(index)
+        self.analyse.setVisible(index == 1)
+        self.start.setVisible(index == 1)
+        self.anwenden.setVisible(index != 2)
+
+    def aktualisiere(self) -> None:
+        f = self.f
+        self.zustand.setText(
+            uebersetze(
+                "Änderungen noch nicht angewendet"
+                if f._veraltet
+                else ("Aufbau aktuell" if f.aufbau is not None else "Bauteil vorbereiten")
+            )
+        )
+        self.warnungen.setVisible(bool(f._warnfeld.text()))
+        self.laufphase.setVisible(not f._balken.isHidden())
+        self.laufphase.setText(f._protokoll.document().lastBlock().text())
+        if not f._balken.isHidden():
+            self.zustand.setText(f.statusBar().currentMessage())
+        self.bericht.setEnabled(f._ergebnisnetz is not None)
+        try:
+            self._projektbaum()
+        except ValueError as fehler:
+            self.zustand.setText(uebersetze(str(fehler)))
+
+    def beschrifte_neu(self) -> None:
+        self.baum.setHeaderLabel(uebersetze("Projektübersicht"))
+        for layout in self.formulare.values():
+            layout.parentWidget().parentWidget().aktualisiere()
+        self._kennung = None
+        for feld in self.komponenten:
+            feld.setze_einheit(self.f._einheiten.einheit("kraft"))
+        self.offset.setze_einheit(self.f._einheiten.einheit("laenge"))
+        self.druck.setze_einheit(self.f._einheiten.einheit("spannung"))
+        self.aktualisiere()
+
+    def _bericht_oeffnen(self) -> None:
+        if self.f._ergebnisnetz is not None:
+            self.f._zeige_bericht(self.f._ergebnisnetz.parent / "bericht.html")
+
+    def _projektbaum(self) -> None:
+        f = self.f
+        k = f.aktuelle_konfiguration() if f.konfiguration is not None else None
+        signatur = (repr(k), f._ergebnisnetz, f._geaendert)
+        if signatur == self._kennung:
+            return
+        self._kennung = signatur
+        zeilen = zeilen_aus(k) if k is not None else []
+        gewaehlt = self._ausgewaehlt
+        blockiert = QtCore.QSignalBlocker(self.baum)
+        self.baum.clear()
+        wiedergefunden = False
+        for titel, arten in (
+            ("Lager", ("lager", "feder")),
+            ("Kräfte", ("kraft",)),
+            ("Geschützte Bereiche", ("geschuetzt",)),
+            ("Symmetrie", ("symmetrie",)),
+        ):
+            gruppe = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze(titel)])
+            for zeile in zeilen:
+                if zeile.art in arten:
+                    eintrag = QtWidgets.QTreeWidgetItem(gruppe, [zeile.name])
+                    eintrag.setData(0, QtCore.Qt.ItemDataRole.UserRole, zeile)
+                    eintrag.setToolTip(0, zeile.name + "\n" + uebersetze(zeile.beschreibung))
+                    if gewaehlt == (zeile.art, zeile.name):
+                        self.baum.setCurrentItem(eintrag)
+                        wiedergefunden = True
+            gruppe.setExpanded(True)
+        if k is not None:
+            material = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Material")])
+            QtWidgets.QTreeWidgetItem(material, [str(k.material.name)])
+            material.setExpanded(True)
+        if f._ergebnisnetz is not None:
+            ergebnis = QtWidgets.QTreeWidgetItem(self.baum, [uebersetze("Ergebnis")])
+            QtWidgets.QTreeWidgetItem(ergebnis, [f._ergebnisnetz.parent.name])
+            ergebnis.setExpanded(True)
+        if not wiedergefunden:
+            self.eigenschaften.hide()
+            self.eigenschaftrolle.hide()
+            self._ausgewaehlt = None
+        blockiert.unblock()
+
+    def _auswahl(
+        self,
+        eintrag: QtWidgets.QTreeWidgetItem | None,
+        vorher: QtWidgets.QTreeWidgetItem | None,
+    ) -> None:
+        self.eigenschaften.hide()
+        self.eigenschaftrolle.hide()
+        if eintrag is None:
+            return
+        zeile = eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole)
+        if zeile is not None:
+            self.details.setText(uebersetze(zeile.art) + " · " + zeile.name)
+            self.details.setToolTip(uebersetze(zeile.beschreibung))
+            self._ausgewaehlt = (zeile.art, zeile.name)
+            self._editor_kennung = repr(self.f.aktuelle_konfiguration())
+            self.name.setText(zeile.name)
+            form = self.eigenschaften.layout()
+            form.setRowVisible(self.lastfall, zeile.ist_kraft)
+            self.lastfall.setValue(zeile.lastfall or 1)
+            for i, feld in enumerate(self.komponenten):
+                feld.setze_einheit(self.f._einheiten.einheit("kraft"))
+                form.setRowVisible(feld, zeile.ist_kraft)
+                feld.setze_intern(0.0 if zeile.kraft_N is None else zeile.kraft_N[i])
+            form.setRowVisible(self.richtungsfeld, zeile.art == "lager")
+            for achse, haken in self.richtungen.items():
+                haken.setChecked(achse in zeile.richtungen)
+            for i, feld in enumerate(self.federwerte):
+                form.setRowVisible(feld, zeile.ist_feder)
+                feld.setValue(0 if zeile.steifigkeit_N_mm is None else zeile.steifigkeit_N_mm[i])
+            self.druck.setze_einheit(self.f._einheiten.einheit("spannung"))
+            form.setRowVisible(self.druck, zeile.ist_kraft)
+            self.druck.setze_intern(zeile.druck_MPa or 0.0)
+            form.setRowVisible(
+                self.torsion, zeile.ist_kraft and zeile.quelle.auswahl.art == "zylinder"
+            )
+            self.torsion.setValue(zeile.torsion_Nmm or 0.0)
+            moment = zeile.moment_Nmm
+            if moment is None and zeile.ist_kraft:
+                moment = zeile.quelle.moment_Nmm
+            for i, feld in enumerate(self.momente):
+                form.setRowVisible(feld, zeile.ist_kraft)
+                feld.setValue(0.0 if moment is None else moment[i])
+            self.offset.setze_einheit(self.f._einheiten.einheit("laenge"))
+            form.setRowVisible(self.offset, zeile.offset_mm is not None)
+            self.offset.setze_intern(zeile.offset_mm or 0.0)
+            self.eigenschaften.show()
+            self.eigenschaftrolle.show()
+        else:
+            self._ausgewaehlt = None
+
+    def _eigenschaften_uebernehmen(self) -> None:
+        if self._ausgewaehlt is None:
+            return
+        k = self.f.aktuelle_konfiguration()
+        if repr(k) != self._editor_kennung:
+            QtWidgets.QMessageBox.information(
+                self.f,
+                uebersetze("Eigenschaften"),
+                uebersetze("Die Aufgabe wurde geändert. Wähle den Eintrag erneut aus."),
+            )
+            return
+        zeilen = deepcopy(zeilen_aus(k))
+        zeile = next(z for z in zeilen if (z.art, z.name) == self._ausgewaehlt)
+        zeile.name = self.name.text().strip()
+        if zeile.ist_kraft:
+            zeile.lastfall = self.lastfall.value()
+            zeile.kraft_N = np.asarray([feld.intern() for feld in self.komponenten])
+            zeile.druck_MPa = self.druck.intern() or None
+            zeile.torsion_Nmm = self.torsion.value() or None
+            zeile.moment_Nmm = np.asarray([feld.value() for feld in self.momente])
+        if zeile.art == "lager":
+            zeile.richtungen = tuple(
+                achse for achse, haken in self.richtungen.items() if haken.isChecked()
+            )
+        if zeile.ist_feder:
+            zeile.steifigkeit_N_mm = np.asarray([feld.value() for feld in self.federwerte])
+        if zeile.offset_mm is not None:
+            zeile.offset_mm = self.offset.intern()
+        try:
+            neu = uebernimm(k, zeilen)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(
+                self.f, uebersetze("Eigenschaften"), uebersetze(str(fehler))
+            )
+            return
+        self.f.konfiguration = neu
+        self.f._neue.clear()
+        self.f._veraltet = True
+        self.f._definitionen_neu_zeigen()
+        self._ausgewaehlt = (zeile.art, zeile.name)
+        self._editor_kennung = repr(self.f.aktuelle_konfiguration())
+        self._kennung = None
+        self.aktualisiere()
+
+    def _eintrag_oeffnen(self, eintrag: QtWidgets.QTreeWidgetItem, spalte: int) -> None:
+        if eintrag.data(0, QtCore.Qt.ItemDataRole.UserRole) is not None:
+            self._auswahl(eintrag, None)
+            self.name.setFocus()
+            self.name.selectAll()
+
+    def _auswahl_loeschen(self) -> None:
+        gewaehlt = {
+            (zeile.art, zeile.name)
+            for item in self.baum.selectedItems()
+            if (zeile := item.data(0, QtCore.Qt.ItemDataRole.UserRole)) is not None
+        }
+        if not gewaehlt or self.f.konfiguration is None:
+            return
+        k = self.f.aktuelle_konfiguration()
+        zonen = set()
+        for art, name in gewaehlt:
+            if art in ("lager", "feder", "kraft"):
+                zonen.update(zonen_zu(name, (g.name for g in k.geschuetzt)))
+        zeilen = [
+            z
+            for z in zeilen_aus(k)
+            if (z.art, z.name) not in gewaehlt and not (z.ist_zone and z.name in zonen)
+        ]
+        try:
+            neu = uebernimm(k, zeilen)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(
+                self.f, uebersetze("Auswahl löschen"), uebersetze(str(fehler))
+            )
+            return
+        self.f.konfiguration = neu
+        self.f._neue.clear()
+        self.f._veraltet = True
+        self.f._definitionen_neu_zeigen()
+        self._kennung = None
+        self.aktualisiere()

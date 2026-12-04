@@ -1,0 +1,39 @@
+# Quelle SHA-256: 9308b0da339853daae60a37c109c73a8eb75b2d630f841c3e2b72bc32b00313e
+name: Bambu PA6-CF
+steifigkeit:
+  E1_MPa: 4430.0
+  E3_MPa: 2170.0
+festigkeit:
+  Xt_MPa: 102.0
+  Zt_MPa: 48.0
+streuung:
+  Zt: 0.3
+  S: 0.4
+  G13: 0.4
+dichte_t_mm3: 1.09e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Quelle: Bambu Lab, Bambu_PA6-CF_Technical_Data_Sheet-v2.pdf, im Dokument V3.0, Seite
+  2 (Dichte und mechanische Kennwerte), Seite 3 (Prüfkörper). Mittelwerte übernommen: Young''s Modulus
+  X-Y nach E1, Z nach E3; Tensile Strength X-Y nach Xt, Z nach Zt. Dichte von g/cm^3 mit Faktor 1e-9
+  nach t/mm^3 umgerechnet. Biegewerte und Charpy-Schlagzähigkeiten stehen in den zusätzlichen Datenblattfeldern.
+  Prüfkörper: Düse 280 °C, Bett 100 °C, Geschwindigkeit 100 mm/s, Infill 100 %. Vor der Prüfung getempert
+  und getrocknet bei 80 °C für 12 h. Nicht gemessen, als Annahme geschätzt: nu12 = nu13 nach dem Modul
+  (DuPont: 0,40 unter 1500 MPa, 0,35 von 1500 bis 10000 MPa), G13 nach Huber aus E1, E3 und nu13 (Scapin et al. 2021),
+  Xc = Xt und Zc = Zt (Druck gleich Zug, nicht als konservativ belegt), S = 0,5 * Zt (Ticona, Spritzguss).
+  Entwurfsrechnung mit angenommenen Werten, kein messtechnisch abgesicherter Festigkeitsnachweis.
+  Streuungsparameter Zt=0,3, S=0,4 und G13=0,4 sind die Programm-Ansätze für Fasertypen. Die ±-Angaben
+  der Datenblätter wurden nicht als diese Streuungsparameter interpretiert. Sicherheitsfaktor 2,0
+  wie bei den vorhandenen Bambu-Profilen.'
+hersteller: Bambu
+klasse: PA6-CF
+datenblatt:
+  bruchdehnung_xy_prozent: 5.8
+  bruchdehnung_z_prozent: 3.7
+  biegemodul_xy_MPa: 5460.0
+  biegemodul_z_MPa: 2240.0
+  biegefestigkeit_xy_MPa: 151.0
+  biegefestigkeit_z_MPa: 80.0
+  charpy_gekerbt_xy_kJ_m2: 13.4
+  charpy_ungekerbt_xy_kJ_m2: 40.3
+  charpy_ungekerbt_z_kJ_m2: 15.5

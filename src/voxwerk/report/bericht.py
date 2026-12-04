@@ -346,9 +346,7 @@ def _netznachweis_in_bericht(bericht: Bericht, nachweis) -> None:
         return
     if not nachweis.gelaufen:
         abschnitt.offen = True
-        abschnitt.hinweis = (
-            f"Für das fertige Netz liegt kein Nachweis vor. Grund: {nachweis.grund}"
-        )
+        abschnitt.hinweis = f"Für das fertige Netz liegt kein Nachweis vor. Grund: {nachweis.grund}"
         return
 
     from voxwerk.validation.am_netz import VORSCHRIFT_UNGEEICHT

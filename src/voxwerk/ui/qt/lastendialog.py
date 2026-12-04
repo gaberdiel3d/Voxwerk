@@ -22,7 +22,7 @@ from copy import deepcopy
 from dataclasses import replace
 
 import numpy as np
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui.lasten import (
@@ -33,6 +33,7 @@ from voxwerk.ui.lasten import (
     uebernimm,
     zeilen_aus,
 )
+from voxwerk.ui.qt.bausteine import RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.lastdetails import (
     FliehkraftDialog,
@@ -91,14 +92,47 @@ class LastenDialog(QtWidgets.QDialog):
         kopf = QtWidgets.QLabel(text.replace(" in N,", f" in {einheiten.kraft},", 1))
         kopf.setWordWrap(True)
         kopf.setProperty("rolle", "hinweis")
+        kurz = QtWidgets.QLabel(
+            uebersetze(
+                "Wähle eine Kategorie und bearbeite die Werte direkt in der Tabelle. "
+                "OK übernimmt alle Änderungen; Abbrechen verwirft sie."
+            )
+        )
+        kurz.setWordWrap(True)
+        anordnung.addWidget(kurz)
+        hilfe = QtWidgets.QToolButton()
+        hilfe.setText(uebersetze("Hinweise zu Lasten und Auswahl"))
+        hilfe.setCheckable(True)
+        hilfe.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        hilfe.setArrowType(QtCore.Qt.ArrowType.RightArrow)
+        hilfe.toggled.connect(kopf.setVisible)
+        hilfe.toggled.connect(
+            lambda offen: hilfe.setArrowType(
+                QtCore.Qt.ArrowType.DownArrow if offen else QtCore.Qt.ArrowType.RightArrow
+            )
+        )
+        anordnung.addWidget(hilfe)
         anordnung.addWidget(kopf)
+        kopf.hide()
+        self.kategorien = QtWidgets.QTabBar()
+        self._kategorien = (None, "lager", "kraft", "feder", "geschuetzt", "symmetrie")
+        for name in ("Alle", "Lager", "Kräfte", "Federlager", "Geschützte Bereiche", "Symmetrie"):
+            self.kategorien.addTab(uebersetze(name))
+        self.kategorien.setExpanding(False)
+        anordnung.addWidget(self.kategorien)
+        self.suche = QtWidgets.QLineEdit()
+        self.suche.setPlaceholderText(uebersetze("Nach Name oder Auswahl suchen"))
+        anordnung.addWidget(self.suche)
 
         self.tabelle = QtWidgets.QTableWidget(len(self._zeilen), len(SPALTEN))
         self.tabelle.setHorizontalHeaderLabels([uebersetze(s) for s in SPALTEN])
         self.tabelle.verticalHeader().setVisible(False)
+        self.tabelle.setAlternatingRowColors(True)
         self.tabelle.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
         for nummer, zeile in enumerate(self._zeilen):
             self._fuelle_zeile(nummer, zeile)
+        self._radschutz = RadSchutz(self.tabelle, auch_mit_fokus=True)
+        self._radschutz.schuetze(self.tabelle)
         self.tabelle.resizeColumnsToContents()
         # **Die Breiten von Hand.** Die Drehfelder melden einen Platzbedarf
         # von 154 Punkten je Kraftspalte; drei davon draengten die Spalte
@@ -111,7 +145,12 @@ class LastenDialog(QtWidgets.QDialog):
         self.tabelle.horizontalHeader().setSectionResizeMode(
             AUSWAHL, QtWidgets.QHeaderView.ResizeMode.Stretch
         )
-        anordnung.addWidget(self.tabelle)
+        anordnung.addWidget(self.tabelle, 1)
+        self.kategorien.currentChanged.connect(self._filtern)
+        self.suche.textChanged.connect(self._filtern)
+        self._entf = QtGui.QShortcut(QtGui.QKeySequence(QtCore.Qt.Key.Key_Delete), self.tabelle)
+        self._entf.setContext(QtCore.Qt.ShortcutContext.WidgetShortcut)
+        self._entf.activated.connect(self.loesche_ausgewaehlte)
 
         unten = QtWidgets.QHBoxLayout()
         self.knopf_loeschen = QtWidgets.QPushButton(uebersetze("Zeile löschen"))
@@ -152,11 +191,68 @@ class LastenDialog(QtWidgets.QDialog):
         # Acht Spalten brauchen Platz; mit 760 Punkten blieben fuer die
         # Auswahl 48 uebrig, und gerade sie sagt, welches Loch gemeint ist.
         self.tabelle.setColumnWidth(1, 150)
-        self.resize(1000, 400)
+        self.resize(1080, 560)
+        self._filtern()
+        self._auswahl_geaendert()
 
     # ----------------------------------------------------------------- #
     # Die Tabelle
     # ----------------------------------------------------------------- #
+
+    def _filtern(self, *_args) -> None:
+        """Filter blenden nur aus; auch ausgeblendete Änderungen werden mit OK übernommen."""
+        art = self._kategorien[self.kategorien.currentIndex()]
+        suche = self.suche.text().strip().casefold()
+        self.tabelle.clearSelection()
+        for nummer, zeile in enumerate(self._zeilen):
+            name = self.tabelle.item(nummer, 1)
+            text = (name.text() if name else zeile.name) + " " + zeile.beschreibung
+            self.tabelle.setRowHidden(
+                nummer, (art is not None and zeile.art != art) or suche not in text.casefold()
+            )
+        uebersicht = {0, 1, AUSWAHL}
+        for zeile in self._zeilen:
+            if zeile.ist_kraft:
+                uebersicht.update((2, 3, 4, 5))
+                if zeile.druck_MPa:
+                    uebersicht.add(DRUCK)
+                if zeile.torsion_Nmm:
+                    uebersicht.add(TORSION)
+            elif zeile.ist_feder:
+                uebersicht.update((3, 4, 5))
+            elif zeile.ist_zone and zeile.offset_mm is not None:
+                uebersicht.add(OFFSET)
+            elif zeile.art == "lager":
+                uebersicht.add(RICHTUNGEN)
+        spalten = {
+            None: uebersicht,
+            "lager": {1, RICHTUNGEN, AUSWAHL},
+            "kraft": {1, 2, 3, 4, 5, DRUCK, TORSION, AUSWAHL},
+            "feder": {1, 3, 4, 5, AUSWAHL},
+            "geschuetzt": {1, OFFSET, AUSWAHL},
+            "symmetrie": {1, AUSWAHL},
+        }[art]
+        for nummer in range(len(SPALTEN)):
+            self.tabelle.setColumnHidden(nummer, nummer not in spalten)
+        for nummer, achse in enumerate(("x", "y", "z"), start=3):
+            if art == "feder":
+                text = f"K{achse} [N/mm]"
+            elif art == "kraft":
+                text = f"F{achse} [{self._einheiten.kraft}]"
+            else:
+                text = achse.upper()
+            self.tabelle.horizontalHeaderItem(nummer).setText(text)
+            self.tabelle.horizontalHeaderItem(nummer).setToolTip(
+                uebersetze("Kräfte in der eingestellten Krafteinheit; Federsteifigkeiten in N/mm.")
+            )
+        self.tabelle.horizontalHeaderItem(DRUCK).setText(
+            uebersetze("Druck") + " [" + self._einheiten.spannung + "]"
+        )
+        self.tabelle.horizontalHeaderItem(TORSION).setText(uebersetze("Torsion") + " [N·mm]")
+        self.tabelle.horizontalHeaderItem(OFFSET).setText(
+            uebersetze("Offset") + " [" + self._einheiten.laenge + "]"
+        )
+        self._auswahl_geaendert()
 
     def _fuelle_zeile(self, nummer: int, zeile: Zeile) -> None:
         art = QtWidgets.QTableWidgetItem(uebersetze(zeile.art))
@@ -288,7 +384,14 @@ class LastenDialog(QtWidgets.QDialog):
 
     def _auswahl_geaendert(self) -> None:
         """Der Knopf für Fernkraft und Moment gilt nur für genau eine gewählte Kraftzeile."""
-        nummern = sorted({i.row() for i in self.tabelle.selectedIndexes()})
+        nummern = sorted(
+            {
+                i.row()
+                for i in self.tabelle.selectedIndexes()
+                if not self.tabelle.isRowHidden(i.row())
+            }
+        )
+        self.knopf_loeschen.setEnabled(bool(nummern))
         self.knopf_details.setEnabled(
             len(nummern) == 1
             and 0 <= nummern[0] < len(self._zeilen)
@@ -355,10 +458,18 @@ class LastenDialog(QtWidgets.QDialog):
         Nur aus der Tabelle: Verbindlich wird es mit OK. Bis dahin holt
         "Abbrechen" alles zurück.
         """
-        nummern = sorted({i.row() for i in self.tabelle.selectedIndexes()}, reverse=True)
+        nummern = sorted(
+            {
+                i.row()
+                for i in self.tabelle.selectedIndexes()
+                if not self.tabelle.isRowHidden(i.row())
+            },
+            reverse=True,
+        )
         for nummer in nummern:
             self.tabelle.removeRow(nummer)
             del self._zeilen[nummer]
+        self._filtern()
 
     def gelesene_zeilen(self) -> list[Zeile]:
         """Was gerade in der Tabelle steht."""

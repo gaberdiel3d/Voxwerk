@@ -93,7 +93,7 @@ class RadSchutz(QtCore.QObject):
 
     Ohne diesen Filter änderte Scrollen durch die linke Spalte die Werte unter dem Zeiger
     (Nutzer, 21.11.2026). Ein Feld mit Tastaturfokus behält das Rad: Wer hineingeklickt hat,
-    will den Wert verstellen.
+    will den Wert verstellen. Mit auch_mit_fokus wird auch dort ausschließlich gescrollt.
     """
 
     _ARTEN = (
@@ -102,19 +102,26 @@ class RadSchutz(QtCore.QObject):
         QtWidgets.QAbstractSlider,
     )
 
-    def __init__(self, rolle: QtWidgets.QScrollArea) -> None:
+    def __init__(
+        self, rolle: QtWidgets.QAbstractScrollArea, *, auch_mit_fokus: bool = False
+    ) -> None:
         super().__init__(rolle)
         self._rolle = rolle
+        self._auch_mit_fokus = auch_mit_fokus
 
     def schuetze(self, wurzel: QtWidgets.QWidget) -> None:
         """Hängt den Filter an alle passenden Felder unterhalb von `wurzel`."""
         for art in self._ARTEN:
             for feld in wurzel.findChildren(art):
+                if isinstance(feld, QtWidgets.QScrollBar):
+                    continue
                 feld.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
                 feld.installEventFilter(self)
 
     def eventFilter(self, objekt: QtCore.QObject, ereignis: QtCore.QEvent) -> bool:
-        if ereignis.type() == QtCore.QEvent.Type.Wheel and not objekt.hasFocus():
+        if ereignis.type() == QtCore.QEvent.Type.Wheel and (
+            self._auch_mit_fokus or not objekt.hasFocus()
+        ):
             QtWidgets.QApplication.sendEvent(self._rolle.verticalScrollBar(), ereignis)
             return True
         return False

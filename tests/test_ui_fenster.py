@@ -1571,13 +1571,15 @@ class TestDerKnopfFuerEinenWert:
             dialog.close()
 
     def test_ohne_klasse_passiert_nichts(self, geladen, monkeypatch):
+        from dataclasses import replace
+
         gemeldet: list[str] = []
         monkeypatch.setattr(
             qt.QMessageBox,
             "information",
             staticmethod(lambda _e, _t, text, *a, **k: gemeldet.append(text)),
         )
-        dialog = self._dialog(geladen.konfiguration.material)
+        dialog = self._dialog(replace(geladen.konfiguration.material, klasse=""))
         try:
             vorher = dialog.werte()["E3_MPa"]
             dialog._z_ableiten()
@@ -1643,16 +1645,26 @@ class TestDieProfilkategorien:
             n.startswith("bambu") or n == geladen.konfiguration.material_name for n in nachher
         ), nachher
 
-    def test_das_gewaehlte_profil_bleibt_in_der_liste(self, geladen):
-        """Sonst stuende im Menue ein anderer Name als der, mit dem
-        gerechnet wird."""
+    def test_aktives_profil_steht_separat_wenn_es_nicht_zum_filter_passt(self, geladen):
         gewaehlt = geladen.konfiguration.material_name
         geladen._hersteller.setCurrentText("Polymaker")
         namen = [
             geladen._materialprofil.itemText(i) for i in range(geladen._materialprofil.count())
         ]
-        assert gewaehlt in namen
-        assert geladen._materialprofil.currentText() == gewaehlt
+        assert all(geladen._profile[n].hersteller == "Polymaker" for n in namen)
+        assert geladen._materialprofil.currentIndex() == -1
+        assert geladen.konfiguration.material_name == gewaehlt
+        assert geladen._materialauswahl.text().strip() == geladen.konfiguration.material.name
+
+    def test_materialmenue_ist_nach_herstellern_gegliedert(self, geladen):
+        geladen._materialmenue_fuellen()
+        bambu = next(a.menu() for a in geladen._materialmenue.actions() if a.text() == "Bambu")
+        assert bambu.actions()
+        assert all(geladen._profile[a.data()].hersteller == "Bambu" for a in bambu.actions())
+        name = bambu.actions()[0].data()
+        bambu.actions()[0].trigger()
+        assert geladen.konfiguration.material_name == name
+        assert geladen._materialprofil.currentText() == name
 
     def test_filtern_waehlt_nicht_versehentlich_ein_anderes_profil(self, geladen):
         """Der Filter ordnet die Liste -- er darf nicht nebenbei das

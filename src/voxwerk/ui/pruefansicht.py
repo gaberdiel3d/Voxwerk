@@ -139,7 +139,7 @@ WEITERE: tuple[tuple[str, str, str], ...] = (
     (
         "GRENZE",
         f"{GRENZE:g}",
-        "Auslastung, ab der das Ergebnis als nicht haltend gilt",
+        "Zulässige Auslastung. Ein höherer Wert überschreitet die Festigkeitsgrenze.",
     ),
     (
         "SCHWELLE",

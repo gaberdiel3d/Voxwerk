@@ -931,7 +931,10 @@ def _randmass(rand: FacetBasis) -> tuple[np.ndarray, np.ndarray, float, np.ndarr
     flach = gewichte.ravel()
     flaeche = float(flach.sum())
     if flaeche <= 0.0:
-        raise ValueError("Die Lastfläche hat keinen Inhalt; darauf lässt sich nichts verteilen.")
+        raise ValueError(
+            "Die Lastfläche hat den Flächeninhalt null. Wählen Sie eine Fläche für die "
+            "Lasteinleitung."
+        )
     return punkte, flach, flaeche, (punkte * flach[:, None]).sum(axis=0) / flaeche
 
 
@@ -1004,7 +1007,10 @@ def schwerkraft_last(
 
     r = np.asarray(richtung, dtype=np.float64).ravel()
     if r.size != 3 or not np.linalg.norm(r) > 0.0:
-        raise ValueError(f"Die Richtung der Schwerkraft braucht drei Zahlen ungleich null: {r}.")
+        raise ValueError(
+            "Für die Schwerkraftrichtung sind drei endliche Komponenten erforderlich, "
+            f"davon mindestens eine ungleich null. Eingabe: {r}."
+        )
     if not (np.isfinite(beschleunigung_m_s2) and beschleunigung_m_s2 > 0.0):
         raise ValueError(
             f"Die Beschleunigung muss positiv sein, angegeben ist {beschleunigung_m_s2}."

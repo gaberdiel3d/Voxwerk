@@ -32,7 +32,7 @@ def _normiere(richtung) -> np.ndarray:
     if vektor.size != 3:
         raise ValueError(f"Eine Richtung braucht drei Werte, angegeben sind {vektor.size}.")
     if not np.all(np.isfinite(vektor)):
-        raise ValueError(f"Die Richtung enthält Werte, die keine Zahlen sind: {vektor}.")
+        raise ValueError(f"Die Richtung enthält einen nicht endlichen Wert: {vektor}.")
     laenge = float(np.linalg.norm(vektor))
     if laenge < _MINDESTLAENGE:
         raise ValueError(

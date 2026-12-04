@@ -17,13 +17,16 @@ Ablage von Qt, nicht in der Datei des Projekts.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui import darstellung as da
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import tastenkuerzel as tk
 from voxwerk.ui import zahlen
-from voxwerk.ui.sprache import NAMEN, SPRACHEN, sprache, uebersetze
+from voxwerk.ui.qt.uebersetzen import Uebersetzer
+from voxwerk.ui.sprache import NAMEN, SPRACHEN, setze_sprache, sprache, uebersetze
 
 EINHEIT_NAMEN: dict[str, str] = {
     "laenge": "Länge",
@@ -37,9 +40,9 @@ EINHEIT_NAMEN: dict[str, str] = {
 class EinstellungenDialog(QtWidgets.QDialog):
     """Sprache, Dezimaltrennzeichen und Einheiten.
 
-    Der Dialog **ändert nichts von sich aus**; er gibt zurück, was
-    gewählt wurde. Das Fenster stellt um und schreibt es in die Ablage
-    -- so bleibt ein Abbruch folgenlos.
+    Vorschau und Übernehmen laufen über Rückrufe des Hauptfensters.
+    Dieses merkt die zuletzt bestätigten Werte und verwirft bei Abbruch
+    ausschließlich die danach vorgenommenen Vorschauänderungen.
     """
 
     def __init__(
@@ -49,78 +52,179 @@ class EinstellungenDialog(QtWidgets.QDialog):
         kuerzel: dict[str, str] | None = None,
         maus: dict[str, str] | None = None,
         darstellung: da.Darstellung | None = None,
+        bei_uebernehmen: Callable[[], None] | None = None,
+        bei_vorschau: Callable[[da.Darstellung], None] | None = None,
+        reservierte_kuerzel: dict[str, str] | None = None,
     ) -> None:
         super().__init__(eltern)
-        self.setWindowTitle(uebersetze("Einstellungen"))
+        vorher = sprache()
+        setze_sprache("de")
+        try:
+            self.setWindowTitle(uebersetze("Einstellungen"))
 
-        anordnung = QtWidgets.QVBoxLayout(self)
-        maske = QtWidgets.QFormLayout()
+            anordnung = QtWidgets.QVBoxLayout(self)
+            self._bei_uebernehmen = bei_uebernehmen
+            self._reservierte_kuerzel = reservierte_kuerzel or {}
+            zeile = QtWidgets.QHBoxLayout()
+            self.navigation = QtWidgets.QListWidget()
+            self.navigation.setFixedWidth(160)
+            self.seiten = QtWidgets.QStackedWidget()
+            zeile.addWidget(self.navigation)
+            zeile.addWidget(self.seiten, 1)
+            anordnung.addLayout(zeile, 1)
+            allgemein = QtWidgets.QWidget()
+            maske = QtWidgets.QFormLayout(allgemein)
+            maske.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
 
-        self._sprache = QtWidgets.QComboBox()
-        for code in SPRACHEN:
-            self._sprache.addItem(NAMEN[code], code)
-        self._sprache.setCurrentIndex(self._sprache.findData(sprache()))
-        self._sprache.setToolTip(
-            uebersetze(
-                "Gilt für Oberfläche und Bericht. Die Meldungen der Rechnung bleiben deutsch."
+            self._sprache = QtWidgets.QComboBox()
+            for code in SPRACHEN:
+                self._sprache.addItem(NAMEN[code], code)
+            self._sprache.setCurrentIndex(self._sprache.findData(vorher))
+            self._sprache.setToolTip(
+                uebersetze("Gilt für Oberfläche, Berichte und Meldungen der Rechnung.")
             )
-        )
-        maske.addRow(uebersetze("Sprache"), self._sprache)
+            maske.addRow(uebersetze("Sprache"), self._sprache)
 
-        self._trenner = QtWidgets.QComboBox()
-        for wert in zahlen.TRENNER:
-            self._trenner.addItem(uebersetze(zahlen.NAMEN[wert]), wert)
-        self._trenner.setCurrentIndex(self._trenner.findData(zahlen.einstellung()))
-        self._trenner.setToolTip(
-            uebersetze(
-                "In Deutschland trennt ein Komma die Nachkommastellen, im "
-                "englischen Sprachraum ein Punkt. Wer das verwechselt, liegt um "
-                "den Faktor tausend daneben."
-            )
-        )
-        maske.addRow(uebersetze("Dezimaltrennzeichen"), self._trenner)
-
-        # **Einheiten: nur Anzeige und Eingabe der Zahlenfelder.** Die
-        # Konfigurationsdatei, der Bericht und die Konsole bleiben in
-        # mm, N, MPa; gerechnet wird intern ebenso.
-        self._einheiten: dict[str, QtWidgets.QComboBox] = {}
-        for groesse, name in EINHEIT_NAMEN.items():
-            auswahl = QtWidgets.QComboBox()
-            for kurz in eh.namen(groesse):
-                auswahl.addItem(kurz, kurz)
-            auswahl.setCurrentIndex(auswahl.findData(getattr(einheiten, groesse)))
-            auswahl.setToolTip(
+            self._trenner = QtWidgets.QComboBox()
+            for wert in zahlen.TRENNER:
+                self._trenner.addItem(uebersetze(zahlen.NAMEN[wert]), wert)
+            self._trenner.setCurrentIndex(self._trenner.findData(zahlen.einstellung()))
+            self._trenner.setToolTip(
                 uebersetze(
-                    "Wirkt nur auf Anzeige und Eingabe der Zahlenfelder. Die "
-                    "Konfigurationsdatei, der Bericht und die Konsole bleiben in "
-                    "mm, N und MPa."
+                    "In Deutschland trennt ein Komma die Nachkommastellen, im "
+                    "englischen Sprachraum ein Punkt. Wer das verwechselt, liegt um "
+                    "den Faktor tausend daneben."
                 )
             )
-            self._einheiten[groesse] = auswahl
-            maske.addRow(uebersetze(name), auswahl)
+            maske.addRow(uebersetze("Dezimaltrennzeichen"), self._trenner)
 
-        anordnung.addLayout(maske)
-        anordnung.addWidget(self._baue_darstellung(darstellung or da.Darstellung()))
-        anordnung.addWidget(self._baue_bedienung(kuerzel, maus))
+            # **Einheiten: nur Anzeige und Eingabe der Zahlenfelder.** Die
+            # Konfigurationsdatei, der Bericht und die Konsole bleiben in
+            # mm, N, MPa; gerechnet wird intern ebenso.
+            self._einheiten: dict[str, QtWidgets.QComboBox] = {}
+            for groesse, name in EINHEIT_NAMEN.items():
+                auswahl = QtWidgets.QComboBox()
+                for kurz in eh.namen(groesse):
+                    auswahl.addItem(kurz, kurz)
+                auswahl.setCurrentIndex(auswahl.findData(getattr(einheiten, groesse)))
+                auswahl.setToolTip(
+                    uebersetze(
+                        "Wirkt nur auf Anzeige und Eingabe der Zahlenfelder. Die "
+                        "Konfigurationsdatei, der Bericht und die Konsole bleiben in "
+                        "mm, N und MPa."
+                    )
+                )
+                self._einheiten[groesse] = auswahl
+                maske.addRow(uebersetze(name), auswahl)
 
-        hinweis = QtWidgets.QLabel(
-            uebersetze("Die Einstellungen gelten für jedes Projekt, nicht nur für dieses.")
-        )
-        hinweis.setWordWrap(True)
-        hinweis.setProperty("rolle", "hinweis")
-        anordnung.addWidget(hinweis)
+            self._zahlenbeispiel = QtWidgets.QLabel()
+            self._zahlenbeispiel.setWordWrap(True)
+            self._zahlenbeispiel.setProperty("rolle", "hinweis")
+            maske.addRow(uebersetze("Zahlenbeispiel"), self._zahlenbeispiel)
+            self._sprache.currentIndexChanged.connect(self._beispiel_aktualisieren)
+            self._trenner.currentIndexChanged.connect(self._beispiel_aktualisieren)
+            for feld in self._einheiten.values():
+                feld.currentIndexChanged.connect(self._beispiel_aktualisieren)
+            self._beispiel_aktualisieren()
+            for titel, seite in (
+                ("Allgemein", allgemein),
+                ("Darstellung", self._baue_darstellung(darstellung or da.Darstellung())),
+                ("Bedienung", self._baue_bedienung(kuerzel, maus)),
+            ):
+                self.navigation.addItem(uebersetze(titel))
+                rolle = QtWidgets.QScrollArea()
+                rolle.setWidgetResizable(True)
+                rolle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+                rolle.setWidget(seite)
+                self.seiten.addWidget(rolle)
+            self.navigation.currentRowChanged.connect(self.seiten.setCurrentIndex)
+            self.navigation.setCurrentRow(0)
+            standard = QtWidgets.QPushButton(uebersetze("Seite auf Standardwerte zurücksetzen"))
+            standard.clicked.connect(self._seite_zuruecksetzen)
+            anordnung.addWidget(standard, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
+            if bei_vorschau is not None:
+                self._transparenz.valueChanged.connect(
+                    lambda _: bei_vorschau(self.gewaehlte_darstellung())
+                )
+                self._kanten_intensitaet.valueChanged.connect(
+                    lambda _: bei_vorschau(self.gewaehlte_darstellung())
+                )
+                self._gestrichelt.toggled.connect(
+                    lambda _: bei_vorschau(self.gewaehlte_darstellung())
+                )
 
-        knoepfe = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.StandardButton.Ok
-            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
-        )
-        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
-            uebersetze("Abbrechen")
-        )
-        knoepfe.accepted.connect(self.accept)
-        knoepfe.rejected.connect(self.reject)
-        anordnung.addWidget(knoepfe)
+            hinweis = QtWidgets.QLabel(
+                uebersetze("Die Einstellungen gelten für jedes Projekt, nicht nur für dieses.")
+            )
+            hinweis.setWordWrap(True)
+            hinweis.setProperty("rolle", "hinweis")
+            anordnung.addWidget(hinweis)
+
+            knoepfe = QtWidgets.QDialogButtonBox(
+                QtWidgets.QDialogButtonBox.StandardButton.Ok
+                | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+                | QtWidgets.QDialogButtonBox.StandardButton.Apply
+            )
+            knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+                uebersetze("Abbrechen")
+            )
+            knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Apply).setText(
+                uebersetze("Übernehmen")
+            )
+            knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Apply).clicked.connect(
+                self._uebernehmen
+            )
+            knoepfe.accepted.connect(self.accept)
+            knoepfe.rejected.connect(self.reject)
+            anordnung.addWidget(knoepfe)
+            self._pruefe_kuerzel()
+            self.resize(760, 580)
+
+            self._uebersetzer = Uebersetzer(self)
+        finally:
+            setze_sprache(vorher)
+        self._beschrifte()
+
+    def _uebernehmen(self) -> None:
+        if self._bei_uebernehmen is not None:
+            self._bei_uebernehmen()
+        self._beschrifte()
+
+    def _beschrifte(self) -> None:
+        self._uebersetzer.anwenden()
+        for i, titel in enumerate(("Allgemein", "Darstellung", "Bedienung")):
+            self.navigation.item(i).setText(uebersetze(titel))
+        for i, wert in enumerate(zahlen.TRENNER):
+            self._trenner.setItemText(i, uebersetze(zahlen.NAMEN[wert]))
+        for feld in self._mausfelder.values():
+            for i in range(feld.count()):
+                feld.setItemText(i, uebersetze(tk.MAUS_AKTIONEN[feld.itemData(i)]))
         self._pruefe_kuerzel()
+
+    def _beispiel_aktualisieren(self) -> None:
+        komma = self._trenner.currentData() == zahlen.KOMMA or (
+            self._trenner.currentData() == zahlen.WIE_SPRACHE
+            and self._sprache.currentData() == "de"
+        )
+        locale = QtCore.QLocale("de_DE" if komma else "en_US")
+        text = locale.toString(1234.56, "f", 2)
+        einheiten = self.gewaehlte_einheiten()
+        self._zahlenbeispiel.setText(text + " " + einheiten.laenge)
+
+    def _seite_zuruecksetzen(self) -> None:
+        seite = self.navigation.currentRow()
+        if seite == 0:
+            self._sprache.setCurrentIndex(self._sprache.findData("de"))
+            self._trenner.setCurrentIndex(self._trenner.findData(zahlen.WIE_SPRACHE))
+            for groesse, feld in self._einheiten.items():
+                feld.setCurrentIndex(feld.findData(getattr(eh.METRISCH, groesse)))
+        elif seite == 1:
+            vorgabe = da.Darstellung()
+            self._transparenz.setValue(round(100 * (1 - vorgabe.deckkraft)))
+            self._kanten_intensitaet.setValue(round(100 * vorgabe.kanten_intensitaet))
+            self._gestrichelt.setChecked(vorgabe.gestrichelt)
+        else:
+            self._kuerzel_zuruecksetzen()
 
     def _baue_darstellung(self, wahl: da.Darstellung) -> QtWidgets.QGroupBox:
         """Durchsichtigkeit des Bauteils und Art der verdeckten Kanten in der 3D-Ansicht."""
@@ -219,22 +323,40 @@ class EinstellungenDialog(QtWidgets.QDialog):
         self._kuerzelhinweis.setProperty("rolle", "fehler")
         spalte.addWidget(self._kuerzelhinweis)
 
-        zuruecksetzen = QtWidgets.QPushButton(uebersetze("Auf die Vorgaben zurücksetzen"))
-        zuruecksetzen.clicked.connect(self._kuerzel_zuruecksetzen)
-        spalte.addWidget(zuruecksetzen, alignment=QtCore.Qt.AlignmentFlag.AlignLeft)
         return gruppe
 
     def _pruefe_kuerzel(self, *_args) -> None:
         """Doppelt belegte Tasten melden und OK sperren (ein Abbruch bleibt möglich)."""
         try:
             tk.pruefe(self.gewaehlte_kuerzel())
+            reserviert = {k.casefold(): v for k, v in self._reservierte_kuerzel.items()}
+            konflikt = next(
+                (
+                    taste
+                    for taste in self.gewaehlte_kuerzel().values()
+                    if taste and taste.casefold() in reserviert
+                ),
+                None,
+            )
             hinweis = ""
+            if konflikt is not None:
+                hinweis = (
+                    uebersetze(
+                        "Diese Tastenkombination ist bereits einem Programmbefehl zugeordnet."
+                    )
+                    + " "
+                    + reserviert[konflikt.casefold()]
+                )
         except ValueError as fehler:
             hinweis = str(fehler)
         self._kuerzelhinweis.setText(hinweis)
         knoepfe = self.findChild(QtWidgets.QDialogButtonBox)
         if knoepfe is not None:
-            knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).setEnabled(not hinweis)
+            for art in (
+                QtWidgets.QDialogButtonBox.StandardButton.Ok,
+                QtWidgets.QDialogButtonBox.StandardButton.Apply,
+            ):
+                knoepfe.button(art).setEnabled(not hinweis)
 
     def _kuerzel_zuruecksetzen(self) -> None:
         for kennung, taste in tk.standardbelegung().items():

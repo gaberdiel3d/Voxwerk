@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import functools
 import math
+import re
 import shutil
 import weakref
 from dataclasses import dataclass, replace
@@ -56,6 +57,7 @@ from voxwerk.config.lesen import (
 )
 from voxwerk.config.material import (
     finde_profil_in_quellen,
+    lies_profil,
     profilnamen_aus_quellen,
     schreibe_profil,
 )
@@ -118,7 +120,7 @@ from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
 from voxwerk.ui.qt.ausrichtungsdialog import AusrichtungsDialog
-from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz, uebersetzter_eintrag
+from voxwerk.ui.qt.bausteine import Klappbereich, uebersetzter_eintrag
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
 from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
 from voxwerk.ui.qt.einzelinstanz import Instanzwache
@@ -159,7 +161,8 @@ HILFE = """<h2>Voxwerk</h2>
 Mit <b>Neu aus 3D-Modell</b> einen Entwurf aus einer STEP- oder STL-Datei anlegen.</li>
 <li>Im Reiter <b>Vorbereiten</b> Lager und Kräfte am Bauteil markieren.
 Für den FDM-Druck die Bettfläche wählen, auf der das Teil beim Druck aufliegt.
-Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken und Strg loslassen.</li>
+Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken
+und Strg loslassen.</li>
 <li>Gewichtsreduktion oder Zielmasse für den Entwurfsraum einstellen.
 Die erwartete Bauteilmasse enthält zusätzlich das Material der geschützten Bereiche.</li>
 <li>Geänderte Einstellungen mit <b>Übernehmen</b> anwenden.
@@ -167,7 +170,7 @@ Die <b>Prüfansicht</b> zeigt Gitter, Lager, Lasten und Warnungen vor dem Lauf.<
 <li>Die <b>Schnellanalyse</b> schätzt auf einem groben Gitter, wie viel Material sich
 unter der angegebenen Last einsparen lässt. Das Diagramm zeigt die Schätzspanne je
 Sicherheitsfaktor. Der hier gewählte Faktor ersetzt den Faktor des Werkstoffprofils.</li>
-<li><b>Generieren</b> startet die Optimierung und schreibt das Ergebnis und den Bericht.
+<li><b>Optimierung starten</b> berechnet und speichert das Ergebnis und den Bericht.
 Ist <b>Nachweis am fertigen Netz</b> aktiviert, prüft Voxwerk das fertige Bauteil
 auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 </ol>
@@ -415,7 +418,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self.restoreGeometry(gemerkt_fenster)
 
         self._baue_menue()
-        self._baue_inhalt()
+        self._baue_arbeitsfelder()
+        from voxwerk.ui.qt.varianten import Arbeitsoberflaeche
+
+        self._arbeitsoberflaeche = Arbeitsoberflaeche(self, self._baue_ansicht())
+        self.setCentralWidget(self._arbeitsoberflaeche.modern)
+        self.statusBar().showMessage("Keine Konfiguration geöffnet.")
         # **Erst bauen, dann uebersetzen.** Der Uebersetzer liest die
         # deutschen Urtexte aus dem fertigen Fenster; vorher gaebe es
         # nichts zu lesen.
@@ -432,6 +440,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._setze_bedienbar(False)
         if pfad is not None:
             self.oeffne(Path(pfad))
+        self._arbeitsoberflaeche.beschrifte_neu()
 
     def _uebersetze_meldungen(self) -> None:
         """Statuszeile und Warnfeld zeigen jeden Text in der eingestellten Sprache.
@@ -529,7 +538,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._laeufe_aktion = QtGui.QAction("&Läufe ...", self)
         self._laeufe_aktion.setEnabled(False)
         self._laeufe_aktion.triggered.connect(self._laeufe_zeigen)
-        datei.addAction(self._laeufe_aktion)
         self._archiv_aktion = QtGui.QAction("Als &Archiv exportieren ...", self)
         self._archiv_aktion.setEnabled(False)
         self._archiv_aktion.triggered.connect(self._archiv_exportieren)
@@ -542,14 +550,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._exportieren = QtGui.QAction("Ergebnis &exportieren ...", self)
         self._exportieren.setEnabled(False)
         self._exportieren.triggered.connect(self._ergebnis_exportieren)
-        datei.addAction(self._exportieren)
         # STEP nur auf Wunsch: Der Export dauert (etwa eine Minute bei 24.000
         # Dreiecken) und schreibt eine große Datei. Der STL-Export daneben
         # kopiert nur das fertige Netz.
         self._step_exportieren = QtGui.QAction("Ergebnis als &STEP exportieren ...", self)
         self._step_exportieren.setEnabled(False)
         self._step_exportieren.triggered.connect(self._ergebnis_als_step_exportieren)
-        datei.addAction(self._step_exportieren)
         self._stepwerk: StepWerk | None = None
 
         datei.addSeparator()
@@ -568,76 +574,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._einstellungen_oeffnen.triggered.connect(self._einstellungen_aendern)
         menue.addAction(self._einstellungen_oeffnen)
 
-    def _baue_inhalt(self) -> None:
-        geteilt = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
-        geteilt.addWidget(self._baue_dialog())
-        geteilt.addWidget(self._baue_ansicht())
-        geteilt.setStretchFactor(0, 0)
-        geteilt.setStretchFactor(1, 1)
-        geteilt.setSizes([450, 750])
-        self.setCentralWidget(geteilt)
-        self.statusBar().showMessage("Keine Konfiguration geöffnet.")
-
-    def _baue_dialog(self) -> QtWidgets.QWidget:
-        """Die linke Spalte: Einstellungen scrollen, Fortschritt und Knöpfe bleiben unten stehen.
-
-        Klappt man mehrere Bereiche auf, wuchs das Fenster über den Bildschirm hinaus und die
-        Knöpfe verschwanden (Nutzer, 21.11.2026); jetzt scrollt der Inhalt.
-        """
-        inhalt = QtWidgets.QWidget()
-        spalte = QtWidgets.QVBoxLayout(inhalt)
-        spalte.setContentsMargins(10, 10, 10, 10)
-
+    def _baue_arbeitsfelder(self) -> None:
         self._bauteil = QtWidgets.QLabel("—")
         self._bauteil.setWordWrap(True)
-        spalte.addWidget(self._bauteil)
-
-        spalte.addWidget(self._baue_optimierung())
-        spalte.addWidget(self._baue_drucker())
-        spalte.addWidget(self._baue_material())
-
+        # Die Arbeitsoberfläche verteilt die Zeilen dieser Form auf Rechnen und Ergebnis.
+        optimierung = self._baue_optimierung()
+        optimierung.setParent(self)
+        optimierung.hide()
+        self._baue_drucker()
+        self._baue_material()
         self._warnfeld = QtWidgets.QLabel("")
         self._warnfeld.setWordWrap(True)
         self._warnfeld.setProperty("rolle", "warnung")
-        spalte.addWidget(self._warnfeld)
-
-        spalte.addStretch(1)
-
-        rolle = QtWidgets.QScrollArea()
-        rolle.setWidgetResizable(True)
-        rolle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
-        rolle.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        rolle.setWidget(inhalt)
-        # Breite so, dass auch bei allen Bereichen offen nichts abgeschnitten wird: nur hoch und
-        # runter scrollen, nie seitwärts.
-        bereiche = inhalt.findChildren(Klappbereich)
-        vorher = [bereich._knopf.isChecked() for bereich in bereiche]
-        for bereich in bereiche:
-            bereich._knopf.setChecked(True)
-        breite = inhalt.minimumSizeHint().width()
-        for bereich, offen in zip(bereiche, vorher, strict=True):
-            bereich._knopf.setChecked(offen)
-        rolle.setMinimumWidth(breite + rolle.verticalScrollBar().sizeHint().width() + 4)
-        # Die kleinen Pfeiltasten für „eins mehr/weniger“ entfallen (Nutzer, 21.11.2026): getippt
-        # wird im Feld, das Mausrad scrollt die Spalte.
-        for zahlenfeld in inhalt.findChildren(QtWidgets.QAbstractSpinBox):
-            zahlenfeld.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)
-        self._radschutz = RadSchutz(rolle)
-        self._radschutz.schuetze(inhalt)
-
-        rahmen = QtWidgets.QWidget()
-        aussen = QtWidgets.QVBoxLayout(rahmen)
-        aussen.setContentsMargins(0, 0, 0, 10)
-        aussen.addWidget(rolle, 1)
-
-        unten = QtWidgets.QVBoxLayout()
-        unten.setContentsMargins(10, 0, 10, 0)
         self._balken = QtWidgets.QProgressBar()
-        self._balken.setVisible(False)
-        unten.addWidget(self._balken)
-        unten.addLayout(self._baue_knoepfe())
-        aussen.addLayout(unten)
-        return rahmen
+        self._balken.hide()
+        self._baue_knoepfe()
 
     def _baue_optimierung(self) -> Klappbereich:
         bereich = Klappbereich("Optimierung", self._kurz_optimierung, offen=True)
@@ -799,7 +750,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("", self._nachweis_an)
         # **Spannung am Original** (16.11.2026): die zweite Netzrechnung, nur für die Ansicht
         # „Spannung Original“. Sie kostet etwa so viel wie der Nachweis am optimierten Teil.
-        self._original_an = QtWidgets.QCheckBox("Spannung am Original rechnen")
+        self._original_an = QtWidgets.QCheckBox("Originalspannung beim nächsten Lauf prüfen")
         # Aus: Die zweite Netzrechnung kostete am Wandwinkel 13 von 21 Minuten nach der
         # Optimierung (Messung 24.11.2026) und dient nur der Ansicht. Der Knopf darunter rechnet
         # sie auf Wunsch, einmal; danach kommt sie aus dem Zwischenspeicher.
@@ -908,19 +859,32 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _baue_material(self) -> Klappbereich:
         bereich = Klappbereich("Material", self._kurz_material)
-        # **Hersteller, Material, Name** -- der Nutzer wollte die Profile
-        # so kategorisieren. Bei vierzehn Profilen waere eine flache
-        # Liste noch zu ueberblicken, bei fuenfzig nicht mehr.
-        self._hersteller = QtWidgets.QComboBox()
-        self._hersteller.currentTextChanged.connect(self._profilliste_filtern)
-        bereich.zeile("Hersteller", self._hersteller)
-
-        self._materialklasse = QtWidgets.QComboBox()
+        self._materialmenue = QtWidgets.QMenu(self)
+        self._materialmenue.aboutToShow.connect(self._materialmenue_fuellen)
+        self._materialauswahl = QtWidgets.QPushButton()
+        self._materialauswahl.setObjectName("materialauswahl")
+        self._materialauswahl.setMinimumHeight(34)
+        self._materialauswahl.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
+        )
+        self._materialauswahl.setMenu(self._materialmenue)
+        self._materialauswahl.setText("Material auswählen ...")
+        bereich.zeile("Aktives Profil", self._materialauswahl)
+        self._knopf_material_hinzufuegen = QtWidgets.QPushButton("Material hinzufügen ...")
+        self._knopf_material_hinzufuegen.setEnabled(False)
+        self._knopf_material_hinzufuegen.clicked.connect(self._material_hinzufuegen)
+        bereich.zeile("", self._knopf_material_hinzufuegen)
+        # Die Filter verwalten weiterhin die Profilliste für bestehende Aufrufe.
+        # Sichtbar ist die gemeinsame Auswahl mit dem Herstellermenü.
+        self._hersteller = QtWidgets.QComboBox(bereich)
+        self._hersteller.currentTextChanged.connect(self._hersteller_gewaehlt)
+        self._hersteller.hide()
+        self._materialklasse = QtWidgets.QComboBox(bereich)
         self._materialklasse.currentTextChanged.connect(self._profilliste_filtern)
-        bereich.zeile("Material", self._materialklasse)
-
-        self._materialprofil = QtWidgets.QComboBox()
-        bereich.zeile("Profil", self._materialprofil)
+        self._materialklasse.hide()
+        self._materialprofil = QtWidgets.QComboBox(bereich)
+        self._materialprofil.setPlaceholderText(uebersetze("Profil wählen"))
+        self._materialprofil.hide()
         # Konzept: "deren Werte sich ueberschreiben lassen (beim Material
         # auch der Sicherheitsfaktor)". Er gehoert aber **ins Profil** und
         # nicht in die Studie ("gehoert nicht zu den Eingaben der Studie");
@@ -966,13 +930,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         feld.valueChanged.connect(self._vorgaben_geaendert)
         return feld
 
-    def _baue_knoepfe(self) -> QtWidgets.QHBoxLayout:
-        """Unten links nur, was die Leiste nicht schon hat: Generieren und Schnellanalyse.
-
-        Übernehmen, Prüfansicht und Hilfe stehen in der Leiste, Schließen im Menü Datei; dieselben
-        Knöpfe zweimal waren Überbleibsel (Gestaltung 21.11.2026).
-        """
-        self._knopf_rechnen = QtWidgets.QPushButton("Generieren")
+    def _baue_knoepfe(self) -> None:
+        self._knopf_rechnen = QtWidgets.QPushButton("Optimierung starten")
         self._knopf_rechnen.setObjectName("hauptknopf")
         self._knopf_rechnen.setMinimumHeight(34)
         self._knopf_rechnen.clicked.connect(self._generieren)
@@ -983,10 +942,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
             "Last noch hält (Diagramm: größte Reduktion je Sicherheitsfaktor)."
         )
         self._knopf_analyse.clicked.connect(self._zeige_analyse)
-        reihe = QtWidgets.QHBoxLayout()
-        reihe.addWidget(self._knopf_rechnen, 2)
-        reihe.addWidget(self._knopf_analyse, 1)
-        return reihe
 
     def _baue_ansicht(self) -> QtWidgets.QWidget:
         from pyvistaqt import QtInteractor
@@ -1003,7 +958,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         from voxwerk.ui.qt.leiste import baue_leiste
 
         self._leiste, self._knoepfe = baue_leiste(self)
-        anordnung.addWidget(self._leiste)
 
         kopf = QtWidgets.QHBoxLayout()
         self._ansichtswahl = QtWidgets.QComboBox()
@@ -1025,11 +979,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         kopf.addWidget(self._beschriftung_haken)
 
         anordnung.addLayout(kopf)
-
-        # Dieselben Knöpfe wie in der Leiste, unter ihren alten Namen --
-        # der übrige Ablauf schaltet sie ein und aus.
-        self._knopf_lasten = self._knoepfe["markieren.liste"]
-        self._knopf_lasten.setEnabled(False)
 
         senkrecht = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.ansicht = QtInteractor(rahmen)
@@ -1296,9 +1245,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         fehler = None
         if len(werte) != anzahl or not all(math.isfinite(w) for w in werte):
             fehler = (
-                "Bitte eine Zahl eingeben."
-                if anzahl == 1
-                else f"Bitte {anzahl} Zahlen eingeben."
+                "Bitte eine Zahl eingeben." if anzahl == 1 else f"Bitte {anzahl} Zahlen eingeben."
             )
         elif nicht_negativ and any(w < 0.0 for w in werte):
             fehler = "Die Werte dürfen nicht negativ sein."
@@ -1405,37 +1352,61 @@ class Hauptfenster(QtWidgets.QMainWindow):
     # ----------------------------------------------------------------- #
 
     def _einstellungen_aendern(self) -> None:
-        """Den Einstellungsdialog zeigen und übernehmen, was gewählt wurde."""
+        """Wendet bestätigte Einstellungen an und verwirft unbestätigte Vorschauen."""
+        gemerkt = self._darstellung
+
+        def anwenden() -> None:
+            nonlocal gemerkt
+            tk.pruefe(dialog.gewaehlte_kuerzel())
+            tk.pruefe_maus(dialog.gewaehlte_maus())
+            zahlen.setze_einstellung(dialog.gewaehltes_trennzeichen())
+            self._einstellungen.setValue("dezimaltrennzeichen", dialog.gewaehltes_trennzeichen())
+            self._trennzeichen_anwenden()
+            self._einheiten_umstellen(dialog.gewaehlte_einheiten())
+            self._sprache_umstellen(dialog.gewaehlte_sprache())
+            self._darstellung_setzen(dialog.gewaehlte_darstellung())
+            self._kuerzel_setzen(dialog.gewaehlte_kuerzel())
+            self._maus_setzen(dialog.gewaehlte_maus())
+            gemerkt = self._darstellung
+
+        reserviert = {
+            a.shortcut().toString(QtGui.QKeySequence.SequenceFormat.PortableText): a.text().replace(
+                "&", ""
+            )
+            for a in self.findChildren(QtGui.QAction)
+            if not a.shortcut().isEmpty()
+            and a.shortcutContext()
+            in (
+                QtCore.Qt.ShortcutContext.WindowShortcut,
+                QtCore.Qt.ShortcutContext.ApplicationShortcut,
+            )
+        }
         dialog = EinstellungenDialog(
             self,
             self._einheiten,
             kuerzel=self._kuerzel_aus_einstellungen(),
             maus=self._kamerastil.belegung,
             darstellung=self._darstellung,
+            bei_uebernehmen=anwenden,
+            bei_vorschau=lambda neu: self._darstellung_setzen(neu, speichern=False),
+            reservierte_kuerzel=reserviert,
         )
-        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
-            return
-
-        trenner = dialog.gewaehltes_trennzeichen()
-        zahlen.setze_einstellung(trenner)
-        self._einstellungen.setValue("dezimaltrennzeichen", trenner)
-        self._trennzeichen_anwenden()
-        self._einheiten_umstellen(dialog.gewaehlte_einheiten())
-        self._sprache_umstellen(dialog.gewaehlte_sprache())
-        self._darstellung_setzen(dialog.gewaehlte_darstellung())
         try:
-            self._kuerzel_setzen(dialog.gewaehlte_kuerzel())
-            self._maus_setzen(dialog.gewaehlte_maus())
-        except ValueError as fehler:  # der Dialog sperrt OK schon vorher; das hier ist der Gurt
-            QtWidgets.QMessageBox.warning(self, uebersetze("Einstellungen"), str(fehler))
+            if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+                anwenden()
+        finally:
+            self._darstellung_setzen(gemerkt, speichern=False)
 
-    def _darstellung_setzen(self, neu: darstellung_modul.Darstellung) -> None:
+    def _darstellung_setzen(
+        self, neu: darstellung_modul.Darstellung, *, speichern: bool = True
+    ) -> None:
         """Deckkraft und verdeckte Kanten merken und am Bild anwenden, ohne neu aufzubauen."""
+        if speichern:
+            for schluessel, wert in darstellung_modul.zu_ablage(neu).items():
+                self._einstellungen.setValue(f"darstellung/{schluessel}", wert)
         if neu == self._darstellung:
             return
         self._darstellung = neu
-        for schluessel, wert in darstellung_modul.zu_ablage(neu).items():
-            self._einstellungen.setValue(f"darstellung/{schluessel}", wert)
         from voxwerk.ui.qt.szene import setze_darstellung
 
         mit_inhalt = self.aufbau is not None
@@ -1523,6 +1494,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Zeile unter dem Voxelschieber entstehen aus Zahlen; sie stehen in
         keinem Katalog und muessen neu gebaut werden.
         """
+        self._arbeitsoberflaeche.beschrifte_neu()
         for bereich in (self._optimierung, self._drucker, self._material):
             bereich.aktualisiere()
         if self.aufbau is not None:
@@ -1530,6 +1502,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._zeige_voxel()
         if self.konfiguration is not None:
             self._bauteil_beschriften()
+            self._profilliste_filtern()
         urtext = self._warnfeld.property(_URTEXT_WARNFELD)
         if urtext:
             self._warnfeld.setText(str(urtext))
@@ -1824,6 +1797,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._profile_einlesen()
         self._profilliste_filtern()
         self._knopf_material.setEnabled(True)
+        self._knopf_material_hinzufuegen.setEnabled(True)
         self._knopf_lasten.setEnabled(True)
         self._material_entwurf = None
 
@@ -1868,6 +1842,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             feld.blockSignals(False)
 
         self._bauteil_beschriften()
+        self._arbeitsoberflaeche.aktualisiere()
 
     def _bauteil_beschriften(self) -> None:
         """Die Kopfzeile ueber dem Dialog -- sie enthaelt Zahlen und Namen."""
@@ -2113,12 +2088,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._materialklasse.blockSignals(False)
 
     def _profilliste_filtern(self) -> None:
-        """Das Profilmenue auf Hersteller und Material einschraenken.
-
-        Das gewaehlte Profil bleibt immer in der Liste, auch wenn es
-        nicht zum Filter passt -- sonst stuende im Menue ein anderer
-        Name als der, mit dem gerechnet wird.
-        """
+        """Zeigt ausschließlich Profile, die zu den gewählten Filtern passen."""
         if self.konfiguration is None:
             return
         hersteller = self._hersteller.currentData()
@@ -2131,14 +2101,149 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if (hersteller is None or profil.hersteller == hersteller)
             and (klasse is None or profil.klasse == klasse)
         ]
-        if gewaehlt not in passend:
-            passend.insert(0, gewaehlt)
 
         self._materialprofil.blockSignals(True)
         self._materialprofil.clear()
         self._materialprofil.addItems(passend)
-        self._materialprofil.setCurrentText(gewaehlt)
+        self._materialprofil.setCurrentIndex(self._materialprofil.findText(gewaehlt))
         self._materialprofil.blockSignals(False)
+        name = self.konfiguration.material.name
+        anzeige = self._material_anzeigename(name)
+        # Qt zeichnet linksbündigen Text bei Menüknöpfen ohne das CSS-Padding.
+        self._materialauswahl.setText(f"\u00a0\u00a0{anzeige}")
+        self._materialauswahl.setAccessibleName(anzeige)
+        self._materialauswahl.setToolTip(name if anzeige != name else "")
+
+    @staticmethod
+    def _material_anzeigename(name: str) -> str:
+        """Zeigt den Namen ohne nachgestellte Klammerzusätze."""
+        return re.sub(r"(?:\s*\([^()]*\))+\s*$", "", name).strip() or name
+
+    def _hersteller_gewaehlt(self) -> None:
+        hersteller = self._hersteller.currentData()
+        klasse = self._materialklasse.currentData()
+        self._materialklasse.blockSignals(True)
+        self._materialklasse.clear()
+        uebersetzter_eintrag(self._materialklasse, ALLE, None)
+        klassen = {
+            p.klasse
+            for p in self._profile.values()
+            if p.klasse and (hersteller is None or p.hersteller == hersteller)
+        }
+        for wert in sorted(klassen):
+            self._materialklasse.addItem(wert, wert)
+        index = self._materialklasse.findData(klasse)
+        self._materialklasse.setCurrentIndex(max(0, index))
+        self._materialklasse.blockSignals(False)
+        self._profilliste_filtern()
+
+    def _materialmenue_fuellen(self) -> None:
+        self._materialmenue.clear()
+        self._material_untermenues = []
+        profile = getattr(self, "_profile", {})
+        gewaehlt = self.konfiguration.material_name if self.konfiguration is not None else None
+        for hersteller in sorted({p.hersteller for p in profile.values()}):
+            menue = QtWidgets.QMenu(
+                hersteller or uebersetze("Ohne Hersteller"), self._materialmenue
+            )
+            menue.setToolTipsVisible(True)
+            self._material_untermenues.append(menue)
+            self._materialmenue.addMenu(menue)
+            for name, profil in sorted(profile.items(), key=lambda paar: paar[1].name):
+                if profil.hersteller != hersteller:
+                    continue
+                anzeige = self._material_anzeigename(profil.name)
+                aktion = menue.addAction(anzeige)
+                if anzeige != profil.name:
+                    aktion.setToolTip(profil.name)
+                aktion.setCheckable(True)
+                aktion.setChecked(name == gewaehlt)
+                aktion.setData(name)
+                aktion.triggered.connect(lambda _an, n=name: self._material_aus_menue(n))
+        if profile:
+            self._materialmenue.addSeparator()
+        self._materialmenue.addAction(
+            uebersetze("Materialprofil importieren ..."), self._material_importieren
+        )
+        export = self._materialmenue.addAction(
+            uebersetze("Aktives Profil exportieren ..."), self._material_exportieren
+        )
+        export.setEnabled(self.konfiguration is not None)
+
+    def _material_exportieren(self) -> None:
+        if self.konfiguration is None:
+            return
+        profil = self._material_stand()
+        titel = uebersetze("Aktives Profil exportieren ...")
+        dialog = QtWidgets.QFileDialog(self, titel)
+        dialog.setAcceptMode(QtWidgets.QFileDialog.AcceptMode.AcceptSave)
+        dialog.setNameFilter(uebersetze("Materialprofil (*.yaml *.yml)"))
+        dialog.setDefaultSuffix("yaml")
+        try:
+            dateiname = bib.pruefe_name(profil.name)
+        except ValueError:
+            dateiname = "material"
+        dialog.selectFile(f"{dateiname}.yaml")
+        angenommen = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
+        dateien = dialog.selectedFiles() if angenommen else []
+        dialog.deleteLater()
+        if not dateien:
+            return
+        try:
+            ziel = schreibe_profil(dateien[0], profil)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, titel, uebersetze(str(fehler)))
+            return
+        self.statusBar().showMessage(f"{uebersetze('Materialprofil exportiert')}: {ziel}", 8000)
+
+    def _material_importieren(self) -> None:
+        titel = uebersetze("Materialprofil importieren ...")
+        quelle, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, titel, "", uebersetze("Materialprofil (*.yaml *.yml)")
+        )
+        if not quelle:
+            return
+        try:
+            profil = lies_profil(quelle)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.warning(self, titel, uebersetze(str(fehler)))
+            return
+
+        belegt = {n.casefold() for n in profilnamen_aus_quellen(profilquellen(self.pfad))}
+        belegt.update(p.name.casefold() for p in getattr(self, "_profile", {}).values())
+        if self.konfiguration is not None:
+            belegt.add(self.konfiguration.material.name.casefold())
+        name = profil.name
+        while True:
+            try:
+                name = bib.pruefe_name(name)
+                if name.casefold() in belegt:
+                    raise ValueError(
+                        "Dieser Profilname ist bereits vergeben. Wähle einen anderen Namen."
+                    )
+                break
+            except ValueError as fehler:
+                name, ok = QtWidgets.QInputDialog.getText(
+                    self, titel, uebersetze(str(fehler)), text=name
+                )
+                if not ok:
+                    return
+
+        try:
+            schreibe_profil(eigene_profile() / f"{name}.yaml", replace(profil, name=name))
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, titel, uebersetze(str(fehler)))
+            return
+        self._profile_einlesen()
+        self._profilliste_filtern()
+        self.statusBar().showMessage(f"{uebersetze('Materialprofil importiert')}: {name}", 8000)
+
+    def _material_aus_menue(self, name: str) -> None:
+        profil = self._profile[name]
+        index = self._hersteller.findData(profil.hersteller or None)
+        self._hersteller.setCurrentIndex(max(0, index))
+        self._materialklasse.setCurrentIndex(0)
+        self._materialprofil_gewaehlt(name)
 
     def _materialprofil_gewaehlt(self, name: str) -> None:
         """Ein anderes gespeichertes Profil waehlen.
@@ -2174,10 +2279,57 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._knopf_profil.setEnabled(False)
         self._veraltet = True
         self._material.aktualisiere()
+        self._profilliste_filtern()
         self._zeige_massen()
         self.statusBar().showMessage(
             f"Materialprofil '{name}' geladen. 'Übernehmen' rechnet damit weiter.", 8000
         )
+
+    def _material_hinzufuegen(self) -> None:
+        """Legt aus der ausdrücklich benannten Vorlage ein eigenes Profil an."""
+        from dataclasses import replace
+
+        from voxwerk.config.material import schreibe_profil
+
+        if self.konfiguration is None:
+            return
+        titel = uebersetze("Material hinzufügen ...")
+        name, ok = QtWidgets.QInputDialog.getText(
+            self,
+            titel,
+            uebersetze(
+                "Name des neuen Materials. Als Vorlage dienen die aktuell angezeigten "
+                "Materialwerte; diese lassen sich im nächsten Schritt bearbeiten."
+            ),
+        )
+        if not ok:
+            return
+        try:
+            name = bib.pruefe_name(name)
+        except ValueError as fehler:
+            QtWidgets.QMessageBox.warning(self, titel, uebersetze(str(fehler)))
+            return
+        ziel = eigene_profile() / (name + ".yaml")
+        if name in self._profile or ziel.exists():
+            QtWidgets.QMessageBox.warning(
+                self,
+                titel,
+                uebersetze("Dieser Profilname ist bereits vergeben. Wähle einen anderen Namen."),
+            )
+            return
+        vorlage = replace(self._material_stand(), name=name)
+        klasse = IsotropMaterialDialog if vorlage.ist_isotrop else MaterialDialog
+        dialog = klasse(vorlage, self, self._einheiten)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        profil = replace(dialog.profil, name=name)
+        try:
+            schreibe_profil(ziel, profil)
+        except (OSError, ValueError) as fehler:
+            QtWidgets.QMessageBox.critical(self, titel, uebersetze(str(fehler)))
+            return
+        self._profile_einlesen()
+        self._setze_material(profil, name)
 
     def _profil_speichern(self) -> None:
         """Den geaenderten Faktor in eine Profildatei schreiben.
@@ -5368,6 +5520,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if not self._darf_verlassen():
             ereignis.ignore()
             return
+        self._arbeitsoberflaeche.timer.stop()
         self._wache.bewache(None)  # das Projekt ist wieder frei
         _app = QtWidgets.QApplication.instance()
         if _app is not None:

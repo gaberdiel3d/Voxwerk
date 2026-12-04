@@ -357,7 +357,7 @@ DATENBLATT_FELDER: tuple[Feld, ...] = (
     ),
     Feld(
         "charpy_gekerbt_xy_kJ_m2",
-        "Charpy gekerbt (X-Y)",
+        "Charpy-Kerbschlagzähigkeit (X-Y)",
         " kJ/m^2",
         0.0,
         1000.0,
@@ -366,7 +366,7 @@ DATENBLATT_FELDER: tuple[Feld, ...] = (
     ),
     Feld(
         "charpy_ungekerbt_xy_kJ_m2",
-        "Charpy ungekerbt (X-Y)",
+        "Charpy-Schlagzähigkeit (ungekerbt) (X-Y)",
         " kJ/m^2",
         0.0,
         1000.0,
@@ -375,7 +375,7 @@ DATENBLATT_FELDER: tuple[Feld, ...] = (
     ),
     Feld(
         "charpy_ungekerbt_z_kJ_m2",
-        "Charpy ungekerbt (Z)",
+        "Charpy-Schlagzähigkeit (ungekerbt) (Z)",
         " kJ/m^2",
         0.0,
         1000.0,

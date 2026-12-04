@@ -89,8 +89,9 @@ class TestDieGrenzeSteckt:
     def test_genau_auf_der_grenze_gilt_als_eingehalten(self):
         """Die Grenze ist 1,0 und sie ist eingeschlossen -- so rechnet
         `Festigkeitspruefung.in_ordnung` auch."""
-        wort, _grund = festigkeitsurteil(Pruefung(1.0, 1.0, 1.0), GEMESSEN)
+        wort, grund = festigkeitsurteil(Pruefung(1.0, 1.0, 1.0), GEMESSEN)
         assert wort == MIT_UNGUENSTIGEN
+        assert "unter der Grenze" not in grund
 
     def test_knapp_darueber_nicht_mehr(self):
         wort, _grund = festigkeitsurteil(Pruefung(1.2, 1.000001, 0.9), GEMESSEN)

@@ -306,7 +306,7 @@ class TestStart:
         gebaut: list[Path | None] = []
 
         class Attrappe:
-            def __init__(self, pfad=None):
+            def __init__(self, pfad=None, *, oberflaeche="klassisch"):
                 gebaut.append(pfad)
 
             def show(self):
@@ -329,7 +329,7 @@ class TestStart:
         )
 
         class Attrappe:
-            def __init__(self, pfad=None):
+            def __init__(self, pfad=None, *, oberflaeche="klassisch"):
                 pass
 
             def show(self):

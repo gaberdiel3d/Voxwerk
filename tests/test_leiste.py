@@ -153,7 +153,7 @@ class TestDieReiter:
         assert REITER == (
             ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "BAUTEILLAGE", "MESSEN")),
             ("RECHNEN", ("RECHNEN",)),
-            ("ERGEBNIS", ("ERGEBNIS",)),
+            ("ERGEBNIS", ()),
         )
 
     def test_das_material_steht_nicht_in_der_leiste(self):
@@ -202,14 +202,12 @@ class TestDieLeisteAlsWidget:
         widget, knoepfe = leiste
         widget.reiterleiste.setCurrentIndex(0)
         assert knoepfe["markieren.lager"].isVisibleTo(widget)
-        assert not knoepfe["rechnen.generieren"].isVisibleTo(widget)
-        assert not knoepfe["ergebnis.export"].isVisibleTo(widget)
+        assert not knoepfe["rechnen.vorschau"].isVisibleTo(widget)
         widget.reiterleiste.setCurrentIndex(1)
         assert not knoepfe["markieren.lager"].isVisibleTo(widget)
-        assert knoepfe["rechnen.generieren"].isVisibleTo(widget)
+        assert knoepfe["rechnen.vorschau"].isVisibleTo(widget)
         widget.reiterleiste.setCurrentIndex(2)
-        assert knoepfe["ergebnis.export"].isVisibleTo(widget)
-        assert not knoepfe["rechnen.generieren"].isVisibleTo(widget)
+        assert not knoepfe["rechnen.vorschau"].isVisibleTo(widget)
 
     def test_datei_und_programm_bleiben_in_jedem_reiter_sichtbar(self, leiste):
         widget, knoepfe = leiste

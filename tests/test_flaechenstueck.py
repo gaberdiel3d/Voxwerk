@@ -131,7 +131,11 @@ class TestFlaechenstueck:
             (np.zeros((2, 3)), np.array([[0, 1, 1]]), "Eckpunkte"),
             (np.eye(3), np.array([[0, 1, 3]]), "Eckpunkt"),
             (np.eye(3), np.zeros((0, 3), dtype=int), "Dreieck"),
-            (np.array([[0, 0, 0], [1, 0, 0], [np.nan, 1, 0]]), np.array([[0, 1, 2]]), "Zahl"),
+            (
+                np.array([[0, 0, 0], [1, 0, 0], [np.nan, 1, 0]]),
+                np.array([[0, 1, 2]]),
+                "nicht endlich",
+            ),
             (np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0]]), np.array([[0, 1, 2]]), "Fläche"),
         ],
     )

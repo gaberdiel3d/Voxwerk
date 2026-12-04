@@ -440,8 +440,8 @@ def _auswahlpunkte(konfiguration, system) -> list[tuple[str, np.ndarray]]:
     Mittelpunkt (Zylinder, Hohlzylinder, Kegel, Hohlkegel, Quader); für `lose_teile_hinweise`."""
     punkte: list[tuple[str, np.ndarray]] = []
     eintraege = [
-        *((e.name, e.auswahlen()) for e in konfiguration.lager),
-        *((e.name, e.auswahlen()) for e in konfiguration.kraefte),
+        *((e.name, auswahlen_von(e)) for e in konfiguration.lager),
+        *((e.name, auswahlen_von(e)) for e in konfiguration.kraefte),
         *((g.name, (g.auswahl,)) for g in konfiguration.geschuetzt),
     ]
     for name, auswahlen in eintraege:

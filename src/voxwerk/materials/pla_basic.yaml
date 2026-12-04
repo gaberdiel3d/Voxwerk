@@ -1,4 +1,6 @@
 name: PLA Basic
+hersteller: Generisch
+klasse: PLA
 steifigkeit:
   E1_MPa: 3500          # in der Schichtebene (E1 = E2)
   E3_MPa: 3300          # quer zu den Schichten

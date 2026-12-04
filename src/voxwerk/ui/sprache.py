@@ -48,6 +48,83 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 _aktuell = "de"
 
 KATALOG: dict[str, str] = {
+    "Diese Tastenkombination ist bereits einem Programmbefehl zugeordnet.": (
+        "This key combination is already assigned to an application command."
+    ),
+    "Tasten und Maus zurücksetzen": ("Reset keyboard and mouse"),
+    "Seite auf Standardwerte zurücksetzen": ("Restore defaults for this page"),
+    "Bedienung": ("Controls"),
+    "Allgemein": ("General"),
+    "Zahlenbeispiel": ("Number format preview"),
+    "Gilt für Oberfläche, Berichte und Meldungen der Rechnung.": (
+        "Applies to the interface, reports and calculation messages."
+    ),
+    "Material hinzufügen ...": "Add material...",
+    "Materialprofil importieren ...": "Import material profile...",
+    "Aktives Profil exportieren ...": "Export active profile...",
+    "Materialprofil (*.yaml *.yml)": "Material profile (*.yaml *.yml)",
+    "Materialprofil exportiert": "Material profile exported",
+    "Materialprofil importiert": "Material profile imported",
+    (
+        "Name des neuen Materials. Als Vorlage dienen die aktuell angezeigten "
+        "Materialwerte; diese lassen sich im nächsten Schritt bearbeiten."
+    ): (
+        "Name of the new material. The currently displayed material properties are used "
+        "as a template and can be edited in the next step."
+    ),
+    "Dieser Profilname ist bereits vergeben. Wähle einen anderen Namen.": (
+        "This profile name is already in use. Choose another name."
+    ),
+    "Kräfte in der eingestellten Krafteinheit; Federsteifigkeiten in N/mm.": (
+        "Forces use the selected force unit. Spring stiffnesses are in N/mm."
+    ),
+    (
+        "Wähle eine Kategorie und bearbeite die Werte direkt in der Tabelle. "
+        "OK übernimmt alle Änderungen; Abbrechen verwirft sie."
+    ): (
+        "Select a category and edit the values in the table. "
+        "OK applies all changes. Cancel discards them."
+    ),
+    "Nach Name oder Auswahl suchen": ("Search by name or selection"),
+    "Hinweise zu Lasten und Auswahl": ("Load and selection details"),
+    "Alle": ("All"),
+    "Auswahl löschen": ("Delete selection"),
+    "Ohne Hersteller": ("No manufacturer"),
+    "Profil wählen": ("Select a profile"),
+    "Aktives Profil": ("Active profile"),
+    "Material auswählen ...": ("Select material..."),
+    "Projektübersicht": "Project overview",
+    "Wähle einen Eintrag in der Projektübersicht.": "Select an item in the project overview.",
+    "Berechnung": "Calculation",
+    "Ergebnisauswertung": "Result evaluation",
+    "Optimierungsziel": "Optimization target",
+    "Auflösung": "Resolution",
+    "Prüfungen": "Checks",
+    "Erweitert": "Advanced",
+    (
+        "Wähle Original, Ergebnis oder Spannungen über der 3D-Ansicht. "
+        "Der Bericht enthält die Kennzahlen und Prüfungen des gewählten Laufs."
+    ): (
+        "Select the original, result or stress view above the 3D view. "
+        "The report contains the metrics and checks for the selected run."
+    ),
+    "Optimierung starten": "Start optimization",
+    "Originalspannung beim nächsten Lauf prüfen": "Check stress in the original on the next run",
+    "Alle Definitionen bearbeiten ...": "Edit all definitions...",
+    "Läufe ...": "Runs...",
+    "Ergebnis als STL exportieren ...": "Export result as STL...",
+    "Ergebnis als STEP exportieren ...": "Export result as STEP...",
+    "Protokoll anzeigen": "Show log",
+    "Änderungen noch nicht angewendet": "Changes have not been applied",
+    "Aufbau aktuell": "Model setup is up to date",
+    "Bauteil vorbereiten": "Prepare the part",
+    "Geschützte Bereiche": "Protected regions",
+    "Eigenschaften": "Properties",
+    "Eigenschaften übernehmen": "Apply properties",
+    "Die Aufgabe wurde geändert. Wähle den Eintrag erneut aus.": (
+        "The study has changed. Select the item again."
+    ),
+    "Vorbereiten": "Prepare",
     "Maßgebende Versagensart": "Governing failure mode",
     "Die Auslastung stammt aus der Prüfung am Voxelmodell.": (
         "Utilisation was calculated on the voxel model."
@@ -61,7 +138,10 @@ KATALOG: dict[str, str] = {
     (
         "Die Grenze ist 1,0. Der erste Wert gilt für den vollständig gefüllten "
         "Entwurfsraum, der zweite für das optimierte Bauteil."
-    ): "The limit is 1.0. The first value is for the solid design space, the second for the optimised part.",  # noqa: E501
+    ): (
+        "The limit is 1.0. The first value is for the solid design space, the second"
+        " for the optimised part."
+    ),  # noqa: E501
     (
         "Die Tabelle zeigt, welche Nebenbedingungen bei der letzten Iteration eingehalten waren."
     ): "The table shows which constraints were satisfied at the final iteration.",
@@ -129,7 +209,8 @@ KATALOG: dict[str, str] = {
     ),
     "keine Festigkeitsprüfung": "no strength check",
     "vorher -> fertiges Netz": "before -> finished mesh",
-    "gegenüber dem voll gefüllten Entwurfsraum bei denselben Lasten; positiv heißt, das Bauteil gibt entsprechend mehr nach": (  # noqa: E501
+    "gegenüber dem voll gefüllten Entwurfsraum bei denselben Lasten; positiv "
+    "heißt, das Bauteil gibt entsprechend mehr nach": (  # noqa: E501
         "compared with the completely filled design space under the same loads; positive means "
         "the part deflects correspondingly more"
     ),
@@ -150,7 +231,13 @@ KATALOG: dict[str, str] = {
         "all sections, assumptions and internal constants"
     ),
     "fertiges Netz, dazu das Voxelmodell": "finished mesh, plus the voxel model",
-    "Entschieden wird am fertigen Netz, denn das wird gedruckt: ein unabhängiges Tetraedernetz des geglätteten, geschnittenen Bauteils -- andere Diskretisierung und andere Geometrie als die Optimierung, aber dieselbe Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis. Ohne Nachweis am Netz entscheidet das binarisierte Voxelmodell; sonst ist es ein Zwischenwert.": (  # noqa: E501
+    "Entschieden wird am fertigen Netz, denn das wird gedruckt: ein unabhängiges"
+    " Tetraedernetz des geglätteten, geschnittenen Bauteils -- andere "
+    "Diskretisierung und andere Geometrie als die Optimierung, aber dieselbe "
+    "Festigkeitsformel und derselbe Werkstoff. Seine Auswertevorschrift ist "
+    "nicht geeicht -- die Zahlen aus dem Nachweis tragen diesen Hinweis. Ohne "
+    "Nachweis am Netz entscheidet das binarisierte Voxelmodell; sonst ist es ein"
+    " Zwischenwert.": (  # noqa: E501
         "The decision is made on the finished mesh, because that is what gets printed: an "
         "independent tetrahedral mesh of the smoothed, trimmed part -- different "
         "discretization and different geometry than the optimization, but the same strength "
@@ -158,13 +245,18 @@ KATALOG: dict[str, str] = {
         "from the check carry this note. Without a check on the mesh, the binarized voxel "
         "model decides; otherwise it is an intermediate value."
     ),
-    "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet ist die Prüfung am binarisierten Voxelmodell; sie prüft die Auslastung, hat sie aber nicht herbeigeführt. Entschieden wird am fertigen Netz (Nachweis am fertigen Netz). Auch eine Neuberechnung mit geringerer Gewichtsreduktion hat nicht stattgefunden.": (  # noqa: E501
+    "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet ist "
+    "die Prüfung am binarisierten Voxelmodell; sie prüft die Auslastung, hat sie"
+    " aber nicht herbeigeführt. Entschieden wird am fertigen Netz (Nachweis am "
+    "fertigen Netz). Auch eine Neuberechnung mit geringerer Gewichtsreduktion "
+    "hat nicht stattgefunden.": (  # noqa: E501
         "The strength condition was **not part of the optimization**. The check was computed "
         "on the binarized voxel model; it checks the utilization but did not bring it about. "
         "The decision is made on the finished mesh (check on the finished mesh). No "
         "recalculation with a lower weight reduction took place either."
     ),
-    "kein gesonderter Steifigkeitsvergleich gerechnet -- die Nachgiebigkeit am fertigen Netz steht unter „Nachweis am fertigen Netz“": (  # noqa: E501
+    "kein gesonderter Steifigkeitsvergleich gerechnet -- die Nachgiebigkeit am "
+    "fertigen Netz steht unter „Nachweis am fertigen Netz“": (  # noqa: E501
         "no separate stiffness comparison computed -- the compliance on the finished mesh is "
         "listed under “Check on the finished mesh”"
     ),
@@ -613,14 +705,14 @@ KATALOG: dict[str, str] = {
     "Tetraedernetz": "tetrahedral mesh",
     "Spitze": "peak",
     "Voxelmodell": "voxel model",
-    "der größere von beiden gilt; die Druckbarkeit bindet": (
-        "printability sets the minimum size"
-    ),
+    "der größere von beiden gilt; die Druckbarkeit bindet": ("printability sets the minimum size"),
     "der größere von beiden gilt; die Rechenuntergrenze bindet": (
         "grid resolution sets the minimum size"
     ),
-    "direkt eingegeben (min_durchmesser_xy_mm); Wandzahl und Wandbreite oder direkt, genau eine Quelle": (  # noqa: E501
-        "entered directly (min_durchmesser_xy_mm); wall count and wall width or direct, exactly one source"  # noqa: E501
+    "direkt eingegeben (min_durchmesser_xy_mm); Wandzahl und Wandbreite oder "
+    "direkt, genau eine Quelle": (  # noqa: E501
+        "entered directly (min_durchmesser_xy_mm); wall count and wall width or "
+        "direct, exactly one source"  # noqa: E501
     ),
     "Haken Mindestdicke aus: keine Forderung, Messung und Hinweise entfallen": (
         "minimum thickness switched off: no requirement, measurement and notes are skipped"
@@ -629,7 +721,8 @@ KATALOG: dict[str, str] = {
         "without a requirement the computation limit applies (smallest size the grid supports)"
     ),
     "umgeschaltet wird, sobald der Grauanteil der vorigen Iteration höchstens so groß ist [A]": (
-        "switched as soon as the measure of non-discreteness of the previous iteration is at most this large [A]"
+        "switched as soon as the measure of non-discreteness of the previous "
+        "iteration is at most this large [A]"
     ),
     "ob der Lauf vor der Obergrenze endet, wenn er auskonvergiert ist": (
         "whether the run ends before the limit once it has converged"
@@ -1136,15 +1229,11 @@ KATALOG: dict[str, str] = {
     ("noch nicht gerechnet -- keine Festigkeitsprüfung übergeben"): (
         "no strength check result is available"
     ),
-    ("noch nicht gerechnet -- keine Konstanten übergeben"): (
-        "no constants were provided"
-    ),
+    ("noch nicht gerechnet -- keine Konstanten übergeben"): ("no constants were provided"),
     ("noch nicht gerechnet -- keine Messung am Netz übergeben"): (
         "no mesh measurement is available"
     ),
-    ("noch nicht gerechnet -- keine Netzprüfung übergeben"): (
-        "no mesh check result is available"
-    ),
+    ("noch nicht gerechnet -- keine Netzprüfung übergeben"): ("no mesh check result is available"),
     "nu12": "nu12",
     "nu13": "nu13",
     ("nur für den OC-Optimierer aus M2; MMA nutzt ihn nicht"): (
@@ -1517,7 +1606,9 @@ KATALOG: dict[str, str] = {
         "the strength requires a separate check."
     ),
     "Rechnen": "Calculate",
-    "Schnellanalyse: Wie viel Material kann weg?": "Quick analysis: how much material can be removed?",
+    (
+        "Schnellanalyse: Wie viel Material kann weg?"
+    ): "Quick analysis: how much material can be removed?",
     "Sicherheitsfaktor:": "Safety factor:",
     " (nur Auskunft)": " (information only)",
     (
@@ -1600,7 +1691,8 @@ KATALOG: dict[str, str] = {
 Mit <b>Neu aus 3D-Modell</b> einen Entwurf aus einer STEP- oder STL-Datei anlegen.</li>
 <li>Im Reiter <b>Vorbereiten</b> Lager und Kräfte am Bauteil markieren.
 Für den FDM-Druck die Bettfläche wählen, auf der das Teil beim Druck aufliegt.
-Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken und Strg loslassen.</li>
+Für eine gemeinsame Definition Strg gedrückt halten, mehrere Flächen anklicken
+und Strg loslassen.</li>
 <li>Gewichtsreduktion oder Zielmasse für den Entwurfsraum einstellen.
 Die erwartete Bauteilmasse enthält zusätzlich das Material der geschützten Bereiche.</li>
 <li>Geänderte Einstellungen mit <b>Übernehmen</b> anwenden.
@@ -1608,7 +1700,7 @@ Die <b>Prüfansicht</b> zeigt Gitter, Lager, Lasten und Warnungen vor dem Lauf.<
 <li>Die <b>Schnellanalyse</b> schätzt auf einem groben Gitter, wie viel Material sich
 unter der angegebenen Last einsparen lässt. Das Diagramm zeigt die Schätzspanne je
 Sicherheitsfaktor. Der hier gewählte Faktor ersetzt den Faktor des Werkstoffprofils.</li>
-<li><b>Generieren</b> startet die Optimierung und schreibt das Ergebnis und den Bericht.
+<li><b>Optimierung starten</b> berechnet und speichert das Ergebnis und den Bericht.
 Ist <b>Nachweis am fertigen Netz</b> aktiviert, prüft Voxwerk das fertige Bauteil
 auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 </ol>
@@ -1627,7 +1719,7 @@ The <b>Check view</b> shows the grid, supports, loads and warnings before the ru
 <li><b>Quick analysis</b> uses a coarse grid to estimate how much material can be removed
 under the specified load. The chart shows the estimated range for each safety factor.
 The factor selected here replaces the one in the material profile.</li>
-<li><b>Generate</b> runs the optimisation and writes the result and report.
+<li><b>Start optimization</b> computes and saves the result and report.
 With <b>Verification on the finished mesh</b> selected, Voxwerk checks the finished part
 on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
 </ol>
@@ -2000,7 +2092,8 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "what is outside, and the voxelisation would be guesswork. Close the "
         "mesh in CAD or with pymeshfix."
     ),
-    "Das Netz ist nicht wasserdicht. Für die Voxelisierung ist eine geschlossene Oberfläche erforderlich.": (
+    "Das Netz ist nicht wasserdicht. Für die Voxelisierung ist eine geschlossene"
+    " Oberfläche erforderlich.": (
         "The mesh is not watertight. Voxelisation requires a closed surface."
     ),
     (
@@ -3115,7 +3208,8 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "eine Fläche, an der sie angreift."
     ): ("The spring face does not hit a single boundary face. A spring needs a face to act on."),
     "Die Lastfläche hat den Flächeninhalt null. Wählen Sie eine Fläche für die Lasteinleitung.": (
-        "The selected load surface has zero area. Select a surface over which to distribute the load."
+        "The selected load surface has zero area. Select a surface over which to "
+        "distribute the load."
     ),
     "Die Achse der Fliehkraft braucht einen Punkt und eine Richtung ungleich null.": (
         "The axis of the centrifugal force needs a point and a non-zero direction."
@@ -3160,7 +3254,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Für den Druck braucht die Auswahl Dreiecke des Bauteils; es wurde kein Dreieck getroffen.": (
         "For the pressure the selection needs triangles of the part; no triangle was hit."
     ),
-    "Die ausgewählten Flächen haben zusammen einen Flächeninhalt von null.": "The selected faces have zero total area.",
+    (
+        "Die ausgewählten Flächen haben zusammen einen Flächeninhalt von null."
+    ): "The selected faces have zero total area.",
     "Die Kraft ist null; eine Bolzenpressung ergibt dann keinen Sinn.": (
         "The force is zero; a bolt bearing pressure then makes no sense."
     ),
@@ -3319,7 +3415,8 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "geschätzte Grenze": "estimated limit",
     "konservativ: kein Druckbonus, Schub am unteren Rand": (
-        "conservative assumptions: compressive strength set equal to tensile strength, low shear strength"
+        "conservative assumptions: compressive strength set equal to tensile "
+        "strength, low shear strength"
     ),
     "konservativ wie PLA; nur vier Einträge": "conservative like PLA; only four entries",
     "konservativ wie ABS; nur vier Einträge": "conservative like ABS; only four entries",
@@ -3377,7 +3474,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Topologieoptimierung für FDM-Bauteile und isotrope Werkstoffe.": (
         "Topology optimisation for FDM parts and isotropic materials."
     ),
-    "Konfigurationsdatei (.yaml) oder Projektdatei (.sopt)": "configuration file (.yaml) or project file (.sopt)",
+    (
+        "Konfigurationsdatei (.yaml) oder Projektdatei (.sopt)"
+    ): "configuration file (.yaml) or project file (.sopt)",
     "Name der Bauteillage aus der Konfiguration; ohne Angabe gilt 'richtung_wahl'": (
         "name of the part orientation from the configuration; without it 'richtung_wahl' applies"
     ),
@@ -3403,7 +3502,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "YAML-Konfiguration für das neue Projekt": "YAML configuration for the new project",
     "die Projektdatei (.sopt)": "the project file (.sopt)",
     "Projektname; ohne Angabe der Dateiname": "project name; without it the file name",
-    "maximale Iterationszahl für Läufe dieses Projekts": "maximum number of iterations for runs in this project",
+    (
+        "maximale Iterationszahl für Läufe dieses Projekts"
+    ): "maximum number of iterations for runs in this project",
     "Nachweis am fertigen Netz überspringen": "skip verification on the final mesh",
     "Spannung am Netz des Originalbauteils berechnen": (
         "calculate stress on the mesh of the original part"
@@ -3411,7 +3512,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Spannungsberechnung am Originalbauteil überspringen (Voreinstellung)": (
         "skip the stress calculation on the original part (default)"
     ),
-    "bei Überschreitung der zulässigen Auslastung keine Nachrechnung starten": "skip recalculation if the utilisation limit is exceeded",
+    (
+        "bei Überschreitung der zulässigen Auslastung keine Nachrechnung starten"
+    ): "skip recalculation if the utilisation limit is exceeded",
     "Inhalt einer Projektdatei und Vergleich mit den Bibliotheken": (
         "contents of a project file and comparison with the libraries"
     ),
@@ -3435,10 +3538,10 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "double-clicking a .sopt opens the project (Windows, only this user account)"
     ),
     "Dateizuordnung entfernen": "remove the file association",
-    "aktuelle Dateizuordnung anzeigen": (
-        "show the current file association"
-    ),
-    "Optimierung ausführen und Ergebnisbericht erstellen": "run the optimisation and generate the results report",
+    "aktuelle Dateizuordnung anzeigen": ("show the current file association"),
+    (
+        "Optimierung ausführen und Ergebnisbericht erstellen"
+    ): "run the optimisation and generate the results report",
     "Ordner für die Ergebnisse; ohne Angabe 'ergebnis' neben der Konfiguration": (
         "folder for the results; without it 'ergebnis' next to the configuration"
     ),

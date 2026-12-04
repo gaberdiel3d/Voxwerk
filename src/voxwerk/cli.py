@@ -270,7 +270,7 @@ def analysiere(args) -> int:
     """Schätzt in Minuten, bis zu welcher Gewichtsreduktion das Teil hält (Schnellanalyse).
 
     Kurzläufe auf grobem Gitter ohne Festigkeitsbedingung; Entwurf `docs/schnellanalyse_entwurf.md`.
-    Der Sicherheitsfaktor ist Pflicht und hat keinen Standardwert.
+    Der gewählte Sicherheitsfaktor ersetzt den Faktor des Werkstoffprofils.
     """
     from voxwerk.analyse.ablauf import Kurzlaufplan
     from voxwerk.analyse.ablauf import analysiere as analyse
@@ -361,12 +361,14 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     """
     zerleger = argparse.ArgumentParser(
         prog="voxwerk",
-        description="Topologieoptimierung für FDM-Bauteile aus einer Konfigurationsdatei.",
+        description="Topologieoptimierung für FDM-Bauteile und isotrope Werkstoffe.",
     )
     unter = zerleger.add_subparsers(dest="befehl", required=True)
 
     gemeinsam = argparse.ArgumentParser(add_help=False)
-    gemeinsam.add_argument("konfiguration", help="die YAML-Datei mit der Aufgabe")
+    gemeinsam.add_argument(
+        "konfiguration", help="Konfigurationsdatei (.yaml) oder Projektdatei (.sopt)"
+    )
     gemeinsam.add_argument(
         "--lage",
         default=None,
@@ -388,7 +390,7 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     a = unter.add_parser(
         "ausrichtung",
         parents=[gemeinsam],
-        help="die genannten Druckrichtungen kurz durchrechnen und eine vorschlagen",
+        help="Druckausrichtungen vergleichen und eine Ausrichtung empfehlen",
     )
     a.set_defaults(fkt=ausrichtung)
 
@@ -423,7 +425,7 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "projekt-anlegen",
         help="eine Konfiguration als Projektdatei (.sopt) speichern: Bauteil und Werte eingebettet",
     )
-    pa.add_argument("konfiguration", help="die Konfiguration, aus der gepackt wird")
+    pa.add_argument("konfiguration", help="YAML-Konfiguration für das neue Projekt")
     pa.add_argument("--ziel", default=None, metavar="DATEI", help="die Projektdatei (.sopt)")
     pa.add_argument("--name", default=None, help="Projektname; ohne Angabe der Dateiname")
     pa.add_argument("--maschine", default=None, metavar="NAME", help="Name des Maschineneintrags")
@@ -431,24 +433,32 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "--optimierung", default=None, metavar="NAME", help="Name des Optimierungseintrags"
     )
     pa.add_argument(
-        "--iterationen", type=int, default=None, metavar="N", help="Iterationsgrenze der Datei"
+        "--iterationen",
+        type=int,
+        default=None,
+        metavar="N",
+        help="maximale Iterationszahl für Läufe dieses Projekts",
     )
-    pa.add_argument("--kein-nachweis", action="store_true", help="der Nachweis am Netz läuft nicht")
+    pa.add_argument(
+        "--kein-nachweis", action="store_true", help="Nachweis am fertigen Netz überspringen"
+    )
     gruppe_pa = pa.add_mutually_exclusive_group()
     gruppe_pa.add_argument(
         "--mit-original",
         dest="mit_original",
         action="store_true",
-        help="die Spannung am Original wird am Netz gerechnet (Voreinstellung: nicht)",
+        help="Spannung am Netz des Originalbauteils berechnen",
     )
     gruppe_pa.add_argument(
         "--kein-original",
         dest="kein_original",
         action="store_true",
-        help="die Spannung am Original wird nicht gerechnet (gilt ohnehin; bleibt als Schalter)",
+        help="Spannungsberechnung am Originalbauteil überspringen (Voreinstellung)",
     )
     pa.add_argument(
-        "--keine-nachrechnung", action="store_true", help="keine Nachrechnung bei Überschreitung"
+        "--keine-nachrechnung",
+        action="store_true",
+        help="bei Überschreitung der zulässigen Auslastung keine Nachrechnung starten",
     )
     pa.set_defaults(fkt=projekt_anlegen)
 
@@ -506,12 +516,17 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
     )
     an.set_defaults(fkt=analysiere)
 
-    o = unter.add_parser("oberflaeche", help="die Oberfläche oeffnen")
+    o = unter.add_parser("oberflaeche", help="grafische Oberfläche öffnen")
     o.add_argument(
         "konfiguration",
         nargs="?",
         default=None,
-        help="Konfigurationsdatei, die gleich geöffnet wird; ohne Angabe leer starten",
+        help="Projekt- oder Konfigurationsdatei beim Start öffnen",
+    )
+    o.add_argument(
+        "--oberflaeche",
+        choices=("modern",),
+        help=argparse.SUPPRESS,
     )
     o.set_defaults(fkt=oberflaeche)
 
@@ -519,13 +534,13 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         "dateizuordnung",
         help="Doppelklick auf eine .sopt öffnet das Projekt (Windows, nur dieses Benutzerkonto)",
     )
-    d.add_argument("--entfernen", action="store_true", help="die Zuordnung wieder wegnehmen")
-    d.add_argument(
-        "--pruefen", action="store_true", help="nur zeigen, was eingetragen ist; ändert nichts"
-    )
+    d.add_argument("--entfernen", action="store_true", help="Dateizuordnung entfernen")
+    d.add_argument("--pruefen", action="store_true", help="aktuelle Dateizuordnung anzeigen")
     d.set_defaults(fkt=dateizuordnung)
 
-    r = unter.add_parser("rechne", parents=[gemeinsam], help="den ganzen Lauf rechnen")
+    r = unter.add_parser(
+        "rechne", parents=[gemeinsam], help="Optimierung ausführen und Ergebnisbericht erstellen"
+    )
     r.add_argument(
         "--ausgabe",
         default=None,
@@ -615,7 +630,9 @@ def baue_zerleger() -> tuple[argparse.ArgumentParser, tuple[str, ...]]:
         type=int,
         default=None,
         metavar="N",
-        help="Obergrenze der Iterationen, vom Anfang gezählt -- nicht die Zahl der weiteren",
+        help=(
+            "maximale Gesamtzahl der Iterationen einschließlich bereits abgeschlossener Iterationen"
+        ),
     )
     fs.add_argument(
         "--still",
@@ -661,7 +678,7 @@ def projekt_anlegen(args) -> int:
 
 
 _STATUSTEXT = {
-    "gleich": "gleich wie die Bibliothek",
+    "gleich": "stimmt mit dem Bibliothekseintrag überein",
     "geaendert": "weicht von der Bibliothek ab",
     "fehlt": "fehlt in der Bibliothek",
     "ohne_namen": "stammt aus keinem Eintrag",

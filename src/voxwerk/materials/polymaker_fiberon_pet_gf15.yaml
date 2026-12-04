@@ -1,0 +1,31 @@
+# Quelle SHA-256: cdb81cbccd54e790038caf17353bd91172713cb7d35f7d8e16f919124923b37b
+name: Polymaker Fiberon PET-GF15
+hersteller: Polymaker
+klasse: PET-GF15
+dichte_t_mm3: 1.43e-09
+steifigkeit:
+  E1_MPa: 4144.2
+  E3_MPa: 3428.9
+festigkeit:
+  Xt_MPa: 59.9
+  Zt_MPa: 48.2
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Quelle: Polymaker, TDS_FIBERON_PET-GF15_Compressed-compressed.pdf, im Dokument V1.0,
+  Seite 1. Typische Zugmoduln X-Y/Z als E1/E3, Zugfestigkeiten X-Y/Z als Xt/Zt. Dichte in g/cm³ mit
+  Faktor 1e-9 nach t/mm³ umgerechnet. Prüfkörper: Düse 300 °C, Bett 80 °C, 100 % Füllung, zwei Außenwände.
+  120 °C, 16 h getempert. Nicht gemessen, als Annahme geschätzt: nu12 = nu13 nach dem Modul (DuPont:
+  0,40 unter 1500 MPa, 0,35 von 1500 bis 10000 MPa), G13 nach Huber aus E1, E3 und nu13 (Scapin et al.
+  2021), Xc = Xt und Zc = Zt (Druck gleich Zug, nicht als konservativ belegt), S = 0,5 * Zt (Ticona,
+  Spritzguss). Entwurfsrechnung mit angenommenen Werten, kein messtechnisch abgesicherter Festigkeitsnachweis.
+  Die Profilstreuung folgt den Programmvorgaben. Die ±-Angaben im Datenblatt sind separat zu verstehen.'
+datenblatt:
+  bruchdehnung_xy_prozent: 4
+  bruchdehnung_z_prozent: 2.6
+  biegemodul_xy_MPa: 3705.4
+  biegemodul_z_MPa: 2998.4
+  biegefestigkeit_xy_MPa: 104.2
+  biegefestigkeit_z_MPa: 80.3
+  charpy_gekerbt_xy_kJ_m2: 8.7
+  charpy_ungekerbt_xy_kJ_m2: 27.2
+  charpy_ungekerbt_z_kJ_m2: 13.9

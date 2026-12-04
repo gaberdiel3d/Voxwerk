@@ -382,7 +382,7 @@ class FEOperator:
                 f"Die Skalierung muss die Form ({self.nel},) haben, angegeben ist {werte.shape}."
             )
         if not np.all(np.isfinite(werte)):
-            raise ValueError("Die Skalierung enthält Werte, die keine Zahlen sind.")
+            raise ValueError("Die Skalierung enthält einen nicht endlichen Wert.")
         if np.any(werte <= 0.0):
             raise ValueError(
                 "Die Skalierung enthält Werte kleiner oder gleich null. Leere Elemente "

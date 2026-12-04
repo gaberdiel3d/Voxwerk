@@ -893,7 +893,7 @@ class TestDuenneGeschuetztImBericht:
         )
         bericht = baue_bericht(duennebefund=befund, mindestdurchmesser_mm=3.0)
         zeilen = {z.name: z for z in bericht.abschnitt("Fertigung").zeilen}
-        assert zeilen["zu dünne Fläche"].wert == "0,00 %"
+        assert zeilen["zu dünne Fläche"].wert == "0 %"
         assert zeilen["dünn, aber geschützt"].wert == "1"
         assert "nicht als Mangel" in zeilen["dünn, aber geschützt"].anmerkung
 

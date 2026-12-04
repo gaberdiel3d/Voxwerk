@@ -41,6 +41,27 @@ def potenz(a: float) -> list[Stuetzpunkt]:
 
 
 class TestDiagramm:
+    def test_englisches_diagramm_uebersetzt_auch_legende_und_markierung(self):
+        from voxwerk.analyse.diagramm import baue_figur
+        from voxwerk.ui.sprache import setze_sprache, sprache
+
+        vorher = sprache()
+        try:
+            setze_sprache("en")
+            achse = baue_figur(ergebnis(potenz(0.7), 0.02)).axes[0]
+            assert achse.get_title() == "Weight reduction estimate"
+            assert achse.get_xlabel() == "Safety factor [–]"
+            assert achse.get_ylabel() == "Maximum weight reduction (%)"
+            assert {t.get_text() for t in achse.get_legend().get_texts()} == {
+                "Range of the estimate",
+                "estimated limit",
+                "Lower bound",
+            }
+            assert any(t.get_text().startswith("Factor 2:") for t in achse.texts)
+            assert any(t.get_text().startswith("Dashes mark") for t in achse.texts)
+        finally:
+            setze_sprache(vorher)
+
     def test_schreibt_ein_png(self, tmp_path: Path):
         pfad = tmp_path / "linie.png"
         zeichne_diagramm(ergebnis(potenz(0.7), 0.1), pfad)

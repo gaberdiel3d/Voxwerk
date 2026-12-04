@@ -144,9 +144,8 @@ def entwurf_aus_modell(
 
     if pfad.suffix.lower() == ".stl" and not einheit:
         raise ValueError(
-            f"Zu '{pfad.name}' fehlt die Längeneinheit. STL trägt keine -- die Datei "
-            "besteht nur aus Zahlen, und Millimeter anzunehmen wäre geraten. Gib sie "
-            "an (zum Beispiel 'mm' oder 'inch')."
+            f"Zu '{pfad.name}' fehlt die Längeneinheit. Gib für den Netzimport die Einheit "
+            "des Modells an, zum Beispiel 'mm' oder 'inch'."
         )
 
     unten, oben = _ausmasse(pfad, einheit)

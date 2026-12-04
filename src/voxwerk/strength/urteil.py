@@ -43,10 +43,9 @@ EINGEHALTEN = "Grenze eingehalten -- keine belastbare Festigkeitsaussage"
 #: Was die drei Stufen von `datenqualitaet` bedeuten, in einem Satz.
 HERKUNFT: dict[int, str] = {
     1: (
-        "Die Kennwerte sind **angesetzt**, nicht gemessen -- aus einer Materialklasse "
-        "abgeleitet oder geschätzt. Eine Festigkeitsaussage ist damit nicht belastbar, "
-        "egal wie die Zahlen aussehen. Was fehlt, sind Zugproben aus dem eigenen "
-        "Drucker mit den eigenen Einstellungen."
+        "Mindestens ein Kennwert ist angesetzt. Ohne Messwerte für den verwendeten "
+        "Werkstoff unter den vorgesehenen Herstellbedingungen ist die Festigkeitsaussage "
+        "nicht belastbar."
     ),
     2: (
         "Die Kennwerte sind aus Herstellerangaben **abgeleitet**: Ein Teil ist gemessen, "
@@ -82,37 +81,35 @@ def festigkeitsurteil(pruefung: Any, profil: Any) -> tuple[str, str]:
         )
     niedrig, mittel, _hoch = pruefung.bereich
     vorbehalt = HERKUNFT[qualitaet]
-    if getattr(profil, "ist_isotrop", False):
-        # Isotroper Modus: kein Drucker, keine Druckeinstellungen.
-        vorbehalt = vorbehalt.replace(
-            "aus dem eigenen Drucker mit den eigenen Einstellungen", "vom eigenen Werkstoff"
-        )
 
     if mittel > GRENZE:
         # **Schlechte Daten machen aus einem Riss keine Unsicherheit.**
         # Wenn schon der mittlere Wert die Grenze sprengt, ist das die
         # Aussage -- der Vorbehalt kommt hinten dran, nicht statt ihrer.
         grund = (
-            f"Die Auslastung {_z(mittel)} liegt über der Grenze 1,0, entschieden mit dem "
-            "mittleren Materialwert."
+            f"Mit dem mittleren Materialwert überschreitet die Auslastung ({_z(mittel)}) "
+            "die Grenze von 1,0."
         )
         return UEBERSCHRITTEN, _mit(grund, vorbehalt)
 
     if qualitaet == 1:
-        grund = f"Die Auslastung {_z(mittel)} liegt unter der Grenze 1,0."
+        grund = (
+            f"Mit dem mittleren Materialwert hält die Auslastung ({_z(mittel)}) "
+            "die Grenze von 1,0 ein."
+        )
         return EINGEHALTEN, _mit(grund, vorbehalt)
 
     if niedrig <= GRENZE:
         grund = (
-            f"Auch mit dem niedrigen Materialwert bleibt die Auslastung bei {_z(niedrig)} "
-            "unter der Grenze 1,0. Die Streuung trägt das Urteil damit nicht."
+            f"Auch mit dem niedrigen Materialwert hält die Auslastung ({_z(niedrig)}) "
+            "die Grenze von 1,0 ein."
         )
         return MIT_UNGUENSTIGEN, _mit(grund, vorbehalt)
 
     grund = (
-        f"Mit dem mittleren Materialwert hält es ({_z(mittel)}), mit dem niedrigen nicht "
-        f"mehr ({_z(niedrig)}). Ob das Bauteil hält, entscheidet damit die Streuung des "
-        "Werkstoffs -- nicht die Rechnung."
+        f"Mit dem mittleren Materialwert liegt die Auslastung bei {_z(mittel)}, "
+        f"mit dem niedrigen bei {_z(niedrig)}. Nur mit dem niedrigen Wert wird "
+        "die Grenze von 1,0 überschritten."
     )
     return ABHAENGIG, _mit(grund, vorbehalt)
 

@@ -331,7 +331,9 @@ class Lastfall:
                 f"angegeben ist die Form {kraft.shape}."
             )
         if not np.all(np.isfinite(kraft)):
-            raise ValueError(f"Der Kraftvektor von Lastfall {self.nummer} enthält keine Zahlen.")
+            raise ValueError(
+                f"Der Kraftvektor von Lastfall {self.nummer} enthält einen nicht endlichen Wert."
+            )
         if not np.any(kraft):
             raise ValueError(
                 f"Lastfall {self.nummer} hat einen Kraftvektor aus lauter Nullen. "

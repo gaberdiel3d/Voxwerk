@@ -1,0 +1,32 @@
+# Quelle SHA-256: 11c25587baddff2d5fada59a14c9e65944da102a1e3ab8f1522815324b74937f
+name: Polymaker Fiberon PA612-CF15 (trocken)
+hersteller: Polymaker
+klasse: PA612-CF15
+dichte_t_mm3: 1.03e-09
+steifigkeit:
+  E1_MPa: 5136.7
+  E3_MPa: 2786.4
+festigkeit:
+  Xt_MPa: 91.9
+  Zt_MPa: 48.3
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Quelle: Polymaker, TDS_FIBERON_PA612-CF15_V1.1_EN.pdf, im Dokument V1.1, Seite 1. Typische
+  Zugmoduln X-Y/Z als E1/E3, Zugfestigkeiten X-Y/Z als Xt/Zt. Dichte in g/cm³ mit Faktor 1e-9 nach t/mm³
+  umgerechnet. Prüfkörper: Düse 300 °C, Bett 50 °C, 100 % Füllung, zwei Außenwände. 100 °C, 16 h getempert.
+  Trockener Prüfzustand. Die feucht konditionierte Messreihe steht separat im Datenblatt. Nicht gemessen,
+  als Annahme geschätzt: nu12 = nu13 nach dem Modul (DuPont: 0,40 unter 1500 MPa, 0,35 von 1500 bis
+  10000 MPa), G13 nach Huber aus E1, E3 und nu13 (Scapin et al. 2021), Xc = Xt und Zc = Zt (Druck gleich
+  Zug, nicht als konservativ belegt), S = 0,5 * Zt (Ticona, Spritzguss). Entwurfsrechnung mit angenommenen
+  Werten, kein messtechnisch abgesicherter Festigkeitsnachweis. Die Profilstreuung folgt den Programmvorgaben.
+  Die ±-Angaben im Datenblatt sind separat zu verstehen.'
+datenblatt:
+  bruchdehnung_xy_prozent: 2.6
+  bruchdehnung_z_prozent: 2.1
+  biegemodul_xy_MPa: 4583.5
+  biegemodul_z_MPa: 2264.8
+  biegefestigkeit_xy_MPa: 138
+  biegefestigkeit_z_MPa: 73.5
+  charpy_gekerbt_xy_kJ_m2: 8.1
+  charpy_ungekerbt_xy_kJ_m2: 29.9
+  charpy_ungekerbt_z_kJ_m2: 12.6

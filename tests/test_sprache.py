@@ -196,18 +196,18 @@ class TestDasFensterSchaltetUm:
 
     def test_die_knoepfe_werden_englisch(self, fenster):
         deutsch = self._knoepfe(fenster)
-        assert "Generieren" in deutsch
+        assert "Optimierung starten" in deutsch
 
         fenster._sprache_umstellen("en")
         englisch = self._knoepfe(fenster)
-        assert "Generate" in englisch
-        assert "Generieren" not in englisch
+        assert "Start optimization" in englisch
+        assert "Optimierung starten" not in englisch
 
     def test_und_wieder_deutsch(self, fenster):
         """Der Fehler aus dem ersten Versuch: Es ging nur hin, nicht zurück."""
         fenster._sprache_umstellen("en")
         fenster._sprache_umstellen("de")
-        assert "Generieren" in self._knoepfe(fenster)
+        assert "Optimierung starten" in self._knoepfe(fenster)
 
     def test_zweimal_hin_und_her_bleibt_stabil(self):
         """Ein Übersetzer, der seinen Urtext verliert, fällt erst beim
@@ -220,7 +220,7 @@ class TestDasFensterSchaltetUm:
                 f._sprache_umstellen("en")
                 f._sprache_umstellen("de")
             texte = [b.text() for b in f.findChildren(qt.QPushButton) if b.text().strip()]
-            assert "Generieren" in texte
+            assert "Optimierung starten" in texte
         finally:
             f.close()
 
@@ -350,6 +350,9 @@ class TestDieAllgemeinenEinstellungen:
             def exec(self):
                 return qt.QDialog.DialogCode.Accepted
 
+            def gewaehlte_oberflaeche(self):
+                return "klassisch"
+
             def gewaehlte_sprache(self):
                 return "en"
 
@@ -392,6 +395,9 @@ class TestDieAllgemeinenEinstellungen:
 
             def exec(self):
                 return qt.QDialog.DialogCode.Rejected
+
+            def gewaehlte_oberflaeche(self):
+                return "klassisch"
 
             def gewaehlte_sprache(self):
                 return "en"

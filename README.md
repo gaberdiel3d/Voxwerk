@@ -172,7 +172,7 @@ Definition (Lager, Kraft, Offset) auf alle gesammelten Stellen legt.
 gespeicherten Werten.
 
 **Die Werkstoffprofile bringt das Programm mit.** Eigene gehören nach
-`%APPDATA%oxwerk\materials` (unter Linux und macOS
+`%APPDATA%\voxwerk\materials` (unter Linux und macOS
 `~/.config/voxwerk/materials`); ein `materials/` neben der
 Konfigurationsdatei gilt nur für dieses Projekt. Bei gleichem Namen
 gewinnt der nähere Ordner, und der Bericht nennt, woher das Profil kam.
@@ -265,8 +265,23 @@ eigens gerechnet.
 python -m voxwerk oberflaeche
 ```
 
-Links der Dialog, rechts das Bauteil in 3D. Der Lauf läuft in einem
-eigenen Faden, das Fenster bleibt ansprechbar.
+Links stehen die zum Arbeitsbereich passenden Einstellungen, in der Mitte das
+Modell und rechts die Projektübersicht mit den Eigenschaften der ausgewählten
+Definition.
+**Vorbereiten**, **Rechnen** und **Ergebnis** wechseln die Einstellungen und Befehle
+gemeinsam. Ein Klick oder Doppelklick auf ein Lager, eine Kraft oder einen Bereich
+zeigt rechts die direkt bearbeitbaren Eigenschaften. Dazu gehören Name,
+Lagerrichtungen, Kraftkomponenten, Lastfall, Druck, Torsion, Momente,
+Federsteifigkeiten und verfügbare Offsets. „Eigenschaften übernehmen“ wendet die
+Änderungen an. Rechts öffnet „Alle Definitionen bearbeiten …“ die Gesamtliste.
+Das Protokoll lässt sich einblenden.
+Ausgewählte Definitionen lassen sich in der Projektübersicht mit **Entf** oder per
+Rechtsklick löschen. Bei Lagern und Kräften werden ihre automatisch zugeordneten
+Schutzzonen mit entfernt; eigenständige geschützte Bereiche bleiben erhalten.
+
+Unter **Ergebnis** lassen sich gespeicherte Läufe öffnen und das angezeigte
+Ergebnis als STL oder STEP exportieren. Das Dateimenü enthält den Export
+des gesamten Projekts als Archiv.
 
 **Markieren durch Anklicken.** Das Programm wertet die ganze Fläche
 unter dem Klick aus, nicht nur den Punkt: Eine **Zylinderfläche** gibt
@@ -275,9 +290,12 @@ genau, `spikes/m8_zylinderfit.py`), eine **ebene Fläche** ihre
 Ausdehnung und Lage. Ein Lager an einer Bohrung wird damit zum
 Zylinder und nicht zu einer Ebene durch den Trefferpunkt.
 
-**Die Liste.** "Lager und Kräfte ..." über der 3D-Ansicht zeigt alles,
+**Die Liste.** „Alle Definitionen bearbeiten …“ unter der Projektübersicht zeigt alles,
 was angelegt ist, in einer Tabelle: Name, Lastfall, die drei
 Kraftkomponenten in N und die Auswahlgeometrie zum Wiedererkennen.
+Kategorie-Reiter und eine Suche grenzen die Liste ein. Je Kategorie erscheinen nur
+die passenden Spalten, etwa die gesperrten Richtungen bei Lagern oder die
+Kraftkomponenten bei Kräften. Ausgewählte Zeilen lassen sich auch mit Entf löschen.
 Ändern und löschen geht dort; verbindlich wird es mit OK. Was die
 Tabelle nicht zeigt -- Moment, Verteilung, die Geometrie selbst --,
 bleibt dabei erhalten.
@@ -305,6 +323,15 @@ folgt. Nach dem Lauf stehen im Bericht Masse, Steifigkeit und
 Auslastung **vorher und nachher**; "Datei -> Ergebnis exportieren ..."
 legt das STL dorthin, wo man es braucht.
 
+Die **Einstellungen** sind in die scrollbaren Seiten **Allgemein**, **Darstellung**
+und **Bedienung** gegliedert. Ein Zahlenbeispiel zeigt Sprache, Trennzeichen und
+Längeneinheit vor dem Bestätigen. Änderungen an Transparenz und verdeckten Kanten
+werden direkt am Modell angezeigt. **Übernehmen** speichert die Auswahl bei
+geöffnetem Dialog, **OK** speichert und schließt ihn. **Abbrechen** verwirft die
+Änderungen seit dem letzten Übernehmen. Der Standardwerte-Button betrifft die
+jeweils geöffnete Seite. Programmkürzel wie Strg+S stehen für die 3D-Aktionen
+nicht zur Verfügung.
+
 Unter **Einstellungen** stehen die Angaben, die zum Nutzer gehören und
 nicht zum Bauteil: die **Sprache** (Deutsch oder Englisch) und das
 **Dezimaltrennzeichen** (wie die Sprache, Komma oder Punkt). Beide
@@ -314,17 +341,32 @@ will vielleicht trotzdem deutsche Zahlen lesen. "1.234" heißt hier
 tausendzweihundertvierunddreißig und dort eins Komma zwei drei vier;
 wer das verwechselt, liegt um den Faktor tausend daneben.
 
-**Die Meldungen der Rechnung bleiben deutsch** -- das Konzept verlangt
-deutsche Fehlermeldungen, und eine halb übersetzte Meldung wäre
-schlechter als eine ganze. Beim Umschalten sagt die Statuszeile es.
+Die Spracheinstellung gilt auch für die Meldungen im Laufprotokoll und für die Berichte.
 
 ## Werkstoffe
 
-Unter `materials/` liegen 21 Profile: das handgepflegte `pla_basic`, 13,
+Unter `materials/` liegen 39 Profile: das handgepflegte `pla_basic`, 13,
 die aus technischen Datenblättern von Bambu und Polymaker entstanden
 sind (`scripts/filamente_importieren.py`, Quelle in
-`daten/filamente_datenblaetter.csv`), und 7 generische (`generisch_*`:
+`daten/filamente_datenblaetter.csv`), sieben zusätzlich aus den bereitgestellten
+Bambu-Datenblättern (ABS-GF, PA6-GF, PA6-CF, PAHT-CF, PET-CF, PETG-CF, PLA-CF),
+ein vorläufiges PPA-CF-Profil mit ausdrücklich angenommenen Querkontraktionszahlen,
+zehn weitere Profile aus Polymaker-Datenblättern (Fiberon und G-Flex PETG)
+und 7 generische (`generisch_*`:
 ABS, ASA, Nylon, PETG, PLA, Aluminium 6061-T6, Stahl S235).
+
+Die sieben zusätzlichen Bambu-Profile und die zehn neuen Polymaker-Profile
+verwenden den Datenblatt-Modus: Gemessene Dichte,
+Zugmoduln und Zugfestigkeiten stehen getrennt von den sechs beim Laden ergänzten
+Annahmen (`material/schaetzung.py`, als `angenommen` markiert). Biegewerte,
+Bruchdehnungen und Charpy-Werte stehen in eigenen Informationsfeldern und ersetzen
+keine Zug-, Druck- oder Schubkennwerte. Herkunft und Prüfbedingungen stehen im
+jeweiligen `probenprofil`. Bei PLA-CF bleibt der ungekerbte Charpy-Wert in Z offen,
+weil das gelieferte Datenblatt die letzte Tabellenzeile nochmals als X-Y bezeichnet.
+PPA-CF ist ausdrücklich vorläufig: ν12 = ν13 = 0,35 wurden auf Nutzerwunsch als
+Expertenannahmen eingetragen. E1 = 11800 MPa liegt außerhalb der bestehenden
+automatischen Poisson-Regel. Profilname und Herkunftstext kennzeichnen diese
+Annahmen; die automatische Schätzregel wurde nicht erweitert.
 
 **Datenblätter nennen fünf der elf Zahlen**, die ein Profil braucht:
 Dichte, beide E-Moduln und beide Zugfestigkeiten. Es fehlen nu12, nu13,
@@ -362,8 +404,18 @@ Beide schreiben **in die Felder**, wo die Zahlen zu sehen und zu ändern
 sind. Jedes Feld trägt seine Einheit hinter sich und erklärt sich, wenn
 die Maus darüber steht.
 
-Die Profile lassen sich nach **Hersteller** und **Material** filtern;
-beides steht im Profil und wird beim Import gesetzt.
+Im Materialbereich zeigt **Aktives Profil** den verwendeten Werkstoff in einem
+aufklappbaren Auswahlfeld. Das Menü gruppiert die Profile nach Hersteller.
+Klammerzusätze zu Prüfzustand und Annahmen lassen sich per Mauszeiger anzeigen.
+Das mitgelieferte Beispielprofil PLA Basic steht unter **Generisch**.
+Ein anderes Material wird durch die Auswahl eines Profils übernommen.
+**Material hinzufügen ...** erstellt ein eigenes Profil auf Basis der aktuell
+angezeigten Werte. Nach der Namenswahl lassen sich die Kennwerte bearbeiten.
+Das neue Profil steht anschließend in allen Projekten zur Auswahl.
+Im Menü **Aktives Profil** speichert **Aktives Profil exportieren ...** die aktuell
+angezeigten Materialwerte als YAML-Datei zum Teilen. Empfänger können die Datei im
+selben Menü mit **Materialprofil importieren ...** in ihre Materialbibliothek
+aufnehmen. Bei einem belegten Namen fragt Voxwerk nach einem neuen Namen.
 
 Wer es genauer braucht, misst: Das ist der einzige Weg zu
 `datenqualitaet: 3`, und das Feld `probenprofil` ist dafür da zu sagen,

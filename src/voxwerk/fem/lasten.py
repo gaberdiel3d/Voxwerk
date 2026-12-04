@@ -64,7 +64,7 @@ def _pruefe_knoten(knotenkoordinaten: np.ndarray) -> np.ndarray:
     if koordinaten.shape[0] == 0:
         raise ValueError("Die Knotenmenge ist leer; darauf lässt sich keine Last verteilen.")
     if not np.all(np.isfinite(koordinaten)):
-        raise ValueError("Die Knotenkoordinaten enthalten Werte, die keine Zahlen sind.")
+        raise ValueError("Die Knotenkoordinaten enthalten einen nicht endlichen Wert.")
     return koordinaten
 
 
@@ -94,7 +94,10 @@ def schwerkraft_elementlasten(
     maske = np.asarray(materiell, dtype=bool)
     r = np.asarray(richtung, dtype=np.float64).ravel()
     if r.size != 3 or not np.all(np.isfinite(r)) or not np.linalg.norm(r) > 0.0:
-        raise ValueError(f"Die Richtung der Schwerkraft braucht drei Zahlen ungleich null: {r}.")
+        raise ValueError(
+            "Für die Schwerkraftrichtung sind drei endliche Komponenten erforderlich, "
+            f"davon mindestens eine ungleich null. Eingabe: {r}."
+        )
     if not (np.isfinite(beschleunigung_m_s2) and beschleunigung_m_s2 > 0.0):
         raise ValueError(
             f"Die Beschleunigung muss positiv sein, angegeben ist {beschleunigung_m_s2}."
@@ -240,7 +243,7 @@ def druckkraft_aus_flaechenvektor(summe: np.ndarray, gesamt: float, druck_MPa: f
         gesamt: Die Summe der Beträge A_i in mm^2.
     """
     if gesamt <= 0.0:
-        raise ValueError("Die getroffenen Flächen haben keinen Inhalt.")
+        raise ValueError("Die ausgewählten Flächen haben zusammen einen Flächeninhalt von null.")
     if np.linalg.norm(summe) < 0.5 * gesamt:
         raise ValueError(
             "Die Auswahl enthält Flächen verschiedener Richtung (die Vektorfläche hebt sich auf, "
@@ -278,7 +281,7 @@ def gleichmaessige_kraft(knotenkoordinaten: np.ndarray, kraft_N: Vektor3) -> np.
     if kraft.size != 3:
         raise ValueError(f"Die Kraft braucht drei Werte, angegeben sind {kraft.size}.")
     if not np.all(np.isfinite(kraft)):
-        raise ValueError(f"Die Kraft enthält Werte, die keine Zahlen sind: {kraft}.")
+        raise ValueError(f"Die Kraft enthält einen nicht endlichen Wert: {kraft}.")
     return np.tile(kraft / koordinaten.shape[0], (koordinaten.shape[0], 1))
 
 
@@ -410,7 +413,7 @@ def kraeftepaar_feld(
     if moment.size != 3:
         raise ValueError(f"Das Moment braucht drei Werte, angegeben sind {moment.size}.")
     if not np.all(np.isfinite(moment)):
-        raise ValueError(f"Das Moment enthält Werte, die keine Zahlen sind: {moment}.")
+        raise ValueError(f"Das Moment enthält einen nicht endlichen Wert: {moment}.")
     if gewichte is None:
         w = np.ones(koordinaten.shape[0])
     else:

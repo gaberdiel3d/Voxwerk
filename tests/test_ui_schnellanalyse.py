@@ -110,7 +110,7 @@ class TestFaktorFeld:
 
     def test_die_beschriftung_erklaert_den_faktor(self, dialog):
         text = dialog._faktor.toolTip()
-        assert "Last" in text and "Festigkeit" in text
+        assert "Last" in text and "Sicherheitsfaktor" in text
 
 
 class TestRechnen:

@@ -1,0 +1,31 @@
+# Quelle SHA-256: da5cf1c579aff86f34f2a6f75377b6feba2f551335e1c32a9b0ed16be7ac76fe
+name: Polymaker G-Flex PETG
+hersteller: Polymaker
+klasse: G-Flex PETG
+dichte_t_mm3: 1.25e-09
+steifigkeit:
+  E1_MPa: 431.49
+  E3_MPa: 330.7
+festigkeit:
+  Xt_MPa: 40.27
+  Zt_MPa: 18.49
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Quelle: Polymaker, TDS-000032_G-Flex_PETG_V2.0_-5.pdf, im Dokument V1.0, Seite 1. Typische
+  Zugmoduln X-Y/Z als E1/E3, Zugfestigkeiten X-Y/Z als Xt/Zt. Dichte in g/cm³ mit Faktor 1e-9 nach t/mm³
+  umgerechnet. Prüfkörper: Düse 230 °C, Bett 70 °C, 100 % Füllung, zwei Außenwände. Prüfzustand wie
+  gedruckt. Die sichtbare Tabelle meldet bei ungekerbtem Charpy in X-Y und Z jeweils keinen Bruch bei
+  5 J. Beide Zahlenfelder bleiben offen. Das linear-elastische Modell beschreibt den Anfangsbereich,
+  große Verformungen werden damit nicht modelliert. Nicht gemessen, als Annahme geschätzt: nu12 = nu13
+  nach dem Modul (DuPont: 0,40 unter 1500 MPa, 0,35 von 1500 bis 10000 MPa), G13 nach Huber aus E1,
+  E3 und nu13 (Scapin et al. 2021), Xc = Xt und Zc = Zt (Druck gleich Zug, nicht als konservativ belegt),
+  S = 0,5 * Zt (Ticona, Spritzguss). Entwurfsrechnung mit angenommenen Werten, kein messtechnisch abgesicherter
+  Festigkeitsnachweis. Die Profilstreuung folgt den Programmvorgaben. Die ±-Angaben im Datenblatt sind
+  separat zu verstehen.'
+datenblatt:
+  bruchdehnung_xy_prozent: 306.53
+  bruchdehnung_z_prozent: 104.82
+  biegemodul_xy_MPa: 451.55
+  biegemodul_z_MPa: 350.29
+  biegefestigkeit_xy_MPa: 13.96
+  biegefestigkeit_z_MPa: 10.61

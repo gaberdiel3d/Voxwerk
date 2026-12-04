@@ -26,6 +26,7 @@ from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, Analyseergebnis, analysi
 from voxwerk.analyse.diagramm import zeichne_diagramm
 from voxwerk.analyse.schnell import bestimme_haltegrenze, haltegrenze_voll_zu_hoch
 from voxwerk.analyse.speicher import analyse_pfad, schreibe_analyse
+from voxwerk.ui.sprache import uebersetze
 
 FADEN_HINWEIS = "Die Analyse läuft; sie dauert je nach Bauteil ein bis fünf Minuten."
 
@@ -94,9 +95,10 @@ class AnalyseDialog(QtWidgets.QDialog):
 
         anordnung = QtWidgets.QVBoxLayout(self)
         erklaerung = QtWidgets.QLabel(
-            "Kurzläufe auf grobem Gitter schätzen, bis zu welcher Gewichtsreduktion das Teil "
-            "unter der angegebenen Last noch hält. Das ist eine Schätzung mit Spanne, keine "
-            "Prüfung; die Festigkeitskennwerte sind angesetzt."
+            "Kurze Optimierungsläufe auf einem groben Gitter schätzen die erreichbare "
+            "Gewichtsreduktion unter den angegebenen Lasten. Die Spanne beruht auf "
+            "angenommenen Festigkeitswerten. Für den Festigkeitsnachweis ist eine gesonderte "
+            "Prüfung erforderlich."
         )
         erklaerung.setWordWrap(True)
         anordnung.addWidget(erklaerung)
@@ -109,9 +111,9 @@ class AnalyseDialog(QtWidgets.QDialog):
         self._faktor.setRange(1.0, 10.0)
         self._faktor.setValue(SICHERHEIT_STANDARD)
         self._faktor.setToolTip(
-            "Das Teil soll die so viel fache Last aushalten: Spannung mal Faktor durch Festigkeit "
-            "darf höchstens 1 sein. Mit 2 bleibt noch Platz für die doppelte Last. Nicht unter 1. "
-            "Der Sicherheitsfaktor des Werkstoffprofils kommt nicht noch einmal dazu."
+            "Der Sicherheitsfaktor gibt an, welches Vielfache der angegebenen Last das Bauteil "
+            "rechnerisch tragen soll. Bei Faktor 2 wird die doppelte Last angesetzt. Dieser "
+            "Wert ersetzt den Sicherheitsfaktor des Werkstoffprofils."
         )
         self._faktor.valueChanged.connect(self._faktor_geaendert)
         reihe.addWidget(self._faktor)
@@ -149,7 +151,7 @@ class AnalyseDialog(QtWidgets.QDialog):
 
         unten = QtWidgets.QHBoxLayout()
         unten.addStretch(1)
-        self._knopf_schliessen = QtWidgets.QPushButton("Schliessen")
+        self._knopf_schliessen = QtWidgets.QPushButton("Schließen")
         self._knopf_schliessen.clicked.connect(self.close)
         unten.addWidget(self._knopf_schliessen)
         anordnung.addLayout(unten)
@@ -165,7 +167,7 @@ class AnalyseDialog(QtWidgets.QDialog):
         self._faktor.setEnabled(not laeuft)
         self._balken.setVisible(laeuft)
         if laeuft:
-            self._satz.setText(FADEN_HINWEIS)
+            self._satz.setText(uebersetze(FADEN_HINWEIS))
 
     def _rechnen(self) -> None:
         if self._rechnet:
@@ -181,7 +183,7 @@ class AnalyseDialog(QtWidgets.QDialog):
         self._werk.start()
 
     def _protokolliere(self, zeile: str) -> None:
-        self._protokoll.appendPlainText(zeile.rstrip())
+        self._protokoll.appendPlainText(uebersetze(zeile.rstrip()))
 
     def _fertig(self, ergebnis: Analyseergebnis) -> None:
         self._setze_laeuft(False)
@@ -190,7 +192,7 @@ class AnalyseDialog(QtWidgets.QDialog):
 
     def _gescheitert(self, grund: str) -> None:
         self._setze_laeuft(False)
-        self._satz.setText(f"Die Analyse ist gescheitert: {grund}")
+        self._satz.setText(uebersetze(f"Die Analyse ist gescheitert: {grund}"))
         self._bild.clear()
 
     # ------------------------------------------------------------------ #
@@ -206,7 +208,9 @@ class AnalyseDialog(QtWidgets.QDialog):
             # Beim ersten Faktor hielt schon der volle Raum nicht, es wurde nichts gerechnet.
             if faktor * e.auslastung_voll < 1.0:
                 self._satz.setText(
-                    "Für diesen Faktor liegen keine Kurzläufe vor. Bitte Rechnen drücken."
+                    uebersetze(
+                        "Für diesen Faktor liegen keine Kurzläufe vor. Bitte Rechnen drücken."
+                    )
                 )
                 self._bild.clear()
             else:
@@ -235,7 +239,7 @@ class AnalyseDialog(QtWidgets.QDialog):
             f" mm; Kurzläufe auf {ergebnis.voxelkante_mm:.2f} mm ({ergebnis.elemente} Elemente), "
             f"{ergebnis.sekunden:.0f} s."
         )
-        self._satz.setText(ergebnis.haltegrenze.text + zusatz)
+        self._satz.setText(uebersetze(ergebnis.haltegrenze.text) + uebersetze(zusatz))
         if not ergebnis.grenzen:
             self._bild.clear()
             return

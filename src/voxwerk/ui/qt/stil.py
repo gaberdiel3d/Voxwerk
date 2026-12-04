@@ -107,6 +107,17 @@ QToolBar {{ background: {f["grund"]}; border: none; spacing: 2px; }}
 QToolButton {{ border: 1px solid transparent; border-radius: 4px; padding: 3px 4px; }}
 QToolButton:hover {{ background: {f["erhoben"]}; border-color: {f["rand"]}; }}
 QToolButton:checked {{ background: {f["rand"]}; border-color: {f["akzent"]}; }}
+QPushButton#materialauswahl {{
+    background: {f["feld"]}; color: {f["text"]}; border: 1px solid {f["gedaempft"]};
+    border-radius: 4px; padding: 6px 28px 6px 10px; text-align: left;
+}}
+QPushButton#materialauswahl:hover, QPushButton#materialauswahl:pressed {{
+    background: {f["erhoben"]}; border-color: {f["akzent"]};
+}}
+QPushButton#materialauswahl::menu-indicator {{
+    subcontrol-origin: padding; subcontrol-position: center right;
+    right: 10px; width: 12px;
+}}
 QSplitter::handle {{ background: {f["grund"]}; }}
 QStatusBar {{ background: {f["feld"]}; color: {f["gedaempft"]}; }}
 QScrollBar:vertical {{ background: {f["grund"]}; width: 10px; }}

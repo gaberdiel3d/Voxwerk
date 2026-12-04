@@ -1,0 +1,31 @@
+# Quelle SHA-256: 2a2f32e737ecae8509160bcadd33ab263c26cd8e7d6334f38e935890136b0c66
+name: Polymaker Fiberon PPS-GF20
+hersteller: Polymaker
+klasse: PPS-GF20
+dichte_t_mm3: 1.36e-09
+steifigkeit:
+  E1_MPa: 4552
+  E3_MPa: 2557.2
+festigkeit:
+  Xt_MPa: 64.1
+  Zt_MPa: 22.9
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Quelle: Polymaker, TDS_FIBERON_PPS-GF20_V1.1.pdf, im Dokument V1.1, Seite 1. Typische
+  Zugmoduln X-Y/Z als E1/E3, Zugfestigkeiten X-Y/Z als Xt/Zt. Dichte in g/cm³ mit Faktor 1e-9 nach t/mm³
+  umgerechnet. Prüfkörper: Düse 330–350 °C, Bett 90 °C, 100 % Füllung, zwei Außenwände. 130 °C, 10 h
+  getempert. Nicht gemessen, als Annahme geschätzt: nu12 = nu13 nach dem Modul (DuPont: 0,40 unter 1500
+  MPa, 0,35 von 1500 bis 10000 MPa), G13 nach Huber aus E1, E3 und nu13 (Scapin et al. 2021), Xc = Xt
+  und Zc = Zt (Druck gleich Zug, nicht als konservativ belegt), S = 0,5 * Zt (Ticona, Spritzguss). Entwurfsrechnung
+  mit angenommenen Werten, kein messtechnisch abgesicherter Festigkeitsnachweis. Die Profilstreuung
+  folgt den Programmvorgaben. Die ±-Angaben im Datenblatt sind separat zu verstehen.'
+datenblatt:
+  bruchdehnung_xy_prozent: 2
+  bruchdehnung_z_prozent: 1.1
+  biegemodul_xy_MPa: 4110.7
+  biegemodul_z_MPa: 2605.7
+  biegefestigkeit_xy_MPa: 102.3
+  biegefestigkeit_z_MPa: 45.7
+  charpy_gekerbt_xy_kJ_m2: 7.3
+  charpy_ungekerbt_xy_kJ_m2: 27.3
+  charpy_ungekerbt_z_kJ_m2: 4.3

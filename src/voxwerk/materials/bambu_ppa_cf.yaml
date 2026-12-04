@@ -1,0 +1,44 @@
+# Quelle SHA256: bfc041b0898b8d0a183e0622143d6978cfb95df12ccf51a7515b4a0934e45951
+name: Bambu PPA-CF (vorläufig – ν angenommen)
+steifigkeit:
+  E1_MPa: 11800.0
+  E3_MPa: 4300.0
+  nu12: 0.35
+  nu13: 0.35
+festigkeit:
+  Xt_MPa: 168.0
+  Zt_MPa: 57.0
+streuung:
+  Zt: 0.3
+  S: 0.4
+  G13: 0.4
+dichte_t_mm3: 1.25e-09
+sicherheitsfaktor: 2.0
+datenqualitaet: 1
+probenprofil: 'Quelle: Bambu Lab, Bambus_PPA-CF_Technical_Data_Sheet_2ab26420-79f5-4692-888e-090006814050.pdf,
+  im Dokument V1.0, Seite 2 (Kennwerte), Seite 3 (Prüfkörper). Young''s Modulus X-Y nach E1, Z nach E3;
+  Tensile Strength X-Y nach Xt, Z nach Zt. Dichte 1,25 g/cm³ mit Faktor 1e-9 nach t/mm³ umgerechnet. Biegung,
+  Bruchdehnung und Charpy nur als zusätzliche Datenblattwerte. Prüfkörper: Düse 290 °C, Bett 110 °C, Kammer
+  52 °C, Geschwindigkeit 80 mm/s, Infill 100 %, nicht getempert. VORLÄUFIG: nu12 = nu13 = 0,35 sind auf
+  ausdrücklichen Nutzerwunsch angenommene Expertenwerte, weder Bambu-Messwerte noch aus den Datenblattwerten
+  berechnet. E1 = 11800 MPa liegt außerhalb der automatischen Poisson-Regel (bis 10000 MPa). Die explizit
+  eingetragenen nu-Werte werden vom Leser nicht automatisch im Feld angenommen erfasst; diese Herkunftsangabe
+  und der Profilname kennzeichnen sie deshalb ausdrücklich. G13 wird nach Huber ergänzt; Xc = Xt, Zc =
+  Zt und S = 0,5 * Zt sind ebenfalls Annahmen (Druck gleich Zug nicht als konservativ belegt). Entwurfsrechnung
+  für vorläufige Vergleiche, kein messtechnisch abgesicherter Festigkeitsnachweis. Streuung Zt=0,3, S=0,4,
+  G13=0,4 sind Programm-Ansätze, nicht die ±-Angaben des Datenblatts; Sicherheitsfaktor 2,0. Recherche:
+  https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/ans_thry/thy_str1.html (unabhängige Materialkonstanten),
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC10096896/ (Richtungsabhängigkeit bei anderem CF-Nylon, keine
+  PPA-CF-Kennwerte).'
+hersteller: Bambu
+klasse: PPA-CF
+datenblatt:
+  bruchdehnung_xy_prozent: 3.2
+  bruchdehnung_z_prozent: 0.9
+  biegemodul_xy_MPa: 9860.0
+  biegemodul_z_MPa: 3240.0
+  biegefestigkeit_xy_MPa: 208.0
+  biegefestigkeit_z_MPa: 63.0
+  charpy_gekerbt_xy_kJ_m2: 6.5
+  charpy_ungekerbt_xy_kJ_m2: 41.7
+  charpy_ungekerbt_z_kJ_m2: 4.3

@@ -33,6 +33,8 @@ def baue_figur(ergebnis: Analyseergebnis):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
 
+    from voxwerk.ui.sprache import uebersetze
+
     if not ergebnis.sicherheiten or not ergebnis.grenzen:
         raise ValueError(
             "Das Ergebnis hat keine Linie je Sicherheitsfaktor; es gibt nichts zu zeichnen "
@@ -41,18 +43,18 @@ def baue_figur(ergebnis: Analyseergebnis):
     bild = Figure(figsize=(7.0, 4.2), dpi=120)
     FigureCanvasAgg(bild)
     achse = bild.add_subplot(1, 1, 1)
-    achse.set_xlabel("Sicherheitsfaktor [–]")
-    achse.set_ylabel("größte Gewichtsreduktion in %")
+    achse.set_xlabel(uebersetze("Sicherheitsfaktor [–]"))
+    achse.set_ylabel(uebersetze("Maximale Gewichtsreduktion (%)"))
     achse.set_ylim(0, 100)
     achse.grid(True, color="#d8d8d8", linewidth=0.6)
 
     s = list(ergebnis.sicherheiten)
     grenzen = ergebnis.grenzen
-    if all(g.urteil == "flach" for g in grenzen):
+    if all(g.reduktion_prozent is None for g in grenzen):
         achse.text(
             0.5,
             0.5,
-            ergebnis.haltegrenze.text,
+            uebersetze(ergebnis.haltegrenze.text),
             transform=achse.transAxes,
             ha="center",
             va="center",
@@ -62,7 +64,7 @@ def baue_figur(ergebnis: Analyseergebnis):
         achse.set_xticks([])
     else:
         werte = [g.reduktion_prozent if g.reduktion_prozent is not None else 0.0 for g in grenzen]
-        exakt = [g.urteil == "grenze" for g in grenzen]
+        untergrenze = [g.urteil in {"mindestens", "zerfall"} for g in grenzen]
         achse.set_xlim(min(s), max(max(s), min(s) + 1e-9))
         # Band der Spanne, wo es eine Schätzung gibt
         unten = [
@@ -73,15 +75,25 @@ def baue_figur(ergebnis: Analyseergebnis):
             g.spanne_prozent[1] if g.spanne_prozent else w
             for g, w in zip(grenzen, werte, strict=True)
         ]
-        achse.fill_between(s, unten, oben, color=FARBE_BAND, alpha=0.6, linewidth=0, label="Spanne")
+        achse.fill_between(
+            s,
+            unten,
+            oben,
+            color=FARBE_BAND,
+            alpha=0.6,
+            linewidth=0,
+            label=uebersetze("Spanne der Schätzung"),
+        )
         # Linie: durchgezogen, wo geschätzt; gestrichelt, wo nur eine Untergrenze
         for i in range(len(s) - 1):
-            stil = "-" if exakt[i] and exakt[i + 1] else "--"
+            stil = "--" if untergrenze[i] or untergrenze[i + 1] else "-"
             achse.plot(s[i : i + 2], werte[i : i + 2], stil, color=FARBE_LINIE, linewidth=2.0)
-        achse.plot([], [], "-", color=FARBE_LINIE, linewidth=2.0, label="geschätzte Grenze")
-        if not all(exakt):
+        achse.plot(
+            [], [], "-", color=FARBE_LINIE, linewidth=2.0, label=uebersetze("geschätzte Grenze")
+        )
+        if any(untergrenze):
             achse.plot(
-                [], [], "--", color=FARBE_LINIE, linewidth=2.0, label="mindestens (Untergrenze)"
+                [], [], "--", color=FARBE_LINIE, linewidth=2.0, label=uebersetze("Untergrenze")
             )
         gewaehlt = ergebnis.haltegrenze
         if gewaehlt.reduktion_prozent is not None:
@@ -94,21 +106,20 @@ def baue_figur(ergebnis: Analyseergebnis):
                 zorder=5,
             )
             achse.annotate(
-                f"Faktor {ergebnis.sicherheit:g}: {gewaehlt.reduktion_prozent:.0f} %",
+                uebersetze(f"Faktor {ergebnis.sicherheit:g}: {gewaehlt.reduktion_prozent:.0f} %"),
                 (ergebnis.sicherheit, gewaehlt.reduktion_prozent),
                 textcoords="offset points",
                 xytext=(10, 10),
                 fontsize=9,
                 color=FARBE_MARKE,
             )
-        if not all(exakt):
-            hoechste = max(
-                (p.reduktion_prozent for p in ergebnis.stuetzpunkte if p.r is not None), default=0.0
-            )
+        if any(untergrenze):
             achse.text(
                 0.01,
                 0.02,
-                f"Gestrichelt: höher als {hoechste:.0f} % Reduktion wurde nicht untersucht.",
+                uebersetze(
+                    "Gestrichelt ist die höchste untersuchte Reduktion mit tragfähigem Entwurf."
+                ),
                 transform=achse.transAxes,
                 fontsize=8,
                 color="#555555",
@@ -121,7 +132,7 @@ def baue_figur(ergebnis: Analyseergebnis):
             fontsize=8,
             frameon=False,
         )
-    achse.set_title("Schnellanalyse: Wie viel Material kann weg?", fontsize=11)
+    achse.set_title(uebersetze("Schnellanalyse zur Gewichtsreduktion"), fontsize=11)
     bild.tight_layout()
     return bild
 

@@ -184,9 +184,8 @@ def lies_step_einheit(pfad: Path) -> tuple[str, float]:
             return name, faktor
 
     raise ValueError(
-        f"In '{pfad.name}' ließ sich keine Längeneinheit finden. Das Konzept verlangt "
-        "hier den Abbruch: Ein falsch skaliertes Bauteil fällt sonst erst am Ergebnis "
-        "auf. Gib die Einheit in der Konfigurationsdatei an, wenn du sie kennst."
+        f"In '{pfad.name}' wurde keine unterstützte Längeneinheit gefunden. "
+        "Exportiere die STEP-Datei mit einer Längeneinheit wie Millimeter oder Zoll."
     )
 
 
@@ -196,10 +195,8 @@ def _lade_stl(pfad: Path, einheit: str | None) -> GeladeneGeometrie:
 
     if einheit is None:
         raise ValueError(
-            f"Zu '{pfad.name}' fehlt die Längeneinheit. Dateien dieses Formats enthalten "
-            "keine Einheitenangabe -- die Datei besteht nur aus Zahlen. Millimeter "
-            "stillschweigend anzunehmen wäre genau die Art stiller Standardwert, die das "
-            "Konzept ausschließt. Gib die Einheit an (zum Beispiel 'mm' oder 'inch')."
+            f"Zu '{pfad.name}' fehlt die Längeneinheit. Gib für den Netzimport die Einheit "
+            "des Modells an, zum Beispiel 'mm' oder 'inch'."
         )
     faktor = einheit_faktor(einheit)
 
@@ -304,9 +301,9 @@ def lade_geometrie(
         geladen = _lade_step(pfad, netzfeinheit_mm)
         if einheit is not None and einheit.strip().lower() != geladen.einheit:
             raise ValueError(
-                f"In der Konfiguration steht die Einheit '{einheit}', '{pfad.name}' gibt aber "
-                f"'{geladen.einheit}' an. Eine der beiden Angaben ist falsch -- weiterrechnen "
-                "wäre gefährlich, weil das Bauteil dann um einen Faktor daneben liegt."
+                "Die Längeneinheiten stimmen nicht überein. "
+                f"In der Konfiguration steht '{einheit}', "
+                f"in der STEP-Datei '{pfad.name}' steht '{geladen.einheit}'. Prüfe beide Angaben."
             )
     elif endung in STL_ENDUNGEN:
         geladen = _lade_stl(pfad, einheit)
@@ -319,8 +316,8 @@ def lade_geometrie(
     if not geladen.netz.is_watertight:
         raise ValueError(
             f"Das Netz aus '{pfad.name}' ist nicht wasserdicht ({len(geladen.netz.faces)} "
-            "Dreiecke). Dann ist nicht festgelegt, was innen und was außen ist, und die "
-            "Voxelisierung wäre Raten. Schließe das Netz im CAD oder mit pymeshfix."
+            "Dreiecke). Schließe die Oberfläche im CAD oder mit einem Netzreparaturwerkzeug "
+            "und importiere das Bauteil erneut."
         )
     if geladen.netz.volume <= 0.0:
         raise ValueError(

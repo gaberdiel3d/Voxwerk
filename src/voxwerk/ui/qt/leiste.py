@@ -166,14 +166,6 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "_markiermodus_bettflaeche",
                 schaltet=True,
             ),
-            Befehl(
-                "markieren.liste",
-                "Liste",
-                "Zeigt alle Lager und Kräfte zum Ändern und Löschen -- Richtung, "
-                "Betrag und Offset lassen sich dort nachträglich verstellen.",
-                "liste",
-                "_lasten_bearbeiten",
-            ),
         ),
     ),
     Gruppe(
@@ -245,14 +237,6 @@ GRUPPEN: tuple[Gruppe, ...] = (
         "RECHNEN",
         (
             Befehl(
-                "rechnen.uebernehmen",
-                "Übernehmen",
-                "Baut die Aufgabe aus den Einstellungen neu auf und voxelisiert das "
-                "Bauteil. Das ist der teure Schritt vor dem Lauf.",
-                "uebernehmen",
-                "_uebernehmen",
-            ),
-            Befehl(
                 "rechnen.vorschau",
                 "Vorschau",
                 "Rechnet die Optimierung und schreibt das Netz, lässt aber den "
@@ -261,14 +245,6 @@ GRUPPEN: tuple[Gruppe, ...] = (
                 "nicht. Das Ergebnis gilt dann als nicht nachgewiesen.",
                 "generieren",
                 "_vorschau_rechnen",
-            ),
-            Befehl(
-                "rechnen.generieren",
-                "Generieren",
-                "Startet die Optimierung und schreibt Netz, Bericht und Status in den "
-                "Ergebnisordner.",
-                "generieren",
-                "_generieren",
             ),
             Befehl(
                 "rechnen.pruefansicht",
@@ -281,29 +257,8 @@ GRUPPEN: tuple[Gruppe, ...] = (
         ),
     ),
     Gruppe(
-        "ERGEBNIS",
-        (
-            Befehl(
-                "ergebnis.export",
-                "Export",
-                "Legt das fertige STL dorthin, wo du es brauchst. Es liegt im "
-                "Druckkoordinatensystem, also druckfertig für den Slicer.",
-                "export",
-                "_ergebnis_exportieren",
-            ),
-        ),
-    ),
-    Gruppe(
         "PROGRAMM",
         (
-            Befehl(
-                "programm.einstellungen",
-                "Einstellungen",
-                "Sprache und Dezimalzeichen -- sie gelten für jedes Projekt und stehen "
-                "deshalb nicht in der Konfigurationsdatei.",
-                "einstellungen",
-                "_einstellungen_aendern",
-            ),
             Befehl(
                 "programm.hilfe",
                 "Hilfe",
@@ -351,7 +306,7 @@ ANORDNUNG_FEST_LINKS: tuple[str, ...] = ("DATEI",)
 REITER: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("VORBEREITEN", ("MARKIEREN", "SYMMETRIE", "BAUTEILLAGE", "MESSEN")),
     ("RECHNEN", ("RECHNEN",)),
-    ("ERGEBNIS", ("ERGEBNIS",)),
+    ("ERGEBNIS", ()),
 )
 """Die Reiter in der Reihenfolge des Arbeitsablaufs: Name und die Gruppen, die er zeigt."""
 

@@ -280,7 +280,10 @@ def volumenanteil(
     if stuetzstellen < 1:
         raise ValueError(f"Es braucht mindestens eine Stützstelle, angegeben sind {stuetzstellen}.")
     if not netz.is_watertight:
-        raise ValueError("Das Netz ist nicht wasserdicht; siehe `voxelisiere`.")
+        raise ValueError(
+            "Das Netz ist nicht wasserdicht. Für die Voxelisierung ist eine geschlossene"
+            " Oberfläche erforderlich."
+        )
 
     h = gitter.h_mm
     i, j, k = gitter.elementindizes()
