@@ -303,3 +303,57 @@ def test_direktbearbeitung_erhaelt_momente_und_erlaubt_mehrfaches_uebernehmen(fe
     v._eigenschaften_uebernehmen()
     assert fenster.konfiguration.kraefte[0].kraft_N[0] == 24
     np.testing.assert_array_equal(fenster.konfiguration.kraefte[0].moment_Nmm, [1, 5, 3])
+
+
+def _kragarm(fenster, zone_fuer: str | None = None):
+    from dataclasses import replace
+    from pathlib import Path
+
+    from voxwerk.config.lesen import lies_konfiguration
+
+    k = lies_konfiguration(Path(__file__).resolve().parents[1] / "examples/test1_kragarm.yaml")
+    if zone_fuer is not None:
+        erste = replace(k.geschuetzt[0], name=f"{zone_fuer}_zone")
+        k = replace(k, geschuetzt=(erste, *k.geschuetzt[1:]))
+    fenster.konfiguration = k
+    fenster._fuelle_felder()
+    fenster._geaendert = False
+    return k
+
+
+def test_eigenschaften_uebernehmen_merkt_die_aenderung(fenster):
+    """Audit B1 (04.12.2026): sonst kein Stern im Titel und keine Rückfrage beim Schließen."""
+    _kragarm(fenster)
+    v = fenster._arbeitsoberflaeche
+    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
+    v.komponenten[0].setze_intern(12.0)
+    v._eigenschaften_uebernehmen()
+    assert fenster._geaendert
+
+
+def test_auswahl_loeschen_merkt_die_aenderung(fenster):
+    """Audit B1: Löschen in der Projektübersicht ging beim Schließen still verloren."""
+    _kragarm(fenster)
+    v = fenster._arbeitsoberflaeche
+    v.baum.setCurrentItem(v.baum.topLevelItem(0).child(0))
+    v._auswahl_loeschen()
+    assert fenster._geaendert
+
+
+def test_umbenennen_nimmt_die_zugeordneten_zonen_mit(fenster):
+    """Audit B18: Wie beim Bearbeiten im Fenster wandern `<Name>_zone*` mit dem Namen."""
+    k = _kragarm(fenster, zone_fuer="schraubenloch_unten")
+    v = fenster._arbeitsoberflaeche
+    lager = v.baum.topLevelItem(0)
+    eintrag = next(
+        lager.child(i)
+        for i in range(lager.childCount())
+        if lager.child(i).text(0) == "schraubenloch_unten"
+    )
+    v.baum.setCurrentItem(eintrag)
+    v.name.setText("lager_unten")
+    v._eigenschaften_uebernehmen()
+    namen = {g.name for g in fenster.konfiguration.geschuetzt}
+    assert "lager_unten_zone" in namen
+    assert "schraubenloch_unten_zone" not in namen
+    assert len(namen) == len(k.geschuetzt)

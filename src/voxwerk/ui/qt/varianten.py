@@ -450,7 +450,16 @@ class Arbeitsoberflaeche(QtCore.QObject):
             return
         zeilen = deepcopy(zeilen_aus(k))
         zeile = next(z for z in zeilen if (z.art, z.name) == self._ausgewaehlt)
+        alter_name = zeile.name
         zeile.name = self.name.text().strip()
+        # Die zugeordneten Zonen (`<Name>_zone*`) wandern mit, wie beim Bearbeiten im Fenster
+        # (Audit B18, 04.12.2026: sonst wechselte ihre Farbe auf Grün und sie blieben beim
+        # späteren Löschen übrig).
+        if zeile.name != alter_name and zeile.art in ("lager", "feder", "kraft"):
+            zugeordnet = set(zonen_zu(alter_name, (z.name for z in zeilen if z.ist_zone)))
+            for z in zeilen:
+                if z.ist_zone and z.name in zugeordnet:
+                    z.name = zeile.name + z.name[len(alter_name) :]
         if zeile.ist_kraft:
             zeile.lastfall = self.lastfall.value()
             zeile.kraft_N = np.asarray([feld.intern() for feld in self.komponenten])

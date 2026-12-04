@@ -1516,6 +1516,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         from voxwerk.ui.entwurf import MODELLENDUNGEN
 
+        if self._gesperrt_durch_vorgang():
+            return
+
         modelle = " ".join(f"*{e}" for e in MODELLENDUNGEN)
         name, _ = QtWidgets.QFileDialog.getOpenFileName(
             self,
@@ -1538,6 +1541,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Ergebnis entscheidet. Stattdessen steht das Teil in der
         3D-Ansicht, und beides wird angeklickt.
         """
+        if self._gesperrt_durch_vorgang():
+            return
         from voxwerk.ui.entwurf import MODELLENDUNGEN
 
         if not self._darf_verlassen():
@@ -1678,6 +1683,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         from voxwerk.ui.entwurf import MODELLENDUNGEN
 
+        if self._gesperrt_durch_vorgang():
+            return
         if not self._darf_verlassen():
             return
         pfad = Path(pfad)
@@ -1875,6 +1882,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._speichern.setEnabled(an)
         self._speichern_unter_aktion.setEnabled(an)
         self._bauteil_ersetzen_aktion.setEnabled(an)
+        # Auch Neu, Öffnen, Vorschau und Übernehmen: Ein Projektwechsel mitten im Lauf schrieb
+        # dessen Ergebnis ins neue Projekt (Audit B2, 04.12.2026).
+        for kennung in ("datei.neu", "datei.oeffnen", "rechnen.vorschau"):
+            knopf = self._knoepfe.get(kennung)
+            if knopf is not None:
+                knopf.setEnabled(an)
+        self._arbeitsoberflaeche.anwenden.setEnabled(an)
         if an:
             self._neu_fertig_anbieten()
         else:
@@ -5516,7 +5530,71 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Erlaubt Windows das Vordergrundholen nicht, blinkt wenigstens die Taskleiste.
         QtWidgets.QApplication.alert(self, 3000)
 
+    def _laufende_vorgaenge(self) -> list:
+        """Die Rechenthreads, die gerade laufen (Lauf, Original, STEP-Export, Kalibrierung)."""
+        laufend = []
+        for name in ("_laufwerk", "_original_werk", "_stepwerk", "_kalibrierung"):
+            werk = getattr(self, name, None)
+            pruefe = getattr(werk, "isRunning", None)
+            if pruefe is not None and pruefe():
+                laufend.append(werk)
+        return laufend
+
+    def _gesperrt_durch_vorgang(self) -> bool:
+        """Läuft gerade etwas, gibt es keinen Projektwechsel; ein Hinweis sagt es."""
+        if not self._laufende_vorgaenge():
+            return False
+        QtWidgets.QMessageBox.information(
+            self,
+            uebersetze("Berechnung läuft"),
+            uebersetze(
+                "Eine Berechnung läuft noch. Warte, bis sie fertig ist, bevor du ein anderes "
+                "Projekt öffnest oder ein neues anlegst."
+            ),
+        )
+        return True
+
+    def _frage_laufender_vorgang(self) -> bool:
+        """Fragt beim Schließen während eines Laufs; True heißt: sofort beenden."""
+        frage = QtWidgets.QMessageBox(self)
+        frage.setIcon(QtWidgets.QMessageBox.Icon.Warning)
+        frage.setWindowTitle(uebersetze("Berechnung läuft"))
+        frage.setText(
+            uebersetze(
+                "Eine Berechnung läuft noch. Sie lässt sich nicht sauber abbrechen. Beim "
+                "sofortigen Beenden geht sie verloren."
+            )
+        )
+        warten = frage.addButton(uebersetze("Warten"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
+        beenden = frage.addButton(
+            uebersetze("Sofort beenden"), QtWidgets.QMessageBox.ButtonRole.DestructiveRole
+        )
+        frage.setDefaultButton(warten)
+        frage.exec()
+        return frage.clickedButton() is beenden
+
+    def _sofort_beenden(self) -> None:
+        """Beendet das Programm hart, ohne auf den Rechenthread zu warten.
+
+        Qt würde den noch laufenden Thread sonst beim Aufräumen zerstören und abstürzen
+        (Audit B2). Vorher wird das Projekt freigegeben und die Fenstergröße gemerkt.
+        """
+        import os
+
+        self._wache.bewache(None)
+        if self.isVisible():
+            self._einstellungen.setValue("fenster_geometrie", self.saveGeometry())
+        self._einstellungen.sync()
+        os._exit(0)
+
     def closeEvent(self, ereignis) -> None:  # noqa: N802 -- Qt gibt den Namen vor
+        if self._laufende_vorgaenge():
+            # Audit B2: Schließen zerstörte den laufenden Rechenthread („QThread: Destroyed while
+            # thread is still running“) und brachte das Programm zum Absturz.
+            ereignis.ignore()
+            if self._frage_laufender_vorgang():
+                self._sofort_beenden()
+            return
         if not self._darf_verlassen():
             ereignis.ignore()
             return

@@ -48,6 +48,23 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 _aktuell = "de"
 
 KATALOG: dict[str, str] = {
+    "Berechnung läuft": "Calculation running",
+    (
+        "Eine Berechnung läuft noch. Sie lässt sich nicht sauber abbrechen. Beim sofortigen "
+        "Beenden geht sie verloren."
+    ): (
+        "A calculation is still running. It cannot be cancelled cleanly. If you quit now, it "
+        "will be lost."
+    ),
+    (
+        "Eine Berechnung läuft noch. Warte, bis sie fertig ist, bevor du ein anderes Projekt "
+        "öffnest oder ein neues anlegst."
+    ): (
+        "A calculation is still running. Wait until it has finished before you open another "
+        "project or create a new one."
+    ),
+    "Sofort beenden": "Quit now",
+    "Warten": "Wait",
     "Diese Tastenkombination ist bereits einem Programmbefehl zugeordnet.": (
         "This key combination is already assigned to an application command."
     ),
