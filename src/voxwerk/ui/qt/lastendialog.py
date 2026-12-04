@@ -62,6 +62,9 @@ RICHTUNGEN = 8
 OFFSET = 9
 AUSWAHL = 10
 
+_NUR_LESEN = QtCore.Qt.ItemFlag.ItemIsEnabled | QtCore.Qt.ItemFlag.ItemIsSelectable
+"""Zellen ohne Eingabe: nicht änderbar, aber ein Klick wählt die Zeile (Audit B9, 04.12.2026)."""
+
 
 class LastenDialog(QtWidgets.QDialog):
     """Alle Lager und Kräfte in einer Tabelle."""
@@ -256,7 +259,7 @@ class LastenDialog(QtWidgets.QDialog):
 
     def _fuelle_zeile(self, nummer: int, zeile: Zeile) -> None:
         art = QtWidgets.QTableWidgetItem(uebersetze(zeile.art))
-        art.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
+        art.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, 0, art)
         self.tabelle.setItem(nummer, 1, QtWidgets.QTableWidgetItem(zeile.name))
 
@@ -344,7 +347,7 @@ class LastenDialog(QtWidgets.QDialog):
             self.tabelle.setCellWidget(nummer, RICHTUNGEN, self._richtungskaesten(zeile))
 
         auswahl = QtWidgets.QTableWidgetItem(zeile.beschreibung)
-        auswahl.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
+        auswahl.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, AUSWAHL, auswahl)
 
     def _richtungskaesten(self, zeile: Zeile) -> QtWidgets.QWidget:
@@ -364,7 +367,7 @@ class LastenDialog(QtWidgets.QDialog):
     def _leer(self, nummer: int, spalte: int) -> None:
         """Ein Strich statt eines Feldes, das nichts tun wuerde."""
         leer = QtWidgets.QTableWidgetItem("—")
-        leer.setFlags(QtCore.Qt.ItemFlag.ItemIsEnabled)
+        leer.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, spalte, leer)
 
     def _beschrifte_name(self, nummer: int) -> None:

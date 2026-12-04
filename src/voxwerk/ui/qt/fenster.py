@@ -349,6 +349,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # Das Bauteil ohne Aufgabe -- gesetzt, solange ein Entwurf noch
         # kein Lager hat und nur angesehen werden kann.
         self.vorschau = None
+        # Ein Masseziel aus der Datei, das noch nicht in Prozent umgerechnet ist: Das geht erst mit
+        # dem Aufbau (Masse des Entwurfsraums). Bis dahin bleibt es so in der Konfiguration, statt
+        # still vom Schieber ersetzt zu werden (Audit B6, 04.12.2026).
+        self._ziel_offen = None
         self.gezeigt: dict[str, int] = {}
         self._laufwerk: Laufwerk | None = None
         # Die letzte Schnellanalyse und der Schlüssel der Aufgabe, zu der sie gehört (Warnung vor
@@ -884,6 +888,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._materialklasse.hide()
         self._materialprofil = QtWidgets.QComboBox(bereich)
         self._materialprofil.setPlaceholderText(uebersetze("Profil wählen"))
+        self._materialprofil_verbunden = False  # siehe `_fuelle_felder`
         self._materialprofil.hide()
         # Konzept: "deren Werte sich ueberschreiben lassen (beim Material
         # auch der Sicherheitsfaktor)". Er gehoert aber **ins Profil** und
@@ -1361,9 +1366,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             tk.pruefe_maus(dialog.gewaehlte_maus())
             zahlen.setze_einstellung(dialog.gewaehltes_trennzeichen())
             self._einstellungen.setValue("dezimaltrennzeichen", dialog.gewaehltes_trennzeichen())
+            # Erst die Sprache: „wie die Sprache“ nahm sonst das Zeichen der alten (Audit B11).
+            self._sprache_umstellen(dialog.gewaehlte_sprache())
             self._trennzeichen_anwenden()
             self._einheiten_umstellen(dialog.gewaehlte_einheiten())
-            self._sprache_umstellen(dialog.gewaehlte_sprache())
             self._darstellung_setzen(dialog.gewaehlte_darstellung())
             self._kuerzel_setzen(dialog.gewaehlte_kuerzel())
             self._maus_setzen(dialog.gewaehlte_maus())
@@ -1412,7 +1418,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         mit_inhalt = self.aufbau is not None
         if not mit_inhalt and self.konfiguration is not None:
             k = self.aktuelle_konfiguration()
-            mit_inhalt = bool(k.lager or k.kraefte or k.geschuetzt)
+            mit_inhalt = bool(k.lager or k.kraefte or k.geschuetzt or k.federn)
         setze_darstellung(self.ansicht, neu, mit_inhalt)
         self.ansicht.render()
 
@@ -1641,6 +1647,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         Ohne Lage gibt es nichts zu bauen: Die legt der Nutzer fest. Ein Warnfenster beim Öffnen
         wäre der falsche Empfang (M8-Test, 24.11.2026).
         """
+        # Aufbau und Vorschau des vorigen Projekts gelten nicht mehr; scheitert der neue Aufbau,
+        # bliebe sonst das alte Bauteil samt System stehen (Audit B5).
+        self.aufbau = None
+        self.vorschau = None
+        self._ergebnis_vergessen()
+        self._farbskala.hide()
         k = self.konfiguration
         if k is not None and k.modus != "isotrop" and self._gewaehlte_lage() is None:
             self._zeige_vorschau()
@@ -1796,6 +1808,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._voxel.setValue(int(round(k.voxelgroesse_mm * SCHIEBER_JE_MM)))
         if k.ziel.einheit == "prozent":
             self._reduktion.setValue(int(round(k.ziel.wert)))
+        self._ziel_offen = None if k.ziel.einheit == "prozent" else k.ziel
+        self._reduktionstext.setText(f"{self._reduktion.value()} %")  # Audit B13
         self._sicherheit.blockSignals(True)
         self._sicherheit.setValue(k.material.sicherheitsfaktor)
         self._sicherheit.blockSignals(False)
@@ -1830,7 +1844,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self._fuelle_bibliothekslisten()
         self._setze_extras_aus_projekt()
-        self._materialprofil.currentTextChanged.connect(self._materialprofil_gewaehlt)
+        # Erst nach dem ersten Füllen verbinden, aber nur einmal: Jedes Öffnen verband sonst neu,
+        # und der Handler lief mehrfach (Audit B10, 04.12.2026).
+        if not self._materialprofil_verbunden:
+            self._materialprofil.currentTextChanged.connect(self._materialprofil_gewaehlt)
+            self._materialprofil_verbunden = True
 
         for feld in (
             self._voxel,
@@ -1847,6 +1865,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._zielmasse,
         ):
             feld.blockSignals(False)
+        # Die Signale waren gesperrt; die Freigaben folgen sonst erst der nächsten Änderung
+        # (Audit B13, 04.12.2026).
+        self._druckfelder_freigeben()
 
         self._bauteil_beschriften()
         self._arbeitsoberflaeche.aktualisiere()
@@ -1899,6 +1920,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
     # ----------------------------------------------------------------- #
 
     def _reduktion_geaendert(self) -> None:
+        self._ziel_offen = None  # der Nutzer hat entschieden
         self._aenderung()
         self._reduktionstext.setText(f"{self._reduktion.value()} %")
         self._zeige_massen()
@@ -1998,14 +2020,18 @@ class Hauptfenster(QtWidgets.QMainWindow):
             **wand,
         )
 
-    def _vorgaben_geaendert(self) -> None:
-        self._veraltet = True
+    def _druckfelder_freigeben(self) -> None:
+        """Welche Druckfelder gelten: abhängig von Stützmodus, Brücke und Mindestdicke."""
         bewerten = self._stuetzmodus.currentData() != "unbeschraenkt"
         self._winkel.setEnabled(bewerten)
         self._bruecke_an.setEnabled(bewerten)
         self._bruecke.setEnabled(bewerten and self._bruecke_an.isChecked())
         for feld in (self._wandzahl, self._wandbreite, self._durchmesser):
             feld.setEnabled(self._dicke_an.isChecked())
+
+    def _vorgaben_geaendert(self) -> None:
+        self._veraltet = True
+        self._druckfelder_freigeben()
         self._setze_voxelgrenze(self._durchmesser.intern(), self._voxel.value() / SCHIEBER_JE_MM)
         self._zeige_voxel()
         self._zeige_warnungen()
@@ -3032,7 +3058,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
             geschuetzt=geschuetzt,
             drucker=DruckerVorgaben.ohne_druck(voxel) if iso else self._drucker_vorgaben(),
             voxelgroesse_mm=voxel,
-            ziel=ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
+            ziel=self._ziel_offen
+            or ZielAngabe(einheit="prozent", wert=float(self._reduktion.value())),
             richtung_wahl=MODELLLAGE if iso else (self._gewaehlte_lage() or k.richtung_wahl),
             experte={
                 **k.experte,
@@ -3230,10 +3257,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QApplication.restoreOverrideCursor()
 
         self._veraltet = False
+        self._ziel_umrechnen()
         # **Die Markierungen stecken jetzt in der Aufgabe.** Sie noch einmal
         # dazuzunehmen hiesse, sie beim naechsten Uebernehmen zu verdoppeln.
+        # Die Konfiguration folgt dem Aufbau auch ohne neue Markierungen: Lage, Voxelkante und
+        # Drucker aus den Feldern stecken jetzt in der Aufgabe; Kalibrierung, Lagenwahl und
+        # Zwischenspeicher des Originals lasen sonst den alten Stand (Audit B12, 04.12.2026).
+        self.konfiguration = self.aktuelle_konfiguration()
         if self._neue:
-            self.konfiguration = self.aktuelle_konfiguration()
             self._neue.clear()
             self._lage_menue_auffrischen()
         # **Ein altes Ergebnis passt nicht mehr zu einem neuen Gitter.** Es
@@ -3247,6 +3278,21 @@ class Hauptfenster(QtWidgets.QMainWindow):
         for bereich in (self._optimierung, self._drucker, self._material):
             bereich.aktualisiere()
         self._zeige_zusammenfassung()
+
+    def _ziel_umrechnen(self) -> None:
+        """Ein offenes Masseziel nach dem Aufbau in Prozent umrechnen und in den Schieber."""
+        if self._ziel_offen is None or self.aufbau is None:
+            return
+        try:
+            vorgabe = self._ziel_offen.zu_zielvorgabe(self.aufbau.aufgabe.entwurfsraum_masse_t())
+        except ValueError as fehler:
+            self.statusBar().showMessage(str(fehler), 8000)
+            return
+        self._reduktion.blockSignals(True)
+        self._reduktion.setValue(int(round(vorgabe.gewichtsreduktion_prozent)))
+        self._reduktion.blockSignals(False)
+        self._reduktionstext.setText(f"{self._reduktion.value()} %")
+        self._ziel_offen = None
 
     def _ergebnis_vergessen(self) -> None:
         """Das angezeigte Ergebnis weglegen: Pfade, Export-Knopf und die Ansichten dazu.
@@ -3308,6 +3354,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
             QtWidgets.QApplication.restoreOverrideCursor()
 
         self.aufbau = None
+        # Ohne Aufbau gibt es kein gezeigtes Ergebnis mehr; Export, Ansichten und Farbskala des
+        # vorigen Stands blieben sonst stehen (Audit B7, 04.12.2026).
+        self._ergebnis_vergessen()
+        self._farbskala.hide()
         self._knopf_lasten.setEnabled(True)
         self.gezeigt = zeichne_vorschau(self.ansicht, self.vorschau, self._darstellung)
         self._zeige_markierungen()
@@ -3382,7 +3432,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         # Nach dem Öffnen eines Projekts gibt es keine Vorschau, nur den Aufbau; beide tragen das
         # Druckkoordinatensystem. Ohne das zeigte sich eine neue Markierung erst nach "Übernehmen".
-        quelle = self.vorschau if self.vorschau is not None else self.aufbau
+        # Der Aufbau zuerst wie überall sonst: Eine Vorschau von vorher trägt nach einem neuen
+        # Aufbau (andere Lage) das alte System (Audit B5, 04.12.2026).
+        quelle = self.aufbau if self.aufbau is not None else self.vorschau
         if quelle is None or self.konfiguration is None:
             return
         try:
@@ -4468,6 +4520,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     "original" if original else "optimiert",
                     self._ergebnisnetz,
                     netzdatei=self._spannungsdatei.parent / SPANNUNG_NETZ_NPZ,
+                    ergaenzung=self._original_ergaenzung(),
                 )
             except ValueError as fehler:
                 QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
@@ -4520,6 +4573,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """Das Netzfeld des optimierten Teils im gezeigten Lauf (für die gemeinsame Skala)."""
         netz = self._lauf_netzspannung()
         return netz.feld("optimiert") if netz is not None and netz.hat("optimiert") else None
+
+    def _original_ergaenzung(self) -> dict | None:
+        """Das eigens gerechnete Original für die gemeinsame Skala (Audit B16), sonst `None`."""
+        allein = self._original_nur_allein()
+        return None if allein is None else {"original": allein}
 
     def _original_nur_allein(self):
         """Das Original ohne Lauf (Knopf oder Zwischenspeicher), wenn der gezeigte Lauf keines hat.

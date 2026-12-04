@@ -138,6 +138,12 @@ class Markierstil(vtkInteractorStyleTrackballCamera):
                     self.bei_doppelklick(aktion)
                 return
         aktion = self.belegung.get(f"{taste}_druck", "keine")
+        if aktion in ("schieben", "drehen"):
+            # Wie die VTK-Stile selbst: erst den Renderer unter der Maus suchen, sonst bewegt
+            # `StartPan`/`StartRotate` keinen oder den falschen (Audit B14, 04.12.2026).
+            self.FindPokedRenderer(*self.GetInteractor().GetEventPosition())
+            if self.GetCurrentRenderer() is None:
+                return
         if aktion == "schieben":
             self._aktiv = taste
             self.StartPan()

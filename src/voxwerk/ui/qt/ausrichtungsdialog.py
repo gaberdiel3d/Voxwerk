@@ -194,6 +194,7 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         self._rechnet = laeuft
         self._balken.setVisible(laeuft)
         self._knopf_uebernehmen.setEnabled(False)
+        self._knopf_abbrechen.setEnabled(True)  # nach einem Abbruch wieder (Audit B4a)
         self._knopf_abbrechen.setText(uebersetze("Abbrechen" if laeuft else "Keine Änderung"))
 
     def _protokolliere(self, zeile: str) -> None:
@@ -282,8 +283,14 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         self.reject()
 
     def done(self, ergebnis: int) -> None:  # noqa: D102 -- Qt gibt den Namen vor
-        # Schließen mitten in der Rechnung: abbrechen lassen, der Faden läuft allein zu Ende.
+        # Schließen mitten in der Rechnung: abbrechen lassen, der Faden läuft allein zu Ende. Seine
+        # Ergebnisse gehen nicht mehr an den Dialog (Audit B4b); `finished` bleibt verbunden, damit
+        # er aus `_LAUFENDE` verschwindet.
         if self._rechnet and self._werk is not None:
             self._werk.abbrechen()
-            self._werk.setParent(None)  # type: ignore[arg-type]
+            self._werk.meldung.disconnect(self._protokolliere)
+            self._werk.fertig.disconnect(self._fertig)
+            self._werk.gescheitert.disconnect(self._gescheitert)
+            self._werk.abgebrochen.disconnect(self._abgebrochen)
+            self._setze_laeuft(False)
         super().done(ergebnis)

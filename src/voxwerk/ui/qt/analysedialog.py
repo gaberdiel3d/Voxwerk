@@ -270,3 +270,9 @@ class AnalyseDialog(QtWidgets.QDialog):
             ereignis.ignore()
             return
         super().closeEvent(ereignis)
+
+    def reject(self) -> None:
+        """Esc ruft `reject` direkt und umgeht `closeEvent` (Audit B3); auch hier sperren."""
+        if self._rechnet:
+            return
+        super().reject()

@@ -565,3 +565,20 @@ class TestFliehkraftImDialog:
             assert dialog.konfiguration.fliehkraft is not None
         finally:
             dialog.close()
+
+
+class TestAuswahlPerKlick:
+    def test_jede_zelle_waehlt_die_zeile(self, anwendung):
+        """Audit B9 (04.12.2026): Art, Auswahl und Strich waren nicht wählbar."""
+        from PySide6 import QtCore
+
+        dialog = _dialog(anwendung, _mit(kraft(kraft_N=np.array([0.0, 0.0, -5.0]))))
+        try:
+            t = dialog.tabelle
+            for zeile in range(t.rowCount()):
+                for spalte in range(t.columnCount()):
+                    item = t.item(zeile, spalte)
+                    if item is not None:
+                        assert item.flags() & QtCore.Qt.ItemFlag.ItemIsSelectable, (zeile, spalte)
+        finally:
+            dialog.close()

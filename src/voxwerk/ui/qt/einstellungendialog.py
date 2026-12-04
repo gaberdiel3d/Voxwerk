@@ -199,6 +199,11 @@ class EinstellungenDialog(QtWidgets.QDialog):
         for feld in self._mausfelder.values():
             for i in range(feld.count()):
                 feld.setItemText(i, uebersetze(tk.MAUS_AKTIONEN[feld.itemData(i)]))
+        # Diese Anzeigen sind Zahlen, keine Urtexte; der Übersetzer hat ihren Startwert gemerkt und
+        # eben zurückgeschrieben (Audit B8, 04.12.2026).
+        self._beispiel_aktualisieren()
+        self._transparenz_anzeige.setText(f"{self._transparenz.value()} %")
+        self._intensitaet_anzeige.setText(f"{self._kanten_intensitaet.value()} %")
         self._pruefe_kuerzel()
 
     def _beispiel_aktualisieren(self) -> None:

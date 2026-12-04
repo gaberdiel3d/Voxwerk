@@ -105,3 +105,20 @@ def test_sprachwechsel_uebernehmen_beschriftet_offenen_dialog_neu(app):
         d.close()
     finally:
         setze_sprache(vorher)
+
+
+def test_uebernehmen_laesst_beispiel_und_prozentanzeigen_stehen(app):
+    """Audit B8 (04.12.2026): Der Übersetzer setzte sie auf die Startwerte zurück."""
+    from voxwerk.ui import zahlen
+    from voxwerk.ui.qt.einstellungendialog import EinstellungenDialog
+
+    d = EinstellungenDialog()
+    d._trenner.setCurrentIndex(d._trenner.findData(zahlen.PUNKT))
+    d._transparenz.setValue(37)
+    d._kanten_intensitaet.setValue(42)
+    beispiel = d._zahlenbeispiel.text()
+    d._uebernehmen()
+    assert d._zahlenbeispiel.text() == beispiel
+    assert d._transparenz_anzeige.text() == "37 %"
+    assert d._intensitaet_anzeige.text() == "42 %"
+    d.close()

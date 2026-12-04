@@ -113,7 +113,7 @@ def test_die_wahl_ruft_die_zeichnung_mit_der_richtigen_seite(fenster, tmp_path, 
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: (
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None, ergaenzung=None: (
             aufrufe.append(welche) or netze.append(netz) or {"dreiecke": 1}
         ),
     )
@@ -134,7 +134,7 @@ def test_die_skala_erscheint_nur_in_den_spannungsansichten(fenster, tmp_path, mo
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None, ergaenzung=None: {
             "dreiecke": 1,
             "skala_max": 1.6,
         },
@@ -164,7 +164,7 @@ def test_die_netzdatei_liegt_neben_dem_spannungsbild_und_die_skala_nennt_die_que
 
     gesehen: list[object] = []
 
-    def zeichne(ansicht, aufbau, datei, welche, netz, netzdatei=None):
+    def zeichne(ansicht, aufbau, datei, welche, netz, netzdatei=None, ergaenzung=None):
         gesehen.append(netzdatei)
         return {"dreiecke": 1, "skala_max": 2.0, "netz": 1.0 if netzdatei else 0.0}
 
@@ -185,7 +185,7 @@ def test_ohne_netzwerte_nennt_die_skala_das_voxelmodell(fenster, tmp_path, monke
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None, ergaenzung=None: {
             "dreiecke": 1,
             "skala_max": 2.0,
             "netz": 0.0,
@@ -206,7 +206,7 @@ def test_liegt_die_skala_unter_der_spitze_steht_die_spitze_im_titel(fenster, tmp
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None, ergaenzung=None: {
             "dreiecke": 1,
             "skala_max": 2.3,
             "spitze": 4.8,
@@ -228,7 +228,7 @@ def test_ohne_spitze_ueber_der_skala_steht_nichts_im_titel(fenster, tmp_path, mo
     monkeypatch.setattr(
         modul,
         "zeichne_spannung",
-        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None: {
+        lambda ansicht, aufbau, datei, welche, netz, netzdatei=None, ergaenzung=None: {
             "dreiecke": 1,
             "skala_max": 2.3,
             "spitze": 2.3,

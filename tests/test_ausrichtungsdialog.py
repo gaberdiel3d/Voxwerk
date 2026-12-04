@@ -237,6 +237,24 @@ class TestFortschrittUndAbbruch:
         assert d.gewaehlt() is None
         assert "abgebrochen" in d._ergebnistext.text().lower()
         assert not d._knopf_uebernehmen.isEnabled()
+        # Audit B4a: „Keine Änderung“ blieb nach dem Abbruch ausgegraut.
+        assert d._knopf_abbrechen.isEnabled()
+
+    def test_schliessen_mitten_in_der_rechnung_trennt_den_faden(self, dialog_mit) -> None:
+        """Audit B4b: Späte Signale trafen den geschlossenen Dialog."""
+        from voxwerk.ui.qt import ausrichtungsdialog as modul
+
+        def ersatz(k, rueckmeldung=None):
+            time.sleep(0.3)
+            return _vorschlag()
+
+        d = dialog_mit(ersatz)
+        d.starte()
+        werk = d._werk
+        d.reject()
+        _warte(d)
+        assert d._tabelle.rowCount() == 0
+        assert werk not in modul._LAUFENDE
 
     def test_waehrend_der_rechnung_laeuft_ein_balken_und_der_knopf_heisst_abbrechen(
         self, dialog_mit

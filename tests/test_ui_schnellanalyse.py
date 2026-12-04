@@ -299,6 +299,16 @@ class TestWarnungVorDemGenerieren:
         dialog._faktor.setValue(3.0)
         assert gesehen == [2.0, 3.0]
 
+    def test_esc_schliesst_nicht_waehrend_der_rechnung(self, dialog):
+        """Audit B3 (04.12.2026): Esc ruft `reject()` und umging `closeEvent`."""
+        dialog.show()
+        dialog._setze_laeuft(True)
+        dialog.reject()
+        assert dialog.isVisible()
+        dialog._setze_laeuft(False)
+        dialog.reject()
+        assert not dialog.isVisible()
+
 
 class TestHinweisZumWerkstofffaktor:
     def test_der_dialog_nennt_den_faktor_des_werkstoffs(self, anwendung, tmp_path):

@@ -171,6 +171,38 @@ class TestMaus:
         iren.InvokeEvent("RightButtonReleaseEvent")
         assert stil.GetState() == KEIN_ZUSTAND
 
+    def test_der_renderer_unter_der_maus_wird_bewegt(self, stil_und_iren) -> None:
+        """Audit B14 (04.12.2026): Ohne `FindPokedRenderer` fehlte der aktuelle Renderer."""
+        stil, iren, _ = stil_und_iren
+        stil.SetCurrentRenderer(None)
+        iren.SetEventInformation(10, 10, 0, 0, "\0", 0, None)
+        iren.InvokeEvent("RightButtonPressEvent")
+        assert stil.GetCurrentRenderer() is not None
+        iren.InvokeEvent("RightButtonReleaseEvent")
+
+    @pytest.mark.parametrize(
+        "folge",
+        [
+            ("Middle+", "Right+", "Middle-", "Right-"),
+            ("Middle+", "Right+", "Right-", "Middle-"),
+            ("Right+", "Middle+", "Middle-", "Right-"),
+            ("Right+", "Middle+", "Right-", "Middle-"),
+        ],
+    )
+    def test_zwei_tasten_zugleich_enden_ohne_zustand(self, stil_und_iren, folge) -> None:
+        """Audit B14: Überlappende Tasten durften keinen Zustand hängen lassen."""
+        stil, iren, zeit = stil_und_iren
+        iren.SetEventInformation(10, 10, 0, 0, "\0", 0, None)
+        for schritt in folge:
+            art = "Press" if schritt.endswith("+") else "Release"
+            iren.InvokeEvent(f"{schritt[:-1]}Button{art}Event")
+        assert stil.GetState() == KEIN_ZUSTAND
+        zeit["t"] += 10.0  # kein Doppelklick
+        iren.InvokeEvent("MiddleButtonPressEvent")  # und danach geht es normal weiter
+        assert stil.GetState() == ZUSTAND_DREHEN
+        iren.InvokeEvent("MiddleButtonReleaseEvent")
+        assert stil.GetState() == KEIN_ZUSTAND
+
     @pytest.mark.parametrize("strg, umschalt", [(1, 0), (0, 1), (1, 1)])
     def test_mit_gedrueckter_strg_oder_umschalttaste_bleibt_die_belegung(
         self, stil_und_iren, strg, umschalt

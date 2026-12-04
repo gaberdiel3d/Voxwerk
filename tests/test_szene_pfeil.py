@@ -182,6 +182,38 @@ class TestSpannungAmTetraedernetz:
         assert gezeigt["netz"] == 0.0
         assert gezeigt["skala_max"] == pytest.approx(1.0)
 
+    def test_ein_eigens_gerechnetes_original_geht_in_die_skala_ein(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        """Audit B16 (04.12.2026): Dieselbe Skala wie die Ansicht „Spannung Original“.
+
+        Fehlt die Originalseite im Lauf, aber ist sie eigens gerechnet (Knopf, Zwischenspeicher),
+        nahm „Spannung optimiert“ den ungedeckelten Voxelwert des Originals; die Originalansicht
+        nahm das Quantil beider Netze.
+        """
+        from voxwerk.strength.netzspannung import Netzspannung
+
+        plotter, aufbau, szene = TestTiefenschattierungBleibtNichtHaengen()._vorbereiten(
+            tmp_path, monkeypatch
+        )
+        netz = self._netzdatei(tmp_path, [4.0, 9.0])  # nur das optimierte Teil
+        knoten = np.array([[0, 0, 0], [3, 0, 0], [0, 3, 0], [0, 0, 3], [3, 3, 3]], dtype=float)
+        tetraeder = np.array([[0, 1, 2, 3], [1, 2, 3, 4]], dtype=np.int64)
+        original = (knoten, tetraeder, np.array([2.0, 30.0]))
+        optimiert = (knoten, tetraeder, np.array([4.0, 9.0]))
+        gezeigt = szene.zeichne_spannung(
+            plotter,
+            aufbau,
+            tmp_path / "s.npz",
+            "optimiert",
+            tmp_path / "n.stl",
+            netzdatei=netz,
+            ergaenzung={"original": original},
+        )
+        erwartet = Netzspannung({"original": original, "optimiert": optimiert})
+        assert gezeigt["skala_max"] == pytest.approx(erwartet.skala)
+        assert gezeigt["spitze"] == pytest.approx(erwartet.spitze)
+
     def test_eine_kaputte_netzdatei_faellt_auf_die_voxelwerte_zurueck(
         self, tmp_path, monkeypatch
     ) -> None:

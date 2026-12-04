@@ -154,3 +154,38 @@ class TestKraftpfeile:
         assert any(a.startswith("kraftpfeil_") for a in fenster.ansicht.actors)
         zeichne_markierungen(fenster.ansicht, fenster.aufbau.system, replace(k, kraefte=()), *n)
         assert not any(a.startswith("kraftpfeil_") for a in fenster.ansicht.actors)
+
+
+class TestFedernUndKanten:
+    def test_ein_federlager_wird_gezeigt(self, fenster):
+        """Audit B15 (04.12.2026): Federlager wurden beim Markieren gar nicht gezeichnet."""
+        from voxwerk.config.lesen import FederAngabe
+        from voxwerk.ui.qt.szene import zeichne_markierungen
+
+        k = fenster.konfiguration
+        feder = FederAngabe(
+            name="feder", auswahl=k.lager[0].auswahl, steifigkeit_N_mm=np.array([0, 0, 100.0])
+        )
+        k = replace(k, lager=k.lager[1:], federn=(feder,))
+        gezeigt = zeichne_markierungen(
+            fenster.ansicht, fenster.aufbau.system, k, *fenster._gedrehtes_netz()
+        )
+        assert gezeigt.get("feder", 0) > 0
+        assert "feder_flaeche" in fenster.ansicht.actors
+
+    def test_die_kanten_folgen_der_durchsichtigkeit(self, fenster):
+        """Audit B15: Wird das Bauteil durchsichtig, zeigen die Kanten wieder die verdeckten."""
+        from voxwerk.ui.darstellung import Darstellung
+        from voxwerk.ui.qt.szene import _kantenregister, zeichne_markierungen
+
+        k = fenster.konfiguration
+        n = fenster._gedrehtes_netz()
+        halb = Darstellung(deckkraft=0.5)
+        leer = replace(k, lager=(), kraefte=(), geschuetzt=(), federn=())
+        zeichne_markierungen(fenster.ansicht, fenster.aufbau.system, leer, *n, darstellung=halb)
+        zeichne_markierungen(fenster.ansicht, fenster.aufbau.system, k, *n, darstellung=halb)
+        durchsichtig = fenster.ansicht.actors["bauteil"].prop.opacity < 1.0
+        assert durchsichtig
+        assert _kantenregister(fenster.ansicht)
+        for kanten in _kantenregister(fenster.ansicht).values():
+            assert kanten.massiv is not durchsichtig

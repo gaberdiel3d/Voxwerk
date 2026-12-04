@@ -573,6 +573,7 @@ def zeichne_markierungen(
     for art, angaben, farbe in (
         ("lager", konfiguration.lager, FARBE_LAGER),
         ("kraft", konfiguration.kraefte, FARBE_KRAFT),
+        ("feder", konfiguration.federn, FARBE_FEDER),  # fehlte bis Audit B15 (04.12.2026)
     ):
         getroffen: list[np.ndarray] = []
         for angabe in angaben:
@@ -586,10 +587,15 @@ def zeichne_markierungen(
     gezeigt["geschuetzt"] = _zeichne_zonen(ansicht, system, konfiguration, darstellung)
     # **Etwas im Bauteil, dann durchsichtig** -- sonst verdeckt es Zonen, Lager und Kraft (Nutzer,
     # 24.11.2026: der Offset ging im undurchsichtigen Bauteil unter). Ohne Markierung massiv.
-    bauteil = ansicht.actors.get("bauteil")
-    if bauteil is not None:
-        mit_inhalt = bool(konfiguration.lager or konfiguration.kraefte or konfiguration.geschuetzt)
-        bauteil.prop.opacity = darstellung.deckkraft if mit_inhalt else MASSIV
+    # Über `setze_darstellung`, damit die Kanten (oben vor massivem Bauteil gezeichnet) wieder
+    # die verdeckten zeigen, wenn es durchsichtig wird (Audit B15).
+    mit_inhalt = bool(
+        konfiguration.lager
+        or konfiguration.kraefte
+        or konfiguration.geschuetzt
+        or konfiguration.federn
+    )
+    setze_darstellung(ansicht, darstellung, mit_inhalt)
     gezeigt["pfeile"] = _zeichne_kraftpfeile(ansicht, system, punkte, konfiguration, toleranz)
     gezeigt["symmetrie"] = _zeichne_symmetrie(ansicht, system, punkte, konfiguration)
     gezeigt["bettflaechen"] = _zeichne_bettflaechen(
@@ -1576,7 +1582,7 @@ SPANNUNG_TITEL = "von Mises [MPa]"
 
 
 def zeichne_spannung(
-    ansicht, aufbau: Aufbau, datei, welche: str, netz=None, netzdatei=None
+    ansicht, aufbau: Aufbau, datei, welche: str, netz=None, netzdatei=None, ergaenzung=None
 ) -> dict[str, float]:
     """Das Bauteil, gefärbt nach der Vergleichsspannung von Mises in MPa (ohne Verformung).
 
@@ -1589,6 +1595,9 @@ def zeichne_spannung(
         netzdatei: Optional die Datei `spannung_netz.npz`. Hat sie die gewünschte Seite, zeigt die
             Ansicht die Werte des Nachweises am Tetraedernetz (genauer, siehe
             `strength/netzspannung.py`); sonst die Voxelwerte aus `datei`.
+        ergaenzung: Optional Netzfelder je Seite (``{"original": feld}``), die in der Netzdatei
+            fehlen, aber eigens gerechnet sind (Knopf „Original“, Zwischenspeicher). Sie gehen
+            nur in die gemeinsame Skala ein, wie in `zeichne_original_netz` (Audit B16).
 
     **Eine Farbskala für beide**: von null bis zum größeren der beiden Höchstwerte, damit die
     Bilder vergleichbar sind. Die Werte sind Elementwerte aus dem Voxelmodell, auf die Knoten
@@ -1602,6 +1611,7 @@ def zeichne_spannung(
 
     from voxwerk.strength.netzspannung import (
         SEITEN,
+        Netzspannung,
         lies_netzspannung,
         werte_auf_punkte,
     )
@@ -1638,10 +1648,14 @@ def zeichne_spannung(
             aus_netz = geladen_netz.feld(welche)
             # gemeinsame Skala: das Quantil der Netzwerte (Spitzen sättigen); eine Seite, die
             # nicht am Netz gerechnet ist, geht mit ihrem Voxelhöchstwert ein
-            skala = geladen_netz.skala
-            spitze = geladen_netz.spitze
+            felder = {s: geladen_netz.feld(s) for s in SEITEN if geladen_netz.hat(s)}
+            for s, feld in (ergaenzung or {}).items():
+                felder.setdefault(s, _netzfeld_tripel(feld))
+            gemeinsam = Netzspannung(felder)
+            skala = gemeinsam.skala
+            spitze = gemeinsam.spitze
             for s in SEITEN:
-                if not geladen_netz.hat(s):
+                if s not in felder:
                     skala = max(skala, float(getattr(bild, s).max()))
                     spitze = max(spitze, float(getattr(bild, s).max()))
     if aus_netz is not None:
@@ -1689,6 +1703,13 @@ def _zeige_spannungsnetz(ansicht, poly, skala: float) -> None:
     ansicht.reset_camera()
 
 
+def _netzfeld_tripel(feld):
+    """Ein Netzfeld als ``(knoten, tetraeder, werte)``, auch aus einem Wörterbuch."""
+    if isinstance(feld, dict):
+        return feld["knoten"], feld["tetraeder"], feld["werte"]
+    return feld
+
+
 def zeichne_original_netz(ansicht, aufbau: Aufbau, feld, weiteres=None) -> dict[str, float]:
     """Das Original (voller Bauraum), gefärbt mit der Spannung des Nachweises am Tetraedernetz.
 
@@ -1709,15 +1730,10 @@ def zeichne_original_netz(ansicht, aufbau: Aufbau, feld, weiteres=None) -> dict[
 
     from voxwerk.strength.netzspannung import Netzspannung, werte_auf_punkte
 
-    def tripel(f):
-        if isinstance(f, dict):
-            return f["knoten"], f["tetraeder"], f["werte"]
-        return f
-
-    original = tripel(feld)
+    original = _netzfeld_tripel(feld)
     felder = {"original": original}
     if weiteres is not None:
-        felder["optimiert"] = tripel(weiteres)
+        felder["optimiert"] = _netzfeld_tripel(weiteres)
     gemeinsam = Netzspannung(felder)
     gedreht = aufbau.system.netz_hin(aufbau.geometrie.netz)
     knoten, flaechen = verfeinere(
