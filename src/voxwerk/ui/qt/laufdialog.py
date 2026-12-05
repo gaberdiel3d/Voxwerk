@@ -47,9 +47,9 @@ class LaufDialog(QtWidgets.QDialog):
             werte = (
                 f"lauf_{lauf.nummer:03d}",
                 f"{lauf.angelegt:%d.%m.%Y %H:%M}",
-                lauf.urteil or uebersetze("ohne Urteil"),
-                "ja" if lauf.hat_ergebnis else "-",
-                "ja" if lauf.hat_bericht else "-",
+                uebersetze(lauf.urteil or "ohne Urteil"),
+                uebersetze("ja") if lauf.hat_ergebnis else "-",
+                uebersetze("ja") if lauf.hat_bericht else "-",
             )
             for spalte_nr, text in enumerate(werte):
                 self.tabelle.setItem(zeile, spalte_nr, QtWidgets.QTableWidgetItem(text))

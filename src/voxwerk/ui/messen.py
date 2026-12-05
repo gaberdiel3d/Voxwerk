@@ -36,6 +36,7 @@ from voxwerk.ui.flaechen import (
     finde_ebene,
     finde_zylinder,
 )
+from voxwerk.ui.sprache import uebersetze
 
 MINDESTPUNKTE_KREIS = 8
 """Weniger Punkte ergeben keinen belastbaren Kreis (ein Sechseck ist kein Loch)."""
@@ -171,7 +172,7 @@ def _zwischen_rund(a: Messung, b: Messung, laenge: eh.Einheit = MM) -> Messung:
         zeilen = [
             f"l1 = {_l(mittenabstand, laenge)}",
             f"l2 = {_l(kante, laenge)}"
-            + (" (schneiden sich)" if spalt_radial < 0 and spalt_axial == 0 else ""),
+            + (uebersetze(" (schneiden sich)") if spalt_radial < 0 and spalt_axial == 0 else ""),
         ]
         segmente = np.stack(
             [

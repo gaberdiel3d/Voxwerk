@@ -48,6 +48,40 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 _aktuell = "de"
 
 KATALOG: dict[str, str] = {
+    "1 Lager": "1 support",
+    "{n} Lager": "{n} supports",
+    "wie im Modell": "as in the model",
+    "(vorläufig – ν angenommen)": "(preliminary – ν assumed)",
+    "Lager bearbeiten": "Edit support",
+    "Kraft bearbeiten": "Edit force",
+    "Geschützten Bereich bearbeiten": "Edit protected region",
+    "Darstellung": "Display",
+    "Rang": "Rank",
+    "Empfehlung": "Recommendation",
+    "Brücken": "Bridges",
+    "Wandbreite": "Wall width",
+    "Querkontraktion nu": "Poisson's ratio nu",
+    "Streckgrenze Re": "Yield strength Re",
+    "bis": "to",
+    "ja": "yes",
+    "\n\nTrotzdem generieren?": "\n\nGenerate anyway?",
+    "Exportieren": "Export",
+    "STEP-Export": "STEP export",
+    " U/min": " rpm",
+    "U/min": "rpm",
+    "Ich messe stattdessen feiner.": "Measuring on a finer grid instead.",
+    "aus (Support)": "off (supports)",
+    "Rechenuntergrenze d_rechnen": "Computational lower limit d_rechnen",
+    "Mindestdicke Druck d_druck": "Minimum thickness for printing d_druck",
+    "wirksamer Mindestdurchmesser": "Effective minimum thickness",
+    "Symmetrieebenen": "symmetry planes",
+    "Bolzenpressung": "bolt bearing pressure",
+    "Die Deckkraft": "The opacity",
+    "isotropes ": "isotropic ",
+    "Generisch": "Generic",
+    "Baustahl S235": "Structural steel S235",
+    "(trocken)": "(dry)",
+    "3D-Modell": "3D model",
     "\nF = {f} am Gitter {gitter}; Kurzläufe auf {kante} ({n} Elemente), {s} s.": (
         "\nF = {f} on the grid {gitter}; short runs at {kante} ({n} elements), {s} s."
     ),
@@ -84,9 +118,9 @@ KATALOG: dict[str, str] = {
     "Gilt für Oberfläche, Berichte und Meldungen der Rechnung.": (
         "Applies to the interface, reports and calculation messages."
     ),
-    "Material hinzufügen ...": "Add material...",
-    "Materialprofil importieren ...": "Import material profile...",
-    "Aktives Profil exportieren ...": "Export active profile...",
+    "Material hinzufügen ...": "Add material ...",
+    "Materialprofil importieren ...": "Import material profile ...",
+    "Aktives Profil exportieren ...": "Export active profile ...",
     "Materialprofil (*.yaml *.yml)": "Material profile (*.yaml *.yml)",
     "Materialprofil exportiert": "Material profile exported",
     "Materialprofil importiert": "Material profile imported",
@@ -117,12 +151,12 @@ KATALOG: dict[str, str] = {
     "Ohne Hersteller": ("No manufacturer"),
     "Profil wählen": ("Select a profile"),
     "Aktives Profil": ("Active profile"),
-    "Material auswählen ...": ("Select material..."),
+    "Material auswählen ...": ("Select material ..."),
     "Projektübersicht": "Project overview",
     "Wähle einen Eintrag in der Projektübersicht.": "Select an item in the project overview.",
     "Berechnung": "Calculation",
     "Ergebnisauswertung": "Result evaluation",
-    "Optimierungsziel": "Optimization target",
+    "Optimierungsziel": "Optimisation target",
     "Auflösung": "Resolution",
     "Prüfungen": "Checks",
     "Erweitert": "Advanced",
@@ -133,12 +167,12 @@ KATALOG: dict[str, str] = {
         "Select the original, result or stress view above the 3D view. "
         "The report contains the metrics and checks for the selected run."
     ),
-    "Optimierung starten": "Start optimization",
+    "Optimierung starten": "Start optimisation",
     "Originalspannung beim nächsten Lauf prüfen": "Check stress in the original on the next run",
-    "Alle Definitionen bearbeiten ...": "Edit all definitions...",
-    "Läufe ...": "Runs...",
-    "Ergebnis als STL exportieren ...": "Export result as STL...",
-    "Ergebnis als STEP exportieren ...": "Export result as STEP...",
+    "Alle Definitionen bearbeiten ...": "Edit all definitions ...",
+    "Läufe ...": "Runs ...",
+    "Ergebnis als STL exportieren ...": "Export result as STL ...",
+    "Ergebnis als STEP exportieren ...": "Export result as STEP ...",
     "Protokoll anzeigen": "Show log",
     "Änderungen noch nicht angewendet": "Changes have not been applied",
     "Aufbau aktuell": "Model setup is up to date",
@@ -230,7 +264,7 @@ KATALOG: dict[str, str] = {
     ),
     "teils gemessen, teils ergänzt": "partly measured, partly supplemented",
     "geprüft ist nur das Voxelmodell, mit dem Verfahren der Optimierung": (
-        "only the voxel model was checked, with the method of the optimization"
+        "only the voxel model was checked, with the method of the optimisation"
     ),
     "keine Festigkeitsprüfung": "no strength check",
     "vorher -> fertiges Netz": "before -> finished mesh",
@@ -265,9 +299,9 @@ KATALOG: dict[str, str] = {
     " Zwischenwert.": (  # noqa: E501
         "The decision is made on the finished mesh, because that is what gets printed: an "
         "independent tetrahedral mesh of the smoothed, trimmed part -- different "
-        "discretization and different geometry than the optimization, but the same strength "
+        "discretisation and different geometry than the optimisation, but the same strength "
         "formula and the same material. Its evaluation rule is not calibrated -- the numbers "
-        "from the check carry this note. Without a check on the mesh, the binarized voxel "
+        "from the check carry this note. Without a check on the mesh, the binarised voxel "
         "model decides; otherwise it is an intermediate value."
     ),
     "Die Festigkeitsbedingung war **nicht Teil der Optimierung**. Gerechnet ist "
@@ -275,8 +309,8 @@ KATALOG: dict[str, str] = {
     " aber nicht herbeigeführt. Entschieden wird am fertigen Netz (Nachweis am "
     "fertigen Netz). Auch eine Neuberechnung mit geringerer Gewichtsreduktion "
     "hat nicht stattgefunden.": (  # noqa: E501
-        "The strength condition was **not part of the optimization**. The check was computed "
-        "on the binarized voxel model; it checks the utilization but did not bring it about. "
+        "The strength condition was **not part of the optimisation**. The check was computed "
+        "on the binarised voxel model; it checks the utilisation but did not bring it about. "
         "The decision is made on the finished mesh (check on the finished mesh). No "
         "recalculation with a lower weight reduction took place either."
     ),
@@ -419,7 +453,7 @@ KATALOG: dict[str, str] = {
         "Total stiffness of the spring in this direction (CAD coordinates), spread evenly over "
         "the surface; zero means: no spring."
     ),
-    "Gesperrt in": "Locked in",
+    "Gesperrt in": "Fixed in",
     ("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei."): (
         "Locked directions of the support (CAD coordinates). Unchecked: free."
     ),
@@ -480,10 +514,10 @@ KATALOG: dict[str, str] = {
         "Offset verstellen: bei einer Bohrung die Wandstärke, beim Zapfen der Radius, bei "
         "einer Fläche die Dicke."
     ): (
-        "Amounts in N, in the CAD coordinate system; a pressure in MPa instead of a "
+        "Magnitudes in N, in the CAD coordinate system; a pressure in MPa instead of a "
         "force, a torsion in N mm about the axis of a cylinder. The selection geometry "
         "does not change here -- mark again for that. For a protected region the offset "
-        "can be adjusted: the wall thickness for a bore, the radius for a pin, the "
+        "can be adjusted: the wall thickness for a hole, the radius for a boss, the "
         "thickness for a face."
     ),
     ("Experten-Modus (gemessene Werte eintragen)"): ("Expert mode (enter measured values)"),
@@ -492,18 +526,18 @@ KATALOG: dict[str, str] = {
         "sind angenommen und folgen daraus. An: auch diese Werte (und die Streuungen) "
         "sind Eingaben, etwa aus eigenen Messungen."
     ): (
-        "Off: only the datasheet values are entered; nu12, nu13, G13, Xc, Zc and S are "
+        "Off: only the data sheet values are entered; nu12, nu13, G13, Xc, Zc and S are "
         "assumed and follow from them. On: these values (and the scatter) are inputs too, "
         "for example from your own measurements."
     ),
-    "Datenblattwerte": "Datasheet values",
+    "Datenblattwerte": "Data sheet values",
     ("Weitere Datenblattwerte (ohne Rechenwirkung)"): (
-        "Further datasheet values (not used in the calculation)"
+        "Further data sheet values (not used in the calculation)"
     ),
     "Angenommene Werte": "Assumed values",
     "Werte aus Messung (Experten-Modus)": "Values from measurement (expert mode)",
     ("Angenommene Werte (aus den Datenblattwerten geschätzt)"): (
-        "Assumed values (estimated from the datasheet values)"
+        "Assumed values (estimated from the data sheet values)"
     ),
     "Z-Verhältnisse aus Klasse": "Z ratios from class",
     (
@@ -524,34 +558,34 @@ KATALOG: dict[str, str] = {
     "Charpy-Schlagzähigkeit (ungekerbt) (X-Y)": "Unnotched Charpy impact strength (X-Y)",
     "Charpy-Schlagzähigkeit (ungekerbt) (Z)": "Unnotched Charpy impact strength (Z)",
     ("Aus dem Datenblatt. Geht nicht in die Rechnung ein."): (
-        "From the datasheet. Not used in the calculation."
+        "From the data sheet. Not used in the calculation."
     ),
     (
         "Aus dem Datenblatt. Geht nicht in die Rechnung ein: Sie folgt aus der "
         "Prüfmechanik und sagt nichts über Druck- oder Schubfestigkeit."
     ): (
-        "From the datasheet. Not used in the calculation: it follows from the test "
+        "From the data sheet. Not used in the calculation: it follows from the test "
         "mechanics and says nothing about compressive or shear strength."
     ),
     ("Schlagzähigkeit aus dem Datenblatt. Geht nicht in die Rechnung ein."): (
-        "Impact strength from the datasheet. Not used in the calculation."
+        "Impact strength from the data sheet. Not used in the calculation."
     ),
     "keine": "none",
     (
         "aus den Datenblattwerten geschätzt, nicht gemessen; damit ist das Ergebnis eine "
         "Entwurfsrechnung ohne messtechnisch abgesicherten Festigkeitsnachweis"
     ): (
-        "estimated from the datasheet values, not measured; the result is therefore a "
+        "estimated from the data sheet values, not measured; the result is therefore a "
         "design calculation without a measurement-backed strength verification"
     ),
     ("alle Werkstoffwerte sind gegeben (Datenblatt oder Messung)"): (
-        "all material values are given (datasheet or measurement)"
+        "all material values are given (data sheet or measurement)"
     ),
     "&Einstellungen": "&Settings",
     "&Einstellungen ...": "&Settings ...",
     "&Speichern": "&Save",
     "&Öffnen ...": "&Open ...",
-    "'Übernehmen' rechnet damit weiter.": "'Apply' continues with it.",
+    "'Übernehmen' rechnet damit weiter.": "'Apply' uses it from now on.",
     "(alle)": "(all)",
     "(aus der Datei)": "(from the file)",
     "(keine)": "(none)",
@@ -578,7 +612,7 @@ KATALOG: dict[str, str] = {
     ("Einstellungen geändert. Mit „Übernehmen“ die Vorschau aktualisieren."): (
         "Settings have changed. Click Apply to update the preview."
     ),
-    "Art": "Kind",
+    "Art": "Type",
     "Aufbau": "Build",
     "Aufbau fehlgeschlagen.": "Build failed.",
     "Aufgabe und Gitter": "Task and grid",
@@ -606,10 +640,10 @@ KATALOG: dict[str, str] = {
     "Wie wird das Bauteil hergestellt?": "How is the part manufactured?",
     "Isotrop (kein Druckverfahren)": "Isotropic (no printing process)",
     "Im isotropen Modus gibt es keine Bauteillage und keine Bettfläche.": (
-        "In isotropic mode there is no part orientation and no print bed."
+        "In isotropic mode there is no part orientation and no build plate."
     ),
     "Modus gewechselt. 'Übernehmen' rechnet damit weiter.": (
-        "Mode changed. 'Apply' continues with it."
+        "Mode changed. 'Apply' uses it from now on."
     ),
     "Bericht": "Report",
     "Betrag": "Magnitude",
@@ -629,7 +663,7 @@ KATALOG: dict[str, str] = {
         "Magnitudes in N, in the CAD coordinate system. The selection "
         "geometry does not change here -- mark again for that. For a "
         "protected region the offset can be changed: the wall thickness at a "
-        "bore, the radius at a boss, the thickness at a face."
+        "hole, the radius at a boss, the thickness at a face."
     ),
     "Bettfläche": "Bed face",
     (
@@ -673,7 +707,7 @@ KATALOG: dict[str, str] = {
         "bleiben stehen."
     ): (
         "The weight reduction refers to the **design space without the "
-        "protected regions**. More is manufactured: the protected zones remain."
+        "protected regions**. More is manufactured: the protected regions remain."
     ),
     (
         "Die Knoten der Lagerauswahl sind in x, y und z gesperrt. Gemessen an "
@@ -683,7 +717,7 @@ KATALOG: dict[str, str] = {
         "Wirklichkeit weicher ab."
     ): (
         "The nodes of the support selection are locked in x, y and z. "
-        "Measured on a test part: a rigid bore wall makes the part 36 % "
+        "Measured on a test part: a rigid hole wall makes the part 36 % "
         "stiffer than the compliant reference and shows a fifth of the stress "
         "at the support. A screw or a bolt supports more softly in reality."
     ),
@@ -721,7 +755,7 @@ KATALOG: dict[str, str] = {
     ),
     "Elemente": "Elements",
     "Entwurfsraum": "Design space",
-    "Spannung Original": "Stress original",
+    "Spannung Original": "Original stress",
     "Glättung (Schritte)": "Smoothing (steps)",
     "Stärkere Glättung macht dünne Stege dünner und verschiebt Kanten.": (
         "Stronger smoothing thins thin webs and shifts edges."
@@ -766,7 +800,7 @@ KATALOG: dict[str, str] = {
         "this share of load nodes may lack material in the eroded design; their load goes to the "
         "others, above it b1n waits"
     ),
-    "Spannung optimiert": "Stress optimized",
+    "Spannung optimiert": "Optimised stress",
     "Ergebnis": "Result",
     "&Läufe ...": "&Runs ...",
     "Als &Archiv exportieren ...": "Export as &archive ...",
@@ -895,7 +929,7 @@ KATALOG: dict[str, str] = {
         "slower and larger file):"
     ),
     "Der STEP-Export ist gescheitert.": "The STEP export failed.",
-    "Ergebnis geschrieben": "result written",
+    "Ergebnis geschrieben": "Result written",
     "Erzeugt am": "Created on",
     (
         "Exponent der P-Norm, mit der die Spannungen je Lastfall zu einer "
@@ -999,7 +1033,7 @@ KATALOG: dict[str, str] = {
     "Lagerung": "Supports",
     "Stützmodus": "Print support mode",
     "Ohne Stützen": "Without print supports",
-    "Möglichst wenig Stützen": "Minimize print supports",
+    "Möglichst wenig Stützen": "Minimise print supports",
     "Stützbedarf unbeschränkt": "Unrestricted print supports",
     "Gewicht des geschätzten Stützbedarfs in der normierten Zielfunktion": (
         "Weight of the estimated support demand in the normalized objective"
@@ -1140,7 +1174,9 @@ KATALOG: dict[str, str] = {
     (
         "Wie weit die geschützte Zone über die Fläche hinausreicht. Material "
         "darin wird nicht optimiert."
-    ): ("How far the protected zone reaches beyond the face. Material inside it is not optimised."),
+    ): (
+        "How far the protected region reaches beyond the face. Material inside it is not optimised."
+    ),
     "Wähle zuerst eine Materialklasse.": "Choose a material class first.",
     "Xc (Druck, Ebene)": "Xc (in-plane compressive strength)",
     "Xt (Zug, Ebene)": "Xt (in-plane tensile strength)",
@@ -1237,7 +1273,7 @@ KATALOG: dict[str, str] = {
     "lager": "support",
     "leere Elemente": "empty elements",
     "meist die schwache Richtung": "usually the weak direction",
-    "mit geschützten Zonen": "including protected zones",
+    "mit geschützten Zonen": "including protected regions",
     "nach außen": "outwards",
     "nach der Reduktion": "after the reduction",
     "nicht angegeben": "not stated",
@@ -1425,8 +1461,8 @@ KATALOG: dict[str, str] = {
         "Schutzzone um einen Kegelzapfen ist nicht vorgesehen; markiere ihn mit "
         "einem Quader oder in der Konfigurationsdatei."
     ): (
-        "Under the click is a conical pin, not a countersink. A protected zone "
-        "around a conical pin is not provided; mark it with a box or in the "
+        "Under the click is a conical boss, not a countersink. A protected region "
+        "around a conical boss is not provided; mark it with a box or in the "
         "configuration file."
     ),
     (
@@ -1527,7 +1563,7 @@ KATALOG: dict[str, str] = {
         "nicht zu berechnen."
     ): (
         "Shear modulus between the layers -- the resistance against one layer "
-        "sliding on the next. A **separate** constant: it cannot be calculated "
+        "sliding on the next. A separate constant: it cannot be calculated "
         "from E and nu."
     ),
     (
@@ -1744,7 +1780,7 @@ The <b>Check view</b> shows the grid, supports, loads and warnings before the ru
 <li><b>Quick analysis</b> uses a coarse grid to estimate how much material can be removed
 under the specified load. The chart shows the estimated range for each safety factor.
 The factor selected here replaces the one in the material profile.</li>
-<li><b>Start optimization</b> computes and saves the result and report.
+<li><b>Start optimisation</b> computes and saves the result and report.
 With <b>Verification on the finished mesh</b> selected, Voxwerk checks the finished part
 on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
 </ol>
@@ -1836,7 +1872,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Calculates the completely filled part on the mesh for the view “Stress "
         "original”. Takes more time than the verification itself (13 minutes on "
         "the wall bracket, the verification 5) and changes no number of the "
-        "verification. Unchecked (default), the view “Stress original” is "
+        "verification. Unchecked (default), the view “Original stress” is "
         "missing until you calculate it with the button below."
     ),
     (
@@ -1957,7 +1993,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "l). Ein zweites Merkmal ergibt den Abstand, bei zwei Bohrungen l1 "
         "(Mitten) und l2 (Kante zu Kante)."
     ): (
-        "Measures what you click: face (A), edge (l), hole or pin (d, l). A "
+        "Measures what you click: face (A), edge (l), hole or boss (d, l). A "
         "second feature gives the distance, for two holes l1 (centres) and l2 "
         "(edge to edge)."
     ),
@@ -1980,7 +2016,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Ergebnis gilt dann als nicht nachgewiesen."
     ): (
         "Calculates the optimisation and writes the mesh, but leaves out the "
-        "independent verification on the tetrahedral mesh. It costs more than "
+        "independent verification on the tetrahedral mesh. It takes more than "
         "half of the time; you do not need it to look at a topology. The result "
         "then counts as not verified."
     ),
@@ -2481,7 +2517,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "The stages of beta must be greater than one."
     ),
     "Die Stütze unter geschützten Zonen ist eine eigene Bedingung und braucht MMA.": (
-        "The support under protected zones is a separate constraint and needs MMA."
+        "The support under protected regions is a separate constraint and needs MMA."
     ),
     "Der Stützbedarf hat Sensitivitäten beider Vorzeichen und braucht MMA.": (
         "The support need has sensitivities of both signs and needs MMA."
@@ -2495,7 +2531,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Auslastung erst in der siebten Stelle [A]"
     ): (
         "PRUEFTOLERANZ: The check on the voxel model (three material values, full design space) "
-        "solves to this residual; measured on the Fontblock, the utilization changes only in "
+        "solves to this residual; measured on the Fontblock, the utilisation changes only in "
         "the seventh digit [A]"
     ),
     "Mehr Ableitungen als Stützbewertungen -- die Aufträge passen nicht.": (
@@ -2520,7 +2556,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "independent. And its evaluation rule is **not calibrated**: measured on the "
         "test part with fTetWild meshes, for zones up to about 8 mm the utilisation "
         "measures the drop of the load introduction at the zone edge; a zone of 10 "
-        "instead of 6 mm lowers it by 19 %. At a bore the evaluated peak matches the "
+        "instead of 6 mm lowers it by 19 %. At a hole the evaluated peak matches the "
         "real one within -1 to +5 %; between two meshings the utilisation scatters by"
         " 3 to 10 %. A deviation from the voxel model is therefore not yet a verdict "
         "on the part."
@@ -2602,14 +2638,14 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "führende Mode": "governing failure mode",
     "Gewicht des Stützbedarfs": "Weight of the support need",
-    "Stütze unter geschützten Zonen": "Support under protected zones",
+    "Stütze unter geschützten Zonen": "Support under protected regions",
     "aus der Konfiguration": "from the configuration",
     (
         "Modus „Ohne Stützen“: Die Unterseiten der geschützten Zonen brauchen "
         "eine Stütze von unten (Nebenbedingung); was schon bei vollem "
         "Entwurfsraum nicht stützbar ist, zählt nicht [A]"
     ): (
-        "Mode “Without supports”: the undersides of the protected zones need "
+        "Mode “Without supports”: the undersides of the protected regions need "
         "support from below (constraint); what cannot be supported even with the "
         "full design space does not count [A]"
     ),
@@ -2673,7 +2709,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "(Voxelmodell, Dichte über der Schwelle oder geschützte Zone)."
     ): (
         "Share of the nodes of each face that are attached to material in the "
-        "finished part (voxel model, density above the threshold or protected zone)."
+        "finished part (voxel model, density above the threshold or protected region)."
     ),
     (
         "Die feste Iterationsgrenze prueft keine Nebenbedingungen. Ob sie am "
@@ -2795,7 +2831,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "eine FE-Lösung am Ende der Optimierung; mit Streben unter Startinseln "
         "steht unter Vorher und nachher der Wert danach"
     ): (
-        "one FE solution at the end of the optimization; with struts under start islands, "
+        "one FE solution at the end of the optimisation; with struts under start islands, "
         "Before and after lists the value after them"
     ),
     "Geschätzte Haltegrenze": "Estimated holding limit",
@@ -2878,11 +2914,11 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "danach richtet sich die Maßnahme: anders ausrichten oder mehr Material": (
         "the measure depends on it: orient differently or add material"
     ),
-    "in geschützten Zonen": "in protected zones",
+    "in geschützten Zonen": "in protected regions",
     (
         "Auskunft, kein Urteil -- geschützte Zonen sind eine Vorgabe und lösen "
         "keine Nachbesserung aus"
-    ): ("information, no verdict -- protected zones are a given and trigger no rework"),
+    ): ("information, no verdict -- protected regions are a given and trigger no rework"),
     "unter der Vorgabe": "below the requirement",
     "je Druckschicht und Zusammenhangsgebiet gezählt": (
         "counted per print layer and connected region"
@@ -3045,7 +3081,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ): (
         "The evaluation rule on the mesh is **not calibrated**. Evaluated is the "
         "averaged nodal stress on the surface (stress at the corners of the "
-        "tetrahedra, averaged per node over the adjacent ones). At a bore it matches "
+        "tetrahedra, averaged per node over the adjacent ones). At a hole it matches "
         "the notch peak within -1 to +5 % with a 2 mm mesh edge (plate with hole "
         "against the Heywood solution, 30.11.2026); the value at the element centre, "
         "evaluated until then, was 4 to 13 % lower. Over newly generated meshes the "
@@ -3688,7 +3724,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ): (
         "FELDGLAETTUNG_VOXEL: Before the isosurface the density field is "
         "smoothed; this rounds steps and transitions. The threshold still meets "
-        "the target volume afterwards; bores and protected zones come exactly "
+        "the target volume afterwards; holes and protected regions come exactly "
         "from the CAD. Adjustable (experte.feldglaettung_voxel); the default is "
         "chosen from pictures, not measured [A]"
     ),
@@ -3753,6 +3789,31 @@ def sprache() -> str:
     return _aktuell
 
 
+@functools.lru_cache(maxsize=1)
+def _rueckwaerts_tabelle() -> dict[str, str]:
+    tabelle: dict[str, str] = {}
+    for deutsch, englisch in KATALOG.items():
+        tabelle.setdefault(englisch, deutsch)  # der erste Eintrag gewinnt
+    return tabelle
+
+
+def urtext_von(text: str) -> str:
+    """Der deutsche Urtext zu einem angezeigten Text: ein englischer Katalogtext wird zurück
+    übersetzt, alles andere bleibt, wie es ist.
+
+    Gebraucht, wenn ein Bedienteil erst im englischen Fenster entsteht (`Uebersetzer.nachtragen`):
+    Sonst merkte er sich den englischen Text als Urtext, und zurück auf Deutsch bliebe er englisch
+    (Audit 3.3, 05.12.2026).
+    """
+    return _rueckwaerts_tabelle().get(text, text)
+
+
+def fassungen(urtext: str) -> set[str]:
+    """Der Urtext und seine Fassung in jeder Sprache: So sieht der Text aus, solange ihn der Code
+    nicht selbst neu gesetzt hat."""
+    return {urtext, _uebersetze_en(urtext)} if urtext else {urtext}
+
+
 def setze_sprache(kuerzel: str) -> None:
     """Stellt die Sprache um.
 
@@ -3765,6 +3826,7 @@ def setze_sprache(kuerzel: str) -> None:
         raise ValueError(f"Unbekannte Sprache '{kuerzel}'. Möglich sind: {', '.join(SPRACHEN)}.")
     _aktuell = kuerzel
     _uebersetze_en.cache_clear()  # Katalog oder Vorlagen könnten sich geändert haben (Tests)
+    _rueckwaerts_tabelle.cache_clear()
     global _KATALOG_OHNE_RAND
     _KATALOG_OHNE_RAND = None
 
@@ -3796,6 +3858,11 @@ def _uebersetze_en(text: str) -> str:
     fest = KATALOG.get(text)
     if fest is not None:
         return fest
+    ausnahme = _AUSNAHME.match(text)
+    if ausnahme is not None:
+        # "ValueError: Es fehlt ein Lager." aus den Rechenfäden: Der Name der Ausnahme bleibt, der
+        # Satz dahinter wird übersetzt (Audit 3.3, 05.12.2026; vorher blieb alles deutsch).
+        return ausnahme.group(1) + _uebersetze_en(ausnahme.group(2))
     rand = _RAND.match(text)
     if rand is not None and rand.group(2) and (rand.group(1) or rand.group(3)):
         # **Erst den Rand abtrennen**, dann suchen: Sonst schluckt eine Vorlage, die mit einer Lücke
@@ -3808,6 +3875,13 @@ def _uebersetze_en(text: str) -> str:
         return direkt
     if "\n" in text:
         return "\n".join(_uebersetze_en(z) if z.strip() else z for z in text.split("\n"))
+    if "; " in text:
+        # Eine Aufzählung ("…: gewölbte Fläche …; Ebene durch …"): jedes Stück für sich (Audit
+        # 3.3, 05.12.2026; vorher blieb der ganze Satz deutsch, sobald ein Stück nicht passte).
+        stuecke = text.split("; ")
+        neu = [_uebersetze_en(s) for s in stuecke]
+        if neu != stuecke:
+            return "; ".join(neu)
     for rand in (_RAND.match(text), _KLAMMER.match(text)):
         if rand is None:
             continue
@@ -3819,6 +3893,13 @@ def _uebersetze_en(text: str) -> str:
     satzweise = _satzweise(text)
     if satzweise != text:
         return satzweise
+    kopf, doppelpunkt, rest = text.partition(": ")
+    if doppelpunkt and rest:
+        # Ein Kopf mit Doppelpunkt vor kleingeschriebenem Text ("…: gewölbte Fläche …", "…:
+        # keine Ordner"): Die Satzgrenze sucht einen Großbuchstaben und fand hier keine (Audit 3.3).
+        neuer_kopf = _direkt(kopf + doppelpunkt)
+        if neuer_kopf is not None:
+            return neuer_kopf + _uebersetze_en(rest)
     # Zuletzt ein Satzpunkt, den die Vorlage nicht kennt; früher zerlegte er Einträge aus mehreren
     # Sätzen, deren letzter Punkt zum Eintrag gehört.
     punkt = _PUNKT.match(text)
@@ -3865,6 +3946,9 @@ def _satzweise(text: str) -> str:
                 break
     return "".join(aus)
 
+
+_AUSNAHME = re.compile(r"([A-Z]\w*(?:Error|Exception|Warning): )(.+)\Z", re.DOTALL)
+"""Ein Ausnahmename vor der Meldung, wie ihn die Rechenfäden schreiben (`Typ: Meldung`)."""
 
 _RAND = re.compile(r"(\s*(?:-\s+[\w.-]+:\s+)?)(.*?)(\s*)\Z", re.DOTALL)
 """Einrückung (samt Aufzählungskennung „- schritt: “) vorn und Leerraum hinten."""

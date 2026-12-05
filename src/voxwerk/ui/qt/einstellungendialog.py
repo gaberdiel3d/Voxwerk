@@ -353,7 +353,7 @@ class EinstellungenDialog(QtWidgets.QDialog):
                     + reserviert[konflikt.casefold()]
                 )
         except ValueError as fehler:
-            hinweis = str(fehler)
+            hinweis = uebersetze(str(fehler))  # Audit 3.3
         self._kuerzelhinweis.setText(hinweis)
         knoepfe = self.findChild(QtWidgets.QDialogButtonBox)
         if knoepfe is not None:

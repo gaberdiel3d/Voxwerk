@@ -200,7 +200,7 @@ class TestDasFensterSchaltetUm:
 
         fenster._sprache_umstellen("en")
         englisch = self._knoepfe(fenster)
-        assert "Start optimization" in englisch
+        assert "Start optimisation" in englisch
         assert "Optimierung starten" not in englisch
 
     def test_und_wieder_deutsch(self, fenster):

@@ -11,6 +11,12 @@ seiner Vorlage und setzt die Werte in die englische ein. Erzeugt und geprüft wi
 from __future__ import annotations
 
 VORLAGEN: dict[str, str] = {
+    "Die Feder '{0}' braucht drei Steifigkeiten (x, y, z) in N/mm.": (
+        "The spring '{0}' needs three stiffnesses (x, y, z) in N/mm."
+    ),
+    "Es ist kein {0}Werkstoffprofil zu finden. Durchsucht wurden: {1}.": (
+        "No {0}material profile can be found. Searched were: {1}."
+    ),
     "gewölbte Fläche {0}": "curved face {0}",
     "Mit dem mittleren Materialwert überschreitet die Auslastung ({0}) die Grenze von 1,0.": (
         "With the nominal material properties, the utilisation ({0}) exceeds the limit of 1.0."
@@ -45,7 +51,7 @@ VORLAGEN: dict[str, str] = {
         "limit 1.0; safety factor {0} included; on the voxel model"
     ),
     "{0} g bzw. {1} % eingespart, mit geschützten Zonen": (
-        "{0} g or {1} % saved, including protected zones"
+        "{0} g or {1} % saved, including protected regions"
     ),
     "{0} Stellen": "{0} places",
     "{0} Stellen, zusammen {1} mm2": "{0} places, {1} mm2 in total",
@@ -421,9 +427,9 @@ VORLAGEN: dict[str, str] = {
         "The unit '{0}' does not belong to the quantity '{1}'."
     ),
     " -- dazu die geschützte Zone '{0}_zone' mit {1}": (
-        " -- plus the protected zone '{0}_zone' with {1}"
+        " -- plus the protected region '{0}_zone' with {1}"
     ),
-    " -- dazu {0} geschützte Zonen mit {1}": " -- plus {0} protected zones with {1}",
+    " -- dazu {0} geschützte Zonen mit {1}": " -- plus {0} protected regions with {1}",
     "Beschriftung nicht darstellbar: {0}": "Labels cannot be displayed: {0}",
     "Bettfläche '{0}' vorgemerkt: Punkt {1}, Normale {2} (im CAD-System).": (
         "Bed face '{0}' noted: point {1}, normal {2} (in the CAD system)."
@@ -722,7 +728,7 @@ VORLAGEN: dict[str, str] = {
     ): (
         "The protected region '{0}' floats in the orientation '{1}': {2} of {3} "
         "elements cannot be supported from the bed, even if the whole design "
-        "space were filled. The optimiser cannot change that -- a protected zone "
+        "space were filled. The optimiser cannot change that -- a protected region "
         "is a given. Either choose another part orientation or plan support "
         "material in the print."
     ),
@@ -2532,10 +2538,10 @@ VORLAGEN: dict[str, str] = {
         "eingesetzt und insgesamt {4} Iterationen nachoptimiert; die Masse bleibt im Ziel."
     ): (
         "{0} struts under start islands (length {1} to {2} mm) inserted in {3} rounds "
-        "and re-optimized for {4} iterations in total; the mass stays on target."
+        "and re-optimised for {4} iterations in total; the mass stays on target."
     ),
     ("\nStreben, Runde {0}: {1} Streben mit festem Kern, Nachoptimierung Iteration {2} bis {3}:"): (
-        "\nStruts, round {0}: {1} struts with fixed core, re-optimization iteration {2} to {3}:"
+        "\nStruts, round {0}: {1} struts with fixed core, re-optimisation iteration {2} to {3}:"
     ),
     (
         "Die Streben ({0} Zellen) brauchen zu viel Material: Für die übrigen "
@@ -2557,10 +2563,10 @@ VORLAGEN: dict[str, str] = {
     ),
     "    ohne Strebe ({0}) bei {1}, {2}, {3} mm": "    without strut ({0}) at {1}, {2}, {3} mm",
     "Davon {0} nach der letzten Runde ohne Nachoptimierung eingesetzt.": (
-        "Of these, {0} inserted after the last round without re-optimization."
+        "Of these, {0} inserted after the last round without re-optimisation."
     ),
     "  In geschützten Bohrungen (überbrückt der Slicer, ignoriert): {0}": (
-        "  In protected bores (bridged by the slicer, ignored): {0}"
+        "  In protected holes (bridged by the slicer, ignored): {0}"
     ),
     "  Startinseln am Netz: {0}, davon mit Strebe {1}, für den Slicer {2}": (
         "  Start islands on the mesh: {0}, with strut {1}, for the slicer {2}"
@@ -2604,7 +2610,7 @@ VORLAGEN: dict[str, str] = {
         "Zusätzlich {0} dünne Stellen in geschützten Zonen (von dir so gewählt, "
         "zählen nicht als Mangel)."
     ): (
-        "In addition {0} thin spots in protected zones (chosen by you, they do "
+        "In addition {0} thin spots in protected regions (chosen by you, they do "
         "not count as defects)."
     ),
     "Die Bauteillage '{0}' steht nicht in der Konfiguration. Angegeben sind: {1}.": (
@@ -2805,10 +2811,10 @@ VORLAGEN: dict[str, str] = {
         "via the morphological opening in {0} layers; the number depends on the layer height"
     ),
     "{0} lagen in der Lasteinleitungszone oder in einer geschützten Zone": (
-        "{0} lay in the load introduction zone or in a protected zone"
+        "{0} lay in the load introduction zone or in a protected region"
     ),
     "{0} in geschützten Zonen (vom Nutzer gewählt); zählen nicht als Mangel": (
-        "{0} in protected zones (chosen by the user); they do not count as defects"
+        "{0} in protected regions (chosen by the user); they do not count as defects"
     ),
     # strength (27.11.2026)
     (
@@ -2899,8 +2905,8 @@ VORLAGEN: dict[str, str] = {
         "und die Spannung dort hängt an der Lasteinleitung. Ein Hinweis ist es "
         "trotzdem: Die Wandung könnte zu dünn sein."
     ): (
-        "In a protected zone the utilisation is {0} (load case {1}). This "
-        "triggers no rework -- protected zones are a given, and the stress there "
+        "In a protected region the utilisation is {0} (load case {1}). This "
+        "triggers no rework -- protected regions are a given, and the stress there "
         "depends on the load introduction. It is still a hint: the wall could be too thin."
     ),
     "`nur` muss eines von {0} sein, angegeben ist '{1}'.": (
@@ -2964,7 +2970,7 @@ VORLAGEN: dict[str, str] = {
         "Lasteinleitung prüfen."
     ): (
         "{0} and there is no load-bearing material within reach ({1} element "
-        "edges). Please check the load selection and the protected zone at the "
+        "edges). Please check the load selection and the protected region at the "
         "load introduction."
     ),
     (
@@ -2980,7 +2986,7 @@ VORLAGEN: dict[str, str] = {
         "Lasteinleitung prüfen."
     ): (
         "In load case {0}, {1} of {2} load nodes have no contact with a material "
-        "element. Please check the load selection and the protected zone at the "
+        "element. Please check the load selection and the protected region at the "
         "load introduction."
     ),
     (
@@ -3189,7 +3195,7 @@ VORLAGEN: dict[str, str] = {
         "halten; eine Last an diesem Teil oder ein weiterer Lastfall bindet es an."
     ): (
         "A loose part ({0} mm^3) contains {1}. It is not connected to the part: under these "
-        "loads it carries nothing, so the optimization removed the connection. A fixed "
+        "loads it carries nothing, so the optimisation removed the connection. A fixed "
         "support acts as if glued in, so a single hole can hold the whole moment; a load on "
         "this part or another load case ties it in."
     ),
@@ -4298,7 +4304,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "{0} relativ": "{0} relative",
     "Stütze unter geschützten Zonen {0} (Grenze {1})": (
-        "Support under protected zones {0} (limit {1})"
+        "Support under protected regions {0} (limit {1})"
     ),
     "frei {0} GB": "free {0} GB",
     "Das Dichtefeld braucht {0} Elemente, angegeben sind {1}.": (
@@ -4410,7 +4416,7 @@ VORLAGEN: dict[str, str] = {
     "FEHLER: {0}": "ERROR: {0}",
     "Markiert: {0} -- {1}": "Marked: {0} -- {1}",
     "Bearbeitet: {0} '{1}'.": "Edited: {0} '{1}'.",
-    "{0} Ergebnisse in '{1}'.": "{0} results in '{1}'.",
+    "{0} Ergebnisse in '{1}'.": "{0} Results in '{1}'.",
     "Ergebnis exportiert: {0}": "Result exported: {0}",
     "\n\nProtokoll: {0}": "\n\nLog: {0}",
     "Gespeichert: {0}": "Saved: {0}",
@@ -4458,7 +4464,7 @@ VORLAGEN: dict[str, str] = {
         "und trugen nichts; meist ist eine sehr dünne Rippe beim Glätten zerrissen."
     ): (
         "{0} loose fragments or bodies were removed from the mesh (below {1} "
-        "mm^3, four voxel volumes, or without support, load or protected zone), "
+        "mm^3, four voxel volumes, or without support, load or protected region), "
         "together {2} mm^3 of {3} mm^3 ({4} %). They were not attached to the "
         "part anywhere and carried nothing; usually a very thin rib tore during smoothing."
     ),

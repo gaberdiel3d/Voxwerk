@@ -138,6 +138,14 @@ class Vorbelegung:
     """`False`, wenn der Offset hier nicht änderbar ist (mehrere Zonen, unbekannte Form)."""
 
 
+FENSTERTITEL = {
+    "lager": ("Lager", "Lager bearbeiten"),
+    "kraft": ("Kraft", "Kraft bearbeiten"),
+    "geschuetzt": ("Geschützter Bereich", "Geschützten Bereich bearbeiten"),
+}
+"""Je Art der Fenstertitel beim Anlegen und beim Bearbeiten."""
+
+
 class MarkierDialog(QtWidgets.QDialog):
     """Name, Betrag, Offset und Seite einer Markierung."""
 
@@ -157,8 +165,10 @@ class MarkierDialog(QtWidgets.QDialog):
         self.fund = fund
         self.anzahl = anzahl
         self._vor = vorbelegung
-        titel = uebersetze(art.capitalize())
-        self.setWindowTitle(f"{titel} {uebersetze('bearbeiten')}" if vorbelegung else titel)
+        # Ganze Titel statt "Art + bearbeiten": "geschuetzt".capitalize() verlor das ü, und auf
+        # Englisch stand "Support edit" (Audit 3.2/3.4, 05.12.2026).
+        titel, bearbeiten = FENSTERTITEL[art]
+        self.setWindowTitle(uebersetze(bearbeiten if vorbelegung else titel))
 
         anordnung = QtWidgets.QVBoxLayout(self)
         # Bei mehreren Stellen gilt die Definition für alle; die Beschreibung einer einzelnen

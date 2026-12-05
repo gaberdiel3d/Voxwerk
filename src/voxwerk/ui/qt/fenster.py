@@ -428,7 +428,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         self._arbeitsoberflaeche = Arbeitsoberflaeche(self, self._baue_ansicht())
         self.setCentralWidget(self._arbeitsoberflaeche.modern)
-        self.statusBar().showMessage("Keine Konfiguration geöffnet.")
         # **Erst bauen, dann uebersetzen.** Der Uebersetzer liest die
         # deutschen Urtexte aus dem fertigen Fenster; vorher gaebe es
         # nichts zu lesen.
@@ -436,6 +435,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if gemerkt in SPRACHEN:
             setze_sprache(str(gemerkt))
         self._uebersetzer.anwenden()
+        # Erst nach der Sprache: Vorher blieb sie beim Start auf Englisch deutsch (Audit 3.3).
+        self.statusBar().showMessage(uebersetze("Keine Konfiguration geöffnet."))
         anwendung = QtWidgets.QApplication.instance()
         if anwendung is not None:
             self._dialoguebersetzer = DialogUebersetzer(self)
@@ -1492,6 +1493,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._beschrifte_neu()
         self._zeige_zusammenfassung()
 
+    def _setze_farbskala(self, skala: float, quelle: str, spitze: float) -> None:
+        """Die Skala neben der Spannungsansicht; `quelle` deutsch ("Tetraedernetz", "Voxelmodell").
+
+        Die Bausteine bleiben gemerkt, damit ein Sprachwechsel den Titel neu bauen kann (Audit 3.3,
+        05.12.2026: er blieb in der alten Sprache).
+        """
+        self._farbskala_angaben = (skala, quelle, spitze)
+        titel = f"{uebersetze('von Mises [MPa]')} ({uebersetze(quelle)})"
+        if spitze > skala * 1.02:  # die Skala endet unter der Spitze
+            titel += f"\n{uebersetze('Spitze')} {zahlen.zahl(spitze, 1)}"
+        self._farbskala.setze(skala, titel)
+        self._farbskala.show()
+
     def _beschrifte_neu(self) -> None:
         """Was nicht aus einem festen Text kommt, neu erzeugen.
 
@@ -1511,6 +1525,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         urtext = self._warnfeld.property(_URTEXT_WARNFELD)
         if urtext:
             self._warnfeld.setText(str(urtext))
+        # Zeilen aus Zahlen, die der Uebersetzer nicht zurückführen kann (Audit 3.3).
+        self._zeige_feldglaettung()
+        self._zeige_glaettungshinweis()
+        angaben = getattr(self, "_farbskala_angaben", None)
+        if angaben is not None and not self._farbskala.isHidden():
+            self._setze_farbskala(*angaben)
 
     def _oeffnen_waehlen(self) -> None:
         """Öffnen: ein Projekt, eine Konfiguration oder ein 3D-Modell (Nutzer, 27.11.2026).
@@ -1554,7 +1574,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         muster = " ".join(f"*{e}" for e in MODELLENDUNGEN)
         name, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, uebersetze("3D-Modell öffnen"), "", f"3D-Modell ({muster})"
+            self, uebersetze("3D-Modell öffnen"), "", f"{uebersetze('3D-Modell')} ({muster})"
         )
         if not name:
             return
@@ -1885,10 +1905,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
             uebersetze("geschützter Bereich"),
             uebersetze("geschützte Bereiche"),
         )
-        lage = "" if k.modus == "isotrop" else f"{uebersetze('Lage')}: {k.richtung_wahl}, "
+        lage = (
+            ""
+            if k.modus == "isotrop"
+            else f"{uebersetze('Lage')}: {lagename_anzeige(k.richtung_wahl)}, "
+        )
         self._bauteil.setText(
             f"<b>{k.bauraum_datei.name}</b><br>{lage}"
-            f"{_anzahl(len(k.lager), uebersetze('Lager'), uebersetze('Lager'))}, "
+            f"{lagerzahl(len(k.lager))}, "
             f"{_anzahl(len(k.kraefte), uebersetze('Kraft'), uebersetze('Kräfte'))}, "
             f"{bereiche}"
         )
@@ -2152,11 +2176,13 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._materialprofil.setCurrentIndex(self._materialprofil.findText(gewaehlt))
         self._materialprofil.blockSignals(False)
         name = self.konfiguration.material.name
-        anzeige = self._material_anzeigename(name)
+        anzeige = materialname_anzeige(self._material_anzeigename(name))
         # Qt zeichnet linksbündigen Text bei Menüknöpfen ohne das CSS-Padding.
         self._materialauswahl.setText(f"\u00a0\u00a0{anzeige}")
         self._materialauswahl.setAccessibleName(anzeige)
-        self._materialauswahl.setToolTip(name if anzeige != name else "")
+        self._materialauswahl.setToolTip(
+            materialname_anzeige(name) if anzeige != materialname_anzeige(name) else ""
+        )
 
     @staticmethod
     def _material_anzeigename(name: str) -> str:
@@ -2192,7 +2218,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         gewaehlt = self.konfiguration.material_name if self.konfiguration is not None else None
         for hersteller in sorted({p.hersteller for p in profile.values()}):
             menue = QtWidgets.QMenu(
-                hersteller or uebersetze("Ohne Hersteller"), self._materialmenue
+                uebersetze(hersteller or "Ohne Hersteller"), self._materialmenue
             )
             menue.setToolTipsVisible(True)
             self._material_untermenues.append(menue)
@@ -2201,9 +2227,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 if profil.hersteller != hersteller:
                     continue
                 anzeige = self._material_anzeigename(profil.name)
-                aktion = menue.addAction(anzeige)
+                aktion = menue.addAction(materialname_anzeige(anzeige))
                 if anzeige != profil.name:
-                    aktion.setToolTip(profil.name)
+                    aktion.setToolTip(materialname_anzeige(profil.name))
                 aktion.setCheckable(True)
                 aktion.setChecked(name == gewaehlt)
                 aktion.setData(name)
@@ -2771,7 +2797,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _frage_abweichung(self, v) -> str:
         """Fragt bei einer Abweichung, was gilt: ``behalten``, ``bibliothek``, ``speichern``."""
-        wer = f"{pdatei.art_text(v.art)} '{v.name}'"
+        wer = f"{uebersetze(pdatei.art_text(v.art))} '{v.name}'"
         if v.status == pdatei.GEAENDERT:
             felder = "\n".join(
                 f"  {a.feld}: {uebersetze('Projekt')} {a.projekt}, "
@@ -2879,7 +2905,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         muster = " ".join(f"*{e}" for e in MODELLENDUNGEN)
         name, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, uebersetze("Bauteil ersetzen"), "", f"3D-Modell ({muster})"
+            self, uebersetze("Bauteil ersetzen"), "", f"{uebersetze('3D-Modell')} ({muster})"
         )
         if not name:
             return
@@ -3019,12 +3045,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self.aufbau is not None:
             from voxwerk.optimize import Konstanten
 
+            # Die Vorlagen gab es, nur lief die Zeile nie durch `uebersetze` (Audit 3.3).
             self._zeittext.setText(
-                zeitzeile(
-                    self._messpunkte,
-                    self.aufbau.aufgabe,
-                    Konstanten().max_iterationen,
-                    h_mm=h,
+                uebersetze(
+                    zeitzeile(
+                        self._messpunkte,
+                        self.aufbau.aufgabe,
+                        Konstanten().max_iterationen,
+                        h_mm=h,
+                    )
                 )
             )
 
@@ -4059,7 +4088,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if len(stellen) == 1:
             s = stellen[0]
             if isinstance(s.fund, Zylinderfund):
-                was = "Loch" if s.fund.loch else "Zapfen"
+                was = uebersetze("Loch" if s.fund.loch else "Zapfen")
                 beschreibung = f"{was} r = {self._laenge_text(s.fund.radius_mm)}"
             elif isinstance(s.fund, Kegelfund):
                 beschreibung = (
@@ -4390,7 +4419,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._definitionen_neu_zeigen()
         self.statusBar().showMessage(
             f"{uebersetze('Lager und Kräfte')}: "
-            f"{nachher[0]} {uebersetze('Lager')}, {nachher[1]} {uebersetze('Kräfte')} "
+            f"{lagerzahl(nachher[0])}, {nachher[1]} {uebersetze('Kräfte')} "
             f"({vorher[0]} / {vorher[1]} {uebersetze('vorher')}). "
             f"{uebersetze(UEBERNEHMEN_RECHNET)}",
             8000,
@@ -4582,12 +4611,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
                 return
             skala = self.gezeigt.get("skala_max", 0.0)
-            titel = f"{uebersetze('von Mises [MPa]')} ({uebersetze('Tetraedernetz')})"
-            spitze = self.gezeigt.get("spitze", skala)
-            if spitze > skala * 1.02:
-                titel += f"\n{uebersetze('Spitze')} {zahlen.zahl(spitze, 1)}"
-            self._farbskala.setze(skala, titel)
-            self._farbskala.show()
+            self._setze_farbskala(skala, "Tetraedernetz", self.gezeigt.get("spitze", skala))
         elif name in (ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_OPTIMIERT) and (
             self._spannungsdatei is not None
         ):
@@ -4606,14 +4630,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 QtWidgets.QMessageBox.warning(self, uebersetze("Spannung"), str(fehler))
                 return
             # Die Quelle der Werte steht in der Skala: Tetraedernetz (Nachweis) oder Voxelmodell.
-            quelle = uebersetze("Tetraedernetz" if self.gezeigt.get("netz") else "Voxelmodell")
+            quelle = "Tetraedernetz" if self.gezeigt.get("netz") else "Voxelmodell"
             skala = self.gezeigt.get("skala_max", 0.0)
-            titel = f"{uebersetze('von Mises [MPa]')} ({quelle})"
-            spitze = self.gezeigt.get("spitze", skala)
-            if spitze > skala * 1.02:  # die Skala endet unter der Spitze
-                titel += f"\n{uebersetze('Spitze')} {zahlen.zahl(spitze, 1)}"
-            self._farbskala.setze(skala, titel)
-            self._farbskala.show()
+            self._setze_farbskala(skala, quelle, self.gezeigt.get("spitze", skala))
         elif name == "Ergebnis" and self._ergebnisnetz is not None:
             self.gezeigt = zeichne_ergebnis(
                 self.ansicht, self.aufbau, self._ergebnisnetz, self._umrisse()
@@ -5045,7 +5064,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if text is None:
             return True
         antwort = QtWidgets.QMessageBox.question(
-            self, "Generieren", text + "\n\nTrotzdem generieren?"
+            self, uebersetze("Generieren"), text + uebersetze("\n\nTrotzdem generieren?")
         )
         return antwort == QtWidgets.QMessageBox.StandardButton.Yes
 
@@ -5326,7 +5345,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             # hilft niemandem weiter.
             QtWidgets.QMessageBox.critical(
                 self,
-                "Exportieren",
+                uebersetze("Exportieren"),
                 f"Das Ergebnis ließ sich nicht nach '{name}' schreiben: {fehler}",
             )
             return
@@ -5402,7 +5421,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._step_exportieren.setEnabled(self._step_export_moeglich())
         self.statusBar().showMessage(uebersetze("Der STEP-Export ist gescheitert."), 8000)
         self._protokolliere(f"FEHLER: {meldung}")
-        QtWidgets.QMessageBox.critical(self, "STEP-Export", meldung)
+        QtWidgets.QMessageBox.critical(self, uebersetze("STEP-Export"), meldung)
 
     def _exportname(self) -> Path:
         """Ein Vorschlag fuer den Dateinamen: Bauteil plus "_optimiert".
@@ -5555,7 +5574,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self,
             uebersetze("Projekt speichern"),
             str(vorschlag),
-            "Projekt (*.sopt);;Konfiguration (*.yaml)",
+            f"{uebersetze('Projekt')} (*.sopt);;{uebersetze('Konfiguration')} (*.yaml)",
         )
         if not name:
             return False
@@ -5813,9 +5832,38 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self.oeffne(Path(pfad))
 
 
+def lagename_anzeige(richtung_wahl: str) -> str:
+    """Die gewählte Lage als Wort: die beiden festen Schlüssel lesbar, eine Bettfläche mit Namen.
+
+    Vorher stand der interne Schlüssel da ("Lage: kurzsimulation", Audit 3.3, 05.12.2026).
+    """
+    feste = {KURZSIMULATION: "(noch nicht gewählt)", MODELLLAGE: "wie im Modell"}
+    return uebersetze(feste[richtung_wahl]) if richtung_wahl in feste else richtung_wahl
+
+
+def materialname_anzeige(name: str) -> str:
+    """Ein Profilname in der eingestellten Sprache: Grundname und jeder Klammerzusatz für sich.
+
+    Der Name bleibt in Datei und Projekt der Schlüssel; übersetzt wird nur die Anzeige
+    ("Baustahl S235 (vorläufig – ν angenommen)", Audit 3.2, 05.12.2026).
+    """
+    teile = re.split(r"(\s*\([^()]*\))", name)
+    return "".join(
+        (t[: len(t) - len(t.lstrip())] + uebersetze(t.strip())) if t.strip() else t for t in teile
+    )
+
+
 def _punkttext(werte) -> str:
     """Drei Zahlen kurz und lesbar."""
     return "(" + zahlen.listentrenner().join(zahlen.zahl(float(w), 1) for w in werte) + ")"
+
+
+def lagerzahl(n: int) -> str:
+    """Wie viele Lager: Deutsch hat für "Lager" keine eigene Mehrzahl, Englisch schon.
+
+    Mit `_anzahl` stand dort "2 Support" (Audit 3.4, 05.12.2026).
+    """
+    return uebersetze("1 Lager") if n == 1 else vorlage("{n} Lager", n=n)
 
 
 def _anzahl(n: int, einzahl: str, mehrzahl: str) -> str:

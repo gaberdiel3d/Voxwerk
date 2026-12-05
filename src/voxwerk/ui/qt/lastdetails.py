@@ -269,7 +269,7 @@ class FliehkraftDialog(QtWidgets.QDialog):
         self._drehzahl = QtWidgets.QDoubleSpinBox()
         self._drehzahl.setRange(0.001, 1e9)
         self._drehzahl.setDecimals(3)
-        self._drehzahl.setSuffix(" U/min")
+        self._drehzahl.setSuffix(uebersetze(" U/min"))
         self._drehzahl.setKeyboardTracking(False)
         self._drehzahl.setValue(1000.0 if fliehkraft is None else float(fliehkraft.drehzahl_U_min))
         form.addRow(uebersetze("Drehzahl"), self._drehzahl)

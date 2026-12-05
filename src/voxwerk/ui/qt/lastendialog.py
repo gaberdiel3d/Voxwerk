@@ -359,7 +359,7 @@ class LastenDialog(QtWidgets.QDialog):
                 self._leer(nummer, spalte)
             self.tabelle.setCellWidget(nummer, RICHTUNGEN, self._richtungskaesten(zeile))
 
-        auswahl = QtWidgets.QTableWidgetItem(zeile.beschreibung)
+        auswahl = QtWidgets.QTableWidgetItem(uebersetze(zeile.beschreibung))  # Audit 3.3
         auswahl.setFlags(_NUR_LESEN)
         self.tabelle.setItem(nummer, AUSWAHL, auswahl)
 
@@ -458,9 +458,8 @@ class LastenDialog(QtWidgets.QDialog):
             text = uebersetze("Fliehkraft ... (aus)")
         else:
             lastfall = f"{uebersetze('Lastfall')} {fliehkraft.lastfall}"
-            text = (
-                f"{uebersetze('Fliehkraft')} ... ({lastfall}, {fliehkraft.drehzahl_U_min:g} U/min)"
-            )
+            drehzahl = f"{zahlen.kurz(fliehkraft.drehzahl_U_min)} {uebersetze('U/min')}"
+            text = f"{uebersetze('Fliehkraft')} ... ({lastfall}, {drehzahl})"
         self.knopf_fliehkraft.setText(text)
 
     def _fliehkraft_bearbeiten(self) -> None:
