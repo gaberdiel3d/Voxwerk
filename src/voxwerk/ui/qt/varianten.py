@@ -244,6 +244,12 @@ class Arbeitsoberflaeche(QtCore.QObject):
         f = self.f
         if feld in (f._nachrechnung_an, f._nachweis_an, f._original_an, f._knopf_original):
             return "Prüfungen"
+        # Der zweite Rundungsschieber gehört zum Reiter Rechnen (05.12.2026), der Knopf
+        # "Neu fertigstellen" bleibt bei der Nachbearbeitung im Reiter Ergebnis.
+        if feld in (f._feldglaettung_rechnen, f._feldglaettung_anzeige_rechnen):
+            return "Auflösung"
+        if feld is f._knopf_neu_fertig:
+            return "Nachbearbeitung"
         name = label.text() if label is not None else ""
         # Die deutschen Beschriftungen werden vor dem ersten Übersetzen gespeichert.
         return {

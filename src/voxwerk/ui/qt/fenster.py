@@ -737,6 +737,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._feldglaettung_anzeige = QtWidgets.QLabel("")
         self._feldglaettung_anzeige.setWordWrap(True)
         bereich.zeile("", self._feldglaettung_anzeige)
+        # Derselbe Schieber noch einmal für den Reiter Rechnen (Nutzer, 05.12.2026): Die Rundung
+        # legt man vor dem Lauf fest. Er stellt nur `_feldglaettung`; gespeichert wird von dort.
+        self._feldglaettung_rechnen = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self._feldglaettung_rechnen.setRange(
+            self._feldglaettung.minimum(), self._feldglaettung.maximum()
+        )
+        self._feldglaettung_rechnen.setValue(self._feldglaettung.value())
+        self._feldglaettung_rechnen.setPageStep(self._feldglaettung.pageStep())
+        self._feldglaettung_rechnen.setToolTip(self._feldglaettung.toolTip())
+        self._feldglaettung_rechnen.valueChanged.connect(self._feldglaettung.setValue)
+        bereich.zeile("Rundung", self._feldglaettung_rechnen)
+        self._feldglaettung_anzeige_rechnen = QtWidgets.QLabel("")
+        self._feldglaettung_anzeige_rechnen.setWordWrap(True)
+        bereich.zeile("", self._feldglaettung_anzeige_rechnen)
         self._voxel.valueChanged.connect(self._zeige_feldglaettung)
         self._zeige_feldglaettung()
         # **Neu fertigstellen** (28.11.2026): Rundung und Glättung wirken erst nach der
@@ -2659,18 +2673,26 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._aenderung()
 
     def _zeige_feldglaettung(self) -> None:
+        """Anzeige unter beiden Rundungsschiebern; der im Reiter Rechnen folgt dem Wert."""
+        zweiter = getattr(self, "_feldglaettung_rechnen", None)
+        if zweiter is not None and zweiter.value() != self._feldglaettung.value():
+            zweiter.blockSignals(True)
+            zweiter.setValue(self._feldglaettung.value())
+            zweiter.blockSignals(False)
         breite = self._feldglaettung_wert()
         if breite == 0.0:
-            self._feldglaettung_anzeige.setText(uebersetze("aus (Netz direkt aus den Voxeln)"))
-            return
-        mm = breite * self._voxel.value() / SCHIEBER_JE_MM
-        self._feldglaettung_anzeige.setText(
-            vorlage(
+            text = uebersetze("aus (Netz direkt aus den Voxeln)")
+        else:
+            mm = breite * self._voxel.value() / SCHIEBER_JE_MM
+            text = vorlage(
                 "{breite} Voxelkanten (etwa {laenge})",
                 breite=zahlen.zahl(breite, 1),
                 laenge=self._laenge_text(mm),
             )
-        )
+        self._feldglaettung_anzeige.setText(text)
+        anzeige = getattr(self, "_feldglaettung_anzeige_rechnen", None)
+        if anzeige is not None:
+            anzeige.setText(text)
 
     def _setze_extras_aus_projekt(self) -> None:
         """Beim Oeffnen: Iterationsgrenze, Nachrechnung, Nachweis aus der Datei (sonst Standard)."""

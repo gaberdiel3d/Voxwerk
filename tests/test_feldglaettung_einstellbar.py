@@ -215,3 +215,48 @@ class TestImFenster:
         )
         assert fenster._feldglaettung_wert() == FELDGLAETTUNG_STANDARD
         assert any("feldglaettung_voxel" in m and "Voreinstellung" in m for m in meldungen)
+
+
+class TestSchieberAuchBeimRechnen:
+    """Wunsch 05.12.2026: Die Rundung wird vor dem Lauf festgelegt, also steht der Schieber auch
+    im Reiter Rechnen. Der Knopf "Neu fertigstellen" bleibt nur im Reiter Ergebnis."""
+
+    @staticmethod
+    def _seite(fenster, feld) -> int:
+        seiten = fenster._arbeitsoberflaeche.seiten
+        for i in range(seiten.count()):
+            if seiten.widget(i).isAncestorOf(feld):
+                return i
+        return -1
+
+    def test_die_schieber_stehen_in_rechnen_und_ergebnis(self, fenster) -> None:
+        assert self._seite(fenster, fenster._feldglaettung_rechnen) == 1
+        assert self._seite(fenster, fenster._feldglaettung) == 2
+        assert self._seite(fenster, fenster._knopf_neu_fertig) == 2
+
+    def test_der_knopf_steht_nur_beim_ergebnis(self, fenster) -> None:
+        from PySide6 import QtWidgets
+
+        rechnen = fenster._arbeitsoberflaeche.seiten.widget(1)
+        knoepfe = [k.text() for k in rechnen.findChildren(QtWidgets.QPushButton)]
+        assert fenster._knopf_neu_fertig.text() not in knoepfe
+
+    def test_der_schieber_beim_rechnen_stellt_die_rundung(self, fenster) -> None:
+        fenster._feldglaettung_rechnen.setValue(25)
+        assert fenster._feldglaettung_wert() == 2.5
+        assert fenster._feldglaettung_anzeige_rechnen.text() == (
+            fenster._feldglaettung_anzeige.text()
+        )
+
+    def test_der_schieber_beim_ergebnis_zieht_ihn_mit(self, fenster) -> None:
+        fenster._feldglaettung.setValue(7)
+        assert fenster._feldglaettung_rechnen.value() == 7
+
+    def test_beim_oeffnen_zeigen_beide_die_konfiguration(
+        self, fenster, tmp_path: Path, monkeypatch
+    ) -> None:
+        _dialoge(monkeypatch)
+        fenster.oeffne(
+            TestImLauf._projekt(TestImLauf(), tmp_path, "experte:\n  feldglaettung_voxel: 2.5")
+        )
+        assert fenster._feldglaettung_rechnen.value() == 25
