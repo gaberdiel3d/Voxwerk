@@ -111,9 +111,21 @@ class TestDasFensterGibtDieDateiWieder:
 
         d = k.drucker
         assert fenster._schichthoehe.value() == pytest.approx(d.schichthoehe_mm)
-        assert fenster._winkel.value() == pytest.approx(d.ueberhangwinkel_grad)
+        # von der Waagerechten angezeigt (Nutzer, 05.12.2026), intern von der Senkrechten
+        assert fenster._winkel.value() == pytest.approx(90.0 - d.ueberhangwinkel_grad)
         assert fenster._bruecke.value() == pytest.approx(d.bruecken_laenge_mm)
         assert fenster._durchmesser.value() == pytest.approx(d.min_durchmesser_xy_mm)
+
+    def test_der_winkel_wird_von_der_waagerechten_eingegeben(self, fenster):
+        """Bambu Studio, OrcaSlicer, PrusaSlicer: 30 Grad im Feld sind intern 60 Grad."""
+        from voxwerk.config.lesen import lies_konfiguration
+
+        fenster.pfad = BEISPIEL
+        fenster.konfiguration = lies_konfiguration(BEISPIEL)
+        fenster._fuelle_felder()
+        fenster._winkel.setValue(30.0)
+        assert fenster._drucker_vorgaben().ueberhangwinkel_grad == pytest.approx(60.0)
+        assert "von der Waagerechten" in fenster._winkel.toolTip()
 
     def test_die_reduktion_steht_unveraendert_da(self, fenster):
         from voxwerk.config.lesen import lies_konfiguration

@@ -74,6 +74,7 @@ from voxwerk.config.schreiben import schreibe_konfiguration
 from voxwerk.core import DruckerVorgaben
 from voxwerk.core.problem import STUETZMODI, mindestdicke_aus_wand
 from voxwerk.geometry_in.aufbau import flaechenauswahl_fuer, volumenauswahl_fuer
+from voxwerk.manufacturing.ueberhang import anzeigewinkel
 from voxwerk.projekt import SPUREN, original_schluessel
 from voxwerk.report import (
     ERGEBNIS_OPTIMIERT_STL,
@@ -827,7 +828,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         bereich.zeile("", huelle_masch)
 
         self._schichthoehe = self._laenge(0.01, 5.0, 2)
+        # Von der Waagerechten wie Bambu Studio, OrcaSlicer, PrusaSlicer (Nutzer, 05.12.2026);
+        # intern von der Senkrechten, siehe anzeigewinkel.
         self._winkel = self._zahl(" Grad", 0.0, 90.0, 1)
+        self._winkel.setToolTip(
+            "Ab welchem Winkel eine Unterseite ohne Stützen druckbar ist, gemessen von der "
+            "Waagerechten wie in Bambu Studio, OrcaSlicer und PrusaSlicer (dort "
+            "„Schwellenwinkel“). Flachere Unterseiten gelten als Überhang. 0 = aus, 90 = nur "
+            "senkrechte Wände. Cura misst von der Senkrechten: dort 90 minus diesen Wert."
+        )
         self._bruecke = self._laenge(0.0, 500.0, 1)
         self._durchmesser = self._laenge(0.01, 100.0, 2)
         # **Wände** (docs/archiv/vorschlag_wandbreite.md): Wandzahl je Seite und Wandbreite
@@ -1830,7 +1839,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         d = k.drucker
         self._schichthoehe.setze_intern(d.schichthoehe_mm)
-        self._winkel.setValue(d.ueberhangwinkel_grad)
+        self._winkel.setValue(anzeigewinkel(d.ueberhangwinkel_grad))
         self._bruecke.setze_intern(d.bruecken_laenge_mm)
         self._stuetzmodus.setCurrentIndex(self._stuetzmodus.findData(d.stuetzmodus_wirksam))
         self._bruecke_an.setChecked(d.bruecke_aktiv)
@@ -2055,7 +2064,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         return DruckerVorgaben(
             schichthoehe_mm=self._schichthoehe.intern(),
-            ueberhangwinkel_grad=self._winkel.value(),
+            ueberhangwinkel_grad=anzeigewinkel(self._winkel.value()),
             bruecken_laenge_mm=self._bruecke.intern(),
             min_durchmesser_xy_mm=d,
             bruecke_aktiv=self._bruecke_an.isChecked(),
@@ -2498,7 +2507,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _setze_maschine(self, v) -> None:
         """Die Maschinenwerte in die Felder schreiben (die Lage bleibt)."""
         self._schichthoehe.setze_intern(v.schichthoehe_mm)
-        self._winkel.setValue(v.ueberhangwinkel_grad)
+        self._winkel.setValue(anzeigewinkel(v.ueberhangwinkel_grad))
         self._bruecke.setze_intern(v.bruecken_laenge_mm)
         self._stuetzmodus.setCurrentIndex(self._stuetzmodus.findData(v.stuetzmodus_wirksam))
         self._bruecke_an.setChecked(v.bruecke_aktiv)

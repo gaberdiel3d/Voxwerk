@@ -319,8 +319,9 @@ class TestKennungUndHinweis:
         from voxwerk.manufacturing.ueberhang import winkelhinweis
 
         text = winkelhinweis(30.0)
-        assert "30 Grad" in text and "axial bis 26.6 Grad" in text
-        assert "diagonal bis 19.5 Grad" in text and "Stützbereich: 2" in text
+        # von der Waagerechten (Nutzer, 05.12.2026): intern 30 / 26,6 / 19,5 Grad
+        assert "60 Grad" in text and "axial 63.4 Grad" in text
+        assert "diagonal 70.5 Grad" in text and "Stützbereich: 2" in text
         assert winkelhinweis(0.0) is None
 
 

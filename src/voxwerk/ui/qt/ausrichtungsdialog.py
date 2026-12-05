@@ -71,7 +71,7 @@ SPALTEN_HINWEIS = {
         "der Lasteinleitungszonen und fasst die Elementwerte mit dem Potenzmittel zusammen."
     ),
     3: (
-        "Anteil der gesamten Bauteiloberfläche, der steiler als der eingestellte Überhangwinkel "
+        "Anteil der gesamten Bauteiloberfläche, der flacher als der eingestellte Überhangwinkel "
         "nach unten zeigt und nicht auf dem Druckbett liegt."
     ),
     4: "Größe der Fläche, auf der das Teil steht; je größer, desto sicherer steht es.",

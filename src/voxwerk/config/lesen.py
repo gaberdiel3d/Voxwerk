@@ -1330,8 +1330,8 @@ def vorgabenwarnungen(
             hinweise.append(winkelhinweis(drucker.ueberhangwinkel_grad))
     if drucker.ueberhangwinkel_grad >= 90.0 and drucker.support_aktiv:
         hinweise.append(
-            "Der Überhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das Ergebnis "
-            "kann Stützmaterial brauchen."
+            "Der Überhangwinkel ist 0 Grad (von der Waagerechten). Der Überhangfilter ist "
+            "damit aus; das Ergebnis kann Stützmaterial brauchen."
         )
     if len(bettflaechen) == 1:
         hinweise.append(

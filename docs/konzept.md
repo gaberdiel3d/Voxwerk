@@ -164,7 +164,7 @@ Der Nutzer gibt nur das Folgende an. Jede weitere Größe ist eine Programmkonst
 | Gruppe | Eingabe | Einheit |
 | --- | --- | --- |
 | Drucken | Schichthöhe | mm |
-| Drucken | Maximaler Überhangwinkel | Grad von der Senkrechten |
+| Drucken | Maximaler Überhangwinkel | Grad von der Senkrechten (intern und in Dateien); Oberfläche, Prüfansicht und Meldungen zeigen ihn von der Waagerechten wie Bambu Studio, OrcaSlicer und PrusaSlicer: Anzeige = 90° − intern, 0° = aus (Nutzer, 05.12.2026) |
 | Drucken | Maximale Brückenlänge | mm |
 | Drucken | Kleinster Durchmesser in der XY-Ebene (senkrecht zur Druckrichtung), für die Schichthaftung | mm |
 | Drucken | Druckrichtung: eine oder mehrere Bettflächen als Kandidaten | Auswahl im Modell |

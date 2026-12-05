@@ -49,7 +49,7 @@ from voxwerk.core.problem import (
 )
 from voxwerk.design.stufen import R_Z_FAKTOR, r_xy_der_aufgabe
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF
-from voxwerk.manufacturing.ueberhang import diagonaler_winkel, wirksamer_winkel
+from voxwerk.manufacturing.ueberhang import anzeigewinkel, diagonaler_winkel, wirksamer_winkel
 from voxwerk.optimize.planer import groessen, zahl_als_text
 from voxwerk.optimize.schleife import Konstanten
 from voxwerk.report.annahmen import annahmen_in_bericht
@@ -384,10 +384,11 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
             Zeile("Schichthöhe", f"{d.schichthoehe_mm:.3g} mm", "geht in R_z ein"),
             Zeile(
                 "Überhangwinkel",
-                f"{d.ueberhangwinkel_grad:.3g} {uebersetze('Grad')}"
+                f"{anzeigewinkel(d.ueberhangwinkel_grad):.3g} {uebersetze('Grad')}"
                 if d.ueberhangfilter_aktiv
                 else "aus (Support)",
-                "von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"
+                "von der Waagerechten gemessen wie in Bambu Studio, OrcaSlicer und PrusaSlicer: "
+                "flachere Unterseiten gelten als Überhang; 0 = aus, 90 = nur senkrechte Wände"
                 if d.ueberhangfilter_aktiv
                 else "Support aus: Der Überhangfilter entfällt, Überhänge sind erlaubt",
             ),
@@ -395,8 +396,9 @@ def _fertigung_in_bericht(bericht: Bericht, aufgabe: Aufgabe) -> None:
                 [
                     Zeile(
                         "Wirksamer Überhangwinkel",
-                        f"axial {wirksamer_winkel(d.ueberhangwinkel_grad):.1f}, diagonal "
-                        f"{diagonaler_winkel(d.ueberhangwinkel_grad):.1f} {uebersetze('Grad')}",
+                        f"axial {anzeigewinkel(wirksamer_winkel(d.ueberhangwinkel_grad)):.1f}, "
+                        f"diagonal {anzeigewinkel(diagonaler_winkel(d.ueberhangwinkel_grad)):.1f} "
+                        f"{uebersetze('Grad')}",
                         "auf dem Voxelraster (Stütze über mehrere Schichten); "
                         "diagonale Wände müssen steiler stehen",
                     )

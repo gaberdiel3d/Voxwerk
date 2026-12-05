@@ -481,7 +481,8 @@ def test_hinweis_wenn_der_winkel_merklich_abgerundet_wird(ordner: Path) -> None:
     Bis dahin hieß es "unter 45 Grad wie 0 Grad"; das stimmt nicht mehr."""
     pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=30))
     warnungen = lies_konfiguration(pfad).warnungen
-    assert any("axial bis 26.6 Grad" in w and "diagonal bis 19.5" in w for w in warnungen)
+    # von der Waagerechten angezeigt (Nutzer, 05.12.2026): intern 26,6 / 19,5 Grad
+    assert any("axial 63.4 Grad" in w and "diagonal 70.5" in w for w in warnungen)
     assert not any("wie 0 Grad" in w for w in warnungen)
 
 
@@ -494,7 +495,8 @@ def test_kein_hinweis_bei_45_grad(ordner: Path) -> None:
 def test_warnung_bei_winkel_von_90_grad(ordner: Path) -> None:
     """Konzept: "bei 90 ist der Filter aus (Stuetzen noetig)"."""
     pfad = schreibe(ordner, lambda d: d["druck"].update(ueberhangwinkel_grad=90))
-    assert any("Ueberhangfilter ist damit aus" in w for w in lies_konfiguration(pfad).warnungen)
+    warnungen = lies_konfiguration(pfad).warnungen
+    assert any("Überhangfilter ist damit aus" in w and "0 Grad" in w for w in warnungen)
 
 
 def test_kurze_brueckenlaenge_ist_kein_hinweis_mehr(ordner: Path) -> None:

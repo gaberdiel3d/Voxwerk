@@ -193,19 +193,32 @@ def regel_wie_vor_dem_30_11(winkel_grad: float) -> bool:
     return alt == {(int(dy), int(dx)) for dy, dx in fenster[0]}
 
 
+def anzeigewinkel(winkel_grad: float) -> float:
+    """Der Winkel fuer die Anzeige: von der Waagerechten statt von der Senkrechten.
+
+    Nutzer, 05.12.2026: Bambu Studio, OrcaSlicer und PrusaSlicer messen den Schwellwinkel fuer
+    Stuetzen von der Waagerechten (Cura von der Senkrechten); Voxwerk zeigt ihn wie die
+    verbreiteten. Intern und in den Dateien bleibt er von der Senkrechten, alte Projekte gelten
+    also unveraendert. Die Umrechnung 90 - w ist ihre eigene Umkehrung (Anzeige -> intern ebenso).
+    Anzeige 0 Grad = kein Filter, 90 Grad = nur senkrechte Waende.
+    """
+    return 90.0 - winkel_grad
+
+
 def winkelhinweis(winkel_grad: float) -> str | None:
     """Der Satz fuer Pruefansicht und Konfiguration: eingestellt, axial und diagonal wirksam.
 
     Konzept (30.11.2026): Die Regel ist nicht richtungsgleich; der Nutzer soll vor dem Lauf
-    sehen, was sie an seinem Bauteil zulaesst. Bei 0 Grad gibt es nichts zu sagen.
+    sehen, was sie an seinem Bauteil zulaesst. Bei 0 Grad (intern) gibt es nichts zu sagen.
+    Der Text nennt die Winkel von der Waagerechten (`anzeigewinkel`).
     """
     if _pruefe_winkel(winkel_grad) == 0.0:
         return None
     return (
-        f"Überhangwinkel {winkel_grad:.3g} Grad: auf dem Voxelraster wirksam axial bis "
-        f"{wirksamer_winkel(winkel_grad):.1f} Grad, diagonal bis "
-        f"{diagonaler_winkel(winkel_grad):.1f} Grad (Schichten im Stützbereich: "
-        f"{steigungsbruch(winkel_grad).denominator})."
+        f"Überhangwinkel {anzeigewinkel(winkel_grad):.3g} Grad (von der Waagerechten): auf dem "
+        f"Voxelraster wirksam axial {anzeigewinkel(wirksamer_winkel(winkel_grad)):.1f} Grad, "
+        f"diagonal {anzeigewinkel(diagonaler_winkel(winkel_grad)):.1f} Grad (Schichten im "
+        f"Stützbereich: {steigungsbruch(winkel_grad).denominator})."
     )
 
 

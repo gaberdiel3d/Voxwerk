@@ -1156,11 +1156,11 @@ VORLAGEN: dict[str, str] = {
         "layer below), now layers {0}, slope {1}"
     ),
     (
-        "Überhangwinkel {0} Grad: auf dem Voxelraster wirksam axial bis {1} Grad, "
-        "diagonal bis {2} Grad (Schichten im Stützbereich: {3})."
+        "Überhangwinkel {0} Grad (von der Waagerechten): auf dem Voxelraster wirksam axial "
+        "{1} Grad, diagonal {2} Grad (Schichten im Stützbereich: {3})."
     ): (
-        "Overhang angle {0} degrees: effective on the voxel grid up to {1} degrees "
-        "along the axes, up to {2} degrees diagonally (layers in the support region: {3})."
+        "Overhang angle {0} degrees (from the horizontal): effective on the voxel grid "
+        "{1} degrees along the axes, {2} degrees diagonally (layers in the support region: {3})."
     ),
     (
         "Es ist nur eine Bettfläche angegeben ('{0}'). Die Kurzsimulation zur "

@@ -45,6 +45,7 @@ from voxwerk.config.pruefung import (
 )
 from voxwerk.core import DruckerVorgaben
 from voxwerk.core.problem import mindestdicke_aus_wand
+from voxwerk.manufacturing.ueberhang import anzeigewinkel
 
 ART_MATERIAL = "material"
 ART_MASCHINE = "maschine"
@@ -458,7 +459,12 @@ def vergleiche_maschine(projekt: DruckerVorgaben, bibliothek: DruckerVorgaben) -
     return _vergleiche(
         [
             ("Schichthöhe", projekt.schichthoehe_mm, bibliothek.schichthoehe_mm),
-            ("Überhangwinkel", projekt.ueberhangwinkel_grad, bibliothek.ueberhangwinkel_grad),
+            # von der Waagerechten wie im Feld (Nutzer, 05.12.2026)
+            (
+                "Überhangwinkel",
+                anzeigewinkel(projekt.ueberhangwinkel_grad),
+                anzeigewinkel(bibliothek.ueberhangwinkel_grad),
+            ),
             ("Brückenlänge", projekt.bruecken_laenge_mm, bibliothek.bruecken_laenge_mm),
             ("Brücke", projekt.bruecke_aktiv, bibliothek.bruecke_aktiv),
             ("Stützmodus", projekt.stuetzmodus_wirksam, bibliothek.stuetzmodus_wirksam),

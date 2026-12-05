@@ -1335,8 +1335,23 @@ KATALOG: dict[str, str] = {
     (
         "auf dem Voxelraster (Stütze über mehrere Schichten); diagonale Wände müssen steiler stehen"
     ): "on the voxel grid (support over several layers); diagonal walls must be steeper",
-    ("von der Senkrechten gemessen: 0 = senkrechte Wand, 90 = waagerecht"): (
-        "measured from the vertical: 0 = vertical wall, 90 = horizontal"
+    (
+        "von der Waagerechten gemessen wie in Bambu Studio, OrcaSlicer und PrusaSlicer: "
+        "flachere Unterseiten gelten als Überhang; 0 = aus, 90 = nur senkrechte Wände"
+    ): (
+        "measured from the horizontal as in Bambu Studio, OrcaSlicer and PrusaSlicer: "
+        "flatter undersides count as overhangs; 0 = off, 90 = vertical walls only"
+    ),
+    (
+        "Ab welchem Winkel eine Unterseite ohne Stützen druckbar ist, gemessen von der "
+        "Waagerechten wie in Bambu Studio, OrcaSlicer und PrusaSlicer (dort "
+        "„Schwellenwinkel“). Flachere Unterseiten gelten als Überhang. 0 = aus, 90 = nur "
+        "senkrechte Wände. Cura misst von der Senkrechten: dort 90 minus diesen Wert."
+    ): (
+        "From which angle an underside prints without supports, measured from the "
+        "horizontal as in Bambu Studio, OrcaSlicer and PrusaSlicer (their “threshold "
+        "angle”). Flatter undersides count as overhangs. 0 = off, 90 = vertical walls "
+        "only. Cura measures from the vertical: there use 90 minus this value."
     ),
     "vorher": "before",
     (
@@ -1675,10 +1690,10 @@ KATALOG: dict[str, str] = {
     "Sicherheitsfaktor:": "Safety factor:",
     " (nur Auskunft)": " (information only)",
     (
-        "Anteil der gesamten Bauteiloberfläche, der steiler als der eingestellte "
+        "Anteil der gesamten Bauteiloberfläche, der flacher als der eingestellte "
         "Überhangwinkel nach unten zeigt und nicht auf dem Druckbett liegt."
     ): (
-        "Share of the total part surface that faces downward more steeply than the "
+        "Share of the total part surface that faces downward flatter than the "
         "set overhang angle and does not rest on the build plate."
     ),
     "Stützbedürftige Oberfläche": "Surface requiring support",
@@ -2214,11 +2229,11 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "overhangs and needs supports."
     ),
     (
-        "Der Überhangwinkel ist 90 Grad. Der Ueberhangfilter ist damit aus; das "
-        "Ergebnis kann Stützmaterial brauchen."
+        "Der Überhangwinkel ist 0 Grad (von der Waagerechten). Der Überhangfilter ist "
+        "damit aus; das Ergebnis kann Stützmaterial brauchen."
     ): (
-        "The overhang angle is 90 degrees. The overhang filter is therefore off; "
-        "the result may need support material."
+        "The overhang angle is 0 degrees (from the horizontal). The overhang filter is "
+        "therefore off; the result may need support material."
     ),
     "eine Bolzenpressung": "a bolt bearing pressure",
     "eine Torsion": "a torsion",
