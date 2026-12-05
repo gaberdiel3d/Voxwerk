@@ -14,9 +14,22 @@ Lesen und Schreiben von außen geschieht in der internen Einheit
 
 from __future__ import annotations
 
+import math
+
 from PySide6 import QtWidgets
 
 from voxwerk.ui import einheiten as eh
+
+
+def _pfeilschritt(einheit: eh.Einheit, stellen: int) -> float:
+    """Ein Pfeilklick: ein Schritt der metrischen Grundeinheit (1 mm, 1 N, 1 MPa, 1 g), in der
+    gewählten Einheit auf eine Zehnerpotenz gerundet, nie feiner als die Anzeige.
+
+    Fest 1 der gewählten Einheit sprang in Zoll um 25,4 mm (Audit B32, 04.12.2026).
+    """
+    grund = eh.METRISCH.einheit(einheit.groesse)
+    schritt = eh.nach_anzeige(eh.nach_intern(1.0, grund), einheit)
+    return max(10.0 ** round(math.log10(schritt)), 10.0**-stellen)
 
 
 class EinheitenFeld(QtWidgets.QDoubleSpinBox):
@@ -104,6 +117,7 @@ class EinheitenFeld(QtWidgets.QDoubleSpinBox):
         try:
             self.setSuffix(eh.suffix(self._einheit))
             self.setDecimals(eh.stellen(self._einheit, self._aufloesung))
+            self.setSingleStep(_pfeilschritt(self._einheit, self.decimals()))
             self.setRange(
                 eh.nach_anzeige(self._klein, self._einheit),
                 eh.nach_anzeige(self._gross, self._einheit),

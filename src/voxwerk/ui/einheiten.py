@@ -146,6 +146,11 @@ def formatiere(
     return f"{text} {e.name}" if mit_einheit else text
 
 
+def formatiere_flaeche(wert_mm2: float, laenge: Einheit, stellen_: int) -> str:
+    """Ein Flächeninhalt in der Längeneinheit zum Quadrat, mit dem eingestellten Dezimalzeichen."""
+    return f"{zahlen.zahl(wert_mm2 / laenge.faktor**2, stellen_)} {laenge.name}²"
+
+
 @dataclass(frozen=True)
 class Einheitenwahl:
     """Welche Einheit je Größe angezeigt wird.

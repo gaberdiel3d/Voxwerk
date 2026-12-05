@@ -207,7 +207,7 @@ class TestImFenster:
         geoeffnet: list[Path] = []
 
         class Attrappe:
-            def __init__(self, datei, parent=None, werkstoff_faktor=None):
+            def __init__(self, datei, parent=None, werkstoff_faktor=None, laenge=None):
                 geoeffnet.append(Path(datei))
                 self.ergebnis_geaendert = type(
                     "S", (), {"connect": staticmethod(lambda *a: None)}
@@ -308,6 +308,28 @@ class TestWarnungVorDemGenerieren:
         dialog._setze_laeuft(False)
         dialog.reject()
         assert not dialog.isVisible()
+
+
+class TestFaktorOhneNeueRechnung:
+    def test_tippen_rechnet_erst_am_ende(self, dialog):
+        """Audit B31 (04.12.2026): Jeder Tastendruck zeichnete das Bild und schrieb die Datei."""
+        assert not dialog._faktor.keyboardTracking()
+
+    def test_ohne_kurzlaeufe_gilt_die_alte_analyse_nicht_mehr(self, dialog, tmp_path):
+        """Audit B31: Senkte man den Faktor nach einem Fehlschlag am vollen Raum, blieben die
+        alte Analyse (Datei und Warnung vor dem Generieren) beim alten Faktor stehen."""
+        from dataclasses import replace
+
+        from voxwerk.analyse.speicher import analyse_pfad
+
+        AttrappeWerk.ergebnis_ = replace(ergebnis(voll=0.9), stuetzpunkte=())
+        gesehen: list = []
+        dialog.ergebnis_geaendert.connect(gesehen.append)
+        dialog._rechnen()
+        assert analyse_pfad(dialog._datei).exists()
+        dialog._faktor.setValue(1.0)  # 1,0 * 0,9 < 1: keine Kurzläufe für diesen Faktor
+        assert gesehen[-1] is None
+        assert not analyse_pfad(dialog._datei).exists()
 
 
 class TestHinweisZumWerkstofffaktor:

@@ -512,3 +512,26 @@ class TestKameraWaehrendDesSammelns:
         time.sleep(0.3)
         qt.QApplication.processEvents()
         assert len([e for e in f._neue if e[0] == "kraft"]) == 1
+
+
+class TestAbbruchBeiZahlenfrage:
+    """Audit B35 (05.12.2026): Strg-Sammlung, dann Druck/Moment/Feder und bei der Zahlenfrage
+    abbrechen -- die Sammelfarbe blieb als Geist auf dem Bauteil stehen."""
+
+    @pytest.mark.parametrize(
+        ("modus", "unterart"), [("kraft", "druck"), ("kraft", "moment"), ("lager", "feder")]
+    )
+    def test_die_farben_sind_wieder_wie_vorher(self, mit_bauteil, monkeypatch, modus, unterart):
+        from voxwerk.ui.qt.szene import FARBFELD
+
+        f = mit_bauteil
+        getattr(f, f"_markiermodus_{modus}")()
+        netz = f.ansicht.actors["bauteil"].mapper.dataset
+        vorher = np.array(netz.cell_data[FARBFELD], copy=True)
+        _Dialog.art_der_last = unterart
+        monkeypatch.setattr(type(f), "_frage_nach_zahlen", lambda *_a, **_k: None)
+        _klicke(f, monkeypatch, OBEN, strg=True)
+        _klicke(f, monkeypatch, RECHTS)
+        netz = f.ansicht.actors["bauteil"].mapper.dataset
+        assert f._neue == [] and f._sammlung == []
+        np.testing.assert_array_equal(np.asarray(netz.cell_data[FARBFELD]), vorher)

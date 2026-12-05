@@ -113,10 +113,13 @@ class Instanzwache(QtCore.QObject):
                 self._gelesen(verbindung)
 
     def _gelesen(self, verbindung: QtNetwork.QLocalSocket) -> None:
-        if bytes(verbindung.readAll()).strip() == ANFRAGE:
-            verbindung.write(ANTWORT + b"\n")  # erst bestätigen, dann anzeigen
-            verbindung.flush()
-            self.angefragt.emit()
+        # Zeilenweise: Eine Anfrage kann in mehreren Stücken ankommen; ohne Zeilenende bleibt der
+        # Anfang im Puffer, bis der Rest da ist (Audit B26, 04.12.2026).
+        while verbindung.canReadLine():
+            if bytes(verbindung.readLine()).strip() == ANFRAGE:
+                verbindung.write(ANTWORT + b"\n")  # erst bestätigen, dann anzeigen
+                verbindung.flush()
+                self.angefragt.emit()
 
     @staticmethod
     def melde(projekt: Path | str, wartezeit_ms: int = 400, antwortzeit_ms: int = 2000) -> bool:
@@ -142,7 +145,12 @@ class Instanzwache(QtCore.QObject):
         # schreiben war (gemessen), und das ist der Normalfall. Entscheidend ist die Antwort. Sie
         # kann schon da sein (dann gibt es kein weiteres `readyRead`): erst nachsehen, dann warten.
         verbindung.waitForBytesWritten(wartezeit_ms)
-        if verbindung.bytesAvailable() or verbindung.waitForReadyRead(antwortzeit_ms):
-            bestaetigt = bytes(verbindung.readAll()).strip() == ANTWORT
+        # Bis eine ganze Zeile da ist: Auch die Antwort kann geteilt ankommen (Audit B26).
+        ende = QtCore.QDeadlineTimer(antwortzeit_ms)
+        while not verbindung.canReadLine() and not ende.hasExpired():
+            if not verbindung.waitForReadyRead(max(1, ende.remainingTime())):
+                break
+        if verbindung.canReadLine():
+            bestaetigt = bytes(verbindung.readLine()).strip() == ANTWORT
         verbindung.disconnectFromServer()
         return bestaetigt

@@ -35,8 +35,10 @@ def farbe_bei(anteil: float) -> QtGui.QColor:
 
 def beschriftung(wert: float, maximum: float) -> str:
     """Eine Marke: eine Nachkommastelle, bei kleinen Höchstwerten zwei."""
-    stellen = 2 if maximum < 1.0 else 1
-    return f"{wert:.{stellen}f}"
+    from voxwerk.ui import zahlen
+
+    # Mit dem eingestellten Dezimalzeichen (Audit B37, 05.12.2026).
+    return zahlen.zahl(wert, 2 if maximum < 1.0 else 1)
 
 
 class Farbskala(QtWidgets.QWidget):

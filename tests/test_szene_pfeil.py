@@ -107,6 +107,28 @@ class TestTiefenschattierungBleibtNichtHaengen:
         assert not self._edl_an(plotter)
 
 
+class TestNetzMitMehrerenKoerpern:
+    """Audit B36 (05.12.2026): `trimesh.load` gibt für eine Datei mit mehreren Körpern eine
+    Szene zurück, die keine `vertices` hat; das Ergebnis und die Spannung fielen dann um."""
+
+    def test_ergebnis_und_spannung_laden_eine_szene_als_ein_netz(self, tmp_path, monkeypatch):
+        import trimesh
+
+        plotter, aufbau, szene = TestTiefenschattierungBleibtNichtHaengen._vorbereiten(
+            None, tmp_path, monkeypatch
+        )
+        a = trimesh.creation.box(extents=(1.0, 1.0, 1.0))
+        b = trimesh.creation.box(extents=(1.0, 1.0, 1.0))
+        a.apply_translation([1.0, 1.0, 1.0])
+        b.apply_translation([3.0, 3.0, 3.0])
+        trimesh.Scene([a, b]).export(tmp_path / "zwei.glb")
+        assert isinstance(trimesh.load(str(tmp_path / "zwei.glb")), trimesh.Scene)
+        szene.zeichne_ergebnis(plotter, aufbau, tmp_path / "zwei.glb", {})
+        szene.zeichne_spannung(
+            plotter, aufbau, tmp_path / "s.npz", "optimiert", tmp_path / "zwei.glb"
+        )
+
+
 class TestSkalaIstKeinVtkAkteur:
     """Die Skala zeichnet Qt neben dem Bild (`ui/qt/farbskala.py`), nicht VTK im Bild.
 
@@ -313,3 +335,22 @@ class TestEinPfeilJeStelle:
         gruppen = _gruppen(punkte, 2.5)
         assert sorted(len(g) for g in gruppen) == [1, 2, 2]
         assert len(_gruppen(punkte[:1], 2.5)) == 1
+
+
+def test_der_kamerabeobachter_haelt_die_ansicht_nicht_fest() -> None:
+    """Audit B28 (04.12.2026): Der Beobachter an der VTK-Kamera hielt die Ansicht stark; VTK hält
+    den Beobachter, und diesen Kreis sieht die Speicherbereinigung nicht."""
+    import gc
+    import weakref
+
+    import pyvista as pv
+
+    from voxwerk.ui.qt import szene
+
+    ansicht = pv.Plotter(off_screen=True)
+    szene._beobachte_kamera(ansicht)
+    ref = weakref.ref(ansicht)
+    ansicht.close()
+    del ansicht
+    gc.collect()
+    assert ref() is None

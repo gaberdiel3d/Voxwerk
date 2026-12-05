@@ -32,6 +32,7 @@ Aufgabe. Dieses Modul faerbt sie nur ein.
 
 from __future__ import annotations
 
+import weakref
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -376,7 +377,16 @@ def _beobachte_kamera(ansicht) -> None:
     if getattr(ansicht, "_voxwerk_kamera", None) is kamera:
         return
     ansicht._voxwerk_kamera = kamera
-    kamera.AddObserver("ModifiedEvent", lambda *_args: _kanten_nachfuehren(ansicht))
+    # Schwach wie in `kamera.py`: VTK hält den Beobachter, und ein starker Verweis auf die
+    # Ansicht schlösse einen Kreis, den die Speicherbereinigung nicht sieht (Audit B28).
+    ref = weakref.ref(ansicht)
+
+    def nachfuehren(*_args) -> None:
+        ziel = ref()
+        if ziel is not None:
+            _kanten_nachfuehren(ziel)
+
+    kamera.AddObserver("ModifiedEvent", nachfuehren)
 
 
 def _zeichne_kanten(
@@ -1000,7 +1010,7 @@ def entferne_beschriftung(ansicht) -> None:
 
 
 def zeichne_beschriftung(ansicht, system, konfiguration, punkte, toleranz: float) -> int:
-    """Die Namen der Lager, Kräfte und geschützten Bereiche am Körper.
+    """Die Namen der Lager, Kräfte, Federn, Symmetrieebenen und geschützten Bereiche am Körper.
 
     Lager und Kräfte tragen ihren Namen am Schwerpunkt der getroffenen Knoten, geschützte
     Bereiche an ihrer Mitte. Eine Stelle, die sich nicht bauen lässt, bleibt ohne Namen
@@ -1014,7 +1024,12 @@ def zeichne_beschriftung(ansicht, system, konfiguration, punkte, toleranz: float
     entferne_beschriftung(ansicht)
     orte: list[np.ndarray] = []
     namen: list[str] = []
-    for art, angaben in (("lager", konfiguration.lager), ("kraft", konfiguration.kraefte)):
+    # Federn sind Lager mit Steifigkeit und tragen ihren Namen genauso (Audit B34, 05.12.2026).
+    for art, angaben in (
+        ("lager", konfiguration.lager),
+        ("kraft", konfiguration.kraefte),
+        ("feder", getattr(konfiguration, "federn", ())),
+    ):
         for angabe in angaben:
             for roh in auswahlen_von(angabe):
                 try:
@@ -1040,6 +1055,15 @@ def zeichne_beschriftung(ansicht, system, konfiguration, punkte, toleranz: float
             continue
         orte.append(mitte)
         namen.append(angabe.name)
+    # Eine Symmetrieebene trägt ihren Namen dort, wo ihre Scheibe sitzt: am Fußpunkt der
+    # Bauteilmitte auf der Ebene (wie `_zeichne_symmetrie`).
+    if len(punkte):
+        bauteilmitte = 0.5 * (punkte.min(axis=0) + punkte.max(axis=0))
+        for ebene in getattr(konfiguration, "symmetrie", ()):
+            ort = np.asarray(system.punkt_hin(np.asarray(ebene.punkt_mm, dtype=float)))
+            richtung = np.asarray(system.richtung_hin(np.asarray(ebene.normale, dtype=float)))
+            orte.append(bauteilmitte + ((ort - bauteilmitte) @ richtung) * richtung)
+            namen.append(ebene.name)
     if not orte:
         return 0
     ansicht.add_point_labels(
@@ -1185,7 +1209,7 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
     import pyvista as pv
     import trimesh
 
-    netz = trimesh.load(str(netzdatei))
+    netz = trimesh.load(str(netzdatei), force="mesh")  # mehrere Körper: ein Netz (Audit B36)
     _leere(ansicht)
     umrisse = umrisse or {}
     koerper = pv.PolyData(np.asarray(netz.vertices), _flaechen(netz.faces))
@@ -1578,9 +1602,6 @@ MAX_DREIECKE_SPANNUNG = 600_000
 """Obergrenze, damit die Unterteilung bei feinem Gitter und großem Bauteil nicht ausufert."""
 
 
-SPANNUNG_TITEL = "von Mises [MPa]"
-
-
 def zeichne_spannung(
     ansicht, aufbau: Aufbau, datei, welche: str, netz=None, netzdatei=None, ergaenzung=None
 ) -> dict[str, float]:
@@ -1627,7 +1648,7 @@ def zeichne_spannung(
     else:
         if netz is None:
             raise ValueError("Für die optimierte Spannung fehlt das Netz des Ergebnisses.")
-        geladen = trimesh.load(str(netz))
+        geladen = trimesh.load(str(netz), force="mesh")
         knoten, flaechen = np.asarray(geladen.vertices), np.asarray(geladen.faces)
         werte = bild.optimiert
     # Große ebene Dreiecke (CAD-Flächen, Original) würden die Farbe in Streifen und Keilen
@@ -1681,19 +1702,6 @@ def _zeige_spannungsnetz(ansicht, poly, skala: float) -> None:
         cmap="turbo",
         clim=(0.0, skala),
         show_scalar_bar=False,  # die Skala zeichnet Qt neben dem Bild (`ui/qt/farbskala.py`)
-        scalar_bar_args={
-            "title": SPANNUNG_TITEL,
-            "fmt": "%.1f",
-            "n_labels": 6,
-            "title_font_size": 16,
-            "label_font_size": 14,
-            "color": "black",
-            "position_x": 0.88,
-            "position_y": 0.2,
-            "width": 0.06,
-            "height": 0.6,
-            "vertical": True,
-        },
         name="spannung",
         **{**SCHATTIERUNG, "smooth_shading": False},
     )

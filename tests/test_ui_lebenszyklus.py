@@ -70,6 +70,9 @@ def test_ohne_lauf_keine_frage(fenster, monkeypatch):
 
 
 def test_waehrend_lauf_sind_neu_oeffnen_vorschau_und_uebernehmen_gesperrt(fenster):
+    from voxwerk.config.lesen import ZielAngabe
+
+    _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))  # ein Lauf hat ein Projekt
     fenster._setze_bedienbar(False)
     for kennung in ("datei.neu", "datei.oeffnen", "rechnen.vorschau"):
         assert not fenster._knoepfe[kennung].isEnabled(), kennung
@@ -235,3 +238,188 @@ def test_laden_setzt_die_freigaben_der_druckerfelder(fenster):
     fenster._fuelle_felder()
     assert not fenster._durchmesser.isEnabled()
     assert not fenster._bruecke.isEnabled()
+
+
+def test_vorgeschlagene_namen_sind_frei(fenster):
+    """Audit B19: `lager1` wurde vorgeschlagen, obwohl es schon in der Konfiguration stand."""
+    from dataclasses import replace
+
+    from voxwerk.config.lesen import ZielAngabe
+
+    k = _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))
+    erstes = replace(k.lager[0], name="lager1")
+    fenster.konfiguration = replace(k, lager=(erstes, *k.lager[1:]))
+    vorschlag = fenster._freier_name("lager")
+    vorhanden = {e.name for e in fenster.aktuelle_konfiguration().lager}
+    assert vorschlag.startswith("lager") and vorschlag not in vorhanden
+    assert fenster._freier_name("symmetrie") == "symmetrie1"
+
+
+def test_profil_speichern_prueft_den_namen(fenster, monkeypatch):
+    """Audit B25: Ein Name mit Pfadzeichen ging ungeprüft an die Datei."""
+    from voxwerk.config.lesen import ZielAngabe
+    from voxwerk.ui.qt import fenster as fenster_modul
+
+    _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))
+    gemeldet = []
+    monkeypatch.setattr(qt.QMessageBox, "critical", lambda *a, **k: gemeldet.append(a[2]))
+    monkeypatch.setattr(qt.QInputDialog, "getText", lambda *a, **k: ("../weg", True))
+    fenster._profil_speichern()
+    assert gemeldet
+    assert not (fenster_modul.eigene_profile().parent / "weg.yaml").exists()
+
+
+def test_profil_speichern_zeigt_das_neue_profil(fenster, monkeypatch):
+    """Audit B25: Die sichtbare Materialauswahl blieb beim alten Namen."""
+    from voxwerk.config.lesen import ZielAngabe
+
+    _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))
+    monkeypatch.setattr(qt.QInputDialog, "getText", lambda *a, **k: ("Mein PLA", True))
+    fenster._profil_speichern()
+    assert "Mein PLA" in fenster._materialauswahl.text()
+
+
+def test_das_materialmenue_haeuft_keine_untermenues_an(fenster):
+    """Audit B25: Jedes Öffnen des Menüs legte alle Untermenüs neu an, ohne die alten zu löschen."""
+    from voxwerk.config.lesen import ZielAngabe
+
+    _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))
+    fenster._materialmenue_fuellen()
+    qt.QApplication.processEvents()
+    einmal = len(fenster._materialmenue.findChildren(qt.QMenu))
+    for _ in range(3):
+        fenster._materialmenue_fuellen()
+    qt.QApplication.sendPostedEvents(None, 0)  # deleteLater ausführen
+    qt.QApplication.processEvents()
+    assert len(fenster._materialmenue.findChildren(qt.QMenu)) == einmal
+
+
+def _ersetzen_vorbereiten(fenster, monkeypatch, tmp_path):
+    from voxwerk.config.lesen import ZielAngabe
+
+    k = _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))
+    fenster.pfad = tmp_path / "projekt.yaml"
+    fenster._projektdatei = tmp_path / "projekt.sopt"
+    (tmp_path / "bauteil").mkdir()
+    alt = tmp_path / "bauteil" / "teil.step"
+    alt.write_bytes(b"alter Inhalt")
+    (tmp_path / "neu").mkdir()
+    neu = tmp_path / "neu" / "teil.step"
+    neu.write_bytes(b"neuer Inhalt")
+    monkeypatch.setattr(qt.QFileDialog, "getOpenFileName", lambda *a, **k: (str(neu), ""))
+    return k, alt
+
+
+def test_bauteil_ersetzen_gleicher_name_bleibt_bei_fehler(fenster, monkeypatch, tmp_path):
+    """Audit B25: Die eingebettete Datei war schon überschrieben, wenn der Aufbau scheiterte."""
+    from voxwerk.geometry_in import aufbau as aufbau_modul
+
+    k, alt = _ersetzen_vorbereiten(fenster, monkeypatch, tmp_path)
+    fenster.aufbau = object()
+
+    def scheitert(*a, **kw):
+        raise ValueError("passt nicht")
+
+    monkeypatch.setattr(aufbau_modul, "baue_aufgabe", scheitert)
+    fenster._bauteil_ersetzen()
+    assert alt.read_bytes() == b"alter Inhalt"
+    assert fenster.konfiguration.bauraum_datei == k.bauraum_datei
+
+
+def test_bauteil_ersetzen_in_der_vorschau_rollt_zurueck(fenster, monkeypatch, tmp_path):
+    """Audit B25: Ohne Aufbau (Vorschau) blieb bei einem Fehler die neue Datei eingetragen."""
+    from voxwerk.geometry_in import aufbau as aufbau_modul
+
+    k, alt = _ersetzen_vorbereiten(fenster, monkeypatch, tmp_path)
+    fenster.aufbau = None
+
+    def scheitert(*a, **kw):
+        raise ValueError("passt nicht")
+
+    monkeypatch.setattr(aufbau_modul, "baue_aufgabe", scheitert)
+    monkeypatch.setattr(aufbau_modul, "lade_vorschau", scheitert)
+    fenster._bauteil_ersetzen()
+    assert alt.read_bytes() == b"alter Inhalt"
+    assert fenster.konfiguration.bauraum_datei == k.bauraum_datei
+
+
+def test_speichern_unter_yaml_meldet_schreibfehler(fenster, monkeypatch, tmp_path):
+    """Audit B25: Ein Schreibfehler beim YAML-Speichern lief ungefangen durch."""
+    from voxwerk.config.lesen import ZielAngabe
+    from voxwerk.ui.qt import fenster as fenster_modul
+
+    _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))
+    ziel = tmp_path / "kopie.yaml"
+    monkeypatch.setattr(qt.QFileDialog, "getSaveFileName", lambda *a, **k: (str(ziel), ""))
+    monkeypatch.setattr(
+        qt.QMessageBox, "question", lambda *a, **k: qt.QMessageBox.StandardButton.Yes
+    )
+    gemeldet = []
+    monkeypatch.setattr(qt.QMessageBox, "critical", lambda *a, **k: gemeldet.append(a[2]))
+
+    def scheitert(*a, **k):
+        raise OSError("Platte voll")
+
+    monkeypatch.setattr(fenster_modul, "schreibe_konfiguration", scheitert)
+    assert fenster._speichern_unter() is False
+    assert gemeldet and "Platte voll" in gemeldet[0]
+
+
+def test_speichern_unter_dieselbe_yaml_ist_gespeichert(fenster, monkeypatch, tmp_path):
+    """Audit B25: Ohne Projekt ist die YAML die Fensterdatei; dann gilt sie als gespeichert."""
+    from voxwerk.config.lesen import ZielAngabe
+
+    _kragarm_mit_ziel(fenster, ZielAngabe(einheit="prozent", wert=50.0))
+    fenster._projektdatei = None
+    fenster.pfad = tmp_path / "eigen.yaml"
+    fenster._geaendert = True
+    monkeypatch.setattr(qt.QFileDialog, "getSaveFileName", lambda *a, **k: (str(fenster.pfad), ""))
+    monkeypatch.setattr(
+        qt.QMessageBox, "question", lambda *a, **k: qt.QMessageBox.StandardButton.Yes
+    )
+    monkeypatch.setattr(fenster, "_aufgabe_vollstaendig", lambda: True)
+    assert fenster._speichern_unter() is True
+    assert not fenster._geaendert
+
+
+def test_beim_start_gehen_neu_und_oeffnen(fenster):
+    """Nachtrag zu B2: Die Sperre während eines Laufs sperrte sie auch beim Start ohne Projekt."""
+    assert fenster._knoepfe["datei.neu"].isEnabled()
+    assert fenster._knoepfe["datei.oeffnen"].isEnabled()
+    assert not fenster._arbeitsoberflaeche.anwenden.isEnabled()  # Audit B25: ohne Projekt nicht
+
+
+def test_projektwechsel_vergisst_die_kalibrierung(fenster):
+    """Audit B25: Die Messpunkte des vorigen Bauteils schätzten die Rechenzeit des neuen."""
+    fenster._messpunkte = [object()]
+    fenster._vergiss_vorgemerktes()
+    assert fenster._messpunkte == []
+
+
+def test_ein_ergebnis_wird_einmal_gezeichnet(fenster, monkeypatch, tmp_path):
+    """Audit B25: `setCurrentIndex` zeichnete schon, dann noch einmal von Hand."""
+    from types import SimpleNamespace
+
+    from voxwerk.ui.qt import fenster as fenster_modul
+
+    (tmp_path / "ergebnis.stl").write_text("solid x\nendsolid x\n")
+    gezeichnet = []
+    monkeypatch.setattr(
+        fenster_modul, "zeichne_ergebnis", lambda *a, **k: gezeichnet.append(1) or {}
+    )
+    monkeypatch.setattr(fenster, "_umrisse", lambda: {})
+    fenster.aufbau = SimpleNamespace()
+    fenster._zeige_ergebnis(tmp_path)
+    assert len(gezeichnet) == 1
+
+
+def test_ergebnis_vergessen_zeichnet_nicht_selbst(fenster, monkeypatch):
+    """Audit B25: Das Entfernen der gezeigten Ansicht zeichnete, und der Aufrufer noch einmal."""
+    from voxwerk.ui.qt.bausteine import uebersetzter_eintrag
+
+    uebersetzter_eintrag(fenster._ansichtswahl, "Ergebnis", "Ergebnis")
+    fenster._ansichtswahl.setCurrentIndex(fenster._ansichtswahl.findData("Ergebnis"))
+    gezeichnet = []
+    monkeypatch.setattr(fenster, "_ansicht_gewaehlt", lambda name: gezeichnet.append(name))
+    fenster._ergebnis_vergessen()
+    assert gezeichnet == []

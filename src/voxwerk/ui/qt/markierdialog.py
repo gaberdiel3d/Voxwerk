@@ -389,4 +389,10 @@ class MarkierDialog(QtWidgets.QDialog):
                 uebersetze("Die Markierung braucht einen Namen."),
             )
             return
+        try:
+            self.richtung()
+        except ValueError as fehler:
+            # Hier prüfen, nicht erst im Fenster: Dort gingen alle Eingaben verloren (Audit B22).
+            QtWidgets.QMessageBox.warning(self, uebersetze("Markieren"), uebersetze(str(fehler)))
+            return
         self.accept()

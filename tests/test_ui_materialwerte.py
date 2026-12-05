@@ -71,6 +71,18 @@ class TestDerRundweg:
         assert neu.name == "pla_gemessen"
         assert neu.steifigkeit == PLA.steifigkeit
 
+    def test_rundungsrauschen_der_anzeige_veraendert_nichts(self):
+        """Audit B38 (05.12.2026): Kommt eine Zahl aus dem Feld ein ULP neben der angezeigten
+        zurück, ist das keine Änderung; vorher wurde dann neu umgerechnet und gemeldet."""
+        import math
+
+        werte = werte_aus_profil(PLA)
+        werte = {
+            k: (math.nextafter(v, math.inf) if isinstance(v, float) and v else v)
+            for k, v in werte.items()
+        }
+        assert weicht_ab(PLA, profil_aus_werten(PLA, werte)) is False
+
 
 class TestEinheitenFuerMenschen:
     def test_die_dichte_steht_in_g_pro_kubikzentimeter(self):

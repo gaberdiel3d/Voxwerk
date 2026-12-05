@@ -25,6 +25,7 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from voxwerk.ui import einheiten as eh
+from voxwerk.ui import zahlen
 from voxwerk.ui.lasten import (
     OFFSET_BEDEUTUNG,
     Zeile,
@@ -66,6 +67,12 @@ _NUR_LESEN = QtCore.Qt.ItemFlag.ItemIsEnabled | QtCore.Qt.ItemFlag.ItemIsSelecta
 """Zellen ohne Eingabe: nicht änderbar, aber ein Klick wählt die Zeile (Audit B9, 04.12.2026)."""
 
 
+def vektortext(werte: np.ndarray, laenge: eh.Einheit) -> str:
+    """Ein Punkt in der Längeneinheit, mit dem eingestellten Dezimalzeichen (Audit B37)."""
+    zahl = zahlen.listentrenner().join(zahlen.kurz(float(x) / laenge.faktor) for x in werte)
+    return f"({zahl}) {laenge.name}"
+
+
 class LastenDialog(QtWidgets.QDialog):
     """Alle Lager und Kräfte in einer Tabelle."""
 
@@ -80,7 +87,6 @@ class LastenDialog(QtWidgets.QDialog):
         self._zeilen: list[Zeile] = deepcopy(zeilen_aus(konfiguration))
         self._schwerkraft = konfiguration.schwerkraft
         self._fliehkraft = konfiguration.fliehkraft
-        self._vorlagen = deepcopy(self._zeilen)
 
         anordnung = QtWidgets.QVBoxLayout(self)
         text = uebersetze(
@@ -92,7 +98,10 @@ class LastenDialog(QtWidgets.QDialog):
             "die Dicke."
         )
         # Der Katalog führt "N" im Satz; die Einstellung ersetzt es (de und en).
-        kopf = QtWidgets.QLabel(text.replace(" in N,", f" in {einheiten.kraft},", 1))
+        # Ebenso der Druck (Audit B23): Der Satz nannte MPa auch bei psi.
+        text = text.replace(" in N,", f" in {einheiten.kraft},", 1)
+        text = text.replace(" in MPa ", f" in {einheiten.spannung} ", 1)
+        kopf = QtWidgets.QLabel(text)
         kopf.setWordWrap(True)
         kopf.setProperty("rolle", "hinweis")
         kurz = QtWidgets.QLabel(
@@ -321,13 +330,17 @@ class LastenDialog(QtWidgets.QDialog):
                 )
             )
             self.tabelle.setCellWidget(nummer, DRUCK, druck)
-            if zeile.quelle.auswahl.art == "zylinder":
+            # Nur ein einzelner Zylinder: Bei mehreren Auswahlen lehnt die Datei Torsion ab
+            # (Audit B23, 04.12.2026).
+            if zeile.quelle.auswahl.art == "zylinder" and len(zeile.quelle.auswahlen) == 1:
                 torsion = QtWidgets.QDoubleSpinBox()
                 torsion.setRange(-1e9, 1e9)
-                torsion.setDecimals(1)
+                torsion.setDecimals(3)
                 torsion.setSuffix(" N·mm")
                 torsion.setKeyboardTracking(False)
                 torsion.setValue(0.0 if zeile.torsion_Nmm is None else float(zeile.torsion_Nmm))
+                # Der genaue Wert hinter der Anzeige: Bleibt sie, gilt er (keine stille Rundung).
+                torsion.setProperty("voxwerk_genau", (torsion.value(), zeile.torsion_Nmm))
                 torsion.setToolTip(
                     uebersetze(
                         "Moment um die Achse des Zylinders (Rechte-Hand-Regel um die Achsrichtung "
@@ -374,13 +387,16 @@ class LastenDialog(QtWidgets.QDialog):
         """Die Namenszelle sagt per Tooltip, was die Zeile außerdem trägt (Fernkraft, Moment)."""
         zeile = self._zeilen[nummer]
         teile = []
+        laenge = self._einheiten.einheit("laenge")
         if zeile.angriffspunkt_mm is not None:
-            p = ", ".join(f"{x:g}" for x in np.asarray(zeile.angriffspunkt_mm, dtype=float))
-            teile.append(f"{uebersetze('Fernkraft am Punkt')} ({p}) mm")
+            p = vektortext(np.asarray(zeile.angriffspunkt_mm, dtype=float), laenge)
+            teile.append(f"{uebersetze('Fernkraft am Punkt')} {p}")
         moment = zeile.quelle.moment_Nmm if zeile.moment_Nmm is None else zeile.moment_Nmm
         if np.any(np.asarray(moment, dtype=float)):
-            m = ", ".join(f"{x:g}" for x in np.asarray(moment, dtype=float))
-            teile.append(f"{uebersetze('Moment')} ({m}) N mm")
+            kraft = self._einheiten.einheit("kraft")
+            m = np.asarray(moment, dtype=float) / (kraft.faktor * laenge.faktor)
+            werte = zahlen.listentrenner().join(zahlen.kurz(float(x)) for x in m)
+            teile.append(f"{uebersetze('Moment')} ({werte}) {kraft.name} {laenge.name}")
         feld = self.tabelle.item(nummer, 1)
         if feld is not None:
             feld.setToolTip("; ".join(teile))
@@ -520,7 +536,9 @@ class LastenDialog(QtWidgets.QDialog):
                 zeile.druck_MPa = druck.intern()
             torsion = self.tabelle.cellWidget(nummer, TORSION)
             if torsion is not None:
-                zeile.torsion_Nmm = float(torsion.value())
+                gezeigt, genau = torsion.property("voxwerk_genau")
+                if torsion.value() != gezeigt or genau is None:
+                    zeile.torsion_Nmm = float(torsion.value())
         return self._zeilen
 
     def _annehmen(self) -> None:

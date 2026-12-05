@@ -582,3 +582,63 @@ class TestAuswahlPerKlick:
                         assert item.flags() & QtCore.Qt.ItemFlag.ItemIsSelectable, (zeile, spalte)
         finally:
             dialog.close()
+
+
+class TestTorsionGenau:
+    def test_ok_ohne_aenderung_rundet_die_torsion_nicht(self, anwendung):
+        """Audit B23 (04.12.2026): Das Feld hatte eine Stelle; 123,456 wurde 123,5."""
+        from voxwerk.ui.qt.lastendialog import TORSION
+
+        dialog = _dialog(anwendung, _mit(kraft(torsion_Nmm=123.456)))
+        try:
+            nummer = _zeile_der_kraft(dialog)
+            assert dialog.tabelle.cellWidget(nummer, TORSION).decimals() >= 3
+            zeile = dialog.gelesene_zeilen()[nummer]
+            assert zeile.torsion_Nmm == 123.456
+        finally:
+            dialog.close()
+
+    def test_mehrere_zylinder_haben_kein_torsionsfeld(self, anwendung):
+        """Audit B23: Die Datei lehnt Torsion bei mehreren Auswahlen ab; das Feld lud dazu ein."""
+        from test_ui_lasten import zylinder
+
+        from voxwerk.ui.qt.lastendialog import TORSION
+
+        angabe = kraft(kraft_N=np.array([0.0, 0.0, -5.0]), weitere_auswahlen=(zylinder(),))
+        dialog = _dialog(anwendung, _mit(angabe))
+        try:
+            assert dialog.tabelle.cellWidget(_zeile_der_kraft(dialog), TORSION) is None
+        finally:
+            dialog.close()
+
+    def test_der_kopftext_nennt_die_druckeinheit(self, anwendung):
+        """Audit B23: „ein Druck in MPa“ stand fest, auch bei psi."""
+        from PySide6 import QtWidgets
+
+        from voxwerk.ui import einheiten as eh
+        from voxwerk.ui.qt.lastendialog import LastenDialog
+
+        einheiten = eh.Einheitenwahl(spannung="psi")
+        dialog = LastenDialog(_mit(kraft(torsion_Nmm=1.0)), einheiten=einheiten)
+        try:
+            texte = [w.text() for w in dialog.findChildren(QtWidgets.QLabel)]
+            assert any("Druck in psi" in t for t in texte)
+        finally:
+            dialog.close()
+
+
+class TestFelderFolgenDemHaken:
+    @pytest.mark.parametrize("art", ["SchwerkraftDialog", "FliehkraftDialog"])
+    def test_ohne_haken_sind_die_felder_aus(self, anwendung, art):
+        """Audit B30 (04.12.2026): Die Felder blieben bedienbar, obwohl sie nichts bewirkten."""
+        from voxwerk.ui.qt import lastdetails
+
+        dialog = getattr(lastdetails, art)(None, lastfaelle=(1,))
+        try:
+            assert not dialog._an.isChecked()
+            assert not dialog._lastfall.isEnabled()
+            assert not dialog._richtung[0].isEnabled()
+            dialog._an.setChecked(True)
+            assert dialog._lastfall.isEnabled() and dialog._richtung[0].isEnabled()
+        finally:
+            dialog.close()

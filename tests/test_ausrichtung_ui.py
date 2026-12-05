@@ -137,11 +137,12 @@ class TestTabelle:
         assert all(z.stuetzbedarf_zaehlt for z in tabellenzeilen(self._vorschlag()))
 
 
-def _konfiguration(lagen: int, lager: int = 1, kraefte: int = 1):
+def _konfiguration(lagen: int, lager: int = 1, kraefte: int = 1, federn: int = 0):
     return SimpleNamespace(
         bettflaechen=tuple(SimpleNamespace(name=f"Bauteillage {i + 1}") for i in range(lagen)),
         lager=tuple(range(lager)),
         kraefte=tuple(range(kraefte)),
+        federn=tuple(range(federn)),
         modus="fdm",
     )
 
@@ -161,6 +162,10 @@ class TestVoraussetzungen:
     def test_ohne_lager_oder_kraft_wird_das_genannt(self) -> None:
         assert "Lager" in kurzrechnung_geht_nicht(_konfiguration(2, lager=0))
         assert "Kraft" in kurzrechnung_geht_nicht(_konfiguration(2, kraefte=0))
+
+    def test_ein_federlager_genuegt_als_lager(self) -> None:
+        """Audit B17 (04.12.2026): Die Kurzrechnung kennt Federn; die Prüfung lehnte sie ab."""
+        assert kurzrechnung_geht_nicht(_konfiguration(2, lager=0, federn=1)) is None
 
     def test_im_isotropen_modus_gibt_es_keine_bauteillage(self) -> None:
         k = _konfiguration(2)

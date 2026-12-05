@@ -39,7 +39,7 @@ from voxwerk.ui.materialwerte import (
 )
 from voxwerk.ui.qt.bausteine import RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
-from voxwerk.ui.sprache import uebersetze
+from voxwerk.ui.sprache import uebersetze, vorlage
 
 
 class MaterialDialog(QtWidgets.QDialog):
@@ -324,11 +324,15 @@ class MaterialDialog(QtWidgets.QDialog):
 
     def _normale_werte(self) -> dict[str, float] | None:
         """Die Werte der Maske, wie der normale Modus sie ergibt; `None`, wenn nicht schätzbar."""
+        return self._normale_werte_oder_grund()[0]
+
+    def _normale_werte_oder_grund(self) -> tuple[dict[str, float] | None, str | None]:
+        """Wie `_normale_werte`, dazu der Grund, wenn die Schätzung nicht geht."""
         try:
             normal = profil_aus_werten(self._vorlage, self.werte(), experte=False)
-        except (KeyError, ValueError):
-            return None
-        return werte_aus_profil(normal)
+        except (KeyError, ValueError) as fehler:
+            return None, str(fehler)
+        return werte_aus_profil(normal), None
 
     def _schaetzung_nachziehen(self, *_args) -> None:
         """Im normalen Modus zeigen die angenommenen Felder, was aus den Datenblattwerten folgt."""
@@ -370,7 +374,24 @@ class MaterialDialog(QtWidgets.QDialog):
                 self._experte.blockSignals(False)
                 return
         if not an:
-            self._expertenfelder_setzen(self._normale_werte())
+            normal, grund = self._normale_werte_oder_grund()
+            if normal is None:
+                # Ohne Schätzung blieben die Werte still stehen, und erst OK meldete den Fehler
+                # (Audit B21, 04.12.2026). Jetzt gleich der Grund, und der Experten-Modus bleibt.
+                QtWidgets.QMessageBox.warning(
+                    self,
+                    uebersetze("Material"),
+                    vorlage(
+                        "Der normale Modus kann die Werte dieses Materials nicht schätzen: "
+                        "{grund} Der Experten-Modus bleibt an.",
+                        grund=uebersetze(grund or ""),
+                    ),
+                )
+                self._experte.blockSignals(True)
+                self._experte.setChecked(True)
+                self._experte.blockSignals(False)
+                return
+            self._expertenfelder_setzen(normal)
         self._experten_bedienbar()
 
     def datenblattwerte(self) -> dict[str, float | None]:
@@ -440,6 +461,10 @@ class IsotropMaterialDialog(QtWidgets.QDialog):
         anordnung.addWidget(QtWidgets.QLabel(f"<b>{profil.name}</b>"))
         maske = QtWidgets.QFormLayout()
         self._felder: dict[str, QtWidgets.QDoubleSpinBox] = {}
+        # Was ein Feld beim Öffnen zeigte, und der genaue Wert dahinter: Bleibt die Anzeige, gilt
+        # der genaue Wert. OK ohne Änderung rundete sonst E auf ganze MPa und die Dichte auf drei
+        # Stellen (Audit B20, 04.12.2026).
+        self._start: dict[str, tuple[float, float]] = {}
         werte = {
             "E_MPa": profil.steifigkeit.E1_MPa,
             "nu": profil.steifigkeit.nu12,
@@ -454,14 +479,27 @@ class IsotropMaterialDialog(QtWidgets.QDialog):
             ("dichte_g_cm3", "Dichte", " g/cm³", 3, 0.01, 30.0),
             ("sicherheitsfaktor", "Sicherheitsfaktor", "", 2, 1.0, 20.0),
         ):
-            kasten = QtWidgets.QDoubleSpinBox()
-            kasten.setSuffix(einheit)
-            kasten.setDecimals(stellen)
-            kasten.setKeyboardTracking(False)
-            # Erst die Spanne, dann der Wert; die Spanne umfasst, was in der Datei steht.
             wert = werte[schluessel]
-            kasten.setRange(min(klein, wert), max(gross, wert))
-            kasten.setValue(wert)
+            if einheit == " MPa":
+                # Spannungen in der eingestellten Einheit wie im FDM-Dialog (Audit B20); das
+                # Feld merkt sich den genauen Wert selbst.
+                kasten = EinheitenFeld(
+                    "spannung",
+                    einheiten.einheit("spannung"),
+                    10.0**-stellen,
+                    min(klein, wert),
+                    max(gross, wert),
+                )
+                kasten.setze_intern(wert)
+            else:
+                kasten = QtWidgets.QDoubleSpinBox()
+                kasten.setSuffix(einheit)
+                kasten.setDecimals(stellen)
+                kasten.setKeyboardTracking(False)
+                # Erst die Spanne, dann der Wert; die Spanne umfasst, was in der Datei steht.
+                kasten.setRange(min(klein, wert), max(gross, wert))
+                kasten.setValue(wert)
+                self._start[schluessel] = (kasten.value(), wert)
             self._felder[schluessel] = kasten
             maske.addRow(uebersetze(name), kasten)
         anordnung.addLayout(maske)
@@ -469,13 +507,23 @@ class IsotropMaterialDialog(QtWidgets.QDialog):
             QtWidgets.QDialogButtonBox.StandardButton.Ok
             | QtWidgets.QDialogButtonBox.StandardButton.Cancel
         )
+        knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText(
+            uebersetze("Abbrechen")
+        )
         knoepfe.accepted.connect(self._annehmen)
         knoepfe.rejected.connect(self.reject)
         anordnung.addWidget(knoepfe)
 
     def werte(self) -> dict[str, float]:
-        """Die Zahlen, wie sie im Dialog stehen (Dichte in g/cm³)."""
-        return {k: float(f.value()) for k, f in self._felder.items()}
+        """Die Zahlen, wie sie im Dialog stehen (Spannungen in MPa, Dichte in g/cm³)."""
+        ergebnis = {}
+        for k, f in self._felder.items():
+            if isinstance(f, EinheitenFeld):
+                ergebnis[k] = f.intern()
+                continue
+            gezeigt, genau = self._start[k]
+            ergebnis[k] = genau if f.value() == gezeigt else float(f.value())
+        return ergebnis
 
     def _annehmen(self) -> None:
         from voxwerk.config.material import profil_aus_daten

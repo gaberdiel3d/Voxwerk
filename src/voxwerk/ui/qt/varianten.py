@@ -154,6 +154,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
         definitionen.addWidget(self.f._knopf_lasten)
         definitionen.addWidget(self.details)
         self.eigenschaftrolle = self._scroll(self.eigenschaften)
+        # Das Mausrad scrollt hier wie links und verstellt keine Zahl (Audit B24, 04.12.2026).
+        RadSchutz(self.eigenschaftrolle).schuetze(self.eigenschaften)
         self.eigenschaftrolle.setMinimumHeight(240)
         definitionen.addWidget(self.eigenschaftrolle, 1)
         self.definitionen.setMinimumWidth(300)
@@ -401,7 +403,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
             self.details.setText(uebersetze(zeile.art) + " · " + zeile.name)
             self.details.setToolTip(uebersetze(zeile.beschreibung))
             self._ausgewaehlt = (zeile.art, zeile.name)
-            self._editor_kennung = repr(self.f.aktuelle_konfiguration())
+            self._editor_kennung = self._eintrag_stand(self._ausgewaehlt)
             self.name.setText(zeile.name)
             form = self.eigenschaften.layout()
             form.setRowVisible(self.lastfall, zeile.ist_kraft)
@@ -437,11 +439,22 @@ class Arbeitsoberflaeche(QtCore.QObject):
         else:
             self._ausgewaehlt = None
 
+    def _eintrag_stand(self, schluessel) -> str | None:
+        """Der Stand eines Eintrags (Art, Name) als Text, `None`, wenn es ihn nicht gibt."""
+        if schluessel is None or self.f.konfiguration is None:
+            return None
+        for z in zeilen_aus(self.f.aktuelle_konfiguration()):
+            if (z.art, z.name) == schluessel:
+                return repr(z)
+        return None
+
     def _eigenschaften_uebernehmen(self) -> None:
         if self._ausgewaehlt is None:
             return
         k = self.f.aktuelle_konfiguration()
-        if repr(k) != self._editor_kennung:
+        # Nur der gewählte Eintrag zählt; eine Änderung anderswo (Voxelkante, anderer Eintrag)
+        # verwarf sonst die Eingabe hier (Audit B24).
+        if self._eintrag_stand(self._ausgewaehlt) != self._editor_kennung:
             QtWidgets.QMessageBox.information(
                 self.f,
                 uebersetze("Eigenschaften"),
@@ -486,7 +499,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.f._veraltet = True
         self.f._definitionen_neu_zeigen()
         self._ausgewaehlt = (zeile.art, zeile.name)
-        self._editor_kennung = repr(self.f.aktuelle_konfiguration())
+        self._editor_kennung = self._eintrag_stand(self._ausgewaehlt)
         self._kennung = None
         self.aktualisiere()
 

@@ -202,6 +202,28 @@ class TestWache:
         assert len(angefragt) == 3
         wache.bewache(None)
 
+    def test_eine_geteilte_anfrage_wird_erkannt(self, anwendung, tmp_path: Path, wachen) -> None:
+        """Audit B26 (04.12.): Kam die Anfrage in zwei Stücken, sah die Wache nur Bruchstücke."""
+        from PySide6.QtNetwork import QLocalSocket
+
+        wache = wachen()
+        angefragt: list[int] = []
+        wache.angefragt.connect(lambda: angefragt.append(1))
+        p = tmp_path / "geteilt.sopt"
+        wache.bewache(p)
+        s = QLocalSocket()
+        s.connectToServer(servername(p))
+        assert s.waitForConnected(500)
+        for stueck in (b"anz", b"eigen\n"):
+            s.write(stueck)
+            s.flush()
+            s.waitForBytesWritten(500)
+            _verarbeite(anwendung, 100)
+        assert angefragt == [1]
+        s.abort()
+        _verarbeite(anwendung, 50)
+        wache.bewache(None)
+
     def test_fremde_daten_loesen_keine_anfrage_aus(self, anwendung, tmp_path: Path, wachen) -> None:
         from PySide6.QtNetwork import QLocalSocket
 

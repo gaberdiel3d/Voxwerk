@@ -87,6 +87,16 @@ def zahl(wert: float, stellen: int = 2, einheit: str = "") -> str:
     return f"{text} {einheit}".strip()
 
 
+def kurz(wert: float) -> str:
+    """Eine Zahl so kurz wie nötig (wie `:g`), mit dem eingestellten Dezimalzeichen."""
+    return f"{wert:g}".replace(".", dezimal())
+
+
+def listentrenner() -> str:
+    """Zwischen mehreren Zahlen: beim Dezimalkomma ein Strichpunkt, sonst ein Komma."""
+    return "; " if dezimal() == KOMMA else ", "
+
+
 def ganzzahl(wert: int, einheit: str = "") -> str:
     """Eine ganze Zahl mit dem eingestellten Tausendertrenner."""
     text = f"{wert:,}".replace(",", tausender())

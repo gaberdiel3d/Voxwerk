@@ -204,6 +204,38 @@ class TestIsotroperMaterialdialog:
         assert d.profil.festigkeit.von_mises
         assert d.profil.sicherheitsfaktor == pytest.approx(2.0)
 
+    def test_die_spannungen_folgen_der_einheit(self, anwendung, stahl) -> None:
+        """Audit B20 (04.12.2026): Die Felder standen fest in MPa."""
+        from voxwerk.ui import einheiten as eh
+        from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog
+
+        d = IsotropMaterialDialog(stahl, einheiten=eh.Einheitenwahl(spannung="psi"))
+        assert "psi" in d._felder["E_MPa"].suffix()
+        assert d.werte()["E_MPa"] == pytest.approx(210000.0)
+        assert d.werte()["streckgrenze_MPa"] == pytest.approx(235.0)
+
+    def test_ok_ohne_aenderung_rundet_nichts(self, anwendung, stahl) -> None:
+        """Audit B20: E wurde auf ganze MPa gerundet, die Dichte auf drei Stellen."""
+        from dataclasses import replace
+
+        from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog
+
+        krumm = replace(stahl, dichte_t_mm3=7.85123e-9, sicherheitsfaktor=1.5432)
+        d = IsotropMaterialDialog(krumm)
+        d._annehmen()
+        assert d.profil.dichte_t_mm3 == krumm.dichte_t_mm3
+        assert d.profil.sicherheitsfaktor == krumm.sicherheitsfaktor
+
+    def test_abbrechen_ist_uebersetzt(self, anwendung, stahl) -> None:
+        from PySide6 import QtWidgets
+
+        from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog
+
+        d = IsotropMaterialDialog(stahl)
+        knoepfe = d.findChild(QtWidgets.QDialogButtonBox)
+        abbrechen = knoepfe.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+        assert abbrechen.text() == "Abbrechen"
+
     def test_ein_fdm_profil_hat_diesen_dialog_nicht(self, anwendung) -> None:
         from voxwerk.config.lesen import mitgelieferte_profile
         from voxwerk.config.material import lies_profil
@@ -229,3 +261,23 @@ class TestIsotroperMaterialdialog:
         monkeypatch.setattr(modul, "MaterialDialog", lambda *a, **k: pytest.fail("FDM-Dialog"))
         fenster._material_aendern()
         assert gesehen == ["Falsch"]
+
+
+def test_experte_aus_ohne_schaetzung_sagt_warum_und_bleibt_an(anwendung, monkeypatch):
+    """Audit B21 (04.12.2026): Ging die Schätzung nicht (bambu_ppa_cf), blieb still alles stehen
+    und erst OK meldete den Fehler."""
+    from PySide6 import QtWidgets
+
+    from voxwerk.config.lesen import mitgelieferte_profile
+    from voxwerk.config.material import lies_profil
+    from voxwerk.ui.qt.materialdialog import MaterialDialog
+
+    gemeldet = []
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, "warning", lambda *a, **k: gemeldet.append(a[2]) or None
+    )
+    d = MaterialDialog(lies_profil(mitgelieferte_profile() / "bambu_ppa_cf.yaml"))
+    assert d._experte.isChecked()
+    d._experte.setChecked(False)
+    assert d._experte.isChecked()
+    assert gemeldet and "Querkontraktion" in gemeldet[0]

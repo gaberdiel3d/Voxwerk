@@ -114,7 +114,8 @@ def kurzrechnung_geht_nicht(konfiguration) -> str | None:
             "Es ist nur eine Bauteillage markiert: Dann gibt es nichts zu vergleichen, und es "
             "läuft keine Berechnung. Markiere eine zweite Bettfläche für eine Empfehlung."
         )
-    if not konfiguration.lager:
+    if not konfiguration.lager and not konfiguration.federn:
+        # Ein Federlager hält das Teil auch (Audit B17, 04.12.2026).
         return "Für die Empfehlung fehlt ein Lager: Ohne Lager lässt sich nichts berechnen."
     if not konfiguration.kraefte:
         return "Für die Empfehlung fehlt eine Kraft: Die Lage hängt davon ab, wo belastet wird."

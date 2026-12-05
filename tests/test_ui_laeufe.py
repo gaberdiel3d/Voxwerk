@@ -199,6 +199,25 @@ class TestLaufDialog:
         assert "lauf_003" in fragen[0]
         assert "endgültig" in fragen[0]
 
+    def test_die_rueckfrage_hat_nein_als_vorauswahl(self, anwendung, projekt: Path, monkeypatch):
+        """Audit B29 (04.12.2026): Mit „Ja“ vorausgewählt löschte ein versehentliches Enter."""
+        from voxwerk.ui.qt.laufdialog import LaufDialog
+
+        _lauf(projekt, 1, "bestanden")
+        gefragt: list = []
+
+        def frage(*a, **k):
+            gefragt.append((a, k))
+            return qt.QMessageBox.StandardButton.No
+
+        monkeypatch.setattr(qt.QMessageBox, "question", staticmethod(frage))
+        dialog = LaufDialog(pd.lies_laeufe(projekt))
+        dialog.tabelle.selectRow(0)
+        dialog.knopf_loeschen.click()
+        a, k = gefragt[0]
+        vorauswahl = k.get("defaultButton", a[4] if len(a) > 4 else None)
+        assert vorauswahl == qt.QMessageBox.StandardButton.No
+
     def test_die_rueckfrage_warnt_vor_einem_step_export_im_lauf(
         self, anwendung, projekt: Path, monkeypatch
     ) -> None:

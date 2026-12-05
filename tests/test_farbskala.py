@@ -27,6 +27,17 @@ def anwendung():
 
 
 class TestBeschriftung:
+    """Mit Dezimalpunkt eingestellt; das Komma prüft `test_dezimalzeichen_anzeige.py` (B37)."""
+
+    @pytest.fixture(autouse=True)
+    def _punkt(self):
+        from voxwerk.ui import zahlen
+
+        alt = zahlen.einstellung()
+        zahlen.setze_einstellung(zahlen.PUNKT)
+        yield
+        zahlen.setze_einstellung(alt)
+
     def test_eine_nachkommastelle_bei_grossen_hoechstwerten(self) -> None:
         assert beschriftung(0.3, 1.6) == "0.3"
         assert beschriftung(1.6, 1.6) == "1.6"

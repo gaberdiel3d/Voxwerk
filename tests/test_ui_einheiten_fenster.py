@@ -201,6 +201,23 @@ class TestDieDialoge:
         assert dialog._betrag.suffix() == " lbf"
         assert dialog.betrag_N() == BETRAG_VORSCHLAG_N
 
+    def test_markierdialog_nullrichtung_bleibt_offen(self, anwendung, monkeypatch):
+        """Audit B22 (04.12.2026): Der Dialog schloss, und erst das Fenster scheiterte daran."""
+        from PySide6 import QtWidgets
+
+        from voxwerk.ui.qt.markierdialog import MarkierDialog
+
+        gemeldet = []
+        monkeypatch.setattr(
+            QtWidgets.QMessageBox, "warning", lambda *a, **k: gemeldet.append(a[2]) or None
+        )
+        dialog = MarkierDialog("kraft", "k1", None, None, eh.METRISCH)
+        for feld in dialog._richtung:
+            feld.setValue(0.0)
+        dialog._annehmen()
+        assert dialog.result() != QtWidgets.QDialog.DialogCode.Accepted
+        assert gemeldet and "Nullvektor" in gemeldet[0]
+
     def test_markierdialog_getippte_lbf_werden_zu_n(self, anwendung):
         from voxwerk.ui.qt.markierdialog import MarkierDialog
 
@@ -296,3 +313,16 @@ class TestDieDialoge:
         a = [(z.name, z.kraft_N, z.offset_mm) for z in metrisch.gelesene_zeilen()]
         b = [(z.name, z.kraft_N, z.offset_mm) for z in zoll.gelesene_zeilen()]
         assert str(a) == str(b)
+
+
+class TestPfeilschritt:
+    @pytest.mark.parametrize(
+        "groesse, name, schritt",
+        [("laenge", "mm", 1.0), ("laenge", "in", 0.1), ("kraft", "N", 1.0), ("masse", "kg", 0.001)],
+    )
+    def test_ein_pfeilklick_ist_ein_runder_kleiner_schritt(self, anwendung, groesse, name, schritt):
+        """Audit B32 (04.12.2026): In Zoll sprang ein Pfeilklick um 1 in = 25,4 mm."""
+        from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+
+        feld = EinheitenFeld(groesse, eh.einheit(groesse, name), 1e-6, 0.0, 1e6)
+        assert feld.singleStep() == pytest.approx(schritt)

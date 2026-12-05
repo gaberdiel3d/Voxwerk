@@ -11,6 +11,7 @@ seiner Vorlage und setzt die Werte in die englische ein. Erzeugt und geprüft wi
 from __future__ import annotations
 
 VORLAGEN: dict[str, str] = {
+    "gewölbte Fläche {0}": "curved face {0}",
     "Mit dem mittleren Materialwert überschreitet die Auslastung ({0}) die Grenze von 1,0.": (
         "With the nominal material properties, the utilisation ({0}) exceeds the limit of 1.0."
     ),

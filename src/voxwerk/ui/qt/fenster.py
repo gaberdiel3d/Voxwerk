@@ -146,6 +146,7 @@ from voxwerk.ui.sprache import (
     SPRACHEN,
     setze_sprache,
     uebersetze,
+    vorlage,
 )
 from voxwerk.validation import netzspeicher
 
@@ -595,7 +596,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._baue_knoepfe()
 
     def _baue_optimierung(self) -> Klappbereich:
-        bereich = Klappbereich("Optimierung", self._kurz_optimierung, offen=True)
+        # Versteckt: Die Arbeitsoberfläche verteilt seine Zeilen, eine Kopfzeile sieht niemand
+        # (Audit B39, 05.12.2026: die Zusammenfassung wurde trotzdem bei jeder Änderung gebaut).
+        bereich = Klappbereich("Optimierung", lambda: "", offen=True)
 
         # **Modus** (isotroper Modus, 15.11.2026): anisotrop (FDM-3D-Druck) oder isotrop
         # (Nicht-FDM). Im isotropen Modus gibt es keine Druckeinstellungen; das Material ist ein
@@ -1323,12 +1326,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
     # Zusammenfassungen der eingeklappten Bereiche
     # ----------------------------------------------------------------- #
 
-    def _kurz_optimierung(self) -> str:
-        if self.konfiguration is None:
-            return ""
-        h = self._laenge_text(self._voxel.value() / SCHIEBER_JE_MM)
-        return f"{h}, {self._reduktion.value()} %"
-
     def _kurz_drucker(self) -> str:
         if self.konfiguration is None:
             return ""
@@ -1345,7 +1342,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
     def _kurz_material(self) -> str:
         if self.konfiguration is None:
             return ""
-        text = f"{self._materialprofil.currentText()}, S = {self._sicherheit.value():.2f}"
+        text = (
+            f"{self._materialprofil.currentText()}, S = {zahlen.zahl(self._sicherheit.value(), 2)}"
+        )
         # Eingeklappt ist der Bereich die einzige Stelle, an der ein
         # ungespeicherter Entwurf noch zu sehen ist.
         if self._material_entwurf is not None:
@@ -1501,7 +1500,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         keinem Katalog und muessen neu gebaut werden.
         """
         self._arbeitsoberflaeche.beschrifte_neu()
-        for bereich in (self._optimierung, self._drucker, self._material):
+        for bereich in (self._drucker, self._material):
             bereich.aktualisiere()
         if self.aufbau is not None:
             self._zeige_massen()
@@ -1686,6 +1685,8 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._neue.clear()
         self._sammlung = []
         self._symmetrie_gemerkt = []
+        # Die Kalibrierung gilt für das Bauteil, an dem gemessen wurde (Audit B25, 04.12.2026).
+        self._messpunkte = []
 
     def oeffne(self, pfad: Path) -> None:
         """Oeffnet ein Projekt (.sopt) oder eine Konfiguration und baut die Aufgabe auf.
@@ -1905,10 +1906,16 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bauteil_ersetzen_aktion.setEnabled(an)
         # Auch Neu, Öffnen, Vorschau und Übernehmen: Ein Projektwechsel mitten im Lauf schrieb
         # dessen Ergebnis ins neue Projekt (Audit B2, 04.12.2026).
-        for kennung in ("datei.neu", "datei.oeffnen", "rechnen.vorschau"):
+        # Ohne Projekt (Programmstart) bleiben Neu und Öffnen frei: Sonst käme man zu keinem.
+        frei = an or self.konfiguration is None
+        for kennung, wert in (
+            ("datei.neu", frei),
+            ("datei.oeffnen", frei),
+            ("rechnen.vorschau", an),
+        ):
             knopf = self._knoepfe.get(kennung)
             if knopf is not None:
-                knopf.setEnabled(an)
+                knopf.setEnabled(wert)
         self._arbeitsoberflaeche.anwenden.setEnabled(an)
         if an:
             self._neu_fertig_anbieten()
@@ -1924,7 +1931,6 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._aenderung()
         self._reduktionstext.setText(f"{self._reduktion.value()} %")
         self._zeige_massen()
-        self._optimierung.aktualisiere()
 
     def _einheit_gewechselt(self) -> None:
         """Die Zahl im Feld umrechnen, nicht die Masse aendern.
@@ -1958,13 +1964,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._reduktion.blockSignals(False)
         self._reduktionstext.setText(f"{self._reduktion.value()} %")
         self._zeige_massen()
-        self._optimierung.aktualisiere()
 
     def _voxel_geaendert(self) -> None:
         self._veraltet = True
         self._zeige_voxel()
         self._zeige_warnungen()  # über d_min / 4 steht ein Hinweis, sobald der Schieber dort ist
-        self._optimierung.aktualisiere()
 
     def _wand_geaendert(self, *_: object) -> None:
         """Wandzahl oder Wandbreite gestellt: der Durchmesser folgt (2 * Zahl * Breite)."""
@@ -2179,6 +2183,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _materialmenue_fuellen(self) -> None:
         self._materialmenue.clear()
+        # `clear` löscht die Untermenüs nicht; jedes Öffnen legte sonst alle neu dazu (Audit B25).
+        for alt in getattr(self, "_material_untermenues", []):
+            alt.setParent(None)
+            alt.deleteLater()
         self._material_untermenues = []
         profile = getattr(self, "_profile", {})
         gewaehlt = self.konfiguration.material_name if self.konfiguration is not None else None
@@ -2400,22 +2408,23 @@ class Hauptfenster(QtWidgets.QMainWindow):
         )
         if not ok or not name.strip():
             return
-        neu = _ersetze(self._material_stand(), name=name.strip())
         try:
-            ziel = schreibe_profil(ordner / f"{name.strip()}.yaml", neu)
+            # Der Name wird ein Dateiname: dieselbe Prüfung wie in der Bibliothek, sonst führte
+            # etwa „../x“ aus dem Ordner hinaus (Audit B25, 04.12.2026).
+            name = bib.pruefe_name(name)
+            neu = _ersetze(self._material_stand(), name=name)
+            ziel = schreibe_profil(ordner / f"{name}.yaml", neu)
         except (OSError, ValueError) as fehler:
             QtWidgets.QMessageBox.critical(self, "Profil speichern", str(fehler))
             return
 
         from dataclasses import replace
 
-        self.konfiguration = replace(self.konfiguration, material=neu, material_name=name.strip())
+        self.konfiguration = replace(self.konfiguration, material=neu, material_name=name)
         self._material_entwurf = None
-        self._materialprofil.blockSignals(True)
-        if self._materialprofil.findText(name.strip()) < 0:
-            self._materialprofil.addItem(name.strip())
-        self._materialprofil.setCurrentText(name.strip())
-        self._materialprofil.blockSignals(False)
+        # Neu einlesen: Die Liste und die sichtbare Auswahl zeigen das neue Profil (Audit B25).
+        self._profile_einlesen()
+        self._profilliste_filtern()
         self._knopf_profil.setEnabled(False)
         self._veraltet = True
         self._material.aktualisiere()
@@ -2627,7 +2636,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
             return
         mm = breite * self._voxel.value() / SCHIEBER_JE_MM
         self._feldglaettung_anzeige.setText(
-            uebersetze(f"{breite:.1f} Voxelkanten (etwa {mm:.2f} mm)")
+            vorlage(
+                "{breite} Voxelkanten (etwa {laenge})",
+                breite=zahlen.zahl(breite, 1),
+                laenge=self._laenge_text(mm),
+            )
         )
 
     def _setze_extras_aus_projekt(self) -> None:
@@ -2889,7 +2902,11 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
         zuvor = self.aktuelle_konfiguration()
         vorher_aufbau = self.aufbau
+        vorher_vorschau = self.vorschau
         angelegt: Path | None = None
+        # Der alte Inhalt einer gleichnamigen eingebetteten Datei: Sie wird vor der Prüfung
+        # überschrieben und muss bei einem Fehler zurück (Audit B25, 04.12.2026).
+        alter_inhalt: bytes | None = None
         ziel = neu
         if self._projektdatei is not None:
             ordner = self.pfad.parent / "bauteil"
@@ -2898,15 +2915,30 @@ class Hauptfenster(QtWidgets.QMainWindow):
             if not ziel.exists():
                 angelegt = ziel
             if neu.resolve() != ziel.resolve():
+                if angelegt is None:
+                    alter_inhalt = ziel.read_bytes()
                 shutil.copyfile(neu, ziel)
         self._neue.clear()
         self.konfiguration = replace(zuvor, bauraum_datei=ziel, bauraum_einheit=einheit)
-        self._uebernehmen()
-        if vorher_aufbau is not None and self.aufbau is vorher_aufbau:
+        iso = self.konfiguration.modus == "isotrop"
+        if not iso and self._gewaehlte_lage() is None:
+            self._zeige_vorschau()  # ohne Lage nur zeigen, wie beim Öffnen
+        else:
+            self._uebernehmen()
+        # Geklappt hat es, wenn ein neuer Aufbau oder (ohne Aufbau) eine neue Vorschau steht; auch
+        # im Vorschaumodus ging es sonst nicht zurück (Audit B25).
+        geklappt = (self.aufbau is not None and self.aufbau is not vorher_aufbau) or (
+            self.aufbau is None
+            and self.vorschau is not None
+            and self.vorschau is not vorher_vorschau
+        )
+        if not geklappt:
             # Der Aufbau hat gemeldet, dass es nicht passt: zurueck zum alten Stand.
             self.konfiguration = zuvor
             if angelegt is not None:
                 angelegt.unlink(missing_ok=True)
+            if alter_inhalt is not None:
+                ziel.write_bytes(alter_inhalt)
             return
         self._bauteil_beschriften()
         self._aenderung()
@@ -3161,7 +3193,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if grund is not None:
             QtWidgets.QMessageBox.information(self, uebersetze("Bauteillage"), grund)
             return
-        dialog = AusrichtungsDialog(konfiguration, self)
+        dialog = AusrichtungsDialog(konfiguration, self, self._einheiten.einheit("laenge"))
         dialog.starte()
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
@@ -3275,7 +3307,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._zeige_massen()
         self._zeige_voxel()
         self._zeige_warnungen()
-        for bereich in (self._optimierung, self._drucker, self._material):
+        for bereich in (self._drucker, self._material):
             bereich.aktualisiere()
         self._zeige_zusammenfassung()
 
@@ -3304,16 +3336,19 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._ergebnisnetz_optimiert = None
         self._spannungsdatei = None
         self._export_anbieten()
-        for name in (
-            "Ergebnis",
-            ANSICHT_SPANNUNG_ORIGINAL,
-            ANSICHT_SPANNUNG_OPTIMIERT,
-        ):
-            wahl = self._ansichtswahl.findData(name)
-            if wahl >= 0:
-                self._ansichtswahl.removeItem(wahl)
-        # Das Original ohne Lauf kann weiter gelten (Zwischenspeicher oder Knopf)
-        self._aktualisiere_original_ansicht()
+        # Ohne Signal: Fiel die gezeigte Ansicht weg, zeichnete das Umstellen schon einmal, und der
+        # Aufrufer zeichnet ohnehin (Audit B25, 04.12.2026).
+        with QtCore.QSignalBlocker(self._ansichtswahl):
+            for name in (
+                "Ergebnis",
+                ANSICHT_SPANNUNG_ORIGINAL,
+                ANSICHT_SPANNUNG_OPTIMIERT,
+            ):
+                wahl = self._ansichtswahl.findData(name)
+                if wahl >= 0:
+                    self._ansichtswahl.removeItem(wahl)
+            # Das Original ohne Lauf kann weiter gelten (Zwischenspeicher oder Knopf)
+            self._aktualisiere_original_ansicht()
 
     def _zeige_zusammenfassung(self) -> None:
         """Gitter, Volumenabweichung und Zonen in der Statuszeile.
@@ -3513,29 +3548,30 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
     def _zeichne_beschriftung(self) -> None:
         """Die Namen am Körper zeigen oder wegnehmen, je nach Haken."""
-        from voxwerk.ui.qt.szene import entferne_beschriftung, zeichne_beschriftung
+        from voxwerk.ui.qt import szene
 
         haken = getattr(self, "_beschriftung_haken", None)
         if haken is None or self.konfiguration is None:
             return
         if not haken.isChecked():
-            entferne_beschriftung(self.ansicht)
+            szene.entferne_beschriftung(self.ansicht)
             self.ansicht.render()
             return
         try:
             if self.aufbau is not None:
                 aufbau = self.aufbau
                 punkte = aufbau.aufgabe.gitter.knotenkoordinaten()
-                zeichne_beschriftung(
+                # Das Vorgemerkte zählt mit, nicht erst das Übernommene (Audit B34).
+                szene.zeichne_beschriftung(
                     self.ansicht,
                     aufbau.system,
-                    self.konfiguration,
+                    self.aktuelle_konfiguration(),
                     punkte,
                     0.5 * aufbau.aufgabe.gitter.h_mm,
                 )
             elif self.vorschau is not None:
                 punkte = self._gedrehtes_netz()[0]
-                zeichne_beschriftung(
+                szene.zeichne_beschriftung(
                     self.ansicht,
                     self.vorschau.system,
                     self.aktuelle_konfiguration(),
@@ -3622,7 +3658,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._linien_zeichnen(m.segmente, f"messung_kante_{nummer}", gelb)
             gemessen.append((m.text, m.ort))
         if len(merkmale) == 2:
-            paar = messe_zwischen(merkmale[0], merkmale[1])
+            paar = messe_zwischen(
+                merkmale[0], merkmale[1], laenge=self._einheiten.einheit("laenge")
+            )
             if paar.segmente is not None:
                 self._linien_zeichnen(paar.segmente, "messung_paar", "#ff7a59")
             gemessen = [(paar.text, paar.ort), *gemessen]
@@ -3670,7 +3708,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         diagonale = float(np.linalg.norm(punkte.max(axis=0) - punkte.min(axis=0)))
         try:
             messung = messe_merkmal(
-                punkte, dreiecke, zelle, ort, wissen, 0.012 * diagonale, self._kanten
+                punkte,
+                dreiecke,
+                zelle,
+                ort,
+                wissen,
+                0.012 * diagonale,
+                self._kanten,
+                laenge=self._einheiten.einheit("laenge"),  # Audit B27
             )
         except ValueError as fehler:
             self.statusBar().showMessage(f"Nicht messbar: {fehler}", 6000)
@@ -3911,7 +3956,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         except ValueError as fehler:
             QtWidgets.QMessageBox.warning(self, uebersetze("Symmetrie"), str(fehler))
             return
-        name = self._frage_nach_namen("Symmetrie", f"symmetrie{len(self._symmetrieebenen()) + 1}")
+        name = self._frage_nach_namen("Symmetrie", self._freier_name("symmetrie"))
         if name is None:
             return
         self._neue.append(("symmetrie", name, punkt_e, normale_e))
@@ -3921,6 +3966,29 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"Normale {_punkttext(normale_e)} (im CAD-System).",
             8000,
         )
+
+    def _freier_name(self, basis: str) -> str:
+        """`<basis><n>` mit dem kleinsten n, das noch keinen Eintrag benennt.
+
+        Gezählt wurden nur die neuen Markierungen; vorhandene in der Konfiguration bekamen so
+        denselben Vorschlag, und erst später kam „Doppelte Namen“ (Audit B19, 04.12.2026).
+        """
+        belegt: set[str] = set()
+        if self.konfiguration is not None:
+            k = self.aktuelle_konfiguration()
+            for eintraege in (
+                k.lager,
+                k.kraefte,
+                k.federn,
+                k.geschuetzt,
+                k.bettflaechen,
+                k.symmetrie,
+            ):
+                belegt.update(e.name for e in eintraege)
+        n = 1
+        while f"{basis}{n}" in belegt:
+            n += 1
+        return f"{basis}{n}"
 
     def _symmetrieebenen(self) -> list:
         """Die Symmetrieebenen der Konfiguration und die neu angeklickten."""
@@ -3969,16 +4037,14 @@ class Hauptfenster(QtWidgets.QMainWindow):
         fund = stellen[0].fund if len(stellen) == 1 or nur_ebenen else None
         dialog = MarkierDialog(
             art,
-            f"{art}{len(self._neue) + 1}",
+            self._freier_name(art),
             fund,
             self,
             self._einheiten,
             anzahl=len(stellen),
         )
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
-            self._stelle_grundfarben_her()
-            self._zeige_markierungen()
-            self.ansicht.render()
+            self._markieren_abgebrochen()
             return
         name = dialog.name()
         offset = dialog.offset_mm()
@@ -4002,7 +4068,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
                     f"{self._laenge_text(s.fund.radius_ende_mm)}"
                 )
             elif isinstance(s.fund, Flaechenstueckfund):
-                beschreibung = f"gewölbte Fläche {zahlen.zahl(s.fund.flaeche_mm2, 1)} mm²"
+                flaeche = eh.formatiere_flaeche(
+                    s.fund.flaeche_mm2, self._einheiten.einheit("laenge"), 1
+                )
+                beschreibung = f"gewölbte Fläche {flaeche}"
             else:
                 beschreibung = f"Ebene durch {_punkttext(s.auswahl.werte['punkt_mm'])}"
         else:
@@ -4032,7 +4101,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 "Druck", "Druck in MPa (positiv drückt ins Bauteil):", 1, ungleich_null=True
             )
             if werte is None:
-                self._stelle_grundfarben_her()
+                self._markieren_abgebrochen()
                 return
             self._neue.append(("druck", name, auswahlen, werte[0]))
         elif art == "kraft" and unter == "moment":
@@ -4043,7 +4112,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 ungleich_null=True,
             )
             if werte is None:
-                self._stelle_grundfarben_her()
+                self._markieren_abgebrochen()
                 return
             self._neue.append(("moment", name, auswahlen, werte))
         elif art == "lager" and unter == "feder":
@@ -4056,7 +4125,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 ungleich_null=True,
             )
             if werte is None:
-                self._stelle_grundfarben_her()
+                self._markieren_abgebrochen()
                 return
             self._neue.append(("feder", name, auswahlen, werte))
         else:
@@ -4081,6 +4150,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
             f"{art.capitalize()} '{name}' vorgemerkt: {beschreibung} (im CAD-System){zusatz}.",
             8000,
         )
+
+    def _markieren_abgebrochen(self) -> None:
+        """Ein Abbruch beim Anlegen: Das Bild zeigt wieder nur, was wirklich markiert ist.
+
+        Ein Weg für den Dialog und die Zahlenfragen (Druck, Moment, Feder). Die Zahlenfragen
+        setzten nur die Grundfarben zurück; nach einer Strg-Sammlung sind die aber schon samt
+        Sammelfarbe gemerkt, und die gesammelten Flächen blieben gefärbt (Audit B35, 05.12.2026).
+        """
+        self._stelle_grundfarben_her()
+        self._zeige_markierungen()
+        self.ansicht.render()
 
     def _baue_zone(self, fund, offset_mm: float, seite: str):
         """Die geschützte Zone zu einer angeklickten Fläche: Wandung um eine Bohrung, sonst Quader.
@@ -4505,7 +4585,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             titel = f"{uebersetze('von Mises [MPa]')} ({uebersetze('Tetraedernetz')})"
             spitze = self.gezeigt.get("spitze", skala)
             if spitze > skala * 1.02:
-                titel += f"\n{uebersetze('Spitze')} {spitze:.1f}"
+                titel += f"\n{uebersetze('Spitze')} {zahlen.zahl(spitze, 1)}"
             self._farbskala.setze(skala, titel)
             self._farbskala.show()
         elif name in (ANSICHT_SPANNUNG_ORIGINAL, ANSICHT_SPANNUNG_OPTIMIERT) and (
@@ -4531,7 +4611,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
             titel = f"{uebersetze('von Mises [MPa]')} ({quelle})"
             spitze = self.gezeigt.get("spitze", skala)
             if spitze > skala * 1.02:  # die Skala endet unter der Spitze
-                titel += f"\n{uebersetze('Spitze')} {spitze:.1f}"
+                titel += f"\n{uebersetze('Spitze')} {zahlen.zahl(spitze, 1)}"
             self._farbskala.setze(skala, titel)
             self._farbskala.show()
         elif name == "Ergebnis" and self._ergebnisnetz is not None:
@@ -4934,14 +5014,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
         schreibe_konfiguration(datei, self.aktuelle_konfiguration())
         schluessel = analyse_schluessel(self.aktuelle_konfiguration())
         dialog = AnalyseDialog(
-            datei, self, werkstoff_faktor=self.aktuelle_konfiguration().material.sicherheitsfaktor
+            datei,
+            self,
+            werkstoff_faktor=self.aktuelle_konfiguration().material.sicherheitsfaktor,
+            laenge=self._einheiten.einheit("laenge"),
         )
         dialog.ergebnis_geaendert.connect(lambda e: self._merke_analyse(schluessel, e))
         dialog.exec()
 
     def _merke_analyse(self, schluessel: str, ergebnis) -> None:
-        """Merkt sich die letzte Schnellanalyse und den Schlüssel der Aufgabe, zu der sie gehört."""
-        self._analyse = (schluessel, ergebnis)
+        """Merkt sich die letzte Schnellanalyse und den Schlüssel der Aufgabe, zu der sie gehört.
+
+        `None` heißt: Die Analyse gilt nicht mehr (Audit B31).
+        """
+        self._analyse = None if ergebnis is None else (schluessel, ergebnis)
 
     def _frage_nach_analyse(self) -> bool:
         """Fragt vor dem Generieren nach, wenn das Ziel jenseits der Schnellanalyse liegt.
@@ -5039,7 +5125,10 @@ class Hauptfenster(QtWidgets.QMainWindow):
                 self._ansichtswahl.removeItem(vorhanden)
             # „Spannung Original“ gibt es nur mit der Netzrechnung des Originals (Lauf oder Knopf)
             self._aktualisiere_original_ansicht()
-            self._ansichtswahl.setCurrentIndex(self._ansichtswahl.findData("Ergebnis"))
+            # Ohne Signal umstellen und einmal zeichnen: `setCurrentIndex` zeichnete sonst schon,
+            # und der Aufruf danach ein zweites Mal (Audit B25, gemessen: 2 -> 1).
+            with QtCore.QSignalBlocker(self._ansichtswahl):
+                self._ansichtswahl.setCurrentIndex(self._ansichtswahl.findData("Ergebnis"))
             self._ansicht_gewaehlt("Ergebnis")
 
     # ----------------------------------------------------------------- #
@@ -5481,7 +5570,17 @@ class Hauptfenster(QtWidgets.QMainWindow):
             )
             if antwort != QtWidgets.QMessageBox.StandardButton.Yes:
                 return False
-            gespeichert = schreibe_konfiguration(ziel, self.aktuelle_konfiguration())
+            try:
+                gespeichert = schreibe_konfiguration(ziel, self.aktuelle_konfiguration())
+            except (OSError, ValueError) as fehler:
+                # Wie beim Projekt: melden statt ungefangen durchlaufen (Audit B25, 04.12.2026).
+                QtWidgets.QMessageBox.critical(self, uebersetze("Speichern"), str(fehler))
+                return False
+            # Ohne Projekt ist die YAML die Datei des Fensters: Dann ist jetzt alles gespeichert.
+            # Mit Projekt ist sie eine Kopie, und das Projekt bleibt ungespeichert (Audit B25).
+            if self._projektdatei is None and ziel.resolve() == self.pfad.resolve():
+                self._geaendert = False
+                self._aktualisiere_titel()
             self.statusBar().showMessage(f"Gespeichert: {gespeichert}", 6000)
             return True
         if ziel.suffix.lower() != pdatei.ENDUNG:
@@ -5716,7 +5815,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
 
 def _punkttext(werte) -> str:
     """Drei Zahlen kurz und lesbar."""
-    return "(" + ", ".join(f"{float(w):.1f}" for w in werte) + ")"
+    return "(" + zahlen.listentrenner().join(zahlen.zahl(float(w), 1) for w in werte) + ")"
 
 
 def _anzahl(n: int, einzahl: str, mehrzahl: str) -> str:

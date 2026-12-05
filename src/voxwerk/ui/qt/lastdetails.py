@@ -163,6 +163,7 @@ class SchwerkraftDialog(QtWidgets.QDialog):
         )
         form.addRow(uebersetze("Beschleunigung"), self._g)
         anordnung.addLayout(form)
+        _felder_folgen(self._an, [self._lastfall, *self._richtung, self._g])
 
         knoepfe = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok
@@ -190,6 +191,17 @@ class SchwerkraftDialog(QtWidgets.QDialog):
             richtung=richtung / laenge if laenge > 0.0 else richtung,
             beschleunigung_m_s2=float(self._g.value()),
         )
+
+
+def _felder_folgen(haken: QtWidgets.QCheckBox, felder: list[QtWidgets.QWidget]) -> None:
+    """Die Felder sind nur bedienbar, solange der Haken sitzt (Audit B30, 04.12.2026)."""
+
+    def setzen(an: bool) -> None:
+        for feld in felder:
+            feld.setEnabled(an)
+
+    haken.toggled.connect(setzen)
+    setzen(haken.isChecked())
 
 
 class FliehkraftDialog(QtWidgets.QDialog):
@@ -262,6 +274,7 @@ class FliehkraftDialog(QtWidgets.QDialog):
         self._drehzahl.setValue(1000.0 if fliehkraft is None else float(fliehkraft.drehzahl_U_min))
         form.addRow(uebersetze("Drehzahl"), self._drehzahl)
         anordnung.addLayout(form)
+        _felder_folgen(self._an, [self._lastfall, *self._punkt, *self._richtung, self._drehzahl])
 
         knoepfe = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok

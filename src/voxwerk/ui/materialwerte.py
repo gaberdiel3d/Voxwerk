@@ -24,6 +24,7 @@ fest, dass der Rundweg nichts verliert.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 
 from voxwerk.material.klassen import NICHT_IM_DATENBLATT
@@ -463,10 +464,12 @@ def profil_aus_werten(
 
         **Ohne diesen Umweg verliert der Rundweg Stellen.** 1,24e-9 mal 1e9 und wieder geteilt
         ergibt 1,2399999999999999e-09, und die Oberflaeche haette nach einem Dialog, in dem niemand
-        etwas geaendert hat, behauptet, das Profil weiche von der Datei ab. Steht im Feld noch genau
-        die angezeigte Zahl, bleibt der alte Wert stehen.
+        etwas geaendert hat, behauptet, das Profil weiche von der Datei ab. Steht im Feld noch
+        die angezeigte Zahl, bleibt der alte Wert stehen. "Noch dieselbe" heißt bis auf Rauschen
+        der Gleitkommarechnung (relativ 1e-12, weit unter jeder angezeigten Stelle): Ein Feld, das
+        die Zahl ein ULP daneben zurückgibt, ist keine Änderung (Audit B38, 05.12.2026).
         """
-        if float(werte[schluessel]) == alt[schluessel]:
+        if math.isclose(float(werte[schluessel]), alt[schluessel], rel_tol=1e-12, abs_tol=0.0):
             return intern_alt
         return float(werte[schluessel]) * faktor
 
@@ -479,10 +482,10 @@ def profil_aus_werten(
         "Zc_MPa": vorlage.festigkeit.Zc_MPa,
         "S_MPa": vorlage.festigkeit.S_MPa,
     }
-    E1 = float(werte["E1_MPa"])
-    E3 = float(werte["E3_MPa"])
-    Xt = float(werte["Xt_MPa"])
-    Zt = float(werte["Zt_MPa"])
+    E1 = zahl("E1_MPa", vorlage.steifigkeit.E1_MPa, 1.0)
+    E3 = zahl("E3_MPa", vorlage.steifigkeit.E3_MPa, 1.0)
+    Xt = zahl("Xt_MPa", vorlage.festigkeit.Xt_MPa, 1.0)
+    Zt = zahl("Zt_MPa", vorlage.festigkeit.Zt_MPa, 1.0)
 
     gegeben: dict[str, float | None] = {}
     if experte:
@@ -536,7 +539,7 @@ def profil_aus_werten(
             S_MPa=sechs["S_MPa"],
         ),
         dichte_t_mm3=zahl("dichte_g_cm3", vorlage.dichte_t_mm3, 1.0 / DICHTE_G_CM3),
-        sicherheitsfaktor=float(werte["sicherheitsfaktor"]),
+        sicherheitsfaktor=zahl("sicherheitsfaktor", vorlage.sicherheitsfaktor, 1.0),
         streuung=streuung,
         datenqualitaet=(vorlage.datenqualitaet if datenqualitaet is None else int(datenqualitaet)),
         probenprofil=(vorlage.probenprofil if probenprofil is None else probenprofil),

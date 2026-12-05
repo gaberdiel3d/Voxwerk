@@ -175,3 +175,31 @@ class TestZweiMerkmale:
         z = messe_zwischen(m1, m2)
         assert z.wert_mm == pytest.approx(10.0, rel=1e-6)
         assert z.text == "l = 10,00 mm"
+
+
+def test_laengen_in_zoll_und_mit_punkt():
+    """Audit B27 (04.12.2026): Immer mm und immer Komma."""
+    import numpy as np
+
+    from voxwerk.ui import einheiten as eh
+    from voxwerk.ui import zahlen
+    from voxwerk.ui.messen import messe_abstand
+
+    vorher = zahlen.einstellung()
+    try:
+        zahlen.setze_einstellung(zahlen.PUNKT)
+        m = messe_abstand(np.zeros(3), np.array([25.4, 0, 0]), eh.einheit("laenge", "in"))
+        assert m.text.startswith("l = 1.0") and m.text.endswith(" in")
+        assert m.wert_mm == 25.4
+    finally:
+        zahlen.setze_einstellung(vorher)
+
+
+def test_ein_leeres_netz_hat_keine_kanten():
+    """Audit B27: `baue_kanten` lief bei null Dreiecken in einen Indexfehler."""
+    import numpy as np
+
+    from voxwerk.ui.messen import baue_kanten
+
+    k = baue_kanten(np.zeros((0, 3), dtype=np.int64), np.zeros(0, dtype=np.int64))
+    assert len(k.segmente) == 0 and len(k.paare) == 0

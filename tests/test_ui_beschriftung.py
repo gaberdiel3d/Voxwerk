@@ -101,3 +101,55 @@ def test_markieren_schaltet_das_messen_ab(fenster) -> None:
     fenster._setze_markierung("lager")
     assert fenster._messmodus is None
     assert not fenster._knoepfe["messen.messen"].isChecked()
+
+
+def _beschriftung_zaehlen(fenster, konfiguration) -> int:
+    from voxwerk.ui.qt.szene import zeichne_beschriftung
+
+    gitter = fenster.aufbau.aufgabe.gitter
+    return zeichne_beschriftung(
+        fenster.ansicht,
+        fenster.aufbau.system,
+        konfiguration,
+        gitter.knotenkoordinaten(),
+        0.5 * gitter.h_mm,
+    )
+
+
+def test_federn_und_symmetrieebenen_tragen_ihren_namen(fenster) -> None:
+    """Audit B34 (05.12.2026): Federn und Symmetrieebenen blieben ohne Namen."""
+    import dataclasses
+
+    import numpy as np
+
+    from voxwerk.config.lesen import FederAngabe, SymmetrieAngabe
+
+    k = fenster.aktuelle_konfiguration()
+    vorher = _beschriftung_zaehlen(fenster, k)
+    lager = k.lager[0]
+    feder = FederAngabe(name="F_test", auswahl=lager.auswahl, steifigkeit_N_mm=np.ones(3))
+    punkte = fenster.aufbau.aufgabe.gitter.knotenkoordinaten()
+    mitte = fenster.aufbau.system.punkt_zurueck(punkte.mean(axis=0))
+    ebene = SymmetrieAngabe(name="S_test", punkt_mm=mitte, normale=np.array([1.0, 0, 0]))
+    neu = dataclasses.replace(k, federn=(*k.federn, feder), symmetrie=(*k.symmetrie, ebene))
+    assert _beschriftung_zaehlen(fenster, neu) == vorher + 2
+
+
+def test_beschriftung_zeigt_auch_noch_nicht_uebernommene_markierungen(fenster, monkeypatch) -> None:
+    """Audit B34: Mit fertigem Aufbau nahm die Beschriftung `self.konfiguration`, nicht das
+    Vorgemerkte; der Name einer frischen Markierung fehlte bis zum Übernehmen."""
+    import voxwerk.ui.qt.szene as szene
+
+    assert fenster.aufbau is not None, "Der Test braucht den Zweig mit fertigem Aufbau."
+    vorgemerkt = fenster.aktuelle_konfiguration()
+    monkeypatch.setattr(fenster, "aktuelle_konfiguration", lambda: vorgemerkt)
+    gerufen = []
+    echt = szene.zeichne_beschriftung
+
+    def merke(ansicht, system, konfiguration, punkte, toleranz):
+        gerufen.append(konfiguration)
+        return echt(ansicht, system, konfiguration, punkte, toleranz)
+
+    monkeypatch.setattr(szene, "zeichne_beschriftung", merke)
+    fenster._beschriftung_haken.setChecked(True)
+    assert gerufen and gerufen[-1] is vorgemerkt

@@ -357,3 +357,33 @@ def test_umbenennen_nimmt_die_zugeordneten_zonen_mit(fenster):
     assert "lager_unten_zone" in namen
     assert "schraubenloch_unten_zone" not in namen
     assert len(namen) == len(k.geschuetzt)
+
+
+def test_mausrad_verstellt_keine_eigenschaft(fenster):
+    """Audit B24 (04.12.2026): Scrollen über dem Eigenschaftenfeld verstellte die Zahlen."""
+    from test_ui_radschutz import _rad
+
+    _kragarm(fenster)
+    v = fenster._arbeitsoberflaeche
+    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
+    feld = v.lastfall
+    vorher = feld.value()
+    _rad(feld, 120)
+    assert feld.value() == vorher
+
+
+def test_eine_aenderung_anderswo_verwirft_die_eingabe_nicht(fenster, monkeypatch):
+    """Audit B24: Jede Änderung links (etwa die Voxelkante) machte die Eingabe rechts ungültig."""
+    from PySide6 import QtWidgets
+
+    gemeldet = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "information", lambda *a, **k: gemeldet.append(a[2]))
+    _kragarm(fenster)
+    v = fenster._arbeitsoberflaeche
+    v.baum.setCurrentItem(v.baum.topLevelItem(1).child(0))
+    schieber = fenster._voxel
+    schieber.setValue(schieber.value() - 1 if schieber.value() > schieber.minimum() else 1)
+    v.komponenten[0].setze_intern(12.0)
+    v._eigenschaften_uebernehmen()
+    assert not gemeldet
+    assert fenster.konfiguration.kraefte[0].kraft_N[0] == 12.0

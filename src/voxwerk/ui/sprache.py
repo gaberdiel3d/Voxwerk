@@ -48,6 +48,14 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 _aktuell = "de"
 
 KATALOG: dict[str, str] = {
+    "\nF = {f} am Gitter {gitter}; Kurzläufe auf {kante} ({n} Elemente), {s} s.": (
+        "\nF = {f} on the grid {gitter}; short runs at {kante} ({n} elements), {s} s."
+    ),
+    "{breite} Voxelkanten (etwa {laenge})": "{breite} voxel edges (about {laenge})",
+    (
+        "Der normale Modus kann die Werte dieses Materials nicht schätzen: {grund} Der "
+        "Experten-Modus bleibt an."
+    ): ("Normal mode cannot estimate the values of this material: {grund} Expert mode stays on."),
     "Berechnung läuft": "Calculation running",
     (
         "Eine Berechnung läuft noch. Sie lässt sich nicht sauber abbrechen. Beim sofortigen "
@@ -1076,7 +1084,7 @@ KATALOG: dict[str, str] = {
         "Fläche im Bauteil anklicken. Gedreht wird mit gedrücktem Mausrad, "
         "verschoben mit der rechten Maustaste."
     ): (
-        "Click a face of the part. Rotate with the right mouse button, pan with the pressed wheel."
+        "Click a face of the part. Rotate with the pressed wheel, pan with the right mouse button."
     ),
     "Tasten und Maus in der 3D-Ansicht": "Keys and mouse in the 3D view",
     "Taste drücken, auch zwei zugleich (zum Beispiel Strg+L). Leer lassen: keine Taste.": (

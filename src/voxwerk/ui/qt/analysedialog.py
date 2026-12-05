@@ -26,7 +26,26 @@ from voxwerk.analyse.ablauf import SICHERHEIT_STANDARD, Analyseergebnis, analysi
 from voxwerk.analyse.diagramm import zeichne_diagramm
 from voxwerk.analyse.schnell import bestimme_haltegrenze, haltegrenze_voll_zu_hoch
 from voxwerk.analyse.speicher import analyse_pfad, schreibe_analyse
-from voxwerk.ui.sprache import uebersetze
+from voxwerk.ui import einheiten as eh
+from voxwerk.ui import zahlen
+from voxwerk.ui.sprache import uebersetze, vorlage
+
+
+def zusatztext(ergebnis, laenge: eh.Einheit) -> str:
+    """Die Zeile unter dem Satz: Auslastung, Gitter, Kurzläufe, Rechenzeit.
+
+    Mit dem eingestellten Dezimalzeichen und in der Längeneinheit (Audit B37, 05.12.2026).
+    """
+    return vorlage(
+        "\nF = {f} am Gitter {gitter}; Kurzläufe auf {kante} ({n} Elemente), {s} s.",
+        f=zahlen.zahl(ergebnis.auslastung_voll, 3),
+        gitter=zahlen.kurz(eh.nach_anzeige(ergebnis.auslastung_voll_gitter_mm, laenge))
+        + f" {laenge.name}",
+        kante=eh.formatiere(ergebnis.voxelkante_mm, laenge, 0.01),
+        n=zahlen.ganzzahl(ergebnis.elemente),
+        s=zahlen.zahl(ergebnis.sekunden, 0),
+    )
+
 
 FADEN_HINWEIS = "Die Analyse läuft; sie dauert je nach Bauteil ein bis fünf Minuten."
 
@@ -84,8 +103,10 @@ class AnalyseDialog(QtWidgets.QDialog):
         konfigurationsdatei: Path,
         parent: QtWidgets.QWidget | None = None,
         werkstoff_faktor: float | None = None,
+        laenge: eh.Einheit | None = None,
     ) -> None:
         super().__init__(parent)
+        self._laenge = laenge or eh.einheit("laenge", "mm")
         self.setWindowTitle("Schnellanalyse: Wie viel Material kann weg?")
         self.setMinimumWidth(780)
         self._datei = Path(konfigurationsdatei)
@@ -110,6 +131,9 @@ class AnalyseDialog(QtWidgets.QDialog):
         self._faktor.setSingleStep(0.1)
         self._faktor.setRange(1.0, 10.0)
         self._faktor.setValue(SICHERHEIT_STANDARD)
+        # Erst beim Verlassen oder Enter: Jeder Tastendruck zeichnete sonst das Diagramm und
+        # schrieb die Datei (Audit B31, 04.12.2026).
+        self._faktor.setKeyboardTracking(False)
         self._faktor.setToolTip(
             "Der Sicherheitsfaktor gibt an, welches Vielfache der angegebenen Last das Bauteil "
             "rechnerisch tragen soll. Bei Faktor 2 wird die doppelte Last angesetzt. Dieser "
@@ -213,6 +237,10 @@ class AnalyseDialog(QtWidgets.QDialog):
                     )
                 )
                 self._bild.clear()
+                # Die gespeicherte Analyse gehört zum alten Faktor und gilt nicht mehr: weder im
+                # Bericht noch für die Warnung vor dem Generieren (Audit B31).
+                analyse_pfad(self._datei).unlink(missing_ok=True)
+                self.ergebnis_geaendert.emit(None)
             else:
                 self._zeige(
                     replace(
@@ -234,12 +262,9 @@ class AnalyseDialog(QtWidgets.QDialog):
     def _zeige(self, ergebnis: Analyseergebnis) -> None:
         self.ergebnis_geaendert.emit(ergebnis)
         self._schreibe(ergebnis)
-        zusatz = (
-            f"\nF = {ergebnis.auslastung_voll:.3f} am Gitter {ergebnis.auslastung_voll_gitter_mm:g}"
-            f" mm; Kurzläufe auf {ergebnis.voxelkante_mm:.2f} mm ({ergebnis.elemente} Elemente), "
-            f"{ergebnis.sekunden:.0f} s."
+        self._satz.setText(
+            uebersetze(ergebnis.haltegrenze.text) + zusatztext(ergebnis, self._laenge)
         )
-        self._satz.setText(uebersetze(ergebnis.haltegrenze.text) + uebersetze(zusatz))
         if not ergebnis.grenzen:
             self._bild.clear()
             return

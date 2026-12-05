@@ -23,9 +23,31 @@ from __future__ import annotations
 from PySide6 import QtCore, QtWidgets
 
 from voxwerk.manufacturing.orientation import HINWEIS_VOLLER_BAUMRAUM, NICHT_MOEGLICH, kurzrechnung
+from voxwerk.ui import einheiten as eh
+from voxwerk.ui import zahlen
 from voxwerk.ui.ausrichtung import farbe_der_lage, tabellenzeilen
 from voxwerk.ui.qt.stil import farbsymbol
 from voxwerk.ui.sprache import uebersetze, vorlage
+
+
+def zellentexte(z, laenge: eh.Einheit) -> list[str | None]:
+    """Die Texte einer Tabellenzeile; `None` steht für die Spalte mit dem Lagenamen.
+
+    Mit dem eingestellten Dezimalzeichen und die Bettfläche in der Längeneinheit zum Quadrat
+    (Audit B37, 05.12.2026: vorher fester Punkt und "mm²").
+    """
+    stuetz = zahlen.zahl(100.0 * z.stuetzbedarf, 1, "%") + (
+        "" if z.stuetzbedarf_zaehlt else uebersetze(" (nur Auskunft)")
+    )
+    return [
+        str(z.rang),
+        None,
+        zahlen.zahl(z.zwischenschicht, 3),
+        stuetz,
+        eh.formatiere_flaeche(z.bettflaeche_mm2, laenge, 0 if laenge.faktor == 1.0 else 3),
+        uebersetze("empfohlen") if z.empfohlen else "",
+    ]
+
 
 ERKLAERUNG = (
     "Das wichtigste Kriterium ist die Beanspruchung zwischen den Schichten durch Zug quer zur "
@@ -106,8 +128,14 @@ class AusrichtungsWerk(QtCore.QThread):
 class AusrichtungsDialog(QtWidgets.QDialog):
     """Rechnet die beste Bauteillage und fragt, welche gelten soll."""
 
-    def __init__(self, konfiguration, parent: QtWidgets.QWidget | None = None) -> None:
+    def __init__(
+        self,
+        konfiguration,
+        parent: QtWidgets.QWidget | None = None,
+        laenge: eh.Einheit | None = None,
+    ) -> None:
         super().__init__(parent)
+        self._laenge = laenge or eh.einheit("laenge", "mm")
         self.setWindowTitle("Beste Bauteillage berechnen")
         self.setMinimumWidth(760)
         self._konfiguration = konfiguration
@@ -208,17 +236,7 @@ class AusrichtungsDialog(QtWidgets.QDialog):
         for i, z in enumerate(zeilen):
             stelle = self._namen.index(z.name) if z.name in self._namen else i
             name = QtWidgets.QTableWidgetItem(farbsymbol(farbe_der_lage(stelle)), z.name)
-            stuetz = f"{z.stuetzbedarf:.1%}" + (
-                "" if z.stuetzbedarf_zaehlt else uebersetze(" (nur Auskunft)")
-            )
-            werte = [
-                str(z.rang),
-                None,
-                f"{z.zwischenschicht:.3f}",
-                stuetz,
-                f"{z.bettflaeche_mm2:.0f} mm²",
-                uebersetze("empfohlen") if z.empfohlen else "",
-            ]
+            werte = zellentexte(z, self._laenge)
             for spalte, text in enumerate(werte):
                 if spalte == 1:
                     self._tabelle.setItem(i, 1, name)

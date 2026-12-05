@@ -127,7 +127,11 @@ class LaufDialog(QtWidgets.QDialog):
             text += (
                 f"\n\n{uebersetze('Ein dort gespeicherter STEP-Export wird ebenfalls gelöscht.')}"
             )
-        antwort = QtWidgets.QMessageBox.question(self, uebersetze("Lauf löschen"), text)
+        # „Nein“ vorausgewählt: Ein versehentliches Enter löscht nichts (Audit B29, 04.12.2026).
+        knoepfe = QtWidgets.QMessageBox.StandardButton
+        antwort = QtWidgets.QMessageBox.question(
+            self, uebersetze("Lauf löschen"), text, knoepfe.Yes | knoepfe.No, knoepfe.No
+        )
         if antwort == QtWidgets.QMessageBox.StandardButton.Yes:
             self.zu_loeschen = lauf.ordner
             self.accept()
