@@ -202,8 +202,11 @@ class TestZwischenschichthaftung:
         d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
         d.starte()
         _warte(d)
-        assert d._tabelle.item(0, 2).text() == "0.500"
-        assert d._tabelle.item(2, 2).text() == "2.000"
+        # mit dem eingestellten Dezimalzeichen (Audit, 31f29af)
+        from voxwerk.ui.zahlen import zahl
+
+        assert d._tabelle.item(0, 2).text() == zahl(0.5, 3)
+        assert d._tabelle.item(2, 2).text() == zahl(2.0, 3)
 
     def test_die_empfehlung_nennt_die_zwischenschichthaftung_als_grund(self, dialog_mit) -> None:
         d = dialog_mit(lambda k, rueckmeldung=None: _vorschlag())
@@ -329,7 +332,7 @@ class TestImFenster:
         assert fenster._gewaehlte_lage() == "gelbe_flaeche"
 
         class Ersatz:
-            def __init__(self, konfiguration, parent=None):
+            def __init__(self, konfiguration, parent=None, laenge=None):
                 self.konfiguration = konfiguration
 
             def exec(self):
@@ -356,7 +359,7 @@ class TestImFenster:
         fenster._lage_menue_auffrischen()
 
         class Ersatz:
-            def __init__(self, konfiguration, parent=None):
+            def __init__(self, konfiguration, parent=None, laenge=None):
                 pass
 
             def exec(self):
