@@ -258,7 +258,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "Unbekannte Seite '{0}'. Möglich sind: {1}.": "Unknown side '{0}'. Available options: {1}.",
     "Das Lager '{0}' sperrt keine Richtung. Es braucht mindestens eine: x, y oder z.": (
-        "The support '{0}' fixes no direction. It needs at least one: x, y or z."
+        "The fixture '{0}' fixes no direction. It needs at least one: x, y or z."
     ),
     "Das Moment der Kraft '{0}' braucht drei endliche Zahlen in N mm.": (
         "The moment of the force '{0}' needs three finite numbers in N mm."
@@ -364,7 +364,7 @@ VORLAGEN: dict[str, str] = {
         "least one number in between is missing."
     ),
     "Die Richtung '{0}' im Lager '{1}' gibt es nicht (x, y, z).": (
-        "The direction '{0}' in the support '{1}' does not exist (x, y, z)."
+        "The direction '{0}' in the fixture '{1}' does not exist (x, y, z)."
     ),
     (
         "Die Schwerkraft gehört zu Lastfall {0}, in dem keine Kraft angegeben "
@@ -462,7 +462,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "Kalibriert über {0} bis {1} Elemente.": "Calibrated over {0} to {1} elements.",
     "Lager und Kräfte geändert: {0} Lager, {1} Kräfte.": (
-        "Supports and forces changed: {0} supports, {1} forces."
+        "Fixtures and forces changed: {0} fixtures, {1} forces."
     ),
     "Markierung nicht darstellbar: {0}": "Marking cannot be displayed: {0}",
     "Markierung nicht eingefärbt: {0}": "Marking not coloured: {0}",
@@ -531,9 +531,9 @@ VORLAGEN: dict[str, str] = {
         "Lager. Die übrigen Knoten übernehmen sie (rund {4} der Kraft); die "
         "Gesamtkraft bleibt wie angegeben."
     ): (
-        "Force '{0}': {1} of {2} load nodes ({3}) lie at the support (for "
+        "Force '{0}': {1} of {2} load nodes ({3}) lie at the fixture (for "
         "example at the edge of a hole) and carry nothing, their load goes into "
-        "the support. The remaining nodes take it over (about {4} of the force); "
+        "the fixture. The remaining nodes take it over (about {4} of the force); "
         "the total force stays as given."
     ),
     "Die Bettfläche '{0}' steht nicht in der Konfiguration. Angegeben sind: {1}.": (
@@ -561,14 +561,14 @@ VORLAGEN: dict[str, str] = {
         "gesperrten Knoten eines Lagers; dort fällt die Feder weg, das Lager hält fest."
     ): (
         "Springs ({0}): {1} of {2} sprung degrees of freedom lie at fixed nodes "
-        "of a support; there the spring is dropped, the support holds."
+        "of a fixture; there the spring is dropped, the fixture holds."
     ),
     (
         "Kraft '{0}': Die Fläche liegt ganz am Lager. Dort läuft die Last "
         "unmittelbar ins Lager und wäre wirkungslos."
     ): (
-        "Force '{0}': the face lies entirely at the support. There the load goes "
-        "directly into the support and would have no effect."
+        "Force '{0}': the face lies entirely at the fixture. There the load goes "
+        "directly into the fixture and would have no effect."
     ),
     (
         "{0} '{1}' verwendet die Auswahlart '{2}'. Das ist eine Volumenauswahl; "
@@ -576,7 +576,7 @@ VORLAGEN: dict[str, str] = {
         "flaechenstueck oder markerdatei), weil sie auf Knoten wirken."
     ): (
         "{0} '{1}' uses the selection type '{2}'. That is a volume selection; "
-        "supports and forces need a face (zylinder, kegel, ebene, flaechenstueck "
+        "fixtures and forces need a face (zylinder, kegel, ebene, flaechenstueck "
         "or markerdatei), because they act on nodes."
     ),
     (
@@ -594,9 +594,9 @@ VORLAGEN: dict[str, str] = {
         "dieser Richtung wegrutschen, und das Gleichungssystem wäre nicht "
         "lösbar. Sperre die Richtung in einem Lager."
     ): (
-        "No support fixes the print direction {0}. The part could slide away in "
+        "No fixture fixes the print direction {0}. The part could slide away in "
         "this direction, and the system of equations could not be solved. Fix "
-        "the direction in a support."
+        "the direction in a fixture."
     ),
     (
         "Die Symmetrieebene '{0}' steht im Druckkoordinatensystem schräg. Sie "
@@ -671,9 +671,9 @@ VORLAGEN: dict[str, str] = {
         "die Last unmittelbar ins Lager und wäre wirkungslos. Die Kraft braucht "
         "Knoten, die das Lager nicht sperrt."
     ): (
-        "Force '{0}': in direction {1} the face lies entirely at the support. "
-        "There the load goes directly into the support and would have no effect. "
-        "The force needs nodes that the support does not fix."
+        "Force '{0}': in direction {1} the face lies entirely at the fixture. "
+        "There the load goes directly into the fixture and would have no effect. "
+        "The force needs nodes that the fixture does not fix."
     ),
     (
         "Das Bauteil liegt schräg im Druckkoordinatensystem; die CAD-Richtung "
@@ -682,7 +682,7 @@ VORLAGEN: dict[str, str] = {
         "schräg gestellt). Wähle eine andere Bettfläche oder sperre alle drei Richtungen."
     ): (
         "The part lies obliquely in the print coordinate system; the CAD "
-        "direction '{0}' is not an axis there. Supports with selected directions "
+        "direction '{0}' is not an axis there. Fixtures with selected directions "
         "need an axis-parallel position (the part is only tilted by 90 degrees, "
         "not set at an angle). Choose another bed face or fix all three directions."
     ),
@@ -1127,7 +1127,7 @@ VORLAGEN: dict[str, str] = {
         "Das Lager '{0}' in {1} sperrt keine Richtung. Es braucht mindestens "
         "eine ('x', 'y' oder 'z'); ohne die Angabe 'richtungen' gelten alle drei."
     ): (
-        "The support '{0}' in {1} fixes no direction. It needs at least one "
+        "The fixture '{0}' in {1} fixes no direction. It needs at least one "
         "('x', 'y' or 'z'); without the entry 'richtungen' all three apply."
     ),
     "Die Liste 'auswahl' in {0} ('{1}') ist leer. Sie braucht mindestens eine Auswahl.": (
@@ -1176,8 +1176,8 @@ VORLAGEN: dict[str, str] = {
         "In {0} ist kein Lager angegeben. Ohne Lager ist das Gleichungssystem "
         "nicht lösbar (ein Federlager unter 'federn' genügt auch)."
     ): (
-        "No support is given in {0}. Without a support the system of equations "
-        "cannot be solved (a spring support under 'federn' is also enough)."
+        "No fixture is given in {0}. Without a fixture the system of equations "
+        "cannot be solved (a spring fixture under 'federn' is also enough)."
     ),
     "Das Feld 'material' in {0} muss der Name eines Profils sein.": (
         "The field 'material' in {0} must be the name of a profile."
@@ -1712,7 +1712,7 @@ VORLAGEN: dict[str, str] = {
         "Kraft unmittelbar ins Lager laufen und wäre wirkungslos."
     ): (
         "Load case {0} acts on fixed degrees of freedom. There the force would "
-        "go directly into the support and would have no effect."
+        "go directly into the fixture and would have no effect."
     ),
     # manufacturing (27.11.2026)
     "Numba {0} mit {1} Threads": "Numba {0} with {1} threads",
@@ -2155,7 +2155,7 @@ VORLAGEN: dict[str, str] = {
     ): (
         "The reduced robust formulation (b1n) applied from iteration {0} and was "
         "withdrawn in iteration {1}: in the eroded design (density above {2}) "
-        "the load was not attached to any support; the system could not be "
+        "the load was not attached to any fixture; the system could not be "
         "solved. Since then the run continues without b1n, and the design comes "
         "from the chain without b1n; thin spots below the minimum diameter are "
         "therefore more likely. A smaller voxel size resolves the webs."
@@ -2177,7 +2177,7 @@ VORLAGEN: dict[str, str] = {
     ): (
         "The reduced robust formulation (b1n) was not switched on: in {0} "
         "iterations the measure of non-discreteness was small enough, but in the eroded design "
-        "the load (density above {1}) was not attached to any support; the "
+        "the load (density above {1}) was not attached to any fixture; the "
         "system could not be solved. The design comes from the chain without "
         "b1n; thin spots below the minimum diameter are therefore more likely. A "
         "smaller voxel size resolves the webs."
@@ -2207,7 +2207,7 @@ VORLAGEN: dict[str, str] = {
         "Mindestdicke nach b1n)."
     ): (
         "{0} Probable cause: in the eroded design (density above {1}), {2} nodes "
-        "on which the load acts are not attached to any support; the system "
+        "on which the load acts are not attached to any fixture; the system "
         "cannot be solved. The webs are thinner than the minimum thickness the "
         "grid resolves. Remedy: choose a smaller voxel size (resolves the webs) "
         "or switch off the minimum thickness (then no minimum thickness applies under b1n)."
@@ -2221,7 +2221,7 @@ VORLAGEN: dict[str, str] = {
         "Entwurf die Last an keinem Lager hing."
     ): (
         " The switch had to wait {0} iterations, because in the eroded design "
-        "the load was not attached to any support."
+        "the load was not attached to any fixture."
     ),
     (
         " In {0} Iterationen nach der Umschaltung rechnete der Lauf ohne b1n, "
@@ -2229,7 +2229,7 @@ VORLAGEN: dict[str, str] = {
         "es jeweils wieder versucht."
     ): (
         " In {0} iterations after the switch the run calculated without b1n, "
-        "because in the eroded design the load was not attached to any support; "
+        "because in the eroded design the load was not attached to any fixture; "
         "afterwards it was tried again each time."
     ),
     "Unbekannter Optimierer '{0}'. Zur Wahl stehen 'mma' und 'oc'.": (
@@ -2631,7 +2631,7 @@ VORLAGEN: dict[str, str] = {
     ),
     "  Spannungsbild nicht berechnet: {0}": "  Stress image not calculated: {0}",
     "Die Abdeckung von Lager und Kraft ließ sich nicht berechnen: {0}": (
-        "The coverage of support and force could not be calculated: {0}"
+        "The coverage of fixture and force could not be calculated: {0}"
     ),
     (
         "Die Festigkeitsprüfung ist gescheitert; das Ergebnis ist weder als "
@@ -2993,8 +2993,8 @@ VORLAGEN: dict[str, str] = {
         "Lastfall {0} greift an einem losen Teil an, das nicht am Lager hängt. "
         "Bitte den Lastweg zum Lager prüfen."
     ): (
-        "Load case {0} acts on a loose part that is not attached to the support. "
-        "Please check the load path to the support."
+        "Load case {0} acts on a loose part that is not attached to the fixture. "
+        "Please check the load path to the fixture."
     ),
     # postprocess (27.11.2026)
     (
@@ -3186,7 +3186,7 @@ VORLAGEN: dict[str, str] = {
         "auf eine zu hohe Gewichtsreduktion hin."
     ): (
         "The mesh consists of {0} loose parts. A printable part is connected. If a loose "
-        "part carries neither a support nor a load, that points to too high a weight reduction."
+        "part carries neither a fixture nor a load, that points to too high a weight reduction."
     ),
     (
         "Ein loses Teil ({0} mm^3) enthält {1}. Es ist nicht mit dem Bauteil verbunden: Bei "
@@ -3196,7 +3196,7 @@ VORLAGEN: dict[str, str] = {
     ): (
         "A loose part ({0} mm^3) contains {1}. It is not connected to the part: under these "
         "loads it carries nothing, so the optimisation removed the connection. A fixed "
-        "support acts as if glued in, so a single hole can hold the whole moment; a load on "
+        "fixture acts as if glued in, so a single hole can hold the whole moment; a load on "
         "this part or another load case ties it in."
     ),
     (
@@ -3255,7 +3255,7 @@ VORLAGEN: dict[str, str] = {
         "Das Lager '{0}' trifft das fertige Netz nicht: Kein Knoten liegt näher "
         "als {1} mm (Toleranz) an der Auswahl. {2}"
     ): (
-        "The support '{0}' does not hit the finished mesh: no node lies closer "
+        "The fixture '{0}' does not hit the finished mesh: no node lies closer "
         "than {1} mm (tolerance) to the selection. {2}"
     ),
     (
@@ -3265,7 +3265,7 @@ VORLAGEN: dict[str, str] = {
         "Haut weicht dort weiter von ihr ab als die Toleranz (Hautfehler, zu "
         "grobe Facettierung). Im zweiten Fall: {2}"
     ): (
-        "The support '{0}' hits no boundary face of the finished mesh: no centre "
+        "The fixture '{0}' hits no boundary face of the finished mesh: no centre "
         "of a boundary facet lies closer than {1} mm (tolerance) to the "
         "selection. Either the selection lies inside the part, or the skin "
         "deviates from it further than the tolerance there (skin error, too "
@@ -3342,7 +3342,7 @@ VORLAGEN: dict[str, str] = {
         "longer than twice that along the load axis."
     ),
     "Das Voxelmodell liefert keine brauchbare Auslastung ({0}). Prüfe Lagerung und Last.": (
-        "The voxel model delivers no usable utilisation ({0}). Check supports and load."
+        "The voxel model delivers no usable utilisation ({0}). Check fixtures and load."
     ),
     "Die Achse muss 0, 1 oder 2 sein, angegeben ist {0}.": (
         "The axis must be 0, 1 or 2 (received {0})."
@@ -3398,7 +3398,7 @@ VORLAGEN: dict[str, str] = {
         "The density field must have the shape ({0},) (received {1})."
     ),
     "Auf der Lagerebene {0} = {1} liegt kein Knoten.": (
-        "No node lies on the support plane {0} = {1}."
+        "No node lies on the fixture plane {0} = {1}."
     ),
     (
         "Auf der Lagerebene {0} = {1} liegt kein Freiheitsgrad des "
@@ -3408,7 +3408,7 @@ VORLAGEN: dict[str, str] = {
         "CAD-Körper vor (`postprocess.setze_cad_wieder_ein`), der die ebenen "
         "Flächen zurückholt. Er gehört vor den Nachweis."
     ): (
-        "No degree of freedom of the tetrahedral mesh lies on the support plane "
+        "No degree of freedom of the tetrahedral mesh lies on the fixture plane "
         "{0} = {1}. Most common cause: the mesh is smoothed, and the smoothing "
         "rounded the flat end face -- then nothing lies exactly on the plane any "
         "more. The concept provides the boolean with the CAD body for that "
@@ -3416,7 +3416,7 @@ VORLAGEN: dict[str, str] = {
         "It belongs before the verification."
     ),
     "Das Voxelmodell liefert keine brauchbare Nachgiebigkeit ({0}). Prüfe Lagerung und Last.": (
-        "The voxel model delivers no usable compliance ({0}). Check supports and load."
+        "The voxel model delivers no usable compliance ({0}). Check fixtures and load."
     ),
     "Die Kraft braucht drei Zahlen, angegeben ist {0}.": (
         "The force needs three numbers (received {0})."
@@ -3482,7 +3482,7 @@ VORLAGEN: dict[str, str] = {
         "explicitly choose loeser='superlu' (needs a lot of memory for a fine "
         "mesh) or verify with a larger mindestkante_mm. A poorly connected part "
         "of the mesh (island, attached only by one edge) can also be the cause. "
-        "The matrix has {4} connected components, of which {5} without support"
+        "The matrix has {4} connected components, of which {5} without fixture"
     ),
     "Die Federsteifigkeit braucht drei endliche Werte ab null, angegeben ist {0}.": (
         "The spring stiffness needs three finite values of zero or more (received {0})."
@@ -3632,7 +3632,7 @@ VORLAGEN: dict[str, str] = {
     ): (
         "After {0} iterations the AMG solver has a residual of {1} instead of "
         "the required {2}. The solution is unusable and is not returned. Common "
-        "causes: free-floating material islands without connection to a support, "
+        "causes: free-floating material islands without connection to a fixture, "
         "too low an iteration limit, or an E_min that is too small for the "
         "conditioning of the task."
     ),
@@ -3648,7 +3648,7 @@ VORLAGEN: dict[str, str] = {
         "After {0} iterations the AMG solver has a residual of {1} instead of "
         "the required {2} (stop: {3}). The solution is unusable and is not "
         "returned. Common causes: free-floating material islands without "
-        "connection to a support or too low an iteration limit."
+        "connection to a fixture or too low an iteration limit."
     ),
     "Unbekannte Art der Lösung '{0}'. Möglich sind {1}.": (
         "Unknown kind of solution '{0}'. Available options: {1}."
@@ -3664,7 +3664,7 @@ VORLAGEN: dict[str, str] = {
         "The AMG solver made no more progress after {0} iterations: the best "
         "residual {1} (at iteration {2}) has not been beaten for more than {3} "
         "iterations, the solution is not returned. Common causes: free-floating "
-        "material islands or hinges without connection to a support (the system "
+        "material islands or hinges without connection to a fixture (the system "
         "is then practically singular), or an E_min that is too small for the "
         "conditioning of the task."
     ),
@@ -3703,7 +3703,7 @@ VORLAGEN: dict[str, str] = {
         "Die Steifigkeitsmatrix ist dann nicht positiv definit; prüfe Skalierung und Lager."
     ): (
         "Level {0} of the multigrid has diagonal values that are not positive. "
-        "The stiffness matrix is then not positive definite; check scaling and supports."
+        "The stiffness matrix is then not positive definite; check scaling and fixtures."
     ),
     "Die gröbste Stufe des Mehrgitters lässt sich nicht zerlegen: {0}": (
         "The coarsest level of the multigrid cannot be factorised: {0}"
@@ -4227,7 +4227,7 @@ VORLAGEN: dict[str, str] = {
     "{0}, Abschnitt 'ziel'": "{0}, section 'ziel'",
     "{0}, Feder {1}": "{0}, spring {1}",
     "{0}, Symmetrie {1}": "{0}, symmetry {1}",
-    "{0}, Lager {1}": "{0}, support {1}",
+    "{0}, Lager {1}": "{0}, fixture {1}",
     "{0}, Kraft {1}": "{0}, force {1}",
     "{0}, Abschnitt 'bauraum'": "{0}, section 'bauraum'",
     "{0}, Auswahl 'ebene'": "{0}, selection 'ebene'",
@@ -4464,7 +4464,7 @@ VORLAGEN: dict[str, str] = {
         "und trugen nichts; meist ist eine sehr dünne Rippe beim Glätten zerrissen."
     ): (
         "{0} loose fragments or bodies were removed from the mesh (below {1} "
-        "mm^3, four voxel volumes, or without support, load or protected region), "
+        "mm^3, four voxel volumes, or without fixture, load or protected region), "
         "together {2} mm^3 of {3} mm^3 ({4} %). They were not attached to the "
         "part anywhere and carried nothing; usually a very thin rib tore during smoothing."
     ),

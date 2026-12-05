@@ -50,11 +50,11 @@ _aktuell = "de"
 KATALOG: dict[str, str] = {
     "1 Kraft": "1 force",
     "{n} Kräfte": "{n} forces",
-    "1 Lager": "1 support",
-    "{n} Lager": "{n} supports",
+    "1 Lager": "1 fixture",
+    "{n} Lager": "{n} fixtures",
     "wie im Modell": "as in the model",
     "(vorläufig – ν angenommen)": "(preliminary – ν assumed)",
-    "Lager bearbeiten": "Edit support",
+    "Lager bearbeiten": "Edit fixture",
     "Kraft bearbeiten": "Edit force",
     "Geschützten Bereich bearbeiten": "Edit protected region",
     "Darstellung": "Display",
@@ -355,7 +355,7 @@ KATALOG: dict[str, str] = {
         "Reverses the direction: into the part or outwards."
     ),
     "Mehrere Stellen": "Several places",
-    "Federlager": "Spring support",
+    "Federlager": "Spring fixture",
     ("Druck in MPa (positiv drückt ins Bauteil):"): (
         "Pressure in MPa (a positive value acts into the part):"
     ),
@@ -457,7 +457,7 @@ KATALOG: dict[str, str] = {
     ),
     "Gesperrt in": "Fixed in",
     ("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei."): (
-        "Locked directions of the support (CAD coordinates). Unchecked: free."
+        "Locked directions of the fixture (CAD coordinates). Unchecked: free."
     ),
     "Druck": "Pressure",
     "Torsion": "Torsion",
@@ -718,10 +718,10 @@ KATALOG: dict[str, str] = {
         "Fünftel der Beanspruchung. Eine Schraube oder ein Bolzen stützt in "
         "Wirklichkeit weicher ab."
     ): (
-        "The nodes of the support selection are locked in x, y and z. "
+        "The nodes of the fixture selection are locked in x, y and z. "
         "Measured on a test part: a rigid hole wall makes the part 36 % "
         "stiffer than the compliant reference and shows a fifth of the stress "
-        "at the support. A screw or a bolt supports more softly in reality."
+        "at the fixture. A screw or a bolt supports more softly in reality."
     ),
     (
         "Die Last liegt gleichmäßig auf den Knoten der markierten Fläche, "
@@ -853,7 +853,7 @@ KATALOG: dict[str, str] = {
         "größeren Teilen mehrere Minuten."
     ): (
         "Do you want the stress on the original part calculated? The part is filled completely "
-        "and calculated on the tetrahedral mesh with the current supports and loads, without "
+        "and calculated on the tetrahedral mesh with the current fixtures and loads, without "
         "optimisation. This takes about as long as the verification of the optimised part, "
         "several minutes for larger parts."
     ),
@@ -876,7 +876,7 @@ KATALOG: dict[str, str] = {
         "ohne Optimierung, vor oder nach dem Lauf. Danach gibt es die Ansicht "
         "„Spannung Original“."
     ): (
-        "Calculates the fully filled part on the mesh with the current supports and loads, "
+        "Calculates the fully filled part on the mesh with the current fixtures and loads, "
         "without optimisation, before or after the run. Afterwards the 'Original stress' view "
         "is available."
     ),
@@ -1028,11 +1028,11 @@ KATALOG: dict[str, str] = {
     ),
     "Kraft": "Force",
     "Kräfte": "Forces",
-    "Lager": "Support",
-    "Lager und Kräfte": "Supports and forces",
-    "Lager und Kräfte ...": "Supports and forces ...",
-    "Lager, Kräfte und geschützte Bereiche": "Supports, forces and protected regions",
-    "Lagerung": "Supports",
+    "Lager": "Fixture",
+    "Lager und Kräfte": "Fixtures and forces",
+    "Lager und Kräfte ...": "Fixtures and forces ...",
+    "Lager, Kräfte und geschützte Bereiche": "Fixtures, forces and protected regions",
+    "Lagerung": "Fixtures",
     "Stützmodus": "Print support mode",
     "Ohne Stützen": "Without print supports",
     "Möglichst wenig Stützen": "Minimise print supports",
@@ -1132,7 +1132,7 @@ KATALOG: dict[str, str] = {
     "Ansicht von rechts": "View from the right",
     "Bauteil ins Bild (Home)": "Fit part to view (home)",
     "Kraft anlegen": "Create force",
-    "Lager anlegen": "Create support",
+    "Lager anlegen": "Create fixture",
     "Geschützten Bereich anlegen": "Create protected region",
     "Bauteil verschieben": "Pan part",
     "Bauteil drehen": "Rotate part",
@@ -1242,7 +1242,7 @@ KATALOG: dict[str, str] = {
     "für die Massenrechnung": "for the mass calculation",
     "gegen das CAD-Volumen": "against the CAD volume",
     "geht in R_z ein": "enters R_z",
-    "gelagerte Knoten": "supported nodes",
+    "gelagerte Knoten": "fixed nodes",
     "gemessen": "measured",
     "gemessen auf diesem Rechner": "measured on this machine",
     "geschuetzt": "protected",
@@ -1270,9 +1270,9 @@ KATALOG: dict[str, str] = {
     "je Lastfall eine Lösung je Iteration": "one solution per load case and iteration",
     "kleinster Durchmesser XY": "smallest diameter in XY",
     "kraft": "force",
-    "feder": "spring support",
+    "feder": "spring fixture",
     "symmetrie": "symmetry",
-    "lager": "support",
+    "lager": "fixture",
     "leere Elemente": "empty elements",
     "meist die schwache Richtung": "usually the weak direction",
     "mit geschützten Zonen": "including protected regions",
@@ -1316,7 +1316,7 @@ KATALOG: dict[str, str] = {
         "Festigkeitsprüfung ausgenommen; dort ist die Spannungsspitze eine "
         "Folge der Modellierung"
     ): (
-        "this many element layers around supports and loads are excluded from "
+        "this many element layers around fixtures and loads are excluded from "
         "the strength check; the stress peak there follows from the modelling"
     ),
     "starr, alle drei Richtungen": "rigid, all three directions",
@@ -1377,7 +1377,7 @@ KATALOG: dict[str, str] = {
         "no calculation runs. Mark a second bed face to get a recommendation."
     ),
     "Für die Empfehlung fehlt ein Lager: Ohne Lager lässt sich nichts berechnen.": (
-        "The recommendation needs a support: without one nothing can be calculated."
+        "The recommendation needs a fixture: without one nothing can be calculated."
     ),
     "Für die Empfehlung fehlt eine Kraft: Die Lage hängt davon ab, wo belastet wird.": (
         "The recommendation needs a force: the orientation depends on where the load acts."
@@ -1401,8 +1401,8 @@ KATALOG: dict[str, str] = {
         "gehalten wird -- ohne Lager ist das Gleichungssystem nicht lösbar. Ein "
         "Federlager (Abschnitt 'federn' der Datei) genügt auch."
     ): (
-        "A support is missing. Click the face where the part is held -- without "
-        "a support the system of equations cannot be solved. A spring support "
+        "A fixture is missing. Click the face where the part is held -- without "
+        "a fixture the system of equations cannot be solved. A spring fixture "
         "(section 'federn' of the file) is also enough."
     ),
     (
@@ -1502,7 +1502,7 @@ KATALOG: dict[str, str] = {
         "zero; it says where gravity points, for example (0, 0, -1)."
     ),
     "Jede Zeile braucht einen Namen; eine ist leer.": "Every row needs a name; one is empty.",
-    "Lager und Federn": "Supports and springs",
+    "Lager und Federn": "Fixtures and springs",
     "Offset radial an beiden Kreisen der Senkung": (
         "Radial offset at both circles of the countersink"
     ),
@@ -1620,7 +1620,7 @@ KATALOG: dict[str, str] = {
         "Umschaltung auf b1n"
     ): (
         "Density threshold above which, in the eroded design, every load must "
-        "connect to a support through face neighbours; otherwise the switch to b1n waits"
+        "connect to a fixture through face neighbours; otherwise the switch to b1n waits"
     ),
     "Projektionsschwelle des dilatierten Entwurfs (Volumen nach b1n, ohne Überhangfilter)": (
         "Projection threshold of the dilated design (volume under b1n, without overhang filter)"
@@ -1742,7 +1742,7 @@ KATALOG: dict[str, str] = {
         "je höher, desto besser sieht man hinein."
     ): (
         "How transparent the part is as soon as something lies inside it "
-        "(support, force, protected region). 0 % is solid, 100 % fully "
+        "(fixture, force, protected region). 0 % is solid, 100 % fully "
         "transparent; the higher, the better you can see inside."
     ),
     "&Datei": "&File",
@@ -1772,13 +1772,13 @@ auf einem Tetraedernetz. <b>Vorschau</b> überspringt diesen Nachweis.</li>
 <ol>
 <li>Use <b>File → Open</b> to load a project or configuration.
 Use <b>New from 3D model</b> to start a design from a STEP or STL file.</li>
-<li>On the <b>Prepare</b> tab, select the supports and loads on the part.
+<li>On the <b>Prepare</b> tab, select the fixtures and loads on the part.
 For FDM printing, select the face that rests on the build plate.
 To apply one definition to several faces, hold Ctrl, click the faces and release Ctrl.</li>
 <li>Set the weight reduction or target mass for the design space.
 The expected part mass also includes the material in protected regions.</li>
 <li>Click <b>Apply</b> after changing settings.
-The <b>Check view</b> shows the grid, supports, loads and warnings before the run.</li>
+The <b>Check view</b> shows the grid, fixtures, loads and warnings before the run.</li>
 <li><b>Quick analysis</b> uses a coarse grid to estimate how much material can be removed
 under the specified load. The chart shows the estimated range for each safety factor.
 The factor selected here replaces the one in the material profile.</li>
@@ -1818,7 +1818,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "from the file continue to be used."
     ),
     "Die Namen der Lager, Kräfte und Bereiche am Körper.": (
-        "The names of the supports, forces and regions on the part."
+        "The names of the fixtures, forces and regions on the part."
     ),
     "Ein geschützter Bereich braucht einen Offset größer als null.": (
         "A protected region needs an offset greater than zero."
@@ -1953,14 +1953,14 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Gleichungssystem nicht lösbar."
     ): (
         "Holds the part. After pressing, click the face or hole (with Ctrl "
-        "several at once); without a support the system of equations cannot be solved."
+        "several at once); without a fixture the system of equations cannot be solved."
     ),
     (
         "Legt aus einem STEP oder STL eine neue Aufgabe an. Das Bauteil "
         "erscheint sofort; Lager und Kräfte werden danach angeklickt."
     ): (
         "Creates a new task from a STEP or STL. The part appears immediately; "
-        "supports and forces are clicked afterwards."
+        "fixtures and forces are clicked afterwards."
     ),
     (
         "Legt das fertige STL dorthin, wo du es brauchst. Es liegt im "
@@ -2026,7 +2026,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Schreibt die Aufgabe als YAML. Geht erst, wenn Lager und Kraft stehen "
         "-- eine unvollständige Datei ließe sich nicht wieder öffnen."
     ): (
-        "Writes the task as YAML. Only possible once support and force are set "
+        "Writes the task as YAML. Only possible once fixture and force are set "
         "-- an incomplete file could not be opened again."
     ),
     "Spenden": "Donate",
@@ -2045,14 +2045,14 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Zeigt alle Lager und Kräfte zum Ändern und Löschen -- Richtung, Betrag "
         "und Offset lassen sich dort nachträglich verstellen."
     ): (
-        "Shows all supports and forces for editing and deleting -- direction, "
+        "Shows all fixtures and forces for editing and deleting -- direction, "
         "magnitude and offset can be adjusted there afterwards."
     ),
     (
         "Zeigt, womit gerechnet wird: Gitter, Zonen, Lager, Lasten und die "
         "Annahmen des Modells -- vor dem Lauf, nicht danach."
     ): (
-        "Shows what the calculation uses: grid, zones, supports, loads and the "
+        "Shows what the calculation uses: grid, zones, fixtures, loads and the "
         "assumptions of the model -- before the run, not after."
     ),
     (
@@ -2100,7 +2100,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "lösbar -- das Bauteil könnte sich frei bewegen. Markiere die Fläche, an "
         "der es gehalten wird."
     ): (
-        "The task has no support. Without a support the system of equations "
+        "The task has no fixture. Without a fixture the system of equations "
         "cannot be solved -- the part could move freely. Mark the face where it is held."
     ),
     "Die Eckpunkte eines Flächenstücks enthalten einen nicht endlichen Wert.": (
@@ -2242,8 +2242,8 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Es ist kein Freiheitsgrad gesperrt. Ohne Lager ist das Gleichungssystem "
         "nicht lösbar -- mindestens ein Lager ist nötig."
     ): (
-        "No degree of freedom is fixed. Without a support the system of "
-        "equations cannot be solved -- at least one support is needed."
+        "No degree of freedom is fixed. Without a fixture the system of "
+        "equations cannot be solved -- at least one fixture is needed."
     ),
     (
         "Zwei Symmetrieebenen stehen senkrecht auf derselben Achse. Je Achse ist "
@@ -2264,7 +2264,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Lager ohnehin fest und die Feder wäre wirkungslos; ein Freiheitsgrad "
         "ist entweder gesperrt oder gefedert."
     ): (
-        "A spring sits on a fixed degree of freedom. The support would hold "
+        "A spring sits on a fixed degree of freedom. The fixture would hold "
         "there anyway and the spring would have no effect; a degree of freedom "
         "is either fixed or sprung."
     ),
@@ -2392,7 +2392,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ): (
         "Even the completely filled design space does not meet the strength "
         "requirement. More material cannot fix it -- the load, the material, the "
-        "supports or the design space itself must change."
+        "fixtures or the design space itself must change."
     ),
     "Ein Vorschlag braucht mindestens den ersten Lauf. Ohne ihn gäbe es nichts zu beurteilen.": (
         "A suggestion needs at least the first run. Without it there would be nothing to assess."
@@ -2456,7 +2456,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "System nicht lösbar"
     ): (
         "The switch happens only once, in the eroded design, every loaded "
-        "material connects to a support through face neighbours; otherwise the "
+        "material connects to a fixture through face neighbours; otherwise the "
         "system cannot be solved"
     ),
     (
@@ -2660,12 +2660,12 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "und zeigt am Lager ein Fünftel der Beanspruchung. Eine Schraube oder "
         "ein Bolzen stützt in Wirklichkeit weicher ab."
     ): (
-        "By default the nodes of the support selection are fixed in x, y and z; "
-        "individual directions can be chosen per support, and a spring support "
+        "By default the nodes of the fixture selection are fixed in x, y and z; "
+        "individual directions can be chosen per fixture, and a spring fixture "
         "yields elastically. Measured on a test part: a rigid wall makes the "
         "part 36 % stiffer than the compliant comparison calculation and shows a "
-        "fifth of the stress at the support. In reality a screw or a bolt "
-        "supports more softly."
+        "fifth of the stress at the fixture. In reality a screw or a bolt "
+        "fixtures more softly."
     ),
     (
         "Eine Streckgrenze und ein Elastizitätsmodul gelten in allen Richtungen "
@@ -2738,8 +2738,8 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "reduction is a suggestion -- the target of the configuration is never "
         "changed silently."
     ),
-    "Lager und Kräfte am Netz": "Supports and forces on the mesh",
-    "Lager und Kräfte im Ergebnis": "Supports and forces in the result",
+    "Lager und Kräfte am Netz": "Fixtures and forces on the mesh",
+    "Lager und Kräfte im Ergebnis": "Fixtures and forces in the result",
     (
         "Quadratische Tetraeder auf dem geglätteten, geschnittenen Netz -- "
         "andere Diskretisierung und andere Geometrie als die Optimierung, "
@@ -2770,7 +2770,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "nicht ausgewertet."
     ): (
         "The existing quick analysis belongs to a different task (shape, "
-        "supports, loads, material or voxel size have changed) and is not evaluated."
+        "fixtures, loads, material or voxel size have changed) and is not evaluated."
     ),
     (
         "Der Unterschied fällt ungefähr linear mit der Voxelkante; er stammt aus "
@@ -2932,7 +2932,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "die Lasteinleitungszone nicht bestimmen -- und ohne sie wäre die "
         "Auswertung nicht die des Konzepts."
     ): (
-        "No node was passed. Without the support and force selection the load "
+        "No node was passed. Without the fixture and force selection the load "
         "introduction zone cannot be determined -- and without it the evaluation "
         "would not be the one of the concept."
     ),
@@ -2943,7 +2943,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ): (
         "After excluding the load introduction zone no element is left to "
         "evaluate. The part is too small compared with the selections, or "
-        "support and load lie too close together."
+        "fixture and load lie too close together."
     ),
     (
         "Es ist kein Element bewertbar: Alle aktiven Elemente liegen in der "
@@ -2961,7 +2961,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Kein Material des Ergebnisses hängt am Lager (lose Teile). Da ist "
         "nichts zu prüfen; meist ist die Gewichtsreduktion zu hoch."
     ): (
-        "No material of the result is attached to the support (loose parts). "
+        "No material of the result is attached to the fixture (loose parts). "
         "There is nothing to check; usually the weight reduction is too high."
     ),
     "eingehalten, hängt an der Materialstreuung": "met, depends on the material scatter",
@@ -3091,17 +3091,17 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "at sharp inner edges every evaluation depends on the mesh). Measured on the "
         "test part with fTetWild meshes (03.11.2026, 1 mm voxel size, then with "
         "smoothing over one voxel edge, not measured again with the nodal stress): "
-        "for zones up to about 8 mm the maximum sits at the zone edge of a support, "
+        "for zones up to about 8 mm the maximum sits at the zone edge of a fixture, "
         "so the number measures the drop of the load introduction (about 11 % per mm "
         "with a 3 mm zone). A zone of 10 instead of 6 mm lowers it by 19 % (0.0411 to"
         " 0.0332). The concept requires a fixed rule for it; ours is not checked "
         "against tests on the mesh."
     ),
     "kein Vergleichswert": "no comparison value",
-    "Warnschwelle Lager und Kräfte am Netz": "Warning threshold supports and forces on the mesh",
-    "Band um Lager und Last am Netz": "Band around support and load on the mesh",
+    "Warnschwelle Lager und Kräfte am Netz": "Warning threshold fixtures and forces on the mesh",
+    "Band um Lager und Last am Netz": "Band around fixture and load on the mesh",
     "Ausnahmezone um Lager und Kraft am Netz": (
-        "Exclusion zone around support and force on the mesh"
+        "Exclusion zone around fixture and force on the mesh"
     ),
     "Hülle des Nachweisvernetzers": "Envelope of the verification mesher",
     "Toleranz des iterativen Nachweislösers": "Tolerance of the iterative verification solver",
@@ -3114,7 +3114,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     ),
     "kein Löser": "no solver",
     "Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.": (
-        "The task has no support; without supports there is nothing to calculate."
+        "The task has no fixture; without fixtures there is nothing to calculate."
     ),
     "Die Aufgabe hat keine Last; ohne Last ist nichts zu rechnen.": (
         "The task has no load; without a load there is nothing to calculate."
@@ -3148,7 +3148,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "entfernt liegt; unabhängig von der Voxelkante."
     ): (
         "RAND_TOLERANZ_MM: a boundary facet of the tetrahedral mesh belongs to a "
-        "support or load if its centre lies at most this far from the selection; "
+        "fixture or load if its centre lies at most this far from the selection; "
         "independent of the voxel size."
     ),
     (
@@ -3157,7 +3157,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "reicht die Zone des Voxelmodells (getroffene Elemente plus NACHBARLAGEN Lagen)."
     ): (
         "NACHBARLAGEN: tetrahedra whose centroid lies at most this far from a "
-        "support or force selection are not evaluated by the verification; the "
+        "fixture or force selection are not evaluated by the verification; the "
         "zone of the voxel model reaches this far (hit elements plus NACHBARLAGEN layers)."
     ),
     (
@@ -3203,7 +3203,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Es ist keine Ebene angegeben. Ohne Lager und Last gibt es keine "
         "Lasteinleitungszone -- und nichts nachzurechnen."
     ): (
-        "No plane is given. Without support and load there is no load "
+        "No plane is given. Without fixture and load there is no load "
         "introduction zone -- and nothing to recalculate."
     ),
     "Die Oberfläche ist leer: Ohne Knoten und Dreiecke gibt es nichts zu vernetzen.": (
@@ -3223,7 +3223,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "-- das Bauteil ist zu klein gegenüber Lager und Last."
     ): (
         "After excluding the load introduction zones no element is left -- the "
-        "part is too small compared with support and load."
+        "part is too small compared with fixture and load."
     ),
     "Die Kraft ist null -- dann gibt es nichts nachzurechnen.": (
         "The force is zero -- then there is nothing to recalculate."
@@ -3260,7 +3260,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Es ist kein Lager gesetzt. Ohne Lagerung ist das Gleichgewicht nicht "
         "eindeutig lösbar -- das Bauteil könnte sich frei bewegen."
     ): (
-        "No support is set. Without supports the equilibrium cannot be solved "
+        "No fixture is set. Without fixtures the equilibrium cannot be solved "
         "uniquely -- the part could move freely."
     ),
     "Es ist keine Last angegeben, es gibt nichts zu lösen.": (
@@ -3380,7 +3380,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "The spring stiffness must be finite and greater than zero."
     ),
     "Eine Feder sitzt an einem gesperrten Freiheitsgrad; dort hielte das Lager ohnehin fest.": (
-        "A spring sits on a fixed degree of freedom; the support would hold there anyway."
+        "A spring sits on a fixed degree of freedom; the fixture would hold there anyway."
     ),
     "Im Nichtnullmuster fehlt ein Diagonalplatz; die Feder hat keinen Platz.": (
         "A diagonal slot is missing in the non-zero pattern; the spring has no place."
@@ -3390,14 +3390,14 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Lager ist die Steifigkeitsmatrix singulär."
     ): (
         "The FE model needs at least one fixed degree of freedom. Without a "
-        "support the stiffness matrix is singular."
+        "fixture the stiffness matrix is singular."
     ),
     (
         "Kein aktives Element hängt an einem Lager oder einer Feder. Das "
         "FE-System wäre leer; prüfe die Lager und die leeren Zonen."
     ): (
-        "No active element is attached to a support or a spring. The FE system "
-        "would be empty; check the supports and the empty zones."
+        "No active element is attached to a fixture or a spring. The FE system "
+        "would be empty; check the fixtures and the empty zones."
     ),
     "Die Skalierung enthält einen nicht endlichen Wert.": (
         "The scaling contains a non-finite value."
@@ -3418,9 +3418,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Feder hängt. Das Gleichungssystem wäre dort singulär; meist ist der "
         "Entwurfsraum durch eine leere Zone oder die Lager getrennt."
     ): (
-        "A load acts on a loose part that is attached to no support and no "
+        "A load acts on a loose part that is attached to no fixture and no "
         "spring. The system of equations would be singular there; usually the "
-        "design space is separated by an empty zone or the supports."
+        "design space is separated by an empty zone or the fixtures."
     ),
     (
         "Eine Last greift an einem Knoten ohne Material an: Alle Elemente um ihn "
@@ -3434,7 +3434,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "unmittelbar ins Lager und bleiben wirkungslos."
     ): (
         "Forces act on fixed degrees of freedom. There they go directly into the "
-        "support and have no effect."
+        "fixture and have no effect."
     ),
     "Die gesperrten Freiheitsgrade müssen eine eindimensionale Liste ganzer Zahlen sein.": (
         "The fixed degrees of freedom must be a one-dimensional list of integers."
@@ -3442,7 +3442,7 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     (
         "Der Zusammenbau mit Lagern braucht mindestens einen gesperrten "
         "Freiheitsgrad; die Liste ist leer."
-    ): ("Assembly with supports needs at least one fixed degree of freedom; the list is empty."),
+    ): ("Assembly with fixtures needs at least one fixed degree of freedom; the list is empty."),
     "Die gesperrten Freiheitsgrade müssen streng aufsteigend sortiert sein (ohne Doppelte).": (
         "The fixed degrees of freedom must be sorted strictly ascending (without duplicates)."
     ),

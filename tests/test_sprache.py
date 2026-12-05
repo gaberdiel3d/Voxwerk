@@ -280,7 +280,7 @@ class TestDasFensterSchaltetUm:
             setze_sprache("en")
             f._zeige_zusammenfassung()
             englisch = f.statusBar().currentMessage()
-            assert "supported nodes" in englisch and "Load case" in englisch
+            assert "fixed nodes" in englisch and "Load case" in englisch
             assert "gelagerte Knoten" not in englisch
         finally:
             f.close()

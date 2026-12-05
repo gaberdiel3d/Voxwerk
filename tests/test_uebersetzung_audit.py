@@ -108,7 +108,7 @@ def test_titel_des_markierdialogs(englisch) -> None:
     from voxwerk.ui.qt.markierdialog import FENSTERTITEL
 
     assert FENSTERTITEL["geschuetzt"][0] == "Geschützter Bereich"
-    assert sprache.uebersetze(FENSTERTITEL["lager"][1]) == "Edit support"
+    assert sprache.uebersetze(FENSTERTITEL["lager"][1]) == "Edit fixture"
 
 
 @pytest.fixture
@@ -234,8 +234,8 @@ def test_lagerzahl_mit_englischer_mehrzahl(englisch) -> None:
     pytest.importorskip("PySide6")
     from voxwerk.ui.qt.fenster import lagerzahl
 
-    assert lagerzahl(1) == "1 support"
-    assert lagerzahl(2) == "2 supports"
+    assert lagerzahl(1) == "1 fixture"
+    assert lagerzahl(2) == "2 fixtures"
 
 
 def test_lagerzahl_auf_deutsch() -> None:
@@ -251,3 +251,27 @@ def test_kraftzahl_klein_wie_die_anderen(englisch) -> None:
 
     assert kraftzahl(1) == "1 force"
     assert kraftzahl(3) == "3 forces"
+
+
+def test_lager_heisst_englisch_fixture_nicht_support(englisch) -> None:
+    """Ein Lager hält das Bauteil fest; "support" hieße im 3D-Druck Stütze (Wunsch 05.12.2026).
+
+    Druckstützen bleiben "supports", deshalb prüft der Test nur Einträge, deren deutscher
+    Text ein Lager meint.
+    """
+    import re
+
+    from voxwerk.ui.sprache import KATALOG
+    from voxwerk.ui.sprache_vorlagen import VORLAGEN
+
+    falsch = [
+        (de, en)
+        for quelle in (KATALOG, VORLAGEN)
+        for de, en in quelle.items()
+        if (re.search(r"[Ll]ager", de) or de == "feder")
+        and re.search(r"\b[Ss]upport(s|ed)?\b", en.replace("bolt supports", ""))
+    ]
+    assert falsch == []
+    assert sprache.uebersetze("Lager") == "Fixture"
+    assert sprache.uebersetze("Lager und Kräfte") == "Fixtures and forces"
+    assert sprache.uebersetze("Stützmodus") == "Print support mode"
