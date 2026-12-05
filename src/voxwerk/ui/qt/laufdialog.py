@@ -38,6 +38,10 @@ class LaufDialog(QtWidgets.QDialog):
 
         spalte = QtWidgets.QVBoxLayout(self)
         self.tabelle = QtWidgets.QTableWidget(len(laeufe), len(SPALTEN))
+        # Zeilennummern sagen nichts (die Lauf-Nummer steht in der ersten Spalte); abwechselnde
+        # Zeilen lesen sich leichter (Audit Paket C, Punkt 12).
+        self.tabelle.verticalHeader().hide()
+        self.tabelle.setAlternatingRowColors(True)
         self.tabelle.setHorizontalHeaderLabels([uebersetze(s) for s in SPALTEN])
         self.tabelle.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
         self.tabelle.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)

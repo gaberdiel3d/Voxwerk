@@ -12204,3 +12204,34 @@ Markierungen vor massivem Teil im Tiefenpuffer (schienen durch), Flächenversatz
 knapp unter der Oberfläche schienen durch). Ergebnis mit flächengewichteten Normalen: strahlenförmige
 Streifen auf ebenen Flächen des Halter1 (Fächer spitzer Dreiecke) verschwinden; winkelgewichtet nur
 schwächer. Umgebungsverdeckung (SSAO) verworfen: Mit ihr wirkte die Kantenglättung nicht mehr.
+
+### Durchsicht nach dem GUI-Audit (05.12.2026)
+
+Umgesetzt wurde der GUI-Audit vom 04.12.2026 (Bugs B1–B39, Übersetzung 3.1–3.4, Gestaltung 1–13);
+Commits c9e920e, 724c58f, 31f29af, 4a8d701 und der Commit zu Paket C.
+
+**1. Analyse.** *Gemessen:* Farbskala zeichnen 9,17 → 0,48 ms (Farbtabelle einmal geholt statt
+49-mal je Bild); Polling der Varianten-Ansicht 1,26 ms je Aufruf (deshalb nicht geändert, B24).
+*Angenommen und offen:* (a) Im Projektprofil bedeutet eine Masse in g/kg „Restmasse“, im
+Konzept heißt die Massenangabe „zu entfernen“ (`Zielvorgabe.aus_masse`); welche Lesart gilt,
+entscheidet der Nutzer, das Konzept bleibt bis dahin unverändert. (b) B33: Beim Ändern der
+Fenstergröße wird die Kamera zurückgesetzt; das ist eine bewusste frühere Entscheidung und bleibt
+bis zur Rückfrage. (c) B1 und der Hänger mit zwei Knöpfen aus B14 ließen sich nicht nachstellen.
+(d) Paket C ist nur offscreen und per Bildschirmfoto geprüft, nicht mit 125–200 % Skalierung.
+*Frühere Befunde, die nicht mehr unbesehen gelten:* Der Uebersetzer überschreibt keine vom Code
+gesetzten Texte mehr (Titel, Zahlenzeilen); wer sich darauf verließ, dass `anwenden()` den
+Starttext zurückholt, bekommt jetzt den aktuellen Text in der neuen Sprache.
+**2. Aufräumen.** Toter Code (B39: versteckte Kopfzeile „Optimierung“, `_vorlagen`,
+`scalar_bar_args`, `SPANNUNG_TITEL`); Inline-Stylesheet der Arbeitsoberfläche nach `stil.py`;
+Symbolfarbe der Leiste an einer Stelle (`STRICH = FARBEN["text"]`); Flächenformatierung an einer
+Stelle (`einheiten.formatiere_flaeche`). B36-Leerprüfung nicht eingebaut: `_dreiecksnetz` lehnt
+ein leeres Flächenstück schon ab.
+**3. Optimierung.** Farbskala: 9,17 → 0,48 ms je Zeichnen (siehe oben). Sonst keine.
+**4. Richtigkeit.** Je Paket die betroffenen Testdateien: Paket A 583 bestanden (davor 1 Attrappe
+angepasst), Paket B 564 bestanden plus 104 Sprachtests nach 3.4, Paket C siehe unten; ruff check
+und format auf den eigenen Dateien sauber. Die volle Suite lief nicht. Durchsicht gegen das
+Konzept: keine Formel, Einheit oder Konvention berührt; Anzeige in Einheiten nur an der Anzeige
+(B27, B37), intern weiter mm/N/MPa.
+Paket C: 1114 bestanden, 5 fehlgeschlagen; alle 5 waren veraltete Tests (eine Attrappe ohne den
+neuen Parameter `laenge` aus B37; ein Test erwartete „4.8“ statt des eingestellten „4,8“),
+nach der Anpassung 27 von 27 in den beiden Dateien bestanden.

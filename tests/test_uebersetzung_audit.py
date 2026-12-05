@@ -243,3 +243,11 @@ def test_lagerzahl_auf_deutsch() -> None:
     from voxwerk.ui.qt.fenster import lagerzahl
 
     assert lagerzahl(2) == "2 Lager"
+
+
+def test_kraftzahl_klein_wie_die_anderen(englisch) -> None:
+    pytest.importorskip("PySide6")
+    from voxwerk.ui.qt.fenster import kraftzahl
+
+    assert kraftzahl(1) == "1 force"
+    assert kraftzahl(3) == "3 forces"

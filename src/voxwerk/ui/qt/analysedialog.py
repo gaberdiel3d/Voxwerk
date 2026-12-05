@@ -28,6 +28,7 @@ from voxwerk.analyse.schnell import bestimme_haltegrenze, haltegrenze_voll_zu_ho
 from voxwerk.analyse.speicher import analyse_pfad, schreibe_analyse
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
+from voxwerk.ui.qt.stil import festbreite
 from voxwerk.ui.sprache import uebersetze, vorlage
 
 
@@ -161,6 +162,7 @@ class AnalyseDialog(QtWidgets.QDialog):
         self._balken.setVisible(False)
         anordnung.addWidget(self._balken)
         self._protokoll = QtWidgets.QPlainTextEdit()
+        festbreite(self._protokoll)
         self._protokoll.setReadOnly(True)
         self._protokoll.setMaximumHeight(90)
         anordnung.addWidget(self._protokoll)

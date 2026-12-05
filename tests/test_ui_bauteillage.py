@@ -178,7 +178,7 @@ class _GewaehlterDialog:
 
     wahl: str | None = None
 
-    def __init__(self, _konfiguration, _eltern=None) -> None:
+    def __init__(self, _konfiguration, _eltern=None, _laenge=None) -> None:
         pass
 
     def starte(self) -> None:

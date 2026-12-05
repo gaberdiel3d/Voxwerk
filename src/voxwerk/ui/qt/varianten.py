@@ -14,11 +14,18 @@ from voxwerk.ui.bearbeiten import zonen_zu
 from voxwerk.ui.lasten import uebernimm, zeilen_aus
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
-from voxwerk.ui.qt.leiste import STRICH, alle_befehle, male_symbol
 from voxwerk.ui.sprache import uebersetze
 
 if TYPE_CHECKING:
     from voxwerk.ui.qt.fenster import Hauptfenster
+
+
+LEISTENHOEHE_MIN = 94
+"""Kleinste Höhe der Befehlsleiste; sonst folgt sie ihrem Inhalt."""
+
+INSPEKTOR_MIN = 280
+DEFINITIONEN_MIN = 240
+"""Kleinste Breiten der Seitenleisten in Bildpunkten."""
 
 
 class Arbeitsoberflaeche(QtCore.QObject):
@@ -56,7 +63,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.befehle = QtWidgets.QScrollArea()
         self.befehle.setWidgetResizable(True)
         self.befehle.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
-        self.befehle.setFixedHeight(94)
+        self.befehle.setFixedHeight(LEISTENHOEHE_MIN)
         self.befehle.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout.addWidget(self.befehle)
 
@@ -76,7 +83,9 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.baum.currentItemChanged.connect(self._auswahl)
 
         self.inspektor = QtWidgets.QWidget()
-        self.inspektor.setMinimumWidth(350)
+        # Schmaler als bis 05.12.2026 (350 und 300 px): Bei 1280 logischen Bildpunkten blieben
+        # der 3D-Ansicht sonst weniger als 45 % (Audit Paket C, Punkt 6).
+        self.inspektor.setMinimumWidth(INSPEKTOR_MIN)
         self.inspektor.setMaximumWidth(500)
         rechts = QtWidgets.QVBoxLayout(self.inspektor)
         rechts.setContentsMargins(0, 0, 8, 0)
@@ -158,7 +167,7 @@ class Arbeitsoberflaeche(QtCore.QObject):
         RadSchutz(self.eigenschaftrolle).schuetze(self.eigenschaften)
         self.eigenschaftrolle.setMinimumHeight(240)
         definitionen.addWidget(self.eigenschaftrolle, 1)
-        self.definitionen.setMinimumWidth(300)
+        self.definitionen.setMinimumWidth(DEFINITIONEN_MIN)
         self.definitionen.setMaximumWidth(480)
         self.teilung.addWidget(self.definitionen)
         self.eigenschaften.hide()
@@ -221,21 +230,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
         self.bericht = QtWidgets.QPushButton("Bericht öffnen")
         self.bericht.clicked.connect(self._bericht_oeffnen)
         self.seiten.widget(2).widget().layout().insertWidget(1, self.bericht)
-        self.modern.setStyleSheet("""
-            QWidget#modernerArbeitsplatz QTreeWidget {
-                background: #1b1d21; border: none; border-radius: 6px; padding: 6px;
-            }
-            QWidget#modernerArbeitsplatz QTreeWidget::item { padding: 7px 4px; }
-            QWidget#modernerArbeitsplatz QTabBar::tab {
-                padding: 9px 18px; margin-right: 6px; border-bottom: 2px solid transparent;
-            }
-            QWidget#modernerArbeitsplatz QTabBar::tab:selected {
-                background: #2d3137; border-bottom-color: #f08c2e;
-            }
-            QWidget#modernerArbeitsplatz QCheckBox::indicator:checked {
-                background: #f08c2e; border: 2px solid #d9dde3;
-            }
-        """)
+        # Die Regeln für Baum und Reiter stehen seit 05.12.2026 in `stil.py`; die Checkboxen
+        # sehen hier aus wie überall (Audit Paket C, Punkte 1 und 3).
 
     def _scroll(self, inhalt: QtWidgets.QWidget) -> QtWidgets.QScrollArea:
         rolle = QtWidgets.QScrollArea()
@@ -292,17 +288,25 @@ class Arbeitsoberflaeche(QtCore.QObject):
                 feld.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)
             RadSchutz(rolle).schuetze(rolle.widget())
 
-        for befehl in alle_befehle():
-            if befehl.farbe == STRICH:
-                f._knoepfe[befehl.kennung].setIcon(
-                    QtGui.QIcon(male_symbol(befehl.symbol, 26, "#d9dde3"))
-                )
-
         self.teilung.insertWidget(0, self.inspektor)
         self.teilung.insertWidget(1, self.ansicht)
         self.teilung.setSizes([350, 800, 340])
+        # Die Mitte wächst mit dem Fenster, die Leisten behalten ihre Breite.
+        for nummer, dehnung in enumerate((0, 1, 0)):
+            self.teilung.setStretchFactor(nummer, dehnung)
         self.befehle.setWidget(f._leiste)
-        f._leiste.reiterleiste.hide()
+        f._leiste.reiterleiste.hide()  # vor dem Messen: Sie zählte sonst zur Höhe
+        f._leiste.layout().invalidate()
+        f._leiste.layout().activate()
+        # Die Höhe aus dem Inhalt statt fester 94 px: Bei 125 bis 150 % Skalierung oder sichtbarer
+        # Bildlaufleiste schnitt sie die Gruppenüberschriften ab (Audit Paket C, Punkt 5).
+        self.befehle.setFixedHeight(
+            max(
+                LEISTENHOEHE_MIN,
+                f._leiste.sizeHint().height()
+                + self.befehle.horizontalScrollBar().sizeHint().height(),
+            )
+        )
         f._protokoll.hide()
 
     def _phase(self, index: int) -> None:

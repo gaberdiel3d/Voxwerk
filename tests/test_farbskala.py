@@ -92,3 +92,28 @@ class TestElement:
                 if bild.pixelColor(x, y).lightness() < 100:
                     dunkel += 1
         assert dunkel > 30
+
+
+class TestBreiteUndTitel:
+    """Audit Paket C, Punkt 8 (05.12.2026): Werte ab 1000 und ein zweizeiliger Titel wurden
+    abgeschnitten; die Breite war fest 96 px."""
+
+    def test_grosse_werte_machen_die_skala_breiter(self, anwendung) -> None:
+        from voxwerk.ui.qt.farbskala import BREITE_PX, Farbskala
+
+        skala = Farbskala()
+        skala.setze(10.0, "x")
+        schmal = skala.width()
+        skala.setze(123456.0, "x")
+        assert schmal == BREITE_PX
+        assert skala.width() > schmal
+
+    def test_der_titel_bekommt_seine_hoehe(self, anwendung) -> None:
+        from PySide6 import QtGui
+
+        from voxwerk.ui.qt.farbskala import Farbskala
+
+        skala = Farbskala()
+        skala.setze(10.0, "von Mises [MPa] (Tetraedernetz)\nSpitze 42,3")
+        zeile = QtGui.QFontMetrics(skala.font()).height()
+        assert skala.titelhoehe() > 2 * zeile

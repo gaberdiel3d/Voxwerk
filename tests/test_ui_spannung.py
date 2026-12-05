@@ -217,7 +217,7 @@ def test_liegt_die_skala_unter_der_spitze_steht_die_spitze_im_titel(fenster, tmp
     fenster._spannungsdatei = tmp_path / "spannungsbild.npz"
     fenster._ergebnisnetz = tmp_path / "ergebnis.stl"
     fenster._ansicht_gewaehlt("Spannung optimiert")
-    assert "4.8" in fenster._farbskala.titel and "Spitze" in fenster._farbskala.titel
+    assert "4,8" in fenster._farbskala.titel and "Spitze" in fenster._farbskala.titel
 
 
 def test_ohne_spitze_ueber_der_skala_steht_nichts_im_titel(fenster, tmp_path, monkeypatch):

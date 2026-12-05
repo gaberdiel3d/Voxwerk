@@ -131,6 +131,7 @@ from voxwerk.ui.qt.laufdialog import LaufDialog
 from voxwerk.ui.qt.laufwerk import Laufwerk, OriginalWerk, StepWerk
 from voxwerk.ui.qt.markierdialog import MarkierDialog, Vorbelegung
 from voxwerk.ui.qt.materialdialog import IsotropMaterialDialog, MaterialDialog
+from voxwerk.ui.qt.stil import festbreite
 from voxwerk.ui.qt.szene import (
     TREFFERANTEIL,
     glaette_linien,
@@ -1007,6 +1008,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         # er noch rechnet. Dieselben Zeilen wie bei `voxwerk
         # rechne` -- sie kommen aus demselben Ablauf.
         self._protokoll = QtWidgets.QPlainTextEdit()
+        festbreite(self._protokoll)
         self._protokoll.setReadOnly(True)
         self._protokoll.setMaximumBlockCount(5000)
         self._protokoll.setPlaceholderText("Hier steht, was der Lauf tut.")
@@ -1079,6 +1081,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         vorher = self._markierung
         neu = AUS if art == self._markierung else art
         self._markierung = neu
+        self._zeige_zeiger()
         if neu != AUS and self._messmodus is not None:
             self._setze_messmodus(self._messmodus)  # Markieren und Messen schließen sich aus
         self._symmetrie_gemerkt = []
@@ -1913,7 +1916,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._bauteil.setText(
             f"<b>{k.bauraum_datei.name}</b><br>{lage}"
             f"{lagerzahl(len(k.lager))}, "
-            f"{_anzahl(len(k.kraefte), uebersetze('Kraft'), uebersetze('Kräfte'))}, "
+            f"{kraftzahl(len(k.kraefte))}, "
             f"{bereiche}"
         )
 
@@ -3611,6 +3614,20 @@ class Hauptfenster(QtWidgets.QMainWindow):
             self._protokolliere(f"Beschriftung nicht darstellbar: {fehler}")
         self.ansicht.render()
 
+    def _zeige_zeiger(self) -> None:
+        """Beim Markieren und Messen ein Fadenkreuz über der Ansicht, sonst der Pfeil.
+
+        Vorher blieb der Pfeil stehen, und nichts an der Ansicht zeigte, dass ein Klick jetzt
+        etwas anlegt (Audit Paket C, Punkt 10, 05.12.2026).
+        """
+        ansicht = getattr(self, "ansicht", None)
+        if ansicht is None:
+            return
+        if self._markierung != AUS or self._messmodus is not None:
+            ansicht.setCursor(QtCore.Qt.CursorShape.CrossCursor)
+        else:
+            ansicht.unsetCursor()
+
     def _messmodus_umschalten(self) -> None:
         self._setze_messmodus("Messen")
 
@@ -3621,6 +3638,7 @@ class Hauptfenster(QtWidgets.QMainWindow):
         """
         neu = None if art == self._messmodus else art
         self._messmodus = neu
+        self._zeige_zeiger()
         knopf = self._knoepfe.get("messen.messen")
         if knopf is not None:
             knopf.setChecked(neu is not None)
@@ -3630,7 +3648,9 @@ class Hauptfenster(QtWidgets.QMainWindow):
         if self._markierung != AUS:
             self._setze_markierung(self._markierung)  # noch einmal drücken schaltet ab
         self.statusBar().showMessage(
-            "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand.",
+            uebersetze(
+                "Messen: Fläche, Kante oder Bohrung anklicken, ein zweites Merkmal für den Abstand."
+            ),
             10000,
         )
 
@@ -5864,6 +5884,11 @@ def lagerzahl(n: int) -> str:
     Mit `_anzahl` stand dort "2 Support" (Audit 3.4, 05.12.2026).
     """
     return uebersetze("1 Lager") if n == 1 else vorlage("{n} Lager", n=n)
+
+
+def kraftzahl(n: int) -> str:
+    """Wie viele Kräfte, klein wie die übrigen Zählungen ("1 force", nicht "1 Force")."""
+    return uebersetze("1 Kraft") if n == 1 else vorlage("{n} Kräfte", n=n)
 
 
 def _anzahl(n: int, einzahl: str, mehrzahl: str) -> str:

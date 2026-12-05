@@ -82,6 +82,11 @@ FARBE_ZONENKOERPER = "#555555"
 """Dunkelgrau: die aus dem STEP wieder eingefügten Zonenkörper (Nutzer, 09.11.2026)."""
 
 
+FARBE_ACHSEN = "#2b2f36"
+"""Beschriftung des Achsenkreuzes: dunkel auf dem hellen Verlauf (vorher hell und kaum lesbar,
+Audit Paket C, Punkt 10)."""
+
+
 def zonenfarbe(konfiguration, zonenname: str) -> str:
     """Die Farbe einer geschützten Zone: die ihres Lagers oder ihrer Kraft, sonst Grün.
 
@@ -1189,7 +1194,7 @@ def zeichne(
         ansicht, aufbau.system, np.asarray(gedreht.vertices), bettflaechen, gewaehlt
     )
 
-    ansicht.add_axes()
+    ansicht.add_axes(color=FARBE_ACHSEN)
     ansicht.view_isometric()
     ansicht.reset_camera()
     return gezeigt
@@ -1244,7 +1249,7 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
     _zeichne_umrisse(ansicht, umrisse.get("kraefte"), FARBE_KRAFT, "kraftumriss")
     lastfaelle = _zeichne_kraefte(ansicht, aufgabe, knoten, mit_punkten=False)
 
-    ansicht.add_axes()
+    ansicht.add_axes(color=FARBE_ACHSEN)
     ansicht.view_isometric()
     ansicht.reset_camera()
     return {"dreiecke": int(len(netz.faces)), "lager": int(gelagert.size), "lastfaelle": lastfaelle}
@@ -1706,7 +1711,7 @@ def _zeige_spannungsnetz(ansicht, poly, skala: float) -> None:
         **{**SCHATTIERUNG, "smooth_shading": False},
     )
     _tiefe(ansicht)
-    ansicht.add_axes()
+    ansicht.add_axes(color=FARBE_ACHSEN)
     ansicht.view_isometric()
     ansicht.reset_camera()
 

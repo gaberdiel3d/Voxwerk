@@ -48,6 +48,8 @@ NAMEN: dict[str, str] = {"de": "Deutsch", "en": "English"}
 _aktuell = "de"
 
 KATALOG: dict[str, str] = {
+    "1 Kraft": "1 force",
+    "{n} Kräfte": "{n} forces",
     "1 Lager": "1 support",
     "{n} Lager": "{n} supports",
     "wie im Modell": "as in the model",

@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from PySide6 import QtCore, QtGui
 
 from voxwerk.ressourcen import LINKS
+from voxwerk.ui.qt.stil import FARBEN
 from voxwerk.ui.qt.szene import (
     FARBE_GESCHUETZT,
     FARBE_KRAFT,
@@ -53,7 +54,7 @@ from voxwerk.ui.qt.szene import (
 FARBE_MESSEN = "#d9a400"
 """Die Farbe der Messknöpfe (gelb wie die Hervorhebung beim Messen)."""
 
-STRICH = "#3c3c3c"
+STRICH = FARBEN["text"]  # hell auf der dunklen Leiste (bis 05.12.2026 dunkel aus dem hellen Schema)
 """Die Grundfarbe der Symbole: dunkelgrau, nicht schwarz."""
 
 
@@ -498,7 +499,9 @@ def _hilfe(m: QtGui.QPainter, k: float) -> None:
     """Ein Fragezeichen im Kreis."""
     m.drawEllipse(QtCore.QRectF(0.14 * k, 0.14 * k, 0.72 * k, 0.72 * k))
     schrift = m.font()
-    schrift.setPointSizeF(max(1.0, 0.46 * k))
+    # In Bildpunkten, nicht in Punkt: Punkt hängen an der Skalierung von Windows, und bei 150 %
+    # sprengte das Fragezeichen seinen Kreis (Audit Paket C, Punkt 4).
+    schrift.setPixelSize(max(1, round(0.46 * k)))
     schrift.setBold(True)
     m.setFont(schrift)
     m.drawText(QtCore.QRectF(0, 0, k, k), QtCore.Qt.AlignmentFlag.AlignCenter, "?")
@@ -551,20 +554,22 @@ SYMBOLE: dict[str, object] = {
 """Die Zeichenvorschriften, jeweils in einem Quadrat der Kantenlänge `k`."""
 
 
-def male_symbol(name: str, kante: int, farbe: str = STRICH) -> QtGui.QPixmap:
+def male_symbol(name: str, kante: int, farbe: str = STRICH, skala: float = 1.0) -> QtGui.QPixmap:
     """Zeichnet ein Symbol in ein quadratisches Bild.
 
     Args:
         name: Schluessel aus `SYMBOLE`.
-        kante: Kantenlänge in Bildpunkten.
+        kante: Kantenlänge in Bildpunkten (logisch, bei `skala` 1).
         farbe: Strichfarbe.
+        skala: Wie viele Gerätepunkte je Bildpunkt; 2 ist scharf bei 200 % Skalierung.
 
     Raises:
         KeyError: bei unbekanntem Namen.
     """
     if name not in SYMBOLE:
         raise KeyError(f"Es gibt kein Symbol '{name}'.")
-    bild = QtGui.QPixmap(kante, kante)
+    bild = QtGui.QPixmap(round(kante * skala), round(kante * skala))
+    bild.setDevicePixelRatio(skala)
     bild.fill(QtCore.Qt.GlobalColor.transparent)
     maler = QtGui.QPainter(bild)
     try:
@@ -584,6 +589,19 @@ def male_symbol(name: str, kante: int, farbe: str = STRICH) -> QtGui.QPixmap:
 # --------------------------------------------------------------------------- #
 # Die Leiste als Widget
 # --------------------------------------------------------------------------- #
+
+
+def symbol(name: str, kante: int, farbe: str = STRICH) -> QtGui.QIcon:
+    """Ein Symbol in einfacher und doppelter Auflösung; Qt nimmt das passende.
+
+    Mit nur einem Bild in einfacher Auflösung wirkten alle Symbole bei 125 % bis 200 %
+    Skalierung verwaschen (Audit Paket C, Punkt 4, 05.12.2026).
+    """
+    icon = QtGui.QIcon()
+    for skala in (1.0, 2.0):
+        icon.addPixmap(male_symbol(name, kante, farbe, skala))
+    return icon
+
 
 SYMBOLKANTE = 26
 """Kantenlänge der Symbole in Bildpunkten."""
@@ -639,7 +657,8 @@ def baue_leiste(fenster) -> tuple[object, dict[str, object]]:
     def strich() -> QtWidgets.QFrame:
         s = QtWidgets.QFrame()
         s.setFrameShape(QtWidgets.QFrame.Shape.VLine)
-        s.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
+        s.setFrameShadow(QtWidgets.QFrame.Shadow.Plain)
+        s.setStyleSheet(f"color: {FARBEN['rand']};")  # flacher Trenner statt 3D-Kerbe
         return s
 
     leiste = QtWidgets.QWidget()
@@ -698,7 +717,7 @@ def _knopf(befehl: Befehl, fenster):
     knopf = QtWidgets.QToolButton()
     knopf.setObjectName(befehl.kennung)
     knopf.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-    knopf.setIcon(QtGui.QIcon(male_symbol(befehl.symbol, SYMBOLKANTE, befehl.farbe)))
+    knopf.setIcon(symbol(befehl.symbol, SYMBOLKANTE, befehl.farbe))
     knopf.setIconSize(QtCore.QSize(SYMBOLKANTE, SYMBOLKANTE))
     knopf.setText(uebersetze(befehl.beschriftung))
     knopf.setToolTip(uebersetze(befehl.hinweis))
