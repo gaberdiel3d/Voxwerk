@@ -60,29 +60,43 @@ parts, but expect rough edges. Feedback and bug reports are very welcome on
 [Discord](https://discord.gg/9cjPA6vcUB).
 
 - **Tested on Windows 11 (64-bit).** Linux is planned but not tested yet.
-- There is no installer yet. You install it from the source code (see below).
 - Material strength values come from manufacturer datasheets, not from tests on your printer.
 
-## Installation (Windows 11)
+## Installation (Windows 10/11, 64-bit)
 
-1. Install Miniforge once (in PowerShell):
+1. Download **`Voxwerk-Setup-<version>.exe`** from the
+   [Releases page](https://github.com/gaberdiel3d/Voxwerk/releases/latest).
+2. Run it. No administrator rights are needed.
+3. The setup downloads Python and all required packages (up to about 1 GB; about 2.5 GB of disk space). The first installation
+   takes 5 to 15 minutes; a window shows the progress. If you already have Miniforge, it is detected
+   and reused.
 
-   ```powershell
-   winget install --id CondaForge.Miniforge3 -e
-   ```
+Afterwards Voxwerk is in the Start menu (and on the desktop, if you chose that). Language and decimal
+separator can be switched under *Settings*.
 
-2. Download the source code (green **Code** button → *Download ZIP*, then unpack) or clone it with git.
+**"Windows protected your PC"?** Voxwerk is not digitally signed yet, so Windows SmartScreen warns about
+the download. Click **More info → Run anyway**. If **Smart App Control** is turned on, Windows may block
+unsigned programs completely. The setup checks this and tells you what it means for your PC.
 
-3. In that folder, set up the environment and start the program:
+**Updating:** run the newer setup. It installs over the old version; your settings and projects stay.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1
-   conda activate so
-   python -m voxwerk oberflaeche
-   ```
+**Uninstalling:** *Settings → Apps → Voxwerk → Uninstall*. This also removes the Python environment that
+the setup created.
 
-The setup script creates a conda environment named `so` and checks every component. Language and
-decimal separator can be switched under *Settings*.
+<details>
+<summary>Installing from source (for developers)</summary>
+
+```powershell
+winget install --id CondaForge.Miniforge3 -e
+powershell -ExecutionPolicy Bypass -File scripts/umgebung_einrichten.ps1
+conda activate so
+python -m voxwerk oberflaeche
+```
+
+The script creates a conda environment named `so` with the development tools and checks every
+component. Building the setup: `scripts/installer_bauen.ps1` (needs Inno Setup 6).
+
+</details>
 
 **Memory:** finer voxel sizes need more RAM. Voxwerk estimates memory and time before each run and
 warns you if it won't fit.
