@@ -119,6 +119,7 @@ from voxwerk.ui.klick import (
 from voxwerk.ui.materialwerte import weicht_ab
 from voxwerk.ui.pruefansicht import pruefansicht
 from voxwerk.ui.qt import stil
+from voxwerk.ui.qt.aktualisieren import Aktualisierer
 from voxwerk.ui.qt.analysedialog import AnalyseDialog
 from voxwerk.ui.qt.ausrichtungsdialog import AusrichtungsDialog
 from voxwerk.ui.qt.bausteine import Klappbereich, uebersetzter_eintrag
@@ -565,6 +566,15 @@ class Hauptfenster(QtWidgets.QMainWindow):
         self._step_exportieren.setEnabled(False)
         self._step_exportieren.triggered.connect(self._ergebnis_als_step_exportieren)
         self._stepwerk: StepWerk | None = None
+
+        # Updates (Nutzer, 29.11. und 06.12.2026): von Hand hier, still beim Start, wenn das
+        # Programm aus dem Setup installiert ist. Arbeit und Gründe: ui/qt/aktualisieren.py.
+        datei.addSeparator()
+        self._aktualisierer = Aktualisierer(self)
+        self._update_aktion = QtGui.QAction("Nach &Updates suchen ...", self)
+        self._update_aktion.triggered.connect(lambda: self._aktualisierer.pruefe(still=False))
+        datei.addAction(self._update_aktion)
+        self._aktualisierer.pruefe_beim_start()
 
         datei.addSeparator()
         schliessen = QtGui.QAction("Schlie&ssen", self)

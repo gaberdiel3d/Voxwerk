@@ -78,7 +78,10 @@ separator can be switched under *Settings*.
 the download. Click **More info → Run anyway**. If **Smart App Control** is turned on, Windows may block
 unsigned programs completely. The setup checks this and tells you what it means for your PC.
 
-**Updating:** run the newer setup. It installs over the old version; your settings and projects stay.
+**Updating:** *File → Check for updates …* shows what has changed and installs the new version for
+you. When you are online, Voxwerk also checks quietly at startup; it only asks GitHub for the latest
+version number and sends no personal data. Installing a newer setup by hand works too: it installs
+over the old version, and your settings and projects stay.
 
 **Uninstalling:** *Settings → Apps → Voxwerk → Uninstall*. This also removes the Python environment that
 the setup created.

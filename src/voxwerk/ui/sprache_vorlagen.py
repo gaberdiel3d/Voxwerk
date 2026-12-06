@@ -11,6 +11,7 @@ seiner Vorlage und setzt die Werte in die englische ein. Erzeugt und geprüft wi
 from __future__ import annotations
 
 VORLAGEN: dict[str, str] = {
+    "Download unvollständig: {0} von {1} Bytes.": "Download incomplete: {0} of {1} bytes.",
     "Die Feder '{0}' braucht drei Steifigkeiten (x, y, z) in N/mm.": (
         "The spring '{0}' needs three stiffnesses (x, y, z) in N/mm."
     ),

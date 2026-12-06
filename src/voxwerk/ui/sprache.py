@@ -1761,6 +1761,46 @@ KATALOG: dict[str, str] = {
         "transparent; the higher, the better you can see inside."
     ),
     "&Datei": "&File",
+    # Updates (ui/qt/aktualisieren.py, 06.12.2026)
+    "Nach &Updates suchen ...": "Check for &updates ...",
+    "Nach Updates suchen": "Check for updates",
+    "Update": "Update",
+    "Update verfügbar": "Update available",
+    "Voxwerk {neu} ist verfügbar. Installiert ist {alt}.": (
+        "Voxwerk {neu} is available. You have {alt} installed."
+    ),
+    "Was sich geändert hat:": "What has changed:",
+    "(Keine Beschreibung im Release.)": "(No description in the release.)",
+    "Alle Änderungen auf GitHub ansehen": "See all changes on GitHub",
+    (
+        "Diese Fassung läuft nicht aus dem Setup (zum Beispiel aus dem Quellcode). "
+        "Lade das Update von der Release-Seite oder aktualisiere mit git."
+    ): (
+        "This copy was not installed with the setup (for example, it runs from source). "
+        "Download the update from the release page or update with git."
+    ),
+    "Jetzt aktualisieren": "Update now",
+    "Später": "Later",
+    (
+        "GitHub war nicht erreichbar. Prüfe die Internetverbindung und versuche es später "
+        "noch einmal."
+    ): "Could not reach GitHub. Check your internet connection and try again later.",
+    "Du hast die neueste Fassung ({nummer}).": "You have the latest version ({nummer}).",
+    "Lade Voxwerk {nummer} herunter ...": "Downloading Voxwerk {nummer} ...",
+    "Download abgebrochen.": "Download cancelled.",
+    "Die Antwort von GitHub enthält kein Feld tag_name.": (
+        "The response from GitHub has no tag_name field."
+    ),
+    "Die Antwort von GitHub ist kein Objekt.": "The response from GitHub is not an object.",
+    "Das Update konnte nicht heruntergeladen werden.": "The update could not be downloaded.",
+    (
+        "Das Update ist heruntergeladen. Voxwerk wird jetzt geschlossen, das Update "
+        "installiert und Voxwerk danach neu gestartet. Ungespeicherte Änderungen werden "
+        "vorher abgefragt."
+    ): (
+        "The update has been downloaded. Voxwerk will now close, install the update and "
+        "start again. You will be asked about unsaved changes first."
+    ),
     "&Neu aus 3D-Modell ...": "&New from 3D model ...",
     "3D-Modell öffnen": "Open 3D model",
     """<h2>Voxwerk</h2>

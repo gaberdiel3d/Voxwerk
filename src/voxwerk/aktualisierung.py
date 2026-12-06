@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
+"""Updates über GitHub Releases: nachsehen, herunterladen, Setup starten.
+
+Ohne Qt; die Oberfläche (`ui/qt/aktualisieren.py`) ruft das in einem eigenen Faden auf.
+
+**Was gefragt wird:** Nur `GET .../releases/latest` an die GitHub-API, mit dem Programmnamen und
+der Fassung im User-Agent (GitHub verlangt einen). Keine Nutzerdaten, keine Kennung des Rechners.
+Entwürfe und Vorabfassungen liefert dieser Endpunkt nicht.
+
+**Wie ein Update läuft:** Die Setup.exe des Releases wird heruntergeladen und mit `/SILENT`
+gestartet; das Programm beendet sich. Das Setup trägt dieselbe AppId wie jede Fassung
+(`installer/voxwerk.iss`), installiert sich also über die alte und startet Voxwerk danach neu.
+Nur eine Installation aus dem Setup lässt sich so aktualisieren; wer aus dem Quellcode arbeitet,
+nimmt git (`installationsordner()` gibt dann `None`).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from importlib import metadata
+from pathlib import Path
+from typing import Any
+
+REPOSITORY = "gaberdiel3d/Voxwerk"
+API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+RELEASES_URL = f"https://github.com/{REPOSITORY}/releases"
+SETUP_MUSTER = re.compile(r"^Voxwerk-Setup-.+\.exe$", re.IGNORECASE)
+ZEITLIMIT_S = 10.0
+"""Für die Abfrage und je Block des Downloads. Ohne Netz soll der Start nicht hängen."""
+
+BLOCK = 64 * 1024
+
+Oeffner = Callable[..., Any]
+"""`urllib.request.urlopen` oder eine Attrappe mit derselben Unterschrift (Anfrage, timeout)."""
+
+
+@dataclass(frozen=True)
+class Fassung:
+    """Ein veröffentlichtes Release."""
+
+    nummer: str
+    """Ohne führendes "v", z. B. "0.9.1"."""
+    notizen: str
+    """Der Release-Text (Markdown), so wie er auf GitHub steht."""
+    seite: str
+    """Die Seite des Releases im Browser."""
+    setup_url: str | None
+    """Die Setup.exe zum Herunterladen; `None`, wenn das Release keine hat."""
+    setup_groesse: int | None
+
+
+def lies_fassung(text: str) -> tuple[int, ...]:
+    """ "v0.9.1" -> (0, 9, 1). Ein "v" davor ist erlaubt, sonst nur Zahlen mit Punkten."""
+    rein = text.strip().lstrip("vV")
+    if not re.fullmatch(r"\d+(\.\d+)*", rein):
+        raise ValueError(f"Keine lesbare Versionsnummer: {text!r}")
+    return tuple(int(teil) for teil in rein.split("."))
+
+
+def ist_neuer(kandidat: str, jetzt: str) -> bool:
+    """Ob `kandidat` später ist als `jetzt`; fehlende Stellen zählen als 0 (1.0 == 1.0.0)."""
+    a, b = lies_fassung(kandidat), lies_fassung(jetzt)
+    laenge = max(len(a), len(b))
+    return a + (0,) * (laenge - len(a)) > b + (0,) * (laenge - len(b))
+
+
+def installierte_fassung() -> str:
+    """Die Fassung des installierten Pakets (aus `pyproject.toml`)."""
+    return metadata.version("voxwerk")
+
+
+def werte_release_aus(daten: dict[str, Any]) -> Fassung:
+    """Die Antwort von `releases/latest` als `Fassung`."""
+    if "tag_name" not in daten:
+        raise ValueError("Die Antwort von GitHub enthält kein Feld tag_name.")
+    nummer = ".".join(str(z) for z in lies_fassung(str(daten["tag_name"])))
+    setup = next(
+        (a for a in daten.get("assets", []) if SETUP_MUSTER.match(str(a.get("name", "")))), None
+    )
+    return Fassung(
+        nummer=nummer,
+        notizen=str(daten.get("body") or ""),
+        seite=str(daten.get("html_url") or RELEASES_URL),
+        setup_url=None if setup is None else str(setup["browser_download_url"]),
+        setup_groesse=None if setup is None else int(setup.get("size") or 0) or None,
+    )
+
+
+def _anfrage(url: str, accept: str) -> urllib.request.Request:
+    return urllib.request.Request(
+        url,
+        headers={"Accept": accept, "User-Agent": f"Voxwerk/{installierte_fassung()}"},
+    )
+
+
+def frage_neueste(oeffne: Oeffner = urllib.request.urlopen) -> Fassung:
+    """Fragt GitHub nach dem neuesten Release.
+
+    Raises:
+        OSError: ohne Netz, bei Zeitüberschreitung oder einer Fehlerantwort (auch `HTTPError`).
+        ValueError: wenn die Antwort nicht die erwartete Form hat.
+    """
+    with oeffne(_anfrage(API_URL, "application/vnd.github+json"), timeout=ZEITLIMIT_S) as antwort:
+        daten = json.loads(antwort.read().decode("utf-8"))
+    if not isinstance(daten, dict):
+        raise ValueError("Die Antwort von GitHub ist kein Objekt.")
+    return werte_release_aus(daten)
+
+
+def kurzfassung(notizen: str, zeilen: int = 15) -> str:
+    """Die ersten `zeilen` nicht leeren Zeilen der Notizen; ist mehr da, endet sie mit "…"."""
+    inhalt = [z.rstrip() for z in notizen.strip().splitlines() if z.strip()]
+    if len(inhalt) <= zeilen:
+        return "\n".join(inhalt)
+    return "\n".join([*inhalt[:zeilen], "…"])
+
+
+def download_ziel(ordner: Path, nummer: str) -> Path:
+    """Wohin die Setup.exe einer Fassung geladen wird."""
+    return Path(ordner) / f"Voxwerk-Setup-{nummer}.exe"
+
+
+def lade_herunter(
+    url: str,
+    ziel: Path,
+    erwartet: int | None,
+    fortschritt: Callable[[int, int], None] | None = None,
+    oeffne: Oeffner = urllib.request.urlopen,
+    abbrechen: Callable[[], bool] = lambda: False,
+) -> Path:
+    """Lädt `url` nach `ziel`, erst unter einem Zwischennamen, damit nie eine halbe Setup.exe
+    unter dem richtigen Namen liegt.
+
+    `fortschritt(geladen, gesamt)` mit `gesamt` aus `erwartet` oder dem Content-Length-Kopf
+    (0, wenn beides fehlt).
+
+    Raises:
+        OSError: ohne Netz, bei Abbruch oder wenn weniger ankam als angekündigt.
+    """
+    ziel = Path(ziel)
+    teil = ziel.with_name(ziel.name + ".teil")
+    try:
+        with oeffne(_anfrage(url, "application/octet-stream"), timeout=ZEITLIMIT_S) as antwort:
+            gesamt = erwartet or int(antwort.headers.get("Content-Length") or 0)
+            geladen = 0
+            with teil.open("wb") as datei:
+                while block := antwort.read(BLOCK):
+                    if abbrechen():
+                        raise OSError("Download abgebrochen.")
+                    datei.write(block)
+                    geladen += len(block)
+                    if fortschritt is not None:
+                        fortschritt(geladen, gesamt)
+        if gesamt and geladen != gesamt:
+            raise OSError(f"Download unvollständig: {geladen} von {gesamt} Bytes.")
+        teil.replace(ziel)
+    finally:
+        teil.unlink(missing_ok=True)
+    return ziel
+
+
+def installationsordner() -> Path | None:
+    """Der Programmordner, wenn Voxwerk aus dem Setup installiert ist, sonst `None`.
+
+    Das Setup legt die Umgebung unter `<Programmordner>\\umgebung` an und daneben seinen
+    Deinstaller `unins000.exe` (`installer/voxwerk.iss`).
+    """
+    umgebung = Path(sys.prefix)
+    ordner = umgebung.parent
+    if umgebung.name.lower() == "umgebung" and (ordner / "unins000.exe").is_file():
+        return ordner
+    return None
+
+
+def starte_setup(datei: Path) -> None:
+    """Startet die Setup.exe still (nur Fortschrittsfenster) und unabhängig von diesem Prozess.
+
+    Danach muss sich das Programm beenden, damit das Setup seine Dateien ersetzen kann.
+    """
+    schalter = 0
+    if sys.platform == "win32":
+        schalter = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen([str(datei), "/SILENT", "/NORESTART"], creationflags=schalter, close_fds=True)

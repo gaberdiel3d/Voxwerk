@@ -84,7 +84,9 @@ Name: "{autoprograms}\Voxwerk"; Filename: "{app}\umgebung\pythonw.exe"; Paramete
 Name: "{autodesktop}\Voxwerk"; Filename: "{app}\umgebung\pythonw.exe"; Parameters: "-m voxwerk oberflaeche"; WorkingDir: "{userdocs}"; IconFilename: "{app}\quelle\src\voxwerk\ressourcen\voxwerk.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\umgebung\pythonw.exe"; Parameters: "-m voxwerk oberflaeche"; WorkingDir: "{userdocs}"; Description: "{cm:LaunchProgram,Voxwerk}"; Flags: nowait postinstall skipifsilent; Check: EinrichtungGelungen
+; Ohne skipifsilent: Nach einem Update aus dem Programm (Setup mit /SILENT, voxwerk/aktualisierung.py)
+; startet Voxwerk von selbst wieder.
+Filename: "{app}\umgebung\pythonw.exe"; Parameters: "-m voxwerk oberflaeche"; WorkingDir: "{userdocs}"; Description: "{cm:LaunchProgram,Voxwerk}"; Flags: nowait postinstall; Check: EinrichtungGelungen
 
 [UninstallDelete]
 ; Was einrichten.ps1 angelegt hat. Ein schon vorher vorhandenes Miniforge des Nutzers
