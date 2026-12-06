@@ -149,7 +149,7 @@ begin
   else
   begin
     Gelungen := False;
-    MsgBox(FmtMessage(CustomMessage('EinrichtenFehler'),
-      [IntToStr(Rueckgabe), ExpandConstant('{app}\installation.log')]), mbError, MB_OK);
+    MsgBox(FmtMessage(CustomMessage('EinrichtenFehler'), [IntToStr(Rueckgabe),
+      ExpandConstant('{app}\installation.log')]), mbError, MB_OK);
   end;
 end;
