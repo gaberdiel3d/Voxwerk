@@ -58,7 +58,7 @@ class TestDieVeroeffentlichung:
 
     def test_die_readme_warnt_vor_sicherheitskritischer_nutzung(self) -> None:
         text = (WURZEL / "README.md").read_text(encoding="utf-8")
-        assert "sicherheitskritische" in text and "ohne Gewährleistung" in text
+        assert "safety-critical" in text and "without warranty" in text
 
 
 class TestDieUnterstuetzung:
@@ -72,7 +72,7 @@ class TestDieUnterstuetzung:
     def test_die_readme_nennt_kofi_als_schenkung_ohne_paypal_adresse(self) -> None:
         text = (WURZEL / "README.md").read_text(encoding="utf-8")
         assert "ko-fi.com/professorhunter" in text
-        assert "ohne Gegenleistung" in text
+        assert "no consideration in" in text
         assert "paypal.me" not in text.lower()
 
 

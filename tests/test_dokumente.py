@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 WURZEL = Path(__file__).resolve().parents[1]
-README = WURZEL / "README.md"
+README = WURZEL / "docs" / "entwicklung.md"
 ARBEITSSTAND = WURZEL / "docs" / "arbeitsstand.md"
 
 # "abgeschlossen" ist das Wort, mit dem beide Dokumente einen fertigen
