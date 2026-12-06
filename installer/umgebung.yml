@@ -1,0 +1,36 @@
+# Laufzeitumgebung, die der Windows-Installer beim Nutzer einrichtet.
+#
+# Abgeleitet aus environment.yml (der gemessenen Entwicklungsumgebung), ohne
+# die Werkzeuge der Entwicklung: kein pytest, mypy, ruff, keine CalculiX (GPL,
+# nur in zwei Testdateien). Begruendungen fuer jede Zeile stehen dort, nicht
+# hier; tests/test_installer.py prueft, dass beide nicht auseinanderlaufen.
+#
+# Danach tauscht installer/einrichten.ps1 scipy, matplotlib und pyamg gegen
+# ihre PyPI-Fassung (Smart App Control), wie scripts/umgebung_einrichten.ps1.
+name: voxwerk
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - libblas=*=*openblas
+  - numpy>=2.0
+  - pyyaml
+  - scikit-image
+  - trimesh
+  - shapely
+  - rtree
+  - pyvista
+  - vtk-base
+  - pip
+  - pip:
+      - pymoto==2.0.1
+      - manifold3d
+      - cadquery-ocp-novtk>=8.0.1.1
+      - pytetwild>=0.4.2
+      - scikit-fem>=12
+      - embreex>=4.4
+      - PySide6_Essentials==6.8.3
+      - pyvistaqt>=0.11
+      # Rechenkerne (Extra `schnell` in pyproject.toml); ohne Numba rechnet
+      # der langsamere NumPy-Weg.
+      - numba>=0.68
