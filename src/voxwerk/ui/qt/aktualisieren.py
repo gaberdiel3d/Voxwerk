@@ -183,8 +183,8 @@ class Aktualisierer(QtCore.QObject):
     # --- Herunterladen und installieren ---
 
     def _lade(self, fassung: akt.Fassung) -> None:
-        assert fassung.setup_url is not None
-        ziel = akt.download_ziel(Path(tempfile.gettempdir()), fassung.nummer)
+        assert fassung.setup_url is not None and fassung.setup_name is not None
+        ziel = akt.download_ziel(Path(tempfile.gettempdir()), fassung.setup_name)
         self._abbrechen.clear()
         fortschritt = QtWidgets.QProgressDialog(
             vorlage("Lade Voxwerk {nummer} herunter ...", nummer=fassung.nummer),

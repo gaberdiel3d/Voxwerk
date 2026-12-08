@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voxwerk"
-version = "0.0.0"
+version = "0.9.0"
 description = "3D-Topologieoptimierung (SIMP) fuer FDM-Bauteile mit anisotropem Material"
 readme = "README.md"
 # Obergrenze 3.13: manifold3d hatte dafuer keine Windows-Pakete (gemessen mit

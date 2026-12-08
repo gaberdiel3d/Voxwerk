@@ -51,9 +51,31 @@ if ($LASTEXITCODE -ne 0) { throw "git archive fehlgeschlagen." }
 $Quelle = Join-Path $Bau "quelle"
 Expand-Archive -Path $Archiv -DestinationPath $Quelle
 
-Write-Host "Baue Voxwerk $Fassung ..."
-& $Iscc "/DQuelle=$Quelle" "/DAppVersion=$Fassung" "/DAusgabe=$Ausgabe" (Join-Path $Projekt "installer\voxwerk.iss")
+Write-Host "Baue Voxwerk $Fassung fuer Windows ..."
+# Das Skript aus dem eingecheckten Stand, nicht aus dem Arbeitsordner.
+& $Iscc "/DQuelle=$Quelle" "/DAppVersion=$Fassung" "/DAusgabe=$Ausgabe" (Join-Path $Quelle "installer\voxwerk.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup meldet einen Fehler (Rueckgabe $LASTEXITCODE)." }
+
+# Linux: ein Skript (installer/linux/kopf.sh) mit angehaengtem tar.gz. Der Kopf braucht
+# Unix-Zeilenenden, sonst bricht bash an jedem `\r` ab.
+Write-Host "Baue Voxwerk $Fassung fuer Linux ..."
+$TarGz = Join-Path $Bau "quelle.tar.gz"
+& git -C $Projekt archive --format=tar.gz --prefix=quelle/ --output=$TarGz HEAD -- @Inhalt
+if ($LASTEXITCODE -ne 0) { throw "git archive (tar.gz) fehlgeschlagen." }
+$Kopf = [IO.File]::ReadAllText((Join-Path $Quelle "installer\linux\kopf.sh"))
+$Kopf = $Kopf.Replace("`r`n", "`n").Replace("@FASSUNG@", $Fassung)
+if (-not $Kopf.EndsWith("__VOXWERK_ARCHIV__`n")) { throw "kopf.sh muss mit __VOXWERK_ARCHIV__ enden." }
+$Linux = Join-Path $Ausgabe "Voxwerk-Setup-$Fassung-linux.sh"
+$Strom = [IO.File]::Create($Linux)
+try {
+    $Bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($Kopf)
+    $Strom.Write($Bytes, 0, $Bytes.Length)
+    $Nutzlast = [IO.File]::ReadAllBytes($TarGz)
+    $Strom.Write($Nutzlast, 0, $Nutzlast.Length)
+} finally {
+    $Strom.Close()
+}
 
 Remove-Item $Bau -Recurse -Force
 Write-Host "Fertig: $(Join-Path $Ausgabe "Voxwerk-Setup-$Fassung.exe")"
+Write-Host "Fertig: $Linux"

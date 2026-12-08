@@ -39,6 +39,13 @@ def _release(tag="v0.9.1", setup=True, body="- Neu: Update-Knopf\n- Behoben: Abs
                 "size": 1234,
             }
         )
+        assets.append(
+            {
+                "name": f"Voxwerk-Setup-{tag.lstrip('v')}-linux.sh",
+                "browser_download_url": f"https://example.invalid/{tag}/setup-linux.sh",
+                "size": 4321,
+            }
+        )
     assets.append({"name": "quelle.zip", "browser_download_url": "https://x.invalid/q", "size": 1})
     return {"tag_name": tag, "name": f"Voxwerk {tag}", "body": body, "assets": assets,
             "html_url": f"https://github.com/gaberdiel3d/Voxwerk/releases/tag/{tag}"}  # fmt: skip
@@ -73,7 +80,17 @@ class TestReleaseAuswerten:
         assert fassung.nummer == "0.9.1"
         assert fassung.setup_url == "https://example.invalid/v0.9.1/setup.exe"
         assert fassung.setup_groesse == 1234
+        assert fassung.setup_name == "Voxwerk-Setup-0.9.1.exe"
         assert "Update-Knopf" in fassung.notizen
+
+    def test_unter_linux_das_linux_setup(self):
+        fassung = akt.werte_release_aus(_release(), plattform="linux")
+        assert fassung.setup_url == "https://example.invalid/v0.9.1/setup-linux.sh"
+        assert fassung.setup_name == "Voxwerk-Setup-0.9.1-linux.sh"
+        assert fassung.setup_groesse == 4321
+
+    def test_auf_anderen_systemen_kein_setup(self):
+        assert akt.werte_release_aus(_release(), plattform="darwin").setup_url is None
 
     def test_ohne_setup_datei_kein_download(self):
         assert akt.werte_release_aus(_release(setup=False)).setup_url is None
@@ -147,6 +164,12 @@ class TestInstallation:
         monkeypatch.setattr(sys, "prefix", str(tmp_path / "umgebung"))
         assert akt.installationsordner() == tmp_path
 
+    def test_unter_linux_am_deinstaller_erkannt(self, tmp_path, monkeypatch):
+        (tmp_path / "deinstallieren.sh").write_text("")
+        (tmp_path / "umgebung").mkdir()
+        monkeypatch.setattr(sys, "prefix", str(tmp_path / "umgebung"))
+        assert akt.installationsordner() == tmp_path
+
     def test_die_entwicklungsumgebung_ist_keine_installation(self, tmp_path, monkeypatch):
         (tmp_path / "envs" / "so").mkdir(parents=True)
         monkeypatch.setattr(sys, "prefix", str(tmp_path / "envs" / "so"))
@@ -161,6 +184,16 @@ class TestInstallation:
         assert argumente[0] == str(datei)
         assert "/SILENT" in argumente
         assert isinstance(argumente, list)
+
+    def test_unter_linux_still_mit_bash(self, tmp_path, monkeypatch):
+        aufrufe = []
+        monkeypatch.setattr(akt.subprocess, "Popen", lambda *a, **k: aufrufe.append((a, k)))
+        monkeypatch.setattr(akt.sys, "platform", "linux")
+        datei = tmp_path / "Voxwerk-Setup-0.9.1-linux.sh"
+        akt.starte_setup(datei)
+        (argumente,), k = aufrufe[0]
+        assert argumente == ["bash", str(datei), "--still"]
+        assert k.get("start_new_session") is True
 
     def test_die_eigene_fassung_ist_lesbar(self):
         akt.lies_fassung(akt.installierte_fassung())
@@ -177,8 +210,11 @@ def test_kurzfassung_schneidet_lange_notizen():
 
 def test_keine_stillen_pfade(tmp_path):
     """Der Download landet im angegebenen Ordner und nirgends sonst."""
-    assert akt.download_ziel(tmp_path, "0.9.1") == tmp_path / "Voxwerk-Setup-0.9.1.exe"
-    assert isinstance(akt.download_ziel(Path(tmp_path), "1.0.0"), Path)
+    name = "Voxwerk-Setup-0.9.1.exe"
+    assert akt.download_ziel(tmp_path, name) == tmp_path / name
+    assert isinstance(akt.download_ziel(Path(tmp_path), name), Path)
+    with pytest.raises(ValueError):
+        akt.download_ziel(tmp_path, "../boese.exe")
 
 
 # --------------------------------------------------------------------------- #

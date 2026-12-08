@@ -2,3 +2,5 @@
 *.py text eol=lf
 *.md text eol=lf
 *.yaml text eol=lf
+# Shell-Skripte laufen unter Linux: immer mit Unix-Zeilenenden (installer/linux/kopf.sh).
+*.sh text eol=lf

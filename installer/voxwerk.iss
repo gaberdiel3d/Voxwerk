@@ -66,6 +66,12 @@ german.SacTest=Smart App Control ist auf diesem PC im TESTMODUS.%n%nWindows beob
 english.SacTest=Smart App Control is in EVALUATION mode on this PC.%n%nWindows is watching which programs you use and will then decide whether to turn the feature on. Once it is on, Windows may block individual Voxwerk files because Voxwerk is not digitally signed (yet).%n%nVoxwerk installs the packages that are known to run under Smart App Control. If Voxwerk stops starting later, let us know on Discord.
 german.SacAus=Smart App Control ist auf diesem PC ausgeschaltet. Es ist nichts zu beachten.%n%nGut zu wissen: Voxwerk lädt während der Installation Python und die nötigen Pakete aus dem Internet (bis etwa 1 GB) und braucht rund 2,5 GB Speicherplatz. Beim ersten Mal dauert das 5 bis 15 Minuten; der Installer zeigt den Fortschritt.
 english.SacAus=Smart App Control is turned off on this PC. Nothing to watch out for.%n%nGood to know: during installation Voxwerk downloads Python and the required packages from the internet (up to about 1 GB) and needs about 2.5 GB of disk space. The first time this takes 5 to 15 minutes; the setup shows the progress.
+german.SpracheTitel=Sprache des Programms
+english.SpracheTitel=Program language
+german.SpracheUntertitel=In welcher Sprache soll Voxwerk starten?
+english.SpracheUntertitel=Which language should Voxwerk start in?
+german.SpracheText=Du kannst die Sprache später jederzeit unter Einstellungen ändern.
+english.SpracheText=You can change the language at any time later under Settings.
 german.SchrittLaden=Lade Miniforge herunter (%1 von %2 MB) ...
 english.SchrittLaden=Downloading Miniforge (%1 of %2 MB) ...
 german.SchrittMiniforge=Installiere Miniforge ...
@@ -122,6 +128,7 @@ const
 
 var
   Gelungen: Boolean;
+  SprachSeite: TInputOptionWizardPage;
 
 function SacZustand(): Cardinal;
 { 0 aus, 1 an, 2 Testmodus; fehlt der Wert (aeltere Windows-Fassungen), gilt "aus". }
@@ -147,6 +154,32 @@ begin
   end;
   Seite := CreateOutputMsgPage(wpLicense, CustomMessage('SacTitel'),
     CustomMessage('SacUntertitel'), Text);
+
+  { Nur die Sprache im Programm (Nutzer, 08.12.2026); vorausgewaehlt die des Installers. }
+  SprachSeite := CreateInputOptionPage(wpSelectTasks, CustomMessage('SpracheTitel'),
+    CustomMessage('SpracheUntertitel'), CustomMessage('SpracheText'), True, False);
+  SprachSeite.Add('Deutsch');
+  SprachSeite.Add('English');
+  if ActiveLanguage() = 'german' then
+    SprachSeite.SelectedValueIndex := 0
+  else
+    SprachSeite.SelectedValueIndex := 1;
+end;
+
+procedure SetzeProgrammsprache();
+{ Dieselbe Stelle, an der das Programm sie liest (ui/qt/ablage.py, QSettings "Voxwerk",
+  "Oberflaeche", Wert "sprache"). Bei einem stillen Update bleibt die Wahl des Nutzers. }
+var
+  Kuerzel: String;
+begin
+  if WizardSilent() then
+    Exit;
+  if SprachSeite.SelectedValueIndex = 0 then
+    Kuerzel := 'de'
+  else
+    Kuerzel := 'en';
+  RegWriteStringValue(HKCU, 'Software\Voxwerk\Oberflaeche', 'sprache', Kuerzel);
+  Log('sprache: ' + Kuerzel);
 end;
 
 function EinrichtungGelungen(): Boolean;
@@ -294,6 +327,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then
     Exit;
+  SetzeProgrammsprache();
   try
     RichteEin();
     Gelungen := True;

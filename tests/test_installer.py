@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 WURZEL = Path(__file__).resolve().parents[1]
@@ -137,3 +138,54 @@ def test_die_deinstallation_raeumt_auf_und_jeder_abschnitt_steht_einmal() -> Non
     aufraeumen = text.split("[UninstallDelete]")[1].split("\n[")[0]
     for ordner in ("umgebung", "miniforge3", "quelle"):
         assert rf'Name: "{{app}}\{ordner}"' in aufraeumen, ordner
+
+
+# --------------------------------------------------------------------------- #
+# Linux (installer/linux/kopf.sh)
+# --------------------------------------------------------------------------- #
+
+KOPF = INSTALLER / "linux" / "kopf.sh"
+
+
+def test_linux_kopf_hat_unix_zeilenenden_und_endet_mit_der_marke() -> None:
+    roh = KOPF.read_bytes()
+    assert b"\r" not in roh
+    assert roh.endswith(b"\n__VOXWERK_ARCHIV__\n")
+    assert roh.count(b"__VOXWERK_ARCHIV__") == 3  # Hinweis im Kopf, awk-Muster, Marke
+
+
+def test_linux_tauscht_dieselben_pakete_wie_windows() -> None:
+    treffer = re.search(r'^GETAUSCHT="([a-z ]+)"$', KOPF.read_text(encoding="utf-8"), re.MULTILINE)
+    assert treffer
+    assert set(treffer.group(1).split()) == _getauscht_installer()
+
+
+def test_linux_nutzt_dieselbe_paketliste_und_braucht_kein_root() -> None:
+    text = KOPF.read_text(encoding="utf-8")
+    assert "quelle/installer/umgebung.yml" in text
+    # sudo nur im Hinweis auf fehlende Systembibliotheken, nie als Befehl.
+    for zeile in text.splitlines():
+        if "sudo" in zeile:
+            assert zeile.lstrip().startswith("echo"), zeile
+
+
+def test_linux_deinstaller_passt_zur_erkennung_im_programm() -> None:
+    """`aktualisierung.installationsordner` erkennt eine Linux-Installation an diesem Namen."""
+    import inspect
+
+    from voxwerk import aktualisierung
+
+    assert '"$ZIEL/deinstallieren.sh"' in KOPF.read_text(encoding="utf-8")
+    assert '"deinstallieren.sh"' in inspect.getsource(aktualisierung.installationsordner)
+    assert '"--still"' in inspect.getsource(aktualisierung.starte_setup)
+
+
+def test_linux_kopf_ist_gueltiges_bash() -> None:
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("Kein bash auf diesem Rechner")
+    ergebnis = subprocess.run([bash, "-n", str(KOPF)], capture_output=True, text=True)
+    assert ergebnis.returncode == 0, ergebnis.stderr

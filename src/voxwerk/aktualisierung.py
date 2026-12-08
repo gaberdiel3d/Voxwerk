@@ -8,9 +8,11 @@ Ohne Qt; die Oberfläche (`ui/qt/aktualisieren.py`) ruft das in einem eigenen Fa
 der Fassung im User-Agent (GitHub verlangt einen). Keine Nutzerdaten, keine Kennung des Rechners.
 Entwürfe und Vorabfassungen liefert dieser Endpunkt nicht.
 
-**Wie ein Update läuft:** Die Setup.exe des Releases wird heruntergeladen und mit `/SILENT`
-gestartet; das Programm beendet sich. Das Setup trägt dieselbe AppId wie jede Fassung
-(`installer/voxwerk.iss`), installiert sich also über die alte und startet Voxwerk danach neu.
+**Wie ein Update läuft:** Das Setup des Releases für dieses System wird heruntergeladen und still
+gestartet; das Programm beendet sich. Unter Windows die Setup.exe mit `/SILENT` (dieselbe AppId
+wie jede Fassung, `installer/voxwerk.iss`), unter Linux das Skript mit `--still`
+(`installer/linux/kopf.sh`). Beide installieren sich über die alte Fassung und starten Voxwerk
+danach neu.
 Nur eine Installation aus dem Setup lässt sich so aktualisieren; wer aus dem Quellcode arbeitet,
 nimmt git (`installationsordner()` gibt dann `None`).
 """
@@ -31,7 +33,11 @@ from typing import Any
 REPOSITORY = "gaberdiel3d/Voxwerk"
 API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPOSITORY}/releases"
-SETUP_MUSTER = re.compile(r"^Voxwerk-Setup-.+\.exe$", re.IGNORECASE)
+SETUP_MUSTER = {
+    "win32": re.compile(r"^Voxwerk-Setup-[\d.]+\.exe$", re.IGNORECASE),
+    "linux": re.compile(r"^Voxwerk-Setup-[\d.]+-linux\.sh$", re.IGNORECASE),
+}
+"""Welche Datei eines Releases das Setup für welches System ist (`sys.platform`)."""
 ZEITLIMIT_S = 10.0
 """Für die Abfrage und je Block des Downloads. Ohne Netz soll der Start nicht hängen."""
 
@@ -52,8 +58,9 @@ class Fassung:
     seite: str
     """Die Seite des Releases im Browser."""
     setup_url: str | None
-    """Die Setup.exe zum Herunterladen; `None`, wenn das Release keine hat."""
+    """Das Setup für dieses System; `None`, wenn das Release keins hat."""
     setup_groesse: int | None
+    setup_name: str | None
 
 
 def lies_fassung(text: str) -> tuple[int, ...]:
@@ -76,20 +83,24 @@ def installierte_fassung() -> str:
     return metadata.version("voxwerk")
 
 
-def werte_release_aus(daten: dict[str, Any]) -> Fassung:
-    """Die Antwort von `releases/latest` als `Fassung`."""
+def werte_release_aus(daten: dict[str, Any], plattform: str = sys.platform) -> Fassung:
+    """Die Antwort von `releases/latest` als `Fassung`, mit dem Setup für `plattform`."""
     if "tag_name" not in daten:
         raise ValueError("Die Antwort von GitHub enthält kein Feld tag_name.")
     nummer = ".".join(str(z) for z in lies_fassung(str(daten["tag_name"])))
-    setup = next(
-        (a for a in daten.get("assets", []) if SETUP_MUSTER.match(str(a.get("name", "")))), None
-    )
+    muster = SETUP_MUSTER.get(plattform)
+    setup = None
+    if muster is not None:
+        setup = next(
+            (a for a in daten.get("assets", []) if muster.match(str(a.get("name", "")))), None
+        )
     return Fassung(
         nummer=nummer,
         notizen=str(daten.get("body") or ""),
         seite=str(daten.get("html_url") or RELEASES_URL),
         setup_url=None if setup is None else str(setup["browser_download_url"]),
         setup_groesse=None if setup is None else int(setup.get("size") or 0) or None,
+        setup_name=None if setup is None else str(setup["name"]),
     )
 
 
@@ -122,9 +133,11 @@ def kurzfassung(notizen: str, zeilen: int = 15) -> str:
     return "\n".join([*inhalt[:zeilen], "…"])
 
 
-def download_ziel(ordner: Path, nummer: str) -> Path:
-    """Wohin die Setup.exe einer Fassung geladen wird."""
-    return Path(ordner) / f"Voxwerk-Setup-{nummer}.exe"
+def download_ziel(ordner: Path, name: str) -> Path:
+    """Wohin das Setup geladen wird: `name` aus dem Release, nur als Dateiname, nie als Pfad."""
+    if Path(name).name != name or not any(m.match(name) for m in SETUP_MUSTER.values()):
+        raise ValueError(f"Kein gültiger Name für das Setup: {name!r}")
+    return Path(ordner) / name
 
 
 def lade_herunter(
@@ -169,22 +182,27 @@ def lade_herunter(
 def installationsordner() -> Path | None:
     """Der Programmordner, wenn Voxwerk aus dem Setup installiert ist, sonst `None`.
 
-    Das Setup legt die Umgebung unter `<Programmordner>\\umgebung` an und daneben seinen
-    Deinstaller `unins000.exe` (`installer/voxwerk.iss`).
+    Das Setup legt die Umgebung unter `<Programmordner>/umgebung` an und daneben seinen
+    Deinstaller: `unins000.exe` unter Windows (`installer/voxwerk.iss`), `deinstallieren.sh`
+    unter Linux (`installer/linux/kopf.sh`).
     """
     umgebung = Path(sys.prefix)
     ordner = umgebung.parent
-    if umgebung.name.lower() == "umgebung" and (ordner / "unins000.exe").is_file():
+    if umgebung.name.lower() != "umgebung":
+        return None
+    if (ordner / "unins000.exe").is_file() or (ordner / "deinstallieren.sh").is_file():
         return ordner
     return None
 
 
 def starte_setup(datei: Path) -> None:
-    """Startet die Setup.exe still (nur Fortschrittsfenster) und unabhängig von diesem Prozess.
+    """Startet das Setup still und unabhängig von diesem Prozess.
 
     Danach muss sich das Programm beenden, damit das Setup seine Dateien ersetzen kann.
     """
-    schalter = 0
     if sys.platform == "win32":
         schalter = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen([str(datei), "/SILENT", "/NORESTART"], creationflags=schalter, close_fds=True)
+        argumente = [str(datei), "/SILENT", "/NORESTART"]
+        subprocess.Popen(argumente, creationflags=schalter, close_fds=True)
+    else:
+        subprocess.Popen(["bash", str(datei), "--still"], start_new_session=True, close_fds=True)
