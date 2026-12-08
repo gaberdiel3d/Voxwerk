@@ -170,8 +170,21 @@ component. Building the setup: `scripts/installer_bauen.ps1` (needs Inno Setup 6
    Optionally protect areas such as holes with an offset (green).
 3. Choose printer, material and print orientation, then start the run.
 4. Check the result and the report, then export the STL and slice it as usual.
+
 There is also a command line (`python -m voxwerk --help`) for running jobs from a YAML file. See
 [examples/beispiel_konfiguration.yaml](examples/beispiel_konfiguration.yaml).
+
+## Help, tutorials and bug reports
+
+The [Discord server](https://discord.gg/9cjPA6vcUB) is the main place for Voxwerk and is much more active
+than GitHub. There you'll find:
+
+- **Tutorials** in English and German, step by step from installation to the finished part.
+- **Questions**: ask anything about using Voxwerk.
+- **Bug reports and suggestions**: everything reported there is public, so you can see what is already
+  known and join the discussion.
+
+GitHub issues work too, but you'll usually get a faster answer on Discord.
 
 ## Safety and liability
 
