@@ -104,7 +104,14 @@ Name: "{autodesktop}\Voxwerk"; Filename: "{app}\umgebung\pythonw.exe"; Parameter
 Filename: "{app}\umgebung\pythonw.exe"; Parameters: "-m voxwerk oberflaeche"; WorkingDir: "{userdocs}"; Description: "{cm:LaunchProgram,Voxwerk}"; Flags: nowait postinstall; Check: EinrichtungGelungen
 
 [UninstallDelete]
-; Was die Einrichtung (Abschnitt [Code]
+; Was die Einrichtung im Code-Abschnitt angelegt hat. Ein schon vorher vorhandenes Miniforge
+; des Nutzers liegt nicht im Programmordner und bleibt unberuehrt.
+Type: filesandordirs; Name: "{app}\umgebung"
+Type: filesandordirs; Name: "{app}\miniforge3"
+Type: filesandordirs; Name: "{app}\quelle"
+Type: files; Name: "{app}\installation.log"
+
+[Code]
 const
   MiniforgeUrl = 'https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Windows-x86_64.exe';
   MiniforgeDatei = 'Miniforge3-Windows-x86_64.exe';
@@ -195,8 +202,8 @@ begin
     WizardForm.ProgressGauge.Max := ProgressMax div 1024;
     WizardForm.ProgressGauge.Position := Progress div 1024;
   end;
-  WizardForm.StatusLabel.Caption := FmtMessage(CustomMessage('SchrittLaden'),
-    [IntToStr(Progress div 1048576), IntToStr(ProgressMax div 1048576)]);
+  WizardForm.StatusLabel.Caption := FmtMessage(CustomMessage('SchrittLaden'), [IntToStr(
+    Progress div 1048576), IntToStr(ProgressMax div 1048576)]);
   Result := True;
 end;
 

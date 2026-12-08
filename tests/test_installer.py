@@ -125,3 +125,15 @@ def test_die_genannten_dateien_gibt_es() -> None:
     text = ISS.read_text(encoding="utf-8")
     for quelle in re.findall(r'Source: "\{#Quelle\}\\([^"*]+)"', text):
         assert (WURZEL / quelle).exists() or (INSTALLER / Path(quelle).name).exists(), quelle
+
+
+def test_die_deinstallation_raeumt_auf_und_jeder_abschnitt_steht_einmal() -> None:
+    """Am 08.12.2026 schnitt ein Umbau den Abschnitt [UninstallDelete] ab, ohne dass ein Test
+    es merkte; Inno Setup baute danach nicht mehr."""
+    text = ISS.read_text(encoding="utf-8")
+    kopfzeilen = re.findall(r"^\[(\w+)\]\s*$", text, re.MULTILINE)
+    assert len(kopfzeilen) == len(set(kopfzeilen))
+    assert {"Setup", "Files", "Icons", "Run", "UninstallDelete", "Code"} <= set(kopfzeilen)
+    aufraeumen = text.split("[UninstallDelete]")[1].split("\n[")[0]
+    for ordner in ("umgebung", "miniforge3", "quelle"):
+        assert f'Name: "{{app}}\{ordner}"' in aufraeumen, ordner
