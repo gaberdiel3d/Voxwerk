@@ -72,6 +72,48 @@ parts, but expect rough edges. Feedback and bug reports are very welcome on
 - **Tested on Windows 11 (64-bit).** On Linux, installing and starting were tested on Ubuntu 24.04 (WSL); real use on Linux is still untested.
 - Material strength values come from manufacturer datasheets, not from tests on your printer.
 
+## System requirements
+
+|               | Minimum                                    | Recommended     |
+|---------------|--------------------------------------------|-----------------|
+| OS            | Windows 10/11 or Linux, 64-bit             | same            |
+| CPU           | 4 cores                                    | 6 cores or more |
+| RAM           | 16 GB                                      | 32 GB           |
+| Disk          | about 3 GB, plus space for your projects   | same            |
+| Graphics card | not needed, Voxwerk runs on the CPU only   |                 |
+
+**How much your part needs** depends on the number of voxels (elements):
+
+- Memory: roughly **10 GB of RAM per million elements**.
+- Halving the voxel size gives **8 times as many elements**, so 8 times the memory and a much longer run.
+- Before each run Voxwerk estimates memory and time and warns you if it won't fit.
+
+**Measured examples** (all on one PC: Ryzen 5 3600, 6 cores, 24 GB RAM):
+
+| Part | Elements | Time per iteration | Whole run |
+|---|---|---|---|
+| Fontblock (pictures above) | 1.25 million | about 13 s | about 30 min |
+| U-holder with very fine voxels (0.6 mm) | 12 million | about 145 s | stopped, estimated almost 6 hours |
+
+To be honest: large parts with very fine voxels are slow right now and can need more memory than a normal
+PC has. Making Voxwerk faster and less memory-hungry is one of my main goals for the next updates.
+
+## Planned features
+
+These are plans, not promises, and there are no fixed dates.
+
+- **Pin fixture** (next up): a hole with a pin behaves like in the real part. The pin only pushes on the
+  side it touches, and you choose whether it can turn or slide.
+- **Faster and leaner calculation**: compiled calculation kernels, less memory per element, and finer voxels
+  only where the part needs them (thin walls, holes, load areas).
+- **Faster strength check** on the finished mesh.
+- **Isotropic mode**: isotropic materials such as metals can already be calculated today; this mode will
+  be developed further.
+- **More load types**: enforced displacement, bolt preload, buckling check, and a minimum natural frequency
+  (for parts near motors that must not resonate).
+- **Assemblies**: several parts that pass loads to each other, and you choose which ones get optimized.
+- **Smoother export**: choose the smoothing, up to smooth CAD surfaces instead of triangles.
+
 ## Installation (Windows 10/11, 64-bit)
 
 1. Download **`Voxwerk-Setup-<version>.exe`** from the
@@ -127,9 +169,6 @@ The script creates a conda environment named `so` with the development tools and
 component. Building the setup: `scripts/installer_bauen.ps1` (needs Inno Setup 6).
 
 </details>
-
-**Memory:** finer voxel sizes need more RAM. Voxwerk estimates memory and time before each run and
-warns you if it won't fit.
 
 ## Quick start
 
