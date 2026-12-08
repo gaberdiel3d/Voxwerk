@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Voxwerk contributors
 """Sätze mit Werten werden übersetzt: Vorlagen mit Lücken (Nutzer, 27.11.2026).
 
-Die Meldungen entstehen im Quelltext als f-Strings auf Deutsch (CLAUDE.md: deutsche Fehlermeldung).
+Die Meldungen entstehen im Quelltext als f-Strings auf Deutsch (CONTRIBUTING.md: deutsche
+Fehlermeldung).
 Angezeigt werden sie in der eingestellten Sprache: `uebersetze` erkennt einen fertigen deutschen
 Satz an seiner Vorlage (`VORLAGEN`, Lücken `{0}`, `{1}` ...), nimmt die Werte heraus und setzt sie
 in die englische Vorlage ein. Ein Wert, der selbst eine Meldung ist, wird mitübersetzt.

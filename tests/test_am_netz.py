@@ -227,7 +227,7 @@ class TestDieGrenzeIstUnabhaengigVomBandDesNachweises:
 
 
 class TestDieKonstantenFuerDenBericht:
-    """CLAUDE.md: "Interne Programmkonstanten stehen im Konzept und im Bericht"."""
+    """CONTRIBUTING.md: "Interne Programmkonstanten stehen im Konzept und im Bericht"."""
 
     def test_alle_nachweiskonstanten_kommen_vor(self):
         zeilen = interne_konstanten(2.0)

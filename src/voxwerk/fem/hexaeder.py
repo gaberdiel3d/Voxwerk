@@ -7,7 +7,7 @@ trilineares Hexaeder (H8) mit 2x2x2 Gauss-Punkten. Bei kubischen Elementen und
 fester Konstitutivmatrix ist K_e proportional zu h (B proportional 1/h, Volumen
 proportional h^3); die Einheitsmatrix wird einmal berechnet."
 
-Konventionen (verbindlich, siehe CLAUDE.md):
+Konventionen (verbindlich, siehe CONTRIBUTING.md):
 - Lokale Knoten: x am schnellsten, dann y, dann z -- identisch zu pyMOTO.
 - Freiheitsgrad = 3 * Knoten + Richtung.
 - Voigt-Reihenfolge (xx, yy, zz, yz, xz, xy), Schub als Ingenieurs-Scherung.

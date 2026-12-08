@@ -315,7 +315,7 @@ class TestDerGesamtstatus:
         assert (ziel / "bericht.html").is_file()
 
     def test_die_konstanten_des_nachweises_stehen_im_bericht(self, projekt: Path, monkeypatch):
-        """CLAUDE.md: "Interne Programmkonstanten stehen im Konzept und im Bericht".
+        """CONTRIBUTING.md: "Interne Programmkonstanten stehen im Konzept und im Bericht".
 
         Bis zum 01.11.2026 listete der Abschnitt nur die Konstanten des
         Optimierers; die des Nachweises (Band, Mindestkante, Ordnung,

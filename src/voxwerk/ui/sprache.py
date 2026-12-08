@@ -26,7 +26,7 @@ Sprachfragen. Eine Fehlermeldung aus der Rechnung bleibt, was sie ist.
 
 Entscheidung des Nutzers: Alles, was das Programm zeigt, gibt es auch auf
 Englisch -- auch die Meldungen der Rechnung (Konzept, „Sprache der
-Anzeige“). Im Quelltext bleiben sie deutsche f-Strings (CLAUDE.md). Zu jedem
+Anzeige“). Im Quelltext bleiben sie deutsche f-Strings (CONTRIBUTING.md). Zu jedem
 gibt es in `sprache_vorlagen.VORLAGEN` eine Vorlage mit Lücken; `uebersetze`
 erkennt den fertigen Satz daran, nimmt die Werte heraus und setzt sie in die
 englische Fassung. `tests/test_uebersetzung_vollstaendig.py` verlangt für

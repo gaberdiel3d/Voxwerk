@@ -765,7 +765,7 @@ def nachweisnetzgroesse(
 def interne_konstanten(voxelkante_mm: float) -> dict[str, tuple[str, str]]:
     """Die Programmkonstanten dieses Moduls für den Bericht.
 
-    CLAUDE.md: "Interne Programmkonstanten stehen im Konzept und im
+    CONTRIBUTING.md: "Interne Programmkonstanten stehen im Konzept und im
     Bericht." Je Zeile Wert mit Einheit und ein Satz Bedeutung, der mit dem
     Namen der Konstante beginnt, damit sie im Code und im Konzept zu finden
     ist. **Die Werte werden hier aus den Konstanten gelesen**, nicht ein

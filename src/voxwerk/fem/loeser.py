@@ -56,7 +56,7 @@ STANDARD_MAXIT = 2000
 # und endeten zwei Prozent auseinander. Aufgefallen ist es, weil ein
 # Vergleich zweier Einstellungen dadurch wertlos wurde.
 #
-# CLAUDE.md verlangt "Zufall nur mit festem Seed". Das galt fuer den
+# CONTRIBUTING.md verlangt "Zufall nur mit festem Seed". Das galt fuer den
 # eigenen Code; hier unterlief es eine Abhaengigkeit.
 #
 # **Die Zahl selbst ist beliebig** -- gebraucht wird, dass sie feststeht.

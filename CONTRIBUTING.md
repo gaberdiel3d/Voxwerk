@@ -25,14 +25,33 @@ python -m pytest
 
 ## Regeln für den Code
 
-Die verbindlichen Regeln stehen in `CLAUDE.md`. Die wichtigsten:
+Diese Regeln sind verbindlich. Formeln, Konventionen und Meilensteine stehen in
+[docs/konzept.md](docs/konzept.md); Abweichungen davon bitte zuerst mit Begründung vorschlagen.
+
+### Konventionen
+
+- **Druckkoordinatensystem:** z ist die Druckrichtung. Modell, Lasten und Lager werden einmal gedreht,
+  zurückgedreht wird erst beim Export.
+- **Einheiten** intern mm, t, s, N, MPa (Dichte in t/mm³). Umgerechnet wird nur an Ein- und Ausgabe.
+- **Voigt-Reihenfolge** (xx, yy, zz, yz, xz, xy), Schub als Ingenieurs-Scherung.
+- **Nummerierung** von Knoten und Elementen: x am schnellsten, dann y, dann z. Lokale Hexaeder-Knoten in
+  derselben Reihenfolge (wie pyMOTO). Freiheitsgrad = 3·Knoten + Richtung.
+- **nu13:** Kontraktion in z bei Zug in x, also S[2,0] = -nu13/E1.
+- **Zonen:** aktiv = Entwurfsvariable. Geschützt = bleibt im FE-Modell mit Dichte 1, ist keine Variable,
+  zählt nicht zum Volumen und nicht zum Filter. Leer = Dichte 0, keine Variable.
+
+### Code
 
 - **Zuerst der Test, dann der Code.** `python -m pytest` muss grün sein, bevor etwas als fertig gilt.
-- **Einheiten** intern mm, t, s, N, MPa; Druckkoordinatensystem mit z als Druckrichtung; Voigt-Reihenfolge
-  (xx, yy, zz, yz, xz, xy).
-- **Python 3.11 oder neuer, Typannotationen, NumPy vektorisiert.** Keine Schleifen über Elemente in der
-  Optimierungsschleife, kein globaler Zustand, Zufall nur mit festem Seed.
-- **Keine stillen Standardwerte.** Fehlende oder widersprüchliche Eingaben ergeben eine klare Fehlermeldung.
+- **Python 3.11 oder neuer, Typannotationen, NumPy vektorisiert, float64.** Keine Schleifen über Elemente
+  in der Optimierungsschleife, reine Funktionen, kein globaler Zustand, Zufall nur mit festem Seed.
+- **Nichtnullmuster und Indexlisten** einmal aufbauen, je Iteration nur den Wertevektor neu bilden.
+- **Keine stillen Standardwerte.** Fehlende oder widersprüchliche Eingaben ergeben eine klare deutsche
+  Fehlermeldung und Abbruch (die Anzeige übersetzt sie). Interne Programmkonstanten stehen im Konzept und
+  im Bericht.
+- **Neue Abhängigkeiten** nur nach Rücksprache; ihre Lizenz kommt in `docs/stueckliste.md`.
+- **Windows zuerst:** Pfade mit `pathlib`, externe Programme per `subprocess` mit Argumentliste, nicht als
+  Befehlstext.
 - **Jede Stufe der Entwurfskette** hat Vorwärts- und Rückwärtsrechnung und einen Gradiententest.
 - **Formatierung und Prüfung:** `ruff check` und `ruff format --check` müssen sauber sein.
 - **Kopfzeile in jeder Quelldatei:**

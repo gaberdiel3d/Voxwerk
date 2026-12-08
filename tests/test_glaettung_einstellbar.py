@@ -211,7 +211,7 @@ class TestImFenster:
 
 class TestUngueltigerWertWirdGemeldet:
     """Ein ungültiger Wert in der Konfiguration darf nicht still durch die Voreinstellung ersetzt
-    werden (CLAUDE.md: keine stillen Standardwerte; Durchsicht 09.11.2026).
+    werden (CONTRIBUTING.md: keine stillen Standardwerte; Durchsicht 09.11.2026).
 
     Ein Projekt mit so einem Wert lässt sich nicht mehr packen (die Bibliothek prüft den Bereich);
     eine einfache Konfigurationsdatei dagegen kann ihn tragen und wird im Fenster gemeldet.

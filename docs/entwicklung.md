@@ -6,7 +6,7 @@ Die englische Startseite für Nutzer ist das [README](../README.md). Diese Seite
 Eigenstaendiges Python-Programm, kein CAD-Plugin.
 
 **Verbindliche Quelle ist [docs/konzept.md](konzept.md).**
-Die Projektanweisungen für den Code-Assistenten stehen in [CLAUDE.md](../CLAUDE.md).
+Die Regeln für den Code stehen in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Stand
 

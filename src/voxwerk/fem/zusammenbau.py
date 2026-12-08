@@ -23,7 +23,7 @@ verändert (kein globaler Zustand).
 ## Herleitung (die einzige Stelle)
 
 Gitter mit nnx = nelx+1, nny, nnz Knoten, Knoten n = ix + nnx·(iy + nny·iz),
-Freiheitsgrad 3·n + r (Konvention, `CLAUDE.md`). Zwei Knoten teilen genau dann
+Freiheitsgrad 3·n + r (Konvention, `CONTRIBUTING.md`). Zwei Knoten teilen genau dann
 ein Element, wenn sie sich in jeder Richtung um höchstens 1 unterscheiden.
 
 1. **Nachbarcode.** Für einen Versatz (dx, dy, dz) aus {-1, 0, 1}^3 sei

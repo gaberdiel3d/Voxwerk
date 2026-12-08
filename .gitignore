@@ -66,3 +66,10 @@ examples/*_ergebnisse/
 # Skripte fuer den Discord-Server des Nutzers: enthalten einen Bot-Token im Klartext und gehoeren
 # nicht in dieses Repository (14.11.2026)
 Discord/
+
+# Anweisungen und Skills der Code-Assistenten (Claude Code, Codex): bleiben lokal, gehoeren nicht
+# ins oeffentliche Repo. Die Regeln fuer den Code stehen in CONTRIBUTING.md.
+CLAUDE.md
+.claude/
+AGENTS.md
+.agents/

@@ -25,7 +25,7 @@ Für sich genommen sind das 1e-16. Das Abbruchkriterium liegt aber mit
 bis 0,005, siehe Arbeitsstand) -- eine Iteration früher oder später
 abzubrechen macht daraus zwei Prozent im Ergebnis.
 
-CLAUDE.md verlangt: "Zufall nur mit festem Seed". Das galt für den
+CONTRIBUTING.md verlangt: "Zufall nur mit festem Seed". Das galt für den
 eigenen Code und wurde von einer Abhängigkeit unterlaufen.
 """
 
