@@ -1,0 +1,60 @@
+# Meldet ein neues Release im Discord-Kanal #releases.
+#
+# Die Webhook-Adresse steht als Repository-Secret DISCORD_RELEASES_WEBHOOK (Settings -> Secrets and
+# variables -> Actions), nie im Code. Vorabversionen werden nicht gemeldet: der Update-Knopf im
+# Programm bietet sie auch nicht an. Die Texte des Releases kommen nur als Umgebungsvariablen in das
+# Skript, nicht als ${{ }} in den Befehl (sonst koennte ein Release-Text Befehle einschleusen).
+name: Release nach Discord
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  discord:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Nachricht senden
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
+          TAG: ${{ github.event.release.tag_name }}
+          TITEL: ${{ github.event.release.name }}
+          NOTIZEN: ${{ github.event.release.body }}
+          LINK: ${{ github.event.release.html_url }}
+          # Rolle "Update Pings" auf dem Voxwerk-Server
+          ROLLE: "1571215264132112436"
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::error::Das Secret DISCORD_RELEASES_WEBHOOK fehlt."
+            exit 1
+          fi
+          python3 - <<'PY' > nachricht.json
+          import json, os
+
+          tag = os.environ["TAG"]
+          titel = os.environ.get("TITEL") or f"Voxwerk {tag.lstrip('v')}"
+          notizen = os.environ.get("NOTIZEN", "").strip()
+          if len(notizen) > 3500:
+              notizen = notizen[:3500].rsplit("\n", 1)[0] + "\n\n…"
+          rolle = os.environ["ROLLE"]
+          print(json.dumps({
+              "username": "Voxwerk Releases",
+              "content": (
+                  f"🎉 **{titel}** is out! / ist da! <@&{rolle}>\n"
+                  "Update: *File → Check for updates* / *Datei → Nach Updates suchen*"
+              ),
+              "embeds": [{
+                  "title": titel,
+                  "url": os.environ["LINK"],
+                  "description": notizen or "—",
+                  "color": 0xF0A030,
+              }],
+              "allowed_mentions": {"roles": [rolle]},
+          }))
+          PY
+          curl --fail-with-body -sS -H "Content-Type: application/json" \
+            --data @nachricht.json "$WEBHOOK"
