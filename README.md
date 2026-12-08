@@ -15,8 +15,18 @@
   <a href="LICENSE">Apache-2.0</a>
 </p>
 
-<!-- Screenshots: original part → optimized part → stress view → printed part -->
-
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/original_marked.png" alt="Original block with mounts, forces and bed face marked"></td>
+    <td width="33%"><img src="docs/images/optimized.png" alt="Optimized part"></td>
+    <td width="33%"><img src="docs/images/stress.png" alt="Stress in the optimized part"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The original: mounts (blue), forces (red), bed face (orange)</sub></td>
+    <td align="center"><sub>The optimized part</sub></td>
+    <td align="center"><sub>Stress in the optimized part (von Mises)</sub></td>
+  </tr>
+</table>
 ---
 
 ## What it does
@@ -128,7 +138,6 @@ warns you if it won't fit.
    Optionally protect areas such as holes with an offset (green).
 3. Choose printer, material and print orientation, then start the run.
 4. Check the result and the report, then export the STL and slice it as usual.
-
 There is also a command line (`python -m voxwerk --help`) for running jobs from a YAML file. See
 [examples/beispiel_konfiguration.yaml](examples/beispiel_konfiguration.yaml).
 
