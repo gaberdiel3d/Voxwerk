@@ -5,7 +5,7 @@
 # nur in zwei Testdateien). Begruendungen fuer jede Zeile stehen dort, nicht
 # hier; tests/test_installer.py prueft, dass beide nicht auseinanderlaufen.
 #
-# Danach tauscht installer/einrichten.ps1 scipy, matplotlib und pyamg gegen
+# Danach tauscht der Installer (installer/voxwerk.iss, Konstante Getauscht) scipy, matplotlib und pyamg gegen
 # ihre PyPI-Fassung (Smart App Control), wie scripts/umgebung_einrichten.ps1.
 name: voxwerk
 channels:

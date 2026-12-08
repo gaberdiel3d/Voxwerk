@@ -22,7 +22,6 @@ INSTALLER = WURZEL / "installer"
 LAUFZEIT = INSTALLER / "umgebung.yml"
 ENTWICKLUNG = WURZEL / "environment.yml"
 ISS = INSTALLER / "voxwerk.iss"
-EINRICHTEN = INSTALLER / "einrichten.ps1"
 
 NUR_ENTWICKLUNG = {"pytest", "mypy", "ruff", "calculix", "gmsh", "pymeshfix"}
 # Laufzeitpakete, die environment.yml nicht führt (dort per Hand nachinstalliert).
@@ -70,17 +69,33 @@ def test_laufzeit_bringt_alles_fuer_das_programm_mit() -> None:
     assert noetig <= set(_pakete(LAUFZEIT))
 
 
-def _getauscht(skript: Path) -> set[str]:
-    text = skript.read_text(encoding="utf-8")
+def _getauscht_entwicklung() -> set[str]:
+    text = (WURZEL / "scripts" / "umgebung_einrichten.ps1").read_text(encoding="utf-8")
     treffer = re.search(r"--force-reinstall --no-deps[^\n]*\n\s*([a-z ]+)", text)
-    assert treffer, f"Kein Paket-Tausch in {skript.name} gefunden"
+    assert treffer, "Kein Paket-Tausch in umgebung_einrichten.ps1 gefunden"
+    return set(treffer.group(1).split())
+
+
+def _getauscht_installer() -> set[str]:
+    treffer = re.search(r"Getauscht = '([a-z ]+)';", ISS.read_text(encoding="utf-8"))
+    assert treffer, "Keine Konstante Getauscht in voxwerk.iss"
     return set(treffer.group(1).split())
 
 
 def test_der_tausch_gegen_pypi_ist_derselbe_wie_in_der_entwicklung() -> None:
-    entwicklung = _getauscht(WURZEL / "scripts" / "umgebung_einrichten.ps1")
-    assert entwicklung == {"scipy", "matplotlib", "pyamg"}
-    assert _getauscht(EINRICHTEN) == entwicklung
+    assert _getauscht_entwicklung() == {"scipy", "matplotlib", "pyamg"}
+    assert _getauscht_installer() == _getauscht_entwicklung()
+
+
+def test_der_installer_braucht_keine_powershell() -> None:
+    """Nutzer, 08.12.2026: Ein schwarzes PowerShell-Fenster wirkt wie ein Virus. Alles laeuft
+    unsichtbar aus dem Installer; kein Programm wird mit sichtbarem Fenster gestartet."""
+    text = ISS.read_text(encoding="utf-8").lower()
+    code = text[text.index("[code]") :]
+    assert "powershell" not in code.replace("umgebung_einrichten.ps1", "")
+    assert "sw_show" not in code
+    assert "sw_hide" in code
+    assert not list(INSTALLER.glob("*.ps1"))
 
 
 def test_die_installer_kennung_steht_fest() -> None:
