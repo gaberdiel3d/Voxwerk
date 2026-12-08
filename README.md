@@ -88,13 +88,6 @@ parts, but expect rough edges. Feedback and bug reports are very welcome on
 - Halving the voxel size gives **8 times as many elements**, so 8 times the memory and a much longer run.
 - Before each run Voxwerk estimates memory and time and warns you if it won't fit.
 
-**Measured examples** (all on one PC: Ryzen 5 3600, 6 cores, 24 GB RAM):
-
-| Part | Elements | Time per iteration | Whole run |
-|---|---|---|---|
-| Fontblock (pictures above) | 1.25 million | about 13 s | about 30 min |
-| U-holder with very fine voxels (0.6 mm) | 12 million | about 145 s | stopped, estimated almost 6 hours |
-
 To be honest: large parts with very fine voxels are slow right now and can need more memory than a normal
 PC has. Making Voxwerk faster and less memory-hungry is one of my main goals for the next updates.
 
