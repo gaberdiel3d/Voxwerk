@@ -59,7 +59,7 @@ Voxwerk is in active development and has not reached version 1.0 yet. It runs an
 parts, but expect rough edges. Feedback and bug reports are very welcome on
 [Discord](https://discord.gg/9cjPA6vcUB).
 
-- **Tested on Windows 11 (64-bit).** Linux is planned but not tested yet.
+- **Tested on Windows 11 (64-bit).** On Linux, installing and starting were tested on Ubuntu 24.04 (WSL); real use on Linux is still untested.
 - Material strength values come from manufacturer datasheets, not from tests on your printer.
 
 ## Installation (Windows 10/11, 64-bit)
@@ -67,12 +67,13 @@ parts, but expect rough edges. Feedback and bug reports are very welcome on
 1. Download **`Voxwerk-Setup-<version>.exe`** from the
    [Releases page](https://github.com/gaberdiel3d/Voxwerk/releases/latest).
 2. Run it. No administrator rights are needed.
-3. The setup downloads Python and all required packages (up to about 1 GB; about 2.5 GB of disk space). The first installation
-   takes 5 to 15 minutes; a window shows the progress. If you already have Miniforge, it is detected
-   and reused.
+3. Choose the program language (German or English).
+4. The setup downloads Python and all required packages (up to about 1 GB; about 2.5 GB of disk
+   space). The first installation takes 5 to 15 minutes; the setup shows the progress. If you
+   already have Miniforge, it is detected and reused.
 
 Afterwards Voxwerk is in the Start menu (and on the desktop, if you chose that). Language and decimal
-separator can be switched under *Settings*.
+separator can be changed later under *Settings*.
 
 **"Windows protected your PC"?** Voxwerk is not digitally signed yet, so Windows SmartScreen warns about
 the download. Click **More info → Run anyway**. If **Smart App Control** is turned on, Windows may block
@@ -85,6 +86,22 @@ over the old version, and your settings and projects stay.
 
 **Uninstalling:** *Settings → Apps → Voxwerk → Uninstall*. This also removes the Python environment that
 the setup created.
+
+## Installation (Linux, x86_64 or ARM64)
+
+Download **`Voxwerk-Setup-<version>-linux.sh`** from the
+[Releases page](https://github.com/gaberdiel3d/Voxwerk/releases/latest) and run it in a terminal:
+
+```bash
+bash Voxwerk-Setup-0.9.0-linux.sh
+```
+
+No root rights are needed. Everything goes to `~/.local/share/voxwerk`, and Voxwerk appears in your
+application menu. The setup asks for the program language (or pass `--sprache en`); like on Windows it
+downloads Miniforge only if you don't have it yet. Updates work the same way from *File → Check for
+updates …*. To uninstall, run `~/.local/share/voxwerk/deinstallieren.sh`.
+
+If Qt reports missing system libraries, the setup prints the `apt install` line that usually fixes it.
 
 <details>
 <summary>Installing from source (for developers)</summary>

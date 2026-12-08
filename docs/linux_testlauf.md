@@ -90,7 +90,7 @@ Rechner: ______ (Distribution, Version, CPU-Art, RAM)   Python: ______   Datum: 
 | 1 | pytest, nur `[test]` | | | | |
 | 2 | pytest, mit Zusatzpaketen | | | | |
 | 3 | Qt-Tests offscreen | | | | |
-| 3 | Fenster starten | | | | |
+| 3 | Fenster starten | ja | | | 08.12.2026, WSL Ubuntu 24.04 (WSLg), aus dem Linux-Setup `Voxwerk-Setup-0.9.0-linux.sh`: Fenster bleibt offen (2 von 2 Starts nach frischer Installation 30 s ohne Abbruch). Einmal davor endete ein Start nach wenigen Sekunden mit Rückgabe 0, nicht wiederholbar [A: Ursache offen]. Bedient wurde das Fenster nicht; 3D-Ansicht, STEP laden und ein Lauf sind ungeprüft |
 | 4 | Lauf winkel_test | | | | |
 
 Pakete, die sich nicht installieren ließen: ______
