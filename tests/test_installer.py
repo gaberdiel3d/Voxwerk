@@ -136,4 +136,4 @@ def test_die_deinstallation_raeumt_auf_und_jeder_abschnitt_steht_einmal() -> Non
     assert {"Setup", "Files", "Icons", "Run", "UninstallDelete", "Code"} <= set(kopfzeilen)
     aufraeumen = text.split("[UninstallDelete]")[1].split("\n[")[0]
     for ordner in ("umgebung", "miniforge3", "quelle"):
-        assert f'Name: "{{app}}\{ordner}"' in aufraeumen, ordner
+        assert rf'Name: "{{app}}\{ordner}"' in aufraeumen, ordner
