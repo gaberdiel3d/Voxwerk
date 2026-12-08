@@ -102,6 +102,8 @@ These are plans, not promises, and there are no fixed dates.
 - **Faster strength check** on the finished mesh.
 - **Isotropic mode**: isotropic materials such as metals can already be calculated today; this mode will
   be developed further.
+- **Infill**: today the part is calculated as solid, so print it at or near 100 % infill. Later the infill
+  density will be part of the calculation, with material values that depend on it.
 - **More load types**: enforced displacement, bolt preload, buckling check, and a minimum natural frequency
   (for parts near motors that must not resonate).
 - **Assemblies**: several parts that pass loads to each other, and you choose which ones get optimized.
