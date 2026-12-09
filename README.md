@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <b>English</b> · <a href="README.de.md">Deutsch</a>
+</p>
+
+<p align="center">
   <a href="https://discord.gg/9cjPA6vcUB">Discord</a> ·
   <a href="https://ko-fi.com/professorhunter">Ko-fi</a> ·
   <a href="LICENSE">Apache-2.0</a>
@@ -95,9 +99,9 @@ PC has. Making Voxwerk faster and less memory-hungry is one of my main goals for
 
 These are plans, not promises, and there are no fixed dates.
 
-- **Pin fixture** (next up): a hole with a pin behaves like in the real part. The pin only pushes on the
-  side it touches, and you choose whether it can turn or slide.
-- **Faster and leaner calculation**: compiled calculation kernels, less memory per element, and finer voxels
+- **Pin fixture** *(in progress)*: a hole with a pin behaves like in the real part. The pin only pushes on
+  the side it touches, and you choose whether the part can slide along the pin's axis and rotate around it.
+- **Faster and leaner calculation** *(in progress)*: compiled calculation kernels, less memory per element, and finer voxels
   only where the part needs them (thin walls, holes, load areas).
 - **Faster strength check** on the finished mesh.
 - **Isotropic mode**: isotropic materials such as metals can already be calculated today; this mode will
