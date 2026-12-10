@@ -12327,3 +12327,36 @@ ruff check und format über src, tests und spikes: sauber.
   Produkt nutzt "automatisch") nimmt das CSR-Mehrgitter `k.diagonal()` statt fester Plätze, gleich im Wert, rund
   0,13 s je Hierarchie langsamer bei 1 mm.
 - Ein Gitter, dessen feinste Stufe zugleich die gröbste ist, baut das Muster für den direkten Löser zu Recht.
+
+### Durchsicht nach Stufe 2 der Beschleunigung (10.12.2026)
+
+**1. Analyse.** *Gemessen:*
+- **λ_max der feinsten Stufe aus der Elementschranke** (`mehrgitter.elementschranke`, max(λ_0, 1) mit
+  λ_0 = λ_max(diag(K_0)⁻¹K_0)).
+  - Herleitung im Docstring. Getestet gegen den dicht gerechneten Eigenwert mit Lagern, leeren Zonen, Federn
+    und stark anisotropem Werkstoff.
+  - Schärfe am Kragarm 2 mm: Schranke/genau 1,82 (gleichmäßig 0,4), 1,12 (Zufall), 1,74 (fertiger Entwurf);
+    Lanczos × 1,1 liegt bei 1,09 bis 1,10. Die Annahme der Teamanalyse („ähnlich scharf wie beim Stab“) ist
+    damit widerlegt.
+  - Trotzdem gleiche CG-Schritte (2 mm: 12/12, 24/24, 20/21 bei 1e-8). Kragarm 1 mm, 100 Iterationen, sauber
+    gegen eine frische Referenz: 324,1 → 288,1 s, Median 2,51/3,43 → 2,19/3,10 s, CG-Schritte 1305 → 1280,
+    Nachgiebigkeit höchstens 0,21 % anders (Iteration 99: 10,87175 → 10,87300), Spitze 1,429 → 1,430 GB.
+- **Dichtefilter mit vorab transformiertem Kern:** bitgleich zu `fftconvolve`; je Faltung 17,3 → 12,1 ms
+  (Kragarm 1 mm) und 44,1 → 29,4 ms (Fontblock 0,65 mm), bei sechs Faltungen je Iteration.
+
+*Angenommen und offen:* Die Wirkung der Schranke auf andere Bauteile (Fontblock, Kopfhalter) ist nicht gemessen;
+gemessen ist nur der Kragarm. Die Grobstufen rechnen weiter mit Lanczos.
+
+**2. Aufräumen.** Der Kommentar zu `LANCZOS_SCHRITTE` sagt jetzt, dass er nur noch für die Grobstufen gilt.
+Der lokale Import von `fftconvolve` entfällt.
+
+**3. Optimierung.** Siehe 1. **Verworfen:** paralleler Dichtefilter. `scipy.fft` mit `workers=12` bzw.
+`set_workers` brachte nichts: 17,5 gegen 17,3 ms (`fftconvolve`) und 12,2 gegen 12,1 ms (vorab transformiert).
+
+**4. Richtigkeit.** pytest (volle Suite, 1:51 h): 6014 bestanden, 3 übersprungen, 2 fehlgeschlagen.
+- `test_mehrgitter_fest::test_spektralradien_sind_bitgleich_zum_seriellen_lanczos` verglich auch die feinste
+  Stufe mit Lanczos und ist angepasst; danach grün (37 bestanden mit `test_lambda_schranke.py`).
+- `test_lizenz` scheitert an der fremden Datei `tests/test_bambu_datenblaetter.py`.
+
+ruff check und format: sauber. Durchsicht gegen das Konzept: Es legt weder Lanczos noch das Filterverfahren
+fest; der Filter rechnet dieselbe Faltung bitgleich.

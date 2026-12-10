@@ -509,5 +509,7 @@ Messungen im Wortlaut: `docs/arbeitsstand.md`, „Durchsicht nach Stufe 1 der Be
 | Feines Muster nur bei Bedarf, ohne ungemaskte P, int32-Zuordnung | 1 mm: Spitze 1,773 → 1,430 GB | bitgleich |
 | Feiner Produktkern mit vier/zwei Bahnen | 15,45 bzw. 12,06 gegen 11,5 ms | verworfen |
 
-Offen aus der Analyse (Stufe 2, Messreihe nötig): Schranke für λ_max, paralleler Dichtefilter. Stufe 3 (Konzept
+**Stufe 2 (10.12.2026):** λ_max der feinsten Stufe aus der Elementschranke: Kragarm 1 mm, 100 Iterationen
+324 → 288 s, CG-Schritte 1305 → 1280. Dichtefilter mit vorab transformiertem Kern: bitgleich, je Faltung
+−30 %. Paralleler Filter: verworfen (kein Gewinn). Stufe 3 (Konzept
 berührt, nur nach Freigabe): adaptive beta-Fortsetzung, Narrow Band. Danach den Speicherbegrenzer neu eichen.
