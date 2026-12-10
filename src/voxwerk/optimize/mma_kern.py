@@ -434,7 +434,7 @@ def subsolv_numba(epsimin, low, upp, alfa, beta, P, Q, a0, a, b, c, d, x0=None):
 DUAL_TOLERANZ = 1e-10
 """Abbruch: Verletzung jeder Bedingung (projizierter Gradient) <= DUAL_TOLERANZ * (1 + |b_i|).
 
-Programmkonstante. Das Innere-Punkte-Verfahren endet bei einem groessten Residuum um 1e-7
+Programmkonstante. Das Innere-Punkte-Verfahren endet bei einem größten Residuum um 1e-7
 (epsimin = 1e-10 sqrt(n + m)); 1e-10 relativ liegt darunter und ist bei 1e6 Summanden in float64
 noch erreichbar."""
 

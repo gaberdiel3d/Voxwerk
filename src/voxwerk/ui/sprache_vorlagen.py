@@ -3679,6 +3679,9 @@ VORLAGEN: dict[str, str] = {
     "Die Elementfreiheitsgrade müssen die Form ({0}, 24) haben, angegeben ist {1}.": (
         "The element degrees of freedom must have the shape ({0}, 24) (received {1})."
     ),
+    "Die Elementfreiheitsgrade müssen ganzzahlig sein, angegeben ist {0}.": (
+        "The element degrees of freedom must be integers (received {0})."
+    ),
     "Die Sperrmaske muss die Form ({0},) haben, angegeben ist {1}.": (
         "The fixing mask must have the shape ({0},) (received {1})."
     ),

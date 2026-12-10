@@ -496,3 +496,18 @@ gemessenen Verbesserungen und ändern weder die Materialphysik noch die Spezifik
 - Die Oberfläche und die Berichtskette sollten weiter dieselben Eingaben, Annahmen und Prüfergebnisse
   zeigen wie der CLI-Lauf. Vor einer größeren Funktionsausweitung zuerst die offenen realen Teile,
   Validierung des Netznachweises und Auslieferung nach Roadmap abnehmen.
+
+## 14. Stufe 1 vom 10.12.2026
+
+Messungen im Wortlaut: `docs/arbeitsstand.md`, „Durchsicht nach Stufe 1 der Beschleunigung“. Kurz:
+
+| Punkt | Wirkung (gemessen) | Ergebnis |
+|---|---|---|
+| Nachrechnung gibt den Hauptlauf frei, Nachläufe matrixfrei | Kragarm 1,25 mm: Spitze der Nachrechnung 3,32 → 1,29 GB, Lauf 565 → 485 s | gleich bis auf 1,150 → 1,148 Auslastung (Durchlauf 3) |
+| Galerkin-Grobstufen als Numba-Kern | 1 mm: 0,562 → 0,168 s je Iteration; 101 Iterationen 392 → 331 s | 2e-16 |
+| MMA-Teilproblem dual (`subsolv_dual`) | Fontblock 0,65 mm: Teilproblem bis 24,25 s → höchstens 0,17 s | Endergebnis Kragarm 2 mm gleichwertig (9,06871 / 9,06917) |
+| Feines Muster nur bei Bedarf, ohne ungemaskte P, int32-Zuordnung | 1 mm: Spitze 1,773 → 1,430 GB | bitgleich |
+| Feiner Produktkern mit vier/zwei Bahnen | 15,45 bzw. 12,06 gegen 11,5 ms | verworfen |
+
+Offen aus der Analyse (Stufe 2, Messreihe nötig): Schranke für λ_max, paralleler Dichtefilter. Stufe 3 (Konzept
+berührt, nur nach Freigabe): adaptive beta-Fortsetzung, Narrow Band. Danach den Speicherbegrenzer neu eichen.

@@ -2361,7 +2361,7 @@ Nichts davon ist gerade dran; es soll nur nicht verloren gehen.
 | ~~MBB-Vergleich mit n_S = 3 rechnen~~; **Q je Element bleibt offen** | gerechnet 12.10.2026, Rest ist eine Entscheidung des Nutzers | Mit der Eichung auf drei stimmen E und W auf 1,2 und 0,1 Punkte (vorher 61 und 89 daneben). Offen bleibt, ob Q **je Element** aus der wirklich im Gebiet liegenden Stuetzenzahl geeicht werden soll: exakt ueberall, aber eine echte Abweichung von Quelle und pyMOTO, und der bitgenaue Vergleichstest braeche. Betrifft nur Gebiete, die seitlich dünn sind -- ab drei Elementen Dicke ist der Fehler 0,3 Prozent |
 | ~~Warnen, wenn eine geschützte Zone in der gewaehlten Lage schwebt~~ | **erledigt 13.10.2026** | `unerreichbare_elemente` rechnet auf dem vollen Entwurfsraum und `baue_aufgabe` warnt mit Namen der Zone. Am Testteil in der Lage 'hochkant' sind die einzigen nie stuetzbaren Elemente des ganzen Bauteils genau die zwoelf in einer geschützten Zone. **Die Notiz nannte den falschen Ort:** nicht das obere Schraubenloch (gemessen 0 von 240), sondern die Wandung des grossen Lochs -- 5 mm Loch sind 2,5 Voxel und werden von der 45-Grad-Treppe ueberbrueckt, 15 mm sind 7,5 Voxel und nicht. Der Befund vom 11.10. betraf ausserdem einen **anderen** Fall: dort hatte der Optimierer leergeraeumt, nicht die Geometrie |
 | ~~Bemassung einer Messaufgabe maschinell prüfen~~ | **erledigt 14.10.2026**, `spikes/_bemassung.py` | `h <= d_min/3` und `R_xy = 1,707 * d_min <= 0,17 * Hoehe` sind ausrechenbar. Dreimal (Fehler 54, 59, 61) habe ich sie nicht nachgerechnet und etwas anderes gemessen als die gestellte Frage. Eine Funktion, die beide Verhältnisse zurueckgibt und bei Überschreitung meldet, kostet zwanzig Zeilen und ersetzt die Disziplin. **Beim Hinschreiben kam heraus:** Beide Regeln zusammen ergeben `Hoehe >= 30,1 * h` -- h kuerzt sich heraus, eine zu kleine Aufgabe ist durch feinere Voxel nicht zu retten, sie braucht mindestens rund 31 Elemente über die Bauteilhoehe. **Nebenbefund:** Die Standardaufgabe in `tests/test_kette_mit_filter.py` (12 x 8 x 5, h = 1,0, d_min = 1,5) verletzt beide Regeln deutlich (h ist das Dreifache des Erlaubten, R_xy/Hoehe = 32 %). Für Gradiententests ist das gleichgueltig -- sie prüfen Ableitungen, keine Konvergenz -- für jede Aussage über das Laufverhalten nicht |
-| MMAs Teilloeser als Anzeichen für ein unerfuellbares Ziel | M6, Schritt 5 | Auf beiden unerfuellbaren Aufgaben (G = 1,423 und 3,459) meldete pyMOTOs Teilloeser `MMA Subsolver: itt = 400, at epsi = 1.000e-08` -- er lief in seine Iterationsgrenze. Auf den erfuellbaren Faellen kam die Meldung nicht. Wenn das trägt, wäre es ein Anzeichen **waehrend** des Laufs statt erst am Ergebnis, und die Nachrechnung könnte frueher greifen. **Ungemessen** -- zwei Faelle sind kein Befund, und die Meldung kommt aus einer fremden Bibliothek, deren Verhalten sich mit einer neuen Fassung ändern kann |
+| MMAs Teilloeser als Anzeichen für ein unerfuellbares Ziel | M6, Schritt 5 | Auf beiden unerfuellbaren Aufgaben (G = 1,423 und 3,459) meldete pyMOTOs Teilloeser `MMA Subsolver: itt = 400, at epsi = 1.000e-08` -- er lief in seine Iterationsgrenze. Auf den erfuellbaren Faellen kam die Meldung nicht. Wenn das trägt, wäre es ein Anzeichen **waehrend** des Laufs statt erst am Ergebnis, und die Nachrechnung könnte frueher greifen. **Ungemessen** -- zwei Faelle sind kein Befund, und die Meldung kommt aus einer fremden Bibliothek, deren Verhalten sich mit einer neuen Fassung ändern kann. **Seit 10.12.2026 überholt:** Mit Numba löst das duale Verfahren das Teilproblem (Durchsicht nach Stufe 1 der Beschleunigung); die Meldung kommt dort nicht mehr |
 | Warmstart der Nachrechnung aus einem zerstoerten Entwurf | wenn die Nachrechnung am echten Teil läuft | Jeder Durchlauf setzt auf dem vorigen auf. War die Bedingung im vorigen unerfuellbar, ist dessen Entwurf zerstoert (Nachweis 14,655 gegen 1,224 ohne Bedingung) -- der Warmstart erbt ihn. Ob ein Start vom **unbeschraenkten** Entwurf schneller zum haltenden Volumen führt, ist **ungemessen**; es wäre ein Lauf mehr je Durchlauf. Siehe `befunde.md`, 'Nachtrag: dieselbe Messung auf einer bemassten Aufgabe' |
 | Iterationsbudget eines Warmstarts beziffern | vor dem nächsten Schritt | `baue_laeufer` gibt jedem Durchlauf voreingestellt das **volle** Budget eines frischen Laufs obendrauf. Bewusst grosszuegig, weil der Fehler in dieser Richtung nur Rechenzeit kostet. Ein Warmstart beginnt aber bei beta = 16 und einem fertigen Entwurf und duerfte deutlich weniger brauchen -- **nicht gemessen**. Am kleinen Pruefkoerper genuegten 80 Iterationen für den Fall bei 99 N, was nichts beweist |
 | Die Einschachtelung am echten Teil nachsehen | wenn die Nachrechnung am echten Teil läuft | Dass die Formel ueberschiesst, ist am Stellvertreter belegt (r = 14,655 aus der bemassten Messung, eingesetzt in die Regel). **Ein vollstaendiger Lauf, in dem die Einschachtelung wirklich greift, fehlt** -- er kostet auf der bemassten Aufgabe vier Durchläufe zu je rund 300 s |
@@ -10661,7 +10661,7 @@ Auftrag des Nutzers: alle Punkte der Liste nacheinander abarbeiten (`docs/beschl
 
 **Umgesetzt**
 - **S1 Zusammenbau blockweise** (`d56f89e`): `ZUSAMMENBAU_BLOCK` = 8.192 Elemente, Elemente in derselben Reihenfolge, **bitgleich**; 1 mm: Spitze der NumPy-Felder 2.003 -> 673 MB, Zeit 902 -> 933 ms (+3 %).
-- **T4 MMA mit Numba** (`fd1b7d3`): `optimize/mma_kern.py`, `MmaOptimierer(kern="automatisch")`; gleicher Algorithmus wie `subsolv` in pyMOTO, Summen über die Variablen in 16 festen Teilstücken (Ergebnis unabhängig von der Threadzahl, getestet mit 1, 3 und allen Threads); Abweichung gegen pyMOTO unter 1e-9 (Teilproblem, 36 Fälle) und unter 1e-7 über sechs MMA-Schritte samt Zustand. Teilproblem mit 268.550 Variablen und harten Zufallsgradienten: **7,79 -> 1,30 s (6-fach)**. Kalt übersetzen dauert 15 s (einmal je Rechner, danach Cache).
+- **T4 MMA mit Numba** (`fd1b7d3`): `optimize/mma_kern.py`, `MmaOptimierer(kern="automatisch")`; gleicher Algorithmus wie `subsolv` in pyMOTO, Summen über die Variablen in 16 festen Teilstücken (Ergebnis unabhängig von der Threadzahl, getestet mit 1, 3 und allen Threads); Abweichung gegen pyMOTO unter 1e-9 (Teilproblem, 36 Fälle) und unter 1e-7 über sechs MMA-Schritte samt Zustand. (Seit 10.12.2026 rechnet der Numba-Weg das Teilproblem dual, `subsolv_dual`; die 1e-7 gelten nur noch für `subsolv_numba`, siehe Durchsicht nach Stufe 1 der Beschleunigung.) Teilproblem mit 268.550 Variablen und harten Zufallsgradienten: **7,79 -> 1,30 s (6-fach)**. Kalt übersetzen dauert 15 s (einmal je Rechner, danach Cache).
 - **S10 Knopf „Trotzdem rechnen"** (`79331ed`): Lehnt der Speicherbegrenzer einen Lauf ab, fragt das Fenster mit dem Knopf (Hinweis auf Auslagern und Verlangsamung); bei Ja startet der Lauf mit `speicher_ignorieren=True`. Keine Zeitschätzung in der Frage.
 - **R1 Meldung nach der Umschaltung** (`7470d88`): Scheitert der Löser am erodierten Entwurf, nennt die Meldung die Zahl der nicht getragenen Lastknoten und die Abhilfe.
 
@@ -12235,3 +12235,93 @@ Konzept: keine Formel, Einheit oder Konvention berührt; Anzeige in Einheiten nu
 Paket C: 1114 bestanden, 5 fehlgeschlagen; alle 5 waren veraltete Tests (eine Attrappe ohne den
 neuen Parameter `laenge` aus B37; ein Test erwartete „4.8“ statt des eingestellten „4,8“),
 nach der Anpassung 27 von 27 in den beiden Dateien bestanden.
+
+### Durchsicht nach Stufe 1 der Beschleunigung (10.12.2026)
+
+Stufe 1 aus der Teamanalyse vom 10.12.2026 (vier Agenten, Berichte nicht eingecheckt): sechs Punkte
+ohne Änderung am Ergebnis über Rundung hinaus. Commits 86176da (Punkte 1 und 2), 11d3fa8 (Punkt 5),
+fdb9ce0 (Punkt 4), d8cda4d (Punkt 3); Punkt 6 verworfen.
+
+**1. Analyse.** *Gemessen* (alles auf dem Ryzen 5 3600, Messskripte im Sitzungsordner, Zahlen aus deren Ausgabe):
+- **Nachrechnung entschlacken (1) und Nachläufe matrixfrei (2).** Kragarm 1,25 mm, 4000 N, Nachrechnung mit drei
+  Durchläufen, 60 Iterationen, Prozessspeicher alle 50 ms: Spitze der Nachrechnung 3,32 → 2,39 (nur 1) → 1,29 GB;
+  Spitze nach der Schleife 2,22 → 1,26 GB; Gesamtzeit 565 → 514 → 485 s. Ergebnisse gleich bis auf die Auslastung
+  von Durchlauf 3 (1,150 → 1,148; matrixfreie Summenfolge gegen CSR). `FEOperator.matrix_zum_loesen` wählt dieselbe
+  Matrix wie die Schleife; der Läufer gibt den Hauptlauf vor der Nachrechnung frei und reicht nur den Operator als
+  `vorlage` weiter.
+- **Galerkin-Grobstufen als Numba-Kern (5).** Kragarm 1 mm: Grobmatrizen je Iteration 0,562 → 0,168 s; Stufe 1
+  bitgleich, Stufen 2 und 3 auf 2e-16. Lauf mit 101 Iterationen: 392 → 331 s, Median je Iteration 3,26/3,97 →
+  2,62/3,58 s (v0/b1n), Nachgiebigkeit höchstens 3e-11 relativ anders, CG-Schritte gleich (1299).
+- **MMA-Ausreißer (4).** Ursache am Fontblock 0,65 mm (985.920 Elemente, n = 803.177, m = 2): Das
+  Innere-Punkte-Verfahren brauchte in den letzten epsi-Stufen 202 bis 221 Newton-Schritte mit rund 3.111
+  Rückschritten (Schrittweite um 1 %); Teilproblem 0,67 / 4,86 / 0,68 / 8,85 / 24,25 / 2,77 / 2,37 s. epsimin
+  lockern änderte x um bis zu 0,1 und schied aus. Neu: `subsolv_dual` (duales Problem nach Svanberg 1987, bei a = 0
+  separabel; projiziertes Newton in den m Multiplikatoren, x geschlossen; Rückfall auf `subsolv_numba`, wo a ≠ 0,
+  d ≤ 0, P/Q nicht positiv oder Newton nicht konvergiert). Fontblock: Teilproblem 0,05 bis 0,17 s, Iterationen 1–6
+  zusammen 35,8 statt 78,2 s (die Iterationszeit enthält auch Punkt 5), kein Rückfall. Auf den gefangenen Fällen
+  erfüllt das duale Ergebnis KKT genauer (Stationarität 1e-19 gegen 5e-5; das Innere-Punkte-Verfahren lässt in
+  Bedingung 2 einen Schlupf von 1,2e-3 bis 2,9e-3) und hat das kleinere Ziel; x weicht um bis zu 3,7e-2 ab, λ um
+  4–9 %. Ganzer Lauf Kragarm 2 mm (150 Iterationen): Nachgiebigkeit 9,06871 (IP) gegen 9,06917 (dual), Grauanteil
+  2,50 gegen 2,47 %, Masse 135,990 gegen 135,981 g, 0,46 % der Elemente auf der anderen Seite der Schwelle;
+  Teilproblem zusammen 3,7 gegen 0,4 s. Kragarm 1 mm, 100 Iterationen: Die Bahnen laufen auseinander (Iteration 50
+  dual 7,587 gegen 7,668, Iteration 99 dual 10,872 gegen 10,459; Zwischenstände der Fortsetzung, kein Endergebnis).
+- **Schlankere Struktur (3).** Feines Nichtnullmuster erst beim ersten CSR-Zusammenbau, ungemaskte Prolongationen
+  nach dem Maskieren verworfen, `dofzuordnung` in int32 und von der Mehrgitter-Struktur geteilt. Kragarm 1 mm,
+  10 Iterationen: Spitze 1,773 → 1,430 GB, Ende der Schleife 1,343 → 0,991 GB, Spitze bis Iteration 0 1,081 → 0,525
+  GB; Nachgiebigkeit bitgleich, Median je Iteration 2,07 → 2,10 s (Rauschen). Die Grobstufen-Plätze sind seit
+  Punkt 5 int32 (`quellen`, `zeiger`).
+
+*Angenommen und offen:*
+- (a) Dass das duale Verfahren auch bei anderen Bauteilen gleichwertige Endergebnisse liefert, ist an einem ganzen
+  Lauf (Kragarm 2 mm) gemessen und am Fontblock nur über 7 Iterationen. Ein ganzer Fontblock-Lauf im Vergleich
+  steht aus.
+- (b) Die Wirkung auf den Speicherbegrenzer (`speichergrenze.py`, 16,1 GB je Mio.) ist nicht neu geeicht; die
+  neuen Spitzen liegen darunter, der Begrenzer ist damit vorsichtiger als nötig.
+- (c) Punkt 3 aus dem Speicherinventar nicht umgesetzt: R als zweite CSR (0,25 GB/Mio.), Grobmuster-Bauspitze,
+  Elementgrößen ohne (nel, 24)-Gather.
+
+*Frühere Befunde, die nicht mehr unbesehen gelten:*
+- T4 (1e-7 über sechs MMA-Schritte) gilt nur noch für `subsolv_numba`.
+- Das Anzeichen „Teillöser läuft in itt = 400" (M6) kommt im Numba-Weg nicht mehr.
+- Messungen der Speicherspitze vor dem 10.12.2026 (9,1 bis 9,9 GB/Mio. in den Nachläufen) beschreiben den alten
+  CSR-Weg.
+
+**2. Aufräumen.**
+- `Muster.platz` (int64) ersetzt durch `quellen`/`zeiger` (int32).
+- Die feste Diagonalplatz-Liste entsteht nur noch ohne Numba.
+- `Gitterstufe.p` ist nach dem Bau None (eine Stelle trägt P: `prolongationen`).
+- Der alte Optimierertest ist geteilt: Verdrahtung gegen pyMOTO mit `subsolv_numba` auf 1e-7, dualer Kern ein
+  Schritt auf 1e-4. Seine Genauigkeit prüft `test_mma_dual.py` über KKT.
+- Keine Spikes eingecheckt; die Messskripte liegen im Sitzungsordner und sind hier mit ihren Zahlen zitiert.
+
+**3. Optimierung.** Siehe die Zahlen unter 1.
+- **Verworfen, Punkt 6 (feiner Produktkern):** Eine Variante mit vier Bahnen war bitgleich, aber langsamer
+  (15,45 gegen 11,56 ms je Produkt), eine skalare Variante mit zwei Bahnen ebenso (12,06 gegen 11,54 ms). Das
+  Produkt ist durch Gather und Speicher begrenzt, nicht durch die Latenz der Rechnung. Der Kern bleibt
+  unverändert.
+
+**4. Richtigkeit.** pytest (volle Suite, 1:48 h): 5989 bestanden, 3 übersprungen, 6 fehlgeschlagen.
+- Drei davon waren eigene Versäumnisse und sind behoben: zwei neue Fehlermeldungen ohne englischen Eintrag und
+  ein „groessten“ im Docstring.
+- `test_lizenz` scheitert an einer fremden Datei (`tests/test_bambu_datenblaetter.py`, Codex).
+- **Zwei offen, beide vom dualen MMA:**
+  - (i) `test_schleife::test_lauf_trifft_das_volumen_und_wird_steifer` misst nach 20 Iterationen, zwei nach dem
+    beta-Sprung bei 18. Volumen dual 0,39489, IP 0,39617 (Grenze 0,4 ± 0,005). Mit 24 Iterationen 0,39884 gegen
+    0,39952, mit 30 0,39914 gegen 0,39887: Das duale Verfahren holt das Volumen nach dem Sprung rund eine
+    Iteration später zurück.
+  - (ii) M6-Pflichttest `test_kette_mit_filter::test_ein_lauf_haelt_die_bedingung_ein` (filterüberlastet, 150
+    Iterationen): dual G 1,00056, wahre Höchstauslastung 1,0103 (Grenze 1,01), Nachgiebigkeit 30,83; IP G 0,99991,
+    Auslastung 0,9989, Nachgiebigkeit 35,05. Ein anderer Entwurf, steifer, bei dem die P-Norm das Maximum um 1 %
+    verfehlt. Das Produkt rechnet die Festigkeit nicht in der Schleife (`FESTIGKEIT_IN_SCHLEIFE = False`). Über
+    Toleranz oder Budget entscheidet der Nutzer; bis dahin nicht angepasst.
+
+ruff check und format über src, tests und spikes: sauber.
+*Durchsicht gegen Konzept und Primärquelle:*
+- Das Konzept legt das Lösungsverfahren des MMA-Teilproblems nicht fest. Das duale Verfahren löst dasselbe
+  Teilproblem (Svanberg 1987, Gl. für x(λ) und y(λ) bei a = 0), nur exakt statt bis epsi.
+- Die KKT-Multiplikatoren für pyMOTOs Rückgabe stammen aus den Bedingungen am Ergebnis; pyMOTO nutzt davon nur x.
+- NaN oder nicht positive P/Q führen auf den alten Weg.
+- Nicht vorgestellt und geprüft: Mit `feinoperator="numpy"` bei installiertem Numba (nur Tests und Spikes, das
+  Produkt nutzt "automatisch") nimmt das CSR-Mehrgitter `k.diagonal()` statt fester Plätze, gleich im Wert, rund
+  0,13 s je Hierarchie langsamer bei 1 mm.
+- Ein Gitter, dessen feinste Stufe zugleich die gröbste ist, baut das Muster für den direkten Löser zu Recht.

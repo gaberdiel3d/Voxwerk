@@ -3469,6 +3469,13 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "zusammengebaut wurde; es wurde keine übergeben."
     ): ("The multigrid needs the scaling from which the matrix was assembled; none was passed."),
     (
+        "Die Grobstufe hat keine ungemaskte Prolongation mehr; die gemaskten stehen in "
+        "`MehrgitterStruktur.prolongationen`."
+    ): (
+        "The coarse level no longer holds its unmasked prolongation; the masked ones are in "
+        "`MehrgitterStruktur.prolongationen`."
+    ),
+    (
         "Eine Last greift an einem losen Teil an, das an keinem Lager und keiner "
         "Feder hängt. Das Gleichungssystem wäre dort singulär; meist ist der "
         "Entwurfsraum durch eine leere Zone oder die Lager getrennt."
