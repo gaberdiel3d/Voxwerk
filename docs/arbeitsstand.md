@@ -12304,7 +12304,7 @@ fdb9ce0 (Punkt 4), d8cda4d (Punkt 3); Punkt 6 verworfen.
 - Drei davon waren eigene Versäumnisse und sind behoben: zwei neue Fehlermeldungen ohne englischen Eintrag und
   ein „groessten“ im Docstring.
 - `test_lizenz` scheitert an einer fremden Datei (`tests/test_bambu_datenblaetter.py`, Codex).
-- **Zwei offen, beide vom dualen MMA:**
+- **Zwei vom dualen MMA, inzwischen angepasst:**
   - (i) `test_schleife::test_lauf_trifft_das_volumen_und_wird_steifer` misst nach 20 Iterationen, zwei nach dem
     beta-Sprung bei 18. Volumen dual 0,39489, IP 0,39617 (Grenze 0,4 ± 0,005). Mit 24 Iterationen 0,39884 gegen
     0,39952, mit 30 0,39914 gegen 0,39887: Das duale Verfahren holt das Volumen nach dem Sprung rund eine
@@ -12312,8 +12312,10 @@ fdb9ce0 (Punkt 4), d8cda4d (Punkt 3); Punkt 6 verworfen.
   - (ii) M6-Pflichttest `test_kette_mit_filter::test_ein_lauf_haelt_die_bedingung_ein` (filterüberlastet, 150
     Iterationen): dual G 1,00056, wahre Höchstauslastung 1,0103 (Grenze 1,01), Nachgiebigkeit 30,83; IP G 0,99991,
     Auslastung 0,9989, Nachgiebigkeit 35,05. Ein anderer Entwurf, steifer, bei dem die P-Norm das Maximum um 1 %
-    verfehlt. Das Produkt rechnet die Festigkeit nicht in der Schleife (`FESTIGKEIT_IN_SCHLEIFE = False`). Über
-    Toleranz oder Budget entscheidet der Nutzer; bis dahin nicht angepasst.
+    verfehlt. Das Produkt rechnet die Festigkeit nicht in der Schleife (`FESTIGKEIT_IN_SCHLEIFE = False`).
+- Auf Wunsch des Nutzers angepasst (10.12.2026): (i) 24 statt 20 Iterationen; (ii) eigene Schranke
+  `TOLERANZ_MAXIMUM = 0,02` für die wahre Höchstauslastung, G bleibt bei 1 %. Beides im Test begründet;
+  danach beide Dateien grün (70 bestanden).
 
 ruff check und format über src, tests und spikes: sauber.
 *Durchsicht gegen Konzept und Primärquelle:*

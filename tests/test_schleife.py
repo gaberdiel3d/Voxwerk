@@ -193,9 +193,13 @@ class TestSchleife:
 
     def laufe(self, **mehr):
         zonen, _, f = kragbalken(12, 6, 3)
+        # 24 statt 20 Iterationen (10.12.2026): Bei 20 endete der Lauf zwei Iterationen nach dem
+        # beta-Sprung bei 18, mitten im Einschwingen (Volumen dort 0,35). Das duale MMA-Teilproblem
+        # holt das Volumen rund eine Iteration spaeter zurueck: nach 20 Iterationen 0,3949
+        # (IP 0,3962), nach 24 0,3988 (IP 0,3995), nach 30 0,3991 (IP 0,3989).
         konstanten = mehr.pop(
             "konstanten",
-            Konstanten(max_iterationen=20, strafexponent_alle=4, beta_alle=6),
+            Konstanten(max_iterationen=24, strafexponent_alle=4, beta_alle=6),
         )
         return f, optimiere(f, ziel_volumenanteil=0.4, konstanten=konstanten, **mehr)
 
