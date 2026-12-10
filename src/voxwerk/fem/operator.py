@@ -28,6 +28,7 @@ import scipy.ndimage as ndi
 import scipy.sparse as sp
 
 from voxwerk.core.problem import Gitter
+from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.fem.hexaeder import elementsteifigkeit
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
 from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske, lebende_knoten
@@ -436,6 +437,25 @@ class FEOperator:
             lebende_knoten=self._lebende_knoten,
         )
 
+    def matrix_zum_loesen(
+        self, skalierung: np.ndarray, verfahren: str = "automatisch"
+    ) -> sp.csr_matrix | MatrixfreieMatrix:
+        """Die Matrix fuer eine Loesung: matrixfrei, wenn das Mehrgitter rechnet und Numba da ist.
+
+        Dieselbe Wahl wie in der Optimierungsschleife (Testliste S5, `Funktionale`): mit dem
+        Mehrgitter und Numba das matrixfreie Produkt, sonst die CSR-Matrix. **Fuer die Nachlaeufe
+        (10.12.2026):** Festigkeitspruefung, voller Entwurfsraum, Spannungsbild und Nachrechnung
+        bauten bis dahin je Loesung die CSR-Matrix samt `datamap`; gemessen lag die Prozessspitze
+        dort bei 9,3 bis 9,9 GB je Million Elemente gegen rund 5 in der Schleife. Der direkte
+        Loeser unterhalb von `GRENZE_DIREKT_NDOF` und AMG brauchen die Matrix und bekommen sie.
+        """
+        mit_mehrgitter = verfahren == "mehrgitter" or (
+            verfahren == "automatisch" and self.ndof >= GRENZE_DIREKT_NDOF
+        )
+        if mit_mehrgitter and waehle_kern("automatisch") == "numba":
+            return self.zusammenbauen_matrixfrei(skalierung)
+        return self.zusammenbauen(skalierung)
+
     def federkraefte(self, u: np.ndarray) -> np.ndarray:
         """Die Kraefte der Federn auf das Bauteil, -D u (Form (ndof,), in N).
 
@@ -618,7 +638,7 @@ class FEOperator:
         if not vektoren:
             return []
         self.pruefe_kraefte(vektoren)
-        k = self.zusammenbauen(skalierung)
+        k = self.matrix_zum_loesen(skalierung, verfahren)
         loeser = self.faktorisieren(k, verfahren, toleranz, skalierung=skalierung)
         if starts is None:
             return [loeser.solve(f) for f in vektoren]
@@ -718,7 +738,7 @@ def nachgiebigkeit_und_ableitung(
         raise ValueError(f"Es gibt {len(lastfaelle)} Lastfälle, aber {w.size} Gewichte.")
 
     skalierung = simp_skalierung(rho, e_min=e_min, strafexponent=strafexponent)
-    k = operator.zusammenbauen(skalierung)
+    k = operator.matrix_zum_loesen(skalierung, verfahren)
     loeser = operator.faktorisieren(k, verfahren, skalierung=skalierung)
     loesungen = [loeser.solve(f) for f in lastfaelle]
     return nachgiebigkeit_aus_loesungen(

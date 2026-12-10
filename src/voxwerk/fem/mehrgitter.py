@@ -727,8 +727,13 @@ def baue_hierarchie(
         lambda_max(parallelisiere(a, THREAD_SCHWELLE_LOESER), d, rng)
         for a, d in zip(matrizen[:-1], diagonalen_inv, strict=True)
     ]
+    grobste = matrizen[-1]
+    if not sp.issparse(grobste):
+        # Hat die Hierarchie nur eine Stufe, ist die feinste zugleich die groebste; matrixfrei
+        # (`MatrixfreieMatrix`) wird sie fuer die Zerlegung einmal gebaut (10.12.2026).
+        grobste = grobste.tocsr()
     try:
-        grob_lu = splu(sp.csc_matrix(matrizen[-1]))
+        grob_lu = splu(sp.csc_matrix(grobste))
     except RuntimeError as fehler:
         raise GrobstufeSingulaer(
             f"Die gröbste Stufe des Mehrgitters lässt sich nicht zerlegen: {fehler}"

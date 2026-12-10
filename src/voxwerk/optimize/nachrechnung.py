@@ -549,7 +549,7 @@ def nachgiebigkeit_vollstaendig_gefuellt(
     )
     dichte = volles_dichtefeld(aufgabe)
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
-    matrix = operator.zusammenbauen(skalierung)
+    matrix = operator.matrix_zum_loesen(skalierung, verfahren)
     loeser = operator.faktorisieren(matrix, verfahren, skalierung=skalierung)
 
     gesamt = 0.0
@@ -560,7 +560,9 @@ def nachgiebigkeit_vollstaendig_gefuellt(
     return gesamt
 
 
-def beurteile(aufgabe: Aufgabe, ergebnis: Any, pruefung: Any = None) -> Durchlauf:
+def beurteile(
+    aufgabe: Aufgabe, ergebnis: Any, pruefung: Any = None, vorlage: Any = None
+) -> Durchlauf:
     """Einen fertigen Lauf nachweisen und bewerten.
 
     Beide Groessen kommen hier zusammen, weil beide Ausloeser der
@@ -574,11 +576,13 @@ def beurteile(aufgabe: Aufgabe, ergebnis: Any, pruefung: Any = None) -> Durchlau
             der Schwelle des exportierten Netzes (`projekt`). Ohne Angabe wird mit dem Vorgabewert
             der Schwelle (0,5) geprueft -- so bewerten die weiteren Durchlaeufe, bei denen die
             Netzschwelle noch nicht feststeht, alle gleich.
+        vorlage: Ein Operator derselben Aufgabe, dessen Festes (Muster, Mehrgitter-Struktur) die
+            Pruefung teilt, statt es neu zu bauen (bitgleich, `test_operator_teilen.py`).
     """
     from voxwerk.strength.pruefung import pruefe_festigkeit
 
     if pruefung is None:
-        pruefung = pruefe_festigkeit(aufgabe, ergebnis.dichte)
+        pruefung = pruefe_festigkeit(aufgabe, ergebnis.dichte, vorlage=vorlage)
     werte = [float(w.wert) for w in ergebnis.festigkeit]
     g_max = max(werte) if werte else None
     return Durchlauf(
@@ -657,6 +661,13 @@ def baue_laeufer(
             mindestgroesse_robust=mindestgroesse_robust,
             umschaltung=None if umschaltung is None else umschaltung.neue_schranke(),
         )
-        return beurteile(aufgabe, lauf.ergebnis)
+        # **Speicher (10.12.2026):** Nur der Operator wird fuer die Pruefung gebraucht, als
+        # Vorlage; Kette, Optimierer und das uebrige Funktional werden vorher freigegeben. Vorher
+        # lebten der ganze Durchlauf und ein frisch gebauter Pruefoperator zugleich (gemessen:
+        # Nachrechnung 17,7 GB je Million Elemente gegen 4,8 in der Schleife).
+        vorlage = lauf.funktionale.operator
+        ergebnis = lauf.ergebnis
+        del lauf
+        return beurteile(aufgabe, ergebnis, vorlage=vorlage)
 
     return laeufer

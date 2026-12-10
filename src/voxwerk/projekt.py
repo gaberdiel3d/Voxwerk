@@ -1865,6 +1865,13 @@ def rechne_projekt(
         warnungen.append(f"Das Spannungsbild konnte nicht berechnet werden: {fehler}")
         melde(f"  Spannungsbild nicht berechnet: {fehler}")
 
+    # Die Nachlaeufe am Voxelmodell sind fertig; den Speicher der Optimierung **vor** der
+    # Nachrechnung freigeben (und damit auch vor dem Nachweis). Sonst lebte der Operator des
+    # Hauptlaufs neben jedem Durchlauf der Nachrechnung (gemessen 10.12.2026: 17,7 GB je Million
+    # Elemente in der Nachrechnung gegen 4,8 in der Schleife).
+    vorlage = None
+    lauf, ablauf = gib_optimierung_frei(lauf, ablauf)
+
     # **Die Nachrechnung.** Konzept: "Liegt der bewertete Index trotzdem ueber
     # der Grenze ..., rechnet das Programm bis zu dreimal mit geringerer
     # Gewichtsreduktion neu (Warmstart) und schlaegt dem Nutzer die hoechste
@@ -1942,9 +1949,6 @@ def rechne_projekt(
     # Lauf.
     nachweis = Netznachweis(grund="auf Wunsch uebersprungen (--kein-nachweis)")
     feld_optimiert: dict = {}
-    # Die Nachlaeufe sind fertig; den Speicher der Optimierung vor dem Nachweis freigeben.
-    vorlage = None
-    lauf, ablauf = gib_optimierung_frei(lauf, ablauf)
     if not kein_nachweis:
         melde("\nNachweis am fertigen Netz ...")
         nachweis = nachweis_am_netz(
