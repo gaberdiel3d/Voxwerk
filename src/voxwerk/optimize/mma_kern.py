@@ -395,3 +395,295 @@ def subsolv_numba(epsimin, low, upp, alfa, beta, P, Q, a0, a, b, c, d, x0=None):
         d,
         np.ascontiguousarray(x),
     )
+
+
+# ---------------------------------------------------------------------------
+# Das Teilproblem ueber das duale Problem (10.12.2026)
+# ---------------------------------------------------------------------------
+#
+# **Gemessen am Fontblock** (0,65 mm, 803.177 Variablen, m = 2): Das Innere-Punkte-Verfahren oben
+# brauchte je Teilproblem 0,7 bis 24 s. Nach jeder Verkleinerung von epsi muss es alle 2n
+# Komplementaritaetsbedingungen nachziehen; die Schrittweite bricht dabei auf rund 1 % ein (bis 221
+# Newton-Schritte und 3.111 Rueckverfolgungen in einem Teilproblem). Frueher aufhoeren geht nicht:
+# Die letzten beiden Stufen aendern die Dichten um bis zu 0,1.
+#
+# **Das duale Problem** (Svanberg 1987, Abschnitt 5). Mit a = 0 entfaellt z (z = 0), und fuer
+# lambda >= 0 folgt alles andere in geschlossener Form:
+#
+#     p_j = p0_j + lambda^T p_.j,   q_j = q0_j + lambda^T q_.j
+#     x_j = (sqrt(p_j) l_j + sqrt(q_j) u_j) / (sqrt(p_j) + sqrt(q_j)), auf [alfa_j, beta_j] begrenzt
+#     y_i = max(0, (lambda_i - c_i) / d_i)
+#     W(lambda) = sum_j (p_j / (u_j - x_j) + q_j / (x_j - l_j))
+#                 + sum_i (c_i y_i + d_i y_i^2 / 2 - lambda_i y_i) - lambda^T b
+#
+# W ist konkav und einmal stetig differenzierbar; grad_i W = g_i(x) - y_i - b_i (die Verletzung der
+# Bedingung i). Die zweite Ableitung kommt aus den Variablen im Inneren von [alfa, beta]:
+#
+#     H = - sum_j v_j v_j^T / psi_j'' - diag(1/d_i fuer y_i > 0),
+#     v_ij = p_ij / (u_j - x_j)^2 - q_ij / (x_j - l_j)^2,  psi_j'' = 2 p_j/(u-x)^3 + 2 q_j/(x-l)^3.
+#
+# Gesucht ist das Maximum von W ueber lambda >= 0: projiziertes Newton-Verfahren in m Unbekannten
+# mit Armijo-Rueckverfolgung. Die Loesung ist der KKT-Punkt des Teilproblems, dem sich das
+# Innere-Punkte-Verfahren mit epsi -> 0 naehert; es ist **nicht bitgleich** zu diesem (das endet bei
+# epsi um 1e-7). Summen ueber die Variablen in NTEIL festen Teilstuecken wie oben: unabhaengig von
+# der Threadzahl.
+#
+# Wo das duale Verfahren nicht gilt (a != 0, d <= 0, P oder Q nicht positiv) oder nicht
+# konvergiert, rechnet das Innere-Punkte-Verfahren (`subsolv_numba`).
+
+DUAL_TOLERANZ = 1e-10
+"""Abbruch: Verletzung jeder Bedingung (projizierter Gradient) <= DUAL_TOLERANZ * (1 + |b_i|).
+
+Programmkonstante. Das Innere-Punkte-Verfahren endet bei einem groessten Residuum um 1e-7
+(epsimin = 1e-10 sqrt(n + m)); 1e-10 relativ liegt darunter und ist bei 1e6 Summanden in float64
+noch erreichbar."""
+
+DUAL_MAXIT = 100
+"""Hoechstzahl der Newton-Schritte im dualen Verfahren; danach das Innere-Punkte-Verfahren."""
+
+if NUMBA_DA:
+
+    @njit(cache=True, parallel=True)
+    def _dual_teilsummen(lam, low, upp, alfa, beta, P0, Q0, P1, Q1, x, t_phi, t_g, t_h):
+        """x(lambda) und je Teilstueck: Summe psi_j, g_i und die Hessesche aus dem Inneren."""
+        n = x.size
+        m = lam.size
+        for t in prange(NTEIL):
+            lo = t * n // NTEIL
+            hi = (t + 1) * n // NTEIL
+            v = np.empty(m)
+            for k in range(m):
+                t_g[t, k] = 0.0
+                for r in range(m):
+                    t_h[t, k, r] = 0.0
+            phi = 0.0
+            for j in range(lo, hi):
+                p = P0[j]
+                q = Q0[j]
+                for k in range(m):
+                    p += lam[k] * P1[k, j]
+                    q += lam[k] * Q1[k, j]
+                wp = np.sqrt(p)
+                wq = np.sqrt(q)
+                xj = (wp * low[j] + wq * upp[j]) / (wp + wq)
+                innen = True
+                if xj <= alfa[j]:
+                    xj = alfa[j]
+                    innen = False
+                elif xj >= beta[j]:
+                    xj = beta[j]
+                    innen = False
+                x[j] = xj
+                iu = 1.0 / (upp[j] - xj)
+                il = 1.0 / (xj - low[j])
+                phi += p * iu + q * il
+                for k in range(m):
+                    t_g[t, k] += P1[k, j] * iu + Q1[k, j] * il
+                if innen:
+                    zweite = 2.0 * p * iu * iu * iu + 2.0 * q * il * il * il
+                    for k in range(m):
+                        v[k] = P1[k, j] * iu * iu - Q1[k, j] * il * il
+                    for k in range(m):
+                        for r in range(m):
+                            t_h[t, k, r] -= v[k] * v[r] / zweite
+            t_phi[t] = phi
+
+    @njit(cache=True)
+    def _dual_auswerten(lam, low, upp, alfa, beta, P0, Q0, P1, Q1, b, c, d, x, t_phi, t_g, t_h):
+        """W(lambda), Gradient und Hessesche (Summen der Teilstuecke der Reihe nach)."""
+        m = lam.size
+        _dual_teilsummen(lam, low, upp, alfa, beta, P0, Q0, P1, Q1, x, t_phi, t_g, t_h)
+        w = 0.0
+        for t in range(NTEIL):
+            w += t_phi[t]
+        grad = np.zeros(m)
+        hess = np.zeros((m, m))
+        for t in range(NTEIL):
+            for k in range(m):
+                grad[k] += t_g[t, k]
+                for r in range(m):
+                    hess[k, r] += t_h[t, k, r]
+        for k in range(m):
+            y = max(0.0, (lam[k] - c[k]) / d[k])
+            w += c[k] * y + 0.5 * d[k] * y * y - lam[k] * y - lam[k] * b[k]
+            grad[k] -= y + b[k]
+            if y > 0.0:
+                hess[k, k] -= 1.0 / d[k]
+        return w, grad, hess
+
+    @njit(cache=True)
+    def _verletzung(lam, grad):
+        """Groesster Betrag des projizierten Gradienten (0 im Optimum)."""
+        groesst = 0.0
+        for k in range(lam.size):
+            if lam[k] > 0.0 or grad[k] > 0.0:
+                groesst = max(groesst, abs(grad[k]))
+        return groesst
+
+    @njit(cache=True)
+    def _dual_newton(low, upp, alfa, beta, P0, Q0, P1, Q1, b, c, d, toleranz, maxit):
+        """Projiziertes Newton-Verfahren fuer max W(lambda), lambda >= 0.
+
+        Rueckgabe (x, lambda, konvergiert).
+        """
+        n = alfa.size
+        m = b.size
+        x = np.empty(n)
+        x_neu = np.empty(n)
+        t_phi = np.empty(NTEIL)
+        t_g = np.empty((NTEIL, m))
+        t_h = np.empty((NTEIL, m, m))
+        lam = np.zeros(m)
+        schranke = np.empty(m)
+        for k in range(m):
+            schranke[k] = toleranz * (1.0 + abs(b[k]))
+        w, grad, hess = _dual_auswerten(
+            lam, low, upp, alfa, beta, P0, Q0, P1, Q1, b, c, d, x, t_phi, t_g, t_h
+        )
+        for _ in range(maxit):
+            # Optimal: grad_k = 0 fuer lambda_k > 0, grad_k <= 0 fuer lambda_k = 0.
+            fertig = True
+            frei = np.zeros(m, dtype=np.bool_)
+            for k in range(m):
+                if lam[k] > 0.0 or grad[k] > 0.0:
+                    frei[k] = True
+                    if abs(grad[k]) > schranke[k]:
+                        fertig = False
+            if fertig:
+                return x, lam, True
+            idx = np.flatnonzero(frei)
+            f = idx.size
+            hf = np.empty((f, f))
+            gf = np.empty(f)
+            spur = 0.0
+            for a_ in range(f):
+                gf[a_] = grad[idx[a_]]
+                spur += abs(hess[idx[a_], idx[a_]])
+                for b_ in range(f):
+                    hf[a_, b_] = hess[idx[a_], idx[b_]]
+            # Leicht regularisiert: H ist nur negativ semidefinit (alle Variablen begrenzt, keine
+            # y aktiv); das Minus macht die Richtung zu einem Anstieg auch dann.
+            delta = 1e-12 * spur / max(f, 1) + 1e-300
+            for a_ in range(f):
+                hf[a_, a_] -= delta
+            richtung_f = np.linalg.solve(hf, -gf)
+            richtung = np.zeros(m)
+            for a_ in range(f):
+                richtung[idx[a_]] = richtung_f[a_]
+            anstieg = 0.0
+            groesse = 0.0
+            for k in range(m):
+                anstieg += grad[k] * richtung[k]
+                groesse = max(groesse, abs(richtung[k]))
+            lam_skala = 1.0
+            for k in range(m):
+                lam_skala = max(lam_skala, lam[k])
+            # Ist H (fast) null -- alle Variablen an ihren Schranken, W dort linear --, taugt die
+            # Newton-Richtung nicht: dann dem Gradienten nach, mit wachsender Schrittweite.
+            ausdehnen = False
+            if not (anstieg > 0.0 and groesse < 1e8 * lam_skala):
+                for k in range(m):
+                    richtung[k] = grad[k] if frei[k] else 0.0
+                ausdehnen = True
+            alt_verletzung = _verletzung(lam, grad)
+            schritt = 1.0
+            if ausdehnen:
+                w_vorher = w
+                for _a in range(200):
+                    lam_neu = np.empty(m)
+                    for k in range(m):
+                        lam_neu[k] = max(0.0, lam[k] + 2.0 * schritt * richtung[k])
+                    w_probe, _g, _h = _dual_auswerten(
+                        lam_neu, low, upp, alfa, beta, P0, Q0, P1, Q1, b, c, d, x_neu, t_phi,
+                        t_g, t_h,
+                    )  # fmt: skip
+                    if w_probe <= w_vorher:
+                        break
+                    w_vorher = w_probe
+                    schritt *= 2.0
+            angenommen = False
+            for _r in range(60):
+                lam_neu = np.empty(m)
+                zuwachs = 0.0
+                for k in range(m):
+                    lam_neu[k] = max(0.0, lam[k] + schritt * richtung[k])
+                    zuwachs += grad[k] * (lam_neu[k] - lam[k])
+                w_neu, grad_neu, hess_neu = _dual_auswerten(
+                    lam_neu, low, upp, alfa, beta, P0, Q0, P1, Q1, b, c, d, x_neu, t_phi, t_g, t_h
+                )
+                # Armijo auf W; nahe am Optimum aendert sich W nur noch unter der Rundung, dann
+                # zaehlt, ob die Verletzung der Bedingungen sinkt.
+                if w_neu >= w + 1e-4 * zuwachs or (
+                    _verletzung(lam_neu, grad_neu) < 0.5 * alt_verletzung
+                ):
+                    lam = lam_neu
+                    w, grad, hess = w_neu, grad_neu, hess_neu
+                    x, x_neu = x_neu, x
+                    angenommen = True
+                    break
+                schritt *= 0.5
+            if not angenommen:
+                return x, lam, False
+        return x, lam, False
+
+
+def subsolv_dual(epsimin, low, upp, alfa, beta, P, Q, a0, a, b, c, d, x0=None):
+    """Wie `subsolv_numba`, aber ueber das duale Problem, wo es gilt (Begruendung oben).
+
+    Gleiche Argumente und Rueckgabe wie `pymoto.routines.MMA.subsolv`. Die Multiplikatoren der
+    Schranken (xsi, eta) und mu, zet, s kommen aus den KKT-Bedingungen am Ergebnis; pyMOTO nutzt
+    davon nur x.
+
+    Raises:
+        RuntimeError: wenn Numba nicht installiert ist.
+    """
+    if not NUMBA_DA:  # pragma: no cover - hängt von der Umgebung ab
+        raise RuntimeError("Der Numba-Löser für MMA braucht Numba (Extra 'schnell').")
+    a_ = np.asarray(a, dtype=np.float64)
+    d_ = np.asarray(d, dtype=np.float64)
+    P = np.asarray(P, dtype=np.float64)
+    Q = np.asarray(Q, dtype=np.float64)
+    gilt = (
+        np.all(a_ == 0.0)
+        and np.all(d_ > 0.0)
+        and P.ndim == 2
+        and P.shape == Q.shape
+        and P.shape[0] == a_.size + 1
+        and np.all(P > 0.0)
+        and np.all(Q > 0.0)
+    )
+    if not gilt:
+        return subsolv_numba(epsimin, low, upp, alfa, beta, P, Q, a0, a, b, c, d, x0)
+    alfa_ = np.ascontiguousarray(alfa, dtype=np.float64)
+    beta_ = np.ascontiguousarray(beta, dtype=np.float64)
+    low_ = np.ascontiguousarray(low, dtype=np.float64)
+    upp_ = np.ascontiguousarray(upp, dtype=np.float64)
+    b_ = np.ascontiguousarray(b, dtype=np.float64)
+    c_ = np.ascontiguousarray(c, dtype=np.float64)
+    x, lam, konvergiert = _dual_newton(
+        low_,
+        upp_,
+        alfa_,
+        beta_,
+        np.ascontiguousarray(P[0]),
+        np.ascontiguousarray(Q[0]),
+        np.ascontiguousarray(P[1:]),
+        np.ascontiguousarray(Q[1:]),
+        b_,
+        c_,
+        np.ascontiguousarray(d_),
+        DUAL_TOLERANZ,
+        DUAL_MAXIT,
+    )
+    if not konvergiert:
+        return subsolv_numba(epsimin, low, upp, alfa, beta, P, Q, a0, a, b, c, d, x0)
+    # Die uebrigen Groessen aus den KKT-Bedingungen am Ergebnis.
+    y = np.maximum(0.0, (lam - c_) / d_)
+    ux, xl = upp_ - x, x - low_
+    dpsi = (P[0] + lam @ P[1:]) / ux**2 - (Q[0] + lam @ Q[1:]) / xl**2
+    xsi = np.where(x <= alfa_, np.maximum(dpsi, 0.0), 0.0)
+    eta = np.where(x >= beta_, np.maximum(-dpsi, 0.0), 0.0)
+    mu = c_ + d_ * y - lam
+    gi = P[1:] @ (1.0 / ux) + Q[1:] @ (1.0 / xl)
+    s = np.maximum(0.0, b_ + y - gi)
+    return x, y, 0.0, lam, xsi, eta, mu, float(a0), s

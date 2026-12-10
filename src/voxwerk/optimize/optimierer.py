@@ -267,10 +267,13 @@ class MmaOptimierer(Optimierer):
             verbosity=0,
         )
         if self.kern == "numba":
-            from voxwerk.optimize.mma_kern import subsolv_numba  # noqa: PLC0415
+            from voxwerk.optimize.mma_kern import subsolv_dual  # noqa: PLC0415
 
-            # Eine Instanzeigenschaft ersetzt die statische Methode `MMA.subsolv`.
-            self._mma.subsolv = subsolv_numba
+            # Eine Instanzeigenschaft ersetzt die statische Methode `MMA.subsolv`. Seit 10.12.2026
+            # ueber das duale Problem (`mma_kern`, Begruendung dort): am Fontblock 0,06 statt bis
+            # 24 s je Teilproblem, und naeher am exakten Optimum; wo es nicht gilt, rechnet das
+            # Innere-Punkte-Verfahren (`subsolv_numba`).
+            self._mma.subsolv = subsolv_dual
 
     def schritt(
         self,

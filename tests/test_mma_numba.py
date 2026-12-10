@@ -95,10 +95,12 @@ class TestTeilproblem:
 
 class TestImOptimierer:
     def test_mehrere_schritte_stimmen_mit_dem_numpy_weg(self):
+        """Verdrahtung: mit dem Innere-Punkte-Kern sind beide Wege auf Rundungsniveau gleich."""
         n, m = 800, 2
         rng = np.random.default_rng(7)
         numpy_weg = MmaOptimierer(n, m, kern="numpy")
         numba_weg = MmaOptimierer(n, m, kern="numba")
+        numba_weg._mma.subsolv = mma_kern.subsolv_numba
         x_a = x_b = rng.uniform(0.2, 0.8, n)
         for _ in range(6):
             d_ziel = rng.standard_normal(n) * 1e-3
@@ -109,6 +111,25 @@ class TestImOptimierer:
             assert float(np.max(np.abs(x_a - x_b))) < 1e-7
         for name, wert in numpy_weg.zustand().items():
             assert float(np.max(np.abs(wert - numba_weg.zustand()[name]))) < 1e-7, name
+
+    def test_der_numba_weg_nutzt_das_duale_verfahren(self):
+        """Ein Schritt mit dem dualen Kern liegt im Rahmen des Innere-Punkte-Verfahrens.
+
+        Ueber mehrere Schritte laufen die Wege auseinander, weil die Asymptoten vom Verlauf von x
+        abhaengen; die Genauigkeit des dualen Kerns selbst prueft `test_mma_dual.py` (KKT).
+        """
+        n, m = 800, 2
+        rng = np.random.default_rng(7)
+        numpy_weg = MmaOptimierer(n, m, kern="numpy")
+        numba_weg = MmaOptimierer(n, m, kern="numba")
+        assert numba_weg._mma.subsolv is mma_kern.subsolv_dual
+        x = rng.uniform(0.2, 0.8, n)
+        d_ziel = rng.standard_normal(n) * 1e-3
+        d_bed = rng.standard_normal((m, n)) * 1e-3
+        bed = rng.uniform(-0.3, 0.3, m)
+        x_a = numpy_weg.schritt(x, 5.0, d_ziel, bed, d_bed)
+        x_b = numba_weg.schritt(x, 5.0, d_ziel, bed, d_bed)
+        assert float(np.max(np.abs(x_a - x_b))) < 1e-4
 
     def test_der_zustand_gilt_fuer_beide_wege(self):
         """Ein Checkpoint aus dem einen Weg setzt im anderen fort (gleiche Felder)."""
