@@ -32,7 +32,7 @@ from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.fem.hexaeder import elementsteifigkeit
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
 from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske, lebende_knoten
-from voxwerk.fem.zusammenbau import Zusammenbauer, pruefe_maske
+from voxwerk.fem.zusammenbau import Zusammenbauer, indexdtyp, pruefe_maske
 
 
 def _pruefe_federn(
@@ -220,7 +220,11 @@ class FEOperator:
                 f"{self._domain.nel} gegen {gitter.nel} Elemente."
             )
 
-        self._dofzuordnung = np.asarray(self._domain.get_dofconnectivity(3), dtype=np.int64)
+        # int32, solange die Freiheitsgrade hineinpassen (10.12.2026: 0,10 GB je Mio. Elemente
+        # weniger; jede Rechnung damit wandelt vorher selbst nach int64, siehe `nichtnullmuster`).
+        self._dofzuordnung = np.asarray(
+            self._domain.get_dofconnectivity(3), dtype=indexdtyp(gitter.ndof)
+        )
         # Elementmaske (Testliste S4): eingegeben, wirksam (ohne lose Teile), tote Freiheitsgrade.
         self._aktiv_eingabe = pruefe_maske(aktiv, gitter.nel)
         if self._aktiv_eingabe is not None:
@@ -239,11 +243,14 @@ class FEOperator:
             self.elementmatrix,
             self.gesperrte_dofs if self.gesperrte_dofs.size else None,
             aktiv=self.aktiv,
-            # `datamap` braucht nur der CSR-Zusammenbau; der matrixfreie Feinoperator nie
-            # (Speicher, 22.11.2026, `docs/arbeitsstand.md`).
+            # Das Muster und `datamap` braucht nur der CSR-Zusammenbau; der matrixfreie
+            # Feinoperator nie (Speicher, 22.11.2026 `datamap`, 10.12.2026 ganzes Muster: rund
+            # 1 GB je Million Elemente, `docs/arbeitsstand.md`).
             datamap_sofort=False,
+            muster_sofort=False,
         )
-        self._feder_plaetze = _diagonalplaetze(self._mit_lagern.muster, self._feder_dofs)
+        # Die Diagonalplaetze der Federn im CSR-Muster, beim ersten CSR-Zusammenbau.
+        self._feder_plaetze: np.ndarray | None = None
         # Der Zusammenbauer ohne Lager entsteht erst, wenn er gebraucht wird.
         # Er kostet so viel wie der erste (bleibend vor allem `datamap`,
         # nel·576·8 Byte) und wird nur fuer die Reaktionskraftprobe benoetigt,
@@ -402,6 +409,8 @@ class FEOperator:
         """Steifigkeitsmatrix mit eingebauten Lagern und Federn: K = Summe s_e K_e + D."""
         k = self._mit_lagern(self._pruefe_skalierung(skalierung))
         if self._feder_dofs.size:
+            if self._feder_plaetze is None:
+                self._feder_plaetze = _diagonalplaetze(self._mit_lagern.muster, self._feder_dofs)
             # `k.data` ist ein frisches Feld dieses Aufrufs; die Federn kommen auf die Diagonale.
             k.data[self._feder_plaetze] += self._feder_k
         return k
@@ -547,7 +556,14 @@ class FEOperator:
                 self.elementmatrix,
                 grobste_ndof=GROBSTE_NDOF,
                 feder_diagonale=feder,
-                diagonalplaetze=_alle_diagonalplaetze(self._mit_lagern.muster, self.ndof),
+                # Die festen Diagonalplaetze dienen nur der CSR-Matrix. Mit Numba rechnet das
+                # Mehrgitter matrixfrei (`matrix_zum_loesen`); sie wuerden dort das ganze feine
+                # Muster erzwingen. Eine CSR-Matrix bekommt dann `k.diagonal()` (gleiche Werte).
+                diagonalplaetze=(
+                    None
+                    if waehle_kern("automatisch") == "numba"
+                    else _alle_diagonalplaetze(self._mit_lagern.muster, self.ndof)
+                ),
                 aktiv=self.aktiv,
             )
         return self._mehrgitter

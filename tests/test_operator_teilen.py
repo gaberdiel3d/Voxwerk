@@ -196,6 +196,9 @@ class TestDieNachlaeufe:
     def test_die_festigkeitspruefung_baut_kein_neues_muster(self, monkeypatch):
         aufgabe = self._aufgabe()
         vorlage = self._vorlage(aufgabe)
+        # Das Muster der Vorlage entsteht erst bei Bedarf (10.12.2026) und wird dann geteilt; hier
+        # liegt es schon vor, gezaehlt wird jedes weitere.
+        _ = vorlage._mit_lagern.muster
         gezaehlt = []
         echt = zusammenbau.nichtnullmuster
         monkeypatch.setattr(

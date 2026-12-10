@@ -54,7 +54,7 @@ gibt es einen Fehler.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import scipy.sparse as sp
@@ -369,7 +369,9 @@ class Muster:
 class Gitterstufe:
     """Eine Grobstufe mit allem, was je Aufgabe fest ist.
 
-    `p` bildet von dieser Stufe auf die naechstfeinere ab (ungemaskt).
+    `p` bildet von dieser Stufe auf die naechstfeinere ab (ungemaskt). `baue_struktur` braucht
+    sie nur zum Maskieren und legt die Stufe danach ohne sie ab (None, 10.12.2026); die
+    Struktur traegt die gemaskten in `prolongationen`.
     `eltern` und `lage` gehoeren je Element der **feineren** Stufe: Nummer
     des Grobelements und Lage c darin; `kinder[c]` sind die feineren Elemente
     in Lage c.
@@ -377,7 +379,7 @@ class Gitterstufe:
 
     abmessungen: tuple[int, int, int]
     muster: Muster
-    p: sp.csr_matrix
+    p: sp.csr_matrix | None
     eltern: np.ndarray
     lage: np.ndarray
     kinder: tuple[np.ndarray, ...]
@@ -445,7 +447,8 @@ class MehrgitterStruktur:
             summe += int(self.diagonalplaetze.nbytes)
         for stufe in self.stufen:
             summe += stufe.muster.speicher_bytes()
-            summe += int(stufe.p.data.nbytes + stufe.p.indices.nbytes + stufe.p.indptr.nbytes)
+            if stufe.p is not None:
+                summe += int(stufe.p.data.nbytes + stufe.p.indices.nbytes + stufe.p.indptr.nbytes)
             summe += int(stufe.eltern.nbytes + stufe.lage.nbytes)
             summe += sum(int(k.nbytes) for k in stufe.kinder)
         return summe
@@ -501,7 +504,12 @@ def baue_struktur(
         )
     nel = abm[0] * abm[1] * abm[2]
     ndof = 3 * (abm[0] + 1) * (abm[1] + 1) * (abm[2] + 1)
-    edofs = np.asarray(edofs, dtype=np.int64)
+    # Ganzzahlig wie uebergeben (der Operator haelt int32): eine Wandlung waere eine zweite Kopie.
+    edofs = np.asarray(edofs)
+    if not np.issubdtype(edofs.dtype, np.integer):
+        raise ValueError(
+            f"Die Elementfreiheitsgrade müssen ganzzahlig sein, angegeben ist {edofs.dtype}."
+        )
     if edofs.shape != (nel, 24):
         raise ValueError(
             f"Die Elementfreiheitsgrade müssen die Form ({nel}, 24) haben, angegeben ist "
@@ -555,6 +563,8 @@ def baue_struktur(
                 f"{diagonalplaetze.shape}."
             )
     prolongationen = gemaskte_prolongationen(gesperrt, tuple(stufen))
+    # Die ungemaskten werden danach nicht mehr gebraucht (bei 1 mm rund 0,17 GB je Mio. Elemente).
+    stufen = [replace(stufe, p=None) for stufe in stufen]
     restriktionen = tuple(p.T.tocsr() for p in prolongationen)
     feder_stufen: list[sp.csr_matrix] = []
     if feder_diagonale is not None:
@@ -604,6 +614,11 @@ def gemaskte_prolongationen(
     """Die gemaskten Prolongationen aller Stufen, ausgehend von den Lagern der feinsten."""
     ergebnis: list[sp.csr_matrix] = []
     for stufe in stufen:
+        if stufe.p is None:
+            raise ValueError(
+                "Die Grobstufe hat keine ungemaskte Prolongation mehr; die gemaskten stehen in "
+                "`MehrgitterStruktur.prolongationen`."
+            )
         p, gesperrt = _maskiere(stufe.p, gesperrt)
         ergebnis.append(p)
     return tuple(ergebnis)

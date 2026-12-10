@@ -16,6 +16,8 @@ der seriellen statt der parallelen Matrix und suchte die Diagonale der feinsten 
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -34,10 +36,17 @@ class TestFesteUebertragungen:
         assert len(struktur.stufen) >= 3
         assert len(struktur.prolongationen) == len(struktur.stufen)
         gesperrt = struktur.gesperrt
+        fein = struktur.abmessungen
         for stufe, p in zip(struktur.stufen, struktur.prolongationen, strict=True):
-            erwartet, tot = mg._maskiere(stufe.p, gesperrt)
+            erwartet, tot = mg._maskiere(mg.prolongation(*fein), gesperrt)
             assert (p != erwartet).nnz == 0
-            gesperrt = tot
+            gesperrt, fein = tot, stufe.abmessungen
+
+    def test_die_ungemaskten_prolongationen_bleiben_nicht_liegen(self):
+        """Nach dem Maskieren braucht sie niemand mehr (10.12.2026, 0,17 GB je Mio. Elemente)."""
+        operator, *_ = _modell(ABM, lager="einzeln")
+        struktur = _struktur(operator, grobste_ndof=30)
+        assert all(stufe.p is None for stufe in struktur.stufen)
 
     def test_die_restriktionen_sind_die_transponierten(self):
         operator, *_ = _modell(ABM, lager="dick")
@@ -79,12 +88,17 @@ class TestFesteUebertragungen:
         """Eine von Hand gebaute Struktur ohne die neuen Felder bleibt gÃ¼ltig."""
         operator, k, s, _ = _modell(ABM, lager="einzeln")
         voll = _struktur(operator, grobste_ndof=30)
+        # Von Hand gebaute Stufen tragen ihre ungemaskte Prolongation (die fertige Struktur nicht).
+        stufen, fein = [], voll.abmessungen
+        for stufe in voll.stufen:
+            stufen.append(dataclasses.replace(stufe, p=mg.prolongation(*fein)))
+            fein = stufe.abmessungen
         nackt = type(voll)(
             voll.abmessungen,
             voll.edofs,
             voll.gesperrt,
             voll.elementmatrix,
-            voll.stufen,
+            tuple(stufen),
             voll.feder_stufen,
         )
         a, pa = mg.galerkin_grobmatrizen(voll, k, s)
@@ -147,6 +161,22 @@ class TestLanczosParallel:
 
 
 class TestDiagonalplaetze:
+    """Die festen Plaetze gelten dem CSR-Weg; mit Numba rechnet das Mehrgitter matrixfrei."""
+
+    @pytest.fixture(autouse=True)
+    def _csr_weg(self, monkeypatch):
+        import voxwerk.fem.operator as op_modul
+
+        monkeypatch.setattr(op_modul, "waehle_kern", lambda _wunsch: "numpy")
+
+    def test_mit_numba_entstehen_keine_plaetze(self, monkeypatch):
+        """Sie erzwangen sonst das ganze feine Muster (10.12.2026, rund 1 GB je Mio. Elemente)."""
+        import voxwerk.fem.operator as op_modul
+
+        monkeypatch.setattr(op_modul, "waehle_kern", lambda _wunsch: "numba")
+        operator, _k, _s, _ = _modell(ABM, lager="einzeln")
+        assert operator.mehrgitterstruktur().diagonalplaetze is None
+
     def test_die_plaetze_des_operators_geben_die_diagonale(self):
         operator, k, s, _ = _modell(ABM, lager="einzeln")
         struktur = operator.mehrgitterstruktur()
@@ -213,3 +243,24 @@ class TestDiagonalplaetze:
         a = _loeser(operator, k, s).solve(f)
         b = _loeser(operator, k, s).solve(f)
         assert np.array_equal(a, b)
+
+
+class TestZuordnungInt32:
+    """Der Operator haelt `dofzuordnung` in int32; die Struktur teilt das Feld (10.12.2026)."""
+
+    def test_operator_und_struktur_teilen_die_int32_zuordnung(self):
+        operator, *_ = _modell(ABM, lager="einzeln")
+        assert operator.dofzuordnung.dtype == np.int32
+        struktur = operator.mehrgitterstruktur()
+        assert struktur.edofs is operator.dofzuordnung
+
+    def test_nicht_ganzzahlige_zuordnung_wird_gemeldet(self):
+        operator, *_ = _modell(ABM, lager="einzeln")
+        with pytest.raises(ValueError, match="ganzzahlig"):
+            mg.baue_struktur(
+                ABM,
+                operator.dofzuordnung.astype(np.float64),
+                np.zeros(operator.ndof, dtype=bool),
+                operator.elementmatrix,
+                grobste_ndof=30,
+            )

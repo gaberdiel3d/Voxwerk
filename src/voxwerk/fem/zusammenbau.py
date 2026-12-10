@@ -399,6 +399,26 @@ def nichtnullmuster(
     )
 
 
+class _SpaetesMuster:
+    """Haelt das Nichtnullmuster oder seine Bauvorschrift; einmal gebaut, danach gemerkt."""
+
+    def __init__(self, bauen: Callable[[], Nichtnullmuster]) -> None:
+        self._bauen: Callable[[], Nichtnullmuster] | None = bauen
+        self._wert: Nichtnullmuster | None = None
+
+    @property
+    def gebaut(self) -> bool:
+        return self._wert is not None
+
+    @property
+    def wert(self) -> Nichtnullmuster:
+        if self._wert is None:
+            assert self._bauen is not None
+            self._wert = self._bauen()
+            self._bauen = None  # gibt die Verweise der Bauvorschrift frei
+        return self._wert
+
+
 class Zusammenbauer:
     """K = Summe s_e K_e als CSR-Matrix, Muster einmal, je Aufruf nur die Werte.
 
@@ -416,6 +436,10 @@ class Zusammenbauer:
             Leere Elemente tragen nichts bei; tote Freiheitsgrade stehen wie Lager.
         datamap_sofort: False baut die Platzabbildung `datamap` erst beim ersten Aufruf des
             Zusammenbauers (siehe `Nichtnullmuster`).
+        muster_sofort: False baut das ganze Nichtnullmuster erst beim ersten Zugriff auf `muster`
+            (10.12.2026). Der matrixfreie Weg braucht es nie; Kopien aus `mit_elementmatrix`
+            teilen es auch dann, wenn es erst nach dem Kopieren entsteht. Fehler in den Eingaben
+            des Musters zeigen sich dann erst dort.
     """
 
     def __init__(
@@ -426,6 +450,7 @@ class Zusammenbauer:
         gesperrte_dofs: np.ndarray | None,
         aktiv: np.ndarray | None = None,
         datamap_sofort: bool = True,
+        muster_sofort: bool = True,
     ) -> None:
         ke = np.asarray(elementmatrix, dtype=np.float64)
         if ke.shape != (24, 24):
@@ -435,11 +460,33 @@ class Zusammenbauer:
         nelx, nely, nelz = (int(a) for a in abmessungen)
         self.nel = nelx * nely * nelz
         self.ndof = 3 * (nelx + 1) * (nely + 1) * (nelz + 1)
-        self.muster = nichtnullmuster(
-            abmessungen, dofzuordnung, gesperrte_dofs, aktiv=aktiv, datamap_sofort=datamap_sofort
+        self._muster = _SpaetesMuster(
+            lambda: nichtnullmuster(
+                abmessungen,
+                dofzuordnung,
+                gesperrte_dofs,
+                aktiv=aktiv,
+                datamap_sofort=datamap_sofort,
+            )
         )
+        if muster_sofort:
+            _ = self._muster.wert
         self._ke_flach = ke.ravel()
-        self.bcdiagval = None if self.muster.bcadd is None else np.max(ke)
+
+    @property
+    def muster(self) -> Nichtnullmuster:
+        """Das Nichtnullmuster; bei `muster_sofort=False` beim ersten Zugriff gebaut (geteilt)."""
+        return self._muster.wert
+
+    @property
+    def muster_gebaut(self) -> bool:
+        """Ob das Nichtnullmuster schon vorliegt."""
+        return self._muster.gebaut
+
+    @property
+    def bcdiagval(self) -> float | None:
+        """Der Diagonalwert gesperrter Freiheitsgrade (groesster Eintrag von K_e), oder None."""
+        return None if self.muster.bcadd is None else float(np.max(self._ke_flach))
 
     def mit_elementmatrix(self, elementmatrix: np.ndarray) -> Zusammenbauer:
         """Derselbe Zusammenbau mit anderer Elementmatrix; das Muster wird **geteilt**.
@@ -455,9 +502,8 @@ class Zusammenbauer:
             raise ValueError(
                 f"Die Elementmatrix muss die Form (24, 24) haben, angegeben ist {ke.shape}."
             )
-        neu = copy.copy(self)
+        neu = copy.copy(self)  # teilt `_muster`, auch wenn es noch nicht gebaut ist
         neu._ke_flach = ke.ravel()
-        neu.bcdiagval = None if self.muster.bcadd is None else np.max(ke)
         return neu
 
     def __call__(self, skalierung: np.ndarray) -> sp.csr_matrix:
@@ -488,7 +534,7 @@ class Zusammenbauer:
             werte = (self._ke_flach[None, :] * s[anfang:ende, None]).ravel()
             np.add.at(daten, self.muster.datamap[anfang * eintraege : ende * eintraege], werte)
         if self.muster.bcadd is not None:
-            daten[self.muster.bcadd] = self.bcdiagval
+            daten[self.muster.bcadd] = np.max(self._ke_flach)
         return sp.csr_matrix(
             (daten, self.muster.indices, self.muster.indptr), shape=(self.ndof, self.ndof)
         )
