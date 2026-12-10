@@ -1040,6 +1040,16 @@ KATALOG: dict[str, str] = {
     "Gewicht des geschätzten Stützbedarfs in der normierten Zielfunktion": (
         "Weight of the estimated support demand in the normalized objective"
     ),
+    "ob eine beta-Stufe nach der Umschaltung auf b1n früher endet, sobald der Entwurf in ihr "
+    "zur Ruhe gekommen ist": (
+        "Whether a beta stage after the switch to b1n ends early once the design has settled in it"
+    ),
+    "so viele Iterationen läuft jede beta-Stufe mindestens": (
+        "Every beta stage runs at least this many iterations"
+    ),
+    "über so viele Iterationen muss die Stufe ruhig sein": (
+        "The stage must be settled over this many iterations"
+    ),
     "Druckvorgabe für diesen Lauf. Stützstrukturen erzeugt der Slicer.": (
         "Print setting for this run. The slicer generates the supports."
     ),
@@ -3839,6 +3849,14 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Erodierter Entwurf": "Eroded design",
     "gedrucktes Teil erodiert": "printed part eroded",
     "erodiert, dann gefiltert": "eroded, then filtered",
+    "beta nach der Umschaltung": "beta after the switch",
+    (
+        "Nach der Umschaltung springt beta zur nächsten Stufe des Plans, sobald die "
+        "laufende steht; vorher gilt der feste Plan. Schwellen angenommen [A]"
+    ): (
+        "After the switch, beta jumps to the next step of the schedule as soon as the current "
+        "one has settled; before that the fixed schedule applies. Thresholds assumed [A]"
+    ),
     # b1n erst drucken, Prüfansicht (28.11.2026)
     (
         "ob b1n das gedruckte Teil erodiert (erst Überhangfilter, dann Erosion); "

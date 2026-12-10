@@ -199,8 +199,12 @@ class TestKonstanten:
             "Lose Lastknoten bei b1n",
             "Nachführung V*_dil",
             "Erodierter Entwurf",
+            "beta nach der Umschaltung",
         }
         assert werte["Erodierter Entwurf"][0] == "gedrucktes Teil erodiert"
+        assert werte["beta nach der Umschaltung"][0].startswith("fest")
+        adaptiv = interne_konstanten(Konstanten(beta_adaptiv=True))["beta nach der Umschaltung"]
+        assert adaptiv[0].startswith("adaptiv")
         assert "0.3" in werte["Umschaltung auf b1n"][0]
         assert all(bedeutung for _, bedeutung in werte.values())
 
@@ -897,7 +901,9 @@ class TestImProdukt:
         zeilen = lies_verlauf(ziel / "verlauf.jsonl")
         assert [z["phase"] for z in zeilen] == ["v0"] * 4
         ck = lies_checkpoint(ziel / "checkpoint.npz")
-        assert ck.kennung["mindestgroesse"] == kennung(Konstanten())
+        assert ck.kennung["mindestgroesse"] == kennung(
+            Konstanten(konvergenz_abbruch=True, beta_adaptiv=True)
+        )
         assert ck.umschaltung is not None and not ck.umschaltung.umgeschaltet
         assert ck.umschaltung.grauanteil_zuletzt == zeilen[-1]["grauanteil"]
 

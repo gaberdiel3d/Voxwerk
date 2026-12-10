@@ -2301,6 +2301,27 @@ VORLAGEN: dict[str, str] = {
     "Die Konvergenzschwellen müssen positiv sein, angegeben sind {0} und {1}.": (
         "The convergence thresholds must be positive, given are {0} and {1}."
     ),
+    (
+        "Die Schwellen der adaptiven beta-Fortsetzung müssen positiv sein, angegeben sind {0} "
+        "und {1}."
+    ): (
+        "The thresholds of the adaptive beta continuation must be positive, given are {0} and {1}."
+    ),
+    (
+        "Die adaptive beta-Fortsetzung braucht mindestens eine Iteration je Stufe und ein Fenster "
+        "von mindestens zwei, angegeben sind {0} und {1}."
+    ): (
+        "The adaptive beta continuation needs at least one iteration per step and a window of at "
+        "least two, given are {0} and {1}."
+    ),
+    (
+        "adaptiv: Stufe endet nach mindestens {0} Iterationen, wenn {1} Iterationen lang die "
+        "Dichteänderung (RMS) höchstens {2} und die Zieländerung höchstens {3} betragen"
+    ): (
+        "adaptive: a step ends after at least {0} iterations once, for {1} iterations, the density "
+        "change (RMS) is at most {2} and the objective change at most {3}"
+    ),
+    "fest: Verdopplung alle {0} Iterationen": "fixed: doubling every {0} iterations",
     "Es braucht mindestens eine Iteration, angegeben sind {0}.": (
         "At least one iteration is needed (received {0})."
     ),

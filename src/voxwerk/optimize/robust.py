@@ -103,6 +103,13 @@ def kennung(k: Konstanten) -> str:
         f"{k.umschalt_strafexponent:g} und beta >= {k.umschalt_beta:g} bei Grauanteil <= "
         f"{k.umschalt_grauanteil:g}, V*_dil alle {k.schranke_alle} Iterationen"
         + (", erodiert nach dem Druck" if k.b1n_gedruckt_erodieren else "")
+        + (
+            f", beta adaptiv ab {k.beta_adaptiv_mindestens} Iterationen je Stufe, Fenster "
+            f"{k.beta_adaptiv_fenster}, RMS <= {k.beta_adaptiv_rms:g}, Zielaenderung <= "
+            f"{k.beta_adaptiv_zielaenderung:g}"
+            if k.beta_adaptiv
+            else ""
+        )
     )
 
 
@@ -140,6 +147,18 @@ def interne_konstanten(k: Konstanten) -> dict[str, tuple[str, str]]:
             "gedruckte Teil dann durch Dichtefilter und erodierende Projektion. So prüft die "
             "Erosion die Mindestdicke des gedruckten Teils; erodiert und danach gefiltert riss am "
             "Fontblock der Lastweg (Kaskade über die Schichten) und b1n schaltete nie ein",
+        ),
+        "beta nach der Umschaltung": (
+            (
+                f"adaptiv: Stufe endet nach mindestens {k.beta_adaptiv_mindestens} Iterationen, "
+                f"wenn {k.beta_adaptiv_fenster} Iterationen lang die Dichteänderung (RMS) "
+                f"höchstens {k.beta_adaptiv_rms:g} und die Zieländerung höchstens "
+                f"{k.beta_adaptiv_zielaenderung:g} betragen"
+            )
+            if k.beta_adaptiv
+            else f"fest: Verdopplung alle {k.beta_alle} Iterationen",
+            "Nach der Umschaltung springt beta zur nächsten Stufe des Plans, sobald die "
+            "laufende steht; vorher gilt der feste Plan. Schwellen angenommen [A]",
         ),
     }
 
@@ -320,6 +339,8 @@ class Umschaltzustand:
             wieder (Wandwinkel2, 25.11.2026: der Lastweg riss in Iteration 63, eine dauerhafte
             Rücknahme liess dem Optimierer keine Zeit, die Verbindung zu verstaerken).
         zuletzt_ausgesetzt: Ob die **letzte** Pruefung ausgesetzt hat; nicht im Checkpoint.
+        beta_vorlauf: Um wie viele Iterationen der beta-Plan vorauslaeuft, weil eine Stufe nach
+            der Umschaltung frueher stand (`Konstanten.beta_adaptiv`, 10.12.2026); 0 ohne sie.
     """
 
     grauanteil_zuletzt: float | None = None
@@ -333,6 +354,7 @@ class Umschaltzustand:
     zurueckgenommen: int | None = None
     ausgesetzt: int = 0
     zuletzt_ausgesetzt: bool = False
+    beta_vorlauf: int = 0
 
     @property
     def umgeschaltet(self) -> bool:
@@ -363,16 +385,17 @@ class Umschaltzustand:
             "zurueckgenommen": np.int64(
                 -1 if self.zurueckgenommen is None else self.zurueckgenommen
             ),
+            "beta_vorlauf": np.int64(self.beta_vorlauf),
         }
 
     @classmethod
     def aus_feldern(cls, felder: dict[str, np.ndarray]) -> Umschaltzustand:
         """Die Umkehrung von `als_felder`; fehlt ein Feld, ist die Datei kaputt."""
-        # `verschoben` gibt es seit dem 17.11.2026, `zurueckgenommen` seit dem 18.11.2026; aeltere
-        # Dateien ohne diese Felder sind nicht kaputt.
-        fehlend = sorted(
-            set(cls().als_felder()) - set(felder) - {"verschoben", "zurueckgenommen", "ausgesetzt"}
-        )
+        # `verschoben` gibt es seit dem 17.11.2026, `zurueckgenommen` seit dem 18.11.2026,
+        # `beta_vorlauf` seit dem 10.12.2026; aeltere Dateien ohne diese Felder sind nicht kaputt
+        # (sie kannten keinen Vorlauf, er war 0).
+        spaeter = {"verschoben", "zurueckgenommen", "ausgesetzt", "beta_vorlauf"}
+        fehlend = sorted(set(cls().als_felder()) - set(felder) - spaeter)
         if fehlend:
             raise ValueError(
                 "Der Zustand der Umschaltung im Checkpoint ist unvollständig, es fehlen: "
@@ -390,6 +413,7 @@ class Umschaltzustand:
             aufrufe=int(felder["aufrufe"]),
             verschoben=int(felder["verschoben"]) if "verschoben" in felder else 0,
             ausgesetzt=int(felder["ausgesetzt"]) if "ausgesetzt" in felder else 0,
+            beta_vorlauf=int(felder["beta_vorlauf"]) if "beta_vorlauf" in felder else 0,
             zurueckgenommen=(
                 int(felder["zurueckgenommen"])
                 if "zurueckgenommen" in felder and int(felder["zurueckgenommen"]) >= 0

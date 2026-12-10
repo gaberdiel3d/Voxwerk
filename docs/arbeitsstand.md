@@ -12360,3 +12360,47 @@ Der lokale Import von `fftconvolve` entfällt.
 
 ruff check und format: sauber. Durchsicht gegen das Konzept: Es legt weder Lanczos noch das Filterverfahren
 fest; der Filter rechnet dieselbe Faltung bitgleich.
+
+### Durchsicht nach Stufe 3a der Beschleunigung: adaptives beta (10.12.2026)
+
+**1. Analyse.** *Geändert:* Nach der Umschaltung auf b1n endet eine beta-Stufe vorzeitig, sobald sie ruhig
+ist (`schleife.stufe_steht`):
+- Dafür muss die Stufe mindestens 8 Iterationen gelaufen sein.
+- In den letzten 3 Zeilen gilt: alle in Phase b1n, ein einziges beta, RMS ≤ 0,01 und relative Änderung von
+  c ≤ 0,002.
+- Der Sprung wird als `Umschaltzustand.beta_vorlauf` gespeichert und überlebt den Checkpoint. Ältere
+  Checkpoints werden mit 0 gelesen.
+- `konvergiert` prüft jetzt p und beta der ersten Fensterzeile statt der Iterationsnummer. Ohne Vorlauf ist
+  das gleichwertig.
+- Im Produkt (`projekt.py`) ist das adaptive beta an, in `Konstanten()` aus.
+
+*Gemessen* (Produktläufe ohne Nachweis und Nachrechnung, `scratchpad/beta/lauf.py`):
+- Kragarm 2 mm und 1 mm: kein Sprung, weil RMS in den Stufen beta 4 und beta 8 nie ≤ 0,01 ist. Die
+  Ergebnisse sind identisch.
+- Fontblock 0,65 mm, fest gegen adaptiv:
+  - Iterationen 121 → 116 (Sprung in Iteration 87), Schleifenzeit 1374 → 1199 s (−13 %).
+  - Gedrucktes c vor den Streben 56,715 → 56,664, Zonenstütze 0,0023 → 0,0012, dünne Stellen 76 → 34,
+    IoU 0,908.
+  - Im adaptiven Lauf kamen 3 Strebenrunden (60 Iterationen) dazu; das Gesamtergebnis brauchte 2419 statt
+    1582 s.
+  - Die Strebenrunden hängen am Entwurf, nicht an beta. Ein Lauf je Variante ist keine Statistik.
+
+*Angenommen und offen:* Die Schwellen (8/3/0,01/0,002) sind gesetzt, nicht kalibriert [A]. An weiteren Bauteilen
+(Kopfhalter, Halter1) ist nicht gemessen.
+
+**2. Aufräumen.** nichts angefallen.
+
+**3. Optimierung.** Siehe 1: Fontblock-Schleife 1374 → 1199 s.
+
+**4. Richtigkeit.** pytest (volle Suite, 2:01 h): 6023 bestanden, 3 übersprungen, 10 fehlgeschlagen.
+- 7 × `test_konvergenzabbruch` (die Testzeilen hatten kein p/beta).
+- Pruefansicht: Anmerkungen und Übersetzungen der neuen Konstanten fehlten.
+- Die erwartete Kennung in `test_mindestgroesse_b1n` stimmte nicht mehr.
+- `test_lizenz` scheitert an der fremden Datei.
+
+Behoben; die betroffenen Dateien und alle Übersprachtests: 414 bestanden. ruff check/format: sauber.
+Durchsicht gegen das Konzept: Es legt den beta-Plan als Verdopplung fest. Im Produkt ist die Fortsetzung damit
+ab der Umschaltung nicht mehr starr; die Stufenwerte (2, 4, 8, 16) bleiben gleich, nur ihre Dauer kann kürzer
+werden.
+- **Vorschlag zur Freigabe:** im Konzept einen Satz ergänzen, dass eine Stufe nach der Umschaltung vorzeitig
+  enden darf.

@@ -14,7 +14,7 @@ import json
 import math
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -169,7 +169,35 @@ class Konstanten:
     konvergenz_aenderung_rms: float = 0.005
     konvergenz_zielaenderung: float = 0.001
 
+    # **Adaptive beta-Fortsetzung nach der Umschaltung** (Stufe 3 der Beschleunigung, 10.12.2026,
+    # Freigabe des Nutzers). Nach der Umschaltung auf b1n springt beta zur naechsten Stufe des
+    # Plans, sobald die laufende Stufe steht: mindestens `beta_adaptiv_mindestens` Iterationen in
+    # ihr und ueber `beta_adaptiv_fenster` b1n-Iterationen RMS-Aenderung hoechstens
+    # `beta_adaptiv_rms` und relative Zielaenderung je Schritt hoechstens
+    # `beta_adaptiv_zielaenderung` (`stufe_steht`). Der Plan selbst bleibt; er laeuft um
+    # `Umschaltzustand.beta_vorlauf` Iterationen voraus. Vor der Umschaltung aendert sich nichts,
+    # damit die Umschaltung dieselbe bleibt. Gewonnen wird ueber den Konvergenzabbruch. Schwellen
+    # nach dem Vorschlag der Teamanalyse [A]; verworfen ist dagegen der **feste** schnellere Plan
+    # (siehe oben, alle 15 Iterationen). Voreinstellung aus wie `konvergenz_abbruch`;
+    # `projekt.rechne_projekt` schaltet sie ein.
+    beta_adaptiv: bool = False
+    beta_adaptiv_mindestens: int = 8
+    beta_adaptiv_fenster: int = 3
+    beta_adaptiv_rms: float = 0.01
+    beta_adaptiv_zielaenderung: float = 0.002
+
     def __post_init__(self) -> None:
+        if self.beta_adaptiv_mindestens < 1 or self.beta_adaptiv_fenster < 2:
+            raise ValueError(
+                "Die adaptive beta-Fortsetzung braucht mindestens eine Iteration je Stufe und ein "
+                f"Fenster von mindestens zwei, angegeben sind {self.beta_adaptiv_mindestens} und "
+                f"{self.beta_adaptiv_fenster}."
+            )
+        if not self.beta_adaptiv_rms > 0.0 or not self.beta_adaptiv_zielaenderung > 0.0:
+            raise ValueError(
+                "Die Schwellen der adaptiven beta-Fortsetzung müssen positiv sein, angegeben sind "
+                f"{self.beta_adaptiv_rms} und {self.beta_adaptiv_zielaenderung}."
+            )
         if self.konvergenz_fenster < 2:
             raise ValueError(
                 "Das Konvergenzfenster braucht mindestens zwei Iterationen, angegeben sind "
@@ -843,7 +871,10 @@ def konvergiert(protokoll: Sequence[Any], k: Konstanten, ziel_volumenanteil: flo
     if not k.konvergenz_abbruch or len(protokoll) < n:
         return False
     fenster = list(protokoll[-n:])
-    if fenster[0].iteration < k.fortsetzung_fertig_ab:
+    # Nach dem Ende der Fortsetzung, an den Werten der Zeile statt an der Iterationsnummer: Mit der
+    # adaptiven beta-Fortsetzung (`beta_adaptiv`) ist beta frueher am Ende als im festen Plan; ohne
+    # sie ist es dasselbe wie `fenster[0].iteration >= k.fortsetzung_fertig_ab`.
+    if fenster[0].strafexponent < k.strafexponent_ende or fenster[0].beta < k.beta_ende:
         return False
     if len({getattr(z, "phase", None) for z in fenster}) != 1:
         return False
@@ -857,6 +888,32 @@ def konvergiert(protokoll: Sequence[Any], k: Konstanten, ziel_volumenanteil: flo
             return False
     v = fenster[-1].volumenanteil
     return abs(v - ziel_volumenanteil) <= MASSE_TOLERANZ * ziel_volumenanteil
+
+
+def stufe_steht(protokoll: Sequence[Any], k: Konstanten) -> bool:
+    """Ob die laufende beta-Stufe steht (`Konstanten.beta_adaptiv`).
+
+    Ueber die letzten `beta_adaptiv_fenster` Zeilen: alle in b1n und mit demselben beta,
+    RMS-Aenderung je Zeile hoechstens `beta_adaptiv_rms`, relative Zielaenderung je Schritt
+    hoechstens `beta_adaptiv_zielaenderung`. Die Mindestlaenge der Stufe prueft die Schleife.
+    """
+    n = k.beta_adaptiv_fenster
+    if len(protokoll) < n:
+        return False
+    fenster = list(protokoll[-n:])
+    if any(getattr(z, "phase", None) != PHASE_ROBUST for z in fenster):
+        return False
+    if len({z.beta for z in fenster}) != 1:
+        return False
+    if any(z.aenderung_rms > k.beta_adaptiv_rms for z in fenster):
+        return False
+    for vorher, jetzt in zip(fenster, fenster[1:], strict=False):
+        bezug = abs(vorher.nachgiebigkeit)
+        if bezug <= 0.0 or abs(jetzt.nachgiebigkeit - vorher.nachgiebigkeit) / bezug > (
+            k.beta_adaptiv_zielaenderung
+        ):
+            return False
+    return True
 
 
 def pruefe_konvergenz(protokoll: list[Protokollzeile], abbruchgrund: str) -> tuple[str, ...]:
@@ -1116,7 +1173,7 @@ def optimiere(
         # Felder, die Projektion nicht -- deshalb wird sie umgekehrt.
         x = np.full(funktionale.n_aktiv, float(ziel_volumenanteil))
         if projektion is not None:
-            projektion.beta = k.beta(erste_iteration)
+            projektion.beta = k.beta(erste_iteration + _vorlauf(umschaltung))
             x = np.full(
                 funktionale.n_aktiv,
                 float(projektion.umkehrung(np.array([ziel_volumenanteil]))[0]),
@@ -1157,8 +1214,10 @@ def optimiere(
             beginn = time.perf_counter()
 
             p = k.strafexponent(iteration)
+            # beta nach dem Plan, um den Vorlauf der adaptiven Fortsetzung verschoben (0 ohne sie).
+            beta_jetzt = k.beta(iteration + _vorlauf(umschaltung))
             if projektion is not None:
-                projektion.beta = k.beta(iteration)
+                projektion.beta = beta_jetzt
 
             # Die Umschaltung entscheidet **vor** der Auswertung, mit dem
             # Grauanteil der vorigen Iteration: eine FE-Loesung je Iteration.
@@ -1206,7 +1265,7 @@ def optimiere(
                 aenderung=aenderung,
                 aenderung_rms=aenderung_rms,
                 strafexponent=p,
-                beta=k.beta(iteration),
+                beta=beta_jetzt,
                 sekunden=time.perf_counter() - beginn,
                 rueckfaelle_zustand_bisher=None if bisher is None else bisher[0],
                 rueckfaelle_adjungiert_bisher=None if bisher is None else bisher[1],
@@ -1221,6 +1280,19 @@ def optimiere(
             if konvergiert(protokoll, k, ziel_volumenanteil):
                 abbruchgrund = "konvergiert"
                 break
+            if k.beta_adaptiv and robust and beta_jetzt < k.beta_ende:
+                assert umschaltung is not None
+                plan = iteration + _vorlauf(umschaltung)
+                stufenbeginn = (plan // k.beta_alle) * k.beta_alle
+                if plan - stufenbeginn + 1 >= k.beta_adaptiv_mindestens and stufe_steht(
+                    protokoll, k
+                ):
+                    # Die naechste Iteration beginnt die naechste Stufe des Plans.
+                    sprung = stufenbeginn + k.beta_alle - (plan + 1)
+                    umschaltung.zustand = replace(
+                        umschaltung.zustand,
+                        beta_vorlauf=umschaltung.zustand.beta_vorlauf + sprung,
+                    )
             if checkpoint_datei is not None and geschafft % checkpoint_alle == 0:
                 schreibe_checkpoint(
                     checkpoint_datei,
@@ -1269,7 +1341,9 @@ def optimiere(
         # Wie nach der letzten Iteration des alten Laufs: mit deren p und beta.
         letzte = erste_iteration - 1
     if projektion is not None:
-        projektion.beta = k.beta(letzte)
+        projektion.beta = (
+            protokoll[-1].beta if protokoll else k.beta(letzte + _vorlauf(umschaltung))
+        )
     #
     # **Nach der Umschaltung** ist das die Auswertung nach b1n: `G` am
     # erodierten Entwurf ist das, was MMA gehalten hat, und daran entscheidet
@@ -1313,6 +1387,11 @@ def optimiere(
         zonenstuetze=werte.zonenstuetze,
         erste_iteration=erste_iteration,
     )
+
+
+def _vorlauf(umschaltung: RobusteFormulierung | None) -> int:
+    """Um wie viele Iterationen der beta-Plan vorauslaeuft (`Konstanten.beta_adaptiv`)."""
+    return 0 if umschaltung is None else umschaltung.zustand.beta_vorlauf
 
 
 def _pruefe_umschaltung_passt(

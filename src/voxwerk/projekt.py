@@ -1414,12 +1414,11 @@ def rechne_projekt(
     if speicher.abbruch and not speicher_ignorieren:
         raise ValueError(speicher.text)
     kennung = _kennung(pfad, aufbau, konfiguration)
-    # Abbruch bei Konvergenz (25.11.2026); `iterationen` bleibt die Obergrenze.
-    konstanten = (
-        Konstanten(konvergenz_abbruch=True)
-        if iterationen is None
-        else Konstanten(max_iterationen=iterationen, konvergenz_abbruch=True)
-    )
+    # Abbruch bei Konvergenz (25.11.2026); `iterationen` bleibt die Obergrenze. Adaptive
+    # beta-Fortsetzung nach der Umschaltung (10.12.2026, `Konstanten.beta_adaptiv`).
+    konstanten = Konstanten(konvergenz_abbruch=True, beta_adaptiv=True)
+    if iterationen is not None:
+        konstanten = replace(konstanten, max_iterationen=iterationen)
     if not aufgabe.drucker.isotrop:
         kennung["stuetzmodus"] = aufgabe.drucker.stuetzmodus_wirksam
     # **Die Filterregel gehoert zur Aufgabe** (Konzept, 30.11.2026): Gespeicherte Ergebnisse

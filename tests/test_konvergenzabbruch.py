@@ -21,8 +21,16 @@ ZIEL = 0.25
 
 
 def _zeile(i, c=10.0, rms=0.001, v=ZIEL, phase=None):
+    # p und beta nach dem festen Plan; konvergiert() prueft sie statt der Iterationsnummer.
+    plan = Konstanten()
     return SimpleNamespace(
-        iteration=i, nachgiebigkeit=c, aenderung_rms=rms, volumenanteil=v, phase=phase
+        iteration=i,
+        nachgiebigkeit=c,
+        aenderung_rms=rms,
+        volumenanteil=v,
+        phase=phase,
+        strafexponent=plan.strafexponent(i),
+        beta=plan.beta(i),
     )
 
 

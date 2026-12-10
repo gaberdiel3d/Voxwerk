@@ -105,6 +105,12 @@ ERKLAERUNG: dict[str, str] = {
     "b1n_gedruckt_erodieren": "ob b1n das gedruckte Teil erodiert (erst Überhangfilter, dann "
     "Erosion); sonst erodiert und danach gefiltert, was am Fontblock den Lastweg riss",
     "stuetzgewicht": "Gewicht des geschätzten Stützbedarfs in der normierten Zielfunktion",
+    "beta_adaptiv": "ob eine beta-Stufe nach der Umschaltung auf b1n früher endet, sobald "
+    "der Entwurf in ihr zur Ruhe gekommen ist",
+    "beta_adaptiv_mindestens": "so viele Iterationen läuft jede beta-Stufe mindestens",
+    "beta_adaptiv_fenster": "über so viele Iterationen muss die Stufe ruhig sein",
+    "beta_adaptiv_rms": "mittlere Änderung der Entwurfsvariablen je Iteration darunter",
+    "beta_adaptiv_zielaenderung": "relative Änderung der Nachgiebigkeit je Iteration darunter",
 }
 
 # Konstanten ausserhalb der Schleife, die ein Ergebnis veraendern.
