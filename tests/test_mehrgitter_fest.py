@@ -116,8 +116,10 @@ class TestLanczosParallel:
         monkeypatch.setattr(mg, "THREAD_SCHWELLE_LOESER", 10)  # auch kleine Stufen auf Threads
         h = mg.baue_hierarchie(struktur, k, s, keim=3)
         rng = np.random.default_rng(3)
-        seriell = [
-            mg.lambda_max(a, d, rng) for a, d in zip(h.matrizen[:-1], h.diagonalen_inv, strict=True)
+        # Die feinste Stufe nimmt seit 10.12.2026 die Elementschranke, Lanczos nur die Grobstufen.
+        seriell = [mg.elementschranke(struktur.elementmatrix)] + [
+            mg.lambda_max(a, d, rng)
+            for a, d in zip(h.matrizen[1:-1], h.diagonalen_inv[1:], strict=True)
         ]
         assert h.lambda_max == seriell  # bitgleich, kein Toleranzvergleich
 

@@ -3468,6 +3468,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "Das Mehrgitter braucht die Skalierung, aus der die Matrix "
         "zusammengebaut wurde; es wurde keine übergeben."
     ): ("The multigrid needs the scaling from which the matrix was assembled; none was passed."),
+    "Die Elementmatrix hat Diagonalwerte, die nicht positiv sind.": (
+        "The element matrix has diagonal values that are not positive."
+    ),
     (
         "Die Grobstufe hat keine ungemaskte Prolongation mehr; die gemaskten stehen in "
         "`MehrgitterStruktur.prolongationen`."

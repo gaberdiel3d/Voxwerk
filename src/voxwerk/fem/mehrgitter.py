@@ -195,6 +195,7 @@ TSCHEBYSCHOW_GRAD = 3
 TSCHEBYSCHOW_UNTEN = 1.0 / 30.0
 
 # **Lanczos-Schritte fuer lambda_max(D^-1 A) und der Zuschlag darauf.**
+# Nur noch fuer die Grobstufen; die feinste nimmt seit 10.12.2026 `elementschranke`.
 # Lanczos naehert den groessten Eigenwert von unten; liegt das Intervall des
 # Glaetters darunter, verstaerkt er die hoechsten Moden. 1,1 haelt es sicher
 # oberhalb. Beide Werte aus dem Spike uebernommen und nicht einzeln
@@ -766,6 +767,28 @@ class Hierarchie:
         return summe
 
 
+def elementschranke(elementmatrix: np.ndarray) -> float:
+    """Obere Schranke fuer lambda_max(D^-1 K) der feinsten Stufe: max(lambda_0, 1).
+
+    lambda_0 = lambda_max(diag(K_0)^-1 K_0) der Elementmatrix. Fuer K = Summe s_e K_e gilt
+    x^T K x = Summe s_e x_e^T K_e x_e <= lambda_0 Summe s_e x_e^T diag(K_e) x_e = lambda_0 x^T D x,
+    denn D ist die Summe der Elementdiagonalen und s_e faellt heraus. Gesperrte und tote
+    Freiheitsgrade machen aus K_e eine Hauptuntermatrix (Quotient nach Cauchy hoechstens
+    lambda_0); ihre Zeilen tragen nur die Diagonale (Quotient 1), Federn ebenso. Die Schranke
+    haengt also nur am Werkstoff.
+
+    **Statt Lanczos auf der feinsten Stufe (Stufe 2, 10.12.2026).** Sie liegt am Kragarm 2 mm um
+    das 1,74- bis 1,82-fache ueber dem genauen Wert (Lanczos mal Zuschlag um das 1,09- bis
+    1,10-fache); die CG-Schritte blieben trotzdem gleich (Grobkorrektur traegt), und der Lauf
+    bei 1 mm mit 100 Iterationen wurde 324 -> 288 s schneller (CG-Schritte 1305 -> 1280).
+    """
+    k0 = np.asarray(elementmatrix, dtype=np.float64)
+    d = np.sqrt(np.diag(k0))
+    if np.any(d <= 0.0) or not np.all(np.isfinite(d)):
+        raise ValueError("Die Elementmatrix hat Diagonalwerte, die nicht positiv sind.")
+    return max(float(np.linalg.eigvalsh(k0 / np.outer(d, d)).max()), 1.0)
+
+
 def lambda_max(a: sp.csr_matrix, dinv: np.ndarray, rng: np.random.Generator) -> float:
     """Groesster Eigenwert von D^-1 A, ueber Lanczos auf D^-1/2 A D^-1/2, mal Zuschlag."""
     s = np.sqrt(dinv)
@@ -851,9 +874,12 @@ def baue_hierarchie(
     # Lanczos rechnet auf den Zeilenblock-Threads (bitgleich, `fem/parallel.py`): Es ist je
     # Stufe ein Matrix-Vektor-Produkt je Schritt (gemessen 1025 -> 653 ms bei 1 mm). Die Huelle
     # ist nur fuer diesen Aufruf; die Matrizen der Hierarchie bleiben scipy-Matrizen.
+    # Die feinste Stufe nimmt die Elementschranke (`elementschranke`), die Grobstufen Lanczos.
     spektral = [
-        lambda_max(parallelisiere(a, THREAD_SCHWELLE_LOESER), d, rng)
-        for a, d in zip(matrizen[:-1], diagonalen_inv, strict=True)
+        elementschranke(struktur.elementmatrix)
+        if nummer == 0
+        else lambda_max(parallelisiere(a, THREAD_SCHWELLE_LOESER), d, rng)
+        for nummer, (a, d) in enumerate(zip(matrizen[:-1], diagonalen_inv, strict=True))
     ]
     grobste = matrizen[-1]
     if not sp.issparse(grobste):
