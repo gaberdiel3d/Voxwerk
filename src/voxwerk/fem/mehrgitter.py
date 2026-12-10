@@ -120,6 +120,56 @@ if _NUMBA:
         for i in prange(p.size):
             p[i] = z[i] + beta * p[i]
 
+    # **Galerkin-Kerne** (10.12.2026). Gemessen am Kragarm 1 mm: `galerkin_grobmatrizen` 0,56 s je
+    # Iteration, davon 0,31 s die Elemente der zweiten Stufe (Stapelprodukte kleiner Matrizen) und
+    # 0,06 s das einfaedige `bincount`.
+
+    @njit(parallel=True, cache=True)
+    def _sammle(werte, quellen, zeiger, daten):  # pragma: no cover - Numba
+        """daten[k] = Summe werte[quellen[j]] fuer j in zeiger[k]:zeiger[k+1], der Reihe nach.
+
+        `quellen` ist je Platz aufsteigend sortiert: dieselben Summanden in derselben Reihenfolge
+        wie `np.bincount`, also bitgleich.
+        """
+        for k in prange(daten.size):
+            s = 0.0
+            for j in range(zeiger[k], zeiger[k + 1]):
+                s += werte[quellen[j]]
+            daten[k] = s
+
+    @njit(parallel=True, cache=True)
+    def _grobe_elemente_kern(fein, tabelle, w):  # pragma: no cover - Numba
+        """Je Grobelement Summe ueber die Kinder c von T_c^T E_kind T_c (Form (ng, 24, 24)).
+
+        T_c ist je Richtung dieselbe 8x8-Matrix w[c] (Block-Identitaet, `kinduebertragung`); je
+        Richtungspaar (ra, rb) ist der Block also w[c]^T E_blk w[c].
+        """
+        ng = tabelle.shape[0]
+        neu = np.zeros((ng, 24, 24))
+        for e in prange(ng):
+            hilf = np.empty((8, 8))
+            for c in range(8):
+                kind = tabelle[e, c]
+                if kind < 0:
+                    continue
+                for ra in range(3):
+                    for rb in range(3):
+                        # hilf = E_blk w[c]
+                        for i in range(8):
+                            for n in range(8):
+                                s = 0.0
+                                for j in range(8):
+                                    s += fein[kind, 3 * i + ra, 3 * j + rb] * w[c, j, n]
+                                hilf[i, n] = s
+                        # neu_blk += w[c]^T hilf
+                        for m in range(8):
+                            for n in range(8):
+                                s = 0.0
+                                for i in range(8):
+                                    s += w[c, i, m] * hilf[i, n]
+                                neu[e, 3 * m + ra, 3 * n + rb] += s
+        return neu
+
 
 # **Bis zu welcher Groesse die groebste Stufe direkt zerlegt wird.** Es wird
 # vergroebert, solange eine Stufe mehr Freiheitsgrade hat. Beim Bauteil aus
@@ -263,19 +313,56 @@ class Muster:
         muster.sort_indices()
         schluessel = np.repeat(np.arange(ndof, dtype=np.int64), np.diff(muster.indptr))
         schluessel = schluessel * ndof + muster.indices
-        self.platz = np.searchsorted(schluessel, zeilen.astype(np.int64) * ndof + spalten)
+        platz = np.searchsorted(schluessel, zeilen.astype(np.int64) * ndof + spalten)
+        del zeilen, spalten, schluessel
         self.indptr = muster.indptr
         self.indices = muster.indices
         self.ndof = ndof
         self.nnz = int(muster.nnz)
+        # Platz der Diagonalen je Zeile (jeder Freiheitsgrad liegt in einem Element, die
+        # Diagonale ist also immer im Muster): fuer die 1 an toten Freiheitsgraden.
+        zeilen_nr = np.repeat(np.arange(ndof), np.diff(muster.indptr))
+        self.diagonale = np.flatnonzero(muster.indices == zeilen_nr)
+        del zeilen_nr
+        self.platz: np.ndarray | None = None
+        self.quellen: np.ndarray | None = None
+        self.zeiger: np.ndarray | None = None
+        if _NUMBA and platz.size < 2**31:
+            # **Umgekehrt gespeichert** (10.12.2026): je Platz die Elementeintraege, aufsteigend.
+            # Der Kern sammelt parallel und bitgleich zu `bincount`; int32 statt int64 halbiert
+            # den groessten Posten der Struktur (Stufe 1: 576 B je feinem Element).
+            self.quellen = np.argsort(platz, kind="stable").astype(np.int32)
+            zaehler = np.bincount(platz, minlength=self.nnz)
+            self.zeiger = np.zeros(self.nnz + 1, dtype=np.int32)
+            np.cumsum(zaehler, out=self.zeiger[1:])
+        else:
+            self.platz = platz
 
     def matrix(self, elementwerte: np.ndarray) -> sp.csr_matrix:
         """Aus den Elementmatrizen, Form (nel, 24, 24)."""
-        daten = np.bincount(self.platz, weights=elementwerte.ravel(), minlength=self.nnz)
+        werte = np.ascontiguousarray(elementwerte, dtype=np.float64).ravel()
+        if self.quellen is not None:
+            daten = np.empty(self.nnz)
+            _sammle(werte, self.quellen, self.zeiger, daten)
+        else:
+            daten = np.bincount(self.platz, weights=werte, minlength=self.nnz)
         return sp.csr_matrix((daten, self.indices, self.indptr), shape=(self.ndof, self.ndof))
 
+    def _platz_fuer_test(self) -> np.ndarray:
+        """Die Plaetze je Elementeintrag (wie `bincount` sie braucht), auch in der Kernform."""
+        if self.platz is not None:
+            return self.platz
+        platz = np.empty(self.quellen.size, dtype=np.int64)
+        platz[self.quellen] = np.repeat(np.arange(self.nnz), np.diff(self.zeiger))
+        return platz
+
     def speicher_bytes(self) -> int:
-        return int(self.platz.nbytes + self.indptr.nbytes + self.indices.nbytes)
+        index = (
+            self.platz.nbytes
+            if self.platz is not None
+            else (self.quellen.nbytes + self.zeiger.nbytes)
+        )
+        return int(index + self.indptr.nbytes + self.indices.nbytes + self.diagonale.nbytes)
 
 
 @dataclass(frozen=True)
@@ -593,18 +680,44 @@ def galerkin_grobmatrizen(
             # Zeile und Spalte null (Diagonale null bei positiv semidefiniten
             # Elementmatrizen); die Maske ist dort also bereits erfuellt.
             assert elemente is not None
-            neu = np.zeros((stufe.nel, 24, 24))
-            for c, kinder in enumerate(stufe.kinder):
-                if kinder.size:
-                    neu[stufe.eltern[kinder]] += t[c].T @ elemente[kinder] @ t[c]
+            neu = grobe_elemente(elemente, stufe)
         elemente = neu
         a = stufe.muster.matrix(elemente)
         if struktur.feder_stufen:
             a = (a + struktur.feder_stufen[nummer]).tocsr()
-        diagonale = a.diagonal()
-        a = (a + sp.diags(np.where(diagonale == 0.0, 1.0, 0.0))).tocsr()
+            diagonale = a.diagonal()
+            a = (a + sp.diags(np.where(diagonale == 0.0, 1.0, 0.0))).tocsr()
+        else:
+            # Dasselbe wie `a + sp.diags(...)` ohne die zwei Kopien (10.12.2026): 1 auf die
+            # Diagonale toter Freiheitsgrade, dann die Nullen heraus, die die Addition von scipy
+            # ebenfalls verwirft. Struktur und Werte bitgleich.
+            plaetze = stufe.muster.diagonale
+            a.data[plaetze[a.data[plaetze] == 0.0]] = 1.0
+            # `eliminate_zeros` verdichtet an Ort und Stelle; Index und Zeiger gehoeren dem Muster
+            # und gelten fuer jede Iteration, also vorher eigene Kopien.
+            a.indices = a.indices.copy()
+            a.indptr = a.indptr.copy()
+            a.eliminate_zeros()
         matrizen.append(a)
     return matrizen, prolongationen
+
+
+def grobe_elemente(fein: np.ndarray, stufe: Gitterstufe) -> np.ndarray:
+    """Die Elementmatrizen der Stufe aus denen der feineren: Summe der Kinder T_c^T E T_c.
+
+    Mit Numba ein paralleler Kern (gleich bis auf Rundung), sonst Stapelprodukte je Lage c.
+    """
+    t = kinduebertragung()
+    if _NUMBA:
+        tabelle = np.full((stufe.nel, 8), -1, dtype=np.int64)
+        tabelle[stufe.eltern, stufe.lage] = np.arange(stufe.eltern.size)
+        w = np.ascontiguousarray(t[:, 0::3, 0::3])
+        return _grobe_elemente_kern(np.ascontiguousarray(fein), tabelle, w)
+    neu = np.zeros((stufe.nel, 24, 24))
+    for c, kinder in enumerate(stufe.kinder):
+        if kinder.size:
+            neu[stufe.eltern[kinder]] += t[c].T @ fein[kinder] @ t[c]
+    return neu
 
 
 # ---------------------------------------------------------------------------

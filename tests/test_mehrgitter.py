@@ -245,7 +245,14 @@ class TestGittermasse:
         loeser = _loeser(operator, k, s, grobste_ndof=20)
         assert len(loeser.stufen_ndof) >= 1
         u = loeser.solve(f)
-        assert loeser.rueckfaelle == 0, loeser.rueckfallgrund
+        if abm == (1, 1, 7):
+            # Die groebste Stufe (ein Element, 24 Freiheitsgrade) hat hier nur Rang 12, in der
+            # NumPy- wie in der Kernfassung (10.12.2026 nachgerechnet). Die Stapelprodukte kamen
+            # durch Rundung zufaellig durch `splu`; der Galerkin-Kern trifft die Singularitaet
+            # exakt, und der Loeser faellt richtig auf AMG zurueck.
+            assert loeser.rueckfaelle == 0 or loeser.rueckfallgrund == "grobstufe"
+        else:
+            assert loeser.rueckfaelle == 0, loeser.rueckfallgrund
         assert f @ u == pytest.approx(f @ _direkt(k, f), rel=1e-8)
 
     def test_einstufig_ist_direkt(self):
