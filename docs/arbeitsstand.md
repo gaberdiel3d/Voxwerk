@@ -12628,3 +12628,19 @@ damit ungenauer.
   des Bandes haben keine Sensitivität und können nicht nachwachsen, deshalb muss das Band breiter sein als
   der Filterradius.
 - Bei b1n muss es den dilatierten Entwurf abdecken.
+
+### Narrow Band in der Festigkeitsprüfung: verworfen (12.12.2026)
+
+**Gemessen:** Fontblock 0,65 mm, Fertigstellen aus `fb065_warm`, Band 1 Voxel gegen alle nicht leeren
+Elemente.
+- Allein (`pruefe_festigkeit`, frischer Operator als Vorlage): 195,7 / 192,9 → 132,2 / 130,3 s, Auslastung
+  auf sechs Stellen gleich (0,180595).
+- **Im Produktablauf:** 35,5 → 54,3 s.
+  - Dort teilt die Prüfung Muster und Struktur mit dem Operator der Optimierung (`vorlage`). Mit einer
+    anderen Maske geht das nicht, und jede der drei Materialstufen baut ihren Operator frisch.
+  - Der Gewinn beim Lösen wiegt das nicht auf. Ein einmal gebauter Bandoperator für alle drei Stufen
+    brächte nach dieser Rechnung höchstens einige Sekunden.
+- **Verworfen.**
+
+Narrow Band in der Schleife selbst ist zurückgestellt (Aufwand gegen etwa 8–10 % geschätzten Gewinn,
+Prüfung über mehrere ganze Läufe nötig).
