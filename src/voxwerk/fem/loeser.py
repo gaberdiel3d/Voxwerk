@@ -178,9 +178,7 @@ class DirekterLoeser:
     verfahren_zuletzt = "direkt"
 
     def __init__(self, k: sp.spmatrix) -> None:
-        from scipy.sparse.linalg import splu  # noqa: PLC0415
-
-        self._zerlegung = splu(sp.csc_matrix(k))
+        self._zerlegung = zerlege_spd(k)
 
     def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
         """Loest K u = rechte_seite.
@@ -206,6 +204,29 @@ class DirekterLoeser:
         """
         n = int(self._zerlegung.shape[0])
         return int(self._zerlegung.nnz) * 12 + 2 * (n + 1) * 4 + 2 * n * 4
+
+
+def zerlege_spd(k: sp.spmatrix):  # noqa: ANN201 -- SuperLU-Objekt von scipy
+    """SuperLU-Zerlegung einer symmetrisch positiv definiten Matrix.
+
+    Ordnung MMD auf A^T + A und Pivot auf der Diagonale (`SymmetricMode`), wie die
+    SuperLU-Anleitung es fuer symmetrische Matrizen empfiehlt; ohne Zeilentausch, den eine
+    positiv definite Matrix nicht braucht. Die Vorgabe COLAMD ordnet nur nach A^T A und fuellt
+    bei der Steifigkeitsmatrix deutlich mehr auf: gemessen am 11.12.2026 bei 56.511
+    Freiheitsgraden 49,2 s und 150,8 Mio. Nichtnullen gegen 12,0 s und 92,6 Mio., Residuum
+    4,4e-13 gegen 2,6e-13.
+
+    Raises:
+        RuntimeError: von SuperLU, wenn die Matrix singulaer ist.
+    """
+    from scipy.sparse.linalg import splu  # noqa: PLC0415
+
+    return splu(
+        sp.csc_matrix(k),
+        permc_spec="MMD_AT_PLUS_A",
+        diag_pivot_thresh=0.0,
+        options={"SymmetricMode": True},
+    )
 
 
 STAGNATIONSFENSTER = 50

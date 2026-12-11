@@ -90,3 +90,34 @@ def fehlerhaken_zurueck():
     vorher = sys.excepthook
     yield
     sys.excepthook = vorher
+
+
+@pytest.fixture(scope="module", autouse=True)
+def fenster_aufraeumen():
+    """Nach jeder Testdatei alle Qt-Fenster löschen, nicht nur schließen.
+
+    `close()` versteckt ein Fenster nur; das Objekt samt aller Unterwidgets und VTK-Ansichten
+    bleibt bis zum Ende des Testlaufs liegen. Gemessen am 11.12.2026: nach 660 Oberflächentests
+    3.128 Fenster mit 80.667 Widgets, und das Anlegen eines Hauptfensters dauerte statt 1,3 s
+    (Datei allein) bis zu 14 s (volle Suite). Gelöscht wird je Datei, damit Fenster aus
+    modulweiten Fixtures ihre Datei überleben.
+    """
+    yield
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    import gc
+
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication
+
+    anwendung = QApplication.instance()
+    if anwendung is None:
+        return
+    # Ohne `close()`: Das Hauptfenster fragt beim Schließen nach ungespeicherten Änderungen, und
+    # der modale Dialog hielt den Testlauf an (11.12.2026). `deleteLater` löscht ohne closeEvent.
+    for fenster in anwendung.topLevelWidgets():
+        fenster.hide()
+        fenster.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    anwendung.processEvents()
+    gc.collect()

@@ -12466,3 +12466,30 @@ weniger CG-Schritte bei hohem Kontrast. ruff check/format: sauber.
 
 Durchsicht gegen das Konzept: Es legt den Zyklus nicht fest. Symmetrie gilt, weil jede Grobkorrektur in der
 Energienorm symmetrisch ist und der Glätter vor und nach ihr derselbe ist (Saad, Kap. 13).
+
+### Testlaufzeit und direkte Zerlegung (11.12.2026)
+
+**Gemessen:** Die volle Suite brauchte 1:53 h (6040 Tests; Anfang Dezember 1:10 h bei 5597).
+
+*Hauptursache:* Oberflächentests schließen ihre Fenster nur (`close()` versteckt sie), gelöscht werden sie
+nie.
+- Nach 660 Oberflächentests lebten 3.128 Fenster mit 80.667 Widgets.
+- Das Anlegen eines Hauptfensters dauerte 1,3 s, wenn die Datei allein lief, und bis zu 14 s in der vollen
+  Suite.
+- *Abhilfe:* `tests/conftest.py::fenster_aufraeumen` löscht nach jeder Testdatei alle Fenster (`deleteLater`,
+  ohne `close()`, weil das Hauptfenster sonst modal nach ungespeicherten Änderungen fragt und der Lauf
+  hängt).
+- Erste 677 Oberflächentests: Setup zusammen 650 → 151 s, offene Fenster 3.348 → 235.
+
+*Langsamster Einzeltest:* `test_lastarten_gesamt` mit 5 min Setup, fast nur sechs SuperLU-Zerlegungen mit
+56.511 Freiheitsgraden.
+- Neu `loeser.zerlege_spd`: MMD auf A^T+A, Diagonalpivot, `SymmetricMode`.
+- Je Zerlegung 49,2 → 12,0 s, L+U 150,8 → 92,6 Mio. Nichtnullen, Residuum 4,4e-13 → 2,6e-13.
+- Gilt auch für `DirekterLoeser` und die gröbste Mehrgitterstufe.
+
+*Angenommen:* Der Gewinn auf der gröbsten Stufe im Produkt (rund 3.500 bis 6.000 Freiheitsgrade) ist klein
+und nicht gemessen.
+
+**Richtigkeit:** Neue Tests `test_direkt_symmetrisch.py` (5). Betroffene Dateien (Oberflächentests,
+Mehrgitter, Löser, Lastarten): 422 bestanden, nachdem `test_singulaere_grobstufe_geht_an_amg` auf
+`zerlege_spd` umgestellt war. ruff: sauber. Die volle Suite folgt am Ende der Beschleunigungsstufe.

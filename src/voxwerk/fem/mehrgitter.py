@@ -59,7 +59,6 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
 from voxwerk.fem.hexaeder import LOKALE_KNOTEN
 from voxwerk.fem.loeser import (
@@ -69,6 +68,7 @@ from voxwerk.fem.loeser import (
     STANDARD_TOLERANZ,
     AmgLoeser,
     starrkoerpermoden,
+    zerlege_spd,
 )
 from voxwerk.fem.parallel import THREAD_SCHWELLE, parallelisiere
 
@@ -897,7 +897,7 @@ def baue_hierarchie(
         # (`MatrixfreieMatrix`) wird sie fuer die Zerlegung einmal gebaut (10.12.2026).
         grobste = grobste.tocsr()
     try:
-        grob_lu = splu(sp.csc_matrix(grobste))
+        grob_lu = zerlege_spd(grobste)
     except RuntimeError as fehler:
         raise GrobstufeSingulaer(
             f"Die gröbste Stufe des Mehrgitters lässt sich nicht zerlegen: {fehler}"

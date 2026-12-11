@@ -356,7 +356,7 @@ class TestRueckfallUndPruefung:
         def kaputt(_a):
             raise RuntimeError("Factor is exactly singular")
 
-        monkeypatch.setattr(mg, "splu", kaputt)
+        monkeypatch.setattr(mg, "zerlege_spd", kaputt)
         loeser = _loeser(operator, k, s)
         u = loeser.solve(f)
         assert loeser.rueckfallgrund == "grobstufe"
