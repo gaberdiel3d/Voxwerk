@@ -38,9 +38,9 @@ Das Verfahren, wie es in Stufe 1 gemessen wurde (`spikes/mg_prototyp.py`):
   `LOESER_KEIM`. Gaussian-Seidel waere in NumPy seriell; Tschebyschow
   braucht nur Matrix-Vektor-Produkte.
 * **Groebste Stufe direkt** (SuperLU).
-* **W-Zyklus als Vorkonditionierer** (seit 11.12.2026, `GROBZYKLEN`; davor
-  V-Zyklus); geloest wird immer gegen die echte Matrix, mit Nachpruefung des
-  echten Residuums.
+* **V-Zyklus als Vorkonditionierer** (`GROBZYKLEN`; der W-Zyklus ist
+  vorhanden, aber aus); geloest wird immer gegen die echte Matrix, mit
+  Nachpruefung des echten Residuums.
 
 **Nicht uebernommen** ist die Neudiskretisierung des Spikes: Ihr
 Vorkonditionierer war in allen drei 1-mm-Zustaenden indefinit.
@@ -198,7 +198,11 @@ TSCHEBYSCHOW_GRAD = 3
 # 115 -> 91 s, CG-Schritte 203 -> 129 und 193 -> 129, Nachgiebigkeit auf fünf
 # Stellen gleich. Glaettergrad 4 und 2, Intervall lmax/15 und lmax/10, eine
 # groessere groebste Stufe und Lanczos auf der feinsten brachten hoechstens 7 %.
-GROBZYKLEN = 2
+# **Wieder aus (1) seit 11.12.2026, Nutzerentscheid:** In sechs ganzen Produktlaeufen
+# je Zyklus kam der W-Zyklus im Mittel auf c 57,30 statt 56,73 N*mm; zwei Laeufe lagen
+# bei rund 58,15, zwei verfehlten die Zielmasse um 0,5 und 0,9 % (`docs/arbeitsstand.md`).
+# Spaeter erneut pruefen, etwa mit engerer Suchtoleranz.
+GROBZYKLEN = 1
 
 # Untere Grenze des Tschebyschow-Intervalls als Anteil von lambda_max. Der
 # uebliche Wert, auch die Vorgabe von pyamg; nicht abgestimmt.
@@ -1054,7 +1058,7 @@ def pcg(
 
 
 class MehrgitterLoeser:
-    """CG mit geometrischem Mehrgitter-W-Zyklus (`GROBZYKLEN`), Rueckfall auf AMG.
+    """CG mit geometrischem Mehrgitter-V-Zyklus (`GROBZYKLEN`), Rueckfall auf AMG.
 
     Dieselbe Schnittstelle wie `AmgLoeser`: `solve(rechte_seite, start)`
     mit Warmstart, `speicher_bytes()`, danach `iterationen` und `residuum`.

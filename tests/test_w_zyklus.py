@@ -52,7 +52,7 @@ def test_das_produkt_nimmt_grobzyklen():
     r = np.random.default_rng(2).standard_normal(k.shape[0])
     erwartet = mg.mehrgitterzyklus(loeser._hierarchie, r, mg.TSCHEBYSCHOW_GRAD, mg.GROBZYKLEN)
     assert np.array_equal(loeser._vorkonditioniere(r), erwartet)
-    assert mg.GROBZYKLEN == 2
+    assert mg.GROBZYKLEN == 1  # W-Zyklus aus seit 11.12.2026 (Nutzerentscheid)
 
 
 def test_w_zyklus_braucht_bei_hohem_kontrast_weniger_schritte(monkeypatch):
