@@ -3646,6 +3646,9 @@ VORLAGEN: dict[str, str] = {
     "Die Toleranz des Lösers muss positiv und endlich sein, angegeben ist {0}.": (
         "The tolerance of the solver must be positive and finite (received {0})."
     ),
+    "Die Zahl der Grobzyklen muss mindestens 1 sein, angegeben ist {0}.": (
+        "The number of coarse cycles must be at least 1 (received {0})."
+    ),
     (
         "Der AMG-Löser hat nach {0} Iterationen ein Residuum von {1} statt der "
         "geforderten {2}. Die Lösung ist unbrauchbar und wird nicht "

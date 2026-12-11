@@ -38,8 +38,9 @@ Das Verfahren, wie es in Stufe 1 gemessen wurde (`spikes/mg_prototyp.py`):
   `LOESER_KEIM`. Gaussian-Seidel waere in NumPy seriell; Tschebyschow
   braucht nur Matrix-Vektor-Produkte.
 * **Groebste Stufe direkt** (SuperLU).
-* **V-Zyklus als Vorkonditionierer**; geloest wird immer gegen die echte
-  Matrix, mit Nachpruefung des echten Residuums.
+* **W-Zyklus als Vorkonditionierer** (seit 11.12.2026, `GROBZYKLEN`; davor
+  V-Zyklus); geloest wird immer gegen die echte Matrix, mit Nachpruefung des
+  echten Residuums.
 
 **Nicht uebernommen** ist die Neudiskretisierung des Spikes: Ihr
 Vorkonditionierer war in allen drei 1-mm-Zustaenden indefinit.
@@ -189,6 +190,15 @@ THREAD_SCHWELLE_LOESER = THREAD_SCHWELLE
 """Ab so vielen Zeilen rechnen Stufen mit Threads (`fem/parallel.py`); Tests setzen sie klein."""
 
 TSCHEBYSCHOW_GRAD = 3
+
+# **Grobkorrekturen je Grobstufe** (1 = V-Zyklus, 2 = W-Zyklus). Die feinste Stufe
+# korrigiert einmal, jede Grobstufe `GROBZYKLEN`-mal; die Mehrkosten liegen damit nur
+# auf den Grobstufen (1/8, 1/64, ... der feinen). Gemessen am Fontblock 0,65 mm
+# (11.12.2026, je sechs Iterationen ab Iteration 36 und 52): 118 -> 89 s und
+# 115 -> 91 s, CG-Schritte 203 -> 129 und 193 -> 129, Nachgiebigkeit auf fünf
+# Stellen gleich. Glaettergrad 4 und 2, Intervall lmax/15 und lmax/10, eine
+# groessere groebste Stufe und Lanczos auf der feinsten brachten hoechstens 7 %.
+GROBZYKLEN = 2
 
 # Untere Grenze des Tschebyschow-Intervalls als Anteil von lambda_max. Der
 # uebliche Wert, auch die Vorgabe von pyamg; nicht abgestimmt.
@@ -943,12 +953,29 @@ def tschebyschow(
 
 
 def v_zyklus(h: Hierarchie, r: np.ndarray, grad: int) -> np.ndarray:
-    """Ein V-Zyklus: z ~ A^-1 r. Symmetrisch, also als CG-Vorkonditionierer geeignet."""
-    return _v_stufe(h, 0, r, grad)
+    """Ein V-Zyklus als Vorkonditionierer: z = M^-1 r (`mehrgitterzyklus` mit einem Grobzyklus)."""
+    return _stufe(h, 0, r, grad, 1)
 
 
-def _v_stufe(h: Hierarchie, nummer: int, b: np.ndarray, grad: int) -> np.ndarray:
-    """Stufe `nummer` des V-Zyklus, rekursiv bis zur groebsten.
+def mehrgitterzyklus(h: Hierarchie, r: np.ndarray, grad: int, grobzyklen: int) -> np.ndarray:
+    """Ein Mehrgitterzyklus als Vorkonditionierer, `grobzyklen` Grobkorrekturen je Grobstufe.
+
+    1 ist der V-Zyklus, 2 der W-Zyklus. Jede Grobkorrektur ist in der Energienorm
+    symmetrisch, und vor und nach ihr glaettet derselbe Tschebyschow-Glaetter; der
+    Zyklus bleibt damit symmetrisch und positiv, wie CG es verlangt.
+
+    Raises:
+        ValueError: wenn `grobzyklen` kleiner als 1 ist.
+    """
+    if grobzyklen < 1:
+        raise ValueError(
+            f"Die Zahl der Grobzyklen muss mindestens 1 sein, angegeben ist {grobzyklen}."
+        )
+    return _stufe(h, 0, r, grad, grobzyklen)
+
+
+def _stufe(h: Hierarchie, nummer: int, b: np.ndarray, grad: int, grobzyklen: int) -> np.ndarray:
+    """Stufe `nummer` des Zyklus, rekursiv bis zur groebsten.
 
     **Bewusst eine Funktion auf Modulebene und keine innere.** Eine innere
     rekursive Funktion haelt sich selbst ueber ihre Closure-Zelle -- ein
@@ -964,8 +991,10 @@ def _v_stufe(h: Hierarchie, nummer: int, b: np.ndarray, grad: int) -> np.ndarray
     dinv = h.diagonalen_inv[nummer]
     lmax = h.lambda_max[nummer]
     x = tschebyschow(a, dinv, lmax, b, None, grad)
-    rest = b - a @ x
-    x = x + h.prolongationen[nummer] @ _v_stufe(h, nummer + 1, h.restriktionen[nummer] @ rest, grad)
+    for _ in range(1 if nummer == 0 else grobzyklen):
+        rest = b - a @ x
+        grob = _stufe(h, nummer + 1, h.restriktionen[nummer] @ rest, grad, grobzyklen)
+        x = x + h.prolongationen[nummer] @ grob
     return tschebyschow(a, dinv, lmax, b, x, grad)
 
 
@@ -1025,7 +1054,7 @@ def pcg(
 
 
 class MehrgitterLoeser:
-    """CG mit geometrischem Mehrgitter-V-Zyklus, Rueckfall auf AMG.
+    """CG mit geometrischem Mehrgitter-W-Zyklus (`GROBZYKLEN`), Rueckfall auf AMG.
 
     Dieselbe Schnittstelle wie `AmgLoeser`: `solve(rechte_seite, start)`
     mit Warmstart, `speicher_bytes()`, danach `iterationen` und `residuum`.
@@ -1105,7 +1134,7 @@ class MehrgitterLoeser:
 
     def _vorkonditioniere(self, r: np.ndarray) -> np.ndarray:
         assert self._hierarchie is not None
-        return v_zyklus(self._hierarchie, r, TSCHEBYSCHOW_GRAD)
+        return mehrgitterzyklus(self._hierarchie, r, TSCHEBYSCHOW_GRAD, GROBZYKLEN)
 
     def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
         """Loest K u = rechte_seite, wahlweise von `start` aus, und prueft nach.

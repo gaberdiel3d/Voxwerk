@@ -12404,3 +12404,65 @@ ab der Umschaltung nicht mehr starr; die Stufenwerte (2, 4, 8, 16) bleiben gleic
 werden.
 - **Vorschlag zur Freigabe:** im Konzept einen Satz ergänzen, dass eine Stufe nach der Umschaltung vorzeitig
   enden darf.
+
+### Durchsicht nach Stufe 3b der Beschleunigung: W-Zyklus (11.12.2026)
+
+**1. Analyse.** *Anlass:* Voller Produktlauf Fontblock 0,65 mm mit Voreinstellungen, 40,3 min, davon:
+
+| Phase | Zeit |
+|---|---|
+| Optimierung | 18,9 min |
+| Strebenrunden | 16,2 min |
+| Netz | 0,9 min |
+| Festigkeit | 1,2 min |
+| Nachweis | 3,0 min |
+
+- In den Iterationen 25 bis 56 braucht CG 15 bis 35 Schritte statt 6 bis 11; die Iteration dauert dann 10 bis
+  31 s statt 5 bis 8 s.
+- Kragarm 1 mm im selben Messlauf: 11,7 min, davon 7,4 min Optimierung und 3,5 min Nachweis.
+- Im Nachweis vergehen bei beiden Bauteilen rund 2,5 min vor dem Löser; was dort läuft, ist nicht
+  aufgeschlüsselt und ist vorgemerkt.
+
+*Gemessen,* je sechs Iterationen ab Checkpoint 36 und 52 (Fontblock, `scratchpad/cgmitte/bench.py`):
+
+| Variante | ab 36 | ab 52 |
+|---|---|---|
+| Stand | 118 s / 203 CG | 115 s / 193 CG |
+| Lanczos statt Elementschranke | 128 / 211 | 123 / 197 |
+| Intervall lmax/15 | 111 / 188 | 114 / 191 |
+| Intervall lmax/10 | 115 / 196 | 120 / 202 |
+| Glättergrad 4 | 129 / 179 | 124 / 168 |
+| Glättergrad 2 | 114 / 264 | 116 / 263 |
+| gröbste Stufe bis 40.000 | 117 / 203 | 115 / 193 |
+| Grad 5 nur auf den Grobstufen | 111 / 166 | 108 / 156 |
+| **W-Zyklus** | **89 / 129** | **91 / 129** |
+
+Nachgiebigkeit in allen Varianten auf fünf Stellen gleich.
+
+*Ganze Schleifen:*
+- Kragarm 1 mm: 434 → 394 s (−9 %), Nachgiebigkeit 7,0434 → 7,0491 (+0,08 %).
+- Fontblock, je drei Läufe mit Suchtoleranz 1e-4, 0,9e-4 und 1,1e-4:
+  - V-Zyklus: 1093 / 1173 / 1085 s, c 56,66 / 56,76 / 56,68 N·mm.
+  - W-Zyklus: 940 / 1026 / 936 s, c 58,13 / 56,70 / 56,77 N·mm.
+  - Im Mittel 1117 → 967 s (−13 %).
+
+*Angenommen und offen:*
+- Ein W-Lauf endete 2,6 % weicher, die beiden anderen liegen in der Streuung des V-Zyklus.
+- Jede Lösung hält dieselbe Toleranz. Der Unterschied entsteht an den beta-Sprüngen (Pfadabhängigkeit des
+  nichtkonvexen Problems). Mit drei Läufen je Variante ist nicht zu trennen, ob der W-Zyklus solche Ausreißer
+  häufiger macht.
+- Rückweg: `GROBZYKLEN = 1`.
+
+**2. Aufräumen.** `_v_stufe` → `_stufe` mit `grobzyklen`. `v_zyklus` bleibt als V-Zyklus für Tests und Spikes.
+
+**3. Optimierung.** Siehe 1.
+
+**4. Richtigkeit.** pytest (volle Suite, 1:53 h): 6038 bestanden, 3 übersprungen, 2 fehlgeschlagen.
+- Die englische Vorlage der neuen Fehlermeldung fehlte; nachgetragen.
+- `test_lizenz` scheitert an der fremden Datei.
+
+Neue Tests `test_w_zyklus.py` (7): V-Zyklus bitgleich; Symmetrie und Positivität für 1 bis 3 Grobzyklen;
+weniger CG-Schritte bei hohem Kontrast. ruff check/format: sauber.
+
+Durchsicht gegen das Konzept: Es legt den Zyklus nicht fest. Symmetrie gilt, weil jede Grobkorrektur in der
+Energienorm symmetrisch ist und der Glätter vor und nach ihr derselbe ist (Saad, Kap. 13).
