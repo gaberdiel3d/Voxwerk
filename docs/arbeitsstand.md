@@ -12515,3 +12515,30 @@ Mehrgitter, Löser, Lastarten): 422 bestanden, nachdem `test_singulaere_grobstuf
 Die Zeit steckt im Einfügen selbst, nicht in der Nachoptimierung. Keine Einstellung bringt mehr als die
 Streuung (±15 s); ohne Optimierung wird das Netz zehnmal größer. Die Vernetzung läuft schon im Hintergrund
 ab dem Schreiben der STL. **Keine Änderung.**
+
+### Strebenrunden: Warmstart verworfen (11.12.2026)
+
+**Gemessen:**
+- Fontblock 0,65 mm, Fertigstellen aus demselben Entwurf (Lauf vom 10.12., c = 56,6644), W-Zyklus, ohne
+  Nachweis (`scratchpad/voll/fertig.py`).
+- Startvektoren des Hauptlaufs bzw. der Vorrunde für jede Strebenrunde gegen kalt:
+
+| Runde | warm | kalt |
+|---|---|---|
+| 1 | 240 s, 285 CG | 213 s, 291 CG |
+| 2 | 211 s, 260 CG | 218 s, 296 CG |
+| 3 | 373 s, 557 CG | 207 s, 275 CG |
+
+- Der Warmstart hilft nur in der ersten Iteration einer Runde (8 gegen 14 Schritte). Danach startet die
+  Schleife ohnehin mit der Lösung der Vorgängeriteration.
+- Die vielen CG-Schritte kommen daher, dass sich der Entwurf nach dem Setzen der Hüllen stark ändert, nicht
+  vom kalten Start.
+- **Verworfen**, nicht übernommen.
+
+**Auffällig, offen:**
+- Runde 3 des warmen Laufs endete bei c = 96,6 N·mm (kalt: 64,2) mit bis zu 56 CG-Schritten je Iteration.
+- Die Strebenrunden (20 Iterationen bei beta = 16 in b1n, Hülle auf Dichte 1 gesetzt) reagieren empfindlich
+  auf kleine Unterschiede im Pfad.
+- Der volle Lauf mit W-Zyklus (`fb065_warm`) kam bei einem anderen Entwurf an: c 56,70, keine Strebe
+  möglich, 12 Startinseln für den Slicer gegen 6 im Lauf vom 10.12., 62 gegen 34 dünne Stellen.
+- Ob der W-Zyklus solche Entwürfe häufiger macht, ist mit einem Lauf nicht zu sagen.
