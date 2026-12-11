@@ -12601,3 +12601,30 @@ damit ungenauer.
 - In den Runden springt c in b1n bei beta = 16 auch mit kleiner Bewegungsgrenze (67 → 186 → 67).
 - Die Runde liefert die letzte Iteration ab, auch wenn sie ein Ausreißer ist.
 - Entscheidung beim Nutzer.
+
+### Narrow Band: Vorabmessung (12.12.2026)
+
+**Gemessen** am fertigen Dichtefeld, eine Zustandslösung, Mehrgitter, Toleranz 1e-8 kalt, zweiter Aufruf
+(`scratchpad/band/band.py`).
+- Maske: nicht leere Elemente im Abstand von höchstens r Voxeln (26er-Nachbarschaft) von Dichte > 0,01.
+- Die Nachgiebigkeit weicht in allen Fällen um höchstens 7e-9 relativ ab.
+
+| Bauteil | Maske | aktive Elemente | Lösen |
+|---|---|---|---|
+| Kragarm 1 mm | voll | 276.150 | 4,8 s |
+| | r = 1 | 55 % | 3,5 s (−27 %) |
+| | r = 2 | 64 % | 3,8 s (−21 %) |
+| | r = 3 | 71 % | 4,0 s (−17 %) |
+| Fontblock 0,65 mm (Entwurf ohne Streben) | voll | 883.167 | 75,5 s |
+| | r = 1 | 38 % | 45,0 s (−40 %) |
+| | r = 2 | 46 % | 48,8 s (−35 %) |
+| | r = 3 | 53 % | 52,0 s (−31 %) |
+
+*Angenommen, nicht gemessen [A]:*
+- Anwendbar nur, wo der Entwurf fast binär ist: späte Schleife ab b1n, Strebenrunden, Festigkeitsprüfung.
+- Geschätzter Gewinn am Fontblock: späte Schleife rund 1 min, Strebenrunden rund 2–3 min, Festigkeitsprüfung
+  rund 20 s. Zusammen etwa 8–10 % des ganzen Laufs.
+- Die Maske muss je Bandwechsel Operator, Mehrgitterstruktur und Grobmuster neu bauen. Elemente außerhalb
+  des Bandes haben keine Sensitivität und können nicht nachwachsen, deshalb muss das Band breiter sein als
+  der Filterradius.
+- Bei b1n muss es den dilatierten Entwurf abdecken.
