@@ -12574,3 +12574,30 @@ damit ungenauer.
 
 - Läufe ohne Strebe: Auslastung 0,19 bis 0,20.
 - Lauf vom 10.12.: 0,199 → 0,303.
+
+### Strebenrunden: Ursache des Steifigkeitsverlusts (12.12.2026)
+
+**Gemessen:**
+- Fontblock 0,65 mm, Fertigstellen aus dem Entwurf vom 10.12. (c = 56,66, 11 Startinseln), V-Zyklus, ohne
+  Nachweis (`scratchpad/voll/fertig2.py`, `fertig3.py`).
+
+| Variante | Runden | c danach | Auslastung | Inseln für den Slicer |
+|---|---|---|---|---|
+| Stand (Bewegungsgrenze 0,2) | 3 | 62,2 | 0,273 | 7 |
+| MMA-Zustand mitgenommen | 3 | 65,7 | 0,311 | 4 |
+| Bewegungsgrenze 0,05 | 1 | 56,92 | 0,201 | 12 |
+| ohne Streben (andere Läufe) | – | 56,6–56,7 | 0,19–0,20 | 10–12 |
+
+- Bei Bewegungsgrenze 0,05 konvergierte die eine Runde nach 13 Iterationen, danach war keine Strebe mehr
+  möglich.
+- Beim mitgenommenen Zustand war die erste Runde identisch mit dem Stand: Aus einem fertigen Lauf trägt das
+  Ergebnis keinen Optimiererzustand. Die Runden 2 und 3 wurden schlechter. Verworfen.
+- Die Spannungsspitze sitzt im Tragwerk (Voxel 23/47/27), nicht an einer Strebe.
+- Die festen Kerne sind 2,2 bis 2,6 % des Volumens (gezeichnet 5,34 mm).
+
+**Folgerung:**
+- Die Streben verringern die Zahl der Inseln nur, wenn die Nachoptimierung den Entwurf stark umbaut. Dieser
+  Umbau kostet die Steifigkeit; die Streben selbst kosten wenig.
+- In den Runden springt c in b1n bei beta = 16 auch mit kleiner Bewegungsgrenze (67 → 186 → 67).
+- Die Runde liefert die letzte Iteration ab, auch wenn sie ein Ausreißer ist.
+- Entscheidung beim Nutzer.
