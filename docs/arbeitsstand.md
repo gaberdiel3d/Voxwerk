@@ -12493,3 +12493,25 @@ und nicht gemessen.
 **Richtigkeit:** Neue Tests `test_direkt_symmetrisch.py` (5). Betroffene Dateien (Oberflächentests,
 Mehrgitter, Löser, Lastarten): 422 bestanden, nachdem `test_singulaere_grobstufe_geht_an_amg` auf
 `zerlege_spd` umgestellt war. ruff: sauber. Die volle Suite folgt am Ende der Beschleunigungsstufe.
+
+### Nachweis am Netz: fTetWild-Zeit (11.12.2026, keine Änderung)
+
+**Gemessen** an `ergebnis.stl` des Kragarms 1 mm (Haut nach Vergröbern 18.316 Dreiecke, Kante 2 mm,
+`scratchpad/netz/zeit.py`):
+- Die rund 2,5 min vor dem Löser im Nachweis sind fTetWild.
+  - Vergröbern: 0,8–1,1 s.
+  - fTetWild mit den Produktwerten: 170 s; mit einem Thread 205 s.
+- fTetWild-Einstellungen:
+
+| Variante | Zeit | Tetraeder |
+|---|---|---|
+| `num_opt_iter` 40 | 189 s | 148.774 |
+| `num_opt_iter` 20 | 163 s | 152.261 |
+| `stop_energy` 20 | 188 s | 155.434 |
+| `epsilon` 2e-3 | 167 s | 141.946 |
+| `epsilon` 4e-3 | 177 s | 138.971 |
+| ohne Optimierung | 118 s | 1,41 Mio. |
+
+Die Zeit steckt im Einfügen selbst, nicht in der Nachoptimierung. Keine Einstellung bringt mehr als die
+Streuung (±15 s); ohne Optimierung wird das Netz zehnmal größer. Die Vernetzung läuft schon im Hintergrund
+ab dem Schreiben der STL. **Keine Änderung.**
