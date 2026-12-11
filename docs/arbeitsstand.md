@@ -12542,3 +12542,35 @@ ab dem Schreiben der STL. **Keine Änderung.**
 - Der volle Lauf mit W-Zyklus (`fb065_warm`) kam bei einem anderen Entwurf an: c 56,70, keine Strebe
   möglich, 12 Startinseln für den Slicer gegen 6 im Lauf vom 10.12., 62 gegen 34 dünne Stellen.
 - Ob der W-Zyklus solche Entwürfe häufiger macht, ist mit einem Lauf nicht zu sagen.
+
+### W-Zyklus gegen V-Zyklus im ganzen Produktlauf (11.12.2026)
+
+**Gemessen:** Fontblock 0,65 mm, Voreinstellungen ohne Nachweis, Suchtoleranz 1e-4, 0,9e-4 und 1,1e-4
+(`scratchpad/wv/lauf.py`).
+
+| Zyklus | Schleife | c nach der Schleife | Masse gegen Ziel | Grauanteil |
+|---|---|---|---|---|
+| V | 20,0 / 20,1 / 22,5 min | 56,74 / 56,96 / 56,59 | −0,07 / −0,10 / −0,00 % | 1,99 / 2,01 / 1,96 % |
+| W | 17,2 / 19,4 / 17,5 min | 56,70 / 58,17 / 57,35 | −0,03 / −0,93 / −0,51 % | 1,97 / 2,42 / 2,24 % |
+
+- Mit den drei Schleifenläufen von oben (nur Schleife):
+  - V: 56,66 / 56,76 / 56,68.
+  - W: 58,13 / 56,70 / 56,77.
+- Über sechs Läufe je Zyklus:
+  - V im Mittel 56,73, höchstens 56,96.
+  - W im Mittel 57,30. Zwei Läufe lagen bei rund 58,15, zwei verfehlten die Masse um 0,5 bzw. 0,9 %.
+- Startinseln vor den Streben: V 10 bis 13, W 11 bis 12. Die 6 Inseln des Laufs vom 10.12. waren Zufall.
+
+*Vermutung [A], nicht geprüft:* Der W-Zyklus erreicht 1e-4 mit weniger Überschuss, die Gradienten sind
+damit ungenauer.
+
+**Strebenrunden verschlechtern das Bauteil stark (offen, Nutzer fragen):**
+
+| Lauf | c ohne Streben | c nach den Runden | Auslastung mit Streben |
+|---|---|---|---|
+| V, 0,9e-4 | 56,96 | 67,22 | 0,53 |
+| W, 0,9e-4 | 58,17 | 75,50 | 0,48 |
+| W, 1,1e-4 | 57,35 | 69,68 (eine Runde bei 112,6) | 0,95 |
+
+- Läufe ohne Strebe: Auslastung 0,19 bis 0,20.
+- Lauf vom 10.12.: 0,199 → 0,303.
