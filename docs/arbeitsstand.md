@@ -12644,3 +12644,56 @@ Elemente.
 
 Narrow Band in der Schleife selbst ist zurückgestellt (Aufwand gegen etwa 8–10 % geschätzten Gewinn,
 Prüfung über mehrere ganze Läufe nötig).
+
+### Speicherbegrenzer neu geeicht (12.12.2026)
+
+**Anlass:** Der Begrenzer schätzte für den Fontblock 0,65 mm (985.920 Elemente) 10,8 GB in der Optimierung
+und lehnte den Lauf ohne `--speicher-ignorieren` ab. Die Konstante (11,0 GB je Million) stammte vom
+18.11.2026, also aus der Zeit vor Matrixfreiheit, Mehrgitter und adaptivem beta.
+
+**Gemessen:**
+- Methode: ganzer Produktlauf mit Vorgaben im eigenen Prozess.
+- Prozess-Spitze samt Kindprozessen (fTetWild vernetzt in einem eigenen Prozess), alle 20 ms abgetastet.
+- Je Phase nach den Meldungen getrennt (`scratchpad/speicher/lauf.py`).
+- Zwei frühere Messversuche waren ungültig: Ohne `if __name__ == "__main__"` im Messskript startete der
+  spawn-Kindprozess einen zweiten vollen Lauf. Das Programm selbst ist davon nicht betroffen (`cli.py` und
+  `__main__.py` sind geschützt).
+
+| Phase | Kragarm 1 mm (318.087 El.) | Fontblock 0,65 mm (985.920 El.) |
+|---|---|---|
+| Aufbau | 0,38 GB | 0,55 GB |
+| Optimierung | 1,33 GB (4,2 GB je Mio.) | 3,30 GB (3,35 GB je Mio.) |
+| Nachbearbeitung (mit Strebenrunden) | 1,25 GB (Kind 0,34) | 2,57 GB (Kind 0,76) |
+| Festigkeitsprüfung | 2,03 GB (Kind 0,88) | 3,85 GB (Kind 0,60) |
+| Nachweis | 5,31 GB (147.897 Tetraeder) | 4,19 GB (101.375 Tetraeder) |
+| Gesamtdauer | 754 s (12,6 min) | 1529 s (25,5 min) |
+
+**Weitere Befunde:**
+- Die Nachweiskonstanten (11 Tetraeder je V/k^3, 37 kB je Tetraeder, Rest 0,2) halten.
+- Geschätzt waren 158.152 und 90.862 Tetraeder. Der Fontblock liegt damit 12 % unter der gemessenen Zahl,
+  was im Sicherheitsfaktor liegt.
+
+**Geändert:**
+- `GB_JE_MILLION_ELEMENTE` 11,0 → 5,0 (rund 20 % über 4,2).
+- Neue Schätzung der Spitze des ganzen Laufs:
+
+  | Bauteil | geschätzt | gemessen |
+  |---|---|---|
+  | Kragarm | 6,2 GB | 5,31 GB |
+  | Fontblock | 5,9 GB | 4,19 GB |
+
+- Die Optimierung des Fontblocks schätzt der Begrenzer jetzt auf 4,9 statt 10,8 GB.
+- Tests:
+  - `test_speichergrenze.py`: neue Messpunkte, dazu ein Test, dass der Fontblock bei 13 GB frei nicht mehr
+    abgelehnt wird.
+  - `test_speicher_startwert.py` und ein Fenstertest: Der „knappe“ Speicher ist jetzt 13 statt 16 GB,
+    weil 16 GB für das Testteil inzwischen reichen.
+
+**Angenommen [A]:**
+- Nur zwei Bauteile gemessen.
+- Die Festigkeitsprüfung liegt beim Kragarm (2,03 GB) über der Optimierungsschätzung (1,59 GB). Die Spitze
+  des ganzen Laufs deckt sie ab, die Abbruchgrenze (nur Optimierung) aber nicht.
+
+**Richtigkeit:**
+- Betroffene Tests: 72 bestanden.
+- `ruff check` und `ruff format --check` sauber.

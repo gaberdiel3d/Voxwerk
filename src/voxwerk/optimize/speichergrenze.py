@@ -9,15 +9,18 @@ statt auszulagern (und den Lauf zu verlangsamen) bricht der Lauf **vor dem
 Start** mit einer Meldung ab, wenn die Optimierung nicht in den freien Speicher
 passt.
 
-**Gemessen am 18.11.2026 (Prozess-Spitze, Stand nach S1, S2, S4 und S5):**
+**Optimierung, neu gemessen am 12.12.2026** (ganzer Produktlauf mit Vorgaben, Prozess-Spitze
+samt Kindprozessen, alle 20 ms abgetastet; Stand nach Matrixfreiheit, Mehrgitter und adaptivem
+beta): Kragarm 1 mm, 318.087 Elemente: 1,33 GB (4,2 GB je Million); Fontblock 0,65 mm, 985.920
+Elemente, b1n und drei Strebenrunden: 3,30 GB (3,35). Angesetzt: 5,0 GB je Million (rund 20 % über
+dem höheren Wert, [A] bis mehr Teile gemessen sind). Die alte Basis vom 18.11.2026 (bis 9,1 GB je
+Million, angesetzt 11,0) galt vor diesen Umbauten und lehnte den Fontblock 0,65 mm ab (geschätzt
+10,8 GB, gemessen 3,3). Die Festigkeitsprüfung liegt kurz über der Optimierung, weil fTetWild
+daneben im eigenen Prozess vernetzt (Kragarm 2,03 GB, davon 0,88 im Kindprozess; Fontblock 3,85,
+davon 0,60); beides deckt die geschätzte Spitze des ganzen Laufs. Ganzer Lauf gemessen: Kragarm
+5,31 GB (Nachweis, 147.897 Tetraeder), Fontblock 4,19 GB (Nachweis, 101.375 Tetraeder); die
+Schätzung mit Volumen sagte 6,2 und 5,9 GB.
 
-* Optimierung (Spitze des Prozesses bis zum Nachweis): Kragarm 1 mm, 318.087
-  Elemente: 2,90 GB (150 Iterationen, 9,1 GB je Million); Kragarm 0,8 mm,
-  623.424 Elemente: 5,13 GB (8,2); x_achse 0,7 mm, 348.192 Elemente: 2,94 GB
-  (8,4); x_achse 0,55 mm, 699.426 Elemente: 5,41 GB (7,7); Kopfhalter 1,75 mm,
-  599.950 Elemente, b1n-Phase: 5,09 GB (8,5). Das Maximum je Million ist 9,1.
-  Angesetzt: 11,0 GB je Million (rund 20 % darüber). Die alte Basis (16,1 GB je
-  Million, 1 mm 5,11 GB und 0,8 mm 9,63 GB) galt vor S1, S2, S4 und S5.
 * Nachweis am Netz (fTetWild, quadratische Tetraeder, CG mit AMG): Prozess-Spitze
   5,29 GB (Kragarm 1 mm, 150.890 Tetraeder), 5,41 GB (x_achse 0,55 mm) und
   **9,14 GB (Kopfhalter, 271.763 Tetraeder, 1,25 Mio. Freiheitsgrade, 1.457 s)**.
@@ -35,10 +38,8 @@ passt.
   den Messungen, rund 0,1 der Optimierungsspitze): `REST_ANTEIL` = 0,2.
 
 **Sicherheitsfaktor** 1,15 auf jede Schätzung gegen den freien Speicher.
-Die Koeffizienten stammen von fünf Bauteilen und sind Annahmen [A], bis mehr
-Teile gemessen sind. **Die Messungen sind Spitzen kurzer Läufe bzw. eines
-ganzen Laufs am Kragarm**; ein Lauf, in dem b1n lange rechnet, kann höher liegen
-(Kopfhalter: 3,47 GB bei 5 Iterationen, 5,09 GB in der b1n-Phase).
+Die Koeffizienten sind Annahmen [A], bis mehr Teile gemessen sind; der Koeffizient der
+Optimierung stammt seit dem 12.12.2026 von zwei ganzen Läufen (Kragarm, Fontblock).
 """
 
 from __future__ import annotations
@@ -48,8 +49,8 @@ import math
 import sys
 from dataclasses import dataclass
 
-GB_JE_MILLION_ELEMENTE: float = 11.0
-"""Spitze der Optimierung je Million Elemente (gemessen höchstens 9,1; 18.11.2026)."""
+GB_JE_MILLION_ELEMENTE: float = 5.0
+"""Spitze der Optimierung je Million Elemente (gemessen höchstens 4,2; 12.12.2026) [A]."""
 
 NACHWEIS_GB: float = 10.5
 """Spitze des Nachweises am Netz, wenn das Volumen nicht bekannt ist; gemessen 5,3, 5,4 und 9,1 GB

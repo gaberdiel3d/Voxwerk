@@ -27,14 +27,11 @@ from voxwerk.optimize.speichergrenze import (
 
 
 class TestSchaetzung:
-    # Gemessene Prozess-Spitzen der Optimierung am 18.11.2026 (Stand nach S1, S2, S4, S5):
-    # (Elemente, GB). Die Schaetzung darf keinen dieser Punkte unterschreiten.
+    # Gemessene Prozess-Spitzen der Optimierung am 12.12.2026 (ganze Produktlaeufe mit
+    # Vorgaben, samt Kindprozessen): (Elemente, GB). Die Schaetzung darf keinen unterschreiten.
     GEMESSEN = (
-        (318_087, 2.90),  # Kragarm 1 mm, 150 Iterationen
-        (348_192, 2.94),  # x_achse 0,7 mm
-        (599_950, 5.09),  # Kopfhalter, b1n-Phase
-        (623_424, 5.13),  # Kragarm 0,8 mm
-        (699_426, 5.41),  # x_achse 0,55 mm
+        (318_087, 1.33),  # Kragarm 1 mm
+        (985_920, 3.30),  # Fontblock 0,65 mm, b1n und drei Strebenrunden
     )
 
     def test_gemessene_punkte_werden_nicht_unterschaetzt(self) -> None:
@@ -62,8 +59,13 @@ class TestSchaetzung:
             assert s.produktspitze_gb >= max(s.optimierung_gb, s.nachweis_gb)
 
     def test_produktspitze_liegt_ueber_den_gemessenen_ganzen_laeufen(self) -> None:
-        # Ganzer Kragarm-Lauf 1 mm mit Nachweis (18.11.2026): 5,29 GB.
-        assert schaetze_speicher(318_087).produktspitze_gb >= 5.29
+        # Ganze Laeufe mit Nachweis (12.12.2026): Kragarm 1 mm 5,31 GB, Fontblock 0,65 mm 4,19 GB.
+        assert schaetze_speicher(318_087).produktspitze_gb >= 5.31
+        assert schaetze_speicher(985_920).produktspitze_gb >= 4.19
+
+    def test_der_fontblock_065_wird_nicht_mehr_abgelehnt(self) -> None:
+        # Abgelehnt wurde er mit 10,8 GB geschaetzter Optimierung bei rund 13 GB frei.
+        assert pruefe_speicher(985_920, verfuegbar_gb=13.0).zustand != "abbruch"
 
     @pytest.mark.parametrize("n", [0, -5])
     def test_ungueltige_elementzahl(self, n: int) -> None:
