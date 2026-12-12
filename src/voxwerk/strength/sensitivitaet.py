@@ -173,8 +173,9 @@ def festigkeit_und_ableitung(
             je_element = (d_sigma * s_spannung[:, None]) @ cb  # (nel, 24)
             dg_du = np.zeros(operator.ndof, dtype=np.float64)
             np.add.at(dg_du, operator.dofzuordnung, je_element)
-            # Gelagerte Freiheitsgrade tragen nichts: Dort ist u vorgegeben.
-            dg_du[operator.gesperrte_dofs] = 0.0
+            # Gelagerte Freiheitsgrade tragen nichts: Dort ist u vorgegeben (auch in den schräg
+            # gesperrten Richtungen eines Bolzenlagers).
+            dg_du = operator.sperre(dg_du)
 
             lam = loeser.solve(
                 -dg_du,

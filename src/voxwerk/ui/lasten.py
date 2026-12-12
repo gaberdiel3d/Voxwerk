@@ -47,6 +47,7 @@ from voxwerk.config.lesen import (
     SchwerkraftAngabe,
     SymmetrieAngabe,
 )
+from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.ui.zahlen import zahl as _zahl
 
 ARTEN: tuple[str, ...] = ("lager", "feder", "symmetrie", "kraft", "geschuetzt")
@@ -114,6 +115,11 @@ class Zeile:
     @property
     def ist_zone(self) -> bool:
         return self.art == "geschuetzt"
+
+    @property
+    def ist_bohrungslager(self) -> bool:
+        """Ein Lager nur auf Bohrungen: Es kann auch radial, axial, tangential sperren."""
+        return self.art == "lager" and all(a.art == "zylinder" for a in self.quelle.auswahlen)
 
 
 def beschreibe_auswahl(angabe) -> str:
@@ -445,17 +451,32 @@ def _federwerte(zeile: Zeile, name: str) -> np.ndarray:
 def _richtungen_aus_zeile(zeile: Zeile, name: str) -> tuple[str, ...]:
     """Die gesperrten Richtungen eines Lagers in der Reihenfolge x, y, z.
 
+    Ein Lager nur auf Bohrungen darf stattdessen radial, axial, tangential sperren
+    (Bolzenlager); dann in dieser Reihenfolge.
+
     Raises:
-        ValueError: bei einer unbekannten Richtung oder keiner einzigen.
+        ValueError: bei einer unbekannten Richtung, keiner einzigen oder beiden Arten gemischt.
     """
+    erlaubt = ("x", "y", "z", *BOLZEN_RICHTUNGEN) if zeile.ist_bohrungslager else ("x", "y", "z")
     for r in zeile.richtungen:
-        if r not in ("x", "y", "z"):
+        if r in BOLZEN_RICHTUNGEN and r not in erlaubt:
+            raise ValueError(
+                f"Das Lager '{name}' sperrt '{r}'. Radial, axial und tangential gibt es nur bei "
+                "einem Lager, das ausschließlich Bohrungen hält."
+            )
+        if r not in erlaubt:
             raise ValueError(f"Die Richtung '{r}' im Lager '{name}' gibt es nicht (x, y, z).")
     if not zeile.richtungen:
         raise ValueError(
             f"Das Lager '{name}' sperrt keine Richtung. Es braucht mindestens eine: x, y oder z."
         )
-    return tuple(r for r in ("x", "y", "z") if r in zeile.richtungen)
+    bolzen = tuple(r for r in BOLZEN_RICHTUNGEN if r in zeile.richtungen)
+    if bolzen and len(bolzen) != len(zeile.richtungen):
+        raise ValueError(
+            f"Das Lager '{name}' mischt x, y, z mit radial, axial, tangential. Ein Lager sperrt "
+            "entweder Achsen des Bauteils oder Richtungen zur Bohrungsachse."
+        )
+    return bolzen or tuple(r for r in ("x", "y", "z") if r in zeile.richtungen)
 
 
 def _kraft_aus_zeile(zeile: Zeile, name: str) -> KraftAngabe:

@@ -363,7 +363,10 @@ class TestKeinGmshImNachweis:
             schwerkraft=None,
             lager=(
                 SimpleNamespace(
-                    name="links", richtungen=("x", "y", "z"), auswahl=ebene((0, 0, 0), (-1, 0, 0))
+                    name="links",
+                    richtungen=("x", "y", "z"),
+                    ist_bolzenlager=False,
+                    auswahl=ebene((0, 0, 0), (-1, 0, 0)),
                 ),
             ),
             kraefte=(

@@ -93,6 +93,10 @@ def schluessel_vollraum(aufgabe: Any) -> str:
     _feld(h, "gesperrt", np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64))
     _feld(h, "feder_dofs", np.asarray(aufgabe.feder_dofs, dtype=np.int64))
     _feld(h, "feder_N_mm", np.asarray(aufgabe.feder_N_mm, dtype=np.float64))
+    if np.asarray(getattr(aufgabe, "schraeg_knoten", ())).size:
+        # Nur mit Bolzenlager: Die Schlüssel aller anderen Aufgaben bleiben, wie sie waren.
+        _feld(h, "schraeg_knoten", np.asarray(aufgabe.schraeg_knoten, dtype=np.int64))
+        _feld(h, "schraeg_projektoren", np.asarray(aufgabe.schraeg_projektoren, dtype=np.float64))
     _feld(h, "werkstoff", aufgabe.material)
     for i, fall in enumerate(aufgabe.lastfaelle):
         _feld(h, f"fall{i}.nummer", int(fall.nummer))

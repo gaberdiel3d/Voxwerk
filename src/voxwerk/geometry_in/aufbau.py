@@ -321,6 +321,112 @@ def _knoten_aller_auswahlen(
     return np.unique(np.concatenate(listen)).astype(np.int64)
 
 
+def _bolzenlager_aus(
+    konfiguration, system, gitter, zonen, gesperrte_dofs: np.ndarray, warnungen: list[str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Knoten und Projektoren der Bolzenlager (`fem/schraeg.py`), im Druckkoordinatensystem.
+
+    Je Bohrung: die Knoten ihrer Wand und an jedem der Projektor auf die gesperrten Richtungen
+    zur Achse. Ein Knoten in zwei Bolzenlagern sperrt beider Richtungen; ein Knoten, an dem ein
+    Lager schon sperrt, gehört dem Lager (Warnung).
+    """
+    from voxwerk.fem.schraeg import bolzenprojektoren, vereinige  # noqa: PLC0415
+
+    gesammelt: dict[int, np.ndarray] = {}
+    koordinaten = gitter.knotenkoordinaten()
+    for angabe in konfiguration.lager:
+        if not angabe.ist_bolzenlager:
+            continue
+        for i, a in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(a, name, system, "Das Bolzenlager")
+            knoten = _knoten_einer_auswahl(
+                auswahl, name, gitter, zonen, "Das Bolzenlager", warnungen
+            )
+            try:
+                q = bolzenprojektoren(
+                    koordinaten[knoten],
+                    auswahl.mittelpunkt_mm,
+                    auswahl.achse,
+                    angabe.richtungen,
+                    auswahl.radius_mm,
+                )
+            except ValueError as fehler:
+                raise ValueError(f"Bolzenlager '{name}': {fehler}") from fehler
+            for n, qn in zip(knoten.tolist(), q, strict=True):
+                gesammelt[n] = (
+                    qn if n not in gesammelt else vereinige(gesammelt[n][None], qn[None])[0]
+                )
+    if not gesammelt:
+        return np.empty(0, dtype=np.int64), np.empty((0, 3, 3))
+    knoten = np.array(sorted(gesammelt), dtype=np.int64)
+    q = np.stack([gesammelt[int(n)] for n in knoten])
+    im_lager = np.isin(knoten, np.asarray(gesperrte_dofs, dtype=np.int64) // 3)
+    if im_lager.any():
+        namen = ", ".join(f"'{g.name}'" for g in konfiguration.lager if g.ist_bolzenlager)
+        warnungen.append(
+            f"Bolzenlager ({namen}): {int(im_lager.sum())} von {knoten.size} Knoten liegen auch "
+            "in einem festen Lager; dort hält das feste Lager."
+        )
+    return knoten[~im_lager], q[~im_lager]
+
+
+def _ohne_bolzenlast(
+    knoten: np.ndarray, kraefte: np.ndarray, sperren, name: str
+) -> tuple[np.ndarray, str | None]:
+    """Nimmt die Last in gesperrter Richtung von Knoten eines Bolzenlagers (sie trägt der Bolzen).
+
+    Wie `_ohne_lagerlast` für schräge Richtungen, aber ohne Nachskalieren: Die Randknoten, die
+    eine Kraftfläche mit der Bohrung teilt, sind wenige; der Anteil steht in der Warnung.
+    """
+    if sperren[0].size == 0:
+        return kraefte, None
+    stelle = np.full(int(max(knoten.max(initial=0), sperren[0].max())) + 1, -1, dtype=np.int64)
+    stelle[sperren[0]] = np.arange(sperren[0].size)
+    platz = stelle[np.asarray(knoten, dtype=np.int64)]
+    betroffen = np.flatnonzero(platz >= 0)
+    if betroffen.size == 0:
+        return kraefte, None
+    anteil = np.einsum("mij,mj->mi", sperren[1][platz[betroffen]], kraefte[betroffen])
+    if not np.any(np.abs(anteil) > 0.0):
+        return kraefte, None
+    neu = np.array(kraefte, dtype=np.float64)
+    neu[betroffen] -= anteil
+    verloren = float(np.abs(anteil).sum()) / max(float(np.abs(kraefte).sum()), 1e-300)
+    return neu, (
+        f"Kraft '{name}': {betroffen.size} Knoten der Fläche liegen am Bolzenlager; ihre Last in "
+        f"gesperrter Richtung trägt der Bolzen ({verloren:.1%} der Knotenkräfte)."
+    )
+
+
+def _pruefe_starrkoerper(gitter, system, gestuetzte_dofs: np.ndarray, sperren) -> None:
+    """Bricht ab, wenn sich das Bauteil trotz aller Lagerung frei bewegen kann.
+
+    Raises:
+        ValueError: mit der freien Bewegung (Drehung um eine Achse oder Verschiebung) in
+            CAD-Richtungen.
+    """
+    from voxwerk.fem.schraeg import freie_starrkoerperbewegung  # noqa: PLC0415
+
+    frei = freie_starrkoerperbewegung(gitter.knotenkoordinaten(), gestuetzte_dofs, sperren)
+    if frei is None:
+        return
+    schub, drehung = frei[:3], frei[3:]
+    if np.linalg.norm(drehung) >= np.linalg.norm(schub):
+        r = np.atleast_2d(system.richtung_zurueck(drehung / np.linalg.norm(drehung)))[0]
+        art = "um die Achse"
+    else:
+        r = np.atleast_2d(system.richtung_zurueck(schub / np.linalg.norm(schub)))[0]
+        art = "entlang der Richtung"
+    raise ValueError(
+        f"Das Bauteil kann sich mit diesen Lagern frei bewegen: {art} "
+        f"({r[0]:.2f}, {r[1]:.2f}, {r[2]:.2f}) (CAD-Koordinaten) hält nichts. Ein Bolzenlager "
+        "lässt die Drehung um den Bolzen frei (und ohne 'axial' auch das Gleiten entlang); "
+        "dafür braucht das Bauteil ein zweites Lager, etwa eine zweite Bohrung oder eine feste "
+        "Fläche."
+    )
+
+
 def _federn_aus(
     konfiguration, system, gitter, zonen, gesperrte_dofs, gestuetzt: set[int], warnungen: list[str]
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -767,6 +873,8 @@ def baue_aufgabe(
     gesperrt: list[np.ndarray] = []
     gestuetzt: set[int] = set()
     for angabe in konfiguration.lager:
+        if angabe.ist_bolzenlager:
+            continue  # danach, siehe `_bolzenlager_aus`
         achsen = druckachsen(system, angabe.richtungen)
         gestuetzt.update(achsen)
         # Mehrere Auswahlen: das Lager sperrt deren Vereinigung (ein Knoten zaehlt einmal).
@@ -782,11 +890,22 @@ def baue_aufgabe(
     # Die Gesamtsteifigkeit je Richtung verteilt sich gleichmäßig auf die Knoten der Auswahl (wie
     # eine gleichmäßige Kraft). Wo ein Lager schon sperrt, fällt die Feder weg: Ein Freiheitsgrad
     # ist gesperrt oder gefedert, nicht beides.
+    # --- Bolzenlager ------------------------------------------------------ #
+    schraeg_knoten, schraeg_q = _bolzenlager_aus(
+        konfiguration, system, gitter, zonen, gesperrte_dofs, warnungen
+    )
+    bolzen_dofs = (3 * schraeg_knoten[:, None] + np.arange(3)[None, :]).ravel()
     feder_dofs, feder_k = _federn_aus(
-        konfiguration, system, gitter, zonen, gesperrte_dofs, gestuetzt, warnungen
+        konfiguration,
+        system,
+        gitter,
+        zonen,
+        np.union1d(gesperrte_dofs, bolzen_dofs),
+        gestuetzt,
+        warnungen,
     )
     symmetrie = _symmetrie_aus(konfiguration, system, gitter, zonen, warnungen)
-    if not gesperrt and feder_dofs.size == 0:
+    if not gesperrt and feder_dofs.size == 0 and schraeg_knoten.size == 0:
         # Ohne diese Zeile meldete NumPy "need at least one array to
         # concatenate" -- eine Abbruchspur, die einem Nutzer nichts sagt.
         # Im Fenster kommt der Fall vor: Ein frischer Entwurf hat noch
@@ -798,8 +917,18 @@ def baue_aufgabe(
             "der es gehalten wird."
         )
     # Jede Verschiebungsrichtung braucht irgendwo eine Lagerung, sonst rutscht das Bauteil weg und
-    # das System ist singulär. (Drehungen werden hier nicht geprüft [A].)
+    # das System ist singulär. (Drehungen werden hier nicht geprüft [A], außer mit Bolzenlager.)
     frei = [name for name, a in zip("xyz", (0, 1, 2), strict=True) if a not in gestuetzt]
+    if schraeg_knoten.size:
+        # Ein Bolzenlager hält in schrägen Richtungen und lässt Drehungen frei: Hier werden alle
+        # sechs Starrkörperbewegungen geprüft, nicht nur die Achsen.
+        frei = []
+        _pruefe_starrkoerper(
+            gitter,
+            system,
+            np.union1d(gesperrte_dofs, feder_dofs),
+            (schraeg_knoten, schraeg_q),
+        )
     if frei:
         raise ValueError(
             f"Keine Lagerung sperrt die Druckrichtung {' und '.join(frei)}. Das Bauteil könnte in "
@@ -855,6 +984,11 @@ def baue_aufgabe(
         )
         if hinweis:
             warnungen.append(hinweis)
+        kraefte, hinweis = _ohne_bolzenlast(
+            knoten, kraefte, (schraeg_knoten, schraeg_q), angabe.name
+        )
+        if hinweis:
+            warnungen.append(hinweis)
 
         vorhanden = je_lastfall.get(angabe.lastfall)
         je_lastfall[angabe.lastfall] = in_kraftvektor(gitter.ndof, knoten, kraefte, vorhanden)
@@ -869,6 +1003,10 @@ def baue_aufgabe(
         v = volumenlast_matrix(gitter.elementknoten(), gitter.ndof, je_element).tolil()
         v[gesperrte_dofs, :] = 0.0  # was an gesperrten Freiheitsgraden angreift, trägt das Lager
         v = v.tocsr()
+        if schraeg_knoten.size:  # ebenso der Bolzen in seinen gesperrten Richtungen
+            from voxwerk.fem.schraeg import projektor  # noqa: PLC0415
+
+            v = (projektor(gitter.ndof, (schraeg_knoten, schraeg_q)) @ v).tocsr()
         volumenlasten[nummer] = v if nummer not in volumenlasten else volumenlasten[nummer] + v
         je_lastfall[nummer] = je_lastfall[nummer] + v @ np.ones(gitter.nel)
 
@@ -936,6 +1074,8 @@ def baue_aufgabe(
         material=konfiguration.material,
         zonen=zonen,
         gesperrte_dofs=gesperrte_dofs,
+        schraeg_knoten=schraeg_knoten,
+        schraeg_projektoren=schraeg_q,
         lastfaelle=lastfaelle,
         drucker=konfiguration.drucker,
         ziel=ziel,

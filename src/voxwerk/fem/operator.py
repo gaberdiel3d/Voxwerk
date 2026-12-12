@@ -32,6 +32,18 @@ from voxwerk.core.rechenkern import waehle_kern
 from voxwerk.fem.hexaeder import elementsteifigkeit
 from voxwerk.fem.loeser import GRENZE_DIREKT_NDOF, Loeser, waehle_loeser
 from voxwerk.fem.matrixfrei import MatrixfreieMatrix, freimaske, lebende_knoten
+from voxwerk.fem.schraeg import (
+    LASTANTEIL_TOLERANZ,
+    Sperren,
+    blockmatrix,
+    gesperrter_anteil,
+    knotenbloecke,
+    projektor,
+    projiziere,
+    pruefe_sperren,
+    sperr_dofs,
+    sperrdiagonale,
+)
 from voxwerk.fem.zusammenbau import Zusammenbauer, indexdtyp, pruefe_maske
 
 
@@ -139,6 +151,7 @@ def erzeuge_operator(
     federn: tuple[np.ndarray, np.ndarray] | None = None,
     vorlage: FEOperator | None = None,
     aktiv: np.ndarray | None = None,
+    schraeg: Sperren | None = None,
 ) -> FEOperator:
     """Ein Operator; mit passender `vorlage` teilt er deren Festes, sonst wird er frisch gebaut.
 
@@ -146,9 +159,11 @@ def erzeuge_operator(
     benutzt (es kommt ein frischer Operator): Das ist nur eine Abkuerzung und darf nie ein anderes
     Ergebnis geben.
     """
-    if vorlage is not None and vorlage.passt_zu(gitter, gesperrte_dofs, federn, aktiv):
+    if vorlage is not None and vorlage.passt_zu(gitter, gesperrte_dofs, federn, aktiv, schraeg):
         return vorlage.mit_werkstoff(konstitutivmatrix)
-    return FEOperator(gitter, konstitutivmatrix, gesperrte_dofs, federn=federn, aktiv=aktiv)
+    return FEOperator(
+        gitter, konstitutivmatrix, gesperrte_dofs, federn=federn, aktiv=aktiv, schraeg=schraeg
+    )
 
 
 class FEOperator:
@@ -168,6 +183,9 @@ class FEOperator:
             Nachbarelement sind **tot** (`tote_dofs`): Zeile und Spalte null, Lösung null. Aktive
             Teile ohne Lager und Feder werden wie leer behandelt (`lose_elemente`), weil ihre
             Matrix singulär wäre; früher hielt sie die E_min-Steifigkeit der leeren Elemente.
+        schraeg: Schräge Sperren (Knoten, Projektoren Q auf die gesperrten Richtungen) oder None
+            (`fem/schraeg.py`, Bolzenlager). Gelöst wird dann mit A = Π K Π + b Q, exakt wie ein
+            Lager in schräger Richtung; ein Sperrknoten darf in keinem Lager liegen.
     """
 
     def __init__(
@@ -177,6 +195,7 @@ class FEOperator:
         gesperrte_dofs: np.ndarray,
         federn: tuple[np.ndarray, np.ndarray] | None = None,
         aktiv: np.ndarray | None = None,
+        schraeg: Sperren | None = None,
     ) -> None:
         from voxwerk.pymoto_laden import lade  # noqa: PLC0415
 
@@ -191,7 +210,17 @@ class FEOperator:
         self.elementmatrix = elementsteifigkeit(konstitutivmatrix, gitter.h_mm)
         self.gesperrte_dofs = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64).ravel())
         self._feder_dofs, self._feder_k = _pruefe_federn(federn, self.gesperrte_dofs, gitter.ndof)
-        if self.gesperrte_dofs.size == 0 and self._feder_dofs.size == 0:
+        self._schraeg = pruefe_sperren(schraeg, gitter.ndof, self.gesperrte_dofs)
+        if np.intersect1d(self._feder_dofs, sperr_dofs(self._schraeg)).size:
+            raise ValueError(
+                "Eine Feder sitzt an einem schräg gesperrten Knoten (Bolzenlager); ein Knoten ist "
+                "gefedert oder gesperrt, nicht beides."
+            )
+        if (
+            self.gesperrte_dofs.size == 0
+            and self._feder_dofs.size == 0
+            and self._schraeg[0].size == 0
+        ):
             # Ohne Lager ist die Aufgabe nicht loesbar. (pyMOTOs
             # `AssembleGeneral` scheiterte frueher hier unverstaendlich mit
             # "zero-size array to reduction operation maximum".)
@@ -232,6 +261,10 @@ class FEOperator:
         self.aktiv, self.lose_elemente, self.tote_dofs, self._lose_dofs = self._maske_wirksam(
             self._aktiv_eingabe
         )
+        if np.intersect1d(self._schraeg[0], self.tote_dofs // 3).size:
+            raise ValueError(
+                "Ein Knoten des Bolzenlagers hat kein Material; alle Elemente um ihn sind leer."
+            )
         if np.intersect1d(self._feder_dofs, self.tote_dofs).size:
             raise ValueError(
                 "Eine Feder sitzt an einem Knoten ohne Material; alle Elemente um ihn sind leer."
@@ -318,8 +351,27 @@ class FEOperator:
 
     @property
     def stuetz_dofs(self) -> np.ndarray:
-        """Alle Freiheitsgrade, die am Boden haengen: die Lager und die Federlager, sortiert."""
-        return np.union1d(self.gesperrte_dofs, self._feder_dofs)
+        """Alle Freiheitsgrade, die am Boden haengen: Lager, Federlager und schräge Sperren."""
+        return np.union1d(np.union1d(self.gesperrte_dofs, self._feder_dofs), self._sperr_dofs)
+
+    @property
+    def _sperr_dofs(self) -> np.ndarray:
+        return sperr_dofs(self._schraeg)
+
+    @property
+    def schraeg(self) -> Sperren | None:
+        """Die schrägen Sperren (Knoten, Projektoren) oder None."""
+        return self._schraeg if self._schraeg[0].size else None
+
+    def sperre(self, v: np.ndarray) -> np.ndarray:
+        """Eine Kopie von `v` ohne Anteile in gesperrten Richtungen (Lager und schräge Sperren).
+
+        Für die rechte Seite einer adjungierten Lösung: Wo die Verschiebung vorgegeben ist, trägt
+        die Ableitung nichts.
+        """
+        w = projiziere(v, self._schraeg)
+        w[self.gesperrte_dofs] = 0.0
+        return w
 
     def passt_zu(
         self,
@@ -327,6 +379,7 @@ class FEOperator:
         gesperrte_dofs: np.ndarray,
         federn: tuple[np.ndarray, np.ndarray] | None = None,
         aktiv: np.ndarray | None = None,
+        schraeg: Sperren | None = None,
     ) -> bool:
         """Haengt dieser Operator am selben Gitter, an denselben Lagern, Federn und Elementen?
 
@@ -344,7 +397,10 @@ class FEOperator:
         if not np.array_equal(lager, self.gesperrte_dofs):
             return False
         dofs, k = _pruefe_federn(federn, lager, gitter.ndof)
-        return np.array_equal(dofs, self._feder_dofs) and np.array_equal(k, self._feder_k)
+        if not (np.array_equal(dofs, self._feder_dofs) and np.array_equal(k, self._feder_k)):
+            return False
+        knoten, q = pruefe_sperren(schraeg, gitter.ndof, lager)
+        return np.array_equal(knoten, self._schraeg[0]) and np.array_equal(q, self._schraeg[1])
 
     def mit_werkstoff(self, konstitutivmatrix: np.ndarray) -> FEOperator:
         """Derselbe Operator mit anderem Werkstoff -- das Feste wird geteilt statt neu gebaut.
@@ -413,7 +469,18 @@ class FEOperator:
                 self._feder_plaetze = _diagonalplaetze(self._mit_lagern.muster, self._feder_dofs)
             # `k.data` ist ein frisches Feld dieses Aufrufs; die Federn kommen auf die Diagonale.
             k.data[self._feder_plaetze] += self._feder_k
+        if self._schraeg[0].size:
+            # A = Π K Π + B Q (`fem/schraeg.py`), B je Knoten Spur(K_nn) / 3.
+            pi = projektor(self.ndof, self._schraeg)
+            b = sperrdiagonale(self._knotenbloecke(skalierung))
+            k = (pi @ k @ pi + blockmatrix(self.ndof, self._schraeg, b)).tocsr()
         return k
+
+    def _knotenbloecke(self, skalierung: np.ndarray) -> np.ndarray:
+        """Die Diagonalblöcke K_nn der Steifigkeit an den Sperrknoten, Form (m, 3, 3)."""
+        s = np.asarray(skalierung, dtype=np.float64)
+        wirksam = s if self.aktiv is None else np.where(self.aktiv, s, 0.0)
+        return knotenbloecke(self.gitter.abmessungen, self.elementmatrix, wirksam, self._schraeg[0])
 
     def zusammenbauen_matrixfrei(self, skalierung: np.ndarray) -> MatrixfreieMatrix:
         """Dieselbe Matrix wie `zusammenbauen`, aber ohne sie zu bauen (Testliste S5).
@@ -444,6 +511,8 @@ class FEOperator:
             self._feder_k,
             lambda: self.zusammenbauen(s),
             lebende_knoten=self._lebende_knoten,
+            schraeg=self.schraeg,
+            schraeg_bloecke=None if self.schraeg is None else self._knotenbloecke(s),
         )
 
     def matrix_zum_loesen(
@@ -556,6 +625,7 @@ class FEOperator:
                 self.elementmatrix,
                 grobste_ndof=GROBSTE_NDOF,
                 feder_diagonale=feder,
+                schraeg=self.schraeg,
                 # Die festen Diagonalplaetze dienen nur der CSR-Matrix. Mit Numba rechnet das
                 # Mehrgitter matrixfrei (`matrix_zum_loesen`); sie wuerden dort das ganze feine
                 # Muster erzwingen. Eine CSR-Matrix bekommt dann `k.diagonal()` (gleiche Werte).
@@ -649,6 +719,13 @@ class FEOperator:
                 raise ValueError(
                     "Es greifen Kräfte an gesperrten Freiheitsgraden an. Dort laufen sie "
                     "unmittelbar ins Lager und bleiben wirkungslos."
+                )
+            if self._schraeg[0].size and np.max(
+                np.abs(gesperrter_anteil(kraftvektor, self._schraeg)), initial=0.0
+            ) > LASTANTEIL_TOLERANZ * max(float(np.max(np.abs(kraftvektor))), 1e-300):
+                raise ValueError(
+                    "Es greifen Kräfte am Bolzenlager in gesperrter Richtung an. Dort laufen sie "
+                    "unmittelbar in den Bolzen und bleiben wirkungslos."
                 )
             vektoren.append(kraftvektor)
         if not vektoren:

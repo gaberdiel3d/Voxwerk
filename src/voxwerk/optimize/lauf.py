@@ -242,6 +242,7 @@ def baue_funktionale(
         aufgabe.gesperrte_dofs,
         federn=aufgabe.federn,
         aktiv=~aufgabe.zonen.leer,
+        schraeg=aufgabe.schraeg,
     )
     stuetzbewertung = None
     if aufgabe.drucker.stuetzmodus_wirksam == "minimieren":

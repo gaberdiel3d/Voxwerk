@@ -87,6 +87,7 @@ def _huellkurve(
         aufgabe.gestuetzte_dofs,
         belastete_knoten_der_aufgabe(aufgabe),
         geschuetzt=aufgabe.zonen.fest,
+        schraeg=aufgabe.schraeg,
     )
     try:
         aufgabe, _umgelegt = verteile_unangebundene_lasten(aufgabe, material, tragend)
@@ -104,6 +105,7 @@ def _huellkurve(
         aufgabe.federn,
         vorlage,
         aktiv=~aufgabe.zonen.leer,
+        schraeg=aufgabe.schraeg,
     )
     skalierung = simp_skalierung(dichte, e_min=1e-9, strafexponent=1.0)
     ergebnis = np.zeros(aufgabe.gitter.nel, dtype=np.float64)

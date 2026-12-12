@@ -48,6 +48,8 @@ from collections.abc import Callable
 import numpy as np
 import scipy.sparse as sp
 
+from voxwerk.fem.schraeg import Sperren, gesperrter_anteil, sperrdiagonale
+
 try:
     import numba
     from numba import njit, prange
@@ -220,6 +222,11 @@ class MatrixfreieMatrix:
         lebende_knoten: Siehe `lebende_knoten`; mit ihr geht das Produkt nur über diese Knoten
             (25.11.2026, Wandwinkel2: 43 % der Knoten). Alle anderen müssen nur tote
             Freiheitsgrade haben (Freimaske null), sonst ist es ein Fehler. None: alle Knoten.
+        schraeg: Schräge Sperren (`fem/schraeg.py`) oder None. Das Produkt ist dann
+            Π K Π x + B Q x mit B = `sperrdiagonale`; die Freiheitsgrade der Sperrknoten sind in
+            `freimaske` frei.
+        schraeg_bloecke: Die Diagonalblöcke K_nn an den Sperrknoten, Form (m, 3, 3); nur mit
+            `schraeg`.
     """
 
     matrixfrei = True
@@ -236,6 +243,8 @@ class MatrixfreieMatrix:
         feder_k: np.ndarray,
         zu_csr: Callable[[], sp.csr_matrix],
         lebende_knoten: np.ndarray | None = None,
+        schraeg: Sperren | None = None,
+        schraeg_bloecke: np.ndarray | None = None,
     ) -> None:
         if not NUMBA_DA:
             raise ValueError(
@@ -249,6 +258,11 @@ class MatrixfreieMatrix:
         self._bcdiag = float(bcdiag)
         self._feder_dofs = feder_dofs
         self._feder_k = feder_k
+        if (schraeg is None) != (schraeg_bloecke is None):
+            raise ValueError("Schräge Sperren und ihre Diagonalblöcke gehören zusammen.")
+        self._schraeg = schraeg
+        self._schraeg_bloecke = schraeg_bloecke
+        self._schraeg_b = None if schraeg_bloecke is None else sperrdiagonale(schraeg_bloecke)
         self._zu_csr = zu_csr
         ndof = 3 * (self._nx + 1) * (self._ny + 1) * (self._nz + 1)
         self.shape = (ndof, ndof)
@@ -277,6 +291,17 @@ class MatrixfreieMatrix:
                 f"Der Vektor muss die Form ({self.shape[0]},) haben, angegeben ist {wert.shape}."
             )
         y = np.empty(self.shape[0])
+        if self._schraeg is not None:
+            # Π x an Ort und Stelle: nur die Sperrknoten ändern sich, danach werden sie
+            # zurückgesetzt (bitgleich). Eine Kopie des ganzen Vektors kostete am U-Halter 1,2 mm
+            # 1,8 s je Lösung (12.12.2026).
+            if not (wert.flags.c_contiguous and wert.flags.writeable):
+                wert = wert.copy()
+            knoten = self._schraeg[0]
+            bloecke = wert.reshape(-1, 3)
+            urspruenglich = bloecke[knoten]
+            qx = np.einsum("mij,mj->mi", self._schraeg[1], urspruenglich)
+            bloecke[knoten] = urspruenglich - qx
         # Tote Knoten (Freimaske null): `bcdiag * x`; die lebenden schreibt der Kern.
         if self._tote.size:
             _tote_knoten(wert, y, self._bcdiag, self._tote)
@@ -296,6 +321,12 @@ class MatrixfreieMatrix:
             )
         if self._feder_dofs.size:
             y[self._feder_dofs] += self._feder_k * wert[self._feder_dofs]
+        if self._schraeg is not None:
+            bloecke[knoten] = urspruenglich
+            # Π (K Π x) + b Q x an den Sperrknoten
+            y.reshape(-1, 3)[knoten] += self._schraeg_b[:, None] * qx - gesperrter_anteil(
+                y, self._schraeg
+            )
         return y
 
     def diagonal(self) -> np.ndarray:
@@ -316,6 +347,11 @@ class MatrixfreieMatrix:
                 )
             if self._feder_dofs.size:
                 d[self._feder_dofs] += self._feder_k
+            if self._schraeg is not None:
+                knoten, q = self._schraeg
+                pi = np.eye(3)[None] - q
+                block = pi @ self._schraeg_bloecke @ pi + self._schraeg_b[:, None, None] * q
+                d.reshape(-1, 3)[knoten] = np.diagonal(block, axis1=1, axis2=2)
             self._diag = d
         return self._diag.copy()
 

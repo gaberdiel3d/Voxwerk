@@ -24,6 +24,7 @@ from dataclasses import replace
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.ui import einheiten as eh
 from voxwerk.ui import zahlen
 from voxwerk.ui.lasten import (
@@ -71,6 +72,51 @@ def vektortext(werte: np.ndarray, laenge: eh.Einheit) -> str:
     """Ein Punkt in der Längeneinheit, mit dem eingestellten Dezimalzeichen (Audit B37)."""
     zahl = zahlen.listentrenner().join(zahlen.kurz(float(x) / laenge.faktor) for x in werte)
     return f"({zahl}) {laenge.name}"
+
+
+BOLZEN_TIPP = (
+    "Bolzenlager: sperrt relativ zur Achse der Bohrung. Radial hält die Wand gegen den "
+    "Bolzen, axial gegen Verschieben entlang der Achse, tangential gegen Drehen um den Bolzen. "
+    "Ohne tangential dreht sich das Bauteil frei um den Bolzen."
+)
+
+
+def richtungskaesten(
+    reihe: QtWidgets.QBoxLayout, bohrung: bool, gross: bool = False
+) -> dict[str, QtWidgets.QCheckBox]:
+    """Die Kästchen der gesperrten Richtungen eines Lagers, in `reihe` eingefügt.
+
+    Jedes Kästchen trägt seine Richtung als Eigenschaft "richtung". Bei `bohrung` kommen
+    radial, axial, tangential dazu; ein Haken in der einen Gruppe nimmt die der anderen weg.
+    `gross` beschriftet die Achsen mit X, Y, Z statt x, y, z.
+    """
+    kaesten: dict[str, QtWidgets.QCheckBox] = {}
+    for r in ("x", "y", "z"):
+        kasten = QtWidgets.QCheckBox(r.upper() if gross else r)
+        kasten.setToolTip(
+            uebersetze("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei.")
+        )
+        kaesten[r] = kasten
+    if bohrung:
+        for r in BOLZEN_RICHTUNGEN:
+            kasten = QtWidgets.QCheckBox(uebersetze(r))
+            kasten.setToolTip(uebersetze(BOLZEN_TIPP))
+            kaesten[r] = kasten
+    for r, kasten in kaesten.items():
+        kasten.setProperty("richtung", r)
+        reihe.addWidget(kasten)
+    if bohrung:
+
+        def gruppe_wechseln(richtung: str, an: bool) -> None:
+            if not an:
+                return
+            andere = ("x", "y", "z") if richtung in BOLZEN_RICHTUNGEN else BOLZEN_RICHTUNGEN
+            for r in andere:
+                kaesten[r].setChecked(False)
+
+        for r, kasten in kaesten.items():
+            kasten.toggled.connect(lambda an, r=r: gruppe_wechseln(r, an))
+    return kaesten
 
 
 class LastenDialog(QtWidgets.QDialog):
@@ -364,17 +410,18 @@ class LastenDialog(QtWidgets.QDialog):
         self.tabelle.setItem(nummer, AUSWAHL, auswahl)
 
     def _richtungskaesten(self, zeile: Zeile) -> QtWidgets.QWidget:
-        """Drei Kästchen x, y, z: Welche Richtungen das Lager sperrt (CAD-Koordinaten)."""
+        """Kästchen x, y, z: Welche Richtungen das Lager sperrt (CAD-Koordinaten).
+
+        Ein Lager nur auf Bohrungen bekommt dazu radial, axial, tangential (Bolzenlager).
+        Ein Haken in der einen Gruppe nimmt die der anderen weg, denn ein Lager sperrt
+        entweder Achsen des Bauteils oder Richtungen zur Bohrungsachse.
+        """
         behaelter = QtWidgets.QWidget()
         reihe = QtWidgets.QHBoxLayout(behaelter)
         reihe.setContentsMargins(4, 0, 4, 0)
-        for r in ("x", "y", "z"):
-            kasten = QtWidgets.QCheckBox(r)
+        kaesten = richtungskaesten(reihe, zeile.ist_bohrungslager)
+        for r, kasten in kaesten.items():
             kasten.setChecked(r in zeile.richtungen)
-            kasten.setToolTip(
-                uebersetze("Gesperrte Richtungen des Lagers (CAD-Koordinaten). Ohne Haken: frei.")
-            )
-            reihe.addWidget(kasten)
         return behaelter
 
     def _leer(self, nummer: int, spalte: int) -> None:
@@ -517,7 +564,7 @@ class LastenDialog(QtWidgets.QDialog):
                 behaelter = self.tabelle.cellWidget(nummer, RICHTUNGEN)
                 if behaelter is not None:
                     zeile.richtungen = tuple(
-                        k.text()
+                        k.property("richtung")
                         for k in behaelter.findChildren(QtWidgets.QCheckBox)
                         if k.isChecked()
                     )

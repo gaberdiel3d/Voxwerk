@@ -1164,7 +1164,7 @@ def zeichne(
     gezeigt["geschuetzt"] = int(fest.size)
 
     knoten = gitter.knotenkoordinaten()
-    gelagert = np.unique(np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3)
+    gelagert = _gelagerte_knoten(aufgabe)
     lagerlinien = _zeichne_umrisse(ansicht, umrisse.get("lager"), FARBE_LAGER, "lagerumriss")
     if gelagert.size and not lagerlinien:
         ansicht.add_mesh(
@@ -1240,7 +1240,7 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
 
     aufgabe = aufbau.aufgabe
     knoten = aufgabe.gitter.knotenkoordinaten()
-    gelagert = np.unique(np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3)
+    gelagert = _gelagerte_knoten(aufgabe)
     # Im Ergebnis keine Knotenpunkte: Sie liegen am Voxelgitter, nicht an der Oberfläche des
     # geglätteten Bauteils, und die Pfeile sähen dort am Netz statt am Körper zu hängen
     # (Nutzer, 09.11.2026). Gezeigt werden nur die Umrisse der Auswahlen und die Pfeile.
@@ -1253,6 +1253,14 @@ def zeichne_ergebnis(ansicht, aufbau: Aufbau, netzdatei, umrisse=None) -> dict[s
     ansicht.view_isometric()
     ansicht.reset_camera()
     return {"dreiecke": int(len(netz.faces)), "lager": int(gelagert.size), "lastfaelle": lastfaelle}
+
+
+def _gelagerte_knoten(aufgabe) -> np.ndarray:
+    """Die Knoten aller Lager; Bolzenlager zählen als Lager (gleiche Farbe)."""
+    return np.union1d(
+        np.asarray(aufgabe.gesperrte_dofs, dtype=np.int64) // 3,
+        np.asarray(getattr(aufgabe, "schraeg_knoten", ()), dtype=np.int64),
+    )
 
 
 def _gruppen(orte: np.ndarray, abstand: float) -> list[np.ndarray]:

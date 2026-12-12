@@ -783,6 +783,12 @@ class Aufgabe:
     feder_N_mm: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.float64))
     """Federsteifigkeit je Freiheitsgrad von `feder_dofs`, in N/mm; die Summe je Richtung ist der
     Gesamtwert der Auswahl."""
+    schraeg_knoten: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    """Knoten der Bolzenlager (schräge Sperren, `fem/schraeg.py`), aufsteigend."""
+    schraeg_projektoren: np.ndarray = field(
+        default_factory=lambda: np.empty((0, 3, 3), dtype=np.float64)
+    )
+    """Je Knoten von `schraeg_knoten` der Projektor Q auf die gesperrten Richtungen (3x3)."""
 
     def __post_init__(self) -> None:
         if self.zonen.nel != self.gitter.nel:
@@ -794,7 +800,18 @@ class Aufgabe:
         gesperrt = np.unique(np.asarray(self.gesperrte_dofs, dtype=np.int64).ravel())
         feder_dofs = np.asarray(self.feder_dofs, dtype=np.int64).ravel()
         feder_k = np.asarray(self.feder_N_mm, dtype=np.float64).ravel()
-        if gesperrt.size == 0 and feder_dofs.size == 0:
+        from voxwerk.fem.schraeg import (  # noqa: PLC0415
+            LASTANTEIL_TOLERANZ,
+            gesperrter_anteil,
+            pruefe_sperren,
+        )
+
+        schraeg = pruefe_sperren(
+            (self.schraeg_knoten, self.schraeg_projektoren), self.gitter.ndof, gesperrt
+        )
+        object.__setattr__(self, "schraeg_knoten", _festschreiben(schraeg[0]))
+        object.__setattr__(self, "schraeg_projektoren", _festschreiben(schraeg[1]))
+        if gesperrt.size == 0 and feder_dofs.size == 0 and schraeg[0].size == 0:
             raise ValueError(
                 "Es ist kein Freiheitsgrad gesperrt. Ohne Lager ist das Gleichungssystem "
                 "nicht lösbar -- mindestens ein Lager ist nötig."
@@ -868,6 +885,16 @@ class Aufgabe:
                     f"Lastfall {lastfall.nummer} greift an gesperrten Freiheitsgraden an. "
                     "Dort würde die Kraft unmittelbar ins Lager laufen und wäre wirkungslos."
                 )
+            if schraeg[0].size:
+                kraft = lastfall.kraft_N
+                if np.max(np.abs(gesperrter_anteil(kraft, schraeg))) > LASTANTEIL_TOLERANZ * max(
+                    float(np.max(np.abs(kraft))), 1e-300
+                ):
+                    raise ValueError(
+                        f"Lastfall {lastfall.nummer} greift an einem Bolzenlager in gesperrter "
+                        "Richtung an. Dort würde die Kraft unmittelbar in den Bolzen laufen und "
+                        "wäre wirkungslos."
+                    )
         object.__setattr__(self, "lastfaelle", tuple(self.lastfaelle))
 
         # Konzept: "Der Mindestdurchmesser in der XY-Ebene und die Voxelgroesse
@@ -913,9 +940,18 @@ class Aufgabe:
         return self.feder_dofs, self.feder_N_mm
 
     @property
+    def schraeg(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """Die schrägen Sperren der Bolzenlager (Knoten, Projektoren) oder None."""
+        if self.schraeg_knoten.size == 0:
+            return None
+        return self.schraeg_knoten, self.schraeg_projektoren
+
+    @property
     def gestuetzte_dofs(self) -> np.ndarray:
-        """Alle Freiheitsgrade, an denen etwas hält: gesperrte und gefederte, aufsteigend."""
-        return np.union1d(self.gesperrte_dofs, self.feder_dofs)
+        """Alle Freiheitsgrade, an denen etwas hält: gesperrte, gefederte und die Knoten der
+        Bolzenlager (alle drei Freiheitsgrade je Knoten), aufsteigend."""
+        bolzen = (3 * self.schraeg_knoten[:, None] + np.arange(3)[None, :]).ravel()
+        return np.union1d(np.union1d(self.gesperrte_dofs, self.feder_dofs), bolzen)
 
     @property
     def freie_dofs(self) -> np.ndarray:

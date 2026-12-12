@@ -14,6 +14,7 @@ from voxwerk.ui.bearbeiten import zonen_zu
 from voxwerk.ui.lasten import uebernimm, zeilen_aus
 from voxwerk.ui.qt.bausteine import Klappbereich, RadSchutz
 from voxwerk.ui.qt.einheitenfeld import EinheitenFeld
+from voxwerk.ui.qt.lastendialog import richtungskaesten
 from voxwerk.ui.sprache import uebersetze
 
 if TYPE_CHECKING:
@@ -110,14 +111,11 @@ class Arbeitsoberflaeche(QtCore.QObject):
             feld = EinheitenFeld("kraft", self.f._einheiten.einheit("kraft"), 0.001, -1e12, 1e12)
             self.komponenten.append(feld)
             eigenschaften.addRow(achse, feld)
-        self.richtungen = {}
         richtungen = QtWidgets.QWidget()
         reihe = QtWidgets.QHBoxLayout(richtungen)
         reihe.setContentsMargins(0, 0, 0, 0)
-        for achse in ("x", "y", "z"):
-            haken = QtWidgets.QCheckBox(achse.upper())
-            self.richtungen[achse] = haken
-            reihe.addWidget(haken)
+        # Alle sechs einmal; radial, axial, tangential nur bei Lagern auf Bohrungen sichtbar
+        self.richtungen = richtungskaesten(reihe, bohrung=True, gross=True)
         self.richtungsfeld = richtungen
         eigenschaften.addRow("Gesperrt in", richtungen)
         self.federwerte = []
@@ -425,6 +423,8 @@ class Arbeitsoberflaeche(QtCore.QObject):
             form.setRowVisible(self.richtungsfeld, zeile.art == "lager")
             for achse, haken in self.richtungen.items():
                 haken.setChecked(achse in zeile.richtungen)
+                if achse not in ("x", "y", "z"):
+                    haken.setVisible(zeile.ist_bohrungslager)
             for i, feld in enumerate(self.federwerte):
                 form.setRowVisible(feld, zeile.ist_feder)
                 feld.setValue(0 if zeile.steifigkeit_N_mm is None else zeile.steifigkeit_N_mm[i])

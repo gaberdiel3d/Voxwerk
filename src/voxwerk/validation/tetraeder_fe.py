@@ -476,11 +476,50 @@ def loese_tetraeder(
     kraft: np.ndarray,
     loeser: str = "automatisch",
     federn: Any | None = None,
+    schraeg: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> TetErgebnis:
     """Loest ein Gleichgewicht; Einzelfall von `loese_tetraeder_mehrere` (Argumente dort)."""
     return loese_tetraeder_mehrere(
-        basis, c_matrix, gesperrte_dofs, [kraft], loeser=loeser, federn=federn
+        basis, c_matrix, gesperrte_dofs, [kraft], loeser=loeser, federn=federn, schraeg=schraeg
     )[0]
+
+
+def drehung_der_sperren(
+    ndof: int, schraeg: tuple[np.ndarray, np.ndarray]
+) -> tuple[Any, np.ndarray]:
+    """Die Drehung T der schräg gesperrten Punkte in ihr eigenes System und die gesperrten
+    Freiheitsgrade darin.
+
+    Je Punkt n mit Projektor Q_n (`fem/schraeg.py`) sind die Spalten von V_n die Eigenvektoren von
+    Q_n, die gesperrten (Eigenwert 1) zuerst. Mit u = T u' ist u'_n = V_n^T u_n; gesperrt sind die
+    ersten Rang(Q_n) Freiheitsgrade des Punkts. **Exakt wie ein Lager**: Die Matrix T^T K T wird
+    wie gewohnt kondensiert, es gibt keine Straffeder. Auf dem Netz ist die Matrix ohnehin
+    zusammengebaut; auf dem Voxelgitter (matrixfrei) wird stattdessen projiziert.
+    """
+    import scipy.sparse as sp
+
+    punkte = np.asarray(schraeg[0], dtype=np.int64)
+    q = np.asarray(schraeg[1], dtype=np.float64)
+    _, vektoren = np.linalg.eigh(q)  # Eigenwerte aufsteigend: freie Richtungen zuerst
+    vektoren = vektoren[:, :, ::-1]  # gesperrte zuerst
+    rang = np.rint(np.trace(q, axis1=1, axis2=2)).astype(np.int64)
+    basis = 3 * punkte[:, None, None]
+    i = np.arange(3)
+    zeilen = np.broadcast_to(basis + i[None, :, None], vektoren.shape).ravel()
+    spalten = np.broadcast_to(basis + i[None, None, :], vektoren.shape).ravel()
+    sperr = (3 * punkte[:, None] + i[None, :]).ravel()
+    gedreht = np.zeros(ndof, dtype=bool)
+    gedreht[sperr] = True
+    einheit = np.flatnonzero(~gedreht)
+    t = sp.csr_matrix(
+        (
+            np.concatenate([vektoren.ravel(), np.ones(einheit.size)]),
+            (np.concatenate([zeilen, einheit]), np.concatenate([spalten, einheit])),
+        ),
+        shape=(ndof, ndof),
+    )
+    gesperrt = sperr.reshape(-1, 3)[i[None, :] < rang[:, None]]
+    return t, np.sort(gesperrt)
 
 
 def loese_tetraeder_mehrere(
@@ -490,6 +529,7 @@ def loese_tetraeder_mehrere(
     kraefte: Sequence[np.ndarray],
     loeser: str = "automatisch",
     federn: Any | None = None,
+    schraeg: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> list[TetErgebnis]:
     """Loest das Gleichgewicht fuer mehrere Lastfaelle mit **einer** Matrix und **einer** Zerlegung.
 
@@ -507,6 +547,8 @@ def loese_tetraeder_mehrere(
             `superlu` erzwingen das Verfahren.
         federn: Federlager als dünnbesetzte Matrix ueber alle Freiheitsgrade (`federmatrix`), wird
             auf die Steifigkeit addiert. Mit Federn darf `gesperrte_dofs` leer sein.
+        schraeg: Bolzenlager als (Punkte, Projektoren Q) oder None: Die Punkte werden in ihr
+            eigenes System gedreht und dort gesperrt (`drehung_der_sperren`).
 
     **Der iterative Loeser** ist CG mit algebraischem Mehrgitter
     (`fem.loeser.AmgLoeser`, pyamg smoothed aggregation mit dessen
@@ -532,7 +574,7 @@ def loese_tetraeder_mehrere(
             f"Unbekannter Löser '{loeser}'. Möglich sind {', '.join(repr(n) for n in LOESER)}."
         )
     gesperrt = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64))
-    if gesperrt.size == 0 and federn is None:
+    if gesperrt.size == 0 and federn is None and (schraeg is None or not len(schraeg[0])):
         raise ValueError(
             "Es ist kein Lager gesetzt. Ohne Lagerung ist das Gleichgewicht nicht "
             "eindeutig lösbar -- das Bauteil könnte sich frei bewegen."
@@ -566,6 +608,16 @@ def loese_tetraeder_mehrere(
 
         k = (k + sp_feder.csr_matrix(federn)).tocsr()
         gestuetzt = np.union1d(gesperrt, np.flatnonzero(sp_feder.csr_matrix(federn).diagonal()))
+    drehung = None
+    if schraeg is not None and len(schraeg[0]):
+        # Bolzenlager: in das System der Sperren drehen, dort sperren, am Ende zurückdrehen.
+        drehung, bolzen = drehung_der_sperren(basis.N, schraeg)
+        if np.intersect1d(np.asarray(schraeg[0]), gesperrt // 3).size:
+            raise ValueError("Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.")
+        k = (drehung.T @ k @ drehung).tocsr()
+        fs = [drehung.T @ f for f in fs]
+        gesperrt = np.union1d(gesperrt, bolzen)
+        gestuetzt = np.union1d(gestuetzt, bolzen)
     iterationen: list[int | None] = [None] * len(fs)
     residuen: list[float | None] = [None] * len(fs)
     if verfahren == "superlu":
@@ -579,7 +631,7 @@ def loese_tetraeder_mehrere(
             u[frei] = zerlegung_lu.solve(f[frei])
             loesungen.append(u)
     elif verfahren == "iterativ":
-        einzeln = _loese_iterativ(basis, k, fs, gesperrt, gestuetzt)
+        einzeln = _loese_iterativ(basis, k, fs, gesperrt, gestuetzt, drehung)
         loesungen = [e[0] for e in einzeln]
         iterationen = [e[1] for e in einzeln]
         residuen = [e[2] for e in einzeln]
@@ -612,6 +664,9 @@ def loese_tetraeder_mehrere(
                 loesungen.append(u)
         finally:
             zerlegung.free_memory(everything=True)
+    if drehung is not None:
+        loesungen = [drehung @ u for u in loesungen]
+        fs = [drehung @ f for f in fs]  # zurück: f u ist invariant, die Kraft wieder in xyz
     return [
         TetErgebnis(
             verschiebung=u,
@@ -655,6 +710,7 @@ def _loese_iterativ(
     fs: Sequence[np.ndarray],
     gesperrt: np.ndarray,
     gestuetzt: np.ndarray | None = None,
+    drehung: Any | None = None,
 ) -> list[tuple[np.ndarray, int, float]]:
     """CG mit AMG auf der kondensierten Matrix; siehe `loese_tetraeder`.
 
@@ -673,7 +729,10 @@ def _loese_iterativ(
     frei = np.setdiff1d(np.arange(basis.N), gesperrt)
     if not any(np.any(f[frei]) for f in fs):
         return [(np.zeros(basis.N), 0, 0.0) for _ in fs]
-    moden = np.ascontiguousarray(tet_starrkoerpermoden(basis)[frei])
+    moden = tet_starrkoerpermoden(basis)
+    if drehung is not None:
+        moden = drehung.T @ moden  # im System der Bolzenlager (`drehung_der_sperren`)
+    moden = np.ascontiguousarray(moden[frei])
     a = k[frei][:, frei].tocsr()
     amg = ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
     ergebnisse: list[tuple[np.ndarray, int, float]] = []

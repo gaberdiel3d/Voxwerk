@@ -137,14 +137,15 @@ def _splittersatz(anzahl: int, volumen_mm3: float, rest_mm3: float, grenze_mm3: 
 
 
 def anker_der_aufgabe(aufgabe) -> np.ndarray:
-    """Punkte, an denen ein Körper etwas trägt: Lager-, Feder- und Lastknoten, geschützte Zonen.
+    """Punkte, an denen ein Körper etwas trägt: Lager-, Feder-, Bolzen- und Lastknoten, geschützte
+    Zonen.
 
     Ein loser Körper ohne einen davon ist mit nichts verbunden (`netz.entferne_splitter`).
     Volumenlasten (Schwerkraft, Fliehkraft) zählen nicht: Sie greifen überall an.
     """
     g = aufgabe.gitter
     knoten = g.knotenkoordinaten()
-    dofs = [np.asarray(aufgabe.gesperrte_dofs), np.asarray(aufgabe.feder_dofs)]
+    dofs = [np.asarray(aufgabe.gestuetzte_dofs)]  # Lager, Federn und Bolzenlager
     for fall in aufgabe.lastfaelle:
         kraft = fall.kraft_N if fall.einleitung_N is None else fall.einleitung_N
         dofs.append(np.flatnonzero(np.asarray(kraft) != 0.0))

@@ -232,7 +232,10 @@ class TestDieRandbedingungen:
             schwerkraft=None,
             lager=(
                 SimpleNamespace(
-                    name="links", richtungen=("x", "y", "z"), auswahl=ebene((0, 0, 0), (-1, 0, 0))
+                    name="links",
+                    richtungen=("x", "y", "z"),
+                    ist_bolzenlager=False,
+                    auswahl=ebene((0, 0, 0), (-1, 0, 0)),
                 ),
             ),
             kraefte=(
@@ -290,6 +293,7 @@ class TestDieRandbedingungen:
         k.lager = (
             SimpleNamespace(
                 name="daneben",
+                ist_bolzenlager=False,
                 auswahl=AuswahlAngabe(
                     art="ebene",
                     werte={
@@ -355,7 +359,11 @@ class TestDieLagerregelIstDieFacettenregel:
 
     def _mit_lager(self, auswahl):
         k = self._pruefstand._konfiguration()
-        k.lager = (SimpleNamespace(name="lager", richtungen=("x", "y", "z"), auswahl=auswahl),)
+        k.lager = (
+            SimpleNamespace(
+                name="lager", richtungen=("x", "y", "z"), ist_bolzenlager=False, auswahl=auswahl
+            ),
+        )
         return k
 
     def test_an_einer_aussenflaeche_genau_deren_knoten(self):
@@ -466,7 +474,10 @@ class TestEineHautNebenDemBand:
         k = self._pruefstand._konfiguration()
         k.lager = (
             SimpleNamespace(
-                name="links", richtungen=("x", "y", "z"), auswahl=_ebene((-0.7, 0, 0), (-1, 0, 0))
+                name="links",
+                richtungen=("x", "y", "z"),
+                ist_bolzenlager=False,
+                auswahl=_ebene((-0.7, 0, 0), (-1, 0, 0)),
             ),
         )
         with pytest.raises(

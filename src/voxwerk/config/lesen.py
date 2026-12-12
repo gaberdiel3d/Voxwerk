@@ -51,6 +51,7 @@ from voxwerk.core.problem import (
     rechenhinweis,
     wirksamer_mindestdurchmesser,
 )
+from voxwerk.fem.schraeg import BOLZEN_RICHTUNGEN
 from voxwerk.geometry_in.auswahl import (
     Auswahl,
     Ebene,
@@ -515,7 +516,9 @@ class Bettflaeche:
 class LagerAngabe:
     """Ein Lager: die gewählten Richtungen der Auswahl werden gesperrt.
 
-    Ohne Angabe sind es alle drei (x, y, z in CAD-Koordinaten).
+    Ohne Angabe sind es alle drei (x, y, z in CAD-Koordinaten). **Bolzenlager** (12.12.2026):
+    Richtungen aus 'radial', 'axial', 'tangential' (bezogen auf die Achse der Bohrung) auf
+    Zylinderflächen; die übrigen Richtungen bleiben frei, etwa die Drehung um den Bolzen.
     """
 
     name: str
@@ -528,6 +531,11 @@ class LagerAngabe:
     def auswahlen(self) -> tuple[AuswahlAngabe, ...]:
         """Alle Auswahlen dieses Lagers, die erste zuerst."""
         return (self.auswahl, *self.weitere_auswahlen)
+
+    @property
+    def ist_bolzenlager(self) -> bool:
+        """Sperrt es Richtungen zur Bohrungsachse (radial, axial, tangential) statt x, y, z?"""
+        return bool(self.richtungen) and self.richtungen[0] in BOLZEN_RICHTUNGEN
 
 
 @dataclass(frozen=True)
@@ -998,9 +1006,12 @@ def _lies_fliehkraft(
 def _lies_richtungen(eintrag: dict[str, Any], stelle: str, name: str) -> tuple[str, ...]:
     """Die gesperrten Richtungen eines Lagers; ohne Angabe alle drei.
 
+    Ein Bolzenlager nennt stattdessen Richtungen aus 'radial', 'axial', 'tangential'.
+
     Raises:
-        ValueError: bei etwas, das keine Liste aus 'x', 'y', 'z' ist, bei Doppelten und bei einer
-            leeren Liste (ein Lager ohne gesperrte Richtung hielte nichts).
+        ValueError: bei etwas, das keine Liste aus 'x', 'y', 'z' oder aus 'radial', 'axial',
+            'tangential' ist, bei beiden Arten gemischt, bei Doppelten und bei einer leeren Liste
+            (ein Lager ohne gesperrte Richtung hielte nichts).
     """
     if "richtungen" not in eintrag:
         return RICHTUNGEN
@@ -1016,13 +1027,23 @@ def _lies_richtungen(eintrag: dict[str, Any], stelle: str, name: str) -> tuple[s
             "('x', 'y' oder 'z'); ohne die Angabe 'richtungen' gelten alle drei."
         )
     for eintrag_r in roh:
-        if eintrag_r not in RICHTUNGEN:
+        if eintrag_r not in RICHTUNGEN and eintrag_r not in BOLZEN_RICHTUNGEN:
             raise ValueError(
                 f"Die Richtung '{eintrag_r}' in {stelle} ('{name}') gibt es nicht. Möglich sind "
-                f"{', '.join(repr(r) for r in RICHTUNGEN)}."
+                f"{', '.join(repr(r) for r in RICHTUNGEN)} oder für ein Bolzenlager "
+                f"{', '.join(repr(r) for r in BOLZEN_RICHTUNGEN)}."
             )
     if len(set(roh)) != len(roh):
         raise ValueError(f"Eine Richtung steht in {stelle} ('{name}') doppelt: {roh}.")
+    bolzen = [r for r in roh if r in BOLZEN_RICHTUNGEN]
+    if bolzen and len(bolzen) != len(roh):
+        raise ValueError(
+            f"Das Lager '{name}' in {stelle} mischt x, y, z mit Richtungen eines Bolzenlagers "
+            f"({', '.join(bolzen)}). Ein Lager sperrt entweder Achsen des Bauteils oder Richtungen "
+            "zur Bohrungsachse; für beides zwei Lager anlegen."
+        )
+    if bolzen:
+        return tuple(r for r in BOLZEN_RICHTUNGEN if r in roh)
     return tuple(r for r in RICHTUNGEN if r in roh)
 
 
@@ -1123,14 +1144,18 @@ def _lies_lasten(
         pruefe_felder(eintrag, FELDER_LAGER, stelle)
         name = name_von(eintrag, stelle)
         auswahlen = _lies_auswahlen(eintrag, stelle, name, "Lager")
-        lager.append(
-            LagerAngabe(
-                name=name,
-                auswahl=auswahlen[0],
-                richtungen=_lies_richtungen(eintrag, stelle, name),
-                weitere_auswahlen=auswahlen[1:],
-            )
+        angabe = LagerAngabe(
+            name=name,
+            auswahl=auswahlen[0],
+            richtungen=_lies_richtungen(eintrag, stelle, name),
+            weitere_auswahlen=auswahlen[1:],
         )
+        if angabe.ist_bolzenlager and any(a.art != "zylinder" for a in auswahlen):
+            raise ValueError(
+                f"Das Bolzenlager '{name}' in {stelle} braucht Bohrungen (Auswahl 'zylinder'); "
+                "radial, axial und tangential beziehen sich auf deren Achse."
+            )
+        lager.append(angabe)
     pruefe_namen_eindeutig([x.name for x in lager], f"{wo}, 'lager'")
 
     kraefte: list[KraftAngabe] = []

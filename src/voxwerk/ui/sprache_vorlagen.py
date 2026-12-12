@@ -4553,4 +4553,84 @@ VORLAGEN: dict[str, str] = {
         "or the history. Runs from before 28.11.2026 do not carry it; then only "
         "recalculating helps."
     ),
+    # Bolzenlager (12.12.2026)
+    (
+        "Das Lager '{0}' mischt x, y, z mit radial, axial, tangential. Ein Lager sperrt entweder "
+        "Achsen des Bauteils oder Richtungen zur Bohrungsachse."
+    ): (
+        "The fixture '{0}' mixes x, y, z with radial, axial, tangential. A fixture fixes "
+        "either axes of the part or directions relative to the hole axis."
+    ),
+    (
+        "Das Lager '{0}' sperrt '{1}'. Radial, axial und tangential gibt es nur bei einem Lager, "
+        "das ausschließlich Bohrungen hält."
+    ): (
+        "The fixture '{0}' fixes '{1}'. Radial, axial and tangential exist only for a "
+        "fixture that holds nothing but holes."
+    ),
+    (
+        "Das Bolzenlager '{0}' in {1} braucht Bohrungen (Auswahl 'zylinder'); radial, axial und "
+        "tangential beziehen sich auf deren Achse."
+    ): (
+        "The pin fixture '{0}' in {1} needs holes (selection 'zylinder'); radial, axial and "
+        "tangential refer to their axis."
+    ),
+    (
+        "Das Lager '{0}' in {1} mischt x, y, z mit Richtungen eines Bolzenlagers ({2}). Ein "
+        "Lager sperrt entweder Achsen des Bauteils oder Richtungen zur Bohrungsachse; für beides "
+        "zwei Lager anlegen."
+    ): (
+        "The fixture '{0}' in {1} mixes x, y, z with directions of a pin fixture ({2}). A "
+        "fixture fixes either axes of the part or directions relative to the hole axis; for "
+        "both, create two fixtures."
+    ),
+    (
+        "Die Richtung '{0}' in {1} ('{2}') gibt es nicht. Möglich sind {3} oder für ein "
+        "Bolzenlager {4}."
+    ): (
+        "The direction '{0}' in {1} ('{2}') does not exist. Possible are {3} or, for a pin "
+        "fixture, {4}."
+    ),
+    (
+        "Lastfall {0} greift an einem Bolzenlager in gesperrter Richtung an. Dort würde die "
+        "Kraft unmittelbar in den Bolzen laufen und wäre wirkungslos."
+    ): (
+        "Load case {0} acts on a pin fixture in a fixed direction. There the force would go "
+        "straight into the pin and have no effect."
+    ),
+    (
+        "Ein Bolzenlager sperrt eine oder mehrere der Richtungen {0}, jede höchstens einmal; "
+        "angegeben ist {1}."
+    ): ("A pin fixture fixes one or more of the directions {0}, each at most once; given is {1}."),
+    "Schräge Sperren brauchen je Knoten eine 3x3-Matrix: {0} Knoten, Blöcke der Form {1}.": (
+        "Oblique constraints need a 3x3 matrix per node: {0} nodes, blocks of shape {1}."
+    ),
+    "Schräge Sperren liegen außerhalb der Knoten 0 bis {0}.": (
+        "Oblique constraints lie outside nodes 0 to {0}."
+    ),
+    (
+        "Bolzenlager ({0}): {1} von {2} Knoten liegen auch in einem festen Lager; dort hält das "
+        "feste Lager."
+    ): (
+        "Pin fixtures ({0}): {1} of {2} nodes also lie in a fixed fixture; the fixed fixture "
+        "holds there."
+    ),
+    (
+        "Das Bauteil kann sich mit diesen Lagern frei bewegen: {0} ({1}, {2}, {3}) "
+        "(CAD-Koordinaten) hält nichts. Ein Bolzenlager lässt die Drehung um den Bolzen frei "
+        "(und ohne 'axial' auch das Gleiten entlang); dafür braucht das Bauteil ein zweites "
+        "Lager, etwa eine zweite Bohrung oder eine feste Fläche."
+    ): (
+        "The part can move freely with these fixtures: nothing holds it {0} ({1}, {2}, {3}) "
+        "(CAD coordinates). A pin fixture leaves the rotation about the pin free (and "
+        "without 'axial' also the sliding along it); the part then needs a second fixture, "
+        "for example a second hole or a fixed face."
+    ),
+    (
+        "Kraft '{0}': {1} Knoten der Fläche liegen am Bolzenlager; ihre Last in gesperrter "
+        "Richtung trägt der Bolzen ({2} der Knotenkräfte)."
+    ): (
+        "Force '{0}': {1} nodes of the face lie on the pin fixture; the pin carries their "
+        "load in the fixed direction ({2} of the nodal forces)."
+    ),
 }

@@ -93,6 +93,7 @@ def tragende_elemente(
     gesperrte_dofs: np.ndarray,
     belastete_knoten: np.ndarray | None = None,
     geschuetzt: np.ndarray | None = None,
+    schraeg: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> np.ndarray:
     """Die Elemente des Materials, die über Knoten mit einem Lagerknoten zusammenhängen.
 
@@ -105,6 +106,9 @@ def tragende_elemente(
             ohne Angabe gilt keiner als belastet.
         geschuetzt: Elementmaske der geschützten Zonen; ein Krümel mit geschütztem Element
             bleibt (`gelenkkruemel`).
+        schraeg: Die Bolzenlager (Knoten, Projektoren Q). Ihre Knoten halten nur in den
+            Richtungen von Q, nicht in allen dreien, die `gesperrte_dofs` für sie nennt; ein Teil
+            an einer einzigen Bohrung dreht sich frei um den Bolzen.
 
     Returns:
         Elementmaske, Form (nel,): Teilmenge von `materiell`. Ohne Material am Lager ist sie leer.
@@ -138,8 +142,7 @@ def tragende_elemente(
     if kandidaten.size == 0:
         return np.zeros(gitter.nel, dtype=bool)
 
-    stuetz = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64))
-    stuetz_knoten = stuetz // 3
+    stuetz_knoten, stuetz_richtung = _stuetzrichtungen(gesperrte_dofs, schraeg)
     koordinaten = gitter.knotenkoordinaten()
     elementknoten = gitter.elementknoten()
     belastet = np.zeros(gitter.nknoten, dtype=bool)
@@ -148,7 +151,7 @@ def tragende_elemente(
     behalten = []
     for nummer in kandidaten:
         knoten_des_teils = elementknoten[etiketten == nummer]
-        if _haelt_alle_bewegungen(knoten_des_teils, stuetz, stuetz_knoten, koordinaten):
+        if _haelt_alle_bewegungen(knoten_des_teils, stuetz_knoten, stuetz_richtung, koordinaten):
             behalten.append(nummer)
         elif belastet[knoten_des_teils.ravel()].any():
             behalten.append(nummer)  # labil, aber belastet: wie bisher in der Rechnung
@@ -163,41 +166,63 @@ trennt das von einem Lager, das nur knapp nicht auf einer Geraden liegt und noch
 """
 
 
+def _stuetzrichtungen(
+    gesperrte_dofs: np.ndarray, schraeg: tuple[np.ndarray, np.ndarray] | None
+) -> tuple[np.ndarray, np.ndarray]:
+    """Je gestützte Richtung ihr Knoten und ihr Einheitsvektor, Formen (k,) und (k, 3).
+
+    Achsenfreiheitsgrade ergeben e_x, e_y, e_z; ein Bolzenknoten ergibt die Eigenvektoren seines
+    Projektors Q zum Eigenwert 1 (die gesperrten Richtungen), nicht seine drei Achsen.
+    """
+    dofs = np.unique(np.asarray(gesperrte_dofs, dtype=np.int64))
+    knoten, richtung = dofs // 3, np.eye(3)[dofs % 3]
+    if schraeg is None or schraeg[0].size == 0:
+        return knoten, richtung
+    sperrknoten = np.asarray(schraeg[0], dtype=np.int64)
+    achse = ~np.isin(knoten, sperrknoten)
+    werte, vektoren = np.linalg.eigh(np.asarray(schraeg[1], dtype=np.float64))
+    welcher, spalte = np.nonzero(werte > 0.5)
+    return (
+        np.concatenate([knoten[achse], sperrknoten[welcher]]),
+        np.concatenate([richtung[achse], vektoren[welcher, :, spalte]]),
+    )
+
+
 def _haelt_alle_bewegungen(
     knoten_des_teils: np.ndarray,
-    stuetz_dofs: np.ndarray,
     stuetz_knoten: np.ndarray,
+    stuetz_richtung: np.ndarray,
     koordinaten: np.ndarray,
 ) -> bool:
-    """Sperren die gestützten Freiheitsgrade eines Teils alle sechs Starrkörperbewegungen?
+    """Sperren die gestützten Richtungen eines Teils alle sechs Starrkörperbewegungen?
 
-    Jede gestützte Richtung eines Knotens im Teil ist eine Zeile `(e_c, (r x e_c))` für die drei
-    Verschiebungen und drei Drehungen; das Teil ist festgehalten, wenn diese Zeilen den Rang 6
-    haben. Eine Feder zählt wie ein Lager (es kommt auf die **Richtungen** an, nicht auf ihre
-    Steifigkeit). Ein einzelner Knoten, eine Gerade von Knoten oder eine einzige Richtung ergeben
-    weniger: Das Teil ist ein Gelenk, ein Scharnier oder gleitet.
+    Jede gestützte Richtung e eines Knotens r im Teil ist eine Zeile `(e, (a x r) . e)` für die
+    drei Verschiebungen und die drei Drehungen um die Achsen a; das Teil ist festgehalten, wenn
+    diese Zeilen den Rang 6 haben. Eine Feder zählt wie ein Lager (es kommt auf die
+    **Richtungen** an, nicht auf ihre Steifigkeit). Ein einzelner Knoten, eine Gerade von Knoten,
+    eine einzige Richtung oder eine einzige Bohrung im Bolzenlager ergeben weniger: Das Teil ist
+    ein Gelenk, ein Scharnier oder gleitet.
 
     Args:
         knoten_des_teils: Die Elementknoten (m, 8) der Elemente des Teils.
-        stuetz_dofs: Alle gestützten Freiheitsgrade der Aufgabe (sortiert, eindeutig).
-        stuetz_knoten: Dazu die Knoten (`dof // 3`).
+        stuetz_knoten: Je gestützte Richtung der Aufgabe ihr Knoten (`_stuetzrichtungen`).
+        stuetz_richtung: Dazu der Einheitsvektor der Richtung, Form (k, 3).
         koordinaten: Die Knotenkoordinaten des Gitters (nknoten, 3).
     """
     knoten = np.unique(knoten_des_teils.ravel())
     im_teil = np.isin(stuetz_knoten, knoten)
     if not np.any(im_teil):
         return False
-    dofs = stuetz_dofs[im_teil]
-    ort = koordinaten[dofs // 3]
-    richtung = dofs % 3
+    ort = koordinaten[stuetz_knoten[im_teil]]
+    richtung = stuetz_richtung[im_teil]
     # Auf den Schwerpunkt der gestützten Knoten bezogen und auf die Ausdehnung normiert, damit
     # Verschiebungen und Drehungen gleich gewichtet sind.
     ort = ort - ort.mean(axis=0)
     ausdehnung = float(np.abs(ort).max())
     if ausdehnung > 0.0:
         ort = ort / ausdehnung
-    zeilen = np.zeros((dofs.size, 6), dtype=np.float64)
-    zeilen[np.arange(dofs.size), richtung] = 1.0
+    zeilen = np.zeros((richtung.shape[0], 6), dtype=np.float64)
+    zeilen[:, :3] = richtung
     # Drehung um x: u = (0, -z, y); um y: u = (z, 0, -x); um z: u = (-y, x, 0)
     x, y, z = ort[:, 0], ort[:, 1], ort[:, 2]
     drehung = np.stack(
@@ -208,7 +233,7 @@ def _haelt_alle_bewegungen(
         ],
         axis=1,
     )  # (n, 3 Drehungen, 3 Komponenten)
-    zeilen[:, 3:] = drehung[np.arange(dofs.size), :, richtung]
+    zeilen[:, 3:] = np.einsum("nac,nc->na", drehung, richtung)
     singulaer = np.linalg.svd(zeilen, compute_uv=False)
     return bool(singulaer.size == 6 and singulaer[5] > RANG_TOLERANZ * singulaer[0])
 

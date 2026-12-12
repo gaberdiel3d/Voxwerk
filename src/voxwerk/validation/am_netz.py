@@ -448,6 +448,8 @@ def randbedingungen_am_netz(
 
     gesperrt: list[np.ndarray] = []
     for angabe in konfiguration.lager:
+        if angabe.ist_bolzenlager:
+            continue  # `bolzen_am_netz`
         facettenlisten = []
         for i, roh in enumerate(auswahlen_von(angabe)):
             name = auswahlname(angabe.name, i)
@@ -548,12 +550,66 @@ def randbedingungen_am_netz(
             fl.drehzahl_U_min,
         )
 
-    if not gesperrt and not getattr(konfiguration, "federn", ()):
+    bolzen = any(g.ist_bolzenlager for g in konfiguration.lager)
+    if not gesperrt and not getattr(konfiguration, "federn", ()) and not bolzen:
         raise ValueError("Die Aufgabe hat kein Lager; ohne Lagerung ist nichts zu rechnen.")
     if not lasten:
         raise ValueError("Die Aufgabe hat keine Last; ohne Last ist nichts zu rechnen.")
     sperr = np.unique(np.concatenate(gesperrt)) if gesperrt else np.empty(0, dtype=np.int64)
     return sperr, lasten
+
+
+def bolzen_am_netz(
+    konfiguration: Any, system: Any, basis: Any, toleranz_mm: float, gesperrt: np.ndarray
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Die Bolzenlager der Aufgabe als (Punkte, Projektoren Q) auf einer Basis, oder None.
+
+    Dieselben Auswahlobjekte und dieselbe Facettenregel wie beim Lager (`randfacetten_nahe`);
+    die Projektoren wie im Voxelmodell (`fem/schraeg.bolzenprojektoren`). Ein Punkt in zwei
+    Bolzenlagern sperrt beider Richtungen; ein Punkt, den ein Lager schon sperrt, gehört dem Lager.
+
+    Raises:
+        ValueError: wenn eine Auswahl keine Randfläche trifft.
+    """
+    from voxwerk.config.lesen import auswahlen_von
+    from voxwerk.fem.schraeg import bolzenprojektoren, vereinige
+    from voxwerk.geometry_in.aufbau import _flaechenauswahl, auswahlname
+    from voxwerk.validation.tetraeder_fe import doflagen, randfacetten_nahe
+
+    punkte = doflagen(basis)[::3]
+    gesammelt: dict[int, np.ndarray] = {}
+    for angabe in konfiguration.lager:
+        if not angabe.ist_bolzenlager:
+            continue
+        for i, roh in enumerate(auswahlen_von(angabe)):
+            name = auswahlname(angabe.name, i)
+            auswahl = _flaechenauswahl(roh, name, system, "Das Bolzenlager")
+            facetten = randfacetten_nahe(basis, auswahl.abstand, toleranz_mm)
+            if facetten.size == 0:
+                raise ValueError(
+                    f"Das Lager '{name}' trifft keine Randfläche des fertigen Netzes: "
+                    f"Kein Mittelpunkt einer Randfacette liegt näher als {toleranz_mm:g} mm "
+                    "(Toleranz) an der Auswahl. Entweder liegt die Auswahl im Inneren des "
+                    "Bauteils, oder die Haut weicht dort weiter von ihr ab als die Toleranz "
+                    f"(Hautfehler, zu grobe Facettierung). Im zweiten Fall: {ABHILFE}"
+                )
+            treffer = np.unique(basis.get_dofs(facetten).all() // 3)
+            q = bolzenprojektoren(
+                punkte[treffer],
+                auswahl.mittelpunkt_mm,
+                auswahl.achse,
+                angabe.richtungen,
+                auswahl.radius_mm,
+            )
+            for n, qn in zip(treffer.tolist(), q, strict=True):
+                gesammelt[n] = (
+                    qn if n not in gesammelt else vereinige(gesammelt[n][None], qn[None])[0]
+                )
+    if not gesammelt:
+        return None
+    knoten = np.array(sorted(gesammelt), dtype=np.int64)
+    frei = ~np.isin(knoten, np.asarray(gesperrt, dtype=np.int64) // 3)
+    return knoten[frei], np.stack([gesammelt[int(n)] for n in knoten[frei]])
 
 
 def federn_am_netz(konfiguration: Any, system: Any, basis: Any, toleranz_mm: float) -> Any | None:
@@ -984,6 +1040,7 @@ def nachweis_am_netz(
         )
         gesperrt, lasten = randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         federn = federn_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
+        bolzen = bolzen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM, gesperrt)
     except ValueError as fehler:
         return Netznachweis(grund=str(fehler))
 
@@ -999,7 +1056,13 @@ def nachweis_am_netz(
         nummern = sorted(lasten)
         # Steifigkeit und Zerlegung einmal, alle Lastfaelle darin geloest.
         ergebnisse = loese_tetraeder_mehrere(
-            basis, c, gesperrt, [lasten[n] for n in nummern], loeser=loeser, federn=federn
+            basis,
+            c,
+            gesperrt,
+            [lasten[n] for n in nummern],
+            loeser=loeser,
+            federn=federn,
+            schraeg=bolzen,
         )
         for nummer, ergebnis in zip(nummern, ergebnisse, strict=True):
             verfahren.add(ergebnis.loeser)

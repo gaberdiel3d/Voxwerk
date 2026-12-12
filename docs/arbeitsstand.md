@@ -12697,3 +12697,84 @@ und lehnte den Lauf ohne `--speicher-ignorieren` ab. Die Konstante (11,0 GB je M
 **Richtigkeit:**
 - Betroffene Tests: 72 bestanden.
 - `ruff check` und `ruff format --check` sauber.
+
+### Bolzenlager, Weg A (12.12.2026)
+
+**Gebaut** (Nutzer: „ja mach A zuerst“; Konzept, Abschnitt „Bolzenlager“, `docs/v2.md`):
+- Ein Lager nur auf Bohrungen sperrt wahlweise `radial`, `axial`, `tangential` zur Achse jeder Bohrung.
+  Die Wand hält rundum (linear); Kontakt nur auf der gedrückten Seite (Weg B) ist nicht gebaut.
+- Voxelmodell: exakte Projektion `Π K Π + B Q` (`fem/schraeg.py`), matrixfrei, CSR und Mehrgitter.
+- Nachweis am Netz: Knoten in die Eigenrichtungen von Q gedreht, die gesperrten Richtungen gesperrt.
+- Aufbau prüft alle sechs Starrkörperbewegungen. Kräfte und Volumenlasten in gesperrten Bolzenrichtungen
+  trägt der Bolzen.
+- Festigkeitsprüfung, Inselsuche (`strength/zusammenhang.py`): An Bolzenknoten zählen nur die gesperrten
+  Richtungen. Vorher hätte ein Teil an einer einzigen Bohrung als festgehalten gegolten. Dann wäre die
+  Rechnung singulär geworden.
+- Oberfläche: Bei Lagern nur auf Bohrungen gibt es die Kästchen radial, axial, tangential (Tabelle und
+  Eigenschaften). Ein Haken in einer Gruppe nimmt die Haken der anderen weg.
+
+**Gemessen:**
+- Strafterm verworfen: 155 / 429 CG-Schritte, bei α = 1000 keine Konvergenz. Mit der Projektion sind es
+  17 bis 21 Schritte gegen 17 bis 18 beim festen Lager (Tests, Toleranz 1e-8).
+- U-Halter 0,6 mm, voller Bauraum, drei Bohrungen als ein Lager. Vergleich fest gegen radial + axial:
+  - Nachgiebigkeit: 472,56 gegen 639,94 N·mm, also +35 %.
+  - Aufbau: 56 / 55 s.
+  - Lösung: 293 / 320 s; die Testsuite lief dabei teilweise mit.
+- Ganzer Produktlauf U-Halter 1,2 mm (757.902 Elemente im System), fest gegen Bolzen:
+
+  | | fest | Bolzen (radial, axial) |
+  |---|---|---|
+  | Aufbau + Optimierung | 1428 s, 84 Iterationen | 2635 s, 105 Iterationen |
+  | Sekunden je Iteration (Median) | 13,9 | 23,8 |
+  | Strebenrunden | 541 s | 585 s |
+  | Festigkeitsprüfung | 336 s | 216 s |
+  | Nachweis am Netz | 3267 s | 1977 s |
+  | Gesamt | 5602 s | 5434 s |
+  | Nachgiebigkeit Voxel (optimiert) | 681,5 N·mm | 1553,6 N·mm |
+  | Masse Netz | 336,5 g | 337,0 g |
+  | Auslastung am Netz | 2,265 | 1,019 |
+  | Speicherspitze | 19,2 GB (im Nachweis) | 20,0 GB (im Nachweis) |
+
+  - Beide Läufe sind beanstandet. In beiden hängt der Schutzring der dritten Bohrung
+    (`lager1_zone3`, 175/25) lose. Das ist der bekannte Befund am U-Halter (`docs/v2.md`) und hat mit
+    dem Bolzenlager nichts zu tun.
+  - Mit Bolzenlager sinkt die Auslastung am Netz von 2,27 auf 1,02. Das feste Lager hielt das Moment an
+    einer Bohrung wie eingeklebt.
+- Eine Lösung am grauen Entwurf (1,2 mm, Profil) kostete mit Bolzenlager 25 % mehr (23,61 gegen 19,04 s)
+  bei gleich vielen CG-Schritten (32). Davon entfielen:
+  - auf die Vollkopie in `projiziere`: 1,8 s;
+  - auf Lanczos statt Elementschranke auf der feinsten Stufe: 1,4 s.
+
+**Optimierung** (gemessen):
+- Das matrixfreie Produkt projiziert jetzt an Ort und Stelle und setzt die Sperrknoten danach bitgleich
+  zurück (Test).
+- Lösung mit Bolzenlager: 23,61 → 22,50 s. Mehraufwand gegen das feste Lager: 25 → 16 %.
+
+**Angenommen und offen [A]:**
+- Im Lauf kostet eine Iteration 71 % mehr, in der Einzelmessung nur 16 bis 25 %.
+- Vermutung: Der lose Ring um Bohrung 3 dreht sich am Bolzen. Ihn hält nur `E_min`, das ergibt eine weiche
+  Eigenform und mehr CG-Schritte.
+- Nicht belegt: Eine Messung am End-Entwurf ohne Filter war unbrauchbar (Inseln, 422 Schritte schon bei
+  festem Lager).
+- Prüfweg: CG-Schritte je Iteration im Verlauf mitschreiben.
+- Die Wand hält auch auf der Zugseite. An der Zugseite ist das steifer als ein Bolzen mit Spiel.
+- Der Nachweis am Netz braucht bei 1,2 mm am U-Halter 19 bis 20 GB, weit über der Schätzung des
+  Begrenzers (Kragarm 5,3 GB gemessen). Das hängt nicht am Bolzenlager und muss eigens untersucht werden.
+- `validation/calculix.py` (Export für die Gegenrechnung, nicht im Produktablauf) kennt das Bolzenlager
+  nicht.
+
+**Frühere Befunde, die nicht mehr unbesehen gelten:**
+- Konzept, Lager: „Drehungen werden nicht geprüft“. Mit Bolzenlager werden sie jetzt geprüft.
+- Ohne Bolzenlager bleibt es wie bisher.
+
+**Aufräumen:**
+- `projiziere` wird nur noch im CSR-Pfad und in `sperre` genutzt.
+- Fünf nachgebaute Lager in Tests haben jetzt das Merkmal `ist_bolzenlager`.
+- Codex' `tests/test_bambu_datenblaetter.py` hat die Copyright-Zeile bekommen (Nutzer erlaubt).
+
+**Richtigkeit:**
+- Volle Suite: 6081 bestanden, 3 übersprungen.
+- Die sechs Fehler (fünf nachgebaute Lager ohne neues Merkmal, eine fehlende Kopfzeile) sind behoben.
+  Die betroffenen Dateien sind danach grün (29 + 24 Tests).
+- Nach der Optimierung an `matrixfrei.py`: Bolzen-, Schräg- und Matrixfrei-Tests grün.
+- `ruff check` und `ruff format --check` sauber.

@@ -441,6 +441,9 @@ class MehrgitterStruktur:
     aktiv: np.ndarray | None = None
     """Maske der Elemente im FE-System (Form (nel,)), oder None für alle (Testliste S4). Leere
     Elemente tragen zu den Grobmatrizen nichts bei; ihre Freiheitsgrade stehen in `gesperrt`."""
+    schraeg: tuple[np.ndarray, np.ndarray] | None = None
+    """Schräge Sperren des feinen Gitters (`fem/schraeg.py`) oder None. Die feinste Prolongation
+    ist dann Π P, und Elemente an Sperrknoten rechnen mit Π_e K_e Π_e."""
 
     @property
     def ndof(self) -> int:
@@ -488,6 +491,7 @@ def baue_struktur(
     feder_diagonale: np.ndarray | None = None,
     diagonalplaetze: np.ndarray | None = None,
     aktiv: np.ndarray | None = None,
+    schraeg: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> MehrgitterStruktur:
     """Gitter, Muster und Prolongationen aller Stufen (einmal je Aufgabe).
 
@@ -511,6 +515,8 @@ def baue_struktur(
             `MehrgitterStruktur.diagonalplaetze`.
         aktiv: Maske der Elemente im FE-System oder None, siehe `MehrgitterStruktur.aktiv`. Die
             Freiheitsgrade der Knoten ohne aktives Element gehören dann in `gesperrt`.
+        schraeg: Schräge Sperren (Knoten, Projektoren Q) oder None; ihre Knoten dürfen in
+            `gesperrt` nicht vorkommen.
     """
     abm = tuple(int(n) for n in abmessungen)
     if len(abm) != 3 or min(abm) < 1:
@@ -577,7 +583,11 @@ def baue_struktur(
                 f"Die Diagonalplätze müssen die Form ({ndof},) haben, angegeben ist "
                 f"{diagonalplaetze.shape}."
             )
-    prolongationen = gemaskte_prolongationen(gesperrt, tuple(stufen))
+    if schraeg is not None:
+        knoten = np.asarray(schraeg[0], dtype=np.int64)
+        if np.any(gesperrt.reshape(-1, 3)[knoten]):
+            raise ValueError("Ein schräg gesperrter Knoten hat einen gesperrten Freiheitsgrad.")
+    prolongationen = gemaskte_prolongationen(gesperrt, tuple(stufen), schraeg)
     # Die ungemaskten werden danach nicht mehr gebraucht (bei 1 mm rund 0,17 GB je Mio. Elemente).
     stufen = [replace(stufe, p=None) for stufe in stufen]
     restriktionen = tuple(p.T.tocsr() for p in prolongationen)
@@ -603,6 +613,7 @@ def baue_struktur(
         restriktionen,
         diagonalplaetze,
         aktiv,
+        schraeg,
     )
 
 
@@ -624,17 +635,27 @@ def _maskiere(p: sp.csr_matrix, fein_gesperrt: np.ndarray) -> tuple[sp.csr_matri
 
 
 def gemaskte_prolongationen(
-    gesperrt: np.ndarray, stufen: tuple[Gitterstufe, ...]
+    gesperrt: np.ndarray,
+    stufen: tuple[Gitterstufe, ...],
+    schraeg: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> tuple[sp.csr_matrix, ...]:
-    """Die gemaskten Prolongationen aller Stufen, ausgehend von den Lagern der feinsten."""
+    """Die gemaskten Prolongationen aller Stufen, ausgehend von den Lagern der feinsten.
+
+    Mit schrägen Sperren ist die feinste Π P (`fem/schraeg.py`).
+    """
     ergebnis: list[sp.csr_matrix] = []
-    for stufe in stufen:
+    for nummer, stufe in enumerate(stufen):
         if stufe.p is None:
             raise ValueError(
                 "Die Grobstufe hat keine ungemaskte Prolongation mehr; die gemaskten stehen in "
                 "`MehrgitterStruktur.prolongationen`."
             )
-        p, gesperrt = _maskiere(stufe.p, gesperrt)
+        roh = stufe.p
+        if nummer == 0 and schraeg is not None and np.asarray(schraeg[0]).size:
+            from voxwerk.fem.schraeg import projektor  # noqa: PLC0415
+
+            roh = (projektor(roh.shape[0], schraeg) @ roh).tocsr()
+        p, gesperrt = _maskiere(roh, gesperrt)
         ergebnis.append(p)
     return tuple(ergebnis)
 
@@ -643,7 +664,7 @@ def _prolongationen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix, ..
     """Die fertigen aus der Struktur, sonst (von Hand gebaut) frisch gerechnet."""
     if len(struktur.prolongationen) == len(struktur.stufen):
         return struktur.prolongationen
-    return gemaskte_prolongationen(struktur.gesperrt, struktur.stufen)
+    return gemaskte_prolongationen(struktur.gesperrt, struktur.stufen, struktur.schraeg)
 
 
 def _restriktionen_der(struktur: MehrgitterStruktur) -> tuple[sp.csr_matrix, ...]:
@@ -687,6 +708,12 @@ def galerkin_grobmatrizen(
         if nummer == 0:
             frei_e = ~struktur.gesperrt[struktur.edofs]  # (nel, 24)
             unfrei = ~frei_e.all(axis=1)
+            sperrknoten = None
+            if struktur.schraeg is not None and np.asarray(struktur.schraeg[0]).size:
+                # Elemente an schräg gesperrten Knoten rechnen mit Π_e K_e Π_e (`fem/schraeg.py`).
+                sperrknoten = np.full(struktur.ndof // 3, -1, dtype=np.int64)
+                sperrknoten[struktur.schraeg[0]] = np.arange(struktur.schraeg[0].size)
+                unfrei |= (sperrknoten[struktur.edofs[:, 0::3] // 3] >= 0).any(axis=1)
             if struktur.aktiv is not None:
                 unfrei &= struktur.aktiv  # leere Elemente haben Gewicht null
             betroffen = np.flatnonzero(unfrei)
@@ -697,7 +724,18 @@ def galerkin_grobmatrizen(
             neu = (gewichte @ m).reshape(-1, 24, 24)
             if betroffen.size:
                 d = frei_e[betroffen].astype(np.float64)
-                kd = skalierung[betroffen, None, None] * (d[:, :, None] * ke * d[:, None, :])
+                if sperrknoten is None:
+                    kd = skalierung[betroffen, None, None] * (d[:, :, None] * ke * d[:, None, :])
+                else:
+                    pe = np.zeros((betroffen.size, 24, 24))
+                    pe[:, np.arange(24), np.arange(24)] = d
+                    lagen = sperrknoten[struktur.edofs[betroffen][:, 0::3] // 3]  # (b, 8)
+                    pi = np.eye(3)[None] - struktur.schraeg[1]
+                    for lokal in range(8):
+                        hat = np.flatnonzero(lagen[:, lokal] >= 0)
+                        sl = slice(3 * lokal, 3 * lokal + 3)
+                        pe[hat, sl, sl] = pi[lagen[hat, lokal]]
+                    kd = skalierung[betroffen, None, None] * (pe @ ke @ pe)
                 tc = t[stufe.lage[betroffen]]
                 # Stapelprodukt statt `einsum` ohne `optimize`: Das lief als naive Schleife
                 # ueber e * 24^4 und war der Hauptposten (gemessen 244 von 331 ms bei 2 mm,
@@ -889,9 +927,12 @@ def baue_hierarchie(
     # Stufe ein Matrix-Vektor-Produkt je Schritt (gemessen 1025 -> 653 ms bei 1 mm). Die Huelle
     # ist nur fuer diesen Aufruf; die Matrizen der Hierarchie bleiben scipy-Matrizen.
     # Die feinste Stufe nimmt die Elementschranke (`elementschranke`), die Grobstufen Lanczos.
+    # **Mit schrägen Sperren gilt die Schranke nicht** (Π K Π mischt die Achsen, D ist nicht mehr
+    # die Summe der Elementdiagonalen); dann rechnet auch die feinste Stufe mit Lanczos.
+    schraeg = struktur.schraeg is not None and np.asarray(struktur.schraeg[0]).size > 0
     spektral = [
         elementschranke(struktur.elementmatrix)
-        if nummer == 0
+        if nummer == 0 and not schraeg
         else lambda_max(parallelisiere(a, THREAD_SCHWELLE_LOESER), d, rng)
         for nummer, (a, d) in enumerate(zip(matrizen[:-1], diagonalen_inv, strict=True))
     ]

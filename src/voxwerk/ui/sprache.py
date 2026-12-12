@@ -3866,6 +3866,78 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "erosion); otherwise eroded and then filtered, which broke the load path "
         "on the Fontblock"
     ),
+    # Bolzenlager (12.12.2026)
+    (
+        "Bolzenlager: sperrt relativ zur Achse der Bohrung. Radial hält die Wand gegen den "
+        "Bolzen, axial gegen Verschieben entlang der Achse, tangential gegen Drehen um den "
+        "Bolzen. Ohne tangential dreht sich das Bauteil frei um den Bolzen."
+    ): (
+        "Pin fixture: fixes relative to the axis of the hole. Radial holds the wall against "
+        "the pin, axial against sliding along the axis, tangential against turning about the "
+        "pin. Without tangential the part turns freely about the pin."
+    ),
+    "Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.": (
+        "A point of the mesh is both in a fixture and in the pin fixture."
+    ),
+    "Schräge Sperren und ihre Diagonalblöcke gehören zusammen.": (
+        "Oblique constraints and their diagonal blocks belong together."
+    ),
+    "Ein schräg gesperrter Knoten hat einen gesperrten Freiheitsgrad.": (
+        "An obliquely constrained node has a fixed degree of freedom."
+    ),
+    "Ein Knoten des Bolzenlagers hat kein Material; alle Elemente um ihn sind leer.": (
+        "A node of the pin fixture has no material; all elements around it are empty."
+    ),
+    (
+        "Eine Feder sitzt an einem schräg gesperrten Knoten (Bolzenlager); ein Knoten ist "
+        "gefedert oder gesperrt, nicht beides."
+    ): (
+        "A spring sits on an obliquely constrained node (pin fixture); a node is sprung or "
+        "fixed, not both."
+    ),
+    (
+        "Es greifen Kräfte am Bolzenlager in gesperrter Richtung an. Dort laufen sie unmittelbar "
+        "in den Bolzen und bleiben wirkungslos."
+    ): (
+        "Forces act on the pin fixture in a fixed direction. There they go straight into the "
+        "pin and have no effect."
+    ),
+    "Die Achse des Bolzenlagers hat die Länge null.": (
+        "The axis of the pin fixture has zero length."
+    ),
+    (
+        "Ein Knoten des Bolzenlagers liegt auf der Achse der Bohrung; dort gibt es keine radiale "
+        "Richtung. Die Auswahl muss die Wand der Bohrung treffen."
+    ): (
+        "A node of the pin fixture lies on the axis of the hole; there is no radial "
+        "direction there. The selection must hit the wall of the hole."
+    ),
+    "Ein Knoten hat zwei schräge Sperren; sie gehören in einen Projektor.": (
+        "A node has two oblique constraints; they belong in one projector."
+    ),
+    (
+        "Ein Knoten ist zugleich in einem Lager und schräg gesperrt (Bolzenlager); ein Knoten "
+        "gehört zu einem von beiden."
+    ): (
+        "A node is both in a fixture and obliquely constrained (pin fixture); a node belongs "
+        "to one of them."
+    ),
+    "Ein schräg gesperrter Knoten hat keine Steifigkeit.": (
+        "An obliquely constrained node has no stiffness."
+    ),
+    "Eine schräge Sperre hat einen nicht endlichen Wert.": (
+        "An oblique constraint has a non-finite value."
+    ),
+    (
+        "Eine schräge Sperre ist kein Projektor (symmetrisch und Q Q = Q); sie muss aus "
+        "Einheitsrichtungen e e^T gebildet sein, die senkrecht aufeinander stehen."
+    ): (
+        "An oblique constraint is not a projector (symmetric and Q Q = Q); it must be built "
+        "from unit directions e e^T that are perpendicular to each other."
+    ),
+    "Eine schräge Sperre sperrt keine Richtung.": "An oblique constraint fixes no direction.",
+    "entlang der Richtung": "along the direction",
+    "um die Achse": "about the axis",
 }
 
 

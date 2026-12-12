@@ -326,11 +326,46 @@ class TestLagerRichtungenImDialog:
         return widget.findChildren(qt.QCheckBox)
 
     def test_ein_lager_hat_drei_kaesten_alle_an(self, anwendung):
-        dialog = _dialog(anwendung, konfiguration())
+        from voxwerk.config.lesen import LagerAngabe
+
+        lager = (LagerAngabe(name="flaeche", auswahl=ebene()),)
+        dialog = _dialog(anwendung, konfiguration(lager=lager))
         try:
             kaesten = self._kaesten(dialog, 0)
             assert [k.text() for k in kaesten] == ["x", "y", "z"]
             assert all(k.isChecked() for k in kaesten)
+        finally:
+            dialog.close()
+
+    def test_ein_lager_auf_bohrungen_hat_auch_die_bolzenrichtungen(self, anwendung):
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            kaesten = self._kaesten(dialog, 0)
+            assert [k.property("richtung") for k in kaesten] == [
+                "x",
+                "y",
+                "z",
+                "radial",
+                "axial",
+                "tangential",
+            ]
+            assert [k.isChecked() for k in kaesten] == [True] * 3 + [False] * 3
+        finally:
+            dialog.close()
+
+    def test_radial_nimmt_x_y_z_weg_und_kommt_als_bolzenlager_an(self, anwendung):
+        dialog = _dialog(anwendung, konfiguration())
+        try:
+            kaesten = self._kaesten(dialog, 0)
+            kaesten[3].setChecked(True)
+            kaesten[4].setChecked(True)
+            assert not any(k.isChecked() for k in kaesten[:3])
+            dialog._annehmen()
+            lager = dialog.konfiguration.lager[0]
+            assert lager.richtungen == ("radial", "axial") and lager.ist_bolzenlager
+            # Und zurück: ein Haken bei x nimmt die Bolzenrichtungen weg
+            kaesten[0].setChecked(True)
+            assert not any(k.isChecked() for k in kaesten[3:])
         finally:
             dialog.close()
 

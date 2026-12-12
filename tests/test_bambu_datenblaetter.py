@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Voxwerk contributors
 """Unabhängige Referenzwerte aus den acht gelieferten Bambu-Datenblättern."""
 
 from dataclasses import astuple
