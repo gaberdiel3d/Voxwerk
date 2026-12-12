@@ -1035,8 +1035,15 @@ def nachweis_am_netz(
     try:
         # Exakte Punktregel (4 statt 11 Punkte bei P2): gleiche Matrix bis auf
         # die Rundung, Zusammenbau 2,6fach schneller (`exakter_quadraturgrad`).
+        # Leicht: Die Werte der Ansatzfunktionen entstehen blockweise dort, wo sie gebraucht
+        # werden (Steifigkeit, Volumenlasten); die volle Basis lag sonst neben Matrix und
+        # Mehrgitter (Original des U-Halters: 6,3 GB, 12.12.2026).
         basis = baue_basis(
-            knoten, tetraeder, ordnung=ORDNUNG, quadraturgrad=exakter_quadraturgrad(ORDNUNG)
+            knoten,
+            tetraeder,
+            ordnung=ORDNUNG,
+            quadraturgrad=exakter_quadraturgrad(ORDNUNG),
+            leicht=True,
         )
         gesperrt, lasten = randbedingungen_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)
         federn = federn_am_netz(konfiguration, system, basis, RAND_TOLERANZ_MM)

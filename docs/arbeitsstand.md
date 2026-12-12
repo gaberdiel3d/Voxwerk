@@ -12760,6 +12760,8 @@ und lehnte den Lauf ohne `--speicher-ignorieren` ab. Die Konstante (11,0 GB je M
 - Die Wand hält auch auf der Zugseite. An der Zugseite ist das steifer als ein Bolzen mit Spiel.
 - Der Nachweis am Netz braucht bei 1,2 mm am U-Halter 19 bis 20 GB, weit über der Schätzung des
   Begrenzers (Kragarm 5,3 GB gemessen). Das hängt nicht am Bolzenlager und muss eigens untersucht werden.
+  Untersucht und umgebaut: „Nachweis am Netz: Speicher“ (13.12.2026); die 19 bis 20 GB waren RSS und
+  zu niedrig.
 - `validation/calculix.py` (Export für die Gegenrechnung, nicht im Produktablauf) kennt das Bolzenlager
   nicht.
 
@@ -12777,4 +12779,85 @@ und lehnte den Lauf ohne `--speicher-ignorieren` ab. Die Konstante (11,0 GB je M
 - Die sechs Fehler (fünf nachgebaute Lager ohne neues Merkmal, eine fehlende Kopfzeile) sind behoben.
   Die betroffenen Dateien sind danach grün (29 + 24 Tests).
 - Nach der Optimierung an `matrixfrei.py`: Bolzen-, Schräg- und Matrixfrei-Tests grün.
+- `ruff check` und `ruff format --check` sauber.
+
+### Nachweis am Netz: Speicher (13.12.2026)
+
+Anlass: Der Nachweis brauchte beim U-Halter 1,2 mm 19 bis 20 GB (Bolzenlager-Läufe). Umbau ohne
+Verhaltensänderung (Nutzer).
+
+**Gemessen** am Original des U-Halters 1,2 mm („Spannung am Original“, 1,48 Mio. Tetraeder, 6,2 Mio.
+Freiheitsgrade, `scratchpad/nachweis/speicher.py`):
+- Messfehler vorab: Gemessen war der Arbeitssatz (RSS). Er kann nicht über den freien Arbeitsspeicher
+  (rund 20 GB von 24) steigen, der Rest liegt in der Auslagerungsdatei. Maßgeblich ist der zugesagte
+  Speicher (`memory_info().private`, `peak_pagefile`). Eine erste Messung „volle Matrix vor dem
+  Mehrgitter freigeben bringt nichts“ beruhte auf RSS und war falsch.
+- Zugesagter Speicher je Stufe:
+
+| Spitze | vorher | nachher |
+|---|---|---|
+| Basis | 17,0 GB | 0,7 GB |
+| Zusammenbau | 32,6 GB | 10,9 GB |
+| Eckspannungen | 37,8 GB | 6,3 GB |
+| Lösen (= Spitze des Nachweises) | 50,7 GB | 27,5 GB |
+
+- Der Rest der Spitze ist der Aufbau der pyamg-Hierarchie: vorübergehend rund 18 GB über dem Stand davor.
+  Nicht angefasst.
+- Optimiertes Bauteil (453.815 Tetraeder): Spitze jetzt 10,1 GB.
+
+**Umbau** (`validation/tetraeder_fe.py`, `validation/am_netz.py`):
+- Leichte Basis (`baue_basis(..., leicht=True)`): Die volle scikit-fem-Basis hielt Gradienten aller
+  Elemente. Gebaut wird sie nur für ein Element; Zusammenbau, Volumenlasten und Eckspannungen laufen in
+  Blöcken (`basisbloecke`), je Block bitgleich zur vollen Basis.
+- Steifigkeit über ein vorab gebautes CSR-Muster (3×3-Blöcke je Punktpaar). Die Elementmatrizen werden
+  blockweise in den Wertevektor addiert, mit numba (Extra „schnell“), sonst `np.add.at`.
+- Die volle Steifigkeit wird nach dem Verkleinern auf die freien Freiheitsgrade freigegeben, bevor das
+  Mehrgitter entsteht. Spitze des Lösens 33,3 → 27,5 GB, Verschiebungen bitgleich, 111 CG-Schritte wie
+  vorher. Die Ursachenfrage bei Nichtkonvergenz zählt die Komponenten jetzt an der kondensierten Matrix
+  (`_verankerte_freie`). Die Zahl der Teile ohne Lager ist dieselbe; die Gesamtzahl der Komponenten kann
+  abweichen.
+
+**Optimierung** (gemessen):
+- Zusammenbau an 192.000 Tetraedern: alter Weg 9,0 s; neues Muster mit `np.unique` 22,9 s; mit Sortieren
+  statt Hash 12,5 s; mit numba 9,6–9,9 s.
+- Lösen am Original: 557 → 535 s.
+- Verworfen: P und R der feinsten Stufe in der Hierarchie leeren (je 1,1 GB doppelt). Spitze mit und ohne
+  27,50 GB, weil sie beim Aufbau der Hierarchie entsteht, bevor die Kopien angelegt werden.
+
+**Dauer:** fTetWild bestätigt den Befund vom 11.12. (Abschnitt „fTetWild-Zeit“). Am optimierten U-Halter:
+
+| Lauf | Vernetzen | Tetraeder | Auslastung am Netz | Gesamt |
+|---|---|---|---|---|
+| 80 Durchgänge (12.12.) | 1757 s | 453.815 | 2,35 | 1995 s |
+| 80 Durchgänge (13.12.) | 1524 s | 450.317 | 2,10 | 1765 s |
+| 10 Durchgänge | 1895 s | – | 1,85 | 2135 s |
+
+- Das Protokoll zeigt, dass die größte Verzerrung ab Durchgang 5 nicht mehr sinkt (17,3, danach 20,6).
+  Die mittlere sinkt in den restlichen 75 Durchgängen nur um 2 %.
+- Weniger Durchgänge sparen keine Zeit. Die Vernetzungszeit streut zwischen 1524 und 1895 s. **Keine
+  Änderung.**
+
+**Angenommen und offen [A]:**
+- fTetWild liefert aus derselben Datei bei gleichen Einstellungen verschiedene Netze. Vermutet: die
+  Mehrfädigkeit.
+- Die Auslastung am Netz streut dadurch um gut 10 % (2,35 gegen 2,10). Die Nachgiebigkeit bleibt bei
+  1114 N·mm.
+- Die Spitzenspannung hängt also am einzelnen Netz (Kerbe oder Ecke vermutet). Das gehört zum Punkt
+  Genauigkeit.
+
+**Frühere Befunde, die nicht mehr unbesehen gelten:**
+- Bolzenlager-Abschnitt: „19 bis 20 GB“ war RSS, siehe oben.
+- Eichung des Speicherbegrenzers für den Nachweis: Sie beruhte auf dem alten Zusammenbau.
+  `NACHWEIS_GB_JE_TETRAEDER` = 3,7e-5
+  GB; gemessen jetzt 2,2e-5 (optimiertes Teil) und 1,9e-5 (Original). Der Begrenzer schätzt damit
+  rund 70 % zu hoch; nachgeeicht ist er nicht.
+
+**Aufräumen:**
+- Kein toter Code. Die Messskripte bleiben im Scratchpad (`nachweis/`).
+
+**Richtigkeit:**
+- Neue Tests: `TestSpeicherarmerZusammenbau` (gegen scikit-fem bei kleinen Blöcken, leichte Basis,
+  Überlauf bei mehr als 46.341 Punkten, numba gegen numpy bitgleich) und Eckspannungen in Blöcken.
+- Volle Suite: 6099 bestanden, 3 übersprungen, 1 Fehler: Der neuen Meldung zur Nummerierung fehlte die
+  englische Übersetzung. Nachgetragen, die Übersetzungstests sind danach grün (50).
 - `ruff check` und `ruff format --check` sauber.

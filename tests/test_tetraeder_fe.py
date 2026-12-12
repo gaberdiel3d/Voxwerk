@@ -364,3 +364,80 @@ class TestTetraedervolumen:
         rueckwaerts = tetraedervolumen(knoten, np.array([[0, 2, 1, 3]]))[0]
         assert vorwaerts == pytest.approx(rueckwaerts)
         assert vorwaerts == pytest.approx(2 * 3 * 4 / 6.0)
+
+
+class TestSpeicherarmerZusammenbau:
+    """Muster statt Summen, Basis in Blöcken, leichte Basis (12.12.2026)."""
+
+    def test_wie_scikit_fem_auch_bei_kleinen_bloecken(self, monkeypatch):
+        from voxwerk.validation import tetraeder_fe
+        from voxwerk.validation.tetraeder_fe import steifigkeitsmatrix, steifigkeitsmatrix_skfem
+
+        knoten, tets = _verzerrtes_netz()
+        basis = baue_basis(knoten, tets, ordnung=2)
+        c = steifigkeit(PLA)
+        bezug = steifigkeitsmatrix_skfem(basis, c)
+        ganz = steifigkeitsmatrix(basis, c)
+        monkeypatch.setattr(tetraeder_fe, "ZUSAMMENBAU_BLOCK", 5)
+        monkeypatch.setattr(tetraeder_fe, "MUSTER_BLOCK", 7)
+        klein = steifigkeitsmatrix(basis, c)
+        for k in (ganz, klein):
+            assert abs(k - bezug).max() < 1e-12 * abs(bezug).max()
+        assert np.array_equal(ganz.indptr, klein.indptr)
+        assert np.array_equal(ganz.indices, klein.indices)
+        assert ganz.has_sorted_indices
+
+    def test_leichte_basis_gibt_dieselbe_matrix_und_last(self):
+        from voxwerk.validation.tetraeder_fe import (
+            exakter_quadraturgrad,
+            fliehkraft_last,
+            schwerkraft_last,
+            steifigkeitsmatrix,
+        )
+
+        knoten, tets = _verzerrtes_netz()
+        grad = exakter_quadraturgrad(2)
+        voll = baue_basis(knoten, tets, ordnung=2, quadraturgrad=grad)
+        leicht = baue_basis(knoten, tets, ordnung=2, quadraturgrad=grad, leicht=True)
+        assert leicht.nelems == 1 and leicht.N == voll.N
+        assert np.array_equal(leicht.doflocs, voll.doflocs)
+        c = steifigkeit(PLA)
+        a, b = steifigkeitsmatrix(voll, c), steifigkeitsmatrix(leicht, c)
+        assert np.array_equal(a.indices, b.indices) and np.array_equal(a.data, b.data)
+        g_voll = schwerkraft_last(voll, 1.24e-9, (0.0, 0.0, -1.0), 9.81)
+        g_leicht = schwerkraft_last(leicht, 1.24e-9, (0.0, 0.0, -1.0), 9.81)
+        assert np.allclose(g_leicht, g_voll, rtol=1e-12, atol=1e-25)
+        # Gesamtgewicht = rho g V
+        volumen = 3.0 * 2.0 * 2.0
+        assert np.isclose(-g_voll.sum(), 1.24e-9 * 9810.0 * volumen, rtol=1e-12)
+        f_voll = fliehkraft_last(voll, 1.24e-9, (0, 0, 0), (0, 0, 1), 3000.0)
+        f_leicht = fliehkraft_last(leicht, 1.24e-9, (0, 0, 0), (0, 0, 1), 3000.0)
+        assert np.allclose(f_leicht, f_voll, rtol=1e-12, atol=1e-25)
+
+    def test_viele_punkte_ohne_ueberlauf(self):
+        """Ab rund 46.000 Punkten lief p * npunkte in int32 über (U-Halter, 12.12.2026)."""
+        from voxwerk.validation.tetraeder_fe import steifigkeitsmatrix, tet_starrkoerpermoden
+
+        knoten, tets = quadernetz((20.0, 20.0, 20.0), (20, 20, 20))
+        basis = baue_basis(knoten, tets, ordnung=2, leicht=True)
+        assert basis.N // 3 > 46_341
+        k = steifigkeitsmatrix(basis, steifigkeit(PLA))
+        moden = tet_starrkoerpermoden(basis)
+        assert np.abs(k @ moden).max() < 1e-9 * abs(k).max() * np.abs(moden).max()
+        assert abs(k - k.T).max() < 1e-12 * abs(k).max()
+
+    def test_numba_und_numpy_addieren_bitgleich(self, monkeypatch):
+        from voxwerk.validation import tetraeder_fe
+        from voxwerk.validation.tetraeder_fe import steifigkeitsmatrix
+
+        if not tetraeder_fe._NUMBA_DA:
+            pytest.skip("Numba fehlt")
+        knoten, tets = _verzerrtes_netz()
+        basis = baue_basis(knoten, tets, ordnung=2)
+        c = steifigkeit(PLA)
+        mit = steifigkeitsmatrix(basis, c)
+        monkeypatch.setattr(tetraeder_fe, "_NUMBA_DA", False)
+        ohne = steifigkeitsmatrix(basis, c)
+        assert np.array_equal(mit.indptr, ohne.indptr)
+        assert np.array_equal(mit.indices, ohne.indices)
+        assert np.array_equal(mit.data, ohne.data)

@@ -24,7 +24,7 @@ Optimierung und Nachweis".
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -191,8 +191,16 @@ def baue_basis(
     ordnung: int = 2,
     *,
     quadraturgrad: int | None = None,
+    leicht: bool = False,
 ) -> Basis:
     """Baut die Ansatzfunktionen fuer ein Tetraedernetz.
+
+    `leicht`: Die Basis trägt Netz, Nummerierung (`N`, `doflocs`, `get_dofs`) und Punktregel,
+    rechnet die Werte der Ansatzfunktionen aber nur für das erste Tetraeder aus. Was sie für alle
+    braucht (Steifigkeit, Volumenlasten), baut sich die Werte blockweise (`basisbloecke`).
+    `element_dofs`, `nelems`, `interpolate` und `basis` gelten dann **nur für dieses eine
+    Tetraeder**. Grund (12.12.2026): Am Original des U-Halters (1,43 Mio. Tetraeder, P2) belegte
+    die volle Basis 6,3 GB und lag neben Matrix und Mehrgitter.
 
     Args:
         knoten: Knotenkoordinaten in mm, Form (n, 3).
@@ -227,7 +235,32 @@ def baue_basis(
 
     netz = MeshTet(punkte.T, elemente.T)
     element = ElementTetP1() if ordnung == 1 else ElementTetP2()
+    if leicht:
+        return Basis(netz, ElementVector(element), intorder=quadraturgrad, elements=np.array([0]))
     return Basis(netz, ElementVector(element), intorder=quadraturgrad)
+
+
+def basisbloecke(basis: Basis, block: int) -> Iterator[tuple[np.ndarray, Basis]]:
+    """Je Block von höchstens `block` Tetraedern (Nummern, Basis nur dieser Tetraeder).
+
+    Dieselbe Punktregel wie `basis`; je Tetraeder sind Werte, Gradienten und Gewichte bitgleich
+    zur vollen Basis (scikit-fem rechnet sie je Element). Geht auch mit einer leichten Basis.
+    """
+    from skfem import Basis as SkfemBasis
+
+    anzahl = int(basis.mesh.t.shape[1])
+    for anfang in range(0, anzahl, block):
+        teil = np.arange(anfang, min(anfang + block, anzahl))
+        yield (
+            teil,
+            SkfemBasis(
+                basis.mesh,
+                basis.elem,
+                quadrature=basis.quadrature,
+                elements=teil,
+                disable_doflocs=True,
+            ),
+        )
 
 
 def tetraedervolumen(knoten: np.ndarray, tetraeder: np.ndarray) -> np.ndarray:
@@ -355,6 +388,51 @@ def flaechenlast(
     return last.assemble(rand)
 
 
+try:
+    from numba import njit
+
+    _NUMBA_DA = True
+except ImportError:  # pragma: no cover - hängt von der Umgebung ab
+    _NUMBA_DA = False
+
+if _NUMBA_DA:
+
+    @njit(cache=True)
+    def _addiere_elemente(
+        werte, freiheitsgrade, matrizen, schluessel, nachbaranfang, grad, npunkte
+    ):  # pragma: no cover - Numba
+        """Je Element, Zeile, Spalte: Stelle im Muster suchen und addieren (wie `stellen`)."""
+        nb, n = freiheitsgrade.shape
+        for e in range(nb):
+            for i in range(n):
+                zeile = freiheitsgrade[e, i]
+                p = zeile // 3
+                a = zeile - 3 * p
+                anfang = nachbaranfang[p]
+                for j in range(n):
+                    spalte = freiheitsgrade[e, j]
+                    q = spalte // 3
+                    b = spalte - 3 * q
+                    # binäre Suche des Schlüssels p * npunkte + q in den Nachbarn von p
+                    gesucht = p * npunkte + q
+                    lo = anfang
+                    hi = anfang + grad[p]
+                    while lo < hi:
+                        mitte = (lo + hi) // 2
+                        if schluessel[mitte] < gesucht:
+                            lo = mitte + 1
+                        else:
+                            hi = mitte
+                    stelle = 9 * anfang + 3 * a * grad[p] + 3 * (lo - anfang) + b
+                    werte[stelle] += matrizen[e, i, j]
+
+
+MUSTER_BLOCK = 200_000
+"""Tetraeder je Block beim Aufbau des Nichtnullmusters (`_steifigkeitsmuster`)."""
+
+ECKSPANNUNG_BLOCK = 100_000
+"""Tetraeder je Block in `eckspannungen`; begrenzt den Arbeitsspeicher der zweiten Basis."""
+
 ZUSAMMENBAU_BLOCK = 20000
 """Tetraeder je Block im schnellen Zusammenbau (`steifigkeitsmatrix`).
 
@@ -371,14 +449,20 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     Die Energie ist das Integral von eps(u)^T C eps(v) ueber das Bauteil, mit eps in der
     Voigt-Reihenfolge des Projekts. Je Tetraeder gilt `K_e = Summe_q w_q |J| B^T C B` (`B` die
     Dehnungsmatrix an einem Quadraturpunkt, `w_q |J|` das Gewicht aus `basis.dx`). Das wird
-    blockweise
-    mit Matrixprodukten gerechnet statt mit 900 Auswertungen der Bilinearform von scikit-fem:
-    **gemessen am 15.11.2026** (141.120 Tetraeder, P2, 4 Punkte, 595.593 Freiheitsgrade) brauchte
-    `form.assemble` 58 s, davon 54 s für die Elementmatrizen.
+    blockweise mit Matrixprodukten gerechnet statt mit 900 Auswertungen der Bilinearform von
+    scikit-fem: **gemessen am 15.11.2026** (141.120 Tetraeder, P2, 4 Punkte, 595.593
+    Freiheitsgrade) brauchte `form.assemble` 58 s, davon 54 s für die Elementmatrizen.
+
+    **Ins Muster, nicht als Summe von Teilmatrizen (12.12.2026).** Das Nichtnullmuster folgt aus
+    den Punkten, die ein Tetraeder teilen (je Punktpaar ein 3x3-Block, `_steifigkeitsmuster`);
+    die Elementmatrizen jedes Blocks werden an ihre Stellen addiert. Vorher entstand die Matrix
+    als fortlaufende Summe `ganz + block`; dabei lag sie zweimal im Speicher (Original des
+    U-Halters: Spitze 18,9 GB bei 5,7 GB Matrix). Die Werte der Ansatzfunktionen kommen
+    blockweise (`basisbloecke`), damit auch eine leichte Basis (`baue_basis(leicht=True)`) geht.
 
     **Dieselbe Matrix, nicht dieselben Bits:** Die Summationsreihenfolge ist eine andere, der
-    Unterschied
-    zu `steifigkeitsmatrix_skfem` liegt bei Rundungsfehlern (Tests: relativ unter 1e-12).
+    Unterschied zu `steifigkeitsmatrix_skfem` liegt bei Rundungsfehlern (Tests: relativ unter
+    1e-12).
 
     Raises:
         ValueError: wenn `c_matrix` nicht 6x6 ist.
@@ -389,34 +473,148 @@ def steifigkeitsmatrix(basis: Basis, c_matrix: np.ndarray) -> Any:
     if c.shape != (6, 6):
         raise ValueError(f"Die Konstitutivmatrix muss 6x6 sein, angegeben ist {c.shape}.")
     n = int(basis.Nbfun)
-    anzahl = int(basis.nelems)
-    punkte = [basis.basis[i][0].grad for i in range(n)]  # je (3, 3, Tetraeder, Punkte)
-    ganz = None
-    for anfang in range(0, anzahl, ZUSAMMENBAU_BLOCK):
-        ende = min(anfang + ZUSAMMENBAU_BLOCK, anzahl)
-        nb = ende - anfang
+    punkte_je_element = n // 3
+    npunkte = int(basis.N) // 3
+    muster = _steifigkeitsmuster(basis, npunkte)
+    werte = np.zeros(muster.anzahl, dtype=np.float64)
+    for _teil, block in basisbloecke(basis, ZUSAMMENBAU_BLOCK):
+        nb = int(block.nelems)
+        punkte = [block.basis[i][0].grad for i in range(n)]  # je (3, 3, Tetraeder, Punkte)
         q = punkte[0].shape[3]
         b = np.empty((nb, q, 6, n), dtype=np.float64)
         for i, g in enumerate(punkte):
-            g = g[:, :, anfang:ende, :]
             for k, (a, z) in enumerate(_VOIGT):
                 # Voigt-Dehnung: Normalanteile eps_ii, Schub als Ingenieurs-Scherung 2 eps_ij.
                 b[:, :, k, i] = g[a, z] if k < _SCHUB_AB else g[a, z] + g[z, a]
-        gewicht = np.asarray(basis.dx[anfang:ende], dtype=np.float64)
+        del punkte
+        gewicht = np.asarray(block.dx, dtype=np.float64)
         cb = np.matmul(c, b).reshape(nb, q * 6, n)
         bw = (b * gewicht[:, :, None, None]).reshape(nb, q * 6, n)
+        del b
         elementmatrizen = np.matmul(bw.transpose(0, 2, 1), cb)  # (nb, n, n)
-        freiheitsgrade = np.asarray(basis.element_dofs[:, anfang:ende]).T  # (nb, n)
-        zeilen = np.broadcast_to(freiheitsgrade[:, :, None], (nb, n, n)).ravel()
-        spalten = np.broadcast_to(freiheitsgrade[:, None, :], (nb, n, n)).ravel()
-        block = sp.coo_matrix(
-            (elementmatrizen.ravel(), (zeilen, spalten)), shape=(basis.N, basis.N)
-        ).tocsr()
-        ganz = block if ganz is None else ganz + block
-    assert ganz is not None
-    ganz = ganz.tocsr()
+        del bw, cb
+        freiheitsgrade = np.asarray(block.element_dofs).T  # (nb, n)
+        muster.addiere(werte, freiheitsgrade, punkte_je_element, elementmatrizen)
+    ganz = sp.csr_matrix(
+        (werte, muster.spalten, muster.zeilenanfang), shape=(basis.N, basis.N), copy=False
+    )
     ganz.eliminate_zeros()  # wie scikit-fem: keine gespeicherten Nullen
     return ganz
+
+
+class _Muster:
+    """Das CSR-Muster der Steifigkeit aus 3x3-Blöcken je Punktpaar (`_steifigkeitsmuster`).
+
+    Zeile `3p + a` enthält die Spalten `3q + b` aller Nachbarpunkte q von p (aufsteigend), je q
+    die drei b. Ihr Anfang ist `9 nachbaranfang[p] + 3 a grad[p]`.
+    """
+
+    def __init__(self, schluessel: np.ndarray, npunkte: int) -> None:
+        self.npunkte = npunkte
+        self.schluessel = schluessel  # p * npunkte + q, aufsteigend, eindeutig
+        zeile = schluessel // npunkte
+        self.grad = np.bincount(zeile, minlength=npunkte).astype(np.int64)
+        self.nachbaranfang = np.concatenate([[0], np.cumsum(self.grad)])
+        self.anzahl = 9 * int(schluessel.size)
+        typ = np.int32 if self.anzahl < np.iinfo(np.int32).max else np.int64
+        a = np.arange(3)
+        self.zeilenanfang = np.empty(3 * npunkte + 1, dtype=typ)
+        self.zeilenanfang[:-1] = (
+            9 * self.nachbaranfang[:-1, None] + 3 * a[None, :] * self.grad[:, None]
+        ).ravel()
+        self.zeilenanfang[-1] = self.anzahl
+        # Spalten: je Punkt p dreimal (a = 0, 1, 2) die Folge 3q + b seiner Nachbarn;
+        # in Teilen über die Punkte, damit kein Hilfsfeld der vollen Länge entsteht.
+        self.spalten = np.empty(self.anzahl, dtype=typ)
+        nachbar = schluessel % npunkte
+        schritt = 200_000
+        for von in range(0, npunkte, schritt):
+            bis = min(von + schritt, npunkte)
+            s0, s1 = int(self.nachbaranfang[von]), int(self.nachbaranfang[bis])
+            if s1 == s0:
+                continue
+            folge = (3 * nachbar[s0:s1, None] + a[None, :]).ravel()  # 3q + b je Nachbar
+            laenge = 3 * self.grad[von:bis]
+            # je Punkt dreimal seine Folge hintereinander
+            lokal = np.repeat(laenge, 3)
+            versatz = np.repeat(np.repeat(3 * (self.nachbaranfang[von:bis] - s0), 3), lokal)
+            innen = np.arange(int(lokal.sum())) - np.repeat(np.cumsum(lokal) - lokal, lokal)
+            self.spalten[9 * s0 : 9 * s1] = folge[versatz + innen]
+
+    def addiere(
+        self, werte: np.ndarray, freiheitsgrade: np.ndarray, m: int, matrizen: np.ndarray
+    ) -> None:
+        """Addiert die Elementmatrizen (nb, 3m, 3m) an ihre Stellen in `werte`.
+
+        Mit Numba in einer Schleife über die Elemente, sonst `np.add.at` über `stellen`; beide
+        addieren in derselben Reihenfolge (Element, Zeile, Spalte), das Ergebnis ist bitgleich
+        (Test). Gemessen (12.12.2026, 192.000 Tetraeder): `stellen` und `np.add.at` 4,8 s.
+        """
+        if _NUMBA_DA:
+            _addiere_elemente(
+                werte,
+                np.ascontiguousarray(freiheitsgrade, dtype=np.int64),
+                np.ascontiguousarray(matrizen, dtype=np.float64),
+                self.schluessel,
+                self.nachbaranfang,
+                self.grad,
+                self.npunkte,
+            )
+            return
+        np.add.at(werte, self.stellen(freiheitsgrade, m), matrizen)
+
+    def stellen(self, freiheitsgrade: np.ndarray, m: int) -> np.ndarray:
+        """Die Stelle in den Werten je Eintrag der Elementmatrizen, Form (nb, 3m, 3m)."""
+        nb = freiheitsgrade.shape[0]
+        # int64: scikit-fem nummeriert in int32, und p * npunkte läuft ab rund 46.000 Punkten über
+        p = freiheitsgrade[:, 0::3].astype(np.int64) // 3  # (nb, m): Punkt je Tripel
+        j = np.searchsorted(
+            self.schluessel, (p[:, :, None] * self.npunkte + p[:, None, :]).ravel()
+        ).reshape(nb, m, m)
+        basis = 9 * self.nachbaranfang[p][:, :, None] + 3 * (j - self.nachbaranfang[p][:, :, None])
+        a = np.arange(3)
+        stelle = (
+            basis[:, :, None, :, None]
+            + (3 * a[None, None, :, None, None] * self.grad[p][:, :, None, None, None])
+            + a[None, None, None, None, :]
+        )
+        return stelle.reshape(nb, 3 * m, 3 * m)
+
+
+def _steifigkeitsmuster(basis: Basis, npunkte: int) -> _Muster:
+    """Die Punktpaare, die ein Tetraeder teilen, aus der Nummerierung (blockweise eindeutig)."""
+    teile = []
+    anzahl = int(basis.mesh.t.shape[1])
+    for _teil, block in _nur_nummern(basis, anzahl):
+        freiheitsgrade = block
+        if np.any(freiheitsgrade % 3 != np.arange(freiheitsgrade.shape[1]) % 3):
+            raise ValueError(
+                "Unerwartete Nummerierung der Freiheitsgrade: je Punkt x, y, z hintereinander "
+                "erwartet."
+            )
+        p = freiheitsgrade[:, 0::3].astype(np.int64) // 3
+        teile.append(_sortiert_eindeutig((p[:, :, None] * npunkte + p[:, None, :]).ravel()))
+    return _Muster(_sortiert_eindeutig(np.concatenate(teile)), npunkte)
+
+
+def _sortiert_eindeutig(werte: np.ndarray) -> np.ndarray:
+    """Wie `np.unique`, aber über Sortieren: NumPy 2 nimmt dort eine Hashtabelle, die am
+    Muster des Zusammenbaus 10,3 von 22,9 s kostete (192.000 Tetraeder, 12.12.2026)."""
+    sortiert = np.sort(werte)
+    if sortiert.size == 0:
+        return sortiert
+    neu = np.empty(sortiert.size, dtype=bool)
+    neu[0] = True
+    np.not_equal(sortiert[1:], sortiert[:-1], out=neu[1:])
+    return sortiert[neu]
+
+
+def _nur_nummern(basis: Basis, anzahl: int) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    """Die globalen Freiheitsgrade je Tetraeder, blockweise, Form (Tetraeder, Nbfun)."""
+    alle = np.asarray(basis.dofs.element_dofs)
+    for anfang in range(0, anzahl, MUSTER_BLOCK):
+        teil = np.arange(anfang, min(anfang + MUSTER_BLOCK, anzahl))
+        yield teil, alle[:, teil].T
 
 
 def steifigkeitsmatrix_skfem(basis: Basis, c_matrix: np.ndarray) -> Any:
@@ -631,7 +829,10 @@ def loese_tetraeder_mehrere(
             u[frei] = zerlegung_lu.solve(f[frei])
             loesungen.append(u)
     elif verfahren == "iterativ":
-        einzeln = _loese_iterativ(basis, k, fs, gesperrt, gestuetzt, drehung)
+        # Die Matrix geht an den Löser über, der sie nach dem Verkleinern freigibt.
+        uebergabe = [k]
+        del k
+        einzeln = _loese_iterativ(basis, uebergabe, fs, gesperrt, gestuetzt, drehung)
         loesungen = [e[0] for e in einzeln]
         iterationen = [e[1] for e in einzeln]
         residuen = [e[2] for e in einzeln]
@@ -706,7 +907,7 @@ def komponenten_ohne_lager(k: Any, gesperrt: np.ndarray) -> tuple[int, int, int,
 
 def _loese_iterativ(
     basis: Basis,
-    k: Any,
+    uebergabe: list[Any],
     fs: Sequence[np.ndarray],
     gesperrt: np.ndarray,
     gestuetzt: np.ndarray | None = None,
@@ -721,11 +922,19 @@ def _loese_iterativ(
     feinste Niveau und das CG aber parallel (Wandwinkel2: Loesen 194,5 auf 47,4 s, Messung bei
     `fem.loeser.NACHWEIS_GLAETTUNGSGRAD`).
 
+    `uebergabe` ist eine Liste mit der vollen Steifigkeit als einzigem Eintrag; sie wird
+    entnommen und nach dem Verkleinern freigegeben, damit sie nicht neben der kondensierten
+    Matrix und dem Mehrgitter liegt. Gemessen am Original des U-Halters (6,2 Mio.
+    Freiheitsgrade, zugesagter Speicher, 12.12.2026): Die volle Matrix sind 5,8 GB, und der
+    Aufbau des Mehrgitters legt vorübergehend 18 GB auf den Stand davor; die Spitze des Lösens
+    sank damit von 33,3 auf 27,5 GB, die Verschiebungen sind bitgleich.
+
     Raises:
         RuntimeError: wenn das CG die Toleranz nicht erreicht.
     """
     from voxwerk.fem.loeser import ParallelerAmgLoeser
 
+    k = uebergabe.pop()
     frei = np.setdiff1d(np.arange(basis.N), gesperrt)
     if not any(np.any(f[frei]) for f in fs):
         return [(np.zeros(basis.N), 0, 0.0) for _ in fs]
@@ -733,7 +942,11 @@ def _loese_iterativ(
     if drehung is not None:
         moden = drehung.T @ moden  # im System der Bolzenlager (`drehung_der_sperren`)
     moden = np.ascontiguousarray(moden[frei])
-    a = k[frei][:, frei].tocsr()
+    anker = _verankerte_freie(k, frei, gesperrt if gestuetzt is None else gestuetzt)
+    zeilen = k[frei]
+    del k
+    a = zeilen[:, frei].tocsr()
+    del zeilen
     amg = ParallelerAmgLoeser(a, moden, toleranz=ITERATIV_TOLERANZ, maxit=ITERATIV_MAXIT)
     ergebnisse: list[tuple[np.ndarray, int, float]] = []
     for f in fs:
@@ -744,21 +957,30 @@ def _loese_iterativ(
         try:
             u[frei] = amg.solve(f[frei])
         except RuntimeError as fehler:
-            raise _iterativ_fehler(amg, k, gesperrt, gestuetzt) from fehler
+            raise _iterativ_fehler(amg, a, anker) from fehler
         assert amg.iterationen is not None and amg.residuum is not None
         ergebnisse.append((u, int(amg.iterationen), float(amg.residuum)))
     return ergebnisse
 
 
-def _iterativ_fehler(
-    amg: Any, k: Any, gesperrt: np.ndarray, gestuetzt: np.ndarray | None
-) -> RuntimeError:
-    """Die Meldung, wenn der iterative Loeser nicht konvergiert (mit der Ursachenfrage)."""
+def _verankerte_freie(k: Any, frei: np.ndarray, gestuetzt: np.ndarray) -> np.ndarray:
+    """Die Stellen in `frei`, die gestützt sind (Feder) oder an einen gestützten Freiheitsgrad
+    koppeln; an ihnen hängt eine Komponente der kondensierten Matrix an einem Lager."""
+    gestuetzt = np.asarray(gestuetzt, dtype=np.int64)
+    an_lager = np.diff(k[:, gestuetzt].tocsr().indptr) > 0
+    an_lager[gestuetzt] = True
+    return np.flatnonzero(an_lager[frei])
+
+
+def _iterativ_fehler(amg: Any, a: Any, anker: np.ndarray) -> RuntimeError:
+    """Die Meldung, wenn der iterative Loeser nicht konvergiert (mit der Ursachenfrage).
+
+    Gezählt wird an der kondensierten Matrix `a`: Eine Komponente ohne Stelle aus `anker`
+    (`_verankerte_freie`) hängt an keinem Lager.
+    """
     from voxwerk.fem.loeser import RESIDUUM_FAKTOR
 
-    komponenten, ohne_lager, klein, gross = komponenten_ohne_lager(
-        k, gesperrt if gestuetzt is None else gestuetzt
-    )
+    komponenten, ohne_lager, klein, gross = komponenten_ohne_lager(a, anker)
     return RuntimeError(
         "Der iterative Löser des Netznachweises (CG mit AMG) hat nicht konvergiert: "
         f"nach {amg.iterationen} von höchstens {ITERATIV_MAXIT} Schritten ein Residuum "
@@ -843,9 +1065,23 @@ def eckspannungen(basis: Basis, verschiebung: np.ndarray, c_matrix: np.ndarray) 
     # Bezugstetraeder von scikit-fem: (0,0,0), (1,0,0), (0,1,0), (0,0,1), in der Reihenfolge
     # der Zeilen von `mesh.t` (der Test mit linear veraenderlicher Dehnung prueft das).
     ecken = np.array([[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
-    an_ecken = SkfemBasis(basis.mesh, basis.elem, quadrature=(ecken, np.full(4, 1.0 / 24.0)))
-    dehnung = _voigt_dehnung(an_ecken, u)  # (6, Elemente, 4)
-    return np.einsum("ab,bep->epa", c, dehnung)
+    anzahl = int(basis.mesh.t.shape[1])
+    ergebnis = np.empty((anzahl, 4, 6))
+    # In Blöcken (`ECKSPANNUNG_BLOCK`): je Element dieselbe Rechnung, aber nicht die ganze
+    # zweite Basis auf einmal. Gemessen am Original des U-Halters (1,43 Mio. Tetraeder,
+    # 12.12.2026): Spitze dieses Schritts 17,7 -> 2,5 GB, Ergebnis bitgleich (Test).
+    for anfang in range(0, anzahl, ECKSPANNUNG_BLOCK):
+        teil = np.arange(anfang, min(anfang + ECKSPANNUNG_BLOCK, anzahl))
+        an_ecken = SkfemBasis(
+            basis.mesh,
+            basis.elem,
+            quadrature=(ecken, np.full(4, 1.0 / 24.0)),
+            elements=teil,
+            disable_doflocs=True,
+        )
+        dehnung = _voigt_dehnung(an_ecken, u)  # (6, Elemente des Blocks, 4)
+        ergebnis[teil] = np.einsum("ab,bep->epa", c, dehnung)
+    return ergebnis
 
 
 def _pruefe_spannungseingabe(
@@ -1045,6 +1281,15 @@ def _pruefe_randresultierende(
         )
 
 
+def _volumenlast(form: Any, basis: Basis) -> np.ndarray:
+    """Eine Volumenlast blockweise integriert (`basisbloecke`), damit auch eine leichte Basis
+    geht. Summe der Blöcke statt eines Durchgangs: gleich bis auf die Rundung."""
+    gesamt = np.zeros(basis.N)
+    for _teil, block in basisbloecke(basis, ZUSAMMENBAU_BLOCK):
+        gesamt += np.asarray(form.assemble(block), dtype=np.float64)
+    return gesamt
+
+
 def schwerkraft_last(
     basis: Basis,
     dichte_t_mm3: float,
@@ -1080,7 +1325,7 @@ def schwerkraft_last(
     def last(v, _w):
         return f[0] * v[0] + f[1] * v[1] + f[2] * v[2]
 
-    return np.asarray(last.assemble(basis), dtype=np.float64)
+    return _volumenlast(last, basis)
 
 
 def fliehkraft_last(
@@ -1125,7 +1370,7 @@ def fliehkraft_last(
         anteil = rel[0] * d[0] + rel[1] * d[1] + rel[2] * d[2]
         return faktor * sum((rel[i] - anteil * d[i]) * v[i] for i in range(3))
 
-    return np.asarray(last.assemble(basis), dtype=np.float64)
+    return _volumenlast(last, basis)
 
 
 def druck_resultierende_facetten(

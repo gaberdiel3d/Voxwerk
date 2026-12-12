@@ -3876,6 +3876,9 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
         "the pin, axial against sliding along the axis, tangential against turning about the "
         "pin. Without tangential the part turns freely about the pin."
     ),
+    "Unerwartete Nummerierung der Freiheitsgrade: je Punkt x, y, z hintereinander erwartet.": (
+        "Unexpected numbering of the degrees of freedom: x, y, z per point in a row expected."
+    ),
     "Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.": (
         "A point of the mesh is both in a fixture and in the pin fixture."
     ),

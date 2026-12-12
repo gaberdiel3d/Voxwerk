@@ -61,6 +61,14 @@ def _ecken(basis) -> np.ndarray:
 
 
 class TestEckspannungen:
+    def test_in_bloecken_dasselbe_wie_am_stueck(self, basis, monkeypatch):
+        from voxwerk.validation import tetraeder_fe
+
+        u = np.random.default_rng(4).normal(size=basis.N)
+        am_stueck = eckspannungen(basis, u, C)
+        monkeypatch.setattr(tetraeder_fe, "ECKSPANNUNG_BLOCK", 7)  # 72 Tetraeder, Rest 2
+        assert np.array_equal(eckspannungen(basis, u, C), am_stueck)
+
     def test_ein_homogenes_feld_gibt_an_jeder_ecke_dieselbe_spannung(self, basis):
         dehnung = np.array([1e-3, -2e-4, 3e-4, 0.0, 5e-4, 0.0])  # Voigt, Ingenieursscherung
 
