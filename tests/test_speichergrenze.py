@@ -16,9 +16,11 @@ from voxwerk.optimize.speichergrenze import (
     GB_JE_MILLION_ELEMENTE,
     NACHWEIS_GB,
     NACHWEIS_GB_JE_TETRAEDER,
+    NACHWEIS_GRUNDBEDARF_GB,
     SICHERHEIT,
     TETRAEDER_JE_VOLUMEN_UND_KANTE,
     materialvolumen_mm3,
+    nachweis_gb_aus_tetraedern,
     pruefe_speicher,
     pruefe_speicher_aufgabe,
     schaetze_speicher,
@@ -104,9 +106,9 @@ class TestEntscheidung:
 class TestNachweisAusVolumenUndKante:
     """Der Nachweis-Speicher folgt der Tetraederzahl (23.11.2026, vier Bauteile, [A]).
 
-    Gemessen: Tetraeder = 10 bis 11 x V / k^3 mit k = max(Voxelkante, 2 mm), dünne Teile 9 bis 17;
-    Speicher 34 bis 37 kB je Tetraeder. Wandwinkel: V 153.000 mm^3, 193.481 Tetraeder, 6,61 GB.
-    Kopfhalter bei 1,75 mm: V 719.000 mm^3, laut Bericht 903.088 Tetraeder.
+    Gemessen: Tetraeder = 10 bis 11 x V / k^3 mit k = max(Voxelkante, 2 mm), dünne Teile 9 bis 17.
+    Speicher seit dem Umbau vom 13.12.2026: Grundbedarf plus Anteil je Tetraeder, gemessen als
+    zugesagter Speicher an drei Netzen (Kragarm-Bauraum, U-Halter optimiert und Original).
     """
 
     WANDWINKEL_MM3 = 153_000.0
@@ -117,9 +119,8 @@ class TestNachweisAusVolumenUndKante:
 
     def test_die_tetraeder_kommen_aus_volumen_und_kante(self) -> None:
         s = schaetze_speicher(100_000, material_mm3=self.WANDWINKEL_MM3, voxelkante_mm=1.75)
-        erwartet = (
-            TETRAEDER_JE_VOLUMEN_UND_KANTE * self.WANDWINKEL_MM3 / 2.0**3 * NACHWEIS_GB_JE_TETRAEDER
-        )
+        tetraeder = TETRAEDER_JE_VOLUMEN_UND_KANTE * self.WANDWINKEL_MM3 / 2.0**3
+        erwartet = NACHWEIS_GRUNDBEDARF_GB + tetraeder * NACHWEIS_GB_JE_TETRAEDER
         assert s.nachweis_gb == pytest.approx(erwartet)
 
     def test_unter_der_mindestkante_aendert_die_voxelkante_nichts(self) -> None:
@@ -130,22 +131,29 @@ class TestNachweisAusVolumenUndKante:
     def test_ueber_der_mindestkante_folgt_die_netzkante_der_voxelkante(self) -> None:
         a = schaetze_speicher(1000, material_mm3=1.0e5, voxelkante_mm=2.0).nachweis_gb
         b = schaetze_speicher(1000, material_mm3=1.0e5, voxelkante_mm=4.0).nachweis_gb
-        assert b == pytest.approx(a / 8.0)
+        g = NACHWEIS_GRUNDBEDARF_GB
+        assert b - g == pytest.approx((a - g) / 8.0)
 
-    def test_der_kopfhalter_bei_1_75_mm_liegt_ueber_30_gb(self) -> None:
-        """Die Extrapolation aus dem Arbeitsstand (rund 31 GB bei 903.088 Tetraedern)."""
+    def test_der_kopfhalter_bei_1_75_mm_deckt_die_produktspitze(self) -> None:
         s = schaetze_speicher(600_000, material_mm3=self.KOPFHALTER_MM3, voxelkante_mm=1.75)
-        assert s.nachweis_gb >= 31.0
+        assert s.nachweis_gb > NACHWEIS_GB
         assert s.produktspitze_gb >= s.nachweis_gb
 
-    def test_der_wandwinkel_wird_nicht_unterschaetzt_und_nicht_verdoppelt(self) -> None:
-        gemessen = 6.61  # GB, Prozess-Spitze bei 193.481 Tetraedern
-        s = schaetze_speicher(100_000, material_mm3=self.WANDWINKEL_MM3, voxelkante_mm=1.75)
-        assert gemessen <= s.nachweis_gb <= 1.5 * gemessen
+    @pytest.mark.parametrize(
+        "tetraeder,gemessen_gb",
+        [(357_633, 8.32), (450_317, 10.06), (1_478_050, 27.50)],
+        ids=["kragarm_bauraum", "u_halter_optimiert", "u_halter_original"],
+    )
+    def test_die_messungen_werden_knapp_ueberschaetzt(
+        self, tetraeder: int, gemessen_gb: float
+    ) -> None:
+        """Zugesagter Speicher, 12. und 13.12.2026: nie darunter, höchstens 10 % darüber."""
+        geschaetzt = nachweis_gb_aus_tetraedern(tetraeder)
+        assert gemessen_gb <= geschaetzt <= 1.10 * gemessen_gb
 
     def test_ein_kleines_teil_wird_nicht_mehr_so_vorsichtig_eingeschaetzt(self) -> None:
         klein = schaetze_speicher(50_000, material_mm3=2.0e4, voxelkante_mm=1.0).nachweis_gb
-        assert klein < NACHWEIS_GB / 4.0
+        assert klein < NACHWEIS_GB / 3.0
 
     def test_nur_eines_von_beiden_ist_ein_fehler(self) -> None:
         with pytest.raises(ValueError, match="Volumen und die Voxelkante"):

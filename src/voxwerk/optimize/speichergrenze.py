@@ -34,6 +34,14 @@ Schätzung mit Volumen sagte 6,2 und 5,9 GB.
   Ansatz 10,5 GB galt nur für rund 300.000 Tetraeder; der Kopfhalter bei 1,75 mm hat 903.088
   Tetraeder, linear fortgeschrieben rund 31 GB (extrapoliert: größter gemessener Punkt sind 272.000
   Tetraeder). Ohne Volumen (nur die Elementzahl bekannt) gilt weiter der feste Ansatz.
+**Seit dem 13.12.2026 Grundbedarf plus Anteil je Tetraeder.** Der Nachweis baut die Steifigkeit
+  blockweise und gibt die volle Matrix vor dem Mehrgitter frei (Arbeitsstand „Nachweis am Netz:
+  Speicher“). Gemessen als zugesagter Speicher des Prozesses (`peak_pagefile`; der Arbeitssatz
+  bleibt unter dem freien Arbeitsspeicher und täuscht bei großen Netzen): Kragarm-Bauraum 357.633
+  Tetraeder 8,32 GB; U-Halter optimiert 450.317 Tetraeder 10,06 GB; U-Halter Original 1.478.050
+  Tetraeder 27,50 GB. Gerade durch die beiden U-Halter-Punkte: 2,4 GB plus 17,0 kB je Tetraeder,
+  der Kragarm liegt 2 % darunter. Angesetzt: 2,5 GB plus 18 kB; alle drei Messungen liegen 5 bis 7 %
+  unter der Schätzung [A]. Die 34 bis 37 kB von oben galten vor dem Umbau.
 * Nach der Optimierung stehen nur noch Reste im Speicher (0,55 bis 0,99 GB bei
   den Messungen, rund 0,1 der Optimierungsspitze): `REST_ANTEIL` = 0,2.
 
@@ -59,8 +67,11 @@ an drei Bauteilen [A]. Mit Volumen und Voxelkante gilt stattdessen die Tetraeder
 TETRAEDER_JE_VOLUMEN_UND_KANTE: float = 11.0
 """Tetraeder des Nachweisnetzes je V / k^3; gemessen 10 bis 11, dünne Teile 9 bis 17 [A]."""
 
-NACHWEIS_GB_JE_TETRAEDER: float = 3.7e-5
-"""Spitze des Nachweises je Tetraeder in GB (37 kB; gemessen 34 bis 37 kB an vier Bauteilen) [A]."""
+NACHWEIS_GRUNDBEDARF_GB: float = 2.5
+"""Fester Teil der Nachweis-Spitze in GB (Prozess, Bibliotheken; gemessen 2,4; 13.12.2026) [A]."""
+
+NACHWEIS_GB_JE_TETRAEDER: float = 1.8e-5
+"""Anteil der Nachweis-Spitze je Tetraeder in GB (18 kB; gemessen 17,0 kB; 13.12.2026) [A]."""
 
 REST_ANTEIL: float = 0.2
 """Anteil der Optimierungsspitze, der beim Nachweis noch im Speicher steht [A]."""
@@ -118,6 +129,19 @@ def _nachweis_tetraeder(material_mm3: float, voxelkante_mm: float) -> float:
     return TETRAEDER_JE_VOLUMEN_UND_KANTE * material_mm3 / kante**3
 
 
+def nachweis_gb_aus_tetraedern(tetraeder: float) -> float:
+    """Die Spitze des Nachweises am Netz für `tetraeder` Tetraeder: Grundbedarf plus Anteil.
+
+    Raises:
+        ValueError: bei nicht positiver oder nicht endlicher Tetraederzahl.
+    """
+    if not math.isfinite(tetraeder) or tetraeder <= 0.0:
+        raise ValueError(
+            f"Die Tetraederzahl muss positiv und endlich sein, angegeben ist {tetraeder}."
+        )
+    return NACHWEIS_GRUNDBEDARF_GB + NACHWEIS_GB_JE_TETRAEDER * tetraeder
+
+
 def schaetze_speicher(
     elemente: int, *, material_mm3: float | None = None, voxelkante_mm: float | None = None
 ) -> Speicherschaetzung:
@@ -143,7 +167,7 @@ def schaetze_speicher(
     if material_mm3 is not None and voxelkante_mm is not None:
         geschaetzt = _nachweis_tetraeder(material_mm3, voxelkante_mm)
         tetraeder = max(1, round(geschaetzt))
-        nachweis = NACHWEIS_GB_JE_TETRAEDER * geschaetzt
+        nachweis = nachweis_gb_aus_tetraedern(geschaetzt)
     spitze = max(opt, nachweis) + REST_ANTEIL * opt
     return Speicherschaetzung(opt, nachweis, spitze, tetraeder)
 

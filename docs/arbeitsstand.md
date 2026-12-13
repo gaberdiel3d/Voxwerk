@@ -12861,3 +12861,44 @@ Freiheitsgrade, `scratchpad/nachweis/speicher.py`):
 - Volle Suite: 6099 bestanden, 3 übersprungen, 1 Fehler: Der neuen Meldung zur Nummerierung fehlte die
   englische Übersetzung. Nachgetragen, die Übersetzungstests sind danach grün (50).
 - `ruff check` und `ruff format --check` sauber.
+
+### Speicherbegrenzer: Nachweis neu geeicht (13.12.2026)
+
+Nach dem Speicherumbau des Nachweises (Abschnitt davor) schätzte der Begrenzer rund 70 % zu hoch. Nutzer:
+„stell auf 2,5 GB plus 18 kB um“ (Formeländerung im Konzept freigegeben).
+
+**Gemessen** (zugesagter Speicher, `scratchpad/nachweis/speicher.py` und `loesen_spitze.py`):
+
+| Netz | Tetraeder | Spitze | je Tetraeder | neue Schätzung | alte Schätzung |
+|---|---|---|---|---|---|
+| Kragarm 1 mm, Bauraum | 357.633 | 8,32 GB | 23,3 kB | 8,94 GB | 13,2 GB |
+| U-Halter 1,2 mm, optimiert | 450.317 | 10,06 GB | 22,3 kB | 10,61 GB | 16,7 GB |
+| U-Halter 1,2 mm, Original | 1.478.050 | 27,50 GB | 18,6 kB | 29,11 GB | 54,7 GB |
+
+- Je Tetraeder sinkt der Bedarf mit der Größe: Es gibt einen festen Grundbedarf.
+- Gerade durch die beiden U-Halter-Punkte: 2,4 GB plus 17,0 kB je Tetraeder. Der Kragarm liegt 2 %
+  darunter.
+- Ein reiner Wert je Tetraeder hätte kleine Teile unterschätzt oder große weiter stark überschätzt.
+
+**Änderung:**
+- `NACHWEIS_GRUNDBEDARF_GB` = 2,5 und `NACHWEIS_GB_JE_TETRAEDER` = 1,8e-5 (vorher 3,7e-5 ohne Grundbedarf).
+- Neue Funktion `nachweis_gb_aus_tetraedern`.
+- Konzept, Speicherbegrenzer: Formel angepasst.
+- Ohne Volumen gilt weiter der feste Ansatz 10,5 GB (nicht neu gemessen).
+
+**Angenommen und offen [A]:**
+- Drei Netze, davon zwei vom selben Teil.
+- Kleine Teile unter 300.000 Tetraedern sind mit dem neuen Code nicht gemessen; der Grundbedarf ist aus
+  den großen extrapoliert.
+- Im Produkt vernetzt fTetWild in einem Kindprozess. Die Messung lief in einem Prozess. Der Kindprozess
+  ist vor dem Löser fertig, seine Spitze liegt also nicht über der des Lösens.
+- Der feste Ansatz 10,5 GB entspricht jetzt rund 450.000 Tetraedern.
+
+**Frühere Befunde, die nicht mehr unbesehen gelten:**
+- Die 34 bis 37 kB je Tetraeder (18.11. und 23.11.2026): gemessen vor dem Umbau und als Arbeitssatz.
+
+**Richtigkeit:**
+- Tests zuerst angepasst. Neu: Die drei Messungen werden nie unter- und höchstens 10 % überschätzt.
+- Die betroffenen Tests sind grün: Speicher, Nachweisnetz, Fenster, „trotzdem rechnen“ (230 bestanden).
+- Danach fehlte die englische Vorlage der neuen Meldung. Nachgetragen, die Übersetzungstests sind grün (5).
+- `ruff check` und `ruff format --check` sauber.

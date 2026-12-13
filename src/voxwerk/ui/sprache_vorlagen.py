@@ -2406,6 +2406,9 @@ VORLAGEN: dict[str, str] = {
     "Das Volumen des Bauteils muss positiv und endlich sein, angegeben ist {0}.": (
         "The volume of the part must be positive and finite (received {0})."
     ),
+    "Die Tetraederzahl muss positiv und endlich sein, angegeben ist {0}.": (
+        "The tetrahedron count must be positive and finite (received {0})."
+    ),
     "Die Elementzahl muss positiv sein, angegeben ist {0}.": (
         "The element count must be positive (received {0})."
     ),
