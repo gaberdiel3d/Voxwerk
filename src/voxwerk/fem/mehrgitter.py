@@ -236,6 +236,16 @@ LAMBDA_ZUSCHLAG = 1.1
 # (höchstens 59 Schritte) berührt das nicht.
 MEHRGITTER_DECKEL = 700
 
+# **Der Zyklus in einfacher Genauigkeit** (13.12.2026). Feinoperator, Grobmatrizen,
+# Übertragungen, Glätter und Vektoren des Vorkonditionierers in float32; CG, Residuum,
+# Toleranz und die gröbste Zerlegung bleiben in float64. Der Vorkonditionierer liefert nur
+# die Näherung M^-1 r, CG gleicht ihren Fehler aus. Gemessen am Fontblock 0,65 mm, je sechs
+# Iterationen ab Iteration 36 und 52 (`docs/arbeitsstand.md`, "Vorkonditionierer in einfacher
+# Genauigkeit"): 125,9 -> 101,9 s und 123,1 -> 98,4 s, CG-Schritte gleich (203 und 193),
+# Nachgiebigkeit auf 1e-11 gleich. Nur mit matrixfreiem Feinoperator ohne schräge Sperren;
+# sonst rechnet der Zyklus wie vorher in float64.
+EINFACHER_ZYKLUS = True
+
 
 # ---------------------------------------------------------------------------
 # Gitter, Prolongation, Uebertragung je Kindelement (fest je Aufgabe)
@@ -957,6 +967,57 @@ def baue_hierarchie(
     )
 
 
+class _GrobLoesungEinfach:
+    """Die gröbste Zerlegung (float64) hinter einer float32-Schnittstelle."""
+
+    def __init__(self, lu: object) -> None:
+        self.lu = lu
+        self.shape = lu.shape  # type: ignore[attr-defined]
+        self.nnz = lu.nnz  # type: ignore[attr-defined]
+
+    def solve(self, b: np.ndarray) -> np.ndarray:
+        x = self.lu.solve(np.asarray(b, dtype=np.float64))  # type: ignore[attr-defined]
+        return np.asarray(x).astype(np.float32)
+
+
+def _als_csr(a: object) -> sp.csr_matrix:
+    """Eine CSR-Matrix der Hierarchie, auch aus der Threadhülle (`fem/parallel.py`)."""
+    if sp.issparse(a):
+        return a.tocsr()  # type: ignore[union-attr]
+    return sp.csr_matrix(
+        (a.data, a.indices, a.indptr),  # type: ignore[attr-defined]
+        shape=a.shape,  # type: ignore[attr-defined]
+    )
+
+
+def einfache_hierarchie(h: Hierarchie) -> Hierarchie | None:
+    """Die Hierarchie in float32 (`EINFACHER_ZYKLUS`), oder None, wo das nicht geht.
+
+    Nur mit matrixfreiem Feinoperator, der eine float32-Fassung hat (ohne schräge Sperren); mit
+    CSR auf der feinsten Stufe bliebe die größte Matrix doppelt im Speicher. Die gröbste Stufe
+    bleibt die float64-Zerlegung. Spektralradien und Glätterintervalle bleiben dieselben.
+    """
+    fein = h.matrizen[0]
+    if not _matrixfrei(fein) or len(h.matrizen) < 2:
+        return None
+    fein32 = fein.einfach()  # type: ignore[attr-defined]
+    if fein32 is None:
+        return None
+    schwelle = THREAD_SCHWELLE_LOESER
+
+    def f32(a: object) -> object:
+        return parallelisiere(_als_csr(a).astype(np.float32), schwelle)
+
+    return Hierarchie(
+        matrizen=[fein32, *(f32(a) for a in h.matrizen[1:-1]), h.matrizen[-1]],
+        prolongationen=[f32(p) for p in h.prolongationen],  # type: ignore[misc]
+        restriktionen=[f32(r) for r in h.restriktionen],  # type: ignore[misc]
+        diagonalen_inv=[d.astype(np.float32) for d in h.diagonalen_inv],
+        lambda_max=h.lambda_max,
+        grob_lu=_GrobLoesungEinfach(h.grob_lu),
+    )
+
+
 def tschebyschow(
     a: sp.csr_matrix,
     dinv: np.ndarray,
@@ -1172,14 +1233,27 @@ class MehrgitterLoeser:
                 grob_lu=h.grob_lu,
             )
 
+        self._zyklus = self._hierarchie
+        self._zyklus_typ: type = np.float64
+        if EINFACHER_ZYKLUS and self._hierarchie is not None:
+            einfach = einfache_hierarchie(self._hierarchie)
+            if einfach is not None:
+                # Die float64-Hierarchie wird danach nicht mehr gebraucht (CG nimmt
+                # `_matrix_par`); sie freizugeben spart ihren Speicher.
+                self._hierarchie = self._zyklus = einfach
+                self._zyklus_typ = np.float32
+
     @property
     def stufen_ndof(self) -> tuple[int, ...]:
         """Freiheitsgrade je Stufe, die feinste zuerst."""
         return (self.struktur.ndof,) + tuple(st.ndof for st in self.struktur.stufen)
 
     def _vorkonditioniere(self, r: np.ndarray) -> np.ndarray:
-        assert self._hierarchie is not None
-        return mehrgitterzyklus(self._hierarchie, r, TSCHEBYSCHOW_GRAD, GROBZYKLEN)
+        assert self._zyklus is not None
+        z = mehrgitterzyklus(
+            self._zyklus, r.astype(self._zyklus_typ, copy=False), TSCHEBYSCHOW_GRAD, GROBZYKLEN
+        )
+        return z.astype(np.float64, copy=False)
 
     def solve(self, rechte_seite: np.ndarray, start: np.ndarray | None = None) -> np.ndarray:
         """Loest K u = rechte_seite, wahlweise von `start` aus, und prueft nach.

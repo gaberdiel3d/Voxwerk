@@ -65,19 +65,22 @@ besser, größer spart Verwaltung; die Pakete werden einzeln vergeben (`parallel
 
 if NUMBA_DA:
 
-    @njit(parallel=True, cache=True)
-    def _produkt(x, y, ke, s, fm, nx, ny, nz, bcdiag, knoten, block):  # pragma: no cover
+    def _produkt_quelle(
+        x, y, ke, s, fm, nx, ny, nz, bcdiag, knoten, block, null
+    ):  # pragma: no cover
         """Das Produkt fuer die Knoten der Liste (Herleitung oben; feste Summenreihenfolge).
 
         Die Maskierung `x * fm` geschieht beim Einsammeln (dieselben Werte wie das fruehere Feld
         `xm`); das spart ein eigenes, einfaedig gerechnetes Feld mit allen Freiheitsgraden.
+        `null` ist die Null im Zahlentyp von `x`: Die Summen laufen in diesem Typ (float32 im
+        Vorkonditionierer, `MatrixfreieMatrix.einfach`).
         """
         nnx = nx + 1
         nny = ny + 1
         nl = knoten.size
         nbloecke = (nl + block - 1) // block
         for b in prange(nbloecke):
-            ue = np.empty(24)
+            ue = np.empty(24, dtype=x.dtype)
             k0 = b * block
             k1 = min(nl, k0 + block)
             for kk in range(k0, k1):
@@ -86,9 +89,9 @@ if NUMBA_DA:
                 t = n // nnx
                 iy = t % nny
                 iz = t // nny
-                a0 = 0.0
-                a1 = 0.0
-                a2 = 0.0
+                a0 = null
+                a1 = null
+                a2 = null
                 for cz in range(2):
                     ez = iz - 1 + cz
                     if ez < 0 or ez >= nz:
@@ -112,9 +115,9 @@ if NUMBA_DA:
                                 ue[3 * m + 1] = x[3 * nm + 1] * fm[3 * nm + 1]
                                 ue[3 * m + 2] = x[3 * nm + 2] * fm[3 * nm + 2]
                             r0 = 3 * ((1 - cx) + 2 * (1 - cy) + 4 * (1 - cz))
-                            b0 = 0.0
-                            b1 = 0.0
-                            b2 = 0.0
+                            b0 = null
+                            b1 = null
+                            b2 = null
                             for j in range(24):
                                 u = ue[j]
                                 b0 += ke[r0, j] * u
@@ -127,6 +130,16 @@ if NUMBA_DA:
                 y[i0] = a0 if fm[i0] != 0.0 else bcdiag * x[i0]
                 y[i0 + 1] = a1 if fm[i0 + 1] != 0.0 else bcdiag * x[i0 + 1]
                 y[i0 + 2] = a2 if fm[i0 + 2] != 0.0 else bcdiag * x[i0 + 2]
+
+    _produkt = njit(parallel=True, cache=True)(_produkt_quelle)
+    """Doppelte Genauigkeit ohne fastmath: bitgleich und unabhängig von der Threadzahl."""
+
+    _produkt_einfach = njit(parallel=True, fastmath=True, cache=True)(_produkt_quelle)
+    """Einfache Genauigkeit für den Vorkonditionierer. `fastmath` lässt den Übersetzer die Summen
+    umordnen und in Vektorbefehle legen; die Reihenfolge steht beim Übersetzen fest, das Ergebnis
+    bleibt also unabhängig von der Threadzahl. Gemessen am Fontblock-Gitter (80 x 156 x 79,
+    12 Threads, 13.12.2026): 39,9 ms je Produkt in float64, 46,5 ms in float32 ohne, 32,6 ms mit
+    fastmath."""
 
     @njit(parallel=True, cache=True)
     def _tote_knoten(x, y, bcdiag, knoten):  # pragma: no cover - Numba
@@ -318,6 +331,7 @@ class MatrixfreieMatrix:
                 self._bcdiag,
                 self._liste,
                 KNOTEN_BLOCK,
+                0.0,
             )
         if self._feder_dofs.size:
             y[self._feder_dofs] += self._feder_k * wert[self._feder_dofs]
@@ -355,6 +369,16 @@ class MatrixfreieMatrix:
             self._diag = d
         return self._diag.copy()
 
+    def einfach(self) -> EinfacheMatrixfreie | None:
+        """Derselbe Operator in einfacher Genauigkeit für den Vorkonditionierer, oder None.
+
+        None mit schrägen Sperren: Deren Drehung an den Sperrknoten bleibt in doppelter
+        Genauigkeit, der Vorkonditionierer dann ebenso (`mehrgitter.EINFACHER_ZYKLUS`).
+        """
+        if self._schraeg is not None:
+            return None
+        return EinfacheMatrixfreie(self)
+
     def tocsr(self) -> sp.csr_matrix:
         """Dieselbe Matrix als CSR (für AMG); kostet einen Zusammenbau."""
         return self._zu_csr()
@@ -365,3 +389,59 @@ class MatrixfreieMatrix:
         if self._diag is not None:
             summe += int(self._diag.nbytes)
         return summe
+
+
+class EinfacheMatrixfreie:
+    """`K x` in float32: der Feinoperator des Vorkonditionierers (`MatrixfreieMatrix.einfach`).
+
+    Teilt Gitter, Knotenlisten und Federstellen mit dem Operator in doppelter Genauigkeit;
+    Elementmatrix, Skalierung, Freimaske und Federsteifigkeiten liegen als float32-Kopie vor.
+    Gelöst wird weiter gegen den Operator in doppelter Genauigkeit (CG, Residuum); dieser hier
+    rechnet nur die Näherung M^-1 r, deren Fehler CG ausgleicht.
+    """
+
+    matrixfrei = True
+    format = "matrixfrei"
+
+    def __init__(self, doppelt: MatrixfreieMatrix) -> None:
+        self._d = doppelt
+        self._ke = doppelt._ke.astype(np.float32)
+        self._s = doppelt._s.astype(np.float32)
+        self._fm = doppelt._fm.astype(np.float32)
+        self._bcdiag = np.float32(doppelt._bcdiag)
+        self._feder_k = doppelt._feder_k.astype(np.float32)
+        self.shape = doppelt.shape
+        self.dtype = np.dtype(np.float32)
+
+    def __matmul__(self, x: np.ndarray) -> np.ndarray:
+        wert = np.ascontiguousarray(x, dtype=np.float32)
+        if wert.shape != (self.shape[0],):
+            raise ValueError(
+                f"Der Vektor muss die Form ({self.shape[0]},) haben, angegeben ist {wert.shape}."
+            )
+        d = self._d
+        y = np.empty(self.shape[0], dtype=np.float32)
+        if d._tote.size:
+            _tote_knoten(wert, y, self._bcdiag, d._tote)
+        with numba.parallel_chunksize(1):
+            _produkt_einfach(
+                wert,
+                y,
+                self._ke,
+                self._s,
+                self._fm,
+                d._nx,
+                d._ny,
+                d._nz,
+                self._bcdiag,
+                d._liste,
+                KNOTEN_BLOCK,
+                np.float32(0.0),
+            )
+        if d._feder_dofs.size:
+            y[d._feder_dofs] += self._feder_k * wert[d._feder_dofs]
+        return y
+
+    def speicher_bytes(self) -> int:
+        """Die float32-Kopien (Skalierung, Freimaske, Elementmatrix, Federn)."""
+        return int(self._s.nbytes + self._fm.nbytes + self._ke.nbytes + self._feder_k.nbytes)

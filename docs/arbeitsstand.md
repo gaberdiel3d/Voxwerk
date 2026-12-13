@@ -12965,3 +12965,47 @@ Knoten wäre der nächste Kandidat, ist aber nicht gemessen.
 
 *Angenommen und offen:* Die ±15 % stammen von einem Bauteil. Skripte im Scratchpad (netz_loesung.py,
 spr.py, auswerte_nl.py, lochplatte_spr.py), nicht ins Repo übernommen, weil das Verfahren verworfen ist.
+
+## Geschwindigkeit nach der Genauigkeit (ab 13.12.2026)
+
+### Ausgangslauf Fontblock 0,65 mm (13.12.2026)
+
+Voreinstellungen, mit Nachweis (`scratchpad/tempo/basis`): **22,8 min** gesamt. Aufbau 9 s, Schleife
+19,2 min (115 Iterationen, 84 %), Nachbearbeitung 67 s (keine Strebe möglich), Festigkeitsprüfung 64 s,
+Nachweis 76 s. Je Iteration rund 2 s fest plus 0,48 s je CG-Schritt (Regression über alle Iterationen);
+die CG-Schritte sind rund 80 % der Schleife (827 in v0, 975 in b1n), am teuersten Iteration 25 bis 56
+(p 2 -> 3, 20 bis 54 Schritte statt 7 bis 11).
+
+Profil von sechs Iterationen ab Iteration 36 (121 s in `pcg`): feinstes matrixfreies Produkt 64 s
+(1673 Aufrufe, 38 ms), CSR-Produkte der Grobstufen und Übertragungen rund 27 s, Vektorrechnung im Glätter
+16 s.
+
+### Vorkonditionierer in einfacher Genauigkeit (13.12.2026)
+
+`mehrgitter.EINFACHER_ZYKLUS`: Feinoperator (`matrixfrei.EinfacheMatrixfreie`, Kern `_produkt_einfach`
+mit fastmath aus derselben Quelle wie `_produkt`), Grobmatrizen, Übertragungen, Glätter und Vektoren des
+Zyklus in float32; CG, Residuum, Toleranz und die gröbste Zerlegung in float64. Nur mit matrixfreiem
+Feinoperator ohne schräge Sperren, sonst unverändert float64.
+
+*Gemessen:*
+- Feinkern allein (Fontblock-Gitter, 12 Threads): float64 39,9 ms; float32 ohne fastmath 46,5 ms (Numba
+  rechnete gemischt), mit fastmath 32,6 ms. Verworfen, beide langsamer: Nachbarschaft (27 Knoten einmal
+  laden) 51 ms, 8-Farben-Elementweg mit vektorisierbarer 24x24-Schleife 47 ms. Der Kern ist durch die
+  skalare Rechnung begrenzt, nicht durch Speicher.
+- Sechs Iterationen ab 36 und ab 52: 125,9 -> 101,9 s und 123,1 -> 98,4 s, CG gleich (203, 193), c auf
+  1e-11 gleich.
+- Ganzer Lauf Kragarm 1 mm: Schleife 428 -> 373 s (−13 %), CG 1933 -> 1932, c 7,0436 -> 7,0435,
+  Auslastung 0,041 gleich, gesamt 673 -> 618 s.
+- Ganzer Lauf Fontblock: je CG-Schritt 0,48 -> 0,42 s (−12 %); der Optimierer nahm einen leicht anderen
+  Weg (119 statt 115 Iterationen, c 56,74 -> 56,86, +0,2 %, innerhalb der Streuung bei Löseränderungen
+  56,59–56,96). Auf diesem Weg passte eine Strebe: eine Strebenrunde (+4,6 min), Auslastung 0,19 -> 0,33,
+  gesamt 26,5 statt 22,8 min. Das ist das bekannte Strebenproblem ("Strebenrunden: Ursache des
+  Steifigkeitsverlusts"), nicht die Genauigkeit des Lösers.
+
+Nutzerentscheidung 13.12.2026: behalten. Tests `tests/test_zyklus_einfach.py` (Produkt auf 1e-6, unabhängig
+von der Threadzahl, Löser bei 1e-4/1e-8/1e-10 so genau wie mit float64-Zyklus, höchstens ein CG-Schritt
+mehr, weniger Speicher, Fälle ohne float32-Weg).
+
+*Angenommen und offen:* Der Speicherbegrenzer ist nicht neu geeicht; die Hierarchie ist jetzt kleiner, beim
+Aufbau liegt die float64-Fassung kurz daneben. Die 1,6–2x aus der Antigravity-Analyse (13.12.2026) sind
+hier nicht erreicht.
