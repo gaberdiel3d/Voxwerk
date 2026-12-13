@@ -12937,3 +12937,31 @@ Meldung in #en-general-chat:
 - Betroffene Testdateien: 582 bestanden.
 - Übersetzungstests grün (50).
 - `ruff check` und `ruff format --check` sauber.
+
+## Genauigkeit am Netz: Streuung und Spannungsrückgewinnung (13.12.2026)
+
+**Frage.** Die Auslastung am Netz streut zwischen Vernetzungen desselben Teils. Hilft eine
+Spannungsrückgewinnung (SPR nach Zienkiewicz-Zhu, P2-Tetraeder, 4 Gaußpunkte je Element) statt der
+gemittelten Knotenspannung? Maßstab (Nutzerentscheidung 30.11.): Kerbspitze gegen Heywood, Streuung
+über Netze, Abweichung zum feineren Netz -- die neue Regel müsste auf allen dreien mindestens gleich gut sein.
+
+*Gemessen:*
+- fTetWild ist auch mit einem Faden nicht deterministisch (gleiche Haut, 4 mm: 90.832 / 91.685 /
+  86.971 / 91.192 Tetraeder, alle verschieden).
+- Lochplatte gegen Heywood, je zwei Netze, Abweichung der Spitze bei r/h = 1 / 2 / 3 / 5:
+  heute +2,6/−0,9, +3,1/+0,4, +2,2/+3,0, +1,8/+2,1 %; SPR linear, 1 Ring −3,6/−3,4, −1,5/−1,4,
+  −1,3/−0,2, −1,0/−1,1 %; SPR linear, 2 Ringe −10 bis −21 %; SPR quadratisch, 2 Ringe −3 bis −13 %.
+- U-Halter (fest12, 2 mm Netzkante), 10 Netze mit der heutigen Regel: 2,35 / 2,10 / 2,17 / 2,15 /
+  2,52 / 2,21 / 2,06 / 2,27 / 2,70 / 2,16, Mittel 2,24. Netzstudie: 3,0 mm 1,90; 1,5 mm 2,25
+  (974.934 Tetraeder, 9062 s). Die Spitze sitzt in allen Netzen an derselben scharfen Kante.
+- Auf den 6 gespeicherten Lösungen: SPR linear 1,81 / 1,84 / 1,61 / 1,51 / 1,90 / 1,56 (16 bis 33 %
+  unter 2,25, Streuung etwa ±11 %); SPR quadratisch, 1 Ring 2,45 / 2,24 / 1,82 / 1,86 / 3,89 / 1,66 (instabil).
+
+**Ergebnis.** Die heutige Regel bleibt (Nutzerentscheidung 13.12.2026, "Weg 2"). Sie ist im Mittel
+richtig (2,24 gegen 2,25); an einer scharfen Kante streut der Einzelwert um etwa ±15 %
+(gemessen −8 bis +20 %). Das steht jetzt im Hinweis `VORSCHRIFT_UNGEEICHT` und im Annahmetext
+(`projekt.py`), deutsch und englisch. SPR wird nicht eingebaut; eine Mittelung über eine Kugel um den
+Knoten wäre der nächste Kandidat, ist aber nicht gemessen.
+
+*Angenommen und offen:* Die ±15 % stammen von einem Bauteil. Skripte im Scratchpad (netz_loesung.py,
+spr.py, auswerte_nl.py, lochplatte_spr.py), nicht ins Repo übernommen, weil das Verfahren verworfen ist.

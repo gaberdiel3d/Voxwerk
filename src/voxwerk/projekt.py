@@ -197,8 +197,8 @@ FEHLT_NOCH = (
     "den Abfall der Lasteinleitung am Zonenrand; eine Zone von 10 statt 6 mm "
     "senkt sie um 19 %. An einer Bohrung trifft die ausgewertete Spitze die "
     "wirkliche auf -1 bis +5 %; zwischen zwei Vernetzungen streut die Auslastung "
-    "um 3 bis 10 %. Eine Abweichung zum Voxelmodell ist damit noch kein Urteil "
-    "über das Bauteil."
+    "um 3 bis 10 %, an einer scharfen Kante um etwa ±15 %. Eine Abweichung zum "
+    "Voxelmodell ist damit noch kein Urteil über das Bauteil."
 )
 # Nach so vielen Iterationen steht die erste Hochrechnung. Vier, weil die
 # erste verworfen wird (einmaliger Aufbau) und drei Werte einen Median haben,

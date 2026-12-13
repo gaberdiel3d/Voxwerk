@@ -85,6 +85,12 @@ class TestDerHinweisZurVorschrift:
         assert "3 bis 10 %" in VORSCHRIFT_UNGEEICHT
         assert "0,6 %" not in VORSCHRIFT_UNGEEICHT
 
+    def test_er_nennt_die_streuung_an_scharfen_kanten(self):
+        """Gemessen am 13.12.2026: U-Halter, 10 Netze mit 2 mm, 2,06 bis 2,70, Mittel 2,24,
+        1,5-mm-Netz 2,25. Das Mittel stimmt, der Einzelwert streut an der Kante."""
+        assert "±15 %" in VORSCHRIFT_UNGEEICHT
+        assert "2,25" in VORSCHRIFT_UNGEEICHT
+
     def test_er_nennt_die_auswertung_und_ihre_genauigkeit_an_kerben(self):
         """Entscheidung 30.11.2026: gemittelte Knotenspannung; Lochplatte gegen Heywood -1 bis
         +5 %, die Elementmitte vorher 4 bis 13 % darunter. Die Zonenzahlen vom 03.11. galten
