@@ -785,6 +785,43 @@ class Ebenenfund:
         )
 
 
+GLEICHSTAND = 0.005
+"""Relativer Flächenunterschied, unter dem eine Lage nach den Bezugsachsen der kleinsten vorgeht."""
+
+
+def _kleinstes_rechteck(eben: np.ndarray, bezug_u: np.ndarray, bezug_v: np.ndarray) -> float:
+    """Der Winkel der längeren Kante des kleinsten umschließenden Rechtecks in der Ebene.
+
+    Geprüft werden die Richtungen der Kanten der konvexen Hülle (eine davon trägt das kleinste
+    Rechteck) und die der Bezugsachsen, projiziert in die Ebene (`bezug_u`, `bezug_v` je Achse).
+    Eine Bezugslage gewinnt, wenn ihre Fläche höchstens `GLEICHSTAND` über der kleinsten liegt.
+    """
+    from scipy.spatial import ConvexHull, QhullError
+
+    try:
+        huelle = eben[ConvexHull(eben).vertices]
+        kanten = np.roll(huelle, -1, axis=0) - huelle
+        kandidaten = np.arctan2(kanten[:, 1], kanten[:, 0])
+    except (QhullError, ValueError):  # alle Punkte auf einer Linie
+        richtung = eben[np.argmax(np.linalg.norm(eben - eben[0], axis=1))] - eben[0]
+        kandidaten = np.array([np.arctan2(richtung[1], richtung[0])])
+    lang = np.hypot(bezug_u, bezug_v) > 0.3  # Achsen fast entlang der Normalen sagen nichts
+    bezugswinkel = np.arctan2(bezug_v[lang], bezug_u[lang])
+    alle = np.concatenate([kandidaten, bezugswinkel]) % (0.5 * np.pi)
+    c, s = np.cos(alle), np.sin(alle)
+    u = eben[:, 0, None] * c + eben[:, 1, None] * s
+    v = -eben[:, 0, None] * s + eben[:, 1, None] * c
+    breite_u = u.max(axis=0) - u.min(axis=0)
+    breite_v = v.max(axis=0) - v.min(axis=0)
+    flaeche = breite_u * breite_v
+    kleinste = float(flaeche.min())
+    bezugsnummern = np.arange(len(kandidaten), len(alle))
+    gut = bezugsnummern[flaeche[bezugsnummern] <= kleinste * (1.0 + GLEICHSTAND) + 1e-12]
+    wahl = int(gut[np.argmin(flaeche[gut])]) if gut.size else int(np.argmin(flaeche))
+    w = float(alle[wahl])
+    return w if breite_u[wahl] >= breite_v[wahl] else w + 0.5 * np.pi
+
+
 def finde_ebene(
     punkte: np.ndarray,
     dreiecke: np.ndarray,
@@ -792,6 +829,7 @@ def finde_ebene(
     *,
     knickwinkel_grad: float = KNICKWINKEL_GRAD,
     wissen: Flaechenwissen | None = None,
+    bezugsachsen: np.ndarray | None = None,
 ) -> Ebenenfund:
     """Das ebene Flächenstück, auf dem das Dreieck `zelle` liegt.
 
@@ -801,12 +839,18 @@ def finde_ebene(
     CAD". Dafür braucht es die Ausdehnung der Fläche; aus einem Punkt
     und einer Normalen folgt keine Kiste.
 
-    **Die Achsen in der Fläche kommen aus ihrer eigenen Form** (zweites
-    Moment der Punkte), nicht aus den Koordinatenachsen. Eine um 30 Grad
-    gedrehte Fläche achsparallel zu fassen, machte die Kiste größer als
-    das, was der Nutzer angeklickt hat -- und eine geschützte Zone, die
-    stillschweigend wächst, nimmt Material aus der Optimierung, das
-    niemand bestellt hat.
+    **Die Achsen in der Fläche kommen aus ihrer eigenen Form**, nicht aus den
+    Koordinatenachsen. Eine um 30 Grad gedrehte Fläche achsparallel zu fassen,
+    machte die Kiste größer als das, was der Nutzer angeklickt hat -- und eine
+    geschützte Zone, die stillschweigend wächst, nimmt Material aus der
+    Optimierung, das niemand bestellt hat.
+
+    **Seit dem 13.12.2026 das kleinste umschließende Rechteck** statt des zweiten
+    Moments. Bei einer fast quadratischen Fläche sagt das zweite Moment nichts über
+    die Richtung, und der Quader lag verdreht da (Discord-Meldung, Bodenfläche
+    77 x 77 mm). Haben mehrere Lagen fast dieselbe Fläche (`GLEICHSTAND`), gewinnt
+    die nach `bezugsachsen` (Zeilen, im System der Punkte; ohne Angabe die
+    Koordinatenachsen, im Fenster die CAD-Achsen).
 
     Raises:
         ValueError: wenn dort keine ebene Fläche liegt.
@@ -851,9 +895,9 @@ def finde_ebene(
     e2 = np.cross(normale, e1)
 
     eben = np.column_stack([(p - mitte) @ e1, (p - mitte) @ e2])
-    streuung = eben.T @ eben
-    _eigen, richtungen = np.linalg.eigh(streuung)
-    achse1 = richtungen[0, 1] * e1 + richtungen[1, 1] * e2
+    bezug = np.eye(3) if bezugsachsen is None else np.asarray(bezugsachsen, dtype=np.float64)
+    winkel = _kleinstes_rechteck(eben, bezug @ e1, bezug @ e2)
+    achse1 = np.cos(winkel) * e1 + np.sin(winkel) * e2
     achse2 = np.cross(normale, achse1)
 
     laengs = np.column_stack([(p - mitte) @ achse1, (p - mitte) @ achse2])

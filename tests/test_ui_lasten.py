@@ -35,6 +35,8 @@ from voxwerk.config.lesen import (
 )
 from voxwerk.ui.lasten import (
     beschreibe_auswahl,
+    drehung_von,
+    mit_drehung,
     mit_offset,
     offset_von,
     uebernimm,
@@ -489,3 +491,59 @@ class TestSenkungInDerListe:
         from voxwerk.ui.lasten import OFFSET_BEDEUTUNG
 
         assert "hohlkegel" in OFFSET_BEDEUTUNG
+
+
+def _quader(achsen=None) -> AuswahlAngabe:
+    return AuswahlAngabe(
+        art="quader",
+        werte={
+            "mittelpunkt_mm": np.array([1.0, 2.0, 3.0]),
+            "achsen": np.eye(3) if achsen is None else achsen,
+            "kanten_mm": np.array([20.0, 8.0, 2.0]),
+        },
+    )
+
+
+class TestDrehungDesQuaders:
+    """Ein Quader lässt sich in der Liste um seine Dickenrichtung drehen (Discord, 13.12.2026)."""
+
+    def test_ein_achsparalleler_quader_hat_drehung_null(self):
+        assert drehung_von(_quader()) == pytest.approx(0.0)
+
+    def test_drehen_und_zuruecklesen(self):
+        gedreht = mit_drehung(_quader(), 30.0)
+        assert drehung_von(gedreht) == pytest.approx(30.0)
+        a = np.asarray(gedreht.werte["achsen"])
+        assert a @ a.T == pytest.approx(np.eye(3), abs=1e-12)
+        assert a[2] == pytest.approx([0.0, 0.0, 1.0])
+        assert a[0] == pytest.approx([np.cos(np.radians(30.0)), np.sin(np.radians(30.0)), 0.0])
+        assert gedreht.werte["kanten_mm"] == pytest.approx([20.0, 8.0, 2.0])
+        assert gedreht.werte["mittelpunkt_mm"] == pytest.approx([1.0, 2.0, 3.0])
+
+    def test_ein_schraeger_quader_laesst_sich_geradestellen(self):
+        w = np.radians(17.0)
+        schraeg = np.array([[np.cos(w), np.sin(w), 0.0], [-np.sin(w), np.cos(w), 0.0], [0, 0, 1.0]])
+        angabe = _quader(schraeg)
+        assert drehung_von(angabe) == pytest.approx(17.0)
+        gerade = mit_drehung(angabe, 0.0)
+        assert np.asarray(gerade.werte["achsen"]) == pytest.approx(np.eye(3), abs=1e-12)
+
+    def test_bei_senkrechter_dicke_zaehlt_die_y_achse(self):
+        """Steht die Dicke in x, misst der Winkel von der y-Achse aus."""
+        achsen = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]])
+        assert drehung_von(_quader(achsen)) == pytest.approx(0.0)
+
+    def test_andere_formen_haben_keine_drehung(self):
+        assert drehung_von(zylinder()) is None
+        with pytest.raises(ValueError, match="Drehung"):
+            mit_drehung(zylinder(), 10.0)
+
+    def test_die_liste_traegt_die_drehung_zurueck_in_die_konfiguration(self):
+        k = konfiguration()
+        liste = zeilen_aus(k)
+        zeile = next(z for z in liste if z.name == "auflage")
+        assert zeile.drehung_grad == pytest.approx(0.0)
+        zeile.drehung_grad = 45.0
+        zurueck = uebernimm(k, liste)
+        auflage = next(z for z in zurueck.geschuetzt if z.name == "auflage")
+        assert drehung_von(auflage.auswahl) == pytest.approx(45.0)

@@ -759,7 +759,23 @@ VORLAGEN: dict[str, str] = {
     "Hohlkegel, Mitte {0}, innen {1} bis {2} mm, außen {3} bis {4} mm, Länge {5} mm": (
         "hollow cone, centre {0}, inside {1} to {2} mm, outside {3} to {4} mm, length {5} mm"
     ),
-    "Quader um {0} mit Kanten {1}": "box around {0} with edges {1}",
+    "Quader um {0} mit Kanten {1} mm": "box around {0} with edges {1} mm",
+    (
+        " Sie berührt Elemente, aber kein Elementmittelpunkt liegt in ihr: Sie ist dort dünner "
+        "als eine Voxelkante ({0} mm) oder reicht weniger als eine halbe Voxelkante ({1} mm) ins "
+        "Bauteil. Abhilfe: die Auswahl dicker machen (Offset mindestens {2} mm) oder eine "
+        "kleinere Voxelkante wählen."
+    ): (
+        " It touches elements, but no element centre lies inside it: there it is thinner than "
+        "one voxel edge ({0} mm) or reaches less than half a voxel edge ({1} mm) into the part. "
+        "Fix: make the selection thicker (offset at least {2} mm) or choose a smaller voxel size."
+    ),
+    "Die Drehung muss eine Zahl sein, angegeben ist {0}.": (
+        "The rotation must be a number (received {0})."
+    ),
+    "Eine Auswahl der Art '{0}' hat keine Drehung, die sich in der Liste ändern ließe.": (
+        "A selection of type '{0}' has no rotation that could be changed in the list."
+    ),
     "Die {0} enthält einen nicht endlichen Wert: {1}.": (
         "The {0} contains a non-finite value: {1}."
     ),

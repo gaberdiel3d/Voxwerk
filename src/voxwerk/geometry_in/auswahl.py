@@ -52,6 +52,17 @@ def _punkt(punkt, feldname: str) -> np.ndarray:
     return p
 
 
+def _mm(wert: float) -> str:
+    """Eine Länge für Meldungen: höchstens vier gültige Stellen, keine Exponentialschreibweise."""
+    w = float(wert)
+    return "0" if abs(w) < 5e-5 else f"{w:.4f}".rstrip("0").rstrip(".")
+
+
+def _ort(punkt) -> str:
+    """Ein Punkt für Meldungen: (x, y, z) in lesbaren Zahlen."""
+    return "(" + ", ".join(_mm(x) for x in np.asarray(punkt, dtype=np.float64).ravel()) + ")"
+
+
 def _pruefe_positiv(wert: float, feldname: str) -> float:
     if not math.isfinite(wert) or wert <= 0.0:
         raise ValueError(f"{feldname} muss eine positive Zahl sein, angegeben ist {wert}.")
@@ -147,7 +158,20 @@ class Volumenauswahl(Auswahl):
         """
         maske = self.enthaelt(gitter.elementmittelpunkte())
         if not np.any(maske):
-            raise ValueError(self._leer("kein Element"))
+            zusatz = ""
+            if np.any(self.enthaelt(gitter.knotenkoordinaten())):
+                # **Sie liegt im Gitter, nur zu dünn** (Discord, 13.12.2026): Ecken von Elementen
+                # liegen in ihr, Mittelpunkte nicht. Der Nutzer half sich mit kleineren Voxeln,
+                # die Meldung hatte das nicht gesagt.
+                h = gitter.h_mm
+                zusatz = (
+                    " Sie berührt Elemente, aber kein Elementmittelpunkt liegt in ihr: Sie ist "
+                    f"dort dünner als eine Voxelkante ({_mm(h)} mm) oder reicht weniger als eine "
+                    f"halbe Voxelkante ({_mm(h / 2.0)} mm) ins Bauteil. Abhilfe: die Auswahl "
+                    f"dicker machen (Offset mindestens {_mm(2.0 * h)} mm) oder eine kleinere "
+                    "Voxelkante wählen."
+                )
+            raise ValueError(self._leer("kein Element") + zusatz)
         return maske
 
 
@@ -179,7 +203,7 @@ class Zylinder(Flaechenauswahl):
 
     def _beschreibung(self) -> str:
         return (
-            f"Zylinderfläche, Mitte {self.mittelpunkt_mm}, Radius {self.radius_mm} mm, "
+            f"Zylinderfläche, Mitte {_ort(self.mittelpunkt_mm)}, Radius {self.radius_mm} mm, "
             f"Länge {self.laenge_mm} mm"
         )
 
@@ -240,7 +264,7 @@ class Kegel(Flaechenauswahl):
 
     def _beschreibung(self) -> str:
         return (
-            f"Kegelfläche, Mitte {self.mittelpunkt_mm}, Radius {self.radius_anfang_mm} bis "
+            f"Kegelfläche, Mitte {_ort(self.mittelpunkt_mm)}, Radius {self.radius_anfang_mm} bis "
             f"{self.radius_ende_mm} mm, Länge {self.laenge_mm} mm"
         )
 
@@ -561,7 +585,7 @@ class Hohlzylinder(Volumenauswahl):
 
     def _beschreibung(self) -> str:
         return (
-            f"Hohlzylinder, Mitte {self.mittelpunkt_mm}, Radien {self.innen_radius_mm} bis "
+            f"Hohlzylinder, Mitte {_ort(self.mittelpunkt_mm)}, Radien {self.innen_radius_mm} bis "
             f"{self.aussen_radius_mm} mm, Länge {self.laenge_mm} mm"
         )
 
@@ -620,7 +644,8 @@ class Hohlkegel(Volumenauswahl):
 
     def _beschreibung(self) -> str:
         return (
-            f"Hohlkegel, Mitte {self.mittelpunkt_mm}, innen {self.innen_radius_anfang_mm} bis "
+            f"Hohlkegel, Mitte {_ort(self.mittelpunkt_mm)}, "
+            f"innen {self.innen_radius_anfang_mm} bis "
             f"{self.innen_radius_ende_mm} mm, außen {self.aussen_radius_anfang_mm} bis "
             f"{self.aussen_radius_ende_mm} mm, Länge {self.laenge_mm} mm"
         )
@@ -707,7 +732,7 @@ class Quader(Volumenauswahl):
 
     def _beschreibung(self) -> str:
         kanten = 2.0 * self.halbe_kanten_mm
-        return f"Quader um {self.mittelpunkt_mm} mit Kanten {kanten}"
+        return f"Quader um {_ort(self.mittelpunkt_mm)} mit Kanten {' x '.join(map(_mm, kanten))} mm"
 
     def enthaelt(self, punkte: np.ndarray) -> np.ndarray:
         p = np.atleast_2d(np.asarray(punkte, dtype=np.float64)) - self.mittelpunkt_mm

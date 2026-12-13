@@ -330,3 +330,53 @@ class TestDieEbeneFlaecheUnterDemKlick:
 
         fund = finde_ebene(punkte, dreiecke, zelle=0)
         assert fund.mittelpunkt_mm[2] == pytest.approx(0.0)
+
+
+def quadratnetz_unregelmaessig(kante: float = 20.0, drehung_grad: float = 0.0, keim: int = 3):
+    """Ein Quadrat mit unregelmäßig verteilten Innenpunkten (Delaunay), wahlweise um z gedreht.
+
+    Bei einem Quadrat sagt das zweite Moment nichts über die Richtung; welche Achsen es liefert,
+    hängt an der Verteilung der Punkte. So entstand der schräge Quader aus der Discord-Meldung
+    vom 13.12.2026 (Bodenfläche 77 x 77 mm).
+    """
+    from scipy.spatial import Delaunay
+
+    rng = np.random.default_rng(keim)
+    ecken = np.array([[0.0, 0.0], [kante, 0.0], [kante, kante], [0.0, kante]])
+    innen = rng.uniform(0.1 * kante, 0.9 * kante, size=(40, 2))
+    eben = np.vstack([ecken, innen])
+    dreiecke = Delaunay(eben).simplices.astype(np.int64)
+    w = np.radians(drehung_grad)
+    dreh = np.array([[np.cos(w), -np.sin(w)], [np.sin(w), np.cos(w)]])
+    eben = eben @ dreh.T
+    return np.column_stack([eben, np.zeros(len(eben))]), dreiecke
+
+
+class TestAusrichtungDerKiste:
+    """Die Kiste folgt dem kleinsten umschließenden Rechteck; bei Gleichstand den Bezugsachsen."""
+
+    @pytest.mark.parametrize("keim", [1, 2, 3, 4, 5])
+    def test_ein_quadrat_liegt_achsparallel(self, keim: int):
+        punkte, dreiecke = quadratnetz_unregelmaessig(keim=keim)
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        assert max(abs(fund.achse1[0]), abs(fund.achse1[1])) == pytest.approx(1.0, abs=1e-9)
+        assert fund.halbe_kanten_mm == pytest.approx([10.0, 10.0])
+        assert fund.mittelpunkt_mm == pytest.approx([10.0, 10.0, 0.0])
+
+    def test_ein_gedrehtes_quadrat_bleibt_so_klein_wie_es_ist(self):
+        """Achsparallel wäre es 27,3 mm breit; die Kiste folgt seinen Kanten."""
+        punkte, dreiecke = quadratnetz_unregelmaessig(drehung_grad=30.0)
+        fund = finde_ebene(punkte, dreiecke, zelle=0)
+        assert fund.halbe_kanten_mm == pytest.approx([10.0, 10.0])
+        winkel = np.degrees(np.arctan2(fund.achse1[1], fund.achse1[0])) % 90.0
+        assert winkel == pytest.approx(30.0, abs=1e-6)
+
+    def test_die_bezugsachsen_entscheiden_den_gleichstand(self):
+        """Im Fenster sind es die CAD-Achsen, ins Druckkoordinatensystem gedreht."""
+        punkte, dreiecke = quadratnetz_unregelmaessig(drehung_grad=30.0)
+        w = np.radians(30.0)
+        bezug = np.array([[np.cos(w), np.sin(w), 0.0], [-np.sin(w), np.cos(w), 0.0], [0, 0, 1.0]])
+        fund = finde_ebene(punkte, dreiecke, zelle=0, bezugsachsen=bezug)
+        assert abs(float(fund.achse1 @ bezug[0])) == pytest.approx(1.0, abs=1e-9) or abs(
+            float(fund.achse1 @ bezug[1])
+        ) == pytest.approx(1.0, abs=1e-9)

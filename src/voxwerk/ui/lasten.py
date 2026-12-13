@@ -99,6 +99,8 @@ class Zeile:
     offset_mm: float | None = None
     """Nur bei geschützten Bereichen, und nur bei den Formen aus
     `OFFSET_BEDEUTUNG`. `None` heißt: nicht aenderbar."""
+    drehung_grad: float | None = None
+    """Nur bei einem Quader mit Achsen: die Drehung um seine Dickenrichtung (`drehung_von`)."""
 
     @property
     def ist_kraft(self) -> bool:
@@ -256,6 +258,57 @@ def mit_offset(angabe, offset_mm: float):
     return replace(angabe, werte=werte)
 
 
+def _bezug_in_der_ebene(normale: np.ndarray) -> np.ndarray:
+    """Die Nullrichtung der Drehung: die x-Achse in der Ebene, bei Dicke fast in x die y-Achse."""
+    bezug = np.array([1.0, 0.0, 0.0]) if abs(normale[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    bezug = bezug - (bezug @ normale) * normale
+    return bezug / np.linalg.norm(bezug)
+
+
+def drehung_von(angabe) -> float | None:
+    """Die Drehung eines Quaders um seine Dickenrichtung in Grad, in (-90, 90] -- oder None.
+
+    Gemessen wird die erste Kantenrichtung gegen die CAD-x-Achse in der Ebene des Quaders (steht
+    die Dicke fast in x: gegen die y-Achse), rechtsdrehend um die Dickenrichtung. Eine Drehung um
+    180 Grad gibt denselben Quader; deshalb der halbe Kreis. Nur für Quader mit Achsen (aus einem
+    Klick); einer aus zwei Ecken liegt immer achsparallel.
+    """
+    if angabe.art != "quader" or "achsen" not in angabe.werte:
+        return None
+    achsen = np.asarray(angabe.werte["achsen"], dtype=float)
+    n = achsen[2] / np.linalg.norm(achsen[2])
+    bezug = _bezug_in_der_ebene(n)
+    a1 = achsen[0]
+    grad = math.degrees(math.atan2(float(np.cross(bezug, a1) @ n), float(bezug @ a1)))
+    grad = (grad + 90.0) % 180.0 - 90.0
+    return 90.0 if grad == -90.0 else round(grad, 9)
+
+
+def mit_drehung(angabe, drehung_grad: float):
+    """Derselbe Quader, um seine Dickenrichtung auf `drehung_grad` gedreht (siehe `drehung_von`).
+
+    Mitte, Kantenlängen und Dickenrichtung bleiben.
+
+    Raises:
+        ValueError: bei einer Form ohne Drehung oder einem nicht endlichen Winkel.
+    """
+    alt = drehung_von(angabe)
+    if alt is None:
+        raise ValueError(
+            f"Eine Auswahl der Art '{angabe.art}' hat keine Drehung, die sich in der Liste "
+            "ändern ließe."
+        )
+    if not math.isfinite(drehung_grad):
+        raise ValueError(f"Die Drehung muss eine Zahl sein, angegeben ist {drehung_grad}.")
+    achsen = np.asarray(angabe.werte["achsen"], dtype=float)
+    n = achsen[2] / np.linalg.norm(achsen[2])
+    w = math.radians(float(drehung_grad) - alt)
+    k = np.array([[0.0, -n[2], n[1]], [n[2], 0.0, -n[0]], [-n[1], n[0], 0.0]])
+    dreh = np.eye(3) + math.sin(w) * k + (1.0 - math.cos(w)) * (k @ k)  # Rodrigues
+    neu = np.vstack([dreh @ achsen[0], dreh @ achsen[1], achsen[2]])
+    return replace(angabe, werte={**angabe.werte, "achsen": neu})
+
+
 def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
     """Alle Lager und Kräfte, in der Reihenfolge der Datei."""
     liste = [
@@ -320,6 +373,7 @@ def zeilen_aus(konfiguration: Konfiguration) -> list[Zeile]:
             beschreibung=beschreibe_auswahl(zone.auswahl),
             quelle=zone,
             offset_mm=offset_von(zone.auswahl),
+            drehung_grad=drehung_von(zone.auswahl),
         )
         for zone in konfiguration.geschuetzt
     )
@@ -358,6 +412,13 @@ def uebernimm(konfiguration: Konfiguration, zeilen: list[Zeile]) -> Konfiguratio
             alt = offset_von(auswahl)
             if zeile.offset_mm is not None and alt is not None and zeile.offset_mm != alt:
                 auswahl = mit_offset(auswahl, zeile.offset_mm)
+            alte_drehung = drehung_von(auswahl)
+            if (
+                zeile.drehung_grad is not None
+                and alte_drehung is not None
+                and abs(zeile.drehung_grad - alte_drehung) > 1e-9
+            ):
+                auswahl = mit_drehung(auswahl, zeile.drehung_grad)
             zonen.append(replace(zeile.quelle, name=name, auswahl=auswahl))
             continue
 

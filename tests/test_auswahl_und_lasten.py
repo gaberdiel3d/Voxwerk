@@ -426,3 +426,49 @@ def test_markerdatei_wird_relativ_gelesen_und_gedreht(tmp_path) -> None:
     assert np.isfinite(auswahl.abstand(np.array([[0.0, 1.0, 2.0]]))[0])
     assert np.asarray(auswahl.netz.vertices)[2, 0] == pytest.approx(-1.0)
     assert np.asarray(auswahl.netz.vertices)[2, 2] == pytest.approx(2.0)
+
+
+class TestDuenneZoneMeldung:
+    """Discord, 13.12.2026: Ein Quader 77 x 77 x 6 mm mittig auf der Bodenfläche reicht 3 mm ins
+    Bauteil; bei 8 mm Voxelkante liegt kein Elementmittelpunkt in ihm. Die Meldung sagt warum."""
+
+    def _quader(self):
+        from voxwerk.geometry_in.auswahl import Quader
+
+        return Quader(
+            name="geschuetzt1",
+            mittelpunkt_mm=np.array([40.0, 40.0, 0.0]),
+            achsen=np.eye(3),
+            halbe_kanten_mm=np.array([38.5, 38.5, 3.0]),
+        )
+
+    def test_die_meldung_nennt_voxelkante_und_abhilfe(self):
+        g = Gitter(10, 10, 5, h_mm=8.0)
+        with pytest.raises(ValueError) as fehler:
+            self._quader().elemente(g)
+        text = str(fehler.value)
+        assert "dünner als eine Voxelkante (8 mm)" in text
+        assert "halbe Voxelkante (4 mm)" in text
+        assert "kleinere Voxelkante" in text
+        assert "Offset mindestens 16 mm" in text, (
+            "mittig auf der Fläche reicht die halbe Dicke hinein"
+        )
+        assert "e+0" not in text, "Zahlen lesbar, nicht in Exponentialschreibweise"
+        assert "77 x 77 x 6 mm" in text
+
+    def test_mit_kleineren_voxeln_trifft_derselbe_quader(self):
+        g = Gitter(20, 20, 10, h_mm=4.0)
+        assert self._quader().elemente(g).any()
+
+    def test_weit_weg_bleibt_es_bei_der_alten_meldung(self):
+        from voxwerk.geometry_in.auswahl import Quader
+
+        weit = Quader(
+            name="weit",
+            mittelpunkt_mm=np.array([500.0, 500.0, 500.0]),
+            achsen=np.eye(3),
+            halbe_kanten_mm=np.array([1.0, 1.0, 1.0]),
+        )
+        with pytest.raises(ValueError) as fehler:
+            weit.elemente(Gitter(10, 10, 5, h_mm=8.0))
+        assert "Voxelkante" not in str(fehler.value)

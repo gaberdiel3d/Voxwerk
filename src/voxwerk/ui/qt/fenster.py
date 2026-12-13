@@ -4499,9 +4499,12 @@ class Hauptfenster(QtWidgets.QMainWindow):
         netz = self._flaeche_unter_klick(ort)
         wissen = self._flaechenwissen(netz[0], netz[1])
         # Zuletzt das Flächenstück: bei STEP jede andere CAD-Fläche (gewölbt), bei STL nichts.
+        # Die Kiste einer fast quadratischen Fläche liegt nach den CAD-Achsen (Discord, 13.12.2026).
+        bezug = None if self._system is None else self._system.richtung_hin(np.eye(3))
         for suche in (finde_zylinder, finde_kegel, finde_ebene, finde_flaechenstueck):
+            zusatz = {"bezugsachsen": bezug} if suche is finde_ebene else {}
             try:
-                return suche(*netz, wissen=wissen)
+                return suche(*netz, wissen=wissen, **zusatz)
             except ValueError:
                 continue
         return None

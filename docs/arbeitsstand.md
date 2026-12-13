@@ -12902,3 +12902,38 @@ Nach dem Speicherumbau des Nachweises (Abschnitt davor) schätzte der Begrenzer 
 - Die betroffenen Tests sind grün: Speicher, Nachweisnetz, Fenster, „trotzdem rechnen“ (230 bestanden).
 - Danach fehlte die englische Vorlage der neuen Meldung. Nachgetragen, die Übersetzungstests sind grün (5).
 - `ruff check` und `ruff format --check` sauber.
+
+### Discord-Meldung: geschützter Quader (13.12.2026)
+
+Meldung in #en-general-chat:
+- Ein geschützter Quader (77 × 77 × 6 mm, mittig auf der Bodenfläche) „trifft kein Element“, obwohl er
+  sichtbar im Bauteil liegt. Mit kleineren Voxeln ging es.
+- Ein schräg gelegter Quader ließ sich nicht gerade stellen.
+
+**Ursachen (nachvollzogen):**
+- Der Quader reicht nur 3 mm ins Bauteil. Ein Volumen nimmt nur Voxel, deren Mittelpunkt innen liegt; bei
+  mehr als 6 mm Voxelkante ist das keiner.
+- Die Meldung nannte das nicht und gab die Zahlen als NumPy-Felder aus (`1.19380000e+02`).
+- Die Kiste einer Fläche folgte dem zweiten Moment der Punkte. Bei fast quadratischen Flächen ist dessen
+  Richtung zufällig.
+
+**Änderungen:**
+- `geometry_in/auswahl.py`: Berührt eine Volumenauswahl Gitterknoten, aber keinen Elementmittelpunkt,
+  sagt die Meldung das, nennt Voxelkante und halbe Voxelkante und rät zu einem Offset von mindestens
+  zwei Voxelkanten (mittig auf der Fläche reicht die halbe Dicke hinein) oder zu kleineren Voxeln.
+  Punkte und Maße in Meldungen lesbar (`_ort`, `_mm`).
+- `ui/flaechen.py`: Die Kiste folgt dem kleinsten umschließenden Rechteck (Kanten der konvexen Hülle).
+  Bei Gleichstand bis `GLEICHSTAND` = 0,5 % gewinnt die Lage nach den Bezugsachsen; im Fenster sind das
+  die CAD-Achsen.
+- `ui/lasten.py`, `ui/qt/lastendialog.py`: Spalte **Drehung** für geklickte Quader. Sie dreht um die
+  Dickenrichtung, gemessen von der CAD-x-Achse (Dicke in x: von y), Bereich (−90, 90]. Mitte, Kanten und
+  Dicke bleiben.
+- Discord-Anleitung 7 (de und en) um zwei Sätze ergänzt; im Kanal noch nicht neu gepostet.
+
+**Richtigkeit:**
+- Neue Tests: unregelmäßiges Quadrat mit 5 Keimen achsparallel; gedrehtes Quadrat bleibt klein;
+  Bezugsachsen entscheiden den Gleichstand; Drehung lesen, setzen, geradestellen, über die Liste
+  zurück; Dialogspalte; Meldung mit Voxelkante und ohne Exponentialschreibweise.
+- Betroffene Testdateien: 582 bestanden.
+- Übersetzungstests grün (50).
+- `ruff check` und `ruff format --check` sauber.

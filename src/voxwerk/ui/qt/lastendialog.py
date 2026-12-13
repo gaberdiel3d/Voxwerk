@@ -55,6 +55,7 @@ SPALTEN = (
     "Torsion",
     "Gesperrt in",
     "Offset",
+    "Drehung",
     "Auswahl",
 )
 
@@ -62,7 +63,8 @@ DRUCK = 6
 TORSION = 7
 RICHTUNGEN = 8
 OFFSET = 9
-AUSWAHL = 10
+DREHUNG = 10
+AUSWAHL = 11
 
 _NUR_LESEN = QtCore.Qt.ItemFlag.ItemIsEnabled | QtCore.Qt.ItemFlag.ItemIsSelectable
 """Zellen ohne Eingabe: nicht änderbar, aber ein Klick wählt die Zeile (Audit B9, 04.12.2026)."""
@@ -200,6 +202,7 @@ class LastenDialog(QtWidgets.QDialog):
             self.tabelle.setColumnWidth(spalte, 95)
         self.tabelle.setColumnWidth(RICHTUNGEN, 120)
         self.tabelle.setColumnWidth(OFFSET, 95)
+        self.tabelle.setColumnWidth(DREHUNG, 95)
         self.tabelle.horizontalHeader().setSectionResizeMode(
             AUSWAHL, QtWidgets.QHeaderView.ResizeMode.Stretch
         )
@@ -280,6 +283,8 @@ class LastenDialog(QtWidgets.QDialog):
                 uebersicht.update((3, 4, 5))
             elif zeile.ist_zone and zeile.offset_mm is not None:
                 uebersicht.add(OFFSET)
+                if zeile.drehung_grad is not None:
+                    uebersicht.add(DREHUNG)
             elif zeile.art == "lager":
                 uebersicht.add(RICHTUNGEN)
         spalten = {
@@ -287,7 +292,7 @@ class LastenDialog(QtWidgets.QDialog):
             "lager": {1, RICHTUNGEN, AUSWAHL},
             "kraft": {1, 2, 3, 4, 5, DRUCK, TORSION, AUSWAHL},
             "feder": {1, 3, 4, 5, AUSWAHL},
-            "geschuetzt": {1, OFFSET, AUSWAHL},
+            "geschuetzt": {1, OFFSET, DREHUNG, AUSWAHL},
             "symmetrie": {1, AUSWAHL},
         }[art]
         for nummer in range(len(SPALTEN)):
@@ -310,6 +315,7 @@ class LastenDialog(QtWidgets.QDialog):
         self.tabelle.horizontalHeaderItem(OFFSET).setText(
             uebersetze("Offset") + " [" + self._einheiten.laenge + "]"
         )
+        self.tabelle.horizontalHeaderItem(DREHUNG).setText(uebersetze("Drehung") + " [°]")
         self._auswahl_geaendert()
 
     def _fuelle_zeile(self, nummer: int, zeile: Zeile) -> None:
@@ -333,13 +339,30 @@ class LastenDialog(QtWidgets.QDialog):
                     uebersetze(OFFSET_BEDEUTUNG.get(zeile.quelle.auswahl.art, "Offset"))
                 )
                 self.tabelle.setCellWidget(nummer, OFFSET, feld)
+            if zeile.drehung_grad is None:
+                self._leer(nummer, DREHUNG)
+            else:
+                drehung = QtWidgets.QDoubleSpinBox()
+                drehung.setRange(-90.0, 90.0)
+                drehung.setDecimals(2)
+                drehung.setSuffix(" °")
+                drehung.setKeyboardTracking(False)
+                drehung.setValue(float(zeile.drehung_grad))
+                drehung.setToolTip(
+                    uebersetze(
+                        "Drehung des Quaders um seine Dickenrichtung, gemessen von der "
+                        "CAD-x-Achse (steht die Dicke in x: von der y-Achse). 0 stellt ihn "
+                        "gerade; Mitte, Kanten und Dicke bleiben."
+                    )
+                )
+                self.tabelle.setCellWidget(nummer, DREHUNG, drehung)
         elif zeile.ist_symmetrie:
             # Nur Name und Beschreibung; die Ebene ändert man durch neu Anlegen.
-            for spalte in (2, 3, 4, 5, DRUCK, TORSION, RICHTUNGEN, OFFSET):
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, RICHTUNGEN, OFFSET, DREHUNG):
                 self._leer(nummer, spalte)
         elif zeile.ist_feder:
             # Drei Steifigkeiten in den Spalten der Kraft; Null heißt: in der Richtung keine Feder.
-            for spalte in (2, DRUCK, TORSION, RICHTUNGEN, OFFSET):
+            for spalte in (2, DRUCK, TORSION, RICHTUNGEN, OFFSET, DREHUNG):
                 self._leer(nummer, spalte)
             for spalte, wert in enumerate(np.asarray(zeile.steifigkeit_N_mm, dtype=float), start=3):
                 feld = QtWidgets.QDoubleSpinBox()
@@ -357,6 +380,7 @@ class LastenDialog(QtWidgets.QDialog):
                 self.tabelle.setCellWidget(nummer, spalte, feld)
         elif zeile.ist_kraft:
             self._leer(nummer, OFFSET)
+            self._leer(nummer, DREHUNG)
             self._leer(nummer, RICHTUNGEN)
             lastfall = QtWidgets.QSpinBox()
             lastfall.setRange(1, 99)
@@ -401,7 +425,7 @@ class LastenDialog(QtWidgets.QDialog):
             # **Ein Lager hat weder Betrag noch Offset.** Leere Felder
             # anzubieten, die nichts tun, waere eine Einladung zum
             # Missverstaendnis.
-            for spalte in (2, 3, 4, 5, DRUCK, TORSION, OFFSET):
+            for spalte in (2, 3, 4, 5, DRUCK, TORSION, OFFSET, DREHUNG):
                 self._leer(nummer, spalte)
             self.tabelle.setCellWidget(nummer, RICHTUNGEN, self._richtungskaesten(zeile))
 
@@ -545,6 +569,9 @@ class LastenDialog(QtWidgets.QDialog):
                 kasten = self.tabelle.cellWidget(nummer, OFFSET)
                 if kasten is not None:
                     zeile.offset_mm = kasten.intern()
+                drehung = self.tabelle.cellWidget(nummer, DREHUNG)
+                if drehung is not None:
+                    zeile.drehung_grad = float(drehung.value())
                 continue
             if zeile.ist_symmetrie:
                 continue

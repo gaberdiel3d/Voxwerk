@@ -3879,6 +3879,15 @@ on a tetrahedral mesh. <b>Preview</b> skips this check.</li>
     "Unerwartete Nummerierung der Freiheitsgrade: je Punkt x, y, z hintereinander erwartet.": (
         "Unexpected numbering of the degrees of freedom: x, y, z per point in a row expected."
     ),
+    "Drehung": "Rotation",
+    (
+        "Drehung des Quaders um seine Dickenrichtung, gemessen von der CAD-x-Achse (steht die "
+        "Dicke in x: von der y-Achse). 0 stellt ihn gerade; Mitte, Kanten und Dicke bleiben."
+    ): (
+        "Rotation of the box about its thickness direction, measured from the CAD x axis (if "
+        "the thickness points along x: from the y axis). 0 makes it straight; centre, edges and "
+        "thickness stay."
+    ),
     "Ein Punkt des Netzes ist zugleich in einem Lager und im Bolzenlager.": (
         "A point of the mesh is both in a fixture and in the pin fixture."
     ),
